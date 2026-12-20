@@ -17,7 +17,7 @@ export const VERSION = 1
 
 export function createSideQuests(
   data,
-  { key = 'rc_side', storage, onEvent, level = () => 1, mainDone = () => false, writable = () => true, room = () => Infinity, now = Date.now, pay = () => ({ ok: true }) } = {},
+  { key = 'rc_side', storage, onEvent, level = () => 1, mainDone = () => false, writable = () => true, room = () => Infinity, now = Date.now, pay = () => ({ ok: true }), payXp = () => ({ ok: true }) } = {},
 ) {
   const listeners = new Set(onEvent ? [onEvent] : [])
   const emit = (type, fields = {}) => {
@@ -194,14 +194,22 @@ export function createSideQuests(
         emit('change')
         return false
       }
-      s.payout = null
-      save()
+      // 經驗也有同一張收據；沒入帳就把待入帳留著，重開補發
+      const x = payXp(s.payout)
+      if (x?.ok) {
+        s.payout = null
+        save()
+        paid.xpAlready = !!x.already
+      } else {
+        paid.xpPending = true
+        tell('經驗還沒存進去，稍後會自動補上。')
+      }
     }
     if (accepted) emit('accepted', { quest: id, title: q.title })
     if (done) {
       for (const ev of step.events ?? []) emit('playEvent', { quest: id, id: ev, flags: { ...s.flags } })
       if (choice?.reply) emit('reply', { quest: id, speaker: step.speaker ?? q.title, text: choice.reply })
-      if (completed) emit('completed', { quest: id, title: q.title, xp: paid.already ? 0 : q.xp || 0, gold: q.gold || 0, items: (q.items || []).map((x) => [...x]), paid: true })
+      if (completed) emit('completed', { quest: id, title: q.title, xp: paid.xpPending || paid.xpAlready ? 0 : q.xp || 0, gold: paid.already ? 0 : q.gold || 0, items: paid.already ? [] : (q.items || []).map((x) => [...x]), paid: true, xpPending: !!paid.xpPending })
       else emit('step', { quest: id, step: st.step })
     }
     // 下一步是抉擇：直接開對話（強制選完）
@@ -333,14 +341,18 @@ export function createSideQuests(
     }
   }
   // 重開補領：上次交件已算完成、背包還沒確認入帳（收據重複的不會再發）
+  // 重開補領：背包收據、經驗收據缺哪個補哪個，各只補一次；唯讀分頁不補
   function resume() {
     const p = s.payout
     if (!p) return true
+    if (!writable()) return false
     const r = pay(p)
     if (!r?.ok) return false
+    const x = payXp(p)
+    if (!x?.ok) return false
     s.payout = null
     save()
-    emit('completed', { quest: p.quest, title: Q[p.quest].title, xp: r.already ? 0 : p.xp, gold: p.gold, items: p.items.map((x) => [...x]), paid: true, again: true })
+    emit('completed', { quest: p.quest, title: Q[p.quest].title, xp: x.already ? 0 : p.xp, gold: r.already ? 0 : p.gold, items: r.already ? [] : p.items.map((y) => [...y]), paid: true, again: true })
     emit('change')
     return true
   }

@@ -28,6 +28,7 @@ export async function mountSideGame(ctx) {
     writable,
     room,
     pay: (p) => ctx.inv()?.trade?.({ gold: p.gold, items: p.items, receipt: p.id }) ?? { ok: false, why: 'save' },
+    payXp: (p) => ctx.expOnce(p.xp, p.id),
   })
   const board = createBountyBoard(boardData, {
     key: 'rc_bounty_' + ctx.cid,
@@ -39,6 +40,7 @@ export async function mountSideGame(ctx) {
     count: (id) => ctx.inv()?.count(id) ?? 0,
     // 交件入帳：扣交貨＋發金幣與保底素材，一次寫入背包（Astra 複審 #318）
     pay: (p) => ctx.inv()?.trade?.({ remove: p.remove, gold: p.gold, items: p.items, receipt: p.id }) ?? { ok: false },
+    payXp: (p) => ctx.expOnce(p.xp, p.id),
   })
   const cloud = (why) => {
     try {
@@ -50,10 +52,9 @@ export async function mountSideGame(ctx) {
       ctx.toast('接受支線：' + e.title)
       ctx.audio('quest/accept', 0.9)
     } else if (e.type === 'completed') {
-      // 金幣與道具已在入帳時寫進背包；這裡只發經驗、提示
+      // 金幣、道具、經驗都已在入帳時寫進去（各有收據）；這裡只提示
       ctx.toast('支線完成：' + e.title)
       ctx.audio('quest/done', 1)
-      if (e.xp > 0) ctx.exp(e.xp)
       qui.notify((e.again ? '補領支線獎勵' : '支線獎勵') + '　＋' + rewardText(e.xp, e.gold, e.items))
     } else if (e.type === 'playEvent') play(e)
     // 雲端存檔：任務推進立即排入（mp/save.js 的 quest 等級）
@@ -66,9 +67,8 @@ export async function mountSideGame(ctx) {
       ctx.toast('委託完成：' + e.title + '（回委託板交件）')
       ctx.audio('quest/done', 0.7)
     } else if (e.type === 'reward') {
-      // 金幣與素材已經在 pay 時一起寫進背包；這裡只發經驗、提示
+      // 金幣、素材、經驗都已在入帳時寫進去（各有收據）；這裡只提示
       ctx.audio('loot', 0.9)
-      if (e.xp > 0) ctx.exp(e.xp)
       qui.notify((e.again ? '補領委託獎勵' : '委託獎勵') + '　＋' + rewardText(e.xp, e.gold, e.items))
     }
     if (e.type === 'accepted' || e.type === 'abandoned' || e.type === 'reward') cloud('quest')
