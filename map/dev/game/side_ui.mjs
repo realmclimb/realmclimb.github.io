@@ -352,7 +352,9 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
     })
     if (!v.board.length) cards.append(make('p', 'rcs-empty', '板上暫時沒有委託。'))
     const foot = make('footer', '')
-    foot.append(make('small', '', '數字鍵 1–' + Math.max(1, v.board.length) + ' 選卡　Enter 接下／交件　Esc 關閉'))
+    // 板上沒卡時不寫選卡範圍；只有一張時寫「數字鍵 1」
+    const n = v.board.length
+    foot.append(make('small', '', (n ? '數字鍵 ' + (n > 1 ? '1–' + n : '1') + ' 選卡　Enter 接下／交件　' : '') + 'Esc 關閉'))
     art.replaceChildren(head, intro, cards, foot)
   }
   function keydown(e) {
