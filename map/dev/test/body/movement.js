@@ -58,6 +58,23 @@
   for(let k=0;k<n;k++)for(const dy of [-6,0,6])ray('主線',Math.round(x+(a-x)*k/n),Math.round(y+(b-y)*k/n)+dy)
  }
  for(let x=215;x<650;x+=17)for(let y=210;y<405;y+=13)if(x<480||y>320)ray('野外',x,y)
+ // 從高處向外走落，接著反向走。平地探測會略過這些建築和樹根上方的起點。
+ const drops=[]
+ for(const [x,y,i] of [[504,231,0],[504,231,3],[584,215,5],[600,183,1],[535,288,4],[546.45655,952.80739,5]]){
+  place(x,y);P.y=walkTop(x,y,999);cam.yaw=i*Math.PI/4
+  let clips=0,back=0
+  for(let f=0;f<180;f++){
+   step(1/30)
+   if(blocked(P.X,P.Y,P.y,true))clips++
+  }
+  const a=P.X,b=P.Y
+  cam.yaw+=Math.PI
+  for(let f=0;f<90;f++){
+   step(1/30)
+   back=Math.max(back,Math.hypot(P.X-a,P.Y-b))
+  }
+  drops.push([x,y,i,clips,round(back)])
+ }
  // 舊郵筒橋另用實際前進鍵走過雙向，從橋端外 5 公尺出發。
  const crossing=[]
  for(const [x,y,b,c] of BRSEG)if(x>438&&x<439&&y>252&&y<253){
@@ -145,5 +162,5 @@
   }
   chase.push([i,j,round(m.X),round(m.Y)])
  }
- return {bridges,crossing,scan,starts,rechecks,angles,chase,spots,directions,stair,tilt}
+ return {drops,bridges,crossing,scan,starts,rechecks,angles,chase,spots,directions,stair,tilt}
 }

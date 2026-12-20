@@ -117,3 +117,40 @@ test('發獎與穿脫遇到寫入失敗都回復原狀，不派發加成',()=>{
   assert.equal(appearance(inv.P.cosmetics),0)
   assert.equal(changes,1)
 })
+
+test('交易、換裝與試戴共用背包，切換角色後各自保留外觀與收據',()=>{
+  const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}
+  let cid='a',code
+  const open=(id,cosmeticDemo=false)=>createInventory({
+    store,key:'rc_inv_'+id,ledger:'rc_ledger_'+id,cosmeticDemo,
+    current:()=>cid===id,onCosmetics:s=>{code=appearance(s)}
+  })
+  const a=open(cid)
+  assert.ok(a.grantCosmetic('ferry_hat') && a.toggleCosmetic('head'))
+  const pay={receipt:'side:s01',gold:60,items:[['qpot',1]]}
+  assert.ok(a.trade(pay).ok)
+  const demo=open(cid,true)
+  assert.equal(code,1)
+  assert.ok(demo.toggleCosmetic('back'))
+  assert.ok(demo.trade({receipt:'bounty:1',gold:20}).ok)
+  cid='b'
+  const b=open(cid)
+  assert.equal(code,0)
+  assert.deepEqual(b.P.ownedCosmetics,[])
+  assert.equal(a.toggleCosmetic('head'),false)
+  assert.equal(b.toggleCosmetic('head'),false)
+  assert.ok(b.trade(pay).ok)
+  assert.equal(b.P.gold,60)
+  cid='a'
+  const again=open(cid)
+  assert.equal(code,1)
+  assert.deepEqual(again.P.ownedCosmetics,['ferry_hat'])
+  assert.ok(again.toggleCosmetic('head'))
+  const saved=JSON.parse(data.get('rc_inv_a'))
+  assert.deepEqual(saved.rcpt,['side:s01','bounty:1'])
+  assert.deepEqual(JSON.parse(data.get('rc_ledger_a')).inv,saved.rcpt)
+  assert.deepEqual(JSON.parse(data.get('rc_ledger_b')).inv,['side:s01'])
+  assert.ok(open(cid).trade(pay).already)
+  assert.equal(saved.gold,80)
+  assert.equal(again.count('qpot'),1)
+})
