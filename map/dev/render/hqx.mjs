@@ -1,9 +1,12 @@
 import { decodeView } from './mesh_workers.mjs'
-import { fillMissingNormals } from './detail.mjs'
+import { normalBatches } from './detail.mjs'
 
 // web_model 的近景檔只含一個等比縮放的量化節點。沿用既有的樹根定位、
 // 建物矩陣與實例緩衝，只把頂點換到它們的局部空間。兩級共用一套 2K 貼圖。
 const originals = new Set(['TAc', 'FRc', 'SBc', 'HTc', 'A08n', 'A09n', 'A21An', 'A21Bn', 'A21Cn'])
+
+// 計時器作為舊版瀏覽器的後備，背景頁也能完成，不佔住載入名額。
+const resume = () => globalThis.scheduler?.yield?.() ?? new Promise(resolve=>setTimeout(resolve,0))
 
 export async function decodeNear(T, doc, bytes, basis) {
   const node = doc.nodes[0],
@@ -67,7 +70,7 @@ export async function decodeNear(T, doc, bytes, basis) {
   let missing = false
   // 分段讓出主執行緒。法線、UV 與索引直接使用原量化緩衝，不展成浮點複本。
   for (let i = 0; i < p.count; i++) {
-    if (i && !(i % 32768)) await new Promise((resolve) => setTimeout(resolve, 0))
+    if (i && !(i % 16384)) await resume()
     if (!(normals[4 * i] | normals[4 * i + 1] | normals[4 * i + 2])) missing = true
     v.fromArray(raw, i * 4)
       .applyMatrix4(matrix)
@@ -90,7 +93,14 @@ export async function decodeNear(T, doc, bytes, basis) {
   )
   geometry.boundingBox = new T.Box3(new T.Vector3(...p.min), new T.Vector3(...p.max)).applyMatrix4(matrix)
   geometry.boundingSphere = geometry.boundingBox.getBoundingSphere(new T.Sphere())
-  if (missing) fillMissingNormals(T, geometry)
+  if (missing) {
+    let deadline=performance.now()+1.5
+    for (const _ of normalBatches(T,geometry)) {
+      if (performance.now()<deadline) continue
+      await resume()
+      deadline=performance.now()+1.5
+    }
+  }
   geometry.name = node.name
   return geometry
 }
