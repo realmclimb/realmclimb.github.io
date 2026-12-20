@@ -15,6 +15,12 @@ source=source.replace(at,"""
  """+at)
 with tempfile.TemporaryDirectory() as tmp,ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=str(ROOT))) as server,sync_playwright() as pw:
  Path(tmp,'index.html').write_text(source)
+ if len(sys.argv)>2:
+  for name in ('detail','hqx'):
+   path=f'dev/render/{name}.mjs'
+   dest=Path(tmp,path)
+   dest.parent.mkdir(parents=True,exist_ok=True)
+   dest.write_bytes(subprocess.check_output(['git','show',sys.argv[2]+':map/'+path]))
  os.environ['T188_BASE']=tmp
  threading.Thread(target=server.serve_forever,daemon=True).start()
  browser=pw.chromium.launch(executable_path=which('chromium'),**software_gl())
@@ -36,7 +42,7 @@ with tempfile.TemporaryDirectory() as tmp,ThreadingHTTPServer(('127.0.0.1',0),pa
   frames=p.evaluate("""async ([x,y])=>{
    const rows=[]
    d.teleport(x,y)
-   for(let i=0;i<60;i++){
+   for(let i=0;i<60||i<250&&grassState()[0];i++){
     costs.grass=costs.lazy=costs.free=costs.trees=costs.cover=0
     const t=performance.now()
     advance(1)
@@ -45,11 +51,16 @@ with tempfile.TemporaryDirectory() as tmp,ThreadingHTTPServer(('127.0.0.1',0),pa
    }
    return rows
   }""",[x,y])
-  assert not errors,errors
+  assert not errors and not frames[-1]['state'][0],errors
   print(x,y,{k:round(max(r[k] for r in frames),2) for k in ['ms','grass','lazy','free','trees','cover']},frames[-1]['state'],flush=True)
   rows.append(dict(x=x,y=y,heapDelta=heap()-start,frames=frames))
   Path(sys.argv[1]).write_text(json.dumps(rows))
+ complete=threading.Event()
+ session.on('Tracing.tracingComplete',lambda _:complete.set())
  session.send('Tracing.end')
- p.wait_for_timeout(1000)
+ for _ in range(300):
+  if complete.is_set():break
+  p.wait_for_timeout(50)
+ assert complete.is_set()
  Path(sys.argv[1]+'.gc').write_text(json.dumps([(e['name'],e.get('dur',0)) for e in events]))
  browser.close()
