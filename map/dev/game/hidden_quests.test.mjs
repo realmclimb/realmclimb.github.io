@@ -203,3 +203,9 @@ test('存檔失敗與唯讀：放魚簍寫不進去就不扣食物；壞檔唯�
   r.basket(() => true, () => true)
   assert.equal(bad.getItem('rc_hidden_t'), '{bad')
 })
+
+test('雲端存檔：隱藏任務鍵按角色分開', async () => {
+  const { accepts } = await import('../../mp/progress.mjs')
+  assert.equal(accepts('rc_hidden_abc', 'abc'), true)
+  assert.equal(accepts('rc_hidden_abc', 'xyz'), false)
+})

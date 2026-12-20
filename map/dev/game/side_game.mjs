@@ -5,17 +5,32 @@
 import { createSideQuests } from './side_quests.mjs'
 import { createBountyBoard } from './bounty_board.mjs'
 import { mountSideUI, rewardText } from './side_ui.mjs'
+import { mountHidden } from './hidden_game.mjs'
 
 const SIDE_COLOR = '#7cc4f0',
   BTY_COLOR = '#7fd28a'
 
 export async function mountSideGame(ctx) {
   const { THREE, scene, E, ground, qui, quest } = ctx
-  const [sideData, boardData] = await Promise.all([ctx.load('side'), ctx.load('bounty')])
+  const [sideData, boardData, act2Cards, hiddenData] = await Promise.all([
+    ctx.load('side'),
+    ctx.load('bounty'),
+    ctx.load('bounty2').catch(() => null),
+    ctx.load('hidden').catch(() => null),
+  ])
+  // 第二幕委託卡（隱藏任務的委託路）另放一個檔，載得到才併進來
+  if (act2Cards?.cards) Object.assign(boardData.cards, act2Cards.cards)
   const level = () => ctx.level() || 1
+  // 主線進度：第一、二幕連起來的任務引擎（completed 含 05～09）；舊版只有第一幕時，另讀第二幕存檔鍵 rc_quest_act2_<角色>
   const mainDone = (id) => {
     const v = quest.view()
-    return v.completed.includes(id)
+    if (v.completed.includes(id)) return true
+    try {
+      const a2 = JSON.parse(ctx.store.getItem('rc_quest_act2_' + ctx.cid) || 'null')
+      return Array.isArray(a2?.completed) && a2.completed.includes(id)
+    } catch (e) {
+      return false
+    }
   }
   const writable = () => globalThis.RCMP?.writable !== false
   const room = (id) => ctx.inv()?.room(id) ?? 0
@@ -165,7 +180,7 @@ export async function mountSideGame(ctx) {
       keep.add(key)
       const text = p.kind === 'gather' ? p.verb + '（' + p.item + '）' : p.kind === 'deliver' ? p.verb + '（' + p.name + '）' : '測繪（' + p.name + '）'
       upsert(key, { kind: 'bty', x: p.x, y: p.y, small: p.kind === 'gather', text: (p.kind === 'gather' ? '✿ ' : '◇ ') + (p.kind === 'gather' ? p.item : p.name), maxD: p.kind === 'gather' ? 90 : 250 })
-      if (nearMain(p.x, p.y)) continue
+      if (nearMain(p.x, p.y) || boardData.cards[p.card].goal.hook) continue   // hook：由別的模組處理互動（空魚簍由隱藏任務接）
       if (p.kind === 'survey') survey.push(p)
       else want.set(key, [p.x, p.y, text, p.r])
     }
@@ -357,11 +372,21 @@ export async function mountSideGame(ctx) {
       mx.restore()
     }
   }
+  // 隱藏任務（共用委託板事件與主線進度）
+  let hidden = null
+  if (hiddenData)
+    try {
+      hidden = await mountHidden(ctx, { board, data: hiddenData, mainDone })
+      globalThis.__hidden = hidden.tools
+    } catch (e) {
+      console.log('hidden fail', e && e.message)
+    }
   const api = {
     side,
     board,
     ui,
-    talk: (id) => side.talk(id),
+    hidden,
+    talk: (id) => side.talk(id) || !!hidden?.talk(id),
     minimap,
     refresh,
     flags: () => side.flags(),
@@ -377,6 +402,7 @@ export async function mountSideGame(ctx) {
       if (boar) scene.remove(boar.g)
       setInteract(new Map())
       ui.destroy()
+      hidden?.destroy()
     },
   }
   return api

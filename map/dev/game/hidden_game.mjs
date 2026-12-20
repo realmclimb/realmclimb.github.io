@@ -1,0 +1,538 @@
+// 12-21 隱藏任務接進地圖（規格 dev/docs/hidden/spec.md）。由 side_game 在委託板建好後掛上（共用 ctx、委託板事件）。
+// 這裡處理：互動點（魚簍、石台、鐘樓潮燈、郵筒、任務步驟）、暫代人物（複製城裡 NPC 模型）、只在自己畫面的夜色／雨／燈光／繩梯／紙鶴、
+// 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
+import { ITEMS } from '../../../js/core.js'
+import { createHidden, demoAllowed } from './hidden_quests.mjs'
+import { createRoller } from './hidden_server.mjs'
+
+const COLOR = '#c9a6ff'
+// 新物品：空白信紙（郵管站伊蓮賣 5 金）、〈千羽迴信〉天賦球（技能本體之後做，先記在背包）
+if (!ITEMS.blank_letter) ITEMS.blank_letter = { name: '空白信紙', glyph: '箋', color: '#efe6cf', desc: '沒有字的信紙。伊蓮說，有人會買來寄給不在的人。', buy: 5, max: 9 }
+if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: '全服唯一的天賦球。十二隻紙鶴環繞八秒、自動追擊必中，命中四次爆開；環繞時減傷 20%。（技能本體製作中）', max: 1 }
+const ITEM_NAME = { orb_thousand_cranes: '〈千羽迴信〉天賦球' }
+
+export async function mountHidden(ctx, { board, data, mainDone }) {
+  const { THREE, scene, E, ground, qui } = ctx
+  const host = location.hostname
+  const demo = new URLSearchParams(location.search).has('hiddendemo') && demoAllowed(host, !!globalThis.RC_DEV)
+  // 示範模式：時鐘與潮汐可以快轉（拍片用）；正式站一律用真實時間
+  const D = { offset: 0, tide: null, full: {} }
+  const now = () => Date.now() + (demo ? D.offset : 0)
+  const H = createHidden(data, {
+    key: 'rc_hidden_' + ctx.cid,
+    storage: ctx.store,
+    now,
+    tide: () => (demo && D.tide) || ctx.tide(),
+    mainDone,
+    writable: () => globalThis.RCMP?.writable !== false,
+    demo,
+  })
+  const roller = createRoller({ demo, client: ctx.sbClient, name: () => ctx.charName() })
+  const T = data.targets
+  const inv = () => ctx.inv()
+
+  // ---------- 對話 ----------
+  function say(speaker, lines, opts = {}) {
+    if (!lines?.length) return false
+    if (qui.chat(speaker, lines, { title: '隱藏任務', endLabel: '繼續', ...opts })) return true
+    qui.notify(lines.join(''))
+    return false
+  }
+  H.subscribe((e) => {
+    if (e.type === 'dialog') {
+      const d = e.dialog
+      setTimeout(() => {
+        if (!qui.chat(d.speaker, d.lines, { title: '隱藏任務　' + d.title, endLabel: d.last ? '完成' : '繼續', done: () => H.confirm(), cancel: () => H.cancel() })) H.cancel()
+      }, 0)
+    } else if (e.type === 'say') setTimeout(() => say(e.speaker || data.quests[e.quest]?.title || '隱藏任務', e.lines), 0)
+    else if (e.type === 'hint') qui.notify(e.text)
+    else if (e.type === 'started') {
+      ctx.toast('隱藏任務：' + e.title)
+      ctx.audio('quest/accept', 1)
+      cloud()
+    } else if (e.type === 'completed') done(e)
+    else if (e.type === 'playEvent') play(e)
+    if (e.type !== 'hint') refresh()
+  })
+  const cloud = () => {
+    try {
+      globalThis.__save?.now?.('quest')
+    } catch (e) {}
+  }
+
+  // ---------- 擲骰 ----------
+  let rolling = false
+  async function roll(id, path) {
+    if (rolling) return
+    rolling = true
+    try {
+      const res = demo && D.full[id] ? await roller.demoFull(id) : await roller.roll(id)
+      H.rolled(id, res, path)
+    } finally {
+      rolling = false
+    }
+  }
+  // 委託路：交件當下擲
+  board.subscribe((e) => {
+    if (e.type !== 'reward') return
+    const r = H.bounty(e.card, board.card(e.card)?.done ?? 0)
+    if (r) setTimeout(() => roll(r.roll, r.path), 1200)
+  })
+
+  // ---------- 獎勵（稱號、外觀、天賦球；接口還沒上線就留在待發清單） ----------
+  function grantCosmetic(id) {
+    const g = globalThis.__cosmetics?.grant ?? inv()?.grantCosmetic
+    if (typeof g !== 'function') return false
+    try {
+      return g(id) !== false
+    } catch (e) {
+      return false
+    }
+  }
+  function flush() {
+    for (const p of H.pending()) {
+      let ok = false
+      if (p.kind === 'title') {
+        const t = globalThis.__titles
+        ok = !!t && (t.has?.(p.id) || t.grant?.(p.id) === true)
+      } else if (p.kind === 'cosmetic') ok = grantCosmetic(p.id)
+      else if (p.kind === 'item') {
+        const i = inv()
+        if (i && (i.count(p.id) > 0 || i.gain(0, [[p.id, 1]]).length)) ok = true
+      }
+      if (ok) H.settle(p.kind, p.id)
+    }
+    return H.pending().length
+  }
+  function done(e) {
+    const r = e.reward
+    ctx.toast('隱藏任務完成：' + e.title)
+    ctx.audio('quest/done', 1)
+    const left = flush()
+    const parts = ['稱號《' + r.titleName + '》', '外觀〈' + r.cosmeticName + '〉（' + r.stats + '）']
+    if (r.item) parts.push(ITEM_NAME[r.item] || r.item)
+    qui.notify('獲得　' + parts.join('、') + (left ? '　（稱號、外觀系統上線後自動補發）' : ''), '', 9000)
+    cloud()
+    dusk(false)
+  }
+  const flushTimer = setInterval(() => {
+    if (H.pending().length) flush()
+  }, 5000)
+
+  // ---------- 畫面：夜色、淡出、示範標示 ----------
+  const css = document.createElement('style')
+  css.textContent = `#rcHidDusk{position:fixed;inset:0;pointer-events:none;z-index:1;opacity:0;transition:opacity 2.5s;background:radial-gradient(ellipse at 50% 35%,rgba(40,50,95,.25),rgba(8,12,36,.62));mix-blend-mode:multiply}
+#rcHidDusk.on{opacity:1}
+#rcHidFade{position:fixed;inset:0;pointer-events:none;z-index:60;background:#05070d;opacity:0;transition:opacity .9s}
+#rcHidFade.on{opacity:1}
+#rcHidDemo{position:fixed;left:50%;top:6px;transform:translateX(-50%);z-index:61;pointer-events:none;font:600 13px system-ui;color:#ffe9a8;background:#2a1f3acc;border:1px solid #c9a6ff88;border-radius:12px;padding:2px 12px}
+#rcHidCap{position:fixed;left:50%;bottom:150px;transform:translateX(-50%);z-index:62;pointer-events:none;max-width:86vw;text-align:center;font:700 26px/1.5 'Noto Sans TC',system-ui;color:#fff;text-shadow:0 2px 6px #000,0 0 16px #000;opacity:0;transition:opacity .6s}
+#rcHidCap.on{opacity:1}
+#rcHidCap small{display:block;font:500 17px/1.5 'Noto Sans TC',system-ui;color:#ffe9a8}`
+  document.head.append(css)
+  const dk = Object.assign(document.createElement('div'), { id: 'rcHidDusk' })
+  const fd = Object.assign(document.createElement('div'), { id: 'rcHidFade' })
+  document.body.append(dk, fd)
+  if (demo) document.body.append(Object.assign(document.createElement('div'), { id: 'rcHidDemo', textContent: '隱藏任務示範模式（一律擲中、不寫入名額）' }))
+  const dusk = (on) => dk.classList.toggle('on', !!on)
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
+  async function fade(fn) {
+    fd.classList.add('on')
+    await sleep(1000)
+    try {
+      await fn?.()
+    } finally {
+      await sleep(400)
+      fd.classList.remove('on')
+      await sleep(900)
+    }
+  }
+
+  // ---------- 暫代人物（複製城裡的 NPC 模型，只在自己畫面） ----------
+  const actors = {}
+  async function actor(key, model, x, y, face, show) {
+    let a = actors[key]
+    if (!show) {
+      if (a?.g) a.g.visible = false
+      if (a) a.want = false
+      return
+    }
+    if (!a) {
+      a = actors[key] = { want: true, g: null }
+      try {
+        const o = await ctx.npcModel(model)
+        a.g = o.g
+        a.mx = o.mx
+        scene.add(o.g)
+      } catch (e) {
+        console.log('hidden actor fail', model, e && e.message)
+        return
+      }
+    }
+    a.want = true
+    if (!a.g) return
+    a.g.visible = true
+    a.g.position.copy(E(x, y, ground(x, y)))
+    a.g.rotation.y = Math.atan2(face[0] - x, -(face[1] - y))
+  }
+
+  // ---------- 標記、互動點 ----------
+  const marks = new Map()
+  function label(key, x, y, text, lift = 3) {
+    let o = marks.get(key)
+    if (!o) {
+      const d = document.createElement('div')
+      d.className = 'lb qmk rcs-lb'
+      d.style.borderLeftColor = COLOR
+      d.style.color = COLOR
+      o = { X: x, Y: y, y: ground(x, y) + lift, d, cat: 'quest', maxD: 160 }
+      ctx.addLabel(o)
+      marks.set(key, o)
+    }
+    o.X = x
+    o.Y = y
+    o.y = ground(x, y) + lift
+    if (o.d.textContent !== text) o.d.textContent = text
+  }
+  const inter = new Map()
+  function refresh() {
+    const want = new Map(),
+      keep = new Set()
+    for (const p of H.points()) {
+      const verb = p.kind === 'basket' ? '查看' : p.kind === 'lamp' ? '打燈號' : p.kind === 'mailbox' ? '查看' : p.target === 'ferry_old' || p.target === 'ferry_man' ? '對話' : '調查'
+      want.set('hid:' + p.target, [p.x, p.y, verb + '（' + p.name + '）', p.radius ?? 2.6])
+      if (p.kind === 'step') {
+        keep.add('step:' + p.target)
+        label('step:' + p.target, p.x, p.y, '◆ ' + p.name)
+      }
+    }
+    // 名額滿了之後的痕跡（看得到，互動會念出完成者）
+    const st = H.state()
+    if (st.full.ferry) keep.add('trace:ferry'), label('trace:ferry', T.ferry_stone.x, T.ferry_stone.y, '刻著名字的木板', 1.6)
+    if (st.full.eighth) keep.add('trace:eighth'), label('trace:eighth', T.eighth_mark.x, T.eighth_mark.y, '第八道刻痕', 1.6)
+    if (st.full.letter) keep.add('trace:letter'), label('trace:letter', T.letter_box.x, T.letter_box.y, '鎖孔上的小牌子', 2.2)
+    if (H.open('ferry') && !st.done.ferry) keep.add('npc:ferry_old'), label('npc:ferry_old', T.ferry_old.x, T.ferry_old.y, '老船工', 2.4)
+    if (st.active.ferry !== undefined && st.active.ferry <= 3) keep.add('npc:ferry_man'), label('npc:ferry_man', T.ferry_man.x, T.ferry_man.y, '末班渡工', 2.4)
+    for (const k of [...marks.keys()])
+      if (!keep.has(k)) {
+        ctx.removeLabel(marks.get(k))
+        marks.delete(k)
+      }
+    for (const id of inter.keys())
+      if (!want.has(id)) {
+        ctx.removeInteract(id)
+        inter.delete(id)
+      }
+    for (const [id, [x, y, t, r]] of want) {
+      const sig = t + x + y + r
+      if (inter.get(id) === sig) continue
+      ctx.addInteract(id, x, y, t, r)
+      inter.set(id, sig)
+    }
+    // 暫代人物與場景
+    actor('old', 'sid', T.ferry_old.x, T.ferry_old.y, [T.ferry_basket.x, T.ferry_basket.y], H.open('ferry') && !st.done.ferry)
+    const fs = st.active.ferry
+    const far = fs === 4
+    actor('man', 'oren', far ? T.ferry_far.x + 1.5 : T.ferry_man.x, far ? T.ferry_far.y + 1 : T.ferry_man.y, far ? [T.ferry_far.x, T.ferry_far.y] : [T.ferry_rope.x, T.ferry_rope.y], fs !== undefined)
+    ladder(st.active.eighth !== undefined)
+    dusk(fs !== undefined || st.active.eighth !== undefined || st.active.letter !== undefined)
+    if (st.active.letter === undefined && rainOn) rain(false)
+  }
+
+  // ---------- 演出 ----------
+  let ladderG = null
+  function ladder(on) {
+    if (on && !ladderG) {
+      const g = new THREE.Group()
+      const mat = new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 0.9 })
+      const x = T.eighth_ladder.x + 0.6,
+        y = T.eighth_ladder.y + 0.9,
+        g0 = ground(x, y),
+        top = Math.max(g0 + 8, towerTop() - 0.5)
+      const h = top - g0
+      for (const s of [-0.28, 0.28]) {
+        const r = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, h, 5), mat)
+        r.position.set(s, h / 2, 0)
+        g.add(r)
+      }
+      for (let k = 0.4; k < h; k += 0.42) {
+        const r = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.06), mat)
+        r.position.set(0, k, 0)
+        g.add(r)
+      }
+      g.position.copy(E(x, y, g0))
+      g.rotation.y = Math.atan2(565 - x, -(255 - y))
+      ladderG = g
+      scene.add(g)
+    }
+    if (ladderG) ladderG.visible = !!on
+  }
+  const towerTop = () => ground(565, 255)
+  let rainOn = false,
+    rainPrev = null
+  function rain(on) {
+    const W = globalThis.__wx
+    if (!W) return
+    if (on && !rainOn) {
+      rainPrev = W.forced ?? null
+      W.force('rain')
+    } else if (!on && rainOn) W.force(rainPrev)
+    rainOn = on
+  }
+  // 紙鶴：小小的白色紙片，從 (x,y) 往上盤旋飛走
+  const birds = []
+  const birdGeo = new THREE.ConeGeometry(0.12, 0.34, 3)
+  const birdMat = new THREE.MeshBasicMaterial({ color: 0xfaf6ea })
+  function cranes(x, y, n, spread) {
+    const g0 = ground(x, y) + 1.2
+    for (let i = 0; i < n; i++) {
+      const m = new THREE.Mesh(birdGeo, birdMat)
+      m.rotation.x = Math.PI / 2
+      m.position.copy(E(x, y, g0))
+      scene.add(m)
+      const a = Math.random() * 6.28
+      birds.push({ m, t: -Math.random() * 1.5, a, r: 0.5 + Math.random() * spread, up: 1.2 + Math.random() * 2.2, w: (Math.random() < 0.5 ? -1 : 1) * (0.8 + Math.random()), x, y, g0 })
+    }
+  }
+  let seaLight = null
+  function eighthLight() {
+    // 河口外的海面上：一盞只在自己畫面的燈，閃三下
+    const X = 625,
+      Y = -60
+    if (!seaLight) {
+      seaLight = new THREE.Mesh(new THREE.SphereGeometry(2.2, 12, 8), new THREE.MeshBasicMaterial({ color: 0xfff0b0, fog: false }))
+      scene.add(seaLight)
+    }
+    seaLight.position.copy(E(X, Y, 6))
+    seaLight.visible = true
+    for (let k = 0; k < 3; k++) setTimeout(() => ctx.flash(E(X, Y, 6), 26, 0xfff0b0, 0.7), 900 + k * 800)
+    setTimeout(() => ctx.beam(X, Y, 6, Math.atan2(T.eighth_eaves.x - X, T.eighth_eaves.y - Y), 4), 3400)
+    setTimeout(() => {
+      if (seaLight) seaLight.visible = false
+    }, 14000)
+  }
+  function lampFlash(reply) {
+    const g = ground(T.eighth_lamp.x, T.eighth_lamp.y)
+    for (let k = 0; k < 3; k++) setTimeout(() => ctx.flash(E(565, 255, g + 4), 5, 0xffe3a0, 0.45), k * 650)
+    if (reply) for (let k = 0; k < 3; k++) setTimeout(() => ctx.flash(E(625, -60, 6), 18, 0xfff0b0, 0.5), 2400 + k * 650)
+  }
+  async function play(e) {
+    const id = e.id
+    if (id === 'bowLight') {
+      const p = T.ferry_lamp
+      ctx.flash(E(p.x, p.y, ground(p.x, p.y) + 1.2), 4, 0xffd27a, 1.2)
+      lamps.push({ x: p.x, y: p.y, until: Infinity, q: 'ferry' })
+    } else if (id === 'cross') {
+      await fade(() => ctx.teleport(T.ferry_far.x, T.ferry_far.y))
+      refresh()
+      H.pulse()
+    } else if (id === 'climb') {
+      await fade(() => ctx.teleport(565, 255))
+      H.pulse()
+    } else if (id === 'eighthLight') {
+      ctx.cine(625, -60, 8, 9)
+      eighthLight()
+    } else if (id === 'descend') {
+      await fade(() => ctx.teleport(T.eighth_ladder.x - 1.2, T.eighth_ladder.y - 1))
+    } else if (id === 'rain') rain(true)
+    else if (id === 'crane') {
+      const [x, y] = ctx.where()
+      cranes(x, y, 1, 0.3)
+    } else if (id === 'cranes') {
+      cranes(T.letter_box.x, T.letter_box.y, 140, 6)
+      setTimeout(() => rain(false), 9000)
+    } else if (id === 'springFound') return
+  }
+  // 船頭燈：做完的那段時間持續亮著
+  const lamps = []
+
+  // ---------- 互動 ----------
+  const food = () => (inv()?.count('meat') ?? 0) > 0
+  const takeFood = () => {
+    const i = inv()
+    if (!i || i.count('meat') < 1) return false
+    i.P.inv.meat -= 1
+    if (i.P.inv.meat <= 0) delete i.P.inv.meat
+    i.gain(0, [])
+    return true
+  }
+  const paper = () => (inv()?.count('blank_letter') ?? 0) > 0
+  const takePaper = () => {
+    const i = inv()
+    if (!i || i.count('blank_letter') < 1) return false
+    i.P.inv.blank_letter -= 1
+    if (i.P.inv.blank_letter <= 0) delete i.P.inv.blank_letter
+    i.gain(0, [])
+    return true
+  }
+  function onInteract(e) {
+    const id = String(e.detail?.id || '')
+    if (!id.startsWith('hid:')) return
+    const target = id.slice(4)
+    if (H.interact(target)) return
+    if (target === 'ferry_basket') {
+      // 委託〈克雷渡的空魚簍〉：先交委託的乾餅（不扣背包）
+      if (board.card('b16')?.state === 'active' && board.reach('b16', 'basket1')) {
+        ctx.audio('loot', 0.7)
+        return say('空魚簍', ['你把蜜拉給的乾餅放進空魚簍。', '竹條輕輕晃了一下，像有人點了點頭。（回委託板交件）'])
+      }
+      const r = H.basket(food, takeFood)
+      if (r.fed) ctx.audio('loot', 0.7)
+      return say('空魚簍', r.lines)
+    }
+    if (target === 'eighth_lamp') {
+      const r = H.lamp()
+      if (r.press) {
+        const g = ground(565, 255)
+        ctx.flash(E(565, 255, g + 4), 3.5, 0xffe3a0, 0.35)
+        ctx.audio('lampFlash', 0.5)
+        return
+      }
+      if (r.flash) {
+        lampFlash(true)
+        ctx.audio('lampFlash', 0.8)
+      }
+      if (r.climb) return say('鐘樓', ['你踩著繩梯又爬上了鐘樓頂。'], { done: () => fade(() => ctx.teleport(565, 255)) })
+      if (r.roll) return setTimeout(() => roll(r.roll, r.path), 3200)
+      if (r.lines?.length) setTimeout(() => say('鐘樓下的潮燈', r.lines), r.flash ? 3200 : 0)
+      return
+    }
+    if (target === 'letter_box') {
+      const r = H.mailbox(paper, takePaper)
+      if (!r) return say('落信郵筒', [...(data.quests.letter.clues.letter_box || []), '（平常的信投左邊那格就好。）'])
+      if (r.roll) return roll(r.roll, r.path)
+      return say('落信郵筒', r.lines)
+    }
+    const c = H.clue(target)
+    if (c) return say(T[target]?.name || '線索', c.lines)
+  }
+  addEventListener('rc:interact', onInteract)
+
+  // 人物閒聊（線索）：伊蓮（第一幕完成後，還賣空白信紙）、博特（第二幕完成後，每天第一次）
+  const chatted = {}
+  function talk(npc) {
+    if (npc === 'elaine' && H.open('letter') && H.status('letter') === 'open' && !paper()) {
+      const lines = [...data.quests.letter.clues.elaine, '……你要不要也買一張空白信紙？五金。']
+      return qui.chat('伊蓮', lines, {
+        title: '郵管站',
+        choices: ['買一張空白信紙（5 金）', '不用了'],
+        done: (i) => {
+          if (i !== 0) return
+          const ok = inv()?.buy('blank_letter')
+          qui.notify(ok ? '買到〈空白信紙〉×1' : '金幣不夠或背包放不下')
+        },
+      })
+    }
+    if (npc === 'bort' && H.open('eighth') && H.status('eighth') === 'open') {
+      const day = new Date(now() - 5 * 3600e3).toDateString()
+      if (chatted.bort === day) return false
+      chatted.bort = day
+      return qui.chat('博特', data.quests.eighth.clues.bort, { title: '閒聊', endLabel: '再見' })
+    }
+    return false
+  }
+
+  // ---------- 每 0.25 秒：石台（退潮時站上去）、自動步驟 ----------
+  let onStone = false
+  const tick = setInterval(() => {
+    if (globalThis.RC_MODAL || document.hidden) return
+    const [x, y] = ctx.where()
+    const s = T.ferry_stone
+    const inStone = Math.hypot(x - s.x, y - s.y) <= s.radius
+    if (inStone && !onStone) {
+      const r = H.stone()
+      if (r?.roll) roll(r.roll, r.path)
+      else if (r?.lines) say('舊碼頭下的石台', r.lines)
+    }
+    onStone = inStone
+  }, 250)
+  let raf = 0,
+    last = performance.now()
+  function frame(t) {
+    raf = requestAnimationFrame(frame)
+    const dt = Math.min(0.1, (t - last) / 1000)
+    last = t
+    for (const a of Object.values(actors)) if (a.g?.visible && a.mx) a.mx.update(dt)
+    for (let i = birds.length - 1; i >= 0; i--) {
+      const b = birds[i]
+      b.t += dt
+      if (b.t < 0) continue
+      const a = b.a + b.w * b.t
+      const r = b.r + b.t * 1.4
+      b.m.position.copy(E(b.x + Math.cos(a) * r, b.y + Math.sin(a) * r, b.g0 + b.t * b.up))
+      b.m.rotation.z = -a
+      if (b.t > 9) {
+        scene.remove(b.m)
+        birds.splice(i, 1)
+      }
+    }
+    for (const l of lamps) if (Math.random() < dt * 2) ctx.flash(E(l.x, l.y, ground(l.x, l.y) + 1.2), 2.2, 0xffc860, 0.6)
+    if (lamps.length && H.status('ferry') === 'done') lamps.length = 0
+  }
+  raf = requestAnimationFrame(frame)
+  refresh()
+  flush()
+
+  // ---------- 示範模式工具（拍片用；正式站沒有） ----------
+  const tools = {
+    H,
+    demo,
+    flush,
+    refresh,
+    grantCosmetic,
+    // 把時鐘撥到某個時刻（本機時間 'HH:MM'，加 dayAdd 天）
+    clock(hhmm, dayAdd = 0) {
+      if (!demo) return false
+      const [h, m] = hhmm.split(':').map(Number)
+      const d = new Date()
+      d.setDate(d.getDate() + dayAdd)
+      d.setHours(h, m, 0, 0)
+      D.offset = d.getTime() - Date.now()
+      return new Date(now()).toString()
+    },
+    forward(min) {
+      if (!demo) return false
+      D.offset += min * 60000
+      return true
+    },
+    tide(t) {
+      if (!demo) return false
+      D.tide = t
+      ctx.setTide?.(t)
+      return true
+    },
+    full(q, on = true) {
+      if (!demo) return false
+      D.full[q] = on
+      return true
+    },
+    caption(title, sub = '', ms = 4200) {
+      let c = document.getElementById('rcHidCap')
+      if (!c) document.body.append((c = Object.assign(document.createElement('div'), { id: 'rcHidCap' })))
+      c.innerHTML = ''
+      c.append(document.createTextNode(title))
+      if (sub) c.append(Object.assign(document.createElement('small'), { textContent: sub }))
+      c.classList.add('on')
+      clearTimeout(c._t)
+      if (ms) c._t = setTimeout(() => c.classList.remove('on'), ms)
+    },
+  }
+  return {
+    H,
+    talk,
+    tools,
+    destroy() {
+      clearInterval(tick)
+      clearInterval(flushTimer)
+      cancelAnimationFrame(raf)
+      removeEventListener('rc:interact', onInteract)
+      for (const id of inter.keys()) ctx.removeInteract(id)
+      for (const o of marks.values()) ctx.removeLabel(o)
+      for (const a of Object.values(actors)) if (a.g) scene.remove(a.g)
+      if (ladderG) scene.remove(ladderG)
+      rain(false)
+      dk.remove()
+      fd.remove()
+    },
+  }
+}
