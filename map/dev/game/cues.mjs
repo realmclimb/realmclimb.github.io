@@ -99,7 +99,9 @@ export const cues = {
   partyInvite: { file: '~/sfx/party_invite.mp3', vol: .9, gap: 1 },
   partyJoin: { file: '~/sfx/party_join.mp3', vol: .9, gap: 1 },
   lowTide: { file: '~/sfx/low_tide.mp3', vol: .9, gap: 2 },
-  risingTide: { file: 'amb-lap-wave.mp3', offset: 8.25, duration: 3.6, fade: .38, vol: .68, gap: 4 },
+  // 12-20 第五批 E1 漲潮（潮位往上換時播；原本剪舊環境音的浪聲片段）：製作人 ElevenLabs 四段都是「一道浪湧上礁石再退回」。
+  // Claude 挑第 3 版（浪頭最大、1.3～1.9 秒最滿）、第 4 版（連續三小波）隨機。高通 60 Hz、0.5 秒淡出、兩檔響度不同各自對齊
+  risingTide: { gap: 4, pick: [{ file: '~/sfx/tide_rise_a.mp3', vol: .46 }, { file: '~/sfx/tide_rise_b.mp3', vol: .66 }] },
   // 12-18 01:03 製作人 ElevenLabs 第三批（製作人指定版本；Claude 後製：去開頭靜音、高通 80 Hz、2:1 壓縮、峰值 −2 dB）：
   // 涉水腳步＝四段全用隨機（覆蓋音效庫原本壓低的沙地腳步代替音）
   'step/water': { gap: .08, pick: [1, 2, 3, 4].map(i => ({ file: `~/sfx/step_water_${i}.mp3`, vol: .4, rj: .05, vj: .12 })) },
