@@ -1,5 +1,5 @@
 -- ============================================================================
--- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v4：v3 依 Astra 用 PostgreSQL 19 實測的複審修正，v4 補進度只能一步一步前進；
+-- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v5：v3 依 Astra 用 PostgreSQL 19 實測的複審修正，v4 補進度只能一步一步前進，v5 進度／領獎記號綁領獎角色、同帳號別的角色不能接手、重連回傳權威持有清單；
 -- claude-hidden 分支；尚未套用到伺服器）
 --
 -- 【給製作人：怎麼執行】（晚上在電腦前，一次就好）
@@ -31,12 +31,13 @@
 --   hidden_weather_kind／hidden_u32_mul  天氣排程（map/dev/game/weather.mjs 逐行移植；JS 鏡像測試與遊戲排程 6000 個時間點一致）
 --   hidden_letter_post 雨夜投信（伺服器核對台灣時間夜晚＋這一刻小雨），記投信角色與時間
 --   hidden_try         擲骰＋佔位；回 win（附 res_id）／lose／held（附 res_id、進度）／owned／full（附完成者名字）／
---                      need_google／not_ready（郵筒時間未到或角色不同）／bad
---   hidden_progress    保留中的進度（核對保留編號）；步驟只收「原步重送」或「前進一步」、範圍 0～最終步驟，
+--                      need_google／not_ready（郵筒時間未到或角色不同）／other_char（v5：同帳號的名額屬於另一個角色）／bad
+--   hidden_progress    保留中的進度（核對保留編號、v5 起也核對角色 p_cid）；步驟只收「原步重送」或「前進一步」、範圍 0～最終步驟，
 --                      其他回 bad_step（附伺服器記的步驟，前端從那一步依序重送）或 bad
 --   hidden_finish      完成：核對當次保留編號、角色、最終步驟、保留未過期，才把位置改成完成並建發獎紀錄
---   hidden_reward_ack  發獎記號：只認「位置仍屬於自己、已完成、保留編號相同」
---   hidden_status      重連：自己的位置（含保留編號、進度、發獎記號）、今天各任務的結果、投信時間
+--   hidden_reward_ack  發獎記號：只認「位置仍屬於自己、已完成、保留編號相同、領獎角色相同（v5 加 p_cid）」
+--   hidden_status      重連：自己的位置（含保留編號、角色、進度、發獎記號）、權威持有清單 rewards（各角色實際拿到的限定獎勵）、
+--                      今天各任務的結果、投信時間；前端只照自己角色（cid）的紀錄恢復
 --
 -- 【時間】一律用伺服器時間；排隊等鎖之後的期限判斷用 clock_timestamp()（now() 是交易開始的時間，等鎖期間跨過期限會誤判）。
 --   遊戲日：((clock_timestamp() at time zone 'Asia/Taipei') - interval '5 hours')::date；夜晚：台灣時間 19:00～05:00；
@@ -297,6 +298,10 @@ begin
 
   select * into v_slot from public.hidden_slots where quest = p_quest and uid = v_uid;
   if found then
+    -- v5：同帳號的名額屬於另一個角色（完成或保留中）：這個角色不能接手、不能領獎
+    if v_slot.cid is distinct from v_cid and (v_slot.status = 'done' or v_slot.held_until > v_now) then
+      return jsonb_build_object('result', 'other_char', 'status', v_slot.status);
+    end if;
     if v_slot.status = 'done' then return jsonb_build_object('result', 'owned', 'slot', v_slot.slot); end if;
     if v_slot.held_until > v_now then
       return jsonb_build_object('result', 'held', 'slot', v_slot.slot, 'res_id', v_slot.res_id, 'progress', v_slot.progress,
@@ -342,7 +347,7 @@ $$;
 
 -- 保留中的進度（核對保留編號）：步驟只能「原步重送」或「前進一步」，範圍 0～該任務最終步驟；
 --   其他（跳步、倒退、超出範圍）一律拒絕，並回傳伺服器記的步驟，前端從那一步接著依序重送
-create or replace function public.hidden_progress(p_quest text, p_res uuid, p_step int)
+create or replace function public.hidden_progress(p_quest text, p_res uuid, p_step int, p_cid text)
 returns jsonb
 language plpgsql
 security definer
@@ -358,7 +363,7 @@ begin
   if v_final is null or p_step is null or p_step < 0 or p_step > v_final then return jsonb_build_object('result', 'bad'); end if;
   perform pg_advisory_xact_lock(hashtext('hidden:' || p_quest));
   select * into v_slot from public.hidden_slots where quest = p_quest and uid = v_uid and res_id = p_res for update;
-  if not found then return jsonb_build_object('result', 'expired'); end if;
+  if not found or v_slot.cid is distinct from left(coalesce(p_cid, ''), 32) then return jsonb_build_object('result', 'expired'); end if;
   if v_slot.status = 'done' then return jsonb_build_object('result', 'done'); end if;
   if v_slot.status <> 'held' or v_slot.held_until <= clock_timestamp() then return jsonb_build_object('result', 'expired'); end if;
   v_cur := coalesce((v_slot.progress ->> 'step')::int, -1);
@@ -403,18 +408,21 @@ end;
 $$;
 
 -- 發獎記號：只認「位置仍屬於自己、已完成、保留編號相同」
-create or replace function public.hidden_reward_ack(p_quest text, p_res uuid, p_part text)
+create or replace function public.hidden_reward_ack(p_quest text, p_res uuid, p_part text, p_cid text)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
-declare v_uid uuid := public.hidden_account();
+declare
+  v_uid uuid := public.hidden_account();
+  v_cid text := left(coalesce(p_cid, ''), 32);
 begin
-  if v_uid is null or p_part not in ('title', 'cosmetic', 'item') then return jsonb_build_object('result', 'bad'); end if;
+  if v_uid is null or p_part not in ('title', 'cosmetic', 'item') or v_cid = '' then return jsonb_build_object('result', 'bad'); end if;
+  -- v5：只認領獎角色本人（發獎紀錄與名額位置的角色都要相同）
   update public.hidden_rewards r set parts = r.parts || jsonb_build_object(p_part, true)
-   where r.quest = p_quest and r.uid = v_uid and r.res_id = p_res
-     and exists (select 1 from public.hidden_slots s where s.quest = r.quest and s.slot = r.slot and s.uid = v_uid and s.res_id = p_res and s.status = 'done');
+   where r.quest = p_quest and r.uid = v_uid and r.res_id = p_res and r.cid = v_cid
+     and exists (select 1 from public.hidden_slots s where s.quest = r.quest and s.slot = r.slot and s.uid = v_uid and s.res_id = p_res and s.cid = v_cid and s.status = 'done');
   return jsonb_build_object('result', case when found then 'ok' else 'none' end);
 end;
 $$;
@@ -438,26 +446,31 @@ begin
                 'held_until', floor(extract(epoch from s.held_until) * 1000), 'parts', r.parts)), '[]'::jsonb)
               from public.hidden_slots s left join public.hidden_rewards r on r.quest = s.quest and r.slot = s.slot and r.res_id = s.res_id
               where s.uid = v_uid),
+    -- v5：權威持有清單——這個帳號各角色實際拿到的限定獎勵（前端只照自己角色 cid 的紀錄恢復）
+    'rewards', (select coalesce(jsonb_agg(jsonb_build_object('quest', r.quest, 'slot', r.slot, 'cid', r.cid, 'parts', r.parts)), '[]'::jsonb)
+                from public.hidden_rewards r where r.uid = v_uid),
     'today', (select coalesce(jsonb_object_agg(quest, result), '{}'::jsonb) from public.hidden_rolls where uid = v_uid and day = v_day),
     'letter', (select jsonb_build_object('cid', cid, 'posted_at', floor(extract(epoch from posted_at) * 1000)) from public.hidden_letters where uid = v_uid));
 end;
 $$;
 
--- 舊版（v2）的函式簽名一併移除，避免留下沒核對保留編號的入口
+-- 舊版的函式簽名一併移除，避免留下沒核對保留編號（v2）或領獎角色（v4）的入口
 drop function if exists public.hidden_progress(text, int);
 drop function if exists public.hidden_finish(text);
 drop function if exists public.hidden_reward_ack(text, text);
+drop function if exists public.hidden_progress(text, uuid, int);
+drop function if exists public.hidden_reward_ack(text, uuid, text);
 
 -- 執行權：先全部撤銷，再逐一授權（Supabase 預設會把新函式的執行權給 anon、authenticated）
 revoke all on function public.hidden_u32_mul(bigint, bigint), public.hidden_weather_kind(timestamptz), public.hidden_clock(),
-  public.hidden_account(), public.hidden_letter_post(text), public.hidden_try(text, text, text, text), public.hidden_progress(text, uuid, int),
-  public.hidden_finish(text, uuid, text), public.hidden_reward_ack(text, uuid, text), public.hidden_status() from public, anon, authenticated;
+  public.hidden_account(), public.hidden_letter_post(text), public.hidden_try(text, text, text, text), public.hidden_progress(text, uuid, int, text),
+  public.hidden_finish(text, uuid, text), public.hidden_reward_ack(text, uuid, text, text), public.hidden_status() from public, anon, authenticated;
 grant execute on function public.hidden_clock() to authenticated;
 grant execute on function public.hidden_letter_post(text) to authenticated;
 grant execute on function public.hidden_try(text, text, text, text) to authenticated;
-grant execute on function public.hidden_progress(text, uuid, int) to authenticated;
+grant execute on function public.hidden_progress(text, uuid, int, text) to authenticated;
 grant execute on function public.hidden_finish(text, uuid, text) to authenticated;
-grant execute on function public.hidden_reward_ack(text, uuid, text) to authenticated;
+grant execute on function public.hidden_reward_ack(text, uuid, text, text) to authenticated;
 grant execute on function public.hidden_status() to authenticated;
 
 -- ---------------------------------------------------------------------------
@@ -465,8 +478,8 @@ grant execute on function public.hidden_status() to authenticated;
 --   update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}'::jsonb, done_at = null;
 --   delete from public.hidden_rewards; delete from public.hidden_rolls; delete from public.hidden_letters;
 -- 移除（需要時才執行；會刪掉所有名額與紀錄）
---   drop function if exists public.hidden_status(), public.hidden_reward_ack(text, uuid, text), public.hidden_finish(text, uuid, text),
---     public.hidden_progress(text, uuid, int), public.hidden_try(text, text, text, text), public.hidden_letter_post(text),
+--   drop function if exists public.hidden_status(), public.hidden_reward_ack(text, uuid, text, text), public.hidden_finish(text, uuid, text),
+--     public.hidden_progress(text, uuid, int, text), public.hidden_try(text, text, text, text), public.hidden_letter_post(text),
 --     public.hidden_account(), public.hidden_clock(), public.hidden_weather_kind(timestamptz), public.hidden_u32_mul(bigint, bigint);
 --   drop table if exists public.hidden_rewards, public.hidden_rolls, public.hidden_letters, public.hidden_slots;
 -- ---------------------------------------------------------------------------

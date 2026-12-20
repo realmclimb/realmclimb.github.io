@@ -162,7 +162,8 @@ test('名額（Astra 必過項）：同一帳號跨天、換角色都不能佔�
   const db = createDb({ rand: () => 0, now: () => t })
   const w = await db.hiddenTry('u1', 'ferry', '甲')
   t += 86400e3
-  assert.equal((await db.hiddenTry('u1', 'ferry', '乙', { cid: 'c-other' })).result, 'held')
+  // v5：換角色回 other_char（名額屬於另一個角色，這個角色不能接手）
+  assert.equal((await db.hiddenTry('u1', 'ferry', '乙', { cid: 'c-other' })).result, 'other_char')
   assert.equal(db.slots.filter((s) => s.uid === 'u1').length, 1)
   t += 48 * 3600e3
   for (const u of ['a', 'b', 'c', 'd', 'e']) await db.hiddenTry(u, 'ferry', u)

@@ -48,6 +48,8 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
         const t = now(), day = dayOf(t)   // 等鎖之後才取時間
         const mine = slots.find((s) => s.quest === quest && s.uid === uid)
         if (mine) {
+          // v5：同帳號的名額屬於另一個角色
+          if (mine.cid !== cid && (mine.status === 'done' || mine.until > t)) return { result: 'other_char', status: mine.status }
           if (mine.status === 'done') return { result: 'owned', slot: mine.slot }
           if (mine.until > t) return { result: 'held', slot: mine.slot, res: mine.res }
           free(mine)
@@ -88,11 +90,11 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
     }
   }
   // v4：步驟只收「原步重送」或「前進一步」，範圍 0～最終步驟；跳步、倒退回 bad_step（附伺服器記的步驟）
-  async function progress(uid, quest, res, step) {
+  async function progress(uid, quest, res, step, cid = 'c-' + uid) {
     if (!(quest in FINAL) || !Number.isInteger(step) || step < 0 || step > FINAL[quest]) return { result: 'bad' }
     return withLock('hidden:' + quest, async () => {
       const s = slots.find((x) => x.quest === quest && x.uid === uid && x.res === res)
-      if (!s) return { result: 'expired' }
+      if (!s || s.cid !== cid) return { result: 'expired' }
       if (s.status === 'done') return { result: 'done' }
       if (s.status !== 'held' || s.until <= now()) return { result: 'expired' }
       if (step === s.step) return { result: 'ok', step }
@@ -114,13 +116,14 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
         Object.assign(s, { status: 'done', until: 0 })
       }
       let rw = rewards.find((x) => x.quest === quest && x.slot === s.slot)
-      if (!rw) rewards.push((rw = { quest, slot: s.slot, uid, res, parts: {} }))
+      if (!rw) rewards.push((rw = { quest, slot: s.slot, uid, res, cid: s.cid, parts: {} }))
       if (rw.res !== res || rw.uid !== uid) return { result: 'expired' }
       return { result: 'done', slot: s.slot, parts: { ...rw.parts } }
     })
   }
-  function ack(uid, quest, res, part) {
-    const rw = rewards.find((x) => x.quest === quest && x.uid === uid && x.res === res && slots.some((s) => s.quest === quest && s.slot === x.slot && s.uid === uid && s.res === res && s.status === 'done'))
+  // v5：只認領獎角色本人
+  function ack(uid, quest, res, part, cid = 'c-' + uid) {
+    const rw = rewards.find((x) => x.quest === quest && x.uid === uid && x.res === res && x.cid === cid && slots.some((s) => s.quest === quest && s.slot === x.slot && s.uid === uid && s.res === res && s.cid === cid && s.status === 'done'))
     if (!rw) return { result: 'none' }
     rw.parts[part] = true
     return { result: 'ok' }
@@ -129,7 +132,15 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
     letters.set(uid, { cid: cid || 'c-' + uid, at: now() })
     return { result: 'posted' }
   }
-  return { hiddenTry, progress, finish, ack, post, slots, rolls, rewards }
+  // 重連（hidden_status）：自己的位置（含角色）＋權威持有清單
+  function status(uid) {
+    return {
+      result: 'ok',
+      slots: slots.filter((s) => s.uid === uid).map((s) => ({ quest: s.quest, slot: s.slot, status: s.status, res_id: s.res, cid: s.cid, progress: { step: s.step }, expired: s.status === 'held' && s.until <= now(), parts: rewards.find((r) => r.quest === s.quest && r.slot === s.slot && r.res === s.res)?.parts || null })),
+      rewards: rewards.filter((r) => r.uid === uid).map((r) => ({ quest: r.quest, slot: r.slot, cid: r.cid, parts: { ...r.parts } })),
+    }
+  }
+  return { hiddenTry, progress, finish, ack, post, status, slots, rolls, rewards }
 }
 
 // hidden_weather_kind() 的 JS 鏡像：照 SQL 的寫法（bigint 取餘數、12 個亂數、逐項相減）重寫一次，

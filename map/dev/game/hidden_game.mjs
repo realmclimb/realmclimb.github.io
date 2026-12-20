@@ -3,7 +3,7 @@
 // 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
-import { createRoller, createStepSender } from './hidden_server.mjs'
+import { createRoller, createStepSender, missingBackend, sendAcks } from './hidden_server.mjs'
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
@@ -20,6 +20,8 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   const demo = new URLSearchParams(location.search).has('hiddendemo') && demoAllowed(host, !!globalThis.RC_DEV)
   // 時間一律用伺服器的台灣時間（伺服器時鐘差每 10 分鐘對一次）；示範模式另外可以把時鐘、潮汐、天氣撥到想拍的樣子
   const D = { offset: 0, tide: null, rain: null, full: {} }
+  // P1-4：伺服器有沒有隱藏任務（表、函式）。unknown＝還沒問到（先當停用）；off＝確定沒有（安靜停用）；示範模式一律 on
+  let avail = demo ? 'on' : 'unknown'
   let server = 0
   const now = () => Date.now() + server + (demo ? D.offset : 0)
   // 雨夜的「雨」：用跟伺服器同一個天氣排程公式算這一刻（不看本機時鐘）
@@ -34,6 +36,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     mainDone,
     writable: () => globalThis.RCMP?.writable !== false,
     demo,
+    enabled: () => avail === 'on',
   })
   const roller = createRoller({ demo, client: ctx.sbClient, name: () => ctx.charName(), cid: () => ctx.cid, now })
   // 進度依序送到伺服器（只收原步重送或前進一步；失敗會重送，定時器也會補送）
@@ -70,7 +73,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     else if (e.type === 'playEvent') play(e)
     // 保留中的進度記到伺服器（斷線、關遊戲回來接著做）
     // 最後一步看完時（已完成），把最終步驟記上去再請伺服器確認完成
-    if (e.type === 'change' && !demo) for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.res(id)) steps.want(id, H.res(id), H.step(id))
+    if (e.type === 'change' && !demo && avail === 'on') for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.res(id)) wantStep(id)
     if (e.type !== 'hint') refresh()
   })
   const cloud = () => {
@@ -126,14 +129,36 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         const i = inv()
         if (i && (i.count(p.id) > 0 || i.gain(0, [[p.id, 1]]).length)) ok = true
       }
-      if (ok && H.settle(p.kind, p.id) && p.quest) roller.ack(p.quest, H.res(p.quest), p.kind)
+      // 發到身上才算數；領獎記號另外排進待確認清單，ACK 成功才拿掉（P1-3）
+      if (ok) H.settle(p.kind, p.id)
     }
+    if (!demo) ackNow()
     return H.pending().length
+  }
+  let acking = false
+  async function ackNow() {
+    if (acking || demo || avail !== 'on') return
+    acking = true
+    try {
+      await sendAcks(H, roller)
+    } finally {
+      acking = false
+    }
+  }
+  // 進度依序送；伺服器說保留過期：停掉這個任務的發送器、取消本機進度（P2-1）
+  function wantStep(id) {
+    const res = H.res(id)
+    steps.want(id, res, H.step(id)).then((r) => {
+      if (r.result === 'expired' && H.res(id) === res) {
+        steps.drop(id)
+        H.expire(id)
+      }
+    })
   }
   // 完成要伺服器確認（保留中、未過期），確認了才發獎；沒連上的話之後再試
   let finishing = false
   async function confirmDone() {
-    if (finishing) return
+    if (finishing || avail !== 'on') return
     finishing = true
     try {
       for (const id of H.unconfirmed()) {
@@ -169,30 +194,33 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     else confirmDone()
   }
   const flushTimer = setInterval(() => {
+    if (!demo && avail !== 'on') return
     if (H.pending().length) flush()
+    if (!demo && H.acks().length) ackNow()
     if (!demo && H.unconfirmed().length) confirmDone()
     // 進行中的：上一輪重送用完次數還沒送到的，再補送
-    if (!demo) for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.res(id) && steps.behind(id)) steps.want(id, H.res(id), H.step(id))
+    if (!demo) for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.res(id) && steps.behind(id)) wantStep(id)
   }, 5000)
   // 重連：伺服器保留中的名額接著做、本機進行中但保留已過期的取消、伺服器已完成但本機沒紀錄的補上
+  // P1-1／P1-2：恢復一律照伺服器的紀錄、核對領獎角色（H.sync）；P1-4：伺服器沒有隱藏任務就安靜停用
+  function setAvail(v) {
+    if (avail === v) return
+    avail = v
+    refresh()
+  }
   async function syncStatus() {
     if (demo) return
     const st = await roller.status()
-    if (st?.result !== 'ok') return
-    const mine = {}
-    for (const sl of st.slots || []) mine[sl.quest] = sl
-    for (const id of ['ferry', 'eighth', 'letter']) {
-      const sl = mine[id]
-      if (sl?.res_id) H.setRes(id, sl.res_id)
-      if (sl?.status === 'held' && !sl.expired) H.resumeHeld(id, sl.progress?.step ?? 0, true)
-      else if (sl?.status === 'done') {
-        if (H.status(id) !== 'done' || H.unconfirmed().includes(id)) H.markDone(id, sl.parts || {})
-      } else H.expire(id)
-    }
+    if (missingBackend(st)) return setAvail('off')
+    if (st?.result === 'need_google') return setAvail('on') // 功能在，只是這個帳號不能參加
+    if (st?.result !== 'ok') return // 連不上：維持原狀，之後再問
+    setAvail('on')
+    H.sync(st, ctx.cid)
     flush()
     refresh()
   }
   syncStatus()
+  const statusTimer = demo ? 0 : setInterval(() => avail === 'unknown' && syncStatus(), 60000)
 
   // ---------- 畫面：夜色、淡出、示範標示 ----------
   const css = document.createElement('style')
@@ -273,7 +301,10 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   function refresh() {
     const want = new Map(),
       keep = new Set()
-    for (const p of H.points()) {
+    const pts = H.points()
+    // 隱藏任務停用時，第二幕委託〈克雷渡的空魚簍〉的交件點還是要能互動（委託板把這個點交給隱藏任務接）
+    if (!H.enabled() && board.card('b16')?.state === 'active') pts.push({ ...T.ferry_basket, target: 'ferry_basket', kind: 'basket', quest: 'ferry' })
+    for (const p of pts) {
       const verb = p.kind === 'basket' ? '查看' : p.kind === 'lamp' ? '打燈號' : p.kind === 'mailbox' ? '查看' : p.target === 'ferry_old' || p.target === 'ferry_man' ? '對話' : '調查'
       want.set('hid:' + p.target, [p.x, p.y, verb + '（' + p.name + '）', p.radius ?? 2.6])
       if (p.kind === 'step') {
@@ -286,7 +317,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     if (st.full.ferry) keep.add('trace:ferry'), label('trace:ferry', T.ferry_stone.x, T.ferry_stone.y, '刻著名字的木板', 1.6)
     if (st.full.eighth) keep.add('trace:eighth'), label('trace:eighth', T.eighth_mark.x, T.eighth_mark.y, '第八道刻痕', 1.6)
     if (st.full.letter) keep.add('trace:letter'), label('trace:letter', T.letter_box.x, T.letter_box.y, '鎖孔上的小牌子', 2.2)
-    if (H.open('ferry') && !st.done.ferry) keep.add('npc:ferry_old'), label('npc:ferry_old', T.ferry_old.x, T.ferry_old.y, '老船工', 2.4)
+    if (H.enabled() && H.open('ferry') && !st.done.ferry) keep.add('npc:ferry_old'), label('npc:ferry_old', T.ferry_old.x, T.ferry_old.y, '老船工', 2.4)
     if (st.active.ferry !== undefined && st.active.ferry <= 3) keep.add('npc:ferry_man'), label('npc:ferry_man', T.ferry_man.x, T.ferry_man.y, '末班渡工', 2.4)
     for (const k of [...marks.keys()])
       if (!keep.has(k)) {
@@ -305,7 +336,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       inter.set(id, sig)
     }
     // 暫代人物與場景
-    actor('old', 'sid', T.ferry_old.x, T.ferry_old.y, [T.ferry_basket.x, T.ferry_basket.y], H.open('ferry') && !st.done.ferry)
+    actor('old', 'sid', T.ferry_old.x, T.ferry_old.y, [T.ferry_basket.x, T.ferry_basket.y], H.enabled() && H.open('ferry') && !st.done.ferry)
     const fs = st.active.ferry
     const far = fs === 4
     actor('man', 'oren', far ? T.ferry_far.x + 1.5 : T.ferry_man.x, far ? T.ferry_far.y + 1 : T.ferry_man.y, far ? [T.ferry_far.x, T.ferry_far.y] : [T.ferry_rope.x, T.ferry_rope.y], fs !== undefined)
@@ -439,11 +470,13 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         return say('空魚簍', ['你把蜜拉給的乾餅放進空魚簍。', '竹條輕輕晃了一下，像有人點了點頭。（回委託板交件）'])
       }
       const r = H.basket(food, takeFood)
+      if (!r) return // 隱藏任務停用：只保留上面委託〈克雷渡的空魚簍〉的交件，不扣獸肉、不說話
       if (r.fed) ctx.audio('loot', 0.7)
       return say('空魚簍', r.lines)
     }
     if (target === 'eighth_lamp') {
       const r = H.lamp()
+      if (!r) return
       if (r.press) {
         const g = ground(565, 255)
         ctx.flash(E(565, 255, g + 4), 3.5, 0xffe3a0, 0.35)
@@ -461,7 +494,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     }
     if (target === 'letter_box') {
       const r = H.mailbox(paper)
-      if (!r) return say('落信郵筒', [...(data.quests.letter.clues.letter_box || []), '（平常的信投左邊那格就好。）'])
+      if (!r) return H.enabled() ? say('落信郵筒', [...(data.quests.letter.clues.letter_box || []), '（平常的信投左邊那格就好。）']) : undefined
       if (r.roll) return roll(r.roll, r.path)
       if (r.post) {
         // 雨夜投信：伺服器核對夜晚與雨、記下投信時間（示範模式直接記）
@@ -481,7 +514,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   // 人物閒聊（線索）：伊蓮（第一幕完成後，還賣空白信紙）、博特（第二幕完成後，每天第一次）
   const chatted = {}
   function talk(npc) {
-    if (npc === 'elaine' && H.open('letter') && H.status('letter') === 'open' && !paper()) {
+    if (npc === 'elaine' && H.enabled() && H.open('letter') && H.status('letter') === 'open' && !paper()) {
       const lines = [...data.quests.letter.clues.elaine, '……你要不要也買一張空白信紙？五金。']
       return qui.chat('伊蓮', lines, {
         title: '郵管站',
@@ -493,7 +526,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         },
       })
     }
-    if (npc === 'bort' && H.open('eighth') && H.status('eighth') === 'open') {
+    if (npc === 'bort' && H.enabled() && H.open('eighth') && H.status('eighth') === 'open') {
       const day = new Date(now() - 5 * 3600e3).toDateString()
       if (chatted.bort === day) return false
       chatted.bort = day
@@ -609,6 +642,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       clearInterval(tick)
       clearInterval(flushTimer)
       clearInterval(clockTimer)
+      clearInterval(statusTimer)
       cancelAnimationFrame(raf)
       removeEventListener('rc:interact', onInteract)
       for (const id of inter.keys()) ctx.removeInteract(id)

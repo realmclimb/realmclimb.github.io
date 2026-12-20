@@ -26,7 +26,7 @@ export function demoAllowed(host, dev = false) {
 }
 
 const IDS = ['ferry', 'eighth', 'letter']
-export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = Date.now, mainDone = () => false, tide = () => 'mid', rain = () => false, writable = () => true, demo = false } = {}) {
+export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = Date.now, mainDone = () => false, tide = () => 'mid', rain = () => false, writable = () => true, demo = false, enabled = () => true } = {}) {
   const listeners = new Set(onEvent ? [onEvent] : [])
   const emit = (type, f = {}) => {
     for (const fn of [...listeners]) fn({ type, ...f })
@@ -43,6 +43,8 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     pending: [],
     ok: {}, // 伺服器確認完成（hidden_finish 回 done）才發獎；示範模式直接算
     res: {}, // 伺服器這次保留的編號（hidden_try 回 win／held 時給）；進度、完成、領獎都要帶
+    granted: [], // 已經發到這個角色身上的獎勵（kind:id），重連補發不重發（P1-3）
+    acks: [], // 已發、還沒得到伺服器確認的領獎記號 { quest, kind }；ACK 成功才拿掉（P1-3）
   })
   let s = fresh(),
     error = null
@@ -67,6 +69,8 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       for (const id of IDS) if (d.ok?.[id]) out.ok[id] = true
       for (const id of IDS) if (typeof d.res?.[id] === 'string') out.res[id] = d.res[id]
       if (Array.isArray(d.pending)) out.pending = d.pending.filter((p) => p && ['title', 'cosmetic', 'item'].includes(p.kind) && typeof p.id === 'string')
+      if (Array.isArray(d.granted)) out.granted = d.granted.filter((g) => typeof g === 'string')
+      if (Array.isArray(d.acks)) out.acks = d.acks.filter((a) => a && IDS.includes(a.quest) && ['title', 'cosmetic', 'item'].includes(a.kind))
       s = out
     }
   } catch (e) {
@@ -99,6 +103,8 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     }
   }
   const open = (id) => demo || !Q[id].unlock?.main || mainDone(Q[id].unlock.main)
+  // P1-4：伺服器沒有隱藏任務（沒建表、沒部署函式）或還沒確認可用：互動點、線索、資源消耗、擲骰一律停用（示範模式不受影響）
+  const on = () => demo || !!enabled()
   const today = () => dayKey(now())
   const lines = (id, who) => Q[id].clues?.[who] ?? null
 
@@ -172,6 +178,10 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     const r = res.result
     if (r === 'error' || r === 'auth' || r === 'need_google' || r === 'bad') {
       emit('say', { quest: id, lines: [r === 'need_google' || r === 'auth' ? '（這裡好像有什麼……要先綁定 Google 帳號，才能參加隱藏任務的限量名額。訪客還是可以到處探索、看線索。）' : '（連不上伺服器，等一下再試試。）'] })
+      return false
+    }
+    if (r === 'other_char') {
+      emit('say', { quest: id, lines: ['（這個帳號的另一個角色已經拿到這個隱藏任務的名額了；一個帳號只能有一個角色參加。）'] })
       return false
     }
     if (r === 'not_ready') {
@@ -248,9 +258,61 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       delete s.active[id]
       s.done[id] = s.done[id] || now()
       s.ok[id] = true
-      for (const [kind, rid] of [['title', r.title], ['cosmetic', r.cosmetic], ['item', r.item]])
-        if (rid && !parts[kind] && !s.pending.some((p) => p.kind === kind && p.id === rid)) s.pending.push({ kind, id: rid, quest: id })
+      for (const [kind, rid] of [['title', r.title], ['cosmetic', r.cosmetic], ['item', r.item]]) {
+        if (!rid || parts[kind]) continue
+        // 這個角色已經拿到（本機發過）但伺服器還沒記號：不重發，只補送記號
+        if (s.granted.includes(kind + ':' + rid)) {
+          if (!s.acks.some((a) => a.quest === id && a.kind === kind)) s.acks.push({ quest: id, kind })
+          continue
+        }
+        if (!s.pending.some((p) => p.kind === kind && p.id === rid)) s.pending.push({ kind, id: rid, quest: id })
+      }
+      s.acks = s.acks.filter((a) => a.quest !== id || !parts[a.kind])
     })
+  }
+  // P1-2：前端恢復只信伺服器的已確認紀錄——本機說完成、伺服器沒有這個角色的完成紀錄：撤回完成與還沒發的獎勵
+  function revoke(id) {
+    if (!s.done[id]) return false
+    commit(() => {
+      delete s.done[id]
+      delete s.ok[id]
+      s.pending = s.pending.filter((p) => p.quest !== id)
+      s.acks = s.acks.filter((a) => a.quest !== id)
+    })
+    emit('change')
+    return true
+  }
+  // 重連：照伺服器的名額與發獎紀錄恢復（P1-1：一律核對領獎角色 cid；P1-2：只信伺服器確認的完成）
+  // st＝hidden_status 的回傳；回傳這次做了什麼（測試、除錯用）
+  function sync(st, cid) {
+    const did = { resumed: [], done: [], expired: [], revoked: [], other: [] }
+    if (st?.result !== 'ok' || !cid) return did
+    const slot = {}
+    for (const sl of st.slots || []) slot[sl.quest] = sl
+    const reward = {}
+    for (const rw of st.rewards || []) if (rw.cid === cid) reward[rw.quest] = rw
+    for (const id of IDS) {
+      const sl = slot[id]
+      // 這個帳號的名額屬於另一個角色：這個角色不能接著做、不能算完成、不能領獎
+      if (sl && sl.cid !== cid) {
+        if (s.active[id] !== undefined && commit(() => delete s.active[id])) did.expired.push(id)
+        if (s.done[id] && !reward[id] && revoke(id)) did.revoked.push(id)
+        did.other.push(id)
+        continue
+      }
+      if (sl?.res_id && s.res[id] !== sl.res_id) commit(() => (s.res[id] = sl.res_id))
+      if (sl?.status === 'held' && !sl.expired) {
+        if (resumeHeld(id, sl.progress?.step ?? 0, true)) did.resumed.push(id)
+      } else if (sl?.status === 'done' && reward[id]) {
+        if (s.done[id] === undefined || !s.ok[id] || s.pending.length || s.acks.length) markDone(id, reward[id].parts || {})
+        did.done.push(id)
+      } else {
+        if (expire(id)) did.expired.push(id)
+        if (s.done[id] && s.ok[id] && !demo && revoke(id)) did.revoked.push(id)
+      }
+    }
+    emit('change')
+    return did
   }
   // 伺服器確認完成（hidden_finish 回 done）才發獎
   function finished(id, ok) {
@@ -289,6 +351,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   // 空魚簍：放食物三次，每次隔一輪潮汐（8 分鐘）。food()＝背包有沒有食物；take()＝扣一份（存檔成功後才扣）
   function basket(food = () => false, take = () => false) {
     const id = 'ferry'
+    if (!on()) return null
     if (!open(id)) return { lines: ['一個沒人用的空魚簍，竹條都褪成灰白色了。'] }
     if (s.done[id]) return { lines: ['空魚簍靜靜掛在木樁上。'] }
     const fed = s.ferry.fed
@@ -307,6 +370,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   // 石台：退潮時站上去（遊戲在走進範圍時呼叫）
   function stone() {
     const id = 'ferry'
+    if (!on()) return null
     if (!open(id) || s.done[id] || s.active[id] !== undefined) return null
     if (s.ferry.fed.length < 3 || tide() !== 'low') return null
     if (s.full[id]) return { lines: traceLines(id) }
@@ -315,6 +379,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   }
   // 委託路：同一張委託交件到第 N 次起，每次交件擲一次（每天最多一次）
   function bounty(card, count) {
+    if (!on()) return null
     for (const id of ['ferry', 'eighth']) {
       const c = Q[id].card
       if (!c || c.id !== card || count < c.from || !open(id) || !canRoll(id)) continue
@@ -328,6 +393,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   // 鐘樓下的潮燈：夜晚 5 秒內互動三次 → 燈一定閃三下回應 → 擲（委託路擲中過的當晚直接開始）
   let presses = []
   function lamp() {
+    if (!on()) return null
     const id = 'eighth',
       t = now()
     if (!open(id)) return { lines: ['鐘樓下的潮燈亮著，燈罩擦得很乾淨。'] }
@@ -350,6 +416,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   // 雨夜（台灣時間夜晚＋這一刻小雨）投空白信 → 伺服器記投信時間 → 投信後 23～25 小時內回來 → 擲
   // 回傳 { post: true }＝遊戲先問伺服器 hidden_letter_post，收下了再呼叫 posted(時間)；{ roll }＝問 hidden_try
   function mailbox(paper = () => false) {
+    if (!on()) return null
     const id = 'letter',
       t = now()
     if (!open(id) || s.done[id]) return null
@@ -389,6 +456,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   }
   // 地圖上要登記的互動點（任務步驟、線索、觸發物件）
   function points() {
+    if (!on()) return []
     const out = []
     const add = (target, kind, quest) => out.push({ ...data.targets[target], target, kind, quest })
     for (const id of IDS) {
@@ -410,6 +478,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     return out.filter((p) => !seen.has(p.target) && seen.add(p.target))
   }
   function clue(target) {
+    if (!on()) return null
     for (const id of IDS) {
       const l = lines(id, target)
       if (l && open(id)) return { quest: id, lines: [...l] }
@@ -420,7 +489,18 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   function settle(kind, id) {
     const i = s.pending.findIndex((p) => p.kind === kind && p.id === id)
     if (i < 0) return false
-    return commit(() => s.pending.splice(i, 1))
+    const quest = s.pending[i].quest
+    return commit(() => {
+      s.pending.splice(i, 1)
+      if (!s.granted.includes(kind + ':' + id)) s.granted.push(kind + ':' + id)
+      // 示範模式不連伺服器，不排記號
+      if (quest && !demo && !s.acks.some((a) => a.quest === quest && a.kind === kind)) s.acks.push({ quest, kind })
+    })
+  }
+  // 伺服器收下領獎記號（或回沒有這筆）：從待確認清單拿掉
+  function acked(quest, kind) {
+    if (!s.acks.some((a) => a.quest === quest && a.kind === kind)) return true
+    return commit(() => (s.acks = s.acks.filter((a) => !(a.quest === quest && a.kind === kind))))
   }
   return {
     data,
@@ -439,6 +519,11 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     cancel,
     pulse,
     settle,
+    acked,
+    acks: () => s.acks.map((a) => ({ ...a })),
+    sync,
+    revoke,
+    enabled: on,
     traceLines,
     get dialog() {
       return dialog
