@@ -107,7 +107,7 @@ export function deerGait(T, m, skin) {
     const left = trot < 1 ? 0 : 1,
       u = trot < 1 ? trot : run
     const stride = mix(
-      mix(clips[0].duration * (m.cb.walk === 'D_fawn_walk02' ? 1 : 0.76), clips[1].duration * 1.91, trot),
+      mix(clips[0].duration * 0.76, clips[1].duration * 1.91, trot),
       clips[2].duration * 8.62,
       run,
     )
