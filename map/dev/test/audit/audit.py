@@ -27,7 +27,7 @@ def instrument():
     html = (ROOT / "map/index.html").read_text()
     for before, extra in [
         ("const SC=staticCands();", "window.auditSC=SC;"),
-        ("const im=new THREE.InstancedMesh(geos[gi],mat,l.length);", "im.userData.auditRock=true;"),
+        ("rockLevels.push({im,low,high});", "im.userData.auditRock=true;"),
         ("function toPhong(root,n){", "root.userData.asset=n;"),
         ("FOOT.push({X:o.X", ",asset:tpl.userData.asset"),
         ("function instM(tpl,list){", "(window.batches??=[]).push({tpl,list});"),
@@ -41,7 +41,7 @@ def instrument():
             "im.userData.pile=1;"
             if before.startswith("L.")
             else (
-                "window.routeData={DKSEG,BRM,MAIN,SIG,LAMPS,E,refresh:()=>{wallLOD(true);fogCull(1)}};"
+                "window.routeData={DKSEG,BRM,MAIN,SIG,LAMPS,E,bodyCap,heroGapAt,PR,refresh:()=>{wallLOD(true);fogCull(1)}};"
                 if before.startswith("window.")
                 else ""
             )

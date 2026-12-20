@@ -340,20 +340,28 @@ export function createDetail(T, scene, items) {
 
 // 原檔有正反面共用頂點的葉片，兩邊加總會抵消。只補零法線，取最大相鄰面的方向。
 // s1Geo 已轉浮點，hqx 仍為正規化整數。r128 的 setXYZ 直接寫入底層陣列。
-export function fillMissingNormals(T, g) {
+// 分批補法線，跨批保留每個頂點遇過的最大面積。只在解碼期間執行。
+export function* normalBatches(T, g) {
   const p = g.attributes.position,
     n = g.attributes.normal,
     index = g.index
   let missing = 0
-  for (let i = 0; i < n.count; i++) if (!n.getX(i) && !n.getY(i) && !n.getZ(i)) missing++
+  for (let i = 0; i < n.count; i++) {
+    if (i && !(i & 8191)) yield
+    if (!n.getX(i) && !n.getY(i) && !n.getZ(i)) missing++
+  }
   if (!missing) return 0
   const packed = n.normalized && n.data?.array instanceof Int8Array
   const weights = new Float64Array(n.count)
-  for (let i = 0; i < n.count; i++) if (n.getX(i) || n.getY(i) || n.getZ(i)) weights[i] = Infinity
+  for (let i = 0; i < n.count; i++) {
+    if (i && !(i & 8191)) yield
+    if (n.getX(i) || n.getY(i) || n.getZ(i)) weights[i] = Infinity
+  }
   const a = new T.Vector3(),
     b = new T.Vector3(),
     c = new T.Vector3()
   for (let i = 0; i < (index ? index.count : p.count); i += 3) {
+    if (i && !(i & 2047)) yield
     const x = index ? index.getX(i) : i,
       y = index ? index.getX(i + 1) : i + 1,
       z = index ? index.getX(i + 2) : i + 2
@@ -374,7 +382,17 @@ export function fillMissingNormals(T, g) {
       }
     }
   }
-  for (let i = 0; i < n.count; i++) if (!weights[i]) n.setXYZ(i, 0, packed ? 127 : 1, 0)
+  for (let i = 0; i < n.count; i++) {
+    if (i && !(i & 8191)) yield
+    if (!weights[i]) n.setXYZ(i, 0, packed ? 127 : 1, 0)
+  }
   n.needsUpdate = true
   return missing
+}
+
+export function fillMissingNormals(T,g) {
+  const work=normalBatches(T,g)
+  let result
+  do { result=work.next() } while(!result.done)
+  return result.value
 }

@@ -107,3 +107,27 @@ test('斜縫沒有可走的鄰格時，沿身體軸線試退，不能越過中�
     }
   }
 })
+
+test('薩洛坡 30 fps：接觸線受阻時改走整段可通的側路，不能重選擦進玩家的第一步',()=>{
+  for(const fps of [15,20,24,30,45,60,90,120,144,165]){
+    const {api,m,c,world,P}=scene()
+    Object.assign(P,{X:585.3282120142061,Y:344.68762652555245})
+    Object.assign(m,{X:584.1352843956663,Y:347.31697353049486,head:-3.427972290567869})
+    Object.assign(c,{capF:1.9872798801714278,capB:1.2360301856100953,lockT:1})
+    world.STEP=.35
+    // 只擋住原地出招的接觸線，保留兩側候選。
+    const bx=m.X+(P.X-m.X)/10,by=m.Y+(P.Y-m.Y)/10
+    world.blocked=(x,y)=>Math.hypot(x-bx,y-by)<.05
+    assert.ok(api.capGap(m,m.X-.125,m.Y-.125)>0)
+    const s=3.5/30/Math.SQRT2
+    assert.ok(api.capGap(m,m.X-s,m.Y-s)<0)
+    const r={tx:P.X,ty:P.Y,wx:P.X,wy:P.Y,escape:true,points:[]}
+    const job=api.navFlank(m,r)
+    let step
+    do{step=job.next()}while(!step.done)
+    assert.ok(step.value&&r.points.length>=2)
+    const [x,y]=r.points, dx=x-m.X,dy=y-m.Y
+    const t=Math.min(1,3.5/fps/Math.hypot(dx,dy))
+    assert.ok(api.mobSweep(m,m.X+dx*t,m.Y+dy*t)>0,`${fps} fps`)
+  }
+})
