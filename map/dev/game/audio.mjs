@@ -22,7 +22,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   let musicGain = null
   let pending = null
   let voices = 0
-  let bus = null, synth = null
+  let bus = null, synth = null, world = null, worldLp = null
   let hidden = !!globalThis.document?.hidden
   const effectsOn = () => !hidden && sfxOn?.()
   // 正在解碼、延遲起音和已出聲的事件共用同一套取消規則。
@@ -48,7 +48,20 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     return null
   }
   // 合併後才限幅，保留輕擊的動態，群戰多層同時出聲也留一點餘裕。
+  // 12-19 完美閃避「時間慢一拍」：其他聲音（配樂、環境音、音效）先經過 world（音量＋低通）再進限幅器，
+  // focus() 時短暫壓小、變悶；完美閃避的心跳聲標 dry，直接進限幅器，不受影響
   function output(a) {
+    if (world) return world
+    world = a.createGain()
+    if (a.createBiquadFilter) {
+      worldLp = a.createBiquadFilter()
+      worldLp.type = 'lowpass'
+      worldLp.frequency.value = 20000
+      world.connect(worldLp).connect(limiter(a))
+    } else world.connect(limiter(a))
+    return world
+  }
+  function limiter(a) {
     if (bus) return bus
     bus = a.createWaveShaper()
     const curve = new Float32Array(2049)
@@ -158,7 +171,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
             gn.gain.setValueAtTime(level, end - part.fade)
             gn.gain.linearRampToValueAtTime(0, end)
           }
-          src.connect(gn).connect(output(a))
+          src.connect(gn).connect(part.dry ? (output(a), limiter(a)) : output(a))
           src.start(t, off, dur)
           track(group || key, src, gn, t)
         })
@@ -790,6 +803,17 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
 
   return {
     init, syncEffects,
+    // 完美閃避：0.04 秒內把其他聲音壓到 6 成、高頻收到 900 Hz，停 hold 秒，再 0.45 秒回復
+    focus(hold = .25) {
+      const a = ctx()
+      if (!a || !world || !worldLp) return
+      const t = a.currentTime, f = worldLp.frequency, g = world.gain, back = t + .04 + hold
+      f.cancelScheduledValues(t); g.cancelScheduledValues(t)
+      f.setValueAtTime(Math.max(900, f.value), t); f.exponentialRampToValueAtTime(900, t + .04)
+      f.setValueAtTime(900, back); f.exponentialRampToValueAtTime(20000, back + .45)
+      g.setValueAtTime(g.value, t); g.linearRampToValueAtTime(.6, t + .04)
+      g.setValueAtTime(.6, back); g.linearRampToValueAtTime(1, back + .45)
+    },
     effectsOutput(a) {
       if (!synth) {
         synth = a.createGain()

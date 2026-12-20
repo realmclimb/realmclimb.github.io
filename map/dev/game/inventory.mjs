@@ -250,12 +250,19 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
         }
         take(id, 1)
         P.potCd = now() + K.cd * 1000
-        sfx(id === 'potion' ? 'potion' : 'heal')
+        if (id !== 'potion') sfx('heal')
         changed()
         return true
       }
-      if (!heal) return finish()
-      return heal(K.heal, K.dur, id !== 'potion', id === 'potion' ? SLOW.use : POTION.use, finish) !== false
+      // 12-19 治療藥水的聲音（拔塞子、喝兩口、瓶子輕碰，1 秒）改在開始喝時播，和 1 秒的喝藥動作對上；喝完不再補一聲
+      if (!heal) {
+        const ok = finish()
+        if (ok && id === 'potion') sfx('potion')
+        return ok
+      }
+      const ok = heal(K.heal, K.dur, id !== 'potion', id === 'potion' ? SLOW.use : POTION.use, finish) !== false
+      if (ok && id === 'potion') sfx('potion')
+      return ok
     },
     qLeft: () => Math.max(0, (P.qCd - now()) / 1000),
     // 傳送卷軸：施放完成才扣一張（中斷不扣）；扣不到（例如施放中賣掉、存檔被換掉）回 false，就不傳送
