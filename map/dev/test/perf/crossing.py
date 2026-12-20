@@ -8,6 +8,8 @@ source=source.replace(at,"""
  const perf=window.costs={}
  for(const [name,fn,set] of [
   ['grass',updGrass,f=>updGrass=f],['lazy',updLazy,f=>updLazy=f],['free',trimNear,f=>trimNear=f],
+  ['warm',warmNear,f=>warmNear=f],['ground',updateGround,f=>updateGround=f],
+  ['scenery',updateScenery,f=>updateScenery=f],['fog',fogCull,f=>fogCull=f],
   ['trees',updTrees,f=>updTrees=f],['cover',updCover,f=>updCover=f]]){
    set(function(...args){const start=performance.now();try{return fn(...args)}finally{perf[name]+=performance.now()-start}})
  }
@@ -42,13 +44,24 @@ with tempfile.TemporaryDirectory() as tmp,ThreadingHTTPServer(('127.0.0.1',0),pa
   frames=p.evaluate("""async ([x,y])=>{
    const rows=[]
    d.teleport(x,y)
+   let section,stamp
+   d.stage188h=next=>{
+    const end=performance.now()
+    costs[section]=end-stamp
+    stamp=end
+    section=next
+   }
    for(let i=0;i<60||i<250&&grassState()[0];i++){
     costs.grass=costs.lazy=costs.free=costs.trees=costs.cover=0
-    const t=performance.now()
+    costs.warm=costs.ground=costs.scenery=costs.fog=0
+    section='start'
+    const t=stamp=performance.now()
     advance(1)
+    d.stage188h("end")
     rows.push({ms:performance.now()-t,...costs,state:grassState()})
     await new Promise(r=>setTimeout(r,4))
    }
+   delete d.stage188h
    return rows
   }""",[x,y])
   assert not errors and not frames[-1]['state'][0],errors

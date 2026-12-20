@@ -1,0 +1,763 @@
+{
+  "isolated": {
+    "frames": 600,
+    "ms": {
+      "median": 4.2,
+      "p99": 120.4,
+      "peak": 193.6,
+      "over16": 16,
+      "over50": 11
+    },
+    "lazy": {
+      "median": 0.0,
+      "p99": 2.3,
+      "peak": 7.6,
+      "over16": 0,
+      "over50": 0
+    },
+    "free": {
+      "median": 0.0,
+      "p99": 0.1,
+      "peak": 7,
+      "over16": 0,
+      "over50": 0
+    },
+    "grass": {
+      "median": 0.0,
+      "p99": 83.1,
+      "peak": 138,
+      "over16": 10,
+      "over50": 10
+    },
+    "trees": {
+      "median": 0.0,
+      "p99": 1.4,
+      "peak": 6.3,
+      "over16": 0,
+      "over50": 0
+    },
+    "cover": {
+      "median": 0.0,
+      "p99": 0.5,
+      "peak": 3.6,
+      "over16": 0,
+      "over50": 0
+    },
+    "MajorGC": {
+      "count": 4,
+      "total": 32.204,
+      "peak": 17.722
+    },
+    "MinorGC": {
+      "count": 11,
+      "total": 54.28,
+      "peak": 13.323
+    },
+    "transitions": [
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 193.5999999998603,
+        "grassCount": 11184,
+        "heapDelta": 18676548
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 136.5,
+        "grassCount": 17629,
+        "heapDelta": 3665336
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 120.39999999990687,
+        "grassCount": 95588,
+        "heapDelta": -34148
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 112,
+        "grassCount": 53877,
+        "heapDelta": 3313944
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 142.60000000009313,
+        "grassCount": 47558,
+        "heapDelta": -9896392
+      },
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 163.70000000018626,
+        "grassCount": 11186,
+        "heapDelta": -9762768
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 120.5,
+        "grassCount": 17629,
+        "heapDelta": 7384372
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 108.5,
+        "grassCount": 95588,
+        "heapDelta": 1416836
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 85.80000000004657,
+        "grassCount": 53877,
+        "heapDelta": -3949744
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 111.0999999998603,
+        "grassCount": 47561,
+        "heapDelta": 10685360
+      }
+    ]
+  },
+  "new": {
+    "frames": 624,
+    "ms": {
+      "median": 7.9,
+      "p99": 77.5,
+      "peak": 95.7,
+      "over16": 39,
+      "over50": 13
+    },
+    "lazy": {
+      "median": 0.0,
+      "p99": 1.4,
+      "peak": 2,
+      "over16": 0,
+      "over50": 0
+    },
+    "free": {
+      "median": 0.0,
+      "p99": 0.2,
+      "peak": 1.5,
+      "over16": 0,
+      "over50": 0
+    },
+    "grass": {
+      "median": 2.2,
+      "p99": 6.8,
+      "peak": 11.7,
+      "over16": 0,
+      "over50": 0
+    },
+    "trees": {
+      "median": 0.0,
+      "p99": 1.3,
+      "peak": 13.7,
+      "over16": 0,
+      "over50": 0
+    },
+    "cover": {
+      "median": 0.0,
+      "p99": 0.6,
+      "peak": 2.1,
+      "over16": 0,
+      "over50": 0
+    },
+    "MajorGC": {
+      "count": 4,
+      "total": 41.306,
+      "peak": 16.247
+    },
+    "MinorGC": {
+      "count": 14,
+      "total": 66.878,
+      "peak": 11.319
+    },
+    "transitions": [
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 87.4000000001397,
+        "grassCount": 11184,
+        "heapDelta": 6403932
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 51.800000000046566,
+        "grassCount": 17629,
+        "heapDelta": 7473552
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 79.9000000001397,
+        "grassCount": 95588,
+        "heapDelta": -9999184
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 92.5999999998603,
+        "grassCount": 53877,
+        "heapDelta": 17068624
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 34.699999999953434,
+        "grassCount": 47558,
+        "heapDelta": -7720140
+      },
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 81.0999999998603,
+        "grassCount": 11183,
+        "heapDelta": -16596444
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 67.10000000009313,
+        "grassCount": 17629,
+        "heapDelta": 12309108
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 95.70000000018626,
+        "grassCount": 95588,
+        "heapDelta": 5033672
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 53.5,
+        "grassCount": 53877,
+        "heapDelta": 7816156
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 67.89999999990687,
+        "grassCount": 47561,
+        "heapDelta": -13412388
+      }
+    ]
+  },
+  "repeat": {
+    "frames": 633,
+    "ms": {
+      "median": 6.1,
+      "p99": 37.3,
+      "peak": 76.9,
+      "over16": 22,
+      "over50": 3
+    },
+    "lazy": {
+      "median": 0,
+      "p99": 1.6,
+      "peak": 5.1,
+      "over16": 0,
+      "over50": 0
+    },
+    "free": {
+      "median": 0,
+      "p99": 0.1,
+      "peak": 0.4,
+      "over16": 0,
+      "over50": 0
+    },
+    "grass": {
+      "median": 2.1,
+      "p99": 5,
+      "peak": 28.4,
+      "over16": 2,
+      "over50": 0
+    },
+    "trees": {
+      "median": 0,
+      "p99": 1,
+      "peak": 6.7,
+      "over16": 0,
+      "over50": 0
+    },
+    "cover": {
+      "median": 0,
+      "p99": 0.4,
+      "peak": 4.9,
+      "over16": 0,
+      "over50": 0
+    },
+    "MajorGC": {
+      "count": 5,
+      "total": 35.847,
+      "peak": 19.532
+    },
+    "MinorGC": {
+      "count": 15,
+      "total": 55.236,
+      "peak": 9.693
+    },
+    "transitions": [
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 76,
+        "grassCount": 11184,
+        "heapDelta": 20849628
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 30.200000000186265,
+        "grassCount": 17629,
+        "heapDelta": -5886484
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 45.199999999953434,
+        "grassCount": 95588,
+        "heapDelta": 8315020
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 35.199999999953434,
+        "grassCount": 53877,
+        "heapDelta": -22139376
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 75.9000000001397,
+        "grassCount": 47652,
+        "heapDelta": 22042208
+      },
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 24.5999999998603,
+        "grassCount": 11183,
+        "heapDelta": -6318912
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 25.699999999953434,
+        "grassCount": 17629,
+        "heapDelta": -13141444
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 36.10000000009313,
+        "grassCount": 95588,
+        "heapDelta": 18444712
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 76.9000000001397,
+        "grassCount": 53877,
+        "heapDelta": -3590420
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 47.9000000001397,
+        "grassCount": 47654,
+        "heapDelta": -10726772
+      }
+    ]
+  },
+  "control": {
+    "frames": 600,
+    "ms": {
+      "median": 6.4,
+      "p99": 141.3,
+      "peak": 248.6,
+      "over16": 52,
+      "over50": 20
+    },
+    "lazy": {
+      "median": 0.0,
+      "p99": 3.5,
+      "peak": 6.8,
+      "over16": 0,
+      "over50": 0
+    },
+    "free": {
+      "median": 0.0,
+      "p99": 0.1,
+      "peak": 6.6,
+      "over16": 0,
+      "over50": 0
+    },
+    "grass": {
+      "median": 0.0,
+      "p99": 95.5,
+      "peak": 178.1,
+      "over16": 10,
+      "over50": 10
+    },
+    "trees": {
+      "median": 0.0,
+      "p99": 1.1,
+      "peak": 5.9,
+      "over16": 0,
+      "over50": 0
+    },
+    "cover": {
+      "median": 0.0,
+      "p99": 0.5,
+      "peak": 2.4,
+      "over16": 0,
+      "over50": 0
+    },
+    "warm": {
+      "median": 0.0,
+      "p99": 0.4,
+      "peak": 2.5,
+      "over16": 0,
+      "over50": 0
+    },
+    "ground": {
+      "median": 0.1,
+      "p99": 1.1,
+      "peak": 22.9,
+      "over16": 1,
+      "over50": 0
+    },
+    "scenery": {
+      "median": 0.0,
+      "p99": 0.1,
+      "peak": 0.6,
+      "over16": 0,
+      "over50": 0
+    },
+    "fog": {
+      "median": 0.9,
+      "p99": 9.6,
+      "peak": 85.5,
+      "over16": 2,
+      "over50": 1
+    },
+    "start": {
+      "median": 2.8,
+      "p99": 127.8,
+      "peak": 224.8,
+      "over16": 26,
+      "over50": 15
+    },
+    "cloud": {
+      "median": 0.0,
+      "p99": 1.4,
+      "peak": 7.2,
+      "over16": 0,
+      "over50": 0
+    },
+    "update": {
+      "median": 2.3,
+      "p99": 17.3,
+      "peak": 149.2,
+      "over16": 7,
+      "over50": 2
+    },
+    "ui": {
+      "median": 0.1,
+      "p99": 8.6,
+      "peak": 85.8,
+      "over16": 2,
+      "over50": 1
+    },
+    "post": {
+      "median": 0.0,
+      "p99": 1.6,
+      "peak": 50.1,
+      "over16": 1,
+      "over50": 1
+    },
+    "MajorGC": {
+      "count": 5,
+      "total": 73.507,
+      "peak": 63.801
+    },
+    "MinorGC": {
+      "count": 12,
+      "total": 66.487,
+      "peak": 9.2
+    },
+    "transitions": [
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 248.60000000009313,
+        "grassCount": 11184,
+        "heapDelta": 13693120
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 130.60000000009313,
+        "grassCount": 17629,
+        "heapDelta": 2771864
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 202.39999999990687,
+        "grassCount": 95588,
+        "heapDelta": 833752
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 97.80000000004657,
+        "grassCount": 53877,
+        "heapDelta": 5712152
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 128.0999999998603,
+        "grassCount": 47558,
+        "heapDelta": -8633284
+      },
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 173.19999999995343,
+        "grassCount": 11186,
+        "heapDelta": -9515848
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 133.9000000001397,
+        "grassCount": 17629,
+        "heapDelta": 6818704
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 221,
+        "grassCount": 95588,
+        "heapDelta": -313944
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 141.29999999981374,
+        "grassCount": 53877,
+        "heapDelta": -3146420
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 208.30000000004657,
+        "grassCount": 47558,
+        "heapDelta": 11495928
+      }
+    ]
+  },
+  "stages": {
+    "frames": 666,
+    "ms": {
+      "median": 7.6,
+      "p99": 69.5,
+      "peak": 277.2,
+      "over16": 131,
+      "over50": 13
+    },
+    "lazy": {
+      "median": 0.0,
+      "p99": 2.7,
+      "peak": 5.3,
+      "over16": 0,
+      "over50": 0
+    },
+    "free": {
+      "median": 0.0,
+      "p99": 0.3,
+      "peak": 2.6,
+      "over16": 0,
+      "over50": 0
+    },
+    "grass": {
+      "median": 2.2,
+      "p99": 8,
+      "peak": 29.8,
+      "over16": 1,
+      "over50": 0
+    },
+    "trees": {
+      "median": 0.0,
+      "p99": 1.4,
+      "peak": 4.9,
+      "over16": 0,
+      "over50": 0
+    },
+    "cover": {
+      "median": 0.0,
+      "p99": 0.7,
+      "peak": 4.6,
+      "over16": 0,
+      "over50": 0
+    },
+    "warm": {
+      "median": 0.0,
+      "p99": 0.6,
+      "peak": 4.8,
+      "over16": 0,
+      "over50": 0
+    },
+    "ground": {
+      "median": 0.1,
+      "p99": 1.2,
+      "peak": 14.1,
+      "over16": 0,
+      "over50": 0
+    },
+    "scenery": {
+      "median": 0.0,
+      "p99": 0.2,
+      "peak": 2.2,
+      "over16": 0,
+      "over50": 0
+    },
+    "fog": {
+      "median": 0.9,
+      "p99": 9.5,
+      "peak": 54.5,
+      "over16": 3,
+      "over50": 2
+    },
+    "start": {
+      "median": 4.9,
+      "p99": 42,
+      "peak": 71.7,
+      "over16": 32,
+      "over50": 3
+    },
+    "cloud": {
+      "median": 0.0,
+      "p99": 1.1,
+      "peak": 8.7,
+      "over16": 0,
+      "over50": 0
+    },
+    "update": {
+      "median": 2.1,
+      "p99": 29.8,
+      "peak": 190.4,
+      "over16": 8,
+      "over50": 3
+    },
+    "ui": {
+      "median": 0.1,
+      "p99": 10.1,
+      "peak": 59.5,
+      "over16": 4,
+      "over50": 1
+    },
+    "post": {
+      "median": 0.0,
+      "p99": 1.6,
+      "peak": 14.4,
+      "over16": 0,
+      "over50": 0
+    },
+    "MajorGC": {
+      "count": 7,
+      "total": 92.449,
+      "peak": 53.167
+    },
+    "MinorGC": {
+      "count": 13,
+      "total": 54.246,
+      "peak": 9.088
+    },
+    "transitions": [
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 116.5999999998603,
+        "grassCount": 11184,
+        "heapDelta": 18939800
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 51,
+        "grassCount": 17629,
+        "heapDelta": -16759028
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 49.5,
+        "grassCount": 95588,
+        "heapDelta": 7253276
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 73.5999999998603,
+        "grassCount": 53877,
+        "heapDelta": 4101772
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 61.60000000009313,
+        "grassCount": 47652,
+        "heapDelta": -13851740
+      },
+      {
+        "x": 560,
+        "y": 236,
+        "peak": 277.19999999995343,
+        "grassCount": 11183,
+        "heapDelta": 718184
+      },
+      {
+        "x": 635,
+        "y": 224,
+        "peak": 51.800000000046566,
+        "grassCount": 17629,
+        "heapDelta": 12462672
+      },
+      {
+        "x": 232,
+        "y": 430,
+        "peak": 36.10000000009313,
+        "grassCount": 95588,
+        "heapDelta": 5651752
+      },
+      {
+        "x": 230,
+        "y": 690,
+        "peak": 64.10000000009313,
+        "grassCount": 53877,
+        "heapDelta": -3866328
+      },
+      {
+        "x": 470,
+        "y": 243,
+        "peak": 54.800000000046566,
+        "grassCount": 47654,
+        "heapDelta": -1308884
+      }
+    ]
+  }
+}
