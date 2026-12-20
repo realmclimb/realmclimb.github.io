@@ -129,6 +129,7 @@ function player(T, root, skin, floor) {
     applied = false,
     planted = false,
     rolling = false,
+    carried,
     height
   const plane = () => height
   function reset() {
@@ -246,6 +247,7 @@ function player(T, root, skin, floor) {
       pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
     rolling = roll
+    carried = c.sword
     planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
   }
   function orient(group, P) {
@@ -259,6 +261,16 @@ function player(T, root, skin, floor) {
     if (rolling) {
       group.updateMatrixWorld(true)
       low = rollGap(surface)
+      // 背掛劍柄和劍尖會比肩胛先著地。共用翻身的承重上限，避免整個背架穿地。
+      if (carried?.parent === upper && !carried.userData.pick) {
+        const { baseY, tipY } = carried.userData
+        if (Number.isFinite(baseY) && Number.isFinite(tipY)) {
+          for (let i = 0; i <= 4; i++) {
+            axis.set(0, baseY + ((tipY - baseY) * i) / 4, 0).applyMatrix4(carried.matrixWorld)
+            low = Math.min(low, axis.y - surface(axis.x, axis.z))
+          }
+        }
+      }
     }
     feet.solve(group, root, dt, surface, height, planted, low)
   }

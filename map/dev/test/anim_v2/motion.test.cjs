@@ -385,3 +385,20 @@ test('兩至四隻的配對減傷只影響同一輪，孤狼重新起手恢復�
     assert.equal(pack.damage(first), 1)
   }
 })
+
+test('翻滾背劍觸地時支撐肩背，還原後不改掛點或角色高度', async () => {
+  const { m, P, c, root, tick, bones } = await setup()
+  const sw = new T.Group()
+  sw.userData = { baseY: -0.085, tipY: 0.4 }
+  bones[2].add(sw)
+  c.sword = sw
+  c.dodge = { kind: 'roll', t: 0.28, G: { dur: 0.6 } }
+  tick(1 / 60, 'MH_ROLL')
+  sw.updateWorldMatrix(true, false)
+  const h = new T.Vector3(0, sw.userData.baseY, 0).applyMatrix4(sw.matrixWorld).y
+  almost(h, 0.002)
+  almost(P.y, 0)
+  almost(sw.position.length(), 0)
+  m.hero.restore()
+  almost(root.position.length(), 0)
+})

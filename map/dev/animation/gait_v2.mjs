@@ -37,7 +37,9 @@ export function wolfGait(T, rig, clips) {
     restore()
     time += dt
     const actual = Math.min(11, dist / Math.max(0.001, dt))
-    speed = mix(speed, actual, 1 - Math.exp(-dt * (actual > speed ? 15 : 20)))
+    // 遊走抵達目標時實速會直接歸零。減速先卸下奔跑姿勢，再收掌停步。
+    const brake = combat ? 20 : mix(16, 5, ease((speed - 0.85) / 2.1))
+    speed = mix(speed, actual, 1 - Math.exp(-dt * (actual > speed ? 15 : brake)))
     const walk = combat ? names.fight : names.walk
     const moving = ease(speed / 0.85)
     const trot = ease((speed - 1.35) / 1.7)
