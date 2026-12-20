@@ -1,141 +1,234 @@
-// 12-18 製作人：「熄燈之塔那片橫向雲，我不是說整片天空的雲都應該做成那種品質嗎？為什麼沒做？」
-// 原因：天空球上的雲是把雜訊投影到一個平面（只有平面的濃淡），沒有「雲的厚度」——塔雲好看是因為它有立體的剖面：
-// 平平的雲底、往上翻捲的雲頂輪廓、越往上越亮、頂緣一圈受光邊。這裡把同一套做法搬到整片天空：
-//   地平線一圈擺 14 片弧形雲帶（半徑 2.6～4.2 km、雲底海拔 320～620 m），每片裡面是一團團分開的積雲（每 560 m 一格，
-//   每格隨機有沒有雲、雲多高多寬），雲頂由三層雜訊翻捲，雲底平、略有起伏；
-//   受光：越往上越亮＋雲頂坡面朝光更亮＋朝太陽那一側整片更亮（背光側偏冷灰藍）；頂緣暖白受光邊；
-//   遠的雲帶往地平線色混一點，看起來更遠。雲帶整圈極慢地轉（約 40 分鐘一圈），雲形同時隨時間翻捲。
-// 只用一張 128×128 亂數貼圖（和塔雲同一種做法），每片一個網格、一次繪製；不投影、不寫深度。
-// 低畫質不放（用原本的天空球雲）。
-
-const VS = `
-varying vec2 p;
-varying float side;
-uniform vec3 sunDir;
-void main(){
-  p=uv*vec2(${'${W}'},${'${H}'});
-  vec4 w=modelMatrix*vec4(position,1.);
-  vec2 d=normalize(w.xz-cameraPosition.xz);
-  side=-dot(d,normalize(sunDir.xz));   // 1＝背對太陽方向的雲（整片受光、亮白），-1＝太陽那一側的雲（逆光：雲身偏暗、頂緣亮邊）
-  gl_Position=projectionMatrix*viewMatrix*w;
-}`
-
-const FS = `
-uniform sampler2D noiseMap;
-uniform float clock,seed,far,overcast;
-uniform vec3 hz;
-varying vec2 p;
-varying float side;
-float field(vec2 uv){return texture2D(noiseMap,uv/128.).r;}
-float cloud(vec2 uv){
-  mat2 rot=mat2(1.63,1.23,-1.23,1.63);
-  float v=.50*field(uv);
-  uv=rot*uv;v+=.27*field(uv);
-  uv=rot*uv;v+=.15*field(uv);
-  return v+.08*field(rot*uv);
-}
-float hash(float n){return fract(sin(n*12.9898+seed*78.233)*43758.5453);}
-void main(){
-  float t=clock*.012;
-  // 一團團積雲：每 560 m 一格，看左右各一格，取最高的那團當雲頂包絡
-  float cell=floor(p.x/560.);
-  float env=0.;
-  for(int k=-1;k<=1;k++){
-    float c=cell+float(k);
-    float has=step(.38,hash(c));
-    float cx=(c+.3+.4*hash(c+7.1))*560.;
-    float wid=260.+300.*hash(c+3.7);
-    float hi=clamp(wid/520.,.55,1.)*(.62+.38*hash(c+5.3));   // 雲越窄越矮，避免遠看成尖塔
-    float d=(p.x-cx)/wid;
-    // 圓鼓鼓的積雲：半圓頂（不是尖峰）＋兩側各一顆小雲丘（花椰菜狀）
-    float dome=pow(max(0.,1.-d*d),.55);   // 頂較平、肩較圓
-    float side1=pow(max(0.,1.-pow((d+.62)/.55,2.)),.55)*.66,side2=pow(max(0.,1.-pow((d-.66)/.5,2.)),.55)*.58;
-    env=max(env,has*hi*max(dome,max(side1,side2)));
-  }
-  // 雲帶兩端淡出
-  env*=smoothstep(0.,.12,p.x/${'${W}'})*(1.-smoothstep(.88,1.,p.x/${'${W}'}));
-  if(env<.002) discard;
-  float edge=smoothstep(0.,.22,env);   // 12-18 雲帶兩端：雜訊翻捲跟著包絡一起收，透明度也一起淡出（原本 env<.02 直接丟掉，雲的側邊會被切成一條直線）
-  vec2 q=p*vec2(.0027,.0042)+vec2(t+seed*3.1,seed*1.7);
-  float coarse=cloud(q);
-  vec2 detail=q*2.85+vec2(-t*1.6,coarse*.87);
-  float mid=cloud(detail);
-  float grain=cloud(detail*3.5+vec2(t,mid));
-  float f=(coarse-.5)*.55+(mid-.5)*.32+(grain-.5)*.13;
-  float top=env*(520.+f*240.)+((mid-.5)*110.+(grain-.5)*40.)*edge;   // 雜訊只讓雲頂翻捲，不再把雲頂拉成尖峰
-  float bottom=26.+70.*f+18.*(grain-.5);
-  float y=p.y;
-  float a=smoothstep(bottom-24.,bottom+34.,y)*(1.-smoothstep(top-46.,top+26.,y));
-  if(a<.004) discard;
-  float slope=mid-cloud(detail+vec2(-.28,.51));
-  float light=smoothstep(0.,1.,(y-bottom)/max(80.,top-bottom)*.85+slope*.7+f*.5);
-  float facing=.5+.5*side;                        // 太陽那一側整片更亮
-  vec3 shadow=mix(vec3(.50,.56,.70),vec3(.62,.67,.78),facing);
-  vec3 sunlit=mix(vec3(.93,.95,.98),vec3(1.,.985,.94),facing);
-  vec3 color=mix(shadow,sunlit,light);
-  float rim=exp(-abs(top-y-16.)*.032)*(.45+.9*(1.-facing));   // 逆光的雲頂緣亮邊更明顯
-  color+=.14*slope+.16*f+.18*rim*vec3(1.,.93,.80);
-  // 遠的雲帶、雲底往地平線色混
-  color=mix(color,hz,clamp(far*.55+(1.-smoothstep(bottom,bottom+200.,y))*.18,0.,.7));
-  // 12-18 天氣：陰天雲帶轉灰、沒有逆光亮邊（overcast 0～1，dev/game/weather.mjs 寫入）
-  color=mix(color,mix(vec3(.46,.5,.55),vec3(.66,.69,.72),light)-.06*rim,overcast);
-  gl_FragColor=vec4(color,a*.97*edge);
-}`
-
-export function createCloudBanks(T, scene, { sunDir, horizon, quality, overcast = { value: 0 } }) {
-  const data = new Uint8Array(128 * 128)
-  let s = 24681
-  for (let i = 0; i < data.length; i++) { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; data[i] = s >>> 24 }
-  const noiseMap = new T.DataTexture(data, 128, 128, T.LuminanceFormat)
-  noiseMap.magFilter = noiseMap.minFilter = T.LinearFilter
-  noiseMap.wrapS = noiseMap.wrapT = T.RepeatWrapping
-  noiseMap.needsUpdate = true
-  const clock = { value: 0 }
-  const root = new T.Group()
-  root.name = '雲帶'
-  const banks = []
-  let r = 7
-  const rnd = () => { r = (Math.imul(r, 16807) % 2147483647 + 2147483647) % 2147483647; return r / 2147483647 }
-  // 額外雲帶延用同一亂數序列，保留前十四條的形狀與方位。
-  function extend(count) {
-    const N = 14
-    for (let i = banks.length; i < count; i++) {
-      const R = 2700 + rnd() * 1500, span = .42 + rnd() * .2, H = 1300, W = Math.round(R * span)
-      const th0 = (i<N ? i/N : (i-N)*.618034+.035) * Math.PI * 2 + rnd() * .3
-      const g = new T.CylinderGeometry(R, R, H, 24, 1, true, th0, span)
-      const m = new T.ShaderMaterial({
-        uniforms: { overcast, noiseMap: { value: noiseMap }, clock, seed: { value: rnd() * 10 }, far: { value: (R - 2700) / 1500 }, hz: { value: horizon }, sunDir: { value: sunDir } },
-        vertexShader: VS.replace('${W}', W.toFixed(1)).replace('${H}', H.toFixed(1)),
-        fragmentShader: FS.replaceAll('${W}', W.toFixed(1)),
-        transparent: true, depthWrite: false, toneMapped: false, fog: false, side: T.BackSide,
-      })
-      const mesh = new T.Mesh(g, m)
-      mesh.position.y = 380 + rnd() * 380 + H / 2
-      mesh.renderOrder = -8
-      mesh.frustumCulled = false
-      root.add(mesh)
-      banks.push(mesh)
+// T188 · 天頂到地平線共用同一體積。烘焙資料來自 dev/build/cumulus.py。
+// XZ 為可平鋪的水平面，Y 為高度。R 密度場，G、B 沿日光積分的晴／陰透射率。
+export function unpackClouds(T, image, n = 256, depth = 32) {
+  const canvas = document.createElement('canvas')
+  canvas.width = image.width
+  canvas.height = image.height
+  if (image.width !== 8*n || image.height !== depth*n/8) throw Error('積雲切片尺寸不符')
+  const ctx = canvas.getContext('2d')
+  ctx.drawImage(image, 0, 0)
+  const data = new Uint8Array(n * n * depth * 4)
+  const src = ctx.getImageData(0, 0, canvas.width, canvas.height).data
+  for (let s = 0; s < depth; s++) {
+    for (let y = 0; y < n; y++) {
+      const offset = ((s >> 3) * n + y) * 32*n + (s % 8) * n*4
+      data.set(src.subarray(offset, offset + n*4), (s * n + y) * n*4)
     }
   }
-  extend(14)
+  const texture = new T.DataTexture3D(data, n, n, depth)
+  texture.minFilter = texture.magFilter = T.LinearFilter
+  texture.wrapS = texture.wrapT = T.RepeatWrapping
+  if (n === depth) texture.wrapR = T.RepeatWrapping
+  texture.needsUpdate = true
+  return texture
+}
+
+// 從雲底往上積分，薄邊保留透光。近地平線限制視距，避免低仰角射線拉成白條。
+// 回傳預乘的散射光和不透明度。烘焙全景與即時畫面走相同的取樣路徑。
+export const march = `
+uniform highp sampler3D volume, billow;
+uniform vec2 drift;
+vec2 traceCloud(vec3 dir, float cover, int samples){
+  if(dir.y<.055) return vec2(0.);
+  float nearD=39./dir.y;
+  float farD=min(71./dir.y,540.);
+  if(farD<=nearD) return vec2(0.);
+  float stepD=(farD-nearD)/float(samples);
+  // 固定交錯取樣，消除低仰角跨越等距切片時的水平條紋。不用逐幀亂數。
+  float offset=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+  vec3 p=dir*(nearD+mix(.5,offset,samples<80?.84:0.)*stepD);
+  p.xz+=vec2(116.,137.)+drift;
+  p.y-=39.;
+  float trans=1., light=0.;
+  for(int i=0;i<96;i++){
+    if(i>=samples||trans<.009) break;
+    vec3 v=texture(volume,vec3(p.xz/256.,p.y/32.)).rgb;
+    float rho=v.r*20.-13.+cover*9.;
+    if(rho>-3.){
+      vec3 uv=p*.047;
+      float puff=texture(billow,uv).r-.5;
+      float grain=texture(billow,p.zxy*.156).r-.5;
+      float turbulence=(puff*4.3+grain*1.62)*clamp(2.-nearD*.006,.2,1.);
+      rho+=turbulence;
+      float h=p.y/32.;
+      float density=smoothstep(-.55,1.9,rho)*smoothstep(0.,.14,h)*(1.-smoothstep(.88,1.,h));
+      float a=1.-exp(-density*stepD*.44);
+      float direct=mix(v.g,v.b,cover);
+      float micro=(puff+.5-texture(billow,uv+vec3(-.009,.019,.008)).r)*.245;
+      float scattering=.13+.50*direct+.29*h+(.028*grain+micro+.036*turbulence)*(.47+.53*direct);
+      light+=trans*a*scattering;
+      trans*=1.-a;
+    }
+    p+=dir*stepD;
+  }
+  return vec2(light,1.-trans)*smoothstep(.072,.165,dir.y);
+}`
+
+const quadVS = `
+varying vec3 ray;
+uniform mat3 rotation;
+uniform vec2 azimuth;
+uniform vec2 lens;
+void main(){
+  ray=rotation*vec3(position.xy*lens,-1.);
+  ray.xz=mat2(azimuth.x,azimuth.y,-azimuth.y,azimuth.x)*ray.xz;
+  gl_Position=vec4(position.xy,0.,1.);
+}`
+
+const domeVS = `
+varying vec3 ray;
+varying vec4 clip;
+void main(){
+  ray=position;
+  clip=projectionMatrix*modelViewMatrix*vec4(position,1.);
+  gl_Position=clip;
+}`
+
+const domeFS = `
+varying vec3 ray;
+varying vec4 clip;
+uniform float live, cover, overcast, rain, flash, angle;
+uniform sampler2D panorama, bufferMap;
+uniform vec3 sunDir,hz;
+uniform vec2 texel;
+void main(){
+  vec3 d=normalize(ray);
+  if(d.y<.055)discard;
+  vec2 field;
+  if(live>.5){
+    vec2 uv=clip.xy/clip.w*.5+.5;
+    vec2 a=texel*vec2(.45,.45),b=vec2(-a.x,a.y);
+    field=.25*(texture2D(bufferMap,uv+a).rg+texture2D(bufferMap,uv-a).rg+
+               texture2D(bufferMap,uv+b).rg+texture2D(bufferMap,uv-b).rg);
+  }else{
+    vec2 uv=vec2(atan(d.z,d.x)*.159154943+.5+angle,asin(min(1.,d.y))*.63661977);
+    vec4 both=texture2D(panorama,uv);
+    field=mix(both.rg,both.ba,cover);
+  }
+  if(field.y<.004)discard;
+  float illumination=clamp(field.x/field.y,0.,1.);
+  float lit=smoothstep(.08,.79,illumination);
+  float facing=max(0.,dot(d,sunDir));
+  vec3 shade=mix(vec3(.485,.587,.716),vec3(.39,.445,.525),overcast);
+  vec3 top=mix(vec3(1.035,1.02,.978),vec3(.81,.84,.865),overcast);
+  vec3 color=mix(shade,top,lit);
+  color+=vec3(1.,.84,.60)*pow(facing,7.)*(1.-overcast)*(.38*(1.-field.y)+.13*lit);
+  color=mix(color,hz,.55*(1.-smoothstep(.07,.33,d.y)));
+  color*=1.-.36*rain;
+  color+=vec3(.53,.59,.76)*flash*(.46+.54*lit);
+  gl_FragColor=vec4(color,field.y);
+}`
+
+export function createCloudBanks(T, scene, { renderer, sunDir, horizon, overcast, volumeFirst = false }) {
+  const cover = { value: 0 }
+  const u = {
+    sunDir: { value: sunDir }, hz: { value: horizon }, overcast, cover,
+    texel: { value: new T.Vector2() }, rain: { value: 0 }, flash: { value: 0 }, angle: { value: 0 },
+    panorama: { value: null }, bufferMap: { value: null }, live: { value: 0 },
+  }
+  const root = new T.Group()
+  root.name = '雲帶'
+  root.visible = false
+  const dome = new T.Mesh(new T.SphereGeometry(7000, 32, 16), new T.ShaderMaterial({
+    uniforms: u, vertexShader: domeVS, fragmentShader: domeFS,
+    side: T.BackSide, transparent: true, depthWrite: false, toneMapped: false,
+  }))
+  dome.frustumCulled = false
+  dome.renderOrder = -11
+  root.add(dome)
   scene.add(root)
-  let active=14
-  const t0 = performance.now()
+
+  const load = new T.TextureLoader()
+  const version = new URL(import.meta.url).search
+  let panoramaRequested = false
+  function requestPanorama() {
+    if (panoramaRequested) return
+    panoramaRequested = true
+    load.load(new URL('cumulus.webp', import.meta.url).href + version, tex => {
+      tex.wrapS = T.RepeatWrapping
+      tex.generateMipmaps = false
+      tex.minFilter = T.LinearFilter
+      u.panorama.value = tex
+    }, undefined, () => console.warn('積雲全景未載入'))
+  }
+
+  const size = new T.Vector2()
+  const m = {
+    billow: { value: null }, volume: { value: null }, lens: { value: new T.Vector2() }, rotation: { value: new T.Matrix3() },
+    azimuth: { value: new T.Vector2() }, cover, drift: { value: new T.Vector2() }, steps: { value: 0 },
+  }
+  const stage = new T.Scene(), view = new T.Camera()
+  const quad = new T.Mesh(new T.PlaneGeometry(2,2), new T.ShaderMaterial({
+    uniforms: m, vertexShader: quadVS, depthTest: false, depthWrite: false, toneMapped: false,
+    fragmentShader: march + `
+      varying vec3 ray;
+      uniform int steps;
+      uniform float cover;
+      void main(){gl_FragColor=vec4(traceCloud(normalize(ray),cover,steps),0.,1.);}`,
+  }))
+  quad.frustumCulled = false
+  stage.add(quad)
+  let target = null, requested = false
+  function requestVolume() {
+    requested = true
+    load.load(new URL('billow.png', import.meta.url).href + version, tex => {
+      try { m.billow.value = unpackClouds(T, tex.image, 64, 64) }
+      finally { tex.dispose() }
+    }, undefined, () => console.warn('雲緣未載入，使用預烘全景'))
+    load.load(new URL('cumulus.png', import.meta.url).href + version, tex => {
+      try { m.volume.value = unpackClouds(T, tex.image) }
+      finally { tex.dispose() }
+    }, undefined, () => console.warn('體積雲未載入，使用預烘全景'))
+  }
+  function draw(camera, extreme, lighter) {
+    renderer.getDrawingBufferSize(size)
+    const scale = Math.min(extreme ? .68 : .5, (extreme ? 1440 : 960) / size.x) * (lighter ? .8 : 1)
+    const w = Math.max(1, Math.round(size.x*scale)), h = Math.max(1, Math.round(size.y*scale))
+    if (!target) target = new T.WebGLRenderTarget(w, h, { depthBuffer: false })
+    target.setSize(w,h)
+    u.texel.value.set(1/w,1/h)
+    m.rotation.value.setFromMatrix4(camera.matrixWorld)
+    const p = camera.projectionMatrix.elements
+    m.lens.value.set(1/p[0], 1/p[5])
+    m.steps.value = extreme ? 56 : 32
+    const previous = renderer.getRenderTarget()
+    renderer.setRenderTarget(target)
+    try { renderer.render(stage, view) }
+    finally { renderer.setRenderTarget(previous) }
+    u.bufferMap.value = target.texture
+  }
+
+  // 新角色在建圖時先載入本檔需要的體積。首幀尚未到齊或載入失敗才補全景。
+  if (volumeFirst && renderer.capabilities.isWebGL2) requestVolume()
+  else requestPanorama()
+
+  const start = performance.now()
   return {
-    root,
-    update(camera, q) {
-      root.visible = q !== 'low'
-      if (!root.visible) return
-      const count=q==='extreme'?24:q==='ultra'?19:14
-      if(count!==active){
-        if(count>banks.length)extend(count)
-        for(let i=14;i<banks.length;i++)banks[i].visible=i<count
-        active=count
+    root, lighting: m, requestPanorama,
+    update(camera, q, weather, lighter = false) {
+      const plus = (q === 'ultra' || q === 'extreme') && renderer.capabilities.isWebGL2
+      if (plus && !requested) requestVolume()
+      const live = plus && !!m.volume.value && !!m.billow.value
+      if (!live && !panoramaRequested) requestPanorama()
+      root.visible = live || !!u.panorama.value
+      root.position.copy(camera.position)
+      u.live.value = live ? 1 : 0
+      u.rain.value = weather?.rain ?? 0
+      u.flash.value = weather?.flash ?? 0
+      cover.value = Math.min(1, Math.max(0, ((weather?.cloud ?? .12) - .12) / .88))
+      const t = (performance.now() - start) * .001
+      u.angle.value = t * .00006
+      // 同步預烘全景的方位。體積只額外平移一小段，久玩切檔也不會整片換天。
+      const a = u.angle.value * Math.PI * 2
+      m.azimuth.value.set(Math.cos(a), Math.sin(a))
+      m.drift.value.set(.5 * Math.sin(t * .012), .3 * Math.sin(t * .018))
+      if (live) draw(camera, q === 'extreme', lighter)
+      else if (target) {
+        target.dispose()
+        target = u.bufferMap.value = null
+        m.steps.value = 0
       }
-      const t = (performance.now() - t0) / 1000
-      clock.value = t
-      root.position.set(camera.position.x, 0, camera.position.z)   // 雲帶跟著鏡頭（永遠在天邊）
-      root.rotation.y = t * .0026
+      root.userData.steps = m.steps.value
     },
   }
 }

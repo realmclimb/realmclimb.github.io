@@ -1,9 +1,11 @@
+// 非正式站和離線測試保留原本的查詢版本章。
+const assetPath = globalThis.rcVersioned ?? (path => path)
 // 目前男女底模與披肩共用拓撲。內緣固定沿用 T171c 綁定姿勢距離 25 mm 的頂點。
 // 每個模組只建立一個求解工作區，先後處理本機和遠端，不保留前一幀的幾何。
 let loading
 export function collision() {
   if (!loading)
-    loading = fetch(new URL('./cloak_fit.wasm?v=d1f5405751', import.meta.url))
+    loading = fetch(new URL(assetPath('./cloak_fit.wasm?v=d1f5405751'), import.meta.url))
       .then((r) => r.arrayBuffer())
       .then((b) => WebAssembly.instantiate(b))
       .then(({ instance }) => instance.exports)

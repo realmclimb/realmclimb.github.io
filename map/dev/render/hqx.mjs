@@ -160,7 +160,7 @@ export function nearAssets(T, asset, gate, bounded, anisotropy) {
   }
 }
 
-// 揭幕後才取檔。最多兩款同時串流，快速切檔時丟棄尚未發出的工作，
+// 首批基礎模型已排定就取檔。最多兩款同時串流，快速切檔時丟棄尚未發出的工作，
 // 已發出的工作可以完成並留在該級快取，但只有當前檔可換入場景。
 export function createNear(T, load, track, changed, fallback) {
   const sources = new Map(),

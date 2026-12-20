@@ -1,3 +1,29 @@
+// 非正式站和離線測試保留原本的查詢版本章。
+const assetPath = globalThis.rcVersioned ?? (path => path)
+// 首次上傳／編譯可能長時間卡住主執行緒。使用可處理回應的時間，
+// 否則到期的 AbortSignal 會在已下載的資料被頁面消費前先中斷讀取。
+function watchdog(seconds, expire) {
+  let timer
+  function tick() {
+    if (--seconds === 0) expire()
+    else timer = setTimeout(tick, 1000)
+  }
+  timer = setTimeout(tick, 1000)
+  return () => clearTimeout(timer)
+}
+
+async function timedRead(request, url, seconds, read) {
+  const controller = new AbortController()
+  const cancel = watchdog(seconds, () => controller.abort(new DOMException('KTX2 timeout', 'TimeoutError')))
+  try {
+    const response = await request(url, { signal: controller.signal })
+    if (!response.ok) throw Error('KTX2 ' + response.status)
+    return await response[read]()
+  } finally {
+    cancel()
+  }
+}
+
 // r128 GLTFLoader 的自訂 handler。僅改清單內的 JPEG，模型及 UV 不變。
 export async function install(T, renderer, loader, report, request = fetch) {
   const has = (name) => renderer.extensions.has('WEBGL_compressed_texture_' + name)
@@ -10,12 +36,10 @@ export async function install(T, renderer, loader, report, request = fetch) {
         : null
   if (!format || !window.Worker) return null
   const base = new URL('../../m/ktx/', import.meta.url)
-  const res = await request(new URL('index.json', base), { signal: AbortSignal.timeout(12000) })
-  if (!res.ok) throw Error('KTX2 index ' + res.status)
-  const files = await res.json(),
+  const files = await timedRead(request, new URL('index.json', base), 12, 'json'),
     pending = new Map(),
     jpeg = new T.TextureLoader()
-  const worker = new Worker(new URL('./basis/worker.js?v=4f4f3f1aa0', import.meta.url))
+  const worker = new Worker(new URL(assetPath('./basis/worker.js?v=9d05f8e526'), import.meta.url))
   let seq = 0,
     broken = false
   function stop() {
@@ -34,20 +58,18 @@ export async function install(T, renderer, loader, report, request = fetch) {
   }
   async function load(key) {
     if (broken) throw Error('worker unavailable')
-    const response = await request(new URL(key + '.ktx2', base), { signal: AbortSignal.timeout(20000) })
-    if (!response.ok) throw Error('KTX2 ' + response.status)
-    const buffer = await response.arrayBuffer()
+    const buffer = await timedRead(request, new URL(key + '.ktx2', base), 20, 'arrayBuffer')
     if (broken) throw Error('worker unavailable')
     const { width, height, mips } = await new Promise((resolve, reject) => {
       const id = ++seq,
-        timer = setTimeout(stop, 20000)
+        cancel = watchdog(20, stop)
       pending.set(id, {
         resolve: (x) => {
-          clearTimeout(timer)
+          cancel()
           resolve(x)
         },
         reject: (e) => {
-          clearTimeout(timer)
+          cancel()
           reject(e)
         },
       })
@@ -65,7 +87,8 @@ export async function install(T, renderer, loader, report, request = fetch) {
           report(true)
           ok(t)
         },
-        () => {
+        (reason) => {
+          console.warn('KTX2 回退', url, reason.message)
           request(url.replace(suffix, ''))
             .then((r) => r.blob())
             .then((blob) => {

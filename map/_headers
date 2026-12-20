@@ -1,0 +1,42 @@
+# Pages 只比對路徑。不要把 ?v= 當作規則，也不要對原目錄整批設定 immutable。
+/
+  Cache-Control: no-store
+/index.html
+  Cache-Control: no-store
+/CHANGELOG.md
+  Cache-Control: no-store
+/_rc/*
+  Cache-Control: public, max-age=31536000, immutable
+/dev/game/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/dev/render/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/dev/animation/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/mp/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/js/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/js/sb/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/js/sb/vendor/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/cc/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/cc/f1/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/ui/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/fonts/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/m/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/dev/render/basis/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+# 戰鬥原始碼仍請求 ?v=，只快取 302 之後帶內容章的檔案。
+/ui/orb_frame.png
+  Cache-Control: no-store
+/dev/fx/presets.json
+  Cache-Control: no-store
+/dev/fx/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable

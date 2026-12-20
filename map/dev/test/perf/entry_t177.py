@@ -67,6 +67,8 @@ def run(ctx, url, q, speed, name):
     p = ctx.new_page()
     p.set_default_timeout(250000)
     p.on("pageerror", lambda err: print("網頁錯誤", str(err)))
+    # 暖啟仍走創角，保留模型和 HTTP 快取。
+    p.add_init_script("localStorage.removeItem('rc_name');localStorage.removeItem('rc_look')")
     p.add_init_script(INIT.replace("__dbg.manual(true)", "__dbg.manual(true);capture()") if VIS else INIT)
     if VIS:
         p.add_init_script(CAPTURE)
@@ -149,16 +151,18 @@ def run(ctx, url, q, speed, name):
         (out / (name + ".json")).write_text(json.dumps(data, ensure_ascii=False))
         p.close()
         return
+    # 進場後才啟動遠景串流。手動停格時需先送出角色並完成轉場。
+    p.fill("#ccName", "艾柏旅人")
+    p.click("#ccGo")
+    p.wait_for_function("document.querySelector('#ccUI').classList.contains('out')", polling=100)
+    p.evaluate("window.finishCreation()")
     p.wait_for_function(
         """__dbg.sceneryReady && __dbg.creaturesReady && RC_HQ.ready &&
    __npc.mix.length===__npc.list.length && !__gate().LN && !__gate().LQ""",
         polling=100,
     )
     if os.getenv("GUEST"):
-        # 只略過創角鏡頭轉場，進場後實際繪製一次，讓懶載與區域音樂走正式路徑。
-        p.fill("#ccName", "艾柏旅人")
-        p.click("#ccGo")
-        p.evaluate("window.finishCreation();__dbg.frame(1,1/30)")
+        p.evaluate("__dbg.frame(1,1/30)")
         p.wait_for_function("window.RC_INGAME_MUSIC && !document.body.classList.contains('ccm')", polling=100)
         p.wait_for_timeout(4000)
     ready = p.evaluate("performance.now()")
@@ -272,8 +276,7 @@ with (
     sync_playwright() as pw,
 ):
     configure(srv, root / "map/index.html")
-    if os.getenv("GUEST"):
-        srv.html = srv.html.replace(b"function ccmTick(dt)", b"window.finishCreation=()=>ccmTick(1.2);function ccmTick(dt)")
+    srv.html = srv.html.replace(b"function ccmTick(dt)", b"window.finishCreation=()=>ccmTick(1.2);function ccmTick(dt)")
     if VIS:
         h = srv.html.decode().replace(
             "first.sort((a,b)=>a.dist-b.dist);",

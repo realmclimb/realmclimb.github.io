@@ -1,0 +1,23 @@
+/_rc/:hash/m/* /m/:splat 200
+/_rc/:hash/g/* /g/:splat 200
+/_rc/:hash/cc/* /cc/:splat 200
+/_rc/:hash/c/* /c/:splat 200
+/_rc/:hash/tex/* /tex/:splat 200
+/_rc/:hash/bgm/* /bgm/:splat 200
+/dev/game/rcv-:hash~* /dev/game/:splat 200
+/dev/render/rcv-:hash~* /dev/render/:splat 200
+/dev/animation/rcv-:hash~* /dev/animation/:splat 200
+/mp/rcv-:hash~* /mp/:splat 200
+/js/rcv-:hash~* /js/:splat 200
+/js/sb/rcv-:hash~* /js/sb/:splat 200
+/js/sb/vendor/rcv-:hash~* /js/sb/vendor/:splat 200
+/cc/rcv-:hash~* /cc/:splat 200
+/cc/f1/rcv-:hash~* /cc/f1/:splat 200
+/ui/rcv-:hash~* /ui/:splat 200
+/fonts/rcv-:hash~* /fonts/:splat 200
+/m/rcv-:hash~* /m/:splat 200
+/dev/render/basis/rcv-:hash~* /dev/render/basis/:splat 200
+/dev/fx/rcv-:hash~* /dev/fx/:splat 200
+# 以下兩條由 dev/build/stamp.py 自動維護
+/ui/orb_frame.png /ui/rcv-28a3f06cba~orb_frame.png 302
+/dev/fx/presets.json /dev/fx/rcv-e1c4ca4ece~presets.json 302

@@ -170,3 +170,29 @@
 #rcSettings .rcQual button { white-space: nowrap; padding-inline: 9px }
 #rcSettings .rcRow > span { flex-shrink: 0 }
 #rcSettings #rcGpu { display: block; font-size: 12px; letter-spacing: .03em; line-height: 1.5; margin-top: 6px }
+#rcSettings .rcSupport button {
+  flex: 1;
+}
+#rcReport textarea {
+  box-sizing: border-box;
+  width: 100%;
+  background: #09151e;
+  border: 1px solid #476074;
+  border-radius: 7px;
+  padding: 10px 12px;
+  font: 15px/1.6 system-ui, sans-serif;
+  color: var(--ink);
+  resize: vertical;
+  user-select: text;
+}
+#rcReport textarea:focus {
+  outline: 2px solid var(--tide);
+}
+#rcReport #rcDetails {
+  height: min(34dvh, 310px);
+  font-size: 14px;
+  color: #cfdfeb;
+}
+#rcReport label {
+  color: var(--amb);
+}

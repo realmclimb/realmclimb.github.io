@@ -1,4 +1,5 @@
-# 網站部署：把 map/ 的內容放到網站根目錄，網址不再有 /map/。
+# 舊網址 realmclimb.github.io：12-18 起停止更新，所有網址（含 /map/、參數、#）都轉到新網址 https://realmclimb.pages.dev/。
+# 遊戲本體改由 cloudflare-pages.yml 部署。原本的網址組法見 git 紀錄（PR #265 之前）。
 # 用法：倉庫 Settings → Pages → Build and deployment → Source 選「GitHub Actions」。
 # 倉庫名稱為 realmclimb.github.io（放在 realmclimb 組織下）時，網址就是 https://realmclimb.github.io/
 # map/ 裡往上一層的引用（../js/sb、../assets/audio）在網站根目錄會停在根目錄，所以 js/、assets/ 一起放到根目錄。
@@ -25,22 +26,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 組網站（遊戲放根目錄）
+      - name: 組轉址網站（12-18 製作人：舊網址停止更新，一律轉到新網址）
         run: |
           set -e
-          test ! -e map/js && test ! -e map/assets   # 避免和根目錄的 js/、assets/ 撞名
           mkdir _site
-          cp -r map/. _site/
-          cp -r js _site/js
-          cp -r assets _site/assets
-          rm -rf _site/dev/docs _site/dev/test _site/dev/out   # 截圖、測試不上網站
+          cat > _site/index.html <<'HTML'
+          <!doctype html><html lang="zh-Hant"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+          <title>登界 REALMCLIMB 已搬到新網址</title><meta name="robots" content="noindex"><link rel="canonical" href="https://realmclimb.pages.dev/">
+          <script>location.replace('https://realmclimb.pages.dev'+location.pathname.replace(/^\/map(\/|$)/,'/')+location.search+location.hash)</script>
+          <body style="background:#201c29;color:#fff4de;font-family:sans-serif;text-align:center;padding-top:20vh">
+          <p>登界已搬到新網址，正在前往……</p><p><a style="color:#ffce7c" href="https://realmclimb.pages.dev/">https://realmclimb.pages.dev/</a></p></body></html>
+          HTML
+          sed -i 's/^          //' _site/index.html
+          cp _site/index.html _site/404.html
           touch _site/.nojekyll
-          # 舊書籤 /map/ 自動轉到新網址（保留 ?參數）
-          mkdir -p _site/map
-          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>登界 REALMCLIMB</title>' \
-            '<script>location.replace("/"+location.search+location.hash)</script>' \
-            '<a href="/">登界 REALMCLIMB</a>' > _site/map/index.html
-          du -sh _site
+          cat _site/index.html
 
       - uses: actions/upload-pages-artifact@v3
         with:

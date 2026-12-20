@@ -1,3 +1,4 @@
+import { daylight } from './daylight.mjs'
 import { riverMirror, mirrorShader } from './river_mirror.mjs'
 export { mirrorShader }
 
@@ -8,7 +9,9 @@ uniform sampler2D image;
 // 斜面相鄰像素的深度差小，低精度取樣會把石板量化成一排排暗紋。
 uniform highp sampler2D depth;
 uniform vec2 pixel,clipRange;
-uniform float extra;
+uniform float extra, glowEnabled, solar, hasLight, rain188;
+uniform vec3 rainTint;
+uniform sampler2D lightField, glowNear, glowFar;
 varying vec2 coord;
 float eye(vec2 p){
  float z=texture2D(depth,p).x;
@@ -26,22 +29,76 @@ void main(){
                texture2D(image,coord+v).rgb+texture2D(image,coord-v).rgb);
  vec3 fine=clamp(c-avg,vec3(-.08),vec3(.08));
  float z=eye(coord);
- float r=clamp(.065/(pixel.y*z),1.5,8.);
+ float r=clamp(.088/(pixel.y*z),1.5,10.);
  float occ=cavity(h*r,z)+cavity(v*r,z)+cavity((h+v)*r*.707,z)+cavity((h-v)*r*.707,z);
+ // 大半徑補桌腳、樹根與牆角，僅近場多讀深度。
+ if(z<28.){
+  occ+=.65*(cavity((h+2.*v)*r,z)+cavity((2.*h-v)*r,z));
+ }
  if(extra>.5){
   occ+=cavity((h*2.+v)*r*.22,z)+cavity((h-v*2.)*r*.22,z)+cavity((h*2.-v)*r*.22,z)+cavity((h+v*2.)*r*.22,z);
-  vec3 bloom=vec3(0.);
-  for(int i=0;i<8;i++){
-   float a=float(i)*2.39996;
-   vec2 d=vec2(cos(a),sin(a))*pixel*(2.+float(i)*.85);
-   bloom+=max(vec3(0.),texture2D(image,coord+d).rgb-.84);
-  }
-  c+=.045*bloom*(1.-c);
  }
- c*=1.-(.035-.014*extra)*occ*(1.-smoothstep(16.,36.,z));
- gl_FragColor=vec4(clamp(c+fine*.08*smoothstep(12.,35.,z),0.,1.),1.);
+ // 工具的無光測試場景只做深度接觸檢查，不套用日照分色。
+ if(hasLight<.5){
+   gl_FragColor=vec4(c*(1.-min(.36,(.082-.028*extra)*occ)),1.);
+   return;
+ }
+ vec4 light=texture2D(lightField,coord);
+ float matchDepth=1.-smoothstep(.007,.045,abs(light.a-z/(z+12.)));
+ float nearby=1.-smoothstep(29.,56.,z);
+ float lit=mix(.5,light.g,matchDepth);
+ float shadow=1.-lit;
+ // 低解析陰影只補寬半影與雲隙對比，原本的全解析 PCF 保留接觸細節。
+ float direct=solar*nearby;
+ c*=1.+direct*(mix(-.145,.107,lit)-.26*(rain188>.001?0.:1.-light.b));
+ c*=mix(vec3(1.),vec3(.80,.93,1.10),shadow*direct);
+ vec3 bloom=vec3(0.);
+ if(extra>.5){
+   // 用附近的實際受光顏色近似漫反射補光，超過可見深度範圍就退回天光。
+   vec3 bounce=vec3(0.);
+   if(z<32.){
+     vec2 rad=vec2(pixel.x/pixel.y,1.)*clamp(.5/z,.009,.061);
+     for(int j=0;j<6;j++){
+       float a=float(j)*1.04719755;
+       vec2 p=coord+rad*vec2(cos(a),sin(a));
+       float w=1.-smoothstep(.35,2.45,abs(eye(p)-z));
+       vec3 src=texture2D(image,p).rgb;
+       bounce+=w*src*src;
+     }
+   }
+   vec3 sky=vec3(.078,.136,.21);
+   // 漫反射由接收面調制，避免背光葉片和樹幹被同一層藍光填平。
+   float receive=smoothstep(.012,.34,dot(c,vec3(.2126,.7152,.0722)));
+   c+=(1.-c)*(.25+shadow*.75)*nearby*receive*(sky*.31+bounce*.036);
+   if(glowEnabled>.5){
+     vec2 t=12.*pixel;
+     vec3 halo=.25*(texture2D(glowFar,coord+t).rgb+texture2D(glowFar,coord-t).rgb+
+       texture2D(glowFar,coord+vec2(t.x,-t.y)).rgb+texture2D(glowFar,coord+vec2(-t.x,t.y)).rgb);
+     bloom=.12*texture2D(glowNear,coord).rgb+.19*halo;
+   }
+ }
+ // 保護輪廓與細葉，不在深色剪影周圍疊白邊。只調整場景，保留天空色。
+ float geometry=1.-smoothstep(180.,480.,z);
+ float contrast=1.-smoothstep(.04,.14,length(c-avg));
+ c+=fine*contrast*(.22+.075*extra)*geometry;
+ c*=1.-min(.36,(.082-.028*extra)*occ)*(1.-smoothstep(16.,36.,z));
+ float y=dot(c,vec3(.2126,.7152,.0722));
+ vec3 split=mix(vec3(.89,.96,1.07),vec3(1.045,1.014,.975),smoothstep(.12,.78,y));
+ vec3 film=mix(vec3(y),c,.94)*split;
+ film+=.19*film*(1.-film)*(film-.48);
+ vec3 scene=mix(c,film,geometry);
+ if(extra>.5){
+   // 分色曲線，保留暗部藍光。高飽和草地稍降綠，火光和夕照往琥珀偏。
+   vec3 grade=scene*(vec3(1.105,1.005,.94)+vec3(-.15,-.02,.19)*(1.-y));
+   grade+=vec3(.016,.035,.055)*y*(1.-y);
+   scene=mix(scene,grade+.42*grade*(1.-grade)*(grade-.51),geometry);
+ }
+ vec3 shafts=vec3(1.,.826,.51)*light.r*(.74+.13*extra)*smoothstep(7.,34.,z);
+ scene+=(1.-scene)*(bloom+shafts);
+ if(rain188>.001)scene=mix(scene,rainTint,light.b*smoothstep(8.,45.,z)*(.86+.14*extra));
+ gl_FragColor=vec4(clamp(scene,0.,1.),1.);
 }`
-export function finishPass(T, renderer, water, waters) {
+export function finishPass(T, renderer, water, waters, trim = '') {
   const mirror = riverMirror(T, renderer, water, waters)
   const size = new T.Vector2(),
     camera = new T.Camera(),
@@ -51,7 +108,12 @@ export function finishPass(T, renderer, water, waters) {
     depth: { value: null },
     pixel: { value: new T.Vector2() },
     clipRange: { value: new T.Vector2() },
-    extra: { value: 0 },
+    extra: { value: 0 }, glowEnabled: { value:0 },
+    solar: { value:0 }, rain188:{value:0}, rainTint:{value:new T.Vector3()},
+    hasLight: { value:0 },
+    lightField: { value:null },
+    glowNear: { value:null },
+    glowFar: { value:null },
   }
   const material = new T.ShaderMaterial({
     uniforms,
@@ -61,6 +123,7 @@ export function finishPass(T, renderer, water, waters) {
     vertexShader: 'varying vec2 coord;void main(){coord=uv;gl_Position=vec4(position.xy,0.,1.);}',
     fragmentShader,
   })
+  const air = daylight(T,renderer,uniforms,material.vertexShader)
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), material)
   quad.frustumCulled = false
   stage.add(quad)
@@ -70,10 +133,11 @@ export function finishPass(T, renderer, water, waters) {
   function release() {
     if (!target) return
     mirror.release()
+    air.release()
     target.dispose()
     uniforms.image.value = uniforms.depth.value = target = null
   }
-  function draw(scene, view, q) {
+  function draw(scene, view, q, sun, cloud, wx, guard) {
     renderer.getDrawingBufferSize(size)
     const w = size.x,
       h = size.y,
@@ -89,18 +153,24 @@ export function finishPass(T, renderer, water, waters) {
       target.texture.encoding !== renderer.outputEncoding
     ) {
       release()
-      target = new T.WebGLMultisampleRenderTarget(w, h, {
+      // 僅 bench 的 single 對照停用 MSAA。和 water 一樣關閉依賴 MSAA 解析的倒影。
+      const Buffer = trim === 'single' ? T.WebGLRenderTarget : T.WebGLMultisampleRenderTarget
+      target = new Buffer(w, h, {
         depthTexture: new T.DepthTexture(w, h, T.UnsignedIntType),
         encoding: renderer.outputEncoding,
       })
       target.samples = Math.min(4, caps.maxSamples)
       uniforms.image.value = target.texture
       uniforms.depth.value = target.depthTexture
-      uniforms.pixel.value.set(1 / w, 1 / h)
     }
+    // 12-20 宣傳片逐格拍攝用超取樣（__filmPx＝倍數）：接觸陰影、銳利度的取樣距離照倍數放大，縮回成片後和遊戲一樣明顯；遊戲中一律是 1
+    const px = globalThis.__filmPx || 1
+    uniforms.pixel.value.set(px / w, px / h)
     uniforms.clipRange.value.set(view.near, view.far)
-    uniforms.extra.value = q === 'extreme' ? 1 : 0
-    mirror.begin(target, view, uniforms.extra.value)
+    uniforms.extra.value = q === 'extreme' && trim !== 'light' ? 1 : 0
+    uniforms.glowEnabled.value = guard?.glow===false ? 0 : uniforms.extra.value
+    if (trim === 'water' || trim === 'single' || guard?.mirror===false) mirror.release()
+    else mirror.begin(target, view, q === 'extreme' ? 1 : 0)
     const reset = renderer.info.autoReset
     renderer.setRenderTarget(target)
     try {
@@ -110,6 +180,8 @@ export function finishPass(T, renderer, water, waters) {
     }
     renderer.info.autoReset = false
     try {
+      uniforms.hasLight.value=sun?.shadow.map?1:0
+      if(uniforms.hasLight.value)air.draw(view,sun,cloud?.lighting,wx,w,h,uniforms.glowEnabled.value)
       renderer.render(stage, camera)
     } finally {
       renderer.info.autoReset = reset

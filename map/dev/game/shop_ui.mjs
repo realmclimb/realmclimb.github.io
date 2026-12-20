@@ -60,6 +60,13 @@ const CSS = `
 #rcPanel .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:8px;align-content:start}
 #rcPanel .cell{position:relative;height:68px;padding:0;border-radius:8px;display:flex;align-items:center;justify-content:center;font-weight:700;font-size:25px;color:#1a1a14}
 #rcPanel .cell u{position:absolute;right:4px;bottom:3px;padding:0 3px;text-decoration:none;font:700 13.5px system-ui;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
+/* 只處理縮圖，濾鏡放在裁好的 SVG 外，避免把鄰格像素帶進來。 */
+#rcPanel .dimArt .rcIco{filter:brightness(1.14) drop-shadow(0 0 1px #ffedbd99)}
+#rcPanel .cell[data-mark]::before{content:attr(data-mark);position:absolute;z-index:1;left:0;top:0;padding:0 2px;border-radius:5px 0 5px 0;background:#101620ed;color:#ffe7ac;font:500 14px/18px system-ui;text-shadow:none;pointer-events:none}
+#rcItemTip{position:fixed;z-index:42;pointer-events:none;width:min(344px,95vw);padding:12px;background:#101b26fa;color:#e4e9ed;border:1px solid var(--brass);border-radius:8px;box-shadow:0 5px 20px #0008;font-size:15px}
+#rcItemTip:not([hidden]){display:flex;align-items:center;gap:12px}
+#rcItemTip b{display:block;color:var(--gold);font-size:17px}
+#rcItemTip .rcIco{width:96px!important;height:96px!important;flex:none}
 #rcPanel .cell.sel{outline:2px solid var(--gold);outline-offset:1px}
 #rcPanel .rcIco{width:62%;height:62%;display:block;pointer-events:none}
 #rcPanel .gl.ic{background:var(--ui-slot,#00000040)!important;border:1px solid var(--ui-edge-dim,#0006)}
@@ -95,14 +102,24 @@ const CSS = `
 `
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+// 背包沒有常駐品名。同圖或近色時仍可靠一字辨認，商店等已有品名的地方不加。
+const marks = {
+  trophy_frost:'霜', trophy_scar:'疤', trophy_shadow:'尾', trophy_bison:'牛', trophy_python:'蟒', trophy_irontooth:'鐵',
+  trophy_blackridge:'黑', trophy_whitecrest:'冠', trophy_croc:'鱷', trophy_whiteback:'白', trophy_warden:'鑰', trophy_cliffhorn:'崖',
+  orb_cleave:'重', orb_dash:'疾', orb_wall:'壁', orb_blade:'刃', orb_fire:'火', orb_heal:'癒', orb_warcry:'吼', orb_quake:'踏',
+  orb_blink:'影', orb_pierce:'刺', orb_missile:'彈', orb_triple:'箭', orb_flurry:'連', orb_nova:'震', orb_backshot:'射', orb_kick:'踢', orb_gather:'採',
+}
+const darkArt = new Set(['pelt_ape', 'horn', 'pelt_bear', 'cloak_bear', 'ore_upper', 'collar', 'pelt_croc', 'charm_horn'])
+const artClass = id => darkArt.has(id) ? ' dimArt' : ''
 const glyph = (id) => {
   const it = ITEMS[id] || {}
   const ic = itemIcon(id, it) // 12-16 道具圖示；沒畫到的道具維持原本的字
-  return ic ? `<span class="gl ic">${ic}</span>` : `<span class="gl" style="background:${it.color || '#999'}">${esc(it.glyph || '？')}</span>`
+  return ic ? `<span class="gl ic${artClass(id)}" data-preview="${id}">${ic}</span>` : `<span class="gl" style="background:${it.color || '#999'}">${esc(it.glyph || '？')}</span>`
 }
 // 12-17 製作人否決過填色、Q 版的道具圖：劍圖示統一用能力值那套線條畫法，依款式換色（調淡）
 const paleTint = (t) => '#' + [16, 8, 0].map((k) => Math.round(((t >> k) & 255) + (255 - ((t >> k) & 255)) * 0.35).toString(16).padStart(2, '0')).join('')
 const swordIcon = (s) => weaponIcon(s.icon || 'sword', s.tint === 0xffffff ? '#dfe6ee' : paleTint(s.tint))   // 12-17 青鋼、赤銅各有照模型畫的圖示（item_icons.mjs）
+const swordGlyph = s => `<span class="gl ic" data-preview="${s.id}">${swordIcon(s)}</span>`
 const swordNote = '每把劍各自整備、各自的獸飾格，換新劍要重新整備；不用的劍可以找布洛克熔掉，隨機拿回 10%～50% 的整備素材。'
 const pct = (v) => Math.round(v * 100)
 // 劍的傷害：總加成，後面小字拆成劍身與整備（兩者相乘）
@@ -135,6 +152,48 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
     receipt = '',
     meltAsk = '', // 熔劍要按兩次：第一次變成「確定熔掉」，避免誤按
     line = ''
+
+  // 沿用格內已裁好的同一張圖。只在停留時量位置，滑過數量角標不重新計時。
+  const tip = document.createElement('aside')
+  tip.id = 'rcItemTip'
+  tip.hidden = true
+  wrap.appendChild(tip)
+  let tipTimer
+  function hideTip() {
+    clearTimeout(tipTimer)
+    tip.hidden = true
+  }
+  const targetSlot = el => el?.closest?.('[data-sel],[data-preview]')
+  panel.addEventListener('pointerover', e => {
+    const slot = targetSlot(e.target)
+    if (!slot || e.pointerType === 'touch' || slot === targetSlot(e.relatedTarget)) return
+    hideTip()
+    tipTimer = setTimeout(() => {
+      const art = slot.querySelector('.rcIco')
+      if (!art || panel.hidden || !panel.contains(slot) || !slot.matches(':hover')) return
+      const id = slot.dataset.sel || slot.dataset.preview
+      const it = ITEMS[id] || swordStyle(id)
+      const text = ITEMS[id] ? desc(id) : `劍身傷害 +${pct(it.base)}%`
+      tip.innerHTML = `<div><b>${esc(it.name)}</b>${text}</div>`
+      tip.prepend(art.cloneNode(true))
+      tip.hidden = false
+      const r = slot.getBoundingClientRect()
+      // 寬螢幕優先留出整個面板，較窄時才貼著格子。
+      const box = panel.getBoundingClientRect(), gap = tip.offsetWidth + 10
+      const x = box.right + gap <= innerWidth - 6 ? box.right + 10
+        : box.left >= gap + 6 ? box.left - gap
+        : r.right + gap <= innerWidth - 6 ? r.right + 10 : r.left - gap
+      tip.style.left = Math.max(6, x) + 'px'
+      tip.style.top = Math.max(6, Math.min(r.top, innerHeight - tip.offsetHeight - 6)) + 'px'
+    }, 200)
+  })
+  panel.addEventListener('pointerout', e => {
+    if (targetSlot(e.target) !== targetSlot(e.relatedTarget)) hideTip()
+  })
+  // 捲到底後的最後一次 scroll 可能比 pointerover 晚到。保留未到期的計時，顯示前再查游標。
+  panel.addEventListener('scroll', () => { tip.hidden = true }, true)
+  window.addEventListener('blur', hideTip)
+  window.addEventListener('resize', hideTip)
 
   function feedLine(text, kind) {
     if (!text) return
@@ -182,7 +241,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
     const cells = ids.map(id => {
       const sword = P.swords.includes(id), it = sword ? swordStyle(id) : ITEMS[id]
       const icon = sword ? swordIcon(it) : itemIcon(id, it) || esc(it.glyph || '？')
-      return `<button class="cell${id === sel ? ' sel' : ''}" data-sel="${id}" style="background:${sword ? '#34404f' : it.color || '#eadbbb'}" title="${esc(it.name)}">${icon}<u>${sword ? 1 : P.inv[id]}</u></button>`
+      return `<button class="cell${artClass(id)}${id === sel ? ' sel' : ''}" data-sel="${id}" style="background:${sword ? '#34404f' : it.color || '#eadbbb'}" aria-label="${esc(it.name)} ×${sword ? 1 : P.inv[id]}"${marks[id] ? ` data-mark="${marks[id]}"` : ''}>${icon}<u>${sword ? 1 : P.inv[id]}</u></button>`
     }).join('')
     let det = '<p class="empty">點一格看說明。</p>'
     if (P.swords.includes(sel)) {
@@ -235,7 +294,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
     panel.innerHTML =
       head('當前裝備') +
       `<div class="body"><div class="eqv">` +
-      `<div class="slot"><span class="gl ic">${swordIcon(swordStyle(P.style))}</span><div><h4>武器</h4><b>${esc(w.name)}</b>　${tierName(w.t)}<small>${dmgText(w)}</small>${choices}</div><div class="tier">${bar}</div></div>` +
+      `<div class="slot">${swordGlyph(swordStyle(P.style))}<div><h4>武器</h4><b>${esc(w.name)}</b>　${tierName(w.t)}<small>${dmgText(w)}</small>${choices}</div><div class="tier">${bar}</div></div>` +
       `<div class="slot${w.c || charmOn ? '' : ' off'}">${charm}</div>` +
       `<div class="slot">${ck}</div></div>` +
       `<div class="eqs"><span>造成的傷害<b>×${G.dmg.toFixed(2)}</b></span><span>重擊<b>×${G.heavy.toFixed(2)}</b></span><span>暴擊率<b>+${Math.round(G.crit * 100)}%</b></span><span>體力消耗<b>×${G.act.toFixed(2)}</b></span><span>減傷<b>${Math.round(G.dr * 100)}%</b></span></div>` +
@@ -291,7 +350,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
   function purchaseRows() {
     const swords = SWORDS.map(s => {
       const own = inv.owns(s.id)
-      return `<div class="row"><span class="gl ic">${swordIcon(s)}</span>
+      return `<div class="row">${swordGlyph(s)}
         <div><b>單手劍・${s.name}</b><small>劍身傷害 +${pct(s.base)}%（原劍 +0%），限購一把，買來是零階</small></div>
         <div class="bt"><button class="go" data-a="buySword" data-id="${s.id}" ${own || inv.P.gold < s.price ? 'disabled' : ''}>${own ? '已擁有' : '購買　' + s.price + ' 金'}</button></div></div>`
     }).join('')
@@ -316,7 +375,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
       const sw = inv.weapon(s.id), back = inv.meltBack(s.id), why = inv.meltCheck(s.id)
       const items = Object.keys(back).map(k => `${esc(ITEMS[k].name)} ×${back[k][0] === back[k][1] ? back[k][0] : back[k][0] + '～' + back[k][1]}`)
       if (sw.c) items.push(esc(ITEMS[sw.c].name) + '（拆下）')
-      return `<div class="row"><span class="gl ic">${swordIcon(s)}</span><div><b>${esc(sw.name)}</b>　${tierName(sw.t)}<small>${why ? esc(why) : items.length ? '可能拿回：' + items.join('、') : '沒有整備過，沒有素材可以還'}。熔掉後這把劍就沒有了。</small></div><div class="bt"><button class="${meltAsk === s.id ? 'go' : ''}" data-a="melt" data-id="${s.id}" ${why ? 'disabled' : ''} title="${esc(why)}">${meltAsk === s.id ? '確定熔掉' : '熔掉'}</button></div></div>`
+      return `<div class="row">${swordGlyph(s)}<div><b>${esc(sw.name)}</b>　${tierName(sw.t)}<small>${why ? esc(why) : items.length ? '可能拿回：' + items.join('、') : '沒有整備過，沒有素材可以還'}。熔掉後這把劍就沒有了。</small></div><div class="bt"><button class="${meltAsk === s.id ? 'go' : ''}" data-a="melt" data-id="${s.id}" ${why ? 'disabled' : ''} title="${esc(why)}">${meltAsk === s.id ? '確定熔掉' : '熔掉'}</button></div></div>`
     }).join('')
   }
   function renderForge() {
@@ -326,7 +385,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
     else if (tab === 'tier') {
       const I = inv.upgradeInfo()
       const bar = Array.from({ length: TIER_MAX }, (_, i) => `<span class="${i < w.t ? 'on' : ''}">${TIERS[i + 1].name}</span>`).join('')
-      body = `<div class="row"><span class="gl ic">${swordIcon(swordStyle(inv.P.style))}</span><div><b>${esc(w.name)}</b>　${tierName(w.t)}<small>目前${dmgText(w)}</small></div><div></div></div><div class="tier">${bar}</div>`
+      body = `<div class="row">${swordGlyph(swordStyle(inv.P.style))}<div><b>${esc(w.name)}</b>　${tierName(w.t)}<small>目前${dmgText(w)}</small></div><div></div></div><div class="tier">${bar}</div>`
       if (I.max) body += '<p class="empty">已經整備到最高階了。</p>'
       else if (w.t >= inv.DEMO_TIER) body += '<p class="empty">這把已經整備到試玩版的上限。</p>'
       else {
@@ -358,6 +417,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
   }
 
   function render() {
+    hideTip()
     hud()
     if (panel.hidden) return
     const sc = panel.querySelector('.body'),
@@ -379,6 +439,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
     mode = m
     npc = id || ''
     panel.classList.toggle('npc', !!npc) // 12-17：跟 NPC 交易時面板靠右，左半邊留給拉近的 NPC
+    panel.classList.toggle('bag', m === 'bag') // 12-20：背包開著時快捷列浮在上方，可直接拖道具上去
     receipt = meltAsk = ''
     line = id ? talkLine(id) || '' : ''
     if (m === 'forge') tab = 'tier'
@@ -387,6 +448,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
     if (!was) onModal(true)
   }
   function close(later) {
+    hideTip()
     if (panel.hidden) return
     panel.hidden = true
     mode = ''
@@ -442,6 +504,13 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
     return true
   }
 
+  // 12-20 製作人：背包裡的回復道具、傳送卷軸可以直接拖到快捷列；沒拖動就照舊是點選
+  panel.addEventListener('pointerdown', (e) => {
+    if (mode !== 'bag' || e.button !== 0) return
+    const id = e.target.closest?.('.cell[data-sel]')?.dataset.sel
+    const it = id && ITEMS[id]
+    if (it && (it.heal || it.regen || it.tp)) window.__hbDrag?.(e, { t: 'it', id })
+  })
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button')
     if (!b || b.disabled) return
@@ -566,6 +635,9 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
       window.removeEventListener('keydown', keydown, true)
       window.removeEventListener('rc:open-bag', onBagEv)
       window.removeEventListener('rc:open-equip', onEquipEv)
+      hideTip()
+      window.removeEventListener('blur', hideTip)
+      window.removeEventListener('resize', hideTip)
       wrap.remove()
       st.remove()
     },

@@ -61,13 +61,6 @@ function waterShadow(sh, s, sun, land) {
   )
 }
 
-// 12-16 天空雲用的平滑值雜訊（五階 quintic 插值、不吃貼圖解析度）
-const SKY_NOISE95 = `
-float h95(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
-float n95(vec2 p){vec2 i=floor(p),f=fract(p);vec2 u=f*f*f*(f*(f*6.-15.)+10.);
- return mix(mix(h95(i),h95(i+vec2(1.,0.)),u.x),mix(h95(i+vec2(0.,1.)),h95(i+1.),u.x),u.y);}
-float fbm95(vec2 p){float v=0.,a=.5;mat2 r=mat2(1.6,1.2,-1.2,1.6);for(int i=0;i<5;i++){v+=a*n95(p);p=r*p+vec2(3.1,1.7);a*=.5;}return v/.97;}
-`
 export function surfaceKind(m) {
   if ((m.skinning || m.userData.srgb) && (m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return 'figure'
   if (!m.isMeshPhongMaterial || !m.map) return ''
@@ -238,7 +231,7 @@ vec3 pasture91(vec2 q){
 
 // 借用地形原有的低頻雜訊與石紋。讓邊界山壁的岩脊穿過低雲，近處沿用原始地表。
 const ridge91 = `
-vec3 ridge91(vec3 p,vec3 n,float noise91,float rock){
+vec3 ridge91(vec3 p,vec3 n,float noise91,float rock,float amount,float density){
  float d=distance(eye91,p);
  float crease=sin(dot(p.xz,vec2(.095,.137))+p.y*.037+noise91*5.);
  float fold=smoothstep(.28,.79,noise91+.19*crease+.24*(rock-.5));
@@ -246,7 +239,40 @@ vec3 ridge91(vec3 p,vec3 n,float noise91,float rock){
  float cloud=smoothstep(22.,47.,p.y)*(1.-smoothstep(47.,76.,p.y+crease*7.+noise91*15.));
  vec3 c=mix(vec3(.093,.19,.292),vec3(.26,.417,.511),fold)*(.88+.47*lit+.4*(rock-.48));
  c=mix(c,vec3(.45,.573,.661),cloud*.48);
- return mix(c,vec3(.5,.61,.71),smoothstep(260.,780.,d+p.y*.46+70.*noise91));
+ vec3 oldRidge=mix(c,vec3(.5,.61,.71),smoothstep(260.,780.,d+p.y*.46+70.*noise91));
+ // 在霧色中保留同一塊地形的山折與向光面，雨霧時讓位給天氣本身。
+ #ifdef FOG_EXP2
+ float damp=smoothstep(.0039,.007,density);
+ float high=smoothstep(14.,96.,p.y+14.*(noise91-.5));
+ // 近地的凹谷積霧，越往上越能分辨岩層。擾動固定在世界座標。
+ float strata=sin(dot(p.xz,vec2(.044,.031))+.026*p.y+4.7*noise91);
+ float seam=sin(dot(p.xz,vec2(-.07,.082))+.049*p.y+strata*1.3+2.5*rock);
+ float sunward=clamp(.34+.72*lit+.52*(fold-.5)+.16*strata+.09*seam,0.,1.);
+ vec3 ridge=mix(vec3(.028,.080,.135),vec3(.23,.34,.38),sunward);
+ ridge*=.81+.28*rock+.14*noise91;
+ float mist=.04+.23*smoothstep(230.,1050.,d)+.36*(1.-high);
+ ridge=mix(ridge,vec3(.34,.48,.63),mist);
+ return mix(oldRidge,ridge,amount*(1.-damp)*smoothstep(95.,320.,d));
+ #else
+ return oldRidge;
+ #endif
+}
+`
+
+// 林下枯葉固定在世界格內。以像素覆蓋範圍柔化輪廓，小於兩像素時退回泥土紋理。
+const litter = `
+vec3 litter188(vec3 bed,vec2 p,float span){
+ vec3 h=fract(floor(p).xyx*vec3(.1031,.103,.0973));
+ h+=dot(h,h.yzx+33.33);
+ vec3 seed=fract((h.xxy+h.yzz)*h.zyx);
+ vec2 d=fract(p)-.5-(seed.xy-.5)*.48;
+ vec2 axis=normalize(vec2(seed.x-.5,seed.z-.5)+vec2(.001,.0));
+ vec2 leaf=vec2(dot(d,axis),dot(d,vec2(-axis.y,axis.x)));
+ float edge=abs(leaf.y)*2.15+leaf.x*leaf.x*4.8-.178;
+ float mask=smoothstep(.12,.45,seed.y)*(1.-smoothstep(.05,.165,span));
+ vec3 ochre=mix(vec3(.52,.255,.09),vec3(.77,.55,.205),seed.z);
+ return mix(bed*(1.-.28*mask*(1.-smoothstep(.0,.09,edge))),ochre*(.93+.19*smoothstep(-span,span,leaf.y)),
+            mask*(1.-smoothstep(-span,span,edge)));
 }
 `
 
@@ -259,6 +285,7 @@ function ground(sh, s, land) {
     'uniform vec3 contacts90[4],hearth90,eye91;\n' +
     ridge91 +
     meadow91 +
+    litter +
     gravel +
     relief +
     s
@@ -306,12 +333,24 @@ function ground(sh, s, land) {
     float lit83=relief83(vWp,normalize(vWn),height83);
     c*=1.+lit83*.65+grain83*.43;
     c*=mix(vec3(1.),vec3(.84,.97,.97)+vec3(.19,.11,-.05)*smoothstep(.55,.84,nLo),land83);
-    float forestFloor=forest91(q)*smoothstep(.51,.77,nLo+.16*edge83);
+    float forestFloor=forest91(q)*smoothstep(.72,.95,normalize(vWn).y)
+       *(1.-smoothstep(.02,.45,vAw.z+vAw.w+vAw.y+path83));
+    float span188=.05;
+#if __VERSION__ >= 300
+    span188=max(.012,2.25*max(length(dFdx(q)),length(dFdy(q))));
+#endif
     vec3 turf91=c*pasture91(q);
-    turf91=mix(turf91,turf91*vec3(1.23,.91,.95),forestFloor);
+
     float wear91=.82*clearing91(q)*smoothstep(.39,.85,nLo+grain83*.64+edge83*.37);
     turf91=mix(turf91,vec3(.47,.37,.22)*(.93+grain83*.77+veins83*.21),wear91);
     c=mix(c,turf91,land83);
+    if(forestFloor>.001){
+      float moss=smoothstep(-.094,.114,edge83*1.45+grain83*.6+veins83*.68+.106*sin(q.x*2.27+sin(q.y*3.2)));
+      vec3 bed=mix(vec3(.516,.323,.155),vec3(.324,.451,.108),moss);
+      bed*=clamp(1.+grain83*1.39+veins83*.9+lit83*.66,.58,1.39);
+      if(span188<.165)bed=litter188(bed,mat2(.8,-.6,.6,.8)*q*2.25,span188);
+      c=mix(c,bed,forestFloor*.91);
+    }
     float moss90=smoothstep(.59,.79,texture2D(tG,q*.036).r)*cracks83*path83;
     c*=1.+path83*(.03-cracks83*.31);
     c=mix(c,c*vec3(.55,.84,.47),moss90*.86);
@@ -337,6 +376,7 @@ function ground(sh, s, land) {
       contact*=1.-.51*occlusion90;
       float fine79=`,
       )
+      .replace('contact*=1.-.48*texture2D(ao79', 'contact*=1.-(.48+.35*forestFloor)*texture2D(ao79')
       .replace('fine79*.55', 'fine79*.74')
       .replace('vec3(.68,.44,.26)', 'vec3(1.06,.72,.43)')
   )
@@ -384,61 +424,6 @@ function water(s) {
     )
 }
 
-// 12-16 T112：中畫質（auto 常選到）原本沒套飄雲，天空仍是放大的雜訊貼圖 → 高、中畫質共用
-export function skyClouds(u, s, land) {
-    u.seconds91 = land.seconds
-    u.warm91 = land.warmth
-    return (
-      'uniform float seconds91,warm91;\n' + SKY_NOISE95 +
-      s
-        .replace(
-          'vec2 uv79=vP.xz/(h+.12)*vec2(.055,.033);',
-          `
-    vec2 uv79=vP.xz/(h+.105)*vec2(.034,.025)+seconds91*vec2(.00042,.00016);`,
-        )
-        .replace(
-          'c=sRGBToLinear(vec4(c,1.)).rgb;',
-          `
-    // 12-16 製作人：天空雲是糊的方塊（小張雜訊貼圖被放大）→ 改成程式產生的平滑雲（多層 fbm＋扭曲），隨遊戲秒數飄移變形；
-    //   朝太陽方向再取樣一次估算自遮蔽：受光面亮白、雲底與厚處偏灰藍。
-    // 12-17 製作人：天上白雲要做到熄燈之塔那片橫向寫實雲的品質 → 改用同樣的做法：
-    //   順風拉長的雲帶（橫向）、三層不同速度的噪聲（大塊形狀／中層翻捲／細碎邊）、往太陽方向取樣估算受光面、
-    //   厚的雲核偏灰藍、薄邊透光帶金白邊；雲底平、雲頂翻捲。
-    vec2 q95=vP.xz/(h+.105)*.62;
-    const mat2 wr95=mat2(.894,.447,-.447,.894);   // 風向
-    vec2 a95=wr95*q95*vec2(.82,1.08);             // 12-18：原本順風拉長成條狀、看起來糊 → 只略拉長，成團的積雲
-    vec2 wind95=vec2(seconds91*.0105,0.);
-    float coarse95=fbm95(a95*.9+wind95);
-    vec2 d95v=a95*2.7+vec2(-seconds91*.017,coarse95*.85);
-    float mid95=fbm95(d95v);
-    float grain95=n95(d95v*3.6+vec2(seconds91*.01,mid95*1.7));
-    float d95=(coarse95-.5)*.74+(mid95-.5)*.34+(grain95-.5)*.2+.5;   // 12-18：細碎邊多一點，雲緣有翻捲
-    float base95=coarse95;
-    vec2 sdir95=wr95*normalize(sd.xz+vec2(1e-4))*vec2(.55,1.25);
-    float s95=(fbm95(a95*.9+wind95+sdir95*.05)-.5)*.74+(mid95-.5)*.34+.5;
-    float vapor83=d95;
-    float cover83=smoothstep(.50,.545,vapor83)*smoothstep(.008,.145,h);   // 12-18：邊緣收緊，雲形清楚不糊
-    float thick95=smoothstep(.56,.80,vapor83);
-    float lit95=clamp((vapor83-s95)*11.+.55,0.,1.);   // 12-18：受光／背光對比加大（塔雲的立體感）
-    float shade95=clamp((1.-lit95)*.75+thick95*.55,0.,1.);
-    float sun83=pow(max(0.,dot(vP,sd)),6.);
-    vec3 blue83=mix(vec3(.75,.85,.94),vec3(.105,.385,.714),smoothstep(.0,.69,pow(h,.69)));
-    vec3 cloud83=mix(vec3(1.,.985,.955),vec3(.50,.565,.69),shade95);cloud83=mix(cloud83,cloud83*vec3(.86,.89,.96),smoothstep(.70,.92,vapor83));
-    cloud83+=vec3(.10,.09,.07)*(1.-thick95)*lit95;   // 薄邊受光、偏暖白（塔雲的 rim）
-    // 朝日側薄雲有金邊，背光雲底留冷色。低空漸淡接回地平線。
-    float nearSun91=smoothstep(-.25,.96,dot(normalize(vP),sd));
-    float edge91=4.*cover83*(1.-cover83);
-    float haze91=warm91*nearSun91*(1.-smoothstep(.0,.54,h));
-    cloud83=mix(vec3(.88,.92,.96),cloud83,smoothstep(.47,.56,vapor83));
-    cloud83+=vec3(.20,.10,.018)*(warm91*.51+edge91)*nearSun91;
-    blue83=mix(blue83,vec3(1.,.775,.545),haze91*.54);
-    c=mix(blue83,cloud83,cover83);
-    c=mix(vec3(.81,.88,.92),c,smoothstep(.0,.08,h));
-    c=sRGBToLinear(vec4(c,1.)).rgb;`,
-        )
-    )
-}
-
 export function surfaces(sh, s, sun, kind, land) {
   const u = sh.uniforms
   if (u.tGr) return ground(sh, s, land)
@@ -457,7 +442,6 @@ export function surfaces(sh, s, sun, kind, land) {
       )
     )
   if (u.fogK) return s.replace('hz,1.)).rgb,fogK', 'hz,1.)).rgb*vec3(.62,.79,.96),fogK*.69')
-  if (u.sd) return skyClouds(u, s, land)
   if (u.grassBand || (u.band && !u.atlas)) {
     u.seconds91 = land.seconds
     const coord = u.grassBand ? 'instanceMatrix[3].xz' : 'cell.xz'
@@ -479,6 +463,12 @@ export function surfaces(sh, s, sun, kind, land) {
       float tip90=smoothstep(.02,.37,position.y);
       vColor.xyz*=mix(vec3(.80,.86,.80),vec3(1.04,1.,.97),tip90);
       vColor.xyz*=mix(vec3(.79,.915,1.04),vec3(1.12,1.,.92),sway90);
+      // 八葉草的細尖在逆光下容易亮成單個白點。只壓中遠景的尖端對比，
+      // 保留近處彎折、輪廓和各草叢的色差，不混入過去的影格。
+      if(grassBand.y>50.){
+        float far188=smoothstep(7.,24.,distance(patch90,cameraPosition.xz));
+        vColor.xyz*=1.+far188*mix(.22,-.32,smoothstep(.11,.37,position.y));
+      }
     `,
     )
 

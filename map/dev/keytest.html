@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>登界 按鍵測試：F1～F12</title>
+<style>
+body{margin:0;background:#11151d;color:#ece6d8;font:15px/1.6 system-ui,'Noto Sans TC',sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 24px 40px}
+h1{margin:0 0 4px;font-size:24px;color:#ffd98a}
+h2{margin:22px 0 8px;font-size:18px;color:#ffd98a}
+.bar{display:flex;flex-wrap:wrap;gap:8px 18px;padding:10px 14px;border:1px solid #c9a45c66;border-radius:10px;background:#1a202b}
+.bar b{color:#fff}
+.ok{color:#8fe09a}.bad{color:#ff8f8f}.dim{color:#a9a294}
+button,label.chk{font:inherit;color:#f1ece2;background:#232b38;border:1px solid #c9a45c88;border-radius:8px;padding:8px 14px;cursor:pointer;min-height:40px}
+button:hover{border-color:#f0c46a}
+button.on{background:#3d5a2e;border-color:#8fe09a}
+button.no.on{background:#5a2e2e;border-color:#ff8f8f}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+label.chk{display:inline-flex;align-items:center;gap:8px}
+table{width:100%;border-collapse:collapse;margin-top:6px}
+th,td{padding:6px 8px;border-bottom:1px solid #ffffff1a;text-align:left;vertical-align:middle}
+th{color:#c9b68c;font-weight:600;font-size:14px}
+td.k{font-weight:800;font-size:17px;color:#fff;width:52px}
+td.n{font-variant-numeric:tabular-nums;width:56px;text-align:center}
+td.m button{padding:4px 10px;min-height:34px;font-size:14px}
+tr.hit td{background:#f0c46a22}
+ol{margin:6px 0 0;padding-left:22px}
+#log{font:13px/1.5 ui-monospace,Consolas,monospace;background:#0b0e14;border:1px solid #ffffff1a;border-radius:8px;padding:8px 10px;max-height:220px;overflow:auto;white-space:pre-wrap}
+#copied{margin-left:8px}
+</style>
+</head>
+<body>
+<main>
+<h1>登界 按鍵測試：F1～F12</h1>
+<div class="dim">測試遊戲裡按 F 鍵時，瀏覽器會不會搶去做自己的事（例如 F5 重新整理）。</div>
+
+<h2>目前狀態</h2>
+<div class="bar" id="status"></div>
+
+<h2>怎麼測</h2>
+<ol>
+<li>先用滑鼠點一下這一頁的空白處，讓網頁取得焦點（上面「網頁焦點」要是「有」）。</li>
+<li><b>一般視窗：</b>依序按 F1～F12 各一下，有的鍵再按住 2 秒。看瀏覽器有沒有跳出自己的功能：說明頁、搜尋框、重新整理、網址列被選取、鍵盤瀏覽詢問框、選單、全螢幕、開發者工具。</li>
+<li>每按完一鍵，在表格那一列的「一般視窗」點「正常」或「瀏覽器有反應」。表格的「按下」次數有增加，代表遊戲收得到這個鍵。</li>
+<li>按「遊戲全螢幕」，再把 F1～F12 按一輪，記在「遊戲全螢幕」那兩格。全螢幕裡要退出就按 Esc，或按「結束全螢幕」。</li>
+<li>按「複製結果」，把結果貼給 Claude。換 Edge、Firefox 再各測一次。</li>
+</ol>
+<div class="row">
+<label class="chk"><input type="checkbox" id="guard" checked> 攔截 F1～F12（遊戲的做法）</label>
+<button id="full">遊戲全螢幕</button>
+<button id="exit">結束全螢幕</button>
+<button id="copy">複製結果</button><span id="copied" class="ok" role="status"></span>
+<button id="reset">清除全部紀錄</button>
+</div>
+<div class="dim">取消勾選「攔截」可以看每個鍵原本在瀏覽器會做什麼；測遊戲效果時請保持勾選。</div>
+
+<h2>各鍵結果</h2>
+<table>
+<thead><tr><th>按鍵</th><th>瀏覽器原本的功能</th><th>按下</th><th>放開</th><th>偵測到</th><th>一般視窗</th><th>遊戲全螢幕</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+
+<h2>事件紀錄</h2>
+<div id="log" aria-live="polite"></div>
+</main>
+<script>
+const KEYS=Array.from({length:12},(_,i)=>'F'+(i+1))
+const FUNC={F1:'說明',F2:'（通常沒有）',F3:'尋找',F4:'網址列（Firefox 部分版本）',F5:'重新整理',F6:'跳到網址列',F7:'鍵盤瀏覽（游標瀏覽）',F8:'（通常沒有）',F9:'閱讀模式（Edge／Firefox）',F10:'選單列',F11:'全螢幕',F12:'開發者工具'}
+const SS=sessionStorage,save=()=>SS.setItem('rc_keytest',JSON.stringify(S))
+let S;try{S=JSON.parse(SS.getItem('rc_keytest')||'null')}catch(e){}
+if(!S||!S.k)S={loads:0,guard:true,k:{},log:[]}
+for(const k of KEYS)S.k[k]=S.k[k]||{d:0,u:0,seen:'',win:'',full:''}
+S.loads++;S.log.unshift(time()+'　頁面載入（第 '+S.loads+' 次）');save()
+const $=id=>document.getElementById(id)
+$('guard').checked=S.guard!==false
+function time(){const d=new Date();return d.toTimeString().slice(0,8)}
+function browser(){const u=navigator.userAgent;let m=u.match(/Edg\/([\d.]+)/);if(m)return'Edge '+m[1].split('.')[0]
+ m=u.match(/Firefox\/([\d.]+)/);if(m)return'Firefox '+m[1].split('.')[0];m=u.match(/Chrome\/([\d.]+)/);if(m)return'Chrome '+m[1].split('.')[0];return u.slice(0,60)}
+let lockMsg='沒有使用',last=null,lastT=0
+function log(t){S.log.unshift(time()+'　'+t);S.log.length=Math.min(S.log.length,80);save();$('log').textContent=S.log.join('\n')}
+function note(what){if(last&&performance.now()-lastT<1500){const r=S.k[last];if(!r.seen.includes(what))r.seen=(r.seen?r.seen+'、':'')+what;save();paint()}}
+function status(){
+ const f=document.hasFocus(),fs=!!document.fullscreenElement
+ $('status').innerHTML=`<span>瀏覽器：<b>${browser()}</b></span><span>網頁焦點：<b class="${f?'ok':'bad'}">${f?'有':'沒有（先點一下頁面）'}</b></span>`+
+  `<span>全螢幕：<b>${fs?'是':'否'}</b></span><span>鍵盤鎖定：<b>${lockMsg}</b></span>`+
+  `<span>本頁載入次數：<b class="${S.loads>1?'bad':'ok'}">${S.loads}</b>${S.loads>1?'（有重新整理過）':''}</span>`}
+function paint(){
+ $('rows').innerHTML=KEYS.map(k=>{const r=S.k[k];return `<tr id="r${k}"><td class="k">${k}</td><td>${FUNC[k]}</td><td class="n">${r.d}</td><td class="n">${r.u}</td><td class="${r.seen?'bad':'dim'}">${r.seen||'—'}</td>`+
+  ['win','full'].map(m=>`<td class="m"><button data-k="${k}" data-m="${m}" data-v="ok" class="${r[m]==='ok'?'on':''}">正常</button> <button data-k="${k}" data-m="${m}" data-v="bad" class="no ${r[m]==='bad'?'on':''}">瀏覽器有反應</button></td>`).join('')+'</tr>'}).join('')
+ status()}
+function key(e){
+ if(!KEYS.includes(e.code))return
+ if(S.guard)e.preventDefault()
+ const r=S.k[e.code]
+ if(e.type==='keydown'){if(!e.repeat)r.d++;last=e.code;lastT=performance.now()}else r.u++
+ save()
+ if(!e.repeat)log(e.type==='keydown'?'按下 '+e.code+(e.ctrlKey?'（含 Ctrl）':'')+'　'+(e.defaultPrevented?'已攔截':'沒攔截'):'放開 '+e.code)
+ paint();const tr=$('r'+e.code);if(tr){tr.classList.add('hit');setTimeout(()=>tr.classList.remove('hit'),400)}
+}
+addEventListener('keydown',key,{capture:true});addEventListener('keyup',key,{capture:true})
+addEventListener('blur',()=>{log('網頁失去焦點');note('失去焦點');status()})
+addEventListener('focus',()=>{log('網頁取得焦點');status()})
+document.addEventListener('visibilitychange',()=>{log(document.hidden?'分頁被切走或縮小':'分頁回來了');if(document.hidden)note('切走分頁')})
+document.addEventListener('fullscreenchange',()=>{const fs=!!document.fullscreenElement;log(fs?'進入全螢幕':'離開全螢幕');note(fs?'進入全螢幕':'離開全螢幕');if(!fs&&navigator.keyboard?.unlock){navigator.keyboard.unlock();lockMsg='已解除'}status()})
+let rs=0;addEventListener('resize',()=>{clearTimeout(rs);rs=setTimeout(()=>{log('視窗大小改變（'+innerWidth+'×'+innerHeight+'）');note('視窗大小改變')},150)})
+$('guard').onchange=e=>{S.guard=e.target.checked;save();log(S.guard?'開啟攔截':'關閉攔截')}
+$('full').onclick=async()=>{try{await document.documentElement.requestFullscreen({navigationUI:'hide'})
+ if(navigator.keyboard?.lock){try{await navigator.keyboard.lock(KEYS);lockMsg='已鎖定 F1～F12'}catch(err){lockMsg='被拒絕（'+(err.name||'錯誤')+'）'}}else lockMsg='這個瀏覽器不支援'}catch(err){log('無法全螢幕：'+(err.message||err))}status()}
+$('exit').onclick=()=>{if(document.fullscreenElement)document.exitFullscreen().catch(()=>{})}
+$('reset').onclick=()=>{SS.removeItem('rc_keytest');location.replace(location.pathname)}
+$('rows').onclick=e=>{const b=e.target.closest('button[data-k]');if(!b)return;const r=S.k[b.dataset.k];r[b.dataset.m]=r[b.dataset.m]===b.dataset.v?'':b.dataset.v;save();paint()}
+$('copy').onclick=async()=>{
+ const t=v=>v==='ok'?'正常':v==='bad'?'瀏覽器有反應':'未測'
+ const text=['登界 F 鍵測試　'+browser()+'　'+(S.guard?'有攔截':'沒攔截')+'　載入 '+S.loads+' 次　鍵盤鎖定：'+lockMsg,
+  ...KEYS.map(k=>{const r=S.k[k];return k+'　一般視窗：'+t(r.win)+'　全螢幕：'+t(r.full)+'　按下 '+r.d+'／放開 '+r.u+(r.seen?'　偵測到：'+r.seen:'')})].join('\n')
+ try{await navigator.clipboard.writeText(text);$('copied').textContent='已複製'}catch(e){$('copied').textContent='無法自動複製，請手動選取下方紀錄';log(text)}
+ setTimeout(()=>$('copied').textContent='',2500)}
+setInterval(status,500)
+$('log').textContent=S.log.join('\n');paint()
+</script>
+</body>
+</html>

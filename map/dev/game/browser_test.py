@@ -152,7 +152,7 @@ def check(p, url, dev=False):
     assign("skill1", 0)
     key("j")
     assert get(
-        "pad.label('skill1')==='J'&&document.querySelector('#skBar .sk b').textContent==='J'"
+        "pad.label('skill1')==='J'&&document.querySelector('#skBar .hbMain>.sk>b').textContent==='J'"
     )
     assign("skill8", 1)
     key("j")
@@ -179,7 +179,7 @@ def check(p, url, dev=False):
     p.wait_for_function('!!document.pointerLockElement',timeout=6000)
     # 現在是單頁自訂按鍵列，開關技能窗後應保留改鍵。
     panel('k', '!skWin.hidden')
-    assert get("document.querySelector('#skBar .sk b').textContent==='J'")
+    assert get("document.querySelector('#skBar .hbMain>.sk>b').textContent==='J'")
     get(
         "document.body.insertAdjacentHTML('beforeend','<input id=writing>');writing.focus()"
     )

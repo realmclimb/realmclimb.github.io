@@ -12,7 +12,12 @@ table=MAP/'dev/render/model_versions.json'
 assets={p.relative_to(MAP).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()[:16]
         for folder in ('m','g') for p in sorted((MAP/folder).rglob('*')) if p.suffix.lower() in {'.bin','.json','.jpg','.png','.ktx2','.webp'}}
 # 首屏共用的角色、動作和地表也依內容失效，避免只因 HTTP 快取被遠景擠掉就整批重抓。
-for asset in ('cc/face.json','c/hero.json','c/hero_swim.json','c/hero_combat.json','c/hero_meshy.json'):
+for asset in ('cc/base_m.json','cc/base_f.json','cc/face.json','c/hero.json','c/hero_swim.json','c/hero_combat.json','c/hero_meshy.json'):
+    assets[asset]=hashlib.sha256((MAP/asset).read_bytes()).hexdigest()[:16]
+# 進場會讀到的五種野獸與 NPC 動作。開發模式專用片段不列入。
+for name in ('npc_all','wolf','boar','lynx','deer','croc','boar_combat','wolf_combat','deer_combat',
+             'deer_meshy','wolf_meshy','wolf_support','boar_meshy','boar_support','lynx_meshy','lynx_support'):
+    asset='c/'+name+'.json'
     assets[asset]=hashlib.sha256((MAP/asset).read_bytes()).hexdigest()[:16]
 for p in sorted((MAP/'tex').iterdir()):
     if p.suffix in {'.jpg','.png'} and not p.name.startswith('veg_') and p.name!='lily.png':
@@ -53,6 +58,18 @@ revise('index.html',[tagged('./dev/game/adventure.css','dev/game/adventure.css')
 orb=tagged('ui/orb_frame.png','ui/orb_frame.png')
 for rel in ('dev/combat/combat.js','index.html'):
     revise(rel,[orb])
+# 戰鬥原始碼沿用查詢章。只讓跳轉後的檔案長快取，未蓋章入口始終重新取得。
+aliases=MAP/'_redirects'
+rules=aliases.read_text(encoding='utf-8')
+for rel,tag in [('ui/orb_frame.png', hashlib.sha256((MAP/'ui/orb_frame.png').read_bytes()).hexdigest()[:10]),
+                ('dev/fx/presets.json', h(MAP/'dev/fx/presets.json'))]:
+    rule=f'/{rel} /{Path(rel).parent.as_posix()}/rcv-{tag}~{Path(rel).name} 302'
+    rules,count=re.subn(r'^/'+re.escape(rel)+r' .*$',rule,rules,flags=re.M)
+    if count!=1: sys.exit('_redirects 缺少或重複 '+rel)
+if aliases.read_text(encoding='utf-8')!=rules:
+    if '--check' in sys.argv: sys.exit('_redirects 需要重新蓋章')
+    aliases.write_text(rules,encoding='utf-8')
+
 s=IDX.read_text(encoding='utf-8')
 # 首批擺設共用一份小描述包。保留原文與逐檔雜湊，版本不符的項目仍讀單檔。
 names=set()
@@ -69,6 +86,62 @@ if not bundle.exists() or bundle.read_text()!=payload:
     if '--check' in sys.argv:
         sys.exit('進場模型描述需要重新蓋章')
     bundle.write_text(payload)
+# 固定首批清單來自實際模型的 buffer、貼圖對照及畫質選擇。距離觸發的精模另由遊戲佇列驗收。
+def startup_groups():
+    packed=json.loads((MAP/'m/ktx/index.json').read_text())
+    half=json.loads((MAP/'m/low/index.json').read_text())
+    houses=json.loads((MAP/'m/hq/index.json').read_text())
+    plants={kind+level for kind in ('FR','TA','FE','SB','HT') for level in ('c','n','','f')}
+    fixed=names|plants|{'PL1'}|{k+l for k in ('BR1','DK1','WL1','TW1') for l in ('n','','f')}
+    group_files={}
+    for quality in ('low','mid','high','ultra','extreme'):
+        high=quality in ('high','ultra','extreme')
+        files={p for p in assets if p.startswith(('c/','cc/face','cc/base_','tex/'))}
+        def include(folder,name):
+            path=folder+name+'.json'
+            doc=json.loads((MAP/path).read_text())
+            if folder!='m/' or name not in names:
+                files.add(path)
+            for buf in doc.get('buffers',[]):
+                if 'uri' not in buf: continue
+                files.add(folder+buf['uri'])
+            for i,img in enumerate(doc.get('images',[])):
+                if 'uri' not in img: continue
+                key=img['uri']
+                if quality=='low':
+                    key=half.get(path,{}).get(str(i),key)
+                code=packed.get(folder[2:]+key) if high and folder.startswith('m/') else None
+                files.add('m/ktx/'+code+'.ktx2' if code else folder+key)
+        for name in fixed:
+            include('m/',name)
+        for name in houses:
+            if name=='TA': continue  # 主程式保留舊版中距樹幹
+            if high or quality=='mid' and name in ('A21A','A21B','A21C'):
+                include('m/hq/',name)
+        if quality in ('ultra','extreme'):
+            suffix='_u.json' if quality=='ultra' else '_x.json'
+            for p in assets:
+                if p.startswith('m/hqx/') and p.endswith(suffix):
+                    include('m/hqx/',Path(p).stem)
+        for name in ('wolf','boar','deer','lynx','croc','tree_dead'):
+            include('g/',name)
+        for name in set(re.findall(r"\['(\w+)',",s.split('const NPCS=[',1)[1].split('];',1)[0])):
+            if 'g/npc_'+name+'.json' in assets:
+                include('g/','npc_'+name)
+        group_files[quality]=files
+    return group_files
+# 進場顯示原檔 MB，清單必須跟資產同一版。雜湊清單格式保持不變。
+sizes=MAP/'dev/render/arrival_sizes.json'
+keys=list(assets)
+groups=startup_groups()
+weights={k:(MAP/k).stat().st_size for k in keys}
+# 以檔案編號儲存清單，避免五份重複路徑。
+ids={path:i for i,path in enumerate(keys)}
+lengths=json.dumps({'sizes':weights,'tiers':{q:sorted(ids[k] for k in v) for q,v in groups.items()}},separators=(',',':'))+'\n'
+if not sizes.exists() or sizes.read_text()!=lengths:
+    if '--check' in sys.argv:
+        sys.exit('進場容量清單需要重新蓋章')
+    sizes.write_text(lengths)
 mods, seen = [], set()
 def walk(p):
     p = p.resolve()
@@ -86,12 +159,32 @@ block = '<script type="importmap">' + json.dumps({'imports': imap}, ensure_ascii
 # JSON：fetch('./dev/…json') → 加版本
 def jv(m):
     rel = m.group(1); p = MAP / rel
-    return "fetch('" + rel + ('?v=' + h(p) if p.exists() else '') + "'"
-s2 = re.sub(r"fetch\('(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, s)
-s2 = re.sub(r'\n?<script type="importmap">.*?</script>', '', s2, flags=re.S)
-s2 = s2.replace('<head>', '<head>\n' + block, 1) if '<head>' in s2 else s2.replace('<meta charset', block + '\n<meta charset', 1)
+    return m.group(0).split("'")[0] + "'" + rel + ('?v=' + h(p) if p.exists() else '') + "'"
+s2 = re.sub(r"fetch\((?:rcVersioned\()?'(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, s)
+# 地形資料、數學工具、橋面整平與地表混色一起失效。任務與模型版本獨立。
+def section(a,b):
+    start=s.index(a)
+    return s[start:s.index(b,start)]
+terrain = ''.join([
+    section('const SS=(a,b,x)=>','const msg=t=>'),
+    section('const CLIFF=[','function mkTex('),
+    section('function regW(','const TERRAIN_KEY='),
+    section('function buildTerrain(){'," const g=new THREE.BufferGeometry();g.setAttribute('position'"),
+    section('function planBridge(','function bridge('),
+    section('function autoBridges(','function cyl('),
+    section('const HOME0=','\n'),
+])
+signature=hashlib.sha256(terrain.encode()).hexdigest()[:16]
+s2,count=re.subn(r"const TERRAIN_KEY='[a-f0-9]+'",f"const TERRAIN_KEY='{signature}'",s2)
+if count!=1:sys.exit('找不到唯一的地形版本章')
+# 模板裡只有一份對照表，由兩個網域選擇版本章位置。配樂只改動換檔的那首。
+s2 = re.sub(r'<script type="importmap">.*?</script>',lambda _:block,s2,count=1,flags=re.S)
+# 地圖創角包沿用原來的 MD5 十碼版本章。
+s2 = re.sub(r"(cc/cc\.js\?v=)[0-9a-f]+",lambda m:m[1]+h(MAP/"cc/cc.js"),s2,count=1)
+music={p.relative_to(MAP).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()[:16] for p in sorted((MAP/'bgm').glob('*.mp3'))}
+s2 = re.sub(r'const rcMusicVersions=.*',lambda _: 'const rcMusicVersions='+json.dumps(music,separators=(',',':')),s2)
 # 戰鬥區塊的來源檔也要同步（注入後兩邊才一致）
-CB = MAP / 'dev/combat/combat.js'; cb = CB.read_text(encoding='utf-8'); cb2 = re.sub(r"fetch\('(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, cb)
+CB = MAP / 'dev/combat/combat.js'; cb = CB.read_text(encoding='utf-8'); cb2 = re.sub(r"fetch\((?:rcVersioned\()?'(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, cb)
 if '--check' in sys.argv:
     ok = s2 == s and cb2 == cb; print('最新' if ok else '需要重新蓋章'); sys.exit(0 if ok else 1)
 IDX.write_text(s2, encoding='utf-8'); CB.write_text(cb2, encoding='utf-8'); print('模組', len(imap), '個已蓋版本章')

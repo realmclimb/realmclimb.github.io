@@ -1,0 +1,402 @@
+{
+  "high-grove": {
+    "before": {
+      "q": "high",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "faces": {
+        "scene": 21263858,
+        "shadow": 940819,
+        "post": 0
+      },
+      "width": 1920,
+      "steps": 0,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 673,
+        "triangles": 19842368,
+        "nearest": 8000000
+      },
+      "cover": {
+        "count": 185,
+        "triangles": 709852,
+        "nearest": 0
+      }
+    },
+    "after": {
+      "q": "high",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "faces": {
+        "scene": 21263858,
+        "shadow": 940819,
+        "post": 0
+      },
+      "width": 1920,
+      "height": 1080,
+      "grass": 8736,
+      "steps": 0,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 673,
+        "triangles": 19842368,
+        "nearest": 8000000
+      },
+      "cover": {
+        "count": 185,
+        "triangles": 709852,
+        "nearest": 0
+      }
+    }
+  },
+  "ultra-grove": {
+    "before": {
+      "q": "ultra",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "faces": {
+        "scene": 44507857,
+        "shadow": 2154029,
+        "post": 6
+      },
+      "width": 1920,
+      "steps": 32,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 650,
+        "triangles": 41671658,
+        "nearest": 26600000
+      },
+      "cover": {
+        "count": 319,
+        "triangles": 1922700,
+        "nearest": 540890
+      }
+    },
+    "after": {
+      "q": "ultra",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "faces": {
+        "scene": 10176135,
+        "shadow": 1533139,
+        "post": 6
+      },
+      "width": 1920,
+      "height": 1080,
+      "grass": 23575,
+      "steps": 32,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 576,
+        "triangles": 8382502,
+        "nearest": 2800000
+      },
+      "cover": {
+        "count": 241,
+        "triangles": 656550,
+        "nearest": 0
+      }
+    },
+    "sweep": [
+      9039052,
+      9276958,
+      9086148,
+      8806680,
+      8696848,
+      8937710,
+      8332546,
+      8583990,
+      8035204,
+      7714590,
+      7333586,
+      7451600,
+      7776640,
+      6465704,
+      5926684,
+      5747706,
+      5026132,
+      4970968,
+      5917652,
+      7449056,
+      7506894,
+      8070578,
+      9136322,
+      9183830
+    ]
+  },
+  "extreme-grove": {
+    "before": {
+      "q": "extreme",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "faces": {
+        "scene": 122881592,
+        "shadow": 6450765,
+        "post": 10
+      },
+      "width": 1920,
+      "steps": 56,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 607,
+        "triangles": 116434764,
+        "nearest": 99200000
+      },
+      "cover": {
+        "count": 547,
+        "triangles": 5202994,
+        "nearest": 3002506
+      }
+    },
+    "after": {
+      "q": "extreme",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "faces": {
+        "scene": 17233868,
+        "shadow": 3718113,
+        "post": 10
+      },
+      "width": 1920,
+      "height": 1080,
+      "grass": 53877,
+      "steps": 56,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 573,
+        "triangles": 13872944,
+        "nearest": 8000000
+      },
+      "cover": {
+        "count": 477,
+        "triangles": 1422050,
+        "nearest": 529854
+      }
+    },
+    "sweep": [
+      15294994,
+      16144874,
+      15742118,
+      14653332,
+      15019702,
+      14420154,
+      13418972,
+      13655096,
+      13881342,
+      11930356,
+      12659716,
+      12381354,
+      13622398,
+      10822786,
+      11918382,
+      10889256,
+      9345794,
+      8847538,
+      10138700,
+      12464302,
+      12515640,
+      13326210,
+      15293728,
+      15392934
+    ]
+  },
+  "high-spawn": {
+    "before": {
+      "q": "high",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "faces": {
+        "scene": 6333835,
+        "shadow": 1281960,
+        "post": 0
+      },
+      "width": 1920,
+      "steps": 0,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 48,
+        "triangles": 532352,
+        "nearest": 0
+      },
+      "cover": {
+        "count": 37,
+        "triangles": 107884,
+        "nearest": 0
+      }
+    },
+    "after": {
+      "q": "high",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "faces": {
+        "scene": 6290835,
+        "shadow": 1273960,
+        "post": 0
+      },
+      "width": 1920,
+      "height": 1080,
+      "grass": 15879,
+      "steps": 0,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 48,
+        "triangles": 532352,
+        "nearest": 0
+      },
+      "cover": {
+        "count": 37,
+        "triangles": 107884,
+        "nearest": 0
+      }
+    }
+  },
+  "ultra-spawn": {
+    "before": {
+      "q": "ultra",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "faces": {
+        "scene": 9740077,
+        "shadow": 2112697,
+        "post": 6
+      },
+      "width": 1920,
+      "steps": 32,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 43,
+        "triangles": 1117924,
+        "nearest": 349996
+      },
+      "cover": {
+        "count": 59,
+        "triangles": 468892,
+        "nearest": 324944
+      }
+    },
+    "after": {
+      "q": "ultra",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "faces": {
+        "scene": 9760075,
+        "shadow": 2132695,
+        "post": 6
+      },
+      "width": 1920,
+      "height": 1080,
+      "grass": 26663,
+      "steps": 32,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 43,
+        "triangles": 1117924,
+        "nearest": 349996
+      },
+      "cover": {
+        "count": 59,
+        "triangles": 468892,
+        "nearest": 324944
+      }
+    }
+  },
+  "extreme-spawn": {
+    "before": {
+      "q": "extreme",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "faces": {
+        "scene": 27143236,
+        "shadow": 3984857,
+        "post": 10
+      },
+      "width": 1920,
+      "steps": 56,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 153,
+        "triangles": 6229016,
+        "nearest": 4799952
+      },
+      "cover": {
+        "count": 82,
+        "triangles": 1123464,
+        "nearest": 919352
+      }
+    },
+    "after": {
+      "q": "extreme",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "faces": {
+        "scene": 27145211,
+        "shadow": 3986856,
+        "post": 10
+      },
+      "width": 1920,
+      "height": 1080,
+      "grass": 47558,
+      "steps": 56,
+      "error": 0,
+      "failed": 0,
+      "trees": {
+        "count": 153,
+        "triangles": 6229016,
+        "nearest": 4799952
+      },
+      "cover": {
+        "count": 82,
+        "triangles": 1123464,
+        "nearest": 919352
+      }
+    }
+  }
+}

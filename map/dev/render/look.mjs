@@ -1,4 +1,7 @@
-import { surfaces, surfaceKind, skyClouds } from './surfaces.mjs'
+import { staticShrubs } from './shadow206.mjs'
+import { skinVisibility } from './skin_visibility.mjs'
+import { grassView, shrubView, ramparts } from './visibility206.mjs'
+import { surfaces, surfaceKind } from './surfaces.mjs'
 import { landscape } from './landscape.mjs'
 // three r128。A 完整沿用原版，其他方案直接在既有材質輸出，不另建畫面緩衝。
 const tone = '#include <tonemapping_fragment>'
@@ -15,7 +18,7 @@ const grade = `
 }
 `
 
-function compile(T, m, sh, graded, inv) {
+function compile(T, m, sh, graded, inv, rain) {
   let s = sh.fragmentShader
   let horizon = ''
   const terrain = !!sh.uniforms.tGr
@@ -72,12 +75,48 @@ function compile(T, m, sh, graded, inv) {
     s = s.replace(fog, '').replace(edge, '')
   }
   // 霧色和天空共用一條線性混合、ACES、輸出管線，調色在色調映射之後。
-  const linearFog = m.fog
+  let linearFog = m.fog
     ? T.ShaderChunk.fog_fragment
         .replace('fogColor,', 'sRGBToLinear(vec4(fogColor,1.)).rgb,')
         // 原本直接混顯示色。改為線性後降低中距白霧，保留遠端遮蔽。
         .replace('fogFactor );', 'fogFactor*mix(.42,1.,fogFactor) );')
     : ''
+  // 暴雨時近山的指數霧已飽和，遠山模型卻只吃固定淡色。兩邊沿同一視線
+  // 混合谷底散射，山脊上方逐漸顯出原色；保留地形自身的受光起伏。
+  const ring = sh.uniforms.fogK && !m.isShaderMaterial
+  if (rain && (ring || linearFog)) {
+    sh.uniforms.rainDepth188 = rain
+    s = 'uniform float rainDepth188;\n' + s
+    const slope = terrain || horizon || ring
+    if (slope && !terrain) {
+      sh.vertexShader = 'varying vec3 rainRay188;\n' + sh.vertexShader.replace(
+        '#include <project_vertex>',
+        '#include <project_vertex>\nrainRay188=(modelMatrix*vec4(transformed,1.)).xyz-cameraPosition;',
+      )
+      s = 'varying vec3 rainRay188;\n' + s
+    }
+    const valley = slope ? `
+      vec3 ray188=normalize(${terrain ? "vWp-cameraPosition" : "rainRay188"});
+      float valley188=1.-smoothstep(-.025,.305,ray188.y);
+      vec3 air188=mix(vec3(.114,.139,.163),vec3(.195,.229,.254),valley188);
+    ` : 'vec3 air188=vec3(.153,.184,.21);'
+    if (ring) {
+      linearFog = `if(rainDepth188>0. && fogK>0.){
+        ${valley}
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,air188,rainDepth188*(.31+.54*valley188));
+      }`
+    } else {
+      linearFog = '#ifdef USE_FOG\nvec3 lit188=gl_FragColor.rgb;\n#endif\n' + linearFog + `
+#ifdef USE_FOG
+      if(rainDepth188>0. && fogFactor>.01){
+        ${valley}
+        float mist188=smoothstep(.01,1.,fogFactor);
+        vec3 wet188=mix(min(lit188,vec3(.62)),air188,.78+.16*smoothstep(210.,750.,fogDepth));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,wet188,rainDepth188*mist188);
+      }
+#endif`
+    }
+  }
   if (graded) {
     sh.uniforms.lookInvSize = inv
     s = 'uniform vec2 lookInvSize;\n' + s
@@ -107,28 +146,16 @@ function finish(sh, m, land, level, style, hero, world, sun, kind) {
     c*=contact*(1.+fine79*.55+broad79*vec3(.68,.44,.26));
     diffuseColor.rgb=sRGBToLinear(vec4(mix(c,vColor`,
       )
-  } else if (u.sd) {
-    u.skyNoise = { value: world.noise }
-    s =
-      'uniform sampler2D skyNoise;' +
-      s.replace(
-        'c=sRGBToLinear(vec4(c,1.)).rgb;',
-        `
-    vec2 uv79=vP.xz/(h+.12)*vec2(.055,.033);
-    float cloud=texture2D(skyNoise,uv79).r*.72+texture2D(skyNoise,uv79*2.83).r*.28;
-    c=mix(vec3(.81,.88,.92),vec3(.22,.53,.83),pow(h,.48));
-    c=mix(c,vec3(1.,.98,.94),smoothstep(.687,.77,cloud)*smoothstep(.012,.21,h)*.84);
-    c=sRGBToLinear(vec4(c,1.)).rgb;`,
-      )
   } else if (u.tW) {
     s = s
       .replace(
-        'col=mix(col,sRGBToLinear(vec4(.80,.89,.95,1.)).rgb,F*.55);',
+        'col=mix(col,mix(sRGBToLinear(vec4(.80,.89,.95,1.)).rgb,vec3(.52,.57,.6),uWc),F*.55);',
         `
     vec3 reflected=reflect(-V,N);
     vec3 sky79=mix(vec3(.59,.75,.88),vec3(.07,.28,.63),sqrt(clamp(reflected.y,0.,1.)));
+    sky79=mix(sky79,vec3(.225,.28,.34),uWc);
     col=mix(col*vec3(.72,1.07,1.09),sky79,.1+.69*F);
-    col+=vec3(1.,.91,.7)*1.7*pow(max(dot(reflected,uSun),0.),130.);
+    col+=vec3(1.,.91,.7)*1.7*(1.-uWc)*pow(max(dot(reflected,uSun),0.),130.);
     `,
       )
       .replace('float foam=', 'float crest=dist-.63-.28*sin(uT*2.+fm*5.);float foam=')
@@ -146,16 +173,27 @@ function finish(sh, m, land, level, style, hero, world, sun, kind) {
   }
   // 山脊隨高程保留一點冷色；海平線仍和天空同色。
   if (u.tGr || s.includes('varying vec2 vXZ;')) {
+    if (level === 2) {
+      u.relief188 = land.relief188
+      s = 'uniform float relief188;\n' + s
+      if (!u.tGr) {
+        // 地圖外的山腳原本依半徑混入單一顏色，改用實際海拔和受光面。
+        sh.vertexShader = 'varying vec2 slope188;\n' + sh.vertexShader.replace('vXZ=(modelMatrix',
+          'slope188=vec2(transformed.y,dot(normal,vec3(-.74,.18,.61)));vXZ=(modelMatrix')
+        s = 'varying vec2 slope188;\n' + s
+      }
+    }
     const height = u.tGr ? 'vWp.y' : 'max(0.,length(vXZ)-620.)*.14'
     const ridge =
-      level !== 2 ? 'vec3(.235,.36,.47)' : u.tGr ? 'ridge91(vWp,normalize(vWn),nLo,value83)' : 'vec3(.23,.36,.47)'
+      level !== 2 ? 'vec3(.235,.36,.47)' : u.tGr ? 'ridge91(vWp,normalize(vWn),nLo,value83,relief188,fogDensity)' : `mix(vec3(.23,.36,.47),
+          mix(vec3(.34,.46,.57),vec3(.095,.20,.315)+vec3(.15,.15,.135)*slope188.y,
+              smoothstep(12.,115.,slope188.x)),relief188)`
     s = s.replace(
       'sRGBToLinear(vec4(fogColor,1.)).rgb,',
-      `mix(sRGBToLinear(vec4(fogColor,1.)).rgb,${ridge},${level === 2 ? '.86*smoothstep(4.,82.,' : '.8*smoothstep(22.,100.,'}${height})),`,
+      `mix(sRGBToLinear(vec4(fogColor,1.)).rgb,${ridge},${level === 2 ? '(.86+.105*relief188)*smoothstep(4.,82.-35.*relief188,' : '.8*smoothstep(22.,100.,'}${height})),`,
     )
   }
   if (level === 2) s = surfaces(sh, s, sun, kind, land)
-  else if (level === 1 && u.sd) s = skyClouds(u, s, land)
   applyColor(sh, s, style)
 }
 
@@ -233,13 +271,19 @@ export function createLook(
   let tier
   function quality(q) {
     tier = q
+    if ((tier === 'extreme'||tier==='ultra') && mode === 'C')shrubs.enable(tier==='ultra')
+    else shrubs.disable()
     const hq = q === 'high' || q === 'ultra' || q === 'extreme'
     const next = mode !== 'C' || !world ? 0 : hq ? 2 : q === 'mid' ? 1 : 0
     // 高以上共用材質程式，換檔仍須更新霧距。
     if (next === 2)
       world.fog.density = q === 'extreme' ? 0.0028 : q === 'ultra' ? 0.00325 : style === 'b' ? 0.00465 : 0.00376
+    if (next && !land) {
+      land = landscape(T, world)
+      land.relief188 = { value: 0 }
+    }
+    if (land) land.relief188.value = q === 'extreme' ? 1 : q === 'ultra' ? .88 : 0
     if (next === level) return
-    if (next && !land) land = landscape(T, world)
     if (level === 2) sun.color.copy(orig.daylight)
     level = next
     if (!level) {
@@ -273,6 +317,7 @@ export function createLook(
     right = new T.Vector3(),
     up = new T.Vector3(),
     light = new T.Vector3()
+  const rain = { get value() { return globalThis.RC_WEATHER?.rain || 0 } }
   function update() {
     if (!level) return
     if (level === 2) {
@@ -353,9 +398,13 @@ export function createLook(
           if (level === 2) filter(t)
         }
       rec.levels[level] = sh.uniforms
-      compile(T, this, sh, mode === 'D', inv)
+      compile(T, this, sh, mode === 'D', inv, rain)
       if (level) finish(sh, this, land, level, style, hero, world, sun, kind)
       else if (mode === 'C') applyColor(sh, sh.fragmentShader, style)
+      // r128 Phong 同時傳 fogDepth = -mvPosition.z 和 vViewPosition = -mvPosition.xyz。
+      // 沿用同一個插值，連雨霧也讀同一個 z，無須另外傳一個浮點數。
+      if (this.rcFull !== undefined && this.isMeshPhongMaterial)
+        sh.fragmentShader = sh.fragmentShader.replace(/\bfogDepth\b/g, 'vViewPosition.z')
     }
     mats.set(m, rec)
     m.addEventListener('dispose', forgetMaterial)
@@ -393,7 +442,27 @@ export function createLook(
       stage.children.length = 0
     }
   }
-  function sizeHook(r) {
+  // 天空在 8 km 外、只讀深度。超高和極致先讓不透明近景寫深度，
+  // 再補天空，讓被城牆與地形蓋住的像素可提早跳過。透明雲、山與水仍在後。
+  const skyMesh = scene.children.find(o => o.renderOrder === -10 && o.material?.uniforms?.sd)
+  const grass=grassView(T), near=shrubView(T), heath=shrubView(T)
+  const actors=skinVisibility(T,ramparts(T))
+  let extra=false
+  const shrubs=staticShrubs(T,renderer,scene,sun,world)
+  function sizeHook(r,s,c) {
+    extra=level===2&&c===world.camera&&(tier==='ultra'||tier==='extreme')&&
+      !scene.userData.before206b&&!scene.userData.test188k
+    if(extra)actors.begin(c,globalThis.__v6)
+    if(extra&&!scene.userData.noView206)heath.update(world.cvM?.ht?.h,c,3)
+    else heath.reset()
+    if(world&&c===world.camera&&(tier==='extreme'||extra)&&!scene.userData.before206&&!scene.userData.noView206)
+      near.update(world.cvM?.sb?.h,c)
+    else near.reset()
+    if(world&&c===world.camera)grass.update(c,level===2&&!scene.userData.before206&&!scene.userData.noGrass206)
+    if (skyMesh) {
+      const test=scene.userData.test188k
+      skyMesh.renderOrder = (tier==='extreme'||extra) && (!test || test==='after') ? 10 : -10
+    }
     r.getDrawingBufferSize(inv.value)
     inv.value.set(1 / inv.value.x, 1 / inv.value.y)
   }
@@ -404,10 +473,14 @@ export function createLook(
     } else
       scene.onBeforeRender = function (r, s, c, target) {
         before.call(this, r, s, c, target)
-        sizeHook(r)
+        sizeHook(r,s,c)
       }
     // 僅初次送畫時處理，涵蓋非同步載入、可見性切換、合批與角色換裝。
     renderer.renderBufferDirect = function (c, s, g, m, o, group) {
+      if(extra&&o.isSkinnedMesh&&((s===scene&&c===world.camera)||(!s&&c===sun.shadow.camera))&&
+         actors.hidden(o,c,!s))return
+      if(!s&&shrubs.handle(c,g,m,o,draw))return
+      if(level===2&&s===scene&&o.isInstancedMesh&&m.userData?.sh?.uniforms?.grassBand)grass.track(o)
       if (s !== scene || m.isMeshDepthMaterial || m.isMeshDistanceMaterial || !m.toneMapped)
         return draw.call(this, c, s, g, m, o, group)
       // 改畫質或還原 WebGL 時，three 可能已經換了一張陰影圖。
@@ -415,6 +488,12 @@ export function createLook(
         land.bankDepth.value = sun.shadow.map?.texture
         const pixel = renderer.properties.get(m).uniforms?.bankPixel
         if (pixel) pixel.value = 1 / sun.shadow.mapSize.x
+      }
+      // 僅主鏡頭的精模。整批無交接才拿掉 discard，讓 GPU 能提早做深度測試。
+      if ((tier === 'extreme'||extra) && m.rcSolidFor && g.attributes.position.count > (extra?50000:140000)) {
+        const test = scene.userData.test188k
+        if (test !== 'before' && test !== 'box' && !(test === 'solid' && g.attributes.detailCut))
+          m = m.rcSolidFor(g, o)
       }
       let rec = mats.get(m)
       if (
@@ -442,9 +521,12 @@ export function createLook(
       // 只在這一次 draw 內包裝，避免換裝或 T25 切畫質時把舊掛鉤帶回來。
       m.onBeforeCompile = rec.apply
       m.customProgramCacheKey = rec.lookKey
+      const n=o.count
+      if(o.isInstancedMesh)o.count=o===world?.cvM?.ht?.h?heath.limit(o):near.limit(o)
       try {
         return draw.call(this, c, s, g, m, o, group)
       } finally {
+        if(o.isInstancedMesh)o.count=n
         m.onBeforeCompile = rec.hook
         m.customProgramCacheKey = rec.key
       }
@@ -456,7 +538,13 @@ export function createLook(
     const old = mode
     mode = next
     if (mode === 'A') {
+      if (skyMesh) skyMesh.renderOrder = -10
       renderer.renderBufferDirect = draw
+      extra=false
+      heath.reset()
+      grass.reset()
+      near.reset()
+      shrubs.disable()
       if (Array.isArray(scene.userData.pre)) {
         const i = scene.userData.pre.indexOf(sizeHook)
         if (i >= 0) scene.userData.pre.splice(i, 1)

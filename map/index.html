@@ -1,15 +1,82 @@
 <!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
-<script type="importmap">{"imports":{"./mp/account.mjs":"./mp/account.mjs?v=6f0ba31344","../js/sb/client.js":"../js/sb/client.js?v=9e4d6a7563","../js/sb/config.js":"../js/sb/config.js?v=ecf692235e","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=aa4f9634cf","./mp/progress.mjs":"./mp/progress.mjs?v=d18b416271","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=22d010e5a0","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=07c96487e5","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=dfe895882f","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=5054bfe071","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=bf8d5696de","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=b638370c12","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=c1b3dfb106","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=56561f0216","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=af917f37ef","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=4721795304","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=1474fea99f","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=1220d5afb0","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=e4f7d70098","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=2a02c53964","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=d9f76a552e","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=10ceed9d6f","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=2202a7c3fb","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=08794f5f48","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=c994f98942","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=53407d4cf6","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=1e378aea05","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=bec3eb9ebe","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=6a1f12d327","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=122758b9cc","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=1207a8ac21","../js/core.js":"../js/core.js?v=ff43abdb8f","../js/places07.js":"../js/places07.js?v=2695f37416","../js/data08.js":"../js/data08.js?v=82ea8ed61a","../js/places08.js":"../js/places08.js?v=dc00b2dc85","../js/spawns08.js":"../js/spawns08.js?v=7716c7cd41","../js/land08.js":"../js/land08.js?v=55b950788b","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=fc802255a8","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=985b8130c1","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=85a649cfe4","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=d173045d9f","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=d2c3cc6f3d","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=a537710b49","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=ba606f1c48","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=424f5ff5f6","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=ac6612474c","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=588b01eba6","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=339c78f0bd","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=303021e422","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=8423c9975d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=41c76d6b79","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=dddf8958dc","./dev/game/input.mjs":"./dev/game/input.mjs?v=093010801b","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=bd67f1d03c","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=974a877b22","../js/arsenal.js":"../js/arsenal.js?v=b4a64f34b5","../js/data06.js":"../js/data06.js?v=7472e11eb2","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=d9514b4de4","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=243ff133b4","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=4e34fa1b79","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=d82cf4fcd8","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=92df87221a","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=5d35fada61","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=127934f90e","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=e7e4b47fa8","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=d51f6146f8","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=01d2f3980a","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=da10431888","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=ff4ca40c6b","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=d919105159","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=150581a038","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=f94eba8ce2","./mp/mp.js":"./mp/mp.js?v=91a9a05939","./mp/chat.mjs":"./mp/chat.mjs?v=f2f477b28b","./mp/save.js":"./mp/save.js?v=02f7af4c6f","../js/sb/db.js":"../js/sb/db.js?v=460fb7615e","./mp/room.js":"./mp/room.js?v=f0d3d15fde","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=df79008277","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=be363b5b9e","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=bb2996a9ef","./mp/mobview.mjs":"./mp/mobview.mjs?v=a901b4f1e6","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=dc8ab5700f","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=e94825d9f2","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=db80088d9a","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=c7a1016ab2","./dev/render/look.mjs":"./dev/render/look.mjs?v=e46de76f8b","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=8cbd75fecf","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=429d489167","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=2ec9840d75","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=eadfdb06ec","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=77d898e1ed","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=4eab5baf60"}}</script>
-
-
 <meta charset="utf-8">
+<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=9d99f30e99","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=684f8a16eb","./mp/account.mjs":"./mp/account.mjs?v=a0edfcc4e6","../js/sb/client.js":"../js/sb/client.js?v=9e4d6a7563","../js/sb/config.js":"../js/sb/config.js?v=ecf692235e","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=aa4f9634cf","./mp/progress.mjs":"./mp/progress.mjs?v=d18b416271","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=1460104685","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=22d010e5a0","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=fd4c585a50","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=7f5560753e","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=8a1e95269a","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=11601b02fe","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=bf8d5696de","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=306a7f4ce8","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=c32959b4e6","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=c1b3dfb106","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=690a3cf9bf","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=af917f37ef","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=4721795304","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=1474fea99f","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=1220d5afb0","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=e4f7d70098","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=2a02c53964","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=d9f76a552e","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=10ceed9d6f","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=2202a7c3fb","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=08794f5f48","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=c994f98942","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=53407d4cf6","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=1e378aea05","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=bec3eb9ebe","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=6a1f12d327","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=122758b9cc","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=818d010142","../js/core.js":"../js/core.js?v=ff43abdb8f","../js/places07.js":"../js/places07.js?v=2695f37416","../js/data08.js":"../js/data08.js?v=82ea8ed61a","../js/places08.js":"../js/places08.js?v=dc00b2dc85","../js/spawns08.js":"../js/spawns08.js?v=7716c7cd41","../js/land08.js":"../js/land08.js?v=55b950788b","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=fc802255a8","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=f19d2e11b6","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=c8dfc9b19d","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=42df24dbd5","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=d2c3cc6f3d","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=a537710b49","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=d70284bf95","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=424f5ff5f6","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=ac6612474c","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=588b01eba6","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=339c78f0bd","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=303021e422","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=8423c9975d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=41c76d6b79","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=dddf8958dc","./dev/game/input.mjs":"./dev/game/input.mjs?v=ddabb5d4a4","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=fa5aa1311e","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=ac9067e66c","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=448e3af70c","../js/arsenal.js":"../js/arsenal.js?v=b4a64f34b5","../js/data06.js":"../js/data06.js?v=7472e11eb2","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=d9514b4de4","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=243ff133b4","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=46f27c0825","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=d82cf4fcd8","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=92df87221a","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=5d35fada61","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=3eff19b141","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=3ea2dffcb5","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=d51f6146f8","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=5f467eed21","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=7fa144b5f0","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=ff4ca40c6b","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=d919105159","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=8877b119d8","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=9129154a87","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=2aef17cecb","./mp/mp.js":"./mp/mp.js?v=5b2bbfda3a","./mp/chat.mjs":"./mp/chat.mjs?v=f2f477b28b","./mp/save.js":"./mp/save.js?v=02f7af4c6f","../js/sb/db.js":"../js/sb/db.js?v=460fb7615e","./mp/room.js":"./mp/room.js?v=a16c3fd628","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=df79008277","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=be363b5b9e","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=288b1faaaf","./mp/mobview.mjs":"./mp/mobview.mjs?v=a901b4f1e6","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=dc8ab5700f","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=e94825d9f2","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=aaa60d07e3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=db80088d9a","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=bbd320df3b","./dev/render/look.mjs":"./dev/render/look.mjs?v=eb82c40011","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=0d5d9eb010","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=2206c33a3f","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=9767544fd5","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=429d489167","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=2ec9840d75","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=12a4a8a136","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=3db489d142","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=77d898e1ed","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=4c6e2a0bf8"}}</script></template>
+<script>
+// 同一份發行包供兩站使用。保留檔案所屬目錄，模組內相對 import 和 import.meta.url 才能照舊解析。
+const rcPages=/(^|\.)realmclimb\.pages\.dev$/.test(location.hostname)   /* 正式站與預覽站（preview.realmclimb.pages.dev）都走版本快取路徑 */
+const rcMusicVersions={"bgm/act2_east_misty_farmland_full.mp3":"780b3764249c6b1a","bgm/act2_ending_full.mp3":"952c7c13750f97f8","bgm/act2_sneak_lamp_tower_full.mp3":"207618758132f686","bgm/act2_storm_boss_full.mp3":"919dbcf36f3265e9","bgm/act2_water_gate_ancient_full.mp3":"8996c5b3a339c590","bgm/battle_fangs_in_the_grass_full.mp3":"5a94d08921816805","bgm/battle_steel_and_wildblood_full.mp3":"8340baa813cf0550","bgm/elite_night_hook_full.mp3":"50c9618abc230cea","bgm/ending_chapter_one_full.mp3":"480eb316da96b07e","bgm/laite_majestic_full.mp3":"3d2932bb8a64ad44","bgm/meadow_grassland_air_full.mp3":"9ac331f17366f248","bgm/salo_open_grassland_full.mp3":"73653aaac6fc40d1","bgm/title_theme_full.mp3":"39d674a532371680","bgm/town_ember_harbor_full.mp3":"d1a5d1af27b32f19"}
+function rcVersioned(path){
+ if(!rcPages)return path
+ const hash=rcMusicVersions[path]
+ if(hash)return '_rc/'+hash+'/'+path
+ return path.replace(/([^/]+)\?v=([a-f0-9]{10})$/, 'rcv-$2~$1')
+}
+const rcImports=document.getElementById('rcImports').content.firstElementChild
+const rcAliases=JSON.parse(rcImports.textContent)
+if(rcPages)for(const key in rcAliases.imports)rcAliases.imports[key]=rcVersioned(rcAliases.imports[key])
+const rcMap=document.createElement('script')
+rcMap.type='importmap'
+rcMap.textContent=JSON.stringify(rcAliases)
+document.head.append(rcMap)
+</script>
+<script>
+// 啟動期也可能出錯。僅保留固定分類、遊戲模組與行號，不存原文、網址、堆疊或錯誤物件。
+const rcIssues=[]
+function rcIssue(event){
+ const rejection=event.type==='unhandledrejection'
+ const resource=!rejection&&event.target&&event.target!==window
+ const reason=rejection?event.reason:event.error
+ let kind=resource?'資源載入失敗':rejection?'非同步失敗':'程式錯誤'
+ if(!resource)try{
+  const msg=String(event.message||reason?.message||'')
+  if(/fetch|networkerror/i.test(msg))kind='網路讀取失敗'
+  else if(/cannot read propert/i.test(msg))kind='無法讀取屬性'
+  else if(/is not a function/i.test(msg))kind='無法呼叫函式'
+  else if(/is not defined/i.test(msg))kind='變數未定義'
+  else if(/webgl/i.test(msg))kind='WebGL 錯誤'
+  else if(['TypeError','SyntaxError','RangeError','ReferenceError','SecurityError','QuotaExceededError'].includes(reason?.name))kind=reason.name
+ }catch{}
+ const path=event.filename||event.target?.currentSrc||event.target?.src||event.target?.href
+ if(typeof path==='string'&&path){
+  const base=path.split(/[?#]/)[0]
+  const src=Object.entries(rcAliases.imports).find(([,url])=>new URL(url,document.baseURI).href.split('?')[0]===base)
+  if(src)kind+=' '+src[0].split('/').pop()
+  else if(base===location.href.split(/[?#]/)[0])kind+=' 主程式'
+ }
+ if(event.lineno>0)kind+=' 第'+event.lineno+'行'
+ if(rcIssues.length===5)rcIssues.shift()
+ rcIssues.push(kind)
+}
+addEventListener('error',rcIssue,true)
+addEventListener('unhandledrejection',rcIssue)
+</script>
+
+
+
+<link rel="preload" as="image" href="ui/title.jpg" fetchpriority="high">
+<script>
+// 先交給媒體播放器串流，不用 fetch 整首再建 blob，也不另建第二個播放器。
+const titleAudio=new Audio(rcVersioned('bgm/title_theme_full.mp3'))
+titleAudio.id='bgmA';titleAudio.loop=true;titleAudio.volume=.45
+const loadingPicture=1+Math.floor(Math.random()*9)
+const coverHint=document.createElement('link')
+coverHint.rel='preload';coverHint.as='image';coverHint.href='ui/load'+loadingPicture+'.jpg'
+// 原生音訊請求排到下一個事件迴圈。先交給播放器，再排載入圖及遊戲依賴。
+const coverQueued=new Promise(resolve=>{
+ let sent=false
+ function send(){
+  if(sent)return
+  sent=true;document.head.appendChild(coverHint);resolve()
+ }
+ titleAudio.addEventListener('loadstart',()=>setTimeout(send,0),{once:true})
+ setTimeout(send,700)
+})
+</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB　第一幕試玩版</title>
 <meta name="claude:search" content="網頁版 3D MMORPG 試玩地圖，第三人稱操控 Q 版角色在艾柏原野與艾柏城走動。城裡是手繪風格的 3D 建築、民居、營火廣場、碼頭吊貨臂與 14 位原地待機的 NPC，可以跑跳、爬樓梯、攀繩、傳送、看小地圖與標記。畫面明亮卡通，類似日式奇幻 RPG 的城鎮。">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Macondo&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.onload=null;this.media='all';window.dispatchEvent(new Event('rc:fonts'))">
 <style>
 /* VOICE: 工作用的地圖試走台，畫面讓給 3D 場景，HUD 安靜
    IDEA: 測量員的野外圖板：地形在中間，量尺、潮汐表、分區表貼在四角
@@ -75,6 +142,11 @@ select{width:100%}
 #ttl small{display:block;width:max-content;max-width:100%;margin-top:12px;font-size:13px;color:#fff;background:rgba(30,16,40,.55);padding:3px 10px;border-radius:999px;text-shadow:none}
 #lbar{position:absolute;left:0;right:0;bottom:0;padding:60px clamp(18px,5vw,64px) clamp(18px,4vh,34px);background:linear-gradient(transparent,rgba(10,16,24,.82));display:none}
 #load.ing #lbar{display:block}#load.ing #ttl{opacity:0;pointer-events:none}
+#lstats{font-size:14px;font-variant-numeric:tabular-nums;line-height:1.7;color:#fff1ce;text-shadow:0 1px 3px #120c08}
+#lskip{margin:6px 0 12px;background:var(--amb);color:#30200f;border:0;border-radius:24px;padding:10px 20px;font-size:15px;font-weight:700;cursor:pointer}
+#load.ing:not(.out){z-index:110}
+body:has(#load.ing:not(.out)) #bMus{z-index:111}
+#load.ing #credit{display:none}
 #lbar .nm{font-size:clamp(20px,2.4vw,26px);font-weight:700;letter-spacing:.12em;margin-bottom:8px}
 #lbar .tr{height:6px;border-radius:3px;background:rgba(255,255,255,.18);overflow:hidden}
 #lbar .tr i{display:block;height:100%;width:0;background:linear-gradient(90deg,#d9932a,var(--amb));transition:width .35s}
@@ -108,10 +180,11 @@ body:not(.dev) #skBar .tier{display:none}
 #cbTgt{position:fixed;left:50%;top:58px;transform:translateX(-50%);width:min(320px,60vw);text-align:center;font-size:13px;text-shadow:0 0 3px #000;display:none;z-index:5}
 #cbTgt .hpb{position:relative;height:8px;margin-top:3px;border-radius:4px;background:rgba(10,18,26,.75);border:1px solid rgba(255,255,255,.25);overflow:hidden}#cbTgt .hpb i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(#f0a040,#b8641c)}
 body:not(.dev) #cbHud .cbtip{display:none}#cbHud .cbtip{margin-top:6px;text-align:center;font-size:12px;opacity:.75;text-shadow:0 0 3px #000}
-#skBar{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);display:flex;gap:6px;opacity:0;pointer-events:none;transition:opacity .4s;z-index:5}
+#skBar{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:6px;opacity:0;pointer-events:none;transition:opacity .4s;z-index:5}
+#skBar>:is(.hbTop,.hbMain){display:flex;align-items:center;gap:inherit}#skBar>.hbTop{gap:10px}#skBar .hbTop .grp{display:flex;gap:4px}#skBar .hbTop .sk{width:34px;height:34px}#skBar .hbTop .sk span{display:none}
 #skBar.on{opacity:1;pointer-events:auto}
 #skBar .sk{position:relative;width:46px;height:46px;border-radius:8px;overflow:hidden;border:1px solid rgba(255,255,255,.3);background:rgba(10,18,26,.7);cursor:pointer}
-#skBar .sk .ic{position:absolute;inset:0;background:url(ui/skills.png) no-repeat;background-size:1500% 100%}#skBar .sk i{position:absolute;inset:0;border-radius:8px}
+#skBar .sk .ic{position:absolute;inset:0;background:url(ui/skills.png?v=1220) no-repeat;background-size:1500% 100%}#skBar .sk i{position:absolute;inset:0;border-radius:8px}
 #skBar .sk u{position:absolute;right:3px;top:1px;font:700 11px system-ui;color:#ffd870;text-decoration:none;text-shadow:0 0 3px #000}
 #skBar .sk b{position:absolute;left:3px;top:1px;font:700 11px system-ui;color:#fff;text-shadow:0 0 3px #000}
 #skBar .sk span{position:absolute;left:0;right:0;bottom:1px;text-align:center;font:600 9px system-ui;color:#fff;text-shadow:0 0 3px #000,0 0 2px #000}
@@ -152,7 +225,7 @@ body:not(.dev) #cbHud .cbtip{display:none}#cbHud .cbtip{margin-top:6px;text-alig
 #accountChoice::backdrop{background:#100b19aa}
 #accountChoice button{background:#ffce7c;color:#271b1a;border-radius:9px;padding:10px;margin:4px}
 #accountChoice button:first-of-type{background:#44394b;color:white}
-body.ccm #info,body.ccm #tools,body.ccm #mm,body.ccm #help,body.ccm #labels,body.ccm #cbHud,body.ccm #skBar,body.ccm #cbTgt,body.ccm #prompt,body.ccm #joy,body.ccm #tbtn,body.ccm #dmgL,body.ccm #rcLauncher,body.ccm #tideNow,body.ccm #chPanel,body.ccm .rcq-track,body.ccm .rcq-toast,body.ccm .rc-tut,body.ccm #rcChat,body:has(#load:not(.out)) #rcChat{opacity:0!important;visibility:hidden;pointer-events:none!important}   /* 12-18 正式站檢查：1366×768 創角時聊天框蓋住創角面板底部按鈕；標題畫面 Enter 也不能聊天，先藏起來，進場後隨 HUD 淡入 */
+body.ccm:not(.ccReveal) :is(#info,#tools,#mm,#help,#labels,#cbHud,#skBar,#cbTgt,#prompt,#joy,#tbtn,#dmgL,#rcLauncher,#tideNow,#chPanel,.rcq-track,.rcq-toast,.rc-tut,#rcChat),body:has(#load:not(.out)) #rcChat{opacity:0!important;visibility:hidden;pointer-events:none!important}   /* 12-18 正式站檢查：1366×768 創角時聊天框蓋住創角面板底部按鈕；標題畫面 Enter 也不能聊天，先藏起來，進場後隨 HUD 淡入 */
 #info,#tools,#mm,#help,#labels{transition:opacity .8s}
 /* 展開地圖時留出標題和縮小鈕，任務完成通知讓開頂端的區域提示。 */
 body.mmbig .rcq-track{visibility:hidden!important;pointer-events:none!important}
@@ -199,6 +272,8 @@ body.ccm #toast{opacity:0!important;visibility:hidden}
 #ccR .ccseg{display:flex;gap:6px;flex-wrap:wrap}
 #ccR .ccrule{margin:14px 0 12px;padding:8px 10px;border:1px solid rgba(242,179,61,.5);border-radius:7px;background:rgba(242,179,61,.1);font-size:12.5px;color:#f6e2b8}
 #ccR .ccrule b{color:#ffd27a}
+#ccWorld{margin-top:10px;font-size:13px;color:var(--mut);font-variant-numeric:tabular-nums}
+#ccWorld progress{display:block;width:100%;height:6px;margin-top:4px;accent-color:var(--amb)}
 #ccGo{width:100%;font-size:17px;font-weight:700;letter-spacing:.12em;padding:12px;min-height:48px;border-radius:999px;background:var(--amb);border:0;color:#2a1a08;box-shadow:0 6px 18px rgba(60,30,10,.3)}
 #ccGo:hover{background:#ffc75a}
 #cc_load{position:absolute;left:50%;top:18px;transform:translateX(-50%);display:none;place-items:center;padding:6px 16px;border-radius:999px;background:rgba(15,27,38,.88);border:1px solid var(--line);pointer-events:none}
@@ -206,30 +281,64 @@ body.ccm #toast{opacity:0!important;visibility:hidden}
 #cc_toast.show{opacity:1}
 @media(max-width:760px){#ccUI .ccp{width:auto;left:8px;right:8px}#ccL{top:auto;bottom:8px;height:44vh}#ccL header{display:none}#ccR{top:8px;padding:10px 12px}#ccR .note,#ccR h3,#ccR .ccrule{display:none}#ccR .ccseg{margin:6px 0}}
 </style>
+<template id="laterStyles">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Macondo&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.onload=null;this.media='all';window.dispatchEvent(new Event('rc:fonts'))">
 <link rel="stylesheet" href="./dev/game/quest_ui.css?v=7a079de81e">
 <style>#tideNow{position:fixed;right:14px;bottom:262px;z-index:5;padding:3px 9px;border-radius:5px;background:rgba(20,22,18,.78);border:1px solid rgba(244,236,217,.16);color:#cfe6f5;font:12px "Noto Sans TC",sans-serif;pointer-events:none}
 body.dev #tideNow{display:none}.lb.qmk{border-left-color:#ffd24a!important;color:#ffe9a8;font-weight:700;font-size:14px}</style>
 <link rel="stylesheet" href="./dev/game/theme_parchment.css?v=f95da1ef69"><!-- 12-15 製作人選定：奇幻羊皮紙＋木框介面（放在各模組 CSS 之後覆蓋外觀） -->
 <link rel="stylesheet" href="./dev/game/hud2.css?v=94e0f0a6f0"><!-- 12-16 介面改版：三種風格 ?ui=a/b/c，新 HUD（血魔球、經驗條） -->
-<link rel="stylesheet" href="./dev/game/adventure.css?v=6cc74d8216">
+<link rel="stylesheet" href="./dev/game/adventure.css?v=5d04b463e5">
+</template>
+<script>
+coverQueued.then(()=>{
+ const styles=document.getElementById('laterStyles').content
+ if(rcPages)for(const el of styles.querySelectorAll('link[href^="./"]'))el.href=rcVersioned(el.getAttribute('href'))
+ document.head.appendChild(styles)
+})
+</script>
 </head>
 <body>
 <script>/* 12-15 試玩版：測試工具（潮汐、叫出生物、傳送、座標面板）只在網址加 ?dev 才出現 */window.RC_DEV=/[?&]dev\b/.test(location.search);if(RC_DEV)document.body.classList.add('dev')</script>
 <button id="bMus" type="button" aria-label="音樂開關" title="音樂開關">♪</button>
-<audio id="bgmA" loop preload="auto"></audio>
-<script>/* 12-17 17:41 製作人：標題／載入畫面主題曲（Suno 生成，檔名自動叫 Night Hook，實際是標題曲）。整首播放：原曲 157 秒、響度約 −19 LUFS、曲末 1.5 秒靜音後從頭播；進遊戲後換區域音樂。
-   （原本是 12-16 從 ui/bgm.mp3 與萬獸原野三首裡隨機挑一首） */
-(()=>{document.getElementById('bgmA').src='bgm/title_theme_full.mp3'})()</script>
+<script>
+document.body.appendChild(titleAudio)
+// 驗證帳號或載入 3D 函式庫時也能以一次互動解鎖音樂，遵守既有靜音偏好。
+function openTitleSong(){
+ try{if(localStorage.getItem('rcMus')==='0')return}catch{}
+ if(!window.RC_INGAME_MUSIC)titleAudio.play().catch(()=>{})
+}
+const titleToggle=document.getElementById('bMus')
+function syncTitle(){
+ let off=false
+ try{off=localStorage.getItem('rcMus')==='0'}catch{}
+ titleToggle.classList.toggle('off',off)
+ if(off)titleAudio.pause()
+ else openTitleSong()
+}
+titleToggle.onclick=()=>{
+ try{localStorage.setItem('rcMus',localStorage.getItem('rcMus')==='0'?'1':'0')}catch{}
+ syncTitle()
+}
+if(!new URLSearchParams(location.search).has('go'))syncTitle()
+function unlockTitle(e){
+ if(e.target?.closest?.('#bMus'))return
+ removeEventListener('pointerdown',unlockTitle,true);removeEventListener('keydown',unlockTitle,true)
+ openTitleSong()
+}
+addEventListener('pointerdown',unlockTitle,true);addEventListener('keydown',unlockTitle,true)
+</script>
 <dialog id="accountChoice"><form method="dialog"><p></p><button value="cancel" autofocus>取消</button><button value="switch">改用 Google 帳號的角色</button></form></dialog>
 <div id="load">
- <img class="bg on" id="lbgT" src="ui/title.jpg" alt="">
+ <img class="bg on" id="lbgT" fetchpriority="high" elementtiming="rc-title" src="ui/title.jpg" alt="">
  <img class="bg" id="lbgL" alt="">
  <div class="shade"></div>
  <div id="ttl"><div class="en">REALMCLIMB</div><h2>登界</h2><div class="sub">第一層　艾柏原野</div>
-  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS">第一幕〈信落艾柏〉試玩版</small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.7</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
+  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS">第一幕〈信落艾柏〉試玩版</small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.14</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
  <div id="rcNotes" role="dialog" aria-modal="true" aria-labelledby="rcNotesH" hidden><div class="box"><header><h3 id="rcNotesH">更新資訊</h3><button id="rcNotesX" type="button" aria-label="關閉">✕</button></header><div id="rcNotesBody" tabindex="0">讀取中…</div></div></div>
  <div id="credit">標題音樂：登界主題曲（Suno）</div>
- <div id="lbar"><div class="nm">艾柏原野</div><div class="tr"><i id="lprog"></i></div>
+ <div id="lbar"><div class="nm">艾柏原野</div><div id="lstats"></div><button id="lskip" hidden type="button">先進遊戲，其餘背景補完</button><div class="tr"><i id="lprog"></i></div>
   <div class="row"><span id="lmsg">準備中…</span><span class="tip" id="ltip"></span></div></div>
 </div>
 <canvas id="c"></canvas>
@@ -284,21 +393,81 @@ body.dev #tideNow{display:none}.lb.qmk{border-left-color:#ffd24a!important;color
   <p class="note">拖曳畫面旋轉角色，用滾輪調整距離。</p>
   <div class="ccrule">臉型、五官、體型、膚色<b>建立後不能再改</b>。理髮店開放後可更換髮型和髮色。</div>
   <button id="ccGo" type="button">進入遊戲</button>
+  <div id="ccWorld" hidden><span></span><progress aria-label="西門與郵路載入進度" max="100"></progress></div>
  </section>
  <div id="cc_load">載入角色模型中…</div>
  <div id="cc_toast" role="status"></div>
 </div>
 <div id="tbtn"><button id="tJump">跳</button><button id="tUse">互動</button><button id="tLck" class="cbb">鎖</button><button id="tBlk" class="cbb">擋</button><button id="tDge" class="cbb">閃</button><button id="tHvy" class="cbb">重</button><button id="tAtk" class="cbb">攻</button></div>
 
+<template id="libraries">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
 <script src="cc/meshopt_decoder.js"></script><!-- 12-13 模型無損壓縮的解碼器（meshoptimizer，MIT） -->
 <script src="cc/f1/f1sway.js?v=9fb8ca8dea"></script><!-- 12-15 高級髮型冠編長髮（h201）的骨頭擺動、碰撞、臉型跟隨；要在 cc.js 之前載入 -->
-<script src="cc/cc.js?v=d981c36df4"></script><!-- 12-15 cc.js 改過就換版本（md5 前 10 碼），避免瀏覽器快取舊檔配新頁面 -->
+<script src="cc/cc.js?v=a1160336af"></script><!-- 12-15 cc.js 改過就換版本（md5 前 10 碼），避免瀏覽器快取舊檔配新頁面 -->
+</template>
 <script>
-{
-// ===================== 工具 =====================
+const nativeBench=new URLSearchParams(location.search).get('bench')==='1080';
+const frameModule=nativeBench?null:coverQueued.then(()=>import('./dev/render/frame_guard.mjs'))
+ .then(m=>({create:m.frameGuard,probe:m.startRefresh()})).catch(e=>console.warn('自動保護未載入',e))
+// 第三方腳本、繪圖或登入尚未就緒時，不繞過帳號判定。只提供玩家主動重載的出口。
+const bootRetry=document.createElement('button')
+bootRetry.type='button';bootRetry.id='bootRetry';bootRetry.textContent='啟動較久，重新載入'
+bootRetry.onclick=()=>location.reload()
+const bootPending=new Set()
+function bootWarning(reason){
+ if(!document.getElementById('accountRetry').hidden)return
+ bootRetry.textContent=reason+'，重新載入'
+ document.querySelector('#ttl .actions').appendChild(bootRetry)
+}
+const bootTimer=setTimeout(()=>bootWarning(bootPending.size?'等待 '+[...bootPending].join('、'):'啟動較久'),30000)
+// 舊版 async=false 會把已下載的腳本也卡在第一支尚未完成的 script 後面。
+// 每個請求獨立限時，完整收齊再按原順序執行。逾時取消網路工作，遲來的回應不能重跑初始化。
+async function bootFile(source){
+ const url=new URL(rcVersioned(source.getAttribute('src')),document.baseURI)
+ const name=url.pathname.split('/').pop()
+ bootPending.add(name)
+ for(let attempt=0;attempt<2;attempt++){
+  const controller=new AbortController()
+  const timer=setTimeout(()=>controller.abort(),attempt?30000:15000)
+  try{
+   const r=await fetch(url,{signal:controller.signal,priority:'high'})
+   if(!r.ok||!/(java|ecma)script/i.test(r.headers.get('Content-Type')||''))throw Error('HTTP '+r.status)
+   const body=await r.blob()
+   bootPending.delete(name)
+   return body
+  }catch(e){
+   console.warn('啟動腳本未完成',name,attempt+1,e.message)
+   if(attempt)throw Error(name+' 無法載入')
+   url.searchParams.set('retry','1')
+  }finally{clearTimeout(timer)}
+ }
+}
+async function bootScript(body){
+ const url=URL.createObjectURL(body),tag=document.createElement('script')
+ try{
+  await new Promise((ok,no)=>{
+   const timer=setTimeout(()=>no(Error('啟動腳本執行逾時')),15000)
+   tag.onload=()=>{clearTimeout(timer);ok()}
+   tag.onerror=()=>{clearTimeout(timer);no(Error('啟動腳本執行失敗'))}
+   tag.src=url;document.head.appendChild(tag)
+  })
+ }finally{tag.remove();URL.revokeObjectURL(url)}
+}
+coverQueued.then(async()=>{
+ const image=document.getElementById('lbgT')
+ const libs=Array.from(document.getElementById('libraries').content.querySelectorAll('script'),bootFile)
+ const paint=image.decode().catch(()=>{}).then(()=>new Promise(ok=>requestAnimationFrame(()=>requestAnimationFrame(ok))))
+ const [scripts]=await Promise.all([Promise.all(libs),Promise.race([paint,new Promise(ok=>setTimeout(ok,1800))])])
+ // 試玩先隔離本機角色，才執行會讀寫角色與帳號的腳本。一般開頁不載入試玩模組。
+ const trial=new URLSearchParams(location.search).has('bal')?(await import('./dev/game/balance_trial.mjs')).startTrial(window):null
+ for(const body of scripts)await bootScript(body)
+ startRealm(trial)
+}).catch(e=>{clearTimeout(bootTimer);bootWarning(e.message);console.error(e)})
+function startRealm(trial){
+ // ===================== 工具 =====================
 const SS=(a,b,x)=>{let t=(x-a)/(b-a);t=t<0?0:t>1?1:t;return t*t*(3-2*t)};
 const L=(a,b,t)=>a+(b-a)*t;
 const CL=(x,a,b)=>x<a?a:x>b?b:x;
@@ -313,15 +482,22 @@ let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
 const noise=(x,y)=>1.2*Math.sin(x*.031+1.3)*Math.sin(y*.027+.7)+.7*Math.sin(x*.071+y*.053)+.4*Math.sin(x*.13-y*.11)
  +2.2*Math.sin(x*.017+.5)*Math.sin(y*.021+1.1)+1.1*Math.sin(x*.043+y*.029+2)+.35*Math.sin(x*.21+.3)*Math.sin(y*.19+.8);
 const E=(X,Y,h=0)=>new THREE.Vector3(X-600,h,550-Y);
-const msg=(t,pct)=>{const e=document.getElementById('lmsg');if(e)e.textContent=t;const b=document.getElementById('lprog');if(b)b.style.width=pct+'%'};
-// 背景音樂：按「進入」才開始播（瀏覽器規定要先有點擊）；右下 ♪ 開關，記住選擇
+const msg=t=>{const e=document.getElementById('lmsg');if(e&&e.textContent!==t)e.textContent=t}
+let arrivalMeter,finishArrival,arrivalWaiting=false,streamStarted=false
+// 工程階段文字不拿來假裝下載百分比。只在遮罩顯示時刷新數字。
+function showProgress(){
+ const stats=document.getElementById('lstats')
+ if(!stats||!arrivalMeter)return
+ const {downloaded,cached,total,percent,seconds,left}=arrivalMeter.snapshot()
+ const mb=n=>(n/1e6).toFixed(2)
+ const eta=seconds==null?'估算下載時間中':left?'預估下載還需 '+seconds+' 秒':'正在組裝場景'
+ stats.textContent=total?'首批資源（原始大小） '+percent+'%　已下載 '+mb(downloaded)+' MB'+(cached?' ＋ 快取 '+mb(cached)+' MB':'')+' ／ 總計 '+mb(total)+' MB　'+eta:'正在讀取清單'
+ document.getElementById('lprog').style.width=percent+'%'
+}
 function bgm(on){const a=document.getElementById('bgmA'),b=document.getElementById('bMus');let off=false;try{off=localStorage.getItem('rcMus')==='0'}catch(e){}
  if(on==='toggle'){off=!off;try{localStorage.setItem('rcMus',off?'0':'1')}catch(e){}}
  b.classList.toggle('off',off);if(off||window.RC_INGAME_MUSIC){a.pause();return}a.volume=.45;   /* 12-16 進遊戲後改由區域音樂（dev/game/audio.mjs）播 */a.play().catch(()=>{})}
 document.getElementById('bMus').onclick=()=>bgm('toggle');
-/* 12-17 23:10 製作人：「載入遊戲時沒有聽到 BGM」。瀏覽器不准網頁一打開就自動出聲，原本要按「進入」才開始下載＋播放標題曲（3 MB），
-   載入畫面又同時在下載地圖模型，常常要等很久才有聲音。改成：標題畫面就先下載（preload），玩家在標題畫面第一次點擊或按鍵就開始播。 */
-(()=>{const first=e=>{if(e.target?.closest?.('#bMus'))return;removeEventListener('pointerdown',first,true);removeEventListener('keydown',first,true);if(!window.RC_INGAME_MUSIC)bgm(true)};addEventListener('pointerdown',first,true);addEventListener('keydown',first,true);if(!new URLSearchParams(location.search).has('go'))bgm(true)})();
 /* 12-17 測試玩家：按 Ctrl+S 想開能力值，結果跳出瀏覽器「另存網頁」。遊戲中攔下 Ctrl+S（不讓網頁被下載），並提示能力值的實際按鍵 */
 addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.code!=='KeyS'||e.altKey)return;const L=document.getElementById('load');if(L&&!L.classList.contains('out'))return;e.preventDefault();if(!e.repeat&&typeof toast==='function')toast('能力值請按 '+(gameInput?.label?.('char')||'C'))},true);
 // 標題畫面：主視覺；按「進入」後換成隨機一張載入圖再開始建地圖（網址加 ?go 直接開始）
@@ -337,20 +513,28 @@ const TIPS='ontouchstart' in window?['拖動左下角的搖桿移動，滑動畫
  btn.addEventListener('click',open);x.addEventListener('click',close);dlg.addEventListener('click',e=>{if(e.target===dlg)close()});addEventListener('keydown',e=>{if(dlg.hidden)return;if(e.key==='Escape'){e.stopPropagation();close()}else if(e.key==='Tab'){e.preventDefault();(document.activeElement===x?body:x).focus()}},true)})();
 // 12-15 開場：沒存過角色 → 「開始冒險」進創角；存過（外觀 rc_look＋名字 rc_name 都有）→ 「繼續冒險」直接進遊戲、「重新創角」進創角
 //   ?go 照舊直接進遊戲（用存的外觀，不進創角）；?cc 跳過標題直接進創角（測試用）
-let CCMODE=false;
+let CCMODE=false,firstTrip=false,resumeTrip=null;
+function releaseTrip(){
+ if(!firstTrip)return;
+ firstTrip=false;
+ const resume=resumeTrip;resumeTrip=null;
+ resume()
+}
 function ccSaved(){try{return!!(localStorage.getItem('rc_look')&&localStorage.getItem('rc_name'))}catch(e){return false}}
 // 讀檔、成長與創角都等回跳處理完畢。離線巡檢沿用 mp.js 的開關。
 let account
 const accountQuery=new URLSearchParams(location.search)
-const localOnly=accountQuery.get('mp')==='0'||(navigator.webdriver&&!accountQuery.has('mp'))
+const localOnly=!!trial||accountQuery.get('mp')==='0'||(navigator.webdriver&&!accountQuery.has('mp'))
 const accountReady=localOnly&&!/[?#&](code|error|error_code|access_token)=/.test(location.href)?Promise.resolve(null):
  import('./mp/account.mjs').then(m=>m.startAccount()).catch(()=>{
   document.getElementById('accountStatus').textContent='帳號或進度讀取失敗，已暫停同步。請確認網路及瀏覽器儲存空間。'
   const retry=document.getElementById('accountRetry');retry.hidden=false;retry.onclick=()=>location.reload()
   return new Promise(()=>{})
  })
-function titleGate(onStart){const L=document.getElementById('load'),T=document.getElementById('lbgT'),G=document.getElementById('lbgL');
- const n=1+Math.floor(Math.random()*9);G.src='ui/load'+n+'.jpg';if(matchMedia('(max-aspect-ratio:3/4)').matches)G.style.objectPosition=['84%','80%','88%','9%','45%','72%','20%','62%','62%'][n-1]+' 50%';   /* 12-16 製作人給 load5～9（港口兩張、燈塔、林道、夜鉤猞） */   /* 直式手機：每張圖的人物位置不同 */document.getElementById('ltip').textContent='提示：'+TIPS[Math.floor(Math.random()*TIPS.length)];
+function titleGate(onStart){
+ clearTimeout(bootTimer);bootRetry.remove()
+ const L=document.getElementById('load'),T=document.getElementById('lbgT'),G=document.getElementById('lbgL');
+ const n=loadingPicture;G.src='ui/load'+n+'.jpg';if(matchMedia('(max-aspect-ratio:3/4)').matches)G.style.objectPosition=['84%','80%','88%','9%','45%','72%','20%','62%','62%'][n-1]+' 50%';   /* 12-16 製作人給 load5～9（港口兩張、燈塔、林道、夜鉤猞） */   /* 直式手機：每張圖的人物位置不同 */document.getElementById('ltip').textContent='提示：'+TIPS[Math.floor(Math.random()*TIPS.length)];
  const ready=()=>new Promise(r=>{if(G.complete)return r();G.onload=G.onerror=()=>r();setTimeout(r,3000)});
  // 換成載入圖後等淡入完成（0.35 秒）再開始建地圖：建地圖時畫面會停住，不能停在半透明的交疊畫面
  const go=()=>{onStart();return ready().then(()=>{L.classList.add('ing');G.classList.add('on');T.classList.remove('on');return new Promise(r=>setTimeout(r,420))})};
@@ -429,6 +613,13 @@ const CP=[[560,245,6],[520,200,6],[610,290,6.5],[300,250,6],[200,150,4],[420,330
  [200,700,25],[100,800,35],[300,620,15],[250,840,32],[120,620,20],[60,700,30],
  [640,720,8],[690,850,9],[540,740,12],[530,860,20],
  [800,860,6],[920,880,10],[1000,930,30],[1000,800,8],[1060,600,15],[1060,450,20]];
+/* 12-19 製作人圈出兩次：地圖外圍的邊界山（地形本身抬高到 95 m）遠看被霧染成一片白白的假山，把後面做好的遠景山脈模型（MTN）擋掉下半截。
+   改成 22～42 m 的低矮山丘（至少比內側地面高 8 m），遠景山脈從山腳整座露出來；外圍背景地面也一起壓低。
+   原本靠陡坡擋人，現在改由 blocked() 的邊界判斷擋住（河谷照舊能走，源頭泉不受影響）。 */
+function edgeFbm(x,y,o){let s=0,a=.5;const hs=(i,j)=>{const t=Math.sin(i*127.1+j*311.7)*43758.5453;return t-Math.floor(t)};   // 與 fbm 相同的雜訊，自己帶著才不依賴後面的貼圖區
+ for(let k=0;k<o;k++){const i=Math.floor(x),j=Math.floor(y),fx=x-i,fy=y-j,u=fx*fx*(3-2*fx),v=fy*fy*(3-2*fy);s+=a*L(L(hs(i,j),hs(i+1,j),u),L(hs(i,j+1),hs(i+1,j+1),u),v);a*=.5;x*=2;y*=2}return s}
+function edgeTop(X,Y){return 22+20*SS(.3,.75,edgeFbm(X*.008+11,Y*.008+3,4))}
+function edgeEm(X,Y){let em=Math.max(SS(70,15,X)*SS(60,140,Y),SS(1095,1160,X)*SS(60,140,Y));if(X<860||X>995)em=Math.max(em,SS(1070,1100,Y));return em}
 function H(X,Y){
  let ws=0,hs=0;for(const c of CP){const d2=(X-c[0])**2+(Y-c[1])**2;const w=1/Math.pow(d2+2500,1.5);ws+=w;hs+=w*c[2]}
  const nz=noise(X,Y);let h=hs/ws+nz;
@@ -439,7 +630,7 @@ function H(X,Y){
  if(X>780&&Y>890){const ax=Math.abs(X-925),dx=ax-60;const fl=ax<18?8:ax<24?7.5:8.8;
   let wall=L(fl,85+3*nz,SS(0,22,dx));if(Y>1055&&X>940&&X<995)wall=Math.min(wall,L(fl,25+Math.abs(X-967.5)/22.5*60,SS(0,10,dx)));
   const a=SS(962,985,Y);h=L(h,wall,a);if(Y<985){const ap=(1-a)*SS(900,962,Y)*(1-SS(0,45,dx));h=L(h,fl+.6,ap)}}
- {let em=Math.max(SS(70,15,X)*SS(60,140,Y),SS(1095,1160,X)*SS(60,140,Y));if(X<860||X>995)em=Math.max(em,SS(1070,1100,Y));if(em>0)h=L(h,95+3*nz,em)}
+ {const em=edgeEm(X,Y);if(em>0)h=L(h,H.old?95+3*nz:Math.max(edgeTop(X,Y),h+8)+3*nz,em)}   /* H.old：只給 SLV（擺放用坡度）算舊的 95 m 邊界山，樹、灌木、石頭位置維持不變 */
  {const d=Math.hypot(X-BELO.x,Y-BELO.y);if(d<95)h=d<52?1:d<60?L(1,10,SS(52,60,d)):L(Math.max(h,10),h,SS(60,95,d))}
  {const ins=inPoly(REED,X,Y);if(ins){const w=SS(0,25,polyEdgeD(REED,X,Y));h=L(h,.15+.05*nz,w)}
   const e=Math.hypot((X-845)/32,(Y-660)/22);if(e<1.3)h=L(h,2.6,SS(1.25,.9,e))}
@@ -485,11 +676,12 @@ function waterAt(X,Y){let s=-1e9;const o=TIDE[tide];
  return s}
 
 // ===================== 網格 =====================
-const R=2.5,NX=481,NY=441;const G=new Float32Array(NX*NY),RG=new Int8Array(NX*NY),AW=new Float32Array(NX*NY*4),AW2=new Float32Array(NX*NY*2),SL=new Float32Array(NX*NY);
+const R=2.5,NX=481,NY=441;const G=new Float32Array(NX*NY),RG=new Int8Array(NX*NY),AW=new Float32Array(NX*NY*4),AW2=new Float32Array(NX*NY*2),SL=new Float32Array(NX*NY);const SLV=new Float32Array(NX*NY);
 function gridH(X,Y){const gx=CL(X/R,0,NX-1.001),gy=CL(Y/R,0,NY-1.001);const i=gx|0,j=gy|0,fx=gx-i,fy=gy-j;const k=j*NX+i;
  return L(L(G[k],G[k+1],fx),L(G[k+NX],G[k+NX+1],fx),fy)}
 const gk=(X,Y)=>CL(Math.round(Y/R),0,NY-1)*NX+CL(Math.round(X/R),0,NX-1);
 function slopeAt(X,Y){return SL[gk(X,Y)]}
+function slopeV(X,Y){return SLV[gk(X,Y)]}   // 擺放植被、石頭用（見 buildTerrain）
 
 // ===================== 程式貼圖 =====================
 const hash=(i,j)=>{const s=Math.sin(i*127.1+j*311.7)*43758.5453;return s-Math.floor(s)};
@@ -596,9 +788,18 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
+const TERRAIN_KEY='e046381ef08b973b'
+let terrainStore, terrainBytes
 function buildTerrain(){
+ colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
+ const layers=[G,RG,SL,AW,AW2,colNat,colZone]
+ if(terrainStore&&terrainStore.tide!==tide)terrainStore=null
+ const cached=terrainStore?.restore(terrainBytes,layers)
+ terrainBytes=null
  const pos=new Float32Array(NX*NY*3);
- for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const X=i*R,Y=j*R,k=j*NX+i;const h=H(X,Y);G[k]=h;RG[k]=regionIdx(X,Y);pos[k*3]=X-600;pos[k*3+1]=h;pos[k*3+2]=550-Y}
+ for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const X=i*R,Y=j*R,k=j*NX+i;if(!cached){G[k]=H(X,Y);RG[k]=regionIdx(X,Y)}pos[k*3]=X-600;pos[k*3+2]=550-Y}
+ // 保存整平前的高度，命中仍要重建橋面、交點與兩岸碰撞。
+ if(!cached&&terrainStore)layers[0]=G.slice()
  // T80 先決定橋面，再整平兩岸。渲染、碰撞、法線與地表坡度共用同一份格點。
  planBridge(626,262,692,262,7,1.2);planBridge(540,130,540,172,6,1.5);planBridge(552,852,604,852,5,5.4);
  {const A=ROUTES.ring.P,C=RIV[2].P;for(let i=0;i<A.length-1;i++)for(let k=0;k<C.length-1;k++){const a=A[i],b=A[i+1],c=C[k],d=C[k+1];const den=(b[0]-a[0])*(d[1]-c[1])-(b[1]-a[1])*(d[0]-c[0]);if(Math.abs(den)<1e-9)continue;
@@ -612,23 +813,30 @@ function buildTerrain(){
  for(let k=0;k<G.length;k++)pos[k*3+1]=G[k];
  const idx=new Uint32Array((NX-1)*(NY-1)*6);let p=0;
  for(let j=0;j<NY-1;j++)for(let i=0;i<NX-1;i++){const a=j*NX+i,b=a+1,c=a+NX,d=c+1;idx[p++]=a;idx[p++]=b;idx[p++]=c;idx[p++]=b;idx[p++]=d;idx[p++]=c}
- colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
+ if(!cached){
  const GRC=['#8a8c70',...GRASS].map(h=>{const c=new THREE.Color(h);return[c.r,c.g,c.b]});
  const tmp=new THREE.Color(),rc=new THREE.Color(),mt=new THREE.Color('#8a8c78');
  const rt=[ROUTES.ring,ROUTES.fall,ROUTES.water];
  for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const k=j*NX+i;const h=G[k],X=i*R,Y=j*R;
   const hx=G[j*NX+Math.min(i+1,NX-1)]-G[j*NX+Math.max(i-1,0)],hy=G[Math.min(j+1,NY-1)*NX+i]-G[Math.max(j-1,0)*NX+i];const sl=Math.hypot(hx,hy)/(2*R);SL[k]=sl;
-  const ri=RG[k];{let r=0,g=0,b=0,n=0;for(let dj=-6;dj<=6;dj+=3)for(let di=-6;di<=6;di+=3){const ii=Math.min(NX-1,Math.max(0,i+di)),jj=Math.min(NY-1,Math.max(0,j+dj)),c=GRC[RG[jj*NX+ii]+1];r+=c[0];g+=c[1];b+=c[2];n++}tmp.setRGB(r/n,g/n,b/n)}/* 區域草色在交界前後 15 m 內漸變（原本是一條硬直線） */if(ri<0||h>86)tmp.lerp(mt,.6);const v=.92+.16*fbm(X*.01,Y*.01,64,2);tmp.multiplyScalar(v);colNat.set([tmp.r,tmp.g,tmp.b],k*3);
+  const ri=RG[k];{let r=0,g=0,b=0,n=0;for(let dj=-6;dj<=6;dj+=3)for(let di=-6;di<=6;di+=3){const ii=Math.min(NX-1,Math.max(0,i+di)),jj=Math.min(NY-1,Math.max(0,j+dj)),c=GRC[RG[jj*NX+ii]+1];r+=c[0];g+=c[1];b+=c[2];n++}tmp.setRGB(r/n,g/n,b/n)}/* 區域草色在交界前後 15 m 內漸變（原本是一條硬直線） */if(h>86)tmp.lerp(mt,.6);else if(ri<0)tmp.lerp(mt,.3);const v=.92+.16*fbm(X*.01,Y*.01,64,2);tmp.multiplyScalar(v);colNat.set([tmp.r,tmp.g,tmp.b],k*3);
   rc.set(ri<0?EDGE.c:REG[ri].c);let edge=false;if(i>0&&j>0&&i<NX-1&&j<NY-1)edge=RG[k+1]!==ri||RG[k+NX]!==ri;if(edge)rc.setRGB(.15,.12,.1);colZone.set([rc.r,rc.g,rc.b],k*3);
   // 地表混合：泥土路、岩、沙、石板
   let dirt=0;for(const r of rt){const n=near(r.P,X,Y);const hw=r.w/2;dirt=Math.max(dirt,SS(hw+2.5,hw-.5,n.d))}
-  let rock=SS(.62,1.0,sl);if(ri===2)rock=Math.max(rock,SS(.55,.8,fbm(X*.02,Y*.02,64,3))*.7);if(h>86||ri<0)rock=Math.max(rock,.55);if(ri===1&&h>12)rock=Math.max(rock,.8);
+  let rock=SS(.62,1.0,sl);if(ri===2)rock=Math.max(rock,SS(.55,.8,fbm(X*.02,Y*.02,64,3))*.7);if(h>86)rock=Math.max(rock,.55);else if(ri<0)rock=Math.max(rock,.3);if(ri===1&&h>12)rock=Math.max(rock,.8);
   let sand=0;{const ws=waterAt(X,Y);if(ws>h-.4)sand=1;else{for(const r of banksAt(X,Y)){const n=near(r.P,X,Y),a=r.P[n.i],b=r.P[n.i+1];const w=L(a[3],b[3],n.t);if(n.d<w/2+9&&h<L(a[2],b[2],n.t)+2.2)sand=Math.max(sand,SS(w/2+9,w/2+2,n.d))}
    if(Y<150&&h<1.6)sand=Math.max(sand,SS(1.6,.6,h));if(Math.hypot(X-BELO.x,Y-BELO.y)<66)sand=Math.max(sand,.7)}}
   let cob=0;if(ri===0){cob=Math.max(SS(6,3,Math.abs(Y-245)),SS(6,3,Math.abs(X-575)),SS(17,14,Math.hypot(X-558,Y-232)),SS(8,6,Math.hypot(X-565,Y-255)));dirt=Math.max(dirt,.55)}
   AW.set([dirt*(1-rock*.6),rock,sand*(1-dirt),cob],k*4);
   // 區域地面材質（區域設定.md）：瑞德灣・霍姆洲＝深褐泥灘；克雷渡＝米白石灰岩。邊界前後 15 m 漸變
   AW2[k*2]=regW(7,X,Y);AW2[k*2+1]=regW(8,X,Y)}
+ if(terrainStore)terrainStore.cache.put('grid',terrainStore.version,terrainStore.pack(layers))
+ }
+ // 12-19 邊界山壓低後，擺放樹、灌木、石頭仍照舊邊界山的坡度判斷，亂數接續不變，全圖植被位置維持原樣
+ {const G0=new Map();for(let j=0;j<NY;j++)for(let i=0;i<NX;i++){const X=i*R,Y=j*R;if(edgeEm(X,Y)>0){H.old=true;G0.set(j*NX+i,H(X,Y));H.old=false}}
+  SLV.set(SL);const g0=k=>{const v=G0.get(k);return v===undefined?G[k]:v};
+  for(const k0 of G0.keys()){const j0=Math.floor(k0/NX),i0=k0-j0*NX;for(let j=Math.max(0,j0-1);j<=Math.min(NY-1,j0+1);j++)for(let i=Math.max(0,i0-1);i<=Math.min(NX-1,i0+1);i++){
+   const hx=g0(j*NX+Math.min(i+1,NX-1))-g0(j*NX+Math.max(i-1,0)),hy=g0(Math.min(j+1,NY-1)*NX+i)-g0(Math.max(j-1,0)*NX+i);SLV[j*NX+i]=Math.hypot(hx,hy)/(2*R)}}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(colNat.slice(),3));
  g.setAttribute('aw',new THREE.BufferAttribute(AW,4));g.setAttribute('aw2',new THREE.BufferAttribute(AW2,2));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeVertexNormals();
  terrMat=new THREE.MeshLambertMaterial({vertexColors:true});
@@ -681,7 +889,7 @@ function buildTerrain(){
  // 地圖外的山與海（只是背景）
  const og=new THREE.PlaneGeometry(9000,9000,150,150);og.rotateX(-Math.PI/2);const op=og.attributes.position;
  for(let i=0;i<op.count;i++){const x=op.getX(i)+600,y=550-op.getZ(i);const dx=Math.max(0,-x,x-1200),dy=Math.max(0,y-1100);const out=Math.hypot(dx,dy);
-  let h=-60;if(out>0||y<0){h=y<-40&&x>-300&&x<1600?-6:(40+out*.12+60*fbm(x*.002+5,y*.002+5,999,4)*SS(0,400,out))*SS(-200,60,y)*(1-SS(350,900,out));if(y<0&&out<1)h=-6}op.setY(i,h)}
+  let h=-60;if(out>0||y<0){h=y<-40&&x>-300&&x<1600?-6:(28+out*.01+18*fbm(x*.002+5,y*.002+5,999,4)*SS(0,400,out))*SS(-200,60,y)*(1-SS(350,900,out));if(y<0&&out<1)h=-6}op.setY(i,h)}
  og.computeVertexNormals();const omm=new THREE.MeshLambertMaterial({color:0x7a8070});
  // 遠山（半徑 2 km）後面的地面一律淡成地平線色，霧關掉從高處看也不會露出一片灰綠平地
  omm.onBeforeCompile=sh=>{sh.uniforms.hz={value:HORIZ};sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 vXZ;').replace('#include <begin_vertex>','#include <begin_vertex>\nvXZ=(modelMatrix*vec4(transformed,1.)).xz;');
@@ -726,13 +934,24 @@ function windPush(dt){const W=WX.W;WIND_WHY='';
  const nx=P.X+wx*d,ny=P.Y+wy*d;if(waterAt(nx,ny)>gridH(nx,ny)+.3)return WIND_WHY='前方危險';
  if(tryMove(nx,ny))WIND_ACC+=d;else{WIND_ACC=.65;WIND_WHY='擋住'}}
 const FARRING=[];let CLOUDB=null,WX=null,WXL=null;const WXCD={value:0};   /* 12-18 天氣：雲帶變灰的程度（cloud_banks 與 weather 共用） */
+// T188 只調整地圖外兩圈背景山的縱向比例，固定山腳與出海口，切回一般畫質還原。
+const mountainBands=[];
+function mountainDetail(){
+ for(const b of mountainBands){
+  b.o.scale.y=b.height*(Q.plus?b.lift:1);
+  b.o.position.y=-45-b.base*b.o.scale.y
+ }
+}
 function buildMountainModels(){
  mdl('MTN').then(sc=>{
   const near={value:.3},far={value:.42};ringMats.push({uniforms:{fogK:near},k:.32},{uniforms:{fogK:far},k:.58});   /* 12-18 近環霧色 .45→.32、遠環 .7→.58：河邊、原野看過去山體只剩一片平灰，看不出綠坡和岩脊 */
   const mats=new Map();
   const tint=(src,U)=>{const key=src.uuid+(U===near?'n':'f');if(mats.has(key))return mats.get(key);const m=src.clone();m.fog=false;
-   m.onBeforeCompile=sh=>{sh.uniforms.hz={value:HORIZ};sh.uniforms.fogK=U;sh.fragmentShader='uniform vec3 hz;uniform float fogK;\n'+sh.fragmentShader.replace('#include <dithering_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,hz,fogK);\n#include <dithering_fragment>')};
-   m.customProgramCacheKey=()=>'mtnfog'+(U===near?'n':'f');mats.set(key,m);return m};
+   /* 12-19 製作人：山像一張圖平貼在一條線上。山腳（世界高度 -45 m 起）越低越淡入地平線色，到 170 m 恢復原本的霧，山從霧裡長出來，沒有硬邊 */
+   m.onBeforeCompile=sh=>{sh.uniforms.hz={value:HORIZ};sh.uniforms.fogK=U;
+    sh.vertexShader='varying float vMy;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nvMy=(modelMatrix*vec4(transformed,1.0)).y;');
+    sh.fragmentShader='uniform vec3 hz;uniform float fogK;varying float vMy;\n'+sh.fragmentShader.replace('#include <dithering_fragment>','gl_FragColor.rgb=mix(gl_FragColor.rgb,hz,mix(fogK,.98,1.0-smoothstep(-45.0,240.0,vMy)));\n#include <dithering_fragment>')};
+   m.customProgramCacheKey=()=>'mtnfog2'+(U===near?'n':'f');mats.set(key,m);return m};
   let seed=7;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647};
   const box=new THREE.Box3().setFromObject(sc),minY=box.min.y,len=box.max.x-box.min.x;
   const ring=(R,n,lenM,U,off)=>{for(let i=0;i<n;i++){
@@ -755,8 +974,9 @@ function buildMountainModels(){
      }});
     angle=CL(th,Math.PI/3-lo,5*Math.PI/3-hi)
    }
-   o.position.set(Math.sin(angle)*Rr,-45-minY*o.scale.y,Math.cos(angle)*Rr);o.rotation.y=angle+yaw;scene.add(o)}};
-  ring(2400,8,2000,far,.5);ring(1600,9,1450,near,0);
+   o.position.set(Math.sin(angle)*Rr,-45-minY*o.scale.y,Math.cos(angle)*Rr);o.rotation.y=angle+yaw;scene.add(o);
+   mountainBands.push({o,height:o.scale.y,base:minY,lift:U===near?1.24:1.47})}};
+  ring(2400,8,2000,far,.5);ring(1600,9,1450,near,0);mountainDetail();
   for(const m of FARRING)m.visible=false;   // 新山脈到位，舊的手繪山景圈收起來
  }).catch(e=>console.log('遠景山脈模型載入失敗，沿用手繪山景',e&&e.message))}
 
@@ -822,7 +1042,7 @@ void main(){
  float hl=smoothstep(.62,.82,max(l1,l2)); vec3 Rf=reflect(-uSun,N); float s=pow(max(dot(Rf,V),0.),20.);
  col+=hl*(.08+.85*s)*vec3(1.,.97,.9)*(1.-.85*uWc);
  // 太陽倒影的銳利亮點與碎光
- float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453))*pow(sd,24.)*1.2:0.));
+ float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?(uQ>2.5?smoothstep(.64,.86,l1*.62+l2*.38)*(1.-smoothstep(11.,31.,cd)):step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453)))*pow(sd,24.)*1.2:0.));
  float fm=texture2D(tF,p*.11+fd*uT*sp*.22).r, fm2=texture2D(tF,p*.071-fd*uT*sp*.13+vec2(.5,.3)).r;
  float edge=1.-smoothstep(.15,1.6,dist);
  float foam=smoothstep(.45,.75,max(fm,fm2*.92))*edge; foam=max(foam,(1.-smoothstep(0.,.35,dist))*.8*smoothstep(.2,.6,fm2+.25));
@@ -893,7 +1113,8 @@ function mcolTop(c,X,Y,cur,g){const o=mcolAt(c,X,Y);if(o===null)return g;const d
  for(let q=0;q<c.g.K;q++){const lo=d[o+q*2],hi=d[o+q*2+1];if(hi<=lo)continue;const b=c.base+hi*f;if(b>g&&b<=cur+STEP)g=b}return g}
 const MCOFF=[[.28,0],[-.28,0],[0,.28],[0,-.28]];   // 12-14 Codex #12：常數，不每次呼叫新建
 // noMob：野獸自己查碰撞時不看其他野獸（野獸之間由 mobFree／mobSep 用體型半徑處理）
-function blocked(X,Y,y,noMob,stepTop){for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;for(const[ox,oy]of MCOFF)if(mcolBlocks(c,X+ox,Y+oy,y))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
+function blocked(X,Y,y,noMob,stepTop){if((X<45||X>1120||Y>1080)&&edgeEm(X,Y)>.5&&!banksAt(X,Y).length)return true;   /* 12-19 邊界山壓低後改用這裡擋人 */
+ for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;for(const[ox,oy]of MCOFF)if(mcolBlocks(c,X+ox,Y+oy,y))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
   if(c.circle){if(Math.hypot(X-c.x,Y-c.y)<c.r+PR)return true}else{const dx=X-c.x,dy=Y-c.y,u=dx*c.c+dy*c.s,v=-dx*c.s+dy*c.c;if(Math.abs(u)<c.hl+PR&&Math.abs(v)<c.hw+PR)return true}}
  if(!noMob&&mobBlockHero(X,Y,y))return true;return false}   /* 12-15 body-col：生物身體改用膠囊（戰鬥區塊 mobBlockHero；沒量過骨架的照舊用圓 r+PR） */
 // 只篩出鄰近板面與廣場，沿用呼叫端的陣列，不量化實際落腳點。
@@ -1218,7 +1439,7 @@ function buildObjects(){
 function onWalkway(X,Y,pad){for(const w of WALK){const dx=X-w.x,dy=Y-w.y,u=dx*w.c+dy*w.s,v=-dx*w.s+dy*w.c;if(Math.abs(u)<=w.hl+pad&&Math.abs(v)<=w.hw+pad)return true}return false}
 const TREES=[];const TREE_T={fir:{f:'tree_fir',col:0x2f5a3a},pine:{f:'tree_pine',col:0x3a6440},oak:{f:'tree_oak',col:0x6f9448},birch:{f:'tree_birch',col:0x9ab35a},dead:{f:'tree_dead',col:0x6d6052}};
 function nearRoute(x,y,m){for(const k of['ring','fall','water','sc2','sc3','sc4'])if(near(ROUTES[k].P,x,y).d<m)return true;return false}
-function okSpot(x,y,clear){const h=gridH(x,y);if(h<waterAt(x,y)+.4||slopeAt(x,y)>.7||nearRoute(x,y,clear))return null;return h}
+function okSpot(x,y,clear){const h=gridH(x,y);if(h<waterAt(x,y)+.4||slopeV(x,y)>.7||nearRoute(x,y,clear))return null;return h}
 // T168：沿用近景模型每 2% 樹高、32 方位的半徑實測值（單位為樹高的 1/400）。
 // 保留根部到分枝前的截面。闊葉 TA、枯樹 DT 截到 26%，杉 FR 的低枝從 18% 開始。
 // 上方沿用最後一段主幹，避免矮樹、跳躍和坡地把枝葉算成牆。各畫質共用，不等模型下載。
@@ -1277,18 +1498,27 @@ function setTreeGLB(t,geo){treeGeo[t]=geo;const cnt=Math.min(1600,TREES.filter(e
 //   樹：貼近（<close，有影子）→近（<near，有影子）→中（<mid，無影子）→遠（遠景低模）；影子只到 near
 const HIGH_TREE_SHADOW=58;
 // 手選才啟用額外精模和後製。自動分級、碰撞、角色與遊戲規則維持原邏輯。
+// F8 單項成本對照，只在量測網址啟用，不寫入偏好、不自動降級。
+// 只在 bench 手動對照時暫停指定的分級或小地圖限頻。
+let oldTrees188=false,oldMap188=false
+const trim188=nativeBench?new URLSearchParams(location.search).get('trim')||'':'';
 let shadowLimit=0;
 function shadowSize(n){
  if(!shadowLimit){
   const gl=renderer.getContext();
   shadowLimit=Math.min(renderer.capabilities.maxTextureSize,gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
  }
- return Math.min(n,shadowLimit)
+ return Math.min(trim188==='shadow'?(n===6144?4096:3072):n,shadowLimit)
 }
 const QUAL={
- extreme:{hq:true,plus:true,close:80,near:185,mid:265,grass:72,spacing:.39,cover:130,cv:[36,58,82],cvFar:105,cvSh:0,npcNear:16,pr:2.5,get sm(){return shadowSize(6144)},radius:108,treeShadow:130,cut:650,depth:1000,house:145,landmark:180,waves:4},
- ultra:{hq:true,plus:true,close:55,near:145,mid:205,grass:62,spacing:.44,cover:95,cv:[25,42,60],cvFar:75,cvSh:0,npcNear:16,pr:2,get sm(){return shadowSize(4096)},radius:72,treeShadow:80,cut:520,depth:860,house:100,landmark:125,waves:3},
- high:{hq:true,close:40,near:120,mid:166,grass:60,cover:70,cv:[18,31,44],cvSh:0,npcNear:16,pr:1.75,sm:Math.min(3072,renderer.capabilities.maxTextureSize)},mid:{close:19,near:54,mid:87,grass:46,cover:48,cv:[5,11,25],cvSh:0,npcNear:12,pr:1.4,sm:2048},low:{close:7,near:16,mid:32,grass:28,cover:22,cv:[0,4,10],cvSh:0,npcNear:8,pr:1,sm:1024}};
+ extreme:{hq:true,plus:true,treeSlots:[19,128],undergrowth:.54,close:80,near:185,mid:265,grass:72,spacing:.39,cover:130,cv:[36,58,82],cvFar:105,cvSh:0,npcNear:16,pr:2.5,get sm(){return shadowSize(6144)},radius:108,treeShadow:130,cut:650,depth:1000,house:106,landmark:180,waves:4},
+ ultra:{hq:true,plus:true,treeSlots:[16,110],undergrowth:.41,close:55,near:145,mid:205,grass:62,spacing:.44,cover:95,cv:[25,42,60],cvFar:75,cvSh:0,npcNear:16,pr:2,get sm(){return shadowSize(4096)},radius:72,treeShadow:80,cut:520,depth:860,house:100,landmark:125,waves:3},
+ high:{hq:true,treeSlots:[12,72],close:40,near:120,mid:166,grass:60,cover:70,cv:[18,31,44],cvSh:0,npcNear:16,pr:1.75,sm:Math.min(3072,renderer.capabilities.maxTextureSize)},mid:{undergrowth:.30,close:19,near:54,mid:87,grass:46,cover:48,cv:[5,11,25],cvSh:0,npcNear:12,pr:1.4,sm:2048},low:{close:7,near:16,mid:32,grass:28,cover:22,cv:[0,4,10],cvSh:0,npcNear:8,pr:1,sm:1024}};
+if(trim188==='plants'){
+ Object.assign(QUAL.high,{close:12,near:32,cv:[9,19,32]});
+ Object.assign(QUAL.ultra,{undergrowth:.25,close:15,near:42,cv:[12,23,40]});
+ Object.assign(QUAL.extreme,{undergrowth:.25,close:20,near:52,cv:[15,30,52]})
+}
 // 網址指定的畫質只覆蓋這次進場。首次自動偵測會記住結果，主動選自動則每次重測。
 const validQ=n=>n==='auto'||Object.prototype.hasOwnProperty.call(QUAL,n);
 const urlQ=new URLSearchParams(location.search).get('q');
@@ -1346,7 +1576,7 @@ function probeTick(t,raw){
 // 遊戲中：連續 20 秒平均不到 24 FPS 才提示一次（每次開頁最多一次），對話、選單開著時不算。
 const SLOW={t0:-1,n:0,shown:false};
 function slowTick(t){
- if(SLOW.shown||QN==='low'||window.RC_MODAL){SLOW.t0=-1;return}
+ if(SLOW.shown||guard?.current||QN==='low'||window.RC_MODAL){SLOW.t0=-1;return}
  if(SLOW.t0<0){SLOW.t0=t;SLOW.n=0;return}
  SLOW.n++;
  if(t-SLOW.t0<20000)return;
@@ -1380,7 +1610,12 @@ renderer.domElement.addEventListener('webglcontextrestored',()=>{qLost=false;fps
 renderer.setPixelRatio(Math.min(devicePixelRatio,Q.pr));sun.shadow.mapSize.set(Q.sm,Q.sm);
 // 12-13 動態解析度：幀數持續低於 50 就把渲染解析度降一級（每級 ×0.88，最低到畫質設定的 60%），持續高於 57 再慢慢升回；逐格錄影時不動
 const DRS={k:1,ema:16.7,t:0};
-function drsTick(ms){if(!(ms>0&&ms<500))return;if(probing()){if(DRS.k!==1){DRS.k=1;renderer.setPixelRatio(Math.min(devicePixelRatio,Q.pr))}DRS.ema=16.7;DRS.t=0;return}   /* 創角測速時固定解析度，量到的才是這一檔的真實速度 */DRS.ema+=(ms-DRS.ema)*.05;DRS.t+=ms;if(DRS.t<1200)return;const fps=1000/DRS.ema;let k=DRS.k;
+let benchTick=null,guard=null,reportFrame=null;
+const reportVersion=document.getElementById('rcVer').textContent;
+if(nativeBench)import('./dev/render/benchmark.mjs').then(m=>{benchTick=m.benchmark(renderer,trim188)}).catch(e=>console.warn('畫質量測未載入',e));
+function drsTick(ms){if(nativeBench)return;
+ if(Q.plus&&guard){guard.tick(ms,entered&&!CCMODE&&!document.hidden&&!qLost&&!window.RC_MODAL);return}
+ if(!(ms>0&&ms<500))return;if(probing()){if(DRS.k!==1){DRS.k=1;renderer.setPixelRatio(Math.min(devicePixelRatio,Q.pr))}DRS.ema=16.7;DRS.t=0;return}   /* 創角測速時固定解析度，量到的才是這一檔的真實速度 */DRS.ema+=(ms-DRS.ema)*.05;DRS.t+=ms;if(DRS.t<1200)return;const fps=1000/DRS.ema;let k=DRS.k;
  if(fps<50&&k>.6)k=Math.max(.6,k*.88);else if(fps>57&&k<1)k=Math.min(1,k/.94);if(k!==DRS.k){DRS.k=k;DRS.t=0;renderer.setPixelRatio(Math.min(devicePixelRatio,Q.pr)*k)}else DRS.t=600}
 // 精模預載、卸載和顯示共用 nearDist。道具只延長最後一層簡模，低畫質維持原值。
 const modelLevels=[];
@@ -1397,6 +1632,7 @@ function applyModelLevels(lod,levels){
  }
 }
 function qualityRanges(){
+ mountainDetail();
  for(const r of rockLevels)r.im.geometry=Q.hq?r.high:r.low;
  if(groundView.full&&!groundView.low)prepareGround(groundView.full);
  const sc=sun.shadow.camera,r=Q.radius||(QN==='low'?32:55);
@@ -1438,11 +1674,12 @@ function releaseHigh(){
 }
 function applyQuality(n){
  const leaving=Q.hq&&!QUAL[n].hq;
- QN=n;Q=QUAL[n];textureLevels?.select();dusk?.select(textureTier());qualityRanges();syncTreeCards();
+ QN=n;Q=QUAL[n];arrivalMeter?.focus(QN,firstTrip);textureLevels?.select();dusk?.select(textureTier());qualityRanges();syncTreeCards();
  if(detailAPI&&QN!=='low'){startHigh();hqNotify()}
  lazyT=0;DRS.k=1;DRS.t=0;DRS.ema=16.7;
  renderer.setPixelRatio(Math.min(devicePixelRatio,Q.pr));
  sun.shadow.mapSize.set(Q.sm,Q.sm);if(sun.shadow.map&&sun.shadow.map.width!==Q.sm){sun.shadow.map.dispose();sun.shadow.map=null}lastTreeUpd=null;lastGrass=null;if(typeof lastCover!=='undefined')lastCover=null;
+ guard?.select(n);
  if(leaving)releaseHigh();paintQualityButtons();if(typeof resize==='function')resize()}
 function textureTier(){return Q.hq?'high':QN}
 let refiner=null,post=null,premiumLoad=null,premiumFailed=false;
@@ -1459,6 +1696,7 @@ function premiumModule(path,first){
  return job
 }
 function premiumQuality(retryFailed=false){
+ scene.userData.fxTier=QN==="extreme"?2:QN==="ultra"?1:0;
  if(!Q.plus){
   refiner?.select(null);post?.release();return
  }
@@ -1472,8 +1710,8 @@ function premiumQuality(retryFailed=false){
    const load=near.nearAssets(THREE,asset,gate,bounded,Math.min(4,renderer.capabilities.getMaxAnisotropy()));
    premiumFailed=false;
    refiner=near.createNear(THREE,load,hqTrack,changed,mesh.createRefiner(THREE,hqTrack,changed));
-   if(entered)refiner.start();
-   post=fx.finishPass(THREE,renderer,waterMat,waters);
+   if(streamStarted&&!firstTrip)refiner.start();
+   post=fx.finishPass(THREE,renderer,waterMat,waters,trim188);
    mirrorShader=fx.mirrorShader;waterQuality();
    premiumQuality()
   }),premiumFailed).catch(e=>{premiumLoad=null;premiumFailed=true;console.warn('進階畫質模組未就緒',e)});
@@ -1509,7 +1747,7 @@ function s1Geo(sc,X){sc.updateMatrixWorld(true);let ms=null;sc.traverse(o=>{if(o
   X=new THREE.Matrix4().makeScale(1/H,1/H,1/H).multiply(new THREE.Matrix4().makeTranslation(-cx,-b.min.y,-cz))}
  g.applyMatrix4(X);return{g,m:ms.material,X}}
 // 樹木近身維持實體，僅保留模型換級的過渡。
-async function loadS1Trees(){for(const K of new Set(Object.values(S1T)))loadS1Model(K)}
+function loadS1Trees(){return Promise.all([...new Set(Object.values(S1T))].map(loadS1Model))}
 async function loadS1Model(K){try{const[n,m,f]=await Promise.all([K+'n',K,K+'f'].map(mdl));const N=s1Geo(n),M2=s1Geo(m,N.X),F=s1Geo(f,N.X);[N,M2,F].forEach(o=>{detailAPI?.dissolve(o.m,true)});
  for(const t in S1T){if(S1T[t]!==K)continue;const cap=TREES.filter(e=>e.t===t).length;if(!cap)continue;const bounds=new THREE.Box3(),highBounds=new THREE.Box3();
   // 高模可能晚到。中檔視錐只看一般版外框，高檔則保留全級聯集。
@@ -1536,11 +1774,21 @@ mvPosition=instanceMatrix*mvPosition;vec3 io=(modelMatrix*instanceMatrix*vec4(0.
 #else
 vec3 io=(modelMatrix*vec4(0.,0.,0.,1.)).xyz;
 #endif
-cvDepth=distance(io,(-viewMatrix[3].xyz)*mat3(viewMatrix));vec4 wq=modelMatrix*mvPosition;float hg=clamp(transformed.y,0.,1.);hg*=hg;float ph=io.x*.37+io.z*.29;
+vec3 eyeToRoot=io-(-viewMatrix[3].xyz)*mat3(viewMatrix);cvDepth=length(eyeToRoot);vec4 wq=modelMatrix*mvPosition;float hg=clamp(transformed.y,0.,1.);hg*=hg;float ph=io.x*.37+io.z*.29;
 wq.x+=sin(uT*1.6+ph)*.035*hg;wq.z+=cos(uT*1.25+ph*1.3)*.03*hg;
-vec2 dd=wq.xz-uP.xy;float dl=length(dd);float hh=clamp(transformed.y*1.6,0.,1.);float kk=(1.-smoothstep(.2,1.3,dl))*.22*hh;wq.xz+=dd/max(dl,.02)*kk;vCw=wq.xyz;
+vec2 dd=wq.xz-uP.xy;float dl=length(dd);float hh=clamp(transformed.y*1.6,0.,1.);float kk=(1.-smoothstep(.2,1.3,dl))*.22*hh;wq.xz+=dd/max(dl,.02)*kk;
+// 相機進入植叢時整株朝根部收起；近葉不做逐像素隨機挖孔。
+// 風擺先算，再整株收起；特別寬的葉尖沿根部方向柔和讓開鏡頭近裁面。
+if(cvDepth<3.5){
+ vec3 axis=eyeToRoot/max(.001,cvDepth);
+ vec3 delta=(wq.xyz-io)*smoothstep(.24,1.22,cvDepth);
+ float room=cvDepth+dot(delta,axis);
+ float soften=clamp((.4-room)/.32,0.,1.);
+ wq.xyz=io+delta+axis*(max(.08-room,0.)+.16*soften*soften);
+}
+vCw=wq.xyz;
 mvPosition=viewMatrix*wq;gl_Position=projectionMatrix*mvPosition;`);
- sh.fragmentShader=sh.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(cvDepth>cvBand.x&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<smoothstep(cvBand.x,cvBand.y,cvDepth))discard;if(length(vCw.xz-uP.xy)<.5&&vCw.y<uP.z+1.9)discard;\n{float cd=length(vViewPosition);if(cd<2.5){float th=clamp((cd-.8)/1.7,0.,1.);if(fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))>th)discard;}}')
+ sh.fragmentShader=sh.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(cvDepth>cvBand.x&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<smoothstep(cvBand.x,cvBand.y,cvDepth))discard;if(length(vCw.xz-uP.xy)<.5&&vCw.y<uP.z+1.9)discard;')
   /* 12-15 石楠矮灌：Meshy 貼圖整叢同一個紫色，美術圖底部一圈墨綠枝葉沒做出來（重試兩次都一樣）→ 製作人同意：最底下約 20% 高度漸漸過渡到暗橄欖綠（草會蓋掉一部分）
      顏色常數依輸出色彩管線給（光影 C 是線性空間、原版 A 是顯示色），兩邊看起來一樣 */
   if(base){const lin=rd&&rd.outputEncoding===THREE.sRGBEncoding,ol=lin?'vec3(.075,.085,.028)':'vec3(.31,.33,.18)';
@@ -1555,7 +1803,7 @@ function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return 
  const nearTree=(x,y)=>{let m=99;const i0=Math.floor(x/8),j0=Math.floor(y/8);for(let i=i0-2;i<=i0+2;i++)for(let j=j0-2;j<=j0+2;j++){const a=TG.get(i*1000+j);if(a)for(const e of a){const d=Math.hypot(e.x-x,e.y-y);if(d<m)m=d}}return m};
  const PG=new Map();for(const[x,y,r]of PROPXY){const k=Math.floor(x/8)*1000+Math.floor(y/8);let a=PG.get(k);if(!a)PG.set(k,a=[]);a.push([x,y,r])}
  const nearProp=(x,y)=>{const i0=Math.floor(x/8),j0=Math.floor(y/8);for(let i=i0-2;i<=i0+2;i++)for(let j=j0-2;j<=j0+2;j++){const a=PG.get(i*1000+j);if(a)for(const[px,py,pr]of a)if(Math.hypot(px-x,py-y)<pr+1.6)return true}return false};
- const ok=(x,y)=>{const h=okSpot(x,y,4.6);if(h===null||Math.hypot(x-HOME0[0],y-HOME0[1])<9||slopeAt(x,y)>.45||nearTree(x,y)<1.8||nearProp(x,y)||blocked(x,y,h))return null;return h};
+ const ok=(x,y)=>{const h=okSpot(x,y,4.6);if(h===null||Math.hypot(x-HOME0[0],y-HOME0[1])<9||slopeV(x,y)>.45||nearTree(x,y)<1.8||nearProp(x,y)||blocked(x,y,h))return null;return h};
  // 一叢＝2–5 株擠在一起（灌木帶、樹叢），加少數單株；成片的地方由低頻雜訊決定
  const st=6.5;for(let gx=0;gx<1250/st;gx++)for(let gy=0;gy<1150/st;gy++){const x=gx*st+rr()*st,y=gy*st+rr()*st,r1=rr(),r2=rr();const w=W[regionIdx(x,y)];if(!w)continue;
   const pn=vn(x/34,y/34,4096)*.7+vn(x/11,y/11,4096)*.3,nt=nearTree(x,y),edge=nt>3&&nt<12?.1:0;
@@ -1585,7 +1833,7 @@ function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return 
   ['sb',571.4,363.5,1.2,.2],['sb',573.0,364.9,1.0,4.4],['ht',689.5,336.4,.76,1.4],['ht',690.9,335.5,.62,3.9]]){const h=ok(X,Y);if(h!==null)COVER.push({t,x:X,y:Y,h,s:sc,r:ro,u:(X*7.13+Y*3.71)%1})}
  for(const e of COVER){const k=Math.floor(e.x/CVS)*1000+Math.floor(e.y/CVS);let a=CVG.get(k);if(!a)CVG.set(k,a=[]);a.push(e)}
  console.log('cover',COVER.length,Math.round(performance.now()-t0)+'ms')}
-async function loadCover(){loadCoverKind('sb','SB',false);loadCoverKind('ht','HT',true);loadCoverKind('fe','FE',false)}
+function loadCover(){return Promise.all([loadCoverKind('sb','SB',false),loadCoverKind('ht','HT',true),loadCoverKind('fe','FE',false)])}
 async function loadCoverKind(T,K,base){try{const[c,n,m,f]=await Promise.all([K+'c',K+'n',K,K+'f'].map(mdl));const N=s1Geo(n),C=s1Geo(c,N.X),M2=s1Geo(m,N.X),F=s1Geo(f,N.X);[C,N,M2,F].forEach(o=>{cvMat(o.m,base);detailAPI?.dissolve(o.m,true)});const NT=COVER.filter(e=>e.t===T).length;
  const cap={c:750,n:1800,m:3000,f:7000},mk=(o,L,sh)=>{const k=Math.min(cap[L],NT)||1;const im=detailAPI?detailAPI.plantMesh(THREE,o,k):new THREE.InstancedMesh(o.g,o.m,k);im.userData.cap=k;im.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(k*3),3);im.count=0;im.castShadow=sh;im.receiveShadow=true;im.frustumCulled=false;scene.add(im);return im};
  cvM[T]={c:mk(C,'c',true),n:mk(N,'n',!!Q.cvSh),m:mk(M2,'m',false),f:mk(F,'f',false)};plantBase[K]={X:N.X,type:T,mk};attachPlant(K);lastCover=null;console.log('cover ok',T)}catch(e){console.log('cover fail',T,e&&e.message)}}
@@ -1605,16 +1853,32 @@ function inTreeView(bounds,d){
  return true
 }
 function inPlantView(e,r){plantBall.center.set(e.x-600,e.h+e.s*.45,550-e.y);plantBall.radius=r;return plantFrustum.intersectsSphere(plantBall)}
-function writePlant(S,cnt,L,cut){
+function writePlant(S,cnt,L,cut,low=0){
  const im=S[L],i=cnt[L];
  if(i>=im.instanceMatrix.count)return;
  cnt[L]++;im.setMatrixAt(i,o3.matrix);im.setColorAt(i,tc);
- const a=im.geometry.attributes.detailCut;if(a)a.setX(i,cut)
+ const a=im.geometry.attributes.detailCut;if(a)a.setX(i,cut);if(L==='p')im.geometry.attributes.detailMin.setX(i,low)
 }
-function putPlant(S,cnt,d,a,b,c){
+let oakBlend=false;
+function putPlant(S,cnt,d,a,b,c,eye=d){
  let list=layers;
  if(Q.hq&&S.h&&S.c&&S.q){
-  list=S.r?hqTree:hqBaked;gates[0]=a;gates[1]=b;gates[2]=c
+  list=S.r?hqTree:hqBaked;gates[0]=a;gates[1]=b;gates[2]=c;
+  if(QN==='extreme'&&!oldTrees188&&S.p&&S.p.geometry.index!==S.h.geometry.index){
+   // 兩個分界跟著距離獨立移動。密林預算縮小時，中段逐漸縮到零，
+   // 不再以整棵樹切換。共用同一亂數，遠 [0,q)、中 [q,p)、近 [p,1)。
+   const edge=Math.max(16,o3.scale.y*3.5),w=Math.min(4,edge*.115),v=Math.min(7,a*.115)
+   if(d<a+v+.6&&Math.abs(eye-edge)<w+.6)oakBlend=true
+   if(d<a+v&&eye>edge-w){
+    const p=Math.min(1,(eye-edge+w)/(2*w)),q=Math.max(0,(d-a+v)/(2*v))
+    if(p>q){
+     if(p<1)writePlant(S,cnt,'h',-p)
+     writePlant(S,cnt,'p',p,q)
+     if(q>0)writePlant(S,cnt,'q',q)
+     return
+    }
+   }
+  }
  }else if(Q.hq&&S.h&&!S.mk){
   list=hqCover;gates[0]=a;gates[1]=b;gates[2]=c;gates[3]=Q.cvFar||54
  }else{gates[0]=S.c?a:0;gates[1]=b;gates[2]=c}
@@ -1630,12 +1894,13 @@ function putPlant(S,cnt,d,a,b,c){
 function plantUpload(im,n){
  im.count=n;im.visible=n>0;if(!n)return;
  const a=im.geometry.attributes.detailCut;if(a){a.updateRange.count=n;a.needsUpdate=true}
+ const low=im.geometry.attributes.detailMin;if(low){low.updateRange.count=n;low.needsUpdate=true}
  im.instanceMatrix.updateRange.count=n*16;im.instanceColor.updateRange.count=n*3;
  im.instanceMatrix.needsUpdate=im.instanceColor.needsUpdate=true
 }
 function updCover(){if(!cvM.sb&&!cvM.ht&&!cvM.fe)return;CVP.value.set(P.X-600,550-P.Y,P.y);
  const CX=camera.position.x+600,CY=550-camera.position.z,CZ=camera.position.y;if(lastCover&&Math.hypot(CX-lastCover[0],CY-lastCover[1],CZ-lastCover[2])<(QN==='low'?3:.15)&&(QN==='low'||camDir.dot(plantDir)>.9998&&coverProj===camera.projectionMatrix.elements[0]))return;coverProj=camera.projectionMatrix.elements[0];plantDir.copy(camDir);lastCover=coverEye;coverEye[0]=CX;coverEye[1]=CY;coverEye[2]=CZ;
- for(const T of CVK){const S=cvM[T];if(S){S.n.castShadow=!!Q.cvSh;S.c.castShadow=!Q.hq||!S.h;const C=CVC[T];C.h=C.c=C.n=C.m=C.f=0}}const R=Q.cover,[d0,d1,d2]=Q.cv;const i0=Math.floor((CX-R)/CVS),i1=Math.floor((CX+R)/CVS),j0=Math.floor((CY-R)/CVS),j1=Math.floor((CY+R)/CVS);
+ for(const T of CVK){const S=cvM[T];if(S){S.n.castShadow=!!Q.cvSh;S.c.castShadow=!Q.hq||!S.h;const C=CVC[T];C.h=C.c=C.n=C.m=C.f=0}}const R=Q.cover,d0=Q.cv[0]*coverScale,d1=Q.cv[1]*coverScale,d2=Q.cv[2]*coverScale;const i0=Math.floor((CX-R)/CVS),i1=Math.floor((CX+R)/CVS),j0=Math.floor((CY-R)/CVS),j1=Math.floor((CY+R)/CVS);
  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const a=CVG.get(i*1000+j);if(!a)continue;for(const e of a){const d=Math.hypot(e.x-CX,e.y-CY,Math.max(0,CZ-e.h-e.s));if(d>R)continue;
   const S=cvM[e.t];if(!S)continue;const cnt=CVC[e.t];if(QN!=='low'&&d>9&&!inPlantView(e,1.7*e.s+.6+d*.022))continue;const v=e.r*3.17%1,k=e.s;
   o3.position.set(e.x-600,e.h-.05*k,550-e.y);o3.rotation.set(0,e.r,0);if(e.t==='sb')o3.scale.set(k*.95*(.92+.16*v),k*(.9+.2*e.u),k*1.35*(1.08-.16*v));else o3.scale.set(k*(.94+.12*v),k*(.88+.24*e.u),k*(1.06-.12*v));o3.updateMatrix();
@@ -1644,15 +1909,51 @@ function updCover(){if(!cvM.sb&&!cvM.ht&&!cvM.fe)return;CVP.value.set(P.X-600,55
 const o3=new THREE.Object3D();
 // 12-12 晚 樹的遠近分級改以「鏡頭」位置算（原本以玩家算：鏡頭拉遠時，鏡頭旁的樹反而是遠景低模）
 // 12-12 晚 遠景的樹不再整張地圖都畫：霧裡看不到的（>380 m，開霧時）和鏡頭背後 60 m 外的都略過；鏡頭轉超過 12° 也重算
-let treeEyeY=0,plantProj=0;const casterMat=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,toneMapped:false});const camDir=new THREE.Vector3(),treeEye=new Float64Array(5),nf={},nn={},sc={},treeLayers=['h','r','c','n','m','q','f'];
+let treeEyeY=0,plantProj=0;const casterMat=new THREE.MeshBasicMaterial({colorWrite:false,depthWrite:false,toneMapped:false});const camDir=new THREE.Vector3(),treeEye=new Float64Array(5),nf={},nn={},sc={},treeLayers=['h','p','r','c','n','m','q','f'];
 for(const t in TREE_T)sc[t]={c:0,n:0,m:0,q:0,f:0};
+// T188e/f 先按全周距離配置樹模，再剔除視錐外的實例。原地轉向不重新分配細節。
+// h 約 20／35／80 萬面，q 約 4 萬面。第 N+1 棵放在交疊帶外緣，連淡出中的舊模也算名額。
+const treeRanks=new Float64Array(1+Math.max(QUAL.high.treeSlots[1],QUAL.ultra.treeSlots[1],QUAL.extreme.treeSlots[1]));
+let closeTree=0,nearTree=0,coverScale=1;
+function budgetTrees(x,y,z){
+ closeTree=Q.close;nearTree=Q.near;coverScale=1;
+ if(!Q.treeSlots||trim188==='plants')return;
+ const full=Q.treeSlots[0],mid=Q.treeSlots[1],limit=Q.near+8;
+ treeRanks.fill(limit*limit);
+ for(let i=0;i<TREES.length;i++){
+  const e=TREES[i],dx=e.x-x,dy=e.y-y;
+  let d=dx*dx+dy*dy;
+  if(d>=treeRanks[mid]||!S1T[e.t])continue;
+  const dz=Math.max(0,z-e.h-e.s,e.h-z);
+  d+=dz*dz;
+  if(d>=treeRanks[mid])continue;
+  let j=mid;
+  while(j>0&&d<treeRanks[j-1]){treeRanks[j]=treeRanks[j-1];j--}
+  treeRanks[j]=d
+ }
+ // 反解 putPlant 的 d + min(7, d × .115)。相鄰兩圈要留足交疊空間。
+ // Math.hypot 與平方根的捨入可能不同。留 1 微米，避免整排等距樹多送一層透明模型。
+ const outer=Math.max(0,Math.sqrt(treeRanks[mid])-1e-6),inner=Math.max(0,Math.sqrt(treeRanks[full])-1e-6);
+ nearTree=Math.min(Q.near,Math.max(outer-7,outer/1.115));
+ closeTree=Math.min(Q.close,Math.max(inner-7,inner/1.115),nearTree*.79);
+ // 密林地被提早降面，保留原本的分布、最遠可見距離與貼近玩家的葉片。
+ // 高檔地被的基準距離較短，密林最低保留 11.7／20.15／28.6 m，介於中與超高之間。
+ coverScale=Math.max(Q.plus?.55:.65,nearTree/Q.near)
+}
 function updTrees(){const CX=camera.position.x+600,CY=550-camera.position.z,CZ=camera.position.y;camera.getWorldDirection(camDir);let fX=camDir.x,fY=-camDir.z;const fl=Math.hypot(fX,fY)||1;fX/=fl;fY/=fl;
- if(lastTreeUpd&&Math.hypot(CX-lastTreeUpd[0],CY-lastTreeUpd[1],CZ-lastTreeUpd[2])<(QN==='low'?4:.35)&&fX*lastTreeUpd[3]+fY*lastTreeUpd[4]>(QN==='low'?.978:.9999)&&Math.abs(camDir.y-treeEyeY)<(QN==='low'?3:.01)&&plantProj===camera.projectionMatrix.elements[0])return;treeEyeY=camDir.y;plantProj=camera.projectionMatrix.elements[0];lastTreeUpd=treeEye;treeEye[0]=CX;treeEye[1]=CY;treeEye[2]=CZ;treeEye[3]=fX;treeEye[4]=fY;if(cards)cards.begin();const rear=Q.treeShadow||60,NR=Q.treeShadow?Q.mid:QN==='low'?85:160,FCUT=scene.fog?(Q.cut||380):1e9,top=CZ>120;
- for(const t in TREE_T){nf[t]=nn[t]=0;if(s1M[t]?.caster)s1M[t].caster.count=0;const v=sc[t];v.r=v.h=v.c=v.n=v.m=v.q=v.f=0}
+ if(lastTreeUpd&&Math.hypot(CX-lastTreeUpd[0],CY-lastTreeUpd[1],CZ-lastTreeUpd[2])<(QN==='low'?4:oakBlend?.08:.35)&&fX*lastTreeUpd[3]+fY*lastTreeUpd[4]>(QN==='low'?.978:.9999)&&Math.abs(camDir.y-treeEyeY)<(QN==='low'?3:.01)&&plantProj===camera.projectionMatrix.elements[0])return;treeEyeY=camDir.y;plantProj=camera.projectionMatrix.elements[0];lastTreeUpd=treeEye;treeEye[0]=CX;treeEye[1]=CY;treeEye[2]=CZ;treeEye[3]=fX;treeEye[4]=fY;if(cards)cards.begin();const rear=Q.treeShadow||60,NR=Q.treeShadow?Q.mid:QN==='low'?85:160,FCUT=scene.fog?(Q.cut||380):1e9,top=CZ>120;
+ oakBlend=false;budgetTrees(CX,CY,CZ);
+ // 低角度行走時，鏡頭會因地面抬高而瞬間縮短。近／中交疊沿原本的視線距離，
+ // 不跟著避障跳階。視錐、碰撞、密林預算和其餘分界仍用實際鏡位。
+ const pull=QN==='extreme'&&!first&&camEff<cam.dist&&!TALKC.k&&CINE.t>=CINE.dur
+   ?(cam.dist-camEff)*(1-SS(10,16,cam.dist)):0;
+ const eyeX=CX-camDir.x*pull,eyeY=CY+camDir.z*pull,eyeZ=CZ-camDir.y*pull;
+ for(const t in TREE_T){nf[t]=nn[t]=0;if(s1M[t]?.caster)s1M[t].caster.count=0;const v=sc[t];v.p=v.r=v.h=v.c=v.n=v.m=v.q=v.f=0}
  for(const e of TREES){const d=Math.hypot(e.x-CX,e.y-CY,Math.max(0,CZ-e.h-e.s,e.h-CZ));if(d>FCUT||(!top&&d>rear&&((e.x-CX)*fX+(e.y-CY)*fY)<-.25*d))continue;const S=s1M[e.t];
   if(S){const u=e.r*7.31%1,v=e.r*3.17%1,w=e.r*5.53%1,k=e.s;o3.position.set(e.x-600,e.h-.04*k,550-e.y);o3.rotation.set(0,e.r,0);o3.scale.set(k*(.92+.16*v),k*(.94+.12*w),k*(1.08-.16*v));o3.updateMatrix();
    if(Q.hq&&S.caster&&d<(Q.treeShadow||HIGH_TREE_SHADOW))S.caster.setMatrixAt(S.caster.count++,o3.matrix);
-   if(QN!=='low'&&(Q.hq||d>Q.close+6)&&!(d>183?inPlantView(e,e.s+7):inTreeView(Q.hq?S.highBounds:S.bounds,d)))continue;const b=.91+.18*u,hh=(w-.5)*(QN==='low'?.08:.21);tc.setRGB(b*(1+hh),b,b*(1-hh));if(d>=Q.mid&&cards&&cards.add(e.t,o3.matrix,d,tc))continue;putPlant(S,sc[e.t],d,Q.close,Q.near,Q.mid);continue}
+   if(QN!=='low'&&(Q.hq||d>Q.close+6)&&!(d>183?inPlantView(e,e.s+7):inTreeView(Q.hq?S.highBounds:S.bounds,d)))continue;const b=.91+.18*u,hh=(w-.5)*(QN==='low'?.08:.21);tc.setRGB(b*(1+hh),b,b*(1-hh));if(d>=Q.mid&&cards&&cards.add(e.t,o3.matrix,d,tc))continue;const eye=pull&&S.p?Math.hypot(e.x-eyeX,e.y-eyeY,Math.max(0,eyeZ-e.h-e.s,e.h-eyeZ)):d;
+   putPlant(S,sc[e.t],d,closeTree,nearTree,Q.mid,eye);continue}
   const isNear=d<NR&&treeNear[e.t]&&nn[e.t]<treeNear[e.t].userData.cap;
   o3.position.set(e.x-600,e.h-.3,550-e.y);o3.rotation.set(0,e.r,0);
   if(cards&&e.t==='dead'&&treeNear.dead){o3.scale.setScalar(e.s/1.15);o3.updateMatrix();if(cards.add(e.t,o3.matrix,d))continue}
@@ -1689,7 +1990,7 @@ const rockLevels=[];
 function rockShape(s,detail){const g=new THREE.IcosahedronGeometry(1,detail);const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const f=1+.28*Math.sin(x*3.1+s*2)*Math.sin(y*2.7+s)+.18*Math.sin(z*4.3+s*3);p.setXYZ(i,x*f,y*f*.68,z*f)}g.computeVertexNormals();return g}
 function buildRocks(){seed=77;
  const list=[[],[],[]];const add=(x,y,s)=>{const h=gridH(x,y);if(h<waterAt(x,y)-.5||nearRoute(x,y,4+s*1.2))return;list[Math.floor(rnd()*3)].push([x,y,h,s]);if(s>.7)colCircle(x,y,s*.85,h+s*.55)};
- for(let i=0;i<40000&&list.flat().length<1700;i++){const x=rnd()*1200,y=rnd()*1100;const sl=slopeAt(x,y),ri=regionIdx(x,y);
+ for(let i=0;i<40000&&list.flat().length<1700;i++){const x=rnd()*1200,y=rnd()*1100;const sl=slopeV(x,y),ri=regionIdx(x,y);
   if((sl>.45&&sl<.9&&rnd()<.25)||(ri===2&&rnd()<.03)||(ri===1&&rnd()<.04)||(ri===8&&rnd()<.03))add(x,y,.4+rnd()*rnd()*3)}
  // 12-15 T30：梅朵原兩處、薩洛坡補幾顆小散石（靠坡腳、樹緣；0.6 m 以下不設碰撞）
  for(const[x,y,sz]of[[396.8,221.7,.45],[399.1,219.1,.3],[395.3,220.6,.26],[362.4,184.3,.5],[366.3,184.1,.3],[364.8,181.3,.36],[570.5,365.3,.5],[573.7,363.1,.34],[574.3,366.1,.27]]){const h=gridH(x,y);if(h>waterAt(x,y))list[2].push([x,y,h,sz])}
@@ -1798,7 +2099,7 @@ function updGrass(){
   if(!reset&&j>grassRow&&(j-grassRow)%4===0&&performance.now()>=budget)break
   for(let i=x0;i<=x1&&n<GN;i++){const hx=hash(i,j),hy=hash(j*1.7,i*.3);const x=(i+hx)*st,y=(j+hy)*st;if(Math.hypot(x-grassX,y-grassY)>RAD||x<0||y<0||x>1200||y>1100)continue;
   const k=gk(x,y),ri=RG[k];if(ri===1||ri===12)continue;if(ri===0){if(!TOWNS||townQ(x,y,1)<235||townQ(x,y,0)>8||townQ(x,y,2)>8||hash(i*.37,j*.91)>.3||blocked(x,y,gridH(x,y)+.05))continue}else{const aw=AW[k*4]+AW[k*4+1]+AW[k*4+2]+AW[k*4+3];if(aw>.35||G[k]>86)continue;
-  const dens=ri===11?.9:ri===10||ri===9?.7:ri===5?.25:ri===2?.35:.5;if(hash(i*.37,j*.91)>dens||inFootG(x,y,.05))continue}const h=gridH(x,y);if(h<waterAt(x,y)+.1)continue;
+  const dens=ri===11?.9:ri===10||ri===9?.7:ri===5?(Q.undergrowth||.25):ri===2?.35:.5;if(hash(i*.37,j*.91)>dens||inFootG(x,y,.05))continue}const h=gridH(x,y);if(h<waterAt(x,y)+.1)continue;
   o3.position.set(x-600,h-.03,550-y);o3.rotation.set(0,hx*6.28,0);const sd=Math.hypot(x-HOME0[0],y-HOME0[1]),s=(.7+hy*.6)*(sd<14?L(.3,1,SS(5,14,sd)):1);o3.scale.set(s,s*(ri===11?1.25:1),s);o3.updateMatrix();o3.matrix.toArray(grassMatBack,n*16);
   gcol.setRGB(colNat[k*3],colNat[k*3+1],colNat[k*3+2]).multiplyScalar(QN==='low'?1.6:1.18+.37*hash(i*.83,j*.31));if(lush){
    const warm=Math.sin(x*.52+y*.33)*.12+.27*(hx-.45);
@@ -1856,7 +2157,7 @@ let lbRR=0;
 let QCARD=null;   // 任務卡的畫面位置（tutGate 每 0.25 秒更新）
 function updLabels(){const W=innerWidth,Hh=innerHeight,over=cam.dist>110;
  for(const l of LB){let show=catOn[l.cat]&&!l.suppressed;if(show){if(l.cat==='rg')show=over;else{const d=Math.hypot(l.X-P.X,l.Y-P.Y);show=d<(over?Math.max(l.maxD,l.cat==='main'||l.cat==='lamp'||l.cat==='mark'?1600:0):l.maxD)}}
-  if(show){v3.set(l.X-600,l.y,550-l.Y).project(camera);show=v3.z<1&&Math.abs(v3.x)<1.1&&Math.abs(v3.y)<1.1;if(show&&l.cat!=='rg'&&!over){if(l.occ===undefined||(lbRR++%12)===0)l.occ=lbHidden(l);show=!l.occ}if(show){let lx=(v3.x+1)/2*W,ly=(1-v3.y)/2*Hh;if(l.cat==='quest'&&QCARD&&lx>QCARD.left-70&&lx<QCARD.right+70&&ly>QCARD.top-12&&ly<QCARD.bottom+20)ly=QCARD.bottom+22;l.d.style.left=lx+'px';l.d.style.top=ly+'px'}}   /* 12-18 T182：任務目標名牌落在任務卡底下時，移到卡片下緣（只移名牌，不動標記本身） */
+  if(show){v3.set(l.X-600,l.y,550-l.Y).project(camera);show=v3.z<1&&Math.abs(v3.x)<1.1&&Math.abs(v3.y)<1.1;if(show&&l.cat!=='rg'&&!over){if(l.occ===undefined||(lbRR++%12)===0)l.occ=lbHidden(l);show=!l.occ}if(show){let lx=(v3.x+1)/2*W,ly=(1-v3.y)/2*Hh;if(l.cat==='quest'&&QCARD&&lx>QCARD.left-70&&lx<QCARD.right+70&&ly>QCARD.top-12&&ly<QCARD.bottom+20)ly=QCARD.bottom+22;if(l.lx!==lx){l.lx=lx;l.d.style.left=lx+'px'}if(l.ly!==ly){l.ly=ly;l.d.style.top=ly+'px'}}}   /* 12-18 T182：任務目標名牌落在任務卡底下時，移到卡片下緣（只移名牌，不動標記本身） */
   const visible=!!show;if(l.shown!==visible){l.shown=visible;l.d.style.display=visible?'block':'none'}}}
 
 // ===================== 模型載入（玩家、生物、樹） =====================
@@ -1871,8 +2172,28 @@ function bounded(p,label){
  let timer;
  return Promise.race([p,new Promise((_,reject)=>{timer=setTimeout(()=>reject(new Error(label+' 載入逾時')),60000)})]).finally(()=>clearTimeout(timer))
 }
+let gateSerial=0;
 const LFLY=new Set();window.__gate=()=>({LN,LQ:LQ.length,fly:[...LFLY]});
-function gate(fn,lab){return new Promise((ok,no)=>{const run=()=>{LN++;LFLY.add(lab);let p;try{p=Promise.resolve(fn())}catch(e){p=Promise.reject(e)}bounded(p,lab).then(ok,no).finally(()=>{LN--;LFLY.delete(lab);if(LQ.length)LQ.shift()()})};LN<LMAX?run():/SW\d|hero/.test(lab||'')?LQ.unshift(run):LQ.push(run)})}
+// 創角操作時只派三個背景工作。換裝、髮型等互動請求仍可用其餘連線。
+function pumpModels(){
+ const limit=streamStarted&&CCM&&!CCM.go&&!arrivalWaiting?3:LMAX
+ while(LQ.length&&LN<limit)LQ.shift()()
+}
+function gate(fn,lab){
+ gateSerial++
+ return new Promise((ok,no)=>{
+  const run=()=>{
+   LN++;LFLY.add(lab)
+   let p
+   try{p=Promise.resolve(fn())}catch(e){p=Promise.reject(e)}
+   bounded(p,lab).then(ok,no).finally(()=>{LN--;LFLY.delete(lab);pumpModels()})
+  }
+  // 野獸依物種循序解析，近景每款有多個相依檔。別讓每一步都排到遠景之後。
+  // 中檔仍使用三款近景民居，清單回來時植被已入列，民居應先於那些背景工作。
+  if(/^m\/hq\//.test(lab)&&QN==='mid'||/SW\d|hero|^g\/(boar|wolf|lynx|deer|croc)\.|^m\/hqx\//.test(lab||''))LQ.unshift(run);else LQ.push(run)
+  pumpModels()
+ })
+}
 // 模型只解析一次。低檔半尺寸、一般 JPEG、高檔 KTX2 依實際來源共用。
 let textureLevels=null;
 let detailAPI=null,detail=null;
@@ -1912,6 +2233,14 @@ function attachPlant(K){
   b.installed.add(level);
   const o=s1Geo(raw[level],b.X);detailAPI.fillMissingNormals(THREE,o.g);
   if(b.type)cvMat(o.m,b.type!=='sb');
+  // 只替共用 TA 的兩種闊葉樹保留原高模。獨立交疊屬性，共用原始頂點與貼圖。
+  if(K==='TA'&&level==='h'){
+   const mid={g:o.g,m:o.m.clone()};detailAPI.dissolve(mid.m,true,true);
+   for(const t in S1T)if(S1T[t]===K&&s1M[t]){
+    const p=s1M[t].p=s1M[t].mk(mid,false,true)
+    p.geometry.setAttribute('detailMin',new THREE.InstancedBufferAttribute(new Float32Array(p.instanceMatrix.count),1).setUsage(THREE.DynamicDrawUsage))
+   }
+  }
   detailAPI.dissolve(o.m,true);
   if(b.type)cvM[b.type][level]=b.mk(o,'c',true);
   else for(const t in S1T)if(S1T[t]===K&&s1M[t])s1M[t][level]=s1M[t].mk(o,false,true)
@@ -1974,11 +2303,16 @@ function startHigh(){
   },e=>{houseModels.set(key,false);console.warn('民居回退',key,e.message)})
  }
  for(const h of houseSlots){
+  // 出生點周圍的三款住宅直接取最近級，遠景級與地標精模於交還控制後補。
+  if(firstTrip){
+   if(!h.landmark)requestHouse(h.name,h.name+(Q.hq?'n':''))
+   continue
+  }
   if(h.landmark&&!Q.hq)continue
   requestHouse(h.name,h.name)
   if(Q.hq)requestHouse(h.name,h.name+'n')
  }
- if(!Q.hq)return;
+ if(firstTrip||!Q.hq)return;
  // 同一款有多層幾何。只補失敗的層，已安裝的實例和貼圖仍可用。
  function part(name){
   const prev=plantParts.get(name)
@@ -2009,10 +2343,24 @@ function hqTrack(p,retry=false){
  const finish=failed=>{hqLoad.done++;if(failed)hqLoad.failed++;hqLoad.ready=hqLoad.done===hqLoad.total;hqNotify()};
  p.then(()=>finish(false),()=>finish(true));return p
 }
+// 備妥同款模型只算一次。解析和預抓可能先於距離判定，因此兩種順序都要登記。
+let firstFiles=new Set(),firstRefs=new Map()
+function requireEntry(n){
+ if(!firstFiles)return
+ const file='m/'+n+'.json'
+ firstFiles.add(file)
+ if(firstTrip)arrivalMeter?.include('m/'+n+'.bin')
+ for(const ref of firstRefs.get(file)||[])arrivalMeter?.include(ref)
+}
 let LOWTEX=null;
 async function parseLevel(file,input){
  const path=file.slice(0,file.lastIndexOf('/')+1);
- if(path!=='m/'&&path!=='m/hq/')return parseModel(input,path);
+ if(path!=='m/'&&path!=='m/hq/'){
+  if(firstTrip&&/^g\/npc_/.test(file)){
+   for(const b of [...(input.buffers||[]),...(input.images||[])])if(b.uri)arrivalMeter?.include(path+b.uri)
+  }
+  return parseModel(input,path)
+ }
  const [low]=await Promise.all([LOWTEX??=bounded(asset('m/low/index.json').then(r=>r.ok?r.json():{}),'低畫質索引').catch(()=>({})),prepareTextures()]);
  const shared=path==='m/'||/^m\/hq\/A21[ABC]\.json$/.test(file);
  const doc=typeof input==='string'?JSON.parse(input):input,q=shared?textureTier():'high',half=low[file];
@@ -2020,6 +2368,17 @@ async function parseLevel(file,input){
  for(const t of doc.textures||[])if(!t.name)t.name=doc.images?.[t.source]?.uri||'';
  const small=q==='low'&&half;
  const src=small?{...doc,images:doc.images.map((im,i)=>half[i]?{...im,uri:half[i]}:im)}:doc;
+ if(firstRefs&&arrivalMeter){
+  const refs=[]
+  for(const b of src.buffers||[])if(b.uri)refs.push(path+b.uri)
+  for(const {uri} of src.images||[])if(uri){
+   const url=(q==='high'&&packDoc?.url(path,uri))||path+uri
+   const key=url.split('?rc83=')[1]
+   refs.push(key?'m/ktx/'+key+'.ktx2':url)
+  }
+  firstRefs.set(file,refs)
+  if(firstFiles.has(file)||path==='m/hq/')for(const ref of refs)arrivalMeter.include(ref)
+ }
  let g,loaded=q;
  try{g=await parseModel(src,path,q==='high'&&packDoc)}
  catch(e){if(!small)throw e;g=await parseModel(doc,path);loaded='mid'}
@@ -2236,7 +2595,7 @@ const GEAR=window.RC_GEAR||(window.RC_GEAR={dmg:1,heavy:1,crit:0,act:1,dr:0});
 const HOT={r:0,t:0,brk:false};
 // 12-15 喝藥／進食是一個動作（照本體 game.js useItem＋drinkDone，Astra 審查 #100）：use 秒內站著不能出手，被打中、倒下就中斷、道具不扣；做完才扣道具、開始回復與冷卻（done 由背包給）
 const DRINK={t:0,u:0,frac:0,dur:0,brk:false,done:null};
-function drinkStop(msg){if(DRINK.u<=0)return;DRINK.u=0;DRINK.done=null;if(msg)toast(msg)}
+function drinkStop(msg){if(DRINK.u<=0)return;DRINK.u=0;DRINK.done=null;RCA?.stop?.('potion',.12);if(msg)toast(msg)}   /* 12-19 治療藥水聲改成開始喝就播，被打斷就收掉 */
 window.__heal=(frac,dur,brk,use,done)=>{if(CB.dead)return false;
  /* 12-16 晚 速效藥水（use＝0）：攻擊、閃避、挨打中也能喝，立刻生效 */ if(!(use>0)){if(done&&done()===false)return false;if(dur<=.1){CB.hp=Math.min(D.maxHp,CB.hp+D.maxHp*frac);dmgNum(headPos(2.3),'+'+Math.round(D.maxHp*frac),'heal');return true}HOT.r=D.maxHp*frac/dur;HOT.t=dur;HOT.brk=!!brk;return true}
  if(CB.dodge||CB.atk||CB.cast||CB.stun>0||CB.hurt||DRINK.u>0)return false;
@@ -2286,9 +2645,11 @@ const CB={mode:false,hp:D.maxHp,st:D.maxSt,mp:D.maxMp,atk:null,dodge:null,charge
 // ---------- 聲音（WebAudio 合成，不用音檔） ----------
 let ACX=null;const sfxOn=()=>!document.hidden&&(!document.getElementById('bSfx')||document.getElementById('bSfx').classList.contains('on'));
 function acx(){if(!ACX){try{ACX=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ACX&&!document.hidden&&ACX.state==='suspended')ACX.resume();return ACX}
+/* 12-18 製作人：用 Google 登入回到遊戲後沒有背景音樂，要手動關開音樂才有。音訊在沒有點擊過的頁面建立時會被瀏覽器暫停，之後每次點擊或按鍵都順手恢復（只恢復，不改音樂開關） */
+for(const ev of ['pointerdown','keydown'])addEventListener(ev,()=>{if(ACX&&!document.hidden&&ACX.state!=='running'&&ACX.state!=='closed')ACX.resume().catch(()=>{})},true);
 let NOISE=null;function noiseBuf(a){if(NOISE)return NOISE;const b=a.createBuffer(1,a.sampleRate*.6,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return NOISE=b}
 /* 12-16 真的錄音（萬獸原野音效庫，dev/game/audio.mjs）：對得到的就播錄音，沒有才用下面的合成音；區域音樂與戰鬥音樂也在那邊 */
-const SFX_EV={swing:'swing',swingH:'swing/strong',hit:'hit',slam:'ground-slam',armor:'block/weapon',hitL:'hit',hitH:'hit/strong',hurt:'hurt',dodge:'dodge/roll',perfect:'perfect',parry:'parry',block:'block/weapon',break:'break',growl:'growl',ding:'quest/found',down:'kill'};
+const SFX_EV={swing:'swing',swingH:'swing/strong',hit:'hit',slam:'heroSlam',fireBoom:'ground-slam',armor:'block/weapon',hitL:'hit',hitH:'hit/strong',hurt:'heroHit',dodge:'dodge/roll',roll:'heroRoll',perfect:'perfect',parry:'parry',block:'heroBlock',perfectDodge:'heroPerfect',break:'heroGuardBreak',growl:'growl',ding:'heroReady',down:'kill'};
 /* 12-16 高畫質模型背景下載進度（Astra T79 的 rc:hq-progress）：載入畫面還在就寫在進度訊息下方；進遊戲後在右下角小字顯示，下載完自動消失 */
 {const hq=document.createElement('div');hq.id='rcHQ';document.body.appendChild(hq);addEventListener('rc:hq-progress',e=>{const d=e.detail||{};if(!d.total)return;const t='高畫質模型 '+(d.done||0)+' / '+d.total+(d.failed?'（'+d.failed+' 個改用一般模型）':'');const L=document.getElementById('load'),m=document.getElementById('lmsg');
  if(L&&!L.classList.contains('out')&&m){let s=document.getElementById('lmsgHQ');if(!s){s=document.createElement('small');s.id='lmsgHQ';s.style.cssText='display:block;opacity:.8;font-size:12px;margin-top:4px';m.insertAdjacentElement('afterend',s)}s.textContent=t}   /* Astra 審 #145：#lmsg 會被 loadOut／msg 整段改寫，進度字放在它後面的獨立節點 */
@@ -2444,12 +2805,12 @@ function sfx(kind,vol=1,rate=1){if(!sfxOn())return;if(RCA&&RCA.ready&&SFX_EV[kin
  else if(kind==='hitH'){nz(.2,1100,300,.7,1,'lowpass');tone(.24,120,38,1);tone(.12,420,180,.25,'square')}
  else if(kind==='block'){tone(.28,1850,1700,.22,'triangle');tone(.22,2760,2600,.14);tone(.18,4100,3900,.08);nz(.05,5000,3000,3,.3)}
  else if(kind==='parry'){tone(.5,2200,2050,.3,'triangle');tone(.45,3300,3100,.18);tone(.4,1100,1000,.2);nz(.08,6000,3000,3,.45)}
- else if(kind==='dodge'){nz(.22,900,300,1.5,.35)}
+ else if(kind==='dodge'||kind==='roll'){nz(.22,900,300,1.5,.35)}
  else if(kind==='hurt'){nz(.14,900,300,.8,.8,'lowpass');tone(.16,220,90,.5,'sawtooth')}
  else if(kind==='growl'){nz(.5,220,140,4,.35,'bandpass');tone(.45,95,80,.18,'sawtooth')}
  else if(kind==='bite'){nz(.08,2500,900,2,.6);tone(.07,300,120,.3,'square')}
  else if(kind==='armor'){nz(.09,900,400,1.2,.7,'lowpass');tone(.1,260,180,.35,'square')}
- else if(kind==='perfect'){tone(.45,1320,1560,.22);tone(.4,1980,2340,.14,'sine',.05);nz(.25,3000,8000,2,.2,'highpass')}
+ else if(kind==='perfect'||kind==='perfectDodge'){tone(.45,1320,1560,.22);tone(.4,1980,2340,.14,'sine',.05);nz(.25,3000,8000,2,.2,'highpass')}
  else if(kind==='ding'){tone(.35,1760,1760,.22);tone(.3,2640,2640,.1)}
  else if(kind==='break'){tone(.3,180,60,.7,'sawtooth');nz(.25,1200,200,.7,.8,'lowpass')}
  else if(kind==='down'){tone(.6,90,40,.6);nz(.4,600,150,.7,.4,'lowpass')}}
@@ -2696,7 +3057,7 @@ const telMat=()=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,sid
 function makeTel(kind,len,wid){let g;if(kind==='rect'){g=new THREE.PlaneGeometry(wid,len,1,1);g.rotateX(Math.PI/2);g.translate(0,.06,len/2)}
  else{const seg=24,P=[],U=[],I=[];const a0=-wid/2*Math.PI/180,a1=wid/2*Math.PI/180;for(let r=0;r<=1;r++)for(let k=0;k<=seg;k++){const a=a0+(a1-a0)*k/seg,rr=r?len:.3;P.push(Math.sin(a)*rr,.06,Math.cos(a)*rr);U.push(k/seg,r)}
   for(let k=0;k<seg;k++){const a=k,b=k+1,c=seg+1+k,d=c+1;I.push(a,c,b,b,c,d)}g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I)}
- const m=new THREE.Mesh(g,telMat());m.renderOrder=3;m.visible=false;scene.add(m);return m}
+ const m=new THREE.Mesh(g,telMat());m.renderOrder=3;m.visible=false;m.userData.tel=1;scene.add(m);return m}
 // ---------- 傷害數字、血條 ----------
 // T68：數字節點與世界座標重用，先畫較早出現的字。新命中往兩側排，鏡頭移動時再避讓。
 const dmgLayer=document.createElement('div');dmgLayer.id='dmgL';document.body.appendChild(dmgLayer);
@@ -2817,6 +3178,9 @@ function stepAlerts(){
 // ---------- 地面範圍提示：line 長方形、cone 扇形、leap 落點圓 ----------
 // T41：只讀攻擊資料。方格貼合腳下行走面，著色器用公尺裁出判定邊界。
 // 直線兩側的斜紋是膠囊碰撞時才會觸發的外緣；白線跑滿表示前搖結束。
+// 12-19 拍片用：宣傳片鏡頭（__dbg.shot.clean）隱藏地面預警與鎖定環，玩家不會觸發
+function filmHide(){lockRing.visible=false;scene.traverse(o=>{if(o.userData.tel)o.visible=false})}
+window.__filmHide=filmHide
 function warningMesh(C,M){
  const line=M.shape==='line',cone=M.shape==='cone',r=(M.r||0)+(cone||M.shape==='circle'?C.body*.5:0)+.35;
  const width=line?M.w+0.7+2*C.body:2*r,depth=line?M.dash+C.body+.9:2*r;
@@ -2858,7 +3222,7 @@ function warningMesh(C,M){
  const mesh=new THREE.Mesh(g,mat);
  mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=3;
  mesh.userData.warn={pl:[],wk:[],range:Math.max(width,depth),next:-1,heading:0};
- scene.add(mesh);return mesh
+ mesh.userData.tel=1;scene.add(mesh);return mesh
 }
 function fitWarning(m,T,M){
  const c=m.cb,w=T.userData.warn,U=T.material.uniforms,leap=M.shape==='leap';
@@ -2889,7 +3253,7 @@ function makeTel2(shape,len,wid){let g;
  else if(shape==='leap'){const seg=40,P=[],U=[],I=[];for(let r=0;r<=1;r++)for(let k=0;k<=seg;k++){const a=k/seg*Math.PI*2,rr=r?len:.05;P.push(Math.sin(a)*rr,.06,Math.cos(a)*rr);U.push(k/seg,r)}
   for(let k=0;k<seg;k++){const a=k,b=k+1,c=seg+1+k,d=c+1;I.push(a,c,b,b,c,d)}g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I)}
  else return makeTel('arc',len,wid);
- const m=new THREE.Mesh(g,telMat());m.renderOrder=3;m.visible=false;scene.add(m);return m}
+ const m=new THREE.Mesh(g,telMat());m.renderOrder=3;m.visible=false;m.userData.tel=1;scene.add(m);return m}
 const WHIFF={rec:.3,skid:.75};
 // ---------- 敵人設定（照遊戲 MON.wolf、MOVES.wolf_*） ----------
 const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14,orbit:4.6,body:.92,   /* 12-14 body 照遊戲算法乘體型：MON.wolf.body .8 × size 1.15 */
@@ -2929,7 +3293,9 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
    上面表內數值維持 12-16 的版本，這裡一次乘上去；防禦＝主角打到牠的傷害 ÷1.25（見 mobDef）。
    灰狼 166→332、野豬 280→560、夜鉤猞 2072→4144、野鹿 80→160；傷害 25→31、23→29、86→108、9→11。 */
 const MOB_K={hp:2,def:1.25,atk:1.25};
-for(const k in MOBCB){const C=MOBCB[k];C.hp=Math.round(C.hp*MOB_K.hp);C.dmg=Math.round(C.dmg*MOB_K.atk);C.def=MOB_K.def}
+/* 12-18 18:40 製作人選 B：Lv1 打野豬要約 45 刀、被撞 5 下就倒，太難。野豬是中立、最早會打的生物，退回 12-16 的數值（生命 280、衝撞 23、沒有額外防禦），不套今天的倍率；灰狼、夜鉤猞維持 */
+const MOB_K_SKIP=new Set(['boar']);
+for(const k in MOBCB){const C=MOBCB[k];if(MOB_K_SKIP.has(k)){C.def=1;continue}C.hp=Math.round(C.hp*MOB_K.hp);C.dmg=Math.round(C.dmg*MOB_K.atk);C.def=MOB_K.def}
 const mobDef=c=>1/(c&&c.def||1);
 /* 12-18 製作人：加強灰狼群的聯合攻擊與出招頻率。
    原本一次只有一隻野獸拿到出手名額，要等牠整個收招完才換下一隻，再隔 0.5 秒。
@@ -3040,9 +3406,9 @@ function tryDodge(){/* 喝藥中可以閃避：先暫時放開（canAct 看 DRIN
  if(d===null){kind='back';dir=P.head+Math.PI}else if(!lockOk(CB.lock)){kind='roll';dir=d}
  else{const f=Math.atan2(CB.lock.X-P.X,CB.lock.Y-P.Y);P.head=f;const rel=ang(d-f),ar=Math.abs(rel);kind=ar>2.35?'back':ar<.8?'fwd':rel<0?'left':'right';dir=kind==='back'?f+Math.PI:d}
  G=kind==='back'?DODGES.back:kind==='roll'?DODGES.roll:Object.assign({},DODGES.step,{clip:{left:'Dodge_Left',right:'Dodge_Right',fwd:'Dodge_Forward'}[kind]});if(CB.st<G.cost*(D.stCost||1)*GEAR.act){if(dr)DRINK.u=dr;dmgNum(headPos(),'體力不足','warn');return}
- if(dr){DRINK.done=null;toast('閃避中斷了回復（道具沒有用掉）')}cancelBlade();CB.dodge={t:0,kind,dir,G};CB.atk=null;CB.visYaw=0;CB.hop=0;CB.queued=null;CB.charge=null;CB.guard=false;if(kind==='roll')P.head=dir;
+ if(dr){DRINK.done=null;RCA?.stop?.('potion',.12);toast('閃避中斷了回復（道具沒有用掉）')}cancelBlade();CB.dodge={t:0,kind,dir,G};CB.atk=null;CB.visYaw=0;CB.hop=0;CB.queued=null;CB.charge=null;CB.guard=false;if(kind==='roll')P.head=dir;
  CB.st-=G.cost*(D.stCost||1)*GEAR.act;CB.stDelay=.8;CB.dodgeI=G.iframe;CB.dashWin=0;CB.sprintT=0;CB.engagedT=Math.max(CB.engagedT,3);
- const cl=heroActs[G.clip];hPlay(G.clip,.05,cl?cl.getClip().duration/G.dur*(kind==='roll'?1:.85):1);sfx('dodge');
+ const cl=heroActs[G.clip];hPlay(G.clip,.05,cl?cl.getClip().duration/G.dur*(kind==='roll'?1:.85):1);sfx(kind==='roll'?'roll':'dodge');   /* 12-19 翻滾改用製作人 ElevenLabs 新音效；快閃、後跳仍是布料聲 */
  burst(hero.position.clone().add(new THREE.Vector3(0,.2,0)),kind==='roll'?12:7,0x8a7a55,2.2,.5,.6)}
 function endAttack(){const a=CB.atk;CB.atk=null;CB.visYaw=0;CB.hop=0;
  if(a.code<3){CB.combo=a.code+1;CB.lightN++;CB.comboT=COMBO_WIN}else{CB.combo=0;CB.lightN=0;CB.comboT=0}
@@ -3075,8 +3441,8 @@ function bindCombatControls(input){
  })
  input.onPress('lock',()=>{if(inCombat())lockToggle()})
  input.onPress('nextTarget',()=>{if(inCombat()&&CB.lock)lockNext()})
- // 12-16 晚 製作人：1～8 是「按鍵列」，放什麼由玩家自己決定（技能、回復道具、傳送卷軸）
- for(let i=0;i<8;i++)input.onPress('skill'+(i+1),()=>hbUse(i))
+ // 12-16 晚 製作人：1～8 是「快捷列」，放什麼由玩家自己決定（技能、回復道具、傳送卷軸）
+ for(let i=0;i<20;i++)input.onPress('skill'+(i+1),()=>hbUse(i))   // 12-20：上排 F1～F12 是 skill9～20（HB[8～19]）
  // 探索時若在蓄力開始前就拖曳鏡頭，取消待判定的點按。
  return ()=>{if(pending&&!inCombat()){clearTimeout(pending);pending=0}}
 }
@@ -3242,9 +3608,9 @@ function hurtHero(raw,m,heavy){if(CB.dead||window.RC_MODAL)return'none';CB.fight
  dmgNum(headPos(1.9),'-'+dmg,res==='blocked'?'blk':'hurt');cbLog(['hurt',res,dmg]);
  if(CB.hp<=0)heroDie();return res}
 function perfectDodge(m){CB.dodgeI=Math.max(CB.dodgeI,.12);CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+PERFECT.st);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.stats.perfect++;CB.hs=Math.max(CB.hs,PERFECT.slow);
- dmgNum(headPos(2.5),'完美閃避','pf');vignette(.7,'150,210,255');const p=hero.position.clone().add(new THREE.Vector3(0,.08,0));ringFx(p,3,0x9fdcff,true);burst(headPos(1.2),16,0x9fdcff,4,.4);sfx('perfect');CB.cwin=COUNTER.win;cbLog(['perfect'])}
+ dmgNum(headPos(2.5),'完美閃避','pf');vignette(.7,'150,210,255');const p=hero.position.clone().add(new THREE.Vector3(0,.08,0));ringFx(p,3,0x9fdcff,true);burst(headPos(1.2),16,0x9fdcff,4,.4);sfx('perfectDodge');RCA?.focus?.();CB.cwin=COUNTER.win;   /* 12-19 A3：心跳聲＋其他聲音短暫變悶 */cbLog(['perfect'])}
 function parry(m,bp){CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+12);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.iframe=.3;CB.stats.parry++;CB.hs=Math.max(CB.hs,.1);CB.shake=Math.max(CB.shake,.25*.12);
- dmgNum(headPos(2.5),'精準格擋','pf');vignette(.55,'255,225,150');punch(1.6);contactFX?.emit(bp,1.4,true,true,camera);if(skillFX)skillFX.feedback('parry',bp);else{ringFx(bp,3,0xffe9a8);burst(bp,22,0xffe9a8,7,.35);flash(bp,1.0,0xfff2c0,.14);}sfx('parry');
+ dmgNum(headPos(2.5),'精準格擋','pf');vignette(.55,'255,225,150');punch(1.6);contactFX?.emit(bp,1.4,true,true,camera);if(skillFX)skillFX.feedback('parry',bp);else{ringFx(bp,3,0xffe9a8);burst(bp,22,0xffe9a8,7,.35);flash(bp,1.0,0xfff2c0,.14);}sfx('block');sfx('perfectDodge');RCA?.focus?.();   /* 12-19 製作人：時機成功只用 A3 一種聲音 → 精準格擋＝格擋聲（A2）＋心跳（A3），不另做 A4 */
  feelHit(m,FEEL.parry,m.X-P.X,m.Y-P.Y,false);if(m.net?.follow)m.net.parry();else if(m.cb){mobStagger(m,m.cb.elite?.7:1.3)}CB.cwin=COUNTER.win;hPlay('Sword_BlockHit',.03,1,false);CB.blkT=.3;cbLog(['parry'])}
 const deathPose={lock:true,anim:true};
 const reviveBox=document.createElement('dialog');
@@ -3336,7 +3702,14 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,st:'roam',
  }
  m.cb.tel={};for(const k in C.moves){const M=C.moves[k];m.cb.tel[k]=!OLD_FX?warningMesh(C,M):M.shape==='line'?makeTel2('line',M.dash+C.body,M.w):M.shape==='leap'||M.shape==='circle'?makeTel2('leap',M.r+(M.shape==='circle'?C.body*.5:0)):makeTel('arc',M.r+C.body*.5,M.arc*2*180/Math.PI)}}
 // off：片段開頭的準備時間（動作實驗室烤的招式片段，預備是從 0.1–0.2 秒才開始），從那裡開始播才會跟招式時間對上
-function mobAnim(m,name,fd=.12,once=false,ts=1,off=0){const a=m.acts[name];if(!a){m.cb.anim=name;m.la={n:name,once,ts,off};return}   /* 12-15 舊播放器沒有這段（夜鉤猞只有 Meshy 片段）：仍記下 m.la，近景播放器照名字播 */for(const k in m.acts)if(m.acts[k]!==a&&(m.acts[k].isRunning()||m.cb.timid&&m.acts[k].paused&&m.acts[k].enabled))m.acts[k].fadeOut(fd);a.reset();a.time=off;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.timeScale=ts;a.fadeIn(fd).play();m.cb.anim=name;m.la={n:name,once,ts,off}}   /* 12-14 m.la：給灰狼新播放器知道現在該播哪個單次動作 */
+function mobAnim(m,name,fd=.12,once=false,ts=1,off=0){
+ // 主控交棒時，同一次啃咬可能從出手收到較早的前搖。近景骨架用 la 的物件身分判定重播。
+ // 相同世代、同一招且仍在出手或收招才沿用，不改同步計時、預警、命中或新一招的播放。
+ const bite=once&&name==='wolf_snap'&&m.net
+ if(bite&&bite.follow&&(m.cb.st==='strike'||m.cb.st==='recover')&&m.la?.n===name&&m.la.gen===bite.gen&&m.la.attack===bite.attack)return
+ const la={n:name,once,ts,off}
+ if(bite){la.gen=bite.gen;la.attack=bite.attack}
+ const a=m.acts[name];if(!a){m.cb.anim=name;m.la=la;return}   /* 12-15 舊播放器沒有這段（夜鉤猞只有 Meshy 片段）：仍記下 m.la，近景播放器照名字播 */for(const k in m.acts)if(m.acts[k]!==a&&(m.acts[k].isRunning()||m.cb.timid&&m.acts[k].paused&&m.acts[k].enabled))m.acts[k].fadeOut(fd);a.reset();a.time=off;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.timeScale=ts;a.fadeIn(fd).play();m.cb.anim=name;m.la=la}   /* 12-14 m.la：給灰狼新播放器知道現在該播哪個單次動作 */
 function hideTel(m){for(const k in m.cb.tel)m.cb.tel[k].visible=false}
 // 異地玩家各自有一輪出手機會，遠處的野獸不占用本機劇情戰的攻擊名額。
 function takePack(m,a){if(m.cb)m.cb.waitT=0;
@@ -3577,6 +3950,15 @@ function detour(m,A,d,dt){
   const waiting=d>=NAV_NEAR&&r?.job&&!r.flank&&!r.points.length
   if(!waiting)c.lockT+=dt
  }
+ // T197：側移路點即使中點可通，前半步也可能擦進玩家膠囊。已確認停滯且能用近招時，
+ // 不再讓受阻路線搶先返回。仍須通過原本的名額、冷卻、接觸面、朝向與預備動作。
+ if(c.lockT>.55&&c.cd<=0&&!c.force?.length&&c.moves.tiger_swipe&&
+    (c.aimKey==='tiger_swipe'||r?.flank&&r.escape&&c.capBlk)&&
+    Math.abs(ang(Math.atan2(A.X-x,A.Y-y)-m.head))<c.moves.tiger_swipe.arc+.12&&
+    d<=c.moves.tiger_swipe.max&&d>=c.moves.tiger_swipe.min&&!(c.mcd?.tiger_swipe>0)&&
+    contactClear(m,x,y,A.X,A.Y,d)){
+  c.route=null;c.jam=0;c.aimKey='tiger_swipe';return false
+ }
  if(r?.flank&&r.escape&&(r.job||r.i<r.points.length)&&Math.hypot(A.X-r.tx,A.Y-r.ty)<.35)
   return navFollow(m,A.X,A.Y,dt)
  if(r?.flank&&r.escape&&!r.job&&r.i===r.points.length){c.route=null;c.lockT=0}
@@ -3744,6 +4126,25 @@ function* navFlank(m,r){
  }
  // 狹道裡整段都無法轉身時，先保持原朝向沿路點挪出狹道。
  if(escape<0)escape=slide
+ // T197：長身體卡在斜縫，八方向鄰格可能全都不能走。沿身體長軸找能朝前預警的落腳點，
+ // 和回巢一樣逐步查地形；只交給 navMove 原速掃掠，不穿過玩家、岩壁或隔著障礙出招。
+ if(escape<0&&!r.orbit&&r.escape&&M.tiger_swipe&&dist<=reach){
+  const u=Math.sin(head),v=Math.cos(head)
+  const e=Math.sign((tx-sx)*v-(ty-sy)*u)*Number.EPSILON*(Math.abs(sx)+Math.abs(sy))
+  let z=navFloor[start],gap=capDistance(m,tx-sx,ty-sy,head)
+  for(let i=1;i<=60;i++){
+   if(i%8===0)yield
+   const x=sx-u*i*.05-v*e*i,y=sy-v*i*.05+u*e*i,d=Math.hypot(tx-x,ty-y)
+   const g=capDistance(m,tx-x,ty-y,head)
+   if(g<Math.min(0,gap)||d>reach||slopeAt(x,y)>=.75||waterAt(x,y)-gridH(x,y)>=.5||!mobFree(x,y,m,head,z+.05))break
+   const floor=mobSupport(x,y,m,z+.05)
+   if(floor-z>STEP)break
+   z=floor;gap=g
+   if(g>=0&&Math.abs(ang(Math.atan2(tx-x,ty-y)-head))<M.tiger_swipe.arc*.48&&contactClear(m,x,y,tx,ty,d)){
+    r.points.push(x,y);return true
+   }
+  }
+ }
  // 回巢時斜向窄縫可能容不下轉身或半格側移。沿身體原軸往巢區試探最多 3 m，實際移動仍逐步掃掠。
  if(escape<0&&r.orbit&&m.cb.returning){
   const u=Math.sin(head),v=Math.cos(head),sign=Math.sign((tx-sx)*u+(ty-sy)*v)
@@ -4010,11 +4411,20 @@ function aimMove(m,M,face,dt){
  if(M.shape==='cone'&&Math.abs(delta)>=M.arc*.5&&Math.abs(delta)-Math.abs(turn)<M.arc*.48&&
     tryAimTurn(m,m.head+delta-Math.sign(delta)*M.arc*.48)){m.v1=0;return true}
  if(M.shape==='circle'||M.shape==='cone'&&Math.abs(delta)<M.arc*.5){m.v1=0;return true}
+ // 牆角連轉向都受阻時，只有已在原爪擊預警扇形內的目標才可用當前朝向起手。
+ if(m.cb.lockT>.55&&M===m.cb.moves.tiger_swipe&&!m.cb.force?.length&&Math.abs(delta)<M.arc+.12){m.v1=0;return true}
  // 正後方若被灌木擋住，沿兩側試退。只走第一條通過身體與地形掃掠的路。
  const a=face+Math.PI,s=dt*2
  for(let i=0;i<=12;i++){
   const b=a+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/12
-  if(mobSweep(m,m.X+Math.sin(b)*s,m.Y+Math.cos(b)*s)>0)break
+  if(mobSweep(m,m.X+Math.sin(b)*s,m.Y+Math.cos(b)*s)>0){m.v1=0;locoAnim(m);return false}
+ }
+ // 貼牆時能走的方向可能只剩身體長軸。朝遠離玩家的一端滑行，另一端也必須通過原碰撞掃掠。
+ // 沿切線移動時朝外偏一點浮點誤差，避免相切被誤判成更深重疊。
+ if(M===m.cb.moves.tiger_swipe){
+  const x=Math.sin(m.head),y=Math.cos(m.head),a=Math.cos(delta)<0?s:-s
+  const e=Math.sign(delta)*Number.EPSILON*(Math.abs(m.X)+Math.abs(m.Y))
+  if(!mobSweep(m,m.X+x*a-y*e,m.Y+y*a+x*e))mobSweep(m,m.X-x*a-y*e,m.Y-y*a+x*e)
  }
  m.v1=0;locoAnim(m);return false
 }
@@ -4102,9 +4512,12 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;if(window.RC_MODAL&&c.agg&&
   c.rcP=(c.rcP+b*dt)*e;c.rcV=(c.rcV-18*b*dt)*e;
   if(c.rcP<.004)c.rcP=c.rcV=0
  }
+ // 換手等待第一份快照時，保留這一代已在多人房看過的模型。初到、重生或已離開視野仍照舊隱藏。
+ // 不把舊姿勢當作新的快照，命中、碰撞和獎勵仍只認原來的 seen。
+ if(m.net&&m.g?.visible&&(m.net.follow?m.net.seen:!m.net.solo()))m.net.drawGen=m.net.gen
  if(m.net?.follow){
   c.route=null;c.jam=0;m.bfOk=false;
-  if(!m.net.seen)m.g.visible=false;
+  if(!m.net.seen){if(m.net.drawGen!==m.net.gen)m.g.visible=false}
   else{m.net.view(m,dt);separateLocalHero(m)}
   return true
  }
@@ -4641,34 +5054,49 @@ function refreshSkillKeys(){
  if(skillButton){
   const ready=firstSkillReady()
   skillButton.classList.toggle('learnable',ready)
-  skillButton.title=ready?'可學第一招・'+skillOpenHint():'技能窗：學技能、把技能和道具拖到按鍵列'
+  skillButton.title=ready?'可學第一招・'+skillOpenHint():'技能窗：學技能、把技能和道具拖到快捷列'
  }
  for(const el of skBar.querySelectorAll('.pg small'))el.textContent=gameInput?.label('skills')||'K'   /* T137 P2：中央改放技能圖示，鍵名只在下方顯示一次 */
- let i=0
- for(const el of skBar.querySelectorAll('.sk b')){
-  i++;el.textContent=gameInput?gameInput.label('skill'+i):''
+ for(const el of skBar.querySelectorAll('.sk[data-i]>b')){
+  const i=+el.parentNode.dataset.i+1;el.textContent=gameInput?gameInput.label('skill'+i):''
   el.title=el.textContent
  }
 }
-// 只在重建按鍵列時解析 DOM。數量、段數與冷卻有變化才更新。
+// 只在重建快捷列時解析 DOM。數量、段數與冷卻有變化才更新。
 const hbCounts=[]
 let hbTier=null,hbLv=0,hbN=0
+// 12-20 製作人：快捷列看得到冷卻。技能和道具都是黑色扇形＋剩餘秒數；冷卻結束時金框亮一下。
+// 治療藥水、獸肉等共用一組冷卻（背包 potLeft），速效藥水自己一組（qLeft）；新一輪冷卻開始時記下總長算扇形比例。
+let hbPotT=0,hbPotPrev=0,hbQT=0,hbQPrev=0,hbTopN=0,hbTopV=''
+function hbMask(slot,left,tot){
+ if(slot.cd===left)return
+ const was=slot.cd>0;slot.cd=left
+ slot.mask.style.background=left>0?`conic-gradient(rgba(0,0,0,.65) ${Math.min(1,left/(tot||left))*360}deg,rgba(0,0,0,.12) 0)`:''
+ const sec=left>0?String(Math.ceil(left)):'';if(slot.sec!==sec){slot.sec=sec;slot.mask.textContent=sec}
+ if(was&&!(left>0)){slot.el.classList.remove('rdy');void slot.el.offsetWidth;slot.el.classList.add('rdy')}
+}
 function stepSkBar(){
  if(hbLv!==(GROW.lv||1)||hbN!==GROW.sk.length)hbRender()
  const I=hbInv()
- if(I)for(let i=0;i<hbCounts.length;i++){
-  const slot=hbCounts[i],n=I.count(slot.id)
-  if(n===slot.n)continue
-  slot.n=n;slot.em.textContent='×'+n;slot.el.classList.toggle('none',!n)
+ if(I){
+  const pl=I.potLeft?I.potLeft():0,ql=I.qLeft?I.qLeft():0,T=GROW.core&&GROW.core.ITEMS
+  if(pl>hbPotPrev+.5)hbPotT=pl;hbPotPrev=pl
+  if(ql>hbQPrev+.5)hbQT=ql;hbQPrev=ql
+  for(let i=0;i<hbCounts.length;i++){
+   const slot=hbCounts[i],n=I.count(slot.id),it=T&&T[slot.id]
+   if(n!==slot.n){slot.n=n;slot.em.textContent='×'+n;slot.el.classList.toggle('none',!n)}
+   if(slot.id==='qpot')hbMask(slot,ql,hbQT)
+   else if(it&&(it.heal||it.regen))hbMask(slot,pl,hbPotT)
+  }
  }
+ // 快捷列變成兩排：量出頂端離畫面底部多高，撿東西的訊息、互動提示照這個高度往上讓
+ if(++hbTopN%20===0){const r=skBar.getBoundingClientRect();if(r.height>0){const v=Math.round(innerHeight-r.top)+'px';if(v!==hbTopV){hbTopV=v;document.documentElement.style.setProperty('--skbar-top',v)}}}
  skBar.classList.toggle('on',!window.RC_DEV||inCombat())
  if(hbTier){const v=TIER_TX[tierOf('cleave')];if(hbTier.textContent!==v)hbTier.textContent=v}
  for(let i=0;i<skEls.length;i++){
   const slot=skEls[i],k=slot.k,S=SK[k],cd=CB.skCd[k]||0,t=tierOf(k)
   if(slot.t!==t){slot.t=t;slot.u.textContent=t>1?TIER_TX[t]:''}
-  if(slot.cd!==cd){
-   slot.cd=cd;slot.mask.style.background=cd>0?`conic-gradient(rgba(0,0,0,.65) ${cd/(castCooldown[k]||S.cd)*360}deg,transparent 0)`:''
-  }
+  hbMask(slot,cd,castCooldown[k]||S.cd)
   slot.el.classList.toggle('nomp',CB.mp<S.mp)
  }
 }
@@ -4704,7 +5132,7 @@ function stepProj(dt){for(let i=PROJ.length-1;i>=0;i--){const q=PROJ[i],S=q.S;q.
 function explode(x,y,h,S,T=1,magic=null){
  if(magic)magic.cast('fire',x-600,gridH(x,y),550-y,S.r);else{const p=E(x,y,h);flash(p,1.6+.3*T,0xffc070,.2);burst(p,T>=2?36:20,0xffa040,9,.45,2);ringFx(E(x,y,gridH(x,y)+.08),3,0xff9040,true);
  for(let k=0;k<(T>=2?6:3);k++)dust(p.clone(),1,.5,2.2,.9,0x3a2a20,2.5,.55);if(T>=3){rocks(x,y,10,4,4,.6);screenFlash(.3)}crack(x,y,Math.random()*6.28,.01,2.6,0xff8030,.6);}
- for(const m of cbEnemies())if(Math.hypot(m.X-x,m.Y-y)<S.r+bodyR(m))skillHit(m,S.dmg,{magic,kind:'fire',strong:1,G:FEEL.heavy});CB.shake=Math.max(CB.shake,.35*.12);sfx('slam',.75)}
+ for(const m of cbEnemies())if(Math.hypot(m.X-x,m.Y-y)<S.r+bodyR(m))skillHit(m,S.dmg,{magic,kind:'fire',strong:1,G:FEEL.heavy});CB.shake=Math.max(CB.shake,.35*.12);sfx('fireBoom',.75)}   /* 火球爆炸仍用原本的爆裂聲（重斬類換新後不適合火焰） */
 // 鐵壁的護盾、戰吼的氣焰
 const shieldM=new THREE.Mesh(new THREE.IcosahedronGeometry(1.15,2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{uO:{value:0},uC:{value:new THREE.Color(0xe8c25c)},uT:{value:0}},
  vertexShader:'varying vec3 vn,vp;void main(){vn=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);vp=-mv.xyz;gl_Position=projectionMatrix*mv;}',
@@ -4725,10 +5153,10 @@ function castB(c,dt){const S=c.S,id=c.id,t=c.t,T=c.T;const imp=HCLIP[S.clip]||S.
  else if(id==='fire'){proj('fire',P.X+fx*.7,P.Y+fy*.7,hh+.1,P.head,S,{T});sfx('swingH',.7)}
  else if(id==='missile'){const tg=CB.target&&CB.target.cb&&CB.target.cb.st!=='dead'?CB.target:nearest(S.range);for(let k=0;k<S.n;k++)later(k*S.gap,()=>{proj('missile',P.X+fx*.6,P.Y+fy*.6,hh+.2,P.head+(k-1)*.35,S,{tgt:tg,wob:k*2,T});sfx('swing',.5)})}
  else if(id==='heal'){CB.hp=Math.min(D.maxHp,CB.hp+S.heal);dmgNum(headPos(2.2),'+'+S.heal,'heal');if(magic)magic.cast(id,P.X-600,P.y,550-P.Y,S.r);else{ringFx(E(P.X,P.Y,gridH(P.X,P.Y)+.08),3,S.col,true);
-  for(let k=0;k<(T>=2?24:12);k++)later(k*.02,()=>gather(hero.position.clone().add(new THREE.Vector3(0,1.1,0)),2,S.col,1.6));for(let k=0;k<(T>=2?18:8);k++)later(k*.03,()=>burst(hero.position.clone().add(new THREE.Vector3((Math.random()-.5)*1.4,.1,(Math.random()-.5)*1.4)),1,0xbff8e8,1.5,.8,3));}rca('heal',1)||sfx('perfect',.8)}
+  for(let k=0;k<(T>=2?24:12);k++)later(k*.02,()=>gather(hero.position.clone().add(new THREE.Vector3(0,1.1,0)),2,S.col,1.6));for(let k=0;k<(T>=2?18:8);k++)later(k*.03,()=>burst(hero.position.clone().add(new THREE.Vector3((Math.random()-.5)*1.4,.1,(Math.random()-.5)*1.4)),1,0xbff8e8,1.5,.8,3));}rca('skillHeal',1)||sfx('perfect',.8)}   /* 12-19 A9：治癒之光換製作人 ElevenLabs 新音效（吃獸肉的回復聲另計，仍是 heal） */
  else if(id==='warcry'){CB.buff.warcry=S.dur;CB.buff.wcMul=S.mul;CB.buff.wcT=T;if(magic)magic.cast(id,P.X-600,P.y,550-P.Y,S.r);else{const g=E(P.X,P.Y,gridH(P.X,P.Y)+.1);ringFx(g,3,S.col,true);later(.08,()=>ringFx(g.clone(),3,0xffc080,true));if(T>=3)later(.16,()=>ringFx(g.clone(),3,0xff6040,true));
   dust(g.clone(),T>=2?8:4,.6,2.6,.8,0xc8a888,4)}
-  CB.shake=Math.max(CB.shake,.3*.12);punch(2);sfx('growl',1.2);sfx('down',.6)}
+  CB.shake=Math.max(CB.shake,.3*.12);punch(2);rca('heroWarcry')||(sfx('growl',1.2),sfx('down',.6))}   /* 12-19 D4：戰吼換新音效（原本借野獸低吼＋擊殺提示音） */
  else if(id==='blink'){const tg=CB.target&&CB.target.cb&&CB.target.cb.st!=='dead'&&Math.hypot(CB.target.X-P.X,CB.target.Y-P.Y)<S.range?CB.target:nearest(S.range);
   const ox=P.X,oy=P.Y,oh=P.y;if(!magic){dust(E(ox,oy,gridH(ox,oy)+.6),T>=2?6:3,.4,1.6,.6,0x4a3a6a,1.5,.7);burst(E(ox,oy,gridH(ox,oy)+.9),14,S.col,3,.35);}
   if(tg){const a=tg.head,bx=tg.X-Math.sin(a)*(bodyR(tg)+.9),by=tg.Y-Math.cos(a)*(bodyR(tg)+.9);teleport(bx,by);P.head=Math.atan2(tg.X-P.X,tg.Y-P.Y);CB.target=tg}
@@ -4737,25 +5165,25 @@ function castB(c,dt){const S=c.S,id=c.id,t=c.t,T=c.T;const imp=HCLIP[S.clip]||S.
    magic.blink(ox-600,oh,550-oy,P.X-600,P.y,550-P.Y)
   }else{crack(ox,oy,Math.atan2(P.X-ox,P.Y-oy),Math.hypot(P.X-ox,P.Y-oy),.3,S.col,.35);
   dust(E(P.X,P.Y,gridH(P.X,P.Y)+.6),T>=2?6:3,.4,1.6,.6,0x4a3a6a,1.5,.7);burst(headPos(1),16,S.col,3,.35);}sfx('perfect',.6)}}
-// ---------- 12-16 晚 製作人：技能列改成「按鍵列」＋技能窗（K）＋天賦球學技能 ----------
-// 按鍵列 8 格預設是空的；技能窗裡學會的技能、道具頁的回復道具與傳送卷軸都能拖上來（也可以先點一下再點格子）。
-// 格子內容存在 localStorage rc_hotbar_<角色編號>（雲端存檔會帶走 rc_ 開頭的鍵）。格子之間可拖曳交換，拖出按鍵列或右鍵清掉。
-const HB=[];const hbKey=()=>'rc_hotbar_'+(localStorage.getItem('rc_cid')||'0');let hbCid=null,hbPick=null,ITEMIC=null;
+// ---------- 12-16 晚 製作人：技能列改成「快捷列」＋技能窗（K）＋天賦球學技能 ----------
+// 快捷列 8 格預設是空的；技能窗裡學會的技能、道具頁的回復道具與傳送卷軸都能拖上來（也可以先點一下再點格子）。
+// 格子內容存在 localStorage rc_hotbar_<角色編號>（雲端存檔會帶走 rc_ 開頭的鍵）。格子之間可拖曳交換，拖出快捷列或右鍵清掉。
+const HB=[],HB_N=20;const hbKey=()=>'rc_hotbar_'+(localStorage.getItem('rc_cid')||'0');let hbCid=null,hbPick=null,ITEMIC=null;
 import('./dev/game/item_icons.mjs').then(m=>{ITEMIC=m.itemIcon;hbRender()}).catch(()=>{});
 const hbInv=()=>window.__inv&&window.__inv.INV;
 const hbItems=()=>{const I=hbInv(),T=GROW.core&&GROW.core.ITEMS;if(!I||!T)return[];return Object.keys(I.P.inv).filter(id=>I.P.inv[id]>0&&T[id]&&(T[id].heal||T[id].regen||T[id].tp))};
-function hbLoad(){hbCid=hbKey();HB.length=0;try{const j=JSON.parse(localStorage.getItem(hbCid)||'null');if(Array.isArray(j))for(const q of j.slice(0,8))HB.push(q&&(q.t==='sk'||q.t==='it')&&typeof q.id==='string'?{t:q.t,id:q.id}:null)}catch(e){}while(HB.length<8)HB.push(null)}
+function hbLoad(){hbCid=hbKey();HB.length=0;try{const j=JSON.parse(localStorage.getItem(hbCid)||'null');if(Array.isArray(j))for(const q of j.slice(0,HB_N))HB.push(q&&(q.t==='sk'||q.t==='it')&&typeof q.id==='string'?{t:q.t,id:q.id}:null)}catch(e){}while(HB.length<HB_N)HB.push(null)}   // 舊存檔只有 8 格：上排 12 格補空格，原本的配置不動
 function hbSave(){if(window.RCMP?.writable===false||hbCid!==hbKey())return;try{localStorage.setItem(hbCid,JSON.stringify(HB));window.__save?.now('hotbar')}catch(e){}}
 function hbFlash(i){const el=skBar.querySelector('.sk[data-i="'+i+'"]');if(!el)return;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2600)}
-/* 12-17 T119 A1／A12：目前真的能用的回復手段（按鍵列上已學會的治癒之光、背包裡的回復藥），提示只列這些 */
+/* 12-17 T119 A1／A12：目前真的能用的回復手段（快捷列上已學會的治癒之光、背包裡的回復藥），提示只列這些 */
 function firstSkillReady(){
  return !!GROW.core&&GROW.orb>0&&!GROW.sk.length&&Object.keys(SK_UNLOCK).some(id=>SK[id]&&skLvOk(id))
 }
-function firstSkillHint(){if(firstSkillReady()&&!CCMODE)toast('你有 '+GROW.orb+' 顆天賦球。'+skillOpenHint()+'，新技能會自動放入按鍵列的空格')}
-function skillOpenHint(){const key=gameInput?.label('skills')||'K';return key==='—'||'ontouchstart' in window?'點按鍵列的「技能」':'按 '+key+' 開啟技能窗'}
+function firstSkillHint(){if(firstSkillReady()&&!CCMODE)toast('你有 '+GROW.orb+' 顆天賦球。'+skillOpenHint()+'，新技能會自動放入快捷列的空格')}
+function skillOpenHint(){const key=gameInput?.label('skills')||'K';return key==='—'||'ontouchstart' in window?'點快捷列的「技能」':'按 '+key+' 開啟技能窗'}
 function healAdvice(){const out=[];const hi=HB.findIndex(q=>q&&q.t==='sk'&&q.id==='heal'&&!skLocked('heal'));
  const key=hi>=0?(gameInput?.label('skill'+(hi+1))||String(hi+1)):null;
- if(hi>=0&&!(CB.skCd.heal>0))out.push('魔力足夠時'+(key==='—'||'ontouchstart' in window?'點按鍵列第 '+(hi+1)+' 格':'按 '+key)+' 施放治癒之光');
+ if(hi>=0&&!(CB.skCd.heal>0))out.push('魔力足夠時'+(key==='—'||'ontouchstart' in window?'點'+hbWhere(hi):'按 '+key)+' 施放治癒之光');
  const I=hbInv(),id=I?.quickId(),use=gameInput?.label('heal')||'R';
  if(id&&(id==='qpot'||I.potLeft()<=0))out.push((use==='—'||'ontouchstart' in window?'開啟背包，':'按 '+use+' ')+(id==='meat'?'吃獸肉':id==='qpot'?'喝速效藥水':'喝治療藥水'));
  return out}
@@ -4769,7 +5197,7 @@ function prepAdvice(){const I=hbInv(),T=GROW.core&&GROW.core.ITEMS;if(!I||!T)ret
  if(g>=price)return'這一趟可能會遇上危險：你有 '+g+' 金，出發前到藥草屋向瑟琳買藥水（'+T[cheap].name+' '+price+' 金），也可以到鐵匠鋪找布洛克整備武器。';
  return'這一趟可能會遇上危險：你只有 '+g+' 金，藥草屋最便宜的'+(cheap?T[cheap].name:'藥水')+'要 '+price+' 金。可以先到梅朵原打幾隻野獸，把毛皮、獠牙賣給費瑞商會的卡斯帕，再去買藥。'}
 window.__prepAdvice=prepAdvice;
-function hbSet(i,q){if(i<0||i>7)return;for(let j=0;j<8;j++)if(j!==i&&q&&HB[j]&&HB[j].t===q.t&&HB[j].id===q.id)HB[j]=null;HB[i]=q;hbSave();hbRender()}
+function hbSet(i,q){if(i<0||i>=HB_N)return;for(let j=0;j<HB_N;j++)if(j!==i&&q&&HB[j]&&HB[j].t===q.t&&HB[j].id===q.id)HB[j]=null;HB[i]=q;hbSave();hbRender()}
 function hbIcon(q){if(!q)return '';if(q.t==='sk')return skIc(q.id);const T=GROW.core&&GROW.core.ITEMS;return ITEMIC&&T?`<s class="ic it">${ITEMIC(q.id,T[q.id])}</s>`:`<s class="ic it">${(T&&T[q.id]&&T[q.id].glyph)||'？'}</s>`}
 function hbName(q){if(!q)return '';if(q.t==='sk')return SK[q.id]?SK[q.id].name:'';const T=GROW.core&&GROW.core.ITEMS;return T&&T[q.id]?T[q.id].name:q.id}
 function hbUse(i){const q=HB[i];if(!q){dmgNum(headPos(),'這格是空的（'+skillOpenHint()+'，再把技能拖到這一格）','warn');return}
@@ -4780,21 +5208,28 @@ function hbUse(i){const q=HB[i];if(!q){dmgNum(headPos(),'這格是空的（'+ski
 function skPageSet(){hbRender()}   // 舊名字仍在讀檔、升級時呼叫
 addEventListener('rc:player',hbRender)
 addEventListener('storage',e=>{if(e.key==='rc_cid')hbRender()})
+// 12-20 製作人選樣板 A：上排 F1～F12 小格分三組（HB[8～19]），下排 1～8 照舊（HB[0～7]）
+const hbSlot=(q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
+  `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`
+function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
- skBar.innerHTML=HB.map((q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}"><b></b><span>${hbName(q)}</span></div>`:
-  `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`).join('')+
-  (window.RC_DEV?`<div class="sk tier"><em>段數</em><strong>${TIER_TX[tierOf('cleave')]}</strong></div>`:'')+`<div class="sk pg" title="技能窗：學技能、把技能和道具拖到按鍵列"><em>技能</em><strong aria-hidden="true">◈</strong><small></small></div>`;
+ skBar.innerHTML='<div class="hbTop">'+[0,1,2].map(g=>'<div class="grp">'+[0,1,2,3].map(j=>hbSlot(HB[8+g*4+j],8+g*4+j)).join('')+'</div>').join('')+(document.fullscreenEnabled?'<button class="hbFull" type="button" title="遊戲全螢幕：F1～F12 全部給遊戲用（Esc 退出）" aria-label="遊戲全螢幕">⛶</button>':'')+'</div><div class="hbMain">'+HB.slice(0,8).map(hbSlot).join('')+
+  (window.RC_DEV?`<div class="sk tier"><em>段數</em><strong>${TIER_TX[tierOf('cleave')]}</strong></div>`:'')+`<div class="sk pg" title="技能窗：學技能、把技能和道具拖到快捷列"><em>技能</em><strong aria-hidden="true">◈</strong><small></small></div></div>`;
  refreshSkillKeys();skEls.length=hbCounts.length=0;hbTier=skBar.querySelector('.tier strong');
  skBar.querySelectorAll('.sk[data-i]').forEach(e=>{const i=+e.dataset.i;
-  if(e.dataset.k)skEls.push({el:e,k:e.dataset.k,u:e.querySelector('u'),mask:e.querySelector('i'),cd:-1,t:0})
-  if(e.classList.contains('item'))hbCounts.push({el:e,id:HB[i].id,em:e.querySelector('em.n'),n:-1})
-  e.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();if(ev.button===2){hbSet(i,null);return}
+  if(e.dataset.k)skEls.push({el:e,k:e.dataset.k,u:e.querySelector('u'),mask:e.querySelector('i'),cd:-1,sec:'',t:0})
+  if(e.classList.contains('item'))hbCounts.push({el:e,id:HB[i].id,em:e.querySelector('em.n'),mask:e.querySelector('i'),n:-1,cd:-1,sec:''})
+  e.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();if(ev.pointerType==='mouse'&&window.__rcRefocusEat?.())return;if(ev.button===2){hbSet(i,null);return}
    if(hbPick){hbSet(i,hbPick);hbPick=null;skwRender();return}
    if(HB[i])hbDragStart(ev,HB[i],i);else hbUse(i)});
   e.addEventListener('contextmenu',ev=>ev.preventDefault())});
  const t=skBar.querySelector('.tier');if(t)t.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();const n=tierOf('cleave')%3+1;for(const k in SK)CB.skTier[k]=n});
- skBar.querySelector('.pg').addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();skwToggle()})}
-// 拖曳：按住超過 6 px 才算拖，放開時在格子上就放進去；從按鍵列拖出去就清掉；沒移動就當作按一下（施放／使用）
+ skBar.querySelector('.pg').addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();skwToggle()});
+ /* 12-20 製作人：一般視窗下 F1、F3、F6、F7、F10、F11、F12 會被瀏覽器搶走 → 上排旁邊放「全螢幕」鈕（全螢幕＋鍵盤鎖定後 F1～F12 全歸遊戲） */
+ const fb=skBar.querySelector('.hbFull');if(fb){fb.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation()});fb.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();window.__rcFull?.()})}}
+// 拖曳：按住超過 6 px 才算拖，放開時在格子上就放進去；從快捷列拖出去就清掉；沒移動就當作按一下（施放／使用）
+// 12-20 製作人：背包裡的回復道具、傳送卷軸也能直接拖到快捷列（背包面板呼叫 window.__hbDrag）
+window.__hbDrag=(ev,q)=>hbDragStart(ev,q,-2);
 let hbDrag=null;const hbGhost=document.createElement('div');hbGhost.id='hbGhost';hbGhost.hidden=true;document.body.appendChild(hbGhost);
 function hbDragStart(ev,q,from){
  if(hbDrag||ev.button!==0)return
@@ -4810,7 +5245,7 @@ function hbCancel(ev){
  hbDrag=null;hbGhost.hidden=true;document.body.classList.remove('hb-drag')
 }
 function hbUp(ev){const d=hbDrag;if(!d||ev.pointerId!==d.id)return;hbCancel();
- if(!d.on){if(d.from>=0)hbUse(d.from);else{hbPick=d.q;skwRender()}return}
+ if(!d.on){if(d.from>=0)hbUse(d.from);else if(d.from===-1){hbPick=d.q;skwRender()}return}   // -2＝從背包拖：沒拖動就交給背包自己的點選
  const el=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('#skBar .sk[data-i]');
  if(el){const i=+el.dataset.i;if(d.from>=0){const o=HB[i];HB[i]=d.q;HB[d.from]=o;hbSave();hbRender()}else{hbSet(i,d.q);hbPick=null;skwRender()}}
  else if(d.from>=0)hbSet(d.from,null)}
@@ -4838,15 +5273,15 @@ function skwDesc(k){const S=tiered(SK[k],tierOf(k));const a=[];const fx=SK_FX[k]
 function skwRender(){if(skw.hidden)return;const [title,list]=SKW_TABS[skwTab];
  const rows=list?list.filter(k=>SK[k]).map(k=>{const got=!skLocked(k),ok=skLvOk(k);
   return `<div class="row${got?' got':''}${hbPick&&hbPick.id===k?' pick':''}" data-k="${k}">${skIc(k)}<div class="tx"><b>${SK[k].name}</b><small>${k==='dash'?'衝到目標面前，命中目標時必定暴擊，並打斷牠的預備動作。沒有目標時向前短衝 3 m。':''}${skwDesc(k)}</small></div>`+
-  (got?`<span class="st">${(i=>i>=0?'在按鍵列第 '+(i+1)+' 格':'已學會・拖到按鍵列')(HB.findIndex(q=>q&&q.t==='sk'&&q.id===k))}</span>`:ok?`<button data-learn="${k}" ${GROW.orb>0?'':'disabled'}>學習（天賦球 ×1）</button>`:`<span class="st lock">Lv.${SK_UNLOCK[k]} 可學</span>`)+'</div>'}).join('')
-  :(hbItems().map(id=>{const q={t:'it',id};const I=hbInv();return `<div class="row got${hbPick&&hbPick.id===id?' pick':''}" data-it="${id}">${hbIcon(q)}<div class="tx"><b>${hbName(q)}　×${I?I.count(id):0}</b><small>${chEsc(GROW.core.ITEMS[id].desc||'')}</small></div><span class="st">拖到按鍵列</span></div>`}).join('')||'<p class="note">背包裡沒有可放入按鍵列的回復道具或傳送卷軸。</p>');
- skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div><div class="body">${rows}</div><p class="note">每升一級可獲得 1 顆天賦球。將技能或道具拖到按鍵列，或先點選再點格子。拖曳可交換位置，拖出按鍵列或按右鍵可清除。</p>`;
+  (got?`<span class="st">${(i=>i>=0?'在'+hbWhere(i):'已學會・拖到快捷列')(HB.findIndex(q=>q&&q.t==='sk'&&q.id===k))}</span>`:ok?`<button data-learn="${k}" ${GROW.orb>0?'':'disabled'}>學習（天賦球 ×1）</button>`:`<span class="st lock">Lv.${SK_UNLOCK[k]} 可學</span>`)+'</div>'}).join('')
+  :(hbItems().map(id=>{const q={t:'it',id};const I=hbInv();return `<div class="row got${hbPick&&hbPick.id===id?' pick':''}" data-it="${id}">${hbIcon(q)}<div class="tx"><b>${hbName(q)}　×${I?I.count(id):0}</b><small>${chEsc(GROW.core.ITEMS[id].desc||'')}</small></div><span class="st">拖到快捷列</span></div>`}).join('')||'<p class="note">背包裡沒有可放入快捷列的回復道具或傳送卷軸。</p>');
+ skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div><div class="body">${rows}</div><p class="note">每升一級可獲得 1 顆天賦球。將技能或道具拖到快捷列，或先點選再點格子。拖曳可交換位置，拖出快捷列或按右鍵可清除。</p>`;
  skw.querySelector('[data-x]').onclick=()=>skwToggle(false);
  skw.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{skwTab=+b.dataset.tab;skwRender()});
- skw.querySelectorAll('[data-learn]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const k=b.dataset.learn;if(GROW.orb<1||!skLvOk(k)||!skLocked(k))return;GROW.orb--;GROW.sk.push(k);growSave('learn');rca('talent');   /* 12-17 T119 A2：自動放進空格時直接說第幾格、按哪個鍵，格子閃一下；按鍵列滿了才教拖曳替換 */
+ skw.querySelectorAll('[data-learn]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const k=b.dataset.learn;if(GROW.orb<1||!skLvOk(k)||!skLocked(k))return;GROW.orb--;GROW.sk.push(k);growSave('learn');rca('talent');   /* 12-17 T119 A2：自動放進空格時直接說第幾格、按哪個鍵，格子閃一下；快捷列滿了才教拖曳替換 */
   const had=HB.findIndex(q=>q&&q.t==='sk'&&q.id===k),e=had>=0?had:HB.indexOf(null);if(had<0&&e>=0)hbSet(e,{t:'sk',id:k});else hbRender();skwRender();
-  if(e>=0){const key=gameInput?gameInput.label('skill'+(e+1)):String(e+1);toast('學會「'+SK[k].name+'」：已放在按鍵列第 '+(e+1)+' 格'+(key==='—'?'，請先設定這格的按鍵':'，按 '+key+' 施放'));hbFlash(e)}
-  else toast('學會「'+SK[k].name+'」：按鍵列已滿，把它拖到要替換的格子上')});
+  if(e>=0){const key=gameInput?gameInput.label('skill'+(e+1)):String(e+1);toast('學會「'+SK[k].name+'」：已放在'+hbWhere(e)+(key==='—'?'，請先設定這格的按鍵':'，按 '+key+' 施放'));hbFlash(e)}
+  else toast('學會「'+SK[k].name+'」：快捷列已滿，把它拖到要替換的格子上')});
  skw.querySelectorAll('.row.got').forEach(r=>r.addEventListener('pointerdown',ev=>{if(ev.target.closest('button'))return;ev.preventDefault();const q=r.dataset.k?{t:'sk',id:r.dataset.k}:{t:'it',id:r.dataset.it};hbDragStart(ev,q,-1)}))}
 addEventListener('rc:open-skills',e=>{e.preventDefault();skwToggle()});
 addEventListener('keydown',e=>{
@@ -4969,6 +5404,7 @@ function stepHud(){const fh=CL(CB.hp/D.maxHp,0,1),fs=CL(Math.max(0,CB.st)/D.maxS
  const t=CB.target;if(t&&t.cb&&t.cb.st!=='dead'&&Math.hypot(t.X-P.X,t.Y-P.Y)<25){tgE.style.display='block';tgN.textContent=t.cb.name+' Lv.'+t.cb.lv;tgI.style.width=(100*Math.max(0,t.cb.hp)/t.cb.max)+'%'}else tgE.style.display='none';
  hud.classList.toggle('on',!window.RC_DEV||inCombat()||CB.hp<D.maxHp||CB.st<D.maxSt)}
 // ===== COMBAT END =====
+trial?.apply(MOBCB)   // 正式倍率結算後、建立各隻野獸前才套用
 
 // 12-15 試玩版：夜鉤猞平常不出現，任務 04 事件呼叫 __demo.lynx(true, X, Y) 才出場（撲向觀測台）；lynx(false) 收回
 window.__demo=Object.assign(window.__demo||{},{lynx(on,X,Y){window.__lynxWant={on,X,Y};for(const m of MOBS){if(m.sp!=='lynx')continue;m.hide=!on;if(!on)continue;if(X!==undefined){let x=X,y=Y;   /* 12-16 製作人：出現太突然、從背後被打 → 玩家在附近時改成出現在鏡頭正前方 12～18 m，面向玩家 */
@@ -5209,6 +5645,25 @@ function streamSlot(t,put){
 }
 // 出生點 60 m 內首屏模型，依最近距離排序。變更擺設後由進場畫面測試核對。
 const ENTRY_NEAR=['A18P','A31','P32','P2','P5','P34','A21B','A18','P14','A21C','P13','A21A','S5','A16'];
+// 西門橋到郵局，兩側連同攤販與巡路 NPC 一起列入。只有新角色走這條路。
+function onMailRoute(x,y){
+ const [ax,ay]=HOME0,[,bx,by]=NPCS.find(n=>n[0]==='elaine');
+ const dx=bx-ax,dy=by-ay,t=Math.max(0,Math.min(1,((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy)));
+ return Math.hypot(x-ax-t*dx,y-ay-t*dy)<=21
+}
+function planMail(){
+ // 同名攤販同批載入，讓原有 NPCG 只解析一份，兩個市集各裝一個實例。
+ const routeNames=new Set(firstTrip?NPCS.filter(([,x,y])=>onMailRoute(x,y)).map(([n])=>n):[]);
+ const routeNPC=([n])=>routeNames.has(n);
+ if(firstTrip){
+  // 先登記確定會取的幾何。若等每個描述檔抵達才擴充分母，慢網會長時間停在 99%。
+  // include 僅記帳，與後續 parseLevel 的同名檔去重，不會另外下載。
+  for(const n of routeNames)arrivalMeter?.include('g/npc_'+n+'.bin')
+  for(const n of ['BR1n','BR1','BR1f'])requireEntry(n)
+  for(const n of ['TA','FR','SB','HT','FE'])for(const suffix of ['c','n','','f'])requireEntry(n+suffix)
+ }
+ return routeNPC
+}
 function siteDistance(s){
  let d=Infinity;for(const [x,y]of s.sites)d=Math.min(d,Math.hypot(x-P.X,y-P.Y));return d
 }
@@ -5223,24 +5678,25 @@ async function primeBuildings(){
  // 同一筆 mdl 承諾供正式放置使用，不提早換模。
  for(const {n} of near.sort((a,b)=>a.dist-b.dist))mdl(n).catch(()=>{})
 }
-async function streamBuildings(progress){
+async function streamBuildings(progress,requireModel=()=>{},route=null){
  const pending=[];
  for(const job of plans.values()){
   const t=await job.catch(()=>null);
   if(t?.stream)pending.push(t.stream)
  }
- const first=[],rear=[],later=[];
+ const first=[],later=[];
  for(const s of pending){
   s.dist=siteDistance(s);
   const primary=s.far?(s.other&&!s.other.useMid):(!s.other||s.useMid);
-  // 遠處小道具不擋進場。保留原有建築輪廓，碰撞與佔地已先建好。
-  const architecture=/^A/.test(s.n)&&(s.dist<=150||s.sites.some(([x,y])=>inPoly(REG[0].poly,x,y)));
-  const near=primary&&(s.dist<=80||architecture);
-  // 創角鏡頭朝梅朵原。只延後整款都在鏡頭後方、距出生點超過 80 m 的城內模型。
-  // 擺放、地基與碰撞已在 placeM 登記；讀檔或直接進場仍等原本的城鎮輪廓。
-  const behind=CCMODE&&near&&s.dist>80&&s.sites.every(([x,y])=>
-   (x-P.X)*Math.sin(YAWOUT)+(y-P.Y)*Math.cos(YAWOUT)<-30);
-  (behind?rear:near?first:later).push(s)
+  // 先保住鏡頭周圍。前方建築取到城牆，背後遠景與整張地圖的其他擺設依距離補。
+  const near=s.dist<=60||s.sites.some(([x,y])=>{
+   const dx=x-P.X,dy=y-P.Y,d=Math.hypot(dx,dy)
+   if(d>(/^A/.test(s.n)?150:80))return false
+   const front=a=>dx*Math.sin(a)+dy*Math.cos(a)>=d*.45
+   return front(CCMODE?YAWQ:cam.yaw)||CCMODE&&front(YAWOUT)
+  })
+  if(primary&&(near||route&&s.sites.some(([x,y])=>route(x,y)))){first.push(s);requireModel(s.n)}
+  else later.push(s)
  }
  const install=async s=>{
   try{s.tpl=await mdl(s.n);for(const swap of s.slots)swap()}
@@ -5250,8 +5706,6 @@ async function streamBuildings(progress){
  first.sort((a,b)=>a.dist-b.dist);
  let done=0;progress(0,first.length);
  await Promise.all(first.map(async s=>{await install(s);progress(++done,first.length)}));
- // 近景一齊就開始補背後的城鎮，與首幀準備重疊，排在額外高模之前。仍經六路 gate。
- const town=Promise.all(rear.sort((a,b)=>a.dist-b.dist).map(install));
  // 每次只取兩件，讓近景、NPC 和生物也能使用 gate。玩家移動或讀回存檔位置後重算距離。
  return async()=>{
   async function next(){
@@ -5261,7 +5715,7 @@ async function streamBuildings(progress){
     await install(later.splice(k,1)[0])
    }
   }
-  await Promise.all([town,next(),next()]);plans.clear();headers.clear()
+  await Promise.all([next(),next()]);plans.clear();headers.clear()
  }
 }
 let entryModels=null;
@@ -5419,6 +5873,7 @@ function trimNear(){
 }
 function nearOrder(a,b){return a.rank-b.rank}
 function requestNear(z,spawn){
+ if(spawn)requireEntry(z.n)
  z.st=1;lazyBusy++;
  const task=mdl(z.n).then(t=>{
   z.warm=[];z.bytes=nearBytes(t,z.warm);z.tpl=t;
@@ -5438,7 +5893,7 @@ function warmNear(){
  const tex=warming.pop();
  try{art?.warmTexture?.(tex);renderer.initTexture(tex)}catch(e){console.warn('近模貼圖改由首次繪製載入',e.message)}
 }
-function updLazy(dt,spawn=false){
+function updLazy(dt,spawn=false,entry=false){
  lazyT-=dt;if(lazyT>0)return;lazyT=.2;camera.getWorldPosition(camW);
  const cX=spawn?P.X:camW.x+600,cY=spawn?P.Y:550-camW.z;
  const fx=Math.sin(cam.yaw),fy=Math.cos(cam.yaw),lead=Q.hq?54:QN==='mid'?40:30;
@@ -5449,6 +5904,8 @@ function updLazy(dt,spawn=false){
   let dm=Infinity,rank=Infinity,highMargin=Infinity;
   for(const sl of z.slots){
    const dx=sl.X-cX,dy=sl.Y-cY,r=Math.hypot(dx,dy,(spawn?P.y:camW.y)-sl.y);
+   // 新手先取西門橋頭 35 m 內的貼身擺飾。其餘已有同位置的基底，正常預取不改距離。
+   if(entry&&r>35)continue;
    const d=r-nearDist(QN==='low'?z.d:sl.d);
    dm=Math.min(dm,d);
    // 高檔預取 54 m，朝前再加 20 m。同一鏡位再切高仍會用到，避免低檔逐出後重解碼。
@@ -5462,7 +5919,8 @@ function updLazy(dt,spawn=false){
    }
   }
   if(z.st===0){
-   if((spawn?dm:rank)<lead&&!(z.retry>performance.now())){z.rank=rank;z.margin=dm;lazyQueue.push(z)}
+   // 鏡頭距主角 7 m，另留高度與轉場餘量。途中 30～54 m 的預讀不阻擋揭幕。
+   if((spawn?dm<=9:rank<lead)&&!(z.retry>performance.now())){z.rank=rank;z.margin=dm;lazyQueue.push(z)}
   }else if(dm>(Q.hq?100:90)&&highMargin>=74){
    if(!lazyCold.has(z)){lazyCold.add(z);lazyBytes+=z.bytes}
   }else if(lazyCold.delete(z))lazyBytes-=z.bytes
@@ -6310,14 +6768,27 @@ function stepWalkers(dt){for(const w of WALKERS){if(Math.hypot(w.X-P.X,w.Y-P.Y)>
   if(w.v>.12){wPlay(w,'Walking_A');w.acts.Walking_A.timeScale=w.v/1.0}else wPlay(w,'Idle');
   w.y=walkTop(w.X,w.Y,w.y+.5);w.g.position.copy(E(w.X,w.Y,w.y));w.g.rotation.y=w.rot;w.m.X=w.X;w.m.Y=w.Y;if(w.lab){w.lab.X=w.X;w.lab.Y=w.Y;w.lab.y=w.y+w.lift}}}
 let NPCC=null;   // 12-13：NPC 動作合成一個檔（c/npc_all.json）
-async function loadNPCs(){
+// r128 的蒙皮不會自動更新包圍球。以角色腳底上方 1.1 m 為中心，
+// 同時涵蓋走路、擺手與轉身。主鏡頭和陰影相機各自剔除，不停掉畫外巡邏。
+function npcBounds(g){
+ g.updateWorldMatrix(true,true);
+ const inv=new THREE.Matrix4(),center=new THREE.Vector3(0,1.1,0).applyMatrix4(g.matrixWorld);
+ g.traverse(o=>{
+  if(!o.isSkinnedMesh)return;
+  for(let p=o.parent;p&&p!==g;p=p.parent)if(p.isBone)return;
+  inv.copy(o.matrixWorld).invert();
+  o.geometry.boundingSphere=new THREE.Sphere(center.clone().applyMatrix4(inv),3*inv.getMaxScaleOnAxis());
+  o.frustumCulled=true
+ })
+}
+async function loadNPCs(group=NPCS){
  // 只排序請求副本，互動優先序與兩處攤販共用的模型不變。
  const NPCG={},dist=([,x,y])=>Math.hypot(x-P.X,y-P.Y);
- const order=NPCS.slice().sort((a,b)=>dist(a)-dist(b));
+ const order=group.slice().sort((a,b)=>(firstTrip&&(Number(b[0]==='elaine')-Number(a[0]==='elaine')))||dist(a)-dist(b));
  await Promise.all(order.map(async([n,X,Y,rot,t])=>{try{const[gl,cj]=await (NPCG[n]||(NPCG[n]=Promise.all([loadGLB('g/npc_'+n+'.json'),(NPCC||(NPCC=loadJSON('c/npc_all.json'))).then(a=>a[n])])));const root=gl.used?THREE.SkeletonUtils.clone(gl.scene):(gl.used=1,gl.scene);const top={elaine:1.84,lumi:1.65,gavin:1.87,kyle:1.7,maud:1.5,bort:1.564,brock:2.244,mira:1.615,sid:2.125,odette:1.53,edmund:1.87,caspar:1.785,oren:1.785,selene:1.7,fishv:1.62,ropev:1.6,vegv:1.87}[n]||1.8;
   /* 12-15 NPC 貼圖改當線性（同建築、模組模型）：原本 glTF 標成 sRGB、地圖是線性輸出，顏色被多壓一次 gamma，深色衣服的奧倫在碼頭變成一團黑 */
   root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;for(const m of[].concat(o.material))for(const t of[m.map,m.emissiveMap])if(t&&t.encoding!==THREE.LinearEncoding){t.encoding=THREE.LinearEncoding;t.needsUpdate=true;m.needsUpdate=true}}});const g=new THREE.Group();g.add(root);const y=walkTop(X,Y,999);
-  skipBareBones(root);g.position.copy(E(X,Y,y));g.rotation.y=rot;scene.add(g);const mx=new THREE.AnimationMixer(root);const aI=mx.clipAction(THREE.AnimationClip.parse(cj.Idle));aI.play();mx.update(Math.random()*3);const m={mx,g,X,Y};{let a=null,b=null;root.traverse(o=>{if(o.isSkinnedMesh){if(o.name==='Mesh_0_far')b=o;else if(!a)a=o}});if(a&&b){m.lod=[a,b];b.visible=false}}NPCMIX.push(m);
+  skipBareBones(root);g.position.copy(E(X,Y,y));g.rotation.y=rot;scene.add(g);const mx=new THREE.AnimationMixer(root);const aI=mx.clipAction(THREE.AnimationClip.parse(cj.Idle));aI.play();mx.update(Math.random()*3);npcBounds(g);const m={mx,g,X,Y};{let a=null,b=null;root.traverse(o=>{if(o.isSkinnedMesh){if(o.name==='Mesh_0_far')b=o;else if(!a)a=o}});if(a&&b){m.lod=[a,b];b.visible=false}}NPCMIX.push(m);
   const R=NPC_ROUTES[n];if(R&&cj.Walking_A){addLabel(X,Y,t,'bld','#9fd3ff',45,Math.max(2.3,top+.55));const w={n,g,mx,m,R,acts:{Idle:aI,Walking_A:mx.clipAction(THREE.AnimationClip.parse(cj.Walking_A))},cur:'Idle',X,Y,y,rot,i:0,st:'wait',t:2+Math.random()*4,v:0,lab:LB[LB.length-1],lift:Math.max(2.3,top+.55)};WALKERS.push(w)}
   else{colCircle(X,Y,.45,y+1.8);addLabel(X,Y,t,'bld','#9fd3ff',45,Math.max(2.3,top+.55))}}catch(e){console.log('npc fail',n,e.message)}}))}
 const isSw=n=>n==='Swim_Idle'||n==='Swim_Forward';
@@ -6360,7 +6831,11 @@ async function setupControls(){
   return true
  }
  const clearDrag=()=>{drag=null;jv.x=jv.y=0;knob.style.transform=''}
- const menu=settingsUI({modelStatus:()=>({failed:missingModels(),busy:!hqLoad.ready}),retryModels:()=>{
+ const menu=settingsUI({reportData:()=>({
+  version:reportVersion,tier:QN,auto:qualityChoice()==='auto',guard:guard?.status(),
+  zone:regionAt(P.X,P.Y).n,x:P.X,y:P.Y,quest:QST?.view(),gl:renderer.getContext(),
+  online:window.RCMP?.online,connected:window.RCMP?.connected,errors:rcIssues
+ }),modelStatus:()=>({failed:missingModels(),busy:!hqLoad.ready}),retryModels:()=>{
   startHigh();premiumQuality(true);hqNotify()
  },onPanel:panelSound,qualityInfo:()=>{const nm={extreme:'極限',ultra:'超高',high:'高',mid:'中',low:'低'},d=n=>nm[n]+'　草地 '+(n==='high'?54:QUAL[n].grass)+' m、植被 '+QUAL[n].cover+' m、樹影約 '+(QUAL[n].treeShadow||(n==='high'?HIGH_TREE_SHADOW:QUAL[n].near))+' m';return '目前生效：'+nm[QN]+(qualityChoice()==='auto'?'（自動依裝置選擇）':'')+'。切換立即生效，不用重新載入。\n'+['extreme','ultra','high','mid','low'].map(d).join('\n')+'\n卡頓時降一級：遠處的草、植被和樹影會減少，畫面較空，但更順。'},account,quality:qualityChoice,setQuality:setQual,clearDrag,refresh(){
   refreshSkillKeys()
@@ -6368,6 +6843,8 @@ async function setupControls(){
   const k=input.label
   document.getElementById('help').textContent=[k('forward'),k('left'),k('back'),k('right'),'移動　',k('sprint'),'衝刺　',k('jump'),'跳躍　',k('dodge'),'閃避　',k('interact'),'互動　',k('attack'),'攻擊／按住蓄力　',k('guard'),'格擋　',k('map'),'大地圖　',k('party'),'隊伍　','中鍵＋左鍵','自由視角　',k('menu'),'選單與說明'].join(' ')
  }})
+ reportFrame=menu.frame
+ frameModule?.then(m=>{if(m)guard=m.create(renderer,sun,QUAL,QN,m.probe)})
  // 接手的面板在 window 監聽並 preventDefault，未接手時維持現有介面。
  function panel(id,fallback){
   input.onPress(id,()=>{
@@ -6429,7 +6906,7 @@ if('ontouchstart' in window){
 document.getElementById('tJump').onclick=()=>jump();
 {const tb=(id,dn,up)=>{const b=document.getElementById(id);b.addEventListener('touchstart',e=>{e.preventDefault();dn()},{passive:false});if(up)for(const type of ['touchend','touchcancel'])b.addEventListener(type,e=>{e.preventDefault();up()},{passive:false})};
  tb('tAtk',()=>cbPress('atk'));tb('tLck',()=>lockToggle());tb('tHvy',()=>cbPress('heavy'),()=>cbPress('heavyUp'));tb('tDge',()=>cbPress('dodge'));tb('tBlk',()=>cbPress('block'),()=>cbPress('unblock'))}document.getElementById('tUse').onclick=()=>useE();
-function jump(){if(CB.atk||CB.cast||CB.dodge||CB.charge||CB.guard||CB.hurt||CB.stun>0||CB.dead)return;if(P.onG&&!P.climb&&!P.swim){const jc=JUMP_ST*(D.stCost||1);if(CB.st<jc){dmgNum(headPos(),'體力不足','warn');return}CB.st-=jc;if(CB.st<=0)CB.tired=true;CB.stDelay=Math.max(CB.stDelay,.8);   /* 12-16 製作人：跳躍要耗體力 */P.vy=JV0;P.onG=false;if(heroActs.MH_JUMP_START){JMP={st:'air',a:0,t:0};jumpPose(0)}else heroPlay('Jump_Full_Short',1.3)}}
+function jump(){if(CB.atk||CB.cast||CB.dodge||CB.charge||CB.guard||CB.hurt||CB.stun>0||CB.dead)return;if(P.onG&&!P.climb&&!P.swim){const jc=JUMP_ST*(D.stCost||1);if(CB.st<jc){dmgNum(headPos(),'體力不足','warn');return}CB.st-=jc;if(CB.st<=0)CB.tired=true;CB.stDelay=Math.max(CB.stDelay,.8);   /* 12-16 製作人：跳躍要耗體力 */P.vy=JV0;P.onG=false;rca('heroJump');   /* 12-19 B1 起跳聲（原本沒有） */if(heroActs.MH_JUMP_START){JMP={st:'air',a:0,t:0};jumpPose(0)}else heroPlay('Jump_Full_Short',1.3)}}
 // 12-14 主角 Meshy 跳躍（Astra T10 map/dev/out/hero_jump_plan.json）：高度交給遊戲物理，片段時間由上升進度、預估剩餘滯空時間與落地計時決定（原片 30 fps 格號 F）
 const JV0=6.2,JG=24;let JMP=null;
 function jumpHold(n,F,f0){hHold(n,(F-f0)/30,.06)}
@@ -6672,7 +7149,7 @@ function step(dt){
  if(P.swim&&!wasSw)splash(P.X,P.Y,ws2,Math.min(1,.35+Math.max(0,-P.vy)/8));
  wadeFx(dt,P.swim,dep2,ws2,v);
  if(P.swim){P.y=Math.max(g,L(P.y,ws2-SW_D,Math.min(1,dt*6)));P.vy=0;P.onG=true}
- else{P.vy-=24*dt;{const ny=P.y+P.vy*dt;if(P.vy>0&&treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y))P.vy=0;else P.y=ny}if(P.y<=g){P.y=g;P.vy=0;P.onG=true}else if(P.y>g+.05&&P.vy<0&&P.y-g<.35&&P.onG){P.y=g;P.vy=0}else if(P.y>g+.35)P.onG=false;
+ else{P.vy-=24*dt;{const ny=P.y+P.vy*dt;if(P.vy>0&&treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y))P.vy=0;else P.y=ny}if(P.y<=g){const fall=P.onG?0:-P.vy;P.y=g;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.05&&P.vy<0&&P.y-g<.35&&P.onG){P.y=g;P.vy=0}else if(P.y>g+.35)P.onG=false;
   const onWalk=g>gridH(P.X,P.Y)+.05;if(P.onG&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){const e=1.5;const gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e);const gl=Math.hypot(gx,gy)||1;const nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5;if(!blocked(nx,ny,P.y)){P.X=nx;P.Y=ny}stTxt='太陡，滑下來'}}
  if(first&&!TALKC.k&&!CB.lock&&!CB.atk&&!CB.cast&&!CB.dodge&&!P.climb&&!CB.dead)P.head=cam.yaw
  if(heroMix){if((cbs&&cbs.anim)||P.swim||P.climb)JMP=null;else if(JMP&&JMP.st==='land'&&(JMP.t>=.35||(v>.1&&JMP.t>.1)))JMP=null;   /* 落地 0.35 秒或 0.1 秒後開始移動就交回走跑待機 */
@@ -6713,6 +7190,8 @@ function step(dt){
  let cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=Math.max(tz+dist*sp,gridH(CL(cx,0,1200),CL(cy,0,1100))+.6);
  camera.position.copy(E(cx,cy,cz));camera.lookAt(E(tx,ty,tz));sky.position.copy(camera.position)}
  talkCam(dt);
+ // 12-18 拍片鏡頭：__dbg.shot={p:[X,Y,z],t:[X,Y,z],fov} 時鏡頭完全照設定走，不經過遊戲鏡頭的防穿牆與跟隨（宣傳片用，玩家不會觸發）
+ {const S=window.__dbg&&window.__dbg.shot;if(S){camera.position.copy(E(S.p[0],S.p[1],S.p[2]));camera.lookAt(E(S.t[0],S.t[1],S.t[2]));if(S.fov&&camera.fov!==S.fov){camera.fov=S.fov;camera.updateProjectionMatrix()}sky.position.copy(camera.position);if(S.clean&&window.__filmHide)window.__filmHide()}}
  // 過場鏡頭離開眼點才顯示全身，回到眼點前切回手臂。保留視角選項。
  if(first&&heroRoot){
   const full=(TALKC.k>0||CINE.t<CINE.dur)&&Math.hypot(camera.position.x-tx+600,camera.position.z+ty-550)>.72;
@@ -6811,7 +7290,7 @@ const MAPF='"Macondo","RC Map Hand","LXGW WenKai TC",serif';
 // 外部字型 CSS 不擋登入。若晚於本機字型才抵達，等 Macondo 可用再補畫已開過的大地圖。
 function refreshMapFont(){BEASTL=null;if(mmBig2)try{buildBigMap()}catch(e){}}
 try{
- const ff=new FontFace('RC Map Hand',"url(fonts/rc_maphand.woff2?v=59f7478c80)");
+ const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=59f7478c80')})`);
  document.fonts.add(ff);
  Promise.allSettled([ff.load(),document.fonts.load('20px Macondo')]).then(refreshMapFont);
  window.addEventListener('rc:fonts',()=>document.fonts.load('20px Macondo').then(refreshMapFont,()=>{}),{once:true})
@@ -6936,7 +7415,7 @@ function buildBigMap(){
  x.strokeStyle=ink(.9);x.lineWidth=2.6;x.strokeRect(8,8,W-16,H-16);x.lineWidth=.9;x.strokeRect(14,14,W-28,H-28);
  mmBig2=c}
 const mmEl=document.getElementById('mm');let mmBig=false;const MMR=110;   /* 圓形小地圖半徑＝主角周圍 110 m */
-function mmSize(big){mmBig=big;if(big&&!mmBig2)try{buildBigMap()}catch(e){console.log('big map fail',e.message)}const w=big?(mmBig2?1200:480):424,h=big?(mmBig2?1100:440):424;if(mmc.width!==w)mmc.width=w;if(mmc.height!==h)mmc.height=h;
+function mmSize(big){mmPaint.left=0;mmBig=big;if(big&&!mmBig2)try{buildBigMap()}catch(e){console.log('big map fail',e.message)}const w=big?(mmBig2?1200:480):424,h=big?(mmBig2?1100:440):424;if(mmc.width!==w)mmc.width=w;if(mmc.height!==h)mmc.height=h;
  // 改尺寸會重設畫布。小地圖的其他字型都在 save/restore 內，地名字型只需在此設定。
  if(!big)mx.font='700 40px '+MAPF
 }
@@ -7080,6 +7559,16 @@ function mmRift(x,y,s){mx.save();
  mx.strokeStyle='#fff6dc';mx.lineWidth=1.6*s;mx.beginPath();mx.moveTo(x+1*s,y-7*s);mx.lineTo(x-1.5*s,y-2*s);mx.lineTo(x+1.5*s,y+1*s);mx.lineTo(x-1*s,y+7*s);mx.stroke();
  mx.font='700 '+Math.round(22*s)+'px '+MAPF;mx.textAlign='center';mx.lineWidth=4*s;mx.strokeStyle='rgba(240,226,190,.92)';mx.fillStyle='#7a4a12';mx.strokeText('界門光縫',x,y+32*s);mx.fillText('界門光縫',x,y+32*s);mx.restore()}
 function mobOnMap(m){return !m.hide&&!m.dead&&!(m.cb&&(m.cb.st==='dead'||m.cb.hp<=0))}
+// 只對靜止的圓形小地圖限頻。大地圖、移動、轉向、任務切換、錢袋變更和縮放當幀更新。
+const mmPaint={left:0}
+function mmDue(dt){
+ const a=mmPaint,b=mmBagGet()
+ a.left-=dt
+ if(!oldMap188&&!mmBig&&dt>0&&a.left>1e-6&&a.x===P.X&&a.y===P.Y&&a.yaw===cam.yaw&&a.range===MMR&&
+    Object.is(a.qx,qMX)&&Object.is(a.qy,qMY)&&a.bag===b&&a.target===qMk)return false
+ a.x=P.X;a.y=P.Y;a.yaw=cam.yaw;a.range=MMR;a.qx=qMX;a.qy=qMY;a.bag=b;a.target=qMk;a.left=.1
+ return true
+}
 function drawMinimap(){
  if(mmBig&&mmBig2){mx.setTransform(1,0,0,1,0,0);mx.drawImage(mmBig2,0,0);
   mx.fillStyle='#8e2a1a';for(const m of MOBS){if(!mobOnMap(m))continue;const qx=m.X,qy=1100-m.Y;if(qx>MAPTB[0]&&qx<MAPTB[0]+MAPTB[2]&&qy>MAPTB[1]&&qy<MAPTB[1]+MAPTB[3]||MMLEG&&qx<mmLegendX+mmLegendW&&qy<mmLegendY+mmLegendH)continue;mx.beginPath();mx.arc(qx,qy,3,0,7);mx.fill()}   /* 標題框內不畫野獸紅點 */
@@ -7136,7 +7625,7 @@ function mmBag(x,y,s,b){
   mx.strokeText(t,dx,dy);mx.fillStyle='#5a2a08';mx.fillText(t,dx,dy)
  }
  mx.restore()}const NFACE_NONE=new Set();   /* 12-17 sid、oren 補拍完成（模型離玩家遠時隱藏，要暫時打開才拍得到） */
-const NFACE=new Image();let nfaceOk=false;NFACE.onload=()=>{nfaceOk=true};NFACE.src='ui/npc_faces.png?v=cd82221177';
+const NFACE=new Image();let nfaceOk=false;NFACE.onload=()=>{nfaceOk=true};NFACE.src=rcVersioned('ui/npc_faces.png?v=cd82221177');
 // 同名魚販仍各用固定座標，唯一的 NPC 才追蹤巡路位置。
 const mmCounts=new Map();
 for(const [id] of NPCS)mmCounts.set(id,(mmCounts.get(id)||0)+1);
@@ -7399,6 +7888,24 @@ function veinLump(r,sx,sy,sz,amp){const g=new THREE.IcosahedronGeometry(1,1),p=g
   VC_T.copy(VC_DARK).lerp(VC_ROCK,.55+.45*sh).lerp(VC_RUST,vein*.75);col[i*3]=VC_T.r;col[i*3+1]=VC_T.g;col[i*3+2]=VC_T.b;
   v.multiplyScalar(1+n*amp);p.setXYZ(i,v.x*sx,v.y*sy,v.z*sz)}
  g.setAttribute('color',new THREE.BufferAttribute(col,3));g.computeVertexNormals();const m=new THREE.Mesh(g,veinRock());m.castShadow=m.receiveShadow=true;return m}
+// 保留每一礦脈獨立的採集與重生縮放。只在建立時把同色礦粒烘進礦脈局部座標。
+function batchOre(ore){
+ const src=ore.children.slice();
+ ore.clear();
+ for(const mat of [ORE_RUST,ORE_IRON]){
+  const pieces=src.filter(m=>m.material===mat);
+  const pos=new Float32Array(pieces.length*8*3*3);
+  let offset=0;
+  for(const m of pieces){
+   m.updateMatrix();m.geometry.applyMatrix4(m.matrix);
+   const a=m.geometry.attributes.position.array;
+   pos.set(a,offset);offset+=a.length;m.geometry.dispose()
+  }
+  const g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.computeVertexNormals();
+  const mesh=new THREE.Mesh(g,mat);mesh.castShadow=true;ore.add(mesh)
+ }
+}
 function veinBuild(v,i){const R=veinRnd(9173+i*7919),g=gridH(v.X,v.Y),f=v.face,e=1.2;
  const drop=(gridH(v.X-Math.sin(f)*e,v.Y-Math.cos(f)*e)-gridH(v.X+Math.sin(f)*e,v.Y+Math.cos(f)*e))/(2*e);   // 朝溪心方向每公尺降多少
  const root=new THREE.Group();root.position.copy(E(v.X,v.Y,g-.22));root.rotation.y=Math.PI-f;
@@ -7409,6 +7916,7 @@ function veinBuild(v,i){const R=veinRnd(9173+i*7919),g=gridH(v.X,v.Y),f=v.face,e
  for(let k=0;k<12;k++){const d=new THREE.Vector3(R()*1.6-.8,.25+R()*.8,-.85+R()*1.15).normalize(),s=.14+R()*.12;   /* 礦粒長在頂面和崖頂那側，站在崖頂看得到 */
   const m=new THREE.Mesh(new THREE.OctahedronGeometry(1,0),k%3===2?ORE_IRON:ORE_RUST);m.scale.set(s,s*(1.2+R()*.6),s*.8);
   m.position.set(d.x*(1.4+s*.4),d.y*(.88+s*.4),d.z*(1.1+s*.4));/* 露出岩面一半 */m.rotation.set(R()*3,R()*3,R()*3);m.castShadow=true;ore.add(m)}
+ batchOre(ore);
  colBox(v.X,v.Y,0,.9,.9,g+.5);
  const o={v,root,ore,ready:true,grow:1,txt:'',near:false};VEINV.push(o);scene.add(root);return o}
 // 礦鎬（拿在手上時換掉劍模型；握點、方向和劍同一套：握把中心在原點、柄沿 +Y、鎬頭沿 ±Z＝揮砍方向）
@@ -7482,7 +7990,7 @@ function minePose(){if(!MN.on||MN.draw||!MINEM)return false;const n='1H_Melee_At
 let CLOAKW=null;
 async function cloakInit(){try{const M=await import('./dev/game/cloak_wear.mjs');// T171c 披肩姿勢修正，本機與遠端共用。
  const fit=new URLSearchParams(location.search).get('cloakFit')!=='0';
- CLOAKW=M.createCloakWear(THREE,'m/cloak_wolf.glb?v=d89e035b92',fit);window.__cloak=CLOAKW;
+ CLOAKW=M.createCloakWear(THREE,rcVersioned('m/cloak_wolf.glb?v=d89e035b92'),fit);window.__cloak=CLOAKW;
  if(fit&&!scene.userData.pre.includes(CLOAKW.render))scene.userData.pre.push(CLOAKW.render);
  setInterval(()=>{const S=CCH&&heroRoot&&heroRoot===CCH.root()&&CCH.api.S;if(!S)return;CLOAKW.apply(heroRoot,S.sex,window.__inv?.INV?.P.cloak==='cloak_wolf',CCH.api.C.hairId===14&&CCH.api.C.hairObj?.userData.sway?CCH.api.C.hairObj:null)},400)}catch(e){console.log('cloak init fail',e&&e.message)}}
 async function mineInit(cid){try{MINEM=await import('./dev/game/mining.mjs');BEASTL=null;MINE=MINEM.createMining({store:progressStore,key:MINEM.KEY+'_'+cid});MINEM.VEINS.forEach(veinBuild);
@@ -7589,10 +8097,10 @@ function lynxSync(){
 function qRestore(){sigSync(true);const v=QST.view();if(v.flags&&v.flags.obsBroken){const t=setInterval(()=>{if(window.__act1&&ACT1.obs){__act1.obsBroken(true);clearInterval(t)}},1000)}
  const m=v.marker;if(m&&m.on==='kill'){QLYNX=true;window.__demo.lynx(true,592,343)}lynxSync()}
 async function questInit(){try{
- const[{createQuestEngine},{mountQuestUI},data]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch('./dev/game/quests_act1.json?v=af9d63decc').then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()})]);
+ const[{createQuestEngine},{mountQuestUI},data]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch(rcVersioned('./dev/game/quests_act1.json?v=69f47b3ff5')).then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()})]);
  let cid=localStorage.getItem('rc_cid');if(!cid){cid=Math.random().toString(36).slice(2,10);try{localStorage.setItem('rc_cid',cid)}catch(e){}}
  // 正式地圖每 480 秒以低潮開始。若離線或背景分頁錯過整段低潮，下次同步時補解讀。
- QST=createQuestEngine(data,{nextLowAt:window.RC_DEV?null:()=>Math.ceil(Date.now()/480000)*480000,storage:progressStore,key:'rc_quest_act1_'+cid,onEvent:qEvent});
+ QST=createQuestEngine(data,{earlyPotions:trial?.pot2,nextLowAt:window.RC_DEV?null:()=>Math.ceil(Date.now()/480000)*480000,storage:progressStore,key:'rc_quest_act1_'+cid,onEvent:qEvent});
  QUI=mountQuestUI(QST,{reach:m=>m.on==='talk'||m.on==='interact'?qReach(m):null,tideEta:t=>{if(window.RC_DEV||t!=='low')return null;const u=(Date.now()/1000)%480;return u<120?0:480-u},journalCode:()=>gameInput?gameInput.label('journal'):'Q',journalKey:c=>gameInput?.action(c)==='journal',onModal(open){panelSound(open);window.RC_MODAL=open;window.RC_SAFE=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});   /* 開窗：清鍵盤、滑鼠拖曳與觸控搖桿 */
  lbBox.appendChild(qLab.d);LB.push(qLab);
  window.__quest=QST;window.__questUI=QUI;QST.tide(tide);QST.sync();qRestore();QUI.update(P.X,P.Y);console.log('quest ok');
@@ -7708,9 +8216,13 @@ function ccmStart(){const ui=ccEl('ccUI');
  ccEl('ccName').addEventListener('input',()=>ccmNameOK(false));
  ccEl('ccName').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing&&e.keyCode!==229)ccmEnter()});   /* 12-15 Astra #94 審查 P1：注音／倉頡選字按的 Enter 不算提交 */
  ccEl('ccGo').onclick=ccmEnter}
-function ccmEnter(){if(window.RCMP?.writable===false||!CCM||CCM.go)return;if(!ccmNameOK(true)){ccEl('ccName').focus();return}
+async function ccmEnter(){if(arrivalWaiting||window.RCMP?.writable===false||!CCM||CCM.go)return;if(!ccmNameOK(true)){ccEl('ccName').focus();return}
  /* 換性別還沒完成（CCH.busy＝創角頁還在跑的 setSex 數；連續切換時載入提示可能被較快的那次提早關掉）或新身體還沒接成主角：先不進遊戲，不然存的是新性別、畫面是舊身體（Codex PR#94） */
  if(CCH.busy>0||ccEl('cc_load').style.display==='grid'||CCH.root()!==heroRoot||heroRoot.parent!==hero){const t=ccEl('cc_toast');t.textContent='角色模型載入中，請稍候再按一次';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);return}
+ // 提交前才等待，不鎖創角期間的調整。等候中不能重複存檔或換身體。
+ arrivalWaiting=true;ccEl('ccUI').inert=true;pumpModels()
+ try{await finishArrival()}finally{arrivalWaiting=false;ccEl('ccUI').inert=false}
+ if(window.RCMP?.writable===false||!CCM||CCM.go)return
  const name=ccmName(),look=CCH.code(),cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  /* 創角＝新角色：新的角色編號 rc_cid（任務進度鍵 rc_quest_act1_<rc_cid>，舊角色的任務鍵留著不刪）、清掉等級經驗 rc_grow */
  try{localStorage.setItem(LOOKK,look);localStorage.setItem('rc_name',name);localStorage.setItem('rc_cid',cid);localStorage.removeItem('rc_grow');const pt=Date.now();localStorage.setItem('mp_pos',JSON.stringify({X:P.X,Y:P.Y,y:P.y,f:YAWQ,cid,t:pt}));localStorage.setItem('mp_post',String(pt))}catch(e){console.log('save fail',e)}
@@ -7730,42 +8242,91 @@ function ccmTick(dt){if(!CCM)return;CB.iframe=Math.max(CB.iframe,.5);
  const g=CCM.go;g.t=Math.min(1,g.t+dt/1.2);const e=SS(0,1,g.t);
  cam.yaw=g.y0+angD(g.y0,YAWQ)*e;cam.dist=L(g.d0,7,e);cam.pitch=L(g.p0,.28,e);camTZ=L(g.tz0,1.45,e);
  P.head=g.h0+angD(g.h0,YAWQ)*SS(.08,.75,g.t);
- if(g.t>.35&&document.body.classList.contains('ccm'))document.body.classList.remove('ccm');   /* HUD 淡入（CSS 0.8 秒） */
- if(g.t>=1){CCM=null;CCMODE=false;camTZ=1.45;cam.yaw=YAWQ;P.head=YAWQ;ccEl('ccUI').hidden=true;window.RC_MODAL=window.RC_SAFE=false;gameInput&&gameInput.reset()}}
+ // HUD 維持原本的 0.8 秒淡入。創角狀態留到真正解鎖，避免區域與戰鬥曲在轉鏡中搶頻寬。
+ if(g.t>.35&&!g.reveal){g.reveal=true;document.body.classList.add('ccReveal')}
+ if(g.t>=1){document.body.classList.remove('ccm','ccReveal');CCM=null;CCMODE=false;camTZ=1.45;cam.yaw=YAWQ;P.head=YAWQ;ccEl('ccUI').hidden=true;window.RC_MODAL=window.RC_SAFE=false;gameInput&&gameInput.reset();releaseTrip()}}
 
 // ===================== 啟動 =====================
 const wait=()=>new Promise(r=>setTimeout(r,20));
 (async()=>{
- // 版本與登入互不相依。標題未確認前不載入模型，也不讀取角色外觀。
+ const overlay=document.getElementById('load'),skip=document.getElementById('lskip')
+ let started=false,skipped=false,elapsedShown=0,visibleSince=0,timer
+ function watch(){
+  visibleSince=performance.now()
+  const update=()=>{
+   showProgress()
+   if(!skipped&&performance.now()-visibleSince+elapsedShown>=30000)skip.hidden=false
+  }
+  update();timer=setInterval(update,250)
+ }
+ function uncover(){
+  elapsedShown+=performance.now()-visibleSince;clearInterval(timer)
+  overlay.classList.add('out')
+  setTimeout(()=>{if(overlay.classList.contains('out'))overlay.remove()},700)
+ }
+ skip.onclick=()=>{skipped=true;skip.hidden=true;msg('必要場景就緒後先進場，其餘背景補完')}
+ // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch('./dev/render/model_versions.json?v=79e4134687').then(r=>r.json())]),'模型版本');
-   models=await api.modelCache(versions)
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=a9a389cb4d')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=60fa14a26e'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   if(progress){
+    const [mod,sizes]=progress
+    arrivalMeter=mod.ledger(sizes)
+   }
+   models=await api.modelCache(versions,arrivalMeter,()=>!!CCM&&!CCM.go&&!arrivalWaiting)
+   if(progress&&!started){
+    const tier=qualityChoice()==='auto'?'auto':QN
+    const [mod,sizes]=progress
+    mod.prefetch(models,mod.firstBatch(sizes,tier,ENTRY_NEAR,!ccSaved()),()=>started||document.hidden)
+   }
   }catch(e){console.warn('略過模型快取',e.message)}
- })();
+ })()
  import('./dev/render/mesh_workers.mjs').then(m=>m.installWorkers(loader,window.MeshoptDecoder))
   .catch(e=>console.warn('沿用同步解碼',e.message));
  account=await accountReady;
+ // 底模由創角的 GLTFLoader 直接讀取二進位檔。確認帳號後，只預抓實際使用的性別。
+ if(window.CCEMBED&&!/oldhero/.test(location.search)){
+  let sex='m'
+  try{if(JSON.parse(decodeURIComponent(escape(atob(localStorage.getItem(LOOKK)||'')))).sex==='f')sex='f'}catch{}
+  const hint=document.createElement('link')
+  hint.rel='preload';hint.as='fetch';hint.crossOrigin='anonymous';hint.fetchPriority=ccSaved()?'low':'high'
+  hint.href='cc/base_'+sex+'.bin';document.head.appendChild(hint)
+ }
  // 登出清理或 Google 換帳號在首次讀取畫質之後才完成。保留網址的單次覆蓋。
  if(!validQ(urlQ))try{
   const saved=localStorage.getItem('rc_qual'),choice=validQ(saved)?saved:null
   if(preference!==choice){preference=choice;applyQuality(!choice||choice==='auto'?autoTier():choice)}
  }catch{}
  import('./mp/mp.js').catch(e=>console.log('mp 載入失敗',e&&e.message))
- // 按下開始才取地表，利用載入圖淡入的空檔，建圖仍等淡入結束。
- let groundReady,entriesReady,heroReady;
+ // 角色外觀要等帳號確認，避免換帳號後套到舊外觀。
+ let groundReady,entriesReady,heroReady,routeNPC;
  await titleGate(()=>{
-  groundReady=cacheReady.then(loadGroundTex);
-  heroReady=cacheReady.then(loadHero);
+  started=true;watch()
+  // 與角色、地表下載並行。磁碟慢時直接計算，不堵住首次進場。
+  import('./dev/render/derived.mjs').then(async m=>{
+   if(terrainStore===null)return
+   const cache=m.derived('terrain'),version=TERRAIN_KEY+'-'+THREE.REVISION+'-'+tide
+   terrainStore={cache,version,tide,restore:m.restore,pack:m.pack}
+   const bytes=await cache.get('grid',version)
+   if(terrainStore)terrainBytes=bytes
+  }).catch(()=>{})
+  const focused=cacheReady.then(()=>{
+   firstTrip=CCMODE&&P.X===HOME0[0]&&P.Y===HOME0[1]
+   arrivalMeter?.focus(QN,firstTrip)
+   routeNPC=planMail()
+  });
+  heroReady=focused.then(loadHero)
+  groundReady=focused.then(loadGroundTex)
   // 描述包不占模型佇列。慢網、舊版或離線失敗仍走逐檔快取。
-  entriesReady=fetch('./dev/render/entry_models.json?v=0523d1c79d',{signal:AbortSignal.timeout?.(3000)})
+  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=0523d1c79d'),{signal:AbortSignal.timeout?.(3000)})
    .then(r=>r.ok?r.json():null).catch(()=>null)
  });
  // 下載與建圖並行，模組本身仍由各階段初始化與處理失敗。
  import('./dev/render/detail.mjs').catch(()=>{});
  import('./dev/render/dusk_tower.mjs').catch(()=>{});
  // 12-18 製作人：整片天空的雲要做到熄燈之塔那片雲的品質 → 地平線一圈立體積雲雲帶（dev/render/cloud_banks.mjs）
- import('./dev/render/cloud_banks.mjs').then(m=>{CLOUDB=m.createCloudBanks(THREE,scene,{sunDir:SUNDIR,horizon:HORIZ,overcast:WXCD})}).catch(e=>console.warn('雲帶未載入',e&&e.message));
+ import('./dev/render/cloud_banks.mjs').then(m=>{CLOUDB=m.createCloudBanks(THREE,scene,{renderer,sunDir:SUNDIR,horizon:HORIZ,overcast:WXCD,volumeFirst:firstTrip&&Q.plus})}).catch(e=>console.warn('雲帶未載入',e&&e.message));
  if(new URLSearchParams(location.search).get('look')!=='A')import('./dev/render/look.mjs').catch(()=>{});
  /* 12-18 天氣系統（製作人：只改變晴、陰、雨、打雷的畫面和聲音，不影響戰鬥與野獸感知）。
     dev/game/weather.mjs：UTC 每小時固定種子排程（每台電腦算出一樣的天氣）＋主線 09 暴雨疊加層；
@@ -7779,10 +8340,10 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   WX.onBolt((L,d)=>{if(d<700)setTimeout(()=>{if(!document.hidden&&WX?.W.rain>.5)rca('thunder',Math.max(.25,1-d/700))},d/343*1000)});   /* 雷聲依距離延遲（音速 343 m/s）；音效還沒做好前 rca 找不到就不出聲 */
   window.__wx={get wind(){return {why:WIND_WHY,acc:WIND_ACC}},force:k=>WX.force(k),story:on=>WX.story(on),get W(){return WX.W},get forced(){return WX.forced}};
  }).catch(e=>console.warn('天氣未載入',e&&e.message));
- // 僅預載裝備中的劍，換裝款式到揭幕時才共用 swLoad 排入背景。
+ // 優先讀取裝備中的劍，其餘在創角期間共用 swLoad。
  cacheReady.then(()=>swLoad(swStyle().model||'SW1')).catch(()=>{});
  await Promise.all([setupControls(),cacheReady,import('./dev/render/weather_fx.mjs').then(m=>{
-  window.RC_WEATHERFX=weatherFX=m.createWeatherFX(THREE,scene);
+  window.RC_WEATHERFX=weatherFX=m.createWeatherFX(THREE,scene,{grid:gridH,walk:walkTop,water:waterAt,trees:s1M});
   weatherFX.water(waterMat)
  }).catch(e=>console.warn('天氣效果未就緒',e.message)),import('./dev/render/quality_textures.mjs').then(api=>{
   textureLevels=api.qualityTextures(THREE,renderer,loader,asset,gate,textureTier)
@@ -7800,11 +8361,11 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   for(const n of ENTRY_NEAR)if(models.entryText(entryModels,'m/'+n+'.json'))mdl(n).catch(()=>{})
  }
  mdl('MTN').catch(()=>{});
- msg('準備地表與角色…',5);await wait();buildTextures();
+ msg('準備地表與角色…');await wait();buildTextures();
  glowTex=(()=>{const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,230,160,1)');g.addColorStop(.3,'rgba(255,190,80,.6)');g.addColorStop(1,'rgba(255,170,60,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)})();
  // 地形只在材質編譯時讀貼圖。遠山和水面在建構時就需要貼圖，仍須等齊。
- msg('計算地形高度與地表…',10);await wait();buildTerrain();
- msg('載入地表貼圖…',18);await groundReady;
+ msg('計算地形高度與地表…');await wait();buildTerrain();terrainStore=null;
+ msg('載入地表貼圖…');await groundReady;
  // 查詢驅動支援度可能同步等 GPU。集中在淡入及地形計算後、第一次上傳貼圖前。
  const aniso=Math.min(8,renderer.capabilities.getMaxAnisotropy());
  for(const t of Object.values(GT))if(!t.isDataTexture)t.anisotropy=aniso;
@@ -7812,9 +8373,11 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  const towerReady=import('./dev/render/dusk_tower.mjs').then(m=>{
   dusk=m.duskTower(THREE,scene,mdl,textureTier(),HORIZ,SUNDIR,towerFlames);dusk.beams(QN);return dusk.ready
  }).catch(e=>console.warn('熄燈之塔未就緒',e));
- msg('鋪水面、蓋城鎮與橋…',25);await wait();buildWater();buildObjects();buildLilies();
+ msg('鋪水面、蓋城鎮與橋…');await wait();buildWater();buildObjects();buildLilies();
  weatherFX?.ground(mats.wood);weatherFX?.ground(mats.stone);
- msg('讀取建築尺寸與碰撞…',30);wallModels();towerModels();
+ // 創角鏡頭右側看得到西門橋。提早排三層橋板，進場共用同一個工作。
+ const previewBridge=firstTrip?bridgeModels():null;
+ msg('讀取建築尺寸與碰撞…');const fort=Promise.allSettled([wallModels(),towerModels()]);
  // 保留橋板、棧道與木樁的佔位到換模完成，不讓靜態合批將它們焊死。
  for(const seg of BRSEG)for(const m of seg[7])if(m)m.userData.placeholder=true;
  for(const seg of DKSEG)if(seg[6])seg[6].userData.placeholder=true;
@@ -7826,22 +8389,23 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  await act1Models();await placeModels();   // 描述檔已並行下載，依原順序登記佔地
  // 只先取已確定需要中模的近景。花箱等到 buildTown 才定位置，最後仍重算全部距離。
  await primeBuildings();
- msg('鋪城鎮地面、種花草…',40);await wait();try{buildTown();buildPlants()}catch(e){console.log('town fail',e.message)}for(const f of LATE)f();
- const buildings=streamBuildings((d,n)=>msg('載入附近與城內模型 '+d+'／'+n+'，進場後繼續載入遠景',45+45*d/Math.max(n,1)));
- msg('種樹、放石頭與草…',43);await wait();placeTrees();initTreeMeshes();loadTreeCards();buildRocks();await wait();placeCover();buildReeds();buildGrass();buildRoutes();buildLabels();buildMinimap();
+ msg('鋪城鎮地面、種花草…');await wait();try{buildTown();buildPlants()}catch(e){console.log('town fail',e.message)}for(const f of LATE)f();
+ const mail=firstTrip?Promise.allSettled([loadNPCs(NPCS.filter(routeNPC)),previewBridge]):null;
+ const buildings=streamBuildings((d,n)=>msg('載入附近與城內模型 '+d+'／'+n),requireEntry,firstTrip?onMailRoute:null);
+ msg('種樹、放石頭與草…');await wait();placeTrees();initTreeMeshes();loadTreeCards();buildRocks();await wait();placeCover();buildReeds();buildGrass();buildRoutes();buildLabels();buildMinimap();
  weatherFX?.setup(COLS,WALK,mcolAt);
- const scenery=await buildings;
- // 創角時遠方橋與港口保留原佔位和板面；揭幕後才換模，避免和光影及角色搶下載。
- const waterside=()=>{bridgeModels();dockModels();pileModels()};
- const deferWater=CCMODE;
- if(!deferWater)waterside();
+ // 新角面向西門外。只等出生點的近景，郵路建物與人物仍須在進場前裝妥。
+ // 描述包失效、未預取時沿用完整等待，不臨時發出額外請求。
+ const early=firstTrip&&ENTRY_NEAR.every(n=>MREG[n])
+ if(early)await Promise.allSettled([previewBridge,...ENTRY_NEAR.map(n=>MREG[n])])
+ // 背景第二批要等解鎖才開跑，沿用同一份首批結果。
+ const scenery=early?()=>buildings.then(next=>next()):await buildings;
  await towerReady;
  qualityRanges();teleport(P.X,P.Y);
- if(QN!=='low'){
-   for(const k of ['TA','FR','SB','HT','FE'])for(const suffix of ['c','n','','f'])hqTrack(mdl(k+suffix));
-   startHigh();updLazy(1,true);lazyT=0;
- }else hqLoad.ready=true;
- hqNotify();setTide(window.RC_DEV?'mid':tideNow(),true);if(!CCMODE)questStart();updTrees();updGrass();{const SC=staticCands();setTimeout(()=>{try{mergeStatic(SC)}catch(e){console.log('merge fail',e.message)}},3000)}const loadOut=()=>{const L=document.getElementById('load');if(!L)return;document.getElementById('lprog').style.width='100%';document.getElementById('lmsg').textContent='準備進場，遠景將繼續載入';setTimeout(()=>{L.classList.add('out');background();setTimeout(()=>L.remove(),700)},350)};
+ if(QN!=='low')startHigh()
+ else hqLoad.ready=true
+ updLazy(1,true,firstTrip);lazyT=0;
+ hqNotify();setTide(window.RC_DEV?'mid':tideNow(),true);if(!CCMODE)questStart();updTrees();updGrass();{const SC=staticCands();setTimeout(()=>{try{mergeStatic(SC)}catch(e){console.log('merge fail',e.message)}},3000)}
 
  window.__v6={H,gridH,waterAt,FOOT,get TOWERM(){return TOWERM},get WALLM(){return WALLM},WSEG,WALKERS,NPC_ROUTES,get TOWNS(){return TOWNS},get PLANTS(){return PLANTS},FOOT,TREES,LAZY,NPCMIX,checkRoute,PLACE,TOWN,COLS,get mb(){return mBytes},get props(){return MODEL_PROPS},walkTop,blocked,gridH};
 // T79：小寫 look=b、c 選新風格，大寫保留 T27 的開發對照。
@@ -7855,43 +8419,142 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
  await Promise.race([lookSet(k==='B'||k==='D'?k:'C'),new Promise(ok=>setTimeout(ok,1500))])
  try{LOOK?.warm(camera)}catch(e){console.warn('材質改由首幀初始化',e)}
 }}
- if(CCMODE)msg('準備創角…',95);else{loadOut();rcPlayerSaved()}   /* 12-15 創角：等主角載好、面板就緒才拿掉載入畫面 */
- window.__ok=true;window.__dbg={solidAt,gridH,cam,FCULL,fogCull,drawMinimap,mmRegionLabels,get qProbe(){return {...QPROBE,ms:QPROBE.ms.length,finished:qFinished,preference}},get ringMats(){return ringMats},heroDie,get quality(){return QN},lookSet,get qM(){return [qMX,qMY]},get CCH(){return CCH},get CCM(){return CCM},ccmEnter,get camTZ(){return camTZ},get heroRoot(){return heroRoot},heroSet,lookSet,tryMove,PLACE,whoBlocks:(X,Y)=>{const y=walkTop(X,Y,999);const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL))||[];return {y,g:gridH(X,Y),c:a.filter(c=>!(y>=c.top-.3)&&(c.circle?Math.hypot(X-c.x,Y-c.y)<c.r+PR:Math.abs((X-c.x)*c.c+(Y-c.y)*c.s)<c.hl+PR&&Math.abs(-(X-c.x)*c.s+(Y-c.y)*c.c)<c.hw+PR)).map(c=>({x:c.x|0,y:c.y|0,r:c.r,hl:c.hl,hw:c.hw,top:c.top,bot:c.bot}))}},P,cam,renderer,scene,camera,setTide,teleport,walkTop,waterAt,gridH,ROUTES,plen,toggleOver,checkRoute,MOBS,blocked,keys,ROPES,useRope,hero,s1M,TREES,COLS,CELL,treeGeo,treeHit,treeBlocked,scene,COVER,cvM,CB,M1H,MOBCB,SK,cbPress,cbSpawnWolves,tryAttack,tryHeavy,tryDodge,releaseHeavy,trySkill,lockToggle,get heroActs(){return heroActs},get heroCur(){return heroCur},get hero(){return hero},pickTarget,heroPlayCB};
+ if(CCMODE)msg('準備創角…');else msg('準備近景與角色…')   /* 12-15 創角：等主角載好、面板就緒才拿掉載入畫面 */
+ window.__ok=true;window.__dbg={get sig(){return {SIGL,FARL}},solidAt,gridH,cam,FCULL,fogCull,drawMinimap,mmRegionLabels,get qProbe(){return {...QPROBE,ms:QPROBE.ms.length,finished:qFinished,preference}},get ringMats(){return ringMats},get guard(){return guard},sun,heroDie,get quality(){return QN},lookSet,get qM(){return [qMX,qMY]},get CCH(){return CCH},get CCM(){return CCM},ccmEnter,get camTZ(){return camTZ},get heroRoot(){return heroRoot},heroSet,lookSet,tryMove,PLACE,whoBlocks:(X,Y)=>{const y=walkTop(X,Y,999);const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL))||[];return {y,g:gridH(X,Y),c:a.filter(c=>!(y>=c.top-.3)&&(c.circle?Math.hypot(X-c.x,Y-c.y)<c.r+PR:Math.abs((X-c.x)*c.c+(Y-c.y)*c.s)<c.hl+PR&&Math.abs(-(X-c.x)*c.s+(Y-c.y)*c.c)<c.hw+PR)).map(c=>({x:c.x|0,y:c.y|0,r:c.r,hl:c.hl,hw:c.hw,top:c.top,bot:c.bot}))}},P,cam,renderer,scene,camera,setTide,teleport,walkTop,waterAt,gridH,ROUTES,plen,toggleOver,checkRoute,MOBS,blocked,keys,ROPES,useRope,hero,s1M,TREES,COLS,CELL,treeGeo,treeHit,treeBlocked,scene,COVER,cvM,CB,M1H,MOBCB,SK,cbPress,cbSpawnWolves,tryAttack,tryHeavy,tryDodge,releaseHeavy,trySkill,lockToggle,get heroActs(){return heroActs},get heroCur(){return heroCur},get hero(){return hero},pickTarget,heroPlayCB};
  /* 12-15 多人連線＋雲端存檔（mp/mp.js）用的接口：遠端位置只讀，本機推擠走 tryMove */
  window.__mpHost={swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,blocked,teleport,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
  let last=performance.now();const clock=()=>{};
  let MANUAL=false;
- function frame(dt,t){WXL?.restore();ccmTick(dt);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;
+ function frame(dt,t){WXL?.restore();ccmTick(dt);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;
   if(window.RC_DEV)for(const p of PINS)p.position.y=p.userData.bob+Math.sin(t/500)*.2,p.rotation.y=t/800;questTick(dt,t);tpTick(dt);mineTick(dt);if(LOOT)LOOT.tick(dt,P.X,P.Y,CB.dead);
-  CLOUDB?.update(camera,QN);
   WU.uT.value=t/1000;WU.uQ.value=Q.waves||(QN==='low'?0:QN==='mid'?1:2);
   {const k=scene.fog?Math.min(.9,.42+.48*SS(60,600,cam.dist)):0;for(const m of ringMats)m.uniforms.fogK.value=k*(m.k??1)}   // 霧開著時鏡頭拉越遠，遠山越淡（不能比前景清楚）
   if(first)fp.warn(MOBS,P,cam.yaw)
   cbShake(dt);if(dusk)dusk.clock.value+=dt;camera.updateMatrixWorld();updateGround();updateScenery();if(art)art.update();if(WX){WX.tick(dt,P);WXL.apply(WX.W);windPush(dt)}
+  const profile=window.__dbg?.stage188h;profile?.('cloud');
+  CLOUDB?.update(camera,guard?.current?.cloud??QN,window.RC_WEATHER,trim188==='cloud');
+  profile?.('update');
   if(weatherFX){weatherFX.setQuality(QN);weatherFX.update(dt,camera,P,window.RC_WEATHER)}
-  detail?.update(camera,QN);fogCull(dt);if(window.__mpTick)window.__mpTick(dt);questFocus(dt);updLabels();heroTagTick();drawMinimap();if(Q.plus&&post)post.draw(scene,camera,QN);else renderer.render(scene,camera);fpsTick(t);gameInput.endFrame()}
+  detail?.update(camera,QN);fogCull(dt);if(window.__mpTick)window.__mpTick(dt);
+  profile?.('ui');const probe=window.__dbg?.ui188i;
+  questFocus(dt);probe?.('quest');updLabels();heroTagTick();probe?.('labels');
+  const paint=mmDue(dt);if(paint){drawMinimap();}probe?.('map',paint);
+  profile?.('post');if(Q.plus&&post)post.draw(scene,camera,QN,sun,CLOUDB,window.RC_WEATHER,guard?.current);else renderer.render(scene,camera);fpsTick(t);gameInput.endFrame()}
  // 遮罩完全不透明時只繪製首幀預熱。讓出事件迴圈給揭幕計時器、模型與輸入，淡出起即恢復更新。
  let preview=false,running=false;
  (function loop(t){
-  if(!MANUAL&&(!preview||entered)){
+  if(!MANUAL&&(!preview||entered)&&(!arrivalWaiting||probing())){
    const raw=running?t-last:0,dt=Math.min(.05,raw/1000);
-   last=t;preview=true;running=entered;qualityTick(t,raw);drsTick(raw);frame(dt,t)
+   if(running&&!document.hidden&&!CCMODE)reportFrame?.(t);
+   last=t;preview=true;running=entered;qualityTick(t,raw);drsTick(raw);frame(dt,t);
+   if(benchTick)benchTick(t,QN,P,window.RC_WEATHER,entered&&!CCMODE&&hqLoad.ready&&!hqLoad.failed&&(!Q.plus||!!post),CLOUDB?.root.userData.steps)
   }
   requestAnimationFrame(loop)
  })(last);
  // 錄影／自我檢查用：停掉即時迴圈、用固定時間一格一格算（每格可插入按鍵）
- window.__dbg.manual=on=>{if(on!==MANUAL){qStart=fpsT=-1;qFrames=fpsN=0}MANUAL=on};let fT=0;window.__dbg.frame=(n=1,dt=1/30)=>{for(let i=0;i<n;i++){fT+=dt*1000;frame(dt,fT)}};
- // 模型在背景載入
- heroReady.then(()=>{console.log('hero ok',!!heroMix);if(CCMODE)try{ccmStart()}catch(e){console.log('cc start fail',e);CCM=null;CCMODE=false;window.RC_MODAL=window.RC_SAFE=false;questStart();document.body.classList.remove('ccm');ccEl('ccUI').hidden=true}finally{loadOut()}});
- // 12-15 Claude 審 #118：非創角模式 loadOut 會被呼叫兩次（直接一次、主角載好後 finally 一次），350 ms 內兩次都會排到 background → NPC、生物重複生成；只跑一次。
- let bgOn=false;
- function background(){
- if(bgOn)return;bgOn=true;entered=true;primeZoneMusic();for(const n in SWDEF)swLoad(n);refiner?.start();
- if(deferWater)waterside();
- scenery().then(()=>{entryModels=null;window.__dbg.sceneryReady=true});
- loadNPCs().then(()=>console.log('npc ok',NPCMIX.length));loadCover();for(const t in TREE_T)if(!S1T[t])loadGLB('g/'+TREE_T[t].f+'.json').then(gl=>{let geo=null;gl.scene.traverse(o=>{if(o.isMesh&&!geo)geo=o.geometry});if(geo)setTreeGLB(t,geo)}).catch(e=>console.log('tree fail',t));loadS1Trees();
- loadCreatures().then(()=>{window.__dbg.creaturesReady=true;lynxSync()});
+ // T204：近景預讀另有佇列，gate 暫時歸零不代表已裝妥。
+ if(nativeBench)window.__dbg.stream204=(pump=false)=>{
+  if(pump)updLazy(1)
+  return {entered,gateSerial,tide,busy:lazyBusy,queued:lazyQueue.length,failed:missingModels(),post:!Q.plus||!!post,
+   nearErrors:Object.values(LAZY).filter(z=>z.fails).map(z=>z.n)}
  }
+ if(nativeBench)window.__dbg.compare188i=(mode='')=>{
+  oldTrees188=mode==='trees'||mode==='old'
+  oldMap188=mode==='map'||mode==='old'
+  lastTreeUpd=null;mmPaint.left=0
+ }
+ window.__dbg.manual=on=>{if(on!==MANUAL){qStart=fpsT=-1;qFrames=fpsN=0}MANUAL=on};let fT=0;window.__dbg.frame=(n=1,dt=1/30)=>{for(let i=0;i<n;i++){fT+=dt*1000;frame(dt,fT)}};
+ // 創角可操作與實際交還遊戲控制權分開。先登記首批，再開近景佇列。
+ streamStarted=true;
+ if(!firstTrip){refiner?.start();primeZoneMusic()}
+ const plants=Promise.allSettled([loadCover(),loadS1Trees(),
+  ...Object.keys(TREE_T).filter(t=>!S1T[t]).map(t=>loadGLB('g/'+TREE_T[t].f+'.json').then(gl=>{
+   let geo=null;gl.scene.traverse(o=>{if(o.isMesh&&!geo)geo=o.geometry});if(geo)setTreeGLB(t,geo)
+  }).catch(()=>console.log('tree fail',t)))])
+ // 創角時繼續串流，背景工作不占用揭幕條件。高檔植被必須裝上基底才能接高模。
+ let fortDone=false,plantsDone=false,texturesDone=true
+ fort.then(()=>{fortDone=true})
+ plants.then(()=>{plantsDone=true})
+ const background=()=>{
+  if(mail){
+   lazyT=0;startHigh();refiner?.start();updLazy(1,true);hqNotify()
+   // 為動態降檔保留全景備援，不與首屏體積雲爭流量。
+   CLOUDB?.requestPanorama?.()
+  }
+  Promise.allSettled([mail||bridgeModels(),dockModels(),pileModels(),...Object.keys(SWDEF).map(swLoad),
+   scenery().then(()=>{entryModels=null;window.__dbg.sceneryReady=true}),
+   loadNPCs(NPCS.filter(n=>!routeNPC(n))).then(()=>console.log('npc ok',NPCMIX.length)),
+   loadCreatures().then(()=>{window.__dbg.creaturesReady=true;lynxSync()})
+  ])
+ }
+ // 不能以 HUD 淡入當成解鎖，慢機此時仍在渲染創角轉場。
+ if(mail)resumeTrip=background
+ else background()
+ let mailDone=!mail
+ const routeReady=mail&&Promise.all([mail,buildings])
+ routeReady?.then(()=>{mailDone=true})
+ const prepared=()=>mailDone&&fortDone&&(plantsDone||!firstTrip&&!Q.hq)&&!probing()&&texturesDone&&hqLoad.done===hqLoad.total
+ const initialTier=QN
+ // 創角時遮罩已移除，直接讀同一份進度，避免另算百分比或提前顯示就緒。
+ let worldTimer
+ function creatorProgress(){
+  const box=ccEl('ccWorld'),bar=box.querySelector('progress')
+  const snap=arrivalMeter?.snapshot()
+  const done=prepared()
+  let text='西門與郵路準備中…'
+  if(done)text='西門與郵路準備完成'
+  else if(snap?.total&&snap.percent<100){
+   text='西門與郵路　'+snap.percent+'%　已讀取 '+((snap.downloaded+snap.cached)/1e6).toFixed(1)+' MB'
+  }
+  if(box.firstElementChild.textContent!==text)box.firstElementChild.textContent=text
+  if(done||snap?.total)bar.value=done?100:Math.min(99,snap.percent)
+  box.hidden=false
+  if(done)clearInterval(worldTimer)
+ }
+ finishArrival=async()=>{
+  const needsTextures=()=>initialTier!==QN||Object.keys(QPROBE.tried).length>1
+  if((!mailDone||!skipped&&(!prepared()||needsTextures()))&&overlay.classList.contains('out')){
+   if(!overlay.isConnected)document.body.appendChild(overlay)
+   overlay.classList.remove('out');watch();hqNotify()
+  }
+  clearInterval(worldTimer)
+  // 測速可能跨級，舊檔已解碼的貼圖也要等最後選定的版本。只對初次進場做一次。
+  let refreshed=false
+  while(!skipped){
+   if(prepared()){
+    if(refreshed||!needsTextures())break
+    refreshed=true;updLazy(1,true,firstTrip)
+    if(textureLevels){
+     texturesDone=false
+     textureLevels.prepare().finally(()=>{texturesDone=true})
+    }
+   }
+   msg(probing()?'正在測試顯示效能…':'正在裝配近景模型…')
+   await new Promise(ok=>setTimeout(ok,100))
+  }
+  if(!mailDone){msg('確認西門橋與郵局沿途人物…');await routeReady}
+  if(skipped&&probing())probeFinish()
+  // 最後一批可能在兩次 250 ms 刷新之間完成。淡出時仍顯示實收總數。
+  showProgress()
+  arrivalMeter?.stop();arrivalMeter=null;firstFiles=firstRefs=null
+  if(!overlay.classList.contains('out')){
+   msg(skipped?'其餘資源將在背景載入':missingModels()?'部分模型先使用一般版本':'準備進場')
+   clearInterval(timer)
+   // 遮罩下再送畫一次，讓新換上的幾何和貼圖先上傳，再交還控制權。
+   if(!MANUAL&&!qLost)try{frame(0,performance.now())}catch(e){console.warn('改由遊戲首幀上傳',e)}
+   uncover()
+  }
+ }
+ await heroReady
+ console.log('hero ok',!!heroMix)
+ if(CCMODE)try{ccmStart()}catch(e){console.log('cc start fail',e);CCM=null;CCMODE=false;window.RC_MODAL=window.RC_SAFE=false;questStart();document.body.classList.remove('ccm');ccEl('ccUI').hidden=true}
+ if(CCMODE){
+  msg('準備創角…');uncover()
+  if(firstTrip){worldTimer=setInterval(creatorProgress,250);creatorProgress()}
+ }
+ else{await finishArrival();releaseTrip();rcPlayerSaved()}
+ entered=true
+
 })();
 }
 </script>

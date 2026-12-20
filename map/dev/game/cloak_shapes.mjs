@@ -1,3 +1,5 @@
+// 非正式站和離線測試保留原本的查詢版本章。
+const assetPath = globalThis.rcVersioned ?? (path => path)
 // T171c 姿勢空間修正。只看實際蒙皮矩陣，包含換裝、遠端與動作混合。
 // 每個性別只解壓一次，資料與模型同步更新。沒有動作代號、時間或角色 ID。
 const pending = {}
@@ -36,7 +38,7 @@ export function decode(buf) {
   return { count, n, v, centers, inset, offsets }
 }
 export function loadShapes(sex) {
-  return (pending[sex] ||= fetch(new URL('../../m/wolf_' + sex + '.dat?v=' + version[sex], import.meta.url))
+  return (pending[sex] ||= fetch(new URL(assetPath('../../m/wolf_' + sex + '.dat?v=' + version[sex]), import.meta.url))
     .then(async (r) => {
       if (!r.ok) throw Error('披肩資料 ' + r.status)
       const stream = r.body.pipeThrough(new DecompressionStream('gzip'))

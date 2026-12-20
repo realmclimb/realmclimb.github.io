@@ -1,3 +1,4 @@
+import { contactRain } from './rain_contact.mjs'
 import { roofIndex, atlas } from './shelter.mjs'
 
 // 最大雨絲數、高度圖邊長、地圖公尺、雨圈密度。
@@ -58,6 +59,10 @@ if(wxWet+wxRain>0.){
 const wave = `
  if(wxRain>0.&&cd<26.&&wxTop(vW.xz)<vW.y+.1){
    vec2 hit=wxRing(vW.xz,cd,1.)*(1.-smoothstep(10.,26.,cd));
+   if(wxTier>=3.){
+     hit+=wxRing(vW.zx*1.47+3.4,cd,.81)*.68*(1.-smoothstep(8.,21.,cd));
+     if(wxTier>3.5)hit+=wxRing(vW.zx*1.92-6.4,cd,.62)*.51*(1.-smoothstep(5.,15.,cd));
+   }
    N=normalize(N+vec3(hit.x,0.,hit.y)*.42);
    col+=length(hit)*vec3(.24,.3,.34);
  }
@@ -97,11 +102,65 @@ function rain(T, u) {
     vertexShader:
       roof +
       `
+ #include <packing>
+ uniform sampler2D wxShadow;
+ uniform mat4 wxVP;
+ uniform vec3 wxSun;
+ uniform float wxGust,wxFlash,wxAmbient,wxDirect,wxHasMap;
+ varying vec3 tintDrop;
+ float wxLit(vec3 p){
+   if(wxHasMap<.5)return 1.;
+   vec3 v=(wxVP*vec4(p,1.)).xyz;
+   if(max(abs(v.x-.5),abs(v.y-.5))>.498)return 1.;
+   return step(v.z-.00025,unpackRGBAToDepth(texture2D(wxShadow,v.xy)));
+ }
  attribute vec4 wxSeed;
  uniform float wxSpan;
  uniform vec2 wxShift;
  varying vec3 vDrop;
  void main(){
+
+ if(wxTier>2.5){
+  float key=fract(wxSeed.x*75.3+wxSeed.z*11.71);
+  float large=step(.945,key);
+  float span=mix(wxSpan*.77,14.,large);
+  vec3 dim=vec3(span,18.,span);
+  float speed=8.5+wxSeed.w*8.+key*2.;
+  float freq=.9+wxSeed.x;
+  float phase=wxTime*freq+wxSeed.y*31.4;
+  float sway=sin(phase);
+  vec2 crossWind=vec2(-wxWind.y,wxWind.x);
+  float weight=.67+.55*wxSeed.z;
+  vec2 bias=vec2(wxSeed.w-.5,key-.5)*.28;
+  vec2 offset=crossWind*(.15+.38*wxGust);
+  vec3 a=wxSeed.xyz*dim;
+  a.y-=wxTime*speed;
+  a.xz+=wxShift*weight+offset*sway+bias*wxTime;
+  vec3 d=mod(a-cameraPosition+dim*.5,dim)-dim*.5;
+  vec3 p=d+cameraPosition;
+  float dist=length(d);
+  float fade=smoothstep(.65,1.7,dist)*(1.-smoothstep(.32*span,.49*span,dist))*(1.-smoothstep(6.,8.9,abs(d.y)));
+  vec2 slope=(3.8*wxWind*weight+offset*freq*cos(phase)+bias)/speed;
+  float len=(.006+.013*wxSeed.y)*speed*(1.+large*.18)*(.8+.36*wxRain);
+  float top=wxTop(p.xz);
+  if(wxTop(p.xz-slope)>p.y+1.||wxTop(p.xz-slope*3.)>p.y+3.)fade=0.;
+  float start=clamp(top-p.y,0.,len);
+  vec3 ray=vec3(-slope.x,1.,-slope.y);
+  vec4 mv=viewMatrix*vec4(p+ray*mix(start,len,position.y),1.);
+  vec3 dir=mat3(viewMatrix)*ray;
+  vec2 side=normalize(vec2(dir.y,-dir.x)+vec2(.0001));
+  float width=(.0028+.0041*wxSeed.x+.00083*dist)*(1.+large*.85);
+  mv.xy+=side*position.x*width*(1.-.62*position.y);
+  gl_Position=projectionMatrix*mv;
+  float shine=max(0.,dot(d/max(.01,dist),wxSun));
+  float light=wxLit(p);
+  float spec=light*(.08+pow(shine,5.)*1.4)*wxDirect;
+  tintDrop=vec3(.47,.61,.76)*wxAmbient*(.52+.48*light)+vec3(1.,.94,.82)*spec+vec3(.65,.82,1.)*wxFlash;
+  float alpha=fade*(.18+.51*wxRain)*(.32+.68*fract(wxSeed.z*5.1+key))*(1.-start/len);
+  vDrop=vec3(position.xy,alpha*(1.+.29*large+.45*wxFlash));
+  return;
+ }
+ tintDrop=vec3(.74,.84,.96);
   float size=wxSpan;
   vec3 dim=vec3(size,18.,size);
   vec3 a=wxSeed.xyz*dim;
@@ -129,9 +188,14 @@ function rain(T, u) {
  }`,
     fragmentShader: `
  varying vec3 vDrop;
+ varying vec3 tintDrop;
+ uniform float wxTier;
  void main(){
   float a=vDrop.z*(1.-abs(vDrop.x))*(1.-vDrop.y*vDrop.y);
-  gl_FragColor=vec4(.74,.84,.96,a);
+  if(wxTier>=3.){
+    a*=smoothstep(.0,.16,vDrop.y)*(1.-smoothstep(.41,1.,vDrop.y));
+  }
+  gl_FragColor=vec4(tintDrop,a);
   #include <encodings_fragment>
  }`,
   })
@@ -197,8 +261,14 @@ function bolt(T) {
   return { mesh, power, fire }
 }
 
-export function createWeatherFX(T, scene) {
+export function createWeatherFX(T, scene, env) {
+  const sun=scene.children.find(o=>o.isDirectionalLight&&o.castShadow)
+  const hemi=scene.children.find(o=>o.isHemisphereLight)
   const u = {
+    wxGust: {value:0}, wxFlash: {value:0},
+    wxAmbient: {value:1}, wxDirect: {value:1}, wxHasMap:{value:0},
+    wxVP: {value:new T.Matrix4()}, wxShadow: {value:null},
+    wxSun: {value:new T.Vector3(-.45,.75,.35).normalize()},
     wxRain: { value: 0 },
     wxWet: { value: 0 },
     wxTier: { value: 0 },
@@ -214,6 +284,13 @@ export function createWeatherFX(T, scene) {
     map = atlas(T, u),
     bound = new WeakSet()
   scene.add(drops, arc.mesh)
+  const contacts=env&&contactRain(T,scene,u,env)
+  // 在本幀重建陰影貼圖後讀取，避免切檔讀到已釋放的貼圖。
+  drops.onBeforeRender=()=>{
+    u.wxShadow.value=sun?.shadow.map?.texture??null
+    u.wxHasMap.value=u.wxShadow.value?1:0
+    if(sun)u.wxVP.value.copy(sun.shadow.matrix)
+  }
   let index,
     level = levels.low,
     last = 0,
@@ -232,6 +309,11 @@ export function createWeatherFX(T, scene) {
       rain = clamp(w?.rain)
     const step = Math.min(0.1, Math.max(0, dt))
     u.wxWind.value.set((wind?.x || 0) * v, -(wind?.y || 0) * v)
+    u.wxGust.value=clamp(wind?.gust)
+    u.wxFlash.value=clamp(w?.flash)
+    u.wxAmbient.value=clamp(hemi?.intensity??.67)
+    u.wxDirect.value=clamp(sun?.intensity??.84)
+    if(sun)u.wxSun.value.subVectors(sun.position,sun.target.position).normalize()
     u.wxTime.value += step
     u.wxShift.value.addScaledVector(u.wxWind.value, step * 3.8)
     const wet = clamp(w?.wet)
@@ -247,6 +329,7 @@ export function createWeatherFX(T, scene) {
       ) < 0.25
     u.wxWet.value = covered ? wet : 0
     u.wxRain.value = covered ? rain : 0
+    if(contacts)contacts(step,camera.position,index)
     drops.visible = u.wxRain.value > 0.001
     drops.geometry.instanceCount = Math.ceil(level[0] * Math.sqrt(rain))
     const e = w?.lightning
@@ -304,7 +387,7 @@ export function createWeatherFX(T, scene) {
       sh.uniforms.wxTime = u.wxTime
       sh.uniforms.wxWind = u.wxWind
       let s = sh.vertexShader
-      if (type === 'cover') s = s.replace('vCw=wq.xyz;', 'wq.xz+=wxBend(io.xz,hg*.18);vCw=wq.xyz;')
+      if (type === 'cover') s = s.replace('if(cvDepth<3.5)', 'wq.xz+=wxBend(io.xz,hg*.18);if(cvDepth<3.5)')
       else if (type === 'card')
         s = s.replace(
           'vec4 mvPosition=viewMatrix*vec4(p,1.);',

@@ -45,8 +45,9 @@ try:
         A.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css'))
         A.route('https://accounts.google.com/**', lambda r: r.fulfill(body='', status=404))
         A.goto(f'http://127.0.0.1:{port}/map/index.html?go&q=low&mp=1&nopos&relay=ws://127.0.0.1:{PORT}/room/realmclimb-08&sbfake=http://127.0.0.1:{PORT}', wait_until='domcontentloaded')
-        A.wait_for_function("()=>window.__dbg&&window.__dbg.heroActs&&window.__dbg.heroActs.Idle&&window.__mpHost&&window.RC_PARTY", polling=300, timeout=300000)
-        A.evaluate("()=>{const L=document.getElementById('load');if(L)L.remove();const d=window.__dbg;d.teleport(560,240);d.P.head=Math.PI/2;d.cam.yaw=Math.PI/2;d.cam.dist=6;d.cam.pitch=.18}")
+        # 遮罩還在時只有預熱首幀。等實際進場再移動，否則相機仍停在出生點，投影會落在螢幕外。
+        A.wait_for_function("()=>!document.getElementById('load')&&window.__dbg&&window.__dbg.heroActs&&window.__dbg.heroActs.Idle&&window.__mpHost&&window.RC_PARTY", polling=300, timeout=300000)
+        A.evaluate("()=>{const d=window.__dbg;d.teleport(560,240);d.P.head=Math.PI/2;d.cam.yaw=Math.PI/2;d.cam.dist=6;d.cam.pitch=.18}")
         # 一般測試保留 3D。量測時先讓背景資產載入，三組從同一個場景開始。
         if perf:
             A.evaluate("()=>{window.savedRender=__dbg.renderer.render;__dbg.renderer.render=()=>{}}")

@@ -22,7 +22,7 @@ import { swordStyle } from '../dev/game/sword_styles.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
-const OFF = Q.get('mp') === '0' || (navigator.webdriver && !Q.has('mp'));
+const OFF = window.RC_BAL_TRIAL === true || Q.get('mp') === '0' || (navigator.webdriver && !Q.has('mp'));
 const GAME = 'm1', POS_KEY = 'mp_pos', GUEST_KEY = 'mp_guest';
 const SEND_MS = 100;            /* 自己狀態最多每秒 10 次（只在有變化時送） */
 const INTERP_MS = 150;          /* 其他玩家：畫面落後 0.15 秒做內插，網路抖動也平順 */
@@ -92,7 +92,10 @@ function curPos() {
   return null;
 }
 /* 本機位置：每 5 秒＋離開頁面（另一個分頁接手後就不寫，免得蓋掉它的位置） */
-function keepPosLocal() { if (!activeOwner() || saver.S.conflict || !H || H.ccMode) return; const p = curPos(); if (p && H) { p.cid = ls.get('rc_cid') || ''; const j = JSON.stringify(p); if (j !== ls.get(POS_KEY)) { ls.set(POS_KEY, j); ls.set('mp_post', String(saver.moveT() > (+ls.get('mp_post') || 0) ? saver.moveT() : Date.now())); } } }   /* mp_post：本機位置最後變動時間（跟雲端 map1pos 比新舊）；12-15 #110：創角中不寫、位置綁 rc_cid */
+function keepPosLocal() {
+  // 離線巡檢會傳送到各站，包含 pagehide 都不應把臨時座標寫入角色。
+  if (OFF && Q.get('bench') === '1080' && window.__t204?.status === 'running') return;
+  if (!activeOwner() || saver.S.conflict || !H || H.ccMode) return; const p = curPos(); if (p && H) { p.cid = ls.get('rc_cid') || ''; const j = JSON.stringify(p); if (j !== ls.get(POS_KEY)) { ls.set(POS_KEY, j); ls.set('mp_post', String(saver.moveT() > (+ls.get('mp_post') || 0) ? saver.moveT() : Date.now())); } } }   /* mp_post：本機位置最後變動時間（跟雲端 map1pos 比新舊）；12-15 #110：創角中不寫、位置綁 rc_cid */
 const rpcErr = async (r, j) => { let D = null; try { D = await import('../../js/sb/db.js'); } catch (e) {} return D ? D.mapError((j && j.error) || j || { message: 'error' }, r && r.status) : Object.assign(new Error('error'), { code: 'error' }); };
 const remote = {
   async get() { const g = await SV.doc.get(); return g && g.exists ? g.data() : null; },
@@ -358,7 +361,7 @@ async function netInit() {
   });
   window.__mpRoom = room;
   import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
-  room.onConnection(c => { connected = !!c; hudUpd(); if (c) idSync(true); else { outbox.clear(); room.presence({ say: null }); ptOffline() } });
+  room.onConnection(syncConnection);
   room.onPeers(onPeers);
   idSync(true);
 }
@@ -377,11 +380,21 @@ function hudUpd() {
 
 /* ---------- 送出自己的狀態 ---------- */
 const SVEC = [0, 0, 0, 0, '', 0, 1, 0, 0, 0], SPATCH = { s: SVEC };
-const last = { X: 1e9, Y: 1e9, h: 1e9, f: 1e9, n: '', ts: 1, t: 0, once: 0, rs: 0, acc: 0, at: null, at0: 0 };
+const last = { X: 1e9, Y: 1e9, h: 1e9, f: 1e9, n: '', ts: 1, t: 0, once: 0, rs: 0, acc: 0, at: null, at0: 0, confirm: 0 };
 const r2 = v => Math.round(v * 100) / 100;
+// 重連會先送整份 presence。不能讓其他玩家先看到斷線前的位置，再跳到目前的位置。
+function syncConnection(c) {
+  connected = !!c; hudUpd();
+  if (c) {
+    idSync(true);
+    last.X = Infinity; last.acc = SEND_MS; sendTick(0);
+  } else {
+    outbox.clear(); room.presence({ say: null, s: null }); ptOffline();
+  }
+}
 function sendTick(dt) {
   if (!room || !connected || !H) return;
-  last.acc += dt * 1000; if (last.acc < SEND_MS) return; last.acc = 0;
+  last.acc += dt * 1000; if (last.acc < SEND_MS) return; const elapsed = last.acc / 1000; last.acc = 0;
   const P = H.P, hero = H.hero, CB = H.CB; if (!P || !hero) return;
   let n = H.heroCur, a;
   if (n === '__split') { n = H.splitN || 'Idle'; a = H.splitA; } else a = H.heroActs[n];   /* 上下半身分開播（蓄力、邊跑邊擋）：送上半身的片段 */ const t = a ? a.time : 0, ts = a ? (a.paused || !a.enabled ? 0 : a.timeScale) : 1, once = a && a.loop === H.THREE.LoopOnce ? 1 : 0;
@@ -392,8 +405,16 @@ function sendTick(dt) {
   let df = Math.abs(f - last.f) % (2 * Math.PI); if (df > Math.PI) df = 2 * Math.PI - df;
   // 第十欄為拔出比例（千分比）。負值代表收劍，舊版九欄仍視為持劍。
   const blade = CB?.blade, bp = blade ? Math.round(blade.p * 1000) * (blade.dir < 0 ? -1 : 1) : 1000;
-  const ch = bp !== SVEC[9] || Math.abs(X - last.X) > 0.03 || Math.abs(Y - last.Y) > 0.03 || Math.abs(h - last.h) > 0.03 || df > 0.03 || n !== last.n || Math.abs(ts - last.ts) > 0.05 || last.rs !== SVEC[8] || (ts === 0 && Math.abs(t - last.t) > 0.03);
-  if (!ch) return;
+  const ch = once !== SVEC[7] || bp !== SVEC[9] || Math.abs(X - last.X) > 0.03 || Math.abs(Y - last.Y) > 0.03 || Math.abs(h - last.h) > 0.03 || df > 0.03 || n !== last.n || Math.abs(ts - last.ts) > 0.05 || last.rs !== SVEC[8] || (ts === 0 && Math.abs(t - last.t) > 0.03);
+  /* 收招後完全站定，若唯一的待機更新遺失，對方只能等房間的整份快照。
+     安靜 0.3 秒後補一次循環片段的當前時間。已有後續更新就不補，不增加待機常態流量。 */
+  if (ch) last.confirm = !once && ts > 0 && (n !== last.n || last.ts === 0 || SVEC[7]) ? .3 : 0;
+  else {
+    if (!(last.confirm > 0)) return;
+    last.confirm -= elapsed;
+    if (last.confirm > 1e-6) return;
+    last.confirm = 0;
+  }
   last.X = X; last.Y = Y; last.h = h; last.f = f; last.n = n; last.ts = ts; last.t = t;
   SVEC[0] = r2(X); SVEC[1] = r2(Y); SVEC[2] = r2(h); SVEC[3] = Math.round(f * 1000) / 1000; SVEC[4] = n || ''; SVEC[5] = r2(t); SVEC[6] = r2(ts); SVEC[7] = once; SVEC[8] = last.rs; SVEC[9] = bp;
   room.presence(SPATCH);
@@ -634,9 +655,9 @@ function ingest(r, s) {
   /* 動作也跟位置一樣延後 0.15 秒才換（放進小佇列，tick 到時間才套用），起手、落地才會跟位置對得上 */
   const q = r.aq, n = String(s[4] || 'Idle'), rs = s[8] | 0, ts0 = +s[6], t0 = +s[5], ts = Number.isFinite(ts0) ? ts0 : 1, t = Number.isFinite(t0) ? t0 : 0;
   const blade = Number.isInteger(s[9]) && Math.abs(s[9]) <= 1000 ? s[9] : 1000;
-  if (!(blade !== q.lastBlade || n !== q.ln || rs !== q.lrs || ts !== q.lts || (ts === 0 && t !== q.lt))) return;
+  if (!(blade !== q.lastBlade || n !== q.ln || rs !== q.lrs || ts !== q.lts || !!s[7] !== q.lastOnce || (ts === 0 && t !== q.lt))) return;
   if (r.mix) prepareAction(r, n);
-  q.lastBlade = blade; q.ln = n; q.lrs = rs; q.lts = ts; q.lt = t;
+  q.lastOnce = !!s[7]; q.lastBlade = blade; q.ln = n; q.lrs = rs; q.lts = ts; q.lt = t;
   if (q.cnt === AQ) { q.h = (q.h + 1) % AQ; q.cnt--; }   /* 滿了丟最舊的 */
   const i = (q.h + q.cnt) % AQ; q.blade[i] = blade; q.n[i] = n; q.t[i] = t; q.ts[i] = ts; q.once[i] = s[7] ? 1 : 0; q.rs[i] = rs; q.at[i] = now; q.cnt++;
 }
@@ -645,10 +666,65 @@ function animTick(r, now) {
   const q = r.aq, rt = now - INTERP_MS;
   while (q.cnt && q.at[q.h] <= rt) {
     const i = q.h, a = r.anim, restart = q.rs[i] !== a.rs;
+    /* 同一段「手動對時」片段（ts=0）的連續兩筆：記下片段時間的前進速度，下一筆還沒到時用它補 */
+    const continuous = !restart && a.ts === 0 && q.ts[i] === 0 && a.n === q.n[i];
+    if (!continuous) a.drawAt = undefined;
+    const same = continuous && q.at[i] > a.at;
+    a.first = !continuous;
+    a.rate = same ? Math.max(0, Math.min(3, (q.t[i] - a.t) / ((q.at[i] - a.at) / 1000))) : 0;
     a.blade = q.blade[i]; a.at = q.at[i]; a.n = q.n[i]; a.t = q.t[i]; a.ts = q.ts[i]; a.once = q.once[i]; a.rs = q.rs[i];
     q.h = (q.h + 1) % AQ; q.cnt--;
     playAnim(r, restart);
   }
+  scrub(r, rt);
+}
+/* 12-18 製作人：其他玩家攻擊時動作卡卡的。
+   主角的攻擊片段是程式逐格對時（timeScale 0、每格設 time，讓劍掃過正前方的時間對準判定），
+   對方只送得出每秒最多 10 筆片段時間；原本收到一筆才跳一格，看起來像每秒 10 格的定格。
+   改成在相鄰兩筆之間依畫面時間內插片段時間（同一片段、同一次重播）；下一筆還沒到時用前兩筆的速度往前補，最多補 0.15 秒。 */
+function qNext(q, a, rt) {
+  if (!q.cnt || (q.n[q.h] === a.n && q.rs[q.h] === a.rs)) return 0;
+  return Math.max(.001, (q.at[q.h] - rt) / 1000);
+}
+function scrub(r, rt) {
+  const a = r.anim, act = r.cur;
+  if (!act || !a.at) return;
+  if (a.ts !== 0) {
+    // 翻滾落地後，若尚未收到收招，分攤最後 200 ms 的動作。收到換招仍在原本的幀切換。
+    if (a.once && a.ts > 0 && a.n.startsWith('Dodge_')) {
+      const left = Math.max(0, act.getClip().duration - act.time) / a.ts;
+      const until = left < .2 ? qNext(r.aq, a, rt) : 0;
+      act.timeScale = a.ts * (until > 0 ? Math.min(1, left / until) : Math.min(1, Math.max(.1, left / .2)));
+    }
+    return;
+  }
+  const q = r.aq, dur = act.getClip().duration;
+  const j = q.h;
+  let t = a.t;
+  const age = Math.max(0, (rt - a.at) / 1000);
+  if (q.cnt && q.n[j] === a.n && q.rs[j] === a.rs && q.ts[j] === 0 && q.at[j] > a.at) {
+    // 相同時間值代表刻意停住。不能因為兩筆相等就改用外推。
+    const u = Math.max(0, Math.min(1, (rt - a.at) / (q.at[j] - a.at)));
+    t += (q.t[j] - a.t) * u;
+  } else if (a.rate) {
+    // 前 50 ms 按原速，餘下的預測額度慢慢用，避免瞬間衝到片尾。
+    t += a.rate * (a.once && age > .05 ? Math.min(.15, .05 + (age - .05) / 3) : Math.min(.15, age));
+  } else if (a.once && !q.cnt && a.first) {
+    t += Math.min(.08, age * .35);
+  }
+  // 遲到的樣本可能落在已補出的姿勢後方。保留上次顯示值（playAnim 會寫入原始時間），
+  // 同一刀只向前追，連續到包也不超過每秒三秒片段。換招、重播或離開對時都重新起算。
+  if (a.drawAt !== undefined) {
+    const step = Math.max(0, rt - a.drawAt) * .003;
+    const dt = step / 3;
+    // 真正同值的停頓、蓄力不猜測。單次揮刀預測超前時，短暫降到四分之一速讓樣本追上。
+    const moving = a.once && age < .4 && (a.rate || a.first) && !(q.cnt && q.n[j] === a.n && q.rs[j] === a.rs && q.t[j] === a.t);
+    const floor = moving && dt < .1 && t <= a.shown ? Math.min(.25 * dt, Math.max(0, a.t + .15 - a.shown)) : 0;
+    const tail = moving && dt < .1 ? Math.max(0, dur - a.shown) * (1 - Math.exp(-dt / .085)) : step;
+    t = a.shown + Math.min(step, tail, Math.max(floor, t - a.shown));
+  }
+  a.drawAt = rt;
+  a.shown = act.time = Math.max(0, Math.min(t, dur - 1e-3));
 }
 function push(r, X, Y, h, f, t) { const i = r.hd; r.tx[i] = X; r.ty[i] = Y; r.th[i] = h; r.tf[i] = f; r.tt[i] = t; r.hd = (i + 1) % NS; if (r.ns < NS) r.ns++; }
 const angLerp = (a, b, k) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
@@ -672,7 +748,7 @@ function playAnim(r, restart) {
   const THREE = H.THREE, A = r.anim;
   const act = r.acts[A.n] || r.acts.Idle; if (!act) return;
   const dur = act.getClip().duration;
-  if (r.cur !== act || restart) {
+  if (r.cur !== act || restart || !!A.once !== (act.loop === THREE.LoopOnce)) {
     if (r.cur && r.cur !== act) r.cur.fadeOut(.15);
     act.reset(); act.setLoop(A.once ? THREE.LoopOnce : THREE.LoopRepeat); act.clampWhenFinished = !!A.once;
     act.fadeIn(r.cur && r.cur !== act ? .15 : 0).play(); r.cur = act;

@@ -5,7 +5,8 @@ import { createMobView } from './mobview.mjs'
 // 野獸協定獨立於玩家外觀。舊端不檢查版本，只看 b44，所以連心跳也換欄位。
 // v3 才有野鹿 150～154，避免選到不會傳鹿的舊主控。
 // v4 有 48 隻，不能讓只傳 32 隻的 v3 主控接手。
-const MOB_VERSION = 5 // 12-18 生物生命 ×2：新舊版本的生命上限不同，不同版本不共用野獸快照
+const HEARTBEAT_TIMEOUT = 3500
+const MOB_VERSION = 6 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數值（v6）：新舊版本的生命上限不同，不同版本不共用野獸快照
 const round = (x) => Math.round((x || 0) * 100) / 100
 const states = ['roam', 'chase', 'wind', 'strike', 'recover', 'stag', 'dead']
 const valid = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max
@@ -20,6 +21,7 @@ export function createMobSync(room, world) {
     me = room.peerId
   const mobs = [],
     players = [],
+    yielded = [],
     peers = new Map(),
     events = []
   const self = {
@@ -44,11 +46,79 @@ export function createMobSync(room, world) {
     joined = 0,
     seq = 0,
     beat = 0,
+    lastTick = 0,
+    timer = null,
     elapsed = 0
   let lastFrame = null,
     eventNo = 0,
     hits = 0,
     skills = 0
+  // 重連的第一份全量 presence 可能比下一個遊戲 tick 更早送出。
+  // 立即撤回舊主控資格與快照，保留本世累計傷害，讓接手者去重補帳。
+  let rejoining = false, waitUntil = 0
+  // 短斷期間補刀，資格立即鎖定。只等接手者的死亡座標，避免把滿袋物品放在另一個位置。
+  // 不超過既有心跳逾時。長斷、換代或離頁時依本機死亡點發放，單機不等待。
+  const pending = new Set()
+  function settle(n) {
+    if (pending.delete(n)) world.reward(mobs[n.id])
+  }
+  function flushRewards() {
+    for (const n of pending) settle(n)
+  }
+  if (typeof window !== 'undefined') window.addEventListener?.('pagehide', flushRewards, true)
+  // 畫面時間每幀最多累計 50 ms。主執行緒還活著但繪製延遲時，只補心跳，
+  // 不推動 AI 或重播快照。若遊戲迴圈真的停了，不能靠計時器永遠佔住主控。
+  const doc = globalThis.window?.document
+  function heartbeat(now) {
+    if (now - beat > 900 || !beat) {
+      beat = now
+      seq++
+    }
+    return [seq, +(!rejoining && now - joined >= 3000), +self.mode, +self.safe]
+  }
+  function pulse() {
+    const now = performance.now()
+    if (!connected || doc?.hidden || !room.connected() || now - lastTick >= HEARTBEAT_TIMEOUT) return
+    if (now - lastTick >= 900 && now - beat > 900) room.presence({ b72: heartbeat(now) })
+  }
+  function syncDamage() {
+    const rows = []
+    for (const m of mobs) {
+      if (!m) continue
+      m.net.follow = host !== me
+      if (m.net.mine) rows.push([m.net.id, m.net.gen, m.net.mine])
+    }
+    return rows
+  }
+  // 背景分頁的動畫會暫停。立即讓出資格，回前景後沿用接手者的帳本。
+  doc?.addEventListener('visibilitychange', () => {
+    if (!connected) return
+    if (doc.hidden) {
+      rejoining = true
+      // 最後一擊可能還沒等到下一次同步，交棒時一併交出累計傷害。
+      room.presence({ b72: null, w72: null, d72: syncDamage() })
+    } else tick(0.1)
+  })
+  function disconnect() {
+    if (!connected) return
+    connected = false
+    if (timer !== null) window.clearInterval(timer)
+    timer = null
+    rejoining = true
+    if (players.length > 1 && !pending.size) waitUntil = performance.now() + HEARTBEAT_TIMEOUT
+    room.presence({ b72: null, w72: null })
+    host = ''
+    lastFrame = null
+    for (const m of mobs)
+      if (m) {
+        if (m.net.follow) resetBody(m)
+        m.net.follow = false
+        m.net.focus = null
+      }
+    players.length = 0
+    players.push(self)
+  }
+  room.onConnection?.((online) => { if (!online) disconnect() })
   function register() {
     for (; size < MOBS.length; size++) {
       const m = MOBS[size]
@@ -91,6 +161,7 @@ export function createMobSync(room, world) {
     }
   }
   function respawn(gen = this.gen + 1) {
+    settle(this)
     this.gen = gen
     this.book.clear()
     this.mine = 0
@@ -110,7 +181,14 @@ export function createMobSync(room, world) {
     }
     // 回傳 1＝自己有出傷：經驗與掉落；2＝12-17 製作人選 C3-B：自己沒出傷，但同隊隊友有出傷、且自己在 SHARE_R 公尺內：只分經驗；0＝都沒有
     if (this.paid) return 0
-    if (this.mine && this.book.has(me)) { this.paid = true; return 1 }
+    if (this.mine && this.book.has(me)) {
+      this.paid = true
+      if (!this.follow && rejoining && performance.now() < waitUntil) {
+        pending.add(this)
+        return 0
+      }
+      return 1
+    }
     // 死亡後還會連續收到屍體快照。只在第一次判定距離和隊伍，保留本人傷害補帳的路徑。
     if (this.shareChecked) return 0
     this.shareChecked = true
@@ -305,6 +383,18 @@ export function createMobSync(room, world) {
     )
       return
     for (let i = 2; i < 24; i++) if (i !== 8 && i !== 9 && !coord(r[i])) return
+    // 斷線期間本機仍可命中。接手者回傳第一份快照時，累計傷害可能還在路上。
+    // 同一代若會回補生命且尚未含本機已入帳的傷害，等 d72 補帳，不能倒退或復活。
+    // 已死亡快照和新一代始終接受，避免錯過結算或正常重生。
+    if (r[1] === n.gen && r[5] > c.hp && n.mine) {
+      const local = n.book.get(me)
+      if (local) {
+        let ack = 0
+        for (const pair of r[24])
+          if (Array.isArray(pair) && pair[0] === me && valid(pair[1], 1e6)) ack = pair[1]
+        if (ack < local) return
+      }
+    }
     if (r[1] !== n.gen) n.respawn(r[1])
     n.book.clear()
     for (const pair of r[24])
@@ -348,6 +438,7 @@ export function createMobSync(room, world) {
     if (st === 'dead') {
       n.deathX = r[19]
       n.deathY = r[20]
+      settle(n)
     } else {
       c.sx = r[19]
       c.sy = r[20]
@@ -384,10 +475,11 @@ export function createMobSync(room, world) {
   // 收到房間心跳不代表遊戲還在更新。只讓有送遊戲心跳的人接手。
   // 三秒內若還沒有合格主控，先由最早的 peer 暫代，避免同時開房各跑一套。
   function elect(now) {
+    yielded.length = 0
     players.length = 0
     players.push(self)
     let low = me,
-      ready = now - joined >= 3000 ? me : ''
+      ready = !rejoining && now - joined >= 3000 ? me : ''
     for (const p of room.peers()) {
       const pr = p.presence,
         b = pr?.b72,
@@ -401,8 +493,15 @@ export function createMobSync(room, world) {
         }
         continue
       }
-      if (!Array.isArray(b) || !Array.isArray(s) || !coord(s[0]) || !coord(s[1])) continue
+      if (!Array.isArray(s) || !coord(s[0]) || !coord(s[1])) continue
+      // 撤回心跳後只讀同房同版的傷害，不參與選主、仇恨或舊快照回放。
       let a = peers.get(p.peer)
+      if (!Array.isArray(b)) {
+        // 剛進房不能把陌生背景分頁的舊傷害套到新世界。
+        if (a && now - a.present <= HEARTBEAT_TIMEOUT && b === null && pr.w72 === null && Array.isArray(pr.d72))
+          yielded.push(p)
+        continue
+      }
       if (!a) {
         a = { id: p.peer, remote: true, last: null, at: now }
         peers.set(p.peer, a)
@@ -412,7 +511,7 @@ export function createMobSync(room, world) {
         a.beat = b[0]
         a.at = now
       }
-      if (now - a.at > 3500) continue
+      if (now - a.at > HEARTBEAT_TIMEOUT) continue
       a.X = s[0]
       a.Y = s[1]
       a.mode = !!b[2]
@@ -423,26 +522,19 @@ export function createMobSync(room, world) {
       if (b[1] && (!ready || a.id < ready)) ready = a.id
     }
     for (const [id, a] of peers) if (now - a.present > 30000) peers.delete(id)
+    // 原主控的識別碼通常較小。重連後若還有人能主持，繼續跟隨，
+    // 避免滿三秒就用落後一個網路往返的帳本反搶。全員都在等時由最早者接手。
+    if (!ready && low === me && now - joined >= 3000) rejoining = false
     return ready || low
   }
   function tick(dt) {
-    if ((elapsed += dt) < 0.1) return
-    elapsed = 0
+    if (doc?.hidden) return
     const now = performance.now()
+    if ((elapsed += dt) < 0.1 && now - lastTick < 200) return
+    elapsed = 0
+    if (pending.size && now >= waitUntil) flushRewards()
     if (!room.connected()) {
-      if (connected) {
-        connected = false
-        host = ''
-        lastFrame = null
-        for (const m of mobs)
-          if (m) {
-            if (m.net.follow) resetBody(m)
-            m.net.follow = false
-            m.net.focus = null
-          }
-        players.length = 0
-        players.push(self)
-      }
+      disconnect()
       return
     }
     register()
@@ -451,7 +543,12 @@ export function createMobSync(room, world) {
       joined = now
       connected = true
       beat = 0
+      timer = globalThis.window?.setInterval?.(pulse, 500) ?? null
+    } else if (host === me && now - beat > HEARTBEAT_TIMEOUT) {
+      // 整個分頁凍結時連計時器也會停。恢復後先接受仍在運作的主控。
+      rejoining = true
     }
+    lastTick = now
     const next = elect(now)
     if (next !== host) {
       host = next
@@ -486,26 +583,18 @@ export function createMobSync(room, world) {
         for (const r of lastFrame) apply(r)
       }
     }
-    const dmg = [],
+    const dmg = syncDamage(),
       rows = []
-    for (const m of mobs)
-      if (m) {
-        m.net.follow = host !== me
-        if (m.net.mine) dmg.push([m.net.id, m.net.gen, m.net.mine])
-      }
     if (host === me) {
+      for (const p of yielded) ledger(p.peer, p.presence.d72)
       ledger(me, dmg)
       for (let i = 1; i < players.length; i++) ledger(players[i].id, players[i].pr.d72)
       if (players.length > 1) for (const m of mobs) if (m) rows.push(pack(m))
     }
     // b72＝心跳、進場滿三秒、戰鬥模式、安全狀態。舊版房間不讀這四個欄位。
-    if (now - beat > 900 || !beat) {
-      beat = now
-      seq++
-    }
     room.presence({
       mv: MOB_VERSION,
-      b72: [seq, +(now - joined >= 3000), +self.mode, +self.safe],
+      b72: heartbeat(now),
       w72: host === me ? rows : null,
       d72: dmg,
       e72: events,

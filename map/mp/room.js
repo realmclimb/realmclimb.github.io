@@ -138,6 +138,8 @@ export function createRoom(opts = {}) {
     if (event === 'q') { stats.recvQ++; if ((payload.to === '*' || payload.to === peerId) && now() - lastSnapSent > 300) { if (payload.to === '*') jitterSnap(); else sendSnap(); } return; }
     if (event === 'b') { if (others.delete(p)) { cache = null; notifyPeers(); schedule(); } return; }
     if (event !== 'p' && event !== 'f') return;
+    // WebSocket 的成員表由中繼保證。離房通知後，排隊中的舊姿勢或快照不能把人加回來。
+    if (transport?.name === 'ws' && (!connected || (!others.has(p) && !lastMembers.some(m => m?.peer === p)))) return;
     const o = getOther(p, payload.u, true); o.uid = payload.u || o.uid; o.entry.isMe = !!o.uid && o.uid === uid; const t = now(); o.entry.updatedAt = t;
     const d = payload.d && typeof payload.d === 'object' ? payload.d : null, s = typeof payload.s === 'number' ? payload.s : 0;
     if (event === 'f') {
@@ -162,7 +164,19 @@ export function createRoom(opts = {}) {
   }
   function onStatus(v) {
     if (destroyed) return;
-    if (v) { needSnap = true; for (const o of others.values()) { o.hasBase = false; o.last = 0; if (!connected) o.entry.sayBase = null; } setConnected(true); rawSend('q', { p: peerId, to: '*' }, nOthers()); schedule(); }
+    if (v) {
+      needSnap = true;
+      for (const o of others.values()) {
+        o.hasBase = false; o.last = 0;
+        if (!connected) {
+          o.entry.sayBase = null;
+          // 重入前對方可能已經移動。保留身分、隊伍和聊天，等新姿勢與野獸心跳再顯示。
+          if (transport?.name === 'ws' && o.entry.presence.g === 'm1')
+            o.entry.presence = { ...o.entry.presence, s: null, b72: null, w72: null };
+        }
+      }
+      setConnected(true); rawSend('q', { p: peerId, to: '*' }, nOthers()); schedule();
+    }
     else setConnected(false);
   }
   function dropSilent() {

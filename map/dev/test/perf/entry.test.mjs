@@ -90,3 +90,87 @@ test('揭幕只預抓當下區域的首曲，保留河面覆蓋與靜音偏好',
   run();await Promise.resolve()
   assert.deepEqual(calls,['梅朵原','艾柏河'])
 })
+
+test('西門到郵局沿途 12 個 NPC 先到，攤販兩個站位共用同一批，碼頭留給後續', () => {
+  const route = new Function(
+    section('const HOME0=', ';')+';'+section('const NPCS=[','];')+'];'+
+    section('function onMailRoute(', 'function siteDistance(')+
+    'const firstTrip=true;'+section('const routeNames=new Set',' if(firstTrip){')+
+    ';return NPCS.filter(routeNPC).map(([n])=>n).sort()'
+  )()
+  assert.deepEqual(route,['elaine','lumi','gavin','kyle','mira','selene','fishv','ropev','vegv','fishv','ropev','vegv'].sort())
+})
+
+test('郵路前方小物超出鏡頭半徑也在首批，共用遠近級，非沿線物件解鎖後才取', async()=>{
+  const source=section('function siteDistance(', 'let entryModels=')
+  const order=[], P={X:0,Y:0}
+  const plans=new Map(['P2','P3'].map((n,i)=>[n,Promise.resolve({stream:{n,sites:[[100,i*50]],slots:[],useMid:true}})]))
+  const stream=new Function('plans','headers','P','mdl','CCMODE',source+';return streamBuildings')(
+    plans,new Map(),P,async n=>{order.push(n);return n},true)
+  const later=await stream(()=>{},()=>{},(x,y)=>y===0)
+  assert.deepEqual(order,['P2'])
+  await later()
+  assert.deepEqual(order,['P2','P3'])
+})
+
+test('創角先等橋與近景。進場前仍須等郵局人物、沿路建物，缺預取時回到完整等待',async()=>{
+  const load=new Function('firstTrip','ENTRY_NEAR','MREG','buildings','previewBridge','mail','shown',
+    'return (async()=>{'+section(' const early=firstTrip',' await towerReady;')+
+    'shown();'+section(' let mailDone=!mail',' const prepared=')+
+    'return {scenery,routeReady,done:()=>mailDone}})()')
+  for(const preloaded of [true,false]){
+    let bridge,finish,shown=false,later=0
+    const near=new Promise(ok=>bridge=ok),all=new Promise(ok=>finish=ok)
+    const result=load(true,['A'],preloaded?{A:Promise.resolve()}: {},all,near,Promise.resolve(),()=>{shown=true})
+    const tick=()=>new Promise(ok=>setImmediate(ok))
+    await tick()
+    assert.equal(shown,false)
+    bridge()
+    await tick()
+    assert.equal(shown,preloaded)
+    if(preloaded)assert.equal((await result).done(),false)
+    finish(()=>later++)
+    const stage=await result
+    await stage.routeReady
+    assert.equal(stage.done(),true)
+    assert.equal(later,0)
+    await stage.scenery()
+    assert.equal(later,1)
+  }
+})
+
+test('新角一開始就登記橋、植被與九款人物的實際二進位檔，續玩不登記',()=>{
+  const load=new Function('firstTrip','arrivalMeter',
+    section('const HOME0=', ';')+';'+section('const NPCS=[','];')+'];'+
+    'const firstFiles=new Set(),firstRefs=new Map();'+section('function requireEntry(', 'let LOWTEX=')+
+    section('function onMailRoute(', 'function siteDistance(')+';planMail()')
+  const files=new Set(),meter={include:p=>files.add(p)}
+  load(false,meter)
+  assert.equal(files.size,0)
+  load(true,meter)
+  assert.equal(files.size,9+3+20)
+  for(const file of files){
+    const doc=JSON.parse(read(file.replace(/\.bin$/,'.json')))
+    assert.ok(doc.buffers.some(b=>b.uri===file.split('/').pop()),file)
+  }
+})
+
+test('創角用同份進度，含快取。下載結束仍等場景組裝後才顯示完成',()=>{
+  const label={},bar={},box={hidden:true,firstElementChild:label,querySelector:()=>bar}
+  const update=new Function('ccEl','arrivalMeter','prepared','clearInterval',
+    section(' let worldTimer',' finishArrival=async')+';return creatorProgress')
+  let done=false,stopped=false
+  const snap={total:1e7,downloaded:2e6,cached:1e6,percent:30}
+  const tick=update(()=>box,{snapshot:()=>snap},()=>done,()=>{stopped=true})
+  tick()
+  assert.equal(box.hidden,false)
+  assert.match(label.textContent,/30%.*3\.0 MB/)
+  snap.percent=100
+  tick()
+  assert.equal(bar.value,99)
+  assert.equal(stopped,false)
+  done=true
+  tick()
+  assert.equal(bar.value,100)
+  assert.equal(stopped,true)
+})

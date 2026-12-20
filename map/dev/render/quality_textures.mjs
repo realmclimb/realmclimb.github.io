@@ -49,9 +49,9 @@ export function qualityTextures(T, renderer, loader, request, gate, quality) {
       e.current = q
       return
     }
-    if (!visible || e.pending.has(url) || e.retry.get(url) > performance.now()) return
-    e.pending.add(url)
-    gate(() => read(url), url).then(t => {
+    if (e.pending.has(url)) return e.pending.get(url)
+    if (!visible || e.retry.get(url) > performance.now()) return
+    const job = gate(() => read(url), url).then(t => {
       e.pending.delete(url)
       if (!entries.has(e.texture)) return
       e.cache.set(url, pixels(t))
@@ -62,6 +62,8 @@ export function qualityTextures(T, renderer, loader, request, gate, quality) {
       e.retry.set(url, performance.now() + 30000)
       console.warn('暫用原貼圖', url, err.message)
     })
+    e.pending.set(url, job)
+    return job
   }
   function bind(g, path, doc, low, q, pack) {
     g.scene.traverse(o => {
@@ -75,7 +77,7 @@ export function qualityTextures(T, renderer, loader, request, gate, quality) {
         const full = path + uri
         const urls = { low: low?.[source] ? path + low[source] : full, mid: full, high: pack?.url(path, uri) || full }
         if (urls.low === full && urls.high === full) continue
-        const e = { texture: t, current: q, urls, cache: new Map([[urls[q], pixels(t)]]), pending: new Set(), retry: new Map() }
+        const e = { texture: t, current: q, urls, cache: new Map([[urls[q], pixels(t)]]), pending: new Map(), retry: new Map() }
         entries.set(t, e)
         select(e)
       }
@@ -86,5 +88,9 @@ export function qualityTextures(T, renderer, loader, request, gate, quality) {
     bind,
     forget(t) { entries.delete(t) },
     select() { for (const e of entries.values()) select(e) },
+    // 自動測速跨檔後，在交還控制權前排好已經裝入場景的貼圖。
+    prepare() {
+      return Promise.allSettled(Array.from(entries.values(), e => select(e, true)))
+    },
   }
 }

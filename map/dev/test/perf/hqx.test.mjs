@@ -166,7 +166,10 @@ test('多片水面同幀只解析一次，換檔後解除掛鉤及貼圖，無�
   assert.equal(copies, 2)
   assert.equal(water.uniforms.mirrorTier.value, 0)
   const src = read('index.html').toString().split('const waterMat=')[1].split('const waterBase=')[0]
-  assert.ok(mirrorShader(src).includes('col=riverMirror('))
+  const shader = mirrorShader(src)
+  assert.ok(shader.includes('col=riverMirror('))
+  assert.ok(shader.includes('if(o==1)bankWaves=gsum;'))
+  assert.ok(shader.includes('bankWaves=bankWaves.x*nd+bankWaves.y*fd;'))
 })
 
 test('單款失敗時保留高模，重新選檔只重試失敗工作，成功後不再排隊', async () => {

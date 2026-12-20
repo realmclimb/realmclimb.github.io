@@ -60,7 +60,7 @@ const GEAR=window.RC_GEAR||(window.RC_GEAR={dmg:1,heavy:1,crit:0,act:1,dr:0});
 const HOT={r:0,t:0,brk:false};
 // 12-15 喝藥／進食是一個動作（照本體 game.js useItem＋drinkDone，Astra 審查 #100）：use 秒內站著不能出手，被打中、倒下就中斷、道具不扣；做完才扣道具、開始回復與冷卻（done 由背包給）
 const DRINK={t:0,u:0,frac:0,dur:0,brk:false,done:null};
-function drinkStop(msg){if(DRINK.u<=0)return;DRINK.u=0;DRINK.done=null;if(msg)toast(msg)}
+function drinkStop(msg){if(DRINK.u<=0)return;DRINK.u=0;DRINK.done=null;RCA?.stop?.('potion',.12);if(msg)toast(msg)}   /* 12-19 治療藥水聲改成開始喝就播，被打斷就收掉 */
 window.__heal=(frac,dur,brk,use,done)=>{if(CB.dead)return false;
  /* 12-16 晚 速效藥水（use＝0）：攻擊、閃避、挨打中也能喝，立刻生效 */ if(!(use>0)){if(done&&done()===false)return false;if(dur<=.1){CB.hp=Math.min(D.maxHp,CB.hp+D.maxHp*frac);dmgNum(headPos(2.3),'+'+Math.round(D.maxHp*frac),'heal');return true}HOT.r=D.maxHp*frac/dur;HOT.t=dur;HOT.brk=!!brk;return true}
  if(CB.dodge||CB.atk||CB.cast||CB.stun>0||CB.hurt||DRINK.u>0)return false;
@@ -110,9 +110,11 @@ const CB={mode:false,hp:D.maxHp,st:D.maxSt,mp:D.maxMp,atk:null,dodge:null,charge
 // ---------- 聲音（WebAudio 合成，不用音檔） ----------
 let ACX=null;const sfxOn=()=>!document.hidden&&(!document.getElementById('bSfx')||document.getElementById('bSfx').classList.contains('on'));
 function acx(){if(!ACX){try{ACX=new (window.AudioContext||window.webkitAudioContext)()}catch(e){}}if(ACX&&!document.hidden&&ACX.state==='suspended')ACX.resume();return ACX}
+/* 12-18 製作人：用 Google 登入回到遊戲後沒有背景音樂，要手動關開音樂才有。音訊在沒有點擊過的頁面建立時會被瀏覽器暫停，之後每次點擊或按鍵都順手恢復（只恢復，不改音樂開關） */
+for(const ev of ['pointerdown','keydown'])addEventListener(ev,()=>{if(ACX&&!document.hidden&&ACX.state!=='running'&&ACX.state!=='closed')ACX.resume().catch(()=>{})},true);
 let NOISE=null;function noiseBuf(a){if(NOISE)return NOISE;const b=a.createBuffer(1,a.sampleRate*.6,a.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1;return NOISE=b}
 /* 12-16 真的錄音（萬獸原野音效庫，dev/game/audio.mjs）：對得到的就播錄音，沒有才用下面的合成音；區域音樂與戰鬥音樂也在那邊 */
-const SFX_EV={swing:'swing',swingH:'swing/strong',hit:'hit',slam:'ground-slam',armor:'block/weapon',hitL:'hit',hitH:'hit/strong',hurt:'hurt',dodge:'dodge/roll',perfect:'perfect',parry:'parry',block:'block/weapon',break:'break',growl:'growl',ding:'quest/found',down:'kill'};
+const SFX_EV={swing:'swing',swingH:'swing/strong',hit:'hit',slam:'heroSlam',fireBoom:'ground-slam',armor:'block/weapon',hitL:'hit',hitH:'hit/strong',hurt:'heroHit',dodge:'dodge/roll',roll:'heroRoll',perfect:'perfect',parry:'parry',block:'heroBlock',perfectDodge:'heroPerfect',break:'heroGuardBreak',growl:'growl',ding:'heroReady',down:'kill'};
 /* 12-16 高畫質模型背景下載進度（Astra T79 的 rc:hq-progress）：載入畫面還在就寫在進度訊息下方；進遊戲後在右下角小字顯示，下載完自動消失 */
 {const hq=document.createElement('div');hq.id='rcHQ';document.body.appendChild(hq);addEventListener('rc:hq-progress',e=>{const d=e.detail||{};if(!d.total)return;const t='高畫質模型 '+(d.done||0)+' / '+d.total+(d.failed?'（'+d.failed+' 個改用一般模型）':'');const L=document.getElementById('load'),m=document.getElementById('lmsg');
  if(L&&!L.classList.contains('out')&&m){let s=document.getElementById('lmsgHQ');if(!s){s=document.createElement('small');s.id='lmsgHQ';s.style.cssText='display:block;opacity:.8;font-size:12px;margin-top:4px';m.insertAdjacentElement('afterend',s)}s.textContent=t}   /* Astra 審 #145：#lmsg 會被 loadOut／msg 整段改寫，進度字放在它後面的獨立節點 */
@@ -268,12 +270,12 @@ function sfx(kind,vol=1,rate=1){if(!sfxOn())return;if(RCA&&RCA.ready&&SFX_EV[kin
  else if(kind==='hitH'){nz(.2,1100,300,.7,1,'lowpass');tone(.24,120,38,1);tone(.12,420,180,.25,'square')}
  else if(kind==='block'){tone(.28,1850,1700,.22,'triangle');tone(.22,2760,2600,.14);tone(.18,4100,3900,.08);nz(.05,5000,3000,3,.3)}
  else if(kind==='parry'){tone(.5,2200,2050,.3,'triangle');tone(.45,3300,3100,.18);tone(.4,1100,1000,.2);nz(.08,6000,3000,3,.45)}
- else if(kind==='dodge'){nz(.22,900,300,1.5,.35)}
+ else if(kind==='dodge'||kind==='roll'){nz(.22,900,300,1.5,.35)}
  else if(kind==='hurt'){nz(.14,900,300,.8,.8,'lowpass');tone(.16,220,90,.5,'sawtooth')}
  else if(kind==='growl'){nz(.5,220,140,4,.35,'bandpass');tone(.45,95,80,.18,'sawtooth')}
  else if(kind==='bite'){nz(.08,2500,900,2,.6);tone(.07,300,120,.3,'square')}
  else if(kind==='armor'){nz(.09,900,400,1.2,.7,'lowpass');tone(.1,260,180,.35,'square')}
- else if(kind==='perfect'){tone(.45,1320,1560,.22);tone(.4,1980,2340,.14,'sine',.05);nz(.25,3000,8000,2,.2,'highpass')}
+ else if(kind==='perfect'||kind==='perfectDodge'){tone(.45,1320,1560,.22);tone(.4,1980,2340,.14,'sine',.05);nz(.25,3000,8000,2,.2,'highpass')}
  else if(kind==='ding'){tone(.35,1760,1760,.22);tone(.3,2640,2640,.1)}
  else if(kind==='break'){tone(.3,180,60,.7,'sawtooth');nz(.25,1200,200,.7,.8,'lowpass')}
  else if(kind==='down'){tone(.6,90,40,.6);nz(.4,600,150,.7,.4,'lowpass')}}
@@ -520,7 +522,7 @@ const telMat=()=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,sid
 function makeTel(kind,len,wid){let g;if(kind==='rect'){g=new THREE.PlaneGeometry(wid,len,1,1);g.rotateX(Math.PI/2);g.translate(0,.06,len/2)}
  else{const seg=24,P=[],U=[],I=[];const a0=-wid/2*Math.PI/180,a1=wid/2*Math.PI/180;for(let r=0;r<=1;r++)for(let k=0;k<=seg;k++){const a=a0+(a1-a0)*k/seg,rr=r?len:.3;P.push(Math.sin(a)*rr,.06,Math.cos(a)*rr);U.push(k/seg,r)}
   for(let k=0;k<seg;k++){const a=k,b=k+1,c=seg+1+k,d=c+1;I.push(a,c,b,b,c,d)}g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I)}
- const m=new THREE.Mesh(g,telMat());m.renderOrder=3;m.visible=false;scene.add(m);return m}
+ const m=new THREE.Mesh(g,telMat());m.renderOrder=3;m.visible=false;m.userData.tel=1;scene.add(m);return m}
 // ---------- 傷害數字、血條 ----------
 // T68：數字節點與世界座標重用，先畫較早出現的字。新命中往兩側排，鏡頭移動時再避讓。
 const dmgLayer=document.createElement('div');dmgLayer.id='dmgL';document.body.appendChild(dmgLayer);
@@ -641,6 +643,9 @@ function stepAlerts(){
 // ---------- 地面範圍提示：line 長方形、cone 扇形、leap 落點圓 ----------
 // T41：只讀攻擊資料。方格貼合腳下行走面，著色器用公尺裁出判定邊界。
 // 直線兩側的斜紋是膠囊碰撞時才會觸發的外緣；白線跑滿表示前搖結束。
+// 12-19 拍片用：宣傳片鏡頭（__dbg.shot.clean）隱藏地面預警與鎖定環，玩家不會觸發
+function filmHide(){lockRing.visible=false;scene.traverse(o=>{if(o.userData.tel)o.visible=false})}
+window.__filmHide=filmHide
 function warningMesh(C,M){
  const line=M.shape==='line',cone=M.shape==='cone',r=(M.r||0)+(cone||M.shape==='circle'?C.body*.5:0)+.35;
  const width=line?M.w+0.7+2*C.body:2*r,depth=line?M.dash+C.body+.9:2*r;
@@ -682,7 +687,7 @@ function warningMesh(C,M){
  const mesh=new THREE.Mesh(g,mat);
  mesh.visible=false;mesh.frustumCulled=false;mesh.renderOrder=3;
  mesh.userData.warn={pl:[],wk:[],range:Math.max(width,depth),next:-1,heading:0};
- scene.add(mesh);return mesh
+ mesh.userData.tel=1;scene.add(mesh);return mesh
 }
 function fitWarning(m,T,M){
  const c=m.cb,w=T.userData.warn,U=T.material.uniforms,leap=M.shape==='leap';
@@ -713,7 +718,7 @@ function makeTel2(shape,len,wid){let g;
  else if(shape==='leap'){const seg=40,P=[],U=[],I=[];for(let r=0;r<=1;r++)for(let k=0;k<=seg;k++){const a=k/seg*Math.PI*2,rr=r?len:.05;P.push(Math.sin(a)*rr,.06,Math.cos(a)*rr);U.push(k/seg,r)}
   for(let k=0;k<seg;k++){const a=k,b=k+1,c=seg+1+k,d=c+1;I.push(a,c,b,b,c,d)}g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(P,3));g.setAttribute('uv',new THREE.Float32BufferAttribute(U,2));g.setIndex(I)}
  else return makeTel('arc',len,wid);
- const m=new THREE.Mesh(g,telMat());m.renderOrder=3;m.visible=false;scene.add(m);return m}
+ const m=new THREE.Mesh(g,telMat());m.renderOrder=3;m.visible=false;m.userData.tel=1;scene.add(m);return m}
 const WHIFF={rec:.3,skid:.75};
 // ---------- 敵人設定（照遊戲 MON.wolf、MOVES.wolf_*） ----------
 const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14,orbit:4.6,body:.92,   /* 12-14 body 照遊戲算法乘體型：MON.wolf.body .8 × size 1.15 */
@@ -753,7 +758,9 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
    上面表內數值維持 12-16 的版本，這裡一次乘上去；防禦＝主角打到牠的傷害 ÷1.25（見 mobDef）。
    灰狼 166→332、野豬 280→560、夜鉤猞 2072→4144、野鹿 80→160；傷害 25→31、23→29、86→108、9→11。 */
 const MOB_K={hp:2,def:1.25,atk:1.25};
-for(const k in MOBCB){const C=MOBCB[k];C.hp=Math.round(C.hp*MOB_K.hp);C.dmg=Math.round(C.dmg*MOB_K.atk);C.def=MOB_K.def}
+/* 12-18 18:40 製作人選 B：Lv1 打野豬要約 45 刀、被撞 5 下就倒，太難。野豬是中立、最早會打的生物，退回 12-16 的數值（生命 280、衝撞 23、沒有額外防禦），不套今天的倍率；灰狼、夜鉤猞維持 */
+const MOB_K_SKIP=new Set(['boar']);
+for(const k in MOBCB){const C=MOBCB[k];if(MOB_K_SKIP.has(k)){C.def=1;continue}C.hp=Math.round(C.hp*MOB_K.hp);C.dmg=Math.round(C.dmg*MOB_K.atk);C.def=MOB_K.def}
 const mobDef=c=>1/(c&&c.def||1);
 /* 12-18 製作人：加強灰狼群的聯合攻擊與出招頻率。
    原本一次只有一隻野獸拿到出手名額，要等牠整個收招完才換下一隻，再隔 0.5 秒。
@@ -864,9 +871,9 @@ function tryDodge(){/* 喝藥中可以閃避：先暫時放開（canAct 看 DRIN
  if(d===null){kind='back';dir=P.head+Math.PI}else if(!lockOk(CB.lock)){kind='roll';dir=d}
  else{const f=Math.atan2(CB.lock.X-P.X,CB.lock.Y-P.Y);P.head=f;const rel=ang(d-f),ar=Math.abs(rel);kind=ar>2.35?'back':ar<.8?'fwd':rel<0?'left':'right';dir=kind==='back'?f+Math.PI:d}
  G=kind==='back'?DODGES.back:kind==='roll'?DODGES.roll:Object.assign({},DODGES.step,{clip:{left:'Dodge_Left',right:'Dodge_Right',fwd:'Dodge_Forward'}[kind]});if(CB.st<G.cost*(D.stCost||1)*GEAR.act){if(dr)DRINK.u=dr;dmgNum(headPos(),'體力不足','warn');return}
- if(dr){DRINK.done=null;toast('閃避中斷了回復（道具沒有用掉）')}cancelBlade();CB.dodge={t:0,kind,dir,G};CB.atk=null;CB.visYaw=0;CB.hop=0;CB.queued=null;CB.charge=null;CB.guard=false;if(kind==='roll')P.head=dir;
+ if(dr){DRINK.done=null;RCA?.stop?.('potion',.12);toast('閃避中斷了回復（道具沒有用掉）')}cancelBlade();CB.dodge={t:0,kind,dir,G};CB.atk=null;CB.visYaw=0;CB.hop=0;CB.queued=null;CB.charge=null;CB.guard=false;if(kind==='roll')P.head=dir;
  CB.st-=G.cost*(D.stCost||1)*GEAR.act;CB.stDelay=.8;CB.dodgeI=G.iframe;CB.dashWin=0;CB.sprintT=0;CB.engagedT=Math.max(CB.engagedT,3);
- const cl=heroActs[G.clip];hPlay(G.clip,.05,cl?cl.getClip().duration/G.dur*(kind==='roll'?1:.85):1);sfx('dodge');
+ const cl=heroActs[G.clip];hPlay(G.clip,.05,cl?cl.getClip().duration/G.dur*(kind==='roll'?1:.85):1);sfx(kind==='roll'?'roll':'dodge');   /* 12-19 翻滾改用製作人 ElevenLabs 新音效；快閃、後跳仍是布料聲 */
  burst(hero.position.clone().add(new THREE.Vector3(0,.2,0)),kind==='roll'?12:7,0x8a7a55,2.2,.5,.6)}
 function endAttack(){const a=CB.atk;CB.atk=null;CB.visYaw=0;CB.hop=0;
  if(a.code<3){CB.combo=a.code+1;CB.lightN++;CB.comboT=COMBO_WIN}else{CB.combo=0;CB.lightN=0;CB.comboT=0}
@@ -899,8 +906,8 @@ function bindCombatControls(input){
  })
  input.onPress('lock',()=>{if(inCombat())lockToggle()})
  input.onPress('nextTarget',()=>{if(inCombat()&&CB.lock)lockNext()})
- // 12-16 晚 製作人：1～8 是「按鍵列」，放什麼由玩家自己決定（技能、回復道具、傳送卷軸）
- for(let i=0;i<8;i++)input.onPress('skill'+(i+1),()=>hbUse(i))
+ // 12-16 晚 製作人：1～8 是「快捷列」，放什麼由玩家自己決定（技能、回復道具、傳送卷軸）
+ for(let i=0;i<20;i++)input.onPress('skill'+(i+1),()=>hbUse(i))   // 12-20：上排 F1～F12 是 skill9～20（HB[8～19]）
  // 探索時若在蓄力開始前就拖曳鏡頭，取消待判定的點按。
  return ()=>{if(pending&&!inCombat()){clearTimeout(pending);pending=0}}
 }
@@ -1066,9 +1073,9 @@ function hurtHero(raw,m,heavy){if(CB.dead||window.RC_MODAL)return'none';CB.fight
  dmgNum(headPos(1.9),'-'+dmg,res==='blocked'?'blk':'hurt');cbLog(['hurt',res,dmg]);
  if(CB.hp<=0)heroDie();return res}
 function perfectDodge(m){CB.dodgeI=Math.max(CB.dodgeI,.12);CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+PERFECT.st);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.stats.perfect++;CB.hs=Math.max(CB.hs,PERFECT.slow);
- dmgNum(headPos(2.5),'完美閃避','pf');vignette(.7,'150,210,255');const p=hero.position.clone().add(new THREE.Vector3(0,.08,0));ringFx(p,3,0x9fdcff,true);burst(headPos(1.2),16,0x9fdcff,4,.4);sfx('perfect');CB.cwin=COUNTER.win;cbLog(['perfect'])}
+ dmgNum(headPos(2.5),'完美閃避','pf');vignette(.7,'150,210,255');const p=hero.position.clone().add(new THREE.Vector3(0,.08,0));ringFx(p,3,0x9fdcff,true);burst(headPos(1.2),16,0x9fdcff,4,.4);sfx('perfectDodge');RCA?.focus?.();CB.cwin=COUNTER.win;   /* 12-19 A3：心跳聲＋其他聲音短暫變悶 */cbLog(['perfect'])}
 function parry(m,bp){CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+12);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.iframe=.3;CB.stats.parry++;CB.hs=Math.max(CB.hs,.1);CB.shake=Math.max(CB.shake,.25*.12);
- dmgNum(headPos(2.5),'精準格擋','pf');vignette(.55,'255,225,150');punch(1.6);contactFX?.emit(bp,1.4,true,true,camera);if(skillFX)skillFX.feedback('parry',bp);else{ringFx(bp,3,0xffe9a8);burst(bp,22,0xffe9a8,7,.35);flash(bp,1.0,0xfff2c0,.14);}sfx('parry');
+ dmgNum(headPos(2.5),'精準格擋','pf');vignette(.55,'255,225,150');punch(1.6);contactFX?.emit(bp,1.4,true,true,camera);if(skillFX)skillFX.feedback('parry',bp);else{ringFx(bp,3,0xffe9a8);burst(bp,22,0xffe9a8,7,.35);flash(bp,1.0,0xfff2c0,.14);}sfx('block');sfx('perfectDodge');RCA?.focus?.();   /* 12-19 製作人：時機成功只用 A3 一種聲音 → 精準格擋＝格擋聲（A2）＋心跳（A3），不另做 A4 */
  feelHit(m,FEEL.parry,m.X-P.X,m.Y-P.Y,false);if(m.net?.follow)m.net.parry();else if(m.cb){mobStagger(m,m.cb.elite?.7:1.3)}CB.cwin=COUNTER.win;hPlay('Sword_BlockHit',.03,1,false);CB.blkT=.3;cbLog(['parry'])}
 const deathPose={lock:true,anim:true};
 const reviveBox=document.createElement('dialog');
@@ -1160,7 +1167,14 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,st:'roam',
  }
  m.cb.tel={};for(const k in C.moves){const M=C.moves[k];m.cb.tel[k]=!OLD_FX?warningMesh(C,M):M.shape==='line'?makeTel2('line',M.dash+C.body,M.w):M.shape==='leap'||M.shape==='circle'?makeTel2('leap',M.r+(M.shape==='circle'?C.body*.5:0)):makeTel('arc',M.r+C.body*.5,M.arc*2*180/Math.PI)}}
 // off：片段開頭的準備時間（動作實驗室烤的招式片段，預備是從 0.1–0.2 秒才開始），從那裡開始播才會跟招式時間對上
-function mobAnim(m,name,fd=.12,once=false,ts=1,off=0){const a=m.acts[name];if(!a){m.cb.anim=name;m.la={n:name,once,ts,off};return}   /* 12-15 舊播放器沒有這段（夜鉤猞只有 Meshy 片段）：仍記下 m.la，近景播放器照名字播 */for(const k in m.acts)if(m.acts[k]!==a&&(m.acts[k].isRunning()||m.cb.timid&&m.acts[k].paused&&m.acts[k].enabled))m.acts[k].fadeOut(fd);a.reset();a.time=off;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.timeScale=ts;a.fadeIn(fd).play();m.cb.anim=name;m.la={n:name,once,ts,off}}   /* 12-14 m.la：給灰狼新播放器知道現在該播哪個單次動作 */
+function mobAnim(m,name,fd=.12,once=false,ts=1,off=0){
+ // 主控交棒時，同一次啃咬可能從出手收到較早的前搖。近景骨架用 la 的物件身分判定重播。
+ // 相同世代、同一招且仍在出手或收招才沿用，不改同步計時、預警、命中或新一招的播放。
+ const bite=once&&name==='wolf_snap'&&m.net
+ if(bite&&bite.follow&&(m.cb.st==='strike'||m.cb.st==='recover')&&m.la?.n===name&&m.la.gen===bite.gen&&m.la.attack===bite.attack)return
+ const la={n:name,once,ts,off}
+ if(bite){la.gen=bite.gen;la.attack=bite.attack}
+ const a=m.acts[name];if(!a){m.cb.anim=name;m.la=la;return}   /* 12-15 舊播放器沒有這段（夜鉤猞只有 Meshy 片段）：仍記下 m.la，近景播放器照名字播 */for(const k in m.acts)if(m.acts[k]!==a&&(m.acts[k].isRunning()||m.cb.timid&&m.acts[k].paused&&m.acts[k].enabled))m.acts[k].fadeOut(fd);a.reset();a.time=off;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.timeScale=ts;a.fadeIn(fd).play();m.cb.anim=name;m.la=la}   /* 12-14 m.la：給灰狼新播放器知道現在該播哪個單次動作 */
 function hideTel(m){for(const k in m.cb.tel)m.cb.tel[k].visible=false}
 // 異地玩家各自有一輪出手機會，遠處的野獸不占用本機劇情戰的攻擊名額。
 function takePack(m,a){if(m.cb)m.cb.waitT=0;
@@ -1401,6 +1415,15 @@ function detour(m,A,d,dt){
   const waiting=d>=NAV_NEAR&&r?.job&&!r.flank&&!r.points.length
   if(!waiting)c.lockT+=dt
  }
+ // T197：側移路點即使中點可通，前半步也可能擦進玩家膠囊。已確認停滯且能用近招時，
+ // 不再讓受阻路線搶先返回。仍須通過原本的名額、冷卻、接觸面、朝向與預備動作。
+ if(c.lockT>.55&&c.cd<=0&&!c.force?.length&&c.moves.tiger_swipe&&
+    (c.aimKey==='tiger_swipe'||r?.flank&&r.escape&&c.capBlk)&&
+    Math.abs(ang(Math.atan2(A.X-x,A.Y-y)-m.head))<c.moves.tiger_swipe.arc+.12&&
+    d<=c.moves.tiger_swipe.max&&d>=c.moves.tiger_swipe.min&&!(c.mcd?.tiger_swipe>0)&&
+    contactClear(m,x,y,A.X,A.Y,d)){
+  c.route=null;c.jam=0;c.aimKey='tiger_swipe';return false
+ }
  if(r?.flank&&r.escape&&(r.job||r.i<r.points.length)&&Math.hypot(A.X-r.tx,A.Y-r.ty)<.35)
   return navFollow(m,A.X,A.Y,dt)
  if(r?.flank&&r.escape&&!r.job&&r.i===r.points.length){c.route=null;c.lockT=0}
@@ -1568,6 +1591,25 @@ function* navFlank(m,r){
  }
  // 狹道裡整段都無法轉身時，先保持原朝向沿路點挪出狹道。
  if(escape<0)escape=slide
+ // T197：長身體卡在斜縫，八方向鄰格可能全都不能走。沿身體長軸找能朝前預警的落腳點，
+ // 和回巢一樣逐步查地形；只交給 navMove 原速掃掠，不穿過玩家、岩壁或隔著障礙出招。
+ if(escape<0&&!r.orbit&&r.escape&&M.tiger_swipe&&dist<=reach){
+  const u=Math.sin(head),v=Math.cos(head)
+  const e=Math.sign((tx-sx)*v-(ty-sy)*u)*Number.EPSILON*(Math.abs(sx)+Math.abs(sy))
+  let z=navFloor[start],gap=capDistance(m,tx-sx,ty-sy,head)
+  for(let i=1;i<=60;i++){
+   if(i%8===0)yield
+   const x=sx-u*i*.05-v*e*i,y=sy-v*i*.05+u*e*i,d=Math.hypot(tx-x,ty-y)
+   const g=capDistance(m,tx-x,ty-y,head)
+   if(g<Math.min(0,gap)||d>reach||slopeAt(x,y)>=.75||waterAt(x,y)-gridH(x,y)>=.5||!mobFree(x,y,m,head,z+.05))break
+   const floor=mobSupport(x,y,m,z+.05)
+   if(floor-z>STEP)break
+   z=floor;gap=g
+   if(g>=0&&Math.abs(ang(Math.atan2(tx-x,ty-y)-head))<M.tiger_swipe.arc*.48&&contactClear(m,x,y,tx,ty,d)){
+    r.points.push(x,y);return true
+   }
+  }
+ }
  // 回巢時斜向窄縫可能容不下轉身或半格側移。沿身體原軸往巢區試探最多 3 m，實際移動仍逐步掃掠。
  if(escape<0&&r.orbit&&m.cb.returning){
   const u=Math.sin(head),v=Math.cos(head),sign=Math.sign((tx-sx)*u+(ty-sy)*v)
@@ -1834,11 +1876,20 @@ function aimMove(m,M,face,dt){
  if(M.shape==='cone'&&Math.abs(delta)>=M.arc*.5&&Math.abs(delta)-Math.abs(turn)<M.arc*.48&&
     tryAimTurn(m,m.head+delta-Math.sign(delta)*M.arc*.48)){m.v1=0;return true}
  if(M.shape==='circle'||M.shape==='cone'&&Math.abs(delta)<M.arc*.5){m.v1=0;return true}
+ // 牆角連轉向都受阻時，只有已在原爪擊預警扇形內的目標才可用當前朝向起手。
+ if(m.cb.lockT>.55&&M===m.cb.moves.tiger_swipe&&!m.cb.force?.length&&Math.abs(delta)<M.arc+.12){m.v1=0;return true}
  // 正後方若被灌木擋住，沿兩側試退。只走第一條通過身體與地形掃掠的路。
  const a=face+Math.PI,s=dt*2
  for(let i=0;i<=12;i++){
   const b=a+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/12
-  if(mobSweep(m,m.X+Math.sin(b)*s,m.Y+Math.cos(b)*s)>0)break
+  if(mobSweep(m,m.X+Math.sin(b)*s,m.Y+Math.cos(b)*s)>0){m.v1=0;locoAnim(m);return false}
+ }
+ // 貼牆時能走的方向可能只剩身體長軸。朝遠離玩家的一端滑行，另一端也必須通過原碰撞掃掠。
+ // 沿切線移動時朝外偏一點浮點誤差，避免相切被誤判成更深重疊。
+ if(M===m.cb.moves.tiger_swipe){
+  const x=Math.sin(m.head),y=Math.cos(m.head),a=Math.cos(delta)<0?s:-s
+  const e=Math.sign(delta)*Number.EPSILON*(Math.abs(m.X)+Math.abs(m.Y))
+  if(!mobSweep(m,m.X+x*a-y*e,m.Y+y*a+x*e))mobSweep(m,m.X-x*a-y*e,m.Y-y*a+x*e)
  }
  m.v1=0;locoAnim(m);return false
 }
@@ -1926,9 +1977,12 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;if(window.RC_MODAL&&c.agg&&
   c.rcP=(c.rcP+b*dt)*e;c.rcV=(c.rcV-18*b*dt)*e;
   if(c.rcP<.004)c.rcP=c.rcV=0
  }
+ // 換手等待第一份快照時，保留這一代已在多人房看過的模型。初到、重生或已離開視野仍照舊隱藏。
+ // 不把舊姿勢當作新的快照，命中、碰撞和獎勵仍只認原來的 seen。
+ if(m.net&&m.g?.visible&&(m.net.follow?m.net.seen:!m.net.solo()))m.net.drawGen=m.net.gen
  if(m.net?.follow){
   c.route=null;c.jam=0;m.bfOk=false;
-  if(!m.net.seen)m.g.visible=false;
+  if(!m.net.seen){if(m.net.drawGen!==m.net.gen)m.g.visible=false}
   else{m.net.view(m,dt);separateLocalHero(m)}
   return true
  }
@@ -2465,34 +2519,49 @@ function refreshSkillKeys(){
  if(skillButton){
   const ready=firstSkillReady()
   skillButton.classList.toggle('learnable',ready)
-  skillButton.title=ready?'可學第一招・'+skillOpenHint():'技能窗：學技能、把技能和道具拖到按鍵列'
+  skillButton.title=ready?'可學第一招・'+skillOpenHint():'技能窗：學技能、把技能和道具拖到快捷列'
  }
  for(const el of skBar.querySelectorAll('.pg small'))el.textContent=gameInput?.label('skills')||'K'   /* T137 P2：中央改放技能圖示，鍵名只在下方顯示一次 */
- let i=0
- for(const el of skBar.querySelectorAll('.sk b')){
-  i++;el.textContent=gameInput?gameInput.label('skill'+i):''
+ for(const el of skBar.querySelectorAll('.sk[data-i]>b')){
+  const i=+el.parentNode.dataset.i+1;el.textContent=gameInput?gameInput.label('skill'+i):''
   el.title=el.textContent
  }
 }
-// 只在重建按鍵列時解析 DOM。數量、段數與冷卻有變化才更新。
+// 只在重建快捷列時解析 DOM。數量、段數與冷卻有變化才更新。
 const hbCounts=[]
 let hbTier=null,hbLv=0,hbN=0
+// 12-20 製作人：快捷列看得到冷卻。技能和道具都是黑色扇形＋剩餘秒數；冷卻結束時金框亮一下。
+// 治療藥水、獸肉等共用一組冷卻（背包 potLeft），速效藥水自己一組（qLeft）；新一輪冷卻開始時記下總長算扇形比例。
+let hbPotT=0,hbPotPrev=0,hbQT=0,hbQPrev=0,hbTopN=0,hbTopV=''
+function hbMask(slot,left,tot){
+ if(slot.cd===left)return
+ const was=slot.cd>0;slot.cd=left
+ slot.mask.style.background=left>0?`conic-gradient(rgba(0,0,0,.65) ${Math.min(1,left/(tot||left))*360}deg,rgba(0,0,0,.12) 0)`:''
+ const sec=left>0?String(Math.ceil(left)):'';if(slot.sec!==sec){slot.sec=sec;slot.mask.textContent=sec}
+ if(was&&!(left>0)){slot.el.classList.remove('rdy');void slot.el.offsetWidth;slot.el.classList.add('rdy')}
+}
 function stepSkBar(){
  if(hbLv!==(GROW.lv||1)||hbN!==GROW.sk.length)hbRender()
  const I=hbInv()
- if(I)for(let i=0;i<hbCounts.length;i++){
-  const slot=hbCounts[i],n=I.count(slot.id)
-  if(n===slot.n)continue
-  slot.n=n;slot.em.textContent='×'+n;slot.el.classList.toggle('none',!n)
+ if(I){
+  const pl=I.potLeft?I.potLeft():0,ql=I.qLeft?I.qLeft():0,T=GROW.core&&GROW.core.ITEMS
+  if(pl>hbPotPrev+.5)hbPotT=pl;hbPotPrev=pl
+  if(ql>hbQPrev+.5)hbQT=ql;hbQPrev=ql
+  for(let i=0;i<hbCounts.length;i++){
+   const slot=hbCounts[i],n=I.count(slot.id),it=T&&T[slot.id]
+   if(n!==slot.n){slot.n=n;slot.em.textContent='×'+n;slot.el.classList.toggle('none',!n)}
+   if(slot.id==='qpot')hbMask(slot,ql,hbQT)
+   else if(it&&(it.heal||it.regen))hbMask(slot,pl,hbPotT)
+  }
  }
+ // 快捷列變成兩排：量出頂端離畫面底部多高，撿東西的訊息、互動提示照這個高度往上讓
+ if(++hbTopN%20===0){const r=skBar.getBoundingClientRect();if(r.height>0){const v=Math.round(innerHeight-r.top)+'px';if(v!==hbTopV){hbTopV=v;document.documentElement.style.setProperty('--skbar-top',v)}}}
  skBar.classList.toggle('on',!window.RC_DEV||inCombat())
  if(hbTier){const v=TIER_TX[tierOf('cleave')];if(hbTier.textContent!==v)hbTier.textContent=v}
  for(let i=0;i<skEls.length;i++){
   const slot=skEls[i],k=slot.k,S=SK[k],cd=CB.skCd[k]||0,t=tierOf(k)
   if(slot.t!==t){slot.t=t;slot.u.textContent=t>1?TIER_TX[t]:''}
-  if(slot.cd!==cd){
-   slot.cd=cd;slot.mask.style.background=cd>0?`conic-gradient(rgba(0,0,0,.65) ${cd/(castCooldown[k]||S.cd)*360}deg,transparent 0)`:''
-  }
+  hbMask(slot,cd,castCooldown[k]||S.cd)
   slot.el.classList.toggle('nomp',CB.mp<S.mp)
  }
 }
@@ -2528,7 +2597,7 @@ function stepProj(dt){for(let i=PROJ.length-1;i>=0;i--){const q=PROJ[i],S=q.S;q.
 function explode(x,y,h,S,T=1,magic=null){
  if(magic)magic.cast('fire',x-600,gridH(x,y),550-y,S.r);else{const p=E(x,y,h);flash(p,1.6+.3*T,0xffc070,.2);burst(p,T>=2?36:20,0xffa040,9,.45,2);ringFx(E(x,y,gridH(x,y)+.08),3,0xff9040,true);
  for(let k=0;k<(T>=2?6:3);k++)dust(p.clone(),1,.5,2.2,.9,0x3a2a20,2.5,.55);if(T>=3){rocks(x,y,10,4,4,.6);screenFlash(.3)}crack(x,y,Math.random()*6.28,.01,2.6,0xff8030,.6);}
- for(const m of cbEnemies())if(Math.hypot(m.X-x,m.Y-y)<S.r+bodyR(m))skillHit(m,S.dmg,{magic,kind:'fire',strong:1,G:FEEL.heavy});CB.shake=Math.max(CB.shake,.35*.12);sfx('slam',.75)}
+ for(const m of cbEnemies())if(Math.hypot(m.X-x,m.Y-y)<S.r+bodyR(m))skillHit(m,S.dmg,{magic,kind:'fire',strong:1,G:FEEL.heavy});CB.shake=Math.max(CB.shake,.35*.12);sfx('fireBoom',.75)}   /* 火球爆炸仍用原本的爆裂聲（重斬類換新後不適合火焰） */
 // 鐵壁的護盾、戰吼的氣焰
 const shieldM=new THREE.Mesh(new THREE.IcosahedronGeometry(1.15,2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{uO:{value:0},uC:{value:new THREE.Color(0xe8c25c)},uT:{value:0}},
  vertexShader:'varying vec3 vn,vp;void main(){vn=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);vp=-mv.xyz;gl_Position=projectionMatrix*mv;}',
@@ -2549,10 +2618,10 @@ function castB(c,dt){const S=c.S,id=c.id,t=c.t,T=c.T;const imp=HCLIP[S.clip]||S.
  else if(id==='fire'){proj('fire',P.X+fx*.7,P.Y+fy*.7,hh+.1,P.head,S,{T});sfx('swingH',.7)}
  else if(id==='missile'){const tg=CB.target&&CB.target.cb&&CB.target.cb.st!=='dead'?CB.target:nearest(S.range);for(let k=0;k<S.n;k++)later(k*S.gap,()=>{proj('missile',P.X+fx*.6,P.Y+fy*.6,hh+.2,P.head+(k-1)*.35,S,{tgt:tg,wob:k*2,T});sfx('swing',.5)})}
  else if(id==='heal'){CB.hp=Math.min(D.maxHp,CB.hp+S.heal);dmgNum(headPos(2.2),'+'+S.heal,'heal');if(magic)magic.cast(id,P.X-600,P.y,550-P.Y,S.r);else{ringFx(E(P.X,P.Y,gridH(P.X,P.Y)+.08),3,S.col,true);
-  for(let k=0;k<(T>=2?24:12);k++)later(k*.02,()=>gather(hero.position.clone().add(new THREE.Vector3(0,1.1,0)),2,S.col,1.6));for(let k=0;k<(T>=2?18:8);k++)later(k*.03,()=>burst(hero.position.clone().add(new THREE.Vector3((Math.random()-.5)*1.4,.1,(Math.random()-.5)*1.4)),1,0xbff8e8,1.5,.8,3));}rca('heal',1)||sfx('perfect',.8)}
+  for(let k=0;k<(T>=2?24:12);k++)later(k*.02,()=>gather(hero.position.clone().add(new THREE.Vector3(0,1.1,0)),2,S.col,1.6));for(let k=0;k<(T>=2?18:8);k++)later(k*.03,()=>burst(hero.position.clone().add(new THREE.Vector3((Math.random()-.5)*1.4,.1,(Math.random()-.5)*1.4)),1,0xbff8e8,1.5,.8,3));}rca('skillHeal',1)||sfx('perfect',.8)}   /* 12-19 A9：治癒之光換製作人 ElevenLabs 新音效（吃獸肉的回復聲另計，仍是 heal） */
  else if(id==='warcry'){CB.buff.warcry=S.dur;CB.buff.wcMul=S.mul;CB.buff.wcT=T;if(magic)magic.cast(id,P.X-600,P.y,550-P.Y,S.r);else{const g=E(P.X,P.Y,gridH(P.X,P.Y)+.1);ringFx(g,3,S.col,true);later(.08,()=>ringFx(g.clone(),3,0xffc080,true));if(T>=3)later(.16,()=>ringFx(g.clone(),3,0xff6040,true));
   dust(g.clone(),T>=2?8:4,.6,2.6,.8,0xc8a888,4)}
-  CB.shake=Math.max(CB.shake,.3*.12);punch(2);sfx('growl',1.2);sfx('down',.6)}
+  CB.shake=Math.max(CB.shake,.3*.12);punch(2);rca('heroWarcry')||(sfx('growl',1.2),sfx('down',.6))}   /* 12-19 D4：戰吼換新音效（原本借野獸低吼＋擊殺提示音） */
  else if(id==='blink'){const tg=CB.target&&CB.target.cb&&CB.target.cb.st!=='dead'&&Math.hypot(CB.target.X-P.X,CB.target.Y-P.Y)<S.range?CB.target:nearest(S.range);
   const ox=P.X,oy=P.Y,oh=P.y;if(!magic){dust(E(ox,oy,gridH(ox,oy)+.6),T>=2?6:3,.4,1.6,.6,0x4a3a6a,1.5,.7);burst(E(ox,oy,gridH(ox,oy)+.9),14,S.col,3,.35);}
   if(tg){const a=tg.head,bx=tg.X-Math.sin(a)*(bodyR(tg)+.9),by=tg.Y-Math.cos(a)*(bodyR(tg)+.9);teleport(bx,by);P.head=Math.atan2(tg.X-P.X,tg.Y-P.Y);CB.target=tg}
@@ -2561,25 +2630,25 @@ function castB(c,dt){const S=c.S,id=c.id,t=c.t,T=c.T;const imp=HCLIP[S.clip]||S.
    magic.blink(ox-600,oh,550-oy,P.X-600,P.y,550-P.Y)
   }else{crack(ox,oy,Math.atan2(P.X-ox,P.Y-oy),Math.hypot(P.X-ox,P.Y-oy),.3,S.col,.35);
   dust(E(P.X,P.Y,gridH(P.X,P.Y)+.6),T>=2?6:3,.4,1.6,.6,0x4a3a6a,1.5,.7);burst(headPos(1),16,S.col,3,.35);}sfx('perfect',.6)}}
-// ---------- 12-16 晚 製作人：技能列改成「按鍵列」＋技能窗（K）＋天賦球學技能 ----------
-// 按鍵列 8 格預設是空的；技能窗裡學會的技能、道具頁的回復道具與傳送卷軸都能拖上來（也可以先點一下再點格子）。
-// 格子內容存在 localStorage rc_hotbar_<角色編號>（雲端存檔會帶走 rc_ 開頭的鍵）。格子之間可拖曳交換，拖出按鍵列或右鍵清掉。
-const HB=[];const hbKey=()=>'rc_hotbar_'+(localStorage.getItem('rc_cid')||'0');let hbCid=null,hbPick=null,ITEMIC=null;
+// ---------- 12-16 晚 製作人：技能列改成「快捷列」＋技能窗（K）＋天賦球學技能 ----------
+// 快捷列 8 格預設是空的；技能窗裡學會的技能、道具頁的回復道具與傳送卷軸都能拖上來（也可以先點一下再點格子）。
+// 格子內容存在 localStorage rc_hotbar_<角色編號>（雲端存檔會帶走 rc_ 開頭的鍵）。格子之間可拖曳交換，拖出快捷列或右鍵清掉。
+const HB=[],HB_N=20;const hbKey=()=>'rc_hotbar_'+(localStorage.getItem('rc_cid')||'0');let hbCid=null,hbPick=null,ITEMIC=null;
 import('./dev/game/item_icons.mjs').then(m=>{ITEMIC=m.itemIcon;hbRender()}).catch(()=>{});
 const hbInv=()=>window.__inv&&window.__inv.INV;
 const hbItems=()=>{const I=hbInv(),T=GROW.core&&GROW.core.ITEMS;if(!I||!T)return[];return Object.keys(I.P.inv).filter(id=>I.P.inv[id]>0&&T[id]&&(T[id].heal||T[id].regen||T[id].tp))};
-function hbLoad(){hbCid=hbKey();HB.length=0;try{const j=JSON.parse(localStorage.getItem(hbCid)||'null');if(Array.isArray(j))for(const q of j.slice(0,8))HB.push(q&&(q.t==='sk'||q.t==='it')&&typeof q.id==='string'?{t:q.t,id:q.id}:null)}catch(e){}while(HB.length<8)HB.push(null)}
+function hbLoad(){hbCid=hbKey();HB.length=0;try{const j=JSON.parse(localStorage.getItem(hbCid)||'null');if(Array.isArray(j))for(const q of j.slice(0,HB_N))HB.push(q&&(q.t==='sk'||q.t==='it')&&typeof q.id==='string'?{t:q.t,id:q.id}:null)}catch(e){}while(HB.length<HB_N)HB.push(null)}   // 舊存檔只有 8 格：上排 12 格補空格，原本的配置不動
 function hbSave(){if(window.RCMP?.writable===false||hbCid!==hbKey())return;try{localStorage.setItem(hbCid,JSON.stringify(HB));window.__save?.now('hotbar')}catch(e){}}
 function hbFlash(i){const el=skBar.querySelector('.sk[data-i="'+i+'"]');if(!el)return;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2600)}
-/* 12-17 T119 A1／A12：目前真的能用的回復手段（按鍵列上已學會的治癒之光、背包裡的回復藥），提示只列這些 */
+/* 12-17 T119 A1／A12：目前真的能用的回復手段（快捷列上已學會的治癒之光、背包裡的回復藥），提示只列這些 */
 function firstSkillReady(){
  return !!GROW.core&&GROW.orb>0&&!GROW.sk.length&&Object.keys(SK_UNLOCK).some(id=>SK[id]&&skLvOk(id))
 }
-function firstSkillHint(){if(firstSkillReady()&&!CCMODE)toast('你有 '+GROW.orb+' 顆天賦球。'+skillOpenHint()+'，新技能會自動放入按鍵列的空格')}
-function skillOpenHint(){const key=gameInput?.label('skills')||'K';return key==='—'||'ontouchstart' in window?'點按鍵列的「技能」':'按 '+key+' 開啟技能窗'}
+function firstSkillHint(){if(firstSkillReady()&&!CCMODE)toast('你有 '+GROW.orb+' 顆天賦球。'+skillOpenHint()+'，新技能會自動放入快捷列的空格')}
+function skillOpenHint(){const key=gameInput?.label('skills')||'K';return key==='—'||'ontouchstart' in window?'點快捷列的「技能」':'按 '+key+' 開啟技能窗'}
 function healAdvice(){const out=[];const hi=HB.findIndex(q=>q&&q.t==='sk'&&q.id==='heal'&&!skLocked('heal'));
  const key=hi>=0?(gameInput?.label('skill'+(hi+1))||String(hi+1)):null;
- if(hi>=0&&!(CB.skCd.heal>0))out.push('魔力足夠時'+(key==='—'||'ontouchstart' in window?'點按鍵列第 '+(hi+1)+' 格':'按 '+key)+' 施放治癒之光');
+ if(hi>=0&&!(CB.skCd.heal>0))out.push('魔力足夠時'+(key==='—'||'ontouchstart' in window?'點'+hbWhere(hi):'按 '+key)+' 施放治癒之光');
  const I=hbInv(),id=I?.quickId(),use=gameInput?.label('heal')||'R';
  if(id&&(id==='qpot'||I.potLeft()<=0))out.push((use==='—'||'ontouchstart' in window?'開啟背包，':'按 '+use+' ')+(id==='meat'?'吃獸肉':id==='qpot'?'喝速效藥水':'喝治療藥水'));
  return out}
@@ -2593,7 +2662,7 @@ function prepAdvice(){const I=hbInv(),T=GROW.core&&GROW.core.ITEMS;if(!I||!T)ret
  if(g>=price)return'這一趟可能會遇上危險：你有 '+g+' 金，出發前到藥草屋向瑟琳買藥水（'+T[cheap].name+' '+price+' 金），也可以到鐵匠鋪找布洛克整備武器。';
  return'這一趟可能會遇上危險：你只有 '+g+' 金，藥草屋最便宜的'+(cheap?T[cheap].name:'藥水')+'要 '+price+' 金。可以先到梅朵原打幾隻野獸，把毛皮、獠牙賣給費瑞商會的卡斯帕，再去買藥。'}
 window.__prepAdvice=prepAdvice;
-function hbSet(i,q){if(i<0||i>7)return;for(let j=0;j<8;j++)if(j!==i&&q&&HB[j]&&HB[j].t===q.t&&HB[j].id===q.id)HB[j]=null;HB[i]=q;hbSave();hbRender()}
+function hbSet(i,q){if(i<0||i>=HB_N)return;for(let j=0;j<HB_N;j++)if(j!==i&&q&&HB[j]&&HB[j].t===q.t&&HB[j].id===q.id)HB[j]=null;HB[i]=q;hbSave();hbRender()}
 function hbIcon(q){if(!q)return '';if(q.t==='sk')return skIc(q.id);const T=GROW.core&&GROW.core.ITEMS;return ITEMIC&&T?`<s class="ic it">${ITEMIC(q.id,T[q.id])}</s>`:`<s class="ic it">${(T&&T[q.id]&&T[q.id].glyph)||'？'}</s>`}
 function hbName(q){if(!q)return '';if(q.t==='sk')return SK[q.id]?SK[q.id].name:'';const T=GROW.core&&GROW.core.ITEMS;return T&&T[q.id]?T[q.id].name:q.id}
 function hbUse(i){const q=HB[i];if(!q){dmgNum(headPos(),'這格是空的（'+skillOpenHint()+'，再把技能拖到這一格）','warn');return}
@@ -2604,21 +2673,28 @@ function hbUse(i){const q=HB[i];if(!q){dmgNum(headPos(),'這格是空的（'+ski
 function skPageSet(){hbRender()}   // 舊名字仍在讀檔、升級時呼叫
 addEventListener('rc:player',hbRender)
 addEventListener('storage',e=>{if(e.key==='rc_cid')hbRender()})
+// 12-20 製作人選樣板 A：上排 F1～F12 小格分三組（HB[8～19]），下排 1～8 照舊（HB[0～7]）
+const hbSlot=(q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
+  `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`
+function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
- skBar.innerHTML=HB.map((q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}"><b></b><span>${hbName(q)}</span></div>`:
-  `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`).join('')+
-  (window.RC_DEV?`<div class="sk tier"><em>段數</em><strong>${TIER_TX[tierOf('cleave')]}</strong></div>`:'')+`<div class="sk pg" title="技能窗：學技能、把技能和道具拖到按鍵列"><em>技能</em><strong aria-hidden="true">◈</strong><small></small></div>`;
+ skBar.innerHTML='<div class="hbTop">'+[0,1,2].map(g=>'<div class="grp">'+[0,1,2,3].map(j=>hbSlot(HB[8+g*4+j],8+g*4+j)).join('')+'</div>').join('')+(document.fullscreenEnabled?'<button class="hbFull" type="button" title="遊戲全螢幕：F1～F12 全部給遊戲用（Esc 退出）" aria-label="遊戲全螢幕">⛶</button>':'')+'</div><div class="hbMain">'+HB.slice(0,8).map(hbSlot).join('')+
+  (window.RC_DEV?`<div class="sk tier"><em>段數</em><strong>${TIER_TX[tierOf('cleave')]}</strong></div>`:'')+`<div class="sk pg" title="技能窗：學技能、把技能和道具拖到快捷列"><em>技能</em><strong aria-hidden="true">◈</strong><small></small></div></div>`;
  refreshSkillKeys();skEls.length=hbCounts.length=0;hbTier=skBar.querySelector('.tier strong');
  skBar.querySelectorAll('.sk[data-i]').forEach(e=>{const i=+e.dataset.i;
-  if(e.dataset.k)skEls.push({el:e,k:e.dataset.k,u:e.querySelector('u'),mask:e.querySelector('i'),cd:-1,t:0})
-  if(e.classList.contains('item'))hbCounts.push({el:e,id:HB[i].id,em:e.querySelector('em.n'),n:-1})
-  e.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();if(ev.button===2){hbSet(i,null);return}
+  if(e.dataset.k)skEls.push({el:e,k:e.dataset.k,u:e.querySelector('u'),mask:e.querySelector('i'),cd:-1,sec:'',t:0})
+  if(e.classList.contains('item'))hbCounts.push({el:e,id:HB[i].id,em:e.querySelector('em.n'),mask:e.querySelector('i'),n:-1,cd:-1,sec:''})
+  e.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();if(ev.pointerType==='mouse'&&window.__rcRefocusEat?.())return;if(ev.button===2){hbSet(i,null);return}
    if(hbPick){hbSet(i,hbPick);hbPick=null;skwRender();return}
    if(HB[i])hbDragStart(ev,HB[i],i);else hbUse(i)});
   e.addEventListener('contextmenu',ev=>ev.preventDefault())});
  const t=skBar.querySelector('.tier');if(t)t.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();const n=tierOf('cleave')%3+1;for(const k in SK)CB.skTier[k]=n});
- skBar.querySelector('.pg').addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();skwToggle()})}
-// 拖曳：按住超過 6 px 才算拖，放開時在格子上就放進去；從按鍵列拖出去就清掉；沒移動就當作按一下（施放／使用）
+ skBar.querySelector('.pg').addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();skwToggle()});
+ /* 12-20 製作人：一般視窗下 F1、F3、F6、F7、F10、F11、F12 會被瀏覽器搶走 → 上排旁邊放「全螢幕」鈕（全螢幕＋鍵盤鎖定後 F1～F12 全歸遊戲） */
+ const fb=skBar.querySelector('.hbFull');if(fb){fb.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation()});fb.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();window.__rcFull?.()})}}
+// 拖曳：按住超過 6 px 才算拖，放開時在格子上就放進去；從快捷列拖出去就清掉；沒移動就當作按一下（施放／使用）
+// 12-20 製作人：背包裡的回復道具、傳送卷軸也能直接拖到快捷列（背包面板呼叫 window.__hbDrag）
+window.__hbDrag=(ev,q)=>hbDragStart(ev,q,-2);
 let hbDrag=null;const hbGhost=document.createElement('div');hbGhost.id='hbGhost';hbGhost.hidden=true;document.body.appendChild(hbGhost);
 function hbDragStart(ev,q,from){
  if(hbDrag||ev.button!==0)return
@@ -2634,7 +2710,7 @@ function hbCancel(ev){
  hbDrag=null;hbGhost.hidden=true;document.body.classList.remove('hb-drag')
 }
 function hbUp(ev){const d=hbDrag;if(!d||ev.pointerId!==d.id)return;hbCancel();
- if(!d.on){if(d.from>=0)hbUse(d.from);else{hbPick=d.q;skwRender()}return}
+ if(!d.on){if(d.from>=0)hbUse(d.from);else if(d.from===-1){hbPick=d.q;skwRender()}return}   // -2＝從背包拖：沒拖動就交給背包自己的點選
  const el=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('#skBar .sk[data-i]');
  if(el){const i=+el.dataset.i;if(d.from>=0){const o=HB[i];HB[i]=d.q;HB[d.from]=o;hbSave();hbRender()}else{hbSet(i,d.q);hbPick=null;skwRender()}}
  else if(d.from>=0)hbSet(d.from,null)}
@@ -2662,15 +2738,15 @@ function skwDesc(k){const S=tiered(SK[k],tierOf(k));const a=[];const fx=SK_FX[k]
 function skwRender(){if(skw.hidden)return;const [title,list]=SKW_TABS[skwTab];
  const rows=list?list.filter(k=>SK[k]).map(k=>{const got=!skLocked(k),ok=skLvOk(k);
   return `<div class="row${got?' got':''}${hbPick&&hbPick.id===k?' pick':''}" data-k="${k}">${skIc(k)}<div class="tx"><b>${SK[k].name}</b><small>${k==='dash'?'衝到目標面前，命中目標時必定暴擊，並打斷牠的預備動作。沒有目標時向前短衝 3 m。':''}${skwDesc(k)}</small></div>`+
-  (got?`<span class="st">${(i=>i>=0?'在按鍵列第 '+(i+1)+' 格':'已學會・拖到按鍵列')(HB.findIndex(q=>q&&q.t==='sk'&&q.id===k))}</span>`:ok?`<button data-learn="${k}" ${GROW.orb>0?'':'disabled'}>學習（天賦球 ×1）</button>`:`<span class="st lock">Lv.${SK_UNLOCK[k]} 可學</span>`)+'</div>'}).join('')
-  :(hbItems().map(id=>{const q={t:'it',id};const I=hbInv();return `<div class="row got${hbPick&&hbPick.id===id?' pick':''}" data-it="${id}">${hbIcon(q)}<div class="tx"><b>${hbName(q)}　×${I?I.count(id):0}</b><small>${chEsc(GROW.core.ITEMS[id].desc||'')}</small></div><span class="st">拖到按鍵列</span></div>`}).join('')||'<p class="note">背包裡沒有可放入按鍵列的回復道具或傳送卷軸。</p>');
- skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div><div class="body">${rows}</div><p class="note">每升一級可獲得 1 顆天賦球。將技能或道具拖到按鍵列，或先點選再點格子。拖曳可交換位置，拖出按鍵列或按右鍵可清除。</p>`;
+  (got?`<span class="st">${(i=>i>=0?'在'+hbWhere(i):'已學會・拖到快捷列')(HB.findIndex(q=>q&&q.t==='sk'&&q.id===k))}</span>`:ok?`<button data-learn="${k}" ${GROW.orb>0?'':'disabled'}>學習（天賦球 ×1）</button>`:`<span class="st lock">Lv.${SK_UNLOCK[k]} 可學</span>`)+'</div>'}).join('')
+  :(hbItems().map(id=>{const q={t:'it',id};const I=hbInv();return `<div class="row got${hbPick&&hbPick.id===id?' pick':''}" data-it="${id}">${hbIcon(q)}<div class="tx"><b>${hbName(q)}　×${I?I.count(id):0}</b><small>${chEsc(GROW.core.ITEMS[id].desc||'')}</small></div><span class="st">拖到快捷列</span></div>`}).join('')||'<p class="note">背包裡沒有可放入快捷列的回復道具或傳送卷軸。</p>');
+ skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div><div class="body">${rows}</div><p class="note">每升一級可獲得 1 顆天賦球。將技能或道具拖到快捷列，或先點選再點格子。拖曳可交換位置，拖出快捷列或按右鍵可清除。</p>`;
  skw.querySelector('[data-x]').onclick=()=>skwToggle(false);
  skw.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{skwTab=+b.dataset.tab;skwRender()});
- skw.querySelectorAll('[data-learn]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const k=b.dataset.learn;if(GROW.orb<1||!skLvOk(k)||!skLocked(k))return;GROW.orb--;GROW.sk.push(k);growSave('learn');rca('talent');   /* 12-17 T119 A2：自動放進空格時直接說第幾格、按哪個鍵，格子閃一下；按鍵列滿了才教拖曳替換 */
+ skw.querySelectorAll('[data-learn]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const k=b.dataset.learn;if(GROW.orb<1||!skLvOk(k)||!skLocked(k))return;GROW.orb--;GROW.sk.push(k);growSave('learn');rca('talent');   /* 12-17 T119 A2：自動放進空格時直接說第幾格、按哪個鍵，格子閃一下；快捷列滿了才教拖曳替換 */
   const had=HB.findIndex(q=>q&&q.t==='sk'&&q.id===k),e=had>=0?had:HB.indexOf(null);if(had<0&&e>=0)hbSet(e,{t:'sk',id:k});else hbRender();skwRender();
-  if(e>=0){const key=gameInput?gameInput.label('skill'+(e+1)):String(e+1);toast('學會「'+SK[k].name+'」：已放在按鍵列第 '+(e+1)+' 格'+(key==='—'?'，請先設定這格的按鍵':'，按 '+key+' 施放'));hbFlash(e)}
-  else toast('學會「'+SK[k].name+'」：按鍵列已滿，把它拖到要替換的格子上')});
+  if(e>=0){const key=gameInput?gameInput.label('skill'+(e+1)):String(e+1);toast('學會「'+SK[k].name+'」：已放在'+hbWhere(e)+(key==='—'?'，請先設定這格的按鍵':'，按 '+key+' 施放'));hbFlash(e)}
+  else toast('學會「'+SK[k].name+'」：快捷列已滿，把它拖到要替換的格子上')});
  skw.querySelectorAll('.row.got').forEach(r=>r.addEventListener('pointerdown',ev=>{if(ev.target.closest('button'))return;ev.preventDefault();const q=r.dataset.k?{t:'sk',id:r.dataset.k}:{t:'it',id:r.dataset.it};hbDragStart(ev,q,-1)}))}
 addEventListener('rc:open-skills',e=>{e.preventDefault();skwToggle()});
 addEventListener('keydown',e=>{

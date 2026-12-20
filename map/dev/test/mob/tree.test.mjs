@@ -22,7 +22,7 @@ const code=[
 ].join('\n')
 function world(){
  return runInNewContext(code,{atob,WALKERS:[],mobBlockHero:()=>false,mobBodyBlock:()=>false,
-  walkTop:()=>0,gridH:()=>0,slopeAt:()=>0,waterAt:()=>-1,L:(a,b,t)=>a+(b-a)*t,
+  walkTop:()=>0,gridH:()=>0,slopeAt:()=>0,waterAt:()=>-1,edgeEm:()=>0,banksAt:()=>[],L:(a,b,t)=>a+(b-a)*t,
   WOLFMOD:{R:{brushBlocked}},CVS:16,CVG:new Map(),rockGrid:new Map()})
 }
 const wolf={sp:'wolf',rig:{},spec:{len:2},head:0,y:0}

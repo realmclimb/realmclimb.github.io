@@ -1,0 +1,527 @@
+{
+  "results": [
+    {
+      "id": "spawn",
+      "label": "西門出生點",
+      "view": {
+        "x": 470,
+        "y": 243,
+        "yaw": 98.92,
+        "pitch": 0.28,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 35878.1,
+      "frames": 5,
+      "avgMs": 7130.24,
+      "fps": 0.14,
+      "p99Ms": 7718.1,
+      "maxMs": 7718.1,
+      "triangles": 19492603,
+      "calls": 211,
+      "rows": [
+        {
+          "ms": 6950.699999988079,
+          "triangles": 19492603,
+          "calls": 211
+        },
+        {
+          "ms": 6903.9000000059605,
+          "triangles": 19492603,
+          "calls": 211
+        },
+        {
+          "ms": 7718.0999999940395,
+          "triangles": 19492603,
+          "calls": 211
+        },
+        {
+          "ms": 7177.600000023842,
+          "triangles": 19492603,
+          "calls": 211
+        },
+        {
+          "ms": 6900.899999976158,
+          "triangles": 19492603,
+          "calls": 211
+        }
+      ]
+    },
+    {
+      "id": "town",
+      "label": "艾柏城主街",
+      "view": {
+        "x": 560,
+        "y": 236,
+        "yaw": 210,
+        "pitch": 0.12,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 13049.4,
+      "frames": 5,
+      "avgMs": 4176.58,
+      "fps": 0.239,
+      "p99Ms": 4510.4,
+      "maxMs": 4510.4,
+      "triangles": 11336790,
+      "calls": 117,
+      "rows": [
+        {
+          "ms": 4510.4000000059605,
+          "triangles": 11336790,
+          "calls": 117
+        },
+        {
+          "ms": 4046.5999999940395,
+          "triangles": 11336790,
+          "calls": 117
+        },
+        {
+          "ms": 4094.800000011921,
+          "triangles": 11336790,
+          "calls": 117
+        },
+        {
+          "ms": 4045.9000000059605,
+          "triangles": 11336790,
+          "calls": 117
+        },
+        {
+          "ms": 4185.199999988079,
+          "triangles": 11336790,
+          "calls": 117
+        }
+      ]
+    },
+    {
+      "id": "market",
+      "label": "市集",
+      "view": {
+        "x": 576,
+        "y": 211,
+        "yaw": 90,
+        "pitch": 0.15,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 4313,
+      "frames": 5,
+      "avgMs": 3586.54,
+      "fps": 0.279,
+      "p99Ms": 3744.5,
+      "maxMs": 3744.5,
+      "triangles": 9018661,
+      "calls": 126,
+      "rows": [
+        {
+          "ms": 3599.7000000178814,
+          "triangles": 9018661,
+          "calls": 126
+        },
+        {
+          "ms": 3571.5,
+          "triangles": 9018661,
+          "calls": 126
+        },
+        {
+          "ms": 3533,
+          "triangles": 9018661,
+          "calls": 126
+        },
+        {
+          "ms": 3744.5,
+          "triangles": 9018661,
+          "calls": 126
+        },
+        {
+          "ms": 3484,
+          "triangles": 9018661,
+          "calls": 126
+        }
+      ]
+    },
+    {
+      "id": "inland",
+      "label": "碼頭望城",
+      "view": {
+        "x": 635,
+        "y": 224,
+        "yaw": 270,
+        "pitch": 0.08,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 7878,
+      "frames": 5,
+      "avgMs": 6599.82,
+      "fps": 0.152,
+      "p99Ms": 6814.2,
+      "maxMs": 6814.2,
+      "triangles": 16759724,
+      "calls": 181,
+      "rows": [
+        {
+          "ms": 6514.699999988079,
+          "triangles": 16759724,
+          "calls": 181
+        },
+        {
+          "ms": 6478.300000011921,
+          "triangles": 16759724,
+          "calls": 181
+        },
+        {
+          "ms": 6623.800000011921,
+          "triangles": 16759724,
+          "calls": 181
+        },
+        {
+          "ms": 6814.200000017881,
+          "triangles": 16759724,
+          "calls": 181
+        },
+        {
+          "ms": 6568.0999999940395,
+          "triangles": 16759724,
+          "calls": 181
+        }
+      ]
+    },
+    {
+      "id": "signal",
+      "label": "萊特岬信號柱",
+      "view": {
+        "x": 583,
+        "y": 341,
+        "yaw": 10,
+        "pitch": -0.12,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 23891.7,
+      "frames": 5,
+      "avgMs": 14319.54,
+      "fps": 0.07,
+      "p99Ms": 15451.1,
+      "maxMs": 15451.1,
+      "triangles": 18066528,
+      "calls": 202,
+      "rows": [
+        {
+          "ms": 13550.299999982119,
+          "triangles": 18066528,
+          "calls": 202
+        },
+        {
+          "ms": 14422,
+          "triangles": 18066528,
+          "calls": 202
+        },
+        {
+          "ms": 14286.59999999404,
+          "triangles": 18066528,
+          "calls": 202
+        },
+        {
+          "ms": 13887.699999988079,
+          "triangles": 18066528,
+          "calls": 202
+        },
+        {
+          "ms": 15451.09999999404,
+          "triangles": 18066528,
+          "calls": 202
+        }
+      ]
+    },
+    {
+      "id": "grove",
+      "label": "迷斯林密林",
+      "view": {
+        "x": 230,
+        "y": 690,
+        "yaw": 232,
+        "pitch": -0.18,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 11080.4,
+      "frames": 5,
+      "avgMs": 9952.18,
+      "fps": 0.1,
+      "p99Ms": 10194.4,
+      "maxMs": 10194.4,
+      "triangles": 17233876,
+      "calls": 54,
+      "rows": [
+        {
+          "ms": 10045.299999982119,
+          "triangles": 17233876,
+          "calls": 54
+        },
+        {
+          "ms": 9636.5,
+          "triangles": 17233876,
+          "calls": 54
+        },
+        {
+          "ms": 9709.200000017881,
+          "triangles": 17233876,
+          "calls": 54
+        },
+        {
+          "ms": 10194.40000000596,
+          "triangles": 17233876,
+          "calls": 54
+        },
+        {
+          "ms": 10175.5,
+          "triangles": 17233876,
+          "calls": 54
+        }
+      ]
+    },
+    {
+      "id": "salo",
+      "label": "薩洛坡頂望塔",
+      "view": {
+        "x": 440,
+        "y": 540,
+        "yaw": 29.18,
+        "pitch": -0.14,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 10429.6,
+      "frames": 5,
+      "avgMs": 9696.62,
+      "fps": 0.103,
+      "p99Ms": 9918.6,
+      "maxMs": 9918.6,
+      "triangles": 14107370,
+      "calls": 159,
+      "rows": [
+        {
+          "ms": 9655.90000000596,
+          "triangles": 14107370,
+          "calls": 159
+        },
+        {
+          "ms": 9498.09999999404,
+          "triangles": 14107370,
+          "calls": 159
+        },
+        {
+          "ms": 9622.600000023842,
+          "triangles": 14107370,
+          "calls": 159
+        },
+        {
+          "ms": 9787.90000000596,
+          "triangles": 14107370,
+          "calls": 159
+        },
+        {
+          "ms": 9918.600000023842,
+          "triangles": 14107370,
+          "calls": 159
+        }
+      ]
+    },
+    {
+      "id": "farm",
+      "label": "梅朵原牧場",
+      "view": {
+        "x": 232,
+        "y": 430,
+        "yaw": 270,
+        "pitch": 0.12,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 11553,
+      "frames": 5,
+      "avgMs": 9586.44,
+      "fps": 0.104,
+      "p99Ms": 10231.3,
+      "maxMs": 10231.3,
+      "triangles": 14022354,
+      "calls": 75,
+      "rows": [
+        {
+          "ms": 10231.299999982119,
+          "triangles": 14022354,
+          "calls": 75
+        },
+        {
+          "ms": 9933.699999988079,
+          "triangles": 14022354,
+          "calls": 75
+        },
+        {
+          "ms": 9512.699999988079,
+          "triangles": 14022354,
+          "calls": 75
+        },
+        {
+          "ms": 9291,
+          "triangles": 14022354,
+          "calls": 75
+        },
+        {
+          "ms": 8963.5,
+          "triangles": 14022354,
+          "calls": 75
+        }
+      ]
+    },
+    {
+      "id": "creek",
+      "label": "伯恩溪岸",
+      "view": {
+        "x": 357,
+        "y": 410,
+        "yaw": 115,
+        "pitch": 0.18,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 11020.6,
+      "frames": 5,
+      "avgMs": 5318.66,
+      "fps": 0.188,
+      "p99Ms": 5416.9,
+      "maxMs": 5416.9,
+      "triangles": 10707386,
+      "calls": 173,
+      "rows": [
+        {
+          "ms": 5032.199999988079,
+          "triangles": 10707386,
+          "calls": 173
+        },
+        {
+          "ms": 5383,
+          "triangles": 10707386,
+          "calls": 173
+        },
+        {
+          "ms": 5366.9000000059605,
+          "triangles": 10707386,
+          "calls": 173
+        },
+        {
+          "ms": 5394.299999982119,
+          "triangles": 10707386,
+          "calls": 173
+        },
+        {
+          "ms": 5416.9000000059605,
+          "triangles": 10707386,
+          "calls": 173
+        }
+      ]
+    },
+    {
+      "id": "road",
+      "label": "迷斯林環道",
+      "view": {
+        "x": 260,
+        "y": 705,
+        "yaw": 322,
+        "pitch": 0.09,
+        "dist": 6,
+        "steps": 56,
+        "width": 1920,
+        "height": 1080,
+        "weather": "clear"
+      },
+      "prepMs": 7154,
+      "frames": 5,
+      "avgMs": 6412.66,
+      "fps": 0.156,
+      "p99Ms": 6869.6,
+      "maxMs": 6869.6,
+      "triangles": 9452393,
+      "calls": 60,
+      "rows": [
+        {
+          "ms": 6869.600000023842,
+          "triangles": 9975595,
+          "calls": 61
+        },
+        {
+          "ms": 6330.800000011921,
+          "triangles": 9975595,
+          "calls": 61
+        },
+        {
+          "ms": 6249,
+          "triangles": 9103591,
+          "calls": 60
+        },
+        {
+          "ms": 6303.700000017881,
+          "triangles": 9103591,
+          "calls": 60
+        },
+        {
+          "ms": 6310.199999988079,
+          "triangles": 9103591,
+          "calls": 60
+        }
+      ]
+    }
+  ],
+  "key": "extreme/1920/1080/5/1",
+  "quality": "extreme",
+  "status": "done",
+  "next": 10,
+  "error": null,
+  "hidden": false,
+  "elapsedMs": 520302.2,
+  "site": "road",
+  "frame": 5,
+  "stream": {
+    "ready": true,
+    "steps": 56,
+    "done": 27,
+    "total": 27,
+    "active": 0,
+    "queue": 0,
+    "entered": true,
+    "busy": 0,
+    "queued": 0,
+    "failed": 0,
+    "post": true,
+    "nearErrors": []
+  }
+}

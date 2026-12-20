@@ -1,7 +1,10 @@
 // 與 three.js 版本無關，僅在背景轉碼。每次交回全部 mip，不在主執行緒重建。
-importScripts('./basis_transcoder.js?v=48a0ef319a')
+// Worker 不共用頁面的網址函式。
+const assetPath = path => self.location.hostname === 'realmclimb.pages.dev'
+  ? path.replace(/([^/]+)\?v=([a-f0-9]{10})$/, 'rcv-$2~$1') : path
+importScripts(assetPath('./basis_transcoder.js?v=48a0ef319a'))
 const ready = BASIS({
-  locateFile: name => name === 'basis_transcoder.wasm' ? './basis_transcoder.wasm?v=79ae97d781' : name,
+  locateFile: name => name === 'basis_transcoder.wasm' ? assetPath('./basis_transcoder.wasm?v=79ae97d781') : name,
 }).then((m) => {
   m.initializeBasis()
   return m

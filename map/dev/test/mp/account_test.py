@@ -144,6 +144,7 @@ def play(b, mode):
         p.goto(url, wait_until='domcontentloaded')
         p.wait_for_function('window.RCMP?.id && !bStart.disabled')
         assert p.inner_text('#bStart') == '開始試玩（訪客）'
+        assert '遊戲選單綁定 Google' in p.inner_text('#accountStatus')
         assert p.evaluate('RCMP.uid') == guest
         p.evaluate('''Object.assign(localStorage,{
             rc_hotbar_local:'[{"id":"cleave","t":"sk"}]',rc_tut:'{"version":1,"ready":["risk"]}',

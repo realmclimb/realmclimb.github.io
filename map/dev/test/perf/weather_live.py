@@ -10,13 +10,17 @@ from quality import ROOT, Local, scripts, software_gl, sync_playwright
 
 SITES = [
     ('low', 470, 243, -22, 'west'),
-    ('mid', 604, 287, 0, 'forge'),
-    ('mid', 604, 287, 0, 'eaves'),
-    ('high', 675, 262, -90, 'deck'),
-    ('high', 675, 262, -90, 'under'),
+    ('ultra', 604, 287, 0, 'forge'),
+    ('ultra', 604, 287, 0, 'eaves'),
+    ('extreme', 675, 262, -90, 'deck'),
+    ('extreme', 675, 262, -90, 'under'),
     ('ultra', 635, 224, 70, 'river'),
     ('ultra', 655, 262, 0, 'arc'),
     ('extreme', 470, 243, -22, 'city'),
+    ('extreme', 230, 690, 232, 'woods'),
+    ('extreme', 635, 224, 70, 'port'),
+    ('ultra', 470, 243, -22, 'street'),
+    ('high', 470, 243, -22, 'normal'),
     ('high', 470, 243, -22, 'rain'),
     ('low', 470, 243, -22, 'clear'),
 ]
@@ -66,7 +70,11 @@ DRAW = """shot=>{
    return o.z>0&&Math.abs((d.camera.position.x+600-o.x)*o.z-.5)<.125&&
      Math.abs((550-d.camera.position.z-o.y)*o.z-.5)<.125
  })
+ advance(12,.0001)
  d.frame(1,1/60)
+ const spray=d.scene.getObjectByName('雨水濺霧與簷滴')
+ if((['extreme','ultra'].includes(d.quality)&&w.rain>0)!==spray.visible)throw Error('雨滴分級錯誤 '+[shot,spray.visible,spray.geometry.instanceCount,w.rain,rain.visible])
+ if(spray.visible&&!spray.geometry.instanceCount)throw Error('缺落地或簷口粒子')
  const r=d.renderer,gl=r.getContext(),u=rain.material.uniforms
  if(w!==RC_WEATHER||w!==__wx.W||fx!==RC_WEATHERFX||u.wxRain.value!==w.rain||u.wxWet.value!==w.wet)
    throw Error('共用狀態未同步')
@@ -101,6 +109,7 @@ def run(browser, port, out):
         page.route(src, lambda r: r.fulfill(path=files[r.request.url], content_type='application/javascript'))
     page.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css'))
     errors = []
+    page.on("console",lambda m: print("GPU",m.text[:1600],flush=True) if m.type=="error" else None)
     page.on('pageerror', lambda e: errors.append(str(e)))
     page.on('console', lambda m: errors.append(m.text) if m.type == 'error' else None)
     page.goto(f'http://127.0.0.1:{port}/map/index.html?go&q=low&mp=0&wx=storm', wait_until='domcontentloaded')

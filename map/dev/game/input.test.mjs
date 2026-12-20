@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { actions, createInput, keyName } from './input.mjs'
+import { actions, createInput, keyName, fkey, guardFKeys, panelKey } from './input.mjs'
 const input = () => createInput(null)
 test('預設每個實體鍵只對應一個動作，含八格、滑鼠與方向鍵', () => {
   const p = input()
@@ -196,4 +196,116 @@ test('已攔截的 Ctrl+S 不觸發後退，自訂 Ctrl 及單按 S 仍有效', 
   canvas.dispatchEvent(Object.assign(new Event('keyup'), { code: 'ControlLeft' }))
   press('KeyS', false)
   assert.ok(input.isDown('back'))
+})
+
+// 12-20 製作人：快捷列上排 F1～F12，遊戲內按 F 鍵不交給瀏覽器
+test('快捷列上排預設 F1～F12，對應 skill9～skill20', () => {
+  const p = input()
+  for (let i = 1; i <= 12; i++) assert.equal(p.action('F' + i), 'skill' + (i + 8))
+  assert.equal(p.label('skill20'), 'F12')
+})
+test('舊存檔沒有上排：補上預設 F 鍵，已被自訂給別的動作的 F 鍵留空，其他自訂不動', () => {
+  const old = Object.fromEntries(actions.filter(([id]) => !/^skill(9|1\d|20)$/.test(id)).map(([id, , a, b]) => [id, [a, b || null]]))
+  old.map = ['F5', null]
+  old.skill1 = ['KeyZ', null]
+  const store = { d: { rc_input_v1: JSON.stringify(old) }, getItem(k) { return this.d[k] ?? null }, setItem(k, v) { this.d[k] = v } }
+  const p = createInput(store)
+  assert.equal(p.action('F5'), 'map')
+  assert.equal(p.label('skill13'), '—')
+  assert.equal(p.action('F1'), 'skill9')
+  assert.equal(p.action('KeyZ'), 'skill1')
+  assert.equal(p.action('KeyW'), 'forward')
+})
+test('F1～F12（含組合鍵）按下與放開都取消瀏覽器預設動作，其他鍵不擋', () => {
+  const t = new EventTarget()
+  const off = guardFKeys(t)
+  const fire = (type, code, extra = {}) => {
+    const e = Object.assign(new Event(type, { cancelable: true }), { code, ...extra })
+    t.dispatchEvent(e)
+    return e.defaultPrevented
+  }
+  for (let i = 1; i <= 12; i++) {
+    assert.ok(fire('keydown', 'F' + i))
+    assert.ok(fire('keyup', 'F' + i))
+  }
+  assert.ok(fire('keydown', 'F5', { ctrlKey: true }))
+  assert.ok(!fire('keydown', 'KeyF'))
+  assert.ok(!fire('keydown', 'F13'))
+  assert.ok(!fkey('Digit1'))
+  off()
+  assert.ok(!fire('keydown', 'F5'))
+})
+test('被擋下的 F 鍵仍可打開綁在 F 鍵上的面板', () => {
+  assert.equal(panelKey({ type: 'keydown', code: 'F2', defaultPrevented: true, target: null }), 'F2')
+  assert.equal(panelKey({ type: 'keydown', code: 'KeyM', defaultPrevented: true, target: null }), null)
+})
+test('網頁沒有焦點時點回畫面：那一下只拿回焦點，不攻擊', async t => {
+  const { attachInput, input } = await import('./input.mjs')
+  const canvas = new EventTarget(), events = []
+  globalThis.window = canvas
+  let focused = false
+  globalThis.document = Object.assign(new EventTarget(), { hasFocus: () => focused })
+  const off = attachInput(canvas, { menu: { open: false }, ready: () => true, clearDrag() {} })
+  const unsub = input.onPress('attack', () => events.push('attack'))
+  t.after(() => {
+    off()
+    unsub()
+    delete globalThis.window
+    delete globalThis.document
+  })
+  const click = () => {
+    canvas.dispatchEvent(Object.assign(new Event('mousedown', { cancelable: true }), { button: 0 }))
+    canvas.dispatchEvent(Object.assign(new Event('mouseup'), { button: 0 }))
+  }
+  const wait = ms => new Promise(r => setTimeout(r, ms))
+  // 失焦時點下去：只拿回焦點；瀏覽器隨後送來 focus 事件也不會再吞下一下
+  click()
+  assert.deepEqual(events, [])
+  focused = true
+  canvas.dispatchEvent(new Event('focus'))
+  click()
+  assert.deepEqual(events, ['attack'])
+  // 12-21 Astra 審 #305：切回遊戲（先收到 focus）後連點，只吞第一下，之後每下都出手
+  events.length = 0
+  canvas.dispatchEvent(new Event('blur'))
+  await wait(30)
+  canvas.dispatchEvent(new Event('focus'))
+  for (let i = 0; i < 6; i++) {
+    click()
+    await wait(150)
+  }
+  assert.deepEqual(events, ['attack', 'attack', 'attack', 'attack', 'attack'])
+  // 切回來後超過 0.25 秒才點：照常出手
+  events.length = 0
+  canvas.dispatchEvent(new Event('focus'))
+  await wait(300)
+  click()
+  assert.deepEqual(events, ['attack'])
+})
+test('遊戲全螢幕：進入時鎖定 F1～F12，再按一次退出；不支援全螢幕時不動作', async () => {
+  const { toggleGameFullscreen, BROWSER_F } = await import('./input.mjs')
+  const calls = []
+  const doc = {
+    fullscreenEnabled: true, fullscreenElement: null,
+    documentElement: { requestFullscreen: async (o) => { calls.push(['full', o.navigationUI]); doc.fullscreenElement = doc.documentElement } },
+    exitFullscreen: async () => { calls.push(['exit']); doc.fullscreenElement = null },
+  }
+  const nav = { keyboard: { lock: async (k) => calls.push(['lock', k.length, k[0], k[11]]) } }
+  assert.equal(await toggleGameFullscreen(doc, nav), true)
+  assert.equal(await toggleGameFullscreen(doc, nav), false)
+  assert.deepEqual(calls, [['full', 'hide'], ['lock', 12, 'F1', 'F12'], ['exit']])
+  assert.equal(await toggleGameFullscreen({ fullscreenEnabled: false }, nav), false)
+  // 12-21 Astra 審 #305：全螢幕成功但鍵盤鎖定失敗（Firefox、權限被拒）時仍回傳在全螢幕，鎖定狀態另記為 false
+  globalThis.window = globalThis.window || undefined
+  const w0 = globalThis.window
+  globalThis.window = {}
+  const doc2 = { ...doc, fullscreenElement: null }
+  doc2.documentElement = { requestFullscreen: async () => { doc2.fullscreenElement = doc2.documentElement } }
+  assert.equal(await toggleGameFullscreen(doc2, { keyboard: { lock: async () => { throw new Error('denied') } } }), true)
+  assert.equal(globalThis.window.__rcKbLock, false)
+  doc2.fullscreenElement = null
+  assert.equal(await toggleGameFullscreen(doc2, nav), true)
+  assert.equal(globalThis.window.__rcKbLock, true)
+  globalThis.window = w0
+  assert.deepEqual([...BROWSER_F].sort(), ['F1', 'F10', 'F11', 'F12', 'F3', 'F6', 'F7'])
 })

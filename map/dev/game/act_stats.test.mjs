@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import * as base from '../../../js/core.js'
-import { derive, cooldown, expected } from './act_stats.mjs'
+import { ITEMS, derive, cooldown, expected } from './act_stats.mjs'
 
 const stats = (patch) => derive({ ...base.baseStats(), ...patch }, 5)
 const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, a + ' ≠ ' + b)
@@ -56,4 +56,10 @@ test('同級期望依段取整，技能不套用普通失手，治療不計暴�
   )
   assert.equal(expected('heal', { heal: 40 }, d, 5, gear), 40)
   assert.equal(expected('wall', {}, d, 5, gear), null)
+})
+
+test('第一次讀取快捷列已登記地圖專屬道具，不依賴背包開啟順序', () => {
+  for (const [id, name] of Object.entries({ potion:'治療藥水', qpot:'速效藥水', tpscroll:'傳送卷軸', meat:'獸肉' })) {
+    assert.equal(ITEMS[id]?.name, name)
+  }
 })

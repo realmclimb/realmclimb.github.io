@@ -81,7 +81,8 @@ SAMPLE = """q=>{
  }
  const grass=d.scene.children.find(o=>o.instanceMatrix?.count===(plus?110000:36000))
  const sky=d.scene.getObjectByName('雲帶')
- const clouds=sky.visible?sky.children.filter(x=>x.visible).length:0
+ const cloud=sky.children[0].material.uniforms
+ const clouds=[sky.visible,sky.children.length,sky.userData.steps,!!cloud.bufferMap.value]
  const houses=d.scene.children.filter(o=>o.visible&&o.count&&o.name.startsWith('分級實例 '))
    .map(o=>[o.name,o.count,o.geometry.index?.count]).sort()
  const cards=d.scene.children.find(o=>o.name==='遠景樹看板')
@@ -193,6 +194,12 @@ def run(browser, port, start):
                 q,
             )
         page.wait_for_function(READY, timeout=240000)
+        page.wait_for_function("""q=>{
+          const d=__dbg, sky=d.scene.getObjectByName('雲帶')
+          if(!sky)return false
+          d.frame(1)
+          return sky.visible && (q==='ultra'||q==='extreme'?sky.userData.steps>0:sky.userData.steps===0)
+        }""", arg=q, timeout=60000)
         for attempt in range(5):
             data = page.evaluate(SAMPLE, q)
             if page.evaluate('!__gate().LN && !__gate().LQ'):
@@ -311,7 +318,7 @@ if __name__ == '__main__':
             for q, data, metrics in samples:
                 assert not data['err'] and data['rows']
                 assert all(row[4] == 3001 for row in data['rows'].values() if row[3])
-                assert data['clouds'] == dict(low=0, mid=14, high=14, ultra=19, extreme=24)[q]
+                assert data['clouds'] == [True, 1, dict(ultra=32, extreme=56).get(q, 0), q in ('ultra', 'extreme')]
                 if not RIVER and q in ('high', 'ultra', 'extreme'):
                     assert 'sbh' in data['rows'] and 'oakq' in data['rows']
                     assert data['rows']['sbh'][-1] == 3 * dict(high=44156, ultra=77270, extreme=176618)[q]

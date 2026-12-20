@@ -1,0 +1,607 @@
+{
+ "low": {
+  "width": 1920,
+  "height": 1080,
+  "overhead": 0.10625000018626451,
+  "rows": [
+   {
+    "ms": {
+     "start": 8.199999988079071,
+     "shadow": 98.2000000178814,
+     "horizon": 417.69999998807907,
+     "other": 333,
+     "ground": 305.69999998807907,
+     "plants": 49,
+     "water": 71.10000002384186,
+     "rain": 11.299999982118607
+    },
+    "calls": {
+     "shadow": 79,
+     "horizon": 10,
+     "other": 154,
+     "ground": 1,
+     "plants": 5,
+     "water": 3,
+     "rain": 1
+    },
+    "sync": 15
+   },
+   {
+    "ms": {
+     "start": 9.5,
+     "shadow": 46.79999998211861,
+     "horizon": 369.09999999403954,
+     "other": 384.40000000596046,
+     "ground": 260.59999999403954,
+     "plants": 56.50000002980232,
+     "water": 61,
+     "rain": 13.099999994039536
+    },
+    "calls": {
+     "shadow": 79,
+     "horizon": 10,
+     "other": 154,
+     "ground": 1,
+     "plants": 5,
+     "water": 3,
+     "rain": 1
+    },
+    "sync": 15
+   }
+  ],
+  "error": 0,
+  "failed": 0,
+  "plants": {
+   "grove": {
+    "trees": {
+     "count": 909,
+     "triangles": 488624,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 36,
+     "triangles": 45294,
+     "nearest": 0
+    }
+   },
+   "bridge": {
+    "trees": {
+     "count": 38,
+     "triangles": 25600,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 5,
+     "triangles": 3394,
+     "nearest": 0
+    }
+   },
+   "dock": {
+    "trees": {
+     "count": 97,
+     "triangles": 70998,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 9,
+     "triangles": 5400,
+     "nearest": 0
+    }
+   }
+  }
+ },
+ "mid": {
+  "width": 1920,
+  "height": 1080,
+  "overhead": 0.15312499925494194,
+  "rows": [
+   {
+    "ms": {
+     "start": 8.099999994039536,
+     "shadow": 255.40000000596046,
+     "horizon": 385.5,
+     "other": 386.30000001192093,
+     "ground": 412,
+     "plants": 83.49999997019768,
+     "water": 74.7000000178814,
+     "rain": 16.69999998807907
+    },
+    "calls": {
+     "shadow": 87,
+     "horizon": 10,
+     "other": 159,
+     "ground": 1,
+     "plants": 6,
+     "water": 3,
+     "rain": 1
+    },
+    "sync": 17
+   },
+   {
+    "ms": {
+     "start": 8.400000005960464,
+     "shadow": 92,
+     "horizon": 417.69999998807907,
+     "other": 384.40000000596046,
+     "ground": 395.40000000596046,
+     "plants": 84.09999999403954,
+     "water": 74.09999999403954,
+     "rain": 15.599999994039536
+    },
+    "calls": {
+     "shadow": 87,
+     "horizon": 10,
+     "other": 159,
+     "ground": 1,
+     "plants": 6,
+     "water": 3,
+     "rain": 1
+    },
+    "sync": 17
+   }
+  ],
+  "error": 0,
+  "failed": 0,
+  "plants": {
+   "grove": {
+    "trees": {
+     "count": 499,
+     "triangles": 756556,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 72,
+     "triangles": 164842,
+     "nearest": 0
+    }
+   },
+   "bridge": {
+    "trees": {
+     "count": 12,
+     "triangles": 17396,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 3,
+     "triangles": 6996,
+     "nearest": 0
+    }
+   },
+   "dock": {
+    "trees": {
+     "count": 41,
+     "triangles": 81994,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 2,
+     "triangles": 6500,
+     "nearest": 0
+    }
+   }
+  }
+ },
+ "high": {
+  "width": 1920,
+  "height": 1080,
+  "overhead": 0.14687499962747097,
+  "rows": [
+   {
+    "ms": {
+     "start": 10,
+     "shadow": 135.09999999403954,
+     "horizon": 410.59999999403954,
+     "other": 609.1999999880791,
+     "ground": 693.0999999940395,
+     "plants": 230.10000002384186,
+     "water": 78.7000000178814,
+     "rain": 19.599999994039536
+    },
+    "calls": {
+     "shadow": 88,
+     "horizon": 10,
+     "other": 169,
+     "ground": 1,
+     "plants": 8,
+     "water": 3,
+     "rain": 1
+    },
+    "sync": 18
+   },
+   {
+    "ms": {
+     "start": 7.699999988079071,
+     "shadow": 133.59999999403954,
+     "horizon": 390.80000001192093,
+     "other": 540.9000000655651,
+     "ground": 607,
+     "plants": 254.29999995231628,
+     "water": 90.19999998807907,
+     "rain": 20.400000005960464
+    },
+    "calls": {
+     "shadow": 88,
+     "horizon": 10,
+     "other": 169,
+     "ground": 1,
+     "plants": 8,
+     "water": 3,
+     "rain": 1
+    },
+    "sync": 18
+   }
+  ],
+  "error": 0,
+  "failed": 0,
+  "plants": {
+   "grove": {
+    "trees": {
+     "count": 673,
+     "triangles": 19842368,
+     "nearest": 8000000
+    },
+    "cover": {
+     "count": 185,
+     "triangles": 709852,
+     "nearest": 0
+    }
+   },
+   "bridge": {
+    "trees": {
+     "count": 37,
+     "triangles": 519388,
+     "nearest": 399996
+    },
+    "cover": {
+     "count": 19,
+     "triangles": 75588,
+     "nearest": 53220
+    }
+   },
+   "dock": {
+    "trees": {
+     "count": 99,
+     "triangles": 750954,
+     "nearest": 199998
+    },
+    "cover": {
+     "count": 6,
+     "triangles": 23394,
+     "nearest": 0
+    }
+   }
+  },
+  "reduced": {
+   "grove": {
+    "trees": {
+     "count": 618,
+     "triangles": 5673572,
+     "nearest": 1000000
+    },
+    "cover": {
+     "count": 165,
+     "triangles": 496148,
+     "nearest": 0
+    }
+   },
+   "bridge": {
+    "trees": {
+     "count": 37,
+     "triangles": 123392,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 18,
+     "triangles": 83886,
+     "nearest": 53220
+    }
+   },
+   "dock": {
+    "trees": {
+     "count": 92,
+     "triangles": 158996,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 7,
+     "triangles": 23894,
+     "nearest": 0
+    }
+   }
+  }
+ },
+ "ultra": {
+  "width": 1920,
+  "height": 1080,
+  "overhead": 0.15937500074505806,
+  "rows": [
+   {
+    "ms": {
+     "start": 2.9000000059604645,
+     "volume": 40.29999998211861,
+     "shadow": 231.30000001192093,
+     "horizon": 438.2999999821186,
+     "other": 844.3000000417233,
+     "ground": 622.2999999821186,
+     "plants": 530.5,
+     "resolve": 44.99999997019768,
+     "water": 115.09999999403954,
+     "rain": 28.30000001192093,
+     "field": 11.700000017881393,
+     "finish": 65.09999999403954
+    },
+    "calls": {
+     "volume": 1,
+     "shadow": 107,
+     "horizon": 11,
+     "other": 184,
+     "ground": 1,
+     "plants": 11,
+     "resolve": 2,
+     "water": 3,
+     "rain": 2,
+     "field": 1,
+     "finish": 1
+    },
+    "sync": 23
+   },
+   {
+    "ms": {
+     "start": 5.700000017881393,
+     "volume": 38.5,
+     "shadow": 181.09999999403954,
+     "horizon": 389.19999998807907,
+     "other": 790.4999999701977,
+     "ground": 657.8000000119209,
+     "plants": 456.80000001192093,
+     "resolve": 35.70000001788139,
+     "water": 108.19999998807907,
+     "rain": 27.30000001192093,
+     "field": 12.900000005960464,
+     "finish": 53.099999994039536
+    },
+    "calls": {
+     "volume": 1,
+     "shadow": 107,
+     "horizon": 11,
+     "other": 184,
+     "ground": 1,
+     "plants": 11,
+     "resolve": 2,
+     "water": 3,
+     "rain": 2,
+     "field": 1,
+     "finish": 1
+    },
+    "sync": 23
+   }
+  ],
+  "error": 0,
+  "failed": 0,
+  "plants": {
+   "grove": {
+    "trees": {
+     "count": 650,
+     "triangles": 41671658,
+     "nearest": 26600000
+    },
+    "cover": {
+     "count": 319,
+     "triangles": 1922700,
+     "nearest": 540890
+    }
+   },
+   "bridge": {
+    "trees": {
+     "count": 50,
+     "triangles": 1115556,
+     "nearest": 699992
+    },
+    "cover": {
+     "count": 104,
+     "triangles": 270380,
+     "nearest": 93134
+    }
+   },
+   "dock": {
+    "trees": {
+     "count": 131,
+     "triangles": 2001076,
+     "nearest": 699992
+    },
+    "cover": {
+     "count": 14,
+     "triangles": 48994,
+     "nearest": 0
+    }
+   }
+  },
+  "reduced": {
+   "grove": {
+    "trees": {
+     "count": 577,
+     "triangles": 8176510,
+     "nearest": 2450000
+    },
+    "cover": {
+     "count": 262,
+     "triangles": 733154,
+     "nearest": 0
+    }
+   },
+   "bridge": {
+    "trees": {
+     "count": 46,
+     "triangles": 145592,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 96,
+     "triangles": 187152,
+     "nearest": 93134
+    }
+   },
+   "dock": {
+    "trees": {
+     "count": 119,
+     "triangles": 217196,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 13,
+     "triangles": 32294,
+     "nearest": 0
+    }
+   }
+  }
+ },
+ "extreme": {
+  "width": 1920,
+  "height": 1080,
+  "overhead": 0.09375,
+  "rows": [
+   {
+    "ms": {
+     "start": 3.199999988079071,
+     "volume": 80.7000000178814,
+     "shadow": 584.0999999940395,
+     "horizon": 400,
+     "other": 1157.800000011921,
+     "ground": 599.8000000119209,
+     "plants": 765.5999999940395,
+     "resolve": 30.099999964237213,
+     "water": 81.80000001192093,
+     "rain": 21.599999994039536,
+     "field": 4.4000000059604645,
+     "glow": 8.900000005960464,
+     "finish": 87.90000000596046
+    },
+    "calls": {
+     "volume": 1,
+     "shadow": 125,
+     "horizon": 11,
+     "other": 199,
+     "ground": 1,
+     "plants": 13,
+     "resolve": 2,
+     "water": 3,
+     "rain": 2,
+     "field": 1,
+     "glow": 2,
+     "finish": 1
+    },
+    "sync": 24
+   },
+   {
+    "ms": {
+     "start": 4,
+     "volume": 77.5,
+     "shadow": 403.40000000596046,
+     "horizon": 407.59999999403954,
+     "other": 1153.3999999761581,
+     "ground": 630.9000000059605,
+     "plants": 800.0000000298023,
+     "resolve": 32.70000001788139,
+     "water": 82.5,
+     "rain": 19.299999982118607,
+     "field": 9.599999994039536,
+     "glow": 13.599999994039536,
+     "finish": 104.5
+    },
+    "calls": {
+     "volume": 1,
+     "shadow": 125,
+     "horizon": 11,
+     "other": 199,
+     "ground": 1,
+     "plants": 13,
+     "resolve": 2,
+     "water": 3,
+     "rain": 2,
+     "field": 1,
+     "glow": 2,
+     "finish": 1
+    },
+    "sync": 24
+   }
+  ],
+  "error": 0,
+  "failed": 0,
+  "plants": {
+   "grove": {
+    "trees": {
+     "count": 607,
+     "triangles": 116434764,
+     "nearest": 99200000
+    },
+    "cover": {
+     "count": 547,
+     "triangles": 5202994,
+     "nearest": 3002506
+    }
+   },
+   "bridge": {
+    "trees": {
+     "count": 72,
+     "triangles": 3224900,
+     "nearest": 2399976
+    },
+    "cover": {
+     "count": 291,
+     "triangles": 1028104,
+     "nearest": 389498
+    }
+   },
+   "dock": {
+    "trees": {
+     "count": 179,
+     "triangles": 4121548,
+     "nearest": 1599984
+    },
+    "cover": {
+     "count": 68,
+     "triangles": 151812,
+     "nearest": 0
+    }
+   }
+  },
+  "reduced": {
+   "grove": {
+    "trees": {
+     "count": 579,
+     "triangles": 16016992,
+     "nearest": 9600000
+    },
+    "cover": {
+     "count": 475,
+     "triangles": 931858,
+     "nearest": 0
+    }
+   },
+   "bridge": {
+    "trees": {
+     "count": 71,
+     "triangles": 182992,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 254,
+     "triangles": 455770,
+     "nearest": 212880
+    }
+   },
+   "dock": {
+    "trees": {
+     "count": 169,
+     "triangles": 339792,
+     "nearest": 0
+    },
+    "cover": {
+     "count": 64,
+     "triangles": 72144,
+     "nearest": 0
+    }
+   }
+  }
+ }
+}

@@ -167,7 +167,7 @@
           "text": "對照城碼頭潮位柱和手繪地圖",
           "lines": ["柱子上的水痕比最下面那條刻線還高。凱爾在圖邊寫著：「水低時，沿西岸找兩道泥脊。」"]
         },
-        { "on": "enter", "target": "mud", "text": "沿西岸找到地圖留白處的泥痕", "events": ["mudFound"] },
+        { "on": "enter", "target": "mud", "text": "從艾柏城北門出城，往東北走到河邊找泥痕", "events": ["mudFound"] },
         {
           "on": "interact",
           "target": "ST1",
@@ -198,7 +198,7 @@
         {
           "on": "talk",
           "target": "bort",
-          "text": "向繩燈工坊的博特領取燈件",
+          "text": "從北門回艾柏城，到繩燈工坊向博特領取燈件",
           "lines": [
             "信上這個卡榫？我閉著眼睛都裝得起來。拿去，銅片那面朝外。",
             "蓋文已經先上萊特岬了。記好：朝北、連亮三次。看到對面回光也別急著放手！"
@@ -213,7 +213,7 @@
         {
           "on": "interact",
           "target": "L2",
-          "text": "到萊特岬裝上燈件，把燈轉向北方",
+          "text": "出北門到萊特岬信號柱旁，裝上燈件並轉向北方",
           "lines": [
             "銅片卡進凹槽。你轉動舊鏡座，指針停在「北」。",
             "蓋文按住搖晃的欄杆：「燈交給你，下面我顧著。」"
@@ -223,7 +223,7 @@
         {
           "on": "interact",
           "target": "L2",
-          "text": "朝北連亮三次",
+          "text": "燈已朝北，在信號柱旁互動三次",
           "count": 3,
           "each": "signalFlash",
           "events": ["firstLightReply", "lynxImpact", "gavinInjured"],

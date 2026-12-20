@@ -103,10 +103,10 @@ def mixed_room(b, port, legacy_port):
     # 兩版共用心跳欄位。v3 應收到自己的傷害，v4 不得入帳。
     send(mv=3,s=[470,243,6,0,'Idle',0,1,0,0],b72=[1,0,0,1],d72=[[0,1,11]])
     old.wait_for_function('boar.cb.hp===boar.cb.max-11')
-    send(mv=5,b72=[1,0,0,1],d72=[[0,1,21]])
+    send(mv=6,b72=[1,0,0,1],d72=[[0,1,21]])
     new.wait_for_function("document.getElementById('toast').textContent.includes('遊戲已更新')")
     assert new.evaluate('boar.cb.hp===boar.cb.max && __mobSync.host===__mobSync.me')
-    send(mv=5,b72=[2,0,0,1],d72=[[0,1,31]])
+    send(mv=6,b72=[2,0,0,1],d72=[[0,1,31]])
     new.wait_for_function('boar.cb.hp===boar.cb.max-31')
     time.sleep(1)
     assert old.evaluate('boar.cb.hp===boar.cb.max-11 && __mobSync.host===__mobSync.me')
@@ -152,7 +152,7 @@ def run(b, port):
     a.evaluate("deer.cb.rammed=true")
     z.wait_for_function("deer.net.seen && deer.cb.rammed && !deer.cb.agg")
     z.wait_for_function('__dbg.MOBS.filter(m=>m.net).every(m=>m.net.follow&&m.net.seen)')
-    send(mv=5,s=[470,243,6,0,'Idle',0,1,0,0],b72=[1,0,0,1],e72=[],d72=[])
+    send(mv=6,s=[470,243,6,0,'Idle',0,1,0,0],b72=[1,0,0,1],e72=[],d72=[])
     a.evaluate("""()=>{
        __dbg.teleport(250,385)
        const {P}=__dbg

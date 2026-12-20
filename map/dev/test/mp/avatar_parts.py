@@ -59,6 +59,9 @@ s += take(72, 74).replace(
 # 每個性別只分析一次。貼圖與清除五官底色的取樣半徑一起縮半。
 s += (
     take(84, 157)
+    # 遠端建立時已有分段讓步，維持原本一次取樣。
+    .replace("function sampleScalp(){const hT=", "const hT=")
+    .replace("return{T:Int32Array.from(hT),P:Float32Array.from(hP),N:Float32Array.from(hN)}}", "")
     .replace("TW=img.width,TH=img.height", "TW=1024,TH=1024")
     .replace("drawImage(img,0,0)", "drawImage(img,0,0,TW,TH)")
     .replace("const R=24,Sm", "const R=12,Sm")

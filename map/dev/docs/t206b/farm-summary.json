@@ -1,0 +1,123 @@
+{
+  "baseline": [
+    {
+      "run": 0,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 15.5,
+      "p99Ms": 10.5,
+      "frame": 0,
+      "calls": 75
+    },
+    {
+      "run": 1,
+      "frames": 240,
+      "over20": 2,
+      "maxMs": 96.2,
+      "p99Ms": 8,
+      "frame": 227,
+      "calls": 75
+    },
+    {
+      "run": 2,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 8.4,
+      "p99Ms": 8.1,
+      "frame": 73,
+      "calls": 75
+    },
+    {
+      "run": 3,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 19.4,
+      "p99Ms": 15.6,
+      "frame": 32,
+      "calls": 75
+    },
+    {
+      "run": 4,
+      "frames": 240,
+      "over20": 1,
+      "maxMs": 29.1,
+      "p99Ms": 7.7,
+      "frame": 150,
+      "calls": 75
+    }
+  ],
+  "withCpuProfiler": [
+    {
+      "run": 0,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 13.9,
+      "p99Ms": 8.8,
+      "frame": 0,
+      "calls": 65
+    },
+    {
+      "run": 1,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 15.9,
+      "p99Ms": 11.6,
+      "frame": 100,
+      "calls": 65
+    },
+    {
+      "run": 2,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 14.2,
+      "p99Ms": 8.7,
+      "frame": 60,
+      "calls": 65
+    },
+    {
+      "run": 3,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 13.8,
+      "p99Ms": 9.5,
+      "frame": 196,
+      "calls": 65
+    },
+    {
+      "run": 4,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 9.7,
+      "p99Ms": 8.4,
+      "frame": 120,
+      "calls": 65
+    },
+    {
+      "run": 5,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 11.8,
+      "p99Ms": 9,
+      "frame": 12,
+      "calls": 65
+    },
+    {
+      "run": 6,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 13.1,
+      "p99Ms": 8.1,
+      "frame": 104,
+      "calls": 65
+    },
+    {
+      "run": 7,
+      "frames": 240,
+      "over20": 0,
+      "maxMs": 13.5,
+      "p99Ms": 9,
+      "frame": 201,
+      "calls": 65
+    }
+  ]
+}

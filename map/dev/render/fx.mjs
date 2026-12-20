@@ -6,7 +6,14 @@ const clamp = (x) => Math.max(0, Math.min(1, x)),
   TAU = 2 * Math.PI
 const vertex = `
 attribute vec4 tint;
+uniform float finishTier;
 varying vec4 colorFX;
+#ifndef SPRITE
+attribute float bladeU;
+varying float rim;
+#else
+attribute vec3 velocity;
+#endif
 #ifdef SPRITE
 attribute vec4 pose;
 attribute vec3 centerFX;
@@ -18,15 +25,26 @@ void main(){
  #ifdef SPRITE
  float s=sin(pose.z),c=cos(pose.z);
  vec4 p=viewMatrix*vec4(centerFX,1.);
- p.xy+=mat2(c,s,-s,c)*(position.xy*pose.xy);
+ // 按實際飛散方向排列亮刺，不讀上一幀的畫面。
+ if(finishTier>.5&&pose.w<.5){
+   vec2 vel=(mat3(viewMatrix)*velocity).xy;
+   float speed=length(vel);
+   if(speed>.15){s=-vel.x/speed;c=vel.y/speed;}
+   p.xy+=mat2(c,s,-s,c)*(position.xy*pose.xy)*mix(1.,1.52,smoothstep(2.,9.,speed));
+ }else p.xy+=mat2(c,s,-s,c)*(position.xy*pose.xy);
  gl_Position=projectionMatrix*p;
  tile=pose.w;
  cellUV=(vec2(mod(tile,4.),floor(tile*.25))+.012+.976*uv)*.25;
  #else
+ rim=bladeU;
  gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);
  #endif
 }`
 const fragment = `
+uniform float finishTier;
+#ifndef SPRITE
+varying float rim;
+#endif
 varying vec4 colorFX;
 #ifdef SPRITE
 uniform sampler2D sheet;
@@ -41,6 +59,20 @@ void main(){
  col.rgb*=v.r;
  if(tile>3.5) col.rgb=mix(col.rgb,vec3(1.,.83,.25),smoothstep(.54,.98,v.r));
  #endif
+ if(finishTier>.5){
+  #ifdef SPRITE
+  if(tile<1.5){
+    float hot=smoothstep(.49,.93,v.r);
+    col.rgb=mix(col.rgb,vec3(1.,.97,.87),hot*.79);
+    col.a*=1.+.35*hot;
+  }
+  #else
+  float edge=smoothstep(.72,.97,rim);
+  col.rgb=mix(col.rgb,vec3(1.,.96,.80),edge*.78);
+  col.a*=.78+1.58*edge;
+  if(finishTier>1.5)col.a+=col.a*.8*exp(-pow(abs(rim-.54)*12.,2.));
+  #endif
+ }
  gl_FragColor=col;
 }`
 const CAP = 256,
@@ -60,6 +92,7 @@ export function combatPresets(defs, skills) {
 }
 
 export function createFX(T, scene, definitions, { low = false, height = null } = {}) {
+  const finishTier = {value:0}
   const group = new T.Group(),
     sheet = atlas(T)
   scene.add(group)
@@ -74,7 +107,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
       g,
       new T.ShaderMaterial({
         defines: inst ? { SPRITE: 1 } : {},
-        uniforms: { sheet: { value: sheet } },
+        uniforms: { finishTier, sheet: { value: sheet } },
         transparent: true,
         side: T.DoubleSide,
         depthWrite: false,
@@ -101,6 +134,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
       p: attr(g, 'centerFX', 3, CAP, true),
       q: attr(g, 'pose', 4, CAP, true),
       c: attr(g, 'tint', 4, CAP, true),
+      v: attr(g, 'velocity', 3, CAP, true),
     }
   }
   // 光效加色、煙石一般透明。刀光與地表圖形共用第三個批次。
@@ -111,6 +145,10 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
     xyz = attr(geo, 'position', 3, capacity, false),
     rgba = attr(geo, 'tint', 4, capacity, false),
     surface = mesh(geo, false, false)
+  // 每段刀光為兩個三角形，從刀根到刀尖 0→1。靜態屬性只上傳一次。
+  const profile=new Float32Array(capacity)
+  for(let i=0;i<capacity;i++)profile[i]=i%6>=1&&i%6<=3?1:0
+  geo.setAttribute('bladeU',new T.BufferAttribute(profile,1))
   const color = new T.Color(),
     accent = new T.Color(),
     origin = new T.Vector3(),
@@ -537,6 +575,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
       const b = k === 2 || k === 3 ? solid : light,
         j = b.n++,
         s = p.s * (k === 3 ? 0.35 + u : k === 1 ? 1 + u : 1 - u * 0.54)
+      if(finishTier.value)b.v.setXYZ(j,p.vx,p.vy,p.vz)
       b.p.setXYZ(j, p.x, p.y, p.z)
       b.q.setXYZW(
         j,
@@ -554,12 +593,14 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
   function flush(b) {
     b.m.visible = b.n > 0
     if (b.n) {
+      if(finishTier.value)b.v.needsUpdate=true
       b.m.geometry.instanceCount = b.n
       b.p.needsUpdate = b.q.needsUpdate = b.c.needsUpdate = true
     }
   }
   // elapsed 判斷出招窗，clipTime 只識別新姿勢。收招以後仍按 dt 推進殘影。
   function update(dt, elapsed, clipTime, root, yaw, sword, hits = 0) {
+    finishTier.value=scene.userData?.fxTier||0
     if (paused || dt <= 0) return
     n = 0
     if (def) updateBlade(dt, elapsed, clipTime, root, yaw, sword, hits)

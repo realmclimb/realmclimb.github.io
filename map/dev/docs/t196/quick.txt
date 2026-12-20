@@ -1,0 +1,16 @@
+inject             PASS           0.0 s
+pages              PASS           1.9 s
+stamp              PASS           0.6 s
+node-game          PASS           0.5 s
+node-mp            PASS           0.2 s
+node-mob           PASS           1.3 s
+node-perf          PASS          11.3 s
+smoke              PASS          81.0 s
+account_test       PASS          19.3 s
+save_test          PASS          33.9 s
+party_test         PASS          73.0 s
+dialog_invite      PASS          11.0 s
+tutorial_test      PASS          17.3 s
+browser_test       PASS          59.5 s
+chase-low          PASS          36.5 s
+通過 15/15，失敗 0，總計 347.5 s

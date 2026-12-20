@@ -1,6 +1,6 @@
 // 離線檢查 Pages 成品。工作樹提供待測內容，Git 索引提供大小寫，避免本機檔案系統代為修正。
 import { execFileSync } from 'node:child_process'
-import { readFileSync, existsSync, statSync, openSync, readSync, closeSync } from 'node:fs'
+import { writeFileSync, readFileSync, existsSync, statSync, openSync, readSync, closeSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import { cues } from '../game/cues.mjs'
@@ -119,7 +119,7 @@ function scan(p, doc, game) {
       check(p, x.slice(2), home)
       continue
     }
-    const relative = /new URL\(\s*$/.test(before)
+    const relative = /new URL\((?:assetPath\()?\s*$/.test(before)
     if (relative && s.slice(m.index + m[0].length).match(/^,\s*base\)/)) continue
     const base = p.startsWith('/dev/render/basis/')
       ? p
@@ -255,7 +255,7 @@ for (const n of strings(group(/function loadGroundTex[^]*?names=\[([^\]]+)/)))
   check(home, 'tex/' + n + (n.startsWith('mtn') ? '.png' : '.jpg'))
 for (const [, n] of group(/const SZ=\{([^}]+)\};const L=/).matchAll(/(\w+):/g))
   check(home, 'tex/veg_' + n + '.png')
-for (let i = 1; i <= Number(group(/const n=1\+Math.floor\(Math.random\(\)\*(\d+)\);G.src/)); i++)
+for (let i = 1; i <= Number(group(/const loadingPicture=1\+Math.floor\(Math.random\(\)\*(\d+)\)/)); i++)
   check(home, 'ui/load' + i + '.jpg')
 for (const [, id] of group(/const HAIRS=(.*?);window.HAIRS/, text('/cc/cc.js')).matchAll(/\[(\d+),/g)) {
   if (id === '0') continue
@@ -337,3 +337,14 @@ console.log({
 })
 for (const e of errors) console.error(e)
 if (errors.size) process.exitCode = 1
+
+// 稽核同一實檔的不同入口。未透過版本網址讀取時，一律不能靠副檔名或目錄推論長快取。
+if (process.argv.includes('--inventory') && !errors.size) {
+  const music = JSON.parse(html.match(/const rcMusicVersions=(.*)/)[1])
+  const rows = ['網站實檔\t靜態引用\t查詢版本章\t模型內容章\t配樂內容章\t位元組']
+  for (const path of [...files.keys()].sort()) {
+    const rel = path.slice(1)
+    rows.push([path, checked.has(path) ? '是' : '', versions.get(path), table[rel], music[rel], statSync(files.get(path)).size].join('\t'))
+  }
+  writeFileSync('map/dev/docs/t191/assets.tsv', rows.join('\n')+'\n')
+}

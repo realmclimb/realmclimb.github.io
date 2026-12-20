@@ -1,0 +1,59 @@
+# 網站同時部署到 Cloudflare Pages（12-18 製作人決定搬遷；GitHub Pages 照舊保留，兩邊內容相同）。
+# 需要的 GitHub Secrets（Settings → Secrets and variables → Actions）：
+#   CLOUDFLARE_PAGES_TOKEN：只有「Account → Cloudflare Pages → Edit」權限的權杖（製作人自己貼，不寫進任何檔案）
+#   CLOUDFLARE_ACCOUNT_ID：多人中繼已經在用的那個
+# 第一次執行會自動建立 Pages 專案 realmclimb；名字被用掉時 Cloudflare 會給 realmclimb-xxxx.pages.dev。
+name: Deploy site (Cloudflare Pages)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 組網站（和 GitHub Pages 完全相同）
+        run: |
+          set -e
+          test ! -e map/js && test ! -e map/assets
+          mkdir _site
+          cp -r map/. _site/
+          cp -r js _site/js
+          cp -r assets _site/assets
+          rm -rf _site/dev/docs _site/dev/test _site/dev/out
+          mkdir -p _site/map
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>登界 REALMCLIMB</title>' \
+            '<script>location.replace("/"+location.search+location.hash)</script>' \
+            '<a href="/">登界 REALMCLIMB</a>' > _site/map/index.html
+          echo "檔案數 $(find _site -type f | wc -l)（上限 20000）"
+          big=$(find _site -type f -size +25M | head -5); if [ -n "$big" ]; then echo "超過 25 MiB 的檔案：$big"; exit 1; fi
+          du -sh _site
+
+      - name: 第一次建立 Pages 專案（已存在就略過）
+        continue-on-error: true
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          command: pages project create realmclimb --production-branch=main
+
+      - name: 部署
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          command: pages deploy _site --project-name=realmclimb --branch=main --commit-dirty=true

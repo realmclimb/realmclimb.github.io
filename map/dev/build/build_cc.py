@@ -78,6 +78,8 @@ for o,n in P:
 # 地圖版的創角文字。外部創角頁已修正的項目會自然略過。
 for old,new in [('鷹勾鼻', '鷹鉤鼻'), ('濃落腮鬍', '濃絡腮鬍'), ('臉型鼻子', '臉型與鼻子'), ('頭的大小', '頭部大小'), ('試玩版還沒開放購買，付費功能開發中', '試玩版尚未開放購買')]:
     sc=sc.replace(old,new)
+from cc_memory import compact
+sc=compact(sc)
 # F1 外掛（cc/f1/f1sway.js，地圖在 cc.js 之前載入）有就用；沒載到才給「都不是 F1」的替身
 js="/* 創角頁程式（ccpub_f2）自動改寫給地圖用；原檔不動。build_cc.py 產生 */\nwindow.CCEMBED=function(CCX,document){const F1=window.F1||{isF1:()=>false};\n"+sc+"\n};\n"
 open(OUT,'w',encoding='utf-8').write(js)

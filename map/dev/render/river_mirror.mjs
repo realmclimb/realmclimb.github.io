@@ -14,7 +14,7 @@ float gapBank(vec3 p){
 }
 vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
  vec3 origin=(viewMatrix*vec4(vW,1.)).xyz;
- vec3 ray=mat3(viewMatrix)*reflect(-V,normalize(mix(vec3(0.,1.,0.),N,.19)));
+ vec3 ray=mat3(viewMatrix)*reflect(-V,normalize(mix(vec3(0.,1.,0.),N,mirrorTier>1.5?.105:.19)));
  if(ray.z>-.05||origin.z< -125.)return water;
  vec2 uv=projectBank(ray);
  float weight=0.;
@@ -45,6 +45,12 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
  weight*=(1.-smoothstep(.43,.5,edge))*(1.-smoothstep(85.,125.,-origin.z));
  weight*=smoothstep(.0,.65,dep)*min(.84,.13+.22*mirrorTier+.32*F);
  vec3 c=texture2D(bankScene,uv).rgb;
+ // 極致保留實際岸景，波紋在水平面散開高光，降低斷續的單像素反射。
+ if(mirrorTier>1.5&&weight>.001){
+   vec2 d=vec2(.00065+.0025*abs(N.x),.00035);
+   c=c*.52+.24*(texture2D(bankScene,uv-d).rgb+texture2D(bankScene,uv+d).rgb);
+   weight=min(.92,weight*1.27);
+ }
  if(mirrorGamma>.5)c=sRGBToLinear(vec4(c,1.)).rgb;
  return mix(water,c*vec3(.76,.91,.98),weight);
 }
@@ -52,9 +58,17 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
 export function mirrorShader(base) {
   return base
     .replace('void main(){', trace + 'void main(){')
+    // 遠岸反射的射線會放大高頻水紋，細浪只保留一小部分，其餘仍用在高光與泡沫。
+    .replace('vec2 gsum=vec2(0.);','vec2 gsum=vec2(0.),bankWaves=vec2(0.);')
+    .replace('gsum+=n.yz*amp*frq*fade;', 'gsum+=n.yz*amp*frq*fade;if(o==1)bankWaves=gsum;')
+    .replace('vec2 gw=gsum.x*nd+gsum.y*fd;', 'vec2 gw=gsum.x*nd+gsum.y*fd;bankWaves=bankWaves.x*nd+bankWaves.y*fd;')
     .replace(
       'float hl=smoothstep(.62',
-      'if(mirrorTier>.5)col=riverMirror(col,V,N,F,dep);\n float hl=smoothstep(.62',
+      `if(mirrorTier>.5){
+        vec3 broad=normalize(vec3(-bankWaves.x*str,1.,-bankWaves.y*str));
+        col=riverMirror(col,V,mix(broad,N,.16),F,dep);
+      }
+      float hl=smoothstep(.62`,
     )
 }
 

@@ -245,7 +245,11 @@ export async function startAccount() {
   login.onclick = () => begin('login')
   const out = $('googleLogout')
   if (out) { out.hidden = !label; out.onclick = logout }
-  msg([notice,label].filter(Boolean).join('　') || '用 Google 登入，換電腦或瀏覽器也能玩同一個角色。')
+  // 標題的登入會切換角色。訪客要在遊戲內綁定才能帶走現有進度。
+  const guestHint = localStorage.getItem('rc_name')
+    ? '要保留訪客角色？請先「繼續冒險」，再到遊戲選單綁定 Google。'
+    : '訪客若要換裝置遊玩，請先在遊戲選單綁定 Google。'
+  msg([notice,label].filter(Boolean).join('　') || guestHint)
   let active = user?.id
   // 從瀏覽器的上一頁快取回來時，舊遊戲記憶體可能仍是訪客角色。
   window.addEventListener('pageshow', e => {
@@ -269,7 +273,7 @@ export async function startAccount() {
     mount(dialog) {
       const button = dialog.querySelector('#linkGoogle')
       menu = dialog.querySelector('#accountMenu')
-      menu.textContent = label || '訪客進度跟隨此瀏覽器。'
+      menu.textContent = label || '訪客限此瀏覽器。綁定後，可在其他裝置用同一個 Google 帳號登入。'
       button.hidden = !!label
       button.onclick = () => begin('link')
       const out = dialog.querySelector('#unlinkGoogle')

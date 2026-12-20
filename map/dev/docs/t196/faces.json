@@ -1,0 +1,106 @@
+{
+  "before": [
+    {
+      "sex": "m",
+      "id": 1,
+      "w": 2048,
+      "mask": "zero",
+      "map": "04c3f7d249179aae8ae8d9fa120762ddf086bad77a47002d9996ff459da2f147",
+      "rough": "3ddc6159c5a7975900f7e15db4137bfd60231718c2e7d4eb5ef79b738ec41bfd",
+      "vertices": "0c166ffe8034d9faa74d1cec233a4fea66aabd596ec7239cd54db7b760bc090c",
+      "index": "540791ebfd9f8f4786c406dfa49205b693cfc46bd098dfa9c01941cf4e0bbfae"
+    },
+    {
+      "sex": "f",
+      "id": 14,
+      "w": 2048,
+      "mask": "zero",
+      "map": "0c09392f88566da98af36d5bcf52cdd4d3288a796c99c84ee8e9ce4300be41b1",
+      "rough": "f9191bd683cf98eda80d26b4604a651655d289b3665abb198cc8e9902b0f7094",
+      "vertices": "ca40eb38632553b2295440396bc93eee1476d4f250bed3478e1ebb16fa3c3a38",
+      "index": "7f0894781adb435027aba8d0210633308d21c5d94e05ee215579b9ff2a902d68"
+    },
+    {
+      "sex": "f",
+      "id": 201,
+      "w": 2048,
+      "mask": "ce66fb0d303e17c56165cb16123937db9795bca1c1e85ebdc303e789bf4468db",
+      "map": "f27d7e16143ae89867dceedab7081a76e914d3c63a4152c3787a81621cba2970",
+      "rough": "422b1078b9c6352038f4fd0a3a43416a16f9c098eb74ac72739d6118fe99ec26",
+      "vertices": "6f11dc84a4cb22f693032736592b3ec9cf34a71fc7a889bf0e4f081af7dc566b",
+      "index": "c436bd46f43c7bebe0b13c7ee9261cf4d51fa2cbf81199495b2559f4e1dad172"
+    },
+    {
+      "sex": "f",
+      "id": 14,
+      "w": 2048,
+      "mask": "zero",
+      "map": "0c09392f88566da98af36d5bcf52cdd4d3288a796c99c84ee8e9ce4300be41b1",
+      "rough": "f9191bd683cf98eda80d26b4604a651655d289b3665abb198cc8e9902b0f7094",
+      "vertices": "ca40eb38632553b2295440396bc93eee1476d4f250bed3478e1ebb16fa3c3a38",
+      "index": "7f0894781adb435027aba8d0210633308d21c5d94e05ee215579b9ff2a902d68"
+    },
+    {
+      "sex": "m",
+      "id": 1,
+      "w": 2048,
+      "mask": "zero",
+      "map": "04c3f7d249179aae8ae8d9fa120762ddf086bad77a47002d9996ff459da2f147",
+      "rough": "3ddc6159c5a7975900f7e15db4137bfd60231718c2e7d4eb5ef79b738ec41bfd",
+      "vertices": "0c166ffe8034d9faa74d1cec233a4fea66aabd596ec7239cd54db7b760bc090c",
+      "index": "540791ebfd9f8f4786c406dfa49205b693cfc46bd098dfa9c01941cf4e0bbfae"
+    }
+  ],
+  "after": [
+    {
+      "sex": "m",
+      "id": 1,
+      "w": 1,
+      "mask": "zero",
+      "map": "04c3f7d249179aae8ae8d9fa120762ddf086bad77a47002d9996ff459da2f147",
+      "rough": "3ddc6159c5a7975900f7e15db4137bfd60231718c2e7d4eb5ef79b738ec41bfd",
+      "vertices": "0c166ffe8034d9faa74d1cec233a4fea66aabd596ec7239cd54db7b760bc090c",
+      "index": "540791ebfd9f8f4786c406dfa49205b693cfc46bd098dfa9c01941cf4e0bbfae"
+    },
+    {
+      "sex": "f",
+      "id": 14,
+      "w": 1,
+      "mask": "zero",
+      "map": "0c09392f88566da98af36d5bcf52cdd4d3288a796c99c84ee8e9ce4300be41b1",
+      "rough": "f9191bd683cf98eda80d26b4604a651655d289b3665abb198cc8e9902b0f7094",
+      "vertices": "ca40eb38632553b2295440396bc93eee1476d4f250bed3478e1ebb16fa3c3a38",
+      "index": "7f0894781adb435027aba8d0210633308d21c5d94e05ee215579b9ff2a902d68"
+    },
+    {
+      "sex": "f",
+      "id": 201,
+      "w": 2048,
+      "mask": "ce66fb0d303e17c56165cb16123937db9795bca1c1e85ebdc303e789bf4468db",
+      "map": "f27d7e16143ae89867dceedab7081a76e914d3c63a4152c3787a81621cba2970",
+      "rough": "422b1078b9c6352038f4fd0a3a43416a16f9c098eb74ac72739d6118fe99ec26",
+      "vertices": "6f11dc84a4cb22f693032736592b3ec9cf34a71fc7a889bf0e4f081af7dc566b",
+      "index": "c436bd46f43c7bebe0b13c7ee9261cf4d51fa2cbf81199495b2559f4e1dad172"
+    },
+    {
+      "sex": "f",
+      "id": 14,
+      "w": 1,
+      "mask": "zero",
+      "map": "0c09392f88566da98af36d5bcf52cdd4d3288a796c99c84ee8e9ce4300be41b1",
+      "rough": "f9191bd683cf98eda80d26b4604a651655d289b3665abb198cc8e9902b0f7094",
+      "vertices": "ca40eb38632553b2295440396bc93eee1476d4f250bed3478e1ebb16fa3c3a38",
+      "index": "7f0894781adb435027aba8d0210633308d21c5d94e05ee215579b9ff2a902d68"
+    },
+    {
+      "sex": "m",
+      "id": 1,
+      "w": 1,
+      "mask": "zero",
+      "map": "04c3f7d249179aae8ae8d9fa120762ddf086bad77a47002d9996ff459da2f147",
+      "rough": "3ddc6159c5a7975900f7e15db4137bfd60231718c2e7d4eb5ef79b738ec41bfd",
+      "vertices": "0c166ffe8034d9faa74d1cec233a4fea66aabd596ec7239cd54db7b760bc090c",
+      "index": "540791ebfd9f8f4786c406dfa49205b693cfc46bd098dfa9c01941cf4e0bbfae"
+    }
+  ]
+}

@@ -83,7 +83,7 @@ const BY_ID = {
 // 其他道具：依字分類
 const BY_GLYPH = { 皮: 'pelt', 牙: 'tusk', 角: 'horn', 徽: 'medal', 膽: 'gall', 飾: 'charm', 劑: 'vial', 藥: 'potion', 箱: 'chest', 鐵: 'ingot', 圈: 'collar', 刺: 'quill', 肉: 'meat', 傳: 'scroll' }
 
-export function itemIcon(id, it) {
+function oldItemIcon(id, it) {
   if (!it) return ''
   const own = BY_ID[id]
   if (own) return svg(P[own[0]], own[1])
@@ -94,6 +94,25 @@ export function itemIcon(id, it) {
 }
 
 // 12-17 武器圖示（裝備欄、鐵匠鋪）：目前只有單手劍
-export function weaponIcon(kind = 'sword', color = '#dfe6ee') {
+function oldWeaponIcon(kind = 'sword', color = '#dfe6ee') {
   return svg(P[kind] || P.sword, color)
 }
+
+// T189 圖集開始
+const iconSlots = {"i:antler": 16, "i:berry": 24, "i:charm_antler": 5, "i:charm_fang": 6, "i:charm_horn": 58, "i:charm_tusk": 4, "i:chest_rare": 60, "i:cloak_bear": 19, "i:cloak_tiger": 20, "i:cloak_wolf": 7, "i:collar": 51, "i:cress": 26, "i:drink_mint": 44, "i:egg": 34, "i:fang": 17, "i:food_cake": 37, "i:food_feast": 42, "i:food_jerky": 43, "i:food_pie": 40, "i:food_skewer": 35, "i:food_soup": 38, "i:food_steak": 39, "i:food_stew": 36, "i:food_tea": 41, "i:gall": 22, "i:ginseng": 29, "i:herb_bleed": 23, "i:honey": 33, "i:horn": 48, "i:horn_ibex": 57, "i:iron_collar": 52, "i:meat": 11, "i:mint": 32, "i:moss": 28, "i:mushroom": 27, "i:orb_backshot": 89, "i:orb_blade": 78, "i:orb_blink": 83, "i:orb_cleave": 75, "i:orb_dash": 76, "i:orb_fire": 79, "i:orb_flurry": 87, "i:orb_gather": 91, "i:orb_heal": 80, "i:orb_kick": 90, "i:orb_missile": 85, "i:orb_nova": 88, "i:orb_pierce": 84, "i:orb_quake": 82, "i:orb_triple": 86, "i:orb_wall": 77, "i:orb_warcry": 81, "i:ore_iron": 15, "i:ore_upper": 53, "i:pelt_ape": 55, "i:pelt_bear": 21, "i:pelt_croc": 56, "i:pelt_deer": 13, "i:pelt_tiger": 18, "i:pelt_wolf": 12, "i:pgall": 49, "i:pickaxe": 3, "i:potion": 8, "i:potion_mana": 47, "i:potion_strong": 46, "i:pyskin": 50, "i:qpot": 9, "i:quill": 54, "i:recipe_steak": 45, "i:salt": 30, "i:scrap": 31, "i:tonic_fighter": 62, "i:tonic_gall": 61, "i:tonic_python": 59, "i:tpscroll": 10, "i:trophy_bison": 66, "i:trophy_blackridge": 69, "i:trophy_cliffhorn": 74, "i:trophy_croc": 71, "i:trophy_frost": 63, "i:trophy_irontooth": 68, "i:trophy_python": 67, "i:trophy_scar": 64, "i:trophy_shadow": 65, "i:trophy_warden": 73, "i:trophy_whiteback": 72, "i:trophy_whitecrest": 70, "i:tusk": 14, "i:wheat": 25, "w:sword": 0, "w:sword_copper": 2, "w:sword_steel": 1}
+const iconSheet = 'ui/items.png?v=f74c04645c'
+
+// 有原畫的項目使用圖集，其餘沿用原本圖示或文字。保留 SVG 讓快捷列沿用既有尺寸。
+function paintedIcon(key) {
+  const n = iconSlots[key]
+  if (n === undefined) return ''
+  return `<svg class="rcIco" aria-hidden="true" style="overflow:hidden;width:90%;height:90%;pointer-events:none" viewBox="${n%10*96} ${Math.floor(n/10)*96} 96 96"><image href="${iconSheet}" width="960" height="960"/></svg>`
+}
+
+export function itemIcon(id, it) {
+  return it ? paintedIcon('i:'+id) || oldItemIcon(id, it) : ''
+}
+export function weaponIcon(kind = 'sword', color) {
+  return paintedIcon('w:'+kind) || oldWeaponIcon(kind, color)
+}
+// T189 圖集結束

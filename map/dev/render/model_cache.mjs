@@ -1,5 +1,15 @@
 // 只處理 stamp 明列的同源模型檔。共用網路中的請求，解碼後不另留記憶體副本。
-export async function modelCache(versions) {
+// Pages 無法依查詢參數套用標頭。只有內容雜湊齊全的資產使用同站 200 改寫。
+// 保留舊的 Cache Storage 鍵，避免搬站後的第二次更新重抓已驗證的檔案。
+export function deliveryURL(base, path, hash) {
+  if (base.href === 'https://realmclimb.pages.dev/' && /^[a-f0-9]{16}$/.test(hash) && /^(m|g|cc|c|tex)\//.test(path))
+    return new URL('_rc/' + hash + '/' + path, base).href
+  const url = new URL(path, base)
+  url.search = '?v=' + hash
+  return url.href
+}
+
+export async function modelCache(versions, progress, background) {
   const base = new URL('../../', import.meta.url)
   const name = 'rc-models:' + base.pathname
   const pending = new Map()
@@ -12,6 +22,8 @@ export async function modelCache(versions) {
     url.search = '?v=' + versions[path]
     return url.href
   }
+  const delivery = path => deliveryURL(base, path, versions[path])
+  progress?.observe?.(base, delivery)
   if (cache)
     cache
       .keys()
@@ -27,12 +39,12 @@ export async function modelCache(versions) {
   const WAIT = [600, 1500, 3500]
   const transient = (status) => status === 408 || status === 429 || status >= 500
   // 收到 200 後下載途中斷線，錯誤發生在讀取內容時，所以讀完內容才算成功（#247 Astra 審查）。
-  async function fetchRetry(url, init) {
+  async function fetchRetry(url, init, path) {
     for (let i = 0; ; i++) {
       let response, error
       try {
         response = await fetch(url, init)
-        if (response.ok) return { response, blob: await response.blob() }
+        if (response.ok) return { response, blob: await (progress?.read(response, path) ?? response.blob()) }
         if (!transient(response.status)) return { response }
         response.body?.cancel().catch(() => {})   // 暫時性錯誤頁不必下載完，退避期間不佔連線
       } catch (e) {
@@ -57,12 +69,19 @@ export async function modelCache(versions) {
     if (cache)
       try {
         const hit = await cache.match(url)
-        if (hit) return await hit.blob()
+        if (hit) {
+          const blob = await hit.blob()
+          progress?.record(path, blob.size, true)
+          return blob
+        }
       } catch {}
     const signal = opts?.signal ?? AbortSignal.timeout?.(45000)
     for (const mode of ['default', 'reload']) {
-      const { response, blob } = await fetchRetry(url, { signal, cache: mode, priority:opts?.priority })
-      if (!response.ok) throw Error(path + ' ' + response.status)
+      const { response, blob } = await fetchRetry(mode === 'reload' ? url : delivery(path), { signal, cache: mode, priority: opts?.priority ?? (background?.() ? 'low' : 'auto') }, path)
+      if (!response.ok) {
+        if (mode !== 'reload' && delivery(path) !== url) continue
+        throw Error(path + ' ' + response.status)
+      }
       if (!cache && !strict) return blob
       let digest
       try {
@@ -90,6 +109,7 @@ export async function modelCache(versions) {
     const url = new URL(file, base)
     const path = url.pathname.slice(base.pathname.length)
     if (!url.href.startsWith(base.href) || !versions[path]) return fetch(file, opts)
+    progress?.reserve(path)
     if (!pending.has(path))
       pending.set(
         path,
@@ -124,5 +144,5 @@ export async function modelCache(versions) {
     const text = entries?.[versions[path]]
     return typeof text === 'string' ? text : null
   }
-  return { request, parse, entryText }
+  return { request, parse, entryText, get canPrime() { return !!cache && !quotaExceeded } }
 }

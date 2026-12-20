@@ -1,24 +1,66 @@
-// r128。兩個不透明層共用相同的螢幕點陣，一層留小於門檻的像素，另一層取其餘部分。
-// 1 表示全畫。只有交接帶內會把同一個實例送進兩個批次。
-export function dissolve(m, plant) {
+import { ramparts } from './visibility206.mjs'
+// 在排序完成後選擇材質，保留原本的繪製次序。只共用同一來源的貼圖和掛鉤。
+function releaseSolid() {
+  this.rcSolid?.dispose()
+  this.rcBlend?.dispose()
+  this.rcSolid = this.rcBlend = null
+  this.removeEventListener('dispose', releaseSolid)
+}
+function solidFor(g, o) {
+  const cut = g.attributes.detailCut || o.instanceColor, min = g.attributes.detailMin
+  if (!cut || !o.count) return this
+  let full = true
+  for (let i = 0; i < o.count; i++) {
+    if (cut.getX(i) !== 1 || (min && min.getX(i) !== 0)) {
+      full = false
+      break
+    }
+  }
+  const slot = full ? 'rcSolid' : 'rcBlend'
+  const cached = this[slot]
+  if (cached) {
+    if (cached.map === this.map && cached.normalMap === this.normalMap && cached.side === this.side &&
+        cached.onBeforeCompile === this.onBeforeCompile) return cached
+    releaseSolid.call(this)
+  }
+  const m = this[slot] = this.clone(), key = this.customProgramCacheKey()
+  m.rcFull = full
+  m.onBeforeCompile = this.onBeforeCompile
+  m.customProgramCacheKey = () => key + (full ? '|完整' : '|精模交接')
+  this.addEventListener('dispose', releaseSolid)
+  return m
+}
+
+// r128。不透明層共用螢幕點陣，按門檻分配互補像素。1 表示全畫。
+// 一般交接帶用兩層，闊葉樹的兩道交接帶重疊時最多用三層。
+export function dissolve(m, plant, band=false) {
+  m.rcSolidFor = solidFor
   const hook = m.onBeforeCompile,
     key = m.customProgramCacheKey()
-  m.customProgramCacheKey = () => key + (plant ? '|植被過渡' : '|建物過渡')
+  m.customProgramCacheKey = () => key + (band ? '|樹冠中段' : plant ? '|植被過渡' : '|建物過渡')
   m.onBeforeCompile = function (sh, r) {
     hook.call(this, sh, r)
+    if (this.rcFull !== undefined) {
+      // 建物的 instanceColor 只有交接門檻，原著色器固定乘白色。樹木則保留每株色差和風擺。
+      if (!plant) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '')
+      if (this.rcFull) return
+    }
     const init = plant ? 'vDetail=detailCut;' : 'vDetail=instanceColor.x;vColor=vec3(1.);'
+    // 中景樹冠只取兩個門檻之間的片段。其他材質不增加屬性。
     sh.vertexShader =
+      (band ? 'attribute float detailMin; varying float vMin;\n' : '') +
       'varying float vDetail;\n' +
       (plant ? 'attribute float detailCut;\n' : '') +
-      sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n' + init)
+      sh.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\n' + init + (band ? 'vMin=detailMin;' : ''))
     sh.fragmentShader =
+      (band ? 'varying float vMin;\n' : '') +
       'varying float vDetail;\n' +
       sh.fragmentShader.replace(
         '#include <clipping_planes_fragment>',
         `#include <clipping_planes_fragment>
-    if(vDetail<1.){
+    if(vDetail<1.${band ? "||vMin>0." : ""}){
       float q=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
-      if(vDetail<0.?q< -vDetail:q>=vDetail) discard;
+      if(${band ? 'q<vMin||q>=vDetail' : 'vDetail<0.?q< -vDetail:q>=vDetail'}) discard;
     }`,
       )
   }
@@ -51,13 +93,25 @@ export function shadowOnly(im) {
   im.onAfterRender = showCaster
   return im
 }
+// 球測通過後，以局部盒在六個視錐平面上的最大投影作第二道測試。
+// 支援非等比縮放及旋轉。保留 5 cm 給量化與 GPU 矩陣捨入。
+export function outsideBox(planes, m, {min:a,max:b}) {
+  for(let i=0;i<6;i++){
+    const {normal:n,constant:k}=planes[i]
+    const x=n.x*m[0]+n.y*m[1]+n.z*m[2], y=n.x*m[4]+n.y*m[5]+n.z*m[6], z=n.x*m[8]+n.y*m[9]+n.z*m[10]
+    if(k+n.x*m[12]+n.y*m[13]+n.z*m[14]+x*(x<0?a.x:b.x)+y*(y<0?a.y:b.y)+z*(z<0?a.z:b.z)<-.05)return true
+  }
+  return false
+}
+
 export function createDetail(T, scene, items) {
   const caster = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, toneMapped: false }),
     batches = new Map(),
     list = [],
     fr = new T.Frustum(),
     vp = new T.Matrix4()
-  let dirty = true,
+  const walls=ramparts(T)
+  let tight = false, dirty = true,
     active = false
   // 只把相鄰的靜態來源收進同一層，維持 r128 主畫面和陰影的走訪次序。
   // 不用 Group，避免重設物件的 groupOrder。低畫質直接顯示來源。
@@ -122,6 +176,8 @@ export function createDetail(T, scene, items) {
   }
   function allocate(b, shadow) {
     const im = new T.InstancedMesh(b.src.geometry, shadow ? caster : b.m, b.cap)
+    im.userData.uploaded = 0
+    im.userData.matrixDirty = im.userData.cutDirty = false
     im.name = '分級實例 ' + (b.src.name || b.src.parent.name)
     im.instanceColor = new T.InstancedBufferAttribute(new Float32Array(b.cap * 3), 3)
     im.instanceMatrix.setUsage(T.DynamicDrawUsage)
@@ -173,11 +229,30 @@ export function createDetail(T, scene, items) {
     for (let j = 0; j < parts.length; j++) {
       const p = parts[j],
         b = p.b
-      if (!shadow && !fr.intersectsSphere(p.ball)) continue
+      if (!shadow) {
+        if (!fr.intersectsSphere(p.ball)||walls.hidden(b.src.geometry,p.matrix)) continue
+        if (tight) {
+          const g = b.src.geometry
+          if (g.attributes.position.count > 20000 && !g.attributes.position.normalized) {
+            if (!g.boundingBox) g.computeBoundingBox()
+            if (outsideBox(fr.planes, p.matrix.elements, g.boundingBox)) continue
+          }
+        }
+      }
       const im = shadow ? b.shadow || (b.shadow = allocate(b, true)) : b.view || (b.view = allocate(b, false))
       const i = im.count++
-      im.setMatrixAt(i, p.matrix)
-      im.instanceColor.setX(i, cut)
+      // 靜止鏡位仍可能有郵船升降、物件換序和淡入淡出。依實際 Float32 內容分開判斷。
+      const state = im.userData, pos = i * 16, a = im.instanceMatrix.array, e = p.matrix.elements
+      if (!state.matrixDirty && i < state.uploaded) {
+        for (let k = 0; k < 16; k++) {
+          if (a[pos+k] !== Math.fround(e[k])) { state.matrixDirty = true; break }
+        }
+      } else state.matrixDirty = true
+      if (state.matrixDirty) im.setMatrixAt(i, p.matrix)
+      if (i >= state.uploaded || im.instanceColor.getX(i) !== Math.fround(cut)) {
+        state.cutDirty = true
+        im.instanceColor.setX(i, cut)
+      }
     }
   }
   function update(camera, quality) {
@@ -195,6 +270,9 @@ export function createDetail(T, scene, items) {
     }
     if (!enabled) return
 
+    const test = scene.userData.test188k
+    walls.update(camera, quality==='mid' || scene.userData.before206 ? null : globalThis.__v6)
+    tight = (quality==='extreme'||(quality==='ultra'&&!scene.userData.before206b)) && test!=='before'
     if (dirty) rebuild()
     for (let i = 0; i < list.length; i++) {
       const b = list[i]
@@ -235,9 +313,17 @@ export function createDetail(T, scene, items) {
     if (!im) return
     im.visible = !!im.count
     if (im.visible) {
-      im.instanceMatrix.updateRange.count = im.count * 16
-      im.instanceColor.updateRange.count = im.count * 3
-      im.instanceMatrix.needsUpdate = im.instanceColor.needsUpdate = true
+      const state = im.userData
+      if (state.matrixDirty) {
+        im.instanceMatrix.updateRange.count = im.count * 16
+        im.instanceMatrix.needsUpdate = true
+      }
+      if (state.cutDirty) {
+        im.instanceColor.updateRange.count = im.count * 3
+        im.instanceColor.needsUpdate = true
+      }
+      state.uploaded = im.count
+      state.matrixDirty = state.cutDirty = false
     }
   }
   return {

@@ -1,0 +1,2794 @@
+{
+  "before": {
+    "extreme-dock": {
+      "q": "extreme",
+      "camera": [
+        29.379876753203803,
+        3.9799460610013035,
+        328.04555757474134
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3711739,
+          "calls": 98
+        },
+        "scene": {
+          "faces": 6423558,
+          "calls": 133
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 719624,
+          "calls": 59
+        },
+        "plants": {
+          "faces": 3734870,
+          "calls": 10
+        },
+        "otherInstances": {
+          "faces": 1460720,
+          "calls": 42
+        },
+        "house": {
+          "faces": 0,
+          "calls": 0
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 90000,
+          "calls": 21
+        },
+        "grass": {
+          "faces": 418344,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 17431,
+      "grass10": 71,
+      "tiers": {
+        "h": [
+          800000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "extreme-grove": {
+      "q": "extreme",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3718113,
+          "calls": 22
+        },
+        "scene": {
+          "faces": 17233868,
+          "calls": 50
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 557105,
+          "calls": 21
+        },
+        "plants": {
+          "faces": 15294994,
+          "calls": 17
+        },
+        "otherInstances": {
+          "faces": 28724,
+          "calls": 7
+        },
+        "skinned": {
+          "faces": 59997,
+          "calls": 4
+        },
+        "grass": {
+          "faces": 1293048,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 53877,
+      "grass10": 1113,
+      "tiers": {
+        "h": [
+          800000,
+          5
+        ],
+        "q": [
+          40000,
+          23
+        ],
+        "r": [
+          7996,
+          308
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "extreme-spawn": {
+      "q": "extreme",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3966538,
+          "calls": 118
+        },
+        "scene": {
+          "faces": 27126510,
+          "calls": 202
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 677903,
+          "calls": 48
+        },
+        "plants": {
+          "faces": 7352480,
+          "calls": 13
+        },
+        "otherInstances": {
+          "faces": 2095273,
+          "calls": 93
+        },
+        "house": {
+          "faces": 14163408,
+          "calls": 6
+        },
+        "landmark": {
+          "faces": 1439988,
+          "calls": 2
+        },
+        "skinned": {
+          "faces": 255994,
+          "calls": 39
+        },
+        "grass": {
+          "faces": 1141464,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 47561,
+      "grass10": 419,
+      "tiers": {
+        "h": [
+          800000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "extreme-town": {
+      "q": "extreme",
+      "camera": [
+        -37.021574092438414,
+        8.445864090748897,
+        308.8412150015239
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3491950,
+          "calls": 119
+        },
+        "scene": {
+          "faces": 12967157,
+          "calls": 125
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 443311,
+          "calls": 24
+        },
+        "plants": {
+          "faces": 3424578,
+          "calls": 16
+        },
+        "otherInstances": {
+          "faces": 1932926,
+          "calls": 51
+        },
+        "house": {
+          "faces": 6736664,
+          "calls": 3
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 172998,
+          "calls": 30
+        },
+        "grass": {
+          "faces": 256680,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 10695,
+      "grass10": 0,
+      "tiers": {
+        "h": [
+          800000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "high-dock": {
+      "q": "high",
+      "camera": [
+        29.379876753203803,
+        3.9799460610013035,
+        328.04555757474134
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 1975341,
+          "calls": 71
+        },
+        "scene": {
+          "faces": 3258156,
+          "calls": 127
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 578374,
+          "calls": 57
+        },
+        "plants": {
+          "faces": 1049778,
+          "calls": 6
+        },
+        "otherInstances": {
+          "faces": 1434716,
+          "calls": 42
+        },
+        "house": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 90000,
+          "calls": 21
+        },
+        "grass": {
+          "faces": 105288,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 4387,
+      "grass10": 51,
+      "tiers": {
+        "h": [
+          200000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "high-grove": {
+      "q": "high",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 940819,
+          "calls": 14
+        },
+        "scene": {
+          "faces": 21263858,
+          "calls": 47
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 424195,
+          "calls": 20
+        },
+        "plants": {
+          "faces": 20552220,
+          "calls": 16
+        },
+        "otherInstances": {
+          "faces": 17782,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 59997,
+          "calls": 4
+        },
+        "grass": {
+          "faces": 209664,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 8736,
+      "grass10": 341,
+      "tiers": {
+        "h": [
+          200000,
+          21
+        ],
+        "q": [
+          40000,
+          144
+        ],
+        "r": [
+          7996,
+          154
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          78
+        ]
+      },
+      "error": 0,
+      "failed": 0,
+      "sweep": [
+        20552220,
+        20719046,
+        19985026,
+        19455146,
+        19120606,
+        19077124,
+        17531342,
+        16729170,
+        16243450,
+        15314972,
+        15830316,
+        16087168,
+        15708822,
+        14180502,
+        13986148,
+        14694210,
+        14812204,
+        15695190,
+        18094868,
+        19590508,
+        20392804,
+        20397470,
+        21588188,
+        21244844
+      ]
+    },
+    "high-spawn": {
+      "q": "high",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 1279961,
+          "calls": 85
+        },
+        "scene": {
+          "faces": 6296836,
+          "calls": 202
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 533433,
+          "calls": 47
+        },
+        "plants": {
+          "faces": 640236,
+          "calls": 11
+        },
+        "otherInstances": {
+          "faces": 2024293,
+          "calls": 91
+        },
+        "house": {
+          "faces": 2165792,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 291992,
+          "calls": 43
+        },
+        "grass": {
+          "faces": 381096,
+          "calls": 1
+        },
+        "landmark": {
+          "faces": 259994,
+          "calls": 3
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 15879,
+      "grass10": 257,
+      "tiers": {
+        "h": [
+          200000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "high-town": {
+      "q": "high",
+      "camera": [
+        -37.021574092438414,
+        8.445864090748897,
+        308.8412150015239
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 1875790,
+          "calls": 86
+        },
+        "scene": {
+          "faces": 4352287,
+          "calls": 117
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 298491,
+          "calls": 23
+        },
+        "plants": {
+          "faces": 355368,
+          "calls": 9
+        },
+        "otherInstances": {
+          "faces": 1736381,
+          "calls": 50
+        },
+        "house": {
+          "faces": 1713962,
+          "calls": 4
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 167997,
+          "calls": 30
+        },
+        "grass": {
+          "faces": 80088,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 3337,
+      "grass10": 0,
+      "tiers": {
+        "h": [
+          200000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-dock": {
+      "q": "ultra",
+      "camera": [
+        29.379876753203803,
+        3.9799460610013035,
+        328.04555757474134
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 2415984,
+          "calls": 86
+        },
+        "scene": {
+          "faces": 4975146,
+          "calls": 130
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 653314,
+          "calls": 59
+        },
+        "plants": {
+          "faces": 2549812,
+          "calls": 7
+        },
+        "otherInstances": {
+          "faces": 1472908,
+          "calls": 42
+        },
+        "house": {
+          "faces": 0,
+          "calls": 0
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 90000,
+          "calls": 21
+        },
+        "grass": {
+          "faces": 209112,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 8713,
+      "grass10": 79,
+      "tiers": {
+        "h": [
+          350000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-grove": {
+      "q": "ultra",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 1533139,
+          "calls": 19
+        },
+        "scene": {
+          "faces": 10176135,
+          "calls": 50
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 493430,
+          "calls": 21
+        },
+        "plants": {
+          "faces": 9039052,
+          "calls": 16
+        },
+        "otherInstances": {
+          "faces": 17856,
+          "calls": 8
+        },
+        "skinned": {
+          "faces": 59997,
+          "calls": 4
+        },
+        "grass": {
+          "faces": 565800,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 23575,
+      "grass10": 649,
+      "tiers": {
+        "h": [
+          350000,
+          3
+        ],
+        "q": [
+          40000,
+          20
+        ],
+        "r": [
+          7996,
+          303
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          14
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-spawn": {
+      "q": "ultra",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 2100379,
+          "calls": 98
+        },
+        "scene": {
+          "faces": 9729409,
+          "calls": 201
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 607043,
+          "calls": 48
+        },
+        "plants": {
+          "faces": 1586816,
+          "calls": 11
+        },
+        "otherInstances": {
+          "faces": 2094895,
+          "calls": 93
+        },
+        "house": {
+          "faces": 3906754,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 263994,
+          "calls": 40
+        },
+        "grass": {
+          "faces": 639912,
+          "calls": 1
+        },
+        "landmark": {
+          "faces": 629995,
+          "calls": 2
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 26663,
+      "grass10": 327,
+      "tiers": {
+        "h": [
+          350000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-town": {
+      "q": "ultra",
+      "camera": [
+        -37.021574092438414,
+        8.445864090748897,
+        308.8412150015239
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 3034406,
+          "calls": 107
+        },
+        "scene": {
+          "faces": 6926157,
+          "calls": 121
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 372531,
+          "calls": 24
+        },
+        "plants": {
+          "faces": 1482550,
+          "calls": 11
+        },
+        "otherInstances": {
+          "faces": 1810950,
+          "calls": 51
+        },
+        "house": {
+          "faces": 2947282,
+          "calls": 3
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 184996,
+          "calls": 31
+        },
+        "grass": {
+          "faces": 127848,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 5327,
+      "grass10": 0,
+      "tiers": {
+        "h": [
+          350000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    }
+  },
+  "after": {
+    "extreme-dock": {
+      "q": "extreme",
+      "camera": [
+        29.379876753203803,
+        3.9799460610013035,
+        328.04555757474134
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3711739,
+          "calls": 98
+        },
+        "scene": {
+          "faces": 6396065,
+          "calls": 133
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 719624,
+          "calls": 59
+        },
+        "plants": {
+          "faces": 3734870,
+          "calls": 10
+        },
+        "otherInstances": {
+          "faces": 1433227,
+          "calls": 42
+        },
+        "house": {
+          "faces": 0,
+          "calls": 0
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 90000,
+          "calls": 21
+        },
+        "grass": {
+          "faces": 418344,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 17431,
+      "grass10": 71,
+      "tiers": {
+        "h": [
+          800000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "extreme-grove": {
+      "q": "extreme",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3718113,
+          "calls": 22
+        },
+        "scene": {
+          "faces": 17233868,
+          "calls": 50
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 557105,
+          "calls": 21
+        },
+        "plants": {
+          "faces": 15294994,
+          "calls": 17
+        },
+        "otherInstances": {
+          "faces": 28724,
+          "calls": 7
+        },
+        "skinned": {
+          "faces": 59997,
+          "calls": 4
+        },
+        "grass": {
+          "faces": 1293048,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 53877,
+      "grass10": 1113,
+      "tiers": {
+        "h": [
+          800000,
+          5
+        ],
+        "q": [
+          40000,
+          23
+        ],
+        "r": [
+          7996,
+          308
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "extreme-inland": {
+      "q": "extreme",
+      "camera": [
+        40.98081023781572,
+        3.9799460610013035,
+        326
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3643642,
+          "calls": 103
+        },
+        "scene": {
+          "faces": 27757784,
+          "calls": 209
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 757352,
+          "calls": 83
+        },
+        "plants": {
+          "faces": 8213762,
+          "calls": 13
+        },
+        "otherInstances": {
+          "faces": 2629484,
+          "calls": 83
+        },
+        "house": {
+          "faces": 14194854,
+          "calls": 6
+        },
+        "landmark": {
+          "faces": 1439988,
+          "calls": 2
+        },
+        "skinned": {
+          "faces": 104000,
+          "calls": 21
+        },
+        "grass": {
+          "faces": 418344,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 17431,
+      "grass10": 71,
+      "tiers": {
+        "h": [
+          800000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "extreme-market": {
+      "q": "extreme",
+      "camera": [
+        -29.932626467616274,
+        8.646399188213177,
+        339
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3800210,
+          "calls": 111
+        },
+        "scene": {
+          "faces": 15587327,
+          "calls": 135
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 617408,
+          "calls": 37
+        },
+        "plants": {
+          "faces": 11101930,
+          "calls": 11
+        },
+        "otherInstances": {
+          "faces": 2045581,
+          "calls": 59
+        },
+        "house": {
+          "faces": 1436776,
+          "calls": 2
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 150000,
+          "calls": 25
+        },
+        "grass": {
+          "faces": 235632,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 9818,
+      "grass10": 38,
+      "tiers": {
+        "h": [
+          800000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "extreme-spawn": {
+      "q": "extreme",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3984537,
+          "calls": 120
+        },
+        "scene": {
+          "faces": 27146741,
+          "calls": 204
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 677903,
+          "calls": 48
+        },
+        "plants": {
+          "faces": 7352480,
+          "calls": 13
+        },
+        "otherInstances": {
+          "faces": 2095273,
+          "calls": 93
+        },
+        "house": {
+          "faces": 14163408,
+          "calls": 6
+        },
+        "landmark": {
+          "faces": 1439988,
+          "calls": 2
+        },
+        "skinned": {
+          "faces": 273993,
+          "calls": 41
+        },
+        "grass": {
+          "faces": 1143696,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 47654,
+      "grass10": 419,
+      "tiers": {
+        "h": [
+          800000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "extreme-town": {
+      "q": "extreme",
+      "camera": [
+        -37.021574092438414,
+        8.445864090748897,
+        308.8412150015239
+      ],
+      "passes": {
+        "post": {
+          "faces": 10,
+          "calls": 5
+        },
+        "shadow": {
+          "faces": 3518948,
+          "calls": 121
+        },
+        "scene": {
+          "faces": 12895187,
+          "calls": 128
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 443311,
+          "calls": 24
+        },
+        "plants": {
+          "faces": 3424578,
+          "calls": 16
+        },
+        "otherInstances": {
+          "faces": 1833958,
+          "calls": 52
+        },
+        "house": {
+          "faces": 6736664,
+          "calls": 3
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 199996,
+          "calls": 32
+        },
+        "grass": {
+          "faces": 256680,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 10695,
+      "grass10": 0,
+      "tiers": {
+        "h": [
+          800000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "high-dock": {
+      "q": "high",
+      "camera": [
+        29.379876753203803,
+        3.9799460610013035,
+        328.04555757474134
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 1975341,
+          "calls": 71
+        },
+        "scene": {
+          "faces": 3315158,
+          "calls": 127
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 578374,
+          "calls": 57
+        },
+        "plants": {
+          "faces": 1049778,
+          "calls": 6
+        },
+        "otherInstances": {
+          "faces": 1491718,
+          "calls": 42
+        },
+        "house": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 90000,
+          "calls": 21
+        },
+        "grass": {
+          "faces": 105288,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 4387,
+      "grass10": 51,
+      "tiers": {
+        "h": [
+          200000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "high-grove": {
+      "q": "high",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 940819,
+          "calls": 14
+        },
+        "scene": {
+          "faces": 6982090,
+          "calls": 46
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 424195,
+          "calls": 20
+        },
+        "plants": {
+          "faces": 6270452,
+          "calls": 15
+        },
+        "otherInstances": {
+          "faces": 17782,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 59997,
+          "calls": 4
+        },
+        "grass": {
+          "faces": 209664,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 8736,
+      "grass10": 341,
+      "tiers": {
+        "h": [
+          200000,
+          3
+        ],
+        "q": [
+          40000,
+          19
+        ],
+        "r": [
+          7996,
+          272
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          78
+        ]
+      },
+      "error": 0,
+      "failed": 0,
+      "sweep": [
+        6270452,
+        6558982,
+        6106092,
+        5855158,
+        6146092,
+        6296664,
+        5833194,
+        5716286,
+        5210258,
+        5355946,
+        5233084,
+        5019002,
+        5172432,
+        4415410,
+        4048998,
+        3940286,
+        4094654,
+        4041504,
+        4308626,
+        5119184,
+        5332156,
+        5787230,
+        6711326,
+        6560278
+      ]
+    },
+    "high-inland": {
+      "q": "high",
+      "camera": [
+        40.98081023781572,
+        3.9799460610013035,
+        326
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 1766689,
+          "calls": 68
+        },
+        "scene": {
+          "faces": 6689439,
+          "calls": 206
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 648152,
+          "calls": 83
+        },
+        "plants": {
+          "faces": 1701238,
+          "calls": 12
+        },
+        "otherInstances": {
+          "faces": 2474610,
+          "calls": 81
+        },
+        "house": {
+          "faces": 1443152,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 97000,
+          "calls": 21
+        },
+        "grass": {
+          "faces": 105288,
+          "calls": 1
+        },
+        "landmark": {
+          "faces": 219999,
+          "calls": 2
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 4387,
+      "grass10": 51,
+      "tiers": {
+        "h": [
+          200000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "high-market": {
+      "q": "high",
+      "camera": [
+        -29.932626467616274,
+        8.646399188213177,
+        339
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 2165135,
+          "calls": 82
+        },
+        "scene": {
+          "faces": 4277792,
+          "calls": 131
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 477683,
+          "calls": 36
+        },
+        "plants": {
+          "faces": 1157550,
+          "calls": 9
+        },
+        "otherInstances": {
+          "faces": 2045333,
+          "calls": 58
+        },
+        "house": {
+          "faces": 359194,
+          "calls": 2
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 150000,
+          "calls": 25
+        },
+        "grass": {
+          "faces": 88032,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 3668,
+      "grass10": 23,
+      "tiers": {
+        "h": [
+          200000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "high-spawn": {
+      "q": "high",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 1272281,
+          "calls": 84
+        },
+        "scene": {
+          "faces": 6302536,
+          "calls": 202
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 533313,
+          "calls": 47
+        },
+        "plants": {
+          "faces": 640236,
+          "calls": 11
+        },
+        "otherInstances": {
+          "faces": 2038113,
+          "calls": 92
+        },
+        "house": {
+          "faces": 2165792,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 283992,
+          "calls": 42
+        },
+        "grass": {
+          "faces": 381096,
+          "calls": 1
+        },
+        "landmark": {
+          "faces": 259994,
+          "calls": 3
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 15879,
+      "grass10": 257,
+      "tiers": {
+        "h": [
+          200000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "high-town": {
+      "q": "high",
+      "camera": [
+        -37.021574092438414,
+        8.445864090748897,
+        308.8412150015239
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 1893789,
+          "calls": 88
+        },
+        "scene": {
+          "faces": 4385286,
+          "calls": 120
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 298491,
+          "calls": 23
+        },
+        "plants": {
+          "faces": 355368,
+          "calls": 9
+        },
+        "otherInstances": {
+          "faces": 1751381,
+          "calls": 51
+        },
+        "house": {
+          "faces": 1713962,
+          "calls": 4
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 185996,
+          "calls": 32
+        },
+        "grass": {
+          "faces": 80088,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 3337,
+      "grass10": 0,
+      "tiers": {
+        "h": [
+          200000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "low-grove": {
+      "q": "low",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 154339,
+          "calls": 14
+        },
+        "scene": {
+          "faces": 882621,
+          "calls": 39
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 276632,
+          "calls": 17
+        },
+        "otherInstances": {
+          "faces": 4234,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 59997,
+          "calls": 4
+        },
+        "grass": {
+          "faces": 7840,
+          "calls": 1
+        },
+        "plants": {
+          "faces": 533918,
+          "calls": 11
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 1568,
+      "grass10": 207,
+      "tiers": {
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          7
+        ],
+        "m": [
+          1198,
+          23
+        ],
+        "f": [
+          450,
+          521
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "mid-grove": {
+      "q": "mid",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "passes": {
+        "shadow": {
+          "faces": 664219,
+          "calls": 16
+        },
+        "scene": {
+          "faces": 1382603,
+          "calls": 44
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 371258,
+          "calls": 19
+        },
+        "otherInstances": {
+          "faces": 6550,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 59997,
+          "calls": 4
+        },
+        "grass": {
+          "faces": 23400,
+          "calls": 1
+        },
+        "plants": {
+          "faces": 921398,
+          "calls": 14
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 4680,
+      "grass10": 245,
+      "tiers": {
+        "c": [
+          12000,
+          12
+        ],
+        "n": [
+          3000,
+          46
+        ],
+        "m": [
+          1198,
+          61
+        ],
+        "f": [
+          450,
+          182
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-dock": {
+      "q": "ultra",
+      "camera": [
+        29.379876753203803,
+        3.9799460610013035,
+        328.04555757474134
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 2415984,
+          "calls": 86
+        },
+        "scene": {
+          "faces": 4972116,
+          "calls": 130
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 653314,
+          "calls": 59
+        },
+        "plants": {
+          "faces": 2549812,
+          "calls": 7
+        },
+        "otherInstances": {
+          "faces": 1469878,
+          "calls": 42
+        },
+        "house": {
+          "faces": 0,
+          "calls": 0
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 90000,
+          "calls": 21
+        },
+        "grass": {
+          "faces": 209112,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 8713,
+      "grass10": 79,
+      "tiers": {
+        "h": [
+          350000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-grove": {
+      "q": "ultra",
+      "camera": [
+        -366.2786588330311,
+        25.084195950388075,
+        -142.9074303650806
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 1533139,
+          "calls": 19
+        },
+        "scene": {
+          "faces": 10176135,
+          "calls": 50
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 493430,
+          "calls": 21
+        },
+        "plants": {
+          "faces": 9039052,
+          "calls": 16
+        },
+        "otherInstances": {
+          "faces": 17856,
+          "calls": 8
+        },
+        "skinned": {
+          "faces": 59997,
+          "calls": 4
+        },
+        "grass": {
+          "faces": 565800,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 23575,
+      "grass10": 649,
+      "tiers": {
+        "h": [
+          350000,
+          3
+        ],
+        "q": [
+          40000,
+          20
+        ],
+        "r": [
+          7996,
+          303
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          14
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-inland": {
+      "q": "ultra",
+      "camera": [
+        40.98081023781572,
+        3.9799460610013035,
+        326
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 2247335,
+          "calls": 77
+        },
+        "scene": {
+          "faces": 11507968,
+          "calls": 210
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 691042,
+          "calls": 83
+        },
+        "plants": {
+          "faces": 3862300,
+          "calls": 12
+        },
+        "otherInstances": {
+          "faces": 2660816,
+          "calls": 84
+        },
+        "house": {
+          "faces": 3310704,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 104000,
+          "calls": 21
+        },
+        "grass": {
+          "faces": 209112,
+          "calls": 1
+        },
+        "landmark": {
+          "faces": 669994,
+          "calls": 3
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 8713,
+      "grass10": 79,
+      "tiers": {
+        "h": [
+          350000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-market": {
+      "q": "ultra",
+      "camera": [
+        -29.932626467616274,
+        8.646399188213177,
+        339
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 2880844,
+          "calls": 91
+        },
+        "scene": {
+          "faces": 7875436,
+          "calls": 133
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 549433,
+          "calls": 37
+        },
+        "plants": {
+          "faces": 4328820,
+          "calls": 10
+        },
+        "otherInstances": {
+          "faces": 2080051,
+          "calls": 59
+        },
+        "house": {
+          "faces": 628588,
+          "calls": 2
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 142000,
+          "calls": 24
+        },
+        "grass": {
+          "faces": 146544,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 6106,
+      "grass10": 34,
+      "tiers": {
+        "h": [
+          350000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-spawn": {
+      "q": "ultra",
+      "camera": [
+        -136.64601244183876,
+        8.246779445496893,
+        305.9567987525156
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 2100379,
+          "calls": 98
+        },
+        "scene": {
+          "faces": 9729433,
+          "calls": 201
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 607043,
+          "calls": 48
+        },
+        "plants": {
+          "faces": 1586816,
+          "calls": 11
+        },
+        "otherInstances": {
+          "faces": 2094895,
+          "calls": 93
+        },
+        "house": {
+          "faces": 3906754,
+          "calls": 6
+        },
+        "skinned": {
+          "faces": 263994,
+          "calls": 40
+        },
+        "grass": {
+          "faces": 639936,
+          "calls": 1
+        },
+        "landmark": {
+          "faces": 629995,
+          "calls": 2
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 26664,
+      "grass10": 327,
+      "tiers": {
+        "h": [
+          350000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    },
+    "ultra-town": {
+      "q": "ultra",
+      "camera": [
+        -37.021574092438414,
+        8.445864090748897,
+        308.8412150015239
+      ],
+      "passes": {
+        "post": {
+          "faces": 6,
+          "calls": 3
+        },
+        "shadow": {
+          "faces": 3034406,
+          "calls": 107
+        },
+        "scene": {
+          "faces": 7089121,
+          "calls": 122
+        }
+      },
+      "groups": {
+        "other": {
+          "faces": 372531,
+          "calls": 24
+        },
+        "plants": {
+          "faces": 1482550,
+          "calls": 11
+        },
+        "otherInstances": {
+          "faces": 1973914,
+          "calls": 52
+        },
+        "house": {
+          "faces": 2947282,
+          "calls": 3
+        },
+        "landmark": {
+          "faces": 0,
+          "calls": 0
+        },
+        "skinned": {
+          "faces": 184996,
+          "calls": 31
+        },
+        "grass": {
+          "faces": 127848,
+          "calls": 1
+        }
+      },
+      "size": [
+        1920,
+        1080
+      ],
+      "grass": 5327,
+      "grass10": 0,
+      "tiers": {
+        "h": [
+          350000,
+          0
+        ],
+        "q": [
+          40000,
+          0
+        ],
+        "r": [
+          7996,
+          0
+        ],
+        "c": [
+          12000,
+          0
+        ],
+        "n": [
+          3000,
+          0
+        ],
+        "m": [
+          1198,
+          0
+        ],
+        "f": [
+          450,
+          0
+        ]
+      },
+      "error": 0,
+      "failed": 0
+    }
+  }
+}

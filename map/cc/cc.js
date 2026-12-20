@@ -132,12 +132,12 @@ async function prepare(sex){const t0=performance.now();
    for(let y=yy0;y<=yy1;y++)for(let x=x0;x<=x1;x++){const sx=x+.5,sy=y+.5;const l1=((by-qy)*(sx-qx)+(qx-bx)*(sy-qy))/den,l2=((qy-ay)*(sx-qx)+(ax-qx)*(sy-qy))/den,l3=1-l1-l2;if(l1<tol||l2<tol||l3<tol)continue;
     const k=y*TW+x;if(seen[k])continue;seen[k]=1;fT.push(k);fX.push(l1*W[a*3]+l2*W[b*3]+l3*W[c*3]);fY.push(l1*W[a*3+1]+l2*W[b*3+1]+l3*W[c*3+1])}}}
  // 頭部全部 texel（髮下頭皮上髮色用）：位置＋法線
- const hT=[],hP=[],hN=[];{const seen=new Uint8Array(TW*TH);
+ function sampleScalp(){const hT=[],hP=[],hN=[];{const seen=new Uint8Array(TW*TH);
   for(let t=0;t<I.length;t+=3){const a=I[t],b=I[t+1],c=I[t+2];if(hw[a]<.5||hw[b]<.5||hw[c]<.5)continue;if((W[a*3+1]+W[b*3+1]+W[c*3+1])/3<noseY-r*.2)continue;
    const ax=U(a),ay=Vv(a),bx=U(b),by=Vv(b),qx=U(c),qy=Vv(c),den=(by-qy)*(ax-qx)+(qx-bx)*(ay-qy);if(Math.abs(den)<1e-9)continue;
    const x0=Math.max(0,Math.floor(Math.min(ax,bx,qx))-1),x1=Math.min(TW-1,Math.ceil(Math.max(ax,bx,qx))+1),yy0=Math.max(0,Math.floor(Math.min(ay,by,qy))-1),yy1=Math.min(TH-1,Math.ceil(Math.max(ay,by,qy))+1);const tol=-1.5/Math.sqrt(Math.abs(den));
    for(let y=yy0;y<=yy1;y++)for(let x=x0;x<=x1;x++){const sx=x+.5,sy=y+.5;const l1=((by-qy)*(sx-qx)+(qx-bx)*(sy-qy))/den,l2=((qy-ay)*(sx-qx)+(ax-qx)*(sy-qy))/den,l3=1-l1-l2;if(l1<tol||l2<tol||l3<tol)continue;
-    const k=y*TW+x;if(seen[k])continue;seen[k]=1;hT.push(k);for(let d=0;d<3;d++){hP.push(l1*W[a*3+d]+l2*W[b*3+d]+l3*W[c*3+d]);hN.push(l1*NW[a*3+d]+l2*NW[b*3+d]+l3*NW[c*3+d])}}}}
+    const k=y*TW+x;if(seen[k])continue;seen[k]=1;hT.push(k);for(let d=0;d<3;d++){hP.push(l1*W[a*3+d]+l2*W[b*3+d]+l3*W[c*3+d]);hN.push(l1*NW[a*3+d]+l2*NW[b*3+d]+l3*NW[c*3+d])}}}}return{T:Int32Array.from(hT),P:Float32Array.from(hP),N:Float32Array.from(hN)}}
  // 皮膚參考色：臉部 texel 的中位數
  const med=a=>{const bins=new Uint32Array(256);for(let i=0;i<a.length;i++)bins[a[i]]++;let k=a.length>>1;for(let i=0;i<256;i++)if((k-=bins[i])<0)return i};const rs=[],gs=[],bs=[];for(let n=0;n<fT.length;n+=3){const i=fT[n]*4;rs.push(px[i]);gs.push(px[i+1]);bs.push(px[i+2])}
  const ref=[med(rs),med(gs),med(bs)];const dev=i=>Math.hypot(px[i*4]-ref[0],px[i*4+1]-ref[1],px[i*4+2]-ref[2])/255;
@@ -156,9 +156,9 @@ async function prepare(sex){const t0=performance.now();
  // 膚色遮罩（換膚色用）：接近皮膚參考色的 texel
  const skinIdx=[],skinW=[];for(let i=0;i<TW*TH;i++){if(gut[i])continue;const d2=dev2(i);if(d2<(.32*255)**2){skinIdx.push(i);skinW.push(d2<=51*51?1:SS(.32,.2,dev(i)))}}
  // 遮罩貼圖：B＝臉部法線壓平
- const mc=document.createElement('canvas');mc.width=TW;mc.height=TH;const mx=mc.getContext('2d');const md=mx.createImageData(TW,TH);/* 新底模無鼻：法線貼圖不需要壓平 */for(let i=3;i<md.data.length;i+=4)md.data[i]=255;
- // 新底模只寫入透明度，藍色通道全為零，省去四輪全圖膨脹。
- mx.putImageData(md,0,0);const mtex=new THREE.CanvasTexture(mc);mtex.flipY=false;
+ const mc=document.createElement('canvas');mc.width=mc.height=1;const mx=mc.getContext('2d');
+ // 無收耳時全圖 B=0。只有需要收耳時才建立原尺寸遮罩。
+ mx.fillRect(0,0,1,1);const mtex=new THREE.CanvasTexture(mc);mtex.flipY=false;
  cx2.putImageData(id,0,0);const map=new THREE.CanvasTexture(cv);map.flipY=false;map.encoding=THREE.sRGBEncoding;map.anisotropy=8;
  const rD=new Uint8Array(TW*TH),rTex=new THREE.DataTexture(rD,TW,TH,THREE.LuminanceFormat);rTex.flipY=false;rTex.needsUpdate=true;/* 12-09 晚：髮下頭皮上色處改成霧面（不反光），斜看不會有一條白亮邊 */
  const nm=mat.clone();nm.map=map;nm.userData.u={tMask:{value:mtex},tRough:{value:rTex}};
@@ -184,7 +184,7 @@ async function prepare(sex){const t0=performance.now();
    const d=new THREE.Vector3(0,0,zb+rb-(A.z+B.z)/2),sb=bb('Spine2');sb.updateMatrixWorld(true);const loc=d.clone().applyMatrix3(new THREE.Matrix3().setFromMatrix4(sb.matrixWorld).invert());
    caps.push([A.add(d),B.add(d),rb]);capBones.push([bb('Spine1'),bb('Neck'),null,0,bb('Spine2'),.35,sb,loc])}}
  head.updateMatrixWorld(true);const headBind=new THREE.Matrix4().copy(head.matrixWorld).invert(),headBindS=new THREE.Vector3().setFromMatrixScale(head.matrixWorld).x;
- window.__prepMs=performance.now()-t0;return {caps,capBones,bindMW,defData,headBind,headBindS,root,sk,head,hands,H,sh,shP,scalp:{T:Int32Array.from(hT),P:Float32Array.from(hP),N:Float32Array.from(hN)},rough:{D:rD,tex:rTex},face:{T:Int32Array.from(fT),X:Float32Array.from(fX),Y:Float32Array.from(fY),base:new Uint8ClampedArray(px),skinIdx:Int32Array.from(skinIdx),skinW:Float32Array.from(skinW),ref,TW,TH,cx:cx2,map,mtex,mx,md}};
+ const scalp=sampleScalp();window.__prepMs=performance.now()-t0;return {caps,capBones,bindMW,defData,headBind,headBindS,root,sk,head,hands,H,sh,shP,scalp,sampleScalp,rough:{D:rD,tex:rTex},face:{T:Int32Array.from(fT),X:Float32Array.from(fX),Y:Float32Array.from(fY),base:px,skinIdx:Int32Array.from(skinIdx),skinW:Float32Array.from(skinW),ref,TW,TH,cx:cx2,map,mtex,mx}};
 }
 
 // ===================== 畫五官與膚色進貼圖 =====================
@@ -364,9 +364,9 @@ async function setHair(C){const id=(HAIRS[S.sex][S.hair]||HAIRS[S.sex][0])[0];
  if(!hairCache[id]){toast('載入髮型…');hairCache[id]=F1.isF1(id)?/* 代理B F1：二進位 glb（105 萬面）＋低模給頭皮上色用 */Promise.all([F1.load(loader,'cc/f1/h201_l2.json'),F1.load(loader,'cc/f1/h201_l2.json'),Promise.resolve({ok:false}).then(r=>r.ok?r.json():null).then(j=>j?Uint8Array.from(atob(j.b64),c=>c.charCodeAt(0)).buffer:null).catch(()=>null)/* 12-12 公開版只能放 .json：模型改 glTF JSON（內嵌 base64）、頭皮遮罩改 base64 */,fetch('cc/f1/f1_eartuck.json').then(r=>r.ok?r.json():null).catch(()=>null)]).then(([a,b,sc,tk])=>{const m=F1.mesh(a),lo=F1.mesh(b);if(tk){const mp=new Map();for(let i=0;i<tk.idx.length;i++)mp.set(tk.idx[i],[tk.d[i*3],tk.d[i*3+1],tk.d[i*3+2]]);mp.aux={hide:tk.hide||null,tex:tk.tex||null};if(tk.n){const nm=new Map();for(let i=0;i<tk.idx.length;i++)nm.set(tk.idx[i],[tk.n[i*3],tk.n[i*3+1],tk.n[i*3+2],tk.w?tk.w[i]:1]);mp.aux.n=nm}m.userData.f1tuck=mp}/* 12-11 F1v2 蓋耳款：戴上時耳朵收平到頭側（本來就蓋在頭髮下；不收的話耳垂會從臉旁露出、髮束擺動時穿過耳朵） */if(sc){const u=new Uint8Array(sc),f=new Float32Array(u.length);for(let i=0;i<u.length;i++)f[i]=u[i]/255;m.userData.f1scalp=f}/* 頭皮上色離線算好（女底模） */const t0=performance.now();F1.prepGeo(m.geometry);F1.prepGeo(lo.geometry);m.userData.f1low=lo;window.__f1prep=performance.now()-t0;return m}):loadGLB(`cc/h/h${id}.json`).then(g=>{let m;g.scene.traverse(o=>{if(o.isMesh)m=o});return m})}
  const _tl=performance.now();let src;try{src=await hairCache[id]}catch(e){delete hairCache[id];if(C.hairId===id)C.hairId=null;toast('髮型載入失敗，請再點一次');throw e}if(seq!==C.hairSeq)return;/* 載入途中又換了別款 */
  if(F1.isF1(id)){const t0=performance.now();F1.faceFollow(C,src.geometry,S.face,SS);F1.faceFollow(C,src.userData.f1low.geometry,S.face,SS);window.__f1face=performance.now()-t0}
- const _ta=performance.now();hairPush(C,src.geometry);hairStrand(C,src.geometry);const h=new THREE.Mesh(src.geometry,new THREE.MeshStandardMaterial({roughness:SHADE?HRF:.72,metalness:0,normalMap:src.material.normalMap,normalScale:src.material.normalScale.clone().multiplyScalar(SHADE?HNS:1),side:THREE.DoubleSide}));h.userData.det=SHADE?await hairDet(id):null;h.userData.dep=/nodepth/.test(location.search)?null:hairDepth(C,src.geometry);h.userData.gt=gradCoord(C,src.geometry);hairTint(h);const _tb=performance.now();
+ const _ta=performance.now();if(!C.scalp.P)C.scalp=C.sampleScalp();hairPush(C,src.geometry);hairStrand(C,src.geometry);const h=new THREE.Mesh(src.geometry,new THREE.MeshStandardMaterial({roughness:SHADE?HRF:.72,metalness:0,normalMap:src.material.normalMap,normalScale:src.material.normalScale.clone().multiplyScalar(SHADE?HNS:1),side:THREE.DoubleSide}));h.userData.det=SHADE?await hairDet(id):null;h.userData.dep=/nodepth/.test(location.search)?null:hairDepth(C,src.geometry);h.userData.gt=gradCoord(C,src.geometry);hairTint(h);const _tb=performance.now();
  h.castShadow=true;h.frustumCulled=false;h.onBeforeRender=(r,sc,cam)=>{const u=h.userData.shadeU;if(u)u.uKey.value.copy(key.position).normalize().transformDirection(cam.matrixWorldInverse)};h.matrixAutoUpdate=false;h.matrix.multiplyMatrices(C.headBind,C.bindMW);if(F1.isF1(id)){h.updateMatrixWorld(true);F1.init(C,h,src.userData.sway,hairShade)}else swayInit(C,h,src.geometry);const _tc=performance.now();/* 底模綁定姿勢的座標 → 頭骨座標 */
- const _t0=performance.now();const sw=(C.scalpWC||(C.scalpWC={}))[id]||(C.scalpWC[id]=F1.isF1(id)&&src.userData.f1scalp&&src.userData.f1scalp.length===C.scalp.T.length?src.userData.f1scalp:scalpWeights(C,F1.isF1(id)?src.userData.f1low.geometry:src.geometry));window.__scalpMs=performance.now()-_t0;drop();C.scalpW=/noscalp/.test(location.search)?null:sw;C.head.add(h);C.hairObj=h;C.earTuck=F1.isF1(id)?src.userData.f1tuck||null:null;earAux(C);deform(C);const _td=performance.now();paint();window.__hairT={load:_ta-_tl,depth:_tb-_ta,sway:_tc-_tb,scalp:window.__scalpMs,paint:performance.now()-_td};window.__hairReady=id}
+ const _t0=performance.now();const sw=(C.scalpWC||(C.scalpWC={}))[id]||(C.scalpWC[id]=F1.isF1(id)&&src.userData.f1scalp&&src.userData.f1scalp.length===C.scalp.T.length?src.userData.f1scalp:scalpWeights(C,F1.isF1(id)?src.userData.f1low.geometry:src.geometry));window.__scalpMs=performance.now()-_t0;drop();C.scalpW=/noscalp/.test(location.search)?null:sw;C.head.add(h);C.hairObj=h;C.earTuck=F1.isF1(id)?src.userData.f1tuck||null:null;earAux(C);deform(C);const _td=performance.now();paint();window.__hairT={load:_ta-_tl,depth:_tb-_ta,sway:_tc-_tb,scalp:window.__scalpMs,paint:performance.now()-_td};window.__hairReady=id;clearTimeout(C.scalpTimer);C.scalpTimer=setTimeout(()=>{C.scalp.P=C.scalp.N=null;C.scalpWC=null},30000)}
 
 /* ===================== 頭髮擺動（12-09） =====================
    頭髮是一整塊硬模型掛在頭骨上。耳朵以下的頭髮給「擺動權重」（越下面越大），每幀：
@@ -429,9 +429,9 @@ function earAux(C){const g=C.sk.geometry,D=C.defData,F=C.face,ax=C.earTuck&&C.ea
   for(let f=0;f<a.length/3;f++){if(hs[f]){key.add(a[f*3]+','+a[f*3+1]+','+a[f*3+2]);continue}o[k++]=a[f*3];o[k++]=a[f*3+1];o[k++]=a[f*3+2]}
   g.setIndex(new THREE.BufferAttribute(o,1));const m=new Uint8Array(D.F.length/3);for(let t=0;t<D.F.length;t+=3)if(key.has(D.F[t]+','+D.F[t+1]+','+D.F[t+2]))m[t/3]=1;D.fHide=m;window.__earHide=ax.hide.length}
  else{g.setIndex(C._idx0);D.fHide=null;window.__earHide=0}
- if(F&&F.md){const Dd=F.md.data;if(F._tex){for(const[i,v]of F._tex)Dd[i*4+2]=v;F._tex=null}
-  if(ax&&ax.tex){const L=[];for(let j=0;j<ax.tex.length;j+=3){const v=ax.tex[j+2];for(let i=ax.tex[j],e=ax.tex[j]+ax.tex[j+1];i<e;i++){L.push([i,Dd[i*4+2]]);Dd[i*4+2]=Math.max(Dd[i*4+2],v)}}F._tex=L}/* tex＝[起點,長度,值]（盒邊漸變） */
-  F.mx.putImageData(F.md,0,0);F.mtex.needsUpdate=true}}
+ if(F){const run=ax&&ax.tex,cv=F.mx.canvas,w=run?F.TW:1,h=run?F.TH:1;if(cv.width!==w||cv.height!==h){F.mtex.dispose();cv.width=w;cv.height=h}
+  if(run){const md=F.mx.createImageData(w,h),D=md.data;for(let i=3;i<D.length;i+=4)D[i]=255;for(let j=0;j<run.length;j+=3)for(let i=run[j],end=i+run[j+1];i<end;i++)D[i*4+2]=Math.max(D[i*4+2],run[j+2]);F.mx.putImageData(md,0,0)}
+  else F.mx.fillRect(0,0,1,1);F.mtex.needsUpdate=true}}
 function defNormals(D,X){/* X＝變形頂點目前位置（世界座標）；回傳每個變形頂點的面積加權法線（焊接後） */
  const acc=new Float32Array(D.nG*3),W=D.W,F=D.F,pos=D.pos,p=[0,0,0,0,0,0,0,0,0];
  for(let t=0;t<F.length;t+=3){if(D.fHide&&D.fHide[t/3])continue;for(let c=0;c<3;c++){const v=F[t+c],n=pos.get(v);if(n!==undefined){p[c*3]=X[n*3];p[c*3+1]=X[n*3+1];p[c*3+2]=X[n*3+2]}else{p[c*3]=W[v*3];p[c*3+1]=W[v*3+1];p[c*3+2]=W[v*3+2]}}

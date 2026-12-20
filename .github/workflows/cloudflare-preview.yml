@@ -1,0 +1,49 @@
+# 預覽網址：把指定分支（例如畫質大改 astra-t188）部署到 https://preview.realmclimb.pages.dev/，正式網址不受影響。
+# 用法：Actions → Deploy preview (Cloudflare Pages) → Run workflow，ref 填分支名稱。
+# 只讀 CLOUDFLARE_PAGES_TOKEN（只有 Cloudflare Pages 編輯權限）與 CLOUDFLARE_ACCOUNT_ID。
+name: Deploy preview (Cloudflare Pages)
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: '要預覽的分支'
+        required: true
+        default: 'astra-t188'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cloudflare-preview
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: 組網站（和正式版相同的組法）
+        run: |
+          set -e
+          test ! -e map/js && test ! -e map/assets
+          mkdir _site
+          cp -r map/. _site/
+          cp -r js _site/js
+          cp -r assets _site/assets
+          rm -rf _site/dev/docs _site/dev/test _site/dev/out
+          printf 'User-agent: *\nDisallow: /\n' > _site/robots.txt
+          big=$(find _site -type f -size +25M | head -5); if [ -n "$big" ]; then echo "超過 25 MiB 的檔案：$big"; exit 1; fi
+          echo "預覽 ${{ inputs.ref }} @ $(git rev-parse --short HEAD)，檔案數 $(find _site -type f | wc -l)"
+
+      - name: 部署到預覽網址
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          wranglerVersion: '4'
+          command: pages deploy _site --project-name=realmclimb --branch=preview --commit-dirty=true

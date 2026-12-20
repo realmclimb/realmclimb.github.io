@@ -25,6 +25,52 @@ export const cues = {
   'growl/tiger/roar': { file: '~/sfx/lynx_roar.mp3', vol: .9, gap: 3 },
   // 灰狼撲咬＝第 2 版（從低吼直接接咬合，吼聲最長、最有壓迫感）。灰狼出招預備時播
   wolfBite: { file: '~/sfx/wolf_bite.mp3', vol: .75, gap: .8 },
+  // 12-19 第五批 A1 翻滾閃避（製作人 ElevenLabs 第二次生成；第一次四段都只有一聲悶響、沒有翻滾感，製作人退件）：
+  // 第 1 版為主（破風→著地→草地摩擦最完整）7 成、第 4 版（著地最厚）3 成。剪掉開頭靜音，讓著地聲對上翻滾第 0.15 秒肩膀碰地；
+  // 0.61 秒收尾（遊戲裡翻滾 0.56 秒）。後製：高通 80 Hz、2:1 壓縮、峰值 −2 dB。只用在翻滾，快閃、後跳、解除鎖定仍是原本的布料聲
+  heroRoll: { gap: .2, pick: [{ file: '~/sfx/dodge_roll_a.mp3', vol: .6, w: 7, rj: .04, vj: .1 }, { file: '~/sfx/dodge_roll_b.mp3', vol: .6, w: 3, rj: .04, vj: .1 }] },
+  // 12-19 第五批 A2 用劍格擋野獸攻擊（製作人 ElevenLabs；製作人選第 3、4 版）：四版都只有金屬聲、1 kHz 以下僅約 1%，缺「被重重壓住」的重量，
+  // Claude 把 A1 第一次退件那批的低沉悶響（第 3 段）疊在下面，低頻拉到約 30%，製作人試聽後確認。第 4 版（打擊最紮實、0.2 秒內收乾淨）6 成、第 3 版（金屬刮擦最明顯）4 成，
+  // 兩檔響度不同（−18／−15 LUFS），音量各自對齊。後製：高通 45 Hz（保留悶響）、2:1 壓縮、峰值 −2 dB。只換格擋；打到護甲（armor）仍用原本的金屬聲
+  heroBlock: { gap: .08, pick: [{ file: '~/sfx/block_a.mp3', vol: .56, w: 6, rj: .03, vj: .08 }, { file: '~/sfx/block_b.mp3', vol: .4, w: 4, rj: .03, vj: .08 }] },
+  // 12-19 第五批 A3 完美閃避（製作人 ElevenLabs 第三次；第一次「魔法鈴聲」、第二次「破風＋刀光」像斬擊，都退件）：
+  // 方向改成「時間慢一拍」：往內吸的反轉音接心跳兩下，製作人選第 1、4 版，各半隨機。第一下心跳在 0.2～0.28 秒。
+  // 原檔 98% 在 250 Hz 以下，筆電、手機喇叭幾乎聽不到 → 疊一點泛音（250 Hz～700 Hz），小喇叭約大 7 dB，耳機聽起來不變。
+  // 後製：高通 30 Hz、2:1 壓縮、峰值 −2 dB。dry：不受 focus() 影響（其他聲音同時短暫變悶）
+  // 製作人 13:35：完美閃避、精準格擋都用這一種（精準格擋另加 A2 格擋聲當碰撞聲），A4 不做
+  heroPerfect: { gap: .3, dry: true, pick: [{ file: '~/sfx/perfect_a.mp3', vol: .7 }, { file: '~/sfx/perfect_b.mp3', vol: .7 }] },
+  // 12-19 第五批 A5 破防（製作人 ElevenLabs 第三次「擬音：劍被打開、劍在手中晃、往後踉蹌」第 4 版；製作人：四段裡最好，但還不是很像破防 → 先暫用）
+  // 原檔先有 0.2 秒漸強才「鏘」，破防是被打中的瞬間，剪掉讓「鏘」在 0.04 秒就到。後製：高通 60 Hz、2:1 壓縮、峰值 −2 dB
+  heroGuardBreak: { file: '~/sfx/guard_break.mp3', vol: .5, gap: .3 },
+  // 12-19 第五批 A6 重斬砸地：用 A5 第二次生成、製作人說「像重砍」並指定留作重劈備用的四段（dev/assets_src/sfx_cand/heavy_chop_*），不另外生成。
+  // 第 4 段（最重、一開始就到）6 成、第 1 段（尾巴最短）4 成。用在重斬（劍砸地、地面裂開）、震地踏、審判之劍；火球爆炸維持原本的爆裂聲。
+  // 後製：剪開頭靜音、高通 35 Hz、2:1 壓縮、0.9 秒收尾、峰值 −2 dB；兩檔響度差 1.1 dB，音量各自對齊
+  heroSlam: { gap: .1, pick: [{ file: '~/sfx/slam_a.mp3', vol: .5, w: 6, rj: .04, vj: .08 }, { file: '~/sfx/slam_b.mp3', vol: .56, w: 4, rj: .04, vj: .08 }] },
+  // 12-19 第五批 A7 主角被打中的身體撞擊聲（製作人 ElevenLabs，製作人挑第 2、3、4 版，三段隨機）。被打中才播（格擋擋下不播），人聲 heroOuch 另外疊。
+  // 後製：剪開頭讓悶響在 0.03 秒內到、高通 35 Hz、疊一點泛音（小喇叭聽得到）、2:1 壓縮、0.42 秒收尾、峰值 −2 dB；三段響度不同，音量各自對齊
+  heroHit: { gap: .08, pick: [{ file: '~/sfx/hero_hit_a.mp3', vol: .68, rj: .04, vj: .08 }, { file: '~/sfx/hero_hit_b.mp3', vol: .59, rj: .04, vj: .08 }, { file: '~/sfx/hero_hit_c.mp3', vol: .71, rj: .04, vj: .08 }] },
+  // 12-19 第五批 A9 治癒之光（製作人 ElevenLabs，製作人指定第 1 版）：0.4 秒由下往上亮起再慢慢收，對上技能生效時光點聚集上升。
+  // 原檔很小聲（−30 LUFS）且全在高頻：高通 150 Hz、拉到峰值 −2 dB、1.44 秒收尾。只用在技能；吃獸肉的回復聲（heal）不變
+  skillHeal: { file: '~/sfx/skill_heal.mp3', vol: .45, gap: .5 },
+  // 12-19 第五批 B1 起跳（原本沒有聲音；製作人 ElevenLabs 四段，Claude 挑第 3、4、1 版隨機）：皮靴蹬草地加裝備輕晃。
+  // 剪開頭靜音、只留 0.3 秒（後面只剩底噪）、高通 60 Hz、峰值 −2 dB；音量比照草地腳步，略大一點
+  heroJump: { gap: .2, pick: [{ file: '~/sfx/jump_a.mp3', vol: .38, rj: .04, vj: .1 }, { file: '~/sfx/jump_b.mp3', vol: .43, rj: .04, vj: .1 }, { file: '~/sfx/jump_c.mp3', vol: .55, rj: .04, vj: .1 }] },
+  // 12-19 第五批 B2 落地（原本沒有聲音；製作人 ElevenLabs 四段，Claude 挑第 4、1、3 版隨機）：雙腳著地一聲悶響。
+  // 剪開頭靜音、0.32 秒收尾、高通 35 Hz、疊一點泛音（小喇叭聽得到）、峰值 −2 dB；音量比草地腳步大約 2 dB，三段各自對齊
+  heroLand: { gap: .25, pick: [{ file: '~/sfx/land_a.mp3', vol: .47, rj: .04, vj: .08 }, { file: '~/sfx/land_b.mp3', vol: .75, rj: .04, vj: .08 }, { file: '~/sfx/land_c.mp3', vol: .44, rj: .04, vj: .08 }] },
+  // 12-19 第五批 C1 採礦（製作人 ElevenLabs，製作人指定第 1 版）：礦鎬敲礦脈一下「喀鏘」，接幾顆碎石掉落；每次採礦敲兩下，每下播一次（音高已隨機 ±6%）。
+  // 高通 80 Hz、2:1 壓縮、0.65 秒收尾、峰值 −2 dB
+  'mine/hit': { file: '~/sfx/mine_hit.mp3', vol: .65, gap: .12 },
+  // 12-19 第五批 D1 按鈕點擊（每顆按鈕都會響，開面板的按鈕除外；製作人 ElevenLabs 四段，Claude 挑第 4、1 版各半）：木頭輕敲「嗒」，0.05 秒內結束。
+  // 第 2 版太低沉（小喇叭聽不到）、第 3 版幾乎只有直流偏移。高通 120 Hz（去直流與悶聲）、剪成 0.12 秒、峰值 −2 dB；呼叫端已是 .4
+  click: { gap: .03, pick: [{ file: '~/sfx/ui_click_a.mp3', vol: .6, rj: .03, vj: .06 }, { file: '~/sfx/ui_click_b.mp3', vol: .6, rj: .03, vj: .06 }] },
+  // 12-19 第五批 D2 準備好提示音（鎖定／切換目標、蓄力到滿、配點完成；原本借用任務提示的短旋律，鎖定時太長）：
+  // 製作人 ElevenLabs 四段都是約 6 kHz 的小「叮」；Claude 挑第 4 版（一開始就響、0.085 秒結束、帶一點低頻比較不刺）。只用一版，讓玩家聽熟。
+  // 高通 150 Hz、剪成 0.15 秒、峰值 −2 dB（高頻小聲就很明顯，音量壓低）
+  heroReady: { file: '~/sfx/ready_ping.mp3', vol: .45, gap: .08 },
+  // 12-19 第五批 D4 戰吼（原本借野獸低吼＋擊殺提示音）。ElevenLabs 一句寫「先戰鼓、再跺腳鎧甲」只做出鼓聲 → 拆成兩次生成，Claude 混音、製作人確認：
+  // 第一次第 2 段的戰鼓（鼓皮打擊最清楚）在 0 秒，第二次第 4 段的「一群人跺腳＋鎧甲震動」在 0.15 秒接上（濾掉 150 Hz 以下，低音留給鼓），1.35 秒、峰值 −2 dB。不含人聲（之後男女角各自的吶喊另外做）
+  heroWarcry: { file: '~/sfx/warcry.mp3', vol: .6, gap: 1 },
   // 12-17 21:00 第二批（製作人 ElevenLabs，製作人指定 OK 的版本，隨機播）：
   // 普通揮劍＝#1、#4；重揮劍＝#1、#3（#3 原本晚 0.1 秒才出聲，已剪掉開頭靜音）。覆蓋音效庫的 swing、swing/strong（技能共用揮劍聲也一起換新）
   swing: { gap: .06, pick: [{ file: '~/sfx/swing_a.mp3', vol: .55 }, { file: '~/sfx/swing_b.mp3', vol: .55 }] },
@@ -53,7 +99,9 @@ export const cues = {
   partyInvite: { file: '~/sfx/party_invite.mp3', vol: .9, gap: 1 },
   partyJoin: { file: '~/sfx/party_join.mp3', vol: .9, gap: 1 },
   lowTide: { file: '~/sfx/low_tide.mp3', vol: .9, gap: 2 },
-  risingTide: { file: 'amb-lap-wave.mp3', offset: 8.25, duration: 3.6, fade: .38, vol: .68, gap: 4 },
+  // 12-20 第五批 E1 漲潮（潮位往上換時播；原本剪舊環境音的浪聲片段）：製作人 ElevenLabs 四段都是「一道浪湧上礁石再退回」。
+  // Claude 挑第 3 版（浪頭最大、1.3～1.9 秒最滿）、第 4 版（連續三小波）隨機。高通 60 Hz、0.5 秒淡出、兩檔響度不同各自對齊
+  risingTide: { gap: 4, pick: [{ file: '~/sfx/tide_rise_a.mp3', vol: .46 }, { file: '~/sfx/tide_rise_b.mp3', vol: .66 }] },
   // 12-18 01:03 製作人 ElevenLabs 第三批（製作人指定版本；Claude 後製：去開頭靜音、高通 80 Hz、2:1 壓縮、峰值 −2 dB）：
   // 涉水腳步＝四段全用隨機（覆蓋音效庫原本壓低的沙地腳步代替音）
   'step/water': { gap: .08, pick: [1, 2, 3, 4].map(i => ({ file: `~/sfx/step_water_${i}.mp3`, vol: .4, rj: .05, vj: .12 })) },
@@ -89,11 +137,24 @@ export const cues = {
   // 開背包＝#2、#4；關背包＝#1、#3、#4（皮革背包扣環與翻蓋）。背包、裝備、商店面板用，其他面板照舊
   bagOpen: { gap: .12, pick: [1, 2].map(i => ({ file: `~/sfx/bag_open_${i}.mp3`, vol: .6, rj: .03 })) },
   bagClose: { gap: .12, pick: [1, 2, 3].map(i => ({ file: `~/sfx/bag_close_${i}.mp3`, vol: .6, rj: .03 })) },
-  qpot: { g: 'drink-a', n: 0, rate: 1.38, vol: .74, gap: .4 },
-  potion: { g: 'drink-a', n: 1, rate: .86, vol: .75, gap: .6 },
-  forge: { g: 'forge-z', n: 0, vol: .72, gap: .55 },
+  // 12-19 第五批 A8 喝藥水（製作人 ElevenLabs 四段，Claude 分析後挑）：治療藥水＝第 3 版（拔塞子、兩口咕嘟、0.6 秒瓶子輕碰，四段裡最分得清），
+  // 開始喝就播、長度對上 1 秒喝藥動作；速效藥水＝第 2 版（瓶子碰聲最清楚），兩種藥水聽得出不同。
+  // 後製：剪開頭靜音、高通 60 Hz、3:1 壓縮（把咕嘟聲拉起來，不被拔塞子蓋過）、峰值 −2 dB
+  qpot: { file: '~/sfx/potion_b.mp3', vol: .62, gap: .4 },
+  potion: { file: '~/sfx/potion_a.mp3', vol: .55, gap: .6 },
+  // 12-19 第五批 C2 打造（製作人 ElevenLabs 四段，Claude 挑第 1 版用；第二次「三下敲打＋淬火」重生成仍只有一下長餘音，不換，四段存 dev/assets_src/sfx_cand/anvil_ring_*）：四段都只有一下「鏘」加約 1 秒餘音，提示詞要的三下敲打和淬火嘶聲沒做出來
+  // （淬火聲比敲擊小約 50 dB，聽不到）。第 1 版餘音收得最乾淨，當「整備完成」的回饋夠用。剪成 1.3 秒、後 0.4 秒淡出、峰值 −2 dB
+  forge: { file: '~/sfx/forge.mp3', vol: .7, gap: .55 },
   bagReturn: { file: '~/sfx/coin_pickup.mp3', vol: .66, gap: .3 },   // 12-18 撿回錢袋改用製作人挑的新金幣聲
-  panelOpen: { g: 'ui-open', vol: .68, gap: .12, layers: [{ g: 'ui-click', vol: .21 }] },
-  panelClose: { g: 'ui-close', vol: .68, gap: .12, layers: [{ g: 'ui-click', vol: .18 }] },
-  heroDown: { g: 'jingle-fall', vol: .84, gap: 2 },
+  // 12-18 17:04 雷聲（製作人 ElevenLabs 四段，去掉前段靜音、−20 LUFS）：暴雨閃電後依距離延遲播放（weather.mjs → index.html onBolt）
+  /* 12-18 製作人 ElevenLabs：第二幕開水門（齒輪、鐵鍊、石頭摩擦）。第 1 段較厚重為主、第 3 段帶低頻摩擦為變化；等第二幕主線接上觸發 */
+  gate_open: { gap: 4, pick: [1, 2].map(i => ({ file: `~/sfx/gate_open_${i}.mp3`, vol: .85 })) },
+  thunder: { gap: 1.5, pick: [1, 2, 3, 4].map(i => ({ file: `~/sfx/thunder_${i}.mp3`, vol: .9 })) },
+  // 12-19 第五批 D5 技能窗、能力值窗、任務日誌的開與關（製作人 ElevenLabs 開、關各四段，製作人要多種輪流以免聽膩 → 四段都用、隨機播）：
+  // 開＝皮革書封輕響＋翻一頁，關＝厚書闔上一聲悶響。剪掉開頭 0.08 秒靜音、高通 100 Hz、2:1 壓縮、0.5 秒收尾、峰值 −2 dB；開的四段響度不同，音量各自對齊
+  panelOpen: { gap: .12, pick: [[1, .8], [2, .72], [3, .95], [4, .65]].map(([i, v]) => ({ file: `~/sfx/panel_open_${i}.mp3`, vol: v, rj: .03 })) },
+  panelClose: { gap: .12, pick: [1, 2, 3, 4].map(i => ({ file: `~/sfx/panel_close_${i}.mp3`, vol: .6, rj: .03 })) },
+  // 12-19 第五批 D3 主角倒下（製作人 ElevenLabs，製作人指定第 4 版）：低沉鼓聲接大提琴、豎琴往下走，2.5 秒，一開始就響。
+  // 高通 35 Hz、結尾 0.23 秒淡出、峰值 −2 dB
+  heroDown: { file: '~/sfx/hero_down.mp3', vol: .55, gap: 2 },
 }

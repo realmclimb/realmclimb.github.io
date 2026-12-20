@@ -1,5 +1,5 @@
 // 時間、移動、戰鬥和實體背包由遊戲負責。接取補給沿用角色背包的入袋與存檔流程。
-export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, onEvent, inventory, nextLowAt, now = Date.now } = {}) {
+export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, onEvent, inventory, earlyPotions = false, nextLowAt, now = Date.now } = {}) {
   // 只有正式角色的第一幕使用地圖背包。任務與背包平行載入，接取時才讀取實例。
   if (!inventory && key.startsWith('rc_quest_act1_')) inventory = () => globalThis.__inv?.INV
   const inscription = data.quests['03']?.steps.find(step => step.rubbing)?.rubbing
@@ -124,12 +124,13 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, o
     const quest = s.quest,
       q = data.quests[quest],
       step = current()
-    // 只在博特的待接取步驟發放，讀檔、同步或中途取消都不經這個轉換。
-    const supply = quest === '04' && s.step === 0 && inventory
+    // 正式補給仍是 04 的兩瓶。試玩額外在 01、02 各給一瓶，讀檔、同步或取消皆不補發。
+    const bottles = quest === '04' ? 2 : earlyPotions && (quest === '01' || quest === '02') ? 1 : 0
+    const supply = bottles && s.step === 0 && inventory
     const bag = supply && inventory()
     if (supply && (!bag || globalThis.RCMP?.writable === false)) {
       cancel()
-      emit('hint', { text: !bag ? '背包載入中，請稍後再向博特接取。' : '目前無法存檔，請回到使用中的分頁再接取。' })
+      emit('hint', { text: !bag ? (quest === '04' ? '背包載入中，請稍後再向博特接取。' : '背包載入中，請稍後再接取。') : '目前無法存檔，請回到使用中的分頁再接取。' })
       return false
     }
     const payload = { quest, step: s.step, target: step.target }
@@ -154,14 +155,14 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, o
     }
     dialog = null
     if (!save() && bag) {
-      // 04 第一步沒有旗標或選項。進度無法寫入時保留待接取狀態，避免重開反覆領藥。
+      // 01、02、04 第一步沒有旗標或選項。進度無法寫入時保留待接取狀態，避免重開反覆領藥。
       s.step = 0
       publish()
       return false
     }
     if (accepted) {
       const event = { quest, title: q.title }
-      if (bag) event.qpot = bag.gain(0, [['qpot', 2]])[0]?.[1] ?? 0
+      if (bag) event.qpot = bag.gain(0, [['qpot', bottles]])[0]?.[1] ?? 0
       emit('accepted', event)
     }
     if (step.each) emit('playEvent', { ...payload, id: step.each, count })

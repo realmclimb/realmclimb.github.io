@@ -1,0 +1,252 @@
+{
+  "status": "done",
+  "tests": [
+    {
+      "mode": "base",
+      "median": 6306.6,
+      "mean": 6461.833,
+      "scene": [
+        6245.4,
+        6306.6,
+        6833.5
+      ],
+      "savedMs": 34.65
+    },
+    {
+      "mode": "houses",
+      "median": 3512.7,
+      "mean": 3559.6,
+      "scene": [
+        3512.7,
+        3509.0,
+        3657.1
+      ],
+      "savedMs": 2828.55
+    },
+    {
+      "mode": "town",
+      "median": 5699.1,
+      "mean": 5720.933,
+      "scene": [
+        5699.1,
+        5784.2,
+        5679.5
+      ],
+      "savedMs": 642.15
+    },
+    {
+      "mode": "leaves",
+      "median": 4714.2,
+      "mean": 4945.4,
+      "scene": [
+        4714.2,
+        5451.4,
+        4670.6
+      ],
+      "savedMs": 1627.05
+    },
+    {
+      "mode": "actors",
+      "median": 6713.1,
+      "mean": 6859.933,
+      "scene": [
+        6650.6,
+        7216.1,
+        6713.1
+      ],
+      "savedMs": -371.85
+    },
+    {
+      "mode": "ground",
+      "median": 6600.1,
+      "mean": 6631.333,
+      "scene": [
+        6784.5,
+        6509.4,
+        6600.1
+      ],
+      "savedMs": -258.85
+    },
+    {
+      "mode": "horizon",
+      "median": 6414.5,
+      "mean": 6470.5,
+      "scene": [
+        7023.7,
+        5973.3,
+        6414.5
+      ],
+      "savedMs": -73.25
+    },
+    {
+      "mode": "transparent",
+      "median": 6341,
+      "mean": 6284.867,
+      "scene": [
+        6162.6,
+        6341.0,
+        6351
+      ],
+      "savedMs": 0.25
+    },
+    {
+      "mode": "other",
+      "median": 5707.9,
+      "mean": 5662.133,
+      "scene": [
+        5709.7,
+        5568.8,
+        5707.9
+      ],
+      "savedMs": 633.35
+    },
+    {
+      "mode": "normal",
+      "median": 851.1,
+      "mean": 846.467,
+      "scene": [
+        851.1,
+        810.9,
+        877.4
+      ],
+      "savedMs": 5490.15
+    },
+    {
+      "mode": "double",
+      "median": 2361,
+      "mean": 2317.033,
+      "scene": [
+        2361,
+        2415.6,
+        2174.5
+      ],
+      "savedMs": 3980.25
+    },
+    {
+      "mode": "repeat",
+      "median": 6375.9,
+      "mean": 6356.733,
+      "scene": [
+        6310.1,
+        6384.2,
+        6375.9
+      ],
+      "savedMs": -34.65
+    }
+  ],
+  "materials": {
+    "horizon/ShaderMaterial/1/plain/opaque": {
+      "calls": 1,
+      "faces": 960
+    },
+    "horizon/MeshPhongMaterial/2/normal/opaque": {
+      "calls": 8,
+      "faces": 240000
+    },
+    "other/MeshBasicMaterial/0/plain/opaque": {
+      "calls": 0,
+      "faces": 0
+    },
+    "other/MeshLambertMaterial/0/plain/opaque": {
+      "calls": 10,
+      "faces": 83204
+    },
+    "other/MeshStandardMaterial/0/plain/opaque": {
+      "calls": 14,
+      "faces": 79728
+    },
+    "ground/MeshLambertMaterial/0/plain/opaque": {
+      "calls": 1,
+      "faces": 109568
+    },
+    "other/MeshLambertMaterial/2/plain/opaque": {
+      "calls": 8,
+      "faces": 606884
+    },
+    "town/MeshBasicMaterial/0/plain/opaque": {
+      "calls": 0,
+      "faces": 0
+    },
+    "actors/MeshStandardMaterial/2/normal/opaque": {
+      "calls": 17,
+      "faces": 78000
+    },
+    "other/MeshPhongMaterial/0/normal/opaque": {
+      "calls": 17,
+      "faces": 840970
+    },
+    "other/MeshStandardMaterial/2/normal/opaque": {
+      "calls": 1,
+      "faces": 15980
+    },
+    "other/ShaderMaterial/0/plain/opaque": {
+      "calls": 2,
+      "faces": 38866
+    },
+    "other/MeshStandardMaterial/0/normal/opaque": {
+      "calls": 5,
+      "faces": 355998
+    },
+    "other/MeshPhongMaterial/0/plain/opaque": {
+      "calls": 6,
+      "faces": 25968
+    },
+    "leaves/MeshPhongMaterial/0/plain/opaque": {
+      "calls": 4,
+      "faces": 41894
+    },
+    "leaves/MeshPhongMaterial/0/normal/opaque": {
+      "calls": 9,
+      "faces": 2771922
+    },
+    "town/MeshPhongMaterial/0/normal/opaque": {
+      "calls": 31,
+      "faces": 1574369
+    },
+    "town/MeshPhongMaterial/0/plain/opaque": {
+      "calls": 21,
+      "faces": 241545
+    },
+    "houses/MeshPhongMaterial/2/normal/opaque": {
+      "calls": 5,
+      "faces": 8185444
+    },
+    "leaves/MeshPhongMaterial/2/normal/opaque": {
+      "calls": 1,
+      "faces": 1599984
+    },
+    "transparent/ShaderMaterial/1/plain/blend": {
+      "calls": 1,
+      "faces": 960
+    },
+    "transparent/ShaderMaterial/2/plain/blend": {
+      "calls": 2,
+      "faces": 102
+    },
+    "transparent/MeshLambertMaterial/0/plain/blend": {
+      "calls": 1,
+      "faces": 2
+    },
+    "transparent/ShaderMaterial/0/plain/blend": {
+      "calls": 4,
+      "faces": 94
+    },
+    "water/ShaderMaterial/0/plain/blend": {
+      "calls": 3,
+      "faces": 1074
+    }
+  },
+  "view": {
+    "x": 635,
+    "y": 224,
+    "yaw": 4.71238898038469,
+    "pitch": 0.08,
+    "dist": 6,
+    "quality": "extreme",
+    "width": 1920,
+    "height": 1080,
+    "weather": "clear",
+    "steps": 56,
+    "hidden": false
+  }
+}

@@ -87,6 +87,8 @@ def measure(context, url, out, drain, mbps):
             loaded.append(text)
 
     page.on('console', console)
+    # 暖啟仍測新訪客，僅重設本機測試房人物資料，保留 HTTP 與 Cache Storage。
+    page.add_init_script("localStorage.removeItem('rc_name');localStorage.removeItem('rc_look')")
     page.add_init_script('(' + INIT + ')()')
     c = context.new_cdp_session(page)
     c.send('Network.enable')
@@ -123,6 +125,11 @@ def measure(context, url, out, drain, mbps):
     timing = page.evaluate("""()=>({stages, input:typedAt, quality:__dbg.quality,
        origin:performance.timeOrigin})""")
     if drain:
+        # 新訪客的遠景在轉場結束才派發。解除輸入時的測試停格，交還操作後再停格。
+        page.evaluate('__dbg.manual(false)')
+        page.click('#ccGo')
+        page.wait_for_function('!__mpHost.ccMode', polling=200)
+        page.evaluate('__dbg.manual(true)')
         page.wait_for_function('''__dbg.sceneryReady && __dbg.creaturesReady && RC_HQ.ready &&
             __npc.mix.length === __npc.list.length && !__gate().LN && !__gate().LQ''', polling=200)
         timing['drain'] = page.evaluate('performance.now()')
