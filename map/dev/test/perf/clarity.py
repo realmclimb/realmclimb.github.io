@@ -59,7 +59,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=str(ROOT))) as 
      diff=ImageChops.difference(ref,rgb)
      stats[label]=dict(mean=ImageStat.Stat(rgb).mean,delta=ImageStat.Stat(diff).mean,
       changed8=sum(ImageChops.lighter(ImageChops.lighter(*diff.split()[:2]),diff.split()[2]).histogram()[8:]))
-    else:im.save(out/f'{name}-{q}-{label}.webp',quality=94)
+    else:im.save(out/(f'{name}-high.webp' if q=='high' else f'{name}-{q}-{label}.webp'),quality=94)
    if diagnose:(out/f'{name}.json').write_text(json.dumps(stats,indent=2))
    print(q,name,im.size,errors,flush=True)
    assert not errors
