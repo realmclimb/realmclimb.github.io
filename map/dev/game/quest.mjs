@@ -224,6 +224,11 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
       emit('hint', { text: !bag ? (quest === '04' ? '背包載入中，請稍後再向博特接取。' : '背包載入中，請稍後再接取。') : '目前無法存檔，請回到使用中的分頁再接取。' })
       return false
     }
+    // 12-21 Astra 複審 #321：唯讀分頁（另一個分頁正在玩）不能交件，跟抉擇一樣擋下；對話留著，回到使用中的分頁再交。
+    if (s.count + 1 === total(step) && s.step + 1 === q.steps.length && globalThis.RCMP?.writable === false) {
+      emit('hint', { text: '目前無法存檔，請回到使用中的分頁再交件。' })
+      return false
+    }
     const payload = { quest, step: s.step, target: step.target }
     // 12-21 先保留整份前態。第二幕四個抉擇（atomic）與每一次交件（完成任務）都要確認寫入成功：
     // 寫入失敗就整步復原、提示存檔失敗，經驗、補給、結尾曲與後續演出都不發；重試或重讀後再交只發一次（Astra 審 #321 P1）。

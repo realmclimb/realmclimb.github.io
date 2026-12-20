@@ -267,3 +267,29 @@ test('交件寫入失敗後在同一個畫面重試：成功那次只發一次',
   assert.equal(events.filter((e) => e.type === 'playEvent' && e.id === 'act2Complete').length, 1)
   assert.equal(st.get(K2).quest, null)
 })
+// Astra 複審 #321：唯讀分頁不能交件（01～09），回到可寫分頁後只發一次
+for (const id of ORDER)
+  test(`主線 ${id} 交件：唯讀分頁擋下、不發獎勵，回到可寫分頁後只發一次`, () => {
+    const i = ORDER.indexOf(id),
+      last = data.quests[id].steps.length - 1
+    const rec = { version: 1, quest: id, step: last, count: 0, completed: ORDER.slice(0, i), flags: { ...LAST_FLAGS } }
+    const st = store(i >= 4 ? { [K1]: { version: 1, quest: null, step: 0, count: 0, completed: ORDER.slice(0, 4), flags: { reply: 'clear' } }, [K2]: rec } : { [K1]: rec }),
+      snap = new Map(st.m),
+      events = []
+    const q = engine(st, events)
+    globalThis.RCMP = { writable: false }
+    try {
+      try { step(q, {}) } catch {}
+      assert.equal(events.filter((e) => e.type === 'giveXP' || e.type === 'completed').length, 0)
+      assert.equal(q.view().quest, id)
+      assert.equal(q.view().step, last)
+      assert.deepEqual(new Map(st.m), snap)
+      assert.ok(events.some((e) => e.type === 'hint' && /請回到使用中的分頁/.test(e.text)))
+    } finally {
+      delete globalThis.RCMP
+    }
+    if (q.view().dialog) assert.ok(q.confirm(0))
+    else step(q, {})
+    assert.deepEqual(events.filter((e) => e.type === 'giveXP').map((e) => [e.quest, e.amount]), [[id, data.quests[id].xp]])
+    assert.notEqual(q.view().quest, id)
+  })
