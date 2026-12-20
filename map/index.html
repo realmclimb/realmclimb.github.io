@@ -8034,7 +8034,7 @@ function qEvent(e){setTimeout(lynxSync,0);try{
  if(e.type==='setMarker')qMarker(e.marker);
  else if(e.type==='giveXP')window.__grow&&window.__grow.exp(e.amount,'quest');
  else if(e.type==='completed'){toast('任務完成：'+(e.title||''));window.RC_AUDIO?.play('quest/done',1)}
- else if(e.type==='accepted'){toast('接受任務：'+(e.title||''));window.RC_AUDIO?.play('quest/accept',.9);if(e.title==='遠岸的第一盞燈')setTimeout(()=>toast(window.__prepAdvice?window.__prepAdvice():'這一趟可能會遇上危險：出發前到藥草屋買藥水，到鐵匠鋪整備武器。'),2800)}   /* 12-17 T119 A9：依錢和藥換提示 */   /* 12-16 Astra T84 P2：Lv.3 沒整備沒藥挑戰夜鉤猞倒下四次 → 出發前提示整備與補給 */
+ else if(e.type==='accepted'){toast('接受任務：'+(e.title||''));window.RC_AUDIO?.play('quest/accept',.9);if(e.title==='遠岸的第一盞燈'||e.title==='燈熄的那一刻')setTimeout(()=>toast(window.__prepAdvice?window.__prepAdvice():'這一趟可能會遇上危險：出發前到藥草屋買藥水，到鐵匠鋪整備武器。'),2800)}   /* 12-17 T119 A9：依錢和藥換提示 */   /* 12-16 Astra T84 P2：Lv.3 沒整備沒藥挑戰夜鉤猞倒下四次 → 出發前提示整備與補給 */
  else if(e.type==='saveError')toast('任務進度存檔失敗（瀏覽器空間不足），這次仍可繼續');
  else if(e.type==='playEvent')qPlay(e)}catch(err){console.log('quest event fail',err.message)}}
 // 第三閃的回光、撞台、受傷同幀送達。等鏡頭到位並回光後再撞台，快選也維持順序。
@@ -8190,7 +8190,7 @@ function questTick(dt,t){
 // 個人劇情（製作人 12-21 核准）：暴雨（天氣的主線疊加層）、倒柱、沼背獸只在自己的畫面，不廣播、不改全房潮位與碰撞，也不影響隊友與其他玩家。
 // 暫代 → 待建模：見 act2.mjs 檔頭（人物複製城裡 NPC、沼背獸＝野豬放大改深灰綠、倒柱＝第七盞 LP1 複製傾倒、釣線＝細線、紙屑＝白紙片）。
 let A2M=null,A2PAD=null,A2S=null,a2T=0,a2Side='west',a2StormOn=false;
-const A2ACT={},A2NPC={},A2HOOK={tries:0,busy:false},A2B={m:null,loading:null,shown:false,deadT:0,want:false},A2P={g:null,loading:null,state:undefined,rope:null};
+const A2ACT={},A2NPC={},A2HOOK={tries:0,busy:false},A2B={m:null,loading:null,shown:false,deadT:0,want:false},A2P={g:null,loading:null,state:undefined,rope:null,hold:0};
 import('./dev/game/act2.mjs').then(m=>{A2M=m;A2PAD=m.signalPad({modal:a2Modal,flash:k=>a2PadFlash(k),sound:k=>window.RC_AUDIO?.play('lampFlash',k==='long'?.8:.45)});
  window.__act2={M:m,get S(){return A2S},actors:A2ACT,boss:A2B,pillar:A2P,pad:A2PAD,sync:()=>a2Sync(true)}}).catch(e=>console.log('act2 fail',e.message));
 function a2Modal(open){window.RC_MODAL=open;window.RC_SAFE=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}
@@ -8222,9 +8222,13 @@ function a2Actors(list){const want=new Set(list.map(a=>a.id));
 let A2L7=undefined;
 function a2Lamp7(){if(A2L7!==undefined)return A2L7;if(!ACT1.lamps.length)return null;const x=A2E[0]-600,z=550-A2E[1];
  const i=ACT1.lamps.findIndex(L=>{const p=L.ok.root.getWorldPosition(new THREE.Vector3());return Math.abs(p.x-x)<1.5&&Math.abs(p.z-z)<1.5});return A2L7=i}
-async function a2PillarMake(){const gl=await loadGLB('m/LP1.json');const root=gl.scene.clone(true);root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
- const bb=new THREE.Box3().setFromObject(root),sz=bb.getSize(new THREE.Vector3()),k=8/sz.y;root.scale.setScalar(k);root.position.y=-bb.min.y*k;
- const g=new THREE.Group();g.add(root);g.position.copy(E(A2E[0],A2E[1],gridH(A2E[0],A2E[1])));
+async function a2PillarMake(){const g=new THREE.Group();g.position.copy(E(A2E[0],A2E[1],gridH(A2E[0],A2E[1])));
+ // 優先複製地圖上已擺好的第七盞（同一份 LP1、同尺寸與遠近分級，不必再下載）；還沒擺好才另外載入 LP1 並縮放到 8 m
+ const i=a2Lamp7(),L=i!==null&&i>=0?ACT1.lamps[i]:null;
+ if(L){const src=L.ok.root;src.updateWorldMatrix(true,true);const root=src.clone(true);root.visible=true;
+  root.position.copy(src.getWorldPosition(new THREE.Vector3())).sub(g.position);root.quaternion.copy(src.getWorldQuaternion(new THREE.Quaternion()));root.scale.copy(src.getWorldScale(new THREE.Vector3()));g.add(root)}
+ else{const gl=await loadGLB('m/LP1.json');const root=gl.scene.clone(true);root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+  const bb=new THREE.Box3().setFromObject(root),sz=bb.getSize(new THREE.Vector3()),k=8/sz.y;root.scale.setScalar(k);root.position.y=-bb.min.y*k;g.add(root)}
  const rg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);const rope=new THREE.Line(rg,new THREE.LineBasicMaterial({color:0x8a6a3c}));rope.visible=false;scene.add(rope);A2P.rope=rope;
  g.visible=false;scene.add(g);A2P.g=g;return g}
 function a2Broken(){if(A2P.state==null||A2P.broken)return;const i=a2Lamp7();if(i!==null&&i>=0){window.__act1?.lampBroken(i,true);A2P.broken=true}}
@@ -8232,9 +8236,9 @@ function a2Pillar(state,anim){if(state===A2P.state&&!anim)return;const prev=A2P.
  // 原燈換殘破版只在倒柱期間；立回原位時換回完好版，燈火照 lamp7 旗標（lampsSync）
  if(state!=null)a2Broken();else if(A2P.broken){const i=a2Lamp7();if(i>=0)window.__act1?.lampBroken(i,false);A2P.broken=false;lampsSync(QST?.view())}
  if(state==null){if(A2P.g)A2P.g.visible=false;if(A2P.rope)A2P.rope.visible=false;return}
- if(!A2P.g){if(!A2P.loading)A2P.loading=a2PillarMake().then(()=>{const s=A2P.state;A2P.state=undefined;a2Pillar(s)}).catch(e=>console.log('act2 pillar fail',e.message));return}
- const to=state==='held'?.38:1.32,g=A2P.g;g.visible=true;
- if(anim&&prev==null){const t0=performance.now();const step=()=>{const u=Math.min(1,(performance.now()-t0)/1400);g.rotation.z=to*u*u;if(u<1)requestAnimationFrame(step);else{CB.shake=Math.max(CB.shake,.35);burst(E(A2E[0]-7.6,A2E[1],waterAt(A2E[0]-7.6,A2E[1])+.2),18,0xcfe6ff,6,.3,2)}};step()}else g.rotation.z=to;
+ if(!A2P.g){if(!A2P.loading)A2P.loading=a2PillarMake().then(()=>{const s=A2P.state;A2P.state=undefined;a2Pillar(s)}).catch(e=>{console.log('act2 pillar fail',e.message);setTimeout(()=>{A2P.loading=null;if(A2P.state!=null&&!A2P.g){const s=A2P.state;A2P.state=undefined;a2Pillar(s)}},3000)});return}   /* 載入失敗 3 秒後重試 */
+ const to=state==='held'?.38:1.7,g=A2P.g;   /* 倒下 1.7 rad：柱頭垂進河面（燈座高 4.9 m、柱長 8 m）；纜繩拉住時斜 22° */g.visible=true;
+ if(anim&&prev==null){const t0=performance.now();const step=()=>{const u=Math.min(1,(performance.now()-t0)/1400);g.rotation.z=to*u*u;if(u<1)requestAnimationFrame(step);else{CB.shake=Math.max(CB.shake,.35);burst(E(A2E[0]-7.9,A2E[1],Math.max(waterAt(A2E[0]-7.9,A2E[1]),gridH(A2E[0]-7.9,A2E[1]))+.2),18,0xcfe6ff,6,.3,2)}};step()}else g.rotation.z=to;
  const r=A2P.rope;if(r){r.visible=state==='held';if(state==='held'){const top=new THREE.Vector3(0,7.6,0).applyEuler(new THREE.Euler(0,0,to)).add(g.position),stake=E(706,660,walkTop(706,660,999)+.6);r.geometry.setFromPoints([top,stake])}}}
 // ---- 07 釣線：從主角手上到東邊約 9 m 的繩圈水面（Astra 實測站位 (606,725)） ----
 let A2LINE=null;
@@ -8285,11 +8289,13 @@ function a2Rise(){A2B.rising=true;const X=694,Y=680,w=waterAt(X,Y);cine(X,Y,Math
 window.RC_QSPOT=()=>A2M&&QST?A2M.spot(QST.view(),P.X,P.Y):null;
 window.RC_QBOSS=()=>A2B.m&&A2B.shown&&!A2B.m.hide&&A2B.m.cb.st!=='dead'&&A2B.m.cb.agg?'storm_boss':null;
 // ---- 每 0.25 秒依進度對一次場景 ----
-function a2Sync(force){if(!A2M||!QST)return;const v=QST.view(),S=A2M.scene(v);const key=JSON.stringify(S);if(!force&&key===A2S?.key){a2Boss(S.boss==='fight',.25);return}A2S={...S,key};
+function a2Sync(force){if(!A2M||!QST||performance.now()<A2P.hold)return;const v=QST.view(),S=A2M.scene(v);   /* 倒柱演出的 1.7 秒內先不換場景（博特等燈柱倒下才躺下） */const key=JSON.stringify(S);if(!force&&key===A2S?.key){a2Boss(S.boss==='fight',.25);return}A2S={...S,key};
  a2Actors(S.actors);a2Pillar(S.pillar);a2Scraps(S.scraps);if(S.line!=='taut'&&!A2HOOK.busy)a2Line(false);
- if(S.storm!==a2StormOn){a2StormOn=S.storm;window.__wx?.story(S.storm)}
- if(S.boss==='fight'||v.quest==='09'&&v.step>=3)a2BossLoad();a2Boss(S.boss==='fight',.25)}
-function a2Tick(dt){if(A2S?.line==='taut')a2Line(true,true);a2T+=dt;if(a2T<.25)return;a2T=0;a2Sync(false);a2Broken()}
+ if(S.boss==='fight'||v.quest==='09'&&v.step>=3)a2BossLoad();a2Boss(S.boss==='fight',.25)
+ if(v.quest==='09'&&!A2P.g&&!A2P.loading)A2P.loading=a2PillarMake().then(()=>{if(A2P.state!=null){const s=A2P.state;A2P.state=undefined;a2Pillar(s)}}).catch(e=>{console.log('act2 pillar fail',e.message);setTimeout(()=>{A2P.loading=null},3000)})}   /* 09 先備好倒柱模型，倒下時才有動畫 */
+function a2Tick(dt){if(A2S?.line==='taut')a2Line(true,true);a2T+=dt;if(a2T<.25)return;a2T=0;a2Sync(false);a2Broken();
+ // 個人暴雨只在第七盞一帶（160 m 內）；離場就收掉，回來再下（倒下、回城不會一路帶著暴雨）
+ if(performance.now()<A2P.hold)return;const storm=!!A2S?.storm&&Math.hypot(P.X-700,P.Y-662)<160;if(storm!==a2StormOn){a2StormOn=storm;window.__wx?.story(storm)}}
 // 互動前的小遊戲與高度檢查。回傳 true＝已接手（不直接送任務事件）
 function a2Gate(m){if(!A2M)return false;const t=QST.data.targets[m.target];
  if(t?.minZ&&P.y<t.minZ){toast('要站上水門橋面才看得到第六盞燈台（從西端維修道上橋）');return true}
@@ -8325,7 +8331,7 @@ function a2Play(e){const id=e.id,f=e.flags||{},rc=(k,v=1)=>window.RC_AUDIO?.play
  else if(id==='a2RecordDecided')setTimeout(()=>toast(f.a2Record==='publish'?'你把兩份紀錄攤在木桌上，一行一行念給廣場上的人聽。埃德蒙一句話也沒說，轉身走了。':'你把真本交到埃德蒙手上。他收進懷裡，看了你很久：「這件事，我會處理。」'),400)
  else if(id==='a2WestLit'){rc('lampReply',.9);const h=a2Top(...A2W,2.4);beam(...A2W,h,Math.atan2(A2E[0]-A2W[0],A2E[1]-A2W[1]),1.6);cine(...A2E,a2Top(...A2E,8),2.2);toast('對岸的燈柱亮了一下：博特收到了。現在經水門過河，從東岸回應。')}
  else if(id==='a2EastLit'){rc('lampReply',1);const h=a2Top(...A2E,8.3);beam(...A2E,h,Math.atan2(A2W[0]-A2E[0],A2W[1]-A2E[1]),1.6)}
- else if(id==='a2Storm'){window.__wx?.story(true);a2StormOn=true;setTimeout(()=>{rc('thunder/near',1);cine(...A2E,a2Top(...A2E,5),2.4);a2Pillar('fallen',true);rc('obsBreak',1);toast('暴雨大潮！第七盞燈柱倒向河面——博特被壓在柱下！')},1600)}
+ else if(id==='a2Storm'){window.__wx?.story(true);a2StormOn=true;A2P.hold=performance.now()+1700;setTimeout(()=>{rc('thunder/near',1);cine(...A2E,a2Top(...A2E,5),2.4);a2Pillar('fallen',true);rc('obsBreak',1);toast('暴雨大潮！第七盞燈柱倒向河面——博特被壓在柱下！')},1600)}
  else if(id==='a2PriorityDecided')setTimeout(()=>toast(f.a2Priority==='bort'?'你把博特從柱下拖出來。趕來的漁夫們接手拉住纜繩，燈柱斜卡在岸邊，沒有整根滑進河裡。':'你把纜繩繞上木樁收緊，燈柱停在半空。趕來的漁夫們合力抬起柱身，把博特拖了出來。'),300)
  else if(id==='a2MarshRise')a2Rise()
  else if(id==='a2MarshDown'){window.__wx?.story(false);a2StormOn=false;toast('沼背獸拖著傷退回河裡了。雨勢開始變小。')}
