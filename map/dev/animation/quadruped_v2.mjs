@@ -125,7 +125,26 @@ export function animal(T, m, skin) {
     q.premultiply(parent).multiply(parent.invert())
     b.quaternion.premultiply(q).normalize()
   }
-  function show(dt, floor, frame, fade, P) {
+  const patch = {}
+  function terrainPatch(floor, cell) {
+    const nb = m.rig?.nb
+    if (!cell || (nb && (nb.wk.length || nb.pl.length))) return
+    // 取涵蓋角色的五乘五格。三角形內高度不超過任一角點最大值。
+    // 只在原野地形使用，橋板、邊界或框外頂點沿用完整查詢。
+    const x = Math.floor((600 + g.position.x) / cell)
+    const z = Math.floor((550 - g.position.z) / cell)
+    patch.x0 = (x - 2) * cell - 600
+    patch.x1 = (x + 3) * cell - 600
+    patch.z0 = 550 - (z + 3) * cell
+    patch.z1 = 550 - (z - 2) * cell
+    if (patch.x0 <= -600 || patch.x1 >= 600 || patch.z0 <= -550 || patch.z1 >= 550) return
+    let top = -Infinity
+    for (let i = 0; i <= 5; i++)
+      for (let j = 0; j <= 5; j++) top = Math.max(top, floor(patch.x0 + cell * i, patch.z0 + cell * j))
+    patch.max = top + 1e-6
+    return patch
+  }
+  function show(dt, floor, frame, fade, P, cell) {
     const c = m.cb,
       st = c.st,
       M = c.moves[c.mv],
@@ -324,7 +343,8 @@ export function animal(T, m, skin) {
     let low = Infinity
     if (cat || action || st === 'stag' || age < 0.23 || sink > 0.1 || Math.abs(bend) > 0.21) {
       g.updateMatrixWorld(true)
-      low = gap(m.rig?.floor || surface || plane)
+      const ground = m.rig?.floor || surface || plane
+      low = gap(ground, ground === plane ? undefined : terrainPatch(floor, cell))
     }
     feet.solve(g, model, dt, surface, m.y, planted && calm && recoil < 0.02, low)
     if (fade > 0) {

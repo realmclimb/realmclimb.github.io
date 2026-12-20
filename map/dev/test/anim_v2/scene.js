@@ -26,9 +26,9 @@ if (motion) {
     restore()
     cost = realNow() - t
   }
-  layer.show = (mobs, player, dt, floor) => {
+  layer.show = (mobs, player, dt, floor, cell) => {
     const t = realNow()
-    show(mobs, player, dt, floor)
+    show(mobs, player, dt, floor, cell)
     if (stats && mobs.length) stats.displayMs.push(cost + realNow() - t)
   }
 }
@@ -386,7 +386,7 @@ function input() {
     if (i === 125 && id === 'pack') cbPress('unblock')
   }
 }
-function tick() {
+function tick(timing) {
   clock = startTime + ((names.indexOf(id) * 700 + i) * 1000) / hz
   window.reseed(7014000 + i)
   const h = CB.hs
@@ -442,10 +442,13 @@ function tick() {
       ]
     }),
   )
-  measureHero(keys.forward && !CB.dodge && !CB.atk, true)
-  for (let j = 0; j < active.length; j++) {
-    const m = MOBS[j]
-    active[j]((m.cb.st === 'chase' || id === 'gait') && m.va > 0.3, true)
+  // 獨立計時模式略過昂貴的逐頂點驗收，仍記錄同一批戰鬥與骨架事件。
+  if (!timing) {
+    measureHero(keys.forward && !CB.dodge && !CB.atk, true)
+    for (let j = 0; j < active.length; j++) {
+      const m = MOBS[j]
+      active[j]((m.cb.st === 'chase' || id === 'gait') && m.va > 0.3, true)
+    }
   }
   i++
 }
@@ -615,7 +618,7 @@ window.advance = (end, mode) => {
       mode === 'film' || mode === 'direct'
         ? i % 2 === 0
         : mode === 'proof' && [12, 66, 108, 153, 246, 390, 535].includes(i)
-    tick()
+    tick(mode === 'timing')
     if (show) pictures.push([(i - 1) / 2, render()])
     if (mode === 'direct' || (mode === 'proof' && show)) pictures.push([i - 1, closeup(), true])
   }

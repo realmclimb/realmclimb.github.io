@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="zh-Hant">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登界　動作逐格審查</title>
+<style>
+  * { box-sizing: border-box }
+  body { margin: 0; background: #101919; color: #ebf1ed; font: 16px/1.55 system-ui,sans-serif }
+  main { width: min(1280px,96vw); margin: 1.4vh auto 2rem }
+  header,nav,section { display: flex; align-items:center; flex-wrap:wrap; gap: 8px }
+  header { justify-content: space-between; margin-bottom: 1vh }
+  h1 { font-size: 1.05rem; font-weight: 600; letter-spacing: .08em; margin: 0 }
+  button,select { font: inherit; cursor:pointer; padding: .35em .74em; border: 1px solid #41534f;
+    border-radius: 6px; color: inherit; background: #1b2928 }
+  button:hover { border-color: #abdcd6 }
+  button[aria-pressed=true], #play { color: #0c2422; background: #97e6cd; border-color: transparent }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #f5c879; outline-offset: 2px }
+  #stage { position:relative; margin: 12px auto }
+  video { display:block; width:100%; max-height: calc(100dvh - 236px); min-height: 202px; background:#060d0c }
+  #error { position: absolute; inset: 15%; padding: 8px; text-align:center; color:#ffcd96 }
+  input { margin: 0 0 10px; width:100%; accent-color: #97e6cd; cursor: pointer }
+  output { margin-left:auto; font-variant-numeric: tabular-nums; color: #b1edd8 }
+  #moments { margin: 12px 0 }
+  #moments button { font-size: .92rem; color:#fad095 }
+  small { color:#aabfba }
+  @media (max-width:780px) { body {font-size:14px} nav {gap:4px} output {width:100%;margin:0} }
+</style>
+<main>
+  <header>
+    <h1>登界　動作逐格審查</h1>
+    <nav aria-label="片段與鏡位">
+      <select id="scene" aria-label="片段"></select>
+      <button data-view="field">梅朵原</button>
+      <button data-view="slow">0.5× 特寫</button>
+      <button data-view="grid">方格場</button>
+    </nav>
+  </header>
+  <div id="stage">
+    <video preload="auto" playsinline aria-label="左側舊版和右側試驗版並排播放"></video>
+    <div hidden id="error">找不到影片或瀏覽器無法解碼。請先解壓縮整個資料夾，保留原有路徑。</div>
+  </div>
+  <input id="seek" aria-label="影片格數" type="range" min="0" max="599" step="1" value="0">
+  <section>
+    <button id="play">播放</button>
+    <button id="back">← 上格</button><button id="next">下格 →</button>
+    <button id="mute">靜音</button>
+    <output></output>
+  </section>
+  <nav id="moments" aria-label="跳到關鍵動作"></nav>
+  <small>左右鍵逐格　空白鍵播放或暫停　｜　模擬從第 0 格起算。原速保留偶數格，特寫保留全部 600 格。左右聲道分別是舊版和新版。</small>
+</main>
+<script>
+  // 時間點以 60 Hz 模擬格記錄，切換鏡位時保留相同時刻。
+  const scenes = [
+    ['combo','三連擊與蓄力', [65,'第一刀'],[257,'再次起刀'],[423,'蓄力後出手']],
+    ['roll','翻滾與翻身斬', [48,'背劍換肩'],[56,'肩背著地'],[198,'持劍翻滾']],
+    ['hurt','受擊與格擋', [60,'後仰'],[198,'格擋'],[399,'重擊']],
+    ['turn','走跑與急轉', [81,'第一次急轉'],[107,'換步'],[236,'反向']],
+    ['pack','灰狼群', [39,'首狼起手'],[52,'第二隻加入'],[95,'雙攻一'],[330,'雙攻二'],[435,'雙攻三']],
+    ['charge','野豬衝撞', [94,'壓肩刨地'],[202,'收招追擊'],[345,'受擊']],
+    ['pounce','夜鉤猞飛撲', [80,'蓄勢'],[95,'前爪伸展'],[101,'後腿蹬直'],[120,'落地']],
+    ['deer','野鹿後蹬與角頂', [30,'後蹬'],[81,'轉身'],[360,'角頂']],
+    ['gait','灰狼待機與變速', [42,'呼吸和尾巴'],[248,'轉向'],[552,'跑步伸腿'],[574,'急停']],
+  ]
+  const get = id => document.getElementById(id)
+  const video = document.querySelector('video'), slider = get('seek'), scene = get('scene')
+  const buttons = document.querySelectorAll('[data-view]')
+  let view = 'slow', current = 0, target = 0
+  const stride = () => view === 'slow' ? 1 : 2
+  const pad = n => String(n).padStart(2,'0')
+  function display(frame) {
+    current = Math.min(599,Math.max(0,frame))
+    slider.value = Math.floor(current/stride())
+    document.querySelector('output').value = '模擬第 ' + Number(slider.value)*stride() +
+      ' 格　影片第 ' + slider.value + ' 格　' + (slider.value/30).toFixed(2) + ' 秒'
+  }
+  function seek(frame) {
+    video.pause()
+    display(frame)
+    target = (Number(slider.value) + .5)/30
+    if (video.readyState) video.currentTime = target
+  }
+  let request, blobURL
+  async function load(mode) {
+    video.pause()
+    view = mode
+    slider.max = 600/stride()-1
+    for (const b of buttons) b.setAttribute('aria-pressed', b.dataset.view === view)
+    get('error').hidden = true
+    const [key, , ...moments] = scenes[scene.selectedIndex]
+    get('moments').replaceChildren(...moments.map(([frame,text])=>{
+      const button = document.createElement('button')
+      button.textContent = text + ' · ' + Math.floor(frame/stride())*stride()
+      button.onclick = () => seek(frame)
+      return button
+    }))
+    const src = '../../out/anim-v2/' + pad(scene.selectedIndex+1) + '-' + key + '-' + view + '.mp4'
+    display(current)
+    target = (Number(slider.value) + .5)/30
+    // Python 簡易伺服器未提供 Range 時，先讀取單支短片，讓逐格定位也能向前跳。
+    request?.abort()
+    video.removeAttribute('src')
+    video.load()
+    if (blobURL) URL.revokeObjectURL(blobURL)
+    if (location.protocol === 'file:') {
+      video.src = src
+      return
+    }
+    request = new AbortController()
+    const signal = request.signal
+    try {
+      const response = await fetch(src, {signal})
+      if (!response.ok) throw Error(response.status)
+      const blob = await response.blob()
+      if (signal.aborted) return
+      blobURL = URL.createObjectURL(blob)
+      video.src = blobURL
+    } catch (e) {
+      if (!signal.aborted) get('error').hidden = false
+    }
+  }
+  function step(d) { seek((Number(slider.value) + d)*stride()) }
+  function toggle() {
+    if (!video.paused) return video.pause()
+    if (Number(slider.value) === Number(slider.max)) video.currentTime = 0
+    video.play().catch(e => { if (e.name !== 'AbortError') get('error').hidden = false })
+  }
+  function update() {
+    if (!video.paused && !video.seeking) display(Math.floor(video.currentTime*30)*stride())
+    requestAnimationFrame(update)
+  }
+  video.onloadedmetadata = () => { video.currentTime = target }
+  video.onerror = () => { get('error').hidden = false }
+  video.onplay = () => get('play').textContent='暫停'
+  video.onpause = () => get('play').textContent='播放'
+  video.onended = () => display(599)
+  video.onclick = get('play').onclick = toggle
+  get('mute').onclick = () => {
+    video.muted = !video.muted
+    get('mute').textContent = video.muted ? '開聲音' : '靜音'
+  }
+  get('back').onclick = () => step(-1)
+  get('next').onclick = () => step(1)
+  slider.oninput = () => seek(Number(slider.value)*stride())
+  scenes.forEach(([,title],i) => scene.add(new Option(pad(i+1)+' '+title)))
+  scene.selectedIndex = 4
+  scene.onchange = () => { scene.blur(); current = 0; load(view) }
+  for (const b of buttons) b.onclick = () => load(b.dataset.view)
+  document.addEventListener('keydown', e => {
+    if (e.target === scene || e.altKey || e.metaKey || e.ctrlKey) return
+    if (!['ArrowLeft','ArrowRight','Space'].includes(e.code)) return
+    e.preventDefault()
+    if (e.code === 'Space') toggle()
+    else step(e.code === 'ArrowLeft' ? -1 : 1)
+  })
+  load(view)
+  update()
+</script>
+</html>

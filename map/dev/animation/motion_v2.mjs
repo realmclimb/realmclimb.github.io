@@ -306,7 +306,7 @@ function wildlife(T) {
     active.length = 0
     stamp++
   }
-  function show(mobs, P, dt, floor) {
+  function show(mobs, P, dt, floor, cell) {
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
       if (!m.g.visible || !m.cb || m.cb.st === 'dead' || (!m.rig?.on && m.sp !== 'deer')) continue
@@ -321,7 +321,7 @@ function wildlife(T) {
         rig = animal(T, m, skin)
         rigs.set(m, rig)
       }
-      rig.show(dt, floor, stamp, ease(1 + (distance - edge) / 4), P)
+      rig.show(dt, floor, stamp, ease(1 + (distance - edge) / 4), P, cell)
       active.push(rig)
     }
   }

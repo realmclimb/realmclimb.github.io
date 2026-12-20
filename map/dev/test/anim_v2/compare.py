@@ -17,6 +17,28 @@ def summary(values):
     return f'{len(values)} / {mean(values):.2f} / {median(values):.2f} / {p95:.2f} / {max(values):.2f}'
 
 
+def pressure(root):
+    print('三狼各自的起手與持續追擊。每段 1.5 秒由連續 91 個追擊樣本構成，每格滑動一次，窗口會重疊。'
+          '用距離主角的最大值減最小值看是否只沿等距圓移動，也會受到主角位移影響。\n')
+    print('|版本|狼序號|起手格|1.5 秒窗口|距離變幅最小值 m|變幅小於 0.5 m 窗口|')
+    print('|---|---:|---|---:|---:|---:|')
+    for side in ('old', 'v2'):
+        data = json.loads((root / side / 'pack.json').read_text())
+        for j in range(3):
+            col = 8 + 6 * j
+            radii = [dist(t[:2], t[col:col+2]) for t in data['track']]
+            states = [p[j][0] for p in data['stats']['pose']]
+            begins = [str(i) for i, s in enumerate(states) if s == 'wind' and (not i or states[i-1] != s)]
+            spans = []
+            for i in range(90, len(states)):
+                if states[i-90:i+1].count('chase') == 91:
+                    window = radii[i-90:i+1]
+                    spans.append(max(window) - min(window))
+            low = f'{min(spans):.2f}' if spans else '—'
+            print(f"|{side}|{j+1}|{'、'.join(begins)}|{len(spans)}|{low}|{sum(x < 0.5 for x in spans)}|")
+    print()
+
+
 def compare(root):
     print(f'## {root.name}\n')
     print('腳滑與穿地欄依序為樣本格數、平均、中位、P95、最大值，單位 mm。角速率與鏡頭欄取峰值。\n')
@@ -88,6 +110,7 @@ def compare(root):
     print('|片段|版本|頭骨移動 mm/格|停格|顯示轉速峰值 °/s|\n|---|---|---|---:|---:|')
     print('\n'.join(motion),end='\n\n')
     print('\n'.join(events), end='\n\n')
+    pressure(root)
 
 
 def trials(root):
@@ -103,7 +126,7 @@ def trials(root):
             avg=lambda key:mean(t[key] for t in rows)
             limit=max(t['peak'] for t in rows)
             assert limit<=(2 if mode=='v2' else 1)
-            assert mode=='old' or (avg('attack')>0 and max(t['stuck'] for t in rows)<=90)
+            assert mode=='old' or (min(t['attack'] for t in rows)>0 and max(t['stuck'] for t in rows)<=90)
             deaths=sum(t['death'] is not None for t in rows)
             print(f"|{mode}|{n or '全'}|{len(rows)}|{avg('damage'):.2f}|{deaths}|"
                   f"{avg('double'):.2f}|{avg('attack'):.2f}|{max(t['stuck'] for t in rows)/60:.2f}|")

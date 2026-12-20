@@ -402,3 +402,25 @@ test('翻滾背劍觸地時支撐肩背，還原後不改掛點或角色高度',
   m.hero.restore()
   almost(root.position.length(), 0)
 })
+
+test('地形上界僅略過框內不可能最低的頂點，框外高地必須完整查詢', async () => {
+  const { skinGap } = await import('../../animation/mob_surface.mjs')
+  const { root } = await setup()
+  const mesh = root.getObjectByName('Mesh_0')
+  const geo = mesh.geometry = mesh.geometry.clone()
+  geo.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 1, 2, 0, 3, 1, 0], 3))
+  geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(Array(12).fill(0), 4))
+  geo.setAttribute('skinWeight', new T.Uint8BufferAttribute([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0], 4, true))
+  root.updateMatrixWorld(true)
+  const gap = skinGap(T, mesh)
+  let calls = 0
+  function hill(x) {
+    calls++
+    return x > 2 ? 1.1 : 0
+  }
+  almost(gap(hill), -0.1)
+  assert.equal(calls, 3)
+  calls = 0
+  almost(gap(hill, { x0: -2, x1: 2, z0: -2, z1: 2, max: 0.01 }), -0.1)
+  assert.equal(calls, 2)
+})

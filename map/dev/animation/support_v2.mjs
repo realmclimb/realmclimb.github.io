@@ -7,9 +7,9 @@ export function support(T, skin, human) {
     w = skinWeight.array
   const samples = [],
     joints = [],
-    mats = []
-  const v = new T.Vector3(),
-    offset = new T.Vector3(),
+    mats = [],
+    scale = new Float64Array(bones.length)
+  const offset = new T.Vector3(),
     inv = new T.Quaternion()
   const frame = new T.Matrix4()
   for (let i = 0; i < position.count; i++) {
@@ -54,14 +54,23 @@ export function support(T, skin, human) {
     for (let i = 0; i < joints.length; i++) {
       const b = joints[i]
       mats[b].multiplyMatrices(frame, bones[b].matrixWorld).multiply(boneInverses[b])
+      scale[b] = 1 / mats[b].elements[15]
     }
     let low = minGap
     for (let i = 0; i < samples.length; i++) {
       const s = samples[i],
         p = s.p
-      p.setScalar(0)
-      for (let j = s.k; j < s.k + 4; j++)
-        if (w[j]) p.addScaledVector(v.copy(s.rest).applyMatrix4(mats[idx[j]]), w[j] / s.sum)
+      // 骨矩陣為仿射。直接累加三列，省下逐權重複製向量和齊次座標除法。
+      const { x, y, z } = s.rest
+      let px = 0, py = 0, pz = 0
+      for (let j = s.k; j < s.k + 4; j++) {
+        if (!w[j]) continue
+        const e = mats[idx[j]].elements, a = w[j] / s.sum, k = scale[idx[j]]
+        px += (e[0] * x + e[4] * y + e[8] * z + e[12]) * k * a
+        py += (e[1] * x + e[5] * y + e[9] * z + e[13]) * k * a
+        pz += (e[2] * x + e[6] * y + e[10] * z + e[14]) * k * a
+      }
+      p.set(px, py, pz)
       const h = floor && p.y < height + 0.32 ? floor(p.x + dx, p.z + dz) : height
       p.y -= Math.max(height - 0.23, Math.min(height + 0.23, h))
       low = Math.min(low, p.y)
