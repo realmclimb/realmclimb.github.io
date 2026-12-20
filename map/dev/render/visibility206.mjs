@@ -153,7 +153,7 @@ export function grassView(T){
 
 // 密集近灌木仍整批投影，只有主畫面少送尾段。始終按生成順序做穩定分割。
 // 保留會因相機靠近而收起的整株，另外留出推葉 22 cm、風與陣風的餘量。
-export function shrubView(T){
+export function shrubView(T,rigid=false){
   const vp=new T.Matrix4(), last=new T.Matrix4(), fr=new T.Frustum()
   const m=new T.Matrix4(), box=new T.Box3(), root=new T.Vector3()
   let source,matrices,colors,cuts,flags,version,n,visible
@@ -163,11 +163,16 @@ export function shrubView(T){
     for(let i=0;i<n;i++){
       const j=flags[i]?p++:q++
       for(let u=0;u<16;u++)a.array[j*16+u]=matrices[i*16+u]
+      if(rigid)continue
       for(let u=0;u<3;u++)c.array[j*3+u]=colors[i*3+u]
       k.array[j]=cuts[i]
     }
-    a.updateRange.count=n*16;c.updateRange.count=n*3;k.updateRange.count=n
-    a.needsUpdate=c.needsUpdate=k.needsUpdate=true
+    a.updateRange.count=n*16
+    a.needsUpdate=true
+    if(!rigid){
+      c.updateRange.count=n*3;k.updateRange.count=n
+      c.needsUpdate=k.needsUpdate=true
+    }
     version=a.version
   }
   function reset(){
@@ -179,7 +184,7 @@ export function shrubView(T){
     source=null
   }
   function update(o,camera,minCount=18){
-    if(!o?.visible||o.count<minCount||!o.geometry.attributes.detailCut||o.geometry.attributes.position.normalized){
+    if(!o?.visible||o.count<minCount||(!rigid&&!o.geometry.attributes.detailCut)||o.geometry.attributes.position.normalized){
       reset()
       return
     }
@@ -188,12 +193,18 @@ export function shrubView(T){
     if(fresh){
       if(!flags||flags.length<a.count){
         matrices=new Float32Array(a.array.length)
-        colors=new Float32Array(o.instanceColor.array.length)
-        cuts=new Float32Array(a.count)
+        if(!rigid){
+          colors=new Float32Array(o.instanceColor.array.length)
+          cuts=new Float32Array(a.count)
+        }
         flags=new Uint8Array(a.count)
       }
       source=o;n=o.count
-      matrices.set(a.array);colors.set(o.instanceColor.array);cuts.set(g.attributes.detailCut.array)
+      matrices.set(a.array)
+      if(!rigid){
+        colors.set(o.instanceColor.array)
+        cuts.set(g.attributes.detailCut.array)
+      }
       if(!g.boundingBox)g.computeBoundingBox()
     }
     vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
@@ -204,8 +215,8 @@ export function shrubView(T){
     visible=0
     for(let i=0;i<n;i++){
       m.fromArray(matrices,i*16).premultiply(o.matrixWorld)
-      box.copy(g.boundingBox).applyMatrix4(m).expandByScalar(.65)
-      const v=root.setFromMatrixPosition(m).distanceToSquared(camera.position)<16||fr.intersectsBox(box)?1:0
+      box.copy(g.boundingBox).applyMatrix4(m).expandByScalar(rigid ? .08 : .65)
+      const v=(!rigid&&root.setFromMatrixPosition(m).distanceToSquared(camera.position)<16)||fr.intersectsBox(box)?1:0
       if(flags[i]!==v)dirty=true
       flags[i]=v
       visible+=v
@@ -213,4 +224,46 @@ export function shrubView(T){
     if(dirty)reorder(o)
   }
   return {update,reset,limit(o){return o===source?visible:o.count}}
+}
+
+// wallLOD 的大包圍球同時保留轉頭餘量與畫外投影。提交主畫面前再按本幀裁面收緊。
+// 只收沒有額外實例屬性的剛性近模，保留整批給陰影使用。
+export function quayView(T){
+  const batches=new Map()
+  let camera,scene
+  function restore(b,o){
+    b.view.reset()
+    if(b.early&&o.renderOrder===-1)o.renderOrder=0
+  }
+  function reset(){
+    if(!batches.size)return
+    batches.forEach(restore)
+    batches.clear()
+  }
+  function updateBatch(b,o){
+    if(o.parent!==scene){
+      restore(b,o)
+      batches.delete(o)
+      return
+    }
+    // 僅牆和塔提早寫入深度。木板和碼頭其他部件有等深交點，維持原次序。
+    if(b.early)o.renderOrder=-1
+    b.view.update(o,camera,1)
+  }
+  return {
+    reset,
+    track(o){
+      if(!o.userData.loc||batches.has(o)||o.instanceColor||o.renderOrder!==0)return
+      const m=o.material,name=m.map?.name
+      if(!/^(DK1n|TW1n|WL1n)_/.test(name)||m.transparent||!m.depthWrite||!m.depthTest)return
+      for(const k in o.geometry.attributes)if(o.geometry.attributes[k].isInstancedBufferAttribute)return
+      batches.set(o,{view:shrubView(T,true),early:name[0]!=='D'})
+    },
+    update(c,s){
+      camera=c
+      scene=s
+      batches.forEach(updateBatch)
+    },
+    limit(o){return batches.get(o)?.view.limit(o)??o.count}
+  }
 }
