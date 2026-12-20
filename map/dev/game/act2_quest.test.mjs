@@ -214,3 +214,56 @@ test('補述句：08 卡斯帕、09 露米燈號依先前抉擇放在最後一�
   assert.ok(r.talk('lumi'))
   assert.match(r.view().dialog.lines.at(-1), /長、？、長/)
 })
+// Astra 審 #321 P1：交件寫入失敗不能先發經驗、補給、結尾曲；重讀後再交只發一次。01～09 每一個會發經驗的交件都測。
+const ORDER = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
+const LAST_FLAGS = { letter: 'file', mapNote: 'route', reply: 'clear', obsBroken: true, injured: true, a2Chart: 'withhold', a2Wick: 'quiet', a2Record: 'seal', a2Priority: 'lamp', a2West: true, a2East: true, a2Defeated: true, a2Reply: true }
+for (const id of ORDER)
+  test(`主線 ${id} 交件：寫入失敗不發獎勵、整步還原；重讀後再交只發一次`, () => {
+    const i = ORDER.indexOf(id),
+      last = data.quests[id].steps.length - 1
+    const rec = { version: 1, quest: id, step: last, count: 0, completed: ORDER.slice(0, i), flags: { ...LAST_FLAGS } }
+    const init = i >= 4 ? { [K1]: { version: 1, quest: null, step: 0, count: 0, completed: ORDER.slice(0, 4), flags: { reply: 'clear' } }, [K2]: rec } : { [K1]: rec }
+    const st = store(init),
+      snap = new Map(st.m)
+    let fail = true
+    const flaky = { getItem: st.getItem, setItem: (k, v) => { if (fail) throw Error('已滿'); st.setItem(k, v) } }
+    const events = [],
+      reward = () => events.filter((e) => e.type === 'giveXP' || e.type === 'completed' || (e.type === 'playEvent' && /Complete$/.test(e.id)))
+    let q = engine(flaky, events)
+    assert.equal(q.view().error, null)
+    const v0 = q.view()
+    // 第一次交件：寫入失敗
+    try { step(q, {}) } catch {}
+    assert.equal(reward().length, 0, '寫入失敗不能發經驗或結尾曲')
+    assert.equal(q.view().quest, v0.quest)
+    assert.equal(q.view().step, v0.step)
+    assert.deepEqual(q.view().completed, v0.completed)
+    assert.deepEqual(new Map(st.m), snap, '存檔原樣')
+    assert.ok(events.some((e) => e.type === 'hint' && /存檔失敗/.test(e.text)))
+    // 重讀（空間恢復）後再交：只發一次
+    fail = false
+    q = engine(flaky, events)
+    assert.equal(q.view().quest, id)
+    if (q.view().dialog) q.cancel()
+    step(q, {})
+    assert.deepEqual(events.filter((e) => e.type === 'giveXP').map((e) => [e.quest, e.amount]), [[id, data.quests[id].xp]])
+    // 再重讀一次：已完成，不能再領
+    q = engine(flaky, events)
+    assert.notEqual(q.view().quest, id)
+    assert.equal(events.filter((e) => e.type === 'giveXP').length, 1)
+  })
+test('交件寫入失敗後在同一個畫面重試：成功那次只發一次', () => {
+  const st = store({ [K2]: { version: 1, quest: '09', step: 9, count: 0, completed: ORDER.slice(0, 8), flags: { ...LAST_FLAGS } } })
+  let fail = true
+  const flaky = { getItem: st.getItem, setItem: (k, v) => { if (fail) throw Error('已滿'); st.setItem(k, v) } }
+  const events = []
+  const q = engine(flaky, events)
+  for (let k = 0; k < 3; k++) { assert.ok(q.talk('elaine')); assert.equal(q.confirm(0), false) }
+  assert.equal(events.filter((e) => e.type === 'giveXP').length, 0)
+  fail = false
+  assert.ok(q.talk('elaine'))
+  assert.ok(q.confirm(0))
+  assert.deepEqual(events.filter((e) => e.type === 'giveXP').map((e) => e.amount), [7300])
+  assert.equal(events.filter((e) => e.type === 'playEvent' && e.id === 'act2Complete').length, 1)
+  assert.equal(st.get(K2).quest, null)
+})

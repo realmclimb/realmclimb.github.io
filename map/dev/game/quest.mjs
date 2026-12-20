@@ -225,8 +225,9 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
       return false
     }
     const payload = { quest, step: s.step, target: step.target }
-    // 12-21 第二幕四個抉擇（atomic）：先保留整份前態，寫入失敗就復原並重開原選項，不讓選擇只存在記憶體裡。
-    const before = step.atomic ? JSON.stringify(s) : null
+    // 12-21 先保留整份前態。第二幕四個抉擇（atomic）與每一次交件（完成任務）都要確認寫入成功：
+    // 寫入失敗就整步復原、提示存檔失敗，經驗、補給、結尾曲與後續演出都不發；重試或重讀後再交只發一次（Astra 審 #321 P1）。
+    const before = JSON.stringify(s)
     const count = ++s.count,
       done = count === total(step)
     const accepted = done && s.step === 0
@@ -256,10 +257,11 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
       publish()
       return false
     }
-    if (!saved && before) {
+    if (!saved && (step.atomic || completed)) {
       s = JSON.parse(before)
-      show(step)
-      emit('hint', { text: '存檔失敗，這次選擇沒有記錄。請確認儲存空間後再選一次。' })
+      // 必選的抉擇重開原選項；一般交件回到交件前，玩家再對話或調查一次即可
+      if (step.on === 'choice' || step.atomic) show(step)
+      emit('hint', { text: completed ? '存檔失敗，這次交件沒有記錄，獎勵也還沒發。請確認儲存空間後再交一次。' : '存檔失敗，這次選擇沒有記錄。請確認儲存空間後再選一次。' })
       publish()
       return false
     }
