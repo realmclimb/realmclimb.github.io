@@ -17,7 +17,7 @@ export const VERSION = 1
 
 export function createSideQuests(
   data,
-  { key = 'rc_side', storage, onEvent, level = () => 1, mainDone = () => false, writable = () => true, room = () => Infinity, now = Date.now } = {},
+  { key = 'rc_side', storage, onEvent, level = () => 1, mainDone = () => false, writable = () => true, room = () => Infinity, now = Date.now, pay = () => ({ ok: true }) } = {},
 ) {
   const listeners = new Set(onEvent ? [onEvent] : [])
   const emit = (type, fields = {}) => {
@@ -48,6 +48,9 @@ export function createSideQuests(
         if (q.state === 'active' && !(Number.isInteger(q.count) && q.count >= 0 && q.count < (steps(id)[q.step].count ?? 1))) throw Error('支線步驟不符')
         out.quests[id] = q.state === 'done' ? { state: 'done', step: 0, count: 0, ...(Number.isFinite(q.at) ? { at: q.at } : {}) } : { state: 'active', step: q.step, count: q.count }
       }
+      // 交件到一半（已完成、背包還沒確認入帳）：留著，等背包載好再補
+      const p = saved.payout
+      if (p && typeof p.id === 'string' && Q[p.quest] && out.quests[p.quest]?.state === 'done' && Array.isArray(p.items)) out.payout = { id: p.id, quest: p.quest, xp: +p.xp || 0, gold: +p.gold || 0, items: p.items }
       for (const [k, v] of Object.entries(saved.flags)) {
         if (flagValues[k] && !flagValues[k].includes(v)) throw Error('支線抉擇不符')
         out.flags[k] = v
@@ -169,6 +172,8 @@ export function createSideQuests(
       if (st.step >= steps(id).length) {
         completed = true
         s.quests[id] = { state: 'done', step: 0, count: 0, at: now() }
+        // 12-21 Astra 複審：金幣、道具與完成一起算——先記「待入帳」，背包一次寫入成功才算完成
+        s.payout = { id: 'side:' + id, quest: id, xp: q.xp || 0, gold: q.gold || 0, items: (q.items || []).map((x) => [...x]) }
       }
     }
     dialog = null
@@ -178,11 +183,25 @@ export function createSideQuests(
       emit('change')
       return false
     }
+    let paid = null
+    if (completed) {
+      paid = pay(s.payout)
+      if (!paid?.ok) {
+        // 背包寫入失敗：不算完成、不發經驗；連還原都存不進去時待入帳留著，重開補領
+        s = JSON.parse(before)
+        save()
+        tell(paid?.why === 'room' ? '背包放不下支線獎勵，先騰出空間再回來。' : '交件失敗：背包存檔失敗，支線還沒完成，請再試一次。')
+        emit('change')
+        return false
+      }
+      s.payout = null
+      save()
+    }
     if (accepted) emit('accepted', { quest: id, title: q.title })
     if (done) {
       for (const ev of step.events ?? []) emit('playEvent', { quest: id, id: ev, flags: { ...s.flags } })
       if (choice?.reply) emit('reply', { quest: id, speaker: step.speaker ?? q.title, text: choice.reply })
-      if (completed) emit('completed', { quest: id, title: q.title, xp: q.xp || 0, gold: q.gold || 0, items: (q.items || []).map((x) => [...x]) })
+      if (completed) emit('completed', { quest: id, title: q.title, xp: paid.already ? 0 : q.xp || 0, gold: q.gold || 0, items: (q.items || []).map((x) => [...x]), paid: true })
       else emit('step', { quest: id, step: st.step })
     }
     // 下一步是抉擇：直接開對話（強制選完）
@@ -313,6 +332,18 @@ export function createSideQuests(
       readOnly,
     }
   }
+  // 重開補領：上次交件已算完成、背包還沒確認入帳（收據重複的不會再發）
+  function resume() {
+    const p = s.payout
+    if (!p) return true
+    const r = pay(p)
+    if (!r?.ok) return false
+    s.payout = null
+    save()
+    emit('completed', { quest: p.quest, title: Q[p.quest].title, xp: r.already ? 0 : p.xp, gold: p.gold, items: p.items.map((x) => [...x]), paid: true, again: true })
+    emit('change')
+    return true
+  }
   // 讀檔：停在抉擇的支線重新開抉擇對話
   for (const id in Q) {
     const cur = stepOf(id)
@@ -334,6 +365,8 @@ export function createSideQuests(
     talk: (id) => send('talk', id),
     interact: (id) => send('interact', id),
     flags: () => ({ ...s.flags }),
+    resume,
+    pendingPayout: () => (s.payout ? { ...s.payout } : null),
     done: (id) => s.quests[id]?.state === 'done',
     get dialog() {
       return dialog

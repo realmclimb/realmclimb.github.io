@@ -9,6 +9,17 @@ function mem() {
   const m = new Map()
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }
 }
+// 測試用的背包入帳（真的背包整合測試在 bounty_trade.test.mjs）
+function fakePay(world, p) {
+  world.rcpt = world.rcpt || []
+  if (world.rcpt.includes(p.id)) return { ok: true, already: true }
+  if (world.payFail) return { ok: false }
+  for (const [id, n] of p.remove) if ((world.bag[id] || 0) < n) return { ok: false }
+  for (const [id, n] of p.remove) world.bag[id] -= n
+  world.gold = (world.gold || 0) + p.gold
+  world.rcpt.push(p.id)
+  return { ok: true }
+}
 function setup(o = {}) {
   const store = o.store ?? mem()
   const ev = []
@@ -21,11 +32,7 @@ function setup(o = {}) {
       level: () => world.lv,
       mainDone: (id) => world.main.has(id),
       count: (id) => world.bag[id] || 0,
-      take: (id, n) => {
-        if ((world.bag[id] || 0) < n) return false
-        world.bag[id] -= n
-        return true
-      },
+      pay: (p) => fakePay(world, p),
       writable: () => world.writable,
       onEvent: (e) => ev.push(e),
     })
@@ -255,7 +262,6 @@ test('委託資料：所有點位 ID 不重複', () => {
   assert.equal(new Set(ids).size, ids.length)
 })
 
-// 12-21 Astra 複審 P1：交貨卡扣料、結算、存檔是一筆交易
 function failing(store) {
   let fail = false
   return {
@@ -277,61 +283,11 @@ function boardWith(storage, world, ev) {
     level: () => world.lv,
     mainDone: (id) => world.main.has(id),
     count: (id) => world.bag[id] || 0,
-    take: (id, n) => {
-      if ((world.bag[id] || 0) < n) return false
-      world.bag[id] -= n
-      // 模擬背包存檔
-      storage.setItem('rc_inv_t', JSON.stringify(world.bag))
-      return true
-    },
+    pay: (p) => fakePay(world, p),
     writable: () => world.writable,
     onEvent: (e) => ev.push(e),
   })
 }
-
-test('委託板 P1：交獸肉時委託存檔失敗 → 肉不扣、不發獎勵、卡仍可交；重整後仍有 3 塊；修好後重試只發一次獎勵', () => {
-  const base = mem()
-  const ev = []
-  const world = { lv: 1, main: new Set(['01']), bag: { meat: 3 }, writable: true }
-  setup({ store: base })
-  force(base, ['b11', 'b01', 'b07', 'b08', 'b12'])
-  const st = failing(base)
-  base.setItem('rc_inv_t', JSON.stringify(world.bag))
-  const r = boardWith(st, world, ev)
-  assert.ok(r.accept('b11'))
-  st.fail = true
-  assert.equal(r.claim('b11'), false)
-  assert.equal(world.bag.meat, 3)
-  assert.equal(ev.filter((e) => e.type === 'reward').length, 0)
-  assert.equal(r.card('b11').state, 'ready')
-  assert.ok(ev.some((e) => e.type === 'hint' && /存檔失敗/.test(e.text)))
-  // 重新整理：背包與委託都還是交件前
-  const world2 = { ...world, bag: JSON.parse(base.getItem('rc_inv_t')) }
-  assert.equal(world2.bag.meat, 3)
-  const again = boardWith(st, world2, ev)
-  assert.equal(again.card('b11').state, 'ready')
-  // 修好後重試：成功一次，再交不會重發
-  st.fail = false
-  assert.ok(again.claim('b11'))
-  assert.equal(again.claim('b11'), false)
-  assert.equal(world2.bag.meat, 0)
-  assert.equal(ev.filter((e) => e.type === 'reward').length, 1)
-  assert.equal(boardWith(st, world2, []).view().total, 1)
-})
-
-test('委託板 P1：結算存好了但背包扣不下去 → 委託還原、不發獎勵', () => {
-  const store = mem()
-  const ev = []
-  const world = { lv: 1, main: new Set(['01']), bag: { meat: 3 }, writable: true }
-  setup({ store })
-  force(store, ['b11', 'b01', 'b07', 'b08', 'b12'])
-  const r = createBountyBoard(data, { key: 'rc_bounty_t', storage: store, seed: 7, level: () => 1, mainDone: () => true, count: () => 3, take: () => false, onEvent: (e) => ev.push(e) })
-  r.accept('b11')
-  assert.equal(r.claim('b11'), false)
-  assert.equal(r.card('b11').state, 'ready')
-  assert.equal(ev.filter((e) => e.type === 'reward').length, 0)
-  assert.equal(JSON.parse(store.getItem('rc_bounty_t')).active.b11 !== undefined, true)
-})
 
 // 12-21 Astra 複審 P2：擊殺與採集先檢查寫入權，存檔失敗時數量與採集點一起還原
 test('委託板 P2：舊分頁失去寫入權時擊殺、採集都不算，畫面與重讀一致並提示', () => {

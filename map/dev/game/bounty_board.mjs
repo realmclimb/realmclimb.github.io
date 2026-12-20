@@ -28,7 +28,8 @@ export function createBountyBoard(
     level = () => 1,
     mainDone = () => false,
     count = () => 0, // 背包裡某道具有幾個（交貨卡）
-    take = () => false, // 從背包扣道具（交貨卡交件時）
+    // 入帳：一次寫入背包（扣交貨＋發金幣與保底素材），回傳 { ok, already }；收據 id 讓重開補領不會重複發
+    pay = () => ({ ok: false }),
     room = () => Infinity, // 背包還放得下幾個（保底素材交件前檢查）
     writable = () => true,
     seed = null,
@@ -75,6 +76,9 @@ export function createBountyBoard(
         if (Object.keys(out.active).length >= MAX) break
       }
       if (d.done && typeof d.done === 'object') for (const [id, k] of Object.entries(d.done)) if (C[id] && Number.isInteger(k) && k > 0) out.done[id] = k
+      // 交件到一半（委託已結算、背包還沒確認入帳）：留著，等背包載好再補
+      const p = d.payout
+      if (p && typeof p.id === 'string' && C[p.card] && Array.isArray(p.items) && Array.isArray(p.remove)) out.payout = { id: p.id, card: p.card, xp: +p.xp || 0, gold: +p.gold || 0, items: p.items, remove: p.remove }
       s = out
     }
   } catch (e) {
@@ -250,13 +254,17 @@ export function createBountyBoard(
     if (readOnly || !a || !g?.points || !g.points.some((p) => p.id === pid) || a.got.includes(pid) || a.n >= g.n) return false
     return bump(id, 1, pid)
   }
-  // 交件＝一筆交易：先檢查（可寫入、背包空間、交貨數量）→ 先把委託結算存檔 → 存成功才扣背包 →
-  // 扣料失敗就把委託還原。任何一步失敗，材料和委託進度都回到交件前，不發獎勵；重試只會成功一次。
+  // 交件＝一筆交易（Astra 複審 #318）：
+  //   1. 先檢查（可寫入、背包空間、交貨數量）
+  //   2. 委託結算＋「待入帳」紀錄一起存檔（存不進去就什麼都不改）
+  //   3. 背包一次寫入：扣交貨、發金幣與保底素材、記收據（pay）
+  //   4. 背包寫入失敗：委託還原成交件前；若連還原都存不進去，待入帳紀錄留著，重開時補領（收據保證只入帳一次）
+  //   5. 背包寫入成功才清掉待入帳、發經驗（reward 事件）
   function claim(id) {
+    if (s.payout && !resume()) return false
     if (!isReady(id) || !canWrite()) return false
     const card = C[id],
       g = card.goal
-    const before = JSON.stringify(s)
     for (const [item, k] of card.bonus || []) {
       if (room(item) < k) {
         emit('hint', { text: '背包放不下這張委託的獎勵，先騰出空間再交件。' })
@@ -267,6 +275,7 @@ export function createBountyBoard(
       emit('hint', { text: g.item + '不夠，還差 ' + Math.max(0, g.n - count(g.id)) + ' 個。' })
       return false
     }
+    const before = JSON.stringify(s)
     const slot = s.board.indexOf(id)
     delete s.active[id]
     s.done[id] = (s.done[id] || 0) + 1
@@ -275,22 +284,36 @@ export function createBountyBoard(
     const next = draw([id])
     if (next) s.board[slot] = next
     else s.board.splice(slot, 1)
+    s.payout = { id: 'bty:' + s.seed.toString(36) + ':' + s.total + ':' + id, card: id, xp: card.xp || 0, gold: card.gold || 0, items: (card.bonus || []).map((x) => [...x]), remove: g.kind === 'turnin' ? [[g.id, g.n]] : [] }
     if (!save()) {
       s = JSON.parse(before)
       emit('change')
       return false
     }
-    if (g.kind === 'turnin' && !take(g.id, g.n)) {
-      // 背包扣不下去：委託還原成交件前並重新存檔
+    const r = pay(s.payout)
+    if (!r?.ok) {
       s = JSON.parse(before)
       save()
-      emit('hint', { text: '交件失敗，' + g.item + '沒有扣，委託還在。' })
+      emit('hint', { text: '交件失敗：背包存檔失敗，材料和委託都已還原，請再試一次。' })
       emit('change')
       return false
     }
-    emit('reward', { card: id, title: card.title, xp: card.xp || 0, gold: card.gold || 0, items: (card.bonus || []).map((x) => [...x]) })
+    return finish(r)
+  }
+  function finish(r) {
+    const p = s.payout
+    s.payout = null
+    save()
+    emit('reward', { card: p.card, title: C[p.card].title, xp: r.already ? 0 : p.xp, gold: p.gold, items: p.items.map((x) => [...x]), paid: true, again: !!r.already })
     emit('change')
     return true
+  }
+  // 重開補領：有待入帳的交件就再入帳一次（收據重複的不會再發）
+  function resume() {
+    if (!s.payout || readOnly) return !s.payout
+    const r = pay(s.payout)
+    if (!r?.ok) return false
+    return finish(r)
   }
   function points() {
     const out = []
@@ -347,6 +370,8 @@ export function createBountyBoard(
     unlocked,
     ready: isReady,
     point,
+    resume,
+    pendingPayout: () => (s.payout ? { ...s.payout } : null),
     card: (id) => (C[id] ? cardView(id) : null),
     subscribe(fn) {
       listeners.add(fn)

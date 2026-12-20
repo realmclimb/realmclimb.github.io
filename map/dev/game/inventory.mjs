@@ -39,7 +39,7 @@ export const sellable = (P) => Object.keys(P.inv).filter((id) => ITEMS[id] && IT
 const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d)
 
 export function createInventory({ store = globalThis.localStorage, key = KEY, now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onStyle = () => {}, sfx = () => {} } = {}) {
-  const P = { gold: 0, inv: {}, wps: {}, td: 0, cloak: '', lastDeath: 0, bag: null, potCd: 0, qCd: 0 }
+  const P = { gold: 0, inv: {}, wps: {}, td: 0, cloak: '', lastDeath: 0, bag: null, potCd: 0, qCd: 0, rcpt: [] }
   const subs = new Set()
   const msgs = [] // 最近的訊息（toast／loot），介面拿去顯示
   const say = (kind, text, icons) => {
@@ -101,10 +101,12 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
     G.dr = clamp(m.dr, 0, DR_CAP)
   }
 
+  // rcpt：12-21 委託交件的收據（最近 20 張），同一張收據只會入帳一次
+  const payload = () => JSON.stringify({ v: 2, gold: P.gold, inv: P.inv, h6: Ars.save(), swords: P.swords, style: P.style, ld: P.lastDeath, bag: P.bag, ...(P.rcpt.length ? { rcpt: P.rcpt } : {}) })
   function save() {
     if (!store) return
     try {
-      store.setItem(key, JSON.stringify({ v: 2, gold: P.gold, inv: P.inv, h6: Ars.save(), swords: P.swords, style: P.style, ld: P.lastDeath, bag: P.bag }))
+      store.setItem(key, payload())
     } catch (e) {}
   }
   function load() {
@@ -118,6 +120,7 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
       P.gold = Math.max(0, num(d.gold, 0) | 0)
       if (d.inv && typeof d.inv === 'object') for (const id in d.inv) if (ITEMS[id]) { const n = Math.max(0, num(d.inv[id], 0) | 0); if (n) P.inv[id] = Math.min(n, (ITEMS[id].max) || 9999) }
       P.lastDeath = Math.max(0, num(d.ld, 0))
+      P.rcpt = Array.isArray(d.rcpt) ? d.rcpt.filter((r) => typeof r === 'string').slice(-20) : []
       const b = d.bag
       P.bag = b && typeof b === 'object' && num(b.until, 0) > now() ? { x: num(b.x, 0), y: num(b.y, 0), gold: Math.max(0, num(b.gold, 0) | 0), until: b.until } : null
     }
@@ -152,6 +155,41 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
       return () => subs.delete(f)
     },
     count: (id) => P.inv[id] || 0,
+    // 12-21 委託交件（Astra 複審 #318）：扣料＋發獎合成「一次」存檔，存檔成功才算數，失敗就把金幣與道具還原。
+    // receipt＝收據編號：已經入帳過的收據直接回 { ok, already }（重開補領不會重複發）。其他呼叫者照舊用原本的 save()。
+    trade({ remove = [], gold = 0, items = [], receipt = '' } = {}) {
+      if (receipt && P.rcpt.includes(receipt)) return { ok: true, already: true, got: [] }
+      if (!store) return { ok: false, why: 'store' }
+      for (const [id, n] of remove) if ((P.inv[id] || 0) < n) return { ok: false, why: 'short' }
+      const before = { gold: P.gold, inv: { ...P.inv }, rcpt: [...P.rcpt] }
+      const undo = () => {
+        P.gold = before.gold
+        for (const id of Object.keys(P.inv)) delete P.inv[id]
+        Object.assign(P.inv, before.inv)
+        P.rcpt = before.rcpt
+      }
+      for (const [id, n] of remove) take(id, n)
+      const got = []
+      for (const [id, n] of items) {
+        const k = addItem(id, n)
+        if (k < n) {
+          undo()
+          return { ok: false, why: 'room' }
+        }
+        got.push([id, k])
+      }
+      P.gold += Math.max(0, gold | 0)
+      if (receipt) P.rcpt = [...P.rcpt, receipt].slice(-20)
+      try {
+        store.setItem(key, payload())
+      } catch (e) {
+        undo()
+        return { ok: false, why: 'save' }
+      }
+      applyGear()
+      for (const f of subs) f('change')
+      return { ok: true, got }
+    },
     room: (id) => room(P, id),
     // 撿到東西（掉落物）：回傳實際放進背包的 [[id, n]]
     gain(gold, items) {

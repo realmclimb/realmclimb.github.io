@@ -30,6 +30,9 @@ body[data-ui] #rcSideTrack div{background:linear-gradient(112deg,rgba(24,42,54,.
 #rcSideTrack div.bty b{color:#9fe0a6!important}
 #rcSideTrack div.ready b{color:#ffda8c!important}
 #rcSideTrack small{display:block;color:#a9dcea!important;font-size:12px!important}
+#rcSideTrack.compact small{display:none}
+#rcSideTrack.compact div{padding:3px 10px}
+.rcb-card .rcq-go:focus-visible{background:#ffdf9e!important;color:#152331!important;outline:2px solid #fff;outline-offset:1px}
 body.rc-modal #rcSideTrack,body.rc-cine #rcSideTrack,body.mmbig #rcSideTrack{display:none}
 .rcq .rcb-board{position:fixed;z-index:40;inset:0;margin:auto;padding:0;width:min(1100px,96vw);max-height:90vh;overflow:auto;overscroll-behavior:contain;color:#f7f4ea;
  background:linear-gradient(112deg,rgba(24,42,54,.97),rgba(11,24,36,.95));border:1px solid var(--ui-edge,#cda865);border-radius:var(--round,9px);box-shadow:0 6px 24px #03122045}
@@ -173,8 +176,12 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
       const d = Number.isFinite(x) && Number.isFinite(tx) ? Math.round(Math.hypot(tx - x, ty - y)) : null
       rows.push(['side', '支線', q.title + (act.length > 1 ? '（另有 ' + (act.length - 1) + ' 條）' : ''), q.objective + (d != null ? '・' + (d < 4 ? '就在附近' : d + ' m') : '')])
     }
-    for (const c of board.view().active) {
-      rows.push([c.state === 'ready' ? 'bty ready' : 'bty', '委託', c.title, c.state === 'ready' ? '回委託板交件' : (c.goal.item || c.text) + '　' + c.n + ' / ' + c.need])
+    // 委託合成一行（12-21 截圖審查：三行委託會蓋到小地圖）：「委託 3 張・1 張可交件」＋進度摘要
+    const cards = board.view().active
+    if (cards.length) {
+      const ready = cards.filter((c) => c.state === 'ready').length
+      const sum = cards.map((c) => (c.state === 'ready' ? c.goal.item + ' 可交件' : (c.goal.item || c.title) + ' ' + c.n + '/' + c.need)).join('・')
+      rows.push([ready ? 'bty ready' : 'bty', '委託', cards.length + ' 張' + (ready ? '・' + ready + ' 張回委託板交件' : ''), sum])
     }
     const key = JSON.stringify(rows)
     if (key === lastTrack) return
@@ -196,6 +203,14 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
     track.style.top = (r ? r.bottom + 8 : innerHeight * 0.18) + 'px'
     if (r) track.style.right = Math.max(0, innerWidth - r.right) + 'px'
     track.style.visibility = main && main.hidden ? 'hidden' : ''
+    // 跟小地圖重疊時收成一行一列（不顯示第二行）
+    const mm = document.getElementById('mm')
+    track.classList.remove('compact')
+    if (mm && !track.hidden) {
+      const a = track.getBoundingClientRect(),
+        b = mm.getBoundingClientRect()
+      if (b.height && a.bottom > b.top - 4 && a.left < b.right && a.right > b.left) track.classList.add('compact')
+    }
   }
 
   // ---------- 任務日誌分頁 ----------

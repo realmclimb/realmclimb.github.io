@@ -34,7 +34,16 @@ export async function mountSideGame(ctx) {
   }
   const writable = () => globalThis.RCMP?.writable !== false
   const room = (id) => ctx.inv()?.room(id) ?? 0
-  const side = createSideQuests(sideData, { key: 'rc_side_' + ctx.cid, storage: ctx.store, level, mainDone, writable, room })
+  // 支線完成：金幣與道具一次寫入背包（收據 side:<支線>，重開補領不會重複發）
+  const side = createSideQuests(sideData, {
+    key: 'rc_side_' + ctx.cid,
+    storage: ctx.store,
+    level,
+    mainDone,
+    writable,
+    room,
+    pay: (p) => ctx.inv()?.trade?.({ gold: p.gold, items: p.items, receipt: p.id }) ?? { ok: false, why: 'save' },
+  })
   const board = createBountyBoard(boardData, {
     key: 'rc_bounty_' + ctx.cid,
     storage: ctx.store,
@@ -43,42 +52,24 @@ export async function mountSideGame(ctx) {
     writable,
     room,
     count: (id) => ctx.inv()?.count(id) ?? 0,
-    take: (id, n) => takeItems(id, n),
+    // 交件入帳：扣交貨＋發金幣與保底素材，一次寫入背包（Astra 複審 #318）
+    pay: (p) => ctx.inv()?.trade?.({ remove: p.remove, gold: p.gold, items: p.items, receipt: p.id }) ?? { ok: false },
   })
-  // 背包沒有公開的扣道具介面：直接改數量，再用 gain(0, []) 觸發存檔與畫面更新
-  function takeItems(id, n) {
-    const inv = ctx.inv()
-    if (!inv || inv.count(id) < n) return false
-    if (typeof inv.spend === 'function') return inv.spend(id, n)
-    inv.P.inv[id] -= n
-    if (inv.P.inv[id] <= 0) delete inv.P.inv[id]
-    inv.gain(0, [])
-    return true
-  }
   const cloud = (why) => {
     try {
       globalThis.__save?.now?.(why)
     } catch (e) {}
-  }
-  function grant(xp, gold, items, label) {
-    if (xp > 0) ctx.exp(xp)
-    const inv = ctx.inv()
-    let lost = ''
-    if (inv && (gold > 0 || items.length)) {
-      const got = inv.gain(gold, items)
-      const miss = items.filter(([id, n]) => (got.find((g) => g[0] === id)?.[1] ?? 0) < n)
-      if (miss.length) lost = '（背包放不下：' + rewardText(0, 0, miss) + '）'
-    }
-    qui.notify(label + '　＋' + rewardText(xp, gold, items) + lost)
   }
   side.subscribe((e) => {
     if (e.type === 'accepted') {
       ctx.toast('接受支線：' + e.title)
       ctx.audio('quest/accept', 0.9)
     } else if (e.type === 'completed') {
+      // 金幣與道具已在入帳時寫進背包；這裡只發經驗、提示
       ctx.toast('支線完成：' + e.title)
       ctx.audio('quest/done', 1)
-      grant(e.xp, e.gold, e.items, '支線獎勵')
+      if (e.xp > 0) ctx.exp(e.xp)
+      qui.notify((e.again ? '補領支線獎勵' : '支線獎勵') + '　＋' + rewardText(e.xp, e.gold, e.items))
     } else if (e.type === 'playEvent') play(e)
     // 雲端存檔：任務推進立即排入（mp/save.js 的 quest 等級）
     if (e.type === 'accepted' || e.type === 'step' || e.type === 'completed') cloud('quest')
@@ -90,8 +81,10 @@ export async function mountSideGame(ctx) {
       ctx.toast('委託完成：' + e.title + '（回委託板交件）')
       ctx.audio('quest/done', 0.7)
     } else if (e.type === 'reward') {
+      // 金幣與素材已經在 pay 時一起寫進背包；這裡只發經驗、提示
       ctx.audio('loot', 0.9)
-      grant(e.xp, e.gold, e.items, '委託獎勵')
+      if (e.xp > 0) ctx.exp(e.xp)
+      qui.notify((e.again ? '補領委託獎勵' : '委託獎勵') + '　＋' + rewardText(e.xp, e.gold, e.items))
     }
     if (e.type === 'accepted' || e.type === 'abandoned' || e.type === 'reward') cloud('quest')
     else if (e.type === 'progress') cloud('kill')
@@ -283,6 +276,8 @@ export async function mountSideGame(ctx) {
     if (globalThis.RC_MODAL || document.hidden) return
     const [x, y] = ctx.where()
     if (!Number.isFinite(x)) return
+    if (board.pendingPayout() && ctx.inv()) board.resume()   // 上次交件沒入帳完：背包載好就補
+    if (side.pendingPayout() && ctx.inv()) side.resume()
     if (level() !== lastLv) {
       lastLv = level()
       onLevel()
