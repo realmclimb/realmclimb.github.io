@@ -4734,7 +4734,8 @@ function mobBodyBlock(m,x,y,h){
 // 先測再轉。轉完才呼叫 mobFree 會拿新朝向和自己比，擋不住原地甩頭。
 function mobTurn(m,delta){
  const h=m.head+delta;
- if(!m.net||!mobBodyBlock(m,m.X,m.Y,h))m.head=h
+ // 單機追擊也可能把頭轉入相鄰野獸。離戰遊走維持原有判定。
+ if((!m.net&&!m.cb?.agg)||!mobBodyBlock(m,m.X,m.Y,h))m.head=h
 }
 // 主角身體（半徑 HERO_R）到 m 的膠囊表面距離
 function heroGapAt(m,X,Y){const c=m.cb,fx=Math.sin(m.head),fy=Math.cos(m.head),dx=X-m.X,dy=Y-m.Y,al=CL(dx*fx+dy*fy,-c.capB,c.capF);return Math.hypot(dx-fx*al,dy-fy*al)-c.capW-HERO_R}
@@ -4773,6 +4774,19 @@ function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m);else m.bfOk=false;r
 // 12-14 Codex #4：分開（mobSep）和移動檢查（mobFree→mobBodyBlock）用同一個身體形狀；兩隻完全同位置時用固定方向；mobFree 允許「拉開距離」的移動，不會互相卡死（12-15 body-col 由 mobSepR 圓改成膠囊）
 // 共享群也檢查尚未進入交戰的同伴。每格先算一次外接半徑，遠處的配對不用算線段。
 const SEPA=[],SEP_R=[];
+// 靠牆或被第三隻擠住時，原本的對半推可能只有一邊能走。只補推剩餘距離，
+// 斜向也必須拉開這一對，並沿用 mobSweep 的地形、玩家及其他生物碰撞。
+function sepSlide(m,o,nx,ny,left){
+ const gap=bodyGap(m,m.X,m.Y,m.head,o)
+ if(gap>=-.001||left<.001)return
+ const k=Math.min(left,-gap+.01)
+ for(let i=0;i<5;i++){
+  const angle=(i%2?1:-1)*Math.ceil(i/2)*Math.PI/6,u=Math.cos(angle)*k,v=Math.sin(angle)*k
+  const x=m.X+nx*u-ny*v,y=m.Y+ny*u+nx*v
+  if(bodyGap(m,x,y,m.head,o)<=gap)continue
+  if(mobSweep(m,x,y)>0)return
+ }
+}
 function mobSep(){
  const A=SEPA;A.length=0;
  for(const m of MOBS){
@@ -4786,7 +4800,11 @@ function mobSep(){
   if((a.X-b.X)**2+(a.Y-b.Y)**2>reach*reach)continue;
   const g=bodyGap(a,a.X,a.Y,a.head,b);if(g>=0)continue;   /* 12-15 body-col：兩隻身體膠囊最近點的方向推開（原本圓心距離，狼頭會埋進另一隻身側） */
   let nx=SEGP.px-SEGP.qx,ny=SEGP.py-SEGP.qy,l=Math.hypot(nx,ny);if(l<1e-3){nx=a.X-b.X;ny=a.Y-b.Y;l=Math.hypot(nx,ny);if(l<1e-3){nx=Math.sin(i*2.4);ny=Math.cos(i*2.4);l=1}}nx/=l;ny/=l;const k=Math.min(-g*.5+.01,.3);
-  mobSweep(a,a.X+nx*k,a.Y+ny*k);mobSweep(b,b.X-nx*k,b.Y-ny*k);
+  const da=mobSweep(a,a.X+nx*k,a.Y+ny*k),db=mobSweep(b,b.X-nx*k,b.Y-ny*k)
+  if(da+db<-g-.001){
+   sepSlide(a,b,nx,ny,.3-da)
+   sepSlide(b,a,-nx,-ny,.3-db)
+  }
   // 模型在 stepMobs 先擺好了，主控若分離成功，這一格就要跟上快照。
   if(a.net){a.g.position.x=a.X-600;a.g.position.z=550-a.Y}
   if(b.net){b.g.position.x=b.X-600;b.g.position.z=550-b.Y}
