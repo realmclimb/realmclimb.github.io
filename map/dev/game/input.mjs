@@ -44,6 +44,31 @@ export function guardFKeys(target = globalThis) {
     target?.removeEventListener?.('keyup', stop, opt)
   }
 }
+// 12-20 製作人用 Chrome 實測：一般視窗下 F5 擋得住，但 F1、F3、F6、F7、F10、F11、F12 還是會跳出瀏覽器的說明、尋找、網址列、
+// 鍵盤瀏覽、全螢幕、開發者工具；遊戲全螢幕＋鍵盤鎖定時 F1～F12 全部歸遊戲（Edge 同核心；Firefox 沒有鍵盤鎖定）。
+// 上排預設照樣用 F1～F12：快捷列旁放「全螢幕」鈕，一般視窗按到這幾個鍵時提示一次
+export const BROWSER_F = new Set(['F1', 'F3', 'F6', 'F7', 'F10', 'F11', 'F12'])
+const FKEYS = Array.from({ length: 12 }, (_, i) => 'F' + (i + 1))
+export async function toggleGameFullscreen(doc = globalThis.document, nav = globalThis.navigator) {
+  if (!doc?.fullscreenEnabled) return false
+  try {
+    if (doc.fullscreenElement) {
+      await doc.exitFullscreen()
+      return false
+    }
+    await doc.documentElement.requestFullscreen({ navigationUI: 'hide' })
+    await nav?.keyboard?.lock?.(FKEYS)
+    return true
+  } catch {
+    return !!doc.fullscreenElement
+  }
+}
+if (globalThis.window) {
+  globalThis.window.__rcFull = () => toggleGameFullscreen()
+  globalThis.document?.addEventListener?.('fullscreenchange', () => {
+    if (!globalThis.document.fullscreenElement) globalThis.navigator?.keyboard?.unlock?.()
+  })
+}
 const names = {
   Mouse0: '左鍵',
   Mouse1: '中鍵',
@@ -425,6 +450,33 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
     hint.textContent = '點一下畫面，回到遊戲'
     document.body.append(hint)
   }
+  // 一般視窗按到會被瀏覽器搶走的 F 鍵：提示一次（這次開遊戲內），6 秒後收起
+  let fHint = null,
+    fHintTimer = 0,
+    fHintShown = false
+  try {
+    fHintShown = sessionStorage.getItem('rcFHint') === '1'
+  } catch {}
+  function browserF(e) {
+    if (fHintShown || !BROWSER_F.has(e.code) || document.fullscreenElement || !ready()) return
+    fHintShown = true
+    try {
+      sessionStorage.setItem('rcFHint', '1')
+    } catch {}
+    if (!fHint && document.body) {
+      fHint = document.createElement('div')
+      fHint.id = 'rcFHint'
+      fHint.setAttribute('role', 'status')
+      document.body.append(fHint)
+    }
+    if (!fHint) return
+    fHint.textContent = 'F1、F3、F6、F7、F10、F11、F12 在一般視窗會被瀏覽器搶走。按快捷列右上的「⛶ 全螢幕」，F1～F12 就全部給遊戲用（Esc 退出）；也可以在設定的按鍵頁改鍵。'
+    fHint.hidden = false
+    clearTimeout(fHintTimer)
+    fHintTimer = setTimeout(() => {
+      if (fHint) fHint.hidden = true
+    }, 6500)
+  }
   function focusLost() {
     clearTimeout(hintTimer)
     hintTimer = setTimeout(() => {
@@ -512,6 +564,7 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
   pointer?.connect(reset)
   window.addEventListener('mousemove', move, opts)
   for (const type of ['keydown', 'keyup']) window.addEventListener(type, keyboard, opts)
+  window.addEventListener('keydown', browserF, opts)
   for (const type of ['mousedown', 'mouseup']) window.addEventListener(type, mouse, opts)
   window.addEventListener('blur', reset, { signal: controller.signal })
   window.addEventListener('blur', focusLost, { signal: controller.signal })
@@ -529,7 +582,9 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
   return () => {
     controller.abort()
     clearTimeout(hintTimer)
+    clearTimeout(fHintTimer)
     hint?.remove()
+    fHint?.remove()
     reset()
   }
 }

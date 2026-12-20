@@ -2678,7 +2678,7 @@ const hbSlot=(q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</sp
   `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`
 function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
- skBar.innerHTML='<div class="hbTop">'+[0,1,2].map(g=>'<div class="grp">'+[0,1,2,3].map(j=>hbSlot(HB[8+g*4+j],8+g*4+j)).join('')+'</div>').join('')+'</div><div class="hbMain">'+HB.slice(0,8).map(hbSlot).join('')+
+ skBar.innerHTML='<div class="hbTop">'+[0,1,2].map(g=>'<div class="grp">'+[0,1,2,3].map(j=>hbSlot(HB[8+g*4+j],8+g*4+j)).join('')+'</div>').join('')+(document.fullscreenEnabled?'<button class="hbFull" type="button" title="遊戲全螢幕：F1～F12 全部給遊戲用（Esc 退出）" aria-label="遊戲全螢幕">⛶</button>':'')+'</div><div class="hbMain">'+HB.slice(0,8).map(hbSlot).join('')+
   (window.RC_DEV?`<div class="sk tier"><em>段數</em><strong>${TIER_TX[tierOf('cleave')]}</strong></div>`:'')+`<div class="sk pg" title="技能窗：學技能、把技能和道具拖到快捷列"><em>技能</em><strong aria-hidden="true">◈</strong><small></small></div></div>`;
  refreshSkillKeys();skEls.length=hbCounts.length=0;hbTier=skBar.querySelector('.tier strong');
  skBar.querySelectorAll('.sk[data-i]').forEach(e=>{const i=+e.dataset.i;
@@ -2689,7 +2689,9 @@ function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1
    if(HB[i])hbDragStart(ev,HB[i],i);else hbUse(i)});
   e.addEventListener('contextmenu',ev=>ev.preventDefault())});
  const t=skBar.querySelector('.tier');if(t)t.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();const n=tierOf('cleave')%3+1;for(const k in SK)CB.skTier[k]=n});
- skBar.querySelector('.pg').addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();skwToggle()})}
+ skBar.querySelector('.pg').addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();skwToggle()});
+ /* 12-20 製作人：一般視窗下 F1、F3、F6、F7、F10、F11、F12 會被瀏覽器搶走 → 上排旁邊放「全螢幕」鈕（全螢幕＋鍵盤鎖定後 F1～F12 全歸遊戲） */
+ const fb=skBar.querySelector('.hbFull');if(fb){fb.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation()});fb.addEventListener('click',ev=>{ev.preventDefault();ev.stopPropagation();window.__rcFull?.()})}}
 // 拖曳：按住超過 6 px 才算拖，放開時在格子上就放進去；從快捷列拖出去就清掉；沒移動就當作按一下（施放／使用）
 // 12-20 製作人：背包裡的回復道具、傳送卷軸也能直接拖到快捷列（背包面板呼叫 window.__hbDrag）
 window.__hbDrag=(ev,q)=>hbDragStart(ev,q,-2);

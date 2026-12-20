@@ -266,3 +266,18 @@ test('網頁沒有焦點時點回畫面：那一下只拿回焦點，不攻擊',
   click()
   assert.deepEqual(events, ['attack'])
 })
+test('遊戲全螢幕：進入時鎖定 F1～F12，再按一次退出；不支援全螢幕時不動作', async () => {
+  const { toggleGameFullscreen, BROWSER_F } = await import('./input.mjs')
+  const calls = []
+  const doc = {
+    fullscreenEnabled: true, fullscreenElement: null,
+    documentElement: { requestFullscreen: async (o) => { calls.push(['full', o.navigationUI]); doc.fullscreenElement = doc.documentElement } },
+    exitFullscreen: async () => { calls.push(['exit']); doc.fullscreenElement = null },
+  }
+  const nav = { keyboard: { lock: async (k) => calls.push(['lock', k.length, k[0], k[11]]) } }
+  assert.equal(await toggleGameFullscreen(doc, nav), true)
+  assert.equal(await toggleGameFullscreen(doc, nav), false)
+  assert.deepEqual(calls, [['full', 'hide'], ['lock', 12, 'F1', 'F12'], ['exit']])
+  assert.equal(await toggleGameFullscreen({ fullscreenEnabled: false }, nav), false)
+  assert.deepEqual([...BROWSER_F].sort(), ['F1', 'F10', 'F11', 'F12', 'F3', 'F6', 'F7'])
+})

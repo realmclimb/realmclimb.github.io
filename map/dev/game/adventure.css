@@ -1077,3 +1077,14 @@ body[data-ui] #mm #bLeg, #mm #bLeg { margin: 0 auto 0 8px; font: 700 12px var(--
   padding:6px 18px; border-radius:999px; background:#101318e6; border:1px solid #d9b35c99; color:#f1ece2;
   font:600 15px/22px system-ui,sans-serif; box-shadow:0 2px 10px #0008 }
 #rcRefocus[hidden] { display:none }
+
+/* 12-20 製作人實測：一般視窗下 F1、F3、F6、F7、F10、F11、F12 會被瀏覽器搶走 → 上排右邊的「全螢幕」鈕、按到時提示一次 */
+body[data-ui] #skBar .hbTop .hbFull { width:var(--cs); height:var(--cs); padding:0; border-radius:8px; cursor:pointer;
+  background:#151a22cc; border:1px solid #d9b35c88; color:#e8cf8f; font:600 calc(var(--cs) * .5)/1 system-ui,sans-serif;
+  display:flex; align-items:center; justify-content:center; pointer-events:auto }
+body[data-ui] #skBar .hbTop .hbFull:hover { background:#232a35; border-color:#d9b35c }
+:fullscreen body[data-ui] #skBar .hbTop .hbFull { color:#9fd48f; border-color:#9fd48f88 }
+#rcFHint { position:fixed; left:50%; bottom:calc(var(--skbar-top,150px) + 12px); transform:translateX(-50%); z-index:90; pointer-events:none;
+  max-width:min(620px, 92vw); padding:8px 16px; border-radius:10px; background:#101318ee; border:1px solid #d9b35c99; color:#f1ece2;
+  font:600 14px/21px system-ui,sans-serif; box-shadow:0 2px 10px #0008; text-align:center }
+#rcFHint[hidden] { display:none }

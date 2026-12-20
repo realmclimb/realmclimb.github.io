@@ -2,7 +2,7 @@
 const assetPath = globalThis.rcVersioned ?? (path => path)
 import { setupReport } from './problem_report.mjs'
 import { mouse, saveMouse } from './mouse_view.mjs'
-import { actions, input, keyName, touchControls, valid } from './input.mjs'
+import { actions, input, keyName, toggleGameFullscreen, touchControls, valid } from './input.mjs'
 
 export function settingsUI({ reportData, account, quality, setQuality, refresh, clearDrag, onPanel = () => {}, qualityInfo = null, modelStatus, retryModels }) {
   const sheet = document.createElement('link')
@@ -109,25 +109,15 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
   }
   // 12-20 製作人：遊戲全螢幕。Chrome／Edge 會再用鍵盤鎖定把 F1～F12 交給遊戲（F11 也不會退出全螢幕，按 Esc 退出）；
   // 不支援或被拒絕時照樣全螢幕，F 鍵仍由一般攔截處理
-  const FKEYS = Array.from({ length: 12 }, (_, i) => 'F' + (i + 1))
   const paintFull = () => {
     $('Full').textContent = document.fullscreenElement ? '結束全螢幕' : '遊戲全螢幕'
     $('Full').hidden = !document.fullscreenEnabled
   }
   $('Full').onclick = async () => {
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen()
-      else {
-        await document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-        await navigator.keyboard?.lock?.(FKEYS)
-      }
-    } catch {}
+    await toggleGameFullscreen()
     paintFull()
   }
-  document.addEventListener('fullscreenchange', () => {
-    if (!document.fullscreenElement) navigator.keyboard?.unlock?.()
-    paintFull()
-  })
+  document.addEventListener('fullscreenchange', paintFull)
   paintFull()
   const retry = dialog.querySelector('[data-model-retry]')
   let retrying = false
