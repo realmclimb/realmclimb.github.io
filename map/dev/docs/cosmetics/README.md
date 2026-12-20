@@ -1,15 +1,6 @@
-# 試玩外觀與角色面板
+# 試玩外觀、稱號與角色面板
 
-> 分支目前待主程式接線。以下截圖和整合測試來自套用 [接線補丁](wiring.patch) 的測試副本。補丁從儲存庫根目錄套用，再依序執行戰鬥區塊注入和版本章更新。請勿直接合併未接線的分支。
-
-```sh
-git apply map/dev/docs/cosmetics/wiring.patch
-cd map
-python3 dev/combat/inject.py
-python3 dev/build/stamp.py
-python3 dev/combat/inject.py --check
-python3 dev/build/stamp.py --check
-```
+[稱號與技能示範審查、流光量測及重現步驟](REVIEW.md)
 
 按 C 後選「外觀」。三件試用品預設卸下，穿脫不消耗配點。交戰中、倒下或唯讀時不能換裝。沒有模型時，只有檢視端帶 `?cosmetic=demo` 能看到自己和遠端玩家的示意物。正常網址仍可穿脫並套用數值。
 
@@ -32,6 +23,16 @@ window.__ui.charOpen('title') // 也可指定 stats 或 cosmetic
 ```
 
 `rc_inv_<cid>.cosmetics` 沿用分角色背包和雲端存檔。舊檔預設空格。只接受欄位對應的物品 ID，遠端僅傳 0–7 的外觀碼。基礎配點仍由 `rc_grow.st` 保存。`__grow.get()` 的 `st` 保持原值，`cosmeticBonus` 為外觀加成，`effective` 和 `derived` 已套用加成。
+
+## 稱號
+
+角色面板的「稱號」是唯一入口。`__titles.open()` 會委派給同一面板。正式稱號用 `__titles.grant(id)` 發放，`rc_title_<cid>` 儲存取得清單和選用值。以 `?title=demo` 預覽時只改本機顯示，遠端仍看到存檔中已選用的稱號。這個前端沒有名額裁定能力，上線限定稱號前需由伺服器驗證。
+
+![頭上稱號](name.png)
+
+|一般網址，測試角色已取得末班同行者|390 像素示範頁|
+|---|---|
+|![稱號面板](live-title.png)|![手機稱號](mobile-title.png)|
 
 ## 瀏覽器截圖
 

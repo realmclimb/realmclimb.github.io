@@ -41,3 +41,12 @@ test('逐角保存、舊檔重設、重讀不疊加、交戰與唯讀禁止穿�
   a.reload()
   assert.equal(appearance(a.P.cosmetics),0)
 })
+
+test('角色已切換時拒絕舊背包的穿脫請求',()=>{
+  let cid='a'
+  const inv=createInventory({store:null,canWear:()=>cid==='a'})
+  assert.ok(inv.toggleCosmetic('head'))
+  cid='b'
+  assert.equal(inv.toggleCosmetic('back'),false)
+  assert.equal(appearance(inv.P.cosmetics),1)
+})

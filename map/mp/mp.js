@@ -10,6 +10,7 @@
    presence 欄位：
      g：'m1'｜n：名字｜k：外觀設定碼（rc_look；room.js 只送有變的欄位，所以名字與外觀只在加入時（快照）與改變時送）
      style：單手劍款式（獨立於 k，缺值視為原劍）
+     tt：稱號 id 或 null。
      cosmetics：頭、背、腰三個位元，缺值視為空。
      cloak：披肩 id（'cloak_wolf' 或空字串，12-17 起）
      s：[X, Y, 高度, 朝向(弧度，就是 hero.rotation.y), 動作片段名, 片段時間, 播放倍率, 只播一次(0/1), 重播序號, 拔劍進度（千分比，收劍為負）]
@@ -22,6 +23,7 @@ import { chatOutbox, receiveChat } from './chat.mjs';
 import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
 import { createWear } from '../dev/game/cosmetic_wear.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
+import { titleId, titleNode } from '../dev/game/titles.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
@@ -371,7 +373,9 @@ async function netInit() {
 let idT = 0;
 const myCosmetics = () => appearance(window.__inv?.INV?.P.cosmetics);
 addEventListener('rc:cosmetics', () => room?.presence({ cosmetics: myCosmetics() }));
-function idSync(force) { if (!room) return; const n = myName(), k = myLook(); room.presence({ g: GAME, n, k, cosmetics: myCosmetics(), style: window.__inv?.INV?.P.style || 'plain', cloak: window.__inv?.INV?.P.cloak || '', lv: myLv() }); }
+function idSync(force) { if (!room) return; const n = myName(), k = myLook(); room.presence({ g: GAME, n, k, cosmetics: myCosmetics(), style: window.__inv?.INV?.P.style || 'plain', cloak: window.__inv?.INV?.P.cloak || '', lv: myLv(), tt: window.__rcTitleOn || null }); }
+addEventListener('rc:title', () => room?.presence({ tt: window.__rcTitleOn || null }));
+addEventListener('rc:title-save', () => saver.request('title'));
 /* 12-17 製作人：隊伍介面要秀隊友等級 → 等級放進 presence，升級時立即送一次 */
 function myLv() { try { return window.__grow?.get().lv || 1 } catch (e) { return 1 } }
 addEventListener('rc:grow', e => { if (room && e.detail?.why === 'level') room.presence({ lv: myLv() }); });
@@ -613,7 +617,16 @@ function onPeers(list) {
     n++; seen.add(p.peer);
     let r = remotes.get(p.peer); if (!r) { r = addRemote(p.peer); r.sayN = 0; remotes.set(p.peer, r); RL.push(r); }
     r.seenAt = performance.now();
-    if (pr.n !== r.name) { r.name = String(pr.n || '旅人').slice(0, 16); if (r.lab) r.lab.d.textContent = r.name; }
+    // 名字和稱號分開更新，避免改名時刪除稱號或重啟動畫。
+    const name = typeof pr.n === 'string' && pr.n ? pr.n.slice(0, 16) : '旅人';
+    if (name !== r.name) { r.name = name; r.nameText.data = name; }
+    const tt = titleId(pr.tt);
+    if (tt !== r.tt) {
+      r.tt = tt;
+      r.title?.remove();
+      r.title = titleNode(tt);
+      if (r.title) r.lab.d.prepend(r.title);
+    }
     if ((pr.k || '') !== r.look) { r.look = pr.k || ''; r.err = ''; r.gen++; r.retry = 0; }
     // 款式獨立於創角碼，換劍時不重建角色。未知款式也不擴充材質快取。
     const style = swordStyle(pr.style);
@@ -639,6 +652,7 @@ function addRemote(peer) {
     aq: { blade: new Int16Array(AQ), n: new Array(AQ).fill(''), t: new Float64Array(AQ), ts: new Float64Array(AQ), once: new Uint8Array(AQ), rs: new Int32Array(AQ), at: new Float64Array(AQ), h: 0, cnt: 0, ln: '', lrs: -1, lts: 1, lt: 0 }, skip: 0, acc: 0, size: 0, retry: 0, hiddenAt: 0, lab: null, vis: true };
   H.scene.add(r.g);
   H.addLabel(0, 0, '旅人', 'pl', '#7fd4ff', 80, { abs: 0 }); r.lab = H.LB[H.LB.length - 1]; r.lab.d.classList.add('mpName');
+  r.nameText = document.createTextNode('旅人'); r.lab.d.replaceChildren(r.nameText); r.tt = null;
   return r;
 }
 function removeRemote(r) {
@@ -1003,6 +1017,11 @@ function tick(dt) {
     if (vis !== r.vis) {
       if (vis && r.cc?.hairObj?.userData.f1) { window.F1.resetSim(r.cc.hairObj); r.skip = 6; }
       r.vis = vis; r.g.visible = vis; r.hiddenAt = now;
+    }
+    // 沿用角色近景距離，遠處保留稱號文字與顏色。邊界保留 3 m 避免反覆啟停。
+    if (r.title) {
+      const far = d >= (r.titleFar ? NEAR - 3 : NEAR);
+      if (r.titleFar !== far) { r.titleFar = far; r.lab.d.classList.toggle('stillTitle', far); }
     }
     if (r.lab) { r.lab.X = r.x; r.lab.Y = r.y; r.lab.y = r.h + (r.root ? 1.88 : 2.0); } // 12-17 製作人：名字離頭太遠，跟本機主角一樣貼近頭頂
     if (!vis) {

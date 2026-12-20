@@ -69,7 +69,10 @@ window.__heal=(frac,dur,brk,use,done)=>{if(CB.dead)return false;
 const SPELLS_ID=new Set(['fire','missile','nova']);   // 地圖物種 → 遊戲 MON 種類、是否菁英
 // 存好後發 rc:grow（mp/save.js 依原因分級上傳雲端：level 立即、alloc 合併 1 秒內、exp／kill／death 合併 2～3 秒內）
 function growSave(w){if(window.RCMP?.writable===false)return;try{localStorage.setItem('rc_grow',JSON.stringify({lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb}))}catch(e){}try{window.dispatchEvent(new CustomEvent('rc:grow',{detail:{why:w||'exp',lv:GROW.lv}}))}catch(e){}}
-function growApply(){const C=GROW.core;if(!C)return;const d=C.derive(GROW.st,GROW.lv);const k=CB.hp/(D.maxHp||1);
+// 加成只進入運算與預覽，不寫回基礎配點。
+let wearBonus={end:0,luk:0,acc:0};
+function growStats(){return GROW.core?GROW.core.effective(GROW.st,wearBonus):{...GROW.st}}
+function growApply(){const C=GROW.core;if(!C)return;const d=C.derive(growStats(),GROW.lv);const k=CB.hp/(D.maxHp||1);
  D.maxHp=d.maxHp;D.maxSt=d.maxSt;D.maxMp=d.maxMp;D.crit=d.crit;D.cooldownCut=d.cooldownCut;D.dmgMul=d.dmgMul;D.defMul=d.defMul;D.spellMul=d.spellMul;D.throwMul=d.throwMul;D.speedMul=d.speedMul;D.atkSpeed=d.atkSpeed;D.stCost=d.stCost;D.miss=d.miss;D.castMul=d.castMul;CB.hp=Math.min(D.maxHp,Math.max(1,k*D.maxHp));CB.mp=Math.min(CB.mp,D.maxMp);growHud()}
 /* 12-16 製作人：升等經驗需求與怪物數值調成 1.5～2 倍 → 試玩版取 1.75 倍（本體 core.js 不動，地圖這邊乘） */
 /* 12-18 製作人：升級所需經驗再 ×1.5 → 1.75×1.5＝2.625；擊殺經驗 ×1.25（DEMO_KILL_K，同隊分享也一樣） */
@@ -100,7 +103,7 @@ function growAlloc(k,n){if(!(k in GROW.st)||n<1||n>GROW.pts)return false;GROW.st
 import('./dev/game/act_stats.mjs').then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();try{skPageSet(CB.skPage||0)}catch(e){}setTimeout(firstSkillHint,9000);   /* 12-16 讀檔後依等級重畫技能列的鎖 */   /* 12-15 T47：Google 登入回跳時先等帳號就緒（雲端進度讀回）再載入成長，避免讀到舊訪客的 rc_grow */
 CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt}).catch(e=>console.log('core.js 載入失敗，成長系統停用',e&&e.message));
 // 給任務系統、介面用（任務給經驗：__grow.exp(n)）
-window.__grow={get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},pts:GROW.pts,derived:GROW.core?GROW.core.derive(GROW.st,GROW.lv):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
+window.__grow={get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},effective:growStats(),cosmeticBonus:{...wearBonus},pts:GROW.pts,derived:GROW.core?GROW.core.derive(growStats(),GROW.lv):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
 // 片段裡「劍經過正前方」的秒數（遊戲把它對到招式的 hit）
 const HCLIP={'1H_Melee_Attack_Slice_Diagonal':.175,'1H_Melee_Attack_Slice_Horizontal':.172,'1H_Melee_Attack_Chop':.235,'1H_Melee_Attack_Stab':.215,'Unarmed_Melee_Attack_Kick':.42};
 let heroHandSword=null;const val=(v,k)=>Array.isArray(v)?v[0]+(v[1]-v[0])*k:v;
@@ -2505,7 +2508,7 @@ function stepPillars(dt){for(let i=PILLARS.length-1;i>=0;i--){const q=PILLARS[i]
 function stepSpears(dt){stepPillars(dt);for(let i=SPEARS.length-1;i>=0;i--){const s=SPEARS[i];s.t+=dt;const u=s.t/s.L;if(u>=1){scene.remove(s.m);s.m.material.dispose();SPEARS.splice(i,1);continue}
  s.m.scale.set(1+u*.6,1+u*.6,s.len*Math.min(1,u*4));s.m.material.opacity=(1-u)*.75;s.m.rotation.z+=dt*(s.T>=2?18:0)}}
 // 技能命中（遊戲 hitMon 的 skill 版：strong＝能打斷預備）
-function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||Math.random()<(D.crit+GEAR.crit)*(o.crit2?2:1);const mk=GROW.core?GROW.core.skillPower(o.kind||CB.cast?.id,D,GROW.st.end):(D.dmgMul||1);const d=Math.max(1,Math.round(dmg*mk*GEAR.dmg*growLvDeal(c)*mobDef(c)*(crit?1.6:1)*(counter?PERFECT.mul:1)*(CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1)));
+function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||Math.random()<(D.crit+GEAR.crit)*(o.crit2?2:1);const mk=GROW.core?GROW.core.skillPower(o.kind||CB.cast?.id,D,(GROW.st.end+wearBonus.end)):(D.dmgMul||1);const d=Math.max(1,Math.round(dmg*mk*GEAR.dmg*growLvDeal(c)*mobDef(c)*(crit?1.6:1)*(counter?PERFECT.mul:1)*(CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1)));
  const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
  const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound);
@@ -2780,7 +2783,7 @@ let VORB=null;import('./dev/game/vital_orb.mjs').then(m=>{const o=hud.querySelec
 // 12-15 能力值面板（C、rc:open-char 事件或點經驗條）：版面照本體萬獸原野的角色視窗（可分配點數、六項能力列、重設／確認配點、戰鬥數值兩欄），外框用羊皮紙主題。
 // 製作人 22:04：先分配、再確認。＋／－只改暫存 chPend（－只能退回這次暫存的點數），能力與戰鬥數值即時預覽「原值 → 新值」；按「確認配點」才寫進 GROW 並存檔（growSave('alloc') → rc:grow）。
 // 有暫存沒確認就關閉：先問「要放棄嗎？」。面板開著時同背包一樣暫停遊戲按鍵（RC_MODAL）。
-const chP=document.createElement('div');chP.id='chPanel';chP.hidden=true;chP.setAttribute('role','dialog');document.body.appendChild(chP);
+const chP=document.createElement('div');chP.id='chPanel';chP.hidden=true;chP.setAttribute('role','dialog');chP.setAttribute('aria-label','角色');document.body.appendChild(chP);
 const chPend={str:0,agi:0,acc:0,int:0,luk:0,end:0};let chAsk=false,chT=-1e9;
 function chSum(){let n=0;for(const k in chPend)n+=chPend[k];return n}
 function chClear(){for(const k in chPend)chPend[k]=0;chAsk=false}
@@ -2802,7 +2805,7 @@ function chPreview(C,before,after,st){
  for(const k of GROW.sk){
   if(!Object.hasOwn(SK,k))continue;
   const S=tiered(SK[k],tierOf(k));
-  const a=C.expected(k,S,before,GROW.st.end,GEAR),b=C.expected(k,S,after,st.end,GEAR);
+  const a=C.expected(k,S,before,(GROW.st.end+wearBonus.end),GEAR),b=C.expected(k,S,after,st.end,GEAR);
   const cd=chChange(C.cooldown(S,before.cooldownCut),C.cooldown(S,after.cooldownCut),chNum,-1);
   html+='<div><dt>'+S.name+'</dt><dd>'+(a===null?'':(S.heal?'回復 ':'')+chChange(a,b))+'</dd><small>冷卻 '+cd+' 秒</small></div>'
  }
@@ -2815,32 +2818,44 @@ const CH_D=[['生命上限',d=>d.maxHp,v=>v,1],['體力上限',d=>d.maxSt,v=>v,1
  ['移動速度',d=>d.speedMul,chPct,1],['基礎暴擊率',d=>d.crit,chPct,1],['普攻失手率',d=>d.miss,chPct,-1],['體力消耗',d=>d.stCost,chPct,-1],['受到的傷害',d=>d.defMul,chPct,-1],['掉寶與金幣',d=>d.luck,chPct,1]];
 // 支撐不足的副作用：試玩版沒有接上的（命中不足→射箭與投擲出手變慢，地圖沒有 aimMul）就只寫支撐關係、不標紅
 const CH_NOSIDE={acc:1};
-function chRender(){const g=window.__grow.get(),C=GROW.core,S=C&&C.STATS;
+let chTab='stats',titleRenderer=null,chCleanup=null;
+function chDispose(){const fn=chCleanup;chCleanup=null;if(typeof fn==='function')fn()}
+function registerCharTab(key,render){
+ if(key!=='title'||typeof render!=='function')return false;
+ titleRenderer=render;if(!chP.hidden&&chTab===key)chRender();return true
+}
+function chRender(){chDispose();chP.dataset.page=chTab;const g=window.__grow.get(),C=GROW.core,S=C&&C.STATS;
  if(!S){chP.innerHTML='<div class="ct"><b>能力值</b><button data-x title="關閉（Esc）">✕</button></div><p>能力值載入中……</p>';return}
  if(chSum()>g.pts)chClear();   // 點數被讀檔改少時，暫存作廢（不會扣超過）
- const keys=C.STAT_KEYS||Object.keys(S),st2={};for(const k of keys)st2[k]=GROW.st[k]+chPend[k];
- const D1=C.derive(GROW.st,GROW.lv),D2=C.derive(st2,GROW.lv),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0;
- let h=`<div class="ct"><b>${chEsc(localStorage.getItem('rc_name')||'旅人')}</b><span>Lv.${g.lv}</span><small class="cx">${g.lv>=C.LV_CAP?'已達第一層的上限':`經驗 ${g.exp} / ${g.need}`}</small><button data-x title="關閉（Esc）">✕</button></div>`+
-  `<div class="cp"><span>可分配點數</span><b>${left}</b></div><div class="crs">`;
+ const keys=C.STAT_KEYS||Object.keys(S),st2={};for(const k of keys)st2[k]=g.effective[k]+chPend[k];
+ const D1=C.derive(growStats(),GROW.lv),D2=C.derive(st2,GROW.lv),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0;
+ const header=`<div class="ct"><b>${chEsc(localStorage.getItem('rc_name')||'旅人')}</b><span>Lv.${g.lv}</span><small class="cx">${g.lv>=C.LV_CAP?'已達第一層的上限':`經驗 ${g.exp} / ${g.need}`}</small><button data-x title="關閉（Esc）">✕</button></div>`+C.tabBar(chTab);
+ let h=header+`<div class="cp"><span>可分配點數</span><b>${left}</b></div><div class="crs">`;
  for(const k of keys){const s=S[k],sup=S[s.sup].name,v=st2[k],bad=!CH_NOSIDE[k]&&D2.deficit[k]>0;
   const effect=k==='int'?'冷卻每點 −1%，上限 30%':k==='luk'?'暴擊每點 +0.4%，上限 +15%':s.eff;
   const side=k==='luk'?'只有掉落受限，最多算智力的兩倍':s.side;
   const note=CH_NOSIDE[k]?'每點增加 0.5% 暴擊率，也能支撐敏捷。':sup+'支撐缺口 '+chChange(D1.deficit[k],D2.deficit[k],chNum,-1)+'　'+(bad?'':'不足時，')+side;
-  h+=`<div class="cr"><span class="nm">${s.name}</span><span class="val">${chPend[k]?`${GROW.st[k]} → <i>${v}</i>`:v}</span><span class="eff">${effect}</span>`+
+  h+=`<div class="cr"><span class="nm">${s.name}</span><span class="val">${chPend[k]?`${g.effective[k]} → <i>${v}</i>`:v}</span><span class="eff">${effect}</span>`+
    `<span class="btns"><button data-k="${k}" data-d="-1" ${chPend[k]?'':'disabled'} aria-label="減少${s.name}" title="退回暫存的${s.name}（按住 Shift 點擊可調整 5 點）">－</button><button data-k="${k}" data-d="1" ${left>0?'':'disabled'} aria-label="增加${s.name}" title="增加${s.name}（按住 Shift 點擊可調整 5 點）">＋</button></span>`+
-   `<small class="note${bad?' bad':''}">${note}</small></div>`}
+   `<small class="note${bad?' bad':''}">${wearBonus[k]?'<b class="wearBonus">外觀 +'+wearBonus[k]+'</b>　':''}${note}</small></div>`}
  h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3>戰鬥數值</h3><h3 class="ph">配點預覽</h3><dl class="cd">`;
  for(const [n,f,fmt,dir] of CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
  h+='</dl>'+chPreview(C,D1,D2,st2)+
   '<div class="rules">支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。</div>';
+ if(chTab!=='stats')h=header+'<section class="charContent">'+(chTab==='cosmetic'?C.wardrobe(window.__inv?.INV):titleRenderer?'':'<p>稱號尚未開放。</p>')+'</section>';
  if(chAsk)h+='<div class="cask"><div><p>有尚未確認的配點，要放棄嗎？</p><button data-giveup>放棄</button><button class="go" data-back>返回</button></div></div>';
- chP.innerHTML=h;chP.scrollTop=top;chP.querySelector('.skills').scrollTop=skillTop;if(chAsk)chP.querySelector('[data-back]').focus()}
-function chOpen(){if(!chP.hidden)return true;
+ chP.innerHTML=h;chP.scrollTop=top;const skills=chP.querySelector('.skills');if(skills)skills.scrollTop=skillTop;
+ if(chTab==='title'&&titleRenderer)chCleanup=titleRenderer(chP.querySelector('.charContent'));
+ if(chAsk)chP.querySelector('[data-back]').focus()}
+function chOpen(tab){
+ const valid=['stats','title','cosmetic'].includes(tab);
+ if(!chP.hidden){if(valid&&!chAsk&&chTab!==tab){chTab=tab;chRender();chP.scrollTop=0}return true}
+ chTab=valid?tab:'stats';
  if(window.RC_MODAL){const sh=window.__inv&&window.__inv.SHOP;if(sh&&sh.isOpen())sh.close();if(window.RC_MODAL)return false}   // 背包／裝備開著就換成能力值；任務對話、創角中不開
  chClear();chP.hidden=false;panelSound(true);window.RC_MODAL=window.RC_SAFE=true;if(gameInput)gameInput.reset();chRender();return true}
 // force＝不問直接放棄暫存；later＝用按鍵關的，等這個按鍵事件跑完才放開遊戲輸入。回傳 false＝有暫存，已跳出詢問
 function chClose(force,later){if(chP.hidden)return true;if(!force&&chSum()>0){chAsk=true;chRender();return false}
- chClear();chP.hidden=true;panelSound(false);const off=()=>{
+ chDispose();chClear();chP.hidden=true;panelSound(false);const off=()=>{
   if(!chP.hidden)return;
   window.RC_MODAL=window.RC_SAFE=false;
   // 鍵盤關窗時 hidden 的觀察器先於計時器執行，解除輸入封鎖後再同步 T66 游標。
@@ -2852,6 +2867,14 @@ function chToggle(){const t=performance.now();if(t-chT<150)return;chT=t;if(chP.h
 function chCommit(){const n=chSum();if(!n||!GROW.core||n>GROW.pts){chClear();chRender();return}
  for(const k in chPend)if(chPend[k]>0&&k in GROW.st)GROW.st[k]+=chPend[k];GROW.pts-=n;chClear();growApply();growSave('alloc');toast('配點完成');sfx('ding',.6);chRender()}
 chP.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+ if(b.closest('.charContent')&&chTab==='title')return;
+ if(b.dataset.page){chOpen(b.dataset.page);chP.querySelector('.charTabs [aria-pressed=true]')?.focus();return}
+ if(b.dataset.wear){
+  if(CB.dead||!window.__inv?.INV.toggleCosmetic(b.dataset.wear)){
+   chP.querySelector('[role=status]').textContent=window.RCMP?.writable===false?'唯讀狀態無法更換外觀。':'請在脫離戰鬥且站穩後更換外觀。';return
+  }
+  chRender();chP.querySelector('[data-wear="'+b.dataset.wear+'"]').focus();return
+ }
  if(b.hasAttribute('data-x'))return void chClose();
  if(b.hasAttribute('data-giveup'))return void chClose(true);
  if(b.hasAttribute('data-back')){chAsk=false;return chRender()}
@@ -2865,7 +2888,7 @@ addEventListener('keydown',e=>{if(chP.hidden||e.repeat)return;const c=e.code;
  e.preventDefault();e.stopImmediatePropagation();
  if(c==='Escape'&&chAsk){chAsk=false;chRender();return}
  const t=performance.now();if(t-chT<150)return;chT=t;chClose(false,true)},true);
-window.__ui=Object.assign(window.__ui||{},{char:chToggle,charOpen:chOpen,charClose:f=>chClose(!!f),charOn:()=>!chP.hidden});
+window.__ui=Object.assign(window.__ui||{},{char:chToggle,charOpen:chOpen,registerCharTab,charClose:f=>chClose(!!f),charOn:()=>!chP.hidden});
 addEventListener('rc:open-char',e=>{e.preventDefault();chToggle()});
 hud.querySelector('.xp').addEventListener('pointerdown',e=>{e.stopPropagation();chToggle()});
 addEventListener('rc:level',()=>{if(!chP.hidden)chRender()});

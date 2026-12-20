@@ -39,7 +39,7 @@ export const sellable = (P) => Object.keys(P.inv).filter((id) => ITEMS[id] && IT
 
 const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d)
 
-export function createInventory({ store = globalThis.localStorage, key = KEY, now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onCosmetics = () => {}, onStyle = () => {}, sfx = () => {} } = {}) {
+export function createInventory({ store = globalThis.localStorage, key = KEY, now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onCosmetics = () => {}, canWear = () => true, onStyle = () => {}, sfx = () => {} } = {}) {
   const P = { gold: 0, inv: {}, wps: {}, td: 0, cloak: '', lastDeath: 0, bag: null, potCd: 0, qCd: 0 }
   const subs = new Set()
   const msgs = [] // 最近的訊息（toast／loot），介面拿去顯示
@@ -151,7 +151,7 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
     gear: G,
     toggleCosmetic(slot) {
       const p = pieces.find(item => item.slot === slot)
-      if (!p || inCombat() || globalThis.RCMP?.writable === false) return false
+      if (!p || !canWear() || inCombat() || globalThis.RCMP?.writable === false) return false
       P.cosmetics[slot] = P.cosmetics[slot] ? '' : p.id
       changed()
       onCosmetics(P.cosmetics)

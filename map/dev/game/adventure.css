@@ -1112,3 +1112,39 @@ body[data-ui] #chPanel .wearRow button { padding:8px 14px; font-size:15px }
   #chPanel .wearRow button { grid-column:3 }
   #chPanel .wearRow svg { width:38px }
 }
+
+/* 頭上名牌保留流光，面板用靜態字。以裁切亮字層取代漸層重繪，移除連續變化的多層濾鏡。 */
+.rcTitle { font:700 16px/1.35 var(--pm-serif,serif); white-space:nowrap; color:#f4efe2 }
+#chPanel .rcTitleList .rcTitle.t-rare,.rcTitle.t-rare { color:#bddaff }
+#chPanel .rcTitleList .rcTitle.t-unique,.rcTitle.t-unique { color:#ffda83 }
+:is(#heroTag,.mpName) .rcTitle {
+  position:absolute; left:50%; bottom:calc(100% + 4px); transform:translateX(-50%);
+  text-align:center; pointer-events:none; padding:0 5px; border-radius:5px;
+  background-color:#0c1521d9; text-shadow:0 1px 2px #000;
+}
+@keyframes rcTtFlow {
+  0% { clip-path:inset(0 100% 0 0) }
+  15% { clip-path:inset(0 66% 0 0) }
+  45% { clip-path:inset(0 0 0 66%) }
+  60%,100% { clip-path:inset(0 0 0 100%) }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  @supports (clip-path:inset(0)) {
+    .rcTitle .glint::after {
+      content:attr(data-glint); position:absolute; inset:0; color:white; text-shadow:0 0 4px currentColor;
+      animation:rcTtFlow 3.2s linear infinite;
+    }
+    .rcTitle.t-unique .glint::after { animation-duration:2.6s }
+  }
+}
+#chPanel .rcTitleList .row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 0; border-bottom:1px solid var(--rim) }
+#chPanel .rcTitleList small { display:block; margin-top:4px; font-size:14px; line-height:1.5 }
+#chPanel .rcTitleList .tier { display:inline-block; font-size:12px; padding:1px 7px; border-radius:12px; border:1px solid var(--rim) }
+#chPanel .rcTitleList button { flex:none; min-width:76px; min-height:40px }
+body[data-ui] #chPanel .rcTitleList button:disabled { opacity:1; color:var(--ui-dim) !important }
+body[data-ui] #chPanel .rcTitleList button[aria-pressed=true] { color:var(--ui-accent) !important; border-color:currentColor !important }
+#chPanel .rcTitleList .demo { color:var(--ui-accent); margin:6px 0 }
+#chPanel .rcTitleList p:empty { display:none }
+#chPanel :is(.charTabs,.charContent) button:focus-visible { outline:2px solid var(--ui-accent); outline-offset:-3px }
+
+.mpName.stillTitle .rcTitle .glint { display:none }

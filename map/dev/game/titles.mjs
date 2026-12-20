@@ -1,0 +1,108 @@
+// 12-21 製作人：稱號系統。人物頭上顯示《稱號》流光字，角色面板有「稱號」可以換。
+// 試玩版先做介面與示範：網址加 ?title=demo 會拿到全部示範稱號（不存檔）。
+// 隱藏任務做好後由任務呼叫 grant(id) 發放；名額判定在伺服器（Supabase），這裡只管顯示與裝備。
+
+export const TITLES = {
+  lamp1: { name: '點燈人', tier: 'normal', how: '完成第一幕，點亮遠岸的第一盞燈' },
+  lynx: { name: '夜鉤猞獵人', tier: 'normal', how: '擊倒夜鉤猞' },
+  ferry: { name: '末班同行者', tier: 'rare', how: '隱藏任務〈最後一班渡船〉（每條 5 人）' },
+  eighth: { name: '看見第八盞的人', tier: 'rare', how: '隱藏任務〈第八盞燈〉（每條 5 人）' },
+  letter: { name: '回信的人', tier: 'unique', how: '隱藏任務〈舊郵筒裡的第二封信〉（全服 1 人）' },
+}
+export const TIER_TEXT = { normal: '一般', rare: '稀有', unique: '全服唯一' }
+
+export function titleId(value) {
+  return typeof value === 'string' && Object.hasOwn(TITLES, value) ? value : null
+}
+
+export function createTitles({key, storage = globalThis.localStorage, demo = false, writable = () => true,
+  onEquip = () => {}, onSave = () => {}} = {}) {
+  const own = new Set(), listeners = new Set()
+  let on = null
+  try {
+    const data = JSON.parse(storage?.getItem(key) || 'null')
+    if (Array.isArray(data?.own)) {
+      for (const id of data.own) if (titleId(id)) own.add(id)
+      if (own.has(data.on)) on = data.on
+    }
+  } catch {}
+  if (demo) for (const id of Object.keys(TITLES)) own.add(id)
+
+  // 先寫成功才更新本機名牌和 presence，避免唯讀分頁或空間不足造成假成功。
+  function save(next, ids) {
+    if (!writable()) return false
+    if (demo) return true
+    if (!storage || !key) return false
+    try { storage.setItem(key, JSON.stringify({own:ids, on:next})) }
+    catch { return false }
+    onSave()
+    return true
+  }
+  return {
+    list: () => Object.entries(TITLES).map(([id,t]) => ({
+      id, ...t, tierText:TIER_TEXT[t.tier], own:own.has(id), on:on===id
+    })),
+    equipped: () => on,
+    has: id => own.has(id),
+    subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
+    grant(id) {
+      if (!titleId(id) || own.has(id) || !save(on, [...own,id])) return false
+      own.add(id)
+      for (const fn of listeners) fn()
+      return true
+    },
+    equip(id) {
+      if (id !== null && !own.has(id)) return false
+      if (id === on) return true
+      if (!save(id, [...own])) return false
+      on = id
+      onEquip(id)
+      for (const fn of listeners) fn()
+      return true
+    },
+  }
+}
+
+export function titleNode(id, doc = globalThis.document) {
+  if (!titleId(id) || !doc) return null
+  const el = doc.createElement('span')
+  el.className = 'rcTitle t-' + TITLES[id].tier
+  el.textContent = '《' + TITLES[id].name + '》'
+  if (TITLES[id].tier !== 'normal') {
+    // 亮字層不重複朗讀，不影響名牌的 textContent。
+    const shine = doc.createElement('span')
+    shine.className = 'glint'
+    shine.dataset.glint = el.textContent
+    shine.setAttribute('aria-hidden','true')
+    el.appendChild(shine)
+  }
+  return el
+}
+
+// 固定按鈕節點，切換後保留鍵盤焦點。關閉或離開分頁時取消訂閱。
+export function renderTitles(el, titles, {demo = false} = {}) {
+  el.classList.add('rcTitleList')
+  const options = [{id:'', name:'不顯示稱號', how:'頭上只顯示名字。'}, ...titles.list()]
+  el.innerHTML = (demo ? '<p class="demo">示範模式只在本機預覽，選擇不會存檔或公開。</p>' : '') +
+    options.map(t => `<div class="row"><div class="tx">${t.id ?
+      `<span class="rcTitle t-${t.tier}">《${t.name}》</span> <span class="tier t-${t.tier}">${t.tierText}</span>` :
+      '<b>不顯示稱號</b>'}<small>${t.how}</small></div>
+      <button data-eq="${t.id}" aria-label="選用「${t.name}」"></button></div>`).join('') +
+    '<p role="status"></p>'
+  const status = el.querySelector('[role=status]')
+  const buttons = el.querySelectorAll('[data-eq]')
+  function update() {
+    for (const b of buttons) {
+      const id = b.dataset.eq || null, active = id === titles.equipped()
+      b.disabled = !!id && !titles.has(id)
+      b.textContent = b.disabled ? '未取得' : active ? '使用中' : '選用'
+      b.setAttribute('aria-pressed', String(active))
+    }
+    status.textContent = demo ? '' : '選用的稱號會顯示在名字上方，其他玩家也看得到。'
+  }
+  for (const b of buttons) b.onclick = () => {
+    if (!titles.equip(b.dataset.eq || null)) status.textContent = '無法儲存稱號，請確認分頁可寫入且儲存空間足夠。'
+  }
+  update()
+  return titles.subscribe(update)
+}
