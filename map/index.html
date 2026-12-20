@@ -8204,7 +8204,7 @@ async function a2Npc(id){
  const[gl,cj]=await (A2NPC[id]||(A2NPC[id]=Promise.all([loadGLB('g/npc_'+id+'.json'),(NPCC||(NPCC=loadJSON('c/npc_all.json'))).then(a=>a[id])])));
  const root=THREE.SkeletonUtils.clone(gl.scene);
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false;for(const m of[].concat(o.material))for(const t of[m.map,m.emissiveMap])if(t&&t.encoding!==THREE.LinearEncoding){t.encoding=THREE.LinearEncoding;t.needsUpdate=true;m.needsUpdate=true}}if(o.isSkinnedMesh&&o.name==='Mesh_0_far')o.visible=false});
- skipBareBones(root);root.position.set(0,0,0);root.rotation.set(0,0,0);
+ skipBareBones(root);   /* 保留模型根節點本身的位移與旋轉（城裡 NPC 也是原樣掛上），只換外層位置 */
  const g=new THREE.Group(),tilt=new THREE.Group();tilt.add(root);g.add(tilt);
  const mx=new THREE.AnimationMixer(root);mx.clipAction(THREE.AnimationClip.parse(cj.Idle)).play();mx.update(Math.random()*3);
  return{g,tilt,mx}}
@@ -8225,11 +8225,9 @@ let A2L7=undefined;
 function a2Lamp7(){if(A2L7!==undefined)return A2L7;if(!ACT1.lamps.length)return null;const x=A2E[0]-600,z=550-A2E[1];
  const i=ACT1.lamps.findIndex(L=>{const p=L.ok.root.getWorldPosition(new THREE.Vector3());return Math.abs(p.x-x)<1.5&&Math.abs(p.z-z)<1.5});return A2L7=i}
 async function a2PillarMake(){const g=new THREE.Group();g.position.copy(E(A2E[0],A2E[1],gridH(A2E[0],A2E[1])));
- // 優先複製地圖上已擺好的第七盞（同一份 LP1、同尺寸與遠近分級，不必再下載）；還沒擺好才另外載入 LP1 並縮放到 8 m
- const i=a2Lamp7(),L=i!==null&&i>=0?ACT1.lamps[i]:null;
- if(L){const src=L.ok.root;src.updateWorldMatrix(true,true);const root=src.clone(true);root.visible=true;
-  root.position.copy(src.getWorldPosition(new THREE.Vector3())).sub(g.position);root.quaternion.copy(src.getWorldQuaternion(new THREE.Quaternion()));root.scale.copy(src.getWorldScale(new THREE.Vector3()));g.add(root)}
- else{const gl=await loadGLB('m/LP1.json');const root=gl.scene.clone(true);root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
+ // 第七盞 LP1 另外載入一份縮放到 8 m（地圖上的燈是分級串流的空殼群組，直接複製可能是空的）
+ let ok=false;
+ if(!ok){const gl=await loadGLB('m/LP1.json');const root=gl.scene.clone(true);root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});
   const bb=new THREE.Box3().setFromObject(root),sz=bb.getSize(new THREE.Vector3()),k=8/sz.y;root.scale.setScalar(k);root.position.y=-bb.min.y*k;g.add(root)}
  const rg=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]);const rope=new THREE.Line(rg,new THREE.LineBasicMaterial({color:0x8a6a3c}));rope.visible=false;scene.add(rope);A2P.rope=rope;
  g.visible=false;scene.add(g);A2P.g=g;return g}
