@@ -388,7 +388,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       refresh()
       H.pulse()
     } else if (id === 'climb') {
-      await fade(() => ctx.teleport(565, 255))
+      await fade(() => ctx.teleport(564.4, 255.5))
       H.pulse()
     } else if (id === 'eighthLight') {
       ctx.cine(625, -60, 8, 9)
@@ -440,7 +440,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         lampFlash(true)
         ctx.audio('lampFlash', 0.8)
       }
-      if (r.climb) return say('鐘樓', ['你踩著繩梯又爬上了鐘樓頂。'], { done: () => fade(() => ctx.teleport(565, 255)) })
+      if (r.climb) return say('鐘樓', ['你踩著繩梯又爬上了鐘樓頂。'], { done: () => fade(() => ctx.teleport(564.4, 255.5)) })
       if (r.roll) return setTimeout(() => roll(r.roll, r.path), 3200)
       if (r.lines?.length) setTimeout(() => say('鐘樓下的潮燈', r.lines), r.flash ? 3200 : 0)
       return
@@ -567,6 +567,13 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     full(q, on = true) {
       if (!demo) return false
       D.full[q] = on
+      return true
+    },
+    // 示範：直接顯示「名額滿了之後的痕跡」（完成者名字用示範名字）
+    async trace(q) {
+      if (!demo) return false
+      H.rolled(q, await roller.demoFull(q))
+      refresh()
       return true
     },
     caption(title, sub = '', ms = 4200) {
