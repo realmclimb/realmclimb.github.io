@@ -31,6 +31,11 @@ export async function mountSideGame(ctx) {
     // 交件入帳：扣交貨＋發金幣與保底素材，一次寫入背包（Astra 複審 #318）
     pay: (p) => ctx.inv()?.trade?.({ remove: p.remove, gold: p.gold, items: p.items, receipt: p.id }) ?? { ok: false },
   })
+  const cloud = (why) => {
+    try {
+      globalThis.__save?.now?.(why)
+    } catch (e) {}
+  }
   function grant(xp, gold, items, label) {
     if (xp > 0) ctx.exp(xp)
     const inv = ctx.inv()
