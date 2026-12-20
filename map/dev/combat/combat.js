@@ -52,7 +52,7 @@ const AI={cd:[.35,.5],far:8,rush:1.3,big:.22,packGap:.5};
 const D={maxHp:100,maxSt:100,maxMp:50,crit:.05};
 // 12-15 試玩版成長：等級、經驗、能力點數、倒下扣經驗、打怪經驗全部照遊戲本體 js/core.js（expNeed、derive、monStats、deathExp、LV_CAP），
 //   升級 +10 能力點數（同 game.js），D 的生命／體力／魔力上限、傷害倍率、防禦倍率由 derive 算。存在 localStorage rc_grow（多人存檔會一起存）
-const GROW={lv:1,exp:0,st:{str:5,agi:5,acc:5,int:5,luk:5,end:5},pts:0,kc:{},core:null,home:[470,243],sk:[],orb:1};   /* 12-16 晚 製作人：技能用天賦球自己學 → sk＝已學會的技能、orb＝手上的天賦球（新角色先給 1 顆學第一招） */
+const GROW={lv:1,exp:0,st:{str:5,agi:5,acc:5,int:5,luk:5,end:5},pts:0,kc:{},core:null,home:[470,243],sk:[],orb:1,rcpt:[]};   /* rcpt：12-21 委託、支線的經驗入帳收據（最近 30 張） */   /* 12-16 晚 製作人：技能用天賦球自己學 → sk＝已學會的技能、orb＝手上的天賦球（新角色先給 1 顆學第一招） */
 const GMON={deer:['deer',0],wolf:['wolf',0],boar:['boar',0],lynx:['tiger',1]};
 // 12-15 裝備加成（照本體 game.js 的 M6：武器階級與獸飾、披肩，由 dev/game/inventory.mjs 照 js/arsenal.js 的 mods 算好寫進來）：dmg 造成的傷害倍率｜heavy 重擊倍率｜crit 暴擊率加值｜act 攻擊與閃避耗體力倍率｜dr 減傷
 const GEAR=window.RC_GEAR||(window.RC_GEAR={dmg:1,heavy:1,crit:0,act:1,dr:0});
@@ -68,17 +68,24 @@ window.__heal=(frac,dur,brk,use,done)=>{if(CB.dead)return false;
  DRINK.t=0;DRINK.u=use;DRINK.frac=frac;DRINK.dur=dur;DRINK.brk=!!brk;DRINK.done=done||null;CB.charge=null;CB.guard=false;CB.queued=null;return true};
 const SPELLS_ID=new Set(['fire','missile','nova']);   // 地圖物種 → 遊戲 MON 種類、是否菁英
 // 存好後發 rc:grow（mp/save.js 依原因分級上傳雲端：level 立即、alloc 合併 1 秒內、exp／kill／death 合併 2～3 秒內）
-function growSave(w){if(window.RCMP?.writable===false)return;try{localStorage.setItem('rc_grow',JSON.stringify({lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb}))}catch(e){}try{window.dispatchEvent(new CustomEvent('rc:grow',{detail:{why:w||'exp',lv:GROW.lv}}))}catch(e){}}
+/* 12-21 Astra 複審 #318 P1 一：存檔拆成「只寫 rc_grow」growWrite 與「通知雲端上傳」growEvent；growSave＝兩者依序（行為不變） */
+function growWrite(){if(window.RCMP?.writable===false)return false;try{localStorage.setItem('rc_grow',JSON.stringify({lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb,...(GROW.rcpt.length?{rcpt:GROW.rcpt}:{})}))}catch(e){return false}return true}
+function growEvent(w){try{window.dispatchEvent(new CustomEvent('rc:grow',{detail:{why:w||'exp',lv:GROW.lv}}))}catch(e){}}
+function growSave(w){if(!growWrite())return false;growEvent(w);return true}
 function growApply(){const C=GROW.core;if(!C)return;const d=C.derive(GROW.st,GROW.lv);const k=CB.hp/(D.maxHp||1);
  D.maxHp=d.maxHp;D.maxSt=d.maxSt;D.maxMp=d.maxMp;D.crit=d.crit;D.cooldownCut=d.cooldownCut;D.dmgMul=d.dmgMul;D.defMul=d.defMul;D.spellMul=d.spellMul;D.throwMul=d.throwMul;D.speedMul=d.speedMul;D.atkSpeed=d.atkSpeed;D.stCost=d.stCost;D.miss=d.miss;D.castMul=d.castMul;CB.hp=Math.min(D.maxHp,Math.max(1,k*D.maxHp));CB.mp=Math.min(CB.mp,D.maxMp);growHud()}
 /* 12-16 製作人：升等經驗需求與怪物數值調成 1.5～2 倍 → 試玩版取 1.75 倍（本體 core.js 不動，地圖這邊乘） */
 /* 12-18 製作人：升級所需經驗再 ×1.5 → 1.75×1.5＝2.625；擊殺經驗 ×1.25（DEMO_KILL_K，同隊分享也一樣） */
 const DEMO_EXP_K=2.625,DEMO_KILL_K=1.25,needOf=lv=>Math.round(GROW.core.expNeed(lv)*DEMO_EXP_K);
 function growNeed(){return GROW.core?needOf(GROW.lv):1}
-function growExp(n,why){const C=GROW.core;if(!C||!(n>0))return;if(GROW.lv>=C.LV_CAP)return;GROW.exp+=Math.round(n);let up=0;
- while(GROW.lv<C.LV_CAP&&GROW.exp>=needOf(GROW.lv)){GROW.exp-=needOf(GROW.lv);GROW.lv++;GROW.pts+=10;up++}
- if(up){growApply();CB.hp=D.maxHp;CB.st=D.maxSt;CB.mp=D.maxMp;rca('levelup',1)||sfx('perfect',.8);toast('升級！Lv.'+GROW.lv+'（能力點數 +'+(10*up)+'，'+(gameInput?.label('char')==='—'||'ontouchstart' in window?'點經驗條':('按 '+(gameInput?.label('char')||'Alt+S')))+' 分配）');window.dispatchEvent(new CustomEvent('rc:level',{detail:{lv:GROW.lv}}));GROW.orb+=up;orbToast(up,Date.now());skPageSet(CB.skPage||0)}
- dmgNum(headPos(2.4),(why==='share'?'隊友擊倒　':'')+'+'+Math.round(n)+' 經驗','heal');growSave(up?'level':'exp');growHud()}
+/* 12-21 Astra 複審 #318 P1 一：經驗拆兩段——growCalc 純計算（不改任何狀態）、growFx 套用效果（重算上限、回滿、音效、升級提示、rc:level、得球通知、技能列、飄字）。
+   一般經驗來源 growExp 照舊：算→改→效果→存；只有 growExpOnce 走「先算、先存、確認存成功才放效果與雲端上傳」 */
+function growCalc(n){const C=GROW.core;let lv=GROW.lv,exp=GROW.exp,pts=GROW.pts,up=0;const add=Math.round(n);if(!C||!(n>0)||lv>=C.LV_CAP)return null;exp+=add;
+ while(lv<C.LV_CAP&&exp>=needOf(lv)){exp-=needOf(lv);lv++;pts+=10;up++}return{lv,exp,pts,orb:GROW.orb+up,up,add}}
+function growFx(r,why){const up=r.up;
+ if(up){growApply();CB.hp=D.maxHp;CB.st=D.maxSt;CB.mp=D.maxMp;rca('levelup',1)||sfx('perfect',.8);toast('升級！Lv.'+GROW.lv+'（能力點數 +'+(10*up)+'，'+(gameInput?.label('char')==='—'||'ontouchstart' in window?'點經驗條':('按 '+(gameInput?.label('char')||'Alt+S')))+' 分配）');window.dispatchEvent(new CustomEvent('rc:level',{detail:{lv:GROW.lv}}));orbToast(up,Date.now());skPageSet(CB.skPage||0)}
+ dmgNum(headPos(2.4),(why==='share'?'隊友擊倒　':'')+'+'+r.add+' 經驗','heal')}
+function growExp(n,why){const r=growCalc(n);if(!r)return;GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb;growFx(r,why);growSave(r.up?'level':'exp');growHud()}
 // 12-18 T182 稽核：交回信時升級、天賦球、任務完成報酬三則同時跳出。天賦球提醒改成等任務完成提示、對話和排隊中的訊息都退下再出（最多等 20 秒）。
 function orbToast(up,t0){setTimeout(()=>{const busy=window.RC_MODAL||toastQ.length||document.querySelector('.rcq-toast:not([hidden])');if(busy&&Date.now()-t0<20000)return orbToast(up,t0);toast('獲得天賦球 ×'+up+'，'+skillOpenHint()+'學習技能')},1400)}
 function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y}}));if(!C)return;
@@ -95,12 +102,34 @@ function growLvDeal(c){const C=GROW.core;return C&&C.lvDeal?C.lvDeal((c.lv||1)-G
 function growLvHurt(c){const C=GROW.core;return C&&C.lvHurt&&c?C.lvHurt((c.lv||1)-GROW.lv):1}
 function growDeath(){const C=GROW.core;if(!C||GROW.lv>=C.LV_CAP)return 0;const l=Math.min(GROW.exp,C.deathExp(GROW.lv));GROW.exp-=l;growSave('death');growHud();return l}
 function growHud(){const e=document.getElementById('lv');if(e)e.textContent='Lv.'+GROW.lv;const v=document.getElementById('vLv');if(v)v.textContent=GROW.lv;const b=document.getElementById('xpI');if(b)b.style.width=(100*GROW.exp/growNeed()).toFixed(1)+'%';const t=document.getElementById('xpT');if(t)t.textContent='Lv.'+GROW.lv+'　'+GROW.exp+' / '+growNeed()}
-function growLoad(){try{const j=JSON.parse(localStorage.getItem('rc_grow')||'null');if(j&&j.st){GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}}}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
+function growLoad(){try{const j=JSON.parse(localStorage.getItem('rc_grow')||'null');if(j&&j.st){GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}GROW.rcpt=Array.isArray(j.rcpt)?j.rcpt.filter(r=>typeof r==='string').slice(-30):[];ledgerFix('xp',GROW.rcpt)}}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
 function growAlloc(k,n){if(!(k in GROW.st)||n<1||n>GROW.pts)return false;GROW.st[k]+=n;GROW.pts-=n;growApply();growSave('alloc');return true}
 import('./dev/game/act_stats.mjs').then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();try{skPageSet(CB.skPage||0)}catch(e){}setTimeout(firstSkillHint,9000);   /* 12-16 讀檔後依等級重畫技能列的鎖 */   /* 12-15 T47：Google 登入回跳時先等帳號就緒（雲端進度讀回）再載入成長，避免讀到舊訪客的 rc_grow */
 CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt}).catch(e=>console.log('core.js 載入失敗，成長系統停用',e&&e.message));
 // 給任務系統、介面用（任務給經驗：__grow.exp(n)）
-window.__grow={get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},pts:GROW.pts,derived:GROW.core?GROW.core.derive(GROW.st,GROW.lv):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
+/* 12-21 Astra 複審 #318：委託、支線的經驗入帳收據（跟背包收據同一張交易編號）。只加這個入口，其他經驗來源不變。
+   P1 一：先算、先存、確認存成功才放升級效果（提示、音效、得球通知、回滿、rc:level）與雲端上傳；存檔失敗什麼效果都沒有，狀態原封不動。
+   P1 二（第四輪）：收據另外記在獨立帳本 rc_ledger_<角色>（正式站舊版不碰；格式同 dev/game/ledger.mjs），每張分「準備中」prep 與「已確認」。
+   入帳過了沒＝rc_grow 收據 ∪ 帳本已確認；只有準備中＝沒發過。順序：帳本記準備中 → rc_grow 寫經驗＋收據（讀回確認）→ 帳本改已確認 → 效果；
+   rc_grow 失敗：還原、拿掉準備中；改已確認失敗：rc_grow 也寫回發獎前、拿掉準備中（整筆當沒發，之後補發）。讀檔時「準備中但 rc_grow 已有收據」改成已確認。
+   已入帳過回 {ok,already}；分頁不能寫、核心還沒載好或存檔失敗回 {ok:false}，之後重開補領 */
+function ledgerKey(){let c='';try{c=localStorage.getItem('rc_cid')||''}catch(e){}return c?'rc_ledger_'+c:''}
+function ledgerRead(){const k=ledgerKey(),f=a=>Array.isArray(a)?a.filter(r=>typeof r==='string').slice(-60):[],z={inv:[],xp:[],prep:{inv:[],xp:[]}};if(!k)return z;try{const d=JSON.parse(localStorage.getItem(k)||'null');return{inv:f(d?.inv),xp:f(d?.xp),prep:{inv:f(d?.prep?.inv),xp:f(d?.prep?.xp)}}}catch(e){return z}}
+function ledgerWrite(L){const k=ledgerKey();if(!k||window.RCMP?.writable===false)return false;try{localStorage.setItem(k,JSON.stringify(L));return true}catch(e){return false}}
+function ledgerPrep(kind,rc){if(!rc)return false;const L=ledgerRead();if(L[kind].includes(rc))return true;if(!L.prep[kind].includes(rc))L.prep[kind]=[...L.prep[kind],rc].slice(-60);return ledgerWrite(L)&&ledgerRead().prep[kind].includes(rc)}
+function ledgerConfirm(kind,rc){if(!rc)return false;const L=ledgerRead();L.prep[kind]=L.prep[kind].filter(r=>r!==rc);if(!L[kind].includes(rc))L[kind]=[...L[kind],rc].slice(-60);if(!ledgerWrite(L))return false;const B=ledgerRead();return B[kind].includes(rc)&&!B.prep[kind].includes(rc)}
+function ledgerDrop(kind,rc){if(!rc)return false;const L=ledgerRead();if(!L.prep[kind].includes(rc))return true;L.prep[kind]=L.prep[kind].filter(r=>r!==rc);return ledgerWrite(L)}
+function ledgerFix(kind,main){const L=ledgerRead(),done=L.prep[kind].filter(r=>main.includes(r));if(!done.length)return 0;L.prep[kind]=L.prep[kind].filter(r=>!done.includes(r));L[kind]=[...L[kind],...done.filter(r=>!L[kind].includes(r))].slice(-60);return ledgerWrite(L)?done.length:0}
+function growPaid(rc){ledgerFix('xp',GROW.rcpt);return GROW.rcpt.includes(rc)||ledgerRead().xp.includes(rc)}
+function growExpOnce(n,why,rc){if(!rc)return{ok:false};if(growPaid(rc))return{ok:true,already:true};const C=GROW.core;if(!C||window.RCMP?.writable===false)return{ok:false};
+ const r=growCalc(n),snap={lv:GROW.lv,exp:GROW.exp,pts:GROW.pts,orb:GROW.orb,rcpt:GROW.rcpt.slice()};
+ if(!ledgerPrep('xp',rc))return{ok:false};
+ if(r){GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb}GROW.rcpt=[...GROW.rcpt,rc].slice(-30);
+ let saved=growWrite();if(saved)try{saved=(JSON.parse(localStorage.getItem('rc_grow')||'null')?.rcpt||[]).includes(rc)}catch(e){saved=false}
+ if(!saved){Object.assign(GROW,snap);ledgerDrop('xp',rc);return{ok:false}}
+ if(!ledgerConfirm('xp',rc)){Object.assign(GROW,snap);growWrite();ledgerDrop('xp',rc);return{ok:false}}
+ if(r){growFx(r,why);growHud()}growEvent(r&&r.up?'level':'exp');return{ok:true}}
+window.__grow={expOnce:growExpOnce,get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},pts:GROW.pts,derived:GROW.core?GROW.core.derive(GROW.st,GROW.lv):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
 // 片段裡「劍經過正前方」的秒數（遊戲把它對到招式的 hit）
 const HCLIP={'1H_Melee_Attack_Slice_Diagonal':.175,'1H_Melee_Attack_Slice_Horizontal':.172,'1H_Melee_Attack_Chop':.235,'1H_Melee_Attack_Stab':.215,'Unarmed_Melee_Attack_Kick':.42};
 let heroHandSword=null;const val=(v,k)=>Array.isArray(v)?v[0]+(v[1]-v[0])*k:v;
@@ -1288,8 +1317,20 @@ function separateLocalHero(m){
  const step=Math.min(.6,over+.02),ux=d>1e-3?qx/d:fy,uy=d>1e-3?qy/d:-fx;
  tryMoveSwept(P.X+ux*step,P.Y+uy*step)
 }
-function mobSweep(m,nx,ny,h){if(m.net?.follow)return 0;const dx=nx-m.X,dy=ny-m.Y,d=Math.hypot(dx,dy);if(d<1e-4)return 0;const n=Math.max(1,Math.ceil(d/.25)),sx=dx/n,sy=dy/n;let w=0;const cap=capOn(m);let g0=cap?capGap(m,m.X,m.Y):9;if(m.cb)m.cb.capBlk=false;
- for(let i=0;i<n;i++){const x=m.X+sx,y=m.Y+sy;if(cap){const g=capGap(m,x,y);if(g<0&&g<g0){if(g0>0){const t=g0/(g0-g),x2=m.X+sx*t,y2=m.Y+sy*t;if(slopeAt(x2,y2)<=.8&&waterAt(x2,y2)-gridH(x2,y2)<=.6&&mobFree(x2,y2,m,h)){w+=d/n*t;m.X=x2;m.Y=y2}}m.cb.capBlk=true;break}g0=g}   /* 12-15 Codex #47：擋下時走到剛好碰到，並記下「被主角身體擋住」給命中判定 */if(slopeAt(x,y)>.8||waterAt(x,y)-gridH(x,y)>.6||!mobFree(x,y,m,h))break;m.X=x;m.Y=y;w+=d/n}return w}
+function mobSweep(m,nx,ny,h,separating=false){if(m.net?.follow)return 0;const dx=nx-m.X,dy=ny-m.Y,d=Math.hypot(dx,dy);if(d<1e-4)return 0;const n=Math.max(1,Math.ceil(d/.25)),sx=dx/n,sy=dy/n;let w=0;const cap=capOn(m);let g0=cap?capGap(m,m.X,m.Y):9;if(m.cb)m.cb.capBlk=false;
+ for(let i=0;i<n;i++){const x=m.X+sx,y=m.Y+sy;if(cap){const g=capGap(m,x,y);if(g<0&&g<g0){if(g0>0){
+  let t=g0/(g0-g)
+  // 分開同伴時，線性內插落在膠囊圓端內側就往回找，避免把怪推進玩家。
+  if(separating&&capGap(m,m.X+sx*t,m.Y+sy*t)<0){
+   let lo=0,hi=t
+   for(let j=0;j<12;j++){
+    const mid=(lo+hi)*.5
+    if(capGap(m,m.X+sx*mid,m.Y+sy*mid)<0)hi=mid
+    else lo=mid
+   }
+   t=lo
+  }
+  const x2=m.X+sx*t,y2=m.Y+sy*t;if(slopeAt(x2,y2)<=.8&&waterAt(x2,y2)-gridH(x2,y2)<=.6&&mobFree(x2,y2,m,h)){w+=d/n*t;m.X=x2;m.Y=y2}}m.cb.capBlk=true;break}g0=g}   /* 12-15 Codex #47：擋下時走到剛好碰到，並記下「被主角身體擋住」給命中判定 */if(slopeAt(x,y)>.8||waterAt(x,y)-gridH(x,y)>.6||!mobFree(x,y,m,h))break;m.X=x;m.Y=y;w+=d/n}return w}
 // 12-14 野獸卡在障礙物裡（出生點、重生、被推進去）：由近到遠（0.5～15 m）16 個方向找最近的空地挪過去（Codex 審查 #4：大建築裡 2 m 不夠）。這是補救，不是防穿牆：防穿牆靠 mobSweep
 function mobUnstick(m,dry=false,spawn=false){
  if(m.net?.follow)return
@@ -2201,7 +2242,8 @@ function mobBodyBlock(m,x,y,h){
 // 先測再轉。轉完才呼叫 mobFree 會拿新朝向和自己比，擋不住原地甩頭。
 function mobTurn(m,delta){
  const h=m.head+delta;
- if(!m.net||!mobBodyBlock(m,m.X,m.Y,h))m.head=h
+ // 單機追擊也可能把頭轉入相鄰野獸。離戰遊走維持原有判定。
+ if((!m.net&&!m.cb?.agg)||!mobBodyBlock(m,m.X,m.Y,h))m.head=h
 }
 // 主角身體（半徑 HERO_R）到 m 的膠囊表面距離
 function heroGapAt(m,X,Y){const c=m.cb,fx=Math.sin(m.head),fy=Math.cos(m.head),dx=X-m.X,dy=Y-m.Y,al=CL(dx*fx+dy*fy,-c.capB,c.capF);return Math.hypot(dx-fx*al,dy-fy*al)-c.capW-HERO_R}
@@ -2229,7 +2271,22 @@ function bodyFix(m){const c=m.cb;if(!c||c.st==='dead'||!c.capW||m.hide||!m.g.vis
 const PUSHA=[0,.6,-.6,1.2,-1.2,1.8,-1.8];
 function heroPushOut(m,ux,uy,g){const x0=m.X,y0=m.Y,L=Math.min(-g+.02,.6);
  for(const a of PUSHA){const c=Math.cos(a),s=Math.sin(a),vx=ux*c-uy*s,vy=ux*s+uy*c,k=L/Math.max(.35,c);
-  mobSweep(m,x0+vx*k,y0+vy*k);if(heroGapAt(m,P.X,P.Y)>g+.01)return;m.X=x0;m.Y=y0}}
+  const moved=mobSweep(m,x0+vx*k,y0+vy*k),gap=heroGapAt(m,P.X,P.Y)
+  if(gap>g+.01){
+   // 跑動時骨架重新量測可能使膠囊突然變長。斜退被同伴截斷後，利用原本剩餘的退讓距離再試一次。
+   const left=Math.min(k,.6)-moved
+   if(gap<-.02&&left>.01){
+    const x=m.X,y=m.Y,blk=m.cb.capBlk
+    for(const b of PUSHA){
+     const u=Math.cos(b),v=Math.sin(b),d=Math.min(left,(-gap+.02)/Math.max(.35,u))
+     mobSweep(m,x+(ux*u-uy*v)*d,y+(ux*v+uy*u)*d)
+     if(heroGapAt(m,P.X,P.Y)>=0)return
+     m.X=x;m.Y=y;m.cb.capBlk=blk
+    }
+   }
+   return
+  }
+  m.X=x0;m.Y=y0}}
 /* 3 飛撲在空中撞上主角身體（主角在蓄力後才迎上去，落點是蓄力時算的）：原本騰空時不檢查，狼會從主角身體中間穿過去落在背後。
    改成退回到「剛好碰到」的位置（上一格與這格之間二分 8 次），就地結束水平位移（跟撞到牆、NPC 一樣設 lstop），之後照原本的落地流程。
    閃避中不擋（翻滾可以從撲擊底下鑽過去）。落地命中仍照原本的 M.r 判定，不改數值。 */
@@ -2240,6 +2297,19 @@ function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m);else m.bfOk=false;r
 // 12-14 Codex #4：分開（mobSep）和移動檢查（mobFree→mobBodyBlock）用同一個身體形狀；兩隻完全同位置時用固定方向；mobFree 允許「拉開距離」的移動，不會互相卡死（12-15 body-col 由 mobSepR 圓改成膠囊）
 // 共享群也檢查尚未進入交戰的同伴。每格先算一次外接半徑，遠處的配對不用算線段。
 const SEPA=[],SEP_R=[];
+// 靠牆或被第三隻擠住時，原本的對半推可能只有一邊能走。只補推剩餘距離，
+// 斜向也必須拉開這一對，並沿用 mobSweep 的地形、玩家及其他生物碰撞。
+function sepSlide(m,o,nx,ny,left){
+ const gap=bodyGap(m,m.X,m.Y,m.head,o)
+ if(gap>=-.001||left<.001)return
+ const k=Math.min(left,-gap+.01)
+ for(let i=0;i<5;i++){
+  const angle=(i%2?1:-1)*Math.ceil(i/2)*Math.PI/6,u=Math.cos(angle)*k,v=Math.sin(angle)*k
+  const x=m.X+nx*u-ny*v,y=m.Y+ny*u+nx*v
+  if(bodyGap(m,x,y,m.head,o)<=gap)continue
+  if(mobSweep(m,x,y,undefined,true)>0)return
+ }
+}
 function mobSep(){
  const A=SEPA;A.length=0;
  for(const m of MOBS){
@@ -2253,7 +2323,11 @@ function mobSep(){
   if((a.X-b.X)**2+(a.Y-b.Y)**2>reach*reach)continue;
   const g=bodyGap(a,a.X,a.Y,a.head,b);if(g>=0)continue;   /* 12-15 body-col：兩隻身體膠囊最近點的方向推開（原本圓心距離，狼頭會埋進另一隻身側） */
   let nx=SEGP.px-SEGP.qx,ny=SEGP.py-SEGP.qy,l=Math.hypot(nx,ny);if(l<1e-3){nx=a.X-b.X;ny=a.Y-b.Y;l=Math.hypot(nx,ny);if(l<1e-3){nx=Math.sin(i*2.4);ny=Math.cos(i*2.4);l=1}}nx/=l;ny/=l;const k=Math.min(-g*.5+.01,.3);
-  mobSweep(a,a.X+nx*k,a.Y+ny*k);mobSweep(b,b.X-nx*k,b.Y-ny*k);
+  const da=mobSweep(a,a.X+nx*k,a.Y+ny*k,undefined,true),db=mobSweep(b,b.X-nx*k,b.Y-ny*k,undefined,true)
+  if(da+db<-g-.001){
+   sepSlide(a,b,nx,ny,.3-da)
+   sepSlide(b,a,-nx,-ny,.3-db)
+  }
   // 模型在 stepMobs 先擺好了，主控若分離成功，這一格就要跟上快照。
   if(a.net){a.g.position.x=a.X-600;a.g.position.z=550-a.Y}
   if(b.net){b.g.position.x=b.X-600;b.g.position.z=550-b.Y}
