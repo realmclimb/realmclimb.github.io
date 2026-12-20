@@ -162,8 +162,10 @@ export function finishPass(T, renderer, water, waters, trim = '') {
       target.samples = Math.min(4, caps.maxSamples)
       uniforms.image.value = target.texture
       uniforms.depth.value = target.depthTexture
-      uniforms.pixel.value.set(1 / w, 1 / h)
     }
+    // 12-20 宣傳片逐格拍攝用超取樣（__filmPx＝倍數）：接觸陰影、銳利度的取樣距離照倍數放大，縮回成片後和遊戲一樣明顯；遊戲中一律是 1
+    const px = globalThis.__filmPx || 1
+    uniforms.pixel.value.set(px / w, px / h)
     uniforms.clipRange.value.set(view.near, view.far)
     uniforms.extra.value = q === 'extreme' && trim !== 'light' ? 1 : 0
     uniforms.glowEnabled.value = guard?.glow===false ? 0 : uniforms.extra.value

@@ -2,7 +2,7 @@
 const assetPath = globalThis.rcVersioned ?? (path => path)
 import { setupReport } from './problem_report.mjs'
 import { mouse, saveMouse } from './mouse_view.mjs'
-import { actions, input, keyName, touchControls, valid } from './input.mjs'
+import { actions, input, keyName, toggleGameFullscreen, touchControls, valid } from './input.mjs'
 
 export function settingsUI({ reportData, account, quality, setQuality, refresh, clearDrag, onPanel = () => {}, qualityInfo = null, modelStatus, retryModels }) {
   const sheet = document.createElement('link')
@@ -29,10 +29,11 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
  <label class="rcRow">反轉 Y 軸<input id="rcInvert" type="checkbox"></label>
  <label class="rcRow">音樂音量<input type="range" id="rcVolume" min="0" max="100"><output></output></label>
  <div class="rcRow"><button id="rcMusic"></button><button id="rcSound"></button></div>
+ <div class="rcRow"><button id="rcFull"></button></div>
  <div class="rcRow rcSupport"><button id="rcHelp">操作說明 <span>›</span></button><button id="rcProblem">回報問題 <span>›</span></button></div>
  <p>選單開啟時，遊戲世界仍會繼續運作。</p></section>
  <section id="rcBindings" hidden>
- <p>點選鍵位，再按下新鍵或滑鼠按鈕。按鍵列可放技能和道具。</p>
+ <p>點選鍵位，再按下新鍵或滑鼠按鈕。快捷列可放技能和道具。</p>
  <div class="rcGrid"><b>動作</b><b>主鍵</b><b>副鍵</b></div>
  <div id="rcList"></div>
  <div class="rcRow"><button id="rcDefaults">恢復預設</button><button id="rcDone" class="primary">完成</button></div></section>
@@ -106,6 +107,18 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
     sound.click()
     audio()
   }
+  // 12-20 製作人：遊戲全螢幕。Chrome／Edge 會再用鍵盤鎖定把 F1～F12 交給遊戲（F11 也不會退出全螢幕，按 Esc 退出）；
+  // 不支援或被拒絕時照樣全螢幕，F 鍵仍由一般攔截處理
+  const paintFull = () => {
+    $('Full').textContent = document.fullscreenElement ? '結束全螢幕' : '遊戲全螢幕'
+    $('Full').hidden = !document.fullscreenEnabled
+  }
+  $('Full').onclick = async () => {
+    await toggleGameFullscreen()
+    paintFull()
+  }
+  document.addEventListener('fullscreenchange', paintFull)
+  paintFull()
   const retry = dialog.querySelector('[data-model-retry]')
   let retrying = false
   function paintRetry() {
@@ -155,7 +168,7 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
   for (const [id, name] of actions) {
     const row = document.createElement('div')
     row.className = 'rcGrid'
-    row.dataset.skill = /^skill[1-8]$/.test(id) ? '1' : '0'
+    row.dataset.skill = /^skill\d+$/.test(id) ? '1' : '0'
     const title = document.createElement('span')
     title.textContent = name
     row.append(title)
@@ -196,11 +209,17 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
       k('attack') + '　點按普通攻擊，按住蓄力，放開劈斬',
       k('heavy') + '　直接重擊或接續連招　　' + k('guard') + '　按住格擋',
       k('lock') + '　鎖定或解除　　' + k('nextTarget') + '　下一個目標',
-      '按鍵列共 8 格，可放技能、回復道具和傳送卷軸。',
-      actions
-        .slice(-8)
-        .map(([id]) => k(id))
-        .join('　'),
+      '快捷列共 20 格，可放技能、回復道具和傳送卷軸。',
+      '下排　' +
+        actions
+          .filter(([id]) => /^skill[1-8]$/.test(id))
+          .map(([id]) => k(id))
+          .join('　'),
+      '上排　' +
+        actions
+          .filter(([id]) => /^skill(9|1\d|20)$/.test(id))
+          .map(([id]) => k(id))
+          .join('　'),
       k('interact') + '　互動／攀繩　　' + k('map') + '　大地圖　　' + k('journal') + '　任務日誌',
       k('char') + '　能力值　　' + k('skills') + '　技能窗　　' + k('equip') + '　當前裝備',
       k('bag') + '　背包　　' + k('heal') + '　使用回復道具　　' + k('view') + '　切換人稱',
@@ -257,7 +276,7 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
     $('Heading').textContent = {
       Home: '遊戲選單',
       Bindings: '按鍵設定',
-      Skills: '按鍵列設定',
+      Skills: '快捷列設定',
       Guide: '操作說明',
       Report: '回報問題',
     }[page]

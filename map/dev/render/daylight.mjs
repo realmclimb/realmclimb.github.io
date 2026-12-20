@@ -156,11 +156,12 @@ export function daylight(T, renderer, u, vertexShader) {
       u.lightField.value=pass(0,w,h,mist)
       if(!extra){trim(1);return}
       b.image.value=u.image.value
-      b.stepUV.value.set(1.35/width,1.35/height)
+      const px=globalThis.__filmPx||1   // 12-20 宣傳片超取樣時光暈半徑照倍數放大
+      b.stepUV.value.set(1.35*px/width,1.35*px/height)
       b.extract.value=1
       u.glowNear.value=pass(1,w,h,blur)
       b.image.value=u.glowNear.value
-      b.stepUV.value.set(1.65/w,1.65/h)
+      b.stepUV.value.set(1.65*px/w,1.65*px/h)
       b.extract.value=0
       u.glowFar.value=pass(2,Math.ceil(w/3),Math.ceil(h/3),blur)
     } finally { renderer.setRenderTarget(null) }

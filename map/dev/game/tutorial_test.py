@@ -78,7 +78,7 @@ with ThreadingHTTPServer(
     get("fire('kill',{sp:'boar'})")
     expect("skills")
     get("input.bind('skill2',0,null)")
-    assert get("document.querySelector('.rc-tut').textContent.includes('按鍵列第 2 格')")
+    assert get("document.querySelector('.rc-tut').textContent.includes('快捷列下排第 2 格')")
     get("input.bind('skill2',0,'KeyJ')")
     assert get("document.querySelector('.rc-tut').textContent.includes('J')")
     get("input.press('KeyJ')")

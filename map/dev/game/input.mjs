@@ -24,8 +24,67 @@ export const actions = [
   ['party', '隊伍／攻略團', 'KeyP'],
   ['view', '第一／第三人稱', 'KeyV'],
   ['menu', '遊戲選單', 'Escape'],
-  ...Array.from({ length: 8 }, (_, i) => ['skill' + (i + 1), '按鍵列第 ' + (i + 1) + ' 格', 'Digit' + (i + 1)]),
+  // 12-20 製作人：改名「快捷列」。下排 1～8（skill1～8），上排 F1～F12（skill9～20），兩排都能放技能和道具
+  ...Array.from({ length: 8 }, (_, i) => ['skill' + (i + 1), '快捷列下排第 ' + (i + 1) + ' 格', 'Digit' + (i + 1)]),
+  ...Array.from({ length: 12 }, (_, i) => ['skill' + (i + 9), '快捷列上排第 ' + (i + 1) + ' 格', 'F' + (i + 1)]),
 ]
+export const HOTBAR = 20
+// 12-20 製作人：在遊戲裡按 F1～F12 不能觸發瀏覽器功能（F5 重新整理、F11 全螢幕、F12 開發者工具、F1 說明、F3 尋找、F7 鍵盤瀏覽、F10 選單）。
+// 頁面有焦點時一律取消預設動作（含 Ctrl／Shift 組合），按下和放開都擋；遊戲自己的處理照常收到事件。
+export const fkey = (code) => /^F([1-9]|1[0-2])$/.test(code || '')
+export function guardFKeys(target = globalThis) {
+  const stop = (e) => {
+    if (fkey(e.code)) e.preventDefault()
+  }
+  const opt = { capture: true }
+  target?.addEventListener?.('keydown', stop, opt)
+  target?.addEventListener?.('keyup', stop, opt)
+  return () => {
+    target?.removeEventListener?.('keydown', stop, opt)
+    target?.removeEventListener?.('keyup', stop, opt)
+  }
+}
+// 12-20 製作人用 Chrome 實測：一般視窗下 F5 擋得住，但 F1、F3、F6、F7、F10、F11、F12 還是會跳出瀏覽器的說明、尋找、網址列、
+// 鍵盤瀏覽、全螢幕、開發者工具；遊戲全螢幕＋鍵盤鎖定時 F1～F12 全部歸遊戲（Edge 同核心；Firefox 沒有鍵盤鎖定）。
+// 上排預設照樣用 F1～F12：快捷列旁放「全螢幕」鈕，一般視窗按到這幾個鍵時提示一次
+export const BROWSER_F = new Set(['F1', 'F3', 'F6', 'F7', 'F10', 'F11', 'F12'])
+const FKEYS = Array.from({ length: 12 }, (_, i) => 'F' + (i + 1))
+// 回傳是否在遊戲全螢幕；F 鍵是否真的鎖住另記在 window.__rcKbLock（Firefox、權限被拒時全螢幕成功但鎖不住）
+export async function toggleGameFullscreen(doc = globalThis.document, nav = globalThis.navigator) {
+  const setLock = (v) => {
+    if (globalThis.window) globalThis.window.__rcKbLock = v
+  }
+  if (!doc?.fullscreenEnabled) return false
+  try {
+    if (doc.fullscreenElement) {
+      await doc.exitFullscreen()
+      setLock(false)
+      return false
+    }
+    await doc.documentElement.requestFullscreen({ navigationUI: 'hide' })
+  } catch {
+    setLock(false)
+    return !!doc.fullscreenElement
+  }
+  let locked = false
+  try {
+    if (nav?.keyboard?.lock) {
+      await nav.keyboard.lock(FKEYS)
+      locked = true
+    }
+  } catch {}
+  setLock(locked)
+  return true
+}
+if (globalThis.window) {
+  globalThis.window.__rcFull = () => toggleGameFullscreen()
+  globalThis.document?.addEventListener?.('fullscreenchange', () => {
+    if (!globalThis.document.fullscreenElement) {
+      globalThis.navigator?.keyboard?.unlock?.()
+      globalThis.window.__rcKbLock = false
+    }
+  })
+}
 const names = {
   Mouse0: '左鍵',
   Mouse1: '中鍵',
@@ -136,6 +195,19 @@ function migrate(data) {
   }
   return result
 }
+// 12-20 存檔裡沒有的動作（例如新增的快捷列上排 F1～F12）補上預設鍵；預設鍵已被玩家自訂給別的動作就先空著，其他自訂全部保留
+function fill(data) {
+  if (!data) return data
+  const used = new Set()
+  for (const id in data) if (Array.isArray(data[id])) for (const c of data[id]) if (c) used.add(c)
+  let out = data
+  for (const [id, , a, b] of actions) {
+    if (Object.hasOwn(data, id)) continue
+    if (out === data) out = { ...data }
+    out[id] = [a, b || null].map((c) => (c && !used.has(c) ? (used.add(c), c) : null))
+  }
+  return out
+}
 // 已存過鍵位的玩家：能力值還是舊預設 Alt+S 就換成 C（C 已被自訂給別的動作時保留原設定）
 function charKey(data) {
   if (!data || !Array.isArray(data.char) || data.char[0] !== 'Alt+KeyS') return data
@@ -178,7 +250,7 @@ export function createInput(storage) {
     }
   }
   try {
-    install(charKey(migrate(JSON.parse(storage?.getItem(storageKey) || 'null'))))
+    install(fill(charKey(migrate(JSON.parse(storage?.getItem(storageKey) || 'null')))))
   } catch {
     install(null)
   }
@@ -262,12 +334,14 @@ try {
   store = globalThis.localStorage
 } catch {}
 export const input = createInput(store)
+guardFKeys(globalThis.window)
 export const { isDown, justPressed, onPress, onRelease, label } = input
 
 const editing = (el) => el?.isContentEditable || el?.matches?.('input,textarea,select,[role=textbox]')
 // 組字起訖有些瀏覽器只送 229。一般 Esc 仍可從隊伍名稱欄退出。
 export function panelKey(e) {
-  if (e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey) return null
+  // F1～F12 的預設動作一律被 guardFKeys 取消，不能因此當成「別人已處理」
+  if ((e.defaultPrevented && !fkey(e.code)) || e.isComposing || e.keyCode === 229 || e.ctrlKey || e.metaKey) return null
   if (e.code === 'Escape') return e.code
   if (editing(e.target) || globalThis.RC_TYPING) return null
   // 和開窗一致（Codex #207）：只有 Alt 組合鍵真的有綁定才用組合鍵，否則退回單鍵（預設 P／K 時按住 Alt 也能同鍵關）
@@ -379,9 +453,99 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
     if (!e.repeat) input.press(code)
   }
   // 多鍵並按時 pointerdown 只送第一鍵，改用 mousedown/up 追蹤每一顆滑鼠鍵。
+  // 12-20 製作人：網頁沒有焦點時（點到網址列、開發者工具、切到別的視窗）瀏覽器會先拿走 F 鍵。
+  // 失焦超過 0.3 秒在畫面上方提示「點一下畫面，回到遊戲」；點回來的那一下只拿回焦點，不出招也不鎖滑鼠。
+  let focusAt = -Infinity,
+    refocusArmed = false,
+    eatenAt = -Infinity,
+    hintTimer = 0,
+    hint = null
+  if (typeof document !== 'undefined' && document.body) {
+    hint = document.createElement('div')
+    hint.id = 'rcRefocus'
+    hint.hidden = true
+    hint.setAttribute('role', 'status')
+    hint.textContent = '點一下畫面，回到遊戲'
+    document.body.append(hint)
+  }
+  // 一般視窗按到會被瀏覽器搶走的 F 鍵：提示一次（這次開遊戲內），6 秒後收起
+  let fHint = null,
+    fHintTimer = 0,
+    fHintShown = false
+  try {
+    fHintShown = sessionStorage.getItem('rcFHint') === '1'
+  } catch {}
+  let fHintFullShown = false
+  function browserF(e) {
+    if (!BROWSER_F.has(e.code) || !ready()) return
+    const full = !!document.fullscreenElement
+    if (full && globalThis.window?.__rcKbLock) return
+    if (full ? fHintFullShown : fHintShown) return
+    if (full) fHintFullShown = true
+    else {
+      fHintShown = true
+      try {
+        sessionStorage.setItem('rcFHint', '1')
+      } catch {}
+    }
+    if (!fHint && document.body) {
+      fHint = document.createElement('div')
+      fHint.id = 'rcFHint'
+      fHint.setAttribute('role', 'status')
+      document.body.append(fHint)
+    }
+    if (!fHint) return
+    fHint.textContent = full
+      ? '這個瀏覽器在全螢幕下沒辦法鎖住 F 鍵（例如 Firefox，或沒有允許鍵盤鎖定），F1、F3、F6、F7、F10、F11、F12 仍可能被瀏覽器拿走；可以在設定的按鍵頁把這幾格改成別的鍵。'
+      : 'F1、F3、F6、F7、F10、F11、F12 在一般視窗會被瀏覽器搶走。按快捷列右上的「⛶ 全螢幕」，F1～F12 就全部給遊戲用（Esc 退出）；也可以在設定的按鍵頁改鍵。'
+    fHint.hidden = false
+    clearTimeout(fHintTimer)
+    fHintTimer = setTimeout(() => {
+      if (fHint) fHint.hidden = true
+    }, 6500)
+  }
+  function focusLost() {
+    clearTimeout(hintTimer)
+    hintTimer = setTimeout(() => {
+      if (hint && ready() && !document.hidden && document.hasFocus?.() === false) hint.hidden = false
+    }, 300)
+  }
+  function hideRefocus() {
+    clearTimeout(hintTimer)
+    if (hint) hint.hidden = true
+  }
+  function focusBack() {
+    hideRefocus()
+    focusAt = performance.now()
+    // 失焦時點下去那一下已經吞掉、隨後才收到 focus 事件：不再吞下一下
+    refocusArmed = focusAt - eatenAt > 250
+    eatenAt = -Infinity
+  }
+  // 12-21 Astra 審 #305：點回遊戲的那一下只吞一次（原本每吞一下又重算 0.25 秒，連點會一直打不出去）。
+  // 快捷列也共用：切回來第一下點在快捷列上只拿回焦點，不會直接喝藥或施放
+  function eatRefocusClick() {
+    if (document.hasFocus?.() === false) {
+      hideRefocus()
+      eatenAt = performance.now()
+      refocusArmed = false
+      return true
+    }
+    if (refocusArmed && performance.now() - focusAt < 250) {
+      refocusArmed = false
+      hideRefocus()
+      return true
+    }
+    refocusArmed = false
+    return false
+  }
+  if (globalThis.window) globalThis.window.__rcRefocusEat = eatRefocusClick
   function mouse(e) {
     if (e.button > 2 || e.sourceCapabilities?.firesTouchEvents) return
     const code = 'Mouse' + e.button
+    if (e.type === 'mousedown' && e.target === canvas && eatRefocusClick()) {
+      e.preventDefault()
+      return
+    }
     if (e.type === 'mousedown' && globalThis.RC_MODAL) return
     if (e.type === 'mousedown' && menu.open) {
       if (menu.captureMouse(code, e.target)) e.preventDefault()
@@ -446,8 +610,11 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
   pointer?.connect(reset)
   window.addEventListener('mousemove', move, opts)
   for (const type of ['keydown', 'keyup']) window.addEventListener(type, keyboard, opts)
+  window.addEventListener('keydown', browserF, opts)
   for (const type of ['mousedown', 'mouseup']) window.addEventListener(type, mouse, opts)
   window.addEventListener('blur', reset, { signal: controller.signal })
+  window.addEventListener('blur', focusLost, { signal: controller.signal })
+  window.addEventListener('focus', focusBack, { signal: controller.signal })
   document.addEventListener('visibilitychange', reset, opts)
   document.addEventListener(
     'focusin',
@@ -460,6 +627,11 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
   canvas.addEventListener('contextmenu', (e) => e.preventDefault(), opts)
   return () => {
     controller.abort()
+    clearTimeout(hintTimer)
+    clearTimeout(fHintTimer)
+    hint?.remove()
+    fHint?.remove()
+    if (globalThis.window?.__rcRefocusEat === eatRefocusClick) delete globalThis.window.__rcRefocusEat
     reset()
   }
 }

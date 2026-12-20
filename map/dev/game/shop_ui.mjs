@@ -439,6 +439,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
     mode = m
     npc = id || ''
     panel.classList.toggle('npc', !!npc) // 12-17：跟 NPC 交易時面板靠右，左半邊留給拉近的 NPC
+    panel.classList.toggle('bag', m === 'bag') // 12-20：背包開著時快捷列浮在上方，可直接拖道具上去
     receipt = meltAsk = ''
     line = id ? talkLine(id) || '' : ''
     if (m === 'forge') tab = 'tier'
@@ -503,6 +504,13 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
     return true
   }
 
+  // 12-20 製作人：背包裡的回復道具、傳送卷軸可以直接拖到快捷列；沒拖動就照舊是點選
+  panel.addEventListener('pointerdown', (e) => {
+    if (mode !== 'bag' || e.button !== 0) return
+    const id = e.target.closest?.('.cell[data-sel]')?.dataset.sel
+    const it = id && ITEMS[id]
+    if (it && (it.heal || it.regen || it.tp)) window.__hbDrag?.(e, { t: 'it', id })
+  })
   panel.addEventListener('click', (e) => {
     const b = e.target.closest('button')
     if (!b || b.disabled) return
