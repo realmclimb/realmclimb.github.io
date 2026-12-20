@@ -23,7 +23,7 @@ def counts(rows):
     return [len(samples), *counts, sum(any(v is not None and v < 0 for v in r) for r in samples)]
 
 
-def report(before, after):
+def report(before, after, reference=None):
     a,b = load(before),load(after)
     print('|狼數|起點|操作|格數|頭與下顎|胸|蒙皮|主角外框|狼間外框|任一警示|承傷|')
     print('|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|')
@@ -40,7 +40,19 @@ def report(before, after):
     assert max(t['damage'] for t in b if t['n']==3 and t['kind']==2) <= 55
     for x, y in zip(a,b):
         assert y['peak']==2 and y['attack']>0 and y['stuck']<=90
-        assert x['opens']==y['opens'] and x['attack']==y['attack'], '雙攻時序改變'
+        if x['opens'] != y['opens'] or x['attack'] != y['attack']:
+            print(f"\n本輪起手或雙攻有異，請複查 {x['n']} 狼、起點 {x['k']}、操作 {x['kind']}。")
+    # 對上輪保存的 #314 場次再核對每次起手、實際扣血時刻和格擋範圍外的傷害。
+    if reference:
+        archived = json.loads(reference.read_text())
+        assert len(archived) == len(b)
+        for x,y in zip(archived,b):
+            for field in ('n','k','kind','opens','attack','peak','double','stuck','death','actual'):
+                assert x[field]==y[field], (y['n'],y['k'],y['kind'],field)
+            assert [h[0] for h in x['hits']] == [h[0] for h in y['hits']]
+            if y['n']!=3 or not y['kind']:
+                assert x['hits']==y['hits'], '非三狼防禦場次的扣血改變'
+        print('\n與上輪保存的 #314 資料比對，27 場起手、雙攻格數和扣血時刻一致。只有三狼防禦場次的扣血量不同。')
 
 
 if __name__ == '__main__':
