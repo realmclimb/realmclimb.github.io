@@ -1,5 +1,7 @@
 """讀取 TRACE=3 的 Chromium 主執行緒時間軸。以 CDP 的時間戳連接 V8 取樣、GC 與顯示層。"""
+from bisect import bisect_left
 from collections import Counter
+from statistics import median
 import gzip
 import json
 from math import ceil
@@ -28,6 +30,26 @@ def profile(events, ref):
     return samples
 
 
+def breakdown(marks, samples, times):
+    # 以每個分段自己的時間窗統計。顯示與接觸之間有其他遊戲工作，不能合成一段。
+    timeline = sorted(samples)
+    for stage, begin, end in [('顯示', 'rcS.', 'rcE.'), ('接觸', 'rcC.', 'rcD.')]:
+        spans = []
+        calls = Counter()
+        for key in times:
+            if int(key.split('.')[1]) < 30 or begin+key not in marks:
+                continue
+            lo, hi = marks[begin+key]['ts'], marks[end+key]['ts']
+            spans.append((hi-lo)/1000)
+            first, last = bisect_left(timeline, (lo,)), bisect_left(timeline, (hi,))
+            calls.update(name for _, name in timeline[first:last])
+        if spans:
+            assert len(spans) == len(times)//600*570, '追蹤缺格'
+            p95 = sorted(spans)[ceil(.95*len(spans))-1]
+            print(f'{stage}標記 {len(spans)} 格 中位 {median(spans):.3f} P95 {p95:.3f} ms，'
+                  f"gap 取樣 {calls['gap@mob_surface.mjs']}/{sum(calls.values())}")
+
+
 def report(folder):
     events = json.load(gzip.open(folder/'trace.json.gz'))
     marks = {e['name']: e for e in events if e['name'].startswith('rc')}
@@ -47,6 +69,7 @@ def report(folder):
         print(f'第 {run+1} 輪 首格 {d[0]:.2f} 暖機後中位 {hot[len(hot)//2]:.2f} '
               f'P95 {hot[ceil(.95*len(hot))-1]:.2f} 最大 {hot[-1]:.2f} '
               f'超過一格 {sum(t>1000/60 for t in hot)} 全程最高 {max(d):.2f}')
+    breakdown(marks, samples, times)
     # 計時值含還原。取樣分析只計 show、contact 兩段，排除兩者間其他系統的工作。
     for key in dict.fromkeys([*sorted(times, key=times.get, reverse=True)[:5], '0.152', '0.189']):
         wall = cpu = collect = 0

@@ -1,6 +1,6 @@
 # 第七串第二輪審查　動作與協同攻擊
 
-**供製作人審查，未核准上線。** 先看 05 狼群的左右夾攻，再看 07 夜鉤猞的空中伸爪與 09 灰狼由停步到奔跑。第一輪方格合輯已撤換。
+**第二輪歸檔。** 最新數字與兩張修正對照圖請看 [第三輪報告](round3.md)。下表的 05 影片已換成第三輪重拍，本文其他歷史數字保留供比較。 先看 05 狼群的左右夾攻，再看 07 夜鉤猞的空中伸爪與 09 灰狼由停步到奔跑。第一輪方格合輯已撤換。
 
 [實機切換及新動作接入規範](README.md) · [完整統計與技能回歸](details.md) · [狼群原始紀錄，舊版](pack-old.json) · [狼群原始紀錄，v2](pack-v2.json)
 
@@ -14,7 +14,7 @@
 |02 翻滾與翻身斬|[10 秒](../../out/anim-v2/02-roll-field.mp4)|[20 秒](../../out/anim-v2/02-roll-slow.mp4)|[10 秒](../../out/anim-v2/02-roll-grid.mp4)|1.6 至 2.2 秒看背劍換肩，6.6 秒看持劍換側|
 |03 受擊與格擋|[10 秒](../../out/anim-v2/03-hurt-field.mp4)|[20 秒](../../out/anim-v2/03-hurt-slow.mp4)|[10 秒](../../out/anim-v2/03-hurt-grid.mp4)|2 秒看後仰，6.6 秒看擋擊，13.3 秒看重擊|
 |04 走跑與急轉|[10 秒](../../out/anim-v2/04-turn-field.mp4)|[20 秒](../../out/anim-v2/04-turn-slow.mp4)|[10 秒](../../out/anim-v2/04-turn-grid.mp4)|2.7 秒看急轉時頭胸和腳的先後|
-|05 灰狼群|[10 秒](../../out/anim-v2/05-pack-field.mp4)|[20 秒](../../out/anim-v2/05-pack-slow.mp4)|[10 秒](../../out/anim-v2/05-pack-grid.mp4)|3.2、16.7 秒看雙攻，11 秒看假撲|
+|05 灰狼群|[10 秒](../../out/anim-v2/05-pack-field.mp4)|[20 秒](../../out/anim-v2/05-pack-slow.mp4)|[10 秒](../../out/anim-v2/05-pack-grid.mp4)|3.4、4.8 秒看鼻尖與前爪，3.2、16.7 秒看雙攻|
 |06 野豬衝撞|[10 秒](../../out/anim-v2/06-charge-field.mp4)|[20 秒](../../out/anim-v2/06-charge-slow.mp4)|[10 秒](../../out/anim-v2/06-charge-grid.mp4)|3.13 秒看壓肩與刨地，6.73 秒看收招接追擊|
 |07 夜鉤猞飛撲|[10 秒](../../out/anim-v2/07-pounce-field.mp4)|[20 秒](../../out/anim-v2/07-pounce-slow.mp4)|[10 秒](../../out/anim-v2/07-pounce-grid.mp4)|3.17 至 3.37 秒看前爪展開和後腿蹬直|
 |08 野鹿後蹬與角頂|[10 秒](../../out/anim-v2/08-deer-field.mp4)|[20 秒](../../out/anim-v2/08-deer-slow.mp4)|[10 秒](../../out/anim-v2/08-deer-grid.mp4)|1 秒看後蹬，2.7 秒看轉身，12 秒看角頂|

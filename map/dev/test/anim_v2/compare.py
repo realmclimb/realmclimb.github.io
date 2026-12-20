@@ -73,8 +73,9 @@ def compare(root):
             elif old['track'] != new['track']:
                 first = next(i for i, (a, b) in enumerate(zip(old['track'], new['track'])) if a != b)
                 raise ValueError(f'{name} 第 {first} 格起戰鬥資料不同')
+        # 灰狼出手時的霸體命中使用 FEEL.armor，35 ms 停頓同格請求 block/weapon。
         def hits(t):
-            return [ev[:2] for ev in t['sounds'] if ev[1] in ['heroHit', 'beastHit', 'heroBlock', 'heroPerfect']]
+            return [ev[:2] for ev in t['sounds'] if ev[1] in ['heroHit', 'beastHit', 'heroBlock', 'heroPerfect', 'block/weapon']]
         if name != 'pack' and hits(old) != hits(new):
             raise ValueError(f'{name} 的打擊音效事件不同')
         for item, label in [(old, '舊'), (new, 'v2')]:

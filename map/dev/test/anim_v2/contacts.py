@@ -51,7 +51,11 @@ def report(before, after, reference=None):
                 assert x[field]==y[field], (y['n'],y['k'],y['kind'],field)
             assert [h[0] for h in x['hits']] == [h[0] for h in y['hits']]
             if y['n']!=3 or not y['kind']:
-                assert x['hits']==y['hits'], '非三狼防禦場次的扣血改變'
+                for a_hit,b_hit in zip(x['hits'],y['hits']):
+                    assert a_hit == b_hit, (
+                        f"{y['n']} 狼，起點 {y['k']}，操作 {y['kind']}，第 {a_hit[0]} 格"
+                        f"非三狼防禦場次的扣血改變 {a_hit[1]} → {b_hit[1]}"
+                    )
         print('\n與上輪保存的 #314 資料比對，27 場起手、雙攻格數和扣血時刻一致。只有三狼防禦場次的扣血量不同。')
 
 
