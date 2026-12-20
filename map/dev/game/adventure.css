@@ -564,8 +564,8 @@ body[data-ui] #skBar .sk.item.none { filter:none }
 #skBar .sk.nomp::before { content:""; position:absolute; inset:0; z-index:1; background:#285adc4d; border-radius:inherit; pointer-events:none }
 #skBar .sk.rdy { animation:rcHbRdy .7s ease-out }
 @keyframes rcHbRdy { 0% { outline:2px solid #ffe7a3; outline-offset:-2px } 100% { outline:2px solid #ffe7a300; outline-offset:-2px } }
-/* 手機沒有 F 鍵、格子也太小：上排先收起來，畫面維持一排 */
-@media (max-width:720px) { body.rc-touch #skBar .hbTop { display:none } }
+/* 手機沒有 F 鍵、格子也太小：上排先收起來，畫面維持一排（12-21 Astra 審 #305：橫拿手機也收，平板照常顯示） */
+@media (max-width:720px), (max-height:500px) { body.rc-touch #skBar .hbTop { display:none } }
 /* 背包開著時快捷列浮在面板上方，可以把道具直接拖上去；面板高度讓出快捷列 */
 body[data-ui]:has(#rcPanel.bag:not([hidden])) #skBar { z-index:82 }
 body:has(#skBar.on) #rcPanel.bag { max-height:calc(100vh - 66px - var(--skbar-top,150px)) }
