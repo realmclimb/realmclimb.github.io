@@ -3,6 +3,8 @@ import { derive as base, STATS as stats } from '../../../js/core.js'
 // 快捷列從這裡讀取 ITEMS。先讓背包登記地圖專屬道具，避免冷啟時只畫出 qpot、tpscroll 的代號。
 import './inventory.mjs'
 export * from '../../../js/core.js'
+export {effective} from './cosmetics.mjs'
+export {tabBar,wardrobe} from './character_tabs.mjs'
 
 export const STATS = {
   ...stats,

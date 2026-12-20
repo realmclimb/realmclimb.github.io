@@ -5,6 +5,7 @@
 import { ITEMS, POTION, MEAT, clamp } from '../../../js/core.js'
 import * as Ars from '../../../js/arsenal.js'
 import { ORIGINAL, SWORDS, ALL_SWORDS, swordStyle, MELT_MIN, MELT_MAX } from './sword_styles.mjs'
+import { pieces, readSlots } from './cosmetics.mjs'
 import { DR_CAP } from '../../../js/data06.js'
 
 export const KEY = 'rc_inv'
@@ -38,7 +39,7 @@ export const sellable = (P) => Object.keys(P.inv).filter((id) => ITEMS[id] && IT
 
 const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d)
 
-export function createInventory({ store = globalThis.localStorage, key = KEY, now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onStyle = () => {}, sfx = () => {} } = {}) {
+export function createInventory({ store = globalThis.localStorage, key = KEY, now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onCosmetics = () => {}, onStyle = () => {}, sfx = () => {} } = {}) {
   const P = { gold: 0, inv: {}, wps: {}, td: 0, cloak: '', lastDeath: 0, bag: null, potCd: 0, qCd: 0 }
   const subs = new Set()
   const msgs = [] // 最近的訊息（toast／loot），介面拿去顯示
@@ -104,7 +105,7 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
   function save() {
     if (!store) return
     try {
-      store.setItem(key, JSON.stringify({ v: 2, gold: P.gold, inv: P.inv, h6: Ars.save(), swords: P.swords, style: P.style, ld: P.lastDeath, bag: P.bag }))
+      store.setItem(key, JSON.stringify({ v: 2, cosmetics: P.cosmetics, gold: P.gold, inv: P.inv, h6: Ars.save(), swords: P.swords, style: P.style, ld: P.lastDeath, bag: P.bag }))
     } catch (e) {}
   }
   function load() {
@@ -135,6 +136,8 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
     }
     Ars.load(h6, swordStyle(style).wp) // 沒有存檔＝手上這把，零階
     P.style = Ars.has(swordStyle(style).wp) ? style : ORIGINAL.id
+    P.cosmetics = readSlots(d?.cosmetics)
+    onCosmetics(P.cosmetics)
     syncSwords()
     // 初次讀檔時 createInventory 尚未返回，外層還拿不到 INV。直接帶入完整款式。
     const equipped = swordStyle(P.style)
@@ -146,6 +149,14 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
   const api = {
     P,
     gear: G,
+    toggleCosmetic(slot) {
+      const p = pieces.find(item => item.slot === slot)
+      if (!p || inCombat() || globalThis.RCMP?.writable === false) return false
+      P.cosmetics[slot] = P.cosmetics[slot] ? '' : p.id
+      changed()
+      onCosmetics(P.cosmetics)
+      return true
+    },
     msgs,
     on(f) {
       subs.add(f)
