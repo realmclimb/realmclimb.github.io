@@ -3,14 +3,14 @@
   "note": "12-21 第二幕委託卡（隱藏任務的委託路）。跟第二幕主線分開的檔案；side_game 載入後併進委託板。",
   "cards": {
     "b16": {
-      "type": "deliver", "title": "克雷渡的空魚簍", "who": "蜜拉", "lv": 6, "min": 5, "xp": 300, "gold": 100,
+      "pin": true, "type": "deliver", "title": "克雷渡的空魚簍", "who": "蜜拉", "lv": 6, "min": 5, "xp": 300, "gold": 100,
       "req": { "main": "07" },
       "quote": "碼頭那邊有個沒人用的魚簍，老人家說要放點吃的。別問我為什麼，照做就是了。",
       "goal": { "kind": "deliver", "n": 1, "item": "乾餅", "verb": "放進乾餅", "hook": "hidden", "points": [{ "id": "basket1", "x": 699, "y": 466, "name": "克雷渡舊碼頭的空魚簍" }] },
       "text": "把蜜拉的乾餅放進克雷渡舊碼頭的空魚簍"
     },
     "b17": {
-      "type": "deliver", "title": "潮燈的燈油", "who": "博特", "lv": 7, "min": 6, "xp": 420, "gold": 130,
+      "pin": true, "type": "deliver", "title": "潮燈的燈油", "who": "博特", "lv": 7, "min": 6, "xp": 420, "gold": 130,
       "req": { "main": "09" },
       "quote": "七盞都要添。……你添完回頭看看鐘樓，別問我看什麼。",
       "goal": { "kind": "deliver", "n": 1, "item": "燈油", "verb": "添燈油", "points": [{ "id": "oil1", "x": 626, "y": 402, "name": "第二盞潮燈" }] },

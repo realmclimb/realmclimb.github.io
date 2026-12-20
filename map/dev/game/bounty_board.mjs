@@ -66,7 +66,7 @@ export function createBountyBoard(
       // 已經拿掉的卡、重複的卡直接丟掉，空位之後補
       for (const id of d.board.slice(0, SLOTS)) if (C[id] && !out.board.includes(id)) out.board.push(id)
       for (const [id, a] of Object.entries(d.active)) {
-        if (!C[id] || !out.board.includes(id) || !a || typeof a !== 'object') continue
+        if (!C[id] || !(out.board.includes(id) || C[id].pin) || !a || typeof a !== 'object') continue
         const need = C[id].goal.n
         // 採集、送貨、測繪存固定點位 ID（去重、只認這張卡的點），進度＝點數
         const ids = new Set((C[id].goal.points ?? []).map((p) => p.id))
@@ -112,7 +112,7 @@ export function createBountyBoard(
   }
   // 抽一張不在板上、不在 exclude 的卡：先抽符合等級的，沒有就拿解鎖了的最低等級卡
   function draw(exclude = []) {
-    const free = Object.keys(C).filter((id) => !s.board.includes(id) && !exclude.includes(id) && reqOk(id))
+    const free = Object.keys(C).filter((id) => !C[id].pin && !s.board.includes(id) && !exclude.includes(id) && reqOk(id))
     // 先抽等級剛好的（玩家等級 −2 到 +1），再放寬到不超過 +1，最後才拿最低等級的
     let pool = free.filter((id) => fits(id) && C[id].lv >= level() - 2)
     if (!pool.length) pool = free.filter(fits)
@@ -176,8 +176,11 @@ export function createBountyBoard(
     return false
   }
 
+  // 固定卡（pin：第二幕兩張隱藏任務相關委託）解鎖後一直在板上，不靠隨機抽卡、不佔 5 張的位置
+  const pinned = () => Object.keys(C).filter((id) => C[id].pin && reqOk(id))
+  const onBoard = (id) => s.board.includes(id) || (!!C[id]?.pin && reqOk(id))
   function accept(id) {
-    if (!unlocked() || !s.board.includes(id) || s.active[id] || !C[id] || !reqOk(id)) return false
+    if (!unlocked() || !onBoard(id) || s.active[id] || !C[id] || !reqOk(id)) return false
     if (Object.keys(s.active).length >= MAX) {
       emit('hint', { text: '最多同時接 ' + MAX + ' 張委託，先完成或放棄一張。' })
       return false
@@ -280,10 +283,12 @@ export function createBountyBoard(
     delete s.active[id]
     s.done[id] = (s.done[id] || 0) + 1
     s.total++
-    // 原位補新卡（不補剛交的這張，也不會跟板上重複）
-    const next = draw([id])
-    if (next) s.board[slot] = next
-    else s.board.splice(slot, 1)
+    // 原位補新卡（不補剛交的這張，也不會跟板上重複）；固定卡留在板上，不用補
+    if (slot >= 0) {
+      const next = draw([id])
+      if (next) s.board[slot] = next
+      else s.board.splice(slot, 1)
+    }
     s.payout = { id: 'bty:' + s.seed.toString(36) + ':' + s.total + ':' + id, card: id, xp: card.xp || 0, gold: card.gold || 0, items: (card.bonus || []).map((x) => [...x]), remove: g.kind === 'turnin' ? [[g.id, g.n]] : [] }
     if (!save()) {
       s = JSON.parse(before)
@@ -345,7 +350,7 @@ export function createBountyBoard(
   function view() {
     return {
       unlocked: unlocked(),
-      board: s.board.map(cardView),
+      board: [...s.board, ...pinned().filter((id) => !s.board.includes(id))].map(cardView),
       active: Object.keys(s.active).map(cardView),
       count: Object.keys(s.active).length,
       max: MAX,

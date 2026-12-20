@@ -1,19 +1,20 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { createHidden, demoAllowed, dayKey, isNight, isDeep, clockGap, TIDE_MS } from './hidden_quests.mjs'
+import { createHidden, demoAllowed, dayKey, isNight, TIDE_MS } from './hidden_quests.mjs'
 
 const data = JSON.parse(readFileSync(new URL('./hidden_quests.json', import.meta.url)))
 function mem() {
   const m = new Map()
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), m }
 }
-const at = (h, mi = 0, d = 21) => new Date(2026, 11, d, h, mi).getTime()
+// 台灣時間（UTC+8）的某一刻；跟這台電腦的時區無關
+const at = (h, mi = 0, d = 21) => Date.UTC(2026, 11, d, h - 8, mi)
 function setup(o = {}) {
   const store = o.store ?? mem()
-  const w = { t: o.t ?? at(20), tide: 'mid', main: new Set(o.main ?? ['01', '02', '03', '04', '05', '06', '07', '08', '09']), writable: true }
+  const w = { t: o.t ?? at(20), tide: 'mid', rain: false, main: new Set(o.main ?? ['01', '02', '03', '04', '05', '06', '07', '08', '09']), writable: true }
   const ev = []
-  const make = () => createHidden(data, { key: 'rc_hidden_t', storage: store, now: () => w.t, tide: () => w.tide, mainDone: (id) => w.main.has(id), writable: () => w.writable, demo: !!o.demo, onEvent: (e) => ev.push(e) })
+  const make = () => createHidden(data, { key: 'rc_hidden_t', storage: store, now: () => w.t, tide: () => w.tide, rain: () => w.rain, mainDone: (id) => w.main.has(id), writable: () => w.writable, demo: !!o.demo, onEvent: (e) => ev.push(e) })
   return { h: make(), make, w, ev, store }
 }
 function readAll(h) {
@@ -26,16 +27,14 @@ test('示範模式：只在本機、預覽站、開發模式；正式站一律�
   assert.equal(demoAllowed('realmclimb.pages.dev', true), true)
 })
 
-test('時間：夜晚 19–05、深夜 22–02、05:00 換日、同一時段相差幾分鐘', () => {
+test('時間：一律看台灣時間（不看這台電腦的時區）：夜晚 19–05、05:00 換日', () => {
   assert.equal(isNight(at(19)), true)
   assert.equal(isNight(at(4, 59)), true)
   assert.equal(isNight(at(5)), false)
-  assert.equal(isDeep(at(22)), true)
-  assert.equal(isDeep(at(1, 59)), true)
-  assert.equal(isDeep(at(2)), false)
+  assert.equal(isNight(at(18, 59)), false)
   assert.equal(dayKey(at(4, 59, 22)), dayKey(at(23, 0, 21)))
   assert.notEqual(dayKey(at(5, 0, 22)), dayKey(at(23, 0, 21)))
-  assert.equal(clockGap(at(23, 30), at(0, 10, 22)), 40)
+  assert.equal(dayKey(at(5, 0, 22)), '2026-12-22')
 })
 
 test('渡船：沒開放（主線 07 前）只是一般魚簍；開放後放三次食物要隔一輪潮汐', () => {
@@ -74,6 +73,7 @@ test('渡船：放滿三次、低潮站上石台才擲；沒中隔天要再放�
   assert.deepEqual(r, { roll: 'ferry', path: 'explore' })
   h.rolled('ferry', { result: 'win', slot: 2 })
   assert.equal(h.status('ferry'), 'active')
+  // 同一天再擲：伺服器回原結果（這裡模擬「保留中」→ 接著做，不重開）
   assert.equal(h.dialog.speaker, '末班渡工')
   readAll(h)
   // 解纜繩、點船頭燈、上船
@@ -86,6 +86,10 @@ test('渡船：放滿三次、低潮站上石台才擲；沒中隔天要再放�
   assert.ok(h.pulse())
   readAll(h)
   assert.equal(h.status('ferry'), 'done')
+  // 伺服器確認完成之前不發獎
+  assert.deepEqual(h.pending(), [])
+  assert.deepEqual(h.unconfirmed(), ['ferry'])
+  assert.ok(h.finished('ferry', true))
   assert.deepEqual(h.pending().map((p) => p.kind + ':' + p.id), ['title:ferry', 'cosmetic:ferry_hat'])
   assert.equal(ev.filter((e) => e.type === 'completed').length, 1)
   // 重整：已完成、待發清單還在；發完一項就少一項
@@ -146,25 +150,34 @@ test('第八盞燈委託路：〈潮燈的燈油〉第 5 次交件擲中 → 當
   assert.equal(h.status('eighth'), 'done')
 })
 
-test('郵筒：深夜投空白信 → 隔天同一小時前後一小時內才擲；當天、時間不對都不擲；沒中要再投一封', () => {
+test('郵筒：要雨夜（台灣時間夜晚＋這一刻小雨）才投得進第二格；投信後 23～25 小時內回來才擲；太早、太晚都不擲', () => {
   const { h, w } = setup({ t: at(20) })
-  let paper = 2
+  let paper = 3
   const take = () => paper-- > 0
-  assert.match(h.mailbox(() => true, take).lines.at(-1), /很深的夜裡/)
+  assert.equal(h.mailbox(() => false), null)
+  assert.match(h.mailbox(() => true).lines.at(-1), /下雨的夜晚/) // 夜晚但沒下雨
+  w.rain = true
+  w.t = at(14)
+  assert.match(h.mailbox(() => true).lines.at(-1), /下雨的夜晚/) // 下雨但白天
   w.t = at(23, 10)
-  assert.match(h.mailbox(() => true, take).lines[1], /第二格/)
-  assert.equal(paper, 1)
-  w.t = at(23, 50)
+  assert.deepEqual(h.mailbox(() => true), { post: true })
+  assert.match(h.posted(w.t, take).lines[1], /第二格/)
+  assert.equal(paper, 2)
+  w.t += 22 * 3600e3
   assert.match(h.mailbox().lines[0], /明天/)
-  w.t = at(20, 0, 22)
-  assert.match(h.mailbox().lines[0], /紋絲不動/)
-  w.t = at(22, 30, 22)
+  w.t += 1.5 * 3600e3
   assert.deepEqual(h.mailbox(), { roll: 'letter', path: 'explore' })
   h.rolled('letter', { result: 'lose' })
-  assert.equal(h.mailbox(() => false), null)
+  assert.equal(h.state().letter.posted, 0)
+  // 投信後超過 25 小時才回來：信不見了，要再等雨夜
+  w.t = at(23, 10, 25)
+  h.posted(w.t, take)
+  w.t += 26 * 3600e3
+  assert.match(h.mailbox().lines[0], /再等一個雨夜/)
+  assert.equal(h.state().letter.posted, 0)
 })
 
-test('郵筒：擲中後三處紙鶴、回郵筒完成；獎勵含稱號、外觀、天賦球；名額滿了顯示完成者', () => {
+test('郵筒：擲中後三處紙鶴、回郵筒完成；伺服器確認後才發稱號、外觀、天賦球；保留過期就撤回；名額滿了顯示完成者', () => {
   const { h, ev } = setup({ t: at(23) })
   h.rolled('letter', { result: 'win', slot: 1 })
   assert.ok(ev.some((e) => e.type === 'playEvent' && e.id === 'rain'))
@@ -174,11 +187,35 @@ test('郵筒：擲中後三處紙鶴、回郵筒完成；獎勵含稱號、外�
     readAll(h)
   }
   assert.equal(h.status('letter'), 'done')
+  assert.deepEqual(h.pending(), [])
+  h.finished('letter', true)
   assert.deepEqual(h.pending().map((p) => p.kind), ['title', 'cosmetic', 'item'])
+  const { h: x } = setup({ t: at(23) })
+  x.rolled('letter', { result: 'win', slot: 1 })
+  readAll(x)
+  for (const t of ['crane1', 'crane2', 'crane3', 'letter_box']) x.interact(t), readAll(x)
+  x.finished('letter', false)
+  assert.equal(x.status('letter'), 'open')
+  assert.deepEqual(x.pending(), [])
   const { h: g, ev: ev2 } = setup({ t: at(23) })
   g.rolled('letter', { result: 'full', names: ['回信者甲'] })
   assert.match(ev2.find((e) => e.type === 'say').lines[0], /回信者甲/)
   assert.match(g.mailbox(() => true).lines[0], /回信者甲/)
+})
+
+test('伺服器回應：訪客要綁 Google、同一天回原結果、保留中接著做（從伺服器記的步驟）、重連時保留過期就取消', () => {
+  const { h, ev } = setup({ t: at(21) })
+  h.rolled('ferry', { result: 'need_google' })
+  assert.match(ev.at(-1).lines[0], /Google/)
+  h.rolled('ferry', { result: 'lose', again: true })
+  assert.match(ev.filter((e) => e.type === 'say').at(-1).lines[0], /明天/)
+  const { h: g } = setup({ t: at(21) })
+  g.rolled('ferry', { result: 'held', progress: { step: 2 } })
+  assert.equal(g.step('ferry'), 2)
+  readAll(g)
+  assert.ok(g.expire('eighth') === false)
+  assert.ok(g.expire('ferry'))
+  assert.equal(g.status('ferry'), 'open')
 })
 
 test('示範模式：不看主線進度（拍片用），其餘條件照常', () => {

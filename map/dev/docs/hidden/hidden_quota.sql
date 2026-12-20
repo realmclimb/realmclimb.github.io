@@ -42,10 +42,14 @@
 --      - 後到的人看到沒有空位 → 回 full（不寫擲骰紀錄，不算他今天的機會）；
 --      - 第二道保險：部分唯一索引（任務, 帳號）讓同一帳號在同一任務只能佔一個位置；佔位用 update ... where status='free'
 --        搭配 for update skip locked 選位，萬一鎖失效也不會兩人寫進同一個位置。
---   3. 發獎：hidden_finish 建 hidden_rewards（主鍵：任務＋名額序號，on conflict do nothing），重複呼叫回傳同一筆；
+--   3. 同一帳號跨天、換角色都不能佔第二個位置：先查（任務, 帳號）已有位置 → 保留中回 held、完成回 owned；
+--      部分唯一索引 (quest, uid) where uid is not null 是第二道保險。
+--   4. 保留逾期被釋出後，舊的領獎請求一律拒絕：hidden_finish 用（任務, 帳號）找位置，位置已釋出（uid 清空）或保留過期都回 expired；
+--      hidden_reward_ack 只更新「位置仍屬於自己且已完成」的發獎紀錄，否則回 none。
+--   5. 發獎：hidden_finish 建 hidden_rewards（主鍵：任務＋名額序號，on conflict do nothing），重複呼叫回傳同一筆；
 --      前端每發完一項呼叫 hidden_reward_ack 記號，重連時 hidden_status 回傳還沒記號的部分讓前端補發（前端發放本身也是冪等：
 --      已有的稱號、外觀、天賦球不會重複加）。
---   4. 本機驗證：map/dev/game/hidden_quota.test.mjs 用 node 模擬同一套流程（排隊鎖、唯一索引、同天同結果、48 小時釋出、
+--   6. 本機驗證：map/dev/game/hidden_quota.test.mjs 用 node 模擬同一套流程（排隊鎖、唯一索引、同天同結果、48 小時釋出、
 --      發獎只一筆、05:00 換日、投信 23～25 小時），可以直接跑 node --test。
 --
 -- 【權限】
@@ -393,7 +397,10 @@ as $$
 declare v_uid uuid := hidden_account();
 begin
   if v_uid is null or p_part not in ('title', 'cosmetic', 'item') then return jsonb_build_object('result', 'bad'); end if;
-  update hidden_rewards set parts = parts || jsonb_build_object(p_part, true) where quest = p_quest and uid = v_uid;
+  -- 只認「名額現在仍屬於自己、而且已完成」的發獎紀錄：保留逾期被釋出的人，舊請求一律拒絕
+  update hidden_rewards r set parts = r.parts || jsonb_build_object(p_part, true)
+   where r.quest = p_quest and r.uid = v_uid
+     and exists (select 1 from hidden_slots s where s.quest = r.quest and s.slot = r.slot and s.uid = v_uid and s.status = 'done');
   return jsonb_build_object('result', case when found then 'ok' else 'none' end);
 end;
 $$;

@@ -4,6 +4,7 @@
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
 import { createRoller } from './hidden_server.mjs'
+import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
 // 新物品：空白信紙（郵管站伊蓮賣 5 金）、〈千羽迴信〉天賦球（技能本體之後做，先記在背包）
@@ -15,19 +16,30 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   const { THREE, scene, E, ground, qui } = ctx
   const host = location.hostname
   const demo = new URLSearchParams(location.search).has('hiddendemo') && demoAllowed(host, !!globalThis.RC_DEV)
-  // 示範模式：時鐘與潮汐可以快轉（拍片用）；正式站一律用真實時間
-  const D = { offset: 0, tide: null, full: {} }
-  const now = () => Date.now() + (demo ? D.offset : 0)
+  // 時間一律用伺服器的台灣時間（伺服器時鐘差每 10 分鐘對一次）；示範模式另外可以把時鐘、潮汐、天氣撥到想拍的樣子
+  const D = { offset: 0, tide: null, rain: null, full: {} }
+  let server = 0
+  const now = () => Date.now() + server + (demo ? D.offset : 0)
+  // 雨夜的「雨」：用跟伺服器同一個天氣排程公式算這一刻（不看本機時鐘）
+  const raining = () => (demo && D.rain !== null ? D.rain : segmentAt(now()).seg.kind === 'rain')
   const H = createHidden(data, {
-    key: 'rc_hidden_' + ctx.cid,
+    // 示範模式用獨立的測試存檔（rcdemo_ 開頭，不會同步到雲端），限定物一律不寫進正式存檔
+    key: (demo ? 'rcdemo_hidden_' : 'rc_hidden_') + ctx.cid,
     storage: ctx.store,
     now,
     tide: () => (demo && D.tide) || ctx.tide(),
+    rain: raining,
     mainDone,
     writable: () => globalThis.RCMP?.writable !== false,
     demo,
   })
-  const roller = createRoller({ demo, client: ctx.sbClient, name: () => ctx.charName() })
+  const roller = createRoller({ demo, client: ctx.sbClient, name: () => ctx.charName(), cid: () => ctx.cid, now })
+  async function syncClock() {
+    const o = await roller.offset()
+    if (o !== null) server = o
+  }
+  const clockTimer = demo ? 0 : setInterval(syncClock, 600000)
+  if (!demo) syncClock()
   const T = data.targets
   const inv = () => ctx.inv()
 
@@ -52,8 +64,11 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       cloud()
     } else if (e.type === 'completed') done(e)
     else if (e.type === 'playEvent') play(e)
+    // 保留中的進度記到伺服器（斷線、關遊戲回來接著做）
+    if (e.type === 'change' && !demo) for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.step(id) !== lastStep[id]) roller.progress(id, (lastStep[id] = H.step(id)))
     if (e.type !== 'hint') refresh()
   })
+  const lastStep = {}
   const cloud = () => {
     try {
       globalThis.__save?.now?.('quest')
@@ -66,7 +81,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     if (rolling) return
     rolling = true
     try {
-      const res = demo && D.full[id] ? await roller.demoFull(id) : await roller.roll(id)
+      const res = demo && D.full[id] ? await roller.demoFull(id) : await roller.roll(id, path)
       H.rolled(id, res, path)
     } finally {
       rolling = false
@@ -89,9 +104,16 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       return false
     }
   }
+  const demoGot = []
   function flush() {
     for (const p of H.pending()) {
       let ok = false
+      if (demo) {
+        // 示範模式：限定稱號、外觀、天賦球不寫進正式存檔，只記在示範紀錄
+        demoGot.push(p.kind + ':' + p.id)
+        H.settle(p.kind, p.id)
+        continue
+      }
       if (p.kind === 'title') {
         const t = globalThis.__titles
         ok = !!t && (t.has?.(p.id) || t.grant?.(p.id) === true)
@@ -100,24 +122,63 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         const i = inv()
         if (i && (i.count(p.id) > 0 || i.gain(0, [[p.id, 1]]).length)) ok = true
       }
-      if (ok) H.settle(p.kind, p.id)
+      if (ok && H.settle(p.kind, p.id) && p.quest) roller.ack(p.quest, p.kind)
     }
     return H.pending().length
   }
-  function done(e) {
-    const r = e.reward
-    ctx.toast('隱藏任務完成：' + e.title)
-    ctx.audio('quest/done', 1)
-    const left = flush()
+  // 完成要伺服器確認（保留中、未過期），確認了才發獎；沒連上的話之後再試
+  let finishing = false
+  async function confirmDone() {
+    if (finishing) return
+    finishing = true
+    try {
+      for (const id of H.unconfirmed()) {
+        const r = await roller.finish(id)
+        if (r.result === 'done') {
+          H.finished(id, true)
+          reward(id, flush())
+        } else if (r.result === 'expired') H.finished(id, false)
+      }
+    } finally {
+      finishing = false
+    }
+  }
+  function reward(id, left) {
+    const r = data.quests[id].reward
     const parts = ['稱號《' + r.titleName + '》', '外觀〈' + r.cosmeticName + '〉（' + r.stats + '）']
     if (r.item) parts.push(ITEM_NAME[r.item] || r.item)
-    qui.notify('獲得　' + parts.join('、') + (left ? '　（稱號、外觀系統上線後自動補發）' : ''), '', 9000)
+    qui.notify('獲得　' + parts.join('、') + (demo ? '　（示範模式：不寫入正式存檔）' : left ? '　（稱號、外觀系統上線後自動補發）' : ''), '', 9000)
+  }
+  function done(e) {
+    ctx.toast('隱藏任務完成：' + e.title)
+    ctx.audio('quest/done', 1)
     cloud()
     dusk(false)
+    if (demo) reward(e.quest, flush())
+    else confirmDone()
   }
   const flushTimer = setInterval(() => {
     if (H.pending().length) flush()
+    if (!demo && H.unconfirmed().length) confirmDone()
   }, 5000)
+  // 重連：伺服器保留中的名額接著做、本機進行中但保留已過期的取消、伺服器已完成但本機沒紀錄的補上
+  async function syncStatus() {
+    if (demo) return
+    const st = await roller.status()
+    if (st?.result !== 'ok') return
+    const mine = {}
+    for (const sl of st.slots || []) mine[sl.quest] = sl
+    for (const id of ['ferry', 'eighth', 'letter']) {
+      const sl = mine[id]
+      if (sl?.status === 'held') H.resumeHeld(id, sl.progress?.step ?? 0, true)
+      else if (sl?.status === 'done') {
+        if (H.status(id) !== 'done' || H.unconfirmed().includes(id)) H.markDone(id, sl.parts || {})
+      } else H.expire(id)
+    }
+    flush()
+    refresh()
+  }
+  syncStatus()
 
   // ---------- 畫面：夜色、淡出、示範標示 ----------
   const css = document.createElement('style')
@@ -348,23 +409,10 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
 
   // ---------- 互動 ----------
   const food = () => (inv()?.count('meat') ?? 0) > 0
-  const takeFood = () => {
-    const i = inv()
-    if (!i || i.count('meat') < 1) return false
-    i.P.inv.meat -= 1
-    if (i.P.inv.meat <= 0) delete i.P.inv.meat
-    i.gain(0, [])
-    return true
-  }
+  // 扣背包一律走 trade（一次寫入，失敗會回報）
+  const takeFood = () => !!inv()?.trade?.({ remove: [['meat', 1]] })?.ok
   const paper = () => (inv()?.count('blank_letter') ?? 0) > 0
-  const takePaper = () => {
-    const i = inv()
-    if (!i || i.count('blank_letter') < 1) return false
-    i.P.inv.blank_letter -= 1
-    if (i.P.inv.blank_letter <= 0) delete i.P.inv.blank_letter
-    i.gain(0, [])
-    return true
-  }
+  const takePaper = () => !!inv()?.trade?.({ remove: [['blank_letter', 1]] })?.ok
   function onInteract(e) {
     const id = String(e.detail?.id || '')
     if (!id.startsWith('hid:')) return
@@ -398,9 +446,17 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       return
     }
     if (target === 'letter_box') {
-      const r = H.mailbox(paper, takePaper)
+      const r = H.mailbox(paper)
       if (!r) return say('落信郵筒', [...(data.quests.letter.clues.letter_box || []), '（平常的信投左邊那格就好。）'])
       if (r.roll) return roll(r.roll, r.path)
+      if (r.post) {
+        // 雨夜投信：伺服器核對夜晚與雨、記下投信時間（示範模式直接記）
+        roller.letterPost().then((res) => {
+          if (res.result === 'posted') return say('落信郵筒', H.posted(res.posted_at, takePaper).lines)
+          say('落信郵筒', [res.result === 'not_night' || res.result === 'not_rain' ? '投信口的第二道縫卡得死緊。也許要等一個下雨的夜晚。' : res.result === 'auth' ? '（要先登入才能投這封信。）' : '（連不上伺服器，等一下再試試。）'])
+        })
+        return
+      }
       return say('落信郵筒', r.lines)
     }
     const c = H.clue(target)
@@ -481,20 +537,27 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     refresh,
     grantCosmetic,
     // 把時鐘撥到某個時刻（本機時間 'HH:MM'，加 dayAdd 天）
+    // 把時鐘撥到台灣時間的某一刻（'HH:MM'，加 dayAdd 天）
     clock(hhmm, dayAdd = 0) {
       if (!demo) return false
       const [h, m] = hhmm.split(':').map(Number)
-      const d = new Date()
-      d.setDate(d.getDate() + dayAdd)
-      d.setHours(h, m, 0, 0)
-      D.offset = d.getTime() - Date.now()
-      return new Date(now()).toString()
+      const tw = new Date(Date.now() + server + 8 * 3600e3)
+      const target = Date.UTC(tw.getUTCFullYear(), tw.getUTCMonth(), tw.getUTCDate() + dayAdd, h - 8, m)
+      D.offset = target - Date.now() - server
+      return new Date(now() + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') + '（台灣時間）'
     },
     forward(min) {
       if (!demo) return false
       D.offset += min * 60000
       return true
     },
+    rain(on = true) {
+      if (!demo) return false
+      D.rain = on
+      if (on) rain(true)
+      return true
+    },
+    got: () => [...demoGot],
     tide(t) {
       if (!demo) return false
       D.tide = t
@@ -524,6 +587,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     destroy() {
       clearInterval(tick)
       clearInterval(flushTimer)
+      clearInterval(clockTimer)
       cancelAnimationFrame(raf)
       removeEventListener('rc:interact', onInteract)
       for (const id of inter.keys()) ctx.removeInteract(id)

@@ -103,6 +103,27 @@ test('發獎：每個名額只一筆發獎紀錄，重複完成回同一筆；�
   assert.deepEqual([a.parts, b.parts], [{}, { title: true }])
 })
 
+test('名額（Astra 必過項）：同一帳號跨天、換角色都不能佔第二個位置；保留逾期被釋出後，舊的完成與領獎請求一律拒絕', async () => {
+  let t = Date.UTC(2026, 11, 21, 12, 0)
+  const db = createDb({ rand: () => 0, now: () => t })
+  assert.equal((await db.hiddenTry('u1', 'ferry', '甲')).result, 'win')
+  t += 86400e3
+  assert.equal((await db.hiddenTry('u1', 'ferry', '乙（換角色）')).result, 'held')
+  assert.equal(db.slots.filter((s) => s.uid === 'u1').length, 1)
+  // 保留逾期，被別人擲中時釋出（拿走同一個位置）
+  t += 48 * 3600e3
+  for (const u of ['a', 'b', 'c', 'd', 'e']) await db.hiddenTry(u, 'ferry', u)
+  assert.equal(db.slots.some((s) => s.uid === 'u1'), false)
+  assert.equal((await db.finish('u1', 'ferry')).result, 'expired')
+  assert.equal(db.ack('u1', 'ferry', 'title').result, 'none')
+  assert.equal(db.rewards.length, 0)
+  // 完成之後跨天再叫：owned，不會拿第二個
+  assert.equal((await db.finish('a', 'ferry')).result, 'done')
+  t += 86400e3
+  assert.equal((await db.hiddenTry('a', 'ferry', 'a2')).result, 'owned')
+  assert.equal(db.ack('a', 'ferry', 'title').result, 'ok')
+})
+
 test('名額：沒登入或訪客不能搶名額（need_google）；未知任務拒絕', async () => {
   const db = createDb({ rand: () => 0 })
   assert.equal((await db.hiddenTry(null, 'ferry', '甲')).result, 'need_google')

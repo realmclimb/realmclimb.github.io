@@ -92,7 +92,7 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
     })
   }
   function ack(uid, quest, part) {
-    const rw = rewards.find((x) => x.quest === quest && x.uid === uid)
+    const rw = rewards.find((x) => x.quest === quest && x.uid === uid && slots.some((s) => s.quest === quest && s.slot === x.slot && s.uid === uid && s.status === 'done'))
     if (!rw) return { result: 'none' }
     rw.parts[part] = true
     return { result: 'ok' }
