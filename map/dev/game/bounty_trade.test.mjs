@@ -8,12 +8,13 @@ import { createBountyBoard } from './bounty_board.mjs'
 
 const data = JSON.parse(readFileSync(new URL('./bounty_board.json', import.meta.url)))
 const INV = 'rc_inv_t',
-  BTY = 'rc_bounty_t'
+  BTY = 'rc_bounty_t',
+  GROW = 'rc_grow'
 
 // 共用的 localStorage，可以分別讓背包、委託的寫入失敗
 function disk() {
   const m = new Map()
-  const fail = { [INV]: 0, [BTY]: 0 } // 0＝正常；Infinity＝一直失敗；n＝接下來 n 次失敗
+  const fail = { [INV]: 0, [BTY]: 0, rc_grow: 0 } // 0＝正常；Infinity＝一直失敗；n＝接下來 n 次失敗
   const after = { [INV]: null } // 背包寫入成功後要做的事（模擬寫到一半）
   return {
     m,
@@ -34,7 +35,23 @@ function disk() {
     },
   }
 }
-function session(store) {
+// 經驗帳本：跟 combat.js 的 growExpOnce 同一規則（經驗與收據同一次存檔；已入帳過回 already；存檔失敗回 ok:false）
+function ledger(store) {
+  return (p) => {
+    const g = JSON.parse(store.getItem('rc_grow') || '{"exp":0,"rcpt":[]}')
+    if (g.rcpt.includes(p.id)) return { ok: true, already: true }
+    g.exp += p.xp
+    g.rcpt.push(p.id)
+    try {
+      store.setItem('rc_grow', JSON.stringify(g))
+    } catch (e) {
+      return { ok: false }
+    }
+    return { ok: true }
+  }
+}
+const xpOf = (store) => JSON.parse(store.getItem('rc_grow') || '{"exp":0}').exp
+function session(store, writable = () => true) {
   const inv = createInventory({ store, key: INV, rand: () => 0.5 })
   const ev = []
   const board = createBountyBoard(data, {
@@ -46,9 +63,11 @@ function session(store) {
     count: (id) => inv.count(id),
     room: (id) => inv.room(id),
     pay: (p) => inv.trade({ remove: p.remove, gold: p.gold, items: p.items, receipt: p.id }),
+    payXp: ledger(store),
+    writable,
     onEvent: (e) => ev.push(e),
   })
-  const xp = () => ev.filter((e) => e.type === 'reward').reduce((a, e) => a + e.xp, 0)
+  const xp = () => xpOf(store)
   return { inv, board, ev, xp }
 }
 // 準備：背包 3 塊獸肉、委託板放上「廚房缺獸肉」並接下
@@ -115,7 +134,7 @@ test('交件整合：扣料與發獎都入帳了、委託最後一筆存檔失�
   const r = session(store)
   assert.ok(r.board.pendingPayout())
   assert.ok(r.board.resume())
-  assert.equal(r.xp(), 0) // 收據已入帳：不重發經驗
+  assert.equal(r.xp(), 45) // 收據已入帳：經驗不重發（總數還是 45）
   assert.equal(r.inv.P.gold, 20)
   assert.equal(r.inv.count('meat'), 0)
   assert.equal(r.board.pendingPayout(), null)
@@ -159,4 +178,58 @@ test('交件整合：保底素材卡交件，獠牙和金幣一次入帳', () =>
   assert.ok(b.board.claim('b04'))
   assert.equal(b.inv.count('tusk'), 1)
   assert.equal(b.inv.P.gold, 40)
+})
+
+// 12-21 Astra 複審：經驗也有收據。中斷在兩個點，重開後結果都正確、不重複
+test('交件整合（經驗收據）：背包已入帳、經驗還沒存進去就中斷 → 重開補發經驗一次，金幣不重發', () => {
+  const { store, board, xp, inv } = prepare()
+  store.fail.rc_grow = 1
+  assert.ok(board.claim('b11'))
+  assert.equal(xp(), 0)
+  assert.equal(inv.P.gold, 20)
+  assert.ok(board.pendingPayout())
+  const r = session(store)
+  assert.ok(r.board.resume())
+  assert.equal(r.xp(), 45)
+  assert.equal(r.inv.P.gold, 20)
+  assert.equal(r.inv.count('meat'), 0)
+  assert.equal(r.board.pendingPayout(), null)
+  const again = session(store)
+  assert.equal(again.board.resume(), true)
+  assert.equal(again.xp(), 45)
+  assert.equal(again.inv.P.gold, 20)
+})
+
+test('交件整合（經驗收據）：經驗已入帳、委託清除待入帳時存檔失敗 → 重開不重發經驗也不重發金幣', () => {
+  const { store, board, xp } = prepare()
+  // 經驗寫入成功之後，委託存檔失敗
+  const set = store.setItem
+  let grew = false
+  store.setItem = (k, v) => {
+    if (k === GROW) grew = true
+    else if (k === BTY && grew) throw Error('QuotaExceededError')
+    return set.call(store, k, v)
+  }
+  assert.ok(board.claim('b11'))
+  assert.equal(xp(), 45)
+  store.setItem = set
+  const r = session(store)
+  assert.ok(r.board.pendingPayout())
+  assert.ok(r.board.resume())
+  assert.equal(r.xp(), 45)
+  assert.equal(r.inv.P.gold, 20)
+  assert.equal(r.inv.count('meat'), 0)
+  assert.equal(session(store).board.pendingPayout(), null)
+})
+
+test('交件整合：唯讀分頁不能補領（待入帳留給使用中的分頁）', () => {
+  const { store, board } = prepare()
+  store.fail.rc_grow = 1
+  board.claim('b11')
+  const ro = session(store, () => false)
+  assert.equal(ro.board.resume(), false)
+  assert.equal(ro.xp(), 0)
+  assert.ok(ro.board.pendingPayout())
+  assert.ok(session(store).board.resume())
+  assert.equal(xpOf(store), 45)
 })

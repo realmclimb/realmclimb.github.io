@@ -30,6 +30,8 @@ export function createBountyBoard(
     count = () => 0, // 背包裡某道具有幾個（交貨卡）
     // 入帳：一次寫入背包（扣交貨＋發金幣與保底素材），回傳 { ok, already }；收據 id 讓重開補領不會重複發
     pay = () => ({ ok: false }),
+    // 經驗入帳：同一張收據編號，回傳 { ok, already }（經驗和收據同一次存檔，見 combat.js growExpOnce）
+    payXp = () => ({ ok: true }),
     room = () => Infinity, // 背包還放得下幾個（保底素材交件前檢查）
     writable = () => true,
     seed = null,
@@ -262,7 +264,8 @@ export function createBountyBoard(
   //   2. 委託結算＋「待入帳」紀錄一起存檔（存不進去就什麼都不改）
   //   3. 背包一次寫入：扣交貨、發金幣與保底素材、記收據（pay）
   //   4. 背包寫入失敗：委託還原成交件前；若連還原都存不進去，待入帳紀錄留著，重開時補領（收據保證只入帳一次）
-  //   5. 背包寫入成功才清掉待入帳、發經驗（reward 事件）
+  //   5. 背包寫入成功後發經驗（經驗也有同一張收據）；經驗沒入帳就留著待入帳，重開補發
+  //   6. 背包、經驗都入帳了才清掉待入帳（reward 事件只給畫面提示）
   function claim(id) {
     if (s.payout && !resume()) return false
     if (!isReady(id) || !canWrite()) return false
@@ -307,18 +310,27 @@ export function createBountyBoard(
   }
   function finish(r) {
     const p = s.payout
+    const x = payXp(p)
+    if (!x?.ok) {
+      // 背包入帳了、經驗還沒：待入帳留著，之後補發經驗（收據保證只發一次）
+      emit('reward', { card: p.card, title: C[p.card].title, xp: 0, gold: r.already ? 0 : p.gold, items: r.already ? [] : p.items.map((y) => [...y]), paid: true, xpPending: true })
+      emit('hint', { text: '經驗還沒存進去，稍後會自動補上。' })
+      emit('change')
+      return true
+    }
     s.payout = null
     save()
-    emit('reward', { card: p.card, title: C[p.card].title, xp: r.already ? 0 : p.xp, gold: p.gold, items: p.items.map((x) => [...x]), paid: true, again: !!r.already })
+    emit('reward', { card: p.card, title: C[p.card].title, xp: x.already ? 0 : p.xp, gold: r.already ? 0 : p.gold, items: r.already ? [] : p.items.map((y) => [...y]), paid: true, again: !!(r.already || x.already) })
     emit('change')
     return true
   }
-  // 重開補領：有待入帳的交件就再入帳一次（收據重複的不會再發）
+  // 重開補領：背包收據、經驗收據缺哪個補哪個，各只補一次；唯讀分頁不補
   function resume() {
-    if (!s.payout || readOnly) return !s.payout
+    if (!s.payout) return true
+    if (readOnly || !writable()) return false
     const r = pay(s.payout)
     if (!r?.ok) return false
-    return finish(r)
+    return finish(r) && !s.payout
   }
   function points() {
     const out = []
