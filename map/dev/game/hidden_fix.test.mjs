@@ -174,7 +174,7 @@ test('P2-2：換了保留編號，舊發送器那一輪回來後立刻停，不�
 })
 
 // ========== Astra 第二輪（b97984c）==========
-import { basketForBounty, watchBoard, createStatusPoller } from './hidden_server.mjs'
+import { basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest } from './hidden_server.mjs'
 import { createBountyBoard } from './bounty_board.mjs'
 
 // eb4c1fc 留下的舊存檔：A 角色本機標了郵筒完成（已確認）、3 件待發（其實名額是同帳號 B 角色的）
@@ -221,9 +221,9 @@ test('第二輪 P1-2：隱藏任務停用（缺表）後才接 b16 → 委託板
   const act2 = JSON.parse(readFileSync(new URL('./bounty_act2.json', import.meta.url)))
   const board = createBountyBoard({ ...bdata, cards: { ...bdata.cards, ...act2.cards } }, { key: 'k', storage: mem(), seed: 3, level: () => 7, mainDone: () => true, pay: () => ({ ok: true }), payXp: () => ({ ok: true }) })
   const H = engine('A', { enabled: () => false })
-  let shown = basketForBounty(H, board),
+  let shown = basketForBounty(board, H.points()),
     calls = 0
-  watchBoard(board, () => (calls++, (shown = basketForBounty(H, board))))
+  watchBoard(board, () => (calls++, (shown = basketForBounty(board, H.points()))))
   assert.equal(shown, false, '還沒接：沒有魚簍')
   assert.ok(board.accept('b16'))
   assert.equal(shown, true, '登入後（停用中）接件：魚簍互動點出現')
@@ -236,7 +236,7 @@ test('第二輪 P1-2：隱藏任務停用（缺表）後才接 b16 → 委託板
   assert.equal(shown, false, '交件後移除')
   assert.ok(calls >= 5)
   // 隱藏任務啟用時魚簍由隱藏任務自己的互動點負責，不重複登記
-  assert.equal(basketForBounty(engine('B', { enabled: () => true }), board), false)
+  assert.equal(basketForBounty(board, engine('B', { enabled: () => true }).points()), false)
 })
 
 test('第二輪 P2：暫時連不上 5、15、30、60 秒退避；確定缺表每 5 分鐘再問；建表後不用重整就恢復（之後不再輪詢）', async () => {
@@ -253,4 +253,69 @@ test('第二輪 P2：暫時連不上 5、15、30、60 秒退避；確定缺表�
   assert.deepEqual(P.delays, [5, 15, 30, 60, 60, 300, 300])
   assert.deepEqual(states, ['off', 'on'])
   assert.equal(P.state, 'on')
+})
+
+// ========== 預覽整合 claude-int ecc03ac 的交叉測試 ==========
+const ownedApi = (owned) => ({ has: (id) => owned.has(id), grant: (id) => (owned.has(id) ? false : (owned.add(id), true)) })
+function bountyBoard() {
+  const bdata = JSON.parse(readFileSync(new URL('./bounty_board.json', import.meta.url)))
+  const act2 = JSON.parse(readFileSync(new URL('./bounty_act2.json', import.meta.url)))
+  return createBountyBoard({ ...bdata, cards: { ...bdata.cards, ...act2.cards } }, { key: 'k', storage: mem(), seed: 3, level: () => 7, mainDone: () => true, pay: () => ({ ok: true }), payXp: () => ({ ok: true }) })
+}
+
+test('預覽整合 P1-A：目前角色已持有的稱號／外觀（grant 回 false、has 回 true）視為已發，直接排領獎記號；三輪補發後待發 0、記號 2', () => {
+  const H = engine('C')
+  H.sync({ result: 'ok', slots: [{ quest: 'ferry', slot: 1, status: 'done', res_id: 'r1', cid: 'C', parts: {} }], rewards: [{ quest: 'ferry', slot: 1, cid: 'C', parts: {} }] }, 'C')
+  assert.equal(H.pending().length, 2)
+  const owned = new Set(['ferry', 'ferry_hat']) // 已經在 #316 那邊正式持有
+  const titles = ownedApi(owned),
+    cosmetics = ownedApi(owned)
+  for (let round = 0; round < 3; round++) for (const p of H.pending()) if (grantReward(p, { titles, cosmetics })) H.settle(p.kind, p.id)
+  assert.deepEqual([H.pending().length, H.acks().length], [0, 2])
+})
+
+test('預覽整合 P1-A：沒有 #316 介面（或介面丟錯）時當作未持有，保持待發、不報錯；沒持有就正常發', () => {
+  for (const kind of ['title', 'cosmetic']) {
+    assert.equal(grantReward({ kind, id: 'x' }, {}), false)
+    assert.equal(grantReward({ kind, id: 'x' }, { titles: { has: () => { throw Error('x') } }, cosmetics: { has: () => { throw Error('x') } } }), false)
+  }
+  const owned = new Set()
+  assert.equal(grantReward({ kind: 'title', id: 'eighth' }, { titles: ownedApi(owned) }), true)
+  assert.equal(grantReward({ kind: 'cosmetic', id: 'tide_lamp' }, { cosmetics: ownedApi(owned) }), true)
+  assert.ok(owned.has('eighth') && owned.has('tide_lamp'))
+  // grant 回 false、has 也回 false（真的發不出去）：保持待發
+  assert.equal(grantReward({ kind: 'title', id: 'letter' }, { titles: { has: () => false, grant: () => false } }), false)
+})
+
+test('預覽整合 P1-B：渡船完成後 b16 的魚簍照樣登記（隱藏任務完成、停用都不影響委託）', () => {
+  const board = bountyBoard()
+  assert.ok(board.accept('b16'))
+  const H = engine('A', { enabled: () => true })
+  H.markDone('ferry', { title: true, cosmetic: true })
+  const pts = H.points()
+  assert.ok(!pts.some((p) => p.target === 'ferry_basket'), '隱藏任務自己不再登記魚簍')
+  assert.equal(basketForBounty(board, pts), true, '委託仍要登記魚簍')
+  assert.equal(basketForBounty(board, engine('D', { enabled: () => false }).points()), true)
+  assert.ok(board.reach('b16', 'basket1') && board.claim('b16'))
+  assert.equal(basketForBounty(board, H.points()), false, '交件後移除')
+})
+
+test('預覽整合 P1-B：同一次登入主線條件剛完成 → 場景指紋改變、主線完成事件觸發重新登記', () => {
+  const board = bountyBoard()
+  let main = false
+  const H = createHidden(data, { key: 'k', storage: mem(), now: () => T0, mainDone: () => main, enabled: () => true })
+  const before = sceneKey(H, board)
+  assert.equal(H.points().length, 0)
+  main = true // 第二幕主線 07／09 剛完成
+  assert.ok(H.points().length >= 3)
+  assert.notEqual(sceneKey(H, board), before, '定時比對會發現要重新登記')
+  const subs = new Set()
+  const quest = { subscribe: (f) => (subs.add(f), () => subs.delete(f)) }
+  let calls = 0
+  const off = watchQuest(quest, () => calls++)
+  for (const f of subs) f({ type: 'completed', id: '07' })
+  assert.equal(calls, 1)
+  off()
+  assert.equal(subs.size, 0)
+  assert.doesNotThrow(() => watchQuest(null, () => {})()) // 沒有主線引擎也不報錯
 })

@@ -127,7 +127,58 @@ export async function sendAcks(H, roller) {
 
 // 第二輪 P1-2：委託〈克雷渡的空魚簍〉（b16）的魚簍交件點由隱藏任務登記（委託板略過有 hook 的點）。
 // 隱藏任務停用時，魚簍互動點只為這張委託存在：b16 進行中才登記。
-export const basketForBounty = (H, board) => !H.enabled() && board.card('b16')?.state === 'active'
+// 預覽整合 P1-B：魚簍的登記獨立於隱藏任務的狀態（完成、停用都不影響委託）——b16 進行中、而隱藏任務自己沒登記魚簍時就登記
+export const basketForBounty = (board, pts = []) => board.card('b16')?.state === 'active' && !pts.some((p) => p.target === 'ferry_basket')
+// 場景互動點的指紋：主線條件剛完成、委託狀態變了等任何原因讓它改變時，就要重新登記（定時比對，補上沒收到事件的情況）
+export function sceneKey(H, board) {
+  const pts = H.points()
+  return pts.map((p) => p.target).sort().join(',') + (basketForBounty(board, pts) ? '|b16' : '')
+}
+// 主線任務完成（或任務標記變動）時通知隱藏任務重新登記場景互動點
+export function watchQuest(quest, refresh) {
+  const off = quest?.subscribe?.((e) => {
+    if (e.type === 'completed' || e.type === 'setMarker') refresh(e)
+  })
+  return typeof off === 'function' ? off : () => {}
+}
+
+// 預覽整合 P1-A：發稱號、外觀、天賦球。先查「目前角色正式持有」（#316 的 __titles.has／__cosmetics.has）：
+// 已持有＝已發（直接走領獎記號）；grant() 回 false 但 has() 回 true 也算已發；介面不存在＝當作未持有，保持待發、不報錯。
+export function grantReward(p, { titles = null, cosmetics = null, inv = null } = {}) {
+  const has = (api) => {
+    try {
+      return typeof api?.has === 'function' && api.has(p.id) === true
+    } catch (e) {
+      return false
+    }
+  }
+  const call = (api, name) => {
+    try {
+      return typeof api?.[name] === 'function' ? api[name](p.id) : null
+    } catch (e) {
+      return false
+    }
+  }
+  if (p.kind === 'title') {
+    if (has(titles)) return true
+    return call(titles, 'grant') === true || has(titles)
+  }
+  if (p.kind === 'cosmetic') {
+    if (has(cosmetics)) return true
+    let r = call(cosmetics, 'grant')
+    if (r === null) r = call(inv, 'grantCosmetic')
+    if (r === null) return false // 外觀系統還沒有：留在待發
+    return r !== false || has(cosmetics)
+  }
+  if (p.kind === 'item') {
+    try {
+      return !!inv && (inv.count(p.id) > 0 || inv.gain(0, [[p.id, 1]]).length > 0)
+    } catch (e) {
+      return false
+    }
+  }
+  return false
+}
 // 委託板接件、放棄、可交件、交件都要重算互動點（停用時才接 b16 也能馬上出現魚簍）
 export const BOARD_EVENTS = ['accepted', 'abandoned', 'ready', 'reward']
 export function watchBoard(board, refresh) {
