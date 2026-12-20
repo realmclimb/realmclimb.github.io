@@ -8096,7 +8096,7 @@ function lynxSync(){
 }
 // 讀檔還原：觀測台撞壞、任務菁英
 function qRestore(){sigSync(true);const v=QST.view();if(v.flags&&v.flags.obsBroken){const t=setInterval(()=>{if(window.__act1&&ACT1.obs){__act1.obsBroken(true);clearInterval(t)}},1000)}
- const m=v.marker;if(m&&m.on==='kill'){QLYNX=true;window.__demo.lynx(true,592,343)}lynxSync()}
+ const m=v.marker;if(m&&m.on==='kill'&&m.target==='lynxArea'){QLYNX=true;window.__demo.lynx(true,592,343)}lynxSync()}   /* 12-21：第二幕 09 的擊倒步驟是沼背獸，不叫出夜鉤猞 */
 async function questInit(){try{
  const[{createQuestEngine,linkActs},{mountQuestUI},act1,act2]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch(rcVersioned('./dev/game/quests_act1.json?v=69f47b3ff5')).then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()}),
   fetch(rcVersioned('./dev/game/quests_act2.json?v=b059d26d4e')).then(r=>{if(!r.ok)throw Error('第二幕任務資料 '+r.status);return r.json()}).catch(e=>{console.log('act2 data fail',e.message);return null})]);
