@@ -5,6 +5,7 @@ const local = (m) => m.sp === 'wolf' && !m.cb?.elite && (!m.net || (!m.net.follo
 const pairScale = 0.7
 export function createPack() {
   const group = []
+  let generation = 0
   let first = null,
     second = null,
     chosen = null,
@@ -23,6 +24,7 @@ export function createPack() {
     chosen = null
     if (paused) return
     clock += dt
+    generation++
     let other = false
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i],
@@ -34,6 +36,14 @@ export function createPack() {
         continue
       }
       if (Math.hypot(m.X - P.X, m.Y - P.Y) > 16) continue
+      // 以進入圍攻時的方位為中心，避免每次收招又向側面偏一截，最後全繞到背後。
+      if (c.v2Seen !== generation - 1) {
+        const angle = Math.atan2(m.X - P.X, m.Y - P.Y)
+        c.v2Time = c.v2Stuck = c.v2Feint = 0
+        c.v2Slot = angle
+        c.v2Wing = arc(angle - P.head) < 0 ? -1 : 1
+      }
+      c.v2Seen = generation
       group.push(m)
     }
     if (group.length !== 2) left = right = null
@@ -119,14 +129,15 @@ export function createPack() {
     }
     chosen = null
   }
-  // 以進入這次等待的方位為基準。每 1.1 秒換邊探一步，目標不跟著自身角度無限旋轉。
+  // 以接敵時的方位為基準。每 1.1 秒換邊探一步，目標不跟著自身角度無限旋轉。
   function press(m, A, d, dt, face, move, turn, sweep, clear) {
     if (!member(m) || d > 9 || !clear(m, m.X, m.Y, A.X, A.Y)) return false
     const c = m.cb
     const t = (c.v2Time || 0) + dt
     if (!c.v2Time) {
-      c.v2Base = arc(face + Math.PI)
-      c.v2Side = Math.sin(c.v2Base) > 0 ? 1 : -1
+      // 四隻以上保留外圍包抄，三隻小隊在原接敵扇面左右探步，留出防禦方向。
+      c.v2Base = group.length > 3 ? arc(face + Math.PI) : c.v2Slot
+      c.v2Side = group.length > 3 ? (Math.sin(c.v2Base) > 0 ? 1 : -1) : c.v2Wing
       c.v2V = 0
     }
     c.v2Time = t
@@ -135,7 +146,7 @@ export function createPack() {
     const sign = Math.floor(cycle) % 2 ? -1 : 1
     const target = left
       ? axis + (left === m ? -1 : 1) * (0.48 + 0.18 * sign)
-      : c.v2Base + c.v2Side * (0.46 + 0.29 * sign)
+      : c.v2Base + c.v2Side * (group.length > 3 ? 0.46 + 0.29 * sign : 0.32 * sign)
     const feint = Math.sin(Math.max(0, Math.min(1, (u - 0.36) / 0.56)) * Math.PI) ** 2
     c.v2Feint = feint
     const r = 3.75 - 1.08 * feint

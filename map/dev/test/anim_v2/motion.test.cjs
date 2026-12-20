@@ -424,3 +424,34 @@ test('地形上界僅略過框內不可能最低的頂點，框外高地必須�
   almost(gap(hill, { x0: -2, x1: 2, z0: -2, z1: 2, max: 0.01 }), -0.1)
   assert.equal(calls, 2)
 })
+
+test('三狼候攻以接敵方位為基準，換招不往背後累加，離開再接敵重新選位', async () => {
+  const { createPack } = await import('../../animation/pack_v2.mjs')
+  const pack = createPack()
+  const p = { X: 0, Y: 0, head: 0 }
+  const mobs = [0, -1, 1].map(angle => ({
+    sp: 'wolf',
+    X: 4 * Math.sin(angle),
+    Y: 4 * Math.cos(angle),
+    head: angle + Math.PI,
+    cb: { agg: true, st: 'chase', hp: 50, cd: 1, mcd: {} },
+  }))
+  const m = mobs[2]
+  function wait() {
+    pack.prepare(1 / 60, mobs, p, false)
+    const face = Math.atan2(-m.X, -m.Y)
+    assert.ok(pack.press(m, p, 4, 1 / 60, face, null, () => {}, () => 0.03, () => true))
+  }
+  wait()
+  almost(m.cb.v2Base, 1)
+  m.cb.v2Time = 0
+  m.X = 4 * Math.sin(1.8)
+  m.Y = 4 * Math.cos(1.8)
+  wait()
+  almost(m.cb.v2Base, 1)
+  m.cb.agg = false
+  pack.prepare(1 / 60, mobs, p, false)
+  m.cb.agg = true
+  wait()
+  almost(m.cb.v2Base, 1.8)
+})
