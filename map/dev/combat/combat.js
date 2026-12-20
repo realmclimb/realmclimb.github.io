@@ -68,17 +68,24 @@ window.__heal=(frac,dur,brk,use,done)=>{if(CB.dead)return false;
  DRINK.t=0;DRINK.u=use;DRINK.frac=frac;DRINK.dur=dur;DRINK.brk=!!brk;DRINK.done=done||null;CB.charge=null;CB.guard=false;CB.queued=null;return true};
 const SPELLS_ID=new Set(['fire','missile','nova']);   // 地圖物種 → 遊戲 MON 種類、是否菁英
 // 存好後發 rc:grow（mp/save.js 依原因分級上傳雲端：level 立即、alloc 合併 1 秒內、exp／kill／death 合併 2～3 秒內）
-function growSave(w){if(window.RCMP?.writable===false)return false;try{localStorage.setItem('rc_grow',JSON.stringify({lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb,...(GROW.rcpt.length?{rcpt:GROW.rcpt}:{})}))}catch(e){return false}try{window.dispatchEvent(new CustomEvent('rc:grow',{detail:{why:w||'exp',lv:GROW.lv}}))}catch(e){}return true}
+/* 12-21 Astra 複審 #318 P1 一：存檔拆成「只寫 rc_grow」growWrite 與「通知雲端上傳」growEvent；growSave＝兩者依序（行為不變） */
+function growWrite(){if(window.RCMP?.writable===false)return false;try{localStorage.setItem('rc_grow',JSON.stringify({lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb,...(GROW.rcpt.length?{rcpt:GROW.rcpt}:{})}))}catch(e){return false}return true}
+function growEvent(w){try{window.dispatchEvent(new CustomEvent('rc:grow',{detail:{why:w||'exp',lv:GROW.lv}}))}catch(e){}}
+function growSave(w){if(!growWrite())return false;growEvent(w);return true}
 function growApply(){const C=GROW.core;if(!C)return;const d=C.derive(GROW.st,GROW.lv);const k=CB.hp/(D.maxHp||1);
  D.maxHp=d.maxHp;D.maxSt=d.maxSt;D.maxMp=d.maxMp;D.crit=d.crit;D.cooldownCut=d.cooldownCut;D.dmgMul=d.dmgMul;D.defMul=d.defMul;D.spellMul=d.spellMul;D.throwMul=d.throwMul;D.speedMul=d.speedMul;D.atkSpeed=d.atkSpeed;D.stCost=d.stCost;D.miss=d.miss;D.castMul=d.castMul;CB.hp=Math.min(D.maxHp,Math.max(1,k*D.maxHp));CB.mp=Math.min(CB.mp,D.maxMp);growHud()}
 /* 12-16 製作人：升等經驗需求與怪物數值調成 1.5～2 倍 → 試玩版取 1.75 倍（本體 core.js 不動，地圖這邊乘） */
 /* 12-18 製作人：升級所需經驗再 ×1.5 → 1.75×1.5＝2.625；擊殺經驗 ×1.25（DEMO_KILL_K，同隊分享也一樣） */
 const DEMO_EXP_K=2.625,DEMO_KILL_K=1.25,needOf=lv=>Math.round(GROW.core.expNeed(lv)*DEMO_EXP_K);
 function growNeed(){return GROW.core?needOf(GROW.lv):1}
-function growExp(n,why){const C=GROW.core;if(!C||!(n>0))return;if(GROW.lv>=C.LV_CAP)return;GROW.exp+=Math.round(n);let up=0;
- while(GROW.lv<C.LV_CAP&&GROW.exp>=needOf(GROW.lv)){GROW.exp-=needOf(GROW.lv);GROW.lv++;GROW.pts+=10;up++}
- if(up){growApply();CB.hp=D.maxHp;CB.st=D.maxSt;CB.mp=D.maxMp;rca('levelup',1)||sfx('perfect',.8);toast('升級！Lv.'+GROW.lv+'（能力點數 +'+(10*up)+'，'+(gameInput?.label('char')==='—'||'ontouchstart' in window?'點經驗條':('按 '+(gameInput?.label('char')||'Alt+S')))+' 分配）');window.dispatchEvent(new CustomEvent('rc:level',{detail:{lv:GROW.lv}}));GROW.orb+=up;orbToast(up,Date.now());skPageSet(CB.skPage||0)}
- dmgNum(headPos(2.4),(why==='share'?'隊友擊倒　':'')+'+'+Math.round(n)+' 經驗','heal');growSave(up?'level':'exp');growHud()}
+/* 12-21 Astra 複審 #318 P1 一：經驗拆兩段——growCalc 純計算（不改任何狀態）、growFx 套用效果（重算上限、回滿、音效、升級提示、rc:level、得球通知、技能列、飄字）。
+   一般經驗來源 growExp 照舊：算→改→效果→存；只有 growExpOnce 走「先算、先存、確認存成功才放效果與雲端上傳」 */
+function growCalc(n){const C=GROW.core;let lv=GROW.lv,exp=GROW.exp,pts=GROW.pts,up=0;const add=Math.round(n);if(!C||!(n>0)||lv>=C.LV_CAP)return null;exp+=add;
+ while(lv<C.LV_CAP&&exp>=needOf(lv)){exp-=needOf(lv);lv++;pts+=10;up++}return{lv,exp,pts,orb:GROW.orb+up,up,add}}
+function growFx(r,why){const up=r.up;
+ if(up){growApply();CB.hp=D.maxHp;CB.st=D.maxSt;CB.mp=D.maxMp;rca('levelup',1)||sfx('perfect',.8);toast('升級！Lv.'+GROW.lv+'（能力點數 +'+(10*up)+'，'+(gameInput?.label('char')==='—'||'ontouchstart' in window?'點經驗條':('按 '+(gameInput?.label('char')||'Alt+S')))+' 分配）');window.dispatchEvent(new CustomEvent('rc:level',{detail:{lv:GROW.lv}}));orbToast(up,Date.now());skPageSet(CB.skPage||0)}
+ dmgNum(headPos(2.4),(why==='share'?'隊友擊倒　':'')+'+'+r.add+' 經驗','heal')}
+function growExp(n,why){const r=growCalc(n);if(!r)return;GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb;growFx(r,why);growSave(r.up?'level':'exp');growHud()}
 // 12-18 T182 稽核：交回信時升級、天賦球、任務完成報酬三則同時跳出。天賦球提醒改成等任務完成提示、對話和排隊中的訊息都退下再出（最多等 20 秒）。
 function orbToast(up,t0){setTimeout(()=>{const busy=window.RC_MODAL||toastQ.length||document.querySelector('.rcq-toast:not([hidden])');if(busy&&Date.now()-t0<20000)return orbToast(up,t0);toast('獲得天賦球 ×'+up+'，'+skillOpenHint()+'學習技能')},1400)}
 function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y}}));if(!C)return;
@@ -100,13 +107,23 @@ function growAlloc(k,n){if(!(k in GROW.st)||n<1||n>GROW.pts)return false;GROW.st
 import('./dev/game/act_stats.mjs').then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();try{skPageSet(CB.skPage||0)}catch(e){}setTimeout(firstSkillHint,9000);   /* 12-16 讀檔後依等級重畫技能列的鎖 */   /* 12-15 T47：Google 登入回跳時先等帳號就緒（雲端進度讀回）再載入成長，避免讀到舊訪客的 rc_grow */
 CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt}).catch(e=>console.log('core.js 載入失敗，成長系統停用',e&&e.message));
 // 給任務系統、介面用（任務給經驗：__grow.exp(n)）
-/* 12-21 Astra 複審 #318：委託、支線的經驗入帳收據（跟背包收據同一張交易編號），收據和經驗同一次存檔。
-   已入帳過回 {ok,already}；分頁不能寫、核心還沒載好或存檔失敗回 {ok:false}（經驗、等級還原），之後重開補領。只加這個入口，其他經驗來源不變 */
-function growExpOnce(n,why,rc){if(!rc)return{ok:false};if(GROW.rcpt.includes(rc))return{ok:true,already:true};const C=GROW.core;if(!C||window.RCMP?.writable===false)return{ok:false};
- const snap={lv:GROW.lv,exp:GROW.exp,pts:GROW.pts,orb:GROW.orb,rcpt:GROW.rcpt.slice()};GROW.rcpt=[...GROW.rcpt,rc].slice(-30);
- if(n>0&&GROW.lv<C.LV_CAP)growExp(n,why);else growSave('exp');
- let saved=false;try{saved=(JSON.parse(localStorage.getItem('rc_grow')||'null')?.rcpt||[]).includes(rc)}catch(e){}
- if(!saved){Object.assign(GROW,snap);growApply();return{ok:false}}return{ok:true}}
+/* 12-21 Astra 複審 #318：委託、支線的經驗入帳收據（跟背包收據同一張交易編號）。只加這個入口，其他經驗來源不變。
+   P1 一：先算、先存、確認存成功才放升級效果（提示、音效、得球通知、回滿、rc:level）與雲端上傳；存檔失敗什麼效果都沒有，狀態原封不動。
+   P1 二：收據另外記在獨立帳本 rc_ledger_<角色>（正式站舊版不碰；格式同 dev/game/ledger.mjs）。入帳過了沒＝rc_grow 收據 ∪ 帳本。
+   寫入順序：帳本記收據（讀回確認）→ rc_grow 寫經驗＋收據（讀回確認）→ 效果；第二步失敗就拿掉帳本那張。任何一步中斷都不會重複發。
+   已入帳過回 {ok,already}；分頁不能寫、核心還沒載好或存檔失敗回 {ok:false}，之後重開補領 */
+function ledgerKey(){let c='';try{c=localStorage.getItem('rc_cid')||''}catch(e){}return c?'rc_ledger_'+c:''}
+function ledgerRead(){const k=ledgerKey(),f=a=>Array.isArray(a)?a.filter(r=>typeof r==='string').slice(-60):[];if(!k)return{inv:[],xp:[]};try{const d=JSON.parse(localStorage.getItem(k)||'null');return{inv:f(d?.inv),xp:f(d?.xp)}}catch(e){return{inv:[],xp:[]}}}
+function ledgerAdd(kind,rc){const k=ledgerKey();if(!k||!rc||window.RCMP?.writable===false)return false;const L=ledgerRead();if(!L[kind].includes(rc))L[kind]=[...L[kind],rc].slice(-60);try{localStorage.setItem(k,JSON.stringify(L))}catch(e){return false}return ledgerRead()[kind].includes(rc)}
+function ledgerDrop(kind,rc){const k=ledgerKey();if(!k||!rc)return false;const L=ledgerRead();if(!L[kind].includes(rc))return true;L[kind]=L[kind].filter(r=>r!==rc);try{localStorage.setItem(k,JSON.stringify(L));return true}catch(e){return false}}
+function growPaid(rc){return GROW.rcpt.includes(rc)||ledgerRead().xp.includes(rc)}
+function growExpOnce(n,why,rc){if(!rc)return{ok:false};if(growPaid(rc))return{ok:true,already:true};const C=GROW.core;if(!C||window.RCMP?.writable===false)return{ok:false};
+ const r=growCalc(n),snap={lv:GROW.lv,exp:GROW.exp,pts:GROW.pts,orb:GROW.orb,rcpt:GROW.rcpt.slice()};
+ if(!ledgerAdd('xp',rc))return{ok:false};
+ if(r){GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb}GROW.rcpt=[...GROW.rcpt,rc].slice(-30);
+ let saved=growWrite();if(saved)try{saved=(JSON.parse(localStorage.getItem('rc_grow')||'null')?.rcpt||[]).includes(rc)}catch(e){saved=false}
+ if(!saved){Object.assign(GROW,snap);ledgerDrop('xp',rc);return{ok:false}}
+ if(r){growFx(r,why);growHud()}growEvent(r&&r.up?'level':'exp');return{ok:true}}
 window.__grow={expOnce:growExpOnce,get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},pts:GROW.pts,derived:GROW.core?GROW.core.derive(GROW.st,GROW.lv):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
 // 片段裡「劍經過正前方」的秒數（遊戲把它對到招式的 hit）
 const HCLIP={'1H_Melee_Attack_Slice_Diagonal':.175,'1H_Melee_Attack_Slice_Horizontal':.172,'1H_Melee_Attack_Chop':.235,'1H_Melee_Attack_Stab':.215,'Unarmed_Melee_Attack_Kick':.42};
