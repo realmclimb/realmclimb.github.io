@@ -1,4 +1,6 @@
-import { replant } from './replant_v2.mjs'
+import { createPack } from './pack_v2.mjs'
+import { animal } from './quadruped_v2.mjs'
+import { wolfGait } from './gait_v2.mjs'
 import { support } from './support_v2.mjs'
 import { skinGap } from './mob_surface.mjs'
 
@@ -60,6 +62,7 @@ function player(T, root, skin, floor) {
   const spine = root.getObjectByName('mixamorigSpine')
   const upper = root.getObjectByName('mixamorigSpine2')
   const head = root.getObjectByName('mixamorigHead')
+  const swordArm = root.getObjectByName('mixamorigRightArm')
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
   const feet = support(T, skin, true)
   const rollGap = skinGap(T, skin)
@@ -72,7 +75,9 @@ function player(T, root, skin, floor) {
     speed = 0,
     lean = 0,
     bank = 0,
-    breath = 0
+    breath = 0,
+    brace = 0,
+    headLag = 0
   let lastStrike,
     reaction = 0,
     direction = 0,
@@ -85,7 +90,7 @@ function player(T, root, skin, floor) {
     restore()
     prev = x = undefined
     lastStrike = null
-    reaction = lean = bank = speed = 0
+    reaction = lean = bank = speed = brace = headLag = 0
     feet.reset()
   }
   function restore() {
@@ -133,23 +138,54 @@ function player(T, root, skin, floor) {
     if ((roll && !dash) || c.hurt || guard || hit <= 0.065) yaw = P.head
     const lag = arc(P.head - yaw)
     const free = !atk && !cast && !c.dodge && !guard && !c.hurt && !c.stun
-    const accel = clamp((v - speed) * 0.022, 0.135)
+    const accel = clamp((v - speed) * 0.047, 0.22)
     speed = decay(speed, v, 14, dt)
     lean = decay(lean, free ? accel : 0, 23, dt)
-    bank = decay(bank, free ? clamp((turn / Math.max(0.001, dt)) * v * 0.0022, 0.1) : 0, 17, dt)
+    bank = decay(bank, free ? clamp((turn / Math.max(0.001, dt)) * v * 0.0049, 0.19) : 0, 17, dt)
     breath += dt * 2.65
     const idle = name === 'MH_IDLE' || name === 'MH_IDLE0'
-    const inhale = idle && free ? Math.sin(breath) * 0.011 : 0
+    const inhale = idle && free ? Math.sin(breath) * 0.029 : 0
     const anticipation = free ? clamp(lag, 0.48) : 0
-    const brace = guard ? 0.038 : 0
-    const land = roll ? 0.095 * Math.sin(Math.PI * ease((c.dodge.t / c.dodge.G.dur - 0.74) / 0.26)) : 0
+    brace = decay(brace, guard ? 0.127 : 0, 22, dt)
+    headLag = decay(headLag, free ? clamp(lag, 0.71) : 0, 18, dt)
+    const rollU = roll ? c.dodge.t / c.dodge.G.dur : 0
+    const tuck = roll ? ease(rollU / 0.22) * (1 - ease((rollU - 0.56) / 0.32)) : 0
+    const land = roll ? 0.226 * Math.sin(Math.PI * ease((c.dodge.t / c.dodge.G.dur - 0.74) / 0.26)) : 0
     // 起刀時略收肩，接近命中回到原姿勢。多段技能由原片段處理後續各擊。
     const t = atk ? atk.t : cast ? cast.t : 0
     const wind = hit > 0 && t > 0 ? Math.sin((Math.PI * t) / (t + hit)) : 0
-    const coil = wind * (atk?.A.heavy ? 0.093 : cast ? 0.074 : 0.048)
-    pose.add(spine, lean + brace + land - coil, -0.42 * anticipation, bank)
-    pose.add(upper, inhale, -0.24 * anticipation, 0)
-    pose.add(head, -0.55 * (lean + inhale), -0.32 * anticipation, -0.42 * bank)
+    // 橫斬的預扭左右交替，命中時交還原姿勢，劍離開攻擊面後才讓軀幹跟過去。
+    const side = atk?.code === 1 ? -1 : 1
+    const release = atk && hit < 0 ? Math.sin(Math.PI * ease(-hit / Math.max(0.01, atk.dur - atk.hit))) : 0
+    const coil = wind * (atk?.A.heavy ? 0.19 : cast ? 0.125 : 0.116)
+    const spin = side * (wind * 0.27 - release * 0.19)
+    const weightShift = free && idle ? Math.sin(breath * 0.53) * 0.036 : 0
+    pose.add(
+      spine,
+      lean + brace + land - coil + 0.108 * tuck + 0.095 * release,
+      -0.47 * anticipation + 0.66 * spin,
+      bank + weightShift + 0.072 * side * wind,
+    )
+    pose.add(
+      upper,
+      inhale + 0.12 * tuck,
+      -0.28 * headLag + 0.34 * spin,
+      -0.36 * weightShift - 0.075 * release * side,
+    )
+    pose.add(
+      head,
+      -0.65 * (lean + inhale + brace) + 0.26 * tuck,
+      -0.34 * anticipation - 0.63 * spin,
+      -0.55 * bank - 0.33 * weightShift,
+    )
+    // 第一刀的原始劍線由胸內穿出。上臂沿長軸外旋，出刀時順勢收回，保留握柄與肘角。
+    if (atk && name === 'MH_A1') {
+      const u = t / atk.hit
+      const open = ease(u / 0.265)
+      const close =
+        0.35 * ease((u - 0.43) / 0.4) + 0.45 * ease((u - 0.76) / 0.31) + 0.2 * ease((u - 1) / 0.36)
+      pose.add(swordArm, 0, -0.86 * open * (1 - close), 0)
+    }
     rolling = roll
     planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
   }
@@ -171,13 +207,14 @@ function player(T, root, skin, floor) {
   function react(dt, c, P, incoming) {
     if (!applied || c.dead) return
     if (incoming) {
-      reaction = c.hurt ? (c.hurt.lock > 0.4 ? 0.19 : 0.135) : c.stun ? 0.21 : 0.065
+      reaction = c.hurt ? (c.hurt.lock > 0.4 ? 0.255 : 0.19) : c.stun ? 0.27 : 0.12
       direction = clamp(c.kick.x * Math.cos(P.head) + c.kick.z * Math.sin(P.head), 0.2)
     }
     if (reaction < 0.001) return
+    pose.add(spine, -0.35 * reaction, -reaction * 0.38, 0)
     pose.add(upper, -reaction, reaction * direction * 2, -reaction * direction * 3)
     pose.add(head, reaction * 0.45, 0, reaction * direction)
-    reaction *= Math.exp(-dt * 20)
+    reaction *= Math.exp(-dt * 13)
   }
   return { root, sample, orient, ground, restore, reset, react }
 }
@@ -187,96 +224,6 @@ function blade(p, grip) {
   const a = p < grip ? 0 : grip,
     b = p < grip ? grip : 1
   return p + 0.11 * (a + (b - a) * ease((p - a) / (b - a)) - p)
-}
-
-// 只在原有步態、撲擊、落點解算和受擊反作用力之後疊姿勢。下一格量碰撞膠囊前還原。
-function animal(T, m, skin) {
-  const pose = joints(T, skin, /^(chest|neck1|neck_01|neck2|head|tail1|tail2|tail3|tail4)$/)
-  const bone = (name) => m.g.getObjectByName(name)
-  const neck = bone('neck_01') || bone('neck1'),
-    head = bone('head')
-  const tail = bone('tail1') || bone('tail3'),
-    chest = bone('chest')
-  const feet = support(T, skin, false)
-  const model = m.g.children[0],
-    base = new T.Vector3()
-  const boar = m.sp === 'boar',
-    lynx = m.sp === 'lynx',
-    deer = m.sp === 'deer'
-  const legs = boar || m.sp === 'wolf' ? replant(T, skin, boar ? 9 : 7) : null
-  const agility = boar ? 0.6 : lynx ? 1.16 : deer ? 0.92 : 1
-  let prev, age, heading, bend, drag, speed, x, y, stamp
-  function restore() {
-    legs?.restore()
-    model.position.copy(base)
-    pose.restore()
-  }
-  function show(dt, floor, frame, fade) {
-    const c = m.cb,
-      st = c.st,
-      M = c.moves[c.mv]
-    const newPose = stamp !== frame - 1 || Math.hypot(m.X - x, m.Y - y) > 2
-    if (newPose) {
-      bend = drag = 0
-      heading = m.head
-      speed = m.va || 0
-      feet.reset()
-    }
-    stamp = frame
-    x = m.X
-    y = m.Y
-    base.copy(model.position)
-    const key = st === 'wind' || st === 'strike' || st === 'recover' ? M : st
-    if (newPose || prev !== key) age = newPose ? 1 : 0
-    age += dt
-    prev = key
-    pose.mix(dt, 1 - ease(age / (boar ? 0.15 : 0.105)), boar ? 5 : 8)
-    const rate = arc(m.head - heading) / Math.max(dt, 0.001)
-    heading = m.head
-    const v = m.va || 0
-    const braking = clamp((speed - v) * 0.023, 0.12)
-    speed = decay(speed, v, 9, dt)
-    bend = decay(bend, clamp(rate * 0.054, 0.32), 14 * agility, dt)
-    drag = decay(drag, bend, 7, dt)
-    const wind = st === 'wind' && c.wind ? ease(c.t / c.wind) : 0
-    const u = st === 'strike' && M ? c.t / M.strike : 0
-    const thrust = st === 'strike' ? Math.sin(Math.PI * ease(u)) : 0
-    const crouch = wind + (st === 'strike' ? 1 - ease(u * 3) : 0)
-    const land = st === 'recover' && c.rec ? Math.sin(Math.PI * ease(c.t / Math.min(0.32, c.rec))) : 0
-    const kick = M?.behind && key === M
-    const headDown = (boar ? 0.2 : deer ? 0.14 : 0.115) * crouch
-    const reach = (kick ? 0.13 : boar ? -0.15 : -0.19) * thrust
-    const pitch = headDown + reach + (lynx ? 0.16 : 0.1) * land + braking
-    const side = c.mv === 'tiger_swipe' && st === 'strike' ? 0.17 * Math.sin(2 * Math.PI * u) : 0
-    const recoil = Math.min(1, c.rcP || 0)
-    // 前半身略向彎內探，尾巴延後回正。受擊讓胸廓跟著頸部收回。
-    pose.add(neck, pitch * 0.72, side - bend * 0.66, 0.18 * bend)
-    pose.add(head, pitch * 0.28 - 0.6 * braking, -0.31 * bend, -0.22 * bend)
-    pose.add(tail, (thrust - land) * 0.14, drag * agility, 0)
-    pose.add(chest, -0.075 * recoil, 0.035 * recoil, 0.06 * bend)
-    legs?.step(dt, !newPose && st === 'chase' && v > 0.3 && !recoil, fade)
-    // 夜鉤猞低頭時下顎可能先著地，野豬切回追擊的第一格也需檢查全身。
-    let low = Infinity
-    if (!c.lift && (lynx || (boar && st === 'chase' && age <= dt))) {
-      m.g.updateMatrixWorld(true)
-      low = m.rig.gap(m.rig.floor)
-    }
-    const grounded = !c.lift && st !== 'strike' && st !== 'stag' && !recoil
-    feet.solve(
-      m.g,
-      model,
-      dt,
-      Math.abs(m.y - floor(m.g.position.x, m.g.position.z)) < 0.04 ? floor : null,
-      m.y,
-      grounded,
-      low,
-    )
-    if (fade > 0) {
-      model.position.lerp(base, fade)
-      pose.fadeOut(fade)
-    }
-  }
-  return { show, restore }
 }
 
 function wildlife(T) {
@@ -303,7 +250,7 @@ function wildlife(T) {
         rig = animal(T, m, skin)
         rigs.set(m, rig)
       }
-      rig.show(dt, floor, stamp, ease(1 + (distance - edge) / 4))
+      rig.show(dt, floor, stamp, ease(1 + (distance - edge) / 4), P)
       active.push(rig)
     }
   }
@@ -347,6 +294,8 @@ export function motionV2(T) {
     blade,
     fade,
     camera,
+    wolfGait,
+    pack: createPack(),
     wildlife: wildlife(T),
     get hero() {
       return hero

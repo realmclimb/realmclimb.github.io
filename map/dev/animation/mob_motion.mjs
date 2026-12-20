@@ -19,7 +19,8 @@ const gallop = (v) => ease((v - 2.05) / 2.15)
 export function cadence(boar, v) {
   return mix(boar ? 1 + 0.22 * v : 1.15 + 0.28 * v, boar ? 1.37 + 0.146 * v : 1.53 + 0.155 * v, gallop(v))
 }
-export function mobMotion(T, r, model, species) {
+export function mobMotion(T, r, model, species, trial = false) {
+  let filtered = 0
   if (species !== 'boar' && species !== 'lynx') throw Error(species)
   const boar = species === 'boar',
     corrected = headClearance(r.skin, species)
@@ -95,6 +96,7 @@ export function mobMotion(T, r, model, species) {
   let phase = 0,
     time = 0
   function reset() {
+    filtered = 0
     landed = false
     terrain.reset()
     turn.reset()
@@ -163,9 +165,12 @@ export function mobMotion(T, r, model, species) {
     // 只讀外層實際轉角。後蹬保留原姿，飛撲離地與衝鋒啟動後交回原有擺腿。
     turn.advance(root.rotation.y, dt, M ? u < 0 && !kick && !drive : speed < 0.55)
     // 片段混合依實際跑速，步幅與接觸錨點才用縮小後的距離。
-    const run = M ? drive : gallop(speed * ratio),
-      moving = M ? drive : turn.active ? 0 : ease(speed / 0.78)
-    const hz = cadence(boar, speed)
+    // 試驗只平滑步頻和混合權重。下方 stride 與世界錨點仍讀碰撞後實移。
+    if (trial) filtered = M ? 0 : mix(filtered, speed, 1 - Math.exp(-dt * (speed > filtered ? 12 : 18)))
+    const visual = trial ? filtered : speed
+    const run = M ? drive : trial ? ease((visual * ratio - 2.85) / 2.4) : gallop(speed * ratio),
+      moving = M ? drive : turn.active ? 0 : ease(visual / 0.78)
+    const hz = cadence(boar, visual)
     time += dt
     if (!M) phase = wrap(phase + dt * hz)
     const p = charge ? wrap(3 * clamp(u) + 0.32) : phase
@@ -224,6 +229,13 @@ export function mobMotion(T, r, model, species) {
     } else if (moving < 1) {
       const next = boar ? clips.walk : clips.fight
       r.sample(clips.idle, time % r.duration(clips.idle), next, p * r.duration(next), moving)
+    } else if (trial) {
+      const slow = boar ? clips.walk : clips.fight
+      const trot = boar ? clips.trot : clips.walk
+      const left = run > 0 ? trot : slow
+      const right = run > 0 ? clips.run : trot
+      const weight = run > 0 ? run : ease((visual * ratio - .78) / 2.07)
+      r.sample(left, p*r.duration(left), right, p*r.duration(right), weight)
     } else if (!boar && speed < 1.5) {
       r.sample(
         clips.fight,

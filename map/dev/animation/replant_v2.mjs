@@ -1,13 +1,15 @@
 // 追擊時若承重腳在一格跨越大半步，以短弧接回新落點。只轉肩髖和肘膝，保持掌朝向。
-export function replant(T, skin, speed) {
+export function replant(T, skin, speed, group) {
   const legs = []
   for (const end of skin.skeleton.bones) {
     if (!/Horselink[LR]$/.test(end.name)) continue
     const knee = end.parent,
-      hip = knee.parent
+      hip = knee?.parent
     const toe = end.children[0]?.children[0] || end.children[0]
     if (!hip || !toe) continue
     legs.push({
+      front: end.name.startsWith('front'),
+      left: end.name.endsWith('L'),
       hip,
       knee,
       end,
@@ -16,6 +18,9 @@ export function replant(T, skin, speed) {
       k: new T.Quaternion(),
       q: new T.Quaternion(),
       anchor: new T.Vector3(),
+      origin: new T.Vector3(),
+      world: new T.Quaternion(),
+      foot: new T.Vector3(),
       active: false,
     })
   }
@@ -50,22 +55,36 @@ export function replant(T, skin, speed) {
     o.quaternion.premultiply(rotation)
     o.updateMatrixWorld(true)
   }
-  function step(dt, moving, fade) {
-    if (!moving) {
+  // 先保存軀幹彎曲前的掌心與腕節。壓肩時以肘膝吸收高度，掌墊留在原位。
+  let anchored = false
+  function capture(on) {
+    anchored = on
+    if (!on) return
+    for (let j = 0; j < legs.length; j++) {
+      const f = legs[j]
+      f.end.getWorldPosition(f.origin)
+      f.end.getWorldQuaternion(f.world)
+      f.toe.getWorldPosition(f.foot)
+    }
+  }
+  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0) {
+    if (!moving && !anchored) {
       valid = false
       return
     }
     for (let j = 0; j < legs.length; j++) {
       const f = legs[j]
       const { hip, knee, end, toe, anchor } = f
-      toe.getWorldPosition(t)
+      if (anchored) t.copy(f.foot)
+      else toe.getWorldPosition(t)
       const du = anchor.x - t.x,
         dv = anchor.z - t.z,
         d = Math.hypot(du, dv)
       // 停頓內保留五公分容差。傳送或超出可信步幅的位移直接重設。
       const max = Math.max(0.05, dt * speed)
-      if (valid && d > max && d < 0.8) {
-        const blend = (1 - max / d) * (1 - fade)
+      const replant = moving && valid && d > max
+      if (anchored || replant) {
+        const blend = replant ? (1 - max / d) * (1 - fade) : 0
         const lift = Math.min(0.064, blend * 0.105)
         f.h.copy(hip.quaternion)
         f.k.copy(knee.quaternion)
@@ -74,15 +93,24 @@ export function replant(T, skin, speed) {
         hip.getWorldPosition(a)
         knee.getWorldPosition(b)
         end.getWorldPosition(c)
-        end.getWorldQuaternion(saved)
+        if (anchored) saved.copy(f.world)
+        else end.getWorldQuaternion(saved)
         // 由當前骨長和膝彎平面解兩節反向運動學，避免拉長四肢。
         const l = a.distanceTo(b),
           m = b.distanceTo(c)
         if (l < 0.001 || m < 0.001) continue
-        dir.subVectors(c, a)
+        dir.subVectors(anchored ? f.origin : c, a)
         dir.x += du * blend
         dir.z += dv * blend
         dir.y += lift
+        // 蓄勢交替刨地，騰空先伸前腿再收後腿，後蹬只抬後蹄。目標受兩節實際長度限制。
+        if (anchored && (paw || flight || kick)) {
+          const foot = Math.max(0, f.left ? paw : -paw)
+          const z = f.front ? foot * forward + flight * 0.36 : -flight * 0.23 - kick * 0.21
+          const up = f.front ? foot * 0.128 + flight * 0.12 : flight * 0.19 + kick * 0.18
+          v.set(0, up, z).applyQuaternion(group.quaternion)
+          dir.add(v)
+        }
         const len = Math.max(Math.abs(l - m) + 0.0001, Math.min(l + m - 0.0001, dir.length()))
         dir.normalize()
         pole.subVectors(b, a)
@@ -103,7 +131,8 @@ export function replant(T, skin, speed) {
       // 儲存本層結果，不把下一層掌墊補償回授到這裡。
       anchor.copy(t)
     }
-    valid = true
+    valid = moving
+    anchored = false
   }
-  return { step, restore }
+  return { step, restore, capture }
 }

@@ -76,7 +76,7 @@ async function main() {
     const fallback = process.env.SMOKE && process.env.FAIL_IMPORT
     if (fallback) await page.route('**/motion_v2.mjs*', (r) => r.abort())
     page.on('request', (r) => {
-      const m = r.url().match(/(motion|support|replant)_v2\.mjs/)
+      const m = r.url().match(/(motion|support|replant|pack|quadruped|gait)_v2\.mjs/)
       if (m) requests.add(m[1])
     })
     let motionLoaded = false
@@ -132,7 +132,7 @@ async function main() {
     if (process.env.FEMALE && !(await page.evaluate(() => __dbg.CCH.api.S.sex === 'f')))
       throw Error('未切換至女性骨架')
     const want = !!process.env.V2 && !fallback
-    if (motionLoaded !== want || requests.size !== (want ? 3 : process.env.V2 ? 1 : 0))
+    if (motionLoaded !== want || requests.size !== (want ? 6 : process.env.V2 ? 1 : 0))
       throw Error('動作試驗開關與實際請求不符 ' + [...requests].join(', '))
     if (errors.length) throw errors[0]
     if (process.env.SMOKE)
@@ -144,12 +144,29 @@ async function main() {
           return [__dbg.heroCur, __dbg.MOBS.length]
         }),
       )
-    await page.evaluate((f) => {
-      window.field = f
-      window.stage()
-    }, field)
+    await page.evaluate(
+      ([f, blade]) => {
+        window.bladeProbe = blade
+        window.field = f
+        window.stage()
+      },
+      [field, !!process.env.BLADE],
+    )
     const dest = path.resolve(process.env.OUT || 'review', process.env.V2 ? 'v2' : 'old')
     fs.mkdirSync(dest, { recursive: true })
+    if (process.env.TRIALS) {
+      const trials = []
+      for (const n of [2, 3, 4])
+        for (const k of [0, 1, 2])
+          for (const kind of [0, 1, 2]) {
+            const trial = await page.evaluate((a) => window.packTrial(...a), [n, k, kind])
+            if (errors.length) throw errors[0]
+            console.log('狼群', n, k, kind, trial.peak, trial.damage, trial.stuck)
+            trials.push(trial)
+            fs.writeFileSync(path.join(dest, 'trials.json'), JSON.stringify(trials))
+          }
+      return
+    }
     if (process.env.SKILLS) {
       const skills = await page.evaluate(() => window.checkSkills())
       if (errors.length) throw errors[0]
@@ -157,19 +174,22 @@ async function main() {
       for (const [id, it] of Object.entries(skills)) console.log('完成', id, it.start, it.impact)
       return
     }
-    for (const name of (process.env.SCENES || 'combo roll hurt turn pack charge pounce deer').split(' ')) {
+    for (const name of (process.env.SCENES || 'combo roll hurt turn pack charge pounce deer gait').split(
+      ' ',
+    )) {
       await page.evaluate((name) => window.begin(name), name)
       let result
       const mode =
         !process.env.ONLY || process.env.ONLY.split(' ').includes(name) ? process.env.MODE : undefined
       const folder = path.join(dest, name)
       fs.mkdirSync(folder, { recursive: true })
+      if (mode === 'direct' || mode === 'proof') fs.mkdirSync(folder + '-slow', { recursive: true })
       let stamp = Date.now()
       for (let end = 30; end <= 600; end += 30) {
         const data = await page.evaluate(([end, mode]) => window.advance(end, mode), [end, mode])
-        for (const [i, jpeg] of data.pictures)
+        for (const [i, jpeg, slow] of data.pictures)
           fs.writeFileSync(
-            path.join(folder, String(i / 2).padStart(4, '0') + '.jpg'),
+            path.join(slow ? folder + '-slow' : folder, String(i).padStart(4, '0') + '.jpg'),
             Buffer.from(jpeg, 'base64'),
           )
         if (process.env.LOG) console.log(name, end, Date.now() - stamp)

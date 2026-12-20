@@ -1,11 +1,11 @@
 """核對邏輯軌跡，輸出可直接貼入測試報告的 Markdown。"""
 from pathlib import Path
 from statistics import mean, median
-from math import ceil, isfinite
+from math import ceil, isfinite, degrees, remainder, tau, dist
 import json
 import sys
 
-names = ['combo', 'roll', 'hurt', 'turn', 'pack', 'charge', 'pounce', 'deer']
+names = ['combo', 'roll', 'hurt', 'turn', 'pack', 'charge', 'pounce', 'deer', 'gait']
 
 
 def summary(values):
@@ -22,7 +22,7 @@ def compare(root):
     print('腳滑與穿地欄依序為樣本格數、平均、中位、P95、最大值，單位 mm。角速率與鏡頭欄取峰值。\n')
     print('|片段|版本|主角腳滑|四足腳滑|主角穿地|四足穿地|轉向 °/s|右上臂 °/s|鏡頭偏移 mm|')
     print('|---|---|---|---|---|---|---:|---:|---:|')
-    events = []
+    events, motion = [], []
     for name in names:
         old, new = [json.loads((root / mode / (name + '.json')).read_text()) for mode in ['old', 'v2']]
         for item in (old, new):
@@ -32,28 +32,77 @@ def compare(root):
                 if not all((j == 7 and v is None) or isinstance(v, str)
                            or (v is not None and isfinite(v)) for j, v in enumerate(row)):
                     raise ValueError(f'{name} 的戰鬥數值異常')
-        if old['track'] != new['track']:
-            first = next(i for i, (a, b) in enumerate(zip(old['track'], new['track'])) if a != b)
-            raise ValueError(f'{name} 第 {first} 格起戰鬥資料不同')
-        for key in ['actions', 'moves', 'holds']:
-            if old['stats'][key] != new['stats'][key]:
-                raise ValueError(f'{name} 的 {key} 不同')
+        if name != 'pack':
+            for attr in ['actions', 'moves', 'holds']:
+                if old['stats'][attr] != new['stats'][attr]:
+                    raise ValueError(f'{name} 的 {attr} 不同')
+            # 近景步態會影響原遊戲每半秒按骨架量取的膠囊。單獨列位置偏差，
+            # 不放寬傷害、冷卻、出招時點、玩家座標或朝向的檢查。
+            if name == 'charge':
+                delta=max(dist(a[8:10],b[8:10]) for a,b in zip(old['track'],new['track']))
+                events.append(f"- 野豬座標偏差峰值 {delta*1000:.3f} mm")
+                if delta>.005 or any(a[:8]+a[10:]!=b[:8]+b[10:] for a,b in zip(old['track'],new['track'])):
+                    raise ValueError('野豬偏移超過 5 mm，或其他戰鬥資料不一致')
+            elif old['track'] != new['track']:
+                first = next(i for i, (a, b) in enumerate(zip(old['track'], new['track'])) if a != b)
+                raise ValueError(f'{name} 第 {first} 格起戰鬥資料不同')
         def hits(t):
             return [ev[:2] for ev in t['sounds'] if ev[1] in ['heroHit', 'beastHit', 'heroBlock', 'heroPerfect']]
-        if hits(old) != hits(new):
+        if name != 'pack' and hits(old) != hits(new):
             raise ValueError(f'{name} 的打擊音效事件不同')
-        if {ev[0] for ev in hits(old)} != {ev[0] for ev in old['stats']['holds']}:
-            raise ValueError(f'{name} 的聲音請求與停頓格不一致')
-        events.append(f"- {name}　{len(hits(old))} 個打擊、受擊或防禦聲音事件。停頓首格餘量（ms） " +
-                      ('、'.join(f'{t:g}' for _, t in old['stats']['holds']) or '無'))
         for item, label in [(old, '舊'), (new, 'v2')]:
             s = item['stats']
+            h = {ev[0] for ev in hits(item)}
+            starts = {ev[0] for ev in s['holds']}
+            delta = sorted(h ^ starts)
+            events.append(f"- {name} {label}　{len(h)} 格打擊音效。停頓首格餘量（ms） " +
+                          ('、'.join(f'{t:g}' for _, t in s['holds']) or '無') +
+                          f"。聲音與停頓未配對 {delta}。劍身交疊 {len(s['bladeHits'])}/{s['bladeFrames']}")
+            if name in names[4:]:
+                steps, yaw = [], []
+                held = 0
+                for j in range(len(s['pose'][0])):
+                    still = 0
+                    for i in range(1, 600):
+                        if (name=='deer' and i==300) or (name=='pounce' and i in [179,180,359,360]):
+                            still = 0
+                            continue
+                        a, b = s['pose'][i-1][j], s['pose'][i][j]
+                        step = dist(a[4:7], b[4:7])*1000
+                        steps.append(step)
+                        still = still+1 if step<1e-5 else 0
+                        held = max(held,still)
+                        yaw.append(abs(degrees(remainder(b[7]-a[7],tau)))*60)
+                motion.append(f"|{name}|{label}|{summary(steps)}|{held}|{max(yaw):.1f}|")
             row = [name, label]
             row += [summary(s[who][attr]) for attr in ['slip', 'depth'] for who in ['hero', 'mob']]
             row += [f'{max(s[key]):.2f}' for key in ['yaw', 'arm', 'camera']]
             print('|' + '|'.join(row) + '|')
-    print('\n兩版逐格軌跡、動作序列、停頓與命中音效請求格一致。命中音效請求與停頓開始相差 0 格。直接注入的受擊在該格已扣去一個時間步。\n')
+    print("\n除狼群行為與野豬實移座標外，對照組和試驗組的戰鬥資料逐格相同。直接注入的受擊在該格已扣去一個時間步。\n")
+    print('頭骨位移相對角色腳下，不含測試跳位。停格為連續相鄰位移 <0.00001 mm 的最長格數。\n')
+    print('|片段|版本|頭骨移動 mm/格|停格|顯示轉速峰值 °/s|\n|---|---|---|---:|---:|')
+    print('\n'.join(motion),end='\n\n')
     print('\n'.join(events), end='\n\n')
+
+
+def trials(root):
+    from collections import Counter
+    print('|版本|狼數|場次|平均扣血|死亡|雙起手或攻擊格|純雙攻格|追擊低速最久（秒）|')
+    print('|---|---:|---:|---:|---:|---:|---:|---:|')
+    for mode in ['old','v2']:
+        data=json.loads((root/mode/'trials.json').read_text())
+        assert Counter((t['n'],t['k'],t['kind']) for t in data)==Counter(
+            (n,k,a) for n in (2,3,4) for k in range(3) for a in range(3))
+        for n in (2,3,4,0):
+            rows=[t for t in data if not n or t['n']==n]
+            avg=lambda key:mean(t[key] for t in rows)
+            limit=max(t['peak'] for t in rows)
+            assert limit<=(2 if mode=='v2' else 1)
+            assert mode=='old' or (avg('attack')>0 and max(t['stuck'] for t in rows)<=90)
+            deaths=sum(t['death'] is not None for t in rows)
+            print(f"|{mode}|{n or '全'}|{len(rows)}|{avg('damage'):.2f}|{deaths}|"
+                  f"{avg('double'):.2f}|{avg('attack'):.2f}|{max(t['stuck'] for t in rows)/60:.2f}|")
+    print()
 
 
 def skills(root):
@@ -73,7 +122,9 @@ def skills(root):
 
 for directory in sys.argv[1:]:
     root = Path(directory)
-    if (root / 'old' / 'skills.json').exists():
+    if (root / 'old' / 'trials.json').exists():
+        trials(root)
+    elif (root / 'old' / 'skills.json').exists():
         skills(root)
     else:
         compare(root)

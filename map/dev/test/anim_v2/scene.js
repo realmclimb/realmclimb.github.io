@@ -5,8 +5,9 @@ const d = __dbg,
   Y = 180
 let X = 450
 const all = MOBS.slice()
-const names = ['combo', 'roll', 'hurt', 'turn', 'pack', 'charge', 'pounce', 'deer']
+const names = ['combo', 'roll', 'hurt', 'turn', 'pack', 'charge', 'pounce', 'deer', 'gait']
 // 遊戲內也有依真實毫秒切片的工作。在每格隨呼叫固定推進 0.1 ms，消除主機負載差異。
+const realNow = performance.now.bind(performance)
 let clock = performance.now()
 const startTime = clock
 performance.now = () => {
@@ -14,6 +15,23 @@ performance.now = () => {
   return clock
 }
 let id, i, enemy, stats, track, sounds, lastYaw, lastArm
+// 僅測顯示層的 CPU 時間。場景與取樣所用的模擬時間不受此計時影響。
+if (motion) {
+  const layer = motion.wildlife,
+    show = layer.show,
+    restore = layer.restore
+  let cost = 0
+  layer.restore = () => {
+    const t = realNow()
+    restore()
+    cost = realNow() - t
+  }
+  layer.show = (mobs, player, dt, floor) => {
+    const t = realNow()
+    show(mobs, player, dt, floor)
+    if (stats && mobs.length) stats.displayMs.push(cost + realNow() - t)
+  }
+}
 const arm = heroRoot.getObjectByName('mixamorigRightArm')
 const body = heroRoot.getObjectByName('Mesh_0')
 const sample = new THREE.Vector3()
@@ -33,12 +51,28 @@ function probe(group, skin, human) {
     const foot = /Foot|Toe/.test(bones[idx[b]].name)
     parts.push({
       foot,
+      torso:
+        human && window.bladeProbe && /Spine|Neck|Head/.test(bones[idx[b]].name) ? new THREE.Vector3() : null,
       k,
       v: new THREE.Vector3().fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix),
       x: 0,
       z: 0,
       h: Infinity,
     })
+  }
+  // 用劍根到尖端的有限線段逐三角面測試。主權重屬於軀幹、頸部或頭部才列入。
+  const triangles = []
+  const ray = new THREE.Ray(),
+    point = new THREE.Vector3()
+  if (human && window.bladeProbe) {
+    const indices = skin.geometry.index?.array
+    for (let k = 0; k < (indices?.length ?? position.count); k += 3) {
+      const a = parts[indices?.[k] ?? k].torso
+      const b = parts[indices?.[k + 1] ?? k + 1].torso
+      const c = parts[indices?.[k + 2] ?? k + 2].torso
+      if (a && b && c) triangles.push(a, b, c)
+    }
+    if (!triangles.length) throw Error('無軀幹三角面可測')
   }
   const v = new THREE.Vector3(),
     world = new THREE.Matrix4()
@@ -59,6 +93,7 @@ function probe(group, skin, human) {
           weight += w[j]
         }
       v.divideScalar(weight)
+      s.torso?.copy(v)
       const h = v.y - soleGround(v.x, v.z)
       min = Math.min(h, min)
       if (moving && s.foot && h <= 0.02 && s.h <= 0.02) {
@@ -69,8 +104,31 @@ function probe(group, skin, human) {
       s.z = v.z
       s.h = moving ? h : Infinity
     }
+    if (full && triangles.length) {
+      const sword = CB.sword
+      if (!sword || sword.userData.pick) throw Error('測試角色未持劍')
+      sword.updateWorldMatrix(true, false)
+      ray.origin.set(0, sword.userData.baseY, 0).applyMatrix4(sword.matrixWorld)
+      ray.direction.set(0, sword.userData.tipY, 0).applyMatrix4(sword.matrixWorld).sub(ray.origin)
+      const length = ray.direction.length()
+      if (!(length > 0.1)) throw Error('劍長無效')
+      ray.direction.normalize()
+      stats.bladeFrames++
+      for (let k = 0; k < triangles.length; k += 3) {
+        if (
+          ray.intersectTriangle(triangles[k], triangles[k + 1], triangles[k + 2], false, point) &&
+          point.distanceTo(ray.origin) <= length
+        ) {
+          stats.bladeHits.push([i, heroCur, bladeState.p])
+          break
+        }
+      }
+    }
     const out = human ? stats.hero : stats.mob
-    if (n) out.slip.push((sum / n) * 1000)
+    if (n) {
+      out.slip.push((sum / n) * 1000)
+      out.slipAt.push(i)
+    }
     if (full) out.depth.push(Math.max(0, -min * 1000))
   }
 }
@@ -195,6 +253,15 @@ function reset(sceneId) {
     enemy.cb.stagD = 15
     enemy.cb.immune = 1.8
   }
+  if (id === 'gait') {
+    enemy = add('wolf', -2.8, 3.5)
+    enemy.cb.agg = false
+    enemy.cb.hostile = false
+    enemy.cb.aggro = 0
+    enemy.cb.st = 'roam'
+    enemy.head = Math.PI / 2
+    enemy.t = 20
+  }
   if (id === 'pack') {
     enemy = add('wolf', 0, 6)
     add('wolf', -4, 3)
@@ -210,8 +277,12 @@ function reset(sceneId) {
     enemy.cb.cd = 0
   }
   stats = {
-    hero: { slip: [], depth: [] },
-    mob: { slip: [], depth: [] },
+    displayMs: [],
+    bladeFrames: 0,
+    bladeHits: [],
+    hero: { slip: [], slipAt: [], depth: [] },
+    mob: { slip: [], slipAt: [], depth: [] },
+    pose: [],
     yaw: [],
     arm: [],
     holds: [],
@@ -238,6 +309,21 @@ RCA = {
 }
 const has = (a, b) => i >= a && i < b
 function input() {
+  if (id === 'gait') {
+    if (i === 96 || i === 308) {
+      Object.assign(enemy, {
+        t: 12,
+        st: 'walk',
+        v: i === 96 ? 1.7 : 5.3,
+        tx: X + (i === 96 ? 3.4 : -4),
+        ty: Y + (i === 96 ? 3.5 : 2),
+        back: 0,
+        wblk: 0,
+      })
+      fade(enemy, enemy.spec.clips[1])
+    }
+    if (i === 294 || i === 530) enemy.t = 10
+  }
   if (id === 'combo') {
     if ([25, 68, 94, 198, 244, 274].includes(i)) tryAttack()
     if (i === 362) tryHeavy()
@@ -318,10 +404,35 @@ function tick() {
     CB.atk?.t,
     ...MOBS.flatMap((m) => [m.X, m.Y, m.head, m.cb.hp, m.cb.st, m.cb.t]),
   ])
+  // 每格記錄所有個體。用顯示骨架看是否停住，用實際狀態窗算雙攻與等待。
+  stats.pose.push(
+    MOBS.map((m) => {
+      const c = m.cb,
+        node = m.g.getObjectByName('head')
+      m.g.updateMatrixWorld(true)
+      const head = node?.getWorldPosition(new THREE.Vector3()).sub(m.g.position)
+      if (head) head.y += m.g.position.y - m.y
+      return [
+        c.st,
+        c.mv,
+        m.head,
+        m.va || 0,
+        head?.x,
+        head?.y,
+        head?.z,
+        m.g.rotation.y,
+        c.v2Feint || 0,
+        c.v2Dmg ?? 1,
+        c.hitDone ? 1 : 0,
+        m.g.children[0].rotation.z,
+        m.g.getObjectByProperty('isSkinnedMesh', true)?.morphTargetInfluences?.[0] ?? null,
+      ]
+    }),
+  )
   measureHero(keys.forward && !CB.dodge && !CB.atk, true)
   for (let j = 0; j < active.length; j++) {
     const m = MOBS[j]
-    active[j](m.cb.st === 'chase' && m.va > 0.3, true)
+    active[j]((m.cb.st === 'chase' || id === 'gait') && m.va > 0.3, true)
   }
   i++
 }
@@ -398,11 +509,19 @@ let focusX, focusY, distance
 function compose() {
   const solo = id === 'roll' || id === 'turn' || id === 'hurt',
     wide = id === 'pack',
-    follow = id === 'deer'
+    follow = id === 'deer' || id === 'gait'
   const tx = solo ? P.X : follow ? enemy.X : (P.X + enemy.X) * 0.5
   const ty = solo ? P.Y : follow ? enemy.Y : (P.Y + enemy.Y) * 0.5
   const len = solo || follow ? 0 : Math.hypot(P.X - enemy.X, P.Y - enemy.Y)
-  const target = wide ? 10 : solo ? 4.25 : follow ? 5.15 : Math.max(5.5, 2.9 + len * 1.32)
+  const target = wide
+    ? 10
+    : solo
+      ? 4.25
+      : follow
+        ? id === 'gait'
+          ? 7
+          : 5.15
+        : Math.max(5.5, 2.9 + len * 1.32)
   if (!i) {
     focusX = tx
     focusY = ty
@@ -411,9 +530,9 @@ function compose() {
   focusX += (tx - focusX) * 0.23
   focusY += (ty - focusY) * 0.23
   distance += (target - distance) * 0.057
-  const a = wide ? -0.58 : id === 'pounce' ? -1.05 : solo ? -1.98 : -1.34,
+  const a = wide ? -0.22 : id === 'pounce' ? -1.05 : solo ? -1.98 : -1.34,
     h = wide
-      ? 0.58
+      ? 0.89
       : id === 'pounce'
         ? 0.62
         : solo
@@ -424,9 +543,14 @@ function compose() {
             ? 0.47
             : 0.38
   if (id === 'pounce') {
-    distance = Math.max(11.6, distance)
+    distance = Math.max(13.9, distance)
     focusX = X + 1.3
-    focusY = Y + 1.3
+    focusY = Y + 1.2
+  }
+  if (wide) {
+    focusX = X
+    focusY = Y + 0.6
+    distance = 13.6
   }
   view.t = [focusX, focusY, soleGround(focusX - 600, 550 - focusY) + (follow ? 0.7 : 0.91)]
   view.p = [
@@ -439,8 +563,27 @@ function compose() {
   if (key) key.target.position.copy(E(...view.t))
   if (key) key.position.copy(key.target.position).add(new THREE.Vector3(-6, 11, 5))
 }
-function render() {
-  renderer.render(stageScene, camera)
+const detail = camera.clone()
+function closeup() {
+  const solo = id === 'turn' || id === 'roll' || id === 'hurt'
+  const group = id === 'pack'
+  const cat = id === 'pounce'
+  const chase = cat || id === 'charge' || id === 'deer' || id === 'gait'
+  const x = group ? X : chase ? enemy.X : P.X
+  const y = group ? Y : chase ? enemy.Y : P.Y
+  const h = solo ? 0.9 : group ? 0.73 : cat ? 1.32 + (enemy.cb.lift || 0) * 0.68 : chase ? 0.67 : 0.93
+  const z = soleGround(x - 600, 550 - y) + h
+  const a = group ? -0.38 : solo ? 1.58 : id === 'gait' ? 2.85 : cat ? -1.68 : -1.25
+  const d = group ? 9.2 : solo ? 3.18 : cat ? 8.05 : id === 'gait' ? 5.1 : chase ? 4.15 : 3.75
+  const pitch = group ? 0.72 : cat ? 0.56 : 0.51
+  detail.position.copy(
+    E(x - Math.sin(a) * d * Math.cos(pitch), y - Math.cos(a) * d * Math.cos(pitch), z + Math.sin(pitch) * d),
+  )
+  detail.lookAt(E(x, y, z))
+  return render(detail)
+}
+function render(lens = camera) {
+  renderer.render(stageScene, lens)
   if (i === 1)
     console.log(
       '繪製',
@@ -456,9 +599,12 @@ window.advance = (end, mode) => {
   const pictures = []
   while (i < end) {
     const show =
-      mode === 'film' ? i % 2 === 0 : mode === 'proof' && [12, 66, 108, 153, 246, 390, 535].includes(i)
+      mode === 'film' || mode === 'direct'
+        ? i % 2 === 0
+        : mode === 'proof' && [12, 66, 108, 153, 246, 390, 535].includes(i)
     tick()
-    if (show) pictures.push([i - 1, render()])
+    if (show) pictures.push([(i - 1) / 2, render()])
+    if (mode === 'direct' || (mode === 'proof' && show)) pictures.push([i - 1, closeup(), true])
   }
   return { pictures, result: i === 600 ? { stats, track, sounds } : null }
 }
@@ -507,4 +653,71 @@ window.checkSkills = () => {
     result[name] = { start, impact, rows }
   }
   return result
+}
+
+// 同一套輸入、不同出生角度，額外檢查不擋、照腳本擋及持續防禦。
+// 不補血。若倒地，分開記錄存活時間，避免只看封頂傷害。
+window.packTrial = (n, k, kind) => {
+  reset('pack')
+  if (n < 3) {
+    MOBS.pop().g.visible = false
+    active.pop()
+  }
+  if (n > 3) add('wolf', 0, -5)
+  for (let j = 0; j < n; j++) {
+    const m = MOBS[j],
+      h = [0, -0.97, 0.97, Math.PI][j] + k * 0.31,
+      r = (j ? 5 : 6) - k * 0.13
+    place(m, Math.sin(h) * r, Math.cos(h) * r)
+    Object.assign(m.cb, { waitT: 0, v2Time: 0, v2Feint: 0, v2Dmg: 1, aimTime: 0, jam: 0, searchT: 0 })
+  }
+  let peak = 0,
+    double = 0,
+    attack = 0,
+    start = 0,
+    guard = 0,
+    stuck = 0,
+    damage = 0,
+    actual = 0,
+    death = null
+  const still = MOBS.map(() => 0),
+    prev = MOBS.map(() => null),
+    opens = [],
+    hits = []
+  for (i = 0; i < 600; i++) {
+    clock = startTime + ((k * 1000 + i) * 1000) / hz
+    window.reseed(7014000 + 137 * k + i)
+    if (kind === 1) input()
+    if (kind === 2 && !i) cbPress('block')
+    const hp = CB.hp
+    d.frame(1, dt)
+    if (CB.hp < hp) {
+      damage += hp - CB.hp
+      hits.push([i, hp - CB.hp])
+      actual++
+    }
+    if (CB.dead) {
+      death = i
+      break
+    }
+    let count = 0,
+      swipes = 0
+    for (let j = 0; j < n; j++) {
+      const m = MOBS[j],
+        c = m.cb
+      if (c.st === 'wind' && prev[j] !== 'wind') {
+        start++
+        opens.push([i, j, c.mv])
+      }
+      prev[j] = c.st
+      if (c.st === 'wind' || c.st === 'strike') count++
+      if (c.st === 'strike') swipes++
+      still[j] = c.st === 'chase' && m.va < 0.15 ? still[j] + 1 : 0
+      stuck = Math.max(stuck, still[j])
+    }
+    peak = Math.max(peak, count)
+    if (count >= 2) double++
+    if (swipes >= 2) attack++
+  }
+  return { n, k, kind, peak, double, attack, start, stuck, damage, actual, death, opens, hits }
 }

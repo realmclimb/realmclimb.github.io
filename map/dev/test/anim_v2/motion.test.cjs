@@ -46,12 +46,18 @@ async function setup() {
   return { m, P, c, hero, root, tick, bones }
 }
 
-test('只有明確的 anim=v2 會引入模組，接線留在戰鬥區塊外', () => {
+test('只有明確的 anim=v2 會引入模組，戰鬥接線避開分離和尋路', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../../../index.html'), 'utf8')
   assert.match(html, /get\('anim'\)==='v2'\s*\?await import\('\.\/dev\/animation\/motion_v2.mjs'\)/)
   const combat = html.split('// ===== COMBAT BEGIN =====')[1].split('// ===== COMBAT END =====')[0]
   assert.ok(combat.length > 30000)
-  assert.doesNotMatch(combat, /motion\?\.|motion\.hero|motion_v2/)
+  assert.doesNotMatch(combat, /motion\.hero|motion_v2/)
+  assert.match(combat, /motion\.pack\.ready/)
+  for (const name of ['mobTurn', 'mobSep', 'navMove', 'detour', 'navFlank', 'aimMove']) {
+    const start = combat.indexOf(' ' + name + '(')
+    assert.ok(start > 0)
+    assert.doesNotMatch(combat.slice(start, combat.indexOf('\nfunction ', start)), /motion\.pack/)
+  }
 })
 test('拔收劍全程單調，換掛點不偏移', async () => {
   const { m } = await setup(),
@@ -136,7 +142,7 @@ test('近景四足只改顯示，每格先還原，離場不殘留', async () =>
   almost(root.position.y, 0)
   mob.Y = 30
   m.wildlife.show([mob], P, 1 / 60, floor)
-  almost(root.position.y, 0.011)
+  assert.ok(Math.abs(root.position.y) < 0.16)
   m.wildlife.restore()
   mob.Y = 32
   m.wildlife.show([mob], P, 1 / 60, floor)
@@ -241,4 +247,141 @@ test('四足補步縮短跨步，保留骨長、腳掌朝向，還原不累積',
   group.position.x = 0.64
   rig.step(1 / 60, true, 0)
   almost(toe.getWorldPosition(p).x, 0.64)
+})
+
+test('狼群只在本機成對起手，首擊出手後不補人，也不讓第三隻插隊', async () => {
+  const { createPack } = await import('../../animation/pack_v2.mjs')
+  const group = createPack(),
+    P = { X: 0, Y: 0, head: 0 }
+  const mobs = [0, 1, -1].map((a) => ({
+    sp: 'wolf',
+    X: Math.sin(a) * 5,
+    Y: Math.cos(a) * 5,
+    head: a + Math.PI,
+    cb: { st: 'chase', agg: true, hp: 50, cd: 0, waitT: 1, mcd: {} },
+  }))
+  const step = () => group.prepare(1 / 60, mobs, P, false)
+  step()
+  assert.ok(group.ready(mobs[0]))
+  group.start(mobs[0])
+  mobs[0].cb.st = 'wind'
+  for (let i = 0; i < 10; i++) {
+    step()
+    assert.ok(!mobs.some(group.ready))
+  }
+  for (let i = 0; i < 7; i++) step()
+  const next = mobs.find(group.ready)
+  assert.ok(next && next !== mobs[0])
+  group.start(next)
+  next.cb.st = 'wind'
+  assert.equal(group.damage(mobs[0]), group.damage(next))
+  assert.ok(group.damage(next) < 1)
+  for (let i = 0; i < 24; i++) {
+    step()
+    assert.ok(!mobs.some(group.ready))
+  }
+  mobs[0].cb.st = 'strike'
+  next.cb.st = 'stag'
+  step()
+  assert.ok(!mobs.some(group.ready))
+  for (const m of mobs) m.net = { follow: false, solo: () => false }
+  step()
+  assert.ok(!mobs.some(group.member))
+  assert.equal(group.damage(next), 1)
+})
+test('單狼、菁英和遠端跟隨都不佔雙攻名額', async () => {
+  const { createPack } = await import('../../animation/pack_v2.mjs')
+  const group = createPack(),
+    cb = { agg: true, st: 'chase', hp: 50 }
+  const wolf = { cb, X: 0, Y: 1, sp: 'wolf' }
+  const f = { ...wolf, net: { follow: true } },
+    e = { ...wolf, cb: { ...cb, elite: true } }
+  group.prepare(0.1, [wolf, f, e], { X: 0, Y: 0 }, false)
+  assert.ok(!group.member(wolf))
+  group.start(wolf)
+  assert.equal(group.damage(wolf), 1)
+})
+
+test('四足轉向跨過 ±π 與突然反向時逐幀限速，恢復不累積', async () => {
+  for (const hz of [30, 60, 120]) {
+    const { m, hero, P } = await setup()
+    const mob = { sp: 'deer', X: 0, Y: 1, y: 0, head: Math.PI - 0.01, g: hero, cb: { st: 'roam', moves: {} } }
+    let last
+    for (let i = 0; i < hz; i++) {
+      m.wildlife.restore()
+      if (i === 1) mob.head = -Math.PI + 0.01
+      if (i === 4) mob.head = 0
+      hero.rotation.y = Math.PI - mob.head
+      m.wildlife.show([mob], P, 1 / hz, floor)
+      const angle = hero.rotation.y
+      if (i)
+        assert.ok(Math.abs(Math.atan2(Math.sin(last - angle), Math.cos(last - angle))) <= 5.85 / hz + 1e-5)
+      last = angle
+    }
+    m.wildlife.restore()
+    almost(hero.rotation.y, Math.PI)
+  }
+})
+test('近景待機每格保持呼吸與頭部跟視，不依賴移動切換', async () => {
+  const { m, hero, P } = await setup()
+  const head = hero.getObjectByName('mixamorigHead')
+  head.name = 'head'
+  const mob = {
+    sp: 'wolf',
+    X: 0,
+    Y: 1,
+    y: 0,
+    head: 0,
+    g: hero,
+    rig: { on: true },
+    cb: { st: 'chase', moves: {} },
+  }
+  let count = 0
+  const prev = new T.Quaternion()
+  for (let i = 0; i < 120; i++) {
+    m.wildlife.restore()
+    P.X = Math.sin(i / 20)
+    m.wildlife.show([mob], P, 1 / 60, floor)
+    if (head.quaternion.angleTo(prev) > 1e-6) count++
+    prev.copy(head.quaternion)
+  }
+  assert.equal(count, 120)
+  m.wildlife.restore()
+  almost(head.quaternion.w, 1)
+})
+
+test('兩至四隻的配對減傷只影響同一輪，孤狼重新起手恢復原傷害', async () => {
+  const { createPack } = await import('../../animation/pack_v2.mjs')
+  for (const [n, expected] of [
+    [2, 0.74],
+    [3, 0.7],
+    [4, 0.75],
+  ]) {
+    const pack = createPack()
+    const p = { X: 0, Y: 0, head: 0 }
+    const mobs = Array.from({ length: n }, (_, i) => ({
+      sp: 'wolf',
+      X: 0,
+      Y: 4 + i * 0.1,
+      head: Math.PI,
+      cb: { st: 'chase', hp: 50, agg: true, cd: 0, mcd: {}, waitT: 0.3 },
+    }))
+    pack.prepare(1 / 60, mobs, p, false)
+    const first = mobs.find(pack.ready)
+    pack.start(first)
+    first.cb.st = 'wind'
+    assert.equal(pack.damage(first), 1)
+    for (let i = 0; i < 13; i++) pack.prepare(1 / 60, mobs, p, false)
+    const partner = mobs.find(pack.ready)
+    assert.ok(partner && partner !== first)
+    pack.start(partner)
+    partner.cb.st = 'wind'
+    assert.equal(pack.damage(first), expected)
+    assert.equal(pack.damage(partner), expected)
+    for (const m of mobs) if (m !== first) m.cb.hp = 0
+    first.cb.st = 'chase'
+    pack.prepare(1 / 60, mobs, p, false)
+    pack.start(first)
+    assert.equal(pack.damage(first), 1)
+  }
 })

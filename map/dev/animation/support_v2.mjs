@@ -67,7 +67,7 @@ export function support(T, skin, human) {
       low = Math.min(low, p.y)
     }
     // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
-    lift = Math.min(0.115, Math.max(lift * Math.exp(-dt * 32), 0.002 - low))
+    lift = Math.min(human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : 18)), 0.002 - low))
     let x = 0,
       z = 0,
       weight = 0

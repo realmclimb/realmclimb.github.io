@@ -1,0 +1,339 @@
+import { replant } from './replant_v2.mjs'
+import { support } from './support_v2.mjs'
+import { deerGait } from './gait_v2.mjs'
+import { ease } from './timing.mjs'
+import { skinGap } from './mob_surface.mjs'
+const clamp = (x, limit) => Math.max(-limit, Math.min(limit, x))
+const arc = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const follow = (x, to, k, dt) => to + (x - to) * Math.exp(-dt * k)
+const wave = (t, a, b) => Math.sin(Math.PI * ease((t - a) / (b - a)))
+
+// 狼與野豬沒有耳骨。從兩種現用底模的靜姿耳廓生成左右兩個形變，
+// 同底模只建一次，避免每隻動物每格拷貝整張頂點表。未辨識的網格不套。
+// 形變只改耳尖，不改碰撞、足底與網格貼圖。
+const earMeshes = new WeakMap()
+function pinnae(T, skin, wolf) {
+  const source = skin.geometry,
+    pos = source.attributes.position
+  if (pos.count !== (wolf ? 13618 : 12476) || source.morphAttributes.position || Array.isArray(skin.material))
+    return
+  let geo = earMeshes.get(source)
+  if (!geo) {
+    geo = new T.BufferGeometry()
+    for (const key of Object.keys(source.attributes)) geo.setAttribute(key, source.attributes[key])
+    geo.setIndex(source.index)
+    geo.groups = source.groups.slice()
+    geo.morphTargetsRelative = true
+    const ears = (geo.morphAttributes.position = [0, 1].map(
+      () => new T.BufferAttribute(new Float32Array(pos.count * 3), 3),
+    ))
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i),
+        y = pos.getY(i),
+        z = pos.getZ(i),
+        a = Math.abs(x)
+      if (wolf ? a < 0.075 || a > 0.19 || z < 0.62 || z > 0.78 : a < 0.205 || z < 0.46 || z > 0.635) continue
+      const w = wolf ? ease((y - 0.335) / 0.125) : ease((y - 0.17) / 0.13) * ease((a - 0.205) / 0.07)
+      ears[x < 0 ? 0 : 1].setXYZ(i, Math.sign(x) * 0.034 * w, -0.042 * w, -0.077 * w)
+    }
+    earMeshes.set(source, geo)
+  }
+  // 這裡必須沿用 mobInit 已為個體複製的材質，受擊閃光還會透過 c.mats 寫入它。
+  skin.geometry = geo
+  skin.material.morphTargets = true
+  skin.material.needsUpdate = true
+  skin.updateMorphTargets()
+  return skin.morphTargetInfluences
+}
+
+// 原始混合器、招式與地形決定腳掌，之後才做肩髖、頭尾與反作用。下一格判定前完整還原。
+export function animal(T, m, skin) {
+  const wolf = m.sp === 'wolf',
+    boar = m.sp === 'boar',
+    deer = m.sp === 'deer',
+    cat = m.sp === 'lynx'
+  const g = m.g,
+    model = g.children[0],
+    base = new T.Vector3()
+  const find = (n) => g.getObjectByName(n)
+  const hip = find('hips'),
+    chest = find('chest'),
+    back = find('spine2') || find('spine_03')
+  const neck = find('neck_01') || find('neck1'),
+    head = find('head'),
+    jaw = find('jaw')
+  const earL = find('earL'),
+    earR = find('earR'),
+    tail = find('tail1') || find('tail2'),
+    tip = find('tail4')
+  const ears = (wolf || boar) && !earL ? pinnae(T, skin, wolf) : null
+  const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g),
+    feet = support(T, skin, false)
+  const gait = deer ? deerGait(T, m, skin) : null
+  const gap = m.rig?.gap || skinGap(T, skin)
+  const bones = skin.skeleton.bones.map((b) => ({
+    b,
+    q: new T.Quaternion(),
+    last: new T.Quaternion(),
+    p: new T.Vector3(),
+    prev: new T.Vector3(),
+    leg: /^(front|rear|clavicle)/.test(b.name),
+  }))
+  const offset = new T.Vector3(),
+    inv = new T.Quaternion(),
+    parent = new T.Quaternion(),
+    q = new T.Quaternion(),
+    e = new T.Euler()
+  const scale = cat ? Math.min(2.2, Math.max(1, g.scale.x)) : 1
+  let stamp,
+    prev,
+    age,
+    heading,
+    bend,
+    drag,
+    speed,
+    x,
+    y,
+    yaw,
+    time = 0,
+    cycle = 0,
+    look = 0,
+    rock = 0,
+    recoil = 0
+  let baseHeading = 0,
+    previousState
+  const hipAt = new T.Vector3(),
+    lastHip = new T.Vector3()
+  const stride = boar ? 1.35 : deer ? 1.83 : cat ? 1.95 : 1.52
+  const seed = arc(m.X * 1.307 + m.Y * 0.915)
+  function restore() {
+    if (ears) ears[0] = ears[1] = 0
+    limb.restore()
+    g.rotation.y = baseHeading
+    model.position.copy(base)
+    for (let i = 0; i < bones.length; i++) {
+      const j = bones[i]
+      j.b.quaternion.copy(j.q)
+      j.b.position.copy(j.p)
+    }
+  }
+  // 先把模型座標軸轉成父骨的局部軸。各種底模的靜姿軸向不同。
+  function rotate(b, pitch, turn, roll) {
+    if (!b?.parent) return
+    b.parent.getWorldQuaternion(parent).invert().multiply(g.quaternion)
+    q.setFromEuler(e.set(pitch, turn, roll, 'YXZ'))
+    q.premultiply(parent).multiply(parent.invert())
+    b.quaternion.premultiply(q).normalize()
+  }
+  function show(dt, floor, frame, fade, P) {
+    const c = m.cb,
+      st = c.st,
+      M = c.moves[c.mv],
+      action = st === 'wind' || st === 'strike' || st === 'recover'
+    const fresh = stamp !== frame - 1 || Math.hypot(m.X - x, m.Y - y) > 2
+    const dist = fresh ? 0 : Math.hypot(m.X - x, m.Y - y)
+    const v = Math.min(12, dist / Math.max(0.001, dt))
+    if (fresh) {
+      time = cycle = age = bend = drag = look = rock = recoil = 0
+      heading = yaw = m.head
+      speed = m.va || 0
+      feet.reset()
+    }
+    x = m.X
+    y = m.Y
+    stamp = frame
+    base.copy(model.position)
+    baseHeading = g.rotation.y
+    const key = action ? M : st
+    if (prev !== key || fresh) age = fresh ? 1 : 0
+    age += dt
+    prev = key
+    const weight = 1 - fade
+    const delta = arc(m.head - heading)
+    heading = m.head
+    const accel = clamp((v - speed) * 0.055, 0.32)
+    speed = follow(speed, v, v > speed ? 12 : 18, dt)
+    const calm = !action && st !== 'stag'
+    const planted = !c.lift && st !== 'strike'
+    const limit = st === 'strike' ? 11 : st === 'wind' ? 8.5 : boar ? 5.05 : deer ? 5.85 : 7
+    const error = arc(m.head - yaw)
+    yaw += clamp(error * (1 - Math.exp(-dt * (action ? 36 : 17))), limit * dt)
+    const lag = arc(m.head - yaw)
+    g.rotation.y = baseHeading + lag * weight
+    const rate = delta / Math.max(dt, 0.001)
+    bend = follow(bend, clamp(rate * 0.095, 0.53), boar ? 7 : 12, dt)
+    drag = follow(drag, bend, 5, dt)
+    time += dt
+    cycle += (dist * 2 * Math.PI) / stride
+    const t = time + seed
+    const moving = ease(speed / 1.2)
+    const fast = ease((speed - 2.15) / 3.35)
+    const trot = moving * (1 - fast)
+    const wait = calm ? 1 - moving : 0
+    const phase = Math.sin(cycle)
+    const breath = Math.sin(3.5 * t) + 0.32 * Math.sin(6.2 * t)
+    const gaze = arc(Math.atan2(P.X - m.X, P.Y - m.Y) - yaw)
+    const target = st === 'roam' ? 0.39 * Math.sin(t * 1.67) + 0.16 * Math.sin(t * 3.9) : clamp(gaze, 0.88)
+    look = follow(look, calm ? target : 0, action ? 19 : 8, dt)
+    rock = follow(rock, calm ? accel : 0, 11, dt)
+    const feint = st === 'chase' && wolf ? c.v2Feint || 0 : 0
+    const hurt = st === 'stag' && previousState !== 'stag' && !fresh
+    previousState = st
+    recoil = Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9))
+    const wind = st === 'wind' ? ease(c.t / c.wind) : 0
+    const u = st === 'strike' && M ? c.t / M.strike : 0
+    const kick = action && M?.behind
+    const launch = st === 'strike' ? wave(u, 0, 1) : 0
+    const plant = st === 'recover' ? wave(c.t, 0, Math.min(0.36, c.rec)) : 0
+    const lift = st === 'recover' ? wave(c.t, 0.15, c.rec) : 0
+    const loading = wind + (st === 'strike' ? 1 - ease(u / 0.32) : 0)
+    const sink = loading + 0.6 * plant + 0.61 * feint
+    const arch = wave(st === 'wind' ? c.t / c.wind : 0, 0.03, 0.94)
+    const scanning = Math.sin(1.85 * t) * wait
+    const flex = (0.019 * trot + 0.044 * fast) * phase
+    const shift = (0.035 * scanning + 0.029 * trot * phase - 0.084 * bend) * weight
+    // 切段頭幾格用上一姿勢制動。受擊不鎖死四肢，預備到出手沿用同一段時間。
+    for (let i = 0; i < bones.length; i++) {
+      const j = bones[i]
+      j.q.copy(j.b.quaternion)
+      j.p.copy(j.b.position)
+    }
+    if (gait && calm && !fresh && speed > 0.05) gait(speed, dist)
+    const blend = (1 - ease(age / (boar ? 0.18 : 0.145))) * weight
+    for (let i = 0; i < bones.length; i++) {
+      const j = bones[i],
+        b = j.b
+      if (!fresh) {
+        const a = b.quaternion.angleTo(j.last)
+        const max = dt * (j.leg ? 15 : 8)
+        if (a > max) b.quaternion.slerp(j.last, Math.max(blend, j.leg ? 0.18 : 0.72) * (1 - max / a))
+        b.position.lerp(j.prev, blend * 0.63)
+      }
+      j.last.copy(b.quaternion)
+      j.prev.copy(b.position)
+    }
+    const flight = action && M.shape === 'leap' ? launch : 0
+    limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0))
+    const stampFoot = st === 'wind' && M.shape === 'line' ? Math.sin((4 * Math.PI * c.t) / c.wind) * arch : 0
+    const gather = (boar ? 0.12 : deer ? 0.112 : 0.137) * sink
+    const height =
+      scale *
+      (-gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight)
+    const surge =
+      scale *
+      (-0.2 * loading + 0.195 * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3))
+    offset.set(shift, height * weight, surge * weight).divide(g.scale)
+    model.position.add(offset)
+    const lean = clamp(bend * (0.18 + 0.3 * moving), 0.24)
+    const pulse = 0.048 * breath * wait + 0.052 * trot * phase + 0.11 * fast * Math.sin(cycle - 0.7)
+    rotate(
+      hip,
+      weight * (0.07 * loading - 0.065 * plant),
+      weight * (0.21 * drag),
+      weight * (0.06 * scanning - 0.25 * lean),
+    )
+    rotate(
+      back,
+      weight * (0.075 * sink - 0.105 * launch + 0.43 * pulse),
+      weight * (-0.38 * bend - 0.19 * look),
+      weight * (-0.57 * lean),
+    )
+    rotate(
+      chest,
+      weight * (0.12 * sink + 0.36 * rock - 0.22 * recoil - 0.08 * lift + 0.34 * pulse),
+      weight * (-0.45 * bend - 0.17 * look + 0.115 * scanning - 0.12 * recoil),
+      weight * (-0.48 * lean + 0.13 * recoil),
+    )
+    const reach = (kick ? 0.16 : boar ? -0.26 : -0.32) * launch
+    const nod =
+      (boar ? 0.2 : 0.15) * sink +
+      reach +
+      0.13 * plant -
+      0.24 * lift -
+      0.3 * recoil -
+      0.26 * arch +
+      0.15 * wait * Math.sin(t * 2.15)
+    const swipe = st === 'strike' && c.mv === 'tiger_swipe' ? 0.35 * Math.sin(2 * Math.PI * u) : 0
+    rotate(
+      neck,
+      weight * (nod - 0.37 * rock),
+      weight * (-0.46 * look - 0.28 * bend + swipe),
+      weight * (-0.19 * bend),
+    )
+    rotate(
+      head,
+      weight * (-0.52 * pulse - 0.17 * rock - 0.08 * loading - 0.07 * scanning),
+      weight * (-0.19 * look - 0.14 * bend),
+      weight * (0.1 * wait * Math.sin(2.47 * t) + 0.26 * lean),
+    )
+    rotate(jaw, weight * (0.13 + 0.08 * breath + 0.26 * loading + 0.19 * launch), 0, 0)
+    const twitch = Math.max(0, Math.sin(3.43 * t)) ** 8
+    if (ears) {
+      ears[0] = weight * Math.min(1, 0.57 * loading + 0.76 * twitch + 0.35 * recoil)
+      ears[1] =
+        weight * Math.min(1, 0.67 * loading + 0.68 * Math.max(0, Math.sin(t * 4.2)) ** 8 + 0.25 * recoil)
+    }
+    rotate(earL, weight * (-0.47 * loading + 0.37 * twitch), 0.12 * look * weight, 0.23 * twitch * weight)
+    rotate(
+      earR,
+      weight * (-0.37 * loading + 0.31 * Math.max(0, Math.sin(t * 4.2)) ** 8),
+      -0.18 * look * weight,
+      0,
+    )
+    rotate(
+      tail,
+      weight * (0.24 * wind - 0.18 * plant + 0.17 * fast + 0.12 * Math.sin(t * 5.2)),
+      weight * (0.62 * drag + 0.35 * Math.sin(4.75 * t) + 0.19 * phase),
+      0,
+    )
+    rotate(
+      tip,
+      weight * (0.19 * Math.sin(t * 5 - 1.45)),
+      weight * (0.21 * Math.sin(4.75 * t - 1.5) + 0.4 * drag),
+      0,
+    )
+    // 收招交回走跑時，原片可能把高度從模型根節點轉回髖骨。以世界座標限制換層的跳動。
+    if (hip) {
+      hip.getWorldPosition(hipAt)
+      hipAt.sub(g.position)
+      hipAt.y += g.position.y - m.y
+      if (fresh) lastHip.copy(hipAt)
+      const max = dt * (action ? 5.4 : 3.1) * scale
+      offset.subVectors(lastHip, hipAt)
+      offset.x -= clamp(offset.x, max)
+      offset.z -= clamp(offset.z, max)
+      offset.y -= clamp(offset.y, c.lift ? dt * 12 : max)
+      offset.multiplyScalar(weight)
+      lastHip.copy(hipAt).add(offset)
+      model.position.add(offset.applyQuaternion(inv.copy(g.quaternion).invert()).divide(g.scale))
+    }
+    limb.step(
+      dt,
+      !fresh && calm && !deer && speed > 0.15,
+      fade,
+      stampFoot,
+      0.23 * Math.cos(4 * Math.PI * wind),
+      flight,
+      kick ? launch : 0,
+    )
+    const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
+    let low = Infinity
+    if (cat || action || st === 'stag' || age < 0.23 || sink > 0.1 || Math.abs(bend) > 0.21) {
+      g.updateMatrixWorld(true)
+      low = gap(m.rig?.floor || surface || plane)
+    }
+    feet.solve(g, model, dt, surface, m.y, planted && calm && recoil < 0.02, low)
+    if (fade > 0) {
+      model.position.lerp(base, fade)
+      for (let i = 0; i < bones.length; i++) {
+        const j = bones[i]
+        j.b.quaternion.slerp(j.q, fade)
+        j.b.position.lerp(j.p, fade)
+      }
+    }
+  }
+  function plane() {
+    return m.y
+  }
+  return { show, restore }
+}
