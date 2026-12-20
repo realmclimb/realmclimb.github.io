@@ -32,6 +32,26 @@ def run(browser, port):
         p.evaluate("""()=>{const d=__dbg;window.peer=()=>Array.from(RCMP.remotes.values())[0]
             d.renderer.render=()=>{};d.teleport(470,254);d.frame(45);window.root=d.CCH.root()}""")
     enter('&cosmetic=demo&title=demo')
+    # 示範持有不算，切到另一個已有正式紀錄的角色時，原本的查詢函式也要跟著切換。
+    def check_switch():
+        assert p.evaluate("""() => {
+            const title=__titles.has, cosmetic=__cosmetics.has, cid=localStorage.rc_cid
+            const b='test_switch_b'
+            try {
+                localStorage['rc_title_'+b]=JSON.stringify({own:['eighth']})
+                localStorage['rc_inv_'+b]=JSON.stringify({ownedCosmetics:['tide_lamp']})
+                localStorage.rc_cid=b
+                if (!title('eighth') || !cosmetic('tide_lamp') || title('ferry') || cosmetic('ferry_hat')) return false
+                localStorage.removeItem('rc_cid')
+                return !title('eighth') && !cosmetic('tide_lamp')
+            } finally {
+                localStorage.rc_cid=cid
+                localStorage.removeItem('rc_inv_'+b)
+                localStorage.removeItem('rc_title_'+b)
+            }
+        }""")
+    assert p.evaluate("__titles.api.has('letter') && __inv.INV.ownsCosmetic('ferry_hat') && !__titles.has('letter') && !__cosmetics.has('ferry_hat')")
+    check_switch()
     assert p.evaluate("__titles.open() && !document.querySelector('#ttWin,.ttBtn')")
     p.locator('[data-eq=letter]').click()
     assert p.evaluate("""()=>document.activeElement.dataset.eq==='letter' &&
@@ -100,6 +120,9 @@ def run(browser, port):
                 __inv.INV.reload();__inv.INV.reload();const g=__grow.get()
                 return !n && g.st.end===5 && g.effective.end===8 && g.effective.luk===10 && g.effective.acc===8 && g.effective.str===8 && g.effective.agi===10 && g.effective.int===8}""")
             assert p.evaluate("!__titles.api.has('letter') && __titles.grant('ferry') && __titles.api.equip('ferry')")
+            assert p.evaluate("!__titles.grant('ferry') && __titles.has('ferry') && !__cosmetics.grant('ferry_hat') && __cosmetics.has('ferry_hat')")
+            check_switch()
+            assert p.evaluate("__titles.has('ferry') && __cosmetics.has('ferry_hat') && !__titles.has('eighth')")
             assert p.evaluate("getComputedStyle(document.querySelector('#heroTag .glint'),'::after').animationName")=='rcTtFlow'
             assert p.evaluate("getComputedStyle(document.querySelector('#heroTag .rcTitle')).fontSize")== '16px'
             p.evaluate('__titles.open()')

@@ -7977,6 +7977,14 @@ const progressStore={
  getItem:k=>localStorage.getItem(k),
  setItem(k,v){if(window.RCMP?.writable!==false)localStorage.setItem(k,v)}
 }
+// 隱藏任務確認領獎用。每次依目前角色讀正式存檔，避免沿用換角前的資料或把示範試用算成持有。
+function hasSavedReward(prefix,field,id){
+ try{
+  const cid=progressStore.getItem('rc_cid');if(!cid)return false;
+  const list=JSON.parse(progressStore.getItem(prefix+cid)||'null')?.[field];
+  return Array.isArray(list)&&list.includes(id)
+ }catch{return false}
+}
 let localWear=null,wearCode=0;
 function syncWear(){
  if(!localWear||!heroRoot)return;
@@ -7984,7 +7992,7 @@ function syncWear(){
  localWear.apply(heroRoot,CCH.api.S?.sex,wearCode,CCH.api.C.hairObj,INV?.P.cloak==='cloak_wolf',CCH.api.S?.hair)
 }
 async function invInit(){let cid=localStorage.getItem('rc_cid');if(!cid){cid=Math.random().toString(36).slice(2,10);try{localStorage.setItem('rc_cid',cid)}catch(e){}}try{   /* 依角色 id 分開存（同任務進度），重新創角＝新背包 */
- const[{createInventory},{mountLoot},{mountShopUI},WPM,{createWear},{appearance,bonuses}]=await Promise.all([import('./dev/game/inventory.mjs'),import('./dev/game/loot.mjs'),import('./dev/game/shop_ui.mjs'),import('./dev/game/waypoints.mjs'),import('./dev/game/cosmetic_wear.mjs'),import('./dev/game/cosmetics.mjs')]);
+ const[{createInventory},{mountLoot},{mountShopUI},WPM,{createWear},{appearance,bonuses,pieces}]=await Promise.all([import('./dev/game/inventory.mjs'),import('./dev/game/loot.mjs'),import('./dev/game/shop_ui.mjs'),import('./dev/game/waypoints.mjs'),import('./dev/game/cosmetic_wear.mjs'),import('./dev/game/cosmetics.mjs')]);
  localWear=createWear(THREE);
  WPT=WPM.createWaypoints({store:progressStore,cid:()=>{try{return localStorage.getItem('rc_cid')||''}catch(e){return''}},onUnlock:w=>toast('已記下：'+w.name)});TPM=WPM;
  INV=createInventory({store:progressStore,key:'rc_inv_'+cid,ledger:'rc_ledger_'+cid,cosmeticDemo:!!localWear,current:()=>localStorage.getItem('rc_cid')===cid,canWear:()=>!CB.dead,onCosmetics:slots=>{
@@ -7997,7 +8005,9 @@ async function invInit(){let cid=localStorage.getItem('rc_cid');if(!cid){cid=Mat
   if(ev){if(!rca(ev,.85)&&k==='deny')sfx('hitL',.3)}
   else if(k==='potion'||k==='qpot'||k==='bagReturn'||k==='forge')rca(k)   /* 傳送卷軸的聲音改由讀條播（tpCast、tpGo） */
  }});
- window.__cosmetics={grant(id){
+ window.__cosmetics={
+  has:id=>pieces.some(p=>p.id===id)&&hasSavedReward('rc_inv_','ownedCosmetics',id),
+  grant(id){
   if(!INV.grantCosmetic(id))return false;
   window.__save?.now('item');
   if(!chP.hidden&&chTab==='cosmetic')chRender();
@@ -8590,7 +8600,9 @@ async function titlesInit(){
   window.__rcTitleApply();publish(titles.equipped());
   const render=el=>M.renderTitles(el,titles,{demo});
   window.__ui.registerCharTab('title',render);
-  window.__titles={render,open:()=>window.__ui.charOpen('title'),api:titles,grant(id){
+  window.__titles={render,open:()=>window.__ui.charOpen('title'),api:titles,
+   has:id=>!!M.titleId(id)&&hasSavedReward('rc_title_','own',id),
+   grant(id){
    if(!titles.grant(id))return false;
    toast('獲得稱號《'+M.TITLES[id].name+'》，到角色面板的「稱號」選用');return true
   }}
