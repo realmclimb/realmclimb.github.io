@@ -254,3 +254,128 @@ test('委託資料：所有點位 ID 不重複', () => {
   const ids = Object.values(data.cards).flatMap((c) => (c.goal.points || []).map((p) => p.id))
   assert.equal(new Set(ids).size, ids.length)
 })
+
+// 12-21 Astra 複審 P1：交貨卡扣料、結算、存檔是一筆交易
+function failing(store) {
+  let fail = false
+  return {
+    getItem: (k) => store.getItem(k),
+    setItem: (k, v) => {
+      if (fail && k === 'rc_bounty_t') throw Error('QuotaExceededError')
+      store.setItem(k, v)
+    },
+    set fail(v) {
+      fail = v
+    },
+  }
+}
+function boardWith(storage, world, ev) {
+  return createBountyBoard(data, {
+    key: 'rc_bounty_t',
+    storage,
+    seed: 7,
+    level: () => world.lv,
+    mainDone: (id) => world.main.has(id),
+    count: (id) => world.bag[id] || 0,
+    take: (id, n) => {
+      if ((world.bag[id] || 0) < n) return false
+      world.bag[id] -= n
+      // 模擬背包存檔
+      storage.setItem('rc_inv_t', JSON.stringify(world.bag))
+      return true
+    },
+    writable: () => world.writable,
+    onEvent: (e) => ev.push(e),
+  })
+}
+
+test('委託板 P1：交獸肉時委託存檔失敗 → 肉不扣、不發獎勵、卡仍可交；重整後仍有 3 塊；修好後重試只發一次獎勵', () => {
+  const base = mem()
+  const ev = []
+  const world = { lv: 1, main: new Set(['01']), bag: { meat: 3 }, writable: true }
+  setup({ store: base })
+  force(base, ['b11', 'b01', 'b07', 'b08', 'b12'])
+  const st = failing(base)
+  base.setItem('rc_inv_t', JSON.stringify(world.bag))
+  const r = boardWith(st, world, ev)
+  assert.ok(r.accept('b11'))
+  st.fail = true
+  assert.equal(r.claim('b11'), false)
+  assert.equal(world.bag.meat, 3)
+  assert.equal(ev.filter((e) => e.type === 'reward').length, 0)
+  assert.equal(r.card('b11').state, 'ready')
+  assert.ok(ev.some((e) => e.type === 'hint' && /存檔失敗/.test(e.text)))
+  // 重新整理：背包與委託都還是交件前
+  const world2 = { ...world, bag: JSON.parse(base.getItem('rc_inv_t')) }
+  assert.equal(world2.bag.meat, 3)
+  const again = boardWith(st, world2, ev)
+  assert.equal(again.card('b11').state, 'ready')
+  // 修好後重試：成功一次，再交不會重發
+  st.fail = false
+  assert.ok(again.claim('b11'))
+  assert.equal(again.claim('b11'), false)
+  assert.equal(world2.bag.meat, 0)
+  assert.equal(ev.filter((e) => e.type === 'reward').length, 1)
+  assert.equal(boardWith(st, world2, []).view().total, 1)
+})
+
+test('委託板 P1：結算存好了但背包扣不下去 → 委託還原、不發獎勵', () => {
+  const store = mem()
+  const ev = []
+  const world = { lv: 1, main: new Set(['01']), bag: { meat: 3 }, writable: true }
+  setup({ store })
+  force(store, ['b11', 'b01', 'b07', 'b08', 'b12'])
+  const r = createBountyBoard(data, { key: 'rc_bounty_t', storage: store, seed: 7, level: () => 1, mainDone: () => true, count: () => 3, take: () => false, onEvent: (e) => ev.push(e) })
+  r.accept('b11')
+  assert.equal(r.claim('b11'), false)
+  assert.equal(r.card('b11').state, 'ready')
+  assert.equal(ev.filter((e) => e.type === 'reward').length, 0)
+  assert.equal(JSON.parse(store.getItem('rc_bounty_t')).active.b11 !== undefined, true)
+})
+
+// 12-21 Astra 複審 P2：擊殺與採集先檢查寫入權，存檔失敗時數量與採集點一起還原
+test('委託板 P2：舊分頁失去寫入權時擊殺、採集都不算，畫面與重讀一致並提示', () => {
+  const base = mem()
+  const ev = []
+  const world = { lv: 2, main: new Set(['01']), bag: {}, writable: true }
+  setup({ store: base, lv: 2 })
+  force(base, ['b04', 'b07', 'b08', 'b11', 'b12'])
+  const r = boardWith(base, world, ev)
+  r.accept('b04')
+  r.accept('b07')
+  world.writable = false
+  assert.equal(r.kill('boar', '梅朵原'), false)
+  assert.equal(r.reach('b07', 'mint1'), false)
+  assert.equal(r.card('b04').n, 0)
+  assert.equal(r.card('b07').n, 0)
+  assert.ok(ev.some((e) => e.type === 'hint' && /無法存檔/.test(e.text)))
+  const again = boardWith(base, { ...world, writable: true }, [])
+  assert.equal(again.card('b04').n, 0)
+  assert.equal(again.points().filter((p) => p.card === 'b07').length, 5)
+})
+
+test('委託板 P2：儲存空間不足時擊殺、採集的數量與採集點一起還原，重讀一致', () => {
+  const base = mem()
+  const ev = []
+  const world = { lv: 2, main: new Set(['01']), bag: {}, writable: true }
+  setup({ store: base, lv: 2 })
+  force(base, ['b04', 'b07', 'b08', 'b11', 'b12'])
+  const st = failing(base)
+  const r = boardWith(st, world, ev)
+  r.accept('b04')
+  r.accept('b07')
+  assert.ok(r.kill('boar', '梅朵原'))
+  st.fail = true
+  assert.equal(r.kill('boar', '梅朵原'), false)
+  assert.equal(r.reach('b07', 'mint2'), false)
+  assert.equal(r.card('b04').n, 1)
+  assert.equal(r.card('b07').n, 0)
+  assert.equal(r.points().filter((p) => p.card === 'b07' && p.id === 'mint2').length, 1)
+  assert.ok(ev.some((e) => e.type === 'saveError'))
+  const again = boardWith(base, world, [])
+  assert.equal(again.card('b04').n, 1)
+  assert.equal(again.card('b07').n, 0)
+  st.fail = false
+  assert.ok(r.reach('b07', 'mint2'))
+  assert.equal(boardWith(base, world, []).card('b07').n, 1)
+})

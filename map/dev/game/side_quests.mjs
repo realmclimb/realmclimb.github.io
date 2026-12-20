@@ -75,10 +75,19 @@ export function createSideQuests(
       storage?.setItem(key, JSON.stringify(s))
       return true
     } catch (e) {
-      error = String(e)
-      emit('saveError', { error })
+      emit('saveError', { error: String(e) })
+      tell('支線進度存檔失敗（儲存空間不足？），這一步已還原，請再試一次。')
       return false
     }
+  }
+  // 提示同一句 10 秒最多一次（走進範圍的步驟每 0.25 秒會重試）
+  let told = '',
+    toldAt = 0
+  function tell(text) {
+    if (text === told && now() - toldAt < 10000) return
+    told = text
+    toldAt = now()
+    emit('hint', { text })
   }
 
   function status(id) {
@@ -134,11 +143,11 @@ export function createSideQuests(
   }
   function canWrite() {
     if (readOnly) {
-      emit('hint', { text: '支線紀錄讀取失敗，為了保護存檔暫停支線。請重新整理，或回報問題。' })
+      tell('支線紀錄讀取失敗，為了保護存檔暫停支線。請重新整理，或回報問題。')
       return false
     }
     if (writable()) return true
-    emit('hint', { text: '目前無法存檔，請回到使用中的分頁再繼續支線。' })
+    tell('目前無法存檔，請回到使用中的分頁再繼續支線。')
     return false
   }
 
@@ -219,7 +228,7 @@ export function createSideQuests(
     if (cur.i === steps(id).length - 1)
       for (const [item, k] of Q[id].items || [])
         if (room(item) < k) {
-          emit('hint', { text: '背包放不下支線獎勵，先騰出空間再回來。' })
+          tell('背包放不下支線獎勵，先騰出空間再回來。')
           return false
         }
     return advance(id, step.choices?.[index])

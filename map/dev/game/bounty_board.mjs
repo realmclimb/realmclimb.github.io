@@ -92,8 +92,8 @@ export function createBountyBoard(
       storage?.setItem(key, JSON.stringify(s))
       return true
     } catch (e) {
-      error = String(e)
-      emit('saveError', { error })
+      emit('saveError', { error: String(e) })
+      emit('hint', { text: '委託進度存檔失敗（儲存空間不足？），這次的變動已還原。' })
       return false
     }
   }
@@ -134,7 +134,8 @@ export function createBountyBoard(
   }
   // 板上沒人接、已經太低等（低於玩家 3 級以上）或還沒解鎖的卡換掉
   function tidy() {
-    if (!unlocked()) return false
+    if (!unlocked() || readOnly || !writable()) return false
+    const before = JSON.stringify(s)
     let changed = fill()
     for (let i = 0; i < s.board.length; i++) {
       const id = s.board[i]
@@ -146,7 +147,10 @@ export function createBountyBoard(
         changed = true
       }
     }
-    if (changed) save()
+    if (changed && !save()) {
+      s = JSON.parse(before)
+      return false
+    }
     return changed
   }
 
@@ -196,13 +200,32 @@ export function createBountyBoard(
     emit('change')
     return true
   }
-  function bump(id, k = 1) {
+  // 進度 +k（採集點 pid 一起記）：先確認可寫入，存檔失敗時數量和採集點一起還原
+  let warned = 0
+  function bump(id, k = 1, pid = null) {
     if (readOnly) return false
+    if (!writable()) {
+      // 擊殺、採集是連續發生的，提示 10 秒最多一次
+      if (Date.now() - warned > 10000) {
+        warned = Date.now()
+        emit('hint', { text: '這個分頁目前無法存檔，委託進度沒有記下。請回到使用中的分頁。' })
+      }
+      return false
+    }
     const a = s.active[id]
-    const before = a.n
+    const before = { n: a.n, got: [...a.got] }
     a.n = Math.min(need(id), a.n + k)
-    if (a.n === before) return false
-    save()
+    if (pid !== null && !a.got.includes(pid)) a.got.push(pid)
+    if (a.n === before.n) {
+      a.got = before.got
+      return false
+    }
+    if (!save()) {
+      a.n = before.n
+      a.got = before.got
+      emit('change')
+      return false
+    }
     const g = C[id].goal
     emit('progress', { card: id, title: C[id].title, n: a.n, need: g.n, item: g.item })
     if (a.n >= g.n) emit('ready', { card: id, title: C[id].title })
@@ -225,9 +248,10 @@ export function createBountyBoard(
     const a = s.active[id],
       g = C[id]?.goal
     if (readOnly || !a || !g?.points || !g.points.some((p) => p.id === pid) || a.got.includes(pid) || a.n >= g.n) return false
-    a.got.push(pid)
-    return bump(id)
+    return bump(id, 1, pid)
   }
+  // 交件＝一筆交易：先檢查（可寫入、背包空間、交貨數量）→ 先把委託結算存檔 → 存成功才扣背包 →
+  // 扣料失敗就把委託還原。任何一步失敗，材料和委託進度都回到交件前，不發獎勵；重試只會成功一次。
   function claim(id) {
     if (!isReady(id) || !canWrite()) return false
     const card = C[id],
@@ -239,7 +263,7 @@ export function createBountyBoard(
         return false
       }
     }
-    if (g.kind === 'turnin' && !take(g.id, g.n)) {
+    if (g.kind === 'turnin' && count(g.id) < g.n) {
       emit('hint', { text: g.item + '不夠，還差 ' + Math.max(0, g.n - count(g.id)) + ' 個。' })
       return false
     }
@@ -253,6 +277,15 @@ export function createBountyBoard(
     else s.board.splice(slot, 1)
     if (!save()) {
       s = JSON.parse(before)
+      emit('change')
+      return false
+    }
+    if (g.kind === 'turnin' && !take(g.id, g.n)) {
+      // 背包扣不下去：委託還原成交件前並重新存檔
+      s = JSON.parse(before)
+      save()
+      emit('hint', { text: '交件失敗，' + g.item + '沒有扣，委託還在。' })
+      emit('change')
       return false
     }
     emit('reward', { card: id, title: card.title, xp: card.xp || 0, gold: card.gold || 0, items: (card.bonus || []).map((x) => [...x]) })

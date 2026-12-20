@@ -262,3 +262,41 @@ test('雲端存檔：支線與委託鍵按角色分開（mp/progress.mjs）', as
   assert.equal(accepts('rc_bounty_abc', 'abc'), true)
   assert.equal(accepts('rc_side_abc_bad', 'abc'), false) // 壞檔備份不上傳
 })
+
+// 12-21 Astra 複審 P2 自查：支線推進也要先檢查寫入權、存檔失敗整步還原，重讀一致
+test('支線：存檔失敗時這一步整個還原（含抉擇旗標），重讀一致；修好後重試只完成一次', () => {
+  const base = mem()
+  let fail = false
+  const st = { getItem: (k) => base.getItem(k), setItem: (k, v) => { if (fail) throw Error('Quota'); base.setItem(k, v) } }
+  const ev = []
+  const make = () => createSideQuests(data, { key: 'k', storage: st, level: () => 5, mainDone: () => true, onEvent: (e) => ev.push(e) })
+  const q = make()
+  q.talk('mira'), finish(q)
+  q.interact('s01_field'), finish(q)
+  fail = true
+  // 走進範圍的步驟：失敗不推進
+  assert.equal(q.enter(at('s01_ditch').x, at('s01_ditch').y), false)
+  assert.equal(q.quest('s01').step, 2)
+  assert.equal(make().quest('s01').step, 2)
+  assert.ok(ev.some((e) => e.type === 'hint' && /存檔失敗/.test(e.text)))
+  fail = false
+  q.enter(at('s01_ditch').x, at('s01_ditch').y)
+  q.interact('s01_spring'), finish(q)
+  fail = true
+  assert.equal(q.confirm(1), false)
+  assert.equal(q.flags().s01_ditch, undefined)
+  assert.equal(make().flags().s01_ditch, undefined)
+  fail = false
+  const r = make()
+  assert.ok(r.confirm(1))
+  r.talk('mira')
+  fail = true
+  assert.equal(finish(r), false)
+  assert.equal(r.status('s01'), 'active')
+  assert.equal(ev.filter((e) => e.type === 'completed').length, 0)
+  fail = false
+  r.talk('mira')
+  assert.ok(finish(r))
+  assert.equal(ev.filter((e) => e.type === 'completed').length, 1)
+  assert.equal(make().status('s01'), 'done')
+})
