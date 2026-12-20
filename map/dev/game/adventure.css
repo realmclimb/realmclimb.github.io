@@ -1107,3 +1107,7 @@ body[data-ui] #skBar .hbTop .hbFull:hover { background:#232a35; border-color:#d9
 #skWin .row.plan { opacity:.62 }
 #skWin .sk2ph { display:flex; align-items:center; justify-content:center; width:46px; height:46px; flex:none; border-radius:8px; background:#151a24; border:1px dashed #ffffff40; color:#dfe7f2; font:700 18px var(--pm-serif,serif) }
 #skWin .note.sk2demo { margin:0 16px 6px; padding:6px 10px; border-radius:6px; background:#f2c25a1a; border:1px solid #f2c25a55; color:#ffe2a0 }
+/* 12-21 Astra 審：橫向小螢幕會把 #skWin > .note 收起，示範說明要保留（字小一點） */
+#skWin > .note.sk2demo, body[data-ui] #skWin > .note.sk2demo { display:block !important; margin:0 16px 6px !important; padding:6px 10px !important; border-top:0 !important; border:1px solid #f2c25a55; color:#ffe2a0 }
+@media (max-height:540px) { #skWin > .note.sk2demo { font-size:11.5px; padding:4px 8px !important } }
+#skWin .st.ok2 { color:#8fe3a1 }
