@@ -71,7 +71,10 @@ export function mountQuestUI(
     marker,
     focusBefore,
     // 12-17 製作人：隨意的互動對話（不是任務）也要有拉近的對話感 → 閒聊也用同一個對話框（標題為 NPC 名字）
-    talk = null // { speaker, lines }
+    talk = null, // { speaker, lines }；12-21 支線另帶 title、choices、required、endLabel、done(選項)、cancel()
+    // 12-21 任務日誌分頁（支線、委託由外部模組畫內容，主線維持原樣）
+    tab = 'main'
+  const tabs = []
   const code = () => (typeof journalCode === 'function' ? journalCode() : journalCode)
   let reading = null
   function notify(text, use = '', duration = use ? 6800 : 3600) {
@@ -120,17 +123,21 @@ export function mountQuestUI(
     render()
     return true
   }
-  function endTalk() {
+  // pick：選項編號、true（看完最後一句）或省略（取消）。回呼可以接著開下一段對話
+  function endTalk(pick) {
     if (!talk) return false
+    const t = talk
     talk = null
     typed = null
+    if (pick === undefined) t.cancel?.()
+    else t.done?.(pick === true ? undefined : pick)
     renderModal()
     return true
   }
-  function chat(speaker, lines) {
+  function chat(speaker, lines, opts = {}) {
     if (active || !lines?.length) return false
     journal = false
-    talk = { speaker, lines: lines.filter(Boolean) }
+    talk = { ...opts, speaker, lines: lines.filter(Boolean) }
     line = 0
     typed = null
     renderModal()
@@ -138,7 +145,7 @@ export function mountQuestUI(
   }
   const dlg = () => active || talk
   function close() {
-    if (talk) return endTalk()
+    if (talk) return talk.required ? false : endTalk()
     if (active) return q.cancel()
     if (journal) return toggleJournal()
     return false
@@ -174,7 +181,7 @@ export function mountQuestUI(
       renderModal()
       return true
     }
-    if (talk) return endTalk()
+    if (talk) return talk.choices?.length ? false : endTalk(true)
     if (active.choices.length) return false
     return q.confirm()
   }
@@ -203,10 +210,28 @@ export function mountQuestUI(
     modal.setAttribute('aria-label', title)
     const top = make('header', '')
     top.append(make('strong', '', title))
-    if (!active?.required) top.append(button(journal || talk ? '關閉' : '稍後', close))
+    if (!active?.required && !talk?.required) top.append(button(journal || (talk && !talk.accept) ? '關閉' : '稍後', close))
     box.replaceChildren(top)
     const actions = make('footer', '')
-    if (journal) {
+    if (journal && tabs.length) {
+      const bar = make('nav', 'rcq-tabs')
+      for (const t of [{ id: 'main', label: '主線' }, ...tabs]) {
+        const b = button(t.label, () => {
+          tab = t.id
+          review = null
+          renderModal()
+        })
+        b.setAttribute('aria-pressed', String(tab === t.id))
+        bar.append(b)
+      }
+      box.append(bar)
+    }
+    const other = journal && tab !== 'main' && tabs.find((t) => t.id === tab)
+    if (other) {
+      const body = make('div', 'rcq-tab')
+      other.render(body, { make, button, rerender: renderModal, close: toggleJournal })
+      box.append(body)
+    } else if (journal) {
       const quests = Object.entries(q.data.quests)
       const list = make('div', 'rcq-route')
       const detail = make('div', 'rcq-brief')
@@ -259,6 +284,7 @@ export function mountQuestUI(
       box.append(list, detail)
     } else {
       if (active) box.append(make('small', '', v.title + '　' + (line + 1) + ' / ' + active.lines.length))
+      else if (talk.title) box.append(make('small', '', talk.title + '　' + (line + 1) + ' / ' + talk.lines.length))
       const full = D.lines[line]
       const key = (active ? v.title : 'talk:' + talk.speaker) + '|' + line + '|' + full
       const body = make('p', '', '')
@@ -278,7 +304,9 @@ export function mountQuestUI(
       body.textContent = full.slice(0, typed.shown)
       if (line > 0) actions.append(button('‹　上一句', prev, 'rcq-back'))
       const last = line === D.lines.length - 1
-      if (talk) actions.append(button(last ? '再見' : '下一句　›', next, 'rcq-go'))
+      if (talk && last && talk.choices?.length) {
+        talk.choices.forEach((label, i) => actions.append(button(i + 1 + '　' + label, () => endTalk(i), 'rcq-choice')))
+      } else if (talk) actions.append(button(last ? talk.endLabel || '再見' : '下一句　›', next, 'rcq-go'))
       else if (last && active.choices.length) {
         active.choices.forEach((label, i) =>
           actions.append(button(i + 1 + '　' + label, () => q.confirm(i), 'rcq-choice')),
@@ -373,6 +401,9 @@ export function mountQuestUI(
     } else if (active && line === active.lines.length - 1 && /^Digit[1-9]$/.test(key)) {
       const index = Number(key.slice(-1)) - 1
       if (active.choices[index]) q.confirm(index)
+    } else if (talk?.choices?.length && line === talk.lines.length - 1 && /^Digit[1-9]$/.test(key)) {
+      const index = Number(key.slice(-1)) - 1
+      if (talk.choices[index]) endTalk(index)
     }
     return true
   }
@@ -410,9 +441,36 @@ export function mountQuestUI(
   })
   render()
   if (q.view().error) notify('任務紀錄讀取失敗，請檢查儲存空間')
+  // 12-21 加日誌分頁：{ id, label, render(容器, 工具) }，回傳移除函式
+  function addTab(t) {
+    tabs.push(t)
+    if (journal) renderModal()
+    return () => {
+      const i = tabs.indexOf(t)
+      if (i >= 0) tabs.splice(i, 1)
+      if (tab === t.id) tab = 'main'
+      if (journal) renderModal()
+    }
+  }
   return {
     update,
     chat,
+    addTab,
+    // 外部資料變了：日誌開著就重畫
+    refresh() {
+      if (journal && !dlg()) renderModal()
+    },
+    openJournal(id) {
+      if (active || talk) return false
+      tab = id && (id === 'main' || tabs.some((t) => t.id === id)) ? id : tab
+      review = null
+      journal = true
+      render()
+      return true
+    },
+    get chatting() {
+      return talk
+    },
     get talking() {
       return !!talk
     },
