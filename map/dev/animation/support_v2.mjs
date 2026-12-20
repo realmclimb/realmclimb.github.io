@@ -1,0 +1,105 @@
+// 只追蹤腳掌主權重頂點。對同一頂點跨兩格量世界位移，避免把滾掌時
+// 「最低點從腳跟換到腳趾」誤當作滑動。r128 的整數權重須自行正規化。
+export function support(T, skin, human) {
+  const { bones, boneInverses } = skin.skeleton
+  const { position, skinIndex, skinWeight } = skin.geometry.attributes
+  const idx = skinIndex.array,
+    w = skinWeight.array
+  const samples = [],
+    joints = [],
+    mats = []
+  const v = new T.Vector3(),
+    offset = new T.Vector3(),
+    inv = new T.Quaternion()
+  const frame = new T.Matrix4()
+  for (let i = 0; i < position.count; i++) {
+    const k = i * 4
+    let best = k
+    for (let j = k + 1; j < k + 4; j++) if (w[j] > w[best]) best = j
+    const name = bones[idx[best]].name
+    if (!(human ? /Foot|Toe/ : /Toe|Foot|Horselink/).test(name)) continue
+    const sum = w[k] + w[k + 1] + w[k + 2] + w[k + 3]
+    if (!sum) continue
+    for (let j = k; j < k + 4; j++) {
+      const b = idx[j]
+      if (w[j] && !mats[b]) {
+        joints.push(b)
+        mats[b] = new T.Matrix4()
+      }
+    }
+    samples.push({
+      k,
+      sum,
+      rest: new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix),
+      p: new T.Vector3(),
+      x: 0,
+      z: 0,
+      gap: Infinity,
+    })
+  }
+
+  let dx = 0,
+    dz = 0,
+    lift = 0,
+    valid = false
+  function reset() {
+    valid = false
+    dx = dz = lift = 0
+  }
+  // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
+  function solve(group, model, dt, floor, height, plant, minGap = Infinity) {
+    if (!samples.length) return
+    group.updateMatrixWorld(true)
+    frame.multiplyMatrices(skin.matrixWorld, skin.bindMatrixInverse)
+    for (let i = 0; i < joints.length; i++) {
+      const b = joints[i]
+      mats[b].multiplyMatrices(frame, bones[b].matrixWorld).multiply(boneInverses[b])
+    }
+    let low = minGap
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i],
+        p = s.p
+      p.setScalar(0)
+      for (let j = s.k; j < s.k + 4; j++)
+        if (w[j]) p.addScaledVector(v.copy(s.rest).applyMatrix4(mats[idx[j]]), w[j] / s.sum)
+      const h = floor && p.y < height + 0.32 ? floor(p.x + dx, p.z + dz) : height
+      p.y -= Math.max(height - 0.23, Math.min(height + 0.23, h))
+      low = Math.min(low, p.y)
+    }
+    // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
+    lift = Math.min(0.115, Math.max(lift * Math.exp(-dt * 32), 0.002 - low))
+    let x = 0,
+      z = 0,
+      weight = 0
+    for (let i = 0; i < samples.length; i++) {
+      const s = samples[i],
+        p = s.p
+      const gap = p.y + lift
+      const a = 1 - Math.max(gap, s.gap, 0) / 0.024
+      if (valid && plant && a > 0) {
+        x += (p.x - s.x) * a
+        z += (p.z - s.z) * a
+        weight += a
+      }
+      s.x = p.x
+      s.z = p.z
+      s.gap = gap
+    }
+    valid = plant
+    if (weight > 0) {
+      const gain = Math.min(1 / weight, (dt * 2.8) / (Math.hypot(x, z) || 1))
+      dx -= x * gain
+      dz -= z * gain
+      const limit = Math.min(1, (human ? 0.052 : 0.045) / (Math.hypot(dx, dz) || 1))
+      dx *= limit
+      dz *= limit
+    } else {
+      const k = Math.exp(-dt * 28)
+      dx *= k
+      dz *= k
+    }
+    offset.set(dx, lift, dz).applyQuaternion(inv.copy(group.quaternion).invert()).divide(group.scale)
+    model.position.add(offset)
+  }
+  return { reset, solve }
+}

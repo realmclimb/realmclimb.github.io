@@ -823,6 +823,16 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     },
     // 測試用：定點環境音目前狀態
     spots: () => SPOTS.map(sp => ({ name: sp.name, on: !!sp.gain, gain: sp.gain ? +sp.gain.gain.value.toFixed(4) : 0, sources: sp.sources?.size || 0 })),
+    // 動作試驗進場後才預解碼。直接沿用播放快取，不抽版本、不播放、不碰事件間隔。
+    async prepareMotion() {
+      for (const key of ['swordDraw', 'swing', 'beastHit', 'heroHit', 'heroRoll', 'heroBlock',
+        'swing/strong', 'beastLeap', 'wolfBite', 'boarCharge', 'swordSheathe']) {
+        if (!ready || !effectsOn() || !ctx()) return
+        const cue = cues[key]
+        if (!cue) continue
+        await Promise.all((cue.pick || [cue]).map(part => part.file && buf(part.file).catch(() => {})))
+      }
+    },
     // 過場前預解碼單檔音效，不佔聲道、不觸發冷卻。失敗時由播放端重試。
     prepare(...events) {
       if (!ready || !effectsOn() || !ctx()) return
