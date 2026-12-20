@@ -88,10 +88,13 @@ export async function render(name, spec, opt = {}) {
         const F = window.__fp || (window.__fp = [P.X, P.Y]); F[0] += (P.X - F[0]) * k; F[1] += (P.Y - F[1]) * k
         const gz = d.gridH(F[0], F[1])
         let ox = pp[0], oy = pp[1], lx = ll[0], ly = ll[1]
-        if (spec.rel === 'head') {   // 偏移量以主角面向為準：[右, 前, 高]（越肩鏡頭）
+        if (spec.rel === 'head' || spec.rel === 'lock') {   // 偏移量以主角面向為準：[右, 前, 高]（越肩鏡頭）
+          // 12-20 rel:'lock'：改以「主角→鎖定目標」的方向為準。主角翻滾、轉身打背後的狼時鏡頭不會跟著甩到正面拍臉
+          const L = spec.rel === 'lock' && d.CB && d.CB.lock && !(d.CB.lock.cb && d.CB.lock.cb.st === 'dead') ? d.CB.lock : null
+          const want = L ? Math.atan2(L.X - P.X, L.Y - P.Y) : P.head
           const kh = 1 - Math.pow(1 - (spec.hsmooth ?? .08), Math.max(0, tt - cur) * fps)
-          if (window.__fh == null) window.__fh = P.head
-          let dh = P.head - window.__fh; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); window.__fh += dh * kh
+          if (window.__fh == null) window.__fh = want
+          let dh = want - window.__fh; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); window.__fh += dh * kh
           const h = window.__fh, fx = Math.sin(h), fy = Math.cos(h), rx = -Math.cos(h), ry = Math.sin(h)
           ox = rx * pp[0] + fx * pp[1]; oy = ry * pp[0] + fy * pp[1]; lx = rx * ll[0] + fx * ll[1]; ly = ry * ll[0] + fy * ll[1]
         }
