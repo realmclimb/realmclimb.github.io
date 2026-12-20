@@ -526,6 +526,8 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       if (r.roll) return roll(r.roll, r.path)
       if (r.post) {
         // 雨夜投信：伺服器核對夜晚與雨、記下投信時間（示範模式直接記）
+        // 12-21 Astra 最終複驗 P2：送出前也要檢查實例有效（唯讀分頁、已銷毀、換角），不然會覆蓋伺服器上的投信時間
+        if (!valid()) return
         roller.letterPost().then((res) => {
           if (!valid()) return
           if (res.result === 'posted') return say('落信郵筒', H.posted(res.posted_at, takePaper).lines)

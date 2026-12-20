@@ -506,3 +506,13 @@ test('第四輪 P2：兩個分頁，新頁接管後舊頁唯讀 → 舊頁三輪
   assert.equal(H.acks().length, 2, '回來時已失效：不清記號（留給有效的分頁）')
   assert.equal(w.result, 'win')
 })
+
+test('最終複驗 P2：郵筒投信送出前就要檢查實例有效（唯讀分頁、已銷毀、換角不得呼叫 hidden_letter_post）', async () => {
+  // mountHidden 需要整個場景，這裡改查原始碼：r.post 分支裡，letterPost() 之前必須先有 valid() 檢查
+  const { readFile } = await import('node:fs/promises')
+  const src = await readFile(new URL('./hidden_game.mjs', import.meta.url), 'utf8')
+  const i = src.indexOf('if (r.post) {')
+  const j = src.indexOf('roller.letterPost()', i)
+  assert.ok(i > 0 && j > i, '找不到投信分支')
+  assert.match(src.slice(i, j), /if \(!valid\(\)\) return/, '投信送出前沒有檢查實例有效')
+})
