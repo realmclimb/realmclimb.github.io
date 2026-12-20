@@ -1,6 +1,6 @@
 import { staticShrubs } from './shadow206.mjs'
 import { skinVisibility } from './skin_visibility.mjs'
-import { grassView, shrubView, ramparts } from './visibility206.mjs'
+import { grassView, shrubView, quayView, ramparts } from './visibility206.mjs'
 import { surfaces, surfaceKind } from './surfaces.mjs'
 import { landscape } from './landscape.mjs'
 // three r128。A 完整沿用原版，其他方案直接在既有材質輸出，不另建畫面緩衝。
@@ -447,11 +447,15 @@ export function createLook(
   const skyMesh = scene.children.find(o => o.renderOrder === -10 && o.material?.uniforms?.sd)
   const grass=grassView(T), near=shrubView(T), heath=shrubView(T)
   const actors=skinVisibility(T,ramparts(T))
-  let extra=false
+  const quay=quayView(T)
+  let extra=false,coast=false
   const shrubs=staticShrubs(T,renderer,scene,sun,world)
   function sizeHook(r,s,c) {
     extra=level===2&&c===world.camera&&(tier==='ultra'||tier==='extreme')&&
       !scene.userData.before206b&&!scene.userData.test188k
+    coast=extra&&tier==='ultra'&&!scene.userData.before206c
+    if(coast)quay.update(c,scene)
+    else quay.reset()
     if(extra)actors.begin(c,globalThis.__v6)
     if(extra&&!scene.userData.noView206)heath.update(world.cvM?.ht?.h,c,3)
     else heath.reset()
@@ -477,6 +481,7 @@ export function createLook(
       }
     // 僅初次送畫時處理，涵蓋非同步載入、可見性切換、合批與角色換裝。
     renderer.renderBufferDirect = function (c, s, g, m, o, group) {
+      if(coast&&s===scene&&o.isInstancedMesh&&o.userData.loc)quay.track(o)
       if(extra&&o.isSkinnedMesh&&((s===scene&&c===world.camera)||(!s&&c===sun.shadow.camera))&&
          actors.hidden(o,c,!s))return
       if(!s&&shrubs.handle(c,g,m,o,draw))return
@@ -522,7 +527,7 @@ export function createLook(
       m.onBeforeCompile = rec.apply
       m.customProgramCacheKey = rec.lookKey
       const n=o.count
-      if(o.isInstancedMesh)o.count=o===world?.cvM?.ht?.h?heath.limit(o):near.limit(o)
+      if(o.isInstancedMesh)o.count=coast&&o.userData.loc?quay.limit(o):o===world?.cvM?.ht?.h?heath.limit(o):near.limit(o)
       try {
         return draw.call(this, c, s, g, m, o, group)
       } finally {
@@ -540,7 +545,8 @@ export function createLook(
     if (mode === 'A') {
       if (skyMesh) skyMesh.renderOrder = -10
       renderer.renderBufferDirect = draw
-      extra=false
+      extra=coast=false
+      quay.reset()
       heath.reset()
       grass.reset()
       near.reset()
