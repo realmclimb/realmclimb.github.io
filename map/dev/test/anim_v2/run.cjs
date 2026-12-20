@@ -76,7 +76,7 @@ async function main() {
     const fallback = process.env.SMOKE && process.env.FAIL_IMPORT
     if (fallback) await page.route('**/motion_v2.mjs*', (r) => r.abort())
     page.on('request', (r) => {
-      const m = r.url().match(/(motion|support|replant|pack|quadruped|gait)_v2\.mjs/)
+      const m = r.url().match(/(motion|support|replant|pack|contact|quadruped|gait)_v2\.mjs/)
       if (m) requests.add(m[1])
     })
     let motionLoaded = false
@@ -132,7 +132,7 @@ async function main() {
     if (process.env.FEMALE && !(await page.evaluate(() => __dbg.CCH.api.S.sex === 'f')))
       throw Error('未切換至女性骨架')
     const want = !!process.env.V2 && !fallback
-    if (motionLoaded !== want || requests.size !== (want ? 6 : process.env.V2 ? 1 : 0))
+    if (motionLoaded !== want || requests.size !== (want ? 7 : process.env.V2 ? 1 : 0))
       throw Error('動作試驗開關與實際請求不符 ' + [...requests].join(', '))
     if (errors.length) throw errors[0]
     if (process.env.SMOKE)
@@ -154,6 +154,47 @@ async function main() {
     )
     const dest = path.resolve(process.env.OUT || 'review', process.env.V2 ? 'v2' : 'old')
     fs.mkdirSync(dest, { recursive: true })
+    if (process.env.TRACE) {
+      const session = await page.context().newCDPSession(page)
+      const events = []
+      session.on('Tracing.dataCollected', (e) => events.push(...e.value))
+      const done = new Promise((resolve) => session.once('Tracing.tracingComplete', resolve))
+      await session.send('Tracing.start', {
+        categories:
+          'v8,devtools.timeline,blink.user_timing,disabled-by-default-v8.gc,disabled-by-default-v8.cpu_profiler',
+        options: 'record-as-much-as-possible',
+      })
+      for (let run = 0; run < Number(process.env.TRACE); run++) {
+        await page.evaluate((run) => {
+          window.pass = run
+          window.begin('pack')
+        }, run)
+        for (let i = 30; i <= 600; i += 30) {
+          const data = await page.evaluate((i) => window.advance(i, 'timing'), i)
+          if (data.result)
+            fs.writeFileSync(path.join(dest, 'pack' + run + '.json'), JSON.stringify(data.result))
+        }
+        console.log('追蹤完成', run)
+      }
+      await session.send('Tracing.end')
+      if (process.env.V2) {
+        console.log(
+          '狼群接觸取樣數',
+          await page.evaluate(async () => {
+            const { shell } = await import('./dev/animation/contact_v2.mjs')
+            const skin = __dbg.MOBS[0].g.getObjectByProperty('isSkinnedMesh', true)
+            return shell({ Vector3: skin.position.constructor }, skin).end.length
+          }),
+        )
+      }
+      await done
+      fs.writeFileSync(
+        path.join(dest, 'trace.json.gz'),
+        require('node:zlib').gzipSync(JSON.stringify(events)),
+      )
+      if (errors.length) throw errors[0]
+      return
+    }
     if (process.env.TRIALS) {
       const trials = []
       for (const n of [2, 3, 4])

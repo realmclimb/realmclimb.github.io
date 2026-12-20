@@ -14,12 +14,23 @@ performance.now = () => {
   clock += 0.1
   return clock
 }
-let id, i, enemy, stats, track, sounds, lastYaw, lastArm
+let packAudit, id, i, enemy, stats, track, sounds, lastYaw, lastArm
 // 僅測顯示層的 CPU 時間。場景與取樣所用的模擬時間不受此計時影響。
 if (motion) {
   const layer = motion.wildlife,
     show = layer.show,
     restore = layer.restore
+  if (layer.contact) {
+    const contact = layer.contact
+    layer.contact = (P, root) => {
+      if (!stats?.displayMs.length || !MOBS.length) return contact(P, root)
+      if (window.pass != null) performance.mark('rcC.' + window.pass + '.' + i)
+      const t = realNow()
+      contact(P, root)
+      stats.displayMs[stats.displayMs.length - 1] += realNow() - t
+      if (window.pass != null) performance.mark('rcD.' + window.pass + '.' + i)
+    }
+  }
   let cost = 0
   layer.restore = () => {
     const t = realNow()
@@ -27,9 +38,11 @@ if (motion) {
     cost = realNow() - t
   }
   layer.show = (mobs, player, dt, floor, cell) => {
+    if (window.pass != null && mobs.length) performance.mark('rcS.' + window.pass + '.' + i)
     const t = realNow()
     show(mobs, player, dt, floor, cell)
     if (stats && mobs.length) stats.displayMs.push(cost + realNow() - t)
+    if (window.pass != null && mobs.length) performance.mark('rcE.' + window.pass + '.' + i)
   }
 }
 const arm = heroRoot.getObjectByName('mixamorigRightArm')
@@ -202,6 +215,7 @@ function add(sp, x, y) {
   return place(m, x, y)
 }
 function reset(sceneId) {
+  packAudit = null
   id = sceneId
   i = 0
   // 實景的兩條長直線東移六公尺，避開會遮腳的矮灌木。
@@ -396,6 +410,13 @@ function tick(timing) {
   performance.now()
   d.frame(1, dt)
   performance.now()
+  if (id === 'pack' && !timing) {
+    if (!packAudit) {
+      packAudit = auditPack()
+      stats.gaps = packAudit.rows
+    }
+    packAudit.check()
+  }
   stats.camera.push(camera.position.distanceTo(E(...view.p)) * 1000)
   const c = enemy?.cb
   const yaw = hero.rotation.y
@@ -617,7 +638,11 @@ window.advance = (end, mode) => {
     const show =
       mode === 'film' || mode === 'direct'
         ? i % 2 === 0
-        : mode === 'proof' && [12, 66, 108, 153, 246, 390, 535].includes(i)
+        : mode === 'proof' &&
+          [
+            12, 66, 95, 100, 101, 102, 103, 104, 108, 140, 141, 142, 143, 144, 145, 146, 153, 246, 390, 501,
+            535,
+          ].includes(i)
     tick(mode === 'timing')
     if (show) pictures.push([(i - 1) / 2, render()])
     if (mode === 'direct' || (mode === 'proof' && show)) pictures.push([i - 1, closeup(), true])
@@ -673,6 +698,130 @@ window.checkSkills = () => {
 
 // 同一套輸入、不同出生角度，額外檢查不擋、照腳本擋及持續防禦。
 // 不補血。若倒地，分開記錄存活時間，避免只看封頂傷害。
+// 另算顯示後的世界座標，不讀解算器或它的取樣表。每格同類只記一次最深值。
+// 八條軸投影整隻狼的全部頂點，凸包有重疊不一定真的穿模，分離則足以排除互穿。
+function auditPack() {
+  const axes = Array.from({ length: 8 }, (_, j) => [Math.cos((j * Math.PI) / 8), Math.sin((j * Math.PI) / 8)])
+  const limit = () => new Float64Array(16)
+  const player = limit()
+  const upper = ['Hips', 'Spine2', 'Head', 'HeadTop_End'].map((s) =>
+    heroRoot.getObjectByName('mixamorig' + s),
+  )
+  function addPoint(bounds, x, z, r) {
+    for (let j = 0; j < 8; j++) {
+      const d = x * axes[j][0] + z * axes[j][1]
+      if (d + r > bounds[j]) bounds[j] = d + r
+      if (r - d > bounds[j + 8]) bounds[j + 8] = r - d
+    }
+  }
+  function margin(a, b) {
+    let gap = -Infinity
+    for (let j = 0; j < 8; j++) gap = Math.max(gap, -a[j] - b[j + 8], -a[j + 8] - b[j])
+    return gap
+  }
+  const wolves = MOBS.map((m) => {
+    const skin = m.g.getObjectByProperty('isSkinnedMesh', true)
+    const { bones, boneInverses } = skin.skeleton
+    const { position, skinWeight, skinIndex } = skin.geometry.attributes
+    const matrices = bones.map(() => new THREE.Matrix4())
+    const points = Array.from({ length: position.count }, (_, j) =>
+      new THREE.Vector3().fromBufferAttribute(position, j).applyMatrix4(skin.bindMatrix),
+    )
+    const probes = ['head', 'jaw', 'chest'].map((s) => m.g.getObjectByName(s))
+    return {
+      m,
+      skin,
+      bones,
+      boneInverses,
+      matrices,
+      points,
+      ears: null,
+      w: skinWeight.array,
+      idx: skinIndex.array,
+      probes,
+      bounds: limit(),
+    }
+  })
+  const v = new THREE.Vector3(),
+    u = new THREE.Vector3(),
+    world = new THREE.Matrix4()
+  const rows = []
+  return {
+    rows,
+    check() {
+      hero.updateMatrixWorld(true)
+      const x = P.X - 600,
+        z = 550 - P.Y
+      player.fill(-Infinity)
+      addPoint(player, x, z, HERO_R)
+      for (const node of upper) {
+        v.setFromMatrixPosition(node.matrixWorld)
+        addPoint(player, v.x, v.z, 0.28)
+      }
+      let head = Infinity,
+        chest = Infinity,
+        mesh = Infinity,
+        heroGap = Infinity,
+        pairGap = Infinity
+      // 半徑按標準灰狼尺寸定義。沿主角膠囊的垂直軸截到兩端圓心。
+      function distance(p, r) {
+        const h = p.y - P.y
+        return Math.hypot(p.x - x, p.z - z, h - Math.max(HERO_R, Math.min(1.45, h))) - HERO_R - r
+      }
+      for (const a of wolves) {
+        a.m.g.updateMatrixWorld(true)
+        const scale = a.m.g.scale.x / 1.52
+        head = Math.min(
+          head,
+          distance(v.setFromMatrixPosition(a.probes[0].matrixWorld), 0.26 * scale),
+          distance(v.setFromMatrixPosition(a.probes[1].matrixWorld), 0.16 * scale),
+        )
+        chest = Math.min(chest, distance(v.setFromMatrixPosition(a.probes[2].matrixWorld), 0.34 * scale))
+        world.multiplyMatrices(a.skin.matrixWorld, a.skin.bindMatrixInverse)
+        a.bones.forEach((b, j) =>
+          a.matrices[j].multiplyMatrices(world, b.matrixWorld).multiply(a.boneInverses[j]),
+        )
+        // 耳尖使用相對形變。顯示層可能在第一格才建立形變資料。
+        const morph = a.skin.geometry.morphAttributes.position
+        if (morph && !a.ears) {
+          a.ears = []
+          for (let j = 0; j < a.points.length; j++)
+            for (let k = 0; k < morph.length; k++) {
+              u.fromBufferAttribute(morph[k], j)
+              if (!u.lengthSq()) continue
+              const rest = a.points[j].clone()
+              const delta = u.applyMatrix3(new THREE.Matrix3().setFromMatrix4(a.skin.bindMatrix)).clone()
+              a.ears.push({ j, k, rest, delta })
+            }
+        }
+        if (a.ears)
+          for (const { j, k, rest, delta } of a.ears)
+            a.points[j].copy(rest).addScaledVector(delta, a.skin.morphTargetInfluences[k])
+        a.bounds.fill(-Infinity)
+        for (let j = 0; j < a.points.length; j++) {
+          v.setScalar(0)
+          let sum = 0
+          for (let k = 4 * j; k < 4 * j + 4; k++)
+            if (a.w[k]) {
+              v.addScaledVector(u.copy(a.points[j]).applyMatrix4(a.matrices[a.idx[k]]), a.w[k])
+              sum += a.w[k]
+            }
+          v.divideScalar(sum)
+          addPoint(a.bounds, v.x, v.z, 0)
+          if (Math.abs(v.x - x) < 1 && Math.abs(v.z - z) < 1) mesh = Math.min(mesh, distance(v, 0))
+        }
+        heroGap = Math.min(heroGap, margin(player, a.bounds))
+      }
+      for (let j = 1; j < wolves.length; j++)
+        for (let k = 0; k < j; k++) pairGap = Math.min(pairGap, margin(wolves[j].bounds, wolves[k].bounds))
+      const gaps = [head, chest, mesh, heroGap, pairGap]
+      if (!gaps.every((n, j) => Number.isFinite(n) || (j === 2 && n === Infinity)))
+        throw Error('狼群距離無效')
+      rows.push(gaps.map((n) => (n === Infinity ? null : +(n * 1000).toFixed(4))))
+    },
+  }
+}
+
 window.packTrial = (n, k, kind) => {
   reset('pack')
   if (n < 3) {
@@ -696,6 +845,7 @@ window.packTrial = (n, k, kind) => {
     damage = 0,
     actual = 0,
     death = null
+  const audit = auditPack()
   const still = MOBS.map(() => 0),
     prev = MOBS.map(() => null),
     opens = [],
@@ -707,6 +857,7 @@ window.packTrial = (n, k, kind) => {
     if (kind === 2 && !i) cbPress('block')
     const hp = CB.hp
     d.frame(1, dt)
+    audit.check()
     if (CB.hp < hp) {
       damage += hp - CB.hp
       hits.push([i, hp - CB.hp])
@@ -735,5 +886,20 @@ window.packTrial = (n, k, kind) => {
     if (count >= 2) double++
     if (swipes >= 2) attack++
   }
-  return { n, k, kind, peak, double, attack, start, stuck, damage, actual, death, opens, hits }
+  return {
+    gaps: audit.rows,
+    n,
+    k,
+    kind,
+    peak,
+    double,
+    attack,
+    start,
+    stuck,
+    damage,
+    actual,
+    death,
+    opens,
+    hits,
+  }
 }

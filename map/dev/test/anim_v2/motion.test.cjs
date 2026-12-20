@@ -378,6 +378,11 @@ test('兩至四隻的配對減傷只影響同一輪，孤狼重新起手恢復�
     partner.cb.st = 'wind'
     assert.equal(pack.damage(first), expected)
     assert.equal(pack.damage(partner), expected)
+    assert.equal(pack.damage(partner, true, p, 1.25), expected)
+    p.head = Math.PI
+    assert.equal(pack.damage(partner, true, p, 1.25), n === 3 ? 0.38 : expected)
+    assert.equal(pack.damage(first, false, p, 1.25), expected)
+    p.head = 0
     for (const m of mobs) if (m !== first) m.cb.hp = 0
     first.cb.st = 'chase'
     pack.prepare(1 / 60, mobs, p, false)
@@ -407,10 +412,13 @@ test('地形上界僅略過框內不可能最低的頂點，框外高地必須�
   const { skinGap } = await import('../../animation/mob_surface.mjs')
   const { root } = await setup()
   const mesh = root.getObjectByName('Mesh_0')
-  const geo = mesh.geometry = mesh.geometry.clone()
+  const geo = (mesh.geometry = mesh.geometry.clone())
   geo.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, 1, 2, 0, 3, 1, 0], 3))
   geo.setAttribute('skinIndex', new T.Uint16BufferAttribute(Array(12).fill(0), 4))
-  geo.setAttribute('skinWeight', new T.Uint8BufferAttribute([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0], 4, true))
+  geo.setAttribute(
+    'skinWeight',
+    new T.Uint8BufferAttribute([255, 0, 0, 0, 255, 0, 0, 0, 255, 0, 0, 0], 4, true),
+  )
   root.updateMatrixWorld(true)
   const gap = skinGap(T, mesh)
   let calls = 0
@@ -429,7 +437,7 @@ test('三狼候攻以接敵方位為基準，換招不往背後累加，離開�
   const { createPack } = await import('../../animation/pack_v2.mjs')
   const pack = createPack()
   const p = { X: 0, Y: 0, head: 0 }
-  const mobs = [0, -1, 1].map(angle => ({
+  const mobs = [0, -1, 1].map((angle) => ({
     sp: 'wolf',
     X: 4 * Math.sin(angle),
     Y: 4 * Math.cos(angle),
@@ -440,7 +448,19 @@ test('三狼候攻以接敵方位為基準，換招不往背後累加，離開�
   function wait() {
     pack.prepare(1 / 60, mobs, p, false)
     const face = Math.atan2(-m.X, -m.Y)
-    assert.ok(pack.press(m, p, 4, 1 / 60, face, null, () => {}, () => 0.03, () => true))
+    assert.ok(
+      pack.press(
+        m,
+        p,
+        4,
+        1 / 60,
+        face,
+        null,
+        () => {},
+        () => 0.03,
+        () => true,
+      ),
+    )
   }
   wait()
   almost(m.cb.v2Base, 1)
@@ -454,4 +474,21 @@ test('三狼候攻以接敵方位為基準，換招不往背後累加，離開�
   m.cb.agg = true
   wait()
   almost(m.cb.v2Base, 1.8)
+})
+
+test('顯示接觸保留主角位置，兩狼平分位移，分開後不再推動', async () => {
+  const { separate } = await import('../../animation/contact_v2.mjs')
+  const point = (x) => ({ x, z: 0, bounds: new Float64Array(16).fill(0.36) })
+  const a = point(0),
+    b = point(0.45)
+  almost(separate(a, b, 0.05, true), 0.32)
+  almost(a.x, 0)
+  almost(b.x, 0.77)
+  almost(separate(a, b, 0.05, true), 0)
+  a.x = 0
+  b.x = 0.4
+  almost(separate(a, b, 0.08, false), 0.4)
+  almost(a.x, -0.2)
+  almost(b.x, 0.6)
+  almost(separate(a, b, 0.08, false), 0)
 })

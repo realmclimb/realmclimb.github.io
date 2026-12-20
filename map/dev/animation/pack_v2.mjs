@@ -182,6 +182,17 @@ export function createPack() {
     start,
     press,
     ready: (m) => m === chosen,
-    damage: (m) => (m.sp === 'wolf' && local(m) ? m.cb.v2Dmg || 1 : 1),
+    damage(m, guard, P, arcLimit) {
+      if (!local(m)) return 1
+      // 只補償三狼配對後從格擋弧外命中的傷害，不把背擊改判成成功格擋。
+      const factor = m.cb.v2Dmg || 1
+      if (
+        guard &&
+        factor === pairScale &&
+        Math.abs(arc(Math.atan2(m.X - P.X, m.Y - P.Y) - P.head)) > arcLimit
+      )
+        return 0.38
+      return factor
+    },
   }
 }

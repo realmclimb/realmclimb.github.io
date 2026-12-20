@@ -1,5 +1,6 @@
+import { wolfContact, shell } from './contact_v2.mjs'
 import { replant } from './replant_v2.mjs'
-import { support } from './support_v2.mjs'
+import { support, preparePads } from './support_v2.mjs'
 import { deerGait } from './gait_v2.mjs'
 import { ease } from './timing.mjs'
 import { skinGap } from './mob_surface.mjs'
@@ -12,7 +13,7 @@ const wave = (t, a, b) => Math.sin(Math.PI * ease((t - a) / (b - a)))
 // 同底模只建一次，避免每隻動物每格拷貝整張頂點表。未辨識的網格不套。
 // 形變只改耳尖，不改碰撞、足底與網格貼圖。
 const earMeshes = new WeakMap()
-function pinnae(T, skin, wolf) {
+function pinnae(T, skin, wolf, prepare = false) {
   const source = skin.geometry,
     pos = source.attributes.position
   if (pos.count !== (wolf ? 13618 : 12476) || source.morphAttributes.position || Array.isArray(skin.material))
@@ -38,12 +39,20 @@ function pinnae(T, skin, wolf) {
     }
     earMeshes.set(source, geo)
   }
+  if (prepare) return
   // 這裡必須沿用 mobInit 已為個體複製的材質，受擊閃光還會透過 c.mats 寫入它。
   skin.geometry = geo
   skin.material.morphTargets = true
   skin.material.needsUpdate = true
   skin.updateMorphTargets()
   return skin.morphTargetInfluences
+}
+
+// 與原版 rig.gap 一起建表。只預備共用幾何，不改遠景材質或建立每隻的顯示層。
+export function prepareWolf(T, skin) {
+  shell(T, skin)
+  preparePads(T, skin)
+  pinnae(T, skin, true, true)
 }
 
 // 原始混合器、招式與地形決定腳掌，之後才做肩髖、頭尾與反作用。下一格判定前完整還原。
@@ -70,6 +79,7 @@ export function animal(T, m, skin) {
   const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g),
     feet = support(T, skin, false)
   const gait = deer ? deerGait(T, m, skin) : null
+  const contact = wolf && head && chest ? wolfContact(T, m, skin, model, head, jaw, chest) : null
   const gap = m.rig?.gap || skinGap(T, skin)
   const bones = skin.skeleton.bones.map((b) => ({
     b,
@@ -157,6 +167,7 @@ export function animal(T, m, skin) {
       heading = yaw = m.head
       speed = m.va || 0
       feet.reset()
+      contact?.reset()
     }
     x = m.X
     y = m.Y
@@ -341,12 +352,18 @@ export function animal(T, m, skin) {
     )
     const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
     let low = Infinity
-    if (cat || action || st === 'stag' || age < 0.23 || sink > 0.1 || Math.abs(bend) > 0.21) {
+    const close = contact && c.agg && Math.hypot(P.X - m.X, P.Y - m.Y) < 12
+    if (!close && (cat || action || st === 'stag' || age < 0.23 || sink > 0.1 || Math.abs(bend) > 0.21)) {
       g.updateMatrixWorld(true)
       const ground = m.rig?.floor || surface || plane
       low = gap(ground, ground === plane ? undefined : terrainPatch(floor, cell))
     }
     feet.solve(g, model, dt, surface, m.y, planted && calm && recoil < 0.02, low)
+    if (close) {
+      contact.measure(dt, m.rig?.floor || surface || plane)
+      return contact
+    }
+    contact?.reset()
     if (fade > 0) {
       model.position.lerp(base, fade)
       for (let i = 0; i < bones.length; i++) {

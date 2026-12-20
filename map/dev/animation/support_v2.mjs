@@ -1,5 +1,35 @@
 // 只追蹤腳掌主權重頂點。對同一頂點跨兩格量世界位移，避免把滾掌時
 // 「最低點從腳跟換到腳趾」誤當作滑動。r128 的整數權重須自行正規化。
+const wolfPads = new WeakMap()
+function pads(T, skin, human) {
+  const { bones } = skin.skeleton
+  const { position, skinIndex, skinWeight } = skin.geometry.attributes
+  const idx = skinIndex.array,
+    w = skinWeight.array
+  const samples = []
+  for (let i = 0; i < position.count; i++) {
+    const k = i * 4
+    let best = k
+    for (let j = k + 1; j < k + 4; j++) if (w[j] > w[best]) best = j
+    const name = bones[idx[best]].name
+    if (!(human ? /Foot|Toe/ : /Toe|Foot|Horselink/).test(name)) continue
+    const sum = w[k] + w[k + 1] + w[k + 2] + w[k + 3]
+    if (!sum) continue
+    samples.push({
+      k,
+      sum,
+      rest: new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix),
+    })
+  }
+  return samples
+}
+
+// 載入灰狼底模時共用唯讀足底索引與靜姿點。每隻仍保留各自的前一格位置。
+export function preparePads(T, skin) {
+  const key = skin.geometry.attributes.position
+  if (!wolfPads.has(key)) wolfPads.set(key, pads(T, skin, false))
+}
+
 export function support(T, skin, human) {
   const { bones, boneInverses } = skin.skeleton
   const { position, skinIndex, skinWeight } = skin.geometry.attributes
@@ -12,14 +42,8 @@ export function support(T, skin, human) {
   const offset = new T.Vector3(),
     inv = new T.Quaternion()
   const frame = new T.Matrix4()
-  for (let i = 0; i < position.count; i++) {
-    const k = i * 4
-    let best = k
-    for (let j = k + 1; j < k + 4; j++) if (w[j] > w[best]) best = j
-    const name = bones[idx[best]].name
-    if (!(human ? /Foot|Toe/ : /Toe|Foot|Horselink/).test(name)) continue
-    const sum = w[k] + w[k + 1] + w[k + 2] + w[k + 3]
-    if (!sum) continue
+  const source = wolfPads.get(position) || pads(T, skin, human)
+  for (const { k, sum, rest } of source) {
     for (let j = k; j < k + 4; j++) {
       const b = idx[j]
       if (w[j] && !mats[b]) {
@@ -30,7 +54,7 @@ export function support(T, skin, human) {
     samples.push({
       k,
       sum,
-      rest: new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix),
+      rest,
       p: new T.Vector3(),
       x: 0,
       z: 0,
@@ -62,10 +86,14 @@ export function support(T, skin, human) {
         p = s.p
       // 骨矩陣為仿射。直接累加三列，省下逐權重複製向量和齊次座標除法。
       const { x, y, z } = s.rest
-      let px = 0, py = 0, pz = 0
+      let px = 0,
+        py = 0,
+        pz = 0
       for (let j = s.k; j < s.k + 4; j++) {
         if (!w[j]) continue
-        const e = mats[idx[j]].elements, a = w[j] / s.sum, k = scale[idx[j]]
+        const e = mats[idx[j]].elements,
+          a = w[j] / s.sum,
+          k = scale[idx[j]]
         px += (e[0] * x + e[4] * y + e[8] * z + e[12]) * k * a
         py += (e[1] * x + e[5] * y + e[9] * z + e[13]) * k * a
         pz += (e[2] * x + e[6] * y + e[10] * z + e[14]) * k * a

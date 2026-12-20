@@ -1,5 +1,6 @@
+import { contacts } from './contact_v2.mjs'
 import { createPack } from './pack_v2.mjs'
-import { animal } from './quadruped_v2.mjs'
+import { animal, prepareWolf } from './quadruped_v2.mjs'
 import { wolfGait } from './gait_v2.mjs'
 import { support } from './support_v2.mjs'
 import { skinGap } from './mob_surface.mjs'
@@ -299,11 +300,13 @@ function blade(p, grip) {
 
 function wildlife(T) {
   const rigs = new WeakMap(),
-    active = []
+    active = [],
+    wolves = [],
+    solve = contacts()
   let stamp = 0
   function restore() {
     for (let i = 0; i < active.length; i++) active[i].restore()
-    active.length = 0
+    active.length = wolves.length = 0
     stamp++
   }
   function show(mobs, P, dt, floor, cell) {
@@ -321,14 +324,22 @@ function wildlife(T) {
         rig = animal(T, m, skin)
         rigs.set(m, rig)
       }
-      rig.show(dt, floor, stamp, ease(1 + (distance - edge) / 4), P, cell)
+      const wolf = rig.show(dt, floor, stamp, ease(1 + (distance - edge) / 4), P, cell)
       active.push(rig)
+      if (wolf) wolves.push(wolf)
     }
   }
-  return { show, restore }
+  return {
+    show,
+    restore,
+    contact(P, root) {
+      solve(wolves, P, root)
+    },
+  }
 }
 
 export function motionV2(T) {
+  const animals = wildlife(T)
   let hero,
     hurtCount = 0,
     previousHold = 0,
@@ -346,6 +357,7 @@ export function motionV2(T) {
     hurtCount = c.hurtCount
     previousHold = c.hs
     hero?.react(dt, c, P, incoming)
+    animals.contact(P, hero?.root)
     origin.copy(view.position)
     shake(dt)
     if (reduced.matches) view.position.lerp(origin, 0.88)
@@ -365,9 +377,12 @@ export function motionV2(T) {
     blade,
     fade,
     camera,
-    wolfGait,
+    wolfGait(three, rig, clips) {
+      prepareWolf(three, rig.skin)
+      return wolfGait(three, rig, clips)
+    },
     pack: createPack(),
-    wildlife: wildlife(T),
+    wildlife: animals,
     get hero() {
       return hero
     },
