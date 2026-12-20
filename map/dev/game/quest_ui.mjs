@@ -1,6 +1,7 @@
 import { input, panelKey } from './input.mjs'
 
 const explore = '梅朵原狩獵・鐵匠鋪整備・組隊同行'
+const ACTS = { 1: '第一幕　信落艾柏', 2: '第二幕　七燈舊渡' }
 
 // 回顧只摘錄該任務的原句。缺少選擇的舊檔不能用 otherwise 猜出另一條結局。
 export function questRecap(id, quest, flags) {
@@ -24,6 +25,8 @@ export function questRecap(id, quest, flags) {
     const quote = lines?.find(line => line.startsWith('「'))
     if (quote) rows.push([{ '01': '舊郵筒裡的信', '02': '郵袋裡的信', '03': '半埋石碑' }[id], quote])
   }
+  // 12-21 第二幕：任務資料自帶回顧句（刻字、燈芯、繩結、卡斯帕、第二層答覆）
+  if (quest.recap) rows.push(quest.recap)
   return rows
 }
 
@@ -213,9 +216,15 @@ export function mountQuestUI(
       const total = quests.length
       const finished = quests.filter(([id]) => v.completed.includes(id)).length
       list.append(make('h3', '', '第一幕　信落艾柏'), make('small', '', '已完成　' + finished + ' / ' + total))
+      let act = 1
       detail.setAttribute('aria-live', 'polite')
       const selected = review ?? v.quest ?? v.completed.at(-1)
       for (const [id, quest] of quests) {
+        // 12-21 第二幕任務接在第一幕後面，另起一個標題
+        if ((quest.act ?? 1) !== act) {
+          act = quest.act
+          list.append(make('h3', '', ACTS[act] ?? '第' + act + '幕'))
+        }
         const done = v.completed.includes(id)
         const here = v.quest === id
         const status = done ? '已完成' : here ? (v.step ? '進行中' : '待接取') : '尚未開放'
@@ -312,6 +321,7 @@ export function mountQuestUI(
     return '距' + TIDE_NAME[v.waitTide] + ' ' + String(Math.floor(eta / 60)).padStart(2, '0') + ':' + String(Math.floor(eta % 60)).padStart(2, '0')
   }
   function taskText(v) {
+    if (!v.quest && v.completed.at(-1) === '09') return '已完成・回顧第二幕'
     if (!v.quest) {
       const step = q.data.quests['04'].steps.find(s => s.flag === 'reply')
       return step?.choices?.some(c => c.value === v.flags.reply)
@@ -343,8 +353,9 @@ export function mountQuestUI(
     }
     finishedAct = !v.quest
     distance.classList.toggle('rcq-next', finishedAct)
-    chapter.textContent = v.quest ? '主線 ' + v.quest : '第一幕'
-    heading.textContent = v.quest ? v.title : '信落艾柏'
+    const act2 = !v.quest && v.completed.at(-1) === '09'
+    chapter.textContent = v.quest ? '主線 ' + v.quest : act2 ? '第二幕' : '第一幕'
+    heading.textContent = v.quest ? v.title : act2 ? '七燈舊渡' : '信落艾柏'
     task.textContent = taskText(v)
     waiting = v.waitTide
     tracker.title = '任務日誌 ' + (code() || '')
