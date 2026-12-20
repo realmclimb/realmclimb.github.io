@@ -246,3 +246,13 @@ test('雲端存檔：隱藏任務鍵按角色分開', async () => {
   assert.equal(accepts('rc_hidden_abc', 'abc'), true)
   assert.equal(accepts('rc_hidden_abc', 'xyz'), false)
 })
+
+test('伺服器保留編號：擲中與保留中都記下來，重整後還在', () => {
+  const { h, make } = setup({ t: at(21) })
+  h.rolled('ferry', { result: 'win', slot: 1, res_id: 'r-1' })
+  assert.equal(h.res('ferry'), 'r-1')
+  assert.equal(make().res('ferry'), 'r-1')
+  const { h: g } = setup({ t: at(21) })
+  g.rolled('eighth', { result: 'held', res_id: 'r-9', progress: { step: 1 } })
+  assert.equal(g.res('eighth'), 'r-9')
+})

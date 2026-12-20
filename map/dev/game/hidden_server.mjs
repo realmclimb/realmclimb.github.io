@@ -27,9 +27,10 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
     },
     roll: (quest, path = 'explore') => (demo ? Promise.resolve({ result: 'win', slot: 1, demo: true }) : rpc('hidden_try', { p_quest: quest, p_cid: String(cid() || ''), p_name: String(name() || '').slice(0, 24), p_path: path })),
     letterPost: () => (demo ? Promise.resolve({ result: 'posted', posted_at: now() }) : rpc('hidden_letter_post', { p_cid: String(cid() || '') })),
-    finish: (quest) => (demo ? Promise.resolve({ result: 'done', slot: 1, parts: {} }) : rpc('hidden_finish', { p_quest: quest })),
-    ack: (quest, part) => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_reward_ack', { p_quest: quest, p_part: part })),
-    progress: (quest, step) => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_progress', { p_quest: quest, p_step: step })),
+    // 進度、完成、領獎都帶這次保留的編號（res）；完成另核對角色編號
+    finish: (quest, res) => (demo ? Promise.resolve({ result: 'done', slot: 1, parts: {} }) : rpc('hidden_finish', { p_quest: quest, p_res: res, p_cid: String(cid() || '') })),
+    ack: (quest, res, part) => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_reward_ack', { p_quest: quest, p_res: res, p_part: part })),
+    progress: (quest, res, step) => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_progress', { p_quest: quest, p_res: res, p_step: step })),
     status: () => (demo ? Promise.resolve(null) : rpc('hidden_status')),
     // 名額滿了之後的痕跡（只讀已完成位置的任務、序號、角色名）
     async traces(quest) {

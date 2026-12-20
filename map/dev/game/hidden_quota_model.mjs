@@ -8,13 +8,16 @@ export function dayOf(ms) {
 const tick = () => new Promise((r) => setImmediate(r))
 const H48 = 48 * 3600e3
 
-// v2：事先建好的名額位置（free／held／done）、同一天同一個結果、48 小時保留、發獎每個名額一筆、郵筒投信 23～25 小時
+// v3：事先建好的名額位置（free／held／done）、每次保留一個保留編號 res、同一天同一個結果、48 小時保留、
+//     完成核對保留編號＋角色＋最終步驟＋期限（等鎖之後才看時間）、發獎每個名額一筆、郵筒投信角色要相同、只收綁 Google 的帳號
+export const FINAL = { ferry: 4, eighth: 2, letter: 4 }
+let resSeq = 0
 export function createDb({ lock = true, rand = Math.random, now = () => Date.now() } = {}) {
   const slots = []
-  for (const [q, [cap]] of Object.entries(RULE)) for (let i = 1; i <= cap; i++) slots.push({ quest: q, slot: i, status: 'free', uid: null, name: null, until: 0 })
-  const rolls = [] // { uid, quest, day, result, slot }
-  const rewards = [] // { quest, slot, uid, parts }
-  const letters = new Map() // uid → 投信時間
+  for (const [q, [cap]] of Object.entries(RULE)) for (let i = 1; i <= cap; i++) slots.push({ quest: q, slot: i, status: 'free', uid: null, res: null, cid: null, name: null, until: 0, step: -1 })
+  const rolls = []
+  const rewards = []
+  const letters = new Map() // uid → { cid, at }
   const queues = new Map()
   async function withLock(key, fn) {
     if (!lock) return fn()
@@ -29,79 +32,98 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
       done()
     }
   }
-  const free = (s) => Object.assign(s, { status: 'free', uid: null, name: null, until: 0 })
-  async function hiddenTry(uid, quest, name, { anonymous = false } = {}) {
-    if (!uid || anonymous) return { result: 'need_google' }
+  const free = (s) => Object.assign(s, { status: 'free', uid: null, res: null, cid: null, name: null, until: 0, step: -1 })
+  // 帳號：null＝沒登入；{ anonymous }＝訪客；{ google:false }＝電子郵件帳號（都不能搶名額）
+  const account = (uid, who = {}) => (!uid || who.anonymous || who.google === false ? null : uid)
+  async function hiddenTry(uid0, quest, name, who = {}) {
+    const uid = account(uid0, who)
+    if (!uid) return { result: 'need_google' }
     const rule = RULE[quest]
     if (!rule) return { result: 'bad' }
-    const rate = rule[1],
-      day = dayOf(now()),
-      undo = []
+    const cid = who.cid || 'c-' + uid
+    const undo = []
     try {
       return await withLock('hidden:' + quest, async () => {
         await tick()
+        const t = now(), day = dayOf(t)   // 等鎖之後才取時間
         const mine = slots.find((s) => s.quest === quest && s.uid === uid)
         if (mine) {
           if (mine.status === 'done') return { result: 'owned', slot: mine.slot }
-          if (mine.until > now()) return { result: 'held', slot: mine.slot }
+          if (mine.until > t) return { result: 'held', slot: mine.slot, res: mine.res }
           free(mine)
         }
         await tick()
         const r = rolls.find((x) => x.uid === uid && x.quest === quest && x.day === day)
         if (r) return { result: r.result, again: true, slot: r.slot }
         if (quest === 'letter') {
-          const t = letters.get(uid)
-          if (!t || now() < t + 23 * 3600e3 || now() > t + 25 * 3600e3) return { result: 'not_ready' }
+          const L = letters.get(uid)
+          if (!L || L.cid !== cid || t < L.at + 23 * 3600e3 || t > L.at + 25 * 3600e3) return { result: 'not_ready' }
         }
         await tick()
-        for (const s of slots) if (s.quest === quest && s.status === 'held' && s.until <= now()) free(s)
+        for (const s of slots) if (s.quest === quest && s.status === 'held' && s.until <= t) free(s)
         const spot = slots.find((s) => s.quest === quest && s.status === 'free')
         if (!spot) return { result: 'full', names: slots.filter((s) => s.quest === quest && s.status === 'done').map((s) => s.name) }
         await tick()
         if (quest === 'letter') letters.delete(uid)
-        if (rand() >= rate) {
+        if (rand() >= rule[1]) {
           rolls.push({ uid, quest, day, result: 'lose' })
           return { result: 'lose' }
         }
         await tick()
-        // 唯一限制：同一位置只能由空位改成保留；同一帳號同一任務只能一個位置
         if (spot.status !== 'free') throw Error('slot taken')
         if (slots.some((s) => s.quest === quest && s.uid === uid)) throw Error('duplicate key (quest, uid)')
         const old = { ...spot }
-        Object.assign(spot, { status: 'held', uid, name, until: now() + H48 })
+        const res = 'res' + ++resSeq
+        Object.assign(spot, { status: 'held', uid, res, cid, name, until: t + H48, step: -1 })
         undo.push(() => Object.assign(spot, old))
-        const row = { uid, quest, day, result: 'win', slot: spot.slot }
         if (rolls.some((x) => x.uid === uid && x.quest === quest && x.day === day)) throw Error('duplicate key (uid, quest, day)')
+        const row = { uid, quest, day, result: 'win', slot: spot.slot }
         rolls.push(row)
         undo.push(() => rolls.splice(rolls.indexOf(row), 1))
-        return { result: 'win', slot: spot.slot }
+        return { result: 'win', slot: spot.slot, res }
       })
     } catch (e) {
       for (const f of undo.reverse()) f()
       return { result: 'error', error: e.message }
     }
   }
-  async function finish(uid, quest) {
+  async function progress(uid, quest, res, step) {
     return withLock('hidden:' + quest, async () => {
-      const s = slots.find((x) => x.quest === quest && x.uid === uid)
-      if (!s || (s.status === 'held' && s.until <= now())) return { result: 'expired' }
-      if (s.status === 'held') Object.assign(s, { status: 'done', until: 0 })
+      const s = slots.find((x) => x.quest === quest && x.uid === uid && x.res === res && x.status === 'held' && x.until > now())
+      if (!s) return { result: 'expired' }
+      s.step = step
+      return { result: 'ok' }
+    })
+  }
+  // delay：模擬「在鎖裡等很久」（等鎖期間跨過期限）
+  async function finish(uid, quest, res, cid, { delay = 0 } = {}) {
+    return withLock('hidden:' + quest, async () => {
+      if (delay) await delay()
+      const t = now()
+      const s = slots.find((x) => x.quest === quest && x.uid === uid && x.res === res)
+      if (!s || s.cid !== cid) return { result: 'expired' }
+      if (s.status === 'held') {
+        if (s.until <= t) return { result: 'expired' }
+        if (s.step < FINAL[quest]) return { result: 'not_finished' }
+        Object.assign(s, { status: 'done', until: 0 })
+      }
       let rw = rewards.find((x) => x.quest === quest && x.slot === s.slot)
-      if (!rw) rewards.push((rw = { quest, slot: s.slot, uid, parts: {} }))
+      if (!rw) rewards.push((rw = { quest, slot: s.slot, uid, res, parts: {} }))
+      if (rw.res !== res || rw.uid !== uid) return { result: 'expired' }
       return { result: 'done', slot: s.slot, parts: { ...rw.parts } }
     })
   }
-  function ack(uid, quest, part) {
-    const rw = rewards.find((x) => x.quest === quest && x.uid === uid && slots.some((s) => s.quest === quest && s.slot === x.slot && s.uid === uid && s.status === 'done'))
+  function ack(uid, quest, res, part) {
+    const rw = rewards.find((x) => x.quest === quest && x.uid === uid && x.res === res && slots.some((s) => s.quest === quest && s.slot === x.slot && s.uid === uid && s.res === res && s.status === 'done'))
     if (!rw) return { result: 'none' }
     rw.parts[part] = true
     return { result: 'ok' }
   }
-  function post(uid) {
-    letters.set(uid, now())
+  function post(uid, cid) {
+    letters.set(uid, { cid: cid || 'c-' + uid, at: now() })
     return { result: 'posted' }
   }
-  return { hiddenTry, finish, ack, post, slots, rolls, rewards }
+  return { hiddenTry, progress, finish, ack, post, slots, rolls, rewards }
 }
 
 // hidden_weather_kind() 的 JS 鏡像：照 SQL 的寫法（bigint 取餘數、12 個亂數、逐項相減）重寫一次，

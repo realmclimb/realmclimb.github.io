@@ -42,6 +42,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     full: {},
     pending: [],
     ok: {}, // 伺服器確認完成（hidden_finish 回 done）才發獎；示範模式直接算
+    res: {}, // 伺服器這次保留的編號（hidden_try 回 win／held 時給）；進度、完成、領獎都要帶
   })
   let s = fresh(),
     error = null
@@ -64,6 +65,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       if (typeof d.eighth?.armed === 'string') out.eighth.armed = d.eighth.armed
       out.letter.posted = num(d.letter?.posted)
       for (const id of IDS) if (d.ok?.[id]) out.ok[id] = true
+      for (const id of IDS) if (typeof d.res?.[id] === 'string') out.res[id] = d.res[id]
       if (Array.isArray(d.pending)) out.pending = d.pending.filter((p) => p && ['title', 'cosmetic', 'item'].includes(p.kind) && typeof p.id === 'string')
       s = out
     }
@@ -177,7 +179,10 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       return false
     }
     // 伺服器說已經擲中、保留中：接著做（斷線、關遊戲回來）
-    if (r === 'held') return resumeHeld(id, res.progress?.step ?? 0)
+    if (r === 'held') {
+      if (res.res_id) commit(() => (s.res[id] = res.res_id))
+      return resumeHeld(id, res.progress?.step ?? 0)
+    }
     if (r === 'owned') {
       if (!s.done[id]) commit(() => (s.done[id] = now()))
       emit('say', { quest: id, lines: ['（你已經完成過這個隱藏任務了。）'] })
@@ -212,6 +217,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     if (r === 'win') {
       commit(() => {
         s[id].rolled = day
+        if (res.res_id) s.res[id] = res.res_id
         if (id === 'letter') s.letter.posted = 0
       })
       // 第八盞燈的委託路：擲中後當晚到鐘樓下打三下燈號才開始
@@ -440,6 +446,8 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     pending: () => s.pending.filter((p) => !p.quest || s.ok[p.quest]).map((p) => ({ ...p })),
     unconfirmed: () => Object.keys(s.done).filter((id) => !s.ok[id]),
     posted,
+    res: (id) => s.res[id] || null,
+    setRes: (id, r) => (r && s.res[id] !== r ? commit(() => (s.res[id] = r)) : true),
     resumeHeld,
     markDone,
     finished,

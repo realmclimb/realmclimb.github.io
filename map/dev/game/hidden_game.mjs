@@ -11,6 +11,8 @@ const COLOR = '#c9a6ff'
 if (!ITEMS.blank_letter) ITEMS.blank_letter = { name: '空白信紙', glyph: '箋', color: '#efe6cf', desc: '沒有字的信紙。伊蓮說，有人會買來寄給不在的人。', buy: 5, max: 9 }
 if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: '全服唯一的天賦球。十二隻紙鶴環繞八秒、自動追擊必中，命中四次爆開；環繞時減傷 20%。（技能本體製作中）', max: 1 }
 const ITEM_NAME = { orb_thousand_cranes: '〈千羽迴信〉天賦球' }
+// 伺服器核對的最終步驟（hidden_finish：渡船 4、第八盞燈 2、郵筒 4）
+const FINAL = { ferry: 4, eighth: 2, letter: 4 }
 
 export async function mountHidden(ctx, { board, data, mainDone }) {
   const { THREE, scene, E, ground, qui } = ctx
@@ -65,7 +67,8 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     } else if (e.type === 'completed') done(e)
     else if (e.type === 'playEvent') play(e)
     // 保留中的進度記到伺服器（斷線、關遊戲回來接著做）
-    if (e.type === 'change' && !demo) for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.step(id) !== lastStep[id]) roller.progress(id, (lastStep[id] = H.step(id)))
+    // 最後一步看完時（已完成），把最終步驟記上去再請伺服器確認完成
+    if (e.type === 'change' && !demo) for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.step(id) !== lastStep[id]) roller.progress(id, H.res(id), (lastStep[id] = H.step(id)))
     if (e.type !== 'hint') refresh()
   })
   const lastStep = {}
@@ -122,7 +125,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         const i = inv()
         if (i && (i.count(p.id) > 0 || i.gain(0, [[p.id, 1]]).length)) ok = true
       }
-      if (ok && H.settle(p.kind, p.id) && p.quest) roller.ack(p.quest, p.kind)
+      if (ok && H.settle(p.kind, p.id) && p.quest) roller.ack(p.quest, H.res(p.quest), p.kind)
     }
     return H.pending().length
   }
@@ -133,7 +136,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     finishing = true
     try {
       for (const id of H.unconfirmed()) {
-        const r = await roller.finish(id)
+        const r = await roller.finish(id, H.res(id))
         if (r.result === 'done') {
           H.finished(id, true)
           reward(id, flush())
@@ -155,7 +158,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     cloud()
     dusk(false)
     if (demo) reward(e.quest, flush())
-    else confirmDone()
+    else roller.progress(e.quest, H.res(e.quest), FINAL[e.quest]).then(confirmDone)
   }
   const flushTimer = setInterval(() => {
     if (H.pending().length) flush()
@@ -170,7 +173,8 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     for (const sl of st.slots || []) mine[sl.quest] = sl
     for (const id of ['ferry', 'eighth', 'letter']) {
       const sl = mine[id]
-      if (sl?.status === 'held') H.resumeHeld(id, sl.progress?.step ?? 0, true)
+      if (sl?.res_id) H.setRes(id, sl.res_id)
+      if (sl?.status === 'held' && !sl.expired) H.resumeHeld(id, sl.progress?.step ?? 0, true)
       else if (sl?.status === 'done') {
         if (H.status(id) !== 'done' || H.unconfirmed().includes(id)) H.markDone(id, sl.parts || {})
       } else H.expire(id)
