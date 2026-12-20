@@ -906,8 +906,8 @@ function bindCombatControls(input){
  })
  input.onPress('lock',()=>{if(inCombat())lockToggle()})
  input.onPress('nextTarget',()=>{if(inCombat()&&CB.lock)lockNext()})
- // 12-16 晚 製作人：1～8 是「按鍵列」，放什麼由玩家自己決定（技能、回復道具、傳送卷軸）
- for(let i=0;i<8;i++)input.onPress('skill'+(i+1),()=>hbUse(i))
+ // 12-16 晚 製作人：1～8 是「快捷列」，放什麼由玩家自己決定（技能、回復道具、傳送卷軸）
+ for(let i=0;i<20;i++)input.onPress('skill'+(i+1),()=>hbUse(i))   // 12-20：上排 F1～F12 是 skill9～20（HB[8～19]）
  // 探索時若在蓄力開始前就拖曳鏡頭，取消待判定的點按。
  return ()=>{if(pending&&!inCombat()){clearTimeout(pending);pending=0}}
 }
@@ -2519,34 +2519,49 @@ function refreshSkillKeys(){
  if(skillButton){
   const ready=firstSkillReady()
   skillButton.classList.toggle('learnable',ready)
-  skillButton.title=ready?'可學第一招・'+skillOpenHint():'技能窗：學技能、把技能和道具拖到按鍵列'
+  skillButton.title=ready?'可學第一招・'+skillOpenHint():'技能窗：學技能、把技能和道具拖到快捷列'
  }
  for(const el of skBar.querySelectorAll('.pg small'))el.textContent=gameInput?.label('skills')||'K'   /* T137 P2：中央改放技能圖示，鍵名只在下方顯示一次 */
- let i=0
- for(const el of skBar.querySelectorAll('.sk b')){
-  i++;el.textContent=gameInput?gameInput.label('skill'+i):''
+ for(const el of skBar.querySelectorAll('.sk[data-i]>b')){
+  const i=+el.parentNode.dataset.i+1;el.textContent=gameInput?gameInput.label('skill'+i):''
   el.title=el.textContent
  }
 }
-// 只在重建按鍵列時解析 DOM。數量、段數與冷卻有變化才更新。
+// 只在重建快捷列時解析 DOM。數量、段數與冷卻有變化才更新。
 const hbCounts=[]
 let hbTier=null,hbLv=0,hbN=0
+// 12-20 製作人：快捷列看得到冷卻。技能和道具都是黑色扇形＋剩餘秒數；冷卻結束時金框亮一下。
+// 治療藥水、獸肉等共用一組冷卻（背包 potLeft），速效藥水自己一組（qLeft）；新一輪冷卻開始時記下總長算扇形比例。
+let hbPotT=0,hbPotPrev=0,hbQT=0,hbQPrev=0,hbTopN=0,hbTopV=''
+function hbMask(slot,left,tot){
+ if(slot.cd===left)return
+ const was=slot.cd>0;slot.cd=left
+ slot.mask.style.background=left>0?`conic-gradient(rgba(0,0,0,.65) ${Math.min(1,left/(tot||left))*360}deg,rgba(0,0,0,.12) 0)`:''
+ const sec=left>0?String(Math.ceil(left)):'';if(slot.sec!==sec){slot.sec=sec;slot.mask.textContent=sec}
+ if(was&&!(left>0)){slot.el.classList.remove('rdy');void slot.el.offsetWidth;slot.el.classList.add('rdy')}
+}
 function stepSkBar(){
  if(hbLv!==(GROW.lv||1)||hbN!==GROW.sk.length)hbRender()
  const I=hbInv()
- if(I)for(let i=0;i<hbCounts.length;i++){
-  const slot=hbCounts[i],n=I.count(slot.id)
-  if(n===slot.n)continue
-  slot.n=n;slot.em.textContent='×'+n;slot.el.classList.toggle('none',!n)
+ if(I){
+  const pl=I.potLeft?I.potLeft():0,ql=I.qLeft?I.qLeft():0,T=GROW.core&&GROW.core.ITEMS
+  if(pl>hbPotPrev+.5)hbPotT=pl;hbPotPrev=pl
+  if(ql>hbQPrev+.5)hbQT=ql;hbQPrev=ql
+  for(let i=0;i<hbCounts.length;i++){
+   const slot=hbCounts[i],n=I.count(slot.id),it=T&&T[slot.id]
+   if(n!==slot.n){slot.n=n;slot.em.textContent='×'+n;slot.el.classList.toggle('none',!n)}
+   if(slot.id==='qpot')hbMask(slot,ql,hbQT)
+   else if(it&&(it.heal||it.regen))hbMask(slot,pl,hbPotT)
+  }
  }
+ // 快捷列變成兩排：量出頂端離畫面底部多高，撿東西的訊息、互動提示照這個高度往上讓
+ if(++hbTopN%20===0){const r=skBar.getBoundingClientRect();if(r.height>0){const v=Math.round(innerHeight-r.top)+'px';if(v!==hbTopV){hbTopV=v;document.documentElement.style.setProperty('--skbar-top',v)}}}
  skBar.classList.toggle('on',!window.RC_DEV||inCombat())
  if(hbTier){const v=TIER_TX[tierOf('cleave')];if(hbTier.textContent!==v)hbTier.textContent=v}
  for(let i=0;i<skEls.length;i++){
   const slot=skEls[i],k=slot.k,S=SK[k],cd=CB.skCd[k]||0,t=tierOf(k)
   if(slot.t!==t){slot.t=t;slot.u.textContent=t>1?TIER_TX[t]:''}
-  if(slot.cd!==cd){
-   slot.cd=cd;slot.mask.style.background=cd>0?`conic-gradient(rgba(0,0,0,.65) ${cd/(castCooldown[k]||S.cd)*360}deg,transparent 0)`:''
-  }
+  hbMask(slot,cd,castCooldown[k]||S.cd)
   slot.el.classList.toggle('nomp',CB.mp<S.mp)
  }
 }
@@ -2615,25 +2630,25 @@ function castB(c,dt){const S=c.S,id=c.id,t=c.t,T=c.T;const imp=HCLIP[S.clip]||S.
    magic.blink(ox-600,oh,550-oy,P.X-600,P.y,550-P.Y)
   }else{crack(ox,oy,Math.atan2(P.X-ox,P.Y-oy),Math.hypot(P.X-ox,P.Y-oy),.3,S.col,.35);
   dust(E(P.X,P.Y,gridH(P.X,P.Y)+.6),T>=2?6:3,.4,1.6,.6,0x4a3a6a,1.5,.7);burst(headPos(1),16,S.col,3,.35);}sfx('perfect',.6)}}
-// ---------- 12-16 晚 製作人：技能列改成「按鍵列」＋技能窗（K）＋天賦球學技能 ----------
-// 按鍵列 8 格預設是空的；技能窗裡學會的技能、道具頁的回復道具與傳送卷軸都能拖上來（也可以先點一下再點格子）。
-// 格子內容存在 localStorage rc_hotbar_<角色編號>（雲端存檔會帶走 rc_ 開頭的鍵）。格子之間可拖曳交換，拖出按鍵列或右鍵清掉。
-const HB=[];const hbKey=()=>'rc_hotbar_'+(localStorage.getItem('rc_cid')||'0');let hbCid=null,hbPick=null,ITEMIC=null;
+// ---------- 12-16 晚 製作人：技能列改成「快捷列」＋技能窗（K）＋天賦球學技能 ----------
+// 快捷列 8 格預設是空的；技能窗裡學會的技能、道具頁的回復道具與傳送卷軸都能拖上來（也可以先點一下再點格子）。
+// 格子內容存在 localStorage rc_hotbar_<角色編號>（雲端存檔會帶走 rc_ 開頭的鍵）。格子之間可拖曳交換，拖出快捷列或右鍵清掉。
+const HB=[],HB_N=20;const hbKey=()=>'rc_hotbar_'+(localStorage.getItem('rc_cid')||'0');let hbCid=null,hbPick=null,ITEMIC=null;
 import('./dev/game/item_icons.mjs').then(m=>{ITEMIC=m.itemIcon;hbRender()}).catch(()=>{});
 const hbInv=()=>window.__inv&&window.__inv.INV;
 const hbItems=()=>{const I=hbInv(),T=GROW.core&&GROW.core.ITEMS;if(!I||!T)return[];return Object.keys(I.P.inv).filter(id=>I.P.inv[id]>0&&T[id]&&(T[id].heal||T[id].regen||T[id].tp))};
-function hbLoad(){hbCid=hbKey();HB.length=0;try{const j=JSON.parse(localStorage.getItem(hbCid)||'null');if(Array.isArray(j))for(const q of j.slice(0,8))HB.push(q&&(q.t==='sk'||q.t==='it')&&typeof q.id==='string'?{t:q.t,id:q.id}:null)}catch(e){}while(HB.length<8)HB.push(null)}
+function hbLoad(){hbCid=hbKey();HB.length=0;try{const j=JSON.parse(localStorage.getItem(hbCid)||'null');if(Array.isArray(j))for(const q of j.slice(0,HB_N))HB.push(q&&(q.t==='sk'||q.t==='it')&&typeof q.id==='string'?{t:q.t,id:q.id}:null)}catch(e){}while(HB.length<HB_N)HB.push(null)}   // 舊存檔只有 8 格：上排 12 格補空格，原本的配置不動
 function hbSave(){if(window.RCMP?.writable===false||hbCid!==hbKey())return;try{localStorage.setItem(hbCid,JSON.stringify(HB));window.__save?.now('hotbar')}catch(e){}}
 function hbFlash(i){const el=skBar.querySelector('.sk[data-i="'+i+'"]');if(!el)return;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2600)}
-/* 12-17 T119 A1／A12：目前真的能用的回復手段（按鍵列上已學會的治癒之光、背包裡的回復藥），提示只列這些 */
+/* 12-17 T119 A1／A12：目前真的能用的回復手段（快捷列上已學會的治癒之光、背包裡的回復藥），提示只列這些 */
 function firstSkillReady(){
  return !!GROW.core&&GROW.orb>0&&!GROW.sk.length&&Object.keys(SK_UNLOCK).some(id=>SK[id]&&skLvOk(id))
 }
-function firstSkillHint(){if(firstSkillReady()&&!CCMODE)toast('你有 '+GROW.orb+' 顆天賦球。'+skillOpenHint()+'，新技能會自動放入按鍵列的空格')}
-function skillOpenHint(){const key=gameInput?.label('skills')||'K';return key==='—'||'ontouchstart' in window?'點按鍵列的「技能」':'按 '+key+' 開啟技能窗'}
+function firstSkillHint(){if(firstSkillReady()&&!CCMODE)toast('你有 '+GROW.orb+' 顆天賦球。'+skillOpenHint()+'，新技能會自動放入快捷列的空格')}
+function skillOpenHint(){const key=gameInput?.label('skills')||'K';return key==='—'||'ontouchstart' in window?'點快捷列的「技能」':'按 '+key+' 開啟技能窗'}
 function healAdvice(){const out=[];const hi=HB.findIndex(q=>q&&q.t==='sk'&&q.id==='heal'&&!skLocked('heal'));
  const key=hi>=0?(gameInput?.label('skill'+(hi+1))||String(hi+1)):null;
- if(hi>=0&&!(CB.skCd.heal>0))out.push('魔力足夠時'+(key==='—'||'ontouchstart' in window?'點按鍵列第 '+(hi+1)+' 格':'按 '+key)+' 施放治癒之光');
+ if(hi>=0&&!(CB.skCd.heal>0))out.push('魔力足夠時'+(key==='—'||'ontouchstart' in window?'點'+hbWhere(hi):'按 '+key)+' 施放治癒之光');
  const I=hbInv(),id=I?.quickId(),use=gameInput?.label('heal')||'R';
  if(id&&(id==='qpot'||I.potLeft()<=0))out.push((use==='—'||'ontouchstart' in window?'開啟背包，':'按 '+use+' ')+(id==='meat'?'吃獸肉':id==='qpot'?'喝速效藥水':'喝治療藥水'));
  return out}
@@ -2647,7 +2662,7 @@ function prepAdvice(){const I=hbInv(),T=GROW.core&&GROW.core.ITEMS;if(!I||!T)ret
  if(g>=price)return'這一趟可能會遇上危險：你有 '+g+' 金，出發前到藥草屋向瑟琳買藥水（'+T[cheap].name+' '+price+' 金），也可以到鐵匠鋪找布洛克整備武器。';
  return'這一趟可能會遇上危險：你只有 '+g+' 金，藥草屋最便宜的'+(cheap?T[cheap].name:'藥水')+'要 '+price+' 金。可以先到梅朵原打幾隻野獸，把毛皮、獠牙賣給費瑞商會的卡斯帕，再去買藥。'}
 window.__prepAdvice=prepAdvice;
-function hbSet(i,q){if(i<0||i>7)return;for(let j=0;j<8;j++)if(j!==i&&q&&HB[j]&&HB[j].t===q.t&&HB[j].id===q.id)HB[j]=null;HB[i]=q;hbSave();hbRender()}
+function hbSet(i,q){if(i<0||i>=HB_N)return;for(let j=0;j<HB_N;j++)if(j!==i&&q&&HB[j]&&HB[j].t===q.t&&HB[j].id===q.id)HB[j]=null;HB[i]=q;hbSave();hbRender()}
 function hbIcon(q){if(!q)return '';if(q.t==='sk')return skIc(q.id);const T=GROW.core&&GROW.core.ITEMS;return ITEMIC&&T?`<s class="ic it">${ITEMIC(q.id,T[q.id])}</s>`:`<s class="ic it">${(T&&T[q.id]&&T[q.id].glyph)||'？'}</s>`}
 function hbName(q){if(!q)return '';if(q.t==='sk')return SK[q.id]?SK[q.id].name:'';const T=GROW.core&&GROW.core.ITEMS;return T&&T[q.id]?T[q.id].name:q.id}
 function hbUse(i){const q=HB[i];if(!q){dmgNum(headPos(),'這格是空的（'+skillOpenHint()+'，再把技能拖到這一格）','warn');return}
@@ -2658,21 +2673,26 @@ function hbUse(i){const q=HB[i];if(!q){dmgNum(headPos(),'這格是空的（'+ski
 function skPageSet(){hbRender()}   // 舊名字仍在讀檔、升級時呼叫
 addEventListener('rc:player',hbRender)
 addEventListener('storage',e=>{if(e.key==='rc_cid')hbRender()})
+// 12-20 製作人選樣板 A：上排 F1～F12 小格分三組（HB[8～19]），下排 1～8 照舊（HB[0～7]）
+const hbSlot=(q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
+  `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`
+function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
- skBar.innerHTML=HB.map((q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}"><b></b><span>${hbName(q)}</span></div>`:
-  `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`).join('')+
-  (window.RC_DEV?`<div class="sk tier"><em>段數</em><strong>${TIER_TX[tierOf('cleave')]}</strong></div>`:'')+`<div class="sk pg" title="技能窗：學技能、把技能和道具拖到按鍵列"><em>技能</em><strong aria-hidden="true">◈</strong><small></small></div>`;
+ skBar.innerHTML='<div class="hbTop">'+[0,1,2].map(g=>'<div class="grp">'+[0,1,2,3].map(j=>hbSlot(HB[8+g*4+j],8+g*4+j)).join('')+'</div>').join('')+'</div><div class="hbMain">'+HB.slice(0,8).map(hbSlot).join('')+
+  (window.RC_DEV?`<div class="sk tier"><em>段數</em><strong>${TIER_TX[tierOf('cleave')]}</strong></div>`:'')+`<div class="sk pg" title="技能窗：學技能、把技能和道具拖到快捷列"><em>技能</em><strong aria-hidden="true">◈</strong><small></small></div></div>`;
  refreshSkillKeys();skEls.length=hbCounts.length=0;hbTier=skBar.querySelector('.tier strong');
  skBar.querySelectorAll('.sk[data-i]').forEach(e=>{const i=+e.dataset.i;
-  if(e.dataset.k)skEls.push({el:e,k:e.dataset.k,u:e.querySelector('u'),mask:e.querySelector('i'),cd:-1,t:0})
-  if(e.classList.contains('item'))hbCounts.push({el:e,id:HB[i].id,em:e.querySelector('em.n'),n:-1})
+  if(e.dataset.k)skEls.push({el:e,k:e.dataset.k,u:e.querySelector('u'),mask:e.querySelector('i'),cd:-1,sec:'',t:0})
+  if(e.classList.contains('item'))hbCounts.push({el:e,id:HB[i].id,em:e.querySelector('em.n'),mask:e.querySelector('i'),n:-1,cd:-1,sec:''})
   e.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();if(ev.button===2){hbSet(i,null);return}
    if(hbPick){hbSet(i,hbPick);hbPick=null;skwRender();return}
    if(HB[i])hbDragStart(ev,HB[i],i);else hbUse(i)});
   e.addEventListener('contextmenu',ev=>ev.preventDefault())});
  const t=skBar.querySelector('.tier');if(t)t.addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();const n=tierOf('cleave')%3+1;for(const k in SK)CB.skTier[k]=n});
  skBar.querySelector('.pg').addEventListener('pointerdown',ev=>{ev.preventDefault();ev.stopPropagation();skwToggle()})}
-// 拖曳：按住超過 6 px 才算拖，放開時在格子上就放進去；從按鍵列拖出去就清掉；沒移動就當作按一下（施放／使用）
+// 拖曳：按住超過 6 px 才算拖，放開時在格子上就放進去；從快捷列拖出去就清掉；沒移動就當作按一下（施放／使用）
+// 12-20 製作人：背包裡的回復道具、傳送卷軸也能直接拖到快捷列（背包面板呼叫 window.__hbDrag）
+window.__hbDrag=(ev,q)=>hbDragStart(ev,q,-2);
 let hbDrag=null;const hbGhost=document.createElement('div');hbGhost.id='hbGhost';hbGhost.hidden=true;document.body.appendChild(hbGhost);
 function hbDragStart(ev,q,from){
  if(hbDrag||ev.button!==0)return
@@ -2688,7 +2708,7 @@ function hbCancel(ev){
  hbDrag=null;hbGhost.hidden=true;document.body.classList.remove('hb-drag')
 }
 function hbUp(ev){const d=hbDrag;if(!d||ev.pointerId!==d.id)return;hbCancel();
- if(!d.on){if(d.from>=0)hbUse(d.from);else{hbPick=d.q;skwRender()}return}
+ if(!d.on){if(d.from>=0)hbUse(d.from);else if(d.from===-1){hbPick=d.q;skwRender()}return}   // -2＝從背包拖：沒拖動就交給背包自己的點選
  const el=document.elementFromPoint(ev.clientX,ev.clientY)?.closest('#skBar .sk[data-i]');
  if(el){const i=+el.dataset.i;if(d.from>=0){const o=HB[i];HB[i]=d.q;HB[d.from]=o;hbSave();hbRender()}else{hbSet(i,d.q);hbPick=null;skwRender()}}
  else if(d.from>=0)hbSet(d.from,null)}
@@ -2716,15 +2736,15 @@ function skwDesc(k){const S=tiered(SK[k],tierOf(k));const a=[];const fx=SK_FX[k]
 function skwRender(){if(skw.hidden)return;const [title,list]=SKW_TABS[skwTab];
  const rows=list?list.filter(k=>SK[k]).map(k=>{const got=!skLocked(k),ok=skLvOk(k);
   return `<div class="row${got?' got':''}${hbPick&&hbPick.id===k?' pick':''}" data-k="${k}">${skIc(k)}<div class="tx"><b>${SK[k].name}</b><small>${k==='dash'?'衝到目標面前，命中目標時必定暴擊，並打斷牠的預備動作。沒有目標時向前短衝 3 m。':''}${skwDesc(k)}</small></div>`+
-  (got?`<span class="st">${(i=>i>=0?'在按鍵列第 '+(i+1)+' 格':'已學會・拖到按鍵列')(HB.findIndex(q=>q&&q.t==='sk'&&q.id===k))}</span>`:ok?`<button data-learn="${k}" ${GROW.orb>0?'':'disabled'}>學習（天賦球 ×1）</button>`:`<span class="st lock">Lv.${SK_UNLOCK[k]} 可學</span>`)+'</div>'}).join('')
-  :(hbItems().map(id=>{const q={t:'it',id};const I=hbInv();return `<div class="row got${hbPick&&hbPick.id===id?' pick':''}" data-it="${id}">${hbIcon(q)}<div class="tx"><b>${hbName(q)}　×${I?I.count(id):0}</b><small>${chEsc(GROW.core.ITEMS[id].desc||'')}</small></div><span class="st">拖到按鍵列</span></div>`}).join('')||'<p class="note">背包裡沒有可放入按鍵列的回復道具或傳送卷軸。</p>');
- skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div><div class="body">${rows}</div><p class="note">每升一級可獲得 1 顆天賦球。將技能或道具拖到按鍵列，或先點選再點格子。拖曳可交換位置，拖出按鍵列或按右鍵可清除。</p>`;
+  (got?`<span class="st">${(i=>i>=0?'在'+hbWhere(i):'已學會・拖到快捷列')(HB.findIndex(q=>q&&q.t==='sk'&&q.id===k))}</span>`:ok?`<button data-learn="${k}" ${GROW.orb>0?'':'disabled'}>學習（天賦球 ×1）</button>`:`<span class="st lock">Lv.${SK_UNLOCK[k]} 可學</span>`)+'</div>'}).join('')
+  :(hbItems().map(id=>{const q={t:'it',id};const I=hbInv();return `<div class="row got${hbPick&&hbPick.id===id?' pick':''}" data-it="${id}">${hbIcon(q)}<div class="tx"><b>${hbName(q)}　×${I?I.count(id):0}</b><small>${chEsc(GROW.core.ITEMS[id].desc||'')}</small></div><span class="st">拖到快捷列</span></div>`}).join('')||'<p class="note">背包裡沒有可放入快捷列的回復道具或傳送卷軸。</p>');
+ skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div><div class="body">${rows}</div><p class="note">每升一級可獲得 1 顆天賦球。將技能或道具拖到快捷列，或先點選再點格子。拖曳可交換位置，拖出快捷列或按右鍵可清除。</p>`;
  skw.querySelector('[data-x]').onclick=()=>skwToggle(false);
  skw.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{skwTab=+b.dataset.tab;skwRender()});
- skw.querySelectorAll('[data-learn]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const k=b.dataset.learn;if(GROW.orb<1||!skLvOk(k)||!skLocked(k))return;GROW.orb--;GROW.sk.push(k);growSave('learn');rca('talent');   /* 12-17 T119 A2：自動放進空格時直接說第幾格、按哪個鍵，格子閃一下；按鍵列滿了才教拖曳替換 */
+ skw.querySelectorAll('[data-learn]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const k=b.dataset.learn;if(GROW.orb<1||!skLvOk(k)||!skLocked(k))return;GROW.orb--;GROW.sk.push(k);growSave('learn');rca('talent');   /* 12-17 T119 A2：自動放進空格時直接說第幾格、按哪個鍵，格子閃一下；快捷列滿了才教拖曳替換 */
   const had=HB.findIndex(q=>q&&q.t==='sk'&&q.id===k),e=had>=0?had:HB.indexOf(null);if(had<0&&e>=0)hbSet(e,{t:'sk',id:k});else hbRender();skwRender();
-  if(e>=0){const key=gameInput?gameInput.label('skill'+(e+1)):String(e+1);toast('學會「'+SK[k].name+'」：已放在按鍵列第 '+(e+1)+' 格'+(key==='—'?'，請先設定這格的按鍵':'，按 '+key+' 施放'));hbFlash(e)}
-  else toast('學會「'+SK[k].name+'」：按鍵列已滿，把它拖到要替換的格子上')});
+  if(e>=0){const key=gameInput?gameInput.label('skill'+(e+1)):String(e+1);toast('學會「'+SK[k].name+'」：已放在'+hbWhere(e)+(key==='—'?'，請先設定這格的按鍵':'，按 '+key+' 施放'));hbFlash(e)}
+  else toast('學會「'+SK[k].name+'」：快捷列已滿，把它拖到要替換的格子上')});
  skw.querySelectorAll('.row.got').forEach(r=>r.addEventListener('pointerdown',ev=>{if(ev.target.closest('button'))return;ev.preventDefault();const q=r.dataset.k?{t:'sk',id:r.dataset.k}:{t:'it',id:r.dataset.it};hbDragStart(ev,q,-1)}))}
 addEventListener('rc:open-skills',e=>{e.preventDefault();skwToggle()});
 addEventListener('keydown',e=>{

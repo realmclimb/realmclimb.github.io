@@ -433,7 +433,7 @@ body[data-ui]:has(> #cbTgt[style*="display: block"]) .rcq-toast { top:134px }
 /* 保留中央的主角與地面預警。提示放在技能列右半上方，避開左側聊天和右側小地圖。 */
 @media (min-width:921px) {
   body[data-ui] #prompt {
-    left:calc(50% + 8vw); transform:none; bottom:max(115px,15vh);
+    left:calc(50% + 8vw); transform:none; bottom:max(calc(var(--skbar-top,105px) + 10px),15vh);
     box-sizing:border-box; max-width:calc(42vw - 200px); padding:7px 12px;
     background:var(--ui-panel-solid) !important;
   }
@@ -540,6 +540,35 @@ body[data-ui] #skBar .sk.item em.n { position:absolute; right:3px; bottom:16px; 
 body[data-ui] #skBar .sk.item.none { filter:grayscale(1) brightness(.5) }
 body[data-ui] #skBar .sk.empty span { opacity:.35 }
 body.hb-drag #skBar .sk[data-i] { outline:1px dashed var(--ui-accent,#d9b35c); outline-offset:-3px }
+/* 12-20 製作人選樣板 A：快捷列兩排。上排 F1～F12 小格（大格的 0.74 倍）分三組，只放圖示；下排 1～8 照舊。 */
+body[data-ui] #skBar { flex-direction:column; --cs:calc(var(--cell) * .72) }
+body[data-ui] #skBar > .hbTop { gap:calc(var(--cs) * .3) }
+body[data-ui] #skBar .hbTop .grp { gap:4px }
+body[data-ui] #skBar .hbTop .sk { width:var(--cs); height:var(--cs) }
+body[data-ui] #skBar .hbTop .sk .ic { inset:0 }
+body[data-ui] #skBar .hbTop .sk b:not(:empty) { top:1px; left:1px; padding:0 2px; min-width:9px; font-size:10px; line-height:12px; border-radius:4px }
+body[data-ui] #skBar .hbTop .sk.empty b:not(:empty) { opacity:.6 }
+body[data-ui] #skBar .hbTop .sk.item .ic.it { inset:0 }
+body[data-ui] #skBar .hbTop .sk.item .ic.it svg { width:100% !important; height:100% !important }
+body[data-ui] #skBar .hbTop .sk.item em.n { bottom:1px; right:2px; font-size:11px }
+body[data-ui] #skBar .hbTop .sk.locked::after { width:14px; height:14px }
+/* 冷卻：扇形遮罩中央顯示剩餘秒數（下排不蓋名字） */
+#skBar .sk i { display:flex; align-items:center; justify-content:center; z-index:2; pointer-events:none;
+  font:800 calc(var(--cell,46px) * .36)/1 system-ui,sans-serif; color:#fff; text-shadow:0 0 4px #000,0 0 2px #000 }
+body[data-ui] #skBar .hbMain .sk i { inset:0 0 10px; border-radius:var(--round) var(--round) 0 0 }
+body[data-ui] #skBar .hbTop .sk i { font-size:calc(var(--cs) * .4) }
+/* 道具用完：圖變灰、數量紅字，格子保留；魔力不足：變暗加藍色罩；冷卻結束：金框亮一下 */
+body[data-ui] #skBar .sk.item.none { filter:none }
+#skBar .sk.item.none .ic { filter:grayscale(1) brightness(.45) }
+#skBar .sk.item.none em.n { color:#ff8f8f !important }
+#skBar .sk.nomp::before { content:""; position:absolute; inset:0; z-index:1; background:#285adc4d; border-radius:inherit; pointer-events:none }
+#skBar .sk.rdy { animation:rcHbRdy .7s ease-out }
+@keyframes rcHbRdy { 0% { outline:2px solid #ffe7a3; outline-offset:-2px } 100% { outline:2px solid #ffe7a300; outline-offset:-2px } }
+/* 手機沒有 F 鍵、格子也太小：上排先收起來，畫面維持一排 */
+@media (max-width:720px) { body.rc-touch #skBar .hbTop { display:none } }
+/* 背包開著時快捷列浮在面板上方，可以把道具直接拖上去；面板高度讓出快捷列 */
+body[data-ui]:has(#rcPanel.bag:not([hidden])) #skBar { z-index:82 }
+body:has(#skBar.on) #rcPanel.bag { max-height:calc(100vh - 66px - var(--skbar-top,150px)) }
 #hbGhost { position:fixed; z-index:83; width:46px; height:46px; margin:-23px 0 0 -23px; pointer-events:none; border-radius:8px; overflow:hidden; box-shadow:0 0 14px #f6c45a; opacity:.9 }
 #hbGhost .ic { position:absolute; inset:0; background:url(../../ui/skills.png) no-repeat; background-size:1500% 100% }
 #hbGhost .ic.it { background:#151a24; display:flex; align-items:center; justify-content:center }
@@ -747,7 +776,7 @@ body[data-ui=c] #rcParty { background:linear-gradient(120deg,#102034d6,#121a26c7
   body.rc-touch:has(#cbHud.v2) #rcGold { top:94px !important; left:12px !important }
   .rc-touch #rcPartyOpen { top:93px; left:158px }
   body.rc-touch[data-ui] #prompt {
-    bottom:106px; left:50%; transform:translateX(-50%); max-width:46vw;
+    bottom:calc(var(--skbar-top,96px) + 10px); left:50%; transform:translateX(-50%); max-width:46vw;
     font-size:14px; padding:6px 10px; pointer-events:none
   }
   body.rc-touch[data-ui] #prompt b { font-size:14px; line-height:20px }
@@ -890,7 +919,7 @@ body[data-ui] #rcQuest .rcq-track:has(> .rcq-supply:not([hidden])) > :is(span:no
 
 /* ----- 12-17 23:10 製作人：「獲取物有時會跑到左上角卡著顯示一段時間」——左上角現在是血量魔力儀表，撿東西的訊息蓋在上面。
    改到畫面下方正中、技能列上方，一行一行往上疊，3.5 秒淡出（同時會記進聊天視窗的系統訊息，之後還查得到）。 ----- */
-body #rcFeed { top: auto !important; bottom: 124px; left: 50% !important; right: auto; transform: translateX(-50%);
+body #rcFeed { top: auto !important; bottom: calc(var(--skbar-top,116px) + 8px); left: 50% !important; right: auto; transform: translateX(-50%);
   align-items: center; max-width: min(520px, 70vw) !important; z-index: 7 }
 body #rcFeed div { font-size: 14.5px; padding: 4px 14px; border-left: 0; border-radius: 999px; text-align: center;
   background: rgba(14, 22, 34, .72); box-shadow: 0 2px 10px rgba(0,0,0,.25) }
@@ -1042,3 +1071,9 @@ body[data-ui] #mm #bLeg, #mm #bLeg { margin: 0 auto 0 8px; font: 700 12px var(--
 #mm #bLeg[aria-pressed="true"] { background: linear-gradient(#d9bd83, #c09a58) !important }
 #mm #bLeg[hidden] { display: none !important }
 .rc-touch #mm.big #bLeg { min-height: 36px !important; padding-inline: 12px !important }
+
+/* 12-20 製作人：網頁失去焦點時提示點回遊戲（這時 F1～F12 會被瀏覽器拿走） */
+#rcRefocus { position:fixed; left:50%; top:58px; transform:translateX(-50%); z-index:90; pointer-events:none;
+  padding:6px 18px; border-radius:999px; background:#101318e6; border:1px solid #d9b35c99; color:#f1ece2;
+  font:600 15px/22px system-ui,sans-serif; box-shadow:0 2px 10px #0008 }
+#rcRefocus[hidden] { display:none }

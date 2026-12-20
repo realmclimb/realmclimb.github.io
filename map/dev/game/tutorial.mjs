@@ -17,7 +17,7 @@ function copy(id) {
       case 'elaine': return ['第一封信', '跟著「！」走到郵管站，靠近伊蓮點「互動」。']
       case 'journal': return ['追蹤主線', '點任務卡開啟任務日誌，查看下一個目標。']
       case 'combat': return ['遇上野獸', '點「攻」攻擊，按住「擋」格擋，點「閃」翻滾。']
-      case 'skills': return ['戰鬥技能', '點「技能」開啟技能窗，學會技能後點按鍵列施放。']
+      case 'skills': return ['戰鬥技能', '點「技能」開啟技能窗，學會技能後點快捷列施放。']
       case 'level': return ['升級了', '點下方經驗條開啟能力值面板，分配能力點數。']
       case 'tide': return ['會回頭的水', '低潮時可以直接讀碑。其他潮位先拓印，低潮時會自動解讀。']
     }
@@ -51,7 +51,7 @@ function copy(id) {
     case 'skills':
       return [
         '戰鬥技能',
-        '按鍵列由左至右對應 ',
+        '快捷列下排由左至右對應 ',
         ...skillKeys.map((action) => ({ action })),
         '，可施放技能或使用道具。按 ',
         { action: 'skills' },
@@ -264,7 +264,7 @@ export function mountTutorial({
   listen(document.querySelector('#cbHud .xp'), 'pointerdown', () => {
     if (ready.has('level')) finish('level')
   })
-  action(skillKeys, () => {
+  action(Array.from({ length: 20 }, (_, i) => 'skill' + (i + 1)), () => {
     if (active === 'skills') finish('skills')
   })
   listen(
