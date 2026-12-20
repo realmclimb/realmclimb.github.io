@@ -116,7 +116,7 @@
  function setup(x,y,r,head,move){
   place(x,y+r)
   Object.assign(m,{X:x,Y:y,y:gridH(x,y),head,v1:0,bfOk:false})
-  Object.assign(m.cb,{via:0,side:0,agg:true,st:'chase',cd:0,t:0,force:[move]})
+  Object.assign(m.cb,{via:0,side:0,route:null,lockT:0,aimKey:null,agg:true,st:'chase',cd:0,t:0,force:[move]})
  }
  for(const [sp,move,r] of [['wolf','wolf_bite',4],['boar','boar_charge',5],['boar','boar_kick',2.9],['lynx','tiger_lunge',4]]){
   use(sp);angles[move]=[]
@@ -138,7 +138,11 @@
   setup(250+i*.3,385,10,0,'wolf_bite')
   m.cb.force=[];m.cb.cd=20
   let j=0
-  for(;j<300&&Math.hypot(P.X-m.X,P.Y-m.Y)>2.6;j++)cbMobBody(m,1/30)
+  for(;j<300&&Math.hypot(P.X-m.X,P.Y-m.Y)>2.6;j++){
+   cbMobBody(m,1/30)
+   // 正式遊戲由 cbUpdate 接續處理尋路。舊版對照尚未有這個佇列。
+   qa.navTick?.()
+  }
   chase.push([i,j,round(m.X),round(m.Y)])
  }
  return {bridges,crossing,scan,starts,rechecks,angles,chase,spots,directions,stair,tilt}

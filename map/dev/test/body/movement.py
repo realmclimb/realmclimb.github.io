@@ -7,7 +7,7 @@ from smoke import Local, ROOT, scripts, sync_playwright, which, threading, Threa
 src = (subprocess.check_output(['git','show','5da7e02:map/index.html']).decode()
        if '--before' in sys.argv else (ROOT/'map/index.html').read_text())
 # 使用原本的輸入、戰鬥、碰撞、重力，只在大量取樣時略過水花、動畫與場景更新。
-src=src.replace('window.__ok=true;', '''window.qa={get cineActive(){return CINE.t<CINE.dur},qPlay:typeof qPlay==="function"?qPlay:null,BRSEG,setTide,walkTop,gridH,blocked,slopeAt,waterAt,step,P,cam,keys,CB,MOBS,cbMobBody,ang,colBox,
+src=src.replace('window.__ok=true;', '''window.qa={get cineActive(){return CINE.t<CINE.dur},qPlay:typeof qPlay==="function"?qPlay:null,BRSEG,setTide,walkTop,gridH,blocked,slopeAt,waterAt,step,P,cam,keys,CB,MOBS,cbMobBody,ang,colBox,navTick:typeof navTick==="function"?navTick:null,
  reset(){PACK=null;PACK_T=0;if(typeof jam!=='undefined'){jam.t=jam.glide=0;jam.side=1}}};window.__ok=true;''').replace(' wadeFx(dt,P.swim',' if(!window.probe)wadeFx(dt,P.swim')
 anchor=' if(first&&!CB.lock' if '--before' in sys.argv else ' if(first&&!TALKC.k&&!CB.lock'
 assert anchor in src, '移動取樣位置已變更'
@@ -61,11 +61,16 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=str(ROOT))) as 
    back=result['directions'][4]
    assert back['clip']=='Walking_Backwards' and abs(back['speed']-result['directions'][0]['speed']*.6)<.001 and not back['body'], '後退'
    # 遠岸鏡頭還沒結束就回應，對峙結束之前必須能看見怪物且可轉動視角。
-   intro=p.evaluate("""()=>{
+   p.evaluate("""()=>{
     const {MOBS,P,cam,qPlay}=qa
     d.teleport(583.2,347.1);cam.yaw=-1;cam.pitch=.28;d.frame(3)
     qPlay({id:'firstLightReply'});d.frame(24);qPlay({id:'lynxFight'})
-    const m=MOBS.find(m=>m.sp==='lynx'),start=m.cb.introT
+   }""")
+   # 遠岸回應由計時器放行。手動推幀不會推進瀏覽器的計時器。
+   p.wait_for_function("qa.MOBS.some(m=>m.sp==='lynx'&&!m.hide&&m.cb.introT>0)",timeout=8000)
+   intro=p.evaluate("""()=>{
+    const {MOBS,P,cam}=qa
+    const m=MOBS.find(m=>m.sp==='lynx'&&!m.hide),start=m.cb.introT
     d.frame(27)
     const v=m.g.position.clone().project(d.camera)
     return [start,m.cb.introT,v.x,v.y,v.z,qa.ang(cam.yaw-Math.atan2(m.X-P.X,m.Y-P.Y)),qa.cineActive]
