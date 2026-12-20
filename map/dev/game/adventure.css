@@ -1088,3 +1088,22 @@ body[data-ui] #skBar .hbTop .hbFull:hover { background:#232a35; border-color:#d9
   max-width:min(620px, 92vw); padding:8px 16px; border-radius:10px; background:#101318ee; border:1px solid #d9b35c99; color:#f1ece2;
   font:600 14px/21px system-ui,sans-serif; box-shadow:0 2px 10px #0008; text-align:center }
 #rcFHint[hidden] { display:none }
+
+/* 12-21 技能視窗分頁示範版（?skw=v2） */
+#skWin .sk2tags { display:inline-flex; gap:4px; margin-left:8px; vertical-align:middle }
+#skWin .sk2tags i { font:600 11px/1 var(--pm-sans,sans-serif); font-style:normal; padding:3px 6px; border-radius:999px; background:#ffffff14; border:1px solid #ffffff2e; color:#dfe7f2 }
+#skWin .sk2tags i.basic { background:#6fb5e822; border-color:#6fb5e877; color:#cfe8ff }
+#skWin .sk2tags i.rare { background:#f2c25a26; border-color:#f2c25a99; color:#ffe2a0 }
+#skWin .sk2tags i.el-火 { background:#f2a24a2e; border-color:#f2a24a; color:#ffd2a0 }
+#skWin .sk2tags i.el-冰 { background:#8fd0f22e; border-color:#8fd0f2; color:#d8f2ff }
+#skWin .sk2tags i.el-雷 { background:#c9b4ff2e; border-color:#c9b4ff; color:#ece4ff }
+#skWin .sk2cond { display:flex; flex-wrap:wrap; gap:4px 8px; margin-top:4px; font-size:12px; color:#b9c4d2 }
+#skWin .sk2cond em { font-style:normal }
+#skWin .sk2cond em.ok { color:#9fe0a0 }
+#skWin .sk2cond em.ok::before { content:"✓ " }
+#skWin .sk2cond em.no { color:#ff9f8f }
+#skWin .sk2cond em.no::before { content:"✗ " }
+#skWin .sk2cond em.orbq { color:#ffe2a0 }
+#skWin .row.plan { opacity:.62 }
+#skWin .sk2ph { display:flex; align-items:center; justify-content:center; width:46px; height:46px; flex:none; border-radius:8px; background:#151a24; border:1px dashed #ffffff40; color:#dfe7f2; font:700 18px var(--pm-serif,serif) }
+#skWin .note.sk2demo { margin:0 16px 6px; padding:6px 10px; border-radius:6px; background:#f2c25a1a; border:1px solid #f2c25a55; color:#ffe2a0 }
