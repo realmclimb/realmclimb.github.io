@@ -249,3 +249,8 @@ test('委託資料：15 張卡、每張 3–10 分鐘、類型齊全、座標與
   const main = cards.filter(([, c]) => ['hunt', 'mat', 'gather'].includes(c.type)).length
   assert.ok(main >= 10)
 })
+
+test('委託資料：所有點位 ID 不重複', () => {
+  const ids = Object.values(data.cards).flatMap((c) => (c.goal.points || []).map((p) => p.id))
+  assert.equal(new Set(ids).size, ids.length)
+})

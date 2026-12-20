@@ -38,6 +38,8 @@ body[data-ui=c] .rcq .rcb-board{background:linear-gradient(120deg,#102034e8,#121
 .rcb-board header{display:flex;align-items:center;gap:8px;padding:12px 20px;background:var(--wash,none);border-bottom:1px solid var(--rim,#cda86555)}
 .rcb-board header strong{display:inline-flex;align-items:center;font:700 20px var(--pm-serif,serif);color:var(--ui-text,#f7f4ea)}
 .rcb-board header strong::before{content:"";display:inline-block;width:22px;height:22px;margin-right:9px;background:var(--ui-accent,#ffda8c);mask:var(--seal) center/contain no-repeat;-webkit-mask:var(--seal) center/contain no-repeat}
+.rcb-board header strong,.rcb-card strong{color:var(--ui-text,#f7f4ea)!important}
+.rcb-board small,.rcb-card small{color:#b4c4ce!important}
 .rcb-board header .cnt{margin-left:auto;margin-right:10px;color:var(--ui-accent,#ffda8c);font-size:15px}
 .rcb-board header button{min-height:30px;padding:2px 14px;font-size:13px}
 .rcb-board .intro{font-size:14px;margin:12px 20px;color:var(--ui-dim,#aec3ce);line-height:1.6}
