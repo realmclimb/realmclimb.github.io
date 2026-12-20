@@ -7,7 +7,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createInventory } from './inventory.mjs'
 import { createBountyBoard } from './bounty_board.mjs'
-import { readLedger, ledgerAdd, ledgerHas } from './ledger.mjs'
+import { readLedger, ledgerPrep, ledgerConfirm, ledgerHas } from './ledger.mjs'
+import { createSideQuests } from './side_quests.mjs'
 
 const SRC = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8')
 // 依大括號配對抽出一個函式的原文（略過字串裡的字元）
@@ -29,7 +30,7 @@ function extract(name) {
   }
   throw Error('沒配對到 ' + name)
 }
-const NAMES = ['growWrite', 'growEvent', 'growSave', 'growCalc', 'growFx', 'growExp', 'ledgerKey', 'ledgerRead', 'ledgerAdd', 'ledgerDrop', 'growPaid', 'growExpOnce']
+const NAMES = ['growWrite', 'growEvent', 'growSave', 'growCalc', 'growFx', 'growExp', 'ledgerKey', 'ledgerRead', 'ledgerWrite', 'ledgerPrep', 'ledgerConfirm', 'ledgerDrop', 'ledgerFix', 'growPaid', 'growExpOnce']
 const CODE = NAMES.map(extract).join('\n')
 
 const CID = 't',
@@ -182,18 +183,28 @@ test('P1 一：一般經驗來源（打怪 growExp）行為不變：算→改→
   assert.equal(growOf(store).rcpt, undefined) // 一般經驗不寫收據
 })
 
-test('P1 二：戰鬥區塊內嵌的帳本與 dev/game/ledger.mjs 同一個格式，背包收據與經驗收據寫在同一個鍵互不覆蓋', () => {
+test('P1 二：戰鬥區塊內嵌的帳本與 dev/game/ledger.mjs 同一個格式（準備中／已確認），背包收據與經驗收據寫在同一個鍵互不覆蓋', () => {
   const store = disk()
   const g = combat(store)
-  assert.ok(g.ledgerAdd('xp', 'bounty:a'))
-  assert.ok(ledgerAdd(store, LEDGER, 'inv', 'bounty:a'))
-  assert.ok(g.ledgerAdd('xp', 'side:b'))
-  assert.deepEqual(readLedger(store, LEDGER), { inv: ['bounty:a'], xp: ['bounty:a', 'side:b'] })
+  assert.ok(g.ledgerPrep('xp', 'bounty:a'))
+  assert.ok(ledgerPrep(store, LEDGER, 'inv', 'bounty:a'))
+  assert.ok(g.ledgerPrep('xp', 'side:b'))
+  assert.deepEqual(readLedger(store, LEDGER), { inv: [], xp: [], prep: { inv: ['bounty:a'], xp: ['bounty:a', 'side:b'] } })
+  assert.equal(ledgerHas(store, LEDGER, 'xp', 'bounty:a'), false) // 準備中不算發過
+  assert.ok(g.ledgerConfirm('xp', 'bounty:a'))
+  assert.ok(ledgerConfirm(store, LEDGER, 'inv', 'bounty:a'))
+  assert.deepEqual(readLedger(store, LEDGER), { inv: ['bounty:a'], xp: ['bounty:a'], prep: { inv: [], xp: ['side:b'] } })
   assert.deepEqual(g.ledgerRead(), readLedger(store, LEDGER))
   assert.equal(g.ledgerKey(), LEDGER)
+  // 讀檔修補：準備中、但 rc_grow 已有收據 → 已確認
+  assert.equal(g.ledgerFix('xp', ['side:b']), 1)
+  assert.deepEqual(readLedger(store, LEDGER).xp, ['bounty:a', 'side:b'])
+  // 舊格式（第三輪只有陣列）當作已確認
+  store.setItem(LEDGER, JSON.stringify({ inv: ['old:1'], xp: ['old:2'] }))
+  assert.deepEqual(g.ledgerRead(), { inv: ['old:1'], xp: ['old:2'], prep: { inv: [], xp: [] } })
   // 帳本壞掉（不是 JSON）：當作空的，不會丟錯
   store.setItem(LEDGER, '{oops')
-  assert.deepEqual(g.ledgerRead(), { inv: [], xp: [] })
+  assert.deepEqual(g.ledgerRead(), { inv: [], xp: [], prep: { inv: [], xp: [] } })
 })
 
 // —— 整合：真的背包（帶帳本）＋真的 combat.js 經驗入帳＋委託板 ——
@@ -280,8 +291,181 @@ test('P1 二：背包存檔失敗時帳本那張背包收據會拿掉（之後�
   const { store, board, inv } = prepare()
   store.fail[INV] = 1
   assert.equal(board.claim('b11'), false)
-  assert.deepEqual(readLedger(store, LEDGER), { inv: [], xp: [] })
+  assert.deepEqual(readLedger(store, LEDGER), { inv: [], xp: [], prep: { inv: [], xp: [] } })
   assert.deepEqual([inv.P.gold, inv.count('meat')], [0, 3])
   assert.ok(board.claim('b11'))
   assert.deepEqual([invOf(store).gold, growOf(store).exp, readLedger(store, LEDGER).inv.length, readLedger(store, LEDGER).xp.length], [20, 45, 1, 1])
+})
+
+// —— 第四輪（Astra 逐筆中斷）：每一次寫入之後都可能中斷，重開後要剛好發一次 ——
+// crash(store, k)：第 k 次寫入成功之後，這個分頁「當掉」——之後所有寫入都不會留下來（程式繼續跑也寫不進去）
+function crashAfter(store, k) {
+  const set = store.setItem
+  let n = 0
+  store.setItem = (key, v) => {
+    if (n >= k) throw Error('分頁已中斷')
+    set.call(store, key, v)
+    n++
+  }
+  return () => {
+    store.setItem = set
+    return n
+  }
+}
+// 數一次完整交件會寫幾次
+function countWrites(run) {
+  const store = run.prepare()
+  const set = store.setItem
+  let n = 0
+  store.setItem = (k, v) => (n++, set.call(store, k, v))
+  run.claim(store)
+  store.setItem = set
+  return n
+}
+// 中斷 → （可選）舊版存檔洗收據 → 回新版重開、補領；還沒交件的就再交一次 → 再重開一次 → 檢查剛好發一次
+function cutAndCheck(run, k, old) {
+  const store = run.prepare()
+  const restore = crashAfter(store, k)
+  try {
+    run.claim(store)
+  } catch (e) {}
+  restore()
+  if (old) oldVersionSaves(store)
+  const a = run.open(store)
+  if (a.pending()) a.resume()
+  if (!a.claimed()) {
+    assert.equal(a.gold(), 0, '還沒交件就不該有獎勵')
+    run.claim(store, a)
+  }
+  const b = run.open(store)
+  assert.equal(b.pending(), null, '待入帳清掉了')
+  assert.ok(b.claimed(), '已交件')
+  run.check(store, b)
+}
+const BOUNTY = {
+  prepare: () => prepare().store,
+  open(store) {
+    const s = session(store)
+    return { ...s, pending: () => s.board.pendingPayout(), resume: () => s.board.resume(), claimed: () => s.board.view().total === 1, gold: () => s.inv.P.gold }
+  },
+  claim(store, s = session(store)) {
+    s.board.claim('b11')
+  },
+  check(store, s) {
+    assert.deepEqual([s.inv.P.gold, s.inv.count('meat'), growOf(store)?.exp ?? 0, s.board.view().total], [20, 0, 45, 1])
+  },
+}
+const sideData = JSON.parse(readFileSync(new URL('./side_quests.json', import.meta.url)))
+const SIDE = 'rc_side_' + CID
+function sideSession(store) {
+  const inv = createInventory({ store, key: INV, ledger: LEDGER, rand: () => 0.5 })
+  const g = combat(store)
+  const q = createSideQuests(sideData, {
+    key: SIDE,
+    storage: store,
+    level: () => 5,
+    mainDone: () => true,
+    room: (id) => inv.room(id),
+    pay: (p) => inv.trade({ gold: p.gold, items: p.items, receipt: p.id }),
+    payXp: (p) => g.once(p.xp, p.id),
+    writable: () => true,
+    onEvent: () => {},
+  })
+  return { inv, g, q }
+}
+const at = (id) => sideData.targets[id]
+// 累計經驗（升級會把經驗扣掉：Lv.n 升級要 100×n）
+const xpTotal = (store) => {
+  const g = growOf(store)
+  if (!g) return 0
+  let t = g.exp
+  for (let l = 1; l < g.lv; l++) t += 100 * l
+  return t
+}
+const confirmAll = (q) => (q.view().dialog?.choices?.length ? q.confirm(0) : q.confirm())
+const SIDEQ = {
+  prepare() {
+    const store = disk()
+    const { q } = sideSession(store)
+    q.talk('mira'), confirmAll(q)
+    q.interact('s01_field'), confirmAll(q)
+    q.enter(at('s01_ditch').x, at('s01_ditch').y)
+    q.interact('s01_spring'), confirmAll(q)
+    q.confirm(0)
+    return store
+  },
+  open(store) {
+    const s = sideSession(store)
+    return { ...s, pending: () => s.q.pendingPayout(), resume: () => s.q.resume(), claimed: () => s.q.status('s01') === 'done', gold: () => s.inv.P.gold }
+  },
+  claim(store, s = sideSession(store)) {
+    assert.ok(s.q.talk('mira'))
+    confirmAll(s.q)
+  },
+  check(store, s) {
+    assert.deepEqual([s.inv.P.gold, s.inv.count('qpot'), xpTotal(store)], [60, 1, 400])
+  },
+}
+
+for (const [name, run] of [['委託', BOUNTY], ['支線', SIDEQ]]) {
+  test(`第四輪 P1（${name}）：交件過程每一次寫入之後中斷再重開，金幣、道具、經驗都剛好發一次`, () => {
+    const total = countWrites(run)
+    assert.ok(total >= 8, '一次交件的寫入次數：' + total)
+    for (let k = 0; k <= total; k++) cutAndCheck(run, k, false)
+  })
+  test(`第四輪 P1（${name}）：中斷後先開正式站舊版存檔（洗掉背包、成長存檔的收據）再回新版，也剛好發一次（帳本已確認的擋住重複發）`, () => {
+    const total = countWrites(run)
+    // 唯一例外：中斷恰好落在「主檔寫入」與「帳本改已確認」這兩個同步寫入之間，接著又先開舊版洗掉收據——
+    // 這時帳本只有準備中、主檔收據又被洗掉，無法分辨有沒有發過，會再發一次（見 ledger.mjs 說明；要分頁在兩行同步程式之間被強制結束才會發生）
+    const between = new Set()
+    {
+      const store = run.prepare()
+      const set = store.setItem
+      let n = 0
+      store.setItem = (k, v) => {
+        set.call(store, k, v)
+        n++
+        if (k === INV || k === 'rc_grow') between.add(n)
+      }
+      run.claim(store)
+      store.setItem = set
+    }
+    for (let k = 0; k <= total; k++) if (!between.has(k)) cutAndCheck(run, k, true)
+    assert.equal(between.size, 2, '主檔寫入點：背包、成長各一個')
+  })
+}
+
+test('第四輪 P1：帳本只有準備中、主檔沒有收據＝沒發過，補發一次（Astra 重現的少發金幣、少發經驗）', () => {
+  const store = prepare().store
+  // 第 1 次寫入是委託存檔（交件＋待入帳）、第 2 次是帳本記準備中；在這之後中斷
+  const restore = crashAfter(store, 2)
+  try {
+    BOUNTY.claim(store)
+  } catch (e) {}
+  restore()
+  const L = readLedger(store, LEDGER)
+  assert.equal(L.prep.inv.length, 1)
+  assert.equal(L.inv.length, 0)
+  const a = BOUNTY.open(store)
+  assert.ok(a.pending())
+  assert.ok(a.resume())
+  BOUNTY.check(store, BOUNTY.open(store))
+})
+
+test('第四輪 P1：帳本改已確認寫不進去 → 背包存檔還原成發獎前、拿掉準備中，之後重試只發一次', () => {
+  const store = prepare().store
+  let n = 0
+  const set = store.setItem
+  // 帳本第二次寫入（改已確認）失敗一次
+  store.setItem = (k, v) => {
+    if (k === LEDGER && ++n === 2) throw Error('QuotaExceededError')
+    return set.call(store, k, v)
+  }
+  const s = session(store)
+  assert.equal(s.board.claim('b11'), false)
+  store.setItem = set
+  assert.deepEqual([invOf(store).gold, invOf(store).inv.meat, readLedger(store, LEDGER).prep.inv.length, readLedger(store, LEDGER).inv.length], [0, 3, 0, 0])
+  const r = session(store)
+  assert.ok(r.board.claim('b11'))
+  BOUNTY.check(store, session(store))
 })

@@ -102,27 +102,32 @@ function growLvDeal(c){const C=GROW.core;return C&&C.lvDeal?C.lvDeal((c.lv||1)-G
 function growLvHurt(c){const C=GROW.core;return C&&C.lvHurt&&c?C.lvHurt((c.lv||1)-GROW.lv):1}
 function growDeath(){const C=GROW.core;if(!C||GROW.lv>=C.LV_CAP)return 0;const l=Math.min(GROW.exp,C.deathExp(GROW.lv));GROW.exp-=l;growSave('death');growHud();return l}
 function growHud(){const e=document.getElementById('lv');if(e)e.textContent='Lv.'+GROW.lv;const v=document.getElementById('vLv');if(v)v.textContent=GROW.lv;const b=document.getElementById('xpI');if(b)b.style.width=(100*GROW.exp/growNeed()).toFixed(1)+'%';const t=document.getElementById('xpT');if(t)t.textContent='Lv.'+GROW.lv+'　'+GROW.exp+' / '+growNeed()}
-function growLoad(){try{const j=JSON.parse(localStorage.getItem('rc_grow')||'null');if(j&&j.st){GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}GROW.rcpt=Array.isArray(j.rcpt)?j.rcpt.filter(r=>typeof r==='string').slice(-30):[]}}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
+function growLoad(){try{const j=JSON.parse(localStorage.getItem('rc_grow')||'null');if(j&&j.st){GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}GROW.rcpt=Array.isArray(j.rcpt)?j.rcpt.filter(r=>typeof r==='string').slice(-30):[];ledgerFix('xp',GROW.rcpt)}}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
 function growAlloc(k,n){if(!(k in GROW.st)||n<1||n>GROW.pts)return false;GROW.st[k]+=n;GROW.pts-=n;growApply();growSave('alloc');return true}
 import('./dev/game/act_stats.mjs').then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();try{skPageSet(CB.skPage||0)}catch(e){}setTimeout(firstSkillHint,9000);   /* 12-16 讀檔後依等級重畫技能列的鎖 */   /* 12-15 T47：Google 登入回跳時先等帳號就緒（雲端進度讀回）再載入成長，避免讀到舊訪客的 rc_grow */
 CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt}).catch(e=>console.log('core.js 載入失敗，成長系統停用',e&&e.message));
 // 給任務系統、介面用（任務給經驗：__grow.exp(n)）
 /* 12-21 Astra 複審 #318：委託、支線的經驗入帳收據（跟背包收據同一張交易編號）。只加這個入口，其他經驗來源不變。
    P1 一：先算、先存、確認存成功才放升級效果（提示、音效、得球通知、回滿、rc:level）與雲端上傳；存檔失敗什麼效果都沒有，狀態原封不動。
-   P1 二：收據另外記在獨立帳本 rc_ledger_<角色>（正式站舊版不碰；格式同 dev/game/ledger.mjs）。入帳過了沒＝rc_grow 收據 ∪ 帳本。
-   寫入順序：帳本記收據（讀回確認）→ rc_grow 寫經驗＋收據（讀回確認）→ 效果；第二步失敗就拿掉帳本那張。任何一步中斷都不會重複發。
+   P1 二（第四輪）：收據另外記在獨立帳本 rc_ledger_<角色>（正式站舊版不碰；格式同 dev/game/ledger.mjs），每張分「準備中」prep 與「已確認」。
+   入帳過了沒＝rc_grow 收據 ∪ 帳本已確認；只有準備中＝沒發過。順序：帳本記準備中 → rc_grow 寫經驗＋收據（讀回確認）→ 帳本改已確認 → 效果；
+   rc_grow 失敗：還原、拿掉準備中；改已確認失敗：rc_grow 也寫回發獎前、拿掉準備中（整筆當沒發，之後補發）。讀檔時「準備中但 rc_grow 已有收據」改成已確認。
    已入帳過回 {ok,already}；分頁不能寫、核心還沒載好或存檔失敗回 {ok:false}，之後重開補領 */
 function ledgerKey(){let c='';try{c=localStorage.getItem('rc_cid')||''}catch(e){}return c?'rc_ledger_'+c:''}
-function ledgerRead(){const k=ledgerKey(),f=a=>Array.isArray(a)?a.filter(r=>typeof r==='string').slice(-60):[];if(!k)return{inv:[],xp:[]};try{const d=JSON.parse(localStorage.getItem(k)||'null');return{inv:f(d?.inv),xp:f(d?.xp)}}catch(e){return{inv:[],xp:[]}}}
-function ledgerAdd(kind,rc){const k=ledgerKey();if(!k||!rc||window.RCMP?.writable===false)return false;const L=ledgerRead();if(!L[kind].includes(rc))L[kind]=[...L[kind],rc].slice(-60);try{localStorage.setItem(k,JSON.stringify(L))}catch(e){return false}return ledgerRead()[kind].includes(rc)}
-function ledgerDrop(kind,rc){const k=ledgerKey();if(!k||!rc)return false;const L=ledgerRead();if(!L[kind].includes(rc))return true;L[kind]=L[kind].filter(r=>r!==rc);try{localStorage.setItem(k,JSON.stringify(L));return true}catch(e){return false}}
-function growPaid(rc){return GROW.rcpt.includes(rc)||ledgerRead().xp.includes(rc)}
+function ledgerRead(){const k=ledgerKey(),f=a=>Array.isArray(a)?a.filter(r=>typeof r==='string').slice(-60):[],z={inv:[],xp:[],prep:{inv:[],xp:[]}};if(!k)return z;try{const d=JSON.parse(localStorage.getItem(k)||'null');return{inv:f(d?.inv),xp:f(d?.xp),prep:{inv:f(d?.prep?.inv),xp:f(d?.prep?.xp)}}}catch(e){return z}}
+function ledgerWrite(L){const k=ledgerKey();if(!k||window.RCMP?.writable===false)return false;try{localStorage.setItem(k,JSON.stringify(L));return true}catch(e){return false}}
+function ledgerPrep(kind,rc){if(!rc)return false;const L=ledgerRead();if(L[kind].includes(rc))return true;if(!L.prep[kind].includes(rc))L.prep[kind]=[...L.prep[kind],rc].slice(-60);return ledgerWrite(L)&&ledgerRead().prep[kind].includes(rc)}
+function ledgerConfirm(kind,rc){if(!rc)return false;const L=ledgerRead();L.prep[kind]=L.prep[kind].filter(r=>r!==rc);if(!L[kind].includes(rc))L[kind]=[...L[kind],rc].slice(-60);if(!ledgerWrite(L))return false;const B=ledgerRead();return B[kind].includes(rc)&&!B.prep[kind].includes(rc)}
+function ledgerDrop(kind,rc){if(!rc)return false;const L=ledgerRead();if(!L.prep[kind].includes(rc))return true;L.prep[kind]=L.prep[kind].filter(r=>r!==rc);return ledgerWrite(L)}
+function ledgerFix(kind,main){const L=ledgerRead(),done=L.prep[kind].filter(r=>main.includes(r));if(!done.length)return 0;L.prep[kind]=L.prep[kind].filter(r=>!done.includes(r));L[kind]=[...L[kind],...done.filter(r=>!L[kind].includes(r))].slice(-60);return ledgerWrite(L)?done.length:0}
+function growPaid(rc){ledgerFix('xp',GROW.rcpt);return GROW.rcpt.includes(rc)||ledgerRead().xp.includes(rc)}
 function growExpOnce(n,why,rc){if(!rc)return{ok:false};if(growPaid(rc))return{ok:true,already:true};const C=GROW.core;if(!C||window.RCMP?.writable===false)return{ok:false};
  const r=growCalc(n),snap={lv:GROW.lv,exp:GROW.exp,pts:GROW.pts,orb:GROW.orb,rcpt:GROW.rcpt.slice()};
- if(!ledgerAdd('xp',rc))return{ok:false};
+ if(!ledgerPrep('xp',rc))return{ok:false};
  if(r){GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb}GROW.rcpt=[...GROW.rcpt,rc].slice(-30);
  let saved=growWrite();if(saved)try{saved=(JSON.parse(localStorage.getItem('rc_grow')||'null')?.rcpt||[]).includes(rc)}catch(e){saved=false}
  if(!saved){Object.assign(GROW,snap);ledgerDrop('xp',rc);return{ok:false}}
+ if(!ledgerConfirm('xp',rc)){Object.assign(GROW,snap);growWrite();ledgerDrop('xp',rc);return{ok:false}}
  if(r){growFx(r,why);growHud()}growEvent(r&&r.up?'level':'exp');return{ok:true}}
 window.__grow={expOnce:growExpOnce,get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},pts:GROW.pts,derived:GROW.core?GROW.core.derive(GROW.st,GROW.lv):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
 // 片段裡「劍經過正前方」的秒數（遊戲把它對到招式的 hit）
