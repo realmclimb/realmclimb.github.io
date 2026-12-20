@@ -3,7 +3,7 @@
 // 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
-import { createRoller } from './hidden_server.mjs'
+import { createRoller, createStepSender } from './hidden_server.mjs'
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
@@ -36,6 +36,8 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     demo,
   })
   const roller = createRoller({ demo, client: ctx.sbClient, name: () => ctx.charName(), cid: () => ctx.cid, now })
+  // 進度依序送到伺服器（只收原步重送或前進一步；失敗會重送，定時器也會補送）
+  const steps = createStepSender(roller.progress)
   async function syncClock() {
     const o = await roller.offset()
     if (o !== null) server = o
@@ -68,10 +70,9 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     else if (e.type === 'playEvent') play(e)
     // 保留中的進度記到伺服器（斷線、關遊戲回來接著做）
     // 最後一步看完時（已完成），把最終步驟記上去再請伺服器確認完成
-    if (e.type === 'change' && !demo) for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.step(id) !== lastStep[id]) roller.progress(id, H.res(id), (lastStep[id] = H.step(id)))
+    if (e.type === 'change' && !demo) for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.res(id)) steps.want(id, H.res(id), H.step(id))
     if (e.type !== 'hint') refresh()
   })
-  const lastStep = {}
   const cloud = () => {
     try {
       globalThis.__save?.now?.('quest')
@@ -136,6 +137,13 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     finishing = true
     try {
       for (const id of H.unconfirmed()) {
+        // 先把進度一步一步送到最終步驟（伺服器要恰好等於最終步驟才收交件）；沒送到就等下一輪定時器
+        const pr = await steps.want(id, H.res(id), FINAL[id])
+        if (pr.result === 'expired') {
+          H.finished(id, false)
+          continue
+        }
+        if (pr.result !== 'ok' && pr.result !== 'done') continue
         const r = await roller.finish(id, H.res(id))
         if (r.result === 'done') {
           H.finished(id, true)
@@ -158,11 +166,13 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     cloud()
     dusk(false)
     if (demo) reward(e.quest, flush())
-    else roller.progress(e.quest, H.res(e.quest), FINAL[e.quest]).then(confirmDone)
+    else confirmDone()
   }
   const flushTimer = setInterval(() => {
     if (H.pending().length) flush()
     if (!demo && H.unconfirmed().length) confirmDone()
+    // 進行中的：上一輪重送用完次數還沒送到的，再補送
+    if (!demo) for (const id of ['ferry', 'eighth', 'letter']) if (H.step(id) !== undefined && H.res(id) && steps.behind(id)) steps.want(id, H.res(id), H.step(id))
   }, 5000)
   // 重連：伺服器保留中的名額接著做、本機進行中但保留已過期的取消、伺服器已完成但本機沒紀錄的補上
   async function syncStatus() {

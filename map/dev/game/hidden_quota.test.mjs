@@ -1,8 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createDb, dayOf, FINAL } from './hidden_quota_model.mjs'
+import { createStepSender } from './hidden_server.mjs'
 
-// 這組測試驗證 dev/docs/hidden/hidden_quota.sql（v2）的流程設計（模型見 hidden_quota_model.mjs）
+// 這組測試驗證 dev/docs/hidden/hidden_quota.sql（v4）的流程設計（模型見 hidden_quota_model.mjs）
 const held = (db, q) => db.slots.filter((s) => s.quest === q && s.status !== 'free')
 
 test('名額：同一帳號同一天只有一個結果（重複呼叫、兩個分頁同時送都回同一個）；05:00 換日後可以再擲', async () => {
@@ -22,9 +23,12 @@ test('名額：同一帳號同一天只有一個結果（重複呼叫、兩個�
   assert.equal(db.rolls.length, 2)
 })
 
-// 走完任務：把進度記到最後一步再完成（伺服器核對最終步驟）
+// 走完任務：進度從 0 一步一步記到最後一步再完成（伺服器只收前進一步、交件要恰好等於最終步驟）
+async function walk(db, uid, quest, res, to = FINAL[quest]) {
+  for (let k = 0; k <= to; k++) await db.progress(uid, quest, res, k)
+}
 async function complete(db, uid, quest, res, cid = 'c-' + uid) {
-  await db.progress(uid, quest, res, FINAL[quest])
+  await walk(db, uid, quest, res)
   return db.finish(uid, quest, res, cid)
 }
 
@@ -137,7 +141,7 @@ test('名額（Astra 必修 2）：排隊等鎖期間跨過保留期限 → 拿�
   let t = Date.UTC(2026, 11, 21, 12, 0)
   const db = createDb({ rand: () => 0, now: () => t })
   const w = await db.hiddenTry('u1', 'ferry', '甲')
-  await db.progress('u1', 'ferry', w.res, 4)
+  await walk(db, 'u1', 'ferry', w.res)
   t += 48 * 3600e3 - 1000 // 還差 1 秒到期
   // 在鎖裡等了 2 秒才輪到判斷
   const r = await db.finish('u1', 'ferry', w.res, 'c-u1', { delay: async () => { t += 2000 } })
@@ -186,4 +190,65 @@ test('天氣：伺服器版 hidden_weather_kind 的移植（JS 鏡像）跟遊�
     if (a === 'rain') rain++
   }
   assert.ok(rain > 300 && rain < 900, '小雨約一成：' + rain)
+})
+
+test('進度（Astra P1）：超出範圍（送 20）、負數、未知任務一律拒絕；送 20 之後也不能直接交件', async () => {
+  const db = createDb({ rand: () => 0 })
+  const w = await db.hiddenTry('u1', 'ferry', '甲')
+  for (const k of [20, 5, -1, 1.5, null]) assert.equal((await db.progress('u1', 'ferry', w.res, k)).result, 'bad')
+  assert.equal((await db.progress('u1', 'ghost', w.res, 0)).result, 'bad')
+  assert.deepEqual(await db.finish('u1', 'ferry', w.res, 'c-u1'), { result: 'not_finished', step: -1 })
+  assert.equal(db.slots.find((s) => s.res === w.res).status, 'held')
+})
+
+test('進度（Astra P1）：只收原步重送或前進一步；跳步、倒退回 bad_step 並附伺服器記的步驟；交件要恰好等於最終步驟', async () => {
+  const db = createDb({ rand: () => 0 })
+  const w = await db.hiddenTry('u1', 'eighth', '甲') // 第八盞燈最終步驟 2
+  assert.deepEqual(await db.progress('u1', 'eighth', w.res, 2), { result: 'bad_step', step: -1 }) // 直接跳最終步驟
+  assert.deepEqual(await db.progress('u1', 'eighth', w.res, 0), { result: 'ok', step: 0 })
+  assert.deepEqual(await db.progress('u1', 'eighth', w.res, 0), { result: 'ok', step: 0 }) // 重送
+  assert.deepEqual(await db.progress('u1', 'eighth', w.res, 2), { result: 'bad_step', step: 0 }) // 跳一步
+  assert.deepEqual(await db.progress('u1', 'eighth', w.res, 1), { result: 'ok', step: 1 })
+  assert.equal((await db.finish('u1', 'eighth', w.res, 'c-u1')).result, 'not_finished')
+  assert.deepEqual(await db.progress('u1', 'eighth', w.res, 0), { result: 'bad_step', step: 1 }) // 倒退
+  assert.deepEqual(await db.progress('u1', 'eighth', w.res, 2), { result: 'ok', step: 2 })
+  assert.equal((await db.finish('u1', 'eighth', w.res, 'c-u1')).result, 'done')
+  // 完成後再送進度：回 done，不改任何東西
+  assert.equal((await db.progress('u1', 'eighth', w.res, 2)).result, 'done')
+})
+
+test('進度重送（前端）：斷線兩次後重送成功；從未知步驟開始時照伺服器回報的步驟一步一步補上，最後交件成功', async () => {
+  const db = createDb({ rand: () => 0 })
+  const w = await db.hiddenTry('u1', 'ferry', '甲')
+  const sent = []
+  let drop = 2
+  const send = async (q, res, step) => {
+    sent.push(step)
+    if (drop-- > 0) return { result: 'error', error: 'timeout' }
+    return db.progress('u1', q, res, step)
+  }
+  const S = createStepSender(send, { wait: async () => {} })
+  // 本機已經走到第 3 步（例如離線時走的），伺服器還在 -1
+  assert.deepEqual(await S.want('ferry', w.res, 3), { result: 'ok', step: 3 })
+  assert.deepEqual(sent, [3, 3, 3, 0, 1, 2, 3])
+  assert.equal(db.slots.find((s) => s.res === w.res).step, 3)
+  // 走到最後一步：重送一步就到
+  assert.deepEqual(await S.want('ferry', w.res, FINAL.ferry), { result: 'ok', step: 4 })
+  assert.equal((await db.finish('u1', 'ferry', w.res, 'c-u1')).result, 'done')
+})
+
+test('進度重送（前端）：一直失敗就先停（behind 回 true，等定時器再叫）；保留過期就停；同時叫兩次只送到最大的目標', async () => {
+  let t = Date.UTC(2026, 11, 21, 12, 0)
+  const db = createDb({ rand: () => 0, now: () => t })
+  const w = await db.hiddenTry('u1', 'ferry', '甲')
+  let down = true
+  const send = async (q, res, step) => (down ? { result: 'error' } : db.progress('u1', q, res, step))
+  const S = createStepSender(send, { wait: async () => {}, tries: 3 })
+  assert.equal((await S.want('ferry', w.res, 1)).result, 'error')
+  assert.equal(S.behind('ferry'), true)
+  down = false
+  const [a, b] = await Promise.all([S.want('ferry', w.res, 1), S.want('ferry', w.res, 2)])
+  assert.deepEqual([a.result, b.result, S.at('ferry'), S.behind('ferry')], ['ok', 'ok', 2, false])
+  t += 49 * 3600e3
+  assert.equal((await S.want('ferry', w.res, 3)).result, 'expired')
 })

@@ -1,4 +1,4 @@
-// 12-21 隱藏任務的伺服器接口（v2，對應 dev/docs/hidden/hidden_quota.sql）：擲骰、佔位、投信、完成、發獎記號都在 Supabase 的函式裡，
+// 12-21 隱藏任務的伺服器接口（v4，對應 dev/docs/hidden/hidden_quota.sql）：擲骰、佔位、投信、完成、發獎記號都在 Supabase 的函式裡，
 // 帳號由伺服器用 auth.uid() 認；前端只送任務、角色編號、角色名。
 // 示範模式（?hiddendemo，只在預覽站、本機、開發模式）：一律擲中、名額不寫進資料庫、完成者痕跡用示範名字。
 export const DEMO_NAMES = { ferry: ['（示範）阿岳', '（示範）小滿', '（示範）霧砂', '（示範）河童', '（示範）燈芯'], eighth: ['（示範）七七', '（示範）潮音', '（示範）晚星', '（示範）阿栗', '（示範）一燈'], letter: ['（示範）回信的人'] }
@@ -45,5 +45,46 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
     },
     // 示範：名額滿了的樣子（拍「痕跡」用）
     demoFull: async (quest) => ({ result: 'full', names: DEMO_NAMES[quest] || [] }),
+  }
+}
+
+// 進度依序送（對應 SQL v4 的 hidden_progress：只收「原步重送」或「前進一步」）。
+// want(任務, 保留編號, 步驟)：從伺服器確認過的步驟一步一步送到目標；斷線、逾時就等一下重送（最多 tries 次，之後由呼叫端定時再叫）；
+// 伺服器回 bad_step 時照它記的步驟接著送；回 expired／done／bad／need_google 就停。保留編號換了就從頭（未知）開始。
+export function createStepSender(send, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 4, gap = 1500 } = {}) {
+  const st = {}
+  async function pump(q) {
+    const s = st[q]
+    let fail = 0
+    for (let guard = 0; guard < 50; guard++) {
+      if (s.at !== null && s.at >= s.want) return { result: 'ok', step: s.at }
+      const res = s.res
+      const next = s.at === null ? s.want : s.at + 1
+      const r = (await send(q, res, next)) || { result: 'error' }
+      if (s.res !== res) return { result: 'stale' }
+      if (r.result === 'ok') s.at = Number.isInteger(r.step) ? r.step : next
+      else if (r.result === 'bad_step' && Number.isInteger(r.step) && r.step !== s.at) s.at = r.step
+      else if (r.result === 'error' || r.result === 'bad_step') {
+        if (++fail >= tries) return { result: 'error' }
+        await wait(gap * fail)
+      } else return r
+    }
+    return { result: 'error' }
+  }
+  function want(q, res, step) {
+    if (!res || !Number.isInteger(step)) return Promise.resolve({ result: 'bad' })
+    let s = st[q]
+    if (!s || s.res !== res) s = st[q] = { res, at: null, want: -1, run: null }
+    s.want = Math.max(s.want, step)
+    if (!s.run) s.run = pump(q).finally(() => (s.run = null))
+    // 目前這一輪可能在看到新目標之前就結束了：結束後還沒到就再跑一輪
+    return s.run.then((r) => (r.result === 'ok' && s.at !== null && s.at < step && st[q] === s ? want(q, res, step) : r))
+  }
+  return {
+    want,
+    // 還沒送到的（定時重叫 want 用）
+    behind: (q) => !!st[q] && !st[q].run && (st[q].at === null || st[q].at < st[q].want),
+    target: (q) => st[q]?.want,
+    at: (q) => st[q]?.at ?? null,
   }
 }

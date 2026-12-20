@@ -1,5 +1,5 @@
 -- ============================================================================
--- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v3，依 Astra 用 PostgreSQL 19 實測的複審修正；
+-- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v4：v3 依 Astra 用 PostgreSQL 19 實測的複審修正，v4 補進度只能一步一步前進；
 -- claude-hidden 分支；尚未套用到伺服器）
 --
 -- 【給製作人：怎麼執行】（晚上在電腦前，一次就好）
@@ -32,7 +32,8 @@
 --   hidden_letter_post 雨夜投信（伺服器核對台灣時間夜晚＋這一刻小雨），記投信角色與時間
 --   hidden_try         擲骰＋佔位；回 win（附 res_id）／lose／held（附 res_id、進度）／owned／full（附完成者名字）／
 --                      need_google／not_ready（郵筒時間未到或角色不同）／bad
---   hidden_progress    保留中的進度（核對保留編號）
+--   hidden_progress    保留中的進度（核對保留編號）；步驟只收「原步重送」或「前進一步」、範圍 0～最終步驟，
+--                      其他回 bad_step（附伺服器記的步驟，前端從那一步依序重送）或 bad
 --   hidden_finish      完成：核對當次保留編號、角色、最終步驟、保留未過期，才把位置改成完成並建發獎紀錄
 --   hidden_reward_ack  發獎記號：只認「位置仍屬於自己、已完成、保留編號相同」
 --   hidden_status      重連：自己的位置（含保留編號、進度、發獎記號）、今天各任務的結果、投信時間
@@ -48,7 +49,8 @@
 --      後到的人看到沒有空位 → 回 full（不寫擲骰紀錄）。選位用 for update skip locked，更新帶 status = 'free' 條件。
 --   3. 保留逾期：下一次有人擲中時釋出；釋出後舊的 hidden_progress、hidden_finish、hidden_reward_ack 都因為保留編號不同（或位置已不屬於自己）被拒絕；
 --      同一帳號逾期後重新擲中，拿到的是新的保留編號，舊請求一樣被拒絕。
---   4. 完成：hidden_finish 在鎖內用 clock_timestamp() 再判一次期限；核對保留編號、角色編號、進度已到最終步驟（渡船 4、第八盞燈 2、郵筒 4）。
+--   4. 完成：hidden_finish 在鎖內用 clock_timestamp() 再判一次期限；核對保留編號、角色編號、進度恰好等於最終步驟（渡船 4、第八盞燈 2、郵筒 4）；
+--      進度只能從 0 一步一步送上來（送 20、跳步、倒退都拒絕），所以不能直接送最終步驟就交件。
 --   5. 發獎：hidden_rewards 主鍵（任務, 名額序號），on conflict do nothing；重複呼叫 hidden_finish 回同一筆。
 --   6. 本機驗證：map/dev/game/hidden_quota.test.mjs 用 node 模擬同一套流程（排隊鎖、唯一索引、保留編號、同天同結果、48 小時釋出、
 --      等鎖跨過期限、投信角色、發獎一筆、05:00 換日、天氣移植一致）。
@@ -338,20 +340,32 @@ begin
 end;
 $$;
 
--- 保留中的進度（核對保留編號）
+-- 保留中的進度（核對保留編號）：步驟只能「原步重送」或「前進一步」，範圍 0～該任務最終步驟；
+--   其他（跳步、倒退、超出範圍）一律拒絕，並回傳伺服器記的步驟，前端從那一步接著依序重送
 create or replace function public.hidden_progress(p_quest text, p_res uuid, p_step int)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, pg_temp
 as $$
-declare v_uid uuid := public.hidden_account();
+declare
+  v_uid   uuid := public.hidden_account();
+  v_slot  public.hidden_slots%rowtype;
+  v_final int := case p_quest when 'ferry' then 4 when 'eighth' then 2 when 'letter' then 4 else null end;
+  v_cur   int;
 begin
   if v_uid is null then return jsonb_build_object('result', 'need_google'); end if;
+  if v_final is null or p_step is null or p_step < 0 or p_step > v_final then return jsonb_build_object('result', 'bad'); end if;
   perform pg_advisory_xact_lock(hashtext('hidden:' || p_quest));
-  update public.hidden_slots set progress = jsonb_build_object('step', greatest(0, least(coalesce(p_step, 0), 20)))
-    where quest = p_quest and uid = v_uid and res_id = p_res and status = 'held' and held_until > clock_timestamp();
-  return jsonb_build_object('result', case when found then 'ok' else 'expired' end);
+  select * into v_slot from public.hidden_slots where quest = p_quest and uid = v_uid and res_id = p_res for update;
+  if not found then return jsonb_build_object('result', 'expired'); end if;
+  if v_slot.status = 'done' then return jsonb_build_object('result', 'done'); end if;
+  if v_slot.status <> 'held' or v_slot.held_until <= clock_timestamp() then return jsonb_build_object('result', 'expired'); end if;
+  v_cur := coalesce((v_slot.progress ->> 'step')::int, -1);
+  if p_step = v_cur then return jsonb_build_object('result', 'ok', 'step', v_cur); end if;
+  if p_step <> v_cur + 1 then return jsonb_build_object('result', 'bad_step', 'step', v_cur); end if;
+  update public.hidden_slots set progress = jsonb_build_object('step', p_step) where quest = p_quest and slot = v_slot.slot;
+  return jsonb_build_object('result', 'ok', 'step', p_step);
 end;
 $$;
 
@@ -377,7 +391,8 @@ begin
   end if;
   if v_slot.status = 'held' then
     if v_slot.held_until <= clock_timestamp() then return jsonb_build_object('result', 'expired'); end if;
-    if coalesce((v_slot.progress ->> 'step')::int, -1) < v_final then return jsonb_build_object('result', 'not_finished'); end if;
+    -- 進度必須恰好等於最終步驟（hidden_progress 只能一步一步前進，不會超過）
+    if coalesce((v_slot.progress ->> 'step')::int, -1) <> v_final then return jsonb_build_object('result', 'not_finished', 'step', coalesce((v_slot.progress ->> 'step')::int, -1)); end if;
     update public.hidden_slots set status = 'done', done_at = clock_timestamp(), held_until = null where quest = p_quest and slot = v_slot.slot;
   end if;
   insert into public.hidden_rewards (quest, slot, uid, res_id, cid) values (p_quest, v_slot.slot, v_uid, p_res, v_slot.cid) on conflict do nothing;

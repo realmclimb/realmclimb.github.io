@@ -87,12 +87,18 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
       return { result: 'error', error: e.message }
     }
   }
+  // v4：步驟只收「原步重送」或「前進一步」，範圍 0～最終步驟；跳步、倒退回 bad_step（附伺服器記的步驟）
   async function progress(uid, quest, res, step) {
+    if (!(quest in FINAL) || !Number.isInteger(step) || step < 0 || step > FINAL[quest]) return { result: 'bad' }
     return withLock('hidden:' + quest, async () => {
-      const s = slots.find((x) => x.quest === quest && x.uid === uid && x.res === res && x.status === 'held' && x.until > now())
+      const s = slots.find((x) => x.quest === quest && x.uid === uid && x.res === res)
       if (!s) return { result: 'expired' }
+      if (s.status === 'done') return { result: 'done' }
+      if (s.status !== 'held' || s.until <= now()) return { result: 'expired' }
+      if (step === s.step) return { result: 'ok', step }
+      if (step !== s.step + 1) return { result: 'bad_step', step: s.step }
       s.step = step
-      return { result: 'ok' }
+      return { result: 'ok', step }
     })
   }
   // delay：模擬「在鎖裡等很久」（等鎖期間跨過期限）
@@ -104,7 +110,7 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
       if (!s || s.cid !== cid) return { result: 'expired' }
       if (s.status === 'held') {
         if (s.until <= t) return { result: 'expired' }
-        if (s.step < FINAL[quest]) return { result: 'not_finished' }
+        if (s.step !== FINAL[quest]) return { result: 'not_finished', step: s.step }
         Object.assign(s, { status: 'done', until: 0 })
       }
       let rw = rewards.find((x) => x.quest === quest && x.slot === s.slot)
