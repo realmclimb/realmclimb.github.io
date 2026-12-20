@@ -37,12 +37,23 @@ def run(browser, port):
     assert p.evaluate("""()=>document.activeElement.dataset.eq==='letter' &&
         document.querySelector('#heroTag').textContent.includes('《回信的人》') &&
         !window.__rcTitleOn && !localStorage.rc_title_cos""")
+    assert p.evaluate('''()=>{
+        const t=document.querySelector('#heroTag .rcTitle'),ink=t.querySelector('.rcTitleInk')
+        return getComputedStyle(t).fontSize==='17px' && getComputedStyle(t).textShadow==='none' &&
+           getComputedStyle(ink).filter.split('drop-shadow').length===4 &&
+           document.querySelector('#chPanel').textContent.split('全服 5 人').length===3
+    }''')
+    p.set_viewport_size(dict(width=390,height=844))
+    p.locator('#chPanel').screenshot(path=str(OUT/'mobile-title.png'))
+    p.set_viewport_size(dict(width=1360,height=920))
     p.emulate_media(reduced_motion='reduce')
     assert p.evaluate("getComputedStyle(document.querySelector('#heroTag .glint'),'::after').animationName")== 'none'
     p.emulate_media(reduced_motion='no-preference')
     p.evaluate("__ui.charOpen('cosmetic')")
+    original=p.evaluate("localStorage.rc_inv_cos || null")
     for slot in ['head','back','waist']:
         p.locator(f'[data-wear={slot}]').click()
+    assert p.evaluate("localStorage.rc_inv_cos || null")==original
     p.locator('#chPanel').screenshot(path=str(OUT/'wear.png'))
     p.evaluate('__ui.charClose(true)')
     assert p.evaluate("!!root.getObjectByName('cosmetic_head')")
@@ -71,18 +82,34 @@ def run(browser, port):
             enter('')
             move(471)
             p.wait_for_function("()=>{__dbg.frame(1);return peer()?.root&&peer().cosmetics===7}",timeout=45000)
+            p.evaluate("__ui.charOpen('cosmetic')")
+            assert p.locator('#chPanel [data-wear]:disabled').count()==3
+            assert p.evaluate('Object.values(__grow.get().cosmeticBonus).every(n=>n===0)')
+            p.locator('#chPanel').screenshot(path=str(OUT/'empty.png'))
+            p.set_viewport_size(dict(width=390,height=844))
+            p.locator('#chPanel').screenshot(path=str(OUT/'mobile.png'))
+            p.set_viewport_size(dict(width=1360,height=920))
+            for item,slot in [('ferry_hat','head'),('mail_bag','back'),('tide_lamp','waist')]:
+                assert p.evaluate('id=>__cosmetics.grant(id)',item)
+                p.locator(f'[data-wear={slot}]').click()
+            p.locator('#chPanel').screenshot(path=str(OUT/'equipped.png'))
+            p.evaluate("__ui.charOpen('stats')")
+            p.locator('#chPanel').screenshot(path=str(OUT/'stats.png'))
             assert p.evaluate("""()=>{let n=0;for(const model of [root,peer().root])
                 model.traverse(o=>{if(o.name.startsWith('cosmetic_'))n++})
                 __inv.INV.reload();__inv.INV.reload();const g=__grow.get()
-                return !n && g.st.end===5 && g.effective.end===8 && g.effective.luk===10 && g.effective.acc===8}""")
+                return !n && g.st.end===5 && g.effective.end===8 && g.effective.luk===10 && g.effective.acc===8 && g.effective.str===8 && g.effective.agi===10 && g.effective.int===8}""")
             assert p.evaluate("!__titles.api.has('letter') && __titles.grant('ferry') && __titles.api.equip('ferry')")
             assert p.evaluate("getComputedStyle(document.querySelector('#heroTag .glint'),'::after').animationName")=='rcTtFlow'
+            assert p.evaluate("getComputedStyle(document.querySelector('#heroTag .rcTitle')).fontSize")== '16px'
             p.evaluate('__titles.open()')
             p.locator('#chPanel').screenshot(path=str(OUT/'live-title.png'))
             for _ in range(25):
                 with urllib.request.urlopen(f'http://127.0.0.1:{PORT}/debug/players') as response:
                     players=json.load(response)
-                if any(json.loads(v['data'].get('map1',{}).get('ls',{}).get('rc_title_cos','{}')).get('on')=='ferry' for v in players.values()):
+                entries=[v['data'].get('map1',{}).get('ls',{}) for v in players.values()]
+                if any(json.loads(ls.get('rc_title_cos','{}')).get('on')=='ferry' and
+                       len(json.loads(ls.get('rc_inv_cos','{}')).get('ownedCosmetics',[]))==3 for ls in entries):
                     break
                 p.wait_for_timeout(500)
             else:

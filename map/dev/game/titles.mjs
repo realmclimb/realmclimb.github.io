@@ -5,8 +5,8 @@
 export const TITLES = {
   lamp1: { name: '點燈人', tier: 'normal', how: '完成第一幕，點亮遠岸的第一盞燈' },
   lynx: { name: '夜鉤猞獵人', tier: 'normal', how: '擊倒夜鉤猞' },
-  ferry: { name: '末班同行者', tier: 'rare', how: '隱藏任務〈最後一班渡船〉（每條 5 人）' },
-  eighth: { name: '看見第八盞的人', tier: 'rare', how: '隱藏任務〈第八盞燈〉（每條 5 人）' },
+  ferry: { name: '末班同行者', tier: 'rare', how: '隱藏任務〈最後一班渡船〉（全服 5 人）' },
+  eighth: { name: '看見第八盞的人', tier: 'rare', how: '隱藏任務〈第八盞燈〉（全服 5 人）' },
   letter: { name: '回信的人', tier: 'unique', how: '隱藏任務〈舊郵筒裡的第二封信〉（全服 1 人）' },
 }
 export const TIER_TEXT = { normal: '一般', rare: '稀有', unique: '全服唯一' }
@@ -67,7 +67,10 @@ export function titleNode(id, doc = globalThis.document) {
   if (!titleId(id) || !doc) return null
   const el = doc.createElement('span')
   el.className = 'rcTitle t-' + TITLES[id].tier
-  el.textContent = '《' + TITLES[id].name + '》'
+  const ink = doc.createElement('span')
+  ink.className = 'rcTitleInk'
+  ink.textContent = '《' + TITLES[id].name + '》'
+  el.appendChild(ink)
   if (TITLES[id].tier !== 'normal') {
     // 亮字層不重複朗讀，不影響名牌的 textContent。
     const shine = doc.createElement('span')
