@@ -310,19 +310,18 @@ RCA = {
 const has = (a, b) => i >= a && i < b
 function input() {
   if (id === 'gait') {
-    if (i === 96 || i === 308) {
+    if (i === 78 || i === 198) {
       Object.assign(enemy, {
         t: 12,
         st: 'walk',
-        v: i === 96 ? 1.7 : 5.3,
-        tx: X + (i === 96 ? 3.4 : -4),
-        ty: Y + (i === 96 ? 3.5 : 2),
+        v: i === 78 ? 1.7 : 6.5,
+        tx: X + (i === 78 ? 3.4 : -14),
+        ty: Y + (i === 78 ? 3.5 : 1),
         back: 0,
         wblk: 0,
       })
       fade(enemy, enemy.spec.clips[1])
     }
-    if (i === 294 || i === 530) enemy.t = 10
   }
   if (id === 'combo') {
     if ([25, 68, 94, 198, 244, 274].includes(i)) tryAttack()

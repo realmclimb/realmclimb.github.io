@@ -1,3 +1,4 @@
+import { ease } from './timing.mjs'
 // 追擊時若承重腳在一格跨越大半步，以短弧接回新落點。只轉肩髖和肘膝，保持掌朝向。
 export function replant(T, skin, speed, group) {
   const legs = []
@@ -67,7 +68,7 @@ export function replant(T, skin, speed, group) {
       f.toe.getWorldPosition(f.foot)
     }
   }
-  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0) {
+  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0) {
     if (!moving && !anchored) {
       valid = false
       return
@@ -110,6 +111,19 @@ export function replant(T, skin, speed, group) {
           const up = f.front ? foot * 0.128 + flight * 0.12 : flight * 0.19 + kick * 0.18
           v.set(0, up, z).applyQuaternion(group.quaternion)
           dir.add(v)
+          if (pounce) {
+            // 騰空相位以肩到腕的實際長度做標準。前肢先後探出，後肢蹬直後提早收回。
+            const u = pounce + (f.left ? 0.033 : -0.033)
+            const amount =
+              ease(u / (f.front ? 0.36 : 0.28)) *
+              (1 - ease((u - (f.front ? 0.64 : 0.46)) / (f.front ? 0.32 : 0.43)))
+            const down = f.front ? -0.09 - 0.45 * ease((u - 0.42) / 0.47) : -0.22
+            v.set((f.left ? 1 : -1) * 0.055, down, f.front ? 0.97 : -0.86)
+              .applyQuaternion(group.quaternion)
+              .clampLength(0, 0.98)
+              .multiplyScalar(l + m)
+            dir.lerp(v, amount * (1 - fade))
+          }
         }
         const len = Math.max(Math.abs(l - m) + 0.0001, Math.min(l + m - 0.0001, dir.length()))
         dir.normalize()

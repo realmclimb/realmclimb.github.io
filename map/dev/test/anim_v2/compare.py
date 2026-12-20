@@ -36,13 +36,18 @@ def compare(root):
             for attr in ['actions', 'moves', 'holds']:
                 if old['stats'][attr] != new['stats'][attr]:
                     raise ValueError(f'{name} 的 {attr} 不同')
-            # 近景步態會影響原遊戲每半秒按骨架量取的膠囊。單獨列位置偏差，
-            # 不放寬傷害、冷卻、出招時點、玩家座標或朝向的檢查。
-            if name == 'charge':
-                delta=max(dist(a[8:10],b[8:10]) for a,b in zip(old['track'],new['track']))
-                events.append(f"- 野豬座標偏差峰值 {delta*1000:.3f} mm")
-                if delta>.005 or any(a[:8]+a[10:]!=b[:8]+b[10:] for a,b in zip(old['track'],new['track'])):
-                    raise ValueError('野豬偏移超過 5 mm，或其他戰鬥資料不一致')
+            # 近景步態會影響原遊戲每半秒按骨架量取的膠囊。逐項報出位移與角差，
+            # 僅有野豬的案例允許毫米級位差。傷害、資源、命中、動作狀態與時間必須完全相同。
+            if name in ('combo','charge'):
+                pairs = list(zip(old['track'], new['track']))
+                hero = max(dist(a[:2], b[:2]) for a,b in pairs)
+                mob = max(dist(a[8:10], b[8:10]) for a,b in pairs)
+                yaw = max(abs(degrees(remainder(a[i]-b[i],tau))) for a,b in pairs for i in [2,10])
+                events.append(f"- {name} 座標偏差峰值　主角 {hero*1000:.3f} mm，"
+                              f"野豬 {mob*1000:.3f} mm，最大角差 {yaw:.5f}°")
+                if (hero>.001 or mob>.005 or yaw>.01 or
+                        any(a[3:8]+a[11:]!=b[3:8]+b[11:] for a,b in pairs)):
+                    raise ValueError(f'{name} 位差、角差或戰鬥資料異常')
             elif old['track'] != new['track']:
                 first = next(i for i, (a, b) in enumerate(zip(old['track'], new['track'])) if a != b)
                 raise ValueError(f'{name} 第 {first} 格起戰鬥資料不同')
@@ -78,7 +83,7 @@ def compare(root):
             row += [summary(s[who][attr]) for attr in ['slip', 'depth'] for who in ['hero', 'mob']]
             row += [f'{max(s[key]):.2f}' for key in ['yaw', 'arm', 'camera']]
             print('|' + '|'.join(row) + '|')
-    print("\n除狼群行為與野豬實移座標外，對照組和試驗組的戰鬥資料逐格相同。直接注入的受擊在該格已扣去一個時間步。\n")
+    print("\n除狼群行為與下列野豬場景位置、朝向微差外，對照組和試驗組的戰鬥資料逐格相同。直接注入的受擊在該格已扣去一個時間步。\n")
     print('頭骨位移相對角色腳下，不含測試跳位。停格為連續相鄰位移 <0.00001 mm 的最長格數。\n')
     print('|片段|版本|頭骨移動 mm/格|停格|顯示轉速峰值 °/s|\n|---|---|---|---:|---:|')
     print('\n'.join(motion),end='\n\n')

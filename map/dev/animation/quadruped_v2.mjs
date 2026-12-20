@@ -215,7 +215,9 @@ export function animal(T, m, skin) {
     const flight = action && M.shape === 'leap' ? launch : 0
     limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0))
     const stampFoot = st === 'wind' && M.shape === 'line' ? Math.sin((4 * Math.PI * c.t) / c.wind) * arch : 0
-    const gather = (boar ? 0.12 : deer ? 0.112 : 0.137) * sink
+    // 飛撲不是直立跳。起飛先抬肩，空中沿前進方向探爪，接近地面時壓回前掌。
+    const dive = cat && flight ? ease(u / 0.28) * (1 - ease((u - 0.69) / 0.31)) : 0
+    const gather = (cat ? 0.185 : boar ? 0.12 : deer ? 0.112 : 0.137) * sink
     const height =
       scale *
       (-gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight)
@@ -240,7 +242,7 @@ export function animal(T, m, skin) {
     )
     rotate(
       chest,
-      weight * (0.12 * sink + 0.36 * rock - 0.22 * recoil - 0.08 * lift + 0.34 * pulse),
+      weight * (0.12 * sink + 0.14 * dive + 0.36 * rock - 0.22 * recoil - 0.08 * lift + 0.34 * pulse),
       weight * (-0.45 * bend - 0.17 * look + 0.115 * scanning - 0.12 * recoil),
       weight * (-0.48 * lean + 0.13 * recoil),
     )
@@ -248,6 +250,7 @@ export function animal(T, m, skin) {
     const nod =
       (boar ? 0.2 : 0.15) * sink +
       reach +
+      0.26 * dive +
       0.13 * plant -
       0.24 * lift -
       0.3 * recoil -
@@ -315,6 +318,7 @@ export function animal(T, m, skin) {
       0.23 * Math.cos(4 * Math.PI * wind),
       flight,
       kick ? launch : 0,
+      dive ? u : 0,
     )
     const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
     let low = Infinity
