@@ -22,13 +22,14 @@ const CSS = `
 #rcSideTrack{position:fixed;z-index:40;right:var(--quest-right,14px);width:min(314px,46vw);display:grid;gap:4px;pointer-events:none}
 #rcSideTrack[hidden]{display:none}
 #rcSideTrack div{background:linear-gradient(112deg,rgba(24,42,54,.93),rgba(11,24,36,.9));border:1px solid #cda86575;border-left:3px solid #7cc4f0;border-radius:7px;padding:5px 12px;font-size:13px;line-height:1.5;color:#f7f4ea;box-shadow:0 4px 14px #03122035}
-body[data-ui] #rcSideTrack div{background:var(--wash,none),var(--ui-panel-solid,#16222c)}
+body[data-ui] #rcSideTrack div{background:linear-gradient(112deg,rgba(24,42,54,.96),rgba(11,24,36,.94))}
 #rcSideTrack div.bty{border-left-color:#7fd28a}
 #rcSideTrack div.ready{border-left-color:#ffda8c}
-#rcSideTrack b{color:#8fd3ff;font-weight:700;margin-right:6px}
-#rcSideTrack div.bty b{color:#9fe0a6}
-#rcSideTrack div.ready b{color:#ffda8c}
-#rcSideTrack small{display:block;color:#93d7e7;font-size:12px}
+#rcSideTrack div{color:#f7f4ea!important}
+#rcSideTrack b{color:#8fd3ff!important;font-weight:700;margin-right:6px}
+#rcSideTrack div.bty b{color:#9fe0a6!important}
+#rcSideTrack div.ready b{color:#ffda8c!important}
+#rcSideTrack small{display:block;color:#a9dcea!important;font-size:12px!important}
 body.rc-modal #rcSideTrack,body.rc-cine #rcSideTrack,body.mmbig #rcSideTrack{display:none}
 .rcq .rcb-board{position:fixed;z-index:40;inset:0;margin:auto;padding:0;width:min(1100px,96vw);max-height:90vh;overflow:auto;overscroll-behavior:contain;color:#f7f4ea;
  background:linear-gradient(112deg,rgba(24,42,54,.97),rgba(11,24,36,.95));border:1px solid var(--ui-edge,#cda865);border-radius:var(--round,9px);box-shadow:0 6px 24px #03122045}

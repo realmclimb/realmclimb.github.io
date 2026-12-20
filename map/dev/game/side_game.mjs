@@ -40,6 +40,11 @@ export async function mountSideGame(ctx) {
     inv.gain(0, [])
     return true
   }
+  const cloud = (why) => {
+    try {
+      globalThis.__save?.now?.(why)
+    } catch (e) {}
+  }
   function grant(xp, gold, items, label) {
     if (xp > 0) ctx.exp(xp)
     const inv = ctx.inv()
@@ -60,6 +65,8 @@ export async function mountSideGame(ctx) {
       ctx.audio('quest/done', 1)
       grant(e.xp, e.gold, e.items, '支線獎勵')
     } else if (e.type === 'playEvent') play(e)
+    // 雲端存檔：任務推進立即排入（mp/save.js 的 quest 等級）
+    if (e.type === 'accepted' || e.type === 'step' || e.type === 'completed') cloud('quest')
     if (e.type !== 'change') refresh()
   })
   board.subscribe((e) => {
@@ -71,6 +78,8 @@ export async function mountSideGame(ctx) {
       ctx.audio('loot', 0.9)
       grant(e.xp, e.gold, e.items, '委託獎勵')
     }
+    if (e.type === 'accepted' || e.type === 'abandoned' || e.type === 'reward') cloud('quest')
+    else if (e.type === 'progress') cloud('kill')
     if (e.type !== 'change' && e.type !== 'hint') refresh()
   })
   const ui = mountSideUI({
@@ -165,6 +174,47 @@ export async function mountSideGame(ctx) {
     ui.renderTrack()
   }
 
+  // ---------- 泉眼的黑背野豬（只在自己畫面、不可攻擊、不進碰撞） ----------
+  // 支線 01 走到泥溝（第 2 步）到抉擇（第 4 步）之間，在泉眼旁放一隻現有野豬模型的複本（背部壓暗＝黑背），播待機動作。
+  // 不是戰鬥怪、不在多人同步名單，其他玩家看不到；找不到野豬模型（還沒載入）就略過，純靠對白。
+  const SPRING_BOAR = { x: 327.4, y: 100.6, face: 1.45 }
+  let boar = null
+  function boarWanted() {
+    const q = side.quest('s01')
+    return q.status === 'active' && q.step >= 2 && q.step <= 4
+  }
+  function boarMake() {
+    const src = ctx.mobs?.().find((m) => m.sp === 'boar' && m.g && m.acts?.boar_idle)
+    if (!src || !THREE.SkeletonUtils) return null
+    const g = THREE.SkeletonUtils.clone(src.g)
+    g.traverse((o) => {
+      if (!o.isMesh) return
+      o.material = [].concat(o.material).map((m) => {
+        const c = m.clone()
+        if (c.color) c.color.multiplyScalar(0.55)
+        return c
+      })
+      if (o.material.length === 1) o.material = o.material[0]
+    })
+    const mixer = new THREE.AnimationMixer(g.children[0])
+    mixer.clipAction(src.acts.boar_idle.getClip()).play()
+    g.rotation.set(0, Math.PI - SPRING_BOAR.face, 0)
+    g.position.copy(E(SPRING_BOAR.x, SPRING_BOAR.y, ground(SPRING_BOAR.x, SPRING_BOAR.y)))
+    scene.add(g)
+    return { g, mixer, last: performance.now() }
+  }
+  function boarSync() {
+    const want = boarWanted()
+    if (want && !boar) {
+      try {
+        boar = boarMake()
+      } catch (e) {
+        boar = null
+      }
+    }
+    if (boar) boar.g.visible = want
+  }
+
   // ---------- 演出 ----------
   function play(e) {
     if (e.id === 'springFound') {
@@ -223,6 +273,7 @@ export async function mountSideGame(ctx) {
       onLevel()
     }
     side.enter(x, y)
+    boarSync()
     for (const p of survey) {
       if (Math.hypot(x - p.x, y - p.y) > p.r) continue
       if (board.reach(p.card, p.id)) {
@@ -237,6 +288,12 @@ export async function mountSideGame(ctx) {
   let raf = 0
   function frame(t) {
     raf = requestAnimationFrame(frame)
+    if (boar?.g.visible) {
+      const dt = Math.min(0.1, (t - boar.last) / 1000)
+      boar.last = t
+      const [px, py] = ctx.where()
+      if (Math.hypot(px - SPRING_BOAR.x, py - SPRING_BOAR.y) < 120) boar.mixer.update(dt)
+    } else if (boar) boar.last = t
     for (const o of marks.values()) {
       let x = o.x,
         y = o.y
@@ -317,6 +374,7 @@ export async function mountSideGame(ctx) {
       removeEventListener('rc:level', onLevel)
       offQuest()
       for (const key of [...marks.keys()]) drop(key)
+      if (boar) scene.remove(boar.g)
       setInteract(new Map())
       ui.destroy()
     },
