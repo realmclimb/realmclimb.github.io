@@ -1,5 +1,32 @@
+// 12-21 第二幕：各幕任務表分檔，全部載入成功才把上一幕終點的 next 接到下一幕起點（Astra T187 README「04 → 05 舊檔銜接」第 1 點）。
+// 任一幕缺任務、缺目標或 next 斷鏈就丟錯，呼叫端改用原第一幕資料，不拿半套任務表讀檔。
+export function linkActs(base, ...acts) {
+  const data = { ...base, targets: { ...base.targets }, quests: { ...base.quests } }
+  for (const act of acts) {
+    if (!act?.quests?.[act.start] || !act.targets) throw Error('任務資料不完整')
+    let tail = null
+    for (let id = data.start, n = 0; id !== null; id = data.quests[id].next) {
+      if (!data.quests[id] || ++n > 99) throw Error('任務順序不符')
+      tail = id
+    }
+    const targets = { ...data.targets, ...act.targets }
+    for (let id = act.start, n = 0; id !== null; id = act.quests[id].next) {
+      const q = act.quests[id]
+      if (!q || data.quests[id] || ++n > 99) throw Error('任務順序不符')
+      for (const step of q.steps) if (!targets[step.target]) throw Error('任務目標缺少 ' + step.target)
+    }
+    data.targets = targets
+    Object.assign(data.quests, act.quests)
+    data.quests[tail] = { ...data.quests[tail], next: act.start }
+    data.links = [...(data.links ?? []), [tail, act.start]]
+  }
+  return data
+}
+
 // 時間、移動、戰鬥和實體背包由遊戲負責。接取補給沿用角色背包的入袋與存檔流程。
-export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, onEvent, inventory, earlyPotions = false, nextLowAt, now = Date.now } = {}) {
+// nextKey（12-21 第二幕）：完成上一幕（completed 含 05 的前一任務）之後的紀錄改存這個鍵，原鍵保留第一幕終態給舊版客戶端讀，
+// 不把舊客戶端不認識的 05 回寫到原鍵（Astra T187：預覽測試用隔離存檔，不可回寫同一份正式檔）。原鍵即備份，遷移失敗不寫任何東西。
+export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = null, storage, onEvent, inventory, earlyPotions = false, nextLowAt, now = Date.now } = {}) {
   // 只有正式角色的第一幕使用地圖背包。任務與背包平行載入，接取時才讀取實例。
   if (!inventory && key.startsWith('rc_quest_act1_')) inventory = () => globalThis.__inv?.INV
   const inscription = data.quests['03']?.steps.find(step => step.rubbing)?.rubbing
@@ -11,42 +38,104 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, o
   let s = fresh(),
     dialog = null,
     water = null,
-    error = null
+    error = null,
+    // locked：第二幕紀錄損壞或遷移失敗時不寫任何鍵（禁止自動重置），重新整理即可重試；原鍵與損壞的紀錄都原樣保留。
+    locked = false,
+    // sealed：原鍵已經是第一幕終態（或本來就從第二幕鍵讀入），不必再補寫。
+    sealed = true,
+    migrated = false
   const current = () => data.quests[s.quest]?.steps[s.step]
   const total = (step) => step.count ?? 1
+  // 下一幕起點（05）與它的前一個任務（04）。沒有接上下一幕時兩者皆為 null，行為與原本相同。
+  const [split, from] = (nextKey && data.links?.[0]) || [null, null]
+  const later = (r) => !!from && r.completed.includes(split)
+  function check(saved) {
+    // 已完成清單必須從第一個任務一路接到當前任務，避免殘缺存檔跳關。
+    let expected = data.start
+    for (const id of saved.completed) {
+      if (expected === null || id !== expected) throw Error('任務順序不符')
+      expected = data.quests[id].next
+    }
+    const step = data.quests[saved.quest]?.steps?.[saved.step]
+    if (
+      saved.version !== 1 ||
+      !Array.isArray(saved.completed) ||
+      expected !== saved.quest ||
+      Array.isArray(saved.flags) ||
+      !saved.flags ||
+      typeof saved.flags !== 'object' ||
+      !Number.isInteger(saved.step) ||
+      !Number.isInteger(saved.count) ||
+      saved.count < 0 ||
+      !(saved.quest === null ? saved.step === 0 && saved.count === 0 : step && saved.count < total(step))
+    )
+      throw Error('任務紀錄格式不符')
+    return saved
+  }
+  // 舊版第一幕終態：quest 為 null、completed 最後一項是 04、flags 為一般物件，且新任務表確實把 04 接到 05。
+  function terminal(saved) {
+    return (
+      !!from &&
+      saved?.version === 1 &&
+      saved.quest === null &&
+      Array.isArray(saved.completed) &&
+      saved.completed.at(-1) === split &&
+      !!saved.flags &&
+      typeof saved.flags === 'object' &&
+      !Array.isArray(saved.flags) &&
+      data.quests[split].next === from &&
+      !!data.quests[from]
+    )
+  }
   try {
     if (storage === undefined) storage = globalThis.localStorage
-    const raw = storage?.getItem(key)
-    if (raw) {
-      const saved = JSON.parse(raw)
-      // 已完成清單必須從第一個任務一路接到當前任務，避免殘缺存檔跳關。
-      let expected = data.start
-      for (const id of saved.completed) {
-        if (expected === null || id !== expected) throw Error('任務順序不符')
-        expected = data.quests[id].next
+    const raw2 = from ? storage?.getItem(nextKey) : null
+    if (raw2) {
+      try {
+        s = check(JSON.parse(raw2))
+        if (!later(s)) throw Error('第二幕紀錄缺少第一幕結局')
+      } catch (e) {
+        locked = true
+        throw e
       }
-      const step = data.quests[saved.quest]?.steps?.[saved.step]
-      if (
-        saved.version !== 1 ||
-        !Array.isArray(saved.completed) ||
-        expected !== saved.quest ||
-        Array.isArray(saved.flags) ||
-        !saved.flags ||
-        typeof saved.flags !== 'object' ||
-        !Number.isInteger(saved.step) ||
-        !Number.isInteger(saved.count) ||
-        saved.count < 0 ||
-        !(saved.quest === null ? saved.step === 0 && saved.count === 0 : step && saved.count < total(step))
-      )
-        throw Error('任務紀錄格式不符')
-      s = saved
+    } else {
+      const raw = storage?.getItem(key)
+      if (raw) {
+        const saved = JSON.parse(raw)
+        if (terminal(saved)) {
+          // 在完整驗證之前轉換：複製整份紀錄只改 quest，其餘欄位（未知旗標、拓印、時間）逐字保留。
+          // 不呼叫 advance，不發接取、完成、經驗、補給或結尾曲；05 第一步等玩家主動接取。
+          try {
+            s = check({ ...saved, completed: [...saved.completed], flags: { ...saved.flags }, quest: from, step: 0, count: 0 })
+            migrated = true
+          } catch (e) {
+            locked = true
+            throw e
+          }
+        } else s = check(saved)
+        if (!later(s)) sealed = false
+      } else sealed = false
     }
   } catch (e) {
+    s = fresh()
     error = String(e)
   }
   function save() {
+    if (locked) {
+      emit('saveError', { error })
+      return false
+    }
     try {
-      storage?.setItem(key, JSON.stringify(s))
+      if (later(s)) {
+        storage?.setItem(nextKey, JSON.stringify(s))
+        if (!sealed) {
+          // 在新版完成 04：原鍵補寫成舊版認得的第一幕終態（舊客戶端看到第一幕完成，不重領 04 經驗）。
+          try {
+            storage?.setItem(key, JSON.stringify({ ...s, flags: { ...s.flags }, completed: [...s.completed], quest: null, step: 0, count: 0 }))
+          } catch {}
+          sealed = true
+        }
+      } else storage?.setItem(key, JSON.stringify(s))
       return true
     } catch (e) {
       error = String(e)
@@ -83,6 +172,7 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, o
       hint: step?.tide && step.tide !== water ? step.hint : null,
       waitTide: step?.tide && step.tide !== water ? step.tide : null,
       error,
+      migrated,
     }
   }
   function show(step) {
@@ -93,7 +183,8 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, o
     if (step.rubbing) lines.unshift(...(rubbing ? [step.rubbing.prompt] : step.rubbing.lines))
     if (v) {
       const line = s.flags[v.flag] === v.equals ? v.line : v.otherwise
-      if (line) lines.unshift(line)
+      // end：補述放在最後一句（第二幕卡斯帕補話、露米燈號、伊蓮收尾），預設照舊放第一句。
+      if (line) v.end ? lines.push(line) : lines.unshift(line)
     }
     dialog = {
       speaker: step.speaker ?? data.targets[step.target].name,
@@ -133,7 +224,15 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, o
       emit('hint', { text: !bag ? (quest === '04' ? '背包載入中，請稍後再向博特接取。' : '背包載入中，請稍後再接取。') : '目前無法存檔，請回到使用中的分頁再接取。' })
       return false
     }
+    // 12-21 Astra 複審 #321：唯讀分頁（另一個分頁正在玩）不能交件，跟抉擇一樣擋下；對話留著，回到使用中的分頁再交。
+    if (s.count + 1 === total(step) && s.step + 1 === q.steps.length && globalThis.RCMP?.writable === false) {
+      emit('hint', { text: '目前無法存檔，請回到使用中的分頁再交件。' })
+      return false
+    }
     const payload = { quest, step: s.step, target: step.target }
+    // 12-21 先保留整份前態。第二幕四個抉擇（atomic）與每一次交件（完成任務）都要確認寫入成功：
+    // 寫入失敗就整步復原、提示存檔失敗，經驗、補給、結尾曲與後續演出都不發；重試或重讀後再交只發一次（Astra 審 #321 P1）。
+    const before = JSON.stringify(s)
     const count = ++s.count,
       done = count === total(step)
     const accepted = done && s.step === 0
@@ -145,6 +244,8 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, o
       }
       if (choice) s.flags[step.flag] = choice.value
       Object.assign(s.flags, step.set, choice?.set)
+      // setIf：依先前抉擇決定是否寫入（09 回光時，先穩燈的路線才點亮第七盞）。
+      for (const c of step.setIf ?? []) if (s.flags[c.flag] === c.equals) Object.assign(s.flags, c.set)
       s.count = 0
       if (++s.step === q.steps.length) {
         completed = true
@@ -154,9 +255,18 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, o
       }
     }
     dialog = null
-    if (!save() && bag) {
+    const saved = save()
+    if (!saved && bag) {
       // 01、02、04 第一步沒有旗標或選項。進度無法寫入時保留待接取狀態，避免重開反覆領藥。
       s.step = 0
+      publish()
+      return false
+    }
+    if (!saved && (step.atomic || completed)) {
+      s = JSON.parse(before)
+      // 必選的抉擇重開原選項；一般交件回到交件前，玩家再對話或調查一次即可
+      if (step.on === 'choice' || step.atomic) show(step)
+      emit('hint', { text: completed ? '存檔失敗，這次交件沒有記錄，獎勵也還沒發。請確認儲存空間後再交一次。' : '存檔失敗，這次選擇沒有記錄。請確認儲存空間後再選一次。' })
       publish()
       return false
     }
@@ -197,6 +307,11 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', storage, o
       return false
     }
     if (step.choices && (!Number.isInteger(index) || !step.choices[index])) return false
+    // 唯讀分頁（另一個分頁正在玩）不能替這個角色做第二幕抉擇。
+    if (step.atomic && globalThis.RCMP?.writable === false) {
+      emit('hint', { text: '目前無法存檔，請回到使用中的分頁再選擇。' })
+      return false
+    }
     return advance(step.choices?.[index])
   }
   function cancel() {

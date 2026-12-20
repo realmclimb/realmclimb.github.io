@@ -186,7 +186,7 @@ function chasingHero(m,r){
 function fightCalm(){return !fightNow()&&CB.blade.p===0&&CB.blade.dir<=0}
 function eliteFight(){
  if(CB.dead)return false
- for(const m of MOBS)if(m.sp==='lynx'&&chasingHero(m,45))return true
+ for(const m of MOBS)if((m.sp==='lynx'||m.sp==='marsh')&&chasingHero(m,45))return true   /* 12-21 第二幕：主線 09 任務首領沼背獸也算菁英戰（曲目由 RC_QBOSS 換成暴雨首領曲） */
  return false
 }
 // 12-17 萊特岬地點曲：信號柱 (585,352) 28 m 內進入、40 m 外才離開（留緩衝，邊界走動不會來回切；北門 33.5 m、主線 03 石碑 40 m 都不會觸發進入）。只看主角座標，不建物件。
@@ -196,7 +196,7 @@ function laiteOnly(){const d=Math.hypot(P.X-585,P.Y-352);laiteIn=laiteIn?d<40:d<
    萊特岬和水門相距 240 m 以上，不會同時成立；萊特岬先判斷。 */
 let gateIn=false;
 function gateSpot(){const x=Math.max(604,Math.min(700,P.X)),d=Math.hypot(P.X-x,P.Y-592);gateIn=gateIn?d<42:d<30;return gateIn?'gate':null}
-function laiteSpot(){return laiteOnly()||gateSpot()}
+function laiteSpot(){return globalThis.RC_QSPOT?.()||laiteOnly()||gateSpot()}   /* 12-21 第二幕：06 潛入、08 比對的任務曲優先於地點曲（act2.mjs spot()） */
 // 房間區名只會回傳陸地分區，不能直接拿它判斷過橋。配樂依艾柏河實際河寬沿用上岸前的曲子。
 function musicZone(){
  const {X,Y}=P,river=RIV[0];
@@ -206,7 +206,7 @@ function musicZone(){
  }
  return window.__rcZone
 }
-let RCA=null;const audioReady=import('./dev/game/audio.mjs').then(m=>{RCA=m.createAudio({ctx:acx,sfxOn,musicOn:()=>{try{return localStorage.getItem('rcMus')!=='0'}catch(e){return true}},combat:fightNow,calm:fightCalm,zone:musicZone,elite:eliteFight,pursued:()=>!CB.dead&&pursuedNear(45),spot:laiteSpot,pos:()=>P,riverDist,weather:()=>window.RC_WEATHER,shelter:()=>{const fx=window.RC_WEATHERFX;return fx?.ready&&fx.shelter?fx.shelter(P.X,P.Y,P.y+1.6):0}});window.RC_AUDIO=RCA;return RCA.init()}).catch(()=>{});
+let RCA=null;const audioReady=import('./dev/game/audio.mjs').then(m=>{RCA=m.createAudio({ctx:acx,sfxOn,musicOn:()=>{try{return localStorage.getItem('rcMus')!=='0'}catch(e){return true}},combat:fightNow,calm:fightCalm,zone:musicZone,elite:eliteFight,pursued:()=>!CB.dead&&pursuedNear(45),spot:laiteSpot,bossTrack:()=>window.RC_QBOSS?.()||null,pos:()=>P,riverDist,weather:()=>window.RC_WEATHER,shelter:()=>{const fx=window.RC_WEATHERFX;return fx?.ready&&fx.shelter?fx.shelter(P.X,P.Y,P.y+1.6):0}});window.RC_AUDIO=RCA;return RCA.init()}).catch(()=>{});
 // 標題曲持續播到進入遊戲。揭幕時依當前位置只預抓第一首區域曲，沿用音樂模組的請求去重。
 function primeZoneMusic(){
  audioReady.then(()=>{if(localStorage.getItem('rcMus')!=='0')RCA?.preloadMusic?.(musicZone()||regionAt(P.X,P.Y).n)}).catch(()=>{})

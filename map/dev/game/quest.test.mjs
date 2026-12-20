@@ -116,12 +116,13 @@ for (const option of [0, 1])
       ],
     )
   })
-test('自訂資料可以用物品推進，儲存空間不足仍能玩', () => {
+test('自訂資料可以用物品推進，儲存空間不足仍能玩（12-21：交件要寫入成功才發經驗）', () => {
+  const events = []
   const q = createQuestEngine(
     {
       start: 'a',
       targets: { x: {} },
-      quests: { a: { steps: [{ on: 'item', target: 'x', id: 'letter' }], next: null, xp: 1 } },
+      quests: { a: { steps: [{ on: 'item', target: 'x', id: 'map' }, { on: 'item', target: 'x', id: 'letter' }], next: null, xp: 1 } },
     },
     {
       storage: {
@@ -130,11 +131,20 @@ test('自訂資料可以用物品推進，儲存空間不足仍能玩', () => {
           throw Error('已滿')
         },
       },
+      onEvent: (e) => events.push(e),
     },
   )
   assert.ok(!q.item('other'))
-  assert.ok(q.item('letter'))
+  // 中間步驟照舊能推進（只存在記憶體）
+  assert.ok(q.item('map'))
   assert.ok(q.view().error)
+  assert.equal(q.view().step, 1)
+  // 交件寫不進去：整步還原、不發經驗，並提示存檔失敗
+  assert.equal(q.item('letter'), false)
+  assert.equal(q.view().quest, 'a')
+  assert.equal(q.view().step, 1)
+  assert.equal(events.filter((e) => e.type === 'giveXP' || e.type === 'completed').length, 0)
+  assert.ok(events.some((e) => e.type === 'hint' && /存檔失敗/.test(e.text)))
 })
 
 test('損壞或缺章的進度不能跳過任務', () => {
