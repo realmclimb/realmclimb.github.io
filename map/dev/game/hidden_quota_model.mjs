@@ -6,10 +6,15 @@ export function dayOf(ms) {
   return new Date(ms + 8 * 3600e3 - 5 * 3600e3).toISOString().slice(0, 10)
 }
 const tick = () => new Promise((r) => setImmediate(r))
+const H48 = 48 * 3600e3
 
+// v2：事先建好的名額位置（free／held／done）、同一天同一個結果、48 小時保留、發獎每個名額一筆、郵筒投信 23～25 小時
 export function createDb({ lock = true, rand = Math.random, now = () => Date.now() } = {}) {
-  const slots = [] // { quest, slot, uid, name }
-  const rolls = [] // { uid, quest, day, won }
+  const slots = []
+  for (const [q, [cap]] of Object.entries(RULE)) for (let i = 1; i <= cap; i++) slots.push({ quest: q, slot: i, status: 'free', uid: null, name: null, until: 0 })
+  const rolls = [] // { uid, quest, day, result, slot }
+  const rewards = [] // { quest, slot, uid, parts }
+  const letters = new Map() // uid → 投信時間
   const queues = new Map()
   async function withLock(key, fn) {
     if (!lock) return fn()
@@ -24,47 +29,116 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
       done()
     }
   }
-  // 唯一限制：違反就丟錯（交易回滾）
-  function insertSlot(row, tx) {
-    if (slots.some((r) => r.quest === row.quest && r.slot === row.slot)) throw Error('duplicate key (quest, slot)')
-    if (slots.some((r) => r.quest === row.quest && r.uid === row.uid)) throw Error('duplicate key (quest, uid)')
-    slots.push(row)
-    tx.push(() => slots.splice(slots.indexOf(row), 1))
-  }
-  function insertRoll(row, tx) {
-    if (rolls.some((r) => r.uid === row.uid && r.quest === row.quest && r.day === row.day)) return false // on conflict do nothing
-    rolls.push(row)
-    tx.push(() => rolls.splice(rolls.indexOf(row), 1))
-    return true
-  }
+  const free = (s) => Object.assign(s, { status: 'free', uid: null, name: null, until: 0 })
   async function hiddenTry(uid, quest, name, { anonymous = false } = {}) {
-    if (!uid || anonymous) return { result: 'auth' }
+    if (!uid || anonymous) return { result: 'need_google' }
     const rule = RULE[quest]
     if (!rule) return { result: 'bad' }
-    const [cap, rate] = rule
-    const day = dayOf(now())
-    const tx = []
+    const rate = rule[1],
+      day = dayOf(now()),
+      undo = []
     try {
       return await withLock('hidden:' + quest, async () => {
         await tick()
-        if (slots.some((r) => r.quest === quest && r.uid === uid)) return { result: 'owned' }
+        const mine = slots.find((s) => s.quest === quest && s.uid === uid)
+        if (mine) {
+          if (mine.status === 'done') return { result: 'owned', slot: mine.slot }
+          if (mine.until > now()) return { result: 'held', slot: mine.slot }
+          free(mine)
+        }
         await tick()
-        const taken = slots.filter((r) => r.quest === quest).length
-        if (taken >= cap) return { result: 'full', names: slots.filter((r) => r.quest === quest).sort((a, b) => a.slot - b.slot).map((r) => r.name) }
+        const r = rolls.find((x) => x.uid === uid && x.quest === quest && x.day === day)
+        if (r) return { result: r.result, again: true, slot: r.slot }
+        if (quest === 'letter') {
+          const t = letters.get(uid)
+          if (!t || now() < t + 23 * 3600e3 || now() > t + 25 * 3600e3) return { result: 'not_ready' }
+        }
         await tick()
-        if (!insertRoll({ uid, quest, day, won: false }, tx)) return { result: 'rolled' }
+        for (const s of slots) if (s.quest === quest && s.status === 'held' && s.until <= now()) free(s)
+        const spot = slots.find((s) => s.quest === quest && s.status === 'free')
+        if (!spot) return { result: 'full', names: slots.filter((s) => s.quest === quest && s.status === 'done').map((s) => s.name) }
         await tick()
-        if (rand() >= rate) return { result: 'lose' }
+        if (quest === 'letter') letters.delete(uid)
+        if (rand() >= rate) {
+          rolls.push({ uid, quest, day, result: 'lose' })
+          return { result: 'lose' }
+        }
         await tick()
-        insertSlot({ quest, slot: taken + 1, uid, name }, tx)
-        rolls.find((r) => r.uid === uid && r.quest === quest && r.day === day).won = true
-        return { result: 'win', slot: taken + 1 }
+        // 唯一限制：同一位置只能由空位改成保留；同一帳號同一任務只能一個位置
+        if (spot.status !== 'free') throw Error('slot taken')
+        if (slots.some((s) => s.quest === quest && s.uid === uid)) throw Error('duplicate key (quest, uid)')
+        const old = { ...spot }
+        Object.assign(spot, { status: 'held', uid, name, until: now() + H48 })
+        undo.push(() => Object.assign(spot, old))
+        const row = { uid, quest, day, result: 'win', slot: spot.slot }
+        if (rolls.some((x) => x.uid === uid && x.quest === quest && x.day === day)) throw Error('duplicate key (uid, quest, day)')
+        rolls.push(row)
+        undo.push(() => rolls.splice(rolls.indexOf(row), 1))
+        return { result: 'win', slot: spot.slot }
       })
     } catch (e) {
-      // 交易回滾：這次寫入的都撤掉
-      for (const undo of tx.reverse()) undo()
+      for (const f of undo.reverse()) f()
       return { result: 'error', error: e.message }
     }
   }
-  return { hiddenTry, slots, rolls }
+  async function finish(uid, quest) {
+    return withLock('hidden:' + quest, async () => {
+      const s = slots.find((x) => x.quest === quest && x.uid === uid)
+      if (!s || (s.status === 'held' && s.until <= now())) return { result: 'expired' }
+      if (s.status === 'held') Object.assign(s, { status: 'done', until: 0 })
+      let rw = rewards.find((x) => x.quest === quest && x.slot === s.slot)
+      if (!rw) rewards.push((rw = { quest, slot: s.slot, uid, parts: {} }))
+      return { result: 'done', slot: s.slot, parts: { ...rw.parts } }
+    })
+  }
+  function ack(uid, quest, part) {
+    const rw = rewards.find((x) => x.quest === quest && x.uid === uid)
+    if (!rw) return { result: 'none' }
+    rw.parts[part] = true
+    return { result: 'ok' }
+  }
+  function post(uid) {
+    letters.set(uid, now())
+    return { result: 'posted' }
+  }
+  return { hiddenTry, finish, ack, post, slots, rolls, rewards }
+}
+
+// hidden_weather_kind() 的 JS 鏡像：照 SQL 的寫法（bigint 取餘數、12 個亂數、逐項相減）重寫一次，
+// 測試拿來跟 weather.mjs 的 segmentAt 比對，確認移植的順序與邊界跟遊戲一致。
+const U32 = 4294967296n
+const mul = (a, b) => (a * b) % U32
+export function sqlWeatherKind(ms) {
+  const idx = BigInt(Math.floor(ms / 3600000))
+  let s = (((idx * 2654435761n + 32273n) % U32) + U32) % U32
+  if (s === 0n) s = 1n
+  const r = []
+  for (let k = 0; k < 12; k++) {
+    s = (mul(s ^ (s >> 15n), 739982445n) + 695872825n) % U32
+    s = s ^ (s >> 13n)
+    s = mul(s, 1540483477n)
+    r.push(Number((s ^ (s >> 16n)) % U32) / 4294967296)
+  }
+  const w = r.slice(0, 4),
+    sm = w[0] + w[1] + w[2] + w[3]
+  const len = w.map((v) => 10 + (20 * v) / sm)
+  for (let p = 0; p < 4; p++)
+    for (let i = 0; i < 4; i++)
+      if (len[i] > 20) {
+        const extra = len[i] - 20
+        len[i] = 20
+        let j = 0
+        for (let k = 1; k < 4; k++) if (len[k] < len[j]) j = k
+        len[j] += extra
+      }
+  let t = Number(idx) * 3600000.0,
+    kind = 'clear'
+  for (let i = 0; i < 4; i++) {
+    let u = r[4 + 2 * i] - 0.7
+    kind = u < 0 ? 'clear' : (u -= 0.1) < 0 ? 'cloudy' : (u -= 0.1) < 0 ? 'mist' : (u -= 0.1) < 0 ? 'rain' : 'clear'
+    const end = i === 3 ? (Number(idx) + 1) * 3600000.0 : t + len[i] * 60000
+    if (ms < end) return kind
+    t += len[i] * 60000
+  }
+  return kind
 }
