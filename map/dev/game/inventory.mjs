@@ -6,7 +6,7 @@ import { ITEMS, POTION, MEAT, clamp } from '../../../js/core.js'
 import * as Ars from '../../../js/arsenal.js'
 import { ORIGINAL, SWORDS, ALL_SWORDS, swordStyle, MELT_MIN, MELT_MAX } from './sword_styles.mjs'
 import { DR_CAP } from '../../../js/data06.js'
-import { ledgerHas, ledgerAdd, ledgerDrop } from './ledger.mjs'
+import { ledgerHas, ledgerPrep, ledgerConfirm, ledgerDrop, ledgerFix } from './ledger.mjs'
 
 export const KEY = 'rc_inv'
 export const WP = 0 // 原劍：本體 WEAPONS[0]（單手劍；新地圖沒有盾，顯示名用「單手劍」）。青鋼、赤銅各占武器架一格（sword_styles.mjs wp）
@@ -122,6 +122,8 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
       if (d.inv && typeof d.inv === 'object') for (const id in d.inv) if (ITEMS[id]) { const n = Math.max(0, num(d.inv[id], 0) | 0); if (n) P.inv[id] = Math.min(n, (ITEMS[id].max) || 9999) }
       P.lastDeath = Math.max(0, num(d.ld, 0))
       P.rcpt = Array.isArray(d.rcpt) ? d.rcpt.filter((r) => typeof r === 'string').slice(-20) : []
+      // 帳本「準備中」但背包存檔已有收據（中斷在背包寫入與帳本確認之間）→ 改成已確認
+      if (ledger) ledgerFix(store, ledger, 'inv', P.rcpt)
       const b = d.bag
       P.bag = b && typeof b === 'object' && num(b.until, 0) > now() ? { x: num(b.x, 0), y: num(b.y, 0), gold: Math.max(0, num(b.gold, 0) | 0), until: b.until } : null
     }
@@ -158,9 +160,11 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
     count: (id) => P.inv[id] || 0,
     // 12-21 委託交件（Astra 複審 #318）：扣料＋發獎合成「一次」存檔，存檔成功才算數，失敗就把金幣與道具還原。
     // receipt＝收據編號：已經入帳過的收據直接回 { ok, already }（重開補領不會重複發）。其他呼叫者照舊用原本的 save()。
-    // P1 二：收據另外記在獨立帳本 ledger（rc_ledger_<角色>，正式站舊版不碰）；入帳過了沒＝背包存檔收據 ∪ 帳本。
-    //   順序：帳本先記收據（讀回確認）→ 背包存檔（扣料＋發獎＋收據）→ 背包存檔失敗就拿掉帳本那張。中斷只會少發、不會多發。
+    // P1 二：收據另外記在獨立帳本 ledger（rc_ledger_<角色>，正式站舊版不碰），每張分「準備中」與「已確認」（見 ledger.mjs）。
+    //   入帳過了沒＝背包存檔收據 ∪ 帳本「已確認」；只有「準備中」＝沒發過。
+    //   順序：帳本記準備中 → 背包存檔（扣料＋發獎＋收據，讀回確認）→ 帳本改已確認；任何一步失敗整筆還原成沒發。
     trade({ remove = [], gold = 0, items = [], receipt = '' } = {}) {
+      if (receipt && ledger) ledgerFix(store, ledger, 'inv', P.rcpt)
       if (receipt && (P.rcpt.includes(receipt) || ledgerHas(store, ledger, 'inv', receipt))) return { ok: true, already: true, got: [] }
       if (!store) return { ok: false, why: 'store' }
       for (const [id, n] of remove) if ((P.inv[id] || 0) < n) return { ok: false, why: 'short' }
@@ -183,7 +187,7 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
       }
       P.gold += Math.max(0, gold | 0)
       if (receipt) P.rcpt = [...P.rcpt, receipt].slice(-20)
-      if (receipt && ledger && !ledgerAdd(store, ledger, 'inv', receipt)) {
+      if (receipt && ledger && !ledgerPrep(store, ledger, 'inv', receipt)) {
         undo()
         return { ok: false, why: 'save' }
       }
@@ -193,6 +197,15 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
       } catch (e) {
         undo()
         if (receipt && ledger) ledgerDrop(store, ledger, 'inv', receipt)
+        return { ok: false, why: 'save' }
+      }
+      if (receipt && ledger && !ledgerConfirm(store, ledger, 'inv', receipt)) {
+        // 帳本改不成已確認：背包存檔還原成發獎前、拿掉準備中（整筆當沒發，之後補發）
+        undo()
+        try {
+          store.setItem(key, payload())
+        } catch (e) {}
+        ledgerDrop(store, ledger, 'inv', receipt)
         return { ok: false, why: 'save' }
       }
       applyGear()
