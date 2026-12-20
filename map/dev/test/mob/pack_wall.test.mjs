@@ -58,3 +58,38 @@ test('單機追擊不可原地轉入同伴，旁邊清空後可轉',()=>{
  turn(a,Math.PI/4)
  assert.equal(a.head,Math.PI/4)
 })
+
+test('骨架變長後斜退遇阻，利用剩餘路程沿障礙退出玩家膠囊',()=>{
+ const code=[
+  section('function capGap(', 'function separateLocalHero('),
+  section('function heroGapAt(', 'function mobBlockHero('),
+  section('function mobSweep(', 'function mobUnstick('),
+  section('const PUSHA=', 'function leapTouch('),
+  '({heroPushOut,heroGapAt})'
+ ].join('\n')
+ for(const sealed of [false,true]){
+  const m={X:.5,Y:0,head:0,cb:{capW:.6,capB:.6,capF:1.1}}
+  const api=runInNewContext(code,{
+   P:{X:0,Y:0},HERO_R:.36,CL:(x,l,h)=>Math.min(h,Math.max(l,x)),
+   capOn:()=>true,gridH:()=>0,slopeAt:()=>0,waterAt:()=>0,
+   mobFree:(x,y)=>y>.01&&y<.25&&(!sealed||x<.84)
+  })
+  api.heroPushOut(m,1,0,api.heroGapAt(m,0,0))
+  assert.ok(m.Y>.01&&m.Y<.25&&Math.hypot(m.X-.5,m.Y)<=.6)
+  if(sealed)assert.ok(m.X>.5&&m.X<.84)
+  else assert.ok(api.heroGapAt(m,0,0)>=0)
+ }
+})
+
+test('分離時斜向擦過圓端，最後一步不得把生物推入主角',()=>{
+ const code=section('function capGap(', 'function separateLocalHero(')+
+  section('function mobSweep(', 'function mobUnstick(')+';({mobSweep,capGap})'
+ const {mobSweep,capGap}=runInNewContext(code,{
+  P:{X:0,Y:0},HERO_R:.36,CL:(x,l,h)=>Math.min(h,Math.max(l,x)),
+  capOn:()=>true,gridH:()=>0,slopeAt:()=>0,waterAt:()=>0,mobFree:()=>true
+ })
+ const m={X:1,Y:0,head:0,cb:{capW:.6,capF:0,capB:0}}
+ assert.ok(mobSweep(m,.9,.2,undefined,true)>0)
+ const gap=capGap(m,m.X,m.Y)
+ assert.ok(gap>=0&&gap<.0001)
+})

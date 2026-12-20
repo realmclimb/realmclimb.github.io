@@ -1288,8 +1288,20 @@ function separateLocalHero(m){
  const step=Math.min(.6,over+.02),ux=d>1e-3?qx/d:fy,uy=d>1e-3?qy/d:-fx;
  tryMoveSwept(P.X+ux*step,P.Y+uy*step)
 }
-function mobSweep(m,nx,ny,h){if(m.net?.follow)return 0;const dx=nx-m.X,dy=ny-m.Y,d=Math.hypot(dx,dy);if(d<1e-4)return 0;const n=Math.max(1,Math.ceil(d/.25)),sx=dx/n,sy=dy/n;let w=0;const cap=capOn(m);let g0=cap?capGap(m,m.X,m.Y):9;if(m.cb)m.cb.capBlk=false;
- for(let i=0;i<n;i++){const x=m.X+sx,y=m.Y+sy;if(cap){const g=capGap(m,x,y);if(g<0&&g<g0){if(g0>0){const t=g0/(g0-g),x2=m.X+sx*t,y2=m.Y+sy*t;if(slopeAt(x2,y2)<=.8&&waterAt(x2,y2)-gridH(x2,y2)<=.6&&mobFree(x2,y2,m,h)){w+=d/n*t;m.X=x2;m.Y=y2}}m.cb.capBlk=true;break}g0=g}   /* 12-15 Codex #47：擋下時走到剛好碰到，並記下「被主角身體擋住」給命中判定 */if(slopeAt(x,y)>.8||waterAt(x,y)-gridH(x,y)>.6||!mobFree(x,y,m,h))break;m.X=x;m.Y=y;w+=d/n}return w}
+function mobSweep(m,nx,ny,h,separating=false){if(m.net?.follow)return 0;const dx=nx-m.X,dy=ny-m.Y,d=Math.hypot(dx,dy);if(d<1e-4)return 0;const n=Math.max(1,Math.ceil(d/.25)),sx=dx/n,sy=dy/n;let w=0;const cap=capOn(m);let g0=cap?capGap(m,m.X,m.Y):9;if(m.cb)m.cb.capBlk=false;
+ for(let i=0;i<n;i++){const x=m.X+sx,y=m.Y+sy;if(cap){const g=capGap(m,x,y);if(g<0&&g<g0){if(g0>0){
+  let t=g0/(g0-g)
+  // 分開同伴時，線性內插落在膠囊圓端內側就往回找，避免把怪推進玩家。
+  if(separating&&capGap(m,m.X+sx*t,m.Y+sy*t)<0){
+   let lo=0,hi=t
+   for(let j=0;j<12;j++){
+    const mid=(lo+hi)*.5
+    if(capGap(m,m.X+sx*mid,m.Y+sy*mid)<0)hi=mid
+    else lo=mid
+   }
+   t=lo
+  }
+  const x2=m.X+sx*t,y2=m.Y+sy*t;if(slopeAt(x2,y2)<=.8&&waterAt(x2,y2)-gridH(x2,y2)<=.6&&mobFree(x2,y2,m,h)){w+=d/n*t;m.X=x2;m.Y=y2}}m.cb.capBlk=true;break}g0=g}   /* 12-15 Codex #47：擋下時走到剛好碰到，並記下「被主角身體擋住」給命中判定 */if(slopeAt(x,y)>.8||waterAt(x,y)-gridH(x,y)>.6||!mobFree(x,y,m,h))break;m.X=x;m.Y=y;w+=d/n}return w}
 // 12-14 野獸卡在障礙物裡（出生點、重生、被推進去）：由近到遠（0.5～15 m）16 個方向找最近的空地挪過去（Codex 審查 #4：大建築裡 2 m 不夠）。這是補救，不是防穿牆：防穿牆靠 mobSweep
 function mobUnstick(m,dry=false,spawn=false){
  if(m.net?.follow)return
@@ -2228,7 +2240,22 @@ function bodyFix(m){const c=m.cb;if(!c||c.st==='dead'||!c.capW||m.hide||!m.g.vis
 const PUSHA=[0,.6,-.6,1.2,-1.2,1.8,-1.8];
 function heroPushOut(m,ux,uy,g){const x0=m.X,y0=m.Y,L=Math.min(-g+.02,.6);
  for(const a of PUSHA){const c=Math.cos(a),s=Math.sin(a),vx=ux*c-uy*s,vy=ux*s+uy*c,k=L/Math.max(.35,c);
-  mobSweep(m,x0+vx*k,y0+vy*k);if(heroGapAt(m,P.X,P.Y)>g+.01)return;m.X=x0;m.Y=y0}}
+  const moved=mobSweep(m,x0+vx*k,y0+vy*k),gap=heroGapAt(m,P.X,P.Y)
+  if(gap>g+.01){
+   // 跑動時骨架重新量測可能使膠囊突然變長。斜退被同伴截斷後，利用原本剩餘的退讓距離再試一次。
+   const left=Math.min(k,.6)-moved
+   if(gap<-.02&&left>.01){
+    const x=m.X,y=m.Y,blk=m.cb.capBlk
+    for(const b of PUSHA){
+     const u=Math.cos(b),v=Math.sin(b),d=Math.min(left,(-gap+.02)/Math.max(.35,u))
+     mobSweep(m,x+(ux*u-uy*v)*d,y+(ux*v+uy*u)*d)
+     if(heroGapAt(m,P.X,P.Y)>=0)return
+     m.X=x;m.Y=y;m.cb.capBlk=blk
+    }
+   }
+   return
+  }
+  m.X=x0;m.Y=y0}}
 /* 3 飛撲在空中撞上主角身體（主角在蓄力後才迎上去，落點是蓄力時算的）：原本騰空時不檢查，狼會從主角身體中間穿過去落在背後。
    改成退回到「剛好碰到」的位置（上一格與這格之間二分 8 次），就地結束水平位移（跟撞到牆、NPC 一樣設 lstop），之後照原本的落地流程。
    閃避中不擋（翻滾可以從撲擊底下鑽過去）。落地命中仍照原本的 M.r 判定，不改數值。 */
@@ -2249,7 +2276,7 @@ function sepSlide(m,o,nx,ny,left){
   const angle=(i%2?1:-1)*Math.ceil(i/2)*Math.PI/6,u=Math.cos(angle)*k,v=Math.sin(angle)*k
   const x=m.X+nx*u-ny*v,y=m.Y+ny*u+nx*v
   if(bodyGap(m,x,y,m.head,o)<=gap)continue
-  if(mobSweep(m,x,y)>0)return
+  if(mobSweep(m,x,y,undefined,true)>0)return
  }
 }
 function mobSep(){
@@ -2265,7 +2292,7 @@ function mobSep(){
   if((a.X-b.X)**2+(a.Y-b.Y)**2>reach*reach)continue;
   const g=bodyGap(a,a.X,a.Y,a.head,b);if(g>=0)continue;   /* 12-15 body-col：兩隻身體膠囊最近點的方向推開（原本圓心距離，狼頭會埋進另一隻身側） */
   let nx=SEGP.px-SEGP.qx,ny=SEGP.py-SEGP.qy,l=Math.hypot(nx,ny);if(l<1e-3){nx=a.X-b.X;ny=a.Y-b.Y;l=Math.hypot(nx,ny);if(l<1e-3){nx=Math.sin(i*2.4);ny=Math.cos(i*2.4);l=1}}nx/=l;ny/=l;const k=Math.min(-g*.5+.01,.3);
-  const da=mobSweep(a,a.X+nx*k,a.Y+ny*k),db=mobSweep(b,b.X-nx*k,b.Y-ny*k)
+  const da=mobSweep(a,a.X+nx*k,a.Y+ny*k,undefined,true),db=mobSweep(b,b.X-nx*k,b.Y-ny*k,undefined,true)
   if(da+db<-g-.001){
    sepSlide(a,b,nx,ny,.3-da)
    sepSlide(b,a,-nx,-ny,.3-db)
