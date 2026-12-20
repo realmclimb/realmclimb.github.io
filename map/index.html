@@ -8493,7 +8493,16 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
    CLOUDB?.requestPanorama?.()
   }
   Promise.allSettled([mail||bridgeModels(),dockModels(),pileModels(),...Object.keys(SWDEF).map(swLoad),
-   scenery().then(()=>{entryModels=null;window.__dbg.sceneryReady=true}),
+   scenery().then(()=>{
+    entryModels=null;window.__dbg.sceneryReady=true
+    if(new URLSearchParams(location.search).has('cliffdev')){
+     const a=RIV[0].P[2],b=RIV[0].P[3]
+     import('./dev/render/cliff.mjs').then(m=>{
+      window.__dbg.cliffs=m.preview(THREE,scene,camera,{cliffY,gridH,solidAt,ropes:ROPES,bridges:BRSEG,
+       falls:[[a[0],a[1],b[0],b[1],Math.max(a[3],b[3])/2+3]]})
+     }).catch(e=>console.warn('惠斯崖預覽載入失敗',e.message))
+    }
+   }),
    loadNPCs(NPCS.filter(n=>!routeNPC(n))).then(()=>console.log('npc ok',NPCMIX.length)),
    loadCreatures().then(()=>{window.__dbg.creaturesReady=true;lynxSync()})
   ])
