@@ -96,7 +96,11 @@ test('渡船：放滿三次、低潮站上石台才擲；沒中隔天要再放�
   const h2 = make()
   assert.equal(h2.status('ferry'), 'done')
   assert.ok(h2.settle('title', 'ferry'))
-  assert.deepEqual(make().pending().map((p) => p.id), ['ferry_hat'])
+  // 第二輪起：重整後要等伺服器再確認一次「目前角色」的領獎資格才發
+  const h3 = make()
+  assert.deepEqual([h3.pending(), h3.held()], [[], 1])
+  h3.sync({ result: 'ok', slots: [{ quest: 'ferry', slot: 1, status: 'done', res_id: 'r', cid: 'c1', parts: { title: true } }], rewards: [{ quest: 'ferry', slot: 1, cid: 'c1', parts: { title: true } }] }, 'c1')
+  assert.deepEqual(h3.pending().map((p) => p.id), ['ferry_hat'])
 })
 
 test('渡船委託路：〈克雷渡的空魚簍〉交到第 3 次起每次交件擲一次（每天一次）', () => {

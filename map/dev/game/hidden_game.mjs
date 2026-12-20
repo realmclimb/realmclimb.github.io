@@ -3,7 +3,7 @@
 // 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
-import { createRoller, createStepSender, missingBackend, sendAcks } from './hidden_server.mjs'
+import { createRoller, createStepSender, missingBackend, sendAcks, basketForBounty, watchBoard, createStatusPoller } from './hidden_server.mjs'
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
@@ -208,19 +208,24 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     avail = v
     refresh()
   }
+  // 回 'on'／'off'／'error'（給輪詢器排下一次）
   async function syncStatus() {
-    if (demo) return
+    if (demo) return 'on'
     const st = await roller.status()
-    if (missingBackend(st)) return setAvail('off')
-    if (st?.result === 'need_google') return setAvail('on') // 功能在，只是這個帳號不能參加
-    if (st?.result !== 'ok') return // 連不上：維持原狀，之後再問
+    if (missingBackend(st)) return setAvail('off'), 'off'
+    // 功能在，只是這個帳號（訪客、沒綁 Google）不能參加：可以看線索，但不准領獎（沒有伺服器確認，待發一律不發）
+    if (st?.result === 'need_google') return setAvail('on'), 'on'
+    if (st?.result !== 'ok') return 'error' // 暫時連不上：輪詢器退避後再問
     setAvail('on')
+    // 伺服器確認目前角色的領獎資格之後才發（H.sync 記下確認過的任務；舊存檔的待發在這之前不發）
     H.sync(st, ctx.cid)
     flush()
     refresh()
+    return 'on'
   }
-  syncStatus()
-  const statusTimer = demo ? 0 : setInterval(() => avail === 'unknown' && syncStatus(), 60000)
+  // 第二輪 P2：暫時連不上 5、15、30、60 秒退避；確定缺表每 5 分鐘再問，建表後不用重整就恢復
+  const poller = demo ? null : createStatusPoller({ check: syncStatus })
+  poller?.run()
 
   // ---------- 畫面：夜色、淡出、示範標示 ----------
   const css = document.createElement('style')
@@ -303,7 +308,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       keep = new Set()
     const pts = H.points()
     // 隱藏任務停用時，第二幕委託〈克雷渡的空魚簍〉的交件點還是要能互動（委託板把這個點交給隱藏任務接）
-    if (!H.enabled() && board.card('b16')?.state === 'active') pts.push({ ...T.ferry_basket, target: 'ferry_basket', kind: 'basket', quest: 'ferry' })
+    if (basketForBounty(H, board)) pts.push({ ...T.ferry_basket, target: 'ferry_basket', kind: 'basket', quest: 'ferry' })
     for (const p of pts) {
       const verb = p.kind === 'basket' ? '查看' : p.kind === 'lamp' ? '打燈號' : p.kind === 'mailbox' ? '查看' : p.target === 'ferry_old' || p.target === 'ferry_man' ? '對話' : '調查'
       want.set('hid:' + p.target, [p.x, p.y, verb + '（' + p.name + '）', p.radius ?? 2.6])
@@ -574,7 +579,10 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   }
   raf = requestAnimationFrame(frame)
   refresh()
-  flush()
+  // 第二輪 P1-1：正常模式不在初始化時發獎（等伺服器確認目前角色的領獎資格）；示範模式不連伺服器，直接發
+  if (demo) flush()
+  // 第二輪 P1-2：委託板接件、放棄、交件時重算互動點（停用時才接 b16，魚簍也要馬上出現）
+  const unwatch = watchBoard(board, () => refresh())
 
   // ---------- 示範模式工具（拍片用；正式站沒有） ----------
   const tools = {
@@ -642,7 +650,8 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       clearInterval(tick)
       clearInterval(flushTimer)
       clearInterval(clockTimer)
-      clearInterval(statusTimer)
+      poller?.stop()
+      unwatch?.()
       cancelAnimationFrame(raf)
       removeEventListener('rc:interact', onInteract)
       for (const id of inter.keys()) ctx.removeInteract(id)

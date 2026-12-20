@@ -105,6 +105,10 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   const open = (id) => demo || !Q[id].unlock?.main || mainDone(Q[id].unlock.main)
   // P1-4：伺服器沒有隱藏任務（沒建表、沒部署函式）或還沒確認可用：互動點、線索、資源消耗、擲骰一律停用（示範模式不受影響）
   const on = () => demo || !!enabled()
+  // 第二輪 P1-1：這次開遊戲以來，伺服器確認過「目前角色」有領獎資格的任務（hidden_status 的權威清單、或 hidden_finish 回 done）。
+  // 正常模式只發這些任務的待發獎勵；舊存檔留下的待發紀錄在伺服器確認前一律不發。示範模式不連伺服器，全部可發。
+  const confirmed = new Set()
+  const mayGrant = (quest) => demo || !quest || confirmed.has(quest)
   const today = () => dayKey(now())
   const lines = (id, who) => Q[id].clues?.[who] ?? null
 
@@ -268,6 +272,8 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
         if (!s.pending.some((p) => p.kind === kind && p.id === rid)) s.pending.push({ kind, id: rid, quest: id })
       }
       s.acks = s.acks.filter((a) => a.quest !== id || !parts[a.kind])
+      // 伺服器已確認領取的項目：舊的待發紀錄一併清掉（不再發）
+      s.pending = s.pending.filter((p) => p.quest !== id || !parts[p.kind])
     })
   }
   // P1-2：前端恢復只信伺服器的已確認紀錄——本機說完成、伺服器沒有這個角色的完成紀錄：撤回完成與還沒發的獎勵
@@ -304,7 +310,8 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       if (sl?.status === 'held' && !sl.expired) {
         if (resumeHeld(id, sl.progress?.step ?? 0, true)) did.resumed.push(id)
       } else if (sl?.status === 'done' && reward[id]) {
-        if (s.done[id] === undefined || !s.ok[id] || s.pending.length || s.acks.length) markDone(id, reward[id].parts || {})
+        markDone(id, reward[id].parts || {})
+        confirmed.add(id)
         did.done.push(id)
       } else {
         if (expire(id)) did.expired.push(id)
@@ -317,6 +324,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   // 伺服器確認完成（hidden_finish 回 done）才發獎
   function finished(id, ok) {
     if (ok) {
+      confirmed.add(id)
       commit(() => (s.ok[id] = true))
       emit('change')
       return true
@@ -528,7 +536,9 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     get dialog() {
       return dialog
     },
-    pending: () => s.pending.filter((p) => !p.quest || s.ok[p.quest]).map((p) => ({ ...p })),
+    pending: () => s.pending.filter((p) => (!p.quest || s.ok[p.quest]) && mayGrant(p.quest)).map((p) => ({ ...p })),
+    // 尚未經伺服器確認、暫時不發的待發項目數（除錯、測試用）
+    held: () => s.pending.filter((p) => !mayGrant(p.quest)).length,
     unconfirmed: () => Object.keys(s.done).filter((id) => !s.ok[id]),
     posted,
     res: (id) => s.res[id] || null,

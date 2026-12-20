@@ -66,11 +66,11 @@ test('P1-2：本機說已完成（已確認）、伺服器沒有這個角色的�
   const C = engine('C')
   C.markDone('letter', {}) // 本機自己標的完成（例如竄改或舊資料）
   assert.equal(C.status('letter'), 'done')
-  assert.equal(C.pending().length, 3)
+  assert.equal(C.held(), 3) // 第二輪起：伺服器確認前不發，先壓著
   const did = C.sync(db.status('u9'), 'C')
   assert.deepEqual(did.revoked, ['letter'])
   assert.notEqual(C.status('letter'), 'done')
-  assert.deepEqual(C.pending(), [])
+  assert.deepEqual([C.pending(), C.held()], [[], 0])
 })
 
 test('P1-2：伺服器的權威持有清單有這個角色的完成 → 照它恢復，已記號的獎勵不再發', async () => {
@@ -171,4 +171,86 @@ test('P2-2：換了保留編號，舊發送器那一輪回來後立刻停，不�
   assert.equal((await a).result, 'stale')
   assert.equal((await b).result, 'ok')
   assert.deepEqual(sent.filter((x) => x.startsWith('old')), ['old:2'], '舊編號只送了那一次')
+})
+
+// ========== Astra 第二輪（b97984c）==========
+import { basketForBounty, watchBoard, createStatusPoller } from './hidden_server.mjs'
+import { createBountyBoard } from './bounty_board.mjs'
+
+// eb4c1fc 留下的舊存檔：A 角色本機標了郵筒完成（已確認）、3 件待發（其實名額是同帳號 B 角色的）
+function oldSave() {
+  const storage = mem()
+  const H0 = engine('A', { storage })
+  H0.markDone('letter', {})
+  assert.equal(H0.pending().length, 0, '新版：舊待發在伺服器確認前就已經看不到')
+  return storage
+}
+
+test('第二輪 P1-1：舊存檔留下的待發獎勵，在伺服器確認「目前角色」的領獎資格前一律不發；伺服器說獎勵屬於 B → A 撤回，一件都沒發', async () => {
+  const storage = oldSave()
+  const A = engine('A', { storage })
+  assert.equal(A.status('letter'), 'done')
+  assert.deepEqual(A.pending(), [], '伺服器還沒回應：不發')
+  assert.equal(A.held(), 3)
+  // 缺表（停用）或訪客（need_google）時也一樣：沒有伺服器確認，不發
+  assert.deepEqual(engine('A', { storage, enabled: () => false }).pending(), [])
+  const db = createDb({ rand: () => 0 })
+  const { f } = await complete(db, 'u1', 'ferry', 'B') // 用渡船代表「同帳號 B 角色完成」；郵筒換成 B 的紀錄
+  assert.equal(f.result, 'done')
+  const st = db.status('u1')
+  st.slots = st.slots.map((x) => ({ ...x, quest: 'letter' }))
+  st.rewards = st.rewards.map((x) => ({ ...x, quest: 'letter' }))
+  A.sync(st, 'A')
+  assert.notEqual(A.status('letter'), 'done')
+  assert.deepEqual([A.pending(), A.held(), A.acks()], [[], 0, []])
+})
+
+test('第二輪 P1-1：伺服器確認目前角色、而且已經全部領過 → 舊待發清掉，不再發稱號和外觀；只確認一部分 → 只發剩下的', () => {
+  const st = (parts) => ({ result: 'ok', slots: [{ quest: 'letter', slot: 1, status: 'done', res_id: 'r1', cid: 'A', progress: { step: 4 }, parts }], rewards: [{ quest: 'letter', slot: 1, cid: 'A', parts }] })
+  const A = engine('A', { storage: oldSave() })
+  A.sync(st({ title: true, cosmetic: true, item: true }), 'A')
+  assert.equal(A.status('letter'), 'done')
+  assert.deepEqual([A.pending(), A.held()], [[], 0])
+  const B = engine('A', { storage: oldSave() })
+  B.sync(st({ title: true }), 'A')
+  assert.deepEqual(B.pending().map((p) => p.kind).sort(), ['cosmetic', 'item'])
+})
+
+test('第二輪 P1-2：隱藏任務停用（缺表）後才接 b16 → 委託板事件觸發重算，魚簍互動點出現；放棄後消失、再接又出現、交件後移除', () => {
+  const bdata = JSON.parse(readFileSync(new URL('./bounty_board.json', import.meta.url)))
+  const act2 = JSON.parse(readFileSync(new URL('./bounty_act2.json', import.meta.url)))
+  const board = createBountyBoard({ ...bdata, cards: { ...bdata.cards, ...act2.cards } }, { key: 'k', storage: mem(), seed: 3, level: () => 7, mainDone: () => true, pay: () => ({ ok: true }), payXp: () => ({ ok: true }) })
+  const H = engine('A', { enabled: () => false })
+  let shown = basketForBounty(H, board),
+    calls = 0
+  watchBoard(board, () => (calls++, (shown = basketForBounty(H, board))))
+  assert.equal(shown, false, '還沒接：沒有魚簍')
+  assert.ok(board.accept('b16'))
+  assert.equal(shown, true, '登入後（停用中）接件：魚簍互動點出現')
+  assert.ok(board.abandon('b16'))
+  assert.equal(shown, false, '放棄：消失')
+  assert.ok(board.accept('b16'))
+  assert.equal(shown, true, '再接：又出現')
+  assert.ok(board.reach('b16', 'basket1'))
+  assert.ok(board.claim('b16'))
+  assert.equal(shown, false, '交件後移除')
+  assert.ok(calls >= 5)
+  // 隱藏任務啟用時魚簍由隱藏任務自己的互動點負責，不重複登記
+  assert.equal(basketForBounty(engine('B', { enabled: () => true }), board), false)
+})
+
+test('第二輪 P2：暫時連不上 5、15、30、60 秒退避；確定缺表每 5 分鐘再問；建表後不用重整就恢復（之後不再輪詢）', async () => {
+  const seq = ['error', 'error', 'error', 'error', 'error', 'off', 'off', 'on']
+  const states = []
+  let pending = null
+  const P = createStatusPoller({ check: async () => seq.shift(), timer: (f) => (pending = f), clear: () => {}, onState: (s) => states.push(s) })
+  await P.run()
+  while (pending) {
+    const f = pending
+    pending = null
+    await f()
+  }
+  assert.deepEqual(P.delays, [5, 15, 30, 60, 60, 300, 300])
+  assert.deepEqual(states, ['off', 'on'])
+  assert.equal(P.state, 'on')
 })

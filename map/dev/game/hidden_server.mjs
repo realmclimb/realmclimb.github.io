@@ -124,3 +124,53 @@ export async function sendAcks(H, roller) {
   }
   return sent
 }
+
+// 第二輪 P1-2：委託〈克雷渡的空魚簍〉（b16）的魚簍交件點由隱藏任務登記（委託板略過有 hook 的點）。
+// 隱藏任務停用時，魚簍互動點只為這張委託存在：b16 進行中才登記。
+export const basketForBounty = (H, board) => !H.enabled() && board.card('b16')?.state === 'active'
+// 委託板接件、放棄、可交件、交件都要重算互動點（停用時才接 b16 也能馬上出現魚簍）
+export const BOARD_EVENTS = ['accepted', 'abandoned', 'ready', 'reward']
+export function watchBoard(board, refresh) {
+  return board.subscribe((e) => {
+    if (BOARD_EVENTS.includes(e.type)) refresh(e)
+  })
+}
+
+// 第二輪 P2：伺服器狀態輪詢。暫時連不上：5、15、30、60 秒退避（之後每 60 秒）；確定缺表（off）：每 5 分鐘再問一次；
+// 已確認可用（on）：不再輪詢。建表後不用重整，下一輪問到就恢復。
+export const RETRY_S = [5, 15, 30, 60]
+export const OFF_S = 300
+export function createStatusPoller({ check, timer = (f, ms) => setTimeout(f, ms), clear = (h) => clearTimeout(h), onState = () => {} } = {}) {
+  let state = 'unknown',
+    fails = 0,
+    handle = null,
+    stopped = false
+  const delays = []
+  function schedule() {
+    if (stopped || state === 'on') return
+    const s = state === 'off' ? OFF_S : RETRY_S[Math.min(fails, RETRY_S.length) - 1] ?? RETRY_S[0]
+    delays.push(s)
+    handle = timer(run, s * 1000)
+  }
+  async function run() {
+    handle = null
+    if (stopped) return
+    const r = await check() // 回 'on'／'off'／'error'
+    if (r === 'on' || r === 'off') {
+      fails = 0
+      if (r !== state) onState((state = r))
+    } else fails++
+    schedule()
+  }
+  return {
+    run,
+    get state() {
+      return state
+    },
+    delays,
+    stop() {
+      stopped = true
+      if (handle) clear(handle)
+    },
+  }
+}
