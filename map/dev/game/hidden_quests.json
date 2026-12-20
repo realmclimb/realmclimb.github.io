@@ -1,0 +1,88 @@
+{
+  "version": 1,
+  "targets": {
+    "ferry_basket": { "name": "空魚簍", "x": 699, "y": 466, "radius": 2.6 },
+    "ferry_post": { "name": "舊碼頭木樁的刻字", "x": 698.4, "y": 469.4, "radius": 2.4 },
+    "ferry_old": { "name": "老船工", "x": 700.8, "y": 471.6, "radius": 2.6, "npc": "sid" },
+    "ferry_stone": { "name": "舊碼頭下的石台", "x": 680, "y": 458, "radius": 3 },
+    "ferry_man": { "name": "末班渡工", "x": 679.2, "y": 456.6, "radius": 2.8, "npc": "oren" },
+    "ferry_rope": { "name": "濕透的纜繩", "x": 681.6, "y": 459.6, "radius": 2.4 },
+    "ferry_lamp": { "name": "船頭燈", "x": 678.4, "y": 459.8, "radius": 2.4 },
+    "ferry_far": { "name": "對岸", "x": 712, "y": 458, "radius": 3 },
+    "eighth_lamp": { "name": "鐘樓下的潮燈", "x": 565, "y": 250.6, "radius": 2.6 },
+    "eighth_mark": { "name": "鐘樓下的刻痕", "x": 568.6, "y": 252.4, "radius": 2.4 },
+    "eighth_ladder": { "name": "垂下來的繩梯", "x": 561.4, "y": 252.6, "radius": 2.6 },
+    "eighth_eaves": { "name": "被燈光照亮的屋簷", "x": 609.6, "y": 206.2, "radius": 2.8 },
+    "letter_box": { "name": "落信郵筒", "x": 570.2, "y": 230, "radius": 2.6 },
+    "crane1": { "name": "郵管站後門", "x": 600.6, "y": 228.6, "radius": 2.6 },
+    "crane2": { "name": "伯恩溪石橋", "x": 540, "y": 156, "radius": 3 },
+    "crane3": { "name": "梅朵原巡守哨", "x": 263.5, "y": 328.5, "radius": 3 }
+  },
+  "quests": {
+    "ferry": {
+      "title": "最後一班渡船",
+      "tier": "rare",
+      "quota": 5,
+      "rate": 0.2,
+      "unlock": { "main": "07" },
+      "card": { "id": "b16", "from": 3 },
+      "reward": { "title": "ferry", "titleName": "末班同行者", "cosmetic": "ferry_hat", "cosmeticName": "舊渡工斗笠", "stats": "耐力 +3、力量 +3" },
+      "clues": {
+        "ferry_old": ["退潮的時候，舊碼頭底下會露出一塊石台。", "我阿公說，最後一班船開走以前，渡工會在魚簍裡放點吃的，給趕不上船的人。"],
+        "ferry_post": ["木樁上刻著一行歪歪扭扭的字：「魚簍空了三次。第四次，他就會來。」"]
+      },
+      "fail": "魚簍又空了。石台上有一排濕腳印，走到水邊就不見了。",
+      "trace": "石台上擺著一頂舊斗笠，旁邊的木板刻著同行者的名字：",
+      "steps": [
+        { "target": "ferry_man", "speaker": "末班渡工", "text": "跟石台上的渡工說話", "lines": ["……你也趕不上船嗎？", "別擔心，最後一班還沒開。我一直在等最後一位客人。", "幫我把纜繩解開好嗎？手一濕，結就打不開了。"] },
+        { "target": "ferry_rope", "text": "解開濕透的纜繩", "lines": ["纜繩泡得又冷又硬。你摳了好一陣子，結終於鬆開了。"] },
+        { "target": "ferry_lamp", "text": "點亮船頭燈", "lines": ["你把船頭燈點亮。昏黃的光照在水面上，一圈一圈晃開。"], "events": ["bowLight"] },
+        { "target": "ferry_man", "speaker": "末班渡工", "text": "上船，跟渡工一起過河", "events": ["cross"], "lines": ["好，上船吧。坐穩，別看水，看燈。"] },
+        { "on": "auto", "target": "ferry_far", "speaker": "末班渡工", "text": "在對岸聽渡工說完", "lines": ["到了。……以前每一班船開走，總有人在岸上追著喊。", "所以我在魚簍裡放點吃的。趕不上船的人，至少不會餓著等下一班。", "這頂斗笠跟了我很多年，給你吧。下次有人追著船跑，換你等他。"] }
+      ]
+    },
+    "eighth": {
+      "title": "第八盞燈",
+      "tier": "rare",
+      "quota": 5,
+      "rate": 0.1,
+      "unlock": { "main": "09" },
+      "card": { "id": "b17", "from": 5 },
+      "reward": { "title": "eighth", "titleName": "看見第八盞的人", "cosmetic": "tide_lamp", "cosmeticName": "潮燈提燈", "stats": "命中 +3、智力 +3" },
+      "clues": {
+        "bort": ["數燈的時候別數出聲。", "天黑以後在鐘樓下打三下燈號……就算第七盞熄了，遠方還是有一點光會回你三下。那是第幾盞，誰也說不清。"],
+        "eighth_mark": ["鐘樓基座刻著七道痕，旁邊還有一道很淺的第八道。", "底下有人用小字刻著：「天黑以後，快快敲三下，門才會應。」"]
+      },
+      "fail": "燈閃了三下。遠處好像也有一點光，一眨眼就沒了。",
+      "armed": "今晚，去鐘樓下面打三下燈號。這次會有人回你。",
+      "intro": ["燈閃了三下。……遠處的海面上，有一盞燈也回了三下。", "鐘樓側面，不知什麼時候垂下了一條繩梯。"],
+      "trace": "第八道刻痕旁邊，多了幾個小小的名字：",
+      "steps": [
+        { "target": "eighth_ladder", "text": "爬上鐘樓側面垂下的繩梯", "events": ["climb"], "lines": ["鐘樓側面不知什麼時候垂下一條繩梯。你一格一格爬上去，風越來越大。"] },
+        { "on": "auto", "target": "eighth_ladder", "speaker": "鐘樓頂", "text": "在鐘樓頂看向海上", "show": ["eighthLight"], "events": ["descend"], "lines": ["從鐘樓頂往南看，七盞潮燈一路排到河口。", "再過去的海面上，第八盞燈亮了起來——閃了三下，像在回你。", "那道光掃過城裡，停在一戶人家的屋簷上。"] },
+        { "target": "eighth_eaves", "text": "到燈光照亮的屋簷下找找", "lines": ["屋簷下掛著一盞小提燈，燈罩擦得很乾淨，裡面的燈芯還是溫的。", "提燈底下刻著：「給看見第八盞的人。」"] }
+      ]
+    },
+    "letter": {
+      "title": "舊郵筒裡的第二封信",
+      "tier": "unique",
+      "quota": 1,
+      "rate": 0.05,
+      "unlock": { "main": "04" },
+      "reward": { "title": "letter", "titleName": "回信的人", "cosmetic": "mail_bag", "cosmeticName": "褪色郵差包", "stats": "幸運 +5、敏捷 +5", "item": "orb_thousand_cranes", "itemName": "〈千羽迴信〉天賦球" },
+      "clues": {
+        "elaine": ["以前有個人，總在很深的夜裡來寄沒寫字的信。", "他說寫了字的信會寄到活人那裡，空白的才寄得到他要的地方。隔天同一個時候，他又會來看郵筒。"],
+        "letter_box": ["郵筒裡面有兩格。第二格的鎖，從來沒人有鑰匙。"]
+      },
+      "fail": "第二格是空的。鎖孔裡卡著一小片濕掉的紙。",
+      "trace": "郵筒第二格的鎖孔上掛著一張小牌子：「回信已由《回信的人》",
+      "steps": [
+        { "target": "letter_box", "speaker": "落信郵筒", "text": "打開郵筒第二格", "show": ["rain"], "lines": ["喀的一聲，第二格自己打開了。", "裡面躺著一封信，信封上寫著你的名字。", "「回信要送到收信的人走過的最後一段路。郵管站的後門、伯恩溪的石橋、梅朵原的巡守哨。」"] },
+        { "target": "crane1", "text": "到郵管站後門", "lines": ["後門的門縫裡夾著一隻紙鶴，翅膀上寫著一個字：「回」。"], "events": ["crane"] },
+        { "target": "crane2", "text": "到伯恩溪石橋", "lines": ["石橋欄杆上停著一隻紙鶴，被雨打濕了也沒有塌。翅膀上寫著：「信」。"], "events": ["crane"] },
+        { "target": "crane3", "text": "到梅朵原巡守哨", "lines": ["巡守哨的營火邊有一隻紙鶴，翅膀上寫著：「的」。"], "events": ["crane"] },
+        { "target": "letter_box", "speaker": "落信郵筒", "text": "帶著三隻紙鶴回到郵筒", "events": ["cranes"], "lines": ["你把三隻紙鶴放進第二格。", "紙鶴一隻變十隻、十隻變一百隻，最後一千隻紙鶴從郵筒裡飛出去，往城外的每一條路散開。", "第二格底下留著一顆發著微光的天賦球，和一個褪了色的郵差包。"] }
+      ]
+    }
+  }
+}
