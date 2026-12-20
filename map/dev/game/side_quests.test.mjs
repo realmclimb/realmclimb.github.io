@@ -138,7 +138,7 @@ test('支線 02：受傷版開場、看到鹿群的轉折對話必須看完、�
   const { q, world, ev } = setup()
   world.main.add('04')
   assert.ok(q.talk('gavin'))
-  assert.match(q.view().dialog.lines[0], /腿/)
+  assert.match(q.view().dialog.lines[0], /瑟琳叫我再歇兩天/)
   finish(q)
   assert.ok(q.talk('mira'))
   finish(q)
@@ -198,12 +198,16 @@ test('支線：寫入失敗時回到原狀，不發獎勵', () => {
   assert.ok(ev.some((e) => e.type === 'saveError'))
 })
 
-test('支線：壞檔另存一份 _bad，用空白進度繼續；抉擇值不符也算壞檔', () => {
+test('支線：壞檔另存一份 _bad 並改唯讀（不能接、不寫回）；抉擇值不符也算壞檔', () => {
   const store = mem()
-  store.setItem('rc_side_t', '{"version":1,"quests":{"s01":{"state":"done"}},"flags":{"s01_ditch":"eat"}}')
-  const { q } = setup({ store })
+  const bad = '{"version":1,"quests":{"s01":{"state":"done"}},"flags":{"s01_ditch":"eat"}}'
+  store.setItem('rc_side_t', bad)
+  const { q, ev } = setup({ store })
   assert.ok(q.view().error)
-  assert.equal(q.status('s01'), 'available')
+  assert.equal(q.view().readOnly, true)
+  assert.equal(q.talk('mira'), false)
+  assert.ok(ev.some((e) => e.type === 'hint' && /讀取失敗/.test(e.text)))
+  assert.equal(store.getItem('rc_side_t'), bad)
   assert.ok(store.getItem('rc_side_t_bad'))
   store.setItem('rc_side_t', '{"version":1,"quests":{"s01":{"state":"active","step":9,"count":0}},"flags":{}}')
   assert.ok(setup({ store }).q.view().error)
@@ -227,4 +231,34 @@ test('支線：標記清單（可接、進行中 NPC、地圖點），抉擇步�
   m = q.markers().find((x) => x.quest === 's01')
   assert.equal(m.icon, '？')
   assert.equal(m.npc, true)
+})
+
+test('支線：背包放不下道具獎勵時不交件，騰出空間後再交', () => {
+  const store = mem()
+  let space = 0
+  const ev = []
+  const q = createSideQuests(data, { key: 'k', storage: store, level: () => 5, mainDone: () => true, room: () => space, onEvent: (e) => ev.push(e) })
+  q.talk('mira'), finish(q)
+  q.interact('s01_field'), finish(q)
+  q.enter(at('s01_ditch').x, at('s01_ditch').y)
+  q.interact('s01_spring'), finish(q)
+  q.confirm(0)
+  q.talk('mira')
+  assert.equal(finish(q), false)
+  assert.ok(ev.some((e) => e.type === 'hint' && /背包/.test(e.text)))
+  assert.equal(q.status('s01'), 'active')
+  q.cancel()
+  space = 5
+  q.talk('mira')
+  assert.ok(finish(q))
+  assert.equal(q.status('s01'), 'done')
+})
+
+test('雲端存檔：支線與委託鍵按角色分開（mp/progress.mjs）', async () => {
+  const { accepts } = await import('../../mp/progress.mjs')
+  assert.equal(accepts('rc_side_abc', 'abc'), true)
+  assert.equal(accepts('rc_side_abc', 'xyz'), false)
+  assert.equal(accepts('rc_bounty_abc', 'xyz'), false)
+  assert.equal(accepts('rc_bounty_abc', 'abc'), true)
+  assert.equal(accepts('rc_side_abc_bad', 'abc'), false) // 壞檔備份不上傳
 })

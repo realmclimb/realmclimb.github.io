@@ -29,6 +29,7 @@ export function createBountyBoard(
     mainDone = () => false,
     count = () => 0, // 背包裡某道具有幾個（交貨卡）
     take = () => false, // 從背包扣道具（交貨卡交件時）
+    room = () => Infinity, // 背包還放得下幾個（保底素材交件前檢查）
     writable = () => true,
     seed = null,
   } = {},
@@ -66,7 +67,9 @@ export function createBountyBoard(
       for (const [id, a] of Object.entries(d.active)) {
         if (!C[id] || !out.board.includes(id) || !a || typeof a !== 'object') continue
         const need = C[id].goal.n
-        const got = Array.isArray(a.got) ? [...new Set(a.got.filter((i) => Number.isInteger(i) && i >= 0 && i < (C[id].goal.points?.length ?? 0)))] : []
+        // 採集、送貨、測繪存固定點位 ID（去重、只認這張卡的點），進度＝點數
+        const ids = new Set((C[id].goal.points ?? []).map((p) => p.id))
+        const got = Array.isArray(a.got) ? [...new Set(a.got.filter((i) => ids.has(i)))] : []
         const n = Math.max(0, Math.min(need, Number.isInteger(a.n) ? a.n : 0))
         out.active[id] = { n: C[id].goal.points ? Math.min(need, got.length) : n, got }
         if (Object.keys(out.active).length >= MAX) break
@@ -81,7 +84,10 @@ export function createBountyBoard(
       if (raw && !storage.getItem(key + '_bad')) storage.setItem(key + '_bad', raw)
     } catch (e2) {}
   }
+  // 讀檔失敗：唯讀（不接、不交件、不寫回），避免蓋掉原紀錄或重領獎勵；原資料另存 <鍵>_bad
+  const readOnly = !!error
   function save() {
+    if (readOnly) return false
     try {
       storage?.setItem(key, JSON.stringify(s))
       return true
@@ -153,6 +159,10 @@ export function createBountyBoard(
   }
   const isReady = (id) => !!s.active[id] && progress(id) >= need(id)
   function canWrite() {
+    if (readOnly) {
+      emit('hint', { text: '委託紀錄讀取失敗，為了保護存檔暫停委託板。請重新整理，或回報問題。' })
+      return false
+    }
     if (writable()) return true
     emit('hint', { text: '目前無法存檔，請回到使用中的分頁再處理委託。' })
     return false
@@ -187,6 +197,7 @@ export function createBountyBoard(
     return true
   }
   function bump(id, k = 1) {
+    if (readOnly) return false
     const a = s.active[id]
     const before = a.n
     a.n = Math.min(need(id), a.n + k)
@@ -209,12 +220,12 @@ export function createBountyBoard(
     }
     return hit
   }
-  // 採集點、送貨點、測繪點：每一點只算一次
-  function reach(id, idx) {
+  // 採集點、送貨點、測繪點（點位 ID）：每一點只算一次
+  function reach(id, pid) {
     const a = s.active[id],
       g = C[id]?.goal
-    if (!a || !g?.points || !g.points[idx] || a.got.includes(idx) || a.n >= g.n) return false
-    a.got.push(idx)
+    if (readOnly || !a || !g?.points || !g.points.some((p) => p.id === pid) || a.got.includes(pid) || a.n >= g.n) return false
+    a.got.push(pid)
     return bump(id)
   }
   function claim(id) {
@@ -222,6 +233,12 @@ export function createBountyBoard(
     const card = C[id],
       g = card.goal
     const before = JSON.stringify(s)
+    for (const [item, k] of card.bonus || []) {
+      if (room(item) < k) {
+        emit('hint', { text: '背包放不下這張委託的獎勵，先騰出空間再交件。' })
+        return false
+      }
+    }
     if (g.kind === 'turnin' && !take(g.id, g.n)) {
       emit('hint', { text: g.item + '不夠，還差 ' + Math.max(0, g.n - count(g.id)) + ' 個。' })
       return false
@@ -247,10 +264,10 @@ export function createBountyBoard(
     for (const id of Object.keys(s.active)) {
       const g = C[id].goal
       if (!g.points) continue
-      g.points.forEach((p, idx) => {
-        if (s.active[id].got.includes(idx)) return
-        out.push({ card: id, idx, kind: g.kind, x: p[0], y: p[1], name: p[2] || g.item, item: g.item, verb: g.verb || '', r: g.kind === 'survey' ? 4 : 2.4 })
-      })
+      for (const p of g.points) {
+        if (s.active[id].got.includes(p.id)) continue
+        out.push({ card: id, id: p.id, kind: g.kind, x: p.x, y: p.y, name: p.name || g.item, item: g.item, verb: g.verb || '', r: g.kind === 'survey' ? 4 : 2.4 })
+      }
     }
     return out
   }
@@ -276,12 +293,14 @@ export function createBountyBoard(
       active: Object.keys(s.active).map(cardView),
       count: Object.keys(s.active).length,
       max: MAX,
+      readOnly,
       total: s.total,
       error,
     }
   }
   // 解鎖後第一次看板子才補卡（讀檔時已解鎖也補）
   if (unlocked() && s.board.length < SLOTS && fill()) save()
+  const point = (id, pid) => C[id]?.goal.points?.find((p) => p.id === pid) ?? null
   return {
     data,
     view,
@@ -294,6 +313,7 @@ export function createBountyBoard(
     tidy,
     unlocked,
     ready: isReady,
+    point,
     card: (id) => (C[id] ? cardView(id) : null),
     subscribe(fn) {
       listeners.add(fn)

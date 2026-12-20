@@ -129,14 +129,15 @@ test('委託板：採集點每點只算一次，進度與採過的點重整後�
   const r = make()
   r.accept('b07')
   assert.equal(r.points().filter((p) => p.card === 'b07').length, 5)
-  assert.ok(r.reach('b07', 0))
-  assert.equal(r.reach('b07', 0), false)
-  assert.ok(r.reach('b07', 3))
-  assert.equal(r.reach('b07', 9), false)
+  assert.ok(r.reach('b07', 'mint1'))
+  assert.equal(r.reach('b07', 'mint1'), false)
+  assert.ok(r.reach('b07', 'mint4'))
+  assert.equal(r.reach('b07', 'flower1'), false) // 別張卡的點不算
+  assert.equal(r.reach('b07', 'nope'), false)
   const again = make()
   assert.equal(again.card('b07').n, 2)
-  assert.deepEqual(again.points().filter((p) => p.card === 'b07').map((p) => p.idx), [1, 2, 4])
-  for (const i of [1, 2, 4]) again.reach('b07', i)
+  assert.deepEqual(again.points().filter((p) => p.card === 'b07').map((p) => p.id), ['mint2', 'mint3', 'mint5'])
+  for (const i of ['mint2', 'mint3', 'mint5']) again.reach('b07', i)
   assert.equal(again.card('b07').state, 'ready')
   assert.equal(again.points().filter((p) => p.card === 'b07').length, 0)
 })
@@ -199,16 +200,34 @@ test('委託板：無法存檔時不接、不交件', () => {
   assert.ok(ev.some((e) => e.type === 'hint'))
 })
 
-test('委託板：壞檔另存一份、重新補 5 張；存檔裡多於 3 張進行中只留 3 張', () => {
+test('委託板：壞檔另存一份並改唯讀（不接、不交件、不寫回）；存檔裡多於 3 張進行中只留 3 張', () => {
   const store = mem()
   store.setItem('rc_bounty_t', '{oops')
   const { b } = setup({ store })
   assert.ok(b.view().error)
-  assert.equal(b.view().board.length, 5)
+  assert.equal(b.view().readOnly, true)
+  assert.equal(b.accept(b.view().board[0].id), false)
+  assert.equal(store.getItem('rc_bounty_t'), '{oops')
   assert.ok(store.getItem('rc_bounty_t_bad'))
   store.setItem('rc_bounty_t', JSON.stringify({ version: 1, seed: 3, board: ['b01', 'b07', 'b08', 'b11', 'b12'], active: { b01: { n: 1 }, b07: { n: 0 }, b08: { n: 0 }, b11: { n: 0 } }, done: {}, total: 0 }))
   const r = setup({ store }).b
   assert.equal(r.view().count, 3)
+  // 舊格式的採集進度（數字索引）不認：只認點位 ID
+  store.setItem('rc_bounty_t', JSON.stringify({ version: 1, seed: 3, board: ['b07', 'b01', 'b08', 'b11', 'b12'], active: { b07: { n: 4, got: [0, 1, 'mint3', 'mint3', 'zzz'] } }, done: {}, total: 0 }))
+  assert.equal(setup({ store }).b.card('b07').n, 1)
+})
+
+test('委託板：保底素材背包放不下時不交件', () => {
+  const store = mem()
+  setup({ store, lv: 2 })
+  force(store, ['b04', 'b07', 'b08', 'b11', 'b12'])
+  const ev = []
+  const r = createBountyBoard(data, { key: 'rc_bounty_t', storage: store, seed: 7, level: () => 2, mainDone: () => true, room: () => 0, onEvent: (e) => ev.push(e) })
+  r.accept('b04')
+  for (let i = 0; i < 4; i++) r.kill('boar', '梅朵原')
+  assert.equal(r.claim('b04'), false)
+  assert.ok(ev.some((e) => e.type === 'hint' && /背包/.test(e.text)))
+  assert.equal(r.card('b04').state, 'ready')
 })
 
 test('委託資料：15 張卡、每張 3–10 分鐘、類型齊全、座標與數量對得上', () => {
@@ -218,7 +237,10 @@ test('委託資料：15 張卡、每張 3–10 分鐘、類型齊全、座標與
     assert.ok(c.min >= 3 && c.min <= 10, id)
     assert.ok(data.types[c.type], id)
     assert.ok(c.xp > 0 && c.gold > 0 && c.quote && c.who && c.text, id)
-    if (c.goal.points) assert.ok(c.goal.points.length >= c.goal.n, id)
+    if (c.goal.points) {
+      assert.ok(c.goal.points.length >= c.goal.n, id)
+      for (const p of c.goal.points) assert.ok(p.id && Number.isFinite(p.x) && Number.isFinite(p.y), id)
+    }
     if (c.goal.kind === 'kill') assert.ok(['boar', 'wolf', 'deer'].includes(c.goal.sp), id)
   }
   const kinds = new Set(cards.map(([, c]) => c.type))

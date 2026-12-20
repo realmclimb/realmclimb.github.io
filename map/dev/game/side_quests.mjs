@@ -17,7 +17,7 @@ export const VERSION = 1
 
 export function createSideQuests(
   data,
-  { key = 'rc_side', storage, onEvent, level = () => 1, mainDone = () => false, writable = () => true, now = Date.now } = {},
+  { key = 'rc_side', storage, onEvent, level = () => 1, mainDone = () => false, writable = () => true, room = () => Infinity, now = Date.now } = {},
 ) {
   const listeners = new Set(onEvent ? [onEvent] : [])
   const emit = (type, fields = {}) => {
@@ -67,7 +67,10 @@ export function createSideQuests(
       if (raw && !storage.getItem(key + '_bad')) storage.setItem(key + '_bad', raw)
     } catch (e2) {}
   }
+  // 讀檔失敗：唯讀（不接、不推進、不寫回），避免蓋掉原紀錄或重領獎勵
+  const readOnly = !!error
   function save() {
+    if (readOnly) return false
     try {
       storage?.setItem(key, JSON.stringify(s))
       return true
@@ -130,6 +133,10 @@ export function createSideQuests(
     }
   }
   function canWrite() {
+    if (readOnly) {
+      emit('hint', { text: '支線紀錄讀取失敗，為了保護存檔暫停支線。請重新整理，或回報問題。' })
+      return false
+    }
     if (writable()) return true
     emit('hint', { text: '目前無法存檔，請回到使用中的分頁再繼續支線。' })
     return false
@@ -208,6 +215,13 @@ export function createSideQuests(
     const step = cur.step
     if (step.choices && (!Number.isInteger(index) || !step.choices[index])) return false
     if (!canWrite()) return false
+    // 最後一步（交件）前先確認背包放得下道具獎勵
+    if (cur.i === steps(id).length - 1)
+      for (const [item, k] of Q[id].items || [])
+        if (room(item) < k) {
+          emit('hint', { text: '背包放不下支線獎勵，先騰出空間再回來。' })
+          return false
+        }
     return advance(id, step.choices?.[index])
   }
   function cancel() {
@@ -287,6 +301,7 @@ export function createSideQuests(
       flags: { ...s.flags },
       dialog: dialog && { ...dialog, lines: [...dialog.lines], choices: [...dialog.choices] },
       error,
+      readOnly,
     }
   }
   // 讀檔：停在抉擇的支線重新開抉擇對話
