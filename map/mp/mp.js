@@ -23,7 +23,7 @@ import { chatOutbox, receiveChat } from './chat.mjs';
 import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
 import { createWear } from '../dev/game/cosmetic_wear.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
-import { titleId, titleNode } from '../dev/game/titles.mjs';
+import { titleId, titleNode, createTitleFlow } from '../dev/game/titles.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
@@ -1003,6 +1003,7 @@ function separate(dt, step, width, height) {
 if (!OFF) window.__mpBodies = { blocks, separate };
 
 /* ============================== 每格 ============================== */
+const titleFlow = createTitleFlow();
 let tAcc = 0;
 function tick(dt) {
   if (!H) return;
@@ -1022,6 +1023,7 @@ function tick(dt) {
     if (r.title) {
       const far = d >= (r.titleFar ? NEAR - 3 : NEAR);
       if (r.titleFar !== far) { r.titleFar = far; r.lab.d.classList.toggle('stillTitle', far); }
+      titleFlow.consider(r, d);
     }
     if (r.lab) { r.lab.X = r.x; r.lab.Y = r.y; r.lab.y = r.h + (r.root ? 1.88 : 2.0); } // 12-17 製作人：名字離頭太遠，跟本機主角一樣貼近頭頂
     if (!vis) {
@@ -1039,6 +1041,7 @@ function tick(dt) {
       }
     }
   }
+  titleFlow.apply(RL);
 }
 window.__mpTick = tick;
 

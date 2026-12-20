@@ -23,7 +23,7 @@
 
 ## 初版量測與重現
 
-下表是 f50624e 時的歷史紀錄。現在的 title_perf.py 比較 f50624e 和新版，參見[最新量測](PERF.md)。
+下表是 f50624e 時的歷史紀錄。現在的 title_perf.py 比較 f50624e、846fdff 和新版，參見[最新量測](FLOW.md)。
 
 在 map 目錄執行，Python 需要 Playwright 與 Chromium，假中繼另需 three 0.128 和 ws。量測用 Git 讀取原版提交。
 

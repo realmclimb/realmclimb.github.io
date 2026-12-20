@@ -8,7 +8,7 @@ from http.server import ThreadingHTTPServer
 from shutil import which
 from playwright.sync_api import sync_playwright
 from avatar_test import HERE, OUT, PORT, bots, send, smoke, start, place
-from title_perf import measure, old, new
+from title_perf import measure, approved, new
 
 sys.path.insert(0,str(HERE.parent/'perf'))
 from quality import software_gl
@@ -36,17 +36,28 @@ def run(browser,port):
     }""")
     with (OUT/'crowd.jsonl').open('w') as out:
         for before in [True,False,False,True]:
-            p.evaluate("css=>{variant.textContent=css; stepGame()}",old if before else new)
+            p.evaluate("css=>{variant.textContent=css; stepGame()}",approved if before else new)
             p.wait_for_timeout(800)
             live=p.evaluate("""()=>[peers().length,peers().filter(r=>r.size===512).length,
              peers().filter(r=>r.title?.getClientRects().length).length,
              document.getAnimations().filter(a=>a.animationName==='rcTtFlow').length]""")
             print('玩家、近景、可見、流光',live,flush=True)
-            assert live[:2]==[30,30]
+            assert live==[30,30,30,30 if before else 6]
             result=dict(before=before,live=live,**measure(p,cdp,10000))
             print(json.dumps(result),file=out,flush=True)
             print('原版' if before else '新版',result['fps'],result['long50'],flush=True)
-        p.screenshot(path=str(OUT/'crowd.png'))
+        # 同一個已完成繪製的場景，僅變更名牌。以相同相位比較。
+        for name,css in [('before',approved),('after',new)]:
+            p.evaluate("""async css=>{
+              variant.textContent=css
+              await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))
+              for(const a of document.getAnimations()){
+                if(!a.animationName?.startsWith('rcTt'))continue
+                a.pause()
+                a.currentTime=.30*a.effect.getTiming().duration
+              }
+            }""",css)
+            p.screenshot(path=str(OUT/f'crowd-{name}.png'))
 
 if __name__=='__main__':
     server=subprocess.Popen(['node',str(HERE/'fake_server.mjs'),str(PORT)],stdout=subprocess.DEVNULL)

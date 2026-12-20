@@ -24,7 +24,7 @@ with sync_playwright() as pw:
         document.body.appendChild(document.createElement('b')).textContent=tier
         for(const [css,make] of items){
           const root=document.body.appendChild(document.createElement('section')).attachShadow({mode:'open'})
-          root.innerHTML='<style>.mpName{position:absolute;top:72px;left:50%;transform:translateX(-50%);padding:1px 6px;background:#071220ab;border-radius:4px;font:700 14px sans-serif}'+css+'</style><div class="mpName">渡口旅人</div>'
+          root.innerHTML='<style>.mpName{position:absolute;top:72px;left:50%;transform:translateX(-50%);padding:1px 6px;background:#071220ab;border-radius:4px;font:700 14px sans-serif}'+css+'</style><div class="mpName flowTitle">渡口旅人</div>'
           root.querySelector('div').prepend(make(id))
         }
       }

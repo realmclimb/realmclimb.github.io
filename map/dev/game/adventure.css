@@ -1160,4 +1160,5 @@ body[data-ui] #chPanel .rcTitleList button[aria-pressed=true] { color:var(--ui-a
 #chPanel .rcTitleList p:empty { display:none }
 #chPanel :is(.charTabs,.charContent) button:focus-visible { outline:2px solid var(--ui-accent); outline-offset:-3px }
 
-.mpName.stillTitle .rcTitle .glint { display:none }
+.mpName.stillTitle .rcTitle .glint,
+.mpName:not(.flowTitle) .rcTitle .glint { display:none }

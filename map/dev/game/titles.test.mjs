@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createTitles,titleId,titleNode} from './titles.mjs'
+import {createTitles,titleId,titleNode,createTitleFlow,TITLE_LIMIT} from './titles.mjs'
 import {progressOf,accepts,mergeProgress} from '../../mp/progress.mjs'
 
 function fixture() {
@@ -69,4 +69,60 @@ test('唯讀與寫入失敗不改名牌，成功才通知存檔與面板，離�
   assert.equal(a.equip(null),false)
   assert.equal(a.equipped(),'lynx')
   assert.deepEqual([saves,draws,updates],[2,1,1])
+})
+
+function flowFixture() {
+  let writes=0
+  const flow=createTitleFlow()
+  const peers=Array.from({length:30},(_,i)=>{
+    const r={title:{},tt:i%2?'letter':'eighth',distance:i+1,selected:false}
+    r.lab={shown:true,d:{classList:{toggle(key,on){
+      assert.equal(key,'flowTitle')
+      r.selected=on
+      writes++
+    }}}}
+    return r
+  })
+  function frame() {
+    writes=0
+    // 遠方先進入，驗證滿額後仍能被更近的名牌取代。
+    for(let i=peers.length-1;i>=0;i--)flow.consider(peers[i],peers[i].distance)
+    flow.apply(peers)
+    return peers.filter(r=>r.selected)
+  }
+  return {peers,frame,writes:()=>writes}
+}
+
+test('流光保留給最近六個可見稀有或唯一稱號，穩定時不改 DOM',()=>{
+  const {peers,frame,writes}=flowFixture()
+  assert.equal(TITLE_LIMIT,6)
+  assert.deepEqual(frame(),peers.slice(0,6))
+  assert.equal(writes(),6)
+  frame()
+  assert.equal(writes(),0)
+  peers[0].lab.shown=false
+  peers[1].titleFar=true
+  peers[2].tt='lamp1'
+  peers[3].title=null
+  assert.deepEqual(frame(),peers.slice(4,10))
+  assert.equal(writes(),8)
+  for(const r of peers) r.lab.shown=false
+  assert.deepEqual(frame(),[])
+  peers[0].lab.shown=true
+  assert.deepEqual(frame(),[peers[0]])
+})
+
+test('流光名額邊界保留半公尺，離開後釋放，改名不重新播放',()=>{
+  const {peers,frame,writes}=flowFixture()
+  frame()
+  peers[6].distance=5.75
+  peers[5].name='新名字'
+  assert.deepEqual(frame(),peers.slice(0,6))
+  assert.equal(writes(),0)
+  peers[6].distance=5.4
+  assert.deepEqual(frame(),[...peers.slice(0,5),peers[6]])
+  assert.equal(writes(),2)
+  peers.splice(6,1)
+  assert.deepEqual(frame(),peers.slice(0,6))
+  assert.equal(writes(),1)
 })

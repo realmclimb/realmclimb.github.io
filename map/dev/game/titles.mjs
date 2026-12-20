@@ -109,3 +109,42 @@ export function renderTitles(el, titles, {demo = false} = {}) {
   update()
   return titles.subscribe(update)
 }
+
+// 本機名牌獨立播放。沿用多人迴圈的距離及上一幀的投影、遮擋結果，避免讀 DOM 佈局。
+// 固定長度的插入排序，保留既有名額半公尺，避免兩人並肩移動時交替重啟流光。
+export const TITLE_LIMIT = 6
+export function createTitleFlow() {
+  const nearest = new Array(TITLE_LIMIT)
+  const rank = new Float64Array(TITLE_LIMIT)
+  let count = 0
+  function consider(r, distance) {
+    if (!r.title || r.titleFar || !r.lab.shown || TITLES[r.tt]?.tier === 'normal') return
+    const score = distance - (r.flowing ? .5 : 0)
+    if (count === TITLE_LIMIT && score >= rank[count-1]) return
+    let i = count
+    if (count < TITLE_LIMIT) count++
+    while (i && score < rank[i-1]) {
+      if (i < TITLE_LIMIT) {
+        rank[i] = rank[i-1]
+        nearest[i] = nearest[i-1]
+      }
+      i--
+    }
+    rank[i] = score
+    nearest[i] = r
+  }
+  function apply(peers) {
+    for (let i=0; i<peers.length; i++) {
+      const r = peers[i]
+      if (!r.title && !r.flowing) continue
+      const active = nearest.includes(r)
+      if (!!r.flowing !== active) {
+        r.flowing = active
+        r.lab.d.classList.toggle('flowTitle',active)
+      }
+    }
+    nearest.fill(null,0,count)
+    count = 0
+  }
+  return {consider,apply}
+}
