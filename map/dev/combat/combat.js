@@ -1573,6 +1573,17 @@ function* navFlank(m,r){
    if(a+u<0||a+u>=w||b+v<0||b+v>=w||navPrev[j]!==-1)continue
    const X=ox+(a+u-mid)*stepSize,Y=oy+(b+v-mid)*stepSize,z=navFloor[i]
    if(!r.orbit&&capDistance(m,tx-X,ty-Y,h)<Math.min(0,gap))continue
+   // 夜鉤猞貼身重找側路時，半格前就可能擦入玩家，導致每次第一步都被擋回。
+   // 固定朝向平移時，兩端圓心的最近點也要通過膠囊檢查，不依賴幀長。
+   if(i===start&&r.escape&&!r.orbit&&M.tiger_swipe&&m.cb.capBlk&&gap<stepSize*Math.SQRT2){
+    const dx=X-x,dy=Y-y
+    for(let end=0;end<2;end++){
+     const tip=end?m.cb.capF:-m.cb.capB
+     const ax=tx-x-tip*Math.sin(h),ay=ty-y-tip*Math.cos(h)
+     const t=(ax*dx+ay*dy)/(dx*dx+dy*dy)
+     if(t>0&&t<1&&capDistance(m,tx-x-dx*t,ty-y-dy*t,h)<Math.min(0,gap))continue edge
+    }
+   }
    // 不只對角線。貼著弧形灌木橫移時，兩端都能站，半格處仍可能被實際掃掠擋回。
    if(slopeAt(X,Y)>=.75||waterAt(X,Y)-gridH(X,Y)>=.5||!mobFree(X,Y,m,h,z+.05))continue
    // 陡坡格的角落和橋墩可能只佔一小段，岸邊提高取樣密度。
