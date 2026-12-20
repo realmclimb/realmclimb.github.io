@@ -2820,7 +2820,7 @@ function chRender(){const g=window.__grow.get(),C=GROW.core,S=C&&C.STATS;
  if(chSum()>g.pts)chClear();   // 點數被讀檔改少時，暫存作廢（不會扣超過）
  const keys=C.STAT_KEYS||Object.keys(S),st2={};for(const k of keys)st2[k]=GROW.st[k]+chPend[k];
  const D1=C.derive(GROW.st,GROW.lv),D2=C.derive(st2,GROW.lv),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0;
- let h=`<div class="ct"><b>${chEsc(localStorage.getItem('rc_name')||'旅人')}</b><span>Lv.${g.lv}</span><small class="cx">${g.lv>=C.LV_CAP?'已達第一層的上限':`經驗 ${g.exp} / ${g.need}`}</small><button data-x title="關閉（Esc）">✕</button></div>`+
+ let h=`<div class="ct"><b>${chEsc(localStorage.getItem('rc_name')||'旅人')}</b><span>Lv.${g.lv}</span><small class="cx">${g.lv>=C.LV_CAP?'已達第一層的上限':`經驗 ${g.exp} / ${g.need}`}</small><button data-tt title="稱號與外觀" class="ttBtn">稱號</button><button data-x title="關閉（Esc）">✕</button></div>`+
   `<div class="cp"><span>可分配點數</span><b>${left}</b></div><div class="crs">`;
  for(const k of keys){const s=S[k],sup=S[s.sup].name,v=st2[k],bad=!CH_NOSIDE[k]&&D2.deficit[k]>0;
   const effect=k==='int'?'冷卻每點 −1%，上限 30%':k==='luk'?'暴擊每點 +0.4%，上限 +15%':s.eff;
@@ -2851,7 +2851,7 @@ function chToggle(){const t=performance.now();if(t-chT<150)return;chT=t;if(chP.h
 // 確認配點：一次檢查總數不超過可用點數，全部寫入後只存一次檔
 function chCommit(){const n=chSum();if(!n||!GROW.core||n>GROW.pts){chClear();chRender();return}
  for(const k in chPend)if(chPend[k]>0&&k in GROW.st)GROW.st[k]+=chPend[k];GROW.pts-=n;chClear();growApply();growSave('alloc');toast('配點完成');sfx('ding',.6);chRender()}
-chP.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
+chP.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;if(b.dataset.tt!==undefined){window.__titles?.open();return}
  if(b.hasAttribute('data-x'))return void chClose();
  if(b.hasAttribute('data-giveup'))return void chClose(true);
  if(b.hasAttribute('data-back')){chAsk=false;return chRender()}

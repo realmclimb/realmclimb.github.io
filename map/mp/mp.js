@@ -19,6 +19,7 @@
 import { accepts, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
 import { chatOutbox, receiveChat } from './chat.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
+let TT = null; import('../dev/game/titles.mjs').then(m => { TT = m }).catch(() => {});   /* 12-21 稱號（其他玩家的名牌） */
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
@@ -366,7 +367,9 @@ async function netInit() {
   idSync(true);
 }
 let idT = 0;
-function idSync(force) { if (!room) return; const n = myName(), k = myLook(); room.presence({ g: GAME, n, k, style: window.__inv?.INV?.P.style || 'plain', cloak: window.__inv?.INV?.P.cloak || '', lv: myLv() }); }
+function idSync(force) { if (!room) return; const n = myName(), k = myLook(); room.presence({ g: GAME, n, k, style: window.__inv?.INV?.P.style || 'plain', cloak: window.__inv?.INV?.P.cloak || '', lv: myLv(), tt: window.__rcTitleOn || null }); }
+/* 12-21 稱號：換稱號時立即送一次，其他玩家的名牌上方顯示《稱號》 */
+addEventListener('rc:title', () => idSync(true));
 /* 12-17 製作人：隊伍介面要秀隊友等級 → 等級放進 presence，升級時立即送一次 */
 function myLv() { try { return window.__grow?.get().lv || 1 } catch (e) { return 1 } }
 addEventListener('rc:grow', e => { if (room && e.detail?.why === 'level') room.presence({ lv: myLv() }); });
@@ -608,7 +611,8 @@ function onPeers(list) {
     n++; seen.add(p.peer);
     let r = remotes.get(p.peer); if (!r) { r = addRemote(p.peer); r.sayN = 0; remotes.set(p.peer, r); RL.push(r); }
     r.seenAt = performance.now();
-    if (pr.n !== r.name) { r.name = String(pr.n || '旅人').slice(0, 16); if (r.lab) r.lab.d.textContent = r.name; }
+    if (pr.n !== r.name) { r.name = String(pr.n || '旅人').slice(0, 16); if (r.lab) { r.lab.d.textContent = r.name; r.tt = undefined } }
+    if ((pr.tt || null) !== (r.tt ?? null) && r.lab) { r.tt = pr.tt || null; r.lab.d.querySelector('.rcTitle')?.remove(); const n = r.tt && TT?.titleNode(r.tt); if (n) r.lab.d.prepend(n) }
     if ((pr.k || '') !== r.look) { r.look = pr.k || ''; r.err = ''; r.gen++; r.retry = 0; }
     // 款式獨立於創角碼，換劍時不重建角色。未知款式也不擴充材質快取。
     const style = swordStyle(pr.style);
