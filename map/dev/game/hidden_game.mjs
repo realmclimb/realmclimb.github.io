@@ -3,7 +3,7 @@
 // 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
-import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, statusAccess } from './hidden_server.mjs'
+import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, createLifeGuard, syncOnce } from './hidden_server.mjs'
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
@@ -24,6 +24,19 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   let avail = demo ? 'on' : 'unknown'
   // 第三輪 P2：可以同步獎勵（伺服器回 ok 的帳號）；訪客可以看線索但不同步獎勵、不送記號
   let rewardsOk = demo
+  // 換角時序（P2）：實例有效＝還沒銷毀、初始化時的角色＝目前 rc_cid、分頁可寫入；失效就停止處理，待發與待送記號留給有效的實例
+  const guard = createLifeGuard({
+    cid: ctx.cid,
+    currentCid: () => {
+      try {
+        return globalThis.localStorage?.getItem('rc_cid') ?? ctx.cid
+      } catch (e) {
+        return ctx.cid
+      }
+    },
+    writable: () => globalThis.RCMP?.writable !== false,
+  })
+  const valid = () => guard.valid()
   let sceneSig = '' // 場景互動點指紋（refresh 時更新）
   let server = 0
   const now = () => Date.now() + server + (demo ? D.offset : 0)
@@ -91,7 +104,9 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     if (rolling) return
     rolling = true
     try {
+      if (!valid()) return
       const res = demo && D.full[id] ? await roller.demoFull(id) : await roller.roll(id, path)
+      if (!valid()) return // 回應晚到、實例已失效：不動引擎
       H.rolled(id, res, path)
     } finally {
       rolling = false
@@ -116,6 +131,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   }
   const demoGot = []
   function flush() {
+    if (!valid()) return H.pending().length // 實例失效（換角、分頁被接管、已銷毀）：不發，留給有效的實例
     for (const p of H.pending()) {
       let ok = false
       if (demo) {
@@ -137,7 +153,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     if (acking || demo || avail !== 'on' || !rewardsOk) return
     acking = true
     try {
-      await sendAcks(H, roller, () => rewardsOk)
+      await sendAcks(H, roller, () => rewardsOk && valid())
     } finally {
       acking = false
     }
@@ -146,7 +162,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   function wantStep(id) {
     const res = H.res(id)
     steps.want(id, res, H.step(id)).then((r) => {
-      if (r.result === 'expired' && H.res(id) === res) {
+      if (r.result === 'expired' && H.res(id) === res && valid()) {
         steps.drop(id)
         H.expire(id)
       }
@@ -155,18 +171,21 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   // 完成要伺服器確認（保留中、未過期），確認了才發獎；沒連上的話之後再試
   let finishing = false
   async function confirmDone() {
-    if (finishing || avail !== 'on' || !rewardsOk) return
+    if (finishing || avail !== 'on' || !rewardsOk || !valid()) return
     finishing = true
     try {
       for (const id of H.unconfirmed()) {
+        if (!valid()) break
         // 先把進度一步一步送到最終步驟（伺服器要恰好等於最終步驟才收交件）；沒送到就等下一輪定時器
         const pr = await steps.want(id, H.res(id), FINAL[id])
+        if (!valid()) break
         if (pr.result === 'expired') {
           H.finished(id, false)
           continue
         }
         if (pr.result !== 'ok' && pr.result !== 'done') continue
         const r = await roller.finish(id, H.res(id))
+        if (!valid()) break
         if (r.result === 'done') {
           if (H.finished(id, true)) reward(id, flush())
         } else if (r.result === 'expired') H.finished(id, false)
@@ -207,20 +226,23 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   // 回 'on'／'off'／'error'（給輪詢器排下一次）
   async function syncStatus() {
     if (demo) return 'on'
-    const st = await roller.status()
-    const acc = statusAccess(st)
-    if (!acc) return 'error' // 暫時連不上：輪詢器退避後再問
-    rewardsOk = acc.rewards
-    setAvail(acc.avail)
-    // 缺表：安靜停用；訪客（need_google）：可以看線索，但不同步獎勵（不發、不送記號，綁定 Google 重新登入後再補）
-    // （訪客回 'off' 給輪詢器：每 5 分鐘再問，綁定 Google 後不用重整也能恢復同步）
-    if (!acc.rewards) return 'off'
-    // 伺服器確認目前角色的領獎資格之後才發（H.sync 記下確認過的任務；舊存檔的待發在這之前不發）
-    H.sync(st, ctx.cid)
-    flush()
-    refresh()
-    // 第三輪 P1：清舊待發時存檔寫不進去 → 排下一次同步（輪詢器退避後再來）
-    return H.needsSync() ? 'error' : 'on'
+    // 送出前、回來後都檢查實例（syncOnce）；缺表：安靜停用；訪客（need_google）：可以看線索，但不同步獎勵（不發、不送記號）
+    // 訪客、缺表回 'off' 給輪詢器（每 5 分鐘再問）；清舊待發時存檔寫不進去回 'error'（退避後再同步）
+    const r = await syncOnce({
+      roller,
+      H,
+      cid: ctx.cid,
+      guard,
+      onAccess: (acc) => {
+        rewardsOk = acc.rewards
+        setAvail(acc.avail)
+      },
+    })
+    if (r === 'on' || (r === 'error' && rewardsOk)) {
+      flush()
+      refresh()
+    }
+    return r
   }
   // 第二輪 P2：暫時連不上 5、15、30、60 秒退避；確定缺表每 5 分鐘再問，建表後不用重整就恢復
   const poller = demo ? null : createStatusPoller({ check: syncStatus })
@@ -303,6 +325,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   }
   const inter = new Map()
   function refresh() {
+    if (guard.destroyed) return // 已銷毀的場景不再登記互動點
     sceneSig = sceneKey(H, board)
     const want = new Map(),
       keep = new Set()
@@ -504,6 +527,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       if (r.post) {
         // 雨夜投信：伺服器核對夜晚與雨、記下投信時間（示範模式直接記）
         roller.letterPost().then((res) => {
+          if (!valid()) return
           if (res.result === 'posted') return say('落信郵筒', H.posted(res.posted_at, takePaper).lines)
           say('落信郵筒', [res.result === 'not_night' || res.result === 'not_rain' ? '投信口的第二道縫卡得死緊。也許要等一個下雨的夜晚。' : res.result === 'auth' ? '（要先登入才能投這封信。）' : '（連不上伺服器，等一下再試試。）'])
         })
@@ -653,6 +677,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     talk,
     tools,
     destroy() {
+      guard.destroy() // 一開始就讓這個實例失效（之後才回來的非同步回應一律停止）
       clearInterval(tick)
       clearInterval(flushTimer)
       clearInterval(clockTimer)

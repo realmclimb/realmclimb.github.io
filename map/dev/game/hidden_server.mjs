@@ -112,13 +112,16 @@ export function missingBackend(r) {
 // P1-3：領獎記號（ACK）依引擎的待確認清單送；伺服器回 ok 才從清單拿掉，失敗下一輪再送。
 // 回 none＝伺服器沒有這筆（不是這個角色的、或已被釋出）：不再重送。
 // 第三輪 P2：canSync()＝目前帳號可以同步獎勵（伺服器回 ok）；訪客（need_google）保留記號不送，重新取得資格後再補送
+// 換角／分頁接管（P2-2）：每筆送出前、每次伺服器回來後都重新檢查 canSync（實例有效＋可同步獎勵），失效就停，記號留給有效的實例
 export async function sendAcks(H, roller, canSync = () => true) {
   let sent = 0
   if (!canSync()) return 0
   for (const a of H.acks()) {
+    if (!canSync()) break
     const res = H.res(a.quest)
     if (!res) continue
     const r = await roller.ack(a.quest, res, a.kind)
+    if (!canSync()) break
     if (r?.result === 'ok' || r?.result === 'none') {
       H.acked(a.quest, a.kind)
       if (r.result === 'ok') sent++
@@ -208,11 +211,16 @@ export function createStatusPoller({ check, timer = (f, ms) => setTimeout(f, ms)
   async function run() {
     handle = null
     if (stopped) return
-    const r = await check() // 回 'on'／'off'／'error'
+    const r = await check() // 回 'on'／'off'／'error'／'stale'（實例已失效）
+    if (r === 'stale') return (stopped = true)
     if (r === 'on' || r === 'off') {
       fails = 0
       if (r !== state) onState((state = r))
-    } else fails++
+    } else {
+      // P2-1：暫時性錯誤就離開 off，回到 5／15／30／60 秒退避（例如訪客恢復資格後存檔失敗要盡快重試）
+      fails++
+      if (state === 'off') state = 'unknown'
+    }
     schedule()
   }
   return {
@@ -235,4 +243,31 @@ export function statusAccess(st) {
   if (st?.result === 'need_google') return { avail: 'on', clues: true, rewards: false }
   if (st?.result === 'ok') return { avail: 'on', clues: true, rewards: true }
   return null
+}
+
+// 換角時序（P2）：實例有效＝一、還沒 destroy()；二、初始化時的角色編號＝目前的 rc_cid；三、這個分頁可以寫入（RCMP.writable !== false）。
+// RCMP.writable 不核對角色，所以角色檢查獨立保留。狀態同步、完成確認、實際發獎、每筆 ACK 前，以及每個非同步請求回來後都要檢查。
+export function createLifeGuard({ cid, currentCid = () => cid, writable = () => true } = {}) {
+  let dead = false
+  return {
+    valid: () => !dead && !!cid && currentCid() === cid && writable() !== false,
+    destroy() {
+      dead = true
+    },
+    get destroyed() {
+      return dead
+    },
+  }
+}
+// 一次狀態同步：送出前、回來後都檢查實例；失效回 'stale'（不動引擎、不發獎）
+export async function syncOnce({ roller, H, cid, guard, onAccess = () => {} }) {
+  if (!guard.valid()) return 'stale'
+  const st = await roller.status()
+  if (!guard.valid()) return 'stale'
+  const acc = statusAccess(st)
+  if (!acc) return 'error'
+  onAccess(acc)
+  if (!acc.rewards) return 'off'
+  H.sync(st, cid)
+  return H.needsSync() ? 'error' : 'on'
 }
