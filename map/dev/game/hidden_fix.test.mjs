@@ -174,7 +174,7 @@ test('P2-2：換了保留編號，舊發送器那一輪回來後立刻停，不�
 })
 
 // ========== Astra 第二輪（b97984c）==========
-import { basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, statusAccess } from './hidden_server.mjs'
+import { basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, statusAccess, createLifeGuard, syncOnce } from './hidden_server.mjs'
 import { createBountyBoard } from './bounty_board.mjs'
 
 // eb4c1fc 留下的舊存檔：A 角色本機標了郵筒完成（已確認）、3 件待發（其實名額是同帳號 B 角色的）
@@ -423,4 +423,96 @@ test('預覽整合 P1-A（照 #316 d8a4593 的正式介面行為）：正式存�
   const apisD = realApis(store, 'D')
   assert.equal(payAll(D, apisD), 2)
   assert.deepEqual([apisD.titles.has('ferry'), apisD.cosmetics.has('ferry_hat')], [true, true])
+})
+
+// ========== Astra 第四輪（換角時序、輪詢）==========
+async function drive(P, pendingRef) {
+  while (pendingRef.f) {
+    const f = pendingRef.f
+    pendingRef.f = null
+    await f()
+  }
+}
+
+test('第四輪 P2-1：訪客（off）→ 恢復資格後同步存檔失敗（error）→ 離開 off、回到 5／15 秒退避，不用等 5 分鐘', async () => {
+  const seq = ['off', 'error', 'error', 'on']
+  const ref = { f: null }
+  const P = createStatusPoller({ check: async () => seq.shift(), timer: (f) => (ref.f = f), clear: () => {} })
+  await P.run()
+  await drive(P, ref)
+  assert.deepEqual(P.delays, [300, 5, 15])
+  assert.equal(P.state, 'on')
+})
+
+test('第四輪 P2：實例有效＝還沒銷毀＋角色一致＋分頁可寫入（三項各自獨立）', () => {
+  let cur = 'A',
+    w = true
+  const g = createLifeGuard({ cid: 'A', currentCid: () => cur, writable: () => w })
+  assert.equal(g.valid(), true)
+  w = false
+  assert.equal(g.valid(), false, '分頁被接管（唯讀）')
+  w = true
+  cur = 'B'
+  assert.equal(g.valid(), false, '換角（RCMP.writable 不核對角色，要獨立檢查）')
+  cur = 'A'
+  g.destroy()
+  assert.equal(g.valid(), false, '已銷毀')
+})
+
+test('第四輪 P2：A 查詢途中銷毀 → B 初始化 → A 的伺服器回應晚到 → A 不同步、不發獎、不送記號，B 的正式存檔不受影響', async () => {
+  const db = createDb({ rand: () => 0 })
+  await complete(db, 'u1', 'ferry', 'A')
+  const store = flakyStore()
+  let cur = 'A'
+  const gA = createLifeGuard({ cid: 'A', currentCid: () => cur })
+  const A = createHidden(data, { key: 'rc_hidden_A', storage: store, now: () => T0, mainDone: () => true })
+  let release
+  const late = new Promise((r) => (release = r))
+  const rollerA = { status: async () => (await late, db.status('u1')) }
+  const pending = syncOnce({ roller: rollerA, H: A, cid: 'A', guard: gA })
+  // A 銷毀、換成 B（B 初始化自己的正式背包與稱號）
+  gA.destroy()
+  cur = 'B'
+  const B = createHidden(data, { key: 'rc_hidden_B', storage: store, now: () => T0, mainDone: () => true })
+  const apisB = realApis(store, 'B')
+  release()
+  assert.equal(await pending, 'stale')
+  assert.notEqual(A.status('ferry'), 'done')
+  assert.deepEqual([A.pending(), A.acks()], [[], []])
+  // 就算 A 的引擎裡有東西，失效的實例也不准發（遊戲的 flush 先檢查 valid）
+  if (gA.valid()) payAll(A, apisB)
+  assert.deepEqual([apisB.titles.has('ferry'), apisB.cosmetics.has('ferry_hat')], [false, false])
+  assert.equal(B.status('ferry'), 'open')
+})
+
+test('第四輪 P2：兩個分頁，新頁接管後舊頁唯讀 → 舊頁三輪定時器 0 次 ACK、記號保留；送到一半被接管也立刻停', async () => {
+  const db = createDb({ rand: () => 0 })
+  const { w } = await complete(db, 'u1', 'ferry', 'C')
+  const H = engine('C')
+  H.sync(db.status('u1'), 'C')
+  H.settle('title', 'ferry')
+  H.settle('cosmetic', 'ferry_hat')
+  let writable = false
+  const g = createLifeGuard({ cid: 'C', writable: () => writable })
+  let sent = 0
+  const roller = { ack: async (q, res, part) => (sent++, db.ack('u1', q, res, part, 'C')) }
+  for (let tick = 0; tick < 3; tick++) await sendAcks(H, roller, () => g.valid())
+  assert.deepEqual([sent, H.acks().length], [0, 2])
+  // 可以寫入的分頁：送第一筆的途中被接管 → 第二筆不送
+  writable = true
+  const slow = { ack: async (q, res, part) => { sent++; writable = false; return db.ack('u1', q, res, part, 'C') } }
+  await sendAcks(H, slow, () => g.valid())
+  assert.equal(sent, 1)
+  assert.equal(H.acks().length, 2, '回來時已失效：不清記號（留給有效的分頁）')
+  assert.equal(w.result, 'win')
+})
+
+test('最終複驗 P2：郵筒投信送出前就要檢查實例有效（唯讀分頁、已銷毀、換角不得呼叫 hidden_letter_post）', async () => {
+  // mountHidden 需要整個場景，這裡改查原始碼：r.post 分支裡，letterPost() 之前必須先有 valid() 檢查
+  const { readFile } = await import('node:fs/promises')
+  const src = await readFile(new URL('./hidden_game.mjs', import.meta.url), 'utf8')
+  const i = src.indexOf('if (r.post) {')
+  const j = src.indexOf('roller.letterPost()', i)
+  assert.ok(i > 0 && j > i, '找不到投信分支')
+  assert.match(src.slice(i, j), /if \(!valid\(\)\) return/, '投信送出前沒有檢查實例有效')
 })
