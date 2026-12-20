@@ -6,7 +6,7 @@
       "type": "deliver", "title": "克雷渡的空魚簍", "who": "蜜拉", "lv": 6, "min": 5, "xp": 300, "gold": 100,
       "req": { "main": "07" },
       "quote": "碼頭那邊有個沒人用的魚簍，老人家說要放點吃的。別問我為什麼，照做就是了。",
-      "goal": { "kind": "deliver", "n": 1, "item": "乾餅", "verb": "放進乾餅", "hook": "hidden", "points": [{ "id": "basket1", "x": 686.5, "y": 466.5, "name": "克雷渡舊碼頭的空魚簍" }] },
+      "goal": { "kind": "deliver", "n": 1, "item": "乾餅", "verb": "放進乾餅", "hook": "hidden", "points": [{ "id": "basket1", "x": 699, "y": 466, "name": "克雷渡舊碼頭的空魚簍" }] },
       "text": "把蜜拉的乾餅放進克雷渡舊碼頭的空魚簍"
     },
     "b17": {

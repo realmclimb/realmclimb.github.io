@@ -1,9 +1,9 @@
 {
   "version": 1,
   "targets": {
-    "ferry_basket": { "name": "空魚簍", "x": 686.5, "y": 466.5, "radius": 2.6 },
-    "ferry_post": { "name": "舊碼頭木樁的刻字", "x": 689.5, "y": 468.5, "radius": 2.4 },
-    "ferry_old": { "name": "老船工", "x": 692.5, "y": 471, "radius": 2.6, "npc": "sid" },
+    "ferry_basket": { "name": "空魚簍", "x": 699, "y": 466, "radius": 2.6 },
+    "ferry_post": { "name": "舊碼頭木樁的刻字", "x": 698.4, "y": 469.4, "radius": 2.4 },
+    "ferry_old": { "name": "老船工", "x": 700.8, "y": 471.6, "radius": 2.6, "npc": "sid" },
     "ferry_stone": { "name": "舊碼頭下的石台", "x": 680, "y": 458, "radius": 3 },
     "ferry_man": { "name": "末班渡工", "x": 679.2, "y": 456.6, "radius": 2.8, "npc": "oren" },
     "ferry_rope": { "name": "濕透的纜繩", "x": 681.6, "y": 459.6, "radius": 2.4 },
