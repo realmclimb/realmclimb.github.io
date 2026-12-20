@@ -3,7 +3,7 @@
 // 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
-import { createRoller, createStepSender, missingBackend, sendAcks } from './hidden_server.mjs'
+import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, statusAccess } from './hidden_server.mjs'
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
@@ -22,6 +22,9 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   const D = { offset: 0, tide: null, rain: null, full: {} }
   // P1-4：伺服器有沒有隱藏任務（表、函式）。unknown＝還沒問到（先當停用）；off＝確定沒有（安靜停用）；示範模式一律 on
   let avail = demo ? 'on' : 'unknown'
+  // 第三輪 P2：可以同步獎勵（伺服器回 ok 的帳號）；訪客可以看線索但不同步獎勵、不送記號
+  let rewardsOk = demo
+  let sceneSig = '' // 場景互動點指紋（refresh 時更新）
   let server = 0
   const now = () => Date.now() + server + (demo ? D.offset : 0)
   // 雨夜的「雨」：用跟伺服器同一個天氣排程公式算這一刻（不看本機時鐘）
@@ -121,14 +124,8 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         H.settle(p.kind, p.id)
         continue
       }
-      if (p.kind === 'title') {
-        const t = globalThis.__titles
-        ok = !!t && (t.has?.(p.id) || t.grant?.(p.id) === true)
-      } else if (p.kind === 'cosmetic') ok = grantCosmetic(p.id)
-      else if (p.kind === 'item') {
-        const i = inv()
-        if (i && (i.count(p.id) > 0 || i.gain(0, [[p.id, 1]]).length)) ok = true
-      }
+      // 先查目前角色是否已正式持有（#316 的 __titles.has／__cosmetics.has）；已持有＝已發，直接走領獎記號
+      ok = grantReward(p, { titles: globalThis.__titles, cosmetics: globalThis.__cosmetics, inv: inv() })
       // 發到身上才算數；領獎記號另外排進待確認清單，ACK 成功才拿掉（P1-3）
       if (ok) H.settle(p.kind, p.id)
     }
@@ -137,10 +134,10 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   }
   let acking = false
   async function ackNow() {
-    if (acking || demo || avail !== 'on') return
+    if (acking || demo || avail !== 'on' || !rewardsOk) return
     acking = true
     try {
-      await sendAcks(H, roller)
+      await sendAcks(H, roller, () => rewardsOk)
     } finally {
       acking = false
     }
@@ -158,7 +155,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   // 完成要伺服器確認（保留中、未過期），確認了才發獎；沒連上的話之後再試
   let finishing = false
   async function confirmDone() {
-    if (finishing || avail !== 'on') return
+    if (finishing || avail !== 'on' || !rewardsOk) return
     finishing = true
     try {
       for (const id of H.unconfirmed()) {
@@ -171,8 +168,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         if (pr.result !== 'ok' && pr.result !== 'done') continue
         const r = await roller.finish(id, H.res(id))
         if (r.result === 'done') {
-          H.finished(id, true)
-          reward(id, flush())
+          if (H.finished(id, true)) reward(id, flush())
         } else if (r.result === 'expired') H.finished(id, false)
       }
     } finally {
@@ -208,19 +204,27 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     avail = v
     refresh()
   }
+  // 回 'on'／'off'／'error'（給輪詢器排下一次）
   async function syncStatus() {
-    if (demo) return
+    if (demo) return 'on'
     const st = await roller.status()
-    if (missingBackend(st)) return setAvail('off')
-    if (st?.result === 'need_google') return setAvail('on') // 功能在，只是這個帳號不能參加
-    if (st?.result !== 'ok') return // 連不上：維持原狀，之後再問
-    setAvail('on')
+    const acc = statusAccess(st)
+    if (!acc) return 'error' // 暫時連不上：輪詢器退避後再問
+    rewardsOk = acc.rewards
+    setAvail(acc.avail)
+    // 缺表：安靜停用；訪客（need_google）：可以看線索，但不同步獎勵（不發、不送記號，綁定 Google 重新登入後再補）
+    // （訪客回 'off' 給輪詢器：每 5 分鐘再問，綁定 Google 後不用重整也能恢復同步）
+    if (!acc.rewards) return 'off'
+    // 伺服器確認目前角色的領獎資格之後才發（H.sync 記下確認過的任務；舊存檔的待發在這之前不發）
     H.sync(st, ctx.cid)
     flush()
     refresh()
+    // 第三輪 P1：清舊待發時存檔寫不進去 → 排下一次同步（輪詢器退避後再來）
+    return H.needsSync() ? 'error' : 'on'
   }
-  syncStatus()
-  const statusTimer = demo ? 0 : setInterval(() => avail === 'unknown' && syncStatus(), 60000)
+  // 第二輪 P2：暫時連不上 5、15、30、60 秒退避；確定缺表每 5 分鐘再問，建表後不用重整就恢復
+  const poller = demo ? null : createStatusPoller({ check: syncStatus })
+  poller?.run()
 
   // ---------- 畫面：夜色、淡出、示範標示 ----------
   const css = document.createElement('style')
@@ -299,11 +303,12 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   }
   const inter = new Map()
   function refresh() {
+    sceneSig = sceneKey(H, board)
     const want = new Map(),
       keep = new Set()
     const pts = H.points()
     // 隱藏任務停用時，第二幕委託〈克雷渡的空魚簍〉的交件點還是要能互動（委託板把這個點交給隱藏任務接）
-    if (!H.enabled() && board.card('b16')?.state === 'active') pts.push({ ...T.ferry_basket, target: 'ferry_basket', kind: 'basket', quest: 'ferry' })
+    if (basketForBounty(board, pts)) pts.push({ ...T.ferry_basket, target: 'ferry_basket', kind: 'basket', quest: 'ferry' })
     for (const p of pts) {
       const verb = p.kind === 'basket' ? '查看' : p.kind === 'lamp' ? '打燈號' : p.kind === 'mailbox' ? '查看' : p.target === 'ferry_old' || p.target === 'ferry_man' ? '對話' : '調查'
       want.set('hid:' + p.target, [p.x, p.y, verb + '（' + p.name + '）', p.radius ?? 2.6])
@@ -574,7 +579,16 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   }
   raf = requestAnimationFrame(frame)
   refresh()
-  flush()
+  // 第二輪 P1-1：正常模式不在初始化時發獎（等伺服器確認目前角色的領獎資格）；示範模式不連伺服器，直接發
+  if (demo) flush()
+  // 第二輪 P1-2：委託板接件、放棄、交件時重算互動點（停用時才接 b16，魚簍也要馬上出現）
+  const unwatch = watchBoard(board, () => refresh())
+  // 預覽整合 P1-B：主線完成時也重新登記（主線條件剛完成，互動點要馬上出現）；另外每 5 秒比對場景指紋，補上沒收到事件的情況
+  const unquest = watchQuest(ctx.quest, () => refresh())
+  const sceneTimer = setInterval(() => {
+    const k = sceneKey(H, board)
+    if (k !== sceneSig) refresh()
+  }, 5000)
 
   // ---------- 示範模式工具（拍片用；正式站沒有） ----------
   const tools = {
@@ -642,7 +656,10 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       clearInterval(tick)
       clearInterval(flushTimer)
       clearInterval(clockTimer)
-      clearInterval(statusTimer)
+      poller?.stop()
+      unwatch?.()
+      unquest?.()
+      clearInterval(sceneTimer)
       cancelAnimationFrame(raf)
       removeEventListener('rc:interact', onInteract)
       for (const id of inter.keys()) ctx.removeInteract(id)
