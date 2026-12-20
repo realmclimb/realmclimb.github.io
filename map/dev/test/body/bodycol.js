@@ -33,7 +33,9 @@
  for(const m of d.MOBS)if(m.cb&&m.cb.agg&&!m.hide)mobs.push(m);
  // 牆邊／碼頭：把生物直接擺到指定位置（貼牆、甲板上）
  if(sc==='wallM'){const side=arg._side;mobs.forEach((m,i)=>{m.X=490+side*(1.3+1.6);m.Y=286+(i-(mobs.length-1)/2)*2.6;m.head=Math.atan2(P.X-m.X,P.Y-m.Y);m.hx=m.X;m.hy=m.Y})}
- if(sc==='dock'){const L=[[638,213],[634,226],[641,231],[636,209],[640,236]];mobs.forEach((m,i)=>{const q=L[i%L.length];m.X=q[0];m.Y=q[1];m.head=Math.atan2(P.X-m.X,P.Y-m.Y);m.hx=m.X;m.hy=m.Y;m.y=d.walkTop(m.X,m.Y,999)})}
+ // 舊點 (634,226) 貼接道外緣，第一格就有身體取樣點在障礙內，深水上也無法自行退出。
+ // 由甲板中線起步，保留碼頭的碰撞與落水檢查。
+ if(sc==='dock'){const L=[[638,213],[637,226],[641,231],[636,209],[640,236]];mobs.forEach((m,i)=>{const q=L[i%L.length];m.X=q[0];m.Y=q[1];m.head=Math.atan2(P.X-m.X,P.Y-m.Y);m.hx=m.X;m.hy=m.Y;m.y=d.walkTop(m.X,m.Y,999)})}
  Math.random=rnd;
  const R={scn:sc,n:mobs.length,sp:mobs.map(m=>m.sp),frames:0,hmF:0,hmMax:0,hmEv:0,mmF:0,mmMax:0,mmEv:0,clipF:0,clipEv:0,kbF:0,kbClip:0,heroWall:0,heroKbF:0,heroKbWall:0,under:0,landN:0,landHero:0,landClip:0,passThru:0,airHM:0,hurt:0,hpLost:0,heroBlockedMove:0,};
  const prevHM=new Map(),prevMM=new Map(),prevClip=new Map(),prevAl=new Map(),prevSt=new Map();
