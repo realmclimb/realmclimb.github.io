@@ -115,8 +115,15 @@
         ? '碰撞體中心約 ' + near.map((q) => [q.x, q.y].join(',')).join('／')
         : '樹木或模型碰撞格'
     }
-    const mob = d.MOBS.find((m) => m.o && Math.hypot(m.X - X, m.Y - Y) < m.r + 0.35 && P.y < m.y + m.r)
-    return mob ? '生物 ' + mob.sp : '前方可站面高差 ' + (walkTop(X, Y, P.y) - P.y).toFixed(2) + ' m'
+    // 身體長度不等於舊半徑。沿用正式碰撞的最近點，避免把頭尾誤報成地形。
+    for (const m of d.MOBS) {
+      if (!m.o || m.hide || !(P.y < m.y + m.r) || (m.net?.follow && !m.net.seen) || m.cb?.st === 'dead') continue
+      const cap = a.bodyCap(m)
+      if (cap && m.cb.lift > .3) continue
+      const gap = cap ? a.heroGapAt(m, X, Y) : Math.hypot(m.X - X, m.Y - Y) - m.r - a.PR
+      if (gap < 0) return '生物 ' + m.sp + '，重疊 ' + (-gap * 1000).toFixed(2) + ' mm'
+    }
+    return '前方可站面高差 ' + (walkTop(X, Y, P.y) - P.y).toFixed(2) + ' m'
   }
 
   function shot() {
