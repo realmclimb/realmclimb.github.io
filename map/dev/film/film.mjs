@@ -33,6 +33,7 @@ export function setSize(w = 1920, h = 816, ss = 2) {
   Object.defineProperty(window, 'innerHeight', { get: () => h, configurable: true })
   Object.defineProperty(window, 'devicePixelRatio', { get: () => ss, configurable: true })
   d.renderer.setPixelRatio(ss)
+  window.__filmPx = ss   // 12-20 後製效果（接觸陰影、銳利度、光暈）的取樣距離照超取樣倍數放大
   dispatchEvent(new Event('resize'))
   const c = d.renderer.domElement
   return [c.width, c.height]
@@ -42,11 +43,20 @@ export function setSize(w = 1920, h = 816, ss = 2) {
 export async function render(name, spec, opt = {}) {
   const d = window.__dbg, fps = spec.fps || 24, N = Math.round(fps * spec.dur)
   const W = opt.w || 1920, H = opt.h || 816, SS = opt.ss || 2, QP = opt.qp ?? 16
-  Object.assign(st, { status: 'setup', name, frame: 0, frames: N, error: null, t0: performance.now() })
+  Object.assign(st, { status: 'setup', name, frame: 0, frames: N, error: null, log: null, t0: performance.now() })
   try {
     window.__fp = null; window.__fh = null; window.__fb = 0; window.__lampOn = 0; window.__farOn = 0
     d.manual(true)
+    // 12-20 製作人：成片要比遊戲的極限畫質更好。拍攝前把自動保護拉回最高一級（倒影、光暈、完整雲層、最大陰影），逐格拍攝時它不會再降；
+    // 陰影貼圖再加大到 8192（顯示卡支援時），近處的影子更細
+    if (d.guard?.select) d.guard.select(d.quality)
     const real = setSize(W, H, SS)
+    const sun = d.sun, cap = d.renderer.capabilities.maxTextureSize
+    if (sun && (opt.shadow ?? 8192) > sun.shadow.mapSize.x && cap >= (opt.shadow ?? 8192)) {
+      const n = opt.shadow ?? 8192
+      sun.shadow.mapSize.set(n, n); sun.shadow.map?.dispose(); sun.shadow.map = null
+    }
+    st.shadow = sun?.shadow.mapSize.x; st.guard = d.guard?.status?.()
     const [hx, hy, hh] = spec.hero
     d.teleport(hx, hy); d.P.head = hh; d.cam.yaw = hh; d.frame(6, 1 / 12)
     const g = spec.zrel === false ? 0 : d.gridH(hx, hy)
@@ -59,15 +69,16 @@ export async function render(name, spec, opt = {}) {
 
     const out = document.createElement('canvas'); out.width = W; out.height = H; st.out = out
     const cx = out.getContext('2d', { alpha: false }); cx.imageSmoothingEnabled = true; cx.imageSmoothingQuality = 'high'
-    const fd = await dir()
-    const fh = await fd.getFileHandle(name + '.h264', { create: true })
-    const ws = await fh.createWritable()
+    // 12-20 opt.dry：只跑畫面和縮圖表，不編碼不存檔（雲端無頭瀏覽器沒有 H.264 編碼器，用來先檢查走位）
+    const fd = opt.dry ? null : await dir()
+    const fh = opt.dry ? null : await fd.getFileHandle(name + '.h264', { create: true })
+    const ws = opt.dry ? null : await fh.createWritable()
     let crc = 0, bytes = 0, pending = Promise.resolve(), encErr = null
-    const enc = new VideoEncoder({
+    const enc = opt.dry ? { encode() {}, encodeQueueSize: 0, async flush() {}, close() {} } : new VideoEncoder({
       output: chunk => { const b = new Uint8Array(chunk.byteLength); chunk.copyTo(b); crc = crc32(crc, b); bytes += b.length; pending = pending.then(() => ws.write(b)) },
       error: e => { encErr = e }
     })
-    enc.configure({ codec: 'avc1.640033', width: W, height: H, framerate: fps, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality', bitrateMode: 'quantizer', avc: { format: 'annexb' } })
+    if (!opt.dry) enc.configure({ codec: 'avc1.640033', width: W, height: H, framerate: fps, hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality', bitrateMode: 'quantizer', avc: { format: 'annexb' } })
     st.status = 'render'; st.canvas = real
     // 動態模糊：每格在快門打開的時間內渲染 SUB 張再平均（SUB=1 就是一般逐格）
     const SUB = opt.sub || 1, SHUT = opt.shutter ?? .5
@@ -128,16 +139,21 @@ export async function render(name, spec, opt = {}) {
         cx.drawImage(d.renderer.domElement, 0, 0, W, H)
       }
       cx.globalAlpha = 1
-      const vf = new VideoFrame(out, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) })
-      enc.encode(vf, { keyFrame: i % (fps * 2) === 0, avc: { quantizer: QP } })
-      vf.close()
+      if (!opt.dry) {
+        const vf = new VideoFrame(out, { timestamp: Math.round(i * 1e6 / fps), duration: Math.round(1e6 / fps) })
+        enc.encode(vf, { keyFrame: i % (fps * 2) === 0, avc: { quantizer: QP } })
+        vf.close()
+      }
+      if (opt.log) (st.log || (st.log = [])).push(opt.log(d, i, st.game))
       while (enc.encodeQueueSize > 3) await new Promise(r => setTimeout(r, 2))
       st.frame = i + 1
       if (opt.peekAt === i) peek()
       if (opt.sheet && opt.sheet.includes(i)) sheetAdd(opt.sheet.indexOf(i), opt.sheet.length, i)
       if (i % 12 === 11) await new Promise(r => setTimeout(r, 0))
     }
-    await enc.flush(); enc.close(); await pending; await ws.close()
+    await enc.flush(); enc.close(); await pending
+    if (opt.dry) { Object.assign(st, { status: 'done' }); return { dry: true, frames: N } }
+    await ws.close()
     const meta = { name, fps, frames: N, w: W, h: H, ss: SS, qp: QP, sub: SUB, shutter: SHUT, bytes, crc, ms: Math.round(performance.now() - st.t0), at: new Date().toISOString() }
     const mh = await fd.getFileHandle(name + '.json', { create: true }); const mw = await mh.createWritable(); await mw.write(JSON.stringify(meta)); await mw.close()
     Object.assign(st, { status: 'done', meta })

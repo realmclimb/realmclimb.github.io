@@ -57,7 +57,7 @@
   "smooth": 0.6,
   "clean": true,
   "setup": "d.scene.userData.pre.push(()=>{if(d.shot&&d.shot.clean&&window.__filmHide)window.__filmHide()});d.cam.yaw=0.5;d.P.head=0.5;for(const m of d.MOBS)if(m.sp!=='deer'&&Math.hypot(m.X-d.P.X,m.Y-d.P.Y)<90){m.X+=400;m.Y+=400}",
-  "perframe": "d.cam.yaw=0.5;d.keys.forward=true;d.keys.sprint=true;for(const m of d.MOBS)if(m.sp!=='deer'&&Math.hypot(m.X-d.P.X,m.Y-d.P.Y)<90){m.X+=400;m.Y+=400}",
+  "perframe": "if(d.scene.fog)d.scene.fog.density=window.__filmFog||.0015;d.cam.yaw=0.5;d.keys.forward=true;d.keys.sprint=true;for(const m of d.MOBS)if(m.sp!=='deer'&&Math.hypot(m.X-d.P.X,m.Y-d.P.Y)<90){m.X+=400;m.Y+=400}",
   "keys": [
    {
     "t": 0,
@@ -650,7 +650,229 @@
     ],
     "fov": 11
    }
-  ]
+  ],
+  "perframe": "if(d.scene.fog)d.scene.fog.density=window.__filmFog||.0015;"
  },
- "_note_1220": "12-20 樹木位置還原後重調：f2 鏡頭抬高越過灌木、清開附近野獸；f3/f3s 移到 (444,562) 空曠處；戰鬥鏡頭改 rel:'lock'（以主角→鎖定目標方向擺鏡頭）；f6 拍攝時隱藏信號燈光束（這個角度會變成一大片白色楔形）。拍攝設定：q=extreme、ss 3、每格 8 張動態模糊、QP 14"
+ "_note_1220": "12-20 樹木位置還原後重調：f2 鏡頭抬高越過灌木、清開附近野獸；f3/f3s 移到 (444,562) 空曠處；戰鬥鏡頭改 rel:'lock'（以主角→鎖定目標方向擺鏡頭）；f6 拍攝時隱藏信號燈光束（這個角度會變成一大片白色楔形）。拍攝設定：q=extreme、ss 3、每格 8 張動態模糊、QP 14",
+ "f3c_wolves": {
+  "note": "12-20 製作人：戰鬥改成「安排好的實機」。三隻灰狼原地待命面向主角（cb.introT＝菁英現身的對峙），不跑位不出招，被打照常受擊、擊退、倒地；三連擊＋蓄力重擊擊倒中間那隻，收割揮擊一次掃倒左右兩隻。需要 rc_grow 八招全學會。",
+  "wx": "clear",
+  "hero": [
+   444,
+   562,
+   3.4
+  ],
+  "fps": 24,
+  "dur": 5.6,
+  "follow": true,
+  "rel": "lock",
+  "hsmooth": 0.06,
+  "smooth": 0.2,
+  "clean": true,
+  "setup": "for(const m of d.MOBS)if(m.sp!=='deer'&&Math.hypot(m.X-d.P.X,m.Y-d.P.Y)<90){m.X+=400;m.Y+=400};d.scene.userData.pre.push(()=>{if(d.shot&&d.shot.clean&&window.__filmHide)window.__filmHide()});for(const k of ['cleave','dash','quake','flurry','pierce','kick','judge','reap'])d.CB.skTier[k]=3;d.cbSpawnWolves(3,'wolf');const W=d.MOBS.filter(m=>m.sp==='wolf').slice(0,3),h=d.P.head,pl=[[0,2.5],[-.75,4.5],[.75,4.6]];W.forEach((m,i)=>{const a=h+pl[i][0],r=pl[i][1];m.X=d.P.X+Math.sin(a)*r;m.Y=d.P.Y+Math.cos(a)*r;m.hx=m.X;m.hy=m.Y;m.head=Math.atan2(d.P.X-m.X,d.P.Y-m.Y);m.cb.introT=99;m.cb.vx=m.cb.vy=0});window.__fw=W;d.frame(6,1/24);d.lockToggle()",
+  "perframe": "d.CB.iframe=Math.max(d.CB.iframe||0,.5);d.CB.cwin=0;if(d.CB.hp<150)d.CB.hp=500;d.CB.mp=999;if(d.CB.skCd)for(const k in d.CB.skCd)d.CB.skCd[k]=0;",
+  "acts": [
+   {
+    "t": 0.45,
+    "js": "d.tryAttack()"
+   },
+   {
+    "t": 0.8,
+    "js": "d.tryAttack()"
+   },
+   {
+    "t": 1.15,
+    "js": "d.tryAttack()"
+   },
+   {
+    "t": 1.7,
+    "js": "const m=window.__fw[0];if(m.cb.st!=='dead')m.cb.hp=1"
+   },
+   {
+    "t": 1.85,
+    "js": "d.tryHeavy()"
+   },
+   {
+    "t": 2.5,
+    "js": "d.releaseHeavy&&d.releaseHeavy()"
+   },
+   {
+    "t": 2.85,
+    "js": "for(const m of window.__fw.slice(1))if(m.cb.st!=='dead'){m.cb.introT=0.001}"
+   },
+   {
+    "t": 3.3,
+    "js": "for(const m of window.__fw.slice(1))if(m.cb.st!=='dead')m.cb.hp=1"
+   },
+   {
+    "t": 3.5,
+    "js": "d.trySkill('reap')"
+   }
+  ],
+  "slow": [
+   [
+    2.55,
+    3.2,
+    0.3
+   ],
+   [
+    3.75,
+    4.4,
+    0.35
+   ]
+  ],
+  "keys": [
+   {
+    "t": 0,
+    "p": [
+     2.4,
+     -1.9,
+     1.5
+    ],
+    "look": [
+     -0.3,
+     2.8,
+     1.1
+    ],
+    "fov": 38
+   },
+   {
+    "t": 2.3,
+    "p": [
+     2.2,
+     -1.3,
+     1.25
+    ],
+    "look": [
+     -0.3,
+     2.6,
+     1.15
+    ],
+    "fov": 33
+   },
+   {
+    "t": 3.3,
+    "p": [
+     0.6,
+     -4.0,
+     2.1
+    ],
+    "look": [
+     0,
+     3.5,
+     1.0
+    ],
+    "fov": 46
+   },
+   {
+    "t": 5.6,
+    "p": [
+     -0.6,
+     -4.3,
+     2.3
+    ],
+    "look": [
+     0,
+     3.5,
+     1.0
+    ],
+    "fov": 46
+   }
+  ],
+  "avoid": {
+   "r": 2.0,
+   "up": 1.4,
+   "k": 0.12,
+   "t0": -0.4,
+   "look": -0.15
+  }
+ },
+ "f5c_lynx": {
+  "note": "12-20 安排好的實機：夜鉤猞先對峙，放開後撲擊；撲到眼前時主角側翻閃過（慢動作），夜鉤猞落地後原地待命，主角接審判之劍。",
+  "wx": "clear",
+  "hero": [
+   575,
+   370,
+   0.8
+  ],
+  "fps": 24,
+  "dur": 5.0,
+  "follow": true,
+  "rel": "lock",
+  "hsmooth": 0.06,
+  "smooth": 0.2,
+  "clean": true,
+  "setup": "for(const m of d.MOBS)if(m.sp!=='deer'&&Math.hypot(m.X-d.P.X,m.Y-d.P.Y)<90){m.X+=400;m.Y+=400};d.scene.userData.pre.push(()=>{if(d.shot&&d.shot.clean&&window.__filmHide)window.__filmHide()});for(const k of ['cleave','dash','quake','flurry','pierce','kick','judge','reap'])d.CB.skTier[k]=3;window.__lzG=window.__lzD=window.__lzE=window.__lzA=window.__lzH=0;const h=d.P.head;window.__demo.lynx(true,d.P.X+Math.sin(h)*5.5,d.P.Y+Math.cos(h)*5.5);d.frame(20,1/24);const L=d.MOBS.find(m=>m.sp==='lynx');window.__lx=L;if(L&&L.cb){L.X=d.P.X+Math.sin(h)*5.5;L.Y=d.P.Y+Math.cos(h)*5.5;L.head=Math.atan2(d.P.X-L.X,d.P.Y-L.Y);L.cb.introT=99}d.frame(4,1/24);d.lockToggle()",
+  "perframe": "d.CB.iframe=Math.max(d.CB.iframe||0,.5);d.CB.cwin=0;if(d.CB.hp<150)d.CB.hp=500;d.CB.mp=999;if(d.CB.skCd)for(const k in d.CB.skCd)d.CB.skCd[k]=0;const L=window.__lx;if(!L||!L.cb)return;const G=window.__film.game;if(!window.__lzG&&L.cb.st==='strike'&&Math.hypot(L.X-d.P.X,L.Y-d.P.Y)<6){window.__lzG=G;window.__filmSlowUntil=G+.55;window.__filmSlowK=.3}const z=window.__lzG;if(z&&!window.__lzD&&G>z+.03){window.__lzD=1;d.keys.right=true;d.tryDodge()}if(z&&!window.__lzE&&G>z+.35){window.__lzE=1;d.keys.right=false}if(z&&!window.__lzH&&L.cb.st!=='strike'&&G>z+.25){window.__lzH=1;L.cb.introT=99}if(z&&!window.__lzA&&G>z+.5){window.__lzA=1;d.trySkill('judge')}",
+  "acts": [
+   {
+    "t": 0.35,
+    "js": "const L=window.__lx;if(L&&L.cb)L.cb.introT=0.001"
+   }
+  ],
+  "keys": [
+   {
+    "t": 0,
+    "p": [
+     1.6,
+     -3.0,
+     1.7
+    ],
+    "look": [
+     0,
+     4,
+     1.1
+    ],
+    "fov": 40
+   },
+   {
+    "t": 1.3,
+    "p": [
+     2.4,
+     -1.4,
+     1.3
+    ],
+    "look": [
+     -0.4,
+     3,
+     1.3
+    ],
+    "fov": 34
+   },
+   {
+    "t": 2.6,
+    "p": [
+     -0.4,
+     -3.6,
+     2.0
+    ],
+    "look": [
+     0,
+     4,
+     1.2
+    ],
+    "fov": 42
+   },
+   {
+    "t": 5.0,
+    "p": [
+     -1.0,
+     -4.2,
+     2.3
+    ],
+    "look": [
+     0,
+     4,
+     1.0
+    ],
+    "fov": 44
+   }
+  ],
+  "avoid": {
+   "r": 1.9,
+   "up": 2.4,
+   "k": 0.12
+  }
+ },
+ "_note_1220b": "12-20 晚 製作人回饋：白牆＝地圖邊緣矮山丘在 600 m 外被霧染成地平線色 → 遠景鏡頭（f2、f7）霧密度改 0.0015（遊戲極限畫質 0.0028）；戰鬥改成安排好的實機（f3c_wolves、f5c_lynx）。"
 }
