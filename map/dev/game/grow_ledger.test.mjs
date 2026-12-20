@@ -469,3 +469,63 @@ test('第四輪 P1：帳本改已確認寫不進去 → 背包存檔還原成發
   assert.ok(r.board.claim('b11'))
   BOUNTY.check(store, session(store))
 })
+
+// —— 第四輪 P1（Astra）：支線的待入帳只有一格，第二條交件不能蓋掉第一條還沒補完的經驗 ——
+function bothReady() {
+  const store = SIDEQ.prepare() // 支線 01 停在交件前
+  const s = sideSession(store)
+  const { q } = s
+  q.talk('gavin'), confirmAll(q)
+  q.interact('s02_flag'), confirmAll(q)
+  q.interact('s02_hoof'), confirmAll(q)
+  const L = at('s02_lookout')
+  q.enter(L.x, L.y), confirmAll(q)
+  assert.ok(q.confirm(1))
+  assert.equal(q.quest('s02').step, 5) // 支線 02 也停在交件前
+  return { store, ...s }
+}
+
+test('第四輪 P1（支線連續交件）：經驗一直存不進去 → 交 01（金幣藥水入帳、經驗待補）→ 自動補發失敗五次 → 02 不能交件、對話留著；恢復後重載補發，兩條經驗都在（1,000）', () => {
+  const { store, q, inv } = bothReady()
+  store.fail.rc_grow = Infinity
+  assert.ok(q.talk('mira'))
+  confirmAll(q)
+  assert.equal(q.status('s01'), 'done')
+  assert.equal(q.pendingPayout().quest, 's01')
+  assert.deepEqual([inv.P.gold, inv.count('qpot'), xpTotal(store)], [60, 1, 0])
+  for (let k = 0; k < 5; k++) assert.equal(q.resume(), false)
+  // 交 02：01 的經驗補不了 → 不交件、不動狀態，交件對話還在
+  assert.ok(q.talk('gavin'))
+  assert.equal(q.confirm(), false)
+  assert.equal(q.status('s02'), 'active')
+  assert.ok(q.view().dialog, '交件對話留著')
+  assert.equal(q.pendingPayout().quest, 's01', '01 的待入帳沒被蓋掉')
+  assert.equal(inv.P.gold, 60)
+  // 恢復寫入、重載：先補 01，再交 02
+  store.fail.rc_grow = 0
+  const b = sideSession(store)
+  assert.equal(b.q.pendingPayout().quest, 's01')
+  assert.ok(b.q.resume())
+  assert.equal(xpTotal(store), 400)
+  assert.ok(b.q.talk('gavin'))
+  assert.ok(b.q.confirm())
+  assert.equal(b.q.status('s02'), 'done')
+  assert.equal(b.q.pendingPayout(), null)
+  assert.deepEqual([b.inv.P.gold, b.inv.count('qpot'), xpTotal(store)], [150, 1, 1000])
+})
+
+test('第四輪 P1（支線連續交件）：01 經驗待補時存檔恢復了，直接交 02 會先補 01 再交 02，兩條都剛好發一次', () => {
+  const { store, q, inv } = bothReady()
+  store.fail.rc_grow = 1
+  assert.ok(q.talk('mira'))
+  confirmAll(q)
+  assert.equal(q.pendingPayout().quest, 's01')
+  assert.ok(q.talk('gavin'))
+  assert.ok(q.confirm())
+  assert.equal(q.status('s02'), 'done')
+  assert.equal(q.pendingPayout(), null)
+  assert.deepEqual([inv.P.gold, inv.count('qpot'), xpTotal(store)], [150, 1, 1000])
+  const r = sideSession(store)
+  assert.equal(r.q.pendingPayout(), null)
+  assert.deepEqual([r.inv.P.gold, xpTotal(store)], [150, 1000])
+})

@@ -158,6 +158,14 @@ export function createSideQuests(
     const q = Q[id],
       i = stepOf(id).i,
       step = steps(id)[i]
+    // 12-21 Astra 第四輪 P1：待入帳只有一格——這一步會完成支線、而上一條支線的獎勵還沒補完時，先補發；
+    // 補不了就不動任何狀態（交件對話留著），提示玩家，不讓第二條的待入帳蓋掉第一條（比照委託板 claim）
+    const finishing = i + 1 >= steps(id).length && (i === 0 ? 0 : s.quests[id].count) + 1 >= (step.count ?? 1)
+    if (finishing && s.payout && !resume()) {
+      tell('上一條支線〈' + (Q[s.payout.quest]?.title || '') + '〉的獎勵還沒補發完成（存檔失敗），等存檔恢復後再來交件。')
+      emit('change')
+      return false
+    }
     const before = JSON.stringify(s)
     const accepted = i === 0
     let st = s.quests[id]
