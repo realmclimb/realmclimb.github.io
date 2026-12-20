@@ -47,6 +47,11 @@ export async function render(name, spec, opt = {}) {
   try {
     window.__fp = null; window.__fh = null; window.__fb = 0; window.__lampOn = 0; window.__farOn = 0
     d.manual(true)
+    // 12-20 連拍好幾個鏡頭時，上一個鏡頭按住的方向鍵、加在場景上的燈光／霧色設定會留到下一個鏡頭（主角自己跑走、塔景變成黃昏）。
+    // 每個鏡頭開拍前把按鍵全部放開，拍完把這個鏡頭加上的逐格設定拿掉
+    if (d.keys) for (const k in d.keys) d.keys[k] = false
+    const pre = d.scene.userData.pre, preN = pre ? pre.length : 0
+    st.cleanup = () => { if (pre) pre.length = preN; if (d.keys) for (const k in d.keys) d.keys[k] = false }
     // 12-20 製作人：成片要比遊戲的極限畫質更好。拍攝前把自動保護拉回最高一級（倒影、光暈、完整雲層、最大陰影），逐格拍攝時它不會再降；
     // 陰影貼圖再加大到 8192（顯示卡支援時），近處的影子更細
     if (d.guard?.select) d.guard.select(d.quality)
@@ -161,6 +166,8 @@ export async function render(name, spec, opt = {}) {
   } catch (e) {
     Object.assign(st, { status: 'error', error: String(e && e.stack || e) })
     throw e
+  } finally {
+    st.cleanup?.(); st.cleanup = null
   }
 }
 
