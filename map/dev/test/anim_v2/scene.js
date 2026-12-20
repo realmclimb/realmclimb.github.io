@@ -114,6 +114,18 @@ function probe(group, skin, human) {
       if (!(length > 0.1)) throw Error('劍長無效')
       ray.direction.normalize()
       stats.bladeFrames++
+      if (CB.dodge?.kind === 'roll') {
+        let low = Infinity
+        for (let j = 0; j <= 10; j++) {
+          ray.at((length * j) / 10, point)
+          low = Math.min(low, point.y - soleGround(point.x, point.z))
+        }
+        stats.rollSword.push([i, low * 1000])
+      }
+      if (heroCur === 'MH_A1') {
+        const tip = hero.worldToLocal(v.set(0, sword.userData.tipY, 0).applyMatrix4(sword.matrixWorld))
+        stats.firstCut.push([i, tip.x, tip.y, tip.z])
+      }
       for (let k = 0; k < triangles.length; k += 3) {
         if (
           ray.intersectTriangle(triangles[k], triangles[k + 1], triangles[k + 2], false, point) &&
@@ -278,6 +290,8 @@ function reset(sceneId) {
   }
   stats = {
     displayMs: [],
+    rollSword: [],
+    firstCut: [],
     bladeFrames: 0,
     bladeHits: [],
     hero: { slip: [], slipAt: [], depth: [] },

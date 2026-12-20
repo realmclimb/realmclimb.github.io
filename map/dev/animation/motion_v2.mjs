@@ -58,11 +58,56 @@ function fade(from, to) {
   return 0.18
 }
 
+// SW1 第一刀在正前方時，短劍仍近乎直立。用肩、肘、腕分攤角差，
+// 以握柄為原點依實際劍長校正接觸姿勢。只在前揮末段介入，不拉伸骨頭。
+function contactArc(T, root, shoulder) {
+  const elbow = root.getObjectByName('mixamorigRightForeArm')
+  const hand = root.getObjectByName('mixamorigRightHand')
+  const pivot = new T.Vector3(),
+    tip = new T.Vector3(),
+    goal = new T.Vector3()
+  const a = new T.Vector3(),
+    b = new T.Vector3()
+  const change = new T.Quaternion(),
+    inv = new T.Quaternion(),
+    unit = new T.Quaternion()
+  function aim(joint, cap, w) {
+    joint.getWorldPosition(pivot)
+    joint.parent.getWorldQuaternion(inv).invert()
+    a.subVectors(tip, pivot).normalize().applyQuaternion(inv)
+    b.subVectors(goal, pivot).normalize().applyQuaternion(inv)
+    change.setFromUnitVectors(a, b)
+    const angle = unit.angleTo(change)
+    if (angle < 1e-6) return
+    change.slerp(unit, 1 - w * Math.min(1, cap / angle))
+    joint.quaternion.premultiply(change).normalize()
+    inv.invert()
+    change.premultiply(inv).multiply(inv.invert())
+    tip.sub(pivot).applyQuaternion(change).add(pivot)
+  }
+  return (sw, u) => {
+    if (!hand || !elbow || !shoulder || sw?.parent !== hand || sw.userData.pick || !sw.userData.tipY) return
+    const w = ease((u - 0.74) / 0.26) * (1 - ease((u - 1.07) / 0.37))
+    if (w <= 0) return
+    sw.updateWorldMatrix(true, false)
+    tip.set(0, sw.userData.tipY, 0).applyMatrix4(sw.matrixWorld)
+    goal.set(0, 1, 1.12).applyMatrix4(root.parent.matrixWorld)
+    aim(hand, 0.77, w)
+    aim(elbow, 0.49, w)
+    aim(shoulder, 0.52, w)
+  }
+}
+
 function player(T, root, skin, floor) {
   const spine = root.getObjectByName('mixamorigSpine')
   const upper = root.getObjectByName('mixamorigSpine2')
   const head = root.getObjectByName('mixamorigHead')
+  const hips = root.getObjectByName('mixamorigHips')
+  const spinQ = new T.Quaternion(),
+    axis = new T.Vector3(),
+    local = new T.Quaternion()
   const swordArm = root.getObjectByName('mixamorigRightArm')
+  const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
   const feet = support(T, skin, true)
   const rollGap = skinGap(T, skin)
@@ -158,7 +203,8 @@ function player(T, root, skin, floor) {
     const side = atk?.code === 1 ? -1 : 1
     const release = atk && hit < 0 ? Math.sin(Math.PI * ease(-hit / Math.max(0.01, atk.dur - atk.hit))) : 0
     const coil = wind * (atk?.A.heavy ? 0.19 : cast ? 0.125 : 0.116)
-    const spin = side * (wind * 0.27 - release * 0.19)
+    const spin =
+      side * (wind * (atk && atk.code < 3 ? 0.44 : 0.27) - release * (atk && atk.code < 3 ? 0.31 : 0.19))
     const weightShift = free && idle ? Math.sin(breath * 0.53) * 0.036 : 0
     pose.add(
       spine,
@@ -185,6 +231,19 @@ function player(T, root, skin, floor) {
       const close =
         0.35 * ease((u - 0.43) / 0.4) + 0.45 * ease((u - 0.76) / 0.31) + 0.2 * ease((u - 1) / 0.36)
       pose.add(swordArm, 0, -0.86 * open * (1 - close), 0)
+      alignBlade(c.sword, (t - (atk.poseOver || 0)) / atk.hit)
+    }
+    // 蹬地後沿行進軸換肩承重，起身前回正。繞髖關節旋轉，保留站立點與閃避時間。
+    if (roll && hips?.parent) {
+      const rollSide = c.sword?.parent?.name === 'mixamorigRightHand' ? -1 : 1
+      const shoulder = rollSide * ease((rollU - 0.05) / 0.26) * (1 - ease((rollU - 0.53) / 0.34))
+      const rise = ease((rollU - 0.56) / 0.22) * (1 - ease((rollU - 0.8) / 0.2))
+      hips.parent.getWorldQuaternion(local).invert().multiply(root.parent.quaternion)
+      axis.set(0, 0, 1).applyQuaternion(local)
+      hips.quaternion.premultiply(spinQ.setFromAxisAngle(axis, 0.42 * shoulder - rollSide * 0.15 * rise))
+      pose.add(spine, 0.13 * rise, -0.23 * shoulder, 0.08 * shoulder)
+      pose.add(upper, 0.12 * rise, 0.14 * shoulder, 0)
+      pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
     rolling = roll
     planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
