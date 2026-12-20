@@ -3,12 +3,12 @@ const fs = require('fs'),
   vm = require('vm'),
   assert = require('assert')
 const src = fs.readFileSync(__dirname + '/walk.js', 'utf8')
-for (const kind of ['outside', 'below', 'fall', 'water', 'stuck', 'inside', 'death']) {
+for (const kind of ['outside', 'below', 'fall', 'water', 'stuck', 'inside', 'capsule', 'death']) {
   const P = { X: 470, Y: 243, y: 5, vy: 0 }
   const d = {
     P,
     CB: {},
-    MOBS: [],
+    MOBS: kind === 'capsule' ? [{ o:true, sp:'boar', X:472, Y:243, y:5, r:.5, cb:{lift:0} }] : [],
     cam: {},
     keys: {},
     setTide() {},
@@ -24,7 +24,7 @@ for (const kind of ['outside', 'below', 'fall', 'water', 'stuck', 'inside', 'dea
     gridH: () => 5,
     walkTop: () => 5,
     waterAt: () => (kind === 'water' ? 6 : -1),
-    blocked: (x, y) => kind === 'inside' && x === P.X && y === P.Y,
+    blocked: (x, y, z, noMob) => (kind === 'capsule' && !noMob && x === P.X && y === P.Y) || kind === 'inside' && x === P.X && y === P.Y,
     whoBlocks: () => ({ c: [] }),
     checkRoute: () => [],
     renderer: {
@@ -47,6 +47,8 @@ for (const kind of ['outside', 'below', 'fall', 'water', 'stuck', 'inside', 'dea
     __dbg: d,
     window: {},
     routeData: {
+      bodyCap: () => true,
+      heroGapAt: () => -.002,
       SIG: [[585, 352]],
       LAMPS: [[702, 352]],
       MAIN: [[], [290, 120], [620, 372]],
@@ -56,7 +58,8 @@ for (const kind of ['outside', 'below', 'fall', 'water', 'stuck', 'inside', 'dea
   }
   vm.runInNewContext(src, ctx)('low')
   const e = ctx.window.walkAudit.run().events[0]
-  assert.equal(e.kind, kind)
+  assert.equal(e.kind, kind === 'capsule' ? 'inside' : kind)
+  if (kind === 'capsule') assert.match(e.detail, /生物 boar，重疊 2\.00 mm/)
   if (['stuck', 'water'].includes(kind)) assert.equal(e.frame, 60)
   console.log(e.kind, e.frame)
 }
