@@ -147,7 +147,7 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
         qui.refresh?.()
       }
       if (e.type === 'reply') queueMicrotask(() => (side.dialog || !qui.chat(e.speaker, [e.text], { title: '支線', endLabel: '繼續' })) && qui.notify(e.text))
-      if (e.type === 'note' || e.type === 'hint') qui.notify(e.text)
+      if (e.type === 'note' || e.type === 'hint') qui.notify(e.text, '', /失敗/.test(e.text) ? 9000 : undefined)
       if (e.type === 'accepted' || e.type === 'step') trackId = e.quest
     }),
     board.subscribe((e) => {
@@ -156,7 +156,8 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
         qui.refresh?.()
         if (panel.open) renderBoard()
       }
-      if (e.type === 'hint') panel.open ? flash(e.text) : qui.notify(e.text)
+      // 存檔失敗這類警告留久一點（9 秒），一般提示照舊
+      if (e.type === 'hint') panel.open ? flash(e.text) : qui.notify(e.text, '', /失敗/.test(e.text) ? 9000 : undefined)
     }),
   )
 
