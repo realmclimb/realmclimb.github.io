@@ -111,8 +111,10 @@ export function missingBackend(r) {
 
 // P1-3：領獎記號（ACK）依引擎的待確認清單送；伺服器回 ok 才從清單拿掉，失敗下一輪再送。
 // 回 none＝伺服器沒有這筆（不是這個角色的、或已被釋出）：不再重送。
-export async function sendAcks(H, roller) {
+// 第三輪 P2：canSync()＝目前帳號可以同步獎勵（伺服器回 ok）；訪客（need_google）保留記號不送，重新取得資格後再補送
+export async function sendAcks(H, roller, canSync = () => true) {
   let sent = 0
+  if (!canSync()) return 0
   for (const a of H.acks()) {
     const res = H.res(a.quest)
     if (!res) continue
@@ -224,4 +226,13 @@ export function createStatusPoller({ check, timer = (f, ms) => setTimeout(f, ms)
       if (handle) clear(handle)
     },
   }
+}
+
+// 第三輪 P2：「可以看線索」（功能啟用）和「可以同步獎勵」（帳號有資格）分開判斷。
+// 回 null＝暫時連不上（維持原狀、之後再問）
+export function statusAccess(st) {
+  if (missingBackend(st)) return { avail: 'off', clues: false, rewards: false }
+  if (st?.result === 'need_google') return { avail: 'on', clues: true, rewards: false }
+  if (st?.result === 'ok') return { avail: 'on', clues: true, rewards: true }
+  return null
 }

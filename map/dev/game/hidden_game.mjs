@@ -3,7 +3,7 @@
 // 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
-import { createRoller, createStepSender, missingBackend, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest } from './hidden_server.mjs'
+import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, statusAccess } from './hidden_server.mjs'
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
@@ -22,6 +22,8 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   const D = { offset: 0, tide: null, rain: null, full: {} }
   // P1-4：伺服器有沒有隱藏任務（表、函式）。unknown＝還沒問到（先當停用）；off＝確定沒有（安靜停用）；示範模式一律 on
   let avail = demo ? 'on' : 'unknown'
+  // 第三輪 P2：可以同步獎勵（伺服器回 ok 的帳號）；訪客可以看線索但不同步獎勵、不送記號
+  let rewardsOk = demo
   let sceneSig = '' // 場景互動點指紋（refresh 時更新）
   let server = 0
   const now = () => Date.now() + server + (demo ? D.offset : 0)
@@ -132,10 +134,10 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   }
   let acking = false
   async function ackNow() {
-    if (acking || demo || avail !== 'on') return
+    if (acking || demo || avail !== 'on' || !rewardsOk) return
     acking = true
     try {
-      await sendAcks(H, roller)
+      await sendAcks(H, roller, () => rewardsOk)
     } finally {
       acking = false
     }
@@ -153,7 +155,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   // 完成要伺服器確認（保留中、未過期），確認了才發獎；沒連上的話之後再試
   let finishing = false
   async function confirmDone() {
-    if (finishing || avail !== 'on') return
+    if (finishing || avail !== 'on' || !rewardsOk) return
     finishing = true
     try {
       for (const id of H.unconfirmed()) {
@@ -166,8 +168,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         if (pr.result !== 'ok' && pr.result !== 'done') continue
         const r = await roller.finish(id, H.res(id))
         if (r.result === 'done') {
-          H.finished(id, true)
-          reward(id, flush())
+          if (H.finished(id, true)) reward(id, flush())
         } else if (r.result === 'expired') H.finished(id, false)
       }
     } finally {
@@ -207,16 +208,19 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   async function syncStatus() {
     if (demo) return 'on'
     const st = await roller.status()
-    if (missingBackend(st)) return setAvail('off'), 'off'
-    // 功能在，只是這個帳號（訪客、沒綁 Google）不能參加：可以看線索，但不准領獎（沒有伺服器確認，待發一律不發）
-    if (st?.result === 'need_google') return setAvail('on'), 'on'
-    if (st?.result !== 'ok') return 'error' // 暫時連不上：輪詢器退避後再問
-    setAvail('on')
+    const acc = statusAccess(st)
+    if (!acc) return 'error' // 暫時連不上：輪詢器退避後再問
+    rewardsOk = acc.rewards
+    setAvail(acc.avail)
+    // 缺表：安靜停用；訪客（need_google）：可以看線索，但不同步獎勵（不發、不送記號，綁定 Google 重新登入後再補）
+    // （訪客回 'off' 給輪詢器：每 5 分鐘再問，綁定 Google 後不用重整也能恢復同步）
+    if (!acc.rewards) return 'off'
     // 伺服器確認目前角色的領獎資格之後才發（H.sync 記下確認過的任務；舊存檔的待發在這之前不發）
     H.sync(st, ctx.cid)
     flush()
     refresh()
-    return 'on'
+    // 第三輪 P1：清舊待發時存檔寫不進去 → 排下一次同步（輪詢器退避後再來）
+    return H.needsSync() ? 'error' : 'on'
   }
   // 第二輪 P2：暫時連不上 5、15、30、60 秒退避；確定缺表每 5 分鐘再問，建表後不用重整就恢復
   const poller = demo ? null : createStatusPoller({ check: syncStatus })

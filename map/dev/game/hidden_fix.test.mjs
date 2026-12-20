@@ -174,7 +174,7 @@ test('P2-2：換了保留編號，舊發送器那一輪回來後立刻停，不�
 })
 
 // ========== Astra 第二輪（b97984c）==========
-import { basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest } from './hidden_server.mjs'
+import { basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, statusAccess } from './hidden_server.mjs'
 import { createBountyBoard } from './bounty_board.mjs'
 
 // eb4c1fc 留下的舊存檔：A 角色本機標了郵筒完成（已確認）、3 件待發（其實名額是同帳號 B 角色的）
@@ -318,4 +318,109 @@ test('預覽整合 P1-B：同一次登入主線條件剛完成 → 場景指紋�
   off()
   assert.equal(subs.size, 0)
   assert.doesNotThrow(() => watchQuest(null, () => {})()) // 沒有主線引擎也不報錯
+})
+
+// ========== Astra 第三輪（9645342）==========
+// v4 實際會產生的舊存檔：郵筒完成、三件待發（稱號、外觀、天賦球）；伺服器回三件都已領
+const allTaken = { result: 'ok', slots: [{ quest: 'letter', slot: 1, status: 'done', res_id: 'r1', cid: 'B', parts: { title: true, cosmetic: true, item: true } }], rewards: [{ quest: 'letter', slot: 1, cid: 'B', parts: { title: true, cosmetic: true, item: true } }] }
+function flakyStore() {
+  const m = new Map()
+  const st = { m, fail: 0, getItem: (k) => (m.has(k) ? m.get(k) : null), setItem(k, v) { if (st.fail > 0) { st.fail--; throw Error('QuotaExceededError') } m.set(k, String(v)) } }
+  return st
+}
+// 發獎（真的 grantReward）：#316 正式介面的行為（只查目前角色正式存檔；已持有時 grant 回 false、has 回 true）
+function realApis(store, cid) {
+  const saved = (key, field, id) => (JSON.parse(store.getItem(key + cid) || 'null')?.[field] || []).includes(id)
+  const add = (key, field, id) => {
+    const d = JSON.parse(store.getItem(key + cid) || '{}')
+    d[field] = [...(d[field] || []), id]
+    store.setItem(key + cid, JSON.stringify(d))
+  }
+  const titles = { has: (id) => saved('rc_title_', 'own', id), grant: (id) => (saved('rc_title_', 'own', id) ? false : (add('rc_title_', 'own', id), true)) }
+  const cosmetics = { has: (id) => saved('rc_inv_', 'ownedCosmetics', id), grant: (id) => (saved('rc_inv_', 'ownedCosmetics', id) ? false : (add('rc_inv_', 'ownedCosmetics', id), true)) }
+  const items = {}
+  const inv = { count: (id) => items[id] || 0, gain: (g, list) => list.map(([id, n]) => ((items[id] = (items[id] || 0) + n), [id, n])) }
+  return { titles, cosmetics, inv, items }
+}
+function payAll(H, apis) {
+  let given = 0
+  for (let round = 0; round < 3; round++) for (const p of H.pending()) if (grantReward(p, apis)) (given++, H.settle(p.kind, p.id))
+  return given
+}
+
+test('第三輪 P1：伺服器回三件都已領，但清舊待發時第一次存檔失敗 → 不算確認、一件都不發、排下一次同步；下一次同步成功後清掉，仍然 0 發 0 記號', () => {
+  const store = flakyStore()
+  const H0 = createHidden(data, { key: 'rc_hidden_B', storage: store, now: () => T0, mainDone: () => true })
+  H0.markDone('letter', {})
+  H0.setRes('letter', 'r1') // 舊存檔已經記著這次的保留編號（同步時第一筆寫入就是清舊待發）
+  const H = createHidden(data, { key: 'rc_hidden_B', storage: store, now: () => T0, mainDone: () => true })
+  const apis = realApis(store, 'B')
+  store.fail = 1 // rc_hidden_B 第一次寫入失敗，之後正常
+  const did = H.sync(allTaken, 'B')
+  assert.deepEqual(did.retry, ['letter'])
+  assert.equal(H.needsSync(), true)
+  assert.deepEqual([H.pending(), H.held()], [[], 3])
+  assert.equal(payAll(H, apis), 0)
+  H.sync(allTaken, 'B')
+  assert.equal(H.needsSync(), false)
+  assert.deepEqual([H.pending(), H.held(), H.acks()], [[], 0, []])
+  assert.equal(payAll(H, apis), 0)
+  assert.deepEqual([apis.titles.has('letter'), apis.cosmetics.has('mail_bag'), apis.items.orb_thousand_cranes || 0], [false, false, 0])
+})
+
+test('第三輪 P1：hidden_finish 回 done、但記「已確認」時存檔失敗 → 不算確認、不發；下一輪成功才發', () => {
+  const store = flakyStore()
+  const H = createHidden(data, { key: 'rc_hidden_C', storage: store, now: () => T0, mainDone: () => true })
+  H.resumeHeld('eighth', 2, true)
+  // 走完最後一步
+  H.pulse()
+  for (let k = 0; k < 5 && H.dialog; k++) H.confirm()
+  if (H.status('eighth') !== 'done') { H.interact('eighth_eaves'); H.confirm() }
+  assert.equal(H.status('eighth'), 'done')
+  store.fail = 1
+  assert.equal(H.finished('eighth', true), false)
+  assert.deepEqual(H.pending(), [])
+  assert.equal(H.finished('eighth', true), true)
+  assert.equal(H.pending().length, 2)
+})
+
+test('第三輪 P2：訪客（need_google）可以看線索但不同步獎勵：三輪定時器 0 次 ACK、記號保留；重新取得資格後補送', async () => {
+  assert.deepEqual(statusAccess({ result: 'need_google' }), { avail: 'on', clues: true, rewards: false })
+  assert.deepEqual(statusAccess({ result: 'ok' }), { avail: 'on', clues: true, rewards: true })
+  assert.deepEqual(statusAccess({ result: 'error', code: 'PGRST202' }), { avail: 'off', clues: false, rewards: false })
+  assert.equal(statusAccess({ result: 'error', error: 'timeout' }), null)
+  const db = createDb({ rand: () => 0 })
+  const { w } = await complete(db, 'u1', 'ferry', 'C')
+  const H = engine('C')
+  H.sync(db.status('u1'), 'C')
+  H.settle('title', 'ferry')
+  H.settle('cosmetic', 'ferry_hat')
+  let sent = 0
+  const roller = { ack: async (q, res, part) => (sent++, db.ack('u1', q, res, part, 'C')) }
+  let access = statusAccess({ result: 'need_google' })
+  for (let tick = 0; tick < 3; tick++) await sendAcks(H, roller, () => access.rewards)
+  assert.deepEqual([sent, H.acks().length], [0, 2])
+  access = statusAccess({ result: 'ok' }) // 綁定 Google、重新登入
+  assert.equal(await sendAcks(H, roller, () => access.rewards), 2)
+  assert.deepEqual([sent, H.acks().length], [2, 0])
+  assert.equal(w.result, 'win')
+})
+
+test('預覽整合 P1-A（照 #316 d8a4593 的正式介面行為）：正式存檔已持有 → 視為已發、排記號；換角讀另一個角色的存檔 → 不算持有、照常發', () => {
+  const store = flakyStore()
+  store.setItem('rc_title_C', JSON.stringify({ own: ['ferry'] }))
+  store.setItem('rc_inv_C', JSON.stringify({ ownedCosmetics: ['ferry_hat'] }))
+  const st = { result: 'ok', slots: [{ quest: 'ferry', slot: 1, status: 'done', res_id: 'r1', cid: 'C', parts: {} }], rewards: [{ quest: 'ferry', slot: 1, cid: 'C', parts: {} }] }
+  const H = createHidden(data, { key: 'rc_hidden_C', storage: store, now: () => T0, mainDone: () => true })
+  H.sync(st, 'C')
+  const apis = realApis(store, 'C')
+  assert.equal(apis.titles.grant('ferry'), false) // 已持有時 grant 回 false
+  assert.equal(payAll(H, apis), 2)
+  assert.deepEqual([H.pending().length, H.acks().length], [0, 2])
+  // 另一個角色 D：正式存檔沒有 → 照常發到 D 身上
+  const D = createHidden(data, { key: 'rc_hidden_D', storage: store, now: () => T0, mainDone: () => true })
+  D.sync({ ...st, slots: st.slots.map((x) => ({ ...x, cid: 'D' })), rewards: st.rewards.map((x) => ({ ...x, cid: 'D' })) }, 'D')
+  const apisD = realApis(store, 'D')
+  assert.equal(payAll(D, apisD), 2)
+  assert.deepEqual([apisD.titles.has('ferry'), apisD.cosmetics.has('ferry_hat')], [true, true])
 })

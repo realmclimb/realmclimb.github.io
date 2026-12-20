@@ -108,6 +108,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   // 第二輪 P1-1：這次開遊戲以來，伺服器確認過「目前角色」有領獎資格的任務（hidden_status 的權威清單、或 hidden_finish 回 done）。
   // 正常模式只發這些任務的待發獎勵；舊存檔留下的待發紀錄在伺服器確認前一律不發。示範模式不連伺服器，全部可發。
   const confirmed = new Set()
+  let resync = false // 上一次同步有寫不進存檔的（要再同步一次）
   const mayGrant = (quest) => demo || !quest || confirmed.has(quest)
   const today = () => dayKey(now())
   const lines = (id, who) => Q[id].clues?.[who] ?? null
@@ -291,7 +292,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   // 重連：照伺服器的名額與發獎紀錄恢復（P1-1：一律核對領獎角色 cid；P1-2：只信伺服器確認的完成）
   // st＝hidden_status 的回傳；回傳這次做了什麼（測試、除錯用）
   function sync(st, cid) {
-    const did = { resumed: [], done: [], expired: [], revoked: [], other: [] }
+    const did = { resumed: [], done: [], expired: [], revoked: [], other: [], retry: [] }
     if (st?.result !== 'ok' || !cid) return did
     const slot = {}
     for (const sl of st.slots || []) slot[sl.quest] = sl
@@ -310,22 +311,26 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
       if (sl?.status === 'held' && !sl.expired) {
         if (resumeHeld(id, sl.progress?.step ?? 0, true)) did.resumed.push(id)
       } else if (sl?.status === 'done' && reward[id]) {
-        markDone(id, reward[id].parts || {})
-        confirmed.add(id)
-        did.done.push(id)
+        // 第三輪 P1：清舊待發（markDone）寫進存檔成功才算確認；寫入失敗＝狀態已還原，不准發，排下一次同步
+        if (markDone(id, reward[id].parts || {})) {
+          confirmed.add(id)
+          did.done.push(id)
+        } else did.retry.push(id)
       } else {
         if (expire(id)) did.expired.push(id)
         if (s.done[id] && s.ok[id] && !demo && revoke(id)) did.revoked.push(id)
       }
     }
+    resync = did.retry.length > 0
     emit('change')
     return did
   }
   // 伺服器確認完成（hidden_finish 回 done）才發獎
   function finished(id, ok) {
     if (ok) {
+      // 第三輪 P1：存檔成功才算確認（失敗就等下一輪 confirmDone 再問伺服器）
+      if (!commit(() => (s.ok[id] = true))) return false
       confirmed.add(id)
-      commit(() => (s.ok[id] = true))
       emit('change')
       return true
     }
@@ -539,6 +544,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     pending: () => s.pending.filter((p) => (!p.quest || s.ok[p.quest]) && mayGrant(p.quest)).map((p) => ({ ...p })),
     // 尚未經伺服器確認、暫時不發的待發項目數（除錯、測試用）
     held: () => s.pending.filter((p) => !mayGrant(p.quest)).length,
+    needsSync: () => resync,
     unconfirmed: () => Object.keys(s.done).filter((id) => !s.ok[id]),
     posted,
     res: (id) => s.res[id] || null,
