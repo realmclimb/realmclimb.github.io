@@ -73,15 +73,15 @@ export const TITLE_CSS = `
 #ttWin .tabs{display:flex;gap:6px;padding:4px 16px 8px}
 #ttWin .tabs button{padding:4px 12px;border-radius:8px}
 #ttWin .tabs button.on{outline:2px solid #f2c25a}
-#ttWin .row{display:flex;align-items:center;gap:12px;margin:6px 16px;padding:10px 12px;border-radius:10px;background:#ffffff0d;border:1px solid #ffffff1f}
-#ttWin .row.lock{opacity:.5}
-#ttWin .row .tx{flex:1;min-width:0}
-#ttWin .row .tx small{display:block;margin-top:3px;color:#b9c4d2;font-size:12px}
-#ttWin .row .tier{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid #ffffff40}
-#ttWin .row .tier.t-rare{border-color:#9fc8ff;color:#cfe4ff}
-#ttWin .row .tier.t-unique{border-color:#ffc24a;color:#ffe2a0}
-#ttWin .note{margin:8px 16px 0;font-size:12px;color:#b9c4d2}
-#ttWin .demo{margin:0 16px 6px;padding:6px 10px;border-radius:6px;background:#f2c25a1a;border:1px solid #f2c25a55;color:#ffe2a0;font-size:12px}
+#ttWin .row,.rcTitleList .row{display:flex;align-items:center;gap:12px;margin:6px 16px;padding:10px 12px;border-radius:10px;background:#ffffff0d;border:1px solid #ffffff1f}
+#ttWin .row.lock,.rcTitleList .row.lock{opacity:.5}
+#ttWin .row .tx,.rcTitleList .row .tx{flex:1;min-width:0}
+#ttWin .row .tx small,.rcTitleList .row .tx small{display:block;margin-top:3px;color:#b9c4d2;font-size:12px}
+#ttWin .row .tier,.rcTitleList .row .tier{font-size:11px;padding:2px 7px;border-radius:999px;border:1px solid #ffffff40}
+#ttWin .row .tier.t-rare,.rcTitleList .row .tier.t-rare{border-color:#9fc8ff;color:#cfe4ff}
+#ttWin .row .tier.t-unique,.rcTitleList .row .tier.t-unique{border-color:#ffc24a;color:#ffe2a0}
+#ttWin .note,.rcTitleList .note{margin:8px 16px 0;font-size:12px;color:#b9c4d2}
+#ttWin .demo,.rcTitleList .demo{margin:0 16px 6px;padding:6px 10px;border-radius:6px;background:#f2c25a1a;border:1px solid #f2c25a55;color:#ffe2a0;font-size:12px}
 `
 
 // 稱號窗（角色面板的「稱號」鈕打開）。外觀分頁由外觀系統接上（appearancePage 有給就顯示「外觀」分頁）。
@@ -135,4 +135,33 @@ export function mountTitleWindow({ titles, demo = false, appearancePage = null, 
     render()
   }
   return { toggle, render, el: win }
+}
+
+// 給共用角色面板的「稱號」分頁用（外觀系統的 window.__ui.registerCharTab('title', render)）。
+// 把稱號列表畫進 el，選用後自己重畫。
+export function renderTitles(el, titles, { demo = false, doc = globalThis.document } = {}) {
+  if (!doc.getElementById('rcTitleCss')) {
+    const st = doc.createElement('style')
+    st.id = 'rcTitleCss'
+    st.textContent = TITLE_CSS
+    doc.head.appendChild(st)
+  }
+  const draw = () => {
+    el.classList.add('rcTitleList')
+    el.innerHTML =
+      (demo ? '<p class="demo">示範版：網址有 ?title=demo，已給全部稱號（不存檔）。</p>' : '') +
+      `<div class="row"><div class="tx"><b>不顯示稱號</b><small>頭上只顯示名字。</small></div>${titles.equipped() === null ? '<span>使用中</span>' : '<button data-eq="">選用</button>'}</div>` +
+      titles
+        .list()
+        .map(
+          t =>
+            `<div class="row${t.own ? '' : ' lock'}"><div class="tx"><span class="rcTitle t-${t.tier}" style="display:inline-block">《${t.name}》</span> <span class="tier t-${t.tier}">${t.tierText}</span><small>${t.how}</small></div>` +
+            (t.on ? '<span>使用中</span>' : t.own ? `<button data-eq="${t.id}">選用</button>` : '<span>未取得</span>') +
+            '</div>',
+        )
+        .join('') +
+      '<p class="note">稱號會顯示在你的頭上，其他玩家也看得到。</p>'
+    el.querySelectorAll('[data-eq]').forEach(b => (b.onclick = () => (titles.equip(b.dataset.eq || null), draw())))
+  }
+  draw()
 }
