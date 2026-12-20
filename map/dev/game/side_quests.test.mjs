@@ -254,12 +254,15 @@ test('支線：背包放不下道具獎勵時不交件，騰出空間後再交',
   assert.equal(q.status('s01'), 'done')
 })
 
-test('雲端存檔：支線與委託鍵按角色分開（mp/progress.mjs）', async () => {
+test('雲端存檔：支線、委託、入帳帳本鍵按角色分開（mp/progress.mjs）', async () => {
   const { accepts } = await import('../../mp/progress.mjs')
   assert.equal(accepts('rc_side_abc', 'abc'), true)
   assert.equal(accepts('rc_side_abc', 'xyz'), false)
   assert.equal(accepts('rc_bounty_abc', 'xyz'), false)
   assert.equal(accepts('rc_bounty_abc', 'abc'), true)
+  // 12-21 P1 二：入帳收據的獨立帳本也按角色分開
+  assert.equal(accepts('rc_ledger_abc', 'xyz'), false)
+  assert.equal(accepts('rc_ledger_abc', 'abc'), true)
   assert.equal(accepts('rc_side_abc_bad', 'abc'), false) // 壞檔備份不上傳
 })
 

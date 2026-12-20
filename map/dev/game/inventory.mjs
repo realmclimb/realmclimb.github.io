@@ -6,6 +6,7 @@ import { ITEMS, POTION, MEAT, clamp } from '../../../js/core.js'
 import * as Ars from '../../../js/arsenal.js'
 import { ORIGINAL, SWORDS, ALL_SWORDS, swordStyle, MELT_MIN, MELT_MAX } from './sword_styles.mjs'
 import { DR_CAP } from '../../../js/data06.js'
+import { ledgerHas, ledgerAdd, ledgerDrop } from './ledger.mjs'
 
 export const KEY = 'rc_inv'
 export const WP = 0 // 原劍：本體 WEAPONS[0]（單手劍；新地圖沒有盾，顯示名用「單手劍」）。青鋼、赤銅各占武器架一格（sword_styles.mjs wp）
@@ -38,7 +39,7 @@ export const sellable = (P) => Object.keys(P.inv).filter((id) => ITEMS[id] && IT
 
 const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d)
 
-export function createInventory({ store = globalThis.localStorage, key = KEY, now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onStyle = () => {}, sfx = () => {} } = {}) {
+export function createInventory({ store = globalThis.localStorage, key = KEY, ledger = '', now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onStyle = () => {}, sfx = () => {} } = {}) {
   const P = { gold: 0, inv: {}, wps: {}, td: 0, cloak: '', lastDeath: 0, bag: null, potCd: 0, qCd: 0, rcpt: [] }
   const subs = new Set()
   const msgs = [] // 最近的訊息（toast／loot），介面拿去顯示
@@ -157,8 +158,10 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
     count: (id) => P.inv[id] || 0,
     // 12-21 委託交件（Astra 複審 #318）：扣料＋發獎合成「一次」存檔，存檔成功才算數，失敗就把金幣與道具還原。
     // receipt＝收據編號：已經入帳過的收據直接回 { ok, already }（重開補領不會重複發）。其他呼叫者照舊用原本的 save()。
+    // P1 二：收據另外記在獨立帳本 ledger（rc_ledger_<角色>，正式站舊版不碰）；入帳過了沒＝背包存檔收據 ∪ 帳本。
+    //   順序：帳本先記收據（讀回確認）→ 背包存檔（扣料＋發獎＋收據）→ 背包存檔失敗就拿掉帳本那張。中斷只會少發、不會多發。
     trade({ remove = [], gold = 0, items = [], receipt = '' } = {}) {
-      if (receipt && P.rcpt.includes(receipt)) return { ok: true, already: true, got: [] }
+      if (receipt && (P.rcpt.includes(receipt) || ledgerHas(store, ledger, 'inv', receipt))) return { ok: true, already: true, got: [] }
       if (!store) return { ok: false, why: 'store' }
       for (const [id, n] of remove) if ((P.inv[id] || 0) < n) return { ok: false, why: 'short' }
       const before = { gold: P.gold, inv: { ...P.inv }, rcpt: [...P.rcpt] }
@@ -180,10 +183,16 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, no
       }
       P.gold += Math.max(0, gold | 0)
       if (receipt) P.rcpt = [...P.rcpt, receipt].slice(-20)
+      if (receipt && ledger && !ledgerAdd(store, ledger, 'inv', receipt)) {
+        undo()
+        return { ok: false, why: 'save' }
+      }
       try {
         store.setItem(key, payload())
+        if (receipt && !(JSON.parse(store.getItem(key) || 'null')?.rcpt || []).includes(receipt)) throw Error('not saved')
       } catch (e) {
         undo()
+        if (receipt && ledger) ledgerDrop(store, ledger, 'inv', receipt)
         return { ok: false, why: 'save' }
       }
       applyGear()
