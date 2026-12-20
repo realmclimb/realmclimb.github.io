@@ -132,7 +132,9 @@ async function main() {
     if (process.env.FEMALE && !(await page.evaluate(() => __dbg.CCH.api.S.sex === 'f')))
       throw Error('未切換至女性骨架')
     const want = !!process.env.V2 && !fallback
-    if (motionLoaded !== want || requests.size !== (want ? 7 : process.env.V2 ? 1 : 0))
+    // 只在回測還沒有 contact_v2 模組的第二輪程式時指定 PRE_CONTACT=1。
+    const modules = process.env.PRE_CONTACT ? 6 : 7
+    if (motionLoaded !== want || requests.size !== (want ? modules : process.env.V2 ? 1 : 0))
       throw Error('動作試驗開關與實際請求不符 ' + [...requests].join(', '))
     if (errors.length) throw errors[0]
     if (process.env.SMOKE)
@@ -177,7 +179,7 @@ async function main() {
         console.log('追蹤完成', run)
       }
       await session.send('Tracing.end')
-      if (process.env.V2) {
+      if (process.env.V2 && !process.env.PRE_CONTACT) {
         console.log(
           '狼群接觸取樣數',
           await page.evaluate(async () => {

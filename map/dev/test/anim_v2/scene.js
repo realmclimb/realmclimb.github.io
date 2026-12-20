@@ -851,7 +851,9 @@ window.packTrial = (n, k, kind) => {
     opens = [],
     hits = []
   for (i = 0; i < 600; i++) {
-    clock = startTime + ((k * 1000 + i) * 1000) / hz
+    // 固定試驗時鐘原點。若沿用進場時刻，0.1 ms 的浮點累加會讓
+    // 2 ms 工作切片在 65536 ms 前後分別跑 21 或 20 次，改變接近的那一步。
+    clock = 65536 + ((k * 1000 + i) * 1000) / hz
     window.reseed(7014000 + 137 * k + i)
     if (kind === 1) input()
     if (kind === 2 && !i) cbPress('block')
