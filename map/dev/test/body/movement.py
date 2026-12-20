@@ -24,7 +24,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=str(ROOT))) as 
  p.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(body='',content_type='text/css'))
  quality='high' if '--high' in sys.argv else 'low'
  p.goto(f'http://127.0.0.1:{srv.server_port}/map/index.html?go&q={quality}&mp=0',wait_until='domcontentloaded')
- p.wait_for_function('()=>{const d=window.__dbg;if(!d)return false;d.manual(true);return d.heroActs?.Idle&&d.creaturesReady}',polling=100,timeout=180000)
+ p.wait_for_function('()=>{const d=window.__dbg;if(!d)return false;d.manual(true);return d.heroActs?.Idle&&d.creaturesReady&&d.sceneryReady}',polling=100,timeout=180000)
  p.evaluate("window.d=__dbg;window.draw=d.renderer.render.bind(d.renderer);d.renderer.render=()=>{};d.frame(2)")
  if '--shots' in sys.argv:
   folder=Path(sys.argv[sys.argv.index('--shots')+1])
@@ -49,6 +49,7 @@ with ThreadingHTTPServer(('127.0.0.1',0),partial(Local,directory=str(ROOT))) as 
   result=p.evaluate(Path(__file__).with_suffix('.js').read_text())
   print(json.dumps(result,ensure_ascii=False))
   if '--before' not in sys.argv:
+   assert len(result['drops'])==6 and all(c==0 and d>1 for x,y,i,c,d in result['drops']), '高處落腳後穿入或無法退出'
    assert not result['spots'], '走測卡住或重疊'
    assert len(result['bridges'])>=10 and all(b[6]<.25 for b in result['bridges']), '橋頭高差'
    assert len(result['crossing'])==2 and all(not r['wet'] and r['frames']<300 for r in result['crossing']), '舊郵筒過橋'

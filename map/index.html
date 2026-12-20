@@ -7033,10 +7033,51 @@ function heroFloor(x,y,h,near){
  }
  return g
 }
+// 從屋頂或橋面走落時，腳底邊緣也可能先碰到下方的屋簷、柱頂或欄杆。
+// 柱頂與欄杆只接住從上面落下的腳，樹木則按實際樹根寬度取樣。
+// 下落時穿過的樹幹可能比腳下的樹根窄。只在垂直路徑確有交點時找最高接觸面。
+// treeHit 的下緣為腳高 + .05，上緣固定到原腳底，避免把旁邊高處的枝幹當成地面。
+function treeLanding(c,x,y,g,feet){
+ if(g>=feet||!treeHit(c,x,y,g,.05,feet-g+.05)||treeHit(c,x,y,feet))return g
+ let lo=g,hi=feet
+ for(let i=0;i<12;i++){
+  const mid=(lo+hi)*.5
+  if(treeHit(c,x,y,mid,.05,feet-mid+.05))lo=mid
+  else hi=mid
+ }
+ return hi
+}
+function landingFloor(x,y,feet,g){
+ if(g>=feet||P.swim||P.vy>0)return g
+ const list=COLS.get(Math.floor(x/CELL)*1000+Math.floor(y/CELL))
+ if(list)for(const c of list){
+  if(c.tree){if(g<feet)g=treeLanding(c,x,y,g,feet);continue}
+  if(c.mesh){
+   // 四個探點和 blocked 一致。高處沿用中心點的跨階容差，平地則扣除，避免靠牆被抬高。
+   if(g<feet-.05){
+    const level=feet-gridH(x,y)>1?feet:feet-STEP+1e-7
+    for(const [dx,dy] of MCOFF)g=mcolTop(c,x+dx,y+dy,level,g)
+   }
+   continue
+  }
+  if(c.top<=g||c.top>feet)continue
+  const dx=x-c.x,dy=y-c.y
+  if(c.circle?Math.hypot(dx,dy)<c.r+PR:
+   Math.abs(dx*c.c+dy*c.s)<c.hl+PR&&Math.abs(dy*c.c-dx*c.s)<c.hw+PR)g=c.top
+ }
+ return g
+}
 // 一次只試一個小步，落腳和抬腳都要有空間。已經被行人擠到時只准減少重疊。
 function tryMove(nx,ny,near){
  if(nx<3||ny<3||nx>1197||ny>1097)return false
- const g=heroFloor(nx,ny,P.y+.05,near),d=Math.hypot(nx-P.X,ny-P.Y)
+ // 平地照原本的跨階規則。離地或站在高台邊時，移動的落點也要能踩到同一個支撐面。
+ const base=heroFloor(nx,ny,P.y+.05,near),d=Math.hypot(nx-P.X,ny-P.Y)
+ let g=base
+ if(base<P.y){
+  const ground=gridH(P.X,P.Y)
+  // 樹根有時不到一公尺高。已踩在上面時，下一步也要按根部輪廓落腳，否則八方向都會被地面的樹幹擋住。
+  if(!P.onG||P.y-ground>=1||P.y>ground&&treeBlocked(P.X,P.Y,ground))g=landingFloor(nx,ny,P.y,base)
+ }
  if(!P.swim){
   if(P.onG&&g-P.y>(g>gridH(nx,ny)+.05?STEP:.35+d*MAXRISE))return false
   if(!P.onG&&g>P.y+.25)return false
@@ -7159,7 +7200,7 @@ function step(dt){
  }
  if(SPL&&SPL.cur)splitSpeed(v);
  // 重力、落地、陡坡下滑
- const g=heroFloor(P.X,P.Y,P.y+.05),ws2=waterAt(P.X,P.Y),dep2=ws2-g;
+ const g=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05)),ws2=waterAt(P.X,P.Y),dep2=ws2-g;
  // 12-11 游泳：水深超過 1.108 m 進入、低於 1.028 m 離開（中間不切換，避免在邊界來回跳）；根節點放在水面下 1.078 m
  const wasSw=P.swim;if(!P.swim&&dep2>SW_IN&&!P.climb)P.swim=true;else if(P.swim&&dep2<SW_OUT)P.swim=false;
  if(P.swim&&!wasSw)splash(P.X,P.Y,ws2,Math.min(1,.35+Math.max(0,-P.vy)/8));
