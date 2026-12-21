@@ -131,7 +131,7 @@ const tierName = (t) => (t > 0 ? `${'一二三四五'[t - 1]}階「${TIERS[t].na
 // tp（傳送卷軸，可省略）：list()＝[{id,name,on}]、why()＝現在不能用的原因（'' 可用）、start(id)＝關面板後開始施放
 // opts：inv（createInventory）、onModal(open)、bagKey()＝背包鍵名、healKey()、hp01()＝目前生命比例、talkLine(id)＝NPC 一句話
 // isEquipKey(code)／equipKey()＝當前裝備面板的鍵（預設 E）；也可用 window 事件 rc:open-bag、rc:open-equip 開關
-export function mountShopUI({ inv, root = document.body, onModal = () => {}, bagKey = () => 'I', healKey = () => 'R', hp01 = () => 0, talkLine = () => '', isBagKey = (c) => c === 'KeyI', isEquipKey = (c) => c === 'KeyE', equipKey = () => 'E', tp = null }) {
+export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.body, onModal = () => {}, bagKey = () => 'I', healKey = () => 'R', hp01 = () => 0, talkLine = () => '', isBagKey = (c) => c === 'KeyI', isEquipKey = (c) => c === 'KeyE', equipKey = () => 'E', tp = null }) {
   const st = document.createElement('style')
   st.textContent = CSS
   document.head.appendChild(st)
@@ -255,6 +255,7 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
         cdWas = left > 0
         acts.push(`<button class="go" data-a="use" data-id="${sel}" ${left > 0 ? 'disabled' : ''}>${left > 0 ? '冷卻中 ' + Math.ceil(left) + ' 秒' : '使用'}</button>`)
       }
+      if (it.teaches && learnAndPlace) acts.push(`<button class="go" data-a="learnOrb" data-id="${sel}" ${canLearnOrb?.(it.teaches) ? '' : 'disabled'}>使用並學習</button>`)
       if (it.tp && tp) acts.push(`<button class="go" data-a="tpPick">使用（選擇地點）</button>`)
       if (it.kind === 'cloak') acts.push(`<button class="go" data-a="use" data-id="${sel}">${P.cloak === sel ? '脫下' : '穿上'}</button>`)
       const detail = CHARMS[sel] && previewCharm(w) ? `裝上後：${esc(npcText(CHARMS[sel].text))}。${charmLocked}` : desc(sel)
@@ -542,7 +543,8 @@ export function mountShopUI({ inv, root = document.body, onModal = () => {}, bag
       tp.start(id)
       return
     }
-    if (a === 'use') inv.use(id, hp01())
+    if (a === 'learnOrb' && ITEMS[id]?.teaches) learnAndPlace?.(ITEMS[id].teaches)
+    else if (a === 'use') inv.use(id, hp01())
     else if (a === 'makeCloak') inv.makeCloak(id)
     else if (a === 'buySword') inv.buySword(id)
     else if (a === 'equipSword') inv.equipSword(id)
