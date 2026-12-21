@@ -26,6 +26,10 @@ body[data-ui=c] {
 body[data-ui=c] :is(#chPanel, .rcq-book) {
   background:linear-gradient(120deg,#102034d6,#121a26c7) !important;
 }
+/* 角色在面板正後方，降低髮色和名牌對文字的干擾，保留背景模糊。 */
+body[data-ui=c] #chPanel {
+  background:linear-gradient(120deg,#102034f2,#121a26eb) !important;
+}
 body[data-ui] #rcQuest .rcq-book header button:focus-visible {
   outline:2px solid var(--ui-accent); outline-offset:2px;
 }
@@ -160,7 +164,7 @@ body[data-ui] #rcQuest .rcq-book p { font-size:18px; border-top:1px solid var(--
 body[data-ui] #chPanel:not([hidden]) {
   width:min(940px,96vw); display:grid; padding:0;
   grid-template-columns:minmax(0,1fr) minmax(285px,34%);
-  grid-template-areas:"title title" "pts heading" "stats values" "actions actions";
+  grid-template-areas:"title title" "tabs tabs" "pts heading" "stats values" "actions actions";
   border-radius:var(--round) !important;
 }
 body[data-ui] #chPanel .ct { grid-area:title; padding-block:12px; gap:10px }
@@ -342,13 +346,13 @@ body[data-ui] #chPanel :is(.predict,.note) i.dn { color:#ff9889 }
   body[data-ui] #chPanel:not([hidden]) {
     width:min(1230px,97vw);
     grid-template-columns:minmax(0,1fr) 24% 25%;
-    grid-template-areas:"title title title" "pts heading previewTitle" "stats values preview" "rules rules rules" "actions actions actions";
+    grid-template-areas:"title title title" "tabs tabs tabs" "pts heading previewTitle" "stats values preview" "rules rules rules" "actions actions actions";
   }
   body[data-ui] #chPanel .cd { font-size:15px; padding-inline:14px }
 }
 @media (min-width:921px) and (max-width:1119px) {
   body[data-ui] #chPanel:not([hidden]) {
-    grid-template-areas:"title title" "pts previewTitle" "stats preview" "heading heading" "values values" "rules rules" "actions actions";
+    grid-template-areas:"title title" "tabs tabs" "pts previewTitle" "stats preview" "heading heading" "values values" "rules rules" "actions actions";
   }
   body[data-ui] #chPanel .cd { display:grid }
 }
@@ -357,7 +361,7 @@ body[data-ui] #chPanel :is(.predict,.note) i.dn { color:#ff9889 }
 @media (max-width:920px) {
   body[data-ui] #chPanel:not([hidden]) {
     grid-template-columns:minmax(0,1fr);
-    grid-template-areas:"title" "pts" "stats" "previewTitle" "preview" "rules" "actions" "heading" "values";
+    grid-template-areas:"title" "tabs" "pts" "stats" "previewTitle" "preview" "rules" "actions" "heading" "values";
   }
   #chPanel .ct { flex-wrap:wrap }
   #chPanel .ca { flex-wrap:wrap }
@@ -1088,3 +1092,108 @@ body[data-ui] #skBar .hbTop .hbFull:hover { background:#232a35; border-color:#d9
   max-width:min(620px, 92vw); padding:8px 16px; border-radius:10px; background:#101318ee; border:1px solid #d9b35c99; color:#f1ece2;
   font:600 14px/21px system-ui,sans-serif; box-shadow:0 2px 10px #0008; text-align:center }
 #rcFHint[hidden] { display:none }
+
+/* 角色面板共用入口。能力值保留原本的多欄配置。 */
+#chPanel .charTabs { grid-area:tabs; display:flex; justify-content:center; border-bottom:1px solid var(--rim); background:var(--wash) }
+body[data-ui] #chPanel .charTabs button { flex:1 !important; max-width:160px !important; padding:10px 4px !important; color:var(--ui-dim) !important; background:none !important; border:0 !important; border-radius:0 !important; font-size:15px }
+body[data-ui] #chPanel .charTabs button:is(:hover,[aria-pressed=true]) { color:var(--ui-accent) !important; box-shadow:inset 0 -2px var(--ui-accent) !important; background:var(--wash) }
+body[data-ui] #chPanel:is([data-page=title],[data-page=cosmetic]):not([hidden]) {
+  width:min(620px,96vw); grid-template-columns:minmax(0,1fr); grid-template-areas:"title" "tabs" "content";
+}
+#chPanel .charContent { grid-area:content; padding:8px clamp(12px,3vw,30px) }
+#chPanel .charContent p { font-size:14px; color:var(--ui-dim); line-height:1.65; margin:16px 0 }
+#chPanel .wearRow { display:grid; grid-template-columns:auto 1fr auto auto; align-items:center; gap:clamp(8px,2vw,24px); padding:20px 0; border-bottom:1px solid var(--rim) }
+#chPanel .wearRow svg { width:52px; stroke:currentColor; stroke-width:2; stroke-linejoin:round; fill:none; color:var(--ui-accent) }
+#chPanel .wearRow small { display:block; font-size:13px; color:var(--ui-dim); margin-bottom:4px }
+#chPanel .wearRow strong { font-size:18px }
+#chPanel .wearRow b { color:var(--ui-dim); font-size:15px }
+#chPanel .wearRow[data-on=true] :is(b,small),#chPanel .wearBonus { color:var(--signal) }
+body[data-ui] #chPanel .wearRow button { padding:8px 14px; font-size:15px }
+@media(max-width:480px){
+  #chPanel .wearRow { grid-template-columns:auto 1fr auto; padding:12px 0; row-gap:3px }
+  #chPanel .wearRow b { grid-column:2 }
+  #chPanel .wearRow :is(svg,button) { grid-row:1/3 }
+  #chPanel .wearRow button { grid-column:3 }
+  #chPanel .wearRow svg { width:38px }
+}
+
+/* 頭上名牌保留流光，面板用靜態字。以反向位移讓光帶和文字分開合成。 */
+.rcTitle { font:700 16px/1.35 var(--pm-serif,serif); white-space:nowrap; color:#f4efe2 }
+#chPanel .rcTitleList .rcTitle.t-rare,.rcTitle.t-rare { color:#bddaff }
+#chPanel .rcTitleList .rcTitle.t-unique,.rcTitle.t-unique { color:#ffda83 }
+:is(#heroTag,.mpName) .rcTitle {
+  position:absolute; left:50%; bottom:calc(100% + 4px); transform:translateX(-50%);
+  text-align:center; pointer-events:none; padding:0 5px; border-radius:5px;
+  background-color:#081321b8; text-shadow:none; --halo:#bddcff;
+}
+:is(#heroTag,.mpName) .rcTitle.t-unique { font-size:17px; color:#ffcf39; --halo:#ff9500 }
+:is(#heroTag,.mpName) .rcTitle.t-rare { font-size:16px; color:#60e2ff; --halo:#009aff }
+@media (forced-colors:none) {
+  :is(#heroTag,.mpName) .rcTitleInk {
+    display:inline-block;
+    filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 0 3px var(--halo));
+  }
+}
+/* 光帶寬為名牌三分之一。亮字同步反向平移，字的位置固定，只讓高光掃過。 */
+@keyframes rcTtBand {
+  from { transform:translateX(-100%) }
+  60%,to { transform:translateX(300%) }
+}
+@keyframes rcTtFlow {
+  from { transform:translateX(33.333333%) }
+  60%,to { transform:translateX(-100%) }
+}
+@media (prefers-reduced-motion:no-preference) and (forced-colors:none) {
+  .rcTitle .glint {
+    position:absolute; left:0; top:0; width:33.333333%; height:100%; overflow:hidden;
+    animation:rcTtBand 3.2s linear infinite;
+  }
+  .rcTitle .glint::after {
+    content:attr(data-glint); display:block; width:300%; color:white; -webkit-text-stroke:.65px white;
+    animation:rcTtFlow 3.2s linear infinite;
+  }
+  .rcTitle.t-unique .glint,.rcTitle.t-unique .glint::after { animation-duration:2.6s }
+}
+#chPanel .rcTitleList .row { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:12px 0; border-bottom:1px solid var(--rim) }
+#chPanel .rcTitleList small { display:block; margin-top:4px; font-size:14px; line-height:1.5 }
+#chPanel .rcTitleList .tier { display:inline-block; font-size:12px; padding:1px 7px; border-radius:12px; border:1px solid var(--rim) }
+#chPanel .rcTitleList button { flex:none; min-width:76px; min-height:40px }
+body[data-ui] #chPanel .rcTitleList button:disabled { opacity:1; color:var(--ui-dim) !important }
+body[data-ui] #chPanel .rcTitleList button[aria-pressed=true] { color:var(--ui-accent) !important; border-color:currentColor !important }
+#chPanel .rcTitleList .demo { color:var(--ui-accent); margin:6px 0 }
+#chPanel .rcTitleList p:empty { display:none }
+#chPanel :is(.charTabs,.charContent) button:focus-visible { outline:2px solid var(--ui-accent); outline-offset:-3px }
+
+.mpName.stillTitle .rcTitle .glint,
+.mpName:not(.flowTitle) .rcTitle .glint { display:none }
+/* 12-21 技能視窗分頁（?skw=v2 另列提案） */
+#skWin .sk2tags { display:inline-flex; gap:4px; margin-left:8px; vertical-align:middle }
+#skWin .sk2tags i { font:600 11px/1 var(--pm-sans,sans-serif); font-style:normal; padding:3px 6px; border-radius:999px; background:#ffffff14; border:1px solid #ffffff2e; color:#dfe7f2 }
+#skWin .sk2tags i.basic { background:#6fb5e822; border-color:#6fb5e877; color:#cfe8ff }
+#skWin .sk2tags i.rare { background:#f2c25a26; border-color:#f2c25a99; color:#ffe2a0 }
+#skWin .sk2tags i.el-火 { background:#f2a24a2e; border-color:#f2a24a; color:#ffd2a0 }
+#skWin .sk2tags i.el-冰 { background:#8fd0f22e; border-color:#8fd0f2; color:#d8f2ff }
+#skWin .sk2tags i.el-雷 { background:#c9b4ff2e; border-color:#c9b4ff; color:#ece4ff }
+#skWin .sk2cond { display:flex; flex-wrap:wrap; gap:4px 8px; margin-top:4px; font-size:12px; color:#b9c4d2 }
+#skWin .sk2cond em { font-style:normal }
+#skWin .sk2cond em.ok { color:#9fe0a0 }
+#skWin .sk2cond em.ok::before { content:"✓ " }
+#skWin .sk2cond em.no { color:#ff9f8f }
+#skWin .sk2cond em.no::before { content:"✗ " }
+#skWin .sk2cond em.orbq { color:#ffe2a0 }
+#skWin .row.plan { opacity:.62 }
+#skWin .sk2ph { display:flex; align-items:center; justify-content:center; width:46px; height:46px; flex:none; border-radius:8px; background:#151a24; border:1px dashed #ffffff40; color:#dfe7f2; font:700 18px var(--pm-serif,serif) }
+#skWin .note.sk2demo { margin:0 16px 6px; padding:6px 10px; border-radius:6px; background:#f2c25a1a; border:1px solid #f2c25a55; color:#ffe2a0 }
+/* 12-21 Astra 審：橫向小螢幕會把 #skWin > .note 收起，示範說明要保留（字小一點） */
+#skWin > .note.sk2demo, body[data-ui] #skWin > .note.sk2demo { display:block !important; margin:0 16px 6px !important; padding:6px 10px !important; border-top:0 !important; border:1px solid #f2c25a55; color:#ffe2a0 }
+@media (max-height:540px) { #skWin > .note.sk2demo { font-size:11.5px; padding:4px 8px !important } }
+#skWin .st.ok2 { color:#8fe3a1 }
+#skWin .soon { text-align:center; padding:36px 0; color:var(--ui-dim,#aab4c3) }
+#skWin .tabs button { flex:1; min-width:0; padding-inline:3px; white-space:nowrap }
+#skWin:has(.sk2demo) .row.got { cursor:default }
+#skWin:has(.sk2demo) .row.got :is(.ic,.tx) { touch-action:pan-y }
+@media(max-width:540px) {
+  #skWin .row { grid-template-columns:46px minmax(0,1fr); gap:5px 8px }
+  #skWin .row > :last-child { grid-column:2; justify-self:start }
+  #skWin .sk2tags { flex-wrap:wrap; margin-left:4px }
+}

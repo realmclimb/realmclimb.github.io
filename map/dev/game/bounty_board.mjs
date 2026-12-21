@@ -6,6 +6,13 @@
 // 事件：change、accepted {card,title}、abandoned {card}、progress {card,title,n,need,item}、ready {card,title}、
 //       reward {card,title,xp,gold,items}（遊戲發獎勵；讀檔不會重送）、hint {text}、saveError {error}
 export const VERSION = 1
+// 12-21 製作人決定：每個角色每天最多交 5 張委託，台灣時間早上 05:00 重置（不看玩家電腦時區）。
+// 做法：到上限就不能接新的、已經接的仍可交——接卡時「今天已交＋手上已接」不能超過 5，所以接到的一定交得掉，不會白跑。
+export const DAILY_MAX = 5
+// 台灣時間（UTC+8）早上 05:00 換日 → UTC 時間加 3 小時取日期
+export const bountyDay = (ms) => new Date(ms + 3 * 3600e3).toISOString().slice(0, 10)
+// 防回撥最多採用「比現在晚 2 天以內」的上次交件時間（12-21 審查 P2：避免電腦時間曾經跳到未來的玩家被鎖住）
+export const SKEW_MAX = 2 * 86400e3
 
 // 小型固定亂數（mulberry32）
 function rng(seed) {
@@ -35,6 +42,7 @@ export function createBountyBoard(
     room = () => Infinity, // 背包還放得下幾個（保底素材交件前檢查）
     writable = () => true,
     seed = null,
+    now = () => Date.now(), // 伺服器校正過的時間更好；沒有就用本機時間（日期一律換算成台灣時間）
   } = {},
 ) {
   const listeners = new Set(onEvent ? [onEvent] : [])
@@ -43,7 +51,8 @@ export function createBountyBoard(
   }
   const C = data.cards,
     SLOTS = data.slots ?? 5,
-    MAX = data.maxActive ?? 3
+    MAX = data.maxActive ?? 3,
+    DAILY = data.dailyMax ?? DAILY_MAX
   const fresh = () => ({
     version: VERSION,
     seed: Number.isInteger(seed) ? seed >>> 0 : (Math.random() * 2 ** 32) >>> 0,
@@ -52,6 +61,7 @@ export function createBountyBoard(
     active: {},
     done: {},
     total: 0,
+    daily: { day: '', n: 0, last: 0 }, // 今天（台灣時間 05:00 換日）已交幾張；last＝上次交件的時間（防本機時間往回撥）
   })
   let s = fresh(),
     error = null
@@ -65,10 +75,11 @@ export function createBountyBoard(
       out.seed = Number.isInteger(d.seed) ? d.seed >>> 0 : out.seed
       out.draws = Number.isInteger(d.draws) && d.draws >= 0 ? d.draws : 0
       out.total = Number.isInteger(d.total) && d.total >= 0 ? d.total : 0
+      if (d.daily && typeof d.daily.day === 'string' && Number.isInteger(d.daily.n) && d.daily.n >= 0) out.daily = { day: d.daily.day, n: d.daily.n, last: Number.isFinite(d.daily.last) && d.daily.last > 0 ? d.daily.last : 0 }
       // 已經拿掉的卡、重複的卡直接丟掉，空位之後補
       for (const id of d.board.slice(0, SLOTS)) if (C[id] && !out.board.includes(id)) out.board.push(id)
       for (const [id, a] of Object.entries(d.active)) {
-        if (!C[id] || !out.board.includes(id) || !a || typeof a !== 'object') continue
+        if (!C[id] || !(out.board.includes(id) || C[id].pin) || !a || typeof a !== 'object') continue
         const need = C[id].goal.n
         // 採集、送貨、測繪存固定點位 ID（去重、只認這張卡的點），進度＝點數
         const ids = new Set((C[id].goal.points ?? []).map((p) => p.id))
@@ -114,7 +125,7 @@ export function createBountyBoard(
   }
   // 抽一張不在板上、不在 exclude 的卡：先抽符合等級的，沒有就拿解鎖了的最低等級卡
   function draw(exclude = []) {
-    const free = Object.keys(C).filter((id) => !s.board.includes(id) && !exclude.includes(id) && reqOk(id))
+    const free = Object.keys(C).filter((id) => !C[id].pin && !s.board.includes(id) && !exclude.includes(id) && reqOk(id))
     // 先抽等級剛好的（玩家等級 −2 到 +1），再放寬到不超過 +1，最後才拿最低等級的
     let pool = free.filter((id) => fits(id) && C[id].lv >= level() - 2)
     if (!pool.length) pool = free.filter(fits)
@@ -178,10 +189,33 @@ export function createBountyBoard(
     return false
   }
 
+  // 固定卡（pin：第二幕兩張隱藏任務相關委託）解鎖後一直在板上，不靠隨機抽卡、不佔 5 張的位置
+  const pinned = () => Object.keys(C).filter((id) => C[id].pin && reqOk(id))
+  const onBoard = (id) => s.board.includes(id) || (!!C[id]?.pin && reqOk(id))
+  // 今天已交幾張（換日後歸零）；「還能接」＝今天已交＋手上已接 < 每日上限
+  // 防回撥（今晚先做的版本）：本機時間比上次交件還早，就當作還在上次交件那一刻——不會因為把日期往回撥再改回來而重新歸零。
+  // 之後接上伺服器校時（見 spec 待辦）。
+  // 12-21 審查 P2：上次交件時間比現在晚超過 2 天（玩家電腦時間曾經跳到未來、交了件之後改回正確時間）就不採用，
+  // 不然每日上限會一直停在那個未來的日子，直到真實時間追上（錯成明年＝鎖一年）。往回撥 2 天以內照樣擋得住。
+  const clock = () => {
+    const t = now(),
+      last = s.daily.last || 0
+    return last > t && last - t <= SKEW_MAX ? last : t
+  }
+  const todayDone = () => (s.daily.day === bountyDay(clock()) ? s.daily.n : 0)
+  const canAcceptToday = () => todayDone() + Object.keys(s.active).length < DAILY
+  function dailyHint() {
+    const left = DAILY - todayDone()
+    return left <= 0 ? '今天的委託都交完了，明天早上 5 點再來。' : '今天還能交 ' + left + ' 張，手上已接的交完就到上限了；明天早上 5 點重置。'
+  }
   function accept(id) {
-    if (!unlocked() || !s.board.includes(id) || s.active[id] || !C[id] || !reqOk(id)) return false
+    if (!unlocked() || !onBoard(id) || s.active[id] || !C[id] || !reqOk(id)) return false
     if (Object.keys(s.active).length >= MAX) {
       emit('hint', { text: '最多同時接 ' + MAX + ' 張委託，先完成或放棄一張。' })
+      return false
+    }
+    if (!canAcceptToday()) {
+      emit('hint', { text: dailyHint() })
       return false
     }
     if (!canWrite()) return false
@@ -281,12 +315,18 @@ export function createBountyBoard(
     const before = JSON.stringify(s)
     const slot = s.board.indexOf(id)
     delete s.active[id]
+    // 每張卡的交件次數（隱藏任務委託路「第 3／5 次」看這個）照原本算，不受每日上限影響
     s.done[id] = (s.done[id] || 0) + 1
     s.total++
-    // 原位補新卡（不補剛交的這張，也不會跟板上重複）
-    const next = draw([id])
-    if (next) s.board[slot] = next
-    else s.board.splice(slot, 1)
+    const t = clock()
+    const day = bountyDay(t)
+    s.daily = { day, n: (s.daily.day === day ? s.daily.n : 0) + 1, last: t }
+    // 原位補新卡（不補剛交的這張，也不會跟板上重複）；固定卡留在板上，不用補
+    if (slot >= 0) {
+      const next = draw([id])
+      if (next) s.board[slot] = next
+      else s.board.splice(slot, 1)
+    }
     s.payout = { id: 'bty:' + s.seed.toString(36) + ':' + s.total + ':' + id, card: id, xp: card.xp || 0, gold: card.gold || 0, items: (card.bonus || []).map((x) => [...x]), remove: g.kind === 'turnin' ? [[g.id, g.n]] : [] }
     if (!save()) {
       s = JSON.parse(before)
@@ -357,13 +397,15 @@ export function createBountyBoard(
   function view() {
     return {
       unlocked: unlocked(),
-      board: s.board.map(cardView),
+      board: [...s.board, ...pinned().filter((id) => !s.board.includes(id))].map(cardView),
       active: Object.keys(s.active).map(cardView),
       count: Object.keys(s.active).length,
       max: MAX,
       readOnly,
       total: s.total,
       error,
+      // 每日上限：done 今天已交、left 還能交、accept 還能不能接新的、note 給畫面顯示的說明
+      daily: { max: DAILY, done: todayDone(), left: Math.max(0, DAILY - todayDone()), accept: canAcceptToday(), note: canAcceptToday() ? '' : dailyHint() },
     }
   }
   // 解鎖後第一次看板子才補卡（讀檔時已解鎖也補）

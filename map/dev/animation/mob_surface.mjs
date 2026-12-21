@@ -33,7 +33,7 @@ export function skinGap(T, skin) {
   const { bones, boneInverses } = skin.skeleton
   const mat = new T.Matrix4(),
     a = new Float64Array(16 * bones.length)
-  return function gap(height) {
+  return function gap(height, patch) {
     for (let i = 0; i < bones.length; i++) {
       mat.multiplyMatrices(bones[i].matrixWorld, boneInverses[i]).toArray(a, 16 * i)
     }
@@ -54,6 +54,8 @@ export function skinGap(T, skin) {
         y += a[b + 1] * u + a[b + 5] * v + a[b + 9] * w + a[b + 13] * t
         z += a[b + 2] * u + a[b + 6] * v + a[b + 10] * w + a[b + 14] * t
       }
+      // 只有動作試驗提供實際地形上界。高於這塊地表且不可能更新最小值時，省下落點查詢。
+      if (patch && y - patch.max >= min && x >= patch.x0 && x <= patch.x1 && z >= patch.z0 && z <= patch.z1) continue
       min = Math.min(min, y - height(x, z))
     }
     return min

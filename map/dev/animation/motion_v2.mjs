@@ -1,0 +1,390 @@
+import { contacts } from './contact_v2.mjs'
+import { createPack } from './pack_v2.mjs'
+import { animal, prepareWolf } from './quadruped_v2.mjs'
+import { wolfGait } from './gait_v2.mjs'
+import { support } from './support_v2.mjs'
+import { skinGap } from './mob_surface.mjs'
+
+const clamp = (v, limit) => Math.max(-limit, Math.min(limit, v))
+const arc = (a) => Math.atan2(Math.sin(a), Math.cos(a))
+const ease = (a) => (a <= 0 ? 0 : a >= 1 ? 1 : a * a * (3 - 2 * a))
+const decay = (a, b, rate, dt) => b + (a - b) * Math.exp(-rate * dt)
+
+// 保留混合器原值和上一格顯示值。中斷動作時限制第一段角速度，限速隨時窗結束解除。
+// 不重設動作，不改片段時間，命中格採用原始姿勢。
+function joints(T, skin, pattern) {
+  const list = skin.skeleton.bones
+    .filter((b) => pattern.test(b.name))
+    .map((b) => ({
+      q: b.quaternion,
+      base: new T.Quaternion(),
+      last: new T.Quaternion(),
+    }))
+  const delta = new T.Quaternion(),
+    angles = new T.Euler()
+  function mix(dt, influence, cap, hold = false) {
+    for (let i = 0; i < list.length; i++) {
+      const j = list[i]
+      j.base.copy(j.q)
+      if (hold) j.q.copy(j.last)
+      else if (influence > 0) {
+        const d = j.q.angleTo(j.last)
+        if (d > cap * dt) j.q.slerp(j.last, influence * (1 - (cap * dt) / d))
+      }
+      j.last.copy(j.q)
+    }
+  }
+  function add(bone, pitch, yaw, roll) {
+    if (bone) bone.quaternion.multiply(delta.setFromEuler(angles.set(pitch, yaw, roll, 'YXZ')))
+  }
+  function restore() {
+    for (let i = 0; i < list.length; i++) list[i].q.copy(list[i].base)
+  }
+  function fadeOut(weight) {
+    for (let i = 0; i < list.length; i++) list[i].q.slerp(list[i].base, weight)
+  }
+  return { mix, add, restore, fadeOut }
+}
+
+// 腿在起步後立刻承重。避免整段走跑交接期間，站姿仍占一半權重。
+const moving = (n) =>
+  n === 'MH_WALK' ||
+  n === 'MH_RUN' ||
+  n === 'Walking_Backwards' ||
+  n === 'Running_Strafe_Left' ||
+  n === 'Running_Strafe_Right'
+function fade(from, to) {
+  if (moving(to)) return moving(from) ? 0.095 : 0.068
+  if (moving(from) && (to === 'Idle' || to === 'Sword_Idle')) return 0.125
+  return 0.18
+}
+
+// SW1 第一刀在正前方時，短劍仍近乎直立。用肩、肘、腕分攤角差，
+// 以握柄為原點依實際劍長校正接觸姿勢。只在前揮末段介入，不拉伸骨頭。
+function contactArc(T, root, shoulder) {
+  const elbow = root.getObjectByName('mixamorigRightForeArm')
+  const hand = root.getObjectByName('mixamorigRightHand')
+  const pivot = new T.Vector3(),
+    tip = new T.Vector3(),
+    goal = new T.Vector3()
+  const a = new T.Vector3(),
+    b = new T.Vector3()
+  const change = new T.Quaternion(),
+    inv = new T.Quaternion(),
+    unit = new T.Quaternion()
+  function aim(joint, cap, w) {
+    joint.getWorldPosition(pivot)
+    joint.parent.getWorldQuaternion(inv).invert()
+    a.subVectors(tip, pivot).normalize().applyQuaternion(inv)
+    b.subVectors(goal, pivot).normalize().applyQuaternion(inv)
+    change.setFromUnitVectors(a, b)
+    const angle = unit.angleTo(change)
+    if (angle < 1e-6) return
+    change.slerp(unit, 1 - w * Math.min(1, cap / angle))
+    joint.quaternion.premultiply(change).normalize()
+    inv.invert()
+    change.premultiply(inv).multiply(inv.invert())
+    tip.sub(pivot).applyQuaternion(change).add(pivot)
+  }
+  return (sw, u) => {
+    if (!hand || !elbow || !shoulder || sw?.parent !== hand || sw.userData.pick || !sw.userData.tipY) return
+    const w = ease((u - 0.74) / 0.26) * (1 - ease((u - 1.07) / 0.37))
+    if (w <= 0) return
+    sw.updateWorldMatrix(true, false)
+    tip.set(0, sw.userData.tipY, 0).applyMatrix4(sw.matrixWorld)
+    goal.set(0, 1, 1.12).applyMatrix4(root.parent.matrixWorld)
+    aim(hand, 0.77, w)
+    aim(elbow, 0.49, w)
+    aim(shoulder, 0.52, w)
+  }
+}
+
+function player(T, root, skin, floor) {
+  const spine = root.getObjectByName('mixamorigSpine')
+  const upper = root.getObjectByName('mixamorigSpine2')
+  const head = root.getObjectByName('mixamorigHead')
+  const hips = root.getObjectByName('mixamorigHips')
+  const spinQ = new T.Quaternion(),
+    axis = new T.Vector3(),
+    local = new T.Quaternion()
+  const swordArm = root.getObjectByName('mixamorigRightArm')
+  const alignBlade = contactArc(T, root, swordArm)
+  const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
+  const feet = support(T, skin, true)
+  const rollGap = skinGap(T, skin)
+  const base = new T.Vector3()
+  let x,
+    y,
+    yaw,
+    prev,
+    age,
+    speed = 0,
+    lean = 0,
+    bank = 0,
+    breath = 0,
+    brace = 0,
+    headLag = 0
+  let lastStrike,
+    reaction = 0,
+    direction = 0,
+    applied = false,
+    planted = false,
+    rolling = false,
+    carried,
+    height
+  const plane = () => height
+  function reset() {
+    restore()
+    prev = x = undefined
+    lastStrike = null
+    reaction = lean = bank = speed = brace = headLag = 0
+    feet.reset()
+  }
+  function restore() {
+    if (!applied) return
+    pose.restore()
+    root.position.copy(base)
+    applied = false
+  }
+  function sample(dt, P, c, name, v, enabled) {
+    if (!enabled || c.dead || P.swim || P.climb || !P.onG || c.hop) {
+      reset()
+      return
+    }
+    const fresh = x === undefined || Math.hypot(P.X - x, P.Y - y) > 2
+    if (fresh) {
+      reset()
+      yaw = P.head
+      speed = v
+    }
+    x = P.X
+    y = P.Y
+    applied = true
+    base.copy(root.position)
+    const atk = c.atk,
+      cast = c.cast,
+      roll = c.dodge?.kind === 'roll'
+    const guard = c.guard || c.charge
+    const key = atk || cast || c.dodge || c.hurt || c.charge || name
+    if (key !== prev) age = fresh ? 1 : 0
+    prev = key
+    age += dt
+    const hit = atk ? atk.hit - atk.t : cast ? cast.S.at - cast.t : 1
+    const window = roll ? 0.08 : c.hurt || c.blkT > 0 ? 0.09 : 0.145
+    const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
+    // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
+    const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
+    pose.mix(dt, weight, roll ? 23 : atk ? 26 : 20, hold)
+    lastStrike = atk?.done ? atk : null
+
+    // 一般轉身走最短弧，先轉頭再帶動胸口。出刀時在命中前對準，翻滾直接依蹬地方向。
+    const err = arc(P.head - yaw)
+    const dash = roll && c.dodge.t < 0.085
+    const turn = clamp(err, dt * (dash ? 38 : atk || cast ? 26 : 11))
+    yaw += turn
+    if ((roll && !dash) || c.hurt || guard || hit <= 0.065) yaw = P.head
+    const lag = arc(P.head - yaw)
+    const free = !atk && !cast && !c.dodge && !guard && !c.hurt && !c.stun
+    const accel = clamp((v - speed) * 0.047, 0.22)
+    speed = decay(speed, v, 14, dt)
+    lean = decay(lean, free ? accel : 0, 23, dt)
+    bank = decay(bank, free ? clamp((turn / Math.max(0.001, dt)) * v * 0.0049, 0.19) : 0, 17, dt)
+    breath += dt * 2.65
+    const idle = name === 'MH_IDLE' || name === 'MH_IDLE0'
+    const inhale = idle && free ? Math.sin(breath) * 0.029 : 0
+    const anticipation = free ? clamp(lag, 0.48) : 0
+    brace = decay(brace, guard ? 0.127 : 0, 22, dt)
+    headLag = decay(headLag, free ? clamp(lag, 0.71) : 0, 18, dt)
+    const rollU = roll ? c.dodge.t / c.dodge.G.dur : 0
+    const tuck = roll ? ease(rollU / 0.22) * (1 - ease((rollU - 0.56) / 0.32)) : 0
+    const land = roll ? 0.226 * Math.sin(Math.PI * ease((c.dodge.t / c.dodge.G.dur - 0.74) / 0.26)) : 0
+    // 起刀時略收肩，接近命中回到原姿勢。多段技能由原片段處理後續各擊。
+    const t = atk ? atk.t : cast ? cast.t : 0
+    const wind = hit > 0 && t > 0 ? Math.sin((Math.PI * t) / (t + hit)) : 0
+    // 橫斬的預扭左右交替，命中時交還原姿勢，劍離開攻擊面後才讓軀幹跟過去。
+    const side = atk?.code === 1 ? -1 : 1
+    const release = atk && hit < 0 ? Math.sin(Math.PI * ease(-hit / Math.max(0.01, atk.dur - atk.hit))) : 0
+    const coil = wind * (atk?.A.heavy ? 0.19 : cast ? 0.125 : 0.116)
+    const spin =
+      side * (wind * (atk && atk.code < 3 ? 0.44 : 0.27) - release * (atk && atk.code < 3 ? 0.31 : 0.19))
+    const weightShift = free && idle ? Math.sin(breath * 0.53) * 0.036 : 0
+    pose.add(
+      spine,
+      lean + brace + land - coil + 0.108 * tuck + 0.095 * release,
+      -0.47 * anticipation + 0.66 * spin,
+      bank + weightShift + 0.072 * side * wind,
+    )
+    pose.add(
+      upper,
+      inhale + 0.12 * tuck,
+      -0.28 * headLag + 0.34 * spin,
+      -0.36 * weightShift - 0.075 * release * side,
+    )
+    pose.add(
+      head,
+      -0.65 * (lean + inhale + brace) + 0.26 * tuck,
+      -0.34 * anticipation - 0.63 * spin,
+      -0.55 * bank - 0.33 * weightShift,
+    )
+    // 第一刀的原始劍線由胸內穿出。上臂沿長軸外旋，出刀時順勢收回，保留握柄與肘角。
+    if (atk && name === 'MH_A1') {
+      const u = t / atk.hit
+      const open = ease(u / 0.265)
+      const close =
+        0.35 * ease((u - 0.43) / 0.4) + 0.45 * ease((u - 0.76) / 0.31) + 0.2 * ease((u - 1) / 0.36)
+      pose.add(swordArm, 0, -0.86 * open * (1 - close), 0)
+      alignBlade(c.sword, (t - (atk.poseOver || 0)) / atk.hit)
+    }
+    // 蹬地後沿行進軸換肩承重，起身前回正。繞髖關節旋轉，保留站立點與閃避時間。
+    if (roll && hips?.parent) {
+      const rollSide = c.sword?.parent?.name === 'mixamorigRightHand' ? -1 : 1
+      const shoulder = rollSide * ease((rollU - 0.05) / 0.26) * (1 - ease((rollU - 0.53) / 0.34))
+      const rise = ease((rollU - 0.56) / 0.22) * (1 - ease((rollU - 0.8) / 0.2))
+      hips.parent.getWorldQuaternion(local).invert().multiply(root.parent.quaternion)
+      axis.set(0, 0, 1).applyQuaternion(local)
+      hips.quaternion.premultiply(spinQ.setFromAxisAngle(axis, 0.42 * shoulder - rollSide * 0.15 * rise))
+      pose.add(spine, 0.13 * rise, -0.23 * shoulder, 0.08 * shoulder)
+      pose.add(upper, 0.12 * rise, 0.14 * shoulder, 0)
+      pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
+    }
+    rolling = roll
+    carried = c.sword
+    planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
+  }
+  function orient(group, P) {
+    if (applied) group.rotation.y += arc(P.head - yaw)
+  }
+  function ground(dt, group, P, terrain) {
+    if (!applied) return
+    height = P.y
+    const surface = terrain ? floor : plane
+    let low = Infinity
+    if (rolling) {
+      group.updateMatrixWorld(true)
+      low = rollGap(surface)
+      // 背掛劍柄和劍尖會比肩胛先著地。共用翻身的承重上限，避免整個背架穿地。
+      if (carried?.parent === upper && !carried.userData.pick) {
+        const { baseY, tipY } = carried.userData
+        if (Number.isFinite(baseY) && Number.isFinite(tipY)) {
+          for (let i = 0; i <= 4; i++) {
+            axis.set(0, baseY + ((tipY - baseY) * i) / 4, 0).applyMatrix4(carried.matrixWorld)
+            low = Math.min(low, axis.y - surface(axis.x, axis.z))
+          }
+        }
+      }
+    }
+    feet.solve(group, root, dt, surface, height, planted, low)
+  }
+  // 野獸在主角取樣後才判定命中。直接在同一格壓肩，下一格由受擊片段接手。
+  function react(dt, c, P, incoming) {
+    if (!applied || c.dead) return
+    if (incoming) {
+      reaction = c.hurt ? (c.hurt.lock > 0.4 ? 0.255 : 0.19) : c.stun ? 0.27 : 0.12
+      direction = clamp(c.kick.x * Math.cos(P.head) + c.kick.z * Math.sin(P.head), 0.2)
+    }
+    if (reaction < 0.001) return
+    pose.add(spine, -0.35 * reaction, -reaction * 0.38, 0)
+    pose.add(upper, -reaction, reaction * direction * 2, -reaction * direction * 3)
+    pose.add(head, reaction * 0.45, 0, reaction * direction)
+    reaction *= Math.exp(-dt * 13)
+  }
+  return { root, sample, orient, ground, restore, reset, react }
+}
+
+// 拔收劍共用握柄時刻。減緩起手與入鞘末端，在兩段內各自歸還時間。
+function blade(p, grip) {
+  const a = p < grip ? 0 : grip,
+    b = p < grip ? grip : 1
+  return p + 0.11 * (a + (b - a) * ease((p - a) / (b - a)) - p)
+}
+
+function wildlife(T) {
+  const rigs = new WeakMap(),
+    active = [],
+    wolves = [],
+    solve = contacts()
+  let stamp = 0
+  function restore() {
+    for (let i = 0; i < active.length; i++) active[i].restore()
+    active.length = wolves.length = 0
+    stamp++
+  }
+  function show(mobs, P, dt, floor, cell) {
+    for (let i = 0; i < mobs.length; i++) {
+      const m = mobs[i]
+      if (!m.g.visible || !m.cb || m.cb.st === 'dead' || (!m.rig?.on && m.sp !== 'deer')) continue
+      // 野鹿逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
+      const distance = Math.hypot(m.X - P.X, m.Y - P.Y)
+      const edge = m.sp === 'deer' ? 32 : 24
+      if (distance >= edge) continue
+      let rig = rigs.get(m)
+      if (!rig) {
+        const skin = m.g.getObjectByProperty('isSkinnedMesh', true)
+        if (!skin) continue
+        rig = animal(T, m, skin)
+        rigs.set(m, rig)
+      }
+      const wolf = rig.show(dt, floor, stamp, ease(1 + (distance - edge) / 4), P, cell)
+      active.push(rig)
+      if (wolf) wolves.push(wolf)
+    }
+  }
+  return {
+    show,
+    restore,
+    contact(P, root) {
+      solve(wolves, P, root)
+    },
+  }
+}
+
+export function motionV2(T) {
+  const animals = wildlife(T)
+  let hero,
+    hurtCount = 0,
+    previousHold = 0,
+    age = 1
+  const origin = new T.Vector3(),
+    force = new T.Vector3()
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+  // 沿用原本的命中強度與停頓秒數。保留第一拍，壓低高頻震動，回彈依真實時間衰減。
+  function camera(dt, view, first, P, c, shake) {
+    const incoming = c.hurtCount !== hurtCount
+    if (incoming || c.hs > previousHold) {
+      age = 0
+      force.copy(c.kick).multiplyScalar(first ? 0.18 : 0.72)
+    }
+    hurtCount = c.hurtCount
+    previousHold = c.hs
+    hero?.react(dt, c, P, incoming)
+    animals.contact(P, hero?.root)
+    origin.copy(view.position)
+    shake(dt)
+    if (reduced.matches) view.position.lerp(origin, 0.88)
+    else if (age < 0.29) {
+      view.position.lerp(origin, 0.18 + 0.48 * Math.sin((Math.PI * age) / 0.29))
+      view.position.addScaledVector(force, -0.19 * Math.sin(age * 31) * Math.exp(-age * 10))
+    }
+    age += dt
+  }
+  function bind(root, floor) {
+    hero?.reset()
+    const skin = root.getObjectByName('Mesh_0')
+    hero = skin?.isSkinnedMesh ? player(T, root, skin, floor) : null
+  }
+  return {
+    bind,
+    blade,
+    fade,
+    camera,
+    wolfGait(three, rig, clips) {
+      prepareWolf(three, rig.skin)
+      return wolfGait(three, rig, clips)
+    },
+    pack: createPack(),
+    wildlife: animals,
+    get hero() {
+      return hero
+    },
+  }
+}
