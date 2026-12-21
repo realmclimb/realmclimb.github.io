@@ -1028,7 +1028,7 @@ function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgN
  if(crit&&res!=='brk'&&res!=='armor')G=FEEL.crush;
  const l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l,hp=hitPoint(m,dx,dy);
  if(A.push&&!m.net?.follow){c.vx+=ux*A.push*.6;c.vy+=uy*A.push*.6}
- impact(m,G,ux,uy,res,crit,false);
+ impact(m,G,ux,uy,res,crit,false,false,A.fx==='p'?0:A.heavy?2:1);
  const grade=G===FEEL.crush||G===FEEL.brk?3:G===FEEL.heavy?2:res==='armor'?0:1;
  if(skillFX){
   // 火花貼著朝向玩家的體表，避免藏進軀幹。跳字仍用原本的 hp。
@@ -1044,12 +1044,13 @@ function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgN
  if(res==='armor')return;
  if(c.immune<=0&&!(c.timid&&c.st==='chase'&&!big))mobStagger(m,A.stag?A.stag/10:big?.4:.18)}
 // 回饋和傷害共用命中事件。霸體優先，技能多段及遠程小彈保留短停頓。
-function impact(m,G,x,y,res,crit,skill,ownSound=false){
+function impact(m,G,x,y,res,crit,skill,ownSound=false,bladeHit=0){
  const armor=res==='armor',kill=res==='kill',strong=G!==FEEL.light;
  const profile=armor?G:kill?FEEL.kill:res==='brk'?G:crit?FEEL.crit:skill&&strong?FEEL.skill:G;
  feelHit(m,OLD_FX&&crit&&!armor?FEEL.crush:OLD_FX?G:profile,x,y,armor);
  const l=Math.hypot(m.X-P.X,m.Y-P.Y),r=Math.min(l,Math.max(.25,l-1.18*bodyR(m),tgSurf(m,l)-.03));
  contactFX?.emit(_hp.set(P.X-600+x*r,m.y+(m.cb.h||.6)+.28,550-P.Y-y*r),.52+.68*profile.rc,armor,kill||crit,camera);
+ if(bladeHit)contactFX?.enchantHit(m,_hp,bladeHit===2);
  if(!armor&&!kill)mobVoice(m,'hurt')   /* 12-18 野獸受傷叫聲（製作人 ElevenLabs） */
  if(ownSound)return; // 突進斬整段只播一次專屬命中聲，逐隻保留停頓與接觸特效
  if(armor||!rca('beastHit',kill?1.05:strong||crit?1:.9,kill?.9:crit?1.08:skill?1.04:strong?.95:1))sfx(armor?'armor':strong||crit||kill?'hitH':'hit',armor?.55:1,kill?.8:crit?1.16:skill?1.06:strong?.92:1)   /* 12-17 野獸受擊改用製作人選的 ElevenLabs 斬擊（兩版輪流） */
@@ -2338,6 +2339,8 @@ function mobSep(){
 function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();stepLockFx(dt);stepProj(gdt);stepBuffs(gdt);stepVig(dt);stepPunch(dt);stepSparks(dt);stepFlash(dt);stepNums(dt);stepRings(dt);stepFx2(gdt);stepSpears(dt);stepHud();stepSkBar();cbHeroFx(dt);
  window.__mobSync?.shots(gdt);stepSkillFX(gdt);
  const A=CB.atk?CB.atk.A:null,t=CB.atk?CB.atk.t:0;trailPush((!!A&&!CB.atk.fx&&A.fx!=='p'&&t>=(A.fx==='s'?.04:A.hit-.07)&&t<=A.hit+(A.fx==='s'?.14:.1))||(!CB.cast?.fx&&!!CB.trailOn),CB.cast?CB.cast.S.col:A&&(A.heavy||CB.counter>0?0xffd27a:0xdff6ff),gdt);
+ enchantDemo?.step(!CCMODE);
+ contactFX?.stepEnchant(gdt,camera,CB,P.y,QN==='low',CCMODE);
  contactFX?.step(dt,camera);
  for(const m of MOBS)if(m.cb?.rcP&&!m.hide)recoilPose(m,m.cb)}
 const vig=document.createElement('div');vig.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0';document.body.appendChild(vig);const VG={k:0,col:'200,30,20'};
@@ -2453,11 +2456,22 @@ function inLane(m,x,y,dir,len,w){const dx=m.X-x,dy=m.Y-y,fx=Math.sin(dir),fy=Mat
 // 放技能
 // T35：出招時決定版本，模組尚未載入或載入失敗時整招沿用舊版。
 let contactFX=null,skillFX=null,fxCast=null,fxSeed=0;
+// 0.17 特效入口。數值端只在附魔狀態改變時呼叫。缺魔與手動解除同樣傳 null。
+let enchantDemo=null,enchantPending=null;
+function setEnchantFX(element){
+ if(element!==null&&element!=='fire'&&element!=='ice')return;
+ enchantPending=element;
+ contactFX?.setEnchant(element);
+}
 if(!OLD_FX){
  Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>r.json())])
  .then(([mod,defs])=>{
   for(const id of ['cleave','quake','judge','reap'])if(!defs[id])throw Error('缺少特效 '+id);
   contactFX=mod.createContact?.(THREE,scene,QN==='low');
+  if(enchantPending)contactFX?.setEnchant(enchantPending);
+  if(location.hostname==='preview.realmclimb.pages.dev'&&new URLSearchParams(location.search).get('enchant')==='demo'){
+   import('./dev/render/enchant_demo.mjs').then(m=>{enchantDemo=m.preview(setEnchantFX)}).catch(e=>console.warn('附魔試映載入失敗',e));
+  }
   skillFX=mod.createFX(THREE,scene,mod.combatPresets(defs,SK),{low:QN==='low',height:(x,z)=>gridH(x+600,550-z)});
  }).catch(e=>console.warn('技能特效改用舊版',e));
 }
@@ -2587,7 +2601,7 @@ function stepSpears(dt){stepPillars(dt);for(let i=SPEARS.length-1;i>=0;i--){cons
 function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||Math.random()<(D.crit+GEAR.crit)*(o.crit2?2:1);const mk=GROW.core?GROW.core.skillPower(o.kind||CB.cast?.id,D,(GROW.st.end+(wearBonus.end??0))):(D.dmgMul||1);const d=Math.max(1,Math.round(dmg*mk*GEAR.dmg*growLvDeal(c)*mobDef(c)*(crit?1.6:1)*(counter?PERFECT.mul:1)*(CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1)));
  const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
- const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound);
+ const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound,o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1);
  if(!m.net?.follow&&o.kick&&res!=='armor'){c.vx+=dx/l*5.5;c.vy+=dy/l*5.5}if(!m.net?.follow&&o.up&&res!=='armor'){c.vx+=dx/l*3;c.vy+=dy/l*3}
  const hp=hitPoint(m,dx,dy),grade=res==='armor'?0:crit||res==='brk'?3:o.strong?2:1;
  if(o.magic)o.magic.impact(o.kind,hp,grade,res==='armor');else if(o.fx)o.fx.hit(m,hp,grade,res==='armor');else{burst(hp,[6,12,20,28][grade],[0xb8c8d8,0xfff0d0,0xffd27a,0xffc14a][grade],[4,6,8,10][grade],[.2,.26,.32,.38][grade]);flash(hp,[.45,.75,1.0,1.3][grade],[0xd8e8ff,0xfff6e8,0xffe0a0,0xffd070][grade],[.08,.1,.13,.16][grade]);}

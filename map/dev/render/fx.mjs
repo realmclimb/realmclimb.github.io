@@ -753,6 +753,21 @@ export function createContact(T,scene,low) {
   scene.add(mesh)
   let cursor=0,seed=81,active=false
   function rand(){seed=Math.imul(seed,1664525)+1013904223>>>0;return seed/4294967296}
+  let player=null,pending=null,desired=null,disposed=false
+  // 上層決定何時開關。首次啟用才載入；若途中切冰或解除，只套最後一次要求。
+  function setEnchant(next){
+    if(disposed || (next!==null && next!=='fire' && next!=='ice'))return false
+    desired=next
+    if(player)return player.set(next)
+    if(!next || pending)return true
+    pending=import('./enchant.mjs').then(mod=>{
+      if(!disposed && desired){
+        player=mod.playerChannel(T,scene,contact)
+        player.set(desired)
+      }
+    }).catch(e=>console.warn('附魔特效載入失敗',e)).finally(()=>{pending=null})
+    return true
+  }
   function emit(p,power,metal,finisher,camera) {
     active=true
     const n=Math.ceil((low?9:15)*power)+4,angle=rand()*Math.PI
@@ -771,6 +786,32 @@ export function createContact(T,scene,low) {
       s.r=blood?.72:metal?.48:1
       s.g=blood?.045:metal?.88:star?.97:.69
       s.b=blood?.055:metal?1:star?.68:.18
+    }
+  }
+  // 附魔借用接觸粒子池的空位。最多借三分之一，普通命中可隨時覆蓋。
+  // 另用一個亂數序列，避免附魔影響原本的接觸效果。
+  let emberSeed=174, scan=0
+  function roll(){emberSeed=Math.imul(emberSeed,1664525)+1013904223>>>0;return emberSeed/4294967296}
+  function element(p,ice,phase,n){
+    const idle=phase==='idle', slash=phase==='slash', end=phase==='end', hit=phase==='hit'
+    const limit=Math.floor(size/3)
+    for(let i=0;i<limit && n;i++){
+      const s=pool[scan++%limit]
+      if(s.age<s.life)continue
+      const a=idle ? Math.PI*(ice?1.5:.5)+roll()-.5 : roll()*6.283
+      active=true
+      n--
+      s.p.copy(p)
+      s.age=0
+      s.life=(hit?.43:slash?.26:.48)*(.7+.6*roll())
+      s.x=Math.cos(a);s.y=Math.sin(a)
+      s.speed=(hit?5:slash?1.7:idle?.46:1.2)*(.35+roll())
+      s.gravity=ice ? (idle?.65:end?3:5) : hit?2:-.72
+      s.len=(ice?.12:.07)*(.45+roll())*(hit?1.8:idle?.52:1)
+      s.width=s.len*(ice?.29:.105)
+      s.r=ice?.29+.54*roll():1
+      s.g=ice?.84+.16*roll():.32+.56*roll()
+      s.b=ice?1:.064
     }
   }
   const right=new T.Vector3(),up=new T.Vector3(),base=new T.Vector3(),tip=new T.Vector3()
@@ -799,5 +840,19 @@ export function createContact(T,scene,low) {
     geo.setDrawRange(0,k)
     xyz.needsUpdate=rgba.needsUpdate=true
   }
-  return {emit,step}
+  function dispose(){
+    disposed=true
+    player?.dispose()
+    scene.remove(mesh)
+    geo.dispose()
+    mesh.material.dispose()
+  }
+  const contact={
+    emit,element,step,setEnchant,dispose,
+    stepEnchant(dt,camera,cb,floor,isLow,creating){
+      if(player?.active)player.step(dt,camera,cb,floor,isLow,creating)
+    },
+    enchantHit(m,p,heavy){player?.hit(m,p,heavy)},
+  }
+  return contact
 }
