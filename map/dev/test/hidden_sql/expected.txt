@@ -58,6 +58,10 @@ psql:dev/test/hidden_sql/fresh_check.sql:40: ERROR:  permission denied for funct
 47 p9 搶 p2 新建的 svN|{"why": "save", "result": "taken"}
 48 p9 登記誰的存檔都沒有的新角色（照常）|{"new": true, "result": "ok"}
 49 p2 登記自己的 svN|{"new": true, "result": "ok"}
+50 訪客還沒綁就交件|need_google
+51 剛綁 Google、權杖還沒換（is_anonymous: true）|true|done
+52 hidden_clock 欄位|day,hour,night,now,weather
+53 天氣排程 2000 點雜湊|d97c744913d14d7fa97a55cb98fbaf89
 == v5 → 目前版本 升級
 14|12
 hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true

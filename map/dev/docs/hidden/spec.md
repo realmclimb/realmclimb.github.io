@@ -256,3 +256,22 @@
 - 訪客：擲骰（win／lose）、投信（不再回 need_google）、送進度 0～4 都 ok；交件回 need_google＋保留期限，名額仍是 held、沒有發獎紀錄；重連回 ok、google＝false、看得到自己的保留；送領獎記號被拒；綁 Google 後交件 done、google＝true。保留過期才交件回 expired，下一次有人擲骰時名額已放回。
 - 次數：同一網路三個訪客各擲一次（同一天重叫不算）→ 第四個 guest_limit；同一網路別的任務、換網路、Google 帳號都照常；IPv6 同一個 /64 換尾碼算同一個網路，x-forwarded-for 改不掉 cf-connecting-ip。次數表只有雜湊、前端讀不到。
 - 拿掉修正會失敗（14 種改法逐一比對 expected.txt 都不一致）：完成不檢查 Google、擲骰／進度／重連／投信仍要 Google、沒有次數上限、上限差一、Google 帳號也算次數、存原始位址、同一天重叫也算次數、次數表開給前端讀、訪客可以送領獎記號、IPv6 不合併網段、x-forwarded-for 優先。
+
+## 12. v8（12-21 審查修正，claude-hidden-open）
+
+| 項目 | 問題 | 修正 | 測試 |
+| --- | --- | --- | --- |
+| 名額都保留中≠名額滿（P2） | 沒有空位就回 full，前端永久記成「名額已滿」、這個角色再也不擲，保留過期放回也一樣；郵筒只有 1 位，第一個擲中的人保留期間其他人全部被永久關掉 | hidden_try 沒有空位但還有 held → busy（不寫擲骰紀錄、不算訪客次數）；引擎 busy 只說明、不記 full、不記擲過 | hidden_v8 3 項；fresh_check 37～40 |
+| 角色編號被搶先登記（P2） | 先登記先得、不轉移；cid 可能已外流（12-15 前 players 全表可讀），總開關關閉期間不會登記 | 安裝時從 players 存檔補登記；登記時別人存檔有、自己沒有 → taken | fresh_check 41～49 |
+| SQL 沒有併發實跑（P2） | run.sh 全是循序呼叫，拿掉排隊鎖、skip locked 都測不出來 | race.sh（柵欄＋setseed）；佔位 update 沒更新到列就回滾 | expected.txt 最後一段 |
+| 剛綁 Google 的權杖（P3） | hidden_account 看權杖 is_anonymous；Supabase 文件說綁定後權杖重新整理前仍是 true | 只看 auth.identities | fresh_check 50～51 |
+| 委託板防回撥會鎖住玩家（P2） | 89bba8f 的 max(本機時間, 上次交件時間)：電腦時間曾跳到未來時交過件，改回來後每日上限停在未來那天 | 上次交件時間比現在晚超過 2 天就不採用 | bounty_daily「防回撥的上限」 |
+| 天氣排程 SQL 沒自動比對（P3） | 只有 JS 鏡像對遊戲，SQL 本身沒有 | fresh_check 53 存 2000 點雜湊，hidden_v8 用 weather.mjs 比對 | hidden_v8 第 4 項 |
+
+### 12.1 開放前還要做（審查結論，除第 0 節的清單外）
+1. 訪客佔位：訪客不用綁定就能保留 48 小時，同一網路每天每任務 3 次、IPv6 以 /64 計（很多家用、雲端、免費通道給 /56、/48，可以換網段）。有心人用很多訪客把 5 個位置一直佔著，其他人只會看到 busy。建議製作人決定其一：同一網路同時最多 1 個訪客保留、訪客保留縮短、最後一個位置只給 Google 帳號、匿名登入加人機驗證（Turnstile）。
+2. 行為條件仍在前端（第 9 節）：渡船、第八盞燈不做任務也能直接呼叫 hidden_try、hidden_progress、hidden_finish 完成（每個帳號每天一次的機率不變，只是不用真的去做）；委託路的交件次數只存在前端，伺服器無從核對。試玩版接受的話維持；要擋需要委託板交件改由伺服器記錄。可先加稽核：完成時間減擲中時間太短的名單。
+3. 位址標頭：cf-connecting-ip 由 Cloudflare 設定（GitHub 上 Supabase 社群實測 x-forwarded-for 可以被前面加假值、cf-connecting-ip 是真位址），但「玩家自己送 cf-connecting-ip 會不會被蓋掉」Cloudflare 文件沒有明說。上線前在預覽用的 Supabase 專案驗證：用 curl 帶假的 CF-Connecting-IP 呼叫一個回傳 request.headers 的測試函式（測完刪掉）；並用兩個不同網路（手機行動網路、家裡 Wi-Fi）各用訪客擲一次，確認 hidden_guest_rolls 有兩個不同的 ip_hash（只有一個＝拿到的是代理的位址，全世界共用 3 次）。
+4. 已綁 Google 帳號的玩家用訪客玩、擲中後想綁定：那個 Google 帳號已經有角色時 linkIdentity 會衝突，只能改用 Google 帳號的角色，訪客的保留會失效。訪客擲中提示可以先講明。
+5. 委託板每日上限的防回撥（89bba8f，0.16 帶上的版本）：玩家電腦時間曾經跳到未來（例如日期錯成明年）時交過件，之後改回正確時間，每日上限會停在那一天直到真實時間追上（實測錯成明年＝鎖到明年）。claude-hidden-open 已改成「比現在晚超過 2 天就不採用」（見 dev/docs/side/spec.md）；徹底的做法是伺服器校時。
+

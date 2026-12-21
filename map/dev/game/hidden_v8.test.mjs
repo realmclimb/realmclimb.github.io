@@ -114,3 +114,17 @@ test('v8 busy（資料庫模型）：名額都保留中 → busy（不寫擲骰�
   assert.equal(f.result, 'full')
   assert.equal(f.names.length, 5)
 })
+
+// 二、伺服器的天氣排程（hidden_weather_kind，郵筒雨夜由伺服器核對）跟遊戲的 weather.mjs 一致：
+//   dev/test/hidden_sql/run.sh 實跑 SQL，把固定 2000 個時間點的結果雜湊寫進 expected.txt 第 53 行；這裡用 weather.mjs 算同一批時間點比對。
+//   （原本只有 JS 鏡像對 weather.mjs 的測試，SQL 本身沒有自動比對）
+test('v8 天氣：SQL 實跑的 2000 個時間點雜湊（expected.txt）＝ weather.mjs 算出來的', async () => {
+  const { segmentAt } = await import('./weather.mjs')
+  const { createHash } = await import('node:crypto')
+  const line = readFileSync(new URL('../test/hidden_sql/expected.txt', import.meta.url), 'utf8').split('\n').find((l) => l.startsWith('53 天氣排程 2000 點雜湊|'))
+  assert.ok(line, 'expected.txt 要有第 53 行')
+  const kinds = []
+  for (let i = 0; i < 2000; i++) kinds.push(segmentAt((1796083200 + i * 433) * 1000).seg.kind)
+  assert.ok(kinds.includes('rain') && kinds.includes('clear'))
+  assert.equal(createHash('md5').update(kinds.join(',')).digest('hex'), line.split('|')[1])
+})

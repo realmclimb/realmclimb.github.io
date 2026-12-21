@@ -185,3 +185,24 @@ set test.jwt = '';
 set test.uid = 'a0000000-0000-0000-0000-000000000002';
 select '49 p2 登記自己的 svN', public.hidden_bind_char('svN')::text;
 reset role;
+
+-- ===== v8（12-21 審查）：訪客剛綁 Google、權杖還是舊的（is_anonymous: true）→ 照身分表算已綁定 =====
+insert into auth.users values ('b0000000-0000-0000-0000-000000000001');
+insert into public.hidden_chars (cid, uid) values ('cidLink', 'b0000000-0000-0000-0000-000000000001');
+update public.hidden_slots set status = 'held', uid = 'b0000000-0000-0000-0000-000000000001', res_id = 'b0000000-0000-0000-0000-0000000000a1', cid = 'cidLink',
+  char_name = '剛綁', held_until = clock_timestamp() + interval '10 minutes', progress = '{"step": 4}', done_at = null where quest = 'ferry' and slot = 5;
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set test.uid = 'b0000000-0000-0000-0000-000000000001';
+select '50 訪客還沒綁就交件', public.hidden_finish('ferry', 'b0000000-0000-0000-0000-0000000000a1', 'cidLink') ->> 'result';
+reset role;
+insert into auth.identities values ('b0000000-0000-0000-0000-000000000001', 'google');
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set test.uid = 'b0000000-0000-0000-0000-000000000001';
+select '51 剛綁 Google、權杖還沒換（is_anonymous: true）', public.hidden_status() ->> 'google', public.hidden_finish('ferry', 'b0000000-0000-0000-0000-0000000000a1', 'cidLink') ->> 'result';
+set test.jwt = '';
+reset role;
+-- 伺服器時鐘、天氣排程（node 測試 hidden_v8 用同一批時間點算 weather.mjs 的雜湊，跟這一行比對）
+select '52 hidden_clock 欄位', (select string_agg(k, ',' order by k) from jsonb_object_keys(public.hidden_clock()) k);
+select '53 天氣排程 2000 點雜湊', md5(string_agg(public.hidden_weather_kind(to_timestamp(1796083200 + i * 433)), ',' order by i)) from generate_series(0, 1999) i;

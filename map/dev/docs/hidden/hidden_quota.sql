@@ -1,6 +1,6 @@
 -- ============================================================================
--- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v7：v3 依 Astra 用 PostgreSQL 19 實測的複審修正，v4 補進度只能一步一步前進，v5 進度／領獎記號綁領獎角色、同帳號別的角色不能接手、重連回傳權威持有清單，v6 伺服器自己維護帳號↔角色綁定、公開查詢限定稱號，v7 訪客也能擲骰、保留、做任務（完成時要已綁 Google 才發獎；訪客同一網路每天嘗試次數有上限）；
--- claude-hidden-open 分支；可以從 v5、v6 直接升級（貼上整份重跑）；尚未套用到伺服器）
+-- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v7：v3 依 Astra 用 PostgreSQL 19 實測的複審修正，v4 補進度只能一步一步前進，v5 進度／領獎記號綁領獎角色、同帳號別的角色不能接手、重連回傳權威持有清單，v6 伺服器自己維護帳號↔角色綁定、公開查詢限定稱號，v7 訪客也能擲骰、保留、做任務（完成時要已綁 Google 才發獎；訪客同一網路每天嘗試次數有上限），v8 審查修正（名額都保留中回 busy 不是 full、存檔裡的角色先登記給本人、佔位沒成功就回滾、是否綁 Google 只看身分表）；
+-- claude-hidden-open 分支；可以從 v5、v6、v7 直接升級（貼上整份重跑）；尚未套用到伺服器）
 --
 -- 【給製作人：怎麼執行】（晚上在電腦前，一次就好）
 --   1. Supabase 後台 → SQL Editor → New query → 把這整份檔案貼上 → 按右下「Run」。
@@ -40,7 +40,7 @@
 --                      v8：還沒登記的角色編號出現在別的帳號的雲端存檔（public.players）、卻不在自己的存檔 → taken（why: save）；安裝時先把存檔裡的角色登記給存檔的帳號
 --   hidden_char_ok     （v6）內部用：(帳號, 角色) 是否已綁定；擲骰、投信、進度、完成、領獎記號都要求已綁定，沒綁回 not_bound
 --   hidden_titles      （v6）公開查詢：給一組角色編號（最多 50），回這些角色持有的限定稱號 id 與完成時登記的角色名
---   hidden_account     內部用：已登入、不是訪客、而且綁了 Google（auth.identities 有 provider = 'google'）才回帳號（v7 起只用在「完成、發獎記號」）
+--   hidden_account     內部用：已登入而且綁了 Google（auth.identities 有 provider = 'google'）才回帳號（v7 起只用在「完成、發獎記號」、訪客次數；v8 不看權杖的 is_anonymous）
 --   hidden_player      （v7）內部用：任何已登入的帳號（含訪客、匿名登入）；擲骰、投信、進度、重連都用這個
 --   hidden_clock       伺服器時間、台灣時間的小時、遊戲日、是否夜晚、這一刻的天氣
 --   hidden_weather_kind／hidden_u32_mul  天氣排程（map/dev/game/weather.mjs 逐行移植；JS 鏡像測試與遊戲排程 6000 個時間點一致）
@@ -290,7 +290,10 @@ as $$
     'weather', public.hidden_weather_kind(clock_timestamp()));
 $$;
 
--- 內部用：已登入、不是訪客、而且綁了 Google 才回帳號（電子郵件帳號、匿名帳號都不行）
+-- 內部用：已登入而且綁了 Google 才回帳號（電子郵件帳號、匿名帳號都不行）
+--   v8（12-21 審查）：只看伺服器的 auth.identities，不看權杖裡的 is_anonymous。Supabase 文件：訪客綁定之後，手上的權杖
+--   在重新整理工作階段之前仍是 is_anonymous: true；看權杖的話，剛綁定的訪客交件會一直回 need_google（保留快到期時可能因此過期）。
+--   匿名帳號沒有任何身分；一綁上 Google 身分就不再是匿名帳號，所以只看身分表就夠了。
 create or replace function public.hidden_account()
 returns uuid
 language plpgsql
@@ -301,7 +304,6 @@ as $$
 declare v_uid uuid := auth.uid();
 begin
   if v_uid is null then return null; end if;
-  if coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) then return null; end if;
   if not exists (select 1 from auth.identities i where i.user_id = v_uid and i.provider = 'google') then return null; end if;
   return v_uid;
 end;
