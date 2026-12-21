@@ -1,0 +1,218 @@
+import { actor } from './actor.mjs'
+import { moves, createPlayer } from './moves.mjs'
+const T = window.THREE,
+  renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false })
+const w = 1080,
+  h = 600,
+  half = w / 2
+renderer.setSize(w, h)
+renderer.outputEncoding = T.sRGBEncoding
+const get = (id) => document.getElementById(id)
+const params = new URLSearchParams(location.search)
+const sex = params.get('sex') === 'f' ? 'f' : 'm'
+const model = await actor(T, renderer, sex)
+const player = createPlayer(T, model)
+const scene = new T.Scene(),
+  camera = new T.OrthographicCamera(-1.35, 1.35, 1.5, -1.5, 0.1, 40)
+scene.add(model.hero)
+scene.background = new T.Color(0x142331)
+scene.add(new T.HemisphereLight(0xfff8f3, 0xe0dbfa, 0.82))
+function light(color, intensity, x, y, z) {
+  const l = new T.DirectionalLight(color, intensity)
+  l.position.set(x, y, z)
+  scene.add(l)
+  return l
+}
+const key = light(0xffecd8, 1.07, -3, 6, 3)
+light(0xc2e6ff, 1.24, 1, 3, -4)
+light(0xffd489, 0.31, 4, 2, 1)
+renderer.shadowMap.enabled = true
+renderer.shadowMap.type = T.PCFSoftShadowMap
+key.castShadow = true
+key.shadow.mapSize.set(512, 512)
+Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2, bottom: -2, near: 0.5, far: 18 })
+key.shadow.bias = -0.0007
+key.shadow.normalBias = 0.012
+model.root.traverse((o) => {
+  if (o.isMesh) {
+    o.frustumCulled = false
+    o.castShadow = true
+  }
+})
+const surface = new T.Mesh(new T.PlaneGeometry(40, 40), new T.ShadowMaterial({ opacity: 0.42 }))
+surface.rotation.x = -Math.PI / 2
+surface.receiveShadow = true
+scene.add(surface)
+const output = document.createElement('canvas')
+get('screen').append(output)
+output.width = w
+output.height = h
+const ctx = output.getContext('2d', { willReadFrequently: true })
+const floor = document.createElement('canvas')
+floor.width = w
+floor.height = h
+const bg = floor.getContext('2d', { willReadFrequently: true })
+for (let j = 0; j < 2; j++) {
+  const x = half * (j + 0.5)
+  const g = bg.createRadialGradient(x, 300, 5, x, 255, 388)
+  g.addColorStop(0, '#526875')
+  g.addColorStop(0.74, '#263d49')
+  g.addColorStop(1, '#172c36')
+  bg.fillStyle = g
+  bg.fillRect(j * half, 0, half, h)
+}
+bg.fillStyle = '#ceb68670'
+bg.fillRect(half, 58, 1, h - 109)
+const texture = new T.CanvasTexture(floor)
+texture.encoding = T.sRGBEncoding
+texture.repeat.set(0.5, 1)
+scene.background = texture
+const menu = get('act'),
+  seek = get('seek')
+for (const dual of [true, false])
+  for (const [i, m] of moves.entries()) {
+    const o = document.createElement('option')
+    o.textContent = (dual ? '雙手劍' : '劍盾') + '　' + m[1]
+    o.value = (dual ? 'gs-' : 'sh-') + m[0]
+    menu.add(o)
+  }
+let rear = false,
+  paused = false,
+  scale = 1,
+  time = 0
+let zoom = 1,
+  viewY = 0.92
+function draw(id, t, dt = 1 / 30) {
+  const dual = id.startsWith('gs-'),
+    row = moves.find((m) => m[0] === id.slice(3))
+  const result = player.play(row, dual, t, dt)
+  const back = rear || row[0] === 'back'
+  const size = (dual ? 1.31 : 1.13) / zoom
+  const cy = row[0] === 'jump' ? 1.25 : viewY
+  const radius =
+    size *
+    (dual
+      ? ['draw', 'stow'].includes(row[0])
+        ? 1.43
+        : row[0] === 'jump'
+          ? 1.35
+          : 1.12
+      : row[0] === 'jump'
+        ? 1.3
+        : 1.1)
+  camera.left = -radius
+  camera.right = radius
+  camera.bottom = (-radius * h) / half
+  camera.top = (radius * h) / half
+  camera.updateProjectionMatrix()
+  renderer.setScissorTest(true)
+  for (let i = 0; i < 2; i++) {
+    const x = i === 0 ? 0 : dual ? -1 : 1,
+      z = i === 0 ? (back ? -1 : 1) : 0
+    camera.position.set(x * 6, cy + 1.03, z * 6)
+    const shift = dual
+      ? row[0] === 'back'
+        ? 0
+        : row[0] === 'draw' || row[0] === 'stow'
+          ? i
+            ? 0
+            : -0.29
+          : i
+            ? 0.35
+            : -0.12
+      : 0
+    if (i) camera.position.z += shift
+    else camera.position.x += shift
+    camera.lookAt(i ? 0 : shift, cy, i ? shift : 0)
+    camera.updateMatrixWorld()
+    texture.offset.x = i * 0.5
+    renderer.setViewport(half * i, 0, half, h)
+    renderer.setScissor(half * i, 0, half, h)
+    renderer.shadowMap.autoUpdate = false
+    renderer.shadowMap.needsUpdate = !i
+    if (!i) {
+      model.hero.updateMatrixWorld(true)
+      model.cloak.render(renderer, scene, camera)
+    }
+    renderer.render(scene, camera)
+  }
+  ctx.drawImage(renderer.domElement, 0, 0)
+  ctx.fillStyle = '#101d26e0'
+  ctx.fillRect(0, 0, w, 53)
+  ctx.fillRect(0, h - 41, w, 41)
+  ctx.fillStyle = '#e2b575'
+  ctx.font = '600 20px sans-serif'
+  ctx.textAlign = 'left'
+  ctx.fillText(dual ? '雙手劍' : '劍 ＋ 盾', 24, 34)
+  ctx.textAlign = 'center'
+  ctx.fillStyle = '#ffeed0'
+  ctx.font = 'bold 24px sans-serif'
+  ctx.fillText(row[1], half, 35)
+  ctx.font = '16px sans-serif'
+  ctx.fillStyle = '#bed2d9'
+  ctx.fillText(back ? '背 面' : '正 面', half / 2, h - 15)
+  ctx.fillText(dual ? '右 側' : '左 側', half * 1.5, h - 15)
+  ctx.textAlign = 'right'
+  ctx.fillText('登 界    /    武 器 演 練', w - 24, 34)
+  ctx.fillStyle = '#f6c37f'
+  ctx.fillRect(0, h - 3, (w * t) / row[3], 3)
+  return result
+}
+const current = () => moves[menu.selectedIndex % moves.length]
+function step(dt) {
+  const end = current()[3]
+  time = (time + dt) % end
+  seek.value = (1000 * time) / end
+  draw(menu.value, time, dt)
+}
+menu.onchange = () => {
+  time = 0
+  step(0)
+}
+get('hold').onclick = (e) => {
+  paused = !paused
+  e.target.textContent = paused ? '播放' : '暫停'
+}
+get('speed').onclick = (e) => {
+  scale = scale === 1 ? 0.5 : 1
+  e.target.textContent = scale === 1 ? '半速' : '原速'
+}
+get('rear').onclick = (e) => {
+  rear = !rear
+  e.target.textContent = rear ? '看正面' : '看背面'
+  step(0)
+}
+get('body').onclick = () => {
+  const u = new URL(location.href)
+  u.searchParams.set('sex', sex === 'm' ? 'f' : 'm')
+  location.href = u
+}
+seek.oninput = () => {
+  time = (Number(seek.value) * current()[3]) / 1000
+  draw(menu.value, time, 0)
+}
+get('info').textContent = '單機動作預覽　·　不寫入角色存檔'
+window.ex = {
+  draw,
+  model,
+  renderer,
+  output,
+  player,
+  moves,
+  scene,
+  camera,
+  zoom: (f, y = 0.92) => {
+    zoom = f
+    viewY = y
+  },
+  rear: (v) => {
+    rear = v
+  },
+}
+let last = 0
+function tick(t) {
+  if (!paused) step(Math.min(0.05, (t - last) * 0.001) * scale)
+  last = t
+  requestAnimationFrame(tick)
+}
+if (!params.has('manual')) requestAnimationFrame(tick)

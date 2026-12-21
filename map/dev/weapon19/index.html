@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" /><base href="../../" /><title>登界 · 武器演練</title>
+  <style>
+    body {
+      margin: 0;
+      background: #10191e;
+      color: #efdabb;
+      font: 16px system-ui;
+      text-align: center;
+    }
+    canvas {
+      width: min(100vw, 145vh);
+      display: block;
+      margin: auto;
+    }
+    button,
+    select {
+      background: #243139;
+      border: 1px solid #81684b;
+      color: inherit;
+      font: inherit;
+      padding: 6px;
+      margin: 4px;
+      border-radius: 4px;
+    }
+    input {
+      width: 36vw;
+      accent-color: #e0ad65;
+    }
+  </style>
+  <div id="screen"></div>
+  <div id="tools">
+    <select id="act"></select
+    ><button id="hold">暫停</button><input id="seek" type="range" min="0" max="1000" value="0" /><button
+      id="rear"
+    >
+      看背面</button
+    ><button id="speed">半速</button><button id="body">換體型</button>
+  </div>
+  <div id="info">準備武器與角色…</div>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+  <script src="cc/meshopt_decoder.js"></script>
+  <script src="cc/cc.js"></script>
+  <script type="module" src="dev/weapon19/view.mjs"></script>
+</html>
