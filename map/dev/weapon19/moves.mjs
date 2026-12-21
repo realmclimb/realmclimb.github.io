@@ -330,8 +330,8 @@ export function createPlayer(T, model) {
       hand.fromArray(buf)
       axis.fromArray(buf, 3)
       p.front = buf[6]
-      if (dual) {
-        // 背架上抬並向外斜，拔收沿用同一端點。
+      if (dual || id === 'backrun') {
+        // 跑步後腳抬高，短劍也用同一高位掛點。背架上抬並向外斜，拔收沿用同一端點。
         const pack = 1 - smooth(0.26, 0.46, arrival)
         hand.y += 0.064 * pack
         hand.z -= 0.063 * pack

@@ -121,12 +121,18 @@
     aside {
       font-size: 14px;
     }
+    .links{display:flex;gap:18px;flex-wrap:wrap;margin:14px 0;color:#b8c9d0;font-size:15px}
+    .links a{color:#f5cb8c;text-underline-offset:4px}
   </style>
   <header>
     <b>登界　／　持劍動作</b>
     <div><button id="gs">雙手劍</button> <button id="sh">劍 ＋ 盾</button></div>
-    <small>平地演練　·　雙方待審</small>
+    <small>第二輪　·　雙方待複審</small>
   </header>
+  <div class="links"><strong>同機位對照</strong>
+  <a target="_blank" rel="noopener" href="compare/gs.mp4">雙手劍 8 段</a>
+  <a target="_blank" rel="noopener" href="compare/sh.mp4">劍盾 24 段</a>
+  <span>上排修前，下排修後。逐招檢查可用下方播放器。</span></div>
   <main>
     <nav id="list" aria-label="動作"></nav>
     <section>
@@ -161,12 +167,13 @@
           ['jump', '跳躍', 'MH_JUMP_START、AIR、LAND 分段交疊，起跳外擺、落地放低護手。'],
           ['hit', '受擊', 'MH_HITL 隨反作用力偏移刀軸，近身時縮手。'],
           ['down', '倒下', 'MH_DEAD 先放開輔助手，劍向右外側卸力，盾邊避地。'],
-          ['roll', '翻滾閃避', 'MH_ROLL 沿既有翻滾方向校正，輔助手先放開，刀在右側隨翻身收回。'],
+          ['roll', '翻滾閃避', '雙手劍鬆左手、右手收在身側，倒立時劍尖朝後。起身先讓開護手再接握。'],
           ['guard', '格擋', 'MH_BLOCK，雙手劍斜架、左盾前收。'],
           ['parry', '格擋成功', 'MH_BLOCKHIT，先架起，接觸後沉肘退讓再復位。'],
           ['draw', '拔劍', 'MH_DRAW 右手向背後握住劍柄，從肩外側旋出，左手接握。'],
           ['stow', '收劍', 'MH_SHEATHE 先鬆左掌再收回背架。左盾留在手上。'],
-          ['back', '背負行走', 'MH_WALK 加斜背架，另看背部與披肩間隙。'],
+          ['back', '背負行走', '斜背架上移，觀察劍尖高度、鞋跟及披肩間隙。'],
+          ['backrun','背負跑步','看抬腿、鞋跟後勾與背架間距。'],
           ['rear', '背負行走・背面', '從背後看披肩、護手和劍尖的間距。'],
         ],
       ],
@@ -177,7 +184,7 @@
           ['cut1', '第一刀', 'MH_A1 右上至左下，延遲帶回。'],
           ['cut2', '第二刀', 'MH_A2 左向右回掃。'],
           ['cut3', '第三刀', 'MH_A3 由高處下劈，收尾先壓住再抬回。'],
-          ['chain', '三連', 'A1 → A2 → A3。以同一條跨段刀軌銜接。'],
+          ['chain', '三連', '雙手劍前腳踏進、後腳補位，第三刀降髖壓向前腳，劍尖多帶半弧才收回。'],
           ['charge', '蓄力重擊', 'MH_HV 蓄勢、放開、撞擊、停留和復位。'],
           ['bash', '盾擊', 'MH_BLOCKHIT 轉肩，盾面向前推出，右手劍避到側面。'],
         ],
@@ -186,11 +193,11 @@
         '劍技與施法',
         'skills',
         [
-          ['cleave', '重斬', '借 MH_HV 起刀、壓步下斬。'],
+          ['cleave', '重斬', '雙手劍先屈膝轉髖，踏進落腳再下斬，劍尖繼續向左帶出。'],
           ['dash', '突進斬', '突進時先收劍，前移後再展開。'],
           ['pierce', '穿刺', 'MH_THRUST 沿縱軸直送，前腳承重後撤回。'],
           ['flurry', '連斬', '左右四刀往復。'],
-          ['fire', '火球術', '右手持劍讓開施法方向，左掌放開、送出後接握。'],
+          ['fire', '火球術', '劍尖落向地面，左掌送火，抬劍後才接握。'],
         ],
       ],
     ]
