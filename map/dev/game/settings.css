@@ -1,6 +1,7 @@
 #rcLauncher {
+  /* 12-21 製作人：選單移到最右下角，♪ 在它左邊 */
   position: fixed;
-  right: 60px;
+  right: 12px;
   bottom: 12px;
   z-index: 12;
   background: var(--p);

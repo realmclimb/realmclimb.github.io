@@ -767,7 +767,7 @@ body[data-ui=c] #rcParty { background:linear-gradient(120deg,#102034d6,#121a26c7
 .rc-touch #mm.big #bMm { min-height:36px !important; padding-inline:12px !important }
 .rc-touch #rcRevive { max-height:90dvh; margin:auto !important; padding:14px 20px !important }
 .rc-touch:has(#rcPanel.npc:not([hidden]),.rcq-modal[open]:not(.rcq-book))
-  :is(#cbHud,#rcGold,#mm:not(.big),#skBar,#rcLauncher,#bMus,.rcq-track,#prompt,#toast,#mpHud,#tideNow) { visibility:hidden }
+  :is(#cbHud,#rcGold,#mm:not(.big),#skBar,#rcLauncher,#bMus,#bgmName,.rcq-track,#prompt,#toast,#mpHud,#rcClock,#tideNow) { visibility:hidden }
 .rc-touch #rcPanel.npc .say { margin:0; padding:8px 12px !important; font-size:14px }
 .rc-touch #rcPanel.npc header { gap:6px; padding:8px 12px !important; font-size:16px }
 .rc-touch #rcPanel.npc header strong { font-size:16px !important }
@@ -813,6 +813,7 @@ body[data-ui=c] #rcParty { background:linear-gradient(120deg,#102034d6,#121a26c7
   .rc-touch #rcPartyInv { left:50%; transform:translateX(-50%); top:38dvh; max-height:32dvh }
   .rc-touch #rcLauncher { right:auto; left:138px; bottom:20px }
   .rc-touch #bMus { right:auto; left:138px; bottom:66px }
+  .rc-touch #bgmName { right:auto; left:186px; bottom:72px; max-width:40vw }
 }
 @media (min-width:721px) and (max-height:540px) {
   body.rc-touch:not(.dev) #mpHud { top:12px; left:248px; right:auto; max-width:160px; overflow:hidden }
@@ -823,8 +824,9 @@ body[data-ui=c] #rcParty { background:linear-gradient(120deg,#102034d6,#121a26c7
   .rc-touch:has(.rc-tut:not([hidden])) #rcPartyFrame { left:12px; right:auto }
   body.rc-touch:has(#rcPartyFrame:not([hidden])) .rc-tut { top:382px !important }
   .rc-touch .rc-tut button { position:absolute; top:6px; right:8px }
-  .rc-touch #rcLauncher { left:auto; right:60px; bottom:12px }
-  .rc-touch #bMus { left:auto; right:12px; bottom:12px }
+  .rc-touch #rcLauncher { left:auto; right:12px; bottom:12px }
+  .rc-touch #bMus { left:auto; right:60px; bottom:12px }
+  .rc-touch #bgmName { display:none }
   body.rc-touch[data-ui] #prompt { bottom:254px; max-width:88vw; width:max-content }
   body.rc-touch[data-ui] #tideNow { bottom:304px !important }
   body.rc-touch[data-ui] #toast { top:46dvh }

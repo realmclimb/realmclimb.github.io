@@ -18,7 +18,7 @@ test('0.17 預設開啟：沒參數＝開啟晝夜，只有 ?daynight=0 關閉�
   for (const q of ['', '?daynight=1', '?gt=3', '?daynight=', '?daynight=true']) assert.equal(on(q), true, q)
   assert.equal(on('?daynight=0'), false)
   assert.equal(html.match(/import\('\.\/dev\/render\/daynight\.mjs'\)/g).length, 1)
-  assert.ok(html.includes("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs'),import('./dev/render/daynight.mjs')])"), '模組只在開啟時載入')
+  assert.ok(html.includes("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs'),import('./dev/render/daynight.mjs'),import('./dev/game/sky_clock.mjs')])"), '模組（含遊戲時鐘）只在開啟時載入')
   assert.ok(html.includes('if(DAYNIGHT)for(let i=0;i<3;i++){const l=new THREE.PointLight('), '點光源只在開啟時建立')
   assert.ok(html.includes('if(DAYNIGHT)got.A35.traverse('), '燈頭只在開啟時登記')
   assert.ok(html.includes("if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()]") && combat.includes("if(DAYNIGHT)RC_DATE="), 'Date 標頭只在開啟時記')
@@ -269,19 +269,12 @@ test('第二幕夜裡要互動的地點：60 m 內就分第一盞點光源給它
   for (const l of lights) assert.equal(l.intensity, 0)
 })
 
-test('小地圖旁的時段圖示：四個時段各有單色線條圖示（24 格、線寬 1.6，跟能力值同一種畫法），只在開晝夜時插進小地圖標題列', () => {
-  assert.deepEqual(Object.keys(CLOCK_ICONS).sort(), ['dawn', 'day', 'dusk', 'night'])
-  for (const p of Object.keys(CLOCK_ICONS)) assert.ok(CLOCK_CSS.includes(`#rcGT[data-p=${p}]`), p)
-  assert.ok(CLOCK_CSS.includes("stroke-width='1.6'") && CLOCK_CSS.includes("viewBox='0 0 24 24'"))
-  const css = readFileSync(new URL('../../game/adventure.css', import.meta.url), 'utf8')
-  assert.ok(css.includes("stroke-width='1.6'") && css.includes("viewBox='0 0 24 24'"), '能力值圖示仍是同一種畫法')
-  // 只出現在晝夜模組載入之後的區塊裡
-  const at = html.indexOf("GTC.el.id='rcGT'")
+test('遊戲時鐘（12-21 製作人：改放右上、風格照血魔球）：只在開晝夜時建立，小地圖標題列不再放時刻', () => {
+  const at = html.indexOf('SC.createSkyClock(document.body,()=>S)')
   assert.ok(at > html.indexOf("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs')"))
   assert.ok(at < html.indexOf("}).catch(e=>console.warn('晝夜未載入'"))
-  const start = html.indexOf('12-21 晝夜系統（預覽版'), end = html.indexOf("}).catch(e=>console.warn('晝夜未載入'")
-  for (const m of html.matchAll(/rcGT/g)) assert.ok(m.index > start && m.index < end, 'rcGT 只出現在晝夜區塊（含說明）')
-  assert.ok(html.includes("document.getElementById('mmT')?.after(GTC.el)"))
+  assert.ok(!html.includes("GTC.el.id='rcGT'") && !html.includes("getElementById('mmT')?.after("), '小地圖標題列不再插時刻')
+  assert.ok(Object.keys(CLOCK_ICONS).length === 4 && CLOCK_CSS.length > 0)
 })
 
 test('黎明晨霧：霧變濃，每幀套用、還原不累積（300 幀後還原＝原值）', () => {
