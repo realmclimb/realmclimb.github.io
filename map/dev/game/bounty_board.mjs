@@ -11,6 +11,8 @@ export const VERSION = 1
 export const DAILY_MAX = 5
 // 台灣時間（UTC+8）早上 05:00 換日 → UTC 時間加 3 小時取日期
 export const bountyDay = (ms) => new Date(ms + 3 * 3600e3).toISOString().slice(0, 10)
+// 防回撥最多採用「比現在晚 2 天以內」的上次交件時間（12-21 審查 P2：避免電腦時間曾經跳到未來的玩家被鎖住）
+export const SKEW_MAX = 2 * 86400e3
 
 // 小型固定亂數（mulberry32）
 function rng(seed) {
@@ -193,7 +195,13 @@ export function createBountyBoard(
   // 今天已交幾張（換日後歸零）；「還能接」＝今天已交＋手上已接 < 每日上限
   // 防回撥（今晚先做的版本）：本機時間比上次交件還早，就當作還在上次交件那一刻——不會因為把日期往回撥再改回來而重新歸零。
   // 之後接上伺服器校時（見 spec 待辦）。
-  const clock = () => Math.max(now(), s.daily.last || 0)
+  // 12-21 審查 P2：上次交件時間比現在晚超過 2 天（玩家電腦時間曾經跳到未來、交了件之後改回正確時間）就不採用，
+  // 不然每日上限會一直停在那個未來的日子，直到真實時間追上（錯成明年＝鎖一年）。往回撥 2 天以內照樣擋得住。
+  const clock = () => {
+    const t = now(),
+      last = s.daily.last || 0
+    return last > t && last - t <= SKEW_MAX ? last : t
+  }
   const todayDone = () => (s.daily.day === bountyDay(clock()) ? s.daily.n : 0)
   const canAcceptToday = () => todayDone() + Object.keys(s.active).length < DAILY
   function dailyHint() {

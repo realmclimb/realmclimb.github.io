@@ -150,3 +150,25 @@ test('防回撥：交滿 5 張後把本機日期往回撥一天、再改回今�
   assert.equal(b.view().daily.done, 0)
   assert.ok(acceptAny(b))
 })
+
+// 12-21 審查 P2：防回撥不能把「電腦時間曾經跳到未來」的玩家鎖住
+test('防回撥的上限：電腦時間曾錯成明年、交滿 5 張，改回正確時間後照常可接（不會鎖到明年）；往回撥 2 天以內仍擋得住', () => {
+  const store = mem()
+  const clock = { t: Date.UTC(2027, 11, 21, 12) } // 錯成 2027-12-21
+  let b = make(store, clock)
+  for (let i = 0; i < 5; i++) doOne(b)
+  assert.equal(b.view().daily.done, 5)
+  clock.t = tw(22, 20) // 改回正確的 2026-12-22
+  b = make(store, clock)
+  assert.equal(b.view().daily.done, 0)
+  assert.ok(acceptAny(b), '改回正確時間就能接')
+  // 對照：交滿後往回撥 47 小時（2 天以內）→ 仍然是 5
+  const s2 = mem()
+  const c2 = { t: tw(21, 21) }
+  let b2 = make(s2, c2, 'B')
+  for (let i = 0; i < 5; i++) doOne(b2)
+  c2.t = tw(19, 22)
+  b2 = make(s2, c2, 'B')
+  assert.equal(b2.view().daily.done, 5)
+  assert.equal(acceptAny(b2), null)
+})

@@ -18,7 +18,7 @@ test('三格組合、錯位物品及舊版 presence',()=>{
 test('逐角保存、舊檔重設、重讀不疊加、交戰與唯讀禁止穿脫',()=>{
   const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}
   let bonus,busy=false
-  const make=key=>createInventory({store,key,inCombat:()=>busy,onCosmetics:s=>{bonus=bonuses(s)}})
+  const make=key=>createInventory({canGrantCosmetic:()=>true,store,key,inCombat:()=>busy,onCosmetics:s=>{bonus=bonuses(s)}})
   const a=make('rc_inv_a')
   assert.equal(a.toggleCosmetic('bad'),false)
   for(const p of pieces){assert.ok(a.grantCosmetic(p.id));assert.ok(a.toggleCosmetic(p.slot))}
@@ -73,7 +73,7 @@ test('每件單穿、全穿、全卸都提供六個有限數值',()=>{
 test('沒發獎前不可穿，舊檔、偽造欄位和重複獎勵都不會得到額外物品',()=>{
   let json=JSON.stringify({cosmetics:{head:'ferry_hat',back:'mail_bag'}})
   const store={getItem:()=>json,setItem:(key,v)=>{json=v}}
-  const inv=createInventory({store})
+  const inv=createInventory({store,canGrantCosmetic:()=>true})
   assert.equal(appearance(inv.P.cosmetics),0)
   for(const p of pieces)assert.equal(inv.toggleCosmetic(p.slot),false)
   assert.equal(inv.grantCosmetic('fake'),false)
@@ -107,7 +107,7 @@ test('試戴不寫入，其他背包變動也不會帶入試穿或覆蓋原穿�
 test('發獎與穿脫遇到寫入失敗都回復原狀，不派發加成',()=>{
   let fail=true,changes=0
   const store={getItem:()=>null,setItem(){if(fail)throw new Error('quota')}}
-  const inv=createInventory({store,onCosmetics:()=>changes++})
+  const inv=createInventory({store,canGrantCosmetic:()=>true,onCosmetics:()=>changes++})
   assert.equal(inv.grantCosmetic('mail_bag'),false)
   assert.equal(inv.ownsCosmetic('mail_bag'),false)
   fail=false
@@ -122,7 +122,7 @@ test('交易、換裝與試戴共用背包，切換角色後各自保留外觀�
   const data=new Map(),store={getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v)}
   let cid='a',code
   const open=(id,cosmeticDemo=false)=>createInventory({
-    store,key:'rc_inv_'+id,ledger:'rc_ledger_'+id,cosmeticDemo,
+    canGrantCosmetic:()=>true,store,key:'rc_inv_'+id,ledger:'rc_ledger_'+id,cosmeticDemo,
     current:()=>cid===id,onCosmetics:s=>{code=appearance(s)}
   })
   const a=open(cid)
@@ -153,4 +153,19 @@ test('交易、換裝與試戴共用背包，切換角色後各自保留外觀�
   assert.ok(open(cid).trade(pay).already)
   assert.equal(saved.gold,80)
   assert.equal(again.count('qpot'),1)
+})
+
+test('0.16 預設不發外觀，公開背包快照也不能改持有與穿戴',()=>{
+  let json=JSON.stringify({ownedCosmetics:['mail_bag'],cosmetics:{back:'mail_bag'}})
+  const inv=createInventory({store:{getItem:()=>json,setItem:(_,v)=>{json=v}}})
+  for(const p of pieces)assert.equal(inv.grantCosmetic(p.id),false)
+  inv.P.ownedCosmetics.push('ferry_hat')
+  inv.P.cosmetics.head='ferry_hat'
+  assert.equal(inv.ownsCosmetic('ferry_hat'),false)
+  assert.equal(inv.toggleCosmetic('head'),false)
+  assert.ok(inv.toggleCosmetic('back'))
+  assert.ok(inv.toggleCosmetic('back'))
+  inv.reload()
+  assert.deepEqual(JSON.parse(json).ownedCosmetics,['mail_bag'])
+  assert.equal(appearance(inv.P.cosmetics),2)
 })

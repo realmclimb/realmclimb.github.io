@@ -21,7 +21,7 @@ test('開關只認網址 ?daynight=1；沒開時不載入模組、不加點光�
   assert.ok(html.includes("if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()]") && combat.includes("if(DAYNIGHT)RC_DATE="), 'Date 標頭只在開啟時記')
   // 每幀的掛鉤：沒開時 DAYN／DAYNT 一直是 null，可選鏈直接跳過
   assert.ok(html.includes('let CLOUDB=null,WX=null,WXL=null,DAYN=null,DAYNT=null;'))
-  assert.ok(html.includes('function frame(dt,t){DAYN?.restore();WXL?.restore();DAYNT?.(dt);'))
+  assert.ok(html.includes('function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);'))
   assert.ok(html.includes('windPush(dt)}DAYN?.apply(dt);'))
   for (const m of html.matchAll(/\bDAYNT?\b(?![?A-Z_])/g)) {
     const ctx = html.slice(m.index - 40, m.index + 40)

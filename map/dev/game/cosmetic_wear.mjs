@@ -1,3 +1,4 @@
+import { appearanceDemo } from './appearance_demo.mjs'
 import { peerCode } from './cosmetics.mjs'
 
 // 頭骨局部座標。以每個頂點到斗笠內側斜面的距離求最低可戴高度。
@@ -194,7 +195,7 @@ function swingLamp(T,lamp,root) {
 // 正式模型交付前，只有檢視端指定 cosmetic=demo 才能建立示意物。
 // 本機與遠端共用幾何及材質，卸下時只移除該角色的節點。
 export function createWear(T, search = location.search) {
-  if (new URLSearchParams(search).get('cosmetic') !== 'demo') return null
+  if (!appearanceDemo('cosmetic', search)) return null
   const mounted = new WeakMap(), assets = new Map()
   function mesh(slot, make, color) {
     if (!assets.has(slot)) assets.set(slot, [make(),new T.MeshStandardMaterial({color,roughness:.84})])

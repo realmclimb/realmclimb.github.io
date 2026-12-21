@@ -103,3 +103,12 @@ test('委託板開著跨過早上 5 點：面板自己重畫成「今天已交 0
     mock.timers.reset()
   }
 })
+
+test('正式模式不公開隱藏任務引擎：side_game 只在有示範工具時把 hidden 放進對外 API', () => {
+  const game = readFileSync(new URL('./side_game.mjs', import.meta.url), 'utf8')
+  const api = game.slice(game.indexOf('const api = {'), game.indexOf('return api'))
+  assert.match(api, /hidden: hidden\?\.tools \? hidden : null,/)
+  assert.doesNotMatch(api, /^\s*hidden,\s*$/m)
+  const hg = readFileSync(new URL('./hidden_game.mjs', import.meta.url), 'utf8')
+  assert.match(hg, /tools: demo \? tools : null,/)
+})
