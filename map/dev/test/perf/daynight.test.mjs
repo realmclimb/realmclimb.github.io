@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import T from 'three'
+import { lookAt } from '../../game/gametime.mjs'
 import { createDayNight, patchSky, patchHalo, patchClouds, MAX_LIGHTS, CLOCK_ICONS, CLOCK_CSS } from '../../render/daynight.mjs'
 
 const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
@@ -317,4 +318,16 @@ test('黎明晨霧：霧變濃，每幀套用、還原不累積（300 幀後還�
   dn.restore()
   // 太陽方向是持續狀態（不每幀還原），其餘逐位回到原值
   assert.deepEqual(JSON.parse(r.snap()).slice(0, 10), JSON.parse(before).slice(0, 10))
+})
+
+test('22:00 月面跨過天空球三角形內部時仍能達到亮度門檻', () => {
+  const sky = rig().sky
+  assert.equal(patchSky(T, sky), true)
+  // 對準月心的視線。三角面內插的單位向量等於射線打中單位球網格的交點。
+  const dir = new T.Vector3().fromArray(lookAt(22).dir)
+  const dome = new T.Mesh(new T.SphereGeometry(1, 32, 16), new T.MeshBasicMaterial({side:T.BackSide}))
+  const [{point}] = new T.Raycaster(new T.Vector3(), dir).intersectObject(dome)
+  assert.ok(point.dot(dir) < 0.99955, '先重現舊月心暗到完全透明')
+  assert.match(sky.fragmentShader, /ms=max\(dot\(normalize\(vP\),sd\)/)
+  assert.ok(point.normalize().dot(dir) > 0.99975)
 })
