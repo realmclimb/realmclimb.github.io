@@ -1,7 +1,7 @@
 """12-21 晝夜系統預覽版：真實地圖截圖、關閉時與原版比對、加速一輪影片、效能。依賴同 smoke.py（Playwright、Chromium、three@0.128.0）。
 在儲存庫根目錄執行（瀏覽器指令請包 flock /tmp/rc_browser.lock 排隊）：
   python3 map/dev/test/perf/daynight_live.py shots 輸出目錄      城鎮、野外各黎明／正午／黃昏／夜晚 8 張（?daynight=1&gt=時刻）
-  python3 map/dev/test/perf/daynight_live.py off 輸出目錄 原版.html  沒帶參數的頁面 vs 原版頁面（同地點同鏡頭、凍結時鐘），印出像素差（要是 0）
+  python3 map/dev/test/perf/daynight_live.py off 輸出目錄 原版.html  關閉晝夜（daynight=0）的頁面 vs 原版頁面（同地點同鏡頭、凍結時鐘），印出像素差（要是 0）
   python3 map/dev/test/perf/daynight_live.py act2 輸出目錄         第二幕主線 05～09 關鍵場景的夜晚截圖（每個任務狀態開一頁）
   python3 map/dev/test/perf/daynight_live.py video 輸出目錄        加速跑完一輪的影格（30 fps；再用 ffmpeg -framerate 30 -i f%04d.jpg -c:v libx264 -preset veryfast 合成）
   python3 map/dev/test/perf/daynight_live.py perf               同一地點：關閉／白天／夜晚各量一次每幀耗時（含繪製）
@@ -164,7 +164,7 @@ TICK = """async n=>{for(let i=0;i<n;i++){__vt+=1000/30;await new Promise(r=>requ
 
 
 def off(browser, port, out, orig):
-    """同地點同鏡頭：原版頁面兩次（雜訊底線）、新版沒帶參數一次，比像素差。兩頁都用凍結時鐘（FREEZE），差異要是 0。"""
+    """同地點同鏡頭：原版頁面兩次（雜訊底線）、新版關閉（daynight=0）一次，比像素差。兩頁都用凍結時鐘（FREEZE），差異要是 0。"""
     from PIL import Image, ImageChops
     imgs = {}
     for tag, name in (('orig_a', orig), ('new', 'index.html'), ('orig_b', orig)):
@@ -348,7 +348,7 @@ def video(browser, port, out, seconds=36, fps=30):
 def perf(browser, port):
     """每幀耗時（含繪製、gl.finish）。同一頁面依序：晝夜關閉的頁面、白天、夜晚。"""
     res = {}
-    for tag, query, hour in (('關閉', '', None), ('白天', '&daynight=1&gt=12', 12), ('夜晚', '&daynight=1&gt=0', 0)):
+    for tag, query, hour in (('關閉', '&daynight=0', None), ('白天', '&daynight=1&gt=12', 12), ('夜晚', '&daynight=1&gt=0', 0)):
         page, errors = open_page(browser, port, query)
         page.evaluate(SITE, ['high', *TOWN, 0.16, 7.5, hour])
         settle(page)
@@ -377,7 +377,7 @@ def perf_ab(browser, port):
         a = sorted(a)
         return a[min(len(a) - 1, max(0, round(p / 100 * (len(a) - 1))))]
     res, raw = {}, {}
-    for idx, (tag, query) in enumerate((('關閉', ''), ('開啟', '&daynight=1&gt=12'), ('關閉', ''))):
+    for idx, (tag, query) in enumerate((('關閉', '&daynight=0'), ('開啟', '&daynight=1&gt=12'), ('關閉', '&daynight=0'))):
         page, errors = open_page(browser, port, query)
         page.set_default_timeout(300000)
         page.evaluate(SITE, ['high', *TOWN, 0.16, 7.5, 12 if query else None])
