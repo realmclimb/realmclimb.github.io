@@ -1,4 +1,4 @@
-;({ rate = 60, list = null, step = 1 }) => {
+({ rate = 60, list = null, step = 1 }) => {
   const { model, player, moves } = ex,
     { hero, root } = model,
     { rig } = player
@@ -10,7 +10,6 @@
       sk = o.skeleton,
       bones = sk.bones
     const mats = bones.map(() => new M()),
-      v = new V(),
       vs = []
     for (let i = 0; i < position.count; i += step) {
       let start = 4 * i,
@@ -33,8 +32,7 @@
     obj.traverse((o) => {
       if (o.isMesh) mesh = o
     })
-    const attr = mesh.geometry.attributes.position,
-      box = new THREE.Box3()
+    const attr = mesh.geometry.attributes.position
     mesh.updateWorldMatrix(true, false)
     const local = obj.matrixWorld.clone().invert().multiply(mesh.matrixWorld)
     const pts = []

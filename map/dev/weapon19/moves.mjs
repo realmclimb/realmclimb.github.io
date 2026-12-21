@@ -239,10 +239,11 @@ export function createPlayer(T, model) {
       if (dual && !run) {
         hand.z += 0.052
         axis.y += 0.055
-        if (model.sex === 'm') p.twist -= 0.11
+        if (model.sex === 'm') p.twist -= 0.165
       }
       if (!dual) {
         p.twist = 0.26
+        if (!run && model.sex === 'f') p.flare = 0.37
         axis.x -= 0.061
       }
       shield.z += 0.074 * sway
@@ -414,6 +415,8 @@ function groundSupport(T, { hero, root }) {
       }
       low = Math.min(y, low)
     }
-    root.position.y += (0.002 - low) * (low < 0.002 ? 1 : fall)
+    // 倒下時留出肩頭和前臂蒙皮的厚度。
+    const clearance = 0.002 + fall * 0.0015
+    root.position.y += (clearance - low) * (low < clearance ? 1 : fall)
   }
 }

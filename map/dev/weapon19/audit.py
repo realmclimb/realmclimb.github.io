@@ -16,11 +16,11 @@ sys.path.insert(0, str(HERE.parent / 'test' / 'perf'))
 from quality import Local, scripts, software_gl, sync_playwright
 
 
-def capture(page, name, duration, output):
+def capture(page, name, duration, output, filename=None):
     output.mkdir(exist_ok=True, parents=True)
     fps = 30
     total = round(duration * fps)
-    film = output / (name + '.mp4')
+    film = output / ((filename or name) + '.mp4')
     temporary = film.with_suffix('.part.mp4')
     with subprocess.Popen([
         'ffmpeg', '-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg',
@@ -69,7 +69,10 @@ def main():
         unknown = set(selected) - set(names)
         if unknown:
             ap.error('未知動作 ' + ', '.join(unknown))
-        times = page.evaluate('Object.fromEntries([...document.querySelectorAll("#act option")].map(o=>[o.value,ex.playTime(ex.moves.find(r=>r[0]===o.value.slice(3)),o.value.startsWith("gs-"))]))')
+        times = page.evaluate("""names => Object.fromEntries(names.map(name => {
+            const move = ex.moves.find(row => row[0] === name.slice(3))
+            return [name, ex.playTime(move, name.startsWith('gs-'))]
+        }))""", selected)
         data = page.evaluate((HERE / 'probe.js').read_text(),
                              dict(rate=60, step=args.step, list=selected))
         assert set(data) == set(selected)
@@ -78,15 +81,20 @@ def main():
         failures = []
         for name, values in data.items():
             for part, (depth, time, tag) in values.items():
-                if part in ('body','end'):
+                if part == 'end':
                     continue
-                if depth is None or depth > .0005:
+                limit = 0 if part.startswith('clip') else .0005
+                if depth is None or depth > limit:
                     failures.append((name, part, depth, time, tag))
             print(name, '掌心誤差 mm', round(values['palm'][0]*1000, 3),
                   '劍離地 mm', round(-values['floor'][0]*1000, 2))
         if args.film:
             for name in selected:
                 capture(page, name, times[name], args.film)
+                if name.endswith('-back'):
+                    page.evaluate('ex.rear(true)')
+                    capture(page, name, times[name], args.film, name[:3] + 'rear')
+                    page.evaluate('ex.rear(false)')
         browser.close()
         server.shutdown()
         if failures or errors:
