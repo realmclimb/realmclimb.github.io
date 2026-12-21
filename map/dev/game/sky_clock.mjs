@@ -76,10 +76,10 @@ export function createSkyClock(host, getTime) {
     rim.addColorStop(0, 'rgba(0,0,0,0)'); rim.addColorStop(.8, 'rgba(0,0,0,.22)'); rim.addColorStop(1, 'rgba(0,0,0,.72)')
     shine = g.createLinearGradient(R * .3, R * .3, R * .9, R * .9)
     shine.addColorStop(0, 'rgba(255,255,255,.4)'); shine.addColorStop(1, 'rgba(255,255,255,0)')
-    hills = g.createLinearGradient(0, size * .62, 0, size)
+    hills = g.createLinearGradient(0, size * .55, 0, size)
     hills.addColorStop(0, 'rgba(14,16,20,.92)'); hills.addColorStop(1, 'rgba(4,5,7,1)')
-    font = `600 ${Math.round(size * .25)}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif`
-    font2 = `500 ${Math.round(size * .155)}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif`
+    font = `600 ${Math.round(size * .21)}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif`
+    font2 = `500 ${Math.round(size * .135)}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif`
   }
 
   function draw(now) {
@@ -120,7 +120,7 @@ export function createSkyClock(host, getTime) {
     g.beginPath(); g.moveTo(0, size)
     for (let x = 0; x <= size; x += 2 * k) {
       const q = x / size
-      g.lineTo(x, size * (.64 + .05 * Math.sin(q * 7.1 + 1.3) + .03 * Math.sin(q * 15.7)))
+      g.lineTo(x, size * (.57 + .05 * Math.sin(q * 7.1 + 1.3) + .03 * Math.sin(q * 15.7)))
     }
     g.lineTo(size, size); g.closePath(); g.fillStyle = hills; g.fill()
     // 玻璃：內緣變暗、左上月牙反光、右下環境反光（同血魔球）
@@ -135,8 +135,8 @@ export function createSkyClock(host, getTime) {
     g.save()
     g.textAlign = 'center'; g.textBaseline = 'middle'
     g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 4 * k; g.shadowOffsetY = 1 * k
-    g.font = font; g.fillStyle = '#fbf3e4'; g.fillText(time, R, R * 1.5)
-    g.font = font2; g.fillStyle = 'rgba(236,220,186,.92)'; g.fillText(name, R, R * 1.83)
+    g.font = font; g.fillStyle = '#fbf3e4'; g.fillText(time, R, R * 1.3)
+    g.font = font2; g.fillStyle = 'rgba(236,220,186,.92)'; g.fillText(name, R, R * 1.62)
     g.restore()
     const label = '遊戲時間 ' + time + '・' + name
     if (label !== lastLabel) { lastLabel = label; el.setAttribute('aria-label', label); el.title = label }
