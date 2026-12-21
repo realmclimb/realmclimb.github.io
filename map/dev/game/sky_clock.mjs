@@ -36,7 +36,8 @@ export function bodyAt(hour) {
 }
 
 export function clockText(hour) {
-  const m = Math.floor((((hour % 24) + 24) % 24) * 60)
+  // 12-22：和 gametime.mjs 的 clockText 同一種取整（加 1e-6），整分時才不會少一分鐘（17:50 顯示成 17:49）
+  const m = Math.floor((((hour % 24) + 24) % 24) * 60 + 1e-6)
   return String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
 }
 
