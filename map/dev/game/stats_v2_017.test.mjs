@@ -248,6 +248,20 @@ test('第 8 項：正式規則由發行版本決定，玩家模組與怪物表�
   assert.ok(HTML.indexOf('function startRealm(trial,motion,rcRules){') > 0)
 })
 
+test('0.17 岩羊：新數值表與僵直條待平衡（比照野鹿），生命維持岩羊自己的設定', () => {
+  assert.deepEqual(T.V2.mobs.ibex, { hp: null, def: 5, offense: 8 })
+  assert.deepEqual([T.V2.mobs.ibex.def, T.V2.mobs.ibex.offense], [T.V2.mobs.deer.def, T.V2.mobs.deer.offense])
+  assert.deepEqual(V.G.species.ibex, V.G.species.deer) // 曲線、條長 C＝8、距離回穩、破綻秒數都照野鹿
+  assert.equal(V.G.species.ibex.max, 8)
+  assert.equal(V.G.species.ibex.earlyDistanceDecay, true)
+  assert.ok(V.poiseNew('ibex'))
+  const mob = new Function(between('const MOBCB={', '\nconst mobDef=') + '\nreturn MOBCB')()
+  const hp = mob.ibex.hp
+  T.applyMobs(mob)
+  assert.deepEqual([mob.ibex.hp, mob.ibex.armor, mob.ibex.offense], [hp, 5, 8])
+  assert.match(readFileSync(new URL('./stats_v2_table.mjs', import.meta.url), 'utf8'), /岩羊[^\n]*待平衡（比照野鹿）/)
+})
+
 test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防禦 25（待平衡），生命 5600 不變', () => {
   const sw = T.V2.mobs.swamp
   assert.deepEqual([sw.offense, sw.def, sw.hp], [8, 25, null])

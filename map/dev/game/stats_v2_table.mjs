@@ -36,6 +36,8 @@ export const V2 = {
     wolf: { hp: 310, def: 10, offense: 8 },
     deer: { hp: 178, def: 5, offense: 8 },
     lynx: { hp: 3000, def: 30, offense: 8 },
+    // 0.17 岩羊（野外怪）：待平衡（比照野鹿）——防禦 5、攻勢 8 照野鹿；生命維持岩羊自己的設定（hp: null 不改）。僵直條在 stagger.mjs 的 G.species.ibex
+    ibex: { hp: null, def: 5, offense: 8 },
     // 沼背獸（第二幕主線 09 首領，地圖物種代號 marsh）：index.html 建好 MOBCB.marsh 後套這一列。
     // 防禦 25＝同野豬，待平衡；生命沿用地圖的 5600（hp: null 不改）。原定僵直值 90（第二幕不在 G／IU 範圍，目前不建僵直條）
     swamp: { name: '沼背獸', hp: null, def: 25, offense: 8, poise: 90 },
