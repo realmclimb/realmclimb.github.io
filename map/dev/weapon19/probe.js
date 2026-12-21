@@ -42,6 +42,9 @@
     return { obj, pts, inv: new M() }
   })
   let report = {}
+  const projection = new M(),
+    view = new M(),
+    ndc = new V()
   const a = new V(),
     v = new V(),
     w = new V(),
@@ -50,13 +53,14 @@
   for (let dual of [true, false])
     for (let row of moves) {
       const id = (dual ? 'gs-' : 'sh-') + row[0]
+      const duration = row[3]
       if (list && !list.includes(id)) continue
       const S = (report[id] = {})
       const hit = (k, x, t, tag = '') => {
         if (!S[k] || S[k][0] < x) S[k] = [x, +t.toFixed(3), tag]
       }
-      for (let j = 0; j <= Math.ceil(row[3] * rate); j++) {
-        const t = Math.min(j / rate, row[3]),
+      for (let j = 0; j <= Math.ceil(duration * rate); j++) {
+        const t = Math.min(j / rate, duration),
           m = player.play(row, dual, t, 1 / rate)
         hero.updateMatrixWorld(true)
         hit('palm', Math.max(m.right, m.left), t)
@@ -71,6 +75,28 @@
               low = Math.min(low, w.copy(pts[i]).applyMatrix4(obj.matrixWorld).y)
             hit(obj === rig.shield ? 'shieldFloor' : 'floor', -low, t)
           }
+        if (!dual) {
+          for (const pt of tools[1].pts) {
+            p.copy(pt).applyMatrix4(rig.blade.matrixWorld).applyMatrix4(shield)
+            const depth = Math.min(0.37 - Math.hypot(p.x - 0.079, p.y), p.z - 0.061, 0.137 - p.z)
+            if (depth > 0) hit('swordShield', depth, t)
+          }
+        }
+        // 保留頁首 53、頁尾 41 像素。逐頂點投影，劍尖與盾緣也要完整入鏡。
+        for (let i = 0; i < 2; i++) {
+          const c = ex.positionCamera(row, dual, i)
+          view.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse)
+          let clipping = -1
+          for (const { obj, pts } of tools)
+            if (obj.visible) {
+              projection.multiplyMatrices(view, obj.matrixWorld)
+              for (const pt of pts) {
+                ndc.copy(pt).applyMatrix4(projection)
+                clipping = Math.max(clipping, Math.abs(ndc.x) - 1, ndc.y - 247 / 300, -259 / 300 - ndc.y)
+              }
+            }
+          if (clipping > 0) hit('clip' + i, clipping, t)
+        }
         let minBody = 99
         for (const { o, sk, mats, vs } of sections) {
           rel.multiplyMatrices(o.matrixWorld, o.bindMatrixInverse)
@@ -88,9 +114,9 @@
               z = p.z
             let depth = dual
               ? Math.max(
-                  Math.min(0.073 - x, 0.036 - y, z - 0.18, 1.36 - z),
-                  Math.min(0.166 - x, 0.044 - y, z - 0.068, 0.18 - z),
-                  Math.min((z < -0.2 ? 0.038 : 0.032) - Math.hypot(x, y), z + 0.292, 0.069 - z),
+                  Math.min(0.073 - x, 0.036 - y, z - 0.16, 1.404 - z),
+                  Math.min(0.173 - x, 0.048 - y, z - 0.07, 0.164 - z),
+                  Math.min((z < -0.218 ? 0.0415 : 0.035) - Math.hypot(x, y), z + 0.2974, 0.069 - z),
                 )
               : Math.max(
                   Math.min(0.044 - x, 0.014 - y, z - 0.13, 0.736 - z),
@@ -128,7 +154,7 @@
           }
         }
         hit('body', -minBody, t)
-        if (j === Math.ceil(row[3] * rate)) hit('end', minBody, t)
+        if (j === Math.ceil(duration * rate)) hit('end', minBody, t)
       }
     }
   return report

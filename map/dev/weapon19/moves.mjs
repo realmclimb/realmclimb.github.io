@@ -234,7 +234,7 @@ export function createPlayer(T, model) {
       hand.y -= 0.062 * force
       axis.x -= 0.34 * force
       axis.y -= 0.053 * force
-      hand.z += 0.08 * force + 0.042
+      hand.z += 0.079 * force + 0.063
       p.edge -= 0.85 * force
       shield.x += 0.1 * force
       p.turn += 0.32 * force

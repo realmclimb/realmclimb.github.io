@@ -76,55 +76,64 @@ for (const dual of [true, false])
     o.value = (dual ? 'gs-' : 'sh-') + m[0]
     menu.add(o)
   }
-let rear = false,
+let reverse = false,
+  rear = false,
   paused = false,
   scale = 1,
   time = 0
 let zoom = 1,
   viewY = 0.92
-function draw(id, t, dt = 1 / 30) {
-  const dual = id.startsWith('gs-'),
-    row = moves.find((m) => m[0] === id.slice(3))
-  const result = player.play(row, dual, t, dt)
-  const back = rear || row[0] === 'back'
+function positionCamera(row, dual, i) {
+  const back = rear
   const size = (dual ? 1.31 : 1.13) / zoom
   const cy = row[0] === 'jump' ? 1.25 : viewY
+  const floorPose = row[0] === 'down' || row[0] === 'roll'
   const radius =
-    size *
-    (dual
-      ? ['draw', 'stow'].includes(row[0])
-        ? 1.43
-        : row[0] === 'jump'
-          ? 1.35
-          : 1.12
-      : row[0] === 'jump'
-        ? 1.3
-        : 1.1)
+    floorPose && i
+      ? size * (dual ? 1.34 : 1.28)
+      : size *
+        (dual
+          ? ['draw', 'stow'].includes(row[0])
+            ? 1.43
+            : row[0] === 'jump'
+              ? 1.35
+              : 1.12
+          : row[0] === 'jump'
+            ? 1.3
+            : 1.1)
   camera.left = -radius
   camera.right = radius
   camera.bottom = (-radius * h) / half
   camera.top = (radius * h) / half
   camera.updateProjectionMatrix()
+  const x = i === 0 ? 0 : dual !== reverse ? -1 : 1,
+    z = i === 0 ? (back ? -1 : 1) : 0
+  camera.position.set(x * 6, cy + 1.03, z * 6)
+  const shift = dual
+    ? row[0] === 'back'
+      ? 0
+      : row[0] === 'draw' || row[0] === 'stow'
+        ? i
+          ? 0
+          : -0.29
+        : i
+          ? 0.35
+          : -0.12
+    : 0
+  if (i) camera.position.z += shift
+  else camera.position.x += shift
+  camera.lookAt(i ? 0 : shift, cy, i ? shift : 0)
+  camera.updateMatrixWorld()
+  return camera
+}
+function draw(id, t, dt = 1 / 30) {
+  const dual = id.startsWith('gs-'),
+    row = moves.find((m) => m[0] === id.slice(3))
+  const result = player.play(row, dual, t, dt)
+  const back = rear
   renderer.setScissorTest(true)
   for (let i = 0; i < 2; i++) {
-    const x = i === 0 ? 0 : dual ? -1 : 1,
-      z = i === 0 ? (back ? -1 : 1) : 0
-    camera.position.set(x * 6, cy + 1.03, z * 6)
-    const shift = dual
-      ? row[0] === 'back'
-        ? 0
-        : row[0] === 'draw' || row[0] === 'stow'
-          ? i
-            ? 0
-            : -0.29
-          : i
-            ? 0.35
-            : -0.12
-      : 0
-    if (i) camera.position.z += shift
-    else camera.position.x += shift
-    camera.lookAt(i ? 0 : shift, cy, i ? shift : 0)
-    camera.updateMatrixWorld()
+    positionCamera(row, dual, i)
     texture.offset.x = i * 0.5
     renderer.setViewport(half * i, 0, half, h)
     renderer.setScissor(half * i, 0, half, h)
@@ -151,48 +160,70 @@ function draw(id, t, dt = 1 / 30) {
   ctx.font = '16px sans-serif'
   ctx.fillStyle = '#bed2d9'
   ctx.fillText(back ? '背 面' : '正 面', half / 2, h - 15)
-  ctx.fillText(dual ? '右 側' : '左 側', half * 1.5, h - 15)
+  ctx.fillText(dual !== reverse ? '右 側' : '左 側', half * 1.5, h - 15)
   ctx.textAlign = 'right'
   ctx.fillText('登 界    /    武 器 演 練', w - 24, 34)
   ctx.fillStyle = '#f6c37f'
   ctx.fillRect(0, h - 3, (w * t) / row[3], 3)
   return result
 }
-const current = () => moves[menu.selectedIndex % moves.length]
-function step(dt) {
-  const end = current()[3]
-  time = (time + dt) % end
+const current = () => moves.find((row) => row[0] === menu.value.slice(3))
+const seconds = () => current()[3]
+const clock = get('clock'),
+  hold = get('hold')
+function freeze(value) {
+  paused = value
+  hold.textContent = paused ? '播放' : '暫停'
+}
+function show(t, dt) {
+  const end = seconds()
+  time = Math.max(0, Math.min(end, t))
   seek.value = (1000 * time) / end
+  clock.textContent = time.toFixed(2) + ' / ' + end.toFixed(2)
   draw(menu.value, time, dt)
 }
-menu.onchange = () => {
-  time = 0
-  step(0)
+function step(dt) {
+  show((time + dt) % seconds(), dt)
 }
-get('hold').onclick = (e) => {
-  paused = !paused
-  e.target.textContent = paused ? '播放' : '暫停'
+menu.onchange = () => show(0, 0)
+hold.onclick = () => freeze(!paused)
+for (const [id, delta] of [
+  ['prev', -1 / 30],
+  ['next', 1 / 30],
+]) {
+  get(id).onclick = () => {
+    freeze(true)
+    show(time + delta, 0)
+  }
 }
 get('speed').onclick = (e) => {
   scale = scale === 1 ? 0.5 : 1
   e.target.textContent = scale === 1 ? '半速' : '原速'
 }
+get('side').onclick = () => {
+  reverse = !reverse
+  show(time, 0)
+}
 get('rear').onclick = (e) => {
   rear = !rear
   e.target.textContent = rear ? '看正面' : '看背面'
-  step(0)
+  show(time, 0)
 }
+const initial = params.get('move')
+if ([...menu.options].some((o) => o.value === initial)) menu.value = initial
 get('body').onclick = () => {
   const u = new URL(location.href)
+  u.searchParams.set('move', menu.value)
   u.searchParams.set('sex', sex === 'm' ? 'f' : 'm')
   location.href = u
 }
 seek.oninput = () => {
-  time = (Number(seek.value) * current()[3]) / 1000
-  draw(menu.value, time, 0)
+  freeze(true)
+  show((Number(seek.value) * seconds()) / 1000, 0)
 }
 get('info').textContent = '單機動作預覽　·　不寫入角色存檔'
 window.ex = {
+  positionCamera,
   draw,
   model,
   renderer,

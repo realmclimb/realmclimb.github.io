@@ -24,19 +24,53 @@
       margin: 4px;
       border-radius: 4px;
     }
+    button {
+      cursor: pointer;
+    }
+    button:hover,
+    select:hover {
+      background: #35414b;
+      border-color: #f0be79;
+    }
+    button:focus-visible,
+    select:focus-visible,
+    input:focus-visible {
+      outline: 2px solid #f0be79;
+    }
+    #tools {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    #info {
+      font-size: 14px;
+      letter-spacing: 0.04em;
+      color: #b5c9ce;
+      margin-top: 8px;
+    }
+    #clock {
+      color: #d7b98a;
+      font-variant-numeric: tabular-nums;
+      width: 96px;
+      font-size: 14px;
+    }
     input {
-      width: 36vw;
+      width: 24vw;
       accent-color: #e0ad65;
     }
   </style>
   <div id="screen"></div>
   <div id="tools">
-    <select id="act"></select
-    ><button id="hold">暫停</button><input id="seek" type="range" min="0" max="1000" value="0" /><button
-      id="rear"
+    <select id="act" aria-label="選動作"></select
+    ><button id="hold">暫停</button><button id="prev" title="前一格">‹</button
+    ><input id="seek" aria-label="播放進度" type="range" min="0" max="1000" value="0" /><button
+      id="next"
+      title="下一格"
     >
-      看背面</button
-    ><button id="speed">半速</button><button id="body">換體型</button>
+      ›</button
+    ><span id="clock"></span><button id="rear">看背面</button><button id="speed">半速</button
+    ><button id="side">換側面</button><button id="body">換體型</button>
   </div>
   <div id="info">準備武器與角色…</div>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
