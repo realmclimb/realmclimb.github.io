@@ -78,7 +78,8 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     error = String(e)
     try {
       const raw = storage?.getItem(key)
-      if (raw && !storage.getItem(key + '_bad')) storage.setItem(key + '_bad', raw)
+      // 失效實例（換角、分頁被接管、已銷毀）不寫壞檔備份
+      if (raw && alive() && !storage.getItem(key + '_bad')) storage.setItem(key + '_bad', raw)
     } catch (e2) {}
   }
   const readOnly = !!error

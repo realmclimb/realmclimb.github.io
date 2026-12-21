@@ -131,3 +131,22 @@ test('隱藏任務委託路的交件次數照原本算：b16 跨天累計到第 
   b16()
   assert.equal(b.card('b16').done, 3, '第 3 次交件（隱藏任務委託路從這次開始擲）')
 })
+
+test('防回撥：交滿 5 張後把本機日期往回撥一天、再改回今天 → 額度都不會重新歸零；隔天 05:00 照常重置', () => {
+  const store = mem()
+  const clock = { t: tw(21, 9) }
+  let b = make(store, clock)
+  for (let i = 0; i < 5; i++) doOne(b)
+  clock.t = tw(20, 9) // 往回撥一天
+  assert.equal(b.view().daily.done, 5)
+  assert.equal(acceptAny(b), null)
+  b = make(store, clock) // 回撥狀態下重開
+  assert.equal(b.view().daily.done, 5)
+  clock.t = tw(21, 10) // 改回正確日期
+  b = make(store, clock)
+  assert.equal(b.view().daily.done, 5)
+  assert.equal(acceptAny(b), null)
+  clock.t = tw(22, 5, 0)
+  assert.equal(b.view().daily.done, 0)
+  assert.ok(acceptAny(b))
+})
