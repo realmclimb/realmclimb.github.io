@@ -33,15 +33,21 @@ test('開關只認網址 ?daynight=1；沒開時不載入模組、不加點光�
   assert.ok(/let WS;\n/.test(mp))
 })
 
-test('正式站：參數閘門把 daynight、gt 一起清掉（正式站自然是關閉）', () => {
+test('正式站：參數閘門把 daynight、gt、dnhold 一起清掉（正式站自然是關閉）；預覽站、本機照常可用', () => {
   const gate = html.match(/<script id="rcParamGate">([\s\S]*?)<\/script>/)[1]
   const run = (host, search) => {
     let url = null
     new Function('location', 'history', gate)({ hostname: host, search, pathname: '/', hash: '' }, { state: null, replaceState: (_s, _t, u) => (url = u) })
     return url
   }
+  const all = '?daynight=1&gt=0&dnhold=0'
   assert.equal(run('realmclimb.pages.dev', '?daynight=1&gt=0'), '/')
+  for (const host of ['realmclimb.pages.dev', 'realmclimb.github.io']) assert.equal(run(host, all), '/', host + ' 三個預覽參數都清掉')
+  // 清掉之後，頁面讀到的網址就沒有 daynight=1（開關、?gt、?dnhold 都讀同一個 location.search）
+  assert.equal(new URLSearchParams(run('realmclimb.pages.dev', all).split('?')[1] || '').get('daynight'), null)
+  assert.equal(run('preview.realmclimb.pages.dev', all), null, '預覽站照常可用')
   assert.equal(run('localhost', '?daynight=1&gt=0'), null, '本機照常可用')
+  assert.equal(run('127.0.0.1', all), null, '本機照常可用')
 })
 
 test('不受影響的場景：創角、首次進場、隱藏任務夜色、hold() 鎖回原光線；第二幕只有暴雨和 2 秒以上的過場才鎖', () => {
