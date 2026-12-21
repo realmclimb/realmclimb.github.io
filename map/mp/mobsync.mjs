@@ -1,3 +1,4 @@
+import { packPoise, restorePoise, sharedPoise, queueStrike, acknowledge, directRow, settleStrikes } from './stagger_sync.mjs'
 import { createMobView } from './mobview.mjs'
 import { createSenbaSync, PEER_TTL } from './senba_sync.mjs'
 
@@ -9,7 +10,7 @@ import { createSenbaSync, PEER_TTL } from './senba_sync.mjs'
 // v7 才有岩羊 160～167（12-21 改成野外怪），不能讓不傳岩羊的舊主控接手。
 const HEARTBEAT_TIMEOUT = 3500
 const MOB_VERSION = 7 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數值（v6）；12-21 加岩羊（v7）：新舊版本的野獸不同，不同版本不共用野獸快照
-// 0.17 新數值（新生命上限、千羽收據與逐目標貢獻）再加 1＝v8；沒有新數值表時維持 v7（world.statsV2 看建立野獸時的實際數值表）
+// 新數值 v8 有千羽收據，v9 增加逐擊序號及僵直快照。兩者不可互選主控；舊數值維持 v7。
 const round = (x) => Math.round((x || 0) * 100) / 100
 const states = ['roam', 'chase', 'wind', 'strike', 'recover', 'stag', 'dead']
 const valid = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max
@@ -19,7 +20,7 @@ const shared = (m) => m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m
 // 組隊共享經驗的距離（公尺）：隊友擊倒野獸時，在這個距離內、自己沒出傷的隊員也分到全額經驗（掉落仍要自己出傷）
 export const SHARE_R = 40
 export function createMobSync(room, world) {
-  const version = world.statsV2 ? MOB_VERSION + 1 : MOB_VERSION
+  const version = world.statsV2 ? MOB_VERSION + 2 : MOB_VERSION
   const fx = createMobView(world)
   const { MOBS, P, CB } = world,
     me = room.peerId
@@ -54,7 +55,7 @@ export function createMobSync(room, world) {
     lastTick = 0,
     timer = null,
     elapsed = 0
-  let lastFrame = null,
+  let frameNo = 0, lastFrame = null,
     eventNo = 0,
     hits = 0,
     skills = 0
@@ -93,7 +94,9 @@ export function createMobSync(room, world) {
       m.net.follow = host !== me
       // mine 和 book 含全部傷害。d72 只重送本人直接結算的部分，主控確認的千羽不可再送一次。
       const ordinary = m.net.mine - (m.net.senba.get(me) || 0)
-      if (ordinary) rows.push([m.net.id, m.net.gen, ordinary])
+      const n = m.net
+      if (n.outgoing && !n.follow && performance.now() - n.outgoing.at > HEARTBEAT_TIMEOUT) acknowledge(n, me)
+      if (ordinary || n.outgoing) rows.push(directRow(n, me, ordinary))
     }
     return rows
   }
@@ -118,8 +121,12 @@ export function createMobSync(room, world) {
     lastFrame = null
     for (const m of mobs)
       if (m) {
-        if (m.net.follow) resetBody(m)
-        m.net.follow = false
+        const n = m.net
+        if (n.follow) resetBody(m)
+        n.follow = false
+        // 斷線後先補自己已出手、還沒收到確認的刀，再接受單機補刀。重連沿用同代序號去重。
+        if (n.outgoing && m.cb.st !== 'dead')
+          settleStrikes(m, me, directRow(n, me, n.mine - (n.senba.get(me) || 0)), world, damage, confirmed)
         m.net.focus = null
       }
     players.length = 0
@@ -140,6 +147,8 @@ export function createMobSync(room, world) {
         gen: 1,
         book: new Map(),
         senba: new Map(),
+        accepted: senba ? new Map() : null,
+        outgoing: null,
         mine: 0,
         paid: false,
         shareChecked: false,
@@ -172,6 +181,9 @@ export function createMobSync(room, world) {
     settle(this)
     this.gen = gen
     this.book.clear()
+    this.accepted?.clear()
+    this.outgoing = null
+    mobs[this.id].cb.pz = null
     this.senba.clear()
     this.mine = 0
     this.deathX = this.deathY = undefined
@@ -254,12 +266,29 @@ export function createMobSync(room, world) {
     events.push([++eventNo, kind, ...args])
     if (events.length > 16) events.shift()
   }
-  function hit(d, grade, stag, push, dx, dy, crit) {
+  function hit(d, grade, stag, push, dx, dy, crit, force, P, T, forced) {
+    if (this.accepted && force !== undefined) {
+      const row = [d, forced, force, P, T, stag, round(push * dx), round(push * dy), grade, +crit]
+      queueStrike(this, me, row, this.mine - (this.senba.get(me) || 0))
+      if (this.follow) return true
+    }
     this.mine += d
     if (!this.follow) this.book.set(me, this.mine)
     event('k', this.id, this.gen, d, grade, stag, round(push * dx), round(push * dy))
     if (crit) critMask |= 1
     return this.follow
+  }
+  // j 僅回放已入帳的跟隨端命中，無論遺失或重送均不影響判定。出手者已播特效，只補跳字。
+  function strikeFx(m, who, d, grade, crit) {
+    if (who === me) world.strikeNumber?.(m, d, grade, crit)
+    else if (Math.hypot(P.X - m.X, P.Y - m.Y) < 100) {
+      fx.hit(m, d, grade, peers.get(who) || self, crit)
+      hits++
+    }
+  }
+  function confirmed(m, who, d, grade, crit) {
+    event('j', m.net.id, m.net.gen, who, d, grade, +crit)
+    strikeFx(m, who, d, grade, crit)
   }
   function parry() {
     event('p', this.id, this.gen, this.attack)
@@ -289,6 +318,8 @@ export function createMobSync(room, world) {
       if (!valid(e[2], 199)) continue
       const m = mobs[e[2]]
       if (!m || m.net.gen !== e[3]) continue
+      if (e[1] === 'j' && senba && a.id === host && typeof e[4] === 'string' &&
+          valid(e[5], 1e6) && valid(e[6], 3) && valid(e[7], 1)) strikeFx(m, e[4], e[5], e[6], !!e[7])
       if (e[1] === 'p' && host === me && m.net.attack === e[4] && (m.cb.st === 'strike' || m.cb.st === 'recover'))
         world.stagger(m, 1.3)
       if (
@@ -305,7 +336,8 @@ export function createMobSync(room, world) {
         fx.hit(m, e[4], e[5], a, (mask >>> (list.length - 1 - i)) & 1)
         hits++
       }
-      if (host === me && m.cb.st !== 'dead') {
+      // v9 的 k 是主控本人已結算的命中，換手後不得重做打斷。
+      if (!senba && host === me && m.cb.st !== 'dead') {
         m.cb.vx += e[7]
         m.cb.vy += e[8]
         if (e[6] < 0 || (e[6] > 0 && !(m.cb.timid && m.cb.st === 'chase' && e[6] < 0.4) && m.cb.immune <= 0 && m.cb.st !== 'wind' && m.cb.st !== 'strike'))
@@ -314,16 +346,19 @@ export function createMobSync(room, world) {
     }
   }
   // 先記貢獻再判死亡，主控本人與跟隨端都只走既有 credit / paid 一次。
-  function damage(m, who, amount, crane = false) {
+  function damage(m, who, amount, crane = false, fraction = 0) {
     const n = m.net
     n.book.set(who, (n.book.get(who) || 0) + amount)
     if (crane) {
       n.senba.set(who, (n.senba.get(who) || 0) + amount)
-      if (who === me) n.mine += amount
     }
+    if (who === me) n.mine = n.book.get(me)
     m.cb.agg = true
     m.cb.hp = Math.max(0, m.cb.hp - amount)
-    if (!m.cb.hp) world.mobDie(m)
+    if (!m.cb.hp) {
+      m.cb.pz = null
+      world.mobDie(m)
+    } else if (crane) sharedPoise(world, m, 0, 0, 0, fraction)
   }
   function ledger(who, rows) {
     if (!Array.isArray(rows)) return
@@ -331,6 +366,10 @@ export function createMobSync(room, world) {
       if (!Array.isArray(r) || !valid(r[0], 199) || !valid(r[2], 1e6)) continue
       const m = mobs[r[0]]
       if (!m || m.net.gen !== r[1] || m.cb.st === 'dead') continue
+      if (senba && r.length === 5) {
+        settleStrikes(m, who, r, world, damage, confirmed)
+        continue
+      }
       const old = (m.net.book.get(who) || 0) - (m.net.senba.get(who) || 0)
       if (r[2] > old) damage(m, who, r[2] - old)
     }
@@ -340,7 +379,7 @@ export function createMobSync(room, world) {
   function pack(m) {
     const n = m.net,
       c = m.cb
-    return [
+    const row = [
       n.id,
       n.gen,
       round(m.X),
@@ -367,14 +406,18 @@ export function createMobSync(room, world) {
       round(c.dsum),
       round(c.vx),
       round(c.vy),
-      Array.from(n.book, ([peer, total]) => n.senba.has(peer) ? [peer, total, n.senba.get(peer)] : [peer, total]),
+      Array.from(n.book, ([peer, total]) => n.accepted?.has(peer)
+        ? [peer, total, n.senba.get(peer) || 0, n.accepted.get(peer)]
+        : n.senba.has(peer) ? [peer, total, n.senba.get(peer)] : [peer, total]),
       Object.keys(c.moves).map((k) => Math.max(0, round(c.mcd[k]))),
     ]
+    if (senba) row.push(packPoise(c))
+    return row
   }
   function apply(r) {
     if (
       !Array.isArray(r) ||
-      r.length !== 26 ||
+      r.length !== (senba ? 27 : 26) ||
       !valid(r[0], 199) ||
       !valid(r[1], 1e9) ||
       !valid(r[6], 6) ||
@@ -415,13 +458,19 @@ export function createMobSync(room, world) {
     if (r[1] !== n.gen) n.respawn(r[1])
     n.mine -= n.senba.get(me) || 0
     n.book.clear()
+    n.accepted?.clear()
     n.senba.clear()
     for (const pair of r[24]) {
       if (!Array.isArray(pair) || typeof pair[0] !== 'string' || !valid(pair[1], 1e6) || !pair[1]) continue
       n.book.set(pair[0], pair[1])
+      if (senba && valid(pair[3], 1e6)) n.accepted.set(pair[0], pair[3])
       if (senba && pair[2] && valid(pair[2], pair[1])) n.senba.set(pair[0], pair[2])
     }
     n.mine += n.senba.get(me) || 0
+    if (n.accepted?.has(me)) {
+      n.mine = n.book.get(me)
+      acknowledge(n, me)
+    }
     const snap = !n.seen || st === 'dead' || Math.hypot(m.X - r[2], m.Y - r[3]) > 6
     n.goalX = r[2]
     n.goalY = r[3]
@@ -480,6 +529,7 @@ export function createMobSync(room, world) {
     if (prev !== st || fresh) fx.transition(m, st, prev)
     c.st = st
     c.t = r[7]
+    if (senba) restorePoise(m, r[26])
     c.sink = st === 'dead' ? Math.min(1.2, Math.max(0, (c.t - 3.5) * 0.5)) : 0
     if (st === 'dead') { const k = n.credit(); if (k === 1) world.reward(m); else if (k === 2) world.share?.(m) }
   }
@@ -594,6 +644,7 @@ export function createMobSync(room, world) {
           if (n.follow && host === me) resetBody(m)
           if (!n.follow && host !== me) {
             world.freePack(m)
+            if (senba) m.cb.pz = null
             n.seen = false
           }
           n.follow = host !== me
@@ -608,6 +659,9 @@ export function createMobSync(room, world) {
         readEvents(a, pr.e72)
       }
       if (a.id === host && Array.isArray(pr.w72) && lastFrame !== pr.w72) {
+        // 同一主控送來的舊快照不能把已解除的必暴或已使用的命中序號倒回去。
+        if (senba && (!valid(pr.mobFrame, 1e12) || pr.mobFrame <= (a.frame || 0))) continue
+        if (senba) a.frame = pr.mobFrame
         lastFrame = pr.w72
         for (const r of lastFrame) {
           if (r?.[0] === 'senba') senba?.adopt(r)
@@ -635,6 +689,7 @@ export function createMobSync(room, world) {
     // b72＝心跳、進場滿三秒、戰鬥模式、安全狀態。舊版房間不讀這四個欄位。
     room.presence({
       mv: version,
+      mobFrame: senba && rows.length ? ++frameNo : null,
       b72: heartbeat(now),
       w72: host === me ? rows : null,
       d72: dmg,

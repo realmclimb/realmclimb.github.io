@@ -88,7 +88,7 @@ export function createSenbaSync(me, mobs, world, damage) {
         for (const v of mobs) {
           if (!live(v) || Math.hypot(v.X - x, v.Y - y) > C.burstR) continue
           victims.push([v.net.id, v.net.gen])
-          damage(v, who, C.burstDmg, true)
+          damage(v, who, C.burstDmg, true, v === center ? C.burstPoise : 0)
         }
         burst = [x, y, victims]
       }

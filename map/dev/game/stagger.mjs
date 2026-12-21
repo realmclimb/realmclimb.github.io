@@ -181,15 +181,21 @@ export function poiseHit(s, g, st = '', keep = 0, immune = 0, rawF = 0) {
   s.idle = 0
   if (s.stun > 0 || !(g > 0)) return 0
   const raw = s.v + g
-  if (raw < s.max) {
+  if (raw < s.max - EPS) {
     s.v = raw
     return 0
   }
   s.v = s.max
-  const D = breakSeconds(s.sp, (raw - s.max) / s.max, st, keep, immune, rawF)
+  const D = breakSeconds(s.sp, Math.max(0, raw - s.max) / s.max, st, keep, immune, rawF)
   s.stun = D
   s.D = D
   return D
+}
+
+// 本機與多人交棒都先取原有打斷的剩餘時間，再寫入同一段破綻。
+export function poiseImpact(c, s, gain, rawF) {
+  const keep = c.st === 'stag' ? Math.max(0, (c.stagD || 0) - (c.t || 0)) : 0
+  return poiseHit(s, gain, c.st, keep, c.immune || 0, rawF)
 }
 
 // ---------- 3　戰鬥時間、回落與恢復 ----------
@@ -231,7 +237,7 @@ export function barLook(s, prev = 0) {
   if (!s) return BAR.NORMAL
   if (s.stun > 0) return BAR.BREAK
   const p = s.v / s.max, B = G.bar
-  const near = p >= B.nearEnter || ((prev === BAR.NEAR || prev === BAR.RECOVER_NEAR) && p >= B.nearExitBelow)
+  const near = p + EPS >= B.nearEnter || ((prev === BAR.NEAR || prev === BAR.RECOVER_NEAR) && p + EPS >= B.nearExitBelow)
   if (s.half > 0) return near ? BAR.RECOVER_NEAR : BAR.RECOVER
   return near ? BAR.NEAR : BAR.NORMAL
 }

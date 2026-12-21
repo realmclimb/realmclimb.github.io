@@ -257,15 +257,16 @@ test('戰鬥掛鉤：掛鉤區以外每個 SV2 用法都先檢查 SV2，原式�
   for (const s of [
     'if(SV2&&v2Poise(m,SV2.attackForce(a.code,a.k),res))return;',
     'if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id,m.sp),res))return;',
-    'function cbMobBody(m,dt){if(SV2&&m.cb?.pz)SV2.poiseTick(m.cb.pz,dt,Math.hypot(m.X-P.X,m.Y-P.Y));',
+    'if(c.pz&&SV2&&!m.net?.follow)SV2.poiseTick(c.pz,dt,m.net&&absent?Infinity:d);',
     'if(SV2)v2Orbs(m)',
     'if(SV2)v2Bar(t.cb,dt)}else{tgE.style.display=\'none\';v2BarOff()}',
     'CB.dodgeI=G.iframe+v2Dodge();',
     'dmg*v2Hurt(m)*(1-GEAR.dr)',
-    'growLvDeal(c)*v2Def(c)*(crit?v2CritK():1)',
-    'growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id)*(crit?v2CritK():1)',
-    'crit=counter||v2Stun(c)||Math.random()<v2CritP((D.crit+GEAR.crit)*(A.crit||1))',
-    'crit=counter||!!o.critSure||v2Stun(c)||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1))',
+    'growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1',
+    'growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id),boost=counter?PERFECT.mul:1',
+    'Math.round(power*(crit?v2CritK():1)*boost*war)',
+    'crit=counter||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(A.crit||1))',
+    'crit=counter||!!o.critSure||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1))',
     'if(d.v2)D.v2=d.v2;',
   ]) assert.ok(combat.includes(s), s)
   // 原本寫死的 1.6 倍暴擊與 mobDef 不再直接出現在傷害式裡

@@ -423,3 +423,28 @@ test('畫面接線：沒有數字、只讀戰鬥狀態；跟隨目標血條、�
   assert.ok(combat.includes("if(SV2)v2Bar(t.cb,dt)}else{tgE.style.display='none';v2BarOff()}"))
   assert.equal(K.G.bar.showNumbers, false)
 })
+
+test('野鹿倍率 0.8：滿蓄接五刀，浮點尾差不漏快滿或破條', () => {
+  const s = V.poiseNew('deer'), M = V.staggerMul('deer', 11, 20)
+  for (const f of [5, 1, 1, 1]) V.poiseHit(s, f * M)
+  assert.equal(V.barLook(s), V.BAR.NEAR)
+  assert.equal(V.poiseHit(s, M), 0)
+  assert.equal(V.poiseHit(s, M), 1)
+  assert.equal(V.barLook(s), V.BAR.BREAK)
+})
+
+test('實際 growApply 穿脫外觀，留十點仍是 10/10，物傷才吃外觀力量', async () => {
+  const { bonuses } = await import('./cosmetics.mjs')
+  const ctx = { GROW: { st: allStr(10), lv: 3, core: V }, CB: {hp: 10, mp: 10}, D: {}, growHud(){} }
+  const wear = runInNewContext(combat.slice(combat.indexOf('let wearBonus='),combat.indexOf('/* 12-16 製作人：升等')) +
+    ';(bonus)=>{wearBonus=bonus;growApply()}', ctx)
+  for (const slots of [{}, {head:'ferry_hat'}, {back:'mail_bag'}, {head:'ferry_hat',back:'mail_bag'}, {waist:'tide_lamp'}, {}]) {
+    const b = bonuses(slots)
+    wear(b)
+    const { P, T } = ctx.D.v2
+    assert.deepEqual([P,T],[10,10])
+    close(ctx.D.dmgMul, 1.1 + b.str * .01)
+    close(V.staggerMul('wolf',P,T), 1.619)
+    close(V.staggerMul('boar',P,T), .969)
+  }
+})
