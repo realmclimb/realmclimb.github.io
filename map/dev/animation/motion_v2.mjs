@@ -254,10 +254,10 @@ function player(T, root, skin, floor) {
   function orient(group, P) {
     if (applied) group.rotation.y += arc(P.head - yaw)
   }
-  function ground(dt, group, P, terrain) {
+  function ground(dt, group, P, terrain, ramp) {
     if (!applied) return
     height = P.y
-    const surface = terrain ? floor : plane
+    const surface = ramp || (terrain ? floor : plane)
     let low = Infinity
     if (rolling) {
       group.updateMatrixWorld(true)
@@ -273,7 +273,7 @@ function player(T, root, skin, floor) {
         }
       }
     }
-    feet.solve(group, root, dt, surface, height, planted, low)
+    feet.solve(group, root, dt, surface, height, planted, low, ramp)
   }
   // 野獸在主角取樣後才判定命中。直接在同一格壓肩，下一格由受擊片段接手。
   function react(dt, c, P, incoming) {
