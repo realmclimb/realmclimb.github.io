@@ -523,6 +523,8 @@ begin
   update public.hidden_slots set status = 'held', uid = v_uid, res_id = v_res, cid = v_cid, char_name = v_name,
          held_until = v_now + interval '48 hours', progress = '{}'::jsonb, done_at = null
     where quest = p_quest and slot = v_slot.slot and status = 'free';
+  -- v8（審查，多一道保險）：位置在這之間被別人拿走（正常有排隊鎖不會發生）就整筆回滾，不回 win
+  if not found then raise exception 'hidden_try: slot % of % was taken', v_slot.slot, p_quest; end if;
   insert into public.hidden_rolls (uid, quest, day, result, slot, cid, path) values (v_uid, p_quest, v_day, 'win', v_slot.slot, v_cid, v_path);
   return jsonb_build_object('result', 'win', 'slot', v_slot.slot, 'res_id', v_res, 'held_until', floor(extract(epoch from v_now + interval '48 hours') * 1000));
 end;

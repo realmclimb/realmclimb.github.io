@@ -2,7 +2,7 @@
 # hidden_quota.sql（v6 起）本機實跑（PostgreSQL 14 以上；不連 Supabase）。
 # 用法：在 map/ 底下  PGHOST=/tmp/pgh PGUSER=postgres sh dev/test/hidden_sql/run.sh
 #   最後跟 expected.txt 比對（一致就印「一致」，不一致印出差異、結束碼 1；中途出錯印出到出錯為止的輸出、結束碼非 0）。
-#   會建立（先刪除）rc_hidden_fresh、rc_hidden_upgrade、rc_hidden_v6up 三個資料庫。
+#   會建立（先刪除）rc_hidden_fresh、rc_hidden_upgrade、rc_hidden_v6up、rc_hidden_race（併發，race.sh）四個資料庫。
 #   v5 檔取自提交 89bba8f、v6 取自 f3223a6（可用 V5=、V6= 指定檔案）；SQL= 可指定要測的檔案（預設 dev/docs/hidden/hidden_quota.sql）。
 set -e
 D=$(dirname "$0")
@@ -46,5 +46,7 @@ quiet $P -d rc_hidden_v6up -f "$SQL"
 quiet $P -d rc_hidden_v6up -f "$SQL"
 run $P -At -d rc_hidden_v6up -c "$CHECK" -c "$TABLES" -c "select cid || '→' || left(uid::text, 2) from public.hidden_chars order by cid"
 run $P -At -d rc_hidden_v6up -f "$D/upgrade_check.sql"
+say '== 併發（v8：多個連線同時呼叫，race.sh）'
+run sh "$D/race.sh" "$SQL"
 cat "$OUT"
 if diff -u "$D/expected.txt" "$OUT"; then echo '== 與 expected.txt 一致'; else echo '== 與 expected.txt 不一致'; exit 1; fi

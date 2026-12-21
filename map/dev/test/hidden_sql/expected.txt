@@ -82,3 +82,15 @@ B 升級後 u1 的 dup 保留中送進度|ok
 C u2 想綁 dup（已被 u1 先綁）|taken
 D u2 的 oldL 綁定照舊|ok
 E 公開查詢|{"result": "ok", "titles": {"oldB": {"name": "老乙", "titles": ["ferry"]}}}
+== 併發（v8：多個連線同時呼叫，race.sh）
+R1 八人同時搶最後一個位置|busy×7 win×1
+R1 位置與紀錄|5|1|5
+R2 同一帳號八個分頁同時擲|held×7 win×1
+R2 位置與紀錄|1|1
+R3 同一保留八個分頁同時交件|done×8
+R3 同時送領獎記號|ok×6
+R3 發獎紀錄|1|{"item": true, "title": true, "cosmetic": true}
+R4 同一網路八個訪客同時擲|guest_limit×5 lose×3
+R4 次數|eighth:3
+R5 兩個帳號同時登記同一批角色|ok×6 taken×6
+R5 綁定|6|6

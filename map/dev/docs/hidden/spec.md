@@ -106,6 +106,8 @@
 - hidden_fix.test.mjs（12-21 Astra 審 eb4c1fc）：換角不拿錯獎勵（完成、保留中兩種）、只信伺服器紀錄（撤回／照權威清單恢復）、ACK 失敗補送且不重發、伺服器沒有隱藏任務時全部停用不扣背包、缺表判斷、過期後不再重送、換保留編號後舊發送器停止。每項都確認過「拿掉修正重跑會失敗」。
 - hidden_v6.test.mjs（0.17）：模型嚴格模式（沒登記一律 not_bound、taken 不轉移、bad／need_login、20 個上限、公開查詢只算已完成＋綁定相符、最多 50）、前端 not_bound → 登記 → 重送一次（五種請求）、char_taken 不重送、登記失敗回 error、引擎 char_taken 訊息與不記擲過、not_bound 當連不上、進度發送器遇到 char_taken 停止、稱號核對（一般稱號不查、合併查詢、名字核對、快取 10 分／2 分／30 秒、例外、分批 50、總開關關閉不查）、獎勵說明。hidden_game.test.mjs 另有 4 項（開場先登記再查狀態且登記好就不再問、關閉時不登記且限定稱號不顯示、打開時 300 毫秒合併查詢與換角後不顯示、千羽迴信說明）。26 種拿掉修正的改法各自會讓測試失敗。
 - SQL v6：見第 8 節「實跑」（`dev/test/hidden_sql/run.sh`）。v7：見第 11 節。
+- （v8，12-21 審查）SQL 併發實跑 `dev/test/hidden_sql/race.sh`（run.sh 最後一段，輸出也比對 expected.txt）：控制連線拿住 advisory lock 當柵欄，8 個連線同時放行；擲骰結果用 setseed 固定。R1 八人搶最後一個位置（1 win、7 busy、只佔 5 位）、R2 同帳號八分頁（1 win、7 held、只有 1 個位置 1 筆擲骰）、R3 八分頁同時交件（全部 done、發獎 1 筆）與同時送領獎記號（三個都記到）、R4 同網路八個訪客（3 lose、5 guest_limit）、R5 兩帳號同時登記同一批角色（每個只有一個帳號）。原本 run.sh 全是循序呼叫，拿掉排隊鎖、skip locked 都測不出來。拿掉排隊鎖＋skip locked＋v8 的「位置被拿走就回滾」→ R1 有 6 個人拿到 win（實際只有 1 個位置）；只拿掉排隊鎖＋skip locked → R1、R2、R4 都不一致。
+- （v8）hidden_try 佔位的 update 沒有更新到任何列（位置在這之間被別人拿走）就 raise、整筆回滾，不回 win（多一道保險；正常有排隊鎖不會發生）。
 - hidden_v7.test.mjs（0.17 v7）：線索、沒中（探索路／委託路）、今天已試過（伺服器回與本機記得兩種）、名額滿、潮燈回光時機、guest_limit、訪客擲骰保留完成要 Google、48 小時沒綁定放回、訪客次數上限、重連 google 旗標。hidden_game.test.mjs 另有 5 項（訪客完成提示＋綁定入口＋一分鐘不重問＋綁定後才發獎、沒有綁定按鈕時的提示、潮燈結果出來前不回光、委託路不演差一點、訪客擲中提示）。27 種拿掉修正的改法各自會讓測試失敗。
 - SQL v5 在本機 PostgreSQL 16 實跑過（Supabase 的 auth.uid／auth.jwt／auth.identities 用替身）：A 角色送進度、交件、領獎記號都被拒，擲骰回 other_char；B 角色送 20 回 bad、跳步回 bad_step、第 3 步交件回 not_finished、第 4 步交件回 done；hidden_status 的 rewards 只列 B；anon 沒有執行權。
 
