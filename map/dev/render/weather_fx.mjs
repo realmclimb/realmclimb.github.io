@@ -414,6 +414,8 @@ export function createWeatherFX(T, scene, env) {
       return !!index
     },
     shelter: (x, y, h) => (index ? index.shelter(x, y, h) : 0),
+    // 個人劇情暴雨前預編譯。只借用物件，不移出場景、不改能見度與天氣。
+    stormMeshes: [drops, arc.mesh],
     setup,
     update,
     setQuality,

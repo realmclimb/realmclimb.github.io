@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { scene, spot, codeHint, checkCode, castHook, CODE, GATED, L7, PIN, LAT, shaftLen, stumpH, shaftR, fallenPose, heldPose, shaftCols, postPose, slackPath, bortPin, deckEdge, ROD, rodHeld, rodWithSid, rodLocal, rodPitch, hookFly, HOUSE, MILL, houseWindow, houseToMap, millHub, millWindow, millBase, bladeLen } from './act2.mjs'
+import { scene, spot, codeHint, checkCode, castHook, CODE, GATED, L7, PIN, LAT, shaftLen, stumpH, shaftR, fallenPose, heldPose, shaftCols, postPose, slackPath, bortPin, deckEdge, ROD, rodHeld, rodWithSid, rodLocal, rodPitch, hookFly, HOUSE, MILL, houseBase, houseWindow, houseToMap, millHub, millWindow, millBase, bladeLen } from './act2.mjs'
 const v = (quest, step, flags = {}, completed = []) => ({ quest, step, flags, completed })
 const ids = (s) => s.actors.map((a) => a.id + (a.pose ? ':' + a.pose : ''))
 test('暫代人物只在該段出現', () => {
@@ -153,7 +153,7 @@ test('碰撞框：斷座、倒下柱身擋路，但第二幕要走到的互動�
   // 博特（受困、坐、站）與露米的位置不在碰撞框裡；纜繩綁點離互動點夠遠
   for (const [x, y] of [[707.5, 667.5], [705, 669], [T.a2BortAfter.x, T.a2BortAfter.y]]) assert.ok(!blocked(x, y), `${x},${y}`)
   // 倒柱前博特站的位置：那時候柱子還立著（倒下柱身的碰撞沒開），只要不在燈座裡
-  assert.ok(Math.hypot(L7.bortAt[0] - L7.at[0], L7.bortAt[1] - L7.at[1]) > L7.stumpR + PR)
+  assert.ok(Math.hypot(bortPin().x - L7.at[0], bortPin().y - L7.at[1]) > L7.stumpR + PR)
   // 救人：互動點在博特旁邊（受困的博特在互動半徑內），博特身邊上坡那一側站得到人
   const b = bortPin(), head = [b.x + b.down[0] * 1.0, b.y + b.down[1] * 1.0]
   assert.ok(Math.hypot(b.x - T.a2Rescue.x, b.y - T.a2Rescue.y) < T.a2Rescue.radius, '受困的博特在救人互動點半徑內')
@@ -236,7 +236,7 @@ test('博特受困：小腿在倒下柱身底下、頭朝下坡，柱身底面�
     assert.ok(g(head.X, head.Y) > 1.8 && head.Y - deckEdge(head.X) > 2, `頭的位置 ${head.X.toFixed(1)},${head.Y.toFixed(1)} 地面 ${g(head.X, head.Y).toFixed(2)}`)
   }
   // 倒柱前博特就站在燈柱倒的那一側（倒下時壓得到），而且離燈柱不遠
-  const d = [L7.bortAt[0] - L7.at[0], L7.bortAt[1] - L7.at[1]], l = Math.hypot(...d)
+  const d = [bortPin().x - L7.at[0], bortPin().y - L7.at[1]], l = Math.hypot(...d)
   assert.ok((d[0] * L7.fall[0] + d[1] * L7.fall[1]) / l > 0.8 && l < 3.5)
 })
 // 12-21 07 老錫德的釣竿 RD1（製作人 Meshy 建模）
@@ -295,7 +295,7 @@ test('釣竿：07 借到竿到標好去向（第 1～4 步）拿在主角手上�
 test('地圖接線：釣線從竿尖接出、持竿每格更新、載入 RD1 兩級', () => {
   const html = readFileSync(new URL('index.html', MAP), 'utf8')
   assert.match(html, /a=A2ROD\.on\?A2ROD\.tip\.clone\(\)/)
-  assert.match(html, /function a2Tick\(dt\)\{if\(A2P\.hold>0\)A2P\.hold-=dt;a2PillarAnim\(dt\);a2RodTick\(dt\);/)
+  assert.match(html, /function a2Tick\(dt\)\{[^]*?a2RodTick\(dt\)/)
   // 倒柱演出期間先不換場景：hold 比倒下計時（1.6 秒）＋倒下動畫（1.4 秒）長
   assert.match(html, /a2StormOn=true;A2P\.hold=3\.1;/)
   assert.match(html, /\['RD1','RD1f'\]\.map\(lv\)/)
@@ -359,6 +359,84 @@ test('地圖接線：v0.17 模型在場景就緒後載入，暫代不進靜態�
   assert.match(html, /for\(const o of A17PH\.lh\)o\.userData\.placeholder=true/)
   assert.match(html, /tw\.userData\.placeholder=r\.userData\.placeholder=true/)
 })
+
+test('09 從東岸回應到受困原地倒下，重建場景也不改腳跟與朝向', () => {
+  const { x, y, face } = bortPin()
+  for (let step = 0; step <= 4; step++) {
+    const b = scene(v('09', step, { a2East: step >= 3 })).actors.find(a => a.id === 'bort')
+    assert.deepEqual([b.x, b.y, b.face], [x, y, face])
+    assert.equal(b.pose, step >= 3 ? 'pinned' : undefined)
+  }
+})
+test('LH1 石基四角都入土，連屋簷也避開水門，門前留四公尺、兩個互動點在西窗', () => {
+  const { at: [x, y], col: [dx, dy] } = HOUSE
+  assert.ok(dx >= 3.04 && dy >= 3.29)
+  // LH1 含簷南端距中心 3.52 m，水門石牆北端在 596.5 m。
+  assert.ok(y - 3.52 > 596.5 + 2)
+  assert.ok(x + dx + 4 <= 625.5)
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
+    const ground = (u, v) => 11.4 + sx * (u - x) * 0.015 + sy * (v - y) * 0.02
+    assert.ok(Math.abs(houseBase(ground) + .05 - ground(x - sx * dx, y - sy * dy)) < 1e-6)
+  }
+  const [u, v] = houseToMap(houseWindow().pos)
+  for (const t of [T.a2Ledger, T.a2WickCase]) {
+    assert.ok(Math.hypot(t.x - u, t.y - v) < .01)
+    assert.ok(Math.hypot(t.x - (x - dx - 1), t.y - y) < t.radius)
+  }
+})
+
+// 直接跑地圖使用的放置、落地、退場函式，包含 Three r128 的實際弧長取樣。
+test('倒柱連續轉身、原地落地，救出後抽腿到高地與起身都沒有跳格', async () => {
+  const { createRequire } = await import('node:module')
+  const THREE = createRequire(import.meta.url)(process.env.THREE || 'three')
+  const html = readFileSync(new URL('index.html', MAP), 'utf8')
+  const section = (s, e) => html.slice(html.indexOf(s), html.indexOf(e, html.indexOf(s)))
+  const source = section('function a2Pin(', 'let a2Leaving') + section('function a2PillarAnim(', 'function a2Tick(')
+  for (const fps of [20, 30, 60]) {
+    const dt = 1 / fps, mx = new THREE.AnimationMixer(new THREE.Group())
+    const action = () => mx.clipAction(new THREE.AnimationClip('', 1, []))
+    const o = { g: new THREE.Group(), tilt: new THREE.Group(), idle: action().play(), walk: action() }
+    const a = { obj: o, mix: {} }, pose = () => ({ p: new THREE.Vector3(), q: new THREE.Quaternion() })
+    const pillar = { anim: { t: 0, dur: 1.4, s: pose(), to: pose() }, g: new THREE.Group(), slack: {}, fl: { b: [690, 650] } }
+    const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
+    const env = { THREE, A2P: pillar, A2M: { PIN }, A2ACT: { bort: a }, CB: { shake: 0 }, window: {},
+      SS: (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) },
+      L: (a, b, t) => a + (b - a) * t, E: (x, y, z) => new THREE.Vector3(x - 600, z, 550 - y), CL: clamp, ang: r => Math.atan2(Math.sin(r), Math.cos(r)),
+      gridH: grounds.實測, walkTop: grounds.實測, waterAt: () => 0, burst() {} }
+    const [place, fall, move] = Function(...Object.keys(env), source + '\nreturn [a2Place,a2PillarAnim,a2Retreat]')(...Object.values(env))
+    const at = step => scene(v('09', step)).actors.find(q => q.id === 'bort')
+    place(a, at(2))
+    const root = o.g.position.clone()
+    let prev = 0
+    for (let i = 0; i <= 1.4 * fps; i++) {
+      fall(dt)
+      assert.equal(o.g.position.distanceTo(root), 0)
+      assert.ok(o.tilt.rotation.x <= prev && o.tilt.rotation.x >= prev - 7 * dt)
+      prev = o.tilt.rotation.x
+    }
+    assert.equal(pillar.anim, null)
+    assert.ok(prev < -1.5)
+    place(a, at(3))
+    assert.equal(o.tilt.rotation.x, prev)
+    assert.equal(o.g.position.distanceTo(root), 0)
+    for (const step of [5, 7]) {
+      const goal = at(step)
+      place(a, goal)
+      assert.equal(o.g.position.distanceTo(root), 0)
+      for (let i = 0; i < 15 * fps && a.move; i++) {
+        move(a, dt)
+        assert.ok(Math.hypot(o.g.position.x - root.x, o.g.position.z - root.z) <= 3 * dt, '抽腿／起身不跳位')
+        assert.ok(Math.abs(o.tilt.rotation.x - prev) < 7 * dt)
+        prev = o.tilt.rotation.x
+        root.copy(o.g.position)
+      }
+      assert.equal(a.move, null)
+      assert.equal(root.x + 600, goal.x)
+      assert.equal(550 - root.z, goal.y)
+    }
+  }
+})
+
 // 12-21 風車葉片 WB1（製作人 Meshy Agent）：換掉程式木板葉片
 test('風車葉片 WB1：兩級檔齊全、面數在預算內；轂背面貼在軸端前 5 cm；葉尖半徑照 bladeLen', async () => {
   const ver = JSON.parse(readFileSync(new URL('dev/render/model_versions.json', MAP)))
