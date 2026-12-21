@@ -240,16 +240,21 @@ export function createMobSync(room, world) {
   }
   // 最新事件對應最低位，另送 16 筆暴擊旗標，不改舊端依賴的 k 事件長度與判定。
   let critMask = 0
+  // 每筆事件三位元，最多 16 筆，沿用 e72 的序號與收件高水位。
+  // 0 無、1/2 火輕重、3/4 冰輕重。保持 k 的九欄格式，舊客戶端仍可判讀傷害。
+  let bladeMask = 0
   function event(kind, ...args) {
     critMask = (critMask << 1) & 65535
+    bladeMask = (bladeMask % 2 ** 45) * 8
     events.push([++eventNo, kind, ...args])
     if (events.length > 16) events.shift()
   }
-  function hit(d, grade, stag, push, dx, dy, crit) {
+  function hit(d, grade, stag, push, dx, dy, crit, blade = 0) {
     this.mine += d
     if (!this.follow) this.book.set(me, this.mine)
     event('k', this.id, this.gen, d, grade, stag, round(push * dx), round(push * dy))
     if (crit) critMask |= 1
+    if (valid(blade, 4)) bladeMask += blade
     return this.follow
   }
   function parry() {
@@ -266,6 +271,7 @@ export function createMobSync(room, world) {
     if (!Array.isArray(list)) return
     const first = a.last === null
     const mask = valid(a.pr.crit72, 65535) ? a.pr.crit72 : 0
+    const blades = valid(a.pr.blade72, 2 ** 48 - 1) ? a.pr.blade72 : 0
     if (first) a.last = 0
     for (let i = Math.max(0, list.length - 16); i < list.length; i++) {
       const e = list[i]
@@ -301,7 +307,8 @@ export function createMobSync(room, world) {
       )
         continue
       if (Math.hypot(P.X - m.X, P.Y - m.Y) < 100) {
-        fx.hit(m, e[4], e[5], a, (mask >>> (list.length - 1 - i)) & 1)
+        const offset = list.length - 1 - i
+        fx.hit(m, e[4], e[5], a, (mask >>> offset) & 1, Math.floor(blades / 8 ** offset) % 8)
         hits++
       }
       if (host === me && m.cb.st !== 'dead') {
@@ -608,6 +615,7 @@ export function createMobSync(room, world) {
       d72: dmg,
       e72: events,
       crit72: critMask,
+      blade72: bladeMask,
     })
   }
   return {
