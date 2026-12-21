@@ -42,15 +42,21 @@ void main(){
  vec3 base=lightFromEye[3].xyz;
  vec3 stepEye=mat3(lightFromEye)*eye;
  float dist=min(40.,z);
+ // 只在有近景深度時積分局部陰影。遠山和天空用連續的雲層透光，
+ // 避免把 40 公尺內的 16 層塔影投在整片天空，亦省去背景查陰影圖。
+ float local=1.-smoothstep(30.,90.,z);
  float path=0.;
- for(int i=0;i<16;i++){
-  float t=(float(i)+.5)/16.;
-  vec3 p=base+stepEye*(t*dist);
-  path+=visibleAt(p);
+ if(local>0.){
+  for(int i=0;i<16;i++){
+   float t=(float(i)+.5)/16.;
+   vec3 p=base+stepEye*(t*dist);
+   float border=max(abs(p.x-.5),abs(p.y-.5));
+   path+=mix(visibleAt(p),1.,smoothstep(.46,.5,border));
+  }
  }
  float forward=max(dot(normalize(dir),sunlight),0.);
  float trans=cloudAt(origin+dir*(.55*dist));
- float rays=path/16.*(1.-exp(-.075*dist))*(.105+.895*pow(forward,4.))*(.30+.70*trans);
+ float rays=mix(.24,path/16.,local)*(1.-exp(-.075*dist))*(.105+.895*pow(forward,4.))*(.30+.70*trans);
  vec3 pos=base+stepEye*z;
  float light=1.;
  if(z<60.&&max(abs(pos.x-.5),abs(pos.y-.5))<.49){
