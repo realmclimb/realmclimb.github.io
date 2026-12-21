@@ -6,8 +6,8 @@
 //   人物：卡斯帕（05 西岸）、埃德蒙（06 水門）、老錫德（07 西岸）、露米（09 西岸）、博特（09 東岸）都是城裡同一個 NPC 模型複製到現場，
 //         只有待機動作；博特受困、被拖出、包紮用「整個模型躺平／坐低」代替（待補受困、拉人、穩燈、包紮動作）。
 //   怪物：沼背獸＝野豬模型放大、改成深灰綠，沿用野豬的戰鬥動作與招式（原稿指定鱷魚變體，待補鱷魚戰鬥、預警、受擊、死亡動作與背苔材質）。
-//   道具：第七盞倒柱 12-21 換成製作人 Meshy 新模型：斷座 LS1、柱身 LF1（尺寸與姿勢見下方 L7）；
-//         纜繩＝程式畫的麻繩圓管、岸邊綁點＝程式畫的木樁（待換繩樁模型）；受困接觸面仍待建（博特整個模型躺平）。
+//   道具：第七盞倒柱 12-21 換成製作人 Meshy 新模型：斷座 LS1、柱身 LF1、繩樁 LR1（尺寸與姿勢見下方 L7）；
+//         纜繩＝程式畫的麻繩色圓管；受困接觸面仍待建（博特整個模型躺平）。
 //         07 釣竿與鉤線＝一條細線（待建手持竿與鉤）；08 紙屑＝白色小紙片；06 燈芯、清單、08 拓片＝對話文字（待做近拍或 2D 特寫）。
 
 export const ACT2 = ['05', '06', '07', '08', '09']
@@ -75,7 +75,8 @@ export function scene(v) {
 //   柱身：放大 3.5 倍 → 長 6.7 m、木身半徑 0.59 m（同原燈木身）。斷口（模型 -y）是尖刺木頭和半截鐵箍，頂端（+y）是鐵蓋。
 //   倒下：柱身從斷座頂上斷開，往南偏東（避開正面漩渦浮雕）順著陡岸倒向河面：斷口落在斷座下坡側旁邊，
 //         頂端（鐵蓋）落進河道邊的水裡；整根貼著坡面躺（restLine：不懸空、不穿地）。
-//   拉住：斷口卡在斷座尖刺中段，柱身斜 22°（同暫代版）往河面倒；麻繩從柱身上段（全長 72%）往北拉到岸頂平台的暫代木樁。
+//   拉住：斷口卡在斷座尖刺中段，柱身斜 22°（同暫代版）往河面倒；纜繩從柱身上段（全長 72%）往北拉到岸頂平台的繩樁 LR1 綁結。
+//   繩樁倒下、拉住時都在（倒下時纜繩鬆垂在地上，繞過斷座接到柱身）；纜繩本身是程式畫的麻繩色圓管。
 export const L7 = {
   at: [697, 655],
   h: 1.903, // 兩個模型的原始高（Meshy 單位）
@@ -94,7 +95,12 @@ export const L7 = {
   fall: [Math.sin((160 * Math.PI) / 180), Math.cos((160 * Math.PI) / 180)], // 倒向（水平單位向量，北＝0°順時針）：160°＝南偏東 20°，河面在南
   fallen: { gap: 1.8, sink: 0.06 }, // 斷口離斷座中心的水平距離；sink＝陷進泥裡的深度
   held: { tilt: 0.38 }, // 斜 22°，方向同 fall
-  anchor: [694.5, 662], // 纜繩綁點：岸頂平台邊（暫代木樁，待繩樁模型）
+  anchor: [694.5, 663], // 繩樁 LR1 位置：岸頂平台邊（地面約 11.7 m、較平）
+  // 繩樁 LR1（製作人 12-21 Meshy 建模：整根原木、頂端敲寬、細鐵箍、中段兩圈麻繩加綁結）：放大 0.62 倍 → 高 1.18 m、直徑 0.46 m；
+  //   底部埋進土裡 0.24 m（從腳下最低點算，坡上也不懸空）→ 露出約 0.95 m；綁結在全高 49%、模型 +z 0.39（正面），朝向燈柱
+  post: { k: 0.62, bury: 0.24, r: 0.24, knot: [0.49, 0.39] },
+  // 倒下時纜繩鬆垂在地上：從繩樁綁結沿地面往下坡，繞過斷座西側，接到柱身上段（路線點，地圖照地形貼地）
+  slack: [[695.0, 657.2], [695.6, 652.6]],
   rope: 0.72, // 纜繩綁在柱身全長 72% 處（上鐵箍下方）
 }
 export const shaftLen = () => L7.h * L7.shaftK
@@ -141,6 +147,22 @@ export function heldPose(base) {
   const k = L7.rope, r = shaftR(k), m = [a[0] + d[0] * s * len * k, a[1] + d[1] * s * len * k, a[2] + c * len * k]
   const w = unit2(m, L7.anchor) // 繩子從柱身朝綁點那一側的表面出發
   return { a, b, rope: [m[0] + w[0] * r * 0.9, m[1] + w[1] * r * 0.9, m[2]] }
+}
+// 繩樁：底部埋進地面（腳下一圈最低點再往下 bury）、綁結朝 toward（地圖 X,Y）。回傳 {base 模型底高, rot 朝向（同 placeM：0＝正面朝南）, knot 綁結 [X,Y,h], top 樁頂高}
+export function postPose(ground, toward) {
+  const P = L7.post, [x, y] = L7.anchor, H = L7.h * P.k
+  let g = ground(x, y)
+  for (let i = 0; i < 8; i++) g = Math.min(g, ground(x + Math.cos((i * Math.PI) / 4) * P.r, y + Math.sin((i * Math.PI) / 4) * P.r))
+  const base = g - P.bury, d = unit2([x, y], toward)
+  return { base, rot: Math.atan2(d[0], -d[1]), knot: [x + d[0] * P.knot[1] * P.k, y + d[1] * P.knot[1] * P.k, base + P.knot[0] * H], top: base + H }
+}
+// 倒下時鬆垂纜繩的水平路線：綁結 → 路線點 → 柱身上段（全長 72%）朝路線那一側的表面。回傳 {pts:[[X,Y]…], end:[X,Y,h]}
+export function slackPath(line, knot) {
+  const [ax, ay, ah] = line.a, [bx, by, bh] = line.b, k = L7.rope
+  const m = [ax + (bx - ax) * k, ay + (by - ay) * k, ah + (bh - ah) * k], last = L7.slack[L7.slack.length - 1]
+  const w = unit2(m, last), r = shaftR(k, true)
+  const end = [m[0] + w[0] * r * 0.9, m[1] + w[1] * r * 0.9, m[2]]
+  return { pts: [[knot[0], knot[1]], ...L7.slack, [end[0], end[1]]], end }
 }
 // 倒下柱身的碰撞：沿軸切成約 1.6 m 一段的長方框（半寬＝該段最寬的左右半寬），頂＝該段最高的柱身頂面
 export function shaftCols(line, seg = 1.6) {

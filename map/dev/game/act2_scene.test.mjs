@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { scene, spot, codeHint, checkCode, castHook, CODE, GATED, L7, shaftLen, stumpH, shaftR, fallenPose, heldPose, shaftCols } from './act2.mjs'
+import { scene, spot, codeHint, checkCode, castHook, CODE, GATED, L7, shaftLen, stumpH, shaftR, fallenPose, heldPose, shaftCols, postPose, slackPath } from './act2.mjs'
 const v = (quest, step, flags = {}, completed = []) => ({ quest, step, flags, completed })
 const ids = (s) => s.actors.map((a) => a.id + (a.pose ? ':' + a.pose : ''))
 test('暫代人物只在該段出現', () => {
@@ -67,8 +67,8 @@ const T = JSON.parse(readFileSync(new URL('./quests_act2.json', import.meta.url)
 const PR = 0.35 // 主角碰撞半徑（同 index.html）
 const grounds = {
   平地: () => 1,
-  // 實測：第七盞所在的陡岸（往南每公尺降約 1.1 m，Y≈650 以南是河床）
-  陡岸: (X, Y) => Math.max(0.1, 4.93 + (Y - 655) * 1.12),
+  // 實測：第七盞所在的陡岸（往南每公尺降約 1.1 m，Y≈650 以南是河床，北邊 Y≈661 以上是 11.6 m 的岸頂平台）
+  陡岸: (X, Y) => Math.min(11.6, Math.max(0.1, 4.93 + (Y - 655) * 1.12)),
   起伏: (X, Y) => 1 + Math.sin(X * 0.9) * 0.35 + Math.cos(Y * 1.3) * 0.2 + (X - 697) * 0.1,
 }
 test('第七盞新模型尺寸：柱身木身同原燈 LP1、斷座石座對齊原燈中段', () => {
@@ -107,7 +107,7 @@ test('倒下：斷口靠近斷座、頂端順著陡岸落進河道，柱身不�
 })
 test('碰撞框：斷座、倒下柱身擋路，但第二幕要走到的互動點都還站得到', () => {
   const f = fallenPose(grounds.陡岸), boxes = shaftCols(f)
-  const blocked = (X, Y) => Math.hypot(X - L7.at[0], Y - L7.at[1]) < L7.stumpR + PR ||
+  const blocked = (X, Y) => Math.hypot(X - L7.at[0], Y - L7.at[1]) < L7.stumpR + PR || Math.hypot(X - L7.anchor[0], Y - L7.anchor[1]) < L7.post.r + PR ||
     boxes.some((b) => { const dx = X - b.x, dy = Y - b.y, u = dx * Math.cos(b.ang) + dy * Math.sin(b.ang), v = -dx * Math.sin(b.ang) + dy * Math.cos(b.ang)
       return Math.abs(u) < b.hl + PR && Math.abs(v) < b.hw + PR })
   // 柱身中段、斷座擋住
@@ -133,5 +133,33 @@ test('拉住：斷口卡在斷座尖刺上、斜 22° 往河面倒，纜繩從�
   assert.ok(Math.abs(tilt - 0.38) < 1e-6)
   assert.ok(h.b[1] < h.a[1], '往南（河面）斜')
   assert.ok(h.rope[2] > base + stumpH() + 3 && h.rope[1] > h.b[1], '纜繩綁在柱身上段、靠岸那一側')
-  assert.ok(L7.anchor[1] > L7.at[1] + 5, '綁點在北邊岸頂，才拉得住往南倒的柱身')
+  assert.ok(L7.anchor[1] > L7.at[1] + 5, '繩樁在北邊岸頂，才拉得住往南倒的柱身')
+})
+test('繩樁：埋進土裡露出約 0.8～1 m、坡上不懸空，綁結朝燈柱；倒下時纜繩鬆垂繞過斷座接到柱身', () => {
+  const g = grounds.陡岸, base = 3.6, h = heldPose(base)
+  for (const [name, gr] of [['平地', grounds.平地], ['陡岸', g]]) {
+    const pp = postPose(gr, h.rope), [x, y] = L7.anchor
+    for (let i = 0; i < 16; i++) {
+      const a = (i * Math.PI) / 8, X = x + Math.cos(a) * L7.post.r, Y = y + Math.sin(a) * L7.post.r
+      assert.ok(pp.base <= gr(X, Y) - L7.post.bury + 1e-9, `${name} 樁底懸空`)
+    }
+    const out = pp.top - gr(x, y)
+    if (name === '平地') assert.ok(out > 0.8 && out < 1.0, `露出 ${out.toFixed(2)} m`)
+    // 綁結在樁的正面、朝向纜繩起點（同 placeM：rot 0＝正面朝南）
+    const d = [h.rope[0] - x, h.rope[1] - y], l = Math.hypot(...d), f = [Math.sin(pp.rot), -Math.cos(pp.rot)]
+    assert.ok((d[0] * f[0] + d[1] * f[1]) / l > 0.999, '綁結朝燈柱')
+    assert.ok(Math.hypot(pp.knot[0] - x, pp.knot[1] - y) > 0.2 && pp.knot[2] > gr(x, y) + 0.2, '綁結在樁身正面、地面以上')
+  }
+  const f = fallenPose(g), pp = postPose(g, h.rope), sp = slackPath(f, pp.knot)
+  assert.deepEqual(sp.pts[0], [pp.knot[0], pp.knot[1]])
+  for (let i = 0; i + 1 < sp.pts.length; i++) {
+    const [x0, y0] = sp.pts[i], [x1, y1] = sp.pts[i + 1]
+    for (let u = 0; u <= 1; u += 0.02) {
+      const X = x0 + (x1 - x0) * u, Y = y0 + (y1 - y0) * u
+      assert.ok(Math.hypot(X - L7.at[0], Y - L7.at[1]) > L7.stumpR + 0.1, `鬆垂纜繩穿過斷座 ${X.toFixed(1)},${Y.toFixed(1)}`)
+    }
+  }
+  // 終點在柱身上段（72%）表面
+  const m = [f.a[0] + (f.b[0] - f.a[0]) * L7.rope, f.a[1] + (f.b[1] - f.a[1]) * L7.rope]
+  assert.ok(Math.abs(Math.hypot(sp.end[0] - m[0], sp.end[1] - m[1]) - shaftR(L7.rope, true) * 0.9) < 1e-6)
 })
