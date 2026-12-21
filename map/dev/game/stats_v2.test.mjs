@@ -1,4 +1,5 @@
-// 12-21 新數值系統 v2（?stats=v2）：公式、上下限、僵直條、掉落，以及「沒有參數時遊戲行為完全不變」。
+// 12-21 新數值系統 v2（?stats=v2）：公式、上下限、掉落，以及「沒有參數時遊戲行為完全不變」。
+// 僵直條改照第一幕規範 G／IU：規則與驗收案例在 stagger.test.mjs，這裡只驗 v2 的接線。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -28,7 +29,9 @@ test('六項能力：百分比從第 6 點起算，生命、體力、魔力、�
   close(der({ agi: 24 }).dodgeAdd, 0.01) // 每滿 10 點才加
   assert.equal(der({}).dodgeAdd, 0)
   assert.equal(d.def, 15) // 耐力＝防禦 +1／點（含起始 5 點）
-  close(d.poiseMul, 1.125) // 僵直累積 1＋力量總值×0.5%
+  assert.equal(d.poiseMul, undefined) // 舊制「1＋力量×0.5%」已取消（規範 G／IU 不可再乘）
+  assert.deepEqual([d.v2.P, d.v2.T], [20, 120]) // 僵直倍率用的實投點數：逐項扣起始 5
+  assert.equal(d.v2.share, undefined) // 舊配點比例 share 不足以還原 P、T，已移除
   assert.equal(d.luckCrit, 0) // 舊制幸運加暴擊率取消
   const o = old.derive(st({ str: 25, agi: 35, acc: 25, int: 25, luk: 25, end: 15 }), 5)
   for (const k of ['maxHp', 'maxSt', 'maxMp', 'mpRegen', 'stCost', 'speedMul', 'atkSpeed', 'castMul', 'aimMul'])
@@ -96,100 +99,25 @@ test('幸運倍率＝min(1.5, 1＋幸運×0.1%)，用總幸運、不受智力限
   assert.equal(der({ luk: 50, int: 5 }).deficit.luk, 0)
 })
 
-test('怪物設定表：製作人確定的生命、防禦、攻勢與僵直值，只覆蓋表內欄位', () => {
-  const want = { boar: [192, 25, 9, 10], wolf: [310, 10, 8, 20], deer: [178, 5, 8, 8], lynx: [3000, 30, 8, 60] }
+test('怪物設定表：製作人確定的生命、防禦、攻勢，只覆蓋表內欄位；僵直條長改由規範 G／IU 決定', () => {
+  const want = { boar: [192, 25, 9], wolf: [310, 10, 8], deer: [178, 5, 8], lynx: [3000, 30, 8] }
   const mobs = { boar: { hp: 280, dmg: 23 }, wolf: { hp: 332, dmg: 31 }, deer: { hp: 160, dmg: 11 }, lynx: { hp: 4144, dmg: 108 } }
   applyMobs(mobs)
-  for (const k in want) assert.deepEqual([mobs[k].hp, mobs[k].armor, mobs[k].offense, mobs[k].poise], want[k], k)
+  for (const k in want) {
+    assert.deepEqual([mobs[k].hp, mobs[k].armor, mobs[k].offense], want[k], k)
+    assert.equal(mobs[k].poise, undefined, k) // 條長在 stagger.mjs，不寫進怪物資料
+    assert.equal(V2.mobs[k].full, undefined, k) // 舊配點比例案的全投倍率取消
+  }
   assert.equal(mobs.wolf.dmg, 31) // 攻擊力不動
-  assert.equal(V2.mobs.swamp.poise, 90)
+  assert.deepEqual([V.poiseNew('boar').max, V.poiseNew('wolf').max, V.poiseNew('deer').max, V.poiseNew('lynx').max], [10, 20, 8, 60])
+  assert.equal(V.poiseNew('swamp'), null) // 第二幕不在 G／IU 範圍，不建條
   assert.equal(mobs.swamp, undefined)
+  for (const k of ['poise', 'alloc', 'force']) assert.equal(V2[k], undefined, k) // 舊僵直設定不留在 v2 表裡
+  assert.equal(V2.per.poise, undefined)
+  for (const k of ['strShare', 'allocRatioRule', 'rules']) assert.equal(V[k], undefined, k)
 })
 
-test('僵直條：累積到滿 → 僵直 1 秒不加條 → 歸零，之後 8 秒累積減半', () => {
-  const s = V.poiseNew('boar')
-  assert.deepEqual(s, { v: 0, max: 10, idle: 0, stun: 0, half: 0 })
-  assert.equal(V.poiseHit(s, 6), false)
-  assert.equal(s.v, 6)
-  assert.equal(V.poiseHit(s, 6), true) // 打滿
-  assert.equal(s.v, 10)
-  assert.equal(s.stun, 1)
-  assert.equal(V.poiseHit(s, 6), false) // 僵直中不加條
-  assert.equal(s.v, 10)
-  V.poiseTick(s, 0.5)
-  assert.equal(s.v, 10)
-  assert.equal(s.stun, 0.5)
-  V.poiseTick(s, 0.5)
-  assert.equal(s.stun, 0)
-  assert.equal(s.v, 0) // 結束後歸零
-  assert.equal(s.half, 8)
-  V.poiseHit(s, 4)
-  assert.equal(s.v, 2) // 8 秒內減半
-  for (let i = 0; i < 70; i++) { V.poiseTick(s, 0.1); V.poiseHit(s, 0) } // 一直被打（不加條）讓回落不啟動
-  close(s.half, 1, 1e-6)
-  V.poiseHit(s, 2)
-  assert.equal(s.v, 3)
-  for (let i = 0; i < 12; i++) { V.poiseTick(s, 0.1); V.poiseHit(s, 0) }
-  assert.equal(s.half, 0)
-  V.poiseHit(s, 2)
-  assert.equal(s.v, 5) // 8 秒過後恢復全額
-  assert.equal(V.poiseNew('nope'), null)
-})
-
-test('僵直條回落：停打 3 秒後每秒減少僵直值的 15%，命中會中止回落', () => {
-  const s = V.poiseNew('wolf') // 僵直值 20
-  V.poiseHit(s, 10)
-  for (let i = 0; i < 30; i++) V.poiseTick(s, 0.1)
-  close(s.v, 10, 1e-9) // 剛好 3 秒還沒開始掉
-  V.poiseTick(s, 1)
-  close(s.v, 7) // 1 秒掉 20×15%＝3
-  V.poiseTick(s, 0.5)
-  close(s.v, 5.5)
-  V.poiseHit(s, 0) // 未列招式：不加條，但中止回落
-  close(s.v, 5.5)
-  V.poiseTick(s, 2.9)
-  close(s.v, 5.5)
-  V.poiseTick(s, 0.2) // 跨過 3 秒，只算超過的 0.1 秒
-  close(s.v, 5.2)
-  V.poiseTick(s, 10)
-  assert.equal(s.v, 0)
-})
-
-test('配點比例案：一半以下 ×0.1、全投各怪倍率、中間線性、Lv1 一律 0.1，可整個替換', () => {
-  const r = V.allocRatioRule
-  for (const sp of ['boar', 'wolf', 'deer', 'lynx']) {
-    assert.equal(r(sp, 1, 1), 0.1)
-    assert.equal(r(sp, 0.5, 3), 0.1)
-    assert.equal(r(sp, 0.2, 3), 0.1)
-  }
-  close(r('boar', 1, 2), 1.2)
-  close(r('wolf', 1, 2), 1.5)
-  close(r('deer', 1, 2), 1.5)
-  close(r('lynx', 1, 3), 0.85)
-  close(r('boar', 0.75, 2), 0.65)
-  close(r('lynx', 0.6, 3), 0.1 + 0.75 * 0.2)
-  // 升級點數中投力量的比例：不含起始 5 點，未分配的點數也算分母
-  close(V.strShare(st({ str: 15 }), 2), 1)
-  close(V.strShare(st({ str: 10, end: 10 }), 2), 0.5)
-  close(V.strShare(st({ str: 6 }), 2), 0.1)
-  assert.equal(V.strShare(st({}), 1), 0)
-  close(V.strShare(st({ str: 25, end: 5 }), 3), 1)
-  close(der({ str: 15 }, 2).v2.share, 1)
-  // 每刀累積＝招式僵直力×（1＋力量×0.5%）×配點倍率
-  const v = der({ str: 15 }, 2).v2
-  close(V.poiseGain(2, v, 'boar', 2), 2 * 1.075 * 1.2)
-  close(V.poiseGain(2, v, 'boar', 1), 2 * 1.075 * 0.1)
-  assert.equal(V.poiseGain(0, v, 'boar', 2), 0)
-  const keep = V.rules.alloc
-  try {
-    V.rules.alloc = () => 7
-    close(V.poiseGain(2, v, 'boar', 2), 2 * 1.075 * 7)
-  } finally {
-    V.rules.alloc = keep
-  }
-})
-
-test('招式僵直力：輕擊 1、第三刀 2、重擊 3～滿蓄 5、技能照草稿，未列招式 0', () => {
+test('招式力 F：輕擊 1、第三刀 2、重擊 3＋2×蓄力、技能照規範（震地踏依物種），未列招式 0', () => {
   assert.equal(V.attackForce(0), 1)
   assert.equal(V.attackForce(1), 1)
   assert.equal(V.attackForce(2), 2)
@@ -198,9 +126,11 @@ test('招式僵直力：輕擊 1、第三刀 2、重擊 3～滿蓄 5、技能照
   assert.equal(V.attackForce(8, 0.5), 4)
   assert.equal(V.attackForce(8, 3), 5)
   for (const c of [9, 10, 11, 12, 14]) assert.equal(V.attackForce(c, 1), 0)
-  const want = { kick: 4, cleave: 4, judge: 4, quake: 6, flurry: 0.5, missile: 0.5, dash: 0, pierce: 0, reap: 0 }
-  for (const k in want) assert.equal(V.skillForce(k), want[k], k)
-  assert.equal(V.skillForce(undefined), 0)
+  const want = { kick: 4, cleave: 4, judge: 4, flurry: 0.5, missile: 0.5, dash: 0, pierce: 0, reap: 0, blade: 0, fire: 0, thousand_cranes: 0 }
+  for (const k in want) for (const sp of ['wolf', 'boar', 'deer', 'lynx']) assert.equal(V.skillForce(k, sp), want[k], k + sp)
+  assert.deepEqual(['wolf', 'boar', 'deer', 'lynx'].map(sp => V.skillForce('quake', sp)), [4, 4, 4, 6])
+  assert.equal(V.skillForce(undefined, 'boar'), 0)
+  assert.equal(V.skillForce('light', 'boar'), 0) // 表內的普攻欄位不是技能代號
 })
 
 test('天賦球：基礎 5%／15%、稀有 1%／3%，各擲一次乘幸運倍率，最多 100%', () => {
@@ -303,7 +233,7 @@ test('戰鬥掛鉤：SV2 為 null 時每個函式都回傳原本的值，不改�
     growSave: () => { calls.push('save'); return true },
     toast: () => calls.push('toast'),
   }
-  const H = runInNewContext(combat.slice(start, end) + '\n({SV2,v2Def,v2CritK,v2CritP,v2Stun,v2Hurt,v2Dodge,v2Poise,v2Orbs})', ctx)
+  const H = runInNewContext(combat.slice(start, end) + '\n({SV2,v2Def,v2CritK,v2CritP,v2Stun,v2Hurt,v2Dodge,v2Poise,v2Orbs,v2BarOff})', ctx)
   assert.equal(H.SV2, null)
   const c = { def: 1.25, pz: { v: 9, max: 10, stun: 0.5 } }
   assert.equal(H.v2Def(c), 0.8)
@@ -317,6 +247,7 @@ test('戰鬥掛鉤：SV2 為 null 時每個函式都回傳原本的值，不改�
   assert.equal(H.v2Poise(m, 5, 'hit'), false)
   assert.equal(m.cb.pz, undefined)
   H.v2Orbs(m)
+  H.v2BarOff() // 沒有新數值時僵直條從沒建立，收起也不做事
   assert.deepEqual(ctx.GROW, { orb: 2, lv: 3, st: { luk: 5 } })
   assert.deepEqual(calls, [])
 })
@@ -332,10 +263,10 @@ test('戰鬥掛鉤：掛鉤區以外每個 SV2 用法都先檢查 SV2，原式�
   // 已知的掛鉤點（拿掉任何一個，新數值就少一部分）
   for (const s of [
     'if(SV2&&v2Poise(m,SV2.attackForce(a.code,a.k),res))return;',
-    'if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id),res))return;',
-    'function cbMobBody(m,dt){if(SV2&&m.cb?.pz)SV2.poiseTick(m.cb.pz,dt);',
+    'if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id,m.sp),res))return;',
+    'function cbMobBody(m,dt){if(SV2&&m.cb?.pz)SV2.poiseTick(m.cb.pz,dt,Math.hypot(m.X-P.X,m.Y-P.Y));',
     'if(SV2)v2Orbs(m)',
-    'if(SV2)v2Bar(t.cb)',
+    'if(SV2)v2Bar(t.cb,dt)}else{tgE.style.display=\'none\';v2BarOff()}',
     'CB.dodgeI=G.iframe+v2Dodge();',
     'dmg*v2Hurt(m)*(1-GEAR.dr)',
     'growLvDeal(c)*v2Def(c)*(crit?v2CritK():1)',
@@ -348,7 +279,7 @@ test('戰鬥掛鉤：掛鉤區以外每個 SV2 用法都先檢查 SV2，原式�
   assert.ok(!combat.includes('mobDef(c)*(crit?1.6:1)'))
 })
 
-test('戰鬥掛鉤：SV2 開啟時接上新公式（全投力量 Lv2 打野豬：第二組輕三連打滿、僵直必暴、致死刀清條）', () => {
+test('戰鬥掛鉤：SV2 開啟時接上新公式（Lv2 全投力量打野豬：第三組第三刀破條、破綻必暴不推條、致死刀清條、跟隨端不累積）', () => {
   const start = combat.indexOf('/* ===== 12-21 新數值系統 v2 掛鉤')
   const end = combat.indexOf('// 給任務系統、介面用', start)
   const calls = []
@@ -364,24 +295,37 @@ test('戰鬥掛鉤：SV2 開啟時接上新公式（全投力量 Lv2 打野豬�
     toast: t => calls.push(['toast', t]),
   }
   const H = runInNewContext(combat.slice(start, end) + '\nSV2=__mod;\n({v2Def,v2CritK,v2CritP,v2Stun,v2Hurt,v2Dodge,v2Poise,v2Orbs})', ctx)
-  const c = { def: 1, armor: 25, offense: 9, hp: 100 }, m = { sp: 'boar', cb: c }
+  const c = { def: 1, armor: 25, offense: 9, hp: 100, st: 'chase', t: 0, immune: 0 }, m = { sp: 'boar', cb: c }
   close(H.v2Def(c), 80 / 105)
   close(H.v2Def(c, 'missile'), 60 / 85)
   assert.equal(H.v2CritK(), 1.5)
   close(H.v2CritP(2), 0.75)
   close(H.v2Hurt(m), 68 / 73)
   assert.equal(H.v2Dodge(), 0)
-  for (const f of [1, 1, 2]) assert.equal(H.v2Poise(m, f, 'hit'), false)
-  close(c.pz.v, 4 * 1.075 * 1.2)
-  assert.equal(H.v2Poise(m, 1, 'hit'), false)
-  assert.equal(H.v2Poise(m, 1, 'hit'), false)
-  assert.equal(H.v2Poise(m, 2, 'hit'), true) // 第二組第三刀打滿（5.16×2＞10）
-  assert.deepEqual(calls, [['stagger', 1]])
-  assert.equal(H.v2Stun(c), true)
-  assert.equal(H.v2Poise(m, 2, 'hit'), false) // 僵直中不加條
+  // 力量 15＝實投 P＝T＝10：野豬 IU 倍率 0.969，每組 (1＋1＋2)×0.969＝3.876
+  for (const f of [1, 1, 2, 1, 1, 2, 1, 1]) assert.equal(H.v2Poise(m, f, 'hit'), false)
+  close(c.pz.v, 9.69)
+  assert.deepEqual(calls, [])
+  assert.equal(H.v2Poise(m, 2, 'hit'), true) // raw 11.628，溢出 0.1628 → 破綻 0.35＋0.1628
+  close(calls[0][1], 0.5128)
+  assert.equal(calls.length, 1) // 只呼叫一次怪物僵直
+  close(c.pz.stun, 0.5128)
+  close(c.pz.D, 0.5128)
+  assert.equal(c.pz.v, 10)
+  assert.equal(H.v2Stun(c), true) // 破綻中必暴
+  assert.equal(H.v2Poise(m, 2, 'hit'), false) // 破綻中不推條
+  assert.equal(c.pz.v, 10)
   assert.equal(H.v2Poise(m, 2, 'kill'), false)
-  assert.equal(c.pz, null) // 致死刀不算僵直，清掉條
-  assert.equal(H.v2Poise({ sp: 'boar', cb: {}, net: {} }, 5, 'hit'), false) // 多人同步的野獸不在這裡判定
+  assert.equal(c.pz, null) // 致死刀不算破條，清掉條
+  assert.equal(H.v2Stun(c), false)
+  const follow = { sp: 'boar', cb: { st: 'chase' }, net: { follow: true } }
+  assert.equal(H.v2Poise(follow, 5, 'hit'), false) // 多人跟隨端不累積，交給主控
+  assert.equal(follow.cb.pz, undefined)
+  const host = { sp: 'boar', cb: { st: 'chase' }, net: { follow: false } }
+  H.v2Poise(host, 1, 'hit') // 主控（房主）自己判定
+  close(host.cb.pz.v, 0.969)
+  assert.equal(H.v2Poise({ sp: 'croc', cb: {} }, 5, 'hit'), false) // 規範外的物種沒有僵直條
+  calls.length = 0
   const r = Math.random
   try {
     Math.random = () => 0.02 // 一般怪：基礎 5.0x% 中、稀有 1.0x% 不中
@@ -395,5 +339,5 @@ test('戰鬥掛鉤：SV2 開啟時接上新公式（全投力量 Lv2 打野豬�
   }
   assert.equal(ctx.GROW.orb, 4)
   assert.equal(ctx.GROW.orbR, 1)
-  assert.deepEqual(calls.slice(1), [['save'], ['toast', '獲得天賦球 ×1'], ['save'], ['toast', '獲得天賦球 ×1、稀有天賦球 ×1']])
+  assert.deepEqual(calls, [['save'], ['toast', '獲得天賦球 ×1'], ['save'], ['toast', '獲得天賦球 ×1、稀有天賦球 ×1']])
 })

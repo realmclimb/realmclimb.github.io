@@ -153,17 +153,18 @@ test('每次施放最多爆 3 次：12 隻全打同一隻，爆在第 4、8、12
   }
 })
 
-test('爆裂讓中心那隻的僵直條 +40%（只有中心，不乘配點倍率，僵直後 8 秒照樣減半）', () => {
+test('爆裂讓中心那隻的僵直條 +40%（只有中心，不乘倍率 M，恢復期照樣減半）', () => {
   const a = mob('a', 5), b = mob('b', 6), { w, log } = world([a, b], { lock: a })
   const s = S.senbaStart()
   run(s, w, 0.6 * 4 + C.fly + 0.01)
   assert.deepEqual(log.poise, [['a', 0.4]])
-  // 套到真的僵直條：野豬 10 → +4；僵直後 8 秒內 +2
+  // 套到真的僵直條（規範 G／IU：g＝0.4×C×h，不乘 M）：野豬 10 → +4；恢復期內 +2
+  assert.equal(C.burstPoise, V.G.fixedFraction.senbaCenterBurst)
   const p = V.poiseNew('boar')
-  V.poiseHit(p, C.burstPoise * p.max)
+  V.poiseHit(p, V.poiseFixed(C.burstPoise, p))
   assert.equal(p.v, 4)
   p.half = 3
-  V.poiseHit(p, C.burstPoise * p.max)
+  V.poiseHit(p, V.poiseFixed(C.burstPoise, p))
   assert.equal(p.v, 6)
 })
 

@@ -113,13 +113,52 @@ let SV2=null;
 const v2Def=(c,id)=>SV2?SV2.dealRatio(c,D.v2,SV2.kindOf(id)):mobDef(c);   // 怪物防禦：剩餘傷害比例
 const v2CritK=()=>SV2?D.v2.critDmg:1.6;   // 暴擊傷害倍率
 const v2CritP=p=>SV2?SV2.critChance(p):p;   // 暴擊率上限 75%（含裝備與招式倍率）
-const v2Stun=c=>!!(SV2&&c.pz&&c.pz.stun>0);   // 僵直條打滿的 1 秒內必暴擊
+const v2Stun=c=>!!(SV2&&c.pz&&c.pz.stun>0);   // 僵直條破綻 D 秒內（規範 G／IU）可暴擊的命中必暴；普通打斷不開這個窗口
 const v2Hurt=m=>SV2&&m&&m.cb?SV2.hurtRatio(m.cb,D.v2)*SV2.senbaGuard(SEN):(D.defMul||1);   // 怪物打玩家：攻勢 vs 耐力；〈千羽迴信〉環繞中再 −20%
 const v2Dodge=()=>SV2?D.v2.dodgeAdd:0;   // 敏捷：完美閃避判定加時
-// 僵直條累積。多人同步的野獸由主控判定（v2 試玩不連線，這裡不處理）；致死刀不算僵直。滿條回傳 true＝已讓野獸僵直
-function v2Poise(m,f,res){const c=m.cb;if(!SV2||m.net)return false;if(res==='kill'){c.pz=null;return false}
- const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(!s||!SV2.poiseHit(s,SV2.poiseGain(f,D.v2,m.sp,GROW.lv)))return false;
- mobStagger(m,SV2.V2.poise.stun);return true}
+// 僵直條（第一幕規範 G／IU，規則在 dev/game/stagger.mjs）。f＝原始招式力 F；倍率 M 用已分配升級點的實投 P、T（D.v2，growApply 重算）。
+// 失手不會走到這裡；致死刀直接清狀態（不破條）；非致死命中即使 F＝0 也重置停打時間。
+// 多人：只有掌握這隻怪物的主控（單人或房主）判定，跟隨端（m.net.follow）不累積。滿條回傳 true＝已讓野獸進入破綻，呼叫端跳過當刀其餘一般打斷
+function v2Poise(m,f,res){const c=m.cb;if(!SV2||m.net?.follow)return false;if(res==='kill'){c.pz=null;return false}
+ const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(!s)return false;
+ return v2Push(m,s,SV2.poiseGain(f,SV2.staggerMul(m.sp,D.v2.P,D.v2.T),s),f)}
+// 所有入口（普攻、技能、〈千羽迴信〉中心爆裂）共用同一次滿條判定與同一個 D：先讀打斷前的怪物狀態（原有 stag 剩餘、wind、strike、免疫），
+// 破條時 stun＝D、只呼叫一次怪物僵直，必暴窗口與白金閃爍都用這一段 D。rawF＝原始招式力（固定比例事件傳 0，沒有重擊打斷下限）
+function v2Push(m,s,g,rawF){const c=m.cb,dur=SV2.poiseHit(s,g,c.st,c.st==='stag'?Math.max(0,(c.stagD||0)-(c.t||0)):0,c.immune||0,rawF);
+ if(!dur)return false;mobStagger(m,dur);return true}
+// ---- 僵直條畫面（規範 G／IU 第 4 節）：貼在目標血條下方，沿用血條的定位、寬度與可見性；只消費戰鬥狀態 c.pz，沒有數字、刻度、預覽或第二條 ----
+// 外觀、補間、淡出、遲滯都在 stagger.mjs 的 barStep（可單元測試），這裡只把結果寫進 DOM（值有變才寫）。
+// 減少動態：跟隨系統「減少動態效果」設定（遊戲內還沒有這個選項）——保留白金滿條與裂紋，停止閃爍、兩端擴散與呼吸明暗。
+let SB=null;const V2SB_CLS=['v2sb','v2sb','v2sb a','v2sb x','v2sb r','v2sb r q'];
+function v2BarMake(){const B=SV2.G.bar,C=B.colors,q='#cbTgt .v2sb',st=document.createElement('style');
+ st.textContent=q+'{position:relative;height:'+B.heightPx+'px;margin-top:'+B.gapPx+'px;border-radius:2px;background:'+C.track+';box-shadow:0 0 0 1px '+C.outline+';opacity:0}'+
+  q+' i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:'+C.normal+'}'+q+'.a i{background:'+C.near+'}'+q+'.r i{background:'+C.recovery+'}'+
+  q+'.x{background:'+C.break+';box-shadow:none}'+q+'.x i{background:'+C.break+';border-radius:0}'+
+  q+'.x i:before,'+q+'.x i:after{content:"";position:absolute;top:0;border:solid transparent;border-width:'+B.heightPx/2+'px 0}'+
+  q+'.x i:before{left:-5px;border-right:5px solid '+C.break+'}'+q+'.x i:after{right:-5px;border-left:5px solid '+C.break+'}'+
+  q+' u,'+q+' s,'+q+' b,'+q+' em{position:absolute;display:none;pointer-events:none}'+
+  q+'.r u{display:block;left:0;top:0;right:0;bottom:0;border-radius:2px;background:'+C.recovery+';opacity:.3}'+
+  q+'.r:after{content:"";position:absolute;left:0;top:0;right:0;bottom:0;border-radius:2px;background:repeating-linear-gradient(120deg,rgba(16,33,41,.5) 0 1.4px,transparent 1.4px 4.4px)}'+
+  q+'.a b{display:block;top:50%;width:6px;height:6px;border:solid '+C.near+';border-width:2px 2px 0 0}'+
+  q+'.a b.l{left:1px;transform:translateY(-50%) rotate(45deg)}'+q+'.a b.r{right:1px;transform:translateY(-50%) rotate(-135deg)}'+
+  q+'.a b.l:after{content:"";position:absolute;left:-4px;top:2px;width:3px;height:3px;border:solid #613F18;border-width:1.5px 1.5px 0 0}'+
+  q+'.q b{display:block;top:50%;width:5px;height:5px;background:'+C.near+';box-shadow:0 0 0 1px '+C.outline+'}'+
+  q+'.q b.l{left:-3px;transform:translateY(-50%) rotate(45deg)}'+q+'.q b.r{right:-3px;transform:translateY(-50%) rotate(45deg)}'+
+  q+'.x s{display:block;left:50%;top:-2px;width:6px;height:11px;margin-left:-3px}'+
+  q+'.x em{display:block;top:50%;width:5px;height:5px;border:solid '+C.break+';border-width:0 0 2px 2px;animation:.14s ease-out both}'+
+  q+'.x em.l{left:-12px;transform:translateY(-50%) rotate(45deg);animation-name:v2sbL}'+q+'.x em.r{right:-12px;transform:translateY(-50%) rotate(-135deg);animation-name:v2sbR}'+
+  q+'.x.rm em{display:none}@keyframes v2sbL{from{left:-6px;opacity:.4}}@keyframes v2sbR{from{right:-6px;opacity:.4}}';
+ document.head.appendChild(st);const e=document.createElement('div');e.className='v2sb';e.setAttribute('aria-hidden','true');
+ e.innerHTML='<u></u><i></i><s><svg viewBox="0 0 6 11" width="6" height="11"><path d="M4.5 0 .8 4.6 5 5.4 1 11" fill="none" stroke="#182A32" stroke-width="1.4"/></svg></s><b class="l"></b><b class="r"></b><em class="l"></em><em class="r"></em>';
+ tgE.appendChild(e);SB={e,f:e.querySelector('i'),u:SV2.barUi(),c:null,cls:'',w:-1,o:-1,l:-1,rm:window.matchMedia?matchMedia('(prefers-reduced-motion: reduce)'):null}}
+function v2Bar(c,dt){if(!SB)v2BarMake();const u=SB.u,s=c.pz||null,still=!!SB.rm?.matches;
+ if(SB.c!==c){SB.c=c;SV2.barReset(u,s)}else SV2.barStep(u,s,dt||0,still);   // 換目標：直接讀新目標狀態、取消舊補間（不清掉舊怪物的戰鬥狀態）
+ const cls=V2SB_CLS[u.m]+(still&&u.m===3?' rm':'');if(cls!==SB.cls){SB.cls=cls;SB.e.className=cls}
+ const w=Math.round(u.w*1000)/10;if(w!==SB.w){SB.w=w;SB.f.style.width=w+'%'}
+ const o=Math.round(u.o*100)/100;if(o!==SB.o){SB.o=o;SB.e.style.opacity=o}
+ const l=Math.round(u.lit*100)/100;if(l!==SB.l){SB.l=l;SB.e.style.filter=l<1?'brightness('+l+')':''}}
+// 死亡、失去目標或不可見：目標欄整個收起（閃爍跟著停），下次出現時重新讀狀態
+function v2BarOff(){if(SB)SB.c=null}
 // 天賦球掉落（擊殺者才有，rc:kill 同一時機）。先存檔，存不進去就整筆還原
 function v2Orbs(m){const g=GMON[m.sp];if(!SV2||!g)return;const r=SV2.rollOrbs(!!(g[1]||m.cb.elite),SV2.luckMul(GROW.st.luk));if(!r.basic&&!r.rare)return;
  GROW.orb+=r.basic;GROW.orbR=(GROW.orbR||0)+r.rare;if(!growSave('kill')){GROW.orb-=r.basic;GROW.orbR-=r.rare;return}
@@ -130,7 +169,7 @@ function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.d
  SW={lock:null,enemies:cbEnemies,alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
   damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{const q=CRANE&&CRANE[k.i];if(q){k.sx=q.position.x;k.sy=q.position.y;k.sz=q.position.z}},
   hit:(m,d)=>v2SenbaHit(m,d,false),burst:(m,vs,d)=>{for(const v of vs)v2SenbaHit(v,d,true);ringFx(E(m.X,m.Y,gridH(m.X,m.Y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);sfx('slam',.6)},
-  poise:(m,f)=>{const c=m.cb;if(m.net||!c)return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s&&SV2.poiseHit(s,f*s.max))mobStagger(m,SV2.V2.poise.stun)}};
+  poise:(m,f)=>{const c=m.cb;if(m.net?.follow||!c||c.st==='dead')return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s)v2Push(m,s,SV2.poiseFixed(f,s),0)}};   // 中心爆裂：g＝0.4×C×h，不乘 M
  // 測試開關（?stats=v2&senba=learn）：只在試玩隔離副本裡直接學會，不扣天賦球、不寫正式存檔
  if(window.RC_SENBA_LEARN===true&&window.RC_BAL_TRIAL===true&&skLocked(id)){GROW.sk.push(id);const e=HB.indexOf(null);if(e>=0)hbSet(e,{t:'sk',id});else hbRender();toast('測試：已直接學會「千羽迴信」（只在這次試玩有效）')}}
 // 學習：要持有〈千羽迴信〉天賦球（隱藏任務獎勵）。先存技能、再扣道具；任何一步失敗整筆還原
@@ -1280,7 +1319,7 @@ function lastFoe(m){
  for(const o of MOBS)if(o!==m&&chasingHero(o,30))return false
  return true
 }
-function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
+function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;c.pz=null;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
 const FTONE=[[.95,.9,.85],[.35,.45,.6],[1,.75,.35]];   // 12-14 Codex #12：色調常數不每格新建
 function mobFlash(m,dt){const c=m.cb;c.flash=Math.max(0,c.flash-dt*7);const k=c.flash,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0];
  for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k*.7,o.g+tone[1]*k*.7,o.b+tone[2]*k*.7)}}
@@ -2093,7 +2132,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;if(window.RC_MODAL&&c.agg&&
   const fall=m.sp==='wolf'?1.37:c.timid?1.43:1.19;
   if(skillFX&&c.t<fall&&c.t+dt>=fall)skillFX.feedback('fall',_hp.set(m.X-600,m.y,550-m.Y));
   // 12-17 製作人：「生成速度加快一點」→ 重生 30 秒改 18 秒（仍要玩家離出生點 25 m 以上，不會在眼前冒出來）
-  c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}c.st='roam';c.hp=c.max;c.agg=false;
+  c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}c.st='roam';c.hp=c.max;c.agg=false;c.pz=null;
    // 保留舊群的重生方式，僅新增編號要尋找可站立點。
    if(m.extraId!=null||c.timid)[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
@@ -2340,7 +2379,7 @@ function heroPushOut(m,ux,uy,g){const x0=m.X,y0=m.Y,L=Math.min(-g+.02,.6);
 function leapTouch(m,c){const x1=m.X,y1=m.Y,x0=m.lpX!==undefined?m.lpX:c.sx,y0=m.lpY!==undefined?m.lpY:c.sy;let a=0,b=1;   /* 上一格就已經碰到（主角迎面撞上）就停在上一格，不再更深 */
  m.X=x0;m.Y=y0;if(heroGapAt(m,P.X,P.Y)>=0){for(let i=0;i<8;i++){const t=(a+b)*.5;m.X=x0+(x1-x0)*t;m.Y=y0+(y1-y0)*t;if(heroGapAt(m,P.X,P.Y)<0)b=t;else a=t}m.X=x0+(x1-x0)*a;m.Y=y0+(y1-y0)*a}
  c.lstop=1;c.lx=m.X;c.ly=m.Y;if(c.tel&&c.tel[c.mv])placeTel(m,c.mv)}   /* Codex #104：預警跟著搬到新落點（新預警 fitWarning、灰狼舊式 makeTel2 圓都由 placeTel 處理），命中用的 c.lx/c.ly 與地上的圈一致 */
-function cbMobBody(m,dt){if(SV2&&m.cb?.pz)SV2.poiseTick(m.cb.pz,dt);const r=cbMob(m,dt);if(r)bodyFix(m);else m.bfOk=false;return r}   /* 12-21 新數值 v2：僵直條回落放在外層，cbMob 照舊 */
+function cbMobBody(m,dt){if(SV2&&m.cb?.pz)SV2.poiseTick(m.cb.pz,dt,Math.hypot(m.X-P.X,m.Y-P.Y));const r=cbMob(m,dt);if(r)bodyFix(m);else m.bfOk=false;return r}   /* 12-21 新數值 v2：僵直條回落與破綻倒數放在外層（每個戰鬥步進一次、戰鬥秒數），cbMob 照舊 */
 // 12-14 Codex #4：分開（mobSep）和移動檢查（mobFree→mobBodyBlock）用同一個身體形狀；兩隻完全同位置時用固定方向；mobFree 允許「拉開距離」的移動，不會互相卡死（12-15 body-col 由 mobSepR 圓改成膠囊）
 // 共享群也檢查尚未進入交戰的同伴。每格先算一次外接半徑，遠處的配對不用算線段。
 const SEPA=[],SEP_R=[];
@@ -2379,7 +2418,7 @@ function mobSep(){
   if(a.net){a.g.position.x=a.X-600;a.g.position.z=550-a.Y}
   if(b.net){b.g.position.x=b.X-600;b.g.position.z=550-b.Y}
  }}
-function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();stepLockFx(dt);stepProj(gdt);if(SV2)v2SenbaStep(gdt);stepBuffs(gdt);stepVig(dt);stepPunch(dt);stepSparks(dt);stepFlash(dt);stepNums(dt);stepRings(dt);stepFx2(gdt);stepSpears(dt);stepHud();stepSkBar();cbHeroFx(dt);
+function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();stepLockFx(dt);stepProj(gdt);if(SV2)v2SenbaStep(gdt);stepBuffs(gdt);stepVig(dt);stepPunch(dt);stepSparks(dt);stepFlash(dt);stepNums(dt);stepRings(dt);stepFx2(gdt);stepSpears(dt);stepHud(dt);stepSkBar();cbHeroFx(dt);
  window.__mobSync?.shots(gdt);stepSkillFX(gdt);
  const A=CB.atk?CB.atk.A:null,t=CB.atk?CB.atk.t:0;trailPush((!!A&&!CB.atk.fx&&A.fx!=='p'&&t>=(A.fx==='s'?.04:A.hit-.07)&&t<=A.hit+(A.fx==='s'?.14:.1))||(!CB.cast?.fx&&!!CB.trailOn),CB.cast?CB.cast.S.col:A&&(A.heavy||CB.counter>0?0xffd27a:0xdff6ff),gdt);
  contactFX?.step(dt,camera);
@@ -2423,7 +2462,7 @@ function spawnPlace(m,a0){let fx=NaN,fy=NaN,lx=0,ly=0;for(let k=0;k<48;k++){cons
   const ok=spawnOk(m,x,y);if(ok===2){m.X=x;m.Y=y;m.y=mobSupport(x,y,m,gridH(x,y)+.4);return}if(ok===1&&fx!==fx){fx=x;fy=y}}
  if(fx===fx){m.X=fx;m.Y=fy}else{m.X=lx;m.Y=ly}m.y=mobSupport(m.X,m.Y,m,gridH(m.X,m.Y)+.4)}   /* 都不行時 mobUnstick 每秒會再挪到空地 */
 function cbSpawnWolves(n=3,sp='wolf'){const W=MOBS.filter(m=>m.sp===sp);if(!W.length){toast('灰狼模型還在載入');return}for(let i=0;i<n&&i<W.length;i++){const m=W[i];mobInit(m);if(m.ohx===undefined){m.ohx=m.hx;m.ohy=m.hy}spawnPlace(m,i/n*6.28+1+(SPOFF[sp]||0));m.hx=m.X;m.hy=m.Y;
-  const c=m.cb;c.hp=c.max;c.st='roam';c.agg=true;c.immune=0;m.g.visible=true}toast('戰鬥測試：叫出 '+Math.min(n,W.length)+' 隻'+(sp==='boar'?'野豬':'灰狼')+'（'+combatKeyTip()+'）');CB.engagedT=6}
+  const c=m.cb;c.hp=c.max;c.st='roam';c.agg=true;c.immune=0;c.pz=null;m.g.visible=true}toast('戰鬥測試：叫出 '+Math.min(n,W.length)+' 隻'+(sp==='boar'?'野豬':'灰狼')+'（'+combatKeyTip()+'）');CB.engagedT=6}
 // ---------- 技能（照遊戲 SKILLS 的近戰六招：範圍、時間、傷害、魔力、冷卻都用遊戲的數字） ----------
 // 技能三段（1 樸素／2 加技能顏色的能量／3 再加衝擊環、餘燼、畫面閃光），用相同天賦球升段，畫面和數值一起升（見 tiered）
 const SK={
@@ -2639,7 +2678,7 @@ function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter|
  dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
  if(counter&&res!=='armor')CB.counter=0;   // 反擊／影步的必定暴擊只算下一擊
  if(m.net?.hit(d,grade,res==='armor'?0:res==='brk'?-(o.kick?.5:.6):o.strong||o.kick?.4:.18,res==='armor'?0:o.kick?5.5:o.up?3:0,dx/l,dy/l,crit))return;
- if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id),res))return;
+ if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id,m.sp),res))return;
  if(res==='kill'){mobDie(m,Math.atan2(dx,dy));return}if(res==='brk'){mobStagger(m,o.kick?.5:.6);dmgNum(hp.clone().add(new THREE.Vector3(0,1,0)),'打斷','stag');return}if(res==='armor')return;
  if(c.immune<=0&&!(c.timid&&c.st==='chase'&&!o.strong&&!o.kick))mobStagger(m,o.strong||o.kick?.4:.18)}
 // 技能列（畫面下方）
@@ -2998,16 +3037,11 @@ addEventListener('rc:level',()=>{if(!chP.hidden)chRender()});
 // 目標血條另外放（放在 #cbHud 裡面會被它的 transform 綁住位置）
 const tgE=document.createElement('div');tgE.id='cbTgt';tgE.innerHTML='<span></span><div class="hpb t"><i></i></div>';document.body.appendChild(tgE);
 const hpI=hud.querySelector('.fill.hp i'),hpB=hud.querySelector('.row.hp b'),stI=hud.querySelector('.row.st i'),mpI=hud.querySelector('.fill.mp i'),stB=hud.querySelector('.row.st b'),mpB=hud.querySelector('.row.mp b'),stR=hud.querySelector('.ring .rf'),orbE=hud.querySelector('.orb'),tgN=tgE.querySelector('span'),tgI=tgE.querySelector('.t i');
-// 12-21 新數值 v2：目標血條下方一條僵直條（不顯示數字）。累積、回落照 stats_v2.mjs；打滿的 1 秒內整條亮暗閃爍，結束歸零。樣式沿用血條 .hpb，只改高度與顏色
-let sbE=null,sbI=null,sbW=-1,sbO=null;
-function v2Bar(c){if(!sbE){sbE=document.createElement('div');sbE.className='hpb sb';sbE.style.cssText='height:7px;margin-top:4px';sbE.innerHTML='<i style="background:linear-gradient(#ffeaa8,#d3a33c)"></i>';tgE.appendChild(sbE);sbI=sbE.firstChild}
- const s=c.pz,stun=!!(s&&s.stun>0),w=stun?100:s?Math.round(1000*s.v/s.max)/10:0,o=stun&&performance.now()%200<100?'brightness(1.9)':'';
- if(w!==sbW){sbW=w;sbI.style.width=w+'%'}if(o!==sbO){sbO=o;sbI.style.filter=o}}
 // 數字有變才改文字（不每格新建字串寫 DOM）
 const HUDV=[-1,-1,-1,-1,-1,-1];function hudNum(el,i,v,m){if(HUDV[i]===v&&HUDV[i+1]===m)return;HUDV[i]=v;HUDV[i+1]=m;el.textContent=v+' / '+m}
 const graceE=hud.querySelector('.grace');let graceS=-1;
 function stepGrace(){const inv=window.__inv?.INV,ld=inv?.P?.lastDeath||0,left=ld>0?300000-(Date.now()-ld):0,sec=left>0?Math.ceil(left/1000):0;if(sec===graceS)return;graceS=sec;document.body.classList.toggle('rc-grace',!!sec);if(!graceE)return;graceE.hidden=!sec;if(sec)graceE.innerHTML='<b>倒下保護</b>'+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'<small>再倒下不扣經驗、金幣</small>'}
-function stepHud(){const fh=CL(CB.hp/D.maxHp,0,1),fs=CL(Math.max(0,CB.st)/D.maxSt,0,1);if(VORB){VORB.set(Math.ceil(Math.max(0,CB.hp)),D.maxHp,Math.floor(Math.max(0,CB.mp)),D.maxMp,fh<.25&&!CB.dead);VORB.setStamina?.(fs,!!CB.tired)}stepGrace();hpI.style.height=(100*fh)+'%';hudNum(hpB,0,Math.ceil(CB.hp),D.maxHp);stI.style.width=(100*fs)+'%';stR.style.strokeDashoffset=(289*(1-fs)).toFixed(1);orbE.classList.toggle('stfull',fs>.995);orbE.classList.toggle('low',fh<.25);orbE.classList.toggle('tired',!!CB.tired);hudNum(stB,2,Math.ceil(Math.max(0,CB.st)),D.maxSt);mpI.style.height=(100*CL(CB.mp/D.maxMp,0,1))+'%';hudNum(mpB,4,Math.floor(Math.max(0,CB.mp)),D.maxMp);
- const t=CB.target;if(t&&t.cb&&t.cb.st!=='dead'&&Math.hypot(t.X-P.X,t.Y-P.Y)<25){tgE.style.display='block';tgN.textContent=t.cb.name+' Lv.'+t.cb.lv;tgI.style.width=(100*Math.max(0,t.cb.hp)/t.cb.max)+'%';if(SV2)v2Bar(t.cb)}else tgE.style.display='none';
+function stepHud(dt){const fh=CL(CB.hp/D.maxHp,0,1),fs=CL(Math.max(0,CB.st)/D.maxSt,0,1);if(VORB){VORB.set(Math.ceil(Math.max(0,CB.hp)),D.maxHp,Math.floor(Math.max(0,CB.mp)),D.maxMp,fh<.25&&!CB.dead);VORB.setStamina?.(fs,!!CB.tired)}stepGrace();hpI.style.height=(100*fh)+'%';hudNum(hpB,0,Math.ceil(CB.hp),D.maxHp);stI.style.width=(100*fs)+'%';stR.style.strokeDashoffset=(289*(1-fs)).toFixed(1);orbE.classList.toggle('stfull',fs>.995);orbE.classList.toggle('low',fh<.25);orbE.classList.toggle('tired',!!CB.tired);hudNum(stB,2,Math.ceil(Math.max(0,CB.st)),D.maxSt);mpI.style.height=(100*CL(CB.mp/D.maxMp,0,1))+'%';hudNum(mpB,4,Math.floor(Math.max(0,CB.mp)),D.maxMp);
+ const t=CB.target;if(t&&t.cb&&t.cb.st!=='dead'&&Math.hypot(t.X-P.X,t.Y-P.Y)<25){tgE.style.display='block';tgN.textContent=t.cb.name+' Lv.'+t.cb.lv;tgI.style.width=(100*Math.max(0,t.cb.hp)/t.cb.max)+'%';if(SV2)v2Bar(t.cb,dt)}else{tgE.style.display='none';v2BarOff()}
  hud.classList.toggle('on',!window.RC_DEV||inCombat()||CB.hp<D.maxHp||CB.st<D.maxSt)}
 // ===== COMBAT END =====

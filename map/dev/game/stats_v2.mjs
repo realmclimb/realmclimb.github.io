@@ -1,10 +1,16 @@
 // 12-21 新數值系統 v2（?stats=v2 才載入，取代 act_stats.mjs 當 combat.js 的 GROW.core）。
 // 沒有參數時遊戲照舊載入 act_stats.mjs，這個檔案完全不會執行。
-// 能力派生、防禦公式、暴擊、僵直條、天賦球掉落都在這裡；數值在 stats_v2_table.mjs。
-import { derive as derive0, STATS as STATS0, skillPower } from './act_stats.mjs'
+// 能力派生、防禦公式、暴擊、天賦球掉落都在這裡；數值在 stats_v2_table.mjs。
+// 僵直條改照第一幕規範 G／IU（dev/docs/stagger/README.md），規則與數值在 stagger.mjs，這裡只轉出、並在 derive 算好實投點數 P、T。
+import { derive as derive0, STATS as STATS0, skillPower, baseStats } from './act_stats.mjs'
 import { V2 } from './stats_v2_table.mjs'
+import { spentPoints } from './stagger.mjs'
 export * from './act_stats.mjs'
 export { V2, applyMobs } from './stats_v2_table.mjs'
+export {
+  G, lin, spentPoints, specX, specR, staggerMul, attackForce, skillForce, poiseNew, poiseGain, poiseFixed,
+  breakSeconds, poiseHit, poiseTick, BAR, NEAR_DIM, barLook, barUi, barReset, barStep,
+} from './stagger.mjs'
 export * from './senba.mjs' // 〈千羽迴信〉（senba.mjs 也從這裡拿 remain，循環引用只在函式裡用到，載入順序無關）
 
 // combat.js 用這個判斷是否接上新數值的掛鉤
@@ -52,23 +58,6 @@ export function hurtRatio(mob, v) {
 // 暴擊率：先算裝備與招式倍率，再封頂 75%
 export const critChance = p => Math.min(V2.crit.cap, p)
 
-// 升級獲得的點數中投力量的比例（不含起始 5 點、不含外觀）。未分配的點數也算在分母，避免留點不配拿全額倍率。
-export function strShare(st, lv) {
-  let spent = 0
-  for (const k in st) spent += up(st, k)
-  const earned = Math.max((lv - 1) * V2.alloc.perLevel, spent)
-  return earned > 0 ? up(st, 'str') / earned : 0
-}
-
-// 配點比例案。主程式或 Astra 定案別的算法時，整個換掉 rules.alloc 就好（參數相同：物種、力量比例、等級）。
-export function allocRatioRule(sp, share, lv) {
-  const A = V2.alloc
-  if (lv <= 1 || !(share > A.ratio)) return A.mul
-  const full = V2.mobs[sp]?.full ?? 1
-  return A.mul + (full - A.mul) * Math.min(1, (share - A.ratio) / (1 - A.ratio))
-}
-export const rules = { alloc: allocRatioRule }
-
 export function derive(st, lv) {
   const d = derive0(st, lv)
   d.dmgMul = 1 + up(st, 'str') * V2.per.str
@@ -85,12 +74,14 @@ export function derive(st, lv) {
   d.luck = luckMul(st.luk)
   d.lukEff = st.luk
   d.deficit.luk = 0 // 幸運不再受智力兩倍限制，面板不標支撐缺口
-  d.poiseMul = 1 + st.str * V2.per.poise
   // 面板「受到的傷害」：對攻勢 8 的怪（實際戰鬥依各怪攻勢）
   d.defMul = remain(V2.preview.offense, st.end, 0)
+  // 僵直倍率用的實投點數：st 是已分配的永久能力（GROW.st，不含外觀、裝備、暫時增益、未使用點數），逐項扣起始值。
+  // 分配或重置能力後 growApply 會重算 derive，下一刀就用新倍率，既有條量不追溯。
+  const { P, T } = spentPoints(st, baseStats())
   d.v2 = {
     str: st.str, int: st.int, acc: st.acc, def: st.end, armorPen: d.armorPen,
-    critDmg: d.critDmg, dodgeAdd: d.dodgeAdd, poiseMul: d.poiseMul, luck: d.luck, share: strShare(st, lv),
+    critDmg: d.critDmg, dodgeAdd: d.dodgeAdd, luck: d.luck, P, T,
   }
   return d
 }
@@ -110,60 +101,6 @@ export function expected(id, S, d, end, gear) {
   return sum
 }
 
-// ---------- 僵直條 ----------
-// 狀態放在野獸的 cb.pz：v 目前累積、max 僵直值、idle 距上次被打秒數、stun 剩餘僵直秒數、half 累積減半剩餘秒數。
-export function poiseNew(sp) {
-  const t = V2.mobs[sp]
-  return t && t.poise > 0 ? { v: 0, max: t.poise, idle: 0, stun: 0, half: 0 } : null
-}
-
-// 普通攻擊的招式僵直力：code 0、1＝輕擊，2＝輕三連第三刀，8＝蓄力重劈（k＝蓄力比例 0～1）
-export function attackForce(code, k = 0) {
-  const F = V2.force
-  if (code === 0 || code === 1) return F.light
-  if (code === 2) return F.light3
-  if (code === 8) return F.heavy + (F.heavyFull - F.heavy) * Math.min(1, Math.max(0, k))
-  return 0
-}
-export const skillForce = id => V2.force[id] || 0
-
-// 一刀的累積量＝招式僵直力×（1＋力量×0.5%）×配點倍率
-export function poiseGain(force, v, sp, lv) {
-  return force > 0 ? force * v.poiseMul * rules.alloc(sp, v.share, lv) : 0
-}
-
-// 命中：中止回落；僵直中不加條；滿條回傳 true（呼叫端讓野獸僵直）
-export function poiseHit(s, gain) {
-  s.idle = 0
-  if (s.stun > 0 || !(gain > 0)) return false
-  s.v += gain * (s.half > 0 ? V2.poise.halfK : 1)
-  if (s.v < s.max) return false
-  s.v = s.max
-  s.stun = V2.poise.stun
-  return true
-}
-
-// 每幀：僵直倒數，結束後歸零並開始減半期；停打滿 idle 秒後每秒回落僵直值的 decay。不建立新物件。
-export function poiseTick(s, dt) {
-  if (s.stun > 0) {
-    s.stun -= dt
-    if (s.stun <= 0) {
-      s.stun = 0
-      s.v = 0
-      s.idle = 0
-      s.half = V2.poise.half
-    }
-    return
-  }
-  if (s.half > 0) s.half = Math.max(0, s.half - dt)
-  const before = s.idle
-  s.idle += dt
-  if (s.v > 0 && s.idle > V2.poise.idle) {
-    const t = s.idle - Math.max(before, V2.poise.idle)
-    s.v = Math.max(0, s.v - s.max * V2.poise.decay * t)
-  }
-}
-
 // ---------- 天賦球 ----------
 // 基礎、稀有各擲一次：機率＝基本掉率×幸運倍率（最多 100%）
 export function rollOrbs(elite, luck, rand = Math.random) {
@@ -177,7 +114,7 @@ export function rollOrbs(elite, luck, rand = Math.random) {
 // ---------- 能力面板文字 ----------
 export const PANEL = {
   eff: {
-    str: '物理攻擊每點 +1%，僵直累積每點 +0.5%',
+    str: '物理攻擊每點 +1%；升級點數投在力量的比例越高，僵直累積越多',
     agi: '攻速、移速；每 10 點完美閃避 +0.01 秒',
     acc: '暴擊率 +0.1%、遠程 +1%、破甲 +0.1%',
     int: '魔法攻擊 +1%、魔力，冷卻 −0.5%（最多 20%）',
@@ -187,7 +124,8 @@ export const PANEL = {
   note: { acc: '每點暴擊率 +0.1%、遠程 +1%、破甲 +0.1%，也能支撐敏捷。' },
   preview: '以防禦 ' + V2.preview.def + ' 的目標（灰狼）估算全中時的平均傷害，含裝備與暴擊，不計臨時增益。',
   rules:
-    '新數值試驗（?stats=v2）。支撐缺口＝能力值的一半減去支撐值，最低 0。百分比加成從第 6 點起算；防禦、僵直、掉落用總點數。' +
+    '新數值試驗（?stats=v2）。支撐缺口＝能力值的一半減去支撐值，最低 0。百分比加成從第 6 點起算；防禦、掉落用總點數。' +
+    '僵直累積只看已分配的升級點數中力量占多少（不含起始值、外觀、裝備與未分配點數）。' +
     '受到的傷害＝B÷(B＋防禦)，B＝50＋攻擊方屬性×2，最少 10%；面板以攻勢 8 估算。' +
     '暴擊率最高 75%（含裝備與招式），暴擊傷害最高 2.5 倍。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。',
 }

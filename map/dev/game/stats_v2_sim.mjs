@@ -5,7 +5,7 @@
 //   按等差、物攻、防禦、暴擊逐刀四捨五入，按剩餘生命分配機率，死亡時間加權。無失手、無受擊、無僵直。
 // 承傷另算：單次承傷照 README「防禦與攻勢」表（各招等權、每招 1,000 個等距亂數、未格擋、無防具）。
 import { derive as derive0, lvDeal, lvHurt } from './act_stats.mjs'
-import { derive as derive2, remain, hurtRatio, rules, poiseGain } from './stats_v2.mjs'
+import { derive as derive2, remain, hurtRatio, staggerMul, G } from './stats_v2.mjs'
 import { V2 } from './stats_v2_table.mjs'
 
 // 現行（combat.js 套完 12-18 全域倍率後）：生命、防禦倍率（傷害 ÷def）、等級、攻擊力、各招倍率
@@ -158,14 +158,14 @@ export function report() {
     rows.push(`| Lv${r.lv} ${NOW[r.sp].name} | ${r.now[0]}／${r.now[1]} | ${t.toFixed(2)}／${dmg.toFixed(2)} | ${fmtPct(dt)}／${fmtPct(dd)}${flag} | ${r.plan[0]}／${r.plan[1]} | ${h0.toFixed(2)} → ${h1.toFixed(2)} |`)
   }
   rows.push('')
-  rows.push('## 三、僵直條：每組輕三連（1＋1＋2）的累積量，與不計回落時幾組打滿')
-  rows.push('| 遭遇 | 配點 | 力量 | 配點倍率 | 每組累積 | 僵直值 | 幾組打滿 |')
+  rows.push('## 三、僵直條（規範 G／IU）：每組輕三連（1＋1＋2）的累積量，與不計回落時幾組打滿')
+  rows.push('| 遭遇 | 配點 | 力量 | 本刀倍率 M | 每組累積 | 條長 C | 幾組打滿 |')
   rows.push('|---|---|---:|---:|---:|---:|---:|')
   for (const [sp, lv] of [['deer', 1], ['boar', 1], ['boar', 2], ['wolf', 2], ['lynx', 3]]) {
     for (const [tag, st] of [['均分', even(lv)], ['全力', { ...even(lv), str: 5 + 10 * (lv - 1), end: 5 }]]) {
       if (lv === 1 && tag === '全力') continue
-      const v = derive2(st, lv).v2, mul = rules.alloc(sp, v.share, lv)
-      const per = poiseGain(1, v, sp, lv) * 2 + poiseGain(2, v, sp, lv), max = V2.mobs[sp].poise
+      const v = derive2(st, lv).v2, mul = staggerMul(sp, v.P, v.T)
+      const per = (1 + 1 + 2) * mul, max = G.species[sp].max
       rows.push(`| Lv${lv} ${NOW[sp].name} | ${tag} | ${st.str} | ${mul.toFixed(3)} | ${per.toFixed(3)} | ${max} | ${Math.ceil(max / per - 1e-9)} |`)
     }
   }
