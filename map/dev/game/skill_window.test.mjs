@@ -12,7 +12,7 @@ function section(from, to) {
   return src.slice(i, j)
 }
 const levels = {cleave:1,dash:2,quake:3,flurry:4,pierce:5,kick:6,judge:7,reap:8,wall:3,heal:4,blade:5,fire:6,warcry:7,blink:8,missile:9}
-// 0.17：〈千羽迴信〉也登記解鎖條件（不限等級，只認專屬天賦球；分頁在 v2Setup 才加，專屬球驗收在 stats_v2_017.test.mjs）
+// 0.17：〈千羽迴信〉也登記解鎖條件（不限等級，只認專屬天賦球；專屬球驗收在 stats_v2_017.test.mjs）
 const unlock = {...levels,thousand_cranes:1}
 const all = {head:'ferry_hat',back:'mail_bag',waist:'tide_lamp'}
 function windowFor(search='', save=()=>true) {
@@ -26,11 +26,11 @@ function windowFor(search='', save=()=>true) {
   const win = {RCMP:{writable:true}}
   return {...run(g,levels,{search},win,save,()=>{}),g,win}
 }
-test('五個分頁，正式版 15 招各出現一次，維持 v0.15 等級',()=>{
+test('四個分頁，劍技登記千羽，依學習狀態顯示，維持 v0.15 等級',()=>{
   const s = windowFor()
   assert.deepEqual(s.SK_UNLOCK,unlock)
-  assert.deepEqual(s.SKW_TABS.map(t=>t[0]),['劍技','弓術','魔法','輔助','道具'])
-  assert.deepEqual(s.SKW_TABS.flatMap(t=>t[1]||[]).sort(),Object.keys(levels).sort())
+  assert.deepEqual(s.SKW_TABS.map(t=>t[0]),['劍技','弓術','魔法','輔助'])
+  assert.deepEqual(s.SKW_TABS.flatMap(t=>t[1]||[]).sort(),Object.keys(unlock).sort())
   assert.deepEqual(s.SKW_TABS[1][1],[])
   for(const [k,lv] of Object.entries(levels))assert.equal(s.skillRequirement(k).lv,lv)
 })
@@ -73,4 +73,32 @@ test('新角 Lv.1 直接學重斬，穿戴無法跳級或免球',()=>{
   s.g.lv=2
   s.g.orb=0
   assert.equal(s.learnSkill('dash'),false)
+})
+
+test('未學會時所有分頁和殘留快捷格都不露出隱藏技能，學會後劍技和原快捷格可用', async () => {
+  const { SENBA_ID: id, SENBA_SKILL } = await import('./senba.mjs')
+  for (const search of ['', '?skw=v2']) {
+    const skw = { hidden:false, querySelector:()=>({}), querySelectorAll:()=>[] }
+    const GROW = { sk:[], lv:10, orb:3, core }
+    const HB = [{ t:'sk', id }]
+    const env = { GROW, HB, skw, location:{search}, window:{}, hbPick:null, growStats:()=>({}),
+      SK:{ [id]:SENBA_SKILL, cleave:{name:'重斬'}, fire:{name:'測試密技',source:'hidden'} },
+      skIc:()=>'', skwDesc:k=>k, hbName:q=>env.SK[q.id].name, hbIcon:()=>'', skwToggle(){} }
+    const ui = Function(...Object.keys(env), [
+      section('const SK_UNLOCK=', 'function trySkill(').split('\n').slice(0,2).join('\n'),
+      section('const SKW2=', 'function refreshLearning('),
+      section('function undiscovered(', 'function hbRender('),
+      section('function skwRender(', "addEventListener('rc:open-skills'"),
+      'let skwTab=0; return {render(i){skwTab=i;skwRender();return skw.innerHTML},slot:()=>hbSlot(HB[0],0),tabs:SKW_TABS}'
+    ].join('\n'))(...Object.values(env))
+    const tabs = () => ui.tabs.map((_,i)=>ui.render(i))
+    assert.match(ui.render(0), /重斬/)
+    assert.doesNotMatch(tabs().join('')+ui.slot(), /千羽|唯一|測試密技|thousand_cranes|專屬天賦球|道具/)
+    assert.match(ui.slot(), /sk empty/)
+    assert.equal(HB[0].id,id)
+    GROW.sk.push(id)
+    assert.match(ui.render(0), /row got.*千羽迴信.*快捷列下排第 1 格/)
+    assert.doesNotMatch(tabs().slice(1).join(''), /千羽迴信/)
+    assert.match(ui.slot(), /data-k="thousand_cranes" title="千羽迴信"/)
+  }
 })
