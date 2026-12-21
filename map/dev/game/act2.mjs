@@ -273,7 +273,11 @@ export function houseToMap([x, y, z]) {
   return [HOUSE.at[0] + wx, HOUSE.at[1] - wz, y]
 }
 export const MILL = { at: [[900, 330], [820, 240]], k: 5.79, c: [0, -0.951, -0.002], rot: (-3 * Math.PI) / 4, hub: [0, 0.49, 0.577], r: 3.62, sink: 0.12,
-  win: { k: 0.73, y: 0.08, z: -0.425, slope: 0.19, d: 0.121 }, blade: { max: 7, clear: 1.0 } }
+  win: { k: 0.73, y: 0.08, z: -0.425, slope: 0.19, d: 0.121 }, blade: { max: 7, clear: 1.0 },
+  // 葉片模型 WB1（原始座標）：葉尖半徑 r、轂背面 z＝back（方軸再往後插進塔）
+  sail: { r: 0.95, back: -0.049, gap: 0.05 } }
+// 葉片模型放在轉軸上的前後位置（轉軸座標：原點＝轂中心點、−0.25＝軸端）：轂背面貼在軸端前 gap
+export const sailZ = k => -0.25 + MILL.sail.gap - MILL.sail.back * k
 // 風車塔座標（公尺；原點＝塔中心的石基底面、+z＝正面）：軸心位置（葉片轉軸在軸端前 0.25 m）
 export const millHub = () => { const M = MILL; return [M.hub[0] * M.k, (M.hub[1] - M.c[1]) * M.k, M.hub[2] * M.k + 0.25] }
 // 背面窗：窗背面貼著往上收窄的背牆（傾斜 tilt），面向 −z；回傳窗中心位置與傾角
