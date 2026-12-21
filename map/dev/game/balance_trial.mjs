@@ -1,4 +1,7 @@
+import { applyMobs } from './stats_v2_table.mjs'
+
 // 試玩只在本頁持有角色副本。數值是套完全域倍率後的實際值。
+// 12-21 ?stats=v2（新數值系統，預定 0.17）也走同一套隔離：單人、不連線、不存檔，正式角色不會多出試驗期間的天賦球。
 const variants = {
   lynxA: { hp: 3300, dmg: 15 },
   lynxB: { hp: 4144, dmg: 22 },
@@ -7,8 +10,8 @@ const variants = {
 export function selection(location) {
   const q = new URLSearchParams(location.search)
   const ids = new Set(q.getAll('bal').flatMap(s => s.split(',').map(t => t.trim())))
-  const a = ids.has('lynxA'), b = ids.has('lynxB'), pot2 = ids.has('pot2')
-  if (!a && !b && !pot2) return null
+  const a = ids.has('lynxA'), b = ids.has('lynxB'), pot2 = ids.has('pot2'), statsV2 = q.get('stats') === 'v2'
+  if (!a && !b && !pot2 && !statsV2) return null
   if (q.get('mp') === '1') return { disabled: '多人模式・已停用試玩數值・正常存檔' }
   if (/[?#&](code|error|error_code|access_token)=/.test(location.href))
     return { disabled: '帳號回跳・已停用試玩數值・正常存檔' }
@@ -16,13 +19,16 @@ export function selection(location) {
   const id = a === b ? null : a ? 'lynxA' : 'lynxB'
   const lynx = variants[id]
   const labels = []
+  if (statsV2) labels.push('新數值系統 v2')
   if (lynx) labels.push('夜鉤猞 ' + id.slice(-1) + ' ' + lynx.hp + ' 血／' + lynx.dmg + ' 攻')
   if (a && b) labels.push('A、B 衝突，維持原值')
   if (pot2) labels.push('補藥×2')
   return {
     pot2,
+    statsV2,
     label: labels.join('・'),
     apply(mobs) {
+      if (statsV2) applyMobs(mobs)
       if (lynx) Object.assign(mobs.lynx, lynx)
     },
   }
@@ -63,5 +69,6 @@ export function startTrial(page) {
   // 早於遊戲、背包及設定初始化。若隔離失敗就讓啟動流程報錯，不能退回寫正式檔。
   Object.defineProperty(page, 'localStorage', { value: snapshot(page), configurable: true })
   Object.defineProperty(page, 'RC_BAL_TRIAL', { value: true })
+  if (plan.statsV2) Object.defineProperty(page, 'RC_STATS_V2', { value: true })
   return plan
 }
