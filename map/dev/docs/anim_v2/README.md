@@ -1,6 +1,6 @@
 # 登界 REALMCLIMB　新動作接入規範
 
-適用 three.js r128、本機創角角色、近景四足。最初基線為 `claude-wx@50fcc95`，第三輪已同步到含 #314 的 `77073b3`。製作人核可前，動作試驗只隨網址 `?anim=v2` 開啟。下列既有數字用來重現第七串，**新技能的平衡數字以主程式核定資料為準**。文末欄位可直接複製到下一張工作單。
+適用 three.js r128、本機創角角色、近景四足。最初基線為 `claude-wx@50fcc95`，第三輪已同步到含 #314 的 `77073b3`。0.16 候選版已整合 `claude-wx@6b28530`。**預設開啟新版，`?anim=v1` 回到舊版**，舊有的 `?anim=v2` 連結仍可使用。第三輪影片與報告使用當時的開關方式。下列既有數字用來重現第七串，**新技能的平衡數字以主程式核定資料為準**。文末欄位可直接複製到下一張工作單。
 
 [第三輪狼群接觸、尖峰與承傷](round3.md) · [梅朵原與方格對照索引](measurements.md) · [製作人重點版](../../out/anim-v2/reel/highlight.mp4)
 
@@ -15,17 +15,17 @@ cd ../realmclimb-07
 python3 -m http.server 4173 --bind 127.0.0.1
 ```
 
-|用途|舊版|試驗版|
+|用途|舊版（v1）|新版（預設）|
 |---|---|---|
-|標題與創角|[開啟](http://127.0.0.1:4173/map/index.html)|[開啟](http://127.0.0.1:4173/map/index.html?anim=v2)|
-|直接進場，中畫質、晴天|[開啟](http://127.0.0.1:4173/map/index.html?go&q=mid&wx=clear)|[開啟](http://127.0.0.1:4173/map/index.html?go&q=mid&wx=clear&anim=v2)|
+|標題與創角|[開啟](http://127.0.0.1:4173/map/index.html?anim=v1)|[開啟](http://127.0.0.1:4173/map/index.html)|
+|直接進場，中畫質、晴天|[開啟](http://127.0.0.1:4173/map/index.html?go&q=mid&wx=clear&anim=v1)|[開啟](http://127.0.0.1:4173/map/index.html?go&q=mid&wx=clear)|
 
 1. 先看待機呼吸，再用 W 起步，Shift 切跑，拖鏡頭回轉，放開方向鍵停步。注意軀幹先後順序、腳底和方向突然反轉時的步幅。
 2. 在安全空地移動時按空白鍵翻滾，落地接左鍵。看肩背是否穿地、起身是否跟得上方向。再到斜坡試一次。
 3. 找同類敵人，用 Tab 鎖定，連點左鍵三次，再按住 G 放開重擊。注意第一刀拔劍、換手和第三刀停頓。脫戰並解除鎖定後等待自動收劍，符合收劍條件後另等 4 秒。
 4. 按住右鍵格擋，再於敵人出手前短按右鍵，最後放開讓角色受擊。比對聲音、鏡頭、頭胸後縮的第一拍。按 V 切第一人稱重試，另測系統「減少動態效果」。技能用 K 確認已學招式與快捷列，依原本綁定實測。
 5. 到野外觀察灰狼包圍時的前掌、野豬衝撞前的低頭、夜鉤猞撲落後的回彈、野鹿轉身後蹬和逃離。實機有 AI 與地形變化。要逐格重現相同戰況請用第七節。
-6. 移除網址的 `anim=v2` 後重整即退回舊版。開發者工具的網路頁面應無任何 `*_v2.mjs` 試驗請求。試驗模組匯入失敗時會顯示警告並沿用原動作。
+6. 將網址的 `anim` 設成 `v1` 後重整即退回舊版，網路頁面應無任何 `*_v2.mjs` 請求。移除該參數後重整，預設會載入七個新版模組。模組匯入失敗時會顯示警告並沿用原動作。
 
 ## 一、開始前把兩條時間軸列在同一張表
 
@@ -77,7 +77,7 @@ python3 -m http.server 4173 --bind 127.0.0.1
 
 ### 狼群特例
 
-只在 `anim=v2` 且本機獨自控制的普通灰狼試驗這套規則。多人跟隨、其他玩家的目標、菁英與別種生物沿原流程。這次授權只涵蓋狼群，接入新技能時不可順手變更數值。
+新版只對本機獨自控制的普通灰狼使用這套規則。多人跟隨、其他玩家的目標、菁英與別種生物沿原流程。這次授權只涵蓋狼群，接入新技能時不可順手變更數值。
 
 1. 在主角 16 m 內計算已進入戰鬥的普通狼。單狼照原規則。兩隻以上共兩個名額，第一隻優先取正面，第二隻優先取側翼。兩次起手最短相隔 205 ms，第二隻須在首狼前搖中加入。成功配對後新一輪最早在首狼起手 1.78 秒後。若第一隻已出手就不臨時補第二隻。
 2. 三狼候攻時以初次接敵方位為中心左右探步 0.32 rad，避免每次收招又朝背後移動。離開戰圈後重建基準。四狼以上保留外圍包抄，用每次等待起點的方位向側翼多走 0.17 或 0.75 rad。每 1.1 秒換邊，從 3.75 m 試探至 2.67 m，受阻時重新選位。兩狼從初始接敵中線向左右 0.30 至 0.66 rad 分開，保留正面格擋的可能。距離超過 9 m 或路徑不通時沿用既有追擊與避障。
@@ -119,7 +119,7 @@ python3 -m http.server 4173 --bind 127.0.0.1
 
 停頓區間原本仍推進 6% 遊戲時間。v2 在近戰命中後暫留上身姿勢，保留原本判定、停頓長度與落地時刻。主角受擊由 `hurtCount` 當格帶動上胸，輕傷 0.19、重傷 0.255、破防 0.27、擋擊 0.12 rad，以每秒 13 的指數係數收回。鏡頭以真實 dt 做 290 ms 回彈，第一人稱縮小，偏好減少動態時保留原位移的 12%。空揮不可假造命中。
 
-`audio.mjs` 的 `prepareMotion` 在試驗進場後才預解碼常用動作聲。新音效先用現有 cue 表，有多個候選就預解碼全部候選，預載不要觸發輪替或冷卻。揮動、離弦、彈體到達、格擋、持續音結束各自跟事件走。取消要停循環音。音效關閉、冷啟動和頁面切回都要試，事件時差與裝置播放時差分開報。
+`audio.mjs` 的 `prepareMotion` 在新版進場後才預解碼常用動作聲。新音效先用現有 cue 表，有多個候選就預解碼全部候選，預載不要觸發輪替或冷卻。揮動、離弦、彈體到達、格擋、持續音結束各自跟事件走。取消要停循環音。音效關閉、冷啟動和頁面切回都要試，事件時差與裝置播放時差分開報。
 
 ## 五、下一批技能的動作表
 
@@ -150,31 +150,34 @@ python3 -m http.server 4173 --bind 127.0.0.1
 |穿模|全身蒙皮對站立面逐格取最深負間隙。平地站走目標 ≤5 mm，翻滾與四足落地超過 20 mm 逐格複查，任何連續三格超過 20 mm 或高於基線都要說明。劍身、弦與背掛另檢查，不得連續兩格可見穿胸或穿臉|
 |轉身與接招|用最短角差除以 dt，弧度轉角度。普通第三人稱轉身 ≤631°/s。武器手臂另用相鄰四元數夾角，開招與接刀峰值以不高於舊版為目標。強制朝向、自轉、翻滾、瞬移另表|
 |停頓與鏡頭|記錄 `CB.hs` 設入值、每格扣除量、第一格反應與震動回正時間。戰鬥秒數不得改變，不可疊加多目標停頓。量固定鏡位的位移峰值及回彈，測減少動態與第一人稱|
-|相容性|30、60、120 Hz 加一次 50 ms 長格。測男女角色、身高兩端、切換外觀、遠近切換、失敗回退、取消、格擋與受擊。任一 NaN、無法退出、殘留掛件、判定不同或關閉試驗後仍載入模組都要退回|
+|相容性|30、60、120 Hz 加一次 50 ms 長格。測男女角色、身高兩端、切換外觀、遠近切換、失敗回退、取消、格擋與受擊。任一 NaN、無法退出、殘留掛件、判定不同或切回 v1 後仍載入新版模組都要退回|
 
 ## 七、固定回放與錄影
 
-在專案根目錄執行。Node 能解析 `playwright` 和 `three@0.128.0`，另備 Chromium、FFmpeg、Python 3、NumPy、Noto Sans CJK。建議把依賴安裝在獨立工具目錄並設定 `NODE_PATH`。測試伺服器只綁回環，不登入，不接多人，所有網路素材來自本機專案。測試程式在本機送出的 HTML 內開出攝影棚，不改遊戲檔。一般實機請直接開 `/map/index.html` 與 `/map/index.html?anim=v2`，兩邊用同一個角色、畫質、時間和輸入。
+在專案根目錄執行。Node 能解析 `playwright` 和 `three@0.128.0`，另備 Chromium、FFmpeg、Python 3、NumPy、Noto Sans CJK。建議把依賴安裝在獨立工具目錄並設定 `NODE_PATH`。測試伺服器只綁回環，不登入，不接多人，所有網路素材來自本機專案。測試程式在本機送出的 HTML 內開出攝影棚，不改遊戲檔。一般實機請直接開 `/map/index.html` 與 `/map/index.html?anim=v1`，兩邊用同一個角色、畫質、時間和輸入。
+
+`run.cjs` 以 `ANIM=default` 測試不傳版本的正式入口，以 `ANIM=v1`、`ANIM=v2` 測明確指定的版本。保留舊指令 `V2=` 與 `V2=1`，分別指定 v1 和 v2。兩者都未指定時走正式入口。預設與 v2 都寫入 `v2/`，v1 寫入 `old/`。若要比較預設與明確指定的 v2，請分別指定輸出目錄。
 
 ```sh
 QA=map/dev/test/anim_v2
 node --test "$QA/motion.test.cjs"
-SMOKE=1 node "$QA/run.cjs"
-SMOKE=1 V2=1 node "$QA/run.cjs"
-SMOKE=1 V2=1 FAIL_IMPORT=1 node "$QA/run.cjs"
+for mode in default v1 v2; do
+  SMOKE=1 ANIM="$mode" node "$QA/run.cjs"
+done
+SMOKE=1 ANIM=default FAIL_IMPORT=1 node "$QA/run.cjs"
 for sex in m f; do
   female=""
   if [ "$sex" = f ]; then female=1; fi
-  FEMALE="$female" SKILLS=1 OUT="/tmp/realmclimb07/skills-$sex" node "$QA/run.cjs"
-  FEMALE="$female" SKILLS=1 V2=1 OUT="/tmp/realmclimb07/skills-$sex" node "$QA/run.cjs"
+  FEMALE="$female" SKILLS=1 ANIM=v1 OUT="/tmp/realmclimb07/skills-$sex" node "$QA/run.cjs"
+  FEMALE="$female" SKILLS=1 ANIM=default OUT="/tmp/realmclimb07/skills-$sex" node "$QA/run.cjs"
 done
 python3 "$QA/compare.py" /tmp/realmclimb07/skills-m /tmp/realmclimb07/skills-f
 ROOT=/tmp/realmclimb07
-for v in "" 1; do
-  V2="$v" TRIALS=1 OUT="$ROOT/pack" node "$QA/run.cjs"
+for v in v1 default; do
+  ANIM="$v" TRIALS=1 OUT="$ROOT/pack" node "$QA/run.cjs"
   for scenes in "pack charge pounce deer" "gait" "combo roll hurt turn"; do
-    SCENES="$scenes" V2="$v" BLADE=1 OUT="$ROOT/grid" MODE=film node "$QA/run.cjs"
-    SCENES="$scenes" V2="$v" BLADE=1 OUT="$ROOT/field" FIELD=1 MODE=direct node "$QA/run.cjs"
+    SCENES="$scenes" ANIM="$v" BLADE=1 OUT="$ROOT/grid" MODE=film node "$QA/run.cjs"
+    SCENES="$scenes" ANIM="$v" BLADE=1 OUT="$ROOT/field" FIELD=1 MODE=direct node "$QA/run.cjs"
   done
 done
 python3 "$QA/compare.py" "$ROOT/pack" "$ROOT/grid" "$ROOT/field"
@@ -207,10 +210,10 @@ python3 "$QA/highlight.py" "$OLD_FIELD" "$NEW_FIELD" highlight.mp4
 
 ```sh
 QA=map/dev/test/anim_v2
-for v in "" 1; do
+for v in v1 default; do
   for scenes in "combo roll hurt turn" "pack charge pounce deer gait"; do
-    SCENES="$scenes" V2="$v" BLADE=1 OUT="$ROOT/allgrid" node "$QA/run.cjs"
-    SCENES="$scenes" V2="$v" BLADE=1 OUT="$ROOT/allfield" FIELD=1 node "$QA/run.cjs"
+    SCENES="$scenes" ANIM="$v" BLADE=1 OUT="$ROOT/allgrid" node "$QA/run.cjs"
+    SCENES="$scenes" ANIM="$v" BLADE=1 OUT="$ROOT/allfield" FIELD=1 node "$QA/run.cjs"
   done
 done
 python3 "$QA/compare.py" "$ROOT/allgrid" "$ROOT/allfield"

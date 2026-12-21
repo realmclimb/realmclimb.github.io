@@ -3,6 +3,10 @@ const { chromium } = require('playwright')
 const fs = require('node:fs')
 const path = require('node:path')
 const http = require('node:http')
+// 正式預設不傳 anim。舊的批次指令仍可用 V2= 與 V2=1 指定兩版。
+const version = process.env.ANIM ?? (process.env.V2 == null ? 'default' : process.env.V2 ? 'v2' : 'v1')
+if (!['default', 'v1', 'v2'].includes(version)) throw Error('ANIM 僅接受 default、v1、v2')
+const modern = version !== 'v1'
 const field = !!process.env.FIELD
 const root = path.resolve(__dirname, '../../../..')
 const three = path.resolve(require.resolve('three'), '../..')
@@ -115,7 +119,7 @@ async function main() {
       'http://127.0.0.1:' +
         server.address().port +
         (field ? '/map/index.html?go&q=mid&wx=clear' : '/map/index.html?go&q=low&look=A') +
-        (process.env.V2 ? '&anim=v2' : ''),
+        (version === 'default' ? '' : '&anim=' + version),
       { timeout: 300000 },
     )
     await page.waitForFunction(() => window.__dbg?.heroActs?.MH_WALK && __dbg.creaturesReady, null, {
@@ -131,15 +135,15 @@ async function main() {
     await page.evaluate(() => __dbg.manual(true))
     if (process.env.FEMALE && !(await page.evaluate(() => __dbg.CCH.api.S.sex === 'f')))
       throw Error('未切換至女性骨架')
-    const want = !!process.env.V2 && !fallback
+    const want = modern && !fallback
     // 只在回測還沒有 contact_v2 模組的第二輪程式時指定 PRE_CONTACT=1。
     const modules = process.env.PRE_CONTACT ? 6 : 7
-    if (motionLoaded !== want || requests.size !== (want ? modules : process.env.V2 ? 1 : 0))
-      throw Error('動作試驗開關與實際請求不符 ' + [...requests].join(', '))
+    if (motionLoaded !== want || requests.size !== (want ? modules : modern ? 1 : 0))
+      throw Error('動作版本與實際請求不符 ' + version + ' ' + [...requests].join(', '))
     if (errors.length) throw errors[0]
     if (process.env.SMOKE)
       return console.log(
-        '進場',
+        '進場', version,
         [...requests],
         await page.evaluate(() => {
           __dbg.frame(3, 1 / 60)
@@ -154,7 +158,7 @@ async function main() {
       },
       [field, !!process.env.BLADE],
     )
-    const dest = path.resolve(process.env.OUT || 'review', process.env.V2 ? 'v2' : 'old')
+    const dest = path.resolve(process.env.OUT || 'review', modern ? 'v2' : 'old')
     fs.mkdirSync(dest, { recursive: true })
     if (process.env.TRACE) {
       const session = await page.context().newCDPSession(page)
@@ -179,7 +183,7 @@ async function main() {
         console.log('追蹤完成', run)
       }
       await session.send('Tracing.end')
-      if (process.env.V2 && !process.env.PRE_CONTACT) {
+      if (modern && !process.env.PRE_CONTACT) {
         console.log(
           '狼群接觸取樣數',
           await page.evaluate(async () => {

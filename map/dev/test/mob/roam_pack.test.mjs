@@ -61,7 +61,7 @@ test('輪攻只排能出招的本機追兵，差 1.5 秒才有優先權，受阻
   const api = runInNewContext(part('let PACK=', 'function mobInit(') +
     part('const moveOptions=', 'function placeTel(') + part('function takePack(', 'function alertDeer(') +
     ';({pick:()=>{packPick();return PACK_NEXT},packReady,takePack,freePack})', {
-    motion: null, // 預設未開啟動作試驗
+    motion: null, // 此案例只驗證 anim=v1 的輪攻
     MOBS: [b, c, other, follower, cool, wall, animal(99, .2), animal(99, 3.1), a],
     P, ang: n => n, chaseClear: m => !m.wall, shortMove: () => null,
     AI: { packGap: .5 }, performance: { now: () => 100 }, Math: { abs: Math.abs,

@@ -464,8 +464,8 @@ coverQueued.then(async()=>{
  // 試玩先隔離本機角色，才執行會讀寫角色與帳號的腳本。一般開頁不載入試玩模組。
  const trial=new URLSearchParams(location.search).has('bal')?(await import('./dev/game/balance_trial.mjs')).startTrial(window):null
  for(const body of scripts)await bootScript(body)
- const motion=new URLSearchParams(location.search).get('anim')==='v2'
-  ?await import('./dev/animation/motion_v2.mjs').then(m=>m.motionV2(THREE)).catch(e=>{console.warn('動作試驗未載入，沿用原版',e);return null})
+ const motion=new URLSearchParams(location.search).get('anim')!=='v1'
+  ?await import('./dev/animation/motion_v2.mjs').then(m=>m.motionV2(THREE)).catch(e=>{console.warn('新版動作未載入，沿用舊版',e);return null})
   :null
  startRealm(trial,motion)
 }).catch(e=>{clearTimeout(bootTimer);bootWarning(e.message);console.error(e)})

@@ -46,9 +46,19 @@ async function setup() {
   return { m, P, c, hero, root, tick, bones }
 }
 
-test('只有明確的 anim=v2 會引入模組，戰鬥接線避開分離和尋路', () => {
+test('新版動作預設載入，只有 anim=v1 回到舊版', () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../../../index.html'), 'utf8')
-  assert.match(html, /get\('anim'\)==='v2'\s*\?await import\('\.\/dev\/animation\/motion_v2.mjs'\)/)
+  const gate = html.match(/const motion=([^\n]+)\s*\?await import\('\.\/dev\/animation\/motion_v2\.mjs'\)/)
+  assert.ok(gate, '找不到入口的動作版本判斷')
+  const { runInNewContext } = require('node:vm')
+  for (const search of ['', '?go&q=mid', '?anim=v2', '?anim=other', '?anim=v1', '?go&anim=v1&wx=clear']) {
+    const enabled = runInNewContext(gate[1], { URLSearchParams, location: { search } })
+    assert.equal(enabled, !search.includes('anim=v1'), search)
+  }
+})
+
+test('戰鬥接線避開分離和尋路', () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../../../index.html'), 'utf8')
   const combat = html.split('// ===== COMBAT BEGIN =====')[1].split('// ===== COMBAT END =====')[0]
   assert.ok(combat.length > 30000)
   assert.doesNotMatch(combat, /motion\.hero|motion_v2/)
