@@ -138,6 +138,25 @@ test('夜晚：每幀套用、還原不會累積（跑 300 幀後還原＝原值
   assert.deepEqual(after.slice(0, 10), orig.slice(0, 10), '還原後顏色、強度、霧、曝光都回到原值')
 })
 
+test('夜晚中途被劇情鎖定：3 秒後太陽方向逐位回到原本的方向、顏色回到原值', () => {
+  const r = rig()
+  const before = r.snap()
+  const dn = make(r)
+  for (let i = 0; i < 30; i++) {
+    dn.restore()
+    dn.tick(22, 1 / 30, false)
+    dn.apply(1 / 30)
+  }
+  assert.ok(r.sunDir.y < 0.79, '夜晚換成月光方向')
+  for (let i = 0; i < 120; i++) {
+    dn.restore()
+    dn.tick(22, 1 / 30, true)
+    dn.apply(1 / 30)
+  }
+  assert.equal(dn.weight, 0)
+  assert.equal(r.snap(), before)
+})
+
 test('解除鎖定時 3 秒內慢慢淡入（不會一格跳到夜晚）', () => {
   const r = rig()
   const dn = make(r)

@@ -3,7 +3,7 @@
 //   每幀在光色模組（look）與天氣之後 apply，下一幀開始先 restore，不會和其他模組每幀寫的值累乘。
 // 天空、燈頭材質、燈火光暈的著色器只在這裡加 uniform（錨點字串保留給 look.mjs），所以沒開晝夜時完全不動。
 // 夜晚以「看得清楚」優先：月光、天光、曝光都有下限（NIGHT），燈火用既有燈頭模型自己的貼圖發光＋原本的光暈，點光源最多 MAX_LIGHTS 盞、不投影。
-import { lookAt, NOON_DIR, NIGHT } from '../game/gametime.mjs'
+import { lookAt, NIGHT } from '../game/gametime.mjs'
 
 export const MAX_LIGHTS = 3
 
@@ -66,7 +66,8 @@ export function patchClouds(T, material) {
 
 export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, horizon, sky, sunDir, waterSun, water, lamps = [], lights = [], emitters = [] }) {
   const L = {}
-  const noon = new T.Vector3(...NOON_DIR)
+  // 跟 index.html 原本的 SUNDIR 同一種算法（逐位相同），鎖定時可以完全還原
+  const noon = new T.Vector3(-0.45, 0.75, 0.35).normalize()
   const dir = new T.Vector3(),
     real = new T.Vector3()
   const lampColor = new T.Color(...NIGHT.lamp)
@@ -109,7 +110,8 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
   // 主光方向：每變化約 0.35° 才更新一次（靜態灌木影子快取 shadow206 只在陰影鏡頭變動時重畫，避免每幀重畫）
   function setDir() {
     dir.set(L.dir[0], L.dir[1], L.dir[2]).lerp(noon, 1 - k).normalize()
-    if (dir.dot(sunDir) < 0.99998) {
+    if (k === 0) dir.copy(noon)
+    if (k === 0 ? !sunDir.equals(noon) : dir.dot(sunDir) < 0.99998) {
       sunDir.copy(dir)
       waterSun?.copy(dir)
     }
