@@ -778,7 +778,21 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(8000,32,16),new THREE.ShaderMa
  fragmentShader:'varying vec3 vP;uniform vec3 sd;uniform float wc,wf;void main(){float h=clamp(vP.y,0.,1.);vec3 c=mix(vec3(.81,.88,.92),vec3(.36,.6,.84),pow(h,.55));float s=max(dot(vP,sd),0.);c+=vec3(1.,.9,.7)*(pow(s,600.)*2.+pow(s,12.)*.18)*(1.-wc);if(vP.y<0.)c=vec3(.81,.88,.92);c=mix(c,mix(vec3(.6,.64,.66),vec3(.42,.46,.5),pow(h,.6))*(1.-.4*max(0.,wc-.85)/.15),min(wc,1.))+vec3(.55,.6,.75)*wf*(.4+.6*h);gl_FragColor=vec4(c,1.);}'}));
 sky.renderOrder=-10;scene.add(sky);
 
-// 低畫質只送出視錐內的地形區塊。共用頂點與原始三角形，不改接縫、高度或碰撞。
+// 遠景每 4×4 格共用一個中心頂點，區塊四周保留每個原始頂點，能與相鄰的任一精度接齊。
+// 高差大的崖塊沿用完整索引，保留稜線。只改送繪索引，碰撞與法線仍用原網格。
+function groundBackdrop(x,y,w,h){
+ const out=[]
+ for(let j=0;j<h;j+=4)for(let i=0;i<w;i+=4){
+  const a=(y+j)*NX+x+i,b=a+4,c=b+4*NX,d=a+4*NX,m=a+2*NX+2
+  function edge(u,v,step,outer){
+   if(!outer){out.push(u,v,m);return}
+   for(let k=0;k<4;k++,u+=step)out.push(u,u+step,m)
+  }
+  edge(a,b,1,j===0);edge(b,c,NX,i+4===w)
+  edge(c,d,-1,j+4===h);edge(d,a,-NX,i===0)
+ }
+ return new Uint32Array(out)
+}
 const groundView={tiles:[],fr:new THREE.Frustum(),vp:new THREE.Matrix4()};
 function prepareGround(g){
  const v=groundView,low=new THREE.BufferGeometry(),step=16;
@@ -794,7 +808,8 @@ function prepareGround(g){
    const a=((y+j)*(NX-1)+x)*6;
    if(j<h)idx.set(g.index.array.subarray(a,a+w*6),j*w*6)
   }
-  v.tiles.push({box:box.clone(),idx,on:false})
+  const far=w%4||h%4||box.max.y-box.min.y>22?idx:groundBackdrop(x,y,w,h)
+  v.tiles.push({box:box.clone(),idx,far,margin:0,on:false,draw:null})
  }
 }
 function updateGround(){
@@ -802,19 +817,25 @@ function updateGround(){
  if(!v.low)return;
  terrain.geometry=v.low;
  v.fr.setFromProjectionMatrix(v.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
- // 遠裁面沿視線深度縮至霧濃度 99.8% 處。俯瞰、無霧保留完整距離。
+ // 霧中的岩壁仍有顏色，不能沿視深整塊裁掉。以離區塊的距離選精度，轉鏡不換索引。
  const depth=Q.depth||(QN==='low'?500:QN==='mid'?580:740);
- if(scene.fog===FOG&&!overSave&&camera.far>depth)v.fr.planes[4].constant=depth-v.fr.planes[4].normal.dot(camera.position);
+ const fogged=scene.fog===FOG&&!overSave&&camera.far>depth
  let dirty=false;
  for(let i=0;i<v.tiles.length;i++){
-  const tile=v.tiles[i],on=v.fr.intersectsBox(tile.box);
-  if(tile.on!==on){tile.on=on;dirty=true}
+  const tile=v.tiles[i],on=v.fr.intersectsBox(tile.box)
+  // 第三人稱轉鏡也會移動相機，進出兩個切換點相隔 24 m，避免在門檻上反覆換級。
+  const distant=on&&fogged&&tile.far!==tile.idx&&tile.box.distanceToPoint(camera.position)>depth+tile.margin
+  if(on)tile.margin=distant?-12:12
+  const draw=!on?null:distant?tile.far:tile.idx
+  if(tile.draw!==draw){tile.on=on;tile.draw=draw;dirty=true}
  }
+ // 植被等仍沿用原本的霧裁面。
+ if(fogged)v.fr.planes[4].constant=depth-v.fr.planes[4].normal.dot(camera.position);
  if(!dirty)return;
  const index=v.low.index;let n=0;
  for(let i=0;i<v.tiles.length;i++){
   const tile=v.tiles[i];if(!tile.on)continue;
-  index.array.set(tile.idx,n);n+=tile.idx.length
+  index.array.set(tile.draw,n);n+=tile.draw.length
  }
  v.low.setDrawRange(0,n);
  if(n){index.updateRange.count=n;index.needsUpdate=true}
