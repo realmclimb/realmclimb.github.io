@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="zh-Hant">
+  <meta charset="utf-8" />
+  <title>登界｜武器演練 Ⅱ審片</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --line: #3b4e54;
+      --brass: #f1c382;
+    }
+    body {
+      margin: 0 auto;
+      width: min(94%, 1300px);
+      background: #0c171c;
+      color: #f2ead7;
+      font:
+        16px/1.6 system-ui,
+        sans-serif;
+    }
+    header,
+    footer,
+    nav,
+    article {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    header {
+      padding: 20px 0 14px;
+      justify-content: space-between;
+    }
+    header b {
+      font: 600 23px serif;
+      letter-spacing: 4px;
+    }
+    small,
+    aside,
+    p {
+      color: #9bb0b6;
+    }
+    main {
+      display: grid;
+      grid-template-columns: 222px 1fr;
+      gap: 22px;
+    }
+    nav {
+      flex-flow: column;
+      align-items: stretch;
+      gap: 4px;
+      max-height: 78vh;
+      overflow: auto;
+      padding-right: 10px;
+      scrollbar-width: thin;
+    }
+    button,
+    select {
+      cursor: pointer;
+      border: 1px solid var(--line);
+      background: #18292d;
+      border-radius: 4px;
+      padding: 6px 13px;
+      color: inherit;
+      font: inherit;
+    }
+    nav button {
+      background: transparent;
+      text-align: left;
+      border-color: transparent;
+    }
+    button:hover,
+    select:hover {
+      border-color: #c19758;
+    }
+    button[aria-pressed='true'] {
+      background: #3b3125;
+      border-color: #93754d;
+      color: #ffe2ac;
+    }
+    h2 {
+      font-size: 13px;
+      letter-spacing: 3px;
+      color: var(--brass);
+      padding-left: 14px;
+      margin: 10px 0 3px;
+    }
+    h2:first-child {
+      margin-top: 0;
+    }
+    video {
+      display: block;
+      width: 100%;
+      aspect-ratio: 1.8;
+      background: #14242a;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    footer {
+      padding: 12px 0;
+      border-bottom: 1px solid var(--line);
+    }
+    input {
+      flex: 1;
+      accent-color: var(--brass);
+    }
+    output {
+      font-variant-numeric: tabular-nums;
+      font-size: 15px;
+    }
+    p {
+      margin: 0.6em 0;
+    }
+    #mark {
+      color: var(--brass);
+      user-select: all;
+    }
+    article {
+      justify-content: space-between;
+      margin-top: 0.7em;
+    }
+    aside {
+      font-size: 14px;
+    }
+  </style>
+  <header>
+    <b>登界　／　武器演練 Ⅱ</b>
+    <div>
+      <button id="bo">弓</button> <button id="st">法杖</button> <button id="tw">雙刀</button>　<button
+        id="body"
+      >
+        改看女角
+      </button>
+    </div>
+    <small>平地演練　·　雙方待審</small>
+  </header>
+  <main>
+    <nav id="list" aria-label="動作"></nav>
+    <section>
+      <video id="film" muted loop playsinline preload="auto" aria-label="正側對照"></video>
+      <footer>
+        <button id="play">播放</button><button id="prev" aria-label="前一格">‹</button>
+        <input aria-label="時間軸" id="progress" type="range" min="0" max="1" step="any" value="0" />
+        <button id="next" aria-label="後一格">›</button><output id="time"></output>
+        <select id="rate" aria-label="播放速度">
+          <option value=".25">四分之一速</option>
+          <option value=".5">半速</option>
+          <option value="1" selected>原速</option>
+        </select>
+      </footer>
+      <article>
+        <span id="mark"></span>
+        <aside>空白鍵播放或暫停　·　← → 逐格　·　↑ ↓ 換動作</aside>
+      </article>
+      <p id="note"></p>
+    </section>
+  </main>
+  <script>
+    const catalog = [
+      [
+        '蜜木獵弓',
+        'bow',
+        [
+          ['idle', '持弓待機', '低持弓，弓身斜向身側，右掌放鬆。'],
+          ['walk', '持弓行走', '弓把隨步伐前後擺，右手反向擺臂。'],
+          ['run', '持弓奔跑', '持弓跑步與一般跑步按 63% 與 37% 混合，抬弓避腿。'],
+          ['take', '背後取箭', '右手繞過耳側，沿箭袋軸線抽出整支箭，箭尖出袋才翻轉。'],
+          ['nock', '搭箭拉弦', '承接取箭段末格，右手滑至箭尾，扣住弦再拉滿。'],
+          ['quick', '快射', '手中已有箭。從待機用 0.18 秒接入短拉，放箭後右手回帶。'],
+          ['charge', '取箭・蓄力・放箭', '從背後取箭到離弦連拍。拉滿保留 1.85 秒，呼吸帶動胸口與弦。'],
+          ['loose', '放箭', '從滿弓開始。鬆指後弦推箭 64 毫秒，再衰減回彈。'],
+          ['stow', '收弓', '弓從舉弓位降到左手斜持，右手卸力。'],
+          ['pierce', '穿甲・重拉', '右手多後拉 6.6 公分，胸廓後仰 14 度，放箭再帶 5 度。'],
+          ['rain', '箭雨・仰射', '上身負責大部分仰角，雙臂補到約 45 度。僅示範起射。'],
+          ['forward', '瞄準前進', '拉滿前行，右膝在擺動段補抬。'],
+          ['reverse', '瞄準後退', '拉滿後退，縮短右腳抬膝區間。'],
+          ['back', '持弓退步', '低持弓退步，弓讓到左側。'],
+          ['scan', '左右索敵', '頭先朝瞄準方向轉，弓與箭同步左右掃視。'],
+          ['take-rear', '背後取箭・背面', '看箭羽、袋口、肩頭與抽箭路徑。'],
+        ],
+      ],
+      [
+        '柳枝杖',
+        'staff',
+        [
+          ['idle', '持杖待機', '右掌握皮柄，河石朝上，左掌放鬆。'],
+          ['walk', '持杖行走', '右手小幅隨步擺動，杖尾避開前腳。'],
+          ['run', '持杖奔跑', '提腕，杖頭朝前傾，左手擺臂平衡。'],
+          ['bolt', '魔力彈', '先縮腕再送杖，動作進行到 52% 時從杖頭釋出藍光。'],
+          ['wave', '震退波', '抬起再壓下杖尾，雙腳附近展開光環。'],
+          ['fire', '火球術', '先上舉聚火，再以杖頭前送。'],
+          ['hit', '持杖受擊', '右手把杖往身外卸，左手張開。'],
+          ['roll', '持杖翻滾', '翻身前右手外移，杖身轉平讓開地面。'],
+          ['back', '背杖行走', '杖斜背在披肩外，兩段皮帶固定，雙手放開。'],
+          ['back-rear', '背杖行走・背面', '看杖尾、背帶和披肩距離。'],
+        ],
+      ],
+      [
+        '獵戶雙刀',
+        'twin',
+        [
+          ['idle', '雙刀待機', '刀尖朝前略抬，左刀由同模型鏡射。'],
+          ['walk', '雙刀行走', '兩腕反向擺動，刀刃分置腿外。'],
+          ['run', '雙刀奔跑', '兩刃外張，縮短後擺時靠近大腿的路徑。'],
+          ['chain', '右斬・左斬・雙刀收尾', '右斬接左斬，退到肋側後抬腕，第三刀一高一低向外分開。'],
+          ['flank', '繞背快攻', '沿半圈弧線切到背後，轉身右刺後左斬。鏡位固定。'],
+          ['hit', '雙刀受擊', '雙腕向外卸力，避免刀鋒掠過胸前。'],
+          ['roll', '雙刀翻滾', '雙肘屈曲，刀刃分向兩外側避地。'],
+          ['back', '腰側收刀行走', '腰後左右各一道皮扣，刀尖向斜下方。'],
+          ['back-rear', '腰側收刀・背面', '看左右兩個刀柄、皮扣和後擺。'],
+        ],
+      ],
+    ]
+    const folders = { bo: 'bow', st: 'staff', tw: 'twin' }
+    let female = false
+    const $ = (id) => document.getElementById(id)
+    const film = $('film'),
+      progress = $('progress')
+    let weapon = 'bo',
+      name = 'idle',
+      buttons = []
+    // 本機靜態伺服器未必支援 Range。讀成單支 Blob 後才能可靠地逐格定位。
+    let ticket = 0,
+      objectUrl = ''
+    async function openClip(path) {
+      const request = ++ticket
+      film.pause()
+      film.dataset.path = ''
+      let source = path
+      if (location.protocol !== 'file:') {
+        try {
+          const response = await fetch(path)
+          if (!response.ok) throw new Error(path)
+          const data = await response.blob()
+          if (request !== ticket) return
+          source = URL.createObjectURL(data)
+        } catch {
+          if (request !== ticket) return
+        }
+      }
+      if (objectUrl) URL.revokeObjectURL(objectUrl)
+      objectUrl = source.startsWith('blob:') ? source : ''
+      film.src = source
+      film.dataset.path = path
+      film.defaultPlaybackRate = film.playbackRate = Number($('rate').value)
+      film.play().catch(() => {})
+    }
+    function list(gear) {
+      weapon = gear
+      for (const g of Object.keys(folders)) $(g).setAttribute('aria-pressed', g === gear)
+      $('list').replaceChildren()
+      buttons = []
+      for (const [title, folder, rows] of catalog) {
+        if (folder !== folders[weapon]) continue
+        const label = document.createElement('h2')
+        label.textContent = title
+        $('list').append(label)
+        for (const [key, text, tip] of rows) {
+          const b = document.createElement('button')
+          b.value = key
+          b.textContent = text
+          b.onclick = () => {
+            name = key
+            for (const row of buttons) row.setAttribute('aria-pressed', row === b)
+            b.scrollIntoView({ block: 'nearest' })
+            openClip(folder + (female ? '-f' : '') + '/' + weapon + '-' + name + '.mp4')
+            $('note').textContent = tip
+          }
+          buttons.push(b)
+          $('list').append(b)
+        }
+      }
+      ;(buttons.find((b) => b.value === name) || buttons[0]).click()
+    }
+    function tick() {
+      const t = film.currentTime,
+        d = film.duration || 0
+      progress.max = d || 1
+      progress.value = t
+      $('time').textContent = t.toFixed(2) + ' / ' + d.toFixed(2)
+      $('mark').textContent =
+        (female ? '女角' : '男角') + '　' + weapon + '-' + name + '　' + t.toFixed(3) + ' 秒'
+      $('play').textContent = film.paused ? '播放' : '暫停'
+      requestAnimationFrame(tick)
+    }
+    function frame(delta) {
+      if (!film.duration) return
+      film.pause()
+      const j = Math.floor(film.currentTime * 30 + 0.0001) + delta
+      film.currentTime = Math.max(0, Math.min(film.duration - 1 / 60, (j + 0.5) / 30))
+    }
+    for (const k of Object.keys(folders)) $(k).onclick = () => list(k)
+    $('body').onclick = () => {
+      female = !female
+      $('body').textContent = female ? '改看男角' : '改看女角'
+      list(weapon)
+    }
+    $('play').onclick = film.onclick = () => (film.paused ? film.play() : film.pause())
+    $('prev').onclick = () => frame(-1)
+    $('next').onclick = () => frame(1)
+    $('rate').onchange = (e) => (film.playbackRate = Number(e.target.value))
+    progress.oninput = () => {
+      film.pause()
+      film.currentTime = Number(progress.value)
+    }
+    film.onerror = () => {
+      $('note').textContent = '找不到影片，請先完整解壓資料夾，保留原本目錄結構。'
+    }
+    window.onkeydown = (e) => {
+      if (
+        e.target.tagName === 'SELECT' ||
+        ![' ', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)
+      )
+        return
+      e.preventDefault()
+      if (e.key === ' ') return $('play').click()
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') return frame(e.key === 'ArrowRight' ? 1 : -1)
+      const idx = buttons.findIndex((b) => b.value === name)
+      buttons[(idx + (e.key === 'ArrowDown' ? 1 : -1) + buttons.length) % buttons.length].click()
+    }
+    list('bo')
+    tick()
+  </script>
+</html>
