@@ -2624,7 +2624,7 @@ function inLane(m,x,y,dir,len,w){const dx=m.X-x,dy=m.Y-y,fx=Math.sin(dir),fy=Mat
 // T35：出招時決定版本，模組尚未載入或載入失敗時整招沿用舊版。
 let contactFX=null,skillFX=null,fxCast=null,fxSeed=0;
 if(!OLD_FX){
- Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>r.json())])
+ Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
  .then(([mod,defs])=>{
   for(const id of ['cleave','quake','judge','reap'])if(!defs[id])throw Error('缺少特效 '+id);
   contactFX=mod.createContact?.(THREE,scene,QN==='low');
@@ -3060,7 +3060,7 @@ function skwRender(){if(skw.hidden)return;
  }).join('')+(SKW2?SKW2_PLAN.filter(p=>p[0]===skwTab).map(([tab,name,t,r,el,lv,req,rare,desc])=>
   `<div class="row plan"><span class="sk2ph">${name[0]}</span><div class="tx"><b>${name}${skw2Tags(t,r,el,rare)}</b><small>${desc}</small>${skillConditions({lv,req,rare},stats)}</div><span class="st lock">提案中</span></div>`).join(''):'')
   :(hbItems().map(id=>{const q={t:'it',id};const I=hbInv();return `<div class="row got${hbPick&&hbPick.id===id?' pick':''}" data-it="${id}">${hbIcon(q)}<div class="tx"><b>${hbName(q)}　×${I?I.count(id):0}</b><small>${chEsc(GROW.core.ITEMS[id].desc||'')}</small></div><span class="st">${SKW2?'僅供檢視':'拖到快捷列'}</span></div>`}).join('')||'<p class="note">背包裡沒有可放入快捷列的回復道具或傳送卷軸。</p>');
- skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}${GROW.orbR?'　稀有 ×'+GROW.orbR:''}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div>${SKW2?'<p class="note sk2demo">示範版僅供檢視。灰色列為提案中的技能，無法學習或調整快捷列。</p>':''}<div class="body">${rows||'<p class="soon">之後開放</p>'}</div><p class="note">${SKW2?'能力條件包含外觀加成。':'每升一級可獲得 1 顆天賦球。技能或道具可拖到快捷列，也可點選後再點格子。'}</p>`;
+ skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div>${SKW2?'<p class="note sk2demo">示範版僅供檢視。灰色列為提案中的技能，無法學習或調整快捷列。</p>':''}<div class="body">${rows||'<p class="soon">之後開放</p>'}</div><p class="note">${SKW2?'能力條件包含外觀加成。':'每升一級可獲得 1 顆天賦球。技能或道具可拖到快捷列，也可點選後再點格子。'}</p>`;
  skw.querySelector('[data-x]').onclick=()=>skwToggle(false);
  skw.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{skwTab=+b.dataset.tab;skwRender()});
  if(SKW2)return;

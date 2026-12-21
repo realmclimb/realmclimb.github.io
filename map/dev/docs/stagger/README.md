@@ -155,3 +155,5 @@ idle  = idle + dt
 - 野鹿維持短戰獵物定位，Lv2 全力追擊至擊殺的平均增時 ≤ 0.5 秒。夜鉤猞使用熟手操作和兩瓶藥，Lv3 均分與全力的目標為每場約 1～2 次，另報至少三次的場數。
 
 接線時檢查 `stats_v2.mjs` 的 strShare、poiseGain、poiseHit、poiseTick，以及 `combat.js` 的 v2Poise、v2Stun、cbMobBody、v2Bar 與千羽迴信中心爆裂入口。既有 share 不含足夠資訊來還原 P 和 T。所有入口共用一次滿條判定與同一個 D，避免固定一秒的舊時鐘留在任一路徑。
+
+> 0.17 追加：岩羊（ibex，野外怪）待平衡，暫時比照野鹿（曲線、條長 C＝8、距離回穩、破綻 1 秒）；stagger.json 與 stagger.mjs 同步加了 ibex 一列。

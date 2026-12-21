@@ -54,6 +54,15 @@ export const G = {
       preserveInterrupt: false,
       curve: [[0, 0.2], [0.5, 0.75], [1, 1.25]],
     },
+    // 0.17 岩羊（野外怪）：待平衡（比照野鹿）——曲線、條長 C＝8、距離回穩都照 deer（製作人 12-21 決定）
+    ibex: {
+      max: 8,
+      quakeForce: 4,
+      earlyDistanceDecay: true,
+      breakSeconds: 1,
+      preserveInterrupt: false,
+      curve: [[0, 0.2], [0.5, 0.75], [1, 1.25]],
+    },
     lynx: {
       max: 60,
       quakeForce: 6,

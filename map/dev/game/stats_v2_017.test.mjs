@@ -248,6 +248,20 @@ test('第 8 項：正式規則由發行版本決定，玩家模組與怪物表�
   assert.ok(HTML.indexOf('function startRealm(trial,motion,rcRules){') > 0)
 })
 
+test('0.17 岩羊：新數值表與僵直條待平衡（比照野鹿），生命維持岩羊自己的設定', () => {
+  assert.deepEqual(T.V2.mobs.ibex, { hp: null, def: 5, offense: 8 })
+  assert.deepEqual([T.V2.mobs.ibex.def, T.V2.mobs.ibex.offense], [T.V2.mobs.deer.def, T.V2.mobs.deer.offense])
+  assert.deepEqual(V.G.species.ibex, V.G.species.deer) // 曲線、條長 C＝8、距離回穩、破綻秒數都照野鹿
+  assert.equal(V.G.species.ibex.max, 8)
+  assert.equal(V.G.species.ibex.earlyDistanceDecay, true)
+  assert.ok(V.poiseNew('ibex'))
+  const mob = new Function(between('const MOBCB={', '\nconst mobDef=') + '\nreturn MOBCB')()
+  const hp = mob.ibex.hp
+  T.applyMobs(mob)
+  assert.deepEqual([mob.ibex.hp, mob.ibex.armor, mob.ibex.offense], [hp, 5, 8])
+  assert.match(readFileSync(new URL('./stats_v2_table.mjs', import.meta.url), 'utf8'), /岩羊[^\n]*待平衡（比照野鹿）/)
+})
+
 test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防禦 25（待平衡），生命 5600 不變', () => {
   const sw = T.V2.mobs.swamp
   assert.deepEqual([sw.offense, sw.def, sw.hp], [8, 25, null])
@@ -257,6 +271,36 @@ test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防
   const i = HTML.indexOf('MOBCB.marsh=Object.assign({},MOBCB.boar,')
   const j = HTML.indexOf('if(rcRules.V2_RELEASE)rcRules.applyMobs(MOBCB,{marsh:rcRules.V2.mobs.swamp})')
   assert.ok(i > 0 && j > i && !HTML.slice(i, j).includes('a2BossLoad'), '建好 MOBCB.marsh 後、首領載入前就套表')
+})
+
+test('0.17 正式預設：沒有參數（或只帶 ?stats=v2）不出現「試玩數值」標籤、不換掉存檔、不停用多人', () => {
+  for (const search of ['', '?stats=v2', '?stats=v2&senba=1']) {
+    for (const hostname of ['realmclimb.pages.dev', 'preview.realmclimb.pages.dev', 'localhost']) {
+      const appended = [], store = { getItem: () => null, setItem() {} }
+      const p = {
+        location: { search, hostname, href: 'https://' + hostname + '/' + search },
+        localStorage: store,
+        document: { createElement: () => ({ style: {} }), body: { append: (el) => appended.push(el) } },
+      }
+      assert.equal(startTrial(p), null, hostname + search)
+      assert.equal(appended.length, 0, '不出現試玩標籤：' + hostname + search)
+      assert.equal(p.localStorage, store, '存檔照常寫正式的 localStorage')
+      assert.equal(p.RC_BAL_TRIAL, undefined)
+    }
+  }
+  // index.html：只有 ?bal、?senba=learn 才載入試玩模組；多人只因試玩、mp=0 或自動化瀏覽器停用
+  assert.ok(HTML.includes("trial=tq.has('bal')||tq.get('senba')==='learn'?(await import('./dev/game/balance_trial.mjs')).startTrial(window):null"))
+  assert.ok(HTML.includes("const localOnly=!!trial||accountQuery.get('mp')==='0'||(navigator.webdriver&&!accountQuery.has('mp'))"))
+})
+
+test('0.17 稀有天賦球關閉：掉率 0、技能窗不顯示數量；舊檔的 orbR 欄位照樣保留', () => {
+  assert.deepEqual(T.V2.orbs.rare, [0, 0])
+  for (const elite of [false, true]) assert.equal(V.rollOrbs(elite, 100, () => 0).rare, 0)
+  assert.ok(!SRC.includes("'　稀有 ×'+GROW.orbR"), '技能窗不顯示稀有球數量')
+  const d = disk({ rc_grow: grow({ orbR: 2 }) })
+  const p = page(d)
+  p.growSave('x')
+  assert.equal(JSON.parse(d.getItem('rc_grow')).orbR, 2)
 })
 
 // ---------------------------------------------------------------- 第 9 項

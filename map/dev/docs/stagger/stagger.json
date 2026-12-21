@@ -50,6 +50,14 @@
       "preserveInterrupt": false,
       "curve": [[0, 0.2], [0.5, 0.75], [1, 1.25]]
     },
+    "ibex": {
+      "max": 8,
+      "quakeForce": 4,
+      "earlyDistanceDecay": true,
+      "breakSeconds": 1,
+      "preserveInterrupt": false,
+      "curve": [[0, 0.2], [0.5, 0.75], [1, 1.25]]
+    },
     "lynx": {
       "max": 60,
       "quakeForce": 6,

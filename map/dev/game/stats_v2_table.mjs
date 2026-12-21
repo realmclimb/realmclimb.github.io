@@ -36,13 +36,16 @@ export const V2 = {
     wolf: { hp: 310, def: 10, offense: 8 },
     deer: { hp: 178, def: 5, offense: 8 },
     lynx: { hp: 3000, def: 30, offense: 8 },
+    // 0.17 岩羊（野外怪）：待平衡（比照野鹿）——防禦 5、攻勢 8 照野鹿；生命維持岩羊自己的設定（hp: null 不改）。僵直條在 stagger.mjs 的 G.species.ibex
+    ibex: { hp: null, def: 5, offense: 8 },
     // 沼背獸（第二幕主線 09 首領，地圖物種代號 marsh）：index.html 建好 MOBCB.marsh 後套這一列。
     // 防禦 25＝同野豬，待平衡；生命沿用地圖的 5600（hp: null 不改）。原定僵直值 90（第二幕不在 G／IU 範圍，目前不建僵直條）
     swamp: { name: '沼背獸', hp: null, def: 25, offense: 8, poise: 90 },
   },
   offense: 8, // 表外怪物的預設攻勢
   // 天賦球掉落（每樣各擲一次，機率×幸運倍率，最多 100%）：[一般怪, 菁英]。升級固定給的球照舊，不重複發
-  orbs: { basic: [0.05, 0.15], rare: [0.01, 0.03] },
+  // 稀有天賦球目前沒有用途：0.17 先關掉掉落（製作人 12-21 決定），rc_grow 的 orbR 欄位保留相容
+  orbs: { basic: [0.05, 0.15], rare: [0, 0] },
   // 能力面板的技能預覽：以這個防禦的目標估算（灰狼）；「受到的傷害」以攻勢 8 估算
   preview: { def: 10, offense: 8 },
   // 〈千羽迴信〉12-21 製作人定案「中間版」。規則在 senba.mjs。
