@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import T from 'three'
+import { lookAt } from '../../game/gametime.mjs'
 import { createDayNight, patchSky, patchHalo, patchClouds, MAX_LIGHTS, CLOCK_ICONS, CLOCK_CSS } from '../../render/daynight.mjs'
 
 const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
