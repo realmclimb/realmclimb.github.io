@@ -184,7 +184,7 @@ function residue(T,group,quad,contact) {
   spikes.material.vertexColors=true
   skin.frustumCulled=false
   group.add(skin,flare,spikes,flames)
-  let source=null,owner=null,age=0,life=0,ice=false,large=false,count=0,drops=0
+  let source=null,owner=null,age=0,life=0,ice=false,large=false,count=0,drops=0,local=false
   function clear(){
     skin.visible=flare.visible=spikes.visible=flames.visible=false
     source=owner=skin.skeleton=null
@@ -217,7 +217,8 @@ function residue(T,group,quad,contact) {
   }
   function place(point){
     const geo=source.geometry,pos=geo.attributes.position
-    const stride=Math.max(1,Math.ceil(pos.count/768))
+    // 本機維持第二版精度。遠端近景減少搜尋點，冰刺仍固定在真實頂點。
+    const stride=Math.max(1,Math.ceil(pos.count/(local?768:192)))
     let nearest=Infinity,index=0
     for(let i=0;i<pos.count;i+=stride){
       const d=world(i,p).distanceToSquared(point)
@@ -241,7 +242,7 @@ function residue(T,group,quad,contact) {
     const radius=u.radius.value=size*(bin+1)/64*(ice?(large?1.16:1.27):1.15)
     count=1
     // 在表面分散選取冰刺的根部，生長時間取決於離中心的距離。
-    const limit=ice?(large?14:10):6
+    const limit=ice?(local?(large?14:10):7):local?6:4
     for(let i=0;i<pos.count && count<limit;i+=stride){
       const d=p.fromBufferAttribute(pos,i).distanceTo(center)/radius
       if(d>.79)continue
@@ -250,11 +251,12 @@ function residue(T,group,quad,contact) {
       if(ok){indices[count]=i;distance[count++]=d}
     }
   }
-  function show(cold,root,point,heavy){
+  function show(cold,root,point,heavy,isLocal){
     clear()
     age=drops=0
     ice=cold
     large=heavy
+    local=isLocal
     owner=root
     location.copy(point)
     flare.visible=true
@@ -328,7 +330,7 @@ function residue(T,group,quad,contact) {
     spikes.dispose()
     flames.dispose()
   }
-  return {show,step,clear,dispose,location,get target(){return owner},get active(){return life>0}}
+  return {show,step,clear,dispose,location,get local(){return local},get target(){return owner},get active(){return life>0}}
 }
 
 export function createEnchantFX(T,scene,contact) {
@@ -470,14 +472,17 @@ export function createEnchantFX(T,scene,contact) {
   }
   function hit(id,root,point,floor,heavy=false){
     const s=slots.get(id)
-    if(!s?.enabled)return
+    if(!s?.enabled || (!s.local && !s.tier))return
     const ice=s.enabled==='ice'
-    contact?.element(point,ice,'hit',low?9:heavy?30:19)
-    if(low && !s.local)return
+    // 先按顯示預算分流。不能十個人都做骨架搜尋，最後只保留三筆。
+    const simple=!s.local && (low || s.tier<2)
+    contact?.element(point,ice,'hit',simple?3:low?9:heavy?30:19)
+    if(simple)return
     // 同一小塊重擊就刷新，不同地方可以並存。先重用過期的槽位。
     let effect=null,first=null
     for(const mark of marks){
       if(mark.target!==root)continue
+      if(mark.local && !s.local)return
       if(!heavy && mark.location.distanceToSquared(point)<.08){effect=mark;break}
       if(first)effect=first
       else first=mark
@@ -490,9 +495,16 @@ export function createEnchantFX(T,scene,contact) {
     if(!effect)effect=marks.find(m=>!m.active)
     if(!effect){
       if(marks.length<3){effect=residue(T,group,quad,contact);marks.push(effect)}
-      else effect=marks[cursor++%marks.length]
+      else {
+        // 遠端封包抵達順序不應讓本機剛命中的效果消失。
+        for(let i=0;i<marks.length;i++){
+          const candidate=marks[cursor++%marks.length]
+          if(s.local || !candidate.local){effect=candidate;break}
+        }
+        if(!effect)return
+      }
     }
-    effect.show(ice,root,point,heavy)
+    effect.show(ice,root,point,heavy,s.local)
   }
   function remove(id){
     slots.get(id)?.dispose()
@@ -507,6 +519,8 @@ export function createEnchantFX(T,scene,contact) {
       s.distance=!s.ready?Infinity:s.local?-1:s.base.distanceTo(camera.position)
       order.push(s)
     }
+    // 開啟期間每幀最多多備一組，避免第一刀同時建立三套材質與實例。
+    if(feed && marks.length<Math.min(order.length,low?1:3))marks.push(residue(T,group,quad,contact))
     if(order.length>1)order.sort(nearer)
     for(let i=0;i<order.length;i++){
       const s=order[i]

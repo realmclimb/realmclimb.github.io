@@ -19,8 +19,8 @@ function pathTo(root,node){
 
 export function battle(T,d){
   const scene=new T.Scene(),renderer=d.renderer,gl=renderer.getContext()
-  const camera=new T.PerspectiveCamera(38,16/9,.05,60)
-  camera.position.set(7.5,8,-11.5)
+  const camera=new T.PerspectiveCamera(46,16/9,.05,60)
+  camera.position.set(6,6,-9.6)
   camera.lookAt(0,.92,0)
   scene.background=new T.Color(0x182635)
   scene.add(new T.HemisphereLight(0xe0efff,0xd9ac74,1))

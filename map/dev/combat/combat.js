@@ -2341,7 +2341,7 @@ function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();st
  const A=CB.atk?CB.atk.A:null,t=CB.atk?CB.atk.t:0;trailPush((!!A&&!CB.atk.fx&&A.fx!=='p'&&t>=(A.fx==='s'?.04:A.hit-.07)&&t<=A.hit+(A.fx==='s'?.14:.1))||(!CB.cast?.fx&&!!CB.trailOn),CB.cast?CB.cast.S.col:A&&(A.heavy||CB.counter>0?0xffd27a:0xdff6ff),gdt);
  enchantDemo?.step(!CCMODE);
  for(const m of MOBS)if(m.cb?.rcP&&!m.hide)recoilPose(m,m.cb)}
- // 遠端骨架在 __mpTick 更新之後才可取樣，兩種玩家共用一個預算和接觸池。
+// 遠端骨架在 __mpTick 更新之後才可取樣，兩種玩家共用一個預算和接觸池。
 function stepEnchantFX(dt,gdt){
  contactFX?.stepEnchant(gdt,camera,CB,P.y,QN==='low',CCMODE);
  contactFX?.step(dt,camera);
@@ -2465,11 +2465,17 @@ const enchantPending=new Map();
 function enchantOwner(avatar){return avatar===CB||avatar===hero?null:avatar}
 function setEnchantFX(avatar,element){
  if(arguments.length===1){element=avatar;avatar=CB}
+ if(avatar!==null&&typeof avatar!=='object')return;
  if(element!==null&&element!=='fire'&&element!=='ice')return;
  const id=enchantOwner(avatar);
  if(contactFX)return contactFX.setEnchant(id,element);
  if(!OLD_FX){if(element)enchantPending.set(id,element);else enchantPending.delete(id)}
 }
+// claude-enchant 由 presence 變化派送。只消費已解析的角色，不再送網路訊息。
+window.addEventListener('rc:enchant-remote',e=>{
+ const r=e.detail?.remote;
+ if(r?.g&&r!==CB&&r!==hero)setEnchantFX(r,e.detail.element);
+});
 function removeEnchantFX(avatar){
  const id=enchantOwner(avatar);
  enchantPending.delete(id);

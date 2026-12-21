@@ -1,5 +1,5 @@
 """在儲存庫根目錄執行 python3 map/dev/test/enchant/verify.py
-相依套件同 smoke.py。加 --crowd 會另外測量十人，將 JSON 印到標準輸出。
+相依套件同 smoke.py。加 --crowd 量測十人待機，--battle 量測十人交戰，將 JSON 印到標準輸出。
 """
 import json
 import re
@@ -80,6 +80,50 @@ def verify(browser):
         if result != expected:
             raise AssertionError((button, result, errors))
         print(button, result, file=sys.stderr)
+    # 實際事件契約與本機共用同一管理器，遠端模型可晚於 presence 才建好。
+    page.evaluate("""()=>{
+        const d=__dbg,H=__mpHost,T=H.THREE
+        const r={peer:'probe',g:new T.Group(),anim:{n:'Idle'},vis:true}
+        d.scene.add(r.g)
+        const send=element=>dispatchEvent(new CustomEvent('rc:enchant-remote',{
+            detail:{remote:r,element,peer:r.peer}
+        }))
+        function check(want){
+            runFrames(26)
+            const got=d.scene.getObjectByName('weaponEnchant').children
+                .filter(o=>o.visible && o.renderOrder===9 && o.material.uniforms?.base)
+                .map(o=>o.material.uniforms.ice.value).sort().join()
+            if(got!==want)throw Error('附魔通道 '+got+' 應為 '+want)
+        }
+        H.setEnchantFX(d.hero,'fire')
+        send('ice')
+        check('0')
+        r.sword=d.CB.sword.clone(true)
+        r.g.add(r.sword)
+        r.g.position.copy(d.hero.position)
+        check('0,1')
+        send('fire')
+        check('0,0')
+        r.anim.n='Death_A'
+        check('0')
+        r.anim.n='Idle'
+        r.sword.userData.pick=1
+        check('0')
+        r.sword.userData.pick=0
+        check('0,0')
+        send(null)
+        check('0')
+        H.setEnchantFX(r,'ice')
+        H.removeEnchantFX(r)
+        H.setEnchantFX(null)
+        check('')
+        d.scene.remove(r.g)
+    }""")
+    print('遠端事件、換劍、死亡及離場通過',file=sys.stderr)
+    if '--battle' in sys.argv or '--battle-cpu' in sys.argv:
+        from measure import measure, cpu_only
+        page.wait_for_function("()=>__dbg.creaturesReady && __dbg.heroActs.MH_A1 && __dbg.MOBS.some(m=>m.sp==='boar')",timeout=300000)
+        print(json.dumps(cpu_only(page) if '--battle-cpu' in sys.argv else measure(page)))
     if '--crowd' in sys.argv:
         report = page.evaluate("""async()=>{
             const {crowd}=await import('./dev/test/enchant/crowd.mjs')

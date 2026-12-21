@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {createRequire} from 'node:module'
-import {createEnchantFX, detailTier, swordSocket, swingWindow} from '../../render/enchant.mjs'
+import {createEnchantFX, detailTier, swordSocket, swingWindow, playerChannel, remoteSwing} from '../../render/enchant.mjs'
 import {createContact} from '../../render/fx.mjs'
 import {previewAllowed} from '../../render/enchant_demo.mjs'
 
@@ -260,4 +260,113 @@ test('焦痕在皮膚、不落地，火舌先滅、焦黑再退，卸載目標�
   root.visible=false
   run(1)
   assert.ok(!coat.visible && !flames.visible)
+})
+
+function actor(scene,x){
+  const g=new T.Group(),sword=new T.Group()
+  scene.add(g)
+  g.position.x=x
+  g.add(sword)
+  sword.add(new T.Mesh(new T.BoxGeometry()))
+  Object.assign(sword.userData,{baseY:.1,tipY:.85})
+  return {g,sword,h:0,vis:true,anim:{n:'MH_A1',rs:1,t:0},cur:{time:.188}}
+}
+const blades=scene=>scene.getObjectByName('weaponEnchant').children
+  .filter(o=>o.visible && o.renderOrder===9 && o.material.uniforms?.base)
+  .map(o=>o.material.uniforms).sort((a,b)=>a.base.value.x-b.base.value.x)
+
+test('載入途中取消、離場重連、切元素和解除都只影響指定角色',async()=>{
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(),fx=createContact(T,scene,false)
+  const me=actor(scene,1),old=actor(scene,2),r=actor(scene,3),gone=actor(scene,4)
+  old.peer=r.peer='same'
+  fx.setEnchant('fire')
+  fx.setEnchant(old,'ice')
+  fx.setEnchant(r,'fire')
+  fx.removeEnchant(old)
+  fx.setEnchant(r,'ice')
+  fx.setEnchant(gone,'fire')
+  fx.setEnchant(gone,null)
+  await new Promise(resolve=>setImmediate(resolve))
+  function run(){
+    for(let i=0;i<30;i++)fx.stepEnchant(dt,cam,me,0,false,false)
+    return blades(scene).map(u=>[u.base.value.x,u.ice.value])
+  }
+  assert.deepEqual(run(),[[1,0],[3,1]])
+  fx.setEnchant(null)
+  assert.deepEqual(run(),[[3,1]])
+  scene.remove(r.g)
+  assert.deepEqual(run(),[])
+  scene.add(r.g)
+  assert.deepEqual(run(),[])
+  fx.dispose()
+})
+
+test('遠端依實際播放時間決定三刀、重擊，重播序號和劍模替換會截斷舊弧',()=>{
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(),fx=playerChannel(T,scene)
+  const r=actor(scene,0)
+  for(const [n,time] of Object.entries({MH_A1:.188,MH_A2:.26,MH_A3:.336,MH_HV:.657})){
+    r.anim.n=n
+    r.cur.time=time
+    assert.equal(remoteSwing(r),n==='MH_HV'?2:1)
+    r.cur.time=time+.3
+    assert.equal(remoteSwing(r),0)
+  }
+  r.cur.time=.657
+  fx.set(r,'ice')
+  const trail=()=>{
+    r.g.position.x+=.1
+    fx.step(dt,cam,null,0,false,false)
+    return scene.getObjectByName('weaponEnchant').children.some(o=>o.visible&&o.renderOrder===8&&!o.isInstancedMesh)
+  }
+  assert.ok(!trail() && trail())
+  r.anim.rs++
+  assert.ok(!trail() && trail())
+  r.sword.clear().add(new T.Mesh(new T.BoxGeometry()))
+  r.sword.userData.tipY=1.3
+  assert.equal(trail(),false)
+  assert.equal(blades(scene)[0].tip.value.y,1.3)
+  fx.dispose()
+})
+
+test('遠端晚到模型、採礦、死亡、不可見、卸下及換回武器不會留原地特效',()=>{
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(),fx=playerChannel(T,scene)
+  const r=actor(scene,0),item=r.sword
+  fx.set(r,'fire')
+  const visible=()=>{
+    fx.step(dt,cam,null,0,false,false)
+    return scene.getObjectByName('weaponEnchant').children.some(o=>o.visible)
+  }
+  for(const [obj,k,value] of [[r,'sword',null],[r,'mining',true],[item.userData,'pick',1],[r,'dead',true],
+      [r.anim,'n','Death_A'],[r,'vis',false],[r.g,'visible',false],[item,'visible',false]]){
+    const prev=obj[k]
+    obj[k]=value
+    assert.equal(visible(),false,k)
+    obj[k]=prev
+    assert.equal(visible(),true,k)
+  }
+  r.g.remove(item)
+  assert.equal(visible(),false)
+  fx.set(r,null)
+  for(let i=0;i<30;i++)visible()
+  assert.equal(fx.active,false)
+  fx.dispose()
+})
+
+test('十人同幀命中，先限骨架取樣，保留本機，低畫質只保留自己的受擊表面',()=>{
+  for(const low of [false,true]){
+    const scene=new T.Scene(),cam=new T.PerspectiveCamera(),fx=playerChannel(T,scene)
+    const actors=Array.from({length:10},(_,i)=>actor(scene,10-i))
+    const marks=actors.map(()=>fur())
+    actors.forEach((r,i)=>fx.set(i?r:null,i%2?'fire':'ice'))
+    const step=()=>fx.step(dt,cam,actors[0],0,low,false)
+    step()
+    assert.equal(blades(scene).length,low?6:10)
+    actors.forEach((r,i)=>fx.hit(i?r:null,{g:marks[i].root,y:5},marks[i].front,true))
+    step()
+    const coats=scene.getObjectByName('weaponEnchant').children.filter(o=>o.isSkinnedMesh&&o.visible)
+    assert.equal(coats.length,low?1:3)
+    assert.ok(coats.some(o=>o.skeleton===marks[0].skin.skeleton))
+    if(!low)for(const i of [8,9])assert.ok(coats.some(o=>o.skeleton===marks[i].skin.skeleton))
+    fx.dispose()
+  }
 })
