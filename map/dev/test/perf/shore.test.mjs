@@ -51,20 +51,16 @@ test('六條河與四片水域沒有反向面或零面積三角形，水面邊�
   }
 })
 
-test('三種潮位來回切換，河心保持潮高，岸帶只向下接地，端點以外不挖空', () => {
+test('三種潮位來回切換，兩岸到河心都保持同一潮高，端點以外不挖空', () => {
   for (const offset of [TIDE.high,TIDE.low,TIDE.mid,TIDE.high]) {
     tide(offset)
-    for (const {m,base,fac,lip} of waters.filter(w => w.base)) {
+    for (const {m,base,fac} of waters.filter(w => w.base)) {
       const { position, bank } = m.geometry.attributes
       assert.equal(position.count, base.length)
       for (let i=0; i<base.length; i+=4) {
         const h = base[i]+offset*fac[i]
-        for (const k of [1,2]) assert.ok(Math.abs(position.getY(i+k)-h)<1e-5)
-        for (const k of [0,3]) {
-          const edge = position.getY(i+k)
-          assert.ok(Math.abs(edge-Math.min(h,lip[i+k]))<1e-5)
-          assert.ok(edge >= base[i]-2.651)
-        }
+        for (let k=0;k<4;k++) assert.ok(Math.abs(position.getY(i+k)-h)<1e-5,
+          '岸邊不能折出水面側壁')
         if (i>0 && i<base.length-4) {
           const center = new T.Vector3().fromBufferAttribute(bank,i+1)
             .lerp(new T.Vector3().fromBufferAttribute(bank,i+2), .5)
@@ -94,4 +90,22 @@ test('塔腳取樣到外圈，河岸的塔基與牆基都伸入河床、接齊�
     if (y===276) assert.ok(width>=8.94 && depth>=8.94)
     else assert.ok(depth>=2.77 && width>=5.5)
   }
+})
+
+test('潮位柱旁的斜坡在原河帶外，高潮時水面水平伸進乾岸', () => {
+  // 艾柏河西岸 Y=222，實測地面 X=626 約 1.37 m，X=628 約 -0.32 m。
+  const ground = x => 1.37 - .85*(x-626)
+  const river = build(T, new T.Scene(), new T.MeshBasicMaterial(),
+    (a,b,t)=>a+(b-a)*t, T.MathUtils.clamp, ground)
+  river.tide(TIDE.high)
+  const {position} = river.waters[0].m.geometry.attributes
+  let count = 0
+  for(let i=0;i<position.count;i+=4){
+    if(Math.abs(550-position.getZ(i)-222)>6)continue
+    const k=position.getX(i)<position.getX(i+3)?i:i+3
+    assert.ok(ground(position.getX(k)+600)>TIDE.high)
+    assert.ok(Math.abs(position.getY(k)-TIDE.high)<1e-5)
+    count++
+  }
+  assert.ok(count>=2)
 })
