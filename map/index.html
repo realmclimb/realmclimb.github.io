@@ -14,7 +14,7 @@
 <script>
 // 同一份發行包供兩站使用。保留檔案所屬目錄，模組內相對 import 和 import.meta.url 才能照舊解析。
 const rcPages=/(^|\.)realmclimb\.pages\.dev$/.test(location.hostname)   /* 正式站與預覽站（preview.realmclimb.pages.dev）都走版本快取路徑 */
-const rcMusicVersions={}
+const rcMusicVersions={"bgm/act2_east_misty_farmland_full.mp3":"780b3764249c6b1a","bgm/act2_ending_full.mp3":"952c7c13750f97f8","bgm/act2_sneak_lamp_tower_full.mp3":"207618758132f686","bgm/act2_storm_boss_full.mp3":"919dbcf36f3265e9","bgm/act2_water_gate_ancient_full.mp3":"8996c5b3a339c590","bgm/battle_fangs_in_the_grass_full.mp3":"5a94d08921816805","bgm/battle_steel_and_wildblood_full.mp3":"8340baa813cf0550","bgm/elite_night_hook_full.mp3":"50c9618abc230cea","bgm/ending_chapter_one_full.mp3":"480eb316da96b07e","bgm/laite_majestic_full.mp3":"3d2932bb8a64ad44","bgm/meadow_grassland_air_full.mp3":"9ac331f17366f248","bgm/salo_open_grassland_full.mp3":"73653aaac6fc40d1","bgm/title_theme_full.mp3":"39d674a532371680","bgm/town_ember_harbor_full.mp3":"d1a5d1af27b32f19"}
 function rcVersioned(path){
  if(!rcPages)return path
  const hash=rcMusicVersions[path]
@@ -2682,8 +2682,11 @@ function growCheck(j,cap){const int=(v,lo)=>Number.isInteger(v)&&v>=lo;
  if(j.kc!==undefined&&!(j.kc&&typeof j.kc==='object'&&!Array.isArray(j.kc)&&Object.values(j.kc).every(v=>int(v,0))))return'擊殺數';
  if(j.lrn!==undefined&&!(j.lrn&&typeof j.lrn.id==='string'&&typeof j.lrn.item==='string'&&typeof j.lrn.r==='string'))return'學習紀錄';
  return''}
-function growLoad(){let j=null;try{j=JSON.parse(localStorage.getItem('rc_grow')||'null')}catch(e){j=undefined}
- GROW.bad='';GROW.xtra={};GROW.lrn=null;if(j===null)return;   // 新角色
+function growLoad(){GROW.bad='';GROW.xtra={};GROW.lrn=null;
+ let j;try{const raw=localStorage.getItem('rc_grow');
+  if(raw===null)return;   // 只有缺鍵才是新角色；已存的 JSON null 仍須檢查格式
+  j=JSON.parse(raw)
+ }catch(e){j=undefined}
  const bad=j===undefined?'無法解析':growCheck(j,GROW.core?.LV_CAP||20);
  if(bad){GROW.bad=bad;console.warn('rc_grow 存檔異常（'+bad+'），保留原始資料、停止覆寫');setTimeout(()=>toast('角色成長存檔異常（'+bad+'），已暫停存檔以保留原始資料。請到選單「回報問題」告訴我們。'),4000)}
  if(!j||typeof j!=='object'||!j.st||typeof j.st!=='object')return;

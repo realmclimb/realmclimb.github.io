@@ -120,8 +120,11 @@ function growCheck(j,cap){const int=(v,lo)=>Number.isInteger(v)&&v>=lo;
  if(j.kc!==undefined&&!(j.kc&&typeof j.kc==='object'&&!Array.isArray(j.kc)&&Object.values(j.kc).every(v=>int(v,0))))return'擊殺數';
  if(j.lrn!==undefined&&!(j.lrn&&typeof j.lrn.id==='string'&&typeof j.lrn.item==='string'&&typeof j.lrn.r==='string'))return'學習紀錄';
  return''}
-function growLoad(){let j=null;try{j=JSON.parse(localStorage.getItem('rc_grow')||'null')}catch(e){j=undefined}
- GROW.bad='';GROW.xtra={};GROW.lrn=null;if(j===null)return;   // 新角色
+function growLoad(){GROW.bad='';GROW.xtra={};GROW.lrn=null;
+ let j;try{const raw=localStorage.getItem('rc_grow');
+  if(raw===null)return;   // 只有缺鍵才是新角色；已存的 JSON null 仍須檢查格式
+  j=JSON.parse(raw)
+ }catch(e){j=undefined}
  const bad=j===undefined?'無法解析':growCheck(j,GROW.core?.LV_CAP||20);
  if(bad){GROW.bad=bad;console.warn('rc_grow 存檔異常（'+bad+'），保留原始資料、停止覆寫');setTimeout(()=>toast('角色成長存檔異常（'+bad+'），已暫停存檔以保留原始資料。請到選單「回報問題」告訴我們。'),4000)}
  if(!j||typeof j!=='object'||!j.st||typeof j.st!=='object')return;
