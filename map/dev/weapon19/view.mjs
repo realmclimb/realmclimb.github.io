@@ -131,7 +131,7 @@ function positionCamera(row, dual, i) {
         : 0.2
       : 0
     : dual
-      ? row[0] === 'back'
+      ? row[0] === 'back' || row[0] === 'backrun'
         ? 0
         : row[0] === 'draw' || row[0] === 'stow'
           ? i

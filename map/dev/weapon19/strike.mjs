@@ -149,6 +149,25 @@ const beats = {
   charge: [['HV', 0.06, 0.672, 0.89]],
   bash: [['BLOCKHIT', 0.31, 0.46, 0.83]],
 }
+// 髖部先煞住，劍尖再多走一段弧。保留原有出手時刻與劍盾曲線。
+const followThrough = {
+  chain: [
+    ...arcs.chain.slice(0, -3),
+    [0.816, -0.047, -0.246, 0.44, 0.018, -0.14, 1.42],
+    [0.867, -0.036, -0.24, 0.432, 0.1, -0.178, 1.17],
+    [0.913, -0.021, -0.191, 0.42, 0.085, -0.105, 0.96],
+    [0.966, -0.033, -0.139, 0.37, -0.258, 0.305, 0.62],
+    [1, ...rest],
+  ],
+  cleave: [
+    ...arcs.cleave.slice(0, -3),
+    [0.627, 0.087, -0.193, 0.371, 0.982, -0.29, 0.65],
+    [0.723, 0.103, -0.209, 0.348, 1.29, -0.34, 0.47],
+    [0.788, 0.09, -0.196, 0.37, 1.265, -0.277, 0.392],
+    [0.918, -0.028, -0.14, 0.373, -0.036, 0.31, 0.36],
+    [1, ...rest],
+  ],
+}
 export function attackTurn(id, u, dual, curve, out) {
   curve(arcs[id], u, out)
   return (dual ? 0.26 : 0.18) * out[3] + (dual ? 0.186 : 0.24)
@@ -186,11 +205,11 @@ export function attackGrip(p, id, u, curve, smooth, out) {
     return
   }
   if (id === 'fire') {
-    p.cast = smooth(0.04, 0.31, u) * (1 - smooth(0.729, 0.972, u))
+    p.cast = smooth(0.04, 0.31, u) * (1 - smooth(0.815, 0.99, u))
     p.throw = smooth(0.433, 0.569, u) * (1 - smooth(0.62, 0.8, u))
     p.left = 1 - p.cast
   }
-  const keys = arcs[id]
+  const keys = (p.dual && followThrough[id]) || arcs[id]
   curve(keys, u, out)
   const [x, y, z, yaw, elev, roll] = out
   const swing = smooth(0.01, 0.19, u) * (1 - smooth(0.78, 0.99, u))

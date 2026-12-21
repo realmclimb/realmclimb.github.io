@@ -1,3 +1,4 @@
+export const SHIELD = 0.4
 // 演練場內以公尺為單位。右掌為劍柄原點，局部 +Z 向劍尖，+Y 朝掌指。
 const clamp = (x) => Math.max(0, Math.min(1, x))
 export const smooth = (a, b, x) => {
@@ -38,7 +39,7 @@ export function createGripRig(T, model) {
   // 護手到柄尾約 0.27 m。雙掌隔 0.131 m，留下指節與柄頭的餘隙。
   const great = mount(gs, 1.7 / 1.9, 0, 0.618, 0, -Math.PI / 2),
     blade = mount(sw, 0.497, 0, -0.58, 0, Math.PI / 2)
-  const shield = mount(sh, 0.75 / 1.9, -0.2, 0, -0.248, 0)
+  const shield = mount(sh, SHIELD / 1.9, -0.2, 0, -0.248, 0)
   const gap = 0.131
   function arm(side, s) {
     const upper = b[side + 'Arm'],

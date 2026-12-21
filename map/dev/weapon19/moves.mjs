@@ -1,5 +1,6 @@
+import { stride } from './stride.mjs'
 import { attacks, attackBody, attackGrip, attackTurn } from './strike.mjs'
-import { createGripRig, smooth } from './rig.mjs'
+import { createGripRig, smooth, SHIELD } from './rig.mjs'
 import { heroContacts } from '../animation/hero_contact.mjs'
 
 // 動作長度只供預覽。循環取完整週期，受擊、翻身等一次性片段前後混回持劍。
@@ -17,6 +18,7 @@ export const moves = [
   ['draw', '拔劍', 'DRAW', 2],
   ['stow', '收劍', 'SHEATHE', 2],
   ['back', '背負行走', 'WALK', 3.1, 3],
+  ['backrun', '背負跑步', 'RUN', 2.7, 4],
   ...attacks,
 ]
 // 時刻、右手相對肩心的位置、劍尖方向、掌心向前的程度。拔劍先側抽，再繞過右肩。
@@ -88,6 +90,14 @@ export function createPlayer(T, model) {
     a.time = Math.min(0.999999, Math.max(0, f)) * a.getClip().duration
     a.setEffectiveWeight(wt)
   }
+  const legs = stride(T, model, curve, smooth, settle)
+  const changed = [
+    bones.Hips,
+    bones.Spine,
+    ...['Left', 'Right'].flatMap((side) => ['UpLeg', 'Leg', 'Foot', 'ToeBase'].map((n) => bones[side + n])),
+  ].filter(Boolean)
+  const sampled = changed.map((o) => o.quaternion.clone())
+  let standing = false
   let prev = ''
   function play(row, dual, t, dt = 1 / 60) {
     const [id, , clip, duration, cycles] = row,
@@ -97,6 +107,8 @@ export function createPlayer(T, model) {
       contact.reset()
       prev = id
     }
+    const plant = dual && (id === 'chain' || id === 'cleave')
+    for (let i = 0; i < changed.length; i++) changed[i].quaternion.copy(sampled[i])
     for (const a of arms) a.bone.quaternion.copy(a.original)
     for (const a of all) if (a.isRunning()) a.setEffectiveWeight(0)
     const phase = cycles ? (u * cycles) % 1 : u,
@@ -104,7 +116,7 @@ export function createPlayer(T, model) {
     const sway = Math.sin(h),
       pulse = Math.cos(h * 2 - 0.4)
     const stow = id === 'stow',
-      back = id === 'back',
+      back = id === 'back' || id === 'backrun',
       draw = id === 'draw' || stow,
       rolls = id === 'roll',
       down = id === 'down',
@@ -114,6 +126,16 @@ export function createPlayer(T, model) {
     const arrival = draw ? (stow ? 1 - u : u) : back ? 0 : 1
     const k = smooth(0, 0.14, u) * (down ? 1 : 1 - smooth(0.78, 1, u))
     let flight = 0
+    if (plant && !standing) {
+      root.position.setScalar(0)
+      sample('IDLE', 0)
+      mix.update(0)
+      const soles = [Infinity, Infinity]
+      settle(0, soles)
+      legs.lock(soles)
+      standing = true
+      actions.IDLE.setEffectiveWeight(0)
+    }
     if (strike) {
       attackBody(id, u, sample, smooth)
     } else if (cycles) {
@@ -144,6 +166,8 @@ export function createPlayer(T, model) {
     mix.update(0)
     for (const a of arms) a.original.copy(a.bone.quaternion)
     root.position.setScalar(0)
+    for (let i = 0; i < changed.length; i++) sampled[i].copy(changed[i].quaternion)
+    if (plant) legs.apply(id, u)
     if (strike && id !== 'bash') {
       // 攻擊片段的前臂原本隨單手刀扭轉，解肘前回到一致的骨軸，避免跨過反向時翻轉。
       const follow = smooth(0.01, 0.11, u) * (1 - smooth(0.86, 0.99, u))
@@ -195,8 +219,8 @@ export function createPlayer(T, model) {
       )
     }
     X.tick(dt)
-    contact.update(dt, 'MH_' + clip, true, false)
-    if (!cycles || id === 'idle') settle(down ? smooth(0.68, 0.76, u) : 0)
+    if (!plant) contact.update(dt, 'MH_' + clip, true, false)
+    if (!cycles || id === 'idle') settle(plant ? 1 : down ? smooth(0.68, 0.76, u) : 0)
     root.position.y += 0.55 * flight
     p.outward = 0
     p.cast = 0
@@ -306,6 +330,13 @@ export function createPlayer(T, model) {
       hand.fromArray(buf)
       axis.fromArray(buf, 3)
       p.front = buf[6]
+      if (dual) {
+        // 背架上抬並向外斜，拔收沿用同一端點。
+        const pack = 1 - smooth(0.26, 0.46, arrival)
+        hand.y += 0.064 * pack
+        hand.z -= 0.063 * pack
+        axis.lerp(v.set(0.805, -0.566, -0.205), pack)
+      }
       if (dual && model.sex === 'f')
         hand.z += 0.042 * smooth(0.46, 0.566, arrival) * (1 - smooth(0.63, 0.72, arrival))
       hand.x -= 0.115 * smooth(0.31, 0.46, arrival) * (1 - smooth(0.52, 0.72, arrival))
@@ -341,6 +372,27 @@ export function createPlayer(T, model) {
       axis.x += 0.85 * dash - 0.265 * smooth(0.51, 0.62, u) * (1 - smooth(0.74, 0.85, u))
       shield.z += 0.18 * smooth(0.33, 0.5, u) * (1 - smooth(0.66, 0.8, u))
       shield.y += 0.06 * dash
+      if (dual) {
+        // 倒立前轉劍向後，起身時先移開護手，再把刀刃繞回前方。
+        const fold = smooth(0.113, 0.296, u) * (1 - smooth(0.709, 0.897, u))
+        const arc = Math.sin(Math.PI * fold)
+        hand.lerp(v.set(-0.512, 0.069, 0.273), fold)
+        hand.x -= 0.108 * arc
+        axis.lerp(v.set(-0.042, 0.227, -1), fold)
+        axis.x -= 0.88 * arc
+        axis.y += 1.01 * arc
+        p.edge += 0.93 * fold
+        p.front = 0.33
+        p.twist += 1.41 * fold
+        const arcOut = smooth(0.69, 0.744, u) * (1 - smooth(0.774, 0.814, u))
+        const inside = smooth(0.284, 0.39, u) * (1 - smooth(0.512, 0.634, u))
+        hand.x += 0.067 * inside
+        axis.x += 0.067 * inside
+        axis.y += 0.21 * inside
+        hand.x -= 0.082 * arcOut
+        p.edge -= 0.32 * arcOut
+        p.edge += 0.19 * fold
+      }
       if (!dual) {
         p.edge += 0.62 * dash
         hand.lerp(v.set(-0.295, -0.218, 0.21), 1 - dash)
@@ -375,9 +427,36 @@ export function createPlayer(T, model) {
       hand.y = Math.max(hand.y, 0.17 - sy)
       axis.normalize()
       axis.y = Math.max(axis.y, (0.045 - sy - hand.y) / (dual ? 1.39 : 0.755))
-      shield.y = Math.max(shield.y, 0.429 - sy)
+      shield.y = Math.max(shield.y, SHIELD / 2 + 0.046 - sy)
+    }
+    if (dual && id === 'chain') {
+      const drive = smooth(0.77, 0.814, u) * (1 - smooth(0.919, 0.963, u))
+      hand.z += 0.104 * drive
+      hand.y -= 0.034 * drive
+      axis.x += 0.52 * drive
+    }
+    if (dual && id === 'cleave') hand.z += 0.038 * smooth(0.158, 0.266, u) * (1 - smooth(0.35, 0.424, u))
+    if (plant) axis.z += 0.182 * smooth(0.76, 0.955, axis.y)
+    if (dual && id === 'fire') {
+      const rest = smooth(0.135, 0.358, u) * (1 - smooth(0.703, 0.922, u))
+      hand.lerp(v.set(-0.464, -0.182, 0.291), rest)
+      axis.lerp(v.set(0.48, -0.585, 0.76), rest)
+      p.twist -= 1.1 * rest
     }
     rig.update(p)
+    // 單手放低劍尖。按掌心實際高度回算俯角，修正握位受臂長約束產生的高度差。
+    if (dual && id === 'fire' && u > 0.36 && u < 0.72) {
+      const press = smooth(0.36, 0.41, u) * (1 - smooth(0.665, 0.72, u))
+      for (let pass = 0; pass < 3; pass++) {
+        const rise = (0.007 - rig.grip.y) / 1.404
+        const a = axis.normalize()
+        const lift = Math.max(-0.99, Math.min(0.99, a.y + (rise - a.y) * press))
+        a.y = 0
+        a.setLength(Math.sqrt(1 - lift * lift))
+        a.y = lift
+        rig.update(p)
+      }
+    }
     return rig.metrics
   }
   return { rig, play, p }
@@ -396,9 +475,10 @@ function groundSupport(T, { hero, root }) {
     const bone = bones[skinIndex.array[start]]
     if (!/Head|Leg|Foot|Toe|Spine|Hips/.test(bone.name)) continue
     const p = new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix)
-    points.push({ p, start })
+    const sole = /Foot|Toe/.test(bone.name) ? (bone.name.includes('Left') ? 0 : 1) : -1
+    points.push({ p, start, sole })
   }
-  return (fall) => {
+  return (fall, soles) => {
     hero.updateMatrixWorld(true)
     world.multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse)
     for (let i = 0; i < bones.length; i++)
@@ -414,8 +494,11 @@ function groundSupport(T, { hero, root }) {
         y += w * (e[1] * p.x + e[5] * p.y + e[9] * p.z + e[13])
       }
       low = Math.min(y, low)
+      const sole = points[i].sole
+      if (soles && sole >= 0) soles[sole] = Math.min(soles[sole], y)
     }
     // 倒下時留出肩頭和前臂蒙皮的厚度。
+    if (soles) return
     const clearance = 0.002 + fall * 0.0015
     root.position.y += (clearance - low) * (low < clearance ? 1 : fall)
   }
