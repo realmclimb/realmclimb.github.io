@@ -281,5 +281,6 @@ test('黎明晨霧：霧變濃，每幀套用、還原不累積（300 幀後還�
   }
   assert.ok(r.fog.density > 0.005 * 1.8, '晨霧 ' + r.fog.density)
   dn.restore()
-  assert.equal(r.snap(), before)
+  // 太陽方向是持續狀態（不每幀還原），其餘逐位回到原值
+  assert.deepEqual(JSON.parse(r.snap()).slice(0, 10), JSON.parse(before).slice(0, 10))
 })
