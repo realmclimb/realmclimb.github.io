@@ -5523,6 +5523,14 @@ let hbTier=null,hbLv=0,hbN=0
 // 12-20 製作人：快捷列看得到冷卻。技能和道具都是黑色扇形＋剩餘秒數；冷卻結束時金框亮一下。
 // 治療藥水、獸肉等共用一組冷卻（背包 potLeft），速效藥水自己一組（qLeft）；新一輪冷卻開始時記下總長算扇形比例。
 let hbPotT=0,hbPotPrev=0,hbQT=0,hbQPrev=0,hbTopN=0,hbTopV=''
+// resize 事件在本幀繪製之前執行。即使遊戲迴圈沒跑，也要讓已開的角色頁立即讓位。
+function hbMeasureTop(){
+ const r=skBar.getBoundingClientRect()
+ if(!r.height)return
+ const v=Math.round(innerHeight-r.top)+'px'
+ if(v!==hbTopV){hbTopV=v;document.documentElement.style.setProperty('--skbar-top',v)}
+}
+addEventListener('resize',hbMeasureTop)
 function hbMask(slot,left,tot){
  if(slot.cd===left)return
  const was=slot.cd>0;slot.cd=left
@@ -5545,7 +5553,7 @@ function stepSkBar(){
   }
  }
  // 快捷列變成兩排：量出頂端離畫面底部多高，撿東西的訊息、互動提示照這個高度往上讓
- if(++hbTopN%20===0){const r=skBar.getBoundingClientRect();if(r.height>0){const v=Math.round(innerHeight-r.top)+'px';if(v!==hbTopV){hbTopV=v;document.documentElement.style.setProperty('--skbar-top',v)}}}
+ if(++hbTopN%20===0)hbMeasureTop()
  skBar.classList.toggle('on',!window.RC_DEV||inCombat())
  if(hbTier){const v=TIER_TX[tierOf('cleave')];if(hbTier.textContent!==v)hbTier.textContent=v}
  for(let i=0;i<skEls.length;i++){
