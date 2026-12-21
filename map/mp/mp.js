@@ -370,6 +370,11 @@ function idSync(force) { if (!room) return; const n = myName(), k = myLook(); ro
 /* 12-17 製作人：隊伍介面要秀隊友等級 → 等級放進 presence，升級時立即送一次 */
 function myLv() { try { return window.__grow?.get().lv || 1 } catch (e) { return 1 } }
 addEventListener('rc:grow', e => { if (room && e.detail?.why === 'level') room.presence({ lv: myLv() }); });
+/* 0.17 附魔開關：presence.enchant＝'fire'｜'ice'｜null（combat.js 狀態一變就發 rc:enchant；另外每 1.5 秒補送，換房、重連後也會帶上，沒變 room.js 會略過） */
+const myEnchant = () => { const v = window.__rcEnchant; return v === 'fire' || v === 'ice' ? v : null; };
+const enchantSync = () => room?.presence({ enchant: myEnchant() });
+addEventListener('rc:enchant', enchantSync);
+setInterval(enchantSync, 1500);
 setInterval(() => { if (room) idSync(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過 */
 function hudUpd() {
   if (OFF) return;
@@ -613,6 +618,7 @@ function onPeers(list) {
     // 款式獨立於創角碼，換劍時不重建角色。未知款式也不擴充材質快取。
     const style = swordStyle(pr.style);
     if (style !== r.style) { r.style = style; styleSword(r); }
+    enchantPeer(r, pr.enchant);
     // 披肩：角色重建（換外觀）後 root 會換新，apply 會自己判斷要不要重掛；重複呼叫無害。
     r.cloak = typeof pr.cloak === 'string' ? pr.cloak : '';
     r.lv = Number.isInteger(pr.lv) && pr.lv > 0 && pr.lv < 1000 ? pr.lv : null;
@@ -637,8 +643,20 @@ function addRemote(peer) {
 }
 function removeRemote(r) {
   r.gen++;
+  enchantPeer(r, null);
   if (r.lab) { const i = H.LB.indexOf(r.lab); if (i >= 0) H.LB.splice(i, 1); r.lab.d.remove(); r.lab = null; }
   H.scene.remove(r.g); disposeCC(r);
+}
+/* 遠端玩家的附魔：名牌下方一行字（火焰附魔／冰霜附魔），並發 rc:enchant-remote 給特效端接武器光效。
+   欄位用完整名稱 enchantEl、enchantTag（12-21 踩雷：r.tt 撞名）。名牌文字被改名重寫時這裡會補掛回去。 */
+function enchantPeer(r, v) {
+  const el = v === 'fire' || v === 'ice' ? v : null;
+  if (el !== (r.enchantEl ?? null)) { r.enchantEl = el; dispatchEvent(new CustomEvent('rc:enchant-remote', { detail: { peer: r.peer, element: el, remote: r } })); }
+  let t = r.enchantTag;
+  if (!el) { t?.remove(); return; }
+  if (!t) { t = r.enchantTag = document.createElement('i'); t.className = 'mpEnch'; }
+  if (t.dataset.el !== el) { t.dataset.el = el; t.textContent = el === 'fire' ? '火焰附魔' : '冰霜附魔'; }
+  if (r.lab && t.parentNode !== r.lab.d) r.lab.d.append(t);
 }
 function ingest(r, s) {
   const X = +s[0], Y = +s[1], h = +s[2], f = +s[3]; if (!Number.isFinite(X) || !Number.isFinite(Y) || !Number.isFinite(h) || !Number.isFinite(f)) return;
