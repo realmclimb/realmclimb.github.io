@@ -35,3 +35,13 @@ test('四個時段都有中文名稱；外框沿用血魔球的金屬環漸層�
   assert.ok(SKY_CLOCK_CSS.replace(/\s+/g, '').includes(ring.replace(/\s+/g, '')))
   assert.match(SKY_CLOCK_CSS, /#rcClock\{position:fixed;top:40px;right:14px/)
 })
+
+test('右上時鐘與遊戲時鐘每一分鐘都顯示相同（含整分）', async () => {
+  const { clockText: game } = await import('../../game/gametime.mjs')
+  const { clockText: sky } = await import('../../game/sky_clock.mjs')
+  for (const e of [0, 1e-7, 0.5 / 60]) {
+    const bad = Array.from({ length: 1440 }, (_, i) => i / 60 + e).filter((h) => game(h) !== sky(h))
+    assert.equal(bad.length, 0, `偏移 ${e}：${bad.slice(0, 3).map((h) => game(h) + '≠' + sky(h)).join(', ')}`)
+  }
+  assert.equal(sky(17 + 50 / 60), '17:50')
+})
