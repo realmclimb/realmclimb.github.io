@@ -4,7 +4,7 @@
   python3 map/dev/test/perf/daynight_live.py off 輸出目錄 原版.html  沒帶參數的頁面 vs 原版頁面（同地點同鏡頭），印出像素差
   python3 map/dev/test/perf/daynight_live.py video 輸出目錄        加速跑完一輪的影格（再用 ffmpeg 合成）
   python3 map/dev/test/perf/daynight_live.py perf               同一地點：關閉／白天／夜晚各量一次每幀耗時（含繪製）
-  python3 map/dev/test/perf/daynight_live.py perf_ab            同一頁交錯量：白天／夜晚 × 點光源開／關
+  python3 map/dev/test/perf/daynight_live.py perf_ab            關閉頁 → 開啟頁（白天／夜晚交錯）→ 關閉頁，各輪中位數
 主控台出現新的錯誤（pageerror 或 console.error，扣掉本機缺檔的 404）就失敗。"""
 import json
 import os
@@ -198,27 +198,27 @@ def perf(browser, port):
 
 
 def perf_ab(browser, port):
-    """同一頁交錯量（減少機器負載起伏的影響）：白天／夜晚 × 點光源開／關，每輪 30 幀、共 5 輪，取中位數。"""
+    """減少機器負載起伏的影響：關閉頁 → 開啟頁（白天、夜晚交錯 3 輪）→ 再一次關閉頁；每輪 30 幀取中位數。
+    點光源數量固定（開啟時一直是 3 盞），不在量測中切換，避免整批著色器重編。"""
     from statistics import median
-    page, errors = open_page(browser, port, '&daynight=1&gt=12')
-    page.evaluate(SITE, ['high', *TOWN, 0.16, 7.5, 12])
-    settle(page)
-    page.evaluate("""()=>{window.PL=d.scene.children.filter(o=>o.isPointLight)
-      // 兩種燈光數量的著色器都先編好，量的時候不含編譯
-      for(const v of [false,true]){for(const l of PL)l.visible=v;d.frame(1,1/30);d.renderer.getContext().finish()}}""")
+    MEASURE = """h=>{if(h!=null)__gameTime.fix(h)
+      const gl=d.renderer.getContext(),a=[]
+      for(let i=0;i<3;i++){d.frame(1,1/30);gl.finish()}
+      for(let i=0;i<30;i++){const t=performance.now();d.frame(1,1/30);gl.finish();a.push(performance.now()-t)}
+      a.sort((x,y)=>x-y);return a[15]}"""
     res = {}
-    for _ in range(5):
-        for hour in (12, 0):
-            for lights in (True, False):
-                ms = page.evaluate("""([h,v])=>{__gameTime.fix(h);for(const l of PL)l.visible=v
-                  const gl=d.renderer.getContext(),a=[]
-                  for(let i=0;i<3;i++){d.frame(1,1/30);gl.finish()}
-                  for(let i=0;i<30;i++){const t=performance.now();d.frame(1,1/30);gl.finish();a.push(performance.now()-t)}
-                  a.sort((x,y)=>x-y);return a[15]}""", [hour, lights])
-                res.setdefault(('白天' if hour == 12 else '夜晚', '點光源開' if lights else '點光源關'), []).append(ms)
+    for tag, query in (('關閉', ''), ('開啟', '&daynight=1&gt=12'), ('關閉', '')):
+        page, errors = open_page(browser, port, query)
+        page.set_default_timeout(300000)
+        page.evaluate(SITE, ['high', *TOWN, 0.16, 7.5, 12 if query else None])
+        settle(page)
+        for _ in range(3 if query else 2):
+            for hour in ((12, 0) if query else (None,)):
+                key = tag if hour is None else ('白天' if hour == 12 else '夜晚')
+                res.setdefault(key, []).append(page.evaluate(MEASURE, hour))
+        page.close()
     for k, v in res.items():
-        print(k, '每幀中位數毫秒（5 輪）', [round(x, 1) for x in v], '→', round(median(v), 1), flush=True)
-    page.close()
+        print(k, '每幀中位數毫秒（各輪）', [round(x, 1) for x in v], '→', round(median(v), 1), flush=True)
     return errors
 
 
