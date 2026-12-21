@@ -8317,7 +8317,13 @@ function qPlay(e){const id=e.id;
 const LYNX_HOME=SPAWN.find(s=>s[0]==='lynx');
 let LYNXFREE=false;
 function lynxDone(){if(!QST)return false;const v=QST.view();return v.completed.includes('04')||v.quest==='04'&&v.step>=5}
+// 12-21 0.16：一般稱號——《點燈人》＝第一幕完成（主線 04 完成）、《夜鉤猞獵人》＝擊倒任務夜鉤猞。讀檔時也補發，之前就達成的玩家同樣拿得到。
+// 只查目前角色正式持有的紀錄（__titles.has），已有就不重發；稱號系統還沒載好時先跳過，載好後由稱號那邊再呼叫一次。
+function titleSync(){const T=window.__titles;if(!T||!QST||globalThis.RCMP?.writable===false)return;const v=QST.view();
+ try{if(lynxDone()&&!T.has('lynx'))T.grant('lynx');if(v.completed.includes('04')&&!T.has('lamp1'))T.grant('lamp1')}catch(e){console.log('title sync',e.message)}}
+window.__titleSync=titleSync;
 function lynxSync(){
+ titleSync();
  /* #257 Codex／Astra：擊倒任務夜鉤猞（主線 04 進到第 5 步）當下就解除 QLYNX，不必等第一幕結尾；同一進度重整前後行為一致 */
  if(QLYNX&&lynxDone())QLYNX=false;
  const free=!QLYNX&&lynxDone();
@@ -8638,6 +8644,7 @@ async function titlesInit(){
    if(!titles.grant(id))return false;
    toast('獲得稱號《'+M.TITLES[id].name+'》，到角色面板的「稱號」選用');return true
   }}
+  window.__titleSync?.()   /* 12-21 0.16：稱號系統載好後，補發第一幕與夜鉤猞的一般稱號 */
  }catch(e){console.warn('稱號系統載入失敗',e)}
 }
 function questStart(){if(qStarted)return;qStarted=true;invInit();questInit();titlesInit()}   /* 背包先記下角色 id（同步），任務初始化的 await 之後才補 id */
