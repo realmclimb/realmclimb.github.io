@@ -5532,11 +5532,11 @@ const enchBlade=o=>!o?.magic&&!o?.kind&&!!CB.cast&&SK_KEYS.includes(CB.cast.id)&
   '再按一次關閉；和'+(el==='fire'?'冰霜':'火焰')+'附魔只能開一種。　每秒魔力 '+n+'（魔力上限 '+Math.round(E0.pct*100)+'%），不夠就自動解除'}}
 {const base=skwRender;skwRender=function(){base();if(skw.hidden)return;for(const el of ['fire','ice']){const r=skw.querySelector('.row[data-k="'+ENCH[el].id+'"]');if(!r)continue;
  const on=EN.on===el;r.classList.toggle('ench-on',on);r.dataset.ench=el;const b=r.querySelector('.tx b');if(on&&b&&!b.querySelector('.enchTag'))b.insertAdjacentHTML('beforeend','<em class="enchTag">開啟中</em>')}}}
-{const st=document.createElement('style');st.textContent=
- '#skBar .sk.ench-on{box-shadow:0 0 0 2px #ffb45a,0 0 12px 2px #ff7a3a99!important;border-color:#ffc27a!important;animation:rcEnchOn 1.6s ease-in-out infinite}'+
- '#skBar .sk.ench-on[data-ench=ice]{box-shadow:0 0 0 2px #9fe3ff,0 0 12px 2px #5cc8ff99!important;border-color:#bfefff!important}'+
- '#skBar .sk.ench-on::after{content:"開";position:absolute;right:2px;bottom:12px;z-index:3;font:800 10px/1 system-ui;padding:1px 3px;border-radius:4px;background:#ff8a3acc;color:#fff;text-shadow:0 0 2px #000}'+
- '#skBar .sk.ench-on[data-ench=ice]::after{background:#4cb8f0cc}#skBar .hbTop .sk.ench-on::after{bottom:1px}'+
+{const st=document.createElement('style');const B=x=>x.split(',').map(s=>s+','+s.replace('#skBar','body[data-ui] #skBar')).join(',');st.textContent=   // 版面主題（hud2.css）用 body[data-ui] 加 !important 蓋框線，這裡兩種都寫
+ B('#skBar .sk.ench-on')+'{box-shadow:inset 0 0 0 2px #ffb45a,0 0 12px 2px #ff7a3aaa!important;border-color:#ffc27a!important;animation:rcEnchOn 1.6s ease-in-out infinite}'+
+ B('#skBar .sk.ench-on[data-ench=ice]')+'{box-shadow:inset 0 0 0 2px #9fe3ff,0 0 12px 2px #5cc8ffaa!important;border-color:#bfefff!important}'+
+ '#skBar .sk.ench-on::after{content:"開";position:absolute;right:2px;top:2px;z-index:3;font:800 10px/1 system-ui;padding:2px 3px;border-radius:4px;background:#e0702ee6;color:#fff;text-shadow:0 0 2px #000}'+
+ '#skBar .sk.ench-on[data-ench=ice]::after{background:#2f8fc8e6}#skBar .hbTop .sk.ench-on::after{font-size:9px;padding:1px 2px}'+
  '@keyframes rcEnchOn{50%{filter:brightness(1.18)}}@media (prefers-reduced-motion:reduce){#skBar .sk.ench-on{animation:none}}'+
  '#skWin .row.ench-on{border-color:#ffb45a;box-shadow:inset 0 0 0 1px #ffb45a55}#skWin .row.ench-on[data-ench=ice]{border-color:#9fe3ff;box-shadow:inset 0 0 0 1px #9fe3ff55}'+
  '#skWin .enchTag{margin-left:8px;padding:0 7px;border-radius:999px;font:600 11.5px/18px var(--pm-sans,system-ui);font-style:normal;color:#fff;background:#d9692ecc;vertical-align:2px}#skWin .row[data-ench=ice] .enchTag{background:#2f8fc8cc}'+
