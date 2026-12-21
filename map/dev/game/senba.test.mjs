@@ -295,7 +295,51 @@ test('掛鉤：環繞中受傷 ×0.8 與攻勢公式相乘；沒有 ?stats=v2 �
     'else if(S.senba&&SV2)v2SenbaCast(c,pose);',
     'if(SV2)v2Setup();',
     'const tierOf=id=>SK[id]?.noTier?1:CB.skTier[id]||1;',
-    'if(SK[k]?.orbItem)return v2Learn(k);',
     "if(window.RC_SENBA_LEARN===true&&window.RC_BAL_TRIAL===true&&skLocked(id))",
   ]) assert.ok(combat.includes(s), s)
+})
+
+// 技能窗學習路徑（行為測試，不比對原文）：learnSkill 遇專屬球技能只走 v2Learn。
+// 專用球可學、普通球不可抵、試穿與唯讀擋下、存檔失敗回退。逐步中斷的交易驗收在 stats_v2_017.test.mjs
+test('學習路徑：專用天賦球可學；只有普通天賦球不可抵；試穿、唯讀分頁擋下；存檔失敗回退', () => {
+  const fnSrc = (name) => {
+    const i = combat.indexOf('function ' + name + '(')
+    let d = 0
+    for (let j = combat.indexOf('{', i); ; j++) {
+      if (combat[j] === '{') d++
+      else if (combat[j] === '}' && --d === 0) return combat.slice(i, j + 1)
+    }
+  }
+  const make = ({ orb = 0, special = 0, fitting = false, writable = true, saveOk = true } = {}) => {
+    const inv = { [S.SENBA_ORB]: special }
+    const ctx = {
+      GROW: { sk: [], lv: 1, orb, core: {}, bad: '' },
+      SK: { [S.SENBA_ID]: S.SENBA_SKILL, cleave: { name: '重斬' } },
+      SK_UNLOCK: { cleave: 1, [S.SENBA_ID]: 1 },
+      SKW2: false, toast: () => {}, growSave: () => saveOk,
+      window: { RCMP: { writable }, __inv: { INV: {
+        cosmeticDemo: fitting,
+        count: (id) => inv[id] || 0,
+        trade: ({ remove }) => { for (const [id, n] of remove) inv[id] -= n; return { ok: true } },
+      } } },
+    }
+    const f = runInNewContext(
+      'const skLocked=id=>!GROW.sk.includes(id);const skLvOk=id=>(GROW.lv||1)>=(SK_UNLOCK[id]||1);\n' +
+      fnSrc('skillReadOnly') + fnSrc('learnSkill') + block + '\nSV2=__mod;\nlearnSkill', { ...ctx, __mod: V })
+    return { learn: () => f(S.SENBA_ID), ctx, inv }
+  }
+  let r = make({ special: 1 })
+  assert.equal(r.learn(), true)
+  assert.deepEqual([r.ctx.GROW.sk, r.inv[S.SENBA_ORB]], [[S.SENBA_ID], 0])
+  r = make({ orb: 3 })
+  assert.equal(r.learn(), false)
+  assert.deepEqual([r.ctx.GROW.sk, r.ctx.GROW.orb], [[], 3]) // 普通球沒被拿去抵
+  for (const o of [{ fitting: true }, { writable: false }]) {
+    r = make({ special: 1, ...o })
+    assert.equal(r.learn(), false, JSON.stringify(o))
+    assert.deepEqual([r.ctx.GROW.sk, r.inv[S.SENBA_ORB]], [[], 1])
+  }
+  r = make({ special: 1, saveOk: false })
+  assert.equal(r.learn(), false)
+  assert.deepEqual([r.ctx.GROW.sk, r.ctx.GROW.lrn, r.inv[S.SENBA_ORB]], [[], null, 1])
 })

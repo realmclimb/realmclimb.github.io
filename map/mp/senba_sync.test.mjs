@@ -15,11 +15,17 @@ const hooks = [
   block('const DEMO_EXP_K=', '\n'),
   block('function growCalc(', 'function growFx('),
   block('function growExp(', '\n'),
+  block('const v2Def=', '// ---- 僵直條畫面'),
+  block('function hitMob(', 'function impact('),
+  block('function skillHit(', '// 技能列（畫面下方）'),
+  block('function mobStagger(', '\n'),
+  block('function cbMob(', 'function mobHits('),
+  block('function cbMobBody(', '\n'),
   block('function v2Orbs(', '// ---- 〈千羽迴信〉'),
   block('function growKill(', '\n//'),
   block('function mobDie(', '\n'),
   block('// ---- 〈千羽迴信〉', '// 給任務系統、介面用'),
-  'v2Setup(); ({mobDie, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
+  'v2Setup(); ({hitMob, skillHit, cbMobBody, stagger:mobStagger, mobDie, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
 ].join('\n')
 const nop = () => {}
 function pair(t, specs, versions = [true, true]) {
@@ -33,10 +39,10 @@ function pair(t, specs, versions = [true, true]) {
       X,
       Y: 0,
       head: 0,
-      cb: { lv: 3, hp, max: hp, st: 'roam', death: ['a', 'b'], moves: {}, mcd: {}, vx: 0, vy: 0 },
+      cb: { lv: 3, hp, max: hp, st: 'roam', death: ['a', 'b'], moves: {}, mcd: {}, capW: 0, immune: 0, vx: 0, vy: 0 },
     }))
     const P = { X: 0, Y: 0 },
-      CB = { shake: 0 },
+      CB = { shake: 0, stats: { hits: 0 }, mode: true },
       win = {}
     const inv = createInventory({ store: null })
     const rewards = { exp: [], kills: 0, rolls: 0, loot: 0 }
@@ -51,6 +57,10 @@ function pair(t, specs, versions = [true, true]) {
     }
     const log = []
     const ctx = {
+      enchVisual: () => 0, // #334 附魔刀擊特效分類；這裡沒開附魔
+      Math: Object.assign(Object.create(Math), { random: () => .99 }),
+      AI: { big: .25 }, GEAR: { crit: 0, heavy: 1, dmg: 1 }, FEEL: {}, wearBonus: {},
+      impact: nop, flash: nop, skillFX: null, gait3: () => false, shy: () => false, mobFlash: nop, bodyFix: nop, CAPS: {},
       window: win,
       CustomEvent,
       P,
@@ -96,11 +106,9 @@ function pair(t, specs, versions = [true, true]) {
       ringFx: nop,
       gridH: nop,
       E: nop,
-      v2Poise: nop,
-      v2Push: nop, // 0.17：爆裂中心的僵直走第一幕規範 G／IU 的 v2Push（stagger.test.mjs 另測），這裡只驗生命入帳
     }
     const game = runInNewContext(hooks, ctx)
-    const p = { id, MOBS, log, rewards, inv, GROW, online: true, presence: { g: 'm1', s: [0, 0] } }
+    const p = { id, MOBS, log, P, CB, win, game, rewards, inv, GROW, online: true, presence: { g: 'm1', s: [0, 0] } }
     const room = {
       peerId: id,
       connected: () => p.online,
@@ -113,7 +121,15 @@ function pair(t, specs, versions = [true, true]) {
       peers: () => clients.filter((o) => o !== p && o.online).map((o) => ({ peer: o.id, presence: structuredClone(o.presence) })),
       presence: (patch) => Object.assign(p.presence, structuredClone(patch)),
     }
-    const world = { ...game, MOBS, CB, P, statsV2, freePack: nop, adopt: nop, hideTel: nop, mobAnim: nop }
+    p.build = (points, total = points) => {
+      GROW.st = { ...V.baseStats(), str: 5 + points, end: 5 + total - points }
+      ctx.D = V.derive(GROW.st, 3)
+    }
+    p.build(0)
+    p.skill = (kind = 'quake') => game.skillHit(MOBS[0], 10, { kind, strong: 1 })
+    p.light = (code = 0) => game.hitMob(MOBS[0], { code, A: {}, k: 1, dmg: 10 }, 1, 0)
+    const world = { ...game, MOBS, CB, P, statsV2, hitPoint: ctx.hitPoint, burst: nop, dmgNum: ctx.dmgNum,
+      strikeNumber: (m, d) => log.push(d), freePack: nop, adopt: nop, hideTel: nop, mobAnim: nop }
     window.document = {
       hidden: false,
       addEventListener(event, cb) {
@@ -303,7 +319,7 @@ for (const versions of [
     const { a, b, tick, hp } = pair(t, [[192]], versions)
     for (const p of [a, b]) {
       assert.equal(p.sync.host, p.id)
-      assert.equal(p.presence.mv, p.sync.crane ? 8 : 7) // 0.17：岩羊 v7，新數值再 +1
+      assert.equal(p.presence.mv, p.sync.crane ? 9 : 7) // 岩羊 v7，新數值含逐擊與條快照 v9
       p.MOBS[0].cb.hp -= 11
       p.MOBS[0].net.hit(11, 1, 0, 0, 0, 0, true)
       p.sync.crane && p.shoot(0)
@@ -472,4 +488,184 @@ test('主控最後一擊還沒等到網路更新就切到背景，接手者先�
   ])
   earned(a, 2)
   earned(b, 0)
+})
+
+const close = (v, expected) => assert.ok(Math.abs(v - expected) < 1e-9, v + ' ≠ ' + expected)
+test('v9 同步普攻及技能按出手者實投入帳，失包重送，破條後下一刀才必暴', (t) => {
+  const { a, b, tick, hp } = pair(t, [[192]])
+  a.build(10)
+  b.build(20)
+  a.skill()
+  b.skill()
+  close(a.MOBS[0].cb.pz.v, 3.876)
+  assert.equal(b.MOBS[0].cb.pz, null)
+  tick()
+  const first = structuredClone(b.presence.d72)
+  b.presence.d72 = []
+  tick(3)
+  for (const p of [a, b]) close(p.MOBS[0].cb.pz.v, 3.876 + 6.02)
+  b.presence.d72 = first
+  tick()
+  // 第一刀 12，第二刀 18，兩刀在同一封包，出手者尚未收到破條快照。
+  b.light()
+  b.light()
+  tick(4)
+  assert.deepEqual(hp(), [[142], [142]])
+  for (const p of [a, b]) {
+    const { net, cb } = p.MOBS[0]
+    assert.equal(net.book.get('b'), 40)
+    close(cb.pz.stun, .35 + (9.896 + 1.505 - 10) / 10)
+    close(cb.stagD, cb.pz.stun)
+    assert.equal(cb.pz.v, 10)
+    assert.deepEqual(p.log.slice(-2), [12, 18])
+  }
+  assert.equal(b.MOBS[0].net.outgoing, null)
+})
+
+test('v9 交棒承接破綻，舊主重連只讀當代，過期快照與舊命中不得跨代', (t) => {
+  const { a, b, tick, hp } = pair(t, [[192]])
+  a.build(20)
+  a.skill()
+  a.skill()
+  tick(3)
+  const old = structuredClone(a.presence)
+  const m = b.MOBS[0]
+  assert.ok(m.cb.pz.stun > 0)
+  a.link(false)
+  tick(2)
+  assert.equal(b.sync.host, 'b')
+  b.light()
+  assert.equal(m.cb.hp, 157)
+  b.game.cbMobBody(m, m.cb.pz.stun)
+  assert.equal(m.cb.pz.half, 8)
+  a.link(true)
+  tick(5)
+  assert.equal(a.sync.host, 'b')
+  assert.equal(a.MOBS[0].cb.pz.stun, 0)
+  a.light()
+  tick(4)
+  for (const p of [a, b]) close(p.MOBS[0].cb.pz.v, 1.505 / 2)
+  assert.deepEqual(hp(), [[145], [145]])
+  m.net.respawn()
+  Object.assign(m.cb, { hp: 192, st: 'roam' })
+  tick(3)
+  a.presence.d72 = old.d72
+  tick(2)
+  for (const p of [a, b]) {
+    assert.equal(p.MOBS[0].net.gen, 2)
+    assert.equal(p.MOBS[0].cb.pz, null)
+  }
+  a.light()
+  tick(4)
+  assert.deepEqual(hp(), [[180], [180]])
+})
+
+test('v9 千羽中心按比例一次，波及只重置，恢復減半，交棒及重播均不追加', (t) => {
+  const { a, b, tick } = pair(t, [[700], [700, 5], [700, 5.01]])
+  for (const m of a.MOBS) m.cb.pz = { ...V.poiseNew(m.sp), idle: 2 }
+  b.build(20)
+  for (let i = 0; i < 4; i++) b.shoot(i)
+  tick(4)
+  for (const p of [a,b]) {
+    assert.deepEqual(p.MOBS.map(m => m.cb.pz.v), [4, 0, 0])
+    assert.deepEqual(p.MOBS.map(m => m.cb.pz.idle), [0, 0, 2])
+  }
+  a.MOBS[0].cb.pz.half = 2
+  for (let i = 4; i < 8; i++) b.shoot(i)
+  tick(4)
+  const old = structuredClone(b.presence.sc72)
+  a.link(false)
+  tick(3)
+  a.link(true)
+  tick(4)
+  b.presence.sc72 = old
+  tick(3)
+  for (const p of [a,b]) close(p.MOBS[0].cb.pz.v, 6)
+  b.MOBS[0].cb.pz.half = 0
+  for (let i = 8; i < 12; i++) b.shoot(i)
+  tick(3)
+  for (const p of [a,b]) close(p.MOBS[0].cb.pz.stun, .35)
+})
+
+test('v9 同步時用實際交戰者距離，單人開面板不消耗破綻或恢復', (t) => {
+  const { a, b, tick } = pair(t, [[192]])
+  const m = a.MOBS[0], c = m.cb
+  a.P.X = 11
+  Object.assign(c, { st:'stag', agg:true, t:0, stagD:1, pz:{ ...V.poiseNew('boar'), v:8 } })
+  a.game.cbMobBody(m, 1)
+  assert.equal(m.net.focus.id, 'b')
+  close(c.pz.v, 8)
+  b.link(false)
+  tick(2)
+  a.skill()
+  a.skill()
+  a.skill()
+  const saved = { ...c.pz }
+  assert.ok(saved.stun > 0)
+  a.win.RC_MODAL = true
+  a.game.cbMobBody(m, 1)
+  assert.deepEqual(c.pz, saved)
+  assert.equal(c.t, 0)
+  a.win.RC_MODAL = false
+  a.game.cbMobBody(m, c.pz.stun)
+  a.win.RC_MODAL = true
+  a.game.cbMobBody(m, 1)
+  assert.equal(c.pz.half, 8)
+})
+
+test('v9 跟隨端未確認即斷線，再補刀、重連、重送、擊殺只結算一次', (t) => {
+  const { a, b, tick, hp } = pair(t, [[36]])
+  b.build(20)
+  b.light()
+  b.link(false)
+  b.light()
+  b.link(true)
+  tick(6)
+  assert.deepEqual(hp(), [[12], [12]])
+  for (const p of [a,b]) close(p.MOBS[0].cb.pz.v, 3.01)
+  b.light()
+  tick()
+  const packet = structuredClone(b.presence.d72)
+  tick(5)
+  b.presence.d72 = packet
+  tick(6)
+  assert.deepEqual(hp(), [[0], [0]])
+  for (const p of [a,b]) {
+    assert.equal(p.MOBS[0].cb.pz, null)
+    earned(p, p === b ? 1 : 0)
+  }
+})
+
+test('v9 同代舊快照不得覆蓋已到期破綻，30 Hz 一秒當格解除', (t) => {
+  const { a, b, tick } = pair(t, [[192]])
+  const m = a.MOBS[0], c = m.cb
+  Object.assign(c, { agg:true, st:'stag', t:0, stagD:1, pz:{ ...V.poiseNew('boar'), v:10, D:1, stun:1 } })
+  tick()
+  const stale = structuredClone(a.presence)
+  for (let i = 0; i < 30; i++) a.game.cbMobBody(m, 1/30)
+  assert.equal(c.st, 'chase')
+  tick()
+  Object.assign(a.presence, stale)
+  b.sync.tick(.11)
+  assert.equal(b.MOBS[0].cb.pz.stun, 0)
+  assert.equal(b.MOBS[0].cb.pz.half, 8)
+})
+
+test('v9 跟隨端已預播 90 ms 才接手，動作與必暴仍在同一格結束', (t) => {
+  const { a,b,tick } = pair(t, [[192]])
+  a.build(20)
+  a.skill()
+  a.skill()
+  tick(3)
+  const m=b.MOBS[0], c=m.cb
+  m.g = { visible: false }
+  m.net.view(m,.09)
+  a.link(false)
+  tick(2)
+  close(c.stagD-c.t,c.pz.stun)
+  b.game.cbMobBody(m,c.pz.stun-.01)
+  assert.equal(c.st,'stag')
+  b.game.cbMobBody(m,.01)
+  assert.equal(c.st,'chase')
+  assert.equal(c.pz.stun,0)
 })

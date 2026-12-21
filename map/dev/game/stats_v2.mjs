@@ -8,7 +8,7 @@ export * from './act_stats.mjs'
 export { V2, applyMobs } from './stats_v2_table.mjs'
 export {
   G, lin, spentPoints, specX, specR, staggerMul, attackForce, skillForce, poiseNew, poiseGain, poiseFixed,
-  breakSeconds, poiseHit, poiseTick, BAR, NEAR_DIM, barLook, barUi, barReset, barStep,
+  breakSeconds, poiseHit, poiseImpact, poiseTick, BAR, NEAR_DIM, barLook, barUi, barReset, barStep,
 } from './stagger.mjs'
 export * from './senba.mjs' // 〈千羽迴信〉（senba.mjs 也從這裡拿 remain，循環引用只在函式裡用到，載入順序無關）
 
