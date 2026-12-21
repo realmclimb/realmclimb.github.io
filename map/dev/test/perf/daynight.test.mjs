@@ -19,7 +19,7 @@ test('0.17 預設開啟：沒參數＝開啟晝夜，只有 ?daynight=0 關閉�
   assert.equal(on('?daynight=0'), false)
   assert.equal(html.match(/import\('\.\/dev\/render\/daynight\.mjs'\)/g).length, 1)
   assert.ok(html.includes("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs'),import('./dev/render/daynight.mjs'),import('./dev/game/sky_clock.mjs')])"), '模組（含遊戲時鐘）只在開啟時載入')
-  assert.ok(html.includes('if(DAYNIGHT)for(let i=0;i<3;i++){const l=new THREE.PointLight('), '點光源只在開啟時建立')
+  assert.ok(html.includes('if(DAYNIGHT)for(let i=0;i<2;i++){const l=new THREE.PointLight('), '點光源只在開啟時建立')
   assert.ok(html.includes('if(DAYNIGHT)got.A35.traverse('), '燈頭只在開啟時登記')
   assert.ok(html.includes("if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()]") && combat.includes("if(DAYNIGHT)RC_DATE="), 'Date 標頭只在開啟時記')
   // 每幀的掛鉤：沒開時 DAYN／DAYNT 一直是 null，可選鏈直接跳過
@@ -150,7 +150,7 @@ test('夜晚：每幀套用、還原不會累積（跑 300 幀後還原＝原值
   assert.ok(r.sun.color.b > r.sun.color.r, '月光偏藍')
   assert.ok(r.lamp.emissive.r > 0.5, '燈頭發光')
   assert.equal(r.lamp.emissiveMap, r.lamp.map, '燈頭用模型自己的貼圖發光（不另做發光圖）')
-  assert.ok(r.lights.some((l) => l.intensity > 0), '最近的燈放點光源')
+  assert.ok(r.scene.getObjectByName('街燈與營火地光').visible)
   assert.ok(r.water.value >= 0.6)
   assert.ok(r.sunDir.y > 0.3, '主光換成月光，仍在天上')
   dn.restore()
@@ -194,14 +194,40 @@ test('解除鎖定時 3 秒內慢慢淡入（不會一格跳到夜晚）', () =>
   assert.ok(Math.abs(w[89] - 1) < 1e-9 && w[85] < 1)
 })
 
-test('點光源上限：場景裡的燈再多，也只亮清單裡的幾盞（不新增、不投影）', () => {
+test('夜間所有街燈同時亮，移動不換燈，營火晚載入也合為一批', () => {
   const r = rig()
   const many = Array.from({ length: 40 }, (_, i) => [i * 2, 3, 0, 1.85])
   const dn = createDayNight(T, { renderer: r.renderer, scene: r.scene, camera: r.camera, sun: r.sun, hemi: r.hemi, fog: r.fog, horizon: r.horizon, sky: r.sky, sunDir: r.sunDir, water: r.water, lights: r.lights, emitters: many })
   dn.tick(0, 1, false)
   dn.apply(1)
   assert.equal(r.scene.children.filter((o) => o.isPointLight).length, 0, '模組不自己加燈')
-  assert.equal(r.lights.filter((l) => l.intensity > 0).length, 2)
+  assert.ok(r.lights.every((l) => !l.intensity))
+  const pool = r.scene.getObjectByName('街燈與營火地光')
+  const g = pool.geometry, u = pool.material.uniforms
+  const lit = u.lit.value
+  assert.ok(pool.visible && lit > 0 && !pool.castShadow && !pool.material.depthWrite)
+  const camp = r.lights[1]
+  camp.position.set(1,2,3)
+  camp.userData.camp = true
+  const xs = new Set()
+  const {position, color} = g.attributes
+  for(let i=0;i<position.count;i++) if(color.getX(i)>0) xs.add(position.getX(i))
+  assert.ok(many.every(([x]) => xs.has(x)))
+  for (const x of [4, 26, 120, 800, -20]) {
+    r.camera.position.x = x
+    dn.apply(1)
+    assert.equal(u.lit.value, lit)
+    assert.equal(pool.geometry, g)
+    assert.ok(camp.intensity > 0)
+    assert.deepEqual(camp.position.toArray(), [1,2,3])
+  }
+  many.push([0,1,4,3.1])
+  dn.apply(1)
+  assert.equal(r.scene.children.filter(o => o.name === pool.name).length, 1)
+  assert.equal(pool.geometry.attributes.position.count * 40, g.attributes.position.count * 41)
+  dn.tick(12, 1, false)
+  dn.apply(1)
+  assert.equal(pool.visible, false)
   for (const l of r.lights) assert.equal(l.castShadow, false)
   assert.ok(MAX_LIGHTS <= 3)
   assert.equal((html.match(/new THREE\.PointLight\(/g) || []).length, 1, 'index.html 只有晝夜那一處建點光源')
@@ -247,7 +273,7 @@ test('第二幕過場鎖定淡得快（0.8 秒內回到原光線），結束後�
   assert.ok(dn.weight > 0.3 && dn.weight < 0.4, '結束後慢慢淡回：' + dn.weight)
 })
 
-test('第二幕夜裡要互動的地點：60 m 內就分第一盞點光源給它（偏白、範圍小），其餘照最近的燈；沒有地點或太遠就全給燈', () => {
+test('第二幕夜裡要互動的地點：60 m 內有專用提示燈，不借用街燈', () => {
   const r = rig()
   const emit = [[2, 3, 0, 1.85], [4, 3, 0, 1.85], [6, 3, 0, 1.85]]
   const lights = [new T.PointLight(), new T.PointLight(), new T.PointLight()]
@@ -257,11 +283,11 @@ test('第二幕夜裡要互動的地點：60 m 內就分第一盞點光源給它
   dn2.apply(1)
   assert.deepEqual(lights[0].position.toArray(), [10, 2, -5])
   assert.ok(lights[0].intensity > 0 && lights[0].distance < 15 && lights[0].color.b > 0.6)
-  assert.deepEqual(lights.slice(1).map((l) => l.position.x), [2, 4], '其餘兩盞給最近的燈')
+  assert.ok(lights.slice(1).every(l => !l.intensity))
   // 太遠（> 60 m）就不分
   dn2.spot([500, 2, 0])
   dn2.apply(1)
-  assert.deepEqual(lights.map((l) => l.position.x), [2, 4, 6])
+  assert.ok(lights.every(l => !l.intensity))
   // 白天：點光源全關
   dn2.spot([10, 2, -5])
   dn2.tick(12, 1, false)
