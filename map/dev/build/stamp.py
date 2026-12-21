@@ -29,14 +29,14 @@ if '--check' in sys.argv:
 elif not table.exists() or table.read_text()!=manifest:
     table.write_text(manifest)
 # 先更新模組內的靜態依賴，最後才計算 importmap。Worker 不會繼承網頁的 importmap。
-def revise(rel, replacements):
+def revise(rel, replacements, expected=1):
     dest=MAP/rel
     old=new=dest.read_text(encoding='utf-8')
     for pattern,asset in replacements:
         tag=hashlib.sha256((MAP/asset).read_bytes()).hexdigest()[:10]
         new,n=re.subn(pattern,lambda m:m[1]+tag,new)
-        if n!=1:
-            sys.exit(f'{rel} 找不到唯一的版本位置 {asset}')
+        if n!=expected:
+            sys.exit(f'{rel} 應有 {expected} 處版本位置，找到 {n} 處 {asset}')
     if old!=new:
         if '--check' in sys.argv:
             sys.exit(f'{rel} 資源需要重新蓋章')
@@ -53,6 +53,10 @@ revise('dev/game/settings_ui.mjs',[tagged('./settings.css','dev/game/settings.cs
 revise('dev/game/tutorial.mjs',[tagged('./tutorial.css','dev/game/tutorial.css')])
 revise('dev/game/cloak_shapes.mjs',[
     (r"(\b"+sex+r": ')[\w.-]+",'m/wolf_'+sex+'.dat') for sex in ('m','f')])
+# 技能圖集由快捷列和技能頁共用，先更新兩個引用，再計算外層樣式版本。
+skills=tagged('ui/skills.png','ui/skills.png')
+revise('dev/game/adventure.css',[skills],expected=2)
+revise('index.html',[skills])
 # 12-18 Claude：adventure.css 原本手寫版本，v0.3 內容已改但版本章沒動（T179 pages 檢查抓到），改為自動蓋章。
 revise('index.html',[tagged('./dev/game/adventure.css','dev/game/adventure.css')])
 orb=tagged('ui/orb_frame.png','ui/orb_frame.png')

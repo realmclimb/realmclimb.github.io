@@ -6,6 +6,7 @@ import { createSideQuests } from './side_quests.mjs'
 import { createBountyBoard } from './bounty_board.mjs'
 import { mountSideUI, rewardText } from './side_ui.mjs'
 import { mountHidden } from './hidden_game.mjs'
+import { mountChoiceProps } from './side_map.mjs'
 
 const SIDE_COLOR = '#7cc4f0',
   BTY_COLOR = '#7fd28a'
@@ -74,7 +75,10 @@ export async function mountSideGame(ctx) {
     } else if (e.type === 'playEvent') play(e)
     // 雲端存檔：任務推進立即排入（mp/save.js 的 quest 等級）
     if (e.type === 'accepted' || e.type === 'step' || e.type === 'completed') cloud('quest')
-    if (e.type !== 'change') refresh()
+    if (e.type !== 'change') {
+      refresh()
+      propsSync() // 做完抉擇馬上換地圖，不等每 0.25 秒的檢查（對話框開著時那邊會暫停）
+    }
   })
   board.subscribe((e) => {
     if (e.type === 'accepted') ctx.audio('quest/accept', 0.7)
@@ -223,6 +227,17 @@ export async function mountSideGame(ctx) {
     if (boar) boar.g.visible = want
   }
 
+  // ---------- 抉擇留在地圖上（只在自己畫面、只擋自己；規則見 side_map.mjs） ----------
+  const props = mountChoiceProps({ THREE, scene, E, ground, rocks: ctx.rocks, where: ctx.where, flags: () => side.flags() })
+  const propsBlock = (nx, ny, foot) => props.blocks(nx, ny, foot)
+  globalThis.__sideCol = propsBlock
+  function propsSync() {
+    try {
+      props.sync()
+    } catch (e) {}
+  }
+  propsSync()
+
   // ---------- 演出 ----------
   function play(e) {
     if (e.id === 'springFound') {
@@ -284,6 +299,7 @@ export async function mountSideGame(ctx) {
     }
     side.enter(x, y)
     boarSync()
+    propsSync()
     for (const p of survey) {
       if (Math.hypot(x - p.x, y - p.y) > p.r) continue
       if (board.reach(p.card, p.id)) {
@@ -386,6 +402,7 @@ export async function mountSideGame(ctx) {
     refresh,
     flags: () => side.flags(),
     done: (id) => side.done(id),
+    props: () => props.state(),
     destroy() {
       clearInterval(tick)
       cancelAnimationFrame(raf)
@@ -395,6 +412,8 @@ export async function mountSideGame(ctx) {
       offQuest()
       for (const key of [...marks.keys()]) drop(key)
       if (boar) scene.remove(boar.g)
+      props.destroy()
+      if (globalThis.__sideCol === propsBlock) delete globalThis.__sideCol
       setInteract(new Map())
       ui.destroy()
       hidden?.destroy()

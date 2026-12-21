@@ -19,7 +19,8 @@ new_sqlite_classes = ["Room"]
 [vars]
 # 允許的 Origin（逗號分隔）。結尾 ":*" 代表任意埠號。
 # __PAGES_ORIGIN__ 會被 GitHub Actions 自動換成 https://<倉庫擁有者>.github.io；本機 wrangler dev 時它不會匹配任何網站，無妨。
-ALLOWED_ORIGINS = "__PAGES_ORIGIN__,http://localhost:*,http://127.0.0.1:*"
+# 12-21 製作人同意：預覽站（preview.realmclimb.pages.dev）也開多人連線，方便上正式站前一起測。
+ALLOWED_ORIGINS = "__PAGES_ORIGIN__,https://preview.realmclimb.pages.dev,http://localhost:*,http://127.0.0.1:*"
 # 房間白名單（逗號分隔）。
 ROOMS = "realmclimb-08,realmclimb-08-preview"
 # 沒有 Origin 標頭的連線（非瀏覽器程式）要不要放行。正式環境保持 0。

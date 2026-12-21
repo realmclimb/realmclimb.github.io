@@ -50,8 +50,10 @@ void main(){
  float shadow=1.-lit;
  // 低解析陰影只補寬半影與雲隙對比，原本的全解析 PCF 保留接觸細節。
  float direct=solar*nearby;
- c*=1.+direct*(mix(-.145,.107,lit)-.26*(rain188>.001?0.:1.-light.b));
- c*=mix(vec3(1.),vec3(.80,.93,1.10),shadow*direct);
+ // 深度不連續處不把背景雲影抹到前景。地表與模型已吃過主光陰影。
+ float cloudShade=rain188>.001?0.:matchDepth*(1.-light.b);
+ c*=1.+direct*(mix(-.065,.098,lit)-.13*cloudShade);
+ c*=mix(vec3(1.),vec3(.92,.975,1.045),shadow*direct);
  vec3 bloom=vec3(0.);
  if(extra>.5){
    // 用附近的實際受光顏色近似漫反射補光，超過可見深度範圍就退回天光。
@@ -69,31 +71,35 @@ void main(){
    vec3 sky=vec3(.078,.136,.21);
    // 漫反射由接收面調制，避免背光葉片和樹幹被同一層藍光填平。
    float receive=smoothstep(.012,.34,dot(c,vec3(.2126,.7152,.0722)));
-   c+=(1.-c)*(.25+shadow*.75)*nearby*receive*(sky*.31+bounce*.036);
+   c+=(1.-c)*(.25+shadow*.75)*nearby*receive*(sky*.13+bounce*.030);
    if(glowEnabled>.5){
      vec2 t=12.*pixel;
      vec3 halo=.25*(texture2D(glowFar,coord+t).rgb+texture2D(glowFar,coord-t).rgb+
        texture2D(glowFar,coord+vec2(t.x,-t.y)).rgb+texture2D(glowFar,coord+vec2(-t.x,t.y)).rgb);
-     bloom=.12*texture2D(glowNear,coord).rgb+.19*halo;
+     bloom=.10*texture2D(glowNear,coord).rgb+.095*halo;
    }
  }
  // 保護輪廓與細葉，不在深色剪影周圍疊白邊。只調整場景，保留天空色。
  float geometry=1.-smoothstep(180.,480.,z);
  float contrast=1.-smoothstep(.04,.14,length(c-avg));
  c+=fine*contrast*(.22+.075*extra)*geometry;
- c*=1.-min(.36,(.082-.028*extra)*occ)*(1.-smoothstep(16.,36.,z));
+ // 近景保留接觸點，稀疏的單向深度差多為草尖或岩面的小碎紋。
+ float contact=smoothstep(.55,2.1,occ)*min(.18,(.050-.019*extra)*occ);
+ c*=1.-contact*(1.-smoothstep(12.,30.,z));
  float y=dot(c,vec3(.2126,.7152,.0722));
- vec3 split=mix(vec3(.89,.96,1.07),vec3(1.045,1.014,.975),smoothstep(.12,.78,y));
- vec3 film=mix(vec3(y),c,.94)*split;
+ vec3 split=mix(vec3(.964,.985,1.025),vec3(1.036,1.015,.982),smoothstep(.12,.78,y));
+ vec3 film=mix(vec3(y),c,1.035)*split;
  film+=.19*film*(1.-film)*(film-.48);
  vec3 scene=mix(c,film,geometry);
  if(extra>.5){
-   // 分色曲線，保留暗部藍光。高飽和草地稍降綠，火光和夕照往琥珀偏。
-   vec3 grade=scene*(vec3(1.105,1.005,.94)+vec3(-.15,-.02,.19)*(1.-y));
-   grade+=vec3(.016,.035,.055)*y*(1.-y);
-   scene=mix(scene,grade+.42*grade*(1.-grade)*(grade-.51),geometry);
+   // 以亮度曲線拉開日照和半影，保住暗部材質色，避免二次冷染。
+   float luma=dot(scene,vec3(.2126,.7152,.0722));
+   float lift=.28*(1.-luma)*(luma-.35);
+   scene*=1.+geometry*lift;
  }
- vec3 shafts=vec3(1.,.826,.51)*light.r*(.74+.13*extra)*smoothstep(7.,34.,z);
+ // 空氣光在遠景仍能勾出光束，近處只保留較弱的逆光，避免整片泛白。
+ float airWeight=mix(.32,1.,smoothstep(30.,150.,z));
+ vec3 shafts=vec3(1.,.826,.51)*light.r*(.74+.13*extra)*smoothstep(7.,34.,z)*airWeight;
  scene+=(1.-scene)*(bloom+shafts);
  if(rain188>.001)scene=mix(scene,rainTint,light.b*smoothstep(8.,45.,z)*(.86+.14*extra));
  gl_FragColor=vec4(clamp(scene,0.,1.),1.);

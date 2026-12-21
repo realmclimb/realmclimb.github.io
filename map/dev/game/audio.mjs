@@ -13,7 +13,7 @@ const BASE = new URL('../../../assets/audio/', import.meta.url).href
 const MAP = new URL('../../', import.meta.url).href
 const url = (file) => (file.startsWith('~/') ? MAP + (globalThis.rcVersioned?.(file.slice(2)) ?? file.slice(2)) : BASE + file)
 
-export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => false, pursued = () => false, spot = () => null, calm = () => false, pos = () => null, riverDist = () => Infinity, weather = () => null, shelter = () => 0 }) {
+export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => false, pursued = () => false, spot = () => null, bossTrack = () => null, calm = () => false, pos = () => null, riverDist = () => Infinity, weather = () => null, shelter = () => 0 }) {
   let idx = null
   const bufs = {}
   const last = {}
@@ -402,7 +402,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     if (cur && cur.name === track) return
     // 12-18 製作人：配樂反應要快。開戰（一般戰鬥曲、菁英曲）0.6 秒淡入、舊曲同時淡出，一打起來就聽得到；
     // 脫戰回區域曲 1.5 秒；一般換區維持原本的 2.2 秒（慢慢換比較自然）
-    const fade = isBattle(track) || track === 'elite' ? .6 : (isBattle(cur?.name) || cur?.name === 'elite') ? 1.5 : M.switchFade || 2.2
+    const fade = isBattle(track) || track === 'elite' || track === 'storm_boss' ? .6 : (isBattle(cur?.name) || cur?.name === 'elite' || cur?.name === 'storm_boss') ? 1.5 : M.switchFade || 2.2
     const V = idx.volumes || {}
     const target = (V.master ?? 0.8) * (V.music ?? 0.5) * (T.gain || 1) * 0.8
     if (!musicGain) {
@@ -766,7 +766,9 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     // 登場對峙結束後，夜鉤猞追來就算交戰，不必等玩家出招或受傷。
     const allowed = !(M.noCombatIn || []).includes(region)
     const boss = allowed && elite()
-    const keepElite = cur?.name === 'elite'
+    // 12-21 第二幕：任務首領（主線 09 沼背獸）交戰時改播指定首領曲（storm_boss），延續與脫戰規則同菁英曲
+    const bossName = (boss && bossTrack()) || 'elite'
+    const keepElite = cur?.name === 'elite' || cur?.name === 'storm_boss'
     // 只用追擊延續菁英戰，避免改變一般戰鬥曲的進場條件。
     const fight = allowed && (boss || combat() || (keepElite && pursued()))
     // 同場關開音樂時 cur 已清掉，仍沿用原本的戰曲。
@@ -777,14 +779,14 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
       if (cur?.name === story) cur.finished = true
       story = null
     }
-    const t = fight ? (boss || keepElite ? 'elite' : battle) : z
+    const t = fight ? (boss ? bossName : keepElite ? cur.name : battle) : z
     const now = performance.now() / 1000
-    const fromFight = isBattle(cur?.name) || cur?.name === 'elite'
+    const fromFight = isBattle(cur?.name) || cur?.name === 'elite' || cur?.name === 'storm_boss'
     if (t !== want) {
       // 取消舊的交接資格，折返同一區也要重新等跨區時間。解碼工作仍可共用。
       pending = null
       // 脫戰緩衝從停止交戰算，期間過橋、跨區只改目的曲。
-      if (!fromFight || fight || isBattle(want) || want === 'elite') lastSwitch = now
+      if (!fromFight || fight || isBattle(want) || want === 'elite' || want === 'storm_boss') lastSwitch = now
       want = t
     }
     // 區域切換先等一下（zoneHold），避免在邊界來回切；進入戰鬥較快（combatIn）
@@ -823,6 +825,16 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     },
     // 測試用：定點環境音目前狀態
     spots: () => SPOTS.map(sp => ({ name: sp.name, on: !!sp.gain, gain: sp.gain ? +sp.gain.gain.value.toFixed(4) : 0, sources: sp.sources?.size || 0 })),
+    // 動作試驗進場後才預解碼。直接沿用播放快取，不抽版本、不播放、不碰事件間隔。
+    async prepareMotion() {
+      for (const key of ['swordDraw', 'swing', 'beastHit', 'heroHit', 'heroRoll', 'heroBlock',
+        'swing/strong', 'beastLeap', 'wolfBite', 'boarCharge', 'swordSheathe']) {
+        if (!ready || !effectsOn() || !ctx()) return
+        const cue = cues[key]
+        if (!cue) continue
+        await Promise.all((cue.pick || [cue]).map(part => part.file && buf(part.file).catch(() => {})))
+      }
+    },
     // 過場前預解碼單檔音效，不佔聲道、不觸發冷卻。失敗時由播放端重試。
     prepare(...events) {
       if (!ready || !effectsOn() || !ctx()) return

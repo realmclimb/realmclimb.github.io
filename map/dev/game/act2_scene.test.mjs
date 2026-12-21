@@ -1,0 +1,63 @@
+// 12-21 第二幕場景狀態：依任務進度重建暫代人物、第七盞燈柱、個人暴雨、任務首領與任務曲（讀檔重整同一結果）。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { scene, spot, codeHint, checkCode, castHook, CODE, GATED } from './act2.mjs'
+const v = (quest, step, flags = {}, completed = []) => ({ quest, step, flags, completed })
+const ids = (s) => s.actors.map((a) => a.id + (a.pose ? ':' + a.pose : ''))
+test('暫代人物只在該段出現', () => {
+  assert.deepEqual(ids(scene(v('05', 3))), [])
+  assert.deepEqual(ids(scene(v('05', 4))), ['caspar'])
+  assert.deepEqual(ids(scene(v('05', 5))), ['caspar'])
+  assert.deepEqual(ids(scene(v('06', 0))), ['edmund'])
+  assert.deepEqual(ids(scene(v('06', 1))), [])
+  assert.deepEqual(ids(scene(v('07', 0))), ['sid'])
+  assert.deepEqual(ids(scene(v('09', 0))), ['bort'])
+  assert.deepEqual(ids(scene(v('09', 1))), ['bort', 'lumi'])
+  assert.deepEqual(ids(scene(v('09', 3))), ['bort:down', 'lumi'])
+  assert.deepEqual(ids(scene(v('09', 5))), ['bort:sit', 'lumi'])
+  assert.deepEqual(ids(scene(v('09', 7))), ['bort', 'lumi'])
+  assert.deepEqual(ids(scene(v('09', 9))), [])
+  assert.deepEqual(scene(null), scene(v(null, 0)))
+})
+test('第七盞燈柱、暴雨、首領依 09 進度與抉擇重建', () => {
+  const east = { a2West: true, a2East: true }
+  assert.equal(scene(v('09', 2, { a2West: true })).pillar, null)
+  assert.equal(scene(v('09', 2, { a2West: true })).storm, false)
+  for (const s of [3, 4]) assert.equal(scene(v('09', s, east)).pillar, 'fallen')
+  assert.equal(scene(v('09', 3, east)).storm, true)
+  assert.equal(scene(v('09', 5, { ...east, a2Priority: 'lamp' })).pillar, 'held')
+  assert.equal(scene(v('09', 5, { ...east, a2Priority: 'bort' })).pillar, 'fallen')
+  assert.equal(scene(v('09', 6, { ...east, a2Priority: 'bort' })).boss, 'fight')
+  assert.equal(scene(v('09', 5, east)).boss, null)
+  assert.equal(scene(v('09', 7, { ...east, a2Defeated: true })).boss, null)
+  assert.equal(scene(v('09', 7, { ...east, a2Defeated: true })).storm, false)
+  assert.equal(scene(v('09', 9, { ...east, a2Priority: 'lamp', a2Defeated: true })).pillar, null, '先穩燈：柱子修好立回原位')
+  const done = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
+  assert.equal(scene(v(null, 0, { a2Priority: 'bort' }, done)).pillar, 'fallen', '先救人：燈柱留待修復')
+  assert.equal(scene(v(null, 0, { a2Priority: 'lamp' }, done)).pillar, null)
+  assert.equal(scene(v(null, 0, {}, done)).storm, false)
+  assert.equal(scene(v('04', 3, {}, [])).pillar, null, '第一幕不受影響')
+})
+test('任務曲：06 潛入、08 比對才播，離開現場就交還', () => {
+  assert.equal(spot(v('06', 0), 628, 594), null)
+  assert.equal(spot(v('06', 3), 623, 598), 'sneak')
+  assert.equal(spot(v('06', 3), 628, 700), null)
+  assert.equal(spot(v('08', 1), 700, 465), 'sneak')
+  assert.equal(spot(v('08', 2), 700, 465), null)
+  assert.equal(spot(v('09', 6), 705, 678), null)
+})
+test('兩岸燈號：clear 看全句，partial 中間要試；錯了只重試這一岸', () => {
+  assert.equal(codeHint('clear', 'west'), '長、短、長')
+  assert.equal(codeHint('partial', 'west'), '長、？、長')
+  assert.equal(codeHint('partial', 'east'), '短、？、短')
+  assert.deepEqual(checkCode('west', CODE.west), { ok: true, wrong: -1 })
+  assert.equal(checkCode('west', ['long', 'long', 'long']).wrong, 1)
+  assert.equal(checkCode('east', ['short']).ok, false)
+  assert.deepEqual(Object.keys(GATED), ['a2WestSignal', 'a2EastSignal', 'a2Hook'])
+})
+test('拋鉤失手原地重拋，第三次一定掛上', () => {
+  assert.equal(castHook(0, 0.1), true)
+  assert.equal(castHook(0, 0.9), false)
+  assert.equal(castHook(1, 0.99), false)
+  assert.equal(castHook(2, 0.99), true)
+})

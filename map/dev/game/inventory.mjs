@@ -5,6 +5,7 @@
 import { ITEMS, POTION, MEAT, clamp } from '../../../js/core.js'
 import * as Ars from '../../../js/arsenal.js'
 import { ORIGINAL, SWORDS, ALL_SWORDS, swordStyle, MELT_MIN, MELT_MAX } from './sword_styles.mjs'
+import { pieces, readSlots, readOwned } from './cosmetics.mjs'
 import { DR_CAP } from '../../../js/data06.js'
 import { ledgerHas, ledgerPrep, ledgerConfirm, ledgerDrop, ledgerFix } from './ledger.mjs'
 
@@ -39,7 +40,7 @@ export const sellable = (P) => Object.keys(P.inv).filter((id) => ITEMS[id] && IT
 
 const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d)
 
-export function createInventory({ store = globalThis.localStorage, key = KEY, ledger = '', now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onStyle = () => {}, sfx = () => {} } = {}) {
+export function createInventory({ store = globalThis.localStorage, key = KEY, ledger = '', now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onCosmetics = () => {}, cosmeticDemo = false, canGrantCosmetic = () => false, current = () => true, canWear = () => true, onStyle = () => {}, sfx = () => {} } = {}) {
   const P = { gold: 0, inv: {}, wps: {}, td: 0, cloak: '', lastDeath: 0, bag: null, potCd: 0, qCd: 0, rcpt: [] }
   const subs = new Set()
   const msgs = [] // 最近的訊息（toast／loot），介面拿去顯示
@@ -102,13 +103,21 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
     G.dr = clamp(m.dr, 0, DR_CAP)
   }
 
+  // 示範穿戴與正式紀錄分開。撿物、鍛造等其他背包寫入也不會保存試戴。
+  // 持有與穿戴以私有資料為準。公開的 P 只供面板讀取，不接受外部回寫。
+  let savedSlots, slots, ownedIds
+  Object.defineProperties(P, {
+    ownedCosmetics: { enumerable: true, get: () => [...ownedIds] },
+    cosmetics: { enumerable: true, get: () => ({...slots}) },
+  })
   // rcpt：12-21 委託交件的收據（最近 20 張），同一張收據只會入帳一次
-  const payload = () => JSON.stringify({ v: 2, gold: P.gold, inv: P.inv, h6: Ars.save(), swords: P.swords, style: P.style, ld: P.lastDeath, bag: P.bag, ...(P.rcpt.length ? { rcpt: P.rcpt } : {}) })
+  const payload = () => JSON.stringify({ v: 2, cosmetics: savedSlots, ownedCosmetics: ownedIds, gold: P.gold, inv: P.inv, h6: Ars.save(), swords: P.swords, style: P.style, ld: P.lastDeath, bag: P.bag, ...(P.rcpt.length ? { rcpt: P.rcpt } : {}) })
   function save() {
-    if (!store) return
+    if (!store) return false
     try {
       store.setItem(key, payload())
-    } catch (e) {}
+      return true
+    } catch (e) { return false }
   }
   function load() {
     let d = null
@@ -141,6 +150,10 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
     }
     Ars.load(h6, swordStyle(style).wp) // 沒有存檔＝手上這把，零階
     P.style = Ars.has(swordStyle(style).wp) ? style : ORIGINAL.id
+    ownedIds = readOwned(d?.ownedCosmetics)
+    savedSlots = readSlots(d?.cosmetics, ownedIds)
+    slots = cosmeticDemo ? {...savedSlots} : savedSlots
+    onCosmetics(P.cosmetics)
     syncSwords()
     // 初次讀檔時 createInventory 尚未返回，外層還拿不到 INV。直接帶入完整款式。
     const equipped = swordStyle(P.style)
@@ -149,9 +162,32 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
   }
   load()
 
+  const ownsCosmetic = id => pieces.some(p=>p.id===id) && (cosmeticDemo || ownedIds.includes(id))
   const api = {
     P,
     gear: G,
+    cosmeticDemo,
+    ownsCosmetic,
+    grantCosmetic(id) {
+      if (cosmeticDemo || !current() || globalThis.RCMP?.writable===false ||
+          !pieces.some(p=>p.id===id) || ownedIds.includes(id) || canGrantCosmetic(id) !== true) return false
+      ownedIds.push(id)
+      if (!save()) { ownedIds.pop(); return false }
+      for (const f of subs) f('change')
+      return true
+    },
+    toggleCosmetic(slot) {
+      const p = pieces.find(item => item.slot === slot)
+      if (!p || !ownsCosmetic(p.id) || !current() || !canWear() || inCombat() || globalThis.RCMP?.writable === false) return false
+      const prev=slots[slot]
+      slots[slot] = prev ? '' : p.id
+      if (!cosmeticDemo) {
+        if (!save()) { slots[slot]=prev; return false }
+        for (const f of subs) f('change')
+      }
+      onCosmetics(P.cosmetics)
+      return true
+    },
     msgs,
     on(f) {
       subs.add(f)
