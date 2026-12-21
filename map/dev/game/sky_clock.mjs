@@ -54,7 +54,6 @@ body.dev #rcClock{right:270px}
 #rcClock[hidden]{display:none}
 @media(min-width:701px) and (max-width:1000px),(min-width:701px) and (max-height:660px){#rcClock{width:54px;height:54px;top:38px}body[data-ui]:not(.rc-touch) #rcQuest .rcq-track{top:102px}}
 @media(max-width:700px){#rcClock{top:8px;right:8px;width:56px;height:56px}}
-@media(min-width:721px) and (max-height:540px){body.rc-touch #rcClock{top:8px;right:8px;width:56px;height:56px}}
 `
 
 export function createSkyClock(host, getTime) {
