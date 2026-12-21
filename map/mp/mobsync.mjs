@@ -236,6 +236,9 @@ export function createMobSync(room, world) {
   }
   // 接手時不能退回跟隨前的舊姿勢，首格撲擊也從接管點起算。
   function resetBody(m) {
+    // 跟隨畫面會在快照之間預播 c.t，交棒時用同一份主控剩餘秒數接回戰鬥時鐘。
+    const c = m.cb
+    if (c.st === 'stag' && c.pz?.stun > 0) c.t = c.stagD - c.pz.stun
     m.bfOk = false
     m.bfX = m.lpX = m.X
     m.bfY = m.lpY = m.Y

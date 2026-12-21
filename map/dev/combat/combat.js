@@ -3248,6 +3248,7 @@ tgStyle.textContent=`
 #cbTgt.mobPlate .v2sb.x i:before{border:0;left:0}
 #cbTgt.mobPlate .v2sb.x i:after{display:none}
 #cbTgt.mobPlate .v2sb.x s{top:-3px}
+#cbTgt.mobPlate .v2sb.x s svg{display:block}
 #cbTgt.mobPlate .v2sb.x em{border-radius:1px}
 @media(prefers-reduced-motion:reduce){#cbTgt.mobPlate *{transition:none!important;animation:none!important}}
 `;

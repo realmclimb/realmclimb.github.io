@@ -649,3 +649,22 @@ test('v9 同代舊快照不得覆蓋已到期破綻，30 Hz 一秒當格解除',
   assert.equal(b.MOBS[0].cb.pz.stun, 0)
   assert.equal(b.MOBS[0].cb.pz.half, 8)
 })
+
+test('v9 跟隨端已預播 90 ms 才接手，動作與必暴仍在同一格結束', (t) => {
+  const { a,b,tick } = pair(t, [[192]])
+  a.build(20)
+  a.skill()
+  a.skill()
+  tick(3)
+  const m=b.MOBS[0], c=m.cb
+  m.g = { visible: false }
+  m.net.view(m,.09)
+  a.link(false)
+  tick(2)
+  close(c.stagD-c.t,c.pz.stun)
+  b.game.cbMobBody(m,c.pz.stun-.01)
+  assert.equal(c.st,'stag')
+  b.game.cbMobBody(m,.01)
+  assert.equal(c.st,'chase')
+  assert.equal(c.pz.stun,0)
+})
