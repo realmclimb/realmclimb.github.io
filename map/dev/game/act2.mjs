@@ -6,7 +6,8 @@
 //   人物：卡斯帕（05 西岸）、埃德蒙（06 水門）、老錫德（07 西岸）、露米（09 西岸）、博特（09 東岸）都是城裡同一個 NPC 模型複製到現場，
 //         只有待機動作；博特受困、被拖出、包紮用「整個模型躺平／坐低」代替（待補受困、拉人、穩燈、包紮動作）。
 //   怪物：沼背獸＝野豬模型放大、改成深灰綠，沿用野豬的戰鬥動作與招式（原稿指定鱷魚變體，待補鱷魚戰鬥、預警、受擊、死亡動作與背苔材質）。
-//   道具：東岸可倒燈柱＝萊特岬信號柱模型（SG1）複製後整根傾倒（待建可倒柱身、斷座、纜繩、受困接觸面）；
+//   道具：第七盞倒柱 12-21 換成製作人 Meshy 新模型：斷座 LS1、柱身 LF1（尺寸與姿勢見下方 L7）；
+//         纜繩＝程式畫的麻繩圓管、岸邊綁點＝程式畫的木樁（待換繩樁模型）；受困接觸面仍待建（博特整個模型躺平）。
 //         07 釣竿與鉤線＝一條細線（待建手持竿與鉤）；08 紙屑＝白色小紙片；06 燈芯、清單、08 拓片＝對話文字（待做近拍或 2D 特寫）。
 
 export const ACT2 = ['05', '06', '07', '08', '09']
@@ -61,6 +62,95 @@ export function scene(v) {
     out.east = f.a2East && out.pillar !== 'fallen' ? 0.6 : 0
     out.storm = !!f.a2East && !f.a2Defeated
     out.boss = s === 6 ? 'fight' : null
+  }
+  return out
+}
+
+// ---- 第七盞倒柱（12-21 製作人 Meshy 建模：斷座 LS1、柱身 LF1，各有近 3.6 萬／遠 9 千面兩級） ----
+// 座標同地圖：X 往東、Y 往北、h 往上（公尺）。地圖（index.html）只負責載入、擺放與碰撞開關，尺寸與姿勢都在這裡算，可在 node 測試。
+// 現場地形（12-21 實測）：第七盞立在一道朝南的陡岸中段（地面 4.9 m，往南每公尺降約 1.1 m），河道在南邊 Y≈646～651
+//   （中潮水面約 0.8 m、高潮約 1.6 m），北邊 Y≈662 以上是 11.5 m 高的平台；西邊 X≈684 是小丘。所以「倒向河面」＝往南倒。
+//   斷座：原燈（LP1，高 8 m、石座寬 2.9 m）的位置、朝向與地基高度，漩渦浮雕（模型 +z）朝原本正面（南偏西）；
+//         放大 2.2 倍 → 高 4.2 m、石座寬 2.4 m、石座高 1.5 m（對齊原燈三層石座的中段），木樁半徑 0.7 m。
+//   柱身：放大 3.5 倍 → 長 6.7 m、木身半徑 0.59 m（同原燈木身）。斷口（模型 -y）是尖刺木頭和半截鐵箍，頂端（+y）是鐵蓋。
+//   倒下：柱身從斷座頂上斷開，往南偏東（避開正面漩渦浮雕）順著陡岸倒向河面：斷口落在斷座下坡側旁邊，
+//         頂端（鐵蓋）落進河道邊的水裡；整根貼著坡面躺（restLine：不懸空、不穿地）。
+//   拉住：斷口卡在斷座尖刺中段，柱身斜 22°（同暫代版）往河面倒；麻繩從柱身上段（全長 72%）往北拉到岸頂平台的暫代木樁。
+export const L7 = {
+  at: [697, 655],
+  h: 1.903, // 兩個模型的原始高（Meshy 單位）
+  stumpK: 2.2,
+  shaftK: 3.5,
+  crown: 0.88, // 斷座尖刺中段（佔全高的比例）：拉住時柱身斷口卡在這裡
+  stumpR: 1.25, // 斷座碰撞半徑（石座）
+  // 柱身截面剖面：每 2% 長度一段（斷口 → 頂端），單位＝模型單位（99.5 百分位，含鐵箍、繩圈、鐵蓋凸出）。
+  //   prof＝上下（躺平時模型 ±z 朝上下）、side＝左右（模型 ±x）；斷口的半截鐵箍往左右彎開，所以左右比上下寬
+  prof: [0.05, 0.06, 0.13, 0.15, 0.15, 0.15, 0.16, 0.18, 0.19, 0.18, 0.17, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16,
+    0.18, 0.2, 0.19, 0.2, 0.19, 0.2, 0.18, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.16, 0.19, 0.19, 0.19, 0.17, 0.16, 0.16,
+    0.16, 0.16, 0.16, 0.16, 0.16, 0.18, 0.22, 0.22, 0.22, 0.2],
+  side: [0.04, 0.06, 0.12, 0.21, 0.22, 0.24, 0.25, 0.24, 0.2, 0.19, 0.17, 0.17, 0.17, 0.17, 0.17, 0.17, 0.17, 0.17, 0.17, 0.17,
+    0.19, 0.2, 0.19, 0.2, 0.19, 0.2, 0.19, 0.17, 0.17, 0.17, 0.17, 0.17, 0.17, 0.17, 0.2, 0.21, 0.2, 0.17, 0.17, 0.17,
+    0.17, 0.17, 0.17, 0.16, 0.16, 0.18, 0.22, 0.22, 0.22, 0.2],
+  fall: [Math.sin((160 * Math.PI) / 180), Math.cos((160 * Math.PI) / 180)], // 倒向（水平單位向量，北＝0°順時針）：160°＝南偏東 20°，河面在南
+  fallen: { gap: 1.8, sink: 0.06 }, // 斷口離斷座中心的水平距離；sink＝陷進泥裡的深度
+  held: { tilt: 0.38 }, // 斜 22°，方向同 fall
+  anchor: [694.5, 662], // 纜繩綁點：岸頂平台邊（暫代木樁，待繩樁模型）
+  rope: 0.72, // 纜繩綁在柱身全長 72% 處（上鐵箍下方）
+}
+export const shaftLen = () => L7.h * L7.shaftK
+export const stumpH = () => L7.h * L7.stumpK
+// 柱身沿長度 t（0＝斷口、1＝頂端）的半徑（公尺）；side＝左右半寬
+export function shaftR(t, side = false) {
+  const p = side ? L7.side : L7.prof, i = Math.min(p.length - 1, Math.max(0, Math.floor(t * p.length)))
+  return p[i] * L7.shaftK
+}
+const unit2 = (a, b) => {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = Math.hypot(dx, dy) || 1
+  return [dx / l, dy / l]
+}
+// 柱身躺在地上：斷口在 a（水平位置）、往水平方向 dir 倒，柱身長 len。對每個仰俯角 φ（往下為負），
+// 每個取樣點都要「軸心高 − 半徑／cos φ ≥ 地面 − sink」，求出需要的斷口高度；取平均高度最低的姿勢
+// → 柱身靠在一～兩個最高點上（不懸空、不穿地），三維長度固定為 len。回傳兩端軸心 {a:[X,Y,h], b:[X,Y,h]}。
+export function restLine(ground, a, dir, len = shaftLen(), sink = L7.fallen.sink) {
+  // 剖面每 2% 一段、段內半徑固定：取每段頭尾兩點（地面在段內近似直線，最高點一定在兩端）
+  const n = L7.prof.length, ts = []
+  for (let i = 0; i < n; i++) ts.push(i / n, (i + 0.999) / n)
+  let best = null
+  for (let deg = -70; deg <= 30.0001; deg += 0.25) {
+    const f = (deg * Math.PI) / 180, ch = Math.cos(f), sh = Math.sin(f)
+    let c = -Infinity
+    for (const t of ts) {
+      const X = a[0] + dir[0] * len * ch * t, Y = a[1] + dir[1] * len * ch * t
+      c = Math.max(c, ground(X, Y) + shaftR(t) / ch - sink - sh * len * t)
+    }
+    const avg = c + (sh * len) / 2
+    if (!best || avg < best.avg - 1e-9) best = { c, ch, sh, avg }
+  }
+  return { a: [a[0], a[1], best.c], b: [a[0] + dir[0] * len * best.ch, a[1] + dir[1] * len * best.ch, best.c + best.sh * len] }
+}
+// 倒下的姿勢（地面函式 ground(X,Y) 由地圖給）
+export function fallenPose(ground) {
+  const d = L7.fall, g = L7.fallen.gap
+  return restLine(ground, [L7.at[0] + d[0] * g, L7.at[1] + d[1] * g], d)
+}
+// 拉住的姿勢：斷口卡在斷座尖刺中段，往 held.to 方向斜 tilt。base＝原燈地基高度。回傳軸心兩端與纜繩起點。
+export function heldPose(base) {
+  const H = L7.held, len = shaftLen(), d = L7.fall, s = Math.sin(H.tilt), c = Math.cos(H.tilt)
+  const a = [L7.at[0], L7.at[1], base + stumpH() * L7.crown]
+  const b = [a[0] + d[0] * s * len, a[1] + d[1] * s * len, a[2] + c * len]
+  const k = L7.rope, r = shaftR(k), m = [a[0] + d[0] * s * len * k, a[1] + d[1] * s * len * k, a[2] + c * len * k]
+  const w = unit2(m, L7.anchor) // 繩子從柱身朝綁點那一側的表面出發
+  return { a, b, rope: [m[0] + w[0] * r * 0.9, m[1] + w[1] * r * 0.9, m[2]] }
+}
+// 倒下柱身的碰撞：沿軸切成約 1.6 m 一段的長方框（半寬＝該段最寬的左右半寬），頂＝該段最高的柱身頂面
+export function shaftCols(line, seg = 1.6) {
+  const [ax, ay, ah] = line.a, [bx, by, bh] = line.b, L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / seg))
+  const ang = Math.atan2(by - ay, bx - ax), k = Math.hypot(L, bh - ah) / L, out = [] // k＝1／cos（仰俯角）：斜躺時頂面比軸心高 r／cos
+  for (let i = 0; i < n; i++) {
+    const t0 = i / n, t1 = (i + 1) / n, tm = (t0 + t1) / 2
+    let r = 0, w = 0
+    for (let t = t0; t <= t1 + 1e-9; t += 0.02) r = Math.max(r, shaftR(Math.min(t, 0.999))), w = Math.max(w, shaftR(Math.min(t, 0.999), true))
+    out.push({ x: ax + (bx - ax) * tm, y: ay + (by - ay) * tm, ang, hl: L / n / 2, hw: w * 0.9, top: Math.max(ah + (bh - ah) * t0, ah + (bh - ah) * t1) + r * k })
   }
   return out
 }
