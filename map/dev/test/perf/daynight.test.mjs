@@ -44,6 +44,27 @@ test('正式站：參數閘門把 daynight、gt 一起清掉（正式站自然�
   assert.equal(run('localhost', '?daynight=1&gt=0'), null, '本機照常可用')
 })
 
+test('不受影響的場景：第二幕（主線 05～09 進行中）、創角、首次進場、隱藏任務夜色演出、hold() 都鎖回原本光線', () => {
+  const src = html.match(/const lock=\(\)=>\{[^\n]*?\}\};/)[0]
+  const ACT2 = html.match(/ACT2=new Set\((\[[^\]]*\])\)/)[1]
+  const make = ({ cc = false, trip = false, hold = [], free = false, dusk = false, quest = null, view = true } = {}) =>
+    new Function('CCMODE', 'firstTrip', 'HOLD', 'free', 'document', 'window', `const ACT2=new Set(${ACT2});${src};return lock()`)(
+      cc, trip, new Set(hold), free,
+      { getElementById: (id) => (id === 'rcHidDusk' ? { classList: { contains: (c) => c === 'on' && dusk } } : null) },
+      { __quest: view ? { view: () => ({ quest }) } : undefined },
+    )
+  for (const q of ['05', '06', '07', '08', '09']) assert.equal(make({ quest: q }), true, '第二幕 ' + q)
+  for (const q of ['01', '02', '03', '04', null]) assert.equal(make({ quest: q }), false, '第一幕／沒有主線 ' + q)
+  assert.equal(make({ view: false }), false, '任務模組還沒載入')
+  assert.equal(make({ cc: true }), true, '創角')
+  assert.equal(make({ trip: true }), true, '首次進場')
+  assert.equal(make({ dusk: true }), true, '隱藏任務夜色演出')
+  assert.equal(make({ hold: ['開場'] }), true, '之後的固定時段劇情用 hold()')
+  // ?dnhold=0（只給預覽看效果）：第二幕也照樣有晝夜，但 hold() 仍然有效
+  assert.equal(make({ quest: '07', free: true }), false)
+  assert.equal(make({ hold: ['開場'], free: true }), true)
+})
+
 // 假的場景：只放晝夜會碰到的東西
 function rig() {
   const renderer = { toneMappingExposure: 0.93 }

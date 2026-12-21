@@ -8820,13 +8820,14 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
       hold(原因, true／false) 讓之後的固定時段劇情鎖回原本光線；?gt=小時 固定遊戲時刻（截圖用）、fix(小時) 同效果。 */
  if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs'),import('./dev/render/daynight.mjs')]).then(([G,R])=>{
   const hemi=scene.children.find(o=>o.isHemisphereLight),clock=G.serverClock;
-  if(RC_DATE)clock.header(RC_DATE[0],RC_DATE[1]);
   const norm=h=>h==null||h===''||!isFinite(+h)?null:((+h%24)+24)%24;
-  let fixed=norm(new URLSearchParams(location.search).get('gt')),lockT=0,locked=false,last='';
+  const qs=new URLSearchParams(location.search),free=qs.get('dnhold')==='0';   /* ?dnhold=0：預覽時第二幕等劇情也照樣有晝夜（給製作人看效果用） */
+  let fixed=norm(qs.get('gt')),lockT=0,locked=false,last='';
   DAYN=R.createDayNight(THREE,{renderer,scene,camera,sun,hemi,fog:FOG,horizon:HORIZ,sky:sky.material,sunDir:SUNDIR,waterSun:WU.uSun.value,water:WU.uWc,lamps:DNLAMP,lights:DNLIGHTS,emitters});
   const S={hour:12,phase:'day',night:false,day:0},HOLD=new Set(),ACT2=new Set(['05','06','07','08','09']);
-  const lock=()=>{if(CCMODE||firstTrip||HOLD.size||document.getElementById('rcHidDusk')?.classList.contains('on'))return true;try{const v=window.__quest?.view();return !!v&&ACT2.has(v.quest)}catch(e){return false}};
-  DAYNT=dt=>{if(fixed!=null){S.hour=fixed;S.phase=G.phaseOfHour(fixed);S.night=S.phase==='night'}else G.gameTimeAt(clock.now(),S);
+  const lock=()=>{if(HOLD.size)return true;if(free)return false;if(CCMODE||firstTrip||document.getElementById('rcHidDusk')?.classList.contains('on'))return true;try{const v=window.__quest?.view();return !!v&&ACT2.has(v.quest)}catch(e){return false}};
+  DAYNT=dt=>{if(RC_DATE){clock.header(RC_DATE[0],RC_DATE[1]);RC_DATE=null}   /* 特效設定檔可能比這個模組晚回來：拿到就校一次 */
+   if(fixed!=null){S.hour=fixed;S.phase=G.phaseOfHour(fixed);S.night=S.phase==='night'}else G.gameTimeAt(clock.now(),S);
    if((lockT-=dt)<=0){lockT=.5;locked=lock()}
    DAYN.tick(S.hour,dt,locked);
    if(S.phase!==last){last=S.phase;dispatchEvent(new CustomEvent('rc:gametime',{detail:{phase:S.phase,name:G.PHASES[S.phase],night:S.night}}))}};

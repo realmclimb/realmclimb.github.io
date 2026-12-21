@@ -4,6 +4,7 @@
   python3 map/dev/test/perf/daynight_live.py off 輸出目錄 原版.html  沒帶參數的頁面 vs 原版頁面（同地點同鏡頭），印出像素差
   python3 map/dev/test/perf/daynight_live.py video 輸出目錄        加速跑完一輪的影格（再用 ffmpeg 合成）
   python3 map/dev/test/perf/daynight_live.py perf               同一地點：關閉／白天／夜晚各量一次每幀耗時（含繪製）
+  python3 map/dev/test/perf/daynight_live.py perf_ab            同一頁交錯量：白天／夜晚 × 點光源開／關
 主控台出現新的錯誤（pageerror 或 console.error，扣掉本機缺檔的 404）就失敗。"""
 import json
 import os
@@ -79,6 +80,17 @@ def settle(page):
 
 def shots(browser, port, out):
     page, errors = open_page(browser, port, '&daynight=1&gt=12')
+    # 校時：解除固定時刻後，遊戲時間要用伺服器回應（本機伺服器的 Date 標頭）校正過的時間，相位跟這台電腦算的一致
+    live = page.evaluate('()=>{__gameTime.fix(null);adv(1);const g=__gameTime;const r=[g.source,g.offset,g.phase,g.clock,g.night];__gameTime.fix(12);adv(1);return r}')
+    minute = (time.time() * 1000 % 7200000) / 60000
+    want = 'night' if minute < 15 or minute >= 105 else 'dawn' if minute < 22 else 'day' if minute < 98 else 'dusk'
+    print('校時', live, '這台電腦算的週期內分鐘', round(minute, 2), want, flush=True)
+    assert live[0] == 'http' and abs(live[1]) < 3000 and (live[2] == want or abs(minute % 1) < 0.05), live
+    # 先在城裡多畫一陣子，讓近景高模、人物都載入（第一張不會拍到空城）
+    page.evaluate(SITE, ['high', *TOWN, 0.12, 7, 12])
+    for _ in range(10):
+        page.wait_for_timeout(1500)
+        page.evaluate('()=>{adv(10);d.frame(1,1/30)}')
     plan = []
     for place, (x, y, yaw), pitch, dist in (('城鎮', TOWN, 0.12, 7), ('野外', FIELD, 0.14, 7.5)):
         for label, hour in (('1_黎明', 5.9), ('2_正午', 12), ('3_黃昏', 18.1), ('4_夜晚', 0)):
@@ -128,24 +140,42 @@ def off(browser, port, out, orig):
 
 
 def video(browser, port, out, seconds=36, fps=20):
-    """從黎明前開始加速跑完一整輪（現實 2 小時 → seconds 秒），鏡頭在鐘樓廣場慢慢轉。"""
+    """從夜晚後段開始加速跑完一整輪（現實 2 小時 → seconds 秒），鏡頭在廣場慢慢左右轉。
+    直接讀畫布（比整頁截圖快很多），右上角另外印遊戲時刻與時段；介面與名牌看截圖。"""
+    import base64
+    import io
+    from PIL import Image, ImageDraw, ImageFont
+    font = None
+    for idx in range(6):
+        try:
+            f = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 26, index=idx)
+            if 'TC' in ' '.join(f.getname()):
+                font = f
+                break
+        except OSError:
+            break
+    font = font or ImageFont.load_default()
     page, errors = open_page(browser, port, '&daynight=1&gt=4')
     page.evaluate(SITE, ['high', *TOWN, 0.13, 7.5, 4])
     settle(page)
-    page.evaluate("""()=>{const c=document.createElement('div');c.id='dnCap';
-      c.style.cssText='position:fixed;left:50%;top:44px;transform:translateX(-50%);z-index:99;font:700 20px "Noto Sans TC",sans-serif;color:#fff;text-shadow:0 1px 4px #000,0 0 10px #000;background:rgba(10,14,24,.55);padding:4px 16px;border-radius:10px;pointer-events:none'
-      document.body.append(c)}""")
     frames = seconds * fps
     t0 = time.time()
     for i in range(frames):
         minute = (8 + 120 * i / frames) % 120  # 由週期第 8 分鐘（夜晚後段）開始，跑完一整輪
-        page.evaluate("""([m,i,n])=>{__gameTime.fix(__gameTime.at(m*60000).hour)  // 錨點是 2 小時的整數倍，週期內分鐘直接換算
+        url, clock, name = page.evaluate("""([m,i,n])=>{__gameTime.fix(__gameTime.at(m*60000).hour)  // 錨點是 2 小時的整數倍，週期內分鐘直接換算
           d.cam.yaw=d.P.head=(120+28*Math.sin(i/n*Math.PI*2))*Math.PI/180
           adv(1,1/20);d.frame(1,1/20)
-          document.getElementById('dnCap').textContent='遊戲時刻 '+__gameTime.clock+'　'+__gameTime.name+'　（現實 2 小時一輪，影片加速 200 倍）'}""", [minute, i, frames])
-        page.screenshot(path=str(out / f'f{i:04d}.jpg'), quality=88)
+          return [d.renderer.domElement.toDataURL('image/jpeg',.92),__gameTime.clock,__gameTime.name]}""", [minute, i, frames])
+        im = Image.open(io.BytesIO(base64.b64decode(url.split(',', 1)[1]))).convert('RGB').resize((960, 540))
+        g = ImageDraw.Draw(im, 'RGBA')
+        text = f'遊戲時刻 {clock}　{name}'
+        sub = '現實 2 小時一輪，影片加速 200 倍'
+        g.rounded_rectangle((16, 14, 330, 92), 10, fill=(10, 14, 24, 150))
+        g.text((30, 20), text, font=font, fill=(255, 255, 255))
+        g.text((30, 58), sub, font=font.font_variant(size=18) if hasattr(font, 'font_variant') else font, fill=(255, 233, 168))
+        im.save(out / f'f{i:04d}.jpg', quality=90)
         if i % 60 == 0:
-            print(i, round(time.time() - t0), flush=True)
+            print(i, round(time.time() - t0), clock, name, flush=True)
     page.close()
     return errors
 
@@ -165,6 +195,31 @@ def perf(browser, port):
         print(tag, '每幀毫秒（25%／中位數／75%）', res[tag], errors[:3], flush=True)
         page.close()
     return res
+
+
+def perf_ab(browser, port):
+    """同一頁交錯量（減少機器負載起伏的影響）：白天／夜晚 × 點光源開／關，每輪 30 幀、共 5 輪，取中位數。"""
+    from statistics import median
+    page, errors = open_page(browser, port, '&daynight=1&gt=12')
+    page.evaluate(SITE, ['high', *TOWN, 0.16, 7.5, 12])
+    settle(page)
+    page.evaluate("""()=>{window.PL=d.scene.children.filter(o=>o.isPointLight)
+      // 兩種燈光數量的著色器都先編好，量的時候不含編譯
+      for(const v of [false,true]){for(const l of PL)l.visible=v;d.frame(1,1/30);d.renderer.getContext().finish()}}""")
+    res = {}
+    for _ in range(5):
+        for hour in (12, 0):
+            for lights in (True, False):
+                ms = page.evaluate("""([h,v])=>{__gameTime.fix(h);for(const l of PL)l.visible=v
+                  const gl=d.renderer.getContext(),a=[]
+                  for(let i=0;i<3;i++){d.frame(1,1/30);gl.finish()}
+                  for(let i=0;i<30;i++){const t=performance.now();d.frame(1,1/30);gl.finish();a.push(performance.now()-t)}
+                  a.sort((x,y)=>x-y);return a[15]}""", [hour, lights])
+                res.setdefault(('白天' if hour == 12 else '夜晚', '點光源開' if lights else '點光源關'), []).append(ms)
+    for k, v in res.items():
+        print(k, '每幀中位數毫秒（5 輪）', [round(x, 1) for x in v], '→', round(median(v), 1), flush=True)
+    page.close()
+    return errors
 
 
 if __name__ == '__main__':
@@ -187,6 +242,8 @@ if __name__ == '__main__':
         elif mode == 'perf':
             perf(browser, port)
             errs = []
+        elif mode == 'perf_ab':
+            errs = perf_ab(browser, port)
         browser.close()
         server.shutdown()
     if errs:
