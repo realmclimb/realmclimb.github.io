@@ -3,13 +3,15 @@
 // 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
-import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, createLifeGuard, syncOnce } from './hidden_server.mjs'
+import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, createLifeGuard, syncOnce, createTitleVerifier } from './hidden_server.mjs'
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
 // 新物品：空白信紙（郵管站伊蓮賣 5 金）、〈千羽迴信〉天賦球（技能本體之後做，先記在背包）
 if (!ITEMS.blank_letter) ITEMS.blank_letter = { name: '空白信紙', glyph: '箋', color: '#efe6cf', desc: '沒有字的信紙。伊蓮說，有人會買來寄給不在的人。', buy: 5, max: 9 }
-if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: '全服唯一的天賦球。十二隻紙鶴環繞八秒、自動追擊必中，命中四次爆開；環繞時減傷 20%。（技能本體製作中）', max: 1 }
+// 12-21 製作人決定的數值（技能本體另外做）
+export const CRANES_DESC = '全服唯一的天賦球。施放後 12 隻紙鶴環繞 8 秒：每隻紙鶴造成 28×（1＋力量或智力較高者×1%）傷害，爆裂造成 80 傷害並讓目標僵直條上漲 40%；環繞期間減傷 20%。消耗魔力 40，冷卻 60 秒。（技能本體製作中）'
+if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: CRANES_DESC, max: 1 }
 const ITEM_NAME = { orb_thousand_cranes: '〈千羽迴信〉天賦球' }
 // 伺服器核對的最終步驟（hidden_finish：渡船 4、第八盞燈 2、郵筒 4）
 const FINAL = { ferry: 4, eighth: 2, letter: 4 }
@@ -243,8 +245,15 @@ export async function mountHidden(ctx, { board, data, mainDone, live: liveOpt = 
     refresh()
   }
   // 回 'on'／'off'／'error'（給輪詢器排下一次）
+  let bindDone = false
   async function syncStatus() {
     if (demo) return 'on'
+    // v6：先登記目前角色（第一次登記時綁定到這個帳號；訪客也先綁，避免角色編號外流後被搶先綁走）
+    //     有結果（登記好／已被別的帳號登記）就不再問；伺服器還是 v5（沒有這個函式）、沒登入、連不上：下次輪詢再試
+    if (!bindDone) {
+      const b = await roller.bind()
+      bindDone = b?.result === 'ok' || b?.result === 'taken' || b?.result === 'limit'
+    }
     // 送出前、回來後都檢查實例（syncOnce）；缺表：安靜停用；訪客（need_google）：可以看線索，但不同步獎勵（不發、不送記號）
     // 訪客、缺表回 'off' 給輪詢器（每 5 分鐘再問）；清舊待發時存檔寫不進去回 'error'（退避後再同步）
     const r = await syncOnce({
@@ -634,6 +643,9 @@ export async function mountHidden(ctx, { board, data, mainDone, live: liveOpt = 
   if (demo) flush()
   // 第二輪 P1-2：委託板接件、放棄、交件時重算互動點（停用時才接 b16，魚簍也要馬上出現）
   const unwatch = watchBoard(board, () => refresh())
+  // v6：別的玩家畫面上的限定稱號以伺服器紀錄為準（#316 的稱號顯示「有就用」：window.__hiddenTitles?.check(角色, 名字, 稱號)）
+  const titleCheck = createTitleVerifier({ lookup: (cids) => roller.titles(cids), live: () => live && valid() })
+  globalThis.__hiddenTitles = titleCheck
   // 預覽整合 P1-B：主線完成時也重新登記（主線條件剛完成，互動點要馬上出現）；另外每 5 秒比對場景指紋，補上沒收到事件的情況
   const unquest = watchQuest(ctx.quest, () => refresh())
   const sceneTimer = setInterval(() => {
@@ -712,6 +724,7 @@ export async function mountHidden(ctx, { board, data, mainDone, live: liveOpt = 
     tools,
     destroy() {
       guard.destroy() // 一開始就讓這個實例失效（之後才回來的非同步回應一律停止）
+      if (globalThis.__hiddenTitles === titleCheck) delete globalThis.__hiddenTitles
       clearInterval(tick)
       clearInterval(flushTimer)
       clearInterval(clockTimer)

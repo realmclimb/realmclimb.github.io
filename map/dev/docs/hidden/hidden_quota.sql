@@ -1,5 +1,5 @@
 -- ============================================================================
--- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v5：v3 依 Astra 用 PostgreSQL 19 實測的複審修正，v4 補進度只能一步一步前進，v5 進度／領獎記號綁領獎角色、同帳號別的角色不能接手、重連回傳權威持有清單；
+-- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v6：v3 依 Astra 用 PostgreSQL 19 實測的複審修正，v4 補進度只能一步一步前進，v5 進度／領獎記號綁領獎角色、同帳號別的角色不能接手、重連回傳權威持有清單，v6 伺服器自己維護帳號↔角色綁定、公開查詢限定稱號；
 -- claude-hidden 分支；尚未套用到伺服器）
 --
 -- 【給製作人：怎麼執行】（晚上在電腦前，一次就好）
@@ -9,23 +9,31 @@
 --        select quest, count(*) from public.hidden_slots group by quest order by quest;
 --          → eighth 5、ferry 5、letter 1（事先建好的名額位置）。
 --        select proname, prosecdef from pg_proc where pronamespace = 'public'::regnamespace and proname like 'hidden_%' order by 1;
---          → 十列：hidden_account、hidden_clock、hidden_finish、hidden_letter_post、hidden_progress、hidden_reward_ack、
---            hidden_status、hidden_try 八個 prosecdef = true（security definer）；hidden_u32_mul、hidden_weather_kind 兩個 false。
+--          → 十三列：hidden_account、hidden_bind_char、hidden_char_ok、hidden_clock、hidden_finish、hidden_letter_post、hidden_progress、
+--            hidden_reward_ack、hidden_status、hidden_titles、hidden_try 十一個 prosecdef = true（security definer）；hidden_u32_mul、hidden_weather_kind 兩個 false。
 --        select tablename, rowsecurity from pg_tables where schemaname = 'public' and tablename like 'hidden_%';
---          → 四張表，rowsecurity 都是 true。
+--          → 五張表，rowsecurity 都是 true。
 --        select policyname, tablename, cmd from pg_policies where schemaname = 'public' and tablename like 'hidden_%';
---          → 只有 hidden_slots_trace（SELECT）一條；其他三張表前端完全讀不到、寫不到。
+--          → 只有 hidden_slots_trace（SELECT）一條；其他四張表前端完全讀不到、寫不到。
+--        （v5 升級到 v6 時另跑：）同一個角色在舊資料裡出現在兩個帳號的清單（正常應該 0 列；有的話照最早出現的帳號綁定）：
+--        select cid, count(distinct uid) from (select cid, uid from public.hidden_slots where cid is not null and uid is not null
+--          union all select cid, uid from public.hidden_rewards union all select cid, uid from public.hidden_letters) x group by cid having count(distinct uid) > 1;
 --   3. 上線前清掉測試資料：見檔案最後的「清測試資料」段。要整個移除：見「移除」段。
 --
--- 【四張表】
+-- 【五張表】
 --   hidden_slots   名額：事先建好 5／5／1 個位置。擲中與佔位在同一筆交易完成；每次保留產生獨立的保留編號 res_id，
 --                  記帳號、角色編號、角色名（只給痕跡顯示）、狀態（free 空位／held 保留中／done 已完成）、保留期限（48 小時）、進度。
 --   hidden_rolls   每日擲骰：帳號＋任務＋遊戲日（台灣時間 05:00 換日）唯一，存實際結果；同一天再叫回原結果（換角色、換路線都一樣）。
 --   hidden_rewards 發獎：每個名額只能一筆，綁當次保留編號；稱號、外觀、天賦球各一個「已發」記號，重連補發不重複。
 --   hidden_letters 郵筒投信：帳號＋投信角色＋投信時間（行為條件由伺服器保存；回訪擲骰的角色必須是投信的同一個角色）。
+--   hidden_chars   （v6）帳號↔角色綁定：角色編號第一次登記時綁定到當時的帳號，之後不能再綁到別的帳號；伺服器自己維護，前端讀不到也寫不到。
 --
--- 【十個函式】（八個 security definer、固定 search_path、資料表一律寫 public.；先對 public、anon、authenticated 撤銷執行權，
---   再逐一授權給 authenticated 七個：hidden_clock、hidden_letter_post、hidden_try、hidden_progress、hidden_finish、hidden_reward_ack、hidden_status）
+-- 【十三個函式】（十一個 security definer、固定 search_path、資料表一律寫 public.；先對 public、anon、authenticated 撤銷執行權，
+--   再逐一授權給 authenticated 八個：hidden_clock、hidden_letter_post、hidden_try、hidden_progress、hidden_finish、hidden_reward_ack、hidden_status、hidden_bind_char；
+--   hidden_titles 另外給 anon 與 authenticated（公開查詢，只回最少資料））
+--   hidden_bind_char   （v6）登記角色：第一次登記時綁定到目前帳號（auth.uid()，訪客也可以）；回 ok／taken／limit（每帳號 20 個）／need_login／bad
+--   hidden_char_ok     （v6）內部用：(帳號, 角色) 是否已綁定；擲骰、投信、進度、完成、領獎記號都要求已綁定，沒綁回 not_bound
+--   hidden_titles      （v6）公開查詢：給一組角色編號（最多 50），回這些角色持有的限定稱號 id 與完成時登記的角色名
 --   hidden_account     內部用：已登入、不是訪客、而且綁了 Google（auth.identities 有 provider = 'google'）才回帳號
 --   hidden_clock       伺服器時間、台灣時間的小時、遊戲日、是否夜晚、這一刻的天氣
 --   hidden_weather_kind／hidden_u32_mul  天氣排程（map/dev/game/weather.mjs 逐行移植；JS 鏡像測試與遊戲排程 6000 個時間點一致）
@@ -115,12 +123,33 @@ create table if not exists public.hidden_letters (
   posted_at  timestamptz not null
 );
 
+-- v6：伺服器自己維護的「帳號↔角色」對應（角色編號 cid 第一次登記時綁定到當時的帳號，之後不能再綁到別的帳號）
+create table if not exists public.hidden_chars (
+  cid        text        primary key check (cid ~ '^[A-Za-z0-9_-]{1,32}$'),
+  uid        uuid        not null references auth.users (id) on delete cascade,
+  bound_at   timestamptz not null default now()
+);
+create index if not exists hidden_chars_uid on public.hidden_chars (uid);
+-- v5 → v6 補登記：舊資料（名額、發獎、擲骰、投信）裡出現過的 (角色, 帳號) 依最早出現的時間綁定；同一角色出現在兩個帳號時，最早的那個帳號拿到
+insert into public.hidden_chars (cid, uid, bound_at)
+select distinct on (x.cid) x.cid, x.uid, x.at
+from (
+  select cid, uid, coalesce(done_at, held_until - interval '48 hours', now()) as at from public.hidden_slots where cid is not null and uid is not null
+  union all select cid, uid, created_at from public.hidden_rewards where cid is not null
+  union all select cid, uid, created_at from public.hidden_rolls where cid is not null
+  union all select cid, uid, posted_at from public.hidden_letters
+) x
+where x.cid ~ '^[A-Za-z0-9_-]{1,32}$'
+order by x.cid, x.at
+on conflict (cid) do nothing;
+
 alter table public.hidden_rewards add column if not exists res_id uuid;
 alter table public.hidden_slots   enable row level security;
 alter table public.hidden_rolls   enable row level security;
 alter table public.hidden_rewards enable row level security;
 alter table public.hidden_letters enable row level security;
-revoke all on public.hidden_slots, public.hidden_rolls, public.hidden_rewards, public.hidden_letters from public, anon, authenticated;
+alter table public.hidden_chars   enable row level security;
+revoke all on public.hidden_slots, public.hidden_rolls, public.hidden_rewards, public.hidden_letters, public.hidden_chars from public, anon, authenticated;
 grant select (quest, slot, char_name, status) on public.hidden_slots to authenticated;
 drop policy if exists hidden_slots_read on public.hidden_slots;
 drop policy if exists hidden_slots_trace on public.hidden_slots;
@@ -238,6 +267,69 @@ begin
 end;
 $$;
 
+
+-- v6：(帳號, 角色) 是否已綁定（內部用，不開放給前端）
+create or replace function public.hidden_char_ok(p_uid uuid, p_cid text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select exists (select 1 from public.hidden_chars c where c.cid = p_cid and c.uid = p_uid);
+$$;
+
+-- v6：登記角色（第一次登記時綁定到目前帳號；同一角色不能再綁到別的帳號）
+--   用 auth.uid()（訪客也可以登記：角色一建立就先綁，避免角色編號外流後被別人搶先綁走；訪客轉 Google 時 uid 不變，綁定照舊有效）
+--   回 ok（已是自己的）／taken（已綁在別的帳號）／limit（一個帳號最多 20 個角色）／need_login／bad
+create or replace function public.hidden_bind_char(p_cid text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_uid   uuid := auth.uid();
+  v_cid   text := coalesce(p_cid, '');
+  v_owner uuid;
+  v_n     int;
+begin
+  if v_uid is null then return jsonb_build_object('result', 'need_login'); end if;
+  if v_cid !~ '^[A-Za-z0-9_-]{1,32}$' then return jsonb_build_object('result', 'bad'); end if;
+  perform pg_advisory_xact_lock(hashtext('hidden_bind:' || v_uid::text));
+  select uid into v_owner from public.hidden_chars where cid = v_cid;
+  if found then
+    return jsonb_build_object('result', case when v_owner = v_uid then 'ok' else 'taken' end);
+  end if;
+  select count(*) into v_n from public.hidden_chars where uid = v_uid;
+  if v_n >= 20 then return jsonb_build_object('result', 'limit'); end if;
+  insert into public.hidden_chars (cid, uid) values (v_cid, v_uid) on conflict (cid) do nothing;
+  select uid into v_owner from public.hidden_chars where cid = v_cid;
+  return jsonb_build_object('result', case when v_owner = v_uid then 'ok' else 'taken' end, 'new', v_owner = v_uid);
+end;
+$$;
+
+-- v6：公開查詢「這些角色持有哪些限定稱號」（給別的玩家畫面核對用；訪客也能查）
+--   只回最少資料：角色編號 → { name：完成時登記的角色名, titles：限定稱號 id（ferry／eighth／letter）}
+--   只算「名額已完成＋發獎紀錄＋角色確實綁在領獎帳號」的；一次最多 50 個角色
+create or replace function public.hidden_titles(p_cids text[])
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select jsonb_build_object('result', 'ok', 'titles',
+    coalesce((select jsonb_object_agg(t.cid, jsonb_build_object('name', t.name, 'titles', t.titles))
+      from (
+        select r.cid, max(s.char_name) as name, jsonb_agg(distinct r.quest order by r.quest) as titles
+        from public.hidden_rewards r
+        join public.hidden_slots s on s.quest = r.quest and s.slot = r.slot and s.status = 'done' and s.res_id = r.res_id and s.uid = r.uid
+        join public.hidden_chars c on c.cid = r.cid and c.uid = r.uid
+        where r.cid = any ((coalesce(p_cids, '{}'::text[]))[1:50])
+        group by r.cid
+      ) t), '{}'::jsonb));
+$$;
 -- 雨夜投信：記投信角色與時間（同一帳號只留最新一封）
 create or replace function public.hidden_letter_post(p_cid text)
 returns jsonb
@@ -253,6 +345,7 @@ declare
 begin
   if v_uid is null then return jsonb_build_object('result', 'need_google'); end if;
   if v_cid = '' then return jsonb_build_object('result', 'bad'); end if;
+  if not public.hidden_char_ok(v_uid, v_cid) then return jsonb_build_object('result', 'not_bound'); end if;
   if not (v_hour >= 19 or v_hour < 5) then return jsonb_build_object('result', 'not_night'); end if;
   if public.hidden_weather_kind(v_now) <> 'rain' then return jsonb_build_object('result', 'not_rain'); end if;
   insert into public.hidden_letters (uid, cid, posted_at) values (v_uid, v_cid, v_now)
@@ -289,6 +382,7 @@ begin
     else return jsonb_build_object('result', 'bad');
   end case;
   if v_cid = '' then return jsonb_build_object('result', 'bad'); end if;
+  if not public.hidden_char_ok(v_uid, v_cid) then return jsonb_build_object('result', 'not_bound'); end if;
   if v_name = '' then v_name := '無名旅人'; end if;
 
   perform pg_advisory_xact_lock(hashtext('hidden:' || p_quest));
@@ -361,6 +455,7 @@ declare
 begin
   if v_uid is null then return jsonb_build_object('result', 'need_google'); end if;
   if v_final is null or p_step is null or p_step < 0 or p_step > v_final then return jsonb_build_object('result', 'bad'); end if;
+  if not public.hidden_char_ok(v_uid, left(coalesce(p_cid, ''), 32)) then return jsonb_build_object('result', 'not_bound'); end if;
   perform pg_advisory_xact_lock(hashtext('hidden:' || p_quest));
   select * into v_slot from public.hidden_slots where quest = p_quest and uid = v_uid and res_id = p_res for update;
   if not found or v_slot.cid is distinct from left(coalesce(p_cid, ''), 32) then return jsonb_build_object('result', 'expired'); end if;
@@ -389,6 +484,7 @@ declare
 begin
   if v_uid is null then return jsonb_build_object('result', 'need_google'); end if;
   if v_final is null then return jsonb_build_object('result', 'bad'); end if;
+  if not public.hidden_char_ok(v_uid, left(coalesce(p_cid, ''), 32)) then return jsonb_build_object('result', 'not_bound'); end if;
   perform pg_advisory_xact_lock(hashtext('hidden:' || p_quest));
   select * into v_slot from public.hidden_slots where quest = p_quest and uid = v_uid and res_id = p_res for update;
   if not found or v_slot.cid is distinct from left(coalesce(p_cid, ''), 32) then
@@ -419,6 +515,7 @@ declare
   v_cid text := left(coalesce(p_cid, ''), 32);
 begin
   if v_uid is null or p_part not in ('title', 'cosmetic', 'item') or v_cid = '' then return jsonb_build_object('result', 'bad'); end if;
+  if not public.hidden_char_ok(v_uid, v_cid) then return jsonb_build_object('result', 'not_bound'); end if;
   -- v5：只認領獎角色本人（發獎紀錄與名額位置的角色都要相同）
   update public.hidden_rewards r set parts = r.parts || jsonb_build_object(p_part, true)
    where r.quest = p_quest and r.uid = v_uid and r.res_id = p_res and r.cid = v_cid
@@ -462,6 +559,7 @@ drop function if exists public.hidden_progress(text, uuid, int);
 drop function if exists public.hidden_reward_ack(text, uuid, text);
 
 -- 執行權：先全部撤銷，再逐一授權（Supabase 預設會把新函式的執行權給 anon、authenticated）
+revoke all on function public.hidden_char_ok(uuid, text), public.hidden_bind_char(text), public.hidden_titles(text[]) from public, anon, authenticated;
 revoke all on function public.hidden_u32_mul(bigint, bigint), public.hidden_weather_kind(timestamptz), public.hidden_clock(),
   public.hidden_account(), public.hidden_letter_post(text), public.hidden_try(text, text, text, text), public.hidden_progress(text, uuid, int, text),
   public.hidden_finish(text, uuid, text), public.hidden_reward_ack(text, uuid, text, text), public.hidden_status() from public, anon, authenticated;
@@ -472,14 +570,17 @@ grant execute on function public.hidden_progress(text, uuid, int, text) to authe
 grant execute on function public.hidden_finish(text, uuid, text) to authenticated;
 grant execute on function public.hidden_reward_ack(text, uuid, text, text) to authenticated;
 grant execute on function public.hidden_status() to authenticated;
+grant execute on function public.hidden_bind_char(text) to authenticated;
+grant execute on function public.hidden_titles(text[]) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 清測試資料（上線前執行；名額位置保留）
 --   update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}'::jsonb, done_at = null;
 --   delete from public.hidden_rewards; delete from public.hidden_rolls; delete from public.hidden_letters;
+--   （角色綁定 hidden_chars 不用清：那是帳號↔角色的對應，不是測試名額）
 -- 移除（需要時才執行；會刪掉所有名額與紀錄）
---   drop function if exists public.hidden_status(), public.hidden_reward_ack(text, uuid, text, text), public.hidden_finish(text, uuid, text),
+--   drop function if exists public.hidden_titles(text[]), public.hidden_bind_char(text), public.hidden_char_ok(uuid, text), public.hidden_status(), public.hidden_reward_ack(text, uuid, text, text), public.hidden_finish(text, uuid, text),
 --     public.hidden_progress(text, uuid, int, text), public.hidden_try(text, text, text, text), public.hidden_letter_post(text),
 --     public.hidden_account(), public.hidden_clock(), public.hidden_weather_kind(timestamptz), public.hidden_u32_mul(bigint, bigint);
---   drop table if exists public.hidden_rewards, public.hidden_rolls, public.hidden_letters, public.hidden_slots;
+--   drop table if exists public.hidden_rewards, public.hidden_rolls, public.hidden_letters, public.hidden_chars, public.hidden_slots;
 -- ---------------------------------------------------------------------------

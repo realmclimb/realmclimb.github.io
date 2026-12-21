@@ -26,7 +26,7 @@
       "rate": 0.2,
       "unlock": { "main": "07" },
       "card": { "id": "b16", "from": 3 },
-      "reward": { "title": "ferry", "titleName": "末班同行者", "cosmetic": "ferry_hat", "cosmeticName": "舊渡工斗笠", "stats": "耐力 +3、力量 +3" },
+      "reward": { "title": "ferry", "titleName": "末班同行者", "cosmetic": "ferry_hat", "cosmeticName": "舊渡工斗笠", "stats": "力量 +2、耐力 +2" },
       "clues": {
         "ferry_old": ["退潮的時候，舊碼頭底下會露出一塊石台。", "我阿公說，最後一班船開走以前，渡工會在魚簍裡放點吃的，給趕不上船的人。"],
         "ferry_post": ["木樁上刻著一行歪歪扭扭的字：「魚簍空了三次。第四次，他就會來。」"]
@@ -48,7 +48,7 @@
       "rate": 0.1,
       "unlock": { "main": "09" },
       "card": { "id": "b17", "from": 5 },
-      "reward": { "title": "eighth", "titleName": "看見第八盞的人", "cosmetic": "tide_lamp", "cosmeticName": "潮燈提燈", "stats": "命中 +3、智力 +3" },
+      "reward": { "title": "eighth", "titleName": "看見第八盞的人", "cosmetic": "tide_lamp", "cosmeticName": "潮燈提燈", "stats": "命中 +2、耐力 +2" },
       "clues": {
         "bort": ["數燈的時候別數出聲。", "天黑以後在鐘樓下打三下燈號……就算第七盞熄了，遠方還是有一點光會回你三下。那是第幾盞，誰也說不清。"],
         "eighth_mark": ["鐘樓基座刻著七道痕，旁邊還有一道很淺的第八道。", "底下有人用小字刻著：「天黑以後，快快敲三下，門才會應。」"]
@@ -69,7 +69,7 @@
       "quota": 1,
       "rate": 0.05,
       "unlock": { "main": "04" },
-      "reward": { "title": "letter", "titleName": "回信的人", "cosmetic": "mail_bag", "cosmeticName": "褪色郵差包", "stats": "幸運 +5、敏捷 +5", "item": "orb_thousand_cranes", "itemName": "〈千羽迴信〉天賦球" },
+      "reward": { "title": "letter", "titleName": "回信的人", "cosmetic": "mail_bag", "cosmeticName": "褪色郵差包", "stats": "敏捷 +3、耐力 +2、力量 +1", "item": "orb_thousand_cranes", "itemName": "〈千羽迴信〉天賦球" },
       "clues": {
         "elaine": ["以前有個人，總在很深的夜裡來寄沒寫字的信。", "他說寫了字的信會寄到活人那裡，空白的才寄得到他要的地方。隔天同一個時候，他又會來看郵筒。"],
         "letter_box": ["郵筒裡面有兩格。第二格的鎖，從來沒人有鑰匙。"]

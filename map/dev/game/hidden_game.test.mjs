@@ -61,7 +61,8 @@ const THREE = new Proxy(
   },
 )
 
-const { mountHidden, HIDDEN_LIVE } = await import('./hidden_game.mjs')
+const { mountHidden, HIDDEN_LIVE, CRANES_DESC } = await import('./hidden_game.mjs')
+const { ITEMS } = await import('../../../js/core.js')
 const flush = async (n = 6) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
 }
@@ -360,4 +361,77 @@ test('總開關關閉時示範模式照常可用（?hiddendemo，只在預覽站
   } finally {
     mock.timers.reset()
   }
+})
+
+// ---------- 0.17（v6）：角色登記、別人的限定稱號、千羽迴信說明 ----------
+const idx = (calls, fn) => calls.findIndex(([f]) => f === fn)
+test('v6：總開關打開 → 開場先登記目前角色（hidden_bind_char，帶 rc_cid）再查 hidden_status；登記好之後不再問', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: true })
+    E.replies.hidden_status = () => ({ result: 'need_google' }) // 訪客：每 5 分鐘再問
+    E.replies.hidden_bind_char = () => ({ result: 'error' }) // 第一次登記失敗（連不上）
+    const m = await E.mount()
+    assert.equal(count(E.calls, 'hidden_bind_char'), 1)
+    assert.ok(idx(E.calls, 'hidden_bind_char') < idx(E.calls, 'hidden_status'), '先登記再查')
+    assert.deepEqual(E.calls[idx(E.calls, 'hidden_bind_char')][1], { p_cid: 'A' })
+    E.replies.hidden_bind_char = () => ({ result: 'ok', new: true })
+    mock.timers.tick(300000)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_bind_char'), 2, '沒登記成功：下一次輪詢再登記')
+    mock.timers.tick(300000)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_status'), 3)
+    assert.equal(count(E.calls, 'hidden_bind_char'), 2, '登記好了就不再問')
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v6：總開關關閉 → 不登記角色；別人的限定稱號一律不顯示、不查 hidden_titles；一般稱號照舊', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: 'file' })
+    const m = await E.mount()
+    assert.equal(typeof globalThis.__hiddenTitles?.check, 'function', '介面在（#316 有就用）')
+    assert.equal(globalThis.__hiddenTitles.check('X', '丙', 'ferry'), 'no')
+    assert.equal(globalThis.__hiddenTitles.check('X', '丙', 'lamp1'), 'yes')
+    mock.timers.tick(1000)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_bind_char'), 0)
+    assert.equal(count(E.calls, 'hidden_titles'), 0)
+    m.destroy()
+    assert.equal(globalThis.__hiddenTitles, undefined, '銷毀後拿掉')
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v6：總開關打開 → 別人的限定稱號照伺服器 hidden_titles（300 毫秒內合併一次）；換角（實例失效）後一律不顯示', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: true })
+    E.replies.hidden_titles = ({ p_cids }) => ({ result: 'ok', titles: p_cids.includes('X') ? { X: { name: '丙', titles: ['letter'] } } : {} })
+    const m = await E.mount()
+    const T = globalThis.__hiddenTitles
+    assert.equal(T.check('X', '丙', 'letter'), 'pending')
+    assert.equal(T.check('Y', '丁', 'ferry'), 'pending')
+    mock.timers.tick(300)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_titles'), 1)
+    assert.deepEqual(E.calls[idx(E.calls, 'hidden_titles')][1].p_cids.sort(), ['X', 'Y'])
+    assert.equal(T.check('X', '丙', 'letter'), 'yes')
+    assert.equal(T.check('Y', '丁', 'ferry'), 'no', '伺服器沒有紀錄：不顯示')
+    E.ls.setItem('rc_cid', 'B')
+    assert.equal(T.check('X', '丙', 'letter'), 'no', '實例失效')
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v6：〈千羽迴信〉天賦球說明照 12-21 製作人決定的數值', () => {
+  assert.equal(ITEMS.orb_thousand_cranes.desc, CRANES_DESC)
+  for (const t of ['12 隻紙鶴環繞 8 秒', '28×（1＋力量或智力較高者×1%）', '爆裂造成 80 傷害', '僵直條上漲 40%', '減傷 20%', '魔力 40', '冷卻 60 秒', '技能本體製作中']) assert.ok(CRANES_DESC.includes(t), t)
 })

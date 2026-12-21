@@ -18,8 +18,23 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
       return { result: 'error', error: String(e && e.message) }
     }
   }
+  // v6：角色要先綁在這個帳號（hidden_bind_char）。擲骰、投信、進度、完成、領獎記號回 not_bound 時先登記再重送一次；
+  //     角色已經綁在別的帳號 → char_taken（這個角色不能參加限量名額）
+  const BOUND = new Set(['hidden_try', 'hidden_letter_post', 'hidden_progress', 'hidden_finish', 'hidden_reward_ack'])
+  const bind = () => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_bind_char', { p_cid: String(cid() || '') }))
+  async function call(fn, args) {
+    const r = await rpc(fn, args)
+    if (r?.result !== 'not_bound' || !BOUND.has(fn)) return r
+    const b = await bind()
+    if (b?.result === 'ok') return rpc(fn, args)
+    if (b?.result === 'taken' || b?.result === 'limit') return { result: 'char_taken', why: b.result }
+    return b?.result === 'stale' ? b : { result: 'error', error: 'bind ' + (b?.result || '') }
+  }
   return {
     demo,
+    bind,
+    // v6 公開查詢：這些角色持有的限定稱號（給別的玩家畫面核對；訪客也能查）
+    titles: (cids) => (demo ? Promise.resolve({ result: 'ok', titles: {} }) : rpc('hidden_titles', { p_cids: [...cids].slice(0, 50) })),
     // 伺服器時鐘：回傳「伺服器時間 − 本機時間」毫秒；取不到回 null（之後再試）
     async offset() {
       if (demo) return 0
@@ -28,13 +43,13 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
       if (!Number.isFinite(d?.now)) return null
       return d.now - (t0 + Date.now()) / 2
     },
-    roll: (quest, path = 'explore') => (demo ? Promise.resolve({ result: 'win', slot: 1, demo: true }) : rpc('hidden_try', { p_quest: quest, p_cid: String(cid() || ''), p_name: String(name() || '').slice(0, 24), p_path: path })),
-    letterPost: () => (demo ? Promise.resolve({ result: 'posted', posted_at: now() }) : rpc('hidden_letter_post', { p_cid: String(cid() || '') })),
+    roll: (quest, path = 'explore') => (demo ? Promise.resolve({ result: 'win', slot: 1, demo: true }) : call('hidden_try', { p_quest: quest, p_cid: String(cid() || ''), p_name: String(name() || '').slice(0, 24), p_path: path })),
+    letterPost: () => (demo ? Promise.resolve({ result: 'posted', posted_at: now() }) : call('hidden_letter_post', { p_cid: String(cid() || '') })),
     // 進度、完成、領獎都帶這次保留的編號（res）；完成另核對角色編號
     // v5：進度、完成、領獎記號都核對領獎角色（p_cid）
-    finish: (quest, res) => (demo ? Promise.resolve({ result: 'done', slot: 1, parts: {} }) : rpc('hidden_finish', { p_quest: quest, p_res: res, p_cid: String(cid() || '') })),
-    ack: (quest, res, part) => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_reward_ack', { p_quest: quest, p_res: res, p_part: part, p_cid: String(cid() || '') })),
-    progress: (quest, res, step) => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_progress', { p_quest: quest, p_res: res, p_step: step, p_cid: String(cid() || '') })),
+    finish: (quest, res) => (demo ? Promise.resolve({ result: 'done', slot: 1, parts: {} }) : call('hidden_finish', { p_quest: quest, p_res: res, p_cid: String(cid() || '') })),
+    ack: (quest, res, part) => (demo ? Promise.resolve({ result: 'ok' }) : call('hidden_reward_ack', { p_quest: quest, p_res: res, p_part: part, p_cid: String(cid() || '') })),
+    progress: (quest, res, step) => (demo ? Promise.resolve({ result: 'ok' }) : call('hidden_progress', { p_quest: quest, p_res: res, p_step: step, p_cid: String(cid() || '') })),
     status: () => (demo ? Promise.resolve(null) : rpc('hidden_status')),
     // 名額滿了之後的痕跡（只讀已完成位置的任務、序號、角色名）
     async traces(quest) {
@@ -61,7 +76,8 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
 export function createStepSender(send, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 4, gap = 1500, valid = () => true } = {}) {
   const st = {}
   // 終止結果：保留過期、已完成、參數不對、帳號不符——記在這個發送器上，之後不再送、不再排程（P2-1）
-  const END = new Set(['expired', 'done', 'bad', 'need_google'])
+  // v6：角色登記在別的帳號（char_taken）也停
+  const END = new Set(['expired', 'done', 'bad', 'need_google', 'char_taken'])
   async function pump(q, s) {
     let fail = 0
     for (let guard = 0; guard < 50; guard++) {
@@ -276,4 +292,55 @@ export async function syncOnce({ roller, H, cid, guard, onAccess = () => {} }) {
   if (!acc.rewards) return 'off'
   H.sync(st, cid)
   return H.needsSync() ? 'error' : 'on'
+}
+
+// v6：別的玩家畫面上的限定稱號（稀有、全服唯一）以伺服器的獎勵紀錄為準，不能只信對方廣播。
+// check(角色編號, 對方名字, 稱號 id) → 'yes'（可以顯示）／'no'（不顯示）／'pending'（查詢中，先不顯示）。
+//   一般稱號一律 'yes'；總開關關閉（live() 為假）時限定稱號一律 'no'，不查伺服器。
+//   同房玩家多時合併查詢：batchMs 內要查的角色合成一次（每次最多 50 個）；結果快取（有：10 分鐘、沒有：2 分鐘、查詢失敗：30 秒）。
+//   伺服器回的角色名要跟對方廣播的名字相同才算（避免拿別人的角色編號掛稱號）。查詢完成時呼叫 onChange 的回呼，畫面重畫。
+export const LIMITED_TITLES = new Set(['ferry', 'eighth', 'letter'])
+export function createTitleVerifier({ lookup, live = () => true, now = () => Date.now(), timer = (f, ms) => setTimeout(f, ms), batchMs = 300, ttlYes = 600000, ttlNo = 120000, ttlErr = 30000, max = 50 } = {}) {
+  const cache = new Map() // cid → { until, name, titles }
+  const queue = new Set()
+  const subs = new Set()
+  let pending = null
+  const fresh = (e) => e && e.until > now()
+  async function flush() {
+    pending = null
+    const all = [...queue]
+    queue.clear()
+    for (let i = 0; i < all.length; i += max) {
+      const part = all.slice(i, i + max)
+      let r = null
+      try {
+        r = await lookup(part)
+      } catch (e) {}
+      const t = now()
+      for (const cid of part) {
+        const got = r?.result === 'ok' ? r.titles?.[cid] : undefined
+        if (r?.result !== 'ok') cache.set(cid, { until: t + ttlErr, name: null, titles: [] })
+        else if (got) cache.set(cid, { until: t + ttlYes, name: got.name ?? null, titles: Array.isArray(got.titles) ? got.titles : [] })
+        else cache.set(cid, { until: t + ttlNo, name: null, titles: [] })
+      }
+    }
+    for (const f of subs) f()
+  }
+  function check(cid, name, id) {
+    if (!LIMITED_TITLES.has(id)) return 'yes'
+    if (!live() || !cid || typeof cid !== 'string') return 'no'
+    const e = cache.get(cid)
+    if (fresh(e)) return e.titles.includes(id) && e.name === name ? 'yes' : 'no'
+    queue.add(cid)
+    if (!pending) pending = timer(flush, batchMs)
+    return 'pending'
+  }
+  return {
+    isLimited: (id) => LIMITED_TITLES.has(id),
+    check,
+    onChange(f) {
+      subs.add(f)
+      return () => subs.delete(f)
+    },
+  }
 }

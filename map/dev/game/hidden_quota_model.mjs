@@ -12,7 +12,23 @@ const H48 = 48 * 3600e3
 //     完成核對保留編號＋角色＋最終步驟＋期限（等鎖之後才看時間）、發獎每個名額一筆、郵筒投信角色要相同、只收綁 Google 的帳號
 export const FINAL = { ferry: 4, eighth: 2, letter: 4 }
 let resSeq = 0
-export function createDb({ lock = true, rand = Math.random, now = () => Date.now() } = {}) {
+// v6：帳號↔角色綁定（chars：cid → uid）。autoBind＝舊測試用：第一次用到的角色自動綁到當時的帳號（模擬前端先呼叫 hidden_bind_char）；
+//     設 false 時照 SQL 一樣嚴格：沒綁回 not_bound。
+export function createDb({ lock = true, rand = Math.random, now = () => Date.now(), autoBind = true } = {}) {
+  const chars = new Map()
+  // hidden_bind_char：第一次登記綁定到這個帳號；同一角色不能再綁到別的帳號；一個帳號最多 20 個
+  function bind(uid, cid) {
+    if (!uid) return { result: 'need_login' }
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(String(cid || ''))) return { result: 'bad' }
+    if (chars.has(cid)) return { result: chars.get(cid) === uid ? 'ok' : 'taken' }
+    if ([...chars.values()].filter((u) => u === uid).length >= 20) return { result: 'limit' }
+    chars.set(cid, uid)
+    return { result: 'ok', new: true }
+  }
+  const bound = (uid, cid) => {
+    if (autoBind && !chars.has(cid)) bind(uid, cid)
+    return chars.get(cid) === uid
+  }
   const slots = []
   for (const [q, [cap]] of Object.entries(RULE)) for (let i = 1; i <= cap; i++) slots.push({ quest: q, slot: i, status: 'free', uid: null, res: null, cid: null, name: null, until: 0, step: -1 })
   const rolls = []
@@ -41,6 +57,7 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
     const rule = RULE[quest]
     if (!rule) return { result: 'bad' }
     const cid = who.cid || 'c-' + uid
+    if (!bound(uid, cid)) return { result: 'not_bound' }
     const undo = []
     try {
       return await withLock('hidden:' + quest, async () => {
@@ -92,6 +109,7 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
   // v4：步驟只收「原步重送」或「前進一步」，範圍 0～最終步驟；跳步、倒退回 bad_step（附伺服器記的步驟）
   async function progress(uid, quest, res, step, cid = 'c-' + uid) {
     if (!(quest in FINAL) || !Number.isInteger(step) || step < 0 || step > FINAL[quest]) return { result: 'bad' }
+    if (!bound(uid, cid)) return { result: 'not_bound' }
     return withLock('hidden:' + quest, async () => {
       const s = slots.find((x) => x.quest === quest && x.uid === uid && x.res === res)
       if (!s || s.cid !== cid) return { result: 'expired' }
@@ -105,6 +123,7 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
   }
   // delay：模擬「在鎖裡等很久」（等鎖期間跨過期限）
   async function finish(uid, quest, res, cid, { delay = 0 } = {}) {
+    if (!bound(uid, cid)) return { result: 'not_bound' }
     return withLock('hidden:' + quest, async () => {
       if (delay) await delay()
       const t = now()
@@ -123,12 +142,14 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
   }
   // v5：只認領獎角色本人
   function ack(uid, quest, res, part, cid = 'c-' + uid) {
+    if (!bound(uid, cid)) return { result: 'not_bound' }
     const rw = rewards.find((x) => x.quest === quest && x.uid === uid && x.res === res && x.cid === cid && slots.some((s) => s.quest === quest && s.slot === x.slot && s.uid === uid && s.res === res && s.cid === cid && s.status === 'done'))
     if (!rw) return { result: 'none' }
     rw.parts[part] = true
     return { result: 'ok' }
   }
   function post(uid, cid) {
+    if (!bound(uid, cid || 'c-' + uid)) return { result: 'not_bound' }
     letters.set(uid, { cid: cid || 'c-' + uid, at: now() })
     return { result: 'posted' }
   }
@@ -140,7 +161,16 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
       rewards: rewards.filter((r) => r.uid === uid).map((r) => ({ quest: r.quest, slot: r.slot, cid: r.cid, parts: { ...r.parts } })),
     }
   }
-  return { hiddenTry, progress, finish, ack, post, status, slots, rolls, rewards }
+  // v6 公開查詢：給一組角色，回這些角色持有的限定稱號（名額已完成＋發獎紀錄＋角色確實綁在領獎帳號），最多 50 個
+  function titles(cids) {
+    const out = {}
+    for (const cid of (cids || []).slice(0, 50)) {
+      const own = rewards.filter((r) => r.cid === cid && chars.get(cid) === r.uid && slots.some((s) => s.quest === r.quest && s.slot === r.slot && s.status === 'done' && s.res === r.res && s.uid === r.uid))
+      if (own.length) out[cid] = { name: slots.find((s) => s.quest === own[0].quest && s.slot === own[0].slot)?.name ?? null, titles: [...new Set(own.map((r) => r.quest))].sort() }
+    }
+    return { result: 'ok', titles: out }
+  }
+  return { hiddenTry, progress, finish, ack, post, status, bind, titles, chars, slots, rolls, rewards }
 }
 
 // hidden_weather_kind() 的 JS 鏡像：照 SQL 的寫法（bigint 取餘數、12 個亂數、逐項相減）重寫一次，

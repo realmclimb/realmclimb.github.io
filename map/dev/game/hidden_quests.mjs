@@ -182,10 +182,16 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   // ---------- 名額回報 ----------
   const FAIL = { lose: (id) => Q[id].fail }
   // 伺服器結果：win 擲中開始任務／lose 沒中／full 名額滿（附完成者名字）／rolled 今天擲過／owned 已拿過／auth 未登入／error 連不上
+  //   v6：char_taken 角色登記在別的帳號／not_bound 角色沒登記（前端已先登記再重送，還是這樣就當連不上）
   function rolled(id, res = {}, path = 'explore') {
     const r = res.result
-    if (r === 'error' || r === 'auth' || r === 'need_google' || r === 'bad') {
+    // v6：登記後重送仍是 not_bound（伺服器不一致）當作連線錯誤
+    if (r === 'error' || r === 'auth' || r === 'need_google' || r === 'bad' || r === 'not_bound') {
       emit('say', { quest: id, lines: [r === 'need_google' || r === 'auth' ? '（這裡好像有什麼……要先綁定 Google 帳號，才能參加隱藏任務的限量名額。訪客還是可以到處探索、看線索。）' : '（連不上伺服器，等一下再試試。）'] })
+      return false
+    }
+    if (r === 'char_taken') {
+      emit('say', { quest: id, lines: ['（這個角色登記在別的帳號下，不能參加隱藏任務的限量名額。）'] })
       return false
     }
     if (r === 'other_char') {
