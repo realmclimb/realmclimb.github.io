@@ -32,18 +32,17 @@ test('五個分頁，正式版 15 招各出現一次，維持 v0.15 等級',()=>
   assert.deepEqual(s.SKW_TABS[1][1],[])
   for(const [k,lv] of Object.entries(levels))assert.equal(s.skillRequirement(k).lv,lv)
 })
-test('有效值達標才能學習，卸下不洗掉技能也不改原配點',()=>{
-  const s=windowFor(), base={...s.g.st}
-  assert.equal(s.learnSkill('cleave'),false)
-  s.wear(bonuses(all))
-  assert.equal(s.growStats().str,12)
-  for(const k of ['cleave','dash','wall','blade'])assert.equal(s.learnSkill(k),true,k)
-  assert.equal(s.learnSkill('fire'),false)
-  s.wear(bonuses({}))
-  assert.deepEqual(s.g.st,base)
-  assert.equal(s.learnSkill('cleave'),false)
-  assert.deepEqual(s.g.sk,['cleave','dash','wall','blade'])
-  assert.equal(s.g.orb,1)
+test('正式 15 招只檢查等級與球，能力未配點也能學',()=>{
+  for(const [k,lv] of Object.entries(levels)){
+    const s=windowFor()
+    Object.assign(s.g,{lv:lv-1,orb:1,st:{str:5,agi:5,end:5,acc:5,luk:5,int:5}})
+    assert.deepEqual(s.skillRequirement(k),{lv,req:{}})
+    if(lv>1)assert.equal(s.learnSkill(k),false)
+    s.g.lv=lv
+    assert.equal(s.learnSkill(k),true,k)
+    assert.equal(s.g.orb,0)
+    assert.deepEqual(s.g.sk,[k])
+  }
 })
 test('示範只讀、失敗回復、唯讀分頁與未實裝招式不扣球',()=>{
   for(const [search,mode] of [['?skw=v2','demo'],['','readonly'],['','fitting'],['','fail']]){
@@ -60,15 +59,16 @@ test('示範只讀、失敗回復、唯讀分頁與未實裝招式不扣球',()=
     assert.equal(writes,mode==='fail'?1:0)
   }
 })
-test('新角配點、球數不足與正式版不採用提案等級',()=>{
+test('新角 Lv.1 直接學重斬，穿戴無法跳級或免球',()=>{
   const s=windowFor()
   Object.assign(s.g,{lv:1,orb:1,st:{str:5,agi:5,end:5,acc:5,luk:5,int:5}})
-  assert.ok(Object.keys(levels).every(k=>!s.skillEligible(s.skillRequirement(k),s.growStats())))
-  s.g.lv=2
-  s.g.st.str+=7
-  assert.equal(s.learnSkill('pierce'),false)
   assert.equal(s.learnSkill('cleave'),true)
-  s.g.lv=5
-  assert.equal(s.learnSkill('pierce'),false)
-  assert.equal(s.g.orb,0)
+  s.wear(bonuses(all))
+  s.g.orb=1
+  assert.equal(s.learnSkill('cleave'),false)
+  assert.equal(s.learnSkill('dash'),false)
+  assert.equal(s.g.orb,1)
+  s.g.lv=2
+  s.g.orb=0
+  assert.equal(s.learnSkill('dash'),false)
 })

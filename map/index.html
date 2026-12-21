@@ -5268,7 +5268,7 @@ function hbSave(){if(window.RCMP?.writable===false||hbCid!==hbKey())return;try{l
 function hbFlash(i){const el=skBar.querySelector('.sk[data-i="'+i+'"]');if(!el)return;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2600)}
 /* 12-17 T119 A1／A12：目前真的能用的回復手段（快捷列上已學會的治癒之光、背包裡的回復藥），提示只列這些 */
 function firstSkillReady(){
- return !!GROW.core&&GROW.orb>0&&!GROW.sk.length&&!skillReadOnly()&&Object.keys(SK_UNLOCK).some(id=>SK[id]&&skillEligible(skillRequirement(id),growStats()))
+ return !!GROW.core&&GROW.orb>0&&!GROW.sk.length&&!skillReadOnly()&&Object.keys(SK_UNLOCK).some(id=>SK[id]&&skLvOk(id))
 }
 function firstSkillHint(){if(firstSkillReady()&&!CCMODE)toast('你有 '+GROW.orb+' 顆天賦球。'+skillOpenHint()+'，新技能會自動放入快捷列的空格')}
 function skillOpenHint(){const key=gameInput?.label('skills')||'K';return key==='—'||'ontouchstart' in window?'點快捷列的「技能」':'按 '+key+' 開啟技能窗'}
@@ -5364,7 +5364,7 @@ const skw2Tags=(t,r,el,rare)=>`<span class="sk2tags">${rare?'<i class="rare">稀
 const SKW_TABS=[['劍技',['cleave','dash','pierce','flurry','kick','blade','quake','judge','reap']],['弓術',[]],['魔法',['fire','missile']],['輔助',['wall','heal','warcry','blink']],['道具',null]];
 function skillRequirement(k){
  const m=SKW2_META[k];
- return SKW2?m:{lv:SK_UNLOCK[k],req:GROW.core?.SKILLS?.[k]?.req||{}};
+ return SKW2?m:{lv:SK_UNLOCK[k],req:{}};
 }
 function skillEligible({lv,req},stats){
  return GROW.lv>=lv&&Object.entries(req).every(([k,n])=>stats[k]>=n);
@@ -5376,14 +5376,14 @@ function skillConditions({lv,req,rare},stats){
 function skillReadOnly(){return SKW2||window.__inv?.INV?.cosmeticDemo||window.RCMP?.writable===false}
 function learnSkill(k){
  if(skillReadOnly()||!GROW.core||!Object.hasOwn(SK_UNLOCK,k)||!SK[k]||!skLocked(k)||GROW.orb<1)return false;
- if(!skillEligible(skillRequirement(k),growStats()))return false;
+ if(!skLvOk(k))return false;
  GROW.orb--;GROW.sk.push(k);
  if(growSave('learn'))return true;
  GROW.sk.pop();GROW.orb++;toast('存檔失敗，請稍後再學習');return false;
 }
 function refreshLearning(){refreshSkillKeys();if(!skw.hidden)skwRender()}
 window.addEventListener('rc:cosmetics',refreshLearning);
-window.addEventListener('rc:grow',e=>{if(e.detail?.why==='alloc')refreshLearning()});
+if(SKW2)window.addEventListener('rc:grow',e=>{if(e.detail?.why==='alloc')refreshLearning()});
 function skwToggle(open){const o=open??skw.hidden;if(o===!skw.hidden)return;if(o&&window.RC_MODAL)return;skw.hidden=!o;panelSound(o);window.RC_MODAL=window.RC_SAFE=o;if(gameInput)gameInput.reset();if(!o){hbCancel();hbPick=null}skwRender()}
 /* 12-17 T119 A8：學之前就看得到效果（數值取技能資料，Ⅰ 階基礎值） */
 const SK_FX={
@@ -5403,7 +5403,7 @@ const SK_FX={
  missile:S=>'連發 '+S.n+' 枚追蹤魔彈，射程 '+S.range+' m。'};
 function skwDesc(k){const S=tiered(SK[k],tierOf(k));const a=[];const fx=SK_FX[k];if(S.dmg&&k!=='flurry')a.push('基礎傷害 '+Math.round(S.dmg*(S.n||1)));if(S.heal&&!fx)a.push('治療 '+S.heal);a.push('魔力 '+S.mp,'冷卻 '+chNum(GROW.core?GROW.core.cooldown(S,D.cooldownCut):S.cd)+' 秒');return (fx?fx(S):'')+a.join('　')}
 function skwRender(){if(skw.hidden)return;
- const list=SKW_TABS[skwTab][1],stats=growStats();
+ const list=SKW_TABS[skwTab][1],stats=SKW2?growStats():null;
  const rows=list?list.filter(k=>SK[k]).map(k=>{
   const got=!skLocked(k),m=SKW2_META[k],req=skillRequirement(k),ok=skillEligible(req,stats);
   let action;
@@ -5419,7 +5419,7 @@ function skwRender(){if(skw.hidden)return;
  }).join('')+(SKW2?SKW2_PLAN.filter(p=>p[0]===skwTab).map(([tab,name,t,r,el,lv,req,rare,desc])=>
   `<div class="row plan"><span class="sk2ph">${name[0]}</span><div class="tx"><b>${name}${skw2Tags(t,r,el,rare)}</b><small>${desc}</small>${skillConditions({lv,req,rare},stats)}</div><span class="st lock">提案中</span></div>`).join(''):'')
   :(hbItems().map(id=>{const q={t:'it',id};const I=hbInv();return `<div class="row got${hbPick&&hbPick.id===id?' pick':''}" data-it="${id}">${hbIcon(q)}<div class="tx"><b>${hbName(q)}　×${I?I.count(id):0}</b><small>${chEsc(GROW.core.ITEMS[id].desc||'')}</small></div><span class="st">${SKW2?'僅供檢視':'拖到快捷列'}</span></div>`}).join('')||'<p class="note">背包裡沒有可放入快捷列的回復道具或傳送卷軸。</p>');
- skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div>${SKW2?'<p class="note sk2demo">示範版僅供檢視。灰色列為提案中的技能，無法學習或調整快捷列。</p>':''}<div class="body">${rows||'<p class="soon">之後開放</p>'}</div><p class="note">${SKW2?'能力條件包含外觀加成。':'每升一級可獲得 1 顆天賦球。能力條件包含外觀加成。技能或道具可拖到快捷列，也可點選後再點格子。'}</p>`;
+ skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div>${SKW2?'<p class="note sk2demo">示範版僅供檢視。灰色列為提案中的技能，無法學習或調整快捷列。</p>':''}<div class="body">${rows||'<p class="soon">之後開放</p>'}</div><p class="note">${SKW2?'能力條件包含外觀加成。':'每升一級可獲得 1 顆天賦球。技能或道具可拖到快捷列，也可點選後再點格子。'}</p>`;
  skw.querySelector('[data-x]').onclick=()=>skwToggle(false);
  skw.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{skwTab=+b.dataset.tab;skwRender()});
  if(SKW2)return;
