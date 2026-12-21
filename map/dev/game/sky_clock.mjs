@@ -1,7 +1,7 @@
 // 12-21 21:50 製作人：「多一個時鐘告訴玩家遊戲內時間，可以做小一點放在右上角 線上幾人 已同步 下方」；21:55「時鐘風格要參照血魔球」。
 // 做法照血魔球（vital_orb.mjs）的畫法：一顆小玻璃球，外圈同一個金屬環（CSS），球裡是當下遊戲時刻的天空，
 // 太陽／月亮沿弧線從左升起、往右落下，夜裡有星星閃爍；底下一圈遠山剪影。玻璃用同一套：內緣變暗、左上月牙反光、右下環境反光。
-// 數字照血魔球：無描邊的乾淨字體＋柔和陰影，時刻寫在球上，下方小字寫時段（白天／黃昏／夜晚／黎明）。
+// 數字照血魔球：無描邊的乾淨字體＋柔和陰影，時刻寫在球上；時段（白天／黃昏／夜晚／黎明）看天色，滑鼠提示也寫。
 // 遊戲時刻由 index.html 的 window.__gameTime 提供（所有玩家同一刻同一時段）；沒有晝夜系統時整顆藏起來。
 // 每秒只畫 4 張（太陽、月亮走得很慢）；分頁在背景、或被藏起來時不畫。這個檔案不碰 three。
 
@@ -65,7 +65,7 @@ export function createSkyClock(host, getTime) {
   el.appendChild(cv)
   host.appendChild(el)
   const g = cv.getContext('2d')
-  let px = 0, size = 0, R = 0, k = 1, rim, shine, hills, font, font2, lastLabel = '', raf = 0, lastDraw = 0
+  let px = 0, size = 0, R = 0, k = 1, rim, shine, hills, font, lastLabel = '', raf = 0, lastDraw = 0
 
   function fit() {
     const w = cv.clientWidth || 58, d = Math.min(3, window.devicePixelRatio || 1)
@@ -78,8 +78,7 @@ export function createSkyClock(host, getTime) {
     shine.addColorStop(0, 'rgba(255,255,255,.4)'); shine.addColorStop(1, 'rgba(255,255,255,0)')
     hills = g.createLinearGradient(0, size * .55, 0, size)
     hills.addColorStop(0, 'rgba(14,16,20,.92)'); hills.addColorStop(1, 'rgba(4,5,7,1)')
-    font = `600 ${Math.round(size * .21)}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif`
-    font2 = `500 ${Math.round(size * .135)}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif`
+    font = `600 ${Math.round(size * .25)}px "Noto Sans TC","PingFang TC","Microsoft JhengHei",system-ui,sans-serif`
   }
 
   function draw(now) {
@@ -135,8 +134,8 @@ export function createSkyClock(host, getTime) {
     g.save()
     g.textAlign = 'center'; g.textBaseline = 'middle'
     g.shadowColor = 'rgba(0,0,0,.9)'; g.shadowBlur = 4 * k; g.shadowOffsetY = 1 * k
-    g.font = font; g.fillStyle = '#fbf3e4'; g.fillText(time, R, R * 1.3)
-    g.font = font2; g.fillStyle = 'rgba(236,220,186,.92)'; g.fillText(name, R, R * 1.62)
+    // 球只有 58 px：只寫時刻（時段看天色就知道，滑鼠移上去的提示寫完整「遊戲時間 08:18・白天」）
+    g.font = font; g.fillStyle = '#fbf3e4'; g.fillText(time, R, R * 1.42)
     g.restore()
     const label = '遊戲時間 ' + time + '・' + name
     if (label !== lastLabel) { lastLabel = label; el.setAttribute('aria-label', label); el.title = label }
