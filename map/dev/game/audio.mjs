@@ -272,36 +272,36 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   // 12-17 17:15 製作人：整首播放，不再只取中段循環。檔案是原曲全長，只統一響度（約 −19 LUFS）、開頭 30 ms 淡入、
   // 結尾 0.6 s 收尾，曲末留 1.5 秒靜音再從頭播；換區或進出戰鬥時新曲從頭開始。
   const MAP_TRACKS = {
-    meadow: { file: '~/bgm/meadow_grassland_air_full.mp3', gain: 1, title: '草原之風' },
-    salo: { file: '~/bgm/salo_open_grassland_full.mp3', gain: 1, title: '開闊草原' },
+    meadow: { file: '~/bgm/meadow_grassland_air_full.mp3', gain: 1, title: 'Sunlit Breeze' },
+    salo: { file: '~/bgm/salo_open_grassland_full.mp3', gain: 1, title: 'Where the Hills Roll On' },
     // 12-18 12:25 第二幕東岸區域曲 Misty Farmland（製作人 Suno 第二版：多利安調式、凱爾特豎琴＋魯特琴、雙簧管與木笛主旋律，
     // 後半弦樂起來、大提琴對位，溫暖但隱約不安；187 秒）。波默園、克雷渡兩區改用這首，梅朵原照舊
-    east: { file: '~/bgm/act2_east_misty_farmland_full.mp3', gain: 1, title: '霧中農田' },
+    east: { file: '~/bgm/act2_east_misty_farmland_full.mp3', gain: 1, title: 'Mist Over the Furrows' },
     // 12-18 12:47 第二幕艾柏水門地點曲 The Ancient Gate（製作人 Suno 第四版：多利安調式、大提琴與單簧管主旋律、豎琴、遠鐘，莊重神秘；163 秒）。
     // 走近城北攔河水門時 spot() 回傳 'gate'，優先於區域曲，戰鬥曲仍優先（同萊特岬）。
-    gate: { file: '~/bgm/act2_water_gate_ancient_full.mp3', gain: 1, title: '古老水門' },
+    gate: { file: '~/bgm/act2_water_gate_ancient_full.mp3', gain: 1, title: 'Echoes Beneath the Old Gate' },
     // 艾柏城（白天）＝Ember Harbor Market：比兩首原野曲明亮，響度對齊後再壓 1 dB 免得城裡聽起來比較吵
-    town: { file: '~/bgm/town_ember_harbor_full.mp3', gain: 0.89, title: '餘燼港市集' },
+    town: { file: '~/bgm/town_ember_harbor_full.mp3', gain: 0.89, title: 'Lanterns and Market Voices' },
     // 戰鬥曲（一般野獸）＝Fangs in the Grass
-    battle: { file: '~/bgm/battle_fangs_in_the_grass_full.mp3', gain: 1, title: '草叢獠牙' },
+    battle: { file: '~/bgm/battle_fangs_in_the_grass_full.mp3', gain: 1, title: 'Fangs in the Tall Grass' },
     // 12-17 21:00 第二首一般戰鬥曲 Steel and Wildblood（製作人 Suno，68 秒，第一秒就進入戰鬥節奏、起伏平穩、最後一記重擊收尾）
-    battle2: { file: '~/bgm/battle_steel_and_wildblood_full.mp3', gain: 1, title: '鋼鐵與野血' },
+    battle2: { file: '~/bgm/battle_steel_and_wildblood_full.mp3', gain: 1, title: 'Steel and Wild Blood' },
     // 菁英戰（夜鉤猞）＝Night Hook
-    elite: { file: '~/bgm/elite_night_hook_full.mp3', gain: 1, title: '夜鉤' },
+    elite: { file: '~/bgm/elite_night_hook_full.mp3', gain: 1, title: 'Eyes in the Dark' },
     // 12-17 18:23 製作人選 C「壯麗」（Suno，法國號＋弦樂慢慢堆高，155 秒）。熄燈之塔在地圖外走不到，
     // 依製作人決定放在萊特岬一帶（主線 04 點燈、看得到對岸亮燈的地方）：spot() 回傳 'laite' 時優先於區域曲，戰鬥曲仍優先。
-    laite: { file: '~/bgm/laite_majestic_full.mp3', gain: 1, title: '熄燈之塔' },
+    laite: { file: '~/bgm/laite_majestic_full.mp3', gain: 1, title: 'The Light Across the Water' },
     // 12-17 19:00 第一幕完成結尾曲 Chapter One End（製作人 Suno，鋼琴＋豎琴開頭、弦樂法國號堆高再收回鋼琴，168 秒）。
     // 任務事件 act1Complete 時 story('ending') 播一次（不循環），播完或進戰鬥就回到原本的曲子（不重播）。
-    ending: { file: '~/bgm/ending_chapter_one_full.mp3', gain: 1, title: '第一幕・終章', once: true },
+    ending: { file: '~/bgm/ending_chapter_one_full.mp3', gain: 1, title: 'The First Light Kindled', once: true },
     // 12-18 17:01 第二幕調查與潛入曲（製作人 Suno，197 秒，−19 LUFS）。給主線 06 潛入燈房、08 比對紀錄用；
     // 第二幕任務還沒做，先登記不預抓，任務步驟做好後由劇情觸發
-    sneak: { file: '~/bgm/act2_sneak_lamp_tower_full.mp3', gain: 1, title: '潛入燈房' },
+    sneak: { file: '~/bgm/act2_sneak_lamp_tower_full.mp3', gain: 1, title: 'Footsteps in the Lamp House' },
     // 12-18 17:11 第二幕暴雨首領戰曲（製作人 Suno 第二版，118 秒，−19 LUFS）：主線 09 沼背獸戰用，任務做好後接觸發
-    storm_boss: { file: '~/bgm/act2_storm_boss_full.mp3', gain: 1, title: '暴雨中的沼背獸' },
+    storm_boss: { file: '~/bgm/act2_storm_boss_full.mp3', gain: 1, title: 'Fury of the Drowning Storm' },
     // 12-19 11:58 第二幕結尾曲（製作人 Suno，218 秒，−19 LUFS）：鋼琴開頭、弦樂與法國號堆高，最後停在長和弦。
     // 主線 09 結束時播一次（同第一幕結尾曲，不循環、進戰鬥就取消）；第二幕任務還沒做，先登記不預抓
-    act2_ending: { file: '~/bgm/act2_ending_full.mp3', gain: 1, title: '第二幕・終章', once: true },
+    act2_ending: { file: '~/bgm/act2_ending_full.mp3', gain: 1, title: 'When the Waters Settle', once: true },
   }
   // 12-17 23:10 製作人：「蠻多 BGM 的播放時機抓錯」。原本用關鍵字比對區名：
   //   「艾柏河」「艾柏環道」含「艾柏」→ 在河上、橋上、城外環道都播成城內曲；
@@ -392,6 +392,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     }
   }
 
+  // 12-21 22:12／22:19 製作人：曲名一律用英文，依各場景的氛圍命名（不是地名、不用中文）。
   // 12-21 21:50 製作人：播 BGM 時在右下 ♪ 左側秀出曲名。曲子真的開播才通知（rc:bgm，detail.title；停播時是空字串）
   let playingTitle = ''
   function nowPlaying(title) {
