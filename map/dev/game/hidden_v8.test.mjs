@@ -128,3 +128,13 @@ test('v8 天氣：SQL 實跑的 2000 個時間點雜湊（expected.txt）＝ wea
   assert.ok(kinds.includes('rain') && kinds.includes('clear'))
   assert.equal(createHash('md5').update(kinds.join(',')).digest('hex'), line.split('|')[1])
 })
+
+// 三、v7 起訪客也能擲骰：擲骰回 need_google 只剩「完全沒登入」，提示不能再說「要先綁定 Google 帳號」（跟訪客可以參加矛盾）
+test('v8 沒登入：擲骰回 need_google → 提示「要先登入（訪客或 Google 都可以）」，不說要先綁定 Google', async () => {
+  const { NEED_LOGIN } = await import('./hidden_quests.mjs')
+  const { h, said } = setup()
+  assert.equal(h.rolled('ferry', { result: 'need_google' }), false)
+  assert.equal(said().at(-1), NEED_LOGIN)
+  assert.doesNotMatch(said().join(''), /要先綁定 Google/)
+  assert.equal(h.state().ferry.rolled, '', '不記今天擲過')
+})

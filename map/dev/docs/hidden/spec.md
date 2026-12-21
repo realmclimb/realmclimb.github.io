@@ -267,6 +267,7 @@
 | 剛綁 Google 的權杖（P3） | hidden_account 看權杖 is_anonymous；Supabase 文件說綁定後權杖重新整理前仍是 true | 只看 auth.identities | fresh_check 50～51 |
 | 委託板防回撥會鎖住玩家（P2） | 89bba8f 的 max(本機時間, 上次交件時間)：電腦時間曾跳到未來時交過件，改回來後每日上限停在未來那天 | 上次交件時間比現在晚超過 2 天就不採用 | bounty_daily「防回撥的上限」 |
 | 訪客次數取位址（P3） | cf-connecting-ip 是空字串時整個不限制；IPv4 對應的 IPv6 位址（::ffff:a.b.c.d）取 /64 會全部變成同一個網路 ::/64 | 取第一個不是空字串的標頭；對應位址照單一位址算 | fresh_check 54～56 |
+| 沒登入的提示（P3） | v7 起訪客也能擲，擲骰回 need_google 只剩完全沒登入，提示卻說「要先綁定 Google 帳號…訪客還是可以到處探索」 | 改成「要先登入（訪客或 Google 帳號都可以）…請重新整理後再試」 | hidden_v8 第 5 項 |
 | 天氣排程 SQL 沒自動比對（P3） | 只有 JS 鏡像對遊戲，SQL 本身沒有 | fresh_check 53 存 2000 點雜湊，hidden_v8 用 weather.mjs 比對 | hidden_v8 第 4 項 |
 
 ### 12.1 開放前還要做（審查結論，除第 0 節的清單外）

@@ -26,6 +26,7 @@ export function demoAllowed(host) {
 
 const IDS = ['ferry', 'eighth', 'letter']
 // v8：伺服器回 busy（名額都有人保留中、還沒有人做完）時的說明
+export const NEED_LOGIN = '（這裡好像有什麼……要先登入（訪客或 Google 帳號都可以）才能參加隱藏任務的限量名額。請重新整理後再試。）'
 export const BUSY = '（這個隱藏任務的名額現在都有人保留著，還沒有人做完。保留的人 48 小時內沒做完，名額會放回來——改天再來試試。）'
 // alive()：這個遊戲實例還有效（未銷毀、角色一致、分頁可寫入）；失效時任何寫入都安靜拒絕（P2-3）
 export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = Date.now, mainDone = () => false, tide = () => 'mid', rain = () => false, writable = () => true, demo = false, enabled = () => true, alive = () => true } = {}) {
@@ -190,7 +191,8 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     const r = res.result
     // v6：登記後重送仍是 not_bound（伺服器不一致）當作連線錯誤
     if (r === 'error' || r === 'auth' || r === 'need_google' || r === 'bad' || r === 'not_bound') {
-      emit('say', { quest: id, lines: [r === 'need_google' || r === 'auth' ? '（這裡好像有什麼……要先綁定 Google 帳號，才能參加隱藏任務的限量名額。訪客還是可以到處探索、看線索。）' : '（連不上伺服器，等一下再試試。）'] })
+      // v8（審查 P3）：v7 起訪客也能擲骰，hidden_try 回 need_google 只剩「完全沒登入」（連訪客身分都沒有），不能再說「要先綁定 Google」
+      emit('say', { quest: id, lines: [r === 'need_google' || r === 'auth' ? NEED_LOGIN : '（連不上伺服器，等一下再試試。）'] })
       return false
     }
     // v7：訪客（沒綁 Google）每天同一個網路的嘗試次數有上限
