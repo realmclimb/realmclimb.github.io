@@ -1,5 +1,7 @@
 # 04 遠崖與換檔複驗
 
+[第二輪三處遠眺、兩個補充方向、逐幀效能與最終版對照](review/README.md)。下文保留第一輪驗收資料，遠樹漸退範圍已縮小。
+
 [製作人原圖](../v018_feedback/04_遠方崖壁白茫茫.png) · [第二輪核可圖](../shore_check018/extreme-04-after.jpg) · [退件圖](../v018_final/extreme-04-after.png)
 
 ## 同條件對照

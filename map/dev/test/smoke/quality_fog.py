@@ -29,6 +29,54 @@ def check_fog(page):
         assert samples==[expected]*2,(samples,expected)
 
 
+def check_cards(page, source):
+    # 將正式看板的頂點淡化段直接交給 WebGL，固定實樹交接已結束，讀回覆蓋率。
+    block=source.split('pixel=uv;')[1].split('tint=instanceColor;')[0]
+    values=page.evaluate(r"""block=>{
+      const canvas=document.createElement('canvas')
+      canvas.width=canvas.height=1
+      const gl=canvas.getContext('webgl'), program=gl.createProgram()
+      function add(type,code){
+        const s=gl.createShader(type)
+        gl.shaderSource(s,code);gl.compileShader(s)
+        if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s))
+        gl.attachShader(program,s)
+      }
+      add(gl.VERTEX_SHADER,`#define FOG_EXP2
+        #define CLIFF_HAZE
+        uniform vec3 center,eye;
+        uniform float fogDensity;
+        uniform vec2 treeBand;
+        varying float amount;
+        float treeFade(mat4 m,float dead){return 1.;}
+        void main(){
+          vec2 angle=vec2(0.);vec3 blend;float dead=0.;mat4 instanceMatrix=mat4(1.);
+          ${block}
+          amount=blend.z;gl_PointSize=1.;gl_Position=vec4(0.,0.,0.,1.);
+        }`)
+      add(gl.FRAGMENT_SHADER,'precision highp float; varying float amount; void main(){gl_FragColor=vec4(vec3(amount),1.);}')
+      gl.linkProgram(program)
+      if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program))
+      gl.useProgram(program)
+      const loc=k=>gl.getUniformLocation(program,k)
+      const sample=(x,y,z,dx,dy,dz,fog=.0028)=>{
+        gl.uniform3f(loc('center'),x,y,z);gl.uniform3f(loc('eye'),dx,dy,dz)
+        gl.uniform1f(loc('fogDensity'),fog)
+        gl.drawArrays(gl.POINTS,0,1)
+        const result=new Uint8Array(4)
+        gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,result)
+        return result[0]
+      }
+      gl.uniform2f(loc('treeBand'),300,335)
+      const result=[sample(0,20,-200,0,0,500),sample(0,20,-200,0,0,500,.001),
+        sample(0,20,-200,500,0,0),sample(0,20,100,0,0,-500),
+        sample(0,100,-200,0,0,500),sample(0,20,-200,0,0,328)]
+      gl.getExtension('WEBGL_lose_context')?.loseContext()
+      return result
+    }""",block)
+    assert values==[0,255,255,255,255,255],values
+
+
 def main():
     handler=partial(Local,directory=str(ROOT))
     with ThreadingHTTPServer(('127.0.0.1',0),handler) as server, sync_playwright() as pw:
@@ -41,6 +89,7 @@ def main():
         page.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(body='',content_type='text/css'))
         page.goto(f'http://127.0.0.1:{server.server_port}/map/index.html?go&q=extreme&mp=0&gt=12&wx=clear', wait_until='domcontentloaded')
         check_fog(page)
+        check_cards(page,(ROOT/"map/dev/render/impostor.mjs").read_text())
         browser.close()
         server.shutdown()
 
