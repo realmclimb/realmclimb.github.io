@@ -1,0 +1,247 @@
+// 12-21 晝夜系統的畫面套用（預覽版，只有網址 ?daynight=1 才載入；正式站的參數閘門會清掉參數，所以正式站一律不載入）。
+// 時間與各時刻的參數在 dev/game/gametime.mjs；這裡只把參數疊到現有光線上，作法跟天氣（weather.mjs 的 createWeatherLook）一樣：
+//   每幀在光色模組（look）與天氣之後 apply，下一幀開始先 restore，不會和其他模組每幀寫的值累乘。
+// 天空、燈頭材質、燈火光暈的著色器只在這裡加 uniform（錨點字串保留給 look.mjs），所以沒開晝夜時完全不動。
+// 夜晚以「看得清楚」優先：月光、天光、曝光都有下限（NIGHT），燈火用既有燈頭模型自己的貼圖發光＋原本的光暈，點光源最多 MAX_LIGHTS 盞、不投影。
+import { lookAt, NOON_DIR, NIGHT } from '../game/gametime.mjs'
+
+export const MAX_LIGHTS = 3
+
+// 天空球：夜空漸層、月亮、星星、晨昏地平線暖光。太陽光暈改讀「真正的太陽方向」dnSun（主光在晨昏會抬高、在夜晚換成月光）。
+export function patchSky(T, material) {
+  let s = material.fragmentShader
+  const parts = [
+    ['uniform float wc,wf;', 'uniform float wc,wf;uniform vec4 dnS;uniform vec3 dnSun,dnG;'],
+    ['float s=max(dot(vP,sd),0.);', 'float s=max(dot(vP,dnSun),0.);'],
+    [
+      'gl_FragColor=vec4(c,1.);',
+      `{float hh=max(vP.y,0.);
+vec3 nz=mix(mix(vec3(.052,.072,.13),vec3(.008,.014,.04),pow(hh,.42)),vec3(.05,.058,.075),min(wc,1.));
+vec2 a=normalize(vP.xz+1e-5),b=normalize(dnSun.xz+1e-5);
+float g=pow(1.-hh,4.)*(.35+.65*pow(max(dot(a,b),0.),3.));
+c=mix(c,c*vec3(1.04,.8,.66)+dnG*g,dnS.y*(1.-.5*dnS.x));
+c=mix(c,nz,dnS.x)+vec3(.55,.6,.75)*wf*(.4+.6*h)*dnS.x;
+float clear=1.-min(wc,1.),ms=max(dot(vP,sd),0.);
+c+=vec3(.78,.85,1.)*(smoothstep(.99955,.99975,ms)*1.4+pow(ms,60.)*.035)*dnS.w*clear;
+vec3 q=floor(vP*360.);float r=fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);
+c+=vec3(.8,.86,1.)*step(.9972,r)*(r-.9972)*330.*dnS.z*smoothstep(.05,.3,vP.y)*clear;}
+gl_FragColor=vec4(c,1.);`,
+    ],
+  ]
+  for (const [a, b] of parts) {
+    if (s.split(a).length !== 2) return false
+    s = s.replace(a, b)
+  }
+  material.fragmentShader = s
+  material.uniforms.dnS = { value: new T.Vector4() }
+  material.uniforms.dnSun = { value: null }
+  material.uniforms.dnG = { value: new T.Vector3(0.62, 0.27, 0.11) } // 地平線暖光（黃昏橘紅、黎明粉橘）
+  material.needsUpdate = true
+  return true
+}
+
+// 燈火光暈（look 的 landscape.mjs 建立）：夜晚加亮、看得更遠
+export function patchHalo(material) {
+  let s = material.vertexShader
+  const a = 'power=(source.w>2.? .19:.095)*(1.-smoothstep(22.,80.,-v.z));'
+  if (!s.includes(a)) return false
+  material.vertexShader = s
+    .replace('varying float power;', 'varying float power;uniform float dnL;')
+    .replace(a, 'power=(source.w>2.? .19:.095)*(1.+2.4*dnL)*(1.-smoothstep(22.+50.*dnL,80.+260.*dnL,-v.z));')
+  material.uniforms.dnL = { value: 0 }
+  material.needsUpdate = true
+  return true
+}
+
+// 雲帶（cloud_banks.mjs）不經過色調映射，曝光管不到：晨昏染暖、夜晚壓暗偏藍
+export function patchClouds(T, material) {
+  const s = material.fragmentShader
+  const a = 'color*=1.-.36*rain;'
+  if (s.split(a).length !== 2) return false
+  material.fragmentShader = s.replace('uniform float live,', 'uniform vec3 dnC;\nuniform float live,').replace(a, a + 'color*=dnC;')
+  material.uniforms.dnC = { value: new T.Vector3(1, 1, 1) }
+  material.needsUpdate = true
+  return true
+}
+
+export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, horizon, sky, sunDir, waterSun, water, lamps = [], lights = [], emitters = [] }) {
+  const L = {}
+  const noon = new T.Vector3(...NOON_DIR)
+  const dir = new T.Vector3(),
+    real = new T.Vector3()
+  const lampColor = new T.Color(...NIGHT.lamp)
+  const fogTarget = new T.Color()
+  const skyOk = sky ? patchSky(T, sky) : false
+  const skySun = new T.Vector3().copy(noon)
+  if (skyOk) sky.uniforms.dnSun.value = skySun
+  // 燈頭：用模型自己的底色貼圖當發光貼圖（亮的玻璃發光、深色鐵框幾乎不亮），白天發光色＝黑，畫面跟原本一樣。
+  // 燈頭模型比這個模組晚載入，清單變長時才處理新加的
+  let lampSeen = 0
+  function prepLamps() {
+    for (; lampSeen < lamps.length; lampSeen++) {
+      const m = lamps[lampSeen]
+      if (!m.emissive) continue
+      if (!m.emissiveMap && m.map) {
+        m.emissiveMap = m.map
+        m.needsUpdate = true
+      }
+      m.emissive.setRGB(0, 0, 0)
+    }
+  }
+  let halo = null,
+    cloud = null,
+    haloLook = 0
+  const saved = {
+    on: false, sun: 0, hemi: 0, exp: 0, water: 0, haloVis: false,
+    sunC: new T.Color(), hemiC: new T.Color(), groundC: new T.Color(), fogC: new T.Color(), hz: new T.Color(),
+  }
+  let k = 1, // 晝夜效果的權重（0＝原本的光線：劇情鎖定時慢慢退回）
+    first = true,
+    lightT = 0
+  const lerp = (v) => 1 + (v - 1) * k
+  const near = new Float32Array(MAX_LIGHTS).fill(1e9),
+    pick = new Int32Array(MAX_LIGHTS)
+  for (const l of lights) {
+    l.intensity = 0
+    l.castShadow = false
+  }
+
+  // 主光方向：每變化約 0.35° 才更新一次（靜態灌木影子快取 shadow206 只在陰影鏡頭變動時重畫，避免每幀重畫）
+  function setDir() {
+    dir.set(L.dir[0], L.dir[1], L.dir[2]).lerp(noon, 1 - k).normalize()
+    if (dir.dot(sunDir) < 0.99998) {
+      sunDir.copy(dir)
+      waterSun?.copy(dir)
+    }
+    real.set(L.sunDir[0], L.sunDir[1], L.sunDir[2]).lerp(noon, 1 - k).normalize()
+    skySun.copy(real)
+  }
+
+  // 最近的幾盞燈放點光源（每 0.4 秒重選；emitters 是 three 座標 [x, y, z, 大小]）
+  function placeLights(dt, power) {
+    if (!lights.length) return
+    lightT -= dt
+    if (lightT <= 0 && power > 0) {
+      lightT = 0.4
+      near.fill(1e9)
+      pick.fill(-1)
+      const c = camera.position
+      for (let i = 0; i < emitters.length; i++) {
+        const e = emitters[i],
+          d = (e[0] - c.x) ** 2 + (e[1] - c.y) ** 2 * 0.25 + (e[2] - c.z) ** 2
+        if (d > 3600) continue
+        for (let j = 0; j < lights.length; j++)
+          if (d < near[j]) {
+            for (let q = lights.length - 1; q > j; q--) {
+              near[q] = near[q - 1]
+              pick[q] = pick[q - 1]
+            }
+            near[j] = d
+            pick[j] = i
+            break
+          }
+      }
+      for (let j = 0; j < lights.length; j++) {
+        const e = emitters[pick[j]]
+        if (e) lights[j].position.set(e[0], e[1] - 0.15, e[2])
+        lights[j].userData.on = !!e
+        lights[j].userData.big = e ? e[3] > 2.5 : false
+      }
+    }
+    for (const l of lights) {
+      l.intensity = l.userData.on ? power * (l.userData.big ? 2.6 : 2.1) : 0
+      l.distance = l.userData.big ? 18 : 15
+      l.color.copy(lampColor)
+    }
+  }
+
+  return {
+    L,
+    get weight() {
+      return k
+    },
+    // 每幀最先呼叫：算這一刻的參數、決定主光方向（要在主角與陰影鏡頭更新之前）
+    tick(hour, dt, locked) {
+      lookAt(hour, L)
+      const want = locked ? 0 : 1
+      k += Math.max(-dt / 3, Math.min(dt / 3, want - k))
+      if (first) {
+        k = want
+        first = false
+      }
+      setDir()
+    },
+    restore() {
+      if (!saved.on) return
+      sun.intensity = saved.sun
+      sun.color.copy(saved.sunC)
+      hemi.intensity = saved.hemi
+      hemi.color.copy(saved.hemiC)
+      hemi.groundColor.copy(saved.groundC)
+      fog.color.copy(saved.fogC)
+      horizon.copy(saved.hz)
+      renderer.toneMappingExposure = saved.exp
+      if (water) water.value = saved.water
+      if (halo) halo.visible = saved.haloVis
+      saved.on = false
+    },
+    // 在 look 與天氣之後呼叫
+    apply(dt = 0) {
+      if (saved.on) this.restore()
+      // 光暈由 look 晚一點建立：找到才加 uniform（每 2 秒找一次）
+      if ((!halo || !cloud) && (haloLook -= dt) <= 0) {
+        haloLook = 2
+        const h = !halo && scene.getObjectByName('燈火光暈')
+        if (h && patchHalo(h.material)) halo = h
+        const c = !cloud && scene.getObjectByName('雲帶')?.children[0]
+        if (c?.material && patchClouds(T, c.material)) cloud = c
+      }
+      saved.on = true
+      saved.sun = sun.intensity
+      saved.hemi = hemi.intensity
+      saved.exp = renderer.toneMappingExposure
+      saved.water = water ? water.value : 0
+      saved.haloVis = halo ? halo.visible : false
+      saved.sunC.copy(sun.color)
+      saved.hemiC.copy(hemi.color)
+      saved.groundC.copy(hemi.groundColor)
+      saved.fogC.copy(fog.color)
+      saved.hz.copy(horizon)
+      const n = L.night * k,
+        w = L.warm * k
+      sun.intensity *= lerp(L.sun)
+      sun.color.r *= lerp(L.sunColor[0])
+      sun.color.g *= lerp(L.sunColor[1])
+      sun.color.b *= lerp(L.sunColor[2])
+      hemi.intensity *= lerp(L.hemi)
+      hemi.color.r *= lerp(L.hemiColor[0])
+      hemi.color.g *= lerp(L.hemiColor[1])
+      hemi.color.b *= lerp(L.hemiColor[2])
+      hemi.groundColor.multiplyScalar(1 - 0.4 * n)
+      fogTarget.setRGB(L.fogColor[0], L.fogColor[1], L.fogColor[2])
+      fog.color.lerp(fogTarget, L.fogMix * k)
+      horizon.lerp(fogTarget, L.fogMix * k)
+      renderer.toneMappingExposure *= lerp(L.exposure)
+      if (water) water.value = Math.max(water.value, 0.7 * n)
+      if (skyOk) {
+        sky.uniforms.dnS.value.set(n, w, L.stars * k, L.useMoon ? n : 0)
+        if (L.dawn) sky.uniforms.dnG.value.set(0.56, 0.32, 0.26)
+        else sky.uniforms.dnG.value.set(0.64, 0.25, 0.09)
+      }
+      if (cloud)
+        cloud.material.uniforms.dnC.value.set(
+          (1 - 0.04 * w) * (1 - 0.86 * n),
+          (1 - (L.dawn ? 0.2 : 0.32) * w) * (1 - 0.83 * n),
+          (1 - (L.dawn ? 0.28 : 0.5) * w) * (1 - 0.74 * n),
+        )
+      const lit = L.lamps * k
+      if (lamps.length !== lampSeen) prepLamps()
+      for (const m of lamps) if (m.emissive) m.emissive.copy(lampColor).multiplyScalar(1.35 * lit)
+      if (halo) {
+        halo.material.uniforms.dnL.value = lit
+        if (lit > 0.01) halo.visible = true
+      }
+      placeLights(dt, lit)
+    },
+  }
+}

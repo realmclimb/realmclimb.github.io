@@ -360,7 +360,11 @@ let nOnline = 0;
 async function netInit() {
   /* 背景載入不阻塞遊戲。慢裝置超過 10 秒才載好時，仍要建立房間；載入失敗照常交由外層處理。 */
   const R = await import('./room.js');
+  /* 12-21 晝夜系統預覽版（只有 ?daynight=1）：中繼的 welcome 帶伺服器時間，包一層 WebSocket 記下來給遊戲時鐘校正；沒開就完全照舊（不包） */
+  let WS;
+  if (/[?&]daynight=1(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs'); WS = G.serverTimeSocket(globalThis.WebSocket, (t, at) => G.serverClock.relay(t, at)); } catch (e) {}
   room = R.createRoom({
+    WebSocket: WS,
     getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
     rateHz: N => Math.max(3, Math.min(10, 100 / N)),   /* 10 人以內每秒 10 次；更多人自動降（伺服器每連線上限 30 則／秒） */
   });
