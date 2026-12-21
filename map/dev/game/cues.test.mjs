@@ -192,7 +192,12 @@ async function musicFixture(t, options, onFirstTrack, beforeDecode, beforeFetch)
   const ctx = {
     currentTime: 0,
     createWaveShaper: node,
-    createGain: () => ({ ...node(), gain: { value: 1, cancelScheduledValues() {}, setValueAtTime() {}, setTargetAtTime(v) { this.value = v }, linearRampToValueAtTime(v, t) { this.end = t } } }),
+    createGain: () => ({ ...node(), gain: {
+      value: 1, points: [], cancelScheduledValues() {}, cancelAndHoldAtTime(t) { this.held = t },
+      setValueAtTime(v,t) { this.points.push([t,v]); this.value = v },
+      setTargetAtTime(v) { this.value = v },
+      linearRampToValueAtTime(v,t) { this.points.push([t,v]); this.end = t; this.value = v },
+    } }),
     createBufferSource: () => ({ ...node(), connect(g) { this.g = g; return g }, playbackRate: {}, start(t) { this.at = t; starts.push(this) }, stop(t) { this.stopAt = t } }),
     async decodeAudioData(file) {
       await beforeDecode?.(file)
@@ -216,7 +221,7 @@ async function musicFixture(t, options, onFirstTrack, beforeDecode, beforeFetch)
   return { starts, at, audio }
 }
 
-test('第一首立刻播；跨區滿 3 秒才切；艾柏河（河面、橋）沿用原曲；林谷高地不再播舊曲庫；整首循環', async t => {
+test('第一首立刻播；跨區滿 0.4 秒才切；艾柏河（河面、橋）沿用原曲；林谷高地不再播舊曲庫；整首循環', async t => {
   let zone = '梅朵原'
   const fades = []
   const { starts, at: poll } = await musicFixture(t, { zone: () => zone }, seconds => fades.push(seconds))
@@ -230,9 +235,9 @@ test('第一首立刻播；跨區滿 3 秒才切；艾柏河（河面、橋）�
   await at(1000, '薩洛坡')
   await at(2500, '梅朵原')
   await at(3000, '薩洛坡')
-  await at(5999, '薩洛坡')
+  await at(3399, '薩洛坡')
   assert.equal(starts.length, 1)
-  await at(6000, '薩洛坡')
+  await at(3400, '薩洛坡')
   // 過橋、走在河面上：不算換區
   for (let ms = 6500; ms <= 12000; ms += 500) await at(ms, '艾柏河')
   // 迷斯林、葛雷高地等先用薩洛坡曲（同一首不重播）
@@ -247,6 +252,59 @@ test('第一首立刻播；跨區滿 3 秒才切；艾柏河（河面、橋）�
   }
   const src = readFileSync(new URL('./audio.mjs', import.meta.url), 'utf8')
   assert.doesNotMatch(src, /return 'forest'|return 'canyon'/)
+})
+
+for (const [area, name, level] of [['艾柏城', 'town', .89], ['波默園', 'east', 1]]) {
+  test('梅朵原到' + area + '：舊曲播一分鐘仍從原音量交接，新曲從零開始', async t => {
+    let zone = '梅朵原'
+    const { starts, at, audio } = await musicFixture(t, { zone: () => zone })
+    await at(0)
+    const title = audio.nowPlaying()
+    zone = area
+    await at(60000)
+    await at(60399)
+    assert.equal(starts.length, 1)
+    assert.equal(audio.nowPlaying(), title)
+    await at(60400)
+    assert.equal(audio.music.cur, name)
+    assert.ok(audio.nowPlaying() && audio.nowPlaying() !== title)
+    const [old, next] = starts
+    const a = old.g.gain.points.filter(([time]) => time >= 60.4)
+    const b = next.g.gain.points
+    assert.equal(old.g.gain.held, next.at)
+    assert.equal(old.stopAt, next.at + 2.4)
+    assert.equal(a[0][0], next.at)
+    assert.equal(a[0][1], old.g.gain.points[1][1])
+    assert.equal(b[0][1], 0)
+    assert.ok(a.length >= 3)
+    assert.equal(a.length, b.length)
+    for (const [i, [time, v]] of a.entries()) {
+      assert.equal(time, b[i][0])
+      if (i) assert.ok(v < a[i-1][1] && b[i][1] > b[i-1][1])
+      assert.ok(Math.abs((v/a[0][1])**2 + (b[i][1]/level/a[0][1])**2 - 1) < 1e-8)
+    }
+    assert.deepEqual(a.at(-1), [old.stopAt, 0])
+  })
+}
+
+test('進城解碼久候時不先停原曲，曲名跟實際播放同步', async t => {
+  let zone = '梅朵原', release
+  const gate = new Promise(resolve => { release = resolve })
+  const { starts, at, audio } = await musicFixture(t, { zone: () => zone }, null,
+    file => file.includes('/town_') ? gate : undefined)
+  await at(0)
+  const title = audio.nowPlaying()
+  zone = '艾柏城'
+  await at(9000)
+  await at(14000)
+  assert.equal(starts[0].stopAt, undefined)
+  assert.equal(audio.nowPlaying(), title)
+  assert.equal(starts.length, 1)
+  release()
+  await at(14200)
+  assert.equal(starts.length, 2)
+  assert.equal(starts[0].stopAt, starts[1].at + 2.4)
+  assert.notEqual(audio.nowPlaying(), title)
 })
 
 test('開戰 0.3 秒、脫戰 2 秒、收劍立刻回區域曲；夜鉤猞追擊延續菁英曲；城內不播戰鬥曲', async t => {
@@ -641,9 +699,9 @@ test('等待解碼時走回原區又折返，舊請求不可略過第二次的�
   zone = '薩洛坡'
   await at(3300)
   release()
-  await at(6299)
+  await at(3699)
   assert.equal(starts.length, 1)
-  await at(6300)
+  await at(3700)
   assert.equal(starts.length, 2)
   assert.equal(decodes, 1)
 })
@@ -850,4 +908,40 @@ test('菁英曲下載未完成，已下載的兩首一般戰鬥曲仍提前解�
   assert.equal(new Set(decoded).size, 2)
   await at(100)
   assert.equal(decoded.length, 2)
+})
+
+test('西門、梅朵原經河口到波默園、萊特岬和水門的實際進出界線', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  const part = (a,b) => html.slice(html.indexOf(a),html.indexOf(b,html.indexOf(a)))
+  const P = {}, window = {}
+  const { regionAt, musicZone, laiteSpot } = runInNewContext([
+    part('const L=(a,b,t)', 'function inPoly('),
+    html.split('\n').find(line => line.startsWith('function inPoly(')),
+    part('const CLIFF=[', '// 草地底色'),
+    part('const RIV=[', 'const REED='),
+    part('const dryRivers=', 'function waterAt('),
+    part('let laiteIn=false;', 'let RCA=null'),
+    '({regionAt,musicZone,laiteSpot})',
+  ].join('\n'), { P, window })
+  const at = (x,y) => {
+    P.X = x
+    P.Y = y
+    window.__rcZone = regionAt(x,y).n
+    return laiteSpot() || musicZone()
+  }
+  assert.equal(at(489.9,245), '梅朵原')
+  assert.equal(at(490,245), '艾柏城')
+  assert.equal(at(550,85), '梅朵原')
+  assert.equal(at(561,85), '河口')
+  assert.equal(at(631,85), '艾柏河')
+  assert.equal(at(650,100), '艾柏河')
+  assert.equal(at(660.206,107.615), '波默園')
+  assert.equal(at(613,352), '薩洛坡')
+  assert.equal(at(612,352), 'laite')
+  assert.equal(at(624,352), 'laite')
+  assert.equal(at(625,352), '薩洛坡')
+  assert.notEqual(at(730,592), 'gate')
+  assert.equal(at(729,592), 'gate')
+  assert.equal(at(650,633), 'gate')
+  assert.notEqual(at(650,634), 'gate')
 })
