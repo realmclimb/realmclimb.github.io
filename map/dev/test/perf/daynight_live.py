@@ -145,19 +145,23 @@ def off(browser, port, out, orig):
 # 第二幕主線 05～09 的關鍵場景（夜晚 00:00）。每個任務狀態開一頁：開頁前把測試角色的第二幕存檔寫進 localStorage。
 # 站位＝目標點＋(dx, dy)，鏡頭從主角背後看向目標點。
 ACT1_DONE = ['01', '02', '03', '04']
+ACT2_LIT = {'a2West': True, 'lamp2': True, 'lamp4': True, 'a2East': True, 'lamp3': True, 'lamp5': True,
+            'a2Priority': 'lamp', 'a2Defeated': True, 'a2Reply': True, 'lamp7': True}
 ACT2_SHOTS = [
-    ('05_坡頂看燈線', '05', 1, {}, (443, 546), (-6, 0), 0.02, 8, (690, 548)),
+    # (檔名, 任務, 步驟, 旗標, 目標點, 站位偏移, 俯角, 鏡頭距離, 看向（None＝看目標點）)
+    ('05_坡頂殘圖', '05', 1, {}, (443, 546), (-6, 0), 0.02, 8, (690, 548)),
     ('05_第七盞西岸刮痕', '05', 4, {}, (628.5, 653.5), (-6, -3), 0.16, 6.5, None),
     ('06_維修通道入口', '06', 1, {}, (621, 590), (-7, 2), 0.16, 6.5, None),
     ('06_第六盞燈台', '06', 2, {'a2Service': True}, (652, 592), (-8, 0), 0.12, 6.5, None),
     ('06_燈房背面的窗', '06', 3, {'a2Service': True}, (623, 598), (-5, 4), 0.16, 6, None),
-    ('07_貝洛池繩圈', '07', 2, {}, (606, 725), (0, -8), 0.22, 6.5, None),
-    ('08_克雷渡紀錄匣', '08', 0, {}, (700, 465), (-7, -2), 0.16, 6.5, None),
-    ('08_風車倉麻袋堆', '08', 3, {'a2Mismatch': True}, (900, 330), (-9, 4), 0.16, 7, None),
+    ('07_貝洛池繩圈', '07', 2, {}, (606, 725), (0, 8), 0.22, 6.5, None),
+    ('08_克雷渡紀錄匣', '08', 0, {}, (700, 465), (8, 2), 0.16, 6.5, None),
+    ('08_風車倉麻袋堆', '08', 3, {'a2Mismatch': True}, (900, 330), (-3, 3), 0.3, 6, None),
     ('09_西岸信號柱', '09', 1, {}, (626, 657), (-5, -6), 0.12, 6.5, None),
-    ('09_東岸信號柱', '09', 2, {'a2West': True, 'lamp2': True, 'lamp4': True}, (702, 656), (6, -6), 0.12, 6.5, None),
-    ('09_答覆後看各盞燈', '09', 8, {'a2West': True, 'lamp2': True, 'lamp4': True, 'a2East': True, 'lamp3': True, 'lamp5': True,
-                             'a2Priority': 'lamp', 'a2Defeated': True}, (626, 657), (-4, 6), 0.0, 8, (690, 548)),
+    ('09_東岸信號柱', '09', 2, {'a2West': True, 'lamp2': True, 'lamp4': True}, (702, 656), (4, 6), 0.12, 6.5, (630, 660)),
+    # 答覆之後（第二幕最後一步）：各盞燈都亮（第六盞照劇情留給主線 21）
+    ('09_各盞燈_坡頂看燈線', '09', 9, ACT2_LIT, (440, 540), (0, 0), 0.04, 8, (516.6, 604.3)),
+    ('09_第七盞燈', '09', 9, ACT2_LIT, (697, 655), (-71, -3), 0.06, 7, None),
 ]
 SHOT2 = """([tx,ty,dx,dy,pitch,dist,lx,ly])=>{
  d.teleport(tx+dx,ty+dy)
@@ -172,7 +176,10 @@ SHOT2 = """([tx,ty,dx,dy,pitch,dist,lx,ly])=>{
 
 def act2(browser, port, out):
     errs = []
+    only = set(filter(None, os.getenv('ONLY', '').split(',')))
     for name, quest, step, flags, (tx, ty), (dx, dy), pitch, dist, look in ACT2_SHOTS:
+        if only and name not in only:
+            continue
         done = ACT1_DONE + [q for q in ('05', '06', '07', '08') if q < quest]
         save = {'version': 1, 'quest': quest, 'step': step, 'count': 0, 'flags': flags, 'completed': done}
         init = ("try{localStorage.setItem('rc_cid','dnshot');localStorage.setItem('rc_quest_act2_dnshot'," +
