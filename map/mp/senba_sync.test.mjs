@@ -595,7 +595,7 @@ test('v9 千羽中心按比例一次，波及只重置，恢復減半，交棒�
   for (const p of [a,b]) close(p.MOBS[0].cb.pz.stun, .35)
 })
 
-test('v9 同步時用實際交戰者距離，單人開面板不消耗破綻或恢復', (t) => {
+test('v9 同步時用實際交戰者距離，單人開面板照常消耗破綻及恢復', (t) => {
   const { a, b, tick } = pair(t, [[192]])
   const m = a.MOBS[0], c = m.cb
   a.P.X = 11
@@ -610,15 +610,34 @@ test('v9 同步時用實際交戰者距離，單人開面板不消耗破綻或�
   a.skill()
   const saved = { ...c.pz }
   assert.ok(saved.stun > 0)
+  c.stagD = 2 // 保持在硬直分支，獨立量破綻時鐘
   a.win.RC_MODAL = true
+  a.game.cbMobBody(m, saved.stun/2)
+  close(c.pz.stun, saved.stun/2)
+  close(c.t, saved.stun/2)
+  a.game.cbMobBody(m, saved.stun/2)
   a.game.cbMobBody(m, 1)
-  assert.deepEqual(c.pz, saved)
-  assert.equal(c.t, 0)
-  a.win.RC_MODAL = false
-  a.game.cbMobBody(m, c.pz.stun)
-  a.win.RC_MODAL = true
-  a.game.cbMobBody(m, 1)
-  assert.equal(c.pz.half, 8)
+  close(c.pz.half, 7)
+})
+
+test('主控與跟隨端開面板仍可被鎖定，創角保護與死亡例外', (t) => {
+  const { a, b, tick } = pair(t, [[192]])
+  const m = a.MOBS[0]
+  m.cb.agg = true
+  a.P.X = 11
+  globalThis.window.RC_MODAL = true
+  tick(3)
+  assert.equal(m.net.target(m)?.id, 'b')
+  a.P.X = 1
+  tick(3)
+  assert.equal(m.net.target(m)?.id, 'a')
+  globalThis.window.RC_SAFE = true
+  tick(3)
+  assert.equal(m.net.target(m), null)
+  globalThis.window.RC_SAFE = false
+  b.CB.dead = a.CB.dead = true
+  tick(3)
+  assert.equal(m.net.target(m), null)
 })
 
 test('v9 跟隨端未確認即斷線，再補刀、重連、重送、擊殺只結算一次', (t) => {

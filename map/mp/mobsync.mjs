@@ -42,7 +42,7 @@ export function createMobSync(room, world) {
       return CB.mode
     },
     get safe() {
-      return !!(CB.dead || window.RC_SAFE || window.RC_MODAL)
+      return !!(CB.dead || window.RC_SAFE)
     },
   }
   let notified = false

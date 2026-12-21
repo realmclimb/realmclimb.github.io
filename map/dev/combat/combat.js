@@ -1246,7 +1246,7 @@ function ringFx(p,grade,col,flat){const R=RINGS.find(q=>q.t>=q.L)||RINGS[0];R.t=
 function stepRings(dt){for(const R of RINGS){if(R.t>=R.L){R.m.visible=false;continue}R.t+=dt;const u=Math.min(1,R.t/R.L),s=R.r*(.2+.8*(1-(1-u)*(1-u)));R.m.scale.set(s,s,s);R.m.material.opacity=(1-u)*.8;
  if(R.flat)R.m.rotation.set(-Math.PI/2,0,0);else R.m.quaternion.copy(camera.quaternion)}}
 // ---------- 玩家被打（照遊戲 hurtMe） ----------
-function hurtHero(raw,m,heavy){if(CB.dead||window.RC_MODAL)return'none';CB.fightT=2.5;   /* 12-15 任務對話開著時不受傷（Codex #87） */
+function hurtHero(raw,m,heavy){if(CB.dead||window.RC_SAFE)return'none';CB.fightT=2.5;
  if(CB.dodgeI>0){perfectDodge(m);return'dodged'}
  if(CB.iframe>0)return'immune';
  let dmg=raw,kb=9,res='hit';const wall=CB.buff&&CB.buff.wall>0;const fa=Math.atan2(m.X-P.X,m.Y-P.Y);const bp=hero.position.clone().add(new THREE.Vector3(Math.sin(fa)*.55,1.1,-Math.cos(fa)*.55));
@@ -1295,13 +1295,13 @@ function reviveHero(){
  else{teleport(GROW.home[0],GROW.home[1]);toast(CB.deathMsg||'倒下了：已在西門外重生')}
  hPlay('Idle',.2,1,true);
  if(CB.returnFirst&&!first)toggleView(true);
- window.RC_MODAL=false;gameInput?.reset();pointer?.sync()
+ window.RC_MODAL=CB.modalAtDeath&&!!window.RC_MODAL;CB.modalAtDeath=false;gameInput?.reset();pointer?.sync()
 }
 function heroDie(){
  if(CB.dead)return;
  CB.hp=0;CB.dead=true;CB.deadT=0;CB.atk=CB.dodge=CB.charge=CB.hurt=CB.cast=CB.queued=CB.lock=null;
  CB.guard=CB.guardHeld=false;CB.visYaw=CB.hop=HOT.t=0;P.climb=null;cancelBlade();
- window.RC_MODAL=true;gameInput?.reset();pointer?.sync();
+ CB.modalAtDeath=!!window.RC_MODAL;window.RC_MODAL=true;gameInput?.reset();pointer?.sync();
  if(mmBig)toggleMm();
  CB.returnFirst=first;if(first)toggleView(true);
  const fall=hPlay('Death_A',.08,1,false);
@@ -2185,10 +2185,10 @@ function deerFlee(m,A,d,face,dt){
  locoAnim(m);return true
 }
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
-function cbMob(m,dt){const c=m.cb;if(!c)return false;if(window.RC_MODAL&&c.agg&&(!m.net||m.net.solo()))return true;   /* 對話期間交戰中的野獸停手 */
+function cbMob(m,dt){const c=m.cb;if(!c)return false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
  const dx=A.X-m.X,dy=A.Y-m.Y,d=Math.hypot(dx,dy);mobFlash(m,dt);
- // 與野獸共用暫停條件、戰鬥時鐘及交戰者。多人沒有有效目標時按最遠距離回穩。
+ // 與野獸共用戰鬥時鐘及交戰者，介面只鎖操作。多人沒有有效目標時按最遠距離回穩。
  if(c.pz&&SV2&&!m.net?.follow)SV2.poiseTick(c.pz,dt,m.net&&absent?Infinity:d);
  // 12-21 岩羊群：生命變少＝被打（本機、技能、隊友打的都算）→ 這隻不逃了、回頭用頂角／衝撞反擊；還在吃草的同群受驚逃開
  if(c.herd){if(c.hp<c.hpSeen&&!m.net?.follow){c.flee=false;if(c.st==='roam')alertDeer(m)}c.hpSeen=c.hp}
@@ -2532,7 +2532,7 @@ function cbTime(dt){
  for(const m of MOBS){const c=m.cb;if(!c?.posed)continue;
   m.g.position.copy(c.basePos);if(c.neck)c.neck.quaternion.copy(c.baseQ);c.posed=false
  }
- const hold=Math.min(dt,Math.max(0,CB.hs));CB.hs-=hold;if(motion)motion.pack.prepare(dt-.94*hold,MOBS,P,CB.dead||window.RC_MODAL);return dt-.94*hold
+ const hold=Math.min(dt,Math.max(0,CB.hs));CB.hs-=hold;if(motion)motion.pack.prepare(dt-.94*hold,MOBS,P,CB.dead||window.RC_SAFE);return dt-.94*hold
 }
 let shakeAge=0;
 const shakeV=new THREE.Vector3();
@@ -3073,7 +3073,7 @@ function learnSkill(k){
 function refreshLearning(){refreshSkillKeys();if(!skw.hidden)skwRender()}
 window.addEventListener('rc:cosmetics',refreshLearning);
 if(SKW2)window.addEventListener('rc:grow',e=>{if(e.detail?.why==='alloc')refreshLearning()});
-function skwToggle(open){const o=open??skw.hidden;if(o===!skw.hidden)return;if(o&&window.RC_MODAL)return;skw.hidden=!o;panelSound(o);window.RC_MODAL=window.RC_SAFE=o;if(gameInput)gameInput.reset();if(!o){hbCancel();hbPick=null}skwRender()}
+function skwToggle(open){const o=open??skw.hidden;if(o===!skw.hidden)return;if(o&&window.RC_MODAL)return;skw.hidden=!o;panelSound(o);window.RC_MODAL=o;if(gameInput)gameInput.reset();if(!o){hbCancel();hbPick=null}skwRender()}
 /* 12-17 T119 A8：學之前就看得到效果（數值取技能資料，Ⅰ 階基礎值） */
 const SK_FX={
  cleave:S=>'朝前方 '+S.len+' m 直線重斬，路上的敵人都會被砍到。',
@@ -3284,12 +3284,12 @@ function chOpen(tab){
  if(!chP.hidden){if(valid&&!chAsk&&chTab!==tab){chTab=tab;chRender();chP.scrollTop=0}return true}
  chTab=valid?tab:'stats';
  if(window.RC_MODAL){const sh=window.__inv&&window.__inv.SHOP;if(sh&&sh.isOpen())sh.close();if(window.RC_MODAL)return false}   // 背包／裝備開著就換成能力值；任務對話、創角中不開
- chClear();chP.hidden=false;panelSound(true);window.RC_MODAL=window.RC_SAFE=true;if(gameInput)gameInput.reset();chRender();return true}
+ chClear();chP.hidden=false;panelSound(true);window.RC_MODAL=true;if(gameInput)gameInput.reset();chRender();return true}
 // force＝不問直接放棄暫存；later＝用按鍵關的，等這個按鍵事件跑完才放開遊戲輸入。回傳 false＝有暫存，已跳出詢問
 function chClose(force,later){if(chP.hidden)return true;if(!force&&chSum()>0){chAsk=true;chRender();return false}
  chDispose();chClear();chP.hidden=true;panelSound(false);const off=()=>{
   if(!chP.hidden)return;
-  window.RC_MODAL=window.RC_SAFE=false;
+  window.RC_MODAL=false;
   // 鍵盤關窗時 hidden 的觀察器先於計時器執行，解除輸入封鎖後再同步 T66 游標。
   if(typeof pointer!=='undefined')pointer?.sync()
  };if(later)setTimeout(off,0);else off();return true}
