@@ -357,6 +357,15 @@ body[data-ui] #chPanel :is(.predict,.note) i.dn { color:#ff9889 }
   body[data-ui] #chPanel .cd { display:grid }
 }
 
+/* 12-21 21:50 製作人：能力值／稱號頁蓋到下面的快捷列。快捷列開著時，視窗只在快捷列上方的空間置中、底邊不超過快捷列上緣；
+   放不下時視窗內捲動，「重設／確認配點」那排固定在視窗底部看得到。--skbar-top＝快捷列上緣到畫面底的距離（index.html 量） */
+body[data-ui]:has(#skBar.on) #chPanel:not([hidden]) {
+  top:calc((100dvh - var(--skbar-top,110px)) / 2);
+  max-height:calc(100dvh - var(--skbar-top,110px) - 20px);
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+}
+body[data-ui]:has(#skBar.on) #chPanel:not([hidden]) .ca { position:sticky; bottom:0; z-index:2; background:linear-gradient(var(--ui-slot,transparent),var(--ui-slot,transparent)),#10161f }
+
 /* 窄畫面讓各欄依閱讀順序排列，縮短的視窗保留捲動。 */
 @media (max-width:920px) {
   body[data-ui] #chPanel:not([hidden]) {
