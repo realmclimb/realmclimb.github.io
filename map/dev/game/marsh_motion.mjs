@@ -47,14 +47,16 @@ export function movesFor(T,raw,moves){
   }
   return out
 }
-export async function marshModel({THREE:T,loadGLB,loadJSON,prepModel,SPEC,MOBCB}){
+export async function marshModel(ctx){
+  const {THREE:T,loadGLB,loadJSON,prepModel,SPEC,MOBCB}=ctx
   const [base,raw]=await Promise.all([loadGLB('g/marsh.json'),loadJSON('g/marsh_moves.json')])
   const spec={...SPEC.boar,len:SPEC.boar.len*1.45}
   const {g,k}=prepModel({scene:T.SkeletonUtils.clone(base.scene)},spec)
   const mix=new T.AnimationMixer(g.children[0]),acts={}
   for(const [key,clip] of Object.entries(movesFor(T,raw,MOBCB.marsh.moves)))acts[key]=mix.clipAction(clip)
   acts.boar_idle.play()
-  return {spec,g,k,mix,acts}
+  const combat=marshCombat(ctx,MOBCB.marsh,mix,acts)
+  return {spec,g,k,mix,acts,combat}
 }
 
 // 出水只使用演出模型，不把戰鬥實體放入深水。落點在水門東岸的真實水線。
@@ -87,7 +89,7 @@ export function riseActor({THREE:T,scene,gridH,waterAt},boss){
   act.setLoop(T.LoopOnce,1)
   act.clampWhenFinished=true
   act.play()
-  let done=false
+  let done=false,last=-1
   function dispose(){
     if(done)return
     done=true
@@ -98,11 +100,116 @@ export function riseActor({THREE:T,scene,gridH,waterAt},boss){
   function sample(t){
     if(done)return
     if(t>=2.2){dispose();return}
-    mix.setTime(Math.min(2,t))
-    emergePose(g,site,t,gridH)
+    const next=Math.max(0,Math.min(2,t))
+    // r128 setTime 會先清零；LoopOnce 已暫停時重設會卡回首格。
+    if(next===last)return
+    if(next<last)act.reset().play()
+    mix.setTime(next)
+    emergePose(g,site,next,gridH)
+    last=next
   }
   g.visible=true
   scene.add(g)
   sample(0)
   return {site,sample,dispose}
+}
+
+// 只給個人首領。地圖共用扇形判定會外加 0.12 rad，並保留近身全向命中。
+// 甩尾用實際後半圓，近身同樣驗方向；後蹬及其他野獸沿用原規則。
+const padding=.12
+export function marshMoves(moves){
+  const spin={...moves.boar_spin,shape:'cone',dir:Math.PI,arc:Math.PI/2-padding,track:0}
+  return {...moves,boar_spin:spin}
+}
+export function sweepHits(m,target){
+  const c=m.cb,move=c.moves.boar_spin
+  const x=target.X-m.X,y=target.Y-m.Y
+  const radius=move.r+c.body*.5+.35
+  return x*x+y*y<radius*radius && x*Math.sin(m.head)+y*Math.cos(m.head)<-1e-9
+}
+
+// 以真實預備段進度取樣。只有 wind 段縮短，出手與收招依原始秒數。
+// 遊戲會將 c.t 歸零切段，不能以整段動畫乘上固定狂暴倍率。
+export function actionTime(c,M){
+  const off=M.off||0
+  if(c.st==='wind')return off+M.wind*Math.min(1,c.t/c.wind)
+  if(c.st==='strike')return off+M.wind+Math.min(c.t,M.strike)
+  return off+M.wind+M.strike+Math.min(c.t,M.recover)
+}
+
+function groundPulse({THREE:T,scene,gridH}){
+  const geo=new T.BufferGeometry(),segments=48
+  const pos=new T.BufferAttribute(new Float32Array((segments+1)*6),3)
+  const idx=[]
+  for(let i=0;i<segments;i++){
+    const j=2*i
+    idx.push(j,j+1,j+2,j+2,j+1,j+3)
+  }
+  geo.setAttribute('position',pos)
+  geo.setIndex(idx)
+  const mat=new T.MeshBasicMaterial({color:0xffcb74,transparent:true,depthWrite:false,side:T.DoubleSide})
+  const arc=new T.Mesh(geo,mat)
+  arc.frustumCulled=false
+  arc.visible=false
+  scene.add(arc)
+  let age=1
+  function show(m,M){
+    const radius=M.r+m.cb.body*.5+.35,half=M.arc+padding
+    for(let i=0;i<=segments;i++){
+      const a=m.head+M.dir+half*(2*i/segments-1)
+      const dx=Math.sin(a),dy=Math.cos(a)
+      for(let j=0;j<2;j++){
+        const r=radius-(j?0:.19)
+        const x=m.X+r*dx,y=m.Y+r*dy
+        pos.setXYZ(i*2+j,x-600,gridH(x,y)+.08,550-y)
+      }
+    }
+    pos.needsUpdate=true
+    age=0
+    arc.visible=true
+    mat.opacity=.95
+  }
+  function tick(dt){
+    if(!arc.visible)return
+    age+=dt
+    arc.visible=age<.28
+    mat.opacity=.95*Math.max(0,1-age/.28)
+  }
+  return {show,tick,dispose(){scene.remove(arc);geo.dispose();mat.dispose()}}
+}
+
+// 演練與正式接線共用。初始化時將 moves 給此首領的 mobInit 建立預警，
+// 判傷點用 sweepHits；每次 AI 更新後同步姿勢。提示獨立於命中或閃避，只播一次。
+export function marshCombat(ctx,config,mix,acts){
+  const moves=marshMoves(config.moves)
+  let pulse,fired=false
+  function sync(m,dt){
+    const c=m.cb,M=moves[c.mv]
+    pulse?.tick(dt)
+    if(!M||m.hide||(c.st!=='wind'&&c.st!=='strike'&&c.st!=='recover')){
+      fired=false
+      return
+    }
+    const act=acts[M.clip]
+    if(c.st==='wind')fired=false
+    const contact=!fired&&c.st==='strike'&&c.hitDone&&(c.mv==='boar_spin'||c.mv==='boar_kick')
+    act.timeScale=0
+    // 60 Hz 的第一個判傷格會略過 .14 或 .08，當格固定到接觸姿勢。
+    act.time=contact?(M.off||0)+M.wind+M.at:actionTime(c,M)
+    mix.update(0)
+    if(contact){
+      fired=true
+      pulse??=groundPulse(ctx)
+      pulse.show(m,M)
+    }
+  }
+  // 在甩尾的命中分支使用，取代共用扇形的近身全向捷徑。傷害仍由呼叫端結算。
+  function resolveSweep(m,target,onHit){
+    const c=m.cb,M=moves.boar_spin
+    if(m.hide||c.mv!=='boar_spin'||c.st!=='strike'||c.hitDone||c.t<M.at)return
+    c.hitDone=true
+    if(sweepHits(m,target))onHit(m,M)
+    else c.miss=true
+  }
+  return {moves,sync,resolveSweep,dispose(){pulse?.dispose();pulse=null}}
 }

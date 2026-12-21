@@ -1,0 +1,148 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+import T from 'three'
+import * as marsh from '../../game/marsh_motion.mjs'
+import {createProps,fishing} from '../../game/act2_props.mjs'
+
+const data=JSON.parse(readFileSync(new URL('../../../g/marsh_moves.json',import.meta.url)))
+const context=()=>({
+  THREE:T,scene:new T.Scene(),gridH:()=>0,
+  mdl:async()=>new T.Mesh(new T.BoxGeometry()),
+  waterAt:x=>x>606.5?3.29:-1e9
+})
+test('07 三潮跨岸不可追隨水域外的無效高度，落地速度歸零',async()=>{
+  for(const tide of [2.152,2.785,3.291]){
+    const ctx=context()
+    ctx.waterAt=x=>x>606.5?tide:-1e9
+    ctx.gridH=x=>3.427-1.02*(x-605)
+    const b=await fishing(ctx)
+    b.pose(2)
+    let last=b.board.position.y,speed=0
+    for(let i=1;i<=46;i++){
+      b.pose(2+1.38*i/60)
+      const h=b.board.position.y,v=(h-last)*60
+      assert.ok(Math.abs(v)<5&&Math.abs(v-speed)<.65,'第 '+i+' 格垂直速度 '+v)
+      last=h;speed=v
+    }
+    assert.ok(Math.abs(last-3.415)<1e-6)
+    assert.equal(speed,0)
+  }
+})
+test('07 拋出兩端連續、命中後即使晚一輪同步也不縮回、三拉後不殘留',async()=>{
+  const ctx=context(),p=createProps(ctx)
+  p.sync({quest:'07',step:2})
+  await new Promise(r=>setImmediate(r))
+  const hook=ctx.scene.children[0].children[0],rod={on:true,tip:new T.Vector3(7,4,-175),cast:-1}
+  const wire=new T.Line(new T.BufferGeometry().setFromPoints(Array.from({length:13},()=>new T.Vector3())))
+  const last=new T.Vector3(),point=new T.Vector3()
+  p.tick(0,rod,wire,false)
+  last.copy(hook.position)
+  for(let i=0;i<=90;i++){
+    rod.cast=i/60
+    // 模擬舊地圖先寫了一條拋線。最後必須由模組依鉤眼重建。
+    const pos=wire.geometry.attributes.position
+    pos.setXYZ(12,rod.tip.x,rod.tip.y,rod.tip.z)
+    if(i===87)p.sync({quest:'07',step:3,count:0})
+    p.tick(1/60,rod,wire,i<72)
+    if(i===0||i>=58)assert.ok(last.distanceTo(hook.position)<1e-6)
+    assert.ok(point.fromBufferAttribute(pos,12).distanceTo(hook.position)<.00002)
+    last.copy(hook.position)
+  }
+  for(let count=1;count<=3;count++){
+    p.sync({quest:'07',step:count===3?4:3,count})
+    for(let i=0;i<45;i++)p.tick(1/60,rod,wire,false)
+  }
+  assert.ok(!hook.visible&&!wire.visible)
+  p.dispose()
+})
+test('09 真實出水軌在 2 秒後保持，跨越末幀、重播及回收',()=>{
+  const ctx=context()
+  ctx.THREE={...T,SkeletonUtils:{clone:g=>g.clone()}}
+  ctx.gridH=x=>x>=672?4:1
+  const g=new T.Group(),root=new T.Group(),bone=new T.Bone()
+  bone.name='neck1';root.add(bone);g.add(root)
+  const clip=T.AnimationClip.parse(data.emerge)
+  clip.tracks=clip.tracks.filter(t=>t.name.startsWith('neck1.'))
+  assert.ok(clip.tracks.length)
+  const actor=marsh.riseActor(ctx,{g,acts:{emerge:{getClip:()=>clip}}})
+  const neck=ctx.scene.children[0].getObjectByName('neck1')
+  const start=neck.position.clone()
+  actor.sample(2)
+  const last=neck.position.clone(),q=neck.quaternion.clone()
+  assert.ok(start.distanceTo(last)>.001)
+  for(const t of [2+1/60,2.1,2.19,1.96,2.01,2.18]){
+    actor.sample(t)
+    if(t>=2){assert.ok(last.equals(neck.position));assert.ok(q.equals(neck.quaternion))}
+  }
+  actor.sample(2.2)
+  assert.equal(ctx.scene.children.length,0)
+})
+const moves={
+ boar_charge:{clip:'boar_charge',off:.2,wind:.78,strike:.6,recover:1.05},
+ boar_spin:{clip:'boar_spin',off:.2,wind:.5,strike:.3,recover:.6,at:.14,r:4.3,shape:'circle'},
+ boar_kick:{clip:'boar_kick',off:.2,wind:.4,strike:.2,recover:.5,at:.08,r:4.4,dir:Math.PI,arc:.8}
+}
+test('09 後半圓只判後方，含近身、半徑邊界、轉向與同一刀防重入',()=>{
+  const ctx=context()
+  const api=marsh.marshCombat(ctx,{moves})
+  assert.equal(moves.boar_spin.shape,'circle')
+  assert.equal(api.moves.boar_spin.shape,'cone')
+  for(const angle of [0,Math.PI/2,Math.PI,-.65]){
+    for(const r of [.2,3,5.329,5.331]){
+      for(const offset of [0,Math.PI/2,-Math.PI/2,Math.PI,2,-2]){
+        const cb={st:'strike',mv:'boar_spin',t:.14,body:1.36,moves:api.moves}
+        const m={X:705,Y:678,head:angle,cb}
+        const a={X:m.X+Math.sin(angle+offset)*r,Y:m.Y+Math.cos(angle+offset)*r}
+        let hits=0
+        for(let i=0;i<2;i++)api.resolveSweep(m,a,()=>hits++)
+        assert.equal(hits,+(r<5.33&&Math.abs(offset)>Math.PI/2))
+        assert.equal(!!cb.miss,!hits)
+      }
+    }
+  }
+})
+for(const hp of [1,.34])for(const key of Object.keys(moves)){
+  test('09 '+key+' 血量 '+hp+'，預備、命中、收招與地面弧線一致',()=>{
+    const ctx=context(),M=moves[key],wind=Math.max(.4,M.wind*(hp<.35?.72:1))
+    const clip=marsh.movesFor(T,data,moves)[key]
+    const root=new T.Group()
+    root.name='root'
+    clip.tracks=clip.tracks.filter(t=>t.name==='root.position')
+    const mix=new T.AnimationMixer(root),a=mix.clipAction(clip)
+    a.reset().setLoop(T.LoopOnce,1).play()
+    a.clampWhenFinished=true;a.time=M.off;a.timeScale=hp<.35?1/.72:1
+    const api=marsh.marshCombat(ctx,{moves},mix,{[key]:a})
+    const c={st:'wind',t:0,mv:key,wind,body:1.36,moves:api.moves}
+    const m={X:705,Y:678,head:.5,cb:c}
+    const step=(dt,expected)=>{
+      mix.update(dt)
+      api.sync(m,dt)
+      assert.ok(Math.abs(a.time-M.off-expected)<1e-6)
+      const pos=clip.tracks[0].createInterpolant().evaluate(M.off+expected)
+      assert.ok(root.position.distanceTo(new T.Vector3().fromArray(pos))<1e-5)
+    }
+    for(let i=0;i/60<wind;i++){c.t=i/60;step(i?1/60:0,M.wind*c.t/wind)}
+    c.st='strike';c.t=0;a.timeScale=1
+    step(1/60,M.wind)
+    for(let i=1;i<=Math.round(M.strike*60);i++){
+      c.t=i/60
+      c.hitDone=c.t>=M.at
+      step(1/60,M.wind+(c.hitDone&&i===Math.ceil(M.at*60)?M.at:c.t))
+      if(!c.hitDone)assert.equal(ctx.scene.children.length,0)
+      else{
+        const arc=ctx.scene.children[0]
+        assert.ok(arc.visible&&arc.geometry.attributes.position.version===1)
+        const p=arc.geometry.attributes.position
+        for(let j=1;j<p.count;j+=2){
+          const x=p.getX(j)-105,y=-128-p.getZ(j)
+          assert.ok(Math.abs(Math.hypot(x,y)-M.r-1.03)<.00003)
+          assert.ok(x*Math.sin(.5)+y*Math.cos(.5)<.00003)
+        }
+      }
+    }
+    c.st='recover';c.t=.31;step(.31,M.wind+M.strike+.31)
+    assert.ok(!ctx.scene.children[0]?.visible)
+    api.dispose();assert.equal(ctx.scene.children.length,0)
+  })
+}

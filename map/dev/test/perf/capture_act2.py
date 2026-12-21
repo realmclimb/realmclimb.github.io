@@ -17,7 +17,7 @@ from quality import software_gl
 
 
 import base64
-out=Path(sys.argv[1] if len(sys.argv)>1 and sys.argv[1]!='--review' else '/tmp/act2-019')
+out=Path(sys.argv[1] if len(sys.argv)>1 and not sys.argv[1].startswith('--') else '/tmp/act2-019')
 out.mkdir(parents=True,exist_ok=True)
 http=ThreadingHTTPServer(('127.0.0.1',0),partial(smoke.Local,directory=str(smoke.ROOT)))
 threading.Thread(target=http.serve_forever,daemon=True).start()
@@ -86,7 +86,7 @@ def taut(k='knot',u=2.52):
  p=e("""async u=>{
  const {traceLine}=await import('./dev/game/act2_props.mjs')
  zz.rod.want=true;zz.a2RodTick(0)
- let eye=fish.pose(u)
+ let eye=fish.pose(u,zz.rod.tip)
  zz.a2Line(true,true)
  window.showLine=true;window.plot=traceLine;traceLine(zz.line,zz.rod.tip,eye,.07);fish.end(eye)
  let attr=zz.line.geometry.attributes.position
@@ -137,6 +137,20 @@ with sync_playwright() as pw:
  browser=pw.chromium.launch(executable_path=which('chromium'),**software_gl())
  start('mid')
  a.wait_for_function("()=>!!d.sceneryReady && !!zz.Q",polling=500,timeout=310000)
+ if '--dynamics' in sys.argv:
+  import json
+  jump(605.22,725.45,1.57,.19,5,12)
+  data=e("""async()=>{const old=zz.Q.view;try{
+    zz.Q.view=()=>({...old(),quest:'07',step:2,count:0})
+    window.__act2.sync()
+    const check=await import('./dev/test/perf/act2_dynamics.mjs')
+    return await check.verify(zz,d)
+  }finally{zz.Q.view=old;window.__act2.sync()}}""")
+  (out/'dynamics.json').write_text(json.dumps(data,indent=2)+'\n')
+  print(data)
+  browser.close()
+  http.shutdown()
+  sys.exit(0)
  props();rocks()
  review='--review' in sys.argv
  if not review:
