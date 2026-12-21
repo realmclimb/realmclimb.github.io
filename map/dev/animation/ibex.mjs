@@ -89,6 +89,16 @@ export function accessor(g, i, decoder) {
 // 遊戲裡骨頭叫 rearToeR、earR_01，片段軌道名稱要用這個名字才綁得上（實驗室片段本來就是）。
 export const boneName = (n) => String(n || '').replace(/\s/g, '_').replace(/[\[\]\.:\/]/g, '')
 
+// 片段一定要有各自的 uuid：r128 的 AnimationClip.parse 直接拿 json.uuid，AnimationMixer.clipAction 用 uuid 分辨片段，
+// 沒有 uuid 的片段全部會被當成同一段（走路、待機、警戒都播第一段）。依名稱算固定值，重烤不會變。
+export function clipId(name) {
+  let h = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x85ebca6b]
+  for (const ch of String(name))
+    h = h.map((x, i) => Math.imul(x ^ (ch.codePointAt(0) + i * 131), 16777619) >>> 0)
+  const hex = h.map((x) => x.toString(16).padStart(8, '0')).join('').toUpperCase()
+  return [hex.slice(0, 8), hex.slice(8, 12), '4' + hex.slice(13, 16), '8' + hex.slice(17, 20), hex.slice(20, 32)].join('-')
+}
+
 // ---------- 把 Meshy 動作轉成 three 的 AnimationClip JSON ----------
 // 去掉縮放軌（同野鹿）；非 root 骨頭的位移軌若整段等於靜止姿勢就拿掉（檔案小一半）
 export function meshyClip(g, anim, name) {
@@ -108,7 +118,7 @@ export function meshyClip(g, anim, name) {
     tracks.push({ name: boneName(node.name) + (path === 'rotation' ? '.quaternion' : '.position'), times, values, type: path === 'rotation' ? 'quaternion' : 'vector' })
   }
   const duration = Math.max(...tracks.map((t) => t.times.at(-1)))
-  return { name, duration, tracks, blendMode: 2500 }
+  return { name, duration, tracks, uuid: clipId(name), blendMode: 2500 }
 }
 
 // ---------- 遊戲模型（g/ibex）→ three 的蒙皮網格 ----------

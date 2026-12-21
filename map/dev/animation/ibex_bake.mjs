@@ -5,7 +5,7 @@
 // 量測與貼地規則見 dev/animation/ibex.mjs。
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { MESHY_SRC, LAB_SRC, BAKE, SURVEY, SEG, parseGlb, meshyClip, gameModel, measure } from './ibex.mjs'
+import { MESHY_SRC, LAB_SRC, BAKE, SURVEY, SEG, parseGlb, meshyClip, gameModel, measure, clipId } from './ibex.mjs'
 
 const MAP = new URL('../../', import.meta.url)
 const req = createRequire(import.meta.url)
@@ -71,6 +71,7 @@ for (const [name, B] of Object.entries(BAKE)) {
   } else {
     clip = JSON.parse(JSON.stringify(lab[B.lab]))
     clip.name = name
+    clip.uuid = clipId(name)
     clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.scale'))
   }
   if (B.seg) retime(clip, SEG[B.seg])

@@ -248,3 +248,15 @@ test('岩羊三群：共 8 隻、群的順序與隻數不變（同步編號 160�
     assert.ok(Math.hypot(x - 505, y - 470) < 130, x + ',' + y + ' 離風口太遠')
   }
 })
+
+test('每段片段都有自己的 uuid：three 的混合器用 uuid 分辨片段，少了會全部播成同一段（走路、待機、警戒都變第一段）', () => {
+  const THREE = createRequire(import.meta.url)(process.env.THREE || 'three')
+  const all = [...Object.values(clips), ...Object.values(combat)]
+  const ids = all.map((c) => c.uuid)
+  assert.ok(ids.every((u) => typeof u === 'string' && u.length >= 32), '缺 uuid')
+  assert.equal(new Set(ids).size, ids.length)
+  const mixer = new THREE.AnimationMixer(new THREE.Object3D())
+  const acts = all.map((c) => mixer.clipAction(THREE.AnimationClip.parse(c)))
+  assert.equal(new Set(acts).size, acts.length)
+  assert.deepEqual(acts.map((a) => a.getClip().name), all.map((c) => c.name))
+})
