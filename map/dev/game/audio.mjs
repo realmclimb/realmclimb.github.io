@@ -268,7 +268,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
 
   // ---------- 音樂 ----------
   // 12-17 製作人用 Suno 生成的配樂（map/bgm/）。與 Astra 討論後採「依區域分」：梅朵原＝Grassland Air（製作人最喜歡），
-  // 薩洛坡（含萊特岬一帶）＝Open Grassland。同區不輪播：換曲只發生在跨區，沿用既有 zoneHold 與脫戰 2 秒，不會來回切。
+  // 薩洛坡（含萊特岬一帶）＝Open Grassland。同區不輪播：換曲只發生在跨區，跨區確認 0.4 秒，脫戰等 2 秒，不會來回切。
   // 12-17 17:15 製作人：整首播放，不再只取中段循環。檔案是原曲全長，只統一響度（約 −19 LUFS）、開頭 30 ms 淡入、
   // 結尾 0.6 s 收尾，曲末留 1.5 秒靜音再從頭播；換區或進出戰鬥時新曲從頭開始。
   const MAP_TRACKS = {
@@ -400,6 +400,24 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     playingTitle = title
     try { dispatchEvent(new CustomEvent('rc:bgm', { detail: { title } })) } catch {}
   }
+  const zoneHold = .4
+  // cancelAndHoldAtTime 在上一段排程早已結束時，不一定會在「現在」插入控制點。
+  // 少了這個起點，下一段淡出就從上次淡入結束時起算，曲子播得越久，切換瞬間掉得越多。
+  function musicRamp(param, target, at, duration, incoming, cross) {
+    const from = incoming ? 0 : param.value
+    if (incoming) param.value = 0
+    else if (param.cancelAndHoldAtTime) param.cancelAndHoldAtTime(at)
+    else param.cancelScheduledValues(at)
+    param.setValueAtTime(from, at)
+    // 區域曲用等功率交叉淡化。分段排進音訊時鐘，折返、開戰時可在中途接手。
+    if (cross) for (let i = 1; i < 24; i++) {
+      const t = i / 24
+      const v = incoming ? target * Math.sin(t * Math.PI / 2) : from * Math.cos(t * Math.PI / 2)
+      param.linearRampToValueAtTime(v, at + duration * t)
+    }
+    param.linearRampToValueAtTime(target, at + duration)
+  }
+  const battleMusic = id => isBattle(id) || id === 'elite' || id === 'storm_boss'
   async function switchTo(track) {
     if (!idx || !idx.music) return
     const a = ctx()
@@ -408,9 +426,8 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     const T = MAP_TRACKS[track] || M.tracks[track]
     if (!T) return
     if (cur && cur.name === track) return
-    // 12-18 製作人：配樂反應要快。開戰（一般戰鬥曲、菁英曲）0.6 秒淡入、舊曲同時淡出，一打起來就聽得到；
-    // 脫戰回區域曲 1.5 秒；一般換區維持原本的 2.2 秒（慢慢換比較自然）
-    const fade = isBattle(track) || track === 'elite' || track === 'storm_boss' ? .6 : (isBattle(cur?.name) || cur?.name === 'elite' || cur?.name === 'storm_boss') ? 1.5 : M.switchFade || 2.2
+    const cross = !!cur && !battleMusic(track) && !battleMusic(cur.name) && !T.once && !cur.finished
+    const fade = battleMusic(track) ? .6 : battleMusic(cur?.name) ? 1.5 : cross ? 2.4 : M.switchFade || 2.2
     const V = idx.volumes || {}
     const target = (V.master ?? 0.8) * (V.music ?? 0.5) * (T.gain || 1) * 0.8
     if (!musicGain) {
@@ -444,10 +461,14 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     s.loopStart = 0
     s.loopEnd = T.loopAt || b.duration
     const g = a.createGain()
-    g.gain.setValueAtTime(0, a.currentTime)
-    g.gain.linearRampToValueAtTime(target, a.currentTime + fade)
+    const at = a.currentTime
+    musicRamp(g.gain, target, at, fade, true, cross)
     s.connect(g).connect(musicGain)
-    s.start()
+    s.start(at)
+    if (old?.gain) {
+      musicRamp(old.gain.gain, 0, at, fade, false, cross)
+      old.src.stop(at + fade)
+    }
     lastPlay = { name: track, t: performance.now() }
     nowPlaying(T.title || '')
     // 短暫交戰可能在進曲等待或解碼時結束，實際開播才算一首。
@@ -460,10 +481,6 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
       handoff = null
       done(fade)
     }
-    if (old && old.gain) {
-      fadeGain(old.gain, 0, a.currentTime, fade)
-      old.src.stop(a.currentTime + fade)
-    }
   }
 
   function stopMusic() {
@@ -475,8 +492,9 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     const c = cur
     cur = null
     if (c.gain && a) {
-      fadeGain(c.gain, 0, a.currentTime, .6)
-      c.src.stop(a.currentTime + .6)
+      const at = a.currentTime
+      musicRamp(c.gain.gain, 0, at, .6, false, false)
+      c.src.stop(at + .6)
     }
   }
 
@@ -791,24 +809,27 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     }
     const t = fight ? (boss ? bossName : keepElite ? cur.name : battle) : z
     const now = performance.now() / 1000
-    const fromFight = isBattle(cur?.name) || cur?.name === 'elite' || cur?.name === 'storm_boss'
+    const fromFight = battleMusic(cur?.name)
     if (t !== want) {
       // 取消舊的交接資格，折返同一區也要重新等跨區時間。解碼工作仍可共用。
       pending = null
       // 脫戰緩衝從停止交戰算，期間過橋、跨區只改目的曲。
       if (!fromFight || fight || isBattle(want) || want === 'elite' || want === 'storm_boss') lastSwitch = now
       want = t
+      // 跨線就開始解碼，穩定進區才切。折返取消播放資格，快取與解碼中的工作可共用。
+      if (cur && !fight && !fromFight && !story && MAP_TRACKS[t] && t !== cur.name)
+        mbuf(MAP_TRACKS[t].file, MAP_TRACKS[t].loopAt).catch(() => {})
     }
     // 區域切換先等一下（zoneHold），避免在邊界來回切；進入戰鬥較快（combatIn）
     // 12-17 23:10 製作人：反應要快。
     //   第一首（剛進遊戲、什麼都沒在播）不等；
     //   開戰 0.3 秒（交戰判定已改成「真的打起來」，不會被揮空劍誤觸，所以可以很快）；
     //   脫戰 2 秒（原 7 秒→3 秒→12-18 實測後再縮成 2 秒，加上交戰計時 2.5 秒，拔劍狀態離開戰鬥約 4.5 秒回區域曲）；已收劍（calm）就不等，直接淡回區域曲；
-    //   跨區 3 秒（原 6 秒；河面、橋已不算換區，邊界來回切的情況少很多）。
+    //   跨區確認 0.4 秒，河面與橋沿用上岸前的區域曲。
     const hold = !cur || !fight && (story || cur?.finished) ? 0
       : fight ? .3
       : fromFight ? (calm() ? 0 : 2)
-      : 3
+      : zoneHold
     if ((!cur || cur.name !== want) && now - lastSwitch + 1e-9 >= hold) switchTo(want)
   }
   setInterval(tick, 100)
