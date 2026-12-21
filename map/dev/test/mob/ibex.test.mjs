@@ -206,3 +206,28 @@ test('掉落：金幣 2～4（乘等級與 ×1.5）、獸肉 70%、岩羊角 30%
   assert.deepEqual(none.items, [])
   assert.equal(none.gold, Math.round((2 + 0.99 * 2) * 1.15 * 1.5))
 })
+
+test('岩羊叫聲暫代用野鹿的：經驗借野豬算，但受傷、受驚不會發出野豬聲', () => {
+  const keys = []
+  const voice = runInNewContext(section('const VOICE_SP=', '// 12-18 河邊流水') + ';mobVoice', {
+    P: { X: 0, Y: 0 },
+    GMON: { ibex: ['boar', 0], boar: ['boar', 0] },
+    performance: { now: () => 1e6 },
+    rca: (k) => keys.push(k),
+    VOICE_T: new WeakMap(),
+    FLEE_T: {},
+  })
+  voice({ sp: 'ibex', X: 1, Y: 0 }, 'hurt')
+  voice({ sp: 'ibex', X: 1, Y: 0 }, 'flee')
+  voice({ sp: 'boar', X: 1, Y: 0 }, 'hurt')
+  assert.deepEqual(keys, ['voice/hurt/deer', 'voice/flee/deer', 'voice/hurt/boar'])
+})
+
+test('每種戰鬥野獸都要有近身招與遠招（追擊繞路 navFlank 讀這兩招的距離；漏掉岩羊會整格出錯）', () => {
+  const short = runInNewContext(section('function shortMove(', '\n') + ';shortMove')
+  const far = runInNewContext('(M)=>(' + src.match(/d<=\((M\.wolf_bite\|\|[^)]*)\)\.max/)[1] + ')')
+  for (const [sp, C] of Object.entries(MOBCB)) {
+    assert.ok(short(C.moves)?.max > 0, sp + ' 近身招')
+    assert.ok(far(C.moves)?.max > 0, sp + ' 遠招')
+  }
+})

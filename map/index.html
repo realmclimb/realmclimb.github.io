@@ -2421,7 +2421,7 @@ SPEC={boar:{len:2.55,v:.9,clips:['boar_idle','boar_walk'],cbx:'boar_combat'},dee
    多人共享野獸（mp/mobsync.mjs）依「物種內出生順序」編號：兩端用同一份 SPAWN 就一致；新的生成點一律加在各物種原有生成點之後 */
 const SPAWN=[['boar',385,215,3,22],['boar',330,150,3,40],['boar',250,330,2,30],['wolf',300,262,3,18],['wolf',535,392,3,18],['deer',480,420,3,40],['deer',360,460,2,30],['bison',380,500,1,15],['bison',960,260,2,30],['capy',760,600,4,25],['capy',880,720,3,20],
  ['heron',600,733,3,12],['heron',820,640,2,15],['wolf',200,650,3,35],['croc',700,510,1,10],['lynx',585,362,1,6],
- ['porc',415,595,3,22],['porc',480,650,2,20],['porc',150,720,2,25],['ibex',440,575,3,18],['ibex',300,965,3,30],['ibex',560,990,2,25],
+ ['porc',415,595,3,22],['porc',480,650,2,20],['porc',150,720,2,25],['ibex',440,575,3,18],['ibex',548,476,3,16],['ibex',474,503,2,16],
  // 舊群數量與順序固定。增員另列，第六欄為新編號起點，野豬 8～13、灰狼 109～112。
  ['boar',385,215,1,22,8],['boar',360,285,3,24,9],['boar',490,365,2,20,12],
  ['wolf',535,392,1,18,109],['wolf',255,220,3,18,110],
@@ -2429,6 +2429,9 @@ const SPAWN=[['boar',385,215,3,22],['boar',330,150,3,40],['boar',250,330,2,30],[
  ['boar',415,185,2,24,14],['boar',285,300,3,26,16],['boar',465,330,2,20,19],
  ['wolf',325,320,3,20,113],['wolf',505,425,3,20,116],
  ['deer',420,455,3,32,155]];
+/* 12-21 岩羊改成野外怪（製作人）：第一群留在薩洛坡高處 (440,575)；另外兩群原本在葛雷高地・惠斯崖（Lv15–19 的南方崖區，離風口 500 m 以上），
+   搬到薩洛坡風口兩側的坡上：東坡 (548,476)、西北坡 (474,503)，離旗子原位 45～50 m，支線 02 羊群演出的鏡頭（看西南）拍不到牠們。
+   隻數與在 SPAWN 裡的順序不變，多人同步編號（160～167）照舊 */
 // 增員和重生都從地表檢查，不能把屋頂當成地面。隨機取點失敗時先試中心，再逐圈找空地。
 function spawnClear(X,Y){
  const g=gridH(X,Y);
@@ -2793,7 +2796,9 @@ function mobWind(m){
    cues 裡的 voice/種類/物種；沒有的組合 rca 回傳 false 就不出聲（不退回合成音）。同一隻受傷叫聲 0.65 秒內只叫一次，連砍才不會吵成一團；
    野鹿受驚同一種 1.2 秒內只叫一次（整群一起跑時只聽到一兩聲）。距離 45 m 外不播，越遠越小聲。 */
 const VOICE_T=new WeakMap(),FLEE_T={};
-function mobVoice(m,kind){const d=Math.hypot(P.X-m.X,P.Y-m.Y);if(d>=45)return;const sp=(GMON[m.sp]||[m.sp])[0],now=performance.now();
+/* 12-21 岩羊的經驗借野豬算（GMON），叫聲不能跟著變成野豬：暫代用野鹿的受傷、受驚聲（沒有倒下聲就不出聲），等岩羊自己的音效 */
+const VOICE_SP={ibex:'deer'};
+function mobVoice(m,kind){const d=Math.hypot(P.X-m.X,P.Y-m.Y);if(d>=45)return;const sp=VOICE_SP[m.sp]||(GMON[m.sp]||[m.sp])[0],now=performance.now();
  if(kind==='hurt'){if(now-(VOICE_T.get(m)??-Infinity)<650)return;VOICE_T.set(m,now)}
  if(kind==='flee'){if(now-(FLEE_T[sp]??-Infinity)<1200)return;FLEE_T[sp]=now}
  rca('voice/'+kind+'/'+sp,1-d/45)}
@@ -3976,7 +3981,7 @@ function chaseClear(m,x,y,tx,ty,swipe=false,contact=false){
  }
  return true
 }
-function shortMove(M){return M&&(M.wolf_snap||M.boar_spin||M.tiger_swipe||M.deer_kick)}
+function shortMove(M){return M&&(M.wolf_snap||M.boar_spin||M.tiger_swipe||M.deer_kick||M.ibex_butt)}   /* 12-21 岩羊：近身招＝連頂、遠招＝下坡衝撞（navFlank 用；漏掉會在繞路搜尋時讀不到 max 而整格出錯） */
 function contactClear(m,x,y,tx,ty,d){
  if(chaseClear(m,x,y,tx,ty,true))return true
  if(!(m.rig||m.cover)||d<=PR)return false
@@ -4153,7 +4158,7 @@ function* navFlank(m,r){
     escape=i;break
    }
   }
-  if(r.bank&&i!==start&&d>reach&&d<=(M.wolf_bite||M.boar_charge||M.tiger_lunge||M.deer_charge).max&&
+  if(r.bank&&i!==start&&d>reach&&d<=(M.wolf_bite||M.boar_charge||M.tiger_lunge||M.deer_charge||M.ibex_ram).max&&
      chaseClear(m,x,y,tx,ty)&&navTurnClear(m,x,y,h,face,navFloor[i],tx,ty,false)){
    escape=i;break
   }
