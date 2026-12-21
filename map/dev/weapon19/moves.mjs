@@ -184,11 +184,23 @@ export function createPlayer(T, model) {
     if (id === 'sprint') bones.Spine1.rotateX(0.18)
     if (id === 'walk' || id === 'run' || id === 'sprint') bones.Spine2.rotateY(-0.19 + 0.058 * sway)
     if (guard) bones.Spine1.rotateX(0.14 * g)
+    if (id === 'dash' || id === 'pierce') {
+      const drive = smooth(0.18, 0.54, u) * (1 - smooth(0.646, 0.928, u))
+      bones.Spine1.rotateX((id === 'dash' ? 0.32 : 0.19) * drive)
+      root.position.z += (id === 'dash' ? 0.51 : 0.16) * (smooth(0.25, 0.546, u) - 0.5)
+    }
+    if (id === 'fire') {
+      bones.Spine1.rotateY(
+        -0.32 * smooth(0.095, 0.4, u) + 0.58 * smooth(0.43, 0.568, u) - 0.26 * smooth(0.628, 0.931, u),
+      )
+    }
     X.tick(dt)
     contact.update(dt, 'MH_' + clip, true, false)
     if (!cycles || id === 'idle') settle(down ? smooth(0.68, 0.76, u) : 0)
     root.position.y += 0.55 * flight
     p.outward = 0
+    p.cast = 0
+    p.throw = 0
     p.twist = 0
     p.dual = dual
     p.right = 1

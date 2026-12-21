@@ -53,7 +53,7 @@
   for (let dual of [true, false])
     for (let row of moves) {
       const id = (dual ? 'gs-' : 'sh-') + row[0]
-      if (dual && row[0] === 'bash') continue
+      if (dual ? row[0] === 'bash' : row[0] === 'fire') continue
       const duration = ex.playTime(row, dual)
       if (list && !list.includes(id)) continue
       const S = (report[id] = {})

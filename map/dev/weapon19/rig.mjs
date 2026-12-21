@@ -135,6 +135,8 @@ export function createGripRig(T, model) {
     shieldQ = new Q(),
     leftGrip = new V(),
     shieldAngles = new T.Euler(0, 0, 0, 'YXZ')
+  const castQ = new Q(),
+    palm = new V()
   const metrics = { right: 0, left: 0 }
   function update(p) {
     hero.updateMatrixWorld(true)
@@ -172,8 +174,18 @@ export function createGripRig(T, model) {
     sword.quaternion.copy(frame)
     sword.rotateZ(p.edge)
     if (dual) {
-      L.reach(leftGrip.copy(grip).add(off), leftQ)
-      L.solve(p.left, p.left, 0.08 + (p.outward || 0))
+      leftGrip.copy(grip).add(off)
+      if (p.cast > 0) {
+        // 左掌由柄尾張開，火球離手後沿相反路徑扣回。位置與朝向同時放開。
+        palm.set(0.421 - 0.078 * p.throw, -0.09 + 0.083 * p.throw, 0.224 + 0.25 * p.throw).add(center)
+        leftGrip.lerp(palm, p.cast)
+        castQ.setFromAxisAngle(v.set(1, 0, 0), 1.02 - 0.92 * p.throw)
+        leftQ.slerp(castQ, p.cast)
+        L.reach(leftGrip, leftQ)
+        L.shorten(leftGrip)
+      }
+      L.reach(leftGrip, leftQ)
+      L.solve(p.cast ? 1 : p.left, p.left, 0.08 + (p.outward || 0))
     } else {
       // 盾背 Z 負向為握把，轉盾面時手腕與盾牌共享同一個握點。
       shieldQ.setFromEuler(shieldAngles.set(p.lift, p.turn, p.bank))

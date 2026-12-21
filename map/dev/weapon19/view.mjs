@@ -1,3 +1,4 @@
+import { createEmber } from './ember.mjs'
 import { actor } from './actor.mjs'
 import { moves, createPlayer, playTime, isAttack } from './moves.mjs'
 const T = window.THREE,
@@ -15,6 +16,7 @@ const player = createPlayer(T, model)
 const scene = new T.Scene(),
   camera = new T.OrthographicCamera(-1.35, 1.35, 1.5, -1.5, 0.1, 40)
 scene.add(model.hero)
+const ember = createEmber(T, scene, player.rig)
 scene.background = new T.Color(0x142331)
 scene.add(new T.HemisphereLight(0xfff8f3, 0xe0dbfa, 0.82))
 function light(color, intensity, x, y, z) {
@@ -71,13 +73,14 @@ const menu = get('act'),
   seek = get('seek')
 for (const dual of [true, false])
   for (const [i, m] of moves.entries()) {
-    if (dual && m[0] === 'bash') continue
+    if (dual ? m[0] === 'bash' : m[0] === 'fire') continue
     const o = document.createElement('option')
     o.textContent = (dual ? '雙手劍' : '劍盾') + '　' + m[1]
     o.value = (dual ? 'gs-' : 'sh-') + m[0]
     menu.add(o)
   }
-let reverse = false,
+let detail = false,
+  reverse = false,
   rear = false,
   paused = false,
   scale = 1,
@@ -90,8 +93,9 @@ function positionCamera(row, dual, i) {
   const strike = isAttack(row)
   const cy = row[0] === 'jump' ? 1.25 : strike && dual ? 1.12 : viewY
   const floorPose = row[0] === 'down' || row[0] === 'roll'
-  const radius =
-    floorPose && i
+  const radius = detail
+    ? 0.398
+    : floorPose && i
       ? size * (dual ? 1.34 : 1.28)
       : strike
         ? (dual ? 1.79 : 1.3) / zoom
@@ -112,6 +116,13 @@ function positionCamera(row, dual, i) {
   camera.updateProjectionMatrix()
   const x = i === 0 ? 0 : dual !== reverse ? -1 : 1,
     z = i === 0 ? (back ? -1 : 1) : 0
+  if (detail) {
+    const target = i && !dual ? player.rig.shield.position : player.rig.grip
+    camera.position.set(target.x + x * 5 + z * 1.8, target.y + 2.1, target.z + z * 5 - x * 1.8)
+    camera.lookAt(target)
+    camera.updateMatrixWorld()
+    return camera
+  }
   camera.position.set(x * 6, cy + 1.03, z * 6)
   const shift = strike
     ? i
@@ -140,6 +151,7 @@ function draw(id, t, dt = 1 / 30) {
   const dual = id.startsWith('gs-'),
     row = moves.find((m) => m[0] === id.slice(3))
   const result = player.play(row, dual, t, dt)
+  ember(row, t / playTime(row, dual))
   const back = rear
   renderer.setScissorTest(true)
   for (let i = 0; i < 2; i++) {
@@ -169,8 +181,12 @@ function draw(id, t, dt = 1 / 30) {
   ctx.fillText(row[1], half, 35)
   ctx.font = '16px sans-serif'
   ctx.fillStyle = '#bed2d9'
-  ctx.fillText(back ? '背 面' : '正 面', half / 2, h - 15)
-  ctx.fillText(dual !== reverse ? '右 側' : '左 側', half * 1.5, h - 15)
+  ctx.fillText(detail ? '劍 柄' : back ? '背 面' : '正 面', half / 2, h - 15)
+  ctx.fillText(
+    detail ? (dual ? '握 把 側 視' : '左 盾') : dual !== reverse ? '右 側' : '左 側',
+    half * 1.5,
+    h - 15,
+  )
   ctx.textAlign = 'right'
   ctx.fillText('登 界    /    武 器 演 練', w - 24, 34)
   ctx.fillStyle = '#f6c37f'
@@ -209,6 +225,11 @@ for (const [id, delta] of [
 get('speed').onclick = (e) => {
   scale = scale === 1 ? 0.5 : 1
   e.target.textContent = scale === 1 ? '半速' : '原速'
+}
+get('detail').onclick = (e) => {
+  detail = !detail
+  e.target.textContent = detail ? '看全身' : '看握把'
+  show(time, 0)
 }
 get('side').onclick = () => {
   reverse = !reverse
