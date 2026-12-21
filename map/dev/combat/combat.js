@@ -129,7 +129,8 @@ let SEN=null,SW=null,CRANE=null;
 function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;SKW_TABS.push(['唯一',[id]]);
  SW={lock:null,enemies:cbEnemies,alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
   damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{const q=CRANE&&CRANE[k.i];if(q){k.sx=q.position.x;k.sy=q.position.y;k.sz=q.position.z}},
-  hit:(m,d)=>v2SenbaHit(m,d,false),burst:(m,vs,d)=>{for(const v of vs)v2SenbaHit(v,d,true);ringFx(E(m.X,m.Y,gridH(m.X,m.Y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);sfx('slam',.6)},
+  submit:(seq,k,d)=>window.__mobSync?.crane?.(seq,k,d),
+  hit:(m,d)=>v2SenbaHit(m,d,false),burst:(m,vs,d)=>{for(const v of vs)if(!v.net)v2SenbaHit(v,d,true);v2SenbaRing(m.X,m.Y)},
   poise:(m,f)=>{const c=m.cb;if(m.net||!c)return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s&&SV2.poiseHit(s,f*s.max))mobStagger(m,SV2.V2.poise.stun)}};
  // 測試開關（?stats=v2&senba=learn）：只在試玩隔離副本裡直接學會，不扣天賦球、不寫正式存檔
  if(window.RC_SENBA_LEARN===true&&window.RC_BAL_TRIAL===true&&skLocked(id)){GROW.sk.push(id);const e=HB.indexOf(null);if(e>=0)hbSet(e,{t:'sk',id});else hbRender();toast('測試：已直接學會「千羽迴信」（只在這次試玩有效）')}}
@@ -140,9 +141,14 @@ function v2Learn(k){const I=window.__inv?.INV,item=SK[k].orbItem;if(!SV2||!skLoc
 function v2LearnBtn(k){const I=window.__inv?.INV,n=I?I.count(SK[k].orbItem):0;return n>0?`<button data-learn="${k}">學習（〈千羽迴信〉天賦球 ×1）</button>`:'<span class="st lock">需要〈千羽迴信〉天賦球</span>'}
 function v2SenbaCast(c,pose){const S=c.S;pose(heroActs[S.clip]?S.clip:S.fb,S.at);if(!c.done&&c.t>=S.at){c.done=true;SEN=SV2.senbaStart();rca('talent')||sfx('perfect',.5)}}
 // 紙鶴命中：不擲暴擊、不打斷、不停頓（照規格）；命中會中止僵直條回落
-function v2SenbaHit(m,d,big){const c=m.cb;if(!c||c.st==='dead')return;if(!m.net?.follow){c.hp-=d;c.agg=true}CB.engagedT=6;if(!c.timid)CB.fightT=2.5;if(!lockOk(CB.target))CB.target=m;
- const dx=m.X-P.X,dy=m.Y-P.Y,hp=hitPoint(m,dx,dy);burst(hp,big?14:5,0xf3e7b0,big?5:3,big?.35:.22);dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),big?'hv':'');if(!big)sfx('hit',.45);
- if(c.hp<=0){v2Poise(m,0,'kill');mobDie(m,Math.atan2(dx,dy));return}v2Poise(m,0,'hit')}
+function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead')return;c.hp-=d;c.agg=true;v2SenbaFx(m,d,big);
+ if(c.hp<=0){v2Poise(m,0,'kill');mobDie(m,Math.atan2(m.X-P.X,m.Y-P.Y));return}v2Poise(m,0,'hit')}
+// 共享野獸只在收到主控確認後顯示傷害。私有夜鉤猞仍由施放端判定波及。
+function v2SenbaRing(x,y){ringFx(E(x,y,gridH(x,y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);sfx('slam',.6)}
+function v2SenbaBurst(x,y){const C=SV2.V2.senba;v2SenbaRing(x,y);
+ for(const v of cbEnemies())if(!v.net&&Math.hypot(v.X-x,v.Y-y)<=C.burstR)v2SenbaHit(v,C.burstDmg,true)}
+function v2SenbaFx(m,d,big){const c=m.cb;CB.engagedT=6;if(!c.timid)CB.fightT=2.5;if(!lockOk(CB.target))CB.target=m;
+ const dx=m.X-P.X,dy=m.Y-P.Y,hp=hitPoint(m,dx,dy);burst(hp,big?14:5,0xf3e7b0,big?5:3,big?.35:.22);dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),big?'hv':'');if(!big)sfx('hit',.45);}
 // 每幀：規則推進＋暫代紙片（12 張共用一組，第一次施放才建立）
 function v2SenbaStep(dt){if(!SEN)return;
  if(!CRANE){CRANE=[];const cv=document.createElement('canvas');cv.width=cv.height=32;const g=cv.getContext('2d'),r=g.createRadialGradient(16,16,0,16,16,16);r.addColorStop(0,'rgba(255,250,225,1)');r.addColorStop(.35,'rgba(255,236,170,.75)');r.addColorStop(1,'rgba(255,220,140,0)');g.fillStyle=r;g.fillRect(0,0,32,32);g.fillStyle='#fffbe8';g.beginPath();g.moveTo(16,8);g.lineTo(24,16);g.lineTo(16,24);g.lineTo(8,16);g.fill();
@@ -150,7 +156,7 @@ function v2SenbaStep(dt){if(!SEN)return;
  if(CB.dead)SEN.active=false;SW.lock=lockOk(CB.lock)?CB.lock:null;SV2.senbaStep(SEN,dt,SW);
  const C=SV2.V2.senba,T=SEN.t,hx=hero.position.x,hy=hero.position.y,hz=hero.position.z;
  for(let i=0;i<CRANE.length;i++){const q=CRANE[i],k=SEN.cranes[i];
-  if(!SEN.active||k&&k.done){q.visible=false;continue}q.visible=true;
+  if(!SEN.active||(!k&&T>=C.dur)||k&&k.done){q.visible=false;continue}q.visible=true;
   if(!k){const a=T*1.7+i*6.2832/C.cranes;q.position.set(hx+Math.sin(a)*1.15,hy+1.25+Math.sin(T*3+i)*.12,hz+Math.cos(a)*1.15);continue}
   const u=CL((T-k.t)/C.fly,0,1),m=k.m;q.position.set(L(k.sx,m.g.position.x,u),L(k.sy,m.g.position.y+(m.cb.h||.6),u)+Math.sin(u*3.1416)*.8,L(k.sz,m.g.position.z,u))}
  if(!SEN.active)SEN=null}
@@ -2236,7 +2242,10 @@ function sharedAdopt(m){
   if(!c.timid&&!(m.sp==='wolf'&&c.st==='recover'))takePack(m,m.net.target(m));c.hitDone=m.net.tested===m.net.attack;c.lstop=0
  }
 }
-window.__mobWorld={MOBS,toast,get P(){return P},CB,get SK(){return SK},get skillFX(){return skillFX},
+window.__mobWorld={MOBS,toast,
+ // 以建立野獸時的實際數值表分版，不依賴玩家模組的非同步載入順序或網址參數。
+ get statsV2(){return MOBCB.boar.armor!=null},senbaHit:v2SenbaFx,senbaBurst:v2SenbaBurst,
+ get P(){return P},CB,get SK(){return SK},get skillFX(){return skillFX},
  ang,CL,gridH,E,bodyR,hitPoint,burst,dmgNum,_hp,capMeasure,placeTel,sharedStrike,locoAnim,hideTel,
  freePack,mobDie,mobAnim,sfx,ringFx,pillar,crack,spear,cresc,adopt:sharedAdopt,stagger:mobStagger,reward:growKill,share:m=>growShare(m),
  taunt(x,y){for(const m of MOBS)if(m.net&&m.cb.st!=='dead'&&Math.hypot(m.X-x,m.Y-y)<SK.wall.r)m.cb.agg=true}}
