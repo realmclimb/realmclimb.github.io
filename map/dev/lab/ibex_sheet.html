@@ -18,7 +18,9 @@ body{margin:0;background:#1b1d22;color:#e8e2d0;font:15px "Noto Sans TC",sans-ser
 <script src="../../cc/meshopt_decoder.js"></script>
 <script>
 const Q = new URLSearchParams(location.search)
-const N = +Q.get('n') || 6, CW = +Q.get('cw') || 190, CH = +Q.get('ch') || 150, LW = 170, zoom = Q.get('zoom') === '1'
+const zoom = Q.get('zoom') === '1'
+// 放大蹄子時格子要夠寬，四隻蹄都要在畫面裡（著地的那隻常在最前或最後）
+const N = +Q.get('n') || 6, CW = +Q.get('cw') || (zoom ? 470 : 190), CH = +Q.get('ch') || 150, LW = 170
 const srcs = (Q.get('src') || '../../c/ibex.json,../../c/ibex_combat.json').split(',')
 document.getElementById('t').textContent = Q.get('title') || '岩羊動作接觸表（側面，紅線＝地面）'
 async function main() {
@@ -64,8 +66,8 @@ async function main() {
   // 側面正交鏡頭（模型面向 +Z，從 +X 看過去）
   const half = zoom ? 0.32 : 0.85
   const cam = new THREE.OrthographicCamera(-half * CW / CH, half * CW / CH, half * 2 - (zoom ? 0.08 : 0.18), -(zoom ? 0.08 : 0.18), 0.1, 20)
-  cam.position.set(4, 0, zoom ? 0.15 : 0.05)
-  cam.lookAt(0, 0, zoom ? 0.15 : 0.05)
+  cam.position.set(4, 0, 0.05)
+  cam.lookAt(0, 0, 0.05)
   const mixer = new THREE.AnimationMixer(root)
   const wrap = document.getElementById('w')
   const label = (x, y, html) => {
