@@ -24,6 +24,7 @@
 1. 工作機只有 8 GB 記憶體：同時開兩個無頭瀏覽器會被系統殺掉或互相撞掉（Target crashed）。所有開瀏覽器的指令一律包在 flock /tmp/rc_browser.lock 裡排隊執行。
 2. 程式庫是部分複製：不要跑會抓整段歷史內容的指令（跨歷史搜尋、看完整差異紀錄、整個分支抓取），曾經把磁碟塞滿。
 3. 合併分支時常見衝突只在版本章那一行：保留目前這邊，再重跑 stamp.py。
+   - 重跑 stamp.py 前，map/m、map/bgm、../assets 都要接上（稀疏工作樹沒有這三個資料夾）。少了 bgm，stamp 會把配樂版本表 rcMusicVersions 清成 {}，測試照樣全過（12-21 rel-017 因此缺配樂版本表兩次，Astra 驗收才抓到）。
 4. 戰鬥區塊的原始檔是 dev/combat/combat.js，改完要跑 inject.py；直接改 index.html 裡的戰鬥區塊會被覆蓋。
 5. 測試要用 three 的模組時，工作區要有 node_modules 連結，不然 import 失敗看起來像程式壞了。
 6. 提交前先看目前在哪個分支（git branch --show-current）。切去整合分支後忘了切回，提交就會落在錯的分支，推送原分支也不會報錯（12-21 隱藏任務設計誤提交到預覽整合分支）。
