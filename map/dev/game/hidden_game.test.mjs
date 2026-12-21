@@ -558,6 +558,53 @@ test('v6：總開關打開 → 別人的限定稱號照伺服器 hidden_titles�
   }
 })
 
+test('v9：總開關關閉 → 別人的限定外觀一律畫成沒戴、不查 hidden_cosmetics（稱號也不查）；銷毀後拿掉介面', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: 'file' })
+    const m = await E.mount()
+    const C = globalThis.__hiddenCosmetics
+    assert.equal(typeof C?.mask, 'function', '介面在（mp.js 用 window.__hiddenCosmetics）')
+    for (let k = 0; k < 20; k++) {
+      assert.equal(C.mask('X', '丙', 7), 0)
+      assert.equal(globalThis.__hiddenTitles.check('X', '丙', 'letter'), 'no')
+      mock.timers.tick(1000)
+      await flush()
+    }
+    assert.equal(C.live(), false, '多人廣播不帶角色編號')
+    assert.equal(count(E.calls, 'hidden_cosmetics') + count(E.calls, 'hidden_titles'), 0)
+    m.destroy()
+    assert.equal(globalThis.__hiddenCosmetics, undefined, '銷毀後拿掉')
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v9：總開關打開 → 別人的限定外觀照伺服器 hidden_cosmetics（300 毫秒內合併一次）；換角（實例失效）後一律畫成沒戴', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: true })
+    E.replies.hidden_cosmetics = ({ p_cids }) => ({ result: 'ok', cosmetics: p_cids.includes('X') ? { X: { name: '丙', cosmetics: ['mail_bag'] } } : {} })
+    const m = await E.mount()
+    const C = globalThis.__hiddenCosmetics
+    assert.equal(C.live(), true)
+    assert.equal(C.mask('X', '丙', 7), 0, '查詢中：先畫成沒戴')
+    assert.equal(C.mask('Y', '丁', 1), 0)
+    mock.timers.tick(300)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_cosmetics'), 1)
+    assert.deepEqual(E.calls[idx(E.calls, 'hidden_cosmetics')][1].p_cids.sort(), ['X', 'Y'])
+    assert.equal(C.mask('X', '丙', 7), 2, '只保留伺服器發過的郵差包')
+    assert.equal(C.mask('Y', '丁', 1), 0, '伺服器沒有紀錄：不畫')
+    E.ls.setItem('rc_cid', 'B')
+    assert.equal(C.mask('X', '丙', 7), 0, '實例失效')
+    assert.equal(C.live(), false)
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
 test('v6：〈千羽迴信〉天賦球說明照 12-21 製作人決定的數值', () => {
   assert.equal(ITEMS.orb_thousand_cranes.desc, CRANES_DESC)
   for (const t of ['12 隻紙鶴環繞 8 秒', '28×（1＋力量或智力較高者×1%）', '爆裂造成 80 傷害', '僵直條上漲 40%', '減傷 20%', '魔力 40', '冷卻 60 秒', '技能本體製作中']) assert.ok(CRANES_DESC.includes(t), t)

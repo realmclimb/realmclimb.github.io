@@ -86,3 +86,31 @@ set --
 for c in 1 2 3 4 5 6; do for who in 31 32; do set -- "$@" "$(as $who) select public.hidden_bind_char('race$c') ->> 'result'"; done; done
 race 'R5 兩個帳號同時登記同一批角色' "$@"
 $P -At -d $DB -c "select 'R5 綁定', count(*), count(distinct cid) from public.hidden_chars where cid like 'race%'"
+
+# ===== v9（12-21 製作人定案）：訪客佔位對策 =====
+# R6：同一個網路 8 個訪客同時擲（4 個擲渡船、4 個擲第八盞燈，全部擲中）→ 只有 1 個 win（同一網路同時最多 1 個訪客保留），
+#     其他 7 個 lose；被擋下的不寫擲骰紀錄、不算次數（跨任務靠網路鎖排隊，拿掉網路鎖就會有兩個任務各一個訪客拿到）
+$P -q -d $DB -c "update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}', done_at = null, guest_net = null where quest in ('ferry', 'eighth')"
+set --
+for i in 69 70 71 72; do set -- "$@" "$(as $i '{"is_anonymous": true}' '{"cf-connecting-ip": "198.51.100.66"}') select public.hidden_try('ferry', 'c$i', 'g$i') ->> 'result'"; done
+for i in 73 74 75 76; do set -- "$@" "$(as $i '{"is_anonymous": true}' '{"cf-connecting-ip": "198.51.100.66"}') select public.hidden_try('eighth', 'c$i', 'g$i') ->> 'result'"; done
+race 'R6 同一網路八個訪客同時擲兩個任務' "$@"
+$P -At -d $DB -c "select 'R6 保留、擲骰紀錄、次數', (select count(*) from public.hidden_slots where status = 'held' and guest_net is not null),
+  (select count(*) from public.hidden_rolls where uid between '$(U 69)' and '$(U 76)'), (select coalesce(sum(n), 0) from public.hidden_guest_rolls where ip_hash = md5(day::text || '|198.51.100.66'))"
+# R7：第八盞燈只剩最後一個空位（1～4 被 Google 帳號保留中），8 個訪客（各自不同網路）同時擲中 → 全部 lose、位置仍是空的；之後 Google 帳號擲中拿到
+$P -q -d $DB -c "update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}', done_at = null, guest_net = null where quest = 'eighth';
+  update public.hidden_slots set status = 'held', uid = (lpad(slot::text, 8, '0') || '-0000-0000-0000-000000000000')::uuid, res_id = gen_random_uuid(), cid = 'c' || slot, char_name = '保' || slot, held_until = clock_timestamp() + interval '1 hour' where quest = 'eighth' and slot <= 4"
+set --
+for i in 64 65 66 67 68 77 78 79; do set -- "$@" "$(as $i '{"is_anonymous": true}' "{\"cf-connecting-ip\": \"192.0.2.$i\"}") select public.hidden_try('eighth', 'c$i', 'g$i') ->> 'result'"; done
+race 'R7 最後一個空位八個訪客同時擲中' "$@"
+$P -At -d $DB -c "select 'R7 位置仍是空的', status from public.hidden_slots where quest = 'eighth' and slot = 5"
+$P -At -d $DB -c "set role authenticated" -c "$(as 5) select 'R7 Google 帳號擲中最後一個空位', public.hidden_try('eighth', 'c5', 'n5') ->> 'result'" | grep -v '^$'
+# R8：跨任務的網路鎖（固定順序，不靠運氣）：訪客 A 擲渡船中了、交易還沒結束（多停 1.5 秒），同一網路的訪客 B 這時擲第八盞燈
+#     → B 要等 A 結束、看到 A 的保留 → lose。拿掉網路鎖的話 B 看不到 A 還沒提交的保留，兩個人都拿到（各佔一個任務）
+$P -q -d $DB -c "update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}', done_at = null, guest_net = null where quest in ('ferry', 'eighth');
+  insert into auth.users values ('$(U 81)'), ('$(U 82)'); insert into public.hidden_chars values ('c81', '$(U 81)'), ('c82', '$(U 82)')"
+($P -At -d $DB -c "set role authenticated" -c "begin; $(as 81 '{"is_anonymous": true}' '{"cf-connecting-ip": "198.51.100.88"}') select 'A ' || (public.hidden_try('ferry', 'c81', 'g81') ->> 'result'); select pg_sleep(1.5); commit;" | grep -v '^$' > "$T/r8a") &
+sleep 0.5
+$P -At -d $DB -c "set role authenticated" -c "$(as 82 '{"is_anonymous": true}' '{"cf-connecting-ip": "198.51.100.88"}') select 'B ' || (public.hidden_try('eighth', 'c82', 'g82') ->> 'result')" | grep -v '^$' > "$T/r8b"
+wait
+echo "R8 擲中的訪客交易還沒結束時同一網路擲別的任務|$(cat "$T/r8a") $(cat "$T/r8b")"

@@ -12,6 +12,8 @@
 |背|褪色郵差包|敏捷 +3、耐力 +2、力量 +1|`mail_bag`|2|Hips|
 |腰|潮燈提燈|命中 +2、耐力 +2|`tide_lamp`|4|Hips|
 
+（0.17 v9）別人畫面上的限定外觀與稀有、唯一稱號要伺服器核對通過才畫（公開查詢 hidden_cosmetics／hidden_titles，見 [hidden/spec.md](../hidden/spec.md) 第 13 節）：查詢中、查不到、失敗、隱藏任務總開關關閉都畫成沒戴、不顯示；presence 的原始值記在遠端玩家的 `cosIn`、`ttIn`。本機與預覽站帶 `?cosmetic=demo`／`?title=demo` 的檢視端照廣播顯示。
+
 數值集中在 [cosmetics.mjs](../../game/cosmetics.mjs) 的 pieces，每件改一行。同一能力逐件相加，全穿為力量 +3、耐力 +6、敏捷 +3、命中 +2。0.16 暫停限量發放，`window.__cosmetics.grant` 與 `window.__titles.grant` 一律回傳 false。`has(id)` 仍查目前角色正式持有紀錄。背包未接正式核發程序時預設拒絕外觀發放。限量功能重開前須接伺服器確認的角色與獎勵，不能單靠前端開關或存檔裁定名額。
 
 本機與 `*.realmclimb.pages.dev` 預覽子網域可啟用示範。正式主站與自訂網域不接受 `?dev` 放行。

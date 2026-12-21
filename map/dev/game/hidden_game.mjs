@@ -3,7 +3,7 @@
 // 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
-import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, createLifeGuard, syncOnce, createTitleVerifier } from './hidden_server.mjs'
+import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, createLifeGuard, syncOnce, createTitleVerifier, createCosmeticVerifier } from './hidden_server.mjs'
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
@@ -707,6 +707,9 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
   // v6：別的玩家畫面上的限定稱號以伺服器紀錄為準（#316 的稱號顯示「有就用」：window.__hiddenTitles?.check(角色, 名字, 稱號)）
   const titleCheck = createTitleVerifier({ lookup: (cids) => roller.titles(cids), live: () => live && valid() })
   globalThis.__hiddenTitles = titleCheck
+  // v9：別的玩家畫面上的限定外觀（斗笠、提燈、郵差包）也以伺服器紀錄為準（mp.js：window.__hiddenCosmetics?.mask(角色, 名字, 外觀碼)）
+  const cosmeticCheck = createCosmeticVerifier({ lookup: (cids) => roller.cosmetics(cids), live: () => live && valid() })
+  globalThis.__hiddenCosmetics = cosmeticCheck
   // 預覽整合 P1-B：主線完成時也重新登記（主線條件剛完成，互動點要馬上出現）；另外每 5 秒比對場景指紋，補上沒收到事件的情況
   const unquest = watchQuest(ctx.quest, () => refresh())
   const sceneTimer = setInterval(() => {
@@ -787,6 +790,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
     destroy() {
       guard.destroy() // 一開始就讓這個實例失效（之後才回來的非同步回應一律停止）
       if (globalThis.__hiddenTitles === titleCheck) delete globalThis.__hiddenTitles
+      if (globalThis.__hiddenCosmetics === cosmeticCheck) delete globalThis.__hiddenCosmetics
       clearInterval(tick)
       clearInterval(flushTimer)
       clearInterval(clockTimer)

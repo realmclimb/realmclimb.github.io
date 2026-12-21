@@ -1,3 +1,5 @@
+import { pieces } from './cosmetics.mjs'
+
 // 12-21 隱藏任務的伺服器接口（v5，對應 dev/docs/hidden/hidden_quota.sql）：擲骰、佔位、投信、完成、發獎記號都在 Supabase 的函式裡，
 // 帳號由伺服器用 auth.uid() 認；前端只送任務、角色編號、角色名。
 // 示範模式（?hiddendemo，只在預覽站、本機、開發模式）：一律擲中、名額不寫進資料庫、完成者痕跡用示範名字。
@@ -35,6 +37,8 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
     bind,
     // v6 公開查詢：這些角色持有的限定稱號（給別的玩家畫面核對；訪客也能查）
     titles: (cids) => (demo ? Promise.resolve({ result: 'ok', titles: {} }) : rpc('hidden_titles', { p_cids: [...cids].slice(0, 50) })),
+    // v9 公開查詢：這些角色伺服器發過的限定外觀（給別的玩家畫面核對；訪客也能查）
+    cosmetics: (cids) => (demo ? Promise.resolve({ result: 'ok', cosmetics: {} }) : rpc('hidden_cosmetics', { p_cids: [...cids].slice(0, 50) })),
     // 伺服器時鐘：回傳「伺服器時間 − 本機時間」毫秒；取不到回 null（之後再試）
     async offset() {
       if (demo) return 0
@@ -300,48 +304,141 @@ export async function syncOnce({ roller, H, cid, guard, onAccess = () => {} }) {
 //   一般稱號一律 'yes'；總開關關閉（live() 為假）時限定稱號一律 'no'，不查伺服器。
 //   同房玩家多時合併查詢：batchMs 內要查的角色合成一次（每次最多 50 個）；結果快取（有：10 分鐘、沒有：2 分鐘、查詢失敗：30 秒）。
 //   伺服器回的角色名要跟對方廣播的名字相同才算（避免拿別人的角色編號掛稱號）。查詢完成時呼叫 onChange 的回呼，畫面重畫。
+// v9（12-21 0.17，claude-verify）：稱號與外觀共用 createPublicCheck——
+//   節流：同一時間只有一個查詢在路上、兩次查詢至少隔 gap（2 秒），一次最多 50 個角色，多的下一輪再查；查詢中的角色不重複排隊，
+//         排隊上限 200 個（同房上百人或有人一直換角色編號也不會連續打伺服器）；快取最多 cap（2000）個角色，超過先丟過期的、再丟最舊的。
+//   過期後先沿用上次「查到的」結果、背景重查（有稱號的人不會每 10 分鐘閃一下）；上次查詢失敗的不沿用（重查期間 'pending'）。
+//   角色編號格式跟伺服器一樣（英數、底線、減號，1～32 字），格式不對直接 'no'、不查。名字比對前 16 字（多人名牌只送 16 字）。
 export const LIMITED_TITLES = new Set(['ferry', 'eighth', 'letter'])
-export function createTitleVerifier({ lookup, live = () => true, now = () => Date.now(), timer = (f, ms) => setTimeout(f, ms), batchMs = 300, ttlYes = 600000, ttlNo = 120000, ttlErr = 30000, max = 50 } = {}) {
-  const cache = new Map() // cid → { until, name, titles }
+const CID_RE = /^[A-Za-z0-9_-]{1,32}$/
+const sameName = (a, b) => typeof a === 'string' && typeof b === 'string' && a.slice(0, 16) === b.slice(0, 16)
+export function createPublicCheck({ lookup, field, allowed = () => true, live = () => true, now = () => Date.now(), timer = (f, ms) => setTimeout(f, ms), batchMs = 300, gap = 2000, ttlYes = 600000, ttlNo = 120000, ttlErr = 30000, max = 50, cap = 2000 } = {}) {
+  const cache = new Map() // cid → { until, ok, name, list }
   const queue = new Set()
+  const inflight = new Set()
   const subs = new Set()
   let pending = null
-  const fresh = (e) => e && e.until > now()
+  let running = false
+  let last = -Infinity
+  const on = () => {
+    try {
+      return !!live()
+    } catch (e) {
+      return false
+    }
+  }
+  function schedule() {
+    if (pending || running || !queue.size) return
+    pending = timer(flush, Math.max(batchMs, last + gap - now()))
+  }
+  function prune() {
+    if (cache.size <= cap) return
+    const t = now()
+    for (const [k, e] of cache) if (e.until <= t) cache.delete(k)
+    for (const k of cache.keys()) {
+      if (cache.size <= cap * 0.75) break
+      cache.delete(k)
+    }
+  }
   async function flush() {
     pending = null
-    const all = [...queue]
-    queue.clear()
-    for (let i = 0; i < all.length; i += max) {
-      const part = all.slice(i, i + max)
-      let r = null
-      try {
-        r = await lookup(part)
-      } catch (e) {}
-      const t = now()
-      for (const cid of part) {
-        const got = r?.result === 'ok' ? r.titles?.[cid] : undefined
-        if (r?.result !== 'ok') cache.set(cid, { until: t + ttlErr, name: null, titles: [] })
-        else if (got) cache.set(cid, { until: t + ttlYes, name: got.name ?? null, titles: Array.isArray(got.titles) ? got.titles : [] })
-        else cache.set(cid, { until: t + ttlNo, name: null, titles: [] })
-      }
+    // 總開關關閉、實例失效：排隊的全部丟掉，不送
+    if (!on()) return queue.clear()
+    const part = [...queue].slice(0, max)
+    if (!part.length) return
+    running = true
+    for (const c of part) {
+      queue.delete(c)
+      inflight.add(c)
     }
-    for (const f of subs) f()
+    last = now()
+    let r = null
+    try {
+      r = await lookup(part)
+    } catch (e) {}
+    const t = now()
+    const box = r?.result === 'ok' && r[field] && typeof r[field] === 'object' ? r[field] : null
+    for (const cid of part) {
+      inflight.delete(cid)
+      cache.delete(cid) // 重新放到最後（最舊的先丟）
+      const got = box ? box[cid] : undefined
+      if (!box) cache.set(cid, { until: t + ttlErr, ok: false, name: null, list: [] })
+      else if (got && typeof got === 'object') cache.set(cid, { until: t + ttlYes, ok: true, name: typeof got.name === 'string' ? got.name : null, list: Array.isArray(got[field]) ? got[field].filter(allowed) : [] })
+      else cache.set(cid, { until: t + ttlNo, ok: true, name: null, list: [] })
+    }
+    prune()
+    running = false
+    for (const f of subs) {
+      try {
+        f()
+      } catch (e) {}
+    }
+    schedule()
   }
-  function check(cid, name, id) {
-    if (!LIMITED_TITLES.has(id)) return 'yes'
-    if (!live() || !cid || typeof cid !== 'string') return 'no'
+  // 回 false＝不能顯示（關閉、編號不對、伺服器沒有、查詢失敗）；undefined＝查詢中；{ name, list }＝伺服器紀錄
+  function get(cid) {
+    if (!on() || typeof cid !== 'string' || !CID_RE.test(cid)) return false
     const e = cache.get(cid)
-    if (fresh(e)) return e.titles.includes(id) && e.name === name ? 'yes' : 'no'
-    queue.add(cid)
-    if (!pending) pending = timer(flush, batchMs)
-    return 'pending'
+    if (e && e.until > now()) return e.ok ? e : false
+    if (!inflight.has(cid) && queue.size < max * 4) {
+      queue.add(cid)
+      schedule()
+    }
+    return e?.ok ? e : undefined
   }
   return {
-    isLimited: (id) => LIMITED_TITLES.has(id),
-    check,
+    get,
+    live: on,
     onChange(f) {
       subs.add(f)
       return () => subs.delete(f)
     },
+  }
+}
+export function createTitleVerifier(opts = {}) {
+  const P = createPublicCheck({ ...opts, field: 'titles', allowed: (id) => LIMITED_TITLES.has(id) })
+  function check(cid, name, id) {
+    if (!LIMITED_TITLES.has(id)) return 'yes'
+    const e = P.get(cid)
+    if (e === undefined) return 'pending'
+    return e && e.list.includes(id) && sameName(e.name, name) ? 'yes' : 'no'
+  }
+  return {
+    isLimited: (id) => LIMITED_TITLES.has(id),
+    check,
+    // 總開關打開、實例有效（多人廣播才需要帶角色編號）
+    live: P.live,
+    onChange: P.onChange,
+  }
+}
+
+// v9：別的玩家畫面上的限定外觀（舊渡工斗笠、潮燈提燈、褪色郵差包）比照限定稱號，以伺服器的發獎紀錄為準（公開查詢 hidden_cosmetics）。
+//   presence 的外觀碼（cosmetics.mjs 的位元：斗笠 1、郵差包 2、提燈 4）裡的限定外觀，要伺服器紀錄這個角色有、而且名字相同才保留；
+//   查詢中、查不到、查詢失敗、總開關關閉一律當作沒戴（mask 把那個位元拿掉）。
+export const LIMITED_COSMETICS = Object.freeze(Object.fromEntries(pieces.map((p) => [p.id, p.bit])))
+export const LIMITED_COSMETIC_MASK = pieces.reduce((m, p) => m | p.bit, 0)
+export function createCosmeticVerifier(opts = {}) {
+  const P = createPublicCheck({ ...opts, field: 'cosmetics', allowed: (id) => Object.hasOwn(LIMITED_COSMETICS, id) })
+  function check(cid, name, id) {
+    if (!Object.hasOwn(LIMITED_COSMETICS, id)) return 'yes'
+    const e = P.get(cid)
+    if (e === undefined) return 'pending'
+    return e && e.list.includes(id) && sameName(e.name, name) ? 'yes' : 'no'
+  }
+  // 對方廣播的外觀碼 → 可以畫的外觀碼（沒通過核對的限定外觀拿掉）
+  function mask(cid, name, code) {
+    const c = Number.isInteger(code) && code >= 0 && code <= 7 ? code : 0
+    if (!(c & LIMITED_COSMETIC_MASK)) return c
+    const e = P.get(cid)
+    let ok = 0
+    if (e && sameName(e.name, name)) for (const id of e.list) ok |= LIMITED_COSMETICS[id]
+    return c & (~LIMITED_COSMETIC_MASK | ok)
+  }
+  return {
+    isLimited: (id) => Object.hasOwn(LIMITED_COSMETICS, id),
+    check,
+    mask,
+    live: P.live,
+    onChange: P.onChange,
   }
 }

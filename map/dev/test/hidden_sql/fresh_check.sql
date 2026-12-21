@@ -1,5 +1,17 @@
 -- v6／v7 全新安裝後的行為檢查（run.sh 呼叫；預期結果 expected.txt，說明見 map/dev/docs/hidden/spec.md 第 8、11 節）
 \set ON_ERROR_STOP 1
+-- v9：擲骰結果用 setseed 固定（t.win＝三個任務都中、t.lose＝三個任務都沒中）。v9 起訪客「有沒有擲中」會影響同一網路後面的訪客
+--   （同一網路同時最多 1 個訪客保留），原本不固定結果的訪客擲骰（27、29、30、35）一律先固定成沒中，次數的檢查才不會跟著機率變。
+do $$
+declare c double precision; r double precision; w boolean := false; l boolean := false;
+begin
+  for i in 1..5000 loop
+    c := i / 5001.0; perform setseed(c); r := random();
+    if not w and r < 0.05 then perform set_config('t.win', c::text, false); w := true; end if;
+    if not l and r >= 0.2 then perform set_config('t.lose', c::text, false); l := true; end if;
+    exit when w and l;
+  end loop;
+end $$;
 set role authenticated;
 set test.uid = '11111111-1111-1111-1111-111111111111';
 select '1 u1 綁 cidB', public.hidden_bind_char('cidB')::text;
@@ -36,6 +48,9 @@ insert into public.hidden_rewards (quest, slot, uid, res_id, cid) values ('eight
 set role anon;
 select '13 訪客（anon）查限定稱號', public.hidden_titles(array['cidB', 'cidFake', 'nope'])::text;
 select '14 anon 查空清單', public.hidden_titles(null)::text;
+-- v9：限定外觀的公開查詢跟稱號同一個條件（cidFake 的發獎紀錄帳號跟綁定帳號不同、cidB 第八盞燈只是保留中 → 都不算）
+select '14b 訪客（anon）查限定外觀', public.hidden_cosmetics(array['cidB', 'cidFake', 'nope'])::text;
+select '14c anon 查空清單（外觀）', public.hidden_cosmetics(null)::text, public.hidden_cosmetics('{}')::text;
 \set ON_ERROR_STOP 0
 select '15 anon 不能綁角色', public.hidden_bind_char('x1');
 \set ON_ERROR_STOP 1
@@ -93,16 +108,21 @@ select '26 訪客 g5 保留過期才交件', public.hidden_finish('ferry', 'ffff
 -- 訪客同一個網路每天每個任務最多 3 次（Google 帳號不受限；拿不到位址不限制）
 set request.headers = '{"x-forwarded-for": "203.0.113.7, 10.0.0.1"}';
 set test.uid = '66666666-6666-6666-6666-666666666666';
+do $$ begin perform setseed(current_setting('t.lose')::float8); end $$;
 select '27a g6', public.hidden_bind_char('gch6') ->> 'result', public.hidden_try('eighth', 'gch6', '客六') ->> 'result' in ('win', 'lose');
 select '27b g6 同一天再叫（不算次數）', public.hidden_try('eighth', 'gch6', '客六') ->> 'again' is not null or public.hidden_try('eighth', 'gch6', '客六') ->> 'result' = 'held';
 set test.uid = '77777777-7777-7777-7777-777777777777';
+do $$ begin perform setseed(current_setting('t.lose')::float8); end $$;
 select '27c g7', public.hidden_bind_char('gch7') ->> 'result', public.hidden_try('eighth', 'gch7', '客七') ->> 'result' in ('win', 'lose');
 set test.uid = '88888888-8888-8888-8888-888888888888';
+do $$ begin perform setseed(current_setting('t.lose')::float8); end $$;
 select '27d g8', public.hidden_bind_char('gch8') ->> 'result', public.hidden_try('eighth', 'gch8', '客八') ->> 'result' in ('win', 'lose');
 set test.uid = '99999999-9999-9999-9999-999999999999';
 select '28 同一網路第 4 個訪客', public.hidden_bind_char('gch9') ->> 'result', public.hidden_try('eighth', 'gch9', '客九') ->> 'result';
+do $$ begin perform setseed(current_setting('t.lose')::float8); end $$;
 select '29 同一網路、別的任務照常', public.hidden_try('ferry', 'gch9', '客九') ->> 'result' in ('win', 'lose');
 set request.headers = '{"cf-connecting-ip": "198.51.100.9"}';
+do $$ begin perform setseed(current_setting('t.lose')::float8); end $$;
 select '30 換一個網路', public.hidden_try('eighth', 'gch9', '客九') ->> 'result' in ('win', 'lose');
 set test.jwt = '';
 set request.headers = '{"x-forwarded-for": "203.0.113.7"}';
@@ -119,12 +139,15 @@ set role authenticated;
 set test.jwt = '{"is_anonymous": true}';
 set request.headers = '{"cf-connecting-ip": "2001:db8:1:2::a"}';
 set test.uid = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+do $$ begin perform setseed(current_setting('t.lose')::float8); end $$;
 select '35a 6b', public.hidden_bind_char('gcb') ->> 'result', public.hidden_try('ferry', 'gcb', '六B') ->> 'result' in ('win', 'lose');
 set request.headers = '{"cf-connecting-ip": "2001:db8:1:2::b"}';
 set test.uid = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+do $$ begin perform setseed(current_setting('t.lose')::float8); end $$;
 select '35b 6c', public.hidden_bind_char('gcc') ->> 'result', public.hidden_try('ferry', 'gcc', '六C') ->> 'result' in ('win', 'lose');
 set request.headers = '{"cf-connecting-ip": "2001:db8:1:2:aaaa::1"}';
 set test.uid = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+do $$ begin perform setseed(current_setting('t.lose')::float8); end $$;
 select '35c 6d', public.hidden_bind_char('gcd') ->> 'result', public.hidden_try('ferry', 'gcd', '六D') ->> 'result' in ('win', 'lose');
 set request.headers = '{"cf-connecting-ip": "2001:db8:1:2:ffff::9", "x-forwarded-for": "10.9.9.9"}';
 set test.uid = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
@@ -232,3 +255,104 @@ select '56 次數記在哪個位址',
   (select n from public.hidden_guest_rolls where quest = 'ferry' and ip_hash = md5((select d from v8_day) || '|::ffff:192.0.2.1')),
   (select n from public.hidden_guest_rolls where quest = 'ferry' and ip_hash = md5((select d from v8_day) || '|::ffff:192.0.2.2')),
   (select count(*) from public.hidden_guest_rolls where quest = 'ferry' and ip_hash = md5((select d from v8_day) || '|::/64'));
+
+-- ===== v9（12-21 製作人定案）：訪客佔位對策 =====
+--   一、每個任務的最後一個空位只給已綁 Google 的帳號：訪客擲中最後一個空位＝沒中（回應跟一般沒中相同、照樣寫擲骰紀錄、算次數）
+--   二、同一個網路同一時間最多 1 個訪客保留名額：已有一個（任何任務、沒過期、保留的人還沒綁 Google）→ 其他訪客 lose（不寫擲骰紀錄、不算次數）
+--   擲骰一律用 setseed 固定成「中」（t.win），看到 lose 就是被規則擋下。「已綁 Google」只看 auth.identities。
+reset role;
+insert into auth.users select ('d9000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid from generate_series(1, 12) i;
+insert into auth.identities select ('d9000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid, 'google' from generate_series(1, 5) i;
+insert into public.hidden_chars select 'v9c' || i, ('d9000000-0000-0000-0000-0000000000' || lpad(i::text, 2, '0'))::uuid from generate_series(1, 12) i;
+update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}', done_at = null, guest_net = null
+  where quest in ('ferry', 'eighth', 'letter');
+-- 渡船：第 1～4 個位置被 Google 帳號 01～04 保留中，只剩第 5 個空位
+update public.hidden_slots set status = 'held', uid = ('d9000000-0000-0000-0000-0000000000' || lpad(slot::text, 2, '0'))::uuid, res_id = gen_random_uuid(), cid = 'v9c' || slot,
+  char_name = '谷' || slot, held_until = clock_timestamp() + interval '1 hour' where quest = 'ferry' and slot <= 4;
+create temp view v9_day as select ((clock_timestamp() at time zone 'Asia/Taipei') - interval '5 hours')::date::text as d;
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set request.headers = '{"cf-connecting-ip": "192.0.2.60"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000006';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '57 訪客擲中渡船最後一個空位 → 當作沒中（回應跟一般沒中相同）', public.hidden_try('ferry', 'v9c6', '訪六')::text;
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '58 同一天再擲 → 今天已經擲過（沒中）', public.hidden_try('ferry', 'v9c6', '訪六') ->> 'result', public.hidden_try('ferry', 'v9c6', '訪六') ->> 'again';
+reset role;
+select '59 照一般沒中記紀錄、算次數，位置仍是空的', (select string_agg(result, ',') from public.hidden_rolls where uid = 'd9000000-0000-0000-0000-000000000006'),
+  (select n from public.hidden_guest_rolls where quest = 'ferry' and ip_hash = md5((select d from v9_day) || '|192.0.2.60')),
+  (select status from public.hidden_slots where quest = 'ferry' and slot = 5);
+set role authenticated;
+set test.jwt = '';
+set request.headers = '{"cf-connecting-ip": "192.0.2.60"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000005';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '60 Google 帳號擲中最後一個空位 → win', public.hidden_try('ferry', 'v9c5', '谷五') ->> 'result';
+reset role;
+-- 郵筒只有 1 個位置：訪客擲中也是沒中（投信條件直接放一筆 24 小時前的）
+insert into public.hidden_letters (uid, cid, posted_at) values ('d9000000-0000-0000-0000-000000000007', 'v9c7', clock_timestamp() - interval '24 hours');
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set request.headers = '{"cf-connecting-ip": "192.0.2.70"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000007';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '61 郵筒（全服唯一）訪客擲中 → 沒中', public.hidden_try('letter', 'v9c7', '訪七') ->> 'result';
+-- 第八盞燈五個空位都在：訪客照常可以擲中
+set request.headers = '{"cf-connecting-ip": "203.0.113.80"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000008';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '62 還有兩個以上空位 → 訪客照常擲中', public.hidden_try('eighth', 'v9c8', '訪八') ->> 'result';
+reset role;
+select '61b 郵筒位置仍是空的', (select status from public.hidden_slots where quest = 'letter');
+select '63 訪客保留記網路雜湊（不是原始位址，前端讀不到）', (select guest_net = md5('net|203.0.113.80') from public.hidden_slots where uid = 'd9000000-0000-0000-0000-000000000008'),
+  has_column_privilege('authenticated', 'public.hidden_slots', 'guest_net', 'select'), has_column_privilege('anon', 'public.hidden_slots', 'guest_net', 'select');
+-- 渡船再空出兩個位置（01、02 的保留放回），後面的「沒中」只會是網路規則擋下的
+update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}' where quest = 'ferry' and slot in (1, 2);
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set request.headers = '{"cf-connecting-ip": "203.0.113.80"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000009';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '64 同一網路已有訪客保留中 → 別的任務也沒中（回應跟一般沒中相同）', public.hidden_try('ferry', 'v9c9', '訪九')::text;
+set test.uid = 'd9000000-0000-0000-0000-000000000010';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '65 同一網路、同一任務 → 沒中', public.hidden_try('eighth', 'v9c10', '訪十') ->> 'result';
+reset role;
+select '66 網路規則擋下的不寫擲骰紀錄、不算次數', (select count(*) from public.hidden_rolls where uid in ('d9000000-0000-0000-0000-000000000009', 'd9000000-0000-0000-0000-000000000010')),
+  (select string_agg(quest || ':' || n, ',' order by quest) from public.hidden_guest_rolls where ip_hash = md5((select d from v9_day) || '|203.0.113.80'));
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set request.headers = '{"cf-connecting-ip": "198.51.100.81"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000010';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '67 換一個網路（剛才被擋的訪客當天還能擲）→ 擲中', public.hidden_try('eighth', 'v9c10', '訪十') ->> 'result';
+set request.headers = '{"cf-connecting-ip": "2001:db8:9:9::1"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000011';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '68a IPv6 訪客擲中', public.hidden_try('ferry', 'v9c11', '訪十一') ->> 'result';
+set request.headers = '{"cf-connecting-ip": "2001:db8:9:9:abcd::2"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000012';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '68b 同一個 /64 的另一個訪客 → 沒中', public.hidden_try('eighth', 'v9c12', '訪十二') ->> 'result';
+set test.jwt = '';
+set request.headers = '{"cf-connecting-ip": "203.0.113.80"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000004';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '69 Google 帳號不受網路規則（同一網路有訪客保留中）', public.hidden_try('eighth', 'v9c4', '谷四') ->> 'result';
+reset role;
+-- 保留的訪客綁了 Google（身分表有 Google）→ 不再算「訪客保留」；保留過期也不算（71 先跑：渡船過期的保留還沒被放回，確認是「過期不算」而不是「已放回」）
+insert into auth.identities values ('d9000000-0000-0000-0000-000000000008', 'google');
+update public.hidden_slots set held_until = clock_timestamp() - interval '1 minute' where uid = 'd9000000-0000-0000-0000-000000000011';
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set request.headers = '{"cf-connecting-ip": "2001:db8:9:9::7"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000012';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '71 同一網路的訪客保留已過期 → 照常擲中', public.hidden_try('eighth', 'v9c12', '訪十二') ->> 'result';
+set request.headers = '{"cf-connecting-ip": "203.0.113.80"}';
+set test.uid = 'd9000000-0000-0000-0000-000000000009';
+do $$ begin perform setseed(current_setting('t.win')::float8); end $$;
+select '70 同一網路保留的訪客已綁 Google → 照常擲中', public.hidden_try('ferry', 'v9c9', '訪九') ->> 'result';
+reset role;
+select '72 目前的訪客保留（每個網路最多一個）', (select string_agg(guest_net, ',' order by guest_net) is not null and count(*) = count(distinct guest_net) from public.hidden_slots where status = 'held' and guest_net is not null
+  and held_until > clock_timestamp() and not exists (select 1 from auth.identities i where i.user_id = uid and i.provider = 'google'));

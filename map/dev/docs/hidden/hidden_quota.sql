@@ -1,6 +1,8 @@
 -- ============================================================================
--- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v7：v3 依 Astra 用 PostgreSQL 19 實測的複審修正，v4 補進度只能一步一步前進，v5 進度／領獎記號綁領獎角色、同帳號別的角色不能接手、重連回傳權威持有清單，v6 伺服器自己維護帳號↔角色綁定、公開查詢限定稱號，v7 訪客也能擲骰、保留、做任務（完成時要已綁 Google 才發獎；訪客同一網路每天嘗試次數有上限），v8 審查修正（名額都保留中回 busy 不是 full、存檔裡的角色先登記給本人、佔位沒成功就回滾、是否綁 Google 只看身分表）；
--- claude-hidden-open 分支；可以從 v5、v6、v7 直接升級（貼上整份重跑）；尚未套用到伺服器）
+-- 登界 REALMCLIMB：隱藏任務名額、每日擲骰、發獎紀錄、郵筒投信（12-21 v7：v3 依 Astra 用 PostgreSQL 19 實測的複審修正，v4 補進度只能一步一步前進，v5 進度／領獎記號綁領獎角色、同帳號別的角色不能接手、重連回傳權威持有清單，v6 伺服器自己維護帳號↔角色綁定、公開查詢限定稱號，v7 訪客也能擲骰、保留、做任務（完成時要已綁 Google 才發獎；訪客同一網路每天嘗試次數有上限），v8 審查修正（名額都保留中回 busy 不是 full、存檔裡的角色先登記給本人、佔位沒成功就回滾、是否綁 Google 只看身分表），
+-- v9 公開查詢限定外觀 hidden_cosmetics（別人畫面上的斗笠、提燈、郵差包以伺服器紀錄為準）、訪客佔位對策（每個任務最後一個空位只給已綁 Google 的帳號、
+-- 同一個網路同一時間最多 1 個訪客保留名額）；
+-- claude-verify 分支；可以從 v5、v6、v7、v8 直接升級（貼上整份重跑）；尚未套用到伺服器）
 --
 -- 【給製作人：怎麼執行】（晚上在電腦前，一次就好）
 --   1. Supabase 後台 → SQL Editor → New query → 把這整份檔案貼上 → 按右下「Run」。
@@ -9,13 +11,15 @@
 --        select quest, count(*) from public.hidden_slots group by quest order by quest;
 --          → eighth 5、ferry 5、letter 1（事先建好的名額位置）。
 --        select proname, prosecdef from pg_proc where pronamespace = 'public'::regnamespace and proname like 'hidden_%' order by 1;
---          → 十四列：hidden_account、hidden_bind_char、hidden_char_ok、hidden_clock、hidden_finish、hidden_letter_post、hidden_player、hidden_progress、
---            hidden_reward_ack、hidden_status、hidden_titles、hidden_try 十二個 prosecdef = true（security definer）；hidden_u32_mul、hidden_weather_kind 兩個 false。
+--          → 十五列：hidden_account、hidden_bind_char、hidden_char_ok、hidden_clock、hidden_cosmetics、hidden_finish、hidden_letter_post、hidden_player、hidden_progress、
+--            hidden_reward_ack、hidden_status、hidden_titles、hidden_try 十三個 prosecdef = true（security definer）；hidden_u32_mul、hidden_weather_kind 兩個 false。
 --        select tablename, rowsecurity from pg_tables where schemaname = 'public' and tablename like 'hidden_%';
 --          → 六張表，rowsecurity 都是 true。
 --        （v7 確認訪客次數限制拿得到連線位址：用訪客身分在遊戲裡擲一次骰之後，執行）
 --          select day, quest, n from public.hidden_guest_rolls order by day desc limit 5;
 --          → 有列＝拿得到位址、限制有效；擲過骰卻沒有列＝伺服器拿不到位址（限制不生效，但不會擋人），回報給 Claude。
+--        （v9）select count(*) from information_schema.columns where table_schema = 'public' and table_name = 'hidden_slots' and column_name = 'guest_net';
+--          → 1（訪客保留的網路雜湊欄位）；select public.hidden_cosmetics(array['x']); → {"result": "ok", "cosmetics": {}}
 --        select policyname, tablename, cmd from pg_policies where schemaname = 'public' and tablename like 'hidden_%';
 --          → 只有 hidden_slots_trace（SELECT）一條；其他五張表前端完全讀不到、寫不到。
 --        （v5 升級到 v6 時另跑：）同一個角色在舊資料裡出現在兩個帳號的清單（正常應該 0 列；有的話照最早出現的帳號綁定）：
@@ -32,19 +36,21 @@
 -- 【六張表】
 --   hidden_slots   名額：事先建好 5／5／1 個位置。擲中與佔位在同一筆交易完成；每次保留產生獨立的保留編號 res_id，
 --                  記帳號、角色編號、角色名（只給痕跡顯示）、狀態（free 空位／held 保留中／done 已完成）、保留期限（48 小時）、進度。
+--                  （v9）guest_net：訪客擲中時記下連線網路的雜湊（不含日期、不存原始位址；同一網路同時最多 1 個訪客保留用），完成或放回時清掉。
 --   hidden_rolls   每日擲骰：帳號＋任務＋遊戲日（台灣時間 05:00 換日）唯一，存實際結果；同一天再叫回原結果（換角色、換路線都一樣）。
 --   hidden_rewards 發獎：每個名額只能一筆，綁當次保留編號；稱號、外觀、天賦球各一個「已發」記號，重連補發不重複。
 --   hidden_letters 郵筒投信：帳號＋投信角色＋投信時間（行為條件由伺服器保存；回訪擲骰的角色必須是投信的同一個角色）。
 --   hidden_chars   （v6）帳號↔角色綁定：角色編號第一次登記時綁定到當時的帳號，之後不能再綁到別的帳號；伺服器自己維護，前端讀不到也寫不到。
 --   hidden_guest_rolls （v7）訪客擲骰次數：遊戲日＋連線位址的雜湊（不存原始位址）＋任務 → 次數；同一網路每個任務每天最多 3 次（Google 帳號不受限），只留最近兩天。
 --
--- 【十四個函式】（十二個 security definer、固定 search_path、資料表一律寫 public.；先對 public、anon、authenticated 撤銷執行權，
+-- 【十五個函式】（十三個 security definer、固定 search_path、資料表一律寫 public.；先對 public、anon、authenticated 撤銷執行權，
 --   再逐一授權給 authenticated 八個：hidden_clock、hidden_letter_post、hidden_try、hidden_progress、hidden_finish、hidden_reward_ack、hidden_status、hidden_bind_char；
---   hidden_titles 另外給 anon 與 authenticated（公開查詢，只回最少資料））
+--   hidden_titles、hidden_cosmetics 另外給 anon 與 authenticated（公開查詢，只回最少資料））
 --   hidden_bind_char   （v6）登記角色：第一次登記時綁定到目前帳號（auth.uid()，訪客也可以）；回 ok／taken／limit（每帳號 20 個）／need_login／bad
 --                      v8：還沒登記的角色編號出現在別的帳號的雲端存檔（public.players）、卻不在自己的存檔 → taken（why: save）；安裝時先把存檔裡的角色登記給存檔的帳號
 --   hidden_char_ok     （v6）內部用：(帳號, 角色) 是否已綁定；擲骰、投信、進度、完成、領獎記號都要求已綁定，沒綁回 not_bound
 --   hidden_titles      （v6）公開查詢：給一組角色編號（最多 50），回這些角色持有的限定稱號 id 與完成時登記的角色名
+--   hidden_cosmetics   （v9）公開查詢：同上，回這些角色伺服器發過的限定外觀 id（渡船 ferry_hat、第八盞燈 tide_lamp、郵筒 mail_bag）與角色名
 --   hidden_account     內部用：已登入而且綁了 Google（auth.identities 有 provider = 'google'）才回帳號（v7 起只用在「完成、發獎記號」、訪客次數；v8 不看權杖的 is_anonymous）
 --   hidden_player      （v7）內部用：任何已登入的帳號（含訪客、匿名登入）；擲骰、投信、進度、重連都用這個
 --   hidden_clock       伺服器時間、台灣時間的小時、遊戲日、是否夜晚、這一刻的天氣
@@ -54,6 +60,10 @@
 --                      busy（v8：沒有空位但還有人保留中、還沒做完；不寫擲骰紀錄、不算訪客次數）／
 --                      need_google（v7 起只有完全沒登入）／guest_limit（v7：訪客同一網路今天這個任務試過 3 次）／
 --                      not_ready（郵筒時間未到或角色不同）／other_char（v5：同帳號的名額屬於另一個角色）／bad
+--                      v9 訪客佔位對策（「訪客」＝auth.identities 沒有 Google 身分，跟 hidden_account 同一個判斷）：
+--                        一、擲中時這個任務只剩最後一個空位 → 當作沒中（照一般沒中寫擲骰紀錄、回應完全相同，不說原因）；
+--                        二、同一個網路（跟訪客次數同一套位址規則）已經有一個訪客保留中（任何任務、還沒過期、保留的帳號還沒綁 Google）
+--                            → 其他訪客擲骰一律回 lose（不寫擲骰紀錄、不算訪客次數）；跨任務用網路鎖排隊（任務鎖之後才拿，不會互卡）
 --   hidden_progress    保留中的進度（核對保留編號、v5 起也核對角色 p_cid）；步驟只收「原步重送」或「前進一步」、範圍 0～最終步驟，
 --                      其他回 bad_step（附伺服器記的步驟，前端從那一步依序重送）或 bad
 --   hidden_finish      完成：核對當次保留編號、角色、最終步驟、保留未過期，才把位置改成完成並建發獎紀錄；
@@ -100,6 +110,8 @@ create table if not exists public.hidden_slots (
   primary key (quest, slot)
 );
 alter table public.hidden_slots add column if not exists res_id uuid;
+-- v9：訪客保留的網路雜湊（同一網路同時最多 1 個訪客保留）；前端讀不到（下面只開放 quest、slot、char_name、status 四欄）
+alter table public.hidden_slots add column if not exists guest_net text;
 create unique index if not exists hidden_slots_one_per_account on public.hidden_slots (quest, uid) where uid is not null;
 
 insert into public.hidden_slots (quest, slot)
@@ -396,6 +408,30 @@ as $$
         group by r.cid
       ) t), '{}'::jsonb));
 $$;
+-- v9（12-21 0.17）：公開查詢「這些角色伺服器發過哪些限定外觀」（別的玩家畫面上的斗笠、提燈、郵差包核對用；訪客也能查）
+--   跟 hidden_titles 同一個條件：名額已完成＋發獎紀錄（保留編號、帳號都相同）＋角色確實綁在領獎帳號；一次最多 50 個角色。
+--   只回最少資料：角色編號 → { name：完成時登記的角色名, cosmetics：限定外觀 id }（不回帳號、時間、名額序號、發獎記號）。
+--   任務 → 外觀照 hidden_quests.json 的 reward.cosmetic（map/dev/game/cosmetics.mjs 的 id）。
+create or replace function public.hidden_cosmetics(p_cids text[])
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public, pg_temp
+as $$
+  select jsonb_build_object('result', 'ok', 'cosmetics',
+    coalesce((select jsonb_object_agg(t.cid, jsonb_build_object('name', t.name, 'cosmetics', t.cosmetics))
+      from (
+        select r.cid, max(s.char_name) as name, jsonb_agg(distinct m.cosmetic order by m.cosmetic) as cosmetics
+        from public.hidden_rewards r
+        join (values ('ferry', 'ferry_hat'), ('eighth', 'tide_lamp'), ('letter', 'mail_bag')) as m(quest, cosmetic) on m.quest = r.quest
+        join public.hidden_slots s on s.quest = r.quest and s.slot = r.slot and s.status = 'done' and s.res_id = r.res_id and s.uid = r.uid
+        join public.hidden_chars c on c.cid = r.cid and c.uid = r.uid
+        where r.cid = any ((coalesce(p_cids, '{}'::text[]))[1:50])
+        group by r.cid
+      ) t), '{}'::jsonb));
+$$;
+
 -- 雨夜投信：記投信角色與時間（同一帳號只留最新一封）
 create or replace function public.hidden_letter_post(p_cid text)
 returns jsonb
@@ -442,6 +478,8 @@ declare
   v_hdr   jsonb;
   v_ip    text;
   v_n     int;
+  v_guest boolean;
+  v_net   text;
 begin
   if v_uid is null then return jsonb_build_object('result', 'need_google'); end if;
   case p_quest
@@ -470,7 +508,7 @@ begin
       return jsonb_build_object('result', 'held', 'slot', v_slot.slot, 'res_id', v_slot.res_id, 'progress', v_slot.progress,
         'held_until', floor(extract(epoch from v_slot.held_until) * 1000));
     end if;
-    update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}'::jsonb
+    update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}'::jsonb, guest_net = null
       where quest = p_quest and slot = v_slot.slot;
   end if;
 
@@ -486,7 +524,7 @@ begin
     end if;
   end if;
 
-  update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}'::jsonb
+  update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}'::jsonb, guest_net = null
     where quest = p_quest and status = 'held' and held_until <= v_now;
   select * into v_slot from public.hidden_slots where quest = p_quest and status = 'free' order by slot limit 1 for update skip locked;
   if not found then
@@ -503,7 +541,8 @@ begin
   --   位址取自 Supabase 轉進來的請求標頭（cf-connecting-ip → x-real-ip → x-forwarded-for 第一個；前兩個由代理設定，玩家改不了），只存雜湊；
   --   IPv6 以 /64 網段計算（同一個家用網路可以隨意換尾碼）；拿不到位址時不限制（不擋人；檔頭有確認方法）。
   --   Google 帳號本來就每個帳號每天一次，不受這個限制。
-  if public.hidden_account() is null then
+  v_guest := public.hidden_account() is null;
+  if v_guest then
     begin
       v_hdr := nullif(current_setting('request.headers', true), '')::jsonb;
     exception when others then v_hdr := null;
@@ -517,6 +556,16 @@ begin
         v_ip := case when family(v_ip::inet) = 6 and not (v_ip::inet <<= '::ffff:0:0/96'::inet) then network(set_masklen(v_ip::inet, 64))::text else host(v_ip::inet) end;
       exception when others then null; -- 不是合法位址：照原字串算
       end;
+      -- v9（12-21 製作人定案）：同一個網路同一時間最多 1 個訪客保留名額。已經有一個訪客保留中（任何任務、還沒過期、
+      --   保留的帳號還沒綁 Google）→ 一律沒中：回應跟一般沒中完全相同（不說原因），不寫擲骰紀錄、不算訪客次數（保留結束後當天還能試）。
+      --   網路雜湊不含日期（保留跨天）；跨任務的併發用網路鎖排隊（每筆請求只拿一把任務鎖、之後才拿網路鎖，不會互卡）。
+      v_net := md5('net|' || v_ip);
+      perform pg_advisory_xact_lock(hashtext('hidden_net:' || v_net));
+      if exists (select 1 from public.hidden_slots s
+                  where s.guest_net = v_net and s.status = 'held' and s.held_until > clock_timestamp()
+                    and not exists (select 1 from auth.identities i where i.user_id = s.uid and i.provider = 'google')) then
+        return jsonb_build_object('result', 'lose');
+      end if;
       delete from public.hidden_guest_rolls where day < v_day - 1;
       select n into v_n from public.hidden_guest_rolls where day = v_day and ip_hash = md5(v_day::text || '|' || v_ip) and quest = p_quest;
       if coalesce(v_n, 0) >= 3 then return jsonb_build_object('result', 'guest_limit'); end if;
@@ -525,13 +574,15 @@ begin
     end if;
   end if;
   if p_quest = 'letter' then delete from public.hidden_letters where uid = v_uid; end if;
-  if random() >= v_rate then
+  -- v9（12-21 製作人定案）：每個任務的最後一個空位只給已綁 Google 的帳號。訪客擲中、但這個任務只剩這一個空位 → 當作沒中：
+  --   照一般沒中寫擲骰紀錄（今天不能再擲）、回應完全相同（不說原因）。郵筒只有 1 個位置，所以訪客擲不到郵筒。
+  if random() >= v_rate or (v_guest and (select count(*) from public.hidden_slots where quest = p_quest and status = 'free') <= 1) then
     insert into public.hidden_rolls (uid, quest, day, result, cid, path) values (v_uid, p_quest, v_day, 'lose', v_cid, v_path);
     return jsonb_build_object('result', 'lose');
   end if;
   v_res := gen_random_uuid();
   update public.hidden_slots set status = 'held', uid = v_uid, res_id = v_res, cid = v_cid, char_name = v_name,
-         held_until = v_now + interval '48 hours', progress = '{}'::jsonb, done_at = null
+         held_until = v_now + interval '48 hours', progress = '{}'::jsonb, done_at = null, guest_net = case when v_guest then v_net end
     where quest = p_quest and slot = v_slot.slot and status = 'free';
   -- v8（審查，多一道保險）：位置在這之間被別人拿走（正常有排隊鎖不會發生）就整筆回滾，不回 win
   if not found then raise exception 'hidden_try: slot % of % was taken', v_slot.slot, p_quest; end if;
@@ -599,7 +650,7 @@ begin
     if public.hidden_account() is null then
       return jsonb_build_object('result', 'need_google', 'held_until', floor(extract(epoch from v_slot.held_until) * 1000));
     end if;
-    update public.hidden_slots set status = 'done', done_at = clock_timestamp(), held_until = null where quest = p_quest and slot = v_slot.slot;
+    update public.hidden_slots set status = 'done', done_at = clock_timestamp(), held_until = null, guest_net = null where quest = p_quest and slot = v_slot.slot;
   end if;
   insert into public.hidden_rewards (quest, slot, uid, res_id, cid) values (p_quest, v_slot.slot, v_uid, p_res, v_slot.cid) on conflict do nothing;
   select * into v_rew from public.hidden_rewards where quest = p_quest and slot = v_slot.slot;
@@ -666,7 +717,7 @@ drop function if exists public.hidden_progress(text, uuid, int);
 drop function if exists public.hidden_reward_ack(text, uuid, text);
 
 -- 執行權：先全部撤銷，再逐一授權（Supabase 預設會把新函式的執行權給 anon、authenticated）
-revoke all on function public.hidden_char_ok(uuid, text), public.hidden_bind_char(text), public.hidden_titles(text[]), public.hidden_player() from public, anon, authenticated;
+revoke all on function public.hidden_char_ok(uuid, text), public.hidden_bind_char(text), public.hidden_titles(text[]), public.hidden_cosmetics(text[]), public.hidden_player() from public, anon, authenticated;
 revoke all on function public.hidden_u32_mul(bigint, bigint), public.hidden_weather_kind(timestamptz), public.hidden_clock(),
   public.hidden_account(), public.hidden_letter_post(text), public.hidden_try(text, text, text, text), public.hidden_progress(text, uuid, int, text),
   public.hidden_finish(text, uuid, text), public.hidden_reward_ack(text, uuid, text, text), public.hidden_status() from public, anon, authenticated;
@@ -679,14 +730,15 @@ grant execute on function public.hidden_reward_ack(text, uuid, text, text) to au
 grant execute on function public.hidden_status() to authenticated;
 grant execute on function public.hidden_bind_char(text) to authenticated;
 grant execute on function public.hidden_titles(text[]) to anon, authenticated;
+grant execute on function public.hidden_cosmetics(text[]) to anon, authenticated;
 
 -- ---------------------------------------------------------------------------
 -- 清測試資料（上線前執行；名額位置保留）
---   update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}'::jsonb, done_at = null;
+--   update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}'::jsonb, done_at = null, guest_net = null;
 --   delete from public.hidden_rewards; delete from public.hidden_rolls; delete from public.hidden_letters; delete from public.hidden_guest_rolls;
 --   （角色綁定 hidden_chars 不用清：那是帳號↔角色的對應，不是測試名額）
 -- 移除（需要時才執行；會刪掉所有名額與紀錄）
---   drop function if exists public.hidden_titles(text[]), public.hidden_bind_char(text), public.hidden_char_ok(uuid, text), public.hidden_status(), public.hidden_reward_ack(text, uuid, text, text), public.hidden_finish(text, uuid, text),
+--   drop function if exists public.hidden_cosmetics(text[]), public.hidden_titles(text[]), public.hidden_bind_char(text), public.hidden_char_ok(uuid, text), public.hidden_status(), public.hidden_reward_ack(text, uuid, text, text), public.hidden_finish(text, uuid, text),
 --     public.hidden_progress(text, uuid, int, text), public.hidden_try(text, text, text, text), public.hidden_letter_post(text),
 --     public.hidden_player(), public.hidden_account(), public.hidden_clock(), public.hidden_weather_kind(timestamptz), public.hidden_u32_mul(bigint, bigint);
 --   drop table if exists public.hidden_rewards, public.hidden_rolls, public.hidden_letters, public.hidden_chars, public.hidden_guest_rolls, public.hidden_slots;
