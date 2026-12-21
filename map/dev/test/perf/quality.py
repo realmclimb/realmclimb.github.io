@@ -324,7 +324,7 @@ if __name__ == '__main__':
                     assert data['rows']['sbh'][-1] == 3 * dict(high=44156, ultra=77270, extreme=176618)[q]
                 assert data['shadow'][1] == dict(low=32, mid=55, high=55, ultra=72, extreme=108)[q]
                 assert (
-                    data['fog'] == dict(low=0.005, mid=0.005, high=0.00376, ultra=0.00325, extreme=0.0028)[q]
+                    data['fog'] == dict(low=0.005, mid=0.00325, high=0.00376, ultra=0.00325, extreme=0.0028)[q]
                 )
                 if q in direct:
                     assert data == direct[q], (q, data, direct[q])

@@ -37,7 +37,10 @@ void main(){
   vec2 angle=vec2(mod(az*1.909859317,12.),clamp(1.+asin(clamp(n.y,-1.,1.))*1.909859317,0.,2.99999));
   cell=floor(angle)+vec2(0.,kind*4.);
   pixel=uv;
-  blend=vec3(smoothstep(vec2(.18),vec2(.82),fract(angle)),treeFade(instanceMatrix,dead));
+  // 超過最遠實樹交接帶後，沿用原點陣逐漸退去，避免霧色樹冠遮住後方岩壁。
+  float endFade=max(375.,treeBand.y+110.);
+  float canopy=1.-smoothstep(endFade-100.,endFade,length(eye));
+  blend=vec3(smoothstep(vec2(.18),vec2(.82),fract(angle)),treeFade(instanceMatrix,dead)*canopy);
   tint=instanceColor;
 }
 `
