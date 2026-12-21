@@ -231,3 +231,20 @@ test('每種戰鬥野獸都要有近身招與遠招（追擊繞路 navFlank 讀�
     assert.ok(far(C.moves)?.max > 0, sp + ' 遠招')
   }
 })
+
+test('岩羊三群：共 8 隻、群的順序與隻數不變（同步編號 160～167），都在薩洛坡、離風口旗子 130 m 內，正式站也載入', () => {
+  const html = read('../../../index.html')
+  const groups = [...html.matchAll(/\['ibex',(\d+),(\d+),(\d+),(\d+)\]/g)].map((m) => m.slice(1).map(Number))
+  assert.deepEqual(groups.map((g) => g[2]), [3, 3, 2])
+  const REG = runInNewContext(html.slice(html.indexOf('const CLIFF='), html.indexOf('const EDGE=')) + ';REG', { L: (a, b, t) => a + (b - a) * t })
+  const inPoly = (P, x, y) => {
+    let c = false
+    for (let i = 0, j = P.length - 1; i < P.length; j = i++) if (P[i][1] > y !== P[j][1] > y && x < ((P[j][0] - P[i][0]) * (y - P[i][1])) / (P[j][1] - P[i][1]) + P[i][0]) c = !c
+    return c
+  }
+  const salo = REG.find((r) => r.n === '薩洛坡')
+  for (const [x, y] of groups) {
+    assert.ok(inPoly(salo.poly, x, y), x + ',' + y + ' 不在薩洛坡')
+    assert.ok(Math.hypot(x - 505, y - 470) < 130, x + ',' + y + ' 離風口太遠')
+  }
+})
