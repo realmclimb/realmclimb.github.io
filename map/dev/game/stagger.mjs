@@ -1,5 +1,5 @@
 // 12-21 第一幕僵直條規範 G／IU（Astra 定案，規格在 dev/docs/stagger/README.md，數值在同目錄 stagger.json）。
-// 只在 ?stats=v2 試驗開關後面生效：stats_v2.mjs 轉出這裡的函式，combat.js 只做接線與畫面。
+// 0.17 起正式規則（stats_v2_table.mjs 的 V2_RELEASE）：stats_v2.mjs 轉出這裡的函式，combat.js 只做接線與畫面。
 // G 是 stagger.json 逐字抄寫（stagger.test.mjs 逐項比對兩邊一致）；要改數值請先改規範，再同步這裡。
 // 這個檔案不 import 任何東西。所有每幀會呼叫的函式（poiseTick、barStep）不建立新物件。
 export const G = {

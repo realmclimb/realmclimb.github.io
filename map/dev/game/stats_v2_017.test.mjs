@@ -248,6 +248,17 @@ test('第 8 項：正式規則由發行版本決定，玩家模組與怪物表�
   assert.ok(HTML.indexOf('function startRealm(trial,motion,rcRules){') > 0)
 })
 
+test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防禦 25（待平衡），生命 5600 不變', () => {
+  const sw = T.V2.mobs.swamp
+  assert.deepEqual([sw.offense, sw.def, sw.hp], [8, 25, null])
+  const mobs = { marsh: { hp: 5600, offense: 9, armor: 25, def: 1.25 } }
+  T.applyMobs(mobs, { marsh: sw })
+  assert.deepEqual(mobs.marsh, { hp: 5600, offense: 8, armor: 25, def: 1.25 })
+  const i = HTML.indexOf('MOBCB.marsh=Object.assign({},MOBCB.boar,')
+  const j = HTML.indexOf('if(rcRules.V2_RELEASE)rcRules.applyMobs(MOBCB,{marsh:rcRules.V2.mobs.swamp})')
+  assert.ok(i > 0 && j > i && !HTML.slice(i, j).includes('a2BossLoad'), '建好 MOBCB.marsh 後、首領載入前就套表')
+})
+
 // ---------------------------------------------------------------- 第 9 項
 const gate = HTML.match(/<script id="rcParamGate">([\s\S]*?)<\/script>/)[1]
 const runGate = (host, search) => {

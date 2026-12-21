@@ -36,8 +36,9 @@ export const V2 = {
     wolf: { hp: 310, def: 10, offense: 8 },
     deer: { hp: 178, def: 5, offense: 8 },
     lynx: { hp: 3000, def: 30, offense: 8 },
-    // 沼背獸（第二幕）還沒上線：只先記攻勢與原定僵直值 90（第二幕不在 G／IU 範圍，目前不建僵直條），生命、防禦待正式戰鬥資料
-    swamp: { name: '沼背獸', hp: null, def: null, offense: 8, poise: 90 },
+    // 沼背獸（第二幕主線 09 首領，地圖物種代號 marsh）：index.html 建好 MOBCB.marsh 後套這一列。
+    // 防禦 25＝同野豬，待平衡；生命沿用地圖的 5600（hp: null 不改）。原定僵直值 90（第二幕不在 G／IU 範圍，目前不建僵直條）
+    swamp: { name: '沼背獸', hp: null, def: 25, offense: 8, poise: 90 },
   },
   offense: 8, // 表外怪物的預設攻勢
   // 天賦球掉落（每樣各擲一次，機率×幸運倍率，最多 100%）：[一般怪, 菁英]。升級固定給的球照舊，不重複發
