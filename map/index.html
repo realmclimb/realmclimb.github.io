@@ -778,7 +778,21 @@ const sky=new THREE.Mesh(new THREE.SphereGeometry(8000,32,16),new THREE.ShaderMa
  fragmentShader:'varying vec3 vP;uniform vec3 sd;uniform float wc,wf;void main(){float h=clamp(vP.y,0.,1.);vec3 c=mix(vec3(.81,.88,.92),vec3(.36,.6,.84),pow(h,.55));float s=max(dot(vP,sd),0.);c+=vec3(1.,.9,.7)*(pow(s,600.)*2.+pow(s,12.)*.18)*(1.-wc);if(vP.y<0.)c=vec3(.81,.88,.92);c=mix(c,mix(vec3(.6,.64,.66),vec3(.42,.46,.5),pow(h,.6))*(1.-.4*max(0.,wc-.85)/.15),min(wc,1.))+vec3(.55,.6,.75)*wf*(.4+.6*h);gl_FragColor=vec4(c,1.);}'}));
 sky.renderOrder=-10;scene.add(sky);
 
-// 低畫質只送出視錐內的地形區塊。共用頂點與原始三角形，不改接縫、高度或碰撞。
+// 遠景每 4×4 格共用一個中心頂點，區塊四周保留每個原始頂點，能與相鄰的任一精度接齊。
+// 高差大的崖塊沿用完整索引，保留稜線。只改送繪索引，碰撞與法線仍用原網格。
+function groundBackdrop(x,y,w,h){
+ const out=[]
+ for(let j=0;j<h;j+=4)for(let i=0;i<w;i+=4){
+  const a=(y+j)*NX+x+i,b=a+4,c=b+4*NX,d=a+4*NX,m=a+2*NX+2
+  function edge(u,v,step,outer){
+   if(!outer){out.push(u,v,m);return}
+   for(let k=0;k<4;k++,u+=step)out.push(u,u+step,m)
+  }
+  edge(a,b,1,j===0);edge(b,c,NX,i+4===w)
+  edge(c,d,-1,j+4===h);edge(d,a,-NX,i===0)
+ }
+ return new Uint32Array(out)
+}
 const groundView={tiles:[],fr:new THREE.Frustum(),vp:new THREE.Matrix4()};
 function prepareGround(g){
  const v=groundView,low=new THREE.BufferGeometry(),step=16;
@@ -794,7 +808,8 @@ function prepareGround(g){
    const a=((y+j)*(NX-1)+x)*6;
    if(j<h)idx.set(g.index.array.subarray(a,a+w*6),j*w*6)
   }
-  v.tiles.push({box:box.clone(),idx,on:false})
+  const far=w%4||h%4||box.max.y-box.min.y>22?idx:groundBackdrop(x,y,w,h)
+  v.tiles.push({box:box.clone(),idx,far,margin:0,on:false,draw:null})
  }
 }
 function updateGround(){
@@ -802,19 +817,25 @@ function updateGround(){
  if(!v.low)return;
  terrain.geometry=v.low;
  v.fr.setFromProjectionMatrix(v.vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
- // 遠裁面沿視線深度縮至霧濃度 99.8% 處。俯瞰、無霧保留完整距離。
+ // 霧中的岩壁仍有顏色，不能沿視深整塊裁掉。以離區塊的距離選精度，轉鏡不換索引。
  const depth=Q.depth||(QN==='low'?500:QN==='mid'?580:740);
- if(scene.fog===FOG&&!overSave&&camera.far>depth)v.fr.planes[4].constant=depth-v.fr.planes[4].normal.dot(camera.position);
+ const fogged=scene.fog===FOG&&!overSave&&camera.far>depth
  let dirty=false;
  for(let i=0;i<v.tiles.length;i++){
-  const tile=v.tiles[i],on=v.fr.intersectsBox(tile.box);
-  if(tile.on!==on){tile.on=on;dirty=true}
+  const tile=v.tiles[i],on=v.fr.intersectsBox(tile.box)
+  // 第三人稱轉鏡也會移動相機，進出兩個切換點相隔 24 m，避免在門檻上反覆換級。
+  const distant=on&&fogged&&tile.far!==tile.idx&&tile.box.distanceToPoint(camera.position)>depth+tile.margin
+  if(on)tile.margin=distant?-12:12
+  const draw=!on?null:distant?tile.far:tile.idx
+  if(tile.draw!==draw){tile.on=on;tile.draw=draw;dirty=true}
  }
+ // 植被等仍沿用原本的霧裁面。
+ if(fogged)v.fr.planes[4].constant=depth-v.fr.planes[4].normal.dot(camera.position);
  if(!dirty)return;
  const index=v.low.index;let n=0;
  for(let i=0;i<v.tiles.length;i++){
   const tile=v.tiles[i];if(!tile.on)continue;
-  index.array.set(tile.idx,n);n+=tile.idx.length
+  index.array.set(tile.draw,n);n+=tile.draw.length
  }
  v.low.setDrawRange(0,n);
  if(n){index.updateRange.count=n;index.needsUpdate=true}
@@ -1067,7 +1088,6 @@ void main(){
  if(uQ>.5){vec2 cp=p*.55+fd*uT*.35;vec3 c1=noised(cp),c2=noised(cp*1.7+vec2(3.1,1.7)-fd*uT*.2);
   col+=vec3(.5,.72,.58)*pow(max(0.,1.-abs(c1.x+c2.x*.6)),7.)*.3*(1.-absorb)*smoothstep(0.,.25,dep);}
  vec3 V=normalize(cameraPosition-vW);
- vec3 shoreTone=col;
  // 12-17：水面起伏改成沿流向移動的多層梯度雜訊（大浪、中浪、細漣漪），原本只用貼圖亮度差、幾乎是平面；離鏡頭遠的細紋自動淡掉不閃爍
  float cd=length(cameraPosition-vW); vec2 gsum=vec2(0.); float amp=1.,frq=.32; vec2 drift=fd*uT*(.25+sp*2.2);
  vec2 pp=vec2(dot(p,nd),dot(p,fd)*(1.-.35*min(sp*2.,1.)));
@@ -1086,16 +1106,18 @@ void main(){
  col+=hl*(.08+.85*s)*vec3(1.,.97,.9)*(1.-.85*uWc);
  // 太陽倒影的銳利亮點與碎光
  float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?(uQ>2.5?smoothstep(.64,.86,l1*.62+l2*.38)*(1.-smoothstep(11.,31.,cd)):step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453)))*pow(sd,24.)*1.2:0.));
- float fm=texture2D(tF,p*.11+fd*uT*sp*.22).r, fm2=texture2D(tF,p*.071-fd*uT*sp*.13+vec2(.5,.3)).r;
- float edge=1.-smoothstep(.15,1.6,dist);
- float foam=smoothstep(.45,.75,max(fm,fm2*.92))*edge; foam=max(foam,(1.-smoothstep(0.,.35,dist))*.8*smoothstep(.2,.6,fm2+.25));
- col=mix(col,vec3(.96,.98,1.),foam);
+ float fm=texture2D(tF,p*.51+fd*uT*sp*.18).r, fm2=texture2D(tF,p*.23-fd*uT*sp*.10+vec2(.5,.3)).r;
+ // look 與 surfaces 會在混色前疊加浪峰。所有畫質共用最後一道水側遮罩，浪峰也不能越界。
+ float edge=1.-smoothstep(.17,.4,dist);
+ float lace=smoothstep(.16,.55,max(fm,fm2*.75)+(l1-l2)*.18);
+ float shoreMask=edge*lace;
+ float foam=.65+.35*fm;
+ col=mix(col,vec3(.96,.98,1.),foam*shoreMask*.62);
  // 漲潮、匯流或低窪處可能先到網格邊緣才到地面。兩側、端點連同倒影與泡沫一起收淡。
  float rim=min(vBank.x,min(vBank.y,vBank.z));
- // 斜岸只保留水色，淡入水平水面的倒影，避免橋柱和雲被垂直拉長。
- col=mix(shoreTone,col,smoothstep(.66,2.24,rim));
- float a=min(.97,max(max(F*1.1,foam*.95),mix(.3,.92,smoothstep(0.,1.8,dep))));
- a*=smoothstep(0.,.14,dep)*smoothstep(0.,1.65,rim);
+ // 水色和倒影一起淡出。單獨保留淺水色會讓遠處的斜岸出現青色亮線。
+ float a=min(.97,max(max(F*1.1,foam*shoreMask*.76),mix(.3,.92,smoothstep(0.,1.8,dep))));
+ a*=smoothstep(0.,.18,dep)*smoothstep(.15,1.85,rim);
  gl_FragColor=vec4(col,a);
 #include <fog_fragment>
 }`});
@@ -1121,27 +1143,35 @@ function ribbon(P){
   const w=p[3]/2+1.5,k=w/(1+ax*bx+ay*by);
   return [p[0],p[1],p[2],w,-(ay+by)*k,(ax+bx)*k]
  });
- const pos=[],base=[],fac=[],lip=[],ix=[],fl=[],bank=[];
+ const pos=[],base=[],fac=[],ix=[],fl=[],bank=[];
  for(let i=0;i<dir.length;i++){
   const [dx,dy,len]=dir[i],n=Math.ceil(len/4);
   for(let j=0;j<n+(i===dir.length-1?1:0);j++){
    const [x,y,h,w,ox,oy]=joins[i].map((v,m)=>L(v,joins[i+1][m],j/n));
    const a=base.length,end=(i===0&&j===0)||j===n;
-   // 兩條岸帶的外緣接入河床，內緣仍在潮面。只在建網時取地高，轉潮時一起更新。
-   const span=[0,1.65,2*w-1.65,2*w];
+   // 每一橫斷面全寬保持同一水位。向外找到高潮線以上的斜坡，讓地形切出岸線；
+   // 匯流或瀑布旁若找不到乾岸，就在原來的河帶邊界收淡，不鋪到相鄰低地。
+   const high=h+TIDE.high*tf(h)+.35;
+   const reach=sign=>{
+    for(let d=0;d<=5;d+=.5){
+     const s=sign*(1+d/w);
+     if(gridH(x+s*ox,y+s*oy)>=high)return d
+    }
+    return 0
+   };
+   const left=reach(-1),right=reach(1);
+   const span=[-left,1.65,2*w-1.65,2*w+right];
    for(let k=0;k<4;k++){
     const side=span[k]/w-1,X=x+side*ox,Y=y+side*oy;
-    // 瀑布與支流交會處有數十公尺落差，限制外緣最大下折量。
-    const floor=k===0||k===3?Math.max(h-2.65,gridH(X,Y)-.18):Infinity;
-    pos.push(X-600,Math.min(h,floor),550-Y);fl.push(dx,-dy);
-    lip.push(floor);base.push(h);fac.push(tf(h));
-    bank.push(span[k],2*w-span[k],end?0:4);
+    pos.push(X-600,h,550-Y);fl.push(dx,-dy);
+    base.push(h);fac.push(tf(h));
+    bank.push(span[k]+left,2*w+right-span[k],end?0:4);
     if(a&&k<3){const b=a+k;ix.push(b-4,b,b-3,b-3,b,b+1)}
    }
   }
  }
  const m=waterMesh(pos,ix,bank,fl);
- waters.push({m,base,fac,lip})
+ waters.push({m,base,fac})
 }
 function waterMesh(pos,ix,bank,flow){
  const g=new THREE.BufferGeometry();
@@ -1179,7 +1209,7 @@ function setTide(t,quiet){
  tide=t;syncMailBoat?.();towerLamps();const o=TIDE[t];
  // 自動轉潮與手動切潮共用同一處更新，讓互動提示與任務狀態同步。
  if(QST?.tide(t)&&qMk?.on==='interact')qMarker(qMk);
- for(const w of waters){if(w.base){const a=w.m.geometry.attributes.position;for(let i=0;i<w.base.length;i++)a.setY(i,Math.min(w.base[i]+o*w.fac[i],w.lip[i]));a.needsUpdate=true}else w.m.position.y=w.y0+o*w.f}
+ for(const w of waters){if(w.base){const a=w.m.geometry.attributes.position;for(let i=0;i<w.base.length;i++)a.setY(i,w.base[i]+o*w.fac[i]);a.needsUpdate=true}else w.m.position.y=w.y0+o*w.f}
  document.querySelectorAll('#tide button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
  const waiting=stone?.canRub||stone?.waitTide==='low'
  if(waiting||stone?.flags.rubbing==='pending')window.RC_AUDIO?.play('lowTide')
