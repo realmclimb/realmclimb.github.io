@@ -17,7 +17,7 @@ from quality import software_gl
 
 
 import base64
-out=Path(sys.argv[1] if len(sys.argv)>1 else '/tmp/act2-019')
+out=Path(sys.argv[1] if len(sys.argv)>1 and sys.argv[1]!='--review' else '/tmp/act2-019')
 out.mkdir(parents=True,exist_ok=True)
 http=ThreadingHTTPServer(('127.0.0.1',0),partial(smoke.Local,directory=str(smoke.ROOT)))
 threading.Thread(target=http.serve_forever,daemon=True).start()
@@ -69,6 +69,9 @@ def crate(name,t):
  jump(612.1,602.07,1.57,.21,4,12)
  print('cr',e('t=>{cr.pose(t);return cr.root.position.y}',t))
  lens('06-'+name,(960,600),[611.97,603.94,12.61],[613.4,603,11.84],1.08)
+def side(t):
+ e('t=>cr.pose(t)',t)
+ lens('06-side-'+str(t),(880,580),[612.49,604.39,12.28],[613.43,603,11.8],1.19)
 def board(name,u):
  jump(605,726.35,1.57,.21,4,12)
  p=e("""u=>{let a=fish.pose(u);fish.end(u==3?null:a);return [a.x+600,550-a.z,a.y]}""",u)
@@ -134,13 +137,20 @@ with sync_playwright() as pw:
  browser=pw.chromium.launch(executable_path=which('chromium'),**software_gl())
  start('mid')
  a.wait_for_function("()=>!!d.sceneryReady && !!zz.Q",polling=500,timeout=310000)
- e('''async()=>{await zz.a2RodMake();if(!zz.rod.g)throw Error('RD1')}''')
- props();rocks();mbinit()
+ props();rocks()
+ review='--review' in sys.argv
+ if not review:
+  e('''async()=>{await zz.a2RodMake();if(!zz.rod.g)throw Error('RD1')}''')
+  mbinit()
  for q in ['mid','extreme']:
   e("""q=>document.querySelector('#qSel [data-q="'+q+'"]').click()""",q)
   assert e('d.quality')==q
   e('f(6)')
-  crate('closed',0);crate('open',1)
+  crate('closed',0);crate('half',.43);crate('open',1)
+  side(0);side(1)
+  if review:
+   crag();crag(384,850,57,1.15)
+   continue
   taut('rod',2);taut();board('land',3)
   creature('idle','boar_idle',0);creature('warn','boar_charge',.70)
   creature('tailwind','boar_spin',.70);creature('tail','boar_spin',.87)

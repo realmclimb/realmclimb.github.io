@@ -29,12 +29,16 @@ export async function chest({THREE:T,mdl,gridH,E}){
   root.position.copy(E(613.37,603,gridH(613.37,603)-.018))
   root.rotation.y=-Math.PI/2
   root.add(box.holder,hinge)
-  hinge.position.set(0,box.height-.032,-box.depth/2)
-  lid.holder.position.z=box.depth/2
+  // 以實際外框對齊後緣。關閉時留半毫米，轉軸對準背後金屬包角，避免開啟後懸空。
+  const coverDepth=box.depth+.004
+  lid.holder.scale.z*=coverDepth/lid.depth
+  const pivot=box.depth*.464
+  hinge.position.set(0,box.height+.0005,-pivot)
+  lid.holder.position.z=pivot
   hinge.add(lid.holder)
   return {root,hinge,pose(seconds){
     const t=clamp(seconds/.86)
-    hinge.rotation.x=-1.67*smooth(t)+.045*Math.sin(Math.PI*t*3)*t*(1-t)
+    hinge.rotation.x=-1.90*smooth(t)+.045*Math.sin(Math.PI*t*3)*t*(1-t)
   }}
 }
 export async function fishing({THREE:T,mdl,gridH,waterAt}){

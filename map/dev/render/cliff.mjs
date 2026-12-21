@@ -12,12 +12,15 @@ export function reserved(x,y,r,paths) {
   return false
 }
 
-export function layout({cliffY,gridH,solidAt,ropes,bridges,falls}) {
+export function layout({cliffY,gridH,solidAt,ropes,bridges,falls},buildFace) {
   const paths=ropes.map(({a,b})=>[...a,...b,5])
   for(const [a,b,c,d,width] of bridges)paths.push([a,b,c,d,width/2+6])
   paths.push(...falls)
   const slots=[],blocked=[]
-  function place(kind,x,y,z,w,h,depth,angle) {
+  function place(kind,x,y,z,width,height,depth,angle,bank=0) {
+    // 繞區域 Z 軸偏斜的岩塊用完整投影檢查，實例仍套原始寬高。
+    const co=Math.abs(Math.cos(bank)),si=Math.abs(Math.sin(bank))
+    const w=width*co+height*si,h=height*co+width*si
     const r=Math.hypot(w,depth)/2
     if(reserved(x,y,r,paths))return
     const c=Math.cos(angle),s=Math.sin(angle)
@@ -29,7 +32,8 @@ export function layout({cliffY,gridH,solidAt,ropes,bridges,falls}) {
         if(solidAt(a,b,k)){blocked.push({kind,x,y,a,b,k});return}
       }
     }
-    slots.push({kind,x,y,z,w,h,depth,angle,lod:-1})
+    slots.push({kind,x,y,z,w:width,h:height,depth,angle,bank,lod:-1})
+    return true
   }
   // 西側緩坡和東側水道不封牆。依坡頂與坡腳的實際高差縮放。
   for(let i=0,x=282;x<=784;i++,x+=12){
@@ -39,6 +43,11 @@ export function layout({cliffY,gridH,solidAt,ropes,bridges,falls}) {
     const angle=Math.atan((left+right)/2)
     const edge=falls.some(f=>reserved(x,y,19,[f]))
     const kind=edge?'fall':Math.abs(right-left)>.09?'corner':kinds[i%3]
+    // 模型版先決定交疊、縱深與崖頂，再以最終佔地檢查通道與碰撞。
+    if(buildFace){
+      buildFace(place,{i,x,y,lo,hi,angle,kind})
+      continue
+    }
     place(kind,x,y,(lo+hi)/2,12.4/Math.cos(angle),h+1,5,angle)
     if(i%3===1)place(i%2?'pillar1':'pillar2',x,y-3,lo+h*.37,4,h*.8,6,angle)
     if(i%2===0)place(i%4?'cap1':'cap2',x,y+4,hi,7,3,4,angle)
@@ -50,7 +59,7 @@ export function instances(T,scene,slots,models) {
   const batches=new Map(),transform=new T.Object3D()
   for(const p of slots){
     transform.position.set(p.x-600,p.z,550-p.y)
-    transform.rotation.y=p.angle
+    transform.rotation.set(0,p.angle,p.bank||0)
     transform.scale.set(p.w,p.h,p.depth)
     transform.updateMatrix()
     p.matrix=transform.matrix.clone()
