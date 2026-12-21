@@ -2480,7 +2480,9 @@ Object.assign(SK,{
  judge:{name:'審判之劍',glyph:'審',col:0xf2d36b,mp:18,cd:10,cast:1.0,at:.45,dmg:60,leap:6,r:3.5,clip:'MH_JUDGE',fb:'Jump_Full_Short',req:{str:22,end:14},rare:1},
  reap:{name:'收割揮擊',glyph:'割',col:0xbfe0ea,mp:14,cd:7,cast:.9,at:.35,dmg:38,range:4,arc:2.356,clip:'MH_REAP',fb:'1H_Melee_Attack_Slice_Horizontal',req:{str:16,agi:10}}});
 // 技能圖示合成一張（ui/skills.png，15 格；網頁成品檔案數有上限）
-const SK_ICONS=['cleave','dash','quake','flurry','pierce','kick','wall','blade','fire','heal','warcry','blink','missile','judge','reap'],SKICON=k=>(SK_ICONS.indexOf(k)/(SK_ICONS.length-1)*100).toFixed(3);
+// 12-21 製作人核准的 12 張新圖示接在後面（第 16～27 格）。弓四招、冰槍、雷擊、烈焰斬、雷光突刺、守護之光還不是遊戲裡的技能（SK 沒有），先佔格不顯示；代號等技能做好時沿用
+const SK_ICONS=['cleave','dash','quake','flurry','pierce','kick','wall','blade','fire','heal','warcry','blink','missile','judge','reap',
+ 'bowQuick','bowCharge','bowPierce','bowRain','iceSpear','thunder','enFire','enIce','flameSlash','thunderThrust','guardLight','thousand_cranes'],SKICON=k=>(SK_ICONS.indexOf(k)/(SK_ICONS.length-1)*100).toFixed(3);
 // 沒有圖示的技能先用「字＋技能顏色」頂著；圖示進 ui/skills.png 後加進 SK_ICONS 就自動換（審判之劍、收割揮擊已於 12-15 補上）
 const skIc=k=>SK_ICONS.indexOf(k)>=0?`<s class="ic" style="background-position:${SKICON(k)}% 0"></s>`:`<s class="ic" style="background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.55),transparent 55%),#${SK[k].col.toString(16).padStart(6,'0')};display:flex;align-items:center;justify-content:center;font:900 22px serif;color:#3a2a10;text-decoration:none;text-shadow:0 1px 0 rgba(255,255,255,.5)">${SK[k].glyph||''}</s>`;const GCD=1;
 // 記下起手時的冷卻總長。升級或配點只影響下一次施放。
