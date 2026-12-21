@@ -179,7 +179,9 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   }
 
   // ---------- 名額回報 ----------
-  const FAIL = { lose: (id) => Q[id].fail }
+  // 12-21 製作人：維持機率，但要讓玩家知道「方法對了，只是今天沒有」（不是線索錯了）
+  //   lose：做到條件但今天沒中（委託路另用 failBounty）；again：今天已經試過（跟擲骰同一個日界，台灣時間 05:00 換日）
+  const FAIL = { lose: (id, path) => (path === 'bounty' && Q[id].failBounty) || Q[id].fail, again: (id) => Q[id].again || '今天這裡已經沒有動靜了。明天再來吧。' }
   // 伺服器結果：win 擲中開始任務／lose 沒中／full 名額滿（附完成者名字）／rolled 今天擲過／owned 已拿過／auth 未登入／error 連不上
   //   v6：char_taken 角色登記在別的帳號／not_bound 角色沒登記（前端已先登記再重送，還是這樣就當連不上）
   function rolled(id, res = {}, path = 'explore') {
@@ -187,6 +189,11 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     // v6：登記後重送仍是 not_bound（伺服器不一致）當作連線錯誤
     if (r === 'error' || r === 'auth' || r === 'need_google' || r === 'bad' || r === 'not_bound') {
       emit('say', { quest: id, lines: [r === 'need_google' || r === 'auth' ? '（這裡好像有什麼……要先綁定 Google 帳號，才能參加隱藏任務的限量名額。訪客還是可以到處探索、看線索。）' : '（連不上伺服器，等一下再試試。）'] })
+      return false
+    }
+    // v7：訪客（沒綁 Google）每天同一個網路的嘗試次數有上限
+    if (r === 'guest_limit') {
+      emit('say', { quest: id, lines: ['（這個網路今天的訪客嘗試次數用完了。綁定 Google 帳號就不受這個限制，或明天再來。）'] })
       return false
     }
     if (r === 'char_taken') {
@@ -223,7 +230,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     const day = today()
     if (r === 'lose' && res.again) {
       commit(() => (s[id].rolled = day))
-      emit('say', { quest: id, lines: ['今天這裡已經沒有動靜了。明天再來吧。'] })
+      emit('say', { quest: id, lines: [FAIL.again(id)] })
       return false
     }
     if (r === 'rolled' || r === 'lose') {
@@ -234,7 +241,9 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
         if (r === 'lose' && id === 'letter') s.letter.posted = 0
         if (id === 'letter') s.letter.posted = 0
       })
-      emit('say', { quest: id, lines: [r === 'lose' ? FAIL.lose(id) : '今天這裡已經沒有動靜了。明天再來吧。'] })
+      // 沒中：先給一點很淡的「差一點」氣氛（遊戲端演出），再說明方法對了、只是今天沒有
+      if (r === 'lose') emit('near', { quest: id, path })
+      emit('say', { quest: id, lines: [r === 'lose' ? FAIL.lose(id, path) : FAIL.again(id)] })
       return false
     }
     if (r === 'win') {
@@ -363,8 +372,10 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   function traceLines(id) {
     const names = s.full[id] || []
     const q = Q[id]
-    if (id === 'letter') return [q.trace + (names[0] || '某人') + '取走。」']
-    return [q.trace + (names.length ? names.join('、') : '……') + '。']
+    // 名額滿了：照原設計念出完成者（刻名木板、小牌子），再說明「已經有人做到了」
+    const note = q.full ? [q.full] : []
+    if (id === 'letter') return [q.trace + (names[0] || '某人') + '取走。」', ...note]
+    return [q.trace + (names.length ? names.join('、') : '……') + '。', ...note]
   }
   const canRoll = (id) => s[id].rolled !== today() && !s.done[id] && s.active[id] === undefined
 
@@ -395,6 +406,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     if (!open(id) || s.done[id] || s.active[id] !== undefined) return null
     if (s.ferry.fed.length < 3 || tide() !== 'low') return null
     if (s.full[id]) return { lines: traceLines(id) }
+    if (s[id].rolled === today()) return { lines: [FAIL.again(id)] }
     if (!canRoll(id)) return null
     return { roll: id, path: 'explore' }
   }
@@ -424,12 +436,14 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     if (presses.length < 3) return { lines: [], press: presses.length }
     presses = []
     if (!isNight(t)) return { lines: ['燈閃了三下，可是天太亮了，看不清楚有沒有回應。'], flash: true }
+    // reply：對岸回光（只有確定開始時才有；要擲的等伺服器結果再決定演出）
     if (s.eighth.armed === today()) {
       start(id)
-      return { flash: true, lines: [] }
+      return { flash: true, reply: true, lines: [] }
     }
     if (s.full[id]) return { flash: true, lines: traceLines(id) }
-    if (!canRoll(id)) return { flash: true, lines: [Q[id].fail] }
+    if (s[id].rolled === today()) return { flash: true, lines: [FAIL.again(id)] }
+    if (!canRoll(id)) return { flash: true, lines: [] }
     return { flash: true, roll: id, path: 'explore' }
   }
 
@@ -449,7 +463,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
         commit(() => (s.letter.posted = 0))
         return { lines: ['第二格空了，信不知道去了哪裡。也許要再等一個雨夜。'] }
       }
-      if (!canRoll(id)) return { lines: ['今天這裡已經沒有動靜了。明天再來吧。'] }
+      if (!canRoll(id)) return { lines: [FAIL.again(id)] }
       return { roll: id, path: 'explore' }
     }
     if (!paper()) return null

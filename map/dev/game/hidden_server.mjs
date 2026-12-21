@@ -263,7 +263,8 @@ export function createStatusPoller({ check, timer = (f, ms) => setTimeout(f, ms)
 export function statusAccess(st) {
   if (missingBackend(st)) return { avail: 'off', clues: false, rewards: false }
   if (st?.result === 'need_google') return { avail: 'on', clues: true, rewards: false }
-  if (st?.result === 'ok') return { avail: 'on', clues: true, rewards: true }
+  // v7：訪客也回 ok；guest＝伺服器說這個帳號還沒綁 Google（可以擲骰、保留、做任務，完成時要綁定才發獎）
+  if (st?.result === 'ok') return { avail: 'on', clues: true, rewards: true, guest: st.google === false }
   return null
 }
 

@@ -562,3 +562,158 @@ test('v6：〈千羽迴信〉天賦球說明照 12-21 製作人決定的數值',
   assert.equal(ITEMS.orb_thousand_cranes.desc, CRANES_DESC)
   for (const t of ['12 隻紙鶴環繞 8 秒', '28×（1＋力量或智力較高者×1%）', '爆裂造成 80 傷害', '僵直條上漲 40%', '減傷 20%', '魔力 40', '冷卻 60 秒', '技能本體製作中']) assert.ok(CRANES_DESC.includes(t), t)
 })
+
+// ---------- 0.17（v7）：訪客完成要綁 Google、沒中的「差一點」、潮燈回光等結果 ----------
+function savedState(E, edit) {
+  const pre = createHidden(data, { key: 'rc_hidden_A', storage: E.ls, now: () => Date.now(), mainDone: () => true })
+  pre.resumeHeld('ferry', 0, true)
+  const st = JSON.parse(E.ls.getItem('rc_hidden_A'))
+  edit(st)
+  E.ls.setItem('rc_hidden_A', JSON.stringify(st))
+}
+test('v7：訪客做完任務 → 伺服器回 need_google → 提示「綁定 Google 後才能領取，名額保留到 X 月 X 日 X 點」並給綁定入口；一分鐘內不重問；綁定後完成才發獎', async () => {
+  const T0 = Date.UTC(2026, 11, 21, 13, 10)
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: T0 })
+  let clicked = 0
+  byId.set('linkGoogle', { disabled: false, click: () => clicked++ })
+  try {
+    const E = setup({ live: true })
+    savedState(E, (st) => {
+      delete st.active.ferry
+      st.done.ferry = T0
+      st.res.ferry = 'r1'
+    })
+    const held = T0 + 48 * 3600e3 // 台灣時間 12 月 23 日 21:10
+    E.replies.hidden_status = () => ({ result: 'ok', google: false, slots: [{ quest: 'ferry', slot: 1, status: 'held', res_id: 'r1', cid: 'A', progress: { step: 4 }, expired: false }], rewards: [] })
+    E.replies.hidden_finish = () => ({ result: 'need_google', held_until: held })
+    const m = await E.mount()
+    mock.timers.tick(5000)
+    await flush(12)
+    assert.equal(count(E.calls, 'hidden_finish'), 1)
+    const tip = E.chats.find((c) => c.opts.choices)
+    assert.ok(tip, '有提示對話')
+    assert.match(tip.lines.join(''), /綁定 Google 帳號後才能領取獎勵。名額保留到 12 月 23 日 21:10（台灣時間）/)
+    assert.deepEqual(tip.opts.choices, ['綁定 Google（保留目前角色）', '晚點再說'])
+    tip.opts.done(0)
+    assert.equal(clicked, 1, '用設定裡現有的綁定流程')
+    assert.equal(m.H.status('ferry'), 'done')
+    assert.equal(E.notes.some((n) => /獲得/.test(n)), false, '沒發獎')
+    // 一分鐘內不重問、不重複跳提示
+    mock.timers.tick(5000)
+    await flush(12)
+    assert.equal(count(E.calls, 'hidden_finish'), 1)
+    mock.timers.tick(60000)
+    await flush(12)
+    assert.equal(count(E.calls, 'hidden_finish'), 2)
+    assert.equal(E.chats.filter((c) => c.opts.choices).length, 1)
+    // 綁定之後（同一個帳號）：伺服器回 done → 發獎
+    E.replies.hidden_finish = () => ({ result: 'done', slot: 1, parts: {} })
+    mock.timers.tick(65000)
+    await flush(12)
+    assert.ok(E.notes.some((n) => /獲得/.test(n)), '綁定後才發獎')
+    m.destroy()
+  } finally {
+    byId.delete('linkGoogle')
+    mock.timers.reset()
+  }
+})
+
+test('v7：沒有綁定按鈕時（設定還沒載入）提示到設定綁定', async () => {
+  const T0 = Date.UTC(2026, 11, 21, 13, 10)
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: T0 })
+  try {
+    const E = setup({ live: true })
+    savedState(E, (st) => {
+      delete st.active.ferry
+      st.done.ferry = T0
+      st.res.ferry = 'r1'
+    })
+    E.replies.hidden_status = () => ({ result: 'ok', google: false, slots: [{ quest: 'ferry', slot: 1, status: 'held', res_id: 'r1', cid: 'A', progress: { step: 4 }, expired: false }], rewards: [] })
+    E.replies.hidden_finish = () => ({ result: 'need_google', held_until: T0 + 3600e3 })
+    const m = await E.mount()
+    mock.timers.tick(5000)
+    await flush(12)
+    E.chats.find((c) => c.opts.choices).opts.done(0)
+    assert.ok(E.notes.some((n) => /從選單的「設定」綁定 Google/.test(n)))
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v7：潮燈打三下 → 先只有自己的燈閃（不回光）；伺服器說擲中才有對岸三下回光，沒中只有很淡的一閃', async () => {
+  const night = Date.UTC(2026, 11, 21, 13, 10) // 台灣時間 21:10
+  for (const [res, want] of [
+    [{ result: 'win', slot: 1, res_id: 'w1' }, 'reply'],
+    [{ result: 'lose' }, 'near'],
+  ]) {
+    mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: night })
+    try {
+      const E = setup({ live: true })
+      const flashes = []
+      E.ctx.flash = (p, size) => flashes.push(size)
+      E.replies.hidden_try = () => res
+      const m = await E.mount()
+      for (let k = 0; k < 3; k++) act('eighth_lamp')
+      mock.timers.tick(3000)
+      assert.equal(flashes.includes(18), false, '擲骰結果出來前沒有對岸回光')
+      assert.equal(flashes.filter((f) => f === 5).length, 3, '自己的燈閃三下')
+      mock.timers.tick(300)
+      await flush(12)
+      mock.timers.tick(3000)
+      await flush(4)
+      assert.equal(count(E.calls, 'hidden_try'), 1)
+      if (want === 'reply') {
+        assert.equal(flashes.filter((f) => f === 18).length, 3, '擲中：對岸回光三下')
+        assert.equal(flashes.includes(9), false)
+      } else {
+        assert.equal(flashes.includes(18), false, '沒中：沒有回光')
+        assert.equal(flashes.filter((f) => f === 9).length, 1, '沒中：遠處很淡地閃一下')
+      }
+      m.destroy()
+    } finally {
+      mock.timers.reset()
+    }
+  }
+})
+
+test('v7：委託路沒中不演「差一點」（只有探索路有）', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: true })
+    const flashes = []
+    E.ctx.flash = (p, size) => flashes.push(size)
+    const m = await E.mount()
+    m.H.rolled('ferry', { result: 'lose' }, 'bounty')
+    mock.timers.tick(1000)
+    assert.deepEqual(flashes, [])
+    m.H.rolled('letter', { result: 'lose' })
+    mock.timers.tick(1000)
+    assert.deepEqual(flashes, [1.2], '郵筒：探索路沒中，鎖孔一閃')
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v7：訪客擲中 → 立刻提示「任務完成後要綁定 Google 才能領取，名額保留到 X」；Google 帳號擲中不提示', async () => {
+  const T0 = Date.UTC(2026, 11, 21, 13, 10)
+  for (const google of [false, true]) {
+    mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: T0 })
+    try {
+      const E = setup({ live: true })
+      E.replies.hidden_status = () => ({ result: 'ok', google, slots: [], rewards: [] })
+      E.replies.hidden_try = () => ({ result: 'win', slot: 1, res_id: 'w1', held_until: T0 + 48 * 3600e3 })
+      const m = await E.mount()
+      for (let k = 0; k < 3; k++) act('eighth_lamp')
+      mock.timers.tick(3300)
+      await flush(12)
+      const tip = E.notes.find((n) => /你目前是訪客/.test(n))
+      if (google) assert.equal(tip, undefined)
+      else assert.match(tip, /綁定 Google 帳號才能領取獎勵。名額保留到 12 月 23 日 21:10（台灣時間）/)
+      m.destroy()
+    } finally {
+      mock.timers.reset()
+    }
+  }
+})

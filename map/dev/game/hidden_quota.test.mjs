@@ -148,13 +148,14 @@ test('名額（Astra 必修 2）：排隊等鎖期間跨過保留期限 → 拿�
   assert.equal(r.result, 'expired')
 })
 
-test('名額（Astra 必修 3）：沒登入、訪客、沒綁 Google 的電子郵件帳號都不能搶名額；未知任務拒絕', async () => {
+test('名額（Astra 必修 3，v7 改）：沒登入不能擲；訪客、沒綁 Google 的電子郵件帳號 v7 起可以擲骰保留（完成時才要 Google）；未知任務拒絕', async () => {
   const db = createDb({ rand: () => 0 })
   assert.equal((await db.hiddenTry(null, 'ferry', '甲')).result, 'need_google')
-  assert.equal((await db.hiddenTry('u1', 'ferry', '甲', { anonymous: true })).result, 'need_google')
-  assert.equal((await db.hiddenTry('u2', 'ferry', '甲', { google: false })).result, 'need_google')
-  assert.equal((await db.hiddenTry('u1', 'dragon', '甲')).result, 'bad')
   assert.equal(db.rolls.length, 0)
+  assert.equal((await db.hiddenTry('u1', 'ferry', '甲', { anonymous: true })).result, 'win')
+  assert.equal((await db.hiddenTry('u2', 'ferry', '乙', { google: false })).result, 'win')
+  assert.equal((await db.hiddenTry('u3', 'dragon', '丙')).result, 'bad')
+  assert.equal(db.rolls.length, 2)
 })
 
 test('名額（Astra 必過項）：同一帳號跨天、換角色都不能佔第二個位置；保留逾期被釋出後，舊的完成與領獎請求一律拒絕', async () => {

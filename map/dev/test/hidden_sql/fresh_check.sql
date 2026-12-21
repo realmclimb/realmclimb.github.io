@@ -1,4 +1,4 @@
--- v6 全新安裝後的行為檢查（run.sh 呼叫；預期結果見 map/dev/docs/hidden/spec.md 第 8 節）
+-- v6／v7 全新安裝後的行為檢查（run.sh 呼叫；預期結果 expected.txt，說明見 map/dev/docs/hidden/spec.md 第 8、11 節）
 \set ON_ERROR_STOP 1
 set role authenticated;
 set test.uid = '11111111-1111-1111-1111-111111111111';
@@ -12,7 +12,7 @@ select '6 壞格式', public.hidden_bind_char('a b')::text;
 set test.uid = '33333333-3333-3333-3333-333333333333';
 set test.jwt = '{"is_anonymous": true}';
 select '7 訪客綁 guest1', public.hidden_bind_char('guest1')::text;
-select '8 訪客擲骰', public.hidden_try('ferry', 'guest1', '客')::text;
+select '8 訪客擲骰（v7：訪客也能擲，結果是 win 或 lose）', public.hidden_try('ferry', 'guest1', '客') ->> 'result' in ('win', 'lose');
 set test.jwt = '';
 reset role;
 -- u1 的 cidB 直接放一筆保留（避開 20% 擲骰）
@@ -50,4 +50,83 @@ insert into auth.identities values ('33333333-3333-3333-3333-333333333333', 'goo
 set role authenticated;
 set test.uid = '33333333-3333-3333-3333-333333333333';
 select '18 訪客綁 Google 後用 guest1 擲骰（不是 not_bound／need_google）', public.hidden_try('ferry', 'guest1', '客') ->> 'result' not in ('not_bound', 'need_google');
+reset role;
+
+-- ===== v7：訪客也能搶（完成時要已綁 Google 才發獎）=====
+insert into auth.users values ('44444444-4444-4444-4444-444444444444'), ('55555555-5555-5555-5555-555555555555'), ('66666666-6666-6666-6666-666666666666'), ('77777777-7777-7777-7777-777777777777'), ('88888888-8888-8888-8888-888888888888'), ('99999999-9999-9999-9999-999999999999');
+insert into auth.users values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa');
+insert into auth.identities values ('aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'google');
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set test.uid = '44444444-4444-4444-4444-444444444444';
+select '19 訪客 g4 登記角色 gch4', public.hidden_bind_char('gch4') ->> 'result';
+select '19b 訪客也能投信（v7：結果不是 need_google）', public.hidden_letter_post('gch4') ->> 'result' in ('posted', 'not_night', 'not_rain');
+reset role;
+-- g4 擲中郵筒（直接放一筆保留，避開 5% 機率）
+update public.hidden_slots set status = 'held', uid = '44444444-4444-4444-4444-444444444444', res_id = 'ffffffff-0000-0000-0000-000000000006', cid = 'gch4', char_name = '客四', held_until = clock_timestamp() + interval '48 hours', progress = '{}' where quest = 'letter' and slot = 1;
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set test.uid = '44444444-4444-4444-4444-444444444444';
+select '20 訪客 g4 送進度 0~4', public.hidden_progress('letter', 'ffffffff-0000-0000-0000-000000000006', 0, 'gch4') ->> 'result', public.hidden_progress('letter', 'ffffffff-0000-0000-0000-000000000006', 1, 'gch4') ->> 'result', public.hidden_progress('letter', 'ffffffff-0000-0000-0000-000000000006', 2, 'gch4') ->> 'result', public.hidden_progress('letter', 'ffffffff-0000-0000-0000-000000000006', 3, 'gch4') ->> 'result', public.hidden_progress('letter', 'ffffffff-0000-0000-0000-000000000006', 4, 'gch4') ->> 'result';
+select '21 訪客 g4 交件（還沒綁 Google）', public.hidden_finish('letter', 'ffffffff-0000-0000-0000-000000000006', 'gch4') ->> 'result', (public.hidden_finish('letter', 'ffffffff-0000-0000-0000-000000000006', 'gch4') ->> 'held_until')::bigint > 0;
+reset role;
+select '22 名額仍保留、沒有發獎紀錄', (select status from public.hidden_slots where quest = 'letter' and slot = 1), (select count(*) from public.hidden_rewards where quest = 'letter');
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set test.uid = '44444444-4444-4444-4444-444444444444';
+select '23 訪客 g4 重連狀態', public.hidden_status() ->> 'result', public.hidden_status() ->> 'google', jsonb_array_length(public.hidden_status() -> 'slots');
+select '24 訪客不能送領獎記號', public.hidden_reward_ack('letter', 'ffffffff-0000-0000-0000-000000000006', 'title', 'gch4') ->> 'result';
+reset role;
+insert into auth.identities values ('44444444-4444-4444-4444-444444444444', 'google');
+set role authenticated;
+set test.jwt = '';
+set test.uid = '44444444-4444-4444-4444-444444444444';
+select '25 g4 綁 Google 後交件', public.hidden_finish('letter', 'ffffffff-0000-0000-0000-000000000006', 'gch4') ->> 'result', public.hidden_status() ->> 'google';
+reset role;
+-- 訪客保留 48 小時內沒綁定：期限過了交件回 expired，下一次有人擲骰時名額放回
+update public.hidden_slots set status = 'held', uid = '55555555-5555-5555-5555-555555555555', res_id = 'ffffffff-0000-0000-0000-000000000007', cid = 'gch5', char_name = '客五', held_until = clock_timestamp() - interval '1 minute', progress = '{"step": 4}' where quest = 'ferry' and slot = 3;
+insert into public.hidden_chars (cid, uid) values ('gch5', '55555555-5555-5555-5555-555555555555');
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set test.uid = '55555555-5555-5555-5555-555555555555';
+select '26 訪客 g5 保留過期才交件', public.hidden_finish('ferry', 'ffffffff-0000-0000-0000-000000000007', 'gch5') ->> 'result';
+-- 訪客同一個網路每天每個任務最多 3 次（Google 帳號不受限；拿不到位址不限制）
+set request.headers = '{"x-forwarded-for": "203.0.113.7, 10.0.0.1"}';
+set test.uid = '66666666-6666-6666-6666-666666666666';
+select '27a g6', public.hidden_bind_char('gch6') ->> 'result', public.hidden_try('eighth', 'gch6', '客六') ->> 'result' in ('win', 'lose');
+select '27b g6 同一天再叫（不算次數）', public.hidden_try('eighth', 'gch6', '客六') ->> 'again' is not null or public.hidden_try('eighth', 'gch6', '客六') ->> 'result' = 'held';
+set test.uid = '77777777-7777-7777-7777-777777777777';
+select '27c g7', public.hidden_bind_char('gch7') ->> 'result', public.hidden_try('eighth', 'gch7', '客七') ->> 'result' in ('win', 'lose');
+set test.uid = '88888888-8888-8888-8888-888888888888';
+select '27d g8', public.hidden_bind_char('gch8') ->> 'result', public.hidden_try('eighth', 'gch8', '客八') ->> 'result' in ('win', 'lose');
+set test.uid = '99999999-9999-9999-9999-999999999999';
+select '28 同一網路第 4 個訪客', public.hidden_bind_char('gch9') ->> 'result', public.hidden_try('eighth', 'gch9', '客九') ->> 'result';
+select '29 同一網路、別的任務照常', public.hidden_try('ferry', 'gch9', '客九') ->> 'result' in ('win', 'lose');
+set request.headers = '{"cf-connecting-ip": "198.51.100.9"}';
+select '30 換一個網路', public.hidden_try('eighth', 'gch9', '客九') ->> 'result' in ('win', 'lose');
+set test.jwt = '';
+set request.headers = '{"x-forwarded-for": "203.0.113.7"}';
+set test.uid = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+select '31 Google 帳號同一網路不受限', public.hidden_bind_char('cidGa') ->> 'result', public.hidden_try('eighth', 'cidGa', '甲A') ->> 'result' in ('win', 'lose');
+reset role;
+select '32 只存雜湊、次數', (select count(*) from public.hidden_guest_rolls where ip_hash like '%203.0.113%' or ip_hash like '%198.51%'), (select sum(n) from public.hidden_guest_rolls), (select string_agg(quest || ':' || n, ',' order by quest, n) from public.hidden_guest_rolls);
+select '33 訪客次數表前端讀不到', has_table_privilege('authenticated', 'public.hidden_guest_rolls', 'select'), has_table_privilege('anon', 'public.hidden_guest_rolls', 'select');
+select '34 過期沒綁的訪客保留，下一次有人擲骰時已放回', (select uid is distinct from '55555555-5555-5555-5555-555555555555' from public.hidden_slots where quest = 'ferry' and slot = 3);
+-- IPv6 以 /64 網段計算：同一個網段換尾碼還是同一個網路
+reset role;
+insert into auth.users values ('bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb'), ('cccccccc-cccc-cccc-cccc-cccccccccccc'), ('dddddddd-dddd-dddd-dddd-dddddddddddd'), ('eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee');
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set request.headers = '{"cf-connecting-ip": "2001:db8:1:2::a"}';
+set test.uid = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb';
+select '35a 6b', public.hidden_bind_char('gcb') ->> 'result', public.hidden_try('ferry', 'gcb', '六B') ->> 'result' in ('win', 'lose');
+set request.headers = '{"cf-connecting-ip": "2001:db8:1:2::b"}';
+set test.uid = 'cccccccc-cccc-cccc-cccc-cccccccccccc';
+select '35b 6c', public.hidden_bind_char('gcc') ->> 'result', public.hidden_try('ferry', 'gcc', '六C') ->> 'result' in ('win', 'lose');
+set request.headers = '{"cf-connecting-ip": "2001:db8:1:2:aaaa::1"}';
+set test.uid = 'dddddddd-dddd-dddd-dddd-dddddddddddd';
+select '35c 6d', public.hidden_bind_char('gcd') ->> 'result', public.hidden_try('ferry', 'gcd', '六D') ->> 'result' in ('win', 'lose');
+set request.headers = '{"cf-connecting-ip": "2001:db8:1:2:ffff::9", "x-forwarded-for": "10.9.9.9"}';
+set test.uid = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
+select '36 同一個 /64 網段第 4 個訪客（x-forwarded-for 改不掉 cf-connecting-ip）', public.hidden_bind_char('gce') ->> 'result', public.hidden_try('ferry', 'gce', '六E') ->> 'result';
 reset role;

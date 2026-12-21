@@ -386,7 +386,7 @@ test('第三輪 P1：hidden_finish 回 done、但記「已確認」時存檔失�
 
 test('第三輪 P2：訪客（need_google）可以看線索但不同步獎勵：三輪定時器 0 次 ACK、記號保留；重新取得資格後補送', async () => {
   assert.deepEqual(statusAccess({ result: 'need_google' }), { avail: 'on', clues: true, rewards: false })
-  assert.deepEqual(statusAccess({ result: 'ok' }), { avail: 'on', clues: true, rewards: true })
+  assert.deepEqual(statusAccess({ result: 'ok' }), { avail: 'on', clues: true, rewards: true, guest: false })
   assert.deepEqual(statusAccess({ result: 'error', code: 'PGRST202' }), { avail: 'off', clues: false, rewards: false })
   assert.equal(statusAccess({ result: 'error', error: 'timeout' }), null)
   const db = createDb({ rand: () => 0 })

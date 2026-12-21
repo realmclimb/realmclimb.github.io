@@ -104,6 +104,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       }, 0)
     } else if (e.type === 'say') setTimeout(() => say(e.speaker || data.quests[e.quest]?.title || '隱藏任務', e.lines), 0)
     else if (e.type === 'hint') qui.notify(e.text)
+    else if (e.type === 'near') nearMiss(e.quest, e.path)
     else if (e.type === 'started') {
       ctx.toast('隱藏任務：' + e.title)
       ctx.audio('quest/accept', 1)
@@ -131,6 +132,9 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       const res = demo && D.full[id] ? await roller.demoFull(id) : await roller.roll(id, path)
       if (!valid()) return // 回應晚到、實例已失效：不動引擎
       H.rolled(id, res, path)
+      if (id === 'eighth' && path === 'explore' && res?.result === 'win') lampReply(0)
+      // v7：訪客擲中：先講清楚要綁定 Google 才能領獎、名額保留到什麼時候
+      if (guest && !demo && res?.result === 'win') qui.notify('你目前是訪客：任務完成後要綁定 Google 帳號才能領取獎勵。名額保留到 ' + (Number.isFinite(res.held_until) ? twTime(res.held_until) + '（台灣時間）' : '48 小時後') + '。', '', 9000)
     } finally {
       rolling = false
     }
@@ -191,6 +195,34 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       }
     })
   }
+  // v7：訪客（沒綁 Google）也能擲骰、保留名額、做任務；完成時要已綁定 Google 才發獎
+  const guestWait = {},
+    guestTold = {}
+  const twTime = (ms) => {
+    const d = new Date(ms + 8 * 3600e3)
+    return d.getUTCMonth() + 1 + ' 月 ' + d.getUTCDate() + ' 日 ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0')
+  }
+  // 綁定入口：用設定裡現有的「綁定 Google（保留目前角色）」流程
+  function linkGoogle() {
+    const b = document.getElementById('linkGoogle')
+    if (b && !b.disabled) {
+      b.click()
+      return true
+    }
+    qui.notify('請從選單的「設定」綁定 Google 帳號（保留目前角色）。')
+    return false
+  }
+  function guestPrompt(id, until) {
+    if (guestTold[id] || !valid()) return
+    guestTold[id] = true
+    const when = Number.isFinite(until) ? '名額保留到 ' + twTime(until) + '（台灣時間）' : '名額保留 48 小時'
+    say(data.quests[id].title, ['你完成了這個隱藏任務。', '綁定 Google 帳號後才能領取獎勵。' + when + '，期限內沒有綁定，名額會放回去給別人。'], {
+      choices: ['綁定 Google（保留目前角色）', '晚點再說'],
+      done: (i) => {
+        if (i === 0 && valid()) linkGoogle()
+      },
+    })
+  }
   // 完成要伺服器確認（保留中、未過期），確認了才發獎；沒連上的話之後再試
   let finishing = false
   async function confirmDone() {
@@ -207,11 +239,18 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
           continue
         }
         if (pr.result !== 'ok' && pr.result !== 'done') continue
+        if (guestWait[id] > Date.now()) continue // v7：訪客還沒綁定，一分鐘問一次就好
         const r = await roller.finish(id, H.res(id))
         if (!valid()) break
         if (r.result === 'done') {
+          delete guestWait[id]
           if (H.finished(id, true)) reward(id, flush())
         } else if (r.result === 'expired') H.finished(id, false)
+        else if (r.result === 'need_google') {
+          // v7：訪客完成了，但要綁定 Google 才發獎；名額保留到期限（期限內沒綁定，伺服器會放回名額）
+          guestWait[id] = Date.now() + 60000
+          guestPrompt(id, r.held_until)
+        }
       }
     } finally {
       finishing = false
@@ -249,6 +288,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
   }
   // 回 'on'／'off'／'error'（給輪詢器排下一次）
   let bindDone = false
+  let guest = false // v7：伺服器說這個帳號還沒綁 Google
   async function syncStatus() {
     if (demo) return 'on'
     // v6：先登記目前角色（第一次登記時綁定到這個帳號；訪客也先綁，避免角色編號外流後被搶先綁走）
@@ -265,6 +305,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       cid: ctx.cid,
       guard,
       onAccess: (acc) => {
+        guest = !!acc.guest
         rewardsOk = acc.rewards
         setAvail(acc.avail)
       },
@@ -480,7 +521,22 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
   function lampFlash(reply) {
     const g = ground(T.eighth_lamp.x, T.eighth_lamp.y)
     for (let k = 0; k < 3; k++) setTimeout(() => ctx.flash(E(565, 255, g + 4), 5, 0xffe3a0, 0.45), k * 650)
-    if (reply) for (let k = 0; k < 3; k++) setTimeout(() => ctx.flash(E(625, -60, 6), 18, 0xfff0b0, 0.5), 2400 + k * 650)
+    if (reply) lampReply(2400)
+  }
+  function lampReply(delay) {
+    for (let k = 0; k < 3; k++) setTimeout(() => valid() && ctx.flash(E(625, -60, 6), 18, 0xfff0b0, 0.5), delay + k * 650)
+  }
+  // 沒中：很淡的「差一點」——遠處閃一下就熄（不像擲中時的三下回光，也不出現人物）
+  function nearMiss(id, path) {
+    if (path !== 'explore' || !valid()) return
+    if (id === 'eighth') setTimeout(() => valid() && ctx.flash(E(625, -60, 6), 9, 0xfff0b0, 0.16), 500)
+    else if (id === 'ferry') {
+      const p = T.ferry_far
+      setTimeout(() => valid() && ctx.flash(E(p.x, p.y, ground(p.x, p.y) + 1.5), 3, 0xffd27a, 0.18), 400)
+    } else if (id === 'letter') {
+      const p = T.letter_box
+      ctx.flash(E(p.x, p.y, ground(p.x, p.y) + 1.1), 1.2, 0xffe9b0, 0.14)
+    }
   }
   async function play(e) {
     const id = e.id
@@ -548,7 +604,8 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
         return
       }
       if (r.flash) {
-        lampFlash(true)
+        // 對岸回光只在確定開始時（委託路擲中過的當晚）；要擲的等伺服器結果（擲中才回光，沒中只有很淡的一閃）
+        lampFlash(!!r.reply)
         ctx.audio('lampFlash', 0.8)
       }
       if (r.climb) return say('鐘樓', ['你踩著繩梯又爬上了鐘樓頂。'], { done: () => valid() && fade(() => valid() && ctx.teleport(564.4, 255.5)) })

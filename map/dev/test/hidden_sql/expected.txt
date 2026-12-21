@@ -1,6 +1,6 @@
 == 全新安裝（同一個檔跑兩次）
-13|11
-hidden_chars:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
+14|12
+hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
 1 u1 綁 cidB|{"new": true, "result": "ok"}
 2 u1 再綁 cidB|{"result": "ok"}
 3 u2 綁 cidB|{"result": "taken"}
@@ -8,7 +8,7 @@ hidden_chars:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidd
 5 u2 用沒綁的 cidZ 投信|{"result": "not_bound"}
 6 壞格式|{"result": "bad"}
 7 訪客綁 guest1|{"new": true, "result": "ok"}
-8 訪客擲骰|{"result": "need_google"}
+8 訪客擲骰（v7：訪客也能擲，結果是 win 或 lose）|t
 9 u1 用沒綁的 cidQ 送進度|{"result": "not_bound"}
 10 u1 cidB 進度 0~4|ok|ok|ok|ok|ok
 10b u1 用沒綁的 cidQ 交件|not_bound
@@ -21,9 +21,45 @@ psql:dev/test/hidden_sql/fresh_check.sql:40: ERROR:  permission denied for funct
 16 一帳號 20 個上限|ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,limit
 17 角色綁定表前端讀不到|f|f
 18 訪客綁 Google 後用 guest1 擲骰（不是 not_bound／need_google）|t
-== v5 → v6 升級
-13|11
-hidden_chars:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
+19 訪客 g4 登記角色 gch4|ok
+19b 訪客也能投信（v7：結果不是 need_google）|t
+20 訪客 g4 送進度 0~4|ok|ok|ok|ok|ok
+21 訪客 g4 交件（還沒綁 Google）|need_google|t
+22 名額仍保留、沒有發獎紀錄|held|0
+23 訪客 g4 重連狀態|ok|false|1
+24 訪客不能送領獎記號|bad
+25 g4 綁 Google 後交件|done|true
+26 訪客 g5 保留過期才交件|expired
+27a g6|ok|t
+27b g6 同一天再叫（不算次數）|t
+27c g7|ok|t
+27d g8|ok|t
+28 同一網路第 4 個訪客|ok|guest_limit
+29 同一網路、別的任務照常|t
+30 換一個網路|t
+31 Google 帳號同一網路不受限|ok|t
+32 只存雜湊、次數|0|5|eighth:1,eighth:3,ferry:1
+33 訪客次數表前端讀不到|f|f
+34 過期沒綁的訪客保留，下一次有人擲骰時已放回|t
+35a 6b|ok|t
+35b 6c|ok|t
+35c 6d|ok|t
+36 同一個 /64 網段第 4 個訪客（x-forwarded-for 改不掉 cf-connecting-ip）|ok|guest_limit
+== v5 → 目前版本 升級
+14|12
+hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
+dup→11
+oldB→11
+oldL→22
+oldR→22
+A 升級後 u1 的 oldB 補送領獎記號|ok
+B 升級後 u1 的 dup 保留中送進度|ok
+C u2 想綁 dup（已被 u1 先綁）|taken
+D u2 的 oldL 綁定照舊|ok
+E 公開查詢|{"result": "ok", "titles": {"oldB": {"name": "老乙", "titles": ["ferry"]}}}
+== v6 → 目前版本 升級
+14|12
+hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
 dup→11
 oldB→11
 oldL→22
