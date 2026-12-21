@@ -25,12 +25,12 @@
 | 拔劍 | [正側面](movement/gs-draw.mp4) | [正側面](movement/sh-draw.mp4) | MH_DRAW 右手向背後握住劍柄，從肩外側旋出，左手接握。 | 待審／待審 |
 | 收劍 | [正側面](movement/gs-stow.mp4) | [正側面](movement/sh-stow.mp4) | MH_SHEATHE 先鬆左掌再收回背架。左盾留在手上。 | 待審／待審 |
 | 背負行走 | [正側面](movement/gs-back.mp4) | [正側面](movement/sh-back.mp4) | MH_WALK 加斜背架，另看背部與披肩間隙。 | 待審／待審 |
-| 第一刀 | [正側面](attacks/gs-cut1.mp4) | 待錄 | MH_A1 右上至左下，延遲帶回。 | 待審／待審 |
-| 第二刀 | 待錄 | 待錄 | MH_A2 左向右回掃。 | 待審／待審 |
-| 第三刀 | 待錄 | 待錄 | MH_A3 由高處下劈，收尾先壓住再抬回。 | 待審／待審 |
-| 三連 | 待錄 | 待錄 | A1 → A2 → A3。以同一條跨段刀軌銜接。 | 待審／待審 |
-| 蓄力重擊 | 待錄 | 待錄 | MH_HV 蓄勢、放開、撞擊、停留和復位。 | 待審／待審 |
-| 盾擊 | — | 待錄 | MH_BLOCKHIT 轉肩，盾面向前推出，右手劍避到側面。 | 待審／待審 |
+| 第一刀 | [正側面](attacks/gs-cut1.mp4) | [正側面](attacks/sh-cut1.mp4) | MH_A1 右上至左下，延遲帶回。 | 待審／待審 |
+| 第二刀 | [正側面](attacks/gs-cut2.mp4) | [正側面](attacks/sh-cut2.mp4) | MH_A2 左向右回掃。 | 待審／待審 |
+| 第三刀 | [正側面](attacks/gs-cut3.mp4) | [正側面](attacks/sh-cut3.mp4) | MH_A3 由高處下劈，收尾先壓住再抬回。 | 待審／待審 |
+| 三連 | [正側面](attacks/gs-chain.mp4) | [正側面](attacks/sh-chain.mp4) | A1 → A2 → A3。以同一條跨段刀軌銜接。 | 待審／待審 |
+| 蓄力重擊 | [正側面](attacks/gs-charge.mp4) | [正側面](attacks/sh-charge.mp4) | MH_HV 蓄勢、放開、撞擊、停留和復位。 | 待審／待審 |
+| 盾擊 | — | [正側面](attacks/sh-bash.mp4) | MH_BLOCKHIT 轉肩，盾面向前推出，右手劍避到側面。 | 待審／待審 |
 
 ## 攻擊節奏
 
