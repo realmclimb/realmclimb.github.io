@@ -370,3 +370,27 @@ test('十人同幀命中，先限骨架取樣，保留本機，低畫質只保�
     fx.dispose()
   }
 })
+
+test('遠端低幀率一次跳過刀弧，接續上個姿勢一次，換招和瞬移不連線',()=>{
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(),fx=playerChannel(T,scene)
+  const r=actor(scene,0)
+  fx.set(r,'ice')
+  function frame(n,t,x){
+    r.anim.n=n
+    r.cur.time=t
+    r.g.position.x=x
+    fx.step(.033,cam,null,0,false,false)
+    return scene.getObjectByName('weaponEnchant').children.some(o=>o.visible&&o.renderOrder===8&&!o.isInstancedMesh)
+  }
+  assert.equal(frame('MH_HV',.308,0),false)
+  assert.equal(frame('MH_HV',.872,1.52),true)
+  for(let i=0;i<13;i++)frame('MH_HV',.872,1.52)
+  assert.equal(frame('MH_HV',.872,1.52),false)
+  assert.equal(frame('MH_A2',.09,0),false)
+  assert.equal(frame('MH_A2',.49,.9),true)
+  assert.equal(frame('MH_A3',.336,1),false)
+  for(let i=0;i<12;i++)frame('Idle',0,0)
+  assert.equal(frame('MH_HV',.308,0),false)
+  assert.equal(frame('MH_HV',.872,10),false)
+  fx.dispose()
+})

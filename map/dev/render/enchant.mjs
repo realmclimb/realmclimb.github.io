@@ -57,10 +57,10 @@ function ribbon(T, uniforms, quad) {
   tongues.instanceMatrix.setUsage(T.DynamicDrawUsage)
   const samples=new Float32Array(count*6),outer=p.clone(),mat=new T.Matrix4()
   let n=0, length=.2, token=null
-  function step(dt,kind,id,base,tip,full){
+  function step(dt,kind,id,base,tip,full,bridge=false){
     for(let i=0;i<n;i++) time[i]+=dt
     while(n && time[n-1]>=length)n--
-    if(kind && (id!==token || last.distanceToSquared(tip)>4)){ n=0; token=id }
+    if(kind && (id!==token || (!bridge && last.distanceToSquared(tip)>4))){ n=0; token=id }
     if(kind && (!n || last.distanceToSquared(tip)>.000008)){
       length=kind===2?.355:.242
       last.copy(tip)
@@ -363,7 +363,7 @@ export function createEnchantFX(T,scene,contact) {
     const patch=local?heatPatch(T,blade,u):null
     const trail=ribbon(T,u,quad),light=surface(T,quad)
     group.add(blade,trail.mesh,light,steel,trail.tongues)
-    const previous=tip.clone(),tangent=tip.clone()
+    const previous=tip.clone(),grip=base.clone(),tangent=tip.clone()
     let element=null,level=0,opening=false,pending=false,elapsed=0,positioned=false,last=null,lastMesh=null
     function set(next){
       if(next!=='ice' && next!=='fire' && next!==null)return false
@@ -389,6 +389,7 @@ export function createEnchantFX(T,scene,contact) {
     hide()
     function sample(item,read,floor,kind,token,width){
       previous.copy(tip)
+      grip.copy(base)
       const mesh=item?.children?.[0]
       if(item!==last || mesh!==lastMesh){hide();last=item;lastMesh=mesh}
       if(!element || !item || !read(item,base,tip)){hide();return false}
@@ -403,6 +404,9 @@ export function createEnchantFX(T,scene,contact) {
         steel.geometry=model.geometry
         steel.visible=true
       }
+      // 同一次遠端揮擊才補起點。握把和劍尖都要在原地附近，換武器或重新可見不補。
+      s.seed=positioned && !local && kind && !s.kind && s.token===token &&
+        grip.distanceToSquared(base)<2.56 && previous.distanceToSquared(tip)<10.24
       s.floor=floor
       s.kind=kind
       s.token=token
@@ -436,7 +440,8 @@ export function createEnchantFX(T,scene,contact) {
         pending=false
       }
       if(tier===2 || local || (!low && s.distance<18)){
-        trail.step(dt,opening?s.kind:0,s.token,base,tip,tier===2)
+        if(opening && s.seed)trail.step(0,s.kind,s.token,grip,previous,false)
+        trail.step(dt,opening?s.kind:0,s.token,base,tip,tier===2,s.seed)
         elapsed+=dt
         const gap=s.kind?.022:ice?.086:.036
         if(elapsed>gap && opening && level>.45){
@@ -551,12 +556,14 @@ const contacts=new Map(Object.entries({
   '1H_Melee_Attack_Slice_Diagonal':.175,'1H_Melee_Attack_Slice_Horizontal':.172,
   '1H_Melee_Attack_Chop':.235,'1H_Melee_Attack_Stab':.215,
 }))
-export function remoteSwing(r){
+export function remoteSwing(r,previous){
   const a=r.anim,at=contacts.get(a?.n)
   if(at===undefined)return 0
   const t=r.cur?.time ?? a.shown ?? a.t
   const heavy=a.n==='MH_HV' || a.n==='MH_JUMP' || a.n==='MH_SPIN'
-  return t>=at-(heavy?.27:.15) && t<=at+.19 ? (heavy?2:1) : 0
+  // 插值遇到低幀率，可能一幀跨過整個揮擊區間。用實際兩個姿勢連一次。
+  const start=at-(heavy?.27:.15)
+  return t>=start && (t<=at+.19 || previous<start) ? (heavy?2:1) : 0
 }
 
 function equipped(actor){
@@ -585,12 +592,14 @@ export function playerChannel(T,scene,contact) {
       kind=swingWindow(actor.atk,actor.cast)
       action=actor.atk||actor.cast
     }else if(id?.anim){
-      kind=remoteSwing(id)
       if(s.clip!==id.anim.n || s.serial!==id.anim.rs){
+        s.lastTime=undefined
         s.action++
         s.clip=id.anim.n
         s.serial=id.anim.rs
       }
+      kind=remoteSwing(id,s.lastTime)
+      s.lastTime=id.cur?.time ?? id.anim.shown ?? id.anim.t
       action=s.action
     }
     s.ready=s.sample(item,swordSocket,id?(id.h??id.g?.position.y??0):floor,kind,action,.023)
