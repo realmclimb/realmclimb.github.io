@@ -45,6 +45,8 @@ export function scene(v) {
   const f = v.flags || {}
   if (at(v, '05', 4, 5)) out.actors.push({ id: 'caspar', x: 632, y: 650, face: [628.5, 653.5] })
   if (at(v, '06', 0)) out.actors.push({ id: 'edmund', x: 603, y: 588.5, face: [610, 586] })
+  // 06 瓦登會巡守（製作人 12-21 Meshy 建模 N19）：找到清單後「燈房外傳來腳步聲」，停在燈房東門前；選「當面要他開箱」才留到取燈芯，選「躲開」就走遠
+  if (at(v, '06', 4) || (at(v, '06', 5) && f.a2Wick === 'confront')) out.actors.push({ id: 'warden', ...WARDEN })
   if (at(v, '07', 0)) out.actors.push({ id: 'sid', x: 624, y: 655, face: [628, 650] })
   if (at(v, '07', 3)) out.line = 'taut'
   if (at(v, '08', 2)) out.scraps = true
@@ -261,6 +263,8 @@ export function hookFly(t) {
 //     放大 5.79 倍 → 全高 11 m、石基直徑 7.2 m；正面朝西北（08 玩家從西北走來）；石基用腳下一圈最低點貼地（坡地不浮空）。
 //   風車塔窗 WM2：方窗寬 1.90、厚 0.24，背面（−z）平的；照側面窗的大小（塔身 0.24）放大 0.73（寬 1.39 m），
 //     裝在背面正中、跟側面窗同高（y 0.08），背牆往上收窄（每往上 1 單位往內 0.19 → 傾斜 10.7°），窗跟著同樣角度貼齊。
+// 巡守站位：燈房東門（門在 x＝617＋3.05）前 2 m，面向門
+export const WARDEN = { x: 622, y: 603, face: [617, 603] }
 export const HOUSE = { at: [617, 603], k: 4.5, c: [-0.04, -0.952, -0.01], rot: Math.PI / 2, back: -0.625, win: { k: 0.885, sill: 1.2, h: 0.879, d: 0.205 }, col: [3.05, 3.3, 6.0] }
 // 石腳比木牆向外多出約 0.25 m。連外沿一起取樣，留 5 cm 入土。
 export function houseBase(ground) {

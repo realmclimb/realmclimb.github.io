@@ -452,4 +452,19 @@ test('風車葉片 WB1：兩級檔齊全、面數在預算內；轂背面貼在�
   assert.match(html, /a17Sails\(M\);console\.log\('a17 models ok'\)/)
   assert.match(html, /for\(const a of p\.hub\.children\)a\.children\[0\]\.visible=false;p\.hub\.add\(l\)/)
 })
+// 12-21 瓦登會巡守 N19：06 第 4 步出現在燈房東門前；當面要他開箱才留到第 5 步
+test('瓦登會巡守：06 找到清單後出現在燈房東門前，選當面才留下', async () => {
+  const A = await import('./act2.mjs'), sc = (step, wick) => A.scene({ quest: '06', step, flags: wick ? { a2Wick: wick } : {} })
+  const ids = o => o.actors.map(a => a.id)
+  assert.ok(!ids(sc(3)).includes('warden'))
+  assert.ok(ids(sc(4)).includes('warden'))
+  assert.ok(ids(sc(5, 'confront')).includes('warden'))
+  assert.ok(!ids(sc(5, 'quiet')).includes('warden'))
+  const w = sc(4).actors.find(a => a.id === 'warden'), H = A.HOUSE
+  assert.ok(w.x > H.at[0] + H.col[0] + 1 && Math.abs(w.y - H.at[1]) < 0.5, '站在東門外')
+  const all = JSON.parse(readFileSync(new URL('c/npc_all.json', MAP)))
+  assert.ok(all.warden && all.warden.Idle, '巡守待機動作')
+  const g = JSON.parse(readFileSync(new URL('g/npc_warden.json', MAP)))
+  assert.ok(g.meshes.some(m => m.name === 'Mesh_0_far'), '巡守近遠兩級')
+})
 
