@@ -17,12 +17,11 @@ export const isNight = (ms) => {
 }
 export const LETTER_MIN = 23 * 3600e3,
   LETTER_MAX = 25 * 3600e3
-// 示範模式只在本機、預覽站（*.realmclimb.pages.dev，不含正式站 realmclimb.pages.dev）或開發模式生效
-export function demoAllowed(host, dev = false) {
-  if (dev) return true
-  host = String(host || '').toLowerCase()
-  if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]' || host === '::1') return true
-  return host.endsWith('.realmclimb.pages.dev')
+// 示範模式只在本機（localhost、127.0.0.1）與預覽站（preview.realmclimb.pages.dev）生效。
+// 12-21 Astra 複驗 e74784f P1-1：?dev（開發參數）不再放行——正式網域加 ?dev&hiddendemo 也一律不進示範模式。
+export const DEMO_HOSTS = new Set(['localhost', '127.0.0.1', 'preview.realmclimb.pages.dev'])
+export function demoAllowed(host) {
+  return DEMO_HOSTS.has(String(host || '').toLowerCase())
 }
 
 const IDS = ['ferry', 'eighth', 'letter']
@@ -78,7 +77,8 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     error = String(e)
     try {
       const raw = storage?.getItem(key)
-      if (raw && !storage.getItem(key + '_bad')) storage.setItem(key + '_bad', raw)
+      // 失效實例（換角、分頁被接管、已銷毀）不寫壞檔備份
+      if (raw && alive() && !storage.getItem(key + '_bad')) storage.setItem(key + '_bad', raw)
     } catch (e2) {}
   }
   const readOnly = !!error

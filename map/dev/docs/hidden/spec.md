@@ -87,7 +87,8 @@
 
 ## 6. 示範模式（拍片用）
 
-- 網址加 `?hiddendemo`，只在本機、預覽站（*.realmclimb.pages.dev，不含正式站 realmclimb.pages.dev）、開發模式生效；正式站網域一律忽略（有測試）。
+- 網址加 `?hiddendemo`，只在本機（localhost、127.0.0.1）與預覽站（preview.realmclimb.pages.dev）生效；正式站與其他網域一律忽略，`?dev` 也不放行（12-21 複驗 e74784f P1-1，有測試）。
+- 示範工具（主控台 `__hidden`）只在示範模式公開；正式模式 `__hidden` 是 null，不公開任何發獎工具。示範工具也不含外觀發放（會寫進正式存檔），示範的發獎只記在示範紀錄。
 - 一律擲中、名額不寫進資料庫、不看主線進度；畫面上方有「隱藏任務示範模式」標示。
 - 工具（主控台 `__hidden`）：clock('HH:MM', 加幾天) 把時鐘撥到台灣時間某一刻、forward(分鐘)、tide('low')、rain(true)、trace(任務) 直接顯示名額滿了之後的痕跡、caption(標題, 說明)。
 
@@ -105,6 +106,12 @@
 
 - **關閉時**（正式模式）：完全不查伺服器（hidden_clock、hidden_status 等任何 rpc 都不送）、不登記隱藏任務互動點、不顯示老船工、伊蓮不賣空白信紙、博特不給線索、魚簍不扣獸肉——跟「伺服器缺表時安靜停用」一樣，但連問都不問。就算有人先在 Supabase 執行了資料庫指令，正式站也不會開放。
 - **不受影響**：委託板（含第二幕 b16 魚簍交件、b17）、每天 5 張上限；示範模式（`?hiddendemo`，只在預覽站與本機）照常可用。
+- **（12-21 Astra 複驗 e74784f）**
+  - P1-1：示範模式只看網域（本機 localhost／127.0.0.1、預覽站 preview.realmclimb.pages.dev），`?dev` 不再放行；正式網域加 `?dev&hiddendemo` 不會出現隱藏互動點、老船工、伊蓮信紙、博特線索，也不扣背包。index.html 不用改（`RC_DEV` 照舊給其他測試工具用，隱藏任務不再讀它）。
+  - P1-2：正式模式（不管開關）`mountHidden` 回傳的 tools 是 null，side_game 掛到 `globalThis.__hidden` 的也就是 null；示範工具拿掉 grantCosmetic。
+  - P2：隱藏任務停用（總開關關閉、伺服器缺表）時，refresh 把舊存檔的進行中、名額滿紀錄當作空的：不出現末班渡工、老船工、刻名木板、第八道刻痕、鎖孔小牌子、夜色、繩梯；b16 魚簍照常。
+  - 收緊：總開關的覆寫改名 `__testLive`，而且只在沒有 `window` 的環境（node 測試）才接受；瀏覽器頁面一律照 `HIDDEN_LIVE`，舊參數名 `live` 不再有作用。
+  - 測試：hidden_game.test.mjs 4 項（正式網域加 ?dev&hiddendemo、tools 與待發外觀、舊存檔場景、覆寫收緊）、hidden_quests.test.mjs 網域清單；8 種拿掉修正的改法各自會讓測試失敗。
 - 測試：hidden_game.test.mjs「總開關」4 項（常數是 false、關閉時 rpc 0 次／隱藏互動點 0 個／b16 照常交件、打開時跟原本一樣、示範模式照常）。拿掉開關判斷會失敗；關閉時有兩層擋（不排校時與輪詢、伺服器接口一律不送），任一層單獨拿掉另一層仍擋得住。
 
 ### 開放前要做的事（全部完成才打開）

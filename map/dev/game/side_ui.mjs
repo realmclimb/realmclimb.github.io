@@ -337,8 +337,10 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
     if (c.state === 'open') return board.accept(c.id)
     return false
   }
+  let shownDaily = '' // 面板目前顯示的每日額度（開著跨過 05:00 時用來發現要重畫）
   function renderBoard() {
     const v = board.view()
+    shownDaily = JSON.stringify(v.daily || null)
     if (sel >= v.board.length) sel = 0
     const head = make('header', '')
     const d = v.daily || { max: 5, done: 0, accept: true, note: '' }
@@ -425,6 +427,8 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
     place()
     renderTrack()
     syncDialog()
+    // 委託板開著跨過早上 5 點（或額度有變）：引擎已換日，面板也要跟著重畫
+    if (panel.open && JSON.stringify(board.view().daily || null) !== shownDaily) renderBoard()
   }, 250)
   renderTrack()
   return {

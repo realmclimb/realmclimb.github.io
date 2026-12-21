@@ -21,10 +21,11 @@ function readAll(h) {
   for (let i = 0; i < 20 && h.dialog; i++) h.confirm()
 }
 
-test('示範模式：只在本機、預覽站、開發模式；正式站一律不開', () => {
-  for (const host of ['localhost', '127.0.0.1', 'preview.realmclimb.pages.dev', 'claude-hidden.realmclimb.pages.dev', 'abc123.realmclimb.pages.dev']) assert.equal(demoAllowed(host), true, host)
-  for (const host of ['realmclimb.pages.dev', 'alan81887412.github.io', 'realmclimb.github.io', 'evil-realmclimb.pages.dev', 'realmclimb.pages.dev.evil.com', '']) assert.equal(demoAllowed(host), false, host)
-  assert.equal(demoAllowed('realmclimb.pages.dev', true), true)
+test('示範模式：只在本機（localhost、127.0.0.1）與預覽站（preview.realmclimb.pages.dev）；正式站一律不開，?dev 也不放行（複驗 e74784f P1-1）', () => {
+  for (const host of ['localhost', '127.0.0.1', 'preview.realmclimb.pages.dev', 'LOCALHOST']) assert.equal(demoAllowed(host), true, host)
+  for (const host of ['realmclimb.pages.dev', 'alan81887412.github.io', 'realmclimb.github.io', 'claude-hidden.realmclimb.pages.dev', 'abc123.realmclimb.pages.dev', 'evil-realmclimb.pages.dev', 'realmclimb.pages.dev.evil.com', 'preview.realmclimb.pages.dev.evil.com', '']) assert.equal(demoAllowed(host), false, host)
+  assert.equal(demoAllowed('realmclimb.pages.dev', true), false, '第二個參數（舊的開發模式）一律忽略')
+  assert.equal(demoAllowed('realmclimb.github.io', true), false)
 })
 
 test('時間：一律看台灣時間（不看這台電腦的時區）：夜晚 19–05、05:00 換日', () => {

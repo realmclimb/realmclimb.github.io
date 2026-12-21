@@ -59,7 +59,7 @@ export function createBountyBoard(
     active: {},
     done: {},
     total: 0,
-    daily: { day: '', n: 0 }, // 今天（台灣時間 05:00 換日）已交幾張
+    daily: { day: '', n: 0, last: 0 }, // 今天（台灣時間 05:00 換日）已交幾張；last＝上次交件的時間（防本機時間往回撥）
   })
   let s = fresh(),
     error = null
@@ -73,7 +73,7 @@ export function createBountyBoard(
       out.seed = Number.isInteger(d.seed) ? d.seed >>> 0 : out.seed
       out.draws = Number.isInteger(d.draws) && d.draws >= 0 ? d.draws : 0
       out.total = Number.isInteger(d.total) && d.total >= 0 ? d.total : 0
-      if (d.daily && typeof d.daily.day === 'string' && Number.isInteger(d.daily.n) && d.daily.n >= 0) out.daily = { day: d.daily.day, n: d.daily.n }
+      if (d.daily && typeof d.daily.day === 'string' && Number.isInteger(d.daily.n) && d.daily.n >= 0) out.daily = { day: d.daily.day, n: d.daily.n, last: Number.isFinite(d.daily.last) && d.daily.last > 0 ? d.daily.last : 0 }
       // 已經拿掉的卡、重複的卡直接丟掉，空位之後補
       for (const id of d.board.slice(0, SLOTS)) if (C[id] && !out.board.includes(id)) out.board.push(id)
       for (const [id, a] of Object.entries(d.active)) {
@@ -191,7 +191,10 @@ export function createBountyBoard(
   const pinned = () => Object.keys(C).filter((id) => C[id].pin && reqOk(id))
   const onBoard = (id) => s.board.includes(id) || (!!C[id]?.pin && reqOk(id))
   // 今天已交幾張（換日後歸零）；「還能接」＝今天已交＋手上已接 < 每日上限
-  const todayDone = () => (s.daily.day === bountyDay(now()) ? s.daily.n : 0)
+  // 防回撥（今晚先做的版本）：本機時間比上次交件還早，就當作還在上次交件那一刻——不會因為把日期往回撥再改回來而重新歸零。
+  // 之後接上伺服器校時（見 spec 待辦）。
+  const clock = () => Math.max(now(), s.daily.last || 0)
+  const todayDone = () => (s.daily.day === bountyDay(clock()) ? s.daily.n : 0)
   const canAcceptToday = () => todayDone() + Object.keys(s.active).length < DAILY
   function dailyHint() {
     const left = DAILY - todayDone()
@@ -307,8 +310,9 @@ export function createBountyBoard(
     // 每張卡的交件次數（隱藏任務委託路「第 3／5 次」看這個）照原本算，不受每日上限影響
     s.done[id] = (s.done[id] || 0) + 1
     s.total++
-    const day = bountyDay(now())
-    s.daily = { day, n: (s.daily.day === day ? s.daily.n : 0) + 1 }
+    const t = clock()
+    const day = bountyDay(t)
+    s.daily = { day, n: (s.daily.day === day ? s.daily.n : 0) + 1, last: t }
     // 原位補新卡（不補剛交的這張，也不會跟板上重複）；固定卡留在板上，不用補
     if (slot >= 0) {
       const next = draw([id])
