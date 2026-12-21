@@ -178,7 +178,7 @@ test('環繞期間受到的傷害 −20%，8 秒後恢復', () => {
   assert.equal(S.senbaGuard(null), 1)
 })
 
-test('8 秒結束：之後不再飛出、飛行中的消失、再推進也沒有事件', () => {
+test('8 秒後停止發射，飛行中的仍命中一次', () => {
   const far = mob('far', 20), { w, log } = world([far])
   const s = S.senbaStart()
   run(s, w, 7.5) // 一直沒有目標
@@ -191,7 +191,7 @@ test('8 秒結束：之後不再飛出、飛行中的消失、再推進也沒有
   assert.ok(s.cranes.every(k => k.done))
   run(s, w, 5)
   assert.equal(log.launch.length, 1)
-  assert.equal(log.hit.length, 0) // 8 秒時還在飛的那隻消失
+  assert.equal(log.hit.length, 1)
   assert.equal(S.senbaStep(s, 1, w), false)
   // 卡頓一整秒跨過 8 秒（7.9 → 8.9）：8.4 秒那次檢查也不能飛
   const s2 = S.senbaStart(), far2 = mob('f2', 20), r = world([far2])
@@ -200,6 +200,21 @@ test('8 秒結束：之後不再飛出、飛行中的消失、再推進也沒有
   run(s2, r.w, 0.4)
   S.senbaStep(s2, 1, r.w)
   assert.equal(r.log.launch.length, 1)
+  assert.equal(r.log.hit.length, 1)
+})
+
+for (const fps of [30, 60]) test('晚入場第 12 隻在 8.1 秒命中，護身不延長 ' + fps + ' fps', () => {
+  const a = mob('a', 20), { w, log } = world([a]), s = S.senbaStart()
+  for (let i = 0; i < fps * 9; i++) {
+    if (i === fps * 0.8) a.d = 1
+    S.senbaStep(s, 1 / fps, w)
+    if (i + 1 === fps * 8) {
+      assert.equal(S.senbaGuard(s), 1)
+      assert.equal(log.hit.length, 11)
+      assert.equal(s.active, true)
+    }
+  }
+  assert.deepEqual([log.launch.length, log.hit.length, log.burst.length, s.active], [12, 12, 3, false])
 })
 
 test('測試開關：只有 ?senba=learn 在預覽站的試玩隔離裡設 RC_SENBA_LEARN；正式網域一律無效', () => {

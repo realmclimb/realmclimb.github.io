@@ -8,12 +8,10 @@
 //   每次施放最多爆 3 次。環繞 8 秒內受到的傷害 −20%（與其他減傷相乘）。8 秒到就結束，還沒飛出去的紙鶴消失。不能升階。
 //   學習：要持有〈千羽迴信〉天賦球（隱藏任務獎勵，道具代號 orb_thousand_cranes），學會時用掉。
 //
-// 多人（傷害入帳、野獸快照、紙鶴數量由 Astra 分支 astra/stats-mp-fix 處理）：要同步的事件
-//   1. 施放開始（施放者、時間）→ 其他玩家畫面上的環繞紙鶴
-//   2. 每隻紙鶴飛出（目標野獸編號）與命中（目標、傷害）→ 野獸生命由主控結算，跟一般技能命中同一條路
-//   3. 爆裂（中心野獸、波及名單、每隻傷害、中心僵直 +40%）→ 僵直條與僵直狀態由主控判定、廣播
-//   4. 施放者自己的 8 秒減傷只影響自己受到的傷害（本機計算），只要同步「環繞中」給別人看畫面
-//   5. 學會跟著角色存檔（rc_grow 的 sk）；冷卻和一般技能一樣只在當頁有效（CB.skCd 不存檔，重新整理就歸零）
+// 多人：共享野獸的紙鶴命中交給 mobsync 主控計數、選取爆裂目標與結算。
+// 私有目標在施放端結算，仍把命中位置交給主控處理波及的共享野獸。護身只影響自己。
+// 尚待其他工作處理：遠端環繞與飛行特效、共享野獸的爆裂僵直同步。
+// 學會跟著角色存檔（rc_grow 的 sk）；冷卻和一般技能一樣只在當頁有效（CB.skCd 不存檔，重新整理就歸零）。
 import { V2 } from './stats_v2_table.mjs'
 import { remain } from './stats_v2.mjs'
 
@@ -54,24 +52,49 @@ export function pickTarget(enemies, lock, dist, alive) {
 }
 
 // 施放開始（施法動作命中點）。cranes：每隻紙鶴 { m 目標, t 飛出時間, done 已命中或消失 }
+let castSeq = 0
 export function senbaStart() {
-  return { t: 0, next: C.every, left: C.cranes, cranes: [], hits: new Map(), bursts: 0, active: true }
+  return { seq: ++castSeq, t: 0, next: C.every, left: C.cranes, cranes: [], hits: new Map(), bursts: 0, active: true }
 }
 
 // 環繞中受到的傷害倍率（與其他減傷相乘）
-export const senbaGuard = s => (s && s.active ? 1 - C.guard : 1)
+export const senbaGuard = s => (s && s.active && s.t < C.dur ? 1 - C.guard : 1)
 
 // 每幀推進。w：{ enemies() 可迭代的敵人、lock 鎖定目標、dist(m)、alive(m)、
 //   launch(crane) 飛出、hit(m, dmg) 紙鶴命中、burst(center, victims, dmg) 爆裂、poise(m, frac) 僵直條 +比例、damage(m) 紙鶴傷害 }
 export function senbaStep(s, dt, w) {
   if (!s || !s.active) return false
   s.t += dt
+  if (Math.abs(s.t - C.dur) < 1e-9) s.t = C.dur
+  land(s, w)
+  // 每 0.6 秒檢查一次射程，有敵人就飛出一隻
+  while (s.t >= s.next && s.next < C.dur) {
+    if (s.left > 0) {
+      const m = pickTarget(w.enemies(), w.lock, w.dist, w.alive)
+      if (m) {
+        const k = { m, gen: m.net?.gen, t: s.next, done: false, i: C.cranes - s.left }
+        s.left--
+        s.cranes.push(k)
+        w.launch(k)
+      }
+    }
+    s.next += C.every
+  }
+  // 低幀率可能同時跨過發射與命中。8 秒只收掉護身和未發射的紙鶴。
+  if (dt >= C.fly) land(s, w)
+  if (s.t >= C.dur && s.cranes.every(k => k.done)) s.active = false
+  return s.active
+}
+
+function land(s, w) {
   // 飛行中的紙鶴：到點命中（追蹤必中；目標在途中死掉就消失）
   for (const k of s.cranes) {
-    if (k.done || s.t < k.t + C.fly) continue
+    if (k.done || s.t + 1e-9 < k.t + C.fly) continue
     k.done = true
-    if (!w.alive(k.m)) continue
-    w.hit(k.m, w.damage(k.m))
+    if (!w.alive(k.m) || k.gen !== k.m.net?.gen) continue
+    const d = w.damage(k.m)
+    if (w.submit?.(s.seq, k, d)) continue
+    w.hit(k.m, d)
     const n = (s.hits.get(k.m) || 0) + 1
     if (n >= C.burstEvery && s.bursts < C.burstMax) {
       s.hits.set(k.m, 0)
@@ -83,22 +106,4 @@ export function senbaStep(s, dt, w) {
       if (w.alive(k.m)) w.poise(k.m, C.burstPoise)
     } else s.hits.set(k.m, n)
   }
-  // 每 0.6 秒檢查一次射程，有敵人就飛出一隻
-  while (s.t >= s.next && s.next < C.dur) {
-    if (s.left > 0) {
-      const m = pickTarget(w.enemies(), w.lock, w.dist, w.alive)
-      if (m) {
-        const k = { m, t: s.next, done: false, i: C.cranes - s.left }
-        s.left--
-        s.cranes.push(k)
-        w.launch(k)
-      }
-    }
-    s.next += C.every
-  }
-  if (s.t >= C.dur) {
-    s.active = false
-    for (const k of s.cranes) k.done = true
-  }
-  return s.active
 }
