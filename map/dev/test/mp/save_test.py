@@ -222,12 +222,12 @@ try:
             # 配點：連點 5 下，1 秒內合併
             progw = lambda: sum(1 for l in (OUT / 'server.log').read_text().splitlines() if (l.startswith('UPDATE') or l.startswith('SAVEV')) and 'map1+' in l or l.endswith(' map1') or ' map1 ' in l)   # 只算進度（map1）寫入，不算純位置
             n0 = progw()
-            for i in range(5): A.evaluate("()=>__grow.alloc('str',1)"); time.sleep(0.12)
+            for i in range(7): A.evaluate("()=>__grow.alloc('str',1)"); time.sleep(0.12)
             sl = A.evaluate("()=>__grow.get().st.str")
             until(lambda: json.loads(cloud_of(guid)['map1']['ls']['rc_grow'])['st']['str'] == sl, 8)
             n1 = progw()
             g = json.loads(cloud_of(guid)['map1']['ls']['rc_grow'])
-            check(g['st']['str'] == A.evaluate("()=>__grow.get().st.str") and n1 - n0 <= 2, f'連續配點 5 次 → 雲端進度寫入 {n1 - n0} 次，力量 {g["st"]["str"]}')
+            check(g['st']['str'] == A.evaluate("()=>__grow.get().st.str") and n1 - n0 <= 2, f'連續配點 7 次 → 雲端進度寫入 {n1 - n0} 次，力量 {g["st"]["str"]}')
             # 從舊檔缺少按鍵列的狀態出發，實際按技能窗的學習按鈕。
             A.evaluate('''()=>{
               dispatchEvent(new Event('rc:open-skills'))

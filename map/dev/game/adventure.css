@@ -1166,3 +1166,34 @@ body[data-ui] #chPanel .rcTitleList button[aria-pressed=true] { color:var(--ui-a
 
 .mpName.stillTitle .rcTitle .glint,
 .mpName:not(.flowTitle) .rcTitle .glint { display:none }
+/* 12-21 技能視窗分頁（?skw=v2 另列提案） */
+#skWin .sk2tags { display:inline-flex; gap:4px; margin-left:8px; vertical-align:middle }
+#skWin .sk2tags i { font:600 11px/1 var(--pm-sans,sans-serif); font-style:normal; padding:3px 6px; border-radius:999px; background:#ffffff14; border:1px solid #ffffff2e; color:#dfe7f2 }
+#skWin .sk2tags i.basic { background:#6fb5e822; border-color:#6fb5e877; color:#cfe8ff }
+#skWin .sk2tags i.rare { background:#f2c25a26; border-color:#f2c25a99; color:#ffe2a0 }
+#skWin .sk2tags i.el-火 { background:#f2a24a2e; border-color:#f2a24a; color:#ffd2a0 }
+#skWin .sk2tags i.el-冰 { background:#8fd0f22e; border-color:#8fd0f2; color:#d8f2ff }
+#skWin .sk2tags i.el-雷 { background:#c9b4ff2e; border-color:#c9b4ff; color:#ece4ff }
+#skWin .sk2cond { display:flex; flex-wrap:wrap; gap:4px 8px; margin-top:4px; font-size:12px; color:#b9c4d2 }
+#skWin .sk2cond em { font-style:normal }
+#skWin .sk2cond em.ok { color:#9fe0a0 }
+#skWin .sk2cond em.ok::before { content:"✓ " }
+#skWin .sk2cond em.no { color:#ff9f8f }
+#skWin .sk2cond em.no::before { content:"✗ " }
+#skWin .sk2cond em.orbq { color:#ffe2a0 }
+#skWin .row.plan { opacity:.62 }
+#skWin .sk2ph { display:flex; align-items:center; justify-content:center; width:46px; height:46px; flex:none; border-radius:8px; background:#151a24; border:1px dashed #ffffff40; color:#dfe7f2; font:700 18px var(--pm-serif,serif) }
+#skWin .note.sk2demo { margin:0 16px 6px; padding:6px 10px; border-radius:6px; background:#f2c25a1a; border:1px solid #f2c25a55; color:#ffe2a0 }
+/* 12-21 Astra 審：橫向小螢幕會把 #skWin > .note 收起，示範說明要保留（字小一點） */
+#skWin > .note.sk2demo, body[data-ui] #skWin > .note.sk2demo { display:block !important; margin:0 16px 6px !important; padding:6px 10px !important; border-top:0 !important; border:1px solid #f2c25a55; color:#ffe2a0 }
+@media (max-height:540px) { #skWin > .note.sk2demo { font-size:11.5px; padding:4px 8px !important } }
+#skWin .st.ok2 { color:#8fe3a1 }
+#skWin .soon { text-align:center; padding:36px 0; color:var(--ui-dim,#aab4c3) }
+#skWin .tabs button { flex:1; min-width:0; padding-inline:3px; white-space:nowrap }
+#skWin:has(.sk2demo) .row.got { cursor:default }
+#skWin:has(.sk2demo) .row.got :is(.ic,.tx) { touch-action:pan-y }
+@media(max-width:540px) {
+  #skWin .row { grid-template-columns:46px minmax(0,1fr); gap:5px 8px }
+  #skWin .row > :last-child { grid-column:2; justify-self:start }
+  #skWin .sk2tags { flex-wrap:wrap; margin-left:4px }
+}

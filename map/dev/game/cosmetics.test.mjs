@@ -29,11 +29,11 @@ test('逐角保存、舊檔重設、重讀不疊加、交戰與唯讀禁止穿�
   try{assert.equal(a.toggleCosmetic('back'),false)}finally{delete globalThis.RCMP}
   assert.equal(appearance(make('rc_inv_b').P.cosmetics),0)
   a.reload();a.reload()
-  assert.deepEqual(bonus,{end:3,luk:5,acc:3,str:3,agi:5,int:3})
+  assert.deepEqual(bonus,{end:6,luk:0,acc:2,str:3,agi:3,int:0})
   const base={str:5,end:5,agi:5,luk:5,int:5,acc:5}
-  assert.deepEqual(effective(base,bonus),{str:8,end:8,agi:10,luk:10,int:8,acc:8})
+  assert.deepEqual(effective(base,bonus),{str:8,end:11,agi:8,luk:5,int:5,acc:7})
   const old=derive(base,1),next=derive(effective(base,bonus),1)
-  assert.ok(next.crit>old.crit && next.luck>old.luck && next.maxSt>old.maxSt)
+  assert.ok(next.crit>old.crit && next.luck===old.luck && next.maxSt>old.maxSt)
   for(const p of pieces)a.toggleCosmetic(p.slot)
   assert.deepEqual(effective(base,bonus),base)
   assert.equal(appearance(make('rc_inv_a').P.cosmetics),0)
@@ -56,10 +56,10 @@ const zero={str:0,agi:0,end:0,int:0,acc:0,luk:0}
 test('每件單穿、全穿、全卸都提供六個有限數值',()=>{
   const all=Object.fromEntries(pieces.map(p=>[p.slot,p.id]))
   for(const [slots,expected] of [
-    [{head:'ferry_hat'},{str:3,end:3}],
-    [{back:'mail_bag'},{agi:5,luk:5}],
-    [{waist:'tide_lamp'},{int:3,acc:3}],
-    [all,{str:3,end:3,int:3,acc:3,agi:5,luk:5}],
+    [{head:'ferry_hat'},{str:2,end:2}],
+    [{back:'mail_bag'},{agi:3,end:2,str:1}],
+    [{waist:'tide_lamp'},{acc:2,end:2}],
+    [all,{str:3,end:6,acc:2,agi:3}],
     [{},{}],
   ]){
     const b=bonuses(slots)

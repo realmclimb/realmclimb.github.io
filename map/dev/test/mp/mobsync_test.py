@@ -118,9 +118,10 @@ def mixed_room(b, port, legacy_port):
 def run(b, port):
     a=open_game(b,port,'主控')
     z=open_game(b,port,'隊友')
-    # #173 後 Lv.3 只開放學習，兩端都要透過 K 消耗天賦球再測出招。
+    # 震地踏需耐力 28、力量 18，另預留 20 點測不同攻速和冷卻。
     for page in (a,z):
-        page.evaluate("()=>{for(let i=0;i<2 && __grow.get().lv<3;i++)__grow.exp(__grow.get().need,'test')}")
+        page.evaluate("()=>{for(let i=0;i<6 && __grow.get().lv<7;i++)__grow.exp(__grow.get().need,'test')}")
+        assert page.evaluate("()=>__grow.alloc('end',23)&&__grow.alloc('str',13)")
         page.keyboard.press('k')
         page.locator('#skWin [data-learn="quake"]').click()
         page.locator('#skWin [data-x]').click()

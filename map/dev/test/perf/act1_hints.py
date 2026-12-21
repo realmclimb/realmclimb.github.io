@@ -60,6 +60,8 @@ with sync_playwright() as pw:
         """async()=>{window.pad=(await import('./dev/game/input.mjs')).input;window.m=d.MOBS.find(o=>o.sp==='lynx');window.place=(x,y)=>{m.X=x;m.Y=y;m.cb.introT=8;m.cb.st='roam';m.hide=false;tick(5);return info()}}"""
     )
     e("d.teleport(599,348);d.cam.yaw=0;d.cam.pitch=.32;tick(10);place(599,355)")
+    assert not e("!!document.querySelector('#skBar .pg.learnable')")
+    assert e("()=>{__grow.exp(__grow.get().need);return __grow.alloc('str',7)}")
     p.wait_for_selector("#skBar .pg.learnable")
     assert e("!!document.querySelector('#skBar .pg.learnable')")
     p.wait_for_timeout(4500)

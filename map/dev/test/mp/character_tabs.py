@@ -118,7 +118,7 @@ def run(browser, port):
             assert p.evaluate("""()=>{let n=0;for(const model of [root,peer().root])
                 model.traverse(o=>{if(o.name.startsWith('cosmetic_'))n++})
                 __inv.INV.reload();__inv.INV.reload();const g=__grow.get()
-                return !n && g.st.end===5 && g.effective.end===8 && g.effective.luk===10 && g.effective.acc===8 && g.effective.str===8 && g.effective.agi===10 && g.effective.int===8}""")
+                return !n && g.st.end===5 && g.effective.end===11 && g.effective.luk===5 && g.effective.acc===7 && g.effective.str===8 && g.effective.agi===8 && g.effective.int===5}""")
             assert p.evaluate("!__titles.api.has('letter') && __titles.grant('ferry') && __titles.api.equip('ferry')")
             assert p.evaluate("!__titles.grant('ferry') && __titles.has('ferry') && !__cosmetics.grant('ferry_hat') && __cosmetics.has('ferry_hat')")
             check_switch()

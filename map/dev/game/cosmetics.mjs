@@ -1,8 +1,8 @@
 // 三個試玩欄位各一件。存檔只收錄白名單 id，網路只傳外觀狀態，不接收遠端能力值。
 export const pieces = [
-  {slot:'head', label:'頭部', id:'ferry_hat', name:'舊渡工斗笠', quest:'最後一班渡船', stats:{end:3,str:3}, bit:1},
-  {slot:'back', label:'背部', id:'mail_bag', name:'褪色郵差包', quest:'舊郵筒裡的第二封信', stats:{luk:5,agi:5}, bit:2},
-  {slot:'waist', label:'腰部', id:'tide_lamp', name:'潮燈提燈', quest:'第八盞燈', stats:{acc:3,int:3}, bit:4},
+  {slot:'head', label:'頭部', id:'ferry_hat', name:'舊渡工斗笠', quest:'最後一班渡船', stats:{str:2,end:2}, bit:1},
+  {slot:'back', label:'背部', id:'mail_bag', name:'褪色郵差包', quest:'舊郵筒裡的第二封信', stats:{agi:3,end:2,str:1}, bit:2},
+  {slot:'waist', label:'腰部', id:'tide_lamp', name:'潮燈提燈', quest:'第八盞燈', stats:{acc:2,end:2}, bit:4},
 ]
 export function readOwned(ids) {
   return pieces.map(p=>p.id).filter(id=>Array.isArray(ids) && ids.includes(id))
