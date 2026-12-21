@@ -168,7 +168,7 @@ def off(browser, port, out, orig):
     from PIL import Image, ImageChops
     imgs = {}
     for tag, name in (('orig_a', orig), ('new', 'index.html'), ('orig_b', orig)):
-        page, errors = open_page(browser, port, '', name, init=FREEZE)
+        page, errors = open_page(browser, port, '' if name != 'index.html' else '&daynight=0', name, init=FREEZE)
         page.set_default_timeout(300000)
         # 數幀數：等載入時畫了幾幀因頁而異，最後補到同樣的總數（著色器時間＝幀數×1/30 秒，兩頁要一樣）
         page.evaluate('()=>{window.__fc=0;const f=d.frame;d.frame=(n=1,dt)=>{__fc+=n;return f(n,dt)}}')
