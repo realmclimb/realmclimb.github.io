@@ -142,10 +142,10 @@ select{width:100%}
 #load.ing .shade{opacity:0}
 #ttl{position:absolute;left:clamp(20px,7vw,110px);top:clamp(24px,12vh,140px);max-width:min(560px,86vw);text-shadow:0 2px 14px rgba(60,30,70,.55),0 1px 2px rgba(40,20,40,.5);transition:opacity .4s}
 @font-face{font-family:"RC Map Hand";src:url("fonts/rc_maphand.woff2?v=3ef1df6ce6") format("woff2");font-display:swap}
-/* 12-21 製作人：標題 Logo 改用遊戲內地圖的手寫字（中文辰宇落雁體子集 RC Map Hand、英文 Macondo） */
-#ttl .en{font:clamp(15px,1.8vw,20px) "Macondo","Cinzel",serif;letter-spacing:.42em;color:#fff3df}
-#ttl h2{margin:2px 0 4px;font:400 clamp(64px,10.5vw,128px)/1.05 "RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif;letter-spacing:.1em;color:#fffaf0;-webkit-text-stroke:clamp(1.5px,.25vw,3px) #fffaf0;paint-order:stroke fill}
-#ttl .sub{font:400 clamp(17px,2vw,22px) "RC Map Hand","LXGW WenKai TC",serif;letter-spacing:.24em;color:#fff;-webkit-text-stroke:.6px #fff}
+/* 12-21 製作人：標題 Logo 改用遊戲內地圖的手寫字（中文辰宇落雁體子集 RC Map Hand、英文 Macondo）；theme_parchment.css 對所有元素 font-family !important，這裡要用 !important 蓋過 */
+#ttl .en{font:clamp(15px,1.8vw,20px) "Macondo","Cinzel",serif;font-family:"Macondo","Cinzel",serif!important;letter-spacing:.42em;color:#fff3df}
+#ttl h2{margin:2px 0 4px;font:400 clamp(64px,10.5vw,128px)/1.05 "RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif;font-family:"RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif!important;letter-spacing:.1em;color:#fffaf0;-webkit-text-stroke:clamp(1.5px,.25vw,3px) #fffaf0;paint-order:stroke fill}
+#ttl .sub{font:400 clamp(17px,2vw,22px) "RC Map Hand","LXGW WenKai TC",serif;font-family:"RC Map Hand","LXGW WenKai TC",serif!important;letter-spacing:.24em;color:#fff;-webkit-text-stroke:.6px #fff}
 #ttl button{margin-top:clamp(18px,4vh,34px);font-size:17px;font-weight:700;letter-spacing:.12em;padding:12px 30px;min-height:48px;border-radius:999px;background:var(--amb);border:0;color:#2a1a08;box-shadow:0 6px 20px rgba(60,30,10,.35);text-shadow:none}
 #ttl button:hover{background:#ffc75a}
 #ttl button:focus-visible{outline:3px solid #fff;outline-offset:3px}
