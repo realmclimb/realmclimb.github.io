@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {createTitles,titleId,titleNode,createTitleFlow,TITLE_LIMIT} from './titles.mjs'
+import {normalTitleEarned,appearanceDemo,createTitles,titleId,titleNode,createTitleFlow,TITLE_LIMIT} from './titles.mjs'
 import {progressOf,accepts,mergeProgress} from '../../mp/progress.mjs'
 
 function fixture() {
@@ -125,4 +125,37 @@ test('流光名額邊界保留半公尺，離開後釋放，改名不重新播�
   peers.splice(6,1)
   assert.deepEqual(frame(),peers.slice(0,6))
   assert.equal(writes(),1)
+})
+
+test('一般稱號只認主線 04 的擊倒步驟及完成紀錄，限量稱號只能選用舊持有',()=>{
+  const before={quest:'04',step:4,completed:['03']}
+  const kill={...before,step:5}, done={quest:'05',step:0,completed:['04']}
+  for(const id of ['lynx','lamp1']){
+    assert.equal(normalTitleEarned(id,before),false)
+    assert.equal(normalTitleEarned(id,kill),id==='lynx')
+    assert.equal(normalTitleEarned(id,done),true)
+  }
+  const {open,values}=fixture()
+  const empty=open('a')
+  for(const id of ['letter','ferry','eighth','bad',['lynx']]){
+    assert.equal(normalTitleEarned(id,done),false)
+    assert.equal(empty.grant(id),false)
+  }
+  assert.equal(values.size,0)
+  values.set('rc_title_b',JSON.stringify({own:['letter']}))
+  assert.ok(open('b').equip('letter'))
+  assert.equal(open('b').equipped(),'letter')
+})
+
+test('外觀和稱號示範只認本機或 Pages 預覽子網域，正式站即使有 dev 也拒絕',()=>{
+  for(const kind of ['cosmetic','title']){
+    const search='?dev&'+kind+'=demo'
+    for(const host of ['realmclimb.github.io','realmclimb.pages.dev','preview.realmclimb.pages.dev.example','badrealmclimb.pages.dev','example.com','']){
+      assert.equal(appearanceDemo(kind,search,host),false,host)
+    }
+    for(const host of ['localhost','127.0.0.1','[::1]','preview.realmclimb.pages.dev','abcd123.realmclimb.pages.dev']){
+      assert.equal(appearanceDemo(kind,search,host),true)
+      assert.equal(appearanceDemo(kind,'?dev',host),false)
+    }
+  }
 })

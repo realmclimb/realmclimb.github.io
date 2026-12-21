@@ -99,6 +99,8 @@ def run(browser, port):
             send(bot,tt=None,cosmetics=0)
             p.wait_for_function("()=>!peer().title&&!peer().root.getObjectByName('cosmetic_head')")
             print('改名、距離、卸下通過')
+            # 模擬已持有稀有稱號的舊存檔，正式入口不可用來建立測試資料。
+            p.evaluate("localStorage.rc_title_cos=JSON.stringify({own:['ferry'],on:null})")
             enter('')
             move(471)
             p.wait_for_function("()=>{__dbg.frame(1);return peer()?.root&&peer().cosmetics===7}",timeout=45000)
@@ -109,8 +111,17 @@ def run(browser, port):
             p.set_viewport_size(dict(width=390,height=844))
             p.locator('#chPanel').screenshot(path=str(OUT/'mobile.png'))
             p.set_viewport_size(dict(width=1360,height=920))
-            for item,slot in [('ferry_hat','head'),('mail_bag','back'),('tide_lamp','waist')]:
-                assert p.evaluate('id=>__cosmetics.grant(id)',item)
+            for item in ['ferry_hat','mail_bag','tide_lamp']:
+                assert p.evaluate('id=>!__cosmetics.grant(id)&&!__inv.INV.grantCosmetic(id)&&!__cosmetics.has(id)',item)
+            p.evaluate('''()=>{
+              __ui.charClose(true)
+              const v=JSON.parse(localStorage.rc_inv_cos||'{}')
+              v.ownedCosmetics=['ferry_hat','mail_bag','tide_lamp']
+              localStorage.rc_inv_cos=JSON.stringify(v)
+              __inv.INV.reload()
+              __ui.charOpen("cosmetic")
+            }''')
+            for slot in ['head','back','waist']:
                 p.locator(f'[data-wear={slot}]').click()
             p.locator('#chPanel').screenshot(path=str(OUT/'equipped.png'))
             p.evaluate("__ui.charOpen('stats')")
@@ -119,7 +130,7 @@ def run(browser, port):
                 model.traverse(o=>{if(o.name.startsWith('cosmetic_'))n++})
                 __inv.INV.reload();__inv.INV.reload();const g=__grow.get()
                 return !n && g.st.end===5 && g.effective.end===11 && g.effective.luk===5 && g.effective.acc===7 && g.effective.str===8 && g.effective.agi===8 && g.effective.int===5}""")
-            assert p.evaluate("!__titles.api.has('letter') && __titles.grant('ferry') && __titles.api.equip('ferry')")
+            assert p.evaluate("!__titles.api.grant && !window.grantNormalTitle && ['lamp1','lynx','eighth','letter'].every(id=>!__titles.grant(id)&&!__titles.has(id)) && __titles.api.equip('ferry')")
             assert p.evaluate("!__titles.grant('ferry') && __titles.has('ferry') && !__cosmetics.grant('ferry_hat') && __cosmetics.has('ferry_hat')")
             check_switch()
             assert p.evaluate("__titles.has('ferry') && __cosmetics.has('ferry_hat') && !__titles.has('eighth')")

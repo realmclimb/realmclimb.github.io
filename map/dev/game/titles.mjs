@@ -1,6 +1,6 @@
 // 12-21 製作人：稱號系統。人物頭上顯示《稱號》流光字，角色面板有「稱號」可以換。
-// 試玩版先做介面與示範：網址加 ?title=demo 會拿到全部示範稱號（不存檔）。
-// 隱藏任務做好後由任務呼叫 grant(id) 發放；名額判定在伺服器（Supabase），這裡只管顯示與裝備。
+// 示範只限本機與預覽站。0.16 不開放限量發放，已持有的稱號仍可選用。
+export { appearanceDemo } from './appearance_demo.mjs'
 
 export const TITLES = {
   lamp1: { name: '點燈人', tier: 'normal', how: '完成第一幕，點亮遠岸的第一盞燈' },
@@ -13,6 +13,13 @@ export const TIER_TEXT = { normal: '一般', rare: '稀有', unique: '全服唯�
 
 export function titleId(value) {
   return typeof value === 'string' && Object.hasOwn(TITLES, value) ? value : null
+}
+
+export function normalTitleEarned(id, view) {
+  if (!titleId(id) || TITLES[id].tier !== 'normal' || !view) return false
+  const done = view.completed?.includes('04') === true
+  if (id === 'lamp1') return done
+  return id === 'lynx' && (done || (view.quest === '04' && view.step >= 5))
 }
 
 export function createTitles({key, storage = globalThis.localStorage, demo = false, writable = () => true,
@@ -46,7 +53,7 @@ export function createTitles({key, storage = globalThis.localStorage, demo = fal
     has: id => own.has(id),
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn) },
     grant(id) {
-      if (!titleId(id) || own.has(id) || !save(on, [...own,id])) return false
+      if (!titleId(id) || TITLES[id].tier !== 'normal' || own.has(id) || !save(on, [...own,id])) return false
       own.add(id)
       for (const fn of listeners) fn()
       return true
