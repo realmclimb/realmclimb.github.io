@@ -10,6 +10,8 @@
    presence 欄位：
      g：'m1'｜n：名字｜k：外觀設定碼（rc_look；room.js 只送有變的欄位，所以名字與外觀只在加入時（快照）與改變時送）
      style：單手劍款式（獨立於 k，缺值視為原劍）
+     tt：稱號 id 或 null。
+     cosmetics：頭、背、腰三個位元，缺值視為空。
      cloak：披肩 id（'cloak_wolf' 或空字串，12-17 起）
      s：[X, Y, 高度, 朝向(弧度，就是 hero.rotation.y), 動作片段名, 片段時間, 播放倍率, 只播一次(0/1), 重播序號, 拔劍進度（千分比，收劍為負）]
    網址參數：?mp=0 關閉｜?mp=1 自動化瀏覽器也開（預設 navigator.webdriver 時不連線，冒煙測試不受影響）｜?relay=wss://… 換中繼（room.js 原有）｜
@@ -18,7 +20,10 @@
 
 import { accepts, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
 import { chatOutbox, receiveChat } from './chat.mjs';
+import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
+import { createWear } from '../dev/game/cosmetic_wear.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
+import { titleId, titleNode, createTitleFlow } from '../dev/game/titles.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
@@ -366,7 +371,11 @@ async function netInit() {
   idSync(true);
 }
 let idT = 0;
-function idSync(force) { if (!room) return; const n = myName(), k = myLook(); room.presence({ g: GAME, n, k, style: window.__inv?.INV?.P.style || 'plain', cloak: window.__inv?.INV?.P.cloak || '', lv: myLv() }); }
+const myCosmetics = () => appearance(window.__inv?.INV?.P.cosmetics);
+addEventListener('rc:cosmetics', () => room?.presence({ cosmetics: myCosmetics() }));
+function idSync(force) { if (!room) return; const n = myName(), k = myLook(); room.presence({ g: GAME, n, k, cosmetics: myCosmetics(), style: window.__inv?.INV?.P.style || 'plain', cloak: window.__inv?.INV?.P.cloak || '', lv: myLv(), tt: window.__rcTitleOn || null }); }
+addEventListener('rc:title', () => room?.presence({ tt: window.__rcTitleOn || null }));
+addEventListener('rc:title-save', () => saver.request('title'));
 /* 12-17 製作人：隊伍介面要秀隊友等級 → 等級放進 presence，升級時立即送一次 */
 function myLv() { try { return window.__grow?.get().lv || 1 } catch (e) { return 1 } }
 addEventListener('rc:grow', e => { if (room && e.detail?.why === 'level') room.presence({ lv: myLv() }); });
@@ -608,12 +617,22 @@ function onPeers(list) {
     n++; seen.add(p.peer);
     let r = remotes.get(p.peer); if (!r) { r = addRemote(p.peer); r.sayN = 0; remotes.set(p.peer, r); RL.push(r); }
     r.seenAt = performance.now();
-    if (pr.n !== r.name) { r.name = String(pr.n || '旅人').slice(0, 16); if (r.lab) r.lab.d.textContent = r.name; }
+    // 名字和稱號分開更新，避免改名時刪除稱號或重啟動畫。
+    const name = typeof pr.n === 'string' && pr.n ? pr.n.slice(0, 16) : '旅人';
+    if (name !== r.name) { r.name = name; r.nameText.data = name; }
+    const tt = titleId(pr.tt);
+    if (tt !== r.tt) {
+      r.tt = tt;
+      r.title?.remove();
+      r.title = titleNode(tt);
+      if (r.title) r.lab.d.prepend(r.title);
+    }
     if ((pr.k || '') !== r.look) { r.look = pr.k || ''; r.err = ''; r.gen++; r.retry = 0; }
     // 款式獨立於創角碼，換劍時不重建角色。未知款式也不擴充材質快取。
     const style = swordStyle(pr.style);
     if (style !== r.style) { r.style = style; styleSword(r); }
     // 披肩：角色重建（換外觀）後 root 會換新，apply 會自己判斷要不要重掛；重複呼叫無害。
+    r.cosmetics = peerCode(pr.cosmetics);
     r.cloak = typeof pr.cloak === 'string' ? pr.cloak : '';
     r.lv = Number.isInteger(pr.lv) && pr.lv > 0 && pr.lv < 1000 ? pr.lv : null;
     if (r.root && r.sex) syncCloak(r);
@@ -628,11 +647,12 @@ function onPeers(list) {
 function addRemote(peer) {
   const THREE = H.THREE;
   const r = { peer, name: '', look: null, lastS: null, seenAt: 0, g: new THREE.Group(), cc: null, root: null, mix: null, acts: null, cur: null, grip: null, sword: null, building: false, gen: 0,
-    tx: new Float64Array(NS), ty: new Float64Array(NS), th: new Float64Array(NS), tf: new Float64Array(NS), tt: new Float64Array(NS), ns: 0, hd: 0,
+    tx: new Float64Array(NS), ty: new Float64Array(NS), th: new Float64Array(NS), tf: new Float64Array(NS), tm: new Float64Array(NS), ns: 0, hd: 0,
     x: 0, y: 0, h: 0, f: 0, anim: { blade: 1000, n: 'Idle', t: 0, ts: 1, once: 0, rs: -1 },
     aq: { blade: new Int16Array(AQ), n: new Array(AQ).fill(''), t: new Float64Array(AQ), ts: new Float64Array(AQ), once: new Uint8Array(AQ), rs: new Int32Array(AQ), at: new Float64Array(AQ), h: 0, cnt: 0, ln: '', lrs: -1, lts: 1, lt: 0 }, skip: 0, acc: 0, size: 0, retry: 0, hiddenAt: 0, lab: null, vis: true };
   H.scene.add(r.g);
   H.addLabel(0, 0, '旅人', 'pl', '#7fd4ff', 80, { abs: 0 }); r.lab = H.LB[H.LB.length - 1]; r.lab.d.classList.add('mpName');
+  r.nameText = document.createTextNode('旅人'); r.lab.d.replaceChildren(r.nameText); r.tt = null;   /* r.tt：頭上的稱號 id；位置時間環改名 r.tm（12-21：兩者同名，稱號會把時間環蓋成 null，收到位置就報錯） */
   return r;
 }
 function removeRemote(r) {
@@ -647,7 +667,7 @@ function ingest(r, s) {
   else {
     const li = (r.hd + NS - 1) % NS;
     /* 停了一陣子又開始動：補一筆「剛剛還在原地」，才不會從很久以前的位置滑過來 */
-    if (now - r.tt[li] > 250) push(r, r.tx[li], r.ty[li], r.th[li], r.tf[li], now - SEND_MS);
+    if (now - r.tm[li] > 250) push(r, r.tx[li], r.ty[li], r.th[li], r.tf[li], now - SEND_MS);
     /* 跳太遠（傳送、重生）：直接到位 */
     if (Math.abs(X - r.tx[li]) + Math.abs(Y - r.ty[li]) > 15) { r.ns = 0; r.x = X; r.y = Y; r.h = h; r.f = f; }
   }
@@ -726,7 +746,7 @@ function scrub(r, rt) {
   a.drawAt = rt;
   a.shown = act.time = Math.max(0, Math.min(t, dur - 1e-3));
 }
-function push(r, X, Y, h, f, t) { const i = r.hd; r.tx[i] = X; r.ty[i] = Y; r.th[i] = h; r.tf[i] = f; r.tt[i] = t; r.hd = (i + 1) % NS; if (r.ns < NS) r.ns++; }
+function push(r, X, Y, h, f, t) { const i = r.hd; r.tx[i] = X; r.ty[i] = Y; r.th[i] = h; r.tf[i] = f; r.tm[i] = t; r.hd = (i + 1) % NS; if (r.ns < NS) r.ns++; }
 const angLerp = (a, b, k) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 /* 內插：找出畫面時間（現在 −0.15 秒）前後兩筆 */
 function interp(r, now) {
@@ -734,9 +754,9 @@ function interp(r, now) {
   const rt = now - INTERP_MS; let newer = -1;
   for (let k = 1; k <= r.ns; k++) {
     const i = (r.hd - k + NS) % NS;
-    if (r.tt[i] <= rt) {
+    if (r.tm[i] <= rt) {
       if (newer < 0) { r.x = r.tx[i]; r.y = r.ty[i]; r.h = r.th[i]; r.f = r.tf[i]; return; }   /* 最新一筆也比畫面時間舊：停在最新位置 */
-      const u = (rt - r.tt[i]) / Math.max(1, r.tt[newer] - r.tt[i]);
+      const u = (rt - r.tm[i]) / Math.max(1, r.tm[newer] - r.tm[i]);
       r.x = r.tx[i] + (r.tx[newer] - r.tx[i]) * u; r.y = r.ty[i] + (r.ty[newer] - r.ty[i]) * u; r.h = r.th[i] + (r.th[newer] - r.th[i]) * u; r.f = angLerp(r.tf[i], r.tf[newer], u); return;
     }
     newer = i;
@@ -815,12 +835,16 @@ function syncHair(r, dt) {
   window.F1.update(c, h, dt || 1 / 60);
 }
 
+let cosmeticsWear;
 function syncCloak(r) {
+  if (cosmeticsWear === undefined) cosmeticsWear = createWear(H.THREE);
+  cosmeticsWear?.apply(r.root, r.sex, r.cosmetics, r.cc.hairObj, r.cloak === 'cloak_wolf', r.cc.look.hair);
   const hair = r.sex === 'f' && r.cc.look.hair === 8 ? r.cc.hairObj : null;
   window.__cloak?.apply(r.root, r.sex, r.cloak === 'cloak_wolf', hair);
 }
 
 function disposeCC(r) {
+  cosmeticsWear?.clear(r.root);
   // 先取消尚在載入的披肩並釋放角色專屬幾何，材質與貼圖留給其他玩家共用。
   if (r.root) window.__cloak?.apply(r.root, r.sex, false);
   if (r.sword && r.sword.parent) r.sword.parent.remove(r.sword);
@@ -979,6 +1003,7 @@ function separate(dt, step, width, height) {
 if (!OFF) window.__mpBodies = { blocks, separate };
 
 /* ============================== 每格 ============================== */
+const titleFlow = createTitleFlow();
 let tAcc = 0;
 function tick(dt) {
   if (!H) return;
@@ -993,6 +1018,12 @@ function tick(dt) {
     if (vis !== r.vis) {
       if (vis && r.cc?.hairObj?.userData.f1) { window.F1.resetSim(r.cc.hairObj); r.skip = 6; }
       r.vis = vis; r.g.visible = vis; r.hiddenAt = now;
+    }
+    // 沿用角色近景距離，遠處保留稱號文字與顏色。邊界保留 3 m 避免反覆啟停。
+    if (r.title) {
+      const far = d >= (r.titleFar ? NEAR - 3 : NEAR);
+      if (r.titleFar !== far) { r.titleFar = far; r.lab.d.classList.toggle('stillTitle', far); }
+      titleFlow.consider(r, d);
     }
     if (r.lab) { r.lab.X = r.x; r.lab.Y = r.y; r.lab.y = r.h + (r.root ? 1.88 : 2.0); } // 12-17 製作人：名字離頭太遠，跟本機主角一樣貼近頭頂
     if (!vis) {
@@ -1010,6 +1041,7 @@ function tick(dt) {
       }
     }
   }
+  titleFlow.apply(RL);
 }
 window.__mpTick = tick;
 

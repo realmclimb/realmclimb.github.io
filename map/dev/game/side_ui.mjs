@@ -337,12 +337,16 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
     if (c.state === 'open') return board.accept(c.id)
     return false
   }
+  let shownDaily = '' // 面板目前顯示的每日額度（開著跨過 05:00 時用來發現要重畫）
   function renderBoard() {
     const v = board.view()
+    shownDaily = JSON.stringify(v.daily || null)
     if (sel >= v.board.length) sel = 0
     const head = make('header', '')
-    head.append(make('strong', '', '艾柏城委託板'), make('span', 'cnt', '已接 ' + v.count + ' / ' + v.max), btn('關閉', close))
-    const intro = make('p', 'intro', note || '狩獵卡每擊倒一隻目標就算交付一份素材，不看掉落。做完回來交件，原位會補一張新委託。')
+    const d = v.daily || { max: 5, done: 0, accept: true, note: '' }
+    head.append(make('strong', '', '艾柏城委託板'), make('span', 'cnt', '已接 ' + v.count + ' / ' + v.max + '　今天已交 ' + d.done + ' / ' + d.max), btn('關閉', close))
+    // 每日上限（台灣時間早上 5 點重置）：到上限就不能接新的，已接的仍可交
+    const intro = make('p', 'intro', note || d.note || '狩獵卡每擊倒一隻目標就算交付一份素材，不看掉落。做完回來交件，原位會補一張新委託。每天最多交 ' + d.max + ' 張（早上 5 點重置）。')
     const cards = make('div', 'rcb-cards')
     v.board.forEach((c, i) => {
       const card = make('section', 'rcb-card ' + c.state + (i === sel ? ' sel' : ''))
@@ -357,11 +361,12 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
       if (c.state !== 'open') card.append(make('div', 'st', c.state === 'ready' ? '已完成，可以交件' : '進行中　' + c.n + ' / ' + c.need))
       card.append(make('div', 'rw', rewardText(c.xp, c.gold, c.bonus)))
       const full = v.count >= v.max
+      const daily = !d.accept
       if (c.state === 'ready') card.append(btn('交件', () => board.claim(c.id), 'rcq-go'))
       else if (c.state === 'active') card.append(btn('放棄', () => board.abandon(c.id)))
       else {
-        const b = btn(full ? '最多同時接 ' + v.max + ' 張' : '接下委託', () => board.accept(c.id), full ? '' : 'rcq-go')
-        b.disabled = full
+        const b = btn(full ? '最多同時接 ' + v.max + ' 張' : daily ? (d.done >= d.max ? '今天交完了' : '今天額度已滿') : '接下委託', () => board.accept(c.id), full || daily ? '' : 'rcq-go')
+        b.disabled = full || daily
         card.append(b)
       }
       cards.append(card)
@@ -422,6 +427,8 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
     place()
     renderTrack()
     syncDialog()
+    // 委託板開著跨過早上 5 點（或額度有變）：引擎已換日，面板也要跟著重畫
+    if (panel.open && JSON.stringify(board.view().daily || null) !== shownDaily) renderBoard()
   }, 250)
   renderTrack()
   return {

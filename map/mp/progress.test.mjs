@@ -43,3 +43,9 @@ test('只保留本角色礦脈，採礦與學技能同時存檔仍保留礦石�
     assert.deepEqual(mergeProgress(base, a, b), { ...skills, rc_inv_a: mined.rc_inv_a, rc_mine_a: mined.rc_mine_a })
   assert.equal(mergeProgress(base, mined, steel), null)
 })
+
+test('換角同步只帶本角色的外觀背包、稱號、支線、委託與帳本', () => {
+  const snapshot = cid => Object.fromEntries(['inv', 'title', 'side', 'bounty', 'ledger'].map(k => ['rc_' + k + '_' + cid, cid]))
+  const ls = { ...snapshot('a'), ...snapshot('b') }
+  for (const cid of ['a', 'b']) assert.deepEqual(progressOf({ cid, ls }), { rc_cid: cid, ...snapshot(cid) })
+})

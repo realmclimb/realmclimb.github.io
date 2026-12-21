@@ -335,3 +335,31 @@ test('委託板 P2：儲存空間不足時擊殺、採集的數量與採集點�
   assert.ok(r.reach('b07', 'mint2'))
   assert.equal(boardWith(base, world, []).card('b07').n, 1)
 })
+
+test('委託板：第二幕兩張隱藏任務相關委託解鎖後固定出現在板上（不靠抽卡、不佔 5 張、交件後還在）', async () => {
+  const { readFileSync } = await import('node:fs')
+  const act2 = JSON.parse(readFileSync(new URL('./bounty_act2.json', import.meta.url)))
+  const d2 = { ...data, cards: { ...data.cards, ...act2.cards } }
+  const main = new Set(['01', '02', '03', '04', '05', '06'])
+  const store = mem()
+  const pays = []
+  const make = () => createBountyBoard(d2, { key: 'k', storage: store, seed: 3, level: () => 7, mainDone: (id) => main.has(id), pay: (p) => (pays.push(p.id), { ok: true }) })
+  let b = make()
+  assert.ok(!b.view().board.some((c) => c.id === 'b16'))
+  main.add('07')
+  b = make()
+  const ids = b.view().board.map((c) => c.id)
+  assert.ok(ids.includes('b16'))
+  assert.ok(!ids.includes('b17'))
+  assert.equal(ids.filter((id) => id !== 'b16').length, 5)
+  assert.ok(b.accept('b16'))
+  assert.ok(b.reach('b16', 'basket1'))
+  assert.ok(b.claim('b16'))
+  assert.ok(b.view().board.some((c) => c.id === 'b16' && c.state === 'open'))
+  assert.equal(b.card('b16').done, 1)
+  // 重整後進行中的固定卡還在
+  b.accept('b16')
+  assert.equal(make().card('b16').state, 'active')
+  main.add('09')
+  assert.ok(make().view().board.some((c) => c.id === 'b17'))
+})

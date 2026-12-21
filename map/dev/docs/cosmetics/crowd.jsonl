@@ -1,0 +1,4 @@
+{"before": true, "live": [30, 30, 30, 30], "frames": 6, "fps": 0.59, "elapsed_ms": 14410, "main_ms": 767, "main_ms_s": 53.2, "p95": 3416.5, "long50": 6, "max_ms": 3416.5, "samples": [80.8, 3054.9, 57.3, 3416.5, 157.1, 3346.6]}
+{"before": false, "live": [30, 30, 30, 30], "frames": 5, "fps": 0.34, "elapsed_ms": 17434, "main_ms": 1182, "main_ms_s": 67.8, "p95": 6267, "long50": 5, "max_ms": 6267, "samples": [2814.4, 2753.3, 2832.2, 107.5, 6267]}
+{"before": false, "live": [30, 30, 30, 30], "frames": 5, "fps": 0.33, "elapsed_ms": 17936, "main_ms": 760, "main_ms_s": 42.4, "p95": 5378.9, "long50": 5, "max_ms": 5378.9, "samples": [4259, 2780, 2610.8, 124.8, 5378.9]}
+{"before": true, "live": [30, 30, 30, 30], "frames": 5, "fps": 0.33, "elapsed_ms": 17506, "main_ms": 811, "main_ms_s": 46.3, "p95": 6453.9, "long50": 5, "max_ms": 6453.9, "samples": [3048.5, 2826.7, 2646.2, 158.8, 6453.9]}
