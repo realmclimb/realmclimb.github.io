@@ -61,7 +61,8 @@ const THREE = new Proxy(
   },
 )
 
-const { mountHidden, HIDDEN_LIVE } = await import('./hidden_game.mjs')
+const { mountHidden, HIDDEN_LIVE, CRANES_DESC } = await import('./hidden_game.mjs')
+const { ITEMS } = await import('../../../js/core.js')
 const { createHidden } = await import('./hidden_quests.mjs')
 const flush = async (n = 6) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
@@ -486,5 +487,280 @@ test('收緊：總開關的覆寫只在 node 測試可用——有 window 的環
   } finally {
     delete globalThis.window
     mock.timers.reset()
+  }
+})
+
+// ---------- 0.17（v6）：角色登記、別人的限定稱號、千羽迴信說明 ----------
+const idx = (calls, fn) => calls.findIndex(([f]) => f === fn)
+test('v6：總開關打開 → 開場先登記目前角色（hidden_bind_char，帶 rc_cid）再查 hidden_status；登記好之後不再問', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: true })
+    E.replies.hidden_status = () => ({ result: 'need_google' }) // 訪客：每 5 分鐘再問
+    E.replies.hidden_bind_char = () => ({ result: 'error' }) // 第一次登記失敗（連不上）
+    const m = await E.mount()
+    assert.equal(count(E.calls, 'hidden_bind_char'), 1)
+    assert.ok(idx(E.calls, 'hidden_bind_char') < idx(E.calls, 'hidden_status'), '先登記再查')
+    assert.deepEqual(E.calls[idx(E.calls, 'hidden_bind_char')][1], { p_cid: 'A' })
+    E.replies.hidden_bind_char = () => ({ result: 'ok', new: true })
+    mock.timers.tick(300000)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_bind_char'), 2, '沒登記成功：下一次輪詢再登記')
+    mock.timers.tick(300000)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_status'), 3)
+    assert.equal(count(E.calls, 'hidden_bind_char'), 2, '登記好了就不再問')
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v6：總開關關閉 → 不登記角色；別人的限定稱號一律不顯示、不查 hidden_titles；一般稱號照舊', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: 'file' })
+    const m = await E.mount()
+    assert.equal(typeof globalThis.__hiddenTitles?.check, 'function', '介面在（#316 有就用）')
+    assert.equal(globalThis.__hiddenTitles.check('X', '丙', 'ferry'), 'no')
+    assert.equal(globalThis.__hiddenTitles.check('X', '丙', 'lamp1'), 'yes')
+    mock.timers.tick(1000)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_bind_char'), 0)
+    assert.equal(count(E.calls, 'hidden_titles'), 0)
+    m.destroy()
+    assert.equal(globalThis.__hiddenTitles, undefined, '銷毀後拿掉')
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v6：總開關打開 → 別人的限定稱號照伺服器 hidden_titles（300 毫秒內合併一次）；換角（實例失效）後一律不顯示', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: true })
+    E.replies.hidden_titles = ({ p_cids }) => ({ result: 'ok', titles: p_cids.includes('X') ? { X: { name: '丙', titles: ['letter'] } } : {} })
+    const m = await E.mount()
+    const T = globalThis.__hiddenTitles
+    assert.equal(T.check('X', '丙', 'letter'), 'pending')
+    assert.equal(T.check('Y', '丁', 'ferry'), 'pending')
+    mock.timers.tick(300)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_titles'), 1)
+    assert.deepEqual(E.calls[idx(E.calls, 'hidden_titles')][1].p_cids.sort(), ['X', 'Y'])
+    assert.equal(T.check('X', '丙', 'letter'), 'yes')
+    assert.equal(T.check('Y', '丁', 'ferry'), 'no', '伺服器沒有紀錄：不顯示')
+    E.ls.setItem('rc_cid', 'B')
+    assert.equal(T.check('X', '丙', 'letter'), 'no', '實例失效')
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v9：總開關關閉 → 別人的限定外觀一律畫成沒戴、不查 hidden_cosmetics（稱號也不查）；銷毀後拿掉介面', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: 'file' })
+    const m = await E.mount()
+    const C = globalThis.__hiddenCosmetics
+    assert.equal(typeof C?.mask, 'function', '介面在（mp.js 用 window.__hiddenCosmetics）')
+    for (let k = 0; k < 20; k++) {
+      assert.equal(C.mask('X', '丙', 7), 0)
+      assert.equal(globalThis.__hiddenTitles.check('X', '丙', 'letter'), 'no')
+      mock.timers.tick(1000)
+      await flush()
+    }
+    assert.equal(C.live(), false, '多人廣播不帶角色編號')
+    assert.equal(count(E.calls, 'hidden_cosmetics') + count(E.calls, 'hidden_titles'), 0)
+    m.destroy()
+    assert.equal(globalThis.__hiddenCosmetics, undefined, '銷毀後拿掉')
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v9：總開關打開 → 別人的限定外觀照伺服器 hidden_cosmetics（300 毫秒內合併一次）；換角（實例失效）後一律畫成沒戴', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: true })
+    E.replies.hidden_cosmetics = ({ p_cids }) => ({ result: 'ok', cosmetics: p_cids.includes('X') ? { X: { name: '丙', cosmetics: ['mail_bag'] } } : {} })
+    const m = await E.mount()
+    const C = globalThis.__hiddenCosmetics
+    assert.equal(C.live(), true)
+    assert.equal(C.mask('X', '丙', 7), 0, '查詢中：先畫成沒戴')
+    assert.equal(C.mask('Y', '丁', 1), 0)
+    mock.timers.tick(300)
+    await flush()
+    assert.equal(count(E.calls, 'hidden_cosmetics'), 1)
+    assert.deepEqual(E.calls[idx(E.calls, 'hidden_cosmetics')][1].p_cids.sort(), ['X', 'Y'])
+    assert.equal(C.mask('X', '丙', 7), 2, '只保留伺服器發過的郵差包')
+    assert.equal(C.mask('Y', '丁', 1), 0, '伺服器沒有紀錄：不畫')
+    E.ls.setItem('rc_cid', 'B')
+    assert.equal(C.mask('X', '丙', 7), 0, '實例失效')
+    assert.equal(C.live(), false)
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v6：〈千羽迴信〉天賦球說明照 12-21 製作人決定的數值', () => {
+  assert.equal(ITEMS.orb_thousand_cranes.desc, CRANES_DESC)
+  for (const t of ['12 隻紙鶴環繞 8 秒', '28×（1＋力量或智力較高者×1%）', '爆裂造成 80 傷害', '僵直條上漲 40%', '減傷 20%', '魔力 40', '冷卻 60 秒', '學會〈千羽迴信〉時用掉']) assert.ok(CRANES_DESC.includes(t), t)
+})
+
+// ---------- 0.17（v7）：訪客完成要綁 Google、沒中的「差一點」、潮燈回光等結果 ----------
+function savedState(E, edit) {
+  const pre = createHidden(data, { key: 'rc_hidden_A', storage: E.ls, now: () => Date.now(), mainDone: () => true })
+  pre.resumeHeld('ferry', 0, true)
+  const st = JSON.parse(E.ls.getItem('rc_hidden_A'))
+  edit(st)
+  E.ls.setItem('rc_hidden_A', JSON.stringify(st))
+}
+test('v7：訪客做完任務 → 伺服器回 need_google → 提示「綁定 Google 後才能領取，名額保留到 X 月 X 日 X 點」並給綁定入口；一分鐘內不重問；綁定後完成才發獎', async () => {
+  const T0 = Date.UTC(2026, 11, 21, 13, 10)
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: T0 })
+  let clicked = 0
+  byId.set('linkGoogle', { disabled: false, click: () => clicked++ })
+  try {
+    const E = setup({ live: true })
+    savedState(E, (st) => {
+      delete st.active.ferry
+      st.done.ferry = T0
+      st.res.ferry = 'r1'
+    })
+    const held = T0 + 48 * 3600e3 // 台灣時間 12 月 23 日 21:10
+    E.replies.hidden_status = () => ({ result: 'ok', google: false, slots: [{ quest: 'ferry', slot: 1, status: 'held', res_id: 'r1', cid: 'A', progress: { step: 4 }, expired: false }], rewards: [] })
+    E.replies.hidden_finish = () => ({ result: 'need_google', held_until: held })
+    const m = await E.mount()
+    mock.timers.tick(5000)
+    await flush(12)
+    assert.equal(count(E.calls, 'hidden_finish'), 1)
+    const tip = E.chats.find((c) => c.opts.choices)
+    assert.ok(tip, '有提示對話')
+    assert.match(tip.lines.join(''), /綁定 Google 帳號後才能領取獎勵。名額保留到 12 月 23 日 21:10（台灣時間）/)
+    assert.deepEqual(tip.opts.choices, ['綁定 Google（保留目前角色）', '晚點再說'])
+    tip.opts.done(0)
+    assert.equal(clicked, 1, '用設定裡現有的綁定流程')
+    assert.equal(m.H.status('ferry'), 'done')
+    assert.equal(E.notes.some((n) => /獲得/.test(n)), false, '沒發獎')
+    // 一分鐘內不重問、不重複跳提示
+    mock.timers.tick(5000)
+    await flush(12)
+    assert.equal(count(E.calls, 'hidden_finish'), 1)
+    mock.timers.tick(60000)
+    await flush(12)
+    assert.equal(count(E.calls, 'hidden_finish'), 2)
+    assert.equal(E.chats.filter((c) => c.opts.choices).length, 1)
+    // 綁定之後（同一個帳號）：伺服器回 done → 發獎
+    E.replies.hidden_finish = () => ({ result: 'done', slot: 1, parts: {} })
+    mock.timers.tick(65000)
+    await flush(12)
+    assert.ok(E.notes.some((n) => /獲得/.test(n)), '綁定後才發獎')
+    m.destroy()
+  } finally {
+    byId.delete('linkGoogle')
+    mock.timers.reset()
+  }
+})
+
+test('v7：沒有綁定按鈕時（設定還沒載入）提示到設定綁定', async () => {
+  const T0 = Date.UTC(2026, 11, 21, 13, 10)
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: T0 })
+  try {
+    const E = setup({ live: true })
+    savedState(E, (st) => {
+      delete st.active.ferry
+      st.done.ferry = T0
+      st.res.ferry = 'r1'
+    })
+    E.replies.hidden_status = () => ({ result: 'ok', google: false, slots: [{ quest: 'ferry', slot: 1, status: 'held', res_id: 'r1', cid: 'A', progress: { step: 4 }, expired: false }], rewards: [] })
+    E.replies.hidden_finish = () => ({ result: 'need_google', held_until: T0 + 3600e3 })
+    const m = await E.mount()
+    mock.timers.tick(5000)
+    await flush(12)
+    E.chats.find((c) => c.opts.choices).opts.done(0)
+    assert.ok(E.notes.some((n) => /從選單的「設定」綁定 Google/.test(n)))
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v7：潮燈打三下 → 先只有自己的燈閃（不回光）；伺服器說擲中才有對岸三下回光，沒中只有很淡的一閃', async () => {
+  const night = Date.UTC(2026, 11, 21, 13, 10) // 台灣時間 21:10
+  for (const [res, want] of [
+    [{ result: 'win', slot: 1, res_id: 'w1' }, 'reply'],
+    [{ result: 'lose' }, 'near'],
+  ]) {
+    mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: night })
+    try {
+      const E = setup({ live: true })
+      const flashes = []
+      E.ctx.flash = (p, size) => flashes.push(size)
+      E.replies.hidden_try = () => res
+      const m = await E.mount()
+      for (let k = 0; k < 3; k++) act('eighth_lamp')
+      mock.timers.tick(3000)
+      assert.equal(flashes.includes(18), false, '擲骰結果出來前沒有對岸回光')
+      assert.equal(flashes.filter((f) => f === 5).length, 3, '自己的燈閃三下')
+      mock.timers.tick(300)
+      await flush(12)
+      mock.timers.tick(3000)
+      await flush(4)
+      assert.equal(count(E.calls, 'hidden_try'), 1)
+      if (want === 'reply') {
+        assert.equal(flashes.filter((f) => f === 18).length, 3, '擲中：對岸回光三下')
+        assert.equal(flashes.includes(9), false)
+      } else {
+        assert.equal(flashes.includes(18), false, '沒中：沒有回光')
+        assert.equal(flashes.filter((f) => f === 9).length, 1, '沒中：遠處很淡地閃一下')
+      }
+      m.destroy()
+    } finally {
+      mock.timers.reset()
+    }
+  }
+})
+
+test('v7：委託路沒中不演「差一點」（只有探索路有）', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: true })
+    const flashes = []
+    E.ctx.flash = (p, size) => flashes.push(size)
+    const m = await E.mount()
+    m.H.rolled('ferry', { result: 'lose' }, 'bounty')
+    mock.timers.tick(1000)
+    assert.deepEqual(flashes, [])
+    m.H.rolled('letter', { result: 'lose' })
+    mock.timers.tick(1000)
+    assert.deepEqual(flashes, [1.2], '郵筒：探索路沒中，鎖孔一閃')
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('v7：訪客擲中 → 立刻提示「任務完成後要綁定 Google 才能領取，名額保留到 X」；Google 帳號擲中不提示', async () => {
+  const T0 = Date.UTC(2026, 11, 21, 13, 10)
+  for (const google of [false, true]) {
+    mock.timers.enable({ apis: ['setInterval', 'setTimeout', 'Date'], now: T0 })
+    try {
+      const E = setup({ live: true })
+      E.replies.hidden_status = () => ({ result: 'ok', google, slots: [], rewards: [] })
+      E.replies.hidden_try = () => ({ result: 'win', slot: 1, res_id: 'w1', held_until: T0 + 48 * 3600e3 })
+      const m = await E.mount()
+      for (let k = 0; k < 3; k++) act('eighth_lamp')
+      mock.timers.tick(3300)
+      await flush(12)
+      const tip = E.notes.find((n) => /你目前是訪客/.test(n))
+      if (google) assert.equal(tip, undefined)
+      else assert.match(tip, /綁定 Google 帳號才能領取獎勵。名額保留到 12 月 23 日 21:10（台灣時間）/)
+      m.destroy()
+    } finally {
+      mock.timers.reset()
+    }
   }
 })

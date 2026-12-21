@@ -1,3 +1,5 @@
+import { pieces } from './cosmetics.mjs'
+
 // 12-21 隱藏任務的伺服器接口（v5，對應 dev/docs/hidden/hidden_quota.sql）：擲骰、佔位、投信、完成、發獎記號都在 Supabase 的函式裡，
 // 帳號由伺服器用 auth.uid() 認；前端只送任務、角色編號、角色名。
 // 示範模式（?hiddendemo，只在預覽站、本機、開發模式）：一律擲中、名額不寫進資料庫、完成者痕跡用示範名字。
@@ -18,8 +20,25 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
       return { result: 'error', error: String(e && e.message) }
     }
   }
+  // v6：角色要先綁在這個帳號（hidden_bind_char）。擲骰、投信、進度、完成、領獎記號回 not_bound 時先登記再重送一次；
+  //     角色已經綁在別的帳號 → char_taken（這個角色不能參加限量名額）
+  const BOUND = new Set(['hidden_try', 'hidden_letter_post', 'hidden_progress', 'hidden_finish', 'hidden_reward_ack'])
+  const bind = () => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_bind_char', { p_cid: String(cid() || '') }))
+  async function call(fn, args) {
+    const r = await rpc(fn, args)
+    if (r?.result !== 'not_bound' || !BOUND.has(fn)) return r
+    const b = await bind()
+    if (b?.result === 'ok') return rpc(fn, args)
+    if (b?.result === 'taken' || b?.result === 'limit') return { result: 'char_taken', why: b.result }
+    return b?.result === 'stale' ? b : { result: 'error', error: 'bind ' + (b?.result || '') }
+  }
   return {
     demo,
+    bind,
+    // v6 公開查詢：這些角色持有的限定稱號（給別的玩家畫面核對；訪客也能查）
+    titles: (cids) => (demo ? Promise.resolve({ result: 'ok', titles: {} }) : rpc('hidden_titles', { p_cids: [...cids].slice(0, 50) })),
+    // v9 公開查詢：這些角色伺服器發過的限定外觀（給別的玩家畫面核對；訪客也能查）
+    cosmetics: (cids) => (demo ? Promise.resolve({ result: 'ok', cosmetics: {} }) : rpc('hidden_cosmetics', { p_cids: [...cids].slice(0, 50) })),
     // 伺服器時鐘：回傳「伺服器時間 − 本機時間」毫秒；取不到回 null（之後再試）
     async offset() {
       if (demo) return 0
@@ -28,13 +47,13 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
       if (!Number.isFinite(d?.now)) return null
       return d.now - (t0 + Date.now()) / 2
     },
-    roll: (quest, path = 'explore') => (demo ? Promise.resolve({ result: 'win', slot: 1, demo: true }) : rpc('hidden_try', { p_quest: quest, p_cid: String(cid() || ''), p_name: String(name() || '').slice(0, 24), p_path: path })),
-    letterPost: () => (demo ? Promise.resolve({ result: 'posted', posted_at: now() }) : rpc('hidden_letter_post', { p_cid: String(cid() || '') })),
+    roll: (quest, path = 'explore') => (demo ? Promise.resolve({ result: 'win', slot: 1, demo: true }) : call('hidden_try', { p_quest: quest, p_cid: String(cid() || ''), p_name: String(name() || '').slice(0, 24), p_path: path })),
+    letterPost: () => (demo ? Promise.resolve({ result: 'posted', posted_at: now() }) : call('hidden_letter_post', { p_cid: String(cid() || '') })),
     // 進度、完成、領獎都帶這次保留的編號（res）；完成另核對角色編號
     // v5：進度、完成、領獎記號都核對領獎角色（p_cid）
-    finish: (quest, res) => (demo ? Promise.resolve({ result: 'done', slot: 1, parts: {} }) : rpc('hidden_finish', { p_quest: quest, p_res: res, p_cid: String(cid() || '') })),
-    ack: (quest, res, part) => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_reward_ack', { p_quest: quest, p_res: res, p_part: part, p_cid: String(cid() || '') })),
-    progress: (quest, res, step) => (demo ? Promise.resolve({ result: 'ok' }) : rpc('hidden_progress', { p_quest: quest, p_res: res, p_step: step, p_cid: String(cid() || '') })),
+    finish: (quest, res) => (demo ? Promise.resolve({ result: 'done', slot: 1, parts: {} }) : call('hidden_finish', { p_quest: quest, p_res: res, p_cid: String(cid() || '') })),
+    ack: (quest, res, part) => (demo ? Promise.resolve({ result: 'ok' }) : call('hidden_reward_ack', { p_quest: quest, p_res: res, p_part: part, p_cid: String(cid() || '') })),
+    progress: (quest, res, step) => (demo ? Promise.resolve({ result: 'ok' }) : call('hidden_progress', { p_quest: quest, p_res: res, p_step: step, p_cid: String(cid() || '') })),
     status: () => (demo ? Promise.resolve(null) : rpc('hidden_status')),
     // 名額滿了之後的痕跡（只讀已完成位置的任務、序號、角色名）
     async traces(quest) {
@@ -61,7 +80,8 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
 export function createStepSender(send, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 4, gap = 1500, valid = () => true } = {}) {
   const st = {}
   // 終止結果：保留過期、已完成、參數不對、帳號不符——記在這個發送器上，之後不再送、不再排程（P2-1）
-  const END = new Set(['expired', 'done', 'bad', 'need_google'])
+  // v6：角色登記在別的帳號（char_taken）也停
+  const END = new Set(['expired', 'done', 'bad', 'need_google', 'char_taken'])
   async function pump(q, s) {
     let fail = 0
     for (let guard = 0; guard < 50; guard++) {
@@ -247,7 +267,8 @@ export function createStatusPoller({ check, timer = (f, ms) => setTimeout(f, ms)
 export function statusAccess(st) {
   if (missingBackend(st)) return { avail: 'off', clues: false, rewards: false }
   if (st?.result === 'need_google') return { avail: 'on', clues: true, rewards: false }
-  if (st?.result === 'ok') return { avail: 'on', clues: true, rewards: true }
+  // v7：訪客也回 ok；guest＝伺服器說這個帳號還沒綁 Google（可以擲骰、保留、做任務，完成時要綁定才發獎）
+  if (st?.result === 'ok') return { avail: 'on', clues: true, rewards: true, guest: st.google === false }
   return null
 }
 
@@ -276,4 +297,148 @@ export async function syncOnce({ roller, H, cid, guard, onAccess = () => {} }) {
   if (!acc.rewards) return 'off'
   H.sync(st, cid)
   return H.needsSync() ? 'error' : 'on'
+}
+
+// v6：別的玩家畫面上的限定稱號（稀有、全服唯一）以伺服器的獎勵紀錄為準，不能只信對方廣播。
+// check(角色編號, 對方名字, 稱號 id) → 'yes'（可以顯示）／'no'（不顯示）／'pending'（查詢中，先不顯示）。
+//   一般稱號一律 'yes'；總開關關閉（live() 為假）時限定稱號一律 'no'，不查伺服器。
+//   同房玩家多時合併查詢：batchMs 內要查的角色合成一次（每次最多 50 個）；結果快取（有：10 分鐘、沒有：2 分鐘、查詢失敗：30 秒）。
+//   伺服器回的角色名要跟對方廣播的名字相同才算（避免拿別人的角色編號掛稱號）。查詢完成時呼叫 onChange 的回呼，畫面重畫。
+// v9（12-21 0.17，claude-verify）：稱號與外觀共用 createPublicCheck——
+//   節流：同一時間只有一個查詢在路上、兩次查詢至少隔 gap（2 秒），一次最多 50 個角色，多的下一輪再查；查詢中的角色不重複排隊，
+//         排隊上限 200 個（同房上百人或有人一直換角色編號也不會連續打伺服器）；快取最多 cap（2000）個角色，超過先丟過期的、再丟最舊的。
+//   過期後先沿用上次「查到的」結果、背景重查（有稱號的人不會每 10 分鐘閃一下）；上次查詢失敗的不沿用（重查期間 'pending'）。
+//   角色編號格式跟伺服器一樣（英數、底線、減號，1～32 字），格式不對直接 'no'、不查。名字比對前 16 字（多人名牌只送 16 字）。
+export const LIMITED_TITLES = new Set(['ferry', 'eighth', 'letter'])
+const CID_RE = /^[A-Za-z0-9_-]{1,32}$/
+const sameName = (a, b) => typeof a === 'string' && typeof b === 'string' && a.slice(0, 16) === b.slice(0, 16)
+export function createPublicCheck({ lookup, field, allowed = () => true, live = () => true, now = () => Date.now(), timer = (f, ms) => setTimeout(f, ms), batchMs = 300, gap = 2000, ttlYes = 600000, ttlNo = 120000, ttlErr = 30000, max = 50, cap = 2000 } = {}) {
+  const cache = new Map() // cid → { until, ok, name, list }
+  const queue = new Set()
+  const inflight = new Set()
+  const subs = new Set()
+  let pending = null
+  let running = false
+  let last = -Infinity
+  const on = () => {
+    try {
+      return !!live()
+    } catch (e) {
+      return false
+    }
+  }
+  function schedule() {
+    if (pending || running || !queue.size) return
+    pending = timer(flush, Math.max(batchMs, last + gap - now()))
+  }
+  function prune() {
+    if (cache.size <= cap) return
+    const t = now()
+    for (const [k, e] of cache) if (e.until <= t) cache.delete(k)
+    for (const k of cache.keys()) {
+      if (cache.size <= cap * 0.75) break
+      cache.delete(k)
+    }
+  }
+  async function flush() {
+    pending = null
+    // 總開關關閉、實例失效：排隊的全部丟掉，不送
+    if (!on()) return queue.clear()
+    const part = [...queue].slice(0, max)
+    if (!part.length) return
+    running = true
+    for (const c of part) {
+      queue.delete(c)
+      inflight.add(c)
+    }
+    last = now()
+    let r = null
+    try {
+      r = await lookup(part)
+    } catch (e) {}
+    const t = now()
+    const box = r?.result === 'ok' && r[field] && typeof r[field] === 'object' ? r[field] : null
+    for (const cid of part) {
+      inflight.delete(cid)
+      cache.delete(cid) // 重新放到最後（最舊的先丟）
+      const got = box ? box[cid] : undefined
+      if (!box) cache.set(cid, { until: t + ttlErr, ok: false, name: null, list: [] })
+      else if (got && typeof got === 'object') cache.set(cid, { until: t + ttlYes, ok: true, name: typeof got.name === 'string' ? got.name : null, list: Array.isArray(got[field]) ? got[field].filter(allowed) : [] })
+      else cache.set(cid, { until: t + ttlNo, ok: true, name: null, list: [] })
+    }
+    prune()
+    running = false
+    for (const f of subs) {
+      try {
+        f()
+      } catch (e) {}
+    }
+    schedule()
+  }
+  // 回 false＝不能顯示（關閉、編號不對、伺服器沒有、查詢失敗）；undefined＝查詢中；{ name, list }＝伺服器紀錄
+  function get(cid) {
+    if (!on() || typeof cid !== 'string' || !CID_RE.test(cid)) return false
+    const e = cache.get(cid)
+    if (e && e.until > now()) return e.ok ? e : false
+    if (!inflight.has(cid) && queue.size < max * 4) {
+      queue.add(cid)
+      schedule()
+    }
+    return e?.ok ? e : undefined
+  }
+  return {
+    get,
+    live: on,
+    onChange(f) {
+      subs.add(f)
+      return () => subs.delete(f)
+    },
+  }
+}
+export function createTitleVerifier(opts = {}) {
+  const P = createPublicCheck({ ...opts, field: 'titles', allowed: (id) => LIMITED_TITLES.has(id) })
+  function check(cid, name, id) {
+    if (!LIMITED_TITLES.has(id)) return 'yes'
+    const e = P.get(cid)
+    if (e === undefined) return 'pending'
+    return e && e.list.includes(id) && sameName(e.name, name) ? 'yes' : 'no'
+  }
+  return {
+    isLimited: (id) => LIMITED_TITLES.has(id),
+    check,
+    // 總開關打開、實例有效（多人廣播才需要帶角色編號）
+    live: P.live,
+    onChange: P.onChange,
+  }
+}
+
+// v9：別的玩家畫面上的限定外觀（舊渡工斗笠、潮燈提燈、褪色郵差包）比照限定稱號，以伺服器的發獎紀錄為準（公開查詢 hidden_cosmetics）。
+//   presence 的外觀碼（cosmetics.mjs 的位元：斗笠 1、郵差包 2、提燈 4）裡的限定外觀，要伺服器紀錄這個角色有、而且名字相同才保留；
+//   查詢中、查不到、查詢失敗、總開關關閉一律當作沒戴（mask 把那個位元拿掉）。
+export const LIMITED_COSMETICS = Object.freeze(Object.fromEntries(pieces.map((p) => [p.id, p.bit])))
+export const LIMITED_COSMETIC_MASK = pieces.reduce((m, p) => m | p.bit, 0)
+export function createCosmeticVerifier(opts = {}) {
+  const P = createPublicCheck({ ...opts, field: 'cosmetics', allowed: (id) => Object.hasOwn(LIMITED_COSMETICS, id) })
+  function check(cid, name, id) {
+    if (!Object.hasOwn(LIMITED_COSMETICS, id)) return 'yes'
+    const e = P.get(cid)
+    if (e === undefined) return 'pending'
+    return e && e.list.includes(id) && sameName(e.name, name) ? 'yes' : 'no'
+  }
+  // 對方廣播的外觀碼 → 可以畫的外觀碼（沒通過核對的限定外觀拿掉）
+  function mask(cid, name, code) {
+    const c = Number.isInteger(code) && code >= 0 && code <= 7 ? code : 0
+    if (!(c & LIMITED_COSMETIC_MASK)) return c
+    const e = P.get(cid)
+    let ok = 0
+    if (e && sameName(e.name, name)) for (const id of e.list) ok |= LIMITED_COSMETICS[id]
+    return c & (~LIMITED_COSMETIC_MASK | ok)
+  }
+  return {
+    isLimited: (id) => Object.hasOwn(LIMITED_COSMETICS, id),
+    check,
+    mask,
+    live: P.live,
+    onChange: P.onChange,
+  }
 }

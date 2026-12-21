@@ -75,13 +75,14 @@ test('名額：郵筒要投信後 23～25 小時內、而且是投信的同一�
   assert.equal((await db.hiddenTry('u1', 'letter', '甲', { cid: 'X' })).result, 'not_ready')
 })
 
-test('名額：兩人同時搶最後一個位置，只有一人拿到，另一人回 full（不寫他的擲骰紀錄）', async () => {
+// v8（審查 P2）：其他位置都只是保留中（還沒做完）→ 搶輸的人回 busy（不是 full：名額還沒滿）
+test('名額：兩人同時搶最後一個位置，只有一人拿到，另一人回 busy（其他位置只是保留中；不寫他的擲骰紀錄）', async () => {
   const db = createDb({ rand: () => 0 })
   for (const u of ['a', 'b', 'c', 'd']) assert.equal((await db.hiddenTry(u, 'eighth', u)).result, 'win')
   const [x, y] = await Promise.all([db.hiddenTry('p', 'eighth', '甲'), db.hiddenTry('q', 'eighth', '乙')])
-  assert.deepEqual([x.result, y.result].sort(), ['full', 'win'])
+  assert.deepEqual([x.result, y.result].sort(), ['busy', 'win'])
   assert.equal(held(db, 'eighth').length, 5)
-  const loser = x.result === 'full' ? 'p' : 'q'
+  const loser = x.result === 'busy' ? 'p' : 'q'
   assert.equal(db.rolls.some((r) => r.uid === loser), false)
 })
 
@@ -92,7 +93,7 @@ test('名額：全服唯一十人同時搶，只有一人佔到', async () => {
   t += 24 * 3600e3
   const res = await Promise.all(Array.from({ length: 10 }, (_, i) => db.hiddenTry('u' + i, 'letter', '玩家' + i)))
   assert.equal(res.filter((r) => r.result === 'win').length, 1)
-  assert.equal(res.filter((r) => r.result === 'full').length, 9)
+  assert.equal(res.filter((r) => r.result === 'busy').length, 9) // v8：唯一的位置是保留中（還沒做完）→ busy
   assert.equal(held(db, 'letter').length, 1)
 })
 
@@ -148,13 +149,14 @@ test('名額（Astra 必修 2）：排隊等鎖期間跨過保留期限 → 拿�
   assert.equal(r.result, 'expired')
 })
 
-test('名額（Astra 必修 3）：沒登入、訪客、沒綁 Google 的電子郵件帳號都不能搶名額；未知任務拒絕', async () => {
+test('名額（Astra 必修 3，v7 改）：沒登入不能擲；訪客、沒綁 Google 的電子郵件帳號 v7 起可以擲骰保留（完成時才要 Google）；未知任務拒絕', async () => {
   const db = createDb({ rand: () => 0 })
   assert.equal((await db.hiddenTry(null, 'ferry', '甲')).result, 'need_google')
-  assert.equal((await db.hiddenTry('u1', 'ferry', '甲', { anonymous: true })).result, 'need_google')
-  assert.equal((await db.hiddenTry('u2', 'ferry', '甲', { google: false })).result, 'need_google')
-  assert.equal((await db.hiddenTry('u1', 'dragon', '甲')).result, 'bad')
   assert.equal(db.rolls.length, 0)
+  assert.equal((await db.hiddenTry('u1', 'ferry', '甲', { anonymous: true })).result, 'win')
+  assert.equal((await db.hiddenTry('u2', 'ferry', '乙', { google: false })).result, 'win')
+  assert.equal((await db.hiddenTry('u3', 'dragon', '丙')).result, 'bad')
+  assert.equal(db.rolls.length, 2)
 })
 
 test('名額（Astra 必過項）：同一帳號跨天、換角色都不能佔第二個位置；保留逾期被釋出後，舊的完成與領獎請求一律拒絕', async () => {

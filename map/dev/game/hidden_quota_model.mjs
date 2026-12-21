@@ -12,7 +12,23 @@ const H48 = 48 * 3600e3
 //     完成核對保留編號＋角色＋最終步驟＋期限（等鎖之後才看時間）、發獎每個名額一筆、郵筒投信角色要相同、只收綁 Google 的帳號
 export const FINAL = { ferry: 4, eighth: 2, letter: 4 }
 let resSeq = 0
-export function createDb({ lock = true, rand = Math.random, now = () => Date.now() } = {}) {
+// v6：帳號↔角色綁定（chars：cid → uid）。autoBind＝舊測試用：第一次用到的角色自動綁到當時的帳號（模擬前端先呼叫 hidden_bind_char）；
+//     設 false 時照 SQL 一樣嚴格：沒綁回 not_bound。
+export function createDb({ lock = true, rand = Math.random, now = () => Date.now(), autoBind = true } = {}) {
+  const chars = new Map()
+  // hidden_bind_char：第一次登記綁定到這個帳號；同一角色不能再綁到別的帳號；一個帳號最多 20 個
+  function bind(uid, cid) {
+    if (!uid) return { result: 'need_login' }
+    if (!/^[A-Za-z0-9_-]{1,32}$/.test(String(cid || ''))) return { result: 'bad' }
+    if (chars.has(cid)) return { result: chars.get(cid) === uid ? 'ok' : 'taken' }
+    if ([...chars.values()].filter((u) => u === uid).length >= 20) return { result: 'limit' }
+    chars.set(cid, uid)
+    return { result: 'ok', new: true }
+  }
+  const bound = (uid, cid) => {
+    if (autoBind && !chars.has(cid)) bind(uid, cid)
+    return chars.get(cid) === uid
+  }
   const slots = []
   for (const [q, [cap]] of Object.entries(RULE)) for (let i = 1; i <= cap; i++) slots.push({ quest: q, slot: i, status: 'free', uid: null, res: null, cid: null, name: null, until: 0, step: -1 })
   const rolls = []
@@ -33,14 +49,19 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
     }
   }
   const free = (s) => Object.assign(s, { status: 'free', uid: null, res: null, cid: null, name: null, until: 0, step: -1 })
-  // 帳號：null＝沒登入；{ anonymous }＝訪客；{ google:false }＝電子郵件帳號（都不能搶名額）
-  const account = (uid, who = {}) => (!uid || who.anonymous || who.google === false ? null : uid)
+  // 帳號：null＝沒登入；{ anonymous }＝訪客；{ google:false }＝電子郵件帳號
+  // v7：訪客（含沒綁 Google 的帳號）也能擲骰、保留、做任務；完成時要已綁 Google（finish 的 google）才發獎
+  //     訪客同一網路（who.ip）、同一遊戲日、同一任務最多 3 次；Google 帳號不受限；拿不到位址不限制
+  const isGuest = (who = {}) => !!(who.anonymous || who.google === false)
+  const guestRolls = new Map() // 遊戲日|位址|任務 → 次數
+  const GUEST_MAX = 3
   async function hiddenTry(uid0, quest, name, who = {}) {
-    const uid = account(uid0, who)
+    const uid = uid0 || null
     if (!uid) return { result: 'need_google' }
     const rule = RULE[quest]
     if (!rule) return { result: 'bad' }
     const cid = who.cid || 'c-' + uid
+    if (!bound(uid, cid)) return { result: 'not_bound' }
     const undo = []
     try {
       return await withLock('hidden:' + quest, async () => {
@@ -64,8 +85,16 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
         await tick()
         for (const s of slots) if (s.quest === quest && s.status === 'held' && s.until <= t) free(s)
         const spot = slots.find((s) => s.quest === quest && s.status === 'free')
+        // v8（審查 P2）：沒有空位但還有人保留中（還沒做完）＝名額還沒滿 → busy；全部已完成才是 full
+        if (!spot && slots.some((s) => s.quest === quest && s.status === 'held')) return { result: 'busy' }
         if (!spot) return { result: 'full', names: slots.filter((s) => s.quest === quest && s.status === 'done').map((s) => s.name) }
         await tick()
+        if (isGuest(who) && who.ip) {
+          const k = day + '|' + who.ip + '|' + quest
+          const n = guestRolls.get(k) || 0
+          if (n >= GUEST_MAX) return { result: 'guest_limit' }
+          guestRolls.set(k, n + 1)
+        }
         if (quest === 'letter') letters.delete(uid)
         if (rand() >= rule[1]) {
           rolls.push({ uid, quest, day, result: 'lose' })
@@ -92,6 +121,7 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
   // v4：步驟只收「原步重送」或「前進一步」，範圍 0～最終步驟；跳步、倒退回 bad_step（附伺服器記的步驟）
   async function progress(uid, quest, res, step, cid = 'c-' + uid) {
     if (!(quest in FINAL) || !Number.isInteger(step) || step < 0 || step > FINAL[quest]) return { result: 'bad' }
+    if (!bound(uid, cid)) return { result: 'not_bound' }
     return withLock('hidden:' + quest, async () => {
       const s = slots.find((x) => x.quest === quest && x.uid === uid && x.res === res)
       if (!s || s.cid !== cid) return { result: 'expired' }
@@ -104,7 +134,8 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
     })
   }
   // delay：模擬「在鎖裡等很久」（等鎖期間跨過期限）
-  async function finish(uid, quest, res, cid, { delay = 0 } = {}) {
+  async function finish(uid, quest, res, cid, { delay = 0, google = true } = {}) {
+    if (!bound(uid, cid)) return { result: 'not_bound' }
     return withLock('hidden:' + quest, async () => {
       if (delay) await delay()
       const t = now()
@@ -113,6 +144,8 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
       if (s.status === 'held') {
         if (s.until <= t) return { result: 'expired' }
         if (s.step !== FINAL[quest]) return { result: 'not_finished', step: s.step }
+        // v7：訪客做完了，要已綁 Google 才完成；名額照樣保留到期限
+        if (!google) return { result: 'need_google', held_until: s.until }
         Object.assign(s, { status: 'done', until: 0 })
       }
       let rw = rewards.find((x) => x.quest === quest && x.slot === s.slot)
@@ -123,24 +156,36 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
   }
   // v5：只認領獎角色本人
   function ack(uid, quest, res, part, cid = 'c-' + uid) {
+    if (!bound(uid, cid)) return { result: 'not_bound' }
     const rw = rewards.find((x) => x.quest === quest && x.uid === uid && x.res === res && x.cid === cid && slots.some((s) => s.quest === quest && s.slot === x.slot && s.uid === uid && s.res === res && s.cid === cid && s.status === 'done'))
     if (!rw) return { result: 'none' }
     rw.parts[part] = true
     return { result: 'ok' }
   }
   function post(uid, cid) {
+    if (!bound(uid, cid || 'c-' + uid)) return { result: 'not_bound' }
     letters.set(uid, { cid: cid || 'c-' + uid, at: now() })
     return { result: 'posted' }
   }
   // 重連（hidden_status）：自己的位置（含角色）＋權威持有清單
-  function status(uid) {
+  function status(uid, { google = true } = {}) {
     return {
       result: 'ok',
+      google, // v7：訪客也回自己的位置；google＝已綁 Google（可以完成、領獎）
       slots: slots.filter((s) => s.uid === uid).map((s) => ({ quest: s.quest, slot: s.slot, status: s.status, res_id: s.res, cid: s.cid, progress: { step: s.step }, expired: s.status === 'held' && s.until <= now(), parts: rewards.find((r) => r.quest === s.quest && r.slot === s.slot && r.res === s.res)?.parts || null })),
       rewards: rewards.filter((r) => r.uid === uid).map((r) => ({ quest: r.quest, slot: r.slot, cid: r.cid, parts: { ...r.parts } })),
     }
   }
-  return { hiddenTry, progress, finish, ack, post, status, slots, rolls, rewards }
+  // v6 公開查詢：給一組角色，回這些角色持有的限定稱號（名額已完成＋發獎紀錄＋角色確實綁在領獎帳號），最多 50 個
+  function titles(cids) {
+    const out = {}
+    for (const cid of (cids || []).slice(0, 50)) {
+      const own = rewards.filter((r) => r.cid === cid && chars.get(cid) === r.uid && slots.some((s) => s.quest === r.quest && s.slot === r.slot && s.status === 'done' && s.res === r.res && s.uid === r.uid))
+      if (own.length) out[cid] = { name: slots.find((s) => s.quest === own[0].quest && s.slot === own[0].slot)?.name ?? null, titles: [...new Set(own.map((r) => r.quest))].sort() }
+    }
+    return { result: 'ok', titles: out }
+  }
+  return { hiddenTry, progress, finish, ack, post, status, bind, titles, chars, slots, rolls, rewards, guestRolls }
 }
 
 // hidden_weather_kind() 的 JS 鏡像：照 SQL 的寫法（bigint 取餘數、12 個亂數、逐項相減）重寫一次，

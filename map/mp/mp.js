@@ -11,7 +11,8 @@
      g：'m1'｜n：名字｜k：外觀設定碼（rc_look；room.js 只送有變的欄位，所以名字與外觀只在加入時（快照）與改變時送）
      style：單手劍款式（獨立於 k，缺值視為原劍）
      tt：稱號 id 或 null。
-     cosmetics：頭、背、腰三個位元，缺值視為空。
+     ci：角色編號（rc_cid）或 null。0.17 v9：只有隱藏任務的核對打開、而且自己戴著限定稱號或限定外觀時才帶，別人用它向伺服器核對（./peer_verify.mjs）。
+     cosmetics：頭、背、腰三個位元，缺值視為空。別人的限定稱號、限定外觀要伺服器核對通過才畫（./peer_verify.mjs；查詢中、失敗、總開關關閉＝不畫）。
      cloak：披肩 id（'cloak_wolf' 或空字串，12-17 起）
      s：[X, Y, 高度, 朝向(弧度，就是 hero.rotation.y), 動作片段名, 片段時間, 播放倍率, 只播一次(0/1), 重播序號, 拔劍進度（千分比，收劍為負）]
    網址參數：?mp=0 關閉｜?mp=1 自動化瀏覽器也開（預設 navigator.webdriver 時不連線，冒煙測試不受影響）｜?relay=wss://… 換中繼（room.js 原有）｜
@@ -23,7 +24,8 @@ import { chatOutbox, receiveChat } from './chat.mjs';
 import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
 import { createWear } from '../dev/game/cosmetic_wear.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
-import { titleId, titleNode, createTitleFlow } from '../dev/game/titles.mjs';
+import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game/titles.mjs';
+import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
@@ -372,14 +374,16 @@ async function netInit() {
 }
 let idT = 0;
 const myCosmetics = () => appearance(window.__inv?.INV?.P.cosmetics);
-addEventListener('rc:cosmetics', () => room?.presence({ cosmetics: myCosmetics() }));
-function idSync(force) { if (!room) return; const n = myName(), k = myLook(); room.presence({ g: GAME, n, k, cosmetics: myCosmetics(), style: window.__inv?.INV?.P.style || 'plain', cloak: window.__inv?.INV?.P.cloak || '', lv: myLv(), tt: window.__rcTitleOn || null }); }
-addEventListener('rc:title', () => room?.presence({ tt: window.__rcTitleOn || null }));
+/* 0.17 v9：角色編號只在「核對打開＋自己戴著限定稱號或限定外觀」時才放進廣播（別人要拿它向伺服器核對） */
+const myCi = (tt, code) => (wantCid(tt, code, window.__hiddenTitles, window.__hiddenCosmetics) ? ls.get('rc_cid') || null : null);
+addEventListener('rc:cosmetics', () => { const c = myCosmetics(); room?.presence({ cosmetics: c, ci: myCi(window.__rcTitleOn, c) }); });
+function idSync(force) { if (!room) return; const n = myName(), k = myLook(), c = myCosmetics(), tt = window.__rcTitleOn || null; room.presence({ g: GAME, n, k, cosmetics: c, style: window.__inv?.INV?.P.style || 'plain', cloak: window.__inv?.INV?.P.cloak || '', lv: myLv(), tt, ci: myCi(tt, c) }); }
+addEventListener('rc:title', () => { const tt = window.__rcTitleOn || null; room?.presence({ tt, ci: myCi(tt, myCosmetics()) }); });
 addEventListener('rc:title-save', () => saver.request('title'));
 /* 12-17 製作人：隊伍介面要秀隊友等級 → 等級放進 presence，升級時立即送一次 */
 function myLv() { try { return window.__grow?.get().lv || 1 } catch (e) { return 1 } }
 addEventListener('rc:grow', e => { if (room && e.detail?.why === 'level') room.presence({ lv: myLv() }); });
-setInterval(() => { if (room) idSync(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過 */
+setInterval(() => { if (room) idSync(); verifyAll(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
 function hudUpd() {
   if (OFF) return;
   if (!room) { hudSet('', '單機（未連線）'); return; }
@@ -620,19 +624,14 @@ function onPeers(list) {
     // 名字和稱號分開更新，避免改名時刪除稱號或重啟動畫。
     const name = typeof pr.n === 'string' && pr.n ? pr.n.slice(0, 16) : '旅人';
     if (name !== r.name) { r.name = name; r.nameText.data = name; }
-    const tt = titleId(pr.tt);
-    if (tt !== r.tt) {
-      r.tt = tt;
-      r.title?.remove();
-      r.title = titleNode(tt);
-      if (r.title) r.lab.d.prepend(r.title);
-    }
+    // 0.17 v9：對方廣播的稱號、外觀先記下來，限定的要伺服器核對通過才畫（showLimited）
+    r.ttIn = titleId(pr.tt); r.ci = peerCid(pr.ci); r.cosIn = peerCode(pr.cosmetics);
+    showLimited(r);
     if ((pr.k || '') !== r.look) { r.look = pr.k || ''; r.err = ''; r.gen++; r.retry = 0; }
     // 款式獨立於創角碼，換劍時不重建角色。未知款式也不擴充材質快取。
     const style = swordStyle(pr.style);
     if (style !== r.style) { r.style = style; styleSword(r); }
-    // 披肩：角色重建（換外觀）後 root 會換新，apply 會自己判斷要不要重掛；重複呼叫無害。
-    r.cosmetics = peerCode(pr.cosmetics);
+    // 披肩：角色重建（換外觀）後 root 會換新，apply 會自己判斷要不要重掛；重複呼叫無害。（r.cosmetics 是核對後的外觀碼，showLimited 設定）
     r.cloak = typeof pr.cloak === 'string' ? pr.cloak : '';
     r.lv = Number.isInteger(pr.lv) && pr.lv > 0 && pr.lv < 1000 ? pr.lv : null;
     if (r.root && r.sex) syncCloak(r);
@@ -644,6 +643,29 @@ function onPeers(list) {
   nOnline = n; hudUpd();
   try { partyPeers(list) } catch (e) { LOG('組隊同步失敗', e && e.message) }
 }
+/* 0.17 v9：別人畫面上的限定稱號、限定外觀（./peer_verify.mjs）。核對介面由隱藏任務掛上（window.__hiddenTitles／__hiddenCosmetics）；
+   查詢回來（onChange）、介面掛上或換掉、每 1.5 秒（快取過期時背景重查）都重新套一次。只有結果變了才動名牌或外觀。
+   檢視端示範（本機、預覽站的 ?title=demo／?cosmetic=demo）照廣播顯示；正式站沒有這個例外。 */
+const TDEMO = appearanceDemo('title'), CDEMO = appearanceDemo('cosmetic');
+function showLimited(r) {
+  const tt = shownTitle(r.ttIn, r.ci, r.name, window.__hiddenTitles, TDEMO);
+  if (tt !== r.tt) {
+    r.tt = tt;
+    r.title?.remove();
+    r.title = titleNode(tt);
+    if (r.title) r.lab.d.prepend(r.title);
+  }
+  const code = shownWear(r.cosIn, r.ci, r.name, window.__hiddenCosmetics, CDEMO);
+  if (code !== r.cosmetics) { r.cosmetics = code; if (r.root && r.sex) syncCloak(r); }
+}
+let verT = null, verC = null, offT = null, offC = null;
+function verifyAll() {
+  if (!H) return;
+  const T = window.__hiddenTitles || null, C = window.__hiddenCosmetics || null;
+  if (T !== verT) { try { offT?.() } catch (e) {} offT = null; verT = T; try { offT = T?.onChange?.(verifyAll) || null } catch (e) {} }
+  if (C !== verC) { try { offC?.() } catch (e) {} offC = null; verC = C; try { offC = C?.onChange?.(verifyAll) || null } catch (e) {} }
+  for (let i = 0; i < RL.length; i++) if (RL[i].lab) showLimited(RL[i]);
+}
 function addRemote(peer) {
   const THREE = H.THREE;
   const r = { peer, name: '', look: null, lastS: null, seenAt: 0, g: new THREE.Group(), cc: null, root: null, mix: null, acts: null, cur: null, grip: null, sword: null, building: false, gen: 0,
@@ -652,7 +674,7 @@ function addRemote(peer) {
     aq: { blade: new Int16Array(AQ), n: new Array(AQ).fill(''), t: new Float64Array(AQ), ts: new Float64Array(AQ), once: new Uint8Array(AQ), rs: new Int32Array(AQ), at: new Float64Array(AQ), h: 0, cnt: 0, ln: '', lrs: -1, lts: 1, lt: 0 }, skip: 0, acc: 0, size: 0, retry: 0, hiddenAt: 0, lab: null, vis: true };
   H.scene.add(r.g);
   H.addLabel(0, 0, '旅人', 'pl', '#7fd4ff', 80, { abs: 0 }); r.lab = H.LB[H.LB.length - 1]; r.lab.d.classList.add('mpName');
-  r.nameText = document.createTextNode('旅人'); r.lab.d.replaceChildren(r.nameText); r.tt = null;   /* r.tt：頭上的稱號 id；位置時間環改名 r.tm（12-21：兩者同名，稱號會把時間環蓋成 null，收到位置就報錯） */
+  r.nameText = document.createTextNode('旅人'); r.lab.d.replaceChildren(r.nameText); r.tt = null; r.ttIn = null; r.ci = ''; r.cosIn = 0; r.cosmetics = 0;   /* r.tt：畫面上的稱號（核對後）；位置時間環改名 r.tm（12-21：兩者同名，稱號會把時間環蓋成 null，收到位置就報錯） */
   return r;
 }
 function removeRemote(r) {

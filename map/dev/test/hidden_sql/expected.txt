@@ -1,0 +1,151 @@
+== 全新安裝（同一個檔跑兩次）
+15|13
+hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
+1 u1 綁 cidB|{"new": true, "result": "ok"}
+2 u1 再綁 cidB|{"result": "ok"}
+3 u2 綁 cidB|{"result": "taken"}
+4 u2 用沒綁的 cidB 擲骰|{"result": "not_bound"}
+5 u2 用沒綁的 cidZ 投信|{"result": "not_bound"}
+6 壞格式|{"result": "bad"}
+7 訪客綁 guest1|{"new": true, "result": "ok"}
+8 訪客擲骰（v7：訪客也能擲，結果是 win 或 lose）|t
+9 u1 用沒綁的 cidQ 送進度|{"result": "not_bound"}
+10 u1 cidB 進度 0~4|ok|ok|ok|ok|ok
+10b u1 用沒綁的 cidQ 交件|not_bound
+10c u1 用沒綁的 cidQ 送領獎記號|not_bound
+11 u1 cidB 交件|done
+12 u1 cidB 領獎記號|ok
+13 訪客（anon）查限定稱號|{"result": "ok", "titles": {"cidB": {"name": "乙", "titles": ["ferry"]}}}
+14 anon 查空清單|{"result": "ok", "titles": {}}
+14b 訪客（anon）查限定外觀|{"result": "ok", "cosmetics": {"cidB": {"name": "乙", "cosmetics": ["ferry_hat"]}}}
+14c anon 查空清單（外觀）|{"result": "ok", "cosmetics": {}}|{"result": "ok", "cosmetics": {}}
+psql:dev/test/hidden_sql/fresh_check.sql:55: ERROR:  permission denied for function hidden_bind_char
+16 一帳號 20 個上限|ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,limit
+17 角色綁定表前端讀不到|f|f
+18 訪客綁 Google 後用 guest1 擲骰（不是 not_bound／need_google）|t
+19 訪客 g4 登記角色 gch4|ok
+19b 訪客也能投信（v7：結果不是 need_google）|t
+20 訪客 g4 送進度 0~4|ok|ok|ok|ok|ok
+21 訪客 g4 交件（還沒綁 Google）|need_google|t
+22 名額仍保留、沒有發獎紀錄|held|0
+23 訪客 g4 重連狀態|ok|false|1
+24 訪客不能送領獎記號|bad
+25 g4 綁 Google 後交件|done|true
+26 訪客 g5 保留過期才交件|expired
+27a g6|ok|t
+27b g6 同一天再叫（不算次數）|t
+27c g7|ok|t
+27d g8|ok|t
+28 同一網路第 4 個訪客|ok|guest_limit
+29 同一網路、別的任務照常|t
+30 換一個網路|t
+31 Google 帳號同一網路不受限|ok|t
+32 只存雜湊、次數|0|5|eighth:1,eighth:3,ferry:1
+33 訪客次數表前端讀不到|f|f
+34 過期沒綁的訪客保留，下一次有人擲骰時已放回|t
+35a 6b|ok|t
+35b 6c|ok|t
+35c 6d|ok|t
+36 同一個 /64 網段第 4 個訪客（x-forwarded-for 改不掉 cf-connecting-ip）|ok|guest_limit
+37 名額都保留中（還沒做完）→ busy|busy
+38 訪客遇到 busy|busy
+39 busy 不寫擲骰紀錄、不算訪客次數|0|t
+40 全部已完成 → full＋名字|full|["保1", "保2", "保3", "保4", "保5"]
+41 安裝時從存檔補登記（只在一個帳號存檔裡的才登記；svD 兩個帳號都有、格式不對的不登記）|sv1→1 sv2→2
+42 訪客 p9 搶 sv1（已補登記給 p1）|taken
+43 p9 搶 svD（在 p3、p4 的存檔、不在自己的）|{"why": "save", "result": "taken"}
+44 p1 登記自己的 sv1|{"result": "ok"}
+45 p3 登記 svD（自己存檔裡也有：先登記先得）|{"new": true, "result": "ok"}
+46 p4 登記 svD（p3 已登記）|taken
+47 p9 搶 p2 新建的 svN|{"why": "save", "result": "taken"}
+48 p9 登記誰的存檔都沒有的新角色（照常）|{"new": true, "result": "ok"}
+49 p2 登記自己的 svN|{"new": true, "result": "ok"}
+50 訪客還沒綁就交件|need_google
+51 剛綁 Google、權杖還沒換（is_anonymous: true）|true|done
+52 hidden_clock 欄位|day,hour,night,now,weather
+53 天氣排程 2000 點雜湊|d97c744913d14d7fa97a55cb98fbaf89
+54 cf-connecting-ip 空字串|t
+55a IPv4 對應位址 1|t
+55b IPv4 對應位址 2|t
+56 次數記在哪個位址|1|1|1|0
+57 訪客擲中渡船最後一個空位 → 當作沒中（回應跟一般沒中相同）|{"result": "lose"}
+58 同一天再擲 → 今天已經擲過（沒中）|lose|true
+59 照一般沒中記紀錄、算次數，位置仍是空的|lose|1|free
+60 Google 帳號擲中最後一個空位 → win|win
+61 郵筒（全服唯一）訪客擲中 → 沒中|lose
+62 還有兩個以上空位 → 訪客照常擲中|win
+61b 郵筒位置仍是空的|free
+63 訪客保留記網路雜湊（不是原始位址，前端讀不到）|t|f|f
+64 同一網路已有訪客保留中 → 別的任務也沒中（回應跟一般沒中相同）|{"result": "lose"}
+65 同一網路、同一任務 → 沒中|lose
+66 網路規則擋下的不寫擲骰紀錄、不算次數|0|eighth:1
+67 換一個網路（剛才被擋的訪客當天還能擲）→ 擲中|win
+68a IPv6 訪客擲中|win
+68b 同一個 /64 的另一個訪客 → 沒中|lose
+69 Google 帳號不受網路規則（同一網路有訪客保留中）|win
+71 同一網路的訪客保留已過期 → 照常擲中|win
+70 同一網路保留的訪客已綁 Google → 照常擲中|win
+72 目前的訪客保留（每個網路最多一個）|t
+== v5 → 目前版本 升級
+15|13
+hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
+dup→11
+oldB→11
+oldL→22
+oldR→22
+A 升級後 u1 的 oldB 補送領獎記號|ok
+B 升級後 u1 的 dup 保留中送進度|ok
+C u2 想綁 dup（已被 u1 先綁）|taken
+D u2 的 oldL 綁定照舊|ok
+E 公開查詢|{"result": "ok", "titles": {"oldB": {"name": "老乙", "titles": ["ferry"]}}}
+== v6 → 目前版本 升級
+15|13
+hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
+dup→11
+oldB→11
+oldL→22
+oldR→22
+A 升級後 u1 的 oldB 補送領獎記號|ok
+B 升級後 u1 的 dup 保留中送進度|ok
+C u2 想綁 dup（已被 u1 先綁）|taken
+D u2 的 oldL 綁定照舊|ok
+E 公開查詢|{"result": "ok", "titles": {"oldB": {"name": "老乙", "titles": ["ferry"]}}}
+== v8 → 目前版本 升級（v9：限定外觀公開查詢）
+15|13
+hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
+dup→11
+oldB→11
+oldL→22
+oldR→22
+A 升級後 u1 的 oldB 補送領獎記號|ok
+B 升級後 u1 的 dup 保留中送進度|ok
+C u2 想綁 dup（已被 u1 先綁）|taken
+D u2 的 oldL 綁定照舊|ok
+E 公開查詢|{"result": "ok", "titles": {"oldB": {"name": "老乙", "titles": ["ferry"]}}}
+F1 anon 查限定外觀（oldB 三件；dup 沒有完成的名額；cidN 的發獎紀錄保留編號不符不算）|{"result": "ok", "cosmetics": {"oldB": {"name": "老乙", "cosmetics": ["ferry_hat", "mail_bag", "tide_lamp"]}}}
+F2 稱號查詢同一批|{"result": "ok", "titles": {"oldB": {"name": "老乙", "titles": ["eighth", "ferry", "letter"]}}}
+F3 一次最多 50 個（第 51 個不查）|{"result": "ok", "cosmetics": {}}|t
+F4 只回公開欄位|cosmetics,result|cosmetics,name
+psql:dev/test/hidden_sql/cosmetic_check.sql:20: ERROR:  permission denied for table hidden_rewards
+F6 登入帳號也能查（u2 查 u1 的 oldB）|["ferry_hat", "mail_bag", "tide_lamp"]
+F7 執行權（anon、authenticated、PUBLIC）|t|t|f
+F8 security definer、固定 search_path、stable|t|search_path=public, pg_temp|s
+F9 資料表前端讀不到（RLS 開著）|f|f|t
+== 併發（v8：多個連線同時呼叫，race.sh）
+R1 八人同時搶最後一個位置|busy×7 win×1
+R1 位置與紀錄|5|1|5
+R2 同一帳號八個分頁同時擲|held×7 win×1
+R2 位置與紀錄|1|1
+R3 同一保留八個分頁同時交件|done×8
+R3 同時送領獎記號|ok×6
+R3 發獎紀錄|1|{"item": true, "title": true, "cosmetic": true}
+R4 同一網路八個訪客同時擲|guest_limit×5 lose×3
+R4 次數|eighth:3
+R5 兩個帳號同時登記同一批角色|ok×6 taken×6
+R5 綁定|6|6
+R6 同一網路八個訪客同時擲兩個任務|lose×7 win×1
+R6 保留、擲骰紀錄、次數|1|1|1
+R7 最後一個空位八個訪客同時擲中|lose×8
+R7 位置仍是空的|free
+R7 Google 帳號擲中最後一個空位|win
+R8 擲中的訪客交易還沒結束時同一網路擲別的任務|A win B lose
