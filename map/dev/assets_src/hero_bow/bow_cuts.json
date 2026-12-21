@@ -1,0 +1,85 @@
+{
+  "說明": "弓箭動作的剪段與招式對照（bake.py 讀 segments 烘焙 c/hero_bow.json；?bowlab 檢視工具讀 moves 播放）。格數一律 30 fps、從 0 起算、含頭含尾。yaw 是繞 Y 轉髖讓射向朝正前方（度，負＝往角色右手邊轉）；lift 是男身髖部抬高（遊戲公尺），女身另加 liftF。數值來源：12-21 弓箭動作評估（給Astra的交接.md §2.1、§2.2、§3.1、§4、§6）。",
+  "sources": {
+    "Meshy_AI_Blank_Slate_Figure_20261209_animate_4.glb": ["Archery_Shot_1", "Archery_Shot_2", "Archery_Shot_3", "Archery_Aim_with_Lateral_Scan", "Walk_Forward_with_Bow_Aimed", "Walk_Backward_with_Bow_Aimed"],
+    "Meshy_AI_Blank_Slate_Figure_20261209_animate_6.glb": ["Female_Bow_Charge_Left_Hand_inplace", "Walk_Backward_with_Bow"]
+  },
+  "liftF": 0.011,
+  "segments": {
+    "MB_DRAW":   { "clip": "Archery_Shot_1", "f0": 0,  "f1": 30,  "yaw": -96, "lift": 0.020, "loop": false, "use": "蓄力射起手：抬弓、背後取箭、搭箭、拉滿（1.00 s）" },
+    "MB_DRAW_Q": { "clip": "Archery_Shot_1", "f0": 18, "f1": 30,  "yaw": -96, "lift": 0.020, "loop": false, "use": "快射／穿甲箭／箭雨拉弦：搭箭→拉滿（0.40 s），不做取箭" },
+    "MB_HOLD":   { "clip": "Archery_Shot_2", "f0": 0,  "f1": 112, "yaw": -96, "lift": 0.020, "loop": true,  "use": "拉滿停住，可無縫循環（3.73 s）" },
+    "MB_LOOSE":  { "clip": "Archery_Shot_3", "f0": 0,  "f1": 20,  "yaw": -96, "lift": 0.020, "loop": false, "release": 5, "use": "放箭（段內第 5 格開手）→收弓回備戰（0.67 s）" },
+    "MB_SCAN":   { "clip": "Archery_Aim_with_Lateral_Scan", "f0": 0, "f1": 150, "yaw": -96, "lift": 0.020, "loop": true, "use": "可選：蓄力久時插播的放低張望（5.00 s），首尾＝停住姿勢" },
+    "MB_AIM_F":  { "clip": "Walk_Forward_with_Bow_Aimed",  "f0": 0, "f1": 36, "yaw": -13, "lift": 0.020, "loop": true, "use": "拉弓瞄準前進，原地循環；1 倍速＝0.78 m/s" },
+    "MB_AIM_B":  { "clip": "Walk_Backward_with_Bow_Aimed", "f0": 0, "f1": 45, "yaw": -13, "lift": 0.020, "loop": true, "use": "拉弓瞄準後退，原地循環；1 倍速＝0.61 m/s" },
+    "MB_RUN":    { "clip": "Female_Bow_Charge_Left_Hand_inplace", "f0": 0, "f1": 15, "yaw": 0, "lift": 0.014, "loop": true, "use": "拿弓跑步（左手持弓，原地循環 0.5 s）；1 倍速約 3.5 m/s", "todo": ["身體一路往右扭 13–44°，跑起來偏女性化，要看是否接受", "跑步時右手會甩到臉前約 20 cm"] },
+    "MB_BACK":   { "clip": "Walk_Backward_with_Bow", "f0": 0, "f1": 45, "yaw": 0, "lift": 0.020, "loop": true, "use": "拿弓不瞄準後退（弓放低），原片的根位移 0.92 m／1.5 s 在烘焙時扣成原地；1 倍速＝0.61 m/s", "todo": ["右腳拖步比瞄準後退更明顯：右腳尖只抬 4 cm（左腳 9.5 cm），著地時滑 23 cm", "沒轉向（0°），腳步方向＝後退方向；跟瞄準後退（−13°）互切時身體會轉 13°"] }
+  },
+  "moves": [
+    {
+      "id": "quick", "name": "快射（兼弓普攻）",
+      "steps": [
+        { "seg": "MB_DRAW_Q", "f0": 0, "f1": 12, "speed": 1.1 },
+        { "seg": "MB_LOOSE",  "f0": 0, "f1": 20, "speed": 1.1 }
+      ],
+      "release": { "step": 1, "frame": 5 },
+      "todo": ["進場混接：從備戰姿勢到 Shot_1 f18 右手要移 0.55 m，混合 0.15–0.2 s 或補 4–5 格手 K（現在檢視工具是硬切）", "錨點陷下巴：Shot_1 f24–30、Shot_3 f0–3（男 7 cm／女 12.5 cm）"]
+    },
+    {
+      "id": "charge", "name": "蓄力射",
+      "steps": [
+        { "seg": "MB_DRAW",  "f0": 0, "f1": 30,  "speed": 1 },
+        { "seg": "MB_HOLD",  "f0": 0, "f1": 112, "speed": 1, "hold": true },
+        { "seg": "MB_LOOSE", "f0": 0, "f1": 20,  "speed": 1 }
+      ],
+      "release": { "step": 2, "frame": 5 },
+      "todo": ["取箭穿頭：Shot_1 f9–17 右手整隻進頭（最深 21 cm），改手路線或剪掉", "錨點陷下巴：停住段整段（男 7–8 cm／女 12.5–13 cm）", "停住太靜：依蓄力比例疊加弓臂與肩微抖、胸口呼吸"]
+    },
+    {
+      "id": "pierce", "name": "穿甲箭（暫用：未加後仰）",
+      "steps": [
+        { "seg": "MB_DRAW_Q", "f0": 0, "f1": 12, "speed": 0.7 },
+        { "seg": "MB_HOLD",   "f0": 0, "f1": 9,  "speed": 1 },
+        { "seg": "MB_LOOSE",  "f0": 0, "f1": 20, "speed": 1 }
+      ],
+      "release": { "step": 2, "frame": 5 },
+      "todo": ["身體後仰疊加 0→14°、放箭瞬間後座再 +5°（評估 §4.3 角度表、14 號圖）", "重拉弦：右手沿箭線再往後 5–8 cm，必須跟錨點修正一起做", "錨點陷下巴"]
+    },
+    {
+      "id": "rain", "name": "箭雨（暫用：未加側彎）",
+      "steps": [
+        { "seg": "MB_DRAW_Q", "f0": 0, "f1": 12, "speed": 1 },
+        { "seg": "MB_HOLD",   "f0": 0, "f1": 6,  "speed": 1 },
+        { "seg": "MB_LOOSE",  "f0": 0, "f1": 14, "speed": 1 }
+      ],
+      "release": { "step": 2, "frame": 5 },
+      "todo": ["朝天：上身側彎 35°＋兩臂上抬 10–15°，箭仰角約 +45°（評估 §4.4、13 號圖）", "側彎超過 35° 時後腳膝蓋多彎或站寬", "結尾 Shot_3 f14 要混回備戰（現在停在 f14）"]
+    },
+    {
+      "id": "aimF", "name": "瞄準前進",
+      "steps": [{ "seg": "MB_AIM_F", "f0": 0, "f1": 36, "speed": 1, "hold": true }],
+      "todo": ["倍率＝移速 ÷ 0.78（建議移速 1.0–1.5 m/s）", "右腳拖步：擺盪中段抬高 3–4 cm（f12–28），腳尖擦地 f17–19", "錨點陷下巴約 10 cm"]
+    },
+    {
+      "id": "aimB", "name": "瞄準後退",
+      "steps": [{ "seg": "MB_AIM_B", "f0": 0, "f1": 45, "speed": 1, "hold": true }],
+      "todo": ["倍率＝移速 ÷ 0.61", "右腳拖步：擺盪中段抬高 3–4 cm（f10–25），腳尖擦地 f21–23", "錨點陷下巴約 10 cm"]
+    },
+    {
+      "id": "run", "name": "拿弓跑步",
+      "steps": [{ "seg": "MB_RUN", "f0": 0, "f1": 15, "speed": 1, "hold": true }],
+      "todo": ["倍率＝移速 ÷ 3.5", "身體往右扭 13–44°、偏女性化跑姿，要看是否接受", "跟 MH_RUN（4.08 m/s）互切時注意步頻不同"]
+    },
+    {
+      "id": "back", "name": "拿弓後退（不瞄準）",
+      "steps": [{ "seg": "MB_BACK", "f0": 0, "f1": 45, "speed": 1, "hold": true }],
+      "todo": ["倍率＝移速 ÷ 0.61", "右腳拖步：右腳尖只抬 4 cm，著地滑 23 cm（比瞄準後退更明顯）", "鞋底最低 −4 cm（f6），抬髖 2 cm 後仍陷 2 cm"]
+    },
+    {
+      "id": "scan", "name": "蓄力張望（可選）",
+      "steps": [{ "seg": "MB_SCAN", "f0": 0, "f1": 150, "speed": 1, "hold": true }],
+      "todo": ["只適合「瞄準中」，不適合「蓄滿待放」", "拉滿段錨點陷下巴（f0–27、f126–150）"]
+    }
+  ]
+}
