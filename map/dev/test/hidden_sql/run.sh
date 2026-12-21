@@ -8,10 +8,11 @@ set -e
 D=$(dirname "$0")
 SQL=${SQL:-$D/../../docs/hidden/hidden_quota.sql}
 OUT=$(mktemp)
-trap 'rc=$?; if [ $rc -ne 0 ]; then cat "$OUT"; echo "== 執行失敗（結束碼 $rc）"; fi' EXIT
-V5=${V5:-$(mktemp)}
+TMPS="$OUT" # 這次建立的暫存檔，結束時刪掉（硬碟空間小；v8 前每跑一次會留下三個暫存檔）
+trap 'rc=$?; if [ $rc -ne 0 ]; then cat "$OUT"; echo "== 執行失敗（結束碼 $rc）"; fi; rm -f $TMPS' EXIT
+if [ -z "$V5" ]; then V5=$(mktemp); TMPS="$TMPS $V5"; fi
 [ -s "$V5" ] || git show 89bba8f:map/dev/docs/hidden/hidden_quota.sql > "$V5"
-V6=${V6:-$(mktemp)}
+if [ -z "$V6" ]; then V6=$(mktemp); TMPS="$TMPS $V6"; fi
 [ -s "$V6" ] || git show f3223a6:map/dev/docs/hidden/hidden_quota.sql > "$V6"
 export PGOPTIONS="-c client_min_messages=warning"
 P="psql -X -q -v ON_ERROR_STOP=1"
