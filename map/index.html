@@ -159,8 +159,8 @@ body:has(#load.ing:not(.out)) #bMus{z-index:111}
 /* 12-21 21:50 製作人：右下「選單」與「♪」對調（選單在最右、♪ 在它左邊），播 BGM 時在 ♪ 左側秀出曲名。
    標題畫面、載入、創角時沒有選單鈕，♪ 留在角落 */
 body:has(#load:not(.out)) #bMus,body.ccm:not(.ccReveal) #bMus{right:12px}
-#bgmName{position:fixed;right:108px;bottom:18px;z-index:12;max-width:min(240px,34vw);height:28px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:14px;background:rgba(15,27,38,.72);color:#e6eef5;font:600 12px "Noto Sans TC",system-ui,sans-serif;white-space:nowrap;pointer-events:none;transition:opacity .4s}
-#bgmName b{font-weight:600;overflow:hidden;min-width:0}#bgmName b.roll{text-overflow:clip}#bgmName b span{display:inline-block}#bgmName b.roll span{animation:bgmRoll 9s ease-in-out infinite alternate}@keyframes bgmRoll{0%,15%{transform:translateX(0)}85%,100%{transform:translateX(var(--bgm-over))}}#bgmName.tight{display:none}#bgmName i{font-style:normal;color:#e6c46a}
+#bgmName{position:fixed;right:108px;bottom:18px;z-index:12;max-width:min(240px,34vw);height:28px;display:flex;align-items:center;gap:6px;padding:0 12px;border-radius:14px;background:rgba(15,27,38,.72);color:#e6eef5;font:600 11px "Noto Sans TC",system-ui,sans-serif;white-space:nowrap;pointer-events:none;transition:opacity .4s}
+#bgmName b{font-weight:600;overflow:hidden;min-width:0;text-overflow:ellipsis}#bgmName.tight{display:none}#bgmName i{font-style:normal;color:#e6c46a}
 #bgmName[hidden]{display:flex;opacity:0;visibility:hidden}
 body:has(#load:not(.out)) #bgmName{display:none}
 #load.ing #credit{display:none}
@@ -521,12 +521,12 @@ function bgm(on){const a=document.getElementById('bgmA'),b=document.getElementBy
  b.classList.toggle('off',off);if(off||window.RC_INGAME_MUSIC){a.pause();return}a.volume=.45;   /* 12-16 進遊戲後改由區域音樂（dev/game/audio.mjs）播 */a.play().catch(()=>{})}
 document.getElementById('bMus').onclick=()=>bgm('toggle');
 /* 12-21 製作人：播 BGM 時在 ♪ 左側秀出曲名（audio.mjs 真的開播才發 rc:bgm；停播、關音樂時藏起來） */
-/* 曲名不能壓到快捷列：寬度只給到快捷列右緣為止；放不下整個曲名時在框裡慢慢捲動，空間太窄（不到 80 px）就不顯示 */
+/* 曲名不能壓到快捷列：寬度只給到快捷列右緣為止；放不下時字先縮小（11 → 9.5 px），再放不下就截斷加「…」，空間太窄（不到 80 px）就不顯示（12-21 22:56 製作人：窄畫面縮小是正常處理） */
 function bgmFit(){const el=document.getElementById('bgmName');if(!el||el.hidden)return;const b=el.querySelector('b'),bar=document.getElementById('skBar'),mus=document.getElementById('bMus');
  const r=bar?.classList.contains('on')?bar.getBoundingClientRect():null,m=mus.getBoundingClientRect(),room=Math.floor(m.left-8-(r&&r.height&&r.bottom>m.top?r.right+8:8));
  el.style.maxWidth=Math.max(0,room)+'px';el.style.right=Math.round(innerWidth-m.left+8)+'px';el.classList.toggle('tight',room<80);
- const over=b.scrollWidth-b.clientWidth;b.style.setProperty('--bgm-over',over>2?-over+'px':'0px');b.classList.toggle('roll',over>2)}
-addEventListener('rc:bgm',e=>{const el=document.getElementById('bgmName'),t=e.detail?.title||'';if(t){const sp=document.createElement('span');sp.textContent=t;el.querySelector('b').replaceChildren(sp)}el.hidden=!t;el.title=t?'正在播放：'+t:'';requestAnimationFrame(bgmFit)});
+ let fs=11;b.style.fontSize=fs+'px';while(b.scrollWidth>b.clientWidth+1&&fs>9.5){fs-=.5;b.style.fontSize=fs+'px'}}
+addEventListener('rc:bgm',e=>{const el=document.getElementById('bgmName'),t=e.detail?.title||'';if(t)el.querySelector('b').textContent=t;el.hidden=!t;el.title=t?'正在播放：'+t:'';requestAnimationFrame(bgmFit)});
 addEventListener('resize',bgmFit);setInterval(bgmFit,2000);
 /* 12-17 測試玩家：按 Ctrl+S 想開能力值，結果跳出瀏覽器「另存網頁」。遊戲中攔下 Ctrl+S（不讓網頁被下載），並提示能力值的實際按鍵 */
 addEventListener('keydown',e=>{if(!(e.ctrlKey||e.metaKey)||e.code!=='KeyS'||e.altKey)return;const L=document.getElementById('load');if(L&&!L.classList.contains('out'))return;e.preventDefault();if(!e.repeat&&typeof toast==='function')toast('能力值請按 '+(gameInput?.label?.('char')||'C'))},true);
