@@ -88,6 +88,7 @@ export function createMobSync(room, world) {
     if (now - lastTick >= 900 && now - beat > 900) room.presence({ b72: heartbeat(now) })
   }
   function syncDamage() {
+    const blades = {}
     const rows = []
     for (const m of mobs) {
       if (!m) continue
@@ -96,9 +97,9 @@ export function createMobSync(room, world) {
       const ordinary = m.net.mine - (m.net.senba.get(me) || 0)
       const n = m.net
       if (n.outgoing && !n.follow && performance.now() - n.outgoing.at > HEARTBEAT_TIMEOUT) acknowledge(n, me)
-      if (ordinary || n.outgoing) rows.push(directRow(n, me, ordinary))
+      if (ordinary || n.outgoing) rows.push(directRow(n, me, ordinary, blades))
     }
-    return rows
+    return { d72: rows, dBlade72: Object.keys(blades).length ? blades : null }
   }
   // 背景分頁的動畫會暫停。立即讓出資格，回前景後沿用接手者的帳本。
   doc?.addEventListener('visibilitychange', () => {
@@ -106,12 +107,14 @@ export function createMobSync(room, world) {
     if (doc.hidden) {
       rejoining = true
       // 最後一擊可能還沒等到下一次同步，交棒時一併交出累計傷害。
-      room.presence({ b72: null, w72: null, d72: syncDamage(), sc72: senba?.requests(performance.now()) ?? null })
+      pendingK.length = 0
+      room.presence({ b72: null, w72: null, ...syncDamage(), sc72: senba?.requests(performance.now()) ?? null })
     } else tick(0.1)
   })
   function disconnect() {
     if (!connected) return
     connected = false
+    pendingK.length = 0
     if (timer !== null) window.clearInterval(timer)
     timer = null
     rejoining = true
@@ -274,31 +277,50 @@ export function createMobSync(room, world) {
     events.push([++eventNo, kind, ...args])
     if (events.length > 16) events.shift()
   }
-  // blade（#334 附魔刀擊特效）放在 crit 之後；force、P、T、forced 是 #335 的逐擊僵直結算
+  // 原主控的 k 等到送出快照時才排入事件環。若先退到背景或改由別人接手，
+  // 留下逐擊帳本，只有接手者確認後的 j 可以播放，不讓舊 k 跟著回前景。
+  const pendingK = []
+  function emitHit(id, gen, d, grade, stag, vx, vy, crit, blade) {
+    event('k', id, gen, d, grade, stag, vx, vy)
+    if (crit) critMask |= 1
+    bladeMask += blade
+  }
   function hit(d, grade, stag, push, dx, dy, crit, blade = 0, force, P, T, forced) {
+    const vx = round(push * dx), vy = round(push * dy)
+    if (!valid(blade, 4)) blade = 0
     if (this.accepted && force !== undefined) {
-      const row = [d, forced, force, P, T, stag, round(push * dx), round(push * dy), grade, +crit]
-      queueStrike(this, me, row, this.mine - (this.senba.get(me) || 0))
+      const row = [d, forced, force, P, T, stag, vx, vy, grade, +crit]
+      const strike = queueStrike(this, me, row, this.mine - (this.senba.get(me) || 0), blade)
       if (this.follow) return true
-    }
+      pendingK.push({ id: this.id, gen: this.gen, strike })
+      if (pendingK.length > 16) pendingK.shift()
+    } else emitHit(this.id, this.gen, d, grade, stag, vx, vy, crit, blade)
     this.mine += d
     if (!this.follow) this.book.set(me, this.mine)
-    event('k', this.id, this.gen, d, grade, stag, round(push * dx), round(push * dy))
-    if (crit) critMask |= 1
-    if (valid(blade, 4)) bladeMask += blade
     return this.follow
   }
+  function flushHostHits() {
+    if (host === me) for (const { id, gen, strike } of pendingK) {
+      const [d, , , , , stag, vx, vy, grade, crit] = strike.row
+      emitHit(id, gen, d, grade, stag, vx, vy, crit, strike.blade)
+      strike.blade = 0 // 之後若要補送傷害，不再補播已送出的附魔
+    }
+    pendingK.length = 0
+  }
   // j 僅回放已入帳的跟隨端命中，無論遺失或重送均不影響判定。出手者已播特效，只補跳字。
-  function strikeFx(m, who, d, grade, crit) {
+  function strikeFx(m, who, d, grade, crit, blade) {
     if (who === me) world.strikeNumber?.(m, d, grade, crit)
     else if (Math.hypot(P.X - m.X, P.Y - m.Y) < 100) {
-      fx.hit(m, d, grade, peers.get(who) || self, crit)
+      const actor = peers.get(who)
+      fx.hit(m, d, grade, actor || self, crit, actor ? blade : 0)
       hits++
     }
   }
-  function confirmed(m, who, d, grade, crit) {
+  function confirmed(m, who, d, grade, crit, blade) {
     event('j', m.net.id, m.net.gen, who, d, grade, +crit)
-    strikeFx(m, who, d, grade, crit)
+    // 主控沿用 j 的事件序號與 blade72，不另發 k，避免再次跳字或播放。
+    bladeMask += blade
+    strikeFx(m, who, d, grade, crit, blade)
   }
   function parry() {
     event('p', this.id, this.gen, this.attack)
@@ -333,8 +355,9 @@ export function createMobSync(room, world) {
       if (!valid(e[2], 199)) continue
       const m = mobs[e[2]]
       if (!m || m.net.gen !== e[3]) continue
+      const offset = list.length - 1 - i
       if (e[1] === 'j' && senba && a.id === host && typeof e[4] === 'string' &&
-          valid(e[5], 1e6) && valid(e[6], 3) && valid(e[7], 1)) strikeFx(m, e[4], e[5], e[6], !!e[7])
+          valid(e[5], 1e6) && valid(e[6], 3) && valid(e[7], 1)) strikeFx(m, e[4], e[5], e[6], !!e[7], Math.floor(blades / 8 ** offset) % 8)
       if (e[1] === 'p' && host === me && m.net.attack === e[4] && (m.cb.st === 'strike' || m.cb.st === 'recover'))
         world.stagger(m, 1.3)
       if (e[1] === 'f') {
@@ -352,7 +375,6 @@ export function createMobSync(room, world) {
       )
         continue
       if (Math.hypot(P.X - m.X, P.Y - m.Y) < 100) {
-        const offset = list.length - 1 - i
         fx.hit(m, e[4], e[5], a, (mask >>> offset) & 1, Math.floor(blades / 8 ** offset) % 8)
         hits++
       }
@@ -380,14 +402,14 @@ export function createMobSync(room, world) {
       world.mobDie(m)
     } else if (crane) sharedPoise(world, m, 0, 0, 0, fraction)
   }
-  function ledger(who, rows) {
+  function ledger(who, { d72: rows, dBlade72 }) {
     if (!Array.isArray(rows)) return
     for (const r of rows.slice(0, 64)) {
       if (!Array.isArray(r) || !valid(r[0], 199) || !valid(r[2], 1e6)) continue
       const m = mobs[r[0]]
       if (!m || m.net.gen !== r[1] || m.cb.st === 'dead') continue
       if (senba && r.length === 5) {
-        settleStrikes(m, who, r, world, damage, confirmed)
+        settleStrikes(m, who, r, world, damage, confirmed, dBlade72?.[r[0]])
         continue
       }
       const old = (m.net.book.get(who) || 0) - (m.net.senba.get(who) || 0)
@@ -690,12 +712,13 @@ export function createMobSync(room, world) {
       }
     }
     const requests = senba?.requests(now) ?? null
+    flushHostHits()
     const dmg = syncDamage(),
       rows = []
     if (host === me) {
-      for (const p of yielded) ledger(p.peer, p.presence.d72)
+      for (const p of yielded) ledger(p.peer, p.presence)
       ledger(me, dmg)
-      for (let i = 1; i < players.length; i++) ledger(players[i].id, players[i].pr.d72)
+      for (let i = 1; i < players.length; i++) ledger(players[i].id, players[i].pr)
       if (senba) {
         for (const p of yielded) senba.settle(p.peer, p.presence.sc72)
         senba.settle(me, requests)
@@ -712,7 +735,7 @@ export function createMobSync(room, world) {
       mobFrame: senba && rows.length ? ++frameNo : null,
       b72: heartbeat(now),
       w72: host === me ? rows : null,
-      d72: dmg,
+      ...dmg,
       sc72: requests,
       e72: events,
       crit72: critMask,

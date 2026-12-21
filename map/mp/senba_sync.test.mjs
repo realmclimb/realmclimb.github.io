@@ -1,12 +1,14 @@
 // 雙客戶端交換完整的 presence 副本。實際跑紙鶴、主控選舉、死亡／擊殺掛鉤與背包入帳。
 // 畫面、儲存及網路用記憶體替身，兩邊刻意用同一施放號，以驗證不會合併不同玩家。
 import test from 'node:test'
+import { execFileSync, spawnSync } from 'node:child_process'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import * as V from '../dev/game/stats_v2.mjs'
 import { createInventory } from '../dev/game/inventory.mjs'
 import { rollKill, grant } from '../dev/game/loot.mjs'
+import { directRow } from './stagger_sync.mjs'
 import { createMobSync } from './mobsync.mjs'
 
 const js = readFileSync(new URL('../dev/combat/combat.js', import.meta.url), 'utf8')
@@ -25,10 +27,13 @@ const hooks = [
   block('function growKill(', '\n//'),
   block('function mobDie(', '\n'),
   block('// ---- 〈千羽迴信〉', '// 給任務系統、介面用'),
-  'v2Setup(); ({hitMob, skillHit, cbMobBody, stagger:mobStagger, mobDie, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
+  block('const ENCH=', 'const enchEl='),
+  block('function enchVisual(', '\n'),
+  block('{const base=hitMob;', '{const base=skillHit;'),
+  'v2Setup(); ({EN, hitMob, skillHit, cbMobBody, stagger:mobStagger, mobDie, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
 ].join('\n')
 const nop = () => {}
-function pair(t, specs, versions = [true, true]) {
+function pair(t, specs, versions = [true, true], receiver = createMobSync) {
   let now = 100
   t.mock.method(performance, 'now', () => now)
   globalThis.window = {}
@@ -57,7 +62,6 @@ function pair(t, specs, versions = [true, true]) {
     }
     const log = []
     const ctx = {
-      enchVisual: () => 0, // #334 附魔刀擊特效分類；這裡沒開附魔
       Math: Object.assign(Object.create(Math), { random: () => .99 }),
       AI: { big: .25 }, GEAR: { crit: 0, heavy: 1, dmg: 1 }, FEEL: {}, wearBonus: {},
       impact: nop, flash: nop, skillFX: null, gait3: () => false, shy: () => false, mobFlash: nop, bodyFix: nop, CAPS: {},
@@ -126,6 +130,10 @@ function pair(t, specs, versions = [true, true]) {
       ctx.D = V.derive(GROW.st, 3)
     }
     p.build(0)
+    p.fire = () => {
+      game.EN.on = 'fire'
+      p.light()
+    }
     p.skill = (kind = 'quake') => game.skillHit(MOBS[0], 10, { kind, strong: 1 })
     p.light = (code = 0) => game.hitMob(MOBS[0], { code, A: {}, k: 1, dmg: 10 }, 1, 0)
     const world = { ...game, MOBS, CB, P, statsV2, hitPoint: ctx.hitPoint, burst: nop, dmgNum: ctx.dmgNum,
@@ -140,7 +148,7 @@ function pair(t, specs, versions = [true, true]) {
           }
       },
     }
-    p.sync = win.__mobSync = createMobSync(room, world)
+    p.sync = win.__mobSync = (id === 'b' ? receiver : createMobSync)(room, world)
     p.shoot = (i, m = MOBS[0], d = 10, seq = 1) => p.sync.crane(seq, { i, m, gen: m.net?.gen }, d)
     p.run = (s, dt) => V.senbaStep(s, dt, game.sw)
     clients.push(p)
@@ -155,7 +163,7 @@ function pair(t, specs, versions = [true, true]) {
   const a = client('a', versions[0]),
     b = client('b', versions[1])
   tick(35)
-  return { a, b, tick, hp: () => clients.map((p) => p.MOBS.map((m) => m.cb.hp)) }
+  return { a, b, tick, client, hp: () => clients.map((p) => p.MOBS.map((m) => m.cb.hp)) }
 }
 
 function earned(p, count) {
@@ -668,4 +676,93 @@ test('v9 跟隨端已預播 90 ms 才接手，動作與必暴仍在同一格結�
   b.game.cbMobBody(m,.01)
   assert.equal(c.st,'chase')
   assert.equal(c.pz.stun,0)
+})
+
+test('新版逐擊結算保留跟隨端附魔，主控和旁觀者各播一次，重送不重扣', t => {
+  const actor = { enchantEl: 'fire' }, shots = []
+  globalThis.RCMP = { remotes: new Map([['b', actor]]) }
+  globalThis.__mpHost = { hitEnchantFX: (r, m, p, heavy) => shots.push([r === actor, m.net.follow, heavy]) }
+  t.after(() => { delete globalThis.RCMP; delete globalThis.__mpHost })
+  const { a, b, tick, hp, client } = pair(t, [[500]])
+  client('c', true)
+  tick(35)
+  assert.equal(a.sync.host, 'a')
+  const strike = blade => b.MOBS[0].net.hit(10, 1, 0, 0, 1, 0, false, blade, 1, 0, 0, 15)
+  strike(1)
+  tick(6)
+  assert.deepEqual(hp(), [[490], [490], [490]])
+  assert.deepEqual(shots, [[true, false, false], [true, true, false]])
+  actor.enchantEl = 'ice'
+  strike(2)
+  strike(0)
+  strike(4)
+  tick(8)
+  assert.deepEqual(hp(), [[460], [460], [460]])
+  assert.deepEqual(shots.slice(2), [[true, false, true], [true, true, true]])
+})
+
+test('舊主控收到十欄逐擊，交棒到新版仍能帶回刀擊種類', t => {
+  const { b } = pair(t, [[500]])
+  const n = b.MOBS[0].net
+  n.hit(10, 1, 0, 0, 1, 0, false, 3, 1, 0, 0, 15)
+  const old = directRow(n, 'b', 0)[4][0]
+  const blades = {}
+  const next = directRow(n, 'b', 0, blades)[4][0]
+  assert.equal(old.length, 10)
+  assert.deepEqual(next, old)
+  assert.deepEqual(blades[n.id], [n.gen, 0, 3])
+})
+
+// 直接載入審查時的舊版選主與逐擊接收器。淺層檢出缺少舊提交時仍跑十欄封包斷言。
+async function oldV9(t) {
+  const revision = 'f30742dce89c29c03ac810d051a4a7c9d3a94ad5'
+  const opts = { cwd: new URL('.', import.meta.url), encoding: 'utf8' }
+  if (spawnSync('git', ['cat-file', '-e', revision], opts).status !== 0) {
+    t.diagnostic('缺少 f30742dc，改用新版接收器核對舊版十欄格式')
+    return createMobSync
+  }
+  t.diagnostic('接手者載入 f30742dc 的 mobsync 與 stagger_sync')
+  const source = name => execFileSync('git', ['show', revision + ':map/mp/' + name], opts)
+  const url = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
+  const old = url(source('stagger_sync.mjs').replace('../dev/game/stagger.mjs', new URL('../dev/game/stagger.mjs', import.meta.url).href))
+  const code = source('mobsync.mjs').replace('./stagger_sync.mjs', old)
+    .replaceAll(/from '(\.\/[^']+)'/g, (_, path) => "from '" + new URL(path, import.meta.url).href + "'")
+  return (await import(url(code))).createMobSync
+}
+
+function fireHandoff(t, receiver) {
+  const { a, b, client, tick, hp } = pair(t, [[500]], [true, true], receiver)
+  const c = client('c', true)
+  tick(35)
+  assert.equal(a.sync.host, 'a')
+  a.fire()
+  assert.equal(a.MOBS[0].cb.hp, 488)
+  a.hide(true)
+  tick(6)
+  assert.equal(b.sync.host, 'b')
+  assert.equal(c.sync.host, 'b')
+  assert.deepEqual(hp(), [[488], [488], [488]])
+  return { a, b, c, tick, hp }
+}
+
+test('原主控火焰普攻後立即切背景，舊 v9 接手就入帳，原主控直接離線也不漏扣', async t => {
+  const { a, tick, hp } = fireHandoff(t, await oldV9(t))
+  assert.equal(a.presence.d72[0][4][0].length, 10)
+  a.online = false
+  tick(10)
+  assert.deepEqual(hp(), [[488], [488], [488]])
+})
+
+test('原主控火焰普攻後立即切背景，新主控與旁觀者各播一次，回前景不重播', t => {
+  const actor = { enchantEl: 'fire' }, shots = []
+  globalThis.RCMP = { remotes: new Map([['a', actor]]) }
+  globalThis.__mpHost = { hitEnchantFX: (r, m, p, heavy) => shots.push([r === actor, m.net.follow, heavy]) }
+  t.after(() => { delete globalThis.RCMP; delete globalThis.__mpHost })
+  const { a, tick, hp } = fireHandoff(t)
+  const once = [[true, false, false], [true, true, false]]
+  assert.deepEqual(shots, once)
+  a.hide(false)
+  tick(6)
+  assert.deepEqual(hp(), [[488], [488], [488]])
+  assert.deepEqual(shots, once)
 })
