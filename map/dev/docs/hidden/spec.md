@@ -8,11 +8,13 @@
 | --- | --- |
 | `map/dev/game/hidden_quests.json` | 三條任務的資料：地點、線索台詞、失敗回應、任務步驟與台詞、獎勵、名額滿了之後的痕跡 |
 | `map/dev/game/hidden_quests.mjs` | 引擎（不碰畫面，可 node 測試）：行為條件（魚簍、三下燈號、雨夜投信）、步驟、待發獎勵、伺服器結果處理 |
-| `map/dev/game/hidden_server.mjs` | 伺服器接口：hidden_try、hidden_letter_post、hidden_finish、hidden_reward_ack、hidden_progress、hidden_status、hidden_clock、痕跡讀取；示範模式不連伺服器 |
+| `map/dev/game/hidden_server.mjs` | 伺服器接口：hidden_try、hidden_letter_post、hidden_finish、hidden_reward_ack、hidden_progress、hidden_status、hidden_clock、痕跡讀取；v6 加 hidden_bind_char（not_bound 時先登記再重送一次）、hidden_titles 與限定稱號核對 createTitleVerifier；示範模式不連伺服器 |
 | `map/dev/game/hidden_game.mjs` | 接進地圖：互動點、暫代人物（複製城裡 NPC 模型）、只在自己畫面的夜色／雨／燈光／繩梯／紙鶴、獎勵發放（稱號、外觀、天賦球）、示範工具 |
 | `map/dev/game/bounty_act2.json` | 第二幕兩張相關委託〈克雷渡的空魚簍〉〈潮燈的燈油〉（固定出現在委託板，不靠抽卡；不碰第二幕主線檔） |
-| `map/dev/docs/hidden/hidden_quota.sql` | 資料庫指令檔（四張表、七個函式；製作人晚上執行一次） |
-| `map/dev/game/hidden_quota_model.mjs` | 資料庫流程的 JS 模型（只給測試用），含天氣排程移植的鏡像 |
+| `map/dev/docs/hidden/hidden_quota.sql` | 資料庫指令檔（v9：六張表、十五個函式；製作人晚上執行一次，可重複執行、可從 v5～v8 直接升級） |
+| `map/dev/test/hidden_sql/` | v6 本機 PostgreSQL 實跑：auth 替身 stub.sql、全新安裝檢查、v5 資料與升級檢查、預期結果 expected.txt；`run.sh` 一次跑完並比對 |
+| `map/dev/game/hidden_quota_model.mjs` | 資料庫流程的 JS 模型（只給測試用），含天氣排程移植的鏡像（v9 的訪客佔位規則只在 SQL 與 run.sh／race.sh 實跑，模型沒有跟著改） |
+| `map/mp/peer_verify.mjs` | （v9）多人畫面：別人的限定稱號、限定外觀核對後才畫（mp.js 的 onPeers 用；第 13 節） |
 
 掛鉤：side_game 在委託板建好後掛上隱藏任務（共用委託板交件事件與主線進度）；index.html 只多給幾個遊戲端函式（潮汐、傳送、燈光、暫代人物、Supabase、角色名）。不改 combat.js、titles.mjs。
 
@@ -35,14 +37,18 @@
 | 結果 | 畫面 |
 | --- | --- |
 | win | 開始任務（第八盞燈的委託路：擲中後 48 小時內任一夜晚到鐘樓下打三下燈號就開始） |
-| lose | 失敗也有回應：「魚簍又空了……」「燈閃了三下……」「第二格是空的……」，明天再來 |
-| lose（again） | 同一天再試：「今天這裡已經沒有動靜了。明天再來吧。」 |
+| lose | （v7 改）做到條件但今天沒中：明確說「方法對了，只是今天沒有」（見第 11 節），探索路另有很淡的「差一點」演出；委託路用委託的情境說 |
+| lose（again）／rolled | （v7 改）今天已經試過：「今晚已經試過了，等明天的夜裡再來。」（渡船：「今天已經試過了，等明天的退潮再來。」）本機記得今天擲過時，潮燈、石台、郵筒也直接這樣說 |
 | held | 擲中後保留中：接著做（從伺服器記的步驟） |
 | owned | 已經完成過 |
-| full | 名額滿了：念出完成者的名字，現場出現痕跡（刻名的木板、第八道刻痕、鎖孔上的小牌子） |
-| need_google | 「要先綁定 Google 帳號，才能參加隱藏任務的限量名額。訪客還是可以到處探索、看線索。」 |
+| full | 名額滿了（全部位置都已完成）：念出完成者的名字，現場出現痕跡（刻名的木板、第八道刻痕、鎖孔上的小牌子）；v7 再加一句「已經有人做到了」 |
+| busy | （v8，12-21 審查 P2）沒有空位、但還有人保留中（還沒做完）：「這個隱藏任務的名額現在都有人保留著，還沒有人做完。保留的人 48 小時內沒做完，名額會放回來——改天再來試試。」不記名額已滿、不記今天擲過（伺服器也不寫擲骰紀錄、不算訪客次數）。v7 以前這種情況回 full，前端會永久記成「名額已滿」、這個角色再也不擲 |
+| need_google | 擲骰時（v6 伺服器，或完全沒登入）：「要先綁定 Google 帳號……」。v7 起訪客可以擲骰；完成時（hidden_finish）回 need_google＝訪客做完了但還沒綁 Google，見第 11 節 |
+| guest_limit | （v7）訪客同一個網路今天這個任務試過 3 次：「這個網路今天的訪客嘗試次數用完了。綁定 Google 帳號就不受這個限制，或明天再來。」不記今天擲過 |
 | not_ready | 郵筒還不到回訪時間 |
 | other_char | （v5）同帳號的名額屬於另一個角色：「這個帳號的另一個角色已經拿到這個隱藏任務的名額了；一個帳號只能有一個角色參加。」 |
+| not_bound | （v6）角色還沒登記在這個帳號：前端自動呼叫 hidden_bind_char 再重送一次；重送後還是 not_bound（伺服器不一致）就當連不上 |
+| char_taken | （v6，前端結果）角色已經登記在別的帳號：「這個角色登記在別的帳號下，不能參加隱藏任務的限量名額。」不開始任務、不記今天擲過；進度發送器收到也停止 |
 
 完成：最後一步看完 → 進度一步一步送到最終步驟 → hidden_finish（保留中且未過期、角色相同才算）→ 回 done 才發稱號、外觀、天賦球；回 expired 就撤回（「名額的保留已經超過 48 小時」）。
 
@@ -80,8 +86,9 @@
 ## 5. 獎勵接口
 
 - 稱號：`window.__titles?.grant('ferry'|'eighth'|'letter')`（稱號系統，分支 claude-title）。
+- 外觀加成（12-21 製作人決定，同一能力多件**疊加**，不是取最高）：〈舊渡工斗笠〉力量 +2、耐力 +2；〈潮燈提燈〉命中 +2、耐力 +2；〈褪色郵差包〉敏捷 +3、耐力 +2、力量 +1。說明文字在 hidden_quests.json 的 reward.stats；實際加成由外觀系統（astra/cosmetics）套用。
 - 外觀：`grantCosmetic(id)` 轉接，依序找 `window.__cosmetics.grant`、背包的 `grantCosmetic`；都還沒有就留在待發清單，每 5 秒重試，接上後自動補發。外觀編號照 astra/cosmetics：ferry_hat、tide_lamp、mail_bag。
-- 天賦球：背包物品 `orb_thousand_cranes`（〈千羽迴信〉，技能本體之後做）。
+- 天賦球：背包物品 `orb_thousand_cranes`（〈千羽迴信〉，技能本體之後做）。說明（hidden_game.mjs 的 `CRANES_DESC`，12-21 製作人選的中間版）：施放後 12 隻紙鶴環繞 8 秒，每隻紙鶴造成 28×（1＋力量或智力較高者×1%）傷害；爆裂造成 80 傷害並讓目標僵直條上漲 40%；環繞期間減傷 20%；魔力 40、冷卻 60 秒。
 - 新物品：`blank_letter`（空白信紙，郵管站伊蓮賣 5 金）。
 - 扣背包（獸肉、空白信紙）一律走 inventory.trade（一次寫入、失敗回報）。
 
@@ -98,6 +105,11 @@
 - hidden_quota.test.mjs：資料庫流程模型（同天同結果、48 小時保留與釋出、23～25 小時、兩人搶最後一位、十人搶唯一、拿掉鎖仍不重複、發獎一筆、跨天換角色不能佔第二位、釋出後舊領獎請求被拒、訪客擋下、05:00 換日、天氣移植一致；v4 進度只收原步重送或前進一步、送 20 被拒、交件要恰好最終步驟、前端斷線重送與從伺服器步驟接著補送）。
 - bounty_board.test.mjs：第二幕兩張委託固定出現在板上。
 - hidden_fix.test.mjs（12-21 Astra 審 eb4c1fc）：換角不拿錯獎勵（完成、保留中兩種）、只信伺服器紀錄（撤回／照權威清單恢復）、ACK 失敗補送且不重發、伺服器沒有隱藏任務時全部停用不扣背包、缺表判斷、過期後不再重送、換保留編號後舊發送器停止。每項都確認過「拿掉修正重跑會失敗」。
+- hidden_v6.test.mjs（0.17）：模型嚴格模式（沒登記一律 not_bound、taken 不轉移、bad／need_login、20 個上限、公開查詢只算已完成＋綁定相符、最多 50）、前端 not_bound → 登記 → 重送一次（五種請求）、char_taken 不重送、登記失敗回 error、引擎 char_taken 訊息與不記擲過、not_bound 當連不上、進度發送器遇到 char_taken 停止、稱號核對（一般稱號不查、合併查詢、名字核對、快取 10 分／2 分／30 秒、例外、分批 50、總開關關閉不查）、獎勵說明。hidden_game.test.mjs 另有 4 項（開場先登記再查狀態且登記好就不再問、關閉時不登記且限定稱號不顯示、打開時 300 毫秒合併查詢與換角後不顯示、千羽迴信說明）。26 種拿掉修正的改法各自會讓測試失敗。
+- SQL v6：見第 8 節「實跑」（`dev/test/hidden_sql/run.sh`）。v7：見第 11 節。
+- （v8，12-21 審查）SQL 併發實跑 `dev/test/hidden_sql/race.sh`（run.sh 最後一段，輸出也比對 expected.txt）：控制連線拿住 advisory lock 當柵欄，8 個連線同時放行；擲骰結果用 setseed 固定。R1 八人搶最後一個位置（1 win、7 busy、只佔 5 位）、R2 同帳號八分頁（1 win、7 held、只有 1 個位置 1 筆擲骰）、R3 八分頁同時交件（全部 done、發獎 1 筆）與同時送領獎記號（三個都記到）、R4 同網路八個訪客（3 lose、5 guest_limit）、R5 兩帳號同時登記同一批角色（每個只有一個帳號）。原本 run.sh 全是循序呼叫，拿掉排隊鎖、skip locked 都測不出來。拿掉排隊鎖＋skip locked＋v8 的「位置被拿走就回滾」→ R1 有 6 個人拿到 win（實際只有 1 個位置）；只拿掉排隊鎖＋skip locked → R1、R2、R4 都不一致。
+- （v8）hidden_try 佔位的 update 沒有更新到任何列（位置在這之間被別人拿走）就 raise、整筆回滾，不回 win（多一道保險；正常有排隊鎖不會發生）。
+- hidden_v7.test.mjs（0.17 v7）：線索、沒中（探索路／委託路）、今天已試過（伺服器回與本機記得兩種）、名額滿、潮燈回光時機、guest_limit、訪客擲骰保留完成要 Google、48 小時沒綁定放回、訪客次數上限、重連 google 旗標。hidden_game.test.mjs 另有 5 項（訪客完成提示＋綁定入口＋一分鐘不重問＋綁定後才發獎、沒有綁定按鈕時的提示、潮燈結果出來前不回光、委託路不演差一點、訪客擲中提示）。27 種拿掉修正的改法各自會讓測試失敗。
 - SQL v5 在本機 PostgreSQL 16 實跑過（Supabase 的 auth.uid／auth.jwt／auth.identities 用替身）：A 角色送進度、交件、領獎記號都被拒，擲骰回 other_char；B 角色送 20 回 bad、跳步回 bad_step、第 3 步交件回 not_finished、第 4 步交件回 done；hidden_status 的 rewards 只列 B；anon 沒有執行權。
 
 ## 0. 總開關（0.16 正式站：關閉）
@@ -115,26 +127,52 @@
 - 測試：hidden_game.test.mjs「總開關」4 項（常數是 false、關閉時 rpc 0 次／隱藏互動點 0 個／b16 照常交件、打開時跟原本一樣、示範模式照常）。拿掉開關判斷會失敗；關閉時有兩層擋（不排校時與輪詢、伺服器接口一律不送），任一層單獨拿掉另一層仍擋得住。
 
 ### 開放前要做的事（全部完成才打開）
-1. 伺服器端核對角色歸屬：p_cid 確實屬於呼叫的帳號（見第 8 節）。
-2. 別人畫面上的限定稱號以伺服器紀錄（hidden_rewards）為準。
-3. 獎勵說明更新：三件外觀的加成數值等製作人決定；稱號、外觀的畫面等外觀分支合併後補拍。
+1. ~~伺服器端核對角色歸屬~~：v6 完成（claude-hidden-open，見第 8 節）。
+2. ~~別人畫面上的限定稱號以伺服器紀錄為準~~：v9（claude-verify）接進 mp.js 的多人顯示；限定外觀也比照（公開查詢 hidden_cosmetics），見第 13 節。
+3. ~~獎勵說明更新~~：外觀加成與〈千羽迴信〉數值已照 12-21 決定更新（第 5 節）；稱號、外觀的畫面等外觀分支合併後補拍。
 4. 〈千羽迴信〉天賦球的技能本體做完。
 5. Astra 複驗最新提交通過。
-6. 製作人在 Supabase 執行 `dev/docs/hidden/hidden_quota.sql`（目前 v5），照檔頭步驟確認，並執行「清測試資料」段。
+6. 製作人在 Supabase 執行 `dev/docs/hidden/hidden_quota.sql`（目前 v9；已執行過 v5～v8 的直接貼上整份再跑一次即可；**打開總開關前再跑一次**，見第 8 節 v8），照檔頭步驟確認（v5 升級時多跑一個「同角色出現在兩個帳號」的查詢；v7 用訪客擲一次骰後確認訪客次數表有紀錄），並執行「清測試資料」段。
+7. （v7）評估訪客防刷：Supabase 後台匿名登入頻率上限、是否加人機驗證（第 11.4 節）；上線前用訪客擲一次骰，確認訪客次數表有紀錄。（v9 已做訪客佔位的兩項對策，見第 11.4、13 節）
 
 ### 怎麼打開
 1. 把 `HIDDEN_LIVE = false` 改成 `true`；同時把 hidden_game.test.mjs 裡「HIDDEN_LIVE 是 false」那一項改成 true。
 2. `cd map && python3 dev/build/stamp.py`，跑全部測試，推上去、部署。
 3. 要關掉：改回 false 重新部署即可。已拿到的名額與紀錄都留在資料庫，重新打開後照伺服器紀錄恢復。
 
-## 8. 正式開放限量獎勵前必做
+## 8. 帳號↔角色綁定（v6，12-21 0.17）
 
-- **角色歸屬核對**：p_cid 目前只核對「跟保留時的角色相同」。正式開放前，伺服器端要核對這個角色編號確實屬於呼叫的帳號（角色表的擁有者＝auth.uid()），避免同帳號以外的人偽造角色編號。試玩版先不做（Astra 第二輪同意）。
-- 限定稱號在別人畫面上的顯示改由伺服器 hidden_rewards 決定（見下）。
+**問題**：v5 的 p_cid 只核對「跟保留時的角色相同」。角色編號 cid 是前端自己產生的亂碼（`rc_cid`），雲端存檔 public.players 是一個帳號一列（角色在 data 裡），伺服器沒有「這個角色屬於誰」的紀錄，所以別的帳號拿到某個 cid（例如從多人廣播、截圖、共用電腦）就能冒用。
+
+**做法**：伺服器自己維護 `public.hidden_chars (cid 主鍵, uid, bound_at)`，前端讀不到也寫不到（RLS 開、沒有 policy、撤銷所有權限）。
+- `hidden_bind_char(p_cid)`（security definer，只授權 authenticated）：用 `auth.uid()`。cid 第一次登記就綁到這個帳號（回 `ok` + `new`）；已綁在同帳號回 `ok`；綁在別的帳號回 `taken`（**不轉移**）；格式不對 `bad`；沒登入 `need_login`；同帳號最多 20 個角色（`limit`，防止一個帳號大量佔用 cid）。同帳號的登記用 advisory lock 排隊，cid 主鍵＋`on conflict do nothing` 防兩個帳號同時搶。
+- `hidden_char_ok(uid, cid)`：內部用（沒有任何人有執行權）。hidden_try、hidden_letter_post、hidden_progress、hidden_finish、hidden_reward_ack 開頭都檢查，沒綁回 `not_bound`（不寫擲骰紀錄、不佔今天的次數）。
+- 前端：`createRoller` 的這五個請求收到 `not_bound` → 呼叫 hidden_bind_char → `ok` 就重送一次（只重送一次）；`taken`／`limit` → `char_taken`；登記失敗 → `error`。另外 hidden_game 開場同步時先登記一次（拿到 ok／taken／limit 就不再問；沒登入、連不上、伺服器還是 v5 就下次輪詢再試），讓角色**越早綁越好**。
+
+**情境**
+- **舊角色（v5 已有資料）**：v6 檔案裡的補登記把 hidden_slots、hidden_rewards、hidden_rolls、hidden_letters 出現過的 (cid, uid) 依最早出現時間綁定；同一 cid 出現在兩個帳號時最早的帳號拿到（檔頭有查詢可以先看有沒有這種情況，正常 0 列）。沒有任何隱藏任務紀錄的舊角色，第一次開遊戲（或第一次擲骰）時登記。
+- **訪客 → Google**：訪客（匿名登入）也有 auth.uid()，所以訪客期間就會登記；Supabase 的 linkIdentity 綁 Google 時帳號 uid 不變，綁定照舊有效（擲骰仍要求綁 Google，訪客擲骰回 need_google）。實跑第 18 項：訪客登記 guest1 → 加上 Google 身分 → 用 guest1 擲骰不是 not_bound／need_google。
+- **換裝置**：同一個帳號登入，uid 相同，綁定照舊。雲端存檔帶回同一個 rc_cid。
+- **改登別的帳號**：在同一台電腦改登另一個帳號，如果沿用舊的 rc_cid，這個角色已經綁在原帳號 → `char_taken`，不能參加限量名額（訊息提示）；不提供轉移（要轉移需要人工處理）。
+- **搶先登記（squatting）**：別人拿到你的 cid 搶先登記，你的角色就會 `taken`。所以前端開場就登記；cid 是 8 碼亂碼、不在公開資料裡（v6 的公開查詢是「給 cid 查稱號」，不會列出 cid）。之後如果多人廣播要帶 cid（第 10 節），已上線的角色早就登記完了；新角色在開遊戲時登記，比廣播早。殘留風險：角色在 v6 上線前就被別人知道 cid、而且本人一直沒開遊戲——試玩版可接受。
+  - **（v8，12-21 審查 P2）**cid 確實可能已外流：12-15 以前 public.players 讓所有登入者（含訪客）讀全表，當時已有角色的 map1.cid 都讀得到；總開關關閉期間前端也不會登記。只要有人在本人開遊戲前用直接呼叫搶先登記（訪客帳號不限數量、每個可登記 20 個），被搶的角色就永久 `char_taken`、沒有轉移方式。修正：
+    1. 安裝（每次執行整份檔案）時，把 public.players 存檔裡的角色編號（map1.cid、map1.ls.rc_cid、map1pos.cid）登記給存檔所屬的帳號；同一個編號出現在兩個帳號的存檔就不動（照原本先登記先得）。
+    2. hidden_bind_char：還沒登記的編號如果在別的帳號的存檔裡、卻不在自己的存檔裡 → `taken`（why: save）。自己的存檔也有、或誰的存檔都沒有（剛建的角色）→ 照原本先登記先得。
+    3. 打開總開關前再執行一次整份檔案（關閉期間新建的角色也登記到）。
+    - 殘留：攻擊者把別人的編號寫進自己的存檔再登記（要先知道編號，而且只在本人還沒登記、編號還沒被安裝時補登記的情況下有效）；兩個帳號存檔都有的編號維持先登記先得。
+    - 實跑 fresh_check 41～49；拿掉登記時的存檔檢查、拿掉安裝補登記、補登記不排除兩個帳號都有的，run.sh 都不一致。
+
+**公開查詢 `hidden_titles(p_cids text[])`**（security definer，授權 anon 與 authenticated）：給最多 50 個 cid，回 `{ result: 'ok', titles: { cid: { name, titles: [任務 id] } } }`。只算「名額已完成（status = done）＋發獎紀錄的保留編號與帳號相同＋cid 確實綁在領獎帳號」；不回帳號、時間、名額序號等其他資料。
+
+**實跑**（本機 PostgreSQL 16，Supabase 的 auth 用替身；`PGHOST=… sh dev/test/hidden_sql/run.sh`，結果與 `expected.txt` 一致）
+- 全新安裝：同一個檔跑兩次都成功；13 個函式（11 個 definer）、5 張表 RLS 都開。
+- 行為：u1 登記 cidB → ok/new；再登記 → ok；u2 登記 cidB → taken；u2 用 cidB 擲骰、用沒登記的 cidZ 投信 → not_bound；壞格式 → bad；訪客登記 → ok、訪客擲骰 → need_google；沒登記的角色送進度、交件、領獎記號 → not_bound；cidB 進度 0～4、交件、記號 → ok/done/ok；anon 查 [cidB, cidFake, nope] → 只有 cidB 的 ferry（cidFake 的發獎紀錄帳號跟綁定帳號不同、保留中名額的紀錄都不算）；anon 登記 → 沒有執行權；第 21 個角色 → limit；前端讀不到 hidden_chars；訪客綁 Google 後照常擲骰。
+- v5 → v6 升級：裝 v5、放 v5 時代的資料、跑 v6 兩次；補登記 dup→u1（最早）、oldB→u1、oldL→u2、oldR→u2；升級後 u1 補送 oldB 領獎記號 ok、dup 保留中送進度 ok；u2 登記 dup → taken、oldL → ok；公開查詢只有 oldB。
+- 拿掉修正會失敗（11 種改法，逐一比對 expected.txt 都不一致）：五個函式各拿掉綁定檢查、綁定可被搶走、沒有 20 上限、公開查詢不核對綁定、公開查詢不看完成、anon 可以登記、綁定表開給前端讀。
 
 ## 9. 還沒做的
 
-- （P1-2 其餘）限定稱號在**別人畫面上**的顯示要以伺服器確認的為準：等稱號系統上線，由伺服器依 hidden_rewards 決定誰能掛《末班同行者》《看見第八盞的人》《回信的人》，不看玩家自己的存檔。
+- ~~限定稱號在**別人畫面上**的顯示~~：v9 已接上 mp.js，限定外觀也一起（第 13 節）。
 - （P1-2 其餘）伺服器撤回完成時，目前只撤回隱藏任務自己的完成與待發獎勵；已經套到稱號系統、外觀系統、背包的東西不會被收回，等兩個系統接上 hidden_rewards 後一起處理。
 - 第八盞燈「5 秒內打三下」用現實時間。正常畫面沒問題；無頭瀏覽器高畫質一格要好幾秒，拍片時改成同一段程式裡連打三下。
 
@@ -142,3 +180,143 @@
 - 「鐘樓頂之後永久可以站上去」：完成者在鐘樓下的潮燈互動會問要不要再爬上去（繩梯只在任務中出現）。
 - 外觀第二項數值（力量、智力、敏捷）要等 astra/cosmetics 補上。
 - SQL v3 由 Astra 用 PostgreSQL 實測複審；v4（進度一步一步前進、交件恰好最終步驟）只改 hidden_progress、hidden_finish 兩個函式，請 Astra 再跑一次。
+
+## 10. 別人畫面上的限定稱號（v6）與 #316 要接的地方（v9 已照這節接上，實際做法見第 13 節）
+
+**前端核對**：`hidden_server.mjs` 的 `createTitleVerifier`；hidden_game 掛上時放在 `globalThis.__hiddenTitles`（銷毀時拿掉；只有查詢，沒有任何寫入或發獎）。
+- `__hiddenTitles.isLimited(id)`：ferry、eighth、letter 是限定稱號（`LIMITED_TITLES`）。
+- `__hiddenTitles.check(cid, 名字, 稱號 id)` → `'yes'`（可以顯示）／`'no'`（不顯示）／`'pending'`（查詢中，先不顯示）。一般稱號（lamp1、lynx…）一律 `'yes'`，不查伺服器。限定稱號要伺服器紀錄有這個角色、這個稱號，而且伺服器記的角色名＝對方廣播的名字（只拿到別人的 cid 也掛不上）。
+- 合併查詢：300 毫秒內要查的角色合成一次 hidden_titles（每次最多 50 個，多的分批）；快取：有 10 分鐘、沒有 2 分鐘、查詢失敗 30 秒（期間不顯示）。
+- 總開關關閉（或實例失效）：限定稱號一律 `'no'`，不查伺服器。
+- `__hiddenTitles.onChange(fn)`：查詢回來時呼叫（回傳取消訂閱的函式），用來重畫。
+
+**#316（astra/cosmetics cf757dc）要改的三處**（這個分支沒有 #316 的程式，照「有就用」寫好介面）：
+1. `js/mp.js` 的 idSync 廣播（`{ g, n, k, cosmetics, style, cloak, lv, tt: window.__rcTitleOn || null }`）加上角色編號：`ci: localStorage.getItem('rc_cid') || null`。
+2. `js/mp.js` 的 onPeers 更新稱號那一行（`const tt = titleId(pr.tt); if (tt !== r.tt) { … r.title = titleNode(tt) … }`）之前加核對：
+   ```js
+   let tt = titleId(pr.tt)
+   const HT = window.__hiddenTitles
+   if (tt && (HT ? HT.isLimited(tt) && HT.check(pr.ci, pr.n, tt) !== 'yes' : ['ferry', 'eighth', 'letter'].includes(tt))) tt = null
+   ```
+   沒有 `__hiddenTitles`（隱藏任務沒掛上）時限定稱號一律不顯示；一般稱號照舊。
+3. 重畫：掛上後訂閱一次 `window.__hiddenTitles?.onChange(() => 重新跑一次 onPeers 的稱號更新)`（或在下一次收到 presence 時自然更新；presence 本來就會定期送，最慢一輪就對了）。
+
+**限制**：presence 是玩家自己送的（relay 不驗證身分），所以這裡核對的是「伺服器紀錄的 (cid, 名字) 有這個稱號」：沒拿到稱號的人無論怎麼改廣播都掛不上；但如果有人同時偽造別人的 cid 與名字，可以「冒充那位持有者」顯示同一個稱號（名字也一樣，看起來就是那個人）。完全防冒充要 relay 驗證 Supabase JWT、把 uid 帶進 presence，再加上 uid 核對（hidden_titles 可以多回 uid 的雜湊來比對），試玩版先不做。
+
+## 11. v7（12-21 0.17）：讓玩家知道「不是做一次就會觸發」＋訪客也能搶
+
+製作人決定：維持機率（伺服器擲骰），但不能讓玩家以為線索錯了；訪客也能搶名額（選 B），完成時要綁定 Google 才發獎。
+
+### 11.1 線索先講明「不是每次都會發生」（hidden_quests.json 的 clues，口吻照原角色）
+
+| 任務 | 誰 | 新增的一句 |
+| --- | --- | --- |
+| 渡船 | 老船工 | 不過末班渡工不是每天都來。我阿公放了一個多月的魚簍，才等到他一次。 |
+| 渡船 | 木樁刻字 | 底下還有一行比較新的刻痕：「等不到，就明天再放。」 |
+| 第八盞燈 | 博特 | 我守了十幾個晚上，才看到對岸回光一次。不是每晚都有。 |
+| 第八盞燈 | 鐘樓刻痕 | 旁邊有人補刻了一句：「不是每晚都應。」 |
+| 郵筒 | 伊蓮 | 不過那個格子不是每次都打得開。聽說要多試幾個雨夜。 |
+
+### 11.2 回饋（引擎 hidden_quests.mjs 的 rolled、lamp、stone、mailbox）
+
+| 情況 | 渡船 | 第八盞燈 | 郵筒 |
+| --- | --- | --- | --- |
+| 做到條件、今天沒中（fail） | 潮水退了，石台上只有風聲。末班渡工今天沒來——魚簍得再放一次，改天再來等。 | 你打完三下燈號，海上一片漆黑。今晚對岸沒有回應——也許換一個晚上。 | 第二格還是卡得死緊。也許下一個雨夜再來。 |
+| 委託路沒中（failBounty） | 你把乾餅放進魚簍。石台那頭只有浪聲——末班渡工今天沒來。也許下回再試一次。 | 博特收下燈油，往海上看了一眼：「今晚對岸大概不會回光……改天再幫我送一次吧。」 | （沒有委託路） |
+| 今天已經試過（again） | 今天已經試過了，等明天的退潮再來。 | 今晚已經試過了，等明天的夜裡再來。 | 今晚已經試過了，等明天的夜裡再來。 |
+| 名額滿了（full，接在原本的痕跡之後） | （已經有人做到了：末班渡工等到了他要等的人。這個隱藏任務的名額已滿。） | （已經有人做到了：第八盞燈有人看見過了。這個隱藏任務的名額已滿。） | （已經有人做到了：那封回信有人收到了。這個全服唯一的隱藏任務已經完成。） |
+
+- 「今天」跟擲骰同一個日界（台灣時間 05:00 換日）：伺服器回同一天的結果（again、rolled），或本機記得今天擲過（潮燈、石台、郵筒直接說，不再問伺服器）。
+- 「差一點」演出（只有探索路沒中、很淡、不像擲中）：第八盞燈海面極遠處閃一下就熄；渡船對岸水面一點燈影；郵筒鎖孔一閃。擲中時的演出不變。
+- 潮燈的對岸回光改成等伺服器結果：打三下時只有自己的燈閃；擲中才回光三下（委託路擲中過的當晚＝確定開始，直接回光）；沒中只有上面那一閃。原本不管中不中都先回光，容易誤以為中了。
+
+### 11.3 訪客也能搶（SQL v7＋前端）
+
+- 訪客（匿名登入，或沒綁 Google 的帳號）可以擲骰、拿保留名額（48 小時）、投信、送進度、重連恢復。
+- 完成（hidden_finish）時還沒綁 Google → 回 `need_google`（附 held_until），名額照樣保留、不建發獎紀錄、不能送領獎記號。期限內綁定（Supabase linkIdentity，帳號不變）後前端再叫一次 → done → 發獎。48 小時內沒綁定或沒做完 → 交件回 expired，下一次有人擲骰時名額放回（原本的釋出規則）。
+- 前端：
+  - 訪客擲中時立刻提示：「你目前是訪客：任務完成後要綁定 Google 帳號才能領取獎勵。名額保留到 X 月 X 日 HH:MM（台灣時間）。」（hidden_status 的 google 旗標分辨訪客）
+  - 訪客做完時跳對話：「你完成了這個隱藏任務。綁定 Google 帳號後才能領取獎勵。名額保留到 X 月 X 日 HH:MM（台灣時間），期限內沒有綁定，名額會放回去給別人。」選項「綁定 Google（保留目前角色）」直接按設定裡現有的同名按鈕（#linkGoogle，走原本的綁定流程）；找不到按鈕時提示到設定綁定。對話每次開遊戲只跳一次；還沒綁定前每分鐘才再問伺服器一次。
+- 伺服器：新增 hidden_player()（任何已登入帳號，含訪客）；hidden_try、hidden_letter_post、hidden_progress、hidden_status 改用它；hidden_finish 在核對完保留、角色、最終步驟之後才檢查 Google；hidden_reward_ack 仍只給 Google 帳號（只有完成的名額才有記號）。hidden_status 多回 `google`。
+
+### 11.4 一個人開很多訪客刷擲骰：風險與做法
+
+- **風險**：匿名登入不用任何資料，一個人可以開很多訪客（無痕視窗、清瀏覽器資料）每天多擲幾次，提高搶到名額的機會；擲中的訪客就算不綁定，也能佔住名額 48 小時。
+- **已做（v7）**：訪客擲骰在伺服器端限制「同一個網路、同一遊戲日、同一任務最多 3 次」（hidden_guest_rolls）。同一天重叫回原結果不算次數；Google 帳號不受限（本來就是一個帳號一天一次）。位址取自請求標頭 cf-connecting-ip → x-real-ip → x-forwarded-for 第一個（前兩個由代理設定，玩家改不了；x-forwarded-for 的第一個玩家可以自己填，所以排最後）；IPv6 以 /64 網段計算（v8：IPv4 對應的 IPv6 位址 ::ffff:a.b.c.d 照單一位址算；標頭是空字串就看下一個）。只存「遊戲日＋位址」的雜湊、只留兩天，前端讀不到。拿不到位址時不限制（不擋人），上線前用檔頭的查詢確認有紀錄。
+- **限制的副作用**：學校、公司、手機網路（很多人共用一個對外位址）的訪客可能很快用完次數；提示會說「綁定 Google 就不受限」。
+- **已做（v9，12-21 製作人定案，兩項一起做）**：
+  1. **每個任務的最後一個空位只給已綁 Google 的帳號**：訪客擲中、但這個任務只剩最後一個空位（先放回過期的保留再數）→ 當作沒中：回應就是一般的 `lose`（前端照「今晚對岸沒有回應」那套說，不洩露原因），照一般沒中寫擲骰紀錄（今天不能再擲）、算訪客次數。郵筒只有 1 個位置，所以訪客擲不到郵筒。
+  2. **同一個網路同一時間最多 1 個訪客保留名額**：網路照上面的位址規則（cf-connecting-ip → x-real-ip → x-forwarded-for、IPv6 /64、IPv4 對應位址單獨算）。訪客擲中時在名額位置記下網路雜湊（`hidden_slots.guest_net`＝md5('net|' 位址)，不含日期、不存原始位址、前端讀不到，完成或放回時清掉）。已經有一個訪客保留中（任何任務、還沒過期、保留的帳號還沒綁 Google）時，同一網路的其他訪客（包括同一個訪客擲別的任務）擲骰一律回 `lose`，**不寫擲骰紀錄、不算訪客次數**（那個保留結束後當天還能再試）。跨任務的併發用網路鎖排隊（每筆請求先拿任務鎖、再拿網路鎖，不會互卡）。拿不到位址時這條不生效（跟次數上限一樣不擋人）。
+  - 「已綁 Google」照 17dc35d 的做法只看伺服器的 auth.identities（擲骰的人用 hidden_account()、保留的人直接查身分表）。
+  - 實跑：fresh_check 57～72、race.sh R6～R8（第 13 節）。
+- **沒做、建議之後評估**：
+  1. Supabase 後台確認／調低「匿名登入」的頻率上限（Authentication → Rate Limits），減少一個網路短時間開大量訪客。
+  2. 匿名登入加人機驗證（Supabase 支援 Cloudflare Turnstile 之類的驗證碼；要製作人在後台設定金鑰）。
+  3. 訪客的保留期限縮短（例如 24 小時）。
+  4. 「同一台裝置」：裝置編號只能由前端產生，改掉很容易，不能當伺服器端的限制，所以沒用。
+- **結論**：v7 的網路次數上限擋住最簡單的刷法；v9 讓訪客最多只能佔到「每個任務少一個」的位置、而且一個網路同時只能佔一個；有心人換很多網路（IPv6 /56、/48、免費通道）仍可以多佔，真的要擋要靠 1、2（後台設定），列在開放前待辦。
+
+### 11.5 實跑（本機 PostgreSQL 16，`dev/test/hidden_sql/run.sh`，結果與 expected.txt 一致，連跑兩次相同）
+
+- 全新安裝跑兩次：14 個函式（12 個 definer）、6 張表 RLS 都開。v5 → v7、v6 → v7 升級各跑兩次都成功，舊資料、綁定照舊。
+- 訪客：擲骰（win／lose）、投信（不再回 need_google）、送進度 0～4 都 ok；交件回 need_google＋保留期限，名額仍是 held、沒有發獎紀錄；重連回 ok、google＝false、看得到自己的保留；送領獎記號被拒；綁 Google 後交件 done、google＝true。保留過期才交件回 expired，下一次有人擲骰時名額已放回。
+- 次數：同一網路三個訪客各擲一次（同一天重叫不算）→ 第四個 guest_limit；同一網路別的任務、換網路、Google 帳號都照常；IPv6 同一個 /64 換尾碼算同一個網路，x-forwarded-for 改不掉 cf-connecting-ip。次數表只有雜湊、前端讀不到。
+- 拿掉修正會失敗（14 種改法逐一比對 expected.txt 都不一致）：完成不檢查 Google、擲骰／進度／重連／投信仍要 Google、沒有次數上限、上限差一、Google 帳號也算次數、存原始位址、同一天重叫也算次數、次數表開給前端讀、訪客可以送領獎記號、IPv6 不合併網段、x-forwarded-for 優先。
+
+## 12. v8（12-21 審查修正，claude-hidden-open）
+
+| 項目 | 問題 | 修正 | 測試 |
+| --- | --- | --- | --- |
+| 名額都保留中≠名額滿（P2） | 沒有空位就回 full，前端永久記成「名額已滿」、這個角色再也不擲，保留過期放回也一樣；郵筒只有 1 位，第一個擲中的人保留期間其他人全部被永久關掉 | hidden_try 沒有空位但還有 held → busy（不寫擲骰紀錄、不算訪客次數）；引擎 busy 只說明、不記 full、不記擲過 | hidden_v8 3 項；fresh_check 37～40 |
+| 角色編號被搶先登記（P2） | 先登記先得、不轉移；cid 可能已外流（12-15 前 players 全表可讀），總開關關閉期間不會登記 | 安裝時從 players 存檔補登記；登記時別人存檔有、自己沒有 → taken | fresh_check 41～49 |
+| SQL 沒有併發實跑（P2） | run.sh 全是循序呼叫，拿掉排隊鎖、skip locked 都測不出來 | race.sh（柵欄＋setseed）；佔位 update 沒更新到列就回滾 | expected.txt 最後一段 |
+| 剛綁 Google 的權杖（P3） | hidden_account 看權杖 is_anonymous；Supabase 文件說綁定後權杖重新整理前仍是 true | 只看 auth.identities | fresh_check 50～51 |
+| 委託板防回撥會鎖住玩家（P2） | 89bba8f 的 max(本機時間, 上次交件時間)：電腦時間曾跳到未來時交過件，改回來後每日上限停在未來那天 | 上次交件時間比現在晚超過 2 天就不採用 | bounty_daily「防回撥的上限」 |
+| 訪客次數取位址（P3） | cf-connecting-ip 是空字串時整個不限制；IPv4 對應的 IPv6 位址（::ffff:a.b.c.d）取 /64 會全部變成同一個網路 ::/64 | 取第一個不是空字串的標頭；對應位址照單一位址算 | fresh_check 54～56 |
+| 沒登入的提示（P3） | v7 起訪客也能擲，擲骰回 need_google 只剩完全沒登入，提示卻說「要先綁定 Google 帳號…訪客還是可以到處探索」 | 改成「要先登入（訪客或 Google 帳號都可以）…請重新整理後再試」 | hidden_v8 第 5 項 |
+| 天氣排程 SQL 沒自動比對（P3） | 只有 JS 鏡像對遊戲，SQL 本身沒有 | fresh_check 53 存 2000 點雜湊，hidden_v8 用 weather.mjs 比對 | hidden_v8 第 4 項 |
+
+### 12.1 開放前還要做（審查結論，除第 0 節的清單外）
+1. ~~訪客佔位~~：（12-21 製作人定案）「最後一個空位只給 Google 帳號」＋「同一網路同時最多 1 個訪客保留」兩項一起做，v9 完成（第 11.4、13 節）。換很多網路的有心人仍要靠匿名登入頻率上限、人機驗證（第 11.4 節）。
+2. 行為條件仍在前端（第 9 節）：渡船、第八盞燈不做任務也能直接呼叫 hidden_try、hidden_progress、hidden_finish 完成（每個帳號每天一次的機率不變，只是不用真的去做）；委託路的交件次數只存在前端，伺服器無從核對。**（12-21 定案：接受，維持 SQL 檔頭的稽核查詢，不改）**擲中後 3 分鐘內就完成的名單；本機實測直接呼叫函式從擲中到完成 3 秒。
+3. 位址標頭：cf-connecting-ip 由 Cloudflare 設定（GitHub 上 Supabase 社群實測 x-forwarded-for 可以被前面加假值、cf-connecting-ip 是真位址），但「玩家自己送 cf-connecting-ip 會不會被蓋掉」Cloudflare 文件沒有明說。上線前在預覽用的 Supabase 專案驗證：用 curl 帶假的 CF-Connecting-IP 呼叫一個回傳 request.headers 的測試函式（測完刪掉）；並用兩個不同網路（手機行動網路、家裡 Wi-Fi）各用訪客擲一次，確認 hidden_guest_rolls 有兩個不同的 ip_hash（只有一個＝拿到的是代理的位址，全世界共用 3 次）。
+4. 已綁 Google 帳號的玩家用訪客玩、擲中後想綁定：那個 Google 帳號已經有角色時 linkIdentity 會衝突，只能改用 Google 帳號的角色，訪客的保留會失效。訪客擲中提示可以先講明。
+5. 委託板每日上限的防回撥（89bba8f，0.16 帶上的版本）：玩家電腦時間曾經跳到未來（例如日期錯成明年）時交過件，之後改回正確時間，每日上限會停在那一天直到真實時間追上（實測錯成明年＝鎖到明年）。claude-hidden-open 已改成「比現在晚超過 2 天就不採用」（見 dev/docs/side/spec.md）；徹底的做法是伺服器校時。
+6. ~~別人畫面上的限定外觀~~：v9 完成（公開查詢 hidden_cosmetics＋mp.js 核對，第 13 節）。外觀的能力加成在自己的畫面、前端權威，擋不住改存檔（試玩版接受）。
+7. 「每人每任務每遊戲日一次」實際上是「每個帳號」：v7 起訪客也能擲，同一個人可以主帳號 1 次＋同一網路訪客 3 次；訪客擲中後綁一個新的 Google 帳號就能完成。要更嚴得靠第 1 項（人機驗證、訪客保留限制）。
+
+## 13. v9（12-21 0.17，claude-verify）：別人畫面上的限定稱號、限定外觀接上伺服器核對＋訪客佔位對策
+
+分支 claude-verify（claude-hidden-open＋rel-016）。HIDDEN_LIVE 仍是 false。
+
+### 13.1 多人顯示的核對（mp.js）
+
+- **誰在核對**：隱藏任務掛上時放兩個介面（只有查詢，沒有寫入或發獎；銷毀時拿掉）：`globalThis.__hiddenTitles`（createTitleVerifier，公開查詢 hidden_titles）、`globalThis.__hiddenCosmetics`（createCosmeticVerifier，公開查詢 hidden_cosmetics，`mask(角色, 名字, 外觀碼)` 回可以畫的外觀碼）。
+- **mp.js**（`mp/peer_verify.mjs` 的規則，fail closed）：presence 的 `tt`、`cosmetics` 先記成 `r.ttIn`、`r.cosIn`，`showLimited(r)` 核對後才換名牌、掛外觀（`r.tt`、`r.cosmetics` 是畫面上的）。一般稱號照舊不查；限定稱號（稀有、全服唯一，照 titles.mjs 的 tier）、限定外觀（斗笠、郵差包、提燈三個位元）：核對介面不在、總開關關閉、查詢中、伺服器沒有、名字不符、查詢失敗、介面丟錯——一律不畫（稱號拿掉、外觀畫成沒戴），不會讓畫面報錯。
+- **重畫**：查詢回來（onChange）、介面掛上或換掉（換角）、每 1.5 秒（原本的 idSync 定時器）各重套一次；只有結果變了才動名牌或重掛外觀。
+- **自己的畫面**照舊顯示自己存檔的狀態（index.html 的本機名牌、localWear 沒動）。
+- **廣播帶角色編號 `ci`**：只有核對打開（總開關打開、隱藏任務實例有效）**而且**自己戴著限定稱號或限定外觀時才帶；其他時候 null（總開關關閉期間角色編號不在多人廣播外流，見第 8 節搶先登記）。
+- **檢視端示範**：本機與預覽站帶 `?title=demo`／`?cosmetic=demo`（appearanceDemo 只看主機名，正式站一律 false）照廣播顯示，給拍片、驗收用；正式站沒有這個例外。
+- **順手修的 0.16 候選問題**：mp.js 遠端玩家的位置時間環原本也叫 `r.tt`，#316 的稱號欄位在 addRemote 最後把它設成 null，之後每次收到位置 `push()` 都丟錯（room.js 吞掉），onPeers 在第一個移動中的玩家那裡中斷：後面的玩家不更新、離線的人不移除、聊天與組隊同步不跑、遠端動作不換。時間環改名 `r.tm`（有測試：拿掉修正會失敗）。
+
+### 13.2 查詢節流（hidden_server.mjs 的 createPublicCheck，稱號與外觀共用）
+
+- 合併：300 毫秒內要查的角色合成一次，一次最多 50 個；同一時間只有一個查詢在路上，兩次查詢至少隔 2 秒；查詢中的角色不重複排隊；排隊最多 200 個（有人一直換編號也不會連續打伺服器）。
+- 快取：有 10 分鐘、沒有 2 分鐘、失敗 30 秒；最多 2000 個角色（超過先丟過期、再丟最舊）。過期後先沿用上次「查到的」結果、背景重查（有稱號的人不會每 10 分鐘閃一下）；上次失敗的不沿用。
+- 角色編號格式跟伺服器一樣（英數、底線、減號 1～32 字），不對就不查；名字比前 16 字（多人名牌只送 16 字）。
+- 實測（node）：30 人每秒 10 次廣播持續 60 秒 → 稱號、外觀各只查 1 次。
+
+### 13.3 SQL v9
+
+- `hidden_cosmetics(p_cids text[])`（security definer、固定 search_path、stable；授權 anon、authenticated，對 PUBLIC 撤銷）：跟 hidden_titles 同一個條件（名額已完成＋發獎紀錄保留編號與帳號相同＋角色綁在領獎帳號），最多 50 個；只回 `{ result, cosmetics: { 角色: { name, cosmetics: [外觀 id] } } }`。任務 → 外觀：ferry → ferry_hat、eighth → tide_lamp、letter → mail_bag（跟 hidden_quests.json 一致，有測試比對）。
+- 訪客佔位對策（第 11.4 節）：`hidden_slots.guest_net`、hidden_try 的兩條規則與網路鎖。
+- 十五個函式（十三個 definer）、六張表 RLS 都開；可以從 v5～v8 直接升級（run.sh 有 v8 → v9 升級兩次）。
+
+### 13.4 測試
+
+- `dev/game/hidden_v9.test.mjs`（8 項）：外觀位元／任務對應跟 cosmetics.mjs、hidden_quests.json、SQL 一致；通過才顯示；偽造存檔不顯示（沒有紀錄、拿別人編號、編號格式不對、外觀碼亂填、伺服器回不認得的 id）；查詢失敗安全退回（錯誤、例外、格式不對、重查失敗不沿用、回呼丟錯）；節流（30 人 60 秒只查 1 次、查詢中不重複、同時一個、隔 2 秒、排隊與快取上限）；稱號過期沿用＋背景重查；總開關關閉不排程不查、已排的關閉後不送；roller.cosmetics。
+- `mp/peer_verify.test.mjs`（9 項）：切出 mp.js 真正的 onPeers／showLimited／verifyAll／addRemote／ingest 在 vm 裡跑，接 hidden_server 真正的核對：通過才顯示＋查詢回來自動重畫、只查稱號或只查外觀也會重畫、偽造與拿別人編號不顯示、查詢失敗／介面不在／介面丟錯安全退回且其他人照常更新、30 人 30 秒各只查 1 次、總開關關閉 0 次、檢視端示範只在本機、時間環撞名修正、廣播只在需要時帶角色編號。
+- `hidden_game.test.mjs` 多 2 項（總開關關閉不查 hidden_cosmetics、打開時合併查詢與換角後不畫）；`hidden_v6.test.mjs` 的快取那項改成「過期先沿用、背景重查」。
+- 拿掉修正會失敗：前端 23 種改法逐一確認，22 種會讓測試失敗（另一種「伺服器回不認得的外觀 id 也算」是防禦性的一行，結果相同、測不出差別）；SQL 外觀查詢 7 種（不核對綁定、不看完成、不核對保留編號、沒有 50 上限、anon 沒授權、沒對 PUBLIC 撤銷、不是 definer）、訪客規則 8 種（沒有最後一個空位規則、差一、沒有網路規則、沒有網路鎖、保留的人綁了 Google 還算、過期的還算、被擋也算次數、沒記網路雜湊）都跟 expected.txt 不一致。
+- SQL 實跑（本機 PostgreSQL 16，`dev/test/hidden_sql/run.sh`，連跑兩次與 expected.txt 一致）：fresh_check 14b、14c（外觀公開查詢）、57～72（訪客規則）；cosmetic_check.sql F1～F9（v8 → v9 升級後：三件對應、舊保留編號不算、50 上限、只回公開欄位、anon 讀不到資料表、登入帳號也能查、執行權、definer＋search_path、RLS）；race.sh R6（同一網路八個訪客同時擲兩個任務 → 1 win 7 lose、只記 1 筆次數）、R7（最後一個空位八個訪客同時擲中 → 全部 lose、之後 Google 帳號拿到）、R8（擲中的訪客交易還沒結束時同一網路擲別的任務 → 要等、看到保留後 lose；拿掉網路鎖兩個都中）。原本不固定結果的訪客擲骰（27、29、30、35）改用 setseed 固定成沒中，輸出不變。
+- 瀏覽器測試 `dev/test/mp/character_tabs.py` 第二段（一般網址收到 eighth＋外觀碼 7）的預期改成「原始值記著、畫面不顯示」；這次沒有跑瀏覽器測試（工作機記憶體）。

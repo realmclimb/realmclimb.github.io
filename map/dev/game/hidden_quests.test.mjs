@@ -65,7 +65,7 @@ test('渡船：放滿三次、低潮站上石台才擲；沒中隔天要再放�
   w.tide = 'low'
   assert.deepEqual(h.stone(), { roll: 'ferry', path: 'explore' })
   h.rolled('ferry', { result: 'lose' })
-  assert.ok(ev.some((e) => e.type === 'say' && /濕腳印/.test(e.lines[0])))
+  assert.ok(ev.some((e) => e.type === 'say' && /末班渡工今天沒來/.test(e.lines[0])))
   assert.equal(h.stone(), null) // 今天擲過、也少了一份食物
   w.t = at(20, 0, 22)
   assert.equal(h.stone(), null)

@@ -1,0 +1,768 @@
+// 雙客戶端交換完整的 presence 副本。實際跑紙鶴、主控選舉、死亡／擊殺掛鉤與背包入帳。
+// 畫面、儲存及網路用記憶體替身，兩邊刻意用同一施放號，以驗證不會合併不同玩家。
+import test from 'node:test'
+import { execFileSync, spawnSync } from 'node:child_process'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import * as V from '../dev/game/stats_v2.mjs'
+import { createInventory } from '../dev/game/inventory.mjs'
+import { rollKill, grant } from '../dev/game/loot.mjs'
+import { directRow } from './stagger_sync.mjs'
+import { createMobSync } from './mobsync.mjs'
+
+const js = readFileSync(new URL('../dev/combat/combat.js', import.meta.url), 'utf8')
+const block = (a, b) => js.slice(js.indexOf(a), js.indexOf(b, js.indexOf(a)))
+const hooks = [
+  block('const DEMO_EXP_K=', '\n'),
+  block('function growCalc(', 'function growFx('),
+  block('function growExp(', '\n'),
+  block('const v2Def=', '// ---- 僵直條畫面'),
+  block('function hitMob(', 'function impact('),
+  block('function skillHit(', '// 技能列（畫面下方）'),
+  block('function mobStagger(', '\n'),
+  block('function cbMob(', 'function mobHits('),
+  block('function cbMobBody(', '\n'),
+  block('function v2Orbs(', '// ---- 〈千羽迴信〉'),
+  block('function growKill(', '\n//'),
+  block('function mobDie(', '\n'),
+  block('// ---- 〈千羽迴信〉', '// 給任務系統、介面用'),
+  block('const ENCH=', 'const enchEl='),
+  block('function enchVisual(', '\n'),
+  block('{const base=hitMob;', '{const base=skillHit;'),
+  'v2Setup(); ({EN, hitMob, skillHit, cbMobBody, stagger:mobStagger, mobDie, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
+].join('\n')
+const nop = () => {}
+function pair(t, specs, versions = [true, true], receiver = createMobSync) {
+  let now = 100
+  t.mock.method(performance, 'now', () => now)
+  globalThis.window = {}
+  const clients = []
+  function client(id, statsV2) {
+    const MOBS = specs.map(([hp, X = 1, sp = 'boar']) => ({
+      sp,
+      X,
+      Y: 0,
+      head: 0,
+      cb: { lv: 3, hp, max: hp, st: 'roam', death: ['a', 'b'], moves: {}, mcd: {}, capW: 0, immune: 0, vx: 0, vy: 0 },
+    }))
+    const P = { X: 0, Y: 0 },
+      CB = { shake: 0, stats: { hits: 0 }, mode: true },
+      win = {}
+    const inv = createInventory({ store: null })
+    const rewards = { exp: [], kills: 0, rolls: 0, loot: 0 }
+    const GROW = { lv: 3, core: V, kc: {}, st: V.baseStats(), exp: 0, pts: 20, orb: 0, orbR: 0 }
+    win.dispatchEvent = (e) => {
+      assert.equal(e.type, 'rc:kill')
+      rewards.kills++
+      const { sp, lv, elite } = e.detail
+      const { gold, items } = rollKill(sp, lv, elite, 1, () => 0)
+      grant(inv, gold, items)
+      rewards.loot++
+    }
+    const log = []
+    const ctx = {
+      Math: Object.assign(Object.create(Math), { random: () => .99 }),
+      AI: { big: .25 }, GEAR: { crit: 0, heavy: 1, dmg: 1 }, FEEL: {}, wearBonus: {},
+      impact: nop, flash: nop, skillFX: null, gait3: () => false, shy: () => false, mobFlash: nop, bodyFix: nop, CAPS: {},
+      window: win,
+      CustomEvent,
+      P,
+      CB,
+      GROW,
+      SV2: {
+        ...V,
+        rollOrbs(elite, luck) {
+          rewards.rolls++
+          return V.rollOrbs(elite, luck, () => 0)
+        },
+      },
+      GMON: { boar: ['boar', 0], lynx: ['tiger', 1] },
+      growFx: (r) => rewards.exp.push(r.add),
+      growSave: () => true,
+      growStats: () => GROW.st, // 0.17：天賦球掉落用有效幸運（含外觀）
+      growHud: nop,
+      toast: nop,
+      SK: {},
+      SK_FX: {},
+      SKW_TABS: [],
+      cbEnemies: () => MOBS.filter((m) => m.cb.st !== 'dead'),
+      bodyR: () => 0,
+      D: { v2: V.derive(V.baseStats(), 3).v2 },
+      growLvDeal: () => 1,
+      mobVoice: nop,
+      lastFoe: () => false,
+      hideTel: nop,
+      freePack: nop,
+      mobAnim: nop,
+      rca: nop,
+      sfx: nop,
+      hitPoint: () => ({
+        clone() {
+          return this
+        },
+        add: nop,
+      }),
+      THREE: { Vector3: class {} },
+      burst: nop,
+      lockOk: () => true,
+      dmgNum: (_, d) => log.push(+d),
+      ringFx: nop,
+      gridH: nop,
+      E: nop,
+    }
+    const game = runInNewContext(hooks, ctx)
+    const p = { id, MOBS, log, P, CB, win, game, rewards, inv, GROW, online: true, presence: { g: 'm1', s: [0, 0] } }
+    const room = {
+      peerId: id,
+      connected: () => p.online,
+      onConnection: (cb) => {
+        p.link = (on) => {
+          p.online = on
+          cb(on)
+        }
+      },
+      peers: () => clients.filter((o) => o !== p && o.online).map((o) => ({ peer: o.id, presence: structuredClone(o.presence) })),
+      presence: (patch) => Object.assign(p.presence, structuredClone(patch)),
+    }
+    p.build = (points, total = points) => {
+      GROW.st = { ...V.baseStats(), str: 5 + points, end: 5 + total - points }
+      ctx.D = V.derive(GROW.st, 3)
+    }
+    p.build(0)
+    p.fire = () => {
+      game.EN.on = 'fire'
+      p.light()
+    }
+    p.skill = (kind = 'quake') => game.skillHit(MOBS[0], 10, { kind, strong: 1 })
+    p.light = (code = 0) => game.hitMob(MOBS[0], { code, A: {}, k: 1, dmg: 10 }, 1, 0)
+    const world = { ...game, MOBS, CB, P, statsV2, hitPoint: ctx.hitPoint, burst: nop, dmgNum: ctx.dmgNum,
+      strikeNumber: (m, d) => log.push(d), freePack: nop, adopt: nop, hideTel: nop, mobAnim: nop }
+    window.document = {
+      hidden: false,
+      addEventListener(event, cb) {
+        if (event === 'visibilitychange')
+          p.hide = (hidden) => {
+            this.hidden = hidden
+            cb()
+          }
+      },
+    }
+    p.sync = win.__mobSync = (id === 'b' ? receiver : createMobSync)(room, world)
+    p.shoot = (i, m = MOBS[0], d = 10, seq = 1) => p.sync.crane(seq, { i, m, gen: m.net?.gen }, d)
+    p.run = (s, dt) => V.senbaStep(s, dt, game.sw)
+    clients.push(p)
+    return p
+  }
+  function tick(n = 1) {
+    for (let i = 0; i < n; i++) {
+      now += 110
+      for (const p of clients) if (p.online) p.sync.tick(0.11)
+    }
+  }
+  const a = client('a', versions[0]),
+    b = client('b', versions[1])
+  tick(35)
+  return { a, b, tick, client, hp: () => clients.map((p) => p.MOBS.map((m) => m.cb.hp)) }
+}
+
+function earned(p, count) {
+  const loot = rollKill('boar', 3, false, 1, () => 0)
+  assert.equal(p.inv.P.gold, loot.gold * count)
+  for (const [key, n] of loot.items) assert.equal(p.inv.count(key), n * count)
+  assert.equal(p.GROW.kc.boar || 0, count)
+  assert.equal(
+    p.GROW.exp,
+    p.rewards.exp.reduce((sum, x) => sum + x, 0),
+  )
+  assert.equal(p.GROW.orb, count)
+  assert.equal(p.GROW.orbR, 0) // 0.17 稀有天賦球關閉
+  assert.deepEqual(p.rewards, {
+    exp: Array.from({ length: count }, (_, i) => Math.round(V.killExp(V.monStats('boar', 3, false).exp, 3, 3, i, false) * 1.25)),
+    kills: count,
+    rolls: count,
+    loot: count,
+  })
+}
+
+for (const side of ['a', 'b'])
+  test(side + ' 只用千羽：逐擊、中心及側邊爆裂各入帳，重送不重領', (t) => {
+    const arena = pair(t, [[192], [80, 5], [192, 5.01]])
+    const { a, b, tick, hp } = arena,
+      caster = arena[side]
+    assert.equal(a.sync.host, 'a')
+    assert.equal(b.sync.host, 'a')
+    const s = V.senbaStart()
+    for (let i = 0; i < 28; i++) {
+      caster.run(s, 0.1)
+      tick()
+    }
+    tick(10)
+    assert.deepEqual(hp(), [
+      [0, 0, 192],
+      [0, 0, 192],
+    ])
+    assert.deepEqual(caster.log, [29, 29, 29, 29, 80, 80])
+    for (const p of [a, b]) {
+      assert.equal(p.MOBS[0].net.book.get(side), 196)
+      assert.equal(p.MOBS[1].net.book.get(side), 80)
+      earned(p, p === caster ? 2 : 0)
+    }
+    assert.equal(caster.MOBS[0].net.mine, 196)
+    assert.deepEqual(caster.presence.d72, [])
+  })
+
+test('兩人同號同放各自第四次才爆，主控用本機 4 m 邊界決定名單，跟隨端不重掃', (t) => {
+  const { a, b, tick, hp } = pair(t, [[240], [160, 5], [160, 5.01]])
+  for (let i = 0; i < 3; i++) {
+    a.shoot(i)
+    b.shoot(i)
+    tick(2)
+  }
+  assert.deepEqual(hp(), [
+    [180, 160, 160],
+    [180, 160, 160],
+  ])
+  b.MOBS[1].X = 6
+  b.MOBS[2].X = 4
+  b.shoot(3)
+  tick()
+  a.shoot(3)
+  tick(8)
+  assert.deepEqual(hp(), [
+    [0, 0, 160],
+    [0, 0, 160],
+  ])
+  for (const p of [a, b]) {
+    earned(p, 2)
+    assert.equal(p.MOBS[0].net.mine, 120)
+    assert.equal(p.MOBS[1].net.mine, 80)
+    assert.deepEqual(p.log, [10, 10, 10, 10, 80, 80])
+  }
+})
+
+test('三擊交棒，第四擊爆裂後重連、原封包重送與反向交棒不重扣，普通傷害可繼續入帳', (t) => {
+  const { a, b, tick, hp } = pair(t, [[150], [80, 4]])
+  for (let i = 0; i < 3; i++) b.shoot(i)
+  tick(3)
+  const old = structuredClone(b.presence.sc72)
+  a.link(false)
+  b.shoot(3)
+  tick(3)
+  assert.equal(b.sync.host, 'b')
+  assert.deepEqual(hp()[1], [30, 0])
+  a.link(true)
+  tick(34)
+  assert.equal(a.sync.host, 'b')
+  assert.deepEqual(hp(), [
+    [30, 0],
+    [30, 0],
+  ])
+  b.link(false)
+  tick(2)
+  assert.equal(a.sync.host, 'a')
+  b.link(true)
+  tick(3)
+  b.presence.sc72 = old
+  tick(10)
+  assert.deepEqual(hp(), [
+    [30, 0],
+    [30, 0],
+  ])
+  b.MOBS[0].net.hit(30, 1, 0, 0, 0, 0, false)
+  a.MOBS[0].X = 200 // 略過純視覺的遠端普攻特效
+  tick(5)
+  assert.deepEqual(hp(), [
+    [0, 0],
+    [0, 0],
+  ])
+  earned(a, 0)
+  earned(b, 2)
+  assert.equal(a.MOBS[0].net.book.get('b'), 150)
+  assert.deepEqual(b.presence.d72, [[0, 1, 30]])
+})
+
+test('短斷期間跟隨端尚未送出的第 4 隻，重連後只爆裂一次', (t) => {
+  const { a, b, tick, hp } = pair(t, [[120], [80, 4]])
+  for (let i = 0; i < 3; i++) b.shoot(i)
+  tick(3)
+  b.link(false)
+  b.shoot(3)
+  tick(5)
+  b.link(true)
+  tick(20)
+  assert.equal(b.sync.host, 'a')
+  assert.deepEqual(hp(), [
+    [0, 0],
+    [0, 0],
+  ])
+  earned(a, 0)
+  earned(b, 2)
+})
+
+test('換代清掉命中計數，舊封包與飛行中換代的紙鶴都不能命中新生野獸', (t) => {
+  const { a, b, tick, hp } = pair(t, [[200]])
+  for (let i = 0; i < 3; i++) b.shoot(i)
+  tick(3)
+  b.shoot(3)
+  const s = V.senbaStart()
+  b.run(s, 0.61)
+  const m = a.MOBS[0]
+  m.net.respawn()
+  m.cb.hp = 200
+  tick(4)
+  b.run(s, 0.31)
+  assert.deepEqual(hp(), [[200], [200]])
+  b.shoot(4)
+  tick(4)
+  assert.deepEqual(hp(), [[190], [190]])
+  assert.deepEqual(b.log, [10, 10, 10, 10])
+})
+
+for (const versions of [
+  [true, false],
+  [false, true],
+])
+  test('舊、新分頁雙向隔離 ' + versions, (t) => {
+    const { a, b, tick, hp } = pair(t, [[192]], versions)
+    for (const p of [a, b]) {
+      assert.equal(p.sync.host, p.id)
+      assert.equal(p.presence.mv, p.sync.crane ? 9 : 7) // 岩羊 v7，新數值含逐擊與條快照 v9
+      p.MOBS[0].cb.hp -= 11
+      p.MOBS[0].net.hit(11, 1, 0, 0, 0, 0, true)
+      p.sync.crane && p.shoot(0)
+    }
+    tick(8)
+    assert.deepEqual(hp(), versions[0] ? [[171], [181]] : [[181], [171]])
+    for (const p of [a, b]) {
+      assert.equal(p.MOBS[0].net.book.size, 1)
+      assert.equal(p.MOBS[0].net.follow, false)
+      assert.deepEqual(p.presence.w72, [])
+    }
+  })
+
+test('多目標分開累積，第三爆上限、封包重送、新施放清零', (t) => {
+  const { a, b, tick, hp } = pair(t, [[900], [900, 8]])
+  for (let i = 0; i < 12; i++) b.shoot(i, b.MOBS[i < 8 ? i % 2 : 0])
+  tick(5)
+  assert.deepEqual(hp(), [
+    [660, 780],
+    [660, 780],
+  ])
+  assert.equal(b.log.filter((x) => x === 80).length, 3)
+  const first = b.presence.sc72
+  b.shoot(0, b.MOBS[0], 10, 2)
+  tick(3)
+  b.presence.sc72 = first
+  tick(3)
+  assert.deepEqual(hp(), [
+    [650, 780],
+    [650, 780],
+  ])
+  assert.equal(a.MOBS[0].net.book.get('b'), 250)
+})
+
+for (const privateFirst of [true, false])
+  test('私有夜鉤猞與共享野豬互相波及，不扣旁觀者私有生命 ' + privateFirst, (t) => {
+    const { a, b, tick } = pair(t, [
+      [300, privateFirst ? 3 : 1],
+      [300, privateFirst ? 1 : 3, 'lynx'],
+    ])
+    const s = V.senbaStart()
+    for (let i = 0; i < 28; i++) {
+      b.run(s, 0.1)
+      tick()
+    }
+    tick(4)
+    assert.equal(a.MOBS[1].cb.hp, 300)
+    assert.equal(b.MOBS[1].cb.hp, privateFirst ? 104 : 220)
+    assert.equal(a.MOBS[0].cb.hp, privateFirst ? 220 : 104)
+    assert.equal(b.MOBS[0].cb.hp, a.MOBS[0].cb.hp)
+  })
+
+test('雙端實際房間序列化：丟掉首次要求，後續累計補齊，重送完整快照只領一次', async (t) => {
+  const { createRoom } = await import('./room.js')
+  let now = 10000,
+    dropped = false,
+    replayed = false
+  const timers = new Map(),
+    bus = {},
+    clients = []
+  t.mock.method(performance, 'now', () => now)
+  globalThis.window = {}
+  for (const id of ['a', 'b']) {
+    const dest = id === 'a' ? 'b' : 'a'
+    const room = createRoom({
+      peerId: id,
+      getUid: async () => id,
+      now: () => now,
+      random: () => 0,
+      setTimeout(fn, ms) {
+        const key = Symbol()
+        timers.set(key, { fn, at: now + ms })
+        return key
+      },
+      clearTimeout: (key) => timers.delete(key),
+      transport: async () => ({
+        name: 'ws',
+        graceMs: 0,
+        start(h) {
+          bus[id] = h
+        },
+        destroy() {},
+        bye() {},
+        send(type, payload) {
+          if (id === 'b' && payload.d?.sc72 && !dropped) {
+            dropped = true
+            return true
+          }
+          const copy = JSON.stringify(payload)
+          bus[dest].message(type, JSON.parse(copy))
+          if (payload.d?.w72?.[0]?.[5] === 0) {
+            replayed = true
+            bus[dest].message(type, JSON.parse(copy))
+          }
+          return true
+        },
+      }),
+    })
+    t.after(() => room.destroy())
+    const m = { sp: 'boar', X: 1, Y: 0, head: 0, cb: { hp: 120, max: 120, st: 'roam', moves: {}, mcd: {} } }
+    let rewards = 0
+    const sync = createMobSync(room, {
+      MOBS: [m],
+      CB: {},
+      P: { X: 0, Y: 0 },
+      statsV2: true,
+      freePack: nop,
+      hideTel: nop,
+      adopt: nop,
+      mobAnim: nop,
+      mobDie(v) {
+        v.cb.st = 'dead'
+        if (v.net.credit() === 1) rewards++
+      },
+      reward() {
+        rewards++
+      },
+    })
+    clients.push({ room, sync, m, earned: () => rewards })
+    room.presence({ g: 'm1', s: [0, 0] })
+  }
+  await new Promise((resolve) => setImmediate(resolve))
+  for (const h of Object.values(bus)) {
+    h.status(true)
+    h.members(['a', 'b'].map((peer) => ({ peer, uid: peer })))
+  }
+  const [a, b] = clients
+  function advance(ms) {
+    for (let i = 0; i < ms; i += 10) {
+      now += 10
+      for (const p of clients) p.sync.tick(0.01)
+      for (const [key, job] of [...timers]) if (job.at <= now && timers.delete(key)) job.fn()
+    }
+  }
+  advance(4500)
+  assert.equal(b.sync.host, 'a')
+  for (let i = 0; i < 4; i++) {
+    b.sync.crane(1, { i, m: b.m, gen: 1 }, 10)
+    advance(600)
+  }
+  advance(4000)
+  assert.ok(dropped && replayed)
+  assert.deepEqual(
+    clients.map((p) => [p.m.cb.hp, p.m.net.book.get('b'), p.earned()]),
+    [
+      [0, 120, 0],
+      [0, 120, 1],
+    ],
+  )
+})
+
+test('主控最後一擊還沒等到網路更新就切到背景，接手者先結算再把擊殺資格交還施放者', (t) => {
+  const { a, b, tick, hp } = pair(t, [[120], [80, 4]])
+  for (let i = 0; i < 3; i++) a.shoot(i)
+  tick(3)
+  a.shoot(3)
+  a.hide(true)
+  tick(5)
+  assert.equal(b.sync.host, 'b')
+  assert.deepEqual(hp()[1], [0, 0])
+  a.hide(false)
+  tick(5)
+  assert.deepEqual(hp(), [
+    [0, 0],
+    [0, 0],
+  ])
+  earned(a, 2)
+  earned(b, 0)
+})
+
+const close = (v, expected) => assert.ok(Math.abs(v - expected) < 1e-9, v + ' ≠ ' + expected)
+test('v9 同步普攻及技能按出手者實投入帳，失包重送，破條後下一刀才必暴', (t) => {
+  const { a, b, tick, hp } = pair(t, [[192]])
+  a.build(10)
+  b.build(20)
+  a.skill()
+  b.skill()
+  close(a.MOBS[0].cb.pz.v, 3.876)
+  assert.equal(b.MOBS[0].cb.pz, null)
+  tick()
+  const first = structuredClone(b.presence.d72)
+  b.presence.d72 = []
+  tick(3)
+  for (const p of [a, b]) close(p.MOBS[0].cb.pz.v, 3.876 + 6.02)
+  b.presence.d72 = first
+  tick()
+  // 第一刀 12，第二刀 18，兩刀在同一封包，出手者尚未收到破條快照。
+  b.light()
+  b.light()
+  tick(4)
+  assert.deepEqual(hp(), [[142], [142]])
+  for (const p of [a, b]) {
+    const { net, cb } = p.MOBS[0]
+    assert.equal(net.book.get('b'), 40)
+    close(cb.pz.stun, .35 + (9.896 + 1.505 - 10) / 10)
+    close(cb.stagD, cb.pz.stun)
+    assert.equal(cb.pz.v, 10)
+    assert.deepEqual(p.log.slice(-2), [12, 18])
+  }
+  assert.equal(b.MOBS[0].net.outgoing, null)
+})
+
+test('v9 交棒承接破綻，舊主重連只讀當代，過期快照與舊命中不得跨代', (t) => {
+  const { a, b, tick, hp } = pair(t, [[192]])
+  a.build(20)
+  a.skill()
+  a.skill()
+  tick(3)
+  const old = structuredClone(a.presence)
+  const m = b.MOBS[0]
+  assert.ok(m.cb.pz.stun > 0)
+  a.link(false)
+  tick(2)
+  assert.equal(b.sync.host, 'b')
+  b.light()
+  assert.equal(m.cb.hp, 157)
+  b.game.cbMobBody(m, m.cb.pz.stun)
+  assert.equal(m.cb.pz.half, 8)
+  a.link(true)
+  tick(5)
+  assert.equal(a.sync.host, 'b')
+  assert.equal(a.MOBS[0].cb.pz.stun, 0)
+  a.light()
+  tick(4)
+  for (const p of [a, b]) close(p.MOBS[0].cb.pz.v, 1.505 / 2)
+  assert.deepEqual(hp(), [[145], [145]])
+  m.net.respawn()
+  Object.assign(m.cb, { hp: 192, st: 'roam' })
+  tick(3)
+  a.presence.d72 = old.d72
+  tick(2)
+  for (const p of [a, b]) {
+    assert.equal(p.MOBS[0].net.gen, 2)
+    assert.equal(p.MOBS[0].cb.pz, null)
+  }
+  a.light()
+  tick(4)
+  assert.deepEqual(hp(), [[180], [180]])
+})
+
+test('v9 千羽中心按比例一次，波及只重置，恢復減半，交棒及重播均不追加', (t) => {
+  const { a, b, tick } = pair(t, [[700], [700, 5], [700, 5.01]])
+  for (const m of a.MOBS) m.cb.pz = { ...V.poiseNew(m.sp), idle: 2 }
+  b.build(20)
+  for (let i = 0; i < 4; i++) b.shoot(i)
+  tick(4)
+  for (const p of [a,b]) {
+    assert.deepEqual(p.MOBS.map(m => m.cb.pz.v), [4, 0, 0])
+    assert.deepEqual(p.MOBS.map(m => m.cb.pz.idle), [0, 0, 2])
+  }
+  a.MOBS[0].cb.pz.half = 2
+  for (let i = 4; i < 8; i++) b.shoot(i)
+  tick(4)
+  const old = structuredClone(b.presence.sc72)
+  a.link(false)
+  tick(3)
+  a.link(true)
+  tick(4)
+  b.presence.sc72 = old
+  tick(3)
+  for (const p of [a,b]) close(p.MOBS[0].cb.pz.v, 6)
+  b.MOBS[0].cb.pz.half = 0
+  for (let i = 8; i < 12; i++) b.shoot(i)
+  tick(3)
+  for (const p of [a,b]) close(p.MOBS[0].cb.pz.stun, .35)
+})
+
+test('v9 同步時用實際交戰者距離，單人開面板不消耗破綻或恢復', (t) => {
+  const { a, b, tick } = pair(t, [[192]])
+  const m = a.MOBS[0], c = m.cb
+  a.P.X = 11
+  Object.assign(c, { st:'stag', agg:true, t:0, stagD:1, pz:{ ...V.poiseNew('boar'), v:8 } })
+  a.game.cbMobBody(m, 1)
+  assert.equal(m.net.focus.id, 'b')
+  close(c.pz.v, 8)
+  b.link(false)
+  tick(2)
+  a.skill()
+  a.skill()
+  a.skill()
+  const saved = { ...c.pz }
+  assert.ok(saved.stun > 0)
+  a.win.RC_MODAL = true
+  a.game.cbMobBody(m, 1)
+  assert.deepEqual(c.pz, saved)
+  assert.equal(c.t, 0)
+  a.win.RC_MODAL = false
+  a.game.cbMobBody(m, c.pz.stun)
+  a.win.RC_MODAL = true
+  a.game.cbMobBody(m, 1)
+  assert.equal(c.pz.half, 8)
+})
+
+test('v9 跟隨端未確認即斷線，再補刀、重連、重送、擊殺只結算一次', (t) => {
+  const { a, b, tick, hp } = pair(t, [[36]])
+  b.build(20)
+  b.light()
+  b.link(false)
+  b.light()
+  b.link(true)
+  tick(6)
+  assert.deepEqual(hp(), [[12], [12]])
+  for (const p of [a,b]) close(p.MOBS[0].cb.pz.v, 3.01)
+  b.light()
+  tick()
+  const packet = structuredClone(b.presence.d72)
+  tick(5)
+  b.presence.d72 = packet
+  tick(6)
+  assert.deepEqual(hp(), [[0], [0]])
+  for (const p of [a,b]) {
+    assert.equal(p.MOBS[0].cb.pz, null)
+    earned(p, p === b ? 1 : 0)
+  }
+})
+
+test('v9 同代舊快照不得覆蓋已到期破綻，30 Hz 一秒當格解除', (t) => {
+  const { a, b, tick } = pair(t, [[192]])
+  const m = a.MOBS[0], c = m.cb
+  Object.assign(c, { agg:true, st:'stag', t:0, stagD:1, pz:{ ...V.poiseNew('boar'), v:10, D:1, stun:1 } })
+  tick()
+  const stale = structuredClone(a.presence)
+  for (let i = 0; i < 30; i++) a.game.cbMobBody(m, 1/30)
+  assert.equal(c.st, 'chase')
+  tick()
+  Object.assign(a.presence, stale)
+  b.sync.tick(.11)
+  assert.equal(b.MOBS[0].cb.pz.stun, 0)
+  assert.equal(b.MOBS[0].cb.pz.half, 8)
+})
+
+test('v9 跟隨端已預播 90 ms 才接手，動作與必暴仍在同一格結束', (t) => {
+  const { a,b,tick } = pair(t, [[192]])
+  a.build(20)
+  a.skill()
+  a.skill()
+  tick(3)
+  const m=b.MOBS[0], c=m.cb
+  m.g = { visible: false }
+  m.net.view(m,.09)
+  a.link(false)
+  tick(2)
+  close(c.stagD-c.t,c.pz.stun)
+  b.game.cbMobBody(m,c.pz.stun-.01)
+  assert.equal(c.st,'stag')
+  b.game.cbMobBody(m,.01)
+  assert.equal(c.st,'chase')
+  assert.equal(c.pz.stun,0)
+})
+
+test('新版逐擊結算保留跟隨端附魔，主控和旁觀者各播一次，重送不重扣', t => {
+  const actor = { enchantEl: 'fire' }, shots = []
+  globalThis.RCMP = { remotes: new Map([['b', actor]]) }
+  globalThis.__mpHost = { hitEnchantFX: (r, m, p, heavy) => shots.push([r === actor, m.net.follow, heavy]) }
+  t.after(() => { delete globalThis.RCMP; delete globalThis.__mpHost })
+  const { a, b, tick, hp, client } = pair(t, [[500]])
+  client('c', true)
+  tick(35)
+  assert.equal(a.sync.host, 'a')
+  const strike = blade => b.MOBS[0].net.hit(10, 1, 0, 0, 1, 0, false, blade, 1, 0, 0, 15)
+  strike(1)
+  tick(6)
+  assert.deepEqual(hp(), [[490], [490], [490]])
+  assert.deepEqual(shots, [[true, false, false], [true, true, false]])
+  actor.enchantEl = 'ice'
+  strike(2)
+  strike(0)
+  strike(4)
+  tick(8)
+  assert.deepEqual(hp(), [[460], [460], [460]])
+  assert.deepEqual(shots.slice(2), [[true, false, true], [true, true, true]])
+})
+
+test('舊主控收到十欄逐擊，交棒到新版仍能帶回刀擊種類', t => {
+  const { b } = pair(t, [[500]])
+  const n = b.MOBS[0].net
+  n.hit(10, 1, 0, 0, 1, 0, false, 3, 1, 0, 0, 15)
+  const old = directRow(n, 'b', 0)[4][0]
+  const blades = {}
+  const next = directRow(n, 'b', 0, blades)[4][0]
+  assert.equal(old.length, 10)
+  assert.deepEqual(next, old)
+  assert.deepEqual(blades[n.id], [n.gen, 0, 3])
+})
+
+// 直接載入審查時的舊版選主與逐擊接收器。淺層檢出缺少舊提交時仍跑十欄封包斷言。
+async function oldV9(t) {
+  const revision = 'f30742dce89c29c03ac810d051a4a7c9d3a94ad5'
+  const opts = { cwd: new URL('.', import.meta.url), encoding: 'utf8' }
+  if (spawnSync('git', ['cat-file', '-e', revision], opts).status !== 0) {
+    t.diagnostic('缺少 f30742dc，改用新版接收器核對舊版十欄格式')
+    return createMobSync
+  }
+  t.diagnostic('接手者載入 f30742dc 的 mobsync 與 stagger_sync')
+  const source = name => execFileSync('git', ['show', revision + ':map/mp/' + name], opts)
+  const url = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
+  const old = url(source('stagger_sync.mjs').replace('../dev/game/stagger.mjs', new URL('../dev/game/stagger.mjs', import.meta.url).href))
+  const code = source('mobsync.mjs').replace('./stagger_sync.mjs', old)
+    .replaceAll(/from '(\.\/[^']+)'/g, (_, path) => "from '" + new URL(path, import.meta.url).href + "'")
+  return (await import(url(code))).createMobSync
+}
+
+function fireHandoff(t, receiver) {
+  const { a, b, client, tick, hp } = pair(t, [[500]], [true, true], receiver)
+  const c = client('c', true)
+  tick(35)
+  assert.equal(a.sync.host, 'a')
+  a.fire()
+  assert.equal(a.MOBS[0].cb.hp, 488)
+  a.hide(true)
+  tick(6)
+  assert.equal(b.sync.host, 'b')
+  assert.equal(c.sync.host, 'b')
+  assert.deepEqual(hp(), [[488], [488], [488]])
+  return { a, b, c, tick, hp }
+}
+
+test('原主控火焰普攻後立即切背景，舊 v9 接手就入帳，原主控直接離線也不漏扣', async t => {
+  const { a, tick, hp } = fireHandoff(t, await oldV9(t))
+  assert.equal(a.presence.d72[0][4][0].length, 10)
+  a.online = false
+  tick(10)
+  assert.deepEqual(hp(), [[488], [488], [488]])
+})
+
+test('原主控火焰普攻後立即切背景，新主控與旁觀者各播一次，回前景不重播', t => {
+  const actor = { enchantEl: 'fire' }, shots = []
+  globalThis.RCMP = { remotes: new Map([['a', actor]]) }
+  globalThis.__mpHost = { hitEnchantFX: (r, m, p, heavy) => shots.push([r === actor, m.net.follow, heavy]) }
+  t.after(() => { delete globalThis.RCMP; delete globalThis.__mpHost })
+  const { a, tick, hp } = fireHandoff(t)
+  const once = [[true, false, false], [true, true, false]]
+  assert.deepEqual(shots, once)
+  a.hide(false)
+  tick(6)
+  assert.deepEqual(hp(), [[488], [488], [488]])
+  assert.deepEqual(shots, once)
+})

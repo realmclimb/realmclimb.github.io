@@ -103,7 +103,8 @@ def run(browser, port):
             p.evaluate("localStorage.rc_title_cos=JSON.stringify({own:['ferry'],on:null})")
             enter('')
             move(471)
-            p.wait_for_function("()=>{__dbg.frame(1);return peer()?.root&&peer().cosmetics===7}",timeout=45000)
+            # 0.17 v9：一般網址（沒有示範）收到的限定外觀要伺服器核對；隱藏任務總開關關閉 → 一律畫成沒戴、稱號也不顯示
+            p.wait_for_function("()=>{__dbg.frame(1);return peer()?.root&&peer().cosIn===7&&peer().cosmetics===0&&!peer().title}",timeout=45000)
             p.evaluate("__ui.charOpen('cosmetic')")
             assert p.locator('#chPanel [data-wear]:disabled').count()==3
             assert p.evaluate('Object.values(__grow.get().cosmeticBonus).every(n=>n===0)')

@@ -53,7 +53,7 @@ const D={maxHp:100,maxSt:100,maxMp:50,crit:.05};
 // 12-15 試玩版成長：等級、經驗、能力點數、倒下扣經驗、打怪經驗全部照遊戲本體 js/core.js（expNeed、derive、monStats、deathExp、LV_CAP），
 //   升級 +10 能力點數（同 game.js），D 的生命／體力／魔力上限、傷害倍率、防禦倍率由 derive 算。存在 localStorage rc_grow（多人存檔會一起存）
 const GROW={lv:1,exp:0,st:{str:5,agi:5,acc:5,int:5,luk:5,end:5},pts:0,kc:{},core:null,home:[470,243],sk:[],orb:1,rcpt:[]};   /* rcpt：12-21 委託、支線的經驗入帳收據（最近 30 張） */   /* 12-16 晚 製作人：技能用天賦球自己學 → sk＝已學會的技能、orb＝手上的天賦球（新角色先給 1 顆學第一招） */
-const GMON={deer:['deer',0],wolf:['wolf',0],boar:['boar',0],lynx:['tiger',1]};
+const GMON={deer:['deer',0],wolf:['wolf',0],boar:['boar',0],lynx:['tiger',1],ibex:['boar',0]};   /* 12-21 岩羊借野豬算經驗（本體 MON.ibex 基準 Lv16，monStats('ibex',2) 會算出負數）：Lv2＝11 */
 // 12-15 裝備加成（照本體 game.js 的 M6：武器階級與獸飾、披肩，由 dev/game/inventory.mjs 照 js/arsenal.js 的 mods 算好寫進來）：dmg 造成的傷害倍率｜heavy 重擊倍率｜crit 暴擊率加值｜act 攻擊與閃避耗體力倍率｜dr 減傷
 const GEAR=window.RC_GEAR||(window.RC_GEAR={dmg:1,heavy:1,crit:0,act:1,dr:0});
 // 12-15 回復道具（照本體 POTION／MEAT）：dur 秒內回 heal 比例的生命；brk＝挨打中斷（獸肉）。由背包的「使用」呼叫 window.__heal
@@ -69,14 +69,17 @@ window.__heal=(frac,dur,brk,use,done)=>{if(CB.dead)return false;
 const SPELLS_ID=new Set(['fire','missile','nova']);   // 地圖物種 → 遊戲 MON 種類、是否菁英
 // 存好後發 rc:grow（mp/save.js 依原因分級上傳雲端：level 立即、alloc 合併 1 秒內、exp／kill／death 合併 2～3 秒內）
 /* 12-21 Astra 複審 #318 P1 一：存檔拆成「只寫 rc_grow」growWrite 與「通知雲端上傳」growEvent；growSave＝兩者依序（行為不變） */
-function growWrite(){if(window.RCMP?.writable===false)return false;try{localStorage.setItem('rc_grow',JSON.stringify({lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb,...(GROW.rcpt.length?{rcpt:GROW.rcpt}:{})}))}catch(e){return false}return true}
+/* 0.17 Astra 審查 7：回版相容——讀檔時不認識的欄位原樣留在 GROW.xtra，寫回時一起帶上（已知欄位以這一版為準）；技能 ID 不認識也照留。
+   審查 11：讀到損壞的存檔（GROW.bad）就不再覆寫 rc_grow，原始資料保留給回報與人工修復。
+   審查 4：lrn＝〈千羽迴信〉學習交易的「準備中」紀錄（v2Learn），讀檔時 v2LearnFix 依背包收據補完或回復。 */
+function growWrite(){if(window.RCMP?.writable===false||GROW.bad)return false;try{localStorage.setItem('rc_grow',JSON.stringify({...GROW.xtra,lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb,...(GROW.orbR?{orbR:GROW.orbR}:{}),...(GROW.rcpt.length?{rcpt:GROW.rcpt}:{}),...(GROW.lrn?{lrn:GROW.lrn}:{})}))}catch(e){return false}return true}
 function growEvent(w){try{window.dispatchEvent(new CustomEvent('rc:grow',{detail:{why:w||'exp',lv:GROW.lv}}))}catch(e){}}
 function growSave(w){if(!growWrite())return false;growEvent(w);return true}
 // 加成只進入運算與預覽，不寫回基礎配點。
 let wearBonus={str:0,agi:0,end:0,int:0,luk:0,acc:0};
 function growStats(){return GROW.core?GROW.core.effective(GROW.st,wearBonus):{...GROW.st}}
-function growApply(){const C=GROW.core;if(!C)return;const d=C.derive(growStats(),GROW.lv);const k=CB.hp/(D.maxHp||1);
- D.maxHp=d.maxHp;D.maxSt=d.maxSt;D.maxMp=d.maxMp;D.crit=d.crit;D.cooldownCut=d.cooldownCut;D.dmgMul=d.dmgMul;D.defMul=d.defMul;D.spellMul=d.spellMul;D.throwMul=d.throwMul;D.speedMul=d.speedMul;D.atkSpeed=d.atkSpeed;D.stCost=d.stCost;D.miss=d.miss;D.castMul=d.castMul;CB.hp=Math.min(D.maxHp,Math.max(1,k*D.maxHp));CB.mp=Math.min(CB.mp,D.maxMp);growHud()}
+function growApply(){const C=GROW.core;if(!C)return;const d=C.derive(growStats(),GROW.lv,GROW.st);const k=CB.hp/(D.maxHp||1);
+ D.maxHp=d.maxHp;D.maxSt=d.maxSt;D.maxMp=d.maxMp;D.crit=d.crit;D.cooldownCut=d.cooldownCut;D.dmgMul=d.dmgMul;D.defMul=d.defMul;D.spellMul=d.spellMul;D.throwMul=d.throwMul;D.speedMul=d.speedMul;D.atkSpeed=d.atkSpeed;D.stCost=d.stCost;D.miss=d.miss;D.castMul=d.castMul;if(d.v2)D.v2=d.v2;CB.hp=Math.min(D.maxHp,Math.max(1,k*D.maxHp));CB.mp=Math.min(CB.mp,D.maxMp);growHud()}
 /* 12-16 製作人：升等經驗需求與怪物數值調成 1.5～2 倍 → 試玩版取 1.75 倍（本體 core.js 不動，地圖這邊乘） */
 /* 12-18 製作人：升級所需經驗再 ×1.5 → 1.75×1.5＝2.625；擊殺經驗 ×1.25（DEMO_KILL_K，同隊分享也一樣） */
 const DEMO_EXP_K=2.625,DEMO_KILL_K=1.25,needOf=lv=>Math.round(GROW.core.expNeed(lv)*DEMO_EXP_K);
@@ -92,7 +95,7 @@ function growExp(n,why){const r=growCalc(n);if(!r)return;GROW.lv=r.lv;GROW.exp=r
 // 12-18 T182 稽核：交回信時升級、天賦球、任務完成報酬三則同時跳出。天賦球提醒改成等任務完成提示、對話和排隊中的訊息都退下再出（最多等 20 秒）。
 function orbToast(up,t0){setTimeout(()=>{const busy=window.RC_MODAL||toastQ.length||document.querySelector('.rcq-toast:not([hidden])');if(busy&&Date.now()-t0<20000)return orbToast(up,t0);toast('獲得天賦球 ×'+up+'，'+skillOpenHint()+'學習技能')},1400)}
 function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y}}));if(!C)return;
- const g=GMON[m.sp];if(!g)return;try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}}
+ const g=GMON[m.sp];if(!g)return;try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}if(SV2)v2Orbs(m)}
 // 12-17 製作人選 C3-B：同隊隊友擊倒、自己沒出傷但在 40 m 內 → 只分全額經驗（不發 rc:kill，所以沒有掉落、不算任務擊殺、不佔首殺加成）
 function growShare(m){
  const C=GROW.core,g=GMON[m.sp],lv=m.cb.lv||1
@@ -105,10 +108,140 @@ function growLvDeal(c){const C=GROW.core;return C&&C.lvDeal?C.lvDeal((c.lv||1)-G
 function growLvHurt(c){const C=GROW.core;return C&&C.lvHurt&&c?C.lvHurt((c.lv||1)-GROW.lv):1}
 function growDeath(){const C=GROW.core;if(!C||GROW.lv>=C.LV_CAP)return 0;const l=Math.min(GROW.exp,C.deathExp(GROW.lv));GROW.exp-=l;growSave('death');growHud();return l}
 function growHud(){const e=document.getElementById('lv');if(e)e.textContent='Lv.'+GROW.lv;const v=document.getElementById('vLv');if(v)v.textContent=GROW.lv;const b=document.getElementById('xpI');if(b)b.style.width=(100*GROW.exp/growNeed()).toFixed(1)+'%';const t=document.getElementById('xpT');if(t)t.textContent='Lv.'+GROW.lv+'　'+GROW.exp+' / '+growNeed()}
-function growLoad(){try{const j=JSON.parse(localStorage.getItem('rc_grow')||'null');if(j&&j.st){GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}GROW.rcpt=Array.isArray(j.rcpt)?j.rcpt.filter(r=>typeof r==='string').slice(-30):[];ledgerFix('xp',GROW.rcpt)}}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
-function growAlloc(k,n){if(!(k in GROW.st)||n<1||n>GROW.pts)return false;GROW.st[k]+=n;GROW.pts-=n;growApply();growSave('alloc');return true}
-import('./dev/game/act_stats.mjs').then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();try{skPageSet(CB.skPage||0)}catch(e){}setTimeout(firstSkillHint,9000);   /* 12-16 讀檔後依等級重畫技能列的鎖 */   /* 12-15 T47：Google 登入回跳時先等帳號就緒（雲端進度讀回）再載入成長，避免讀到舊訪客的 rc_grow */
+const GROW_KEYS=['lv','exp','st','pts','kc','sk','orb','orbR','rcpt','lrn'],GROW_ST=['str','agi','acc','int','luk','end'],GROW_PTS=10;   // 每升一級 +10 能力點數（growCalc）
+// 審查 11：存檔檢查。整數、等級 1～上限、六項能力齊全且 ≥5、點數守恆（已投點數＋未分配＝(等級−1)×10）。回傳異常原因，正常回 ''
+function growCheck(j,cap){const int=(v,lo)=>Number.isInteger(v)&&v>=lo;
+ if(!j||typeof j!=='object'||Array.isArray(j))return'格式';if(!j.st||typeof j.st!=='object'||Array.isArray(j.st))return'能力';
+ if(!int(j.lv,1)||j.lv>cap)return'等級';if(!int(j.exp,0))return'經驗';if(!int(j.pts,0))return'點數';
+ const ks=Object.keys(j.st);if(ks.length!==6||!GROW_ST.every(k=>int(j.st[k],5)))return'六項能力';
+ if(GROW_ST.reduce((a,k)=>a+j.st[k]-5,0)+j.pts!==(j.lv-1)*GROW_PTS)return'點數守恆';
+ if(j.sk!==undefined&&!(Array.isArray(j.sk)&&j.sk.every(k=>typeof k==='string')))return'技能';
+ if(j.sk!==undefined&&!int(j.orb,0))return'天賦球';if(j.orbR!==undefined&&!int(j.orbR,0))return'稀有天賦球';
+ if(j.kc!==undefined&&!(j.kc&&typeof j.kc==='object'&&!Array.isArray(j.kc)&&Object.values(j.kc).every(v=>int(v,0))))return'擊殺數';
+ if(j.lrn!==undefined&&!(j.lrn&&typeof j.lrn.id==='string'&&typeof j.lrn.item==='string'&&typeof j.lrn.r==='string'))return'學習紀錄';
+ return''}
+function growLoad(){GROW.bad='';GROW.xtra={};GROW.lrn=null;
+ let j;try{const raw=localStorage.getItem('rc_grow');
+  if(raw===null)return;   // 只有缺鍵才是新角色；已存的 JSON null 仍須檢查格式
+  j=JSON.parse(raw)
+ }catch(e){j=undefined}
+ const bad=j===undefined?'無法解析':growCheck(j,GROW.core?.LV_CAP||20);
+ if(bad){GROW.bad=bad;console.warn('rc_grow 存檔異常（'+bad+'），保留原始資料、停止覆寫');setTimeout(()=>toast('角色成長存檔異常（'+bad+'），已暫停存檔以保留原始資料。請到選單「回報問題」告訴我們。'),4000)}
+ if(!j||typeof j!=='object'||!j.st||typeof j.st!=='object')return;
+ for(const k in j)if(!GROW_KEYS.includes(k))GROW.xtra[k]=j[k];
+ try{GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}GROW.rcpt=Array.isArray(j.rcpt)?j.rcpt.filter(r=>typeof r==='string').slice(-30):[];if(j.orbR>0)GROW.orbR=j.orbR|0;if(!bad&&j.lrn)GROW.lrn={id:j.lrn.id,item:j.lrn.item,r:j.lrn.r};ledgerFix('xp',GROW.rcpt)}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
+/* 審查 6：配點先確認寫入，成功才更新派生值；寫不進去就還原（呼叫端保留待配並提示重試） */
+function growAlloc(k,n){if(!(k in GROW.st)||!Number.isInteger(n)||n<1||n>GROW.pts)return false;GROW.st[k]+=n;GROW.pts-=n;if(!growSave('alloc')){GROW.st[k]-=n;GROW.pts+=n;return false}growApply();return true}
+(rcRules.V2_RELEASE?import('./dev/game/stats_v2.mjs'):import('./dev/game/act_stats.mjs')).then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();SV2=m.V2_ON===true?m:null;if(SV2)v2Setup();v2LearnFix();   /* 0.17：正式規則由發行版本決定（stats_v2_table.mjs 的 V2_RELEASE，和怪物表同一個決定），不看網址參數 */
+try{skPageSet(CB.skPage||0)}catch(e){}setTimeout(firstSkillHint,9000);   /* 12-16 讀檔後依等級重畫技能列的鎖 */   /* 12-15 T47：Google 登入回跳時先等帳號就緒（雲端進度讀回）再載入成長，避免讀到舊訪客的 rc_grow */
 CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt}).catch(e=>console.log('core.js 載入失敗，成長系統停用',e&&e.message));
+/* ===== 12-21 新數值系統 v2 掛鉤（0.17 起正式規則；公式與數值在 dev/game/stats_v2.mjs、stats_v2_table.mjs） =====
+   SV2 在 stats_v2.mjs 載入後才有值。SV2 為 null 時（模組還沒載好或 V2_RELEASE 關掉），下面每個函式都回傳舊制寫死的值（mobDef、1.6 倍暴擊、D.defMul、閃避時間不加）。 */
+let SV2=null;
+const v2Def=(c,id)=>SV2?SV2.dealRatio(c,D.v2,SV2.kindOf(id)):mobDef(c);   // 怪物防禦：剩餘傷害比例
+const v2CritK=()=>SV2?D.v2.critDmg:1.6;   // 暴擊傷害倍率
+const v2CritP=p=>SV2?SV2.critChance(p):p;   // 暴擊率上限 75%（含裝備與招式倍率）
+const v2Stun=c=>!!(SV2&&c.pz&&c.pz.stun>0);   // 僵直條破綻 D 秒內（規範 G／IU）可暴擊的命中必暴；普通打斷不開這個窗口
+const v2Hurt=m=>SV2&&m&&m.cb?SV2.hurtRatio(m.cb,D.v2)*SV2.senbaGuard(SEN):(D.defMul||1);   // 怪物打玩家：攻勢 vs 耐力；〈千羽迴信〉環繞中再 −20%
+const v2Dodge=()=>SV2?D.v2.dodgeAdd:0;   // 敏捷：完美閃避判定加時
+// 僵直條（第一幕規範 G／IU，規則在 dev/game/stagger.mjs）。f＝原始招式力 F；倍率 M 用已分配升級點的實投 P、T（D.v2，growApply 重算）。
+// 失手不會走到這裡；致死刀直接清狀態（不破條）；非致死命中即使 F＝0 也重置停打時間。
+// 多人：只有掌握這隻怪物的主控（單人或房主）判定，跟隨端（m.net.follow）不累積。滿條回傳 true＝已讓野獸進入破綻，呼叫端跳過當刀其餘一般打斷
+function v2Poise(m,f,res){const c=m.cb;if(!SV2||m.net?.follow)return false;if(res==='kill'){c.pz=null;return false}
+ const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(!s)return false;
+ return v2Push(m,s,SV2.poiseGain(f,SV2.staggerMul(m.sp,D.v2.P,D.v2.T),s),f)}
+// 所有入口（普攻、技能、〈千羽迴信〉中心爆裂）共用同一次滿條判定與同一個 D：先讀打斷前的怪物狀態（原有 stag 剩餘、wind、strike、免疫），
+// 破條時 stun＝D、只呼叫一次怪物僵直，必暴窗口與白金閃爍都用這一段 D。rawF＝原始招式力（固定比例事件傳 0，沒有重擊打斷下限）
+function v2Push(m,s,g,rawF){const dur=SV2.poiseImpact(m.cb,s,g,rawF);
+ if(!dur)return false;mobStagger(m,dur);return true}
+// ---- 僵直條畫面（規範 G／IU 第 4 節）：貼在目標血條下方，沿用血條的定位、寬度與可見性；只消費戰鬥狀態 c.pz，沒有數字、刻度、預覽或第二條 ----
+// 外觀、補間、淡出、遲滯都在 stagger.mjs 的 barStep（可單元測試），這裡只把結果寫進 DOM（值有變才寫）。
+// 減少動態：跟隨系統「減少動態效果」設定（遊戲內還沒有這個選項）——保留白金滿條與裂紋，停止閃爍、兩端擴散與呼吸明暗。
+let SB=null;const V2SB_CLS=['v2sb','v2sb','v2sb a','v2sb x','v2sb r','v2sb r q'];
+function v2BarMake(){const B=SV2.G.bar,C=B.colors,q='#cbTgt .v2sb',st=document.createElement('style');
+ st.textContent=q+'{position:relative;height:'+B.heightPx+'px;margin-top:'+B.gapPx+'px;border-radius:2px;background:'+C.track+';box-shadow:0 0 0 1px '+C.outline+';opacity:0}'+
+  q+' i{position:absolute;left:0;top:0;bottom:0;width:0;border-radius:2px;background:'+C.normal+'}'+q+'.a i{background:'+C.near+'}'+q+'.r i{background:'+C.recovery+'}'+
+  q+'.x{background:'+C.break+';box-shadow:none}'+q+'.x i{background:'+C.break+';border-radius:0}'+
+  q+'.x i:before,'+q+'.x i:after{content:"";position:absolute;top:0;border:solid transparent;border-width:'+B.heightPx/2+'px 0}'+
+  q+'.x i:before{left:-5px;border-right:5px solid '+C.break+'}'+q+'.x i:after{right:-5px;border-left:5px solid '+C.break+'}'+
+  q+' u,'+q+' s,'+q+' b,'+q+' em{position:absolute;display:none;pointer-events:none}'+
+  q+'.r u{display:block;left:0;top:0;right:0;bottom:0;border-radius:2px;background:'+C.recovery+';opacity:.3}'+
+  q+'.r:after{content:"";position:absolute;left:0;top:0;right:0;bottom:0;border-radius:2px;background:repeating-linear-gradient(120deg,rgba(16,33,41,.5) 0 1.4px,transparent 1.4px 4.4px)}'+
+  q+'.a b{display:block;top:50%;width:6px;height:6px;border:solid '+C.near+';border-width:2px 2px 0 0}'+
+  q+'.a b.l{left:1px;transform:translateY(-50%) rotate(45deg)}'+q+'.a b.r{right:1px;transform:translateY(-50%) rotate(-135deg)}'+
+  q+'.a b.l:after{content:"";position:absolute;left:-4px;top:2px;width:3px;height:3px;border:solid #613F18;border-width:1.5px 1.5px 0 0}'+
+  q+'.q b{display:block;top:50%;width:5px;height:5px;background:'+C.near+';box-shadow:0 0 0 1px '+C.outline+'}'+
+  q+'.q b.l{left:-3px;transform:translateY(-50%) rotate(45deg)}'+q+'.q b.r{right:-3px;transform:translateY(-50%) rotate(45deg)}'+
+  q+'.x s{display:block;left:50%;top:-2px;width:6px;height:11px;margin-left:-3px}'+
+  q+'.x em{display:block;top:50%;width:5px;height:5px;border:solid '+C.break+';border-width:0 0 2px 2px;animation:.14s ease-out both}'+
+  q+'.x em.l{left:-12px;transform:translateY(-50%) rotate(45deg);animation-name:v2sbL}'+q+'.x em.r{right:-12px;transform:translateY(-50%) rotate(-135deg);animation-name:v2sbR}'+
+  q+'.x.rm em{display:none}@keyframes v2sbL{from{left:-6px;opacity:.4}}@keyframes v2sbR{from{right:-6px;opacity:.4}}';
+ document.head.appendChild(st);const e=document.createElement('div');e.className='v2sb';e.setAttribute('aria-hidden','true');
+ e.innerHTML='<u></u><i></i><s><svg viewBox="0 0 6 11" width="6" height="11"><path d="M4.5 0 .8 4.6 5 5.4 1 11" fill="none" stroke="#182A32" stroke-width="1.4"/></svg></s><b class="l"></b><b class="r"></b><em class="l"></em><em class="r"></em>';
+ tgE.appendChild(e);SB={e,f:e.querySelector('i'),u:SV2.barUi(),c:null,cls:'',w:-1,o:-1,l:-1,rm:window.matchMedia?matchMedia('(prefers-reduced-motion: reduce)'):null}}
+function v2Bar(c,dt){if(!SB)v2BarMake();const u=SB.u,s=c.pz||null,still=!!SB.rm?.matches;
+ if(SB.c!==c){SB.c=c;SV2.barReset(u,s)}else SV2.barStep(u,s,dt||0,still);   // 換目標：直接讀新目標狀態、取消舊補間（不清掉舊怪物的戰鬥狀態）
+ const cls=V2SB_CLS[u.m]+(still&&u.m===3?' rm':'');if(cls!==SB.cls){SB.cls=cls;SB.e.className=cls}
+ const w=Math.round(u.w*1000)/10;if(w!==SB.w){SB.w=w;SB.f.style.width=w+'%'}
+ const o=Math.round(u.o*100)/100;if(o!==SB.o){SB.o=o;SB.e.style.opacity=o}
+ const l=Math.round(u.lit*100)/100;if(l!==SB.l){SB.l=l;SB.e.style.filter=l<1?'brightness('+l+')':''}}
+// 死亡、失去目標或不可見：目標欄整個收起（閃爍跟著停），下次出現時重新讀狀態
+function v2BarOff(){if(SB)SB.c=null}
+function v2TargetVisible(m){
+ return !m.hide&&m.g?.visible&&(!m.net?.follow||m.net.seen)
+}
+// 天賦球掉落（擊殺者才有，rc:kill 同一時機）。先存檔，存不進去就整筆還原
+function v2Orbs(m){const g=GMON[m.sp];if(!SV2||!g)return;const r=SV2.rollOrbs(!!(g[1]||m.cb.elite),SV2.luckMul(growStats().luk));if(!r.basic&&!r.rare)return;
+ GROW.orb+=r.basic;GROW.orbR=(GROW.orbR||0)+r.rare;if(!growSave('kill')){GROW.orb-=r.basic;GROW.orbR-=r.rare;return}
+ toast('獲得'+(r.basic?'天賦球 ×1':'')+(r.basic&&r.rare?'、':'')+(r.rare?'稀有天賦球 ×1':''))}
+// ---- 〈千羽迴信〉（規則在 dev/game/senba.mjs）。紙鶴、施放動作、圖示都是暫代，待建模：小的發光紙片，不用程式拼鶴 ----
+let SEN=null,SW=null,CRANE=null;
+function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;SKW_TABS.push(['唯一',[id]]);
+ SW={lock:null,enemies:cbEnemies,alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
+  damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{const q=CRANE&&CRANE[k.i];if(q){k.sx=q.position.x;k.sy=q.position.y;k.sz=q.position.z}},
+  submit:(seq,k,d)=>window.__mobSync?.crane?.(seq,k,d),
+  hit:(m,d)=>v2SenbaHit(m,d,false),burst:(m,vs,d)=>{for(const v of vs)if(!v.net)v2SenbaHit(v,d,true);v2SenbaRing(m.X,m.Y)},
+  poise:(m,f)=>{const c=m.cb;if(m.net?.follow||!c||c.st==='dead')return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s)v2Push(m,s,SV2.poiseFixed(f,s),0)}};   // 中心爆裂：g＝0.4×C×h，不乘 M
+ // 測試開關（預覽站 ?senba=learn）：只在試玩隔離副本裡直接學會，不扣天賦球、不寫正式存檔；正式網域無效
+ if(window.RC_SENBA_LEARN===true&&window.RC_BAL_TRIAL===true&&skLocked(id)){GROW.sk.push(id);const e=HB.indexOf(null);if(e>=0)hbSet(e,{t:'sk',id});else hbRender();toast('測試：已直接學會「千羽迴信」（只在這次試玩有效）')}}
+// 學習：只認〈千羽迴信〉專屬天賦球（隱藏任務獎勵），普通天賦球不能代替；唯讀、試穿、示範視窗一律不能學（skillReadOnly）。
+// 審查 4：學習與扣球是一筆可恢復的交易，共用收據編號 r——
+//   1 準備：rc_grow 記 lrn（還沒學會）；2 扣球：背包存檔扣一顆並帶收據 r（背包帳本，見 inventory.mjs trade）；3 確認：學會、清 lrn。
+//   任何一步中斷，讀檔時 v2LearnFix 看背包有沒有收據 r：有＝球已扣，補完學習；沒有＝回復成沒學。所以只會是「未學＋一球」或「已學＋零球」。
+function v2Learn(k){const I=window.__inv?.INV,S=SK[k],item=S&&S.orbItem;
+ if(!item||!SV2||skillReadOnly()||!GROW.core||GROW.bad||GROW.lrn||!skLocked(k)||!I||!skLvOk(k)||I.count(item)<1)return false;
+ const L={id:k,item,r:'learn:'+k+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
+ GROW.lrn=L;if(!growSave('learn')){GROW.lrn=null;toast('存檔失敗，請稍後再學習');return false}
+ if(!I.trade({remove:[[item,1]],receipt:L.r}).ok){GROW.lrn=null;growSave('learn');toast('存檔失敗，請稍後再學習（天賦球沒有扣）');return false}
+ GROW.sk.push(k);GROW.lrn=null;if(!growSave('learn'))toast('學會了，但存檔暫時失敗；重新整理後會自動補存');   /* 確認寫不進去時，存檔仍是「準備中＋收據」，讀檔會補完 */
+ return true}
+// 讀檔、背包就緒時各呼叫一次：處理上一次中斷的學習交易
+function v2LearnFix(){const L=GROW.lrn,I=window.__inv?.INV;if(!L||!I||!GROW.core||GROW.bad||window.RCMP?.writable===false)return false;
+ if(I.hasReceipt?.(L.r)){if(!GROW.sk.includes(L.id))GROW.sk.push(L.id)}   // 球已扣：補完學習
+ GROW.lrn=null;growSave('learn');if(!skw.hidden)skwRender();hbRender();return true}   // 沒扣：回復成沒學（球還在）
+function v2LearnBtn(k){const I=window.__inv?.INV,n=I?I.count(SK[k].orbItem):0;return n>0?`<button data-learn="${k}" ${GROW.core&&!skillReadOnly()&&!GROW.lrn?'':'disabled'}>學習（〈千羽迴信〉天賦球 ×1）</button>`:'<span class="st lock">需要〈千羽迴信〉天賦球</span>'}
+function v2SenbaCast(c,pose){const S=c.S;pose(heroActs[S.clip]?S.clip:S.fb,S.at);if(!c.done&&c.t>=S.at){c.done=true;SEN=SV2.senbaStart();rca('talent')||sfx('perfect',.5)}}
+// 紙鶴命中：不擲暴擊、不打斷、不停頓（照規格）；命中會中止僵直條回落
+function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead')return;c.hp-=d;c.agg=true;v2SenbaFx(m,d,big);
+ if(c.hp<=0){v2Poise(m,0,'kill');mobDie(m,Math.atan2(m.X-P.X,m.Y-P.Y));return}v2Poise(m,0,'hit')}
+// 共享野獸只在收到主控確認後顯示傷害。私有夜鉤猞仍由施放端判定波及。
+function v2SenbaRing(x,y){ringFx(E(x,y,gridH(x,y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);sfx('slam',.6)}
+function v2SenbaBurst(x,y){const C=SV2.V2.senba;v2SenbaRing(x,y);
+ for(const v of cbEnemies())if(!v.net&&Math.hypot(v.X-x,v.Y-y)<=C.burstR)v2SenbaHit(v,C.burstDmg,true)}
+function markPlate(m){CB.plateHit=m;CB.plateGen=m.net?.gen||0;CB.plateT=3}
+function v2SenbaFx(m,d,big){const c=m.cb;markPlate(m);CB.engagedT=6;if(!c.timid)CB.fightT=2.5;if(!lockOk(CB.target))CB.target=m;
+ const dx=m.X-P.X,dy=m.Y-P.Y,hp=hitPoint(m,dx,dy);burst(hp,big?14:5,0xf3e7b0,big?5:3,big?.35:.22);dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),big?'hv':'');if(!big)sfx('hit',.45);}
+// 每幀：規則推進＋暫代紙片（12 張共用一組，第一次施放才建立）
+function v2SenbaStep(dt){if(!SEN)return;
+ if(!CRANE){CRANE=[];const cv=document.createElement('canvas');cv.width=cv.height=32;const g=cv.getContext('2d'),r=g.createRadialGradient(16,16,0,16,16,16);r.addColorStop(0,'rgba(255,250,225,1)');r.addColorStop(.35,'rgba(255,236,170,.75)');r.addColorStop(1,'rgba(255,220,140,0)');g.fillStyle=r;g.fillRect(0,0,32,32);g.fillStyle='#fffbe8';g.beginPath();g.moveTo(16,8);g.lineTo(24,16);g.lineTo(16,24);g.lineTo(8,16);g.fill();
+  const mt=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false,blending:THREE.AdditiveBlending});for(let i=0;i<SV2.V2.senba.cranes;i++){const q=new THREE.Sprite(mt);q.scale.setScalar(.3);q.renderOrder=7;q.visible=false;scene.add(q);CRANE.push(q)}}
+ if(CB.dead)SEN.active=false;SW.lock=lockOk(CB.lock)?CB.lock:null;SV2.senbaStep(SEN,dt,SW);
+ const C=SV2.V2.senba,T=SEN.t,hx=hero.position.x,hy=hero.position.y,hz=hero.position.z;
+ for(let i=0;i<CRANE.length;i++){const q=CRANE[i],k=SEN.cranes[i];
+  if(!SEN.active||(!k&&T>=C.dur)||k&&k.done){q.visible=false;continue}q.visible=true;
+  if(!k){const a=T*1.7+i*6.2832/C.cranes;q.position.set(hx+Math.sin(a)*1.15,hy+1.25+Math.sin(T*3+i)*.12,hz+Math.cos(a)*1.15);continue}
+  const u=CL((T-k.t)/C.fly,0,1),m=k.m;q.position.set(L(k.sx,m.g.position.x,u),L(k.sy,m.g.position.y+(m.cb.h||.6),u)+Math.sin(u*3.1416)*.8,L(k.sz,m.g.position.z,u))}
+ if(!SEN.active)SEN=null}
 // 給任務系統、介面用（任務給經驗：__grow.exp(n)）
 /* 12-21 Astra 複審 #318：委託、支線的經驗入帳收據（跟背包收據同一張交易編號）。只加這個入口，其他經驗來源不變。
    P1 一：先算、先存、確認存成功才放升級效果（提示、音效、得球通知、回滿、rc:level）與雲端上傳；存檔失敗什麼效果都沒有，狀態原封不動。
@@ -132,7 +265,7 @@ function growExpOnce(n,why,rc){if(!rc)return{ok:false};if(growPaid(rc))return{ok
  if(!saved){Object.assign(GROW,snap);ledgerDrop('xp',rc);return{ok:false}}
  if(!ledgerConfirm('xp',rc)){Object.assign(GROW,snap);growWrite();ledgerDrop('xp',rc);return{ok:false}}
  if(r){growFx(r,why);growHud()}growEvent(r&&r.up?'level':'exp');return{ok:true}}
-window.__grow={expOnce:growExpOnce,get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},effective:growStats(),cosmeticBonus:{...wearBonus},pts:GROW.pts,derived:GROW.core?GROW.core.derive(growStats(),GROW.lv):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
+window.__grow={expOnce:growExpOnce,get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},effective:growStats(),cosmeticBonus:{...wearBonus},pts:GROW.pts,derived:GROW.core?GROW.core.derive(growStats(),GROW.lv,GROW.st):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS,learnFix:()=>v2LearnFix(),bad:()=>GROW.bad||''};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
 // 片段裡「劍經過正前方」的秒數（遊戲把它對到招式的 hit）
 const HCLIP={'1H_Melee_Attack_Slice_Diagonal':.175,'1H_Melee_Attack_Slice_Horizontal':.172,'1H_Melee_Attack_Chop':.235,'1H_Melee_Attack_Stab':.215,'Unarmed_Melee_Attack_Kick':.42};
 let heroHandSword=null;const val=(v,k)=>Array.isArray(v)?v[0]+(v[1]-v[0])*k:v;
@@ -180,7 +313,7 @@ function chasingTarget(m){
 }
 function chasingHero(m,r){
  const c=m.cb
- return c&&!m.hide&&m.g.visible&&c.hp>0&&c.agg&&!c.returning&&!c.timid&&!(c.introT>0)&&
+ return c&&!m.hide&&m.g.visible&&c.hp>0&&c.agg&&!c.returning&&!shy(c)&&!(c.introT>0)&&
   c.st!=='dead'&&c.st!=='roam'&&c.st!=='idle'&&chasingTarget(m)&&Math.hypot(m.X-P.X,m.Y-P.Y)<r
 }
 function fightCalm(){return !fightNow()&&CB.blade.p===0&&CB.blade.dir<=0}
@@ -244,7 +377,9 @@ function mobWind(m){
    cues 裡的 voice/種類/物種；沒有的組合 rca 回傳 false 就不出聲（不退回合成音）。同一隻受傷叫聲 0.65 秒內只叫一次，連砍才不會吵成一團；
    野鹿受驚同一種 1.2 秒內只叫一次（整群一起跑時只聽到一兩聲）。距離 45 m 外不播，越遠越小聲。 */
 const VOICE_T=new WeakMap(),FLEE_T={};
-function mobVoice(m,kind){const d=Math.hypot(P.X-m.X,P.Y-m.Y);if(d>=45)return;const sp=(GMON[m.sp]||[m.sp])[0],now=performance.now();
+/* 12-21 岩羊的經驗借野豬算（GMON），叫聲不能跟著變成野豬：暫代用野鹿的受傷、受驚聲（沒有倒下聲就不出聲），等岩羊自己的音效 */
+const VOICE_SP={ibex:'deer'};
+function mobVoice(m,kind){const d=Math.hypot(P.X-m.X,P.Y-m.Y);if(d>=45)return;const sp=VOICE_SP[m.sp]||(GMON[m.sp]||[m.sp])[0],now=performance.now();
  if(kind==='hurt'){if(now-(VOICE_T.get(m)??-Infinity)<650)return;VOICE_T.set(m,now)}
  if(kind==='flee'){if(now-(FLEE_T[sp]??-Infinity)<1200)return;FLEE_T[sp]=now}
  rca('voice/'+kind+'/'+sp,1-d/45)}
@@ -785,7 +920,23 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
   moves:{deer_kick:{name:'後蹬',clip:'deer_kick',shape:'cone',wind:.36,strike:.2,recover:.45,r:2.9,arc:.75,dir:Math.PI,at:.08,min:0,max:2.8,dmg:1,behind:1,track:0,off:.2},
    deer_charge:{name:'角頂',clip:'deer_charge',shape:'line',wind:.55,strike:.4,recover:.6,dash:7,w:1.6,min:0,max:8,dmg:1.2,off:.2}},
   idle:'D_fawn_idle02',walk:'D_fawn_walk02',trot:'deer_trot',run:'D_horse_Sprint',
-  hitL:'deer_hit1',hitH:'deer_hitHeavy',death:['deer_deathL','deer_deathR']}};
+  hitL:'deer_hit1',hitH:'deer_hitHeavy',death:['deer_deathL','deer_deathR']},
+ // 12-21 岩羊（野外群居草食）：平常成群吃草走動；被打的那隻用連頂、下坡衝撞反擊，同群其他隻受驚逃開（herd，見 cbMob 與 deerFlee 說明）。
+ //   數值照數值分支（claude-stats-req cbe4b8c monster_table.md）：Lv2、生命 180、攻擊 15、防禦 ÷1.25——表內寫乘 MOB_K 之前的 90／12。
+ //   定位：同等級擊殺時間與承傷都比野鹿多、比野豬少。擊殺經驗借野豬算（GMON），掉落在 dev/game/loot.mjs 的 LOOT。
+ ibex:{name:'岩羊',lv:2,hp:90,dmg:12,
+  herd:true,speed:8.2,aggro:13,orbit:6,body:.6,h:.5,mass:1,fall:.9,   /* 速度、感知、體型照舊表 MON08.ibex（size 1.1 × body .55） */
+  // 招式照舊 MOVES.ibex_ram／ibex_butt（js/beastai08b.js）；實驗室片段已在烤製時伸縮成這裡的預備／出招／收招秒數（dev/animation/ibex.mjs SEG）
+  moves:{ibex_butt:{name:'連頂',clip:'ibex_butt1',shape:'cone',wind:.5,strike:.25,recover:.5,r:2.3,arc:.75,at:.1,dmg:.7,min:0,max:2.6,off:0},
+   ibex_ram:{name:'下坡衝撞',clip:'ibex_ram',shape:'line',wind:.8,strike:.5,recover:1.1,dash:9,w:2,min:4,max:11,dmg:1.1,heavy:1,cd:5,off:.2}},
+  // 動作對照表（片段在 c/ibex.json、c/ibex_combat.json，由 dev/animation/ibex_bake.mjs 烤好、貼好地）。新片段烤進去後只改這裡。
+  //   12-21 製作人補的 Meshy 動作：待機 fawn_idle、走 fawn_walk02、小跑 horse_Canter、逃跑 horse_Sprint、警戒 cattle_alert；
+  //   受擊、頂角、衝撞用 12-02 動作實驗室片段（受擊只有一段，輕重共用）。
+  //   死亡：cattle_dead 量出來是「已經躺平」的靜止姿勢（1.67 秒內最高點一直 0.73 m，沒有倒下的過程），直接接會從站著瞬間變躺著，
+  //   所以先用實驗室會倒下的 ibex_deathL／ibex_deathR（約 0.9 秒著地＝fall）；I_cattle_dead 留在 c/ibex.json，Astra 可以接在倒地後面。
+  //   吃草還沒有合適片段（fawn_idle01 低頭太誇張，製作人說先不用）：暫代＝待機時頭往下點（restLook），等 Astra 細修
+  idle:'I_fawn_idle',walk:'I_fawn_walk02',trot:'I_horse_Canter',run:'I_horse_Sprint',alert:'I_cattle_alert',
+  hitL:'ibex_hit1',hitH:'ibex_hit1',death:['ibex_deathL','ibex_deathR']}};
 /* 12-18 製作人：所有生物生命 ×2、防禦 ×1.25、攻擊 ×1.25（掉落金幣 ×1.5 在 loot.mjs、擊殺經驗 ×1.25 在 growKill）。
    上面表內數值維持 12-16 的版本，這裡一次乘上去；防禦＝主角打到牠的傷害 ÷1.25（見 mobDef）。
    灰狼 166→332、野豬 280→560、夜鉤猞 2072→4144、野鹿 80→160；傷害 25→31、23→29、86→108、9→11。 */
@@ -794,6 +945,8 @@ const MOB_K={hp:2,def:1.25,atk:1.25};
 const MOB_K_SKIP=new Set(['boar']);
 for(const k in MOBCB){const C=MOBCB[k];if(MOB_K_SKIP.has(k)){C.def=1;continue}C.hp=Math.round(C.hp*MOB_K.hp);C.dmg=Math.round(C.dmg*MOB_K.atk);C.def=MOB_K.def}
 const mobDef=c=>1/(c&&c.def||1);
+/* 12-21 岩羊群：gait3＝走／小跑／奔跑三段、片段已離線貼地（野鹿、岩羊）；shy＝這一刻在逃（野鹿，或受驚逃開的岩羊 c.flee） */
+const gait3=c=>!!c&&(c.timid||c.herd),shy=c=>!!c&&(c.timid||c.flee);
 /* 12-18 製作人：加強灰狼群的聯合攻擊與出招頻率。
    原本一次只有一隻野獸拿到出手名額，要等牠整個收招完才換下一隻，再隔 0.5 秒。
    灰狼改成：出手一結束、進入收招就把名額交出去（隔 0.2 秒），下一隻可以趁前一隻收招時撲上來，形成接力圍攻；
@@ -904,7 +1057,7 @@ function tryDodge(){/* 喝藥中可以閃避：先暫時放開（canAct 看 DRIN
  else{const f=Math.atan2(CB.lock.X-P.X,CB.lock.Y-P.Y);P.head=f;const rel=ang(d-f),ar=Math.abs(rel);kind=ar>2.35?'back':ar<.8?'fwd':rel<0?'left':'right';dir=kind==='back'?f+Math.PI:d}
  G=kind==='back'?DODGES.back:kind==='roll'?DODGES.roll:Object.assign({},DODGES.step,{clip:{left:'Dodge_Left',right:'Dodge_Right',fwd:'Dodge_Forward'}[kind]});if(CB.st<G.cost*(D.stCost||1)*GEAR.act){if(dr)DRINK.u=dr;dmgNum(headPos(),'體力不足','warn');return}
  if(dr){DRINK.done=null;RCA?.stop?.('potion',.12);toast('閃避中斷了回復（道具沒有用掉）')}cancelBlade();CB.dodge={t:0,kind,dir,G};CB.atk=null;CB.visYaw=0;CB.hop=0;CB.queued=null;CB.charge=null;CB.guard=false;if(kind==='roll')P.head=dir;
- CB.st-=G.cost*(D.stCost||1)*GEAR.act;CB.stDelay=.8;CB.dodgeI=G.iframe;CB.dashWin=0;CB.sprintT=0;CB.engagedT=Math.max(CB.engagedT,3);
+ CB.st-=G.cost*(D.stCost||1)*GEAR.act;CB.stDelay=.8;CB.dodgeI=G.iframe+v2Dodge();CB.dashWin=0;CB.sprintT=0;CB.engagedT=Math.max(CB.engagedT,3);
  const cl=heroActs[G.clip];hPlay(G.clip,.05,cl?cl.getClip().duration/G.dur*(kind==='roll'?1:.85):1);sfx(kind==='roll'?'roll':'dodge');   /* 12-19 翻滾改用製作人 ElevenLabs 新音效；快閃、後跳仍是布料聲 */
  burst(hero.position.clone().add(new THREE.Vector3(0,.2,0)),kind==='roll'?12:7,0x8a7a55,2.2,.5,.6)}
 function endAttack(){const a=CB.atk;CB.atk=null;CB.visYaw=0;CB.hop=0;
@@ -1019,16 +1172,18 @@ function meleeHit(a){const A=a.A;let n=0;
  if(n&&CB.counter>0)CB.counter=0;cbLog(['hit',A.name,n])}
 const _hp=new THREE.Vector3();
 function hitPoint(m,dx,dy){const l=Math.hypot(dx,dy)||1,c=m.cb;return _hp.set(m.g.position.x-dx/l*bodyR(m)*.6,m.g.position.y+(c.h||.6),m.g.position.z+dy/l*bodyR(m)*.6).clone()}
-function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgNum(hitPoint(m,dx,dy),'失手','warn');return}const counter=CB.counter>0,crit=counter||Math.random()<(D.crit+GEAR.crit)*(A.crit||1);
- const acting=c.st==='wind'||c.st==='strike';const dmg=Math.max(1,Math.round(a.dmg*(D.dmgMul||1)*GEAR.dmg*(a.code===8||a.code===10||a.code===11?GEAR.heavy:1)*growLvDeal(c)*mobDef(c)*(crit?1.6:1)*(counter?PERFECT.mul:1)*(CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1)));const big=!!A.heavy||a.code===8||dmg>=c.max*AI.big;
- if(!m.net?.follow){c.hp-=dmg;c.agg=true}CB.engagedT=6;if(!c.timid)CB.fightT=2.5;CB.target=m;CB.stats.hits++;let G=FEEL.light,res='hit';
+// 跟隨端送出原招與必暴兩個候選值，主控才知道本刀是否落在破綻。命中特效立即播放，跳字等主控確認。
+function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgNum(hitPoint(m,dx,dy),'失手','warn');return}const counter=CB.counter>0,crit=counter||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(A.crit||1));
+ const acting=c.st==='wind'||c.st==='strike';const power=a.dmg*(D.dmgMul||1)*GEAR.dmg*(a.code===8||a.code===10||a.code===11?GEAR.heavy:1)*growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
+ const dmg=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));const big=!!A.heavy||a.code===8||dmg>=c.max*AI.big;
+ if(!m.net?.follow){c.hp-=dmg;c.agg=true}CB.engagedT=6;if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);CB.stats.hits++;let G=FEEL.light,res='hit';
  if(c.hp<=0){G=big||crit?FEEL.crush:FEEL.heavy;res='kill'}
  else if(acting){if(c.st==='wind'&&big){G=FEEL.brk;res='brk'}else{G=FEEL.armor;res='armor'}}
  else G=crit||(a.code===8&&a.k>=1)?FEEL.crush:big?FEEL.heavy:FEEL.light;
  if(crit&&res!=='brk'&&res!=='armor')G=FEEL.crush;
  const l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l,hp=hitPoint(m,dx,dy);
  if(A.push&&!m.net?.follow){c.vx+=ux*A.push*.6;c.vy+=uy*A.push*.6}
- impact(m,G,ux,uy,res,crit,false);
+ impact(m,G,ux,uy,res,crit,false,false,A.fx==='p'?0:A.heavy?2:1);
  const grade=G===FEEL.crush||G===FEEL.brk?3:G===FEEL.heavy?2:res==='armor'?0:1;
  if(skillFX){
   // 火花貼著朝向玩家的體表，避免藏進軀幹。跳字仍用原本的 hp。
@@ -1037,19 +1192,22 @@ function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgN
  }
  else{burst(hp,[6,12,20,30][grade],[0xb8c8d8,0xfff0d0,0xffd27a,0xffc14a][grade],[4,6,8,10][grade],[.2,.26,.32,.38][grade]);
  flash(hp,[.45,.75,1.0,1.35][grade],[0xd8e8ff,0xfff6e8,0xffe0a0,0xffd070][grade],[.08,.1,.13,.16][grade]);if(grade>=2)ringFx(hp,grade);}
- dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(dmg),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
- if(m.net?.hit(dmg,grade,res==='armor'?0:res==='brk'?-(A.stag?A.stag/10:.4):A.stag?A.stag/10:big?.4:.18,(A.push||0)*.6,ux,uy,crit))return;
+ if(!(SV2&&m.net?.follow))dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(dmg),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
+ if(m.net?.hit(dmg,grade,res==='armor'?0:res==='brk'?-(A.stag?A.stag/10:.4):A.stag?A.stag/10:big?.4:.18,(A.push||0)*.6,ux,uy,crit,enchVisual(A.fx==='p'?0:A.heavy?2:1),
+  SV2?SV2.attackForce(a.code,a.k):undefined,D.v2?.P,D.v2?.T,Math.max(1,Math.round(power*v2CritK()*boost*war))))return;
+ if(SV2&&v2Poise(m,SV2.attackForce(a.code,a.k),res))return;
  if(res==='kill'){mobDie(m,Math.atan2(dx,dy));return}
  if(res==='brk'){mobStagger(m,A.stag?A.stag/10:.4);dmgNum(hp.clone().add(new THREE.Vector3(0,1,0)),'打斷','stag');return}
  if(res==='armor')return;
  if(c.immune<=0&&!(c.timid&&c.st==='chase'&&!big))mobStagger(m,A.stag?A.stag/10:big?.4:.18)}
 // 回饋和傷害共用命中事件。霸體優先，技能多段及遠程小彈保留短停頓。
-function impact(m,G,x,y,res,crit,skill,ownSound=false){
+function impact(m,G,x,y,res,crit,skill,ownSound=false,bladeHit=0){
  const armor=res==='armor',kill=res==='kill',strong=G!==FEEL.light;
  const profile=armor?G:kill?FEEL.kill:res==='brk'?G:crit?FEEL.crit:skill&&strong?FEEL.skill:G;
  feelHit(m,OLD_FX&&crit&&!armor?FEEL.crush:OLD_FX?G:profile,x,y,armor);
  const l=Math.hypot(m.X-P.X,m.Y-P.Y),r=Math.min(l,Math.max(.25,l-1.18*bodyR(m),tgSurf(m,l)-.03));
  contactFX?.emit(_hp.set(P.X-600+x*r,m.y+(m.cb.h||.6)+.28,550-P.Y-y*r),.52+.68*profile.rc,armor,kill||crit,camera);
+ if(bladeHit)hitEnchantFX(CB,m,_hp,bladeHit===2);
  if(!armor&&!kill)mobVoice(m,'hurt')   /* 12-18 野獸受傷叫聲（製作人 ElevenLabs） */
  if(ownSound)return; // 突進斬整段只播一次專屬命中聲，逐隻保留停頓與接觸特效
  if(armor||!rca('beastHit',kill?1.05:strong||crit?1:.9,kill?.9:crit?1.08:skill?1.04:strong?.95:1))sfx(armor?'armor':strong||crit||kill?'hitH':'hit',armor?.55:1,kill?.8:crit?1.16:skill?1.06:strong?.92:1)   /* 12-17 野獸受擊改用製作人選的 ElevenLabs 斬擊（兩版輪流） */
@@ -1097,7 +1255,7 @@ function hurtHero(raw,m,heavy){if(CB.dead||window.RC_MODAL)return'none';CB.fight
    dmgNum(headPos(2.4),'破防','hurt');sfx('break');burst(bp,14,0xffb080,6,.3);flash(bp,.8,0xffc090,.12)}
   else{dmg*=1-GUARD.cut;if(need>0){CB.st-=need;CB.stDelay=.9}kb=2.5;res='blocked';CB.stats.blocked++;feelHit(m,FEEL.block,Math.sin(fa),Math.cos(fa),false,-1);
    contactFX?.emit(bp,.86,true,false,camera);if(skillFX)skillFX.feedback('block',bp);else{burst(bp,12,0xfff1c8,6,.26);flash(bp,.6,0xffffff,.09);}sfx('block');hPlay('Sword_BlockHit',.03,1,false);CB.blkT=.3}}
- if(wall){dmg*=1-(CB.buff.wallCut||SK.wall.cut);kb=0}dmg=Math.max(1,Math.round(dmg*(D.defMul||1)*(1-GEAR.dr)*growLvHurt(m&&m.cb)));CB.hp=Math.max(0,CB.hp-dmg);if(HOT.brk)HOT.t=0;drinkStop('被打中，回復道具沒有用掉');CB.flash=res==='blocked'?.4:1;CB.engagedT=6;
+ if(wall){dmg*=1-(CB.buff.wallCut||SK.wall.cut);kb=0}dmg=Math.max(1,Math.round(dmg*v2Hurt(m)*(1-GEAR.dr)*growLvHurt(m&&m.cb)));CB.hp=Math.max(0,CB.hp-dmg);if(HOT.brk)HOT.t=0;drinkStop('被打中，回復道具沒有用掉');CB.flash=res==='blocked'?.4:1;CB.engagedT=6;
  const dx=P.X-m.X,dy=P.Y-m.Y,l=Math.hypot(dx,dy)||1;CB.kx+=dx/l*kb;CB.ky+=dy/l*kb;CB.shake=Math.max(CB.shake,(res==='blocked'?.25:.5)*.12);
  if(res!=='blocked'){cancelBlade();CB.hs=Math.max(CB.hs,res==='broken'?.09:.06);camKick(dx/l,dy/l,res==='broken'?.34:.26);CB.cwin=0;CB.atk=null;CB.cast=null;CB.trailOn=false;CB.visYaw=0;CB.hop=0;CB.queued=null;CB.charge=null;CB.dodge=null;CB.iframe=.45;
   if(res==='hit'){CB.hurt={t:0,lock:heavy?.62:.3};hPlay(heavy?'Hit_Heavy':'Hit_Light',.03,1,false)}else hPlay('Hit_Heavy',.03,1,false);
@@ -1166,7 +1324,7 @@ function packPick(){
  let w=-1
  for(const m of MOBS){
   const c=m.cb
-  if(!c||m.hide||c.timid||c.st!=='chase'||!c.agg||c.hp<=0||c.returning||c.introT>0||
+  if(!c||m.hide||shy(c)||c.st!=='chase'||!c.agg||c.hp<=0||c.returning||c.introT>0||
    m.net&&(m.net.follow||!m.net.focus||m.net.focus.remote))continue
   const wait=c.waitT||0
   if(wait<=w||c.cd>0||c.searchT>.5||c.jam>.25||c.guard)continue
@@ -1191,6 +1349,7 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,st:'roam',
   m.cb.cd=0;m.cb.anim=m.cb.idle
   m.cover=!!WOLFMOD
  }
+ if(C.herd){m.cb.anim=m.cb.idle;m.cb.flee=false;m.cb.hpSeen=C.hp;m.cover=!!WOLFMOD}
  const mats=new Set();m.g.traverse(o=>{if(o.isMesh){o.material=Array.isArray(o.material)?o.material.map(x=>x.clone()):o.material.clone();(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>mats.add(x))}});
  m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());
  if(!OLD_FX){
@@ -1206,7 +1365,7 @@ function mobAnim(m,name,fd=.12,once=false,ts=1,off=0){
  if(bite&&bite.follow&&(m.cb.st==='strike'||m.cb.st==='recover')&&m.la?.n===name&&m.la.gen===bite.gen&&m.la.attack===bite.attack)return
  const la={n:name,once,ts,off}
  if(bite){la.gen=bite.gen;la.attack=bite.attack}
- const a=m.acts[name];if(!a){m.cb.anim=name;m.la=la;return}   /* 12-15 舊播放器沒有這段（夜鉤猞只有 Meshy 片段）：仍記下 m.la，近景播放器照名字播 */for(const k in m.acts)if(m.acts[k]!==a&&(m.acts[k].isRunning()||m.cb.timid&&m.acts[k].paused&&m.acts[k].enabled))m.acts[k].fadeOut(fd);a.reset();a.time=off;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.timeScale=ts;a.fadeIn(fd).play();m.cb.anim=name;m.la=la}   /* 12-14 m.la：給灰狼新播放器知道現在該播哪個單次動作 */
+ const a=m.acts[name];if(!a){m.cb.anim=name;m.la=la;return}   /* 12-15 舊播放器沒有這段（夜鉤猞只有 Meshy 片段）：仍記下 m.la，近景播放器照名字播 */for(const k in m.acts)if(m.acts[k]!==a&&(m.acts[k].isRunning()||gait3(m.cb)&&m.acts[k].paused&&m.acts[k].enabled))m.acts[k].fadeOut(fd);a.reset();a.time=off;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.timeScale=ts;a.fadeIn(fd).play();m.cb.anim=name;m.la=la}   /* 12-14 m.la：給灰狼新播放器知道現在該播哪個單次動作 */
 function hideTel(m){for(const k in m.cb.tel)m.cb.tel[k].visible=false}
 // 異地玩家各自有一輪出手機會，遠處的野獸不占用本機劇情戰的攻擊名額。
 function takePack(m,a){motion?.pack.start(m);if(m.cb)m.cb.waitT=0;
@@ -1227,14 +1386,14 @@ function alertDeer(m){
  for(const o of MOBS)if(o!==m&&o.sp===m.sp&&o.hx===m.hx&&o.hy===m.hy&&o.cb?.st==='roam'&&!o.net?.follow)
   o.cb.startled=true
 }
-function mobStagger(m,dur){const c=m.cb;if(c.st==='dead')return;if(c.timid&&c.st==='roam')alertDeer(m);c.lift=0;c.lp=0;m.v1=0;c.st='stag';c.t=0;c.stagD=dur;c.immune=dur+.9;hideTel(m);freePack(m);mobAnim(m,dur>=.35?c.hitH:c.hitL,.05,true,dur>=.35?Math.max(.8,1.8/(dur+.4)):1.4,dur>=.35?(c.hitHoff||0):0)}
+function mobStagger(m,dur){const c=m.cb;if(c.st==='dead')return;if(gait3(c)&&c.st==='roam')alertDeer(m);c.lift=0;c.lp=0;m.v1=0;c.st='stag';c.t=0;c.stagD=dur;c.immune=dur+.9;hideTel(m);freePack(m);mobAnim(m,dur>=.35?c.hitH:c.hitL,.05,true,dur>=.35?Math.max(.8,1.8/(dur+.4)):1.4,dur>=.35?(c.hitHoff||0):0)}
 // 最後一隻倒下即清交戰計時，只留曲目切換本身的緩衝。遠端戰鬥不清本機計時。
 function lastFoe(m){
- if(m.cb.timid||m.net&&CB.target!==m&&!chasingTarget(m))return false
+ if(shy(m.cb)||m.net&&CB.target!==m&&!chasingTarget(m))return false
  for(const o of MOBS)if(o!==m&&chasingHero(o,30))return false
  return true
 }
-function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
+function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;c.pz=null;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
 const FTONE=[[.95,.9,.85],[.35,.45,.6],[1,.75,.35]];   // 12-14 Codex #12：色調常數不每格新建
 function mobFlash(m,dt){const c=m.cb;c.flash=Math.max(0,c.flash-dt*7);const k=c.flash,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0];
  for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k*.7,o.g+tone[1]*k*.7,o.b+tone[2]*k*.7)}}
@@ -1358,7 +1517,8 @@ const UNR=[.5,1,1.5,2,3,4,6,8,11,15];
 //   改成：有加速度／減速度（m.v1 想要的速度）、跑越快轉越慢、背對目標先減速轉身、到點前提早煞車；身體永遠朝前進方向。
 //   動作選擇與播放速度看「這格實際走了多少」（m.va，Codex #8），被擋住就停步，不會原地踏步。
 const LOCO={acc:11,dec:15,tsMax:2.0,tsMin:.45};
-const STRIDE={D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[8.62,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
+/* 12-21 岩羊三段（I_）由 dev/animation/ibex_bake.mjs 量：著地的蹄往後掃的速度（身長 1.5 m）；換片段後照烤製輸出改這三個數 */
+const STRIDE={I_fawn_walk02:[.88,1.5],I_horse_Canter:[2.12,1.5],I_horse_Sprint:[6.41,1.5],D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[8.62,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
 const MOVEDIR=[0,.45,-.45,.9,-.9,1.4,-1.4,2.1,-2.1];   // Codex #12：常數，不每格新建。12-14 加到 ±2.1 rad：正面被樹或牆擋住時能沿著邊緣滑過去（全生物測試：野豬卡在樹後）
 function mobMoveTo(m,dt,tx,ty,spd,turn=7){const dx=tx-m.X,dy=ty-m.Y,d=Math.hypot(dx,dy);const v=m.v1||0,dh=ang(Math.atan2(dx,dy)-m.head);
  const tr=turn*(1-.5*Math.min(1,v/7));mobTurn(m,CL(dh,-dt*tr,dt*tr));
@@ -1374,12 +1534,13 @@ function mobVel(m,dt){if(m.px===undefined){m.px=m.X;m.py=m.Y}const v=Math.hypot(
 function locoAnim(m){
  const c=m.cb,v=m.va||0,run=c.anim===c.run
  let n
- if(c.timid){
-  if(v<.15)n=c.guard&&m.acts.D_cattle_alert?'D_cattle_alert':c.idle
+ const al=c.alert||'D_cattle_alert'
+ if(gait3(c)){
+  if(v<.15)n=c.guard&&m.acts[al]?al:c.idle
   else n=v<1.45?c.walk:v<(run?3.5:4)?c.trot:c.run
  }else n=v<.35?c.idle:(run?v>2.9:v>3.5)?c.run:c.trot
  if(n!==c.anim)mobAnim(m,n,n===c.idle?.3:.22,false,1,n===c.idle?0:Math.random()*.3);
- const a=m.acts[n];if(!a||n===c.idle||n==='D_cattle_alert')return;const sv=STRIDE[n]&&STRIDE[n][0]*(m.spec.len||STRIDE[n][1])/STRIDE[n][1];a.timeScale=sv?CL(v/sv,c.timid?.12:LOCO.tsMin,LOCO.tsMax):(n===c.run?(c.runTs||1):1)*CL(v/(n===c.run?c.speed:2.4),.5,1.3)}
+ const a=m.acts[n];if(!a||n===c.idle||n===al)return;const sv=STRIDE[n]&&STRIDE[n][0]*(m.spec.len||STRIDE[n][1])/STRIDE[n][1];a.timeScale=sv?CL(v/sv,gait3(c)?.12:LOCO.tsMin,LOCO.tsMax):(n===c.run?(c.runTs||1):1)*CL(v/(n===c.run?c.speed:2.4),.5,1.3)}
 // 12-14 腳貼地（Codex #6 #11）：奔跑片段的身體整段偏高（四腳都離地 0.1～0.4 m）。不再每格找最低腳掌（會把騰空也壓掉、而且每格重算骨架很耗），
 //   改成初始化時每段移動片段取樣一次，記下「整段裡最低腳掌離地多少」當固定修正量，播放時依各片段權重加總往下放：騰空與起伏保留。
 const SNAP={},_pv=new THREE.Vector3(),_pm=new THREE.Vector3();
@@ -1391,7 +1552,7 @@ function snapPrep(m){const c=m.cb,key=m.sp;if(SNAP[key])return SNAP[key];const o
   for(let k=0;k<12;k++){mx.setTime(D*k/12);m.g.updateMatrixWorld(true);for(const f of feet)mn=Math.min(mn,f.getWorldPosition(_pv).y-y0)}a.stop();out[n]=mn}
  const base=out[c.idle]!==undefined?out[c.idle]:0;for(const n in out)out[n]=Math.max(0,Math.min(.6,out[n]-base));   /* 以待機片段為基準：腳趾骨頭本來就比腳底高一點（灰狼約 7 cm），只修正「比待機時更高」的部分，不然整隻會被多拉下去 */
  mx.stopAllAction();mx.uncacheRoot(root);for(const k in m.acts)if(m.acts[k].isRunning())m.acts[k]._mixer.update(0);SNAP[key]=out;return out}
-function mobSnap(m){const c=m.cb;if(!c||c.timid||c.lift>0||c.st==='dead')return 0;const S=c.snap||(c.snap=snapPrep(m));let s=0;for(const n in S){const a=m.acts[n];if(a&&a.isRunning())s+=S[n]*a.getEffectiveWeight()}return s}
+function mobSnap(m){const c=m.cb;if(!c||gait3(c)||c.lift>0||c.st==='dead')return 0;const S=c.snap||(c.snap=snapPrep(m));let s=0;for(const n in S){const a=m.acts[n];if(a&&a.isRunning())s+=S[n]*a.getEffectiveWeight()}return s}
 // 身體貼地：前後腳的地面高度差 → 身體前後傾；轉彎時往內側壓；撲擊時拋物線（c.lift）、起跳抬頭落地低頭（c.lp）
 function mobPose(m,dt){const h=m.head,fx=Math.sin(h),fy=Math.cos(h),L=m.cb?Math.max(.5,mobHalf(m)+.2):Math.max(.4,m.r*1.2);
  const pit=Math.atan2(gridH(m.X+fx*L,m.Y+fy*L)-gridH(m.X-fx*L,m.Y-fy*L),2*L);const yr=ang(h-(m.ph===undefined?h:m.ph))/Math.max(dt,1e-3);m.ph=h;
@@ -1406,7 +1567,7 @@ function chaseClear(m,x,y,tx,ty,swipe=false,contact=false){
  }
  return true
 }
-function shortMove(M){return M&&(M.wolf_snap||M.boar_spin||M.tiger_swipe||M.deer_kick)}
+function shortMove(M){return M&&(M.wolf_snap||M.boar_spin||M.tiger_swipe||M.deer_kick||M.ibex_butt)}   /* 12-21 岩羊：近身招＝連頂、遠招＝下坡衝撞（navFlank 用；漏掉會在繞路搜尋時讀不到 max 而整格出錯） */
 function contactClear(m,x,y,tx,ty,d){
  if(chaseClear(m,x,y,tx,ty,true))return true
  if(!(m.rig||m.cover)||d<=PR)return false
@@ -1583,7 +1744,7 @@ function* navFlank(m,r){
     escape=i;break
    }
   }
-  if(r.bank&&i!==start&&d>reach&&d<=(M.wolf_bite||M.boar_charge||M.tiger_lunge||M.deer_charge).max&&
+  if(r.bank&&i!==start&&d>reach&&d<=(M.wolf_bite||M.boar_charge||M.tiger_lunge||M.deer_charge||M.ibex_ram).max&&
      chaseClear(m,x,y,tx,ty)&&navTurnClear(m,x,y,h,face,navFloor[i],tx,ty,false)){
    escape=i;break
   }
@@ -1967,12 +2128,13 @@ function chooseMove(m,d,A=P,probe=false){
 }
 function placeTel(m,k){const c=m.cb,M=c.moves[k],T=c.tel[k];T.visible=true;if(T.userData.warn){fitWarning(m,T,M);return}if(M.shape==='leap'){T.position.copy(E(c.lx,c.ly,gridH(c.lx,c.ly)))}else{T.position.copy(E(m.X,m.Y,gridH(m.X,m.Y)));T.rotation.y=Math.PI-m.head-(M.dir||0)}}
 // 共用 chase 網路狀態，但膽小的鹿只在被逼近時反擊。逃跑中被圍住先找斜向出口。
+// 12-21 受驚的岩羊（c.flee）也走這條逃跑路線，只是不後蹬、不角頂（岩羊的反擊只給被打的那隻，見 cbMob）。
 const FLEE_ANGLES=[0,.5,-.5,1,-1,1.6,-1.6,2.3,-2.3]
 function deerFlee(m,A,d,face,dt){
  const c=m.cb
- const kick=c.cd<=0&&d<2.9&&Math.abs(ang(face-m.head))>2&&contactClear(m,m.X,m.Y,A.X,A.Y,d)
+ const kick=c.timid&&c.cd<=0&&d<2.9&&Math.abs(ang(face-m.head))>2&&contactClear(m,m.X,m.Y,A.X,A.Y,d)
  // 玩家在草叢裡時角頂沒有合法通道，照常轉身撤離、近距離後蹬，不能一直追著找角頂起點。
- const charge=!kick&&c.cd<=0&&!c.rammed&&d<8&&c.hp<c.max*.55&&!WOLFMOD.R.brushBlocked(CVG,CVS,A.X,A.Y,0,0,0,PR)
+ const charge=c.timid&&!kick&&c.cd<=0&&!c.rammed&&d<8&&c.hp<c.max*.55&&!WOLFMOD.R.brushBlocked(CVG,CVS,A.X,A.Y,0,0,0,PR)
  if(kick||charge){
   if(c.route?.orbit)c.route=null
   if(charge){
@@ -2025,6 +2187,10 @@ function deerFlee(m,A,d,face,dt){
 function cbMob(m,dt){const c=m.cb;if(!c)return false;if(window.RC_MODAL&&c.agg&&(!m.net||m.net.solo()))return true;   /* 對話期間交戰中的野獸停手 */
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
  const dx=A.X-m.X,dy=A.Y-m.Y,d=Math.hypot(dx,dy);mobFlash(m,dt);
+ // 與野獸共用暫停條件、戰鬥時鐘及交戰者。多人沒有有效目標時按最遠距離回穩。
+ if(c.pz&&SV2&&!m.net?.follow)SV2.poiseTick(c.pz,dt,m.net&&absent?Infinity:d);
+ // 12-21 岩羊群：生命變少＝被打（本機、技能、隊友打的都算）→ 這隻不逃了、回頭用頂角／衝撞反擊；還在吃草的同群受驚逃開
+ if(c.herd){if(c.hp<c.hpSeen&&!m.net?.follow){c.flee=false;if(c.st==='roam')alertDeer(m)}c.hpSeen=c.hp}
  for(const k in c.mcd)c.mcd[k]-=dt;c.immune=Math.max(0,c.immune-dt);
  // 被打往後縮（彈簧）
  if(c.rcP>0){
@@ -2044,12 +2210,12 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;if(window.RC_MODAL&&c.agg&&
  if(c.vx||c.vy){const want=Math.hypot(c.vx,c.vy)*dt;if(mobSweep(m,m.X+c.vx*dt,m.Y+c.vy*dt)<want*.99)c.vx=c.vy=0;const f=Math.exp(-dt*8);c.vx*=f;c.vy*=f;if(Math.hypot(c.vx,c.vy)<.05)c.vx=c.vy=0}
  if(c.st==='dead'){
   // 依三種死亡片段 root.position 首次倒地的時間，跨過該格只揚塵一次。
-  const fall=m.sp==='wolf'?1.37:c.timid?1.43:1.19;
+  const fall=c.fall||(m.sp==='wolf'?1.37:c.timid?1.43:1.19);
   if(skillFX&&c.t<fall&&c.t+dt>=fall)skillFX.feedback('fall',_hp.set(m.X-600,m.y,550-m.Y));
   // 12-17 製作人：「生成速度加快一點」→ 重生 30 秒改 18 秒（仍要玩家離出生點 25 m 以上，不會在眼前冒出來）
-  c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}c.st='roam';c.hp=c.max;c.agg=false;
+  c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}if(c.herd)c.flee=false;c.st='roam';c.hp=c.max;c.agg=false;c.pz=null;
    // 保留舊群的重生方式，僅新增編號要尋找可站立點。
-   if(m.extraId!=null||c.timid)[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
+   if(m.extraId!=null||gait3(c))[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
    m.st='idle';m.t=1;m.uT=undefined;mobAnim(m,c.idle,.3)}return true}
  // 12-14 改成只有野獸退開，主角不會被推著走（製作人回報：狼一碰到，主角就被推來推去）；主角只會被「攻擊」擊退
@@ -2061,28 +2227,31 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;if(window.RC_MODAL&&c.agg&&
  if(c.st==='roam'){
   c.waitT=0
   // 同群可能分散在出生圈兩端。超出脫戰線時不能留下 agg，否則會一直跳過遊走。
-  const startled=c.timid&&c.startled
-  if(c.timid)c.startled=false
+  const startled=gait3(c)&&c.startled
+  if(gait3(c))c.startled=false
   // 挑釁、命中與接手主控可能只寫入仇恨。下一幀目標已離開時，全物種都要恢復遊走。
   if(absent||d>=45)c.agg=false
   if((c.agg||((startled||((focus?focus.mode:CB.mode)||c.hostile||c.timid)&&d<c.aggro)&&!absent&&(focus||!window.RC_SAFE)))&&d<45){
+   // 岩羊群：被打的（agg）留下來打，只是受驚的（startled）逃開
+   if(c.herd)c.flee=!c.agg
    c.agg=true;c.st='chase';c.t=0;c.returning=false;c.route=null;c.lockT=0
-   if(!c.timid)mobCry(m)
+   if(c.herd){if(c.flee)mobVoice(m,'flee')}   /* 被打的那隻已在 cbMob 開頭驚動同群 */
+   else if(!c.timid)mobCry(m)
    else{mobVoice(m,'flee');if(!startled)alertDeer(m)}
   }
   // 被引出整個巡邏圈後，沿可走路線回到圈內。途中照常感知，使用原遊走速度。
   if(c.returning){
    if(Math.hypot(m.X-m.hx,m.Y-m.hy)>.8*(5+m.rad)){
-    navFollow(m,m.hx,m.hy,dt,true);navMove(m,dt,c.timid?2.6:m.v);locoAnim(m);return true
+    navFollow(m,m.hx,m.hy,dt,true);navMove(m,dt,gait3(c)?2.6:m.v);locoAnim(m);return true
    }
    // 逃跑時可能踏進淺水。回到遊走時即使主控已超過一百公尺，也要重新檢查落腳面。
    m.uT=undefined;c.returning=false;c.route=null;m.v1=0;mobAnim(m,c.idle,.3)
   }
   return c.agg}
- if(absent||d>45||c.timid&&c.st==='chase'&&(c.t>9||d>26&&c.t>1)){c.returning=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';hideTel(m);freePack(m);m.st='idle';m.t=1;mobAnim(m,c.idle,.3);return true}
+ if(absent||d>45||shy(c)&&c.st==='chase'&&(c.t>9||d>26&&c.t>1)){c.flee=false;c.returning=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';hideTel(m);freePack(m);m.st='idle';m.t=1;mobAnim(m,c.idle,.3);return true}
  c.t+=dt;c.cd-=dt;const face=Math.atan2(dx,dy),enr=!c.timid&&c.hp<c.max*.35;
- if(c.st==='stag'){m.v1=0;if(c.t>=c.stagD){c.st='chase';c.t=0;c.cd=Math.max(c.cd,.25)}return true}
- if(c.st==='chase'&&c.timid){
+ if(c.st==='stag'){m.v1=0;if(c.t+1e-9>=c.stagD){c.st='chase';c.t=0;c.cd=Math.max(c.cd,.25)}return true}
+ if(c.st==='chase'&&shy(c)){
   if(c.t===dt)c.escapeT=0
   return deerFlee(m,A,d,face,dt)
  }
@@ -2192,7 +2361,11 @@ function sharedAdopt(m){
   if(!c.timid&&!(m.sp==='wolf'&&c.st==='recover'))takePack(m,m.net.target(m));c.hitDone=m.net.tested===m.net.attack;c.lstop=0
  }
 }
-window.__mobWorld={MOBS,toast,get P(){return P},CB,get SK(){return SK},get skillFX(){return skillFX},
+window.__mobWorld={MOBS,toast,
+ // 以建立野獸時的實際數值表分版，不依賴玩家模組的非同步載入順序或網址參數。
+ get statsV2(){return MOBCB.boar.armor!=null},senbaHit:v2SenbaFx,senbaBurst:v2SenbaBurst,
+ strikeNumber(m,d,grade,crit){const hp=hitPoint(m,m.X-P.X,m.Y-P.Y);hp.y+=.5;dmgNum(hp,String(d),crit?'big':grade>=2?'hv':grade===0?'arm':'')},
+ get P(){return P},CB,get SK(){return SK},get skillFX(){return skillFX},
  ang,CL,gridH,E,bodyR,hitPoint,burst,dmgNum,_hp,capMeasure,placeTel,sharedStrike,locoAnim,hideTel,
  freePack,mobDie,mobAnim,sfx,ringFx,pillar,crack,spear,cresc,adopt:sharedAdopt,stagger:mobStagger,reward:growKill,share:m=>growShare(m),
  taunt(x,y){for(const m of MOBS)if(m.net&&m.cb.st!=='dead'&&Math.hypot(m.X-x,m.Y-y)<SK.wall.r)m.cb.agg=true}}
@@ -2214,7 +2387,8 @@ function bReach(m){return bodyCap(m)?Math.max(m.cb.capF,m.cb.capB)+m.cb.capW:m.r
 // T76：離主控 100 m 外骨架不更新，跟隨端接管才量到跑動姿勢，灰狼前段可從 .63 變 1.11 m。
 // 僅共享野獸彼此預留實測跑動身形（中線前段、後段、半徑）。對主角、命中和地形仍用原尺寸。
 // 野鹿取 Sprint 與角頂逐格量測上限，前段 .597、後段 .601 公尺。
-const packSize={deer:{f:.60,b:.61},wolf:{f:1.12,b:.55},boar:{f:.70,b:.72}},packW=.6;
+// 12-21 岩羊身長 1.5 m：照野鹿（1.7 m）等比縮，前段多留 7 公分給衝撞低頭（暫代，未逐格量測）。
+const packSize={deer:{f:.60,b:.61},wolf:{f:1.12,b:.55},boar:{f:.70,b:.72},ibex:{f:.6,b:.55}},packW=.6;
 function pairReach(m){
  if(!m.net)return bReach(m);
  const u=packSize[m.sp],c=m.cb;
@@ -2335,11 +2509,16 @@ function mobSep(){
   if(a.net){a.g.position.x=a.X-600;a.g.position.z=550-a.Y}
   if(b.net){b.g.position.x=b.X-600;b.g.position.z=550-b.Y}
  }}
-function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();stepLockFx(dt);stepProj(gdt);stepBuffs(gdt);stepVig(dt);stepPunch(dt);stepSparks(dt);stepFlash(dt);stepNums(dt);stepRings(dt);stepFx2(gdt);stepSpears(dt);stepHud();stepSkBar();cbHeroFx(dt);
+function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();stepLockFx(dt);stepProj(gdt);if(SV2)v2SenbaStep(gdt);stepBuffs(gdt);stepVig(dt);stepPunch(dt);stepSparks(dt);stepFlash(dt);stepNums(dt);stepRings(dt);stepFx2(gdt);stepSpears(dt);stepHud(dt);stepSkBar();cbHeroFx(dt);
  window.__mobSync?.shots(gdt);stepSkillFX(gdt);
  const A=CB.atk?CB.atk.A:null,t=CB.atk?CB.atk.t:0;trailPush((!!A&&!CB.atk.fx&&A.fx!=='p'&&t>=(A.fx==='s'?.04:A.hit-.07)&&t<=A.hit+(A.fx==='s'?.14:.1))||(!CB.cast?.fx&&!!CB.trailOn),CB.cast?CB.cast.S.col:A&&(A.heavy||CB.counter>0?0xffd27a:0xdff6ff),gdt);
- contactFX?.step(dt,camera);
+ enchantDemo?.step(!CCMODE);
  for(const m of MOBS)if(m.cb?.rcP&&!m.hide)recoilPose(m,m.cb)}
+// 遠端骨架在 __mpTick 更新之後才可取樣，兩種玩家共用一個預算和接觸池。
+function stepEnchantFX(dt,gdt){
+ contactFX?.stepEnchant(gdt,camera,CB,P.y,QN==='low',CCMODE);
+ contactFX?.step(dt,camera);
+}
 const vig=document.createElement('div');vig.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0';document.body.appendChild(vig);const VG={k:0,col:'200,30,20'};
 function vignette(k,col){if(k>=VG.k||col!==VG.col){VG.k=k;VG.col=col;vig.style.background=`radial-gradient(ellipse at center,transparent 55%,rgba(${col},.55) 100%)`}}
 function stepVig(dt){VG.k=Math.max(0,VG.k-dt*2.2);const low=!CB.dead&&CB.hp<D.maxHp*.3&&inCombat()?.25+.15*Math.sin(performance.now()/220):0;
@@ -2379,7 +2558,7 @@ function spawnPlace(m,a0){let fx=NaN,fy=NaN,lx=0,ly=0;for(let k=0;k<48;k++){cons
   const ok=spawnOk(m,x,y);if(ok===2){m.X=x;m.Y=y;m.y=mobSupport(x,y,m,gridH(x,y)+.4);return}if(ok===1&&fx!==fx){fx=x;fy=y}}
  if(fx===fx){m.X=fx;m.Y=fy}else{m.X=lx;m.Y=ly}m.y=mobSupport(m.X,m.Y,m,gridH(m.X,m.Y)+.4)}   /* 都不行時 mobUnstick 每秒會再挪到空地 */
 function cbSpawnWolves(n=3,sp='wolf'){const W=MOBS.filter(m=>m.sp===sp);if(!W.length){toast('灰狼模型還在載入');return}for(let i=0;i<n&&i<W.length;i++){const m=W[i];mobInit(m);if(m.ohx===undefined){m.ohx=m.hx;m.ohy=m.hy}spawnPlace(m,i/n*6.28+1+(SPOFF[sp]||0));m.hx=m.X;m.hy=m.Y;
-  const c=m.cb;c.hp=c.max;c.st='roam';c.agg=true;c.immune=0;m.g.visible=true}toast('戰鬥測試：叫出 '+Math.min(n,W.length)+' 隻'+(sp==='boar'?'野豬':'灰狼')+'（'+combatKeyTip()+'）');CB.engagedT=6}
+  const c=m.cb;c.hp=c.max;c.st='roam';c.agg=true;c.immune=0;c.pz=null;m.g.visible=true}toast('戰鬥測試：叫出 '+Math.min(n,W.length)+' 隻'+(sp==='boar'?'野豬':'灰狼')+'（'+combatKeyTip()+'）');CB.engagedT=6}
 // ---------- 技能（照遊戲 SKILLS 的近戰六招：範圍、時間、傷害、魔力、冷卻都用遊戲的數字） ----------
 // 技能三段（1 樸素／2 加技能顏色的能量／3 再加衝擊環、餘燼、畫面閃光），用相同天賦球升段，畫面和數值一起升（見 tiered）
 const SK={
@@ -2397,7 +2576,9 @@ Object.assign(SK,{
  judge:{name:'審判之劍',glyph:'審',col:0xf2d36b,mp:18,cd:10,cast:1.0,at:.45,dmg:60,leap:6,r:3.5,clip:'MH_JUDGE',fb:'Jump_Full_Short',req:{str:22,end:14},rare:1},
  reap:{name:'收割揮擊',glyph:'割',col:0xbfe0ea,mp:14,cd:7,cast:.9,at:.35,dmg:38,range:4,arc:2.356,clip:'MH_REAP',fb:'1H_Melee_Attack_Slice_Horizontal',req:{str:16,agi:10}}});
 // 技能圖示合成一張（ui/skills.png，15 格；網頁成品檔案數有上限）
-const SK_ICONS=['cleave','dash','quake','flurry','pierce','kick','wall','blade','fire','heal','warcry','blink','missile','judge','reap'],SKICON=k=>(SK_ICONS.indexOf(k)/(SK_ICONS.length-1)*100).toFixed(3);
+// 12-21 製作人核准的 12 張新圖示接在後面（第 16～27 格）。弓四招、冰槍、雷擊、烈焰斬、雷光突刺、守護之光還不是遊戲裡的技能（SK 沒有），先佔格不顯示；代號等技能做好時沿用
+const SK_ICONS=['cleave','dash','quake','flurry','pierce','kick','wall','blade','fire','heal','warcry','blink','missile','judge','reap',
+ 'bowQuick','bowCharge','bowPierce','bowRain','iceSpear','thunder','enFire','enIce','flameSlash','thunderThrust','guardLight','thousand_cranes'],SKICON=k=>(SK_ICONS.indexOf(k)/(SK_ICONS.length-1)*100).toFixed(3);
 // 沒有圖示的技能先用「字＋技能顏色」頂著；圖示進 ui/skills.png 後加進 SK_ICONS 就自動換（審判之劍、收割揮擊已於 12-15 補上）
 const skIc=k=>SK_ICONS.indexOf(k)>=0?`<s class="ic" style="background-position:${SKICON(k)}% 0"></s>`:`<s class="ic" style="background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.55),transparent 55%),#${SK[k].col.toString(16).padStart(6,'0')};display:flex;align-items:center;justify-content:center;font:900 22px serif;color:#3a2a10;text-decoration:none;text-shadow:0 1px 0 rgba(255,255,255,.5)">${SK[k].glyph||''}</s>`;const GCD=1;
 // 記下起手時的冷卻總長。升級或配點只影響下一次施放。
@@ -2405,7 +2586,7 @@ const castCooldown=Object.create(null);
 CB.skCd={};CB.gcd=0;CB.cast=null;
 // 12-13 製作人決定：學會後再用「相同的天賦球」升段（第 2、3 段），畫面和數值一起升（基礎技能等級到就會，第 1 顆同名球升到第 2 段）
 //   數值提案（可再調）：傷害／治療 ×1.15、×1.30；鐵壁減傷 70→75→80%、時間 4→4.5→5 秒；戰吼 ×1.25→1.30→1.35、8→9→10 秒；影步必暴擊 3→3.5→4 秒；第 3 段冷卻 ×0.9。範圍、時間點不變
-CB.skTier={};const tierOf=id=>CB.skTier[id]||1;
+CB.skTier={};const tierOf=id=>SK[id]?.noTier?1:CB.skTier[id]||1;   /* noTier：〈千羽迴信〉不能升階 */
 function tiered(S,T){if(T<=1)return S;const k=T===2?.15:.30,o=Object.assign({},S);if(o.dmg)o.dmg=o.dmg*(1+k);if(o.heal)o.heal=Math.round(o.heal*(1+k));
  if(S===SK.wall){o.cut=S.cut+.05*(T-1);o.dur=S.dur+.5*(T-1)}if(S===SK.warcry){o.mul=S.mul+.05*(T-1);o.dur=S.dur+(T-1)}if(S===SK.blink)o.dur=S.dur+.5*(T-1);if(T>=3)o.cd=S.cd*.9;return o}
 // 共用特效：碎石（一個 InstancedMesh）、塵土（貼圖看板）、地面裂痕（貼地條帶）、新月刀光
@@ -2453,11 +2634,42 @@ function inLane(m,x,y,dir,len,w){const dx=m.X-x,dy=m.Y-y,fx=Math.sin(dir),fy=Mat
 // 放技能
 // T35：出招時決定版本，模組尚未載入或載入失敗時整招沿用舊版。
 let contactFX=null,skillFX=null,fxCast=null,fxSeed=0;
+// 0.17 特效入口。數值端只在附魔狀態改變時呼叫。缺魔與手動解除同樣傳 null。
+let enchantDemo=null;
+const enchantPending=new Map();
+function enchantOwner(avatar){return avatar===CB||avatar===hero?null:avatar}
+function setEnchantFX(avatar,element){
+ if(arguments.length===1){element=avatar;avatar=CB}
+ if(avatar!==null&&typeof avatar!=='object')return;
+ if(element!==null&&element!=='fire'&&element!=='ice')return;
+ const id=enchantOwner(avatar);
+ if(contactFX)return contactFX.setEnchant(id,element);
+ if(!OLD_FX){if(element)enchantPending.set(id,element);else enchantPending.delete(id)}
+}
+// claude-enchant 由 presence 變化派送。只消費已解析的角色，不再送網路訊息。
+window.addEventListener('rc:enchant-remote',e=>{
+ const r=e.detail?.remote;
+ if(r?.g&&r!==CB&&r!==hero)setEnchantFX(r,e.detail.element);
+});
+function removeEnchantFX(avatar){
+ const id=enchantOwner(avatar);
+ enchantPending.delete(id);
+ contactFX?.removeEnchant(id);
+}
+// 僅供已確認的命中事件，絕不從遠端揮刀推算命中或傷害。
+function hitEnchantFX(avatar,m,point,heavy=false){
+ contactFX?.enchantHit(enchantOwner(avatar),m,point,heavy);
+}
 if(!OLD_FX){
- Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>r.json())])
+ Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
  .then(([mod,defs])=>{
   for(const id of ['cleave','quake','judge','reap'])if(!defs[id])throw Error('缺少特效 '+id);
   contactFX=mod.createContact?.(THREE,scene,QN==='low');
+  for(const [id,value] of enchantPending)contactFX?.setEnchant(id,value);
+  enchantPending.clear();
+  if(location.hostname==='preview.realmclimb.pages.dev'&&new URLSearchParams(location.search).get('enchant')==='demo'){
+   import('./dev/render/enchant_demo.mjs').then(m=>{enchantDemo=m.preview(setEnchantFX)}).catch(e=>console.warn('附魔試映載入失敗',e));
+  }
   skillFX=mod.createFX(THREE,scene,mod.combatPresets(defs,SK),{low:QN==='low',height:(x,z)=>gridH(x+600,550-z)});
  }).catch(e=>console.warn('技能特效改用舊版',e));
 }
@@ -2488,7 +2700,7 @@ function stepSkillFX(gdt){
  if(!skillFX.active)fxCast=null;
 }
 /* 12-16 製作人：「技能框不要預設所有技能都掛好」→ 技能照等級學會（MMORPG 慣例），未學會的格子顯示鎖與解鎖等級，升級時提示學會新技能 */
-const SK_UNLOCK={cleave:1,dash:2,quake:3,flurry:4,pierce:5,kick:6,judge:7,reap:8,wall:3,heal:4,blade:5,fire:6,warcry:7,blink:8,missile:9};
+const SK_UNLOCK={cleave:1,dash:2,quake:3,flurry:4,pierce:5,kick:6,judge:7,reap:8,wall:3,heal:4,blade:5,fire:6,warcry:7,blink:8,missile:9,thousand_cranes:1};   /* thousand_cranes〈千羽迴信〉：不限等級，只認專屬天賦球（v2Learn） */
 const skLocked=id=>!GROW.sk.includes(id);const skLvOk=id=>(GROW.lv||1)>=(SK_UNLOCK[id]||1);
 // 突進斬目標：鎖定中的怪優先；否則面前 66° 內最近的一隻
 function dashTarget(maxD){if(lockOk(CB.lock))return Math.hypot(CB.lock.X-P.X,CB.lock.Y-P.Y)-bodyR(CB.lock)<=maxD?CB.lock:null;let best=null,bs=1e9;for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy)-bodyR(m);if(d>maxD)continue;if(Math.abs(ang(Math.atan2(dx,dy)-P.head))>1.15)continue;if(d<bs){bs=d;best=m}}return best}
@@ -2569,6 +2781,7 @@ function stepCast(dt){const c=CB.cast,S=c.S,id=c.id;c.t+=dt;const t=c.t,T=c.T;co
    if(!c.fx){const rc=T>=2?col:0xf2f8ff;for(let k=0;k<3;k++)later(k*.035,()=>cresc(P.X,P.Y,P.y+.95-k*.12,P.head+(k-1)*.9,.15,4.2-k*.4,rc,.26));
    if(T>=3)ringFx(E(P.X,P.Y,P.y+.95),3,col);for(let k=0;k<8;k++){const a=P.head+(k/7-.5)*S.arc*2,X=P.X+Math.sin(a)*2.6,Y=P.Y+Math.cos(a)*2.6;dust(E(X,Y,gridH(X,Y)+.15),1,.35,1.4,.6,0xd8d0c0,1)}}
    if(any)CB.hs=Math.max(CB.hs,.08);CB.shake=Math.max(CB.shake,.35*.12);sfx('swingH',1.1)}}
+ else if(S.senba&&SV2)v2SenbaCast(c,pose);
  if(t>=S.cast){CB.cast=null;CB.trailOn=false;CB.hop=0;afterAction()}
  return{lock:true,anim:true}}
 // 12-15 審判之劍落地光柱（暫用；正式版由 T29 特效工作台做）：開口圓柱、加法混合，0.45 秒內往上拉長後淡出
@@ -2584,16 +2797,19 @@ function stepPillars(dt){for(let i=PILLARS.length-1;i>=0;i--){const q=PILLARS[i]
 function stepSpears(dt){stepPillars(dt);for(let i=SPEARS.length-1;i>=0;i--){const s=SPEARS[i];s.t+=dt;const u=s.t/s.L;if(u>=1){scene.remove(s.m);s.m.material.dispose();SPEARS.splice(i,1);continue}
  s.m.scale.set(1+u*.6,1+u*.6,s.len*Math.min(1,u*4));s.m.material.opacity=(1-u)*.75;s.m.rotation.z+=dt*(s.T>=2?18:0)}}
 // 技能命中（遊戲 hitMon 的 skill 版：strong＝能打斷預備）
-function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||Math.random()<(D.crit+GEAR.crit)*(o.crit2?2:1);const mk=GROW.core?GROW.core.skillPower(o.kind||CB.cast?.id,D,(GROW.st.end+(wearBonus.end??0))):(D.dmgMul||1);const d=Math.max(1,Math.round(dmg*mk*GEAR.dmg*growLvDeal(c)*mobDef(c)*(crit?1.6:1)*(counter?PERFECT.mul:1)*(CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1)));
- const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;let G=o.G||FEEL.light,res='hit';
+function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1));const mk=GROW.core?GROW.core.skillPower(o.kind||CB.cast?.id,D,(GROW.st.end+(wearBonus.end??0))):(D.dmgMul||1);const power=dmg*mk*GEAR.dmg*growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
+ const d=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));
+ const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
- const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound);
+ const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound,o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1);
  if(!m.net?.follow&&o.kick&&res!=='armor'){c.vx+=dx/l*5.5;c.vy+=dy/l*5.5}if(!m.net?.follow&&o.up&&res!=='armor'){c.vx+=dx/l*3;c.vy+=dy/l*3}
  const hp=hitPoint(m,dx,dy),grade=res==='armor'?0:crit||res==='brk'?3:o.strong?2:1;
  if(o.magic)o.magic.impact(o.kind,hp,grade,res==='armor');else if(o.fx)o.fx.hit(m,hp,grade,res==='armor');else{burst(hp,[6,12,20,28][grade],[0xb8c8d8,0xfff0d0,0xffd27a,0xffc14a][grade],[4,6,8,10][grade],[.2,.26,.32,.38][grade]);flash(hp,[.45,.75,1.0,1.3][grade],[0xd8e8ff,0xfff6e8,0xffe0a0,0xffd070][grade],[.08,.1,.13,.16][grade]);}
- dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
+ if(!(SV2&&m.net?.follow))dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
  if(counter&&res!=='armor')CB.counter=0;   // 反擊／影步的必定暴擊只算下一擊
- if(m.net?.hit(d,grade,res==='armor'?0:res==='brk'?-(o.kick?.5:.6):o.strong||o.kick?.4:.18,res==='armor'?0:o.kick?5.5:o.up?3:0,dx/l,dy/l,crit))return;
+ if(m.net?.hit(d,grade,res==='armor'?0:res==='brk'?-(o.kick?.5:.6):o.strong||o.kick?.4:.18,res==='armor'?0:o.kick?5.5:o.up?3:0,dx/l,dy/l,crit,enchVisual(o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1),
+  SV2?SV2.skillForce(o.kind||CB.cast?.id,m.sp):undefined,D.v2?.P,D.v2?.T,Math.max(1,Math.round(power*v2CritK()*boost*war))))return;
+ if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id,m.sp),res))return;
  if(res==='kill'){mobDie(m,Math.atan2(dx,dy));return}if(res==='brk'){mobStagger(m,o.kick?.5:.6);dmgNum(hp.clone().add(new THREE.Vector3(0,1,0)),'打斷','stag');return}if(res==='armor')return;
  if(c.immune<=0&&!(c.timid&&c.st==='chase'&&!o.strong&&!o.kick))mobStagger(m,o.strong||o.kick?.4:.18)}
 // 技能列（畫面下方）
@@ -2764,7 +2980,7 @@ function skPageSet(){hbRender()}   // 舊名字仍在讀檔、升級時呼叫
 addEventListener('rc:player',hbRender)
 addEventListener('storage',e=>{if(e.key==='rc_cid')hbRender()})
 // 12-20 製作人選樣板 A：上排 F1～F12 小格分三組（HB[8～19]），下排 1～8 照舊（HB[0～7]）
-const hbSlot=(q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
+const hbSlot=(q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&!SK[q.id]?`<div class="sk locked off" data-i="${i}" title="這個版本沒有這招，格子保留"><b></b><span>停用</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
   `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`
 function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
@@ -2813,14 +3029,15 @@ const SKW2_META={
  kick:{t:'物理',r:'近戰',lv:5,req:{}},blade:{t:'物理',r:'遠程',lv:5,req:{acc:15}},quake:{t:'物理',r:'近戰',lv:3,req:{end:28,str:18},rare:1},
  judge:{t:'物理',r:'近戰',lv:7,req:{str:22,end:14},rare:1},reap:{t:'物理',r:'近戰',lv:8,req:{str:16,agi:10},rare:1},
  fire:{t:'魔法',r:'遠程',el:'火',lv:6,req:{int:12}},missile:{t:'魔法',r:'遠程',lv:2,req:{}},
- wall:{t:'防禦',lv:3,req:{end:18,str:10}},heal:{t:'治療',lv:4,req:{int:18,luk:8}},warcry:{t:'增益',lv:7,req:{str:28,end:22},rare:1},blink:{t:'位移',lv:8,req:{agi:32,acc:16},rare:1}};
+ wall:{t:'防禦',lv:3,req:{end:18,str:10}},heal:{t:'治療',lv:4,req:{int:18,luk:8}},warcry:{t:'增益',lv:7,req:{str:28,end:22},rare:1},blink:{t:'位移',lv:8,req:{agi:32,acc:16},rare:1},
+ thousand_cranes:{t:'唯一',r:'遠程',lv:1,req:{},rare:1}};   /* 〈千羽迴信〉：全服唯一，要專屬天賦球 */
 const SKW2_PLAN=[
  [1,'快射','物理','遠程','',1,{agi:10},0,'0.3 秒連射兩箭，弓的起手技。'],[1,'蓄力射','物理','遠程','',3,{acc:14},0,'按住蓄力，最多 2.5 倍傷害並穿透一隻。'],
  [1,'三重箭','物理','遠程','',2,{},0,'一口氣連射三箭。'],[1,'後躍射擊','物理','遠程','',4,{},0,'向後躍開 5 m，在半空射出一箭。'],
  [1,'穿甲箭','物理','遠程','',6,{acc:20},0,'無視目標 50% 防禦，對野豬、沼背獸特別有效。'],[1,'箭雨','物理','遠程','',9,{acc:26,agi:18},1,'指定地點 4 m 內落箭 3 秒。'],
  [2,'冰槍','魔法','遠程','冰',4,{int:16},0,'冰屬性單體攻擊，命中後減速 30%。'],[2,'雷擊','魔法','遠程','雷',7,{int:22},0,'雷屬性攻擊，麻痺並打斷預備動作。'],
  [2,'震退波','魔法','近身範圍','',4,{},0,'以自己為中心放出魔力震波，推開周圍敵人（要拿法杖）。'],
- [3,'火焰附魔','附魔','','火',5,{int:14,str:10},0,'10 秒內普攻與劍技帶火屬性。'],[3,'冰霜附魔','附魔','','冰',8,{int:20,str:14},1,'10 秒內普攻帶冰屬性，疊層凍結。'],
+ [3,'火焰附魔','附魔','','火',5,{int:14,str:10},0,'開關技能：開啟期間普攻與劍技帶火，傷害提高 15%，每秒消耗魔力。'],[3,'冰霜附魔','附魔','','冰',8,{int:20,str:14},1,'開關技能：開啟期間普攻帶冰，連中同一隻 4 次（間隔不超過 4 秒）凍住 1 秒、菁英 0.5 秒，凍完 8 秒內不再疊；每秒消耗魔力。'],
  [3,'守護之光','防禦','','',9,{int:22,end:16},1,'自己與隊友得到護盾 6 秒。'],
  [0,'烈焰斬','物理','近戰','火',9,{str:24,int:16},1,'火焰新月斬，留下燃燒的地面。'],[0,'雷光突刺','物理','近戰','雷',10,{agi:24,int:16},1,'雷屬性突刺，麻痺沿線敵人。']];
 const SKW2_ST={str:'力量',agi:'敏捷',acc:'命中',int:'智力',luk:'幸運',end:'耐力'};
@@ -2839,7 +3056,8 @@ function skillConditions({lv,req,rare},stats){
 }
 function skillReadOnly(){return SKW2||window.__inv?.INV?.cosmeticDemo||window.RCMP?.writable===false}
 function learnSkill(k){
- if(skillReadOnly()||!GROW.core||!Object.hasOwn(SK_UNLOCK,k)||!SK[k]||!skLocked(k)||GROW.orb<1)return false;
+ if(SK[k]?.orbItem)return v2Learn(k);   // 專屬天賦球技能：只走專屬球的交易，普通天賦球不能學
+ if(skillReadOnly()||!GROW.core||GROW.bad||!Object.hasOwn(SK_UNLOCK,k)||!SK[k]||!skLocked(k)||GROW.orb<1)return false;
  if(!skLvOk(k))return false;
  GROW.orb--;GROW.sk.push(k);
  if(growSave('learn'))return true;
@@ -2877,7 +3095,8 @@ function skwRender(){if(skw.hidden)return;
   }else if(window.__inv?.INV?.cosmeticDemo&&!SKW2)action='<span class="st lock">試穿期間不可學習</span>';
   else if(!ok)action='<span class="st lock">未達條件</span>';
   else if(SKW2)action=`<span class="st ok2">${m.rare?'有天賦球即可學':'條件已達'}</span>`;
-  else action=`<button data-learn="${k}" ${GROW.orb>0&&GROW.core&&!skillReadOnly()?'':'disabled'}>學習（天賦球 ×1）</button>`;
+  else if(SK[k].orbItem)action=v2LearnBtn(k);
+   else action=`<button data-learn="${k}" ${GROW.orb>0&&GROW.core&&!skillReadOnly()?'':'disabled'}>學習（天賦球 ×1）</button>`;
   const dash=k==='dash'?'衝到目標面前，命中目標時必定暴擊，並打斷牠的預備動作。沒有目標時向前短衝 3 m。':'';
   return `<div class="row${got?' got':''}${hbPick&&hbPick.id===k?' pick':''}" data-k="${k}">${skIc(k)}<div class="tx"><b>${SK[k].name}${skw2Tags(m.t,m.r,m.el,m.rare)}</b><small>${dash}${skwDesc(k)}</small>${skillConditions(req,stats)}</div>${action}</div>`;
  }).join('')+(SKW2?SKW2_PLAN.filter(p=>p[0]===skwTab).map(([tab,name,t,r,el,lv,req,rare,desc])=>
@@ -2899,6 +3118,82 @@ addEventListener('keydown',e=>{
  if(!key||(key!=='Escape'&&gameInput.action(key)!=='skills'))return
  e.preventDefault();e.stopImmediatePropagation();skwToggle(false)
 },true);
+// ===== ENCHANT BEGIN =====
+// ---------- 0.17 火焰附魔、冰霜附魔：開關技能（12-21 製作人定案規則；數值出處見 dev/docs/stats_v2/claude_draft.md「附魔」） ----------
+// 規則：學會後按一次開、再按一次關。開啟當下先扣第一秒，之後每滿 1 秒扣一次；扣不起下一秒就自動解除並提示「魔力不足，附魔已解除」。
+//   每秒扣魔力上限的 3%（火）／4%（冰），至少 3／4 點，四捨五入成整數。自然回魔是每秒上限的 1.33%（滿條 75 秒），所以任何智力都是淨減，不能永遠開著。
+//   兩種只能開一種：開另一種時直接換（特效端 setEnchantFX 負責舊的熄滅／融化轉場，再點燃新的）。開關不吃共用冷卻，開啟後該招 1 秒內不能再開。
+//   火：普攻與劍技（破勢踢除外）命中傷害 ×1.15。冰：普攻命中疊霜，上一層 4 秒內再命中才累積，滿 4 層凍結 1 秒（菁英 0.5 秒），之後 8 秒內不再疊霜。
+//   倒下、開始敲礦、技能被移除（換角、重設）時自動解除。狀態不存檔：重新登入一律關閉。
+// 特效只呼叫 Astra 的入口 setEnchantFX(element)（或 contactFX.setEnchant），模組不存在就略過，兩邊可以分開合併。
+// 多人：狀態放在 presence.enchant（mp.js），凍結經 mobsync 的 'f' 事件交給主控。
+// 為了少和僵直、審查修正衝突，這區用「包住原函式」接 trySkill、hitMob、skillHit、stepBuffs、stepSkBar、skwRender、skwDesc，不改原本的程式行。
+const ENCH={
+ fire:{id:'enFire',name:'火焰附魔',glyph:'炎',col:0xff7a3a,pct:.03,min:3,dmg:.15,lv:5,req:{int:14,str:10}},
+ ice:{id:'enIce',name:'冰霜附魔',glyph:'霜',col:0x8fd8ff,pct:.04,min:4,stacks:4,keep:4,freeze:1,freezeElite:.5,lock:8,lv:8,req:{int:20,str:14},rare:1},
+ cd:1};
+const EN={on:null,left:0,clock:0};
+const enchEl=id=>id===ENCH.fire.id?'fire':id===ENCH.ice.id?'ice':null;
+const enchDrain=el=>Math.max(ENCH[el].min,Math.round((D.maxMp||0)*ENCH[el].pct));
+const enchMining=()=>!!(window.__mine?.MN?.on||CB.sword?.userData?.pick);
+for(const el of ['fire','ice']){const E0=ENCH[el];
+ SK[E0.id]={name:E0.name,glyph:E0.glyph,col:E0.col,toggle:el,cd:ENCH.cd,cast:0,at:0,noTier:1,...(E0.rare?{rare:1}:{}),get mp(){return enchDrain(el)}};
+ SK_UNLOCK[E0.id]=E0.lv}
+// 技能視窗：新版有「輔助」頁就放那裡（並拿掉提案中的同名列），舊版放「魔法」頁。不改 SK_B（施放分流用）。
+{const t=SKW_TABS.find(x=>x[0]==='輔助')||SKW_TABS.find(x=>x[0]==='魔法');if(t)t[1]=[...t[1],ENCH.fire.id,ENCH.ice.id]}
+if(typeof SKW2_META==='object')for(const el of ['fire','ice']){const E0=ENCH[el];SKW2_META[E0.id]={t:'附魔',el:el==='fire'?'火':'冰',lv:E0.lv,req:E0.req,...(E0.rare?{rare:1}:{})}}
+if(typeof SKW2_PLAN==='object')for(let i=SKW2_PLAN.length-1;i>=0;i--)if(SKW2_PLAN[i][1]===ENCH.fire.name||SKW2_PLAN[i][1]===ENCH.ice.name)SKW2_PLAN.splice(i,1);
+// 跟附魔特效入口使用同一種刀擊分類，獨立於暴擊與傷害等級。
+function enchVisual(blade){return !blade||!EN.on?0:EN.on==='ice'?blade+2:blade}
+function enchFX(el){try{if(typeof setEnchantFX==='function')setEnchantFX(el);else contactFX?.setEnchant?.(el)}catch(e){console.warn('附魔特效',e)}}
+// 狀態改變只走這裡：特效、廣播（mp.js 收 rc:enchant）、提示、技能窗
+function enchSet(el,why){const was=EN.on;if(was===el)return false;EN.on=el;EN.left=el?1:0;enchFX(el);window.__rcEnchant=el;
+ dispatchEvent(new CustomEvent('rc:enchant',{detail:{element:el,from:was,why}}));
+ if(why==='mp')dmgNum(headPos(),'魔力不足，附魔已解除','warn');else if(why==='mine')dmgNum(headPos(),'拿出礦鎬，附魔已解除','warn');
+ if(!skw.hidden)skwRender();return true}
+function enchTry(id){const el=enchEl(id),S=SK[id];if(!el)return false;
+ if(skLocked(id)){dmgNum(headPos(),skLvOk(id)?'尚未學會（'+skillOpenHint()+'）':'Lv.'+SK_UNLOCK[id]+' 才能學','warn');return false}
+ if(CB.dead||CCMODE)return false;
+ if(EN.on===el){enchSet(null,'manual');return true}   // 關閉永遠可以，不看冷卻與魔力
+ if(enchMining()){dmgNum(headPos(),'敲礦中不能附魔','warn');return false}
+ if((CB.skCd[id]||0)>0){dmgNum(headPos(),'冷卻中','warn');return false}
+ const c=enchDrain(el);if(CB.mp+1e-9<c){dmgNum(headPos(),'魔力不足','warn');return false}
+ CB.mp-=c;CB.skCd[id]=castCooldown[id]=ENCH.cd;enchSet(el,EN.on?'swap':'on');showMove(S.name);return true}
+function enchStep(dt){EN.clock+=dt;if(!EN.on)return;const el=EN.on;
+ if(CB.dead)return enchSet(null,'dead');if(skLocked(ENCH[el].id))return enchSet(null,'lost');if(enchMining())return enchSet(null,'mine');
+ EN.left-=dt;while(EN.left<=1e-6){const c=enchDrain(el);if(CB.mp+1e-9<c)return enchSet(null,'mp');CB.mp-=c;EN.left+=1}}
+// 霜層記在野獸 cb.enchFrost（完整名稱，避免和其他欄位撞名）。peek 只判斷這一下會不會凍結，命中確定後才 commit。
+function enchFrost(m,commit){const I=ENCH.ice,c=m.cb;if(EN.on!=='ice'||!c||c.st==='dead')return 0;const f=c.enchFrost||(c.enchFrost={n:0,t:-1e9,lock:-1e9});
+ if(EN.clock<f.lock)return 0;const n=(EN.clock-f.t>I.keep?0:f.n)+1;if(!commit)return n>=I.stacks?1:0;
+ f.t=EN.clock;if(n<I.stacks){f.n=n;return 0}f.n=0;f.lock=EN.clock+I.lock;return c.elite?I.freezeElite:I.freeze}
+function enchFreeze(m,sec){const c=m.cb;if(!c||c.st==='dead'||!(sec>0))return;dmgNum(m.g.position.clone().add(new THREE.Vector3(0,(c.h||.6)+1.4,0)),'凍結','stag');
+ if(m.net?.follow){m.net.freeze?.(sec);return}mobStagger(m,sec)}
+const enchBlade=o=>!o?.magic&&!o?.kind&&!!CB.cast&&SK_KEYS.includes(CB.cast.id)&&CB.cast.id!=='kick';
+{const base=trySkill;trySkill=function(id){return SK[id]?.toggle?enchTry(id):base(id)}}
+{const base=hitMob;hitMob=function(m,a,dx,dy){if(!EN.on||!m.cb)return base(m,a,dx,dy);
+ const n0=CB.stats.hits;base(m,EN.on==='fire'?Object.assign({},a,{dmg:a.dmg*(1+ENCH.fire.dmg)}):a,dx,dy);
+ if(EN.on==='ice'&&CB.stats.hits!==n0){const s=enchFrost(m,true);if(s)enchFreeze(m,s)}}}   // 失手不算命中，不疊霜
+{const base=skillHit;skillHit=function(m,dmg,o){return base(m,EN.on==='fire'&&enchBlade(o)?dmg*(1+ENCH.fire.dmg):dmg,o)}}
+{const base=stepBuffs;stepBuffs=function(dt){base(dt);enchStep(dt)}}
+{const base=stepSkBar;stepSkBar=function(){base();for(const s of skEls){const el=SK[s.k]?.toggle;if(!el)continue;const on=EN.on===el;
+ if(s.enchOn!==on){s.enchOn=on;s.el.classList.toggle('ench-on',on);s.el.dataset.ench=el}s.el.classList.toggle('nomp',!on&&CB.mp<enchDrain(el))}}}
+{const base=skwDesc;skwDesc=function(k){const el=SK[k]?.toggle;if(!el)return base(k);const E0=ENCH[el],n=enchDrain(el);
+ return (el==='fire'?'開啟後普攻與劍技傷害 +'+Math.round(E0.dmg*100)+'%（火屬性）。':'開啟後普攻命中疊霜，'+E0.keep+' 秒內累積 '+E0.stacks+' 層就凍結目標 '+E0.freeze+' 秒（菁英 '+E0.freezeElite+' 秒），之後 '+E0.lock+' 秒內不再疊霜。')+
+  '再按一次關閉；和'+(el==='fire'?'冰霜':'火焰')+'附魔只能開一種。　每秒魔力 '+n+'（魔力上限 '+Math.round(E0.pct*100)+'%），不夠就自動解除'}}
+{const base=skwRender;skwRender=function(){base();if(skw.hidden)return;for(const el of ['fire','ice']){const r=skw.querySelector('.row[data-k="'+ENCH[el].id+'"]');if(!r)continue;
+ const on=EN.on===el;r.classList.toggle('ench-on',on);r.dataset.ench=el;const b=r.querySelector('.tx b');if(on&&b&&!b.querySelector('.enchTag'))b.insertAdjacentHTML('beforeend','<em class="enchTag">開啟中</em>')}}}
+{const st=document.createElement('style');const B=x=>x.split(',').map(s=>s+','+s.replace('#skBar','body[data-ui] #skBar')).join(',');st.textContent=   // 版面主題（hud2.css）用 body[data-ui] 加 !important 蓋框線，這裡兩種都寫
+ B('#skBar .sk.ench-on')+'{box-shadow:inset 0 0 0 2px #ffb45a,0 0 12px 2px #ff7a3aaa!important;border-color:#ffc27a!important;animation:rcEnchOn 1.6s ease-in-out infinite}'+
+ B('#skBar .sk.ench-on[data-ench=ice]')+'{box-shadow:inset 0 0 0 2px #9fe3ff,0 0 12px 2px #5cc8ffaa!important;border-color:#bfefff!important}'+
+ '#skBar .sk.ench-on::after{content:"開";position:absolute;right:2px;top:2px;z-index:3;font:800 10px/1 system-ui;padding:2px 3px;border-radius:4px;background:#e0702ee6;color:#fff;text-shadow:0 0 2px #000}'+
+ '#skBar .sk.ench-on[data-ench=ice]::after{background:#2f8fc8e6}#skBar .hbTop .sk.ench-on::after{font-size:9px;padding:1px 2px}'+
+ '@keyframes rcEnchOn{50%{filter:brightness(1.18)}}@media (prefers-reduced-motion:reduce){#skBar .sk.ench-on{animation:none}}'+
+ '#skWin .row.ench-on{border-color:#ffb45a;box-shadow:inset 0 0 0 1px #ffb45a55}#skWin .row.ench-on[data-ench=ice]{border-color:#9fe3ff;box-shadow:inset 0 0 0 1px #9fe3ff55}'+
+ '#skWin .enchTag{margin-left:8px;padding:0 7px;border-radius:999px;font:600 11.5px/18px var(--pm-sans,system-ui);font-style:normal;color:#fff;background:#d9692ecc;vertical-align:2px}#skWin .row[data-ench=ice] .enchTag{background:#2f8fc8cc}'+
+ '.mpName .mpEnch{display:block;margin-top:1px;font:700 10px/1.2 system-ui;font-style:normal;color:#ffb070;text-shadow:0 0 3px #000}.mpName .mpEnch[data-el=ice]{color:#a8e6ff}';
+ document.head.appendChild(st)}
+window.__enchant={get on(){return EN.on},ENCH,EN,drain:enchDrain,toggle:id=>trySkill(id)};
+// ===== ENCHANT END =====
 hbLoad();skPageSet(0);
 // ---------- 畫面上的條：生命／體力／魔力、目標生命 ----------
 // 12-15 晚 製作人：下方三條太細太小看不清楚 → 每條都標名稱與數字（粗細、寬度在 theme_parchment.css）
@@ -2929,9 +3224,9 @@ function chPreview(C,before,after,st){
  let html='<section class="predict"><dl>'+
   row('輕三連耗體',cost*before.stCost,cost*after.stCost,chNum,-1)+
   row('掉落有效幸運',before.lukEff,after.lukEff)+
-  row('幸運暴擊加成',before.luckCrit,after.luckCrit,chPct)+
+  (C.PANEL?row('暴擊傷害',before.critDmg,after.critDmg,chPct):row('幸運暴擊加成',before.luckCrit,after.luckCrit,chPct))+
   row('技能冷卻縮短',before.cooldownCut,after.cooldownCut,chPct)+'</dl>';
- html+='<b>已學技能'+(GROW.sk.length>4?' <small>捲動看全部 '+GROW.sk.length+' 招</small>':'')+'</b><small>同級主目標全中時的平均傷害，含裝備與暴擊，不計臨時增益。</small><dl class="skills">';
+ html+='<b>已學技能'+(GROW.sk.length>4?' <small>捲動看全部 '+GROW.sk.length+' 招</small>':'')+'</b><small>'+(C.PANEL?C.PANEL.preview:'同級主目標全中時的平均傷害，含裝備與暴擊，不計臨時增益。')+'</small><dl class="skills">';
  for(const k of GROW.sk){
   if(!Object.hasOwn(SK,k))continue;
   const S=tiered(SK[k],tierOf(k));
@@ -2948,6 +3243,7 @@ const CH_D=[['生命上限',d=>d.maxHp,v=>v,1],['體力上限',d=>d.maxSt,v=>v,1
  ['移動速度',d=>d.speedMul,chPct,1],['基礎暴擊率',d=>d.crit,chPct,1],['普攻失手率',d=>d.miss,chPct,-1],['體力消耗',d=>d.stCost,chPct,-1],['受到的傷害',d=>d.defMul,chPct,-1],['掉寶與金幣',d=>d.luck,chPct,1]];
 // 支撐不足的副作用：試玩版沒有接上的（命中不足→射箭與投擲出手變慢，地圖沒有 aimMul）就只寫支撐關係、不標紅
 const CH_NOSIDE={acc:1};
+const CH_V2=[['暴擊傷害',d=>d.critDmg,v=>chNum(v)+' 倍',1],['破甲',d=>d.armorPen,chPct,1],['完美閃避加時',d=>d.dodgeAdd,v=>chNum(v)+' 秒',1]];   // 12-21 新數值 v2 才顯示
 let chTab='stats',titleRenderer=null,chCleanup=null;
 function chDispose(){const fn=chCleanup;chCleanup=null;if(typeof fn==='function')fn()}
 function registerCharTab(key,render){
@@ -2957,21 +3253,21 @@ function registerCharTab(key,render){
 function chRender(){chDispose();chP.dataset.page=chTab;const g=window.__grow.get(),C=GROW.core,S=C&&C.STATS;
  if(!S){chP.innerHTML='<div class="ct"><b>能力值</b><button data-x title="關閉（Esc）">✕</button></div><p>能力值載入中……</p>';return}
  if(chSum()>g.pts)chClear();   // 點數被讀檔改少時，暫存作廢（不會扣超過）
- const keys=C.STAT_KEYS||Object.keys(S),st2={};for(const k of keys)st2[k]=g.effective[k]+chPend[k];
- const D1=C.derive(growStats(),GROW.lv),D2=C.derive(st2,GROW.lv),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0;
+ const keys=C.STAT_KEYS||Object.keys(S),st2={},base2={};for(const k of keys){st2[k]=g.effective[k]+chPend[k];base2[k]=GROW.st[k]+chPend[k]}
+ const D1=C.derive(growStats(),GROW.lv,GROW.st),D2=C.derive(st2,GROW.lv,base2),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0;
  const header=`<div class="ct"><b>${chEsc(localStorage.getItem('rc_name')||'旅人')}</b><span>Lv.${g.lv}</span><small class="cx">${g.lv>=C.LV_CAP?'已達第一層的上限':`經驗 ${g.exp} / ${g.need}`}</small><button data-x title="關閉（Esc）">✕</button></div>`+C.tabBar(chTab);
  let h=header+`<div class="cp"><span>可分配點數</span><b>${left}</b></div><div class="crs">`;
  for(const k of keys){const s=S[k],sup=S[s.sup].name,v=st2[k],bad=!CH_NOSIDE[k]&&D2.deficit[k]>0;
-  const effect=k==='int'?'冷卻每點 −1%，上限 30%':k==='luk'?'暴擊每點 +0.4%，上限 +15%':s.eff;
-  const side=k==='luk'?'只有掉落受限，最多算智力的兩倍':s.side;
-  const note=CH_NOSIDE[k]?'每點增加 0.5% 暴擊率，也能支撐敏捷。':sup+'支撐缺口 '+chChange(D1.deficit[k],D2.deficit[k],chNum,-1)+'　'+(bad?'':'不足時，')+side;
+  const effect=C.PANEL?C.PANEL.eff[k]:k==='int'?'冷卻每點 −1%，上限 30%':k==='luk'?'暴擊每點 +0.4%，上限 +15%':s.eff;
+  const side=C.PANEL?s.side:k==='luk'?'只有掉落受限，最多算智力的兩倍':s.side;
+  const note=CH_NOSIDE[k]?(C.PANEL?.note[k]||'每點增加 0.5% 暴擊率，也能支撐敏捷。'):sup+'支撐缺口 '+chChange(D1.deficit[k],D2.deficit[k],chNum,-1)+'　'+(bad?'':'不足時，')+side;
   h+=`<div class="cr"><span class="nm">${s.name}</span><span class="val">${chPend[k]?`${g.effective[k]} → <i>${v}</i>`:v}</span><span class="eff">${effect}</span>`+
    `<span class="btns"><button data-k="${k}" data-d="-1" ${chPend[k]?'':'disabled'} aria-label="減少${s.name}" title="退回暫存的${s.name}（按住 Shift 點擊可調整 5 點）">－</button><button data-k="${k}" data-d="1" ${left>0?'':'disabled'} aria-label="增加${s.name}" title="增加${s.name}（按住 Shift 點擊可調整 5 點）">＋</button></span>`+
    `<small class="note${bad?' bad':''}">${wearBonus[k]?'<b class="wearBonus">外觀 +'+wearBonus[k]+'</b>　':''}${note}</small></div>`}
  h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3>戰鬥數值</h3><h3 class="ph">配點預覽</h3><dl class="cd">`;
- for(const [n,f,fmt,dir] of CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
+ for(const [n,f,fmt,dir] of C.PANEL?CH_D.concat(CH_V2):CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
  h+='</dl>'+chPreview(C,D1,D2,st2)+
-  '<div class="rules">支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。</div>';
+  '<div class="rules">'+(C.PANEL?C.PANEL.rules:'支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。')+'</div>';
  if(chTab!=='stats')h=header+'<section class="charContent">'+(chTab==='cosmetic'?C.wardrobe(window.__inv?.INV):titleRenderer?'':'<p>稱號尚未開放。</p>')+'</section>';
  if(chAsk)h+='<div class="cask"><div><p>有尚未確認的配點，要放棄嗎？</p><button data-giveup>放棄</button><button class="go" data-back>返回</button></div></div>';
  chP.innerHTML=h;chP.scrollTop=top;const skills=chP.querySelector('.skills');if(skills)skills.scrollTop=skillTop;
@@ -2995,7 +3291,10 @@ function chClose(force,later){if(chP.hidden)return true;if(!force&&chSum()>0){ch
 function chToggle(){const t=performance.now();if(t-chT<150)return;chT=t;if(chP.hidden)chOpen();else chClose()}
 // 確認配點：一次檢查總數不超過可用點數，全部寫入後只存一次檔
 function chCommit(){const n=chSum();if(!n||!GROW.core||n>GROW.pts){chClear();chRender();return}
- for(const k in chPend)if(chPend[k]>0&&k in GROW.st)GROW.st[k]+=chPend[k];GROW.pts-=n;chClear();growApply();growSave('alloc');toast('配點完成');sfx('ding',.6);chRender()}
+ /* 審查 6：先確認寫入，再更新派生值、清待配點、提示成功；寫不進去就把能力還原，待配點留著讓玩家重試 */
+ const st0={...GROW.st},pts0=GROW.pts;for(const k in chPend)if(chPend[k]>0&&k in GROW.st)GROW.st[k]+=chPend[k];GROW.pts-=n;
+ if(!growSave('alloc')){Object.assign(GROW.st,st0);GROW.pts=pts0;toast('存檔失敗，配點沒有完成，請稍後再按一次確定');chRender();return}
+ chClear();growApply();toast('配點完成');sfx('ding',.6);chRender()}
 chP.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
  if(b.closest('.charContent')&&chTab==='title')return;
  if(b.dataset.page){chOpen(b.dataset.page);chP.querySelector('.charTabs [aria-pressed=true]')?.focus();return}
@@ -3022,14 +3321,106 @@ window.__ui=Object.assign(window.__ui||{},{char:chToggle,charOpen:chOpen,registe
 addEventListener('rc:open-char',e=>{e.preventDefault();chToggle()});
 hud.querySelector('.xp').addEventListener('pointerdown',e=>{e.stopPropagation();chToggle()});
 addEventListener('rc:level',()=>{if(!chP.hidden)chRender()});
-// 目標血條另外放（放在 #cbHud 裡面會被它的 transform 綁住位置）
-const tgE=document.createElement('div');tgE.id='cbTgt';tgE.innerHTML='<span></span><div class="hpb t"><i></i></div>';document.body.appendChild(tgE);
+// 只建一張名牌，沿用 #cbTgt 供介面、創角與效能檢查辨識。沒有鎖定時僅保留最後一次本人命中。
+const tgE=document.createElement('div');tgE.id='cbTgt';tgE.className='mobPlate';tgE.dataset.kind='beast';
+tgE.innerHTML='<div class="mobTitle"><span></span><small></small></div><div class="hpb t"><i></i></div>';
+document.body.appendChild(tgE);
+const tgLv=tgE.querySelector('small'),tgStyle=document.createElement('style');
+// 金環的暗邊、黃銅反光與血球同色的深紅液面。外框畫在條外，不占刻度寬度。
+tgStyle.textContent=`
+#cbTgt.mobPlate[data-kind] {
+ position:fixed;left:0;top:0;width:114px;padding:0;margin:0;background:none;border:none;border-radius:0;box-shadow:none;
+ flex-direction:column;text-align:center;line-height:1;pointer-events:none;user-select:none;transform-origin:50% 100%;z-index:5;
+ --rim:linear-gradient(106deg,#83603a,#f5d99b 9%,#a7804d 22%,#654723 46%,#bc9051 71%,#ffe7ad 89%,#80582f)
+}
+#cbTgt.mobPlate[data-kind=boss]{width:144px}
+#cbTgt.mobPlate .mobTitle{
+ display:flex;align-items:baseline;justify-content:center;gap:6px;white-space:nowrap;margin:0 -32px 5px;
+ text-shadow:0 1px 2px #100b06,0 0 3px #120b04,0 0 6px #100b06,0 0 8px #100b06;
+}
+#cbTgt.mobPlate .mobTitle span{font:700 14px/17px var(--pm-serif,serif);letter-spacing:.07em;color:#fff6dd}
+#cbTgt.mobPlate .mobTitle small{font:600 12px/15px Georgia,serif;color:#ffe2a5;letter-spacing:.025em}
+#cbTgt.mobPlate[data-kind=boss] .mobTitle span{color:#ffdf9c;font-size:16px}
+#cbTgt.mobPlate .hpb.t,#cbTgt.mobPlate .v2sb{
+ position:relative;isolation:isolate;border-radius:5px;overflow:visible;box-sizing:content-box;
+ border:1px solid #251608;box-shadow:0 1px 4px #0a0501cf,0 0 0 1px #211407;
+}
+#cbTgt.mobPlate .hpb.t:before,#cbTgt.mobPlate .v2sb:before{
+ content:"";position:absolute;inset:-2px;border-radius:inherit;padding:1px;background:var(--rim);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude
+}
+#cbTgt.mobPlate .hpb.t{height:7px;margin:0;background:linear-gradient(#080406,#281214)}
+#cbTgt.mobPlate .hpb.t i{
+ position:absolute;left:0;top:0;bottom:0;border-radius:4px;transition:none;
+ background:radial-gradient(ellipse at 30% 15%,#ff9e855e,transparent 52%),
+ radial-gradient(ellipse at 66% 92%,#ea202779,transparent 54%),
+ linear-gradient(#740711,#db282b 36%,#af0d1e 62%,#570412 95%);
+ box-shadow:inset 1px 0 2px #470008,inset -1px 0 #ff9686aa
+}
+#cbTgt.mobPlate .hpb.t:after,#cbTgt.mobPlate .v2sb i:before{
+ content:"";position:absolute;inset:0;border-radius:inherit;
+ background:linear-gradient(174deg,#ffede292,transparent 44%),linear-gradient(#ffdfba61,transparent 36%,#19020a30 78%,#ffc28c35)
+}
+#cbTgt.mobPlate .v2sb{height:4px;margin:4px 2px 0;border-color:#091118}
+#cbTgt.mobPlate .v2sb i{border-radius:4px;box-shadow:inset 0 -1px #00101c47}
+#cbTgt.mobPlate .v2sb.x i:before{border:0;left:0}
+#cbTgt.mobPlate .v2sb.x i:after{display:none}
+#cbTgt.mobPlate .v2sb.x s{top:-3px}
+#cbTgt.mobPlate .v2sb.x s svg{display:block}
+#cbTgt.mobPlate .v2sb.x em{border-radius:1px}
+@media(prefers-reduced-motion:reduce){#cbTgt.mobPlate *{transition:none!important;animation:none!important}}
+`;
+document.head.appendChild(tgStyle);
+const PLATE={target:null,gen:0,hp:-1,x:0,y:0,scale:0,alpha:0,rayT:0,blocked:false};
+function plateOff(){
+ if(!PLATE.target)return;
+ PLATE.target=null;tgE.style.display='none';v2BarOff()
+}
+function stepTargetPlate(dt){
+ if(CB.plateHit&&(CB.dead||CB.plateHit.cb.st==='dead'||(CB.plateHit.net?.gen||0)!==CB.plateGen))CB.plateHit=null;
+ if(CB.plateT>0){CB.plateT-=dt;if(CB.plateT<=0)CB.plateHit=null}
+ const m=CB.lock||CB.plateHit,c=m?.cb;
+ if(!c||CB.dead||c.st==='dead'||c.hp<=0||!v2TargetVisible(m)||Math.hypot(m.X-P.X,m.Y-P.Y)>(CB.lock?LOCK.lose:25)){plateOff();return}
+ const u=PLATE,boss=m.sp==='lynx'||c.elite,gen=m.net?.gen||0,swap=u.target!==m||u.gen!==gen;
+ // head 是此刻骨架的世界座標，包含撲跳、斜坡與受擊姿勢。未綁頭骨的物種才用模型高度。
+ if(m.look?.head)m.look.head.getWorldPosition(numV);
+ else numV.set(m.g.position.x,m.g.position.y+(c.h||.6),m.g.position.z);
+ const cam=camera.position,dx=numV.x-cam.x,dy=numV.y-cam.y,dz=numV.z-cam.z,dist=Math.hypot(dx,dy,dz);
+ // 低頭時下緣至少要越過肩背，抬頭時跟著耳尖／角移動。
+ const crown=m.sp==='deer'?.34:m.sp==='ibex'?.42:boss?1.08:m.sp==='boar'?.61:.49;
+ const back=m.sp==='boar'?1.48:m.sp==='wolf'?.65:boss?2.18:0;
+ numV.y=Math.max(numV.y+crown,m.g.position.y+back);
+ numV.project(camera);
+ if(!(Math.abs(numV.z)<=1&&Math.abs(numV.x)<=1&&Math.abs(numV.y)<=1)){plateOff();return}
+ // 只測一條視線，重用地圖的地形、房屋及模型碰撞資料。草葉和樹冠不會讓名牌反覆閃爍。
+ if(swap||(u.rayT-=dt)<=0){
+  u.rayT=.075;u.blocked=false;
+  const n=Math.min(128,Math.ceil(dist/.3));
+  for(let i=1;i<n;i++){const k=i/n;if(solidAt(cam.x+600+dx*k,550-cam.z-dz*k,cam.y+dy*k,true)){u.blocked=true;break}}
+ }
+ if(swap){
+  u.target=m;u.gen=gen;u.hp=-1;u.alpha=u.blocked?0:1;u.scale=0;
+  tgN.textContent=c.name;tgLv.textContent='Lv.'+c.lv;tgE.dataset.kind=boss?'boss':'beast';
+  v2BarOff()
+ }
+ u.alpha=CL(u.alpha+(u.blocked?-1:1)*dt/.14,0,1);
+ if(u.alpha<=0){tgE.style.display='none';v2BarOff();return}
+ const scale=Math.round(100*CL(1.18-.021*dist,.72,1.1))/100;
+ const x=Math.round((.5+.5*numV.x)*innerWidth),y=Math.round((.5-.5*numV.y)*innerHeight)-7;
+ if(u.x!==x||u.y!==y||u.scale!==scale){
+  u.x=x;u.y=y;u.scale=scale;
+  tgE.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-100%) scale('+scale+')'
+ }
+ if(tgE.style.display!=='flex')tgE.style.display='flex';
+ if(u.opacity!==u.alpha)tgE.style.opacity=u.opacity=u.alpha;
+ if(u.hp!==c.hp){u.hp=c.hp;tgI.style.width=CL(c.hp/c.max*100,0,100)+'%'}
+ if(SV2)v2Bar(c,dt)
+}
 const hpI=hud.querySelector('.fill.hp i'),hpB=hud.querySelector('.row.hp b'),stI=hud.querySelector('.row.st i'),mpI=hud.querySelector('.fill.mp i'),stB=hud.querySelector('.row.st b'),mpB=hud.querySelector('.row.mp b'),stR=hud.querySelector('.ring .rf'),orbE=hud.querySelector('.orb'),tgN=tgE.querySelector('span'),tgI=tgE.querySelector('.t i');
 // 數字有變才改文字（不每格新建字串寫 DOM）
 const HUDV=[-1,-1,-1,-1,-1,-1];function hudNum(el,i,v,m){if(HUDV[i]===v&&HUDV[i+1]===m)return;HUDV[i]=v;HUDV[i+1]=m;el.textContent=v+' / '+m}
 const graceE=hud.querySelector('.grace');let graceS=-1;
 function stepGrace(){const inv=window.__inv?.INV,ld=inv?.P?.lastDeath||0,left=ld>0?300000-(Date.now()-ld):0,sec=left>0?Math.ceil(left/1000):0;if(sec===graceS)return;graceS=sec;document.body.classList.toggle('rc-grace',!!sec);if(!graceE)return;graceE.hidden=!sec;if(sec)graceE.innerHTML='<b>倒下保護</b>'+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'<small>再倒下不扣經驗、金幣</small>'}
-function stepHud(){const fh=CL(CB.hp/D.maxHp,0,1),fs=CL(Math.max(0,CB.st)/D.maxSt,0,1);if(VORB){VORB.set(Math.ceil(Math.max(0,CB.hp)),D.maxHp,Math.floor(Math.max(0,CB.mp)),D.maxMp,fh<.25&&!CB.dead);VORB.setStamina?.(fs,!!CB.tired)}stepGrace();hpI.style.height=(100*fh)+'%';hudNum(hpB,0,Math.ceil(CB.hp),D.maxHp);stI.style.width=(100*fs)+'%';stR.style.strokeDashoffset=(289*(1-fs)).toFixed(1);orbE.classList.toggle('stfull',fs>.995);orbE.classList.toggle('low',fh<.25);orbE.classList.toggle('tired',!!CB.tired);hudNum(stB,2,Math.ceil(Math.max(0,CB.st)),D.maxSt);mpI.style.height=(100*CL(CB.mp/D.maxMp,0,1))+'%';hudNum(mpB,4,Math.floor(Math.max(0,CB.mp)),D.maxMp);
- const t=CB.target;if(t&&t.cb&&t.cb.st!=='dead'&&Math.hypot(t.X-P.X,t.Y-P.Y)<25){tgE.style.display='block';tgN.textContent=t.cb.name+' Lv.'+t.cb.lv;tgI.style.width=(100*Math.max(0,t.cb.hp)/t.cb.max)+'%'}else tgE.style.display='none';
+function stepHud(dt){const fh=CL(CB.hp/D.maxHp,0,1),fs=CL(Math.max(0,CB.st)/D.maxSt,0,1);if(VORB){VORB.set(Math.ceil(Math.max(0,CB.hp)),D.maxHp,Math.floor(Math.max(0,CB.mp)),D.maxMp,fh<.25&&!CB.dead);VORB.setStamina?.(fs,!!CB.tired)}stepGrace();hpI.style.height=(100*fh)+'%';hudNum(hpB,0,Math.ceil(CB.hp),D.maxHp);stI.style.width=(100*fs)+'%';stR.style.strokeDashoffset=(289*(1-fs)).toFixed(1);orbE.classList.toggle('stfull',fs>.995);orbE.classList.toggle('low',fh<.25);orbE.classList.toggle('tired',!!CB.tired);hudNum(stB,2,Math.ceil(Math.max(0,CB.st)),D.maxSt);mpI.style.height=(100*CL(CB.mp/D.maxMp,0,1))+'%';hudNum(mpB,4,Math.floor(Math.max(0,CB.mp)),D.maxMp);
  hud.classList.toggle('on',!window.RC_DEV||inCombat()||CB.hp<D.maxHp||CB.st<D.maxSt)}
 // ===== COMBAT END =====

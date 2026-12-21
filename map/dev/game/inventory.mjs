@@ -17,6 +17,13 @@ export const npcText = (t) => String(t || '').replace(/布蘿娜|哈根/g, '布�
 // 12-15 試玩版新道具：傳送卷軸（製作人 12-15 決定；本體沒有這個道具，只加在地圖試玩版，不改 js/core.js）。
 // 瑟琳的藥草屋賣，30 金、可堆疊；在背包裡使用 → 選一個走到過的傳送點（dev/game/waypoints.mjs）→ 施放 1.5 秒後傳送、扣一張。商會不收（沒有 sell）。
 if (!ITEMS.tpscroll) ITEMS.tpscroll = { name: '傳送卷軸', glyph: '傳', color: '#8fb3d9', desc: '點選大地圖亮區，施放 1.5 秒後傳送到附近的安全陸地。交戰中無法使用。移動、閃避、出招、受擊或進入交戰都會中斷傳送，不消耗卷軸。', buy: 30, tp: 1 }
+// 0.17 Astra 審查 1：隱藏任務、支線的道具也在這裡登記。背包讀檔只收已登記的道具，原本由 hidden_game.mjs 晚於背包登記，
+//   重開後專屬天賦球、空白信紙會被當成不認識的道具丟掉。在背包模組載入時就登記（act_stats.mjs 也先 import 這裡），與模組載入順序無關。
+//   hidden_game.mjs 保留同樣的 if (!ITEMS.x) 防呆，誰先載入都是同一份資料。
+if (!ITEMS.blank_letter) ITEMS.blank_letter = { name: '空白信紙', glyph: '箋', color: '#efe6cf', desc: '沒有字的信紙。伊蓮說，有人會買來寄給不在的人。', buy: 5, max: 9 }
+// 12-21 製作人決定的數值（說明文字只有這一份，hidden_game.mjs 轉出同一個 CRANES_DESC）
+export const CRANES_DESC = '全服唯一的天賦球，在技能窗學會〈千羽迴信〉時用掉。施放後 12 隻紙鶴環繞 8 秒：每隻紙鶴造成 28×（1＋力量或智力較高者×1%）傷害，爆裂造成 80 傷害並讓目標僵直條上漲 40%；環繞期間減傷 20%。消耗魔力 40，冷卻 60 秒。'
+if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: CRANES_DESC, max: 1 }
 // 12-16 晚 製作人：回血道具被怪打到會中斷 → 分成兩種（試玩版數值，地圖這邊定，不改 js/core.js）：
 //   速效藥水 qpot：按下立刻回 25% 生命，不會被打斷，冷卻 10 秒（和治療藥水各算各的冷卻，可以接著喝）。
 //   治療藥水 potion：喝 1 秒（被打中斷、藥不扣），喝完 10 秒內慢慢回 60% 生命（回復中挨打不中斷），冷卻 15 秒。
@@ -194,6 +201,12 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
       return () => subs.delete(f)
     },
     count: (id) => P.inv[id] || 0,
+    // 0.17 審查 4：這張收據入帳過了沒（背包存檔收據 ∪ 帳本已確認）。技能學習交易讀檔時用來判斷球扣了沒
+    hasReceipt(receipt) {
+      if (!receipt) return false
+      if (ledger) ledgerFix(store, ledger, 'inv', P.rcpt)
+      return P.rcpt.includes(receipt) || ledgerHas(store, ledger, 'inv', receipt)
+    },
     // 12-21 委託交件（Astra 複審 #318）：扣料＋發獎合成「一次」存檔，存檔成功才算數，失敗就把金幣與道具還原。
     // receipt＝收據編號：已經入帳過的收據直接回 { ok, already }（重開補領不會重複發）。其他呼叫者照舊用原本的 save()。
     // P1 二：收據另外記在獨立帳本 ledger（rc_ledger_<角色>，正式站舊版不碰），每張分「準備中」與「已確認」（見 ledger.mjs）。

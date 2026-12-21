@@ -1,5 +1,7 @@
 <!doctype html><meta charset="utf-8"><title>組隊測試 bot</title><body><script type="module">
 window.__mpHost = {
+  // 重連時正式 sendTick 會讀取角色與動作，否則斷線清掉的座標不會再送出。
+  hero:{rotation:{y:0}},heroCur:'Idle',heroActs:{},
   P:{X:565,Y:240,y:1,head:0},catOn:{},THREE:{Group:class{}},scene:{add(){},remove(){}},
   LB:[],addLabel(){this.LB.push({d:document.createElement('div')})},
   walkTop(){return 1},blocked(){return false},teleport(){}

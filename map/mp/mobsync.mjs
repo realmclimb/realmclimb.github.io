@@ -1,21 +1,26 @@
+import { packPoise, restorePoise, sharedPoise, queueStrike, acknowledge, directRow, settleStrikes } from './stagger_sync.mjs'
 import { createMobView } from './mobview.mjs'
+import { createSenbaSync, PEER_TTL } from './senba_sync.mjs'
 
 // T44。房間只搬運 presence。主控送世界快照，其他人只送自己每一世的累計傷害。
 // 切主控時連同各 peer 已入帳的高水位接手，漏包、重送與傷害先於快照都不會重扣。
 // 野獸協定獨立於玩家外觀。舊端不檢查版本，只看 b44，所以連心跳也換欄位。
 // v3 才有野鹿 150～154，避免選到不會傳鹿的舊主控。
 // v4 有 48 隻，不能讓只傳 32 隻的 v3 主控接手。
+// v7 才有岩羊 160～167（12-21 改成野外怪），不能讓不傳岩羊的舊主控接手。
 const HEARTBEAT_TIMEOUT = 3500
-const MOB_VERSION = 6 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數值（v6）：新舊版本的生命上限不同，不同版本不共用野獸快照
+const MOB_VERSION = 7 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數值（v6）；12-21 加岩羊（v7）：新舊版本的野獸不同，不同版本不共用野獸快照
+// 新數值 v8 有千羽收據，v9 增加逐擊序號及僵直快照。兩者不可互選主控；舊數值維持 v7。
 const round = (x) => Math.round((x || 0) * 100) / 100
 const states = ['roam', 'chase', 'wind', 'strike', 'recover', 'stag', 'dead']
 const valid = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max
 const coord = (v) => Number.isFinite(v) && Math.abs(v) < 2000
-const shared = (m) => m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer'
+const shared = (m) => m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m.sp === 'ibex'
 
 // 組隊共享經驗的距離（公尺）：隊友擊倒野獸時，在這個距離內、自己沒出傷的隊員也分到全額經驗（掉落仍要自己出傷）
 export const SHARE_R = 40
 export function createMobSync(room, world) {
+  const version = world.statsV2 ? MOB_VERSION + 2 : MOB_VERSION
   const fx = createMobView(world)
   const { MOBS, P, CB } = world,
     me = room.peerId
@@ -24,6 +29,7 @@ export function createMobSync(room, world) {
     yielded = [],
     peers = new Map(),
     events = []
+  const senba = world.statsV2 ? createSenbaSync(me, mobs, world, damage) : null
   const self = {
     id: me,
     get X() {
@@ -49,7 +55,7 @@ export function createMobSync(room, world) {
     lastTick = 0,
     timer = null,
     elapsed = 0
-  let lastFrame = null,
+  let frameNo = 0, lastFrame = null,
     eventNo = 0,
     hits = 0,
     skills = 0
@@ -82,13 +88,18 @@ export function createMobSync(room, world) {
     if (now - lastTick >= 900 && now - beat > 900) room.presence({ b72: heartbeat(now) })
   }
   function syncDamage() {
+    const blades = {}
     const rows = []
     for (const m of mobs) {
       if (!m) continue
       m.net.follow = host !== me
-      if (m.net.mine) rows.push([m.net.id, m.net.gen, m.net.mine])
+      // mine 和 book 含全部傷害。d72 只重送本人直接結算的部分，主控確認的千羽不可再送一次。
+      const ordinary = m.net.mine - (m.net.senba.get(me) || 0)
+      const n = m.net
+      if (n.outgoing && !n.follow && performance.now() - n.outgoing.at > HEARTBEAT_TIMEOUT) acknowledge(n, me)
+      if (ordinary || n.outgoing) rows.push(directRow(n, me, ordinary, blades))
     }
-    return rows
+    return { d72: rows, dBlade72: Object.keys(blades).length ? blades : null }
   }
   // 背景分頁的動畫會暫停。立即讓出資格，回前景後沿用接手者的帳本。
   doc?.addEventListener('visibilitychange', () => {
@@ -96,23 +107,29 @@ export function createMobSync(room, world) {
     if (doc.hidden) {
       rejoining = true
       // 最後一擊可能還沒等到下一次同步，交棒時一併交出累計傷害。
-      room.presence({ b72: null, w72: null, d72: syncDamage() })
+      pendingK.length = 0
+      room.presence({ b72: null, w72: null, ...syncDamage(), sc72: senba?.requests(performance.now()) ?? null })
     } else tick(0.1)
   })
   function disconnect() {
     if (!connected) return
     connected = false
+    pendingK.length = 0
     if (timer !== null) window.clearInterval(timer)
     timer = null
     rejoining = true
     if (players.length > 1 && !pending.size) waitUntil = performance.now() + HEARTBEAT_TIMEOUT
-    room.presence({ b72: null, w72: null })
+    room.presence({ b72: null, w72: null, sc72: null })
     host = ''
     lastFrame = null
     for (const m of mobs)
       if (m) {
-        if (m.net.follow) resetBody(m)
-        m.net.follow = false
+        const n = m.net
+        if (n.follow) resetBody(m)
+        n.follow = false
+        // 斷線後先補自己已出手、還沒收到確認的刀，再接受單機補刀。重連沿用同代序號去重。
+        if (n.outgoing && m.cb.st !== 'dead')
+          settleStrikes(m, me, directRow(n, me, n.mine - (n.senba.get(me) || 0)), world, damage, confirmed)
         m.net.focus = null
       }
     players.length = 0
@@ -124,7 +141,7 @@ export function createMobSync(room, world) {
       const m = MOBS[size]
       if (!shared(m) || !m.cb) continue
       // 物種內出生順序固定，載入其他物種失敗也不會錯位。
-      let id = m.extraId ?? (m.sp === 'wolf' ? 100 : m.sp === 'deer' ? 150 : 0)
+      let id = m.extraId ?? (m.sp === 'wolf' ? 100 : m.sp === 'deer' ? 150 : m.sp === 'ibex' ? 160 : 0)
       while (mobs[id]) id++
       mobs[id] = m
       lastFrame = null
@@ -132,6 +149,9 @@ export function createMobSync(room, world) {
         id,
         gen: 1,
         book: new Map(),
+        senba: new Map(),
+        accepted: senba ? new Map() : null,
+        outgoing: null,
         mine: 0,
         paid: false,
         shareChecked: false,
@@ -150,6 +170,7 @@ export function createMobSync(room, world) {
         near,
         view,
         parry,
+        freeze,
         credit,
         solo,
       }
@@ -164,6 +185,10 @@ export function createMobSync(room, world) {
     settle(this)
     this.gen = gen
     this.book.clear()
+    this.accepted?.clear()
+    this.outgoing = null
+    mobs[this.id].cb.pz = null
+    this.senba.clear()
     this.mine = 0
     this.deathX = this.deathY = undefined
     this.paid = false
@@ -215,6 +240,9 @@ export function createMobSync(room, world) {
   }
   // 接手時不能退回跟隨前的舊姿勢，首格撲擊也從接管點起算。
   function resetBody(m) {
+    // 跟隨畫面會在快照之間預播 c.t，交棒時用同一份主控剩餘秒數接回戰鬥時鐘。
+    const c = m.cb
+    if (c.st === 'stag' && c.pz?.stun > 0) c.t = c.stagD - c.pz.stun
     m.bfOk = false
     m.bfX = m.lpX = m.X
     m.bfY = m.lpY = m.Y
@@ -226,7 +254,8 @@ export function createMobSync(room, world) {
       dist = Infinity
     for (let i = 0; i < players.length; i++) {
       const a = players[i]
-      if (a.safe || (c.st === 'roam' && !c.agg && !c.hostile && !c.timid && !a.mode)) continue
+      // 岩羊群受驚（startled）的那一格也要有目標，才會逃開
+      if (a.safe || (c.st === 'roam' && !c.agg && !c.hostile && !c.timid && !c.startled && !a.mode)) continue
       const d = Math.hypot(m.X - a.X, m.Y - a.Y)
       if (a === this.focus && (c.st === 'wind' || c.st === 'strike') && d < 45) return a
       if (d < dist) {
@@ -239,20 +268,66 @@ export function createMobSync(room, world) {
   }
   // 最新事件對應最低位，另送 16 筆暴擊旗標，不改舊端依賴的 k 事件長度與判定。
   let critMask = 0
+  // 每筆事件三位元，最多 16 筆，沿用 e72 的序號與收件高水位。
+  // 0 無、1/2 火輕重、3/4 冰輕重。保持 k 的九欄格式，舊客戶端仍可判讀傷害。
+  let bladeMask = 0
   function event(kind, ...args) {
     critMask = (critMask << 1) & 65535
+    bladeMask = (bladeMask % 2 ** 45) * 8
     events.push([++eventNo, kind, ...args])
     if (events.length > 16) events.shift()
   }
-  function hit(d, grade, stag, push, dx, dy, crit) {
+  // 原主控的 k 等到送出快照時才排入事件環。若先退到背景或改由別人接手，
+  // 留下逐擊帳本，只有接手者確認後的 j 可以播放，不讓舊 k 跟著回前景。
+  const pendingK = []
+  function emitHit(id, gen, d, grade, stag, vx, vy, crit, blade) {
+    event('k', id, gen, d, grade, stag, vx, vy)
+    if (crit) critMask |= 1
+    bladeMask += blade
+  }
+  function hit(d, grade, stag, push, dx, dy, crit, blade = 0, force, P, T, forced) {
+    const vx = round(push * dx), vy = round(push * dy)
+    if (!valid(blade, 4)) blade = 0
+    if (this.accepted && force !== undefined) {
+      const row = [d, forced, force, P, T, stag, vx, vy, grade, +crit]
+      const strike = queueStrike(this, me, row, this.mine - (this.senba.get(me) || 0), blade)
+      if (this.follow) return true
+      pendingK.push({ id: this.id, gen: this.gen, strike })
+      if (pendingK.length > 16) pendingK.shift()
+    } else emitHit(this.id, this.gen, d, grade, stag, vx, vy, crit, blade)
     this.mine += d
     if (!this.follow) this.book.set(me, this.mine)
-    event('k', this.id, this.gen, d, grade, stag, round(push * dx), round(push * dy))
-    if (crit) critMask |= 1
     return this.follow
+  }
+  function flushHostHits() {
+    if (host === me) for (const { id, gen, strike } of pendingK) {
+      const [d, , , , , stag, vx, vy, grade, crit] = strike.row
+      emitHit(id, gen, d, grade, stag, vx, vy, crit, strike.blade)
+      strike.blade = 0 // 之後若要補送傷害，不再補播已送出的附魔
+    }
+    pendingK.length = 0
+  }
+  // j 僅回放已入帳的跟隨端命中，無論遺失或重送均不影響判定。出手者已播特效，只補跳字。
+  function strikeFx(m, who, d, grade, crit, blade) {
+    if (who === me) world.strikeNumber?.(m, d, grade, crit)
+    else if (Math.hypot(P.X - m.X, P.Y - m.Y) < 100) {
+      const actor = peers.get(who)
+      fx.hit(m, d, grade, actor || self, crit, actor ? blade : 0)
+      hits++
+    }
+  }
+  function confirmed(m, who, d, grade, crit, blade) {
+    event('j', m.net.id, m.net.gen, who, d, grade, +crit)
+    // 主控沿用 j 的事件序號與 blade72，不另發 k，避免再次跳字或播放。
+    bladeMask += blade
+    strikeFx(m, who, d, grade, crit, blade)
   }
   function parry() {
     event('p', this.id, this.gen, this.attack)
+  }
+  // 0.17 冰霜附魔凍結：交給主控照秒數強制僵直（0.1 秒為單位，最多 2 秒）。舊版客戶端不認得 'f'，會直接略過。
+  function freeze(sec) {
+    event('f', this.id, this.gen, Math.max(1, Math.min(20, Math.round(sec * 10))))
   }
   function skill(id, x, y, f, x0, y0) {
     event('s', id, round(x), round(y), round(f), round(x0), round(y0))
@@ -261,6 +336,7 @@ export function createMobSync(room, world) {
     if (!Array.isArray(list)) return
     const first = a.last === null
     const mask = valid(a.pr.crit72, 65535) ? a.pr.crit72 : 0
+    const blades = valid(a.pr.blade72, 2 ** 48 - 1) ? a.pr.blade72 : 0
     if (first) a.last = 0
     for (let i = Math.max(0, list.length - 16); i < list.length; i++) {
       const e = list[i]
@@ -279,8 +355,15 @@ export function createMobSync(room, world) {
       if (!valid(e[2], 199)) continue
       const m = mobs[e[2]]
       if (!m || m.net.gen !== e[3]) continue
+      const offset = list.length - 1 - i
+      if (e[1] === 'j' && senba && a.id === host && typeof e[4] === 'string' &&
+          valid(e[5], 1e6) && valid(e[6], 3) && valid(e[7], 1)) strikeFx(m, e[4], e[5], e[6], !!e[7], Math.floor(blades / 8 ** offset) % 8)
       if (e[1] === 'p' && host === me && m.net.attack === e[4] && (m.cb.st === 'strike' || m.cb.st === 'recover'))
         world.stagger(m, 1.3)
+      if (e[1] === 'f') {
+        if (host === me && valid(e[4], 20) && e[4] > 0 && e.length === 5 && m.cb.st !== 'dead') world.stagger(m, e[4] / 10)
+        continue
+      }
       if (
         e[1] !== 'k' ||
         e.length !== 9 ||
@@ -292,10 +375,11 @@ export function createMobSync(room, world) {
       )
         continue
       if (Math.hypot(P.X - m.X, P.Y - m.Y) < 100) {
-        fx.hit(m, e[4], e[5], a, (mask >>> (list.length - 1 - i)) & 1)
+        fx.hit(m, e[4], e[5], a, (mask >>> offset) & 1, Math.floor(blades / 8 ** offset) % 8)
         hits++
       }
-      if (host === me && m.cb.st !== 'dead') {
+      // v9 的 k 是主控本人已結算的命中，換手後不得重做打斷。
+      if (!senba && host === me && m.cb.st !== 'dead') {
         m.cb.vx += e[7]
         m.cb.vy += e[8]
         if (e[6] < 0 || (e[6] > 0 && !(m.cb.timid && m.cb.st === 'chase' && e[6] < 0.4) && m.cb.immune <= 0 && m.cb.st !== 'wind' && m.cb.st !== 'strike'))
@@ -303,19 +387,33 @@ export function createMobSync(room, world) {
       }
     }
   }
-  function ledger(who, rows) {
+  // 先記貢獻再判死亡，主控本人與跟隨端都只走既有 credit / paid 一次。
+  function damage(m, who, amount, crane = false, fraction = 0) {
+    const n = m.net
+    n.book.set(who, (n.book.get(who) || 0) + amount)
+    if (crane) {
+      n.senba.set(who, (n.senba.get(who) || 0) + amount)
+    }
+    if (who === me) n.mine = n.book.get(me)
+    m.cb.agg = true
+    m.cb.hp = Math.max(0, m.cb.hp - amount)
+    if (!m.cb.hp) {
+      m.cb.pz = null
+      world.mobDie(m)
+    } else if (crane) sharedPoise(world, m, 0, 0, 0, fraction)
+  }
+  function ledger(who, { d72: rows, dBlade72 }) {
     if (!Array.isArray(rows)) return
     for (const r of rows.slice(0, 64)) {
       if (!Array.isArray(r) || !valid(r[0], 199) || !valid(r[2], 1e6)) continue
       const m = mobs[r[0]]
       if (!m || m.net.gen !== r[1] || m.cb.st === 'dead') continue
-      const book = m.net.book,
-        old = book.get(who) || 0
-      if (r[2] <= old) continue
-      book.set(who, r[2])
-      m.cb.agg = true
-      m.cb.hp = Math.max(0, m.cb.hp - (r[2] - old))
-      if (!m.cb.hp) world.mobDie(m)
+      if (senba && r.length === 5) {
+        settleStrikes(m, who, r, world, damage, confirmed, dBlade72?.[r[0]])
+        continue
+      }
+      const old = (m.net.book.get(who) || 0) - (m.net.senba.get(who) || 0)
+      if (r[2] > old) damage(m, who, r[2] - old)
     }
   }
   // 每列依序為編號、重生代、姿勢、血量、狀態與計時、招式與出招序號、前搖、
@@ -323,7 +421,7 @@ export function createMobSync(room, world) {
   function pack(m) {
     const n = m.net,
       c = m.cb
-    return [
+    const row = [
       n.id,
       n.gen,
       round(m.X),
@@ -342,22 +440,26 @@ export function createMobSync(room, world) {
       round(c.rec),
       round(c.stagD),
       round(c.immune),
-      // 原本的仇恨旗標高位只給鹿用，主控換手也不能重複角頂。
-      +!!c.agg | (c.timid && c.rammed ? 2 : 0),
+      // 原本的仇恨旗標高位只給鹿用，主控換手也不能重複角頂。4＝受驚逃開的岩羊（換主控後照樣逃，不會變成反擊）
+      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0),
       // 死亡後不再使用衝刺起點，兩欄改放掉落基準點。
       n.deathX ?? round(c.sx),
       n.deathY ?? round(c.sy),
       round(c.dsum),
       round(c.vx),
       round(c.vy),
-      [...n.book],
+      Array.from(n.book, ([peer, total]) => n.accepted?.has(peer)
+        ? [peer, total, n.senba.get(peer) || 0, n.accepted.get(peer)]
+        : n.senba.has(peer) ? [peer, total, n.senba.get(peer)] : [peer, total]),
       Object.keys(c.moves).map((k) => Math.max(0, round(c.mcd[k]))),
     ]
+    if (senba) row.push(packPoise(c))
+    return row
   }
   function apply(r) {
     if (
       !Array.isArray(r) ||
-      r.length !== 26 ||
+      r.length !== (senba ? 27 : 26) ||
       !valid(r[0], 199) ||
       !valid(r[1], 1e9) ||
       !valid(r[6], 6) ||
@@ -396,10 +498,21 @@ export function createMobSync(room, world) {
       }
     }
     if (r[1] !== n.gen) n.respawn(r[1])
+    n.mine -= n.senba.get(me) || 0
     n.book.clear()
-    for (const pair of r[24])
-      if (Array.isArray(pair) && typeof pair[0] === 'string' && valid(pair[1], 1e6) && pair[1])
-        n.book.set(pair[0], pair[1])
+    n.accepted?.clear()
+    n.senba.clear()
+    for (const pair of r[24]) {
+      if (!Array.isArray(pair) || typeof pair[0] !== 'string' || !valid(pair[1], 1e6) || !pair[1]) continue
+      n.book.set(pair[0], pair[1])
+      if (senba && valid(pair[3], 1e6)) n.accepted.set(pair[0], pair[3])
+      if (senba && pair[2] && valid(pair[2], pair[1])) n.senba.set(pair[0], pair[2])
+    }
+    n.mine += n.senba.get(me) || 0
+    if (n.accepted?.has(me)) {
+      n.mine = n.book.get(me)
+      acknowledge(n, me)
+    }
     const snap = !n.seen || st === 'dead' || Math.hypot(m.X - r[2], m.Y - r[3]) > 6
     n.goalX = r[2]
     n.goalY = r[3]
@@ -435,6 +548,10 @@ export function createMobSync(room, world) {
     c.immune = r[17]
     c.agg = !!(r[18] & 1)
     if (c.timid) c.rammed = !!(r[18] & 2)
+    if (c.herd) {
+      c.flee = !!(r[18] & 4)
+      c.hpSeen = r[5]
+    }
     if (st === 'dead') {
       n.deathX = r[19]
       n.deathY = r[20]
@@ -454,6 +571,7 @@ export function createMobSync(room, world) {
     if (prev !== st || fresh) fx.transition(m, st, prev)
     c.st = st
     c.t = r[7]
+    if (senba) restorePoise(m, r[26])
     c.sink = st === 'dead' ? Math.min(1.2, Math.max(0, (c.t - 3.5) * 0.5)) : 0
     if (st === 'dead') { const k = n.credit(); if (k === 1) world.reward(m); else if (k === 2) world.share?.(m) }
   }
@@ -486,8 +604,8 @@ export function createMobSync(room, world) {
         s = pr?.s
       if (p.sameTab || pr?.g !== 'm1') continue
       // 先篩出同版玩家，選主、狀態、命中事件、累計傷害與仇恨都只讀這份名單。
-      if (pr.mv !== MOB_VERSION) {
-        if (!notified && Number.isInteger(pr.mv) && pr.mv > MOB_VERSION) {
+      if (pr.mv !== version) {
+        if (!notified && Number.isInteger(pr.mv) && pr.mv > version) {
           notified = true
           world.toast?.('遊戲已更新，請重新整理')
         }
@@ -521,7 +639,10 @@ export function createMobSync(room, world) {
       if (a.id < low) low = a.id
       if (b[1] && (!ready || a.id < ready)) ready = a.id
     }
-    for (const [id, a] of peers) if (now - a.present > 30000) peers.delete(id)
+    for (const [id, a] of peers) if (now - a.present > PEER_TTL) {
+      peers.delete(id)
+      senba?.forget(id)
+    }
     // 原主控的識別碼通常較小。重連後若還有人能主持，繼續跟隨，
     // 避免滿三秒就用落後一個網路往返的帳本反搶。全員都在等時由最早者接手。
     if (!ready && low === me && now - joined >= 3000) rejoining = false
@@ -565,6 +686,7 @@ export function createMobSync(room, world) {
           if (n.follow && host === me) resetBody(m)
           if (!n.follow && host !== me) {
             world.freePack(m)
+            if (senba) m.cb.pz = null
             n.seen = false
           }
           n.follow = host !== me
@@ -579,32 +701,52 @@ export function createMobSync(room, world) {
         readEvents(a, pr.e72)
       }
       if (a.id === host && Array.isArray(pr.w72) && lastFrame !== pr.w72) {
+        // 同一主控送來的舊快照不能把已解除的必暴或已使用的命中序號倒回去。
+        if (senba && (!valid(pr.mobFrame, 1e12) || pr.mobFrame <= (a.frame || 0))) continue
+        if (senba) a.frame = pr.mobFrame
         lastFrame = pr.w72
-        for (const r of lastFrame) apply(r)
+        for (const r of lastFrame) {
+          if (r?.[0] === 'senba') senba?.adopt(r)
+          else apply(r)
+        }
       }
     }
+    const requests = senba?.requests(now) ?? null
+    flushHostHits()
     const dmg = syncDamage(),
       rows = []
     if (host === me) {
-      for (const p of yielded) ledger(p.peer, p.presence.d72)
+      for (const p of yielded) ledger(p.peer, p.presence)
       ledger(me, dmg)
-      for (let i = 1; i < players.length; i++) ledger(players[i].id, players[i].pr.d72)
-      if (players.length > 1) for (const m of mobs) if (m) rows.push(pack(m))
+      for (let i = 1; i < players.length; i++) ledger(players[i].id, players[i].pr)
+      if (senba) {
+        for (const p of yielded) senba.settle(p.peer, p.presence.sc72)
+        senba.settle(me, requests)
+        for (let i = 1; i < players.length; i++) senba.settle(players[i].id, players[i].pr.sc72)
+      }
+      if (players.length > 1) {
+        for (const m of mobs) if (m) rows.push(pack(m))
+        senba?.pack(rows)
+      }
     }
     // b72＝心跳、進場滿三秒、戰鬥模式、安全狀態。舊版房間不讀這四個欄位。
     room.presence({
-      mv: MOB_VERSION,
+      mv: version,
+      mobFrame: senba && rows.length ? ++frameNo : null,
       b72: heartbeat(now),
       w72: host === me ? rows : null,
-      d72: dmg,
+      ...dmg,
+      sc72: requests,
       e72: events,
       crit72: critMask,
+      blade72: bladeMask,
     })
   }
   return {
     tick,
     skill,
     shots: fx.shots,
+    crane: senba?.submit,
     get host() {
       return host
     },

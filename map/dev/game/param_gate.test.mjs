@@ -38,3 +38,11 @@ test('預覽站、分支預覽、本機：不動網址', () => {
 test('正式站沒有參數時不動網址', () => {
   assert.equal(run('realmclimb.pages.dev', ''), null)
 })
+
+test('正式站即使帶 dev 也在遊戲啟動前清除附魔試映參數', () => {
+  for (const host of ['realmclimb.pages.dev', 'realmclimb.github.io']) {
+    assert.equal(run(host, '?enchant=demo&dev'), '/')
+    assert.equal(run(host, '?state=return&enchant=demo'), '/?state=return')
+  }
+  assert.equal(run('preview.realmclimb.pages.dev', '?enchant=demo'), null)
+})

@@ -3,13 +3,16 @@
 // 伺服器擲骰（示範模式一律擲中、不寫名額）、獎勵待發清單（稱號、外觀、天賦球；接口還沒上線就留著，之後自動補發）。
 import { ITEMS } from '../../../js/core.js'
 import { createHidden, demoAllowed } from './hidden_quests.mjs'
-import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, createLifeGuard, syncOnce } from './hidden_server.mjs'
+import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, createStatusPoller, grantReward, sceneKey, watchQuest, createLifeGuard, syncOnce, createTitleVerifier, createCosmeticVerifier } from './hidden_server.mjs'
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
-// 新物品：空白信紙（郵管站伊蓮賣 5 金）、〈千羽迴信〉天賦球（技能本體之後做，先記在背包）
+// 新物品：空白信紙（郵管站伊蓮賣 5 金）、〈千羽迴信〉天賦球。0.17 起由 inventory.mjs 在背包讀檔前登記（Astra 審查第 1 項），
+// 說明文字 CRANES_DESC 也只放在 inventory.mjs，這裡轉出給既有呼叫端；if (!ITEMS.x) 防呆保留，誰先載入都是同一份資料
+import { CRANES_DESC } from './inventory.mjs'
+export { CRANES_DESC }
 if (!ITEMS.blank_letter) ITEMS.blank_letter = { name: '空白信紙', glyph: '箋', color: '#efe6cf', desc: '沒有字的信紙。伊蓮說，有人會買來寄給不在的人。', buy: 5, max: 9 }
-if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: '全服唯一的天賦球。十二隻紙鶴環繞八秒、自動追擊必中，命中四次爆開；環繞時減傷 20%。（技能本體製作中）', max: 1 }
+if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: CRANES_DESC, max: 1 }
 const ITEM_NAME = { orb_thousand_cranes: '〈千羽迴信〉天賦球' }
 // 伺服器核對的最終步驟（hidden_finish：渡船 4、第八盞燈 2、郵筒 4）
 const FINAL = { ferry: 4, eighth: 2, letter: 4 }
@@ -102,6 +105,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       }, 0)
     } else if (e.type === 'say') setTimeout(() => say(e.speaker || data.quests[e.quest]?.title || '隱藏任務', e.lines), 0)
     else if (e.type === 'hint') qui.notify(e.text)
+    else if (e.type === 'near') nearMiss(e.quest, e.path)
     else if (e.type === 'started') {
       ctx.toast('隱藏任務：' + e.title)
       ctx.audio('quest/accept', 1)
@@ -129,6 +133,9 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       const res = demo && D.full[id] ? await roller.demoFull(id) : await roller.roll(id, path)
       if (!valid()) return // 回應晚到、實例已失效：不動引擎
       H.rolled(id, res, path)
+      if (id === 'eighth' && path === 'explore' && res?.result === 'win') lampReply(0)
+      // v7：訪客擲中：先講清楚要綁定 Google 才能領獎、名額保留到什麼時候
+      if (guest && !demo && res?.result === 'win') qui.notify('你目前是訪客：任務完成後要綁定 Google 帳號才能領取獎勵。名額保留到 ' + (Number.isFinite(res.held_until) ? twTime(res.held_until) + '（台灣時間）' : '48 小時後') + '。', '', 9000)
     } finally {
       rolling = false
     }
@@ -189,6 +196,34 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       }
     })
   }
+  // v7：訪客（沒綁 Google）也能擲骰、保留名額、做任務；完成時要已綁定 Google 才發獎
+  const guestWait = {},
+    guestTold = {}
+  const twTime = (ms) => {
+    const d = new Date(ms + 8 * 3600e3)
+    return d.getUTCMonth() + 1 + ' 月 ' + d.getUTCDate() + ' 日 ' + String(d.getUTCHours()).padStart(2, '0') + ':' + String(d.getUTCMinutes()).padStart(2, '0')
+  }
+  // 綁定入口：用設定裡現有的「綁定 Google（保留目前角色）」流程
+  function linkGoogle() {
+    const b = document.getElementById('linkGoogle')
+    if (b && !b.disabled) {
+      b.click()
+      return true
+    }
+    qui.notify('請從選單的「設定」綁定 Google 帳號（保留目前角色）。')
+    return false
+  }
+  function guestPrompt(id, until) {
+    if (guestTold[id] || !valid()) return
+    guestTold[id] = true
+    const when = Number.isFinite(until) ? '名額保留到 ' + twTime(until) + '（台灣時間）' : '名額保留 48 小時'
+    say(data.quests[id].title, ['你完成了這個隱藏任務。', '綁定 Google 帳號後才能領取獎勵。' + when + '，期限內沒有綁定，名額會放回去給別人。'], {
+      choices: ['綁定 Google（保留目前角色）', '晚點再說'],
+      done: (i) => {
+        if (i === 0 && valid()) linkGoogle()
+      },
+    })
+  }
   // 完成要伺服器確認（保留中、未過期），確認了才發獎；沒連上的話之後再試
   let finishing = false
   async function confirmDone() {
@@ -205,11 +240,18 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
           continue
         }
         if (pr.result !== 'ok' && pr.result !== 'done') continue
+        if (guestWait[id] > Date.now()) continue // v7：訪客還沒綁定，一分鐘問一次就好
         const r = await roller.finish(id, H.res(id))
         if (!valid()) break
         if (r.result === 'done') {
+          delete guestWait[id]
           if (H.finished(id, true)) reward(id, flush())
         } else if (r.result === 'expired') H.finished(id, false)
+        else if (r.result === 'need_google') {
+          // v7：訪客完成了，但要綁定 Google 才發獎；名額保留到期限（期限內沒綁定，伺服器會放回名額）
+          guestWait[id] = Date.now() + 60000
+          guestPrompt(id, r.held_until)
+        }
       }
     } finally {
       finishing = false
@@ -246,8 +288,16 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
     refresh()
   }
   // 回 'on'／'off'／'error'（給輪詢器排下一次）
+  let bindDone = false
+  let guest = false // v7：伺服器說這個帳號還沒綁 Google
   async function syncStatus() {
     if (demo) return 'on'
+    // v6：先登記目前角色（第一次登記時綁定到這個帳號；訪客也先綁，避免角色編號外流後被搶先綁走）
+    //     有結果（登記好／已被別的帳號登記）就不再問；伺服器還是 v5（沒有這個函式）、沒登入、連不上：下次輪詢再試
+    if (!bindDone) {
+      const b = await roller.bind()
+      bindDone = b?.result === 'ok' || b?.result === 'taken' || b?.result === 'limit'
+    }
     // 送出前、回來後都檢查實例（syncOnce）；缺表：安靜停用；訪客（need_google）：可以看線索，但不同步獎勵（不發、不送記號）
     // 訪客、缺表回 'off' 給輪詢器（每 5 分鐘再問）；清舊待發時存檔寫不進去回 'error'（退避後再同步）
     const r = await syncOnce({
@@ -256,6 +306,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       cid: ctx.cid,
       guard,
       onAccess: (acc) => {
+        guest = !!acc.guest
         rewardsOk = acc.rewards
         setAvail(acc.avail)
       },
@@ -471,7 +522,22 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
   function lampFlash(reply) {
     const g = ground(T.eighth_lamp.x, T.eighth_lamp.y)
     for (let k = 0; k < 3; k++) setTimeout(() => ctx.flash(E(565, 255, g + 4), 5, 0xffe3a0, 0.45), k * 650)
-    if (reply) for (let k = 0; k < 3; k++) setTimeout(() => ctx.flash(E(625, -60, 6), 18, 0xfff0b0, 0.5), 2400 + k * 650)
+    if (reply) lampReply(2400)
+  }
+  function lampReply(delay) {
+    for (let k = 0; k < 3; k++) setTimeout(() => valid() && ctx.flash(E(625, -60, 6), 18, 0xfff0b0, 0.5), delay + k * 650)
+  }
+  // 沒中：很淡的「差一點」——遠處閃一下就熄（不像擲中時的三下回光，也不出現人物）
+  function nearMiss(id, path) {
+    if (path !== 'explore' || !valid()) return
+    if (id === 'eighth') setTimeout(() => valid() && ctx.flash(E(625, -60, 6), 9, 0xfff0b0, 0.16), 500)
+    else if (id === 'ferry') {
+      const p = T.ferry_far
+      setTimeout(() => valid() && ctx.flash(E(p.x, p.y, ground(p.x, p.y) + 1.5), 3, 0xffd27a, 0.18), 400)
+    } else if (id === 'letter') {
+      const p = T.letter_box
+      ctx.flash(E(p.x, p.y, ground(p.x, p.y) + 1.1), 1.2, 0xffe9b0, 0.14)
+    }
   }
   async function play(e) {
     const id = e.id
@@ -539,7 +605,8 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
         return
       }
       if (r.flash) {
-        lampFlash(true)
+        // 對岸回光只在確定開始時（委託路擲中過的當晚）；要擲的等伺服器結果（擲中才回光，沒中只有很淡的一閃）
+        lampFlash(!!r.reply)
         ctx.audio('lampFlash', 0.8)
       }
       if (r.climb) return say('鐘樓', ['你踩著繩梯又爬上了鐘樓頂。'], { done: () => valid() && fade(() => valid() && ctx.teleport(564.4, 255.5)) })
@@ -638,6 +705,12 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
   if (demo) flush()
   // 第二輪 P1-2：委託板接件、放棄、交件時重算互動點（停用時才接 b16，魚簍也要馬上出現）
   const unwatch = watchBoard(board, () => refresh())
+  // v6：別的玩家畫面上的限定稱號以伺服器紀錄為準（#316 的稱號顯示「有就用」：window.__hiddenTitles?.check(角色, 名字, 稱號)）
+  const titleCheck = createTitleVerifier({ lookup: (cids) => roller.titles(cids), live: () => live && valid() })
+  globalThis.__hiddenTitles = titleCheck
+  // v9：別的玩家畫面上的限定外觀（斗笠、提燈、郵差包）也以伺服器紀錄為準（mp.js：window.__hiddenCosmetics?.mask(角色, 名字, 外觀碼)）
+  const cosmeticCheck = createCosmeticVerifier({ lookup: (cids) => roller.cosmetics(cids), live: () => live && valid() })
+  globalThis.__hiddenCosmetics = cosmeticCheck
   // 預覽整合 P1-B：主線完成時也重新登記（主線條件剛完成，互動點要馬上出現）；另外每 5 秒比對場景指紋，補上沒收到事件的情況
   const unquest = watchQuest(ctx.quest, () => refresh())
   const sceneTimer = setInterval(() => {
@@ -717,6 +790,8 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
     tools: demo ? tools : null,
     destroy() {
       guard.destroy() // 一開始就讓這個實例失效（之後才回來的非同步回應一律停止）
+      if (globalThis.__hiddenTitles === titleCheck) delete globalThis.__hiddenTitles
+      if (globalThis.__hiddenCosmetics === cosmeticCheck) delete globalThis.__hiddenCosmetics
       clearInterval(tick)
       clearInterval(flushTimer)
       clearInterval(clockTimer)
