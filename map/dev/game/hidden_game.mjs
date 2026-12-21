@@ -14,24 +14,36 @@ const ITEM_NAME = { orb_thousand_cranes: '〈千羽迴信〉天賦球' }
 // 伺服器核對的最終步驟（hidden_finish：渡船 4、第八盞燈 2、郵筒 4）
 const FINAL = { ferry: 4, eighth: 2, letter: 4 }
 
-export async function mountHidden(ctx, { board, data, mainDone }) {
+// ============================================================================
+// 隱藏任務總開關（12-21 製作人與 Astra 決定：0.16 正式站先不開放限量名額）
+//   false：正式模式完全停用——不查伺服器（任何 rpc 都不送）、不登記隱藏任務互動點、不顯示老船工、伊蓮不賣空白信紙、
+//          博特不給線索、魚簍不扣獸肉。就算有人先執行了資料庫指令，正式站也不會開放。
+//   委託板（含第二幕 b16 魚簍交件、b17）與每天上限完全不受影響；示範模式（?hiddendemo，只在預覽站與本機）照常可用。
+//   開放前要做的事與怎麼打開：見 dev/docs/hidden/spec.md「開放前要做的事」。
+export const HIDDEN_LIVE = false
+// ============================================================================
+
+export async function mountHidden(ctx, { board, data, mainDone, live: liveOpt = HIDDEN_LIVE }) {
   const { THREE, scene, E, ground, qui } = ctx
   const host = location.hostname
   const demo = new URLSearchParams(location.search).has('hiddendemo') && demoAllowed(host, !!globalThis.RC_DEV)
   // 時間一律用伺服器的台灣時間（伺服器時鐘差每 10 分鐘對一次）；示範模式另外可以把時鐘、潮汐、天氣撥到想拍的樣子
   const D = { offset: 0, tide: null, rain: null, full: {} }
-  // P1-4：伺服器有沒有隱藏任務（表、函式）。unknown＝還沒問到（先當停用）；off＝確定沒有（安靜停用）；示範模式一律 on
-  let avail = demo ? 'on' : 'unknown'
+  // 總開關：示範模式不受影響；正式模式關閉時跟「伺服器缺表」一樣安靜停用，而且連問都不問
+  const live = demo || liveOpt === true
+  // P1-4：伺服器有沒有隱藏任務（表、函式）。unknown＝還沒問到（先當停用）；off＝確定沒有或總開關關閉（安靜停用）；示範模式一律 on
+  let avail = demo ? 'on' : live ? 'unknown' : 'off'
   // 第三輪 P2：可以同步獎勵（伺服器回 ok 的帳號）；訪客可以看線索但不同步獎勵、不送記號
   let rewardsOk = demo
   // 換角時序（P2）：實例有效＝還沒銷毀、初始化時的角色＝目前 rc_cid、分頁可寫入；失效就停止處理，待發與待送記號留給有效的實例
   const guard = createLifeGuard({
     cid: ctx.cid,
+    // P2-4：rc_cid 被移除或讀取失敗＝無效（不回退成初始化時的角色）
     currentCid: () => {
       try {
-        return globalThis.localStorage?.getItem('rc_cid') ?? ctx.cid
+        return globalThis.localStorage?.getItem('rc_cid') ?? null
       } catch (e) {
-        return ctx.cid
+        return null
       }
     },
     writable: () => globalThis.RCMP?.writable !== false,
@@ -53,22 +65,26 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     writable: () => globalThis.RCMP?.writable !== false,
     demo,
     enabled: () => avail === 'on',
+    alive: () => valid(), // P2-3：實例失效時引擎的任何寫入都安靜拒絕（對話回呼、延遲回呼、示範工具都擋得住）
   })
-  const roller = createRoller({ demo, client: ctx.sbClient, name: () => ctx.charName(), cid: () => ctx.cid, now })
-  // 進度依序送到伺服器（只收原步重送或前進一步；失敗會重送，定時器也會補送）
-  const steps = createStepSender(roller.progress)
+  // P2-2：送出前、等 Supabase client 回來後都檢查實例
+  // 總開關關閉：任何 rpc 都不送（valid 恆為假）
+  const roller = createRoller({ demo, client: ctx.sbClient, name: () => ctx.charName(), cid: () => ctx.cid, now, valid: () => live && valid() })
+  // 進度依序送到伺服器（只收原步重送或前進一步；失敗會重送，定時器也會補送）；P2-1：每次送出、等待重送後都檢查實例
+  const steps = createStepSender(roller.progress, { valid })
   async function syncClock() {
+    if (!valid()) return // P3-1：分頁被接管、換角、已銷毀就不校時
     const o = await roller.offset()
-    if (o !== null) server = o
+    if (o !== null && valid()) server = o
   }
-  const clockTimer = demo ? 0 : setInterval(syncClock, 600000)
-  if (!demo) syncClock()
+  const clockTimer = demo || !live ? 0 : setInterval(syncClock, 600000)
+  if (!demo && live) syncClock()
   const T = data.targets
   const inv = () => ctx.inv()
 
   // ---------- 對話 ----------
   function say(speaker, lines, opts = {}) {
-    if (!lines?.length) return false
+    if (!lines?.length || !valid()) return false
     if (qui.chat(speaker, lines, { title: '隱藏任務', endLabel: '繼續', ...opts })) return true
     qui.notify(lines.join(''))
     return false
@@ -77,7 +93,9 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     if (e.type === 'dialog') {
       const d = e.dialog
       setTimeout(() => {
-        if (!qui.chat(d.speaker, d.lines, { title: '隱藏任務　' + d.title, endLabel: d.last ? '完成' : '繼續', done: () => H.confirm(), cancel: () => H.cancel() })) H.cancel()
+        // P2-3：對話開著時換角／分頁被接管／銷毀，按鈕回呼不准再確認任務
+        if (!valid()) return H.cancel()
+        if (!qui.chat(d.speaker, d.lines, { title: '隱藏任務　' + d.title, endLabel: d.last ? '完成' : '繼續', done: () => (valid() ? H.confirm() : H.cancel()), cancel: () => H.cancel() })) H.cancel()
       }, 0)
     } else if (e.type === 'say') setTimeout(() => say(e.speaker || data.quests[e.quest]?.title || '隱藏任務', e.lines), 0)
     else if (e.type === 'hint') qui.notify(e.text)
@@ -209,6 +227,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     else confirmDone()
   }
   const flushTimer = setInterval(() => {
+    if (!valid()) return
     if (!demo && avail !== 'on') return
     if (H.pending().length) flush()
     if (!demo && H.acks().length) ackNow()
@@ -245,7 +264,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     return r
   }
   // 第二輪 P2：暫時連不上 5、15、30、60 秒退避；確定缺表每 5 分鐘再問，建表後不用重整就恢復
-  const poller = demo ? null : createStatusPoller({ check: syncStatus })
+  const poller = demo || !live ? null : createStatusPoller({ check: syncStatus })
   poller?.run()
 
   // ---------- 畫面：夜色、淡出、示範標示 ----------
@@ -325,7 +344,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   }
   const inter = new Map()
   function refresh() {
-    if (guard.destroyed) return // 已銷毀的場景不再登記互動點
+    if (guard.destroyed || !valid()) return // 已銷毀或失效的實例不再登記互動點
     sceneSig = sceneKey(H, board)
     const want = new Map(),
       keep = new Set()
@@ -457,17 +476,19 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       ctx.flash(E(p.x, p.y, ground(p.x, p.y) + 1.2), 4, 0xffd27a, 1.2)
       lamps.push({ x: p.x, y: p.y, until: Infinity, q: 'ferry' })
     } else if (id === 'cross') {
-      await fade(() => ctx.teleport(T.ferry_far.x, T.ferry_far.y))
+      await fade(() => valid() && ctx.teleport(T.ferry_far.x, T.ferry_far.y))
+      if (!valid()) return
       refresh()
       H.pulse()
     } else if (id === 'climb') {
-      await fade(() => ctx.teleport(564.4, 255.5))
+      await fade(() => valid() && ctx.teleport(564.4, 255.5))
+      if (!valid()) return
       H.pulse()
     } else if (id === 'eighthLight') {
       ctx.cine(625, -60, 8, 9)
       eighthLight()
     } else if (id === 'descend') {
-      await fade(() => ctx.teleport(T.eighth_ladder.x - 1.2, T.eighth_ladder.y - 1))
+      await fade(() => valid() && ctx.teleport(T.eighth_ladder.x - 1.2, T.eighth_ladder.y - 1))
     } else if (id === 'rain') rain(true)
     else if (id === 'crane') {
       const [x, y] = ctx.where()
@@ -489,6 +510,8 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   function onInteract(e) {
     const id = String(e.detail?.id || '')
     if (!id.startsWith('hid:')) return
+    // P2-3：實例失效（換角、分頁被接管、已銷毀）不處理任何互動（魚簍投餵、b16 交件、潮燈、郵筒、線索）
+    if (!valid()) return
     const target = id.slice(4)
     if (H.interact(target)) return
     if (target === 'ferry_basket') {
@@ -515,7 +538,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
         lampFlash(true)
         ctx.audio('lampFlash', 0.8)
       }
-      if (r.climb) return say('鐘樓', ['你踩著繩梯又爬上了鐘樓頂。'], { done: () => fade(() => ctx.teleport(564.4, 255.5)) })
+      if (r.climb) return say('鐘樓', ['你踩著繩梯又爬上了鐘樓頂。'], { done: () => valid() && fade(() => valid() && ctx.teleport(564.4, 255.5)) })
       if (r.roll) return setTimeout(() => roll(r.roll, r.path), 3200)
       if (r.lines?.length) setTimeout(() => say('鐘樓下的潮燈', r.lines), r.flash ? 3200 : 0)
       return
@@ -545,13 +568,15 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   // 人物閒聊（線索）：伊蓮（第一幕完成後，還賣空白信紙）、博特（第二幕完成後，每天第一次）
   const chatted = {}
   function talk(npc) {
+    if (!valid()) return false
     if (npc === 'elaine' && H.enabled() && H.open('letter') && H.status('letter') === 'open' && !paper()) {
       const lines = [...data.quests.letter.clues.elaine, '……你要不要也買一張空白信紙？五金。']
       return qui.chat('伊蓮', lines, {
         title: '郵管站',
         choices: ['買一張空白信紙（5 金）', '不用了'],
         done: (i) => {
-          if (i !== 0) return
+          // P2-3：對話開著時換角／被接管，不准買
+          if (i !== 0 || !valid()) return
           const ok = inv()?.buy('blank_letter')
           qui.notify(ok ? '買到〈空白信紙〉×1' : '金幣不夠或背包放不下')
         },
@@ -569,7 +594,7 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
   // ---------- 每 0.25 秒：石台（退潮時站上去）、自動步驟 ----------
   let onStone = false
   const tick = setInterval(() => {
-    if (globalThis.RC_MODAL || document.hidden) return
+    if (globalThis.RC_MODAL || document.hidden || !valid()) return
     const [x, y] = ctx.where()
     const s = T.ferry_stone
     const inStone = Math.hypot(x - s.x, y - s.y) <= s.radius
@@ -659,7 +684,9 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
     // 示範：直接顯示「名額滿了之後的痕跡」（完成者名字用示範名字）
     async trace(q) {
       if (!demo) return false
-      H.rolled(q, await roller.demoFull(q))
+      const r = await roller.demoFull(q)
+      if (!valid()) return false
+      H.rolled(q, r)
       refresh()
       return true
     },
@@ -673,6 +700,11 @@ export async function mountHidden(ctx, { board, data, mainDone }) {
       clearTimeout(c._t)
       if (ms) c._t = setTimeout(() => c.classList.remove('on'), ms)
     },
+  }
+  // P3-2：保留舊工具引用也不能動：實例失效時所有示範工具一律不做事（不寫舊示範存檔、不呼叫目前全域的發放介面、不改潮汐）
+  for (const k of Object.keys(tools)) {
+    const f = tools[k]
+    if (typeof f === 'function') tools[k] = (...a) => (valid() ? f(...a) : false)
   }
   return {
     H,

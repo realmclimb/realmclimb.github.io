@@ -5,7 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createHidden } from './hidden_quests.mjs'
-import { createStepSender, missingBackend, sendAcks } from './hidden_server.mjs'
+import { createStepSender, missingBackend, sendAcks, createRoller } from './hidden_server.mjs'
 import { createDb, FINAL } from './hidden_quota_model.mjs'
 
 const data = JSON.parse(readFileSync(new URL('./hidden_quests.json', import.meta.url)))
@@ -515,4 +515,65 @@ test('最終複驗 P2：郵筒投信送出前就要檢查實例有效（唯讀�
   const j = src.indexOf('roller.letterPost()', i)
   assert.ok(i > 0 && j > i, '找不到投信分支')
   assert.match(src.slice(i, j), /if \(!valid\(\)\) return/, '投信送出前沒有檢查實例有效')
+})
+
+// ========== Astra 掃描 d71c073（正式開放前）：模組層 ==========
+test('掃描 P2-1：進度第一次失敗、等待重送期間實例失效 → 不送第二次（發送器自己就擋，不靠 rpc）', async () => {
+  let ok = true,
+    sent = 0
+  let release
+  const gap = new Promise((r) => (release = r))
+  const S = createStepSender(async () => (sent++, { result: 'error' }), { wait: () => gap, valid: () => ok })
+  const p = S.want('ferry', 'r1', 1)
+  await new Promise((r) => setImmediate(r))
+  assert.equal(sent, 1)
+  ok = false // 等 1.5 秒的期間被銷毀／接管
+  release()
+  assert.equal((await p).result, 'stale')
+  assert.equal(sent, 1)
+  assert.equal(S.ended('ferry'), '', '不記成終止（留給有效的實例接手）')
+})
+
+test('掃描 P2-2：等 Supabase client 回來前實例失效 → 投信等請求都不送出；送出前就失效也不送', async () => {
+  let ok = true,
+    open
+  const calls = []
+  const client = { rpc: async (fn) => (calls.push(fn), { data: { result: 'posted' }, error: null }) }
+  const R = createRoller({ client: () => new Promise((r) => (open = () => r(client))), cid: () => 'A', valid: () => ok })
+  const p = R.letterPost()
+  await new Promise((r) => setImmediate(r))
+  ok = false // 換角
+  open()
+  assert.deepEqual(await p, { result: 'stale' })
+  assert.deepEqual(calls, [])
+  assert.deepEqual(await R.roll('ferry'), { result: 'stale' })
+  assert.deepEqual(await R.traces('ferry'), [])
+  ok = true
+  const R2 = createRoller({ client: async () => client, cid: () => 'A', valid: () => ok })
+  assert.equal((await R2.letterPost()).result, 'posted', '對照：有效時照常送')
+})
+
+test('掃描 P2-3：引擎的 alive 失效 → 確認任務、投信記錄、魚簍、擲骰結果都不寫，也不跳提示', () => {
+  let ok = true
+  const storage = mem()
+  const ev = []
+  const H = createHidden(data, { key: 'k', storage, now: () => T0, mainDone: () => true, alive: () => ok, onEvent: (e) => ev.push(e.type) })
+  assert.ok(H.resumeHeld('letter', 1, true))
+  const saved = storage.getItem('k')
+  ok = false
+  H.interact('crane1')
+  assert.equal(H.confirm(), false)
+  assert.equal(H.posted(T0, () => true).lines.length, 0)
+  let took = 0
+  H.basket(() => true, () => (took++, true))
+  assert.equal(H.rolled('ferry', { result: 'win', res_id: 'r' }), false)
+  assert.equal(storage.getItem('k'), saved, '存檔完全沒變')
+  assert.equal(took, 0)
+  assert.equal(ev.filter((t) => t === 'hint').length, 0, '失效實例不跳提示')
+})
+
+test('掃描 P2-4：rc_cid 讀不到（被移除、讀取失敗）＝無效', () => {
+  assert.equal(createLifeGuard({ cid: 'A', currentCid: () => null }).valid(), false)
+  assert.equal(createLifeGuard({ cid: 'A', currentCid: () => undefined }).valid(), false)
+  assert.equal(createLifeGuard({ cid: 'A', currentCid: () => 'A' }).valid(), true)
 })

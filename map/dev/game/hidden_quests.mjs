@@ -26,7 +26,8 @@ export function demoAllowed(host, dev = false) {
 }
 
 const IDS = ['ferry', 'eighth', 'letter']
-export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = Date.now, mainDone = () => false, tide = () => 'mid', rain = () => false, writable = () => true, demo = false, enabled = () => true } = {}) {
+// alive()：這個遊戲實例還有效（未銷毀、角色一致、分頁可寫入）；失效時任何寫入都安靜拒絕（P2-3）
+export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = Date.now, mainDone = () => false, tide = () => 'mid', rain = () => false, writable = () => true, demo = false, enabled = () => true, alive = () => true } = {}) {
   const listeners = new Set(onEvent ? [onEvent] : [])
   const emit = (type, f = {}) => {
     for (const fn of [...listeners]) fn({ type, ...f })
@@ -83,6 +84,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
   const readOnly = !!error
   // 改動一律「先檢查寫入權 → 改 → 存 → 失敗就還原」
   function commit(change) {
+    if (!alive()) return false // 實例已失效（換角、分頁被接管、已銷毀）：不寫、不提示
     if (readOnly) {
       emit('hint', { text: '隱藏任務紀錄讀取失敗，為了保護存檔暫停。請重新整理，或回報問題。' })
       return false
