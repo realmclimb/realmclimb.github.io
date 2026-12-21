@@ -351,3 +351,15 @@ test('黃昏餘暉跨越主光換手，雲帶和天空同時退場，入夜或�
   assert.ok(sample(19 + 20 / 60).w > .5)
   assert.equal(sample(18.5, true).w, 0)
 })
+
+test('22:00 月面跨過天空球三角形內部時仍能達到亮度門檻', () => {
+  const sky = rig().sky
+  assert.equal(patchSky(T, sky), true)
+  // 對準月心的視線。三角面內插的單位向量等於射線打中單位球網格的交點。
+  const dir = new T.Vector3().fromArray(lookAt(22).dir)
+  const dome = new T.Mesh(new T.SphereGeometry(1, 32, 16), new T.MeshBasicMaterial({side:T.BackSide}))
+  const [{point}] = new T.Raycaster(new T.Vector3(), dir).intersectObject(dome)
+  assert.ok(point.dot(dir) < 0.99955, '先重現舊月心暗到完全透明')
+  assert.match(sky.fragmentShader, /ms=max\(dot\(normalize\(vP\),sd\)/)
+  assert.ok(point.normalize().dot(dir) > 0.99975)
+})

@@ -65,7 +65,7 @@ vec2 a=normalize(vP.xz+1e-5),b=normalize(dnSun.xz+1e-5);
 float g=pow(1.-hh,4.)*(.35+.65*pow(max(dot(a,b),0.),3.));
 c=mix(c,c*dnT+dnG*g,dnS.y*(1.-.5*dnS.x));
 c=mix(c,nz,dnS.x)+vec3(.55,.6,.75)*wf*(.4+.6*h)*dnS.x;
-float clear=1.-min(wc,1.),ms=max(dot(vP,sd),0.);
+float clear=1.-min(wc,1.),ms=max(dot(normalize(vP),sd),0.);
 c=afterglow(c,normalize(vP),clear);
 c+=vec3(.78,.85,1.)*(smoothstep(.99955,.99975,ms)*1.4+pow(ms,60.)*.035)*dnS.w*clear;
 vec3 q=floor(vP*360.);float r=fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);
