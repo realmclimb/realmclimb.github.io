@@ -24,7 +24,7 @@
     "lumi": { "name": "露米", "x": 583.6, "y": 231.4 },
     "a2WestSignal": { "name": "第七盞西岸信號柱", "x": 626, "y": 657, "radius": 3.5 },
     "a2EastSignal": { "name": "東岸信號柱", "x": 702, "y": 656, "radius": 3.5 },
-    "a2Rescue": { "name": "倒下的燈柱", "x": 702, "y": 656, "radius": 4 },
+    "a2Rescue": { "name": "倒下的燈柱", "x": 696, "y": 652.2, "radius": 3.5 },
     "a2Dry": { "name": "東岸高地", "x": 705, "y": 672, "radius": 5 },
     "a2Arena": { "name": "沼背獸", "x": 705, "y": 678, "radius": 9 },
     "a2BortAfter": { "name": "博特", "x": 705, "y": 669 },

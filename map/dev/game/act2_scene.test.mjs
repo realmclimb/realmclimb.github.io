@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { scene, spot, codeHint, checkCode, castHook, CODE, GATED, L7, shaftLen, stumpH, shaftR, fallenPose, heldPose, shaftCols, postPose, slackPath } from './act2.mjs'
+import { scene, spot, codeHint, checkCode, castHook, CODE, GATED, L7, PIN, LAT, shaftLen, stumpH, shaftR, fallenPose, heldPose, shaftCols, postPose, slackPath, bortPin, deckEdge, ROD, rodHeld, rodWithSid, rodLocal, rodPitch, hookFly, HOUSE, MILL, houseWindow, houseToMap, millHub, millWindow, millBase, bladeLen } from './act2.mjs'
 const v = (quest, step, flags = {}, completed = []) => ({ quest, step, flags, completed })
 const ids = (s) => s.actors.map((a) => a.id + (a.pose ? ':' + a.pose : ''))
 test('暫代人物只在該段出現', () => {
@@ -14,7 +14,8 @@ test('暫代人物只在該段出現', () => {
   assert.deepEqual(ids(scene(v('07', 0))), ['sid'])
   assert.deepEqual(ids(scene(v('09', 0))), ['bort'])
   assert.deepEqual(ids(scene(v('09', 1))), ['bort', 'lumi'])
-  assert.deepEqual(ids(scene(v('09', 3))), ['bort:down', 'lumi'])
+  assert.deepEqual(ids(scene(v('09', 3))), ['bort:pinned', 'lumi'])
+  assert.deepEqual(ids(scene(v('09', 4))), ['bort:pinned', 'lumi'])
   assert.deepEqual(ids(scene(v('09', 5))), ['bort:sit', 'lumi'])
   assert.deepEqual(ids(scene(v('09', 7))), ['bort', 'lumi'])
   assert.deepEqual(ids(scene(v('09', 9))), [])
@@ -69,6 +70,23 @@ const grounds = {
   平地: () => 1,
   // 實測：第七盞所在的陡岸（往南每公尺降約 1.1 m，Y≈650 以南是河床，北邊 Y≈661 以上是 11.6 m 的岸頂平台）
   陡岸: (X, Y) => Math.min(11.6, Math.max(0.1, 4.93 + (Y - 655) * 1.12)),
+  // 12-21 驗收實測的陡岸（1 m 格點、雙線性內插）：第七盞西南側往河溝的坡，溝底 Y≈650 一帶 0.2～0.4 m（棧道底下不算）
+  實測: (() => {
+    const X0 = 686, Y0 = 649, G = [
+      [3.0, 2.2, 1.5, 0.98, 0.69, 0.42, 0.33, 0.3, 0.3, 0.3, 0.3, 0.3, 0.29], // Y 649（棧道北緣以南的溝底，取地形不取板面）
+      [2.4, 1.5, 1.0, 0.7, 0.4, 0.3, 0.3, 0.3, 0.3, 0.3, 0.2, 0.2, 0.2], // Y 650
+      [3.0, 2.2, 1.7, 1.4, 1.14, 1.11, 1.08, 1.05, 1.03, 1.0, 0.98, 0.95, 0.93], // Y 651
+      [3.7, 3.0, 2.5, 2.2, 1.91, 1.87, 1.83, 1.8, 1.77, 1.73, 1.71, 1.68, 1.65], // Y 652
+      [4.5, 3.8, 3.4, 3.1, 2.86, 2.82, 2.78, 2.75, 2.71, 2.68, 2.65, 2.62, 2.59], // Y 653
+      [5.5, 4.9, 4.5, 4.2, 4.01, 3.97, 3.93, 3.9, 3.86, 3.83, 3.8, 3.77, 3.74], // Y 654
+      [6.5, 5.9, 5.5, 5.4, 5.15, 5.12, 5.08, 5.05, 5.02, 4.98, 4.96, 4.93, 4.9], // Y 655
+      [7.5, 7.0, 6.7, 6.5, 6.37, 6.34, 6.31, 6.29, 6.26, 6.23, 6.21, 6.18, 6.16], // Y 656
+    ]
+    return (X, Y) => {
+      const x = Math.min(G[0].length - 1.001, Math.max(0, X - X0)), y = Math.min(G.length - 1.001, Math.max(0, Y - Y0)), i = Math.floor(x), j = Math.floor(y), u = x - i, w = y - j
+      return (G[j][i] * (1 - u) + G[j][i + 1] * u) * (1 - w) + (G[j + 1][i] * (1 - u) + G[j + 1][i + 1] * u) * w
+    }
+  })(),
   起伏: (X, Y) => 1 + Math.sin(X * 0.9) * 0.35 + Math.cos(Y * 1.3) * 0.2 + (X - 697) * 0.1,
 }
 test('第七盞新模型尺寸：柱身木身同原燈 LP1、斷座石座對齊原燈中段', () => {
@@ -85,20 +103,32 @@ test('倒下的柱身貼地：不穿地、不懸空、長度不變（平地、�
     const L = Math.hypot(bx - ax, by - ay, bh - ah), cos = Math.hypot(bx - ax, by - ay) / L
     assert.ok(Math.abs(L - shaftLen()) < 1e-6, `${name} 長度 ${L}`)
     let gap = Infinity
+    const nx = -L7.fall[1], ny = L7.fall[0]
     for (let i = 0; i <= 200; i++) {
-      const t = i / 200, X = ax + (bx - ax) * t, Y = ay + (by - ay) * t, h = ah + (bh - ah) * t
-      const under = h - shaftR(Math.min(t, 0.999)) / cos - g(X, Y)
-      assert.ok(under >= -L7.fallen.sink - 0.02, `${name} t=${t} 穿地 ${under.toFixed(3)}`)
-      gap = Math.min(gap, under)
+      const t = i / 200, X = ax + (bx - ax) * t, Y = ay + (by - ay) * t, h = ah + (bh - ah) * t, r = shaftR(Math.min(t, 0.999))
+      // 柱身左右兩側（圓截面；側坡上靠上坡那一側先貼地）
+      for (const k of LAT) {
+        const under = h - (r * Math.sqrt(1 - k * k)) / cos - g(X + nx * k * r, Y + ny * k * r)
+        assert.ok(under >= -L7.fallen.sink - 0.02, `${name} t=${t} k=${k} 穿地 ${under.toFixed(3)}`)
+        gap = Math.min(gap, under)
+      }
     }
     assert.ok(gap < 0.03, `${name} 懸空 ${gap.toFixed(3)} m`)
   }
 })
-test('倒下：斷口靠近斷座、頂端順著陡岸落進河道，柱身不壓進斷座', () => {
-  const g = grounds.陡岸, f = fallenPose(g), [sx, sy] = L7.at, [ax, ay] = f.a, [bx, by, bh] = f.b
+test('倒下：斷口靠近斷座、往西南順著陡岸、頂端落進河溝，柱身不壓進斷座、不碰棧道 SC2', () => {
+  const g = grounds.實測, f = fallenPose(g), [sx, sy] = L7.at, [ax, ay] = f.a, [bx, by, bh] = f.b
   assert.ok(Math.hypot(ax - sx, ay - sy) < 2.5, '斷口離斷座太遠')
-  assert.ok(by < 651 && g(bx, by) < 0.8, `頂端要落到河道邊（中潮水面約 0.8 m）：${by.toFixed(1)}, 地面 ${g(bx, by).toFixed(2)}`)
+  assert.ok(bx < ax && by < ay, '往西南（河溝）倒')
+  assert.ok(g(bx, by) < 0.8, `頂端要落進河溝（中潮水面約 0.8 m）：地面 ${g(bx, by).toFixed(2)}`)
   assert.ok(bh < f.a[2], '頂端比斷口低（順坡）')
+  // 12-21 驗收：柱身整根（含左右半寬、頂端鐵蓋）在棧道北緣以北至少 0.3 m，而且比棧道板面低（不從棧道底下穿過、不壓到棧道）
+  const nx = -L7.fall[1], ny = L7.fall[0]
+  for (let i = 0; i <= 100; i++) {
+    const t = i / 100, X = ax + (bx - ax) * t, Y = ay + (by - ay) * t, w = shaftR(Math.min(t, 0.999), true)
+    for (const k of [-1, 0, 1]) { const x = X + nx * k * w, y = Y + ny * k * w; assert.ok(y - deckEdge(x) > 0.3, `t=${t} 太靠近棧道：${x.toFixed(1)},${y.toFixed(2)}（北緣 ${deckEdge(x).toFixed(2)}）`) }
+  }
+  assert.ok(bh + shaftR(0.99) < L7.deck.top, '頂端鐵蓋比棧道板面低')
   // 斷座中心到柱軸的最短水平距離 ≥ 斷座半徑＋柱身左右半寬（不重疊）
   for (let i = 0; i <= 100; i++) {
     const t = i / 100, X = ax + (bx - ax) * t, Y = ay + (by - ay) * t
@@ -106,7 +136,7 @@ test('倒下：斷口靠近斷座、頂端順著陡岸落進河道，柱身不�
   }
 })
 test('碰撞框：斷座、倒下柱身擋路，但第二幕要走到的互動點都還站得到', () => {
-  const f = fallenPose(grounds.陡岸), boxes = shaftCols(f)
+  const f = fallenPose(grounds.實測), boxes = shaftCols(f)
   const blocked = (X, Y) => Math.hypot(X - L7.at[0], Y - L7.at[1]) < L7.stumpR + PR || Math.hypot(X - L7.anchor[0], Y - L7.anchor[1]) < L7.post.r + PR ||
     boxes.some((b) => { const dx = X - b.x, dy = Y - b.y, u = dx * Math.cos(b.ang) + dy * Math.sin(b.ang), v = -dx * Math.sin(b.ang) + dy * Math.cos(b.ang)
       return Math.abs(u) < b.hl + PR && Math.abs(v) < b.hw + PR })
@@ -121,19 +151,30 @@ test('碰撞框：斷座、倒下柱身擋路，但第二幕要走到的互動�
     assert.ok(ok / n > 0.6, `${id} 只剩 ${((ok / n) * 100).toFixed(0)}% 站得到`)
   }
   // 博特（受困、坐、站）與露米的位置不在碰撞框裡；纜繩綁點離互動點夠遠
-  for (const [x, y] of [[704.5, 657.5], [700.2, 657.2], [707.5, 667.5], [705, 669], [T.a2BortAfter.x, T.a2BortAfter.y]]) assert.ok(!blocked(x, y), `${x},${y}`)
+  for (const [x, y] of [[707.5, 667.5], [705, 669], [T.a2BortAfter.x, T.a2BortAfter.y]]) assert.ok(!blocked(x, y), `${x},${y}`)
+  // 倒柱前博特站的位置：那時候柱子還立著（倒下柱身的碰撞沒開），只要不在燈座裡
+  assert.ok(Math.hypot(L7.bortAt[0] - L7.at[0], L7.bortAt[1] - L7.at[1]) > L7.stumpR + PR)
+  // 救人：互動點在博特旁邊（受困的博特在互動半徑內），博特身邊上坡那一側站得到人
+  const b = bortPin(), head = [b.x + b.down[0] * 1.0, b.y + b.down[1] * 1.0]
+  assert.ok(Math.hypot(b.x - T.a2Rescue.x, b.y - T.a2Rescue.y) < T.a2Rescue.radius, '受困的博特在救人互動點半徑內')
+  let free = 0
+  for (let a = 0; a < 16; a++) if (!blocked(head[0] + Math.cos((a * Math.PI) / 8) * 0.9, head[1] + Math.sin((a * Math.PI) / 8) * 0.9)) free++
+  assert.ok(free >= 6, `博特頭邊只有 ${free}/16 個方向站得到`)
   for (const id of ['a2EastSignal', 'a2Dry', 'a2BortAfter']) assert.ok(Math.hypot(L7.anchor[0] - T[id].x, L7.anchor[1] - T[id].y) > (T[id].radius || 2) + 0.5, id)
   // 每段碰撞框都蓋得住那段柱身（頂面不低於柱身軸心、半寬至少到木身）
   for (const b of boxes) assert.ok(b.top > Math.min(f.a[2], f.b[2]) && b.hw >= shaftR(0.3, true) * 0.9 - 1e-9)
 })
-test('拉住：斷口卡在斷座尖刺上、斜 22° 往河面倒，纜繩從柱身上段往北拉到岸頂', () => {
+test('拉住：斷口卡在斷座尖刺上、斜 22° 往河溝倒，纜繩從柱身上段往反方向拉到岸頂', () => {
   const base = 3.6, h = heldPose(base)
   assert.ok(h.a[2] > base + stumpH() * 0.8 && h.a[2] < base + stumpH(), '斷口在斷座頂端尖刺之間')
   const tilt = Math.atan2(Math.hypot(h.b[0] - h.a[0], h.b[1] - h.a[1]), h.b[2] - h.a[2])
   assert.ok(Math.abs(tilt - 0.38) < 1e-6)
   assert.ok(h.b[1] < h.a[1], '往南（河面）斜')
   assert.ok(h.rope[2] > base + stumpH() + 3 && h.rope[1] > h.b[1], '纜繩綁在柱身上段、靠岸那一側')
-  assert.ok(L7.anchor[1] > L7.at[1] + 5, '繩樁在北邊岸頂，才拉得住往南倒的柱身')
+  assert.ok(L7.anchor[1] > L7.at[1] + 5, '繩樁在北邊岸頂平台')
+  // 纜繩水平方向跟柱身傾倒方向相反（夾角 > 150°），才拉得住
+  const rx = L7.anchor[0] - h.rope[0], ry = L7.anchor[1] - h.rope[1], c = (rx * L7.fall[0] + ry * L7.fall[1]) / Math.hypot(rx, ry)
+  assert.ok(c < Math.cos((150 * Math.PI) / 180), `纜繩與傾倒方向夾角 ${((Math.acos(c) * 180) / Math.PI).toFixed(0)}°`)
 })
 test('繩樁：埋進土裡露出約 0.8～1 m、坡上不懸空，綁結朝燈柱；倒下時纜繩鬆垂繞過斷座接到柱身', () => {
   const g = grounds.陡岸, base = 3.6, h = heldPose(base)
@@ -150,16 +191,169 @@ test('繩樁：埋進土裡露出約 0.8～1 m、坡上不懸空，綁結朝燈�
     assert.ok((d[0] * f[0] + d[1] * f[1]) / l > 0.999, '綁結朝燈柱')
     assert.ok(Math.hypot(pp.knot[0] - x, pp.knot[1] - y) > 0.2 && pp.knot[2] > gr(x, y) + 0.2, '綁結在樁身正面、地面以上')
   }
-  const f = fallenPose(g), pp = postPose(g, h.rope), sp = slackPath(f, pp.knot)
+  const f = fallenPose(grounds.實測), pp = postPose(g, h.rope), sp = slackPath(f, pp.knot), b = bortPin()
   assert.deepEqual(sp.pts[0], [pp.knot[0], pp.knot[1]])
   for (let i = 0; i + 1 < sp.pts.length; i++) {
     const [x0, y0] = sp.pts[i], [x1, y1] = sp.pts[i + 1]
     for (let u = 0; u <= 1; u += 0.02) {
       const X = x0 + (x1 - x0) * u, Y = y0 + (y1 - y0) * u
       assert.ok(Math.hypot(X - L7.at[0], Y - L7.at[1]) > L7.stumpR + 0.1, `鬆垂纜繩穿過斷座 ${X.toFixed(1)},${Y.toFixed(1)}`)
+      // 也不壓過受困的博特（腳底到頭頂一段，身寬 0.3 m）
+      const along = Math.max(0, Math.min(1.2, (X - b.x) * b.down[0] + (Y - b.y) * b.down[1]))
+      assert.ok(Math.hypot(X - b.x - b.down[0] * along, Y - b.y - b.down[1] * along) > 0.5, `鬆垂纜繩壓過博特 ${X.toFixed(1)},${Y.toFixed(1)}`)
     }
   }
   // 終點在柱身上段（72%）表面
   const m = [f.a[0] + (f.b[0] - f.a[0]) * L7.rope, f.a[1] + (f.b[1] - f.a[1]) * L7.rope]
   assert.ok(Math.abs(Math.hypot(sp.end[0] - m[0], sp.end[1] - m[1]) - shaftR(L7.rope, true) * 0.9) < 1e-6)
+})
+// 12-21 驗收：博特受困＝被撞倒、頭朝下坡，小腿壓在倒下柱身底下（柱身底面離地剛好是小腿的厚度），身體其他地方不被柱身蓋住、不穿模
+test('博特受困：小腿在倒下柱身底下、頭朝下坡，柱身底面離地 0.1～0.35 m，身體不穿進柱身', () => {
+  for (const g of [grounds.陡岸, grounds.實測]) {
+    const f = fallenPose(g), b = bortPin(), [ax, ay, ah] = f.a, [bx, by, bh] = f.b, L = Math.hypot(bx - ax, by - ay), cs = L / Math.hypot(L, bh - ah)
+    const slope = g(b.x, b.y) - g(b.x + b.down[0], b.y + b.down[1]), c = 1 / Math.hypot(1, slope)
+    // 沿身體 s 公尺（從腳底）的水平位置、離柱軸的水平距離（往下坡為正）、那一點的柱軸高
+    const at = (s) => { const X = b.x + b.down[0] * s * c, Y = b.y + b.down[1] * s * c, t = ((X - ax) * (bx - ax) + (Y - ay) * (by - ay)) / (L * L)
+      return { X, Y, t, off: (X - ax - (bx - ax) * t) * b.down[0] + (Y - ay - (by - ay) * t) * b.down[1], h: ah + (bh - ah) * t } }
+    const p = at(PIN.shin)
+    assert.ok(Math.abs(p.off) < 0.12, `小腿離柱軸 ${p.off.toFixed(2)} m`)
+    assert.ok(p.t > 0.08 && p.t < 0.3, `壓在斷口那一段（t=${p.t.toFixed(2)}）`)
+    const under = p.h - shaftR(p.t) / cs - g(p.X, p.Y)
+    assert.ok(under > 0.1 && under < 0.35, `小腿上方柱身底面離地 ${under.toFixed(2)} m`)
+    // 膝蓋以上（沿身體 0.55 m 起到頭頂）：柱身底面高過身體（地面＋0.35 m），不穿模
+    for (let s = 0.55; s <= PIN.len; s += 0.05) {
+      const q = at(s), r = shaftR(Math.min(Math.max(q.t, 0), 0.999))
+      if (Math.abs(q.off) >= r) continue
+      const bottom = q.h - Math.sqrt(r * r - q.off * q.off) / cs
+      assert.ok(bottom > g(q.X, q.Y) + 0.35, `沿身體 ${s.toFixed(2)} m 穿進柱身（底面 ${bottom.toFixed(2)}，地面 ${g(q.X, q.Y).toFixed(2)}）`)
+    }
+    // 身體跟柱身垂直、頭朝下坡、腳尖朝上坡
+    assert.ok(Math.abs(b.down[0] * L7.fall[0] + b.down[1] * L7.fall[1]) < 1e-9)
+    assert.ok(g(b.x + b.down[0], b.y + b.down[1]) < g(b.x, b.y) - 0.3, '頭朝下坡')
+    assert.ok(g(b.face[0], b.face[1]) > g(b.x, b.y), '腳尖朝上坡')
+    // 頭不在河溝裡（高潮 1.6 m 也淹不到）、離棧道遠
+    const head = at(PIN.len)
+    assert.ok(g(head.X, head.Y) > 1.8 && head.Y - deckEdge(head.X) > 2, `頭的位置 ${head.X.toFixed(1)},${head.Y.toFixed(1)} 地面 ${g(head.X, head.Y).toFixed(2)}`)
+  }
+  // 倒柱前博特就站在燈柱倒的那一側（倒下時壓得到），而且離燈柱不遠
+  const d = [L7.bortAt[0] - L7.at[0], L7.bortAt[1] - L7.at[1]], l = Math.hypot(...d)
+  assert.ok((d[0] * L7.fall[0] + d[1] * L7.fall[1]) / l > 0.8 && l < 3.5)
+})
+// 12-21 07 老錫德的釣竿 RD1（製作人 Meshy 建模）
+const MAP = new URL('../../', import.meta.url)
+test('釣竿模型 RD1：近遠兩級檔案齊全、幾何與貼圖都在、蓋過版本章', () => {
+  const ver = JSON.parse(readFileSync(new URL('dev/render/model_versions.json', MAP)))
+  for (const n of ['RD1', 'RD1f']) {
+    const j = JSON.parse(readFileSync(new URL('m/' + n + '.json', MAP)))
+    assert.equal(j.nodes[0].name, n)
+    const prim = j.meshes[0].primitives[0]
+    assert.deepEqual(Object.keys(prim.attributes).sort(), ['NORMAL', 'POSITION', 'TEXCOORD_0'], n + ' 要有頂點法線（原檔沒有，轉檔時重算）')
+    const bin = readFileSync(new URL('m/' + j.buffers[0].uri, MAP))
+    assert.equal(bin.length, j.buffers[0].byteLength)
+    assert.deepEqual(j.images.map((i) => i.uri), [n + '_0.jpg', n + '_1.jpg'])
+    for (const f of [n + '.json', n + '.bin', n + '_0.jpg', n + '_1.jpg']) assert.ok(ver['m/' + f], 'model_versions 缺 ' + f)
+    // 竿身沿 +x、全長 1.90 模型單位（量化範圍 ±32767 × scale）
+    const a = j.accessors[prim.attributes.POSITION], s = j.nodes[0].scale[0]
+    assert.ok(Math.abs((a.max[0] - a.min[0]) * s - 1.902) < 0.01, n + ' 長度')
+    assert.ok((a.max[1] - a.min[1]) * s < 0.25 && (a.max[2] - a.min[2]) * s < 0.16, n + ' 截面')
+  }
+  const near = JSON.parse(readFileSync(new URL('m/RD1.json', MAP))), far = JSON.parse(readFileSync(new URL('m/RD1f.json', MAP)))
+  assert.ok(near.accessors[near.meshes[0].primitives[0].indices].count / 3 <= 14000 && far.accessors[far.meshes[0].primitives[0].indices].count / 3 <= 3500)
+})
+test('釣竿握點、竿尖：握點在繩把上段、竿尖在鐵環，竿尖離握點約 1.5 m（不為零）', () => {
+  assert.ok(ROD.grip[0] > -0.9 && ROD.grip[0] < -0.62, '握點在繩把（x −0.90～−0.62）')
+  assert.ok(ROD.tip[0] > 0.86, '竿尖在鐵環（x > 0.86）')
+  const t = rodLocal(ROD.tip), l = Math.hypot(...t)
+  assert.ok(l > 1.4 && l < 1.6, `竿尖離握點 ${l.toFixed(2)} m`)
+  assert.ok(t[0] > 1.4 && Math.abs(t[2]) < 0.05, '竿尖在竿身前方（+x），不往左右偏')
+  assert.deepEqual(rodLocal(ROD.grip), [0, 0, 0])
+  // 全長 1.71 m、繩把直徑約 11 cm（比劍柄粗：握的時候手指放鬆）
+  assert.ok(Math.abs(1.902 * ROD.k - 1.71) < 0.02)
+  assert.ok(ROD.grip_s > 0.4 && ROD.grip_s < 1)
+  // 手掌拉到右肩前下方：距離肩膀在手臂長度內（約 0.6 m）
+  const r = Math.hypot(...ROD.hand)
+  assert.ok(r > 0.35 && r < 0.58, `手掌離肩 ${r.toFixed(2)} m`)
+})
+test('釣竿：07 借到竿到標好去向（第 1～4 步）拿在主角手上；07.0 在老錫德手上；其他時候都不出現', () => {
+  for (let s = 0; s <= 5; s++) {
+    assert.equal(rodHeld(v('07', s)), s >= 1 && s <= 4, '07.' + s)
+    assert.equal(rodWithSid(v('07', s)), s === 0, '老錫德 07.' + s)
+  }
+  for (const q of ['05', '06', '08', '09', null]) assert.ok(!rodHeld(v(q, 2)) && !rodWithSid(v(q, 0)))
+  assert.ok(!rodHeld(null))
+  // 拋竿：持竿角度開始、結束（不跳）；先往後舉、再甩到竿尖朝下；鉤子在甩的時候才離開竿尖
+  assert.equal(rodPitch(0), ROD.pitch)
+  assert.ok(Math.abs(rodPitch(ROD.cast[ROD.cast.length - 1][0] - 1e-6) - ROD.pitch) < 1e-4)
+  assert.equal(rodPitch(-1), ROD.pitch)
+  assert.ok(rodPitch(0.35) > 1.2 && rodPitch(0.6) < 0, '舉竿、甩竿')
+  // 甩竿那一下最快（0.25 秒甩 86°），每 0.05 秒仍不超過 0.5 rad（20 fps 下一格不會跳到看不出軌跡）
+  for (let t = 0; t < 1.2; t += 0.05) assert.ok(Math.abs(rodPitch(t + 0.05) - rodPitch(t)) < 0.5, '拋竿每 0.05 秒轉不超過 0.5 rad')
+  assert.equal(hookFly(0.3), 0)
+  assert.equal(hookFly(1.1), 1)
+  for (let t = 0; t < 1.2; t += 0.05) assert.ok(hookFly(t + 0.05) >= hookFly(t))
+})
+test('地圖接線：釣線從竿尖接出、持竿每格更新、載入 RD1 兩級', () => {
+  const html = readFileSync(new URL('index.html', MAP), 'utf8')
+  assert.match(html, /a=A2ROD\.on\?A2ROD\.tip\.clone\(\)/)
+  assert.match(html, /function a2Tick\(dt\)\{a2PillarAnim\(dt\);a2RodTick\(dt\);/)
+  assert.match(html, /\['RD1','RD1f'\]\.map\(lv\)/)
+  assert.match(html, /A2ROD\.want=A2M\.rodHeld\(v\)/)
+})
+// 12-21 v0.17 場景模型：燈房 LH1＋背面窗 LH2、風車塔 WM1＋背面窗 WM2（製作人 Meshy 建模）
+test('v0.17 場景模型：八個檔（近遠兩級）齊全、有頂點法線、蓋過版本章、面數在預算內', () => {
+  const ver = JSON.parse(readFileSync(new URL('dev/render/model_versions.json', MAP)))
+  for (const [n, max] of [['LH1', 40000], ['LH1f', 10000], ['LH2', 8000], ['LH2f', 2000], ['WM1', 40000], ['WM1f', 10000], ['WM2', 8000], ['WM2f', 2000]]) {
+    const j = JSON.parse(readFileSync(new URL('m/' + n + '.json', MAP))), prim = j.meshes[0].primitives[0]
+    assert.deepEqual(Object.keys(prim.attributes).sort(), ['NORMAL', 'POSITION', 'TEXCOORD_0'], n)
+    assert.equal(readFileSync(new URL('m/' + j.buffers[0].uri, MAP)).length, j.buffers[0].byteLength, n)
+    assert.ok(j.accessors[prim.indices].count / 3 <= max, n + ' 面數')
+    for (const f of [n + '.json', n + '.bin', n + '_0.jpg', n + '_1.jpg']) assert.ok(ver['m/' + f], 'model_versions 缺 ' + f)
+  }
+})
+test('燈房：牆身約 6 m、背面朝 a2Ledger（西）、門朝東；背面窗貼背牆正中、窗台離地 1.2 m、寬約牆寬 28%、正好在 a2Ledger', () => {
+  const H = HOUSE, wallW = (0.633 + 0.71) * H.k, wallD = (0.61 + 0.63) * H.k
+  assert.ok(Math.abs(wallW - 6) < 0.1 && Math.abs(wallD - 5.6) < 0.2)
+  const back = houseToMap([0, 0, -2.8]), front = houseToMap([0, 0, 2.8]), L = T.a2Ledger
+  assert.ok(Math.hypot(back[0] - L.x, back[1] - L.y) < Math.hypot(front[0] - L.x, front[1] - L.y), '背面朝 a2Ledger')
+  assert.ok(front[0] > back[0], '門朝東（維修道那一側）')
+  const w = houseWindow(), m = houseToMap(w.pos)
+  assert.ok(Math.hypot(m[0] - L.x, m[1] - L.y) < 0.2, `窗在 ${m[0].toFixed(2)},${m[1].toFixed(2)}`)
+  assert.ok(Math.abs(w.pos[1] - H.win.h * H.win.k - H.win.sill) < 1e-9 && H.win.sill === 1.2, '窗台底緣離地 1.2 m')
+  assert.ok(Math.abs((1.902 * H.win.k) / wallW - 0.28) < 0.01, '窗寬約牆寬 28%')
+  // 窗背面（−d）貼在背牆石面上：不浮空、不陷入
+  assert.ok(Math.abs(w.pos[2] + H.win.d * H.win.k - (H.back - H.c[2]) * H.k) < 1e-9)
+  assert.equal(w.rotY, Math.PI)
+  // 燈房不壓到水門牆頂的維修道（板面 Y 589.75～594.25）
+  const ys = [houseToMap([-0.71 * H.k, 0, 0])[1], houseToMap([0.633 * H.k, 0, 0])[1]]
+  assert.ok(Math.min(...ys) > 594.25 + 0.3, `燈房南緣 ${Math.min(...ys).toFixed(2)}`)
+})
+test('風車塔：全高 11 m、正面朝西北、石基坡地用最低點貼地；葉片轉軸在軸孔前、葉尖不穿地；背面窗跟著斜牆貼齊、跟側面窗同高', () => {
+  const M = MILL
+  assert.ok(Math.abs(1.901 * M.k - 11) < 0.05)
+  const f = [Math.sin(M.rot), -Math.cos(M.rot)]
+  assert.ok(f[0] < -0.7 && f[1] > 0.7, '正面朝西北')
+  const slope = (X, Y) => 10 + (X - 900) * 0.25 + Math.sin(Y) * 0.3
+  const b = millBase(slope, 900, 330)
+  for (let i = 0; i < 32; i++) { const a = (i * Math.PI) / 16; assert.ok(b <= slope(900 + Math.cos(a) * M.r, 330 + Math.sin(a) * M.r) - 0.1, '石基懸空') }
+  const h = millHub()
+  assert.ok(h[1] > 8 && h[1] < 8.7 && h[2] > M.hub[2] * M.k, '軸心高約 8.3 m、在軸端前')
+  for (const g of [slope, () => 10, (X, Y) => 10 + (X - 900) * 0.6]) {
+    const base = millBase(g, 900, 330), L = bladeLen(g, 900, 330, base)
+    assert.ok(L >= 2 && L <= M.blade.max)
+    const cx = 900 + f[0] * h[2], cy = 330 + f[1] * h[2], lx = -f[1], ly = f[0]
+    for (let i = 0; i <= 48; i++) { const a = (i / 48) * Math.PI * 2, tip = base + h[1] + Math.sin(a) * L; assert.ok(tip >= g(cx + lx * Math.cos(a) * L, cy + ly * Math.cos(a) * L) + M.blade.clear - 0.05, '葉尖穿地') }
+  }
+  const w = millWindow()
+  assert.ok(Math.abs(w.tilt - Math.atan(0.19)) < 1e-9 && w.tilt > 0.15 && w.tilt < 0.22, '窗跟著背牆往上收窄的角度')
+  assert.ok(Math.abs(w.pos[1] - (0.08 + 0.951) * M.k) < 0.05, '跟側面窗同高（約離地 6 m）')
+  // 窗背面中心落在背牆面上
+  const back = [w.pos[1] - Math.sin(w.tilt) * M.win.d * M.win.k, w.pos[2] + Math.cos(w.tilt) * M.win.d * M.win.k]
+  assert.ok(Math.abs(back[1] - M.win.z * M.k) < 1e-9 && Math.abs(back[0] - (M.win.y - M.c[1]) * M.k) < 1e-9)
+})
+test('地圖接線：v0.17 模型在場景就緒後載入，暫代不進靜態合批（載好後才藏得起來）', () => {
+  const html = readFileSync(new URL('index.html', MAP), 'utf8')
+  assert.match(html, /sceneryReady=true;a17Models\(\)/)
+  assert.match(html, /\['LH1','LH1f','LH2','LH2f','WM1','WM1f','WM2','WM2f'\]\.map\(lv\)/)
+  assert.match(html, /for\(const o of A17PH\.lh\)o\.userData\.placeholder=true/)
+  assert.match(html, /tw\.userData\.placeholder=r\.userData\.placeholder=true/)
 })
