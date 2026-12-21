@@ -169,10 +169,34 @@ export const NIGHT = {
   exposure: 0.6, // 整體曝光
   lamp: [1.0, 0.62, 0.3], // 燈火顏色（暖琥珀）
 }
-// 黃昏偏橘紅、黎明偏粉橘（比較冷一點），讓兩個時段分得出來
-const DUSK_FOG = [0.93, 0.6, 0.45],
-  DAWN_FOG = [0.88, 0.71, 0.66],
-  NIGHT_FOG = [0.12, 0.16, 0.28]
+// 12-21 製作人第二輪：黎明和黃昏要「不看字幕也一眼分得出早上還是傍晚」。
+//   黎明：偏冷、淡粉紫配淡藍、飽和度低、地面有晨霧、影子短而淡（主光仰角至少 38°、主光弱、天光強）。
+//   黃昏：暖橘金、飽和度高、影子長、對比強（主光仰角最低 12°、主光加強、天光壓低、霧少）。
+export const DAWN = {
+  minElev: 38, // 主光最低仰角（度）：影子短
+  sun: -0.5, // 主光強度在晨光最濃時 ×(1−0.5)：影子淡
+  ambient: 0.1, // 天光加一點：影子更淡
+  sunColor: [1, 0.86, 0.95], // 太陽很低時的顏色：淡粉紫
+  fog: [0.8, 0.82, 0.92], // 霧色：淡藍紫
+  fogMix: 0.8,
+  mist: 1.4, // 霧的濃度 ×(1＋1.4)：晨霧
+  skyGlow: [0.46, 0.38, 0.6], // 地平線光暈
+  skyTint: [0.95, 0.94, 1.03], // 整片天空的色偏（稍微降飽和、偏冷）
+  cloud: [0.97, 0.9, 1.0], // 雲的顏色
+}
+export const DUSK = {
+  minElev: 12, // 影子長
+  sun: 0.3, // 主光 ×(1＋0.3)：對比強
+  ambient: -0.24, // 天光壓低
+  sunColor: [1, 0.58, 0.22], // 暖橘金
+  fog: [0.98, 0.55, 0.28],
+  fogMix: 0.5, // 霧混得少，畫面清楚、飽和
+  mist: -0.1,
+  skyGlow: [0.92, 0.34, 0.05],
+  skyTint: [1.07, 0.76, 0.54],
+  cloud: [1.0, 0.62, 0.36],
+}
+const NIGHT_FOG = [0.12, 0.16, 0.28]
 
 // 一次算好這個時刻的所有參數，寫進 out（每幀重用）
 export function lookAt(h, out = {}) {
@@ -192,39 +216,49 @@ export function lookAt(h, out = {}) {
     md[2] = (md[2] / l) * c
     md[1] = Math.sin(22 * DEG)
   }
+  const T = out.dawn ? DAWN : DUSK
   const up = SS(-0.12, 0.12, sd[1]) // 太陽在地平線附近淡出
   const moon = n * NIGHT.moon
   out.useMoon = moon > up
-  // 主光方向：太陽低於 12° 時抬到 12°（避免整片長影子和陰影痘），月亮另算
+  // 主光方向：太陽低於下限仰角時抬到下限（黎明 38°＝影子短、黃昏 12°＝影子長，也避免整片長影子和陰影痘），月亮另算
   const dir = out.dir || (out.dir = [0, 0, 0])
   if (out.useMoon) set3(dir, md[0], md[1], md[2])
   else {
-    const m = Math.sin(12 * DEG)
+    const m = Math.sin(T.minElev * DEG)
     if (sd[1] >= m) set3(dir, sd[0], sd[1], sd[2])
     else {
       const l = Math.hypot(sd[0], sd[2]) || 1,
-        c = Math.cos(12 * DEG)
+        c = Math.cos(T.minElev * DEG)
       set3(dir, (sd[0] / l) * c, m, (sd[2] / l) * c)
     }
   }
-  out.sun = Math.max(up * (1 - 0.18 * w), moon)
-  // 主光顏色倍率：低太陽偏橘、月光偏藍
+  out.sun = Math.max(up * (1 + T.sun * w), moon)
+  // 主光顏色倍率：太陽越低越接近晨昏色（黎明淡粉紫、黃昏橘金），月光偏藍
   const low = 1 - SS(0.12, 0.5, sd[1])
   const sc = out.sunColor || (out.sunColor = [1, 1, 1])
   if (out.useMoon) set3(sc, 0.56, 0.7, 1.0)
-  else if (out.dawn) set3(sc, 1, 1 - 0.28 * low, 1 - 0.42 * low)
-  else set3(sc, 1, 1 - 0.36 * low, 1 - 0.62 * low)
-  out.hemi = 1 - (1 - NIGHT.ambient) * n - 0.08 * w
+  else for (let i = 0; i < 3; i++) sc[i] = 1 + (T.sunColor[i] - 1) * low
+  out.hemi = 1 - (1 - NIGHT.ambient) * n + T.ambient * w * (1 - n)
   const hc = out.hemiColor || (out.hemiColor = [1, 1, 1])
-  hc[0] = 1 - 0.58 * n + 0.08 * w
-  hc[1] = 1 - 0.44 * n - 0.1 * w
-  hc[2] = 1 - 0.05 * n - 0.26 * w
-  out.exposure = 1 - (1 - NIGHT.exposure) * n - 0.05 * w * (1 - n)
-  // 霧與地平線：晨昏偏暖、夜晚深藍（sRGB 目標色＋混合量）
+  // 天光顏色：黎明偏冷（藍紫）、黃昏偏暖（橘紅），夜晚偏藍
+  const ww = w * (1 - n)
+  hc[0] = 1 - 0.58 * n + (out.dawn ? -0.05 : 0.12) * ww
+  hc[1] = 1 - 0.44 * n + (out.dawn ? -0.03 : -0.14) * ww
+  hc[2] = 1 - 0.05 * n + (out.dawn ? 0.08 : -0.3) * ww
+  out.exposure = 1 - (1 - NIGHT.exposure) * n + (out.dawn ? 0.03 : -0.02) * ww
+  // 霧與地平線：晨昏各自的顏色、夜晚深藍（sRGB 目標色＋混合量）；黎明另外加濃（晨霧）
   const fc = out.fogColor || (out.fogColor = [0, 0, 0])
-  const warmFog = out.dawn ? DAWN_FOG : DUSK_FOG
-  for (let i = 0; i < 3; i++) fc[i] = warmFog[i] * (1 - n) + NIGHT_FOG[i] * n
-  out.fogMix = Math.min(1, 0.92 * n + 0.72 * w * (1 - n))
+  for (let i = 0; i < 3; i++) fc[i] = T.fog[i] * (1 - n) + NIGHT_FOG[i] * n
+  out.fogMix = Math.min(1, 0.92 * n + T.fogMix * ww)
+  out.fogDensity = 1 + T.mist * ww
+  // 天空與雲（daynight.mjs 讀）：晨昏色偏、地平線光暈顏色
+  out.skyGlow = T.skyGlow
+  const st = out.skyTint || (out.skyTint = [1, 1, 1]),
+    ct = out.cloudTint || (out.cloudTint = [1, 1, 1])
+  for (let i = 0; i < 3; i++) {
+    st[i] = 1 + (T.skyTint[i] - 1) * w
+    ct[i] = 1 + (T.cloud[i] - 1) * w
+  }
   out.night = n
   out.warm = w
   out.lamps = h >= 12 ? SS(17.75, 18.45, h) : 1 - SS(5.55, 6.25, h) // 燈火：日落前後亮起、日出前後熄滅

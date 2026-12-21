@@ -2,6 +2,7 @@
 在儲存庫根目錄執行（瀏覽器指令請包 flock /tmp/rc_browser.lock 排隊）：
   python3 map/dev/test/perf/daynight_live.py shots 輸出目錄      城鎮、野外各黎明／正午／黃昏／夜晚 8 張（?daynight=1&gt=時刻）
   python3 map/dev/test/perf/daynight_live.py off 輸出目錄 原版.html  沒帶參數的頁面 vs 原版頁面（同地點同鏡頭），印出像素差
+  python3 map/dev/test/perf/daynight_live.py act2 輸出目錄         第二幕主線 05～09 關鍵場景的夜晚截圖（每個任務狀態開一頁）
   python3 map/dev/test/perf/daynight_live.py video 輸出目錄        加速跑完一輪的影格（再用 ffmpeg 合成）
   python3 map/dev/test/perf/daynight_live.py perf               同一地點：關閉／白天／夜晚各量一次每幀耗時（含繪製）
   python3 map/dev/test/perf/daynight_live.py perf_ab            關閉頁 → 開啟頁（白天／夜晚交錯）→ 關閉頁，各輪中位數
@@ -55,8 +56,10 @@ def launch(pw):
     return pw.chromium.launch(executable_path=exe, args=['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--ignore-gpu-blocklist', '--no-sandbox'])
 
 
-def open_page(browser, port, query, page_name='index.html'):
+def open_page(browser, port, query, page_name='index.html', init=None):
     page = browser.new_page(viewport={'width': 960, 'height': 540})
+    if init:
+        page.add_init_script(init)
     files = scripts()
     for src in files:
         page.route(src, lambda r: r.fulfill(path=files[r.request.url], content_type='application/javascript'))
@@ -93,7 +96,7 @@ def shots(browser, port, out):
         page.evaluate('()=>{adv(10);d.frame(1,1/30)}')
     plan = []
     for place, (x, y, yaw), pitch, dist in (('城鎮', TOWN, 0.12, 7), ('野外', FIELD, 0.14, 7.5)):
-        for label, hour in (('1_黎明', 5.9), ('2_正午', 12), ('3_黃昏', 18.1), ('4_夜晚', 0)):
+        for label, hour in (('1_黎明', 6.2), ('2_正午', 12), ('3_黃昏', 18.0), ('4_夜晚', 0)):
             plan.append((f'{place}_{label}', 'high', x, y, yaw, pitch, dist, hour))
     for name, q, x, y, yaw, pitch, dist, hour in plan:
         info = page.evaluate(SITE, [q, x, y, yaw, pitch, dist, hour])
@@ -137,6 +140,55 @@ def off(browser, port, out, orig):
     print('原版 vs 新版（沒帶參數）平均差、差>16 的像素%', new)
     ImageChops.difference(imgs['orig_a'], imgs['new']).point(lambda v: min(255, v * 8)).save(out / 'off_diff_x8.png')
     return new, base
+
+
+# 第二幕主線 05～09 的關鍵場景（夜晚 00:00）。每個任務狀態開一頁：開頁前把測試角色的第二幕存檔寫進 localStorage。
+# 站位＝目標點＋(dx, dy)，鏡頭從主角背後看向目標點。
+ACT1_DONE = ['01', '02', '03', '04']
+ACT2_SHOTS = [
+    ('05_坡頂看燈線', '05', 1, {}, (443, 546), (-6, 0), 0.02, 8, (690, 548)),
+    ('05_第七盞西岸刮痕', '05', 4, {}, (628.5, 653.5), (-6, -3), 0.16, 6.5, None),
+    ('06_維修通道入口', '06', 1, {}, (621, 590), (-7, 2), 0.16, 6.5, None),
+    ('06_第六盞燈台', '06', 2, {'a2Service': True}, (652, 592), (-8, 0), 0.12, 6.5, None),
+    ('06_燈房背面的窗', '06', 3, {'a2Service': True}, (623, 598), (-5, 4), 0.16, 6, None),
+    ('07_貝洛池繩圈', '07', 2, {}, (606, 725), (0, -8), 0.22, 6.5, None),
+    ('08_克雷渡紀錄匣', '08', 0, {}, (700, 465), (-7, -2), 0.16, 6.5, None),
+    ('08_風車倉麻袋堆', '08', 3, {'a2Mismatch': True}, (900, 330), (-9, 4), 0.16, 7, None),
+    ('09_西岸信號柱', '09', 1, {}, (626, 657), (-5, -6), 0.12, 6.5, None),
+    ('09_東岸信號柱', '09', 2, {'a2West': True, 'lamp2': True, 'lamp4': True}, (702, 656), (6, -6), 0.12, 6.5, None),
+    ('09_答覆後看各盞燈', '09', 8, {'a2West': True, 'lamp2': True, 'lamp4': True, 'a2East': True, 'lamp3': True, 'lamp5': True,
+                             'a2Priority': 'lamp', 'a2Defeated': True}, (626, 657), (-4, 6), 0.0, 8, (690, 548)),
+]
+SHOT2 = """([tx,ty,dx,dy,pitch,dist,lx,ly])=>{
+ d.teleport(tx+dx,ty+dy)
+ const ax=lx??tx,ay=ly??ty
+ d.cam.dist=dist;d.cam.yaw=d.P.head=Math.atan2(ax-d.P.X,ay-d.P.Y);d.cam.pitch=pitch
+ __gameTime.fix(0)
+ adv(90)
+ const v=__quest.view(),g=window.__gameTime
+ return {quest:v.quest,step:v.step,target:v.marker&&v.marker.target,held:g.held,weight:g.weight,storm:!!RC_WEATHER?.storyStorm,
+   spot:d.scene.children.filter(o=>o.isPointLight).map(l=>+l.intensity.toFixed(2)),at:[Math.round(d.P.X),Math.round(d.P.Y)]}}"""
+
+
+def act2(browser, port, out):
+    errs = []
+    for name, quest, step, flags, (tx, ty), (dx, dy), pitch, dist, look in ACT2_SHOTS:
+        done = ACT1_DONE + [q for q in ('05', '06', '07', '08') if q < quest]
+        save = {'version': 1, 'quest': quest, 'step': step, 'count': 0, 'flags': flags, 'completed': done}
+        init = ("try{localStorage.setItem('rc_cid','dnshot');localStorage.setItem('rc_quest_act2_dnshot'," +
+                json.dumps(json.dumps(save)) + ")}catch(e){}")
+        page, errors = open_page(browser, port, '&daynight=1&gt=0', init=init)
+        page.set_default_timeout(300000)
+        lx, ly = look if look else (None, None)
+        info = page.evaluate(SHOT2, [tx, ty, dx, dy, pitch, dist, lx, ly])
+        settle(page)
+        page.screenshot(path=str(out / (name + '.jpg')), type='jpeg', quality=90)
+        print(name, json.dumps(info, ensure_ascii=False), flush=True)
+        assert info['quest'] == quest and info['step'] == step, info
+        assert not info['held'] and info['weight'] == 1, '第二幕平常不能鎖光線'
+        errs += errors
+        page.close()
+    return errs
 
 
 def video(browser, port, out, seconds=36, fps=20):
@@ -237,6 +289,8 @@ if __name__ == '__main__':
         elif mode == 'off':
             off(browser, port, out, sys.argv[3])
             errs = []
+        elif mode == 'act2':
+            errs = act2(browser, port, out)
         elif mode == 'video':
             errs = video(browser, port, out, int(os.getenv('SECONDS_', '36')), int(os.getenv('FPS', '20')))
         elif mode == 'perf':

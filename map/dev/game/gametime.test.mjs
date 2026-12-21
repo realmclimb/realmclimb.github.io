@@ -4,7 +4,7 @@ import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import {
   ANCHOR, CYCLE, SEGMENTS, PHASES, gameTimeAt, phaseOfHour, minuteOfHour, clockText,
-  createClock, serverTimeSocket, lookAt, NOON_DIR, sunPath,
+  createClock, serverTimeSocket, lookAt, NOON_DIR, sunPath, DAWN, DUSK,
 } from './gametime.mjs'
 
 const MIN = 60e3
@@ -215,4 +215,32 @@ test('光線連續：一輪之中每 2 秒取樣，主光強度、曝光不會�
     prev = cur
   }
   assert.equal(SEGMENTS.length, 5)
+})
+
+test('黎明和黃昏一眼分得出來：黎明冷、淡、有晨霧、影子短而淡；黃昏暖橘金、飽和、影子長、對比強', () => {
+  const sat = (c) => (Math.max(...c) - Math.min(...c)) / Math.max(...c)
+  const deg = (y) => (Math.asin(y) * 180) / Math.PI
+  // 截圖用的時刻（黎明 06:12、黃昏 18:00），以及晨昏最濃前後一小時都成立
+  for (const [d, k] of [[6.2, 18.0], [5.9, 18.1], [6.5, 17.6], [6.8, 17.3]]) {
+    const A = lookAt(d), B = lookAt(k)
+    assert.equal(A.dawn, true)
+    assert.equal(B.dawn, false)
+    // 影子：黎明主光仰角 ≥ 38°（短），黃昏 ≤ 15°（長）
+    if (!A.useMoon) assert.ok(deg(A.dir[1]) >= 38 - 1e-9, `${d} 黎明仰角 ${deg(A.dir[1])}`)
+    if (!B.useMoon) assert.ok(deg(B.dir[1]) <= 15, `${k} 黃昏仰角 ${deg(B.dir[1])}`)
+    // 影子淡／對比強：主光÷天光
+    assert.ok(A.sun / A.hemi < B.sun / B.hemi, `${d}/${k} 對比`)
+    // 晨霧：黎明霧更濃、黃昏霧更少
+    assert.ok(A.fogDensity > B.fogDensity, `${d}/${k} 霧`)
+  }
+  const A = lookAt(6.2), B = lookAt(18.0)
+  assert.ok(A.fogDensity > 1.8 && B.fogDensity <= 1, '晨霧')
+  // 顏色：黎明的霧、雲、天光偏冷（藍 ≥ 紅），黃昏偏暖（紅 ≫ 藍）；黃昏的飽和度明顯比黎明高
+  assert.ok(A.fogColor[2] >= A.fogColor[0] && B.fogColor[0] > 2 * B.fogColor[2])
+  assert.ok(A.cloudTint[2] >= A.cloudTint[0] && B.cloudTint[0] > 1.5 * B.cloudTint[2])
+  assert.ok(A.hemiColor[2] > A.hemiColor[0] && B.hemiColor[0] > B.hemiColor[2])
+  assert.ok(DAWN.skyGlow[2] > DAWN.skyGlow[0] && DUSK.skyGlow[0] > 5 * DUSK.skyGlow[2])
+  for (const key of ['fog', 'cloud', 'sunColor', 'skyGlow']) assert.ok(sat(DUSK[key]) > 2 * sat(DAWN[key]), key + ' 飽和度')
+  // 燈火：黃昏開始亮、黎明已熄
+  assert.ok(B.lamps > 0.2 && A.lamps < 0.05)
 })

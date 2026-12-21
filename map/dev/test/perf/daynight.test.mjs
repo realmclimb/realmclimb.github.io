@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import T from 'three'
-import { createDayNight, patchSky, patchHalo, patchClouds, MAX_LIGHTS } from '../../render/daynight.mjs'
+import { createDayNight, patchSky, patchHalo, patchClouds, MAX_LIGHTS, CLOCK_ICONS, CLOCK_CSS } from '../../render/daynight.mjs'
 
 const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
 const mp = readFileSync(new URL('../../../mp/mp.js', import.meta.url), 'utf8')
@@ -25,7 +25,7 @@ test('開關只認網址 ?daynight=1；沒開時不載入模組、不加點光�
   assert.ok(html.includes('windPush(dt)}DAYN?.apply(dt);'))
   for (const m of html.matchAll(/\bDAYNT?\b(?![?A-Z_])/g)) {
     const ctx = html.slice(m.index - 40, m.index + 40)
-    assert.ok(/DAYNT?=(null|R\.|dt=>)|DAYNT?\?|DAYN\.(tick|weight)|DAYNT\(0\)/.test(ctx), '只在開啟後才使用：' + ctx)
+    assert.ok(/DAYNT?=(null|R\.|dt=>)|DAYNT?\?|DAYN\.(tick|weight|spot)|DAYNT\(0\)/.test(ctx), '只在開啟後才使用：' + ctx)
   }
   // 多人連線：沒開就不包 WebSocket（傳 undefined＝照舊用原生 WebSocket）
   assert.ok(mp.includes("if (/[?&]daynight=1(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs');"))
@@ -44,25 +44,32 @@ test('正式站：參數閘門把 daynight、gt 一起清掉（正式站自然�
   assert.equal(run('localhost', '?daynight=1&gt=0'), null, '本機照常可用')
 })
 
-test('不受影響的場景：第二幕（主線 05～09 進行中）、創角、首次進場、隱藏任務夜色演出、hold() 都鎖回原本光線', () => {
-  const src = html.match(/const lock=\(\)=>\{[^\n]*?\}\};/)[0]
-  const ACT2 = html.match(/ACT2=new Set\((\[[^\]]*\])\)/)[1]
-  const make = ({ cc = false, trip = false, hold = [], free = false, dusk = false, quest = null, view = true } = {}) =>
-    new Function('CCMODE', 'firstTrip', 'HOLD', 'free', 'document', 'window', `const ACT2=new Set(${ACT2});${src};return lock()`)(
+test('不受影響的場景：創角、首次進場、隱藏任務夜色、hold() 鎖回原光線；第二幕只有暴雨和 2 秒以上的過場才鎖', () => {
+  const src = html.match(/const lock=\(\)=>\{[^\n]*?\};/)[0]
+  const make = ({ cc = false, trip = false, hold = [], free = false, dusk = false, a2 = false, storm = false, cine = null } = {}) =>
+    new Function('CCMODE', 'firstTrip', 'HOLD', 'free', 'document', 'window', 'A2', 'CINE', `${src};return lock()`)(
       cc, trip, new Set(hold), free,
       { getElementById: (id) => (id === 'rcHidDusk' ? { classList: { contains: (c) => c === 'on' && dusk } } : null) },
-      { __quest: view ? { view: () => ({ quest }) } : undefined },
+      { RC_WEATHER: { storyStorm: storm } },
+      a2, cine ? { t: cine[0], dur: cine[1] } : { t: 0, dur: 0 },
     )
-  for (const q of ['05', '06', '07', '08', '09']) assert.equal(make({ quest: q }), true, '第二幕 ' + q)
-  for (const q of ['01', '02', '03', '04', null]) assert.equal(make({ quest: q }), false, '第一幕／沒有主線 ' + q)
-  assert.equal(make({ view: false }), false, '任務模組還沒載入')
-  assert.equal(make({ cc: true }), true, '創角')
-  assert.equal(make({ trip: true }), true, '首次進場')
-  assert.equal(make({ dusk: true }), true, '隱藏任務夜色演出')
-  assert.equal(make({ hold: ['開場'] }), true, '之後的固定時段劇情用 hold()')
-  // ?dnhold=0（只給預覽看效果）：第二幕也照樣有晝夜，但 hold() 仍然有效
-  assert.equal(make({ quest: '07', free: true }), false)
-  assert.equal(make({ hold: ['開場'], free: true }), true)
+  assert.equal(make({ a2: true }), 0, '第二幕平常照晝夜走')
+  assert.equal(make({ a2: true, storm: true }), 1, '主線 09 個人暴雨')
+  assert.equal(make({ storm: true }), 1, '暴雨疊加層不管在哪一幕都鎖')
+  assert.equal(make({ a2: true, cine: [0.3, 2.4] }), 2, '第二幕 2 秒以上的過場（快速淡回）')
+  assert.equal(make({ a2: true, cine: [2.5, 2.4] }), 0, '過場結束')
+  assert.equal(make({ a2: true, cine: [0.2, 1.2] }), 0, '信號板那種 1.2 秒的鏡頭轉向不算過場')
+  assert.equal(make({ a2: false, cine: [0.3, 4.2] }), 0, '第一幕的鏡頭轉場照晝夜')
+  assert.equal(make(), 0)
+  assert.equal(make({ cc: true }), 1, '創角')
+  assert.equal(make({ trip: true }), 1, '首次進場')
+  assert.equal(make({ dusk: true }), 1, '隱藏任務夜色演出')
+  assert.equal(make({ hold: ['開場'] }), 1, '之後的固定時段劇情用 hold()')
+  // ?dnhold=0（只給預覽看效果）：暴雨、過場也照樣有晝夜，但 hold() 仍然有效
+  assert.equal(make({ a2: true, storm: true, free: true }), 0)
+  assert.equal(make({ hold: ['開場'], free: true }), 1)
+  // 第二幕判斷：任務在 05～09
+  assert.deepEqual(JSON.parse(html.match(/ACT2=new Set\((\[[^\]]*\])\)/)[1].replace(/'/g, '"')), ['05', '06', '07', '08', '09'])
 })
 
 // 假的場景：只放晝夜會碰到的東西
@@ -203,4 +210,76 @@ test('著色器補丁保留 look.mjs 的錨點字串；對不上就不改（回�
   const clouds = readFileSync(new URL('../../render/cloud_banks.mjs', import.meta.url), 'utf8')
   assert.ok(land.includes('power=(source.w>2.? .19:.095)*(1.-smoothstep(22.,80.,-v.z));'))
   assert.ok(clouds.includes('color*=1.-.36*rain;') && clouds.includes('uniform float live,'))
+})
+
+test('第二幕過場鎖定淡得快（0.8 秒內回到原光線），結束後照樣 3 秒淡回晝夜', () => {
+  const r = rig()
+  const dn = make(r)
+  dn.tick(0, 1 / 30, false)
+  dn.apply(1 / 30)
+  let n = 0
+  while (dn.weight > 0 && n < 100) {
+    dn.restore()
+    dn.tick(0, 1 / 30, true, true)
+    dn.apply(1 / 30)
+    n++
+  }
+  assert.ok(n <= 25, '過場：' + n + ' 幀才回到原光線')
+  for (let i = 0; i < 30; i++) {
+    dn.restore()
+    dn.tick(0, 1 / 30, false)
+    dn.apply(1 / 30)
+  }
+  assert.ok(dn.weight > 0.3 && dn.weight < 0.4, '結束後慢慢淡回：' + dn.weight)
+})
+
+test('第二幕夜裡要互動的地點：60 m 內就分第一盞點光源給它（偏白、範圍小），其餘照最近的燈；沒有地點或太遠就全給燈', () => {
+  const r = rig()
+  const emit = [[2, 3, 0, 1.85], [4, 3, 0, 1.85], [6, 3, 0, 1.85]]
+  const lights = [new T.PointLight(), new T.PointLight(), new T.PointLight()]
+  const dn2 = createDayNight(T, { renderer: r.renderer, scene: r.scene, camera: r.camera, sun: r.sun, hemi: r.hemi, fog: r.fog, horizon: r.horizon, sky: r.sky, sunDir: r.sunDir, water: r.water, lights, emitters: emit })
+  dn2.spot([10, 2, -5])
+  dn2.tick(0, 1, false)
+  dn2.apply(1)
+  assert.deepEqual(lights[0].position.toArray(), [10, 2, -5])
+  assert.ok(lights[0].intensity > 0 && lights[0].distance < 15 && lights[0].color.b > 0.6)
+  assert.deepEqual(lights.slice(1).map((l) => l.position.x), [2, 4], '其餘兩盞給最近的燈')
+  // 太遠（> 60 m）就不分
+  dn2.spot([500, 2, 0])
+  dn2.apply(1)
+  assert.deepEqual(lights.map((l) => l.position.x), [2, 4, 6])
+  // 白天：點光源全關
+  dn2.spot([10, 2, -5])
+  dn2.tick(12, 1, false)
+  dn2.apply(1)
+  for (const l of lights) assert.equal(l.intensity, 0)
+})
+
+test('小地圖旁的時段圖示：四個時段各有單色線條圖示（24 格、線寬 1.6，跟能力值同一種畫法），只在開晝夜時插進小地圖標題列', () => {
+  assert.deepEqual(Object.keys(CLOCK_ICONS).sort(), ['dawn', 'day', 'dusk', 'night'])
+  for (const p of Object.keys(CLOCK_ICONS)) assert.ok(CLOCK_CSS.includes(`#rcGT[data-p=${p}]`), p)
+  assert.ok(CLOCK_CSS.includes("stroke-width='1.6'") && CLOCK_CSS.includes("viewBox='0 0 24 24'"))
+  const css = readFileSync(new URL('../../game/adventure.css', import.meta.url), 'utf8')
+  assert.ok(css.includes("stroke-width='1.6'") && css.includes("viewBox='0 0 24 24'"), '能力值圖示仍是同一種畫法')
+  // 只出現在晝夜模組載入之後的區塊裡
+  const at = html.indexOf("GTC.el.id='rcGT'")
+  assert.ok(at > html.indexOf("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs')"))
+  assert.ok(at < html.indexOf("}).catch(e=>console.warn('晝夜未載入'"))
+  const start = html.indexOf('12-21 晝夜系統（預覽版'), end = html.indexOf("}).catch(e=>console.warn('晝夜未載入'")
+  for (const m of html.matchAll(/rcGT/g)) assert.ok(m.index > start && m.index < end, 'rcGT 只出現在晝夜區塊（含說明）')
+  assert.ok(html.includes("document.getElementById('mmT')?.after(GTC.el)"))
+})
+
+test('黎明晨霧：霧變濃，每幀套用、還原不累積（300 幀後還原＝原值）', () => {
+  const r = rig()
+  const before = r.snap()
+  const dn = make(r)
+  for (let i = 0; i < 300; i++) {
+    dn.restore()
+    dn.tick(6.2, 1 / 30, false)
+    dn.apply(1 / 30)
+  }
+  assert.ok(r.fog.density > 0.005 * 1.8, '晨霧 ' + r.fog.density)
+  dn.restore()
+  assert.equal(r.snap(), before)
 })
