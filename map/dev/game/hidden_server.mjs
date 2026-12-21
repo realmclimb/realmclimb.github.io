@@ -1,13 +1,16 @@
-// 12-21 隱藏任務的伺服器接口（v4，對應 dev/docs/hidden/hidden_quota.sql）：擲骰、佔位、投信、完成、發獎記號都在 Supabase 的函式裡，
+// 12-21 隱藏任務的伺服器接口（v5，對應 dev/docs/hidden/hidden_quota.sql）：擲骰、佔位、投信、完成、發獎記號都在 Supabase 的函式裡，
 // 帳號由伺服器用 auth.uid() 認；前端只送任務、角色編號、角色名。
 // 示範模式（?hiddendemo，只在預覽站、本機、開發模式）：一律擲中、名額不寫進資料庫、完成者痕跡用示範名字。
 export const DEMO_NAMES = { ferry: ['（示範）阿岳', '（示範）小滿', '（示範）霧砂', '（示範）河童', '（示範）燈芯'], eighth: ['（示範）七七', '（示範）潮音', '（示範）晚星', '（示範）阿栗', '（示範）一燈'], letter: ['（示範）回信的人'] }
 
-export function createRoller({ demo = false, client = null, name = () => '', cid = () => '', now = () => Date.now(), timeout = 8000 } = {}) {
+// valid()＝這個遊戲實例還有效（未銷毀、角色一致、分頁可寫入）：送出前、等 Supabase client 回來後都檢查，失效回 { result: 'stale' }（P2-2）
+export function createRoller({ demo = false, client = null, name = () => '', cid = () => '', now = () => Date.now(), timeout = 8000, valid = () => true } = {}) {
   const wait = (p) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(Error('timeout')), timeout))])
   async function rpc(fn, args = {}) {
+    if (!valid()) return { result: 'stale' }
     try {
       const c = await wait(client())
+      if (!valid()) return { result: 'stale' }
       const { data, error } = await wait(c.rpc(fn, args))
       if (error) return { result: 'error', error: error.message, code: error.code }
       return data && typeof data.result === 'string' ? data : data && fn === 'hidden_clock' ? data : { result: 'error' }
@@ -36,8 +39,10 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
     // 名額滿了之後的痕跡（只讀已完成位置的任務、序號、角色名）
     async traces(quest) {
       if (demo) return DEMO_NAMES[quest] || []
+      if (!valid()) return []
       try {
         const c = await wait(client())
+        if (!valid()) return []
         const { data, error } = await wait(c.from('hidden_slots').select('slot,char_name').eq('quest', quest).eq('status', 'done').order('slot'))
         return error || !Array.isArray(data) ? [] : data.map((r) => r.char_name)
       } catch (e) {
@@ -52,7 +57,8 @@ export function createRoller({ demo = false, client = null, name = () => '', cid
 // 進度依序送（對應 SQL v4 的 hidden_progress：只收「原步重送」或「前進一步」）。
 // want(任務, 保留編號, 步驟)：從伺服器確認過的步驟一步一步送到目標；斷線、逾時就等一下重送（最多 tries 次，之後由呼叫端定時再叫）；
 // 伺服器回 bad_step 時照它記的步驟接著送；回 expired／done／bad／need_google 就停。保留編號換了就從頭（未知）開始。
-export function createStepSender(send, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 4, gap = 1500 } = {}) {
+// valid()：實例有效才送；每次送出前、伺服器回來後、等待重送之後都檢查，失效回 { result: 'stale' }、不記終止（P2-1）
+export function createStepSender(send, { wait = (ms) => new Promise((r) => setTimeout(r, ms)), tries = 4, gap = 1500, valid = () => true } = {}) {
   const st = {}
   // 終止結果：保留過期、已完成、參數不對、帳號不符——記在這個發送器上，之後不再送、不再排程（P2-1）
   const END = new Set(['expired', 'done', 'bad', 'need_google'])
@@ -60,19 +66,19 @@ export function createStepSender(send, { wait = (ms) => new Promise((r) => setTi
     let fail = 0
     for (let guard = 0; guard < 50; guard++) {
       // 保留編號換了（或任務重來）：這個發送器已經失效，舊的這一輪停下來（P2-2）
-      if (st[q] !== s) return { result: 'stale' }
+      if (st[q] !== s || !valid()) return { result: 'stale' }
       if (s.end) return { result: s.end }
       if (s.at !== null && s.at >= s.want) return { result: 'ok', step: s.at }
       const res = s.res
       const next = s.at === null ? s.want : s.at + 1
       const r = (await send(q, res, next)) || { result: 'error' }
-      if (st[q] !== s) return { result: 'stale' }
+      if (st[q] !== s || !valid() || r.result === 'stale') return { result: 'stale' }
       if (r.result === 'ok') s.at = Number.isInteger(r.step) ? r.step : next
       else if (r.result === 'bad_step' && Number.isInteger(r.step) && r.step !== s.at) s.at = r.step
       else if (r.result === 'error' || r.result === 'bad_step') {
         if (++fail >= tries) return { result: 'error' }
         await wait(gap * fail)
-        if (st[q] !== s) return { result: 'stale' }
+        if (st[q] !== s || !valid()) return { result: 'stale' }
       } else {
         if (END.has(r.result)) s.end = r.result
         return r
