@@ -293,6 +293,16 @@ test('0.17 正式預設：沒有參數（或只帶 ?stats=v2）不出現「試�
   assert.ok(HTML.includes("const localOnly=!!trial||accountQuery.get('mp')==='0'||(navigator.webdriver&&!accountQuery.has('mp'))"))
 })
 
+test('0.17 稀有天賦球關閉：掉率 0、技能窗不顯示數量；舊檔的 orbR 欄位照樣保留', () => {
+  assert.deepEqual(T.V2.orbs.rare, [0, 0])
+  for (const elite of [false, true]) assert.equal(V.rollOrbs(elite, 100, () => 0).rare, 0)
+  assert.ok(!SRC.includes("'　稀有 ×'+GROW.orbR"), '技能窗不顯示稀有球數量')
+  const d = disk({ rc_grow: grow({ orbR: 2 }) })
+  const p = page(d)
+  p.growSave('x')
+  assert.equal(JSON.parse(d.getItem('rc_grow')).orbR, 2)
+})
+
 // ---------------------------------------------------------------- 第 9 項
 const gate = HTML.match(/<script id="rcParamGate">([\s\S]*?)<\/script>/)[1]
 const runGate = (host, search) => {

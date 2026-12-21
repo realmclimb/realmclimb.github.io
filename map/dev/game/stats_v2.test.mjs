@@ -133,15 +133,16 @@ test('招式力 F：輕擊 1、第三刀 2、重擊 3＋2×蓄力、技能照規
   assert.equal(V.skillForce('light', 'boar'), 0) // 表內的普攻欄位不是技能代號
 })
 
-test('天賦球：基礎 5%／15%、稀有 1%／3%，各擲一次乘幸運倍率，最多 100%', () => {
+test('天賦球：基礎 5%／15%，乘幸運倍率，最多 100%；稀有天賦球 0.17 關閉（掉率 0）', () => {
+  assert.deepEqual(V2.orbs.rare, [0, 0])
   const seq = list => { let i = 0; return () => list[i++] }
-  assert.deepEqual(V.rollOrbs(false, 1, seq([0.0499, 0.0099])), { basic: 1, rare: 1 })
+  assert.deepEqual(V.rollOrbs(false, 1, seq([0.0499, 0.0099])), { basic: 1, rare: 0 })
   assert.deepEqual(V.rollOrbs(false, 1, seq([0.05, 0.01])), { basic: 0, rare: 0 })
-  assert.deepEqual(V.rollOrbs(true, 1, seq([0.1499, 0.0299])), { basic: 1, rare: 1 })
+  assert.deepEqual(V.rollOrbs(true, 1, seq([0.1499, 0.0299])), { basic: 1, rare: 0 })
   assert.deepEqual(V.rollOrbs(true, 1, seq([0.15, 0.03])), { basic: 0, rare: 0 })
-  assert.deepEqual(V.rollOrbs(false, 1.5, seq([0.0749, 0.0149])), { basic: 1, rare: 1 })
+  assert.deepEqual(V.rollOrbs(false, 1.5, seq([0.0749, 0.0149])), { basic: 1, rare: 0 })
   assert.deepEqual(V.rollOrbs(false, 1.5, seq([0.0751, 0.0151])), { basic: 0, rare: 0 })
-  assert.deepEqual(V.rollOrbs(true, 100, seq([0.9999, 0.9999])), { basic: 1, rare: 1 })
+  assert.deepEqual(V.rollOrbs(true, 100, seq([0.9999, 0.9999])), { basic: 1, rare: 0 }) // 幸運再高稀有球也不掉
   // 大量擲骰：期望值吻合（固定種子）
   let x = 12345 // mulberry32
   const rand = () => {
@@ -153,7 +154,7 @@ test('天賦球：基礎 5%／15%、稀有 1%／3%，各擲一次乘幸運倍率
   let b = 0, r = 0
   for (let i = 0; i < 200000; i++) { const o = V.rollOrbs(false, V.luckMul(5), rand); b += o.basic; r += o.rare }
   close(b / 200000, 0.05 * 1.005, 0.002)
-  close(r / 200000, 0.01 * 1.005, 0.001)
+  assert.equal(r, 0)
 })
 
 test('能力面板預覽：以防禦 10 的目標、新暴擊倍率估算', () => {
@@ -324,7 +325,7 @@ test('戰鬥掛鉤：SV2 開啟時接上新公式（Lv2 全投力量打野豬：
   try {
     Math.random = () => 0.02 // 一般怪：基礎 5.0x% 中、稀有 1.0x% 不中
     H.v2Orbs({ sp: 'boar', cb: {} })
-    Math.random = () => 0.0299 // 菁英夜鉤猞：基礎、稀有都中
+    Math.random = () => 0.0299 // 菁英夜鉤猞：基礎中；稀有 0.17 關閉
     H.v2Orbs({ sp: 'lynx', cb: {} })
     Math.random = () => 0.5
     H.v2Orbs({ sp: 'boar', cb: {} })
@@ -332,6 +333,6 @@ test('戰鬥掛鉤：SV2 開啟時接上新公式（Lv2 全投力量打野豬：
     Math.random = r
   }
   assert.equal(ctx.GROW.orb, 4)
-  assert.equal(ctx.GROW.orbR, 1)
-  assert.deepEqual(calls, [['save'], ['toast', '獲得天賦球 ×1'], ['save'], ['toast', '獲得天賦球 ×1、稀有天賦球 ×1']])
+  assert.equal(ctx.GROW.orbR, 0)
+  assert.deepEqual(calls, [['save'], ['toast', '獲得天賦球 ×1'], ['save'], ['toast', '獲得天賦球 ×1']])
 })

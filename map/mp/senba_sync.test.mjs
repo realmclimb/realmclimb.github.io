@@ -152,7 +152,7 @@ function earned(p, count) {
     p.rewards.exp.reduce((sum, x) => sum + x, 0),
   )
   assert.equal(p.GROW.orb, count)
-  assert.equal(p.GROW.orbR, count)
+  assert.equal(p.GROW.orbR, 0) // 0.17 稀有天賦球關閉
   assert.deepEqual(p.rewards, {
     exp: Array.from({ length: count }, (_, i) => Math.round(V.killExp(V.monStats('boar', 3, false).exp, 3, 3, i, false) * 1.25)),
     kills: count,
