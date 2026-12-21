@@ -8950,8 +8950,12 @@ function a2Retreat(a,dt){
 }
 // 不再需要的暫代人物等玩家走遠（40 m 外）才收走，不在玩家眼前憑空消失
 let a2Leaving=false;
-function a2Actors(list){const want=new Set(list.map(a=>a.id));a2Leaving=false;
- for(const id in A2ACT)if(!want.has(id)){const a=A2ACT[id];if(a.obj&&Math.hypot(P.X-a.mix.X,P.Y-a.mix.Y)<40){a2Leaving=true;continue}if(a.obj){scene.remove(a.obj.g);const i=NPCMIX.indexOf(a.mix);if(i>=0)NPCMIX.splice(i,1)}delete A2ACT[id]}
+function a2Actors(list,wick){const want=new Set(list.map(a=>a.id));a2Leaving=false;
+ for(const id in A2ACT)if(!want.has(id)){const a=A2ACT[id];
+  // 06「先躲開」的對白已說巡守走遠，玩家仍在窗邊就要收走模型。
+  const left=id==='warden'&&wick==='quiet';
+  if(a.obj&&!left&&Math.hypot(P.X-a.mix.X,P.Y-a.mix.Y)<40){a2Leaving=true;continue}
+  if(a.obj){scene.remove(a.obj.g);const i=NPCMIX.indexOf(a.mix);if(i>=0)NPCMIX.splice(i,1)}delete A2ACT[id]}
  for(const s of list){let a=A2ACT[s.id];
   if(!a){a=A2ACT[s.id]={obj:null,mix:null,spec:null,want:s};
    a2Npc(s.id).then(o=>{if(A2ACT[s.id]!==a)return;a.obj=o;a.mix={mx:o.mx,g:o.g,X:s.x,Y:s.y};scene.add(o.g);NPCMIX.push(a.mix);a2Place(a,a.want)}).catch(e=>console.log('act2 actor fail',s.id,e.message))}
@@ -9179,7 +9183,7 @@ window.RC_QSPOT=()=>A2M&&QST?A2M.spot(QST.view(),P.X,P.Y):null;
 window.RC_QBOSS=()=>A2B.m&&A2B.shown&&!A2B.m.hide&&A2B.m.cb.st!=='dead'&&A2B.m.cb.agg?'storm_boss':null;
 // ---- 每 0.25 秒依進度對一次場景 ----
 function a2Sync(force){if(!A2M||!QST||A2P.hold>0)return;const v=QST.view(),S=A2M.scene(v);A2ROD.want=A2M.rodHeld(v);A2ROD.sidWant=A2M.rodWithSid(v);if((A2ROD.want||A2ROD.sidWant)&&!A2ROD.g)a2RodMake();   /* 倒柱演出（3.1 秒）、拉起演出（1.9 秒）期間先不換場景（倒柱末段原地躺下） */const key=JSON.stringify(S);if(!force&&key===A2S?.key){a2Boss(S.boss==='fight',.25);return}A2S={...S,key};
- a2Actors(S.actors);a2Pillar(S.pillar);a2Scraps(S.scraps);if(S.line!=='taut'&&!A2HOOK.busy)a2Line(false);
+ a2Actors(S.actors,v.flags?.a2Wick);a2Pillar(S.pillar);a2Scraps(S.scraps);if(S.line!=='taut'&&!A2HOOK.busy)a2Line(false);
  if(S.boss==='fight'||v.quest==='09'&&v.step>=1)a2BossLoad();a2Boss(S.boss==='fight',.25)
  if(v.quest==='09'&&!A2P.g&&!A2P.loading)A2P.loading=a2PillarMake().then(()=>{if(A2P.state!=null){const s=A2P.state;A2P.state=undefined;a2Pillar(s)}}).catch(e=>{console.log('act2 pillar fail',e.message);setTimeout(()=>{A2P.loading=null},3000)})}   /* 09 先備好倒柱模型，倒下時才有動畫 */
 // 倒下：斷口端從斷座內彈開、再落地，柱身轉向越來越快；落地時鏡頭震動、頂端濺水

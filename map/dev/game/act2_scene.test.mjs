@@ -468,3 +468,39 @@ test('瓦登會巡守：06 找到清單後出現在燈房東門前，選當面�
   assert.ok(g.meshes.some(m => m.name === 'Mesh_0_far'), '巡守近遠兩級')
 })
 
+test('06 先躲開會移除門前已載入的巡守和動畫，當面開箱保留，其他近處人物仍等到 40 m', async () => {
+  const { createRequire } = await import('node:module')
+  const THREE = createRequire(import.meta.url)(process.env.THREE || 'three')
+  const html = readFileSync(new URL('index.html', MAP), 'utf8')
+  const section = (s, e) => html.slice(html.indexOf(s), html.indexOf(e, html.indexOf(s)))
+  const source = section('let a2Leaving=', '// ---- 第七盞燈柱') + section('function a2Sync(', 'function a2PillarAnim(')
+  for (const choice of ['confront', 'quiet']) {
+    const world = new THREE.Scene(), P = { X: 614, Y: 603 }, A2ACT = {}, NPCMIX = []
+    let view = v('06', 4)
+    const noop = () => {}
+    const env = { scene: world, P, A2ACT, NPCMIX, A2M: { scene, rodHeld, rodWithSid }, QST: { view: () => view },
+      A2P: {}, A2ROD: {}, A2HOOK: {}, a2Boss: noop, a2Line: noop, a2Scraps: noop, a2Pillar: noop,
+      a2Npc: async () => { const g = new THREE.Group(); return { g, mx: new THREE.AnimationMixer(g) } },
+      a2Place(a, s) { a.spec = JSON.stringify(s) } }
+    const sync = Function(...Object.keys(env), 'let A2S;\n' + source + '\nreturn a2Sync')(...Object.values(env))
+    sync()
+    await Promise.resolve()
+    const guard = A2ACT.warden
+    assert.ok(guard.obj.g.parent === world && NPCMIX.includes(guard.mix))
+    // 同在門口的另一名演員仍受一般退場規則保護。
+    const g = new THREE.Group(), mix = { g, X: 622, Y: 603 }
+    world.add(g)
+    NPCMIX.push(mix)
+    A2ACT.sid = { obj: { g }, mix }
+    view = v('06', 5, { a2Wick: choice })
+    sync()
+    const keep = choice === 'confront'
+    assert.equal(guard.obj.g.parent === world, keep, choice + ' 的巡守模型')
+    assert.equal(NPCMIX.includes(guard.mix), keep)
+    assert.equal(!!A2ACT.warden, keep)
+    assert.ok(g.parent === world && NPCMIX.includes(mix))
+    P.X = 662
+    sync(true)
+    assert.ok(g.parent === null && !NPCMIX.includes(mix))
+  }
+})
