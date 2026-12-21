@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="218" viewBox="0 0 640 218" role="img" aria-labelledby="title desc">
+  <title id="title">僵直條狀態示意</title>
+  <desc id="desc">依序為累積、快滿、破條亮相、破條暗相與恢復。畫面同時只出現一條。</desc>
+  <defs>
+    <linearGradient id="bg" x2="1" y2="1">
+      <stop stop-color="#193339"/><stop offset="1" stop-color="#101F2A"/>
+    </linearGradient>
+    <pattern id="stripe" patternUnits="userSpaceOnUse" width="10" height="10" patternTransform="rotate(30)">
+      <rect width="3" height="10" fill="#102129" opacity=".45"/>
+    </pattern>
+    <g id="track">
+      <rect x="36" y="-8" width="568" height="16" rx="4" fill="#102129" stroke="#071219" stroke-width="3"/>
+    </g>
+    <g id="full">
+      <path fill="currentColor" d="M24 0 36-8H604L616 0 604 8H36Z"/>
+      <path d="m323-9-7 8 8 1-8 9" fill="none" stroke="#182A32" stroke-width="3"/>
+      <path d="m18 0 11-8m-11 8 11 8M622 0l-11-8m11 8-11 8" fill="none" stroke="currentColor" stroke-width="2"/>
+    </g>
+  </defs>
+  <rect width="640" height="218" rx="12" fill="url(#bg)"/>
+  <g transform="translate(0 29)">
+    <use href="#track"/><rect x="36" y="-8" width="240" height="16" rx="3" fill="#39D6BB"/>
+  </g>
+  <g transform="translate(0 69)">
+    <use href="#track"/><rect x="36" y="-8" width="482" height="16" rx="3" fill="#FFB647"/>
+    <path d="m42-12 12 12-12 12M598-12 586 0l12 12" fill="none" stroke="#FFB647" stroke-width="4"/>
+    <path d="m42-8 8 8-8 8" fill="none" stroke="#613F18" stroke-width="2"/>
+  </g>
+  <use href="#full" y="109" color="#FFF2C2"/>
+  <use href="#full" y="149" color="#A69D7E"/>
+  <g transform="translate(0 189)">
+    <use href="#track"/><rect x="36" y="-8" width="568" height="16" rx="3" fill="#86A6C0" opacity=".3"/>
+    <rect x="36" y="-8" width="198" height="16" rx="3" fill="#86A6C0"/>
+    <rect x="36" y="-8" width="568" height="16" rx="3" fill="url(#stripe)"/>
+  </g>
+</svg>
