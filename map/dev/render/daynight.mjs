@@ -7,11 +7,11 @@ import { lookAt, NIGHT } from '../game/gametime.mjs'
 
 export const MAX_LIGHTS = 2
 
-// 在地形上烘好光斑的高度與衰減。所有燈共用一份幾何，只在新增燈時重建。
+// 在地形上取樣光斑高度，衰減由像素著色器平滑計算。所有燈共用一份幾何，只在新增燈時重建。
 // X/Z 是 three 座標。高度另取地表，避免把光畫到牆頂或路人身上。
 function groundPools(T, emitters, ground) {
-  const pos = [], color = [], indices = []
-  const n = 12
+  const pos = [], radial = [], indices = []
+  const n = 6
   for (const [cx, , cz, size] of emitters) {
     const fire = size > 2.5
     const radius = fire ? 7.5 : 6.5
@@ -21,9 +21,8 @@ function groundPools(T, emitters, ground) {
       const u = 2 * i / n - 1, v = 2 * j / n - 1
       const x = cx + radius * u, z = cz + radius * v
       const y = ground(x, z)
-      const a = strength * Math.max(0, 1 - u*u - v*v) ** 3
       pos.push(x, y + 0.095, z)
-      color.push(a, a * 0.53, a * 0.23)
+      radial.push(u, v, strength)
       if (i < n && j < n) {
         const k = first + j * (n + 1) + i, b = k + n + 1
         indices.push(k, b, k+1, k+1, b, b+1)
@@ -32,7 +31,7 @@ function groundPools(T, emitters, ground) {
   }
   const g = new T.BufferGeometry()
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  g.setAttribute('color', new T.Float32BufferAttribute(color, 3))
+  g.setAttribute('radial', new T.Float32BufferAttribute(radial, 3))
   g.setIndex(indices)
   return g
 }
@@ -174,21 +173,25 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
         pool.geometry = g
       } else {
         const material = new T.ShaderMaterial({
-          vertexColors: true, transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+          transparent: true, depthWrite: false, blending: T.AdditiveBlending,
           uniforms: { lit: { value: 0 }, density: { value: 0 } },
           vertexShader: `
+            attribute vec3 radial;
             uniform float density;
             varying vec3 glow;
             void main(){
               vec4 p = modelViewMatrix * vec4(position, 1.);
               float h = p.z * density;
-              glow = color * exp(-h*h);
+              glow = vec3(radial.xy, radial.z * exp(-h*h));
               gl_Position = projectionMatrix * p;
             }`,
           fragmentShader: `
             uniform float lit;
             varying vec3 glow;
-            void main(){ gl_FragColor = vec4(glow, lit); }`,
+            void main(){
+              float a = max(0., 1. - dot(glow.xy, glow.xy));
+              gl_FragColor = vec4(1., .53, .23, lit * glow.z * a*a*a);
+            }`,
         })
         pool = new T.Mesh(g, material)
         pool.name = '街燈與營火地光'

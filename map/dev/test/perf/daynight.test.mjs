@@ -210,9 +210,10 @@ test('夜間所有街燈同時亮，移動不換燈，營火晚載入也合為�
   camp.position.set(1,2,3)
   camp.userData.camp = true
   const xs = new Set()
-  const {position, color} = g.attributes
-  for(let i=0;i<position.count;i++) if(color.getX(i)>0) xs.add(position.getX(i))
+  const {position, radial} = g.attributes
+  for(let i=0;i<position.count;i++) if(!radial.getX(i) && !radial.getY(i) && radial.getZ(i)>0) xs.add(position.getX(i))
   assert.ok(many.every(([x]) => xs.has(x)))
+  assert.ok(g.index.count <= 3 * 72 * many.length)
   for (const x of [4, 26, 120, 800, -20]) {
     r.camera.position.x = x
     dn.apply(1)
