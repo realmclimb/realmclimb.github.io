@@ -81,6 +81,38 @@ function compile(T, m, sh, graded, inv, rain) {
         // 原本直接混顯示色。改為線性後降低中距白霧，保留遠端遮蔽。
         .replace('fogFactor );', 'fogFactor*mix(.42,1.,fogFactor) );')
     : ''
+  // 遠崖的指數霧在橋頭已接近 1。只在高處保留一部分受光岩面，谷底與平地仍吃原霧。
+  // 沿兩個垂直面取既有崖壁圖，橫向折脊與層理使用世界座標，轉鏡時不漂移。
+  if (terrain && linearFog) {
+    linearFog = `#ifdef USE_FOG
+      vec3 cliffLight=gl_FragColor.rgb;
+#endif
+` + linearFog + `
+#ifdef USE_FOG
+      float relief=fogFactor*smoothstep(140.,360.,fogDepth);
+      if(relief>.001 && vWp.y>0.){
+        vec3 axis=abs(normalize(vWn));
+        vec2 uv=vWp.xz;
+        float bend=sin(dot(uv,vec2(.031,.053)))*5.+sin(dot(uv,vec2(.091,-.075)))*2.;
+        float h=vWp.y+bend;
+        float side=axis.x/max(.001,axis.x+axis.z);
+        // 疊上不同尺度的破裂面，避免直立岩壁被拉成單調直紋或重複橫線。
+        vec2 reliefUV=vec2(dot(uv,vec2(.83,.79))+.19*h,h);
+        float crack=texture2D(tRk,reliefUV*.0071).g-.47;
+        vec3 faceX=texture2D(tCl,vec2(vWp.z,h+crack*24.)*vec2(.009,.013)).rgb;
+        vec3 faceZ=texture2D(tCl2,vec2(vWp.x,h+crack*24.)*vec2(.009,.013)).rgb;
+        vec3 stone=mix(faceZ,faceX,side);
+        float seam=clamp((dot(stone,vec3(.32,.55,.13))-.44)*4.+crack*3.,-.68,.62);
+        float scarp=1.-smoothstep(.36,.93,axis.y);
+        vec3 detail=cliffLight*vec3(1.06,1.03,.98)*(1.+seam*scarp);
+        float haze=mix(.20,.49,smoothstep(280.,1050.,fogDepth));
+        vec3 distant=mix(detail,gl_FragColor.rgb*vec3(.66,.74,.82),haze);
+        float above=smoothstep(4.,69.,vWp.y+(bend+crack*32.)*smoothstep(5.,30.,vWp.y));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,distant,relief*above*(.39+.55*scarp));
+      }
+#endif
+`
+  }
   // 暴雨時近山的指數霧已飽和，遠山模型卻只吃固定淡色。兩邊沿同一視線
   // 混合谷底散射，山脊上方逐漸顯出原色；保留地形自身的受光起伏。
   const ring = sh.uniforms.fogK && !m.isShaderMaterial
