@@ -126,7 +126,13 @@ export function archer({ T, model, rig, focus, S }) {
     quiverAxis.set(-0.253 - 0.014 * step, 0.96, run ? 0.31 : 0.015).normalize()
     bag.position
       .copy(C)
-      .add(v.set(-0.195, -0.115 + (run ? 0.037 : 0), -0.323 - (run ? 0.089 : 0) - (p.aim ? 0.047 : 0)))
+      .add(
+        v.set(
+          -0.151 - 0.044 * (picking ? S(0, 0.16, g) : armed ? p.quick : 0),
+          -0.115 + (run ? 0.037 : 0),
+          -0.323 - (run ? 0.089 : 0) - (p.aim ? 0.047 : 0),
+        ),
+      )
     bag.quaternion.setFromUnitVectors(Y, quiverAxis)
     const aim = armed ? (p.aim ? 1 : S(0.635, 1, g)) : 0
     const at = p.release > 0 ? t - p.release : -10

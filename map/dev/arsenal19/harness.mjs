@@ -31,10 +31,40 @@ export function harness(T, model, rig) {
       dir.normalize()
       cross.crossVectors(ref, dir).normalize()
       wide.crossVectors(dir, cross)
-      strip.quaternion.setFromRotationMatrix(base.makeBasis(wide, dir, cross))
+      if (obj === gear.bag) {
+        cross.crossVectors(rear, dir).normalize()
+        wide.crossVectors(dir, cross)
+        strip.quaternion.setFromRotationMatrix(base.makeBasis(cross, dir, wide.negate()))
+      } else strip.quaternion.setFromRotationMatrix(base.makeBasis(wide, dir, cross))
       strip.position.lerpVectors(anchor, end, 0.5)
     }
   }
+  // 斜背帶從左肩的披肩下方出來，沿背部往右腰延伸到箭袋下扣。
+  // 使用雙肩及髖部的姿勢，避免左手舉弓時背帶跟著手腕跑。
+  const across = new V(),
+    rear = new V(),
+    up = new V(0, 1, 0)
+  const start = new V(),
+    mid = new V()
+
+  function backLink(radius) {
+    const link = new T.Mesh(band, leather)
+    link.castShadow = true
+
+    hero.add(link)
+    return (from, to) => {
+      link.visible = !!from
+      if (!from) return
+      dir.subVectors(to, from)
+      link.scale.set(radius, dir.length() * 0.5 + 0.002, 0.005)
+      dir.normalize()
+      cross.crossVectors(rear, dir).normalize()
+      wide.crossVectors(dir, cross)
+      link.quaternion.setFromRotationMatrix(base.makeBasis(cross, dir, wide.negate()))
+      link.position.lerpVectors(from, to, 0.5)
+    }
+  }
+  const backStrap = backLink(0.021)
   const bagTop = strap(gear.bag, new V(0, 0.075, 0), 0.053, true)
   const bagLow = strap(gear.bag, new V(0, -0.211, 0), 0.051, true)
   const staffTop = strap(gear.staff, new V(0, 0, 0.06), 0.029)
@@ -52,8 +82,20 @@ export function harness(T, model, rig) {
     b.Hips.getWorldPosition(hips)
     shoulder.copy(center).add(a.set(-0.118, 0.027, -0.079))
     low.lerpVectors(center, hips, 0.63).add(a.set(-0.061, 0, -0.083))
-    bagTop(bo && shoulder)
-    bagLow(bo && low)
+
+    if (bo) {
+      across.subVectors(rig.L.shoulder, rig.R.shoulder).setY(0).normalize()
+      rear.crossVectors(up, across)
+      start.copy(rig.L.shoulder).addScaledVector(rear, 0.115).addScaledVector(across, -0.026)
+      mid.lerpVectors(center, hips, 0.4).addScaledVector(across, 0.043).addScaledVector(rear, 0.179)
+      backStrap(start, mid)
+      bagLow(mid)
+      bagTop(shoulder.copy(center).addScaledVector(across, -0.077).addScaledVector(rear, 0.075))
+    } else {
+      backStrap(false)
+      bagTop(false)
+      bagLow(false)
+    }
     staffTop(st && shoulder)
     staffLow(st && low)
     left(tw && a.set(0.137, 0.042, -0.057).add(hips))
