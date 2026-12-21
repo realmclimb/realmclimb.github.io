@@ -13,12 +13,13 @@ const MOUNT = {
   f: { axis: [0.058, 0.197, 0.979], front: [-0.293, 0.932, -0.215], grip: [-0.005, 0.058, -0.001] },
 }
 const BOW_LEN = 1.16, BRACE = 0.16, ARROW_LEN = 0.85
-const VIEWS = { 斜前: [0.7, 0.18, 3.2], 正面: [0, 0.12, 3.2], 側面: [Math.PI / 2, 0.12, 3.2], 背面: [Math.PI, 0.15, 3.2], 俯視: [0.5, 1.2, 3] }
+const VIEWS = { 斜前: [0.7, 0.18, 3.2], 正面: [0, 0.12, 3.2], 側面: [Math.PI / 2, 0.12, 3.2], 背面: [Math.PI, 0.15, 3.2], 俯視: [Math.PI, 1.3, 3.2] }
 const CSS = `#bowlab{position:fixed;inset:0;z-index:99999;background:#c9ced3;font:13px/1.45 "Microsoft JhengHei","PingFang TC","Noto Sans TC",sans-serif;color:#1d2228}
 #bowlab canvas{position:absolute;inset:0;display:block}
 #bowlab .side{position:absolute;left:8px;top:8px;bottom:8px;width:280px;overflow:auto;background:rgba(250,250,247,.93);border-radius:8px;padding:10px 12px;box-shadow:0 2px 8px rgba(0,0,0,.18)}
 #bowlab h1{font-size:15px;margin:0 0 6px}#bowlab h2{font-size:12px;margin:10px 0 4px;color:#5a6470}
-#bowlab button{font:inherit;margin:2px 3px 2px 0;padding:3px 8px;border:1px solid #9aa4ae;border-radius:5px;background:#fff;cursor:pointer}
+#bowlab button{font:inherit;color:#1d2228;margin:2px 3px 2px 0;padding:3px 8px;border:1px solid #9aa4ae;border-radius:5px;background:#fff;cursor:pointer;text-shadow:none}
+#bowlab input[type=number]{font:inherit;color:#1d2228;background:#fff;border:1px solid #9aa4ae;border-radius:4px;padding:1px 4px}
 #bowlab button.on{background:#2f6f4f;color:#fff;border-color:#2f6f4f}
 #bowlab .list button{display:block;width:100%;text-align:left;margin:2px 0}
 #bowlab .todo{margin:4px 0 0;padding-left:16px;color:#8a3b12;font-size:12px}
@@ -73,7 +74,7 @@ async function start(THREE, win, ui, $, api) {
   sun.position.set(2, 4, 3)
   scene.add(sun)
   scene.add(new THREE.GridHelper(6, 24, 0x59616a, 0x99a1a9))
-  // 地上的綠箭頭＝角色正前方（+Z）。射向轉正後，拉滿時的箭應該跟它同向。
+  // 地上的綠箭頭＝角色正前方（+Z）。射向轉正後，拉滿時的箭應該跟它同向。俯視鏡頭從角色背後往下看，正前方朝畫面上方。
   scene.add(new THREE.ArrowHelper(new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 0.003, 0), 1.6, 0x2f8f4f, 0.18, 0.1))
 
   // ---------- 身體 ----------

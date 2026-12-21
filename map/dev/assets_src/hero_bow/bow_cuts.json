@@ -13,7 +13,7 @@
     "MB_SCAN":   { "clip": "Archery_Aim_with_Lateral_Scan", "f0": 0, "f1": 150, "yaw": -96, "lift": 0.020, "loop": true, "use": "可選：蓄力久時插播的放低張望（5.00 s），首尾＝停住姿勢" },
     "MB_AIM_F":  { "clip": "Walk_Forward_with_Bow_Aimed",  "f0": 0, "f1": 36, "yaw": -13, "lift": 0.020, "liftF": 0.007, "loop": true, "use": "拉弓瞄準前進，原地循環；1 倍速＝0.78 m/s" },
     "MB_AIM_B":  { "clip": "Walk_Backward_with_Bow_Aimed", "f0": 0, "f1": 45, "yaw": -13, "lift": 0.020, "liftF": 0.010, "loop": true, "use": "拉弓瞄準後退，原地循環；1 倍速＝0.61 m/s" },
-    "MB_RUN":    { "clip": "Female_Bow_Charge_Left_Hand_inplace", "f0": 0, "f1": 15, "yaw": 0, "lift": 0.014, "liftF": -0.020, "loop": true, "use": "拿弓跑步（左手持弓，原地循環 0.5 s）；1 倍速約 3.5 m/s", "todo": ["身體一路往右扭 13–44°，跑起來偏女性化，要看是否接受", "跑步時右手會甩到臉前約 20 cm"] },
+    "MB_RUN":    { "clip": "Female_Bow_Charge_Left_Hand_inplace", "f0": 0, "f1": 15, "yaw": 0, "lift": 0.014, "liftF": -0.020, "loop": true, "use": "拿弓跑步（左手持弓，原地循環 0.5 s）；1 倍速約 3.5 m/s", "todo": ["上身前傾 49–54°、頭比 MH_RUN 低 25 cm：是壓低的衝鋒跑，當一般移動可能太兇", "暫代弓用固定掛點時，下弓臂在 f0–f8 會掃過大腿與膝蓋：跑步要換掛點或換握法", "身體往右扭 13–44°；右手擺到下巴前約 20 cm"] },
     "MB_BACK":   { "clip": "Walk_Backward_with_Bow", "f0": 0, "f1": 45, "yaw": 0, "lift": 0.020, "liftF": 0.004, "loop": true, "use": "拿弓不瞄準後退（弓放低），原片的根位移 0.92 m／1.5 s 在烘焙時扣成原地；1 倍速＝0.61 m/s", "todo": ["右腳拖步比瞄準後退更明顯：右腳尖只抬 4 cm（左腳 9.5 cm），著地時滑 23 cm", "沒轉向（0°），腳步方向＝後退方向；跟瞄準後退（−13°）互切時身體會轉 13°"] }
   },
   "moves": [
@@ -69,7 +69,7 @@
     {
       "id": "run", "name": "拿弓跑步",
       "steps": [{ "seg": "MB_RUN", "f0": 0, "f1": 15, "speed": 1, "hold": true }],
-      "todo": ["倍率＝移速 ÷ 3.5", "身體往右扭 13–44°、偏女性化跑姿，要看是否接受", "跟 MH_RUN（4.08 m/s）互切時注意步頻不同"]
+      "todo": ["倍率＝移速 ÷ 3.5", "壓低的衝鋒跑（上身前傾約 50°），適合戰鬥中衝刺；一般移動要不要用請製作人看 07 號圖", "暫代弓下弓臂會掃過大腿：跑步時的弓掛點要另外定", "跟 MH_RUN（4.08 m/s）互切時注意步頻與上身高度不同"]
     },
     {
       "id": "back", "name": "拿弓後退（不瞄準）",
