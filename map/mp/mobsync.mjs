@@ -88,6 +88,7 @@ export function createMobSync(room, world) {
     if (now - lastTick >= 900 && now - beat > 900) room.presence({ b72: heartbeat(now) })
   }
   function syncDamage() {
+    const withBlade = host === me || peers.get(host)?.pr?.bladeV9 === 1
     const rows = []
     for (const m of mobs) {
       if (!m) continue
@@ -96,7 +97,7 @@ export function createMobSync(room, world) {
       const ordinary = m.net.mine - (m.net.senba.get(me) || 0)
       const n = m.net
       if (n.outgoing && !n.follow && performance.now() - n.outgoing.at > HEARTBEAT_TIMEOUT) acknowledge(n, me)
-      if (ordinary || n.outgoing) rows.push(directRow(n, me, ordinary))
+      if (ordinary || n.outgoing) rows.push(directRow(n, me, ordinary, withBlade))
     }
     return rows
   }
@@ -278,6 +279,7 @@ export function createMobSync(room, world) {
   function hit(d, grade, stag, push, dx, dy, crit, blade = 0, force, P, T, forced) {
     if (this.accepted && force !== undefined) {
       const row = [d, forced, force, P, T, stag, round(push * dx), round(push * dy), grade, +crit]
+      if (blade && valid(blade, 4)) row.push(blade)
       queueStrike(this, me, row, this.mine - (this.senba.get(me) || 0))
       if (this.follow) return true
     }
@@ -289,16 +291,19 @@ export function createMobSync(room, world) {
     return this.follow
   }
   // j 僅回放已入帳的跟隨端命中，無論遺失或重送均不影響判定。出手者已播特效，只補跳字。
-  function strikeFx(m, who, d, grade, crit) {
+  function strikeFx(m, who, d, grade, crit, blade) {
     if (who === me) world.strikeNumber?.(m, d, grade, crit)
     else if (Math.hypot(P.X - m.X, P.Y - m.Y) < 100) {
-      fx.hit(m, d, grade, peers.get(who) || self, crit)
+      const actor = peers.get(who)
+      fx.hit(m, d, grade, actor || self, crit, actor ? blade : 0)
       hits++
     }
   }
-  function confirmed(m, who, d, grade, crit) {
+  function confirmed(m, who, d, grade, crit, blade) {
     event('j', m.net.id, m.net.gen, who, d, grade, +crit)
-    strikeFx(m, who, d, grade, crit)
+    // 主控沿用 j 的事件序號與 blade72，不另發 k，避免再次跳字或播放。
+    bladeMask += blade
+    strikeFx(m, who, d, grade, crit, blade)
   }
   function parry() {
     event('p', this.id, this.gen, this.attack)
@@ -333,8 +338,9 @@ export function createMobSync(room, world) {
       if (!valid(e[2], 199)) continue
       const m = mobs[e[2]]
       if (!m || m.net.gen !== e[3]) continue
+      const offset = list.length - 1 - i
       if (e[1] === 'j' && senba && a.id === host && typeof e[4] === 'string' &&
-          valid(e[5], 1e6) && valid(e[6], 3) && valid(e[7], 1)) strikeFx(m, e[4], e[5], e[6], !!e[7])
+          valid(e[5], 1e6) && valid(e[6], 3) && valid(e[7], 1)) strikeFx(m, e[4], e[5], e[6], !!e[7], Math.floor(blades / 8 ** offset) % 8)
       if (e[1] === 'p' && host === me && m.net.attack === e[4] && (m.cb.st === 'strike' || m.cb.st === 'recover'))
         world.stagger(m, 1.3)
       if (e[1] === 'f') {
@@ -352,7 +358,6 @@ export function createMobSync(room, world) {
       )
         continue
       if (Math.hypot(P.X - m.X, P.Y - m.Y) < 100) {
-        const offset = list.length - 1 - i
         fx.hit(m, e[4], e[5], a, (mask >>> offset) & 1, Math.floor(blades / 8 ** offset) % 8)
         hits++
       }
@@ -717,6 +722,7 @@ export function createMobSync(room, world) {
       e72: events,
       crit72: critMask,
       blade72: bladeMask,
+      bladeV9: 1,
     })
   }
   return {

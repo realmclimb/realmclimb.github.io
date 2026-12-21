@@ -7,6 +7,7 @@ import { runInNewContext } from 'node:vm'
 import * as V from '../dev/game/stats_v2.mjs'
 import { createInventory } from '../dev/game/inventory.mjs'
 import { rollKill, grant } from '../dev/game/loot.mjs'
+import { directRow } from './stagger_sync.mjs'
 import { createMobSync } from './mobsync.mjs'
 
 const js = readFileSync(new URL('../dev/combat/combat.js', import.meta.url), 'utf8')
@@ -155,7 +156,7 @@ function pair(t, specs, versions = [true, true]) {
   const a = client('a', versions[0]),
     b = client('b', versions[1])
   tick(35)
-  return { a, b, tick, hp: () => clients.map((p) => p.MOBS.map((m) => m.cb.hp)) }
+  return { a, b, tick, client, hp: () => clients.map((p) => p.MOBS.map((m) => m.cb.hp)) }
 }
 
 function earned(p, count) {
@@ -668,4 +669,37 @@ test('v9 跟隨端已預播 90 ms 才接手，動作與必暴仍在同一格結�
   b.game.cbMobBody(m,.01)
   assert.equal(c.st,'chase')
   assert.equal(c.pz.stun,0)
+})
+
+test('新版逐擊結算保留跟隨端附魔，主控和旁觀者各播一次，重送不重扣', t => {
+  const actor = { enchantEl: 'fire' }, shots = []
+  globalThis.RCMP = { remotes: new Map([['b', actor]]) }
+  globalThis.__mpHost = { hitEnchantFX: (r, m, p, heavy) => shots.push([r === actor, m.net.follow, heavy]) }
+  t.after(() => { delete globalThis.RCMP; delete globalThis.__mpHost })
+  const { a, b, tick, hp, client } = pair(t, [[500]])
+  client('c', true)
+  tick(35)
+  assert.equal(a.sync.host, 'a')
+  const strike = blade => b.MOBS[0].net.hit(10, 1, 0, 0, 1, 0, false, blade, 1, 0, 0, 15)
+  strike(1)
+  tick(6)
+  assert.deepEqual(hp(), [[490], [490], [490]])
+  assert.deepEqual(shots, [[true, false, false], [true, true, false]])
+  actor.enchantEl = 'ice'
+  strike(2)
+  strike(0)
+  strike(4)
+  tick(8)
+  assert.deepEqual(hp(), [[460], [460], [460]])
+  assert.deepEqual(shots.slice(2), [[true, false, true], [true, true, true]])
+})
+
+test('舊主控收到十欄逐擊，交棒到新版仍能帶回刀擊種類', t => {
+  const { b } = pair(t, [[500]])
+  const n = b.MOBS[0].net
+  n.hit(10, 1, 0, 0, 1, 0, false, 3, 1, 0, 0, 15)
+  const old = directRow(n, 'b', 0, false)[4][0]
+  const next = directRow(n, 'b', 0, true)[4][0]
+  assert.equal(old.length, 10)
+  assert.deepEqual(next, [...old, 3])
 })

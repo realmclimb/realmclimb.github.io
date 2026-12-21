@@ -70,9 +70,14 @@ export function acknowledge(n, me) {
 }
 
 // 第三欄是逐擊清單之前已確認的普攻／技能總傷害（不含千羽），第四欄為相應序號。
-export function directRow(n, me, ordinary) {
+export function directRow(n, me, ordinary, withBlade = true) {
   const q = n.outgoing
-  if (q) return [n.id, n.gen, q.base, q.seq, q.hits.slice(0, 64)]
+  if (q) {
+    // 舊主控只接受十欄。保留原佇列，交棒後依接手端能力重送。
+    const hits = q.hits.slice(0, 64)
+    if (!withBlade) for (let i = 0; i < hits.length; i++) if (hits[i].length > 10) hits[i] = hits[i].slice(0, 10)
+    return [n.id, n.gen, q.base, q.seq, hits]
+  }
   const seq = n.accepted?.get(me)
   return seq ? [n.id, n.gen, ordinary, seq, []] : [n.id, n.gen, ordinary]
 }
@@ -91,7 +96,7 @@ export function settleStrikes(m, who, row, world, damage, feedback) {
   }
   for (let i = last - seq; i < hits.length && c.st !== 'dead'; i++) {
     const r = hits[i]
-    if (!Array.isArray(r) || r.length !== 10) return
+    if (!Array.isArray(r) || (r.length !== 10 && r.length !== 11)) return
     const [normal, forced, force, P, T, stag, vx, vy, grade, rolled] = r
     if (!uint(normal) || !normal || !uint(forced) || forced < normal || !within(force, 6) ||
         !uint(T) || !uint(P, T) || !within(Math.abs(stag), 2) || !Number.isFinite(stag) ||
@@ -107,6 +112,6 @@ export function settleStrikes(m, who, row, world, damage, feedback) {
           (stag < 0 || (stag > 0 && !(c.timid && c.st === 'chase' && stag < 0.4) &&
            c.immune <= 0 && c.st !== 'wind' && c.st !== 'strike'))) world.stagger(m, Math.abs(stag))
     }
-    feedback(m, who, d, grade, crit)
+    feedback(m, who, d, grade, crit, uint(r[10], 4) ? r[10] : 0)
   }
 }
