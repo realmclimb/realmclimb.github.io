@@ -738,7 +738,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
 // 共用一批三角形。亮刺、碎屑和暗紅血點用一般透明混合，亮地面也能讀出輪廓。
 // 獨立種子，改變畫質或粒子數不會消耗戰鬥亂數。
 export function createContact(T,scene,low) {
-  const size=low?96:192, pool=Array.from({length:size},()=>({p:new T.Vector3(),age:1,life:0}))
+  const size=low?96:192, pool=Array.from({length:size},()=>({p:new T.Vector3(),flow:new T.Vector3(),age:1,life:0}))
   const geo=new T.BufferGeometry(), xyz=new T.BufferAttribute(new Float32Array(size*9),3)
   const rgba=new T.BufferAttribute(new Float32Array(size*12),4)
   geo.setAttribute('position',xyz.setUsage(T.DynamicDrawUsage))
@@ -753,6 +753,29 @@ export function createContact(T,scene,low) {
   scene.add(mesh)
   let cursor=0,seed=81,active=false
   function rand(){seed=Math.imul(seed,1664525)+1013904223>>>0;return seed/4294967296}
+  let player=null,pending=null,disposed=false
+  const desired=new Map()
+  // 角色物件本身作鍵，兩人同時切換或載入期間有人離線，彼此不覆蓋。
+  function setEnchant(id,next){
+    if(arguments.length===1){next=id;id=null}
+    if(disposed || (next!==null && next!=='fire' && next!=='ice'))return false
+    if(player)return player.set(id,next)
+    if(next)desired.set(id,next)
+    else desired.delete(id)
+    if(!next || pending)return true
+    pending=import('./enchant.mjs').then(mod=>{
+      if(!disposed && desired.size){
+        player=mod.playerChannel(T,scene,contact)
+        for(const [key,value] of desired)player.set(key,value)
+        desired.clear()
+      }
+    }).catch(e=>console.warn('附魔特效載入失敗',e)).finally(()=>{pending=null})
+    return true
+  }
+  function removeEnchant(id){
+    desired.delete(id)
+    player?.remove(id)
+  }
   function emit(p,power,metal,finisher,camera) {
     active=true
     const n=Math.ceil((low?9:15)*power)+4,angle=rand()*Math.PI
@@ -761,6 +784,7 @@ export function createContact(T,scene,low) {
       // 由接觸點沿視線往外移，避免火花被鼻口、鬃毛和護手遮掉。保留深度測試。
       s.p.copy(p).lerp(camera.position,Math.min(.24,.56/Math.max(.1,p.distanceTo(camera.position))))
       s.age=0
+      s.drift=false
       s.life=star?.09:blood?.27:.13+rand()*.09
       const a=star?angle+i*Math.PI/(finisher?4:2):rand()*6.283
       s.x=Math.cos(a);s.y=Math.sin(a)
@@ -771,6 +795,48 @@ export function createContact(T,scene,low) {
       s.r=blood?.72:metal?.48:1
       s.g=blood?.045:metal?.88:star?.97:.69
       s.b=blood?.055:metal?1:star?.68:.18
+    }
+  }
+  // 附魔借用接觸粒子池的空位。最多借三分之一，普通命中可隨時覆蓋。
+  // 另用一個亂數序列，避免附魔影響原本的接觸效果。
+  let emberSeed=174, scan=0
+  function roll(){emberSeed=Math.imul(emberSeed,1664525)+1013904223>>>0;return emberSeed/4294967296}
+  function element(p,ice,phase,n,tangent){
+    const idle=phase==='idle', slash=phase==='slash', end=phase==='end', hit=phase==='hit'
+    const limit=Math.floor(size/3)
+    for(let i=0;i<limit && n;i++){
+      const s=pool[scan++%limit]
+      if(s.age<s.life)continue
+      const a=idle ? Math.PI*(ice?1.5:.5)+roll()-.5 : roll()*6.283
+      active=true
+      n--
+      s.p.copy(p)
+      s.age=0
+      s.life=(hit?.43:slash?.26:.48)*(.7+.6*roll())
+      s.x=Math.cos(a);s.y=Math.sin(a)
+      s.speed=(hit?5:slash?1.7:idle?.46:1.2)*(.35+roll())
+      s.gravity=ice ? (idle?.65:end?3:5) : hit?2:-.72
+      s.len=(ice?.12:.07)*(.45+roll())*(hit?1.8:idle?.52:1)
+      s.width=s.len*(ice?.29:.105)
+      s.r=ice?.29+.54*roll():1
+      s.g=ice?.84+.16*roll():.32+.56*roll()
+      s.b=ice?1:.064
+      s.drift=slash && !!tangent
+      if(s.drift){
+        // 取樣時鎖定世界方向，鏡頭轉動不會把飛出的冰片帶走。
+        s.flow.copy(tangent).multiplyScalar(1.8+roll()*2.3)
+        s.flow.x+=roll()*1.5-.75
+        s.flow.y+=roll()*2
+        s.flow.z+=roll()*1.5-.75
+        s.len=(ice?.16:.11)*(.6+roll())
+        s.width=s.len*(ice?.32:.075)
+        s.life=.23+.19*roll()
+      }
+      if(phase==='drip'){
+        s.x=0;s.y=-1;s.speed=.28;s.gravity=4
+        s.width=.012;s.len=.06;s.life=.31
+        s.r=.74;s.g=.93
+      }
     }
   }
   const right=new T.Vector3(),up=new T.Vector3(),base=new T.Vector3(),tip=new T.Vector3()
@@ -784,7 +850,10 @@ export function createContact(T,scene,low) {
       if(t>=s.life)continue
       s.age+=dt
       const f=1-t/s.life,w=f*s.width,x=s.x,y=s.y
-      base.copy(s.p).addScaledVector(right,x*t*s.speed).addScaledVector(up,y*t*s.speed-s.gravity*t*t)
+      if(s.drift){
+        base.copy(s.p).addScaledVector(s.flow,t)
+        base.y-=s.gravity*t*t
+      }else base.copy(s.p).addScaledVector(right,x*t*s.speed).addScaledVector(up,y*t*s.speed-s.gravity*t*t)
       tip.copy(base).addScaledVector(right,f*x*s.len).addScaledVector(up,f*y*s.len)
       xyz.setXYZ(k,tip.x,tip.y,tip.z)
       base.addScaledVector(right,-y*w).addScaledVector(up,x*w)
@@ -799,5 +868,20 @@ export function createContact(T,scene,low) {
     geo.setDrawRange(0,k)
     xyz.needsUpdate=rgba.needsUpdate=true
   }
-  return {emit,step}
+  function dispose(){
+    disposed=true
+    desired.clear()
+    player?.dispose()
+    scene.remove(mesh)
+    geo.dispose()
+    mesh.material.dispose()
+  }
+  const contact={
+    emit,element,step,setEnchant,removeEnchant,dispose,
+    stepEnchant(dt,camera,cb,floor,isLow,creating){
+      if(player?.active)player.step(dt,camera,cb,floor,isLow,creating)
+    },
+    enchantHit(id,m,p,heavy){player?.hit(id,m,p,heavy)},
+  }
+  return contact
 }
