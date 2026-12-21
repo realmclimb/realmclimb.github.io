@@ -5,6 +5,7 @@
 //   按等差、物攻、防禦、暴擊逐刀四捨五入，按剩餘生命分配機率，死亡時間加權。無失手、無受擊、無僵直。
 // 承傷另算：單次承傷照 README「防禦與攻勢」表（各招等權、每招 1,000 個等距亂數、未格擋、無防具）。
 import { derive as derive0, lvDeal, lvHurt } from './act_stats.mjs'
+import { QUICK } from './inventory.mjs'
 import { derive as derive2, remain, hurtRatio, rules, poiseGain } from './stats_v2.mjs'
 import { V2 } from './stats_v2_table.mjs'
 
@@ -14,6 +15,11 @@ export const NOW = {
   boar: { name: '野豬', hp: 280, defK: 1, lv: 3, dmg: 23, moves: [1, 0.8, 0.75] },
   wolf: { name: '灰狼', hp: 332, defK: 1.25, lv: 4, dmg: 31, moves: [1, 0.7, 1.25] },
   lynx: { name: '夜鉤猞', hp: 4144, defK: 1.25, lv: 5, dmg: 108, moves: [0.85, 1, 0.7] },
+  // 第二幕主線 09 首領（claude-act2 index.html 的 MOBCB.marsh：Lv.9 菁英，生命 5,600、攻擊 64、防禦 ÷1.25，招式照野豬，出招 pace 0.95）
+  marsh: { name: '沼背獸', hp: 5600, defK: 1.25, lv: 9, dmg: 64, moves: [1, 0.8, 0.75] },
+  // 岩羊（野外怪，還沒上線）：這裡是「現行系統」的建議值（12-21 Claude 算，見 monster_table.md）。
+  //   定位比野鹿難一點、比野豬簡單：Lv.2、生命 180、攻擊 15、防禦 ÷1.25；招式照 js/beastai08b.js（下坡衝撞 1.1、連頂 0.7）
+  ibex: { name: '岩羊', hp: 180, defK: 1.25, lv: 2, dmg: 15, moves: [1.1, 0.7] },
 }
 
 // 力耐均分：每級力量、耐力各加 5，其餘維持 5
@@ -90,16 +96,16 @@ export function nowKill(sp, plv) {
 }
 
 // 新數值的擊殺秒數
-export function v2Kill(sp, plv) {
-  const m = NOW[sp], t = V2.mobs[sp], st = even(plv), d = derive2(st, plv)
+export function v2Kill(sp, plv, t = V2.mobs[sp]) {
+  const m = NOW[sp], st = even(plv), d = derive2(st, plv)
   const k = d.dmgMul * lvDeal(m.lv - plv) * remain(st.str, t.def, d.armorPen)
   return killTime(d, t.hp, d.crit, b => [round1(b * k), round1(b * k * d.critDmg)])
 }
 
 // 單次承傷平均：各招等權、每招 1,000 個等距亂數（0.9～1.1），先取整原始傷害再乘減傷取整
-export function hitTaken(sp, plv, v2) {
+export function hitTaken(sp, plv, v2, t = V2.mobs[sp]) {
   const m = NOW[sp], st = even(plv)
-  const ratio = v2 ? hurtRatio({ offense: V2.mobs[sp].offense }, derive2(st, plv).v2) : derive0(st, plv).defMul
+  const ratio = v2 ? hurtRatio({ offense: t.offense }, derive2(st, plv).v2) : derive0(st, plv).defMul
   const lh = lvHurt(m.lv - plv)
   let sum = 0, n = 0
   for (const mv of m.moves) for (let i = 0; i < 1000; i++) {
@@ -127,6 +133,78 @@ export const README = {
     { sp: 'lynx', lv: 3, now: 177.22, plan: 172.47 },
     { sp: 'lynx', lv: 5, now: 125.62, plan: 132.32 },
   ],
+  // README 當時建議的生命與防禦（「建議」欄用這組算；12-21 之後野鹿、灰狼改成按等級範圍置中，見 monster_table.md）
+  plan: { deer: { hp: 178, def: 5 }, boar: { hp: 192, def: 25 }, wolf: { hp: 310, def: 10 }, lynx: { hp: 3000, def: 30 } },
+}
+
+// ---------- 12-21 怪物新數值全表（Lv1～Lv5 力耐均分，各打每種怪）----------
+// 主要遭遇範圍（玩家等級）：怪物等級 ±2、限 Lv1～5；夜鉤猞照主線 04（Lv3 起打）；沼背獸照第二幕主線 09（只解主線約 Lv6，設計 Lv8～9）。
+// 範圍內擊殺時間、承傷都要在現行 ±10%；範圍外（回頭打低等怪、越級打王）列出來並說明原因。
+export const BAND = { deer: [1, 3], boar: [1, 5], wolf: [2, 5], lynx: [3, 5], ibex: [1, 4], marsh: [6, 9] }
+// 列表要算的玩家等級：製作人要 Lv1～5；沼背獸另外列到 Lv9（牠是 Lv.9 首領）
+export const LEVELS = sp => (sp === 'marsh' ? [5, 6, 7, 8, 9] : [1, 2, 3, 4, 5])
+// 算攻勢時的玩家等級（等差 lvHurt 會影響取整）：README 用初遇等級（鹿 Lv1、豬與狼 Lv2、夜鉤猞 Lv3）
+export const FIRST = { deer: 1, boar: 2, wolf: 2, lynx: 3, ibex: 1, marsh: 7 }
+
+// 單次承傷的攻勢挑法（README「防禦與攻勢」）：各招等權、每招 1,000 個等距亂數、未格擋、無防具，
+// 依序測耐力 ends，枚舉攻勢 0～50，取「最差相對誤差」最小的整數。回傳 {offense, err}
+export function bestOffense(sp, ends = [5, 10, 15, 20, 25, 35], plv = FIRST[sp]) {
+  const m = NOW[sp], lh = lvHurt(m.lv - plv)
+  const avg = ratio => {
+    let sum = 0, n = 0
+    for (const mv of m.moves) for (let i = 0; i < 1000; i++) {
+      sum += Math.max(1, Math.round(Math.round(m.dmg * mv * (0.9 + (0.2 * (i + 0.5)) / 1000)) * ratio * lh))
+      n++
+    }
+    return sum / n
+  }
+  const now = ends.map(e => avg(100 / (100 + 1.5 * e)))
+  let best = null
+  for (let o = 0; o <= 50; o++) {
+    const err = Math.max(...ends.map((e, i) => Math.abs(avg(remain(o, e)) / now[i] - 1)))
+    if (!best || err < best.err - 1e-12) best = { offense: o, err }
+  }
+  return best
+}
+
+// 實戰校正：README 主表「現行」欄（瀏覽器 200 場，普通怪一般操作、夜鉤猞熟手）[玩家等級, 勝場秒數, 整場承傷]。
+//   實戰係數 f＝實戰秒數 ÷ 本機三連秒數；每秒有效受擊 rate＝承傷 ÷（單次承傷 × 實戰秒數）。有兩點的（野豬）用等級最近的那一點。
+//   岩羊沒有實戰資料，借野豬（同樣是被打才反擊、招式也是衝撞＋近身）；沼背獸借夜鉤猞熟手（同樣是個人首領戰）。只當量級參考。
+export const CAL = {
+  deer: [[1, 4.94, 2.98]],
+  boar: [[1, 12.1, 27.22], [2, 6.92, 12.54]],
+  wolf: [[2, 8.84, 17.14]],
+  lynx: [[3, 77.19, 193.26]],
+  ibex: 'boar',
+  marsh: 'lynx',
+}
+export function calib(sp, plv = 1) {
+  const src = typeof CAL[sp] === 'string' ? CAL[sp] : sp
+  let p = CAL[src][0]
+  for (const q of CAL[src]) if (Math.abs(q[0] - plv) < Math.abs(p[0] - plv)) p = q
+  const [lv, t, dmg] = p
+  return { f: t / nowKill(src, lv), rate: dmg / (hitTaken(src, lv, false) * t), from: src, lv }
+}
+
+// 一場的估計：kill 三連秒數、time 實戰秒數（三連×f）、hit 單次承傷、dmg 整場承傷（rate×實戰秒數×單次承傷）、
+// pct 承傷占生命上限、pots 補回這些血要幾瓶速效藥（每瓶回生命上限 25%）
+export function fight(sp, plv, v2, t = V2.mobs[sp], c = calib(sp, plv)) {
+  const kill = v2 ? v2Kill(sp, plv, t) : nowKill(sp, plv)
+  const time = kill * c.f, hit = hitTaken(sp, plv, v2, t), dmg = c.rate * time * hit
+  const maxHp = derive0(even(plv), plv).maxHp
+  return { kill, time, hit, dmg, maxHp, pct: dmg / maxHp, pots: dmg / (maxHp * QUICK.heal) }
+}
+
+// 全表：每種怪 × 每個等級，現行與新數值並列，dk／dd＝擊殺時間、承傷相對現行的變化，inBand＝在主要遭遇範圍內
+export function monsterTable(list = Object.keys(NOW)) {
+  const out = []
+  for (const sp of list) {
+    for (const lv of LEVELS(sp)) {
+      const a = fight(sp, lv, false), b = fight(sp, lv, true)
+      out.push({ sp, name: NOW[sp].name, lv, now: a, v2: b, dk: b.kill / a.kill - 1, dd: b.dmg / a.dmg - 1, inBand: lv >= BAND[sp][0] && lv <= BAND[sp][1] })
+    }
+  }
+  return out
 }
 
 const pct = (a, b) => ((a / b - 1) * 100)
@@ -169,6 +247,16 @@ export function report() {
       rows.push(`| Lv${lv} ${NOW[sp].name} | ${tag} | ${st.str} | ${mul.toFixed(3)} | ${per.toFixed(3)} | ${max} | ${Math.ceil(max / per - 1e-9)} |`)
     }
   }
+  rows.push('')
+  rows.push('## 四、怪物新數值全表（力耐均分；實戰秒數與承傷是校正估算，見 CAL）')
+  rows.push('| 怪物 | 玩家 | 三連秒數 現行 → 新 | 實戰秒數 現行 → 新 | 擊殺時間 | 單次承傷 | 整場承傷（占生命） 現行 → 新 | 承傷 | 速效藥 現行 → 新 |')
+  rows.push('|---|---|---:|---:|---:|---:|---:|---:|---:|')
+  for (const r of monsterTable()) {
+    const a = r.now, b = r.v2, flag = x => fmtPct(x * 100) + (r.inBand && Math.abs(x) > 0.1 ? '（超過）' : r.inBand ? '' : '（範圍外）')
+    rows.push(`| ${r.name} | Lv${r.lv} | ${a.kill.toFixed(2)} → ${b.kill.toFixed(2)} | ${a.time.toFixed(1)} → ${b.time.toFixed(1)} | ${flag(r.dk)} | ${a.hit.toFixed(1)} → ${b.hit.toFixed(1)} | ${a.dmg.toFixed(1)}（${(a.pct * 100).toFixed(0)}%） → ${b.dmg.toFixed(1)}（${(b.pct * 100).toFixed(0)}%） | ${flag(r.dd)} | ${a.pots.toFixed(1)} → ${b.pots.toFixed(1)} |`)
+  }
+  rows.push('')
+  rows.push('攻勢（照 README 單次承傷法重挑）：' + Object.keys(NOW).map(sp => NOW[sp].name + ' ' + bestOffense(sp).offense + '（最差 ' + (bestOffense(sp).err * 100).toFixed(2) + '%）').join('、'))
   return rows.join('\n')
 }
 

@@ -190,3 +190,7 @@ export const PANEL = {
     '受到的傷害＝B÷(B＋防禦)，B＝50＋攻擊方屬性×2，最少 10%；面板以攻勢 8 估算。' +
     '暴擊率最高 75%（含裝備與招式），暴擊傷害最高 2.5 倍。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。',
 }
+
+// ---------- 技能學習條件（12-21 製作人定案，規則與數值在 skill_req_v2.mjs）----------
+// 技能視窗的接點：GROW.core.skillLearn?.(id, ctx)。沒開 v2 時 GROW.core 是 act_stats.mjs，沒有這些函式，照原本規則。
+export { skillLearn, skillReq, learnStats, wearBonus, learnText, LEARN } from './skill_req_v2.mjs'

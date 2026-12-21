@@ -8,7 +8,7 @@ import * as old from './act_stats.mjs'
 import * as V from './stats_v2.mjs'
 import { V2, applyMobs } from './stats_v2_table.mjs'
 import { startTrial } from './balance_trial.mjs'
-import { nowKill, v2Kill, hitTaken, README } from './stats_v2_sim.mjs'
+import { nowKill, v2Kill, hitTaken, README, NOW, BAND, CAL, fight, monsterTable, bestOffense } from './stats_v2_sim.mjs'
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8')
 const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' ≠ ' + b)
@@ -97,13 +97,17 @@ test('幸運倍率＝min(1.5, 1＋幸運×0.1%)，用總幸運、不受智力限
 })
 
 test('怪物設定表：製作人確定的生命、防禦、攻勢與僵直值，只覆蓋表內欄位', () => {
-  const want = { boar: [192, 25, 9, 10], wolf: [310, 10, 8, 20], deer: [178, 5, 8, 8], lynx: [3000, 30, 8, 60] }
-  const mobs = { boar: { hp: 280, dmg: 23 }, wolf: { hp: 332, dmg: 31 }, deer: { hp: 160, dmg: 11 }, lynx: { hp: 4144, dmg: 108 } }
+  // 12-21 全表重算：野豬照製作人定案；灰狼 310→292、野鹿 178→160（按主要遭遇等級置中）；加沼背獸、岩羊
+  const want = { boar: [192, 25, 9, 10], wolf: [292, 10, 8, 20], deer: [160, 5, 8, 8], lynx: [3000, 30, 8, 60], marsh: [3280, 40, 8, 90], ibex: [157, 15, 8, 8] }
+  const mobs = { boar: { hp: 280, dmg: 23 }, wolf: { hp: 332, dmg: 31 }, deer: { hp: 160, dmg: 11 }, lynx: { hp: 4144, dmg: 108 }, marsh: { hp: 5600, dmg: 64 }, ibex: { hp: 180, dmg: 15 } }
   applyMobs(mobs)
   for (const k in want) assert.deepEqual([mobs[k].hp, mobs[k].armor, mobs[k].offense, mobs[k].poise], want[k], k)
   assert.equal(mobs.wolf.dmg, 31) // 攻擊力不動
-  assert.equal(V2.mobs.swamp.poise, 90)
-  assert.equal(mobs.swamp, undefined)
+  assert.equal(mobs.marsh.dmg, 64)
+  assert.equal(V2.mobs.swamp, undefined) // 物種代號照第二幕的 MOBCB.marsh
+  const only = { boar: { hp: 280 } }
+  applyMobs(only)
+  assert.deepEqual(Object.keys(only), ['boar']) // 地圖上沒有的物種不會被加進去
 })
 
 test('僵直條：累積到滿 → 僵直 1 秒不加條 → 歸零，之後 8 秒累積減半', () => {
@@ -238,8 +242,49 @@ test('能力面板預覽：以防禦 10 的目標、新暴擊倍率估算', () =
 test('模擬對照：逐刀法重現 README 三連表的「現行」與「建議」兩欄（±0.5%）', () => {
   for (const r of README.combo) {
     close(nowKill(r.sp, r.lv) / r.now, 1, 0.005)
-    close(v2Kill(r.sp, r.lv) / r.plan, 1, 0.005)
+    close(v2Kill(r.sp, r.lv, { ...V2.mobs[r.sp], ...README.plan[r.sp] }) / r.plan, 1, 0.005)
   }
+})
+
+test('怪物全表：主要遭遇等級內擊殺時間與承傷都在現行 ±10%，例外只有已說明的幾格', () => {
+  const rows = monsterTable()
+  assert.deepEqual([...new Set(rows.map(r => r.sp))], ['deer', 'boar', 'wolf', 'lynx', 'marsh', 'ibex'])
+  assert.equal(rows.length, 30) // 六種 × 五個等級（沼背獸列 Lv5～9）
+  // 實戰校正點重現 README 主表「現行」欄（瀏覽器 200 場）
+  for (const sp in CAL) if (Array.isArray(CAL[sp])) for (const [lv, t, dmg] of CAL[sp]) {
+    const f = fight(sp, lv, false)
+    close(f.time / t, 1, 1e-9)
+    close(f.dmg / dmg, 1, 1e-9)
+  }
+  // 超過 ±10% 的格子：野豬 Lv3～5（製作人定案 192，降到能涵蓋 Lv3～5 會讓 Lv1 快 10% 以上）、岩羊 Lv1（Lv2 怪的整段折衷）
+  const over = rows.filter(r => r.inBand && (Math.abs(r.dk) > 0.1 || Math.abs(r.dd) > 0.1)).map(r => r.sp + r.lv)
+  assert.deepEqual(over, ['boar3', 'boar4', 'boar5', 'ibex1'])
+  for (const r of rows.filter(r => r.inBand)) assert.ok(Math.abs(r.dk) < 0.2 && Math.abs(r.dd) < 0.2, r.sp + r.lv)
+  // 夜鉤猞維持現狀：單次承傷不低於現行 99%，Lv4～5 不會更快打完；Lv3 的 README 瀏覽器實戰熟手 77.19→77.14 秒、勝率 76%→76.5%
+  for (const r of rows.filter(r => r.sp === 'lynx' && r.inBand)) {
+    assert.ok(r.v2.hit >= r.now.hit * 0.99, 'lynx' + r.lv)
+    assert.ok(r.dk > -0.03, 'lynx' + r.lv)
+    if (r.lv >= 4) assert.ok(r.v2.kill >= r.now.kill, 'lynx' + r.lv)
+  }
+  // 岩羊（現行系統建議值）在野鹿與野豬之間：Lv1～4 擊殺時間、單次承傷、整場承傷都比鹿多、比豬少
+  for (const lv of [1, 2, 3, 4]) {
+    const d = fight('deer', lv, false), i = fight('ibex', lv, false), b = fight('boar', lv, false)
+    for (const k of ['kill', 'hit', 'dmg']) assert.ok(d[k] < i[k] && i[k] < b[k], k + lv)
+  }
+  assert.deepEqual(NOW.ibex, { name: '岩羊', hp: 180, defK: 1.25, lv: 2, dmg: 15, moves: [1.1, 0.7] })
+  assert.deepEqual(BAND, { deer: [1, 3], boar: [1, 5], wolf: [2, 5], lynx: [3, 5], ibex: [1, 4], marsh: [6, 9] })
+})
+
+test('攻勢：照 README 單次承傷法挑（重現野鹿 8、野豬 9、灰狼 8、夜鉤猞 8），沼背獸、岩羊同法', () => {
+  const want = { deer: [8, 0.0237], boar: [9, 0.0038], wolf: [8, 0.0047], lynx: [8, 0.0036] }
+  for (const sp in want) {
+    const b = bestOffense(sp)
+    assert.equal(b.offense, want[sp][0], sp)
+    assert.ok(b.err < want[sp][1], sp + ' ' + b.err)
+  }
+  for (const sp of Object.keys(NOW)) assert.equal(V2.mobs[sp].offense, bestOffense(sp).offense, sp)
+  // 沼背獸在高等玩家（耐力到 50）也不偏
+  assert.ok(bestOffense('marsh', [5, 10, 15, 20, 25, 35, 40, 45, 50]).err < 0.01)
 })
 
 // ---------- 沒有 ?stats=v2 時遊戲行為完全不變 ----------

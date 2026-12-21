@@ -26,13 +26,19 @@ export const V2 = {
   luck: { per: 0.001, cap: 1.5 },
   // 怪物：hp 生命、def 防禦、offense 攻勢、poise 僵直值、full 配點比例案「全投力量」時的僵直倍率。
   // hp 是最終值（取代 combat.js 的全域倍率結果）；攻擊力（dmg）不變。12-21 製作人確定採用。
+  // 12-21 全表重算（dev/docs/stats_v2/monster_table.md；node dev/game/stats_v2_sim.mjs 第四節）：
+  //   各怪在「主要遭遇等級」內，擊殺時間與承傷都在現行 ±10%。野豬照製作人定案；夜鉤猞維持現狀難度（不變簡單）。
+  //   野鹿 178→160、灰狼 310→292：原值只對準初遇等級，Lv3（鹿）、Lv4～5（狼）會慢 13～20%，改成整段置中。
   mobs: {
-    boar: { hp: 192, def: 25, offense: 9, poise: 10, full: 1.2 },
-    wolf: { hp: 310, def: 10, offense: 8, poise: 20, full: 1.5 },
-    deer: { hp: 178, def: 5, offense: 8, poise: 8, full: 1.5 },
+    boar: { hp: 192, def: 25, offense: 9, poise: 10, full: 1.2 }, // 製作人定案
+    wolf: { hp: 292, def: 10, offense: 8, poise: 20, full: 1.5 },
+    deer: { hp: 160, def: 5, offense: 8, poise: 8, full: 1.5 },
     lynx: { hp: 3000, def: 30, offense: 8, poise: 60, full: 0.85 },
-    // 沼背獸（第二幕）還沒上線：只先記僵直值與攻勢，生命、防禦、全投倍率待正式戰鬥資料（暫照頭目 0.85）
-    swamp: { name: '沼背獸', hp: null, def: null, offense: 8, poise: 90, full: 0.85 },
+    // 沼背獸（第二幕主線 09 首領，物種代號 marsh，同 claude-act2 的 MOBCB.marsh）：現行 5,600 生命、防禦 ÷1.25 → 3,280／40。
+    //   注意：claude-act2 在 trial?.apply(MOBCB) 之後才用野豬複製出 MOBCB.marsh，接 v2 時要在建立後再套一次 applyMobs，不然會帶到野豬的防禦與攻勢。
+    marsh: { name: '沼背獸', hp: 3280, def: 40, offense: 8, poise: 90, full: 0.85 },
+    // 岩羊（野外怪，claude-ibex 接線中，物種代號 ibex）：比野鹿難、比野豬簡單。現行系統建議值見 monster_table.md（Lv.2、生命 180、攻擊 15）
+    ibex: { name: '岩羊', hp: 157, def: 15, offense: 8, poise: 8, full: 1.5 },
   },
   offense: 8, // 表外怪物的預設攻勢
   // 僵直條：被打累積，滿了僵直 stun 秒（不能攻擊、被打必暴擊、這段時間不加條）；
