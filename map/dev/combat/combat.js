@@ -225,7 +225,8 @@ function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead')return;c.h
 function v2SenbaRing(x,y){ringFx(E(x,y,gridH(x,y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);sfx('slam',.6)}
 function v2SenbaBurst(x,y){const C=SV2.V2.senba;v2SenbaRing(x,y);
  for(const v of cbEnemies())if(!v.net&&Math.hypot(v.X-x,v.Y-y)<=C.burstR)v2SenbaHit(v,C.burstDmg,true)}
-function v2SenbaFx(m,d,big){const c=m.cb;CB.engagedT=6;if(!c.timid)CB.fightT=2.5;if(!lockOk(CB.target))CB.target=m;
+function markPlate(m){CB.plateHit=m;CB.plateGen=m.net?.gen||0;CB.plateT=3}
+function v2SenbaFx(m,d,big){const c=m.cb;markPlate(m);CB.engagedT=6;if(!c.timid)CB.fightT=2.5;if(!lockOk(CB.target))CB.target=m;
  const dx=m.X-P.X,dy=m.Y-P.Y,hp=hitPoint(m,dx,dy);burst(hp,big?14:5,0xf3e7b0,big?5:3,big?.35:.22);dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),big?'hv':'');if(!big)sfx('hit',.45);}
 // 每幀：規則推進＋暫代紙片（12 張共用一組，第一次施放才建立）
 function v2SenbaStep(dt){if(!SEN)return;
@@ -1172,7 +1173,7 @@ function hitPoint(m,dx,dy){const l=Math.hypot(dx,dy)||1,c=m.cb;return _hp.set(m.
 function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgNum(hitPoint(m,dx,dy),'失手','warn');return}const counter=CB.counter>0,crit=counter||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(A.crit||1));
  const acting=c.st==='wind'||c.st==='strike';const power=a.dmg*(D.dmgMul||1)*GEAR.dmg*(a.code===8||a.code===10||a.code===11?GEAR.heavy:1)*growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
  const dmg=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));const big=!!A.heavy||a.code===8||dmg>=c.max*AI.big;
- if(!m.net?.follow){c.hp-=dmg;c.agg=true}CB.engagedT=6;if(!c.timid)CB.fightT=2.5;CB.target=m;CB.stats.hits++;let G=FEEL.light,res='hit';
+ if(!m.net?.follow){c.hp-=dmg;c.agg=true}CB.engagedT=6;if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);CB.stats.hits++;let G=FEEL.light,res='hit';
  if(c.hp<=0){G=big||crit?FEEL.crush:FEEL.heavy;res='kill'}
  else if(acting){if(c.st==='wind'&&big){G=FEEL.brk;res='brk'}else{G=FEEL.armor;res='armor'}}
  else G=crit||(a.code===8&&a.k>=1)?FEEL.crush:big?FEEL.heavy:FEEL.light;
@@ -2756,7 +2757,7 @@ function stepSpears(dt){stepPillars(dt);for(let i=SPEARS.length-1;i>=0;i--){cons
 // 技能命中（遊戲 hitMon 的 skill 版：strong＝能打斷預備）
 function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1));const mk=GROW.core?GROW.core.skillPower(o.kind||CB.cast?.id,D,(GROW.st.end+(wearBonus.end??0))):(D.dmgMul||1);const power=dmg*mk*GEAR.dmg*growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
  const d=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));
- const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;let G=o.G||FEEL.light,res='hit';
+ const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
  const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound);
  if(!m.net?.follow&&o.kick&&res!=='armor'){c.vx+=dx/l*5.5;c.vy+=dy/l*5.5}if(!m.net?.follow&&o.up&&res!=='armor'){c.vx+=dx/l*3;c.vy+=dy/l*3}
@@ -3202,14 +3203,105 @@ window.__ui=Object.assign(window.__ui||{},{char:chToggle,charOpen:chOpen,registe
 addEventListener('rc:open-char',e=>{e.preventDefault();chToggle()});
 hud.querySelector('.xp').addEventListener('pointerdown',e=>{e.stopPropagation();chToggle()});
 addEventListener('rc:level',()=>{if(!chP.hidden)chRender()});
-// 目標血條另外放（放在 #cbHud 裡面會被它的 transform 綁住位置）
-const tgE=document.createElement('div');tgE.id='cbTgt';tgE.innerHTML='<span></span><div class="hpb t"><i></i></div>';document.body.appendChild(tgE);
+// 只建一張名牌，沿用 #cbTgt 供介面、創角與效能檢查辨識。沒有鎖定時僅保留最後一次本人命中。
+const tgE=document.createElement('div');tgE.id='cbTgt';tgE.className='mobPlate';tgE.dataset.kind='beast';
+tgE.innerHTML='<div class="mobTitle"><span></span><small></small></div><div class="hpb t"><i></i></div>';
+document.body.appendChild(tgE);
+const tgLv=tgE.querySelector('small'),tgStyle=document.createElement('style');
+// 金環的暗邊、黃銅反光與血球同色的深紅液面。外框畫在條外，不占刻度寬度。
+tgStyle.textContent=`
+#cbTgt.mobPlate[data-kind] {
+ position:fixed;left:0;top:0;width:114px;padding:0;margin:0;background:none;border:none;border-radius:0;box-shadow:none;
+ flex-direction:column;text-align:center;line-height:1;pointer-events:none;user-select:none;transform-origin:50% 100%;z-index:5;
+ --rim:linear-gradient(106deg,#83603a,#f5d99b 9%,#a7804d 22%,#654723 46%,#bc9051 71%,#ffe7ad 89%,#80582f)
+}
+#cbTgt.mobPlate[data-kind=boss]{width:144px}
+#cbTgt.mobPlate .mobTitle{
+ display:flex;align-items:baseline;justify-content:center;gap:6px;white-space:nowrap;margin:0 -32px 5px;
+ text-shadow:0 1px 2px #100b06,0 0 3px #120b04,0 0 6px #100b06,0 0 8px #100b06;
+}
+#cbTgt.mobPlate .mobTitle span{font:700 14px/17px var(--pm-serif,serif);letter-spacing:.07em;color:#fff6dd}
+#cbTgt.mobPlate .mobTitle small{font:600 12px/15px Georgia,serif;color:#ffe2a5;letter-spacing:.025em}
+#cbTgt.mobPlate[data-kind=boss] .mobTitle span{color:#ffdf9c;font-size:16px}
+#cbTgt.mobPlate .hpb.t,#cbTgt.mobPlate .v2sb{
+ position:relative;isolation:isolate;border-radius:5px;overflow:visible;box-sizing:content-box;
+ border:1px solid #251608;box-shadow:0 1px 4px #0a0501cf,0 0 0 1px #211407;
+}
+#cbTgt.mobPlate .hpb.t:before,#cbTgt.mobPlate .v2sb:before{
+ content:"";position:absolute;inset:-2px;border-radius:inherit;padding:1px;background:var(--rim);
+ -webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude
+}
+#cbTgt.mobPlate .hpb.t{height:7px;margin:0;background:linear-gradient(#080406,#281214)}
+#cbTgt.mobPlate .hpb.t i{
+ position:absolute;left:0;top:0;bottom:0;border-radius:4px;transition:none;
+ background:radial-gradient(ellipse at 30% 15%,#ff9e855e,transparent 52%),
+ radial-gradient(ellipse at 66% 92%,#ea202779,transparent 54%),
+ linear-gradient(#740711,#db282b 36%,#af0d1e 62%,#570412 95%);
+ box-shadow:inset 1px 0 2px #470008,inset -1px 0 #ff9686aa
+}
+#cbTgt.mobPlate .hpb.t:after,#cbTgt.mobPlate .v2sb i:before{
+ content:"";position:absolute;inset:0;border-radius:inherit;
+ background:linear-gradient(174deg,#ffede292,transparent 44%),linear-gradient(#ffdfba61,transparent 36%,#19020a30 78%,#ffc28c35)
+}
+#cbTgt.mobPlate .v2sb{height:4px;margin:4px 2px 0;border-color:#091118}
+#cbTgt.mobPlate .v2sb i{border-radius:4px;box-shadow:inset 0 -1px #00101c47}
+#cbTgt.mobPlate .v2sb.x i:before{border:0;left:0}
+#cbTgt.mobPlate .v2sb.x i:after{display:none}
+#cbTgt.mobPlate .v2sb.x s{top:-3px}
+#cbTgt.mobPlate .v2sb.x em{border-radius:1px}
+@media(prefers-reduced-motion:reduce){#cbTgt.mobPlate *{transition:none!important;animation:none!important}}
+`;
+document.head.appendChild(tgStyle);
+const PLATE={target:null,gen:0,hp:-1,x:0,y:0,scale:0,alpha:0,rayT:0,blocked:false};
+function plateOff(){
+ if(!PLATE.target)return;
+ PLATE.target=null;tgE.style.display='none';v2BarOff()
+}
+function stepTargetPlate(dt){
+ if(CB.plateHit&&(CB.dead||CB.plateHit.cb.st==='dead'||(CB.plateHit.net?.gen||0)!==CB.plateGen))CB.plateHit=null;
+ if(CB.plateT>0){CB.plateT-=dt;if(CB.plateT<=0)CB.plateHit=null}
+ const m=CB.lock||CB.plateHit,c=m?.cb;
+ if(!c||CB.dead||c.st==='dead'||c.hp<=0||!v2TargetVisible(m)||Math.hypot(m.X-P.X,m.Y-P.Y)>(CB.lock?LOCK.lose:25)){plateOff();return}
+ const u=PLATE,boss=m.sp==='lynx'||c.elite,gen=m.net?.gen||0,swap=u.target!==m||u.gen!==gen;
+ // head 是此刻骨架的世界座標，包含撲跳、斜坡與受擊姿勢。未綁頭骨的物種才用模型高度。
+ if(m.look?.head)m.look.head.getWorldPosition(numV);
+ else numV.set(m.g.position.x,m.g.position.y+(c.h||.6),m.g.position.z);
+ const cam=camera.position,dx=numV.x-cam.x,dy=numV.y-cam.y,dz=numV.z-cam.z,dist=Math.hypot(dx,dy,dz);
+ // 低頭時下緣至少要越過肩背，抬頭時跟著耳尖／角移動。
+ const crown=m.sp==='deer'?.34:m.sp==='ibex'?.42:boss?1.08:m.sp==='boar'?.61:.49;
+ const back=m.sp==='boar'?1.48:m.sp==='wolf'?.65:boss?2.18:0;
+ numV.y=Math.max(numV.y+crown,m.g.position.y+back);
+ numV.project(camera);
+ if(!(Math.abs(numV.z)<=1&&Math.abs(numV.x)<=1&&Math.abs(numV.y)<=1)){plateOff();return}
+ // 只測一條視線，重用地圖的地形、房屋及模型碰撞資料。草葉和樹冠不會讓名牌反覆閃爍。
+ if(swap||(u.rayT-=dt)<=0){
+  u.rayT=.075;u.blocked=false;
+  const n=Math.min(128,Math.ceil(dist/.3));
+  for(let i=1;i<n;i++){const k=i/n;if(solidAt(cam.x+600+dx*k,550-cam.z-dz*k,cam.y+dy*k,true)){u.blocked=true;break}}
+ }
+ if(swap){
+  u.target=m;u.gen=gen;u.hp=-1;u.alpha=u.blocked?0:1;u.scale=0;
+  tgN.textContent=c.name;tgLv.textContent='Lv.'+c.lv;tgE.dataset.kind=boss?'boss':'beast';
+  v2BarOff()
+ }
+ u.alpha=CL(u.alpha+(u.blocked?-1:1)*dt/.14,0,1);
+ if(u.alpha<=0){tgE.style.display='none';v2BarOff();return}
+ const scale=Math.round(100*CL(1.18-.021*dist,.72,1.1))/100;
+ const x=Math.round((.5+.5*numV.x)*innerWidth),y=Math.round((.5-.5*numV.y)*innerHeight)-7;
+ if(u.x!==x||u.y!==y||u.scale!==scale){
+  u.x=x;u.y=y;u.scale=scale;
+  tgE.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-100%) scale('+scale+')'
+ }
+ if(tgE.style.display!=='flex')tgE.style.display='flex';
+ if(u.opacity!==u.alpha)tgE.style.opacity=u.opacity=u.alpha;
+ if(u.hp!==c.hp){u.hp=c.hp;tgI.style.width=CL(c.hp/c.max*100,0,100)+'%'}
+ if(SV2)v2Bar(c,dt)
+}
 const hpI=hud.querySelector('.fill.hp i'),hpB=hud.querySelector('.row.hp b'),stI=hud.querySelector('.row.st i'),mpI=hud.querySelector('.fill.mp i'),stB=hud.querySelector('.row.st b'),mpB=hud.querySelector('.row.mp b'),stR=hud.querySelector('.ring .rf'),orbE=hud.querySelector('.orb'),tgN=tgE.querySelector('span'),tgI=tgE.querySelector('.t i');
 // 數字有變才改文字（不每格新建字串寫 DOM）
 const HUDV=[-1,-1,-1,-1,-1,-1];function hudNum(el,i,v,m){if(HUDV[i]===v&&HUDV[i+1]===m)return;HUDV[i]=v;HUDV[i+1]=m;el.textContent=v+' / '+m}
 const graceE=hud.querySelector('.grace');let graceS=-1;
 function stepGrace(){const inv=window.__inv?.INV,ld=inv?.P?.lastDeath||0,left=ld>0?300000-(Date.now()-ld):0,sec=left>0?Math.ceil(left/1000):0;if(sec===graceS)return;graceS=sec;document.body.classList.toggle('rc-grace',!!sec);if(!graceE)return;graceE.hidden=!sec;if(sec)graceE.innerHTML='<b>倒下保護</b>'+Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'<small>再倒下不扣經驗、金幣</small>'}
 function stepHud(dt){const fh=CL(CB.hp/D.maxHp,0,1),fs=CL(Math.max(0,CB.st)/D.maxSt,0,1);if(VORB){VORB.set(Math.ceil(Math.max(0,CB.hp)),D.maxHp,Math.floor(Math.max(0,CB.mp)),D.maxMp,fh<.25&&!CB.dead);VORB.setStamina?.(fs,!!CB.tired)}stepGrace();hpI.style.height=(100*fh)+'%';hudNum(hpB,0,Math.ceil(CB.hp),D.maxHp);stI.style.width=(100*fs)+'%';stR.style.strokeDashoffset=(289*(1-fs)).toFixed(1);orbE.classList.toggle('stfull',fs>.995);orbE.classList.toggle('low',fh<.25);orbE.classList.toggle('tired',!!CB.tired);hudNum(stB,2,Math.ceil(Math.max(0,CB.st)),D.maxSt);mpI.style.height=(100*CL(CB.mp/D.maxMp,0,1))+'%';hudNum(mpB,4,Math.floor(Math.max(0,CB.mp)),D.maxMp);
- const t=CB.target;if(t&&t.cb&&t.cb.st!=='dead'&&Math.hypot(t.X-P.X,t.Y-P.Y)<25&&(!SV2||v2TargetVisible(t))){tgE.style.display='block';tgN.textContent=t.cb.name+' Lv.'+t.cb.lv;tgI.style.width=(100*Math.max(0,t.cb.hp)/t.cb.max)+'%';if(SV2)v2Bar(t.cb,dt)}else{tgE.style.display='none';v2BarOff()}
  hud.classList.toggle('on',!window.RC_DEV||inCombat()||CB.hp<D.maxHp||CB.st<D.maxSt)}
 // ===== COMBAT END =====

@@ -259,7 +259,7 @@ test('戰鬥掛鉤：掛鉤區以外每個 SV2 用法都先檢查 SV2，原式�
     'if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id,m.sp),res))return;',
     'if(c.pz&&SV2&&!m.net?.follow)SV2.poiseTick(c.pz,dt,m.net&&absent?Infinity:d);',
     'if(SV2)v2Orbs(m)',
-    'if(SV2)v2Bar(t.cb,dt)}else{tgE.style.display=\'none\';v2BarOff()}',
+    'if(SV2)v2Bar(c,dt)',
     'CB.dodgeI=G.iframe+v2Dodge();',
     'dmg*v2Hurt(m)*(1-GEAR.dr)',
     'growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1',

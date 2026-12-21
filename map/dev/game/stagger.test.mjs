@@ -420,7 +420,8 @@ test('畫面接線：沒有數字、只讀戰鬥狀態；跟隨目標血條、�
   assert.ok(ui.includes('tgE.appendChild(e)'))
   assert.ok(ui.includes('if(SB.c!==c){SB.c=c;SV2.barReset(u,s)}'))
   assert.ok(!/poiseHit|poiseTick|mobStagger/.test(ui)) // UI 不觸發破條
-  assert.ok(combat.includes("if(SV2)v2Bar(t.cb,dt)}else{tgE.style.display='none';v2BarOff()}"))
+  assert.ok(combat.includes("if(SV2)v2Bar(c,dt)"))
+  assert.ok(combat.includes("tgE.style.display='none';v2BarOff()"))
   assert.equal(K.G.bar.showNumbers, false)
 })
 
@@ -446,5 +447,72 @@ test('實際 growApply 穿脫外觀，留十點仍是 10/10，物傷才吃外觀
     close(ctx.D.dmgMul, 1.1 + b.str * .01)
     close(V.staggerMul('wolf',P,T), 1.619)
     close(V.staggerMul('boar',P,T), .969)
+  }
+})
+
+test('頭頂名牌只跟一隻，依頭骨與距離投影；遮擋淡出，死亡、缺快照、換代立即收起', () => {
+  const CB = {}, tgE = {style:{}, dataset:{}}, tgI = {style:{}}, tgN = {}, tgLv = {}
+  const ctx = {
+    CB, tgE, tgI, tgN, tgLv, LOCK:{lose:32}, P:{X:0,Y:0}, SV2:V, camera:{position:{x:0,y:0,z:0}},
+    numV:{project(){this.x /= -this.z; this.y /= -this.z; this.z = 0}},
+    innerWidth:1200, innerHeight:800, CL:(v,a,b)=>Math.min(b,Math.max(a,v)),
+    solidAt:()=>ctx.wall, v2Bar:c=>{ctx.bar=c}, v2BarOff:()=>{ctx.bar=null}
+  }
+  const {step, hit, u} = runInNewContext(
+    combat.slice(combat.indexOf('function v2TargetVisible'),combat.indexOf('// 天賦球掉落')) +
+    combat.slice(combat.indexOf('function markPlate'),combat.indexOf('function v2SenbaFx')) +
+    combat.slice(combat.indexOf('const PLATE='),combat.indexOf('const hpI=hud')) +
+    ';({step:stepTargetPlate,hit:markPlate,u:PLATE})',ctx)
+  const mob = (sp,name) => ({
+    sp, g:{visible:true,position:{y:0}}, cb:{st:'idle',hp:34,max:50,name,lv:4},
+    X:0,Y:4, net:{gen:1,follow:true,seen:true},
+    look:{head:{getWorldPosition(v){v.x=0;v.y=this.h??1;v.z=-(this.d??5)}}}
+  })
+  const a = mob('wolf','狼'), b = mob('lynx','夜鉤猞')
+  const off = () => {step(.016);assert.equal(tgE.style.display,'none');assert.equal(ctx.bar,null)}
+  CB.target=a
+  hit(a)
+  step(.02)
+  assert.equal(tgI.style.width,'68%')
+  assert.equal(tgLv.textContent,'Lv.4')
+  const y=u.y, scale=u.scale
+  a.look.head.h=1.5
+  step(.02)
+  assert.ok(u.y<y)
+  a.look.head.d=18
+  step(.02)
+  assert.ok(u.scale<scale)
+  CB.lock=b
+  hit(a)
+  step(.02)
+  assert.equal(tgN.textContent,'夜鉤猞')
+  assert.equal(tgE.dataset.kind,'boss')
+  assert.equal(ctx.bar,b.cb)
+  ctx.wall=true
+  step(.08)
+  assert.ok(u.alpha>0 && u.alpha<1)
+  step(.08)
+  off()
+  ctx.wall=false
+  step(.16)
+  assert.equal(tgE.style.display,'flex')
+  assert.equal(u.alpha,1)
+  CB.lock=null
+  step(.02)
+  assert.equal(tgN.textContent,'狼')
+  step(2.7)
+  off() // 舊 CB.target 留給招式瞄準，不能把名牌釘住
+  hit(a)
+  step(.01)
+  a.net.gen++
+  off()
+  hit(a)
+  for(const [obj,k,v] of [[a,'hide',true],[a.g,'visible',false],[a.net,'seen',false],[a.look.head,'h',40],[a.cb,'st','dead']]){
+    const old=obj[k]
+    step(.01)
+    assert.equal(ctx.bar,a.cb)
+    obj[k]=v
+    off()
+    obj[k]=old
   }
 })
