@@ -362,7 +362,7 @@ export function createEnchantFX(T,scene,contact) {
     const trail=ribbon(T,u,quad),light=surface(T,quad)
     group.add(blade,trail.mesh,light,steel,trail.tongues)
     const previous=tip.clone(),tangent=tip.clone()
-    let element=null,level=0,opening=false,pending=false,elapsed=0,positioned=false,last=null
+    let element=null,level=0,opening=false,pending=false,elapsed=0,positioned=false,last=null,lastMesh=null
     function set(next){
       if(next!=='ice' && next!=='fire' && next!==null)return false
       if(next===(opening?element:null))return false
@@ -387,10 +387,12 @@ export function createEnchantFX(T,scene,contact) {
     hide()
     function sample(item,read,floor,kind,token,width){
       previous.copy(tip)
-      if(item!==last){hide();last=item}
+      const mesh=item?.children?.[0]
+      if(item!==last || mesh!==lastMesh){hide();last=item;lastMesh=mesh}
       if(!element || !item || !read(item,base,tip)){hide();return false}
-      tangent.subVectors(tip,previous).normalize()
-      const model=item.children?.[0]
+      if(positioned)tangent.subVectors(tip,previous).normalize()
+      else tangent.set(0,0,0)
+      const model=mesh
       steel.visible=false
       if(model?.isMesh && read===swordSocket){
         model.updateWorldMatrix(false,false)
@@ -406,6 +408,7 @@ export function createEnchantFX(T,scene,contact) {
       return true
     }
     function step(dt,tier){
+      s.tier=tier
       const ice=element==='ice'
       level=clamp(level+dt*(opening?3.4:-2.75))
       if(!tier || !element || (!level && !opening)){
@@ -430,7 +433,7 @@ export function createEnchantFX(T,scene,contact) {
         contact?.element(tmp,ice,opening?'start':'end',tier===1?4:14)
         pending=false
       }
-      if(tier===2 || local){
+      if(tier===2 || local || (!low && s.distance<18)){
         trail.step(dt,opening?s.kind:0,s.token,base,tip,tier===2)
         elapsed+=dt
         const gap=s.kind?.022:ice?.086:.036
@@ -447,7 +450,7 @@ export function createEnchantFX(T,scene,contact) {
       trail.tongues.material.dispose()
       for(const m of [full,simple,steel.material,trail.mesh.material,trail.mesh.geometry,light.material,patch])m?.dispose()
     }
-    const s={set,sample,step,dispose,local,base,kind:0,token:null,distance:0,floor:0,ready:false,
+    const s={set,sample,step,dispose,local,base,clip:null,serial:null,action:0,tier:0,kind:0,token:null,distance:0,floor:0,ready:false,
       get active(){return !!element},get enabled(){return opening?element:null}}
     return s
   }
@@ -495,13 +498,13 @@ export function createEnchantFX(T,scene,contact) {
     slots.get(id)?.dispose()
     slots.delete(id)
   }
-  function step(dt,camera,isLow=false){
+  function step(dt,camera,isLow=false,feed){
     low=isLow
     clock+=dt
     order.length=0
     for(const [id,s] of slots){
-      if(!s.active){remove(id);continue}
-      s.distance=s.local?-1:s.ready?s.base.distanceTo(camera.position):Infinity
+      if(!s.active || (feed && !feed(id,s))){remove(id);continue}
+      s.distance=!s.ready?Infinity:s.local?-1:s.base.distanceTo(camera.position)
       order.push(s)
     }
     if(order.length>1)order.sort(nearer)
@@ -526,17 +529,72 @@ export function createEnchantFX(T,scene,contact) {
 function nearer(a,b){return a.distance-b.distance}
 function hasMark(m){return m.active}
 
-// 本機單劍轉接。共用現有角色與接觸點，沒有攻擊時的格擋、彈反不產生附魔命中。
+// mp.js 已經做過動作內插。用顯示中的片段時間，不能拿最後一包的位置或時間畫刀弧。
+const contacts=new Map(Object.entries({
+  MH_A1:.188,MH_A2:.26,MH_A3:.336,MH_HV:.657,
+  MH_B1:.22,MH_B2:.20,MH_B3:.30,MH_C1:.22,MH_C2:.20,MH_C3:.30,
+  MH_JUMP:.45,MH_SPIN:.35,MH_TURN:.2,MH_THRUST:.3,
+  '1H_Melee_Attack_Slice_Diagonal':.175,'1H_Melee_Attack_Slice_Horizontal':.172,
+  '1H_Melee_Attack_Chop':.235,'1H_Melee_Attack_Stab':.215,
+}))
+export function remoteSwing(r){
+  const a=r.anim,at=contacts.get(a?.n)
+  if(at===undefined)return 0
+  const t=r.cur?.time ?? a.shown ?? a.t
+  const heavy=a.n==='MH_HV' || a.n==='MH_JUMP' || a.n==='MH_SPIN'
+  return t>=at-(heavy?.27:.15) && t<=at+.19 ? (heavy?2:1) : 0
+}
+
+function equipped(actor){
+  const sword=actor?.sword
+  if(!sword?.parent || !sword.visible || sword.userData.pick || actor.mining ||
+     actor.dead || actor.vis===false || actor.anim?.n==='Death_A' || actor.anim?.n==='MH_DEAD')return null
+  // 重建中、換武器或隱藏祖先時，不把舊武器的殘影留在場景。
+  if(!sword.children.length || !sword.children[0].visible)return null
+  for(let o=sword.parent;o;o=o.parent){
+    if(!o.visible)return null
+    if(o===actor.g)return sword
+  }
+  return actor.g?null:sword
+}
+
+// null 表示本機。其他鍵直接用 mp.js 的玩家物件，換模型時仍保留同一通道。
 export function playerChannel(T,scene,contact) {
   const fx=createEnchantFX(T,scene,contact)
+  let local,floor,creating
+  function feed(id,s){
+    if(id?.g && !id.g.parent)return false
+    const actor=id??local
+    const item=creating?null:equipped(actor)
+    let kind=0,action=null
+    if(actor?.atk || actor?.cast){
+      kind=swingWindow(actor.atk,actor.cast)
+      action=actor.atk||actor.cast
+    }else if(id?.anim){
+      kind=remoteSwing(id)
+      if(s.clip!==id.anim.n || s.serial!==id.anim.rs){
+        s.action++
+        s.clip=id.anim.n
+        s.serial=id.anim.rs
+      }
+      action=s.action
+    }
+    s.ready=s.sample(item,swordSocket,id?(id.h??id.g?.position.y??0):floor,kind,action,.023)
+    return true
+  }
   return {
-    set(value){return fx.set('hero',value,true)},
+    set(id,value){return fx.set(id,value,id===null)},
+    remove:fx.remove,
     get active(){return fx.active},
-    step(dt,camera,cb,floor,low,creating) {
-      fx.sample('hero',cb.dead||creating?null:cb.sword,floor,swingWindow(cb.atk,cb.cast),cb.atk||cb.cast)
-      fx.step(dt,camera,low)
+    step(dt,camera,cb,y,low,hidden) {
+      local=cb
+      floor=y
+      creating=hidden
+      fx.step(dt,camera,low,feed)
     },
-    hit(m,point,heavy) {fx.hit('hero',m.g,point,m.y,heavy)},
+    hit(id,m,point,heavy){
+      if(!creating && m?.g && point && equipped(id??local))fx.hit(id,m.g,point,m.y,heavy)
+    },
     dispose:fx.dispose,
   }
 }

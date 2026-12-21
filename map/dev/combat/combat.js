@@ -1050,7 +1050,7 @@ function impact(m,G,x,y,res,crit,skill,ownSound=false,bladeHit=0){
  feelHit(m,OLD_FX&&crit&&!armor?FEEL.crush:OLD_FX?G:profile,x,y,armor);
  const l=Math.hypot(m.X-P.X,m.Y-P.Y),r=Math.min(l,Math.max(.25,l-1.18*bodyR(m),tgSurf(m,l)-.03));
  contactFX?.emit(_hp.set(P.X-600+x*r,m.y+(m.cb.h||.6)+.28,550-P.Y-y*r),.52+.68*profile.rc,armor,kill||crit,camera);
- if(bladeHit)contactFX?.enchantHit(m,_hp,bladeHit===2);
+ if(bladeHit)hitEnchantFX(CB,m,_hp,bladeHit===2);
  if(!armor&&!kill)mobVoice(m,'hurt')   /* 12-18 野獸受傷叫聲（製作人 ElevenLabs） */
  if(ownSound)return; // 突進斬整段只播一次專屬命中聲，逐隻保留停頓與接觸特效
  if(armor||!rca('beastHit',kill?1.05:strong||crit?1:.9,kill?.9:crit?1.08:skill?1.04:strong?.95:1))sfx(armor?'armor':strong||crit||kill?'hitH':'hit',armor?.55:1,kill?.8:crit?1.16:skill?1.06:strong?.92:1)   /* 12-17 野獸受擊改用製作人選的 ElevenLabs 斬擊（兩版輪流） */
@@ -2340,9 +2340,12 @@ function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();st
  window.__mobSync?.shots(gdt);stepSkillFX(gdt);
  const A=CB.atk?CB.atk.A:null,t=CB.atk?CB.atk.t:0;trailPush((!!A&&!CB.atk.fx&&A.fx!=='p'&&t>=(A.fx==='s'?.04:A.hit-.07)&&t<=A.hit+(A.fx==='s'?.14:.1))||(!CB.cast?.fx&&!!CB.trailOn),CB.cast?CB.cast.S.col:A&&(A.heavy||CB.counter>0?0xffd27a:0xdff6ff),gdt);
  enchantDemo?.step(!CCMODE);
+ for(const m of MOBS)if(m.cb?.rcP&&!m.hide)recoilPose(m,m.cb)}
+ // 遠端骨架在 __mpTick 更新之後才可取樣，兩種玩家共用一個預算和接觸池。
+function stepEnchantFX(dt,gdt){
  contactFX?.stepEnchant(gdt,camera,CB,P.y,QN==='low',CCMODE);
  contactFX?.step(dt,camera);
- for(const m of MOBS)if(m.cb?.rcP&&!m.hide)recoilPose(m,m.cb)}
+}
 const vig=document.createElement('div');vig.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0';document.body.appendChild(vig);const VG={k:0,col:'200,30,20'};
 function vignette(k,col){if(k>=VG.k||col!==VG.col){VG.k=k;VG.col=col;vig.style.background=`radial-gradient(ellipse at center,transparent 55%,rgba(${col},.55) 100%)`}}
 function stepVig(dt){VG.k=Math.max(0,VG.k-dt*2.2);const low=!CB.dead&&CB.hp<D.maxHp*.3&&inCombat()?.25+.15*Math.sin(performance.now()/220):0;
@@ -2457,18 +2460,32 @@ function inLane(m,x,y,dir,len,w){const dx=m.X-x,dy=m.Y-y,fx=Math.sin(dir),fy=Mat
 // T35：出招時決定版本，模組尚未載入或載入失敗時整招沿用舊版。
 let contactFX=null,skillFX=null,fxCast=null,fxSeed=0;
 // 0.17 特效入口。數值端只在附魔狀態改變時呼叫。缺魔與手動解除同樣傳 null。
-let enchantDemo=null,enchantPending=null;
-function setEnchantFX(element){
+let enchantDemo=null;
+const enchantPending=new Map();
+function enchantOwner(avatar){return avatar===CB||avatar===hero?null:avatar}
+function setEnchantFX(avatar,element){
+ if(arguments.length===1){element=avatar;avatar=CB}
  if(element!==null&&element!=='fire'&&element!=='ice')return;
- enchantPending=element;
- contactFX?.setEnchant(element);
+ const id=enchantOwner(avatar);
+ if(contactFX)return contactFX.setEnchant(id,element);
+ if(!OLD_FX){if(element)enchantPending.set(id,element);else enchantPending.delete(id)}
+}
+function removeEnchantFX(avatar){
+ const id=enchantOwner(avatar);
+ enchantPending.delete(id);
+ contactFX?.removeEnchant(id);
+}
+// 僅供已確認的命中事件，絕不從遠端揮刀推算命中或傷害。
+function hitEnchantFX(avatar,m,point,heavy=false){
+ contactFX?.enchantHit(enchantOwner(avatar),m,point,heavy);
 }
 if(!OLD_FX){
  Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>r.json())])
  .then(([mod,defs])=>{
   for(const id of ['cleave','quake','judge','reap'])if(!defs[id])throw Error('缺少特效 '+id);
   contactFX=mod.createContact?.(THREE,scene,QN==='low');
-  if(enchantPending)contactFX?.setEnchant(enchantPending);
+  for(const [id,value] of enchantPending)contactFX?.setEnchant(id,value);
+  enchantPending.clear();
   if(location.hostname==='preview.realmclimb.pages.dev'&&new URLSearchParams(location.search).get('enchant')==='demo'){
    import('./dev/render/enchant_demo.mjs').then(m=>{enchantDemo=m.preview(setEnchantFX)}).catch(e=>console.warn('附魔試映載入失敗',e));
   }

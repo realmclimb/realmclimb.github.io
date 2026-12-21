@@ -753,20 +753,28 @@ export function createContact(T,scene,low) {
   scene.add(mesh)
   let cursor=0,seed=81,active=false
   function rand(){seed=Math.imul(seed,1664525)+1013904223>>>0;return seed/4294967296}
-  let player=null,pending=null,desired=null,disposed=false
-  // 上層決定何時開關。首次啟用才載入；若途中切冰或解除，只套最後一次要求。
-  function setEnchant(next){
+  let player=null,pending=null,disposed=false
+  const desired=new Map()
+  // 角色物件本身作鍵，兩人同時切換或載入期間有人離線，彼此不覆蓋。
+  function setEnchant(id,next){
+    if(arguments.length===1){next=id;id=null}
     if(disposed || (next!==null && next!=='fire' && next!=='ice'))return false
-    desired=next
-    if(player)return player.set(next)
+    if(player)return player.set(id,next)
+    if(next)desired.set(id,next)
+    else desired.delete(id)
     if(!next || pending)return true
     pending=import('./enchant.mjs').then(mod=>{
-      if(!disposed && desired){
+      if(!disposed && desired.size){
         player=mod.playerChannel(T,scene,contact)
-        player.set(desired)
+        for(const [key,value] of desired)player.set(key,value)
+        desired.clear()
       }
     }).catch(e=>console.warn('附魔特效載入失敗',e)).finally(()=>{pending=null})
     return true
+  }
+  function removeEnchant(id){
+    desired.delete(id)
+    player?.remove(id)
   }
   function emit(p,power,metal,finisher,camera) {
     active=true
@@ -862,17 +870,18 @@ export function createContact(T,scene,low) {
   }
   function dispose(){
     disposed=true
+    desired.clear()
     player?.dispose()
     scene.remove(mesh)
     geo.dispose()
     mesh.material.dispose()
   }
   const contact={
-    emit,element,step,setEnchant,dispose,
+    emit,element,step,setEnchant,removeEnchant,dispose,
     stepEnchant(dt,camera,cb,floor,isLow,creating){
       if(player?.active)player.step(dt,camera,cb,floor,isLow,creating)
     },
-    enchantHit(m,p,heavy){player?.hit(m,p,heavy)},
+    enchantHit(id,m,p,heavy){player?.hit(id,m,p,heavy)},
   }
   return contact
 }
