@@ -295,7 +295,9 @@ test('釣竿：07 借到竿到標好去向（第 1～4 步）拿在主角手上�
 test('地圖接線：釣線從竿尖接出、持竿每格更新、載入 RD1 兩級', () => {
   const html = readFileSync(new URL('index.html', MAP), 'utf8')
   assert.match(html, /a=A2ROD\.on\?A2ROD\.tip\.clone\(\)/)
-  assert.match(html, /function a2Tick\(dt\)\{a2PillarAnim\(dt\);a2RodTick\(dt\);/)
+  assert.match(html, /function a2Tick\(dt\)\{if\(A2P\.hold>0\)A2P\.hold-=dt;a2PillarAnim\(dt\);a2RodTick\(dt\);/)
+  // 倒柱演出期間先不換場景：hold 比倒下計時（1.6 秒）＋倒下動畫（1.4 秒）長
+  assert.match(html, /a2StormOn=true;A2P\.hold=3\.1;/)
   assert.match(html, /\['RD1','RD1f'\]\.map\(lv\)/)
   assert.match(html, /A2ROD\.want=A2M\.rodHeld\(v\)/)
 })
