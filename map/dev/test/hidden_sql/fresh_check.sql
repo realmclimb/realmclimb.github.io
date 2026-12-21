@@ -157,3 +157,31 @@ set test.jwt = '';
 set test.uid = 'f0000000-0000-0000-0000-000000000009';
 select '40 全部已完成 → full＋名字', public.hidden_try('eighth', 'cidBusy', '忙') ->> 'result', public.hidden_try('eighth', 'cidBusy', '忙') -> 'names';
 reset role;
+
+-- ===== v8（12-21 審查 P2）：雲端存檔裡的角色先登記給存檔的帳號；別人存檔裡的角色不能搶先登記 =====
+select '41 安裝時從存檔補登記（只在一個帳號存檔裡的才登記；svD 兩個帳號都有、格式不對的不登記）',
+  (select string_agg(cid || '→' || right(uid::text, 1), ' ' order by cid) from public.hidden_chars where cid in ('sv1', 'sv2', 'svD', 'bad cid!'));
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set test.uid = 'a0000000-0000-0000-0000-000000000009';
+select '42 訪客 p9 搶 sv1（已補登記給 p1）', public.hidden_bind_char('sv1') ->> 'result';
+select '43 p9 搶 svD（在 p3、p4 的存檔、不在自己的）', public.hidden_bind_char('svD')::text;
+set test.jwt = '';
+set test.uid = 'a0000000-0000-0000-0000-000000000001';
+select '44 p1 登記自己的 sv1', public.hidden_bind_char('sv1')::text;
+set test.uid = 'a0000000-0000-0000-0000-000000000003';
+select '45 p3 登記 svD（自己存檔裡也有：先登記先得）', public.hidden_bind_char('svD')::text;
+set test.uid = 'a0000000-0000-0000-0000-000000000004';
+select '46 p4 登記 svD（p3 已登記）', public.hidden_bind_char('svD') ->> 'result';
+reset role;
+-- 安裝之後才建的角色（還沒登記、已在 p2 的存檔裡）
+update public.players set data = jsonb_set(data, '{map1,cid}', '"svN"') where user_id = 'a0000000-0000-0000-0000-000000000002';
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set test.uid = 'a0000000-0000-0000-0000-000000000009';
+select '47 p9 搶 p2 新建的 svN', public.hidden_bind_char('svN')::text;
+select '48 p9 登記誰的存檔都沒有的新角色（照常）', public.hidden_bind_char('svFresh')::text;
+set test.jwt = '';
+set test.uid = 'a0000000-0000-0000-0000-000000000002';
+select '49 p2 登記自己的 svN', public.hidden_bind_char('svN')::text;
+reset role;

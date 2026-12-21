@@ -22,6 +22,7 @@
 --        select cid, count(distinct uid) from (select cid, uid from public.hidden_slots where cid is not null and uid is not null
 --          union all select cid, uid from public.hidden_rewards union all select cid, uid from public.hidden_letters) x group by cid having count(distinct uid) > 1;
 --   3. 上線前清掉測試資料：見檔案最後的「清測試資料」段。要整個移除：見「移除」段。
+--   4. （v8）打開前端總開關（HIDDEN_LIVE）之前，再執行一次整份檔案：把這段期間新建角色的編號也從雲端存檔登記給本人。
 --
 -- 【六張表】
 --   hidden_slots   名額：事先建好 5／5／1 個位置。擲中與佔位在同一筆交易完成；每次保留產生獨立的保留編號 res_id，
@@ -36,6 +37,7 @@
 --   再逐一授權給 authenticated 八個：hidden_clock、hidden_letter_post、hidden_try、hidden_progress、hidden_finish、hidden_reward_ack、hidden_status、hidden_bind_char；
 --   hidden_titles 另外給 anon 與 authenticated（公開查詢，只回最少資料））
 --   hidden_bind_char   （v6）登記角色：第一次登記時綁定到目前帳號（auth.uid()，訪客也可以）；回 ok／taken／limit（每帳號 20 個）／need_login／bad
+--                      v8：還沒登記的角色編號出現在別的帳號的雲端存檔（public.players）、卻不在自己的存檔 → taken（why: save）；安裝時先把存檔裡的角色登記給存檔的帳號
 --   hidden_char_ok     （v6）內部用：(帳號, 角色) 是否已綁定；擲骰、投信、進度、完成、領獎記號都要求已綁定，沒綁回 not_bound
 --   hidden_titles      （v6）公開查詢：給一組角色編號（最多 50），回這些角色持有的限定稱號 id 與完成時登記的角色名
 --   hidden_account     內部用：已登入、不是訪客、而且綁了 Google（auth.identities 有 provider = 'google'）才回帳號（v7 起只用在「完成、發獎記號」）
@@ -158,6 +160,27 @@ from (
 where x.cid ~ '^[A-Za-z0-9_-]{1,32}$'
 order by x.cid, x.at
 on conflict (cid) do nothing;
+-- v8（12-21 審查 P2）：雲端存檔（public.players）裡的角色先登記給存檔所屬的帳號，避免「知道別人角色編號的人」在本人開遊戲前搶先登記
+--   （12-15 以前 players 讓所有登入者讀全表，當時已有角色的編號可能外流；總開關打開前前端不會登記）。
+--   只登記「只出現在一個帳號存檔裡」的角色編號；同一個編號出現在兩個帳號的存檔就不動（照原本先登記先得）。
+--   沒有 players 表（本機測試）就跳過。打開總開關前再執行一次整份檔案，期間新建的角色也會登記到。
+do $v8$
+begin
+  if to_regclass('public.players') is not null then
+    insert into public.hidden_chars (cid, uid)
+    select x.cid, (array_agg(x.uid))[1]
+    from (
+      select distinct p.user_id as uid, c.cid
+      from public.players p
+      cross join lateral (values (p.data #>> '{map1,cid}'), (p.data #>> '{map1,ls,rc_cid}'), (p.data #>> '{map1pos,cid}')) as c(cid)
+      where c.cid ~ '^[A-Za-z0-9_-]{1,32}$'
+    ) x
+    group by x.cid
+    having count(*) = 1
+    on conflict (cid) do nothing;
+  end if;
+end
+$v8$;
 
 alter table public.hidden_rewards add column if not exists res_id uuid;
 alter table public.hidden_slots   enable row level security;
@@ -319,6 +342,8 @@ declare
   v_cid   text := coalesce(p_cid, '');
   v_owner uuid;
   v_n     int;
+  v_mine  boolean := false;
+  v_other boolean := false;
 begin
   if v_uid is null then return jsonb_build_object('result', 'need_login'); end if;
   if v_cid !~ '^[A-Za-z0-9_-]{1,32}$' then return jsonb_build_object('result', 'bad'); end if;
@@ -326,6 +351,14 @@ begin
   select uid into v_owner from public.hidden_chars where cid = v_cid;
   if found then
     return jsonb_build_object('result', case when v_owner = v_uid then 'ok' else 'taken' end);
+  end if;
+  -- v8（12-21 審查 P2）：還沒登記的角色編號，出現在別的帳號的雲端存檔、卻不在自己的存檔 → taken（不讓知道別人角色編號的人搶先登記）。
+  --   自己的存檔也有（例如同一台電腦換帳號沿用舊角色）或誰的存檔都沒有（剛建的角色）→ 照原本先登記先得。沒有 players 表就跳過。
+  if to_regclass('public.players') is not null then
+    select coalesce(bool_or(p.user_id = v_uid), false), coalesce(bool_or(p.user_id <> v_uid), false) into v_mine, v_other
+      from public.players p
+     where v_cid in (p.data #>> '{map1,cid}', p.data #>> '{map1,ls,rc_cid}', p.data #>> '{map1pos,cid}');
+    if v_other and not v_mine then return jsonb_build_object('result', 'taken', 'why', 'save'); end if;
   end if;
   select count(*) into v_n from public.hidden_chars where uid = v_uid;
   if v_n >= 20 then return jsonb_build_object('result', 'limit'); end if;

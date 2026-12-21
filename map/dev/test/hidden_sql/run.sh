@@ -23,6 +23,8 @@ for db in rc_hidden_fresh rc_hidden_upgrade rc_hidden_v6up; do
   createdb $db
   quiet $P -d $db -f "$D/stub.sql"
 done
+# v8：全新安裝的資料庫另有雲端存檔表 players 的替身（升級的兩個資料庫沒有 players，測「沒有就跳過」）
+quiet $P -d rc_hidden_fresh -f "$D/players_stub.sql"
 CHECK="select count(*) filter (where p.proname like 'hidden\_%'), count(*) filter (where p.proname like 'hidden\_%' and p.prosecdef) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public'"
 TABLES="select string_agg(relname || ':' || relrowsecurity, ' ' order by relname) from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r' and relname like 'hidden\_%'"
 say '== 全新安裝（同一個檔跑兩次）'

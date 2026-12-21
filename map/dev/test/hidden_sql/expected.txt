@@ -49,6 +49,15 @@ psql:dev/test/hidden_sql/fresh_check.sql:40: ERROR:  permission denied for funct
 38 訪客遇到 busy|busy
 39 busy 不寫擲骰紀錄、不算訪客次數|0|t
 40 全部已完成 → full＋名字|full|["保1", "保2", "保3", "保4", "保5"]
+41 安裝時從存檔補登記（只在一個帳號存檔裡的才登記；svD 兩個帳號都有、格式不對的不登記）|sv1→1 sv2→2
+42 訪客 p9 搶 sv1（已補登記給 p1）|taken
+43 p9 搶 svD（在 p3、p4 的存檔、不在自己的）|{"why": "save", "result": "taken"}
+44 p1 登記自己的 sv1|{"result": "ok"}
+45 p3 登記 svD（自己存檔裡也有：先登記先得）|{"new": true, "result": "ok"}
+46 p4 登記 svD（p3 已登記）|taken
+47 p9 搶 p2 新建的 svN|{"why": "save", "result": "taken"}
+48 p9 登記誰的存檔都沒有的新角色（照常）|{"new": true, "result": "ok"}
+49 p2 登記自己的 svN|{"new": true, "result": "ok"}
 == v5 → 目前版本 升級
 14|12
 hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
