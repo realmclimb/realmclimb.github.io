@@ -82,13 +82,16 @@ void main(){
     float flame=smoothstep(.23,.79,plume)*(.55+.55*w);
     flame+=.14*ridge(plume-.58,.12);
     float light=halo*.56+core*.48+rim*.7+wave;
-    float glint=ridge(q.x/len-fract(clock*.64)*2.+.3,.065);
+    // 星芒中心只在刀身上移動，靠近尖端先淡出。
+    float travel=fract(clock*.64)*2.-.3;
+    float glint=ridge(q.x/len-travel,.065);
+    float onBlade=smoothstep(.01,.1,travel)*(1.-smoothstep(.9,1.,travel));
     float crystal=veins(vec2(q.x*19.,q.y*26.));
     vec3 fire=mix(vec3(1.,.066,.004),vec3(1.,.75,.058),flame*flame);
     fire+=vec3(.16,.38,.45)*(rim+wave+.48*core);
     vec3 frost=mix(vec3(.72,.87,.96),vec3(.96,1.,1.),clamp(crystal*core+rim+.46*core,0.,1.));
-    frost+=vec3(.64,.84,.99)*(glint+wave);
-    float star=glint*ridge(q.y,.087)+ridge(q.y,.003)*ridge(q.x/len-fract(clock*.64)*2.+.3,.16);
+    frost+=vec3(.64,.84,.99)*(glint*onBlade+wave);
+    float star=onBlade*(glint*ridge(q.y,.087)+ridge(q.y,.003)*ridge(q.x/len-travel,.16));
     float alpha=mix(flame*1.16,.42*plume*(.46+w)+star,ice)+light*mix(.73,.39,ice);
     vec3 rgb=mix(fire,frost,ice);
     #ifdef HEAT
