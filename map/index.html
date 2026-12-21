@@ -83,7 +83,7 @@ const coverQueued=new Promise(resolve=>{
 })
 </script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>登界 REALMCLIMB　第一幕試玩版</title>
+<title>登界 REALMCLIMB</title>
 <meta name="claude:search" content="網頁版 3D MMORPG 試玩地圖，第三人稱操控 Q 版角色在艾柏原野與艾柏城走動。城裡是手繪風格的 3D 建築、民居、營火廣場、碼頭吊貨臂與 14 位原地待機的 NPC，可以跑跳、爬樓梯、攀繩、傳送、看小地圖與標記。畫面明亮卡通，類似日式奇幻 RPG 的城鎮。">
 <style>
 /* VOICE: 工作用的地圖試走台，畫面讓給 3D 場景，HUD 安靜
@@ -141,9 +141,11 @@ select{width:100%}
 #load .shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 60% 70% at 18% 30%,rgba(40,18,52,.5),rgba(40,18,52,.22) 55%,transparent 80%);transition:opacity .4s}
 #load.ing .shade{opacity:0}
 #ttl{position:absolute;left:clamp(20px,7vw,110px);top:clamp(24px,12vh,140px);max-width:min(560px,86vw);text-shadow:0 2px 14px rgba(60,30,70,.55),0 1px 2px rgba(40,20,40,.5);transition:opacity .4s}
-#ttl .en{font-size:clamp(12px,1.4vw,15px);letter-spacing:.55em;color:#fff3df}
-#ttl h2{margin:2px 0 4px;font:900 clamp(56px,9vw,112px)/1.05 "Noto Serif TC","Songti TC","PMingLiU",serif;letter-spacing:.14em;color:#fffaf0}
-#ttl .sub{font-size:clamp(14px,1.7vw,18px);font-weight:700;letter-spacing:.2em;color:#fff}
+@font-face{font-family:"RC Map Hand";src:url("fonts/rc_maphand.woff2?v=3ef1df6ce6") format("woff2");font-display:swap}
+/* 12-21 製作人：標題 Logo 改用遊戲內地圖的手寫字（中文辰宇落雁體子集 RC Map Hand、英文 Macondo）；theme_parchment.css 對所有元素 font-family !important，這裡要用 !important 蓋過 */
+#ttl .en{font:clamp(15px,1.8vw,20px) "Macondo","Cinzel",serif;font-family:"Macondo","Cinzel",serif!important;letter-spacing:.42em;color:#fff3df}
+#ttl h2{margin:2px 0 4px;font:400 clamp(72px,12vw,140px)/1.05 "RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif;font-family:"RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif!important;letter-spacing:.18em;color:#fffaf0;text-shadow:0.9px 0px 0 #fffaf0,-0.9px 0px 0 #fffaf0,0px 0.9px 0 #fffaf0,0px -0.9px 0 #fffaf0,0.63px 0.63px 0 #fffaf0,-0.63px 0.63px 0 #fffaf0,0.63px -0.63px 0 #fffaf0,-0.63px -0.63px 0 #fffaf0,0 4px 18px rgba(60,30,70,.65),0 2px 4px rgba(40,20,40,.55)}
+#ttl .sub{font:400 clamp(22px,2.6vw,28px) "RC Map Hand","LXGW WenKai TC",serif;font-family:"RC Map Hand","LXGW WenKai TC",serif!important;letter-spacing:.3em;color:#fff;text-shadow:0.45px 0px 0 #fff,-0.45px 0px 0 #fff,0px 0.45px 0 #fff,0px -0.45px 0 #fff,0.32px 0.32px 0 #fff,-0.32px 0.32px 0 #fff,0.32px -0.32px 0 #fff,-0.32px -0.32px 0 #fff,0 2px 8px rgba(60,30,70,.7)}
 #ttl button{margin-top:clamp(18px,4vh,34px);font-size:17px;font-weight:700;letter-spacing:.12em;padding:12px 30px;min-height:48px;border-radius:999px;background:var(--amb);border:0;color:#2a1a08;box-shadow:0 6px 20px rgba(60,30,10,.35);text-shadow:none}
 #ttl button:hover{background:#ffc75a}
 #ttl button:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -343,7 +345,7 @@ addEventListener('pointerdown',unlockTitle,true);addEventListener('keydown',unlo
  <img class="bg" id="lbgL" alt="">
  <div class="shade"></div>
  <div id="ttl"><div class="en">REALMCLIMB</div><h2>登界</h2><div class="sub">第一層　艾柏原野</div>
-  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS">第一幕〈信落艾柏〉試玩版</small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.16</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
+  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS"></small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.16.1</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
  <div id="rcNotes" role="dialog" aria-modal="true" aria-labelledby="rcNotesH" hidden><div class="box"><header><h3 id="rcNotesH">更新資訊</h3><button id="rcNotesX" type="button" aria-label="關閉">✕</button></header><div id="rcNotesBody" tabindex="0">讀取中…</div></div></div>
  <div id="credit">標題音樂：登界主題曲（Suno）</div>
  <div id="lbar"><div class="nm">艾柏原野</div><div id="lstats"></div><button id="lskip" hidden type="button">先進遊戲，其餘背景補完</button><div class="tr"><i id="lprog"></i></div>
@@ -7518,7 +7520,7 @@ const MAPF='"Macondo","RC Map Hand","LXGW WenKai TC",serif';
 // 外部字型 CSS 不擋登入。若晚於本機字型才抵達，等 Macondo 可用再補畫已開過的大地圖。
 function refreshMapFont(){BEASTL=null;if(mmBig2)try{buildBigMap()}catch(e){}}
 try{
- const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=59f7478c80')})`);
+ const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=3ef1df6ce6')})`);
  document.fonts.add(ff);
  Promise.allSettled([ff.load(),document.fonts.load('20px Macondo')]).then(refreshMapFont);
  window.addEventListener('rc:fonts',()=>document.fonts.load('20px Macondo').then(refreshMapFont,()=>{}),{once:true})
@@ -8327,7 +8329,7 @@ function qPlay(e){const id=e.id;
   toast('菁英「夜鉤猞」現身！');setTimeout(()=>{const h=window.__healAdvice?window.__healAdvice():[];toast('提示：地面出現預警時翻滾閃開；牠撲空後有破綻。'+(h.length?'生命不足時'+h.join('，或')+'。':(gameInput?.label('guard')==='—'?'':'按住 '+(gameInput?.label('guard')||'右鍵')+' 格擋，')+'生命不足時先拉開距離。'))},2500)   /* 12-17 T119 A1／A12：只提示真的能用的回復（按鍵列上的治癒之光、背包裡的藥水），舊的「切技能組」已移除 */   /* 12-16 Astra T84 P2：治療要 Lv.4 才學會，依等級提示 */}   /* T36 建議：打菁英前提示閃避與治療 */
  else if(id==='lumiTakesGavin')toast('露米扶著蓋文回城了。你先走北門，去藥草屋報信。')
  else if(id.startsWith('a2')||id==='act2Complete')a2Play(e)
- else if(id==='act1Complete'){QLYNX=false;window.RC_AUDIO?.story?.('ending');setTimeout(()=>toast('第一幕〈信落艾柏〉完成，感謝試玩！'),1500)}}   /* 12-17 第一幕結尾曲播一次 */
+ else if(id==='act1Complete'){QLYNX=false;window.RC_AUDIO?.story?.('ending');setTimeout(()=>toast('第一幕〈信落艾柏〉完成'),1500)}}   /* 12-17 第一幕結尾曲播一次 */
 // 12-18 製作人：夜鉤猞依任務進度出現。還沒打到夜鉤猞：大地圖不標、野外不生成；任務中照劇情登場（QLYNX）；
 // 打倒之後（主線 04 擊倒步驟已過，或主線 04 已完成）常駐在原出生地遊走，死後照一般規則重生，大地圖也標出來。
 // 夜鉤猞不在多人野獸同步名單（mobsync 只同步狼、豬、鹿），每個玩家各自一隻，所以只看自己的進度就好。
