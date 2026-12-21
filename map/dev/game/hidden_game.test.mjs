@@ -61,13 +61,13 @@ const THREE = new Proxy(
   },
 )
 
-const { mountHidden } = await import('./hidden_game.mjs')
+const { mountHidden, HIDDEN_LIVE } = await import('./hidden_game.mjs')
 const flush = async (n = 6) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
 }
 
 // 掛一個實例：rpc 呼叫都記在 calls；client() 可以延遲（gate）；回傳值由 reply 決定
-function setup({ demo = false, cid = 'A' } = {}) {
+function setup({ demo = false, cid = 'A', live = true } = {}) {
   globalThis.location = demo ? { hostname: 'localhost', search: '?hiddendemo' } : { hostname: 'realmclimb.pages.dev', search: '' }
   const ls = mem()
   globalThis.localStorage = ls
@@ -83,6 +83,8 @@ function setup({ demo = false, cid = 'A' } = {}) {
     buys = [],
     tides = []
   const items = { meat: 5, blank_letter: 0 }
+  const inters = new Set(),
+    labels = []
   const inv = {
     count: (id) => items[id] || 0,
     trade: (t) => (trades.push(t), { ok: true }),
@@ -113,9 +115,9 @@ function setup({ demo = false, cid = 'A' } = {}) {
     audio() {},
     quest: null,
     where: () => [0, 0],
-    addInteract() {},
-    removeInteract() {},
-    addLabel() {},
+    addInteract: (id) => inters.add(id),
+    removeInteract: (id) => inters.delete(id),
+    addLabel: (o) => labels.push(o),
     removeLabel() {},
   }
   return {
@@ -135,8 +137,11 @@ function setup({ demo = false, cid = 'A' } = {}) {
       gate = new Promise((r) => (open = r))
       return () => ((gate = null), open())
     },
+    inters,
+    labels,
+    // live：總開關（'file'＝不傳，用檔案裡的 HIDDEN_LIVE）
     async mount() {
-      const m = await mountHidden(ctx, { board, data, mainDone: () => true })
+      const m = await mountHidden(ctx, live === 'file' ? { board, data, mainDone: () => true } : { board, data, mainDone: () => true, live })
       await flush()
       return m
     },
@@ -288,6 +293,71 @@ test('P3-2：保留舊的示範工具引用 → 實例失效後 trace 不寫舊�
     assert.deepEqual(E.tides, [])
   } finally {
     delete globalThis.__cosmetics
+    mock.timers.reset()
+  }
+})
+
+// ========== 總開關 HIDDEN_LIVE ==========
+test('總開關：檔案裡的 HIDDEN_LIVE 是 false（0.16 正式站先不開放限量名額）', () => {
+  assert.equal(HIDDEN_LIVE, false)
+})
+
+test('總開關關閉（正式模式、用檔案裡的預設）：rpc 0 次、隱藏任務互動點 0 個、不顯示老船工、伊蓮不賣信紙、博特不給線索、魚簍不扣獸肉；b16 照常可交', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: 'file' })
+    const m = await E.mount()
+    for (let i = 0; i < 4; i++) {
+      mock.timers.tick(600000) // 校時、輪詢、發獎定時器都跑過
+      await flush()
+    }
+    assert.deepEqual(E.calls.map((c) => c[0]), [], '完全不查伺服器')
+    assert.equal([...E.inters].filter((id) => id.startsWith('hid:')).length, 0, '沒有隱藏任務互動點')
+    assert.ok(!E.labels.some((o) => o.d.textContent === '老船工'))
+    assert.equal(m.talk('elaine'), false)
+    assert.equal(m.talk('bort'), false)
+    act('ferry_basket')
+    act('eighth_lamp')
+    act('ferry_old')
+    assert.deepEqual([E.trades, E.chats.length], [[], 0], '不扣獸肉、不說話')
+    // 委託板照常：接 b16 → 魚簍交件點出現 → 交得掉
+    assert.ok(E.board.accept('b16'))
+    assert.deepEqual([...E.inters], ['hid:ferry_basket'])
+    act('ferry_basket')
+    assert.equal(E.board.card('b16').state, 'ready')
+    assert.ok(E.board.claim('b16'))
+    assert.equal(E.calls.length, 0)
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('總開關打開：行為跟現在一樣（查伺服器、登記互動點、伊蓮賣信紙）', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ live: true })
+    const m = await E.mount()
+    assert.ok(count(E.calls, 'hidden_status') >= 1)
+    assert.ok(count(E.calls, 'hidden_clock') >= 1)
+    assert.ok([...E.inters].filter((id) => id.startsWith('hid:')).length >= 3)
+    assert.ok(m.talk('elaine'))
+    m.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('總開關關閉時示範模式照常可用（?hiddendemo，只在預覽站、本機）', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const E = setup({ demo: true, live: 'file' })
+    const m = await E.mount()
+    assert.equal(m.tools.demo, true)
+    assert.ok([...E.inters].filter((id) => id.startsWith('hid:')).length >= 3)
+    assert.equal(E.calls.length, 0, '示範模式本來就不連伺服器')
+    m.destroy()
+  } finally {
     mock.timers.reset()
   }
 })
