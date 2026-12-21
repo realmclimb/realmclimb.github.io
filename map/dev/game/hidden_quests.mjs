@@ -25,6 +25,8 @@ export function demoAllowed(host) {
 }
 
 const IDS = ['ferry', 'eighth', 'letter']
+// v8：伺服器回 busy（名額都有人保留中、還沒有人做完）時的說明
+export const BUSY = '（這個隱藏任務的名額現在都有人保留著，還沒有人做完。保留的人 48 小時內沒做完，名額會放回來——改天再來試試。）'
 // alive()：這個遊戲實例還有效（未銷毀、角色一致、分頁可寫入）；失效時任何寫入都安靜拒絕（P2-3）
 export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = Date.now, mainDone = () => false, tide = () => 'mid', rain = () => false, writable = () => true, demo = false, enabled = () => true, alive = () => true } = {}) {
   const listeners = new Set(onEvent ? [onEvent] : [])
@@ -216,6 +218,12 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     if (r === 'owned') {
       if (!s.done[id]) commit(() => (s.done[id] = now()))
       emit('say', { quest: id, lines: ['（你已經完成過這個隱藏任務了。）'] })
+      return false
+    }
+    // v8（12-21 審查 P2）：沒有空位、但還有人保留中（還沒做完）＝名額還沒滿。只說明，不記「名額已滿」、不記今天擲過
+    //   （保留的人 48 小時內沒做完，名額會放回；原本回 full 會讓這個角色永遠看到「已經有人做到了」、再也不擲）
+    if (r === 'busy') {
+      emit('say', { quest: id, lines: [Q[id].busy || BUSY] })
       return false
     }
     if (r === 'full') {

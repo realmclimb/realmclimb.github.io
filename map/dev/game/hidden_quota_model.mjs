@@ -85,6 +85,8 @@ export function createDb({ lock = true, rand = Math.random, now = () => Date.now
         await tick()
         for (const s of slots) if (s.quest === quest && s.status === 'held' && s.until <= t) free(s)
         const spot = slots.find((s) => s.quest === quest && s.status === 'free')
+        // v8（審查 P2）：沒有空位但還有人保留中（還沒做完）＝名額還沒滿 → busy；全部已完成才是 full
+        if (!spot && slots.some((s) => s.quest === quest && s.status === 'held')) return { result: 'busy' }
         if (!spot) return { result: 'full', names: slots.filter((s) => s.quest === quest && s.status === 'done').map((s) => s.name) }
         await tick()
         if (isGuest(who) && who.ip) {

@@ -45,6 +45,10 @@ psql:dev/test/hidden_sql/fresh_check.sql:40: ERROR:  permission denied for funct
 35b 6c|ok|t
 35c 6d|ok|t
 36 同一個 /64 網段第 4 個訪客（x-forwarded-for 改不掉 cf-connecting-ip）|ok|guest_limit
+37 名額都保留中（還沒做完）→ busy|busy
+38 訪客遇到 busy|busy
+39 busy 不寫擲骰紀錄、不算訪客次數|0|t
+40 全部已完成 → full＋名字|full|["保1", "保2", "保3", "保4", "保5"]
 == v5 → 目前版本 升級
 14|12
 hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true

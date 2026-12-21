@@ -43,7 +43,8 @@
 --   hidden_clock       伺服器時間、台灣時間的小時、遊戲日、是否夜晚、這一刻的天氣
 --   hidden_weather_kind／hidden_u32_mul  天氣排程（map/dev/game/weather.mjs 逐行移植；JS 鏡像測試與遊戲排程 6000 個時間點一致）
 --   hidden_letter_post 雨夜投信（伺服器核對台灣時間夜晚＋這一刻小雨），記投信角色與時間
---   hidden_try         擲骰＋佔位；回 win（附 res_id）／lose／held（附 res_id、進度）／owned／full（附完成者名字）／
+--   hidden_try         擲骰＋佔位；回 win（附 res_id）／lose／held（附 res_id、進度）／owned／full（全部位置都已完成，附完成者名字）／
+--                      busy（v8：沒有空位但還有人保留中、還沒做完；不寫擲骰紀錄、不算訪客次數）／
 --                      need_google（v7 起只有完全沒登入）／guest_limit（v7：訪客同一網路今天這個任務試過 3 次）／
 --                      not_ready（郵筒時間未到或角色不同）／other_char（v5：同帳號的名額屬於另一個角色）／bad
 --   hidden_progress    保留中的進度（核對保留編號、v5 起也核對角色 p_cid）；步驟只收「原步重送」或「前進一步」、範圍 0～最終步驟，
@@ -62,7 +63,7 @@
 --   1. 同一帳號：先查（任務, 帳號）已有位置 → 保留中回 held、完成回 owned；跨天、換角色都一樣。部分唯一索引 (quest, uid) 是第二道保險。
 --      同一天再叫 hidden_try 回原結果，不重擲。
 --   2. 兩人同時搶最後一個位置：每個任務一把交易鎖 pg_advisory_xact_lock(hashtext('hidden:' || 任務))，請求一個一個判；
---      後到的人看到沒有空位 → 回 full（不寫擲骰紀錄）。選位用 for update skip locked，更新帶 status = 'free' 條件。
+--      後到的人看到沒有空位 → 回 busy（還有人保留中）或 full（全部已完成）（都不寫擲骰紀錄）。選位用 for update skip locked，更新帶 status = 'free' 條件。
 --   3. 保留逾期：下一次有人擲中時釋出；釋出後舊的 hidden_progress、hidden_finish、hidden_reward_ack 都因為保留編號不同（或位置已不屬於自己）被拒絕；
 --      同一帳號逾期後重新擲中，拿到的是新的保留編號，舊請求一樣被拒絕。
 --   4. 完成：hidden_finish 在鎖內用 clock_timestamp() 再判一次期限；核對保留編號、角色編號、進度恰好等於最終步驟（渡船 4、第八盞燈 2、郵筒 4）；
@@ -449,6 +450,11 @@ begin
     where quest = p_quest and status = 'held' and held_until <= v_now;
   select * into v_slot from public.hidden_slots where quest = p_quest and status = 'free' order by slot limit 1 for update skip locked;
   if not found then
+    -- v8（12-21 審查 P2）：沒有空位、但還有人「保留中」（還沒做完）＝名額還沒滿：回 busy（不寫擲骰紀錄、不算訪客次數）。
+    --   前端不能記成「名額已滿」：保留的人 48 小時內沒做完，名額放回後還能再試。全部位置都「已完成」才回 full。
+    if exists (select 1 from public.hidden_slots where quest = p_quest and status = 'held') then
+      return jsonb_build_object('result', 'busy');
+    end if;
     return jsonb_build_object('result', 'full',
       'names', (select coalesce(jsonb_agg(char_name order by slot), '[]'::jsonb) from public.hidden_slots where quest = p_quest and status = 'done'));
   end if;

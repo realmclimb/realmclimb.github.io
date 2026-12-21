@@ -130,3 +130,30 @@ set request.headers = '{"cf-connecting-ip": "2001:db8:1:2:ffff::9", "x-forwarded
 set test.uid = 'eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee';
 select '36 同一個 /64 網段第 4 個訪客（x-forwarded-for 改不掉 cf-connecting-ip）', public.hidden_bind_char('gce') ->> 'result', public.hidden_try('ferry', 'gce', '六E') ->> 'result';
 reset role;
+
+-- ===== v8（12-21 審查 P2）：名額都有人保留中（還沒做完）→ busy，不是 full =====
+--   busy 不寫擲骰紀錄（今天還能再試）、不算訪客次數；全部位置「已完成」才回 full＋完成者名字
+insert into auth.users values ('f0000000-0000-0000-0000-000000000001'), ('f0000000-0000-0000-0000-000000000002'), ('f0000000-0000-0000-0000-000000000003'),
+  ('f0000000-0000-0000-0000-000000000004'), ('f0000000-0000-0000-0000-000000000005'), ('f0000000-0000-0000-0000-000000000009'), ('f0000000-0000-0000-0000-00000000000a');
+insert into auth.identities values ('f0000000-0000-0000-0000-000000000009', 'google');
+insert into public.hidden_chars (cid, uid) values ('cidBusy', 'f0000000-0000-0000-0000-000000000009'), ('cidBusyG', 'f0000000-0000-0000-0000-00000000000a');
+update public.hidden_slots set status = 'held', uid = ('f0000000-0000-0000-0000-00000000000' || slot)::uuid, res_id = gen_random_uuid(), cid = 'hold' || slot,
+  char_name = '保' || slot, held_until = clock_timestamp() + interval '1 hour', progress = '{}', done_at = null where quest = 'eighth';
+create temp table v8_before as select count(*) as rows, coalesce(sum(n), 0) as n from public.hidden_guest_rolls;
+set role authenticated;
+set test.jwt = '';
+set test.uid = 'f0000000-0000-0000-0000-000000000009';
+select '37 名額都保留中（還沒做完）→ busy', public.hidden_try('eighth', 'cidBusy', '忙') ->> 'result';
+set test.jwt = '{"is_anonymous": true}';
+set request.headers = '{"cf-connecting-ip": "192.0.2.77"}';
+set test.uid = 'f0000000-0000-0000-0000-00000000000a';
+select '38 訪客遇到 busy', public.hidden_try('eighth', 'cidBusyG', '客忙') ->> 'result';
+reset role;
+select '39 busy 不寫擲骰紀錄、不算訪客次數', (select count(*) from public.hidden_rolls where uid in ('f0000000-0000-0000-0000-000000000009', 'f0000000-0000-0000-0000-00000000000a')),
+  (select count(*) from public.hidden_guest_rolls) = (select rows from v8_before) and (select coalesce(sum(n), 0) from public.hidden_guest_rolls) = (select n from v8_before);
+update public.hidden_slots set status = 'done', held_until = null, done_at = clock_timestamp() where quest = 'eighth';
+set role authenticated;
+set test.jwt = '';
+set test.uid = 'f0000000-0000-0000-0000-000000000009';
+select '40 全部已完成 → full＋名字', public.hidden_try('eighth', 'cidBusy', '忙') ->> 'result', public.hidden_try('eighth', 'cidBusy', '忙') -> 'names';
+reset role;

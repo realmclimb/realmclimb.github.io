@@ -75,13 +75,14 @@ test('名額：郵筒要投信後 23～25 小時內、而且是投信的同一�
   assert.equal((await db.hiddenTry('u1', 'letter', '甲', { cid: 'X' })).result, 'not_ready')
 })
 
-test('名額：兩人同時搶最後一個位置，只有一人拿到，另一人回 full（不寫他的擲骰紀錄）', async () => {
+// v8（審查 P2）：其他位置都只是保留中（還沒做完）→ 搶輸的人回 busy（不是 full：名額還沒滿）
+test('名額：兩人同時搶最後一個位置，只有一人拿到，另一人回 busy（其他位置只是保留中；不寫他的擲骰紀錄）', async () => {
   const db = createDb({ rand: () => 0 })
   for (const u of ['a', 'b', 'c', 'd']) assert.equal((await db.hiddenTry(u, 'eighth', u)).result, 'win')
   const [x, y] = await Promise.all([db.hiddenTry('p', 'eighth', '甲'), db.hiddenTry('q', 'eighth', '乙')])
-  assert.deepEqual([x.result, y.result].sort(), ['full', 'win'])
+  assert.deepEqual([x.result, y.result].sort(), ['busy', 'win'])
   assert.equal(held(db, 'eighth').length, 5)
-  const loser = x.result === 'full' ? 'p' : 'q'
+  const loser = x.result === 'busy' ? 'p' : 'q'
   assert.equal(db.rolls.some((r) => r.uid === loser), false)
 })
 
@@ -92,7 +93,7 @@ test('名額：全服唯一十人同時搶，只有一人佔到', async () => {
   t += 24 * 3600e3
   const res = await Promise.all(Array.from({ length: 10 }, (_, i) => db.hiddenTry('u' + i, 'letter', '玩家' + i)))
   assert.equal(res.filter((r) => r.result === 'win').length, 1)
-  assert.equal(res.filter((r) => r.result === 'full').length, 9)
+  assert.equal(res.filter((r) => r.result === 'busy').length, 9) // v8：唯一的位置是保留中（還沒做完）→ busy
   assert.equal(held(db, 'letter').length, 1)
 })
 
