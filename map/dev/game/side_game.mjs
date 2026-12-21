@@ -7,6 +7,7 @@ import { createBountyBoard } from './bounty_board.mjs'
 import { mountSideUI, rewardText } from './side_ui.mjs'
 import { mountHidden } from './hidden_game.mjs'
 import { mountChoiceProps } from './side_map.mjs'
+import { mountHerd, HERD } from './side_herd.mjs'
 
 const SIDE_COLOR = '#7cc4f0',
   BTY_COLOR = '#7fd28a'
@@ -239,12 +240,17 @@ export async function mountSideGame(ctx) {
   propsSync()
 
   // ---------- 演出 ----------
+  const herd = mountHerd({ THREE, scene, E, ground, mobs: ctx.mobs })
   function play(e) {
     if (e.id === 'springFound') {
       ctx.audio('mailKnock', 0.3)
     } else if (e.id === 'herdSeen') {
-      const g = ground(505, 470)
-      ctx.cine(505, 470, g + 2, 3.2)
+      // 12-21 羊群演出（side_herd.mjs，只在自己畫面）：鏡頭從風口東南側看旗子原位，帶頭的岩羊停下張望後再放開
+      const [fx, fy] = HERD.flag,
+        g = ground(fx, fy)
+      const on = herd.play()
+      const [cx, cy] = HERD.cam
+      ctx.cine(fx, fy, g + 0.8, on ? HERD.camFor : 3.2, on ? [cx, cy, ground(cx, cy) + HERD.camUp] : null)
     }
   }
 
@@ -311,9 +317,12 @@ export async function mountSideGame(ctx) {
     }
   }, 250)
   // 每幀：標記位置（NPC 會走動）、上下浮動
-  let raf = 0
+  let raf = 0,
+    lastT = 0
   function frame(t) {
     raf = requestAnimationFrame(frame)
+    herd.update(Math.min(0.1, lastT ? (t - lastT) / 1000 : 0))
+    lastT = t
     if (boar?.g.visible) {
       const dt = Math.min(0.1, (t - boar.last) / 1000)
       boar.last = t
@@ -403,6 +412,7 @@ export async function mountSideGame(ctx) {
     flags: () => side.flags(),
     done: (id) => side.done(id),
     props: () => props.state(),
+    herd,
     destroy() {
       clearInterval(tick)
       cancelAnimationFrame(raf)
@@ -412,6 +422,7 @@ export async function mountSideGame(ctx) {
       offQuest()
       for (const key of [...marks.keys()]) drop(key)
       if (boar) scene.remove(boar.g)
+      herd.destroy()
       props.destroy()
       if (globalThis.__sideCol === propsBlock) delete globalThis.__sideCol
       setInteract(new Map())

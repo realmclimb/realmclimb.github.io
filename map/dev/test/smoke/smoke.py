@@ -95,7 +95,7 @@ def check(browser, url, files, old, female, preview):
           return d.heroActs?.Idle && d.creaturesReady && d.sceneryReady
         }""", polling=100, timeout=120000)
         species = set(page.evaluate('__dbg.MOBS.map(m=>m.sp)'))
-        if species != {'boar', 'wolf', 'lynx', 'deer', 'croc'}:
+        if species != {'boar', 'wolf', 'lynx', 'deer', 'croc', 'ibex'}:  # 12-21 岩羊改成正常載入
             raise RuntimeError(f'試玩版生物清單有異常 {sorted(species)}')
         if female:
             page.evaluate(VERIFY_FEMALE)

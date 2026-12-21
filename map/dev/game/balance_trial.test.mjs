@@ -39,8 +39,9 @@ test('未指定方案或拼錯時不碰儲存、連線與任何野獸數值', ()
     assert.equal(p.localStorage, original)
     assert.equal(p.RC_BAL_TRIAL, undefined)
     assert.equal(p.document.body.badge, undefined)
+    // 12-21 加岩羊（MOBCB.ibex）後的新指紋；拿掉岩羊仍等於舊的 e7312814…，其他物種沒動
     assert.equal(createHash('sha256').update(JSON.stringify(stats(trial))).digest('hex'),
-      'e731281401c44b2fb0117656110f99560a16fe55396013fdd8cdb05767554f4f')
+      '712fe07ad02cf5b36b5e499890fcf914d56d779949f8372846f16c08522aae01')
   }
 })
 
