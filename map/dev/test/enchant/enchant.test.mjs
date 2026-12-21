@@ -154,7 +154,7 @@ test('冰霜覆層借用骨架，不換掉怪物材質；消退時釋放引用',
   assert.equal(coat.visible,true)
   assert.equal(coat.geometry,skin.geometry)
   assert.equal(skin.material,original)
-  run(60)
+  run(94)
   assert.equal(coat.visible,false)
   assert.equal(coat.skeleton,null)
   assert.notEqual(coat.geometry,skin.geometry)
@@ -180,4 +180,84 @@ test('採礦共用劍掛點，十字鎬不附魔，換回原劍後恢復',()=>{
   sword.userData.pick=0
   run(2)
   assert.equal(blade.visible,true)
+})
+
+// 模擬實際野獸的 Uint8 正規化權重。離世界原點夠遠才抓得出錯貼另一端的問題。
+function fur(){
+  const root=new T.Group(),geo=new T.SphereGeometry(1,32,16)
+  const count=geo.attributes.position.count
+  const ids=new Uint8Array(count*4),weights=new Uint8Array(count*4)
+  for(let i=0;i<count;i++){
+    ids[4*i+1]=1
+    weights[4*i]=139
+    weights[4*i+1]=116
+  }
+  geo.setAttribute('skinIndex',new T.Uint8BufferAttribute(ids,4))
+  geo.setAttribute('skinWeight',new T.Uint8BufferAttribute(weights,4,true))
+  const skin=new T.SkinnedMesh(geo),a=new T.Bone(),b=new T.Bone()
+  skin.add(a,b)
+  skin.bind(new T.Skeleton([a,b]))
+  root.add(skin)
+  root.position.set(-150,5,368)
+  return {root,skin,front:new T.Vector3(-150,5,369),rear:new T.Vector3(-150,5,367)}
+}
+
+test('野豬同格式權重：鼻口長霜、冰刺跟隨、不同位置疊加、重擊取代、融化滴水',()=>{
+  const {fx,run,events}=fixture()
+  const {root,skin,front,rear}=fur()
+  fx.set('hand','ice',true)
+  run(24)
+  const coats=()=>fx.group.children.filter(o=>o.isSkinnedMesh && o.visible)
+  fx.hit('hand',root,front,0)
+  run(6)
+  const u=coats()[0].material.uniforms
+  assert.ok(u.center.value.z>.98)
+  assert.ok(u.growth.value>.3 && u.growth.value<.4)
+  run(13)
+  assert.equal(u.growth.value,1)
+  const light=u.radius.value
+  const spikes=fx.group.children.find(o=>o.isInstancedMesh && o.visible)
+  const t=new T.Matrix4()
+  spikes.getMatrixAt(0,t)
+  const z=t.elements[14]
+  assert.ok(Math.abs(z-front.z)<.1)
+  skin.skeleton.bones[0].position.z+=.5
+  run(1)
+  spikes.getMatrixAt(0,t)
+  assert.ok(t.elements[14]-z>.23)
+  fx.hit('hand',root,rear,0)
+  run(1)
+  assert.equal(coats().length,2)
+  fx.hit('hand',root,front,0,true)
+  run(20)
+  assert.equal(coats().length,1)
+  assert.ok(coats()[0].material.uniforms.radius.value>light)
+  run(72)
+  assert.equal(coats().length,0)
+  assert.equal(events.filter(e=>e[1]==='drip').length,3)
+  assert.equal(skin.material.opacity,1)
+  fx.dispose()
+})
+
+test('焦痕在皮膚、不落地，火舌先滅、焦黑再退，卸載目標立即清除',()=>{
+  const {fx,run}=fixture()
+  const {root,front}=fur()
+  fx.set('hand','fire',true)
+  run(20)
+  fx.hit('hand',root,front,-44)
+  run(8)
+  const coat=fx.group.children.find(o=>o.isSkinnedMesh)
+  const flames=fx.group.children.find(o=>o.isInstancedMesh && o.visible)
+  assert.ok(flames && coat.visible)
+  assert.ok(coat.material.uniforms.center.value.z>.98)
+  assert.ok(!fx.group.children.some(o=>o.visible && o.position.y<-40))
+  run(34)
+  assert.ok(!flames.visible && coat.visible)
+  run(16)
+  assert.ok(!coat.visible)
+  fx.hit('hand',root,front,0)
+  run(5)
+  root.visible=false
+  run(1)
+  assert.ok(!coat.visible && !flames.visible)
 })

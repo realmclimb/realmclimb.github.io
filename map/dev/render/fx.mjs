@@ -738,7 +738,7 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
 // 共用一批三角形。亮刺、碎屑和暗紅血點用一般透明混合，亮地面也能讀出輪廓。
 // 獨立種子，改變畫質或粒子數不會消耗戰鬥亂數。
 export function createContact(T,scene,low) {
-  const size=low?96:192, pool=Array.from({length:size},()=>({p:new T.Vector3(),age:1,life:0}))
+  const size=low?96:192, pool=Array.from({length:size},()=>({p:new T.Vector3(),flow:new T.Vector3(),age:1,life:0}))
   const geo=new T.BufferGeometry(), xyz=new T.BufferAttribute(new Float32Array(size*9),3)
   const rgba=new T.BufferAttribute(new Float32Array(size*12),4)
   geo.setAttribute('position',xyz.setUsage(T.DynamicDrawUsage))
@@ -776,6 +776,7 @@ export function createContact(T,scene,low) {
       // 由接觸點沿視線往外移，避免火花被鼻口、鬃毛和護手遮掉。保留深度測試。
       s.p.copy(p).lerp(camera.position,Math.min(.24,.56/Math.max(.1,p.distanceTo(camera.position))))
       s.age=0
+      s.drift=false
       s.life=star?.09:blood?.27:.13+rand()*.09
       const a=star?angle+i*Math.PI/(finisher?4:2):rand()*6.283
       s.x=Math.cos(a);s.y=Math.sin(a)
@@ -792,7 +793,7 @@ export function createContact(T,scene,low) {
   // 另用一個亂數序列，避免附魔影響原本的接觸效果。
   let emberSeed=174, scan=0
   function roll(){emberSeed=Math.imul(emberSeed,1664525)+1013904223>>>0;return emberSeed/4294967296}
-  function element(p,ice,phase,n){
+  function element(p,ice,phase,n,tangent){
     const idle=phase==='idle', slash=phase==='slash', end=phase==='end', hit=phase==='hit'
     const limit=Math.floor(size/3)
     for(let i=0;i<limit && n;i++){
@@ -812,6 +813,22 @@ export function createContact(T,scene,low) {
       s.r=ice?.29+.54*roll():1
       s.g=ice?.84+.16*roll():.32+.56*roll()
       s.b=ice?1:.064
+      s.drift=slash && !!tangent
+      if(s.drift){
+        // 取樣時鎖定世界方向，鏡頭轉動不會把飛出的冰片帶走。
+        s.flow.copy(tangent).multiplyScalar(1.8+roll()*2.3)
+        s.flow.x+=roll()*1.5-.75
+        s.flow.y+=roll()*2
+        s.flow.z+=roll()*1.5-.75
+        s.len=(ice?.16:.11)*(.6+roll())
+        s.width=s.len*(ice?.32:.075)
+        s.life=.23+.19*roll()
+      }
+      if(phase==='drip'){
+        s.x=0;s.y=-1;s.speed=.28;s.gravity=4
+        s.width=.012;s.len=.06;s.life=.31
+        s.r=.74;s.g=.93
+      }
     }
   }
   const right=new T.Vector3(),up=new T.Vector3(),base=new T.Vector3(),tip=new T.Vector3()
@@ -825,7 +842,10 @@ export function createContact(T,scene,low) {
       if(t>=s.life)continue
       s.age+=dt
       const f=1-t/s.life,w=f*s.width,x=s.x,y=s.y
-      base.copy(s.p).addScaledVector(right,x*t*s.speed).addScaledVector(up,y*t*s.speed-s.gravity*t*t)
+      if(s.drift){
+        base.copy(s.p).addScaledVector(s.flow,t)
+        base.y-=s.gravity*t*t
+      }else base.copy(s.p).addScaledVector(right,x*t*s.speed).addScaledVector(up,y*t*s.speed-s.gravity*t*t)
       tip.copy(base).addScaledVector(right,f*x*s.len).addScaledVector(up,f*y*s.len)
       xyz.setXYZ(k,tip.x,tip.y,tip.z)
       base.addScaledVector(right,-y*w).addScaledVector(up,x*w)

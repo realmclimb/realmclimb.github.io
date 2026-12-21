@@ -57,7 +57,7 @@ void main(){
   float core=ridge(dist,.043);
   float halo=exp(-dist*19.);
   float wave=ridge(x-level,.16)*pulse*exp(-dist*25.);
-  vec3 hot=vec3(1.,.23,.018),cold=vec3(.09,.68,1.);
+  vec3 hot=vec3(1.,.23,.018),cold=vec3(.68,.9,1.);
   vec3 color=mix(hot,cold,ice);
   #ifdef SIMPLE
     // 遠景只做一次雜訊，保留火舌方向與冷霧流動，沒有畫面拷貝。
@@ -86,10 +86,10 @@ void main(){
     float crystal=veins(vec2(q.x*19.,q.y*26.));
     vec3 fire=mix(vec3(1.,.066,.004),vec3(1.,.75,.058),flame*flame);
     fire+=vec3(.16,.38,.45)*(rim+wave+.48*core);
-    vec3 frost=mix(vec3(.09,.48,.92),vec3(.72,1.,1.),clamp(crystal*core+rim+.46*core,0.,1.));
+    vec3 frost=mix(vec3(.72,.87,.96),vec3(.96,1.,1.),clamp(crystal*core+rim+.46*core,0.,1.));
     frost+=vec3(.64,.84,.99)*(glint+wave);
     float star=glint*ridge(q.y,.087)+ridge(q.y,.003)*ridge(q.x/len-fract(clock*.64)*2.+.3,.16);
-    float alpha=mix(flame*1.16,.49*plume*(.46+w)+star,ice)+light*.73;
+    float alpha=mix(flame*1.16,.42*plume*(.46+w)+star,ice)+light*mix(.73,.39,ice);
     vec3 rgb=mix(fire,frost,ice);
     #ifdef HEAT
     if(warp>.5 && ice<.5){
@@ -113,55 +113,92 @@ uniform float clock,ice;
 varying vec2 v;
 void main(){
   float u=v.x,t=v.y;
-  float f=noise(vec2(t*9.-clock*3.,u*6.));
-  float filament=ridge(u-.83-.09*f,.043)+.55*ridge(u-.67-.14*f,.018);
-  float band=smoothstep(.07,.97,u+.47*(f-.62))*(1.-smoothstep(.91,1.,u));
-  vec3 tint=mix(vec3(1.,.21,.012),vec3(.12,.6,1.),ice);
-  vec3 c=tint*(.38+band)+vec3(.95,.84,.54)*(filament+ice*veins(v*10.)*.38);
-  gl_FragColor=vec4(c,(1.-t)*(band+.75*filament)*1.35);
+  vec2 flow=vec2(t*14.-clock*3.,u*5.-clock*6.);
+  float n=noise(flow),f=noise(flow*2.36+n);
+  float tongue=.45*n+.27*f+.28*noise(vec2(t*37.,clock*9.));
+  float lick=noise(vec2(t*32.-clock*5.,u*3.-clock*8.+n));
+  float edge=.65+.33*tongue+.28*(lick-.48);
+  edge=min(.99,edge);
+  float body=smoothstep(.05,.63,u+.35*(f-.5))*(1.-smoothstep(edge-.15,edge,u));
+  float core=ridge(u-.62-.055*n,.069)+.44*ridge(u-.54-.06*f,.026);
+  float tail=1.-smoothstep(.33+.45*tongue,.84+.16*f,t);
+  float spark=smoothstep(.63,.87,lick)*smoothstep(.59,.85,u)*body;
+  vec3 flame=mix(vec3(1.,.08,.003),vec3(1.,.63,.04),core+.29*f);
+  vec3 mist=mix(vec3(.18,.65,.97),vec3(.92,.99,1.),.76*n+.36*f);
+  vec3 c=mix(flame+vec3(.58,.48,.0)*spark,mist,ice)+vec3(1.,.92,.63)*core*.48;
+  float density=mix(body*(.54+.71*f),body*(.35+.67*n)+.19*veins(v*8.)*body,ice);
+  gl_FragColor=vec4(c,tail*(1.-.51*t)*(density+core*.92));
 }`
 
 export const surfaceVertex = `
 varying vec2 v;
 void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`
 export const surfaceFragment = field + `
-uniform float ice,level,burn;
+uniform float ice,level;
 varying vec2 v;
 void main(){
- vec2 p=v-.5;
- float d=length(p)*2.;
- if(burn>.5){
-   float n=noise(p*16.);
-   float edge=d+.4*n;
-   float ember=ridge(edge-.78,.095)*level*level*noise(p*38.);
-   gl_FragColor=vec4(vec3(.034,.014,.009)+vec3(1.,.25,.01)*ember,
-     .96*level*(1.-smoothstep(.69,1.16,edge)));
- }else{
-   gl_FragColor=vec4(mix(vec3(1.,.31,.035),vec3(.1,.6,1.),ice),.48*level*pow(max(0.,1.-d*d),3.));
- }
+ float d=length(v-.5)*2.;
+ gl_FragColor=vec4(mix(vec3(1.,.31,.035),vec3(.1,.6,1.),ice),.48*level*pow(max(0.,1.-d*d),3.));
 }`
 
-// 共用原怪物的幾何和骨架，霜花貼著變形後的皮膚走，不染動原本的受傷材質。
+// 以綁定姿勢的座標計算斑塊。頂點隨骨架移動，紋路不在毛皮上滑動。
 export const skinVertex = `
 #include <common>
 #include <skinning_pars_vertex>
-varying vec3 local;
+uniform vec3 center;
+uniform float radius;
+varying vec3 offset;
 void main(){
   #include <skinbase_vertex>
   #include <begin_vertex>
   #include <skinning_vertex>
-  local=transformed;
+  offset=(position-center)/radius;
   gl_Position=projectionMatrix*modelViewMatrix*vec4(transformed,1.);
 }`
 export const skinFragment = field + `
-uniform float level,scale;
-varying vec3 local;
+uniform float age,ice,growth,level;
+varying vec3 offset;
 void main(){
-  vec2 p=vec2(local.x+.55*local.z,local.y+.36*local.z)*scale;
-  float n=noise(p*6.);
-  float c=veins(p*11.+vec2(n,noise(p*4.))*.86)*smoothstep(.25,.72,n);
-  gl_FragColor=vec4(mix(vec3(.09,.53,.9),vec3(.88,1.,1.),clamp(n*.62+c,0.,1.)),
-    level*(.14+.56*n+.24*c));
+  float d=length(offset);
+  if(d>growth*1.13)discard;
+  vec2 p=offset.xy+offset.z*vec2(.72,-.64);
+  vec2 b=offset.yz+offset.x*vec2(-.35,.73);
+  float n=.55*noise(p*5.)+.45*noise(b*6.);
+  float f=noise(p*24.+noise(b*15.)*2.);
+  float edge=growth*(.78+.23*n+.11*f)-d;
+  if(edge<=0.)discard;
+  float mask=smoothstep(.0,.09,edge);
+  vec3 col;
+  if(ice>.5){
+    float crystals=veins(p*4.5+.45*n)+.52*veins(b*9.);
+    float rim=1.-smoothstep(.01,.094,edge);
+    col=mix(vec3(.14,.38,.53),vec3(.94,1.,1.),clamp(.39*n+.19*f+.73*crystals+.88*rim,0.,1.));
+    mask*=.37+.46*f+.28*rim;
+  }else{
+    float hot=1.-smoothstep(.04,.69,age);
+    float embers=smoothstep(.5,.85,f)*(.5+n)+.68*ridge(edge-.13,.11)*n;
+    col=vec3(.036,.016,.009)+vec3(1.55,.32,.012)*hot*(embers+.17*n);
+    mask*=.78+.21*n;
+  }
+  gl_FragColor=vec4(col,level*mask);
+}`
+
+export const flameVertex = `
+varying vec2 v;
+void main(){
+  v=uv;
+  vec4 anchor=viewMatrix*instanceMatrix[3];
+  anchor.xy+=vec2(position.x,uv.y-.1)*length(instanceMatrix[1].xyz);
+  gl_Position=projectionMatrix*anchor;
+}`
+export const flameFragment = field + `
+uniform float age,level;
+varying vec2 v;
+void main(){
+  float n=noise(vec2(v.x*4.+gl_FragCoord.x*.002,v.y*5.-age*11.));
+  float x=v.x-.5+v.y*(n-.5)*.55;
+  float fire=1.-smoothstep(.0,.42,abs(x)+v.y*.45-.16*n);
+  gl_FragColor=vec4(vec3(1.,.12+.72*fire,.02),level*fire*(1.-smoothstep(.68,.96,v.y)));
 }`
 
 export const steelVertex = `
@@ -182,10 +219,11 @@ void main(){
   if(x<0.||x>1.)discard;
   float r=bladeCoord.y/(width*max(.15,1.-smoothstep(.81,1.,x)));
   float sweep=1.-smoothstep(1.15*level-.15,1.15*level,x);
-  float filigree=veins(vec2(x*10.,r*1.7));
+  vec2 p=vec2(x*13.,r*1.4);
+  float filigree=veins(p+.18*noise(p*2.))+.43*veins(p*2.6)+.21*noise(p*4.);
   float bevel=smoothstep(.24,1.18,r);
   float reflection=ridge(x-fract(clock*.64)*2.+.3+r*.032,.102);
-  vec3 iceColor=mix(vec3(.07,.32,.6),vec3(.42,.92,1.),bevel)+filigree*.52+reflection*.83;
+  vec3 iceColor=mix(vec3(.21,.47,.63),vec3(.57,.83,.98),bevel)+filigree*.76+reflection*.83;
   vec3 heat=mix(vec3(.56,.075,.012),vec3(1.,.79,.23),bevel);
   gl_FragColor=vec4(mix(heat,iceColor,ice),sweep*min(.96,.43+.55*bevel+.38*ice*filigree));
 }`

@@ -32,7 +32,7 @@ export function swingWindow(atk, cast) {
 const clamp=x=>Math.min(1,Math.max(0,x))
 const uniform=value=>({value})
 const count=24, subdivisions=4
-function ribbon(T, uniforms) {
+function ribbon(T, uniforms, quad) {
   const g=new T.BufferGeometry(), points=new T.BufferAttribute(new Float32Array(count*6*subdivisions),3)
   const uv=new T.BufferAttribute(new Float32Array(count*4*subdivisions),2)
   g.setAttribute('position',points.setUsage(T.DynamicDrawUsage))
@@ -47,27 +47,47 @@ function ribbon(T, uniforms) {
   m.visible=m.frustumCulled=false
   m.renderOrder=8
   const time=new Float32Array(count), last=new T.Vector3(),p=last.clone()
-  const samples=new Float32Array(count*6)
+  // 取歷史軌跡外緣的位置長出火舌，揮刀停止後隨原弧一起消退。
+  const tongues=new T.InstancedMesh(quad,new T.ShaderMaterial({
+    uniforms:{age:uniforms.clock,level:uniform(.82)},transparent:true,depthWrite:false,
+    blending:T.AdditiveBlending,vertexShader:shader.flameVertex,fragmentShader:shader.flameFragment,
+  }),count)
+  tongues.frustumCulled=tongues.visible=false
+  tongues.renderOrder=8
+  tongues.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  const samples=new Float32Array(count*6),outer=p.clone(),mat=new T.Matrix4()
   let n=0, length=.2, token=null
-  function step(dt,kind,id,base,tip){
+  function step(dt,kind,id,base,tip,full){
     for(let i=0;i<n;i++) time[i]+=dt
     while(n && time[n-1]>=length)n--
     if(kind && (id!==token || last.distanceToSquared(tip)>4)){ n=0; token=id }
     if(kind && (!n || last.distanceToSquared(tip)>.000008)){
-      length=kind===2?.31:.205
+      length=kind===2?.355:.242
       last.copy(tip)
       samples.copyWithin(6,0,(count-1)*6)
       time.copyWithin(1,0,count-1)
       time[0]=0
       p.lerpVectors(base,tip,kind===2?-.07:.17)
       p.toArray(samples,0)
-      p.lerpVectors(base,tip,kind===2?1.46:1.16)
+      p.lerpVectors(base,tip,kind===2?2.03:1.52)
       p.toArray(samples,3)
       n=Math.min(count,n+1)
       points.needsUpdate=true
     }
     m.visible=n>1
+    tongues.visible=m.visible && full && !uniforms.ice.value
     if(!m.visible)return
+    if(tongues.visible){
+      tongues.count=n-1
+      for(let i=1;i<n;i++){
+        const phase=(uniforms.clock.value-time[i])*56.
+        const h=(length>.3?.51:.34)*(1-time[i]/length)*(.78+.29*Math.sin(phase))
+        p.fromArray(samples,6*i).lerp(outer.fromArray(samples,6*i+3),.76+.08*Math.sin(phase*4))
+        mat.makeScale(h,h,h).setPosition(p)
+        tongues.setMatrixAt(i-1,mat)
+      }
+      tongues.instanceMatrix.needsUpdate=true
+    }
     // 兩刃各自做 Catmull-Rom，低幀率下也避免刀弧呈多邊形。
     let k=0
     for(let i=0;i<n-1;i++){
@@ -89,7 +109,7 @@ function ribbon(T, uniforms) {
     points.needsUpdate=uv.needsUpdate=true
     g.setDrawRange(0,k*6)
   }
-  return {mesh:m,step,clear(){n=0;token=null;m.visible=false}}
+  return {mesh:m,tongues,step,clear(){n=0;token=null;tongues.visible=m.visible=false}}
 }
 
 // 僅高畫質本機火劍取樣 256² 的當前畫面，不另繪場景，不取樣上一幀。
@@ -117,10 +137,10 @@ function heatPatch(T,blade,u) {
   return patch
 }
 
-function surface(T,quad,burn) {
-  const uniforms={burn:uniform(+burn),level:uniform(0),ice:uniform(0)}
+function surface(T,quad) {
+  const uniforms={level:uniform(0),ice:uniform(0)}
   const mesh=new T.Mesh(quad,new T.ShaderMaterial({
-    uniforms,transparent:true,depthWrite:false,blending:burn?T.NormalBlending:T.AdditiveBlending,
+    uniforms,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
     vertexShader:shader.surfaceVertex,fragmentShader:shader.surfaceFragment,
   }))
@@ -129,71 +149,186 @@ function surface(T,quad,burn) {
   return mesh
 }
 
-// 避免把骨架或材質寫回怪物。只留三筆可見的命中殘效，重打同一隻會刷新。
-function residue(T,group,quad) {
-  const burn=surface(T,quad,true)
-  const frost=new T.SkinnedMesh(quad,new T.ShaderMaterial({
-    skinning:true,uniforms:{level:uniform(0),scale:uniform(1)},transparent:true,
+// 只在命中時找皮膚上的落點。固定綁定姿勢上的位置，
+// 因此保留頂點編號即可在下一幀跟隨同一塊毛皮，不需修改原網格。
+function residue(T,group,quad,contact) {
+  const center=new T.Vector3(),p=center.clone(),dir=p.clone(),location=p.clone()
+  const u={center:uniform(center),radius:uniform(1),age:uniform(0),ice:uniform(0),growth:uniform(0),level:uniform(0)}
+  const skin=new T.SkinnedMesh(quad,new T.ShaderMaterial({
+    skinning:true,uniforms:u,transparent:true,
     polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-1,depthWrite:false,
     vertexShader:shader.skinVertex,fragmentShader:shader.skinFragment,
   }))
-  frost.frustumCulled=frost.visible=false
-  frost.matrixAutoUpdate=false
+  skin.matrixAutoUpdate=false
   const flare=new T.Mesh(quad,new T.ShaderMaterial({
-    uniforms:{ice:uniform(0),level:uniform(0)},transparent:true,depthWrite:false,
+    uniforms:{ice:u.ice,level:uniform(0)},transparent:true,depthWrite:false,
     blending:T.AdditiveBlending,vertexShader:shader.flareVertex,fragmentShader:shader.flareFragment,
   }))
-  flare.visible=false
   flare.renderOrder=9
-  group.add(burn,frost,flare)
-  let source=null,age=0,life=0,owner=null
+  const capacity=14,indices=new Uint32Array(capacity),distance=new Float32Array(capacity)
+  const bins=new Uint16Array(64),matrix=new T.Object3D()
+  const spikes=new T.InstancedMesh(new T.OctahedronGeometry(1),new T.MeshBasicMaterial({color:0xffffff}),capacity)
+  const flames=new T.InstancedMesh(quad,new T.ShaderMaterial({
+    uniforms:u,transparent:true,depthWrite:false,blending:T.AdditiveBlending,
+    vertexShader:shader.flameVertex,fragmentShader:shader.flameFragment,
+  }),capacity)
+  for(const mesh of [spikes,flames]){
+    mesh.frustumCulled=false
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
+  }
+  // 每面不同亮度，逆光面仍有清晰的藍白稜線。
+  const colors=new Float32Array(spikes.geometry.attributes.position.count*3)
+  const palette=[0xeaffff,0x65c7ef,0xbdf4ff,0x409acc,0xffffff,0x8bdef9,0x52b5ec,0xe5ffff]
+  for(let i=0;i<colors.length/3;i++)new T.Color(palette[Math.floor(i/3)]).toArray(colors,3*i)
+  spikes.geometry.setAttribute('color',new T.BufferAttribute(colors,3))
+  spikes.material.vertexColors=true
+  skin.frustumCulled=false
+  group.add(skin,flare,spikes,flames)
+  let source=null,owner=null,age=0,life=0,ice=false,large=false,count=0,drops=0
   function clear(){
-    burn.visible=frost.visible=flare.visible=false
-    source=owner=frost.skeleton=null
-    frost.geometry=quad
+    skin.visible=flare.visible=spikes.visible=flames.visible=false
+    source=owner=skin.skeleton=null
+    skin.geometry=quad
     life=0
   }
-  function show(ice,root,point,floor,heavy){
+  clear()
+  const bind=p.clone(),bone=p.clone(),indices4=new T.Vector4(),weights=new T.Vector4()
+  function world(i,out){
+    const a=source.geometry.attributes
+    bind.fromBufferAttribute(a.position,i)
+    if(!a.skinIndex || !a.skinWeight)return out.copy(bind).applyMatrix4(source.matrixWorld)
+    // r128 的 boneTransform 不解正規化。野豬的權重是 Uint8，要先除以總和，
+    // 否則世界座標也跟著放大 255 倍，命中鼻子會錯貼到尾巴。
+    indices4.fromBufferAttribute(a.skinIndex,i)
+    weights.fromBufferAttribute(a.skinWeight,i)
+    const total=weights.x+weights.y+weights.z+weights.w || 1
+    bind.applyMatrix4(source.bindMatrix)
+    const skeleton=source.skeleton
+    out.set(0,0,0)
+    for(let j=0;j<4;j++){
+      const w=weights.getComponent(j)
+      if(!w)continue
+      const k=indices4.getComponent(j)
+      bone.copy(bind).applyMatrix4(skeleton.boneInverses[k]).applyMatrix4(skeleton.bones[k].matrixWorld)
+      out.addScaledVector(bone,w/total)
+    }
+    if(source.bindMode==='detached')out.applyMatrix4(source.bindMatrixInverse).applyMatrix4(source.matrixWorld)
+    return out
+  }
+  function place(point){
+    const geo=source.geometry,pos=geo.attributes.position
+    const stride=Math.max(1,Math.ceil(pos.count/768))
+    let nearest=Infinity,index=0
+    for(let i=0;i<pos.count;i+=stride){
+      const d=world(i,p).distanceToSquared(point)
+      if(d<nearest){nearest=d;index=i}
+    }
+    center.fromBufferAttribute(pos,index)
+    indices[0]=index
+    distance[0]=0
+    // 用綁定姿勢下的表面取樣分位估算範圍，避免固定半徑吞掉小型野獸。
+    if(!geo.boundingBox)geo.computeBoundingBox()
+    const size=Math.max(.001,geo.boundingBox.getSize(p).length())
+    bins.fill(0)
+    let samples=0
+    for(let i=0;i<pos.count;i+=stride){
+      bins[Math.min(63,Math.floor(64*p.fromBufferAttribute(pos,i).distanceTo(center)/size))]++
+      samples++
+    }
+    let target=samples*(ice?(large?.53:.26):(large?.17:.095)),bin=0
+    while(bin<63 && (target-=bins[bin])>0)bin++
+    // 野獸頭部的頂點密度比軀幹高，按實際三角面積校正取樣半徑。
+    const radius=u.radius.value=size*(bin+1)/64*(ice?(large?1.16:1.27):1.15)
+    count=1
+    // 在表面分散選取冰刺的根部，生長時間取決於離中心的距離。
+    const limit=ice?(large?14:10):6
+    for(let i=0;i<pos.count && count<limit;i+=stride){
+      const d=p.fromBufferAttribute(pos,i).distanceTo(center)/radius
+      if(d>.79)continue
+      let ok=true
+      for(let k=0;k<count;k++)if(dir.fromBufferAttribute(pos,indices[k]).distanceTo(p)<radius*.21){ok=false;break}
+      if(ok){indices[count]=i;distance[count++]=d}
+    }
+  }
+  function show(cold,root,point,heavy){
     clear()
-    age=0
+    age=drops=0
+    ice=cold
+    large=heavy
     owner=root
+    location.copy(point)
     flare.visible=true
     flare.position.copy(point)
-    flare.scale.setScalar(heavy?1.78:1.21)
-    flare.material.uniforms.ice.value=+ice
-    if(!ice){
-      burn.position.set(point.x,floor+.016,point.z)
-      burn.scale.setScalar(heavy?1.85:1.32)
-      burn.visible=true
-      life=1.65
-    }else{
-      root?.traverseVisible(o=>{
-        if(o.isSkinnedMesh && (!source || o.geometry.attributes.position.count>source.geometry.attributes.position.count))source=o
-      })
-      if(!source){life=.29;return}
-      frost.geometry=source.geometry
-      frost.skeleton=source.skeleton
-      frost.bindMatrix.copy(source.bindMatrix)
-      frost.visible=true
-      life=.86
-    }
+    flare.scale.setScalar(heavy?1.62:1.05)
+    u.ice.value=+ice
+    root?.updateWorldMatrix(true,true)
+    root?.traverseVisible(o=>{
+      if(o.isSkinnedMesh && (!source || o.geometry.attributes.position.count>source.geometry.attributes.position.count))source=o
+    })
+    if(!source){life=.26;return}
+    place(point)
+    skin.geometry=source.geometry
+    skin.skeleton=source.skeleton
+    skin.bindMode=source.bindMode
+    skin.bindMatrix.copy(source.bindMatrix)
+    skin.visible=true
+    life=ice?1.52:.92
   }
   function step(dt){
     if(!life)return
     age+=dt
     if(age>=life || (source && (!source.parent || !owner.visible || !source.visible))){clear();return}
-    flare.material.uniforms.level.value=clamp(1-age/.29)
-    flare.visible=age<.29
-    if(source){
-      source.updateWorldMatrix(true,false)
-      frost.matrix.copy(source.matrixWorld)
-      frost.matrixWorldNeedsUpdate=true
-      frost.bindMatrixInverse.copy(source.bindMatrixInverse)
-      frost.material.uniforms.scale.value=frost.matrix.getMaxScaleOnAxis()
-      frost.material.uniforms.level.value=clamp(age*18)*clamp(1.5-age/life*1.5)
-    }else burn.material.uniforms.level.value=1-age/life
+    flare.material.uniforms.level.value=clamp(1-age/.26)
+    flare.visible=age<.26
+    if(!source)return
+    owner.updateWorldMatrix(true,true)
+    skin.matrix.copy(source.matrixWorld)
+    skin.matrixWorldNeedsUpdate=true
+    skin.bindMatrixInverse.copy(source.bindMatrixInverse)
+    u.age.value=age
+    const fade=clamp((life-age)/(ice?.65:.27))
+    const growth=clamp(age/(ice?.30:.075))*(ice?.52+.48*fade:1)
+    u.growth.value=growth
+    u.level.value=fade
+    const mesh=ice?spikes:flames
+    mesh.visible=ice || age<.64
+    if(!mesh.visible)return
+    mesh.count=count
+    const scale=large?1.35:1
+    for(let i=0;i<count;i++){
+      world(indices[i],p)
+      if(!i)location.copy(p)
+      const grow=clamp((growth-distance[i])/.26)
+      const h=scale*grow*(.11+.09*Math.cos(i*2.4)**2)*(ice?fade:clamp((.64-age)*4))
+      matrix.position.copy(p)
+      if(ice){
+        // 稜柱沿身體向外並稍微朝上，根部埋在表面內。
+        dir.setFromMatrixPosition(owner.matrixWorld)
+        dir.y=p.y-.58
+        dir.subVectors(p,dir).normalize()
+        dir.x+=.38*Math.sin(i*3.9)
+        dir.z+=.38*Math.cos(i*3.9)
+        dir.normalize()
+        matrix.lookAt(dir.add(p))
+        matrix.translateZ(h*.24)
+        matrix.scale.set(h*.25,h*.21,h*.75)
+        if(age>1.04+drops*.12 && i===drops && drops<3){
+          contact?.element(p,true,'drip',1)
+          drops++
+        }
+      }else matrix.scale.setScalar(h*1.56)
+      matrix.updateMatrix()
+      mesh.setMatrixAt(i,matrix.matrix)
+    }
+    mesh.instanceMatrix.needsUpdate=true
   }
-  return {show,step,clear,get target(){return owner},get active(){return life>0}}
+  function dispose(){
+    clear()
+    spikes.geometry.dispose()
+    spikes.dispose()
+    flames.dispose()
+  }
+  return {show,step,clear,dispose,location,get target(){return owner},get active(){return life>0}}
 }
 
 export function createEnchantFX(T,scene,contact) {
@@ -224,8 +359,9 @@ export function createEnchantFX(T,scene,contact) {
     steel.frustumCulled=false
     steel.renderOrder=10
     const patch=local?heatPatch(T,blade,u):null
-    const trail=ribbon(T,u),light=surface(T,quad,false)
-    group.add(blade,trail.mesh,light,steel)
+    const trail=ribbon(T,u,quad),light=surface(T,quad)
+    group.add(blade,trail.mesh,light,steel,trail.tongues)
+    const previous=tip.clone(),tangent=tip.clone()
     let element=null,level=0,opening=false,pending=false,elapsed=0,positioned=false,last=null
     function set(next){
       if(next!=='ice' && next!=='fire' && next!==null)return false
@@ -250,8 +386,10 @@ export function createEnchantFX(T,scene,contact) {
     }
     hide()
     function sample(item,read,floor,kind,token,width){
+      previous.copy(tip)
       if(item!==last){hide();last=item}
       if(!element || !item || !read(item,base,tip)){hide();return false}
+      tangent.subVectors(tip,previous).normalize()
       const model=item.children?.[0]
       steel.visible=false
       if(model?.isMesh && read===swordSocket){
@@ -293,18 +431,20 @@ export function createEnchantFX(T,scene,contact) {
         pending=false
       }
       if(tier===2 || local){
-        trail.step(dt,opening?s.kind:0,s.token,base,tip)
+        trail.step(dt,opening?s.kind:0,s.token,base,tip,tier===2)
         elapsed+=dt
         const gap=s.kind?.022:ice?.086:.036
         if(elapsed>gap && opening && level>.45){
           elapsed%=gap
           tmp.lerpVectors(base,tip,s.kind?.95: .18+.79*((clock*9.13)%1))
-          contact?.element(tmp,ice,s.kind?'slash':'idle',tier===1?1:s.kind?3:1)
+          contact?.element(tmp,ice,s.kind?'slash':'idle',tier===1?1:s.kind===2?5:s.kind?3:1,tangent)
         }
       }else trail.clear()
     }
     function dispose(){
-      group.remove(blade,light,trail.mesh,steel)
+      group.remove(blade,light,trail.mesh,steel,trail.tongues)
+      trail.tongues.dispose()
+      trail.tongues.material.dispose()
       for(const m of [full,simple,steel.material,trail.mesh.material,trail.mesh.geometry,light.material,patch])m?.dispose()
     }
     const s={set,sample,step,dispose,local,base,kind:0,token:null,distance:0,floor:0,ready:false,
@@ -331,12 +471,25 @@ export function createEnchantFX(T,scene,contact) {
     const ice=s.enabled==='ice'
     contact?.element(point,ice,'hit',low?9:heavy?30:19)
     if(low && !s.local)return
-    let effect=marks.find(m=>m.target===root)
+    // 同一小塊重擊就刷新，不同地方可以並存。先重用過期的槽位。
+    let effect=null,first=null
+    for(const mark of marks){
+      if(mark.target!==root)continue
+      if(!heavy && mark.location.distanceToSquared(point)<.08){effect=mark;break}
+      if(first)effect=first
+      else first=mark
+    }
+    // 同一野獸最多兩個普通斑塊，重擊用較大的單一斑塊取代。
+    if(heavy && first){
+      for(const mark of marks)if(mark.target===root && mark!==first)mark.clear()
+      effect=first
+    }
+    if(!effect)effect=marks.find(m=>!m.active)
     if(!effect){
-      if(marks.length<3){effect=residue(T,group,quad);marks.push(effect)}
+      if(marks.length<3){effect=residue(T,group,quad,contact);marks.push(effect)}
       else effect=marks[cursor++%marks.length]
     }
-    effect.show(ice,root,point,floor,heavy)
+    effect.show(ice,root,point,heavy)
   }
   function remove(id){
     slots.get(id)?.dispose()
@@ -363,7 +516,7 @@ export function createEnchantFX(T,scene,contact) {
     for(const s of slots.values())s.dispose()
     slots.clear()
     scene.remove(group)
-    for(const m of marks)m.clear()
+    for(const m of marks)m.dispose()
     group.traverse(o=>o.material?.dispose())
     quad.dispose()
     order.length=marks.length=0
