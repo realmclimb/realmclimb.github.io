@@ -21,6 +21,11 @@
 --        （v5 升級到 v6 時另跑：）同一個角色在舊資料裡出現在兩個帳號的清單（正常應該 0 列；有的話照最早出現的帳號綁定）：
 --        select cid, count(distinct uid) from (select cid, uid from public.hidden_slots where cid is not null and uid is not null
 --          union all select cid, uid from public.hidden_rewards union all select cid, uid from public.hidden_letters) x group by cid having count(distinct uid) > 1;
+--        （v8 稽核，開放後定期看）擲中後很快就完成的名單：渡船、第八盞燈的行為條件還在前端，直接呼叫函式可以不做任務就完成；
+--          正常玩家擲中後要過河、爬鐘樓、看完對話，幾分鐘內做不完。可疑的名單人工確認後再處理。
+--          select s.quest, s.slot, s.char_name, r.path, s.done_at - r.created_at as took
+--            from public.hidden_slots s join public.hidden_rolls r on r.uid = s.uid and r.quest = s.quest and r.result = 'win' and r.slot = s.slot
+--           where s.status = 'done' and s.done_at - r.created_at < interval '3 minutes' order by took;
 --   3. 上線前清掉測試資料：見檔案最後的「清測試資料」段。要整個移除：見「移除」段。
 --   4. （v8）打開前端總開關（HIDDEN_LIVE）之前，再執行一次整份檔案：把這段期間新建角色的編號也從雲端存檔登記給本人。
 --
