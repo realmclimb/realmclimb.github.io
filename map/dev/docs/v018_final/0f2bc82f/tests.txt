@@ -1,0 +1,11 @@
+戰鬥區塊一致
+最新
+✔ 野鹿同樣以 40 m 分經驗，只有本人出傷給掉落 (0.847331ms)
+ℹ tests 949
+ℹ suites 0
+ℹ pass 949
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 75617.988708

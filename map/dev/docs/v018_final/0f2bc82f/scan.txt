@@ -1,0 +1,20 @@
+low 0 { misses: 0, changes: 0, peak: 90648 }
+low 80 { misses: 0, changes: 0, peak: 84788 }
+mid 0 { misses: 0, changes: 0, peak: 102648 }
+high 0 { misses: 0, changes: 0, peak: 129048 }
+high -160 { misses: 0, changes: 0, peak: 150400 }
+ultra 0 { misses: 0, changes: 0, peak: 145728 }
+ultra -280 { misses: 0, changes: 0, peak: 187748 }
+extreme 0 { misses: 0, changes: 0, peak: 148480 }
+extreme -420 { misses: 0, changes: 0, peak: 230760 }
+✔ 五檔來回轉鏡跨過霧裁面，崖塊仍連續、同一塊不改精度 (1949.455343ms)
+✔ 遠景網格四邊與近景逐點共用，無反面或退化三角形 (134.501368ms)
+✔ 相機繞角色移動，遠景門檻附近不反覆換級 (33.103966ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3287.711814
