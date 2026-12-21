@@ -396,7 +396,8 @@ export async function mountSideGame(ctx) {
     side,
     board,
     ui,
-    hidden,
+    // 12-21 Astra 複驗 P2：正式模式（沒有示範工具）不對外公開隱藏任務引擎，避免從主控台寫入隱藏任務進度；本機、預覽站示範模式照舊
+    hidden: hidden?.tools ? hidden : null,
     talk: (id) => side.talk(id) || !!hidden?.talk(id),
     minimap,
     refresh,
