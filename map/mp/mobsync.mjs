@@ -158,6 +158,7 @@ export function createMobSync(room, world) {
         near,
         view,
         parry,
+        freeze,
         credit,
         solo,
       }
@@ -264,6 +265,10 @@ export function createMobSync(room, world) {
   function parry() {
     event('p', this.id, this.gen, this.attack)
   }
+  // 0.17 冰霜附魔凍結：交給主控照秒數強制僵直（0.1 秒為單位，最多 2 秒）。舊版客戶端不認得 'f'，會直接略過。
+  function freeze(sec) {
+    event('f', this.id, this.gen, Math.max(1, Math.min(20, Math.round(sec * 10))))
+  }
   function skill(id, x, y, f, x0, y0) {
     event('s', id, round(x), round(y), round(f), round(x0), round(y0))
   }
@@ -291,6 +296,10 @@ export function createMobSync(room, world) {
       if (!m || m.net.gen !== e[3]) continue
       if (e[1] === 'p' && host === me && m.net.attack === e[4] && (m.cb.st === 'strike' || m.cb.st === 'recover'))
         world.stagger(m, 1.3)
+      if (e[1] === 'f') {
+        if (host === me && valid(e[4], 20) && e[4] > 0 && e.length === 5 && m.cb.st !== 'dead') world.stagger(m, e[4] / 10)
+        continue
+      }
       if (
         e[1] !== 'k' ||
         e.length !== 9 ||

@@ -2557,7 +2557,9 @@ Object.assign(SK,{
  judge:{name:'審判之劍',glyph:'審',col:0xf2d36b,mp:18,cd:10,cast:1.0,at:.45,dmg:60,leap:6,r:3.5,clip:'MH_JUDGE',fb:'Jump_Full_Short',req:{str:22,end:14},rare:1},
  reap:{name:'收割揮擊',glyph:'割',col:0xbfe0ea,mp:14,cd:7,cast:.9,at:.35,dmg:38,range:4,arc:2.356,clip:'MH_REAP',fb:'1H_Melee_Attack_Slice_Horizontal',req:{str:16,agi:10}}});
 // 技能圖示合成一張（ui/skills.png，15 格；網頁成品檔案數有上限）
-const SK_ICONS=['cleave','dash','quake','flurry','pierce','kick','wall','blade','fire','heal','warcry','blink','missile','judge','reap'],SKICON=k=>(SK_ICONS.indexOf(k)/(SK_ICONS.length-1)*100).toFixed(3);
+// 12-21 製作人核准的 12 張新圖示接在後面（第 16～27 格）。弓四招、冰槍、雷擊、烈焰斬、雷光突刺、守護之光還不是遊戲裡的技能（SK 沒有），先佔格不顯示；代號等技能做好時沿用
+const SK_ICONS=['cleave','dash','quake','flurry','pierce','kick','wall','blade','fire','heal','warcry','blink','missile','judge','reap',
+ 'bowQuick','bowCharge','bowPierce','bowRain','iceSpear','thunder','enFire','enIce','flameSlash','thunderThrust','guardLight','thousand_cranes'],SKICON=k=>(SK_ICONS.indexOf(k)/(SK_ICONS.length-1)*100).toFixed(3);
 // 沒有圖示的技能先用「字＋技能顏色」頂著；圖示進 ui/skills.png 後加進 SK_ICONS 就自動換（審判之劍、收割揮擊已於 12-15 補上）
 const skIc=k=>SK_ICONS.indexOf(k)>=0?`<s class="ic" style="background-position:${SKICON(k)}% 0"></s>`:`<s class="ic" style="background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.55),transparent 55%),#${SK[k].col.toString(16).padStart(6,'0')};display:flex;align-items:center;justify-content:center;font:900 22px serif;color:#3a2a10;text-decoration:none;text-shadow:0 1px 0 rgba(255,255,255,.5)">${SK[k].glyph||''}</s>`;const GCD=1;
 // 記下起手時的冷卻總長。升級或配點只影響下一次施放。
@@ -3064,6 +3066,80 @@ addEventListener('keydown',e=>{
  if(!key||(key!=='Escape'&&gameInput.action(key)!=='skills'))return
  e.preventDefault();e.stopImmediatePropagation();skwToggle(false)
 },true);
+// ===== ENCHANT BEGIN =====
+// ---------- 0.17 火焰附魔、冰霜附魔：開關技能（12-21 製作人定案規則；數值出處見 dev/docs/stats_v2/claude_draft.md「附魔」） ----------
+// 規則：學會後按一次開、再按一次關。開啟當下先扣第一秒，之後每滿 1 秒扣一次；扣不起下一秒就自動解除並提示「魔力不足，附魔已解除」。
+//   每秒扣魔力上限的 3%（火）／4%（冰），至少 3／4 點，四捨五入成整數。自然回魔是每秒上限的 1.33%（滿條 75 秒），所以任何智力都是淨減，不能永遠開著。
+//   兩種只能開一種：開另一種時直接換（特效端 setEnchantFX 負責舊的熄滅／融化轉場，再點燃新的）。開關不吃共用冷卻，開啟後該招 1 秒內不能再開。
+//   火：普攻與劍技（破勢踢除外）命中傷害 ×1.15。冰：普攻命中疊霜，上一層 4 秒內再命中才累積，滿 4 層凍結 1 秒（菁英 0.5 秒），之後 8 秒內不再疊霜。
+//   倒下、開始敲礦、技能被移除（換角、重設）時自動解除。狀態不存檔：重新登入一律關閉。
+// 特效只呼叫 Astra 的入口 setEnchantFX(element)（或 contactFX.setEnchant），模組不存在就略過，兩邊可以分開合併。
+// 多人：狀態放在 presence.enchant（mp.js），凍結經 mobsync 的 'f' 事件交給主控。
+// 為了少和僵直、審查修正衝突，這區用「包住原函式」接 trySkill、hitMob、skillHit、stepBuffs、stepSkBar、skwRender、skwDesc，不改原本的程式行。
+const ENCH={
+ fire:{id:'enFire',name:'火焰附魔',glyph:'炎',col:0xff7a3a,pct:.03,min:3,dmg:.15,lv:5,req:{int:14,str:10}},
+ ice:{id:'enIce',name:'冰霜附魔',glyph:'霜',col:0x8fd8ff,pct:.04,min:4,stacks:4,keep:4,freeze:1,freezeElite:.5,lock:8,lv:8,req:{int:20,str:14},rare:1},
+ cd:1};
+const EN={on:null,left:0,clock:0};
+const enchEl=id=>id===ENCH.fire.id?'fire':id===ENCH.ice.id?'ice':null;
+const enchDrain=el=>Math.max(ENCH[el].min,Math.round((D.maxMp||0)*ENCH[el].pct));
+const enchMining=()=>!!(window.__mine?.MN?.on||CB.sword?.userData?.pick);
+for(const el of ['fire','ice']){const E0=ENCH[el];
+ SK[E0.id]={name:E0.name,glyph:E0.glyph,col:E0.col,toggle:el,cd:ENCH.cd,cast:0,at:0,noTier:1,...(E0.rare?{rare:1}:{}),get mp(){return enchDrain(el)}};
+ SK_UNLOCK[E0.id]=E0.lv}
+// 技能視窗：新版有「輔助」頁就放那裡（並拿掉提案中的同名列），舊版放「魔法」頁。不改 SK_B（施放分流用）。
+{const t=SKW_TABS.find(x=>x[0]==='輔助')||SKW_TABS.find(x=>x[0]==='魔法');if(t)t[1]=[...t[1],ENCH.fire.id,ENCH.ice.id]}
+if(typeof SKW2_META==='object')for(const el of ['fire','ice']){const E0=ENCH[el];SKW2_META[E0.id]={t:'附魔',el:el==='fire'?'火':'冰',lv:E0.lv,req:E0.req,...(E0.rare?{rare:1}:{})}}
+if(typeof SKW2_PLAN==='object')for(let i=SKW2_PLAN.length-1;i>=0;i--)if(SKW2_PLAN[i][1]===ENCH.fire.name||SKW2_PLAN[i][1]===ENCH.ice.name)SKW2_PLAN.splice(i,1);
+function enchFX(el){try{if(typeof setEnchantFX==='function')setEnchantFX(el);else contactFX?.setEnchant?.(el)}catch(e){console.warn('附魔特效',e)}}
+// 狀態改變只走這裡：特效、廣播（mp.js 收 rc:enchant）、提示、技能窗
+function enchSet(el,why){const was=EN.on;if(was===el)return false;EN.on=el;EN.left=el?1:0;enchFX(el);window.__rcEnchant=el;
+ dispatchEvent(new CustomEvent('rc:enchant',{detail:{element:el,from:was,why}}));
+ if(why==='mp')dmgNum(headPos(),'魔力不足，附魔已解除','warn');else if(why==='mine')dmgNum(headPos(),'拿出礦鎬，附魔已解除','warn');
+ if(!skw.hidden)skwRender();return true}
+function enchTry(id){const el=enchEl(id),S=SK[id];if(!el)return false;
+ if(skLocked(id)){dmgNum(headPos(),skLvOk(id)?'尚未學會（'+skillOpenHint()+'）':'Lv.'+SK_UNLOCK[id]+' 才能學','warn');return false}
+ if(CB.dead||CCMODE)return false;
+ if(EN.on===el){enchSet(null,'manual');return true}   // 關閉永遠可以，不看冷卻與魔力
+ if(enchMining()){dmgNum(headPos(),'敲礦中不能附魔','warn');return false}
+ if((CB.skCd[id]||0)>0){dmgNum(headPos(),'冷卻中','warn');return false}
+ const c=enchDrain(el);if(CB.mp+1e-9<c){dmgNum(headPos(),'魔力不足','warn');return false}
+ CB.mp-=c;CB.skCd[id]=castCooldown[id]=ENCH.cd;enchSet(el,EN.on?'swap':'on');showMove(S.name);return true}
+function enchStep(dt){EN.clock+=dt;if(!EN.on)return;const el=EN.on;
+ if(CB.dead)return enchSet(null,'dead');if(skLocked(ENCH[el].id))return enchSet(null,'lost');if(enchMining())return enchSet(null,'mine');
+ EN.left-=dt;while(EN.left<=1e-6){const c=enchDrain(el);if(CB.mp+1e-9<c)return enchSet(null,'mp');CB.mp-=c;EN.left+=1}}
+// 霜層記在野獸 cb.enchFrost（完整名稱，避免和其他欄位撞名）。peek 只判斷這一下會不會凍結，命中確定後才 commit。
+function enchFrost(m,commit){const I=ENCH.ice,c=m.cb;if(EN.on!=='ice'||!c||c.st==='dead')return 0;const f=c.enchFrost||(c.enchFrost={n:0,t:-1e9,lock:-1e9});
+ if(EN.clock<f.lock)return 0;const n=(EN.clock-f.t>I.keep?0:f.n)+1;if(!commit)return n>=I.stacks?1:0;
+ f.t=EN.clock;if(n<I.stacks){f.n=n;return 0}f.n=0;f.lock=EN.clock+I.lock;return c.elite?I.freezeElite:I.freeze}
+function enchFreeze(m,sec){const c=m.cb;if(!c||c.st==='dead'||!(sec>0))return;dmgNum(m.g.position.clone().add(new THREE.Vector3(0,(c.h||.6)+1.4,0)),'凍結','stag');
+ if(m.net?.follow){m.net.freeze?.(sec);return}mobStagger(m,sec)}
+const enchBlade=o=>!o?.magic&&!o?.kind&&!!CB.cast&&SK_KEYS.includes(CB.cast.id)&&CB.cast.id!=='kick';
+{const base=trySkill;trySkill=function(id){return SK[id]?.toggle?enchTry(id):base(id)}}
+{const base=hitMob;hitMob=function(m,a,dx,dy){if(!EN.on||!m.cb)return base(m,a,dx,dy);
+ const n0=CB.stats.hits;base(m,EN.on==='fire'?Object.assign({},a,{dmg:a.dmg*(1+ENCH.fire.dmg)}):a,dx,dy);
+ if(EN.on==='ice'&&CB.stats.hits!==n0){const s=enchFrost(m,true);if(s)enchFreeze(m,s)}}}   // 失手不算命中，不疊霜
+{const base=skillHit;skillHit=function(m,dmg,o){return base(m,EN.on==='fire'&&enchBlade(o)?dmg*(1+ENCH.fire.dmg):dmg,o)}}
+{const base=stepBuffs;stepBuffs=function(dt){base(dt);enchStep(dt)}}
+{const base=stepSkBar;stepSkBar=function(){base();for(const s of skEls){const el=SK[s.k]?.toggle;if(!el)continue;const on=EN.on===el;
+ if(s.enchOn!==on){s.enchOn=on;s.el.classList.toggle('ench-on',on);s.el.dataset.ench=el}s.el.classList.toggle('nomp',!on&&CB.mp<enchDrain(el))}}}
+{const base=skwDesc;skwDesc=function(k){const el=SK[k]?.toggle;if(!el)return base(k);const E0=ENCH[el],n=enchDrain(el);
+ return (el==='fire'?'開啟後普攻與劍技傷害 +'+Math.round(E0.dmg*100)+'%（火屬性）。':'開啟後普攻命中疊霜，'+E0.keep+' 秒內累積 '+E0.stacks+' 層就凍結目標 '+E0.freeze+' 秒（菁英 '+E0.freezeElite+' 秒），之後 '+E0.lock+' 秒內不再疊霜。')+
+  '再按一次關閉；和'+(el==='fire'?'冰霜':'火焰')+'附魔只能開一種。　每秒魔力 '+n+'（魔力上限 '+Math.round(E0.pct*100)+'%），不夠就自動解除'}}
+{const base=skwRender;skwRender=function(){base();if(skw.hidden)return;for(const el of ['fire','ice']){const r=skw.querySelector('.row[data-k="'+ENCH[el].id+'"]');if(!r)continue;
+ const on=EN.on===el;r.classList.toggle('ench-on',on);r.dataset.ench=el;const b=r.querySelector('.tx b');if(on&&b&&!b.querySelector('.enchTag'))b.insertAdjacentHTML('beforeend','<em class="enchTag">開啟中</em>')}}}
+{const st=document.createElement('style');const B=x=>x.split(',').map(s=>s+','+s.replace('#skBar','body[data-ui] #skBar')).join(',');st.textContent=   // 版面主題（hud2.css）用 body[data-ui] 加 !important 蓋框線，這裡兩種都寫
+ B('#skBar .sk.ench-on')+'{box-shadow:inset 0 0 0 2px #ffb45a,0 0 12px 2px #ff7a3aaa!important;border-color:#ffc27a!important;animation:rcEnchOn 1.6s ease-in-out infinite}'+
+ B('#skBar .sk.ench-on[data-ench=ice]')+'{box-shadow:inset 0 0 0 2px #9fe3ff,0 0 12px 2px #5cc8ffaa!important;border-color:#bfefff!important}'+
+ '#skBar .sk.ench-on::after{content:"開";position:absolute;right:2px;top:2px;z-index:3;font:800 10px/1 system-ui;padding:2px 3px;border-radius:4px;background:#e0702ee6;color:#fff;text-shadow:0 0 2px #000}'+
+ '#skBar .sk.ench-on[data-ench=ice]::after{background:#2f8fc8e6}#skBar .hbTop .sk.ench-on::after{font-size:9px;padding:1px 2px}'+
+ '@keyframes rcEnchOn{50%{filter:brightness(1.18)}}@media (prefers-reduced-motion:reduce){#skBar .sk.ench-on{animation:none}}'+
+ '#skWin .row.ench-on{border-color:#ffb45a;box-shadow:inset 0 0 0 1px #ffb45a55}#skWin .row.ench-on[data-ench=ice]{border-color:#9fe3ff;box-shadow:inset 0 0 0 1px #9fe3ff55}'+
+ '#skWin .enchTag{margin-left:8px;padding:0 7px;border-radius:999px;font:600 11.5px/18px var(--pm-sans,system-ui);font-style:normal;color:#fff;background:#d9692ecc;vertical-align:2px}#skWin .row[data-ench=ice] .enchTag{background:#2f8fc8cc}'+
+ '.mpName .mpEnch{display:block;margin-top:1px;font:700 10px/1.2 system-ui;font-style:normal;color:#ffb070;text-shadow:0 0 3px #000}.mpName .mpEnch[data-el=ice]{color:#a8e6ff}';
+ document.head.appendChild(st)}
+window.__enchant={get on(){return EN.on},ENCH,EN,drain:enchDrain,toggle:id=>trySkill(id)};
+// ===== ENCHANT END =====
 hbLoad();skPageSet(0);
 // ---------- 畫面上的條：生命／體力／魔力、目標生命 ----------
 // 12-15 晚 製作人：下方三條太細太小看不清楚 → 每條都標名稱與數字（粗細、寬度在 theme_parchment.css）
