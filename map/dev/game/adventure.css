@@ -364,7 +364,7 @@ body[data-ui]:has(#skBar.on) #chPanel:not([hidden]) {
   max-height:calc(100dvh - var(--skbar-top,110px) - 20px);
   overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
 }
-body[data-ui]:has(#skBar.on) #chPanel:not([hidden]) .ca { position:sticky; bottom:0; z-index:2; background:linear-gradient(var(--ui-slot,transparent),var(--ui-slot,transparent)),#10161f }
+body[data-ui]:has(#skBar.on) #chPanel:not([hidden]) .ca { position:sticky; bottom:0; z-index:2; background:linear-gradient(var(--ui-slot,transparent),var(--ui-slot,transparent)),#10161f !important; box-shadow:0 -8px 14px rgba(0,0,0,.35) }
 
 /* 窄畫面讓各欄依閱讀順序排列，縮短的視窗保留捲動。 */
 @media (max-width:920px) {
