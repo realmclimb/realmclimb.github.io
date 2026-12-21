@@ -1,5 +1,5 @@
 {
-  "說明": "弓箭動作的剪段與招式對照（bake.py 讀 segments 烘焙 c/hero_bow.json；?bowlab 檢視工具讀 moves 播放）。格數一律 30 fps、從 0 起算、含頭含尾。yaw 是繞 Y 轉髖讓射向朝正前方（度，負＝往角色右手邊轉）；lift 是男身髖部抬高（遊戲公尺），女身另加 liftF。數值來源：12-21 弓箭動作評估（給Astra的交接.md §2.1、§2.2、§3.1、§4、§6）。",
+  "說明": "弓箭動作的剪段與招式對照（bake.py 讀 segments 烘焙 c/hero_bow.json；?bowlab 檢視工具讀 moves 播放）。格數一律 30 fps、從 0 起算、含頭含尾。yaw 是繞 Y 轉髖讓射向朝正前方（度，負＝往角色右手邊轉）；lift 是男身髖部抬高（遊戲公尺）；女身經 hero_retarget 轉接後再加 liftF（預設用最外層的 liftF，個別片段可另給），各段女身的最低鞋底對齊男身。數值來源：12-21 弓箭動作評估（給Astra的交接.md §2.1、§2.2、§3.1、§4、§6）。",
   "sources": {
     "Meshy_AI_Blank_Slate_Figure_20261209_animate_4.glb": ["Archery_Shot_1", "Archery_Shot_2", "Archery_Shot_3", "Archery_Aim_with_Lateral_Scan", "Walk_Forward_with_Bow_Aimed", "Walk_Backward_with_Bow_Aimed"],
     "Meshy_AI_Blank_Slate_Figure_20261209_animate_6.glb": ["Female_Bow_Charge_Left_Hand_inplace", "Walk_Backward_with_Bow"]
@@ -11,10 +11,10 @@
     "MB_HOLD":   { "clip": "Archery_Shot_2", "f0": 0,  "f1": 112, "yaw": -96, "lift": 0.020, "loop": true,  "use": "拉滿停住，可無縫循環（3.73 s）" },
     "MB_LOOSE":  { "clip": "Archery_Shot_3", "f0": 0,  "f1": 20,  "yaw": -96, "lift": 0.020, "loop": false, "release": 5, "use": "放箭（段內第 5 格開手）→收弓回備戰（0.67 s）" },
     "MB_SCAN":   { "clip": "Archery_Aim_with_Lateral_Scan", "f0": 0, "f1": 150, "yaw": -96, "lift": 0.020, "loop": true, "use": "可選：蓄力久時插播的放低張望（5.00 s），首尾＝停住姿勢" },
-    "MB_AIM_F":  { "clip": "Walk_Forward_with_Bow_Aimed",  "f0": 0, "f1": 36, "yaw": -13, "lift": 0.020, "loop": true, "use": "拉弓瞄準前進，原地循環；1 倍速＝0.78 m/s" },
-    "MB_AIM_B":  { "clip": "Walk_Backward_with_Bow_Aimed", "f0": 0, "f1": 45, "yaw": -13, "lift": 0.020, "loop": true, "use": "拉弓瞄準後退，原地循環；1 倍速＝0.61 m/s" },
-    "MB_RUN":    { "clip": "Female_Bow_Charge_Left_Hand_inplace", "f0": 0, "f1": 15, "yaw": 0, "lift": 0.014, "loop": true, "use": "拿弓跑步（左手持弓，原地循環 0.5 s）；1 倍速約 3.5 m/s", "todo": ["身體一路往右扭 13–44°，跑起來偏女性化，要看是否接受", "跑步時右手會甩到臉前約 20 cm"] },
-    "MB_BACK":   { "clip": "Walk_Backward_with_Bow", "f0": 0, "f1": 45, "yaw": 0, "lift": 0.020, "loop": true, "use": "拿弓不瞄準後退（弓放低），原片的根位移 0.92 m／1.5 s 在烘焙時扣成原地；1 倍速＝0.61 m/s", "todo": ["右腳拖步比瞄準後退更明顯：右腳尖只抬 4 cm（左腳 9.5 cm），著地時滑 23 cm", "沒轉向（0°），腳步方向＝後退方向；跟瞄準後退（−13°）互切時身體會轉 13°"] }
+    "MB_AIM_F":  { "clip": "Walk_Forward_with_Bow_Aimed",  "f0": 0, "f1": 36, "yaw": -13, "lift": 0.020, "liftF": 0.007, "loop": true, "use": "拉弓瞄準前進，原地循環；1 倍速＝0.78 m/s" },
+    "MB_AIM_B":  { "clip": "Walk_Backward_with_Bow_Aimed", "f0": 0, "f1": 45, "yaw": -13, "lift": 0.020, "liftF": 0.010, "loop": true, "use": "拉弓瞄準後退，原地循環；1 倍速＝0.61 m/s" },
+    "MB_RUN":    { "clip": "Female_Bow_Charge_Left_Hand_inplace", "f0": 0, "f1": 15, "yaw": 0, "lift": 0.014, "liftF": -0.020, "loop": true, "use": "拿弓跑步（左手持弓，原地循環 0.5 s）；1 倍速約 3.5 m/s", "todo": ["身體一路往右扭 13–44°，跑起來偏女性化，要看是否接受", "跑步時右手會甩到臉前約 20 cm"] },
+    "MB_BACK":   { "clip": "Walk_Backward_with_Bow", "f0": 0, "f1": 45, "yaw": 0, "lift": 0.020, "liftF": 0.004, "loop": true, "use": "拿弓不瞄準後退（弓放低），原片的根位移 0.92 m／1.5 s 在烘焙時扣成原地；1 倍速＝0.61 m/s", "todo": ["右腳拖步比瞄準後退更明顯：右腳尖只抬 4 cm（左腳 9.5 cm），著地時滑 23 cm", "沒轉向（0°），腳步方向＝後退方向；跟瞄準後退（−13°）互切時身體會轉 13°"] }
   },
   "moves": [
     {

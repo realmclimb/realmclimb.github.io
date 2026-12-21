@@ -2,7 +2,7 @@
 // 只在本機與預覽站能開：正式網域一進頁面就被參數閘門（index.html 的 rcParamGate）清掉參數，不會走到這裡。
 // 開了這個參數就不進遊戲（不載地圖、不連線、不讀寫存檔），只載三樣東西：c/hero_bow.json、bow_cuts.json、創角底模（男、女）。
 // 畫面上的弓和箭是「暫代」：簡單幾何，只用來看握持位置與射向，不是遊戲素材。
-import { BOW_FPS, bowClips, moveSteps } from './hero_bow.mjs'
+import { BOW_FPS, bowClips, femaleLifts, moveSteps } from './hero_bow.mjs'
 import { femaleMeshyParser } from './hero_retarget.mjs'
 
 // 遊戲裡的頭部縮放（cc.js：HEADK×RF/頭殼半寬，頭部大小滑桿 1）。不縮頭會低估穿頭。
@@ -93,7 +93,7 @@ async function start(THREE, win, ui, $, api) {
     })
     if (!mesh || !bones.mixamorigHips || !bones.mixamorigHead || !bones.headfront) throw Error('底模缺骨架')
     const hipY = bones.mixamorigHips.position.y
-    const clips = bowClips(THREE, bowJson, sex === 'm' ? { sex, hipY } : { sex, female, liftF: cuts.liftF })
+    const clips = bowClips(THREE, bowJson, sex === 'm' ? { sex, hipY } : { sex, female, liftF: femaleLifts(cuts) })
     // 腳底頂點：主權重在 Foot／Toe 骨（同 hero_contact.mjs 的選法）
     const sw = mesh.geometry.attributes.skinWeight.array, si = mesh.geometry.attributes.skinIndex.array, feet = []
     for (let i = 0; i < sw.length / 4; i++) {

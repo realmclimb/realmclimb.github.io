@@ -3,8 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import T from 'three'
-import { bowClips, cutClip, moveSteps, MESHY_HIP } from '../animation/hero_bow.mjs'
+import { bowClips, cutClip, femaleLifts, moveSteps, MESHY_HIP } from '../animation/hero_bow.mjs'
 import { femaleMeshyParser } from '../animation/hero_retarget.mjs'
 import { clipFrames, readGlb } from '../assets_src/hero_bow/glb.mjs'
 import { refFrames, sourceOf } from '../assets_src/hero_bow/ref.mjs'
@@ -38,7 +39,7 @@ for (const sex of ['m', 'f']) {
   const r = rig(BASE[sex])
   const clips = bowClips(T, BOW, sex === 'm'
     ? { sex, hipY: r.by.mixamorigHips.position.y }
-    : { sex, female: femaleMeshyParser(T, BASE.m, BASE.f), liftF: CUTS.liftF })
+    : { sex, female: femaleMeshyParser(T, BASE.m, BASE.f), liftF: femaleLifts(CUTS) })
   BODY[sex] = { ...r, clips, mixer: new T.AnimationMixer(r.root) }
 }
 // 指定片段第 f 格的世界座標（角色在原點、面向 +Z）
@@ -212,6 +213,68 @@ test('招式表：每一步的片段、格數、放箭格都對得上', () => {
     if (mv.release) {
       const st = moveSteps(T, BODY.m.clips, CUTS, mv)[mv.release.step]
       assert.equal(st.release, mv.release.frame, `${mv.id} 放箭格`)
+    }
+  }
+})
+
+// 鞋底：解開創角底模（meshopt 壓縮），取足部主權重頂點，逐格線性蒙皮求最低點
+const MD = createRequire(import.meta.url)('../../cc/meshopt_decoder.js')
+function accessor(doc, bin, i) {
+  const a = doc.accessors[i], bv = doc.bufferViews[a.bufferView], ext = bv.extensions?.EXT_meshopt_compression
+  const n = { SCALAR: 1, VEC3: 3, VEC4: 4, MAT4: 16 }[a.type], cs = { 5126: 4, 5121: 1, 5123: 2 }[a.componentType]
+  let bytes = new Uint8Array(bin.buffer, bin.byteOffset + (bv.byteOffset || 0) + (a.byteOffset || 0), bv.byteLength)
+  if (ext) {
+    bytes = new Uint8Array(ext.count * ext.byteStride)
+    MD.decodeGltfBuffer(bytes, ext.count, ext.byteStride, new Uint8Array(bin.buffer, bin.byteOffset + (ext.byteOffset || 0), ext.byteLength), ext.mode, ext.filter)
+  }
+  const stride = (ext ? ext.byteStride : bv.byteStride) || cs * n, dv = new DataView(bytes.buffer, bytes.byteOffset)
+  const out = new Float64Array(a.count * n)
+  for (let i = 0; i < a.count; i++) for (let c = 0; c < n; c++) {
+    const o = i * stride + c * cs
+    out[i * n + c] = a.componentType === 5126 ? dv.getFloat32(o, true) : a.componentType === 5121 ? dv.getUint8(o) : dv.getUint16(o, true)
+  }
+  return out
+}
+function soleRange(sex, clip) {
+  const doc = BASE[sex], bin = readFileSync(new URL(`cc/base_${sex}.bin`, MAP)), body = BODY[sex]
+  const at = doc.meshes[0].primitives[0].attributes
+  const pos = accessor(doc, bin, at.POSITION), ji = accessor(doc, bin, at.JOINTS_0), jw = accessor(doc, bin, at.WEIGHTS_0)
+  const skin = doc.skins[0], ibmA = accessor(doc, bin, skin.inverseBindMatrices)
+  const joints = skin.joints.map((j) => body.by[doc.nodes[j].name.replaceAll(':', '')])
+  const ibm = joints.map((_, k) => new T.Matrix4().fromArray(ibmA, k * 16)), mats = joints.map(() => new T.Matrix4())
+  const feet = []
+  for (let i = 0; i < pos.length / 3; i++) {
+    let k = 0
+    for (let c = 1; c < 4; c++) if (jw[i * 4 + c] > jw[i * 4 + k]) k = c
+    if (/Foot|Toe/.test(joints[ji[i * 4 + k]].name)) feet.push(i)
+  }
+  const v = new T.Vector3(), p = new T.Vector3()
+  let lo = Infinity, hi = -Infinity
+  for (let f = 0; f <= frames(clip); f++) {
+    poseAt(body, clip, f)
+    joints.forEach((j, k) => mats[k].multiplyMatrices(j.matrixWorld, ibm[k]))
+    let low = Infinity
+    for (const i of feet) {
+      p.set(0, 0, 0)
+      for (let c = 0; c < 4; c++) {
+        const w = jw[i * 4 + c]
+        if (w) p.addScaledVector(v.set(pos[i * 3], pos[i * 3 + 1], pos[i * 3 + 2]).applyMatrix4(mats[ji[i * 4 + c]]), w)
+      }
+      low = Math.min(low, p.y)
+    }
+    lo = Math.min(lo, low); hi = Math.max(hi, low)
+  }
+  return [lo, hi]
+}
+
+test('鞋底：抬髖後男女各段最低點不陷地超過 1 cm（後退段拖步待修，放寬到 2.5 cm）', async (t) => {
+  await MD.ready
+  for (const sex of ['m', 'f']) {
+    for (const name of Object.keys(CUTS.segments)) {
+      const [lo, hi] = soleRange(sex, BODY[sex].clips[name])
+      t.diagnostic(`${sex} ${name} 每格最低鞋底 ${(lo * 100).toFixed(1)}～${(hi * 100).toFixed(1)} cm`)
+      const floor = name === 'MB_BACK' ? -0.025 : -0.01
+      assert.ok(lo >= floor && lo <= 0.005, `${sex} ${name} 最低鞋底 ${(lo * 100).toFixed(1)} cm（應在 ${floor * 100}～+0.5 cm）`)
     }
   }
 })

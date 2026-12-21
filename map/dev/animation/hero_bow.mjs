@@ -2,12 +2,17 @@
 // 目前只有 ?bowlab 檢視工具會載入這支；遊戲本體沒有 import，正式站不會下載。
 // 套用方式跟主角劍術 Meshy 動作相同：
 // - 男身直接套，髖高乘「身體靜止髖高 ÷ 0.4316」（0.4316＝Meshy 1 m 尺度的靜止髖高）
-// - 女身經 hero_retarget.mjs 的 femaleMeshyParser（它自己乘女身髖高倍率），再補 liftF（女身鞋底比男身多陷的量，遊戲公尺）
+// - 女身經 hero_retarget.mjs 的 femaleMeshyParser（它自己乘女身髖高倍率），再補 liftF（遊戲公尺；女身最低鞋底對齊男身的差量，各段不同，見 femaleLifts）
 export const BOW_FPS = 30
 export const MESHY_HIP = 0.4316
 const HIPS = 'mixamorigHips.position'
 
-// 每次呼叫都產生新的片段與軌道，不改共用的 JSON。female 是 femaleMeshyParser 回傳的 parse 函式。
+// bow_cuts.json → 各段女身補高（片段沒寫就用最外層的 liftF）
+export function femaleLifts(cuts) {
+  return Object.fromEntries(Object.entries(cuts.segments).map(([k, s]) => [k, s.liftF ?? cuts.liftF ?? 0]))
+}
+
+// 每次呼叫都產生新的片段與軌道，不改共用的 JSON。female 是 femaleMeshyParser 回傳的 parse 函式；liftF 可給數字或 { 段名: 數字 }。
 export function bowClips(THREE, json, { sex, hipY, female, liftF = 0 }) {
   if (sex !== 'm' && sex !== 'f') throw Error('bowClips：sex 只能是 m 或 f')
   if (sex === 'm' && !(hipY > 0)) throw Error('bowClips：男身要給靜止髖高 hipY')
@@ -19,7 +24,10 @@ export function bowClips(THREE, json, { sex, hipY, female, liftF = 0 }) {
       if (t.name !== HIPS) continue
       const v = t.values
       if (sex === 'm') for (let i = 0; i < v.length; i++) v[i] *= hipY / MESHY_HIP
-      else for (let i = 1; i < v.length; i += 3) v[i] += liftF
+      else {
+        const add = typeof liftF === 'number' ? liftF : liftF[name] ?? 0
+        for (let i = 1; i < v.length; i += 3) v[i] += add
+      }
     }
     out[name] = clip
   }
