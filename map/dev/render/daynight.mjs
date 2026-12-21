@@ -37,11 +37,25 @@ function groundPools(T, emitters, ground) {
 }
 
 
+// 天空球和雲帶共用一條平滑的地平線色帶。方向取連續的東側天光方位，
+// 不跟著投影主光切換，不讀陰影圖或近景深度。陰雨時收掉暖光。
+const duskLight = `
+uniform vec4 dnDusk;
+vec3 afterglow(vec3 c,vec3 ray,float clearSky){
+ if(dnDusk.w<=0.)return c;
+ float facing=max(0.,dot(ray,dnDusk.xyz));
+ float f2=facing*facing;
+ float belt=1.-smoothstep(.28,.92,max(0.,ray.y));
+ float glow=dnDusk.w*clearSky*belt*(.30+.52*f2*f2*f2);
+ return mix(c,vec3(1.,.805,.505),glow);
+}
+`
+
 // 天空球：夜空漸層、月亮、星星、晨昏地平線暖光。太陽光暈改讀「真正的太陽方向」dnSun（主光在晨昏會抬高、在夜晚換成月光）。
 export function patchSky(T, material) {
   let s = material.fragmentShader
   const parts = [
-    ['uniform float wc,wf;', 'uniform float wc,wf;uniform vec4 dnS;uniform vec3 dnSun,dnG,dnT;'],
+    ['uniform float wc,wf;', 'uniform float wc,wf;uniform vec4 dnS;uniform vec3 dnSun,dnG,dnT;' + duskLight],
     ['float s=max(dot(vP,sd),0.);', 'float s=max(dot(vP,dnSun),0.);'],
     [
       'gl_FragColor=vec4(c,1.);',
@@ -52,6 +66,7 @@ float g=pow(1.-hh,4.)*(.35+.65*pow(max(dot(a,b),0.),3.));
 c=mix(c,c*dnT+dnG*g,dnS.y*(1.-.5*dnS.x));
 c=mix(c,nz,dnS.x)+vec3(.55,.6,.75)*wf*(.4+.6*h)*dnS.x;
 float clear=1.-min(wc,1.),ms=max(dot(vP,sd),0.);
+c=afterglow(c,normalize(vP),clear);
 c+=vec3(.78,.85,1.)*(smoothstep(.99955,.99975,ms)*1.4+pow(ms,60.)*.035)*dnS.w*clear;
 vec3 q=floor(vP*360.);float r=fract(sin(dot(q,vec3(12.9898,78.233,37.719)))*43758.5453);
 c+=vec3(.8,.86,1.)*step(.9972,r)*(r-.9972)*330.*dnS.z*smoothstep(.05,.3,vP.y)*clear;}
@@ -63,6 +78,7 @@ gl_FragColor=vec4(c,1.);`,
     s = s.replace(a, b)
   }
   material.fragmentShader = s
+  material.uniforms.dnDusk = { value: new T.Vector4(0, 0, 0, 0) }
   material.uniforms.dnS = { value: new T.Vector4() }
   material.uniforms.dnSun = { value: null }
   material.uniforms.dnG = { value: new T.Vector3(0.62, 0.27, 0.11) } // 地平線光暈（黃昏橘紅、黎明粉紫）
@@ -89,7 +105,10 @@ export function patchClouds(T, material) {
   const s = material.fragmentShader
   const a = 'color*=1.-.36*rain;'
   if (s.split(a).length !== 2) return false
-  material.fragmentShader = s.replace('uniform float live,', 'uniform vec3 dnC;\nuniform float live,').replace(a, a + 'color*=dnC;')
+  material.fragmentShader = s
+    .replace('uniform float live,', duskLight + 'uniform vec3 dnC;\nuniform float live,')
+    .replace(a, a + 'color=afterglow(color*dnC,d,1.-overcast);')
+  material.uniforms.dnDusk = { value: new T.Vector4(0, 0, 0, 0) }
   material.uniforms.dnC = { value: new T.Vector3(1, 1, 1) }
   material.needsUpdate = true
   return true
@@ -117,6 +136,7 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
   const lampColor = new T.Color(...NIGHT.lamp)
   const fogTarget = new T.Color()
   const skyOk = sky ? patchSky(T, sky) : false
+  const dusk = new T.Vector4()
   const skySun = new T.Vector3().copy(noon)
   if (skyOk) sky.uniforms.dnSun.value = skySun
   // 燈頭：用模型自己的底色貼圖當發光貼圖（亮的玻璃發光、深色鐵框幾乎不亮），白天發光色＝黑，畫面跟原本一樣。
@@ -289,17 +309,21 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
       fog.density *= lerp(L.fogDensity) // 黎明晨霧
       renderer.toneMappingExposure *= lerp(L.exposure)
       if (water) water.value = Math.max(water.value, 0.7 * n)
+      dusk.set(L.moonDir[0], L.moonDir[1], L.moonDir[2], L.afterglow * k)
       if (skyOk) {
+        sky.uniforms.dnDusk.value.copy(dusk)
         sky.uniforms.dnS.value.set(n, w, L.stars * k, L.useMoon ? n : 0)
         sky.uniforms.dnG.value.set(L.skyGlow[0], L.skyGlow[1], L.skyGlow[2])
         sky.uniforms.dnT.value.set(L.skyTint[0], L.skyTint[1], L.skyTint[2])
       }
-      if (cloud)
+      if (cloud) {
+        cloud.material.uniforms.dnDusk.value.copy(dusk)
         cloud.material.uniforms.dnC.value.set(
           lerp(L.cloudTint[0]) * (1 - 0.86 * n),
           lerp(L.cloudTint[1]) * (1 - 0.83 * n),
           lerp(L.cloudTint[2]) * (1 - 0.74 * n),
         )
+      }
       const lit = L.lamps * k
       if (lamps.length !== lampSeen) prepLamps()
       for (const m of lamps) if (m.emissive) m.emissive.copy(lampColor).multiplyScalar(1.35 * lit)

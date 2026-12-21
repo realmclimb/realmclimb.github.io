@@ -44,3 +44,64 @@ test('游泳貼岸可上原本可登的碼頭，頭頂有低板時不可鑽入',
   assert.equal(w.tryMove(692,589.86),allowed)
  }
 })
+
+test('水門兩端從石墩斜走上板，腳下有實際木板，整段每半公尺對照網格',async()=>{
+ const {default:T}=await import('three')
+ const top=12.07139591217041,scene=new T.Scene(),WALK=[]
+ const code=part('function plankGeo(','const bridgeParts=')+
+  part('function gateDeck(','function rampUp(')+
+  part('function walkNear(','// ===================== 物件')+
+  part('function heroSoleAt(','function heroContactMake(')+
+  'mats.wood=new THREE.MeshBasicMaterial();mats.stone=new THREE.MeshBasicMaterial();gateDeck(top);({walkTop,heroSoleAt})'
+ const {walkTop,heroSoleAt}=runInNewContext(code,{
+  CL:(x,a,b)=>Math.max(a,Math.min(b,x)),
+  THREE:T,scene,WALK,top,PLAZA:[],CELL:8,COLS:new Map(),
+  gridH:x=>x===700?10.576898193359376:x===604?11.716382751464844:8,
+  L:(a,b,t)=>a+(b-a)*t,E:(x,y,z)=>new T.Vector3(x-600,z,550-y)
+ })
+ scene.updateMatrixWorld(true)
+ const ray=new T.Raycaster()
+ for(const side of [-1,1])for(const edge of [-1,0,1]){
+  const start=652+side*30
+  let h=top
+  for(let i=-10;i<=180;i++){
+   const s=i/10,x=start+side*s,y=592+edge*Math.max(.57,2.6-(s+1)*2.03/12.63)
+   const next=walkTop(x,y,h+.05)
+   assert.ok(Math.abs(next-h)<.02,'水門接縫失去支撐 '+[x,y,h,next])
+   h=next
+   if(s===9){
+    const p={X:x,Y:y,y:h,onG:true}
+    const foot=heroSoleAt(p)
+    for(const dx of [-.23,.23])assert.ok(Math.abs(foot(x+dx-600,550-y)-walkTop(x+dx,y,h))<1e-6)
+    assert.equal(heroSoleAt({...p,y:8}),undefined,'板下不能被吸上木坡')
+    assert.equal(heroSoleAt({...p,onG:false}),undefined,'跳躍不鎖腳')
+   }
+   if(i%5||i<0)continue
+   // 端點從內側 1 微米打射線，避免正好落在三角形外緣。
+   ray.set(new T.Vector3(x-600-(s===18?side*1e-6:0),20,550-y),new T.Vector3(0,-1,0))
+   const hit=ray.intersectObjects(scene.children).find(p=>p.face.normal.y>0)
+   assert.ok(hit&&Math.abs(hit.point.y-h)<.00001,'板面與踩點不同高 '+[x,y,h,hit?.point.y])
+  }
+ }
+})
+
+test('鎖腳把承重點移回上坡時，補回那一段的高度差',async()=>{
+ const {default:T}=await import('three')
+ const {support}=await import('../../animation/support_v2.mjs')
+ const group=new T.Group(),model=new T.Group(),foot=new T.Bone(),g=new T.BufferGeometry()
+ foot.name='LeftFoot'
+ g.setAttribute('position',new T.Float32BufferAttribute([0,0,0],3))
+ g.setAttribute('skinIndex',new T.Uint16BufferAttribute([0,0,0,0],4))
+ g.setAttribute('skinWeight',new T.Float32BufferAttribute([1,0,0,0],4))
+ const skin=new T.SkinnedMesh(g,new T.MeshBasicMaterial())
+ group.add(model);model.add(skin);skin.add(foot);skin.bind(new T.Skeleton([foot]))
+ const solver=support(T,skin,true),ramp=x=>-.08*x
+ for(const x of [0,.04]){
+  model.position.set(0,0,0)
+  foot.position.set(x,ramp(x),0)
+  solver.solve(group,model,1/30,ramp,0,true,Infinity,ramp)
+  const p=foot.getWorldPosition(new T.Vector3())
+  assert.ok(Math.abs(p.x)<1e-6)
+  assert.ok(Math.abs(p.y-ramp(p.x)-.002)<1e-6)
+ }
+})

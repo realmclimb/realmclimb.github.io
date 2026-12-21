@@ -318,3 +318,35 @@ test('黎明晨霧：霧變濃，每幀套用、還原不累積（300 幀後還�
   // 太陽方向是持續狀態（不每幀還原），其餘逐位回到原值
   assert.deepEqual(JSON.parse(r.snap()).slice(0, 10), JSON.parse(before).slice(0, 10))
 })
+
+test('黃昏餘暉跨越主光換手，雲帶和天空同時退場，入夜或劇情鎖定時歸零', () => {
+  const r = rig()
+  const bank = new T.Group()
+  bank.name = '雲帶'
+  const fs = readFileSync(new URL('../../render/cloud_banks.mjs', import.meta.url), 'utf8')
+  const cloud = new T.ShaderMaterial({ fragmentShader: fs.slice(fs.indexOf('uniform float live,'), fs.indexOf('gl_FragColor=vec4(color,field.y);') + 40) })
+  bank.add(new T.Mesh(new T.PlaneGeometry(), cloud))
+  r.scene.add(bank)
+  const dn = make(r)
+  const sample = (hour, locked = false) => {
+    dn.tick(hour, 3, locked)
+    dn.apply(3)
+    const sky = r.sky.uniforms.dnDusk.value
+    assert.ok(sky.equals(cloud.uniforms.dnDusk.value))
+    return sky.clone()
+  }
+  for (const h of [0, 5, 12, 17, 19.5, 23]) assert.equal(sample(h).w, 0)
+  assert.ok(sample(17.5).w > 0)
+  let prev = sample(18)
+  assert.equal(dn.L.useMoon, false)
+  for (let i = 1; i <= 30; i++) {
+    const cur = sample(18 + i / 60)
+    assert.ok(cur.clone().sub(prev).length() < .04)
+    prev = cur
+  }
+  assert.equal(dn.L.useMoon, true)
+  assert.equal(prev.w, 1)
+  assert.equal(sample(19.05).w, 1)
+  assert.ok(sample(19 + 20 / 60).w > .5)
+  assert.equal(sample(18.5, true).w, 0)
+})
