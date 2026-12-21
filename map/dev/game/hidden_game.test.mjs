@@ -63,13 +63,14 @@ const THREE = new Proxy(
 
 const { mountHidden, HIDDEN_LIVE, CRANES_DESC } = await import('./hidden_game.mjs')
 const { ITEMS } = await import('../../../js/core.js')
+const { createHidden } = await import('./hidden_quests.mjs')
 const flush = async (n = 6) => {
   for (let i = 0; i < n; i++) await new Promise((r) => setImmediate(r))
 }
 
 // 掛一個實例：rpc 呼叫都記在 calls；client() 可以延遲（gate）；回傳值由 reply 決定
-function setup({ demo = false, cid = 'A', live = true } = {}) {
-  globalThis.location = demo ? { hostname: 'localhost', search: '?hiddendemo' } : { hostname: 'realmclimb.pages.dev', search: '' }
+function setup({ demo = false, cid = 'A', live = true, host, search } = {}) {
+  globalThis.location = demo ? { hostname: host ?? 'localhost', search: search ?? '?hiddendemo' } : { hostname: host ?? 'realmclimb.pages.dev', search: search ?? '' }
   const ls = mem()
   globalThis.localStorage = ls
   ls.setItem('rc_cid', cid)
@@ -140,9 +141,9 @@ function setup({ demo = false, cid = 'A', live = true } = {}) {
     },
     inters,
     labels,
-    // live：總開關（'file'＝不傳，用檔案裡的 HIDDEN_LIVE）
-    async mount() {
-      const m = await mountHidden(ctx, live === 'file' ? { board, data, mainDone: () => true } : { board, data, mainDone: () => true, live })
+    // live：總開關（'file'＝不傳，用檔案裡的 HIDDEN_LIVE；其他值用測試專用的 __testLive 覆寫）
+    async mount(extra = {}) {
+      const m = await mountHidden(ctx, live === 'file' ? { board, data, mainDone: () => true, ...extra } : { board, data, mainDone: () => true, __testLive: live, ...extra })
       await flush()
       return m
     },
@@ -288,7 +289,7 @@ test('P3-2：保留舊的示範工具引用 → 實例失效後 trace 不寫舊�
     const saved = E.ls.getItem(key)
     assert.equal(await tools.trace('ferry'), false)
     assert.equal(E.ls.getItem(key), saved, '示範存檔沒變')
-    assert.equal(tools.grantCosmetic('ferry_hat'), false)
+    assert.equal(tools.grantCosmetic, undefined, '示範工具不放外觀發放（複驗 e74784f P1-2）')
     assert.deepEqual(granted, [])
     assert.equal(tools.tide('low'), false)
     assert.deepEqual(E.tides, [])
@@ -359,6 +360,132 @@ test('總開關關閉時示範模式照常可用（?hiddendemo，只在預覽站
     assert.equal(E.calls.length, 0, '示範模式本來就不連伺服器')
     m.destroy()
   } finally {
+    mock.timers.reset()
+  }
+})
+
+// ---------- 12-21 Astra 複驗 e74784f：總開關的兩個 P1、一個 P2、live 覆寫收緊 ----------
+const hidCount = (E) => [...E.inters].filter((id) => id.startsWith('hid:')).length
+test('複驗 P1-1：正式網域加 ?dev&hiddendemo（RC_DEV 也是 true）→ 不進示範模式：0 個隱藏互動點、不賣信紙、不扣背包、rpc 0 次、沒有示範標示', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  globalThis.RC_DEV = true
+  try {
+    for (const host of ['realmclimb.pages.dev', 'realmclimb.github.io', 'claude-hidden.realmclimb.pages.dev']) {
+      const E = setup({ demo: true, live: 'file', host, search: '?dev&hiddendemo' })
+      byId.delete('rcHidDemo')
+      const m = await E.mount()
+      assert.equal(m.tools, null, host + '：不是示範模式')
+      assert.equal(hidCount(E), 0, host)
+      assert.equal(m.talk('elaine'), false, host + '：伊蓮不賣信紙')
+      act('ferry_basket')
+      mock.timers.tick(10000)
+      await flush()
+      assert.deepEqual([E.trades, E.buys, E.items.meat], [[], [], 5], host + '：背包不動')
+      assert.equal(E.calls.length, 0, host)
+      assert.equal(byId.get('rcHidDemo'), undefined, host + '：沒有示範標示')
+      m.destroy()
+    }
+    // 對照：本機、預覽站照常進示範模式
+    for (const host of ['localhost', '127.0.0.1', 'preview.realmclimb.pages.dev']) {
+      const E = setup({ demo: true, live: 'file', host })
+      const m = await E.mount()
+      assert.equal(m.tools?.demo, true, host)
+      assert.ok(hidCount(E) >= 3, host)
+      m.destroy()
+    }
+  } finally {
+    delete globalThis.RC_DEV
+    mock.timers.reset()
+  }
+})
+
+test('複驗 P1-2：正式模式（關閉或打開）不公開任何工具（tools＝null）；舊存檔的待發外觀在關閉時不會發到身上、不寫存檔', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  const got = []
+  globalThis.__cosmetics = { grant: (id) => (got.push(id), true), has: () => false }
+  try {
+    const E = setup({ live: 'file' })
+    // 舊存檔：渡船完成、待發稱號與外觀（還沒發到身上）
+    const pre = createHidden(data, { key: 'rc_hidden_A', storage: E.ls, now: () => Date.now(), mainDone: () => true })
+    pre.markDone('ferry', {})
+    assert.ok(pre.finished('ferry', true))
+    assert.ok(pre.pending().length >= 2, '舊存檔有待發外觀')
+    const before = E.ls.getItem('rc_hidden_A')
+    const m = await E.mount()
+    assert.equal(m.tools, null)
+    mock.timers.tick(30000)
+    await flush()
+    assert.deepEqual(got, [], '不呼叫外觀發放')
+    assert.equal(E.ls.getItem('rc_hidden_A'), before, '存檔不變')
+    m.destroy()
+    const L = setup({ live: true })
+    const m2 = await L.mount()
+    assert.equal(m2.tools, null, '打開時正式模式也不公開')
+    m2.destroy()
+    const D = setup({ demo: true, live: 'file' })
+    const m3 = await D.mount()
+    assert.equal(typeof m3.tools.clock, 'function', '示範模式照常有工具')
+    assert.equal(m3.tools.grantCosmetic, undefined)
+    m3.destroy()
+  } finally {
+    delete globalThis.__cosmetics
+    mock.timers.reset()
+  }
+})
+
+test('複驗 P2：關閉時舊存檔的進行中渡船、郵筒、名額滿紀錄 → 不出現末班渡工、木板、鎖孔小牌子、夜色、繩梯；b16 魚簍照常', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const prep = (E, key) => {
+      const pre = createHidden(data, { key, storage: E.ls, now: () => Date.now(), mainDone: () => true })
+      pre.resumeHeld('ferry', 2, true)
+      pre.resumeHeld('eighth', 0, true)
+      pre.rolled('letter', { result: 'full', names: ['甲'] })
+    }
+    const E = setup({ live: 'file' })
+    prep(E, 'rc_hidden_A')
+    const models = []
+    E.ctx.npcModel = async (k) => (models.push(k), { g: new THREE.Group(), mx: null })
+    assert.ok(E.board.accept('b16'))
+    const m = await E.mount()
+    mock.timers.tick(6000)
+    await flush()
+    const texts = E.labels.map((o) => o.d.textContent)
+    for (const t of ['末班渡工', '鎖孔上的小牌子', '刻著名字的木板', '老船工']) assert.ok(!texts.some((x) => x.includes(t)), t)
+    assert.deepEqual(models, [], '不載入暫代人物')
+    assert.equal(byId.get('rcHidDusk').classList.contains('on'), false, '沒有夜色')
+    assert.deepEqual([...E.inters], ['hid:ferry_basket'], '只留 b16 魚簍')
+    m.destroy()
+    // 對照：示範模式（啟用）同樣的存檔會出現
+    const D = setup({ demo: true, live: 'file' })
+    prep(D, 'rcdemo_hidden_A')
+    const md = await D.mount()
+    const dt = D.labels.map((o) => o.d.textContent)
+    assert.ok(dt.some((x) => x.includes('末班渡工')) && dt.some((x) => x.includes('鎖孔上的小牌子')))
+    assert.equal(byId.get('rcHidDusk').classList.contains('on'), true)
+    md.destroy()
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('收緊：總開關的覆寫只在 node 測試可用——有 window 的環境（瀏覽器頁面）傳 __testLive: true 也打不開；舊參數名 live 一律無效', async () => {
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    globalThis.window = globalThis
+    const E = setup({ live: true })
+    const m = await E.mount()
+    assert.equal(E.calls.length, 0, '有 window：不查伺服器')
+    assert.equal(hidCount(E), 0)
+    m.destroy()
+    delete globalThis.window
+    const F = setup({ live: 'file' })
+    const m2 = await F.mount({ live: true })
+    assert.equal(F.calls.length, 0, '舊參數名 live 不再有作用')
+    assert.equal(hidCount(F), 0)
+    m2.destroy()
+  } finally {
+    delete globalThis.window
     mock.timers.reset()
   }
 })

@@ -1,0 +1,35 @@
+== 全新安裝（同一個檔跑兩次）
+13|11
+hidden_chars:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
+1 u1 綁 cidB|{"new": true, "result": "ok"}
+2 u1 再綁 cidB|{"result": "ok"}
+3 u2 綁 cidB|{"result": "taken"}
+4 u2 用沒綁的 cidB 擲骰|{"result": "not_bound"}
+5 u2 用沒綁的 cidZ 投信|{"result": "not_bound"}
+6 壞格式|{"result": "bad"}
+7 訪客綁 guest1|{"new": true, "result": "ok"}
+8 訪客擲骰|{"result": "need_google"}
+9 u1 用沒綁的 cidQ 送進度|{"result": "not_bound"}
+10 u1 cidB 進度 0~4|ok|ok|ok|ok|ok
+10b u1 用沒綁的 cidQ 交件|not_bound
+10c u1 用沒綁的 cidQ 送領獎記號|not_bound
+11 u1 cidB 交件|done
+12 u1 cidB 領獎記號|ok
+13 訪客（anon）查限定稱號|{"result": "ok", "titles": {"cidB": {"name": "乙", "titles": ["ferry"]}}}
+14 anon 查空清單|{"result": "ok", "titles": {}}
+psql:dev/test/hidden_sql/fresh_check.sql:40: ERROR:  permission denied for function hidden_bind_char
+16 一帳號 20 個上限|ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,ok,limit
+17 角色綁定表前端讀不到|f|f
+18 訪客綁 Google 後用 guest1 擲骰（不是 not_bound／need_google）|t
+== v5 → v6 升級
+13|11
+hidden_chars:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true
+dup→11
+oldB→11
+oldL→22
+oldR→22
+A 升級後 u1 的 oldB 補送領獎記號|ok
+B 升級後 u1 的 dup 保留中送進度|ok
+C u2 想綁 dup（已被 u1 先綁）|taken
+D u2 的 oldL 綁定照舊|ok
+E 公開查詢|{"result": "ok", "titles": {"oldB": {"name": "老乙", "titles": ["ferry"]}}}

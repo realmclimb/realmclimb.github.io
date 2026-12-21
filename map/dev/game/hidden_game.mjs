@@ -25,14 +25,17 @@ const FINAL = { ferry: 4, eighth: 2, letter: 4 }
 export const HIDDEN_LIVE = false
 // ============================================================================
 
-export async function mountHidden(ctx, { board, data, mainDone, live: liveOpt = HIDDEN_LIVE }) {
+// 測試專用：總開關的覆寫（__testLive）只在 node 測試（沒有 window）才接受；瀏覽器頁面一律照 HIDDEN_LIVE，任何參數都打不開。
+const testLive = (v) => (typeof window === 'undefined' && typeof v === 'boolean' ? v : HIDDEN_LIVE)
+export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
   const { THREE, scene, E, ground, qui } = ctx
   const host = location.hostname
-  const demo = new URLSearchParams(location.search).has('hiddendemo') && demoAllowed(host, !!globalThis.RC_DEV)
+  // P1-1：示範模式只看網域（本機、預覽站），不看 ?dev
+  const demo = new URLSearchParams(location.search).has('hiddendemo') && demoAllowed(host)
   // 時間一律用伺服器的台灣時間（伺服器時鐘差每 10 分鐘對一次）；示範模式另外可以把時鐘、潮汐、天氣撥到想拍的樣子
   const D = { offset: 0, tide: null, rain: null, full: {} }
   // 總開關：示範模式不受影響；正式模式關閉時跟「伺服器缺表」一樣安靜停用，而且連問都不問
-  const live = demo || liveOpt === true
+  const live = demo || testLive(__testLive) === true
   // P1-4：伺服器有沒有隱藏任務（表、函式）。unknown＝還沒問到（先當停用）；off＝確定沒有或總開關關閉（安靜停用）；示範模式一律 on
   let avail = demo ? 'on' : live ? 'unknown' : 'off'
   // 第三輪 P2：可以同步獎勵（伺服器回 ok 的帳號）；訪客可以看線索但不同步獎勵、不送記號
@@ -369,7 +372,8 @@ export async function mountHidden(ctx, { board, data, mainDone, live: liveOpt = 
       }
     }
     // 名額滿了之後的痕跡（看得到，互動會念出完成者）
-    const st = H.state()
+    // P2（複驗 e74784f）：隱藏任務停用（總開關關閉、伺服器缺表）時，舊存檔裡的進行中、名額滿紀錄不顯示任何場景（只留 b16 魚簍）
+    const st = H.enabled() ? H.state() : { full: {}, done: {}, active: {} }
     if (st.full.ferry) keep.add('trace:ferry'), label('trace:ferry', T.ferry_stone.x, T.ferry_stone.y, '刻著名字的木板', 1.6)
     if (st.full.eighth) keep.add('trace:eighth'), label('trace:eighth', T.eighth_mark.x, T.eighth_mark.y, '第八道刻痕', 1.6)
     if (st.full.letter) keep.add('trace:letter'), label('trace:letter', T.letter_box.x, T.letter_box.y, '鎖孔上的小牌子', 2.2)
@@ -654,12 +658,13 @@ export async function mountHidden(ctx, { board, data, mainDone, live: liveOpt = 
   }, 5000)
 
   // ---------- 示範模式工具（拍片用；正式站沒有） ----------
+  // P1-2（複驗 e74784f）：只在示範模式公開；正式模式回 null（side_game 的 globalThis.__hidden 也是 null）。
+  //   示範模式也不放外觀發放（grantCosmetic 會寫進正式存檔）；示範的發獎只記在示範紀錄（flush）。
   const tools = {
     H,
     demo,
     flush,
     refresh,
-    grantCosmetic,
     // 把時鐘撥到某個時刻（本機時間 'HH:MM'，加 dayAdd 天）
     // 把時鐘撥到台灣時間的某一刻（'HH:MM'，加 dayAdd 天）
     clock(hhmm, dayAdd = 0) {
@@ -721,7 +726,7 @@ export async function mountHidden(ctx, { board, data, mainDone, live: liveOpt = 
   return {
     H,
     talk,
-    tools,
+    tools: demo ? tools : null,
     destroy() {
       guard.destroy() // 一開始就讓這個實例失效（之後才回來的非同步回應一律停止）
       if (globalThis.__hiddenTitles === titleCheck) delete globalThis.__hiddenTitles

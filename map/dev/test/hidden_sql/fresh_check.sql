@@ -21,6 +21,8 @@ set role authenticated;
 set test.uid = '11111111-1111-1111-1111-111111111111';
 select '9 u1 用沒綁的 cidQ 送進度', public.hidden_progress('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 0, 'cidQ')::text;
 select '10 u1 cidB 進度 0~4', public.hidden_progress('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 0, 'cidB') ->> 'result', public.hidden_progress('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 1, 'cidB') ->> 'result', public.hidden_progress('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 2, 'cidB') ->> 'result', public.hidden_progress('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 3, 'cidB') ->> 'result', public.hidden_progress('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 4, 'cidB') ->> 'result';
+select '10b u1 用沒綁的 cidQ 交件', public.hidden_finish('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 'cidQ') ->> 'result';
+select '10c u1 用沒綁的 cidQ 送領獎記號', public.hidden_reward_ack('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 'title', 'cidQ') ->> 'result';
 select '11 u1 cidB 交件', public.hidden_finish('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 'cidB') ->> 'result';
 select '12 u1 cidB 領獎記號', public.hidden_reward_ack('ferry', 'aaaaaaaa-0000-0000-0000-000000000001', 'title', 'cidB') ->> 'result';
 reset role;
@@ -28,6 +30,9 @@ reset role;
 insert into public.hidden_chars (cid, uid) values ('cidFake', '11111111-1111-1111-1111-111111111111');
 update public.hidden_slots set status = 'done', uid = '22222222-2222-2222-2222-222222222222', res_id = 'bbbbbbbb-0000-0000-0000-000000000002', cid = 'cidFake', char_name = '冒' where quest = 'ferry' and slot = 2;
 insert into public.hidden_rewards (quest, slot, uid, res_id, cid) values ('ferry', 2, '22222222-2222-2222-2222-222222222222', 'bbbbbbbb-0000-0000-0000-000000000002', 'cidFake');
+-- 名額不是已完成（保留中）的發獎紀錄 → 公開查詢不算（cidB 只有渡船）
+update public.hidden_slots set status = 'held', uid = '11111111-1111-1111-1111-111111111111', res_id = 'eeeeeeee-0000-0000-0000-000000000005', cid = 'cidB', char_name = '乙', held_until = clock_timestamp() + interval '48 hours' where quest = 'eighth' and slot = 1;
+insert into public.hidden_rewards (quest, slot, uid, res_id, cid) values ('eighth', 1, '11111111-1111-1111-1111-111111111111', 'eeeeeeee-0000-0000-0000-000000000005', 'cidB');
 set role anon;
 select '13 訪客（anon）查限定稱號', public.hidden_titles(array['cidB', 'cidFake', 'nope'])::text;
 select '14 anon 查空清單', public.hidden_titles(null)::text;
