@@ -436,3 +436,20 @@ test('倒柱連續轉身、原地落地，救出後抽腿到高地與起身都�
     }
   }
 })
+
+// 12-21 風車葉片 WB1（製作人 Meshy Agent）：換掉程式木板葉片
+test('風車葉片 WB1：兩級檔齊全、面數在預算內；轂背面貼在軸端前 5 cm；葉尖半徑照 bladeLen', async () => {
+  const ver = JSON.parse(readFileSync(new URL('dev/render/model_versions.json', MAP)))
+  for (const [n, max] of [['WB1', 16000], ['WB1f', 4000]]) {
+    const j = JSON.parse(readFileSync(new URL('m/' + n + '.json', MAP))), prim = j.meshes[0].primitives[0]
+    assert.ok(j.accessors[prim.indices].count / 3 <= max, n + ' 面數')
+    for (const f of [n + '.json', n + '.bin', n + '_0.jpg', n + '_1.jpg']) assert.ok(ver['m/' + f], 'model_versions 缺 ' + f)
+  }
+  const A = await import('./act2.mjs'), k = 6.6 / A.MILL.sail.r
+  assert.ok(Math.abs(A.sailZ(k) + A.MILL.sail.back * k - (-0.25 + 0.05)) < 1e-9, '轂背面在軸端前 5 cm')
+  const html = readFileSync(new URL('index.html', MAP), 'utf8')
+  assert.match(html, /\['WB1','WB1f'\]\.map\(/)
+  assert.match(html, /a17Sails\(M\);console\.log\('a17 models ok'\)/)
+  assert.match(html, /for\(const a of p\.hub\.children\)a\.children\[0\]\.visible=false;p\.hub\.add\(l\)/)
+})
+

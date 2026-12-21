@@ -377,6 +377,30 @@ test('第 10 項：外觀加成用有效能力——派生、天賦球幸運都�
 })
 
 // ---------------------------------------------------------------- 第 11 項
+for (const raw of ['', 'null', '  null  ', '"null"', '   ', '{"lv":3,']) {
+  test('rc_grow 已存在但內容為 ' + JSON.stringify(raw) + '：重開仍保留原值、提示並拒寫', () => {
+    const d = disk({ rc_grow: raw })
+    for (let round = 0; round < 2; round++) {
+      const p = page(d)
+      assert.equal(p.growSave('exp'), false)
+      assert.equal(p.growWrite(), false)
+      assert.equal(d.getItem('rc_grow'), raw)
+      assert.ok(p.GROW.bad)
+      assert.match(p.toasts.join(''), /成長存檔異常.*已暫停存檔.*回報問題/)
+    }
+  })
+}
+
+test('rc_grow 缺鍵才建立新角色，首次存檔重開正常', () => {
+  const d = disk()
+  const p = page(d)
+  assert.equal(d.getItem('rc_grow'), null)
+  assert.equal(p.growSave('exp'), true)
+  assert.equal(JSON.parse(d.getItem('rc_grow')).lv, 1)
+  assert.equal(page(d).GROW.bad, '')
+  assert.deepEqual(p.toasts, [])
+})
+
 test('第 11 項：損壞舊檔保留原始資料、停止覆寫；正常檔（含沒有 sk 的舊檔）照常', () => {
   const ok = { lv: 3, exp: 7, st: { str: 15, agi: 5, acc: 5, int: 5, luk: 5, end: 13 }, pts: 2, kc: { wolf: 3 }, sk: ['cleave'], orb: 2 }
   const bad = {
