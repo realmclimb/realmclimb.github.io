@@ -62,6 +62,10 @@ psql:dev/test/hidden_sql/fresh_check.sql:40: ERROR:  permission denied for funct
 51 剛綁 Google、權杖還沒換（is_anonymous: true）|true|done
 52 hidden_clock 欄位|day,hour,night,now,weather
 53 天氣排程 2000 點雜湊|d97c744913d14d7fa97a55cb98fbaf89
+54 cf-connecting-ip 空字串|t
+55a IPv4 對應位址 1|t
+55b IPv4 對應位址 2|t
+56 次數記在哪個位址|1|1|1|0
 == v5 → 目前版本 升級
 14|12
 hidden_chars:true hidden_guest_rolls:true hidden_letters:true hidden_rewards:true hidden_rolls:true hidden_slots:true

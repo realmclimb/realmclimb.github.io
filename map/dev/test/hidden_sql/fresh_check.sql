@@ -206,3 +206,29 @@ reset role;
 -- 伺服器時鐘、天氣排程（node 測試 hidden_v8 用同一批時間點算 weather.mjs 的雜湊，跟這一行比對）
 select '52 hidden_clock 欄位', (select string_agg(k, ',' order by k) from jsonb_object_keys(public.hidden_clock()) k);
 select '53 天氣排程 2000 點雜湊', md5(string_agg(public.hidden_weather_kind(to_timestamp(1796083200 + i * 433)), ',' order by i)) from generate_series(0, 1999) i;
+
+-- ===== v8（12-21 審查 P3）：訪客次數取位址的細節 =====
+--   cf-connecting-ip 是空字串 → 改用下一個標頭（原本整個不限制）；IPv4 對應的 IPv6（::ffff:a.b.c.d）照單一位址算（原本全部變成 ::/64）
+reset role;
+insert into auth.users select ('c0000000-0000-0000-0000-00000000000' || i)::uuid from generate_series(1, 3) i;
+insert into public.hidden_chars select 'cv' || i, ('c0000000-0000-0000-0000-00000000000' || i)::uuid from generate_series(1, 3) i;
+-- 渡船空出三個位置（三次擲骰不管中不中都會算次數，不會遇到 busy）
+update public.hidden_slots set status = 'free', uid = null, res_id = null, cid = null, char_name = null, held_until = null, progress = '{}', done_at = null where quest = 'ferry' and slot >= 3;
+create temp view v8_day as select ((clock_timestamp() at time zone 'Asia/Taipei') - interval '5 hours')::date::text as d;
+set role authenticated;
+set test.jwt = '{"is_anonymous": true}';
+set request.headers = '{"cf-connecting-ip": "", "x-real-ip": "198.51.100.200"}';
+set test.uid = 'c0000000-0000-0000-0000-000000000001';
+select '54 cf-connecting-ip 空字串', public.hidden_try('ferry', 'cv1', '空') ->> 'result' in ('win', 'lose');
+set request.headers = '{"cf-connecting-ip": "::ffff:192.0.2.1"}';
+set test.uid = 'c0000000-0000-0000-0000-000000000002';
+select '55a IPv4 對應位址 1', public.hidden_try('ferry', 'cv2', '映一') ->> 'result' in ('win', 'lose');
+set request.headers = '{"cf-connecting-ip": "::ffff:192.0.2.2"}';
+set test.uid = 'c0000000-0000-0000-0000-000000000003';
+select '55b IPv4 對應位址 2', public.hidden_try('ferry', 'cv3', '映二') ->> 'result' in ('win', 'lose');
+reset role;
+select '56 次數記在哪個位址',
+  (select n from public.hidden_guest_rolls where quest = 'ferry' and ip_hash = md5((select d from v8_day) || '|198.51.100.200')),
+  (select n from public.hidden_guest_rolls where quest = 'ferry' and ip_hash = md5((select d from v8_day) || '|::ffff:192.0.2.1')),
+  (select n from public.hidden_guest_rolls where quest = 'ferry' and ip_hash = md5((select d from v8_day) || '|::ffff:192.0.2.2')),
+  (select count(*) from public.hidden_guest_rolls where quest = 'ferry' and ip_hash = md5((select d from v8_day) || '|::/64'));

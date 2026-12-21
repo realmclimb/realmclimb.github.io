@@ -508,10 +508,13 @@ begin
       v_hdr := nullif(current_setting('request.headers', true), '')::jsonb;
     exception when others then v_hdr := null;
     end;
-    v_ip := nullif(btrim(coalesce(v_hdr ->> 'cf-connecting-ip', v_hdr ->> 'x-real-ip', split_part(coalesce(v_hdr ->> 'x-forwarded-for', ''), ',', 1), '')), '');
+    -- v8（審查 P3）：取第一個「不是空字串」的標頭（原本 cf-connecting-ip 是空字串時整個不限制）
+    v_ip := coalesce(nullif(btrim(v_hdr ->> 'cf-connecting-ip'), ''), nullif(btrim(v_hdr ->> 'x-real-ip'), ''),
+                     nullif(btrim(split_part(coalesce(v_hdr ->> 'x-forwarded-for', ''), ',', 1)), ''));
     if v_ip is not null then
       begin
-        v_ip := case when family(v_ip::inet) = 6 then network(set_masklen(v_ip::inet, 64))::text else host(v_ip::inet) end;
+        -- v8：IPv4 對應的 IPv6（::ffff:a.b.c.d）照單一位址算（原本取 /64 會讓所有這種位址變成同一個網路 ::/64）
+        v_ip := case when family(v_ip::inet) = 6 and not (v_ip::inet <<= '::ffff:0:0/96'::inet) then network(set_masklen(v_ip::inet, 64))::text else host(v_ip::inet) end;
       exception when others then null; -- 不是合法位址：照原字串算
       end;
       delete from public.hidden_guest_rolls where day < v_day - 1;
