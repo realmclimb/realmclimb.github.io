@@ -1,0 +1,78 @@
+{
+  "7167b33b": [
+    {
+      "river": "艾柏河",
+      "folded": 1379,
+      "checks": 1788,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "伯恩溪",
+      "folded": 780,
+      "checks": 1440,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "諾德水道",
+      "folded": 559,
+      "checks": 564,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "蘆葉暗汊",
+      "folded": 130,
+      "checks": 246,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "北側暗汊",
+      "folded": 205,
+      "checks": 258,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "斯洛汊",
+      "folded": 134,
+      "checks": 222,
+      "invertedTriangles": 0
+    }
+  ],
+  "flat": [
+    {
+      "river": "艾柏河",
+      "folded": 0,
+      "checks": 1788,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "伯恩溪",
+      "folded": 0,
+      "checks": 1440,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "諾德水道",
+      "folded": 0,
+      "checks": 564,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "蘆葉暗汊",
+      "folded": 0,
+      "checks": 246,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "北側暗汊",
+      "folded": 0,
+      "checks": 258,
+      "invertedTriangles": 0
+    },
+    {
+      "river": "斯洛汊",
+      "folded": 0,
+      "checks": 222,
+      "invertedTriangles": 0
+    }
+  ]
+}
