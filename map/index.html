@@ -9209,11 +9209,12 @@ function a2Gate(m){if(!A2M)return false;const t=QST.data.targets[m.target];
 // 09 的鏡頭只讀遊戲時間，跟著斷口往下推近。暴雨、下墜、壓腿不受分頁切換或錄影牆鐘影響。
 function a2Camera(dt){
  const c=CINE;c.t+=dt;
- const k=c.shot==='fall'?SS(1.94,3.1,c.t):c.shot==='raise'?SS(1.65,2.65,c.t):1;
+ const k=c.shot==='fall'?SS(1.84,3.14,c.t):c.shot==='raise'?SS(1.65,2.65,c.t):1;
  // 抽腿時人會沿坡下移，取景也要往下帶，頭才不會出框。
  const pull=c.shot!=='fall';
- c.X=696-(pull?.9:1.4)*k;c.Y=654-(pull?1.4:.7)*k;c.z=7.7-(pull?4.75:3.7)*k;
- c.from[1]=642+(pull?5.2:6)*k;c.from[2]=8-(pull?2.6:2)*k
+ // 從棧道上空向下跟拍，避免把岸後數百公尺的遠景、塔與雲幕一起畫進來。
+ c.X=L(696,pull?695.1:694.6,k);c.Y=L(654,pull?652.6:653.3,k);c.z=L(6.75,pull?2.85:3.85,k);
+ c.from[0]=L(695.5,698,k);c.from[1]=L(644.5,pull?647.2:648,k);c.from[2]=L(14.5,pull?6.9:7.5,k)
 }
 function a2Play(e){const id=e.id,f=e.flags||{},rc=(k,v=1)=>window.RC_AUDIO?.play(k,v);
  if(id==='a2Overlook'){cine(652,600,gridH(652,600)+16,3.4);toast('從坡頂看下去，艾柏河在腳下轉了個大彎。七盞燈的位置，就在河道兩旁。')}
@@ -9243,12 +9244,12 @@ function a2Play(e){const id=e.id,f=e.flags||{},rc=(k,v=1)=>window.RC_AUDIO?.play
  else if(id==='a2WestLit'){rc('lampReply',.9);const h=a2Top(...A2W,2.4);beam(...A2W,h,Math.atan2(A2E[0]-A2W[0],A2E[1]-A2W[1]),1.6);cine(...A2E,a2Top(...A2E,8),2.2);toast('對岸的燈柱亮了一下：博特收到了。現在經水門過河，從東岸回應。')}
  else if(id==='a2EastLit'){rc('lampReply',1);const h=a2Top(...A2E,8.3);beam(...A2E,h,Math.atan2(A2W[0]-A2E[0],A2W[1]-A2E[1]),1.6,A2P.beam);A2P.beam=undefined}
  else if(id==='a2Storm'){window.__wx?.story(true);a2StormOn=true;A2P.hold=3.1;
-  A2P.wait=0;cine(696,654,7.7,4,[698,642,8]);CINE.shot='fall';
+  A2P.wait=0;cine(696,654,6.75,4,[695.5,644.5,14.5]);CINE.shot='fall';
   A2P.cue=()=>{rc('thunder/near',1);a2Pillar('fallen',true);rc('obsBreak',1);toast('暴雨大潮！第七盞燈柱倒向河面——博特被壓在柱下！')}}
  else if(id==='a2PriorityDecided'){
   if(A2P.hold>0){A2P.next=e;return}
-  if(f.a2Priority==='lamp'){cine(696,654,7.7,4.35,[698,642,8]);CINE.shot='raise'}
-  else{A2P.hold=.45;cine(695.1,652.6,2.95,2.9,[698,647.2,5.4]);CINE.shot='rescue'}
+  if(f.a2Priority==='lamp'){cine(696,654,6.75,4.35,[695.5,644.5,14.5]);CINE.shot='raise'}
+  else{A2P.hold=.45;cine(695.1,652.6,2.85,2.9,[698,647.2,6.9]);CINE.shot='rescue'}
   if(f.a2Priority==='lamp'&&A2P.g&&A2P.state==='fallen'){A2P.hold=1.9;a2Pillar('held',true);rc('click/reel',.8)}setTimeout(()=>toast(f.a2Priority==='bort'?'你把博特從柱下拖出來。趕來的漁夫們接手拉住纜繩，燈柱斜卡在岸邊，沒有整根滑進河裡。':'你把纜繩繞上木樁收緊，燈柱停在半空。趕來的漁夫們合力抬起柱身，把博特拖了出來。'),300)}
  else if(id==='a2MarshRise')a2Rise()
  else if(id==='a2MarshDown'){window.__wx?.story(false);a2StormOn=false;toast('沼背獸拖著傷退回河裡了。雨勢開始變小。')}
