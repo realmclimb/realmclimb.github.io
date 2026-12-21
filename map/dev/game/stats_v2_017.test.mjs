@@ -259,6 +259,26 @@ test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防
   assert.ok(i > 0 && j > i && !HTML.slice(i, j).includes('a2BossLoad'), '建好 MOBCB.marsh 後、首領載入前就套表')
 })
 
+test('0.17 正式預設：沒有參數（或只帶 ?stats=v2）不出現「試玩數值」標籤、不換掉存檔、不停用多人', () => {
+  for (const search of ['', '?stats=v2', '?stats=v2&senba=1']) {
+    for (const hostname of ['realmclimb.pages.dev', 'preview.realmclimb.pages.dev', 'localhost']) {
+      const appended = [], store = { getItem: () => null, setItem() {} }
+      const p = {
+        location: { search, hostname, href: 'https://' + hostname + '/' + search },
+        localStorage: store,
+        document: { createElement: () => ({ style: {} }), body: { append: (el) => appended.push(el) } },
+      }
+      assert.equal(startTrial(p), null, hostname + search)
+      assert.equal(appended.length, 0, '不出現試玩標籤：' + hostname + search)
+      assert.equal(p.localStorage, store, '存檔照常寫正式的 localStorage')
+      assert.equal(p.RC_BAL_TRIAL, undefined)
+    }
+  }
+  // index.html：只有 ?bal、?senba=learn 才載入試玩模組；多人只因試玩、mp=0 或自動化瀏覽器停用
+  assert.ok(HTML.includes("trial=tq.has('bal')||tq.get('senba')==='learn'?(await import('./dev/game/balance_trial.mjs')).startTrial(window):null"))
+  assert.ok(HTML.includes("const localOnly=!!trial||accountQuery.get('mp')==='0'||(navigator.webdriver&&!accountQuery.has('mp'))"))
+})
+
 // ---------------------------------------------------------------- 第 9 項
 const gate = HTML.match(/<script id="rcParamGate">([\s\S]*?)<\/script>/)[1]
 const runGate = (host, search) => {
