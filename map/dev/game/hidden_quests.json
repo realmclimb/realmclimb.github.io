@@ -75,7 +75,7 @@
       "quota": 1,
       "rate": 0.05,
       "unlock": { "main": "04" },
-      "reward": { "title": "letter", "titleName": "回信的人", "cosmetic": "mail_bag", "cosmeticName": "褪色郵差包", "stats": "敏捷 +3、耐力 +2、力量 +1", "item": "orb_thousand_cranes", "itemName": "〈千羽迴信〉天賦球" },
+      "reward": { "title": "letter", "titleName": "回信的人", "cosmetic": "mail_bag", "cosmeticName": "褪色郵差包", "stats": "敏捷 +3、耐力 +2、力量 +1", "item": "orb_thousand_cranes", "itemName": "封存的天賦球" },
       "clues": {
         "elaine": ["以前有個人，總在很深的夜裡來寄沒寫字的信。", "他說寫了字的信會寄到活人那裡，空白的才寄得到他要的地方。隔天同一個時候，他又會來看郵筒。", "不過那個格子不是每次都打得開。聽說要多試幾個雨夜。"],
         "letter_box": ["郵筒裡面有兩格。第二格的鎖，從來沒人有鑰匙。"]

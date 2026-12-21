@@ -605,9 +605,11 @@ test('v9：總開關打開 → 別人的限定外觀照伺服器 hidden_cosmetic
   }
 })
 
-test('v6：〈千羽迴信〉天賦球說明照 12-21 製作人決定的數值', () => {
-  assert.equal(ITEMS.orb_thousand_cranes.desc, CRANES_DESC)
-  for (const t of ['12 隻紙鶴環繞 8 秒', '28×（1＋力量或智力較高者×1%）', '爆裂造成 80 傷害', '僵直條上漲 40%', '減傷 20%', '魔力 40', '冷卻 60 秒', '學會〈千羽迴信〉時用掉']) assert.ok(CRANES_DESC.includes(t), t)
+test('0.17.1：背包天賦球保留對應技能但不提前公開名稱或效果', () => {
+  const orb = ITEMS.orb_thousand_cranes
+  assert.equal(orb.desc, CRANES_DESC)
+  assert.equal(orb.teaches, 'thousand_cranes')
+  assert.doesNotMatch(orb.name + orb.desc + orb.glyph, /唯一|千羽|紙鶴|爆裂|隱藏/)
 })
 
 // ---------- 0.17（v7）：訪客完成要綁 Google、沒中的「差一點」、潮燈回光等結果 ----------
