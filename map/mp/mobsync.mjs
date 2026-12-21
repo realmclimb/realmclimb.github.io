@@ -6,18 +6,20 @@ import { createSenbaSync, PEER_TTL } from './senba_sync.mjs'
 // 野獸協定獨立於玩家外觀。舊端不檢查版本，只看 b44，所以連心跳也換欄位。
 // v3 才有野鹿 150～154，避免選到不會傳鹿的舊主控。
 // v4 有 48 隻，不能讓只傳 32 隻的 v3 主控接手。
+// v7 才有岩羊 160～167（12-21 改成野外怪），不能讓不傳岩羊的舊主控接手。
 const HEARTBEAT_TIMEOUT = 3500
-// v6 舊野獸表。v7 新生命上限、千羽收據與逐目標貢獻。
+const MOB_VERSION = 7 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數值（v6）；12-21 加岩羊（v7）：新舊版本的野獸不同，不同版本不共用野獸快照
+// 0.17 新數值（新生命上限、千羽收據與逐目標貢獻）再加 1＝v8；沒有新數值表時維持 v7（world.statsV2 看建立野獸時的實際數值表）
 const round = (x) => Math.round((x || 0) * 100) / 100
 const states = ['roam', 'chase', 'wind', 'strike', 'recover', 'stag', 'dead']
 const valid = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max
 const coord = (v) => Number.isFinite(v) && Math.abs(v) < 2000
-const shared = (m) => m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer'
+const shared = (m) => m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m.sp === 'ibex'
 
 // 組隊共享經驗的距離（公尺）：隊友擊倒野獸時，在這個距離內、自己沒出傷的隊員也分到全額經驗（掉落仍要自己出傷）
 export const SHARE_R = 40
 export function createMobSync(room, world) {
-  const version = world.statsV2 ? 7 : 6
+  const version = world.statsV2 ? MOB_VERSION + 1 : MOB_VERSION
   const fx = createMobView(world)
   const { MOBS, P, CB } = world,
     me = room.peerId
@@ -26,7 +28,7 @@ export function createMobSync(room, world) {
     yielded = [],
     peers = new Map(),
     events = []
-  const senba = version === 7 ? createSenbaSync(me, mobs, world, damage) : null
+  const senba = world.statsV2 ? createSenbaSync(me, mobs, world, damage) : null
   const self = {
     id: me,
     get X() {
@@ -129,7 +131,7 @@ export function createMobSync(room, world) {
       const m = MOBS[size]
       if (!shared(m) || !m.cb) continue
       // 物種內出生順序固定，載入其他物種失敗也不會錯位。
-      let id = m.extraId ?? (m.sp === 'wolf' ? 100 : m.sp === 'deer' ? 150 : 0)
+      let id = m.extraId ?? (m.sp === 'wolf' ? 100 : m.sp === 'deer' ? 150 : m.sp === 'ibex' ? 160 : 0)
       while (mobs[id]) id++
       mobs[id] = m
       lastFrame = null
@@ -233,7 +235,8 @@ export function createMobSync(room, world) {
       dist = Infinity
     for (let i = 0; i < players.length; i++) {
       const a = players[i]
-      if (a.safe || (c.st === 'roam' && !c.agg && !c.hostile && !c.timid && !a.mode)) continue
+      // 岩羊群受驚（startled）的那一格也要有目標，才會逃開
+      if (a.safe || (c.st === 'roam' && !c.agg && !c.hostile && !c.timid && !c.startled && !a.mode)) continue
       const d = Math.hypot(m.X - a.X, m.Y - a.Y)
       if (a === this.focus && (c.st === 'wind' || c.st === 'strike') && d < 45) return a
       if (d < dist) {
@@ -356,8 +359,8 @@ export function createMobSync(room, world) {
       round(c.rec),
       round(c.stagD),
       round(c.immune),
-      // 原本的仇恨旗標高位只給鹿用，主控換手也不能重複角頂。
-      +!!c.agg | (c.timid && c.rammed ? 2 : 0),
+      // 原本的仇恨旗標高位只給鹿用，主控換手也不能重複角頂。4＝受驚逃開的岩羊（換主控後照樣逃，不會變成反擊）
+      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0),
       // 死亡後不再使用衝刺起點，兩欄改放掉落基準點。
       n.deathX ?? round(c.sx),
       n.deathY ?? round(c.sy),
@@ -454,6 +457,10 @@ export function createMobSync(room, world) {
     c.immune = r[17]
     c.agg = !!(r[18] & 1)
     if (c.timid) c.rammed = !!(r[18] & 2)
+    if (c.herd) {
+      c.flee = !!(r[18] & 4)
+      c.hpSeen = r[5]
+    }
     if (st === 'dead') {
       n.deathX = r[19]
       n.deathY = r[20]

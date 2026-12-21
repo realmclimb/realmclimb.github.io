@@ -14,9 +14,10 @@ assets={p.relative_to(MAP).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()
 # 首屏共用的角色、動作和地表也依內容失效，避免只因 HTTP 快取被遠景擠掉就整批重抓。
 for asset in ('cc/base_m.json','cc/base_f.json','cc/face.json','c/hero.json','c/hero_swim.json','c/hero_combat.json','c/hero_meshy.json'):
     assets[asset]=hashlib.sha256((MAP/asset).read_bytes()).hexdigest()[:16]
-# 進場會讀到的五種野獸與 NPC 動作。開發模式專用片段不列入。
+# 進場會讀到的六種野獸與 NPC 動作。開發模式專用片段不列入。
 for name in ('npc_all','wolf','boar','lynx','deer','croc','boar_combat','wolf_combat','deer_combat',
-             'deer_meshy','wolf_meshy','wolf_support','boar_meshy','boar_support','lynx_meshy','lynx_support'):
+             'deer_meshy','wolf_meshy','wolf_support','boar_meshy','boar_support','lynx_meshy','lynx_support',
+             'ibex','ibex_combat'):   # 12-21 岩羊改成正常載入
     asset='c/'+name+'.json'
     assets[asset]=hashlib.sha256((MAP/asset).read_bytes()).hexdigest()[:16]
 for p in sorted((MAP/'tex').iterdir()):

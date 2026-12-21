@@ -10,7 +10,9 @@
 import { MON, ITEMS } from '../../../js/core.js'
 
 // 地圖物種 → 本體 MON 種類（同 combat.js 的 GMON）
-export const SPECIES = { deer: 'deer', wolf: 'wolf', boar: 'boar', lynx: 'tiger' }
+export const SPECIES = { deer: 'deer', wolf: 'wolf', boar: 'boar', lynx: 'tiger', ibex: 'ibex' }
+// 12-21 岩羊：本體 MON.ibex 是北境 Lv16 的金幣與掉落，試玩版另用這張（數值分支 claude-stats-req monster_table.md 建議值；岩羊角照 data08.js DROPS08.ibex）
+export const LOOT = { ibex: { gold: [2, 4], drops: [['meat', 0.7], ['horn_ibex', 0.3]] } }
 const ELITE = { lynx: true } // 夜鉤猞一定是菁英（combat.js GMON）
 export const PICK_R = 1.8
 export const LIFE = 15 * 60000
@@ -20,7 +22,7 @@ export const GOLD_K = 1.5
 
 export function rollKill(sp, lv, elite, luck = 1, rand = Math.random) {
   const t = SPECIES[sp],
-    Dm = t && MON[t]
+    Dm = LOOT[sp] || (t && MON[t])
   if (!Dm) return null
   lv = Math.max(1, lv | 0)
   elite = !!elite || !!ELITE[sp]

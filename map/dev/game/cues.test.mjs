@@ -677,7 +677,9 @@ test('揮空、受驚的鹿和回巢都不觸發配樂，追擊與命中會觸�
   const CB = { engagedT: 6, fightT: 0, blade: { p: 0, dir: 0 } }
   const cb = { hp: 100, st: 'chase', agg: false }
   const m = { X: 10, Y: 0, cb, g: { visible: true } }
-  const [fight, calm] = runInNewContext(src.slice(src.indexOf('function fightNow()'), src.indexOf('function eliteFight()')) +
+  // 12-21 岩羊：shy（這一刻在逃：野鹿或受驚的岩羊）定義在 combat.js 的 gait3 那一行，原文一起抽出來
+  const shyLine = src.slice(src.indexOf('const gait3='), src.indexOf('\n', src.indexOf('const gait3=')))
+  const [fight, calm] = runInNewContext(shyLine + '\n' + src.slice(src.indexOf('function fightNow()'), src.indexOf('function eliteFight()')) +
     '\n;[fightNow,fightCalm]', { CB, MOBS: [m], P: { X: 0, Y: 0 } })
   assert.equal(fight(), false)
   cb.agg = true

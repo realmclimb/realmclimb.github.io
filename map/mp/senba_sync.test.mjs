@@ -303,7 +303,7 @@ for (const versions of [
     const { a, b, tick, hp } = pair(t, [[192]], versions)
     for (const p of [a, b]) {
       assert.equal(p.sync.host, p.id)
-      assert.equal(p.presence.mv, p.sync.crane ? 7 : 6)
+      assert.equal(p.presence.mv, p.sync.crane ? 8 : 7) // 0.17：岩羊 v7，新數值再 +1
       p.MOBS[0].cb.hp -= 11
       p.MOBS[0].net.hit(11, 1, 0, 0, 0, 0, true)
       p.sync.crane && p.shoot(0)

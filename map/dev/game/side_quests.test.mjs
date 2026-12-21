@@ -134,7 +134,7 @@ test('支線：每一步重整都保留進度；停在抉擇時重整會直接�
   assert.equal(make().quest('s01').step, 5)
 })
 
-test('支線 02：受傷版開場、看到鹿群的轉折對話必須看完、兩條支線同時進行互不干擾', () => {
+test('支線 02：受傷版開場、看到羊群的轉折對話必須看完、兩條支線同時進行互不干擾', () => {
   const { q, world, ev } = setup()
   world.main.add('04')
   assert.ok(q.talk('gavin'))

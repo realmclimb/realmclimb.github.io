@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-Hant"><head><meta charset="utf-8"><title>岩羊動作接觸表</title>
+<!-- 12-21 岩羊動作接觸表（給 Astra 細修動作用）：每段片段等距取 n 格，從側面看蹄子和地面（紅線＝地面）。
+     用法（從 map/ 的上一層開本機伺服器）：map/dev/lab/ibex_sheet.html?clips=I_fawn_idle,I_fawn_walk02&n=6
+       src＝片段檔（預設 c/ibex.json＋c/ibex_combat.json，可給別的檔，例如烤製前的原始片段）；
+       zoom＝1 只看腳（放大下半身）。格子下方的數字是 dev/animation/ibex_ground.json 量到的最低點離地（毫米）。 -->
+<style>
+body{margin:0;background:#1b1d22;color:#e8e2d0;font:15px "Noto Sans TC",sans-serif}
+#t{padding:8px 12px;font-size:19px;font-weight:700}
+#w{position:relative}
+.lb{position:absolute;font-size:13px;line-height:1.25;color:#e8e2d0;text-shadow:0 1px 2px #000;pointer-events:none}
+.nm{font-weight:700;color:#ffd987;font-size:15px}
+.bad{color:#ff8f7a}
+</style></head><body>
+<div id="t"></div><div id="w"></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="../../cc/meshopt_decoder.js"></script>
+<script>
+const Q = new URLSearchParams(location.search)
+const zoom = Q.get('zoom') === '1'
+// 放大蹄子時格子要夠寬，四隻蹄都要在畫面裡（著地的那隻常在最前或最後）
+const N = +Q.get('n') || 6, CW = +Q.get('cw') || (zoom ? 470 : 190), CH = +Q.get('ch') || 150, LW = 170
+const srcs = (Q.get('src') || '../../c/ibex.json,../../c/ibex_combat.json').split(',')
+document.getElementById('t').textContent = Q.get('title') || '岩羊動作接觸表（側面，紅線＝地面）'
+async function main() {
+  const loader = new THREE.GLTFLoader()
+  loader.setMeshoptDecoder(MeshoptDecoder)
+  const [gl, ground, ...files] = await Promise.all([
+    new Promise((ok, no) => loader.load('../../g/ibex.json', ok, undefined, no)),
+    fetch('../animation/ibex_ground.json').then((r) => r.json()).catch(() => null),
+    ...srcs.map((s) => fetch(s).then((r) => r.json())),
+  ])
+  const all = Object.assign({}, ...files)
+  const names = (Q.get('clips') || Object.keys(all).join(',')).split(',').filter((n) => all[n])
+  const W = LW + N * CW, H = names.length * CH
+  const r = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+  r.setPixelRatio(1)
+  r.setSize(W, H)
+  r.setScissorTest(true)
+  r.outputEncoding = THREE.sRGBEncoding
+  document.getElementById('w').appendChild(r.domElement)
+  const scene = new THREE.Scene()
+  scene.add(new THREE.HemisphereLight(0xfff4e0, 0x5a5040, 1.0))
+  const sun = new THREE.DirectionalLight(0xffffff, 1.1)
+  sun.position.set(3, 6, 4)
+  scene.add(sun)
+  const root = gl.scene
+  const bb = new THREE.Box3().setFromObject(root), sz = bb.getSize(new THREE.Vector3())
+  const k = 1.5 / Math.max(sz.x, sz.z)
+  const g = new THREE.Group()
+  root.position.y = -bb.min.y
+  g.add(root)
+  g.scale.setScalar(k)
+  root.traverse((o) => { if (o.isMesh) o.frustumCulled = false })
+  scene.add(g)
+  // 地面：淺色平面＋紅線
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshLambertMaterial({ color: 0xcfd6b0 }))
+  floor.rotation.x = -Math.PI / 2
+  floor.position.y = -0.002
+  scene.add(floor)
+  // 紅線橫在模型前面（鏡頭從 +X 看，線沿 Z 方向）
+  const line = new THREE.Mesh(new THREE.BoxGeometry(0.004, zoom ? 0.004 : 0.008, 6), new THREE.MeshBasicMaterial({ color: 0xff2a2a }))
+  line.position.set(0.9, 0, 0)
+  scene.add(line)
+  // 側面正交鏡頭（模型面向 +Z，從 +X 看過去）
+  const half = zoom ? 0.32 : 0.85
+  const cam = new THREE.OrthographicCamera(-half * CW / CH, half * CW / CH, half * 2 - (zoom ? 0.08 : 0.18), -(zoom ? 0.08 : 0.18), 0.1, 20)
+  cam.position.set(4, 0, 0.05)
+  cam.lookAt(0, 0, 0.05)
+  const mixer = new THREE.AnimationMixer(root)
+  const wrap = document.getElementById('w')
+  const label = (x, y, html) => {
+    const d = document.createElement('div')
+    d.className = 'lb'
+    d.style.left = x + 'px'
+    d.style.top = y + 'px'
+    d.innerHTML = html
+    wrap.appendChild(d)
+  }
+  names.forEach((name, row) => {
+    const clip = THREE.AnimationClip.parse(all[name]), act = mixer.clipAction(clip)
+    act.play()
+    const rep = ground && (ground.clips[name] || ground.survey[name])
+    label(8, row * CH + 10, '<span class="nm">' + name + '</span><br>' + clip.duration.toFixed(2) + ' 秒' + (rep && rep.before ? '<br>校正前離地 ' + rep.before.min + '～' + rep.before.max + ' mm' : rep && rep.low ? '<br>原始離地 ' + rep.low.min + '～' + rep.low.max + ' mm' : ''))
+    for (let i = 0; i < N; i++) {
+      const t = (clip.duration * i) / N
+      mixer.setTime(t)
+      g.updateMatrixWorld(true)
+      const x = LW + i * CW, y = H - (row + 1) * CH
+      r.setViewport(x, y, CW, CH)
+      r.setScissor(x, y, CW, CH)
+      r.setClearColor(row % 2 ? 0xb9c6d3 : 0xc4cfd9)
+      r.clear()
+      r.render(scene, cam)
+      // 該格最接近的量測值
+      const arr = rep && (rep.lowAfter && !Q.get('raw') ? rep.lowAfter : rep.lowRaw || rep.lowBefore)
+      if (arr) {
+        const j = Math.min(arr.length - 1, Math.round((t / clip.duration) * (arr.length - 1)))
+        const v = arr[j]
+        label(x + 6, row * CH + 4, (t.toFixed(2) + 's　') + '<span class="' + (Math.abs(v) > 15 ? 'bad' : '') + '">' + (v > 0 ? '+' : '') + v + ' mm</span>')
+      } else label(x + 6, row * CH + 4, t.toFixed(2) + 's')
+    }
+    act.stop()
+    mixer.uncacheClip(clip)
+  })
+  window.__sheetDone = true
+}
+main().catch((e) => { document.getElementById('t').textContent = '失敗：' + e.message; window.__sheetDone = true })
+</script></body></html>

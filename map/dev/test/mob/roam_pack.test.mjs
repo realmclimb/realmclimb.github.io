@@ -58,7 +58,8 @@ test('輪攻只排能出招的本機追兵，差 1.5 秒才有優先權，受阻
   follower.net = { follow: true }
   cool.cb.mcd.bite = 2
   wall.wall = true
-  const api = runInNewContext(part('let PACK=', 'function mobInit(') +
+  // 12-21：shy／gait3（野鹿、受驚岩羊的共用判斷）定義在這兩段外面
+  const api = runInNewContext(part('const gait3=', '\n') + part('let PACK=', 'function mobInit(') +
     part('const moveOptions=', 'function placeTel(') + part('function takePack(', 'function alertDeer(') +
     ';({pick:()=>{packPick();return PACK_NEXT},packReady,takePack,freePack})', {
     motion: null, // 此案例只驗證 anim=v1 的輪攻
@@ -90,7 +91,7 @@ test('收劍時仍有追兵就續播，最後一隻倒下當格清計時，遠�
   elite.cb.introT = 1
   const CB = { fightT: 2.5, blade: { p: 0, dir: 0 } }
   const noop = () => {}
-  const [die, calm, boss] = runInNewContext(part('function fightNow()', 'let laiteIn=') +
+  const [die, calm, boss] = runInNewContext(part('const gait3=', '\n') + part('function fightNow()', 'let laiteIn=') +
     part('function lastFoe(', 'const FTONE=') + ';[mobDie,fightCalm,eliteFight]', {
     MOBS: [a, b, elite], P: { X: 0, Y: 0 }, CB, growKill: noop, mobVoice: noop, hideTel: noop,
     freePack: noop, mobAnim: noop, rca: () => true,
