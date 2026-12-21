@@ -1,3 +1,4 @@
+import { stride } from './stride.mjs'
 import { brace } from './brace.mjs'
 import { harness } from './harness.mjs'
 import { createGripRig, smooth as S } from './rig.mjs'
@@ -135,6 +136,8 @@ export function createPlayer(T, model) {
       } else sample(clip, p.phase)
     } else melee.body(p)
   }
+  const legs = stride(T, model, curve, S, settle)
+  let planted = false
   const braceFeet = brace(T, model, S)
   const state = {}
   function pose(row, t, dt) {
@@ -161,6 +164,16 @@ export function createPlayer(T, model) {
     root.position.setScalar(0)
     hero.rotation.y = 0
     hero.position.setScalar(0)
+    const plant = id === 'tw-chain'
+    if (plant && !planted) {
+      sample('IDLE0', 0)
+      mix.update(0)
+      const soles = [Infinity, Infinity]
+      settle(0, soles)
+      legs.lock(soles)
+      planted = true
+      actions.IDLE0.setEffectiveWeight(0)
+    }
     body(p)
     mix.update(0)
     for (const [bone, , sampled] of bind) sampled.copy(bone.quaternion)
@@ -169,6 +182,7 @@ export function createPlayer(T, model) {
     if (isBow) bow.post(p)
     model.X.tick(dt)
     if (clip === 'WALK' || clip === 'RUN') foot.update(dt, 'MH_' + clip, true, false)
+    if (plant) legs.apply(u)
     settle(1)
     if (id === 'st-wave') braceFeet(u)
     if (key === 'roll') root.position.y += 0.006
@@ -228,9 +242,10 @@ function groundSupport(T, { hero, root }) {
     const bone = bones[skinIndex.array[start]]
     if (!/Head|Leg|Foot|Toe|Spine|Hips/.test(bone.name)) continue
     const p = new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(mesh.bindMatrix)
-    points.push({ p, start })
+    const sole = /Foot|Toe/.test(bone.name) ? (bone.name.includes('Left') ? 0 : 1) : -1
+    points.push({ p, start, sole })
   }
-  return (fall) => {
+  return (fall, soles) => {
     hero.updateMatrixWorld(true)
     world.multiplyMatrices(mesh.matrixWorld, mesh.bindMatrixInverse)
     for (let i = 0; i < bones.length; i++)
@@ -246,8 +261,11 @@ function groundSupport(T, { hero, root }) {
         y += w * (e[1] * p.x + e[5] * p.y + e[9] * p.z + e[13])
       }
       low = Math.min(y, low)
+      const sole = points[i].sole
+      if (soles && sole >= 0) soles[sole] = Math.min(soles[sole], y)
     }
     // 倒下時留出肩頭和前臂蒙皮的厚度。
+    if (soles) return
     const clearance = 0.002 + fall * 0.0015
     root.position.y += (clearance - low) * (low < clearance ? 1 : fall)
   }

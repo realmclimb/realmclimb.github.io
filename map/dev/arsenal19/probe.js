@@ -67,6 +67,24 @@
     const bo = id.startsWith('bo-'),
       S = (report[id] = {})
     let minBody, frame
+    const support = id === 'tw-chain'
+    const ankles = ['Left', 'Right'].map((side) => ({
+      foot: model.bones[side + 'Foot'],
+      axis: new V(),
+      start: new V(),
+      planted: false,
+      steps:
+        side === 'Left'
+          ? [
+              [0.031, 0.155],
+              [0.66, 0.795],
+            ]
+          : [
+              [0.307, 0.438],
+              [0.86, 0.973],
+            ],
+    }))
+    const soles = [Infinity, Infinity]
     const hit = (k, x, tag = '') => {
       if (!isFinite(x)) throw Error(id + k)
       if (!S[k] || S[k][0] < x) S[k] = [x, +frame.toFixed(4), tag]
@@ -162,6 +180,7 @@
         )
           hit('carry', segment(hand, arrow.position, tip))
       }
+      soles.fill(Infinity)
       minBody = 99
       for (const { o, sk, mats, vs } of sections) {
         rel.multiplyMatrices(o.matrixWorld, o.bindMatrixInverse)
@@ -172,6 +191,10 @@
           v.setScalar(0)
           for (let l = 0; l < skin.length; l++)
             v.addScaledVector(a.copy(pos).applyMatrix4(skin[l].m), skin[l].a)
+          if (support && o === b && /Foot|Toe/.test(tag)) {
+            const ix = tag.includes('Left') ? 0 : 1
+            soles[ix] = Math.min(soles[ix], v.y)
+          }
           if (o === b) minBody = Math.min(minBody, v.y)
           if (bo) {
             if (tag === 'Head') {
@@ -231,6 +254,19 @@
             }
             if (depth > 0) hit(name, depth, tag + ' ' + [x, y, z].map((x) => Math.round(x * 1000)).join(','))
           }
+        }
+      }
+      if (support) {
+        for (let i = 0; i < 2; i++) {
+          const { foot, axis, start, steps } = ankles[i]
+          const fixed = !steps.some(([a, b]) => t / duration > a && t / duration < b)
+          if (fixed) {
+            axis.setFromMatrixPosition(foot.matrixWorld)
+            if (!ankles[i].planted) start.copy(axis)
+            hit('drift', Math.hypot(axis.x - start.x, axis.z - start.z), foot.name)
+            hit('air', soles[i] - 0.008, foot.name)
+          }
+          ankles[i].planted = fixed
         }
       }
       hit('body', -minBody)

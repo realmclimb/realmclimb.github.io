@@ -205,10 +205,10 @@ export function fighter({ T, model, rig, focus, curve, S, sample }) {
       }
       d.normalize()
       m.position.copy(C).add(v)
-      basis(q, d, a.set(0, -1, 0.57), side * runningAngle(key, u))
+      basis(q, d, a.set(0, -1, 0.57), side * (runningAngle(key, u) + (key === 'chain' ? 0.065 : 0)))
       place(arm, m.position, q, 1, 0.196)
     }
-    basis(m.quaternion, d, a.set(0, -1, 0.15), side * 0.18)
+    basis(m.quaternion, d, a.set(0, -1, 0.15), side * (key === 'chain' ? 1.04 : 0.18))
     if (right) focus.copy(m.position)
   }
   function pose(p) {
