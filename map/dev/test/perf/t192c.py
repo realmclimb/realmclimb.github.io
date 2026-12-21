@@ -35,9 +35,9 @@ def capture(browser, port):
       d.cam.yaw=d.P.head=0
       d.cam.pitch=.14
       d.cam.dist=6
-      d.CB.target=m
+      d.CB.lock=d.CB.target=m
       advance(8)
-      d.CB.target=m
+      d.CB.lock=d.CB.target=m
     }""")
     p.wait_for_function(READY,timeout=240000,polling=220)
     print('雙向切換',p.evaluate("""async()=>{
