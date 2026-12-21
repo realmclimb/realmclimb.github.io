@@ -19,13 +19,15 @@ export function selection(location) {
   const id = a === b ? null : a ? 'lynxA' : 'lynxB'
   const lynx = variants[id]
   const labels = []
-  if (statsV2) labels.push('新數值系統 v2')
+  if (statsV2) labels.push('新數值系統 v2' + (q.get('senba') === 'learn' ? '・千羽迴信直接學會' : ''))
   if (lynx) labels.push('夜鉤猞 ' + id.slice(-1) + ' ' + lynx.hp + ' 血／' + lynx.dmg + ' 攻')
   if (a && b) labels.push('A、B 衝突，維持原值')
   if (pot2) labels.push('補藥×2')
   return {
     pot2,
     statsV2,
+    // 〈千羽迴信〉測試開關：?stats=v2&senba=learn 在這次試玩直接學會（隔離副本，不影響正式存檔）
+    senbaLearn: statsV2 && q.get('senba') === 'learn',
     label: labels.join('・'),
     apply(mobs) {
       if (statsV2) applyMobs(mobs)
@@ -70,5 +72,6 @@ export function startTrial(page) {
   Object.defineProperty(page, 'localStorage', { value: snapshot(page), configurable: true })
   Object.defineProperty(page, 'RC_BAL_TRIAL', { value: true })
   if (plan.statsV2) Object.defineProperty(page, 'RC_STATS_V2', { value: true })
+  if (plan.senbaLearn) Object.defineProperty(page, 'RC_SENBA_LEARN', { value: true })
   return plan
 }

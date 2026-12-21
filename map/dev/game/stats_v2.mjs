@@ -5,6 +5,7 @@ import { derive as derive0, STATS as STATS0, skillPower } from './act_stats.mjs'
 import { V2 } from './stats_v2_table.mjs'
 export * from './act_stats.mjs'
 export { V2, applyMobs } from './stats_v2_table.mjs'
+export * from './senba.mjs' // 〈千羽迴信〉（senba.mjs 也從這裡拿 remain，循環引用只在函式裡用到，載入順序無關）
 
 // combat.js 用這個判斷是否接上新數值的掛鉤
 export const V2_ON = true
