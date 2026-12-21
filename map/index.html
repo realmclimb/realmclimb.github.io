@@ -1085,14 +1085,17 @@ void main(){
  col+=hl*(.08+.85*s)*vec3(1.,.97,.9)*(1.-.85*uWc);
  // 太陽倒影的銳利亮點與碎光
  float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?(uQ>2.5?smoothstep(.64,.86,l1*.62+l2*.38)*(1.-smoothstep(11.,31.,cd)):step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453)))*pow(sd,24.)*1.2:0.));
- float fm=texture2D(tF,p*.11+fd*uT*sp*.22).r, fm2=texture2D(tF,p*.071-fd*uT*sp*.13+vec2(.5,.3)).r;
- float edge=1.-smoothstep(.15,1.6,dist);
- float foam=smoothstep(.45,.75,max(fm,fm2*.92))*edge; foam=max(foam,(1.-smoothstep(0.,.35,dist))*.8*smoothstep(.2,.6,fm2+.25));
- col=mix(col,vec3(.96,.98,1.),foam);
+ float fm=texture2D(tF,p*.51+fd*uT*sp*.18).r, fm2=texture2D(tF,p*.23-fd*uT*sp*.10+vec2(.5,.3)).r;
+ // look 與 surfaces 會在混色前疊加浪峰。所有畫質共用最後一道水側遮罩，浪峰也不能越界。
+ float edge=1.-smoothstep(.17,.4,dist);
+ float lace=smoothstep(.16,.55,max(fm,fm2*.75)+(l1-l2)*.18);
+ float shoreMask=edge*lace;
+ float foam=.65+.35*fm;
+ col=mix(col,vec3(.96,.98,1.),foam*shoreMask*.62);
  // 漲潮、匯流或低窪處可能先到網格邊緣才到地面。兩側、端點連同倒影與泡沫一起收淡。
  float rim=min(vBank.x,min(vBank.y,vBank.z));
  // 水色和倒影一起淡出。單獨保留淺水色會讓遠處的斜岸出現青色亮線。
- float a=min(.97,max(max(F*1.1,foam*.95),mix(.3,.92,smoothstep(0.,1.8,dep))));
+ float a=min(.97,max(max(F*1.1,foam*shoreMask*.76),mix(.3,.92,smoothstep(0.,1.8,dep))));
  a*=smoothstep(0.,.18,dep)*smoothstep(.15,1.85,rim);
  gl_FragColor=vec4(col,a);
 #include <fog_fragment>

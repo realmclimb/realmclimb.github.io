@@ -109,3 +109,23 @@ test('潮位柱旁的斜坡在原河帶外，高潮時水面水平伸進乾岸',
   }
   assert.ok(count>=2)
 })
+
+test('各畫質疊完浪峰後仍受同一道斷續岸線限制，淺水的深度淡出保留', () => {
+  const shader = section('float fm=texture2D(tF', 'gl_FragColor=vec4(col,a);')
+  // look / surfaces 會在最後混色之前提高 foam，按浪峰已達 1 的最壞情況驗收。
+  const mask = section('float edge=1.-smoothstep(', 'float foam=')
+  const smoothstep = (lo,hi,x) => {
+    const t=T.MathUtils.clamp((x-lo)/(hi-lo),0,1)
+    return t*t*(3-2*t)
+  }
+  const sample = new Function('smoothstep','max','dist','fm','fm2','l1','l2',
+    mask.replaceAll('float ','const ')+'return shoreMask')
+  const strength=(d,f)=>sample(smoothstep,Math.max,d,f,f,.5,.5)
+  assert.equal(strength(.4,1),0)
+  assert.equal(strength(.1,0),0)
+  assert.ok(strength(.1,1)>.9)
+  const color = shader.match(/col=mix\(col,vec3\(.+?\),foam\*shoreMask\*([\d.]+)\)/)
+  const alpha = shader.match(/F\*1\.1,foam\*shoreMask\*([\d.]+)/)
+  assert.ok(color && alpha && Math.abs(Number(color[1])*Number(alpha[1])/.95-.5)<.02)
+  assert.ok(shader.includes('a*=smoothstep(0.,.18,dep)*smoothstep(.15,1.85,rim)'))
+})
