@@ -141,9 +141,11 @@ select{width:100%}
 #load .shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 60% 70% at 18% 30%,rgba(40,18,52,.5),rgba(40,18,52,.22) 55%,transparent 80%);transition:opacity .4s}
 #load.ing .shade{opacity:0}
 #ttl{position:absolute;left:clamp(20px,7vw,110px);top:clamp(24px,12vh,140px);max-width:min(560px,86vw);text-shadow:0 2px 14px rgba(60,30,70,.55),0 1px 2px rgba(40,20,40,.5);transition:opacity .4s}
-#ttl .en{font-size:clamp(12px,1.4vw,15px);letter-spacing:.55em;color:#fff3df}
-#ttl h2{margin:2px 0 4px;font:900 clamp(56px,9vw,112px)/1.05 "Noto Serif TC","Songti TC","PMingLiU",serif;letter-spacing:.14em;color:#fffaf0}
-#ttl .sub{font-size:clamp(14px,1.7vw,18px);font-weight:700;letter-spacing:.2em;color:#fff}
+@font-face{font-family:"RC Map Hand";src:url("fonts/rc_maphand.woff2?v=3ef1df6ce6") format("woff2");font-display:swap}
+/* 12-21 製作人：標題 Logo 改用遊戲內地圖的手寫字（中文辰宇落雁體子集 RC Map Hand、英文 Macondo） */
+#ttl .en{font:clamp(15px,1.8vw,20px) "Macondo","Cinzel",serif;letter-spacing:.42em;color:#fff3df}
+#ttl h2{margin:2px 0 4px;font:400 clamp(64px,10.5vw,128px)/1.05 "RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif;letter-spacing:.1em;color:#fffaf0;-webkit-text-stroke:clamp(1.5px,.25vw,3px) #fffaf0;paint-order:stroke fill}
+#ttl .sub{font:400 clamp(17px,2vw,22px) "RC Map Hand","LXGW WenKai TC",serif;letter-spacing:.24em;color:#fff;-webkit-text-stroke:.6px #fff}
 #ttl button{margin-top:clamp(18px,4vh,34px);font-size:17px;font-weight:700;letter-spacing:.12em;padding:12px 30px;min-height:48px;border-radius:999px;background:var(--amb);border:0;color:#2a1a08;box-shadow:0 6px 20px rgba(60,30,10,.35);text-shadow:none}
 #ttl button:hover{background:#ffc75a}
 #ttl button:focus-visible{outline:3px solid #fff;outline-offset:3px}
@@ -343,7 +345,7 @@ addEventListener('pointerdown',unlockTitle,true);addEventListener('keydown',unlo
  <img class="bg" id="lbgL" alt="">
  <div class="shade"></div>
  <div id="ttl"><div class="en">REALMCLIMB</div><h2>登界</h2><div class="sub">第一層　艾柏原野</div>
-  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS">第一幕〈信落艾柏〉試玩版</small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.16.1</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
+  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS"></small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.16.1</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
  <div id="rcNotes" role="dialog" aria-modal="true" aria-labelledby="rcNotesH" hidden><div class="box"><header><h3 id="rcNotesH">更新資訊</h3><button id="rcNotesX" type="button" aria-label="關閉">✕</button></header><div id="rcNotesBody" tabindex="0">讀取中…</div></div></div>
  <div id="credit">標題音樂：登界主題曲（Suno）</div>
  <div id="lbar"><div class="nm">艾柏原野</div><div id="lstats"></div><button id="lskip" hidden type="button">先進遊戲，其餘背景補完</button><div class="tr"><i id="lprog"></i></div>
@@ -7515,7 +7517,7 @@ const MAPF='"Macondo","RC Map Hand","LXGW WenKai TC",serif';
 // 外部字型 CSS 不擋登入。若晚於本機字型才抵達，等 Macondo 可用再補畫已開過的大地圖。
 function refreshMapFont(){BEASTL=null;if(mmBig2)try{buildBigMap()}catch(e){}}
 try{
- const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=59f7478c80')})`);
+ const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=3ef1df6ce6')})`);
  document.fonts.add(ff);
  Promise.allSettled([ff.load(),document.fonts.load('20px Macondo')]).then(refreshMapFont);
  window.addEventListener('rc:fonts',()=>document.fonts.load('20px Macondo').then(refreshMapFont,()=>{}),{once:true})
