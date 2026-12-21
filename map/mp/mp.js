@@ -647,12 +647,12 @@ function onPeers(list) {
 function addRemote(peer) {
   const THREE = H.THREE;
   const r = { peer, name: '', look: null, lastS: null, seenAt: 0, g: new THREE.Group(), cc: null, root: null, mix: null, acts: null, cur: null, grip: null, sword: null, building: false, gen: 0,
-    tx: new Float64Array(NS), ty: new Float64Array(NS), th: new Float64Array(NS), tf: new Float64Array(NS), tt: new Float64Array(NS), ns: 0, hd: 0,
+    tx: new Float64Array(NS), ty: new Float64Array(NS), th: new Float64Array(NS), tf: new Float64Array(NS), tm: new Float64Array(NS), ns: 0, hd: 0,
     x: 0, y: 0, h: 0, f: 0, anim: { blade: 1000, n: 'Idle', t: 0, ts: 1, once: 0, rs: -1 },
     aq: { blade: new Int16Array(AQ), n: new Array(AQ).fill(''), t: new Float64Array(AQ), ts: new Float64Array(AQ), once: new Uint8Array(AQ), rs: new Int32Array(AQ), at: new Float64Array(AQ), h: 0, cnt: 0, ln: '', lrs: -1, lts: 1, lt: 0 }, skip: 0, acc: 0, size: 0, retry: 0, hiddenAt: 0, lab: null, vis: true };
   H.scene.add(r.g);
   H.addLabel(0, 0, '旅人', 'pl', '#7fd4ff', 80, { abs: 0 }); r.lab = H.LB[H.LB.length - 1]; r.lab.d.classList.add('mpName');
-  r.nameText = document.createTextNode('旅人'); r.lab.d.replaceChildren(r.nameText); r.tt = null;
+  r.nameText = document.createTextNode('旅人'); r.lab.d.replaceChildren(r.nameText); r.tt = null;   /* r.tt：頭上的稱號 id；位置時間環改名 r.tm（12-21：兩者同名，稱號會把時間環蓋成 null，收到位置就報錯） */
   return r;
 }
 function removeRemote(r) {
@@ -667,7 +667,7 @@ function ingest(r, s) {
   else {
     const li = (r.hd + NS - 1) % NS;
     /* 停了一陣子又開始動：補一筆「剛剛還在原地」，才不會從很久以前的位置滑過來 */
-    if (now - r.tt[li] > 250) push(r, r.tx[li], r.ty[li], r.th[li], r.tf[li], now - SEND_MS);
+    if (now - r.tm[li] > 250) push(r, r.tx[li], r.ty[li], r.th[li], r.tf[li], now - SEND_MS);
     /* 跳太遠（傳送、重生）：直接到位 */
     if (Math.abs(X - r.tx[li]) + Math.abs(Y - r.ty[li]) > 15) { r.ns = 0; r.x = X; r.y = Y; r.h = h; r.f = f; }
   }
@@ -746,7 +746,7 @@ function scrub(r, rt) {
   a.drawAt = rt;
   a.shown = act.time = Math.max(0, Math.min(t, dur - 1e-3));
 }
-function push(r, X, Y, h, f, t) { const i = r.hd; r.tx[i] = X; r.ty[i] = Y; r.th[i] = h; r.tf[i] = f; r.tt[i] = t; r.hd = (i + 1) % NS; if (r.ns < NS) r.ns++; }
+function push(r, X, Y, h, f, t) { const i = r.hd; r.tx[i] = X; r.ty[i] = Y; r.th[i] = h; r.tf[i] = f; r.tm[i] = t; r.hd = (i + 1) % NS; if (r.ns < NS) r.ns++; }
 const angLerp = (a, b, k) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 /* 內插：找出畫面時間（現在 −0.15 秒）前後兩筆 */
 function interp(r, now) {
@@ -754,9 +754,9 @@ function interp(r, now) {
   const rt = now - INTERP_MS; let newer = -1;
   for (let k = 1; k <= r.ns; k++) {
     const i = (r.hd - k + NS) % NS;
-    if (r.tt[i] <= rt) {
+    if (r.tm[i] <= rt) {
       if (newer < 0) { r.x = r.tx[i]; r.y = r.ty[i]; r.h = r.th[i]; r.f = r.tf[i]; return; }   /* 最新一筆也比畫面時間舊：停在最新位置 */
-      const u = (rt - r.tt[i]) / Math.max(1, r.tt[newer] - r.tt[i]);
+      const u = (rt - r.tm[i]) / Math.max(1, r.tm[newer] - r.tm[i]);
       r.x = r.tx[i] + (r.tx[newer] - r.tx[i]) * u; r.y = r.ty[i] + (r.ty[newer] - r.ty[i]) * u; r.h = r.th[i] + (r.th[newer] - r.th[i]) * u; r.f = angLerp(r.tf[i], r.tf[newer], u); return;
     }
     newer = i;
