@@ -2,6 +2,9 @@
 
 網頁版 MMORPG 試玩版。主要開發者是 Claude；你（Codex）負責**審查**，以及完成**明確指派給你的修改工作**。
 
+## 開工前先讀（12-21 製作人同意）
+- 每次開工前先讀 `map/dev/docs/lessons.md`《踩雷清單》：Claude 和你共用，記錄做錯過的事和正確做法。做錯新的事，告訴 Claude 補進去。
+
 ## 分工規則（12-14 製作人同意分工）
 - 只修改任務裡明確指派的檔案；`map/index.html` 和 `map/dev/combat/combat.js` 由 Claude 負責，除非任務明確指派，否則不要修改。
 - 修改推到任務指定的分支，由 Claude 審查後合併；**不要合併進 main**，也不要改 GitHub 設定。
