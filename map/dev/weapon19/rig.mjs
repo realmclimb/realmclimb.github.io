@@ -173,7 +173,7 @@ export function createGripRig(T, model) {
     sword.rotateZ(p.edge)
     if (dual) {
       L.reach(leftGrip.copy(grip).add(off), leftQ)
-      L.solve(p.left, p.left, 0.08)
+      L.solve(p.left, p.left, 0.08 + (p.outward || 0))
     } else {
       // 盾背 Z 負向為握把，轉盾面時手腕與盾牌共享同一個握點。
       shieldQ.setFromEuler(shieldAngles.set(p.lift, p.turn, p.bank))

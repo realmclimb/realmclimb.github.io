@@ -53,7 +53,8 @@
   for (let dual of [true, false])
     for (let row of moves) {
       const id = (dual ? 'gs-' : 'sh-') + row[0]
-      const duration = row[3]
+      if (dual && row[0] === 'bash') continue
+      const duration = ex.playTime(row, dual)
       if (list && !list.includes(id)) continue
       const S = (report[id] = {})
       const hit = (k, x, t, tag = '') => {

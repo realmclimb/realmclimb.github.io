@@ -69,7 +69,7 @@ def main():
         unknown = set(selected) - set(names)
         if unknown:
             ap.error('未知動作 ' + ', '.join(unknown))
-        rows = {row[0]: row for row in page.evaluate('ex.moves')}
+        times = page.evaluate('Object.fromEntries([...document.querySelectorAll("#act option")].map(o=>[o.value,ex.playTime(ex.moves.find(r=>r[0]===o.value.slice(3)),o.value.startsWith("gs-"))]))')
         data = page.evaluate((HERE / 'probe.js').read_text(),
                              dict(rate=60, step=args.step, list=selected))
         assert set(data) == set(selected)
@@ -86,7 +86,7 @@ def main():
                   '劍離地 mm', round(-values['floor'][0]*1000, 2))
         if args.film:
             for name in selected:
-                capture(page, name, rows[name.split('-')[1]][3], args.film)
+                capture(page, name, times[name], args.film)
         browser.close()
         server.shutdown()
         if failures or errors:

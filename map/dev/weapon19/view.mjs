@@ -1,5 +1,5 @@
 import { actor } from './actor.mjs'
-import { moves, createPlayer } from './moves.mjs'
+import { moves, createPlayer, playTime, isAttack } from './moves.mjs'
 const T = window.THREE,
   renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: false })
 const w = 1080,
@@ -71,6 +71,7 @@ const menu = get('act'),
   seek = get('seek')
 for (const dual of [true, false])
   for (const [i, m] of moves.entries()) {
+    if (dual && m[0] === 'bash') continue
     const o = document.createElement('option')
     o.textContent = (dual ? '雙手劍' : '劍盾') + '　' + m[1]
     o.value = (dual ? 'gs-' : 'sh-') + m[0]
@@ -86,21 +87,24 @@ let zoom = 1,
 function positionCamera(row, dual, i) {
   const back = rear
   const size = (dual ? 1.31 : 1.13) / zoom
-  const cy = row[0] === 'jump' ? 1.25 : viewY
+  const strike = isAttack(row)
+  const cy = row[0] === 'jump' ? 1.25 : strike && dual ? 1.12 : viewY
   const floorPose = row[0] === 'down' || row[0] === 'roll'
   const radius =
     floorPose && i
       ? size * (dual ? 1.34 : 1.28)
-      : size *
-        (dual
-          ? ['draw', 'stow'].includes(row[0])
-            ? 1.43
+      : strike
+        ? (dual ? 1.79 : 1.3) / zoom
+        : size *
+          (dual
+            ? ['draw', 'stow'].includes(row[0])
+              ? 1.43
+              : row[0] === 'jump'
+                ? 1.35
+                : 1.12
             : row[0] === 'jump'
-              ? 1.35
-              : 1.12
-          : row[0] === 'jump'
-            ? 1.3
-            : 1.1)
+              ? 1.3
+              : 1.1)
   camera.left = -radius
   camera.right = radius
   camera.bottom = (-radius * h) / half
@@ -109,17 +113,23 @@ function positionCamera(row, dual, i) {
   const x = i === 0 ? 0 : dual !== reverse ? -1 : 1,
     z = i === 0 ? (back ? -1 : 1) : 0
   camera.position.set(x * 6, cy + 1.03, z * 6)
-  const shift = dual
-    ? row[0] === 'back'
-      ? 0
-      : row[0] === 'draw' || row[0] === 'stow'
-        ? i
-          ? 0
-          : -0.29
-        : i
-          ? 0.35
-          : -0.12
-    : 0
+  const shift = strike
+    ? i
+      ? dual
+        ? 0.425
+        : 0.2
+      : 0
+    : dual
+      ? row[0] === 'back'
+        ? 0
+        : row[0] === 'draw' || row[0] === 'stow'
+          ? i
+            ? 0
+            : -0.29
+          : i
+            ? 0.35
+            : -0.12
+      : 0
   if (i) camera.position.z += shift
   else camera.position.x += shift
   camera.lookAt(i ? 0 : shift, cy, i ? shift : 0)
@@ -164,11 +174,11 @@ function draw(id, t, dt = 1 / 30) {
   ctx.textAlign = 'right'
   ctx.fillText('登 界    /    武 器 演 練', w - 24, 34)
   ctx.fillStyle = '#f6c37f'
-  ctx.fillRect(0, h - 3, (w * t) / row[3], 3)
+  ctx.fillRect(0, h - 3, (w * t) / playTime(row, dual), 3)
   return result
 }
 const current = () => moves.find((row) => row[0] === menu.value.slice(3))
-const seconds = () => current()[3]
+const seconds = () => playTime(current(), menu.value.startsWith('gs-'))
 const clock = get('clock'),
   hold = get('hold')
 function freeze(value) {
@@ -225,6 +235,7 @@ get('info').textContent = '單機動作預覽　·　不寫入角色存檔'
 window.ex = {
   positionCamera,
   draw,
+  playTime,
   model,
   renderer,
   output,

@@ -1,3 +1,4 @@
+import { attacks, attackBody, attackGrip, attackTurn } from './strike.mjs'
 import { createGripRig, smooth } from './rig.mjs'
 import { heroContacts } from '../animation/hero_contact.mjs'
 
@@ -16,6 +17,7 @@ export const moves = [
   ['draw', '拔劍', 'DRAW', 2],
   ['stow', '收劍', 'SHEATHE', 2],
   ['back', '背負行走', 'WALK', 3.1, 3],
+  ...attacks,
 ]
 // 時刻、右手相對肩心的位置、劍尖方向、掌心向前的程度。拔劍先側抽，再繞過右肩。
 const rack = [
@@ -51,6 +53,11 @@ export function curve(keys, t, out) {
     out[k - 1] = a[k] + (b[k] - a[k]) * s + u * (1 - u) * ((1 - u) * l - u * r)
   }
 }
+// 兩種武器在預覽頁各自擁有節拍，不更動戰鬥表。
+export const isAttack = (row) => attacks.includes(row)
+export function playTime(row, dual) {
+  return row[3] * (dual || !attacks.includes(row) || row[0] === 'bash' ? 1 : 0.74)
+}
 export function createPlayer(T, model) {
   const { actions, bones, root, hero, mix, X } = model,
     rig = createGripRig(T, model)
@@ -73,6 +80,7 @@ export function createPlayer(T, model) {
     'Spine1',
     'Spine2',
   ].map((k) => ({ bone: bones[k], original: bones[k].quaternion.clone() }))
+  const bind = arms.map((a) => a.original.clone())
   const all = Object.values(actions)
   function sample(k, f, wt = 1) {
     const a = actions[k]
@@ -83,7 +91,8 @@ export function createPlayer(T, model) {
   let prev = ''
   function play(row, dual, t, dt = 1 / 60) {
     const [id, , clip, duration, cycles] = row,
-      u = Math.min(1, t / duration)
+      strike = attacks.includes(row),
+      u = Math.min(1, t / playTime(row, dual))
     if (prev !== id || !t) {
       contact.reset()
       prev = id
@@ -105,7 +114,9 @@ export function createPlayer(T, model) {
     const arrival = draw ? (stow ? 1 - u : u) : back ? 0 : 1
     const k = smooth(0, 0.14, u) * (down ? 1 : 1 - smooth(0.78, 1, u))
     let flight = 0
-    if (cycles) {
+    if (strike) {
+      attackBody(id, u, sample, smooth)
+    } else if (cycles) {
       sample(clip, phase, id === 'idle' ? 0.6 : 1)
       if (id === 'idle') sample('IDLE0', phase, 0.4)
     } else if (draw) {
@@ -133,22 +144,40 @@ export function createPlayer(T, model) {
     mix.update(0)
     for (const a of arms) a.original.copy(a.bone.quaternion)
     root.position.setScalar(0)
-    if (dual && (jump || id === 'hit' || id === 'walk' || guard || draw)) {
+    if (strike && id !== 'bash') {
+      // 攻擊片段的前臂原本隨單手刀扭轉，解肘前回到一致的骨軸，避免跨過反向時翻轉。
+      const follow = smooth(0.01, 0.11, u) * (1 - smooth(0.86, 0.99, u))
+      for (let i = 0; i < 6; i++) arms[i].bone.quaternion.slerp(bind[i], follow)
+      // 單手劍的預備姿勢習慣側身。按刀弧轉胸，讓遠手也能伸到握把。
+      hero.updateMatrixWorld(true)
+      const a = bones.RightArm.matrixWorld.elements,
+        b = bones.LeftArm.matrixWorld.elements
+      const angle = Math.atan2(a[14] - b[14], b[12] - a[12])
+      const torso = bones.Spine
+      const target = attackTurn(id, u, dual, curve, buf)
+      const weight = smooth(0, 0.156, u) * (1 - smooth(0.875, 1, u))
+      torso.rotateOnAxis(
+        v.set(0, 1, 0).applyQuaternion(torso.getWorldQuaternion(iq).invert()),
+        weight * (target - angle),
+      )
+    }
+    if (dual && (strike || jump || id === 'hit' || id === 'walk' || guard || draw)) {
       // 收肩跟著劍柄往前，屈體時保留柄尾與腹部的空間。
       hero.updateMatrixWorld(true)
       for (const s of [-1, 1]) {
         const arm = s === 1 ? bones.LeftShoulder : bones.RightShoulder
-
         arm.rotateOnAxis(
           v.set(0, 1, 0).applyQuaternion(arm.getWorldQuaternion(iq).invert()),
           -s *
-            (id === 'walk'
-              ? 0.22
-              : draw
-                ? 0.46 * smooth(0.53, 0.65, arrival) * (1 - smooth(0.82, 1, arrival))
-                : jump
-                  ? 0.78
-                  : 0.64 * k),
+            (strike
+              ? 0.88 * smooth(0, 0.127, u) * (1 - smooth(0.89, 1, u))
+              : id === 'walk'
+                ? 0.22
+                : draw
+                  ? 0.46 * smooth(0.53, 0.65, arrival) * (1 - smooth(0.82, 1, arrival))
+                  : jump
+                    ? 0.78
+                    : 0.64 * k),
         )
       }
     }
@@ -159,6 +188,7 @@ export function createPlayer(T, model) {
     contact.update(dt, 'MH_' + clip, true, false)
     if (!cycles || id === 'idle') settle(down ? smooth(0.68, 0.76, u) : 0)
     root.position.y += 0.55 * flight
+    p.outward = 0
     p.twist = 0
     p.dual = dual
     p.right = 1
@@ -187,7 +217,7 @@ export function createPlayer(T, model) {
       hand.x += 0.038 * sway
       hand.y += 0.021 * pulse + (run ? -0.024 : 0)
       hand.z += 0.02 * Math.sin(h + 0.5)
-      if (dual) axis.set(-0.67 + 0.12 * sway, (fast ? 0.56 : run ? 0.51 : 0.54) + 0.09 * pulse, 1)
+      if (dual) axis.set(-0.67 + 0.12 * sway, (fast ? 0.56 : run ? 0.556 : 0.54) + 0.09 * pulse, 1)
       else axis.set(-0.55 + 0.08 * sway, -0.33 + 0.16 * pulse + 0.19 * sway, 1)
       if (dual && run) {
         hand.y += 0.026
@@ -197,6 +227,7 @@ export function createPlayer(T, model) {
       if (dual && !run) {
         hand.z += 0.052
         axis.y += 0.055
+        if (model.sex === 'm') p.twist -= 0.11
       }
       if (!dual) {
         p.twist = 0.26
@@ -235,6 +266,7 @@ export function createPlayer(T, model) {
       axis.x -= 0.34 * force
       axis.y -= 0.053 * force
       hand.z += 0.079 * force + 0.063
+      if (dual && model.sex === 'f') hand.z += 0.045 * smooth(0.06, 0.17, u) * (1 - smooth(0.76, 0.92, u))
       p.edge -= 0.85 * force
       shield.x += 0.1 * force
       p.turn += 0.32 * force
@@ -261,6 +293,8 @@ export function createPlayer(T, model) {
       hand.fromArray(buf)
       axis.fromArray(buf, 3)
       p.front = buf[6]
+      if (dual && model.sex === 'f')
+        hand.z += 0.042 * smooth(0.46, 0.566, arrival) * (1 - smooth(0.63, 0.72, arrival))
       hand.x -= 0.115 * smooth(0.31, 0.46, arrival) * (1 - smooth(0.52, 0.72, arrival))
       p.twist = 2.15 * (1 - smooth(0.29, 0.7, arrival))
       p.right = smooth(0.065, 0.253, arrival)
@@ -285,6 +319,7 @@ export function createPlayer(T, model) {
       shield.lerp(v.set(0.47, 0.1, 0.11), dash)
       p.turn += 0.46 * dash
       shield.x += 0.08 * (1 - smooth(0.16, 0.27, u))
+      if (dual) hand.y += 0.013 * (1 - dash)
       hand.x -= 0.077 * dash
       hand.z += 0.075 * dash
       axis.y += 0.27 * smooth(0.71, 0.8, u) * (1 - smooth(0.84, 0.91, u))
@@ -309,6 +344,7 @@ export function createPlayer(T, model) {
       const toss = smooth(0.015, 0.115, u) * (1 - smooth(0.41, 0.7, u))
       if (dual) {
         hand.x -= 0.323 * toss
+        if (model.sex === 'm') hand.y -= 0.029 * toss
         axis.x += 0.37 * toss
         p.front -= 0.41 * toss
       }
@@ -319,7 +355,8 @@ export function createPlayer(T, model) {
       hand.x -= 0.137 * loose
       p.twist = -2.04 * loose - (dual ? 1.33 * toss : 0)
     }
-    if (rolls || down || jump) {
+    if (strike) attackGrip(p, id, u, curve, smooth, buf)
+    if (rolls || down || jump || strike) {
       hero.updateMatrixWorld(true)
       const sy = (bones.LeftArm.matrixWorld.elements[13] + bones.RightArm.matrixWorld.elements[13]) * 0.5
       hand.y = Math.max(hand.y, 0.17 - sy)
