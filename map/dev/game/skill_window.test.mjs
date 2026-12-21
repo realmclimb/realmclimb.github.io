@@ -12,6 +12,8 @@ function section(from, to) {
   return src.slice(i, j)
 }
 const levels = {cleave:1,dash:2,quake:3,flurry:4,pierce:5,kick:6,judge:7,reap:8,wall:3,heal:4,blade:5,fire:6,warcry:7,blink:8,missile:9}
+// 0.17：〈千羽迴信〉也登記解鎖條件（不限等級，只認專屬天賦球；分頁在 v2Setup 才加，專屬球驗收在 stats_v2_017.test.mjs）
+const unlock = {...levels,thousand_cranes:1}
 const all = {head:'ferry_hat',back:'mail_bag',waist:'tide_lamp'}
 function windowFor(search='', save=()=>true) {
   const g = {core,st:{str:9,agi:9,end:12,acc:13,int:5,luk:5},orb:5,sk:[],lv:5}
@@ -26,7 +28,7 @@ function windowFor(search='', save=()=>true) {
 }
 test('五個分頁，正式版 15 招各出現一次，維持 v0.15 等級',()=>{
   const s = windowFor()
-  assert.deepEqual(s.SK_UNLOCK,levels)
+  assert.deepEqual(s.SK_UNLOCK,unlock)
   assert.deepEqual(s.SKW_TABS.map(t=>t[0]),['劍技','弓術','魔法','輔助','道具'])
   assert.deepEqual(s.SKW_TABS.flatMap(t=>t[1]||[]).sort(),Object.keys(levels).sort())
   assert.deepEqual(s.SKW_TABS[1][1],[])

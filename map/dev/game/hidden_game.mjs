@@ -7,9 +7,9 @@ import { createRoller, createStepSender, sendAcks, basketForBounty, watchBoard, 
 import { segmentAt } from './weather.mjs'
 
 const COLOR = '#c9a6ff'
-// 新物品：空白信紙（郵管站伊蓮賣 5 金）、〈千羽迴信〉天賦球（技能本體之後做，先記在背包）
+// 新物品：空白信紙（郵管站伊蓮賣 5 金）、〈千羽迴信〉天賦球。0.17 起由 inventory.mjs 先登記（背包讀檔前），這裡的防呆保留
 if (!ITEMS.blank_letter) ITEMS.blank_letter = { name: '空白信紙', glyph: '箋', color: '#efe6cf', desc: '沒有字的信紙。伊蓮說，有人會買來寄給不在的人。', buy: 5, max: 9 }
-if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: '全服唯一的天賦球。十二隻紙鶴環繞八秒、自動追擊必中，命中四次爆開；環繞時減傷 20%。（技能本體製作中）', max: 1 }
+if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: '全服唯一的天賦球。在技能窗學會〈千羽迴信〉時用掉：十二隻紙鶴環繞八秒、自動追擊必中，命中四次爆開；環繞時減傷 20%。', max: 1 }
 const ITEM_NAME = { orb_thousand_cranes: '〈千羽迴信〉天賦球' }
 // 伺服器核對的最終步驟（hidden_finish：渡船 4、第八盞燈 2、郵筒 4）
 const FINAL = { ferry: 4, eighth: 2, letter: 4 }

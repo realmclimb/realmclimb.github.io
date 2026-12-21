@@ -69,7 +69,10 @@ window.__heal=(frac,dur,brk,use,done)=>{if(CB.dead)return false;
 const SPELLS_ID=new Set(['fire','missile','nova']);   // 地圖物種 → 遊戲 MON 種類、是否菁英
 // 存好後發 rc:grow（mp/save.js 依原因分級上傳雲端：level 立即、alloc 合併 1 秒內、exp／kill／death 合併 2～3 秒內）
 /* 12-21 Astra 複審 #318 P1 一：存檔拆成「只寫 rc_grow」growWrite 與「通知雲端上傳」growEvent；growSave＝兩者依序（行為不變） */
-function growWrite(){if(window.RCMP?.writable===false)return false;try{localStorage.setItem('rc_grow',JSON.stringify({lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb,...(GROW.orbR?{orbR:GROW.orbR}:{}),...(GROW.rcpt.length?{rcpt:GROW.rcpt}:{})}))}catch(e){return false}return true}
+/* 0.17 Astra 審查 7：回版相容——讀檔時不認識的欄位原樣留在 GROW.xtra，寫回時一起帶上（已知欄位以這一版為準）；技能 ID 不認識也照留。
+   審查 11：讀到損壞的存檔（GROW.bad）就不再覆寫 rc_grow，原始資料保留給回報與人工修復。
+   審查 4：lrn＝〈千羽迴信〉學習交易的「準備中」紀錄（v2Learn），讀檔時 v2LearnFix 依背包收據補完或回復。 */
+function growWrite(){if(window.RCMP?.writable===false||GROW.bad)return false;try{localStorage.setItem('rc_grow',JSON.stringify({...GROW.xtra,lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb,...(GROW.orbR?{orbR:GROW.orbR}:{}),...(GROW.rcpt.length?{rcpt:GROW.rcpt}:{}),...(GROW.lrn?{lrn:GROW.lrn}:{})}))}catch(e){return false}return true}
 function growEvent(w){try{window.dispatchEvent(new CustomEvent('rc:grow',{detail:{why:w||'exp',lv:GROW.lv}}))}catch(e){}}
 function growSave(w){if(!growWrite())return false;growEvent(w);return true}
 // 加成只進入運算與預覽，不寫回基礎配點。
@@ -105,13 +108,32 @@ function growLvDeal(c){const C=GROW.core;return C&&C.lvDeal?C.lvDeal((c.lv||1)-G
 function growLvHurt(c){const C=GROW.core;return C&&C.lvHurt&&c?C.lvHurt((c.lv||1)-GROW.lv):1}
 function growDeath(){const C=GROW.core;if(!C||GROW.lv>=C.LV_CAP)return 0;const l=Math.min(GROW.exp,C.deathExp(GROW.lv));GROW.exp-=l;growSave('death');growHud();return l}
 function growHud(){const e=document.getElementById('lv');if(e)e.textContent='Lv.'+GROW.lv;const v=document.getElementById('vLv');if(v)v.textContent=GROW.lv;const b=document.getElementById('xpI');if(b)b.style.width=(100*GROW.exp/growNeed()).toFixed(1)+'%';const t=document.getElementById('xpT');if(t)t.textContent='Lv.'+GROW.lv+'　'+GROW.exp+' / '+growNeed()}
-function growLoad(){try{const j=JSON.parse(localStorage.getItem('rc_grow')||'null');if(j&&j.st){GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}GROW.rcpt=Array.isArray(j.rcpt)?j.rcpt.filter(r=>typeof r==='string').slice(-30):[];if(j.orbR>0)GROW.orbR=j.orbR|0;ledgerFix('xp',GROW.rcpt)}}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
-function growAlloc(k,n){if(!(k in GROW.st)||n<1||n>GROW.pts)return false;GROW.st[k]+=n;GROW.pts-=n;growApply();growSave('alloc');return true}
-(window.RC_STATS_V2===true?import('./dev/game/stats_v2.mjs'):import('./dev/game/act_stats.mjs')).then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();SV2=m.V2_ON===true?m:null;if(SV2)v2Setup();   /* 12-21 新數值系統 v2（試玩隔離才會設 RC_STATS_V2） */
+const GROW_KEYS=['lv','exp','st','pts','kc','sk','orb','orbR','rcpt','lrn'],GROW_ST=['str','agi','acc','int','luk','end'],GROW_PTS=10;   // 每升一級 +10 能力點數（growCalc）
+// 審查 11：存檔檢查。整數、等級 1～上限、六項能力齊全且 ≥5、點數守恆（已投點數＋未分配＝(等級−1)×10）。回傳異常原因，正常回 ''
+function growCheck(j,cap){const int=(v,lo)=>Number.isInteger(v)&&v>=lo;
+ if(!j||typeof j!=='object'||Array.isArray(j))return'格式';if(!j.st||typeof j.st!=='object'||Array.isArray(j.st))return'能力';
+ if(!int(j.lv,1)||j.lv>cap)return'等級';if(!int(j.exp,0))return'經驗';if(!int(j.pts,0))return'點數';
+ const ks=Object.keys(j.st);if(ks.length!==6||!GROW_ST.every(k=>int(j.st[k],5)))return'六項能力';
+ if(GROW_ST.reduce((a,k)=>a+j.st[k]-5,0)+j.pts!==(j.lv-1)*GROW_PTS)return'點數守恆';
+ if(j.sk!==undefined&&!(Array.isArray(j.sk)&&j.sk.every(k=>typeof k==='string')))return'技能';
+ if(j.sk!==undefined&&!int(j.orb,0))return'天賦球';if(j.orbR!==undefined&&!int(j.orbR,0))return'稀有天賦球';
+ if(j.kc!==undefined&&!(j.kc&&typeof j.kc==='object'&&!Array.isArray(j.kc)&&Object.values(j.kc).every(v=>int(v,0))))return'擊殺數';
+ if(j.lrn!==undefined&&!(j.lrn&&typeof j.lrn.id==='string'&&typeof j.lrn.item==='string'&&typeof j.lrn.r==='string'))return'學習紀錄';
+ return''}
+function growLoad(){let j=null;try{j=JSON.parse(localStorage.getItem('rc_grow')||'null')}catch(e){j=undefined}
+ GROW.bad='';GROW.xtra={};GROW.lrn=null;if(j===null)return;   // 新角色
+ const bad=j===undefined?'無法解析':growCheck(j,GROW.core?.LV_CAP||20);
+ if(bad){GROW.bad=bad;console.warn('rc_grow 存檔異常（'+bad+'），保留原始資料、停止覆寫');setTimeout(()=>toast('角色成長存檔異常（'+bad+'），已暫停存檔以保留原始資料。請到選單「回報問題」告訴我們。'),4000)}
+ if(!j||typeof j!=='object'||!j.st||typeof j.st!=='object')return;
+ for(const k in j)if(!GROW_KEYS.includes(k))GROW.xtra[k]=j[k];
+ try{GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}GROW.rcpt=Array.isArray(j.rcpt)?j.rcpt.filter(r=>typeof r==='string').slice(-30):[];if(j.orbR>0)GROW.orbR=j.orbR|0;if(!bad&&j.lrn)GROW.lrn={id:j.lrn.id,item:j.lrn.item,r:j.lrn.r};ledgerFix('xp',GROW.rcpt)}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
+/* 審查 6：配點先確認寫入，成功才更新派生值；寫不進去就還原（呼叫端保留待配並提示重試） */
+function growAlloc(k,n){if(!(k in GROW.st)||!Number.isInteger(n)||n<1||n>GROW.pts)return false;GROW.st[k]+=n;GROW.pts-=n;if(!growSave('alloc')){GROW.st[k]-=n;GROW.pts+=n;return false}growApply();return true}
+(rcRules.V2_RELEASE?import('./dev/game/stats_v2.mjs'):import('./dev/game/act_stats.mjs')).then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();SV2=m.V2_ON===true?m:null;if(SV2)v2Setup();v2LearnFix();   /* 0.17：正式規則由發行版本決定（stats_v2_table.mjs 的 V2_RELEASE，和怪物表同一個決定），不看網址參數 */
 try{skPageSet(CB.skPage||0)}catch(e){}setTimeout(firstSkillHint,9000);   /* 12-16 讀檔後依等級重畫技能列的鎖 */   /* 12-15 T47：Google 登入回跳時先等帳號就緒（雲端進度讀回）再載入成長，避免讀到舊訪客的 rc_grow */
 CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt}).catch(e=>console.log('core.js 載入失敗，成長系統停用',e&&e.message));
-/* ===== 12-21 新數值系統 v2 掛鉤（?stats=v2，預定 0.17；公式與數值在 dev/game/stats_v2.mjs、stats_v2_table.mjs） =====
-   SV2 只在載入 stats_v2.mjs 時才有值。SV2 為 null 時，下面每個函式都回傳原本寫死的值（mobDef、1.6 倍暴擊、D.defMul、閃避時間不加），遊戲行為不變。 */
+/* ===== 12-21 新數值系統 v2 掛鉤（0.17 起正式規則；公式與數值在 dev/game/stats_v2.mjs、stats_v2_table.mjs） =====
+   SV2 在 stats_v2.mjs 載入後才有值。SV2 為 null 時（模組還沒載好或 V2_RELEASE 關掉），下面每個函式都回傳舊制寫死的值（mobDef、1.6 倍暴擊、D.defMul、閃避時間不加）。 */
 let SV2=null;
 const v2Def=(c,id)=>SV2?SV2.dealRatio(c,D.v2,SV2.kindOf(id)):mobDef(c);   // 怪物防禦：剩餘傷害比例
 const v2CritK=()=>SV2?D.v2.critDmg:1.6;   // 暴擊傷害倍率
@@ -163,7 +185,7 @@ function v2Bar(c,dt){if(!SB)v2BarMake();const u=SB.u,s=c.pz||null,still=!!SB.rm?
 // 死亡、失去目標或不可見：目標欄整個收起（閃爍跟著停），下次出現時重新讀狀態
 function v2BarOff(){if(SB)SB.c=null}
 // 天賦球掉落（擊殺者才有，rc:kill 同一時機）。先存檔，存不進去就整筆還原
-function v2Orbs(m){const g=GMON[m.sp];if(!SV2||!g)return;const r=SV2.rollOrbs(!!(g[1]||m.cb.elite),SV2.luckMul(GROW.st.luk));if(!r.basic&&!r.rare)return;
+function v2Orbs(m){const g=GMON[m.sp];if(!SV2||!g)return;const r=SV2.rollOrbs(!!(g[1]||m.cb.elite),SV2.luckMul(growStats().luk));if(!r.basic&&!r.rare)return;
  GROW.orb+=r.basic;GROW.orbR=(GROW.orbR||0)+r.rare;if(!growSave('kill')){GROW.orb-=r.basic;GROW.orbR-=r.rare;return}
  toast('獲得'+(r.basic?'天賦球 ×1':'')+(r.basic&&r.rare?'、':'')+(r.rare?'稀有天賦球 ×1':''))}
 // ---- 〈千羽迴信〉（規則在 dev/game/senba.mjs）。紙鶴、施放動作、圖示都是暫代，待建模：小的發光紙片，不用程式拼鶴 ----
@@ -173,13 +195,24 @@ function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.d
   damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{const q=CRANE&&CRANE[k.i];if(q){k.sx=q.position.x;k.sy=q.position.y;k.sz=q.position.z}},
   hit:(m,d)=>v2SenbaHit(m,d,false),burst:(m,vs,d)=>{for(const v of vs)v2SenbaHit(v,d,true);ringFx(E(m.X,m.Y,gridH(m.X,m.Y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);sfx('slam',.6)},
   poise:(m,f)=>{const c=m.cb;if(m.net?.follow||!c||c.st==='dead')return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s)v2Push(m,s,SV2.poiseFixed(f,s),0)}};   // 中心爆裂：g＝0.4×C×h，不乘 M
- // 測試開關（?stats=v2&senba=learn）：只在試玩隔離副本裡直接學會，不扣天賦球、不寫正式存檔
+ // 測試開關（預覽站 ?senba=learn）：只在試玩隔離副本裡直接學會，不扣天賦球、不寫正式存檔；正式網域無效
  if(window.RC_SENBA_LEARN===true&&window.RC_BAL_TRIAL===true&&skLocked(id)){GROW.sk.push(id);const e=HB.indexOf(null);if(e>=0)hbSet(e,{t:'sk',id});else hbRender();toast('測試：已直接學會「千羽迴信」（只在這次試玩有效）')}}
-// 學習：要持有〈千羽迴信〉天賦球（隱藏任務獎勵）。先存技能、再扣道具；任何一步失敗整筆還原
-function v2Learn(k){const I=window.__inv?.INV,item=SK[k].orbItem;if(!SV2||!skLocked(k)||!I||I.count(item)<1)return false;
- GROW.sk.push(k);if(!growSave('learn')){GROW.sk.pop();return false}
- if(!I.trade({remove:[[item,1]]}).ok){GROW.sk.pop();growSave('learn');return false}return true}
-function v2LearnBtn(k){const I=window.__inv?.INV,n=I?I.count(SK[k].orbItem):0;return n>0?`<button data-learn="${k}">學習（〈千羽迴信〉天賦球 ×1）</button>`:'<span class="st lock">需要〈千羽迴信〉天賦球</span>'}
+// 學習：只認〈千羽迴信〉專屬天賦球（隱藏任務獎勵），普通天賦球不能代替；唯讀、試穿、示範視窗一律不能學（skillReadOnly）。
+// 審查 4：學習與扣球是一筆可恢復的交易，共用收據編號 r——
+//   1 準備：rc_grow 記 lrn（還沒學會）；2 扣球：背包存檔扣一顆並帶收據 r（背包帳本，見 inventory.mjs trade）；3 確認：學會、清 lrn。
+//   任何一步中斷，讀檔時 v2LearnFix 看背包有沒有收據 r：有＝球已扣，補完學習；沒有＝回復成沒學。所以只會是「未學＋一球」或「已學＋零球」。
+function v2Learn(k){const I=window.__inv?.INV,S=SK[k],item=S&&S.orbItem;
+ if(!item||!SV2||skillReadOnly()||!GROW.core||GROW.bad||GROW.lrn||!skLocked(k)||!I||!skLvOk(k)||I.count(item)<1)return false;
+ const L={id:k,item,r:'learn:'+k+':'+Date.now().toString(36)+Math.random().toString(36).slice(2,6)};
+ GROW.lrn=L;if(!growSave('learn')){GROW.lrn=null;toast('存檔失敗，請稍後再學習');return false}
+ if(!I.trade({remove:[[item,1]],receipt:L.r}).ok){GROW.lrn=null;growSave('learn');toast('存檔失敗，請稍後再學習（天賦球沒有扣）');return false}
+ GROW.sk.push(k);GROW.lrn=null;if(!growSave('learn'))toast('學會了，但存檔暫時失敗；重新整理後會自動補存');   /* 確認寫不進去時，存檔仍是「準備中＋收據」，讀檔會補完 */
+ return true}
+// 讀檔、背包就緒時各呼叫一次：處理上一次中斷的學習交易
+function v2LearnFix(){const L=GROW.lrn,I=window.__inv?.INV;if(!L||!I||!GROW.core||GROW.bad||window.RCMP?.writable===false)return false;
+ if(I.hasReceipt?.(L.r)){if(!GROW.sk.includes(L.id))GROW.sk.push(L.id)}   // 球已扣：補完學習
+ GROW.lrn=null;growSave('learn');if(!skw.hidden)skwRender();hbRender();return true}   // 沒扣：回復成沒學（球還在）
+function v2LearnBtn(k){const I=window.__inv?.INV,n=I?I.count(SK[k].orbItem):0;return n>0?`<button data-learn="${k}" ${GROW.core&&!skillReadOnly()&&!GROW.lrn?'':'disabled'}>學習（〈千羽迴信〉天賦球 ×1）</button>`:'<span class="st lock">需要〈千羽迴信〉天賦球</span>'}
 function v2SenbaCast(c,pose){const S=c.S;pose(heroActs[S.clip]?S.clip:S.fb,S.at);if(!c.done&&c.t>=S.at){c.done=true;SEN=SV2.senbaStart();rca('talent')||sfx('perfect',.5)}}
 // 紙鶴命中：不擲暴擊、不打斷、不停頓（照規格）；命中會中止僵直條回落
 function v2SenbaHit(m,d,big){const c=m.cb;if(!c||c.st==='dead')return;if(!m.net?.follow){c.hp-=d;c.agg=true}CB.engagedT=6;if(!c.timid)CB.fightT=2.5;if(!lockOk(CB.target))CB.target=m;
@@ -219,7 +252,7 @@ function growExpOnce(n,why,rc){if(!rc)return{ok:false};if(growPaid(rc))return{ok
  if(!saved){Object.assign(GROW,snap);ledgerDrop('xp',rc);return{ok:false}}
  if(!ledgerConfirm('xp',rc)){Object.assign(GROW,snap);growWrite();ledgerDrop('xp',rc);return{ok:false}}
  if(r){growFx(r,why);growHud()}growEvent(r&&r.up?'level':'exp');return{ok:true}}
-window.__grow={expOnce:growExpOnce,get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},effective:growStats(),cosmeticBonus:{...wearBonus},pts:GROW.pts,derived:GROW.core?GROW.core.derive(growStats(),GROW.lv):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
+window.__grow={expOnce:growExpOnce,get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},effective:growStats(),cosmeticBonus:{...wearBonus},pts:GROW.pts,derived:GROW.core?GROW.core.derive(growStats(),GROW.lv,GROW.st):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS,learnFix:()=>v2LearnFix(),bad:()=>GROW.bad||''};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
 // 片段裡「劍經過正前方」的秒數（遊戲把它對到招式的 hit）
 const HCLIP={'1H_Melee_Attack_Slice_Diagonal':.175,'1H_Melee_Attack_Slice_Horizontal':.172,'1H_Melee_Attack_Chop':.235,'1H_Melee_Attack_Stab':.215,'Unarmed_Melee_Attack_Kick':.42};
 let heroHandSword=null;const val=(v,k)=>Array.isArray(v)?v[0]+(v[1]-v[0])*k:v;
@@ -2576,7 +2609,7 @@ function stepSkillFX(gdt){
  if(!skillFX.active)fxCast=null;
 }
 /* 12-16 製作人：「技能框不要預設所有技能都掛好」→ 技能照等級學會（MMORPG 慣例），未學會的格子顯示鎖與解鎖等級，升級時提示學會新技能 */
-const SK_UNLOCK={cleave:1,dash:2,quake:3,flurry:4,pierce:5,kick:6,judge:7,reap:8,wall:3,heal:4,blade:5,fire:6,warcry:7,blink:8,missile:9};
+const SK_UNLOCK={cleave:1,dash:2,quake:3,flurry:4,pierce:5,kick:6,judge:7,reap:8,wall:3,heal:4,blade:5,fire:6,warcry:7,blink:8,missile:9,thousand_cranes:1};   /* thousand_cranes〈千羽迴信〉：不限等級，只認專屬天賦球（v2Learn） */
 const skLocked=id=>!GROW.sk.includes(id);const skLvOk=id=>(GROW.lv||1)>=(SK_UNLOCK[id]||1);
 // 突進斬目標：鎖定中的怪優先；否則面前 66° 內最近的一隻
 function dashTarget(maxD){if(lockOk(CB.lock))return Math.hypot(CB.lock.X-P.X,CB.lock.Y-P.Y)-bodyR(CB.lock)<=maxD?CB.lock:null;let best=null,bs=1e9;for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy)-bodyR(m);if(d>maxD)continue;if(Math.abs(ang(Math.atan2(dx,dy)-P.head))>1.15)continue;if(d<bs){bs=d;best=m}}return best}
@@ -2854,7 +2887,7 @@ function skPageSet(){hbRender()}   // 舊名字仍在讀檔、升級時呼叫
 addEventListener('rc:player',hbRender)
 addEventListener('storage',e=>{if(e.key==='rc_cid')hbRender()})
 // 12-20 製作人選樣板 A：上排 F1～F12 小格分三組（HB[8～19]），下排 1～8 照舊（HB[0～7]）
-const hbSlot=(q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
+const hbSlot=(q,i)=>!q?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&!SK[q.id]?`<div class="sk locked off" data-i="${i}" title="這個版本沒有這招，格子保留"><b></b><span>停用</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
   `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`
 function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
@@ -2903,7 +2936,8 @@ const SKW2_META={
  kick:{t:'物理',r:'近戰',lv:5,req:{}},blade:{t:'物理',r:'遠程',lv:5,req:{acc:15}},quake:{t:'物理',r:'近戰',lv:3,req:{end:28,str:18},rare:1},
  judge:{t:'物理',r:'近戰',lv:7,req:{str:22,end:14},rare:1},reap:{t:'物理',r:'近戰',lv:8,req:{str:16,agi:10},rare:1},
  fire:{t:'魔法',r:'遠程',el:'火',lv:6,req:{int:12}},missile:{t:'魔法',r:'遠程',lv:2,req:{}},
- wall:{t:'防禦',lv:3,req:{end:18,str:10}},heal:{t:'治療',lv:4,req:{int:18,luk:8}},warcry:{t:'增益',lv:7,req:{str:28,end:22},rare:1},blink:{t:'位移',lv:8,req:{agi:32,acc:16},rare:1}};
+ wall:{t:'防禦',lv:3,req:{end:18,str:10}},heal:{t:'治療',lv:4,req:{int:18,luk:8}},warcry:{t:'增益',lv:7,req:{str:28,end:22},rare:1},blink:{t:'位移',lv:8,req:{agi:32,acc:16},rare:1},
+ thousand_cranes:{t:'唯一',r:'遠程',lv:1,req:{},rare:1}};   /* 〈千羽迴信〉：全服唯一，要專屬天賦球 */
 const SKW2_PLAN=[
  [1,'快射','物理','遠程','',1,{agi:10},0,'0.3 秒連射兩箭，弓的起手技。'],[1,'蓄力射','物理','遠程','',3,{acc:14},0,'按住蓄力，最多 2.5 倍傷害並穿透一隻。'],
  [1,'三重箭','物理','遠程','',2,{},0,'一口氣連射三箭。'],[1,'後躍射擊','物理','遠程','',4,{},0,'向後躍開 5 m，在半空射出一箭。'],
@@ -2929,7 +2963,8 @@ function skillConditions({lv,req,rare},stats){
 }
 function skillReadOnly(){return SKW2||window.__inv?.INV?.cosmeticDemo||window.RCMP?.writable===false}
 function learnSkill(k){
- if(skillReadOnly()||!GROW.core||!Object.hasOwn(SK_UNLOCK,k)||!SK[k]||!skLocked(k)||GROW.orb<1)return false;
+ if(SK[k]?.orbItem)return v2Learn(k);   // 專屬天賦球技能：只走專屬球的交易，普通天賦球不能學
+ if(skillReadOnly()||!GROW.core||GROW.bad||!Object.hasOwn(SK_UNLOCK,k)||!SK[k]||!skLocked(k)||GROW.orb<1)return false;
  if(!skLvOk(k))return false;
  GROW.orb--;GROW.sk.push(k);
  if(growSave('learn'))return true;
@@ -3087,7 +3122,10 @@ function chClose(force,later){if(chP.hidden)return true;if(!force&&chSum()>0){ch
 function chToggle(){const t=performance.now();if(t-chT<150)return;chT=t;if(chP.hidden)chOpen();else chClose()}
 // 確認配點：一次檢查總數不超過可用點數，全部寫入後只存一次檔
 function chCommit(){const n=chSum();if(!n||!GROW.core||n>GROW.pts){chClear();chRender();return}
- for(const k in chPend)if(chPend[k]>0&&k in GROW.st)GROW.st[k]+=chPend[k];GROW.pts-=n;chClear();growApply();growSave('alloc');toast('配點完成');sfx('ding',.6);chRender()}
+ /* 審查 6：先確認寫入，再更新派生值、清待配點、提示成功；寫不進去就把能力還原，待配點留著讓玩家重試 */
+ const st0={...GROW.st},pts0=GROW.pts;for(const k in chPend)if(chPend[k]>0&&k in GROW.st)GROW.st[k]+=chPend[k];GROW.pts-=n;
+ if(!growSave('alloc')){Object.assign(GROW.st,st0);GROW.pts=pts0;toast('存檔失敗，配點沒有完成，請稍後再按一次確定');chRender();return}
+ chClear();growApply();toast('配點完成');sfx('ding',.6);chRender()}
 chP.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.disabled)return;
  if(b.closest('.charContent')&&chTab==='title')return;
  if(b.dataset.page){chOpen(b.dataset.page);chP.querySelector('.charTabs [aria-pressed=true]')?.focus();return}

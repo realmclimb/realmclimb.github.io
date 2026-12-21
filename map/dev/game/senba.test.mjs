@@ -1,4 +1,4 @@
-// 12-21 〈千羽迴信〉（?stats=v2）：每條規則一項，拿掉對應實作會失敗（突變檢查見回報）。
+// 12-21 〈千羽迴信〉（0.17 起正式規則）：每條規則一項，拿掉對應實作會失敗（突變檢查見回報）。
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
@@ -202,39 +202,48 @@ test('8 秒結束：之後不再飛出、飛行中的消失、再推進也沒有
   assert.equal(r.log.launch.length, 1)
 })
 
-test('測試開關：只有 ?stats=v2&senba=learn 在試玩隔離裡設 RC_SENBA_LEARN', () => {
-  const page = search => {
+test('測試開關：只有 ?senba=learn 在預覽站的試玩隔離裡設 RC_SENBA_LEARN；正式網域一律無效', () => {
+  const page = (search, hostname = 'preview.realmclimb.pages.dev') => {
     const store = new Map()
     return {
-      location: { search, href: 'https://example.org/' + search },
+      location: { search, hostname, href: 'https://' + hostname + '/' + search },
       localStorage: { get length() { return store.size }, key: i => [...store.keys()][i], getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) },
       document: { createElement: () => ({ style: {} }), body: { append() {} } },
     }
   }
-  for (const q of ['?senba=learn', '?bal=pot2&senba=learn', '?stats=v2', '?stats=v2&senba=1', '?stats=v2&senba=learn&mp=1']) {
+  for (const q of ['?stats=v2', '?stats=v2&senba=1', '?senba=learn&mp=1', '?bal=pot2', '']) {
     const p = page(q)
     startTrial(p)
     assert.equal(p.RC_SENBA_LEARN, undefined, q)
   }
-  const p = page('?stats=v2&senba=learn')
-  const t = startTrial(p)
-  assert.equal(p.RC_SENBA_LEARN, true)
-  assert.equal(p.RC_BAL_TRIAL, true) // 一定在隔離副本裡
-  assert.ok(t.senbaLearn)
+  for (const host of ['realmclimb.pages.dev', 'realmclimb.github.io']) {
+    const p = page('?senba=learn&bal=pot2', host)
+    assert.equal(startTrial(p), null, host)
+    assert.equal(p.RC_SENBA_LEARN, undefined, host)
+    assert.equal(p.RC_BAL_TRIAL, undefined, host)
+  }
+  for (const q of ['?senba=learn', '?stats=v2&senba=learn']) {
+    const p = page(q)
+    const t = startTrial(p)
+    assert.equal(p.RC_SENBA_LEARN, true, q)
+    assert.equal(p.RC_BAL_TRIAL, true) // 一定在隔離副本裡
+    assert.ok(t.senbaLearn)
+  }
 })
 
 // ---------- combat.js 掛鉤 ----------
 const combat = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8')
 const block = combat.slice(combat.indexOf('/* ===== 12-21 新數值系統 v2 掛鉤'), combat.indexOf('// 給任務系統、介面用'))
 
-test('學習：沒有天賦球不能學；學會時扣 1 顆；存檔或扣道具失敗整筆還原', () => {
+// 學習交易的完整驗收（逐步中斷、讀檔補完或回復）在 stats_v2_017.test.mjs
+test('學習：沒有專屬球不能學；學會時扣 1 顆；存檔或扣道具失敗整筆還原', () => {
   const make = (count, saveOk = true, tradeOk = true) => {
     const calls = []
     const ctx = {
-      __mod: V, GROW: { sk: [] }, SK: { thousand_cranes: { orbItem: 'orb_thousand_cranes' } },
-      skLocked: id => !ctx.GROW.sk.includes(id),
-      growSave: () => { calls.push(['save', [...ctx.GROW.sk]]); return saveOk },
-      window: { __inv: { INV: { count: id => (id === 'orb_thousand_cranes' ? count : 0), trade: o => { calls.push(['trade', o.remove]); return { ok: tradeOk } } } } },
+      __mod: V, GROW: { sk: [], lv: 1, core: {} }, SK: { thousand_cranes: { orbItem: 'orb_thousand_cranes' } },
+      skLocked: id => !ctx.GROW.sk.includes(id), skLvOk: () => true, skillReadOnly: () => false, toast: () => {},
+      growSave: () => { calls.push(['save', [...ctx.GROW.sk], ctx.GROW.lrn ? 'lrn' : '']); return saveOk },
+      window: { __inv: { INV: { count: id => (id === 'orb_thousand_cranes' ? count : 0), trade: o => { calls.push(['trade', o.remove, !!o.receipt]); return { ok: tradeOk } } } } },
     }
     const learn = runInNewContext(block + '\nSV2=__mod;\nv2Learn', ctx)
     return { learn, ctx, calls }
@@ -247,15 +256,16 @@ test('學習：沒有天賦球不能學；學會時扣 1 顆；存檔或扣道�
   r = make(1)
   assert.equal(r.learn('thousand_cranes'), true)
   assert.equal(J(r.ctx.GROW.sk), J(['thousand_cranes']))
-  assert.equal(J(r.calls), J([['save', ['thousand_cranes']], ['trade', [['orb_thousand_cranes', 1]]]]))
+  assert.equal(J(r.calls), J([['save', [], 'lrn'], ['trade', [['orb_thousand_cranes', 1]], true], ['save', ['thousand_cranes'], '']]))
   assert.equal(r.learn('thousand_cranes'), false) // 學過了
   r = make(1, false)
   assert.equal(r.learn('thousand_cranes'), false)
   assert.equal(J(r.ctx.GROW.sk), '[]')
+  assert.equal(r.ctx.GROW.lrn, null)
   r = make(1, true, false)
   assert.equal(r.learn('thousand_cranes'), false)
   assert.equal(J(r.ctx.GROW.sk), '[]')
-  assert.equal(J(r.calls.at(-1)), J(['save', []])) // 道具扣不成，技能存檔改回去
+  assert.equal(J(r.calls.at(-1)), J(['save', [], ''])) // 道具扣不成，準備中的紀錄清掉
 })
 
 test('掛鉤：環繞中受傷 ×0.8 與攻勢公式相乘；沒有 ?stats=v2 時不登記技能、不推進', () => {
@@ -270,7 +280,7 @@ test('掛鉤：環繞中受傷 ×0.8 與攻勢公式相乘；沒有 ?stats=v2 �
     'else if(S.senba&&SV2)v2SenbaCast(c,pose);',
     'if(SV2)v2Setup();',
     'const tierOf=id=>SK[id]?.noTier?1:CB.skTier[id]||1;',
-    'if(SK[k].orbItem){if(!v2Learn(k))return}else{if(GROW.orb<1||!skLvOk(k)||!skLocked(k))return;GROW.orb--;GROW.sk.push(k);growSave(\'learn\')}',
+    'if(SK[k]?.orbItem)return v2Learn(k);',
     "if(window.RC_SENBA_LEARN===true&&window.RC_BAL_TRIAL===true&&skLocked(id))",
   ]) assert.ok(combat.includes(s), s)
 })

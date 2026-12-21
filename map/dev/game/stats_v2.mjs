@@ -1,5 +1,4 @@
-// 12-21 新數值系統 v2（?stats=v2 才載入，取代 act_stats.mjs 當 combat.js 的 GROW.core）。
-// 沒有參數時遊戲照舊載入 act_stats.mjs，這個檔案完全不會執行。
+// 12-21 新數值系統 v2（0.17 起正式規則，取代 act_stats.mjs 當 combat.js 的 GROW.core；由 stats_v2_table.mjs 的 V2_RELEASE 決定，不看網址參數）。
 // 能力派生、防禦公式、暴擊、天賦球掉落都在這裡；數值在 stats_v2_table.mjs。
 // 僵直條改照第一幕規範 G／IU（dev/docs/stagger/README.md），規則與數值在 stagger.mjs，這裡只轉出、並在 derive 算好實投點數 P、T。
 import { derive as derive0, STATS as STATS0, skillPower, baseStats } from './act_stats.mjs'
@@ -24,7 +23,7 @@ export const STATS = {
   agi: { ...STATS0.agi, eff: '攻擊、移動速度與完美閃避', side: '每缺 1 點普攻失手 +0.5%（上限 30%，技能除外）' },
   acc: { ...STATS0.acc, eff: '暴擊率、遠程傷害與破甲' },
   int: { ...STATS0.int, eff: '魔法攻擊、魔力與技能冷卻' },
-  luk: { ...STATS0.luk, eff: '暴擊傷害與掉落', side: '新數值試驗中沒有副作用' },
+  luk: { ...STATS0.luk, eff: '暴擊傷害與掉落', side: '沒有副作用' },
   end: { ...STATS0.end, eff: '生命、體力、防禦' },
 }
 
@@ -58,7 +57,9 @@ export function hurtRatio(mob, v) {
 // 暴擊率：先算裝備與招式倍率，再封頂 75%
 export const critChance = p => Math.min(V2.crit.cap, p)
 
-export function derive(st, lv) {
+// st＝有效能力（已分配＋外觀加成，combat.js 的 growStats()），base＝已分配的永久能力（GROW.st，只給僵直倍率的實投點數用）。
+// 只傳一個參數時兩者相同。
+export function derive(st, lv, base = st) {
   const d = derive0(st, lv)
   d.dmgMul = 1 + up(st, 'str') * V2.per.str
   d.spellMul = 1 + up(st, 'int') * V2.per.int
@@ -76,9 +77,9 @@ export function derive(st, lv) {
   d.deficit.luk = 0 // 幸運不再受智力兩倍限制，面板不標支撐缺口
   // 面板「受到的傷害」：對攻勢 8 的怪（實際戰鬥依各怪攻勢）
   d.defMul = remain(V2.preview.offense, st.end, 0)
-  // 僵直倍率用的實投點數：st 是已分配的永久能力（GROW.st，不含外觀、裝備、暫時增益、未使用點數），逐項扣起始值。
+  // 僵直倍率用的實投點數：base 是已分配的永久能力（GROW.st，不含外觀、裝備、暫時增益、未使用點數），逐項扣起始值。
   // 分配或重置能力後 growApply 會重算 derive，下一刀就用新倍率，既有條量不追溯。
-  const { P, T } = spentPoints(st, baseStats())
+  const { P, T } = spentPoints(base, baseStats())
   d.v2 = {
     str: st.str, int: st.int, acc: st.acc, def: st.end, armorPen: d.armorPen,
     critDmg: d.critDmg, dodgeAdd: d.dodgeAdd, luck: d.luck, P, T,
@@ -124,7 +125,7 @@ export const PANEL = {
   note: { acc: '每點暴擊率 +0.1%、遠程 +1%、破甲 +0.1%，也能支撐敏捷。' },
   preview: '以防禦 ' + V2.preview.def + ' 的目標（灰狼）估算全中時的平均傷害，含裝備與暴擊，不計臨時增益。',
   rules:
-    '新數值試驗（?stats=v2）。支撐缺口＝能力值的一半減去支撐值，最低 0。百分比加成從第 6 點起算；防禦、掉落用總點數。' +
+    '支撐缺口＝能力值的一半減去支撐值，最低 0。百分比加成從第 6 點起算；防禦、掉落用總點數。' +
     '僵直累積只看已分配的升級點數中力量占多少（不含起始值、外觀、裝備與未分配點數）。' +
     '受到的傷害＝B÷(B＋防禦)，B＝50＋攻擊方屬性×2，最少 10%；面板以攻勢 8 估算。' +
     '暴擊率最高 75%（含裝備與招式），暴擊傷害最高 2.5 倍。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。',

@@ -1,4 +1,4 @@
-// 12-21 新數值系統 v2（?stats=v2）：公式、上下限、掉落，以及「沒有參數時遊戲行為完全不變」。
+// 12-21 新數值系統 v2（0.17 起正式規則）：公式、上下限、掉落、正式規則的決定與接線。
 // 僵直條改照第一幕規範 G／IU：規則與驗收案例在 stagger.test.mjs，這裡只驗 v2 的接線。
 import test from 'node:test'
 import assert from 'node:assert/strict'
@@ -172,51 +172,44 @@ test('模擬對照：逐刀法重現 README 三連表的「現行」與「建議
   }
 })
 
-// ---------- 沒有 ?stats=v2 時遊戲行為完全不變 ----------
-function page(search) {
+// ---------- 0.17：新數值是正式規則，由發行版本決定（不看網址參數） ----------
+function page(search, hostname = 'preview.realmclimb.pages.dev') {
   const store = new Map([['rc_name', '旅人']])
   return {
-    location: { search, href: 'https://example.org/' + search },
+    location: { search, hostname, href: 'https://' + hostname + '/' + search },
     localStorage: { get length() { return store.size }, key: i => [...store.keys()][i], getItem: k => store.get(k), setItem: (k, v) => store.set(k, v) },
     document: { createElement: () => ({ style: {} }), body: { append(el) { this.badge = el.textContent } } },
   }
 }
 
-test('無參數：不建立試玩副本、不設 RC_STATS_V2；只有 stats=v2 才開', () => {
-  for (const search of ['', '?stats', '?stats=', '?stats=v1', '?stats=V2', '?bal=pot2']) {
-    const p = page(search), trial = startTrial(p)
+test('0.17：?stats=v2 不再開試玩隔離、不設 RC_STATS_V2；試玩方案不重複套新怪物表', () => {
+  for (const search of ['', '?stats', '?stats=v2', '?stats=v1', '?stats=V2', '?stats=v2&mp=1']) {
+    const p = page(search)
+    assert.equal(startTrial(p), null, search)
     assert.equal(p.RC_STATS_V2, undefined, search)
-    assert.ok(!trial || !trial.statsV2, search)
+    assert.equal(p.RC_BAL_TRIAL, undefined, search)
   }
-  const p = page('?stats=v2'), trial = startTrial(p)
-  assert.equal(p.RC_STATS_V2, true)
-  assert.equal(p.RC_BAL_TRIAL, true) // 單人、不連線、不存檔
-  assert.match(p.document.body.badge, /新數值系統 v2.*\n.*不存檔/)
-  const mobs = { boar: { hp: 280 }, lynx: { hp: 4144 } }
-  trial.apply(mobs)
-  assert.equal(mobs.boar.hp, 192)
-  assert.equal(mobs.lynx.hp, 3000)
-  for (const suffix of ['&mp=1', '&code=x']) {
-    const q = page('?stats=v2' + suffix)
-    assert.equal(startTrial(q), null)
-    assert.equal(q.RC_STATS_V2, undefined)
-  }
-  // 其他試玩方案不受影響：沒有 stats=v2 時怪物表照舊
-  const m2 = { boar: { hp: 280 }, lynx: { hp: 4144 } }
+  // ?bal 試玩只疊自己的方案（新表已由 index.html 統一套過）
+  const m2 = { boar: { hp: 192 }, lynx: { hp: 3000 } }
   startTrial(page('?bal=lynxA')).apply(m2)
-  assert.deepEqual(m2, { boar: { hp: 280 }, lynx: { hp: 3300, dmg: 15 } })
+  assert.deepEqual(m2, { boar: { hp: 192 }, lynx: { hp: 3300, dmg: 15 } })
 })
 
 const combat = read('../combat/combat.js')
 const html = read('../../index.html')
 
-test('地圖：沒有 RC_STATS_V2 時照舊載入 act_stats.mjs；只有 stats=v2 才載入試玩隔離與新模組', () => {
-  const load = "(window.RC_STATS_V2===true?import('./dev/game/stats_v2.mjs'):import('./dev/game/act_stats.mjs'))"
+test('地圖：玩家模組與怪物表共用 V2_RELEASE 一個決定；全域倍率之後、建立野獸前套一次，不走試玩', () => {
+  const load = "(rcRules.V2_RELEASE?import('./dev/game/stats_v2.mjs'):import('./dev/game/act_stats.mjs'))"
   assert.equal(combat.split(load).length, 2)
   assert.equal(combat.split("import('./dev/game/stats_v2.mjs')").length, 2)
-  assert.ok(html.includes("trial=tq.has('bal')||tq.get('stats')==='v2'?(await import('./dev/game/balance_trial.mjs')).startTrial(window):null"))
-  // RC_STATS_V2 只在試玩隔離成功後才設定
-  assert.ok(!/RC_STATS_V2\s*=(?!=)/.test(combat + html))
+  assert.ok(html.includes("const rcRules=await import('./dev/game/stats_v2_table.mjs')"))
+  assert.ok(html.includes("trial=tq.has('bal')||tq.get('senba')==='learn'?(await import('./dev/game/balance_trial.mjs')).startTrial(window):null"))
+  assert.equal(html.split('rcRules.applyMobs(MOBCB)').length, 2)
+  const end = html.indexOf('// ===== COMBAT END =====')
+  const k = html.indexOf('for(const k in MOBCB){const C=MOBCB[k];if(MOB_K_SKIP.has(k))')
+  const ap = html.indexOf('if(rcRules.V2_RELEASE)rcRules.applyMobs(MOBCB)\ntrial?.apply(MOBCB)')
+  assert.ok(k > 0 && k < end && end < ap, '全域倍率 → 戰鬥區塊結束 → 套新表 → 試玩方案')
+  assert.ok(!/RC_STATS_V2/.test(combat + html))
 })
 
 test('戰鬥掛鉤：SV2 為 null 時每個函式都回傳原本的值，不改任何狀態', () => {
@@ -292,6 +285,7 @@ test('戰鬥掛鉤：SV2 開啟時接上新公式（Lv2 全投力量打野豬：
     mobDef: () => 1,
     mobStagger: (m, dur) => calls.push(['stagger', dur]),
     growSave: () => { calls.push(['save']); return true },
+    growStats: () => ctx.GROW.st,
     toast: t => calls.push(['toast', t]),
   }
   const H = runInNewContext(combat.slice(start, end) + '\nSV2=__mod;\n({v2Def,v2CritK,v2CritP,v2Stun,v2Hurt,v2Dodge,v2Poise,v2Orbs})', ctx)

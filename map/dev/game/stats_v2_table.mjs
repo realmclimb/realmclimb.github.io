@@ -1,7 +1,12 @@
-// 12-21 新數值系統 v2 設定表（只在網址加 ?stats=v2 時生效，預定 0.17 上線）。
+// 12-21 新數值系統 v2 設定表（0.17 起為正式規則：六能力、千羽迴信、僵直條）。
 // 數值要改就改這裡；公式在 stats_v2.mjs，戰鬥只留掛鉤（combat.js 搜尋 SV2）。
 // 規格來源：製作人 12-21 決定、dev/docs/stats_v2/README.md（Astra 試算）、dev/docs/stats_v2/claude_draft.md。
-// 這個檔案不 import 任何東西：試玩隔離（balance_trial.mjs）在遊戲腳本開跑前就要讀怪物表。
+// 這個檔案不 import 任何東西：index.html 在遊戲腳本開跑前就要讀它（正式規則的決定與怪物表）。
+
+// 正式規則由發行版本決定，不看網址參數：玩家模組（combat.js 載入 stats_v2.mjs）與怪物表（applyMobs）共用這一個決定。
+// 0.17 起新數值是正式預設；要退回舊制只能改這裡並重新發行，正式站有無參數結果完全一樣。
+export const RELEASE = '0.17'
+export const V2_RELEASE = true
 
 export const V2 = {
   // 六項能力：百分比加成從第 6 點起算（起始 5 點不算）；防禦分母、怪物攻勢、掉落用總點數（README「六項能力怎麼算」）。
@@ -51,7 +56,7 @@ export const V2 = {
   },
 }
 
-// 試玩隔離套用：正式倍率結算後、建立各隻野獸前改怪物表（index.html 的 trial?.apply(MOBCB)）
+// 正式倍率結算後、建立第一隻野獸前套一次（index.html 戰鬥區塊之後；V2_RELEASE 為 true 才套）
 export function applyMobs(mobs, table = V2.mobs) {
   for (const sp in table) {
     const t = table[sp], C = mobs[sp]
