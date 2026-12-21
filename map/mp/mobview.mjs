@@ -71,11 +71,21 @@ export function createMobView(game) {
     } else if (st === 'stag') mobAnim(m, c.stagD >= 0.35 ? c.hitH : c.hitL, 0.05, true, 1.4)
     else if (st !== 'recover') mobAnim(m, c.idle, 0.15)
   }
-  function sharedHit(m, d, grade, a, crit) {
+  function sharedHit(m, d, grade, a, crit, blade) {
     const p = hitPoint(m, m.X - a.X, m.Y - a.Y)
     if (game.skillFX) game.skillFX.feedback('hit', p, grade)
     else burst(p, 8, 0xffda90, 5, 0.24)
     m.cb.flash = Math.max(m.cb.flash, 0.45)
+    // 只用這次確認的刀擊。切換或解除後才到的舊命中，不借用新元素。
+    if (blade >= 1 && blade <= 4) {
+      const r = globalThis.RCMP?.remotes?.get(a.id)
+      if (r?.enchantEl === (blade <= 2 ? 'fire' : 'ice')) {
+        // 特效模組即使尚未載入或拋錯，也不能中斷其後的主控傷害同步。
+        try {
+          globalThis.__mpHost?.hitEnchantFX?.(r, m, p, blade === 2 || blade === 4)
+        } catch (err) { console.warn('遠端附魔命中', err) }
+      }
+    }
     p.y += 0.85
     dmgNum(p, String(d), crit ? 'big' : grade >= 2 ? 'hv' : '', true)
   }

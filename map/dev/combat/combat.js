@@ -1184,7 +1184,7 @@ function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgN
  else{burst(hp,[6,12,20,30][grade],[0xb8c8d8,0xfff0d0,0xffd27a,0xffc14a][grade],[4,6,8,10][grade],[.2,.26,.32,.38][grade]);
  flash(hp,[.45,.75,1.0,1.35][grade],[0xd8e8ff,0xfff6e8,0xffe0a0,0xffd070][grade],[.08,.1,.13,.16][grade]);if(grade>=2)ringFx(hp,grade);}
  dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(dmg),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
- if(m.net?.hit(dmg,grade,res==='armor'?0:res==='brk'?-(A.stag?A.stag/10:.4):A.stag?A.stag/10:big?.4:.18,(A.push||0)*.6,ux,uy,crit))return;
+ if(m.net?.hit(dmg,grade,res==='armor'?0:res==='brk'?-(A.stag?A.stag/10:.4):A.stag?A.stag/10:big?.4:.18,(A.push||0)*.6,ux,uy,crit,enchVisual(A.fx==='p'?0:A.heavy?2:1)))return;
  if(SV2&&v2Poise(m,SV2.attackForce(a.code,a.k),res))return;
  if(res==='kill'){mobDie(m,Math.atan2(dx,dy));return}
  if(res==='brk'){mobStagger(m,A.stag?A.stag/10:.4);dmgNum(hp.clone().add(new THREE.Vector3(0,1,0)),'打斷','stag');return}
@@ -2756,7 +2756,7 @@ function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter|
  if(o.magic)o.magic.impact(o.kind,hp,grade,res==='armor');else if(o.fx)o.fx.hit(m,hp,grade,res==='armor');else{burst(hp,[6,12,20,28][grade],[0xb8c8d8,0xfff0d0,0xffd27a,0xffc14a][grade],[4,6,8,10][grade],[.2,.26,.32,.38][grade]);flash(hp,[.45,.75,1.0,1.3][grade],[0xd8e8ff,0xfff6e8,0xffe0a0,0xffd070][grade],[.08,.1,.13,.16][grade]);}
  dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
  if(counter&&res!=='armor')CB.counter=0;   // 反擊／影步的必定暴擊只算下一擊
- if(m.net?.hit(d,grade,res==='armor'?0:res==='brk'?-(o.kick?.5:.6):o.strong||o.kick?.4:.18,res==='armor'?0:o.kick?5.5:o.up?3:0,dx/l,dy/l,crit))return;
+ if(m.net?.hit(d,grade,res==='armor'?0:res==='brk'?-(o.kick?.5:.6):o.strong||o.kick?.4:.18,res==='armor'?0:o.kick?5.5:o.up?3:0,dx/l,dy/l,crit,enchVisual(o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1)))return;
  if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id,m.sp),res))return;
  if(res==='kill'){mobDie(m,Math.atan2(dx,dy));return}if(res==='brk'){mobStagger(m,o.kick?.5:.6);dmgNum(hp.clone().add(new THREE.Vector3(0,1,0)),'打斷','stag');return}if(res==='armor')return;
  if(c.immune<=0&&!(c.timid&&c.st==='chase'&&!o.strong&&!o.kick))mobStagger(m,o.strong||o.kick?.4:.18)}
@@ -3091,6 +3091,8 @@ for(const el of ['fire','ice']){const E0=ENCH[el];
 {const t=SKW_TABS.find(x=>x[0]==='輔助')||SKW_TABS.find(x=>x[0]==='魔法');if(t)t[1]=[...t[1],ENCH.fire.id,ENCH.ice.id]}
 if(typeof SKW2_META==='object')for(const el of ['fire','ice']){const E0=ENCH[el];SKW2_META[E0.id]={t:'附魔',el:el==='fire'?'火':'冰',lv:E0.lv,req:E0.req,...(E0.rare?{rare:1}:{})}}
 if(typeof SKW2_PLAN==='object')for(let i=SKW2_PLAN.length-1;i>=0;i--)if(SKW2_PLAN[i][1]===ENCH.fire.name||SKW2_PLAN[i][1]===ENCH.ice.name)SKW2_PLAN.splice(i,1);
+// 跟附魔特效入口使用同一種刀擊分類，獨立於暴擊與傷害等級。
+function enchVisual(blade){return !blade||!EN.on?0:EN.on==='ice'?blade+2:blade}
 function enchFX(el){try{if(typeof setEnchantFX==='function')setEnchantFX(el);else contactFX?.setEnchant?.(el)}catch(e){console.warn('附魔特效',e)}}
 // 狀態改變只走這裡：特效、廣播（mp.js 收 rc:enchant）、提示、技能窗
 function enchSet(el,why){const was=EN.on;if(was===el)return false;EN.on=el;EN.left=el?1:0;enchFX(el);window.__rcEnchant=el;
