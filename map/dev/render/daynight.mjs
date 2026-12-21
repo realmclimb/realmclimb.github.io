@@ -1,11 +1,41 @@
-// 12-21 晝夜系統的畫面套用（預覽版，只有網址 ?daynight=1 才載入；正式站的參數閘門會清掉參數，所以正式站一律不載入）。
+// 晝夜系統預設開啟，預覽站可用 ?daynight=0 關閉。
 // 時間與各時刻的參數在 dev/game/gametime.mjs；這裡只把參數疊到現有光線上，作法跟天氣（weather.mjs 的 createWeatherLook）一樣：
 //   每幀在光色模組（look）與天氣之後 apply，下一幀開始先 restore，不會和其他模組每幀寫的值累乘。
 // 天空、燈頭材質、燈火光暈的著色器只在這裡加 uniform（錨點字串保留給 look.mjs），所以沒開晝夜時完全不動。
 // 夜晚以「看得清楚」優先：月光、天光、曝光都有下限（NIGHT），燈火用既有燈頭模型自己的貼圖發光＋原本的光暈，點光源最多 MAX_LIGHTS 盞、不投影。
 import { lookAt, NIGHT } from '../game/gametime.mjs'
 
-export const MAX_LIGHTS = 3
+export const MAX_LIGHTS = 2
+
+// 在地形上取樣光斑高度，衰減由像素著色器平滑計算。所有燈共用一份幾何，只在新增燈時重建。
+// X/Z 是 three 座標。高度另取地表，避免把光畫到牆頂或路人身上。
+function groundPools(T, emitters, ground) {
+  const pos = [], radial = [], indices = []
+  const n = 6
+  for (const [cx, , cz, size] of emitters) {
+    const fire = size > 2.5
+    const radius = fire ? 7.5 : 6.5
+    const strength = fire ? 0.32 : 0.36
+    const first = pos.length / 3
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+      const u = 2 * i / n - 1, v = 2 * j / n - 1
+      const x = cx + radius * u, z = cz + radius * v
+      const y = ground(x, z)
+      pos.push(x, y + 0.095, z)
+      radial.push(u, v, strength)
+      if (i < n && j < n) {
+        const k = first + j * (n + 1) + i, b = k + n + 1
+        indices.push(k, b, k+1, k+1, b, b+1)
+      }
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  g.setAttribute('radial', new T.Float32BufferAttribute(radial, 3))
+  g.setIndex(indices)
+  return g
+}
+
 
 // 天空球：夜空漸層、月亮、星星、晨昏地平線暖光。太陽光暈改讀「真正的太陽方向」dnSun（主光在晨昏會抬高、在夜晚換成月光）。
 export function patchSky(T, material) {
@@ -78,7 +108,7 @@ export const CLOCK_CSS =
   '#rcGT i{flex:none;width:15px;height:15px;background:var(--gt-c);-webkit-mask:var(--gt-a) center/contain no-repeat;mask:var(--gt-a) center/contain no-repeat}' +
   Object.entries(CLOCK_ICONS).map(([p, [c, d]]) => `#rcGT[data-p=${p}]{--gt-c:${c};--gt-a:${art(d)}}`).join('')
 
-export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, horizon, sky, sunDir, waterSun, water, lamps = [], lights = [], emitters = [] }) {
+export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, horizon, sky, sunDir, waterSun, water, lamps = [], lights = [], emitters = [], ground = () => 0 }) {
   const L = {}
   // 跟 index.html 原本的 SUNDIR 同一種算法（逐位相同），鎖定時可以完全還原
   const noon = new T.Vector3(-0.45, 0.75, 0.35).normalize()
@@ -111,11 +141,8 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
     sunC: new T.Color(), hemiC: new T.Color(), groundC: new T.Color(), fogC: new T.Color(), hz: new T.Color(),
   }
   let k = 1, // 晝夜效果的權重（0＝原本的光線：劇情鎖定時慢慢退回）
-    first = true,
-    lightT = 0
+    first = true
   const lerp = (v) => 1 + (v - 1) * k
-  const near = new Float32Array(MAX_LIGHTS).fill(1e9),
-    pick = new Int32Array(MAX_LIGHTS)
   const spotAt = new T.Vector3()
   let spotOn = false
   for (const l of lights) {
@@ -135,57 +162,56 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
     skySun.copy(real)
   }
 
-  // 最近的幾盞燈放點光源（每 0.4 秒重選；emitters 是 three 座標 [x, y, z, 大小]）
-  function placeLights(dt, power) {
-    if (!lights.length) return
-    lightT -= dt
-    if (lightT <= 0 && power > 0) {
-      lightT = 0.4
-      near.fill(1e9)
-      pick.fill(-1)
-      const c = camera.position
-      // 第二幕要互動的地點在 60 m 內：第一盞給它，其餘照最近的燈
-      const sd = (spotAt.x - c.x) ** 2 + (spotAt.y - c.y) ** 2 * 0.25 + (spotAt.z - c.z) ** 2
-      const first = spotOn && sd < 3600 ? 1 : 0
-      for (let i = 0; i < emitters.length; i++) {
-        const e = emitters[i],
-          d = (e[0] - c.x) ** 2 + (e[1] - c.y) ** 2 * 0.25 + (e[2] - c.z) ** 2
-        if (d > 3600) continue
-        for (let j = first; j < lights.length; j++)
-          if (d < near[j]) {
-            for (let q = lights.length - 1; q > j; q--) {
-              near[q] = near[q - 1]
-              pick[q] = pick[q - 1]
-            }
-            near[j] = d
-            pick[j] = i
-            break
-          }
-      }
-      for (let j = 0; j < lights.length; j++) {
-        const l = lights[j]
-        if (j < first) {
-          l.position.copy(spotAt)
-          l.userData.on = true
-          l.userData.kind = 2
-          continue
-        }
-        const e = emitters[pick[j]]
-        if (e) l.position.set(e[0], e[1] - 0.15, e[2])
-        l.userData.on = !!e
-        l.userData.kind = e && e[3] > 2.5 ? 1 : 0
+  // 夜幕決定全部燈的亮度，不依玩家位置輪換。廣場營火固定補光給人物，另一盞給第二幕提示。
+  let pool = null, poolCount = 0
+  function placeLights(power) {
+    if (poolCount !== emitters.length) {
+      poolCount = emitters.length
+      const g = groundPools(T, emitters, ground)
+      if (pool) {
+        pool.geometry.dispose()
+        pool.geometry = g
+      } else {
+        const material = new T.ShaderMaterial({
+          transparent: true, depthWrite: false, blending: T.AdditiveBlending,
+          uniforms: { lit: { value: 0 }, density: { value: 0 } },
+          vertexShader: `
+            attribute vec3 radial;
+            uniform float density;
+            varying vec3 glow;
+            void main(){
+              vec4 p = modelViewMatrix * vec4(position, 1.);
+              float h = p.z * density;
+              glow = vec3(radial.xy, radial.z * exp(-h*h));
+              gl_Position = projectionMatrix * p;
+            }`,
+          fragmentShader: `
+            uniform float lit;
+            varying vec3 glow;
+            void main(){
+              float a = max(0., 1. - dot(glow.xy, glow.xy));
+              gl_FragColor = vec4(1., .53, .23, lit * glow.z * a*a*a);
+            }`,
+        })
+        pool = new T.Mesh(g, material)
+        pool.name = '街燈與營火地光'
+        scene.add(pool)
       }
     }
-    for (const l of lights) {
-      const kind = l.userData.kind
-      // 0 街燈、1 營火、2 第二幕互動點（小一點、偏白，跟燈火分得出來）
-      l.intensity = l.userData.on ? power * (kind === 1 ? 2.6 : kind === 2 ? 1.6 : 2.1) : 0
-      l.distance = kind === 1 ? 18 : kind === 2 ? 10 : 15
-      if (kind === 2) l.color.setRGB(1, 0.86, 0.66)
-      else l.color.copy(lampColor)
+    if (pool) {
+      pool.visible = power > 0 && poolCount > 0
+      pool.material.uniforms.lit.value = power
+      pool.material.uniforms.density.value = fog.density
     }
+    const camp = lights[1]
+    if (camp?.userData.camp) camp.intensity = power * 1.75
+    const l = lights[0]
+    if (!l) return
+    l.intensity = spotOn && camera.position.distanceToSquared(spotAt) < 3600 ? power * 1.6 : 0
+    l.position.copy(spotAt)
+    l.distance = 10
+    l.color.setRGB(1, 0.86, 0.66)
   }
-
 
   return {
     L,
@@ -281,7 +307,7 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
         halo.material.uniforms.dnL.value = lit
         if (lit > 0.01) halo.visible = true
       }
-      placeLights(dt, lit)
+      placeLights(lit)
     },
   }
 }

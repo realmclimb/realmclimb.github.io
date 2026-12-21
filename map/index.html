@@ -768,7 +768,7 @@ const camera=new THREE.PerspectiveCamera(55,1,.2,9000);
 scene.add(new THREE.HemisphereLight(0xdfeeff,0x5a4a34,.6));
 /* 12-21 晝夜系統：0.17 起正式預設開啟（沒參數＝開啟）。預覽站、本機可用 ?daynight=0 關掉比對；正式站的參數閘門會清掉參數＝一律開啟。點光源在這裡一次建好（上限 3 盞＝daynight.mjs 的 MAX_LIGHTS、不投影），材質第一次編譯就含它們，不會半路重編。 */
 const DAYNIGHT=new URLSearchParams(location.search).get('daynight')!=='0',DNLAMP=[],DNLIGHTS=[];let RC_DATE=null;
-if(DAYNIGHT)for(let i=0;i<3;i++){const l=new THREE.PointLight(0xffa04d,0,13,2);l.castShadow=false;scene.add(l);DNLIGHTS.push(l)}
+if(DAYNIGHT)for(let i=0;i<2;i++){const l=new THREE.PointLight(0xffa04d,0,13,2);l.castShadow=false;scene.add(l);DNLIGHTS.push(l)}
 const sun=new THREE.DirectionalLight(0xfff0d6,.9);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
 const SHF=new THREE.Vector3();Object.assign(sun.shadow.camera,{left:-55,right:55,top:55,bottom:-55,near:1,far:600});   /* 12-15 ±70 → ±55 並往鏡頭前方挪 20 m（畫面內涵蓋到前方 75 m、左右 55 m；同一張陰影貼圖解析度變高約 1.6 倍） */sun.shadow.bias=-.0006;sun.shadow.normalBias=.4;scene.add(sun);scene.add(sun.target);
 const SUNDIR=new THREE.Vector3(-.45,.75,.35).normalize();
@@ -1211,7 +1211,7 @@ function box(X,Y,y,w,d,h,mat,ang=0){const m=sh(new THREE.Mesh(boxG,mat));m.scale
 // 斜板（橋、坡道、棧道），可站
 function deck(ax,ay,bx,by,width,ta,tb,mat,walk=true,th=.5){const l=Math.hypot(bx-ax,by-ay),ang=Math.atan2(by-ay,bx-ax);const dh=tb-ta;
  const m=sh(new THREE.Mesh(!mat||mat===mats.wood?plankGeo(Math.hypot(l,dh)):boxG,mat||mats.wood));m.scale.set(Math.hypot(l,dh),th,width);m.position.copy(E((ax+bx)/2,(ay+by)/2,(ta+tb)/2-th/2));m.rotation.set(0,ang,Math.atan2(dh,l),'YZX');scene.add(m);
- if(walk)WALK.push({x:(ax+bx)/2,y:(ay+by)/2,c:Math.cos(ang),s:Math.sin(ang),hl:l/2,hw:width/2+.2,pad:.2,ta,tb,sf:!mat||mat===mats.wood?'plank':'stone'});return m}
+ if(walk)WALK.push({x:(ax+bx)/2,y:(ay+by)/2,c:Math.cos(ang),s:Math.sin(ang),hl:l/2,hw:width/2+.2,pad:.2,ta,tb,th,sf:!mat||mat===mats.wood?'plank':'stone'});return m}
 const bridgeParts=new WeakSet(),BRSEG=[];let BRM=[];const PH={tide:[],obs:[],lamp:[],sig:[]};   // 12-14 第一幕物件的程式佔位，模型載好後藏起來
 const bridgePlans=[],XR=[];
 function planBridge(ax,ay,bx,by,width,minTop){
@@ -3823,7 +3823,7 @@ function ringFx(p,grade,col,flat){const R=RINGS.find(q=>q.t>=q.L)||RINGS[0];R.t=
 function stepRings(dt){for(const R of RINGS){if(R.t>=R.L){R.m.visible=false;continue}R.t+=dt;const u=Math.min(1,R.t/R.L),s=R.r*(.2+.8*(1-(1-u)*(1-u)));R.m.scale.set(s,s,s);R.m.material.opacity=(1-u)*.8;
  if(R.flat)R.m.rotation.set(-Math.PI/2,0,0);else R.m.quaternion.copy(camera.quaternion)}}
 // ---------- 玩家被打（照遊戲 hurtMe） ----------
-function hurtHero(raw,m,heavy){if(CB.dead||window.RC_MODAL)return'none';CB.fightT=2.5;   /* 12-15 任務對話開著時不受傷（Codex #87） */
+function hurtHero(raw,m,heavy){if(CB.dead||window.RC_SAFE)return'none';CB.fightT=2.5;
  if(CB.dodgeI>0){perfectDodge(m);return'dodged'}
  if(CB.iframe>0)return'immune';
  let dmg=raw,kb=9,res='hit';const wall=CB.buff&&CB.buff.wall>0;const fa=Math.atan2(m.X-P.X,m.Y-P.Y);const bp=hero.position.clone().add(new THREE.Vector3(Math.sin(fa)*.55,1.1,-Math.cos(fa)*.55));
@@ -3872,13 +3872,13 @@ function reviveHero(){
  else{teleport(GROW.home[0],GROW.home[1]);toast(CB.deathMsg||'倒下了：已在西門外重生')}
  hPlay('Idle',.2,1,true);
  if(CB.returnFirst&&!first)toggleView(true);
- window.RC_MODAL=false;gameInput?.reset();pointer?.sync()
+ window.RC_MODAL=CB.modalAtDeath&&!!window.RC_MODAL;CB.modalAtDeath=false;gameInput?.reset();pointer?.sync()
 }
 function heroDie(){
  if(CB.dead)return;
  CB.hp=0;CB.dead=true;CB.deadT=0;CB.atk=CB.dodge=CB.charge=CB.hurt=CB.cast=CB.queued=CB.lock=null;
  CB.guard=CB.guardHeld=false;CB.visYaw=CB.hop=HOT.t=0;P.climb=null;cancelBlade();
- window.RC_MODAL=true;gameInput?.reset();pointer?.sync();
+ CB.modalAtDeath=!!window.RC_MODAL;window.RC_MODAL=true;gameInput?.reset();pointer?.sync();
  if(mmBig)toggleMm();
  CB.returnFirst=first;if(first)toggleView(true);
  const fall=hPlay('Death_A',.08,1,false);
@@ -4762,10 +4762,10 @@ function deerFlee(m,A,d,face,dt){
  locoAnim(m);return true
 }
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
-function cbMob(m,dt){const c=m.cb;if(!c)return false;if(window.RC_MODAL&&c.agg&&(!m.net||m.net.solo()))return true;   /* 對話期間交戰中的野獸停手 */
+function cbMob(m,dt){const c=m.cb;if(!c)return false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
  const dx=A.X-m.X,dy=A.Y-m.Y,d=Math.hypot(dx,dy);mobFlash(m,dt);
- // 與野獸共用暫停條件、戰鬥時鐘及交戰者。多人沒有有效目標時按最遠距離回穩。
+ // 與野獸共用戰鬥時鐘及交戰者，介面只鎖操作。多人沒有有效目標時按最遠距離回穩。
  if(c.pz&&SV2&&!m.net?.follow)SV2.poiseTick(c.pz,dt,m.net&&absent?Infinity:d);
  // 12-21 岩羊群：生命變少＝被打（本機、技能、隊友打的都算）→ 這隻不逃了、回頭用頂角／衝撞反擊；還在吃草的同群受驚逃開
  if(c.herd){if(c.hp<c.hpSeen&&!m.net?.follow){c.flee=false;if(c.st==='roam')alertDeer(m)}c.hpSeen=c.hp}
@@ -5109,7 +5109,7 @@ function cbTime(dt){
  for(const m of MOBS){const c=m.cb;if(!c?.posed)continue;
   m.g.position.copy(c.basePos);if(c.neck)c.neck.quaternion.copy(c.baseQ);c.posed=false
  }
- const hold=Math.min(dt,Math.max(0,CB.hs));CB.hs-=hold;if(motion)motion.pack.prepare(dt-.94*hold,MOBS,P,CB.dead||window.RC_MODAL);return dt-.94*hold
+ const hold=Math.min(dt,Math.max(0,CB.hs));CB.hs-=hold;if(motion)motion.pack.prepare(dt-.94*hold,MOBS,P,CB.dead||window.RC_SAFE);return dt-.94*hold
 }
 let shakeAge=0;
 const shakeV=new THREE.Vector3();
@@ -5650,7 +5650,7 @@ function learnSkill(k){
 function refreshLearning(){refreshSkillKeys();if(!skw.hidden)skwRender()}
 window.addEventListener('rc:cosmetics',refreshLearning);
 if(SKW2)window.addEventListener('rc:grow',e=>{if(e.detail?.why==='alloc')refreshLearning()});
-function skwToggle(open){const o=open??skw.hidden;if(o===!skw.hidden)return;if(o&&window.RC_MODAL)return;skw.hidden=!o;panelSound(o);window.RC_MODAL=window.RC_SAFE=o;if(gameInput)gameInput.reset();if(!o){hbCancel();hbPick=null}skwRender()}
+function skwToggle(open){const o=open??skw.hidden;if(o===!skw.hidden)return;if(o&&window.RC_MODAL)return;skw.hidden=!o;panelSound(o);window.RC_MODAL=o;if(gameInput)gameInput.reset();if(!o){hbCancel();hbPick=null}skwRender()}
 /* 12-17 T119 A8：學之前就看得到效果（數值取技能資料，Ⅰ 階基礎值） */
 const SK_FX={
  cleave:S=>'朝前方 '+S.len+' m 直線重斬，路上的敵人都會被砍到。',
@@ -5861,12 +5861,12 @@ function chOpen(tab){
  if(!chP.hidden){if(valid&&!chAsk&&chTab!==tab){chTab=tab;chRender();chP.scrollTop=0}return true}
  chTab=valid?tab:'stats';
  if(window.RC_MODAL){const sh=window.__inv&&window.__inv.SHOP;if(sh&&sh.isOpen())sh.close();if(window.RC_MODAL)return false}   // 背包／裝備開著就換成能力值；任務對話、創角中不開
- chClear();chP.hidden=false;panelSound(true);window.RC_MODAL=window.RC_SAFE=true;if(gameInput)gameInput.reset();chRender();return true}
+ chClear();chP.hidden=false;panelSound(true);window.RC_MODAL=true;if(gameInput)gameInput.reset();chRender();return true}
 // force＝不問直接放棄暫存；later＝用按鍵關的，等這個按鍵事件跑完才放開遊戲輸入。回傳 false＝有暫存，已跳出詢問
 function chClose(force,later){if(chP.hidden)return true;if(!force&&chSum()>0){chAsk=true;chRender();return false}
  chDispose();chClear();chP.hidden=true;panelSound(false);const off=()=>{
   if(!chP.hidden)return;
-  window.RC_MODAL=window.RC_SAFE=false;
+  window.RC_MODAL=false;
   // 鍵盤關窗時 hidden 的觀察器先於計時器執行，解除輸入封鎖後再同步 T66 游標。
   if(typeof pointer!=='undefined')pointer?.sync()
  };if(later)setTimeout(off,0);else off();return true}
@@ -6903,7 +6903,8 @@ async function placeModels(){
  const toC=(cx,cy,x,y)=>Math.atan2(cx-x,-(cy-y));   // 正面朝向 (cx,cy) 的 rot
  if(got.A38L&&got.A30&&got.A36){MODEL_PROPS=true;
   // 營火：井字柴堆＋12 顆河石圍一圈（正面朝外、背面朝火）＋四張長凳面向火
-  const g0=gridH(558,232);PM('A38L',{X:558,Y:232,rot:.4,s:.557},25,70,160);fire(558,232,g0+.63,1.35);   /* 12-15 原本 glow()（光暈＋實心發光球），換成火焰 */
+  const g0=gridH(558,232);PM('A38L',{X:558,Y:232,rot:.4,s:.557},25,70,160);fire(558,232,g0+.63,1.35);
+  if(DAYNIGHT){const camp=DNLIGHTS[1];camp.position.copy(E(558,232,g0+1.2));camp.distance=15;camp.userData.camp=true}   /* 12-15 原本 glow()（光暈＋實心發光球），換成火焰 */
   for(let i=0;i<12;i++){const a=i/12*Math.PI*2+.13,X=558+Math.cos(a)*1.55,Y=232+Math.sin(a)*1.55;PM('A38S',{X,Y,rot:Math.atan2(Math.cos(a),-Math.sin(a))+(hash2(i,7)-.5)*.4,s:.29*(.9+hash2(i,3)*.22),cg:null,col:null},12,40,110)}
   // 營火石圈外緣＝排列半徑＋河石半徑。整圈共用平滑切線，地面微小高差不再讓相鄰石頭交替擋路。
   colCircle(558,232,1.55+.25,g0+.55)
@@ -7679,6 +7680,20 @@ function landingFloor(x,y,feet,g){
  }
  return g
 }
+// walkTop 只找腳下支撐。頭頂另查實體板底，避免從低坡側面走進去，也保留高橋下的通道。
+// 與 walkTop 共用格網和斜率，排除已能跨上去的踏面及純邏輯平台。
+function deckCeiling(x,y,feet){
+ const i=Math.floor(x/CELL),j=Math.floor(y/CELL),wk=walkCell(i,j,i*1000+j).wk
+ let ceiling=Infinity
+ for(const w of wk){
+  if(!w.th)continue
+  const dx=x-w.x,dy=y-w.y,u=dx*w.c+dy*w.s
+  if(Math.abs(u)>w.hl+1e-6||Math.abs(dy*w.c-dx*w.s)>w.hw)continue
+  const top=L(w.ta,w.tb,(u+w.hl)/(2*w.hl))
+  if(top>feet+STEP)ceiling=Math.min(ceiling,top-w.th)
+ }
+ return ceiling
+}
 // 一次只試一個小步，落腳和抬腳都要有空間。已經被行人擠到時只准減少重疊。
 function tryMove(nx,ny,near){
  if(nx<3||ny<3||nx>1197||ny>1097)return false
@@ -7695,6 +7710,8 @@ function tryMove(nx,ny,near){
   if(!P.onG&&g>P.y+.25)return false
  }else if(g-P.y>1.3)return false
  const foot=!P.swim&&(P.onG||P.vy<=0&&P.y-g<1.2)?g:P.y
+ const headBase=P.swim?Math.max(g,foot,waterAt(nx,ny)-SW_D):foot
+ if(headBase+BODY>deckCeiling(nx,ny,headBase))return false
  if(blocked(nx,ny,Math.min(foot,P.y),true,foot)||foot!==P.y&&blocked(nx,ny,Math.max(foot,P.y),true)){
   const p0=stuckPen(P.X,P.Y,P.y)
   if(!(p0>0)||stuckPen(nx,ny,Math.min(foot,P.y))>=p0-1e-5)return false
@@ -7790,7 +7807,7 @@ function updatePrompt(){
 function step(dt){
  if(P.onG&&!P.swim&&!P.climb&&!CB.dead&&!CCMODE&&!window.RC_MODAL)window.__mpBodies?.separate(dt,peerStep,PR*2,BODY)
  bladeState.rig?.restore();motion?.hero?.restore();
- let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;f-=jv.y;r+=jv.x;
+ let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;if(!window.RC_MODAL){f-=jv.y;r+=jv.x}
  const cbs=cbMove(dt);if(cbs&&cbs.lock){f=0;r=0}   // 12-13 戰鬥：出招、閃避、格擋、受擊時由戰鬥決定位置與動作
  const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired;let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
  if(!l||P.climb){jam.t=jam.glide=0;jam.side=1}
@@ -7818,8 +7835,8 @@ function step(dt){
  if(P.swim&&!wasSw)splash(P.X,P.Y,ws2,Math.min(1,.35+Math.max(0,-P.vy)/8));
  wadeFx(dt,P.swim,dep2,ws2,v);
  if(P.swim){P.y=Math.max(g,L(P.y,ws2-SW_D,Math.min(1,dt*6)));P.vy=0;P.onG=true}
- else{P.vy-=24*dt;{const ny=P.y+P.vy*dt;if(P.vy>0&&treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y))P.vy=0;else P.y=ny}if(P.y<=g){const fall=P.onG?0:-P.vy;P.y=g;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.05&&P.vy<0&&P.y-g<.35&&P.onG){P.y=g;P.vy=0}else if(P.y>g+.35)P.onG=false;
-  const onWalk=g>gridH(P.X,P.Y)+.05;if(P.onG&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){const e=1.5;const gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e);const gl=Math.hypot(gx,gy)||1;const nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5;if(!blocked(nx,ny,P.y)){P.X=nx;P.Y=ny}stTxt='太陡，滑下來'}}
+ else{P.vy-=24*dt;{const ny=P.y+P.vy*dt;if(P.vy>0&&(ny+BODY>deckCeiling(P.X,P.Y,P.y)||treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y)))P.vy=0;else P.y=ny}if(P.y<=g){const fall=P.onG?0:-P.vy;P.y=g;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.05&&P.vy<0&&P.y-g<.35&&P.onG){P.y=g;P.vy=0}else if(P.y>g+.35)P.onG=false;
+  const onWalk=g>gridH(P.X,P.Y)+.05;if(P.onG&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){const e=1.5;const gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e);const gl=Math.hypot(gx,gy)||1;const nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5;if(!blocked(nx,ny,P.y)&&P.y+BODY<=deckCeiling(nx,ny,P.y)){P.X=nx;P.Y=ny}stTxt='太陡，滑下來'}}
  if(first&&!TALKC.k&&!CB.lock&&!CB.atk&&!CB.cast&&!CB.dodge&&!P.climb&&!CB.dead)P.head=cam.yaw
  if(heroMix){if((cbs&&cbs.anim)||P.swim||P.climb)JMP=null;else if(JMP&&JMP.st==='land'&&(JMP.t>=.35||(v>.1&&JMP.t>.1)))JMP=null;   /* 落地 0.35 秒或 0.1 秒後開始移動就交回走跑待機 */
  if(cbs&&cbs.locked)lockMove(v);else if(cbs&&cbs.anim){}else if(minePose()){}else if(P.swim&&heroActs.Swim_Idle){if(v>.1)heroPlay('Swim_Forward',CL(v/1.4,.8,1.5));else heroPlay('Swim_Idle')}else if(JMP&&!P.climb&&!(P.onG&&v>.1&&JMP.st==='land'&&JMP.t>.1)&&jumpPose(dt)){}else if(!P.onG&&P.vy!==0&&heroCur==='Jump_Full_Short'){}else if(v>.1){
@@ -8509,8 +8526,8 @@ async function invInit(){let cid=localStorage.getItem('rc_cid');if(!cid){cid=Mat
  });
  const W0=(v,X,Y,y)=>v.set(X-600,y,550-Y);
  LOOT=mountLoot({store:progressStore,key:'rc_loot_'+cid,THREE,scene,ground:(X,Y)=>walkTop(X,Y,999),world:W0,inv:INV,luck:()=>{const g=window.__grow&&window.__grow.get();return(g&&g.derived&&g.derived.luck)||1},onPick:(t,g,it,k,at)=>{if(SHOP)SHOP.feed(t,k);if(k!=='bagReturn'&&(g||(it&&it.length)))(window.RC_AUDIO&&window.RC_AUDIO.ready&&window.RC_AUDIO.play('loot',.9))||sfx('perfect',.35);if(at)lootFloat(at,W0)}});
- import('./dev/game/party_ui.mjs').then(({mountParty})=>{PARTY=mountParty({toast,keyLabel:()=>gameInput?gameInput.label('party'):'P',isKey:c=>gameInput?gameInput.action(c)==='party':c==='KeyP',onModal(open){panelSound(open);window.RC_MODAL=open;window.RC_SAFE=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}})}).catch(e=>console.log('party ui fail',e.message));   /* 12-17 製作人：組隊（P 鍵） */
- SHOP=mountShopUI({inv:INV,canLearnOrb,learnAndPlace,onModal(open){panelSound(open,'bag');window.RC_MODAL=open;window.RC_SAFE=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}},bagKey:()=>gameInput?gameInput.label('bag'):'I',healKey:()=>gameInput?gameInput.label('heal'):'R',hp01:()=>CB.hp/(D.maxHp||1),talkLine:id=>SMALL&&QST?SMALL.pick(id,QST.view()):'',isBagKey:c=>gameInput?gameInput.action(c)==='bag':c==='KeyI',isEquipKey:c=>gameInput?gameInput.action(c)==='equip':c==='KeyE',equipKey:()=>gameInput?gameInput.label('equip'):'E',tp:{list:()=>WPT.list(),why:()=>tpWhy(true),start:tpStart,openMap:()=>tpMapOpen()}});
+ import('./dev/game/party_ui.mjs').then(({mountParty})=>{PARTY=mountParty({toast,keyLabel:()=>gameInput?gameInput.label('party'):'P',isKey:c=>gameInput?gameInput.action(c)==='party':c==='KeyP',onModal(open){panelSound(open);window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}})}).catch(e=>console.log('party ui fail',e.message));   /* 12-17 製作人：組隊（P 鍵） */
+ SHOP=mountShopUI({inv:INV,canLearnOrb,learnAndPlace,onModal(open){panelSound(open,'bag');window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}},bagKey:()=>gameInput?gameInput.label('bag'):'I',healKey:()=>gameInput?gameInput.label('heal'):'R',hp01:()=>CB.hp/(D.maxHp||1),talkLine:id=>SMALL&&QST?SMALL.pick(id,QST.view()):'',isBagKey:c=>gameInput?gameInput.action(c)==='bag':c==='KeyI',isEquipKey:c=>gameInput?gameInput.action(c)==='equip':c==='KeyE',equipKey:()=>gameInput?gameInput.label('equip'):'E',tp:{list:()=>WPT.list(),why:()=>tpWhy(true),start:tpStart,openMap:()=>tpMapOpen()}});
  window.__inv={INV,LOOT,SHOP,WPT};console.log('inv ok');window.__grow?.learnFix?.();   /* 0.17 審查 4：背包就緒後補完或回復上次中斷的技能學習交易 */mineInit(cid);cloakInit()}catch(e){console.log('inv init fail',e&&e.message)}}
 // 12-15 傳送卷軸（製作人 12-15 決定）：走到地圖上有名字的地點就記下（dev/game/waypoints.mjs，存 rc_wp），在背包裡用卷軸選地點傳送。
 // 施放 1.5 秒（TPM.CAST）：移動、跳、翻滾、出招、被打中就中斷，不扣卷軸；倒下、交戰中、創角中、對話中、游泳攀繩時不能用。
@@ -8826,7 +8843,7 @@ async function sideInit(cid){try{SIDEG?.destroy();SIDEG=null;
   tide:()=>tide,setTide:t=>setTide(t),teleport:(X,Y)=>teleport(X,Y),flash,beam,npcModel:hidNpc,
   sbClient:()=>import('../js/sb/client.js').then(m=>m.getClient()),charName:()=>window.RC_PLAYER?.name||localStorage.getItem('rc_name')||'',
   floatText:(X,Y,t)=>dmgNum(E(X,Y,walkTop(X,Y,999)+1.6),t,'loot'),
-  onModal(open){panelSound(open,'bag');window.RC_MODAL=open;window.RC_SAFE=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});
+  onModal(open){panelSound(open,'bag');window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});
  window.__side=SIDEG;console.log('side ok')}catch(e){console.log('side init fail',e&&e.message)}}
 async function questInit(){try{
  const[{createQuestEngine,linkActs},{mountQuestUI},act1,act2]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch(rcVersioned('./dev/game/quests_act1.json?v=69f47b3ff5')).then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()}),
@@ -8837,7 +8854,7 @@ async function questInit(){try{
  let cid=localStorage.getItem('rc_cid');if(!cid){cid=Math.random().toString(36).slice(2,10);try{localStorage.setItem('rc_cid',cid)}catch(e){}}
  // 正式地圖每 480 秒以低潮開始。若離線或背景分頁錯過整段低潮，下次同步時補解讀。
  QST=createQuestEngine(data,{earlyPotions:trial?.pot2,nextLowAt:window.RC_DEV?null:()=>Math.ceil(Date.now()/480000)*480000,storage:progressStore,key:'rc_quest_act1_'+cid,nextKey:a2ok?'rc_quest_act2_'+cid:null,onEvent:qEvent});
- QUI=mountQuestUI(QST,{reach:m=>m.on==='talk'||m.on==='interact'?qReach(m):null,tideEta:t=>{if(window.RC_DEV||t!=='low')return null;const u=(Date.now()/1000)%480;return u<120?0:480-u},journalCode:()=>gameInput?gameInput.label('journal'):'Q',journalKey:c=>gameInput?.action(c)==='journal',onModal(open){panelSound(open);window.RC_MODAL=open;window.RC_SAFE=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});   /* 開窗：清鍵盤、滑鼠拖曳與觸控搖桿 */
+ QUI=mountQuestUI(QST,{reach:m=>m.on==='talk'||m.on==='interact'?qReach(m):null,tideEta:t=>{if(window.RC_DEV||t!=='low')return null;const u=(Date.now()/1000)%480;return u<120?0:480-u},journalCode:()=>gameInput?gameInput.label('journal'):'Q',journalKey:c=>gameInput?.action(c)==='journal',onModal(open){panelSound(open);window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});   /* 開窗：清鍵盤、滑鼠拖曳與觸控搖桿 */
  lbBox.appendChild(qLab.d);LB.push(qLab);
  window.__quest=QST;window.__questUI=QUI;QST.tide(tide);QST.sync();qRestore();QUI.update(P.X,P.Y);console.log('quest ok');sideInit(cid);
  import('./dev/game/npc_talk.mjs').then(m=>{SMALL=m}).catch(e=>console.log('npc talk fail',e.message));
@@ -8925,7 +8942,7 @@ let A2M=null,A2PAD=null,A2S=null,a2T=0,a2Side='west',a2StormOn=false;
 const A2ACT={},A2NPC={},A2HOOK={tries:0,busy:false},A2B={m:null,loading:null,shown:false,deadT:0,want:false},A2P={g:null,loading:null,state:undefined,rope:null,hold:0};   // hold＝演出中先不換場景的剩餘秒數（遊戲時間）
 import('./dev/game/act2.mjs').then(m=>{A2M=m;A2PAD=m.signalPad({modal:a2Modal,flash:k=>a2PadFlash(k),sound:k=>window.RC_AUDIO?.play('lampFlash',k==='long'?.8:.45)});
  window.__act2={M:m,get S(){return A2S},actors:A2ACT,boss:A2B,pillar:A2P,rod:A2ROD,a17:A17PH,pad:A2PAD,sync:()=>a2Sync(true),play:e=>a2Play(e)}}).catch(e=>console.log('act2 fail',e.message));
-function a2Modal(open){window.RC_MODAL=open;window.RC_SAFE=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}
+function a2Modal(open){window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}
 // 第七盞（697,655）與西岸信號柱 SP2（630,660）的燈頭高度
 const A2W=[630,660],A2E=[697,655];
 const a2Top=(X,Y,h)=>gridH(X,Y)+h;
@@ -9516,7 +9533,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   const norm=h=>h==null||h===''||!isFinite(+h)?null:((+h%24)+24)%24;
   const qs=new URLSearchParams(location.search),free=qs.get('dnhold')==='0';   /* ?dnhold=0：預覽時第二幕等劇情也照樣有晝夜（給製作人看效果用） */
   let fixed=norm(qs.get('gt')),lockT=0,locked=false,last='';
-  DAYN=R.createDayNight(THREE,{renderer,scene,camera,sun,hemi,fog:FOG,horizon:HORIZ,sky:sky.material,sunDir:SUNDIR,waterSun:WU.uSun.value,water:WU.uWc,lamps:DNLAMP,lights:DNLIGHTS,emitters});
+  DAYN=R.createDayNight(THREE,{renderer,scene,camera,sun,hemi,fog:FOG,horizon:HORIZ,sky:sky.material,sunDir:SUNDIR,waterSun:WU.uSun.value,water:WU.uWc,lamps:DNLAMP,lights:DNLIGHTS,emitters,ground:(x,z)=>gridH(x+600,550-z)});
   const S={hour:12,phase:'day',night:false,day:0},HOLD=new Set(),ACT2=new Set(['05','06','07','08','09']);
   let A2=false;   /* 目前主線是不是第二幕（每 0.5 秒問一次任務） */
   /* 回傳 0＝照晝夜、1＝鎖回原光線、2＝鎖回原光線（過場，淡得快） */
