@@ -9,12 +9,12 @@ const flush = () => new Promise(r => setImmediate(r));
 async function adv(ms) { for (let i = 0; i < 5; i++) await flush(); const end = T + ms; for (;;) { timers.sort((a, b) => a.at - b.at); const o = timers[0]; if (!o || o.at > end) break; timers.shift(); T = o.at; o.f(); for (let i = 0; i < 5; i++) await flush(); } T = end; for (let i = 0; i < 5; i++) await flush(); }
 
 function cloud() { return { data: null, writes: [], down: false, delay: 0 }; }
-function mk(C, dev, store = new Map()) {
+function mk(C, dev, store = new Map(), owned) {
   const ls = { get: k => (store.has(k) ? store.get(k) : null), set: (k, v) => store.set(k, String(v)) };
   const pos = { X: 0, Y: 0, y: 0, f: 0 };
   const states = []; const conflicts = [];
   const sv = createSaver({
-    ls, now: () => T, dev, setTimeout: sT, clearTimeout: cT,
+    ls, now: () => T, dev, owned, setTimeout: sT, clearTimeout: cT,
     collect: () => { const o = {}; for (const [k, v] of store) if (k.startsWith('rc_')) o[k] = v; return o; },
     cid: () => ls.get('rc_cid') || '', pos: () => ({ ...pos }),
     remote: {
@@ -44,6 +44,16 @@ let n = 0; const ok = (c, m) => { assert.ok(c, m); n++; console.log('通過', m)
   const w1 = C.writes.length; await adv(1100);
   ok(C.writes.length === w1 + 1, '連續配點 1 秒內合併成一次');
   ok(A.sv.state === 'synced' && JSON.parse(JSON.stringify(C.data[KEY].ls)).rc_grow === '{"lv":2,"st":3}', '雲端是最新版、狀態已同步');
+}
+/* 1b. 12-23 換角保護：另一個分頁換了角色，舊頁排隊中的上傳、離頁補送都不送，也不編版本 */
+{
+  T = 0; timers.length = 0; const C = cloud(); C.data = {}; let mine = true;
+  const A = mk(C, 'dA', new Map([['rc_cid', 'a'], ['rc_grow', '1']]), () => mine); A.sv.start({}); await adv(3000);
+  A.store.set('rc_grow', '2'); A.sv.request('exp'); await adv(1);
+  const w = C.writes.length, v = A.sv.ver();
+  mine = false; A.store.set('rc_cid', 'b'); A.store.set('rc_grow', '9'); A.pos.X = 500;
+  A.sv.request('level'); await adv(20000); A.sv.posTick(); await adv(20000);
+  ok(A.sv.leave() === false && C.writes.length === w && A.sv.ver() === v, '換角後舊頁不上傳進度與位置、不編新版本');
 }
 /* 2. 單一佇列：送出中又有變更 → 結束後接著送最新版，不會同時兩份 */
 {

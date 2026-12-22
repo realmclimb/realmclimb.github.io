@@ -64,6 +64,8 @@ export function createSaver(E) {
   };
   const ver = () => num(K.ver), base = () => num(K.base);
   const pending = () => ver() > base();
+  /* 12-23 換角保護：這一頁玩的角色已不是目前角色（另一個分頁換角）→ 不編版本、不上傳，免得用舊頁的位置與內容蓋掉新角色 */
+  const foreign = () => !!E.owned && !E.owned();
 
   /* 本機：內容有變就版本 +1（不論雲端狀態；離線、未連線也記） */
   let cache = null;
@@ -123,7 +125,7 @@ export function createSaver(E) {
     if (S.mq) return; S.mq = true;
     queueMicrotask(() => {
       const cls = S.mqCls; S.mq = false; S.mqCls = null;
-      if (S.paused || S.conflict) return;
+      if (foreign() || S.paused || S.conflict) return;
       commit(); cache = null;
       if (pending()) schedule(cls); else upd();
     });
@@ -155,7 +157,7 @@ export function createSaver(E) {
 
   async function pump() {
     S.timer = 0; S.armedAt = Infinity;
-    if (S.inflight || !S.ready || S.paused || S.conflict) return;
+    if (foreign() || S.inflight || !S.ready || S.paused || S.conflict) return;
     const t = now();
     if (t < S.retryAt) { arm(); return; }
     let doProg = S.due <= t;
@@ -217,7 +219,7 @@ export function createSaver(E) {
 
   /* 隱藏／離開頁面：一般請求會被中斷，改用 keepalive；成功才標記已確認（失敗就留著下次補送） */
   function leave() {
-    if (S.paused || S.conflict) return false;
+    if (foreign() || S.paused || S.conflict) return false;
     commit(); cache = null;
     if (!S.ready || !E.remote.keepalive) return false;
     const patch = {}; let sv = 0;

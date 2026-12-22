@@ -72,9 +72,18 @@ const SPELLS_ID=new Set(['fire','missile','nova']);   // 地圖物種 → 遊戲
 /* 0.17 Astra 審查 7：回版相容——讀檔時不認識的欄位原樣留在 GROW.xtra，寫回時一起帶上（已知欄位以這一版為準）；技能 ID 不認識也照留。
    審查 11：讀到損壞的存檔（GROW.bad）就不再覆寫 rc_grow，原始資料保留給回報與人工修復。
    審查 4：lrn＝〈千羽迴信〉學習交易的「準備中」紀錄（v2Learn），讀檔時 v2LearnFix 依背包收據補完或回復。 */
-function growWrite(){if(window.RCMP?.writable===false||GROW.bad)return false;try{localStorage.setItem('rc_grow',JSON.stringify({...GROW.xtra,lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb,...(GROW.orbR?{orbR:GROW.orbR}:{}),...(GROW.rcpt.length?{rcpt:GROW.rcpt}:{}),...(GROW.lrn?{lrn:GROW.lrn}:{})}))}catch(e){return false}return true}
+function growWrite(){if(window.RCMP?.writable===false||GROW.bad||!pageOwned('成長'))return false;try{localStorage.setItem('rc_grow',JSON.stringify({...GROW.xtra,lv:GROW.lv,exp:GROW.exp,st:GROW.st,pts:GROW.pts,kc:GROW.kc,sk:GROW.sk,orb:GROW.orb,...(GROW.orbR?{orbR:GROW.orbR}:{}),...(GROW.rcpt.length?{rcpt:GROW.rcpt}:{}),...(GROW.lrn?{lrn:GROW.lrn}:{})}))}catch(e){return false}return true}
 function growEvent(w){try{window.dispatchEvent(new CustomEvent('rc:grow',{detail:{why:w||'exp',lv:GROW.lv}}))}catch(e){}}
 function growSave(w){if(!growWrite())return false;growEvent(w);return true}
+/* 12-23 換角保護：這一頁玩的是誰（GROW.cid，讀檔時記下、創角當下改成新角色），要和目前的 rc_cid 相同才准寫角色存檔。
+   另一個分頁換了角色之後，舊頁的成長、背包、任務、帳本、快捷列、探索、位置、雲端都不寫，免得把新角色蓋掉。
+   每擋一次 GROW.offPage 加一，主控台記第一次是哪個入口，畫面提示一次。還沒有角色編號的新訪客照常。 */
+function growCid(){try{return localStorage.getItem('rc_cid')||''}catch(e){return''}}
+function growOwner(){return GROW.cid||(GROW.cid=growCid())}
+function pageOwned(what){if(!GROW.cid||growCid()===GROW.cid)return true;
+ if(!GROW.offPage){console.warn('換角保護：這一頁的角色 '+GROW.cid+' 已不是目前角色，停止寫入（第一次：'+what+'）');toast('另一個分頁已換成別的角色，這一頁不再存檔。請重新整理。')}
+ GROW.offPage=(GROW.offPage||0)+1;return false}
+window.rcPage={owned:pageOwned,cid:()=>GROW.cid||'',skipped:()=>GROW.offPage||0};
 // 加成只進入運算與預覽，不寫回基礎配點。
 let wearBonus={str:0,agi:0,end:0,int:0,luk:0,acc:0};
 function growStats(){return GROW.core?GROW.core.effective(GROW.st,wearBonus):{...GROW.st}}
@@ -100,12 +109,10 @@ function growKill(m){const c=m.cb,C=GROW.core,rc=claimId(m),paid=rc?claimDue(m,r
    m.claim＝任務遭遇識別（boss: 開頭，收據永久保留），加上角色編號就是收據。金幣素材走背包那一份，見 loot.mjs。
    擊倒當下先算好經驗、擲好天賦球，寫進「原角色」帳本的待領 due（在通知任務之前），再入帳：經驗、天賦球、擊殺數、收據同一筆寫進 rc_grow，
    帳本改已確認時一併清掉待領。寫不進去每 5 秒再試；重新整理後讀檔自動補。
-   每次入帳前核對：記憶體這份成長是誰的（growOwner）、目前角色、這個分頁能不能寫；角色不符就停，待領留給原角色下次讀檔。
+   每次入帳前核對：記憶體這份成長是誰的（growOwner，見 pageOwned）、目前角色、這個分頁能不能寫；角色不符就停，待領留給原角色下次讀檔。
    舊存檔只有擊殺數、沒有收據：沼背獸只當過任務首領，kc 有數字＝經驗戰利品都領過，不再給；
    夜鉤猞的擊殺數分不出是任務還是常駐野外那隻，視為沒領過，任務還停在那一場的話最多再給一次，之後永久記住。
    常駐野外的夜鉤猞沒有 m.claim，照一般野獸每次都給，不看也不寫這裡。 */
-function growCid(){try{return localStorage.getItem('rc_cid')||''}catch(e){return''}}
-function growOwner(){return GROW.cid||(GROW.cid=growCid())}
 function claimId(m){return m.claim?m.claim+':'+growOwner():''}
 const CLAIM={mem:{},t:0};
 function dueKeep(cid,rc,q){const L=ledgerRead(cid);L.due=L.due||{inv:{},xp:{}};L.due.xp[rc]=q;if(ledgerWrite(L,cid)&&ledgerRead(cid).due?.xp[rc])return;
@@ -148,7 +155,7 @@ function growCheck(j,cap){const int=(v,lo)=>Number.isInteger(v)&&v>=lo;
  if(j.kc!==undefined&&!(j.kc&&typeof j.kc==='object'&&!Array.isArray(j.kc)&&Object.values(j.kc).every(v=>int(v,0))))return'擊殺數';
  if(j.lrn!==undefined&&!(j.lrn&&typeof j.lrn.id==='string'&&typeof j.lrn.item==='string'&&typeof j.lrn.r==='string'))return'學習紀錄';
  return''}
-function growLoad(){GROW.bad='';GROW.cid=growCid();GROW.xtra={};GROW.lrn=null;
+function growLoad(){GROW.bad='';growOwner();GROW.xtra={};GROW.lrn=null;
  let j;try{const raw=localStorage.getItem('rc_grow');
   if(raw===null)return;   // 只有缺鍵才是新角色；已存的 JSON null 仍須檢查格式
   j=JSON.parse(raw)
@@ -284,7 +291,7 @@ function ledgerKey(cid){let c=cid||'';if(!c)try{c=localStorage.getItem('rc_cid')
 function rcptKeep(a,n){return a.filter((r,i)=>r.startsWith('boss:')||i>=a.length-n)}
 function ledgerDue(d){const o=q=>!!q&&typeof q==='object'&&!Array.isArray(q),z={inv:{},xp:{}};for(const k of['inv','xp'])if(o(d?.due?.[k]))for(const[r,q]of Object.entries(d.due[k]))if(r.startsWith('boss:')&&o(q))z[k][r]=q;return Object.keys(z.inv).length+Object.keys(z.xp).length?{due:z}:{}}
 function ledgerRead(cid){const k=ledgerKey(cid),f=a=>Array.isArray(a)?rcptKeep(a.filter(r=>typeof r==='string'),60):[],z={inv:[],xp:[],prep:{inv:[],xp:[]}};if(!k)return z;try{const d=JSON.parse(localStorage.getItem(k)||'null');return{inv:f(d?.inv),xp:f(d?.xp),prep:{inv:f(d?.prep?.inv),xp:f(d?.prep?.xp)},...ledgerDue(d)}}catch(e){return z}}
-function ledgerWrite(L,cid){const k=ledgerKey(cid);if(!k||window.RCMP?.writable===false)return false;try{localStorage.setItem(k,JSON.stringify({inv:L.inv,xp:L.xp,prep:L.prep,...ledgerDue(L)}));return true}catch(e){return false}}
+function ledgerWrite(L,cid){const k=ledgerKey(cid);if(!k||window.RCMP?.writable===false||!pageOwned('帳本'))return false;try{localStorage.setItem(k,JSON.stringify({inv:L.inv,xp:L.xp,prep:L.prep,...ledgerDue(L)}));return true}catch(e){return false}}
 function ledgerPrep(kind,rc){if(!rc)return false;const L=ledgerRead();if(L[kind].includes(rc))return true;if(!L.prep[kind].includes(rc))L.prep[kind]=rcptKeep([...L.prep[kind],rc],60);return ledgerWrite(L)&&ledgerRead().prep[kind].includes(rc)}
 function ledgerConfirm(kind,rc){if(!rc)return false;const L=ledgerRead();L.prep[kind]=L.prep[kind].filter(r=>r!==rc);if(!L[kind].includes(rc))L[kind]=rcptKeep([...L[kind],rc],60);if(L.due)delete L.due[kind][rc];if(!ledgerWrite(L))return false;const B=ledgerRead();return B[kind].includes(rc)&&!B.prep[kind].includes(rc)}
 function ledgerDrop(kind,rc){if(!rc)return false;const L=ledgerRead();if(!L.prep[kind].includes(rc))return true;L.prep[kind]=L.prep[kind].filter(r=>r!==rc);return ledgerWrite(L)}
@@ -2989,7 +2996,7 @@ import('./dev/game/item_icons.mjs').then(m=>{ITEMIC=m.itemIcon;hbRender()}).catc
 const hbInv=()=>window.__inv&&window.__inv.INV;
 
 function hbLoad(){hbCid=hbKey();HB.length=0;try{const j=JSON.parse(localStorage.getItem(hbCid)||'null');if(Array.isArray(j))for(const q of j.slice(0,HB_N))HB.push(q&&(q.t==='sk'||q.t==='it')&&typeof q.id==='string'?{t:q.t,id:q.id}:null)}catch(e){}while(HB.length<HB_N)HB.push(null)}   // 舊存檔只有 8 格：上排 12 格補空格，原本的配置不動
-function hbSave(){if(window.RCMP?.writable===false||hbCid!==hbKey())return;try{localStorage.setItem(hbCid,JSON.stringify(HB));window.__save?.now('hotbar')}catch(e){}}
+function hbSave(){if(window.RCMP?.writable===false||hbCid!==hbKey()||!pageOwned('快捷列'))return;try{localStorage.setItem(hbCid,JSON.stringify(HB));window.__save?.now('hotbar')}catch(e){}}
 function hbFlash(i){const el=skBar.querySelector('.sk[data-i="'+i+'"]');if(!el)return;el.classList.remove('flash');void el.offsetWidth;el.classList.add('flash');setTimeout(()=>el.classList.remove('flash'),2600)}
 /* 12-17 T119 A1／A12：目前真的能用的回復手段（快捷列上已學會的治癒之光、背包裡的回復藥），提示只列這些 */
 function firstSkillReady(){

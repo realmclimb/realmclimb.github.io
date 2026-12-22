@@ -50,12 +50,12 @@ function page(store, { tab = disk(), writable = () => true } = {}) {
     GROW, SV2: { ...C, rollOrbs: () => ({ basic: 1, rare: 0 }) }, window: win, localStorage: store, sessionStorage: tab, CustomEvent, growStats: () => GROW.st,
     growFx: (r) => feed.push('經驗 ' + r.add), growHud() {}, toast: (t) => feed.push(t), setTimeout: later, clearTimeout: (id) => globalThis.clearTimeout(id), console: { warn() {} },
   }
-  const F = new Function(...Object.keys(env), CODE + "\nreturn{growKill,growLoad,growExp,growSave,growExpOnce,claimRun:typeof claimRun==='function'?claimRun:()=>{}}")(...Object.values(env))
+  const F = new Function(...Object.keys(env), CODE + "\nreturn{growKill,growLoad,growExp,growSave,growExpOnce,pageOwned:typeof pageOwned==='function'?pageOwned:()=>true,claimRun:typeof claimRun==='function'?claimRun:()=>{}}")(...Object.values(env))
   F.growLoad()
   const cid = store.getItem('rc_cid'), ledger = 'rc_ledger_' + cid
   globalThis.sessionStorage = tab
   // 同正式頁 progressStore：不能寫的分頁靜靜略過
-  const guarded = { getItem: store.getItem, setItem: (k, v) => { if (writable()) store.setItem(k, v) } }
+  const guarded = { getItem: store.getItem, setItem: (k, v) => { if (writable() && F.pageOwned('背包')) store.setItem(k, v) } }
   const inv = createInventory({ store: guarded, key: 'rc_inv_' + cid, ledger, current: () => store.getItem('rc_cid') === cid })
   const T = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : T), apply: () => T, construct: () => T })
   globalThis.addEventListener = (t, f) => bus.addEventListener(t, f)
@@ -199,7 +199,7 @@ test('P1 少領：這個分頁暫時不能寫（別的分頁接手或正在對�
 })
 
 test('P1 換角：甲寫入失敗、重試前換成乙——乙的等級、帳本、背包都不變；甲下次讀檔補齊', () => {
-  const store = disk(), p = page(store)
+  const store = disk(), tab = disk(), p = page(store, { tab })
   p.growExp(3000, 'test') // 甲先升幾級
   const lv = p.GROW.lv
   assert.ok(lv > 1)
@@ -213,17 +213,17 @@ test('P1 換角：甲寫入失敗、重試前換成乙——乙的等級、帳�
   assert.equal(store.getItem('rc_grow'), b0)
   assert.equal(store.getItem('rc_ledger_b'), null)
   assert.equal(store.getItem('rc_inv_b'), null)
-  // 舊頁在換角後才打倒：一樣記給甲
+  // 舊頁在換角後才打倒：不寫任何角色存檔，記在這個分頁，甲回來再補
   p.kill(p.boss('lynx', 'boss:04', 4))
   wait(20)
   assert.equal(store.getItem('rc_grow'), b0)
   assert.equal(store.getItem('rc_ledger_b'), null)
   // 乙自己開頁：不會拿到甲的
-  const q = reload(p, store)
+  const q = reload(p, store, { tab })
   assert.deepEqual([q.GROW.lv, q.GROW.exp, q.GROW.orb, q.inv.P.gold], [1, 0, 1, 0])
   q.close()
   store.use('a')
-  const r = page(store)
+  const r = page(store, { tab })
   wait(20)
   assert.ok(r.GROW.lv >= lv && r.GROW.orb >= orb0 + 2 && r.inv.P.gold > 0)
   assert.deepEqual([r.GROW.kc.marsh, r.GROW.kc.lynx], [1, 1])
@@ -280,6 +280,49 @@ test('不影響其他成長寫入：待領期間的一般經驗、配點照存�
   wait(10)
   const b = JSON.parse(store.getItem('rc_grow'))
   assert.ok((b.lv > a.lv || b.exp > a.exp) && b.rcpt.includes('boss:09:a') && b.kc.marsh === 1)
+})
+
+// ---------- 12-22 換角後舊頁不可寫（一般成長、背包、帳本） ----------
+test('兩個分頁、一頁換角：舊頁再打一隻狼、配點、喝藥、領委託，新角色的成長與背包一個字都不變，舊角色的帳本也不動，並記一筆', () => {
+  const store = disk(), p = page(store)
+  p.growExp(3000, 'test')
+  p.kill(p.boss('wolf', '', 3))
+  assert.ok(p.GROW.lv > 1 && p.inv.P.gold > 0, '沒換角時照常存')
+  assert.equal(JSON.parse(store.getItem('rc_grow')).lv, p.GROW.lv)
+  // 另一頁建立乙
+  store.use('b')
+  store.setItem('rc_grow', JSON.stringify({ lv: 1, exp: 0, st: C.baseStats(), pts: 0, kc: {}, sk: [], orb: 1 }))
+  store.setItem('rc_inv_b', JSON.stringify({ v: 2, gold: 7, inv: {}, rcpt: [] }))
+  const all = JSON.stringify([...store.m])
+  p.feed.length = 0
+  p.kill(p.boss('wolf', '', 3))
+  p.growSave('alloc')
+  assert.equal(p.growExpOnce(50, 'exp', 'bounty:x').ok, false)
+  assert.equal(p.inv.trade({ gold: 9, receipt: 'bounty:x' }).ok, false)
+  p.inv.gain(5, [])
+  wait(30)
+  assert.equal(JSON.stringify([...store.m]), all)
+  assert.ok(p.GROW.offPage > 0, '有記一筆')
+  assert.equal(p.feed.filter((t) => /換成別的角色/.test(t)).length, 1, '只提示一次')
+  // 換回甲（或甲重新整理）就照常
+  p.close()
+  store.use('a')
+  const q = page(store), e0 = [q.GROW.lv, q.GROW.exp]
+  q.kill(q.boss('wolf', '', 3))
+  assert.notDeepEqual([JSON.parse(store.getItem('rc_grow')).lv, JSON.parse(store.getItem('rc_grow')).exp], e0)
+})
+
+test('換角後不可寫的接線：每個角色存檔入口都先核對；創角當頁改用新角色編號；多人存檔與位置也停', () => {
+  const MP = readFileSync(new URL('../../mp/mp.js', import.meta.url), 'utf8')
+  for (const [name, src] of [['戰鬥區塊', SRC], ['頁面', HTML]]) {
+    assert.match(src, /function growWrite\(\)\{if\([^)]*!pageOwned\('成長'\)/, name)
+    assert.match(src, /function ledgerWrite\(L,cid\)\{[^}]*!pageOwned\('帳本'\)/, name)
+    assert.match(src, /function hbSave\(\)\{if\([^{]*!pageOwned\('快捷列'\)/, name)
+  }
+  assert.match(HTML, /setItem\(k,v\)\{if\(window\.RCMP\?\.writable!==false&&pageOwned\(k\)\)localStorage\.setItem\(k,v\)\}/)
+  assert.match(HTML, /function seenSave\(\)\{if\(window\.RCMP\?\.writable===false\|\|!pageOwned\('探索'\)\)return/)
+  assert.match(HTML, /try\{GROW\.cid=cid;GROW\.rcpt=\[\];/)
+  assert.match(MP, /function activeOwner\(local = false\) \{\n  if \(!samePage\(\)\) return false/)
 })
 
 test('接線：沼背獸登場就帶 09 的識別；夜鉤猞只有任務那一場帶 04，放出來常駐後拿掉', () => {

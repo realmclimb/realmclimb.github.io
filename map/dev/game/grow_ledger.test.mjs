@@ -30,7 +30,7 @@ function extract(name) {
   }
   throw Error('沒配對到 ' + name)
 }
-const NAMES = ['growWrite', 'growEvent', 'growSave', 'growCalc', 'growFx', 'growExp', 'ledgerKey', 'rcptKeep', 'ledgerDue', 'ledgerRead', 'ledgerWrite', 'ledgerPrep', 'ledgerConfirm', 'ledgerDrop', 'ledgerFix', 'growPaid', 'growExpOnce']
+const NAMES = ['growWrite', 'growEvent', 'growSave', 'growCalc', 'growFx', 'growExp', 'growCid', 'growOwner', 'pageOwned', 'ledgerKey', 'rcptKeep', 'ledgerDue', 'ledgerRead', 'ledgerWrite', 'ledgerPrep', 'ledgerConfirm', 'ledgerDrop', 'ledgerFix', 'growPaid', 'growExpOnce']
 const CODE = NAMES.map(extract).join('\n')
 
 const CID = 't',

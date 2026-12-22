@@ -33,7 +33,7 @@ function fn(name) {
 const line = (start) => { const i = SRC.indexOf('\n' + start) + 1; assert.ok(i > 0, start); return SRC.slice(i, SRC.indexOf('\n', i)) }
 const between = (a, b) => { const i = SRC.indexOf(a), j = SRC.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return SRC.slice(i, j) }
 
-const GROW_FNS = ['growWrite', 'growEvent', 'growSave', 'growCheck', 'growCid', 'growLoad', 'growAlloc', 'growStats', 'ledgerKey', 'rcptKeep', 'ledgerDue', 'ledgerRead', 'ledgerWrite', 'ledgerPrep', 'ledgerConfirm', 'ledgerDrop', 'ledgerFix',
+const GROW_FNS = ['growWrite', 'growEvent', 'growSave', 'growCheck', 'growLoad', 'growAlloc', 'growStats', 'growCid', 'growOwner', 'pageOwned', 'ledgerKey', 'rcptKeep', 'ledgerDue', 'ledgerRead', 'ledgerWrite', 'ledgerPrep', 'ledgerConfirm', 'ledgerDrop', 'ledgerFix',
   'v2Learn', 'v2LearnFix', 'canLearnOrb', 'v2Orbs', 'learnSkill', 'skillReadOnly', 'skillRequirement', 'chCommit', 'chSum', 'chClear']
 const CODE = [
   line('let wearBonus='), line('const GROW_KEYS='), line('const SK_UNLOCK='), line('const skLocked='), line('const SKW2='),

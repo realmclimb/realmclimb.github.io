@@ -124,7 +124,15 @@ const remote = {
   },
 };
 // 登出、換帳號、分頁交接後，舊頁的定時器也不能再改共用的本機資料。
+// 12-23 換角保護：這一頁的角色（index.html 的 rcPage）和目前 rc_cid 不同＝另一個分頁換了角色。停掉本機位置與雲端存檔，請玩家重新載入。
+function samePage() {
+  if (!window.rcPage || window.rcPage.owned('多人')) return true;
+  if (!saver.S.paused || saver.S.paused === 'local') {   /* 已經因為讀回、換帳號停住（馬上會重新載入）就不再跳視窗 */
+    saver.pause('cid'); svHud('conflict'); ask('角色已變更', '另一個分頁已換成別的角色，這一頁已停止存檔。請重新載入。', '重新載入'); }
+  return false;
+}
 function activeOwner(local = false) {
+  if (!samePage()) return false;
   const owner = ls.get('realm.map.owner');
   if (SV.passive || ls.get('realm.map.signout') || ls.get('realm.map.switch')) return false;
   if (local && saver.S.paused === 'local') return !owner || owner === ls.get('mp_uid');
@@ -169,7 +177,7 @@ async function conflict(c) {
   } catch { LOG('無法備份本機分歧，重開後再比較'); }
   ask('雲端有較新的進度', '兩邊的變更無法安全合併。已暫停存檔，重新載入會使用雲端進度。', '重新載入');
 }
-const saver = createSaver({ ls, onAck: remember, dev: DEV, collect: collectLS, cid: () => ls.get('rc_cid') || '', pos: curPos, remote, log: LOG, onState: s => { if (!OFF && !SV.passive) svHud(s); }, onConflict: conflict });
+const saver = createSaver({ ls, onAck: remember, dev: DEV, collect: collectLS, cid: () => ls.get('rc_cid') || '', owned: () => samePage(), pos: curPos, remote, log: LOG, onState: s => { if (!OFF && !SV.passive) svHud(s); }, onConflict: conflict });
 
 /* 提示框（分頁衝突、雲端較新）：擋住畫面與操作，免得繼續玩出會被丟掉的進度 */
 function ask(title, text, btn) {
@@ -201,6 +209,7 @@ try {
 
 // 另一頁開始登出或換帳號時，停止舊角色的本機與雲端寫入，包含離頁補送。
 addEventListener('storage', e => {
+  if (e.key === 'rc_cid') samePage();
   if (OFF || (saver.S.paused && saver.S.paused !== 'local')) return;
   if ((e.key === 'realm.map.signout' || e.key === 'realm.map.switch') && e.newValue ||
       (e.key === 'realm.map.owner' && SV.uid && e.newValue !== SV.uid)) {
