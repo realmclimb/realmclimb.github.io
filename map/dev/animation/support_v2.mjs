@@ -100,16 +100,11 @@ export function support(T, skin, human) {
         pz += (e[2] * x + e[6] * y + e[10] * z + e[14]) * k * a
       }
       p.set(px, py, pz)
-<<<<<<< HEAD
       // 四足的前後掌離身體中心可達 1.3 m，坡上的地面本來就差到三、四十公分。容許的高差隨距離放寬，
-      // 否則上坡時會把前掌誤判成陷地，整隻被墊高 6～16 公分。
+      // 否則上坡時會把前掌誤判成陷地，整隻被墊高 6～16 公分。人走在斜面、樓梯上（ramp）直接取實際走面。
       const span = human ? 0.23 : 0.23 + 0.5 * Math.hypot(p.x - group.position.x, p.z - group.position.z)
-      const h = floor && p.y < height + span + 0.09 ? floor(p.x + dx, p.z + dz) : height
-      p.y -= Math.max(height - span, Math.min(height + span, h))
-=======
-      const h = floor && (ramp || p.y < height + 0.32) ? floor(p.x + dx, p.z + dz) : height
-      p.y -= ramp ? h : Math.max(height - 0.23, Math.min(height + 0.23, h))
->>>>>>> claude/graphics-tiers
+      const h = floor && (ramp || p.y < height + span + 0.09) ? floor(p.x + dx, p.z + dz) : height
+      p.y -= ramp ? h : Math.max(height - span, Math.min(height + span, h))
       if (p.y < low) {
         low = p.y
         contact = p

@@ -166,9 +166,5 @@ test('掛鉤：完美閃避與精準格擋都送出事件，帶出手的野獸�
   // 每個進入預備動作的地方都要換一個攻擊編號
   for (const l of src.split('\n').filter((l) => /c\.st='wind'/.test(l))) assert.match(l, /c\.atkN=/)
   assert.ok(!read('./quests_act1.json').includes('防身練習'))
-<<<<<<< HEAD
-  assert.ok(!JSON.parse(read('./quests_act1.json')).guardDrill)
-=======
   assert.ok(!JSON.parse(read('./quests_act1.json')).guardDrill, '前三個任務不塞格擋練習')
->>>>>>> claude/boss-trial
 })
