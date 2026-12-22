@@ -92,3 +92,49 @@ test('受擊接回走跑：前三格單格位移有上限，不再瞬移（原�
         assert.equal(seen, 3)
       }
 })
+
+test('死亡一中刀就倒：髖部 0.8 秒內落地，左右都會倒，近景遠景都算；揚塵對上落地，屍體留在原地', async () => {
+  const S = flat
+  for (const sp of ['wolf', 'boar', 'deer', 'ibex'])
+    for (const far of [false, true]) {
+      const side = []
+      for (const pick of [0.1, 0.9]) {
+        const m = await S.spawn(sp),
+          p = probe(m),
+          what = `${sp} ${far ? '遠景' : '近景'} ${pick < 0.5 ? '左' : '右'}`
+        S.env.window.RC_SAFE = true
+        aim(S, m, far ? 40 : 6)
+        for (let i = 0; i < 20; i++) S.tick()
+        S.falls.length = 0
+        const from = p.read().hip.y,
+          random = Math.random
+        Math.random = () => pick
+        S.mobDie(m, 0)
+        Math.random = random
+        const hip = []
+        let r, last, jump = 0
+        for (let i = 0; i < 150; i++) {
+          S.tick()
+          r = p.read(1 / 60, i === 149)
+          hip.push(r.hip.y)
+          const now = p.local(r)
+          // 混合兩段時後腿曾經中途換邊，單格甩 1 公尺
+          if (last && i > 6) for (const k in now) jump = Math.max(jump, Math.hypot(...now[k].map((v, j) => v - last[k][j])))
+          last = now
+        }
+        assert.equal(!!m.rig?.on, !far && !!m.rig, what)
+        const end = hip.at(-1),
+          down = hip.findIndex((h) => h < end + 0.08) / 60,
+          half = hip.findIndex((h) => h < (from + end) / 2) / 60
+        // 岩羊片段本來就在 0.8 秒倒下
+        assert.ok(half < (sp === 'ibex' ? 0.8 : 0.62) && down < (sp === 'ibex' ? 0.85 : 0.8), `${what} 半倒 ${half} 落地 ${down}`)
+        assert.ok(end < 0.55 && r.low > -0.02 && r.low < 0.05, `${what} 末格髖 ${end} 最低點 ${r.low}`)
+        assert.ok(jump < 0.45, `${what} 單格甩 ${jump}`)
+        assert.equal(S.falls.length, 1)
+        assert.ok(Math.abs(S.falls[0] - down) < 0.17, `${what} 揚塵 ${S.falls[0]} 落地 ${down}`)
+        assert.ok(Math.hypot(r.hip.x - m.g.position.x, r.hip.z - m.g.position.z) < 1.05, what + ' 屍體離開原地')
+        side.push(p.local(r).crown[1])
+      }
+      assert.ok(side[0] * side[1] < 0, `${sp} 左右倒向相同 ${side}`)
+    }
+})

@@ -2595,12 +2595,16 @@ function prepModel(gltf,spec){const root=gltf.scene;skipBareBones(root);root.tra
 const R_STEP=R;let mobFloor;
 let WOLFMOD=null;const WOLF_NEAR=35;
 // 12-14 四足 Meshy 近景播放（Astra 模組）：灰狼、野豬（PR #32 T11），物種資料各自載入，失敗的物種退回舊播放。?oldwolf 全部關閉
-const QSP={wolf:{ms:'c/wolf_meshy.json',sup:'c/wolf_support.json',idle:'M_wolf_idle'},boar:{ms:'c/boar_meshy.json',sup:'c/boar_support.json',base:'boarRig',alias:{boar_charge:'B_charge',boar_spin:'B_spin',boar_kick:'B_kick'}},lynx:{ms:'c/lynx_meshy.json',sup:'c/lynx_support.json',base:'lynxRig',alias:{tiger_swipe:'tiger_swipe'}}};   /* 12-15 Astra T15（#42）：爪擊走別名表，依戰鬥狀態對時 */   /* 夜鉤猞 PR #35（T12）：species 以 species.mjs 的 lynxRig 為底再合併校正檔 */
-async function wolfModInit(){if(/oldwolf/.test(location.search))return;try{const[R,L,Pn,S]=await Promise.all([import('./dev/animation/wolf_rig.mjs'),import('./dev/animation/locomotion.mjs'),import('./dev/animation/pounce.mjs'),import('./dev/animation/species.mjs')]);mobFloor=R.terrainHeight(G,NX,NY,R_STEP);WOLFMOD={R,L,Pn,S,sp:{}};try{[WOLFMOD.MM,WOLFMOD.HO]=await Promise.all([import('./dev/animation/mob_motion.mjs'),import('./dev/animation/handoff.mjs')])}catch(e){console.log('mob motion fail',e.message)}   /* 12-15 Astra T19b：野豬、夜鉤猞近景 Meshy 全身律動＋逐腳修正 */
- await Promise.all(Object.entries(QSP).map(async([sp,q])=>{try{const[ms,sup]=await Promise.all([loadJSON(q.ms),loadJSON(q.sup)]);WOLFMOD.sp[sp]={ms,clips:sup.clips,species:sup.species?Object.assign({},q.base&&WOLFMOD.S[q.base]||{},sup.species):null,idle:sup.idle?sup.idle.name:(sup.species&&sup.species.clips&&sup.species.clips.idle)||q.idle,alias:q.alias||null}}catch(e){console.log('quad anim fail',sp,e.message)}}))}catch(e){console.log('wolf anim fail',e.message);WOLFMOD=null}}
-function wolfRigMake(g,cbx,sp){const Q=WOLFMOD.sp[sp];const model=g.children[0],off=model.position.y;const r=Q.species?WOLFMOD.R.wolfRig(THREE,g,Object.assign({},cbx||{},Q.ms),model,Q.species):WOLFMOD.R.wolfRig(THREE,g,Object.assign({},cbx||{},Q.ms),model);
+// 12-22 fall：近景死亡改用 Meshy 倒地原片（一挨刀就失衡，0.7 秒落地；原本的片段先站 0.8 秒）。鍵＝遊戲播的死亡片段名，n＝原片、side＝往哪邊倒，
+//   cut～：野豬原片末段頭腳懸空，從 cut 秒起花 mix 秒接到原本片段的 at 秒（側躺姿勢）。遠景仍播原片段，由 MOBCB 的 fallOff 跳過站著的那段。
+const QSP={wolf:{ms:'c/wolf_meshy.json',sup:'c/wolf_support.json',idle:'M_wolf_idle',fall:{wolf_deathL:{n:'M_wolf_dead',side:1},wolf_deathR:{n:'M_wolf_dead',side:-1}}},boar:{ms:'c/boar_meshy.json',sup:'c/boar_support.json',base:'boarRig',fall:{boar_deathL:{n:'B_wolf_dead',side:1,cut:.42,mix:.26,at:1.24},boar_deathR:{n:'B_wolf_dead',side:-1,cut:.42,mix:.26,at:1.24}},alias:{boar_charge:'B_charge',boar_spin:'B_spin',boar_kick:'B_kick'}},lynx:{ms:'c/lynx_meshy.json',sup:'c/lynx_support.json',base:'lynxRig',alias:{tiger_swipe:'tiger_swipe'}}};   /* 12-15 Astra T15（#42）：爪擊走別名表，依戰鬥狀態對時 */   /* 夜鉤猞 PR #35（T12）：species 以 species.mjs 的 lynxRig 為底再合併校正檔 */
+async function wolfModInit(){if(/oldwolf/.test(location.search))return;try{const[R,L,Pn,S]=await Promise.all([import('./dev/animation/wolf_rig.mjs'),import('./dev/animation/locomotion.mjs'),import('./dev/animation/pounce.mjs'),import('./dev/animation/species.mjs')]);mobFloor=R.terrainHeight(G,NX,NY,R_STEP);WOLFMOD={R,L,Pn,S,sp:{}};try{[WOLFMOD.MM,WOLFMOD.HO,WOLFMOD.FC]=await Promise.all([import('./dev/animation/mob_motion.mjs'),import('./dev/animation/handoff.mjs'),import('./dev/animation/fall_clip.mjs')])}catch(e){console.log('mob motion fail',e.message)}   /* 12-15 Astra T19b：野豬、夜鉤猞近景 Meshy 全身律動＋逐腳修正 */
+ await Promise.all(Object.entries(QSP).map(async([sp,q])=>{try{const[ms,sup]=await Promise.all([loadJSON(q.ms),loadJSON(q.sup)]);WOLFMOD.sp[sp]={ms,clips:sup.clips,species:sup.species?Object.assign({},q.base&&WOLFMOD.S[q.base]||{},sup.species):null,idle:sup.idle?sup.idle.name:(sup.species&&sup.species.clips&&sup.species.clips.idle)||q.idle,alias:q.alias||null,fall:q.fall||null}}catch(e){console.log('quad anim fail',sp,e.message)}}))}catch(e){console.log('wolf anim fail',e.message);WOLFMOD=null}}
+function wolfRigMake(g,cbx,sp){const Q=WOLFMOD.sp[sp];const model=g.children[0],off=model.position.y;
+ if(Q.fall&&WOLFMOD.FC)for(const k in Q.fall){const f=Q.fall[k];f.clip=f.clip||f.n+(f.side<0?'_R':'_L');if(!Q.ms[f.clip])try{Q.ms[f.clip]=WOLFMOD.FC.fallClip(THREE,model,Q.ms[f.n],f.side)}catch(e){console.log('fall clip fail',sp,e.message);Q.fall=null;break}}   /* 同物種只整理一次 */
+ const r=Q.species?WOLFMOD.R.wolfRig(THREE,g,Object.assign({},cbx||{},Q.ms),model,Q.species):WOLFMOD.R.wolfRig(THREE,g,Object.assign({},cbx||{},Q.ms),model);
  if(WOLFMOD.MM&&(sp==='boar'||sp==='lynx')&&!/oldmob/.test(location.search))try{r.mob=WOLFMOD.MM.mobMotion(THREE,r,model,sp,!!motion);if(!r.mob.corrected)r.mob=null}catch(e){console.log('mob motion init fail',sp,e.message);r.mob=null}   /* 要在 model.position.y=off 之前建（靜姿基準）；?oldmob 關掉 */
- r.gap=WOLFMOD.R.skinGap(THREE,r.skin);model.position.y=off;r.off=off;r.on=false;r.idleName=Q.idle;r.alias=Q.alias;r.hand=WOLFMOD.HO?WOLFMOD.HO.handoff(THREE,g,r.skin,g.getObjectByName('root')):null;
+ r.gap=WOLFMOD.R.skinGap(THREE,r.skin);model.position.y=off;r.off=off;r.on=false;r.idleName=Q.idle;r.alias=Q.alias;r.fall=WOLFMOD.FC?Q.fall:null;r.hand=WOLFMOD.HO?WOLFMOD.HO.handoff(THREE,g,r.skin,g.getObjectByName('root')):null;
  r.gait=motion&&sp==='wolf'?motion.wolfGait(THREE,r,Q.clips):WOLFMOD.L.gait(THREE,r,Q.clips);r.px_=null;r.prox={X:0,Y:0,head:0};r.pnClips=sp==='wolf'?PNCLIP:sp==='lynx'?LYNX_PN:null;r.pn=r.pnClips?(sp==='lynx'?WOLFMOD.Pn.pounce(THREE,r,r.prox,()=>{},WOLFMOD.Pn.lynxPounce):WOLFMOD.Pn.pounce(THREE,r,r.prox,()=>{})):null;r.mode=null;r.os=null;return r}   /* 撲擊模組：灰狼、夜鉤猞 */
 const PNCLIP={wolf_bite:1,wolf_leap:1},LYNX_PN={tiger_lunge:'line',tiger_pounce:'leap'};   /* 12-15 夜鉤猞低撲、飛撲走撲擊模組（Astra T14） */
 function wolfDrive(m,dt,dP){
@@ -2615,7 +2619,7 @@ function wolfDrive(m,dt,dP){
  // 12-22 換手（走跑↔攻擊↔受擊↔死亡）那一格各解算器姿勢不同，直接切會瞬移 30～60 公分。受擊、死亡要俐落，接得短
  const c=m.cb,st=c&&c.st,act=st==='wind'||st==='strike'||st==='recover'
  const key=(r.os?r.os.key:r.mode||'gait')+(act?c.mv:'')
- if(r.hand?.step(key,dt,m.g.position.x,m.y-(c&&c.sink||0),m.g.position.z,Math.PI-m.head,st==='dead'?.13:st==='stag'?.07:st==='wind'?.12:.17)){
+ if(r.hand?.step(key,dt,m.g.position.x,m.y-(c&&c.sink||0),m.g.position.z,Math.PI-m.head,st==='dead'?r.os?.tail||.13:st==='stag'?.07:st==='wind'?.12:.17)){
   // 兩個姿勢的中間格可能陷進地面，只往上補
   const gap=r.gap(floor);if(gap<.003){m.g.position.y+=.003-gap;m.g.updateMatrixWorld(true)}
  }
@@ -2632,11 +2636,12 @@ function wolfPose(m,dt,dP){const r=m.rig;if(!r)return;const model=m.g.children[0
   r.pn.step(dt);if(!r.hit&&c.hitDone&&!c.miss&&!c.dodged){r.hit=true;r.pn.contact()}if(!r.fin&&c.st==='recover'){r.fin=true;r.pn.finish()}
   r.prox.X=m.X;r.prox.Y=m.Y;r.prox.head=m.head;r.pn.pose(ha);r.pst=c.st;return}   /* 位置、碰撞、命中都照遊戲；撲擊模組只負責姿勢與貼地（拋物線高度和遊戲的 c.lift 同一條公式） */
  if(r.mode==='pn'&&r.pn){r.pn.restore();r.mode=null}r.pst=c&&c.st;
- const la=m.la,an=la&&r.alias&&r.alias[la.n]&&r.actions[r.alias[la.n]]?r.alias[la.n]:null,one=c&&la&&la.once&&!(r.pnClips&&r.pnClips[la.n])&&(an||r.actions[la.n])&&c.st!=='chase'&&c.st!=='roam';
- if(one){if(!r.os||r.os.la!==la){r.os={n:an||la.n,al:!!an,la,t:la.off||0,from:r.last||r.idleName,ft:r.lt||0,a:r.hand?1:0,key:'os'+(r.osn=(r.osn||0)+1)};r.gait.reset()}const o=r.os;
+ const la=m.la,fd=c&&c.st==='dead'&&la&&r.fall&&r.fall[la.n]||null,an=fd?fd.clip:la&&r.alias&&r.alias[la.n]&&r.actions[r.alias[la.n]]?r.alias[la.n]:null,one=c&&la&&la.once&&!(r.pnClips&&r.pnClips[la.n])&&(an||r.actions[la.n])&&c.st!=='chase'&&c.st!=='roam';
+ if(one){if(!r.os||r.os.la!==la){r.os={n:an||la.n,al:!!an&&!fd,la,t:fd?0:la.off||0,from:r.last||r.idleName,ft:r.lt||0,a:r.hand?1:0,key:'os'+(r.osn=(r.osn||0)+1)};r.gait.reset()}const o=r.os;
   if(o.al&&M&&c.mv===la.n&&(c.st==='wind'||c.st==='strike'||c.st==='recover')){const o0=M.off||0,S=o0+M.wind;o.t=c.st==='wind'?o0+M.wind*CL(c.t/(c.wind||M.wind),0,1):c.st==='strike'?S+Math.min(c.t,M.strike):S+M.strike+M.recover*CL(c.t/(c.rec||M.recover),0,1);o.t=Math.min(o.t,r.duration(o.n)-1e-3)}   /* 12-14 Astra T13：近景新攻擊片段依戰鬥狀態直接取時間（狂暴縮短預備、收招也對得上） */
-  else o.t=Math.min(o.t+dt*(la.ts||1),r.duration(o.n)-1e-3);o.a=Math.min(1,o.a+dt/.12);
-  r.sample(o.from,o.ft,o.n,o.t,o.a);
+  else o.t=Math.min(o.t+dt*(la.ts||1),fd&&fd.cut?fd.cut+r.duration(la.n)-fd.at-1e-3:r.duration(o.n)-1e-3);o.a=Math.min(1,o.a+dt/.12);
+  if(fd&&fd.cut&&o.t>fd.cut){r.sample(la.n,fd.at+o.t-fd.cut);if(!o.tail){o.tail=fd.mix;o.key+='b'}}   /* 兩段逐骨內插時後腿差近半圈，會中途換邊甩 1 公尺；改由接續層從定住的姿勢混過去 */
+  else r.sample(o.from,o.ft,o.n,o.t,o.a);
   m.g.position.y=0;m.g.updateMatrixWorld(true);const off=-r.minY();   /* 倒地過程支點一直換，每格重量（原本死亡只量第一格）；settle 再以整張皮貼地 */
   m.g.position.y=gy+off;m.g.updateMatrixWorld(true);return}   /* 受擊、啃咬、死亡等單次動作：沿用舊片段，從上一個姿勢 0.12 秒淡入 */
  r.os=null;r.gait.update(dt,dist,gy+(c&&c.lift||0),ha,!!(c&&c.agg));r.last=r.gait.name;r.lt=r.actions[r.last]?r.actions[r.last].time:0}
@@ -2664,6 +2669,14 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
    for(const track of clip.tracks)for(let i=0;i<track.times.length;i++){
     const t=track.times[i]
     if(t>.75)track.times[i]=t<1.75?.75+(t-.75)*.4:1.15+(t-1.75)*.6
+   }
+   clip.resetDuration()
+  }
+  // 12-22 野鹿挨最後一刀原本先站 1 秒才倒。前段的腿軟壓成 0.22 秒、倒下加快兩成，一中刀就失衡（MOBCB.deer.fall 對應落地時間）
+  if(sp==='deer')for(const clip of cbClips)if(/^deer_death/.test(clip.name)){
+   for(const track of clip.tracks)for(let i=0;i<track.times.length;i++){
+    const t=track.times[i]
+    track.times[i]=t<.4?t*.25:t<1?.1+(t-.4)*.2:t<1.6?.22+(t-1)*.8:.7+t-1.6
    }
    clip.resetDuration()
   }
@@ -3587,14 +3600,14 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
  moves:{wolf_bite:{name:'撲咬',clip:'wolf_bite',shape:'line',wind:.6,strike:.34,recover:.75,dash:7.4,w:1.6,min:2.4,max:6.2,dmg:1,off:.15},
   wolf_snap:{name:'啃咬',clip:'wolf_snap',shape:'cone',wind:.42,strike:.18,recover:.55,dash:.6,r:2.8,arc:.8,at:.06,dmg:.7,min:0,max:2.6,off:.1},
   wolf_leap:{name:'飛撲',clip:'wolf_leap',shape:'leap',wind:.8,strike:.5,recover:.9,r:2.3,min:6,max:10,dmg:1.25,at:.5,cd:4,heavy:1,off:.15}},
- idle:'wolf_idle',walk:'wolf_walk',run:'wolf_gallop',trot:'wolf_trot',hitL:'wolf_hit1',hitH:'wolf_hitHeavy',death:['wolf_deathL','wolf_deathR']},
+ idle:'wolf_idle',walk:'wolf_walk',run:'wolf_gallop',trot:'wolf_trot',hitL:'wolf_hit1',hitH:'wolf_hitHeavy',death:['wolf_deathL','wolf_deathR'],fall:.7,fallOff:.68},
  // 野豬（遊戲 MON.boar：中立、pace 0.75 出招比較慢；MOVES.boar_*）
  boar:{name:'野豬',lv:3,hp:280,dmg:23,speed:5.4,aggro:11,orbit:5.2,pace:.75,body:.935,   /* 12-14 body .85 × size 1.1（照遊戲） */
  h:.55,mass:1.2,
  moves:{boar_charge:{name:'衝撞',clip:'boar_charge',shape:'line',wind:.78,strike:.6,recover:1.05,dash:11,w:1.9,min:3.4,max:10.5,dmg:1,heavy:1,off:.2},
   boar_spin:{name:'甩牙旋身',clip:'boar_spin',shape:'circle',wind:.5,strike:.3,recover:.6,r:3.0,at:.14,dmg:.8,min:0,max:3.0,off:.2},
   boar_kick:{name:'後蹬',clip:'boar_kick',shape:'cone',wind:.4,strike:.2,recover:.5,r:3.1,arc:.8,dir:Math.PI,at:.08,dmg:.75,min:0,max:3.2,behind:1,track:0,off:.2}},
- idle:'boar_idle',walk:'boar_walk',run:'boar_trot',trot:'boar_walk',hitL:'boar_hit1',hitH:'boar_hitHeavy',hitHoff:.2,death:['boar_deathL','boar_deathR'],runTs:1.6},
+ idle:'boar_idle',walk:'boar_walk',run:'boar_trot',trot:'boar_walk',hitL:'boar_hit1',hitH:'boar_hitHeavy',hitHoff:.2,death:['boar_deathL','boar_deathR'],fall:.62,fallOff:.58,runTs:1.6},
  // 12-15 菁英夜鉤猞（主線 04，薩洛坡舊信號柱 Lv.5）。設計文件只寫「虎變體」與招牌招，沒有數值 → 照遊戲 monStats('tiger',5,菁英)：
  //   生命 340×0.87×4＝1183、傷害 38×0.87×1.3＝43、速度 7.7、aggro 18、orbit 7.5、pace 1.3。招式先用猛虎的低撲、飛撲（Astra T14 撲擊模組）；
  //   爪擊、招牌「側向長撲→落空前腳陷地」等 Astra 離線動作做好再加。body 依地圖模型大小（體長 1.35 m，比照灰狼比例）
@@ -3614,7 +3627,7 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
   moves:{deer_kick:{name:'後蹬',clip:'deer_kick',shape:'cone',wind:.36,strike:.2,recover:.45,r:2.9,arc:.75,dir:Math.PI,at:.08,min:0,max:2.8,dmg:1,behind:1,track:0,off:.2},
    deer_charge:{name:'角頂',clip:'deer_charge',shape:'line',wind:.55,strike:.4,recover:.6,dash:7,w:1.6,min:0,max:8,dmg:1.2,off:.2}},
   idle:'D_fawn_idle02',walk:'D_fawn_walk02',trot:'deer_trot',run:'D_horse_Sprint',
-  hitL:'deer_hit1',hitH:'deer_hitHeavy',death:['deer_deathL','deer_deathR']},
+  hitL:'deer_hit1',hitH:'deer_hitHeavy',death:['deer_deathL','deer_deathR'],fall:.62},
  // 12-21 岩羊（野外群居草食）：平常成群吃草走動；被打的那隻用連頂、下坡衝撞反擊，同群其他隻受驚逃開（herd，見 cbMob 與 deerFlee 說明）。
  //   數值照數值分支（claude-stats-req cbe4b8c monster_table.md）：Lv2、生命 180、攻擊 15、防禦 ÷1.25——表內寫乘 MOB_K 之前的 90／12。
  //   定位：同等級擊殺時間與承傷都比野鹿多、比野豬少。擊殺經驗借野豬算（GMON），掉落在 dev/game/loot.mjs 的 LOOT。
@@ -4087,7 +4100,7 @@ function lastFoe(m){
  for(const o of MOBS)if(o!==m&&chasingHero(o,30))return false
  return true
 }
-function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;c.pz=null;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
+function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;c.pz=null;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1,c.fallOff||0);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
 const FTONE=[[.95,.9,.85],[.35,.45,.6],[1,.75,.35]];   // 12-14 Codex #12：色調常數不每格新建
 function mobFlash(m,dt){const c=m.cb;c.flash=Math.max(0,c.flash-dt*7);const k=c.flash,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0];
  for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k*.7,o.g+tone[1]*k*.7,o.b+tone[2]*k*.7)}}
@@ -4903,8 +4916,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
  }
  if(c.vx||c.vy){const want=Math.hypot(c.vx,c.vy)*dt;if(mobSweep(m,m.X+c.vx*dt,m.Y+c.vy*dt)<want*.99)c.vx=c.vy=0;const f=Math.exp(-dt*8);c.vx*=f;c.vy*=f;if(Math.hypot(c.vx,c.vy)<.05)c.vx=c.vy=0}
  if(c.st==='dead'){
-  // 依三種死亡片段 root.position 首次倒地的時間，跨過該格只揚塵一次。
-  const fall=c.fall||(m.sp==='wolf'?1.37:c.timid?1.43:1.19);
+  // 依死亡片段軀幹著地的時間（MOBCB 的 fall；夜鉤猞 1.19），跨過該格只揚塵一次。fallOff＝遠景片段跳過站著的那段。
+  const fall=c.fall||1.19;
   if(skillFX&&c.t<fall&&c.t+dt>=fall)skillFX.feedback('fall',_hp.set(m.X-600,m.y,550-m.Y));
   // 12-17 製作人：「生成速度加快一點」→ 重生 30 秒改 18 秒（仍要玩家離出生點 25 m 以上，不會在眼前冒出來）
   c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}if(c.herd)c.flee=false;c.st='roam';c.hp=c.max;c.agg=false;c.pz=null;

@@ -894,14 +894,14 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
  moves:{wolf_bite:{name:'撲咬',clip:'wolf_bite',shape:'line',wind:.6,strike:.34,recover:.75,dash:7.4,w:1.6,min:2.4,max:6.2,dmg:1,off:.15},
   wolf_snap:{name:'啃咬',clip:'wolf_snap',shape:'cone',wind:.42,strike:.18,recover:.55,dash:.6,r:2.8,arc:.8,at:.06,dmg:.7,min:0,max:2.6,off:.1},
   wolf_leap:{name:'飛撲',clip:'wolf_leap',shape:'leap',wind:.8,strike:.5,recover:.9,r:2.3,min:6,max:10,dmg:1.25,at:.5,cd:4,heavy:1,off:.15}},
- idle:'wolf_idle',walk:'wolf_walk',run:'wolf_gallop',trot:'wolf_trot',hitL:'wolf_hit1',hitH:'wolf_hitHeavy',death:['wolf_deathL','wolf_deathR']},
+ idle:'wolf_idle',walk:'wolf_walk',run:'wolf_gallop',trot:'wolf_trot',hitL:'wolf_hit1',hitH:'wolf_hitHeavy',death:['wolf_deathL','wolf_deathR'],fall:.7,fallOff:.68},
  // 野豬（遊戲 MON.boar：中立、pace 0.75 出招比較慢；MOVES.boar_*）
  boar:{name:'野豬',lv:3,hp:280,dmg:23,speed:5.4,aggro:11,orbit:5.2,pace:.75,body:.935,   /* 12-14 body .85 × size 1.1（照遊戲） */
  h:.55,mass:1.2,
  moves:{boar_charge:{name:'衝撞',clip:'boar_charge',shape:'line',wind:.78,strike:.6,recover:1.05,dash:11,w:1.9,min:3.4,max:10.5,dmg:1,heavy:1,off:.2},
   boar_spin:{name:'甩牙旋身',clip:'boar_spin',shape:'circle',wind:.5,strike:.3,recover:.6,r:3.0,at:.14,dmg:.8,min:0,max:3.0,off:.2},
   boar_kick:{name:'後蹬',clip:'boar_kick',shape:'cone',wind:.4,strike:.2,recover:.5,r:3.1,arc:.8,dir:Math.PI,at:.08,dmg:.75,min:0,max:3.2,behind:1,track:0,off:.2}},
- idle:'boar_idle',walk:'boar_walk',run:'boar_trot',trot:'boar_walk',hitL:'boar_hit1',hitH:'boar_hitHeavy',hitHoff:.2,death:['boar_deathL','boar_deathR'],runTs:1.6},
+ idle:'boar_idle',walk:'boar_walk',run:'boar_trot',trot:'boar_walk',hitL:'boar_hit1',hitH:'boar_hitHeavy',hitHoff:.2,death:['boar_deathL','boar_deathR'],fall:.62,fallOff:.58,runTs:1.6},
  // 12-15 菁英夜鉤猞（主線 04，薩洛坡舊信號柱 Lv.5）。設計文件只寫「虎變體」與招牌招，沒有數值 → 照遊戲 monStats('tiger',5,菁英)：
  //   生命 340×0.87×4＝1183、傷害 38×0.87×1.3＝43、速度 7.7、aggro 18、orbit 7.5、pace 1.3。招式先用猛虎的低撲、飛撲（Astra T14 撲擊模組）；
  //   爪擊、招牌「側向長撲→落空前腳陷地」等 Astra 離線動作做好再加。body 依地圖模型大小（體長 1.35 m，比照灰狼比例）
@@ -921,7 +921,7 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
   moves:{deer_kick:{name:'後蹬',clip:'deer_kick',shape:'cone',wind:.36,strike:.2,recover:.45,r:2.9,arc:.75,dir:Math.PI,at:.08,min:0,max:2.8,dmg:1,behind:1,track:0,off:.2},
    deer_charge:{name:'角頂',clip:'deer_charge',shape:'line',wind:.55,strike:.4,recover:.6,dash:7,w:1.6,min:0,max:8,dmg:1.2,off:.2}},
   idle:'D_fawn_idle02',walk:'D_fawn_walk02',trot:'deer_trot',run:'D_horse_Sprint',
-  hitL:'deer_hit1',hitH:'deer_hitHeavy',death:['deer_deathL','deer_deathR']},
+  hitL:'deer_hit1',hitH:'deer_hitHeavy',death:['deer_deathL','deer_deathR'],fall:.62},
  // 12-21 岩羊（野外群居草食）：平常成群吃草走動；被打的那隻用連頂、下坡衝撞反擊，同群其他隻受驚逃開（herd，見 cbMob 與 deerFlee 說明）。
  //   數值照數值分支（claude-stats-req cbe4b8c monster_table.md）：Lv2、生命 180、攻擊 15、防禦 ÷1.25——表內寫乘 MOB_K 之前的 90／12。
  //   定位：同等級擊殺時間與承傷都比野鹿多、比野豬少。擊殺經驗借野豬算（GMON），掉落在 dev/game/loot.mjs 的 LOOT。
@@ -1394,7 +1394,7 @@ function lastFoe(m){
  for(const o of MOBS)if(o!==m&&chasingHero(o,30))return false
  return true
 }
-function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;c.pz=null;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
+function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;c.pz=null;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1,c.fallOff||0);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
 const FTONE=[[.95,.9,.85],[.35,.45,.6],[1,.75,.35]];   // 12-14 Codex #12：色調常數不每格新建
 function mobFlash(m,dt){const c=m.cb;c.flash=Math.max(0,c.flash-dt*7);const k=c.flash,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0];
  for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k*.7,o.g+tone[1]*k*.7,o.b+tone[2]*k*.7)}}
@@ -2210,8 +2210,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
  }
  if(c.vx||c.vy){const want=Math.hypot(c.vx,c.vy)*dt;if(mobSweep(m,m.X+c.vx*dt,m.Y+c.vy*dt)<want*.99)c.vx=c.vy=0;const f=Math.exp(-dt*8);c.vx*=f;c.vy*=f;if(Math.hypot(c.vx,c.vy)<.05)c.vx=c.vy=0}
  if(c.st==='dead'){
-  // 依三種死亡片段 root.position 首次倒地的時間，跨過該格只揚塵一次。
-  const fall=c.fall||(m.sp==='wolf'?1.37:c.timid?1.43:1.19);
+  // 依死亡片段軀幹著地的時間（MOBCB 的 fall；夜鉤猞 1.19），跨過該格只揚塵一次。fallOff＝遠景片段跳過站著的那段。
+  const fall=c.fall||1.19;
   if(skillFX&&c.t<fall&&c.t+dt>=fall)skillFX.feedback('fall',_hp.set(m.X-600,m.y,550-m.Y));
   // 12-17 製作人：「生成速度加快一點」→ 重生 30 秒改 18 秒（仍要玩家離出生點 25 m 以上，不會在眼前冒出來）
   c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}if(c.herd)c.flee=false;c.st='roam';c.hp=c.max;c.agg=false;c.pz=null;

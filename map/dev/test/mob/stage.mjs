@@ -41,8 +41,8 @@ async function gltf(sp) {
 export async function stage({ ground = () => 0, motion = true } = {}) {
   await decoder.ready
   const mod = (n) => import('../../animation/' + n + '.mjs')
-  const [R, L, Pn, S, MM, V2, deer, HO] = await Promise.all(
-    ['wolf_rig', 'locomotion', 'pounce', 'species', 'mob_motion', 'motion_v2', 'deer', 'handoff'].map(mod),
+  const [R, L, Pn, S, MM, V2, deer, HO, FC] = await Promise.all(
+    ['wolf_rig', 'locomotion', 'pounce', 'species', 'mob_motion', 'motion_v2', 'deer', 'handoff', 'fall_clip'].map(mod),
   )
   const P = { X: 0, Y: 0, y: 0 },
     CB = { hp: 1e9, shake: 0 },
@@ -83,7 +83,7 @@ export async function stage({ ground = () => 0, motion = true } = {}) {
     'return {SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,STRIDE,capGap}',
   ].join('\n')
   const G = new Function('__env', 'with(__env){return (function(){' + code + '})()}')(scope)
-  const mods = { R, L, Pn, S, MM, HO, sp: {} }
+  const mods = { R, L, Pn, S, MM, HO, FC, sp: {} }
   for (const [sp, q] of Object.entries(G.QSP)) {
     const ms = json(q.ms),
       sup = json(q.sup)
