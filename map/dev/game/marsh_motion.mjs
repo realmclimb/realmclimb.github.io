@@ -1,4 +1,4 @@
-import {MARSH_STEP,calibratedClip,fitMarsh,seatMarsh} from './marsh_rig.mjs'
+import {MARSH_STEP,pivotFeet,calibratedClip,fitMarsh,seatMarsh} from './marsh_rig.mjs'
 // 沼背獸沿用既有首領 AI 與動作鍵。只重排片段，不動預警、命中、位移或收招的計時。
 function remap(T,source,keys,name){
   const time=t=>{
@@ -49,8 +49,8 @@ export function movesFor(T,raw,moves){
       })
       out[m.clip]=charge
     }else{
-      // 素材沒有獨立後蹬。背後扇形使用較短的尾擊，保留原本背向判定。
-      out[m.clip]=remap(T,tailswipe,[[0,off],[.4,start],[.53,start+m.at],[.75,end],[1.6,stop]],id)
+      const attack=id==='boar_kick'?calibratedClip(T,'kick',raw.tailswipe):tailswipe
+      out[m.clip]=remap(T,attack,[[0,off],[.4,start],[.53,start+m.at],[.75,end],[1.6,stop]],id)
     }
   }
   return out
@@ -69,18 +69,24 @@ export async function marshModel(ctx){
     seatMarsh(g,ctx.gridH,baseY)
   }
   // 走、跑依這一格實際位移推進步相。切換時保留對角腳，不沿用野豬的隨機起步相位。
-  let previous=null
+  const pivot=pivotFeet(T,g)
+  let previous=null,lastYaw=g.rotation.y
   function advance(m,dt,distance){
     const c=m.cb,action=acts[c.anim]
+    const yaw=g.rotation.y
+    const turn=Math.abs(Math.atan2(Math.sin(yaw-lastYaw),Math.cos(yaw-lastYaw)))
+    lastYaw=yaw
+    const turning=distance<dt*2&&turn>dt*.45
     if(action===acts.boar_walk||action===acts.boar_trot){
       const duration=action.getClip().duration
       if(action!==previous)action.time=previous?previous.time:0
       action.timeScale=0
-      action.time=(action.time+Math.min(distance,dt*10)*duration/(action===acts.boar_walk?MARSH_STEP.walk:MARSH_STEP.run))%duration
+      action.time=(action.time+Math.min(turning?Math.max(distance,turn*.76):distance,dt*10)*duration/(action===acts.boar_walk?MARSH_STEP.walk:MARSH_STEP.run))%duration
       previous=action
     }else previous=null
     mix.update(dt)
     combat.sync(m,dt)
+    pivot(yaw,turning&&(!!previous||action===acts.boar_idle))
     ground(previous?ctx.gridH(m.X,m.Y):-Infinity)
     g.position.y-=c.sink||0
   }

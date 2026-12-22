@@ -2,7 +2,7 @@
 // unnecessary for geometry. Call from repository root, node map/dev/test/perf/marsh_contact.mjs
 import T from 'three'
 import {readFileSync} from 'node:fs'
-import {MARSH_STEP,calibratedClip,fitMarsh,marshFloor,seatMarsh} from '../../game/marsh_rig.mjs'
+import {MARSH_STEP,pivotFeet,calibratedClip,fitMarsh,marshFloor,seatMarsh} from '../../game/marsh_rig.mjs'
 import {emergePose,movesFor} from '../../game/marsh_motion.mjs'
 import assert from 'node:assert/strict'
 globalThis.THREE=T
@@ -214,6 +214,45 @@ if(process.argv.includes('--gait')){
       assert.ok(max-min>.4)
     }
     mix.stopAllAction()
+  }
+  // 受擊後 9 格轉 60 度，四個足骨各自記錄水平位移，不能靠整隻凍住通過。
+  const feet=['frontFootL','frontFootR','rearFootL','rearFootR'].map(n=>g.getObjectByName(n))
+  const points=()=>feet.map(b=>b.getWorldPosition(new T.Vector3()))
+  for(const sign of [1,-1]){
+    const action=mix.clipAction(calibratedClip(T,'walk',raw.walk)).play()
+    const pivot=pivotFeet(T,g),ranges=feet.map(()=>[Infinity,0])
+    let prev
+    for(let i=0;i<=9;i++){
+      g.position.y=0
+      g.rotation.y=i*Math.PI/27*sign
+      action.time=(.2319+i*Math.PI/27*.76*action.getClip().duration/MARSH_STEP.walk)%action.getClip().duration
+      mix.update(0)
+      pivot(g.rotation.y,i>0)
+      seatMarsh(g,()=>0,0)
+      const next=points()
+      if(prev){
+        const delta=next.map((p,j)=>Math.hypot(p.x-prev[j].x,p.z-prev[j].z))
+        delta.forEach((d,j)=>{
+          ranges[j][0]=Math.min(ranges[j][0],d)
+          ranges[j][1]=Math.max(ranges[j][1],d)
+        })
+        console.log('pivot mm',sign,i,delta.map(d=>Math.round(d*1000)))
+      }
+      prev=next
+    }
+    for(const [support,step] of ranges)assert.ok(support<.005&&step>.1)
+    mix.stopAllAction()
+  }
+  const {kick}=movesFor(T,raw,{boar_kick:{clip:'kick',off:.2,wind:.4,strike:.2,recover:.5,at:.08}})
+  mix.clipAction(kick).play()
+  g.rotation.y=0
+  const sample=t=>{g.position.y=0;mix.setTime(t);seatMarsh(g,()=>0,0);return points()}
+  const prep=sample(.55),hit=sample(.68)
+  for(const j of [2,3]){
+    const foot=hit[j]
+    assert.ok(foot.y>.25&&foot.z<prep[j].z-.17)
+    assert.ok(Math.abs(Math.atan2(foot.x,-foot.z))<.8+.12)
+    assert.ok(hit[j-2].y<.15)
   }
   process.exit(0)
 }

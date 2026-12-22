@@ -1220,7 +1220,7 @@ function feelHit(m,G,ux,uy,armored,ks=1){
  camKick(ux*ks,uy*ks,G.kick);
  if(!m||!m.cb)return;
  const c=m.cb;
- if(G.fl){c.flash=Math.max(c.flash,G.fl);c.ftone=armored?1:G.rc>=1?2:0;mobFlash(m,0)}
+ if(G.fl){c.flash=Math.max(c.flash,G.fl);c.ftone=armored?1:G.rc>=1?2:0;c.rimSide?.set(-ux,.24,uy);mobFlash(m,0)}
  // 在停頓首格立刻壓入，再用臨界阻尼回正。位移只加在顯示層。
  const k=G.rc*(armored?.4:1)/Math.sqrt(c.mass||1);
  c.rcP=Math.max(c.rcP,k*.76);c.rcV=k*9;c.rcX=ux;c.rcY=uy
@@ -1352,7 +1352,7 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,st:'roam',
  }
  if(C.herd){m.cb.anim=m.cb.idle;m.cb.flee=false;m.cb.hpSeen=C.hp;m.cover=!!WOLFMOD}
  const mats=new Set();m.g.traverse(o=>{if(o.isMesh){o.material=Array.isArray(o.material)?o.material.map(x=>x.clone()):o.material.clone();(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>mats.add(x))}});
- m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());
+ m.cb.mats=[...mats].filter(x=>x.emissive);installMobRim(m.cb);
  if(!OLD_FX){
   const e=document.createElement('div');e.className='danger';e.innerHTML='<b>!</b>';e.hidden=true;
   dmgLayer.appendChild(e);m.cb.alert=e
@@ -1396,8 +1396,29 @@ function lastFoe(m){
 }
 function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;c.pz=null;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
 const FTONE=[[.95,.9,.85],[.35,.45,.6],[1,.75,.35]];   // 12-14 Codex #12：色調常數不每格新建
-function mobFlash(m,dt){const c=m.cb;c.flash=Math.max(0,c.flash-dt*7);const k=c.flash,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0];
- for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k*.7,o.g+tone[1]*k*.7,o.b+tone[2]*k*.7)}}
+// 只在迎擊側的輪廓加亮。沿用原材質的貼圖、蒙皮與光照，不加第二層網格。
+function installMobRim(c){
+ c.rim=new THREE.Vector3()
+ c.rimSide=new THREE.Vector3()
+ for(const mt of c.mats){
+  const before=mt.onBeforeCompile,key=mt.customProgramCacheKey()
+  mt.customProgramCacheKey=()=>key+'|mobRim'
+  mt.onBeforeCompile=function(shader,renderer){
+   before.call(this,shader,renderer)
+   shader.uniforms.mobRim={value:c.rim}
+   shader.uniforms.mobSide={value:c.rimSide}
+   shader.fragmentShader='uniform vec3 mobRim,mobSide;\n'+shader.fragmentShader.replace('#include <emissivemap_fragment>',`#include <emissivemap_fragment>
+    float edge=1.-abs(dot(normal,normalize(vViewPosition)));
+    float side=dot(normal,mat3(viewMatrix)*mobSide);
+    totalEmissiveRadiance+=mobRim*edge*edge*smoothstep(.02,.68,side);`)
+  }
+ }
+}
+function mobFlash(m,dt){
+ const c=m.cb,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0]
+ c.flash=Math.max(0,c.flash-dt*7)
+ c.rim.set(...tone).multiplyScalar(.48*c.flash)
+}
 // ---------- 野獸碰撞（12-14 依 Codex 審查 #1 #4 #5 重做） ----------
 // 野獸的身體是沿頭尾方向的長條：用身體中線上 5 個點檢查（中心、前後各兩點），每點再由 blocked 自帶的 PR 0.35 m 膨脹，等於一條粗 0.7 m 的膠囊。
 //   原本只檢查中心一點（等於主角大小），放大後的狼頭尾會穿進牆、樹、NPC。
@@ -2188,7 +2209,7 @@ function deerFlee(m,A,d,face,dt){
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
 function cbMob(m,dt){const c=m.cb;if(!c)return false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
- const dx=A.X-m.X,dy=A.Y-m.Y,d=Math.hypot(dx,dy);mobFlash(m,dt);
+ const dx=A.X-m.X,dy=A.Y-m.Y,d=Math.hypot(dx,dy);
  // 與野獸共用戰鬥時鐘及交戰者，介面只鎖操作。多人沒有有效目標時按最遠距離回穩。
  if(c.pz&&SV2&&!m.net?.follow)SV2.poiseTick(c.pz,dt,m.net&&absent?Infinity:d);
  // 12-21 岩羊群：生命變少＝被打（本機、技能、隊友打的都算）→ 這隻不逃了、回頭用頂角／衝撞反擊；還在吃草的同群受驚逃開
@@ -2531,7 +2552,8 @@ function stepPunch(dt){if(FOV0===null)FOV0=camera.fov;PUNCH=Math.max(0,PUNCH-dt*
 // 時間與鏡頭
 function cbTime(dt){
  // 在動畫、碰撞、網路同步取樣之前還原上一格的視覺偏移。
- for(const m of MOBS){const c=m.cb;if(!c?.posed)continue;
+ // 使用停格縮時前的實際幀間隔，火花和受擊僵直仍走原本的時鐘。
+ for(const m of MOBS){const c=m.cb;if(c?.flash>0)mobFlash(m,dt);if(!c?.posed)continue;
   m.g.position.copy(c.basePos);if(c.neck)c.neck.quaternion.copy(c.baseQ);c.posed=false
  }
  const hold=Math.min(dt,Math.max(0,CB.hs));CB.hs-=hold;if(motion)motion.pack.prepare(dt-.94*hold,MOBS,P,CB.dead||window.RC_SAFE);return dt-.94*hold

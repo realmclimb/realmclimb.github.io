@@ -67,7 +67,7 @@ export function fitMarsh(T,g,k){
 
 // Leg vectors from the Meshy bind pose, in metres. Solve the knee on the
 // outward side of the hip-to-ankle line. Clamp reach before full extension.
-function plant(T,set,front,left,dx,dy,dz,roll){
+function plant(T,set,front,left,dx,dy,dz,roll,orientation){
   const s=left?1:-1,prefix=front?'front':'rear',side=left?'L':'R'
   const V=(x,y,z)=>new T.Vector3(s*x,y,z)
   const a=front?V(.130,-.202,-.159):V(.188,-.144,0)
@@ -84,11 +84,68 @@ function plant(T,set,front,left,dx,dy,dz,roll){
   write('Upr',upper)
   write('Lwr',upper.clone().invert().multiply(lower))
   const ankle=pitch(roll)
+  if(orientation)ankle.premultiply(orientation)
   write('Horselink',lower.invert().multiply(ankle))
   write('Foot',pitch(-roll*.65))
   for(let j=0;j<4;j++){
     write('Toe'+j,pitch(-roll*.43))
     write('Toe'+j+'_tip',pitch(roll*.2))
+  }
+}
+
+// 原地轉向：以角位移交替對角支撐。支撐腳的錨點留在世界座標，
+// 擺動腳跨到下一個落點。由當格肩／髖的實際姿勢反解，不累積上格骨骼偏移。
+export function pivotFeet(T,g){
+  const legs=[]
+  for(const front of [true,false])for(const left of [true,false]){
+    const name=(front?'front':'rear')+'Upr'+(left?'L':'R')
+    const joint=g.getObjectByName(name)
+    const rest=new T.Vector3((left?1:-1)*(front?.584:.513),.18,front?.862:-.381)
+    legs.push({front,left,rest,joint,anchor:new T.Vector3(),swing:front===left})
+  }
+  const axis=new T.Vector3(0,1,0),q=new T.Quaternion(),target=new T.Vector3()
+  const hip=target.clone(),inv=q.clone()
+  const span=.233
+  let phase=0,last=null,heading=0
+  return function pivot(yaw,active){
+    const delta=last===null?0:Math.atan2(Math.sin(yaw-last),Math.cos(yaw-last))
+    heading=last===null?yaw:heading+delta
+    last=yaw
+    yaw=heading
+    if(!active||Math.abs(delta)>.4||Math.abs(delta)<.001){
+      phase=0
+      return
+    }
+    if(!phase)for(const l of legs){
+      l.angle=yaw-delta+(l.swing?0:Math.sign(delta)*.046)
+      l.anchor.copy(l.rest).applyAxisAngle(axis,l.angle).add(g.position)
+    }
+    phase+=Math.abs(delta)/span
+    if(phase>=1){
+      phase-=1
+      for(const l of legs){
+        if(l.swing){
+          l.angle=yaw+Math.sign(delta)*span*(.5-phase)
+          l.anchor.copy(l.rest).applyAxisAngle(axis,l.angle).add(g.position)
+        }
+        l.swing=!l.swing
+      }
+    }
+    g.updateMatrixWorld(true)
+    for(const {front,left,joint,rest,anchor,angle,swing} of legs){
+      const lift=swing?Math.sin(Math.PI*phase):0
+      const next=yaw+Math.sign(delta)*span*(1.5-phase)
+      const u=swing?phase:0
+      target.copy(rest).applyAxisAngle(axis,next).add(g.position).lerp(anchor,1-u)
+      target.y=g.position.y+rest.y+lift*.054
+      hip.setFromMatrixPosition(joint.matrixWorld)
+      joint.parent.getWorldQuaternion(inv).invert()
+      target.sub(hip).applyQuaternion(inv)
+      q.setFromAxisAngle(axis,angle+(next-angle)*u).premultiply(inv)
+      plant(T,(n,r)=>g.getObjectByName(n).quaternion.copy(r),front,left,
+        target.x-(left?1:-1)*(front?.058:.188),target.y+(front?.462:.361),
+        target.z-(front?.043:-.231),lift*.12,q)
+    }
   }
 }
 
@@ -123,6 +180,7 @@ function torso(id,t){
 export const MARSH_STEP={walk:.91,run:1.82}
 const limits={hips:.045,pelvis_a:.036,pelvis_b:.042,spine_02:.089,spine_03:.076,chest:.065,clavicleL:.12,clavicleR:.12}
 export function calibratedClip(T,id,data,run=false){
+  const kick=id==='kick'
   const c=T.AnimationClip.parse(data),tracks=c.tracks.filter(t=>t.name.endsWith('.quaternion')||t.name==='root.position')
   const map=new Map(tracks.filter(t=>t.name.endsWith('.quaternion')).map(t=>[t.name.split('.')[0],t]))
   const root=tracks.find(t=>t.name==='root.position'),times=root.times
@@ -137,7 +195,7 @@ export function calibratedClip(T,id,data,run=false){
     const breath=id==='idle'?.012*wave:0
     const brace=id==='lunge'?pulse(t,.15,.64,1.1):id==='warn'?pulse(t,0,.53,1.35):0
     for(const name in limits){
-      const q=new T.Quaternion().fromArray(map.get(name).values,4*i)
+      const q=kick?new T.Quaternion().setFromEuler(new T.Euler(.012*wave,0,0)):new T.Quaternion().fromArray(map.get(name).values,4*i)
       const clav=name.startsWith('clavicle'),side=name==='clavicleL'?1:-1
       const x=clav?side*weight*.085:.006*brace+breath-.018*settle
       const y=name==='hips'?.034*weight:name==='chest'?-.042*weight:clav?0:.017*weight
@@ -148,16 +206,26 @@ export function calibratedClip(T,id,data,run=false){
       set(name,rest.slerp(q,Math.min(1,cap/Math.max(.001,q.angleTo(rest)))))
     }
     const charge=id==='lunge'?pulse(t,.63,1.09,1.68):0
-    const [x,y]=torso(id,t).map(n=>n*.57)
+    // 後蹬：前掌承重，先收腿再向後展開。尾巴只抬起讓出後腿路徑。
+    const braceKick=kick?pulse(t,0,.43,1.19):0
+    const raise=kick?pulse(t,.21,.53,.92):0
+    const drive=kick?pulse(t,.38,.53,.84):0
+    const [x,y]=kick?[0,-.034+.084*raise]:torso(id,t).map(n=>n*.57)
     // 兩次對角支撐之間，重心隨離地抬升，落腳前回到支撐高度。
     const air=walking?(run?.034:.015)*pulse(phase%.5,run?.108:.27,run?.30:.38,run?.50:.5):0
     root.values.set([.002483673+(x+.37*fall)/K,-.047959984+(y+air-.075*fall+.017*settle)/K,-.061893658],3*i)
-    const lean=charge*.115-(id==='lunge'?.045*pulse(t,0,.52,.85):0)
+    const lean=.119*raise+charge*.115-(id==='lunge'?.045*pulse(t,0,.52,.85):0)
     // Short, reversible shift in the body. The AI alone advances the entity.
-    const thrust=id==='lunge'?.265*pulse(t,.73,1.09,1.74)-.16*pulse(t,0,.64,.98):0
+    const thrust=kick?.089*braceKick:id==='lunge'?.265*pulse(t,.73,1.09,1.74)-.16*pulse(t,0,.64,.98):0
     hips.push(0,.08921738,-.02230435+thrust/K)
     rotate('root',lean+.095*fall+.04*settle,0,-fall*1.98-.105*settle)
     for(const front of [false,true])for(const left of [false,true]){
+      if(kick){
+        const reach=.016*pulse(t,.15,.35,.5)-.178*drive
+        plant(T,set,front,left,(left?1:-1)*.032*drive*(front?0:1),front?.034+.042*raise:.034+.025*raise+.048*drive,
+          front?-.034*braceKick+.105*raise:reach,front?0:.19*drive)
+        continue
+      }
       if(walking){
         // 對角小跑；奔跑縮短著地期、前後腳錯開。支撐段向後的速度等於週期距離。
         const u=(phase+(front===left?0:.5)+(run&&front?.027:0))%1
@@ -195,7 +263,8 @@ export function calibratedClip(T,id,data,run=false){
     rotate('snout_02',.14*open)
     for(let j=1;j<=6;j++){
       const name='tail'+j,a=euler(name)
-      rotate(name,a.x*.78,a.y*.82-(j<=2?.433:.15)*fall+.13*(id==='death'?pulse(t,.6+j*.11,1.16+j*.105,2.35):0),a.z*.5)
+      if(kick)rotate(name,.057*raise,.018*braceKick)
+      else rotate(name,a.x*.78,a.y*.82-(j<=2?.433:.15)*fall+.13*(id==='death'?pulse(t,.6+j*.11,1.16+j*.105,2.35):0),a.z*.5)
     }
   })
   tracks.push(new T.VectorKeyframeTrack('hips.position',times,hips))

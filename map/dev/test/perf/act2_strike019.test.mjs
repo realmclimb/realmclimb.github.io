@@ -191,3 +191,21 @@ test('09 實際選招：後方可抽到甩尾與後蹬，正面不出甩尾',()=
   }
   assert.ok(spin>1800&&spin<2200)
 })
+
+test('精準格擋保留原色，共用受擊亮邊在停格的第七格退完',()=>{
+  const src=readFileSync(new URL('../../combat/combat.js',import.meta.url),'utf8')
+  const code=src.slice(src.indexOf('const FTONE='),src.indexOf('// ---------- 野獸碰撞'))+
+    src.slice(src.indexOf('function cbTime(dt)'),src.indexOf('let shakeAge='))
+  const mat=new T.MeshStandardMaterial({emissive:0x211111}),base=mat.emissive.clone()
+  const cb={flash:.75,mats:[mat],ftone:2}
+  const {step,flash}=Function('THREE','MOBS','CB','motion',code+
+    ';installMobRim(MOBS[0].cb);return {step:cbTime,flash:mobFlash}')(T,[{cb}],{hs:.13},null)
+  const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader}
+  mat.onBeforeCompile(shader)
+  assert.ok(shader.fragmentShader.includes('edge*edge'))
+  flash({cb},0)
+  assert.ok(shader.uniforms.mobRim.value.x>0)
+  for(let k=0;k<7;k++)assert.ok(step(1/60)<.002)
+  assert.equal(cb.rim.length(),0)
+  assert.ok(base.equals(mat.emissive))
+})
