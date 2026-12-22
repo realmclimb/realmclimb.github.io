@@ -84,12 +84,17 @@ def pose(a, variant, u):
         length=(elbow-arm).length+(wrist-elbow).length
         x,y,z,dx,dy,dz=right if s<0 else left
         offset=V((.37*s,-.88,.22)).lerp(V((x,y,z)),active)
+        # 提貨時腕部保留前伸，給腿和裙襬留空。放低手時不把掛物掃回褲管。
+        if side=='Left' and role in ('vendor','herb'):
+            offset=V((.4,-.48,.76)).lerp(V((x,y,z)),active)
         if role in ('smith','vendor','guard'):
             offset.z+=.17*sin(pi*active)
             offset.x+=.15*s*sin(pi*active)
         target=a.pos(side+'Arm')+offset*length
         line=a.p.get(side+'HandMiddle2',wrist+(wrist-elbow))-wrist
         direction=V((.17*s,-1,.21)).lerp(V((dx,dy,dz)),active)
+        if side=="Left" and role in ("vendor","herb"):
+            direction=V((.05,-.41,.84)).lerp(V((dx,dy,dz)),active)
         q=line.rotation_difference(direction)
         a.hand(side,target,V((.66*s,-.59,-1)),q)
 
