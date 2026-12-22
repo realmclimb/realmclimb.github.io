@@ -10,7 +10,7 @@ uniform sampler2D image;
 uniform highp sampler2D depth;
 uniform vec2 pixel,clipRange;
 uniform float extra, glowEnabled, solar, hasLight, rain188;
-uniform vec3 rainTint;
+uniform vec3 rainTint,beamTint;
 uniform sampler2D lightField, glowNear, glowFar;
 varying vec2 coord;
 float eye(vec2 p){
@@ -97,9 +97,9 @@ void main(){
    float lift=.28*(1.-luma)*(luma-.35);
    scene*=1.+geometry*lift;
  }
- // 空氣光在遠景仍能勾出光束，近處只保留較弱的逆光，避免整片泛白。
- float airWeight=mix(.32,1.,smoothstep(30.,150.,z));
- vec3 shafts=vec3(1.,.826,.51)*light.r*(.74+.13*extra)*smoothstep(7.,34.,z)*airWeight;
+ // 用全解析度深度排除跨輪廓的低解析光束，月光不沿用白天的金色與強度。
+ float airWeight=mix(.32,1.,smoothstep(30.,150.,z))*matchDepth;
+ vec3 shafts=beamTint*light.r*(.74+.13*extra)*smoothstep(7.,34.,z)*airWeight;
  scene+=(1.-scene)*(bloom+shafts);
  if(rain188>.001)scene=mix(scene,rainTint,light.b*smoothstep(8.,45.,z)*(.86+.14*extra));
  gl_FragColor=vec4(clamp(scene,0.,1.),1.);
@@ -115,6 +115,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     pixel: { value: new T.Vector2() },
     clipRange: { value: new T.Vector2() },
     extra: { value: 0 }, glowEnabled: { value:0 },
+    beamTint: { value:new T.Color() },
     solar: { value:0 }, rain188:{value:0}, rainTint:{value:new T.Vector3()},
     hasLight: { value:0 },
     lightField: { value:null },
@@ -187,7 +188,10 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     renderer.info.autoReset = false
     try {
       uniforms.hasLight.value=sun?.shadow.map?1:0
-      if(uniforms.hasLight.value)air.draw(view,sun,cloud?.lighting,wx,w,h,uniforms.glowEnabled.value)
+      if(uniforms.hasLight.value){
+        uniforms.beamTint.value.copy(sun.color).multiplyScalar(Math.min(1,sun.intensity))
+        air.draw(view,sun,cloud?.lighting,wx,w,h,uniforms.glowEnabled.value)
+      }
       renderer.render(stage, camera)
     } finally {
       renderer.info.autoReset = reset

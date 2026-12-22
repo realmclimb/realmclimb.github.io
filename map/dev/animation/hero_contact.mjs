@@ -15,7 +15,7 @@ export function matchPhase(prev, next) {
   }
 }
 
-export function heroContacts(T, hero, root, sex, surface) {
+export function heroContacts(T, hero, root, sex, ground) {
   let body
   root.traverse((o) => {
     if (o.isSkinnedMesh && o.name === 'Mesh_0') body = o
@@ -59,7 +59,7 @@ export function heroContacts(T, hero, root, sex, surface) {
     tracking = false
     up[0] = up[1] = false
   }
-  function update(dt, name, grounded, terrain, onStep) {
+  function update(dt, name, grounded, terrain, onStep, surface = ground) {
     if (!grounded) {
       reset()
       return

@@ -7,7 +7,7 @@ import { actions, input, keyName, toggleGameFullscreen, touchControls, valid } f
 export function settingsUI({ reportData, account, quality, setQuality, refresh, clearDrag, onPanel = () => {}, qualityInfo = null, modelStatus, retryModels }) {
   const sheet = document.createElement('link')
   sheet.rel = 'stylesheet'
-  sheet.href = new URL(assetPath('./settings.css?v=0b3fe59945'), import.meta.url).href
+  sheet.href = new URL(assetPath('./settings.css?v=bfda4decee'), import.meta.url).href
   document.head.append(sheet)
   const dialog = document.createElement('dialog')
   dialog.id = 'rcSettings'

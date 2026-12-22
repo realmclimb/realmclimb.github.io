@@ -71,7 +71,7 @@ export function support(T, skin, human) {
     dx = dz = lift = 0
   }
   // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
-  function solve(group, model, dt, floor, height, plant, minGap = Infinity) {
+  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp) {
     if (!samples.length) return
     group.updateMatrixWorld(true)
     frame.multiplyMatrices(skin.matrixWorld, skin.bindMatrixInverse)
@@ -80,7 +80,8 @@ export function support(T, skin, human) {
       mats[b].multiplyMatrices(frame, bones[b].matrixWorld).multiply(boneInverses[b])
       scale[b] = 1 / mats[b].elements[15]
     }
-    let low = minGap
+    let low = minGap, contact
+    const oldX = dx, oldZ = dz
     for (let i = 0; i < samples.length; i++) {
       const s = samples[i],
         p = s.p
@@ -101,7 +102,10 @@ export function support(T, skin, human) {
       p.set(px, py, pz)
       const h = floor && p.y < height + 0.32 ? floor(p.x + dx, p.z + dz) : height
       p.y -= Math.max(height - 0.23, Math.min(height + 0.23, h))
-      low = Math.min(low, p.y)
+      if (p.y < low) {
+        low = p.y
+        contact = p
+      }
     }
     // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
     lift = Math.min(human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : 18)), 0.002 - low))
@@ -135,7 +139,14 @@ export function support(T, skin, human) {
       dx *= k
       dz *= k
     }
-    offset.set(dx, lift, dz).applyQuaternion(inv.copy(group.quaternion).invert()).divide(group.scale)
+    // 上面量到的是鎖腳位移前的坡高。沿坡挪腳後在同一承重點補回高度差，
+    // 不累積到下一格，也不讓平地、跳躍或板下的角色被拉到板面。
+    let rise = 0
+    if (ramp && contact) {
+      const { x, z } = contact
+      rise = ramp(x + dx, z + dz) - ramp(x + oldX, z + oldZ)
+    }
+    offset.set(dx, lift + rise, dz).applyQuaternion(inv.copy(group.quaternion).invert()).divide(group.scale)
     model.position.add(offset)
   }
   return { reset, solve }

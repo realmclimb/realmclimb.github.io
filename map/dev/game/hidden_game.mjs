@@ -12,8 +12,8 @@ const COLOR = '#c9a6ff'
 import { CRANES_DESC } from './inventory.mjs'
 export { CRANES_DESC }
 if (!ITEMS.blank_letter) ITEMS.blank_letter = { name: '空白信紙', glyph: '箋', color: '#efe6cf', desc: '沒有字的信紙。伊蓮說，有人會買來寄給不在的人。', buy: 5, max: 9 }
-if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: CRANES_DESC, max: 1 }
-const ITEM_NAME = { orb_thousand_cranes: '〈千羽迴信〉天賦球' }
+
+const ITEM_NAME = { orb_thousand_cranes: ITEMS.orb_thousand_cranes.name }
 // 伺服器核對的最終步驟（hidden_finish：渡船 4、第八盞燈 2、郵筒 4）
 const FINAL = { ferry: 4, eighth: 2, letter: 4 }
 

@@ -1,0 +1,5 @@
+畫質,寬度,AI 階段,生命前,生命後,介面前,介面後,剩餘冷卻
+中,1024,stag→stag→chase→chase→chase→chase→wind→wind→wind→strike,120,102,True,True,4.152
+中,1920,stag→stag→chase→chase→chase→chase→wind→wind→strike→strike,120,102,True,True,4.183
+極致,1024,stag→stag→chase→chase→chase→chase→chase→wind→wind→wind→strike,120,104,True,True,3.954
+極致,1920,stag→stag→chase→chase→chase→chase→wind→wind→strike→strike,120,103,True,True,4.183

@@ -17,6 +17,9 @@ float grain(){return fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.
 const vertexShader = `
 #include <fog_pars_vertex>
 ${fade}
+#if defined(FOG_EXP2) && defined(CLIFF_HAZE)
+uniform float fogDensity;
+#endif
 attribute float kind;
 varying vec3 tint;
 varying vec2 cell, pixel;
@@ -37,7 +40,23 @@ void main(){
   vec2 angle=vec2(mod(az*1.909859317,12.),clamp(1.+asin(clamp(n.y,-1.,1.))*1.909859317,0.,2.99999));
   cell=floor(angle)+vec2(0.,kind*4.);
   pixel=uv;
-  blend=vec3(smoothstep(vec2(.18),vec2(.82),fract(angle)),treeFade(instanceMatrix,dead));
+  // 只淡化投影落在惠斯崖前的霧白樹冠。沿相機到樹心的射線外推至
+  // 崖面中線（地圖 Y 約 905、高約 74），以緩坡吸收 cliffY 的起伏。
+  // 同一棵樹共用一個權重；只轉鏡頭不改變淡化量。
+  float canopy=1.;
+  #if defined(FOG_EXP2) && defined(CLIFF_HAZE)
+    float gap=center.z+355.;
+    if(eye.z>0. && gap>0.){
+      vec2 hit=center.xy-eye.xy*(gap/max(eye.z,1.));
+      float cliff=smoothstep(-515.,-470.,hit.x)*(1.-smoothstep(235.,275.,hit.x))
+                 *smoothstep(-12.,4.,hit.y)*(1.-smoothstep(68.,83.,hit.y));
+      float dist=length(eye);
+      float haze=smoothstep(.96,1.22,fogDensity*dist);
+      float endFade=max(375.,treeBand.y+110.);
+      canopy-=cliff*haze*smoothstep(0.,50.,gap)*smoothstep(endFade-100.,endFade,dist);
+    }
+  #endif
+  blend=vec3(smoothstep(vec2(.18),vec2(.82),fract(angle)),treeFade(instanceMatrix,dead)*canopy);
   tint=instanceColor;
 }
 `
@@ -122,6 +141,13 @@ export async function createTreeCards(T, scene, capacity, url = new URL('./trees
   return {
     mesh,
     range(high,q) {
+      // 一般檔的樹只到 380 m。僅 520 / 650 m 遠景需要避免崖前霧白樹冠。
+      const extended = q === 'ultra' || q === 'extreme'
+      if (extended !== !!material.defines.CLIFF_HAZE) {
+        if (extended) material.defines.CLIFF_HAZE = 1
+        else delete material.defines.CLIFF_HAZE
+        material.needsUpdate = true
+      }
       if(q==='extreme')return band.value.set(300,335)
       if(q==='ultra')return band.value.set(230,255)
       band.value.set(high ? 192 : 144, high ? 212 : 156)

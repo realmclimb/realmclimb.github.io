@@ -261,6 +261,8 @@ export function lookAt(h, out = {}) {
   }
   out.night = n
   out.warm = w
+  // 地面主光先切到月亮，天空餘暉獨立延續到黃昏結束。最後 16 分鐘平滑入夜。
+  out.afterglow = SS(17, 18.5, h) * (1 - SS(19 + 14 / 60, 19.5, h))
   out.lamps = h >= 12 ? SS(17.75, 18.45, h) : 1 - SS(5.55, 6.25, h) // 燈火：日落前後亮起、日出前後熄滅
   out.stars = SS(0.55, 0.95, n)
   return out

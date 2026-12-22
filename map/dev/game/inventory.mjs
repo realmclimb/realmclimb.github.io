@@ -21,9 +21,9 @@ if (!ITEMS.tpscroll) ITEMS.tpscroll = { name: '傳送卷軸', glyph: '傳', colo
 //   重開後專屬天賦球、空白信紙會被當成不認識的道具丟掉。在背包模組載入時就登記（act_stats.mjs 也先 import 這裡），與模組載入順序無關。
 //   hidden_game.mjs 保留同樣的 if (!ITEMS.x) 防呆，誰先載入都是同一份資料。
 if (!ITEMS.blank_letter) ITEMS.blank_letter = { name: '空白信紙', glyph: '箋', color: '#efe6cf', desc: '沒有字的信紙。伊蓮說，有人會買來寄給不在的人。', buy: 5, max: 9 }
-// 12-21 製作人決定的數值（說明文字只有這一份，hidden_game.mjs 轉出同一個 CRANES_DESC）
-export const CRANES_DESC = '全服唯一的天賦球，在技能窗學會〈千羽迴信〉時用掉。施放後 12 隻紙鶴環繞 8 秒：每隻紙鶴造成 28×（1＋力量或智力較高者×1%）傷害，爆裂造成 80 傷害並讓目標僵直條上漲 40%；環繞期間減傷 20%。消耗魔力 40，冷卻 60 秒。'
-if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '〈千羽迴信〉天賦球', glyph: '羽', color: '#f3e7b0', desc: CRANES_DESC, max: 1 }
+// 開球前保留驚喜，招名及效果只在學會後的技能窗顯示。
+export const CRANES_DESC = '在背包使用後學會一招技能，消耗這顆天賦球。'
+if (!ITEMS.orb_thousand_cranes) ITEMS.orb_thousand_cranes = { name: '封存的天賦球', glyph: '球', teaches: 'thousand_cranes', color: '#f3e7b0', desc: CRANES_DESC, max: 1 }
 // 12-16 晚 製作人：回血道具被怪打到會中斷 → 分成兩種（試玩版數值，地圖這邊定，不改 js/core.js）：
 //   速效藥水 qpot：按下立刻回 25% 生命，不會被打斷，冷卻 10 秒（和治療藥水各算各的冷卻，可以接著喝）。
 //   治療藥水 potion：喝 1 秒（被打中斷、藥不扣），喝完 10 秒內慢慢回 60% 生命（回復中挨打不中斷），冷卻 15 秒。

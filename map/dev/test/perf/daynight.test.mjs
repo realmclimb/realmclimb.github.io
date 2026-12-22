@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import T from 'three'
+import { lookAt } from '../../game/gametime.mjs'
 import { createDayNight, patchSky, patchHalo, patchClouds, MAX_LIGHTS, CLOCK_ICONS, CLOCK_CSS } from '../../render/daynight.mjs'
 
 const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
@@ -18,8 +19,8 @@ test('0.17 預設開啟：沒參數＝開啟晝夜，只有 ?daynight=0 關閉�
   for (const q of ['', '?daynight=1', '?gt=3', '?daynight=', '?daynight=true']) assert.equal(on(q), true, q)
   assert.equal(on('?daynight=0'), false)
   assert.equal(html.match(/import\('\.\/dev\/render\/daynight\.mjs'\)/g).length, 1)
-  assert.ok(html.includes("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs'),import('./dev/render/daynight.mjs')])"), '模組只在開啟時載入')
-  assert.ok(html.includes('if(DAYNIGHT)for(let i=0;i<3;i++){const l=new THREE.PointLight('), '點光源只在開啟時建立')
+  assert.ok(html.includes("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs'),import('./dev/render/daynight.mjs'),import('./dev/game/sky_clock.mjs')])"), '模組（含遊戲時鐘）只在開啟時載入')
+  assert.ok(html.includes('if(DAYNIGHT)for(let i=0;i<2;i++){const l=new THREE.PointLight('), '點光源只在開啟時建立')
   assert.ok(html.includes('if(DAYNIGHT)got.A35.traverse('), '燈頭只在開啟時登記')
   assert.ok(html.includes("if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()]") && combat.includes("if(DAYNIGHT)RC_DATE="), 'Date 標頭只在開啟時記')
   // 每幀的掛鉤：沒開時 DAYN／DAYNT 一直是 null，可選鏈直接跳過
@@ -150,7 +151,7 @@ test('夜晚：每幀套用、還原不會累積（跑 300 幀後還原＝原值
   assert.ok(r.sun.color.b > r.sun.color.r, '月光偏藍')
   assert.ok(r.lamp.emissive.r > 0.5, '燈頭發光')
   assert.equal(r.lamp.emissiveMap, r.lamp.map, '燈頭用模型自己的貼圖發光（不另做發光圖）')
-  assert.ok(r.lights.some((l) => l.intensity > 0), '最近的燈放點光源')
+  assert.ok(r.scene.getObjectByName('街燈與營火地光').visible)
   assert.ok(r.water.value >= 0.6)
   assert.ok(r.sunDir.y > 0.3, '主光換成月光，仍在天上')
   dn.restore()
@@ -194,14 +195,41 @@ test('解除鎖定時 3 秒內慢慢淡入（不會一格跳到夜晚）', () =>
   assert.ok(Math.abs(w[89] - 1) < 1e-9 && w[85] < 1)
 })
 
-test('點光源上限：場景裡的燈再多，也只亮清單裡的幾盞（不新增、不投影）', () => {
+test('夜間所有街燈同時亮，移動不換燈，營火晚載入也合為一批', () => {
   const r = rig()
   const many = Array.from({ length: 40 }, (_, i) => [i * 2, 3, 0, 1.85])
   const dn = createDayNight(T, { renderer: r.renderer, scene: r.scene, camera: r.camera, sun: r.sun, hemi: r.hemi, fog: r.fog, horizon: r.horizon, sky: r.sky, sunDir: r.sunDir, water: r.water, lights: r.lights, emitters: many })
   dn.tick(0, 1, false)
   dn.apply(1)
   assert.equal(r.scene.children.filter((o) => o.isPointLight).length, 0, '模組不自己加燈')
-  assert.equal(r.lights.filter((l) => l.intensity > 0).length, 2)
+  assert.ok(r.lights.every((l) => !l.intensity))
+  const pool = r.scene.getObjectByName('街燈與營火地光')
+  const g = pool.geometry, u = pool.material.uniforms
+  const lit = u.lit.value
+  assert.ok(pool.visible && lit > 0 && !pool.castShadow && !pool.material.depthWrite)
+  const camp = r.lights[1]
+  camp.position.set(1,2,3)
+  camp.userData.camp = true
+  const xs = new Set()
+  const {position, radial} = g.attributes
+  for(let i=0;i<position.count;i++) if(!radial.getX(i) && !radial.getY(i) && radial.getZ(i)>0) xs.add(position.getX(i))
+  assert.ok(many.every(([x]) => xs.has(x)))
+  assert.ok(g.index.count <= 3 * 72 * many.length)
+  for (const x of [4, 26, 120, 800, -20]) {
+    r.camera.position.x = x
+    dn.apply(1)
+    assert.equal(u.lit.value, lit)
+    assert.equal(pool.geometry, g)
+    assert.ok(camp.intensity > 0)
+    assert.deepEqual(camp.position.toArray(), [1,2,3])
+  }
+  many.push([0,1,4,3.1])
+  dn.apply(1)
+  assert.equal(r.scene.children.filter(o => o.name === pool.name).length, 1)
+  assert.equal(pool.geometry.attributes.position.count * 40, g.attributes.position.count * 41)
+  dn.tick(12, 1, false)
+  dn.apply(1)
+  assert.equal(pool.visible, false)
   for (const l of r.lights) assert.equal(l.castShadow, false)
   assert.ok(MAX_LIGHTS <= 3)
   assert.equal((html.match(/new THREE\.PointLight\(/g) || []).length, 1, 'index.html 只有晝夜那一處建點光源')
@@ -247,7 +275,7 @@ test('第二幕過場鎖定淡得快（0.8 秒內回到原光線），結束後�
   assert.ok(dn.weight > 0.3 && dn.weight < 0.4, '結束後慢慢淡回：' + dn.weight)
 })
 
-test('第二幕夜裡要互動的地點：60 m 內就分第一盞點光源給它（偏白、範圍小），其餘照最近的燈；沒有地點或太遠就全給燈', () => {
+test('第二幕夜裡要互動的地點：60 m 內有專用提示燈，不借用街燈', () => {
   const r = rig()
   const emit = [[2, 3, 0, 1.85], [4, 3, 0, 1.85], [6, 3, 0, 1.85]]
   const lights = [new T.PointLight(), new T.PointLight(), new T.PointLight()]
@@ -257,11 +285,11 @@ test('第二幕夜裡要互動的地點：60 m 內就分第一盞點光源給它
   dn2.apply(1)
   assert.deepEqual(lights[0].position.toArray(), [10, 2, -5])
   assert.ok(lights[0].intensity > 0 && lights[0].distance < 15 && lights[0].color.b > 0.6)
-  assert.deepEqual(lights.slice(1).map((l) => l.position.x), [2, 4], '其餘兩盞給最近的燈')
+  assert.ok(lights.slice(1).every(l => !l.intensity))
   // 太遠（> 60 m）就不分
   dn2.spot([500, 2, 0])
   dn2.apply(1)
-  assert.deepEqual(lights.map((l) => l.position.x), [2, 4, 6])
+  assert.ok(lights.every(l => !l.intensity))
   // 白天：點光源全關
   dn2.spot([10, 2, -5])
   dn2.tick(12, 1, false)
@@ -269,19 +297,12 @@ test('第二幕夜裡要互動的地點：60 m 內就分第一盞點光源給它
   for (const l of lights) assert.equal(l.intensity, 0)
 })
 
-test('小地圖旁的時段圖示：四個時段各有單色線條圖示（24 格、線寬 1.6，跟能力值同一種畫法），只在開晝夜時插進小地圖標題列', () => {
-  assert.deepEqual(Object.keys(CLOCK_ICONS).sort(), ['dawn', 'day', 'dusk', 'night'])
-  for (const p of Object.keys(CLOCK_ICONS)) assert.ok(CLOCK_CSS.includes(`#rcGT[data-p=${p}]`), p)
-  assert.ok(CLOCK_CSS.includes("stroke-width='1.6'") && CLOCK_CSS.includes("viewBox='0 0 24 24'"))
-  const css = readFileSync(new URL('../../game/adventure.css', import.meta.url), 'utf8')
-  assert.ok(css.includes("stroke-width='1.6'") && css.includes("viewBox='0 0 24 24'"), '能力值圖示仍是同一種畫法')
-  // 只出現在晝夜模組載入之後的區塊裡
-  const at = html.indexOf("GTC.el.id='rcGT'")
+test('遊戲時鐘（12-21 製作人：改放右上、風格照血魔球）：只在開晝夜時建立，小地圖標題列不再放時刻', () => {
+  const at = html.indexOf('SC.createSkyClock(document.body,()=>S)')
   assert.ok(at > html.indexOf("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs')"))
   assert.ok(at < html.indexOf("}).catch(e=>console.warn('晝夜未載入'"))
-  const start = html.indexOf('12-21 晝夜系統（預覽版'), end = html.indexOf("}).catch(e=>console.warn('晝夜未載入'")
-  for (const m of html.matchAll(/rcGT/g)) assert.ok(m.index > start && m.index < end, 'rcGT 只出現在晝夜區塊（含說明）')
-  assert.ok(html.includes("document.getElementById('mmT')?.after(GTC.el)"))
+  assert.ok(!html.includes("GTC.el.id='rcGT'") && !html.includes("getElementById('mmT')?.after("), '小地圖標題列不再插時刻')
+  assert.ok(Object.keys(CLOCK_ICONS).length === 4 && CLOCK_CSS.length > 0)
 })
 
 test('黎明晨霧：霧變濃，每幀套用、還原不累積（300 幀後還原＝原值）', () => {
@@ -297,4 +318,48 @@ test('黎明晨霧：霧變濃，每幀套用、還原不累積（300 幀後還�
   dn.restore()
   // 太陽方向是持續狀態（不每幀還原），其餘逐位回到原值
   assert.deepEqual(JSON.parse(r.snap()).slice(0, 10), JSON.parse(before).slice(0, 10))
+})
+
+test('黃昏餘暉跨越主光換手，雲帶和天空同時退場，入夜或劇情鎖定時歸零', () => {
+  const r = rig()
+  const bank = new T.Group()
+  bank.name = '雲帶'
+  const fs = readFileSync(new URL('../../render/cloud_banks.mjs', import.meta.url), 'utf8')
+  const cloud = new T.ShaderMaterial({ fragmentShader: fs.slice(fs.indexOf('uniform float live,'), fs.indexOf('gl_FragColor=vec4(color,field.y);') + 40) })
+  bank.add(new T.Mesh(new T.PlaneGeometry(), cloud))
+  r.scene.add(bank)
+  const dn = make(r)
+  const sample = (hour, locked = false) => {
+    dn.tick(hour, 3, locked)
+    dn.apply(3)
+    const sky = r.sky.uniforms.dnDusk.value
+    assert.ok(sky.equals(cloud.uniforms.dnDusk.value))
+    return sky.clone()
+  }
+  for (const h of [0, 5, 12, 17, 19.5, 23]) assert.equal(sample(h).w, 0)
+  assert.ok(sample(17.5).w > 0)
+  let prev = sample(18)
+  assert.equal(dn.L.useMoon, false)
+  for (let i = 1; i <= 30; i++) {
+    const cur = sample(18 + i / 60)
+    assert.ok(cur.clone().sub(prev).length() < .04)
+    prev = cur
+  }
+  assert.equal(dn.L.useMoon, true)
+  assert.equal(prev.w, 1)
+  assert.equal(sample(19.05).w, 1)
+  assert.ok(sample(19 + 20 / 60).w > .5)
+  assert.equal(sample(18.5, true).w, 0)
+})
+
+test('22:00 月面跨過天空球三角形內部時仍能達到亮度門檻', () => {
+  const sky = rig().sky
+  assert.equal(patchSky(T, sky), true)
+  // 對準月心的視線。三角面內插的單位向量等於射線打中單位球網格的交點。
+  const dir = new T.Vector3().fromArray(lookAt(22).dir)
+  const dome = new T.Mesh(new T.SphereGeometry(1, 32, 16), new T.MeshBasicMaterial({side:T.BackSide}))
+  const [{point}] = new T.Raycaster(new T.Vector3(), dir).intersectObject(dome)
+  assert.ok(point.dot(dir) < 0.99955, '先重現舊月心暗到完全透明')
+  assert.match(sky.fragmentShader, /ms=max\(dot\(normalize\(vP\),sd\)/)
+  assert.ok(point.normalize().dot(dir) > 0.99975)
 })

@@ -34,10 +34,10 @@ const line = (start) => { const i = SRC.indexOf('\n' + start) + 1; assert.ok(i >
 const between = (a, b) => { const i = SRC.indexOf(a), j = SRC.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return SRC.slice(i, j) }
 
 const GROW_FNS = ['growWrite', 'growEvent', 'growSave', 'growCheck', 'growLoad', 'growAlloc', 'growStats', 'ledgerKey', 'ledgerRead', 'ledgerWrite', 'ledgerPrep', 'ledgerConfirm', 'ledgerDrop', 'ledgerFix',
-  'v2Learn', 'v2LearnFix', 'v2LearnBtn', 'v2Orbs', 'learnSkill', 'skillReadOnly', 'skillRequirement', 'chCommit', 'chSum', 'chClear']
+  'v2Learn', 'v2LearnFix', 'canLearnOrb', 'v2Orbs', 'learnSkill', 'skillReadOnly', 'skillRequirement', 'chCommit', 'chSum', 'chClear']
 const CODE = [
   line('let wearBonus='), line('const GROW_KEYS='), line('const SK_UNLOCK='), line('const skLocked='), line('const SKW2='),
-  between('const SKW2_META={', 'const SKW2_PLAN='), line('const chPend='), between('const hbSlot=', '\nfunction hbWhere('),
+  between('const SKW2_META={', 'const SKW2_PLAN='), line('const chPend='), between('function undiscovered(', '\nfunction hbWhere('),
   ...GROW_FNS.map(fn),
 ].join('\n')
 
@@ -332,6 +332,7 @@ test('第 9 項：正式網域先清參數（只留登入），試玩選擇器�
 // ---------------------------------------------------------------- 第 10 項
 test('第 10 項：千羽迴信有技能資料與解鎖條件；無普通球有專屬球可學，有普通球沒專屬球拒絕', () => {
   const p = page(disk({ rc_grow: grow({ orb: 0 }), [INVKEY]: invWith({ [ORB]: 1 }) }))
+  assert.equal(p.canLearnOrb(SENBA), true)
   assert.equal(p.SK_UNLOCK[SENBA], 1)
   assert.deepEqual(p.SKW2_META[SENBA].req, {})
   assert.equal(p.skillRequirement(SENBA).lv, 1)
@@ -341,7 +342,7 @@ test('第 10 項：千羽迴信有技能資料與解鎖條件；無普通球有�
   assert.equal(q.learnSkill(SENBA), false)
   assert.ok(!learned(q))
   assert.equal(q.GROW.orb, 3) // 普通球沒被拿去抵
-  assert.match(q.v2LearnBtn(SENBA), /需要〈千羽迴信〉天賦球/)
+  assert.equal(q.canLearnOrb(SENBA), false)
 })
 
 test('第 10 項：唯讀分頁、試穿、技能示範視窗、寫入失敗都不能學，球與技能原封不動', () => {
@@ -352,7 +353,7 @@ test('第 10 項：唯讀分頁、試穿、技能示範視窗、寫入失敗都�
     assert.equal(p.learnSkill(SENBA), false, name)
     assert.ok(!learned(p), name)
     assert.deepEqual([p.GROW.orb, p.INV.count(ORB)], [1, 1], name)
-    if (!fail) assert.match(p.v2LearnBtn(SENBA), /disabled/, name)
+    if (!fail) assert.equal(p.canLearnOrb(SENBA), false, name)
   }
 })
 

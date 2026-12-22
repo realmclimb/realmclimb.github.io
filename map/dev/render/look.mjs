@@ -81,6 +81,38 @@ function compile(T, m, sh, graded, inv, rain) {
         // 原本直接混顯示色。改為線性後降低中距白霧，保留遠端遮蔽。
         .replace('fogFactor );', 'fogFactor*mix(.42,1.,fogFactor) );')
     : ''
+  // 遠崖的指數霧在橋頭已接近 1。只在高處保留一部分受光岩面，谷底與平地仍吃原霧。
+  // 沿兩個垂直面取既有崖壁圖，橫向折脊與層理使用世界座標，轉鏡時不漂移。
+  if (terrain && linearFog) {
+    linearFog = `#ifdef USE_FOG
+      vec3 cliffLight=gl_FragColor.rgb;
+#endif
+` + linearFog + `
+#ifdef USE_FOG
+      float relief=fogFactor*smoothstep(140.,360.,fogDepth);
+      if(relief>.001 && vWp.y>0.){
+        vec3 axis=abs(normalize(vWn));
+        vec2 uv=vWp.xz;
+        float bend=sin(dot(uv,vec2(.031,.053)))*5.+sin(dot(uv,vec2(.091,-.075)))*2.;
+        float h=vWp.y+bend;
+        float side=axis.x/max(.001,axis.x+axis.z);
+        // 疊上不同尺度的破裂面，避免直立岩壁被拉成單調直紋或重複橫線。
+        vec2 reliefUV=vec2(dot(uv,vec2(.83,.79))+.19*h,h);
+        float crack=texture2D(tRk,reliefUV*.0071).g-.47;
+        vec3 faceX=texture2D(tCl,vec2(vWp.z,h+crack*24.)*vec2(.009,.013)).rgb;
+        vec3 faceZ=texture2D(tCl2,vec2(vWp.x,h+crack*24.)*vec2(.009,.013)).rgb;
+        vec3 stone=mix(faceZ,faceX,side);
+        float seam=clamp((dot(stone,vec3(.32,.55,.13))-.44)*4.+crack*3.,-.68,.62);
+        float scarp=1.-smoothstep(.36,.93,axis.y);
+        vec3 detail=cliffLight*vec3(1.06,1.03,.98)*(1.+seam*scarp);
+        float haze=mix(.20,.49,smoothstep(280.,1050.,fogDepth));
+        vec3 distant=mix(detail,gl_FragColor.rgb*vec3(.66,.74,.82),haze);
+        float above=smoothstep(4.,69.,vWp.y+(bend+crack*32.)*smoothstep(5.,30.,vWp.y));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,distant,relief*above*(.39+.55*scarp));
+      }
+#endif
+`
+  }
   // 暴雨時近山的指數霧已飽和，遠山模型卻只吃固定淡色。兩邊沿同一視線
   // 混合谷底散射，山脊上方逐漸顯出原色；保留地形自身的受光起伏。
   const ring = sh.uniforms.fogK && !m.isShaderMaterial
@@ -185,12 +217,12 @@ function finish(sh, m, land, level, style, hero, world, sun, kind) {
     }
     const height = u.tGr ? 'vWp.y' : 'max(0.,length(vXZ)-620.)*.14'
     const ridge =
-      level !== 2 ? 'vec3(.235,.36,.47)' : u.tGr ? 'ridge91(vWp,normalize(vWn),nLo,value83,relief188,fogDensity)' : `mix(vec3(.23,.36,.47),
+      level !== 2 ? 'vec3(.165,.255,.34)' : u.tGr ? 'ridge91(vWp,normalize(vWn),nLo,value83,relief188,fogDensity)' : `mix(vec3(.23,.36,.47),
           mix(vec3(.34,.46,.57),vec3(.095,.20,.315)+vec3(.15,.15,.135)*slope188.y,
               smoothstep(12.,115.,slope188.x)),relief188)`
     s = s.replace(
       'sRGBToLinear(vec4(fogColor,1.)).rgb,',
-      `mix(sRGBToLinear(vec4(fogColor,1.)).rgb,${ridge},${level === 2 ? '(.86+.105*relief188)*smoothstep(4.,82.-35.*relief188,' : '.8*smoothstep(22.,100.,'}${height})),`,
+      `mix(sRGBToLinear(vec4(fogColor,1.)).rgb,${ridge},${level === 2 ? '(.86+.105*relief188)*smoothstep(4.,82.-35.*relief188,' : '.8*smoothstep(5.,65.,'}${height})),`,
     )
   }
   if (level === 2) s = surfaces(sh, s, sun, kind, land)
@@ -268,38 +300,27 @@ export function createLook(
     this.needsUpdate = true
     filters.delete(this)
   }
-  let tier
+  let tier, lightingPending = false
   function quality(q) {
     tier = q
     if ((tier === 'extreme'||tier==='ultra') && mode === 'C')shrubs.enable(tier==='ultra')
     else shrubs.disable()
     const hq = q === 'high' || q === 'ultra' || q === 'extreme'
     const next = mode !== 'C' || !world ? 0 : hq ? 2 : q === 'mid' ? 1 : 0
+    // 切檔可能發生在兩幀之間。等晝夜、天氣先撤回上一幀，再套用新基準。
     // 高以上共用材質程式，換檔仍須更新霧距。
-    if (next === 2)
-      world.fog.density = q === 'extreme' ? 0.0028 : q === 'ultra' ? 0.00325 : style === 'b' ? 0.00465 : 0.00376
+    lightingPending = mode === 'C' && !!world
     if (next && !land) {
       land = landscape(T, world)
       land.relief188 = { value: 0 }
     }
     if (land) land.relief188.value = q === 'extreme' ? 1 : q === 'ultra' ? .88 : 0
     if (next === level) return
-    if (level === 2) sun.color.copy(orig.daylight)
     level = next
     if (!level) {
       world.cvBand.value.set(1e5, 1e5 + 1)
       land.update(0)
     }
-    if (mode === 'C') {
-      const soft = style === 'b',
-        rich = style === 'c'
-      hemi.color.setHex(!level ? 0xcaddff : soft ? 0xd8eaff : 0xbfdcff)
-      hemi.groundColor.setHex(level ? 0x997961 : 0x777688)
-      hemi.intensity = !level ? 0.76 : soft ? 0.83 : 0.68
-      sun.intensity = !level ? 0.78 : soft ? 0.73 : rich ? 1.08 : 1.02
-      renderer.toneMappingExposure = !level ? 0.89 : soft ? 0.9 : 0.93
-    }
-    if (level !== 2) world.fog.density = 0.005
     if (level !== 2) for (const t of filters.keys()) restore.call(t)
     for (const [m, rec] of mats) {
       // r128 命中舊程式時會沿用上一檔的 uniform 表。先換回該檔編譯時的參數。
@@ -319,6 +340,19 @@ export function createLook(
     light = new T.Vector3()
   const rain = { get value() { return globalThis.RC_WEATHER?.rain || 0 } }
   function update() {
+    if (lightingPending) {
+      lightingPending = false
+      sun.color.copy(orig.daylight)
+      world.fog.density = tier === 'extreme' ? .0028 : tier === 'ultra' ? .00325 :
+        !level ? .005 : style === 'b' ? .00465 : level === 1 ? .00325 : .00376
+      const soft = style === 'b',
+        rich = style === 'c'
+      hemi.color.setHex(!level ? 0xcaddff : soft ? 0xd8eaff : 0xbfdcff)
+      hemi.groundColor.setHex(level ? 0x997961 : 0x777688)
+      hemi.intensity = !level ? 0.76 : soft ? 0.83 : 0.68
+      sun.intensity = !level ? 0.78 : soft ? 0.73 : rich ? 1.08 : 1.02
+      renderer.toneMappingExposure = !level ? 0.89 : soft ? 0.9 : 0.93
+    }
     if (!level) return
     if (level === 2) {
       // 八分鐘內從柔暖過渡到晴朗再回來，方向維持原值，保留陰影穩定性。

@@ -357,6 +357,15 @@ body[data-ui] #chPanel :is(.predict,.note) i.dn { color:#ff9889 }
   body[data-ui] #chPanel .cd { display:grid }
 }
 
+/* 12-21 21:50 製作人：能力值／稱號頁蓋到下面的快捷列。快捷列開著時，視窗只在快捷列上方的空間置中、底邊不超過快捷列上緣；
+   放不下時視窗內捲動，「重設／確認配點」那排固定在視窗底部看得到。--skbar-top＝快捷列上緣到畫面底的距離（index.html 量） */
+body[data-ui]:has(#skBar.on) #chPanel:not([hidden]) {
+  top:calc((100dvh - var(--skbar-top,110px)) / 2);
+  max-height:calc(100dvh - var(--skbar-top,110px) - 20px);
+  overflow:auto; overscroll-behavior:contain; scrollbar-width:thin;
+}
+body[data-ui]:has(#skBar.on) #chPanel:not([hidden]) .ca { position:sticky; bottom:0; z-index:2; background:linear-gradient(var(--ui-slot,transparent),var(--ui-slot,transparent)),#10161f !important; box-shadow:0 -8px 14px rgba(0,0,0,.35) }
+
 /* 窄畫面讓各欄依閱讀順序排列，縮短的視窗保留捲動。 */
 @media (max-width:920px) {
   body[data-ui] #chPanel:not([hidden]) {
@@ -767,7 +776,7 @@ body[data-ui=c] #rcParty { background:linear-gradient(120deg,#102034d6,#121a26c7
 .rc-touch #mm.big #bMm { min-height:36px !important; padding-inline:12px !important }
 .rc-touch #rcRevive { max-height:90dvh; margin:auto !important; padding:14px 20px !important }
 .rc-touch:has(#rcPanel.npc:not([hidden]),.rcq-modal[open]:not(.rcq-book))
-  :is(#cbHud,#rcGold,#mm:not(.big),#skBar,#rcLauncher,#bMus,.rcq-track,#prompt,#toast,#mpHud,#tideNow) { visibility:hidden }
+  :is(#cbHud,#rcGold,#mm:not(.big),#skBar,#rcLauncher,#bMus,#bgmName,.rcq-track,#prompt,#toast,#mpHud,#rcClock,#tideNow) { visibility:hidden }
 .rc-touch #rcPanel.npc .say { margin:0; padding:8px 12px !important; font-size:14px }
 .rc-touch #rcPanel.npc header { gap:6px; padding:8px 12px !important; font-size:16px }
 .rc-touch #rcPanel.npc header strong { font-size:16px !important }
@@ -823,8 +832,9 @@ body[data-ui=c] #rcParty { background:linear-gradient(120deg,#102034d6,#121a26c7
   .rc-touch:has(.rc-tut:not([hidden])) #rcPartyFrame { left:12px; right:auto }
   body.rc-touch:has(#rcPartyFrame:not([hidden])) .rc-tut { top:382px !important }
   .rc-touch .rc-tut button { position:absolute; top:6px; right:8px }
-  .rc-touch #rcLauncher { left:auto; right:60px; bottom:12px }
-  .rc-touch #bMus { left:auto; right:12px; bottom:12px }
+  .rc-touch #rcLauncher { left:auto; right:12px; bottom:12px }
+  .rc-touch #bMus { left:auto; right:60px; bottom:12px }
+  .rc-touch #bgmName { display:none }
   body.rc-touch[data-ui] #prompt { bottom:254px; max-width:88vw; width:max-content }
   body.rc-touch[data-ui] #tideNow { bottom:304px !important }
   body.rc-touch[data-ui] #toast { top:46dvh }
