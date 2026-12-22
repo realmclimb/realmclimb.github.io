@@ -265,9 +265,10 @@ export function mobMotion(T, r, model, species, trial = false) {
     const rawY = hip.y,
       rawZ = hip.z
     // 依肩髖行程限制承重窗，避免慢速步行拖過伸展極限。
+    // 野豬奔跑原本每蹄只踏 13.8%，四蹄加起來有一半時間全部離地，看起來在飄。12-22 拉長到兩成。
     const duty = Math.min(
-      mix(boar ? 0.415 : 0.385, boar ? 0.138 : 0.105, run),
-      (boar ? 0.456 : 0.35) / Math.max(0.001, stride),
+      mix(boar ? 0.415 : 0.385, boar ? 0.2 : 0.105, run),
+      (boar ? 0.52 : 0.35) / Math.max(0.001, stride),
     )
     // 兩原片基準步幅為支撐後掃速度乘以週期。
     const factor = stride / (boar ? 2.476 : 2.025)
@@ -441,8 +442,12 @@ export function mobMotion(T, r, model, species, trial = false) {
       st.bendLimit = stair && st.stair ? (f.front ? Math.min(1.36, dt * 81) : Math.min(0.98, dt * 44)) : 0
       st.stair = stair
       contact(st, target, angle, link, lock, dx, dz, cs, sn, ha ? terrain : null)
+      st.up = lock ? 0 : Math.max(0, up)
     }
     root.position.copy(world)
+    // 野豬是重的：四蹄都在擺腿的那幾格，整隻往下沉五成，最低那隻蹄離地不超過三、四公分
+    if (boar && !M && run > 0)
+      root.position.y -= 0.5 * run * Math.min(states[0].up, states[1].up, states[2].up, states[3].up)
     root.quaternion.copy(saved)
     root.updateMatrixWorld(true)
     return states

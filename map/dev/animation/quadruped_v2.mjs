@@ -367,6 +367,7 @@ export function animal(T, m, skin) {
       flight,
       kick ? launch : 0,
       dive ? u : 0,
+      boar || cat ? speed : 0,
     )
     const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
     let low = Infinity

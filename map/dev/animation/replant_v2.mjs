@@ -68,7 +68,7 @@ export function replant(T, skin, speed, group) {
       f.toe.getWorldPosition(f.foot)
     }
   }
-  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0) {
+  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0, pace = 0) {
     if (!moving && !anchored) {
       valid = false
       return
@@ -82,7 +82,8 @@ export function replant(T, skin, speed, group) {
         dv = anchor.z - t.z,
         d = Math.hypot(du, dv)
       // 停頓內保留五公分容差。傳送或超出可信步幅的位移直接重設。
-      const max = Math.max(0.05, dt * speed)
+      // 奔跑時擺腿本來就比身體快一倍多。上限不跟著跑速放寬，每次擺腿都會被當成瞬移，拖住又墊高 6 公分
+      const max = Math.max(0.05, dt * Math.max(speed, pace * 2.6))
       const replant = moving && valid && d > max
       if (anchored || replant) {
         const blend = replant ? (1 - max / d) * (1 - fade) : 0

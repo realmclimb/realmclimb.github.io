@@ -275,3 +275,42 @@ test('野豬甩牙旋身：身體真的轉滿一圈，甩牙最快的那格對�
     S.hits.length = 0
   }
 })
+
+test('奔跑：野豬不再整段飄著，野鹿、岩羊的蹄子踩得住', async () => {
+  const S = flat
+  async function run(sp, flee) {
+    const m = await S.spawn(sp),
+      p = probe(m),
+      c = m.cb,
+      slip = []
+    let air = 0
+    S.env.window.RC_SAFE = false
+    c.agg = true
+    c.st = 'chase'
+    c.hpSeen = c.hp
+    c.flee = sp === 'ibex'
+    for (let i = 0; i < 210; i++) {
+      c.cd = 99
+      if (flee) {
+        // 逃跑選路要整張地圖，這裡直接給正前方的出口
+        S.env.navLine = S.env.navTurnClear = () => true
+        aim(S, m, -9)
+        Object.assign(c, { t: 0.5, escapeT: 1e9, fromX: S.P.X, fromY: S.P.Y, exitX: m.X + Math.sin(m.head) * 9, exitY: m.Y + Math.cos(m.head) * 9 })
+      } else aim(S, m, 7.5)
+      S.tick()
+      if (i < 70) continue
+      const r = p.read()
+      slip.push(...r.slip)
+      if (Math.min(...r.feet) > 0.045) air++
+    }
+    assert.ok(m.va > 0.9 * c.speed, sp + ' 沒有跑起來 ' + m.va)
+    slip.sort((a, b) => a - b)
+    return { air: air / 140, slip: slip[slip.length >> 1] }
+  }
+  const boar = await run('boar', false)
+  assert.ok(boar.air < 0.1 && boar.slip < 0.5, JSON.stringify(boar))
+  for (const sp of ['deer', 'ibex']) {
+    const r = await run(sp, true)
+    assert.ok(r.slip < 1, sp + JSON.stringify(r))
+  }
+})
