@@ -1224,7 +1224,8 @@ void main(){
  float lace=smoothstep(.16,.55,max(fm,fm2*.75)+(l1-l2)*.18);
  float shoreMask=edge*lace;
  float foam=.65+.35*fm;
- col=mix(col,vec3(.96,.98,1.),foam*shoreMask*.62);
+ // 泡沫沒有自己的光，夜裡跟著天色變暗，不然岸邊會像一條發亮的白繩
+ col=mix(col,vec3(.96,.98,1.)*mix(vec3(1.),vec3(.2,.27,.37),riverNight),foam*shoreMask*.62);
  // 漲潮、匯流或低窪處可能先到網格邊緣才到地面。兩側、端點連同倒影與泡沫一起收淡。
  float rim=min(vBank.x,min(vBank.y,vBank.z));
  // 水色和倒影一起淡出。單獨保留淺水色會讓遠處的斜岸出現青色亮線。
