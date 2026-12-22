@@ -1,0 +1,1404 @@
+{
+  "m-sh60-idle": {
+    "report": {
+      "sword": {
+        "mm": 1.205,
+        "body": "RightHand",
+        "near": [
+          -353,
+          870,
+          239
+        ],
+        "back": 146.187,
+        "floor": 749.34
+      },
+      "shield": {
+        "mm": 23.798,
+        "body": "LeftHandRing1",
+        "near": [
+          -18,
+          874,
+          317
+        ],
+        "back": 184.745,
+        "floor": 584.47
+      },
+      "grip": {
+        "mm": 0.601,
+        "body": "LeftHandThumb1",
+        "near": [
+          -4,
+          933,
+          246
+        ],
+        "back": 90.33,
+        "floor": 782.8
+      },
+      "upper": {
+        "mm": 18.141,
+        "body": "LeftHandThumb2",
+        "near": [
+          -24,
+          971,
+          296
+        ],
+        "back": 95.402,
+        "floor": 970.8
+      },
+      "lower": {
+        "mm": 14.469,
+        "body": "LeftHandPinky1",
+        "near": [
+          -24,
+          811,
+          352
+        ],
+        "back": 122.867,
+        "floor": 787.8
+      },
+      "sword-shield": {
+        "mm": 118.06,
+        "body": "sword",
+        "near": [
+          -220,
+          795,
+          395
+        ]
+      },
+      "sword-grip": {
+        "mm": 143.284,
+        "body": "sword",
+        "near": [
+          -37,
+          801,
+          249
+        ]
+      },
+      "sword-upper": {
+        "mm": 217.848,
+        "body": "sword",
+        "near": [
+          -29,
+          974,
+          352
+        ]
+      },
+      "sword-lower": {
+        "mm": 148.245,
+        "body": "sword",
+        "near": [
+          -33,
+          799,
+          352
+        ]
+      },
+      "shield-grip": {
+        "mm": 51.099,
+        "body": "shield",
+        "near": [
+          -19,
+          862,
+          264
+        ]
+      },
+      "shield-upper": {
+        "mm": 0,
+        "body": "shield",
+        "near": [
+          -9,
+          984,
+          352
+        ]
+      },
+      "shield-lower": {
+        "mm": 0,
+        "body": "shield",
+        "near": [
+          -9,
+          801,
+          352
+        ]
+      },
+      "grip-upper": {
+        "mm": 0,
+        "body": "grip",
+        "near": [
+          -22,
+          971,
+          352
+        ]
+      },
+      "grip-lower": {
+        "mm": 0,
+        "body": "grip",
+        "near": [
+          -24,
+          811,
+          296
+        ]
+      },
+      "upper-lower": {
+        "mm": 159,
+        "body": "upper",
+        "near": [
+          -20,
+          808,
+          408
+        ]
+      }
+    },
+    "finger": {
+      "Right": {
+        "Thumb": 1.205,
+        "Index": 1.206,
+        "Middle": 1.59,
+        "Ring": 2.207,
+        "Pinky": 1.647
+      },
+      "Left": {
+        "Thumb": 0.601,
+        "Index": 0.696,
+        "Middle": 1.264,
+        "Ring": 1.456,
+        "Pinky": 1.101
+      }
+    },
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.773,
+        [
+          [
+            "RightHand",
+            -20,
+            0,
+            57
+          ],
+          [
+            "RightHand",
+            -22,
+            -16,
+            51
+          ]
+        ]
+      ],
+      "Left": [
+        1.379,
+        [
+          [
+            "LeftHand",
+            41,
+            -5,
+            53
+          ],
+          [
+            "LeftHand",
+            31,
+            -16,
+            48
+          ]
+        ]
+      ]
+    },
+    "handsApart": 193.28,
+    "url": "/map/dev/weapon19/index.html?still=sh&sex=m&pose=idle&cm=60&measure"
+  },
+  "m-sh60-back": {
+    "report": {
+      "sword": {
+        "mm": 28.627,
+        "body": "cloak",
+        "near": [
+          -34,
+          924,
+          -165
+        ],
+        "back": 28.627,
+        "floor": 610.33
+      },
+      "shield": {
+        "mm": 30.244,
+        "body": "cloak",
+        "near": [
+          153,
+          940,
+          -149
+        ],
+        "back": 30.244,
+        "floor": 638.47
+      },
+      "sword-shield": {
+        "mm": 19.709,
+        "body": "sword",
+        "near": [
+          10,
+          913,
+          -194
+        ]
+      }
+    },
+    "finger": {},
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.374,
+        [
+          [
+            "RightHand",
+            -28,
+            -5,
+            55
+          ],
+          [
+            "RightHand",
+            -22,
+            -16,
+            51
+          ]
+        ]
+      ],
+      "Left": [
+        1.345,
+        [
+          [
+            "LeftHand",
+            8,
+            -6,
+            48
+          ],
+          [
+            "LeftHand",
+            11,
+            -16,
+            46
+          ]
+        ]
+      ]
+    },
+    "handsApart": 365.766,
+    "url": "/map/dev/weapon19/index.html?still=sh&sex=m&pose=back&cm=60&measure"
+  },
+  "f-sh60-idle": {
+    "report": {
+      "sword": {
+        "mm": 1.205,
+        "body": "RightHandThumb3",
+        "near": [
+          -337,
+          919,
+          239
+        ],
+        "back": 148.512,
+        "floor": 771.25
+      },
+      "shield": {
+        "mm": 21.002,
+        "body": "LeftHandMiddle1",
+        "near": [
+          -10,
+          905,
+          320
+        ],
+        "back": 175.13,
+        "floor": 606.38
+      },
+      "grip": {
+        "mm": 0.634,
+        "body": "LeftHandThumb1",
+        "near": [
+          -2,
+          966,
+          245
+        ],
+        "back": 57.357,
+        "floor": 804.71
+      },
+      "upper": {
+        "mm": 12.71,
+        "body": "LeftHandThumb2",
+        "near": [
+          -20,
+          993,
+          298
+        ],
+        "back": 60.271,
+        "floor": 992.71
+      },
+      "lower": {
+        "mm": 17.653,
+        "body": "LeftHandPinky2",
+        "near": [
+          -19,
+          834,
+          298
+        ],
+        "back": 128.508,
+        "floor": 809.71
+      },
+      "sword-shield": {
+        "mm": 118.06,
+        "body": "sword",
+        "near": [
+          -216,
+          817,
+          398
+        ]
+      },
+      "sword-grip": {
+        "mm": 143.284,
+        "body": "sword",
+        "near": [
+          -34,
+          823,
+          252
+        ]
+      },
+      "sword-upper": {
+        "mm": 217.848,
+        "body": "sword",
+        "near": [
+          -25,
+          996,
+          355
+        ]
+      },
+      "sword-lower": {
+        "mm": 148.245,
+        "body": "sword",
+        "near": [
+          -29,
+          821,
+          355
+        ]
+      },
+      "shield-grip": {
+        "mm": 51.099,
+        "body": "shield",
+        "near": [
+          -15,
+          883,
+          267
+        ]
+      },
+      "shield-upper": {
+        "mm": 0,
+        "body": "shield",
+        "near": [
+          -5,
+          1005,
+          355
+        ]
+      },
+      "shield-lower": {
+        "mm": 0,
+        "body": "shield",
+        "near": [
+          -5,
+          822,
+          355
+        ]
+      },
+      "grip-upper": {
+        "mm": 0,
+        "body": "grip",
+        "near": [
+          -19,
+          993,
+          355
+        ]
+      },
+      "grip-lower": {
+        "mm": 0,
+        "body": "grip",
+        "near": [
+          -21,
+          833,
+          298
+        ]
+      },
+      "upper-lower": {
+        "mm": 159,
+        "body": "upper",
+        "near": [
+          -16,
+          830,
+          411
+        ]
+      }
+    },
+    "finger": {
+      "Right": {
+        "Thumb": 1.205,
+        "Index": 1.211,
+        "Middle": 1.893,
+        "Ring": 1.634,
+        "Pinky": 1.322
+      },
+      "Left": {
+        "Thumb": 0.634,
+        "Index": 0.755,
+        "Middle": 0.915,
+        "Ring": 0.97,
+        "Pinky": 0.806
+      }
+    },
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.76,
+        [
+          [
+            "RightHand",
+            -34,
+            -17,
+            35
+          ],
+          [
+            "RightHand",
+            -37,
+            -10,
+            38
+          ]
+        ]
+      ],
+      "Left": [
+        1.35,
+        [
+          [
+            "LeftHandThumb3",
+            67,
+            121,
+            75
+          ],
+          [
+            "LeftHandThumb3",
+            71,
+            122,
+            72
+          ]
+        ]
+      ]
+    },
+    "handsApart": 197.384,
+    "url": "/map/dev/weapon19/index.html?still=sh&sex=f&pose=idle&cm=60&measure"
+  },
+  "f-sh60-back": {
+    "report": {
+      "sword": {
+        "mm": 29.078,
+        "body": "cloak",
+        "near": [
+          9,
+          902,
+          -143
+        ],
+        "back": 29.078,
+        "floor": 632.25
+      },
+      "shield": {
+        "mm": 30.895,
+        "body": "hair",
+        "near": [
+          85,
+          1249,
+          -219
+        ],
+        "back": 32.439,
+        "floor": 660.38
+      },
+      "sword-shield": {
+        "mm": 21.662,
+        "body": "sword",
+        "near": [
+          14,
+          935,
+          -178
+        ]
+      }
+    },
+    "finger": {},
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.341,
+        [
+          [
+            "RightHand",
+            -0.0,
+            -12,
+            50
+          ],
+          [
+            "RightHand",
+            1,
+            -1,
+            53
+          ]
+        ]
+      ],
+      "Left": [
+        1.233,
+        [
+          [
+            "LeftHandMiddle3",
+            5,
+            211,
+            -18
+          ],
+          [
+            "LeftHandMiddle3",
+            13,
+            219,
+            -19
+          ]
+        ]
+      ]
+    },
+    "handsApart": 423.825,
+    "url": "/map/dev/weapon19/index.html?still=sh&sex=f&pose=back&cm=60&measure"
+  },
+  "m-sh65-idle": {
+    "report": {
+      "sword": {
+        "mm": 1.205,
+        "body": "RightHand",
+        "near": [
+          -353,
+          870,
+          239
+        ],
+        "back": 146.187,
+        "floor": 749.34
+      },
+      "shield": {
+        "mm": 22.731,
+        "body": "LeftHandRing1",
+        "near": [
+          -17,
+          873,
+          316
+        ],
+        "back": 183.383,
+        "floor": 559.44
+      },
+      "grip": {
+        "mm": 0.601,
+        "body": "LeftHandThumb1",
+        "near": [
+          -4,
+          933,
+          246
+        ],
+        "back": 90.33,
+        "floor": 782.8
+      },
+      "upper": {
+        "mm": 18.141,
+        "body": "LeftHandThumb2",
+        "near": [
+          -24,
+          971,
+          296
+        ],
+        "back": 95.402,
+        "floor": 970.8
+      },
+      "lower": {
+        "mm": 14.469,
+        "body": "LeftHandPinky1",
+        "near": [
+          -24,
+          811,
+          352
+        ],
+        "back": 122.867,
+        "floor": 787.8
+      },
+      "sword-shield": {
+        "mm": 122.928,
+        "body": "sword",
+        "near": [
+          -236,
+          787,
+          401
+        ]
+      },
+      "sword-grip": {
+        "mm": 143.284,
+        "body": "sword",
+        "near": [
+          -37,
+          801,
+          249
+        ]
+      },
+      "sword-upper": {
+        "mm": 217.848,
+        "body": "sword",
+        "near": [
+          -29,
+          974,
+          352
+        ]
+      },
+      "sword-lower": {
+        "mm": 148.245,
+        "body": "sword",
+        "near": [
+          -33,
+          799,
+          352
+        ]
+      },
+      "shield-grip": {
+        "mm": 50.027,
+        "body": "shield",
+        "near": [
+          -19,
+          862,
+          264
+        ]
+      },
+      "shield-upper": {
+        "mm": 0,
+        "body": "shield",
+        "near": [
+          -9,
+          984,
+          352
+        ]
+      },
+      "shield-lower": {
+        "mm": 0,
+        "body": "shield",
+        "near": [
+          -30,
+          808,
+          352
+        ]
+      },
+      "grip-upper": {
+        "mm": 0,
+        "body": "grip",
+        "near": [
+          -22,
+          971,
+          352
+        ]
+      },
+      "grip-lower": {
+        "mm": 0,
+        "body": "grip",
+        "near": [
+          -24,
+          811,
+          296
+        ]
+      },
+      "upper-lower": {
+        "mm": 159,
+        "body": "upper",
+        "near": [
+          -20,
+          808,
+          408
+        ]
+      }
+    },
+    "finger": {
+      "Right": {
+        "Thumb": 1.205,
+        "Index": 1.206,
+        "Middle": 1.59,
+        "Ring": 2.207,
+        "Pinky": 1.647
+      },
+      "Left": {
+        "Thumb": 0.601,
+        "Index": 0.696,
+        "Middle": 1.264,
+        "Ring": 1.456,
+        "Pinky": 1.101
+      }
+    },
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.773,
+        [
+          [
+            "RightHand",
+            -20,
+            0,
+            57
+          ],
+          [
+            "RightHand",
+            -22,
+            -16,
+            51
+          ]
+        ]
+      ],
+      "Left": [
+        1.379,
+        [
+          [
+            "LeftHand",
+            41,
+            -5,
+            53
+          ],
+          [
+            "LeftHand",
+            31,
+            -16,
+            48
+          ]
+        ]
+      ]
+    },
+    "handsApart": 193.28,
+    "url": "/map/dev/weapon19/index.html?still=sh&sex=m&pose=idle&cm=65&measure"
+  },
+  "m-sh65-back": {
+    "report": {
+      "sword": {
+        "mm": 28.627,
+        "body": "cloak",
+        "near": [
+          -34,
+          924,
+          -165
+        ],
+        "back": 28.627,
+        "floor": 610.33
+      },
+      "shield": {
+        "mm": 29.206,
+        "body": "cloak",
+        "near": [
+          156,
+          940,
+          -148
+        ],
+        "back": 29.206,
+        "floor": 613.44
+      },
+      "sword-shield": {
+        "mm": 20.139,
+        "body": "sword",
+        "near": [
+          -1,
+          920,
+          -197
+        ]
+      }
+    },
+    "finger": {},
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.374,
+        [
+          [
+            "RightHand",
+            -28,
+            -5,
+            55
+          ],
+          [
+            "RightHand",
+            -22,
+            -16,
+            51
+          ]
+        ]
+      ],
+      "Left": [
+        1.345,
+        [
+          [
+            "LeftHand",
+            8,
+            -6,
+            48
+          ],
+          [
+            "LeftHand",
+            11,
+            -16,
+            46
+          ]
+        ]
+      ]
+    },
+    "handsApart": 365.766,
+    "url": "/map/dev/weapon19/index.html?still=sh&sex=m&pose=back&cm=65&measure"
+  },
+  "f-sh65-idle": {
+    "report": {
+      "sword": {
+        "mm": 1.205,
+        "body": "RightHandThumb3",
+        "near": [
+          -337,
+          919,
+          239
+        ],
+        "back": 148.512,
+        "floor": 771.25
+      },
+      "shield": {
+        "mm": 19.935,
+        "body": "LeftHandMiddle1",
+        "near": [
+          -10,
+          905,
+          319
+        ],
+        "back": 173.005,
+        "floor": 581.35
+      },
+      "grip": {
+        "mm": 0.634,
+        "body": "LeftHandThumb1",
+        "near": [
+          -2,
+          966,
+          245
+        ],
+        "back": 57.357,
+        "floor": 804.71
+      },
+      "upper": {
+        "mm": 12.71,
+        "body": "LeftHandThumb2",
+        "near": [
+          -20,
+          993,
+          298
+        ],
+        "back": 60.271,
+        "floor": 992.71
+      },
+      "lower": {
+        "mm": 17.653,
+        "body": "LeftHandPinky2",
+        "near": [
+          -19,
+          834,
+          298
+        ],
+        "back": 128.508,
+        "floor": 809.71
+      },
+      "sword-shield": {
+        "mm": 122.928,
+        "body": "sword",
+        "near": [
+          -233,
+          809,
+          403
+        ]
+      },
+      "sword-grip": {
+        "mm": 143.284,
+        "body": "sword",
+        "near": [
+          -34,
+          823,
+          252
+        ]
+      },
+      "sword-upper": {
+        "mm": 217.848,
+        "body": "sword",
+        "near": [
+          -25,
+          996,
+          355
+        ]
+      },
+      "sword-lower": {
+        "mm": 148.245,
+        "body": "sword",
+        "near": [
+          -29,
+          821,
+          355
+        ]
+      },
+      "shield-grip": {
+        "mm": 50.027,
+        "body": "shield",
+        "near": [
+          -15,
+          883,
+          267
+        ]
+      },
+      "shield-upper": {
+        "mm": 0,
+        "body": "shield",
+        "near": [
+          -5,
+          1005,
+          355
+        ]
+      },
+      "shield-lower": {
+        "mm": 0,
+        "body": "shield",
+        "near": [
+          -26,
+          830,
+          355
+        ]
+      },
+      "grip-upper": {
+        "mm": 0,
+        "body": "grip",
+        "near": [
+          -19,
+          993,
+          355
+        ]
+      },
+      "grip-lower": {
+        "mm": 0,
+        "body": "grip",
+        "near": [
+          -21,
+          833,
+          298
+        ]
+      },
+      "upper-lower": {
+        "mm": 159,
+        "body": "upper",
+        "near": [
+          -16,
+          830,
+          411
+        ]
+      }
+    },
+    "finger": {
+      "Right": {
+        "Thumb": 1.205,
+        "Index": 1.211,
+        "Middle": 1.893,
+        "Ring": 1.634,
+        "Pinky": 1.322
+      },
+      "Left": {
+        "Thumb": 0.634,
+        "Index": 0.755,
+        "Middle": 0.915,
+        "Ring": 0.97,
+        "Pinky": 0.806
+      }
+    },
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.76,
+        [
+          [
+            "RightHand",
+            -34,
+            -17,
+            35
+          ],
+          [
+            "RightHand",
+            -37,
+            -10,
+            38
+          ]
+        ]
+      ],
+      "Left": [
+        1.35,
+        [
+          [
+            "LeftHandThumb3",
+            67,
+            121,
+            75
+          ],
+          [
+            "LeftHandThumb3",
+            71,
+            122,
+            72
+          ]
+        ]
+      ]
+    },
+    "handsApart": 197.384,
+    "url": "/map/dev/weapon19/index.html?still=sh&sex=f&pose=idle&cm=65&measure"
+  },
+  "f-sh65-back": {
+    "report": {
+      "sword": {
+        "mm": 29.078,
+        "body": "cloak",
+        "near": [
+          9,
+          902,
+          -143
+        ],
+        "back": 29.078,
+        "floor": 632.25
+      },
+      "shield": {
+        "mm": 26.28,
+        "body": "hair",
+        "near": [
+          81,
+          1262,
+          -222
+        ],
+        "back": 31.345,
+        "floor": 635.35
+      },
+      "sword-shield": {
+        "mm": 22.091,
+        "body": "sword",
+        "near": [
+          3,
+          942,
+          -180
+        ]
+      }
+    },
+    "finger": {},
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.341,
+        [
+          [
+            "RightHand",
+            -0.0,
+            -12,
+            50
+          ],
+          [
+            "RightHand",
+            1,
+            -1,
+            53
+          ]
+        ]
+      ],
+      "Left": [
+        1.233,
+        [
+          [
+            "LeftHandMiddle3",
+            5,
+            211,
+            -18
+          ],
+          [
+            "LeftHandMiddle3",
+            13,
+            219,
+            -19
+          ]
+        ]
+      ]
+    },
+    "handsApart": 423.825,
+    "url": "/map/dev/weapon19/index.html?still=sh&sex=f&pose=back&cm=65&measure"
+  },
+  "m-gs-idle": {
+    "report": {
+      "sword": {
+        "mm": 1.212,
+        "body": "RightHand",
+        "near": [
+          -95,
+          931,
+          361
+        ],
+        "back": 124.704,
+        "floor": 631.4
+      }
+    },
+    "finger": {
+      "Right": {
+        "Thumb": 1.212,
+        "Index": 1.25,
+        "Middle": 1.8,
+        "Ring": 2.33,
+        "Pinky": 1.626
+      },
+      "Left": {
+        "Thumb": 1.218,
+        "Index": 1.219,
+        "Middle": 1.452,
+        "Ring": 1.97,
+        "Pinky": 1.505
+      }
+    },
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.355,
+        [
+          [
+            "RightHandThumb2",
+            -25,
+            76,
+            51
+          ],
+          [
+            "RightHandThumb2",
+            -20,
+            78,
+            52
+          ]
+        ]
+      ],
+      "Left": [
+        1.637,
+        [
+          [
+            "LeftHand",
+            31,
+            -16,
+            48
+          ],
+          [
+            "LeftHand",
+            41,
+            -5,
+            53
+          ]
+        ]
+      ]
+    },
+    "handsApart": 24.637,
+    "url": "/map/dev/weapon19/index.html?still=gs&sex=m&pose=idle&cm=60&measure"
+  },
+  "m-gs-back": {
+    "report": {
+      "sword": {
+        "mm": 28.066,
+        "body": "cloak",
+        "near": [
+          -53,
+          1066,
+          -159
+        ],
+        "back": 28.066,
+        "floor": 154.3
+      }
+    },
+    "finger": {},
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.374,
+        [
+          [
+            "RightHand",
+            -28,
+            -5,
+            55
+          ],
+          [
+            "RightHand",
+            -22,
+            -16,
+            51
+          ]
+        ]
+      ],
+      "Left": [
+        1.345,
+        [
+          [
+            "LeftHand",
+            8,
+            -6,
+            48
+          ],
+          [
+            "LeftHand",
+            11,
+            -16,
+            46
+          ]
+        ]
+      ]
+    },
+    "handsApart": 365.766,
+    "url": "/map/dev/weapon19/index.html?still=gs&sex=m&pose=back&cm=60&measure"
+  },
+  "f-gs-idle": {
+    "report": {
+      "sword": {
+        "mm": 1.2,
+        "body": "RightHandThumb3",
+        "near": [
+          -76,
+          970,
+          340
+        ],
+        "back": 129.793,
+        "floor": 653.31
+      }
+    },
+    "finger": {
+      "Right": {
+        "Thumb": 1.2,
+        "Index": 1.259,
+        "Middle": 1.929,
+        "Ring": 1.719,
+        "Pinky": 1.344
+      },
+      "Left": {
+        "Thumb": 1.223,
+        "Index": 1.226,
+        "Middle": 1.368,
+        "Ring": 1.545,
+        "Pinky": 1.233
+      }
+    },
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.361,
+        [
+          [
+            "RightHandThumb2",
+            -30,
+            85,
+            49
+          ],
+          [
+            "RightHandThumb2",
+            -25,
+            87,
+            51
+          ]
+        ]
+      ],
+      "Left": [
+        1.483,
+        [
+          [
+            "LeftHand",
+            22,
+            -14,
+            54
+          ],
+          [
+            "LeftHand",
+            33,
+            0,
+            61
+          ]
+        ]
+      ]
+    },
+    "handsApart": 11.963,
+    "url": "/map/dev/weapon19/index.html?still=gs&sex=f&pose=idle&cm=60&measure"
+  },
+  "f-gs-back": {
+    "report": {
+      "sword": {
+        "mm": 24.306,
+        "body": "cloak",
+        "near": [
+          -66,
+          1071,
+          -137
+        ],
+        "back": 24.306,
+        "floor": 176.21
+      }
+    },
+    "finger": {},
+    "crosses": {
+      "Right": {},
+      "Left": {}
+    },
+    "stretch": {
+      "Right": [
+        1.341,
+        [
+          [
+            "RightHand",
+            -0.0,
+            -12,
+            50
+          ],
+          [
+            "RightHand",
+            1,
+            -1,
+            53
+          ]
+        ]
+      ],
+      "Left": [
+        1.233,
+        [
+          [
+            "LeftHandMiddle3",
+            5,
+            211,
+            -18
+          ],
+          [
+            "LeftHandMiddle3",
+            13,
+            219,
+            -19
+          ]
+        ]
+      ]
+    },
+    "handsApart": 423.825,
+    "url": "/map/dev/weapon19/index.html?still=gs&sex=f&pose=back&cm=60&measure"
+  }
+}
