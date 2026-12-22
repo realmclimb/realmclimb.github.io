@@ -4,6 +4,7 @@ import { living } from './hero_life.mjs'
 import { armRelease } from './hero_release.mjs'
 import { dashChest } from './hero_dash.mjs'
 import { poseFinish } from './pose_finish.mjs'
+import { footGuard } from './foot_guard.mjs'
 import {prepareShore} from './boss_motion.mjs'
 import {bossPresence} from './boss_presence.mjs'
 import { contacts } from './contact_v2.mjs'
@@ -430,7 +431,7 @@ function wildlife(T) {
       if (!rig) {
         const skin = m.g.getObjectByProperty('isSkinnedMesh', true)
         if (!skin) continue
-        rig = { body: animal(T, m, skin), finish: poseFinish(T, m, skin) }
+        rig = { body: animal(T, m, skin), finish: poseFinish(T, m, skin), guard: m.sp === 'lynx' ? null : footGuard(T, m, skin) }
         rigs.set(m, rig)
       }
       const fade = ease(1 + (distance - edge) / 4)
@@ -451,6 +452,10 @@ function wildlife(T) {
       }
       rig.finish.show(dt, stamp, 1 - fade, floor)
       active.push(rig.finish)
+      if (rig.guard && fade < 1) {
+        rig.guard.show(dt, stamp, floor)
+        active.push(rig.guard)
+      }
     }
     if (bosses) {
       for (let i = 0; i < mobs.length; i++) {
