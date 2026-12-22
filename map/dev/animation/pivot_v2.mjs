@@ -147,7 +147,7 @@ export function pivotSteps(T, count, length, skin, scale) {
         for (let j = 0; j < o.sole.length; j++) deep = Math.min(deep, p.copy(o.sole[j]).applyQuaternion(f.world).y)
         o.y += Math.max(-dt * 0.9 * length, Math.min(dt * 0.9 * length, -deep - o.y))
         if (swing) {
-          const w = ease((u - 0.04) / 0.92) // 起落兩端留一點直上直下，不貼著地掃
+          const w = ease((u - 0.04) / 0.84) // 起落兩端留一點直上直下，不貼著地掃
           // 交還之後不再追新的落點，把這一步踩完
           if (!leaving) {
             home(f.foot, x, z, lead, o.goal)
@@ -160,7 +160,7 @@ export function pivotSteps(T, count, length, skin, scale) {
           turn = o.start + (o.aim - o.start) * w
           // 跨得小就提得低，小幅轉向不會抬高腿跺步
           const far = Math.hypot(o.goal.x - o.from.x, o.goal.z - o.from.z) / length
-          v.y = at(v.x, v.z) + o.y + length * Math.min(0.07, 0.03 + 0.2 * far) * Math.sin(Math.PI * u) ** 2
+          v.y = at(v.x, v.z) + o.y + length * Math.min(0.07, 0.03 + 0.2 * far) * Math.sin(Math.PI * u) ** 1.2
         } else v.y = at(v.x, v.z) + o.y
         // 一隻一隻交還：片段那隻蹄正在半空時才放手，落差就在半空走完；還踩著的繼續釘在地上。
         // 四隻一起淡出的話，走跑片段和釘住的蹄子重疊，會在地上橫掃一大步

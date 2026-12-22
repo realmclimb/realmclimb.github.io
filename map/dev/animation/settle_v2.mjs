@@ -75,7 +75,7 @@ export function settle(T, bones, length) {
       const f = legs[i],
         still = p.setFromMatrixPosition(f.toe.matrixWorld).distanceTo(f.at) < dt * length * 0.6
       f.low = fresh ? p.y : Math.min(p.y, f.at.y)
-      for (let j = 0; j < f.rows.length; j++) f.rows[j].wide = still ? 1.8 : 1
+      for (let j = 0; j < f.rows.length; j++) f.rows[j].wide = still ? 4 : 1
     }
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
