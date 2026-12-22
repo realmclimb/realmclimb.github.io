@@ -9,6 +9,26 @@ function smooth(t) {
 export const poseNumber = (n) =>
   Number.isInteger(n) && n >= 1 && n <= 6 ? n : 0
 
+// 只在原本送出的封包取樣。低三位為編號，其餘以 20 ms 記已播放時間。
+// 0 與舊版 1～6 原樣保留，7 表示攀繩等借用 Idle 片段的非待機狀態。
+export function posePacket(id, age) {
+  return poseNumber(id) ? id + 8 * Math.round(clamp(age, 0, 4.4) * 50) : 0
+}
+export function receivePose(r, packet, now) {
+  if (!Number.isInteger(packet) || packet < 0 || packet > 220 * 8 + 6)
+    packet = 0
+  if (r.ambientPacket === packet) return
+  r.ambientPacket = packet
+  r.ambientBlocked = packet === 7
+  r.ambientId = poseNumber(packet & 7)
+  r.ambientAt = now - (packet >> 3) * 20
+}
+function allows(name, blade) {
+  return (
+    !blade && (name === 'Idle' || name === 'MH_IDLE0' || name === 'MH_WALK')
+  )
+}
+
 // 與戰鬥擲骰分開。每人只在站定或一段動作結束時抽下一次。
 export function routine(seed) {
   let n = seed >>> 0 || 1,
@@ -37,7 +57,7 @@ export function routine(seed) {
     get length() {
       return spans[current]
     },
-    step(dt, free, walking, rain, fire, remote, busy) {
+    step(dt, free, walking, rain, fire, remote, busy, elapsed = 0) {
       if (!free || walking) {
         if (remote != null) last = 0
         if (still || current) stop()
@@ -47,9 +67,9 @@ export function routine(seed) {
         const code = poseNumber(remote)
         if (code !== last) {
           last = current = code
-          age = 0
-        }
-        if (current && (age += dt) >= spans[current]) current = 0
+          age = code ? elapsed : 0
+        } else if (current) age = Math.max(age + dt, elapsed)
+        if (current && age >= spans[current]) current = 0
         return
       }
       still += dt
@@ -237,6 +257,13 @@ export function living(T, root, seed) {
   }
   const api = {
     restore,
+    allows,
+    get age() {
+      return rhythm.age
+    },
+    get packet() {
+      return posePacket(rhythm.id, rhythm.age)
+    },
     get id() {
       return rhythm.id
     },
@@ -258,9 +285,16 @@ export function living(T, root, seed) {
       night,
       remote,
       busy,
+      elapsed,
     ) {
+      if (!enabled) {
+        restore()
+        rhythm.step(0, false, false, false, false, remote)
+        strength = yaw = bow = leaving = phase = pose = 0
+        return
+      }
       const focus = look(dt, P, lock, residents, beasts, qx, qy, night)
-      rhythm.step(dt, free && enabled, walk, rain, focus.fire, remote, busy)
+      rhythm.step(dt, free, walk, rain, focus.fire, remote, busy, elapsed)
       const id = rhythm.id
       if (id) {
         pose = id
@@ -274,10 +308,6 @@ export function living(T, root, seed) {
         if (!leaving) releaseFrom = strength
         leaving += dt
         strength = releaseFrom * (1 - smooth(leaving / time))
-      }
-      if (!enabled) {
-        strength = yaw = bow = 0
-        return
       }
       const extra =
         pose === 1

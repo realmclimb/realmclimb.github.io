@@ -4,6 +4,7 @@ import {
   routine,
   attention,
   poseNumber,
+  posePacket,
   living,
 } from '../../animation/hero_life.mjs'
 import * as T from 'three'
@@ -128,7 +129,7 @@ test('待機編號只搭乘原快照、位置或心跳，四十秒內每筆時�
       clearTimeout(id) {
         queue.delete(id)
       },
-      ambientId: enabled ? () => Math.floor(now / 1200) % 7 : undefined,
+      ambientId: enabled ? () => posePacket(4, (now % 3100) / 1000) : undefined,
       transport: () => ({
         name: 'ws',
         start(c) {
@@ -154,7 +155,7 @@ test('待機編號只搭乘原快照、位置或心跳，四十秒內每筆時�
   }
   const a = await trace(false),
     b = await trace(true)
-  assert.ok(b.some((r) => r[2] > 0) && b.length > 20)
+  assert.ok(b.some((r) => r[2] > 8) && b.length > 20)
   assert.deepEqual(
     a.map((r) => r.slice(0, 2)),
     b.map((r) => r.slice(0, 2)),
