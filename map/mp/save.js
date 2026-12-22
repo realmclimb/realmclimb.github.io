@@ -267,6 +267,9 @@ export function createSaver(E) {
     /* 只在 mp.js 讀回雲端後呼叫：把本機版本、雜湊對齊雲端（讀回不算本機變更） */
     /* 讀回比較用的本機狀態（開頁後、雲端比較前若有進度，視為版本 +1、時間＝現在） */
     peek() { commit(); cache = null; return S.pre ? { sv: ver() + 1, t: now() } : { sv: ver(), t: num(K.t) }; },
+    /* 剛換完帳號就連不上雲端：這份進度來自雲端（base＞0），卻還沒記過內容雜湊，之後玩出來的進度會看不出來，
+       恢復時若別台較新就被整份換掉。連不上的當下記一次起點，之後的變更才算「這台有新進度」 */
+    baseline() { if (S.ready || S.paused || !base() || E.ls.get(K.hash)) return; commit(); cache = null; E.ls.set(K.hash, S.hash); },
     /* 讀回雲端位置後：當成已看過、已送過（不會被當成新的移動再上傳） */
     notePos(p, t) { S.seenX = S.lastX = p.X; S.seenY = S.lastY = p.Y; S.moveT = t || S.moveT; S.lastPosAt = now(); },
     moveT: () => S.moveT,
