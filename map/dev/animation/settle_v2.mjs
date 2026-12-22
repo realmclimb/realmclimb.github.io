@@ -20,7 +20,7 @@ export function settle(T, bones, length) {
     // 這條腿自己的關節：從最上面的腿骨到蹄尖
     const chain = [], over = (o) => o && (over(o.parent), chain.push(o))
     over(toe)
-    legs.push({ toe, end: r.b, knee: r.b.parent, hip: r.b.parent.parent, rows: rows.filter((o) => chain.includes(o.b)), at: new T.Vector3(), rel: new T.Vector3(), speed: 0, late: false, low: 0 })
+    legs.push({ toe, end: r.b, knee: r.b.parent, hip: r.b.parent.parent, rows: rows.filter((o) => chain.includes(o.b)), at: new T.Vector3(), rel: new T.Vector3(), speed: 0, late: false, low: 0, up: 0 })
   }
   const p = new T.Vector3(),
     v = new T.Vector3()
@@ -92,7 +92,7 @@ export function settle(T, bones, length) {
       const f = legs[i]
       p.setFromMatrixPosition(f.toe.matrixWorld)
       local(p, v)
-      if (fresh) f.speed = f.late = 0
+      if (fresh) f.speed = f.late = f.up = 0
       else {
         const gap = Math.min(p.distanceTo(f.at), v.distanceTo(f.rel)) / length,
           go = pace(f.speed, gap, dt * loose, MOVE, f.late)
@@ -106,9 +106,12 @@ export function settle(T, bones, length) {
           local(p, v)
         }
         // 幾個關節各自慢半拍，蹄尖可能繞過兩端都低的弧線、鑽進地面，後面貼地會把整隻墊高。屈膝把蹄尖抬回來，掌的朝向不變
-        const sunk = Math.min(f.low - p.y, 0.14 * length)
-        if (sunk > 0) {
-          bend(f, sunk)
+        // 只管貼近地面的腳，和舉高去抓人的爪子；撲擊、奔跑擺在半空的不用管。抬的量也限速，不然膝蓋會在一格內折起來
+        const sunk = Math.max(0, Math.min((f.low > y + 0.2 * length ? f.low : Math.min(f.low, y + 0.05 * length)) - p.y, 0.14 * length)),
+          rate = dt * 1.5 * length
+        f.up += Math.max(-rate, Math.min(rate, sunk - f.up))
+        if (f.up > 1e-4) {
+          bend(f, f.up)
           p.setFromMatrixPosition(f.toe.matrixWorld)
           local(p, v)
         }

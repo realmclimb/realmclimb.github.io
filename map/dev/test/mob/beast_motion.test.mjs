@@ -675,7 +675,7 @@ test('撲擊全程不直立、脖子不往後折、胸毛不被扯長（製作�
 
 test('六場實戰逐格：整張皮的單格突跳、關節單格轉角、髖部位移都有上限；沒有發呆，每一刀都有反應', async () => {
   // 突跳＝單格超過體長 5% 而且是前後格的 2.2 倍以上，挨刀後兩格不算。舊版同一顆種子：灰狼 39、三狼 154、野豬 43、野鹿 34、岩羊 9、夜鉤猞 56
-  const cap = { wolf: 10, pack: 70, boar: 18, deer: 10, ibex: 10, lynx: 32 }
+  const cap = { wolf: 10, pack: 50, boar: 16, deer: 10, ibex: 10, lynx: 24 }
   for (const id in FIGHTS) {
     const r = measure(await battle(id, 11)),
       n = r.jumps.filter((j) => j.kind === '皮膚' && !j.cut).length

@@ -399,7 +399,7 @@ export function animal(T, m, skin) {
       boar || cat ? speed : 0,
     )
     const steady = c.show || c.mv === 'boar_spin' && action || calm && age > 0.25
-    slack = fresh ? 1 : slack + clamp((steady ? (deer || goat ? 2.4 : 1.5) : 1) - slack, dt * 8)
+    slack = fresh ? 1 : slack + clamp((steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * 8)
     legs(dt, fresh, g, m.X - 600, m.y, 550 - m.Y, g.rotation.y, slack)
     const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
     let low = Infinity
