@@ -114,7 +114,7 @@ for (const name of ['twm','twf']) test(name + ' 待機走跑雙向切換在各�
         play(1, key, act((j / 40 * dur + i * rates[key] / 60) % dur, dur), 1 / 60)
         root.updateMatrixWorld(true)
         const now = parts.map(o => o.getWorldPosition(V()))
-        if (prev) now.forEach((v,k) => assert.ok(v.distanceTo(prev[k]) < .15,
+        if (prev) now.forEach((v,k) => assert.ok(v.distanceTo(prev[k]) < .146,
           src + ' → ' + dst + ' 步相 ' + j + '/40 第 ' + i + ' 格'))
         prev = now
       }

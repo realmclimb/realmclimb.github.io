@@ -35,7 +35,7 @@ def rest(u, alert=False):
     a = np.sin(2*np.pi*u)
     b = np.cos(2*np.pi*u)
     if alert:
-        return dict(L=arm(17+2*a,24,3,74+2*b,-41,5,2),
+        return dict(L=arm(6+2*a,38,-10,52+2*b,-54,16,1),
                     R=arm(-32+a,46,-6,39-3*b,-47,16,1))
     # 呼吸時兩把刀尖各自小幅晃，左右差四分之一拍
     q = {}
