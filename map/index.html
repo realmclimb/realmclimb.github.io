@@ -2174,6 +2174,18 @@ function buildReeds(){seed=9;const l=[];for(let i=0;i<9000&&l.length<3500;i++){c
  const g=new THREE.ConeGeometry(.06,2.4,3);g.translate(0,1.2,0);const im=new THREE.InstancedMesh(g,M(0xb8a85c),l.length*3);let k=0;
  l.forEach(p=>{for(let j=0;j<3;j++){o3.position.copy(E(p[0]+rnd()*.8,p[1]+rnd()*.8,p[2]-.2));o3.rotation.set(rnd()*.25-.12,0,rnd()*.25-.12);o3.scale.set(1,.7+rnd()*.6,1);o3.updateMatrix();im.setMatrixAt(k++,o3.matrix)}});scene.add(im);reeds=im}
 // 草叢（跟著玩家）
+const bossStage={
+    scene:()=>scene,rich:()=>QN==='ultra'||QN==='extreme',
+    flatten:(x,z,r)=>bossPrint.value.set(x,z,r,1),
+    impact:n=>{if(!matchMedia('(prefers-reduced-motion: reduce)').matches)CB.shake=Math.max(CB.shake,n)},
+    surface:(x,z,h)=>{
+     const X=x+600,Y=550-z,w=waterAt(X,Y)
+     if(w>=h)return 'water'
+     if(deckSurf(X,Y,walkTop(X,Y,h+.3))||ROUTES.ring&&near(ROUTES.ring.P,X,Y).d<=ROUTES.ring.w/2)return 'stone'
+     return w>h-.55||window.RC_WEATHER?.rain>.25?'mud':'grass'
+    }
+   };
+const bossPrint={value:new THREE.Vector4(0,0,0,0)};
 let grass,grassMat,lastGrass=null,GN=Q.plus?110000:36000;
 let bladesLow,bladesHigh;
 // 八片彎草葉共用一個 instance。葉鞘收暗，折點向外傾，尖端交錯留空。
@@ -2197,7 +2209,7 @@ function buildGrass(){const pos=[],col=[];const c0=[.36,.44,.2],c1=[.7,.78,.42];
   pos.push(cx-ox,0,cz-oz, cx+ox,0,cz+oz, cx+lx,h,cz+lz);col.push(...c0,...c0,...c1)}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));g.setAttribute('color',new THREE.Float32BufferAttribute(col,3));g.computeVertexNormals();
  grassMat=new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide});
- grassMat.onBeforeCompile=s=>{s.uniforms.grassBand=grassBand;s.uniforms.uT={value:0};grassMat.userData.sh=s;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uT;uniform vec2 grassBand;').replace('#include <begin_vertex>','#include <begin_vertex>\nvec4 ip=instanceMatrix*vec4(0.,0.,0.,1.);transformed.y*=1.-smoothstep(grassBand.x,grassBand.y,length(ip.xz-((-viewMatrix[3].xyz)*mat3(viewMatrix)).xz));float hh=transformed.y;transformed.x+=sin(uT*1.8+ip.x*.3+ip.z*.17)*.14*hh;transformed.z+=cos(uT*1.4+ip.x*.13)*.09*hh;');
+ grassMat.onBeforeCompile=s=>{s.uniforms.bossPrint=bossPrint;s.uniforms.grassBand=grassBand;s.uniforms.uT={value:0};grassMat.userData.sh=s;s.vertexShader=s.vertexShader.replace('#include <common>','#include <common>\nuniform float uT;uniform vec2 grassBand;uniform vec4 bossPrint;').replace('#include <begin_vertex>','#include <begin_vertex>\nvec4 ip=instanceMatrix*vec4(0.,0.,0.,1.);transformed.y*=1.-smoothstep(grassBand.x,grassBand.y,length(ip.xz-((-viewMatrix[3].xyz)*mat3(viewMatrix)).xz));if(bossPrint.w>0.){vec2 d=ip.xz-bossPrint.xy;float k=bossPrint.w*(1.-smoothstep(0.,bossPrint.z*bossPrint.z,dot(d,d)));transformed.xz+=d*transformed.y*k;transformed.y*=1.-.85*k;}float hh=transformed.y;transformed.x+=sin(uT*1.8+ip.x*.3+ip.z*.17)*.14*hh;transformed.z+=cos(uT*1.4+ip.x*.13)*.09*hh;');
   s.vertexShader=s.vertexShader.replace('#include <beginnormal_vertex>','vec3 objectNormal=vec3(0.,1.,0.);');s.fragmentShader=s.fragmentShader.split(': vLightBack').join(': vLightFront').split(': vIndirectBack').join(': vIndirectFront')};
  bladesLow=g;bladesHigh=bentGrass();makeGrassBatch()}
 function makeGrassBatch(){weatherFX?.plant(grassMat,'grass');grass=new THREE.InstancedMesh(bladesLow,grassMat,GN);grass.count=0;grass.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(GN*3),3);grass.frustumCulled=false;grass.receiveShadow=true;scene.add(grass)}
@@ -9487,10 +9499,34 @@ function a2Boss(want,dt){A2B.want=want;const m=A2B.m;
  // 倒下或離場（60 m 外）就收回、回滿血；回到高地 35 m 內重新登場（敗退回乾地重試，只有一隻任務獸）
  if(A2B.shown&&(CB.dead||near>60)&&m.cb.st!=='dead')a2BossHide();
  else if(!A2B.shown&&!CB.dead&&near<35&&!A2B.rising)a2BossShow(false)}
-function a2Rise(){A2B.rising=true;const X=694,Y=680,w=waterAt(X,Y);cine(X,Y,Math.max(w,gridH(X,Y))+2,2.2);window.RC_AUDIO?.play('splash/fight',1);window.RC_AUDIO?.play('growl/croc/roar',1);
- burst(E(X,Y,w+.3),28,0xd8ecff,8,.35,2.6);CB.shake=Math.max(CB.shake,.3);
- a2BossLoad().then(()=>setTimeout(()=>{A2B.rising=false;if(A2B.want&&!CB.dead){a2BossShow(true);toast('菁英「沼背獸」衝上岸了！')
-  setTimeout(()=>toast('提示：沼背獸蓄力衝撞前會壓低身子，往側面翻滾閃開；牠撞空後有破綻。'),2600)}},1400))}
+// 09 的登場與落地只作用在演出層。出水分身在原 1.4 秒交接點移除，不接管相機或輸入。
+function a2Rise(){
+ A2B.rising=true
+ a2BossLoad().then(m=>{
+  if(!m||CB.dead){A2B.rising=false;return}
+  const actor=A2B.riseActor?.(),start=performance.now()
+  window.RC_AUDIO?.play('splash/fight',1);window.RC_AUDIO?.play('growl/croc/roar',1)
+  if(actor){
+   const {x,y,w}=actor.site
+   burst(E(x,y,w+.3),28,0xd8ecff,8,.35,2.6)
+   function sample(now){
+    if(!A2B.rising||CB.dead||now-start>=1400)return
+    actor.sample((now-start)/700)
+    requestAnimationFrame(sample)
+   }
+   sample(start)
+  }else{
+   // 尚未載入模型的版本保留原水花，不等待新資產。
+   burst(E(694,680,Math.max(waterAt(694,680),gridH(694,680))+.3),28,0xd8ecff,8,.35,2.6)
+  }
+  setTimeout(()=>{
+   actor?.dispose();A2B.rising=false
+   if(!A2B.want||CB.dead)return
+   a2BossShow(true);toast('菁英「沼背獸」衝上岸了！')
+   setTimeout(()=>toast('提示：沼背獸蓄力衝撞前會壓低身子，往側面翻滾閃開；牠撞空後有破綻。'),2600)
+  },1400)
+ })
+}
 // 任務曲與首領戰曲（combat.js 的配樂選曲讀這兩個入口）：06 潛入、08 比對播 sneak；09 打沼背獸播 storm_boss。
 window.RC_QSPOT=()=>A2M&&QST?A2M.spot(QST.view(),P.X,P.Y):null;
 window.RC_QBOSS=()=>A2B.m&&A2B.shown&&!A2B.m.hide&&A2B.m.cb.st!=='dead'&&A2B.m.cb.agg?'storm_boss':null;
@@ -9899,7 +9935,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
  window.__mpHost={setEnchantFX,removeEnchantFX,hitEnchantFX,swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,blocked,teleport,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
  let last=performance.now();const clock=()=>{};
  let MANUAL=false;
- function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);ccmTick(dt);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);motion?.wildlife.show(MOBS,P,gdt,soleGround,R);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;
+ function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);ccmTick(dt);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);bossPrint.value.w=Math.max(0,bossPrint.value.w-gdt*1.7);motion?.wildlife.show(MOBS,P,gdt,soleGround,R,bossStage);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;
   if(window.RC_DEV)for(const p of PINS)p.position.y=p.userData.bob+Math.sin(t/500)*.2,p.rotation.y=t/800;questTick(dt,t);tpTick(dt);mineTick(dt);if(LOOT)LOOT.tick(dt,P.X,P.Y,CB.dead);
   WU.uT.value=t/1000;WU.uQ.value=Q.waves||(QN==='low'?0:QN==='mid'?1:2);
   {const k=scene.fog?Math.min(.9,.42+.48*SS(60,600,cam.dist)):0;for(const m of ringMats)m.uniforms.fogK.value=k*(m.k??1)}   // 霧開著時鏡頭拉越遠，遠山越淡（不能比前景清楚）

@@ -1,4 +1,5 @@
 import { poseFinish } from './pose_finish.mjs'
+import {bossPresence} from './boss_presence.mjs'
 import { contacts } from './contact_v2.mjs'
 import { createPack } from './pack_v2.mjs'
 import { animal, prepareWolf } from './quadruped_v2.mjs'
@@ -300,17 +301,20 @@ function blade(p, grip) {
 }
 
 function wildlife(T) {
+  let bosses
   const rigs = new WeakMap(),
     active = [],
     wolves = [],
     solve = contacts()
   let stamp = 0
   function restore() {
+    bosses?.restore()
     for (let i = active.length - 1; i >= 0; i--) active[i].restore()
     active.length = wolves.length = 0
     stamp++
   }
-  function show(mobs, P, dt, floor, cell) {
+  function show(mobs, P, dt, floor, cell, env) {
+    if (env && !bosses) bosses = bossPresence(T, env)
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
       if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > (m.sp === 'boar' || m.sp === 'wolf' ? 3.5 : 0.5)) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
@@ -334,6 +338,13 @@ function wildlife(T) {
       }
       rig.finish.show(dt, stamp, 1 - fade, floor)
       active.push(rig.finish)
+    }
+    if (bosses) {
+      for (let i = 0; i < mobs.length; i++) {
+        const m = mobs[i]
+        if (m.sp === 'lynx' || m.sp === 'marsh') bosses.show(m, P, dt, floor)
+      }
+      bosses.tick(dt)
     }
   }
   return {
