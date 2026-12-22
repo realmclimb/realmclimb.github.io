@@ -3,7 +3,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createQuestEngine, linkActs } from './quest.mjs'
-import { castOf, soloOf, storyHour, towardHour, SOLO, DUSK } from './act1_cast.mjs'
+import { castOf, soloOf, storyHour, towardHour, wayOf, WAY, SOLO, DUSK } from './act1_cast.mjs'
 const read = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url)))
 const act1 = read('./quests_act1.json')
 const data = linkActs(act1, read('./quests_act2.json'))
@@ -13,6 +13,7 @@ const OLD = {
   ...act1,
   moved: undefined,
   rev: undefined,
+  targets: { ...act1.targets, post: { name: '巡守哨的蓋文', x: 260, y: 330, radius: 5 } },
   quests: {
     ...act1.quests,
     '01': { ...act1.quests['01'], steps: [
@@ -53,7 +54,7 @@ const oldSave = (quest, step, flags = {}) => ({ version: 1, quest, step, count: 
 test('01 七步、02 六步：撿信、野豬、第一招、灰狼；掘獸不出場', () => {
   const kinds = (id) => act1.quests[id].steps.map((s) => s.on + ' ' + s.target)
   assert.deepEqual(kinds('01'), ['interact letter', 'kill boarRoad', 'interact S5', 'learn S5', 'talk gavin', 'talk elaine', 'talk lumi'])
-  assert.deepEqual(kinds('02'), ['talk lumi', 'interact S5', 'kill wolfTrail', 'enter tracks', 'interact nest', 'interact post'])
+  assert.deepEqual(kinds('02'), ['talk lumi', 'interact S5', 'kill wolfTrail', 'enter tracks', 'interact nest', 'talk gavin'])
   // 只有郵袋落點的「窩」，沒有任何掘獸擊殺或現場人物
   assert.deepEqual(Object.values(act1.quests).flatMap((q) => q.steps).filter((s) => s.on === 'kill').map((s) => s.id), ['boar', 'wolf', 'lynx'])
   assert.deepEqual(SOLO.map((s) => s.sp), ['boar', 'wolf'])
@@ -165,7 +166,11 @@ test('現場安排：露米在郵筒旁，04 兩人到場、傷後在照護廊�
   const at = (quest, step) => castOf({ quest, step })
   for (let s = 0; s < 7; s++) assert.deepEqual(at('01', s), { lumi: null, gavin: null })
   for (let s = 0; s < 6; s++) assert.equal(at('02', s).lumi.key, 'mailbox')
-  assert.deepEqual([0, 4, 5].map((s) => at('02', s).gavin?.key), [undefined, undefined, 'post'])
+  assert.deepEqual([0, 3, 4, 5].map((s) => at('02', s).gavin?.key), [undefined, undefined, 'mailbox', 'mailbox'])
+  // 兩人站開 2.8 m 以上（互動距離 2.6 m），蓋文也不擋郵筒
+  const a = at('02', 5)
+  for (const [x, y] of a.gavin.spots.slice(0, 1)) for (const [u, w] of a.lumi.spots.slice(0, 1)) assert.ok(Math.hypot(x - u, y - w) > 2.8)
+  for (const [x, y] of a.gavin.spots) assert.ok(Math.hypot(x - 420, y - 250) > 4)
   assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((s) => at('04', s).gavin.key), ['cape', 'cape', 'cape', 'fallen', 'fallen', 'ward', 'ward'])
   assert.equal(at('04', 3).gavin.pose, 'down')
   assert.deepEqual(at(null, 0), { lumi: null, gavin: null })
@@ -193,4 +198,26 @@ test('04 黃昏：城北一帶固定，走遠照共用時刻，轉場不跳格',
     while (Math.abs(x - DUSK) > 1e-6 && n < 400) { x = towardHour(x, DUSK, 1 / 30); n++ }
     assert.ok(n / 30 <= 10.1, h + ' 點走到黃昏 ' + n / 30 + ' 秒')
   }
+})
+
+test('走路 3.05 公尺／秒：前兩個任務每段路最多約一分鐘，超過 160 公尺的中段有事發生', () => {
+  // 直線距離乘上實走量到的繞路倍率 1.05
+  let at = [470, 243]
+  const stops = { gavin: [504.6, 253.4], elaine: [583.4, 225.2], lumi: [583.6, 231.4] }
+  for (const id of ['01', '02', '03'])
+    act1.quests[id].steps.forEach((s, i) => {
+      const t = act1.targets[s.target], c = castOf({ quest: id, step: i })[s.target]
+      const to = s.on === 'talk' ? c?.spots[0] ?? stops[s.target] ?? [t.x, t.y] : [t.x, t.y]
+      const d = Math.hypot(to[0] - at[0], to[1] - at[1]) * 1.05
+      assert.ok(d / 3.05 <= 66, `${id}.${i} 走路要 ${Math.round(d / 3.05)} 秒`)
+      if (d > 160) {
+        const w = WAY.find((w) => w.quest === id && w.step === i)
+        assert.ok(w, `${id}.${i} ${Math.round(d)} 公尺沒有路上的事`)
+        // 就在直線路徑上，而且不在兩端
+        const mid = [0.2, 0.35, 0.5, 0.65, 0.8].some((k) => wayOf({ quest: id, step: i }, at[0] + (to[0] - at[0]) * k, at[1] + (to[1] - at[1]) * k) === w)
+        assert.ok(mid, id + '.' + i)
+      }
+      at = to
+    })
+  assert.equal(wayOf({ quest: '02', step: 1 }, 500, 250), null)
 })

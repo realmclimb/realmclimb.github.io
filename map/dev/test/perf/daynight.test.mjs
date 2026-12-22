@@ -298,7 +298,8 @@ test('第二幕夜裡要互動的地點：60 m 內有專用提示燈，不借用
 })
 
 test('遊戲時鐘（12-21 製作人：改放右上、風格照血魔球）：只在開晝夜時建立，小地圖標題列不再放時刻', () => {
-  const at = html.indexOf('SC.createSkyClock(document.body,()=>S)')
+  const at = html.indexOf('SC.createSkyClock(document.body,()=>V)')
+  // 12-22：時鐘跟著玩家看到的天色（V，主線 04 固定黃昏時不同於共用時刻 S）
   assert.ok(at > html.indexOf("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs')"))
   assert.ok(at < html.indexOf("}).catch(e=>console.warn('晝夜未載入'"))
   assert.ok(!html.includes("GTC.el.id='rcGT'") && !html.includes("getElementById('mmT')?.after("), '小地圖標題列不再插時刻')

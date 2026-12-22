@@ -26,7 +26,7 @@ body.rc-talk .rc-tut,
 body.rc-cine .rc-tut,
 body.rc-modal .rc-tut,
 body:has(#rcQuest .rcq-modal[open]) .rc-tut,
-body.rc-fight .rc-tut:not([data-step='combat'], [data-step='skills'], [data-step='risk'], [data-step='guard']) {
+body.rc-fight .rc-tut:not([data-step='combat'], [data-step='skills'], [data-step='risk']) {
   display: none;
 }
 .rc-tut strong {

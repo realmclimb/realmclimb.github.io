@@ -4,14 +4,12 @@ const assetPath = globalThis.rcVersioned ?? (path => path)
 import { actions, input as gameInput } from './input.mjs'
 
 const key = 'rc_tut'
-const steps = ['move', 'camera', 'elaine', 'journal', 'combat', 'skills', 'risk', 'level', 'tide']
-// 格擋練習（12-22，預設關：quests_act1.json 的 guardDrill）：不進任務步驟，開關不影響存檔。擋到一次或按「跳過」就結束。
-const GUARD = 'guard'
+const steps = ['move', 'camera', 'elaine', 'journal', 'combat', 'skills', 'risk', 'run', 'level', 'tide']
 const skillKeys = Array.from({ length: 8 }, (_, i) => 'skill' + (i + 1))
 const movement = ['forward', 'left', 'back', 'right']
 // 12-22：原本第一次交戰連跳三張（攻擊 8＋技能 12＋代價 12＝32 秒）。拆到用得上的時候各講一件事：
 //   打起來講攻擊、學第一招時講技能、打完第一場才講倒下的代價，每張最多 8 秒。
-const duration = { journal: 8, combat: 6, skills: 8, risk: 8, level: 8, tide: 8 }
+const duration = { journal: 8, combat: 6, skills: 8, risk: 8, run: 8, level: 8, tide: 8 }
 
 function copy(id) {
   if ('ontouchstart' in window) {
@@ -34,7 +32,7 @@ function copy(id) {
         ...movement.map((action) => ({ action })),
         ' 移動，按住 ',
         { action: 'sprint' },
-        ' 衝刺。',
+        ' 跑步。',
       ]
     case 'camera':
       return ['環顧四周', '點一下場景後移動滑鼠，或用手指滑動轉鏡頭。按 ', { action: 'view' }, ' 切換人稱。']
@@ -65,8 +63,9 @@ function copy(id) {
     // 12-17 T119 A10：不要等倒下才知道代價 → 打完第一場就講
     case 'risk':
       return ['要是倒下了', '會少一點經驗，身上 3% 的金幣也會掉在原地。地圖上會標出錢袋，15 分鐘內撿得回來。']
-    case 'guard':
-      return ['試著擋一下', '灰狼壓低身子就是要撲過來。按住 ', { action: 'guard' }, ' 擋下牠，再趁牠落地時還手。']
+    // 12-22 不按 Shift 改成慢慢走：第一張卡一動就收掉，多半沒看到 Shift → 走了一段還沒跑過才再提醒一次
+    case 'run':
+      return ['路還長', '趕路時按住 ', { action: 'sprint' }, ' 就會跑起來，放開就慢慢走。']
     case 'level':
       return ['升級了', '按 ', { action: 'char' }, ' 開啟能力值面板，分配新獲得的能力點數。']
     case 'tide':
@@ -79,9 +78,6 @@ export function mountTutorial({
   input = gameInput,
   canvas = document.getElementById('c'),
   storage,
-  // 格擋練習：drill 開關、blocks() 回傳到目前為止擋下幾次
-  drill = false,
-  blocks = () => 0,
 } = {}) {
   if (!document.querySelector('link[data-rc-tutorial]')) {
     const link = document.createElement('link')
@@ -114,7 +110,6 @@ export function mountTutorial({
     off = []
   let active = null,
     timer,
-    blocked0 = 0,
     drag,
     // 正在任務 01「學第一招」那一步：技能卡改講怎麼學，學會才收，不倒數
     learning = false,
@@ -162,19 +157,14 @@ export function mountTutorial({
     // 觸控邀請卡、選單等會隱藏提示。只計算玩家看得到的秒數。
     if (paused() || !panel.getClientRects().length || getComputedStyle(panel).visibility !== 'visible') return
     age++
-    if (active === GUARD) {
-      if (blocks() > blocked0) finish(GUARD)
-      return
-    }
     if (active === 'skills' && learning) return
     if (age >= duration[active]) finish(active)
   }
   function render() {
     // 遇敵須即時說明。其餘一次只顯示一張，已觸發的提示保留到輪到它。
     const next =
-      (ready.has(GUARD) && !done.has(GUARD) ? GUARD : undefined) ??
       steps.find((id) => !done.has(id) && ready.has(id) && ['combat', 'skills', 'risk'].includes(id)) ??
-      ['level', 'tide'].find((id) => ready.has(id)) ??
+      ['run', 'level', 'tide'].find((id) => ready.has(id)) ??
       ['move', 'camera', 'elaine'].find((id) => !done.has(id)) ??
       (ready.has('journal') ? 'journal' : undefined)
     if (active === next) return
@@ -185,9 +175,7 @@ export function mountTutorial({
     panel.dataset.step = active ?? ''
     if (!active) return
     paint()
-    ok.textContent = active === GUARD ? '跳過' : '知道了'
-    if (active === GUARD) blocked0 = blocks()
-    if (duration[active] || active === GUARD) timer = setInterval(tick, 1000)
+    if (duration[active]) timer = setInterval(tick, 1000)
   }
   function unlock(...ids) {
     let changed = false
@@ -257,6 +245,22 @@ export function mountTutorial({
   }
   watchMove()
   off.push(() => clearInterval(moveTimer))
+  // 跑步提醒：下一個目標還在 40 公尺外、已經走了 15 公尺都沒跑過才跳。自己按過 Shift 就永遠不跳
+  let last = null, walked = 0
+  const runTimer = setInterval(() => {
+    if (done.has('run')) return clearInterval(runTimer)
+    const P = window.__mpHost?.P, m = quest?.view().marker
+    if (!P || paused() || ready.has('run') || 'ontouchstart' in window) return
+    const d = last ? Math.hypot(P.X - last[0], P.Y - last[1]) : 0
+    last = [P.X, P.Y]
+    // 傳送、復活那種一次跳很遠的不算
+    if (d < 8) walked += d
+    if (walked >= 15 && m && Math.hypot(P.X - m.x, P.Y - m.y) > 40) unlock('run')
+  }, 500)
+  off.push(() => clearInterval(runTimer))
+  action(['sprint'], () => {
+    if (!paused()) finish('run')
+  })
   listen(document, 'mousemove', (e) => {
     if (active === 'camera' && document.pointerLockElement === canvas && (e.movementX || e.movementY)) finish('camera')
   })
@@ -299,14 +303,11 @@ export function mountTutorial({
     },
     true,
   )
-  const wolfFight = () => quest?.view().quest === '02' && quest.view().marker?.id === 'wolf'
   listen(window, 'rc:combat', () => {
-    if (drill && wolfFight()) unlock(GUARD)
     // 舊角色早就過了學第一招那一步：照舊在交戰時補講一次快捷列
     unlock('combat', ...(quest?.view().quest === '01' ? [] : ['skills']))
   })
   listen(window, 'rc:kill', () => {
-    if (ready.has(GUARD)) finish(GUARD)
     finish('combat')
     unlock('risk')
   })
