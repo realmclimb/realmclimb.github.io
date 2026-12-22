@@ -21,6 +21,13 @@ test('名額給最近的人；伺服器分到遠級（一秒一次）的人不�
   assert.equal(l.find(m => m.peer === 'p7').want, MID); assert.equal(l.find(m => m.peer === 'p9').want, NEAR);
   const worst = Math.max(...l.filter(m => m.want === NEAR && m.force == null).map(m => m.d)), best = Math.min(...l.filter(m => m.want !== NEAR && m.tier !== 3).map(m => m.d)); assert.ok(worst <= best);
 });
+test('同樣距離時，隊友與戴限定外觀的人優先用完整模型', () => {
+  const l = crowd(200); for (const m of l) m.d = 20; l[150].mate = true; l[180].wear = true; assign(l, BUDGET.high);
+  for (const p of ['p150', 'p180']) assert.equal(l.find(m => m.peer === p).want, NEAR);
+});
+test('頂點的骨頭權重是 0～255，用來當比例的地方都要先除以 255（12-22 漏了一處，頭放大成幾公尺）', () => {
+  const src = read('./crowd.mjs'); assert.ok(src.match(/dot\(step\(abs\(aB-cHeadB\),vec4\(\.5\)\),aW\/255\.\)/g).length >= 3); assert.doesNotMatch(src, /vec4\(\.5\)\),aW\)/);
+});
 test('緩衝：站在邊界的人距離抖動 5%，不會來回換級', () => {
   const l = crowd(500), r = rng(5); settle(l, BUDGET.high); const base = new Map(l.map(m => [m.peer, m.d])); let swaps = 0;
   for (let k = 0; k < 50; k++) { for (const m of l) m.d = base.get(m.peer) * (1 + (r() - .5) * .1); assign(l, BUDGET.high); for (const m of l) { if (m.want !== m.lv) swaps++; m.lv = m.want; } }

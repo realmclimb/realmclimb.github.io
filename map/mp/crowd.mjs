@@ -23,12 +23,12 @@ const NEAR_M = 45, MID_M = 80, OUT_M = 175;   /* 人不多時改由距離決定 
 const KEEP = .82;                              /* 已在較近一級的人，距離打八二折再排名：要明顯更近才換得掉他，邊界不會來回切 */
 export const NAMES = 40;
 
-/* 分級。list：{d 距離, tier 伺服器分級（1 近 2 中 3 遠，0 不明）, lv 目前級別, mate 隊友, force 指定級別}；寫回 want、rank。
+/* 分級。list：{d 距離, tier 伺服器分級（1 近 2 中 3 遠，0 不明）, lv 目前級別, mate 隊友, wear 戴著限定外觀（全服最多十來人，簡化模型沒有做斗笠、郵差包、提燈，所以優先用完整模型）, force 指定級別}；寫回 want、rank。
    全部人依「折扣後距離」排名，前 near 名用完整模型，再來 mid 名用中級，其餘遠級。沒有人會因為名額不足而消失。 */
 export function assign(list, budget) {
   for (let i = 0; i < list.length; i++) {
     const m = list[i];
-    m.e = m.d * (m.lv === NEAR ? KEEP : m.lv === MID ? .92 : 1) * (m.mate ? .7 : 1);
+    m.e = m.d * (m.lv === NEAR ? KEEP : m.lv === MID ? .92 : 1) * (m.mate || m.wear ? .7 : 1);
   }
   list.sort(byE);
   let near = 0, mid = 0;
@@ -147,8 +147,8 @@ function patch(sh, kind, U, far) {
     .replace('#include <common>', '#include <common>\n' + VERT + (body ? 'varying vec4 vGain,vScalp;varying vec3 vFace;varying vec2 vTile;' : 'attribute vec4 aC,aS;varying vec4 vCol,vTint;varying vec3 vShade,vTint2;varying vec2 vGrad;'))
     .replace('#include <beginnormal_vertex>', 'rcSkin();vec3 objectNormal=rcN;')
     .replace('#include <begin_vertex>', 'vec3 transformed=rcP;' + (body
-      ? 'vGain=rcW(4);vScalp=vec4(pow(rcW(5).rgb,vec3(.4545))*.72,rcW(2).z*dot(step(abs(aB-cHeadB),vec4(.5)),aW/255.));vFace=vec3((position.xy/16000.-cHead.xz2)/cHead.y,normal.z/127.*step(.4,dot(step(abs(aB-cHeadB),vec4(.5)),aW/255.)));vTile=vec2(mod(vGain.w,' + TCOL + '.),floor(vGain.w/' + TCOL + '.));'
-      : 'vec4 a=rcW(5),b=rcW(6),c=rcW(7);vCol=aC/255.;vShade=aS.xyz/255.;vTint=' + (kind === 'sword' ? 'vec4(c.rgb,0.)' : 'a') + ';vTint2=b.rgb;vGrad=vec2(b.w,c.w);'))
+      ? 'vGain=rcW(4);vScalp=vec4(pow(rcW(5).rgb,vec3(.4545))*.72,mod(rcW(2).z,2.)*dot(step(abs(aB-cHeadB),vec4(.5)),aW/255.));vFace=vec3((position.xy/16000.-cHead.xz2)/cHead.y,normal.z/127.*step(.4,dot(step(abs(aB-cHeadB),vec4(.5)),aW/255.)));vTile=vec2(mod(vGain.w,' + TCOL + '.),floor(vGain.w/' + TCOL + '.));'
+      : 'vec4 a=rcW(5),b=rcW(6),c=rcW(7);vCol=aC/255.;vShade=aS.xyz/255.;vTint=' + (kind === 'sword' ? 'vec4(c.rgb,floor(rcW(2).z*.5+.1))' : 'a') + ';vTint2=b.rgb;vGrad=vec2(b.w,c.w);'))
     .replace('cHead.xz2', 'vec2(cHead.x,cFaceY)');
   if (body) sh.vertexShader = sh.vertexShader.replace('uniform vec4 cHead;', 'uniform vec4 cHead;uniform float cFaceY;');
   sh.fragmentShader = def + sh.fragmentShader
@@ -168,6 +168,8 @@ function patch(sh, kind, U, far) {
       : `vec3 hc=vTint.rgb;if(vTint.w>.5){float w=max(.04,vGrad.y),x=clamp((vShade.y-vGrad.x+w*.5)/w,0.,1.);hc=mix(hc,vTint2,x*x*(3.-2.*x));}
  {float L=dot(hc,vec3(.2126,.7152,.0722));hc=max(vec3(0.),L+(hc-L)*(1.+.3*(1.-vShade.x)));}
  diffuseColor.rgb=mix(sRGBToLinear(vec4(vCol.rgb,1.)).rgb,hc*vShade.x,vCol.a);`);
+    /* 附魔的劍：火紅、冰藍的自發光（完整特效仍只在近級） */
+    if (kind === 'sword') sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', 'if(vTint.w>.5)totalEmissiveRadiance+=vTint.w>1.5?vec3(.12,.42,.8):vec3(.9,.26,.03);\n#include <emissivemap_fragment>');
     /* 頭髮的打光照抄近景鮮豔上色（avatar_parts.mjs hairShade）的公式，只少了髮絲細紋，換級時顏色才接得上 */
     if (kind === 'hair') sh.fragmentShader = sh.fragmentShader.replace('#include <aomap_fragment>', `if(vCol.a>.5){
   vec3 V=normalize(vViewPosition),G=normalize(vNormal)*(gl_FrontFacing?1.:-1.),D=diffuseColor.rgb;float lum=dot(D,vec3(.2126,.7152,.0722));
@@ -322,8 +324,8 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
     const r = m.r;
     if (m.look !== r.look) {
       const o = rt.describe(r.look || ''), i = m.slot * 32, b = meta?.body[o.sex]; if (!b) return;
-      m.look = r.look; m.sex = o.sex; m.hair = !o.hair ? null : meta.geoms['hair_' + o.sex + o.look.hair + '_1'] ? 'hair_' + o.sex + o.look.hair : 'hair_' + o.sex + 0; m.rig = o.sex === 'm' ? 0 : o.look.hair === 8 ? 2 : 1; m.faceOk = false; m.act = m.pa = null;
-      who[i + 4] = o.look.height; who[i + 5] = o.look.head; who[i + 14] = o.look.face; who[i + 10] = o.hair ? 1 : 0;
+      m.look = r.look; m.bad = false; m.sex = o.sex; m.hair = !o.hair ? null : meta.geoms['hair_' + o.sex + o.look.hair + '_1'] ? 'hair_' + o.sex + o.look.hair : 'hair_' + o.sex + 0; m.rig = o.sex === 'm' ? 0 : o.look.hair === 8 ? 2 : 1; m.faceOk = false; m.act = m.pa = null;
+      who[i + 4] = o.look.height; who[i + 5] = o.look.head; who[i + 14] = o.look.face; m.scalp = o.hair ? 1 : 0;
       for (let k = 0; k < 3; k++) { who[i + 16 + k] = o.skin[k] / b.ref[k]; who[i + 20 + k] = o.hair1[k]; who[i + 24 + k] = o.hair2[k]; }
       who[i + 23] = o.grad ? 1 : 0; who[i + 27] = o.look.hairGP; who[i + 31] = o.look.hairGS;
       who[i + 19] = TCOL * TROW - 1;   /* 臉還沒畫好前指到最後一格（永遠空白），先看到素臉 */
@@ -397,7 +399,7 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
     if (!rtP && list.length) start();
     if (!st.ready) { if (meta && rigs.m && rigs.f) { bake(6); if (!jobs.some(j => j.first) && st.poses) { st.ready = true; st.readyMs = Math.round(performance.now() - st.t0); } } }
     else if (jobs.length || !st.posesMs) bake(2.5);
-    for (let i = 0; i < list.length; i++) { const m = list[i], r = m.r; m.d = r.ns ? Math.hypot(r.x - P.X, r.y - P.Y) : 1e9; m.tier = r.tier || 0; }
+    for (let i = 0; i < list.length; i++) { const m = list[i], r = m.r; m.d = r.ns ? Math.hypot(r.x - P.X, r.y - P.Y) : 1e9; m.tier = r.tier || 0; m.wear = !!r.cosmetics; }
     if ((tick += dt) > .2) { tick = 0; for (const m of list) m.mate = mate(m.peer); assign(list, budget); point(camera); }
     if (!st.ready) { root.visible = false; return; }
     root.visible = true; paint();
@@ -406,7 +408,7 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
     st.lv[0] = st.lv[1] = st.lv[2] = st.lv[3] = 0; nameJobs = 0; let named = 0;
     for (let i = 0; i < list.length; i++) {
       const m = list[i], r = m.r, o = m.slot * 32; if (m.look !== r.look || m.style !== r.style) dress(m); if (!r.ns) continue;
-      who[o] = r.x - 600; who[o + 1] = r.h; who[o + 2] = 550 - r.y; who[o + 3] = r.f; pose(m, dt);
+      who[o] = r.x - 600; who[o + 1] = r.h; who[o + 2] = 550 - r.y; who[o + 3] = r.f; who[o + 10] = (m.scalp || 0) + (r.enchantEl === 'fire' ? 2 : r.enchantEl === 'ice' ? 4 : 0); pose(m, dt);
       /* 換級：近級要等完整模型建好；上一次交接完才開始下一次 */
       const to = m.want === NEAR && !nearReady(m) ? MID : m.want;
       if (m.lv === undefined) { if (m.posed) { m.lv = to; m.old = to; m.k = 1; } else continue; }
