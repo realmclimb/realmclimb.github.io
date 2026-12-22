@@ -109,7 +109,9 @@ function player(T, root, skin, floor) {
     local = new T.Quaternion()
   const thighs = ['Left', 'Right'].map((s) => root.getObjectByName('mixamorig' + s + 'UpLeg'))
   const raw = [new T.Quaternion(), new T.Quaternion()]
-  let tilt = 0, aligned = false
+  const deck = deckLegs(T, hips, thighs)
+  const board = walkPlane()
+  let tilt = 0, aligned = false, walking = false
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
@@ -147,6 +149,7 @@ function player(T, root, skin, floor) {
   }
   function restore() {
     if (!applied) return
+    deck.restore()
     if (aligned) {
       root.userData.strideSlope = false
       for (let i = 0; i < 2; i++) thighs[i].quaternion.copy(raw[i])
@@ -161,6 +164,7 @@ function player(T, root, skin, floor) {
       reset()
       return
     }
+    walking = name === 'MH_WALK' || name === 'Walking_Backwards'
     const fresh = x === undefined || Math.hypot(P.X - x, P.Y - y) > 2
     if (fresh) {
       reset()
@@ -290,6 +294,10 @@ function player(T, root, skin, floor) {
   function ground(dt, group, P, terrain, ramp) {
     if (!applied) return
     height = P.y
+    if (!ramp && (!terrain || walking)) {
+      const host = globalThis.__mpHost
+      if (host) ramp = board(P, host.walkTop, yaw, terrain ? floor : null)
+    }
     const surface = ramp || (terrain ? floor : plane)
     let low = Infinity
     if (rolling) {
@@ -305,6 +313,12 @@ function player(T, root, skin, floor) {
           }
         }
       }
+    }
+    if (ramp && walking && !aligned) {
+      const x = P.X - 600, z = 550 - P.Y
+      const dx = .34 * Math.sin(yaw), dz = -.34 * Math.cos(yaw)
+      deck.solve(Math.atan((ramp(x - dx, z - dz) - ramp(x + dx, z + dz)) / .68))
+      root.position.y = base.y
     }
     feet.solve(group, root, dt, surface, height, planted, low, ramp)
   }
@@ -419,5 +433,119 @@ export function motionV2(T) {
     get hero() {
       return hero
     },
+  }
+}
+
+// 在角色局部座標內將靴底繞接地平面旋轉；關節長度不變，由較遠的支點限制骨盆高度。
+function deckLegs(T, hips, thighs) {
+  const v = () => new T.Vector3(), q = () => new T.Quaternion()
+  const axis = v().set(1, 0, 0), slope = q(), dir = v(), knee = v(), tmp = v(), inv = q()
+  const hipQ = q(), shinQ = q(), footQ = q(), delta = q()
+  const legs = thighs.map(a => {
+    const b = a?.children.find(n => n.name.endsWith('Leg'))
+    const c = b?.children.find(n => n.name.endsWith('Foot'))
+    if (!c) return null
+    return { a,b,c,qa:q(),qb:q(),qc:q(),start:v(),goal:v(),thigh:v(),shin:v(),
+      l:b.position.length(),r:c.position.length() }
+  })
+  let active = false
+  function restore(){
+    if(!active)return
+    for(const s of legs){
+      s.a.quaternion.copy(s.qa)
+      s.b.quaternion.copy(s.qb)
+      s.c.quaternion.copy(s.qc)
+    }
+    active=false
+  }
+  function solve(pitch) {
+    if(!hips || !legs[0] || !legs[1] || Math.abs(pitch)<.001)return
+    active=true
+    slope.setFromAxisAngle(axis,pitch)
+    let h=hips.position.y
+    for(const s of legs){
+      const {a,b,c,l,r,start,goal,thigh,shin}=s
+      s.qa.copy(a.quaternion);s.qb.copy(b.quaternion);s.qc.copy(c.quaternion)
+      hipQ.copy(hips.quaternion).multiply(s.qa)
+      shinQ.copy(hipQ).multiply(s.qb)
+      start.copy(a.position).applyQuaternion(hips.quaternion).add(hips.position)
+      thigh.copy(b.position).applyQuaternion(hipQ)
+      shin.copy(c.position).applyQuaternion(shinQ)
+      goal.copy(start).add(thigh).add(shin)
+      goal.z *= 1 - .53 * Math.abs(pitch)
+      goal.applyQuaternion(slope)
+      const span=(l+r-.002)**2-(goal.x-start.x)**2-(goal.z-start.z)**2
+      h=Math.min(h,hips.position.y+goal.y-start.y+Math.sqrt(Math.max(0,span)))
+    }
+    for(const s of legs){
+      const {a,b,c,l,r,start,goal,thigh,shin}=s
+      start.y+=h-hips.position.y
+      dir.copy(goal).sub(start)
+      const d=Math.max(.01,dir.length()),along=(l*l-r*r+d*d)/(2*d)
+      dir.normalize()
+      knee.set(0,0,1).addScaledVector(dir,-dir.z).normalize()
+        .multiplyScalar(Math.sqrt(Math.max(0,l*l-along*along))).addScaledVector(dir,along)
+      hipQ.copy(hips.quaternion).multiply(s.qa)
+      shinQ.copy(hipQ).multiply(s.qb)
+      footQ.copy(slope).multiply(shinQ).multiply(s.qc)
+      hipQ.premultiply(delta.setFromUnitVectors(thigh.normalize(),tmp.copy(knee).normalize()))
+      shinQ.premultiply(delta.setFromUnitVectors(shin.normalize(),tmp.copy(dir).multiplyScalar(d).sub(knee).normalize()))
+      a.quaternion.copy(inv.copy(hips.quaternion).invert()).multiply(hipQ)
+      b.quaternion.copy(inv.copy(hipQ).invert()).multiply(shinQ)
+      c.quaternion.copy(inv.copy(shinQ).invert()).multiply(footQ)
+    }
+    oldHeight=hips.position.y
+    hips.position.y=h
+  }
+  let oldHeight
+  return { solve,restore(){if(active)hips.position.y=oldHeight;restore()} }
+}
+
+// 在既有 walkTop 上每格只沿前後腳連線取樣一次，避免對數百個靴底點逐一查碰撞。
+// 沿觀測點向外檢查連續性，不跨到頭頂的另一層板面。
+export function walkPlane() {
+  const profile = new Float64Array(17)
+  let cx, cz, dx, dz
+  const at = (x,z) => {
+    const u = Math.max(0, Math.min(16, 8 + ((x-cx)*dx + (z-cz)*dz) / .08))
+    const i = Math.min(15, u|0)
+    return profile[i] + (profile[i+1]-profile[i])*(u-i)
+  }
+  return (p, top, yaw, terrain) => {
+    if (!top || !p.onG || p.swim) return
+    if (terrain) {
+      const x = .35 * Math.sin(yaw), y = .35 * Math.cos(yaw)
+      if (top(p.X+x,p.Y+y,p.y) <= terrain(p.X+x-600,550-p.Y-y)+.01 &&
+          top(p.X-x,p.Y-y,p.y) <= terrain(p.X-x-600,550-p.Y+y)+.01) return
+    }
+    if (Math.abs(top(p.X, p.Y, p.y) - p.y) > .16) return
+    cx = p.X - 600
+    cz = 550 - p.Y
+    dx = Math.sin(yaw)
+    dz = -Math.cos(yaw)
+    profile[8] = p.y
+    let high = 0
+    // 兩側分開延伸。遇到另一層平台，沿腳下的坡度外推，不追上層高度。
+    const behind = top(p.X-.08*dx, p.Y+.08*dz, p.y) - p.y
+    const ahead = top(p.X+.08*dx, p.Y-.08*dz, p.y) - p.y
+    for (let s = -1; s <= 1; s += 2) {
+      let y = p.y
+      const opposite = s === 1 ? behind : ahead
+      let slope = Math.abs(opposite) < .08 ? -opposite : 0
+      let ended = false
+      for (let j = 1; j <= 8; j++) {
+        const k = s * j
+        if (!ended) {
+          const delta = j === 1 ? (s === 1 ? ahead : behind)
+            : top(p.X + k*.08*dx, p.Y - k*.08*dz, p.y) - y
+          if (Math.abs(delta) < .195) slope = Math.max(-.092, Math.min(.092, delta))
+          else ended = true
+        }
+        y += slope
+        profile[8+k] = y
+        high = Math.max(high, y-p.y)
+      }
+    }
+    if (high > .005) return at
   }
 }
