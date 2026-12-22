@@ -31,7 +31,7 @@ def pose(kit, key, spec, F, base):
             w = put(W, q, kit.sex); out.append(Pose(w, q, {'trial-sword': (None, kit.hang(w, 'trial-sword'))}, (.25, .25))); continue
         if clip in CARRY:
             A = W['RightArm'][:3, 3]; run = clip == 'MH_RUN'; bob = .012 * np.sin(4 * np.pi * i / n) * (clip != 'Idle')
-            at = A + T @ np.array((-.03, .035 + bob, .185)); d = T @ nz(np.array((-.3, .1, -1.)))
+            at = A + T @ np.array((-.03, .05 + bob, .185)); d = T @ nz(np.array((-.3, .1, -1.)))
             q0 = dict(q); q0['R'] = dict(φ=35, a=15, r=10, b=118, p=0, d=-12, e=0) if prev is None else prev['R']
             goal = lambda H: np.concatenate(((palm(H['R'], 'R') - at) * 3, aim(H['R'], d) * .8)); q, err = solve(W, kit.sex, q0, 'R', goal, keep=.03)
         elif clip == 'Sword_Idle':

@@ -79,6 +79,18 @@ def limb(W, q, s, sex):
     return build(q, k, sex, W[n + 'Arm'][:3, 3], yaw(W['Spine2']), l1, l2)
 
 
+def wrists(W, s):
+    """arm.build 的批次版：一次算很多組角度，只回傳手掌矩陣與手肘位置。求解時用，快十倍左右"""
+    n, k = SIDE[s]; l1, l2 = [float(np.linalg.norm(W[n + b][:3, 3] - W[n + a][:3, 3])) for a, b in (('Arm', 'ForeArm'), ('ForeArm', 'Hand'))]; T = yaw(W['Spine2']).T; sho = W[n + 'Arm'][:3, 3]
+    def cross(a, b): return np.stack((a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]))
+    def run(X):
+        r = np.radians(X).T; (cf, ca, cr, cb, cp, cd, ce), (sf, sa, sr, sb, sp, sd, se) = np.cos(r), np.sin(r)
+        u = np.stack((k * sa * cf, -ca * cf, sf)); c = np.stack((-k * sa * sf, ca * sf, cf)); c = c * cr + cross(u, c) * k * sr; h = cross(u, c)
+        fo = u * cb + c * sb; t = (c * cb - u * sb) * cp + h * k * sp; y = fo * cd - t * sd; th = t * cd + fo * sd; palm_ = -k * cross(th, y); y2 = y * ce + palm_ * se
+        el = sho + (u.T * l1) @ T; H = np.zeros((X.shape[0], 4, 4)); H[:, 3, 3] = 1; H[:, :3, 0] = cross(y2, th).T @ T; H[:, :3, 1] = y2.T @ T; H[:, :3, 2] = th.T @ T; H[:, :3, 3] = el + (fo.T * l2) @ T; return H, el
+    return run
+
+
 def put(W, q, sex):
     W = dict(W)
     for s, (n, k) in SIDE.items():
@@ -98,17 +110,16 @@ def solve(W, sex, q0, sides, goal, keep=.012, tight=None, rounds=40, limit=None)
     關節角度永遠夾在人體範圍內；keep 越大越不想離開 q0"""
     lim = {**LIMIT, **(limit or {})}; lo = np.array([lim[k][0] for _ in sides for k in KEYS], float); hi = np.array([lim[k][1] for _ in sides for k in KEYS], float)
     x0 = np.array([q0[s][k] for s in sides for k in KEYS], float); x = np.clip(x0, lo, hi); w = np.array([(tight or {}).get(k, 1) for _ in sides for k in KEYS]) * keep
-    n = len(sides)
-    def one(x, i): a = limb(W, dict(zip(KEYS, x[7 * i:7 * i + 7])), sides[i], sex); return a[2], a[1][:3, 3]
+    n = len(sides); arms = [wrists(W, s) for s in sides]; step = np.vstack((np.zeros(7), np.eye(7) * .25))
     def total(P, x):
         H = {}
         for s, p in zip(sides, P): H[s], H[s + 'e'] = p
         return np.concatenate((np.atleast_1d(goal(H)), R(x - x0) * w))
-    def res(x): return total([one(x, i) for i in range(n)], x)
+    def res(x): return total([[v[0] for v in arms[i](x[None, 7 * i:7 * i + 7])] for i in range(n)], x)
     lam = 1e-3; r = res(x); c = r @ r
     for _ in range(rounds):
-        J = np.empty((len(r), len(x))); P = [one(x, i) for i in range(n)]
-        for j in range(len(x)): y = x.copy(); y[j] += .25; Q = list(P); Q[j // 7] = one(y, j // 7); J[:, j] = (total(Q, y) - r) / .25      # 一次只動一條手臂
+        J = np.empty((len(r), len(x))); B = [arms[i](x[7 * i:7 * i + 7] + step) for i in range(n)]; P = [(H[0], e[0]) for H, e in B]
+        for j in range(len(x)): y = x.copy(); y[j] += .25; Q = list(P); i, m = divmod(j, 7); Q[i] = B[i][0][m + 1], B[i][1][m + 1]; J[:, j] = (total(Q, y) - r) / .25      # 一次只動一條手臂
         g = J.T @ r; H = J.T @ J
         for _ in range(6):
             y = np.clip(x - np.linalg.solve(H + lam * np.diag(np.diag(H) + 1e-9), g), lo, hi); ry = res(y); cy = ry @ ry
@@ -130,12 +141,13 @@ class Body:
     def __init__(self, W, pad=0):
         P = lambda n: W[n][:3, 3]; up = W['Head'][:3, 1]; self.c = [(P('Hips'), P('Spine1'), .135 + pad), (P('Spine1'), P('Neck'), .13 + pad), (P('Head') + up * .1, P('Head') + up * .2, .225 + pad)]
         for s in ('Left', 'Right'): self.c += [(P(s + 'UpLeg'), P(s + 'Leg'), .085 + pad), (P(s + 'Leg'), P(s + 'Foot'), .075 + pad)]
+    def add_arm(self, W, s, r=.05):
+        n = SIDE[s][0]; P = lambda b: W[n + b][:3, 3]; self.c += [(P('Arm'), P('ForeArm'), r), (P('ForeArm'), P('Hand') + W[n + 'Hand'][:3, 1] * .1, r)]; return self
     def push(self, pts):
         """每個點陷進身體多深（公尺）"""
-        out = []
-        for a, b, r in self.c:
-            ab = b - a; t = np.clip(((pts - a) @ ab) / (ab @ ab), 0, 1)[:, None]; out.append(np.maximum(0, r - np.linalg.norm(pts - a - ab * t, axis=1)))
-        return np.max(out, 0)
+        if getattr(self, 'n', 0) != len(self.c):
+            self.n = len(self.c); self.a = np.array([c[0] for c in self.c]); self.ab = np.array([c[1] for c in self.c]) - self.a; self.r = np.array([c[2] for c in self.c]); self.l = (self.ab ** 2).sum(1)
+        v = pts[:, None] - self.a; t = np.clip((v * self.ab).sum(2) / self.l, 0, 1)[..., None]; return np.maximum(0, self.r - np.sqrt(((v - self.ab * t) ** 2).sum(2))).max(1)
 
 
 def best(W, sex, starts, sides, goal, last=None, stick=.02, **kw):
@@ -214,6 +226,24 @@ def over(q, limit=None):
 def arc(a, b, f):
     """兩個方向之間沿大圓轉過去"""
     a, b = nz(a), nz(b); t = np.arccos(np.clip(a @ b, -1, 1)); return a if t < 1e-4 else nz((np.sin((1 - f) * t) * a + np.sin(f * t) * b) / np.sin(t))
+def dodge(kit, W, q, s, reach, other=True, prev=None, free=None):
+    """s 手的武器（從掌心沿長軸到 reach 公尺）會碰到身體或另一隻手臂時，手稍微讓開；沒碰到就原樣回傳"""
+    w = put(W, q, kit.sex); B = Body(w, -.015); o = 'R' if s == 'L' else 'L'
+    if other: B.add_arm(w, o)
+    along = np.linspace(.03, 1, 10)[:, None] * reach; H0 = w[SIDE[s][0] + 'Hand']; p0, d0 = palm(H0, s), H0[:3, 2]
+    fore = lambda H: np.linspace(H[s + 'e'], palm(H[s], s), 5)[1:]
+    if B.push(p0 + d0 * along).max() < .004: return q
+    goal = lambda H: np.concatenate(((palm(H[s], s) - p0) * 1.2, (H[s][:3, 2] - d0) * .25, B.push(palm(H[s], s) + H[s][:3, 2] * along) * 7, B.push(fore(H)) * 3))
+    r, e = solve(W, kit.sex, {s: q[s]}, s, goal, keep=.05, limit=free or {'φ': (-90, 175), 'a': (-90, 175), 'r': (-100, 110), 'p': (-120, 95)}); return {**q, s: r[s]}
+
+
+def smooth(Q, s, times=2):
+    """同一隻手的角度在時間上抹平（頭尾不動），讓位時才不會一格一格跳"""
+    A = np.degrees(np.unwrap(np.radians([[q[s][k] for k in KEYS] for q in Q]), axis=0))
+    for _ in range(times): B = A.copy(); B[1:-1] = (A[:-2] + 2 * A[1:-1] + A[2:]) / 4; A = B
+    for q, a in zip(Q, A): q[s] = dict(zip(KEYS, (float(x) for x in a)))
+
+
 def ease(x): x = float(np.clip(x, 0, 1)); return x * x * (3 - 2 * x)
 def blendq(a, b, f): return {s: {k: a[s][k] + ((b[s][k] - a[s][k] + 180) % 360 - 180) * f for k in KEYS} for s in a}
 

@@ -1,6 +1,7 @@
 import { assets } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
+import { playback } from './weapon_play.mjs'
 const labels = new Map([
   ['', '原本裝備'],
   ['gs', '雙手劍'],
@@ -78,7 +79,7 @@ function attach(T, owner, root, sex, kind, clip) {
   try {
     const palms = hands(T, root, bones, sex, kind, body)
     custom = body.geometry
-    play = player(T, kind, clip, bones, parts, palms, root, sex)
+    play = clip.pose === 2 ? playback(T, clip, bones, parts, palms) : player(T, kind, clip, bones, parts, palms, root, sex)
   } catch (e) {
     if (body.geometry !== base) {
       body.geometry.dispose()
