@@ -37,3 +37,31 @@ blender -b --factory-startup -t 2 --python-exit-code 1 -P "$lab/check_blender.py
 python3 "$lab/five.py" Ca
 python3 "$lab/film.py" C0 Ca .
 ```
+
+## 沼背獸
+
+[並排影片](marsh.mp4) · [同機位對照](marsh.jpg) · [戰鬥、近身擠壓、三潮位逐段表](marsh.md)
+
+**整合注意**　指定的兩個基底只有野豬替身。這個分支不含正式沼背獸模型和任務程式。沼背獸對照採用 `claude/tonight` 的 `767eade7` 測試舞台、真實 `g/marsh.json`、`g/marsh_moves.json`、`dev/game/marsh_*.mjs`，兩側只切換本分支的動作模組。整合進含真模型的分支時，請保留有運鏡版的 `a2Rise`，在建立 `A2B.riseActor()` 之前保留本次的 `motion?.wildlife.prepareShore(m,tide)`。保留傳入 `wildlife.show` 的第六個參數 `bossStage`。實際攝影機與水面著色未納入本次複驗。
+
+- 以 Blender 重建 67 骨的蒙皮，修 1,652 個頂點的影響權重。衝撞收腿時以兩節 IK 保持掌面角度，實際前進停止就卸力。甩尾先轉尾根，尾梢延後，頸部反向平衡。後蹬時兩後腿錯開出力。上岸左右前掌輪流抓坡，再依低、中、高水位的真實三角坡面，解出四掌接地的最後姿勢。上岸表只計同一次上岸的相鄰格，不計不同潮位之間的重設。
+- 三潮位末格最大足底誤差由 159.24 降至 0.81 mm。低水位滑移 P95、上岸皮膚局部伸長仍升高。衝撞出手滑移 P95 由 328.55 降至 15.06 mm，部分原因是跨步時足掌已離地，支撐樣本從 91 降至 31。收腿的局部角速突跳提高，後蹬的單格高度變化也較大。要再改善可試 Meshy 的「低伏短衝接雙前掌煞停」「前爪抓陡坡，後足輪流蹬岸」與「雙前肢承重後蹬」，需保留現有出手拍與根位移。
+
+從上述工作樹根，將含正式模型和測試舞台的 map 絕對路徑指定為 `M`，沿用上方的 `work`、`lab`。
+
+```bash
+cd "$root"
+cp "$M/dev/test/perf/marsh_ground.json" "$work/"
+BOSS_BASE=$work/base node "$lab/capture.mjs" "$work/M0" marsh "$M"
+BOSS_BASE=$work/base PACE=1 node "$lab/capture.mjs" "$work/D0" marsh "$M"
+BOSS_BASE=$work/base BANK=1 node "$lab/capture.mjs" "$work/B0" marsh "$M"
+node "$lab/capture.mjs" "$work/M6" marsh "$M"
+PACE=1 node "$lab/capture.mjs" "$work/D6" marsh "$M"
+BANK=1 node "$lab/capture.mjs" "$work/B8" marsh "$M"
+cd "$work"
+python3 "$lab/pads.py" M0
+blender -b --factory-startup -t 2 --python-exit-code 1 -P "$lab/bake.py" -- M0 marsh_sculpt.mjs
+for n in M0 M6 D0 D6 B0 B8; do python3 "$lab/geometry.py" "$n" "${n:0:1}0"; done
+python3 "$lab/report.py" marsh D6 M6 . B8
+python3 "$lab/film.py" D0 D6 . B8
+```

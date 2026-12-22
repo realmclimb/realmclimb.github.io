@@ -1,4 +1,5 @@
 import { poseFinish } from './pose_finish.mjs'
+import {prepareShore} from './boss_motion.mjs'
 import {bossPresence} from './boss_presence.mjs'
 import { contacts } from './contact_v2.mjs'
 import { createPack } from './pack_v2.mjs'
@@ -350,6 +351,7 @@ function wildlife(T) {
   return {
     show,
     restore,
+    prepareShore(m, tide) { prepareShore(T, m, tide) },
     contact(P, root) {
       solve(wolves, P, root)
     },

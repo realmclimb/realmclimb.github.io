@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { stage, THREE as T } from './stage.mjs'
 import { bossPresence } from '../../animation/boss_presence.mjs'
-import { bossMotion } from '../../animation/boss_motion.mjs'
+import { bossMotion, prepareShore } from '../../animation/boss_motion.mjs'
 import data from '../../animation/lynx_sculpt.mjs'
 
 test('顯示層不改共享骨架、材質權重、移動或戰鬥時鐘，離開可見範圍會重置', async () => {
@@ -47,4 +47,83 @@ test('顯示層不改共享骨架、材質權重、移動或戰鬥時鐘，離�
     assert.deepEqual([m.X, m.Y, m.y, m.head, c.t, c.hp], clock)
     bones.forEach((b, i) => assert.ok(b.quaternion.equals(original[i])))
   }
+})
+
+test('建立顯示幾何不抽走 AI 亂數，保留獨立的渲染識別', async () => {
+  const S = await stage(),
+    m = await S.spawn('lynx')
+  const mesh = m.g.getObjectByProperty('isSkinnedMesh', true)
+  const original = mesh.geometry,
+    rand = Math.random
+  let n = 0
+  try {
+    Math.random = () => {
+      n++
+      return 0.5
+    }
+    const p = bossMotion(T, m, mesh)
+    p.show(1 / 60, () => 0)
+    assert.equal(n, 0)
+    assert.notEqual(mesh.geometry.id, original.id)
+    assert.notEqual(mesh.geometry.uuid, original.uuid)
+    assert.equal(mesh.geometry.index, original.index)
+    assert.ok(mesh.geometry.isBufferGeometry)
+    p.restore()
+    assert.equal(mesh.geometry, original)
+  } finally {
+    Math.random = rand
+  }
+})
+
+test('沼背獸只改出水分身的局部旋轉。重看不重複疊加，原時間軸、根位移、首尾鍵保留', () => {
+  const times = [0, 0.5, 1, 1.5, 2]
+  const rot = new T.QuaternionKeyframeTrack(
+    'neck1.quaternion',
+    times,
+    times.flatMap(() => [0, 0, 0, 1]),
+  )
+  const root = new T.VectorKeyframeTrack(
+    'root.position',
+    times,
+    times.flatMap((x) => [0, x, 0]),
+  )
+  const clip = new T.AnimationClip('marsh_emerge', 2, [rot, root])
+  const original = clip.clone()
+  const m = { marsh: { acts: { emerge: { getClip: () => clip } } } }
+  prepareShore(T, {})
+  prepareShore(T, m)
+  assert.equal(rot.times.length, 121)
+  assert.equal(rot.times[0], 0)
+  assert.equal(rot.times.at(-1), 2)
+  assert.equal(clip.duration, 2)
+  assert.deepEqual(root.times, original.tracks[1].times)
+  assert.deepEqual(rot.values.slice(0, 4), original.tracks[0].values.slice(0, 4))
+  assert.deepEqual(rot.values.slice(-4), original.tracks[0].values.slice(-4))
+  assert.ok(rot.values.some((v, i) => i % 4 !== 3 && Math.abs(v) > 0.02))
+  assert.deepEqual(root.values, original.tracks[1].values)
+  const changed = rot.values.slice()
+  prepareShore(T, m)
+  assert.deepEqual(rot.values, changed)
+})
+
+test('出水換潮位從原鍵重算，三個末格都有自己的坡面支撐', () => {
+  const track = new T.QuaternionKeyframeTrack(
+    'hips.quaternion',
+    [0, 1, 2],
+    [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1],
+  )
+  const clip = new T.AnimationClip('marsh_emerge', 2, [track])
+  const m = { marsh: { acts: { emerge: { getClip: () => clip } } } }
+  function final(tide) {
+    prepareShore(T, m, tide)
+    assert.ok(track.values.every(Number.isFinite))
+    assert.deepEqual(Array.from(track.values.slice(0, 4)), [0, 0, 0, 1])
+    return track.values.slice(-4)
+  }
+  const low = final('low'),
+    mid = final('mid'),
+    high = final('high')
+  assert.notDeepEqual(low, mid)
+  assert.notDeepEqual(mid, high)
+  assert.deepEqual(final('low'), low)
 })

@@ -1,4 +1,5 @@
 // 只在首領顯示層使用。幀首先退回原骨架與原始權重，碰撞及膠囊量測看不到此層。
+import marsh from './marsh_sculpt.mjs'
 import lynx from './lynx_sculpt.mjs'
 
 const meshCache = new WeakMap()
@@ -19,7 +20,14 @@ function surface(T, geo, data) {
     }
   }
   // 頂點位置、UV、材質與 morph 均不變，獨立權重不寫回共用幾何。
-  const view = new T.BufferGeometry()
+  // r128 的 BufferGeometry 建構會為 UUID 消耗四次 Math.random，
+  // 改變下一次 AI 抽選。為同一筆幾何建立獨立 VAO 識別與事件表。
+  const view = Object.create(geo, {
+    id: { value: -1 - geo.id },
+    uuid: { value: geo.uuid + '-boss' },
+    _listeners: { value: {}, writable: true },
+  })
+  geo.addEventListener('dispose', () => view.dispose())
   view.index = geo.index
   view.attributes = { ...a, skinIndex: index, skinWeight: weight }
   view.morphAttributes = geo.morphAttributes
@@ -33,7 +41,7 @@ function surface(T, geo, data) {
 
 export function bossMotion(T, m, skin) {
   const cat = m.sp === 'lynx',
-    data = cat ? lynx : null
+    data = cat ? lynx : m.sp === 'marsh' ? marsh : null
   if (!data || !skin || skin.geometry.attributes.position.count !== data.count) return null
   const bones = skin.skeleton.bones
   if (bones.length !== data.names.length || bones.some((b, i) => b.name !== data.names[i])) return null
@@ -53,7 +61,9 @@ export function bossMotion(T, m, skin) {
   const tracks = {}
   for (const [name, take] of Object.entries(data.clips))
     tracks[name] = Object.entries(take).map(([n, a]) => [bones[data.names.indexOf(n)], a])
-  let rush = 0,
+  let lastRate = 0,
+    tuck = 0,
+    rush = 0,
     stride = 0,
     drive = 0,
     look = 0,
@@ -99,7 +109,7 @@ export function bossMotion(T, m, skin) {
     let changed = false
     for (let i = 0; i < 4; i++) {
       const f = feet[i]
-      if (reset || dead || f.id < 0 || f.h > 0.036) continue
+      if (dt <= 0 || reset || dead || f.id < 0 || f.h > 0.036) continue
       const old = f.next,
         target = f.anchor
       const dx = target.x - old.x,
@@ -119,7 +129,7 @@ export function bossMotion(T, m, skin) {
       axis.setFromUnitVectors(from.normalize(), to.normalize())
       base.setFromRotationMatrix(tmpMatrix.extractRotation(b.parent.matrixWorld))
       axis.multiply(base).premultiply(base.invert())
-      q.identity().rotateTowards(axis, 0.072 * w)
+      q.identity().rotateTowards(axis, (cat ? 0.072 : 0.049) * w)
       b.quaternion.premultiply(q)
       changed = true
     }
@@ -220,6 +230,13 @@ export function bossMotion(T, m, skin) {
     } else if (c.st === 'stag') play(c.stagD > 0.32 ? 'stagger' : 'hit', c.t / (c.stagD || 0.2), 1)
     else if (dead) play('fall', c.t / 1.65, 1)
     // 兩段短弧跟隨只作用於骨骼。出手加快跟隨，保留命中拍，移動途中限制突然折返。
+    // 衝撞起跑時四肢收回，等實際前進結束才落掌。碰撞提早截停時也會提早下放。
+    const dash = !cat && attack && c.mv === 'boar_charge'
+    const launch = dash && c.st === 'wind' ? sat((c.t - (c.wind || M.wind) + 0.092) / 0.092) * 0.57 : 0
+    const reach = dash && c.st === 'strike' ? sat(speedM / 9) : launch
+    if (reset) tuck = reach
+    tuck += (reach - tuck) * (1 - Math.exp(-dt * (tuck > reach ? 23 : 27)))
+    if (!cat) play('tuck', 0.5, tuck)
     const fast = attack && c.st === 'strike'
     const a = 1 - Math.exp(-dt * (fast ? 115 : 77)),
       b = 1 - Math.exp(-dt * (fast ? 155 : 95))
@@ -255,17 +272,25 @@ export function bossMotion(T, m, skin) {
       bodyY = y
       velocity = 0
     }
-    if (stick(reset, dead, dt, floor)) h = clearance(floor, 2)
+    if (stick(reset, dead || tuck > 0.05, dt, floor)) h = clearance(floor, 2)
     const air = sat((gap - 0.005) / 0.12)
     const err = y - bodyY
     const k = 1 - Math.exp(-dt * 38)
     velocity += (err / Math.max(0.001, dt) - velocity) * k
     const smooth = Math.max(-0.05, Math.min(0.05, (velocity * dt - err) * 0.46)) * air
-    const settle = (Math.max(0.002, gap) - h) * (1 - air)
+    const settle = (Math.max(0.002, gap) - h) * (1 - air) * (1 - sat(tuck * 2))
     const correction = Math.min(0.35, Math.max(-0.35, settle + smooth))
     rush = reset ? 0 : Math.max(speedM > 7 && !attack ? 0.15 : 0, rush - dt)
     const cap = !attack && rush > 0 ? 4.6 : 12.6
-    const dy = Math.max(0.002 - h, Math.max(-dt * cap - err, Math.min(dt * 12.6 - err, correction)))
+    let dy = Math.max(0.002 - h, Math.max(-dt * cap - err, Math.min(dt * 12.6 - err, correction)))
+    if (!cat && !reset) {
+      const damp = 1 - Math.exp(-dt * 29)
+      const rate = (err + dy) / Math.max(0.001, dt)
+      const wanted = lastRate + (rate - lastRate) * damp
+      // 受力回彈時只允許最長 16 mm 的下放緩衝，不能向下壓進坡面。
+      dy += Math.max(0, Math.min(0.023, Math.max((wanted - rate) * dt, (-1.48 - rate) * dt)))
+      lastRate = (err + dy) / Math.max(0.001, dt)
+    } else lastRate = 0
     g.position.y += dy
     bodyY = y + dy
     for (let j = 0; j < 4; j++) {
@@ -277,4 +302,67 @@ export function bossMotion(T, m, skin) {
     fresh = false
   }
   return { show, restore }
+}
+
+// 出水是另一個模型，複製端只讀 acts.emerge.getClip()。在複製前合入局部曲線。
+// 仍交給原來的 emergePose / seatMarsh 做逐格坡度與水位適配。
+const prepared = new WeakMap()
+export function prepareShore(T, m, tide = 'mid') {
+  const clip = m?.marsh?.acts?.emerge?.getClip()
+  if (!clip || Math.abs(clip.duration - 2) > 0.001) return
+  const old = prepared.get(clip)
+  if (old?.tide === tide) return
+  const tracks = old?.tracks || clip.tracks.map((t) => t.clone())
+  const bank = marsh.shore[tide === 'low' ? 0 : tide === 'high' ? 2 : 1][1]
+  const q = new T.Quaternion(),
+    r = q.clone(),
+    base = q.clone()
+  for (const [index, t] of clip.tracks.entries()) {
+    if (!t.name.endsWith('.quaternion')) continue
+    const name = t.name.slice(0, -11)
+    const a = marsh.clips.emerge[name],
+      pose = bank[name]
+    if (!a && !pose) continue
+    // 先以原插值器取樣。對新增 IK 的局部增量做五點低通，保持總時長，最後半秒把重量交給坡面上的四肢。
+    const sample = tracks[index].createInterpolant(),
+      times = new Float32Array(121),
+      values = new Float32Array(484)
+    const strength = t.name.startsWith('front') ? 0.77 : 1
+    const weights = [1, 4, 6, 4, 1],
+      p = new T.Quaternion(),
+      s = new T.Quaternion()
+    function read(j) {
+      const pos = Math.min(60, Math.max(0, j)),
+        lo = Math.min(59, Math.floor(pos))
+      return p
+        .fromArray(a, 4 * lo)
+        .normalize()
+        .slerp(s.fromArray(a, 4 * lo + 4).normalize(), pos - lo)
+    }
+    for (let i = 0; i <= 120; i++) {
+      const time = (times[i] = i / 60)
+      base.fromArray(sample.evaluate(time))
+      if (a && i > 0 && i < 120) {
+        q.set(0, 0, 0, 0)
+        for (let j = -2; j <= 2; j++) {
+          read(30 * time + j)
+          const w = weights[2 + j]
+          q.set(q.x + w * p.x, q.y + w * p.y, q.z + w * p.z, q.w + w * p.w)
+        }
+        base
+          .multiply(r.identity().slerp(q.normalize(), strength * sat((120 - i) / 5) * sat(i / 5)))
+          .normalize()
+      }
+      if (pose) {
+        const amount = sat((i - 88) / 32)
+        base
+          .multiply(r.identity().slerp(q.fromArray(pose).normalize(), amount * amount * (3 - 2 * amount)))
+          .normalize()
+      }
+      base.toArray(values, 4 * i)
+    }
+    t.times = times
+    t.values = values
+  }
+  prepared.set(clip, { tracks, tide })
 }

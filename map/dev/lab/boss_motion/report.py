@@ -54,7 +54,13 @@ def values(a, mask):
     foot = s[mask[s[:, 0].astype(int)], 1]
 
     def peak(arr):
-        v = arr[mask[len(mask) - len(arr) :]]
+        n = len(mask) - len(arr)
+        take = mask[n:].copy()
+        # 三次獨立上岸，不能把換潮位時的首尾兩格當作連續骨架。
+        if k == 2 and n:
+            for a in range(1, n + 1):
+                take &= tags[n:] == tags[n - a : len(tags) - a]
+        v = arr[take]
         return np.max(v) if len(v) else np.nan
 
     return [
@@ -135,3 +141,37 @@ with open(Path(folder) / (name + ".md"), "w") as w:
                 for i, (a, b) in enumerate(zip(values(old, mask), values(new, mask)))
             ]
             emit("| " + title + " | " + " | ".join(out) + " |")
+
+    if name == "marsh" and len(sys.argv) > 5:
+        emit()
+        emit("### 上岸第 120 格各掌最低點離坡距離（mm）")
+        emit()
+        emit("| 潮位 | 左前 | 右前 | 左後 | 右後 |")
+        emit("|---|---:|---:|---:|---:|")
+        import re
+
+        pre, post = Motion(before), Motion(after)
+        sets = [
+            np.flatnonzero(
+                [
+                    bool(re.match("^" + end + "(Toe|Foot|Horselink).*" + side + "$", b))
+                    for b in pre.bones
+                ]
+            )
+            for end in ["front", "rear"]
+            for side in "LR"
+        ]
+        for j in range(3):
+
+            def gap(m):
+                p = m.points((j + 1) * 121 - 1)
+                h = p[:, 1] - bank(p[:, 0] + 600, 550 - p[:, 2])
+                return [min(h[t]) * 1000 for t in sets]
+
+            emit(
+                "| "
+                + labels["bank" + str(j)]
+                + " | "
+                + " | ".join(f"{x:.2f}→{y:.2f}" for x, y in zip(gap(pre), gap(post)))
+                + " |"
+            )

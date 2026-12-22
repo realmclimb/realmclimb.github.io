@@ -212,7 +212,7 @@ def action(label, frame, curves):
         for k in fc.keyframe_points:
             k.handle_left_type = k.handle_right_type = "AUTO_CLAMPED"
     clips[label] = {n: [] for n in curves}
-    for i in range(0, 61, 3):
+    for i in range(0, 61, 1 if label == "emerge" else 3):
         scene.frame_set(i)
         for n in curves:
             q = ref[n].inverted() @ pb[n].rotation_quaternion.normalized()
@@ -370,6 +370,8 @@ payload = {
     "patch": base64.b64encode(patch).decode(),
     "clips": clips,
 }
+if not cat:
+    payload["shore"] = shore
 Path(output).write_text(
     "// Blender 4.3，dev/lab/boss_motion/bake.py 匯出。\nexport default "
     + json.dumps(payload, separators=(",", ":"))

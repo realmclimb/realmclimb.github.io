@@ -3,6 +3,7 @@
 from draw import *
 from scipy.ndimage import gaussian_filter1d
 import subprocess
+from functools import lru_cache
 
 base, after, directory = sys.argv[1:4]
 cat = base.startswith("C")
@@ -13,6 +14,7 @@ name = "夜鉤猞" if cat else "沼背獸"
 path = Path(directory) / tag
 
 
+@lru_cache(None)
 def font(size):
     return ImageFont.truetype(
         "/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc", size, index=3
@@ -46,22 +48,39 @@ segments = (
     ]
     if cat
     else [
-        (895, 1041, "低頭衝撞　看前肩發力與煞停", 1.45, 138, [951]),
-        (1066, 1151, "向後甩尾　看尾根與尾梢的先後", 0.82, 135, [1105]),
-        (1176, 1245, "後蹬　看後腿收起再蹬出", 1.31, 140, [1205]),
-        (1308, 1373, "失衡　看身體側傾與回穩", 2.21, 145, [1330]),
+        (895, 1041, "衝撞　看起跑收掌與落地煞停", 1.45, 122, [945]),
+        (1066, 1151, "向後甩尾　看尾根與尾梢的先後", 0.57, 117, [1111]),
+        (1176, 1245, "後蹬　看後腿收起再蹬出", 1.31, 131, [1205]),
+        (1308, 1373, "失衡　看身體側傾與回穩", 2.21, 139, []),
     ]
 )
 shots = [x for seq in segments for x in section(*seq)]
+if not cat:
+    shore = [View("B0"), View(sys.argv[4])]
+    bank0 = shore[0]
+    centers = gaussian_filter1d(
+        bank0.world[155:242, :, :3, 3][:, [1, 10]].mean(1), 4, axis=0
+    )
+    shots = [
+        (155 + j, "攀上斜岸　看左右掌交替撐地", 0.035, 115, c, j == 57)
+        for j, c in enumerate(centers)
+    ] + shots
 w, h = 640, 368
 
 
 def frame(f, label, yaw, scale, c, still):
     row = Image.new("RGB", (2 * w, h + 86), ink)
-    for j, m in enumerate(views):
-        a = m.draw(f, w * 2, h * 2, yaw, 0.215, scale * 2, c).resize(
-            (w - 2, h), Image.Resampling.LANCZOS
-        )
+    bankshot = not cat and f < 300
+    for j, m in enumerate(shore if bankshot else views):
+        a = m.draw(
+            f,
+            w * 2,
+            h * 2,
+            yaw,
+            0.38 if bankshot else (0.47 if not cat and 1066 <= f < 1151 else 0.215),
+            scale * 2,
+            c,
+        ).resize((w - 2, h), Image.Resampling.LANCZOS)
         row.paste(a, (w * j + 1, 44))
         caption(
             row, w * j + 24, 21, "修後" if j else "修前", gold if j else "#ffffff", 24

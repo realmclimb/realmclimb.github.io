@@ -126,6 +126,49 @@ class View(Motion):
             ptr(bg),
             ptr(dep),
         )
+        if self.labels[i].startswith("bank"):
+            # 原始三角坡面與測得的水位。不套用地圖著色器。
+            ground = json.load(open("marsh_ground.json"))
+            a = np.array(ground["banks"])
+            zb, xb = np.indices(a.shape)
+            xyz = np.stack([65 + xb * 2.5, a, -112.5 - zb * 2.5], axis=-1).reshape(
+                -1, 3
+            )
+            nx = a.shape[1]
+            cells = [j * nx + k for j in range(a.shape[0] - 1) for k in range(nx - 1)]
+            tri = np.array(
+                [[j, j + nx, j + 1, j + 1, j + nx, j + nx + 1] for j in cells],
+                dtype=np.int32,
+            ).reshape(-1, 3)
+            col = np.array([[117, 130, 106]], dtype=np.uint8)
+            uv = np.zeros((len(xyz), 2), "f")
+            xyz2 = np.ascontiguousarray(
+                (xyz - focus) @ rot * scale + [w / 2, h / 2, 0], "f"
+            )
+            shade = np.ascontiguousarray(
+                (0.89 + xyz[:, 1:2] * 0.055) * np.ones((1, 3)), "f"
+            )
+            lib.paint(
+                w,
+                h,
+                len(tri),
+                ptr(tri),
+                ptr(xyz2),
+                ptr(shade),
+                ptr(uv),
+                1,
+                1,
+                ptr(col),
+                ptr(bg),
+                ptr(dep),
+            )
+            water = ground["site"][int(self.labels[i][-1])][1]
+            limit = (
+                scale * (water - focus[1])
+                + (np.arange(h)[:, None] - h / 2) * np.cos(el)
+            ) / np.sin(el)
+            alpha = np.clip((limit - dep) * 0.008, 0, 0.67).astype("f")[:, :, None]
+            bg[:] = bg * (1 - alpha) + np.array([58, 132, 155], "f") * alpha
         return Image.fromarray(bg)
 
 

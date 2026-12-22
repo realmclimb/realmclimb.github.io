@@ -103,7 +103,7 @@ class Motion:
                     v[k],
                 ]
             )
-            if i:
+            if i and not (tag.startswith("bank") and tag != self.labels[i - 1]):
                 for ids in foot:
                     touched = ids[(abs(h[ids]) < 0.025) & (abs(prev[ids]) < 0.025)]
                     if len(touched) >= 3:
@@ -118,19 +118,27 @@ class Motion:
             base + ".npz", speed=speed, jump=jump, z=z, slip=slip, ext=ext, h=height
         )
 
+        def continuous(mask, n):
+            ok = mask[n:].copy()
+            if self.labels[0].startswith("bank"):
+                for t in range(1, n + 1):
+                    ok &= self.labels[n:] == self.labels[n - t : len(mask) - t]
+            return ok
+
         def report(key, mask):
             ids = np.flatnonzero(mask)
             if ids.size == 0:
                 return
             s = slip[mask[slip[:, 0].astype(int)], 1]
             i, j = np.unravel_index(
-                jump[mask[2:]].argmax(), (mask[2:].sum(), len(self.names))
+                jump[continuous(mask, 2)].argmax(),
+                (continuous(mask, 2).sum(), len(self.names)),
             )
-            f = np.flatnonzero(mask[2:])[i] + 2
+
             k = ids[ext[ids, 1].argmax()]
 
             def peak(v, n):
-                idx = np.where(mask[n:])[0]
+                idx = np.where(continuous(mask, n))[0]
                 a = idx[v[idx].argmax()]
                 return f"{v[a]:.1f}@{a + n}"
 
