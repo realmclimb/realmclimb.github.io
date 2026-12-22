@@ -23,9 +23,10 @@ if resting:
 bake='--bake' in species
 if bake:
     species.remove('--bake')
+    if "--graze" in species:species.remove("--graze")
     sys.dont_write_bytecode=True
     sys.path.insert(0,str(Path(__file__).parent))
-    from posture import bake_pose
+    from posture import bake_pose,graze_neck
     library={}
 font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',13)
 for sp in species:
@@ -93,6 +94,7 @@ for sp in species:
         if bake:
             if key in ('sniff','hit','idle','tiger_swipe_strike','lie'):
                 bake_pose(sp,key,rig,body,mm,library)
+                if key=="sniff" and sp=="ibex" and "--graze" in sys.argv:graze_neck(rig)
             continue
         obj=body.evaluated_get(graph)
         vs=np.empty(len(xyz)*3,dtype=np.float32)

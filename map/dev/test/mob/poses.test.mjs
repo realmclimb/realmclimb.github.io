@@ -76,3 +76,79 @@ test('灰狼倒下頸部不突折，野豬左右側倒尾尖自然下垂', async
     Math.random = random
   }
 })
+
+test('岩羊嗅聞的頸骨原片沒有孤立翻折，時間鍵和軌道長度保持一致', async () => {
+  const { readFileSync } = await import('node:fs')
+  const clip = JSON.parse(readFileSync(new URL('../../../c/ibex.json',import.meta.url), 'utf8')).ibex_graze
+  assert.equal(clip.duration, 3.688)
+  const { times, values } = clip.tracks.find((t) => t.name === 'neck1.quaternion')
+  assert.equal(times.length, 112)
+  assert.equal(values.length, 448)
+  const q = new T.Quaternion().fromArray(values).normalize()
+  for (let i = 1; i < times.length; i++) {
+    const r = new T.Quaternion().fromArray(values, 4 * i).normalize()
+    assert.ok(q.angleTo(r) < 0.21, '頸根 ' + i)
+    q.copy(r)
+  }
+})
+test('野鹿與岩羊失衡接倒地，尾根和末端不在切換時彈回', async () => {
+  const S = await stage()
+  for (const sp of ['deer', 'ibex']) {
+    const m = await S.spawn(sp),
+      p = probe(m)
+    S.P.X = m.X
+    S.P.Y = m.Y + 8
+    S.env.window.RC_SAFE = true
+    for (let i = 0; i < 12; i++) S.tick()
+    const tail = p.bones.filter((b) => /^tail/.test(b.name))
+    const prev = tail.map((b) => b.quaternion.clone())
+    S.mobStagger(m, 0.65)
+    for (let i = 0; i < 42; i++) {
+      if (i === 18) S.mobDie(m, 0)
+      S.tick()
+      for (const [j, b] of tail.entries()) {
+        if (i < 37) assert.ok(prev[j].angleTo(b.quaternion) < 0.18, sp + ' ' + b.name + ' ' + i)
+        prev[j].copy(b.quaternion)
+      }
+    }
+  }
+})
+
+test('夜鉤猞短爪收招嘴端不猛甩，命中只結算一次', async () => {
+  const S = await stage(),
+    m = await S.spawn('lynx'),
+    p = probe(m)
+  S.env.window.RC_SAFE = false
+  Object.assign(m.cb, { agg: true, st: 'chase', cd: 99, t: 0, show: null })
+  for (let i = 0; i < 24; i++) {
+    S.P.X = m.X + 3.4 * Math.sin(m.head)
+    S.P.Y = m.Y + 3.4 * Math.cos(m.head)
+    S.tick()
+  }
+  S.P.X = m.X + 3.1 * Math.sin(m.head)
+  S.P.Y = m.Y + 3.1 * Math.cos(m.head)
+  S.start(m, 'tiger_swipe')
+  let before = null,
+    velocity = null,
+    peak = 0,
+    hit = 0,
+    frames = 0
+  for (let i = 0; i < 140 && ['wind', 'strike', 'recover'].includes(m.cb.st); i++) {
+    const had = m.cb.hitDone
+    S.tick()
+    if (m.cb.hitDone && !had) hit++
+    const tip = p.read().at.snout.sub(m.g.position).applyQuaternion(m.g.quaternion.clone().invert())
+    if (before) {
+      const v = tip.clone().sub(before)
+      if (velocity && m.cb.st === 'recover') {
+        peak = Math.max(peak, v.distanceTo(velocity))
+        frames++
+      }
+      velocity = v
+    }
+    before = tip
+  }
+  assert.equal(hit, 1)
+  assert.ok(frames >= 20)
+  assert.ok(peak < 0.15, '收招相鄰位移差 ' + peak)
+})

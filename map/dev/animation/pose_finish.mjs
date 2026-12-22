@@ -24,10 +24,13 @@ export function poseFinish(T, m, skin) {
   const tail = rows.find((j) => j.b.name === 'tail2')?.b,
     tip = rows.find((j) => j.b.name === 'tail_07')?.b
   const hit = library[m.sp + '_hit']
+  const idle = library[m.sp + '_idle']
+  let clock = Math.abs((m.X * 1.307 + m.Y * 0.915) % 3.8),
+    rest = 0
   let seen = -2
-  const body = restPose(T, m, clip, skin)
+  const body = wolf || pig ? restPose(T, m, clip, skin) : null
   function restore() {
-    body.restore()
+    body?.restore()
     for (const j of rows) j.b.quaternion.copy(j.raw)
   }
   // Blender 在角色正面座標烘焙，不能直接繞 Meshy 的本地 X。
@@ -47,12 +50,19 @@ export function poseFinish(T, m, skin) {
       dead = c.st === 'dead',
       fresh = seen !== frame - 1
     seen = frame
+    // 左右耳獨立的聲音反應，不在受驚後重新計時。
+    clock = (clock + dt) % 3.8
+    const still = idle && c.st === 'roam' && m.st === 'idle'
+    rest = Math.min(1, Math.max(0, rest + (still ? 6 : -10) * dt))
+    const swipe = m.sp === 'lynx' && c.mv === 'tiger_swipe' && c.st === 'strike'
     for (const j of rows) {
       const b = j.b
       j.raw.copy(b.quaternion)
+      if (rest) clip(b, idle[b.name], clock / 3.8, rest * amount)
+      if (swipe) clip(b, library.lynx_tiger_swipe_strike[b.name], c.t / c.moves.tiger_swipe.strike, amount)
       if (c.st === 'stag') clip(b, hit?.[b.name], c.t / Math.min(0.27, c.stagD || 0.27), amount)
     }
-    body.show(dt, frame, amount, floor)
+    body?.show(dt, frame, amount, floor)
     for (const j of rows) {
       const b = j.b
       // 失衡 → 倒下仍有上個姿勢的角速度。角度上限依秒計，禁止把偏差寫回混合器。

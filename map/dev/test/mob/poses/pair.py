@@ -4,11 +4,18 @@ import sys
 from pathlib import Path
 d=Path(sys.argv[1])
 font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',13)
-for sp in sys.argv[2:]:
+mode,*species=sys.argv[2:]
+if not mode.startswith('--'):
+    species.insert(0,mode)
+    mode='default'
+for sp in species:
     before,after=[Image.open(d/k/(sp+'.jpg')) for k in (('r2ref','r6') if sp in ('wolf','boar') and (d/'r6').exists() else ('base','post'))]
     assert before.size==after.size
     n=before.height//150
-    for suffix,start,end in [('rest',0,9),('attack',9,n-5),('impact',n-5,n)]:
+    ranges=[('rest',0,9),('attack',9,n-5),('impact',n-5,n)]
+    if mode=='--beats':ranges=[('beats',0,n)]
+    if mode=='--stride':ranges=[('stride',0,n)]
+    for suffix,start,end in ranges:
         result=Image.new('RGB',(1090,(end-start)*304),'#12181e')
         pen=ImageDraw.Draw(result)
         for i in range(start,end):

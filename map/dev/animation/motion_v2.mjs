@@ -313,7 +313,7 @@ function wildlife(T) {
   function show(mobs, P, dt, floor, cell) {
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
-      if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > (m.sp==='boar'||m.sp==='wolf'?3.5:.2)) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
+      if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > (m.sp === 'boar' || m.sp === 'wolf' ? 3.5 : 0.5)) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
       // 剛死的 0.2 秒內把蹲伏、轉頭這些疊加量收掉，不在死亡第一格全部歸零。
       // 野鹿、岩羊逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
       const distance = Math.hypot(m.X - P.X, m.Y - P.Y)
@@ -323,7 +323,7 @@ function wildlife(T) {
       if (!rig) {
         const skin = m.g.getObjectByProperty('isSkinnedMesh', true)
         if (!skin) continue
-        rig = { body:animal(T,m,skin), finish:m.sp==='wolf'||m.sp==='boar'?poseFinish(T,m,skin):null }
+        rig = { body: animal(T, m, skin), finish: poseFinish(T, m, skin) }
         rigs.set(m, rig)
       }
       const fade = ease(1 + (distance - edge) / 4)
@@ -332,10 +332,8 @@ function wildlife(T) {
         active.push(rig.body)
         if (wolf) wolves.push(wolf)
       }
-      if (rig.finish) {
-        rig.finish.show(dt, stamp, 1 - fade, floor)
-        active.push(rig.finish)
-      }
+      rig.finish.show(dt, stamp, 1 - fade, floor)
+      active.push(rig.finish)
     }
   }
   return {

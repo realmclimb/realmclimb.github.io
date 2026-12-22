@@ -36,6 +36,14 @@ for (const sp of process.argv.slice(3)) {
     ix: [...g.index.array],
   }
   for (const k of ['position', 'skinIndex', 'skinWeight']) mesh[k] = [...g.attributes[k].array]
+  // 中間格看不出交接斜率，額外指定修前最突兀的格及其前後格。
+  const beats =
+    process.env.POSE_BEATS &&
+    {
+      deer: [899, 900, 901, 961, 962, 963],
+      ibex: [130, 131, 132, 182, 183, 184, 966, 967, 968, 1028, 1029, 1030],
+      lynx: [913, 914, 915, 921, 922, 923, 976, 977, 978],
+    }[sp]
   const rows = [],
     samples = {},
     events = []
@@ -70,7 +78,8 @@ for (const sp of process.argv.slice(3)) {
     const v = last ? nose.clone().sub(last) : new T.Vector3()
     rows.push([key, seq, state, nose.toArray(), v.toArray(), rate, points, m.la?.n, c.hitDone, m.v1 || 0])
     last = nose
-    if (select || seq === 1 || seq % 8 === 0) {
+    if (beats ? beats.includes(rows.length) : select || seq === 1 || seq % 8 === 0) {
+      if (beats) rows.at(-1)[0] += '_' + seq
       samples[rows.length] = bones.map((b, i) =>
         orient.clone().multiply(b.matrixWorld).multiply(inv[i]).multiply(skin.bindMatrix).toArray(),
       )

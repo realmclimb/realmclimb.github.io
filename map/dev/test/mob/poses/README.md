@@ -100,3 +100,20 @@ python3 "$p/contact.py" /tmp/bp/r2ref /tmp/bp/r6
 python3 "$p/pair.py" /tmp/bp wolf boar
 node --test map/dev/test/mob/{poses,rest_pose}.test.mjs
 ```
+
+## 野鹿、岩羊、夜鉤猞
+
+同一組骨架和蒙皮，灰字為基準 192a38e，金字為修後。每對由前、後、左、右、上觀察。[原始量測](base.txt) 和 [修後量測](final.txt) 使用同一條事件序列，五種生物共 6172 格，動作、速度與命中旗標逐格一致。測試沒有覆蓋所有實機地形與 AI 路徑。
+
+|生物|休息與警戒|移動補拍|起手至收招|受擊至躺平|過渡細看|
+|---|---|---|---|---|---|
+|野鹿|[待機](deer-rest.jpg)|[步態](deer-stride.jpg)|[攻擊](deer-attack.jpg)|[倒下](deer-impact.jpg)|[相鄰格](deer-beats.jpg)|
+|岩羊|[待機](ibex-rest.jpg)|[步態](ibex-stride.jpg)|[攻擊](ibex-attack.jpg)|[倒下](ibex-impact.jpg)|[相鄰格](ibex-beats.jpg)|
+|夜鉤猞|[待機](lynx-rest.jpg)|[步態](lynx-stride.jpg)|[攻擊](lynx-attack.jpg)|[倒下](lynx-impact.jpg)|[相鄰格](lynx-beats.jpg)|
+
+- 野鹿失衡與倒下的單格局部角度峰值分別由 15.2°、23.2° 降至 8.6°、12.2°。
+- 岩羊失衡與倒下由 20°、28.9° 降至 8.6°、9.5°。吃草片段只調整 neck1 旋轉異常的 24、62、75 鍵，鍵間峰值 51.57° 降至 10.87°。嘴端仍維持原本吃草高度，約 24.5 公分。
+- 夜鉤猞收招的相鄰格位移向量差峰值由 247 降至 69 毫米，受擊由 380 降至 242 毫米。短爪擊仍有快速前伸。sniff 標記在此物種是觀察動作。
+- 步態補拍對照固定移速，供查看身體與頭頸姿態。追擊時的選步、落蹄和追蹤方向由步態端處理。
+
+重跑時在基準和修後各用這版 sample.mjs 分別輸出到同一父目錄下的 base 與 post。分別不設環境變數、設 STRIDES=1、設 POSE_BEATS=1，每組使用獨立父目錄。沿用上面的 Blender 命令，物種換成 deer ibex lynx。pair.py 在父目錄後、物種前分別不加選項、加 --stride、加 --beats。

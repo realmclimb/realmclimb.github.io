@@ -42,3 +42,35 @@ def bake_pose(sp,key,rig,body,mm,library):
         track('earR',[(13,0,0,0),(16,-.11,-.08,-.12),(19,.015,0,0),(23,0,0,0)])
     if key=='tiger_swipe_strike':
         track('neck_01',[(3,.01,.03,0),(8,.025,.12,-.03),(16,.01,.02,0),(24,-.01,-.10,.015),(30,0,-.01,0)])
+
+def graze_neck(rig):
+    """在已蒙皮的岩羊骨架上重取頸根軌，保留其餘軌道的原始位元組。"""
+    import json
+    from pathlib import Path
+    file=Path('map/c/ibex.json')
+    raw=file.read_text()
+    track=next(t for t in json.loads(raw)['ibex_graze']['tracks'] if t['name']=='neck1.quaternion')
+    values=track['values']
+    assert len(values)==112*4
+    b=rig.pose.bones['neck1']
+    rest=b.matrix_basis.copy()
+    # 第 24、62、75 鍵解算時撞到 90 次補償上限，單鍵跳了 52 度。
+    # 取前後穩定的姿勢當手柄，進食時有兩次幅度很小、時距不同的回轉。
+    for i in [0,4,8,11,14,19,28,36,45,54,60,65,72,80,90,97,100,104,108,111]:
+        x,y,z,w=values[i*4:i*4+4]
+        q=Quaternion((w,x,y,z)).normalized()
+        if i==0:q=Quaternion((values[15],*values[12:15])).normalized()
+        b.rotation_quaternion=q
+        b.keyframe_insert('rotation_quaternion',frame=i)
+    new=[]
+    for i in range(112):
+        bpy.context.scene.frame_set(i)
+        q=b.rotation_quaternion.normalized()
+        new.extend(round(x,6) for x in (q.x,q.y,q.z,q.w))
+    rig.animation_data_clear()
+    b.matrix_basis=rest
+    start=raw.index('"neck1.quaternion"',raw.index('"ibex_graze":'))
+    p=raw.index('[',raw.index('"values"',start))
+    end=raw.index(']',p)+1
+    assert json.loads(raw[p:end])==values
+    file.write_text(raw[:p]+json.dumps(new,separators=(',',':'))+raw[end:])
