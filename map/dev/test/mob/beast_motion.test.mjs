@@ -308,13 +308,17 @@ test('奔跑：野豬不再整段飄著，野鹿、岩羊的蹄子踩得住', as
     }
     assert.ok(m.va > 0.9 * c.speed, sp + ' 沒有跑起來 ' + m.va)
     slip.sort((a, b) => a - b)
-    return { air: air / 140, slip: slip[slip.length >> 1] }
+    return { air: air / 140, slip: slip[slip.length >> 1], most: slip[Math.floor(slip.length * 0.9)] }
   }
   const boar = await run('boar', false)
   assert.ok(boar.air < 0.1 && boar.slip < 0.5, JSON.stringify(boar))
-  for (const sp of ['deer', 'ibex']) {
-    const r = await run(sp, true)
-    assert.ok(r.slip < 1.3, sp + JSON.stringify(r))
+  // 第九串：起播相位是亂數，種子 10 的岩羊滑 1.66 公尺／秒。每蹄著地只有兩三格，沒釘住就看運氣
+  for (const sp of ['deer', 'ibex']) for (const seed of [2, 10, 14, 7919]) {
+    const old = Math.random
+    let x = seed
+    Math.random = () => (x = (x * 16807) % 2147483647) / 2147483647
+    const r = await run(sp, true).finally(() => (Math.random = old))
+    assert.ok(r.slip < 0.3 && r.most < (sp === 'ibex' ? 3 : 10.5), sp + ' 種 ' + seed + JSON.stringify(r))
   }
 })
 
@@ -675,12 +679,15 @@ test('撲擊全程不直立、脖子不往後折、胸毛不被扯長（製作�
 
 test('六場實戰逐格：整張皮的單格突跳、關節單格轉角、髖部位移都有上限；沒有發呆，每一刀都有反應', async () => {
   // 突跳＝單格超過體長 5% 而且是前後格的 2.2 倍以上，挨刀後兩格不算。舊版同一顆種子：灰狼 39、三狼 154、野豬 43、野鹿 34、岩羊 9、夜鉤猞 56
-  // 岩羊含原地換步的提腳（12-22 晚加的），每次提腳在這隻一公尺半的體型上本來就會超過 5%
-  const cap = { wolf: 10, pack: 50, boar: 16, deer: 10, ibex: 17, lynx: 24 }
+  const cap = { wolf: 10, pack: 50, boar: 16, deer: 10, ibex: 8, lynx: 24 }
   for (const id in FIGHTS) {
     const r = measure(await battle(id, 11)),
       n = r.jumps.filter((j) => j.kind === '皮膚' && !j.cut).length
     assert.ok(n <= cap[id], `${FIGHTS[id].name}皮膚突跳 ${n} 次`)
+    // 鹿和羊：換步交還給走跑、走跑互換的那一刻，單次不超過 12 公分
+    if (id === 'deer' || id === 'ibex')
+      for (const j of r.jumps)
+        if (j.kind === '皮膚' && !j.cut && j.st === 'chase') assert.ok(j.v < 0.125, `${FIGHTS[id].name}第 ${j.i} 格 ${j.k} 跳 ${(j.v * 100).toFixed(0)} 公分（${j.seam}）`)
     assert.ok(r.joint99 < 62, `${FIGHTS[id].name}關節單格轉角 99% ${r.joint99.toFixed(0)} 度`)
     assert.ok(r.root < 0.32, `${FIGHTS[id].name}髖部單格位移 ${(r.root * 100).toFixed(0)} 公分`)
     assert.ok(r.still < 60, `${FIGHTS[id].name}站著不動 ${r.still} 格`)
@@ -688,17 +695,33 @@ test('六場實戰逐格：整張皮的單格突跳、關節單格轉角、髖�
   }
 })
 
-test('野鹿、岩羊原地轉身逃跑：四蹄輪流提起換位，貼地的蹄子釘住不橫滑；每秒 20、30、60 格都一樣', async () => {
+test('野鹿、岩羊站在 10～20 度的側坡上：四蹄都落在腳下的地面，和平地一樣，不再整排懸空（原本 15～23 公分）', async () => {
+  for (const sp of ['deer', 'ibex']) {
+    const feet = async (deg, dir) => {
+      const k = Math.tan((deg * Math.PI) / 180), ground = (x, z) => k * (x * Math.sin(dir) + z * Math.cos(dir))
+      const S = await stage({ ground }), m = await S.spawn(sp), p = probe(m, ground)
+      Object.assign(S.P, { X: m.X + 20, Y: m.Y })
+      for (let i = 0; i < 60; i++) S.tick()
+      return p.read().feet
+    }
+    const flat = await feet(0, 0)
+    for (const [deg, dir] of [[10, 1.57], [15, -1.57], [20, 1.57], [20, 4]])
+      (await feet(deg, dir)).forEach((h, k) => assert.ok(h > -0.02 && h < flat[k] + 0.03, `${sp} ${deg} 度第 ${k} 腳離地 ${(h * 100).toFixed(0)} 公分，平地 ${(flat[k] * 100).toFixed(0)}`))
+  }
+})
+
+test('野鹿、岩羊原地轉身逃跑：四蹄輪流提起換位，貼地的蹄子釘住不橫滑；每秒 20、24、30、60 格、平地與 10～20 度坡都一樣，開始轉的第一格也算', async () => {
   // 第九串：角頂後轉身，右後蹄貼地每格橫移 15 公分（每秒 20 格），四蹄都沒有提起來。舊版每秒 60 格低蹄橫滑 80 次、貼地皮膚 23 次
   const random = Math.random
   try {
     for (const sp of ['deer', 'ibex'])
-      for (const hz of [20, 30, 60])
-        for (const seed of [7919, 31337]) {
+      for (const hz of [20, 24, 30, 60])
+        for (const [seed, deg = 0, dir = 0] of [[7919], [31337], [10], [143], [7919, 10], [31337, 15, 2.1], [10, 20, 4]]) {
+          const k = Math.tan((deg * Math.PI) / 180), ground = (x, z) => k * (x * Math.sin(dir) + z * Math.cos(dir))
           // 片段起播相位是亂數，固定種子，兩顆都要過
           let s = seed
           Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647
-          const S = await stage(), m = await S.spawn(sp), c = m.cb, p = probe(m), dt = 1 / hz, tag = `${sp} 每秒 ${hz} 格 種 ${seed}`
+          const S = await stage({ ground }), m = await S.spawn(sp), c = m.cb, p = probe(m, ground), dt = 1 / hz, tag = `${sp} 每秒 ${hz} 格 種 ${seed} 坡 ${deg}`
           Object.assign(S.env, { navLine: () => true, navTurnClear: () => true })
           S.env.window.RC_SAFE = false
           aim(S, m, 2)
@@ -708,7 +731,7 @@ test('野鹿、岩羊原地轉身逃跑：四蹄輪流提起換位，貼地的�
           })
           const at = () => hoof.map((l) => {
             const v = l.map((i) => p.vertex(i))
-            return { v, h: Math.min(...v.map((q) => q.y)), x: v.reduce((a, q) => a + q.x, 0) / v.length, z: v.reduce((a, q) => a + q.z, 0) / v.length }
+            return { v, h: Math.min(...v.map((q) => q.y - ground(q.x, q.z))), x: v.reduce((a, q) => a + q.x, 0) / v.length, z: v.reduce((a, q) => a + q.z, 0) / v.length }
           })
           // 收招站定，再換成逃跑：玩家在正前方，要轉一百八十度
           Object.assign(c, { agg: true, st: 'recover', rec: 9, t: 1, mv: Object.keys(c.moves).at(-1), flee: sp === 'ibex' })
@@ -725,17 +748,17 @@ test('野鹿、岩羊原地轉身逃跑：四蹄輪流提起換位，貼地的�
             turned += Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))
             yaw = m.g.rotation.y
             if (Math.hypot(m.X - x, m.Y - y) / dt < 1.5) {
-              assert.ok(Math.min(...now.map((f) => f.h)) < 0.04, `${tag}，第 ${i} 格四蹄全離地`)
+              assert.ok(Math.min(...now.map((f) => f.h)) < 0.04, `${tag}，第 ${i} 格四蹄全離地 ${now.map((f) => (f.h * 100).toFixed(0))}`)
               now.forEach((f, k) => {
                 const q = last[k]
                 if (f.h > 0.05) lifted.add(k)
                 if (f.h < 0.04 && q.h < 0.04 && Math.hypot(f.x - q.x, f.z - q.z) / dt > 0.8) slide++
-                // 真正踩在地上的皮：同一點兩格都貼地，就不可以橫移。開始轉的第一格還沒換步，不算
+                // 真正踩在地上的皮：同一點兩格都貼地，就不可以橫移。第九串第二輪：第一格也要量，每秒 60 格時野鹿曾滑 2.3 公尺／秒
                 let n = 0, move = 0
                 f.v.forEach((w, j) => {
-                  if (w.y < 0.012 && q.v[j].y < 0.012) (n++, (move += Math.hypot(w.x - q.v[j].x, w.z - q.v[j].z)))
+                  if (w.y - ground(w.x, w.z) < 0.012 && q.v[j].y - ground(q.v[j].x, q.v[j].z) < 0.012) (n++, (move += Math.hypot(w.x - q.v[j].x, w.z - q.v[j].z)))
                 })
-                if (i && n) assert.ok(move / n / dt < 0.8, `${tag}，第 ${i} 格第 ${k} 腳貼地橫滑 ${(move / n / dt).toFixed(1)} 公尺／秒`)
+                if (n) assert.ok(move / n / dt < 0.8, `${tag}，第 ${i} 格第 ${k} 腳貼地橫滑 ${(move / n / dt).toFixed(1)} 公尺／秒`)
               })
             }
             last = now

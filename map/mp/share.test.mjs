@@ -165,3 +165,34 @@ test('狼群嚎叫演到一半被主控打斷：跟隨端當下就停、不再�
     assert.deepEqual([wolf.cb.show, wolf.cb.showT], [name, 0])
   }
 })
+
+test('追擊超過距離正跑回家：旗標跟著快照走，跟隨端一致；在城門口低吼只響一次；換主控時旗標還在', () => {
+  const cries = []
+  const { wolf, sync, world, room } = setup({ hooks: { cry: (m) => cries.push(m), freePack() {}, adopt() {}, hideTel() {}, mobAnim() {}, locoAnim() {} } })
+  Object.assign(wolf.cb, { st: 'roam', agg: false, returning: true, leash: true, gated: true, warnT: 1.2 })
+  const sent = []
+  room.presence = (p) => { if (p.w72) sent.push(structuredClone(p.w72)) }
+  const pack = () => { room.peers = () => [{ peer: 'zz', presence: { g: 'm1', mv: world.statsV2 ? 9 : room.mv ?? 7, b72: [sent.length + 1, 0, 0, 0], s: [0, 0] } }]; sync.tick(1); return sent.at(-1)[0] }
+  const warn = pack()
+  assert.equal(warn[18], 96 + 128 * 12)
+  wolf.cb.warnT = 0
+  const run = pack()
+  assert.equal(run[18], 96)
+  wolf.cb.leash = false
+  const idle = pack()
+  assert.equal(idle[18], 0)
+
+  const f = setup({ hooks: { cry: (m) => cries.push(m), freePack() {}, adopt() {}, hideTel() {}, mobAnim() {}, locoAnim() {} } })
+  let beat = 0
+  const feed = (row) => {
+    beat++
+    f.room.peers = () => [{ peer: 'aa', presence: { g: 'm1', mv: f.room.mv, b72: [beat, 1, 0, 0], s: [0, 0], w72: [row.slice()], mobFrame: beat } }]
+    f.sync.tick(1)
+  }
+  feed(warn); feed(warn)
+  assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.gated, f.wolf.cb.warnT, cries.length], [true, true, 1.2, 1])
+  feed(run)
+  assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.gated, f.wolf.cb.warnT, cries.length], [true, true, 0, 1])
+  feed(idle)
+  assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.returning], [false, false])
+})
