@@ -67,3 +67,19 @@ node map/dev/test/map/clearance.mjs
 flock /tmp/rc_browser.lock python3 -B map/dev/test/map/compare_views.py "$d/views"
 flock /tmp/rc_browser.lock python3 -B map/dev/test/run_all.py --out "$d/tests"
 ```
+
+## 既有回歸與待處理項目
+
+`run_all.py` 預設 17 組通過 10 組。首輪從 `2db08839` 開始，存檔測試期間工作樹加入最後兩棵杉樹的位置修正，後續組別讀取更新後的頁面。最終程式 `2c04a71f` 另重跑普查、亂數與碰撞、加密檢查、版本章及野獸測試 170 項，均通過。下表的失敗項目另以原版 `f1fd6c00` 頁面和原版資源對照，沒有為通過測試改寫判定。
+
+通過項目為戰鬥原始碼一致性、版本章、遊戲 711 項、多人 176 項、野獸 170 項、效能 239 項、帳號、組隊、對話邀請與教學。野獸測試含全圖接地、走面和水門。
+
+|失敗組別|重現位置與現象|
+|---|---|
+|pages|兩版皆報缺少 `/m/date.json`。[pages.mjs 第 235 行](../../test/pages.mjs#L235) 將 `Promise.all` 裡的 HTTP 標頭 `get('date')` 認成模型名。|
+|smoke|[smoke.py 第 344 行](../../test/smoke/smoke.py#L344) 判定灰狼單次動作未播放。兩版均在 (250,385)，新片段第 682 格、舊片段第 424 格。|
+|save_test|[save_test.py 第 60、77 行](../../test/mp/save_test.py#L60) 讀取整個 HUD 的文字，包括 [mp.js 第 81 行](../../../mp/mp.js#L81) 隱藏的「立即重試」，兩版都不符合結尾必須為「已同步」的斷言。兩版亦曾在第 252 行等待同步超過 20 秒。本分支單獨重跑僅剩文字斷言失敗，完整地圖等級、技能、任務重整、分頁接手均通過。|
+|browser_test|[browser_test.py 第 223 行](../../game/browser_test.py#L223) 兩版均在角色配點後找不到 `.predict`，讀取 `innerText` 失敗。|
+|chase-low、chase-mid、chase-high|[chase.js 第 25–37 行](../../test/mob/chase.js#L25) 兩版三種畫質皆報「主控未脫離灌木並開始出招」。野豬起點 (250,375)，遠端目標 (250,385)。兩版在 (250,380) 半徑 25 公尺內匯出的 67 個物件類型與平面座標相同。此項在第一個場景即停止，後面的追擊場景沒有通過證據。|
+
+這些結果只說明原版也會失敗。灰狼出招、野豬追擊、角色面板與存檔逾時的根因仍待各模組負責人釐清。本分支未更改戰鬥、任務、多人同步或上述既有測試。
