@@ -17,13 +17,19 @@ export function wolfGait(T, rig, clips) {
     contact = { feet }
   const keys = Object.keys(clips[names.walk].feet)
   for (const key of keys) feet[key] = { start: 0, duty: 1 }
+  // 每隻腳：地面速度 vel、照原片踏時的步向量 way（都是世界座標）
+  const walks = pads.states.map(() => ({ x: 0, z: 0, dx: 0, dz: 1, vel: new T.Vector3(), way: new T.Vector3() })),
+    ways = walks.map((w) => w.way),
+    step = { dt: 0, rate: 0, base: 0, free: false, vel: walks.map((w) => w.vel) }
   let phase = 0,
     time = 0,
     speed = 0,
     corrected = false,
+    still = true,
     vx = 0,
     vz = 0,
-    turned = 0,
+    turnRate = 0,
+    heading,
     name = names.idle
   function restore() {
     pads.restore()
@@ -33,38 +39,52 @@ export function wolfGait(T, rig, clips) {
   function reset() {
     restore()
     pads.reset()
-    phase = speed = time = vx = vz = turned = 0
+    phase = speed = time = vx = vz = turnRate = 0
+    still = true
+    heading = undefined
+    for (const w of walks) ((w.dx = 0), (w.dz = 1))
     name = names.idle
   }
-  const way = new T.Vector3(),
-    ahead3 = new T.Vector3()
   // lateral、ahead＝這一格往身體右側、前方各移了多少公尺（左、後是負的）
   function update(dt, dist, y, floor, combat, lateral = 0, ahead = dist) {
     restore()
     time += dt
-    const actual = Math.min(11, dist / Math.max(0.001, dt))
+    // 每隻腳「地面在腳下怎麼走」：身體的移動加上身體轉動帶出來的那一份。對峙繞圈時狼一邊側移、後退一邊轉身盯人，
+    // 轉身那份常比移動還大；只看移動的話，腳被釘在地上拖到極限才整排彈回來。
+    const h = rig.root.rotation.y
+    const spin = heading === undefined ? 0 : Math.atan2(Math.sin(h - heading), Math.cos(h - heading)) / Math.max(0.001, dt)
+    heading = h
+    const k = 1 - Math.exp(-dt * 14)
+    vx = mix(vx, -lateral / Math.max(0.001, dt), k) // 模型正面是 +Z，身體右側是 -X
+    vz = mix(vz, ahead / Math.max(0.001, dt), k)
+    turnRate = mix(turnRate, Math.max(-6, Math.min(6, spin)) * (1 - ease((Math.hypot(vx, vz) - 2.6) / 1.6)), k)
+    let sum = 0
+    for (let i = 0; i < 4; i++) {
+      const w = walks[i], r = pads.states[i].basis
+      w.x = vx + turnRate * (r.z + (rig.ahead || 0))
+      w.z = vz - turnRate * r.x
+      sum += w.x * w.x + w.z * w.z
+    }
+    const pace = Math.sqrt(sum / 4)
+    const actual = Math.min(11, Math.max(dist / Math.max(0.001, dt), 0.8 * pace))
     // 遊走抵達目標時實速會直接歸零。減速先卸下奔跑姿勢，再收掌停步。
     const brake = combat ? 20 : mix(16, 5, ease((speed - 0.85) / 2.1))
     speed = mix(speed, actual, 1 - Math.exp(-dt * (actual > speed ? 15 : brake)))
-    // 對峙繞圈時身體朝著玩家往旁邊走、也會後退，原本照樣播往前踏的步子，四掌整排橫著滑。
-    // 把每一步的跨距轉到實際移動方向，側移時步子縮小、踏得更勤，兩側的腿才不會互相穿過。
-    const k = 1 - Math.exp(-dt * 14)
-    vx = mix(vx, lateral / Math.max(0.001, dt), k)
-    vz = mix(vz, ahead / Math.max(0.001, dt), k)
-    const pace = Math.hypot(vx, vz),
-      across = pace > 0.25 ? Math.min(1, Math.abs(vx) / pace) : 0
-    const want = pace > 0.25 && (across > 0.12 || vz < 0) ? 1 : 0
-    turned += Math.max(-dt * 7, Math.min(dt * 7, want - turned))
-    const warp = turned > 0.001
-    const shrink = 1 - turned * (0.42 * across + (vz < 0 ? 0.2 * (1 - across) : 0))
-    if (warp) {
-      const h = rig.root.rotation.y
-      // 模型正面是 +Z；身體右側是 -X
-      // 被打退、換邊時方向會反轉。慢到近乎停住就縮小跨距，不讓四掌在一格內從前擺翻到後擺
-      way.set(Math.sin(h) * vz - Math.cos(h) * vx, 0, Math.cos(h) * vz + Math.sin(h) * vx).divideScalar(Math.max(pace, 0.9))
-      ahead3.set(Math.sin(h), 0, Math.cos(h))
-      way.lerpVectors(ahead3, way, turned)
+    // 身體往前走：照原片踏。側移、後退、轉身：原片只有前後踏的一步，改由每隻腳自己從抬起點擺到落點（contacts.mjs）。
+    // 步相一律往前走，換邊、前進換後退時節拍不中斷；踩著的腳不動，抬起的腳改落到新方向。
+    const plain = pace > 0.05 ? Math.max(0, vz / pace) : 1
+    const size = mix(0.58 * Math.min(1, pace / 0.9), 1, ease(plain))
+    const turnTo = 1 - Math.exp(-dt * 11)
+    let bent = 0
+    for (let i = 0; i < 4; i++) {
+      const w = walks[i], n = pace > 0.2 ? size / pace : 0
+      w.dx = mix(w.dx, w.x * n, turnTo)
+      w.dz = mix(w.dz, n ? w.z * n : 1, turnTo)
+      bent = Math.max(bent, Math.abs(w.dx), Math.abs(1 - w.dz))
+      w.way.set(w.dx * Math.cos(h) + w.dz * Math.sin(h), 0, w.dz * Math.cos(h) - w.dx * Math.sin(h))
+      w.vel.set(w.x * Math.cos(h) + w.z * Math.sin(h), 0, w.z * Math.cos(h) - w.x * Math.sin(h))
     }
+    const warp = bent > 0.06
     const walk = combat ? names.fight : names.walk
     const moving = ease(speed / 0.85)
     const trot = ease((speed - 1.35) / 1.7)
@@ -79,7 +99,16 @@ export function wolfGait(T, rig, clips) {
     const da = a ? a.speed * a.duration * sa : b.speed * b.duration * sb
     const db = b.speed * b.duration * sb
     const length = mix(da, db, u)
-    phase = wrap(phase + dist / Math.max(0.1, length * shrink))
+    step.free = warp && run < 0.25
+    // 腳在半空時不停拍：身體停住也把這一步收完再站定。踩著的腳被拖過頭就早點換它。
+    step.rate = (warp ? pace / size : dist / Math.max(0.001, dt)) / Math.max(0.1, length)
+    step.base = Math.max(0.5, step.rate)
+    if (step.free) step.rate = Math.min(3.5, Math.max(step.rate * pads.stretch(), pads.flying() ? 1.8 : 0))
+    step.dt = dt
+    // 四腳站定要開始繞、轉、退：從一對對角腳正要離地的時刻起步，不會先被拖著走半圈才輪到它
+    if (step.free && still && !pads.flying()) phase = clips[walk].feet[keys[0]].duty
+    still = moving < 0.05
+    phase = wrap(phase + step.rate * dt)
     const pa = a ? wrap(phase + a.feet.frontToeL.start) : 0
     const pb = wrap(phase + b.feet.frontToeL.start)
     rig.sample(left, a ? pa * a.duration : time % rig.duration(left), right, pb * b.duration, u)
@@ -101,7 +130,7 @@ export function wolfGait(T, rig, clips) {
     }
     const h0 = a ? padHeight(left, a, species) : species.height.idle
     rig.root.position.y = y + mix(h0, padHeight(right, b, species), u) + run * species.height.runLift
-    return pads.apply(moving > 0.02 ? contact : null, phase, mix(sa, sb, u) * shrink, floor, 1, run > 0.25, warp ? way : null)
+    return pads.apply(moving > 0.02 || pads.flying() ? contact : null, phase, mix(sa, sb, u), floor, 1, run > 0.25, warp ? ways : null, step)
   }
   return {
     update,

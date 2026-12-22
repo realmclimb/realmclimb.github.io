@@ -29,14 +29,34 @@ function soles(T, skin, scale) {
 }
 export function pivotSteps(T, count, length, skin, scale) {
   const sole = soles(T, skin, scale)
-  const feet = Array.from({ length: count }, () => ({ at: new T.Vector3(), from: new T.Vector3(), now: new T.Vector3(), goal: new T.Vector3(), off: new T.Vector3(), gone: 0, aim: 0, shown: 0, turn: 0, start: 0, hold: 0, free: false, y: 0, sole: null }))
+  const feet = Array.from({ length: count }, () => ({ at: new T.Vector3(), from: new T.Vector3(), now: new T.Vector3(), goal: new T.Vector3(), off: new T.Vector3(), gone: 0, grip: 0, pinned: false, pin: new T.Vector3(), aim: 0, shown: 0, turn: 0, start: 0, hold: 0, free: false, y: 0, sole: null }))
   const v = new T.Vector3(), p = new T.Vector3(),
     up = new T.Vector3(0, 1, 0),
     q = new T.Quaternion()
-  let on = false, leaving = 0, pair = 0, t = 0, time = 0.1, rest = 0, last, rate = 0, sum = 0
+  let on = false, leaving = 0, pair = 0, t = 0, time = 0.1, rest = 0, last, rate = 0, sum = 0, wait = false
   const home = (f, x, z, turn, out) => {
     const c = Math.cos(turn), s = Math.sin(turn), a = f.x - x, b = f.z - z
     return out.set(x + a * c + b * s, f.y, z - a * s + b * c)
+  }
+  // 走跑時片段的蹄子著地那兩三格並不是完全不動（奔跑時起落各滑每秒一到五公尺）。
+  // 著地就釘在那一點，蹄子要離地或拖得太遠再放手，落差在半空裡走完。
+  function grip(dt, legs, at, hold) {
+    for (let i = 0; i < legs.length; i++) {
+      const f = legs[i], o = feet[i]
+      if (!o.sole) o.sole = sole(f.toe, f.end)
+      let deep = 0
+      for (let j = 0; j < o.sole.length; j++) deep = Math.min(deep, p.copy(o.sole[j]).applyQuaternion(f.world).y)
+      const gap = f.foot.y + deep - at(f.foot.x, f.foot.z), down = hold && gap < 0.02 * length
+      if (down && !o.pinned) o.pin.copy(f.foot).add(v.copy(o.off).multiplyScalar(o.grip))
+      if (o.pinned && (!down || Math.hypot(o.pin.x - f.foot.x, o.pin.z - f.foot.z) > 0.12 * length)) o.pinned = false
+      else o.pinned = down
+      if (o.pinned) (o.off.subVectors(o.pin, f.foot), (o.off.y = at(o.pin.x, o.pin.z) - at(f.foot.x, f.foot.z)), (o.grip = 1))
+      else o.grip = Math.max(0, o.grip - dt * 9)
+      if (!o.grip) continue
+      v.copy(o.off).multiplyScalar(ease(o.grip))
+      f.foot.add(v)
+      f.origin.add(v)
+    }
   }
   return {
     // 正在換步（還沒開始交還片段）
@@ -50,32 +70,37 @@ export function pivotSteps(T, count, length, skin, scale) {
       on = false
       last = undefined
       rate = sum = 0
+      for (const o of feet) (o.grip = 0), (o.pinned = false)
     },
-    // h：畫面朝向；y：站面高度；speed：身體實際速度；legs：每條腿的 { front, left, origin, foot, world }，已是這一格的原始姿勢
+    // h：畫面朝向；at(x, z)：那一點的地面高度（坡上前後蹄差可達四十公分，不能用身體中心的）；speed：身體實際速度；legs：每條腿的 { front, left, origin, foot, world }，已是這一格的原始姿勢
     // allow：站著可以換步；jolt：挨刀、倒地，姿勢要快點讓出來
-    step(dt, h, speed, legs, x, y, z, allow, jolt) {
+    step(dt, h, speed, legs, x, at, z, allow, jolt) {
       const d = last === undefined ? 0 : Math.atan2(Math.sin(h - last), Math.cos(h - last))
       last = h
       rate = d / Math.max(dt, 1e-3)
-      // 對峙時微調方向不換步；同一個方向累積轉了十七度以上才算轉身
+      // 一開始轉就把四蹄釘住（第一格也不能橫滑），同一個方向累積轉了十七度以上才算轉身、開始提蹄；對峙時微調方向不換步
       sum = d * sum < 0 ? d : sum * Math.exp(-dt * 3) + d
-      const turning = allow && speed < 2.2 && Math.abs(rate) > (on ? 1.2 : 2.4) && (on || Math.abs(sum) > 0.3 || Math.abs(rate) > 4.6)
-      if (!on && !turning) return false
+      const turning = allow && speed < 2.2 && Math.abs(rate) > (on ? 1.2 : 1.5), commit = Math.abs(sum) > 0.3 || Math.abs(rate) > 4.6
+      if (!on && !turning) {
+        grip(dt, legs, at, allow && speed > 1.2)
+        return false
+      }
       if (!on || (leaving && turning && speed < 1)) {
         // 正轉先提左前、右後；第一步短一點
         pair = rate > 0 ? 0 : 1
+        wait = !on && !commit
         t = rest = leaving = 0
         time = 0.12
         for (let i = 0; i < legs.length; i++) {
           const o = feet[i]
           // 上一格的蹄子還在轉之前的位置
           if (!o.sole) o.sole = sole(legs[i].toe, legs[i].end)
-          if (!on) o.y = legs[i].foot.y - y
+          if (!on) o.y = legs[i].foot.y - at(legs[i].foot.x, legs[i].foot.z)
           if (!on) (home(legs[i].foot, x, z, -d, o.at), (o.turn = -d))
           else {
             // 還沒交還完又要轉：從畫面上現在的位置接著踏
             o.at.copy(o.now)
-            o.y = o.now.y - y
+            o.y = o.now.y - at(o.now.x, o.now.z)
             o.turn = o.shown - d
           }
           o.from.copy(o.at)
@@ -84,10 +109,21 @@ export function pivotSteps(T, count, length, skin, scale) {
           o.hold = 1
           o.free = false
         }
+        for (const o of feet) (o.grip = 0), (o.pinned = false)
         on = true
       } else for (let i = 0; i < legs.length; i++) ((feet[i].turn -= d), (feet[i].start -= d), (feet[i].aim -= d))
       if (turning) rest = 0
-      t += dt
+      if (wait) {
+        const held = Math.abs(feet[0].turn)
+        // 轉得快就馬上提蹄，不然後腿會被扭到伸不直才輪到它
+        if (commit || held > 0.3 || Math.abs(rate) > 2.6) (wait = false), (pair = rate > 0 ? 0 : 1)
+        else if (!turning) {
+          // 只轉一點就停：差幾公分直接交還，差得多就踏一步回到身體下面
+          wait = false
+          if (held < 0.08) leaving = 1e-6
+        }
+      }
+      if (!wait) t += dt
       if (!leaving && (t >= time + 1e-6 || t >= time - dt * 0.3)) {
         // 落地：擺動腳釘在落點，換另一對
         for (let i = 0; i < legs.length; i++)
@@ -134,11 +170,11 @@ export function pivotSteps(T, count, length, skin, scale) {
           turn = o.start + (o.aim - o.start) * w
           // 跨得小就提得低，小幅轉向不會抬高腿跺步
           const far = Math.hypot(o.goal.x - o.from.x, o.goal.z - o.from.z) / length
-          v.y = y + o.y + length * Math.min(0.07, 0.03 + 0.2 * far) * Math.sin(Math.PI * u) ** 1.2
-        } else v.y = y + o.y
+          v.y = at(v.x, v.z) + o.y + length * Math.min(0.07, 0.03 + 0.2 * far) * Math.sin(Math.PI * u) ** 1.2
+        } else v.y = at(v.x, v.z) + o.y
         // 一隻一隻交還：片段那隻蹄正在半空時才放手，落差就在半空走完；還踩著的繼續釘在地上。
         // 四隻一起淡出的話，走跑片段和釘住的蹄子重疊，會在地上橫掃一大步
-        if (leaving && !o.free) o.free = !allow || leaving > 0.45 || f.foot.y - y > 0.03 * length - deep || Math.hypot(v.x - f.foot.x, v.z - f.foot.z) > 0.3 * length
+        if (leaving && !o.free) o.free = !allow || leaving > 0.45 || f.foot.y - at(f.foot.x, f.foot.z) > 0.03 * length - deep || Math.hypot(v.x - f.foot.x, v.z - f.foot.z) > 0.3 * length
         // 放手之後落差跟著身體走，只會縮小，不會因為身體跑掉越拉越長
         if (o.free) {
           if (o.hold === 1) o.off.subVectors(v, f.foot)

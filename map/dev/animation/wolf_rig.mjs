@@ -19,6 +19,12 @@ export function wolfRig(THREE, root, clips, model = root, species = wolf) {
       if (species.fixedLegs) {
         clip.tracks = clip.tracks.filter(t => !/^(front|rear|clavicle).*\.(position|scale)$/.test(t.name))
       }
+      if (species.align?.clips.test(name)) {
+        for (const t of clip.tracks) if (t.name === 'root.position') {
+          t.values = t.values.slice()
+          for (let i = 2; i < t.values.length; i += 3) t.values[i] += species.align.z
+        }
+      }
       cache.set(c, clip)
     }
     const a = mixer.clipAction(clip)
@@ -52,8 +58,11 @@ export function wolfRig(THREE, root, clips, model = root, species = wolf) {
     }
     root.updateMatrixWorld(true)
   }
+  // 片段裡四隻腳的站位比靜姿往前多少公尺
+  const ahead = species.align ? species.align.z * root.getObjectByName('root').parent.getWorldScale(new THREE.Vector3()).z : 0
   return {
     species,
+    ahead,
     root,
     skin,
     feet,
