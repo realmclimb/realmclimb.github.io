@@ -26,7 +26,7 @@ test('0.17 預設開啟：沒參數＝開啟晝夜，只有 ?daynight=0 關閉�
   // 每幀的掛鉤：沒開時 DAYN／DAYNT 一直是 null，可選鏈直接跳過
   assert.ok(html.includes('let CLOUDB=null,WX=null,WXL=null,DAYN=null,DAYNT=null;'))
   assert.ok(html.includes('function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);'))
-  assert.ok(html.includes('windPush(dt)}DAYN?.apply(dt);'))
+  assert.ok(html.includes('windPush(dt)}DAYN?.apply(dt,'))
   for (const m of html.matchAll(/\bDAYNT?\b(?![?A-Z_])/g)) {
     const ctx = html.slice(m.index - 40, m.index + 40)
     assert.ok(/DAYNT?=(null|R\.|dt=>)|DAYNT?\?|DAYN\.(tick|weight|spot)|DAYNT\(0\)/.test(ctx), '只在開啟後才使用：' + ctx)
@@ -298,7 +298,8 @@ test('第二幕夜裡要互動的地點：60 m 內有專用提示燈，不借用
 })
 
 test('遊戲時鐘（12-21 製作人：改放右上、風格照血魔球）：只在開晝夜時建立，小地圖標題列不再放時刻', () => {
-  const at = html.indexOf('SC.createSkyClock(document.body,()=>S)')
+  const at = html.indexOf('SC.createSkyClock(document.body,()=>V)')
+  // 12-22：時鐘跟著玩家看到的天色（V，主線 04 固定黃昏時不同於共用時刻 S）
   assert.ok(at > html.indexOf("if(DAYNIGHT)Promise.all([import('./dev/game/gametime.mjs')"))
   assert.ok(at < html.indexOf("}).catch(e=>console.warn('晝夜未載入'"))
   assert.ok(!html.includes("GTC.el.id='rcGT'") && !html.includes("getElementById('mmT')?.after("), '小地圖標題列不再插時刻')

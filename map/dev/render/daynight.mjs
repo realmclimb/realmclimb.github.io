@@ -270,7 +270,7 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
       saved.on = false
     },
     // 在 look 與天氣之後呼叫
-    apply(dt = 0) {
+    apply(dt = 0, lift = 0) {
       if (saved.on) this.restore()
       // 光暈由 look 晚一點建立：找到才加 uniform（每 2 秒找一次）
       if ((!halo || !cloud) && (haloLook -= dt) <= 0) {
@@ -298,7 +298,7 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
       sun.color.r *= lerp(L.sunColor[0])
       sun.color.g *= lerp(L.sunColor[1])
       sun.color.b *= lerp(L.sunColor[2])
-      hemi.intensity *= lerp(L.hemi)
+      hemi.intensity *= lerp(L.hemi) * (1 + lift * n) // lift：沒有光線反彈的檔位，夜裡多給一點天光，腳下的路才看得見
       hemi.color.r *= lerp(L.hemiColor[0])
       hemi.color.g *= lerp(L.hemiColor[1])
       hemi.color.b *= lerp(L.hemiColor[2])

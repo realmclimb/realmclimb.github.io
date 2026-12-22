@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { levels, meter, refreshHz, goal, startRefresh } from '../../render/frame_guard.mjs'
+import { levels, scaleFor, meter, refreshHz, goal, startRefresh } from '../../render/frame_guard.mjs'
 import { summarize } from '../../render/benchmark.mjs'
 
 const tiers = { extreme:{sm:6144,pr:2.5}, ultra:{sm:4096,pr:2}, high:{sm:3072,pr:1.75} }
@@ -73,14 +73,25 @@ test('先效果再解析度，硬體受限時跳過相同階段，不低於高�
   for(const q of ['extreme','ultra'])for(const dpr of [1,1.75,1.8,2,2.5,3]){
     const list=levels(q,tiers,dpr)
     const floor=Math.min(1.75,dpr)
-    assert.deepEqual(list.at(-1),{shadow:3072,ratio:floor,cloud:'high',mirror:false,glow:false})
+    assert.deepEqual(list.at(-1),{shadow:3072,ratio:floor,cloud:'high',mirror:false,glass:false,glow:false,ao:'high',leaf:false})
     for(const [i,v] of list.entries()){
       if(i)assert.notDeepEqual(list[i-1],v)
       if(v.ratio<list[0].ratio)assert.deepEqual({...v,ratio:floor},list.at(-1))
     }
   }
   const limited=levels('extreme',{...tiers,extreme:{sm:4096,pr:2.5}},1)
-  assert.deepEqual(limited.map(v=>v.shadow),[4096,4096,4096,4096,4096,3072])
+  // 12-22 多了遮蔽取樣與葉片投影兩級，陰影仍是最後才降。
+  const sizes=limited.map(v=>v.shadow)
+  assert.equal(sizes.at(-1),3072)
+  assert.ok(sizes.slice(0,-1).every(n=>n===4096))
+  const order=k=>limited.findIndex((v,i)=>i&&v[k]!==limited[i-1][k])
+  assert.ok(order('ao')<order('cloud')&&order('leaf')<order('mirror')&&order('glass')<order('mirror'))
+})
+test('總像素有上限：4K 與高倍率螢幕自動縮小超取樣，一般螢幕不受影響',()=>{
+  const t={pr:2.5,ss:1.5,budget:9e6}
+  assert.equal(scaleFor(t,1,1920,1080),1.5)
+  assert.ok(scaleFor(t,1,3840,2160)<1.05&&scaleFor(t,1,3840,2160)>=1)
+  assert.ok(scaleFor(t,2,1920,1080)**2*1920*1080<=9e6+1)
 })
 test('固定種子重播一千個五秒區間，尾端判斷與 F8 完整排序一致',()=>{
   let seed=192

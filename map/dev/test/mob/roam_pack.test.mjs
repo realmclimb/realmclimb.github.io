@@ -117,8 +117,8 @@ test('等待輪攻的繞行點在 30、60、144 Hz 都超過停步門檻，貼�
   const c = { orbit: 4.6, waitT: 0, speed: 6.6 }
   const m = { X: 0, Y: c.orbit, v1: 0 }
   let next, route
-  const step = runInNewContext('(dt,focus)=>{' + part('const R=c.orbit,', 'if((m.v1||0)<.6)mobTurn(') + '}', {
-    c, m, A: { X: 0, Y: 0 }, d: c.orbit, chaseClear: () => true,
+  const step = runInNewContext('(dt,focus)=>{' + part('const R=c.orbit,', 'if(!(c.holdT>0))if(') + '}', {
+    c, m, A: { X: 0, Y: 0 }, d: c.orbit, want: 2, chaseClear: () => true,
     mobMoveTo: (_, xdt, x, y) => { next = Math.hypot(x - m.X, y - m.Y) },
     navFollow: (_, x, y, dt, orbit) => { route = orbit }, navMove() {},
   })

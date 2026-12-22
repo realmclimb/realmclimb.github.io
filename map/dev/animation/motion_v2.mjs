@@ -1,4 +1,8 @@
 import { poseFinish } from './pose_finish.mjs'
+import { living } from './hero_life.mjs'
+import { armRelease } from './hero_release.mjs'
+import { dashChest } from './hero_dash.mjs'
+import {bossPresence} from './boss_presence.mjs'
 import { contacts } from './contact_v2.mjs'
 import { createPack } from './pack_v2.mjs'
 import { animal, prepareWolf } from './quadruped_v2.mjs'
@@ -18,19 +22,21 @@ function joints(T, skin, pattern) {
     .filter((b) => pattern.test(b.name))
     .map((b) => ({
       q: b.quaternion,
+      pelvis: b.name.endsWith("Hips"),
       base: new T.Quaternion(),
       last: new T.Quaternion(),
     }))
   const delta = new T.Quaternion(),
     angles = new T.Euler()
-  function mix(dt, influence, cap, hold = false) {
+  function mix(dt, influence, cap, hold = false, hipsCap = cap) {
     for (let i = 0; i < list.length; i++) {
       const j = list[i]
       j.base.copy(j.q)
       if (hold) j.q.copy(j.last)
       else if (influence > 0) {
         const d = j.q.angleTo(j.last)
-        if (d > cap * dt) j.q.slerp(j.last, influence * (1 - (cap * dt) / d))
+        const step = (j.pelvis ? hipsCap : cap) * dt
+        if (d > step) j.q.slerp(j.last, influence * (1 - step / d))
       }
       j.last.copy(j.q)
     }
@@ -101,6 +107,8 @@ function contactArc(T, root, shoulder) {
 }
 
 function player(T, root, skin, floor) {
+  const followArm = armRelease(T, root)
+  const followDash = dashChest(T, root)
   const spine = root.getObjectByName('mixamorigSpine')
   const upper = root.getObjectByName('mixamorigSpine2')
   const head = root.getObjectByName('mixamorigHead')
@@ -108,9 +116,15 @@ function player(T, root, skin, floor) {
   const spinQ = new T.Quaternion(),
     axis = new T.Vector3(),
     local = new T.Quaternion()
+  const thighs = ['Left', 'Right'].map((s) => root.getObjectByName('mixamorig' + s + 'UpLeg'))
+  const raw = [new T.Quaternion(), new T.Quaternion()]
+  const deck = deckLegs(T, hips, thighs)
+  const board = walkPlane()
+  let tilt = 0, aligned = false, walking = false
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
+  const lower = joints(T, skin, /UpLeg$|Leg$|Foot$/)
   const feet = support(T, skin, true)
   const rollGap = skinGap(T, skin)
   const base = new T.Vector3()
@@ -124,8 +138,9 @@ function player(T, root, skin, floor) {
     bank = 0,
     breath = 0,
     brace = 0,
+    load = 0,
     headLag = 0
-  let lastStrike,
+  let retreat, lastStrike,
     reaction = 0,
     direction = 0,
     applied = false,
@@ -137,12 +152,22 @@ function player(T, root, skin, floor) {
   function reset() {
     restore()
     prev = x = undefined
+    followArm(0, null)
+    followDash(0, false)
     lastStrike = null
-    reaction = lean = bank = speed = brace = headLag = 0
+    reaction = lean = bank = speed = brace = load = headLag = 0
+    tilt = 0
     feet.reset()
   }
   function restore() {
     if (!applied) return
+    deck.restore()
+    if (aligned) {
+      root.userData.strideSlope = false
+      for (let i = 0; i < 2; i++) thighs[i].quaternion.copy(raw[i])
+      aligned = false
+    }
+    lower.restore()
     pose.restore()
     root.position.copy(base)
     applied = false
@@ -152,6 +177,7 @@ function player(T, root, skin, floor) {
       reset()
       return
     }
+    walking = name === 'MH_WALK' || name === 'Walking_Backwards'
     const fresh = x === undefined || Math.hypot(P.X - x, P.Y - y) > 2
     if (fresh) {
       reset()
@@ -171,13 +197,38 @@ function player(T, root, skin, floor) {
     prev = key
     age += dt
     const hit = atk ? atk.hit - atk.t : cast ? cast.S.at - cast.t : 1
+    const recoil = c.hurt || c.stun > 0
     const window = roll ? 0.08 : c.hurt || c.blkT > 0 ? 0.09 : 0.145
     const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
     // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
     const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
-    pose.mix(dt, weight, roll ? 23 : atk ? 26 : 20, hold)
+    // 第一刀由待機起手，上限放低讓手先收後出；接刀已有上一刀的餘勢，維持原值。
+    // 停頓結束時四肢一起接回受擊姿勢，避免上身還沒卸力、下半身先跳到下一格。
+    const limit = roll ? 16 : recoil ? 12 : atk ? (atk.code === 0 ? 17 : 26) : 20
+    pose.mix(dt, weight, limit, hold, roll ? 23 : limit)
+    lower.mix(dt, recoil ? weight : 0, 13)
+    retreat = c.dodge?.kind === 'back' ? c.dodge : null
     lastStrike = atk?.done ? atk : null
 
+    // 沿前後腳跨度取下坡角。在髖關節座標內轉動兩腿，下一幀混合前還原。
+    // 高架板面不跟隨板下地形。只讓 support 做下坡的水平鎖腳，避免兩次平移。
+    if (name === 'MH_WALK' && floor && hips && thighs[0] && thighs[1]) {
+      const x = P.X - 600, z = 550 - P.Y
+      const dx = .38 * Math.sin(P.head), dz = -.38 * Math.cos(P.head)
+      const pitch = Math.abs(P.y - floor(x, z)) < .01
+        ? Math.atan(Math.max(0, (floor(x - dx, z - dz) - floor(x + dx, z + dz)) / .76)) : 0
+      tilt = decay(tilt, Math.min(.38, pitch), 30, dt)
+      if (tilt > .0001) {
+        spinQ.setFromAxisAngle(axis.set(1, 0, 0), tilt)
+        local.copy(hips.quaternion).invert().multiply(spinQ).multiply(hips.quaternion)
+        for (let i = 0; i < 2; i++) {
+          raw[i].copy(thighs[i].quaternion)
+          thighs[i].quaternion.premultiply(local)
+        }
+        aligned = true
+        root.userData.strideSlope = true
+      }
+    } else tilt = 0
     // 一般轉身走最短弧，先轉頭再帶動胸口。出刀時在命中前對準，翻滾直接依蹬地方向。
     const err = arc(P.head - yaw)
     const dash = roll && c.dodge.t < 0.085
@@ -195,6 +246,9 @@ function player(T, root, skin, floor) {
     const inhale = idle && free ? Math.sin(breath) * 0.029 : 0
     const anticipation = free ? clamp(lag, 0.48) : 0
     brace = decay(brace, guard ? 0.127 : 0, 22, dt)
+    // 蓄力時胸口往持劍側越扭越緊，帶呼吸起伏，拉滿後細微顫動；放開時順著揮劍還回去。
+    load = decay(load, c.charge ? 0.3 + 0.7 * c.charge.k : 0, c.charge ? 9 : 16, dt)
+    const strain = load * (0.022 * Math.sin(breath * 1.7) + (c.charge?.k >= 1 ? 0.006 * Math.sin(age * 41) : 0))
     headLag = decay(headLag, free ? clamp(lag, 0.71) : 0, 18, dt)
     const rollU = roll ? c.dodge.t / c.dodge.G.dur : 0
     const tuck = roll ? ease(rollU / 0.22) * (1 - ease((rollU - 0.56) / 0.32)) : 0
@@ -211,20 +265,20 @@ function player(T, root, skin, floor) {
     const weightShift = free && idle ? Math.sin(breath * 0.53) * 0.036 : 0
     pose.add(
       spine,
-      lean + brace + land - coil + 0.108 * tuck + 0.095 * release,
-      -0.47 * anticipation + 0.66 * spin,
+      lean + brace + land - coil + 0.108 * tuck + 0.095 * release + 0.06 * load + strain,
+      -0.47 * anticipation + 0.66 * spin - 0.2 * load,
       bank + weightShift + 0.072 * side * wind,
     )
     pose.add(
       upper,
-      inhale + 0.12 * tuck,
-      -0.28 * headLag + 0.34 * spin,
+      inhale + 0.12 * tuck + 0.7 * strain,
+      -0.28 * headLag + 0.34 * spin - 0.13 * load,
       -0.36 * weightShift - 0.075 * release * side,
     )
     pose.add(
       head,
-      -0.65 * (lean + inhale + brace) + 0.26 * tuck,
-      -0.34 * anticipation - 0.63 * spin,
+      -0.65 * (lean + inhale + brace) + 0.26 * tuck - 0.05 * load - strain,
+      -0.34 * anticipation - 0.63 * spin + 0.29 * load,
       -0.55 * bank - 0.33 * weightShift,
     )
     // 第一刀的原始劍線由胸內穿出。上臂沿長軸外旋，出刀時順勢收回，保留握柄與肘角。
@@ -237,6 +291,7 @@ function player(T, root, skin, floor) {
       alignBlade(c.sword, (t - (atk.poseOver || 0)) / atk.hit)
     }
     // 蹬地後沿行進軸換肩承重，起身前回正。繞髖關節旋轉，保留站立點與閃避時間。
+    followDash(dt, cast?.id === 'dash' && name === '1H_Melee_Attack_Stab')
     if (roll && hips?.parent) {
       const rollSide = c.sword?.parent?.name === 'mixamorigRightHand' ? -1 : 1
       const shoulder = rollSide * ease((rollU - 0.05) / 0.26) * (1 - ease((rollU - 0.53) / 0.34))
@@ -248,6 +303,7 @@ function player(T, root, skin, floor) {
       pose.add(upper, 0.12 * rise, 0.14 * shoulder, 0)
       pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
+    followArm(dt, c)
     rolling = roll
     carried = c.sword
     planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
@@ -258,6 +314,10 @@ function player(T, root, skin, floor) {
   function ground(dt, group, P, terrain, ramp) {
     if (!applied) return
     height = P.y
+    if (!ramp && (!terrain || walking)) {
+      const host = globalThis.__mpHost
+      if (host) ramp = board(P, host.walkTop, yaw, terrain ? floor : null)
+    }
     const surface = ramp || (terrain ? floor : plane)
     let low = Infinity
     if (rolling) {
@@ -274,7 +334,20 @@ function player(T, root, skin, floor) {
         }
       }
     }
+    if (ramp && walking && !aligned) {
+      const x = P.X - 600, z = 550 - P.Y
+      const dx = .34 * Math.sin(yaw), dz = -.34 * Math.cos(yaw)
+      deck.solve(Math.atan((ramp(x - dx, z - dz) - ramp(x + dx, z + dz)) / .68))
+      root.position.y = base.y
+    }
     feet.solve(group, root, dt, surface, height, planted, low, ramp)
+    // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
+    if (retreat) {
+      const t = retreat.t / retreat.G.dur
+      const push = ease(t / .115) * (1 - ease((t - .35) / .6))
+      root.position.z += .15 * push
+      root.position.y += .07 * Math.sin(Math.PI * t)
+    }
   }
   // 野獸在主角取樣後才判定命中。直接在同一格壓肩，下一格由受擊片段接手。
   function react(dt, c, P, incoming) {
@@ -294,23 +367,28 @@ function player(T, root, skin, floor) {
 
 // 拔收劍共用握柄時刻。減緩起手與入鞘末端，在兩段內各自歸還時間。
 function blade(p, grip) {
-  const a = p < grip ? 0 : grip,
-    b = p < grip ? grip : 1
+  // 拔劍的伸手段在中間最快。把這段時間分給手臂，握住劍柄的時間不變。
+  if (p < grip) return p + .4 * grip * Math.sin(2 * Math.PI * p / grip) / (2 * Math.PI)
+  const a = grip,
+    b = 1
   return p + 0.11 * (a + (b - a) * ease((p - a) / (b - a)) - p)
 }
 
 function wildlife(T) {
+  let bosses
   const rigs = new WeakMap(),
     active = [],
     wolves = [],
     solve = contacts()
   let stamp = 0
   function restore() {
+    bosses?.restore()
     for (let i = active.length - 1; i >= 0; i--) active[i].restore()
     active.length = wolves.length = 0
     stamp++
   }
-  function show(mobs, P, dt, floor, cell) {
+  function show(mobs, P, dt, floor, cell, env) {
+    if (env && !bosses) bosses = bossPresence(T, env)
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
       if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > (m.sp === 'boar' || m.sp === 'wolf' ? 3.5 : 0.5)) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
@@ -332,8 +410,25 @@ function wildlife(T) {
         active.push(rig.body)
         if (wolf) wolves.push(wolf)
       }
+      // 身體被主角頂開的那段位移在死後慢慢放掉。原本 0.2 秒一到就歸零，屍體一格跳 35 公分
+      const push = rig.body.push
+      if (push && m.cb.st === 'dead' && m.cb.t > 0.2 && Math.abs(push.x) + Math.abs(push.z) > 0.002) {
+        const k = Math.exp(-dt * 5), model = m.g.children[0], from = model.position.clone(), h = m.g.rotation.y
+        push.x *= k
+        push.z *= k
+        model.position.x += (push.x * Math.cos(h) - push.z * Math.sin(h)) / m.g.scale.x
+        model.position.z += (push.x * Math.sin(h) + push.z * Math.cos(h)) / m.g.scale.z
+        active.push({ restore: () => model.position.copy(from) })
+      }
       rig.finish.show(dt, stamp, 1 - fade, floor)
       active.push(rig.finish)
+    }
+    if (bosses) {
+      for (let i = 0; i < mobs.length; i++) {
+        const m = mobs[i]
+        if (m.sp === 'lynx' || m.sp === 'marsh') bosses.show(m, P, dt, floor)
+      }
+      bosses.tick(dt)
     }
   }
   return {
@@ -384,6 +479,9 @@ export function motionV2(T) {
     blade,
     fade,
     camera,
+    living(root, seed) {
+      return living(T, root, seed)
+    },
     wolfGait(three, rig, clips) {
       prepareWolf(three, rig.skin)
       return wolfGait(three, rig, clips)
@@ -393,5 +491,119 @@ export function motionV2(T) {
     get hero() {
       return hero
     },
+  }
+}
+
+// 在角色局部座標內將靴底繞接地平面旋轉；關節長度不變，由較遠的支點限制骨盆高度。
+function deckLegs(T, hips, thighs) {
+  const v = () => new T.Vector3(), q = () => new T.Quaternion()
+  const axis = v().set(1, 0, 0), slope = q(), dir = v(), knee = v(), tmp = v(), inv = q()
+  const hipQ = q(), shinQ = q(), footQ = q(), delta = q()
+  const legs = thighs.map(a => {
+    const b = a?.children.find(n => n.name.endsWith('Leg'))
+    const c = b?.children.find(n => n.name.endsWith('Foot'))
+    if (!c) return null
+    return { a,b,c,qa:q(),qb:q(),qc:q(),start:v(),goal:v(),thigh:v(),shin:v(),
+      l:b.position.length(),r:c.position.length() }
+  })
+  let active = false
+  function restore(){
+    if(!active)return
+    for(const s of legs){
+      s.a.quaternion.copy(s.qa)
+      s.b.quaternion.copy(s.qb)
+      s.c.quaternion.copy(s.qc)
+    }
+    active=false
+  }
+  function solve(pitch) {
+    if(!hips || !legs[0] || !legs[1] || Math.abs(pitch)<.001)return
+    active=true
+    slope.setFromAxisAngle(axis,pitch)
+    let h=hips.position.y
+    for(const s of legs){
+      const {a,b,c,l,r,start,goal,thigh,shin}=s
+      s.qa.copy(a.quaternion);s.qb.copy(b.quaternion);s.qc.copy(c.quaternion)
+      hipQ.copy(hips.quaternion).multiply(s.qa)
+      shinQ.copy(hipQ).multiply(s.qb)
+      start.copy(a.position).applyQuaternion(hips.quaternion).add(hips.position)
+      thigh.copy(b.position).applyQuaternion(hipQ)
+      shin.copy(c.position).applyQuaternion(shinQ)
+      goal.copy(start).add(thigh).add(shin)
+      goal.z *= 1 - .53 * Math.abs(pitch)
+      goal.applyQuaternion(slope)
+      const span=(l+r-.002)**2-(goal.x-start.x)**2-(goal.z-start.z)**2
+      h=Math.min(h,hips.position.y+goal.y-start.y+Math.sqrt(Math.max(0,span)))
+    }
+    for(const s of legs){
+      const {a,b,c,l,r,start,goal,thigh,shin}=s
+      start.y+=h-hips.position.y
+      dir.copy(goal).sub(start)
+      const d=Math.max(.01,dir.length()),along=(l*l-r*r+d*d)/(2*d)
+      dir.normalize()
+      knee.set(0,0,1).addScaledVector(dir,-dir.z).normalize()
+        .multiplyScalar(Math.sqrt(Math.max(0,l*l-along*along))).addScaledVector(dir,along)
+      hipQ.copy(hips.quaternion).multiply(s.qa)
+      shinQ.copy(hipQ).multiply(s.qb)
+      footQ.copy(slope).multiply(shinQ).multiply(s.qc)
+      hipQ.premultiply(delta.setFromUnitVectors(thigh.normalize(),tmp.copy(knee).normalize()))
+      shinQ.premultiply(delta.setFromUnitVectors(shin.normalize(),tmp.copy(dir).multiplyScalar(d).sub(knee).normalize()))
+      a.quaternion.copy(inv.copy(hips.quaternion).invert()).multiply(hipQ)
+      b.quaternion.copy(inv.copy(hipQ).invert()).multiply(shinQ)
+      c.quaternion.copy(inv.copy(shinQ).invert()).multiply(footQ)
+    }
+    oldHeight=hips.position.y
+    hips.position.y=h
+  }
+  let oldHeight
+  return { solve,restore(){if(active)hips.position.y=oldHeight;restore()} }
+}
+
+// 在既有 walkTop 上每格只沿前後腳連線取樣一次，避免對數百個靴底點逐一查碰撞。
+// 沿觀測點向外檢查連續性，不跨到頭頂的另一層板面。
+export function walkPlane() {
+  const profile = new Float64Array(17)
+  let cx, cz, dx, dz
+  const at = (x,z) => {
+    const u = Math.max(0, Math.min(16, 8 + ((x-cx)*dx + (z-cz)*dz) / .08))
+    const i = Math.min(15, u|0)
+    return profile[i] + (profile[i+1]-profile[i])*(u-i)
+  }
+  return (p, top, yaw, terrain) => {
+    if (!top || !p.onG || p.swim) return
+    if (terrain) {
+      const x = .35 * Math.sin(yaw), y = .35 * Math.cos(yaw)
+      if (top(p.X+x,p.Y+y,p.y) <= terrain(p.X+x-600,550-p.Y-y)+.01 &&
+          top(p.X-x,p.Y-y,p.y) <= terrain(p.X-x-600,550-p.Y+y)+.01) return
+    }
+    if (Math.abs(top(p.X, p.Y, p.y) - p.y) > .16) return
+    cx = p.X - 600
+    cz = 550 - p.Y
+    dx = Math.sin(yaw)
+    dz = -Math.cos(yaw)
+    profile[8] = p.y
+    let high = 0
+    // 兩側分開延伸。遇到另一層平台，沿腳下的坡度外推，不追上層高度。
+    const behind = top(p.X-.08*dx, p.Y+.08*dz, p.y) - p.y
+    const ahead = top(p.X+.08*dx, p.Y-.08*dz, p.y) - p.y
+    for (let s = -1; s <= 1; s += 2) {
+      let y = p.y
+      const opposite = s === 1 ? behind : ahead
+      let slope = Math.abs(opposite) < .08 ? -opposite : 0
+      let ended = false
+      for (let j = 1; j <= 8; j++) {
+        const k = s * j
+        if (!ended) {
+          const delta = j === 1 ? (s === 1 ? ahead : behind)
+            : top(p.X + k*.08*dx, p.Y - k*.08*dz, p.y) - y
+          if (Math.abs(delta) < .195) slope = Math.max(-.092, Math.min(.092, delta))
+          else ended = true
+        }
+        y += slope
+        profile[8+k] = y
+        high = Math.max(high, y-p.y)
+      }
+    }
+    if (high > .005) return at
   }
 }

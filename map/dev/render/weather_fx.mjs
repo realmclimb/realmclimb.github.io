@@ -26,6 +26,7 @@ float wxTop(vec2 p){
 const rings =
   roof +
   `
+float wet96=0.;
 vec2 wxRing(vec2 x,float dist,float spread){
  vec2 p=x*(.98+.12*wxTier);
  vec2 cell=floor(p);
@@ -47,6 +48,7 @@ if(wxWet+wxRain>0.){
  vec3 eye=(-viewMatrix[3].xyz)*mat3(viewMatrix)-wxWorld;
  float dist=length(eye);
  float wet=wxWet*openSky;
+ wet96=wet;
  diffuseColor.rgb*=mix(vec3(1.),vec3(.68,.72,.78),wet);
  if(wxRain>0.&&wxTier>0.&&dist<18.&&openSky>.5){
    float spread=wxSpread;

@@ -231,13 +231,14 @@ test('第 7 項：新版→舊版→新版，不認識的欄位、技能 ID、�
 })
 
 // ---------------------------------------------------------------- 第 8 項
-test('第 8 項：正式規則由發行版本決定，玩家模組與怪物表共用 V2_RELEASE；全域倍率之後套表，狼／豬／猞／鹿＝310／192／3000／178', () => {
+test('第 8 項：正式規則由發行版本決定，玩家模組與怪物表共用 V2_RELEASE；全域倍率之後套表，狼／豬／猞／鹿＝310／192／2500／178，夜鉤猞攻擊 66', () => {
   assert.equal(T.V2_RELEASE, true)
   assert.equal(T.RELEASE, '0.17')
   const mob = new Function(between('const MOBCB={', '\nconst mobDef=') + '\nreturn MOBCB')()
   assert.deepEqual(['wolf', 'boar', 'lynx', 'deer'].map((k) => mob[k].hp), [332, 280, 4144, 160]) // 只有全域倍率
   if (T.V2_RELEASE) T.applyMobs(mob)
-  assert.deepEqual(['wolf', 'boar', 'lynx', 'deer'].map((k) => mob[k].hp), [310, 192, 3000, 178])
+  assert.deepEqual(['wolf', 'boar', 'lynx', 'deer'].map((k) => mob[k].hp), [310, 192, 2500, 178])
+  assert.equal(mob.lynx.dmg, 66)
   assert.deepEqual(['wolf', 'boar', 'lynx', 'deer'].map((k) => [mob[k].armor, mob[k].offense]), [[10, 8], [25, 9], [30, 8], [5, 8]])
   // 同一個決定：combat.js 依 rcRules.V2_RELEASE 載模組，index.html 依同一個值套表；都不看網址
   assert.ok(SRC.includes("(rcRules.V2_RELEASE?import('./dev/game/stats_v2.mjs'):import('./dev/game/act_stats.mjs'))"))
@@ -262,15 +263,91 @@ test('0.17 岩羊：新數值表與僵直條待平衡（比照野鹿），生命
   assert.match(readFileSync(new URL('./stats_v2_table.mjs', import.meta.url), 'utf8'), /岩羊[^\n]*待平衡（比照野鹿）/)
 })
 
-test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防禦 25（待平衡），生命 5600 不變', () => {
+test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防禦 25（待平衡），12-22 製作人定生命 4400、攻擊 56', () => {
   const sw = T.V2.mobs.swamp
-  assert.deepEqual([sw.offense, sw.def, sw.hp], [8, 25, null])
-  const mobs = { marsh: { hp: 5600, offense: 9, armor: 25, def: 1.25 } }
+  assert.deepEqual([sw.offense, sw.def, sw.hp, sw.dmg], [8, 25, 4400, 56])
+  const mobs = { marsh: { hp: 5600, dmg: 64, offense: 9, armor: 25, def: 1.25 } }
   T.applyMobs(mobs, { marsh: sw })
-  assert.deepEqual(mobs.marsh, { hp: 5600, offense: 8, armor: 25, def: 1.25 })
+  assert.deepEqual(mobs.marsh, { hp: 4400, dmg: 56, offense: 8, armor: 25, def: 1.25 })
   const i = HTML.indexOf('MOBCB.marsh=Object.assign({},MOBCB.boar,')
   const j = HTML.indexOf('if(rcRules.V2_RELEASE)rcRules.applyMobs(MOBCB,{marsh:rcRules.V2.mobs.swamp})')
   assert.ok(i > 0 && j > i && !HTML.slice(i, j).includes('a2BossLoad'), '建好 MOBCB.marsh 後、首領載入前就套表')
+})
+
+test('12-22 首領攻擊真的打在主角身上：傷害從 cb.dmg 算', () => {
+  assert.match(HTML, /function mobHits\(m,M\)\{(?:[^\n]*\n){0,4}?[^\n]*hurtHero\(Math\.round\(m\.cb\.dmg\*M\.dmg\*/)
+})
+
+// 把正式程式的收起、登場、每 0.25 秒檢查三個函式抽出來跑
+function marsh() {
+  const src = HTML.slice(HTML.indexOf('function a2BossHide(){'), HTML.indexOf('function a2Rise(){'))
+  const calls = []
+  const m = { X: 705, Y: 678, g: {}, cb: { hp: 4400, max: 4400, st: 'roam' } }
+  const env = { rcRules: T, CB: {}, A2B: { m, shown: false, deadT: 0 }, A2ARENA: [705, 678], P: { X: 705, Y: 672 } }
+  const none = () => {}
+  const f = new Function(...Object.keys(env), 'gridH', 'slopeAt', 'waterAt', 'mobFree', 'mobSupport', 'mobAnim', 'a2BossLoad', 'toast', 'hideTel', 'freePack', src + ';return a2Boss')
+  const boss = f(...Object.values(env), () => 5, () => 0, () => 0, () => true, () => 5, none, none, (t) => calls.push(t), () => calls.push('收預警'), none)
+  return { ...env, m, calls, tick: (n = 1, want = true) => { for (let i = 0; i < n; i++) boss(want, 0.25) } }
+}
+
+test('沼背獸保留血量（製作人 12-22 22:07 同意）：倒下停在剩下的血量，再倒一次接著扣', () => {
+  assert.equal(T.MARSH_KEEP_HP, true)
+  const e = marsh()
+  e.tick()
+  assert.equal(e.m.cb.hp, 4400)
+  for (const left of [2600, 900, 1]) {
+    Object.assign(e.m.cb, { hp: left, st: 'wind', t: 0.4, guard: true, lift: 0.5 })
+    e.CB.dead = true
+    e.tick(8)
+    assert.equal(e.m.hide, true)
+    assert.ok(e.calls.includes('收預警'))
+    e.CB.dead = false
+    e.tick()
+    assert.deepEqual([e.m.hide, e.m.cb.hp, e.m.cb.st, e.m.cb.t, e.m.cb.agg, e.m.cb.immune], [false, left, 'roam', 0, true, 0])
+  }
+  assert.ok(e.calls.includes('沼背獸身上還帶著傷'))
+})
+
+test('沼背獸：活著逃開也停在當下的血量（和夜鉤猞一樣不回血），不會退回更早的紀錄', () => {
+  const e = marsh()
+  e.tick()
+  e.m.cb.hp = 1200
+  e.CB.dead = true
+  e.tick()
+  e.CB.dead = false
+  e.tick()
+  e.m.cb.hp = 700
+  e.P.Y = 772 // 走到 60 m 外
+  e.tick()
+  assert.equal(e.m.hide, true)
+  e.P.Y = 730 // 還沒回到 35 m 內
+  e.tick()
+  assert.equal(e.m.hide, true)
+  e.P.Y = 672
+  e.tick()
+  assert.equal(e.m.cb.hp, 700)
+  // 夜鉤猞脫戰那一段也沒有回血
+  const src = HTML.slice(HTML.indexOf("if(absent||d>45||shy(c)"), HTML.indexOf("c.t+=dt;c.cd-=dt;const face"))
+  assert.ok(src.includes('c.returning=true') && !src.includes('c.hp='))
+})
+
+test('沼背獸：重新整理網頁從滿血開始（夜鉤猞也是）；打贏後清掉；倒了任務卻沒往下走，六秒後重新登場、照樣打得死', () => {
+  const fresh = marsh()
+  fresh.tick()
+  assert.equal(fresh.m.cb.hp, 4400)
+  assert.match(HTML, /QLYNX=true;window\.__demo\.lynx\(true,592,343\)\}lynxSync\(\)\}/) // 讀檔還原走同一個登場，血量設滿
+  assert.match(HTML, /const c=m\.cb;if\(c\)\{c\.hp=c\.max;c\.st='roam'/)
+  const e = marsh()
+  e.tick()
+  Object.assign(e.m.cb, { hp: 0, st: 'dead' })
+  e.tick(20)
+  assert.equal(e.m.hide, false)
+  e.tick(8)
+  assert.deepEqual([e.m.hide, e.m.cb.hp, e.m.cb.st], [false, 4400, 'roam'])
+  // 正常打贏：任務往下走，收起且不留紀錄
+  e.m.cb.hp = 500
+  e.tick(1, false)
+  assert.deepEqual([e.m.hide, e.A2B.keep], [true, 0])
 })
 
 test('0.17 正式預設：沒有參數（或只帶 ?stats=v2）不出現「試玩數值」標籤、不換掉存檔、不停用多人', () => {

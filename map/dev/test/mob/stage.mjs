@@ -84,6 +84,8 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     cut(fight, '// 共用 chase 網路狀態', 'function mobHits('),
     'function cbMobBody(m,dt){return cbMob(m,dt)}function roamStep(){return true}function roamClear(){return true}function mobFree(){return true}function mobTurn(m,d){m.head+=d}function mobClipN(){return 0}function mobUnstick(){}function mobHits(m,M){hit({m,M})}function mobCry(){}',
     'function placeTel(){}function lastFoe(){}',
+    // 12-22 轉身加減速、提前避讓（mobFace、steer）
+    cut(fight, 'const badGround=', 'function shortMove('), cut(fight, 'const TURN_ACC=', '// 預警前與爪擊'),
     real ? cut(fight, 'function tryAimTurn(', '\n// 準備轉身時') + cut(fight, 'const moveOptions=[]', 'function placeTel(') + 'function contactClear(){return true}function chaseClear(){return true}' : 'function chooseMove(m){return m.cb.force?.[0]}function aimMove(){return true}',
     crowd
       ? cut(fight, 'const SEGP=', '// 先測再轉。') + cut(fight, 'function mobTurn(m,delta){', '// 主角身體（半徑') + line(fight, 'function heroGapAt(') + '\n' +
@@ -92,7 +94,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
       : 'function mobSep(){}',
     'function packStep(dt){mobSep();PACK_T-=dt;packPick()}',
     'function setMods(o,f){WOLFMOD=o;mobFloor=f}',
-    'return {chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap,locoAnim}',
+    'return {chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,wolfDrive,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap,locoAnim}',
   ].join('\n')
   const G = new Function('__env', 'with(__env){return (function(){' + code + '})()}')(scope)
   const mods = { CV, R, L, Pn, S, MM, HO, FC, SH, sp: {} }
@@ -219,6 +221,7 @@ export function probe(m, ground = () => 0) {
       }
       r.feet.push(low)
       if (n) r.slip.push(s / n / dt)
+      ;(r.slide ||= []).push(n ? s / n : 0) // 每隻腳這一格貼著地移了多少公尺
     })
     last = now
     if (full) {

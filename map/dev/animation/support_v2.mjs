@@ -101,17 +101,17 @@ export function support(T, skin, human) {
       }
       p.set(px, py, pz)
       // 四足的前後掌離身體中心可達 1.3 m，坡上的地面本來就差到三、四十公分。容許的高差隨距離放寬，
-      // 否則上坡時會把前掌誤判成陷地，整隻被墊高 6～16 公分。
+      // 否則上坡時會把前掌誤判成陷地，整隻被墊高 6～16 公分。人走在斜面、樓梯上（ramp）直接取實際走面。
       const span = human ? 0.23 : 0.23 + 0.5 * Math.hypot(p.x - group.position.x, p.z - group.position.z)
-      const h = floor && p.y < height + span + 0.09 ? floor(p.x + dx, p.z + dz) : height
-      p.y -= Math.max(height - span, Math.min(height + span, h))
+      const h = floor && (ramp || p.y < height + span + 0.09) ? floor(p.x + dx, p.z + dz) : height
+      p.y -= ramp ? h : Math.max(height - span, Math.min(height + span, h))
       if (p.y < low) {
         low = p.y
         contact = p
       }
     }
     // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
-    lift = Math.min(human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : 18)), 0.002 - low))
+    lift = Math.min(ramp ? 0.55 : human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : 18)), 0.002 - low))
     let x = 0,
       z = 0,
       weight = 0

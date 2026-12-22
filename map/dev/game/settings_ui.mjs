@@ -107,7 +107,7 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
     sound.click()
     audio()
   }
-  // 12-20 製作人：遊戲全螢幕。Chrome／Edge 會再用鍵盤鎖定把 F1～F12 交給遊戲（F11 也不會退出全螢幕，按 Esc 退出）；
+  // 12-20 製作人：遊戲全螢幕。Chrome／Edge 會再用鍵盤鎖定把 F1～F12 交給遊戲（F11 也不會退出全螢幕，長按 Esc 退出）；
   // 不支援或被拒絕時照樣全螢幕，F 鍵仍由一般攔截處理
   const paintFull = () => {
     $('Full').textContent = document.fullscreenElement ? '結束全螢幕' : '遊戲全螢幕'
@@ -223,10 +223,11 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
       k('interact') + '　互動／攀繩　　' + k('map') + '　大地圖　　' + k('journal') + '　任務日誌',
       k('char') + '　能力值　　' + k('skills') + '　技能窗　　' + k('equip') + '　當前裝備',
       k('bag') + '　背包　　' + k('heal') + '　使用回復道具　　' + k('view') + '　切換人稱',
+      k('menu') + '　遊戲選單（全螢幕時長按 Esc 才會離開全螢幕）',
       k('party') + '　隊伍／攻略團　　對準玩家，按住中鍵再按右鍵邀請組隊',
       '點一下場景後，移動滑鼠轉動視角。按住中鍵再按住左鍵可環視角色。第三人稱可用滾輪調整距離。' +
         (['AltLeft', 'AltRight'].some((code) => input.action(code) === 'jump')
-          ? '單獨按住 Alt 時，放開才會跳躍。'
+          ? '短按 Alt 跳躍，按住 Alt 會暫時放出滑鼠，可以點畫面上的提示框，放開就回到轉視角。'
           : ''),
     ].join('\n')
     launcher.title = '遊戲選單　' + k('menu')

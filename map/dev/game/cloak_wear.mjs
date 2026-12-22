@@ -167,6 +167,9 @@ export function createCloakWear(THREE, url, useShapes = true) {
       `)
     }
     const material = src.material.clone()
+    // 只畫正面：抬手、扭腰時內裡會擠出毛面，兩面都畫就露出一塊塊橘色皮裡。影子仍兩面都算。
+    material.side = THREE.FrontSide
+    material.shadowSide = THREE.DoubleSide
     const depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking })
     for (const m of [material, depth]) {
       m.skinning = true

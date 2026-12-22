@@ -282,7 +282,7 @@ test('網頁沒有焦點時點回畫面：那一下只拿回焦點，不攻擊',
   click()
   assert.deepEqual(events, ['attack'])
 })
-test('遊戲全螢幕：進入時鎖定 F1～F12，再按一次退出；不支援全螢幕時不動作', async () => {
+test('遊戲全螢幕：進入時鎖定 F1～F12 和 Esc（短按開選單、長按才離開），再按一次退出；不支援全螢幕時不動作', async () => {
   const { toggleGameFullscreen, BROWSER_F } = await import('./input.mjs')
   const calls = []
   const doc = {
@@ -290,10 +290,10 @@ test('遊戲全螢幕：進入時鎖定 F1～F12，再按一次退出；不支�
     documentElement: { requestFullscreen: async (o) => { calls.push(['full', o.navigationUI]); doc.fullscreenElement = doc.documentElement } },
     exitFullscreen: async () => { calls.push(['exit']); doc.fullscreenElement = null },
   }
-  const nav = { keyboard: { lock: async (k) => calls.push(['lock', k.length, k[0], k[11]]) } }
+  const nav = { keyboard: { lock: async (k) => calls.push(['lock', k.length, k[0], k[11], k[12]]) } }
   assert.equal(await toggleGameFullscreen(doc, nav), true)
   assert.equal(await toggleGameFullscreen(doc, nav), false)
-  assert.deepEqual(calls, [['full', 'hide'], ['lock', 12, 'F1', 'F12'], ['exit']])
+  assert.deepEqual(calls, [['full', 'hide'], ['lock', 13, 'F1', 'F12', 'Escape'], ['exit']])
   assert.equal(await toggleGameFullscreen({ fullscreenEnabled: false }, nav), false)
   // 12-21 Astra 審 #305：全螢幕成功但鍵盤鎖定失敗（Firefox、權限被拒）時仍回傳在全螢幕，鎖定狀態另記為 false
   globalThis.window = globalThis.window || undefined
@@ -308,4 +308,42 @@ test('遊戲全螢幕：進入時鎖定 F1～F12，再按一次退出；不支�
   assert.equal(globalThis.window.__rcKbLock, true)
   globalThis.window = w0
   assert.deepEqual([...BROWSER_F].sort(), ['F1', 'F10', 'F11', 'F12', 'F3', 'F6', 'F7'])
+})
+
+test('遊戲選單另有副鍵 U：老玩家補一次，清掉就不再補，U 已有用途就不動', () => {
+  const box = (data) => ({ data: JSON.stringify(data), getItem() { return this.data }, setItem(k, v) { this.data = v } })
+  const saved = (menu, extra = {}) => box({ view: ['KeyV', null], menu, ...extra })
+  assert.equal(input().action('KeyU'), 'menu')
+  const s = saved(['Escape', null]), p = createInput(s)
+  assert.deepEqual([p.action('Escape'), p.action('KeyU')], ['menu', 'menu'])
+  p.bind('menu', 1, null)
+  assert.equal(createInput(s).action('KeyU'), undefined)
+  assert.equal(createInput(saved(['Escape', null], { bag: ['KeyU', null] })).action('KeyU'), 'bag')
+})
+test('提示框的鍵：被玩家改給別的動作時換下一個沒用到的', async () => {
+  const { promptCode } = await import('./input.mjs')
+  const p = input()
+  assert.deepEqual(['ok', 'yes', 'no'].map((k) => promptCode(k, p)), ['Enter', 'KeyY', 'KeyN'])
+  p.bind('bag', 1, 'KeyY'); p.bind('bag', 0, 'Enter')
+  assert.deepEqual(['ok', 'yes'].map((k) => promptCode(k, p)), ['KeyJ', 'KeyJ'])
+})
+test('按住 Alt 放出滑鼠、放開回去而且不跳；短按照舊跳；Alt 組合鍵不放出滑鼠；失焦一定收回', async t => {
+  const { attachInput, input, FREE_MS } = await import('./input.mjs')
+  const canvas = new EventTarget(), log = []
+  globalThis.window = canvas
+  globalThis.document = Object.assign(new EventTarget(), { hasFocus: () => true, activeElement: null })
+  const pointer = { connect() {}, click: () => false, free: (on) => { log.push(on ? '放出' : '收回'); return true } }
+  const off = attachInput(canvas, { pointer, menu: { open: false }, ready: () => true, devKey: () => false, clearDrag() {} })
+  const subs = [input.onPress('jump', () => log.push('跳')), input.onPress('forward', () => log.push('走')), input.onRelease('forward', () => log.push('停'))]
+  t.after(() => { off(); subs.forEach((f) => f()); delete globalThis.window; delete globalThis.document })
+  const key = (type, code, extra) => canvas.dispatchEvent(Object.assign(new Event(type, { cancelable: true }), { code, ...extra }))
+  const wait = (ms) => new Promise((r) => setTimeout(r, ms))
+  key('keydown', 'AltLeft'); await wait(60); key('keyup', 'AltLeft'); await wait(FREE_MS + 40)
+  assert.deepEqual(log.splice(0), ['跳'])
+  key('keydown', 'KeyW')
+  key('keydown', 'AltLeft'); await wait(FREE_MS + 40); key('keydown', 'AltLeft', { repeat: true }); key('keyup', 'AltLeft')
+  assert.deepEqual(log.splice(0), ['走', '放出', '收回'])   // 走路的鍵一直按著，不會停
+  key('keyup', 'KeyW'); log.length = 0
+  key('keydown', 'AltLeft'); await wait(FREE_MS + 40); canvas.dispatchEvent(new Event('blur'))
+  assert.deepEqual(log.splice(0), ['放出', '收回'])
 })

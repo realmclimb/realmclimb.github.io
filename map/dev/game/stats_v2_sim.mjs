@@ -90,10 +90,10 @@ export function nowKill(sp, plv) {
 }
 
 // 新數值的擊殺秒數
-export function v2Kill(sp, plv) {
+export function v2Kill(sp, plv, hp = V2.mobs[sp].hp) {
   const m = NOW[sp], t = V2.mobs[sp], st = even(plv), d = derive2(st, plv)
   const k = d.dmgMul * lvDeal(m.lv - plv) * remain(st.str, t.def, d.armorPen)
-  return killTime(d, t.hp, d.crit, b => [round1(b * k), round1(b * k * d.critDmg)])
+  return killTime(d, hp, d.crit, b => [round1(b * k), round1(b * k * d.critDmg)])
 }
 
 // 單次承傷平均：各招等權、每招 1,000 個等距亂數（0.9～1.1），先取整原始傷害再乘減傷取整

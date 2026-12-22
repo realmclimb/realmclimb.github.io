@@ -5,6 +5,7 @@
 import { createSideQuests } from './side_quests.mjs'
 import { createBountyBoard } from './bounty_board.mjs'
 import { mountSideUI, rewardText } from './side_ui.mjs'
+import { createPractice, KIND_NAME } from './practice.mjs'
 import { mountHidden } from './hidden_game.mjs'
 import { mountChoiceProps } from './side_map.mjs'
 import { mountHerd, HERD } from './side_herd.mjs'
@@ -59,6 +60,28 @@ export async function mountSideGame(ctx) {
     pay: (p) => ctx.inv()?.trade?.({ remove: p.remove, gold: p.gold, items: p.items, receipt: p.id }) ?? { ok: false },
     payXp: (p) => ctx.expOnce(p.xp, p.id),
   })
+  // 12-22 防身練習：不擋任何任務、不上追蹤卡，只在任務日誌「支線」分頁最下面
+  const practice = createPractice({
+    key: 'rc_practice_' + ctx.cid,
+    storage: ctx.store,
+    writable,
+    ready: () => mainDone('03'),
+    pay: (p) => ctx.inv()?.trade?.({ items: p.items, receipt: p.id }) ?? { ok: false, why: 'save' },
+    payXp: (p) => ctx.expOnce(p.xp, p.id),
+    onEvent(e) {
+      if (e.type === 'progress') {
+        const [x, y] = ctx.where()
+        ctx.floatText(x, y, KIND_NAME[e.kind] + ' ' + e.n + '／' + e.need)
+        cloud('kill')
+      } else if (e.type === 'completed') {
+        ctx.toast('防身練習完成')
+        ctx.audio('quest/done', 0.8)
+        qui.notify((e.again ? '補領練習獎勵' : '練習獎勵') + '　＋' + rewardText(e.xp, 0, e.items))
+        cloud('quest')
+      } else if (e.type === 'hint') qui.notify(e.text, '', 9000)
+      else if (e.type === 'change') qui.refresh?.()
+    },
+  })
   const cloud = (why) => {
     try {
       globalThis.__save?.now?.(why)
@@ -98,6 +121,7 @@ export async function mountSideGame(ctx) {
   const ui = mountSideUI({
     side,
     board,
+    practice,
     qui,
     onModal: ctx.onModal,
     where: ctx.where,
@@ -283,6 +307,8 @@ export async function mountSideGame(ctx) {
     board.tidy()
     refresh()
   }
+  const onPerfect = (e) => practice.hit(e.detail?.kind, e.detail?.mob, e.detail?.atk)
+  addEventListener('rc:perfect', onPerfect)
   addEventListener('rc:interact', onInteract)
   addEventListener('rc:kill', onKill)
   addEventListener('rc:level', onLevel)
@@ -292,7 +318,25 @@ export async function mountSideGame(ctx) {
   })
 
   // 每 0.25 秒：走進範圍（支線 enter、測繪點）、NPC 記號跟著 NPC 走
-  let lastLv = level()
+  let lastLv = level(),
+    practiceWait = 0,
+    calm = 0
+  // 防身練習：打起第一場就默默放進日誌（老存檔已過 01 或 Lv.2 以上直接放）；完成主線 03 後、沒在打、沒有別的提示時才說一句
+  function practiceTick() {
+    const v = practice.view(),
+      fighting = !!ctx.fighting?.()
+    if (v.state === 'hidden') {
+      if (fighting || level() > 1 || mainDone('01')) practice.unlock()
+      return
+    }
+    if (v.pending && ctx.inv() && ++practiceWait >= 20) {
+      practiceWait = 0 // 每 5 秒試一次補發
+      practice.resume()
+    }
+    // 新手教學卡開著先讓它講完，最多等 15 秒
+    calm = fighting ? 0 : calm + 1
+    if (calm > 4 && !document.querySelector('.rcq-toast:not([hidden]), #toast.show' + (calm < 60 ? ', .rc-tut:not([hidden])' : '')) && practice.announce()) ctx.toast('想練身手的話，任務日誌「支線」裡有防身練習')
+  }
   const tick = setInterval(() => {
     if (globalThis.RC_MODAL || document.hidden) return
     const [x, y] = ctx.where()
@@ -303,6 +347,7 @@ export async function mountSideGame(ctx) {
       lastLv = level()
       onLevel()
     }
+    practiceTick()
     side.enter(x, y)
     boarSync()
     propsSync()
@@ -405,6 +450,7 @@ export async function mountSideGame(ctx) {
     side,
     board,
     ui,
+    practice,
     // 12-21 Astra 複驗 P2：正式模式（沒有示範工具）不對外公開隱藏任務引擎，避免從主控台寫入隱藏任務進度；本機、預覽站示範模式照舊
     hidden: hidden?.tools ? hidden : null,
     talk: (id) => side.talk(id) || !!hidden?.talk(id),
@@ -417,6 +463,7 @@ export async function mountSideGame(ctx) {
     destroy() {
       clearInterval(tick)
       cancelAnimationFrame(raf)
+      removeEventListener('rc:perfect', onPerfect)
       removeEventListener('rc:interact', onInteract)
       removeEventListener('rc:kill', onKill)
       removeEventListener('rc:level', onLevel)

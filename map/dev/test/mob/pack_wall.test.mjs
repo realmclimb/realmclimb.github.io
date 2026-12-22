@@ -7,7 +7,7 @@ const src=readFileSync(new URL('../../combat/combat.js',import.meta.url),'utf8')
 const section=(a,b)=>src.slice(src.indexOf(a),src.indexOf(b,src.indexOf(a)))
 const logic=[
  section('const SEGP=', 'function heroGapAt('),
- section('function mobSweep(', 'function mobUnstick('),
+ section('const badGround=', 'function shortMove('), section('function mobSweep(', 'function mobUnstick('),
  section('const SEPA=', 'function cbUpdate('),
  '({mobSep,mobTurn,bodyGap,mobBodyBlock})'
 ].join('\n')
@@ -63,7 +63,7 @@ test('骨架變長後斜退遇阻，利用剩餘路程沿障礙退出玩家膠�
  const code=[
   section('function capGap(', 'function separateLocalHero('),
   section('function heroGapAt(', 'function mobBlockHero('),
-  section('function mobSweep(', 'function mobUnstick('),
+  section('const badGround=', 'function shortMove('), section('function mobSweep(', 'function mobUnstick('),
   section('const PUSHA=', 'function leapTouch('),
   '({heroPushOut,heroGapAt})'
  ].join('\n')
@@ -83,7 +83,7 @@ test('骨架變長後斜退遇阻，利用剩餘路程沿障礙退出玩家膠�
 
 test('分離時斜向擦過圓端，最後一步不得把生物推入主角',()=>{
  const code=section('function capGap(', 'function separateLocalHero(')+
-  section('function mobSweep(', 'function mobUnstick(')+';({mobSweep,capGap})'
+  section('const badGround=', 'function shortMove(')+section('function mobSweep(', 'function mobUnstick(')+';({mobSweep,capGap})'
  const {mobSweep,capGap}=runInNewContext(code,{
   P:{X:0,Y:0},HERO_R:.36,CL:(x,l,h)=>Math.min(h,Math.max(l,x)),
   capOn:()=>true,gridH:()=>0,slopeAt:()=>0,waterAt:()=>0,mobFree:()=>true

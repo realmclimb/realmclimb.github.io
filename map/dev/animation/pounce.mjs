@@ -25,7 +25,7 @@ export const wolfPounce = {
   wrec: 0.3,
   // 騰空時身體往上抬多少（公尺，照出招進度平均分段）
   rise: {
-    line: [0, 0.03, 0.055, 0.075, 0.09, 0.095, 0.095, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.085, 0.08, 0.07, 0.06, 0.045, 0.03],
+    line: [0, 0.03, 0.055, 0.075, 0.09, 0.095, 0.095, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.1, 0.114, 0.127, 0.135, 0.128, 0.11, 0.05, 0.01],
     leap: [0, 0.015, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.025, 0.03, 0.04, 0.055, 0.075, 0.095, 0.115, 0.13, 0.135, 0.13],
   },
 }
@@ -174,8 +174,8 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
       rig.sample(idle, t + M.wind, launch, 0, w)
     } else if (line) {
       // 豹撲擊02 的第一次前掌落地約在原片 0.48 秒，後段留給受力與收勢。
-      // 原片蹬地那兩格前掌抽回太快（一格半公尺），前三成先慢後快，之後對回原本的時間
-      const source = 0.48 * (u < 0.3 ? u * (0.5 + u / 0.6) : u) + Math.max(0, recovery)
+      // 原片蹬地那兩格前掌抽回太快（一格半公尺），整段微微由慢到快，落地對回原本的時間（12-23：原本只壓前三成，第三成反而要用兩倍速追回來，前掌單格 27 公分）
+      const source = 0.48 * (u - 0.35 * u * (1 - u) ** 2) + Math.max(0, recovery)
       rig.sample(
         bite,
         Math.min(source, rig.duration(bite)),
@@ -212,8 +212,9 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     const flat = Math.hypot(tip.x, tip.z)
     if (flat < 0.05) return
     const reach = Math.hypot(flat, tip.y)
-    const drop = Math.atan2(tip.y, flat) - Math.asin(Math.max(-0.9, Math.min(0.9, (goal - hub.y) / reach)))
-    if (up ? drop >= 0 : drop <= 0) return
+    const over = Math.atan2(tip.y, flat) - Math.asin(Math.max(-0.9, Math.min(0.9, (goal - hub.y) / reach)))
+    // 上下限都做成圓角：原本頭一降到上限以下就突然放手，單格往下掉 15 公分
+    const drop = up ? (over - Math.sqrt(over * over + 0.02)) / 2 : (over + Math.sqrt(over * over + 0.02)) / 2
     side.set(tip.z, 0, -tip.x).normalize()
     root.parent.getWorldQuaternion(outer)
     tilt.setFromAxisAngle(side, drop * weight)
@@ -309,7 +310,7 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     } else {
       // 預備、落地與停步保留換腳動作，穩定後才全權鎖定。
       const weight = t < 0 ? 1 - ease((t + 0.34) / 0.34) : ease((recovery - 0.38) / 0.31)
-      if (t > 0) rig.root.position.y += riseAt(1) * (1 - ease(recovery / 0.2))
+      if (t > 0) rig.root.position.y += riseAt(1) * (1 - ease(recovery / (config.fade ?? 0.2)))
       pads.apply(null, 0, 1, heightAt, weight)
     }
   }

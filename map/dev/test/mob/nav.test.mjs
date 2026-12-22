@@ -10,7 +10,7 @@ function fixture(){
  let t=0,calls=0
  const world={
   CL:(x,a,b)=>Math.max(a,Math.min(b,x)),L:(a,b,u)=>a+(b-a)*u,STEP:.6,walkNear(){},mobSupport:()=>0,gridH:()=>0,
-  blocked:(x,y)=>Math.abs(x-4)<.3,slopeAt:()=>0,waterAt:()=>-2,
+  ang:a=>Math.atan2(Math.sin(a),Math.cos(a)),blocked:(x,y)=>Math.abs(x-4)<.3,slopeAt:()=>0,waterAt:()=>-2,
   mobFree(x,y){calls++;return !world.blocked(x,y)},
   performance:{now(){return t+=.02}}
  }

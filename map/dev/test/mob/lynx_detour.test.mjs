@@ -20,7 +20,7 @@ for (const [mode, px, py, x, y] of [
     const detour = runInNewContext(logic + '\ndetour', {
       PR: 0.35,
       L: (a, b, t) => a + (b - a) * t,
-      gridH: () => 0,
+      gridH: () => 0, mobSupport: () => 0,
       blocked: X => wall && Math.abs(X - 597) < 0.3,
       slopeAt: () => slope,
       waterAt: () => water,

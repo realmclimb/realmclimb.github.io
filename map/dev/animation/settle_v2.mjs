@@ -62,8 +62,9 @@ export function settle(T, bones, length) {
     end.updateMatrixWorld(true)
   }
   // loose：放寬倍數。穩定走跑的擺腿本來就快，只攔真正的跳；換動作、出招、受擊的接點才收緊
+  // ground：撲咬落地時給，腿慢半拍還伸著的那隻腳自己屈起來，不讓後面貼地把整隻一格頂高十公分
   // x、z 是身體中心的渲染座標，y 是站面高度，h 是朝向
-  return function step(dt, fresh, group, x, y, z, h, loose = 1) {
+  return function step(dt, fresh, group, x, y, z, h, loose = 1, ground = null) {
     if (dt <= 0) return
     const s = Math.sin(h),
       c = Math.cos(h)
@@ -107,7 +108,7 @@ export function settle(T, bones, length) {
         }
         // 幾個關節各自慢半拍，蹄尖可能繞過兩端都低的弧線、鑽進地面，後面貼地會把整隻墊高。屈膝把蹄尖抬回來，掌的朝向不變
         // 只管貼近地面的腳，和舉高去抓人的爪子；撲擊、奔跑擺在半空的不用管。抬的量也限速，不然膝蓋會在一格內折起來
-        const sunk = Math.max(0, Math.min((f.low > y + 0.2 * length ? f.low : Math.min(f.low, y + 0.05 * length)) - p.y, 0.14 * length)),
+        const sunk = Math.max(0, ground ? Math.min(ground(p.x, p.z) + 0.022 - p.y, 0.14 * length) : 0, Math.min((f.low > y + 0.2 * length ? f.low : Math.min(f.low, y + 0.05 * length)) - p.y, 0.14 * length)),
           rate = dt * 1.5 * length
         f.up += Math.max(-rate, Math.min(rate, sunk - f.up))
         if (f.up > 1e-4) {

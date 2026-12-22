@@ -1,0 +1,786 @@
+[
+  {
+    "id": "death",
+    "fix": false,
+    "frames": 145,
+    "self": {
+      "mm": 81.3797,
+      "frame": 4,
+      "over5": 145
+    },
+    "flat": {
+      "mm": 11.5351,
+      "frame": 84,
+      "over5": 110
+    },
+    "arena": {
+      "mm": 38.1818,
+      "frame": 62,
+      "over5": 145
+    }
+  },
+  {
+    "id": "emerge",
+    "fix": false,
+    "frames": 121,
+    "self": {
+      "mm": 301.577,
+      "frame": 101,
+      "over5": 121
+    },
+    "flat": {
+      "mm": 42.9662,
+      "frame": 96,
+      "over5": 50
+    },
+    "low": {
+      "mm": 189.7175,
+      "frame": 0,
+      "over5": 49
+    },
+    "mid": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "high": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "landingMm": [
+      -140.398,
+      60.356,
+      860.356
+    ]
+  },
+  {
+    "id": "hit",
+    "fix": false,
+    "frames": 61,
+    "self": {
+      "mm": 80.5561,
+      "frame": 18,
+      "over5": 61
+    },
+    "flat": {
+      "mm": 7.0165,
+      "frame": 17,
+      "over5": 28
+    },
+    "arena": {
+      "mm": 34.9256,
+      "frame": 22,
+      "over5": 61
+    }
+  },
+  {
+    "id": "idle",
+    "fix": false,
+    "frames": 181,
+    "self": {
+      "mm": 54.6225,
+      "frame": 68,
+      "over5": 181
+    },
+    "flat": {
+      "mm": 2.4697,
+      "frame": 84,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 34.2153,
+      "frame": 44,
+      "over5": 181
+    }
+  },
+  {
+    "id": "lunge",
+    "fix": false,
+    "frames": 139,
+    "self": {
+      "mm": 257.529,
+      "frame": 66,
+      "over5": 139
+    },
+    "flat": {
+      "mm": 38.553,
+      "frame": 71,
+      "over5": 2
+    },
+    "arena": {
+      "mm": 61.7854,
+      "frame": 71,
+      "over5": 125
+    }
+  },
+  {
+    "id": "tailswipe",
+    "fix": false,
+    "frames": 97,
+    "self": {
+      "mm": 81.3347,
+      "frame": 29,
+      "over5": 97
+    },
+    "flat": {
+      "mm": 7.0209,
+      "frame": 33,
+      "over5": 41
+    },
+    "arena": {
+      "mm": 34.9859,
+      "frame": 31,
+      "over5": 97
+    }
+  },
+  {
+    "id": "walk",
+    "fix": false,
+    "frames": 70,
+    "self": {
+      "mm": 182.9432,
+      "frame": 64,
+      "over5": 70
+    },
+    "flat": {
+      "mm": 11.4274,
+      "frame": 57,
+      "over5": 70
+    },
+    "arena": {
+      "mm": 40.2143,
+      "frame": 53,
+      "over5": 70
+    }
+  },
+  {
+    "id": "warn",
+    "fix": false,
+    "frames": 85,
+    "self": {
+      "mm": 81.1521,
+      "frame": 84,
+      "over5": 85
+    },
+    "flat": {
+      "mm": 2.4669,
+      "frame": 22,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 34.206,
+      "frame": 0,
+      "over5": 85
+    }
+  },
+  {
+    "id": "death",
+    "fix": true,
+    "frames": 145,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 26.77,
+      "ankle": 29.33,
+      "foot": 8.93,
+      "toe": 5.91,
+      "head": 31.23,
+      "snout": 2.86,
+      "tip": 3.77,
+      "jaw": 14.54
+    },
+    "excursionDeg": {
+      "knee": 22.27,
+      "ankle": 27.12,
+      "foot": 8.59,
+      "toe": 5.68,
+      "head": 30.61,
+      "snout": 2.86,
+      "tip": 3.77
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.48,
+      153.42
+    ],
+    "supportShiftMm": [
+      0,
+      412.18
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "restMm": [
+      0,
+      1.03
+    ]
+  },
+  {
+    "id": "emerge",
+    "fix": true,
+    "frames": 121,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 33.61,
+      "ankle": 37.3,
+      "foot": 11.71,
+      "toe": 7.75,
+      "head": 8.56,
+      "snout": 1.8,
+      "tip": 3.37,
+      "jaw": 12.99
+    },
+    "excursionDeg": {
+      "knee": 29.15,
+      "ankle": 35.13,
+      "foot": 11.37,
+      "toe": 7.52,
+      "head": 5.9,
+      "snout": 1.8,
+      "tip": 3.37
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.36,
+      140.82
+    ],
+    "supportShiftMm": [
+      0,
+      6.85
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "low": {
+      "mm": 0,
+      "frame": 15,
+      "over5": 0
+    },
+    "mid": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "high": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "landingMm": [
+      0,
+      0,
+      0
+    ]
+  },
+  {
+    "id": "hit",
+    "fix": true,
+    "frames": 61,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 16.65,
+      "ankle": 10.83,
+      "foot": 0.94,
+      "toe": 0.62,
+      "head": 8.47,
+      "snout": 1.55,
+      "tip": 2.89,
+      "jaw": 11.14
+    },
+    "excursionDeg": {
+      "knee": 12.56,
+      "ankle": 9.68,
+      "foot": 0.59,
+      "toe": 0.39,
+      "head": 6.97,
+      "snout": 1.55,
+      "tip": 2.89
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.48,
+      125.91
+    ],
+    "supportShiftMm": [
+      0.16,
+      9.06
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  },
+  {
+    "id": "idle",
+    "fix": true,
+    "frames": 181,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 7.62,
+      "ankle": 3.78,
+      "foot": 0.59,
+      "toe": 0.39,
+      "head": 3.09,
+      "snout": 0.77,
+      "tip": 1.44,
+      "jaw": 5.57
+    },
+    "excursionDeg": {
+      "knee": 3.22,
+      "ankle": 1.59,
+      "foot": 0.25,
+      "toe": 0.16,
+      "head": 0.99,
+      "snout": 0.77,
+      "tip": 1.44
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.48,
+      80.78
+    ],
+    "supportShiftMm": [
+      0.05,
+      0.96
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  },
+  {
+    "id": "lunge",
+    "fix": true,
+    "frames": 139,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 37.21,
+      "ankle": 43.19,
+      "foot": 8.2,
+      "toe": 5.42,
+      "head": 12.73,
+      "snout": 4.28,
+      "tip": 7.99,
+      "jaw": 30.83
+    },
+    "excursionDeg": {
+      "knee": 33.13,
+      "ankle": 41,
+      "foot": 7.85,
+      "toe": 5.19,
+      "head": 10.78,
+      "snout": 4.28,
+      "tip": 7.99
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.23,
+      285.29
+    ],
+    "supportShiftMm": [
+      0,
+      71.92
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 53,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 53,
+      "over5": 0
+    },
+    "openMm": 285.29,
+    "closeMm": 38.8
+  },
+  {
+    "id": "tailswipe",
+    "fix": true,
+    "frames": 97,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 15.01,
+      "ankle": 9.6,
+      "foot": 0.85,
+      "toe": 0.57,
+      "head": 6.52,
+      "snout": 0.77,
+      "tip": 1.44,
+      "jaw": 5.57
+    },
+    "excursionDeg": {
+      "knee": 10.89,
+      "ankle": 8.67,
+      "foot": 0.51,
+      "toe": 0.34,
+      "head": 5.49,
+      "snout": 0.77,
+      "tip": 1.44
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.48,
+      80.67
+    ],
+    "supportShiftMm": [
+      0.16,
+      4.88
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  },
+  {
+    "id": "walk",
+    "fix": true,
+    "frames": 70,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 26.62,
+      "ankle": 25.34,
+      "foot": 7.56,
+      "toe": 5,
+      "head": 3.55,
+      "snout": 0.77,
+      "tip": 1.44,
+      "jaw": 5.57
+    },
+    "excursionDeg": {
+      "knee": 39.27,
+      "ankle": 38.28,
+      "foot": 9.98,
+      "toe": 6.6,
+      "head": 1.79,
+      "snout": 0.77,
+      "tip": 1.44
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.47,
+      80.75
+    ],
+    "supportShiftMm": [
+      0,
+      6.38
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  },
+  {
+    "id": "warn",
+    "fix": true,
+    "frames": 85,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 14.72,
+      "ankle": 7.4,
+      "foot": 1.19,
+      "toe": 0.78,
+      "head": 6.76,
+      "snout": 2.06,
+      "tip": 3.85,
+      "jaw": 14.85
+    },
+    "excursionDeg": {
+      "knee": 10.23,
+      "ankle": 5.18,
+      "foot": 0.84,
+      "toe": 0.56,
+      "head": 4.82,
+      "snout": 2.06,
+      "tip": 3.85
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.38,
+      155.95
+    ],
+    "supportShiftMm": [
+      0.16,
+      3.24
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  },
+  {
+    "id": "charge",
+    "fix": true,
+    "frames": 159,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 37.04,
+      "ankle": 43.16,
+      "foot": 8.18,
+      "toe": 5.41,
+      "head": 12.71,
+      "snout": 4.27,
+      "tip": 7.98,
+      "jaw": 30.77
+    },
+    "excursionDeg": {
+      "knee": 32.98,
+      "ankle": 40.97,
+      "foot": 7.84,
+      "toe": 5.19,
+      "head": 10.76,
+      "snout": 4.27,
+      "tip": 7.98
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.46,
+      284.92
+    ],
+    "supportShiftMm": [
+      0,
+      71.66
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 62,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 62,
+      "over5": 0
+    }
+  },
+  {
+    "id": "spin",
+    "fix": true,
+    "frames": 97,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 14.96,
+      "ankle": 9.59,
+      "foot": 0.85,
+      "toe": 0.57,
+      "head": 6.52,
+      "snout": 0.77,
+      "tip": 1.44,
+      "jaw": 5.57
+    },
+    "excursionDeg": {
+      "knee": 10.84,
+      "ankle": 8.66,
+      "foot": 0.51,
+      "toe": 0.34,
+      "head": 5.49,
+      "snout": 0.77,
+      "tip": 1.44
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.48,
+      80.65
+    ],
+    "supportShiftMm": [
+      0.16,
+      4.88
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  },
+  {
+    "id": "kick",
+    "fix": true,
+    "frames": 79,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 15.01,
+      "ankle": 9.53,
+      "foot": 0.85,
+      "toe": 0.57,
+      "head": 6.52,
+      "snout": 0.77,
+      "tip": 1.44,
+      "jaw": 5.56
+    },
+    "excursionDeg": {
+      "knee": 10.89,
+      "ankle": 8.62,
+      "foot": 0.51,
+      "toe": 0.34,
+      "head": 5.47,
+      "snout": 0.77,
+      "tip": 1.44
+    },
+    "faces": 10516,
+    "gapeMm": [
+      36.48,
+      80.63
+    ],
+    "supportShiftMm": [
+      0.16,
+      4.86
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  },
+  {
+    "id": "chargeContact",
+    "fix": true,
+    "frames": 159,
+    "changedWeights": 63,
+    "peakDeg": {
+      "knee": 37.04,
+      "ankle": 43.16,
+      "foot": 8.18,
+      "toe": 5.41,
+      "head": 12.71,
+      "snout": 4.27,
+      "tip": 7.98,
+      "jaw": 26.39
+    },
+    "excursionDeg": {
+      "knee": 32.98,
+      "ankle": 40.97,
+      "foot": 7.84,
+      "toe": 5.19,
+      "head": 10.76,
+      "snout": 4.27,
+      "tip": 7.98
+    },
+    "faces": 10516,
+    "gapeMm": [
+      35.68,
+      249.88
+    ],
+    "supportShiftMm": [
+      0,
+      71.66
+    ],
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  }
+]

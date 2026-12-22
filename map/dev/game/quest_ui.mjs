@@ -33,7 +33,7 @@ export function questRecap(id, quest, flags) {
 // UI 只讀任務狀態，遊戲自行提供位置、按鍵設定與暫停策略。
 export function mountQuestUI(
   q,
-  { root = document.body, journalCode = () => 'KeyQ', journalKey = null, listen = true, onModal = () => {}, tideEta = null, reach = null } = {},
+  { root = document.body, journalCode = () => 'KeyQ', journalKey = null, listen = true, onModal = () => {}, tideEta = null, reach = null, onLine = () => {} } = {},
 ) {
   const make = (tag, cls, text) => {
     const node = document.createElement(tag)
@@ -108,8 +108,11 @@ export function mountQuestUI(
     let label = finishedAct ? explore : ''
     if (marker && Number.isFinite(X) && Number.isFinite(Y)) {
       const d = Math.hypot(X - mx, Y - my), r = reach ? reach(marker) : null
-      label =
-        (targetName || marker.name) +
+      // 12-22 任務 01 學第一招：不必站在原地，直接寫按哪個鍵
+      const key = marker.on === 'learn' ? input.label('skills') : null
+      label = marker.on === 'learn'
+        ? key && key !== '—' && !('ontouchstart' in window) ? '按 ' + key + ' 打開技能窗' : '點快捷列的「技能」'
+        : (targetName || marker.name) +
         '・' +
         (r == null || d > r + 2.5 ? Math.round(d) + ' m'
           : d >= r ? '再靠近一點'
@@ -199,6 +202,7 @@ export function mountQuestUI(
     const D = dlg()
     const open = !!D || journal
     tracker.hidden = open
+    if (!open || journal || !active) onLine(null)
     if (!open) {
       if (modal.open) {
         closeModal()
@@ -238,9 +242,12 @@ export function mountQuestUI(
       const quests = Object.entries(q.data.quests)
       const list = make('div', 'rcq-route')
       const detail = make('div', 'rcq-brief')
-      const total = quests.length
-      const finished = quests.filter(([id]) => v.completed.includes(id)).length
-      list.append(make('h3', '', '第一幕　信落艾柏'), make('small', '', '已完成　' + finished + ' / ' + total))
+      // 進度一幕一幕分開算，第一幕全破不會顯示成 5 / 9
+      const tally = (n) => {
+        const own = quests.filter(([, x]) => (x.act ?? 1) === n)
+        return make('small', '', '已完成　' + own.filter(([id]) => v.completed.includes(id)).length + ' / ' + own.length)
+      }
+      list.append(make('h3', '', '第一幕　信落艾柏'), tally(1))
       let act = 1
       detail.setAttribute('aria-live', 'polite')
       const selected = review ?? v.quest ?? v.completed.at(-1)
@@ -248,7 +255,7 @@ export function mountQuestUI(
         // 12-21 第二幕任務接在第一幕後面，另起一個標題
         if ((quest.act ?? 1) !== act) {
           act = quest.act
-          list.append(make('h3', '', ACTS[act] ?? '第' + act + '幕'))
+          list.append(make('h3', '', ACTS[act] ?? '第' + act + '幕'), tally(act))
         }
         const done = v.completed.includes(id)
         const here = v.quest === id
@@ -337,6 +344,8 @@ export function mountQuestUI(
       if (invites) modal.append(invites)
       modal.showModal()
     }
+    // 目前唸到哪一句（05 對圖跟著畫）。放在 showModal 之後，圖才疊得到對話框上層
+    if (active && !journal) onLine({ quest: v.quest, step: v.step, line })
     ;(actions.querySelector('.rcq-go,.rcq-choice') ?? actions.firstElementChild ?? top.lastElementChild).focus({ preventScroll: true })
   }
   // 12-17 T119 A7：等潮的步驟直接顯示倒數（「距低潮 04:41」），每秒更新；不再只寫「中潮 1 分後轉潮」讓玩家自己推算
