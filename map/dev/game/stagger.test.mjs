@@ -49,7 +49,7 @@ function hooks(strN) {
     mobStagger: (m, dur) => { calls.push(dur); Object.assign(m.cb, { st: 'stag', t: 0, stagD: dur, immune: dur + 0.9 }) },
   }
   const H = runInNewContext(
-    combat.slice(start, end) + '\nSV2=__mod;v2Setup();\n({v2Poise,v2Push,v2Stun,get SW(){return SW}})',
+    combat.slice(combat.indexOf('const LEASH='), combat.indexOf('// ---------- 小工具')) + combat.slice(start, end) + '\nSV2=__mod;v2Setup();\n({v2Poise,v2Push,v2Stun,get SW(){return SW}})',
     ctx,
   )
   return { H, calls }
