@@ -18,7 +18,7 @@ export class World {
     this.free = []; this.top = 0; this.clips = clipTable(); this.nClips = this.clips.names.length
     this.groups = buildGroups(cfg.homes); this.gidOf = new Map(); for (const g of this.groups) for (const id of g.ids) this.gidOf.set(id, g.gid)
     this.own = this.groups.map(() => ({ ent: null, epoch: 0, rows: new Map(), ats: new Map(), kills: new Map(), sen: new Map(), want: null, since: 0 }))
-    this.out = []; this.bins = []; this.links = new Map(); this.linkDirty = false; this.n = 0; this.hz = 0; this.mobHold = 0; this.waitAt = 0; this.dirty = 0; this.savedAt = -1e9
+    this.out = []; this.bins = []; this.links = new Map(); this.linkDirty = false; this.n = 0; this.hz = 0; this.mobHold = 0; this.waitAt = 0; this.dirty = 0; this.savedAt = -1e9; this.alone = null
     this.now = now
   }
   get online() { return this.ents.size }
@@ -102,6 +102,8 @@ export class World {
     this.ents.set(slot, e); this.byPeer.set(e.peer, e)
     if (this.ents.size === 2) this.mobHold = this.now + 1000 /* 第一位原本單機計算野獸，等他把位置送上來再指派 */
     this.out.push(this.joinItem(e)); this.to(gate, { k: 'ok', cid: h.cid, slot, resumed: false })
+    /* 全服第一個人：野獸由他自己算，把世界保存的狀態（屍體補上沒人在線的時間）重送一次 */
+    if (this.ents.size === 1) { this.alone = e; this.own.forEach((o, g) => { if (o.rows.size) this.out.push({ k: 'own', g, slot: -1, e: o.epoch, r: this.rowsNow(o) }) }) }
   }
   drop(e, clean) {
     this.release(e)
@@ -160,7 +162,9 @@ export class World {
   }
   routeDamage(e, d) { this.linkDirty = true; for (const o of this.ownersFor(e)) if (o !== e) this.to(o.gate, { k: 'to', slot: o.slot, src: e.slot, d }) }
   mobRows(e, it) {
-    const o = this.own[it.g]; if (!o || o.ent !== e || o.epoch !== it.e) return /* 交接後舊主控的快照一律不收 */
+    /* 任期 -1＝全服只剩他一人時自己算的結果（血量、死亡、重生有變才送）。第二個人進場後，到這一群指派主控之前也還收，好把最後狀態交出來 */
+    const o = this.own[it.g], solo = it.e === -1 && this.alone === e && (this.ents.size === 1 || this.now < this.mobHold + 4000)
+    if (!o || (solo ? o.ent && o.ent !== e : o.ent !== e || o.epoch !== it.e)) return /* 交接後舊主控的快照一律不收 */
     for (const r of it.r) if (r[0] === 'senba' && r[5] === it.g) { o.sen.set(r[1], { r, at: this.now }); this.dirty = 2; const w = this.byPeer.get(r[1]); if (w && w !== e) this.to(w.gate, { k: 'sen', slot: w.slot, g: it.g, e: it.e, r: [r] }) }
     const r = []
     for (let x of it.r) {
@@ -172,7 +176,7 @@ export class World {
       o.rows.set(x[0], x); o.ats.set(x[0], this.now); r.push(x)
     }
     if (!r.length) return
-    this.out.push({ k: 'rows', g: it.g, e: o.epoch, r })
+    this.out.push({ k: 'rows', g: it.g, e: o.epoch, r, ...(solo ? { by: e.slot } : null) })
   }
   /* 獎勵收據：某隻某一代死亡時，誰出過多少傷。由世界保存，之後只能增加（遲到的傷害帳），不能改少或消失 */
   receive(o, x) {
@@ -217,7 +221,7 @@ export class World {
   tick(now = Date.now()) {
     this.now = now; this.n++
     for (const e of [...this.ents.values()]) if (e.lost && now - e.lost >= this.cfg.graceMs) this.remove(e)
-    this.queue()
+    this.queue(); if (this.ents.size === 1) this.alone = this.ents.values().next().value
     if (this.n % this.cfg.mobEvery === 0 || this.mobAt === 0) { this.mobAt = this.n; if (this.ents.size > 1) this.assign() }
     if (this.linkDirty) this.relink()
     /* 建議頻率：有上行預算（單一 Durable Object）時按人數平均降；只剩一人時請他安靜，讓物件可以休眠 */

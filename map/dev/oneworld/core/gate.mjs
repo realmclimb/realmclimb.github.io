@@ -131,8 +131,8 @@ export class Gate {
         case 'say': this.say.push([it.peer, it.n, it.t]); break
         case 'ev': if (e) this.evs.push({ e, js: '[' + it.slot + ',' + J(it.l) + ']' }); break
         case 'links': { const c = this.bySlot.get(it.slot); (this.linkOf || (this.linkOf = new Map())).set(it.slot, it.l); if (c) { c.relinked = it.l.filter(x => !c.links?.includes(x)).concat(c.relinked || []); c.links = it.l; c.dirty = true } break }
-        case 'own': { const g = this.mobs[it.g] || (this.mobs[it.g] = { rows: new Map() }); g.slot = it.slot; g.e = it.e; for (const r of it.r) if (r[0] !== 'senba') g.rows.set(r[0], { t: T, js: J(r) }); this.owns.push(it); break }
-        case 'rows': { const g = this.mobs[it.g]; if (g && g.e === it.e) for (const r of it.r) g.rows.set(r[0], { t: T, js: J(r) }); break }
+        case 'own': { const g = this.mobs[it.g] || (this.mobs[it.g] = { rows: new Map() }); g.slot = it.slot; g.e = it.e; g.by = 0; for (const r of it.r) if (r[0] !== 'senba') g.rows.set(r[0], { t: T, js: J(r) }); this.owns.push(it); break }
+        case 'rows': { const g = this.mobs[it.g]; if (g && g.e === it.e) { g.by = it.by || 0; for (const r of it.r) g.rows.set(r[0], { t: T, js: J(r) }) } break }
         case 'to': { const c = this.bySlot.get(it.slot); if (c) (c.to || (c.to = [])).push('[' + it.src + ',' + J(it.d) + ']'); break }
         case 'sen': { const c = this.bySlot.get(it.slot); if (c) (c.sen || (c.sen = [])).push('[' + it.g + ',' + it.e + ',' + J(it.r) + ']'); break }
         case 'hz': if (!this.hz) for (const c of this.bySlot.values()) c.ackAt = now; this.hz = it.v; break
@@ -158,7 +158,7 @@ export class Gate {
     }
   }
   uncell(e) { const s = this.grid.get(e.cell); if (s) { s.delete(e); if (!s.size) this.grid.delete(e.cell) } }
-  forget(c, slot) { c.kn[slot] = 0; if (c.known.delete(slot)) (c.out || (c.out = [])).push(slot); if (c.tier.delete(slot)) { for (const k of ['near', 'mid', 'far']) c[k] = c[k].filter(s => s !== slot); c.want = c.want.filter(e => e.slot !== slot) } }
+  forget(c, slot) { c.kn[slot] = 0; const held = !!c.held?.delete(slot); if (c.known.delete(slot) || held) (c.out || (c.out = [])).push(slot); if (c.tier.delete(slot)) { for (const k of ['near', 'mid', 'far']) c[k] = c[k].filter(s => s !== slot); c.want = c.want.filter(e => e.slot !== slot) } }
   enter(it, now) {
     const c = this.byCid.get(it.cid); if (!c) { this.items.push({ k: 'bye', slot: it.slot, cid: it.cid, clean: true }); return }
     const old = this.bySlot.get(it.slot); if (old && old !== c) { old.st = 'no'; this.kill(old, 4002, 'replaced') }
@@ -192,6 +192,7 @@ export class Gate {
     for (const e of cand) put(e, B[e.slot] < nb || fill1?.has(e.slot) ? 1 : B[e.slot] < mb || fill2?.has(e.slot) ? 2 : 3)
     if (c.links) for (const s of c.links) { const e = this.ents.get(s); if (e && e !== me && e.at) put(e, 3) }
     for (const s of c.known.keys()) if (!tier.has(s)) { c.known.delete(s); c.kn[s] = 0; (c.out || (c.out = [])).push(s) }
+    if (c.held) { for (const s of c.held) if (!tier.has(s)) { c.held.delete(s); (c.out || (c.out = [])).push(s) } if (!c.held.size) c.held = null }
     if (want.length > 1) want.sort((a, b) => Math.hypot(a.x - X, a.y - Y) - Math.hypot(b.x - X, b.y - Y))
     c.tier = tier; c.near = near; c.mid = mid; c.far = far; c.want = want
   }
@@ -226,10 +227,11 @@ export class Gate {
   /* 停送期間只送空的位置包：對方收到就會回報拍號，才知道通了。不送任何狀態，免得送了一半以為對方已經知道 */
   probe(c, T, buf) { buf[0] = 2; buf[1] = T & 255; buf[2] = (T >> 8) & 255; buf[3] = Math.round(this.hz * 10); buf[4] = buf[5] = 0; buf[6] = c.q & 255; this.send(c, buf.slice(0, HEAD)) }
   /* 恢復：漏掉的名單、外觀、任期、野獸整份重給，並附上「現在看得到的完整編號」（vis），前端把不在裡面的角色刪掉。
-     已認識的人再收一次 in 當成全量更新，不會重建角色 */
+     已認識的人再收一次 in 當成全量更新，不會重建角色。
+     held＝名單上有、但外觀還沒輪到補送的人（每拍 25 人，500 人要約 2 秒）：這段空窗裡離線或走遠也要通知前端刪掉 */
   resume(c) {
     if (c.paused) this.items.push({ k: 'stall', slot: c.slot, cid: c.cid, v: 0 })
-    c.paused = c.need = false; c.again = true; c.dirty = false; c.known.clear(); c.kn.fill(0); c.out = null; c.mob = []; c.force = []; this.rebuild(c)
+    c.paused = c.need = false; c.again = true; c.dirty = false; c.known.clear(); c.kn.fill(0); c.out = null; c.mob = []; c.force = []; this.rebuild(c); c.held = new Set(c.tier.keys())
   }
   ownJs() { return J(this.mobs.map((g, i) => [i, g.slot > 0 ? this.ents.get(g.slot)?.peer || '' : '', g.e])) }
   text(c, T, ro, say, clips) {
@@ -240,7 +242,7 @@ export class Gate {
       const l = c.want.splice(0, this.cfg.enterPerTick), a = []
       for (const e of l) {
         if (this.ents.get(e.slot) !== e) continue
-        c.known.set(e.slot, T); c.kn[e.slot] = 1; c.force.push(e.slot)
+        c.known.set(e.slot, T); c.held?.delete(e.slot); c.kn[e.slot] = 1; c.force.push(e.slot)
         a.push('[' + e.slot + ',' + J(e.peer) + ',' + (c.uid === e.uid ? 1 : 0) + ',' + (e.js || (e.js = J(e.meta))) + (this.linked(c, e.slot) ? ',' + J(e.soc) : '') + ']')
       }
       if (a.length) s += ',"in":[' + a.join() + ']'
@@ -264,7 +266,7 @@ export class Gate {
     for (let g = 0; g < this.mobs.length; g++) {
       const m = this.mobs[g], G = this.groups[g]; if (!m || !m.rows.size || !G) continue
       const d = Math.hypot(G.x - me.x, G.y - me.y) - G.r; if (d > 170) continue
-      if (m.slot === c.slot) { c.mob[g] = T; continue }
+      if (m.slot === c.slot || m.by === c.slot) { /* 自己送上來的不送回去 */ c.mob[g] = T; continue }
       const last = c.mob[g] || 0; if (d > 60 && T - last < 5) continue
       const l = []; for (const r of m.rows.values()) if (r.t > last) l.push(r.js)
       if (l.length) { s += (s ? ',' : '') + '[' + g + ',' + m.e + ',[' + l.join() + ']]'; c.mob[g] = T }

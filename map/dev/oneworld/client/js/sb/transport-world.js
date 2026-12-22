@@ -17,6 +17,12 @@ export function worldTransport(env) {
     get online() { return ok ? world.roster.size : 0 },
     peerOf: g => world.owners[g]?.[0] || '', /* 這群野獸的主控（peer）；空字串＝沒人主持 */
     epochOf: g => world.owners[g]?.[1] || 0,
+    /* 全服只剩自己時，野獸的血量、死亡、重生仍要交給世界保存（任期 -1）。rows：mobsync 打包好的列 */
+    keep(rows) {
+      if (!ok || ws?.readyState !== 1) return false; const by = new Map()
+      for (const r of rows) { const g = (env.groupOf || (() => 0))(r[0]); if (!by.has(g)) by.set(g, [g, -1, []]); by.get(g)[2].push(r) }
+      try { ws.send(JSON.stringify({ t: 'p', d: { w72: [...by.values()] } })) } catch (e) { return false } return true
+    },
     take() { const f = world.feed; world.feed = []; return f }, /* mobsync 每拍取走：{ g, peer, epoch, set, rows } */
   }
   const setState = (s, info = {}) => { world.state = s; world.info = info; try { world.change?.(s, info) } catch (e) {} }

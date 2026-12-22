@@ -669,6 +669,7 @@ export function createMobSync(room, world) {
   // 接手者先套用伺服器保存的最後快照（血量、傷害帳本、重生代），再開始計算，避免血量回跳與重複掉落。
   function handover() {
     const w = world2()
+    keepAlone(w)
     for (const f of w.take()) {
       if (f.epoch !== w.epochOf(f.g) && !f.set) continue // 上一任期的殘留
       // 自己接手時只有「指派」附的快照可信；之後同任期若再收到自己的列就略過
@@ -700,6 +701,35 @@ export function createMobSync(room, world) {
       n.follow = who !== me
       n.focus = null
     }
+  }
+  // 全服只剩自己時由本機計算。血量、生死、重生代有變才交給世界保存：每秒最多一次，死亡與重生立刻送；
+  // 有第二個人進來（hz > 0）就每拍送，並在交出主控的那一刻把改過的每一隻再送一次最新狀態，接手者才接得上。
+  const kept = new Map() // 編號 → 上次交出去的「重生代｜血量｜生死」
+  const touched = new Set()
+  let keepAt = 0,
+    alone = false
+  function keepAlone(w) {
+    if (!w.online) return // 斷線期間照樣自己算，連回來再把差異補上
+    const now = performance.now(), was = alone
+    alone = w.online === 1
+    if (!alone && !was) return kept.clear()
+    const rows = []
+    let urgent = !alone || w.hz > 0
+    for (const m of mobs) {
+      if (!m) continue
+      const n = m.net, dead = m.cb.st === 'dead', old = kept.get(n.id)
+      if (!old) kept.set(n.id, [n.gen, m.cb.hp, dead])
+      else if (old[0] !== n.gen || old[1] !== m.cb.hp || old[2] !== dead) {
+        if (old[0] !== n.gen || old[2] !== dead) urgent = true
+        touched.add(n.id)
+        rows.push(m)
+      } else if (!alone && touched.has(n.id)) rows.push(m)
+    }
+    if (rows.length && (urgent || now - keepAt >= 1000) && w.keep(rows.map(pack))) {
+      keepAt = now
+      for (const m of rows) kept.set(m.net.id, [m.net.gen, m.cb.hp, m.cb.st === 'dead'])
+    }
+    if (!alone) touched.clear()
   }
   function tick(dt) {
     if (doc?.hidden) return

@@ -1,5 +1,5 @@
---- /tmp/rv/map/mp/mobsync.mjs	2026-12-22 09:41:19.000000000 +0800
-+++ client/map/mp/mobsync.mjs	2026-12-22 13:47:04.345755229 +0800
+--- a/map/mp/mobsync.mjs
++++ b/map/mp/mobsync.mjs
 @@ -1,5 +1,6 @@
  import { packPoise, restorePoise, sharedPoise, queueStrike, acknowledge, directRow, settleStrikes } from './stagger_sync.mjs'
  import { createMobView } from './mobview.mjs'
@@ -120,7 +120,7 @@
        a.X = s[0]
        a.Y = s[1]
        a.mode = !!b[2]
-@@ -646,8 +661,46 @@
+@@ -646,8 +661,76 @@
      // 原主控的識別碼通常較小。重連後若還有人能主持，繼續跟隨，
      // 避免滿三秒就用落後一個網路往返的帳本反搶。全員都在等時由最早者接手。
      if (!ready && low === me && now - joined >= 3000) rejoining = false
@@ -132,6 +132,7 @@
 +  // 接手者先套用伺服器保存的最後快照（血量、傷害帳本、重生代），再開始計算，避免血量回跳與重複掉落。
 +  function handover() {
 +    const w = world2()
++    keepAlone(w)
 +    for (const f of w.take()) {
 +      if (f.epoch !== w.epochOf(f.g) && !f.set) continue // 上一任期的殘留
 +      // 自己接手時只有「指派」附的快照可信；之後同任期若再收到自己的列就略過
@@ -164,10 +165,39 @@
 +      n.focus = null
 +    }
 +  }
++  // 全服只剩自己時由本機計算。血量、生死、重生代有變才交給世界保存：每秒最多一次，死亡與重生立刻送；
++  // 有第二個人進來（hz > 0）就每拍送，並在交出主控的那一刻把改過的每一隻再送一次最新狀態，接手者才接得上。
++  const kept = new Map() // 編號 → 上次交出去的「重生代｜血量｜生死」
++  const touched = new Set()
++  let keepAt = 0,
++    alone = false
++  function keepAlone(w) {
++    if (!w.online) return // 斷線期間照樣自己算，連回來再把差異補上
++    const now = performance.now(), was = alone
++    alone = w.online === 1
++    if (!alone && !was) return kept.clear()
++    const rows = []
++    let urgent = !alone || w.hz > 0
++    for (const m of mobs) {
++      if (!m) continue
++      const n = m.net, dead = m.cb.st === 'dead', old = kept.get(n.id)
++      if (!old) kept.set(n.id, [n.gen, m.cb.hp, dead])
++      else if (old[0] !== n.gen || old[1] !== m.cb.hp || old[2] !== dead) {
++        if (old[0] !== n.gen || old[2] !== dead) urgent = true
++        touched.add(n.id)
++        rows.push(m)
++      } else if (!alone && touched.has(n.id)) rows.push(m)
++    }
++    if (rows.length && (urgent || now - keepAt >= 1000) && w.keep(rows.map(pack))) {
++      keepAt = now
++      for (const m of rows) kept.set(m.net.id, [m.net.gen, m.cb.hp, m.cb.st === 'dead'])
++    }
++    if (!alone) touched.clear()
++  }
    function tick(dt) {
      if (doc?.hidden) return
      const now = performance.now()
-@@ -665,13 +718,16 @@
+@@ -665,13 +748,16 @@
        connected = true
        beat = 0
        timer = globalThis.window?.setInterval?.(pulse, 500) ?? null
@@ -186,7 +216,7 @@
        host = next
        lastFrame = null
        for (const m of mobs)
-@@ -700,7 +756,7 @@
+@@ -700,7 +786,7 @@
          a.events = pr.e72
          readEvents(a, pr.e72)
        }
@@ -195,7 +225,7 @@
          // 同一主控送來的舊快照不能把已解除的必暴或已使用的命中序號倒回去。
          if (senba && (!valid(pr.mobFrame, 1e12) || pr.mobFrame <= (a.frame || 0))) continue
          if (senba) a.frame = pr.mobFrame
-@@ -720,12 +776,16 @@
+@@ -720,12 +806,16 @@
        ledger(me, dmg)
        for (let i = 1; i < players.length; i++) ledger(players[i].id, players[i].pr)
        if (senba) {
@@ -217,7 +247,7 @@
          senba?.pack(rows)
        }
      }
-@@ -745,6 +805,7 @@
+@@ -745,6 +835,7 @@
    return {
      tick,
      skill,
