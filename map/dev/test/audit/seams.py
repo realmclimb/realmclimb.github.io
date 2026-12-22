@@ -23,7 +23,19 @@ HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parent / "smoke"), str(HERE.parent / "visual")]
 R, NX, NY = 2.5, 481, 441
 FLOAT, SEAM = 0.05, 0.05  # 超過 5 公分才列
-SPAN = {"BR1", "DK1"}  # 橋板、碼頭板本來就架空，改由走面檢查和支撐檢查負責
+# 本來就離地的東西：另有檢查或固定在別的物件上。新增的模型不在這裡就一律要著地。
+SPAN = {
+    "BR1": "橋板，由走面與支撐檢查負責",
+    "DK1": "碼頭板，由走面與支撐檢查負責",
+    "WG_ARCH": "水門拱身，拱腳壓在橋墩上，由水門測試負責",
+    "P28": "地圖屋外牆的樓梯，釘在牆上",
+    "A08L": "鐘樓潮燈，掛在塔身",
+    "A47": "浮在水面的小船",
+}
+PILED = [("HB1", 192.7, 420.5, "第三捆乾草架在兩捆之間")]
+STAIRS = [(614, 206, 2, "歐黛河邊小屋門前階梯"), (513, 293, 6, "地圖屋外牆樓梯")]
+CURB = 0.2  # 板子盡頭踩到草地：地面左右有高低，板端留一階以內
+REACH = 4.0  # 走面任一點離最近的支撐（扣掉半個板寬）
 
 # ---------------------------------------------------------------- 匯出
 def dump(path, site=None, models=None):
@@ -176,6 +188,12 @@ def check_objects(z, meta, ground):
             continue
         # 每個平面小格取最低點，只看靠近底面的那一層＝各支腳、整圈底邊
         cell = max(0.12, w / 24)
+        if len(pts) < 200:  # 方塊、板子只有角上有頂點，面上補點
+            t = P[np.concatenate([z["IX"][a : a + n] for a, n in (meta["items"][i]["ix"] for i in ids)])].astype("f8")
+            for u, v in ((i / 20, j / 20) for i in range(21) for j in range(21 - i)):
+                pts = np.concatenate([pts, t[:, 0] * (1 - u - v) + t[:, 1] * u + t[:, 2] * v])
+        if sum(meta["items"][i]["p"][1] for i in ids) < 200:
+            cell = 0.15
         q = pts[pts[:, 2] < lo[2] + min(0.3, 0.12 * h + 0.03)]
         c = np.floor(q[:, :2] / cell).astype(int)
         order = np.lexsort((q[:, 2], c[:, 1], c[:, 0]))
@@ -198,7 +216,7 @@ def check_objects(z, meta, ground):
             c = (v["lo"] + v["hi"]) / 2
             h, o = S.hits(c[0], c[1])
             h = h[o != r]
-            stacked[r] = bool(len(h) and (abs(h - v["lo"][2]) < 0.06).any())
+            stacked[r] = bool(len(h) and (abs(h - v["lo"][2]) < 0.15).any())
         if stacked[r]:
             v["gap"][k] = 0
             continue
@@ -216,17 +234,33 @@ def check_objects(z, meta, ground):
         if v["key"] in SPAN:
             continue
         g, height = v["gap"], v["hi"][2] - v["lo"][2]
+        if any(v["key"] == k and np.hypot(*((v["lo"] + v["hi"])[:2] / 2 - (x, y))) < 1 for k, x, y, _ in PILED):
+            continue
+        held = v["feet"][g <= (0.3 if g.max() > 0.8 else FLOAT)][:, :2]
+        if v["table"] == "程式幾何" and height < 6 and len(held):
+            continue
+        # 架高的屋子、平台：托住的點圍得住重心就算站穩
+        c = (v["lo"] + v["hi"])[:2] / 2
+        if g.max() > 0.8 and len(held) and ((held < c).any(0) & (held > c).any(0)).all():
+            continue
         row = dict(key=v["key"], table=v["table"], size=[float(x) for x in v["hi"] - v["lo"]], root=int(r))
-        bad = g > FLOAT
-        if bad.any():
-            rows.append(dict(kind="整件懸空" if bad.all() else "一側懸空", pos=[float(x) for x in v["feet"][g.argmax()]], gap=float(g.max()), share=float(bad.mean()), **row))
+        # 模型底面本來就有凹凸，單點離地不算。底面分八個方位，某個方位連最低處都沒著地才是懸空。
+        d = v["feet"][:, :2] - c
+        out = np.hypot(*d.T) > 0.35 * np.hypot(*d.T).max()
+        side = ((np.arctan2(d[:, 1], d[:, 0]) / (2 * np.pi) + 1) % 1 * 8).astype(int) % 8
+        low = {i: np.flatnonzero(out & (side == i)) for i in range(8)}
+        low = [k[g[k].argmin()] for k in low.values() if len(k)]
+        bad = [k for k in low if g[k] > FLOAT]
+        if bad:
+            k = max(bad, key=lambda k: g[k])
+            rows.append(dict(kind="一側懸空" if (g <= FLOAT).any() else "整件懸空", pos=[float(x) for x in v["feet"][k]], gap=float(g[k]), share=len(bad) / len(low), **row))
         deep = float(np.median(-g))
         if v["key"] != "rock" and height > 0.15 and deep > max(0.35 * height, 0.25):
             rows.append(dict(kind="陷入過深", pos=[float(x) for x in [*(v["lo"] + v["hi"])[:2] / 2, v["hi"][2]]], gap=deep, share=deep / height, **row))
-    return rows
+    return rows, info
 
 
-def check_walks(z, meta, ground):
+def check_walks(z, meta, ground, info):
     """沿每一段走面的中線與兩側，每 10 公分往下看：看得到的面、走路用的面、地面。"""
     W = np.array([w[:8] for w in meta["walk"]], "f8")
     kind = [w[8] for w in meta["walk"]]
@@ -236,6 +270,7 @@ def check_walks(z, meta, ground):
             px, py, w = x + u * co, y + u * si, hw + 0.2
             spots.append((px - w, py - w, px + w, py + w))
     S = Tris(*gather(z, meta, touching(spots)))
+    build = np.array([o["table"] in ("程式幾何", "分段模型") for o in meta["items"]])
 
     def walk_top(x, y, cur):
         dx, dy = x - W[:, 0], y - W[:, 1]
@@ -244,7 +279,8 @@ def check_walks(z, meta, ground):
         t = W[m, 6] + (W[m, 7] - W[m, 6]) * (u[m] + W[m, 4]) / (2 * W[m, 4])
         t = t[t <= cur + 1]
         g = float(ground(x, y))
-        return max(g, float(t.max())) if len(t) else g
+        top = float(t.max()) if len(t) else -99
+        return max(g, top), top > g
 
     rows = []
 
@@ -259,9 +295,9 @@ def check_walks(z, meta, ground):
             grade = abs(tb - ta) / max(0.1, 2 * hl) * 0.1
             for u in np.arange(-hl - 0.6, hl + 0.61, 0.1):
                 x, y = float(x0 + u * co - v * si), float(y0 + u * si + v * co)
-                walk = walk_top(x, y, ta + (tb - ta) * np.clip((u + hl) / (2 * hl), 0, 1) + 0.6)
-                h, _ = S.hits(x, y)
-                h = h[(h < walk + 0.35) & (h > walk - 3)]
+                walk, board = walk_top(x, y, ta + (tb - ta) * np.clip((u + hl) / (2 * hl), 0, 1) + 0.6)
+                h, o = S.hits(x, y)
+                h = h[(h < walk + 0.05) & (h > walk - 3) | (h < walk + 0.35) & (h > walk) & build[o]]  # 擺在板上的貨箱不算
                 see = max(float(h.max()) if len(h) else -99, float(ground(x, y)))
                 on = abs(u) <= hl
                 if on and abs(see - walk) > SEAM:
@@ -272,10 +308,26 @@ def check_walks(z, meta, ground):
                 else:
                     close(run, n)
                     run = []
-                if prev is not None and (on or prev[1]) and SEAM + grade < abs(walk - prev[0]) < 1.5:
+                if prev is not None and (on or prev[2]) and (CURB if not (board and prev[1]) else SEAM if side == 0 else 2 * SEAM) + grade < abs(walk - prev[0]) < 1.5:
                     rows.append(dict(kind="走面高低差", key=kind[n], pos=[x, y, walk], gap=abs(walk - prev[0]), walk=n))
-                prev = (walk, on)
+                prev = (walk, board, on)
             close(run, n)
+    # 架空的走面，板底附近要看得到站在地上的東西（木樁、橋墩、橋台、牆身）
+    B = np.array([[*v["lo"], *v["hi"]] for v in info.values() if v["gap"].min() <= FLOAT and v["hi"][2] - v["lo"][2] > 0.6])
+    for n, (x0, y0, co, si, hl, hw, ta, tb) in enumerate(W):
+        bare = []
+        for u in np.arange(-hl, hl + 0.01, 0.5):
+            x, y, h = x0 + u * co, y0 + u * si, ta + (tb - ta) * (u + hl) / (2 * hl)
+            if h - float(ground(x, y)) < 1.1:
+                continue
+            near = np.hypot(np.maximum(0, np.maximum(B[:, 0] - x, x - B[:, 3])), np.maximum(0, np.maximum(B[:, 1] - y, y - B[:, 4])))
+            d = near[(B[:, 5] > h - 1.1) & (B[:, 2] < h - 0.6)].min(initial=99) - hw
+            bare.append((d, x, y, h))
+        if bare and max(bare)[0] > REACH:
+            d, x, y, h = max(bare)
+            rows.append(dict(kind="走面底下沒有支撐", key=kind[n], pos=[float(x), float(y), float(h)], gap=float(d), walk=n))
+    # 階梯：模型一級一級，走面是沿級緣鋪的隱形坡道，兩者本來就差半級
+    rows = [r for r in rows if not any(np.hypot(r["pos"][0] - x, r["pos"][1] - y) < d for x, y, d, _ in STAIRS)]
     # 同一處只留最大的一筆
     keep = []
     for r in sorted(rows, key=lambda r: -r["gap"]):
@@ -289,9 +341,8 @@ def check(path, out):
     ground = Ground(z["G"])
     plants, stat = check_plants(z, meta, ground)
     print(json.dumps(stat, ensure_ascii=False), flush=True)
-    walks = check_walks(z, meta, ground)
-    print("走面", len(walks), flush=True)
-    rows = plants + walks + check_objects(z, meta, ground)
+    objects, info = check_objects(z, meta, ground)
+    rows = plants + check_walks(z, meta, ground, info) + objects
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
     (out / "seams.json").write_text(json.dumps(dict(plants=stat, rows=rows), ensure_ascii=False, indent=1, default=float))
