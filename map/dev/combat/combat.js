@@ -2663,7 +2663,7 @@ function hitEnchantFX(avatar,m,point,heavy=false){
  contactFX?.enchantHit(enchantOwner(avatar),m,point,heavy);
 }
 if(!OLD_FX){
- Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
+ Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=4171e8ccae').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
  .then(([mod,defs])=>{
   for(const id of ['cleave','quake','judge','reap'])if(!defs[id])throw Error('缺少特效 '+id);
   contactFX=mod.createContact?.(THREE,scene,QN==='low');

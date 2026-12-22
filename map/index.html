@@ -29,6 +29,47 @@ rcMap.type='importmap'
 rcMap.textContent=JSON.stringify(rcAliases)
 document.head.append(rcMap)
 </script>
+<script id="rcHeal">
+// 剛部署完幾秒內，節點可能用新網址（rcv-雜湊~檔名）回上一版的內容，瀏覽器會照規則存一年，之後怎麼重新整理都是新頁面配舊檔。
+// 載入過的檔在閒置時從瀏覽器快取讀回來核對雜湊（正常情況不發任何網路請求，也不擋載入）。不符就略過快取重抓；
+// 還在標題或載入畫面就重新整理一次（同一個分頁只准一次），已在遊戲中就用新版提示請玩家自己選時間。這段不靠任何模組，模組壞掉也能跑。
+const rcHeal=(()=>{
+ if(!rcPages||!globalThis.crypto?.subtle||!globalThis.PerformanceObserver)return {idle:async()=>{}}
+ const seen=new Set(),queue=[];let busy=null,bad=false
+ const wanted=u=>/\/rcv-([a-f0-9]{10})~[^/]*$/.exec(u.split(/[?#]/)[0])?.[1]
+ const rest=ms=>new Promise(r=>setTimeout(r,ms))
+ async function right(u,cache,want){
+  const r=await fetch(u,{cache,priority:'low'})
+  if(!r.ok)throw 0
+  const d=new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer()))
+  return Array.from(d.slice(0,5),x=>x.toString(16).padStart(2,'0')).join('')===want
+ }
+ async function check(u){
+  const want=wanted(u)
+  try{if(await right(u,'force-cache',want))return}catch{return}   // 讀不到就不判斷，不能因為斷線重新整理
+  bad=true
+  for(const ms of [0,3000,8000,20000]){if(ms)await rest(ms);try{if(await right(u,'reload',want))return}catch{}}
+ }
+ async function drain(){
+  await new Promise(r=>globalThis.requestIdleCallback?requestIdleCallback(r,{timeout:4000}):setTimeout(r,1500))
+  await Promise.all([1,2,3,4].map(async()=>{while(queue.length)await check(queue.shift())}))
+  if(!bad)return
+  bad=false
+  const L=document.getElementById('load')
+  if(L&&!L.classList.contains('out')&&!document.body.classList.contains('ccm'))try{
+   if(!sessionStorage.getItem('rc_heal')){sessionStorage.setItem('rc_heal','1');if(sessionStorage.getItem('rc_heal')){console.warn('讀到上一版的檔案，已換新並重新整理');location.reload();return}}
+  }catch{}   // 記不住就不重新整理，免得一直重整
+  globalThis.rcStale=true;dispatchEvent(new CustomEvent('rc:stale'))
+ }
+ function add(names){
+  for(const u of names)if(wanted(u)&&!seen.has(u)&&u.startsWith(new URL('.',location.href).href)){seen.add(u);queue.push(u)}
+  if(queue.length&&!busy)busy=drain().finally(()=>{busy=null;if(queue.length)add([])})
+ }
+ // 有些檔走原網址再轉到帶章的網址（光球框、特效設定），換算成轉過去的那個
+ new PerformanceObserver(l=>add(l.getEntries().map(e=>rcVersioned(e.name)))).observe({type:'resource',buffered:true})
+ return {async idle(){while(busy)await busy}}
+})()
+</script>
 <script>
 // 啟動期也可能出錯。僅保留固定分類、遊戲模組與行號，不存原文、網址、堆疊或錯誤物件。
 const rcIssues=[]
@@ -161,7 +202,7 @@ select{width:100%}
 #load .shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 60% 70% at 18% 30%,rgba(40,18,52,.5),rgba(40,18,52,.22) 55%,transparent 80%);transition:opacity .4s}
 #load.ing .shade{opacity:0}
 #ttl{position:absolute;left:clamp(20px,7vw,110px);top:clamp(24px,12vh,140px);max-width:min(560px,86vw);text-shadow:0 2px 14px rgba(60,30,70,.55),0 1px 2px rgba(40,20,40,.5);transition:opacity .4s}
-@font-face{font-family:"RC Map Hand";src:url("fonts/rc_maphand.woff2?v=3ef1df6ce6") format("woff2");font-display:swap}
+@font-face{font-family:"RC Map Hand";src:url("fonts/rc_maphand.woff2?v=3394504b9a") format("woff2");font-display:swap}
 /* 12-21 製作人：標題 Logo 改用遊戲內地圖的手寫字（中文辰宇落雁體子集 RC Map Hand、英文 Macondo）；theme_parchment.css 對所有元素 font-family !important，這裡要用 !important 蓋過 */
 #ttl .en{font:clamp(15px,1.8vw,20px) "Macondo","Cinzel",serif;font-family:"Macondo","Cinzel",serif!important;letter-spacing:.42em;color:#fff3df}
 #ttl h2{margin:2px 0 4px;font:400 clamp(72px,12vw,140px)/1.05 "RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif;font-family:"RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif!important;letter-spacing:.18em;color:#fffaf0;text-shadow:0.9px 0px 0 #fffaf0,-0.9px 0px 0 #fffaf0,0px 0.9px 0 #fffaf0,0px -0.9px 0 #fffaf0,0.63px 0.63px 0 #fffaf0,-0.63px 0.63px 0 #fffaf0,0.63px -0.63px 0 #fffaf0,-0.63px -0.63px 0 #fffaf0,0 4px 18px rgba(60,30,70,.65),0 2px 4px rgba(40,20,40,.55)}
@@ -321,12 +362,12 @@ body.ccm #toast{opacity:0!important;visibility:hidden}
 <template id="laterStyles">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Macondo&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.onload=null;this.media='all';window.dispatchEvent(new Event('rc:fonts'))">
-<link rel="stylesheet" href="./dev/game/quest_ui.css?v=7a079de81e">
+<link rel="stylesheet" href="./dev/game/quest_ui.css?v=01bbc35c6a">
 <style>#tideNow{position:fixed;right:14px;bottom:262px;z-index:5;padding:3px 9px;border-radius:5px;background:rgba(20,22,18,.78);border:1px solid rgba(244,236,217,.16);color:#cfe6f5;font:12px "Noto Sans TC",sans-serif;pointer-events:none}
 body.dev #tideNow{display:none}.lb.qmk{border-left-color:#ffd24a!important;color:#ffe9a8;font-weight:700;font-size:14px}</style>
-<link rel="stylesheet" href="./dev/game/theme_parchment.css?v=f95da1ef69"><!-- 12-15 製作人選定：奇幻羊皮紙＋木框介面（放在各模組 CSS 之後覆蓋外觀） -->
-<link rel="stylesheet" href="./dev/game/hud2.css?v=ca33d1c0c0"><!-- 12-16 介面改版：三種風格 ?ui=a/b/c，新 HUD（血魔球、經驗條） -->
-<link rel="stylesheet" href="./dev/game/adventure.css?v=f8ce25abaa">
+<link rel="stylesheet" href="./dev/game/theme_parchment.css?v=82113c2069"><!-- 12-15 製作人選定：奇幻羊皮紙＋木框介面（放在各模組 CSS 之後覆蓋外觀） -->
+<link rel="stylesheet" href="./dev/game/hud2.css?v=917ccc3f73"><!-- 12-16 介面改版：三種風格 ?ui=a/b/c，新 HUD（血魔球、經驗條） -->
+<link rel="stylesheet" href="./dev/game/adventure.css?v=906b0a5ee6">
 </template>
 <script>
 coverQueued.then(()=>{
@@ -442,8 +483,8 @@ addEventListener('pointerdown',unlockTitle,true);addEventListener('keydown',unlo
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
 <script src="cc/meshopt_decoder.js"></script><!-- 12-13 模型無損壓縮的解碼器（meshoptimizer，MIT） -->
-<script src="cc/f1/f1sway.js?v=9fb8ca8dea"></script><!-- 12-15 高級髮型冠編長髮（h201）的骨頭擺動、碰撞、臉型跟隨；要在 cc.js 之前載入 -->
-<script src="cc/cc.js?v=a1160336af"></script><!-- 12-15 cc.js 改過就換版本（md5 前 10 碼），避免瀏覽器快取舊檔配新頁面 -->
+<script src="cc/f1/f1sway.js?v=b9b62158b9"></script><!-- 12-15 高級髮型冠編長髮（h201）的骨頭擺動、碰撞、臉型跟隨；要在 cc.js 之前載入 -->
+<script src="cc/cc.js?v=ba447066ef"></script><!-- 12-15 cc.js 改過就換版本（md5 前 10 碼），避免瀏覽器快取舊檔配新頁面 -->
 </template>
 <script>
 const nativeBench=new URLSearchParams(location.search).get('bench')==='1080';
@@ -2650,7 +2691,7 @@ function missingModels(){
 }
 function startHigh(){
  if(!detailAPI||QN==='low')return;
- const get=(n,retry)=>hqTrack((hqManifest??=loadJSON('m/hq/index.json?v=0bb845a93d')
+ const get=(n,retry)=>hqTrack((hqManifest??=loadJSON('m/hq/index.json?v=497e6b0a8d')
   .then(names=>new Set(names)).catch(e=>{hqManifest=null;throw e})).then(files=>{
   if(!files.has(n))throw Error('高模清單缺少 '+n);
   return loadGLB('m/hq/'+n+'.json').then(g=>toPhong(g.scene,n))
@@ -5567,7 +5608,7 @@ function hitEnchantFX(avatar,m,point,heavy=false){
  contactFX?.enchantHit(enchantOwner(avatar),m,point,heavy);
 }
 if(!OLD_FX){
- Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
+ Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=4171e8ccae').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
  .then(([mod,defs])=>{
   for(const id of ['cleave','quake','judge','reap'])if(!defs[id])throw Error('缺少特效 '+id);
   contactFX=mod.createContact?.(THREE,scene,QN==='low');
@@ -8358,7 +8399,7 @@ const MAPF='"Macondo","RC Map Hand","LXGW WenKai TC",serif';
 // 外部字型 CSS 不擋登入。若晚於本機字型才抵達，等 Macondo 可用再補畫已開過的大地圖。
 function refreshMapFont(){BEASTL=null;if(mmBig2)try{buildBigMap()}catch(e){}}
 try{
- const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=3ef1df6ce6')})`);
+ const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=3394504b9a')})`);
  document.fonts.add(ff);
  Promise.allSettled([ff.load(),document.fonts.load('20px Macondo')]).then(refreshMapFont);
  window.addEventListener('rc:fonts',()=>document.fonts.load('20px Macondo').then(refreshMapFont,()=>{}),{once:true})
@@ -8694,7 +8735,7 @@ function mmBag(x,y,s,b){
   mx.strokeText(t,dx,dy);mx.fillStyle='#5a2a08';mx.fillText(t,dx,dy)
  }
  mx.restore()}const NFACE_NONE=new Set();   /* 12-17 sid、oren 補拍完成（模型離玩家遠時隱藏，要暫時打開才拍得到） */
-const NFACE=new Image();let nfaceOk=false;NFACE.onload=()=>{nfaceOk=true};NFACE.src=rcVersioned('ui/npc_faces.png?v=cd82221177');
+const NFACE=new Image();let nfaceOk=false;NFACE.onload=()=>{nfaceOk=true};NFACE.src=rcVersioned('ui/npc_faces.png?v=71a690435e');
 // 同名魚販仍各用固定座標，唯一的 NPC 才追蹤巡路位置。
 const mmCounts=new Map();
 for(const [id] of NPCS)mmCounts.set(id,(mmCounts.get(id)||0)+1);
@@ -9218,7 +9259,7 @@ async function hidNpc(id){
 function sideMm(map,s){if(SIDEG)try{SIDEG.minimap(mx,map,s)}catch(e){}}
 async function sideInit(cid){try{SIDEG?.destroy();SIDEG=null;
  const{mountSideGame}=await import('./dev/game/side_game.mjs');
- const load=k=>(k==='side'?fetch(rcVersioned('./dev/game/side_quests.json?v=245cef2449')):k==='bounty'?fetch(rcVersioned('./dev/game/bounty_board.json?v=b939d298cb')):k==='bounty2'?fetch(rcVersioned('./dev/game/bounty_act2.json?v=260a2a99a5')):fetch(rcVersioned('./dev/game/hidden_quests.json?v=6893bda4fe'))).then(r=>{if(!r.ok)throw Error('支線資料 '+r.status);return r.json()});
+ const load=k=>(k==='side'?fetch(rcVersioned('./dev/game/side_quests.json?v=9729d76f4c')):k==='bounty'?fetch(rcVersioned('./dev/game/bounty_board.json?v=235107fc44')):k==='bounty2'?fetch(rcVersioned('./dev/game/bounty_act2.json?v=52c033f780')):fetch(rcVersioned('./dev/game/hidden_quests.json?v=f8632f48ea'))).then(r=>{if(!r.ok)throw Error('支線資料 '+r.status);return r.json()});
  SIDEG=await mountSideGame({THREE,scene,E,ground:(X,Y)=>walkTop(X,Y,999),qui:QUI,quest:QST,cid,store:progressStore,load,
   level:()=>window.__grow?.get()?.lv,exp:n=>window.__grow&&window.__grow.exp(n,'quest'),expOnce:(n,rc)=>window.__grow?.expOnce?.(n,'quest',rc)??{ok:false},inv:()=>INV,where:()=>[P.X,P.Y],
   npcPos:id=>{const p=qNpcPos(id);return p?[p[0],p[1]]:null},
@@ -9232,8 +9273,8 @@ async function sideInit(cid){try{SIDEG?.destroy();SIDEG=null;
   onModal(open){panelSound(open,'bag');window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});
  window.__side=SIDEG;console.log('side ok')}catch(e){console.log('side init fail',e&&e.message)}}
 async function questInit(){try{
- const[{createQuestEngine,linkActs},{mountQuestUI},act1,act2]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch(rcVersioned('./dev/game/quests_act1.json?v=69f47b3ff5')).then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()}),
-  fetch(rcVersioned('./dev/game/quests_act2.json?v=7268118d2f')).then(r=>{if(!r.ok)throw Error('第二幕任務資料 '+r.status);return r.json()}).catch(e=>{console.log('act2 data fail',e.message);return null})]);
+ const[{createQuestEngine,linkActs},{mountQuestUI},act1,act2]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch(rcVersioned('./dev/game/quests_act1.json?v=dabe4d2edc')).then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()}),
+  fetch(rcVersioned('./dev/game/quests_act2.json?v=b8a30683fe')).then(r=>{if(!r.ok)throw Error('第二幕任務資料 '+r.status);return r.json()}).catch(e=>{console.log('act2 data fail',e.message);return null})]);
  // 12-21 第二幕：任務表完整載入才把 04 接到 05；載入失敗就只用第一幕（第二幕紀錄原樣保留，不拿空白狀態蓋回），請玩家重新整理
  let data=act1,a2ok=false;if(act2)try{data=linkActs(act1,act2);a2ok=true}catch(e){console.log('act2 link fail',e.message)}
  if(!a2ok)setTimeout(()=>toast('第二幕任務資料載入失敗，請重新整理再試（你的進度沒有被改動）'),4000);
@@ -9833,8 +9874,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=0f187b0f3c')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=9467819959'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=7e9a8870e2')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=a64e9d86ec'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
@@ -9884,7 +9925,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   heroReady=focused.then(loadHero)
   groundReady=focused.then(loadGroundTex)
   // 描述包不占模型佇列。慢網、舊版或離線失敗仍走逐檔快取。
-  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=0523d1c79d'),{signal:AbortSignal.timeout?.(3000)})
+  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=3c1f240234'),{signal:AbortSignal.timeout?.(3000)})
    .then(r=>r.ok?r.json():null).catch(()=>null)
  });
  // 下載與建圖並行，模組本身仍由各階段初始化與處理失敗。
