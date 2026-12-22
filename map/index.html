@@ -4779,19 +4779,29 @@ function navLine(m,x,y,u,v,z){
 function navTick(){
  if(!navQueue.length)return
  const end=performance.now()+2
+ let wait=0
  do{
   const r=navQueue[0],m=r.mob,c=m.cb
   if(c?.route!==r||(c.st!=='chase'&&!(c.st==='roam'&&c.returning))||m.net?.follow){navQueue.shift();continue}
+  // 貼身繞位以目前站位為起點：還在煞車就先等牠停穩，讓別隻先算
+  if(r.flank&&!r.go&&(m.v1||0)>.3&&c.capW){
+   if(++wait>navQueue.length)return
+   navQueue.push(navQueue.shift());continue
+  }
+  r.go=true
   if(r.job.next().done){r.job=null;r.still=0;r.age=0;navQueue.shift()}
  }while(navQueue.length&&performance.now()<end)
 }
 function navMove(m,dt,speed){
  const c=m.cb
  if(c.route?.flank){
+  // 還在算繞位路線：順著衝勢煞停，不是一格定住
+  if(c.route.i>=c.route.points.length&&c.capW&&(m.v1||0)>0){mobAccel(m,dt,0,20);return}
   m.v1=0
   // 一格內可能走完短路段。把剩餘步長用在下一段，每一段各自掃掠，不切角。
   const r=c.route,p=r.points
-  let left=dt*Math.min(speed,3.5)
+  c.route.v=Math.min(speed,3.5,(c.route.v||.6)+LOCO.acc*dt)
+  let left=dt*(c.capW?c.route.v:Math.min(speed,3.5))
   while(left>.001&&r.i<p.length){
    const turn=r.turns?.[p.length-r.i]
    if(turn!==undefined){
@@ -4882,7 +4892,7 @@ function turnStep(m,err,max,dt){
  return turn
 }
 // 轉身時頭或尾巴會掃到牆、樹、石頭：以碰到的那一端為軸，把身體往另一邊讓開再轉，不再頂著牆轉不動
-function mobFace(m,err,max,dt){
+function mobFace(m,err,max,dt,step=true){
  m.nudged=false
  const h0=m.head,turn=turnStep(m,err,max,dt),h=h0+turn
  if(!turn)return true
@@ -4899,7 +4909,7 @@ function mobFace(m,err,max,dt){
  }
  m.wv=0
  // 前後都頂住（牆、同伴）時退一小步讓出空間，下一格再轉。原本會整隻定住，等半秒才改走繞位路線
- if(c?.capW&&(m.v1||0)<.8&&Math.abs(err)>.2){
+ if(step&&c?.capW&&(m.v1||0)<.8&&Math.abs(err)>.2){
   const s=NUDGE_V*dt,first=c.nudge||0
   for(let i=0;i<NUDGE.length;i++){
    const n=(first+i)%NUDGE.length,a=h0+NUDGE[n]
@@ -4979,7 +4989,7 @@ function aimMove(m,M,face,dt){
  if(M.shape==='circle'||M.shape==='cone'&&Math.abs(delta)<M.arc*.5){m.v1=0;return true}
  // 牆角連轉向都受阻時，只有已在原爪擊預警扇形內的目標才可用當前朝向起手。
  if(m.cb.lockT>.55&&M===m.cb.moves.tiger_swipe&&!m.cb.force?.length&&Math.abs(delta)<M.arc+.12){m.v1=0;return true}
- if(mobFace(m,delta,7,dt)||m.nudged){m.nudged=false;m.v1=0;locoAnim(m);return false}
+ if(mobFace(m,delta,7,dt,false)){m.v1=0;locoAnim(m);return false}
  // 正後方若被灌木擋住，沿兩側試退。只走第一條通過身體與地形掃掠的路。
  const a=face+Math.PI,s=dt*2
  for(let i=0;i<=12;i++){
