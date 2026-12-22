@@ -3,7 +3,7 @@
 import { scatterSteps } from './leaves.mjs'
 export const IVY = { ultra: { share: .42, reach: 60, size: 1.15 }, extreme: { share: 1, reach: 110, size: 1 } }
 // 種一棟要幾十毫秒：切成小段，每格最多做這麼久，走路時不會頓一下。
-export const SLICE = 1.5
+export const SLICE = 1.2
 export const hash2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) }
 export function noise2(x, y) {
   const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g)
@@ -98,7 +98,7 @@ export function createIvy(T, { scene, wind, ground }) {
       const size = a.itemSize === 2 ? 2 : 3, out = new Float32Array(a.count * size)
       for (let i = 0; i < a.count; i++) {
         out[i * size] = a.getX(i) * k; out[i * size + 1] = a.getY(i) * k; if (size === 3) out[i * size + 2] = a.getZ(i) * k
-        if ((i & 511) === 511 && late()) yield
+        if ((i & 127) === 127 && late()) yield
       }
       return { array: out }
     }
@@ -115,7 +115,7 @@ export function createIvy(T, { scene, wind, ground }) {
     const tread = new Map(), out = new Set()
     let most = 0
     for (let i = 0; i < p.at.length / 3; i++) {
-      if ((i & 255) === 255 && late()) yield
+      if ((i & 63) === 63 && late()) yield
       n.fromArray(p.up, i * 3).applyMatrix3(normal).normalize()
       if (n.y < .85) continue
       v.fromArray(p.at, i * 3).applyMatrix4(matrix)
@@ -134,7 +134,7 @@ export function createIvy(T, { scene, wind, ground }) {
     normal.getNormalMatrix(matrix)
     const porch = wall ? null : yield* steps(p, matrix)
     for (let i = 0; i < p.at.length / 3; i++) {
-      if ((i & 255) === 255 && late()) yield
+      if ((i & 63) === 63 && late()) yield
       v.fromArray(p.at, i * 3).applyMatrix4(matrix)
       n.fromArray(p.up, i * 3).applyMatrix3(normal).normalize()
       const r = hash2(v.x * 3.7 + v.y, v.z * 5.1 - v.y), k = climbs(v.x, v.y, v.z, n.y, v.y - ground(v.x + 600, 550 - v.z), wall)

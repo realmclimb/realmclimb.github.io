@@ -52,5 +52,21 @@ test('蝴蝶飛行不超出檢查過的草地，窄石板路也擋得住', () =>
   for (let t = 0; t < 4000; t += .013) { const x = Math.sin(t) * 2.1 + Math.sin(t * 2.3) * .6, z = Math.cos(t * .83) * 2.1 + Math.cos(t * 1.9) * .6, k = Math.sqrt(1 + (x * x + z * z) / ROAM ** 2); far = Math.max(far, Math.hypot(x, z) / k) }
   assert.ok(far < ROAM, far)
   assert.equal(meadowSpot(() => true, 0, 0), true)
-  for (let a = 0; a < 6.283; a += .05) assert.equal(meadowSpot((x, y) => Math.abs(x * Math.cos(a) + y * Math.sin(a) - 1.9) > .7, 0, 0), false, a)
+  for (let a = 0; a < 6.283; a += .05) for (const at of [0, 1, 1.85]) assert.equal(meadowSpot((x, y) => Math.abs(x * Math.cos(a) + y * Math.sin(a) - at) > .4, 0, 0), false, a + ' ' + at)
+})
+test('視窗放大不換畫質：倍率立刻重算，已退掉的效果不會跳回來', async () => {
+  const { frameGuard } = await import('../../render/frame_guard.mjs')
+  const keep = {}, el = () => ({ style: {}, append() {}, after() {}, remove() {}, setAttribute() {} })
+  const put = (k, v) => { keep[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: v, configurable: true, writable: true }) }
+  put('document', { getElementById: () => el(), createElement: el, addEventListener() {}, body: el() }); put('localStorage', { getItem: () => null, setItem() {} }); put('devicePixelRatio', 2); put('innerWidth', 1920); put('innerHeight', 1080)
+  try {
+    let ratio = 0
+    const q = { high: { sm: 3072, pr: 1.75 }, ultra: { plus: true, budget: 7e6, sm: 4096, pr: 2, ss: 1.2 }, extreme: { plus: true, budget: 9e6, sm: 6144, pr: 2.5, ss: 1.35 } }
+    const g = frameGuard({ getPixelRatio: () => ratio, setPixelRatio: r => { ratio = r } }, { shadow: { mapSize: { x: 0, set(x) { this.x = x } } } }, q, 'extreme', { hz: 60, display: { pause() {}, tick: () => false } })
+    for (const [w, h] of [[5120, 2880], [3840, 2160], [1280, 720], [5120, 1440]]) { globalThis.innerWidth = w; globalThis.innerHeight = h; assert.equal(g.fit(), true); assert.ok(w * h * ratio * ratio <= 9e6 * 1.0001, w + ' ' + ratio) }
+    assert.equal(g.current.glass, true)
+  } finally { for (const k in keep) keep[k] ? Object.defineProperty(globalThis, k, keep[k]) : delete globalThis[k] }
+  const page = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
+  assert.match(page, /q\.budget\?Math\.min\(want,Math\.sqrt\(q\.budget/)
+  assert.match(page, /if\(grow\)ratio\(\);renderer\.setSize\(innerWidth,innerHeight,false\);if\(!grow\)ratio\(\)/)
 })

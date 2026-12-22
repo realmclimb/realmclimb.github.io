@@ -27,7 +27,7 @@ export function* scatterSteps(geometry, count, seed = 1, bottom = .12, late = ()
     const low = (p[a + 1] + p[b + 1] + p[c + 1]) / 3
     if (low > bottom) total += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
     sums[i] = total
-    if ((i & 511) === 511 && late()) yield
+    if ((i & 127) === 127 && late()) yield
   }
   const at = new Float32Array(count * 3), up = new Float32Array(count * 3), uv = new Float32Array(count * 2)
   for (let k = 0; k < count; k++) {
@@ -46,7 +46,7 @@ export function* scatterSteps(geometry, count, seed = 1, bottom = .12, late = ()
     l = Math.sqrt(l) || 1
     for (let j = 0; j < 3; j++) up[k * 3 + j] /= l
     for (let j = 0; j < 2; j++) uv[k * 2 + j] = t[a * 2 + j] * w + t[b * 2 + j] * u + t[c * 2 + j] * v
-    if ((k & 511) === 511 && late()) yield
+    if ((k & 63) === 63 && late()) yield
   }
   return { at, up, uv }
 }
