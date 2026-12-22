@@ -66,7 +66,7 @@ for name, c in D['data'].items():
                 rise = (.02 if V > 5 else .012 if V > 2 else .0035) * (1 if i in (-1, n) else 2.4); dy[s + i] = max(rise, low[j] * .8) - low[j]
         # 擺腿中段回到原片（扣掉身體壓低的份量，離地高度照舊）
         for g in ((.25, .5, .75) if sp == 'boar' else (.36, .5, .64)):
-            f0 = round(s + n + g * (N - n)); dz[f0] = dx[f0] = 0; dy[f0] = sink * .6 if low[f0 % N] < .1 else 0
+            f0 = round(s + n + g * (N - n)); dz[f0] = dx[f0] = 0; dy[f0] = max(sink * .6 if low[f0 % N] < .1 else 0, (.055 if V > 2 else .035) - low[f0 % N] if sp != 'boar' else 0)   # 往前擺的蹄子至少離地五公分，不貼著地刮過去
             # 野豬原片的前蹄先在肚子下停半圈，最後四格才一口氣甩到前面。改成整段擺腿平均往前送，留兩成五原片的個性
             if sp == 'boar': e = g * g * (3 - 2 * g); dz[f0] = .75 * (zc - half + 2 * half * e - toe[f0 % N][2])
         def full(d):
