@@ -299,7 +299,8 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
     const ms = t-seen0
     seen0 = t
     paced = true
-    if (clock && enabled && active && !menu.open && ms>0 && display.tick(ms)) moved = true
+    // 換螢幕要重新量更新率：平穩幀率和自動保護任一個開著就要量，不能只靠自動保護（高以下沒有保護計時器）。
+    if ((smooth || clock && enabled) && active && !menu.open && ms>0 && display.tick(ms)) moved = true
     const n = share()
     if (n>1 && t-drawn < (n-.5)*1000/probe.hz) return false
     drawn = t
@@ -357,10 +358,25 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
     clock = meter(q==='extreme'?75:100,change,shown)
     apply()
   }
+  // 換到不同倍率的螢幕：重建倍率表，但已經停掉的效果不可以打開。找同一組效果、退過同樣幾級倍率的那一級。
+  const effects = a => ['cloud','mirror','glass','glow','ao','leaf','shadow'].map(k=>a[k]).join()
+  function rescale() {
+    const same = (list,at) => { const e=effects(list[at]); let k=at; while (k>0 && effects(list[k-1])===e) k--; return k }
+    const mark = effects(plan[index]), step = index-same(plan,index)
+    dpr = devicePixelRatio
+    plan = levels(q,tiers,dpr)
+    let k = plan.findIndex(a=>effects(a)===mark)
+    if (k<0) k = 0
+    for (let n=0; n<step && k+1<plan.length && effects(plan[k+1])===mark; n++) k++
+    index = k
+    clock.pause()
+    apply()
+  }
   // 視窗大小變了：退檔進度記在不受視窗影響的表上，這裡只重新夾像素上限；放大再縮回也不會跳回已退掉的倍率。
   function fit() {
     if (!plan) return false
-    apply()
+    if (devicePixelRatio!==dpr) rescale()
+    else apply()
     return true
   }
   function pause() {
@@ -370,7 +386,7 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   }
   function tick(ms,active) {
     if (!clock) return
-    if (devicePixelRatio!==dpr) select(q)
+    if (devicePixelRatio!==dpr) rescale()
     if (!enabled) return
     if (!active || menu.open) { if (!skip) pause(); return }
     const shifting = paced ? moved : display.tick(ms)
@@ -392,6 +408,7 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   smoothCheck.onchange = ()=>{
     smooth = smoothCheck.checked
     try { localStorage.setItem(smoothKey,smooth?'1':'0') } catch {}
+    drawn = 0
     clock?.reset()
   }
   document.addEventListener('visibilitychange',pause)

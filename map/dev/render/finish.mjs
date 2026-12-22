@@ -54,7 +54,8 @@ float distantShade(float z){
  for(int i=0;i<6;i++){
   // 前三點都在光裡或都在影裡，就不必再查；只有影子邊緣才取滿六點。
   if(i==3&&(hit<.5||hit>2.5))return hit/3.*(1.-inside)*(1.-smoothstep(170.,560.,z));
-  float a=turn+float(i)*2.399963,r=sqrt((float(i)+.5)/6.)*1.7;
+  // 前三點分散在外、中、內三圈且相隔一百二十度，三點一致時整圈幾乎必然一致。
+  float a=turn+float(i)*2.0943951+(i>2?1.0471976:0.),r=sqrt(fract(.96+float(i)*.618034))*1.7;
   hit+=step(texture2D(vistaZ,p.xy+vec2(cos(a),sin(a))*r*vistaTexel).x,p.z-vistaBias);
  }
  return hit/6.*(1.-inside)*(1.-smoothstep(170.,560.,z));
