@@ -1,3 +1,4 @@
+import { armRelease } from './hero_release.mjs'
 import { dashChest } from './hero_dash.mjs'
 import { contacts } from './contact_v2.mjs'
 import { createPack } from './pack_v2.mjs'
@@ -103,6 +104,7 @@ function contactArc(T, root, shoulder) {
 }
 
 function player(T, root, skin, floor) {
+  const followArm = armRelease(T, root)
   const followDash = dashChest(T, root)
   const spine = root.getObjectByName('mixamorigSpine')
   const upper = root.getObjectByName('mixamorigSpine2')
@@ -147,6 +149,7 @@ function player(T, root, skin, floor) {
   function reset() {
     restore()
     prev = x = undefined
+    followArm(0, null)
     followDash(0, false)
     lastStrike = null
     reaction = lean = bank = speed = brace = load = headLag = 0
@@ -297,6 +300,7 @@ function player(T, root, skin, floor) {
       pose.add(upper, 0.12 * rise, 0.14 * shoulder, 0)
       pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
+    followArm(dt, c)
     rolling = roll
     carried = c.sword
     planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
