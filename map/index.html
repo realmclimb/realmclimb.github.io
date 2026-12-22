@@ -2221,12 +2221,13 @@ function footGrid(){if(FGn===FOOT.length)return;FGn=FOOT.length;FG=new Map();for
 function inFootG(X,Y,pad){const L=FG.get(Math.floor(X/8)*1000+Math.floor(Y/8));if(!L)return false;for(const f of L){const dx=X-f.X,dy=Y-f.Y;if(Math.abs(dx)>f.r+pad||Math.abs(dy)>f.r+pad)continue;const c=Math.cos(f.rot),s=Math.sin(f.rot);if(Math.abs(dx*c+dy*s)<f.hx+pad&&Math.abs(dx*s-dy*c)<f.hz+pad)return true}return false}
 // 12-22 連續草皮（高、超高、極限）。這裡只回答「這一點長不長草、長多高」，其餘都在顯示卡上。
 let turf=null,turfPending=false,turfSeen=''
+const onPlaza=(x,y)=>{for(const q of PLAZA)if(Math.hypot(x-q.x,y-q.y)<q.r+.25)return true;return false}
 function turfAt(x,y,out){
  out[0]=0;out[1]=.5;
  if(x<1||y<1||x>1199||y>1099)return;
  const k=gk(x,y),ri=RG[k];
   if(ri===1||ri===12||G[k]>86)return;
- for(const q of PLAZA)if(Math.hypot(x-q.x,y-q.y)<q.r+.25)return;
+ if(onPlaza(x,y))return;
  let d=.92,tall=.5;
  if(ri===0){
   if(!TOWNS||townQ(x,y,1)<235||townQ(x,y,0)>8||townQ(x,y,2)>8)return;
@@ -2381,7 +2382,7 @@ function updGrass(){
  for(;j<=stop&&n<GN;j++){
   if(entered&&j>grassRow&&(j-grassRow)%2===0&&performance.now()>=budget)break
   for(let i=x0;i<=x1&&n<GN;i++){const hx=hash(i,j),hy=hash(j*1.7,i*.3);const x=(i+hx)*st,y=(j+hy)*st;if(Math.hypot(x-grassX,y-grassY)>RAD||x<0||y<0||x>1200||y>1100)continue;
-  const k=gk(x,y),ri=RG[k];if(ri===1||ri===12)continue;if(ri===0){if(!TOWNS||townQ(x,y,1)<235||townQ(x,y,0)>8||townQ(x,y,2)>8||hash(i*.37,j*.91)>.3||blocked(x,y,gridH(x,y)+.05))continue}else{const aw=AW[k*4]+AW[k*4+1]+AW[k*4+2]+AW[k*4+3];if(aw>.35||G[k]>86)continue;
+  const k=gk(x,y),ri=RG[k];if(ri===1||ri===12)continue;if(ri===0){if(!TOWNS||townQ(x,y,1)<235||townQ(x,y,0)>8||townQ(x,y,2)>8||hash(i*.37,j*.91)>.3||onPlaza(x,y)||blocked(x,y,gridH(x,y)+.05))continue}else{const aw=AW[k*4]+AW[k*4+1]+AW[k*4+2]+AW[k*4+3];if(aw>.35||G[k]>86)continue;
   const dens=ri===11?.9:ri===10||ri===9?.7:ri===5?(Q.undergrowth||.25):ri===2?.35:.5;if(hash(i*.37,j*.91)>dens||inFootG(x,y,.05))continue}const h=gridH(x,y);if(h<waterAt(x,y)+.1)continue;
   o3.position.set(x-600,h-.03,550-y);o3.rotation.set(0,hx*6.28,0);const sd=Math.hypot(x-HOME0[0],y-HOME0[1]),s=(.7+hy*.6)*(sd<14?L(.3,1,SS(5,14,sd)):1);o3.scale.set(s,s*(ri===11?1.25:1),s);o3.updateMatrix();o3.matrix.toArray(grassMatBack,n*16);
   gcol.setRGB(colNat[k*3],colNat[k*3+1],colNat[k*3+2]).multiplyScalar(QN==='low'?1.6:1.18+.37*hash(i*.83,j*.31));if(lush){
@@ -6919,7 +6920,7 @@ function buildPlants(){if(!TOWNS)return;const T=TOWNS;let sd=77;const rr=()=>{sd
   for(let lx=-f.hx+.5;lx<f.hx-.3;lx+=1.1){if(rr()>.55)continue;const[X,Y]=at(lx,-(f.hz+.42));if(okG(X,Y))add(pick(),X,Y,.8)}
   for(const[a,bb]of[[-1,-1],[1,-1],[-1,1],[1,1]]){if(rr()>.5)continue;const[X,Y]=at(a*(f.hx+.65),bb*(f.hz+.65));if(okG(X,Y))add('moss',X,Y,1.05+rr()*.35)}}
  // 空地：草地中間零星的蕨叢、苔墩（一叢 1～3 株）
- for(let Y=T.Y0;Y<T.Y0+T.S;Y+=2.7)for(let X=T.X0;X<T.X0+T.S;X+=2.7){const x=X+rr()*2.2,y=Y+rr()*2.2,k=cell(x,y);if(k<0||!T.free[k]||T.dist[k]<1.6||!okG(x,y)||townQ(x,y,1)<235||rr()>.16)continue;
+ for(let Y=T.Y0;Y<T.Y0+T.S;Y+=2.7)for(let X=T.X0;X<T.X0+T.S;X+=2.7){const x=X+rr()*2.2,y=Y+rr()*2.2,k=cell(x,y);if(k<0||!T.free[k]||T.dist[k]<1.6||!okG(x,y)||townQ(x,y,1)<235||onPlaza(x,y)||rr()>.16)continue;
   const n=1+Math.floor(rr()*3);for(let a=0;a<n;a++){const xx=x+(rr()-.5)*1.4,yy=y+(rr()-.5)*1.4;if(okG(xx,yy))add(rr()<.6?'fern':'moss',xx,yy,.75+rr()*.4)}}
  // 小樹：草地夠大的地方，彼此 7 m 以上、離建築 3.2 m 以上
  // 店家門前 10 m 是作業場／人潮，不種樹、不放空地植物
