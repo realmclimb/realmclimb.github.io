@@ -940,7 +940,7 @@ function clipSet(sex, k, NN, root) {
   const THREE = H.THREE, out = {}, RT = H.RTC[sex];
   const keep = c => { c.tracks = c.tracks.filter(t => NN.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName)); return c; };
   const HCJ = H.HCJ || {};
-  for (const n in HCJ) { try { const c = THREE.AnimationClip.parse(HCJ[n]); if (RT) H.rtClip(c, RT); keep(c); if (Math.abs(k - 1) > .005) for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= k; if (n === 'Walking_Backwards' && RT && H.MHJ && H.localStride && !/oldmh/.test(location.search)) H.localStride(root, c); else if (H.travelRate(n)) H.prepareWalk(c); out[n] = c; } catch (e) {} }
+  for (const n in HCJ) { try { const c = THREE.AnimationClip.parse(HCJ[n]); if (RT) H.rtClip(c, RT); keep(c); if (Math.abs(k - 1) > .005) for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= k; if ((n === 'Walking_Backwards' || n === 'Running_Strafe_Left' || n === 'Running_Strafe_Right') && RT && H.MHJ && H.localStride && !/oldmh/.test(location.search)) H.localStride(root, c); else if (H.travelRate(n)) H.prepareWalk(c); out[n] = c; } catch (e) {} }
   const MHJ = H.MHJ, MHF = H.MHF;
   if (MHJ && (sex === 'm' || (sex === 'f' && MHF)) && !/oldmh/.test(location.search)) {
     const f = k * .71327 / .4316;
