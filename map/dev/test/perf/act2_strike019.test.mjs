@@ -152,7 +152,7 @@ test('沼背獸受擊亮邊在停格的第七格退完，不改材質原色',()=
     src.slice(src.indexOf('function cbTime(dt)'),src.indexOf('let shakeAge='))
   const mat=new T.MeshStandardMaterial({emissive:0x211111}),base=mat.emissive.clone()
   const cb={flash:.75,mats:[mat],ftone:2}
-  const {step,flash}=Function('THREE','MOBS','CB','motion',code+
+  const {step,flash}=Function('THREE','MOBS','CB','motion','const beginYield=()=>{};'+code+
     ';installMobRim(MOBS[0].cb);return {step:cbTime,flash:mobFlash}')(T,[{cb,marsh:{}}],{hs:.13},null)
   const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader}
   mat.onBeforeCompile(shader)

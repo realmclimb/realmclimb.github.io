@@ -10,7 +10,7 @@
  const q=new URLSearchParams(location.search),n=new URLSearchParams();for(const k of keep)if(q.has(k))n.set(k,q.get(k));
  const t=n.toString();history.replaceState(history.state,'',location.pathname+(t?'?'+t:'')+location.hash)
 }catch(e){}})()</script>
-<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=15baf0408c","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=ace79f792b","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=fc5c0cf654","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=a7d83d5667","./dev/animation/hero_life.mjs":"./dev/animation/hero_life.mjs?v=364045ba77","./dev/animation/hero_release.mjs":"./dev/animation/hero_release.mjs?v=e5c4153a06","./dev/animation/hero_dash.mjs":"./dev/animation/hero_dash.mjs?v=29ed160870","./dev/animation/boss_presence.mjs":"./dev/animation/boss_presence.mjs?v=be02299b1a","./dev/animation/boss_clips.mjs":"./dev/animation/boss_clips.mjs?v=f0e99100ca","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=3860bd52ae","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=dba0aae1fa","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=e333a42a01","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=bdfe666dd2","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=24914fffad","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=7f60f504cc","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=8fff609616","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=1936a35c1e","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=a4490b5f5f","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=6bc67942d3","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=b00b33c54c","./dev/animation/settle_v2.mjs":"./dev/animation/settle_v2.mjs?v=5619f61c9b","./dev/animation/pivot_v2.mjs":"./dev/animation/pivot_v2.mjs?v=252162a891","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=020d199dfa","./mp/account.mjs":"./mp/account.mjs?v=b622a1b64b","../js/sb/client.js":"../js/sb/client.js?v=ac60506a07","../js/sb/config.js":"../js/sb/config.js?v=384cb02439","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=0b78310fbc","./mp/progress.mjs":"./mp/progress.mjs?v=2d3f757839","./mp/account_gate.mjs":"./mp/account_gate.mjs?v=4eedb1bec8","./mp/backup.mjs":"./mp/backup.mjs?v=47b497d62b","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=2b325070eb","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=7f315b816c","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=c5c97f291c","./dev/render/ambient.mjs":"./dev/render/ambient.mjs?v=bc6c4ae918","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=667ca86d3e","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=dfef79ff5e","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=e6f235fe6c","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=ee36244eec","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=8d20f82a6c","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=4853a447ae","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=4558ce0510","./dev/render/meadow.mjs":"./dev/render/meadow.mjs?v=2cf2de1f6b","./dev/render/leaves.mjs":"./dev/render/leaves.mjs?v=57a0763d0c","./dev/render/vista.mjs":"./dev/render/vista.mjs?v=f69df01466","./dev/render/airlife.mjs":"./dev/render/airlife.mjs?v=f411a8644c","./dev/render/ivy.mjs":"./dev/render/ivy.mjs?v=5f8e5a3963","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=a7c9799af1","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=2b98bace1a","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=c9226603bd","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=be2874f712","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=29379a9c36","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=1a9dba9774","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=212a43c98d","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=3696a73ff9","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=2edd90e252","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=2ad18d671f","./dev/animation/handoff.mjs":"./dev/animation/handoff.mjs?v=f0e7a5fae9","./dev/animation/fall_clip.mjs":"./dev/animation/fall_clip.mjs?v=d0a98e4c63","./dev/animation/show.mjs":"./dev/animation/show.mjs?v=6baf1cb277","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=e3ae2f4ef7","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=3140a339fd","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=3ae700099f","../js/core.js":"../js/core.js?v=1bc7248087","../js/places07.js":"../js/places07.js?v=41d72ba11a","../js/data08.js":"../js/data08.js?v=e55fcb8630","../js/places08.js":"../js/places08.js?v=c720c89ce5","../js/spawns08.js":"../js/spawns08.js?v=2cc1dedc8d","../js/land08.js":"../js/land08.js?v=042a4e04a6","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=22d5a12bd5","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=9fca192a71","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=886ef179f8","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=30350e68ba","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=348c441918","./dev/game/input.mjs":"./dev/game/input.mjs?v=2c26d58143","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=53865ac7ac","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=63c29e3310","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=ba95f323de","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=32fceb85e6","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=d79f22ae80","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=632024dc0e","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=6125812df5","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=288bd4a838","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=86fb5c7905","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=21ccf011e9","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=340b66fbb5","./dev/animation/weapon_trial.mjs":"./dev/animation/weapon_trial.mjs?v=553e63814a","./dev/animation/weapon_gear.mjs":"./dev/animation/weapon_gear.mjs?v=d3330c4880","./dev/animation/weapon_dimensions.mjs":"./dev/animation/weapon_dimensions.mjs?v=f8a424ab38","./dev/animation/weapon_staff.mjs":"./dev/animation/weapon_staff.mjs?v=cef7a2dd40","./dev/animation/weapon_grip.mjs":"./dev/animation/weapon_grip.mjs?v=59fd31b28b","./dev/animation/weapon_play.mjs":"./dev/animation/weapon_play.mjs?v=b7b3e7e0aa","./dev/animation/weapon_tracks.mjs":"./dev/animation/weapon_tracks.mjs?v=c44a8b1d2d","./dev/animation/weapon_pose.mjs":"./dev/animation/weapon_pose.mjs?v=20cd344d89","./dev/animation/weapon_reach.mjs":"./dev/animation/weapon_reach.mjs?v=0c85613bd9","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=512e7ef20e","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=1f9e8ed722","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=60f07223e6","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=1319bef85d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=bdd588146b","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=5f1b0d85ca","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=84bfb00408","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=30c7b9bca0","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=5c1c55a589","../js/arsenal.js":"../js/arsenal.js?v=3c09ba99a4","../js/data06.js":"../js/data06.js?v=e27217ab8f","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=878e5ad07e","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=876a1cdf16","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=b058a7d36b","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=144c3caa90","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=ae5448fb19","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=0cc359bd1e","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=e69b3ced1d","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=dba7c0f7dd","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=755857064e","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=fa5ed9edf1","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=8da00e00a1","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=fe6a558038","./dev/game/lamp_chart.mjs":"./dev/game/lamp_chart.mjs?v=9c09e21669","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=c1acac5cf7","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=205abf5396","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=757afec47c","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=098c111dec","./dev/game/practice.mjs":"./dev/game/practice.mjs?v=2b20be8a18","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=257af7fbf8","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=97e2dfdf06","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=4e706e55c2","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=051ef49fd5","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=e7f4a487d6","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=0111b265f2","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=4f068709e5","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=a1b130d186","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=17df37c555","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=9397c6efd9","./dev/game/act1_cast.mjs":"./dev/game/act1_cast.mjs?v=7c4793d202","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=3de25d095f","./dev/game/act_end.mjs":"./dev/game/act_end.mjs?v=0dd8b2398e","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=a3a23e68de","./dev/game/marsh_motion.mjs":"./dev/game/marsh_motion.mjs?v=49a40c3920","./dev/game/marsh_rig.mjs":"./dev/game/marsh_rig.mjs?v=76fbcb2aa0","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=a7fc71106e","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=5c600c2c46","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=25baf612f9","./dev/game/version_watch.mjs":"./dev/game/version_watch.mjs?v=3238b3e42e","./mp/mp.js":"./mp/mp.js?v=04d121116a","./mp/follow_motion.mjs":"./mp/follow_motion.mjs?v=63a2517155","./mp/chat.mjs":"./mp/chat.mjs?v=292c4ac06d","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=d74e74703a","./mp/net_status.mjs":"./mp/net_status.mjs?v=aa701267bd","./mp/cloud_retry.mjs":"./mp/cloud_retry.mjs?v=c1d67dbf62","./mp/save.js":"./mp/save.js?v=8ce72d4401","./mp/entry.mjs":"./mp/entry.mjs?v=dcdd9449bd","../js/sb/db.js":"../js/sb/db.js?v=97a45b31db","./mp/room.js":"./mp/room.js?v=e89d01bdd0","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=33353f4c8b","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=7c9c8a046b","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=62d9b1186f","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=f00d394b82","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=9455b5481f","./mp/mobview.mjs":"./mp/mobview.mjs?v=b26b028dad","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=d40c6bc18c","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=3d8d580465","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=d358b34061","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=a80e990bb3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=0647bd3907","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=e9f5369b0c","./dev/render/look.mjs":"./dev/render/look.mjs?v=d0e46a0103","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=9cf09b5292","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=089813cd7b","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=23e74618a3","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=837f8e5b49","./dev/render/character_look.mjs":"./dev/render/character_look.mjs?v=84da5d16ac","./dev/render/town_lights.mjs":"./dev/render/town_lights.mjs?v=a35e1ce093","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=1acf064bdf","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=891b60352e","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=1075815c17","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=a52e1f66ac","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=15ce73b116","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=83b86edfe2","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=1372d755fe"}}</script></template>
+<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=15baf0408c","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=ace79f792b","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=fc5c0cf654","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=74b512badb","./dev/animation/hero_life.mjs":"./dev/animation/hero_life.mjs?v=364045ba77","./dev/animation/hero_release.mjs":"./dev/animation/hero_release.mjs?v=e5c4153a06","./dev/animation/hero_dash.mjs":"./dev/animation/hero_dash.mjs?v=29ed160870","./dev/animation/pose_finish.mjs":"./dev/animation/pose_finish.mjs?v=f735ea12aa","./dev/animation/rest_pose.mjs":"./dev/animation/rest_pose.mjs?v=1e45c0aecc","./dev/animation/rest_clips.mjs":"./dev/animation/rest_clips.mjs?v=14c0786634","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=24914fffad","./dev/animation/pose_clips.mjs":"./dev/animation/pose_clips.mjs?v=f04387ffcf","./dev/animation/boss_motion.mjs":"./dev/animation/boss_motion.mjs?v=6bd4ab888e","./dev/animation/marsh_sculpt.mjs":"./dev/animation/marsh_sculpt.mjs?v=f26f4f09b1","./dev/animation/lynx_sculpt.mjs":"./dev/animation/lynx_sculpt.mjs?v=4fad82d35c","./dev/animation/boss_presence.mjs":"./dev/animation/boss_presence.mjs?v=ff728e00bf","./dev/animation/boss_clips.mjs":"./dev/animation/boss_clips.mjs?v=f0e99100ca","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=3860bd52ae","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=dba0aae1fa","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=952ef7893d","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=bdfe666dd2","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=7f60f504cc","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=8fff609616","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=1936a35c1e","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=a4490b5f5f","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=6bc67942d3","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=b00b33c54c","./dev/animation/settle_v2.mjs":"./dev/animation/settle_v2.mjs?v=5619f61c9b","./dev/animation/pivot_v2.mjs":"./dev/animation/pivot_v2.mjs?v=252162a891","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=020d199dfa","./mp/account.mjs":"./mp/account.mjs?v=b622a1b64b","../js/sb/client.js":"../js/sb/client.js?v=ac60506a07","../js/sb/config.js":"../js/sb/config.js?v=384cb02439","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=0b78310fbc","./mp/progress.mjs":"./mp/progress.mjs?v=2d3f757839","./mp/account_gate.mjs":"./mp/account_gate.mjs?v=4eedb1bec8","./mp/backup.mjs":"./mp/backup.mjs?v=47b497d62b","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=2b325070eb","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=7f315b816c","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=c5c97f291c","./dev/render/ambient.mjs":"./dev/render/ambient.mjs?v=bc6c4ae918","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=667ca86d3e","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=dfef79ff5e","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=e6f235fe6c","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=ee36244eec","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=8d20f82a6c","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=4853a447ae","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=5d30405c06","./dev/render/meadow.mjs":"./dev/render/meadow.mjs?v=2cf2de1f6b","./dev/render/leaves.mjs":"./dev/render/leaves.mjs?v=57a0763d0c","./dev/render/vista.mjs":"./dev/render/vista.mjs?v=f69df01466","./dev/render/airlife.mjs":"./dev/render/airlife.mjs?v=f411a8644c","./dev/render/ivy.mjs":"./dev/render/ivy.mjs?v=5f8e5a3963","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=a7c9799af1","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=8466ae7dbc","./dev/animation/coat.mjs":"./dev/animation/coat.mjs?v=9020333d8c","./dev/animation/belly_weights.mjs":"./dev/animation/belly_weights.mjs?v=6ad4770ee0","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=c9226603bd","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=be2874f712","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=29379a9c36","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=dae86431e5","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=212a43c98d","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=3696a73ff9","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=2edd90e252","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=2ad18d671f","./dev/animation/handoff.mjs":"./dev/animation/handoff.mjs?v=f0e7a5fae9","./dev/animation/fall_clip.mjs":"./dev/animation/fall_clip.mjs?v=d0a98e4c63","./dev/animation/show.mjs":"./dev/animation/show.mjs?v=6baf1cb277","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=e3ae2f4ef7","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=3140a339fd","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=3ae700099f","../js/core.js":"../js/core.js?v=1bc7248087","../js/places07.js":"../js/places07.js?v=41d72ba11a","../js/data08.js":"../js/data08.js?v=e55fcb8630","../js/places08.js":"../js/places08.js?v=c720c89ce5","../js/spawns08.js":"../js/spawns08.js?v=2cc1dedc8d","../js/land08.js":"../js/land08.js?v=042a4e04a6","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=22d5a12bd5","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=9fca192a71","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=886ef179f8","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=30350e68ba","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=348c441918","./dev/game/input.mjs":"./dev/game/input.mjs?v=2c26d58143","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=53865ac7ac","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=63c29e3310","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=ba95f323de","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=32fceb85e6","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=d79f22ae80","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=632024dc0e","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=6125812df5","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=288bd4a838","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=86fb5c7905","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=21ccf011e9","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=340b66fbb5","./dev/animation/weapon_trial.mjs":"./dev/animation/weapon_trial.mjs?v=553e63814a","./dev/animation/weapon_gear.mjs":"./dev/animation/weapon_gear.mjs?v=d3330c4880","./dev/animation/weapon_dimensions.mjs":"./dev/animation/weapon_dimensions.mjs?v=f8a424ab38","./dev/animation/weapon_staff.mjs":"./dev/animation/weapon_staff.mjs?v=cef7a2dd40","./dev/animation/weapon_grip.mjs":"./dev/animation/weapon_grip.mjs?v=59fd31b28b","./dev/animation/weapon_play.mjs":"./dev/animation/weapon_play.mjs?v=b7b3e7e0aa","./dev/animation/weapon_tracks.mjs":"./dev/animation/weapon_tracks.mjs?v=c44a8b1d2d","./dev/animation/weapon_pose.mjs":"./dev/animation/weapon_pose.mjs?v=20cd344d89","./dev/animation/weapon_reach.mjs":"./dev/animation/weapon_reach.mjs?v=0c85613bd9","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=512e7ef20e","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=1f9e8ed722","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=60f07223e6","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=1319bef85d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=bdd588146b","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=5f1b0d85ca","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=84bfb00408","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=30c7b9bca0","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=5c1c55a589","../js/arsenal.js":"../js/arsenal.js?v=3c09ba99a4","../js/data06.js":"../js/data06.js?v=e27217ab8f","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=878e5ad07e","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=876a1cdf16","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=b058a7d36b","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=144c3caa90","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=ae5448fb19","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=0cc359bd1e","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=e69b3ced1d","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=dba7c0f7dd","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=755857064e","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=fa5ed9edf1","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=8da00e00a1","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=fe6a558038","./dev/game/lamp_chart.mjs":"./dev/game/lamp_chart.mjs?v=9c09e21669","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=c1acac5cf7","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=205abf5396","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=757afec47c","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=098c111dec","./dev/game/practice.mjs":"./dev/game/practice.mjs?v=2b20be8a18","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=257af7fbf8","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=97e2dfdf06","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=4e706e55c2","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=051ef49fd5","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=e7f4a487d6","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=0111b265f2","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=4f068709e5","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=a1b130d186","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=17df37c555","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=9397c6efd9","./dev/game/act1_cast.mjs":"./dev/game/act1_cast.mjs?v=7c4793d202","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=3de25d095f","./dev/game/act_end.mjs":"./dev/game/act_end.mjs?v=0dd8b2398e","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=a3a23e68de","./dev/game/marsh_motion.mjs":"./dev/game/marsh_motion.mjs?v=49a40c3920","./dev/game/marsh_rig.mjs":"./dev/game/marsh_rig.mjs?v=76fbcb2aa0","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=a7fc71106e","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=5c600c2c46","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=25baf612f9","./dev/game/version_watch.mjs":"./dev/game/version_watch.mjs?v=3238b3e42e","./mp/mp.js":"./mp/mp.js?v=04d121116a","./mp/follow_motion.mjs":"./mp/follow_motion.mjs?v=63a2517155","./mp/chat.mjs":"./mp/chat.mjs?v=292c4ac06d","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=d74e74703a","./mp/net_status.mjs":"./mp/net_status.mjs?v=aa701267bd","./mp/cloud_retry.mjs":"./mp/cloud_retry.mjs?v=c1d67dbf62","./mp/save.js":"./mp/save.js?v=8ce72d4401","./mp/entry.mjs":"./mp/entry.mjs?v=dcdd9449bd","../js/sb/db.js":"../js/sb/db.js?v=97a45b31db","./mp/room.js":"./mp/room.js?v=e89d01bdd0","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=33353f4c8b","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=7c9c8a046b","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=62d9b1186f","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=f00d394b82","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=9455b5481f","./mp/mobview.mjs":"./mp/mobview.mjs?v=b26b028dad","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=d40c6bc18c","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=3d8d580465","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=d358b34061","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=a80e990bb3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=0647bd3907","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=e9f5369b0c","./dev/render/look.mjs":"./dev/render/look.mjs?v=d0e46a0103","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=9cf09b5292","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=089813cd7b","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=23e74618a3","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=837f8e5b49","./dev/render/character_look.mjs":"./dev/render/character_look.mjs?v=84da5d16ac","./dev/render/town_lights.mjs":"./dev/render/town_lights.mjs?v=a35e1ce093","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=1acf064bdf","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=891b60352e","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=1075815c17","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=a52e1f66ac","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=15ce73b116","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=83b86edfe2","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=1372d755fe"}}</script></template>
 <script>
 // 同一份發行包供兩站使用。保留檔案所屬目錄，模組內相對 import 和 import.meta.url 才能照舊解析。
 const rcPages=/(^|\.)realmclimb\.pages\.dev$/.test(location.hostname)   /* 正式站與預覽站（preview.realmclimb.pages.dev）都走版本快取路徑 */
@@ -1839,7 +1839,9 @@ function treeHit(c,X,Y,y,lo=.05,hi=1.8){const dX=X-c.x,dY=Y-c.y;if(dX*dX+dY*dY>(
  const ac=Math.floor((Math.atan2(lz,lx)/6.28319+1)*TCS),na=dn>pr?Math.min(TCS,Math.ceil(Math.asin(Math.min(1,pr/dn))/6.28319*TCS)):TCS;let R=0;
  for(let i=i0;i<=i1;i++){const row=i*TCS;for(let k=-na;k<=na;k++){const q=c.T[row+((ac+k)%TCS+TCS)%TCS];if(q>R)R=q}}return dn<R/400+pr}
 function treeBlocked(X,Y,y){const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a)if(c.tree&&treeHit(c,X,Y,y))return true;return false}
-function placeTrees(){seed=5;const add=(t,x,y,hgt,n=1)=>{const h=okSpot(x,y,6);if(h===null)return false;TREES.push({t,x,y,h,s:hgt,r:rnd()*6.28});treeCol(TREES[TREES.length-1]);return true};
+function placeTrees(){seed=5;const add=(t,x,y,hgt,n=1)=>{const h=okSpot(x,y,6);if(h===null)return false;const r=rnd()*6.28
+  // 枯樹用風歪枯樹的模型：高地的風向一致，全部往同一邊歪，左右各差最多 26 度。太高的收矮，免得樹幹粗得像柱子
+  TREES.push(t==='dead'?{t,x,y,h,s:4.6+(hgt-5)*.5,r:4.712+(r/6.28-.5)*.9}:{t,x,y,h,s:hgt,r});treeCol(TREES[TREES.length-1]);return true};
  let n=0;for(let i=0;i<14000&&n<1700;i++){const x=40+rnd()*330,y=545+rnd()*340;if(regionIdx(x,y)!==5)continue;if(add(rnd()<.6?'fir':'pine',x,y,13+rnd()*9))n++}
  n=0;for(let i=0;i<5000&&n<170;i++){const x=300+rnd()*350,y=320+rnd()*380;if(regionIdx(x,y)!==9||Math.hypot(x-440,y-545)<45||Math.hypot(x-585,y-352)<25)continue;if(add(rnd()<.5?'oak':'birch',x,y,8+rnd()*5))n++}
  n=0;for(let i=0;i<3000&&n<90;i++){const x=100+rnd()*400,y=60+rnd()*360;if(regionIdx(x,y)!==11||(x>470&&y>160))continue;if(add(rnd()<.7?'oak':'birch',x,y,8+rnd()*5))n++}
@@ -2112,11 +2114,11 @@ function refineHouse(h){
  if(!refiner||!Q.plus||!h.fine)return;
  h.fine.traverse(o=>{if(o.isMesh)refiner.attach(h.name+'n',o,h.lod)})
 }
-const S1T={oak:'TA',birch:'TA',fir:'FR',pine:'FR'},s1M={},tc=new THREE.Color();
+const S1T={oak:'TA',birch:'TA',fir:'FR',pine:'FR',dead:'S1W'},s1M={},tc=new THREE.Color();
 /* 12-15 Astra T25 遠景樹看板：160 m 外每棵樹兩個三角形（五種樹共用一張圖集，依視角選格、吃霧、不投影），144～156 m 點陣漸變。
    五種畫質共用遠樹圖集；?nocards 關閉。模組或圖集沒到就照舊用網格。 */
 let cards=null;
-function bindTrees(){if(!cards)return;for(const t in S1T)cards.bind(t,S1T[t],s1M[t]&&s1M[t].f);if(treeNear.dead)cards.bind('dead','dead',treeNear.dead);lastTreeUpd=null}
+function bindTrees(){if(!cards)return;for(const t in S1T)cards.bind(t,S1T[t],s1M[t]&&s1M[t].f);lastTreeUpd=null}
 let cardsPending=false;
 function loadTreeCards(){if(/nocards/.test(location.search)||cards||cardsPending)return;cardsPending=true;import('./dev/render/impostor.mjs').then(m=>m.createTreeCards(THREE,scene,TREES.length)).then(c=>{cards=c;weatherFX?.plant(c.mesh.material,'card');syncTreeCards();bindTrees()}).catch(e=>console.warn('沿用樹網格',e&&e.message)).finally(()=>{cardsPending=false})}
 function syncTreeCards(){if(cards)cards.range?.(Q.hq,QN);if(!cards&&TREES.length)loadTreeCards()}
@@ -2146,6 +2148,7 @@ async function loadS1Model(K){try{const[n,m,f]=await Promise.all([K+'n',K,K+'f']
    caster.name='樹影 '+t;caster.frustumCulled=false;caster.count=0;scene.add(caster);s1M[t].caster=caster
   }}
  plantBase[K]={X:N.X};attachPlant(K);lastTreeUpd=null;bindTrees();console.log('S1 trees ok',K);
+ if(K==='S1W')return;   /* 風歪枯樹最細就是 1.2 萬面那級 */
  const C=s1Geo(await mdl(K+'c'),N.X);detailAPI?.dissolve(C.m,true);for(const t in S1T)if(S1T[t]===K&&s1M[t])s1M[t].c=s1M[t].mk(C,true);lastTreeUpd=null;console.log('S1 trees close ok',K)}catch(e){console.log('S1 trees fail',K,e&&e.message)}}
 // ===== 12-12 晚 地面植被（S2 灌木叢 SB*）=====
 // 不做碰撞，玩家直接穿過：身體半徑 0.5 m 內的枝葉不畫、周圍枝葉稍微往外彎；平常隨風擺（只動畫面，影子不動）；只畫鏡頭周圍 Q.cover 內，成片擺放（低頻雜訊＋林緣加權）
@@ -2304,7 +2307,7 @@ function bushGate(X,Y,Z,near,gate){
 let shadeEye=0,shadeAt=1e9,shadeWant=0;
 function underTrees(dt){
  if((shadeAt+=dt)>.4){shadeAt=0;let n=0;const x=Math.floor(P.X/8),y=Math.floor(P.Y/8);
-  for(let i=x-2;i<=x+2;i++)for(let j=y-2;j<=y+2;j++){const a=TREE_CELL.get(i*1000+j);if(a)for(const e of a){const d=Math.hypot(e.x-P.X,e.y-P.Y);if(d<14)n+=1-d/14}}
+  for(let i=x-2;i<=x+2;i++)for(let j=y-2;j<=y+2;j++){const a=TREE_CELL.get(i*1000+j);if(a)for(const e of a){if(e.t==='dead')continue;const d=Math.hypot(e.x-P.X,e.y-P.Y);if(d<14)n+=1-d/14}}
   shadeWant=SS(.5,2.4,n)}
  return shadeEye+=(shadeWant-shadeEye)*Math.min(1,dt*.9)
 }
@@ -2367,7 +2370,6 @@ function updTrees(){const CX=camera.position.x+600,CY=550-camera.position.z,CZ=c
    putPlant(S,sc[e.t],d,closeTree,nearTree,Q.mid,eye);continue}
   const isNear=d<NR&&treeNear[e.t]&&nn[e.t]<treeNear[e.t].userData.cap;
   o3.position.set(e.x-600,e.h-.3,550-e.y);o3.rotation.set(0,e.r,0);
-  if(cards&&e.t==='dead'&&treeNear.dead){o3.scale.setScalar(e.s/1.15);o3.updateMatrix();if(cards.add(e.t,o3.matrix,d))continue}
   if(isNear){const k=e.s/(e.t==='dead'?1.15:e.t==='birch'?1.49:e.t==='oak'?1.33:1.65);o3.scale.setScalar(k);o3.updateMatrix();treeNear[e.t].setMatrixAt(nn[e.t]++,o3.matrix)}
   else{o3.scale.setScalar(e.s);o3.updateMatrix();treeFar[e.t].setMatrixAt(nf[e.t],o3.matrix);treeFar[e.t+'_tr'].setMatrixAt(nf[e.t]++,o3.matrix)}}
  if(cards)cards.end();leaves?.end();
@@ -2629,7 +2631,7 @@ function updVista(){
  if(Q.plus&&entered&&hqLoad.ready&&--ivyWait<0){ivyWait=30;ivySites()}
  if(--bindWait<0){
   bindWait=20
-  for(const t in S1T){const S=s1M[t],im=S&&(S.c||S.n);if(im&&leaves.bind(t,im.geometry,im.material.map)){lastTreeUpd=null;break}}
+  for(const t in S1T){const S=s1M[t],im=S&&(S.c||S.n);if(im&&t!=='dead'&&leaves.bind(t,im.geometry,im.material.map)){lastTreeUpd=null;break}}
  }
  if(entered)vista.update(SUNDIR,QN)
  if(post)post.vista=vista
@@ -3068,7 +3070,7 @@ function wolfDrive(m,dt,dP){
  // 12-22 換手（走跑↔攻擊↔受擊↔死亡）那一格各解算器姿勢不同，直接切會瞬移 30～60 公分。受擊、死亡要俐落，接得短
  const c=m.cb,st=c&&c.st,act=st==='wind'||st==='strike'||st==='recover'
  const key=(r.os?r.os.key:r.mode||'gait')+(act?c.mv:'')
- if(r.hand?.step(key,dt,m.g.position.x,m.y-(c&&c.sink||0),m.g.position.z,Math.PI-m.head,st==='dead'?r.os?.tail||.13:st==='stag'?.07:st==='wind'?.12:.17)){
+ if(r.hand?.step(key,dt,m.g.position.x,m.y-(c&&c.sink||0),m.g.position.z,Math.PI-m.head,st==='dead'?r.os?.tail||.13:st==='stag'?(m.sp==='boar'||m.sp==='lynx'?.105:.07):st==='wind'?.12:.17)){
   // 兩個姿勢的中間格可能陷進地面，只往上補
   const gap=r.gap(floor);if(gap<.003){m.g.position.y+=.003-gap;m.g.updateMatrixWorld(true)}
  }
@@ -4719,12 +4721,15 @@ function capStep(m,x,y,g0){const g=capGap(m,x,y);return g>=0||g>=g0}
 function leapLen(c,M,d){return CL(d-(c.capW?c.capF+c.capW+HERO_R:0),M.min||0,M.max)}
 function capGap(m,x,y,A=m.net?.focus||P){return capDistance(m,A.X-x,A.Y-y)}
 function capDistance(m,dx,dy,h=m.head){const c=m.cb;if(!c||!c.capW)return 9;const fx=Math.sin(h),fy=Math.cos(h),al=CL(dx*fx+dy*fy,-c.capB,c.capF);return Math.hypot(dx-fx*al,dy-fy*al)-c.capW-HERO_R}
-function separateLocalHero(m){
+// 兩隻劇情首領目前各端獨立。即使日後改為跟隨端也只能移動自己的角色。
+function largeBoss(m){return m.sp==='lynx'||m.sp==='marsh'}
+function separateLocalHero(m,dt){
  const c=m.cb;
  if(!m.o||!m.g.visible||!c.capW||c.st==='dead'||c.lift>.3||CB.dead||CB.dodge||P.climb||P.y>=m.y+m.r)return;
  const fx=Math.sin(m.head),fy=Math.cos(m.head),dx=P.X-m.X,dy=P.Y-m.Y;
  const along=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*along,qy=dy-fy*along;
  const d=Math.hypot(qx,qy),over=c.capW+HERO_R-d;
+ if(largeBoss(m)){if(over>0)bossYield(m,dt);return}
  if(over<=.02)return;
  // 與主控一樣每格最多分開 0.6 m。恰在線段上時選側向，沿原移動流程逐步檢查牆與障礙。
  const step=Math.min(.6,over+.02),ux=d>1e-3?qx/d:fy,uy=d>1e-3?qy/d:-fx;
@@ -4777,6 +4782,8 @@ function gaitAt(m,n){const a=m.acts[m.cb.anim],b=m.acts[n],p=GAIT_PHASE[m.cb.ani
 const STRIDE={I_fawn_walk02:[.88,1.5],I_horse_Canter:[2.12,1.5],I_horse_Sprint:[7.2,1.5],D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[8,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
 const MOVEDIR=[0,.45,-.45,.9,-.9,1.4,-1.4,2.1,-2.1];   // Codex #12：常數，不每格新建。12-14 加到 ±2.1 rad：正面被樹或牆擋住時能沿著邊緣滑過去（全生物測試：野豬卡在樹後）
 function mobMoveTo(m,dt,tx,ty,spd,turn=7){const dx=tx-m.X,dy=ty-m.Y,d=Math.hypot(dx,dy);const v=m.v1||0,dh=ang(steer(m,Math.atan2(dx,dy),d,dt)-m.head);
+ // 膠囊交疊時，往玩家背後找繞路方向會令首領每格左右甩頭。這一小段只走分離。
+ if((m.sp==='lynx'||m.sp==='marsh')&&m.cb?.st==='chase'&&!CB.dodge&&!P.climb&&!P.swim&&P.y<m.y+m.r&&capOn(m)&&capGap(m,m.X,m.Y)<-.001){m.v1=0;return d}
  const tr=turn*(1-.5*Math.min(1,Math.abs(v)/7)),turned=mobFace(m,dh,tr,dt,m.X+dx,m.Y+dy)
  if(m.cb?.man)return d
  let tgt=d<.05?0:spd*Math.max(.15,Math.cos(Math.min(Math.abs(dh),1.45)));tgt=Math.min(tgt,Math.sqrt(2*LOCO.dec*.7*Math.max(0,d-.05)));
@@ -5791,7 +5798,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
  if(m.net?.follow){
   c.route=null;c.jam=0;m.bfOk=false;
   if(!m.net.seen){if(m.net.drawGen!==m.net.gen)m.g.visible=false}
-  else{m.net.view(m,dt);separateLocalHero(m)}
+  else{m.net.view(m,dt);separateLocalHero(m,dt)}
   return true
  }
  if(c.vx||c.vy){const want=Math.hypot(c.vx,c.vy)*dt;if(mobSweep(m,m.X+c.vx*dt,m.Y+c.vy*dt)<want*.99)c.vx=c.vy=0;const f=Math.exp(-dt*8);c.vx*=f;c.vy*=f;if(Math.hypot(c.vx,c.vy)<.05)c.vx=c.vy=0}
@@ -5805,9 +5812,9 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
    if(m.extraId!=null||gait3(c))[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
    m.st='idle';m.t=1;m.uT=undefined;mobAnim(m,c.idle,.3)}return true}
- // 12-14 改成只有野獸退開，主角不會被推著走（製作人回報：狼一碰到，主角就被推來推去）；主角只會被「攻擊」擊退
+ // 一般野獸自行退開。首領等當格 AI 與命中結束後在 bodyFix 一次分配，避免前後各退一次。
  if(c.capW===undefined||((c.capT-=dt)<=0&&m.g&&m.g.visible)){c.capT=.5;capMeasure(m,c)}else if(CAPS[m.sp]){const S=CAPS[m.sp];c.capW=S.W;c.capF=S.F-S.W;c.capB=S.B}   /* 12-15 一直量（同物種取最大）：製作人電腦上開頭 5 秒只量到低頭姿勢，野豬前端偏短 */
- if(!(c.lift>.3)&&c.capW){const g=capGap(m,m.X,m.Y);if(g<0){   /* 12-14 Codex #3：衝刺、撲咬中也不能疊在主角身上（騰空時例外，落地後再推開）；12-15 改膠囊，每格最多推 0.25 m 免得跳 */
+ if(!(c.lift>.3)&&c.capW&&m.sp!=='lynx'&&m.sp!=='marsh'){const g=capGap(m,m.X,m.Y);if(g<0){   /* 12-14 Codex #3：衝刺、撲咬中也不能疊在主角身上（騰空時例外，落地後再推開）；12-15 改膠囊，每格最多推 0.25 m 免得跳 */
   const fx=Math.sin(m.head),fy=Math.cos(m.head),al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy,push=Math.min(-g,.25),px=m.X+ux*push,py=m.Y+uy*push;
   if(!groundNo(m,px,py)&&mobFree(px,py,m)){m.X=px;m.Y=py}m.v1=Math.min(m.v1||0,1.2)}}
  if(c.slip>0){if(c.st==='chase'||c.returning){slipOut(m,dt);locoAnim(m);return true}c.slip=0}
@@ -6070,11 +6077,12 @@ function mobBlockHero(X,Y,y){const same=X===P.X&&Y===P.Y;for(const m of MOBS){  
    1 轉身、移動把頭尾甩進牆／樹／建築（AI 轉向本身不檢查碰撞）：先試回到上一格的朝向，不行就回到上一格的位置與朝向（上一格是乾淨的）。
    2 跟主角重疊（轉身、落地、被推）：沿膠囊最近點的方向一次推開（最多 0.6 m，每一步都經過 mobFree 檢查牆與其他生物）。
    騰空撲擊中不處理（落地再處理）；不改速度、傷害等數值。 */
-function bodyFix(m){const c=m.cb;if(!c||c.st==='dead'||!c.capW||m.hide||!m.g.visible){m.bfOk=false;return}
+function bodyFix(m,dt){const c=m.cb;if(!c||c.st==='dead'||!c.capW||m.hide||!m.g.visible){m.bfOk=false;return}
  if(!(c.lift>.3)){
   if(m.bfOk){const n=mobClipN(m.X,m.Y,m,m.head);if(n>0){if(mobClipN(m.X,m.Y,m,m.bfH)===0)m.head=m.bfH;else if(mobClipN(m.bfX,m.bfY,m,m.bfH)<n){m.X=m.bfX;m.Y=m.bfY;m.head=m.bfH;m.v1=0}}}   /* T48 審查 P2：原地改回上格朝向只在完全不卡牆時採用，否則退回上格完整姿勢（上格是乾淨的） */
-  if(!CB.dead&&(c.agg||c.returning)){let g=heroGapAt(m,P.X,P.Y);if(g<-.02&&m.bfOk&&m.bfH!==m.head){const h=m.head;m.head=m.bfH;const g2=heroGapAt(m,P.X,P.Y);if(g2>g&&mobClipN(m.X,m.Y,m,m.head)===0)g=g2;else m.head=h}
-   if(g<-.02){const fx=Math.sin(m.head),fy=Math.cos(m.head),dx=P.X-m.X,dy=P.Y-m.Y,al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy;
+  if(!CB.dead&&(c.agg||c.returning||largeBoss(m))){let g=heroGapAt(m,P.X,P.Y);if(g<-.02&&m.bfOk&&m.bfH!==m.head){const h=m.head;m.head=m.bfH;const g2=heroGapAt(m,P.X,P.Y);if(g2>g&&mobClipN(m.X,m.Y,m,m.head)===0)g=g2;else m.head=h}
+   if(largeBoss(m)){if(g<0)bossYield(m,dt)}
+   else if(g<-.02){const fx=Math.sin(m.head),fy=Math.cos(m.head),dx=P.X-m.X,dy=P.Y-m.Y,al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy;
     heroPushOut(m,ux,uy,g);m.v1=Math.min(m.v1||0,1.2)}}}
  else if(c.st==='strike'&&!c.lstop&&!CB.dead&&!CB.dodge&&c.moves[c.mv]&&c.moves[c.mv].shape==='leap'&&heroGapAt(m,P.X,P.Y)<0)leapTouch(m,c);
  m.lpX=m.X;m.lpY=m.Y;   /* 上一格位置（leapTouch 用） */
@@ -6082,6 +6090,56 @@ function bodyFix(m){const c=m.cb;if(!c||c.st==='dead'||!c.capW||m.hide||!m.g.vis
 /* 推離主角：先照最近點的方向推；被牆或另一隻擋住（主角背靠牆、兩隻夾著，原本會卡在疊進 0.2 m 的位置一直不動）就依序改試
    偏 ±35°、±70°、±105°（沿牆或沿另一隻身側滑開）。每個方向都走 mobSweep（牆、其他生物、坡度、水都檢查），哪個方向讓距離變大就用哪個。 */
 const PUSHA=[0,.6,-.6,1.2,-1.2,1.8,-1.8];
+// 讓位沿膠囊最近法線。軸心附近選側向，正後方不通就貼牆試，所有候選必須真的拉開。
+const YIELD_ANGLES=[0,.52,-.52,1.05,-1.05,1.48,-1.48,Math.PI]
+let yieldSpent=0,yieldFrame=0
+function beginYield(){yieldSpent=0;yieldFrame++}
+function bossYield(m,dt){
+ const c=m.cb
+ if(!(dt>0)||CB.dead||CB.dodge||P.climb||P.swim||P.y>=m.y+m.r||c.lift>.3||m.hide)return
+ const fx=Math.sin(m.head),fy=Math.cos(m.head),dx=P.X-m.X,dy=P.Y-m.Y
+ const al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,d=Math.hypot(qx,qy)
+ const nx=d>1e-5?qx/d:fy,ny=d>1e-5?qy/d:-fx
+ const gap=d-c.capW-HERO_R
+ if(gap>=0)return
+ // 以半徑平方近似承重面積。兩邊均按秒限速，低幀率也不跳過窄障礙。
+ const t=Math.min(.05,dt),r=Math.max(c.capW,m.r),share=HERO_R**2/(HERO_R**2+r*r)
+ const walk=Math.min(.1,Math.max(0,m.v||0)*t)
+ const length=Math.min(walk,-gap*(1-(1-share)**(60*t)))
+ if(!m.net?.follow&&length>0)yieldBossStep(m,nx,ny,length,gap)
+ const before=capGap(m,m.X,m.Y,P)
+ // 起步 60 ms 加速，餘距縮短時指數收勢。一次接觸結束就清除累積。
+ const age=m.yieldFrame===yieldFrame-1?m.yieldAge:0
+ m.yieldFrame=yieldFrame;m.yieldAge=Math.min(.06,age+t)
+ const step=Math.min(3*t-yieldSpent,3*t*Math.min(1,(age+t*.5)/.06),-before*(1-Math.exp(-22*t)))
+ if(step>1e-5&&P.onG){
+  const floor=heroFloor(P.X,P.Y,P.y+.05)
+  for(const a of YIELD_ANGLES){
+   if(a===Math.PI&&d>1e-5)break
+   const u=Math.cos(a),v=Math.sin(a)
+   const x=P.X+(nx*u-ny*v)*step,y=P.Y+(nx*v+ny*u)*step
+   if(capDistance(m,x-m.X,y-m.Y)<=before+1e-7)continue
+   const top=heroFloor(x,y,P.y+.05)
+   if(!Number.isFinite(top)||Math.abs(top-floor)>.24||waterAt(x,y)-top>.35)continue
+   // tryMove 一次成功才寫座標，含天花板、地面、柵欄、其他野獸與遠端玩家。
+   if(tryMove(x,y)){yieldSpent+=step;return}
+  }
+ }
+ // 牆角或腳下無路，首領僅能用掉本格尚未用完的步長。不能把人推下崖。
+ if(!m.net?.follow&&walk>length&&before<0)yieldBossStep(m,nx,ny,Math.min(-before,walk-length),before)
+}
+function yieldBossStep(m,nx,ny,step,gap){
+ const x=m.X,y=m.Y,h=mobSupport(x,y,m),blocked=m.cb.capBlk
+ for(const a of YIELD_ANGLES){
+  if(a===Math.PI&&Math.abs(gap+m.cb.capW+HERO_R)>1e-5)break
+  const u=Math.cos(a),v=Math.sin(a)
+  const X=x-(nx*u-ny*v)*step,Y=y-(nx*v+ny*u)*step
+  if(capGap(m,X,Y,P)<=gap+1e-7||Math.abs(mobSupport(X,Y,m)-h)>.24)continue
+  const moved=mobSweep(m,X,Y)
+  m.cb.capBlk=blocked
+  if(moved>0)return
+ }
+}
 function heroPushOut(m,ux,uy,g){const x0=m.X,y0=m.Y,L=Math.min(-g+.02,.6);
  for(const a of PUSHA){const c=Math.cos(a),s=Math.sin(a),vx=ux*c-uy*s,vy=ux*s+uy*c,k=L/Math.max(.35,c);
   const moved=mobSweep(m,x0+vx*k,y0+vy*k),gap=heroGapAt(m,P.X,P.Y)
@@ -6106,7 +6164,7 @@ function heroPushOut(m,ux,uy,g){const x0=m.X,y0=m.Y,L=Math.min(-g+.02,.6);
 function leapTouch(m,c){const x1=m.X,y1=m.Y,x0=m.lpX!==undefined?m.lpX:c.sx,y0=m.lpY!==undefined?m.lpY:c.sy;let a=0,b=1;   /* 上一格就已經碰到（主角迎面撞上）就停在上一格，不再更深 */
  m.X=x0;m.Y=y0;if(heroGapAt(m,P.X,P.Y)>=0){for(let i=0;i<8;i++){const t=(a+b)*.5;m.X=x0+(x1-x0)*t;m.Y=y0+(y1-y0)*t;if(heroGapAt(m,P.X,P.Y)<0)b=t;else a=t}m.X=x0+(x1-x0)*a;m.Y=y0+(y1-y0)*a}
  c.lstop=1;c.lx=m.X;c.ly=m.Y;if(c.tel&&c.tel[c.mv])placeTel(m,c.mv)}   /* Codex #104：預警跟著搬到新落點（新預警 fitWarning、灰狼舊式 makeTel2 圓都由 placeTel 處理），命中用的 c.lx/c.ly 與地上的圈一致 */
-function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m);else m.bfOk=false;return r}
+function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m,dt);else m.bfOk=false;return r}
 // 12-14 Codex #4：分開（mobSep）和移動檢查（mobFree→mobBodyBlock）用同一個身體形狀；兩隻完全同位置時用固定方向；mobFree 允許「拉開距離」的移動，不會互相卡死（12-15 body-col 由 mobSepR 圓改成膠囊）
 // 共享群也檢查尚未進入交戰的同伴。每格先算一次外接半徑，遠處的配對不用算線段。
 const SEPA=[],SEP_R=[];
@@ -6163,6 +6221,7 @@ let FOV0=null,PUNCH=0;function punch(k){PUNCH=Math.max(PUNCH,k)}
 function stepPunch(dt){if(FOV0===null)FOV0=camera.fov;PUNCH=Math.max(0,PUNCH-dt*9);const f=FOV0-PUNCH;if(Math.abs(camera.fov-f)>.01){camera.fov=f;camera.updateProjectionMatrix()}}
 // 時間與鏡頭
 function cbTime(dt){
+ beginYield()
  // 在動畫、碰撞、網路同步取樣之前還原上一格的視覺偏移。
  // 使用停格縮時前的實際幀間隔，火花和受擊僵直仍走原本的時鐘。
  for(const m of MOBS){const c=m.cb;if(m.marsh&&c?.flash>0)mobFlash(m,dt);if(!c?.posed)continue;
@@ -10656,7 +10715,9 @@ function a2Rise(){
  a2BossLoad().then(m=>{
   if(!m||CB.dead){A2B.rising=false;return}
   A2B.actor?.dispose()
-  const actor=A2B.actor=A2B.riseActor()
+  const clone=()=>A2B.riseActor?.()
+  // 首領模型載好後先備妥換掌權重，只給登場的複製演員用
+  const actor=A2B.actor=motion?motion.wildlife.prepareShore(m,tide,clone):clone()
   if(actor){
    const {x,y,w}=actor.site
    cine(x-.6,y,w+.56,2.2,[x+3.6,y-4.8,Math.max(gridH(x+3.6,y-4.8)+1,w+1.7)])
@@ -10912,8 +10973,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=5d769b6933')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=876b754db6'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=647909947f')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=176a5ea675'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
