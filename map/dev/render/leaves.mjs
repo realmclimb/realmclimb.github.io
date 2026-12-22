@@ -102,7 +102,8 @@ void leafGrow(){
  // 樹冠整體的圓弧受光，加一點每片葉子自己的角度。
  vec3 dome=normalize(vec3(position.x,(position.y-.58)*.9,position.z)+1e-4);
  leafUp=normalize(n*.55+dome*.75+along*.34+vec3(0.,.28,0.));
- leafTint=c*(1.02+.62*leaf.y)*(.88+.40*fract(leaf.z*31.7))+vec3(.010,.020,.004);
+ leafTint=c*(.80+.50*leaf.y)*(.88+.38*fract(leaf.z*31.7));
+ leafTint=mix(vec3(dot(leafTint,vec3(.2126,.7152,.0722))),leafTint,.84)+vec3(.007,.012,.005);
  leafTint*=mix(vec3(1.),vec3(1.12,1.04,.72),step(.86,fract(leaf.z*17.1)));
  leafTint*=mix(.90,1.12,smoothstep(.25,.85,position.y));
  vBlade=leaf.y;

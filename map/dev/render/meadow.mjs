@@ -37,6 +37,9 @@ uniform highp sampler2D turfG;
 uniform sampler2D turfM;
 uniform vec4 turfSet;
 uniform vec3 turfFoot;
+uniform vec4 turfZone[6];
+uniform vec2 turfZoneR[6];
+uniform int turfZones;
 uniform float uT;
 varying float vTip;
 vec3 turfUp,turfPos,turfTint;
@@ -73,6 +76,13 @@ void turfGrow(){
  // 成片高低起伏，看得出風吹過的草浪與踩低的地方。
  float swell=.5+.5*sin(q.x*.31+1.7*sin(q.y*.17))*sin(q.y*.27+1.3*sin(q.x*.13));
  tall*=.74+.5*swell;
+ // 怪物的攻擊預警範圍內草先伏倒，地上的紅圈、紅線一定看得清楚。
+ for(int n=0;n<6;n++){
+  if(n>=turfZones)break;
+  vec2 to=q-turfZone[n].xy,line=turfZone[n].zw;
+  float along=clamp(dot(to,line)/max(dot(line,line),1e-4),0.,1.);
+  tall*=1.-.82*turfZoneR[n].y*(1.-smoothstep(turfZoneR[n].x,turfZoneR[n].x+.7,length(to-line*along)));
+ }
  float ang=rn2*6.2831853;
  vec2 dir=vec2(cos(ang),sin(ang));
  vec2 look=normalize(q-eye.xz+vec2(1e-4));
@@ -118,7 +128,8 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
     field.needsUpdate = true
   }
   terrain()
-  const u = { turfG: { value: field }, turfM: { value: mask }, turfSet: { value: new T.Vector4(40, .001, 1, 0) }, turfFoot: foot, uT: wind }
+  const u = { turfG: { value: field }, turfM: { value: mask }, turfSet: { value: new T.Vector4(40, .001, 1, 0) }, turfFoot: foot, uT: wind,
+    turfZone: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 6 }, () => new T.Vector2()) }, turfZones: { value: 0 } }
   const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   material.name = 'turf'
   material.onBeforeCompile = sh => {
@@ -237,6 +248,23 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
     }
     return n
   }
+  // 每個預警：圓心、方向線段（圓形與扇形為零）、半徑。鍵相同就漸入，消失後草慢慢站起來。
+  const zones = new Map()
+  function flatten(list, dt) {
+    for (const z of zones.values()) z.live = false
+    for (const e of list) {
+      let z = zones.get(e.key)
+      if (!z) { if (zones.size >= 6) continue; zones.set(e.key, z = { k: 0 }) }
+      Object.assign(z, e, { live: true })
+    }
+    let n = 0
+    for (const [key, z] of zones) {
+      z.k = Math.max(0, Math.min(1, z.k + dt * (z.live ? 9 : -1.8)))
+      if (!z.k && !z.live) { zones.delete(key); continue }
+      u.turfZone.value[n].set(z.x, z.z, z.dx, z.dz); u.turfZoneR.value[n++].set(z.r, z.k)
+    }
+    u.turfZones.value = n
+  }
   function update(camera, height, budget = 1.6) {
     if (!set) return
     u.turfSet.value.set(set.reach, 2 / (camera.projectionMatrix.elements[5] * height), set.wide, 0)
@@ -244,7 +272,7 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
     return list(camera)
   }
   return {
-    quality, update, group, material, terrain, u, meshes,
+    quality, update, flatten, group, material, terrain, u, meshes,
     // 道具、潮位變了就重算。舊草先留著，由近到遠換新。
     refresh() { serial = (serial + 1) & 127; cursor = 0 },
     get tier() { return tier },
