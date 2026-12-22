@@ -88,7 +88,7 @@ export function animal(T, m, skin) {
   const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g),
     feet = support(T, skin, false)
   const gait = deer ? deerGait(T, m, skin) : null
-  const pivot = deer || goat ? pivotSteps(T, 4, m.spec?.len || 1.7) : null
+  const pivot = deer || goat ? pivotSteps(T, 4, m.spec?.len || 1.7, skin, g.scale.x * model.scale.x) : null
   let pivotOn = null
   const contact = wolf && head && chest ? wolfContact(T, m, skin, model, head, jaw, chest) : null
   const gap = m.rig?.gap || skinGap(T, skin)
@@ -124,7 +124,7 @@ export function animal(T, m, skin) {
     recoil = 0,
     toss = 0
   const lunge = { key: '', since: 0, now: 0, size: 0, dir: new T.Vector3(), v: new T.Vector3() }
-  const slew = [0, 0, 0, 0, 0, 0, 0, 0]
+  const slew = [0, 0, 0, 0, 0, 0, 0, 0, 0]
   let slack = 1
   let baseHeading = 0,
     previousState
@@ -290,16 +290,18 @@ export function animal(T, m, skin) {
     // 站著轉身：對角兩蹄釘住、另外兩蹄提起來換位
     if (pivot) {
       if (fresh) pivot.reset()
-      pivotOn = (feet) => pivot.step(dt, g.rotation.y, v, feet, g.position.x, g.position.z, calm && !c.lift && !(m.graze && m.restFor))
+      pivotOn = (feet) => pivot.step(dt, g.rotation.y, v, feet, g.position.x, m.y, g.position.z, calm && !c.lift && !(st === 'roam' && m.graze && m.restFor), st === 'stag' || st === 'dead')
     }
     limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0) || lunge.now > 0, dt, fresh, lunge.now > 0 ? lunge.v : null, hop, pivotOn)
     const stampFoot = st === 'wind' && M.shape === 'line' ? Math.sin((4 * Math.PI * c.t) / c.wind) * arch : 0
     // 飛撲不是直立跳。起飛先抬肩，空中沿前進方向探爪，接近地面時壓回前掌。
     const dive = cat && flight ? ease(u / 0.28) * (1 - ease((u - 0.69) / 0.31)) : 0
     const gather = (cat ? 0.185 : boar ? 0.12 : deer || goat ? 0.112 : 0.137) * sink
+    // 換步時身體略蹲。站姿的前腿幾乎伸直，不蹲的話釘住的前蹄搆不到地
+    const dip = pivot ? (slew[8] = fresh ? 0 : slew[8] + clamp((pivot.active ? 1 : 0) - slew[8], dt * 8)) * (goat ? 0.075 : 0.03) : 0
     const height =
       scale *
-      (-gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight)
+      (-dip - gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight)
     const surge =
       scale *
       (-0.2 * loading + (claw ? 0.06 : 0.195) * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3))
@@ -407,7 +409,7 @@ export function animal(T, m, skin) {
       boar || cat ? speed : 0,
     )
     const steady = c.show || c.mv === 'boar_spin' && action || calm && age > 0.25
-    slack = fresh ? 1 : slack + clamp((pivot?.active && calm ? 6 : steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * (pivot?.active ? 400 : 8))
+    slack = fresh ? 1 : slack + clamp((pivot?.active && calm ? 6 : pivot?.leaving ? 1.5 : steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * (pivot?.active ? 400 : 8))
     legs(dt, fresh, g, m.X - 600, m.y, 550 - m.Y, g.rotation.y, slack)
     const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
     let low = Infinity

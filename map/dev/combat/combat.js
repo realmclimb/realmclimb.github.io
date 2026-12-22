@@ -1527,6 +1527,11 @@ const UNR=[.5,1,1.5,2,3,4,6,8,11,15];
 //   動作選擇與播放速度看「這格實際走了多少」（m.va，Codex #8），被擋住就停步，不會原地踏步。
 const LOCO={acc:11,dec:15,tsMax:2.0,tsMin:.45};
 /* 12-21 岩羊三段（I_）由 dev/animation/ibex_bake.mjs 量：著地的蹄往後掃的速度（身長 1.5 m）；換片段後照烤製輸出改這三個數。12-22 兩段 Sprint 改用遊戲裡實際滑移最小的值（蹄在地上那段不是等速，烤製量的是平均） */
+// 岩羊走、小跑、奔跑三段的落蹄相位（週期比例，逐格量四蹄貼地中心）。換步態時從同一隻蹄落地的時刻接，不再從隨機的地方起播、腿在半空交叉
+const GAIT_PHASE={I_fawn_walk02:0,I_horse_Canter:.67,I_horse_Sprint:.02};
+function gaitAt(m,n){const a=m.acts[m.cb.anim],b=m.acts[n],p=GAIT_PHASE[m.cb.anim],q=GAIT_PHASE[n];
+ if(p===undefined||q===undefined||!a||!b||!a.isRunning())return Math.random()*.3;
+ const u=a.time/a.getClip().duration-p+q;return (u-Math.floor(u))*b.getClip().duration}
 const STRIDE={I_fawn_walk02:[.88,1.5],I_horse_Canter:[2.12,1.5],I_horse_Sprint:[7.2,1.5],D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[8,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
 const MOVEDIR=[0,.45,-.45,.9,-.9,1.4,-1.4,2.1,-2.1];   // Codex #12：常數，不每格新建。12-14 加到 ±2.1 rad：正面被樹或牆擋住時能沿著邊緣滑過去（全生物測試：野豬卡在樹後）
 function mobMoveTo(m,dt,tx,ty,spd,turn=7){const dx=tx-m.X,dy=ty-m.Y,d=Math.hypot(dx,dy);const v=m.v1||0,dh=ang(Math.atan2(dx,dy)-m.head);
@@ -1548,7 +1553,7 @@ function locoAnim(m){
   if(v<.15)n=c.guard&&m.acts[al]?al:c.idle
   else n=v<1.45?c.walk:v<(run?3.5:4)?c.trot:c.run
  }else n=v<.35?c.idle:(run?v>2.9:v>3.5)?c.run:c.trot
- if(n!==c.anim)mobAnim(m,n,n===c.idle?.3:.22,false,1,n===c.idle?0:Math.random()*.3);
+ if(n!==c.anim)mobAnim(m,n,n===c.idle?.3:.22,false,1,n===c.idle?0:gaitAt(m,n));
  const a=m.acts[n];if(!a||n===c.idle||n===al)return;const sv=STRIDE[n]&&STRIDE[n][0]*(m.spec.len||STRIDE[n][1])/STRIDE[n][1];a.timeScale=sv?CL(v/sv,gait3(c)?.12:LOCO.tsMin,LOCO.tsMax):(n===c.run?(c.runTs||1):1)*CL(v/(n===c.run?c.speed:2.4),.5,1.3)}
 // 12-14 腳貼地（Codex #6 #11）：奔跑片段的身體整段偏高（四腳都離地 0.1～0.4 m）。不再每格找最低腳掌（會把騰空也壓掉、而且每格重算骨架很耗），
 //   改成初始化時每段移動片段取樣一次，記下「整段裡最低腳掌離地多少」當固定修正量，播放時依各片段權重加總往下放：騰空與起伏保留。
