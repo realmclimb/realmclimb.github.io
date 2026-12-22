@@ -60,6 +60,8 @@ revise('dev/game/adventure.css',[skills],expected=2)
 revise('index.html',[skills])
 # 12-18 Claude：adventure.css 原本手寫版本，v0.3 內容已改但版本章沒動（T179 pages 檢查抓到），改為自動蓋章。
 revise('index.html',[tagged('./dev/game/adventure.css','dev/game/adventure.css'),tagged('./dev/game/hud2.css','dev/game/hud2.css')])
+# 自己站上的 three.js：換檔時三支各自換網址。
+revise('index.html',[tagged('vendor/three-0.128.0/'+f,'vendor/three-0.128.0/'+f) for f in ('three.min.js','GLTFLoader.js','SkeletonUtils.js')])
 orb=tagged('ui/orb_frame.png','ui/orb_frame.png')
 for rel in ('dev/combat/combat.js','index.html'):
     revise(rel,[orb])
@@ -188,6 +190,16 @@ s2 = re.sub(r'<script type="importmap">.*?</script>',lambda _:block,s2,count=1,f
 s2 = re.sub(r"(cc/cc\.js\?v=)[0-9a-f]+",lambda m:m[1]+h(MAP/"cc/cc.js"),s2,count=1)
 music={p.relative_to(MAP).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()[:16] for p in sorted((MAP/'bgm').glob('*.mp3'))}
 s2 = re.sub(r'const rcMusicVersions=.*',lambda _: 'const rcMusicVersions='+json.dumps(music,separators=(',',':')),s2)
+# 這一頁的版本：所有章都蓋好之後，取整頁內容的雜湊（版本欄先留空）。玩家頁面會和伺服器上的 version.json 比對。
+meta = re.compile(r'(<meta name="rc-build" content=")[^"]*')
+if len(meta.findall(s2)) != 1: sys.exit('找不到唯一的 rc-build')
+build = hashlib.sha256(meta.sub(r'\1', s2).encode()).hexdigest()[:12]
+s2 = meta.sub(lambda m: m[1] + build, s2)
+VER = MAP / 'version.json'
+ver = json.dumps({'version': re.search(r'id="rcVer"[^>]*>([^<]+)<', s2)[1], 'build': build}, ensure_ascii=False) + '\n'
+if not VER.exists() or VER.read_text(encoding='utf-8') != ver:
+    if '--check' in sys.argv: sys.exit('版本檔需要重新蓋章')
+    VER.write_text(ver, encoding='utf-8')
 # 戰鬥區塊的來源檔也要同步（注入後兩邊才一致）
 CB = MAP / 'dev/combat/combat.js'; cb = CB.read_text(encoding='utf-8'); cb2 = re.sub(r"fetch\((?:rcVersioned\()?'(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, cb)
 if '--check' in sys.argv:

@@ -252,7 +252,7 @@ def play(b, mode):
 
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
+    browser = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
     for case in ['link','deny','login','empty','conflict']:
         play(browser, case)
     browser.close()
