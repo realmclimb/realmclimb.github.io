@@ -9,7 +9,7 @@ const JOIN = 0.14, DRAG = 0.18, MEET = 0.5 // 左手握上杖、右手從伸手�
 const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n))
 const SHAPE = {
   sword: span(0.1, 0.75, 13, (z) => [0, 0, z, 0.026]),
-  shield: [...span(0, 330, 11, (d) => [0.285 * Math.cos((d * Math.PI) / 180), 0.285 * Math.sin((d * Math.PI) / 180), 0.02, 0.025]), ...span(0, 300, 5, (d) => [0.16 * Math.cos((d * Math.PI) / 180), 0.16 * Math.sin((d * Math.PI) / 180), 0.02, 0.05])],
+  shield: [...span(0, 330, 11, (d) => [0.285 * Math.cos((d * Math.PI) / 180), 0.285 * Math.sin((d * Math.PI) / 180), 0.02, 0.025]), ...span(0, 300, 5, (d) => [0.16 * Math.cos((d * Math.PI) / 180), 0.16 * Math.sin((d * Math.PI) / 180), 0.02, 0.05]), ...[-0.1, 0.08].flatMap((x) => [-0.1, 0, 0.1].map((y) => [x, y, -0.105, 0.022]))],
   staff: [...span(-0.55, 0.5, 21, (z) => [0, 0, z, 0.024]), [0, 0, 0.6, 0.06], [0, 0, 0.7, 0.06]],
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
   bow: span(-0.55, 0.55, 20, (y) => [0, y, -0.627 * y * y, 0.024]),
