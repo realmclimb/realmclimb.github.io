@@ -1622,6 +1622,8 @@ function chaseClear(m,x,y,tx,ty,swipe=false,contact=false){
 const badGround=(x,y)=>Math.max(slopeAt(x,y)-.75,waterAt(x,y)-gridH(x,y)-.5)
 // 12-23 站在橋、棧道、碼頭上：板下的河和陡岸不算。原本一律看地形，野獸追到橋頭就停在岸邊，永遠過不了橋
 const decked=(m,x,y,z=m.y)=>z-gridH(x,y)>.3
+// 多人：第一次看到、或整隻跳位時，舊的高度不能用。牠站不住的地方（深水、陡岸）或水面上方有板子，就是在橋、棧道上
+function mobLand(m){const x=m.X,y=m.Y,g=gridH(x,y);m.y=walkTop(x,y,waterAt(x,y)-g>.1||slopeAt(x,y)>=.6?99:g+.55)}
 function steepOut(m,x,y){const a=badGround(m.X,m.Y);return a>=0&&!decked(m,m.X,m.Y)&&badGround(x,y)<=a}
 function groundNo(m,x,y,cur,near){
  if(slopeAt(x,y)<.75&&waterAt(x,y)-gridH(x,y)<.5)return false
@@ -1660,7 +1662,7 @@ function detour(m,A,d,dt){
  const c=m.cb,x=m.X,y=m.Y,r=c.route
  // 搜盡局部窗口且多次找不到出口才守候。換路段不重置，接近半公尺或玩家移動就重新追。
  if(!c.searchT||Math.hypot(A.X-c.goalX,A.Y-c.goalY)>.25||d<c.bestD-.5||c.force?.length){
-  c.goalX=A.X;c.goalY=A.Y;c.goalZ=A.y;c.bestD=d;c.searchT=dt;c.failures=0;c.wall=c.sealed=c.guard=false
+  c.goalX=A.X;c.goalY=A.Y;c.goalZ=A.y??mobSupport(A.X,A.Y,m,m.y+1);c.bestD=d;c.searchT=dt;c.failures=0;c.wall=c.sealed=c.guard=false
  }else c.searchT+=dt
  const short=shortMove(c.moves)
  if(!c.force?.length&&(m.rig||m.cover)&&short){
@@ -2118,6 +2120,15 @@ function navTick(){
 }
 function navMove(m,dt,speed){
  const c=m.cb
+ // 有路可走卻半秒沒離開原地（門階、柱腳這種只差幾公分的地方）：先換個動作脫身，還不行就滑到最近的空位
+ if(chaser(m)&&!(c.vx1===m.X&&c.vy1===m.Y)){
+  if(!(Math.hypot(m.X-c.deadX,m.Y-c.deadY)<.12)){c.deadX=m.X;c.deadY=m.Y;c.deadT=c.deadN=0}
+  else if((c.deadT+=Math.abs(m.wv||0)>1?dt*.3:dt)>.4){
+   c.deadT=0;c.route=null
+   if(++c.deadN>1||!planMove(m,c.vx1,c.vy1)){wedgeOut(m);if(c.slip>0)return}
+   if(c.man){manStep(m,dt);return}
+  }
+ }
  if(c.route?.flank){
   // 還在算繞位路線：順著衝勢煞停，不是一格定住
   if(c.route.i>=c.route.points.length&&c.capW&&(m.v1||0)>0){mobAccel(m,dt,0,20);return}
@@ -2217,10 +2228,10 @@ function navFollow(m,tx,ty,dt,orbit=false,escape=false){
 /* 12-22 製作人：「怪物有時會卡頓、轉向攻擊玩家角色時卡卡的」。原本轉身是開關式：上一格每秒 0、下一格每秒 7 弧度，到位又瞬間歸零。
    改成有加減速：剩下的角度煞得住才繼續加速。max 就是原本的轉速上限，任何一格都不會轉得比原本快。 */
 const TURN_ACC=34;
-function turnStep(m,err,max,dt){
- const e=Math.abs(err),a=TURN_ACC*dt
+function turnStep(m,err,max,dt,acc=TURN_ACC){
+ const e=Math.abs(err),a=acc*dt
  let w=m.wv||0
- w=CL(w+CL(Math.sign(err)*Math.min(max,Math.sqrt(1.4*TURN_ACC*e))-w,-a,a),-max,max)
+ w=CL(w+CL(Math.sign(err)*Math.min(max,Math.sqrt(1.4*acc*e))-w,-a,a),-max,max)
  let turn=w*dt
  if(turn*err>=0&&Math.abs(turn)>=e){turn=err;w=turn/dt}
  m.wv=w;m.wvOn=true
@@ -2249,8 +2260,11 @@ function laneFree(m,h,r,tip=nose(m)-PR){
  let z=mobSupport(m.X,m.Y,m)
  for(let s=0;s<far-.001;){
   s=Math.min(far,s+LANE)
-  const x=m.X+fx*s,y=m.Y+fy*s,g=mobSupport(x,y,m,z+.05),t=s<=r+.001?townGap(x,y):9
-  if(g-z>STEP||z-g>.95||s<=r+.001&&groundNo(m,x,y,z+.05)||t<8&&t<pad&&t<townGap(m.X,m.Y)-1e-6||blocked(x,y,g,true)||
+  // 超過 r 的那段只有頭會到：頭可以懸在板邊外面，只看會不會撞到東西
+  const x=m.X+fx*s,y=m.Y+fy*s,step=s<=r+.001,t=step?townGap(x,y):9
+  let g=mobSupport(x,y,m,z+.05)
+  if(!step)g=Math.min(z+STEP,Math.max(z,g))
+  if(step&&(g-z>STEP||z-g>.95||groundNo(m,x,y,z+.05))||t<8&&t<pad&&t<townGap(m.X,m.Y)-1e-6||blocked(x,y,g,true)||
      u*u+v*v>1e-6&&(blocked(x+u,y+v,g,true)||blocked(x-u,y-v,g,true))||rock&&brush(rockGrid,CVS,x,y,0,0,0,wide))return Math.max(0,s-LANE-tip)
   z=g
  }
@@ -2518,7 +2532,7 @@ function deerFlee(m,A,d,face,dt){
  if(!c.escapeNav&&!c.route&&navLine(m,m.X,m.Y,m.X+2.4*Math.sin(h),m.Y+2.4*Math.cos(h),z)
     &&navTurnClear(m,m.X,m.Y,m.head,h,z,A.X,A.Y,false)){
   c.guard=false
-  mobTurn(m,CL(ang(h-m.head),-dt*12,dt*12))
+  mobTurn(m,turnStep(m,ang(h-m.head),12,dt,160))   // 逃命轉得快，但一樣有起有收
   if(Math.abs(ang(h-m.head))<.55)mobAccel(m,dt,v)
   else m.v1=0
  }else{
@@ -2760,7 +2774,7 @@ function sharedAdopt(m){
   if(!c.timid&&!(m.sp==='wolf'&&c.st==='recover'))takePack(m,m.net.target(m));c.hitDone=m.net.tested===m.net.attack;c.lstop=0
  }
 }
-window.__mobWorld={MOBS,toast,
+window.__mobWorld={MOBS,toast,land:mobLand,
  // 以建立野獸時的實際數值表分版，不依賴玩家模組的非同步載入順序或網址參數。
  get statsV2(){return MOBCB.boar.armor!=null},senbaHit:v2SenbaFx,senbaBurst:v2SenbaBurst,
  strikeNumber(m,d,grade,crit){const hp=hitPoint(m,m.X-P.X,m.Y-P.Y);hp.y+=.5;dmgNum(hp,String(d),crit?'big':grade>=2?'hv':grade===0?'arm':'')},

@@ -39,10 +39,10 @@ export function compile(html) {
     cut('const AI={cd', '\n'), cut('const WHIFF=', '// ---------- 小工具'), cut('const ang=a=>', '\n'),
     cut('MOBCB.marsh=Object', '// 0.17 新數值：沼背獸'),
     cut('let PACK=null,PACK_T', 'function mobHits('), cut('const SEGP=', 'function cbUpdate('), cut('function roamTarget(', 'function fade('),
-    'return{COLS,CVG,rockGrid,WALK,PLAZA,WALKERS,G,SL,MOBS,walkNear,MOBCB,CAPS,gridH,slopeAt,waterAt,walkTop,blocked,mobFree,laneFree:typeof laneFree==="undefined"?null:laneFree,mobClipN,mobSupport,chaseClear,contactClear,capGap,mobHalf,heroGapAt,bodyGap,mobBlockHero,mobStagger,stepMobs,navTick,mobSep,packPick,wildCover,mobSweep,navQueue,LEASH:typeof LEASH==="undefined"?null:LEASH,townGap:typeof townGap==="undefined"?null:townGap,pack(dt){PACK_T-=dt;packPick()},reset(){PACK=null;PACK_T=0;PACK_NEXT=null;navQueue.length=0}}',
+    'return{COLS,CVG,rockGrid,WALK,PLAZA,WALKERS,G,SL,MOBS,walkNear,MOBCB,CAPS,gridH,slopeAt,waterAt,walkTop,blocked,mobFree,laneFree:typeof laneFree==="undefined"?null:laneFree,mobLand:typeof mobLand==="undefined"?null:mobLand,mobClipN,mobSupport,chaseClear,contactClear,capGap,mobHalf,heroGapAt,bodyGap,mobBlockHero,mobStagger,stepMobs,navTick,mobSep,packPick,wildCover,mobSweep,navQueue,LEASH:typeof LEASH==="undefined"?null:LEASH,townGap:typeof townGap==="undefined"?null:townGap,pack(dt){PACK_T-=dt;packPick()},reset(){PACK=null;PACK_T=0;PACK_NEXT=null;navQueue.length=0}}',
   ].join('\n')
   const head = `const {P,CB,THREE,WOLFMOD,motion,performance,window,D,hits}=ENV,none=()=>{};
-   const E=ENV.E||((x,y,z)=>({x,y,z})),dust=none,sfx=none,rca=none,mobCry=none,dmgNum=none,mobVoice=none,mobWind=none,skillFX=null,SV2=null,GUARD={arc:1},OLD_FX=true,scene={add:none},fade=none,
+   const E=ENV.E||((x,y,z)=>({x,y,z})),dust=none,sfx=none,rca=none,mobCry=none,dmgNum=none,mobVoice=none,mobWind=none,sharedStrike=none,skillFX=null,SV2=null,GUARD={arc:1},OLD_FX=true,scene={add:none},fade=none,
     placeTelStub=0,growKill=none,growShare=none,wolfDrive=ENV.wolfDrive||none,_hp={set:none,copy:none},dmgLayer=null,GRAZEOFF=0,telMat=none,warningMesh=none,makeTel=none,chasingHero=()=>false,chasingTarget=()=>false,feedback=none,
     mobHits=(m,M)=>hits(m,M);\n`
   return (env) => new Function('ENV', head + src)(env)

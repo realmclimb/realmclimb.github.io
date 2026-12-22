@@ -10,7 +10,7 @@ const walker = (W, stop) => (dir, v) => {
   const { P } = W
   for (const o of [0, 0.4, -0.4, 0.9, -0.9, 1.5, -1.5, 2.2, -2.2]) {
     const x = P.X + Math.sin(dir + o) * v * DT, y = P.Y + Math.cos(dir + o) * v * DT
-    if (W.blocked(x, y, W.walkTop(x, y, P.y + 0.05), true) || W.slopeAt(x, y) > 0.7 || W.waterAt(x, y) - W.gridH(x, y) > 0.3 || stop?.(x, y)) continue
+    if (W.blocked(x, y, W.walkTop(x, y, P.y + 0.05), true) || W.walkTop(x, y, P.y + 0.05) - W.gridH(x, y) < 0.3 && (W.slopeAt(x, y) > 0.7 || W.waterAt(x, y) - W.gridH(x, y) > 0.3) || stop?.(x, y)) continue
     P.X = x; P.Y = y; P.y = W.walkTop(x, y, P.y + 0.05)
     return true
   }
@@ -63,10 +63,11 @@ export function gateRun(map, factory, sp, [name, gx, gy, ux, uy], seed, seconds 
     let m
     for (let r = 9; r < 24 && !m; r += 1) for (let k = -4; k <= 4 && !m; k++) {
       const x = gx + ux * r + uy * k * 1.5, y = gy + uy * r + ux * k * 1.5, t = W.spawn(sp, x, y, Math.atan2(gx - x, gy - y))
-      if (W.mobFree(x, y, t, t.head, W.gridH(x, y) + 0.4) && W.slopeAt(x, y) < 0.6 && W.waterAt(x, y) <= W.gridH(x, y)) { m = t; m.hx = gx + ux * 22; m.hy = gy + uy * 22; W.MOBS.length = 0; W.MOBS.push(m) }
+      t.y = W.walkTop(x, y, 99)   // 北門外是橋，要站在橋面上
+      if (W.mobFree(x, y, t, t.head, t.y + 0.05) && (t.y > W.gridH(x, y) + 0.3 || W.slopeAt(x, y) < 0.6 && W.waterAt(x, y) <= W.gridH(x, y))) { m = t; m.hx = gx + ux * 22; m.hy = gy + uy * 22; W.MOBS.length = 0; W.MOBS.push(m) }
     }
     if (!m) return null
-    P.X = gx + ux * 3; P.Y = gy + uy * 3; P.y = W.gridH(P.X, P.Y)
+    P.X = gx + ux * 3; P.Y = gy + uy * 3; P.y = W.walkTop(P.X, P.Y, 99)
     const step = walker(W)
     let to = -3, left = 1, ox = m.X, oy = m.Y, slow = 0, bad = false, w0 = 0, ret = false, last = 0, sinceTurn = 9
     for (let i = 0; i < seconds * 60; i++) {
