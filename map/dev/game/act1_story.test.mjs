@@ -173,3 +173,36 @@ test('夜鉤猞戰倒下：在岬下的安全點重生，離牠出沒處 45 公�
   assert.ok(Math.hypot(x - a, y - b) > 45)
   assert.match(HTML, /CB\.reviveSpot=window\.__reviveSpot\?\.\(\)\|\|null/)
 })
+
+test('舊存檔見過的人用熟人招呼；新角色照常自我介紹；差一點掉下去的說法一致', () => {
+  const run = (save) => {
+    const m = new Map(save ? [['k', JSON.stringify(save)]] : [])
+    return createQuestEngine(act1, { key: 'k', storage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } })
+  }
+  const talk = (step, met) => {
+    let q = run({ version: 1, quest: '01', step, count: 0, flags: {}, completed: [] }), seen = {}
+    for (let n = 0; q.view().quest === '01' && n < 12; n++) {
+      const v = q.view(), s = act1.quests['01'].steps[v.step]
+      q[s.on](s.id ?? s.target)
+      if (q.view().dialog) { seen[s.target] = q.view().dialog.lines.join(''); q.confirm(q.view().dialog.choices.length ? 0 : undefined) }
+    }
+    for (const [id, re] of [['gavin', /我叫蓋文/], ['elaine', /我是伊蓮/], ['lumi', /我是露米/]])
+      if (seen[id]) assert.equal(re.test(seen[id]), !met.includes(id), step + ' ' + id)
+    return seen
+  }
+  assert.equal(Object.keys(talk(0, [])).length, 5)
+  talk(1, ['elaine'])
+  talk(2, ['elaine', 'lumi'])
+  talk(3, ['elaine', 'lumi', 'gavin'])
+  talk(4, ['elaine', 'lumi', 'gavin'])
+  assert.doesNotMatch(JSON.stringify(act1) + HTML, /蓋文掉下去了|蓋文被撞下/)
+  assert.match(JSON.stringify(act1.quests['04'].steps[3].lines), /差一點就掉下去/)
+})
+
+test('能力值沒配的提醒：第三次點燈前、5 點以上才跳，只出一次，不擋劇情', () => {
+  assert.match(HTML, /function pointsHint\(\)\{if\(\(GROW\.pts\|\|0\)>=5\)/)
+  assert.match(HTML, /id==='signalFlash'\)\{if\(e\.count<3\)pointsHint\(\)/)
+  const src = text('./tutorial.mjs')
+  assert.match(src, /rc:pointsHint', \(\) => unlock\('points'\)/)
+  assert.match(src, /先把能力值配一配再上去/)
+})

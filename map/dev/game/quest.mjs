@@ -57,7 +57,10 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     if (!mv) return rest
     const [q, n] = rev === data.rev && typeof pos === 'string' ? pos.split('.') : []
     if (q === rest.quest && mv.legacy[n] === rest.step) return { ...rest, step: Number(n) }
-    return { ...rest, step: mv.from[rest.step], count: 0 }
+    // 舊版已經見過的人不再自我介紹（data.met：舊步數到幾就見過誰）
+    const met = {}
+    for (const [id, n] of Object.entries(data.met?.[rest.quest] ?? {})) if (rest.step >= n) met['met' + id[0].toUpperCase() + id.slice(1)] = true
+    return { ...rest, step: mv.from[rest.step], count: 0, flags: { ...rest.flags, ...met } }
   }
   function pack(r) {
     const mv = data.moved?.[r.quest]
@@ -195,9 +198,10 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     }
   }
   function show(step) {
+    const known = step.known && s.flags[step.known.flag]
     // early：任務要打的野獸在前一步就先被打倒了 → 改說事後的話，下一步也跳過（advance 的 skipIf）
-    const lines = [...(decided(step) ? step.decided : step.early && s.flags[step.early.flag] ? step.early.lines : step.lines)],
-      v = step.variant
+    const lines = [...(decided(step) ? step.decided : step.early && s.flags[step.early.flag] ? step.early.lines : known ? step.known.lines : step.lines)],
+      v = known ? null : step.variant
     // 開始讀碑後不抽換玩家正在看的句子，選項與博特的分支仍在原步驟結算。
     const rubbing = step.rubbing && water !== 'low'
     if (step.rubbing) lines.unshift(...(rubbing ? [step.rubbing.prompt] : step.rubbing.lines))
