@@ -23,24 +23,30 @@ const keysOf = store => Array.from({ length: store.length }, (_, i) => store.key
 // 寫了就讀回來確認。寫不進去會丟錯，由呼叫端停下來
 function put(store, key, text) { store.setItem(key, text); if (store.getItem(key) !== text) throw new Error('寫入後讀回不符') }
 
-export const levelOf = o => { const lv = read(o?.rc_grow)?.lv; return Number.isInteger(lv) ? lv : 0 }
-/* none 沒有角色（只有設定）｜whole 完整｜odd 有角色的東西，但缺角色編號、成長資料壞掉或整份讀不懂。odd 一律原樣留著、給玩家看，不自動用也不蓋 */
+export const levelOf = o => { if (typeof o?.rc_grow !== 'string') return 0; const lv = read(o?.rc_grow)?.lv; return Number.isInteger(lv) ? lv : 0 }
+// 認得的純設定與同步記號。備份裡只有這些才算「沒有角色」、可以換掉；多出任何不認得的東西就原樣留著
+const SETTINGS = new Set(['rc_qual', 'rc_qauto', 'rc_qroom', 'rc_input_v1', 'rc_mouse_invert', 'rc_mouse_sensitivity', 'rc_music_volume', 'rc_chat_fold', 'rc_frame_pace', 'rc_frame_guard',
+  'mp_uid', 'mp_post', 'mp_saveT', 'mp_sv', 'mp_svc', 'mp_svh', 'mp_svt', 'mp_yield', LINE, 'mp_pick'])
+/* 缺角色編號：背包、任務的鍵名裡只有一個角色就用那個；一個都沒有就給新的；有好幾個＝分不出是誰的，補不了（回傳 null） */
+export function mend(copy) {
+  if (copy.rc_cid) return copy
+  const ids = [...new Set(Object.keys(copy).map(k => perCharacter.exec(k)?.[1]).filter(Boolean))]
+  return ids.length > 1 ? null : { ...copy, rc_cid: ids[0] || 'c' + Math.random().toString(36).slice(2, 12) }
+}
+/* none 只有設定｜whole 完整｜usable 只缺角色編號、補得回來：玩家可以選｜odd 其他形狀：不可選，原樣留著 */
 export function kindOf(copy) {
   if (!copy) return 'odd'
-  if (!copy.rc_name && !copy.rc_grow && !Object.keys(copy).some(k => perCharacter.test(k))) return 'none'
-  return copy.rc_cid && (copy.rc_name || copy.rc_grow) && (!copy.rc_grow || levelOf(copy)) ? 'whole' : 'odd'
-}
-/* 舊備份缺角色編號：背包、任務的鍵名裡有就用那個，沒有就給一個新的，免得東西認不得主人 */
-export function mend(copy) {
-  if (!copy || copy.rc_cid) return copy
-  const ids = [...new Set(Object.keys(copy).map(k => perCharacter.exec(k)?.[1]).filter(Boolean))]
-  return { ...copy, rc_cid: ids.length === 1 ? ids[0] : 'c' + Math.random().toString(36).slice(2, 12) }
+  const keys = Object.keys(copy)
+  if (!keys.every(k => typeof copy[k] === 'string')) return 'odd'
+  if (keys.every(k => SETTINGS.has(k))) return 'none'
+  if (!copy.rc_name && !copy.rc_grow || copy.rc_grow && !levelOf(copy)) return 'odd'
+  return copy.rc_cid ? 'whole' : mend(copy) ? 'usable' : 'odd'
 }
 export const contents = copy => collect(view(copy))
 const same = (a, b) => { const x = Object.keys(a), y = Object.keys(b); return x.length === y.length && x.every(k => a[k] === b[k]) }
 /* 有沒有還沒上雲的進度。沒有雜湊＝證明不了，當成有 */
 export const pending = copy => num(copy.mp_sv) > num(copy.mp_svc) || !copy.mp_svh || fnv(JSON.stringify(contents(copy))) !== copy.mp_svh
-const precious = copy => { const k = kindOf(copy); return k === 'odd' || k === 'whole' && pending(copy) }
+const precious = copy => { const k = kindOf(copy); return k === 'whole' ? pending(copy) : k !== 'none' }
 
 export function backups(store, who) {
   return keysOf(store).filter(k => k === BACKUP + who || k?.startsWith(BACKUP + who + '.')).sort()
@@ -54,6 +60,8 @@ export function stash(store, who, prev) {
   const list = backups(store, who), whole = list.filter(b => b.kind === 'whole'), now = contents(prev), rc = Object.keys(prev).filter(k => k.startsWith('rc_'))
   // 舊版清到一半關頁留下的殘骸：東西都在備份裡、只是比較少。備份它只會害到完整的那份
   if (whole.some(b => rc.length < Object.keys(b.copy).filter(k => k.startsWith('rc_')).length && rc.every(k => prev[k] === b.copy[k]))) return
+  // 認不得形狀的內容已經原樣備份過（登出重試）：不用再放一份
+  if (list.some(b => b.copy && same(b.copy, prev))) return
   const mine = whole.find(b => b.copy[LINE] === prev[LINE] && b.copy.rc_cid === prev.rc_cid && levelOf(prev) >= levelOf(b.copy)) ||
     whole.find(b => same(contents(b.copy), now)) || list.find(b => !precious(b.copy))
   if (!mine && list.length && !precious(prev)) return   // 這份已經在雲端：不值得動到還沒上雲的那份
@@ -66,7 +74,7 @@ export function stash(store, who, prev) {
    cloud：備份都已在雲端（或沒有備份）｜local：只有一份還沒上雲、而且正是從雲端現在這一版玩下去的｜ask：分不清，讓玩家看過再選 */
 export function weigh(store, uid, row) {
   const m = row?.map1, cloud = m?.ls ? progressOf(m) : null, csv = num(m?.sv)
-  const open = backups(store, uid).filter(b => b.kind === 'odd' || b.kind === 'whole' && (!cloud || pending(b.copy) && !same(contents(b.copy), cloud)))
+  const open = backups(store, uid).filter(b => b.kind === 'odd' || b.kind === 'usable' || b.kind === 'whole' && (!cloud || pending(b.copy) && !same(contents(b.copy), cloud)))
   if (!open.length) return { way: 'cloud', open }
   const [one] = open, c = one.copy
   if (open.length === 1 && one.kind === 'whole' && (!cloud || csv > 0 && num(c.mp_svc) === csv && c.rc_cid === (m.cid || cloud.rc_cid) &&
@@ -84,21 +92,24 @@ export function resume(copy, uid, row) {
 
 /* 用過、或玩家沒選的備份：沒選的收進 PAST（最近十份；讀不懂的不丟），原位清掉 */
 export function putAway(store, uid, { use, open, asked }, row) {
-  const lost = open.filter(b => b.key !== use?.key).map(b => b.copy || { raw: b.text })
+  // 認不得形狀的存原字串。缺編號的就算用了，也留一份原件
+  const lost = open.filter(b => b.key !== use?.key || b.kind !== 'whole').map(b => b.kind === 'whole' ? b.copy : { raw: b.text })
   if (use && asked && row?.map1?.ls) lost.unshift({ ...row.map1.ls, mp_svc: String(num(row.map1.sv)), mp_sv: String(num(row.map1.sv)) })
   const drop = open.map(b => b.key), text = store.getItem(PAST + uid)
   if (!lost.length) return { set: {}, drop }
   let past = []
   if (text) try { past = JSON.parse(text); if (!Array.isArray(past)) throw 0 } catch { past = [{ raw: text }] }
-  return { set: { [PAST + uid]: JSON.stringify([...lost, ...past].filter((o, i) => i < 10 || kindOf(o?.raw ? null : o) === 'odd')) }, drop }
+  return { set: { [PAST + uid]: JSON.stringify([...lost, ...past].filter((o, i) => i < 10 || o?.raw)) }, drop }
 }
 
-/* 步驟 2：記下待辦。next＝換完之後的完整內容，drop＝另外要刪的鍵。先確定空間夠把內容再寫一遍，免得清掉之後寫不回來 */
-export function commit(store, next, drop = []) {
-  const text = JSON.stringify({ v: 1, next, drop })
+/* 步驟 2：記下待辦。next＝換完之後的完整內容，drop＝另外要刪的鍵，auth＝{key, login} 登出要清的憑證，只清那一次登入的。先確定空間夠把內容再寫一遍，免得清掉之後寫不回來 */
+export function commit(store, next, drop = [], auth = null) {
+  const text = JSON.stringify({ v: 1, next, drop, auth })
   try { store.setItem(ROOM, 'x'.repeat(text.length)); put(store, MOVE, text) }
   finally { store.removeItem(ROOM) }
 }
+// 憑證屬於哪一次登入（換新憑證時不變，重新登入才變）。讀不到就回空字串
+export const loginOf = text => { try { return JSON.parse(atob(read(text).access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'))).session_id || '' } catch { return '' } }
 /* 步驟 3、4：照待辦做完。沒有待辦（或是舊版的記號）就不動。own(k)＝屬於角色與同步的鍵 */
 export function finish(store, own) {
   if (store.getItem(ROOM) !== null) store.removeItem(ROOM)   // 試空間時關頁留下的墊檔
@@ -106,6 +117,10 @@ export function finish(store, own) {
   if (!plan?.next) return false
   for (const k of keysOf(store)) if (own(k) && !(k in plan.next)) store.removeItem(k)
   for (const [k, v] of Object.entries(plan.next)) if (store.getItem(k) !== v) put(store, k, v)
+  if (plan.auth) {
+    const now = loginOf(store.getItem(plan.auth.key))   // 關頁之後又重新登入了：那是新的憑證，留著
+    if (!now || !plan.auth.login || now === plan.auth.login) store.removeItem(plan.auth.key)
+  }
   for (const k of plan.drop) store.removeItem(k)
   store.removeItem(MOVE)
   return true

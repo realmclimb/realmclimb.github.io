@@ -368,6 +368,19 @@ FUSE = """(()=>{const n=sessionStorage.getItem('fuse');if(n===null)return;sessio
 for(const f of ['setItem','removeItem']){const old=Storage.prototype[f];Storage.prototype[f]=function(...a){if(this===localStorage&&left--<=0){window.cut=true;throw Error('分頁已關閉')}return old.apply(this,a)}}})()"""
 
 
+def odd_backup(p, api):
+    """讀不懂的備份：選擇視窗看得到、按不下去；選雲端之後原字串還在。"""
+    raw = get(p, 'realm.map.local.' + A)
+    p.wait_for_selector('#accountChoice[open]')
+    b = p.locator('#accountChoice button:has-text("讀不出來")')
+    assert b.is_visible() and b.is_disabled()
+    shot(p, '標題_讀不懂的備份')
+    p.click('#accountChoice button:has-text("雲端")')
+    can(p)
+    synced(p)
+    assert get(p, 'rc_grow') == '{"lv":3}' and json.loads(get(p, 'realm.map.past.' + A))[0]['raw'] == raw and all('[object' not in str(w) for w in api.writes)
+
+
 def cut_logout(p, api):
     """登出清除、換帳號寫入，做到第幾步分頁就被關掉：重開、再登入甲，四級都接得上。真的瀏覽器儲存空間。"""
     p.add_init_script(FUSE)
@@ -431,6 +444,8 @@ def main():
         there = {**{k: v for k, v in MINE.items() if k.startswith(('rc_', 'mp_'))}, 'rc_grow': '{"lv":4}'}
         go('換帳號_兩邊各有新進度', Backend(rows={A: cloud(7, 6, 'x'), B: others[B]}), {'rc_cid': 'cb', 'rc_name': '雲端', 'rc_look': 'e30=', 'rc_grow': '{"lv":8}', 'mp_sv': '9', 'mp_svc': '9',
             'realm.map.owner': B, 'mp_uid': B, 'realm.map.local.' + A: json.dumps(there)}, swap_fork, session(A, linked=True))
+        go('換帳號_讀不懂的備份', Backend(rows=dict(others)), {'rc_cid': 'cb', 'rc_name': '雲端', 'rc_look': 'e30=', 'rc_grow': '{"lv":8}', 'realm.map.owner': B, 'mp_uid': B,
+            'realm.map.local.' + A: json.dumps({**HERO, 'rc_grow': dict(lv=4)})}, odd_backup, session(A, linked=True))
         go('換帳號_做到一半關頁', Backend(rows=dict(others)), MINE, cut_logout, session(A, linked=True))
         if choice:
             go = lambda *a: None

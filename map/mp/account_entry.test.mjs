@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as sb from '../../js/sb/client.js'
 import { startAccount } from './account.mjs'
-import { contents } from './backup.mjs'
+import { contents, kindOf } from './backup.mjs'
 import { fnv } from './progress.mjs'
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -304,6 +304,33 @@ test('殘缺、讀不懂的舊備份：原封不動留著、選擇視窗看得�
   assert.match(g.S.asked[0][1], /讀不出來/); assert.equal(JSON.parse(g.store.getItem('realm.map.past.' + A))[0].raw, '{"rc_name":')
   // 只有設定、沒有角色的不算
   g = await to(t, { ...fork, [LOCALS + A]: '{"rc_qual":"low"}' }, member(A), cloudOf(5, 3)); assert.equal(g.S.asked.length, 0)
+})
+test('只有認得的純設定可以換掉；其餘每一種怪形狀都原字串保留、另開新鍵、選擇視窗看得到但不能選', async t => {
+  assert.equal(kindOf({}), 'none'); assert.equal(kindOf({ rc_qual: 'low', mp_sv: '1', mp_line: 'x' }), 'none')
+  const shapes = [{ rc_cid: 'ca', rc_look: 'e30=', mp_pos: '{"X":1,"Y":2}' }, { rc_cid: 'ca' }, { mp_pos: '{}' }, { mp_common: '{"ls":{}}' }, { rc_wp: '[1]' }, { rc_someday: '1' }, { v: 2, ls: save(4) }, { v: 2, sv: 5, cid: 'ca', ls: save(4), pos: null },
+    { ...save(4), rc_grow: { lv: 4 } }, { ...save(4), rc_name: ['甲'] }, { ...save(4), rc_inv_ca: { gold: 1 } }, { rc_name: '甲', rc_grow: '{"lv":4}', rc_inv_x: '1', rc_inv_y: '1' }, { rc_qual: 1 }]
+  for (const shape of shapes) {
+    const text = JSON.stringify(shape); assert.equal(kindOf(shape), 'odd', text)
+    let g = await to(t, { ...played(5, 3, 7), 'realm.map.owner': A, [LOCALS + A]: text }, member(B), CLOUD)
+    assert.equal(g.store.getItem(LOCALS + A), text); assert.ok(g.store.getItem(LOCALS + A + '.2').includes('lv'))
+    g = await to(t, { ...fork, [LOCALS + A]: text }, member(A), cloudOf(5, 3))
+    assert.match(g.S.asked[0][1], /讀不出來/, text); assert.equal(g.store.getItem(LOCALS + A), text)
+    const forced = await to(t, { ...fork, [LOCALS + A]: text }, member(A), cloudOf(5, 3), { pick: () => 1 })   // 硬選：不換，什麼都沒動
+    assert.ok(!forced.account || forced.account.go, text); assert.equal(forced.store.getItem(LOCALS + A), text); assert.equal(forced.store.getItem('rc_cid'), 'cb')
+    g = await to(t, { ...fork, [LOCALS + A]: text }, member(A), cloudOf(5, 3), { pick: () => 0 })
+    assert.equal(JSON.parse(g.store.getItem('realm.map.past.' + A))[0].raw, text); assert.ok(![...g.store.m.values()].some(v => v.includes('[object')))
+  }
+  // 缺編號、補得回來的：可以選，選了原件也還在
+  const { rc_cid, ...lost } = save(4), g = await to(t, { ...fork, [LOCALS + A]: JSON.stringify(lost) }, member(A), cloudOf(5, 3), { pick: () => 1 })
+  assert.equal(level(g.store), 4); assert.ok(JSON.parse(g.store.getItem('realm.map.past.' + A)).some(x => x.raw === JSON.stringify(lost)))
+})
+test('登出做到一半關頁、又重新登入同一個帳號：新的憑證留著，直接接回四級；舊的那次登入照樣清掉', async t => {
+  const token = sid => { const s = JSON.parse(auth(member(A))); s.access_token = 'h.' + Buffer.from(JSON.stringify({ session_id: sid })).toString('base64url') + '.s'; return JSON.stringify(s) }
+  for (const step of ['剛記下登出', '清到一半']) for (const [sid, stay] of [['s-new', true], ['s-old', false], [undefined, false]]) {
+    const g = open(t, { ...ofA, 'realm.map.signout': A + '#s-old', [AUTH]: token('s-old') }, { row: cloudOf(5, 3), fuse: step === '清到一半' ? 9 : 0 }); await g.wait(1000)
+    const next = open(t, { ...Object.fromEntries(g.store.m), [AUTH]: token(sid) }, { row: cloudOf(5, 3) }); await next.wait(1000)
+    if (stay) { assert.equal(level(next.store), 4); assert.ok(next.account.linked) } else { assert.equal(next.store.getItem(AUTH), null); assert.deepEqual(copies(next), [4]); assert.equal(next.store.getItem('rc_name'), null) }
+  }
 })
 test('舊版登出清到一半留下的殘骸：不會蓋掉完整備份，也不會變成一級補存上去', async t => {
   for (const synced of [3, 4]) {   // 四級有沒有上過雲都一樣

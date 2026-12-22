@@ -2,7 +2,7 @@
 import { enableMapPKCE, getClient, ensureSession, withTimeout, SESSION_KEY } from '../../js/sb/client.js'
 
 import { progressOf } from './progress.mjs'
-import { stash, weigh, resume, putAway, commit, finish, levelOf } from './backup.mjs'
+import { stash, weigh, resume, putAway, commit, finish, levelOf, kindOf, loginOf } from './backup.mjs'
 
 const FLOW = 'realm.map.oauth'
 const OWNER = 'realm.map.owner'
@@ -63,6 +63,7 @@ export function activate(store, uid, row, pick = null) {
   if (!store.getItem(SWITCH)) stash(store, store.getItem(OWNER) || store.getItem('mp_uid') || 'guest', localCopy(store))
   const next = {}
   if (pick?.use) {
+    if (!['whole','usable'].includes(kindOf(pick.use.copy))) throw new Error('備份格式不能直接接回')
     for (const [k,v] of Object.entries(resume(pick.use.copy,uid,row))) if (ownKey(k)) next[k] = String(v)
   } else if (m) {
     Object.assign(next,data)
@@ -131,11 +132,11 @@ export async function startAccount(job = {}) {
   finish(localStorage, ownKey)
   const signedOut = localStorage.getItem(SIGNOUT)
   if (signedOut) {
-    // 結尾的驚嘆號＝玩家同意沒有備份也要登出（或進度已確定在雲端）。沒有同意、又備份不了，就不登出，角色照舊
-    let safe = signedOut.endsWith('!')
-    const who = signedOut.replace(/!$/, '')
+    // 格式：帳號、驚嘆號（可有可無）、井字號加上那一次登入的代號。驚嘆號＝玩家同意沒有備份也要登出（或進度已確定在雲端）。沒有同意、又備份不了，就不登出，角色照舊
+    const [, who, agreed, login = ''] = /^([^!#]*)(!?)(?:#(.*))?$/.exec(signedOut)
+    let safe = !!agreed
     try { if (!localStorage.getItem(SWITCH)) stash(localStorage, who === '?' ? 'guest' : who, localCopy(localStorage)); safe = true } catch (e) {}
-    if (safe) { commit(localStorage, {}, [OWNER, SESSION_KEY, KEPT, SIGNOUT]); finish(localStorage, ownKey) }
+    if (safe) { commit(localStorage, {}, [OWNER, KEPT, SIGNOUT], {key: SESSION_KEY, login}); finish(localStorage, ownKey) }
     else localStorage.removeItem(SIGNOUT)
   }
   const title = $('accountStatus'), login = $('googleLogin')
@@ -229,7 +230,7 @@ export async function startAccount(job = {}) {
       stopSync()
       // 這一頁不動本機資料：重試中的存檔讀到的仍是完整角色，不會把空資料送上雲端（Astra T115 重現）。
       // 重新整理後在任何遊戲程式啟動前，才清除這個帳號的本機資料（見 startAccount 開頭）。
-      localStorage.setItem(SIGNOUT, (uid || '?') + (kept ? '' : '!'))
+      localStorage.setItem(SIGNOUT, (uid || '?') + (kept ? '' : '!') + '#' + loginOf(localStorage.getItem(SESSION_KEY)))
       sessionStorage.removeItem('mp_reload')
       // 等遠端撤銷完成（或逾時）才重新整理一次；SIGNED_OUT 事件在這一頁只停同步，不搶先重新整理
       await withTimeout(auth.signOut({scope:'local'}), 8000, '登出').catch(() => {})
@@ -269,7 +270,7 @@ export async function startAccount(job = {}) {
     const start = $('bStart'), out = $('googleLogout'), m = row?.map1
     const picks = [undefined, ...w.open]   // undefined＝雲端那份
     const texts = picks.map(b => !b ? {text: m?.ls ? describe('雲端',m.ls,m.t) : '雲端：還沒有角色，從頭開始'} :
-      b.copy ? {text: describe('這台電腦',b.copy,Math.max(+b.copy.mp_svt || 0,+b.copy.mp_post || 0))} : {text: '這台電腦：有一份讀不出來的備份，會原樣留著', off: true})
+      b.kind !== 'odd' ? {text: describe('這台電腦',b.copy,Math.max(+b.copy.mp_svt || 0,+b.copy.mp_post || 0))} : {text: '這台電腦：有一份讀不出來的備份，會原樣留著', off: true})
     for (;;) {
       start.disabled = true
       n = await chooseCopy(texts)
