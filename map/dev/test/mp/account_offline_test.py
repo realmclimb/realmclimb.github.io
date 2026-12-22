@@ -1,6 +1,6 @@
 """登入服務故障、訪客憑證作廢時的標題與補送。正式 account.mjs、mp.js、save.js、SDK，後端是本機假的。
-在儲存庫根目錄執行 python3 map/dev/test/mp/account_offline_test.py [截圖目錄]。"""
-import json, sys, threading, time
+在儲存庫根目錄執行 python3 map/dev/test/mp/account_offline_test.py [截圖目錄]。ONLY=甲,乙 只跑名稱含這些文字的案例。"""
+import json, os, sys, threading, time, traceback
 from base64 import urlsafe_b64encode
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -17,6 +17,7 @@ srv = ThreadingHTTPServer(('127.0.0.1', 0), partial(smoke.Local, directory=str(s
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{srv.server_port}/map/index.html?mp=1&q=low'
 A, B = ['00000000-0000-4000-8000-00000000000' + i for i in '12']
+failed = []
 shots = Path(sys.argv[1]) if len(sys.argv) > 1 else None
 
 
@@ -29,21 +30,32 @@ def session(uid, left, linked=False):
     return dict(access_token=token, refresh_token='r-' + uid, expires_at=exp, expires_in=3600, token_type='bearer', user=user)
 
 
+# 只載入多人與帳號模組的小頁面：測遊戲進行中的行為，不用建整張地圖。
+BARE = '''<!doctype html><meta charset="utf-8"><body><span id="accountStatus"></span><button id="googleLogin"></button><button id="bStart"></button><button id="bNew"></button>
+<script>window.__mpHost={catOn:{},P:{X:500,Y:220,y:0,head:0},hero:null,ccMode:false,ccNew:false,teleport(){}}</script>
+<script type="module">const m=await import('./mp/account.mjs');await m.startAccount();await import('./mp/mp.js');window.up=true</script>'''
+
+
 class Backend:
     """mode：up 正常、down 斷線、gone 憑證作廢、其他數字＝登入服務回那個狀態碼。rows 是每個 uid 的雲端存檔。"""
     def __init__(self, mode, rows=None):
         self.mode, self.rows = mode, rows or {}
         self.signups, self.writes, self.errors = 0, [], []
+        self.rest, self.after, self.tokens = None, None, []   # rest：只有資料庫故障的狀態碼；after：429 附的等待秒數
 
     def route(self, r):
         q, u = r.request, urlparse(r.request.url)
         if q.url in files:
             return r.fulfill(path=files[q.url], content_type='application/javascript')
+        if u.path.endswith('/bare.html'):
+            return r.fulfill(body=BARE, content_type='text/html')
         if u.hostname == '127.0.0.1':
             return r.continue_()
         if not (u.hostname or '').endswith('.supabase.co') or self.mode == 'down':
             return r.abort()
         head = {'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS'}
+        if self.after:
+            head = {**head, 'access-control-expose-headers': 'Retry-After', 'retry-after': str(self.after)}
         reply = lambda o, s=200: r.fulfill(status=s, headers=head, json=o)
         if q.method == 'OPTIONS':
             return reply({})
@@ -51,13 +63,18 @@ class Backend:
             self.signups += 1
             return reply(session(B, 3600))
         if u.path.endswith('/token'):
+            self.tokens.append(time.time())
+            if self.mode == 'odd':
+                return reply(dict(code=400, error_code='something_new', msg='?'), 400)
+            if self.mode == 'used':
+                return reply(dict(code=400, error_code='refresh_token_already_used', msg='Invalid Refresh Token: Already Used'), 400)
             if self.mode == 'gone':
                 return reply(dict(code=400, error_code='refresh_token_not_found', msg='Invalid Refresh Token: Refresh Token Not Found'), 400)
             if isinstance(self.mode, int):
                 return reply(dict(message='稍後再試'), self.mode)
             return reply(session(q.post_data_json['refresh_token'][2:], 3600))
-        if isinstance(self.mode, int):
-            return reply(dict(message='稍後再試'), self.mode)
+        if isinstance(self.rest or self.mode, int):
+            return reply(dict(message='稍後再試'), self.rest or self.mode)
         tok = q.headers.get('authorization', '').split('.')
         uid = A if len(tok) > 1 and A in __import__('base64').urlsafe_b64decode(tok[1] + '==').decode() else B
         row = self.rows.get(uid)
@@ -84,8 +101,11 @@ LOCAL = {'rc_cid': 'ca', 'rc_name': '旅人', 'rc_look': 'e30=', 'rc_grow': '{"l
          'mp_sv': '5', 'mp_svc': '5', 'mp_svh': 'old', 'dengjie-device': 'pc'}
 
 
-def case(b, name, mode, run, rows=None, left=-600, linked=False, uid=A, extra=None):
+def case(b, name, mode, run, rows=None, left=-600, linked=False, uid=A, extra=None, page=None, rest=None):
+    if not any(k in name for k in os.getenv('ONLY', '').split(',')):
+        return
     api = Backend(mode, rows)
+    api.rest = rest
     ctx = b.new_context(viewport=dict(width=1280, height=720))
     ctx.route('**/*', api.route)
     p = ctx.new_page()
@@ -96,7 +116,7 @@ def case(b, name, mode, run, rows=None, left=-600, linked=False, uid=A, extra=No
     p.evaluate('d=>{for(const k in d)if(d[k]!=null)localStorage[k]=d[k]}', data)
     try:
         t = time.time()
-        p.goto(url, wait_until='domcontentloaded')
+        p.goto(url.replace('index.html?', page if page and '?' in page else (page or 'index.html') + '?'), wait_until='domcontentloaded')
         run(p, api)
         assert not api.errors, api.errors
         print(f'通過 {name}（{time.time() - t:.1f} 秒）', flush=True)
@@ -104,8 +124,9 @@ def case(b, name, mode, run, rows=None, left=-600, linked=False, uid=A, extra=No
             shots.mkdir(parents=True, exist_ok=True)
             p.screenshot(path=str(shots / f'標題_{name}.jpg'), type='jpeg', quality=88)
     except Exception:
-        print('失敗', name, p.locator('#accountStatus').text_content(), api.writes, api.signups, api.errors)
-        raise
+        print('失敗', name, p.locator('#accountStatus').text_content(), api.writes, api.signups, api.errors, flush=True)
+        traceback.print_exc(limit=-6)
+        failed.append(name)
     finally:
         ctx.close()
 
@@ -197,6 +218,197 @@ def dead_midway(p, api):
     assert not api.signups and p.evaluate('localStorage.rc_name') == '旅人'
 
 
+def other_tab(p, after):
+    """另一個真的分頁在 after 秒後寫入換好的憑證（同一個瀏覽器、同一份本機資料）。"""
+    n = p.context.new_page()
+    n.goto(url.replace('index.html', 'privacy.html'))
+    s = {**session(A, 3600), 'refresh_token': 'r-new'}
+    n.evaluate('([s,ms])=>{setTimeout(()=>localStorage.setItem("dengjie-sb-auth",s),ms)}', [json.dumps(s), int(after * 1000)])
+    p.bring_to_front()
+    return n
+
+
+def used_soon(p, api):
+    """這頁先收到「已被用掉」，另一頁 1.2 秒後才寫入：不能出現失效畫面，也不重送舊憑證。"""
+    p.wait_for_function("accountStatus.textContent.includes('正在確認')")
+    other_tab(p, 1.2)
+    ready(p)
+    assert p.locator('#localPlay').is_hidden() and '失效' not in status(p) and not api.signups
+    assert len(api.tokens) == 1, ('舊憑證重送了', len(api.tokens))
+    p.wait_for_function('RCMP.dbg().sv.ready')
+
+
+def used_late(p, api):
+    """另一頁更晚才寫入：失效畫面已經出來，也要自己恢復。"""
+    p.wait_for_selector('#localPlay:not([hidden])')
+    other_tab(p, .5)
+    ready(p)
+    assert p.locator('#localPlay').is_hidden() and '失效' not in status(p) and not api.signups
+
+
+def used_playing(p, api):
+    """遊戲中：換新時被另一頁搶先，先不打斷；太久沒消息才說明；新憑證一到就收起來接著存檔。"""
+    p.wait_for_function('window.up&&RCMP.dbg().sv.ready')
+    p.evaluate("()=>{document.querySelector('#load')?.remove()}")
+    api.mode = 'used'
+    old = p.evaluate("()=>{const s=JSON.parse(localStorage['dengjie-sb-auth']);s.expires_at=1;localStorage['dengjie-sb-auth']=JSON.stringify(s)}")
+    p.evaluate("import('../js/sb/client.js').then(m=>m.getClient()).then(c=>c.auth.getSession())")
+    p.wait_for_timeout(2500)
+    assert p.locator('#mpAsk').count() == 0, '太早說失效'
+    p.wait_for_selector('#mpAsk')
+    assert '登入已失效' in p.inner_text('#mpAsk') and not p.evaluate('RCMP.writable')
+    api.mode = 'up'
+    other_tab(p, .2)
+    p.wait_for_selector('#mpAsk', state='detached')
+    p.evaluate("""()=>{localStorage.rc_grow='{"lv":4}';dispatchEvent(new CustomEvent('rc:level'))}""")
+    p.wait_for_function('RCMP.writable&&!window.RC_MODAL&&RCMP.saver.state==="synced"')
+    assert api.writes[-1][3] == '{"lv":4}' and not api.signups, api.writes
+
+
+def recover(kind, limit, after=None):
+    def run(p, api):
+        ready(p)
+        api.after = after
+        p.wait_for_function('RCMP.dbg().cloud')
+        p.wait_for_timeout(1000)
+        if after:   # 等帶著 Retry-After 的那次回應
+            n = len(api.tokens)
+            p.evaluate("dispatchEvent(new Event('online'))")
+            while len(api.tokens) == n:
+                p.wait_for_timeout(200)
+            p.wait_for_timeout(500)
+        api.mode, t = 'up', time.time()
+        if kind == 'online':
+            p.evaluate("dispatchEvent(new Event('online'))")
+        elif kind == 'front':
+            p.evaluate("document.dispatchEvent(new Event('visibilitychange'))")
+        elif kind == 'button':
+            p.evaluate("document.querySelector('#mpHud .rt').click()")
+        p.wait_for_function('RCMP.dbg().sv.ready', timeout=100000)
+        t = time.time() - t
+        print(f'    恢復用了 {t:.1f} 秒', flush=True)
+        assert t < limit, t
+        if after:
+            assert t > after - 2, ('比伺服器要求的早', t)
+        assert not api.signups and kept(p)
+    return run
+
+
+def recreate_blocked(p, api):
+    """憑證有效、資料庫故障：看不到雲端就不能重新創角；恢復後可以。"""
+    ready(p)
+    p.click('#bNew')
+    p.wait_for_function("accountStatus.textContent.includes('還不能重新創角')")
+    assert not p.evaluate("document.body.classList.contains('ccm')") and p.locator('#bStart').is_enabled() and not api.writes
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+        p.screenshot(path=str(shots / '重新創角_連不上雲端.jpg'), type='jpeg', quality=88)
+    api.rest = None
+    p.wait_for_timeout(3200)
+    p.click('#bNew')
+    p.wait_for_function("document.body.classList.contains('ccm')")
+    assert all(w[3] == '{"lv":8}' for w in api.writes), api.writes   # 只可能是原本的 8 級角色在補送
+
+
+def unknown(p, api):
+    ready(p)
+    assert '暫時無法確認帳號狀態' in status(p) and kept(p) and not api.signups
+    assert p.evaluate("RC_ACCOUNT.log.some(x=>x.kind==='unknown'&&x.code==='something_new')&&!JSON.stringify(RC_ACCOUNT.log).includes('r-')")
+
+
+def direct_cc(p, api):
+    """?cc 直接創角也要先看過雲端。"""
+    p.wait_for_function("accountStatus.textContent.includes('還不能重新創角')")
+    assert not p.evaluate("document.body.classList.contains('ccm')") and not api.writes
+
+
+def confirm_new(p, api):
+    """按下「進入遊戲」時再驗一次：沒變放行；讀不到就不建；別台又存過就先讓玩家看兩邊。"""
+    p.wait_for_function('window.up&&RCMP.dbg().sv.ready&&RCMP.saver.state==="synced"')
+    assert p.evaluate("RCMP.confirmNew('新人')") == 'ok'
+    api.rest = 503
+    assert p.evaluate("RCMP.confirmNew('新人')") == 'offline'
+    api.rest = None
+    api.rows[A] = cloud(20, '{"lv":9}', 'other')
+    api.writes.clear()
+    p.evaluate("()=>{window.RC_MODAL=true;RCMP.confirmNew('新人').then(v=>window.got=v)}")
+    p.wait_for_selector('#mpAsk')
+    text = p.inner_text('#mpAsk')
+    assert 'Lv.9' in text and '新人' in text and 'Lv.1' in text, text
+    p.click('#mpAsk .alt')
+    p.wait_for_function("window.got==='ok'&&window.RC_MODAL===true")
+    p.evaluate(NEW)   # 同一版已經選過，不再問第二次
+    p.wait_for_function('RCMP.saver.state==="synced"')
+    assert p.locator('#mpAsk').count() == 0 and api.writes[0][2:] == (20, '{"lv":1}'), api.writes
+
+
+def weak_first(newer):
+    def run(p, api):
+        """換到這台後第一次開、雲端還連不上，3 級升到 4 級：恢復後不能被讀回成 3 級。"""
+        p.wait_for_function('window.up&&RCMP.dbg().cloud')
+        p.evaluate("""()=>{localStorage.rc_grow='{"lv":4}';dispatchEvent(new CustomEvent('rc:level'))}""")
+        p.wait_for_timeout(300)
+        api.rest = None
+        p.evaluate("dispatchEvent(new Event('online'))")
+        if newer:
+            p.wait_for_selector('#mpAsk')
+            assert '兩邊的進度不一樣' in p.inner_text('#mpAsk') and not api.writes
+        else:
+            p.wait_for_function('RCMP.saver.state==="synced"')
+            assert api.writes[-1][3] == '{"lv":4}', api.writes
+        assert p.evaluate('localStorage.rc_grow') == '{"lv":4}'
+    return run
+
+
+NEW = """()=>{localStorage.rc_cid='cb';localStorage.rc_name='新人';localStorage.rc_grow='{"lv":1}';__mpHost.ccNew=true;dispatchEvent(new CustomEvent('rc:level'))}"""
+
+
+def recreate_outage(pick):
+    def run(p, api):
+        """故障中重創、恢復後：先問，沒選之前雲端仍是 8 級。"""
+        p.wait_for_function('window.up&&RCMP.dbg().cloud')
+        p.evaluate(NEW)
+        api.rest = None
+        p.evaluate("dispatchEvent(new Event('online'))")
+        p.wait_for_selector('#mpAsk')
+        text = p.inner_text('#mpAsk')
+        assert 'Lv.8' in text and 'Lv.1' in text and '新人' in text, text
+        p.wait_for_timeout(1500)
+        assert not api.writes and api.rows[A]['map1']['ls']['rc_grow'] == '{"lv":8}'
+        if shots:
+            shots.mkdir(parents=True, exist_ok=True)
+            p.screenshot(path=str(shots / '重新創角_恢復後先問.jpg'), type='jpeg', quality=88)
+        if pick == 'new':
+            p.click('#mpAsk .alt')
+            p.wait_for_function('RCMP.saver.state==="synced"')
+            assert api.writes[0][2:] == (5, '{"lv":1}'), api.writes
+        else:
+            p.click('#mpAsk button:not(.alt)')
+            p.wait_for_function('localStorage.rc_cid==="ca"&&window.up')
+            p.wait_for_timeout(1500)
+            assert p.evaluate('localStorage.rc_grow') == '{"lv":8}' and all(w[3] == '{"lv":8}' for w in api.writes), api.writes
+    return run
+
+
+def recreate_moved(p, api):
+    """確認重創時雲端是第 5 版；寫入前別台又存到第 9 版：重新問，選了才寫。"""
+    p.wait_for_function('window.up&&RCMP.dbg().sv.ready')
+    p.wait_for_timeout(500)
+    api.writes.clear()
+    api.rows[A] = cloud(9, '{"lv":9}', 'other')
+    p.evaluate(NEW)
+    p.wait_for_selector('#mpAsk')
+    assert 'Lv.9' in p.inner_text('#mpAsk') and not api.writes and api.rows[A]['map1']['sv'] == 9
+    p.wait_for_timeout(1500)
+    api.rows[A] = cloud(12, '{"lv":10}', 'other')   # 還在選的時候又變了：再問一次
+    p.click('#mpAsk .alt')
+    p.wait_for_function("document.querySelector('#mpAsk')?.textContent.includes('Lv.10')")
+    assert not api.writes
+    p.click('#mpAsk .alt')
+    p.wait_for_function('RCMP.saver.state==="synced"')
+    assert api.writes[0][2:] == (12, '{"lv":1}'), api.writes
+
+
 # 離頁補送不經過攔截，用不通的代理保證測試不會連到正式站。
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
@@ -210,5 +422,26 @@ with sync_playwright() as pw:
     case(b, 'Google憑證作廢', 'gone', google_gone, linked=True)
     case(b, '憑證未過期服務故障', 'down', fresh_down, left=3000)
     case(b, '離線途中確認作廢', 'down', dead_midway)
+    case(b, '雙分頁1.2秒後寫入', 'used', used_soon, {A: cloud(5, '{"lv":3}')})
+    case(b, '雙分頁很晚才寫入', 'used', used_late, {A: cloud(5, '{"lv":3}')})
+    case(b, '遊戲中雙分頁', 'up', used_playing, {A: cloud(5, '{"lv":3}')}, left=3000, page='bare.html')
+    for code in (402, 429, 540, 503):
+        case(b, f'自動恢復{code}', code, recover('', 45), {A: cloud(5, '{"lv":3}')})
+    for kind in ('online', 'front', 'button'):
+        case(b, f'立即恢復{kind}', 540, recover(kind, 5), {A: cloud(5, '{"lv":3}')})
+    case(b, '照伺服器等待時間429', 429, recover('', 25, 15), {A: cloud(5, '{"lv":3}')})
+    old = {'rc_grow': '{"lv":8}'}
+    case(b, '重創看不到雲端', 'up', recreate_blocked, {A: cloud(5, '{"lv":8}')}, left=3000, rest=503, extra=old)
+    for pick in ('new', 'cloud'):
+        case(b, f'故障中重創選{pick}', 'up', recreate_outage(pick), {A: cloud(5, '{"lv":8}')}, left=3000, rest=503, extra=old, page='bare.html')
+    case(b, '重創後雲端又變', 'up', recreate_moved, {A: cloud(5, '{"lv":8}')}, left=3000, extra=old, page='bare.html')
+    case(b, '狀態不明', 'odd', unknown, {A: cloud(5, '{"lv":3}')})
+    case(b, '重創直接進創角', 'up', direct_cc, {A: cloud(5, '{"lv":8}')}, left=3000, rest=503, extra=old, page='index.html?cc&')
+    case(b, '重創送出前再驗', 'up', confirm_new, {A: cloud(5, '{"lv":8}')}, left=3000, extra=old, page='bare.html')
+    first = {'mp_svh': None, 'mp_svo': A}
+    case(b, '弱網首次升級後補送', 'up', weak_first(False), {A: cloud(5, '{"lv":3}')}, left=3000, rest=503, extra=first, page='bare.html')
+    case(b, '弱網首次升級遇到別台較新', 'up', weak_first(True), {A: cloud(9, '{"lv":5}', 'other')}, left=3000, rest=503, extra=first, page='bare.html')
     b.close()
 srv.shutdown()
+if failed:
+    sys.exit('沒過：' + '、'.join(failed))
