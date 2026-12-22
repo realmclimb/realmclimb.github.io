@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>雙刀刃口磨面，依 TW1 正反兩側的貼圖展開分別描繪</title>
+  <defs>
+    <linearGradient id="steel">
+      <stop stop-color="#fbfcff"/>
+      <stop offset=".15" stop-color="#edf3fc"/>
+      <stop offset=".31" stop-color="#fffefa"/>
+      <stop offset=".55" stop-color="#e0eaf6"/>
+      <stop offset=".76" stop-color="#f7fbff"/>
+      <stop offset=".94" stop-color="#d2dfea"/>
+      <stop offset="1" stop-color="#a3b1c1"/>
+    </linearGradient>
+    <linearGradient id="back" href="#steel" x1="1" x2="0"/>
+  </defs>
+  <!-- 正面刀尖在左上。先鋪帶暗紋的研磨面，再沿開刃處收亮。 -->
+  <path fill="#bbcde1" opacity=".70" d="M0 776 Q64 824 158 846 C247 867 326 870 404 867 C590 859 817 829 977 811 L1011 817 1013 842 C772 875 502 918 342 914 Q98 908 0 783Z"/>
+  <path fill="url(#steel)" opacity=".94" d="M0 776 Q45 813 107 839 C183 869 268 879 353 879 L344 881 C451 883 584 864 720 849 Q873 830 989 819 L1009 828 1012 841 C750 877 513 914 351 914 Q114 909 0 781Z"/>
+  <path fill="#fff" opacity=".89" d="M0 776 C84 858 193 899 352 899 C505 900 761 854 1008 831 L1012 842 C759 873 508 916 352 914 C194 912 66 861 0 781Z"/>
+  <path fill="#fff" opacity=".80" d="M113 842 Q219 881 345 879 L265 883Z M397 880 L629 857 482 878Z M738 847 L918 827 853 839Z"/>
+  <!-- 背面刀尖在右方，刃弧接近貼圖最下緣。 -->
+  <path fill="#bbcde1" opacity=".70" d="M12 936 L51 926 C257 949 506 983 659 982 Q878 985 1024 888 L1024 896 Q895 1037 656 1029 C488 1024 238 984 9 955Z"/>
+  <path fill="url(#back)" opacity=".94" d="M13 944 L43 934 Q148 946 321 968 C444 984 555 991 630 992 L615 994 C797 997 923 964 1024 888 L1024 894 Q897 1030 659 1029 C487 1026 215 980 11 954Z"/>
+  <path fill="#fff" opacity=".89" d="M13 945 C240 971 483 1014 661 1013 C823 1012 940 963 1024 888 L1024 894 Q887 1036 655 1028 C484 1026 210 978 11 955Z"/>
+  <path fill="#fff" opacity=".80" d="M86 940 L276 963 137 951Z M345 971 L575 991 488 990Z M668 995 Q825 990 936 937 L835 982Z"/>
+</svg>

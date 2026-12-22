@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant"><meta charset="utf-8"><title>登界　雙刀磨刃複審</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}
+body{color:#e9e6df;font:16px/1.55 system-ui,"Noto Sans TC",sans-serif;background:#14181a;margin:0}
+main{margin:20px auto;width:min(1320px,96vw,calc((100vh - 178px)*1.46667));min-width:760px}
+h1{font:600 23px/1.4 serif;letter-spacing:.12em;display:inline;margin:0 22px 0 0}
+span,footer{color:#b7b9bb;font-size:14px}
+section{display:flex;gap:6px;margin:15px 0 11px;flex-wrap:wrap;position:relative}
+input{position:absolute;opacity:0}
+label{border-radius:5px;padding:6px 13px;cursor:pointer;background:#282e31;border:1px solid #404547}
+label:nth-of-type(3){margin-left:auto}
+input:checked+label{color:#161616;background:#e7cba3;border-color:#e7cba3}
+input:focus-visible+label{outline:2px solid #fff;outline-offset:2px}
+figure{margin:5px 0 0;width:100%;aspect-ratio:1320/900;position:relative}
+img{position:absolute;inset:0;width:100%;opacity:0}
+#first:checked~figure img:nth-child(1),#second:checked~figure img:nth-child(2),#third:checked~figure img:nth-child(3),#fourth:checked~figure img:nth-child(4),#fifth:checked~figure img:nth-child(5){opacity:1}
+</style>
+<main>
+<h1>登界　獵戶雙刀</h1><span>第一刀 0.29 秒　／　極致畫質　／　晴天</span>
+<section aria-label="按左右鍵切換原圖">
+<input type="radio" id="first" name="shot"><label for="first">橋上　修前</label>
+<input type="radio" id="second" name="shot" checked><label for="second">橋上　修後</label>
+<input type="radio" id="third" name="shot"><label for="third">街燈旁　12:00</label>
+<input type="radio" id="fourth" name="shot"><label for="fourth">18:30</label>
+<input type="radio" id="fifth" name="shot"><label for="fifth">22:00</label>
+<figure>
+<img src="round2/dusk.png" alt="橋面黃昏修前">
+<img src="round3/bridge.png" alt="橋面黃昏修後">
+<img src="round3/noon.png" alt="艾柏城正午">
+<img src="round3/dusk.png" alt="艾柏城黃昏">
+<img src="round3/night.png" alt="艾柏城夜間">
+</figure>
+</section>
+<footer>點選上方按鈕後，可用方向鍵逐張切換。橋上兩張都是 18:30，請看石牆和木欄前的刃線。城內三張固定在同一盞街燈旁，刀身無自發光。</footer>
+</main></html>
