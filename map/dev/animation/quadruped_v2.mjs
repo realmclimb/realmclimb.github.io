@@ -233,7 +233,9 @@ export function animal(T, m, skin) {
     for (let i = 0; i < bones.length; i++) {
       const j = bones[i],
         b = j.b
-      if (!fresh) {
+      // 根骨的父座標在各解算器之間不同（有的移模型、有的移根骨），逐骨混合會把整隻往後甩半公尺。
+      // 近景播放器有接續層（handoff）時，換手由它在身體座標裡混，這裡不碰根骨。
+      if (!fresh && !(m.rig?.hand && b.name === 'root')) {
         const a = b.quaternion.angleTo(j.last)
         const max = dt * (j.leg ? 15 : 8)
         if (a > max) b.quaternion.slerp(j.last, Math.max(blend, j.leg ? 0.18 : 0.72) * (1 - max / a))

@@ -54,3 +54,41 @@ test('坡地走路：前掌落在坡面上，整隻不被墊高（原本夜鉤�
       await walk(S, sp, 60, (r) => assert.ok(Math.min(...r.feet) < 0.04, `${sp} 坡度 ${k} 離地 ${Math.min(...r.feet)}`))
   }
 })
+
+// 受擊結束切回走跑、以及走跑切進受擊之後：吻端與四掌相對身體的單格位移
+test('受擊接回走跑：前三格單格位移有上限，不再瞬移（原本野豬四蹄 45、灰狼吻端 39、夜鉤猞頭 50 公分）', async () => {
+  const cap = { wolf: 0.2, boar: 0.15, lynx: 0.24 }
+  const S = flat
+  for (const sp in cap)
+    for (const dur of [0.2, 0.6])
+      for (const run of [false, true]) {
+        const m = await S.spawn(sp),
+          p = probe(m),
+          c = m.cb
+        S.env.window.RC_SAFE = false
+        c.agg = true
+        c.st = 'chase'
+        const step = () => {
+          c.cd = 99
+          aim(S, m, run ? 7 : 3.2)
+          S.tick()
+        }
+        for (let i = 0; i < 60; i++) step()
+        S.mobStagger(m, dur)
+        let last = null, seen = 0
+        for (let i = 0; i < 60 && seen < 3; i++) {
+          const was = c.st
+          step()
+          const now = p.local(p.read())
+          if (c.st === 'chase') {
+            seen++
+            for (const k in now) {
+              const d = Math.hypot(...now[k].map((v, j) => v - last[k][j]))
+              assert.ok(d < cap[sp], `${sp} 硬直 ${dur} ${run ? '奔跑' : '站立'} 接回第 ${seen} 格 ${k} 跳 ${(d * 100).toFixed(0)} 公分`)
+            }
+          } else assert.equal(was, 'stag')
+          last = now
+        }
+        assert.equal(seen, 3)
+      }
+})

@@ -41,8 +41,8 @@ async function gltf(sp) {
 export async function stage({ ground = () => 0, motion = true } = {}) {
   await decoder.ready
   const mod = (n) => import('../../animation/' + n + '.mjs')
-  const [R, L, Pn, S, MM, V2, deer] = await Promise.all(
-    ['wolf_rig', 'locomotion', 'pounce', 'species', 'mob_motion', 'motion_v2', 'deer'].map(mod),
+  const [R, L, Pn, S, MM, V2, deer, HO] = await Promise.all(
+    ['wolf_rig', 'locomotion', 'pounce', 'species', 'mob_motion', 'motion_v2', 'deer', 'handoff'].map(mod),
   )
   const P = { X: 0, Y: 0, y: 0 },
     CB = { hp: 1e9, shake: 0 },
@@ -83,13 +83,12 @@ export async function stage({ ground = () => 0, motion = true } = {}) {
     'return {SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,STRIDE,capGap}',
   ].join('\n')
   const G = new Function('__env', 'with(__env){return (function(){' + code + '})()}')(scope)
-  const mods = { R, L, Pn, S, MM, sp: {} }
+  const mods = { R, L, Pn, S, MM, HO, sp: {} }
   for (const [sp, q] of Object.entries(G.QSP)) {
     const ms = json(q.ms),
       sup = json(q.sup)
-    if (q.dead) for (const n of q.dead) assert.ok(ms[n], n)
     mods.sp[sp] = {
-      ms, clips: sup.clips, alias: q.alias || null,
+      ms, clips: sup.clips, alias: q.alias || null, fall: q.fall || null,
       species: sup.species ? { ...(q.base && S[q.base]), ...sup.species } : null,
       idle: sup.idle ? sup.idle.name : sup.species?.clips?.idle || q.idle,
     }
