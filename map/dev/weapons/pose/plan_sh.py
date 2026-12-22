@@ -29,8 +29,8 @@ BLADE = np.linspace(.13, .76, 8)      # 劍身取樣（離掌心，公尺）
 HILT = np.array([(0, 0, -.18), (0, 0, -.1), (0, 0, .06), (.105, 0, .1), (-.105, 0, .1)] + [(0, 0, z) for z in BLADE])      # 柄頭、護手兩端、劍身（劍的座標）
 
 def seg(M, a, b, r): p = np.array((a, b), float) @ M[:3, :3].T + M[:3, 3]; return [*p[0], *p[1], r]
-def STEEL(clip=''):      # 劍的實體（手骨座標的圓管）：劍身、護手、柄、柄頭
-    M = HOLD(clip); return [seg(M, (.028, 0, .12), (.02, 0, .74), .022), seg(M, (-.028, 0, .12), (-.02, 0, .74), .022), seg(M, (-.1, 0, .1), (.1, 0, .1), .03), seg(M, (-.012, 0, -.15), (.012, 0, -.15), .04)]
+def STEEL(clip='', m=None):      # 劍的實體（手骨座標的圓管）：劍身、護手、柄、柄頭
+    M = HOLD(clip) if m is None else m; return [seg(M, (.028, 0, .12), (.02, 0, .74), .022), seg(M, (-.028, 0, .12), (-.02, 0, .74), .022), seg(M, (-.1, 0, .1), (.1, 0, .1), .03), seg(M, (-.012, 0, -.15), (.012, 0, -.15), .04)]
 PLATE = [seg(G, (-.2, 0, .02), (.2, 0, .02), .2)]      # 盾的大概範圍，挑附近的點用
 FORE = [[0, -.15, 0, .02, .05, -.01, .06], [.046, .06, -.017, .046, .1, -.017, .055]]      # 左前臂連皮帶、左拳
 
@@ -109,9 +109,10 @@ def side_on(kit, W, g):
 
 
 FACE = 1
+LAY = {'m': (), 'f': (0, -.12, -.03, -6, 8)}      # 女角頭髮蓬到肩膀外，劍背低一點、斜一點
 def pose(kit, key, spec, F, base):
     kit.stow['trial-shield'] = backed(kit)
-    if not getattr(kit, 'laid', 0): kit.laid = 1; W = kit.clips.frames('Idle', 2, False, True)[0]; g = kit.hang(W, 'trial-sword'); g[2, 3] -= .018; g = g if side_on(kit, W, g) else g @ mat(rz(180), np.zeros(3)); kit.stow['trial-sword'] = np.linalg.inv(W['Spine2']) @ mat(rx(-6.5) @ g[:3, :3], g[:3, 3])      # 劍尖往背貼 6.5 度，不頂穿盾
+    if not getattr(kit, 'laid', 0): kit.laid = 1; W = kit.clips.frames('Idle', 2, False, True)[0]; g = kit.hang(W, 'trial-sword'); g[2, 3] -= .018; g = g if side_on(kit, W, g) else g @ mat(rz(180), np.zeros(3)); kit.stow['trial-sword'] = shift(np.linalg.inv(W['Spine2']) @ mat(rx(-6.5) @ g[:3, :3], g[:3, 3]), *LAY[kit.sex])      # 劍尖往背貼 6.5 度，不頂穿盾
     clip = spec['clip']; n = spec['n']; loop = clip in LOOP
     if key == 'draw': return draw(kit, F, base)
     if key.startswith('dn:'): return stowed(kit, F, base, clip == 'MH_RUN')
@@ -131,6 +132,10 @@ def pose(kit, key, spec, F, base):
             cr = crossing(H, turn); L_, err = trail(kit, F, 'L', lambda i: brace(kit, F[i], R_[i], S[i], *where(clip, F[i], turn(F[i]['Spine2']), i / n, cr[i])), STARTS, loop=loop, **ARM); L_ = flat(F, L_, 'L', kit.sex, 5, loop, LOCK)
         rim = RIM @ G[:3, :3].T + G[:3, 3]; back = np.array([(x, y, 0) for x, y in ((.29, 0), (.27, .1), (.27, -.1), (.2, .2), (.2, -.2), (.2, 0))]) @ G[:3, :3].T + G[:3, 3]      # 盾靠手肘那一側的背面，不頂到自己的上臂
         L_ = nudge(kit, F, 'L', L_, lambda i, g, H: g.disc(G, close_to(skin[i], PLATE, H, .1), 6, .045).tube(FORE, close_to(skin[i], FORE, H, .1), 6, .01).own(back, 12, .075).disc(G, edge[i], 7, .085).tube(FORE, edge[i], 7, .035).above(rim, 5, .02), {**ARM['limit']}, loop=loop, wrist=LOCK, times=2)
+        if clip not in MOVE and 'Block' not in clip:      # 盾已經讓到極限還碰到的，換劍讓：劍身不壓到左拳、皮件、盾緣
+            a_ = np.arange(12) * np.pi / 6; plate = np.array([(r_ * np.cos(t), r_ * np.sin(t), z) for t in a_ for r_, z in ((.3, .02), (.2, .06), (.2, -.02), (.1, -.05), (.1, -.1))]) @ G[:3, :3].T + G[:3, 3]; fist = PALM + .05 * np.array([(np.cos(t) * np.cos(f), np.sin(t) * np.cos(f), np.sin(f)) for t in a_[::2] for f in (-.9, 0, .9)])
+            own_ = [(lambda H: np.vstack((plate, fist)) @ H[:3, :3].T + H[:3, 3])(limb(W, l, 'L', kit.sex)[2]) for W, l in zip(F, L_)]
+            R_ = flat(F, nudge(kit, F, 'R', R_, lambda i, g, H: g.tube(blade, close_to(np.vstack((skin[i], own_[i])), blade, H), 10, .014).above(tip, 4, .03), WRIST, loop=loop, wrist=WRIST, times=1, keep=.05), 'R', kit.sex, 1, loop, WRIST)
         out = []
         for W, l, r in zip(F, L_, R_): q = {'L': l, 'R': r}; w = put(W, q, kit.sex); out.append(Pose(w, q, {'trial-sword': ('R', sword(kit, w, clip)), 'trial-shield': ('L', shield(w['LeftHand']))}, (1, 1)))
     if len(err): print(key, '盾的求解誤差', max(err))
@@ -185,13 +190,15 @@ def draw(kit, F, base):
     L_ = chase(kit, W, 'L', nodes, hand, [dict(φ=-30, a=25, r=20, b=40, p=30, d=0, e=0), dict(φ=-20, a=40, r=50, b=60, p=0, d=0, e=0)], limit={**SHO, 'd': (-25, 30), 'e': (-40, 40)}); print('拔劍誤差', max(x[2] for x in R_), '取盾誤差', max(x[2] for x in L_)); out = []; Q = []
     for i in range(n + 1):
         u = i / n; got = u >= GRAB - 1e-6
-        q = {'L': at_time(L_, u), 'R': at_time(R_, u) if u <= OPEN else blendarm(W, at_time(R_, OPEN), end.q['R'], ease((u - OPEN) / (.97 - OPEN)), 'R', kit.sex)} if got else reach_back(base[0], {'L': L_[0][1], 'R': R_[0][1]}, u / GRAB); Q.append(blendq(q, end.q, ease((u - .9) / .1))); Q[-1]['R']['a'] += 28 * bump(u, .68, .86, .9, 1)
+        q = {'L': at_time(L_, u), 'R': at_time(R_, u) if u <= OPEN else blendarm(W, at_time(R_, OPEN), end.q['R'], ease((u - OPEN) / (.97 - OPEN)), 'R', kit.sex)} if got else reach_back(base[0], {'L': L_[0][1], 'R': R_[0][1]}, u / GRAB); Q.append(blendq(q, end.q, ease((u - .9) / .1))); Q[-1]['R']['a'] += 30 * bump(u, .66, .84, .93, 1)
     g0 = int(np.ceil(GRAB * n - 1e-6))      # 握住之前、之後各自抹平，握住那一格不動
     for s in 'LR': part = [q[s] for q in Q]; part = flat(F[:g0 + 1], part[:g0 + 1], s, kit.sex, 3)[:-1] + flat(F[g0:], part[g0:], s, kit.sex, 6 if s == 'R' else 2); [q.update({s: p}) for q, p in zip(Q, part)]
-    late = int(OPEN * n); skin = kit.flesh.at(W, 'trunk', 'leg', 'cloak'); r_ = nudge(kit, F[late:], 'R', [q['R'] for q in Q[late:]], lambda i, g, H: g.tube(STEEL(), close_to(skin, STEEL(), H), 9 * ease((i - 1) / 3), .012), WRIST, keep=.05); r_ = flat(F[late:], r_, 'R', kit.sex, 2); [q.update(R=x) for q, x in zip(Q[late:], r_)]
     r0 = np.linalg.inv(put(W, Q[g0], kit.sex)['RightHand']) @ g      # 握住那一刻劍在手裡的角度，抽出途中慢慢轉到正常握法，劍面不會突然翻過去
+    gripped = lambda u: mix({0: r0}, {0: HOLD()}, ease((u - GRAB) / .55))[0]
+    skin = kit.flesh.at(W, 'trunk', 'leg', 'head', 'cloak'); steel = [STEEL(m=gripped((g0 + i) / n)) for i in range(n + 1 - g0)]
+    r_ = nudge(kit, F[g0:], 'R', [q['R'] for q in Q[g0:]], lambda i, g, H: g.tube(steel[i], close_to(skin, steel[i], H, .12), 9 * ease((i - 1.5) / 3), .028), {'a': (-80, 180), 'φ': (-120, 180), 'r': (-181, 181), 'd': (-20, 28), 'e': (-30, 30)}, keep=.06, times=3); r_ = flat(F[g0:], r_, 'R', kit.sex, 2); [q.update(R=x) for q, x in zip(Q[g0:], r_)]      # 劍身讓開頭髮、披肩、腿
     for i, q in enumerate(Q):
         u = i / n; got = u >= GRAB - 1e-6; w = put(W, q, kit.sex); c = max(.25, ease((u - GRAB + .1) / .1))
         f = ease((u - .9) / .1); S = disc(u); A = shield(w['LeftHand']); S = mix({'a': S}, {'a': A}, f)['a']
-        out.append(Pose(w, q, {'trial-sword': ('R', w['RightHand'] @ mix({0: r0}, {0: HOLD()}, ease((u - GRAB) / .55))[0]) if got else (None, kit.hang(w, 'trial-sword')), 'trial-shield': ('L', S) if got else (None, kit.hang(w, 'trial-shield'))}, (c, c)))
+        out.append(Pose(w, q, {'trial-sword': ('R', w['RightHand'] @ gripped(u)) if got else (None, kit.hang(w, 'trial-sword')), 'trial-shield': ('L', S) if got else (None, kit.hang(w, 'trial-shield'))}, (c, c)))
     return out

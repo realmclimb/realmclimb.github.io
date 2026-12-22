@@ -58,7 +58,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   const shown = arms.map(Q), last = arms.map(Q), gap = arms.map(() => new T.Vector3()), drift = arms.map(() => new T.Vector3()), r = Q(), q1 = Q(), q2 = Q(), inv = M(), mat = M(), axis = V()
   const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q() }))
   const close = [0, 0], start = [0, 0]
-  const touch = holding(T, clip, arms, chest, gear) // 劍盾、弓、法杖的接觸，見 weapon_hold.mjs
+  const touch = holding(T, clip, arms, chest, gear, bones) // 劍盾、弓、法杖的接觸，見 weapon_hold.mjs
   let old = null, age = FADE, fade = FADE, first = true
   // 雙手劍：站（劍在身前）和跑（劍拖在右後）之間有一段專門擺的換邊動作，side 是走到哪裡；中途反向就沿原路退回。
   const pair = !!ranges.pivot
@@ -153,11 +153,13 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         age = 0
         fade = calm(id) && (touch ? old !== 'draw' : calm(old)) ? SETTLE : pair && p === 1 && !swing(id) ? HEAVY : FADE
         if (key === 'draw') fade = FADE
+        else if (touch && id === 'up:MH_A1') fade = 0.15 // 起手離命中還有 0.19 秒，多給一點時間，跑步中出招手不會甩過去
         // 兩手都握著的交接：從上一格實際的姿勢直接追向正在動的目標，不會選到相反的轉向；刀刃接觸前追完
         chase = pair && !under && !!key && key !== 'draw' && old !== 'draw' && !/^(alt|lift)/.test(key + old) && close.every((v) => v > 0.99)
         rush = chase && id === 'up:MH_A1' && /^(up:MH_RUN|pivot)$/.test(old) ? before : 0
         bridge = !chase ? 0 : old === 'up:Sword_Idle' && id === 'pivot' ? 1 : old === 'up:MH_HV' && id === 'up:Sword_Block' ? 2 : 0
         if (chase) { fade = bridge === 2 ? 0.215 : rush ? 0.187 : catchUp(old, id); done = 0 }
+        else if (touch && /Dodge/.test(old) && calm(id)) fade = 0.3 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
         const du = move ?? (id === 'draw' ? 0 : ((action?.timeScale ?? 1) * dt) / span)
         arms.forEach((bone, j) => {
@@ -244,7 +246,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       mat.decompose(g.o.position, g.o.quaternion, V())
       g.o.updateMatrixWorld(true)
     })
-    if (touch?.apply(key, row, dt, close)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
+    if (touch?.apply(key, row, dt, close, u, k >= 1)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }

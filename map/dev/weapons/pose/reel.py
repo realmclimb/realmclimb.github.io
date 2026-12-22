@@ -41,9 +41,9 @@ def shoot(pw, port, files, kind, sex, when, cloak, out):
     a.add_init_script(f"localStorage.rc_name='測試';localStorage.rc_cid='t1';localStorage.rc_grow=JSON.stringify({{lv:10,exp:0,st:{{str:20,agi:15,acc:5,int:20,luk:5,end:15}},pts:40,kc:{{}},sk:['cleave','dash','pierce','flurry','fire'],orb:0}});localStorage.rc_look=btoa(JSON.stringify({{sex:'{sex}'}}))")
     a.goto(f'http://127.0.0.1:{port}/map/index.html?go&q=low&mp=0&nopos&gt=12&wx=clear&weapons=1', wait_until='domcontentloaded')
     a.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual)return false;d.manual(true);return d.heroRoot&&window.__grow&&d.heroActs?.Idle&&__mpHost.weaponTrial&&window.__inv&&window.__cloak}", polling=400, timeout=300000)
-    if cloak: a.evaluate("()=>{__inv.INV.P.cloak='cloak_wolf'}"); a.wait_for_function("()=>{__dbg.frame(1,1/60);return !!__dbg.heroRoot.userData.cloak}", polling=200, timeout=30000)
+    if cloak: a.evaluate("()=>{__inv.INV.P.cloak='cloak_wolf'}"); a.wait_for_function("()=>{__dbg.frame(1,1/60);return !!__dbg.heroRoot.userData.cloak}", polling=200, timeout=240000)
     a.evaluate("()=>{__inv.SHOP.toggleEquip()}"); a.evaluate("k=>document.querySelector('[data-trial=\"'+k+'\"]').click()", kind); a.evaluate("()=>__inv.SHOP.close()")
-    a.wait_for_function("k=>{__dbg.frame(1,1/60);return __mpHost.weaponTrial.choice===k&&!!__dbg.CB.weaponFX}", arg=kind, polling=100, timeout=60000); a.evaluate(SETUP, [W, H]); total = sum(p[0] for p in PLAN); i = 0
+    a.wait_for_function("k=>{__dbg.frame(1,1/60);return __mpHost.weaponTrial.choice===k&&!!__dbg.CB.weaponFX}", arg=kind, polling=100, timeout=240000); a.evaluate(SETUP, [W, H]); total = sum(p[0] for p in PLAN); i = 0
     for n, begin, each in PLAN:
         if begin: a.evaluate('()=>{' + begin + '}')
         for _ in range(n): d = a.evaluate('t=>{FILM.run(3);' + each + ';return FILM.snap(t)}', total); (out / f'{when}_{i:04d}.jpg').write_bytes(base64.b64decode(d)); i += 1

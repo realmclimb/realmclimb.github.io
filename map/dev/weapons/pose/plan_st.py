@@ -27,7 +27,7 @@ LARM = [dict(φ=30, a=10, r=30, b=80, p=0, d=0, e=0), dict(φ=50, a=0, r=40, b=6
 R0 = ((-.2, -.24, .06), (.32, .42, .85))      # 戰鬥待機：右手在後收在腰旁、左手在前，杖頭朝前上方
 AIM = {
     '掃右': [(0, *R0), (.55, (-.22, -.13, .0), (-.02, .8, .6)), (1, (-.12, -.2, .18), (.05, .05, 1)), (1.25, (-.06, -.24, .16), (.6, -.1, .8)), (2, *R0)],
-    '掃左': [(0, *R0), (.55, (-.1, -.17, .12), (.75, .4, .5)), (1, (-.12, -.2, .18), (.02, .04, 1)), (1.25, (-.15, -.23, .1), (-.25, -.06, .95)), (2, *R0)],
+    '掃左': [(0, *R0), (.55, (-.1, -.17, .12), (.75, .4, .5)), (1, (-.12, -.2, .18), (.02, .04, 1)), (1.25, (-.16, -.13, .16), (-.25, .16, .95)), (1.6, (-.2, -.15, .1), (.12, .4, .9)), (2, *R0)],
     '劈': [(0, *R0), (.6, (-.2, -.06, .05), (.06, .93, .35)), (1, (-.1, -.2, .19), (.03, .03, 1)), (1.22, (-.1, -.25, .17), (.03, -.32, .94)), (2, *R0)],
     '刺': [(0, *R0), (.55, (-.24, -.23, -.12), (.16, .1, 1)), (1, (-.1, -.18, .24), (.03, .05, 1)), (1.25, (-.11, -.19, .21), (.03, .05, 1)), (2, *R0)],
     '施法': [(0, *R0), (.6, (-.18, -.13, .13), (.05, .97, .2)), (1, (-.12, -.16, .22), (.04, .12, 1)), (1.4, (-.12, -.17, .21), (.04, .12, 1)), (2, *R0)],
@@ -40,7 +40,7 @@ TURN_TO = {'掃右': -35, '掃左': -25, '劈': -30, '刺': -40, '施法': -40, 
 
 def setup(kit):
     if getattr(kit, 'ready', 0): return
-    kit.ready = 1; kit.flesh = Flesh(kit, .03, True); W = kit.clips.frames('Idle', 2, False, True)[0]; c = W['Spine2'][:3, 3]; d = nz(V3(-.62, .78, -.06)); kit.stow['trial-staff'] = np.linalg.inv(W['Spine2']) @ mat(around(V3(0, 0, 1), d), c + V3(*SLUNG[kit.sex]))
+    kit.ready = 1; kit.flesh = Flesh(kit, .03, True); W = kit.clips.frames('Idle', 2, False, True)[0]; c = W['Spine2'][:3, 3]; d = nz(V3(-.62, .78, -.06)); kit.stow['trial-staff'] = np.linalg.inv(W['Spine2']) @ mat(around(V3(0, 0, 1), d), c + V3(*SLUNG[kit.sex])); kit.stow['trial-staff'] = shift(kit.stow['trial-staff'], *LAY[kit.sex])
 SLUNG = {'m': (-.13, .04, -.215), 'f': (-.13, .03, -.212)}
 
 
@@ -59,7 +59,7 @@ def both(H): B = H @ G; return B[:3, 3] + B[:3, 2] * GAP, B[:3, 2]
 
 def shy(kit, F, R_, loop=False, times=2, keep=.05):
     """右手讓開：杖不碰身體、頭、腿，杖尾不進地面"""
-    skin = [kit.flesh.at(W, 'trunk', 'leg', 'head', 'cloak') for W in F]; return nudge(kit, F, 'R', R_, lambda i, g, H: g.tube(POLE, close_to(skin[i], POLE, H, .1), 8, .012).above(ENDS, 6, .035), WRIST, loop=loop, wrist=WRIST, times=times, keep=keep)
+    skin = [kit.flesh.at(W, 'trunk', 'leg', 'head', 'cloak') for W in F]; return nudge(kit, F, 'R', R_, lambda i, g, H: g.tube(POLE, close_to(skin[i], POLE, H, .1), 10, .014).above(ENDS, 6, .035), WRIST, loop=loop, wrist=WRIST, times=times, keep=keep)
 
 
 NEAR, FAR, ARM_ = .13, .28, .385      # 左手可沿杖身滑動的範圍；左臂搆得到的距離
@@ -83,12 +83,12 @@ LONG = -FOOT + HIGH      # 掌心到杖尾
 GROUND = 1.6      # 走路片段原速時，腳掌貼地往後退的速度（公尺／秒）
 
 
-OUT = {'m': .29, 'f': .31}      # 手離身體中線多遠，杖頭不碰耳朵、頭髮
+OUT = {'m': .325, 'f': .345}      # 手離身體中線多遠，杖頭不碰耳朵、頭髮
 def planted(kit, clip, W, u, dur):
     """拄杖：回傳（掌心, 杖頭方向）。站著時杖尾釘在右腳外側；走路時杖尾著地段跟地面同速往後退（＝釘在地上），再提起來往前送"""
     c = (W['LeftArm'][:3, 3] + W['RightArm'][:3, 3]) / 2
     if clip == 'Idle': h = V3(c[0] - OUT[kit.sex], 0, c[2] + .2); t = V3(h[0] + .03, .006, .2); d = t - h; h[1] = np.sqrt(LONG ** 2 - d[0] ** 2 - d[2] ** 2) + t[1]; return h, nz(h - t)
-    if clip != 'MH_WALK': h = V3(c[0] - OUT[kit.sex], .84, c[2] + .17); return h, nz(V3(-.05, 1, .12))      # 後退、側移：杖提離地面
+    if clip != 'MH_WALK': h = V3(c[0] - OUT[kit.sex] - .04 * ('Strafe' in clip), .84, c[2] + .17); return h, nz(V3(-.05, 1, .12))      # 後退、側移：杖提離地面
     on, off = .23, .6; z0 = .31; rate = GROUND * dur; swing = 1 - (off - on); hx = c[0] - OUT[kit.sex]; hz = c[2] + .16 + .07 * np.cos(2 * np.pi * (u - on + .04)); tx = hx + .03
     def tip_at(u): return V3(tx, .006, z0 - rate * (u - on))
     if on <= u <= off: t = tip_at(u); h = V3(hx, 0, hz); h[1] = t[1] + np.sqrt(LONG ** 2 - (hx - tx) ** 2 - (hz - t[2]) ** 2); return h, nz(h - t)
@@ -96,15 +96,25 @@ def planted(kit, clip, W, u, dur):
     t = V3(tx, .006 + .09 * np.sin(np.pi * f) ** 1.5, z); h = V3(hx, 0, hz); h[1] = t[1] + np.sqrt(LONG ** 2 - (hx - tx) ** 2 - (hz - t[2]) ** 2); return h, nz(h - t)
 
 
+def arc_turn(a, b):
+    """把方向 a 轉到 b 的最小旋轉"""
+    v = np.cross(a, b); c = float(a @ b); K = np.array(((0, -v[2], v[1]), (v[2], 0, -v[0]), (-v[1], v[0], 0))); return np.eye(3) + K + K @ K / (1 + c)
+
+
 def calm(kit, clip, F, base):
     """站、走、後退、側移拄著杖；跑步提在身側"""
     m = mean_of(base); out = []; n = len(F) - 1
     if clip == 'MH_RUN': R_ = shy(kit, F, [carry(b, m, 'R', WALK_ARM[clip]) for b in base], True); g = G
     else:
-        T = [planted(kit, clip, W, i / n % 1, kit.clips.dur(clip)) for i, W in enumerate(F)]; g = GC; near_ = dict(φ=5, a=25, r=20, b=75, p=0, d=-8, e=0)
-        R_, e = trail(kit, F, 'R', lambda i: Goal(body(F[i], .01).c).at(PR, T[i][0], 6).aim(G[:3, 2], T[i][1], 3).fore(3), [near_] + RARM, prefer=lambda i: near_, limit={**SHO, **WRIST}, keep=.012, loop=True); print('拄杖誤差', max(e))
+        T = [planted(kit, clip, W, i / n % 1, kit.clips.dur(clip)) for i, W in enumerate(F)]; g = GC
+        near_ = dict(φ=5, a=25, r=20, b=75, p=0, d=-8, e=0)
+        if clip == 'Idle': t = np.mean([h - d * LONG for h, d in T], axis=0); T = [(t + nz(h - t) * LONG, nz(h - t)) for h, d in T]      # 站著：身體呼吸搖晃，杖尾不動
+        R_, e = trail(kit, F, 'R', lambda i: Goal(body(F[i], .01).c).at(PR, T[i][0], 6).aim(G[:3, 2], T[i][1], 3).fore(3), [near_] + RARM, prefer=lambda i: near_, limit={**SHO, **WRIST}, keep=.012, loop=True); R_ = close_loop(flat(F, R_, 'R', kit.sex, 2, True, WRIST)); print('拄杖誤差', max(e))
     for i, (W, b, r) in enumerate(zip(F, base, R_)):
-        q = {'L': dict(b['L']), 'R': r}; w = put(W, q, kit.sex); p = done(kit, w, q, (.25, 1)); p.gear['trial-staff'] = ('R', w['RightHand'] @ g); out.append(p)
+        q = {'L': dict(b['L']), 'R': r}; w = put(W, q, kit.sex); p = done(kit, w, q, (.25, 1)); B = w['RightHand'] @ g
+        if clip != 'MH_RUN':      # 杖尾釘死在落點，杖身穿過掌心：手腕到極限時差的幾公分由手在杖上滑動、杖在掌心裡斜一點補足
+            t = T[i][0] - T[i][1] * LONG; d = nz(B[:3, 3] + B[:3, 2] * HIGH - t); B = mat(arc_turn(B[:3, 2], d) @ B[:3, :3], t - d * FOOT)
+        p.gear['trial-staff'] = ('R', B); out.append(p)
     return out
 
 
@@ -122,7 +132,7 @@ def strike(kit, key, clip, F0, base):
         A = [aim_at(i) for i in range(n + 1)]; tug = []
         for (p, d), W in zip(A, F): x, miss, to = slide(W, p, d); tug.append(to * miss * 1.15)
         for _ in range(6): tug = [tug[0]] + [(a_ + 2 * b_ + c_) / 4 for a_, b_, c_ in zip(tug, tug[1:], tug[2:])] + [tug[-1]]
-        A = [(p + t * 1.1, d) for (p, d), t in zip(A, tug)]; R_, e = trail(kit, F, 'R', lambda i: grab_goal(F[i], *A[i], 1 + .6 * bump(us[i], h - .16, h - .05, h + .05, h + .16)), RARM, limit={**SHO, **WRIST}, keep=.015); R_ = shy(kit, F, flat(F, R_, 'R', kit.sex, 7, False, WRIST), times=1); R_ = flat(F, R_, 'R', kit.sex, 1, False, WRIST)
+        A = [(p + t * 1.1, d) for (p, d), t in zip(A, tug)]; R_, e = trail(kit, F, 'R', lambda i: grab_goal(F[i], *A[i], 1 + .6 * bump(us[i], h - .16, h - .05, h + .05, h + .16)), RARM, limit={**SHO, **WRIST}, keep=.015); R_ = shy(kit, F, flat(F, R_, 'R', kit.sex, 7, False, WRIST), times=2); R_ = flat(F, R_, 'R', kit.sex, 1, False, WRIST)
         L_, miss = lower(kit, F, R_); out = []
         for i, W in enumerate(F): q = {'L': L_[i], 'R': R_[i]}; w = put(W, q, kit.sex); out.append(done(kit, w, q, (1, 1), F0[i]))
     print(key, name, '右手誤差', max(e), '左掌離杖', round(miss * 100, 1), '公分'); return out
@@ -150,6 +160,9 @@ def other(kit, key, clip, F, base):
     print(key, '右手誤差', max(e), '左掌離杖', round(miss * 100, 1), '公分'); return out
 
 
+LAY = {'m': (), 'f': (0, -.04, 0, 0, 8)}      # 女角頭髮較蓬，杖背低一點、斜一點
+
+
 def stowed(kit, F, base):
     out = []
     for W, b in zip(F, base):
@@ -166,7 +179,7 @@ GRAB = .36
 
 def pull_out(kit, F, base):
     """右手到右肩後握住杖身（.36）→ 杖從肩上抽出、繞到身側 → 拄在身旁。收起就是倒著播"""
-    C = kit.clips.frames('Idle', 12, True, True); end = pose(kit, 'up:Idle', dict(clip='Idle', n=12), C, [angles(W, kit.sex) for W in C])[0].q; W = F[0]; n = len(F) - 1; hull = Body(W, -.01); c = W['Spine2'][:3, 3]; b0 = kit.hang(W, 'trial-staff'); b0 = b0 @ mat(np.eye(3), V3(0, 0, SLIDE)); E = put(W, end, kit.sex)['RightHand'] @ GC; nodes = np.linspace(GRAB, 1, 18)
+    C = kit.clips.frames('Idle', 12, True, True); end = pose(kit, 'up:Idle', dict(clip='Idle', n=12), C, [angles(W, kit.sex) for W in C])[0]; GE = np.linalg.inv(end.W['RightHand']) @ end.gear['trial-staff'][1]; end = end.q; W = F[0]; n = len(F) - 1; hull = Body(W, -.01); c = W['Spine2'][:3, 3]; b0 = kit.hang(W, 'trial-staff'); b0 = b0 @ mat(np.eye(3), V3(0, 0, SLIDE)); E = put(W, end, kit.sex)['RightHand'] @ GE; nodes = np.linspace(GRAB, 1, 18)
     ax = lambda B: B[:3, 2]; path = settle(lambda u: mat(around(V3(0, 0, 1), arc(ax(b0), ax(E), ease((u - GRAB) / (.92 - GRAB)))), way([(GRAB, b0[:3, 3]), (.55, c + V3(-.36, .2, -.12)), (.76, c + V3(-.38, -.08, .1)), (1, E[:3, 3])], u)), GRAB, 1)
     R_ = chase(kit, W, 'R', nodes, lambda u: Goal(hull.c).at(PR, path(u)[:3, 3] + ax(path(u)) * HIGH * ease((u - GRAB) / (1 - GRAB)), 5).aim(G[:3, 2], ax(path(u)), .7).fore(3), [dict(φ=a, a=b, r=c_, b=120, p=e, d=0, e=0) for a, b, c_, e in ((90, 40, -30, 0), (60, 90, -40, 40), (100, 20, 20, -40), (40, 120, -30, 0))], limit={**SHO, 'd': (-24, 30), 'e': (-30, 30)}); print('取杖誤差', max(x[2] for x in R_)); Q = []; out = []
     m = dict(φ=14, a=72, r=-75, b=100, p=-10, d=0, e=0)
@@ -178,6 +191,6 @@ def pull_out(kit, F, base):
     g0 = int(np.ceil(GRAB * n - 1e-6)); Q = flat(F[:g0 + 1], Q[:g0 + 1], 'R', kit.sex, 3)[:-1] + flat(F[g0:], Q[g0:], 'R', kit.sex, 10); r0 = np.linalg.inv(put(W, {'L': base[0]['L'], 'R': Q[g0]}, kit.sex)['RightHand']) @ kit.hang(W, 'trial-staff')
     for i in range(n + 1):
         u = i / n; q = {'R': Q[i], 'L': blendq({'L': base[0]['L']}, {'L': end['L']}, ease(u))['L']}; w = put(W, q, kit.sex); c_ = max(.25, ease((u - GRAB + .1) / .1)); p = done(kit, w, q, (.25, c_))
-        p.gear['trial-staff'] = ('R', w['RightHand'] @ mix({0: r0}, {0: GC}, ease((u - GRAB) / .6))[0]) if i >= g0 else (None, kit.hang(w, 'trial-staff')); out.append(p)
+        p.gear['trial-staff'] = ('R', w['RightHand'] @ mix({0: r0}, {0: GE}, ease((u - GRAB) / .6))[0]) if i >= g0 else (None, kit.hang(w, 'trial-staff')); out.append(p)
     return out
 SLIDE = .16      # 背著時從握點往杖頭這一側握（公尺）

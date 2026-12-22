@@ -172,3 +172,14 @@ for (const name of ['stm', 'stf']) test(name + ' 左手只要握緊就在杖上�
   assert.ok(t.both && t.both['up:MH_A2'], '有雙手握的格數')
   for (const [a, b] of [['MH_A2', 'MH_A3'], ['MH_A2', 'Sword_Idle'], ['MH_RUN', 'MH_A1'], ['MH_WALK', 'Sword_Idle'], ['Sword_Block', 'MH_A2'], ['MH_A3', 'Sword_Idle']]) for (const [c, len] of [[a, 28], [b, 30]]) for (let k = 0; k < len; k++) { play(1, c, act(k / 60, 0.5), 1 / 60); if (close[0] > 0.9 && t.both['up:' + c]) assert.ok(off() < 0.035, `${a}→${b} ${c} 第 ${k} 格 離杖 ${(off() * 100).toFixed(1)} 公分`) }
 })
+for (const name of ['stm', 'stf']) test(name + ' 走路時杖尾著地就釘在世界座標同一點，不拖地', () => {
+  const { root, objects, play } = stage(name), tail = () => { root.updateMatrixWorld(true); return V(0, 0, -0.566).applyMatrix4(objects[0].matrixWorld) }
+  let from = null, slid = 0
+  for (let k = 0; k < 110; k++) {
+    const u = (k * 0.0261) % 1
+    root.position.z += 2.6 / 60; root.updateMatrixWorld(true); play(1, 'MH_WALK', act(u, 1), 1 / 60)
+    if (k < 40 || u < 0.28 || u > 0.55) { from = null; continue }
+    const p = tail(); from = from || p; slid = Math.max(slid, Math.hypot(p.x - from.x, p.z - from.z))
+  }
+  assert.ok(slid < 0.01, `杖尾在地上滑了 ${(slid * 100).toFixed(1)} 公分`)
+})
