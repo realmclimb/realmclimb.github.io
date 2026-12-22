@@ -9,7 +9,7 @@ export function kit(t, opts = {}) {
   let now = 1_700_000_000_000; const jobs = []
   t.mock.method(Date, 'now', () => now); t.mock.method(performance, 'now', () => now - 1_699_999_000_000)
   const later = (f, ms) => { const j = { f, at: now + ms }; jobs.push(j); return j }, cancel = j => { const i = jobs.indexOf(j); if (i >= 0) jobs.splice(i, 1) }
-  const make = () => cluster({ gate: { auth: 'off', ...opts.gate }, world: opts.world, gates: opts.gates, verify: opts.verify })
+  const make = () => cluster({ gate: { auth: 'off', ...opts.gate }, world: { fight: opts.strict ? undefined : { loose: true, hp: { wolf: opts.hp || 332, boar: 332, deer: 332, ibex: 332 } }, ...opts.world }, gates: opts.gates, verify: opts.verify })
   let C = make(); const net = { down: false, conns: 0 }, socks = new Set()
   class WS {
     constructor() {
@@ -36,7 +36,7 @@ export function kit(t, opts = {}) {
   function player(id, x = 565, y = 255, o = {}) {
     const p = { id, says: [], states: [], ws: null }
     class W extends WS { constructor(u) { super(u); p.ws = this } }
-    p.room = createRoom({ peerId: id, now: () => now, setTimeout: later, clearTimeout: cancel, random: () => 0.5, getUid: async () => o.uid || 'u-' + id,
+    p.room = createRoom({ peerId: id, now: () => now, setTimeout: later, clearTimeout: cancel, random: () => 0.5, getUid: async () => o.uid || 'u-' + id, getCid: () => o.cid || '',
       transport: async e => { const tr = worldTransport({ ...e, url: 'x', random: () => 0.5, WebSocket: W, groupOf, getToken: async () => o.token || null }); tr.world.chat = m => p.says.push(m.name + '：' + m.text); tr.world.change = s => p.states.push(s); return tr } })
     p.s = [x, y, 0, 0, 'MH_IDLE0', 0, 1, 0, 0, 1000]
     p.at = (nx, ny, clip = 'MH_RUN') => { p.s = [nx, ny, 0, 0, clip, 0, 1, 0, 0, 1000]; p.room.presence({ s: p.s }) }
@@ -47,13 +47,15 @@ export function kit(t, opts = {}) {
   }
   /* 世界與門口整個重啟：先存檔、換一套新的、讀回存檔，所有連線斷掉 */
   function restart() { const disk = JSON.parse(JSON.stringify(C.world.save(now, true))); const old = [...socks]; socks.clear(); C = make(); C.world.now = now; C.world.load(disk); for (const w of old) if (w.readyState < 3) { w.readyState = 3; later(() => w.onclose?.({ code: 1006 }), 1) } }
-  /* 只講協定的簡單玩家：人數很多時用，不跑前端。收到的領獎憑據放在 pays，會回報已領 */
+  /* 只講協定的簡單玩家：人數很多時用，不跑前端。收到的領獎憑據放在 pays，會回報已領。hit 送攻擊請求（total 是累計傷害，move 是招式） */
   function bot(id, x, y, o = {}) {
-    const b = { id, pays: [], led: [], x, y, n: 0 }, w = new WS(); b.ws = w
-    w.onopen = () => w.send(JSON.stringify({ t: 'hello', v: 2, peer: id, uid: o.uid || 'u-' + id, d: { g: 'm1', n: id, mv: o.mv ?? 9 } }))
-    w.onmessage = e => { if (typeof e.data !== 'string') { const u = new Uint8Array(e.data); b.tick = u[1] | (u[2] << 8); return } if (e.data === 'pong') return; const m = JSON.parse(e.data); if (m.t === 'welcome') b.on = true; if (m.led) b.led.push(...m.led); if (m.pay) { b.pays.push(...m.pay); if (!o.deaf) w.send(JSON.stringify({ t: 'got', l: m.pay.map(p => p.slice(0, 2)) })) } }
+    const b = { id, pays: [], acks: [], vit: new Map(), hits: 0, x, y, n: 0, seq: {}, sum: {} }, w = new WS(); b.ws = w
+    w.onopen = () => w.send(JSON.stringify({ t: 'hello', v: 2, peer: id, uid: o.uid || 'u-' + id, who: o.cid, d: { lv: o.lv ?? 20, g: 'm1', n: id, mv: o.mv ?? 9 } }))
+    w.onmessage = e => { if (typeof e.data !== 'string') { const u = new Uint8Array(e.data); b.tick = u[1] | (u[2] << 8); return } if (e.data === 'pong') return; const m = JSON.parse(e.data); if (m.t === 'welcome') b.on = true; if (m.ack) b.acks.push(...m.ack); if (m.hit) b.hits += m.hit.length; for (const v of m.vit || []) b.vit.set(v[0], v); if (m.pay) { b.pays.push(...m.pay); if (!o.deaf) w.send(JSON.stringify({ t: 'got', l: m.pay.map(p => p[0]) })) } }
     b.beat = () => { if (b.on) w.send(packUp(b.tick || 0, o.flags ?? 0, [b.x, b.y, 0, 0, 'MH_IDLE0', 0, 1, 0, 0, 1000], 24)) }
-    b.hit = (id, gen, total) => w.send(JSON.stringify({ t: 'p', d: { d72: [[id, gen, total]] } }))
+    b.raw = d => w.send(JSON.stringify({ t: 'p', d }))
+    b.blow = (id, gen, d, move = 'a0', o = {}) => { const k = id + ':' + gen, seq = b.seq[k] || 0; b.seq[k] = seq + 1; b.raw({ d72: [[id, gen, 0, o.seq ?? seq, [[d, o.forced ?? d, o.force ?? 0, 0, 0, 0, 0, 0, 1, o.crit ?? 0, move, o.cast ?? ++b.n]]]] }) }
+    b.hit = (id, gen, total) => { const k = id + ':' + gen; b.blow(id, gen, total - (b.sum[k] || 0)); b.sum[k] = total }
     return b
   }
   return { get C() { return C }, get W() { return C.world }, run, player, bot, restart, net, WS, clock: () => now, later }

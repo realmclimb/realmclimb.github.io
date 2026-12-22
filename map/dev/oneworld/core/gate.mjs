@@ -4,22 +4,22 @@
    註解只用區塊註解。 */
 import { BEAT, FULL, F_ANIM, F_AWAY, F_MODE, F_READY, F_SAFE, F_TIER, HEAD, POS, UP, r16, ux } from './proto.mjs'
 import { buildGroups } from './mobs.mjs'
-import { DAMAGE, META, SOCIAL, chatLines, isPeer, ledRow, mobRow, newEvents, pick, senbaRow } from './check.mjs'
+import { DAMAGE, META, SOCIAL, chatLines, cidOk, isPeer, mobRow, newEvents, pick, sidOk } from './check.mjs'
 
 export const GATE_DEFAULTS = {
   auth: 'required', maxConns: 1000, maxPerIp: 12, helloMs: 5000, idleMs: 70000, maxText: 32768, rate: 45, killSecs: 5, metaBps: 4096, metaBurst: 24576,
   view: 150, leave: 170, near: 40, mid: 100, nearR: 60, midR: 110, midEvery: 3, farEvery: 10, rebuildEvery: 10, enterPerTick: 25, loneHz: 2, lagTicks: 50, eventR: 110,
 }
 export const SLOTS = 4096 /* 同時存在的編號上限；世界端也用這個數字擋 */
-const CELL = 85, BK = 256, LED_PART = 24000 /* 傷害帳整份補送時，每則最多這麼多字元 */, J = JSON.stringify
+const CELL = 85, BK = 256, J = JSON.stringify
 const key = (x, y) => (((x + 200) / CELL) | 0) * 64 + (((y + 200) / CELL) | 0)
 
 export class Gate {
   /* env：{ id, verify(token) → {sub}、up(事件陣列, 位元組) 送往世界, stats } */
   constructor(cfg = {}, env = {}) {
-    this.cfg = { ...GATE_DEFAULTS, ...cfg }; this.env = env; this.groups = buildGroups(cfg.homes); this.gidOf = new Map(this.groups.flatMap(g => g.ids.map(id => [id, g.gid])))
+    this.cfg = { ...GATE_DEFAULTS, ...cfg }; this.env = env; this.groups = buildGroups(cfg.homes)
     this.conns = new Set(); this.byCid = new Map(); this.bySlot = new Map(); this.ips = new Map(); this.cid = Math.floor(Math.random() * 1e9) * 1000 /* 門口重啟後連線編號不會和上一輪撞號 */
-    this.led = new Map(); this.slotOf = new Map() /* 傷害帳複本：野獸 → { gen, m: peer → 一筆文字 } */
+    this.vits = this.groups.map(() => new Map()); this.hitq = new Map(); this.born = '' /* 野獸生命（世界給的）、這一拍被打中的紀錄、世界編號 */
     this.ents = new Map(); this.grid = new Map(); this.items = []; this.ub = new Uint8Array(FULL * 64); this.uo = 0; this.upIdx = new Map()
     this.n = 0; this.hz = 0; this.clips = []; this.mobs = []; this.roster = null; this.ro = []; this.rx = []
     this.fresh = []; this.say = []; this.metas = []; this.socs = []; this.evs = []; this.owns = []
@@ -35,7 +35,7 @@ export class Gate {
     if (this.conns.size >= this.cfg.maxConns || (ip && k >= this.cfg.maxPerIp)) return null
     if (ip) this.ips.set(ip, k + 1)
     const c = { ws, ip, cid: ++this.cid, at: now, rx: now, st: 'new', slot: 0, peer: '', uid: '', sec: 0, cnt: 0, over: 0, warned: false, say: 0, ev: -1, tok: this.cfg.metaBurst, tokAt: now, pend: null,
-      q: 0, askAt: 0, known: new Map(), kn: new Uint8Array(SLOTS), tier: new Map(), near: [], mid: [], far: [], want: [], force: [], links: null, dirty: true, hz: -1, ack: -1, ackAt: now, paused: false, mob: [], gone: false, first: false, base: 0, idx: this.cid % this.cfg.rebuildEvery }
+      q: 0, askAt: 0, known: new Map(), kn: new Uint8Array(SLOTS), tier: new Map(), near: [], mid: [], far: [], want: [], force: [], links: null, dirty: true, hz: -1, ack: -1, ackAt: now, paused: false, mob: [], vit: [], gone: false, first: false, base: 0, idx: this.cid % this.cfg.rebuildEvery }
     this.conns.add(c); this.byCid.set(c.cid, c); return c
   }
   send(c, data) { this.stats.tx++; this.stats.txB += data.length ?? data.byteLength; try { c.ws.send(data) } catch (e) {} }
@@ -61,7 +61,7 @@ export class Gate {
     if (c.st === 'new') { if (m.t === 'hello') this.hello(c, m, now); return }
     if (c.st === 'on' && m.t === 'p' && m.d && typeof m.d === 'object') this.patch(c, m.d, data.length, now)
     else if (c.st === 'on' && m.t === 'sync') { if (now - c.askAt >= 1000) { c.askAt = now; c.need = true } } /* 前端發現漏了一則：下一拍給完整名單 */
-    else if (c.st === 'on' && m.t === 'got' && Array.isArray(m.l)) { const l = m.l.slice(0, 200).filter(x => Array.isArray(x) && Number.isSafeInteger(x[0]) && Number.isSafeInteger(x[1])); if (l.length) this.items.push({ k: 'got', slot: c.slot, cid: c.cid, l }) }
+    else if (c.st === 'on' && m.t === 'got' && Array.isArray(m.l)) { const l = m.l.slice(0, 200).filter(sidOk); if (l.length) this.items.push({ k: 'got', slot: c.slot, cid: c.cid, l }) }
     else if (c.st === 'on' && m.t === 'clip' && typeof m.n === 'string') this.items.push({ k: 'clip', slot: c.slot, cid: c.cid, n: m.n })
   }
   async hello(c, h, now) {
@@ -71,7 +71,7 @@ export class Gate {
     if (c.gone) return
     if (typeof uid !== 'string' || !uid || uid.length > 64) return this.kill(c, 4005, 'bad_hello')
     c.st = 'wait'; c.peer = h.peer; c.uid = uid
-    this.items.push({ k: 'hello', cid: c.cid, peer: h.peer, uid, meta: h.d && typeof h.d === 'object' ? pick(h.d, META) : null })
+    this.items.push({ k: 'hello', cid: c.cid, peer: h.peer, uid, who: cidOk(h.who) ? h.who : '', meta: h.d && typeof h.d === 'object' ? pick(h.d, META) : null })
   }
   binary(c, b, now) {
     if (c.st !== 'on' || b[0] !== 1 || (b.length !== UP && b.length !== BEAT)) { this.stats.bad++; return }
@@ -86,11 +86,10 @@ export class Gate {
   }
   patch(c, d, bytes, now) {
     const it = { slot: c.slot, cid: c.cid }
-    /* 順序固定：自己出的傷 → 傷害帳增量 → 野獸快照。世界看到「死了」之前，名單一定已經到齊 */
+    /* 順序固定：攻擊請求 → 野獸快照 */
     const dmg = pick(d, DAMAGE); if (dmg) this.items.push({ k: 'dmg', ...it, d: dmg })
-    if (Array.isArray(d.l72)) for (const g of d.l72.slice(0, 32)) if (Array.isArray(g) && Array.isArray(g[2]) && Number.isInteger(g[0]) && Number.isInteger(g[1])) { const l = g[2].slice(0, 64).filter(ledRow); if (l.length) this.items.push({ k: 'led', ...it, g: g[0], e: g[1], l }) }
     if (Array.isArray(d.w72)) { /* 主控的野獸快照：前端已按群分好 [[群, 任期, [列…]]…] */
-      for (const g of d.w72.slice(0, 32)) if (Array.isArray(g) && Array.isArray(g[2]) && Number.isInteger(g[0]) && Number.isInteger(g[1])) { const r = g[2].slice(0, 64).filter(r => mobRow(r) || senbaRow(r)); if (r.length) this.items.push({ k: 'mob', ...it, g: g[0], e: g[1], r }) }
+      for (const g of d.w72.slice(0, 32)) if (Array.isArray(g) && Array.isArray(g[2]) && Number.isInteger(g[0]) && Number.isInteger(g[1])) { const r = g[2].slice(0, 64).filter(mobRow); if (r.length) this.items.push({ k: 'mob', ...it, g: g[0], e: g[1], r }) }
     }
     if (d.say) for (const [n, t] of chatLines(d.say, c.say)) { c.say = n; this.items.push({ k: 'say', ...it, n, t }) }
     if (d.e72 && c.ev < 0) c.ev = Array.isArray(d.e72) && d.e72.length ? +d.e72[d.e72.length - 1]?.[0] || 0 : 0 /* 剛連上的第一份是歷史，不重播 */
@@ -128,8 +127,8 @@ export class Gate {
     for (const it of items) {
       const e = it.slot > 0 ? this.ents.get(it.slot) : null
       switch (it.k) {
-        case 'join': this.slotOf.set(it.peer, it.slot); if (!e) this.ents.set(it.slot, { slot: it.slot, peer: it.peer, uid: it.uid, meta: { ...it.meta }, soc: { ...it.soc }, js: '', x: 0, y: 0, cell: -1, at: 0, buf: this.tab.subarray(it.slot * FULL, it.slot * FULL + FULL) }); if (!e) { this.posT[it.slot] = this.animT[it.slot] = -999 } this.ro.push(it.slot); this.roster = null; break
-        case 'leave': if (e) { if (this.slotOf.get(e.peer) === it.slot) this.slotOf.delete(e.peer); this.uncell(e); this.ents.delete(it.slot); this.rx.push(it.slot); this.roster = null; for (const c of this.bySlot.values()) this.forget(c, it.slot) } break
+        case 'join': if (!e) this.ents.set(it.slot, { slot: it.slot, peer: it.peer, uid: it.uid, meta: { ...it.meta }, soc: { ...it.soc }, js: '', x: 0, y: 0, cell: -1, at: 0, buf: this.tab.subarray(it.slot * FULL, it.slot * FULL + FULL) }); if (!e) { this.posT[it.slot] = this.animT[it.slot] = -999 } this.ro.push(it.slot); this.roster = null; break
+        case 'leave': if (e) { this.uncell(e); this.ents.delete(it.slot); this.rx.push(it.slot); this.roster = null; for (const c of this.bySlot.values()) this.forget(c, it.slot) } break
         case 'meta': if (e) { Object.assign(e.meta, it.d); e.js = ''; this.metas.push(it); if ('n' in it.d || 'lv' in it.d) { this.ro.push(it.slot); this.roster = null } } break
         case 'soc': if (e) { Object.assign(e.soc, it.d); this.socs.push(it) } break
         case 'say': this.say.push([it.peer, it.n, it.t]); break
@@ -137,11 +136,12 @@ export class Gate {
         case 'links': { const c = this.bySlot.get(it.slot); (this.linkOf || (this.linkOf = new Map())).set(it.slot, it.l); if (c) { c.relinked = it.l.filter(x => !c.links?.includes(x)).concat(c.relinked || []); c.links = it.l; c.dirty = true } break }
         case 'own': { const g = this.mobs[it.g] || (this.mobs[it.g] = { rows: new Map() }); g.slot = it.slot; g.e = it.e; g.by = 0; for (const r of it.r) if (r[0] !== 'senba') g.rows.set(r[0], { t: T, js: J(r) }); this.owns.push(it); break }
         case 'rows': { const g = this.mobs[it.g]; if (g && g.e === it.e) { g.by = it.by || 0; for (const r of it.r) g.rows.set(r[0], { t: T, js: J(r) }) } break }
-        case 'to': { const c = this.bySlot.get(it.slot); if (c) { const t = c.to || (c.to = new Map()); t.set(it.src, { ...t.get(it.src), ...it.d }) } break }
-        case 'led': this.ledIn(it); break
-        case 'pay': { const c = this.bySlot.get(it.slot); if (c) (c.pay || (c.pay = [])).push(...it.r); break }
-        case 'ask': { const c = this.bySlot.get(it.slot); if (c) (c.ask || (c.ask = [])).push([it.g, it.id]); break }
-        case 'sen': { const c = this.bySlot.get(it.slot); if (c) (c.sen || (c.sen = [])).push('[' + it.g + ',' + it.e + ',' + J(it.r) + ']'); break }
+        case 'born': this.born = it.v; break
+        case 'vit': for (const [g, v] of it.l) this.vits[g].set(v[0], { t: T, js: J(v) }); break
+        case 'hit': { const q = this.hitq.get(it.g); if (q) q.push(...it.l); else this.hitq.set(it.g, it.l.slice()); break }
+        case 'ack': { const c = this.bySlot.get(it.slot); if (c) (c.acks || (c.acks = [])).push(it.r); break }
+        case 'pay': { const c = this.bySlot.get(it.slot); if (c) { const m = c.pay || (c.pay = new Map()); for (const r of it.r) m.set(r[0], r) } break }
+        case 'sen': { const c = this.bySlot.get(it.slot); if (c) c.sen = it.r; break }
         case 'hz': if (!this.hz) for (const c of this.bySlot.values()) c.ackAt = now; this.hz = it.v; break
         case 'clips': this.clips = it.l; this.clipT = T; break
         case 'ok': this.enter(it, now); break
@@ -163,29 +163,6 @@ export class Gate {
       if (c && Math.abs(x - e.x) + Math.abs(y - e.y) > 15) c.dirty = true /* 傳送：馬上重算看得到誰 */
       e.x = x; e.y = y; const k = key(x, y); if (k !== e.cell) { this.uncell(e); e.cell = k; let s = this.grid.get(k); if (!s) this.grid.set(k, (s = new Set())); s.add(e) }
     }
-  }
-  /* 傷害帳增量：只轉給本人與看得到他的隊友；主控自己送來的不送回去。沒有人需要看到別人的帳，500 人圍毆時才不會塞爆 */
-  ledIn(it) {
-    let l = this.led.get(it.id); if (!l || it.gen > l.gen) this.led.set(it.id, (l = { gen: it.gen, m: new Map() })); if (it.gen < l.gen) return
-    for (const p of it.r) {
-      const js = J(p), slot = this.slotOf.get(p[0]); l.m.set(p[0], js); if (!slot) continue
-      const give = s => { const c = this.bySlot.get(s); if (c && s !== it.by) { const m = c.leds || (c.leds = new Map()), k = it.id + '|' + p[0]; m.set(k, [it.id, it.gen, js]) } }
-      give(slot); const L = this.linkOf?.get(slot); if (L) for (const s of L) if (this.owner(it.g) !== s) give(s)
-    }
-  }
-  owner(g) { return this.mobs[g]?.slot }
-  /* 補給某人這幾位玩家（自己、新隊友）在每隻野獸上的帳 */
-  ledFor(c, peers) { const m = c.leds || (c.leds = new Map()); for (const [id, l] of this.led) if (this.owner(this.gidOf.get(id)) !== c.slot) for (const p of peers) { const js = l.m.get(p); if (js) m.set(id + '|' + p, [id, l.gen, js]) } }
-  /* 接手主控：先把這一群每隻的完整帳本分批送完，再送「換主控」，前端才開始算 */
-  ledAll(c, g) {
-    let buf = '', n = 0; const out = () => { if (buf) this.send(c, '{"t":"w","q":' + ++c.q + (c.again ? ',"part":1' : '') + ',"led":[' + buf + ']}'); buf = '' }
-    for (const id of this.groups[g].ids) {
-      const l = this.led.get(id); if (!l || !l.m.size) continue; let part = [], size = 0, first = 1
-      const cut = () => { buf += (buf ? ',' : '') + '[' + id + ',' + l.gen + ',[' + part.join() + '],' + (first ? 1 : 2) + ']'; first = 0; part = []; n += size; size = 0; if (buf.length > LED_PART) out() }
-      for (const js of l.m.values()) { part.push(js); size += js.length; if (size > LED_PART) cut() }
-      if (part.length) cut()
-    }
-    out()
   }
   uncell(e) { const s = this.grid.get(e.cell); if (s) { s.delete(e); if (!s.size) this.grid.delete(e.cell) } }
   forget(c, slot) { c.kn[slot] = 0; const held = !!c.held?.delete(slot); if (c.known.delete(slot) || held) (c.out || (c.out = [])).push(slot); if (c.tier.delete(slot)) { for (const k of ['near', 'mid', 'far']) c[k] = c[k].filter(s => s !== slot); c.want = c.want.filter(e => e.slot !== slot) } }
@@ -229,8 +206,8 @@ export class Gate {
 
   rosterJs() { return this.roster || (this.roster = J([...this.ents.values()].map(e => [e.slot, e.peer, e.meta.n || '旅人', e.meta.lv || 0]))) }
   welcome(c, now) {
-    c.first = false; c.base = this.n; c.mark = true; c.leds = null; this.ledFor(c, [c.peer, ...this.mates(c)])
-    this.send(c, '{"t":"welcome","v":2,"peer":' + J(c.peer) + ',"slot":' + c.slot + ',"now":' + now + ',"resumed":' + !!c.resumed + ',"hz":' + this.hz + ',"clips":' + J(this.clips) + ',"own":' + this.ownJs() + ',"roster":' + this.rosterJs() + '}')
+    c.first = false; c.base = this.n; c.mark = true; c.vit = []
+    this.send(c, '{"t":"welcome","v":2,"peer":' + J(c.peer) + ',"slot":' + c.slot + ',"born":' + J(this.born) + ',"now":' + now + ',"resumed":' + !!c.resumed + ',"hz":' + this.hz + ',"clips":' + J(this.clips) + ',"own":' + this.ownJs() + ',"roster":' + this.rosterJs() + '}')
   }
 
   /* ---------- 每拍送出：每人最多一則文字＋一則二進位 ---------- */
@@ -252,7 +229,7 @@ export class Gate {
       if (c.dirty || (T + c.idx) % f.rebuildEvery === 0) this.rebuild(c)
       this.text(c, T, ro, say, clips); this.pos(c, T, buf)
     }
-    this.say = []; this.metas = []; this.socs = []; this.evs = []; this.owns = []
+    this.say = []; this.metas = []; this.socs = []; this.evs = []; this.owns = []; this.hitq.clear()
   }
   /* 停送期間只送空的位置包：對方收到就會回報拍號，才知道通了。不送任何狀態，免得送了一半以為對方已經知道 */
   probe(c, T, buf) { buf[0] = 2; buf[1] = T & 255; buf[2] = (T >> 8) & 255; buf[3] = Math.round(this.hz * 10); buf[4] = buf[5] = 0; buf[6] = c.q & 255; this.send(c, buf.slice(0, HEAD)) }
@@ -261,14 +238,12 @@ export class Gate {
      held＝名單上有、但外觀還沒輪到補送的人（每拍 25 人，500 人要約 2 秒）：這段空窗裡離線或走遠也要通知前端刪掉 */
   resume(c) {
     if (c.paused) this.items.push({ k: 'stall', slot: c.slot, cid: c.cid, v: 0 })
-    c.paused = c.need = false; c.again = c.mark = true; c.leds = null; this.ledFor(c, [c.peer, ...this.mates(c)]); this.items.push({ k: 'claims', slot: c.slot, cid: c.cid }); c.dirty = false; c.known.clear(); c.kn.fill(0); c.out = null; c.mob = []; c.force = []; this.rebuild(c); c.held = new Set(c.tier.keys())
+    c.paused = c.need = false; c.again = c.mark = true; c.vit = []; this.items.push({ k: 'claims', slot: c.slot, cid: c.cid }); c.dirty = false; c.known.clear(); c.kn.fill(0); c.out = null; c.mob = []; c.force = []; this.rebuild(c); c.held = new Set(c.tier.keys())
   }
-  mates(c) { return (c.links || []).map(s => this.ents.get(s)?.peer).filter(Boolean) }
   ownJs() { return J(this.mobs.map((g, i) => [i, g.slot > 0 ? this.ents.get(g.slot)?.peer || '' : '', g.e])) }
   text(c, T, ro, say, clips) {
     let s = ro + say + clips
     const mine = []; if (c.again) this.mobs.forEach((g, i) => { if (g?.slot === c.slot) mine.push(i) }); else for (const it of this.owns) if (it.slot === c.slot) mine.push(it.g)
-    for (const g of mine) this.ledAll(c, g)
     let set = this.owns.length ? this.owns.map(it => [it.g, it.slot > 0 ? this.ents.get(it.slot)?.peer || '' : '', it.e, it.slot === c.slot ? it.r : []]) : null
     /* 恢復連線的人如果正主持著野獸：把該群目前的快照也附上，免得他漏掉了指派那一則 */
     if (c.again) for (const g of mine) if (!set?.some(x => x[0] === g)) (set || (set = [])).push([g, c.peer, this.mobs[g].e, [...this.mobs[g].rows.values()].map(r => JSON.parse(r.js))])
@@ -284,37 +259,43 @@ export class Gate {
       }
       if (a.length) s += ',"in":[' + a.join() + ']'
     }
-    /* 別人對我主持的野獸出的傷：對方還沒出現在我的名單上就先留著（500 人同時進場要約 2 秒），不能丟 */
-    if (c.to) { for (const [src, d] of c.to) if (c.known.has(src)) { up.push('[' + src + ',' + J(d) + ']'); c.to.delete(src) } else if (!this.ents.has(src)) c.to.delete(src); if (!c.to.size) c.to = null }
     /* 這一拍才進來的人已帶最新外觀（known＝T），不重複送 */
     const seen = k => { const t = c.known.get(k); return t !== undefined && t !== T }
     for (const m of this.metas) if (seen(m.slot)) up.push('[' + m.slot + ',' + (m.js || (m.js = J(m.d))) + ']')
     for (const m of this.socs) if (seen(m.slot) && this.linked(c, m.slot)) up.push('[' + m.slot + ',' + (m.js || (m.js = J(m.d))) + ']')
-    if (c.relinked) { for (const k of c.relinked) if (seen(k)) up.push('[' + k + ',' + J(this.ents.get(k).soc) + ']'); this.ledFor(c, c.relinked.map(k => this.ents.get(k)?.peer).filter(Boolean)); c.relinked = null }
+    if (c.relinked) { for (const k of c.relinked) if (seen(k)) up.push('[' + k + ',' + J(this.ents.get(k).soc) + ']'); c.relinked = null }
     if (up.length) s += ',"up":[' + up.join() + ']'
     if (c.out) { s += ',"out":' + J(c.out); c.out = null }
     if (this.evs.length && me) { const l = []; for (const v of this.evs) if (v.e !== me && c.known.has(v.e.slot) && Math.hypot(v.e.x - me.x, v.e.y - me.y) < this.cfg.eventR) l.push(v.js); if (l.length) s += ',"ev":[' + l.join() + ']' }
     /* 主控換人：全員收到，只有接手的人另外收到該群最後快照 */
     if (set) s += ',"set":' + J(set)
-    if (c.leds) { const by = new Map(); for (const [id, gen, js] of c.leds.values()) { const k = id + ',' + gen; by.set(k, (by.get(k) ? by.get(k) + ',' : '') + js) } s += ',"led":[' + [...by].map(([k, v]) => '[' + k + ',[' + v + '],0]').join() + ']'; c.leds = null }
-    if (c.pay) { s += ',"pay":' + J(c.pay); c.pay = null }
-    if (c.ask) { s += ',"ask":' + J(c.ask); c.ask = null }
+    if (c.acks) { s += ',"ack":' + J(c.acks); c.acks = null }
+    if (c.sen) { s += ',"sen":' + J(c.sen); c.sen = null }
+    if (c.pay) { s += ',"pay":' + J([...c.pay.values()]); c.pay = null }
     if (me) s += this.mobText(c, me, T)
     if (s) this.send(c, '{"t":"w","q":' + ++c.q + s + '}')
   }
   linked(c, slot) { return !!c.links && c.links.includes(slot) }
   mobText(c, me, T) {
-    let s = c.sen ? c.sen.join() : ''; c.sen = null
+    let s = '', v = '', h = ''
     for (let g = 0; g < this.mobs.length; g++) {
-      const m = this.mobs[g], G = this.groups[g]; if (!m || !m.rows.size || !G) continue
-      const d = Math.hypot(G.x - me.x, G.y - me.y) - G.r; if (d > 170) continue
+      const m = this.mobs[g], G = this.groups[g]; if (!m || !G) continue
+      const d = Math.hypot(G.x - me.x, G.y - me.y) - G.r, host = m.slot === c.slot || m.by === c.slot || this.ents.size === 1; if (d > 170 && !host) continue
+      /* 生命：有變就給範圍內每個人，主控也一樣（他自己算的只是預測） */
+      const vl = c.vit[g] || 0; for (const x of this.vits[g].values()) if (x.t > vl) v += (v ? ',' : '') + x.js; c.vit[g] = T
+      const q = this.hitq.get(g); if (q && (host || d < 60)) { const t = host ? this.blows(q, c.slot) : q.pub ?? (q.pub = this.shows(q)); if (t) h += (h ? ',' : '') + t }
+      if (!m.rows.size) continue
       if (m.slot === c.slot || m.by === c.slot) { /* 自己送上來的不送回去 */ c.mob[g] = T; continue }
       const last = c.mob[g] || 0; if (d > 60 && T - last < 5) continue
       const l = []; for (const r of m.rows.values()) if (r.t > last) l.push(r.js)
       if (l.length) { s += (s ? ',' : '') + '[' + g + ',' + m.e + ',[' + l.join() + ']]'; c.mob[g] = T }
     }
-    return s ? ',"mob":[' + s + ']' : ''
+    return (v ? ',"vit":[' + v + ']' : '') + (s ? ',"mob":[' + s + ']' : '') + (h ? ',"hit":[' + h + ']' : '')
   }
+  /* 給旁觀的人看的命中：每群每拍最多 16 下（跟原本一人最多 16 筆特效同一個量），整群共用同一段文字 */
+  shows(q) { const l = []; for (let i = q.length; i-- && l.length < 16;) if (!q[i][13]) l.push(J(q[i].slice(0, 7))); return l.join() }
+  /* 給主控：每一下都要，他要算擊退與僵直。自己的刀在本機已經算過，只補自己的紙鶴 */
+  blows(q, slot) { const l = []; for (const x of q) if (x[2] !== slot || x[13]) l.push(J(x)); return l.join() }
   pos(c, T, buf) {
     const f = this.cfg, tab = this.tab, posT = this.posT, animT = this.animT, kn = c.kn; let o = HEAD, n = 0
     const put = (s, len, t) => { const b = s * FULL; for (let i = 0; i < len; i++) buf[o + i] = tab[b + i]; buf[o + 2] = (tab[b + 2] & (F_MODE | F_SAFE | F_AWAY)) | (t << 1) | (len === FULL ? F_ANIM : 0); o += len; n++ }

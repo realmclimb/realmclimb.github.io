@@ -32,20 +32,20 @@ test('O1 還沒滿三秒、還沒收到完整快照之前不得回報就緒', as
 
 /* ---------- O2 傷害帳與領獎憑據 ---------- */
 for (const n of [100, 101, 200, 500]) test('O2 ' + n + ' 人打死同一隻狼：每個人都剛好領一次，包括最後一位', { timeout: 120000 }, async t => {
-  wipe(); const k = kit(t, { world: { maxPlayers: 600 } }), hp = n * 10, v2 = true, a = fighter(k, 'aa', 296, 262, { hp, v2 }), P = [a, fighter(k, 'zz', 330, 262, { hp, v2 })]
+  wipe(); const hp = n * 10, k = kit(t, { hp, world: { maxPlayers: 600 } }), a = fighter(k, 'aa', 296, 262, { hp }), P = [a, fighter(k, 'zz', 330, 262, { hp })]
   await play(k, P, 5000); assert.equal(k.W.own[W0].ent.peer, 'aa'); const B = []; for (let i = 0; i < n - 2; i++) B.push(k.bot('b' + String(i).padStart(3, '0'), 300 + (i % 20), 280 + (i / 20 | 0)))
   await play(k, P, 4000, B); assert.equal(k.W.online, n)
-  for (let i = 0; i < B.length; i++) { B[i].hit(100, 1, 10); if (i % 100 === 99) await play(k, P, 100) } await play(k, P, 1500, B); assert.equal(a.mobs[0].cb.hp, 20, '所有人的傷害都進帳'); assert.equal(a.mobs[0].net.book.size, n - 2)
+  for (let i = 0; i < B.length; i++) { B[i].hit(100, 1, 10); if (i % 100 === 99) await play(k, P, 100) } await play(k, P, 1500, B); assert.equal(a.mobs[0].cb.hp, 20, '所有人的傷害都進帳'); assert.equal(k.W.fight.mobs.get(100).led.size, n - 2)
   P[1].strike(0, 10); await play(k, P, 600, B); a.strike(0, 10); await play(k, P, 3000, B)
   assert.equal(k.W.receipt(100)?.book.length, n, '世界保存完整名單'); assert.deepEqual([a.awards, P[1].awards], [[100], [100]]); const miss = B.filter(b => b.pays.length !== 1); assert.equal(miss.length, 0, miss.length + ' 人沒領到或多領，例 ' + miss[0]?.id)
-  assert.ok(B.every(b => b.pays[0][0] === 100 && b.pays[0][1] === 1 && b.pays[0][2] === 10)); await play(k, P, 7000, B); assert.ok(B.every(b => b.pays.length === 1), '確認過就不再重送')
+  assert.ok(B.every(b => b.pays[0][1] === 100 && b.pays[0][2] === 1 && b.pays[0][4] === 10)); await play(k, P, 7000, B); assert.ok(B.every(b => b.pays.length === 1), '確認過就不再重送')
 })
-test('O2 200 人打到一半主控斷線：接手者拿到完整帳本，不重扣血、不漏人', { timeout: 60000 }, async t => {
-  wipe(); const n = 200, k = kit(t), hp = 5000, v2 = true, a = fighter(k, 'aa', 296, 262, { hp, v2 }), z = fighter(k, 'zz', 330, 262, { hp, v2 }), P = [a, z]; await play(k, P, 5000)
+test('O2 200 人打到一半主控斷線：名單在世界手上，不重扣血、不漏人', { timeout: 60000 }, async t => {
+  wipe(); const n = 200, hp = 5000, k = kit(t, { hp }), a = fighter(k, 'aa', 296, 262, { hp }), z = fighter(k, 'zz', 330, 262, { hp }), P = [a, z]; await play(k, P, 5000)
   const B = []; for (let i = 0; i < n; i++) B.push(k.bot('b' + String(i).padStart(3, '0'), 300 + (i % 20), 280 + (i / 20 | 0))); await play(k, P, 3000, B); for (const b of B) b.hit(100, 1, 10); await play(k, P, 1500, B); assert.equal(z.mobs[0].cb.hp, 3000)
-  a.ws.cut(); k.net.down = true; await play(k, [z], 2000, B); assert.equal(z.host(0), 'zz'); assert.equal(z.mobs[0].net.book.size, n); assert.equal(z.mobs[0].cb.hp, 3000)
+  a.ws.cut(); k.net.down = true; await play(k, [z], 2000, B); assert.equal(z.host(0), 'zz'); assert.equal(k.W.fight.mobs.get(100).led.size, n); assert.equal(z.mobs[0].cb.hp, 3000)
   for (const b of B) b.hit(100, 1, 15); await play(k, [z], 1500, B); assert.equal(z.mobs[0].cb.hp, 2000); z.strike(0, 2000); await play(k, [z], 3000, B)
-  assert.deepEqual(z.awards, [100]); assert.ok(B.every(b => b.pays.length === 1 && b.pays[0][2] === 15)); assert.equal(k.W.receipt(100).book.length, n + 1)
+  assert.deepEqual(z.awards, [100]); assert.ok(B.every(b => b.pays.length === 1 && b.pays[0][4] === 15)); assert.equal(k.W.receipt(100).book.length, n + 1)
 })
 test('O2 出傷後斷線：回來仍領得到，而且只有一次；世界重啟也不會弄丟憑據', async t => {
   wipe(); const k = kit(t), P = ['aa', 'mm', 'zz'].map((id, i) => fighter(k, id, 296 + i * 10, 262, { v2: true })), [a, m, z] = P; await play(k, P, 6000)
@@ -54,11 +54,11 @@ test('O2 出傷後斷線：回來仍領得到，而且只有一次；世界重�
 })
 test('O2 主控冒名：沒出過傷的人塞進帳本也領不到憑據；已死的一代補送也不會重發', async t => {
   wipe(); const k = kit(t), a = fighter(k, 'aa', 296, 262), z = fighter(k, 'zz', 330, 262), P = [a, z], b = k.bot('idle', 320, 262, { mv: 7 }); await play(k, P, 6000, [b])
-  a.mobs[0].net.book.set('idle', 50); z.strike(0, 100); await play(k, P, 600, [b]); a.strike(0, 232); await play(k, P, 3000, [b]); assert.deepEqual(b.pays, []); assert.deepEqual(z.awards, [100]); assert.deepEqual(sorted(k.W.receipt(100).book.map(x => x[0])), ['aa', 'zz'])
+  a.mobs[0].net.book.set('idle', 50); a.room.presence({ l72: [[W0, k.W.own[W0].epoch, [[100, 1, [['idle', 50, 0, 0]]]]]] }); z.strike(0, 100); await play(k, P, 600, [b]); a.strike(0, 232); await play(k, P, 3000, [b]); assert.deepEqual(b.pays, []); assert.deepEqual(z.awards, [100]); assert.deepEqual(sorted(k.W.receipt(100).book.map(x => x[0])), ['u-aa|', 'u-zz|'])
 })
-test('O2 高頻快照不帶傷害帳；別人的帳只有本人、隊友與主控收得到', async t => {
+test('O2 高頻快照不帶傷害帳；確認只給出手的人，旁人只看得到跳字', async t => {
   wipe(); const k = kit(t), a = fighter(k, 'aa', 296, 262), z = fighter(k, 'zz', 330, 262), P = [a, z], b = k.bot('look', 320, 262, { mv: 7 }), c = k.bot('hits', 321, 262, { mv: 7 }); await play(k, P, 6000, [b, c]); c.hit(100, 1, 25); z.strike(0, 10); await play(k, P, 1000, [b, c])
-  assert.equal(k.W.own[W0].rows.get(100)[5], 297); assert.deepEqual(k.W.own[W0].rows.get(100)[24], []); assert.deepEqual(b.led, []); assert.deepEqual(c.led.at(-1).slice(0, 3), [100, 1, [['hits', 25, 0, 0]]])
+  assert.equal(k.W.own[W0].rows.get(100)[5], 297); assert.deepEqual(k.W.own[W0].rows.get(100)[24], []); assert.deepEqual(b.acks, []); assert.ok(b.hits >= 2); assert.deepEqual(c.acks, [[100, 1, 1, 25, [[1, 25, 1, 0]]]])
 })
 
 /* ---------- O3 排隊 ---------- */
@@ -78,20 +78,12 @@ test('O3 一條在場、兩條排隊的同帳號：總數仍不超過兩條', ()
 /* ---------- 自查補的邊角 ---------- */
 test('斷線期間自己打死狼又等到重生：連回來回到世界的進度，不會永遠對不上；之後打死同一代照樣領得到', async t => {
   wipe(); const k = kit(t), P = ['aa', 'zz'].map((id, i) => fighter(k, id, 296 + i * 10, 262, { v2: true })), [a, z] = P; await play(k, P, 6000); a.strike(0, 20); await play(k, P, 500)
-  k.net.down = true; z.ws.cut(); await play(k, P, 500); z.strike(0, 400); z.mobs[0].net.respawn(2); assert.deepEqual(z.awards, [100]); Object.assign(z.mobs[0].cb, { st: 'roam', hp: 332, t: 0 })
+  k.net.down = true; z.ws.cut(); await play(k, P, 500); z.strike(0, 400); await play(k, P, 3500); assert.deepEqual(z.awards, [100], '斷線超過三秒半，本機先發'); z.mobs[0].net.respawn(2); Object.assign(z.mobs[0].cb, { st: 'roam', hp: 332, t: 0 })
   await play(k, P, 6000); k.net.down = false; await play(k, P, 9000); assert.equal(z.mobs[0].net.gen, a.mobs[0].net.gen); assert.equal(z.mobs[0].cb.hp, a.mobs[0].cb.hp); assert.equal(z.mobs[0].cb.st, a.mobs[0].cb.st)
-  if (a.mobs[0].cb.st !== 'dead') { a.strike(0, 400); await play(k, P, 800) } a.mobs[0].net.respawn(2); Object.assign(a.mobs[0].cb, { st: 'roam', hp: 332, t: 0 }); await play(k, P, 500); assert.equal(z.mobs[0].net.gen, 2); z.strike(0, 332); await play(k, P, 1500); assert.deepEqual(z.awards, [100, 100], '世界的第二代是新的一次')
+  if (a.mobs[0].cb.st !== 'dead') { a.strike(0, 400); await play(k, P, 800) } for (const p of P) p.go(420, 262); await play(k, P, 18000); a.mobs[0].net.respawn(2); Object.assign(a.mobs[0].cb, { st: 'roam', hp: 332, t: 0 }); await play(k, P, 500); assert.equal(z.mobs[0].net.gen, 2); z.strike(0, 332); await play(k, P, 1500); assert.deepEqual(z.awards, [100, 100], '世界的第二代是新的一次')
 })
-test('隊友打死、自己沒出傷：帳本只送給相關的人，隊伍分享經驗照舊', async t => {
+test('隊友打死、自己沒出傷：隊伍分享經驗照舊，由世界判定', async t => {
   wipe(); const k = kit(t), P = ['aa', 'mm', 'zz'].map((id, i) => fighter(k, id, 296 + i * 10, 262, { v2: true })), [a, m, z] = P, pty = { id: 'T1', ld: 'mm', m: ['mm', 'zz'] }; m.room.presence({ pty }); z.room.presence({ pty }); await play(k, P, 6000)
-  globalThis.window.RC_PARTY = { state: () => ({ id: 'T1', members: [{ peer: 'mm' }, { peer: 'zz' }] }) }; m.strike(0, 100); await play(k, P, 600); assert.equal(z.mobs[0].net.book.get('mm'), 100); a.strike(0, 232); await play(k, P, 1500); delete globalThis.window.RC_PARTY
+  m.strike(0, 100); await play(k, P, 600); a.strike(0, 232); await play(k, P, 1500);
   assert.deepEqual([a.awards, m.awards, z.awards, z.shares], [[100], [100], [], [100]])
-})
-test('一百位出手者各有千羽收據：上傳分批，一張都不掉；每則都在大小上限內', async t => {
-  wipe(); const k = kit(t), P = ['aa', 'zz'].map((id, i) => fighter(k, id, 296 + i * 10, 262, { v2: true })); await play(k, P, 6000); const e = k.W.own[W0].epoch, big = [], g = k.C.gates[0], real = g.message.bind(g); g.message = (c, d, n) => { if (typeof d === 'string') big.push(d.length); return real(c, d, n) }
-  const rows = []; for (let i = 0; i < 150; i++) rows.push(['senba', 'c' + i, 5, 9, Array.from({ length: 10 }, (_, j) => [[j, 100, 1, 12], null]), W0]); P.find(p => p.id === k.W.own[W0].ent.peer).room.presence({ w72: rows }); await k.run(400); assert.ok(e);  assert.equal(k.W.own[W0].sen.size, 150); assert.ok(Math.max(...big) < 32768, Math.max(...big) + '')
-})
-test('主控漏送帳本：死亡時人數對不上，世界會要求整份重送，補到的人照樣領到', async t => {
-  wipe(); const k = kit(t), P = ['aa', 'mm', 'zz'].map((id, i) => fighter(k, id, 296 + i * 10, 262, { v2: true })), [a, m, z] = P; await play(k, P, 6000); let drop = true; const w = a.room.world, real = w.ledger; w.ledger = l => (drop ? true : real(l))
-  m.strike(0, 100); z.strike(0, 100); await play(k, P, 600); drop = false; a.strike(0, 132); await play(k, P, 2500); assert.deepEqual([a.awards, m.awards, z.awards], [[100], [100], [100]]); assert.equal(k.W.receipt(100).book.length, 3)
 })

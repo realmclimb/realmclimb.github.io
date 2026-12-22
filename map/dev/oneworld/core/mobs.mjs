@@ -32,7 +32,7 @@ export function pickOwner(g, own, ents, now) {
   const cur = own.ent && able(own.ent) && now - own.ent.at <= STALE_MS && dist(own.ent) <= KEEP_R ? own.ent : null
   let best = null, bs = Infinity
   for (const e of ents) {
-    if (!able(e) || !e.ready || now - (e.born || 0) < READY_MS || now - e.at > FRESH_MS) continue
+    if (!able(e) || !e.ready || now < (e.banned || 0) || now - (e.born || 0) < READY_MS || now - e.at > FRESH_MS) continue
     const d = dist(e); if (d > TAKE_R) continue
     /* 上傳間隔不穩（網路慢）每多 100 毫秒當作多 10 公尺 */
     const s = d + Math.max(0, (e.gap || 0) - 250) / 10

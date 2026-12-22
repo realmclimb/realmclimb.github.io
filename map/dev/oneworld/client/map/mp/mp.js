@@ -371,6 +371,7 @@ async function netInit() {
   room = R.createRoom({
     WebSocket: WS,
     getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
+    getCid: () => ls.get('rc_cid') || '',   /* 單一世界：獎勵綁帳號＋角色 */
     rateHz: N => Math.max(3, Math.min(10, 100 / N)),   /* 10 人以內每秒 10 次；更多人自動降（伺服器每連線上限 30 則／秒） */
   });
   window.__mpRoom = room;

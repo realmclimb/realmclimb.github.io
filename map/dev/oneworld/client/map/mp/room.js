@@ -198,7 +198,7 @@ export function createRoom(opts = {}) {
     try { uid = await getUidFn(); } catch (e) { uid = null; } uid = uid || peerId;
     if (destroyed) return;
     try {
-      transport = await mkTransport({ stats, peerId, now, setTimeout: st, clearTimeout: ct, getClient: opts.getClient, channel: opts.channel, WebSocket: opts.WebSocket });
+      transport = await mkTransport({ stats, peerId, now, setTimeout: st, clearTimeout: ct, getClient: opts.getClient, channel: opts.channel, WebSocket: opts.WebSocket, getCid: opts.getCid });
       if (destroyed) { try { transport.destroy(); } catch (e) {} return; }
       room.transport = transport.name; room.world = transport.world || null;
       transport.start({ status: onStatus, members: onMembers, message: onMsg, rate: schedule }, { uid, peerId });

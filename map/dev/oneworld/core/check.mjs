@@ -19,10 +19,12 @@ export const SOCIAL = {
   pinv: arr(5, v => obj(v) && isPeer(v.to) && PID(v.id) && int(0, 1e9)(v.n) && small(240)(v)),
   pans: arr(8, v => obj(v) && isPeer(v.to) && PID(v.id) && int(0, 1e9)(v.n) && small(240)(v)),
 }
-/* 只給負責那群野獸的主控 */
+/* 攻擊請求：只有世界會讀，不轉給任何玩家。這裡只查外框，合不合理由 fight.mjs 判斷。
+   d72＝[[野獸, 重生代, 重送號, 已確認到第幾擊, [每擊…]], …]；sc72＝千羽 [施放號, [[紙鶴, 野獸, 重生代, 傷害]…]] */
+const hitRow = h => Array.isArray(h) && h.length >= 10 && h.length <= 12 && h.every(v => typeof v === 'number' || (typeof v === 'string' && v.length <= 12))
 export const DAMAGE = {
-  d72: arr(64, r => Array.isArray(r) && r.length <= 8 && int(0, 199)(r[0]) && int(0, 1e9)(r[1]) && int(0, 1e6)(r[2]) && small(2048)(r)),
-  dBlade72: orNull(v => obj(v) && small(2048)(v)), sc72: orNull(v => Array.isArray(v) && small(2048)(v)),
+  d72: arr(56, r => Array.isArray(r) && r.length === 5 && int(0, 199)(r[0]) && int(1, 1e9)(r[1]) && int(0, 1e9)(r[2]) && int(0, 1e6)(r[3]) && arr(64, hitRow)(r[4])),
+  dBlade72: orNull(v => obj(v) && small(8192)(v)), sc72: orNull(v => Array.isArray(v) && v.length === 2 && arr(12, r => Array.isArray(r) && r.length <= 5 && r.every(Number.isFinite))(v[1])),
 }
 export function pick(d, table) {
   let out = null
@@ -51,9 +53,8 @@ export function newEvents(list, crit, blade, after) {
   return out
 }
 /* 野獸快照列：只查外框（長度、編號、數字範圍），內容由前端 apply() 再查一次 */
-/* 傷害帳不放在這裡（見 ledRow）；死亡那一列第 25 欄放 [人數, 總傷害]，世界拿來對帳 */
+/* 生命、重生代、死活由世界覆寫，主控填什麼都沒用（見 fight.mjs 的 row） */
 export const mobRow = r => Array.isArray(r) && (r.length === 26 || r.length === 27) && int(0, 199)(r[0]) && int(0, 1e9)(r[1]) && Number.isFinite(r[2]) && Number.isFinite(r[3]) && int(0, 1e7)(r[5]) && int(0, 6)(r[6]) && small(4096)(r)
-/* 傷害帳的增量：[野獸編號, 重生代, [[玩家（編號或 peer）, 總傷害, 其中千羽, 已確認到第幾擊], …]]。一次最多 600 人，再多就分批 */
-export const ledRow = r => Array.isArray(r) && r.length === 3 && int(0, 199)(r[0]) && int(0, 1e9)(r[1]) && Array.isArray(r[2]) && r[2].length <= 600 && r[2].every(p => Array.isArray(p) && p.length === 4 && (int(1, 65535)(p[0]) || isPeer(p[0])) && int(1, 1e6)(p[1]) && int(0, p[1])(p[2]) && int(0, 1e6)(p[3]))
-/* 千羽收據：['senba', 出手者, 施放號, 最後序號, 命中, 群] */
-export const senbaRow = r => Array.isArray(r) && r.length === 6 && r[0] === 'senba' && isPeer(r[1]) && int(0, 1e12)(r[2]) && int(0, 63)(r[3]) && Array.isArray(r[4]) && int(0, 99)(r[5]) && small(4096)(r)
+/* 回報已領的結算編號 */
+export const sidOk = v => typeof v === 'string' && v.length <= 40 && /^[a-z0-9.]+$/.test(v)
+export const cidOk = v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(v)

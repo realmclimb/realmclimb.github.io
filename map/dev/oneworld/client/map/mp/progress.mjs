@@ -1,0 +1,49 @@
+// 上傳與兩條讀回路徑（登入換帳號、遊戲內同步）用同一套角色篩選。
+export const perCharacter = /^rc_(?:quest_act\d+|inv|loot|shop|forge|equip|bag|gold|item|hotbar|mine|seen|title|side|bounty|hidden|ledger|wpay)_(.+)$/  // 12-21 支線 rc_side_、委託 rc_bounty_、入帳收據帳本 rc_ledger_、單一世界領獎收據 rc_wpay_ 也按角色分開
+export function accepts(key, cid) {
+  if (!key.startsWith('rc_') || /^rc_party(?:_|$)/.test(key)) return false
+  const match = perCharacter.exec(key)
+  return !match || match[1] === cid
+}
+
+export function progressOf(snapshot) {
+  if (!snapshot?.ls || typeof snapshot.ls !== 'object' || Array.isArray(snapshot.ls) ||
+      (snapshot.cid && snapshot.ls.rc_cid && snapshot.cid !== snapshot.ls.rc_cid))
+    throw new Error('地圖存檔格式或角色不符')
+  const cid = snapshot.cid || snapshot.ls.rc_cid
+  const result = {}
+  for (const [key, value] of Object.entries(snapshot.ls)) {
+    if (typeof value === 'string' && accepts(key, cid)) result[key] = value
+  }
+  if (cid) result.rc_cid = cid
+  return result
+}
+
+// 以最後確認的快照做三方比對。整份背包（含金額、劍、錢袋）不可拆，避免複製金幣。
+// 保留技能與按鍵列、任務與獎勵間的相依性。不確定能否合併時交回既有衝突流程。
+export function mergeProgress(base, local, cloud) {
+  const cid = local.rc_cid
+  if (!cid || base?.rc_cid !== cid || cloud.rc_cid !== cid) return null
+  const out = {}
+  const changed = [new Set(), new Set()]
+  for (const key of new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(cloud)])) {
+    const a = local[key], b = cloud[key], prev = base[key]
+    if (a !== b && a !== prev && b !== prev) return null
+    if (a !== b) changed[a === prev ? 1 : 0].add(key)
+    const value = a === prev ? b : a
+    if (value !== undefined) out[key] = value
+  }
+  const abilities = ['rc_grow', 'rc_hotbar_' + cid]
+  const assets = ['rc_inv_' + cid, 'rc_loot_' + cid, 'rc_mine_' + cid]
+  const independent = ['rc_qual', 'rc_tut', 'rc_input_v1', 'rc_mouse_invert', 'rc_mouse_sensitivity', 'rc_music_volume']
+  const groups = changed.map(side => [...side].filter(k => !independent.includes(k)))
+  if (groups.every(g => g.length)) {
+    const separate = groups.some((keys, i) => keys.every(k => abilities.includes(k)) &&
+      groups[1-i].every(k => assets.includes(k)))
+    if (!separate) return null
+  }
+  const entries = Object.entries(out)
+  if (entries.some(([, v]) => v.length > 16000) ||
+      entries.reduce((n, [k, v]) => n + k.length + v.length, 0) > 40000) return null
+  return out
+}
