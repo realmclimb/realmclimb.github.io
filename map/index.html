@@ -8044,6 +8044,10 @@ function stepBeams(dt){for(let i=BEAMS.length-1;i>=0;i--){const b=BEAMS[i];b.t+=
 // 12-16 鏡頭轉場：任務事件呼叫 cine(X,Y,高度,秒數)，鏡頭移到主角肩後看著目標，時間到再回來（和對話鏡頭共用 talkCam）
 /* 12-21 from＝[X,Y,高度]：指定鏡頭位置（支線 02 羊群演出從風口側面看）；沒給照舊在主角身後 */
 const CINE={X:0,Y:0,z:0,t:0,dur:0,from:null};function cine(X,Y,z,dur,from){Object.assign(CINE,{X,Y,z,t:0,dur,from:from||null,shot:null,start:performance.now()})}
+// 特寫機位常在河岸另一側，直線移過去會從坡底下鑽過（畫面變成地底的灰色）。沿路取樣，算出要抬多高才越得過坡頂，去程與回程都走同一條弧線
+function camArc(a,b,e,ground){let h=0;
+ for(let i=2;i<11;i++){const s=i/12,y=ground(a.x+(b.x-a.x)*s+600,550-a.z-(b.z-a.z)*s)+1.2-a.y-(b.y-a.y)*s;h=Math.max(h,y/(4*s*(1-s)))}
+ a.lerp(b,e);a.y+=4*e*(1-e)*Math.min(h,9);return a}
 const TALKC={full:false,t:null,k:0,P:new THREE.Vector3(),L:new THREE.Vector3(),L0:new THREE.Vector3(),D:new THREE.Vector3()};
 function talkTarget(){
  if(npcNear){let n=null,nd=1e9;for(const q of NPCS)if(q[0]===npcNear){const d=Math.hypot(q[1]-P.X,q[2]-P.Y);if(d<nd){nd=d;n=q}}if(!n)return null;let X=n[1],Y=n[2],w=null;   /* 12-17：同名 NPC 有兩位（魚販）時取離玩家最近的 */for(const q of WALKERS)if(q.n===npcNear){X=q.X;Y=q.Y;w=q;break}
@@ -8071,8 +8075,9 @@ function talkCam(dt){stepBeams(dt);SIGFX?.update(dt,scene.fog?.density);document
  // 回光由實時計時器觸發。低幀率下鏡頭也要跟上，避免燈還在畫面外就已閃完。
  if(CINE.t<CINE.dur){if(!CINE.shot)CINE.t=Math.max(CINE.t+dt,(performance.now()-CINE.start)/1000);const k=CL(Math.min(CINE.t/.7,(CINE.dur-CINE.t)/.7),0,1),e=k*k*(3-2*k),dx=CINE.X-P.X,dy=CINE.Y-P.Y,dl=Math.hypot(dx,dy)||1,ux=dx/dl,uy=dy/dl;
   const F=CINE.from,cx=F?F[0]:P.X-ux*3.4+uy*1.1,cy=F?F[1]:P.Y-uy*3.4-ux*1.1,cz=F?F[2]:Math.max(P.y+2.4,gridH(CL(cx,0,1200),CL(cy,0,1100))+.6);
-  camera.getWorldDirection(TALKC.D);TALKC.L0.copy(camera.position).addScaledVector(TALKC.D,20);camera.position.lerp(TALKC.P.set(cx-600,cz,550-cy),e);
-  if(CINE.shot)camera.position.y=Math.max(camera.position.y,gridH(camera.position.x+600,550-camera.position.z)+.7);
+  camera.getWorldDirection(TALKC.D);TALKC.L0.copy(camera.position).addScaledVector(TALKC.D,20);TALKC.P.set(cx-600,cz,550-cy);
+  if(F)camArc(camera.position,TALKC.P,e,gridH);else camera.position.lerp(TALKC.P,e);
+  if(CINE.shot||F)camera.position.y=Math.max(camera.position.y,gridH(camera.position.x+600,550-camera.position.z)+.7);
   TALKC.L0.lerp(TALKC.P.set(CINE.X-600,CINE.z,550-CINE.Y),e);camera.lookAt(TALKC.L0);return}
  if(!T||T.kind==='none'||TALKC.k<=0)return;
  const e=TALKC.k*TALKC.k*(3-2*TALKC.k),dx=T.X-P.X,dy=T.Y-P.Y,dl=Math.hypot(dx,dy)||1,ux=dx/dl,uy=dy/dl;
