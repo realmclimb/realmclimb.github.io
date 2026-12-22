@@ -169,8 +169,8 @@ class Skin:
 
 class Field:
     """身體（軀幹、腿、腳、頭，不含手臂）周圍的距離場：每個點離身體表面幾公尺，裡面是負的。武器與手讓開身體時用，比膠囊準"""
-    def __init__(self, skin, W, parts=('trunk', 'leg', 'foot'), box=((-.62, .02, -.75), (.5, 1.75, .62)), step=.03):
-        v, h = skin.pose(W); T = [BVHTree.FromPolygons(v.tolist(), np.concatenate([skin.part[p] for p in parts]).tolist()), BVHTree.FromPolygons(h.tolist(), skin.hidx.tolist())]
+    def __init__(self, skin, W, parts=('trunk', 'leg', 'foot'), box=((-.62, .02, -.75), (.5, 1.75, .62)), step=.03, extra=()):
+        v, h = skin.pose(W); T = [BVHTree.FromPolygons(v.tolist(), np.concatenate([skin.part[p] for p in parts]).tolist()), BVHTree.FromPolygons(h.tolist(), skin.hidx.tolist())] + [BVHTree.FromPolygons(p(W).tolist(), t.tolist()) for p, t in extra]      # extra：披肩等另外的網格
         self.o, self.s = np.array(box[0]), step; self.n = np.ceil((np.array(box[1]) - self.o) / step).astype(int) + 1; g = np.stack(np.meshgrid(*[np.arange(n) for n in self.n], indexing='ij'), -1).reshape(-1, 3) * step + self.o; out = np.full(len(g), .5)
         for t in T:
             for i, p in enumerate(g.tolist()):

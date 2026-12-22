@@ -204,13 +204,13 @@ for (const side of ['a', 'b'])
       [0, 0, 192],
       [0, 0, 192],
     ])
-    assert.deepEqual(caster.log, [29, 29, 29, 29, 80, 80])
+    assert.deepEqual(caster.log, [30, 30, 30, 30, 80, 80])
     for (const p of [a, b]) {
-      assert.equal(p.MOBS[0].net.book.get(side), 196)
+      assert.equal(p.MOBS[0].net.book.get(side), 200)
       assert.equal(p.MOBS[1].net.book.get(side), 80)
       earned(p, p === caster ? 2 : 0)
     }
-    assert.equal(caster.MOBS[0].net.mine, 196)
+    assert.equal(caster.MOBS[0].net.mine, 200)
     assert.deepEqual(caster.presence.d72, [])
   })
 
@@ -377,8 +377,8 @@ for (const privateFirst of [true, false])
     }
     tick(4)
     assert.equal(a.MOBS[1].cb.hp, 300)
-    assert.equal(b.MOBS[1].cb.hp, privateFirst ? 104 : 220)
-    assert.equal(a.MOBS[0].cb.hp, privateFirst ? 220 : 104)
+    assert.equal(b.MOBS[1].cb.hp, privateFirst ? 100 : 220)
+    assert.equal(a.MOBS[0].cb.hp, privateFirst ? 220 : 100)
     assert.equal(b.MOBS[0].cb.hp, a.MOBS[0].cb.hp)
   })
 
@@ -516,18 +516,18 @@ test('v9 同步普攻及技能按出手者實投入帳，失包重送，破條�
   for (const p of [a, b]) close(p.MOBS[0].cb.pz.v, 3.876 + 6.02)
   b.presence.d72 = first
   tick()
-  // 第一刀 12，第二刀 18，兩刀在同一封包，出手者尚未收到破條快照。
+  // 第一刀 13，第二刀 19，兩刀在同一封包，出手者尚未收到破條快照。
   b.light()
   b.light()
   tick(4)
-  assert.deepEqual(hp(), [[142], [142]])
+  assert.deepEqual(hp(), [[140], [140]])
   for (const p of [a, b]) {
     const { net, cb } = p.MOBS[0]
-    assert.equal(net.book.get('b'), 40)
+    assert.equal(net.book.get('b'), 42)
     close(cb.pz.stun, .35 + (9.896 + 1.505 - 10) / 10)
     close(cb.stagD, cb.pz.stun)
     assert.equal(cb.pz.v, 10)
-    assert.deepEqual(p.log.slice(-2), [12, 18])
+    assert.deepEqual(p.log.slice(-2), [13, 19])
   }
   assert.equal(b.MOBS[0].net.outgoing, null)
 })
@@ -555,7 +555,7 @@ test('v9 交棒承接破綻，舊主重連只讀當代，過期快照與舊命�
   a.light()
   tick(4)
   for (const p of [a, b]) close(p.MOBS[0].cb.pz.v, 1.505 / 2)
-  assert.deepEqual(hp(), [[145], [145]])
+  assert.deepEqual(hp(), [[144], [144]])
   m.net.respawn()
   Object.assign(m.cb, { hp: 192, st: 'roam' })
   tick(3)
@@ -567,7 +567,7 @@ test('v9 交棒承接破綻，舊主重連只讀當代，過期快照與舊命�
   }
   a.light()
   tick(4)
-  assert.deepEqual(hp(), [[180], [180]])
+  assert.deepEqual(hp(), [[179], [179]])
 })
 
 test('v9 千羽中心按比例一次，波及只重置，恢復減半，交棒及重播均不追加', (t) => {
@@ -650,7 +650,7 @@ test('v9 跟隨端未確認即斷線，再補刀、重連、重送、擊殺只�
   b.light()
   b.link(true)
   tick(6)
-  assert.deepEqual(hp(), [[12], [12]])
+  assert.deepEqual(hp(), [[10], [10]])
   for (const p of [a,b]) close(p.MOBS[0].cb.pz.v, 3.01)
   b.light()
   tick()

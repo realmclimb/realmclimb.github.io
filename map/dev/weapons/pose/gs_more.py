@@ -42,6 +42,15 @@ def swing(kit, clip, F):
     return [g.paired(kit, W, q) for W, q in L], err
 
 
+def block(kit):
+    """格擋、擋下。從戰鬥架勢一路求解過去，手臂留在同一側（原本的解手肘交叉，換過去時劍會掃過臉）"""
+    FI, FB = kit.clips.frames('Sword_Idle', 16, True, True), kit.clips.frames('Sword_Block', 12, True, True); I = g.cycle(kit, 'Sword_Idle', FI)[0]; q = I.q; W = g.forward(FB[0], (32, 32)); T = yaw(W['Spine2'])
+    p0, d0 = palm(I.W['RightHand'], 'R'), I.W['RightHand'][:3, 2]; p1, d1 = W['Spine2'][:3, 3] + T @ np.array((-.13, -.061, .414)), T @ g.direction(-58, 26)
+    for f in np.linspace(.1, 1, 10):
+        x = np.sin(np.pi * f); q, _ = g.fit(g.forward(mix(FI[0], FB[0], f), (32, 32)), q, p0 * (1 - f) + p1 * f + np.array((0, -.05, .07)) * x, nz(arc(d0, d1, f) - np.array((0, .25, 0)) * x), free=True, keep=.2, weight=42, align=.58, aim_weight=1.6)
+    A = g.action(kit, 'Sword_Block', FB, q); return {'up:Sword_Block': A, 'up:Sword_BlockHit': g.action(kit, 'Sword_BlockHit', kit.clips.frames('Sword_BlockHit', 10, True, False), A[0].q)}
+
+
 def make(kit, only=None):
     out = {}
     for c, n in {**SWING, **{k: v[0] for k, v in RIGID.items()}, **WALK}.items():
