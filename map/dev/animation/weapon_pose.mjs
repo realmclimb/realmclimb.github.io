@@ -171,7 +171,9 @@ export function player(T, kind, clip, bones, objects, palms, root, sex) {
         // 弓用左臂、杖用右臂近身撥擊。以肩關節為軸，握把與前臂一起收放。
         const side = left ? 1 : -1
         if (mode === 'guard')
-          q.premultiply(off.setFromAxisAngle(up, -side * 0.84)).premultiply(off.setFromAxisAngle(roll, -0.4))
+          q.premultiply(off.setFromAxisAngle(up, -side * 0.84)).premultiply(
+            off.setFromAxisAngle(roll, -0.4),
+          )
         else {
           const yaw = map(beat, 0.43, -0.48, -1.01) * (stroke === 1 ? -1 : 1)
           const ease = Math.min(1, (1 - beat) * 3)
@@ -217,7 +219,7 @@ export function player(T, kind, clip, bones, objects, palms, root, sex) {
       o.quaternion.copy(q)
       o.updateMatrixWorld(true)
     })
-    solve(state, close, key, beat, stroke, dt, u)
+    solve(state, close, key, beat, stroke, dt, u, key === 'idle' && !mode && /Idle|IDLE|Stand/.test(n))
     started = true
     return key
   }

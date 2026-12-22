@@ -150,7 +150,7 @@ export function reach(T, root, arms, kind, gear, grips, sex) {
     to = Q()
   let seen = false,
     elapsed = 0
-  return (parts, close, key, phase, stroke, dt, progress) => {
+  return (parts, close, key, phase, stroke, dt, progress, resting) => {
     elapsed = dt
     const hero = root.parent
     inv.copy(hero.matrixWorld).invert()
@@ -209,6 +209,17 @@ export function reach(T, root, arms, kind, gear, grips, sex) {
         point.copy(seat).addScaledVector(a.copy(z).applyQuaternion(angle), -0.235)
         carrying = true
       } else carrying = false
+      if (kind === 'tw' && resting) {
+        // 右手稍向後收，左手留在身前。以握點為軸翻出刀面，保持原刀厚和材質。
+        const side = j ? 1 : -1
+        point.set(side * 0.32, j ? -0.2 : -0.265, j ? 0.235 : -0.055).add(center)
+        const open = Math.sin(((j ? 38 : 27) * Math.PI) / 180)
+        const rise = j ? 0.32 : -0.47
+        dir.set(side * open, rise, side * Math.sqrt(1 - open * open - rise * rise))
+        a.copy(z).applyQuaternion(angle)
+        angle.premultiply(turn.setFromUnitVectors(a, dir))
+        angle.multiply(turn.setFromAxisAngle(z, j ? 1.15 : -0.98))
+      }
       // 單手劍的下半身照原招扭腰，出手在既有命中格穿過角色前方。
       if (strike && !shield && (kind !== 'tw' || stroke === 2 || j === stroke)) {
         const u = (phase - 0.5) * 2
