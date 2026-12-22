@@ -9516,7 +9516,7 @@ function branchTick(dt){const b=BRANCH;if(!b)return;b.t+=dt;b.pt+=dt;const w=b.p
  if(b.ph==='wait'){if(b.t>=1.2)end();return}
  const dx=w.X-P.X,dy=w.Y-P.Y,D=Math.hypot(dx,dy),to=Math.atan2(dx,dy);
  // 跑的時候鏡頭跟在背後；碰到之後繞到側面，看得見兩個人，不會被主角自己擋住
- if(b.ph==='run')cam.yaw=to;else if(b.ph==='touch'||b.ph==='lift')cam.yaw+=ang(to+1.25-cam.yaw)*Math.min(1,dt*7);
+ if(b.ph==='run')cam.yaw=to;else if((b.ph==='touch'||b.ph==='lift')&&!b.side){b.side=1;const a=to+1.25;cam.yaw=a;cine(P.X+Math.sin(a)*6,P.Y+Math.cos(a)*6,P.y+.5,1.7)}
  if(b.ph==='run'){
   if(D<=1.5){branchRun(false);P.head=to;return next('touch')}
   branchRun(true);if(b.pt>1.3){branchRun(false);CUT.style.opacity=1;next('cut')}return}
