@@ -25,7 +25,7 @@ test('每種狀態都有自己的一句話', () => {
 })
 test('地圖載入超過一分鐘、還沒開始連線，不能說成多人暫停', () => {
   assert.equal(say({ waiting: true, room: null, downAt: now - 200000 }), '連線中')
-  assert.match(readFileSync(new URL('./mp.js', import.meta.url), 'utf8'), /wsPhase\(\{ waiting: !NET\.started, room,/)
+  assert.match(readFileSync(new URL('./mp.js', import.meta.url), 'utf8'), /wsPhase\(\{ waiting: netWaiting\(\), room,/)
 })
 test('連上之前的舊錯誤、太久以前的滿員都不再顯示', () => {
   assert.equal(say({ ever: true, connectedAt: now - 500, error: { code: 4003, at: now - 9000 } }), '重新連線中')

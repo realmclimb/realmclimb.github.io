@@ -408,11 +408,17 @@ addEventListener('rc:enchant', enchantSync);
 setInterval(enchantSync, 1500);
 setInterval(() => { if (room) idSync(); verifyAll(); hudUpd(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
 /* 連線狀態：連上、斷線、人數變動時更新，另外每 1.5 秒看一次（滿員、放棄重試只記在 stats，沒有事件） */
-const NET = { on: false, ever: false, downAt: Date.now(), connectedAt: 0, left: false };
+const NET = { wired: false, on: false, ever: false, downAt: Date.now(), connectedAt: 0, left: false };
+/* 進場時模型還在下載，連線程式要排隊，可能超過一分鐘才真的開始連：這段算「連線中」，從拿到連線程式才開始計時。最多等三分鐘 */
+function netWaiting() {
+  if (!NET.started || !room) return !NET.started;
+  if (room.transport && !NET.wired) { NET.wired = true; NET.downAt = Date.now(); }
+  return !NET.wired && Date.now() - NET.downAt < 180000;
+}
 function hudUpd() {
   if (OFF) return;
   if (connected !== NET.on) { NET.on = connected; NET.downAt = Date.now(); if (connected) { NET.ever = true; NET.connectedAt = NET.downAt; } }
-  hudSet(...statusText(wsPhase({ waiting: !NET.started, room, moved: SV.passive === 'tab', connected, ever: NET.ever, downAt: NET.downAt, connectedAt: NET.connectedAt, error: room?.stats.wsError, now: Date.now() }), nOnline + 1));
+  hudSet(...statusText(wsPhase({ waiting: netWaiting(), room, moved: SV.passive === 'tab', connected, ever: NET.ever, downAt: NET.downAt, connectedAt: NET.connectedAt, error: room?.stats.wsError, now: Date.now() }), nOnline + 1));
 }
 
 /* ---------- 送出自己的狀態 ---------- */
