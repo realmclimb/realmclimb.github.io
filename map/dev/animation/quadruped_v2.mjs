@@ -322,8 +322,8 @@ export function animal(T, m, skin) {
     const horn = (deer || goat || boar) && action && M.shape === 'line'
     toss = horn && c.hitDone && !c.miss ? toss + dt : 0
     const fling = toss ? wave(toss, 0, 0.34) : 0
-    // 灰狼撲擊的抬頭由撲擊模組決定，這裡再往上仰會把喉嚨和胸毛扯長
-    const reach = (wolf ? 0 : kick ? 0.16 : horn ? (boar ? 0.3 : 0.12) : boar ? -0.26 : -0.32) * launch - 0.8 * fling
+    // 灰狼撲擊的抬頭由撲擊模組決定，這裡再往上仰會把喉嚨和胸毛扯長；夜鉤猞低撲要壓著頭看人，仰起來只看得到下巴
+    const reach = (wolf ? 0 : cat && action && M.shape === 'line' ? 0.3 : kick ? 0.16 : horn ? (boar ? 0.3 : 0.12) : boar ? -0.26 : -0.32) * launch - 0.8 * fling
     const nod =
       (boar ? 0.2 : 0.15) * sink +
       reach +
