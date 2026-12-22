@@ -19,12 +19,8 @@
      ?sbfake=… 假後端（client.js 原有，測試用）｜?nopos 進遊戲不回到上次位置。
    每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
 
-<<<<<<< HEAD
-import { accepts, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
-import { followMotion } from './follow_motion.mjs';
-=======
 import { accepts, collect, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
->>>>>>> claude/robust
+import { followMotion } from './follow_motion.mjs';
 import { chatOutbox, receiveChat } from './chat.mjs';
 import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
 import { createWear } from '../dev/game/cosmetic_wear.mjs';
