@@ -36,7 +36,7 @@ export function kit(t, opts = {}) {
     const p = { id, says: [], states: [], ws: null }
     class W extends WS { constructor(u) { super(u); p.ws = this } }
     p.room = createRoom({ peerId: id, now: () => now, setTimeout: later, clearTimeout: cancel, random: () => 0.5, getUid: async () => o.uid || 'u-' + id,
-      transport: async e => { const tr = worldTransport({ ...e, url: 'x', WebSocket: W, groupOf, getToken: async () => o.token || null }); tr.world.chat = m => p.says.push(m.name + '：' + m.text); tr.world.change = s => p.states.push(s); return tr } })
+      transport: async e => { const tr = worldTransport({ ...e, url: 'x', random: () => 0.5, WebSocket: W, groupOf, getToken: async () => o.token || null }); tr.world.chat = m => p.says.push(m.name + '：' + m.text); tr.world.change = s => p.states.push(s); return tr } })
     p.s = [x, y, 0, 0, 'MH_IDLE0', 0, 1, 0, 0, 1000]
     p.at = (nx, ny, clip = 'MH_RUN') => { p.s = [nx, ny, 0, 0, clip, 0, 1, 0, 0, 1000]; p.room.presence({ s: p.s }) }
     p.sees = () => p.room.peers().filter(q => !q.sameTab && Array.isArray(q.presence.s)).map(q => q.peer).sort()
