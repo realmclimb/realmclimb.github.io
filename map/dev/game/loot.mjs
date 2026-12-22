@@ -122,6 +122,7 @@ export function mountLoot({ THREE, scene, ground, world, inv, luck = () => 1, on
   function onKill(e) {
     const d = e.detail || {}
     if (!(typeof d.x === 'number' && typeof d.y === 'number')) return
+    if (d.claim) return claim(d)
     const r = rollKill(d.sp, d.lv, d.elite, luck())
     if (!r || (!(r.gold > 0) && !r.items.length)) return
     // 直接入袋（不再生成地上的金光）
@@ -133,6 +134,33 @@ export function mountLoot({ THREE, scene, ground, world, inv, luck = () => 1, on
       if (p) p.wait = true // 玩家通常就站在屍體旁：先等他走開再回來才撿，不會同一格又跳「帶不下」
       onPick('背包已滿：' + describe(0, left) + '留在地上（整理背包後回來撿）', 0, null, 'warn')
     }
+  }
+  // 12-22 Astra B18-1：任務首領的戰利品每場遭遇只給一次。收據跟金幣素材一起寫進背包存檔；
+  // 寫不進去不算領過，同一份戰利品每 5 秒再試，不重擲。放不下的素材照舊掉在旁邊。
+  const claiming = new Set()
+  function claim(d) {
+    if (claiming.has(d.claim) || inv.hasReceipt(d.claim)) return
+    const r = rollKill(d.sp, d.lv, d.elite, luck())
+    if (!r) return
+    claiming.add(d.claim)
+    const pay = (n) => {
+      const fit = [], left = []
+      for (const [id, k] of r.items) {
+        const a = Math.min(k, inv.room(id))
+        if (a > 0) fit.push([id, a])
+        if (a < k) left.push([id, k - a])
+      }
+      const t = inv.trade({ gold: r.gold, items: fit, receipt: d.claim })
+      if (!t.ok && n > 0) return void setTimeout(() => pay(n - 1), 5000)
+      claiming.delete(d.claim)
+      if (!t.ok || t.already) return
+      onPick('獲得：' + describe(r.gold, fit), r.gold, fit, '', { x: d.x, y: d.y, gold: r.gold, items: fit.map(([id, k]) => [ITEMS[id].name, k]) })
+      if (!left.length) return
+      const p = add(d.x + 0.4, d.y + 0.4, 0, left, true)
+      if (p) p.wait = true
+      onPick('背包已滿：' + describe(0, left) + '留在地上（整理背包後回來撿）', 0, null, 'warn')
+    }
+    pay(60)
   }
   function onDeath(e) {
     const d = e.detail || {}
