@@ -373,7 +373,7 @@ def clean_menu(p, api):
     p.click('#rcCleanup')
     rows = p.locator('#rcBackups li')
     text = rows.all_inner_texts()
-    assert len(text) == 3 and [' 4 級' in text[0], ' 6 級' in text[1], ' 8 級' in text[2]] == [True] * 3 and all('2026' in t for t in text), text
+    assert len(text) == 3 and all(f'\u3000{n} 級' in t and '2026' in t for n, t in zip((4, 6, 8), text)), text
     snap(p, '清理舊備份')
     rows.nth(1).click()
     p.click('#rcBackups button')

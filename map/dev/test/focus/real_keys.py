@@ -41,7 +41,7 @@ def main():
         p.on('pageerror', lambda e: 'acquireProgram' in (e.stack or '') or errors.append((e.stack or str(e))[:600]))   # 虛擬螢幕沒有顯示卡，著色器編譯失敗不算
         get = p.evaluate
         p.goto(root + 'privacy.html')
-        # 連不上雲端的訪客：右上角會有「立即重試」
+        # 連不上雲端的訪客：右上角會有「怎麼接回雲端」
         get('d=>{for(const k in d)localStorage[k]=d[k]}', {'rc_cid': 'ca', 'rc_name': '旅人', 'rc_look': 'e30=', 'realm.map.owner': A, 'mp_uid': A, 'mp_sv': '5', 'mp_svc': '5',
             'dengjie-sb-auth': json.dumps(dict(access_token='x.y.z', refresh_token='r', expires_at=1, expires_in=1, token_type='bearer', user=dict(id=A, is_anonymous=True, identities=[], app_metadata={}, user_metadata={})))})
         p.goto(root + 'index.html?go&mp=1&q=low&gt=12&wx=clear', wait_until='domcontentloaded')
@@ -138,7 +138,11 @@ def main():
         get("dispatchEvent(new CustomEvent('rc:stale'))"); until("document.querySelector('#rcNewVer')?.hidden===false", 6000)
         prompt('新版提示 稍後', '0', '#rcNewVer [data-rckey=no]', 'n', 'rcNewVer.hidden')
         get("window.kicks=0;addEventListener('visibilitychange',()=>0);document.querySelector('#mpHud .rt').addEventListener('click',()=>kicks++)")
-        prompt('連線 立即重試', '0', '#mpHud .rt', 'y', 'kicks===1')
+        ok('右上角說進度只存在這台電腦', "document.querySelector('#mpHud .sv').textContent==='進度只存在這台電腦'")
+        WHY = "document.querySelector('#mpHud .why')"
+        prompt('怎麼接回雲端 打開說明', '0', '#mpHud .rt', 'y', f'kicks===1&&!{WHY}.hidden')
+        prompt('說明 立即重試', '0', '#mpHud .do', 'y', f"/重試|再試/.test({WHY}.querySelector('.say').textContent)")
+        prompt('說明 收起', '0', '#mpHud .alt', 'n', f'{WHY}.hidden')
 
         # ---- 聊天輸入中不搶鍵；沒有卡片時 Enter 照舊開聊天
         get('__tut.reset()'); p.wait_for_timeout(300)
