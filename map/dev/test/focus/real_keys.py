@@ -38,14 +38,14 @@ def main():
         p = b.new_context(no_viewport=True).new_page()
         p.set_default_timeout(20000)
         errors = []
-        p.on('pageerror', lambda e: errors.append(str(e)[:200]))
+        p.on('pageerror', lambda e: errors.append((e.stack or str(e))[:600]))
         get = p.evaluate
         p.goto(root + 'privacy.html')
         # 連不上雲端的訪客：右上角會有「立即重試」
         get('d=>{for(const k in d)localStorage[k]=d[k]}', {'rc_cid': 'ca', 'rc_name': '旅人', 'rc_look': 'e30=', 'realm.map.owner': A, 'mp_uid': A, 'mp_sv': '5', 'mp_svc': '5',
             'dengjie-sb-auth': json.dumps(dict(access_token='x.y.z', refresh_token='r', expires_at=1, expires_in=1, token_type='bearer', user=dict(id=A, is_anonymous=True, identities=[], app_metadata={}, user_metadata={})))})
         p.goto(root + 'index.html?go&mp=1&q=low&gt=12&wx=clear', wait_until='domcontentloaded')
-        try: p.wait_for_function("()=>!document.getElementById('load')&&window.__quest&&window.__inv&&window.__tut&&window.__ui?.char", timeout=300000, polling=500)
+        try: p.wait_for_function("()=>!document.getElementById('load')&&window.__quest&&window.__inv?.SHOP&&window.__tut&&window.__ui?.char", timeout=300000, polling=500)
         except Exception:
             print('沒進到遊戲', get("[!!document.getElementById('load'),!!window.__quest,!!window.__inv,!!window.__tut,document.querySelector('#lstats')?.innerText,document.querySelector('#accountStatus')?.innerText]"), errors); p.screenshot(path=str(out / '沒進遊戲.png')); return 1
         p.wait_for_timeout(1500)
@@ -146,8 +146,10 @@ def main():
 
         # ---- 長按 Esc 真的離開全螢幕，圖示跟著變
         key('Escape', 2.2); ok('長按 Esc 離開全螢幕', '!document.fullscreenElement'); ok('離開後圖示換回來', get(icon) == before)
-        if get("document.querySelector('#rcSettings').open"): key('Escape')
         p.wait_for_timeout(1500)
+        print('   長按後選單開著：', get("document.querySelector('#rcSettings').open"))
+        if get("document.querySelector('#rcSettings').open"): key('Escape')
+        p.wait_for_timeout(1500); ok('離開全螢幕後，選單關得掉、不會自己再跳出來', "!document.querySelector('#rcSettings').open")
 
         # ---- 瀏覽器不給鎖 Esc（Firefox、Safari 的情況）
         get("navigator.keyboard.lock=async()=>{throw Error('no')};rcFHint.hidden=true")
