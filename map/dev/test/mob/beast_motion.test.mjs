@@ -675,7 +675,8 @@ test('撲擊全程不直立、脖子不往後折、胸毛不被扯長（製作�
 
 test('六場實戰逐格：整張皮的單格突跳、關節單格轉角、髖部位移都有上限；沒有發呆，每一刀都有反應', async () => {
   // 突跳＝單格超過體長 5% 而且是前後格的 2.2 倍以上，挨刀後兩格不算。舊版同一顆種子：灰狼 39、三狼 154、野豬 43、野鹿 34、岩羊 9、夜鉤猞 56
-  const cap = { wolf: 10, pack: 50, boar: 16, deer: 10, ibex: 10, lynx: 24 }
+  // 岩羊含原地換步的提腳（12-22 晚加的），每次提腳在這隻一公尺半的體型上本來就會超過 5%
+  const cap = { wolf: 10, pack: 50, boar: 16, deer: 10, ibex: 17, lynx: 24 }
   for (const id in FIGHTS) {
     const r = measure(await battle(id, 11)),
       n = r.jumps.filter((j) => j.kind === '皮膚' && !j.cut).length
@@ -684,5 +685,67 @@ test('六場實戰逐格：整張皮的單格突跳、關節單格轉角、髖�
     assert.ok(r.root < 0.32, `${FIGHTS[id].name}髖部單格位移 ${(r.root * 100).toFixed(0)} 公分`)
     assert.ok(r.still < 60, `${FIGHTS[id].name}站著不動 ${r.still} 格`)
     assert.equal(r.dull, 0, `${FIGHTS[id].name}有 ${r.dull} 刀沒反應`)
+  }
+})
+
+test('野鹿、岩羊原地轉身逃跑：四蹄輪流提起換位，貼地的蹄子釘住不橫滑；每秒 20、30、60 格都一樣', async () => {
+  // 第九串：角頂後轉身，右後蹄貼地每格橫移 15 公分（每秒 20 格），四蹄都沒有提起來。舊版每秒 60 格低蹄橫滑 80 次、貼地皮膚 23 次
+  const random = Math.random
+  try {
+    for (const sp of ['deer', 'ibex'])
+      for (const hz of [20, 30, 60])
+        for (const seed of [7919, 31337]) {
+          // 片段起播相位是亂數，固定種子，兩顆都要過
+          let s = seed
+          Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647
+          const S = await stage(), m = await S.spawn(sp), c = m.cb, p = probe(m), dt = 1 / hz, tag = `${sp} 每秒 ${hz} 格 種 ${seed}`
+          Object.assign(S.env, { navLine: () => true, navTurnClear: () => true })
+          S.env.window.RC_SAFE = false
+          aim(S, m, 2)
+          const hoof = [['front', 'L'], ['front', 'R'], ['rear', 'L'], ['rear', 'R']].map(([a, b]) => {
+            const re = new RegExp('^' + a + '(Toe|Foot|Horselink)' + b)
+            return p.names.flatMap((n, i) => (re.test(n) ? [i] : []))
+          })
+          const at = () => hoof.map((l) => {
+            const v = l.map((i) => p.vertex(i))
+            return { v, h: Math.min(...v.map((q) => q.y)), x: v.reduce((a, q) => a + q.x, 0) / v.length, z: v.reduce((a, q) => a + q.z, 0) / v.length }
+          })
+          // 收招站定，再換成逃跑：玩家在正前方，要轉一百八十度
+          Object.assign(c, { agg: true, st: 'recover', rec: 9, t: 1, mv: Object.keys(c.moves).at(-1), flee: sp === 'ibex' })
+          S.mobAnim(m, c.idle, 0.1)
+          for (let i = 0; i < hz * 0.4; i++) ((c.t = 1), S.tick(dt))
+          Object.assign(c, { st: 'chase', t: 0 })
+          let last = at(), slide = 0, yaw = m.g.rotation.y, turned = 0
+          const lifted = new Set()
+          for (let i = 0; i < hz * 0.45; i++) {
+            c.cd = 99
+            const x = m.X, y = m.Y
+            S.tick(dt)
+            const now = at(), d = m.g.rotation.y - yaw
+            turned += Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))
+            yaw = m.g.rotation.y
+            if (Math.hypot(m.X - x, m.Y - y) / dt < 1.5) {
+              assert.ok(Math.min(...now.map((f) => f.h)) < 0.04, `${tag}，第 ${i} 格四蹄全離地`)
+              now.forEach((f, k) => {
+                const q = last[k]
+                if (f.h > 0.05) lifted.add(k)
+                if (f.h < 0.04 && q.h < 0.04 && Math.hypot(f.x - q.x, f.z - q.z) / dt > 0.8) slide++
+                // 真正踩在地上的皮：同一點兩格都貼地，就不可以橫移。開始轉的第一格還沒換步，不算
+                let n = 0, move = 0
+                f.v.forEach((w, j) => {
+                  if (w.y < 0.012 && q.v[j].y < 0.012) (n++, (move += Math.hypot(w.x - q.v[j].x, w.z - q.v[j].z)))
+                })
+                if (i && n) assert.ok(move / n / dt < 0.8, `${tag}，第 ${i} 格第 ${k} 腳貼地橫滑 ${(move / n / dt).toFixed(1)} 公尺／秒`)
+              })
+            }
+            last = now
+          }
+          assert.ok(turned > 1.5, `${tag}只轉了 ${turned.toFixed(1)} 弧度`)
+          assert.equal(lifted.size, 4, `${tag}只有 ${lifted.size} 隻蹄提起來`)
+          // 起腳、落腳那一格離地不到四公分，本來就會動
+          assert.ok(slide <= 9, `${tag}，低蹄橫移 ${slide} 次`)
+        }
+  } finally {
+    Math.random = random
   }
 })

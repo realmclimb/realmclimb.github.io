@@ -3,6 +3,7 @@ import { replant } from './replant_v2.mjs'
 import { support, preparePads } from './support_v2.mjs'
 import { deerGait } from './gait_v2.mjs'
 import { settle } from './settle_v2.mjs'
+import { pivotSteps } from './pivot_v2.mjs'
 import { ease } from './timing.mjs'
 import { skinGap } from './mob_surface.mjs'
 const clamp = (x, limit) => Math.max(-limit, Math.min(limit, x))
@@ -87,6 +88,8 @@ export function animal(T, m, skin) {
   const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g),
     feet = support(T, skin, false)
   const gait = deer ? deerGait(T, m, skin) : null
+  const pivot = deer || goat ? pivotSteps(T, 4, m.spec?.len || 1.7) : null
+  let pivotOn = null
   const contact = wolf && head && chest ? wolfContact(T, m, skin, model, head, jaw, chest) : null
   const gap = m.rig?.gap || skinGap(T, skin)
   const bones = skin.skeleton.bones.map((b) => ({
@@ -284,7 +287,12 @@ export function animal(T, m, skin) {
     lunge.now = fresh ? 0 : lunge.now + clamp(into - lunge.now, dt * 9)
     lunge.v.copy(lunge.dir).multiplyScalar(lunge.now * lunge.size * weight)
     const hop = 0.09 * scale * Math.sin(Math.PI * lunge.now) * Math.min(1, lunge.size / 0.4) * weight
-    limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0) || lunge.now > 0, dt, fresh, lunge.now > 0 ? lunge.v : null, hop)
+    // 站著轉身：對角兩蹄釘住、另外兩蹄提起來換位
+    if (pivot) {
+      if (fresh) pivot.reset()
+      pivotOn = (feet) => pivot.step(dt, g.rotation.y, v, feet, g.position.x, g.position.z, calm && !c.lift && !(m.graze && m.restFor))
+    }
+    limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0) || lunge.now > 0, dt, fresh, lunge.now > 0 ? lunge.v : null, hop, pivotOn)
     const stampFoot = st === 'wind' && M.shape === 'line' ? Math.sin((4 * Math.PI * c.t) / c.wind) * arch : 0
     // 飛撲不是直立跳。起飛先抬肩，空中沿前進方向探爪，接近地面時壓回前掌。
     const dive = cat && flight ? ease(u / 0.28) * (1 - ease((u - 0.69) / 0.31)) : 0
@@ -399,7 +407,7 @@ export function animal(T, m, skin) {
       boar || cat ? speed : 0,
     )
     const steady = c.show || c.mv === 'boar_spin' && action || calm && age > 0.25
-    slack = fresh ? 1 : slack + clamp((steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * 8)
+    slack = fresh ? 1 : slack + clamp((pivot?.active && calm ? 6 : steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * (pivot?.active ? 400 : 8))
     legs(dt, fresh, g, m.X - 600, m.y, 550 - m.Y, g.rotation.y, slack)
     const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
     let low = Infinity

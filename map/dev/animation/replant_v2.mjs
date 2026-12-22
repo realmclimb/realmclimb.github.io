@@ -60,7 +60,7 @@ export function replant(T, skin, speed, group) {
   // 踩住與放開都用 0.1 秒漸變。原本預備→出手→收招換手時腳掌整排跳 30～50 公分。
   let anchored = false,
     hold = 0
-  function capture(on, dt = 1, reset = false, move = null, hop = 0) {
+  function capture(on, dt = 1, reset = false, move = null, hop = 0, pivot = null) {
     hold = reset ? (on ? 1 : 0) : Math.max(0, Math.min(1, hold + (on ? dt : -dt) * 10))
     anchored = hold > 0.001
     if (!anchored) return
@@ -76,6 +76,7 @@ export function replant(T, skin, speed, group) {
         f.origin.y += hop * (f.front === f.left ? 1 : 0.55)
       }
     }
+    pivot?.(legs)
   }
   function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0, pace = 0) {
     if (!moving && !anchored) {
