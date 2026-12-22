@@ -38,6 +38,7 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
   swap('async function parseLevel(file,input){', 'async function parseLevel(file,input){return __w.model(file,input);')
   swap('FOOT.push({X:o.X', 'FOOT.push({asset:tpl.userData.asset,tpl,fixed:o.y!==undefined,X:o.X')
   swap('function instM(tpl,list){', 'function instM(tpl,list){__w.batches.push({tpl,list});')
+  swap('function toPhong(root,n){', 'function toPhong(root,n){root.userData.asset=n;')
   code = code.replace(/(?<![\w.])import\(/g, '__w.module(')
   code += `
 ;return (async()=>{

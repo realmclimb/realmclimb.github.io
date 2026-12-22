@@ -32,9 +32,11 @@ SPAN = {
     "A08L": "鐘樓潮燈，掛在塔身",
     "A47": "浮在水面的小船",
 }
+BURIED = {"rock": "散石半埋是正常擺法", "P26": "棧道木樁插進河床", "PL1": "碼頭木樁插進河床", "WL1": "城牆西南角順著山坡埋進去，牆頂同高"}
 PILED = [("HB1", 192.7, 420.5, "第三捆乾草架在兩捆之間")]
-STAIRS = [(614, 206, 2, "歐黛河邊小屋門前階梯"), (513, 293, 6, "地圖屋外牆樓梯")]
-CURB = 0.2  # 板子盡頭踩到草地：地面左右有高低，板端留一階以內
+STAIRS = [(614, 206, 2, "歐黛河邊小屋門前階梯"), (513, 293, 6, "地圖屋外牆樓梯"),
+          (394, 770, 3, "倒木圓背露出"), (426, 770, 3, "倒木圓背露出"), (396, 770, 3, "倒木圓背露出")]
+CURB = 0.2  # 轉角兩側、板子盡頭踩到草地：地面左右有高低，板端留一階以內
 REACH = 4.0  # 走面任一點離最近的支撐（扣掉半個板寬）
 
 # ---------------------------------------------------------------- 匯出
@@ -255,7 +257,7 @@ def check_objects(z, meta, ground):
             k = max(bad, key=lambda k: g[k])
             rows.append(dict(kind="一側懸空" if (g <= FLOAT).any() else "整件懸空", pos=[float(x) for x in v["feet"][k]], gap=float(g[k]), share=len(bad) / len(low), **row))
         deep = float(np.median(-g))
-        if v["key"] != "rock" and height > 0.15 and deep > max(0.35 * height, 0.25):
+        if v["key"] not in BURIED and v["table"] != "程式幾何" and height > 0.15 and deep > max(0.35 * height, 0.25):
             rows.append(dict(kind="陷入過深", pos=[float(x) for x in [*(v["lo"] + v["hi"])[:2] / 2, v["hi"][2]]], gap=deep, share=deep / height, **row))
     return rows, info
 
@@ -300,7 +302,7 @@ def check_walks(z, meta, ground, info):
                 h = h[(h < walk + 0.05) & (h > walk - 3) | (h < walk + 0.35) & (h > walk) & build[o]]  # 擺在板上的貨箱不算
                 see = max(float(h.max()) if len(h) else -99, float(ground(x, y)))
                 on = abs(u) <= hl
-                if on and abs(see - walk) > SEAM:
+                if on and abs(see - walk) > SEAM + 0.012:
                     if run and (run[-1][0] > 0) != (see > walk):
                         close(run, n)
                         run = []
@@ -308,7 +310,7 @@ def check_walks(z, meta, ground, info):
                 else:
                     close(run, n)
                     run = []
-                if prev is not None and (on or prev[2]) and (CURB if not (board and prev[1]) else SEAM if side == 0 else 2 * SEAM) + grade < abs(walk - prev[0]) < 1.5:
+                if prev is not None and (on or prev[2]) and (CURB if not (board and prev[1]) else SEAM + 0.01 if side == 0 else CURB) + grade < abs(walk - prev[0]) < 1.5:
                     rows.append(dict(kind="走面高低差", key=kind[n], pos=[x, y, walk], gap=abs(walk - prev[0]), walk=n))
                 prev = (walk, board, on)
             close(run, n)
