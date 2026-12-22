@@ -3923,9 +3923,7 @@ function tryHeavy(){if(!canAct()||CB.charge)return;
  if(CB.comboT>0&&CB.lightN>0){const b=CB.lightN>=2;CB.comboT=0;CB.combo=0;CB.lightN=0;startAttack(b?M1H.b:M1H.a2,b?11:10,1);return}
  if(CB.guard||CB.st<=4){if(CB.st<=4)dmgNum(headPos(),'體力不足','warn');return}
  CB.dashWin=0;CB.charge={t:0,k:0,full:M1H.heavy.full,ding:false,held:true};CB.engagedT=6}
-/* 12-22 蓄力姿勢隨時間往後拉滿（原本停在同一格，全身靜止）。先快後慢，拉滿時停在片段一半，和放開後的起點是同一格 */
-const chargeT=k=>HCLIP[M1H.heavy.clip]*(.12+.38*(1-(1-k)*(1-k)));
-function releaseHeavy(){const c=CB.charge;if(!c)return;CB.charge=null;startAttack(M1H.heavy,8,c.k);if(CB.atk){CB.atk.c0=chargeT(c.k);hHold(M1H.heavy.clip,CB.atk.c0)}}   /* 放開時從蓄力停的那一格接著劈。12-22 當格就擺到那一格，原本先露出片段第 0 格，手會跳 28 公分 */
+function releaseHeavy(){const c=CB.charge;if(!c)return;CB.charge=null;startAttack(M1H.heavy,8,c.k);if(CB.atk)CB.atk.c0=HCLIP[M1H.heavy.clip]*(.25+.25*c.k)}   /* 放開時從蓄力停的那一格接著劈，不跳回片段第 0 格 */
 function tryDodge(){/* 喝藥中可以閃避：先暫時放開（canAct 看 DRINK），真的閃出去才中斷喝藥；體力不足等沒閃成就恢復原狀（Astra 複審 #100） */
  const dr=(DRINK.u>0&&!window.RC_MODAL&&!CB.dead&&CB.stun<=0&&!CB.hurt)?DRINK.u:0;if(dr)DRINK.u=0;
  if(!canAct()||CB.dodge){if(dr)DRINK.u=dr;return}const d=moveDir();let kind,dir,G;
@@ -4005,7 +4003,7 @@ function cbMove(dt){if(!heroMix)return null;
  if(CB.charge){const c=CB.charge;c.t+=dt;c.k=Math.min(1,c.t/c.full);if(c.k>=1&&!c.ding){c.ding=true;sfx('ding');flash(headPos(1.2),.7,0xffe08a,.18);ringFx(hero.position.clone().add(new THREE.Vector3(0,.08,0)),2,0xffe08a,true)}
   c.g=(c.g||0)+dt;if(c.g>.05&&CB.sword){c.g=0;CB.sword.updateMatrixWorld(true);const mid=new THREE.Vector3(0,.5,0).applyMatrix4(CB.sword.matrixWorld);gather(mid,c.k>=1?3:1+Math.round(c.k*2),c.k>=1?0xffe08a:0xfff4d8,.7+.3*c.k)}
   if(!c.held||c.t>=CHARGE.max){releaseHeavy();return{lock:true,anim:true}}
-  splitPose('U_Chop',chargeT(c.k),.1);const tg=nearest(8);if(tg)P.head+=ang(Math.atan2(tg.X-P.X,tg.Y-P.Y)-P.head)*Math.min(1,dt*8);
+  splitPose('U_Chop',(HCLIP[M1H.heavy.clip])*(.25+.25*c.k)+Math.sin(c.t*30)*.008*c.k,.1);const tg=nearest(8);if(tg)P.head+=ang(Math.atan2(tg.X-P.X,tg.Y-P.Y)-P.head)*Math.min(1,dt*8);
   return{lock:false,anim:true,mul:CHARGE.move,face:!!tg}}
  updLock();
  if(CB.guardHeld&&canAct()){if(!CB.guard){CB.guard=true;CB.guardT=0}CB.guardT+=dt;
@@ -7581,24 +7579,7 @@ const soleReady=import('./dev/animation/hero_contact.mjs').then(m=>{HCM=m;if(!he
 /* 12-16 製作人：「走路步伐太快，像快走」：原本不按 Shift 也是 7.2 m/s，走路片段要播 2.4 倍速。
    決定走路改 5.0 m/s（×0.7），片段步幅基準 3 → 3.6 m/s，播放約 1.4 倍；奔跑（Shift）速度不變。 */
 const WALK_K=.7;
-const WALK_RATE=3.6, RUN_RATE=5.4, BACK_RATE=3, SIDE_RATE=4;   /* 12-22 跑步片段經 prepareRun 加大步幅，踩地速度 4.08 → 5.4 */
-/* 12-22 製作人：「走路就是走路，按下 Shift 才是變成跑步」。
-   原本不按 Shift 也有 5.3 m/s，走路片段要快轉到每秒 5.5 步。改成 3 m/s（約每秒 3 步），交戰中也一樣，要快就按 Shift 或閃避。
-   格擋、蓄力移動與游泳另有倍率，照舊以 WALK_K 為底（格擋走 2.1 m/s，本來就是走路步頻）。 */
-const FOOT_K=.4;
-// 只有純左右會改成轉身；斜走本來就偏身 45 度，單按後退仍是面向前方倒退。第一人稱、鎖定、舉盾、蓄力不轉。
-function turnWalk(f,r,l,sprint){
- if(!l||first||CB.lock||CB.guard||CB.charge)return false;
- return sprint||!f&&CB.fightT<=0&&!pursuedNear(12)
-}
-/* 走、跑之間的加減速（公尺／秒平方）：起步 0.1 秒、走換跑約 0.25 秒、跑換走約 0.2 秒，不在一格內跳過去。交戰中反應要快，加倍。 */
-const MOVE_ACC=30,MOVE_DEC=38;
-let MV=0;
-function rampSpeed(want,dt,brace){
- // 衝刺中舉盾或蓄力：下半身當格就換成格擋步，速度也要在約 0.06 秒內煞住，否則腳慢身體快、整個人滑出去。
- const k=brace&&want<MV?4:CB.fightT>0||CB.lock?2:1;
- return MV=want>MV?Math.min(want,MV+MOVE_ACC*k*dt):Math.max(want,MV-MOVE_DEC*k*dt)
-}
+const WALK_RATE=3.6, RUN_RATE=4.08, BACK_RATE=3, SIDE_RATE=4;
 function travelRate(name){
  if(name==='Walking_Backwards')return BACK_RATE;
  if(name==='Running_Strafe_Left'||name==='Running_Strafe_Right')return SIDE_RATE;
@@ -7637,30 +7618,6 @@ function prepareWalk(clip,sex){
   tr.times=times;tr.values=values;
  }
 }
-/* 12-22 衝刺 10.5 m/s 原本每秒 7.6 步，腳快到糊成一團。踩地那段讓腿加快後移（步幅變大），擺腿時還回時間，週期總長不變。
-   原片右腳有一格突然轉 39 度（左腳沒有），衝刺時每圈抽一下；先用左腿延後半圈的鏡像取代右腿，踝、膝、趾才平順。
-   骨盆轉動左右不完全對稱，兩腳各用不同倍率把踩地後移拉到同樣的速度，才不會一腳滑一腳頓。 */
-function prepareRun(clip){
- const N=120,d=clip.duration,a=.1,b=.16,mid=(a+b)*.5,q0=new THREE.Quaternion();
- for(const p of ['UpLeg','Leg','Foot','ToeBase']){
-  const L=clip.tracks.find(t=>t.name==='mixamorigLeft'+p+'.quaternion'),R=clip.tracks.find(t=>t.name==='mixamorigRight'+p+'.quaternion');
-  if(!L||!R)continue;
-  const src=L.createInterpolant(),times=new Float32Array(N+1),values=new Float32Array((N+1)*4);
-  for(let i=0;i<=N;i++){const v=src.evaluate((i/N+.5)%1*d);times[i]=i*d/N;q0.set(v[0],-v[1],-v[2],v[3]).normalize().toArray(values,i*4)}
-  R.times=times;R.values=values;
- }
- for(const tr of clip.tracks){
-  if(!/(UpLeg|Leg|Foot|ToeBase|Toe_End)\.quaternion$/.test(tr.name))continue;
-  const left=tr.name.includes('Left'),center=left?.39:.89,k=left?1.5:1.65,slow=(.5-k*mid)/(.5-mid);
-  const src=tr.createInterpolant(),times=new Float32Array(N+1),values=new Float32Array((N+1)*4);
-  for(let i=0;i<=N;i++){
-   const phase=i/N-center,q=phase-Math.round(phase),t=Math.abs(q);
-   const u=t<a?k*t:t>b?k*mid+slow*(t-mid):k*t+(slow-k)*(t-a)**2/(2*(b-a));
-   times[i]=i*d/N;q0.fromArray(src.evaluate((1+i/N+Math.sign(q)*u-q)%1*d)).normalize().toArray(values,i*4);
-  }
-  tr.times=times;tr.values=values;
- }
-}
 // 原片髖部朝斜前約 45° 翻過肩膀。將翻轉軸轉正，起身時消掉原片殘留的左轉。
 // 只在建立動作時改顯示軌，男女及遠端玩家共用，位移仍由 rollTravel 決定。
 function alignRoll(clip){
@@ -7692,10 +7649,10 @@ function heroSet(root){motion?.hero?.reset();TALKC.full=false;if(first)fp.restor
  if(root.userData.hipK==null){let hb=null;root.traverse(o=>{if(o.isBone&&/Hips$/.test(o.name)&&!hb)hb=o});root.userData.hipK=hb?hb.position.y/.71327:1}const k=root.userData.hipK;
  heroMix=new THREE.AnimationMixer(root);heroActs={};heroCur='';
  const NN=new Set();root.traverse(o=>NN.add(o.name));/* 動作片段裡有測試身體才有的骨頭（Bone_067/068）：three.js 找不到骨頭會改去轉整個角色，要先拿掉 */
- const RT=CCH&&root===CCH.root()&&CCH.api.S?RTC[CCH.api.S.sex]:null;HANDC=RT&&RT.mixamorigRightHand?new THREE.Quaternion().fromArray(RT.mixamorigRightHand):new THREE.Quaternion();for(const n in HCJ){const c=THREE.AnimationClip.parse(HCJ[n]);if(RT)rtClip(c,RT);c.tracks=c.tracks.filter(t=>NN.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName));if(Math.abs(k-1)>.005)for(const t of c.tracks)if(/Hips\.position$/.test(t.name))for(let i=0;i<t.values.length;i++)t.values[i]*=k;if((n==='Walking_Backwards'||n==='Running_Strafe_Left'||n==='Running_Strafe_Right')&&RT&&MHJ&&!/oldmh/.test(location.search))localStride(root,c);else if(travelRate(n))prepareWalk(c);heroActs[n]=heroMix.clipAction(c)}
+ const RT=CCH&&root===CCH.root()&&CCH.api.S?RTC[CCH.api.S.sex]:null;HANDC=RT&&RT.mixamorigRightHand?new THREE.Quaternion().fromArray(RT.mixamorigRightHand):new THREE.Quaternion();for(const n in HCJ){const c=THREE.AnimationClip.parse(HCJ[n]);if(RT)rtClip(c,RT);c.tracks=c.tracks.filter(t=>NN.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName));if(Math.abs(k-1)>.005)for(const t of c.tracks)if(/Hips\.position$/.test(t.name))for(let i=0;i<t.values.length;i++)t.values[i]*=k;if(n==='Walking_Backwards'&&RT&&MHJ&&!/oldmh/.test(location.search))localStride(root,c);else if(travelRate(n))prepareWalk(c);heroActs[n]=heroMix.clipAction(c)}
  /* 12-14 主角 Meshy 動作（c/hero_meshy.json，dev/assets_src/hero_meshy/seg.py 切段）：動作是在創角男性身體（12/9 Blank Slate）上做的，直接套、不轉接；只用在創角男性身體。髖高照身體換算（Meshy 1 m 尺度髖高 0.4316）。?oldmh 關閉 */
  const MSX=CCH&&root===CCH.root()&&CCH.api.S?CCH.api.S.sex:null;   /* 12-14 女性身體用 Astra 的 hero_retarget.mjs 在載入時把男性 Meshy 片段轉成女性靜止姿勢（PR #27） */
- if(MHJ&&(MSX==='m'||(MSX==='f'&&MHF))&&!/oldmh/.test(location.search)){const f=root.userData.hipK*.71327/.4316;   /* 用第一次載入時存下的靜止髖高（骨頭本身可能停在上一格動畫的位置，Codex PR#12） */for(const n in MHJ){let c;try{c=MSX==='f'?MHF(MHJ[n]):THREE.AnimationClip.parse(MHJ[n])}catch(e){console.log('mh clip fail',n,e.message);continue}c.tracks=c.tracks.filter(t=>NN.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName));if(MSX==='m')for(const t of c.tracks)if(/Hips\.position$/.test(t.name))for(let i=0;i<t.values.length;i++)t.values[i]*=f;if(n==='MH_IDLE0')HCM?.smoothRest(THREE,c,MSX);if(n==='MH_WALK')localStride(root,c,MSX);if(n==='MH_RUN')prepareRun(c);if(n==='MH_ROLL')alignRoll(c);HCM?.balanceArms(THREE,root,c,MSX);heroActs[n]=heroMix.clipAction(c)}for(const[k,v]of Object.entries(MHMAP))if(heroActs[v])heroActs[k]=heroActs[v]}   /* 待機、閃避、格擋、受擊、死亡也換成 Meshy（舊名字指到 Meshy 動作，呼叫端不用改） */
+ if(MHJ&&(MSX==='m'||(MSX==='f'&&MHF))&&!/oldmh/.test(location.search)){const f=root.userData.hipK*.71327/.4316;   /* 用第一次載入時存下的靜止髖高（骨頭本身可能停在上一格動畫的位置，Codex PR#12） */for(const n in MHJ){let c;try{c=MSX==='f'?MHF(MHJ[n]):THREE.AnimationClip.parse(MHJ[n])}catch(e){console.log('mh clip fail',n,e.message);continue}c.tracks=c.tracks.filter(t=>NN.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName));if(MSX==='m')for(const t of c.tracks)if(/Hips\.position$/.test(t.name))for(let i=0;i<t.values.length;i++)t.values[i]*=f;if(n==='MH_IDLE0')HCM?.smoothRest(THREE,c,MSX);if(n==='MH_WALK')localStride(root,c,MSX);if(n==='MH_ROLL')alignRoll(c);HCM?.balanceArms(THREE,root,c,MSX);heroActs[n]=heroMix.clipAction(c)}for(const[k,v]of Object.entries(MHMAP))if(heroActs[v])heroActs[k]=heroActs[v]}   /* 待機、閃避、格擋、受擊、死亡也換成 Meshy（舊名字指到 Meshy 動作，呼叫端不用改） */
  heroActs.Jump_Full_Short&&(heroActs.Jump_Full_Short.setLoop(THREE.LoopOnce),heroActs.Jump_Full_Short.clampWhenFinished=true);gripSetup(root);heroPlay('Idle');cbHeroReady(root);heroContactMake();if(motion)motion.bind(root,soleGround);if(first)fp.apply(root,CB.sword)}
 async function loadHero(){try{
  // 轉骨只讀 nodes，和創角共用同一次底模描述請求。失敗時讓換性別能重試。
@@ -8164,46 +8121,27 @@ function updatePrompt(){
  if(promptHTML!==html){pr.innerHTML=html;promptHTML=html}
  pr.style.display='block'
 }
-/* 12-22 放開方向鍵後順勢滑一小步再站定（走約 10 公分、衝刺約 44 公分），原本腳還在跨、身體已經釘住。交戰中、開視窗、前方有落差時照舊立刻停。 */
-const COAST={v:0,x:0,y:0};
-function coastStep(dt,free){
- const c=COAST;if(c.v<=0)return 0;
- // 位移用減速曲線積分，30、60、120 格每秒滑出的距離才會一樣。
- const e=Math.exp(-dt*22),go=c.v*(1-e)/22;c.v*=e;
- const x=P.X+c.x*go,y=P.Y+c.y*go;
- if(!free||c.v<.9||Math.abs(heroFloor(P.X+c.x*.5,P.Y+c.y*.5,P.y+.05)-P.y)>.35){c.v=0;return 0}
- const ox=P.X,oy=P.Y;walkSlide(x-ox,y-oy,dt);
- const moved=Math.hypot(P.X-ox,P.Y-oy);if(moved<1e-4){c.v=0;return 0}
- return Math.min(c.v,moved/dt)
-}
 function step(dt){
  if(P.onG&&!P.swim&&!P.climb&&!CB.dead&&!CCMODE&&!window.RC_MODAL)window.__mpBodies?.separate(dt,peerStep,PR*2,BODY)
  bladeState.rig?.restore();motion?.hero?.restore();
  let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;if(!window.RC_MODAL){f-=jv.y;r+=jv.x}
  const cbs=cbMove(dt);if(cbs&&cbs.lock){f=0;r=0}   // 12-13 戰鬥：出招、閃避、格擋、受擊時由戰鬥決定位置與動作
- const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired&&!(cbs&&cbs.mul);   /* 12-22 舉盾、蓄力時按著 Shift 也是走，原本會用走路的腿滑到 4 m/s 以上，還多耗奔跑體力 */
- let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
+ const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired;let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
  if(!l||P.climb){jam.t=jam.glide=0;jam.side=1}
- if(!l||P.climb||P.swim)MV=P.climb?0:COAST.v;
- const turnGo=turnWalk(f,r,l,sprint);
- if(P.climb){COAST.v=0;const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);P.X=L(c.sx,c.ex,SS(.7,1,u)*0+u);P.Y=L(c.sy,c.ey,u);P.y=L(c.sh,c.eh,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;P.vy=0;P.onG=true}}
+ if(P.climb){const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);P.X=L(c.sx,c.ex,SS(.7,1,u)*0+u);P.Y=L(c.sy,c.ey,u);P.y=L(c.sh,c.eh,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;P.vy=0;P.onG=true}}
  else{
  const g0=heroFloor(P.X,P.Y,P.y),ws=waterAt(P.X,P.Y),dep=ws-g0;
  if(P.swim){mul=SWV/speed;stTxt=l>0?'游泳（蛙式）':'游泳（踩水）'}else if(dep>.3){mul=.7;stTxt='涉水（減速 30%）'}else stTxt=dep>0?'淺水':'陸地';
- if(l>0){f/=Math.max(1,l);r/=Math.max(1,l);v=speed*(sprint?1.38:P.swim||cbs&&cbs.mul?WALK_K:FOOT_K)*(f<0&&!P.swim ? .6 : 1)*mul*(cbs&&cbs.mul||1)*(D.speedMul||1);if(!P.swim)v=rampSpeed(v,dt,!!(cbs&&cbs.mul));   /* 12-15 敏捷／耐力的移動速度（遊戲 derive().speedMul） */
+ if(l>0){f/=Math.max(1,l);r/=Math.max(1,l);v=speed*(sprint?1.38:WALK_K)*(f<0&&!P.swim ? .6 : 1)*mul*(cbs&&cbs.mul||1)*(D.speedMul||1);   /* 12-15 敏捷／耐力的移動速度（遊戲 derive().speedMul） */
   const fx=Math.sin(cam.yaw),fy=Math.cos(cam.yaw),rx=Math.cos(cam.yaw),ry=-Math.sin(cam.yaw);
   const dx=(fx*f+rx*r)*v*dt,dy=(fy*f+ry*r)*v*dt;const ox=P.X,oy=P.Y;
   walkSlide(dx,dy,dt)
-  const moved=Math.hypot(P.X-ox,P.Y-oy);if(sw)sw.d+=moved;if(moved<1e-4)v=0;else if(dt>0)v=Math.min(v,moved/dt);
-  if(!P.swim)MV=v;   // 撞牆被擋下來就從實際速度重新加速
-  COAST.v=(f>0||turnGo)&&!cbs&&P.onG&&!P.swim?v:0;COAST.x=(P.X-ox)/(moved||1);COAST.y=(P.Y-oy)/(moved||1)
- }else if(dt>0)v=coastStep(dt,!cbs&&!CB.lock&&CB.fightT<=0&&!pursuedNear(30)&&P.onG&&!P.swim&&!window.RC_MODAL&&!CCMODE)
- // 後斜走用後退步，身體偏向移動反方向。
- // 12-22 平時按左右、或衝刺時按任何方向，都轉身朝那邊走（原本是正對前方橫著跨，衝刺時橫移片段要快轉 2.6 倍）。鏡頭不跟著轉，出招照樣瞄輸入方向。
- // 交戰中不衝刺時維持面向前方的側移與後退，才看得到對手。
+  const moved=Math.hypot(P.X-ox,P.Y-oy);if(sw)sw.d+=moved;if(moved<1e-4)v=0;else if(dt>0)v=Math.min(v,moved/dt)
+ }
+ // 後斜走用後退步，身體偏向移動反方向。純側移已有專用片段。
  if(!CCMODE&&!window.RC_MODAL&&!cbs?.face&&!cbs?.lock&&!CB.lock&&!first){
   const offset=f?Math.atan2(r*Math.sign(f),Math.abs(f))*Math.min(1,Math.abs(f)*2):0
-  const aim=(P.swim||turnGo)&&l?Math.atan2(r,f):CL(offset,-Math.PI/4,Math.PI/4)
+  const aim=P.swim&&l?Math.atan2(r,f):CL(offset,-Math.PI/4,Math.PI/4)
   P.head+=ang(cam.yaw+aim-P.head)*Math.min(1,dt*16)
  }
  if(SPL&&SPL.cur)splitSpeed(v);
@@ -8219,9 +8157,9 @@ function step(dt){
  if(first&&!TALKC.k&&!CB.lock&&!CB.atk&&!CB.cast&&!CB.dodge&&!P.climb&&!CB.dead)P.head=cam.yaw
  if(heroMix){if((cbs&&cbs.anim)||P.swim||P.climb)JMP=null;else if(JMP&&JMP.st==='land'&&(JMP.t>=.35||(v>.1&&JMP.t>.1)))JMP=null;   /* 落地 0.35 秒或 0.1 秒後開始移動就交回走跑待機 */
  if(cbs&&cbs.locked)lockMove(v);else if(cbs&&cbs.anim){}else if(minePose()){}else if(P.swim&&heroActs.Swim_Idle){if(v>.1)heroPlay('Swim_Forward',CL(v/1.4,.8,1.5));else heroPlay('Swim_Idle')}else if(JMP&&!P.climb&&!(P.onG&&v>.1&&JMP.st==='land'&&JMP.t>.1)&&jumpPose(dt)){}else if(!P.onG&&P.vy!==0&&heroCur==='Jump_Full_Short'){}else if(v>.1){
-  if(f<0&&!turnGo&&heroActs.Walking_Backwards)heroPlay('Walking_Backwards',v/stepRate('Walking_Backwards',BACK_RATE))
-  else if(!f&&r&&!turnGo&&heroActs.Running_Strafe_Left)heroPlay(r<0?'Running_Strafe_Left':'Running_Strafe_Right',v/SIDE_RATE)
-  else if(heroActs.MH_WALK&&heroActs.MH_RUN){const run=sprint&&l>0||heroCur==='MH_RUN'&&v>4.6;heroPlay(run?'MH_RUN':'MH_WALK',v/(run?RUN_RATE:stepRate('MH_WALK',WALK_RATE)));}
+  if(f<0&&heroActs.Walking_Backwards)heroPlay('Walking_Backwards',v/stepRate('Walking_Backwards',BACK_RATE))
+  else if(!f&&r&&heroActs.Running_Strafe_Left)heroPlay(r<0?'Running_Strafe_Left':'Running_Strafe_Right',v/SIDE_RATE)
+  else if(heroActs.MH_WALK&&heroActs.MH_RUN)heroPlay(sprint?'MH_RUN':'MH_WALK',v/(sprint?RUN_RATE:stepRate('MH_WALK',WALK_RATE)));
   else heroPlay('Running_A',CL(v/7.2,.45,1.4))
  }else heroPlay(CB.engagedT>0&&heroActs.Sword_Idle?'Sword_Idle':'Idle')}}
  if(heroMix)runStamina(dt,sprint&&v>.1&&P.onG&&!P.swim&&!P.climb);
@@ -10050,7 +9988,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
  if(CCMODE)msg('準備創角…');else msg('準備近景與角色…')   /* 12-15 創角：等主角載好、面板就緒才拿掉載入畫面 */
  window.__ok=true;window.__dbg={get sig(){return {SIGL,FARL}},solidAt,gridH,cam,FCULL,fogCull,drawMinimap,mmRegionLabels,get qProbe(){return {...QPROBE,ms:QPROBE.ms.length,finished:qFinished,preference}},get ringMats(){return ringMats},get guard(){return guard},sun,heroDie,get quality(){return QN},lookSet,get qM(){return [qMX,qMY]},get CCH(){return CCH},get CCM(){return CCM},ccmEnter,get camTZ(){return camTZ},get heroRoot(){return heroRoot},heroSet,lookSet,tryMove,PLACE,whoBlocks:(X,Y)=>{const y=walkTop(X,Y,999);const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL))||[];return {y,g:gridH(X,Y),c:a.filter(c=>!(y>=c.top-.3)&&(c.circle?Math.hypot(X-c.x,Y-c.y)<c.r+PR:Math.abs((X-c.x)*c.c+(Y-c.y)*c.s)<c.hl+PR&&Math.abs(-(X-c.x)*c.s+(Y-c.y)*c.c)<c.hw+PR)).map(c=>({x:c.x|0,y:c.y|0,r:c.r,hl:c.hl,hw:c.hw,top:c.top,bot:c.bot}))}},P,cam,renderer,scene,camera,setTide,teleport,walkTop,waterAt,gridH,ROUTES,plen,toggleOver,checkRoute,MOBS,blocked,keys,ROPES,useRope,hero,s1M,TREES,COLS,CELL,treeGeo,treeHit,treeBlocked,scene,COVER,cvM,CB,M1H,MOBCB,SK,cbPress,cbSpawnWolves,tryAttack,tryHeavy,tryDodge,releaseHeavy,trySkill,lockToggle,get heroActs(){return heroActs},get heroCur(){return heroCur},get hero(){return hero},pickTarget,heroPlayCB};
  /* 12-15 多人連線＋雲端存檔（mp/mp.js）用的接口：遠端位置只讀，本機推擠走 tryMove */
- window.__mpHost={setEnchantFX,removeEnchantFX,hitEnchantFX,swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,blocked,teleport,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,prepareRun,localStride,LOWER,WALK_RATE,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get heavyClip(){return M1H.heavy.clip},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
+ window.__mpHost={setEnchantFX,removeEnchantFX,hitEnchantFX,swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,blocked,teleport,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
  let last=performance.now();const clock=()=>{};
  let MANUAL=false;
  function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);ccmTick(dt);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);motion?.wildlife.show(MOBS,P,gdt,soleGround,R);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;

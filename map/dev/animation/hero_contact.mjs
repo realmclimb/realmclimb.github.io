@@ -121,7 +121,7 @@ export function heroContacts(T, hero, root, sex, ground) {
             const { p, old } = foot[i]
             p.y += lift
             if (p.y < fl) fl = p.y
-            if (!root.userData?.strideSlope && tracking && p.y <= band && old.y <= band) {
+            if (tracking && p.y <= band && old.y <= band) {
               sx += p.x - old.x
               sz += p.z - old.z
               m++
