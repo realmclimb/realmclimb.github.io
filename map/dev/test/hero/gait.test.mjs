@@ -46,9 +46,11 @@ function push(clip) {
 const run = () => THREE.AnimationClip.parse(structuredClone(clips.MH_RUN));
 
 test('沒按 Shift 不會播跑步片段', () => {
-  const uses = html.match(/[^;{}\n]*heroPlay\([^;]*'MH_RUN'[^;]*/g);
+  const uses = html.match(/heroPlay\([^();]*'MH_RUN'[^;]*/g);
   assert.equal(uses.length, 1);
-  assert.match(uses[0], /heroPlay\(sprint\?'MH_RUN':'MH_WALK'/);
+  // 按著方向鍵時只看 Shift；放開後的煞車小步沿用上一格的片段。
+  assert.match(uses[0], /heroPlay\(run\?'MH_RUN':'MH_WALK'/);
+  assert.match(html, /const run=l\?sprint:heroCur==='MH_RUN';heroPlay\(run/);
 });
 test('平時走路每秒約 3 步，交戰維持原本速度', () => {
   const v = 7.2 * num('CALM_K') * 1.06;
@@ -67,4 +69,12 @@ test('衝刺兩腳踩地速度一致，並等於播放倍率用的基準', () =>
   assert.equal(clip.duration, run().duration);
   for (const t of clip.tracks) if (/LeftLeg\.quaternion/.test(t.name))
     for (let k = 0; k < 4; k++) assert.ok(Math.abs(t.values[k] - t.values[t.values.length - 4 + k]) < 1e-4, '循環接縫');
+});
+test('重擊放開的起點就是蓄力停住的那一格', () => {
+  const chargeT = html.match(/const chargeT=k=>[^;]+;/)[0];
+  const at = runInNewContext(chargeT + 'chargeT', { HCLIP: { hv: .6 }, M1H: { heavy: { clip: 'hv' } } });
+  assert.ok(at(0) < at(.3) && at(.3) < at(1), '蓄力時持續往後拉');
+  assert.ok(Math.abs(at(1) - .3) < 1e-9);
+  assert.match(html, /CB\.atk\.c0=chargeT\(c\.k\);hHold\(M1H\.heavy\.clip,CB\.atk\.c0\)/);
+  assert.match(html, /splitPose\('U_Chop',chargeT\(c\.k\)/);
 });

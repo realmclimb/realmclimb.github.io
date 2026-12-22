@@ -1050,7 +1050,9 @@ function tryHeavy(){if(!canAct()||CB.charge)return;
  if(CB.comboT>0&&CB.lightN>0){const b=CB.lightN>=2;CB.comboT=0;CB.combo=0;CB.lightN=0;startAttack(b?M1H.b:M1H.a2,b?11:10,1);return}
  if(CB.guard||CB.st<=4){if(CB.st<=4)dmgNum(headPos(),'體力不足','warn');return}
  CB.dashWin=0;CB.charge={t:0,k:0,full:M1H.heavy.full,ding:false,held:true};CB.engagedT=6}
-function releaseHeavy(){const c=CB.charge;if(!c)return;CB.charge=null;startAttack(M1H.heavy,8,c.k);if(CB.atk)CB.atk.c0=HCLIP[M1H.heavy.clip]*(.25+.25*c.k)}   /* 放開時從蓄力停的那一格接著劈，不跳回片段第 0 格 */
+/* 12-22 蓄力姿勢隨時間往後拉滿（原本停在同一格，全身靜止）。先快後慢，拉滿時停在片段一半，和放開後的起點是同一格 */
+const chargeT=k=>HCLIP[M1H.heavy.clip]*(.12+.38*(1-(1-k)*(1-k)));
+function releaseHeavy(){const c=CB.charge;if(!c)return;CB.charge=null;startAttack(M1H.heavy,8,c.k);if(CB.atk){CB.atk.c0=chargeT(c.k);hHold(M1H.heavy.clip,CB.atk.c0)}}   /* 放開時從蓄力停的那一格接著劈。12-22 當格就擺到那一格，原本先露出片段第 0 格，手會跳 28 公分 */
 function tryDodge(){/* 喝藥中可以閃避：先暫時放開（canAct 看 DRINK），真的閃出去才中斷喝藥；體力不足等沒閃成就恢復原狀（Astra 複審 #100） */
  const dr=(DRINK.u>0&&!window.RC_MODAL&&!CB.dead&&CB.stun<=0&&!CB.hurt)?DRINK.u:0;if(dr)DRINK.u=0;
  if(!canAct()||CB.dodge){if(dr)DRINK.u=dr;return}const d=moveDir();let kind,dir,G;
@@ -1130,7 +1132,7 @@ function cbMove(dt){if(!heroMix)return null;
  if(CB.charge){const c=CB.charge;c.t+=dt;c.k=Math.min(1,c.t/c.full);if(c.k>=1&&!c.ding){c.ding=true;sfx('ding');flash(headPos(1.2),.7,0xffe08a,.18);ringFx(hero.position.clone().add(new THREE.Vector3(0,.08,0)),2,0xffe08a,true)}
   c.g=(c.g||0)+dt;if(c.g>.05&&CB.sword){c.g=0;CB.sword.updateMatrixWorld(true);const mid=new THREE.Vector3(0,.5,0).applyMatrix4(CB.sword.matrixWorld);gather(mid,c.k>=1?3:1+Math.round(c.k*2),c.k>=1?0xffe08a:0xfff4d8,.7+.3*c.k)}
   if(!c.held||c.t>=CHARGE.max){releaseHeavy();return{lock:true,anim:true}}
-  splitPose('U_Chop',(HCLIP[M1H.heavy.clip])*(.25+.25*c.k)+Math.sin(c.t*30)*.008*c.k,.1);const tg=nearest(8);if(tg)P.head+=ang(Math.atan2(tg.X-P.X,tg.Y-P.Y)-P.head)*Math.min(1,dt*8);
+  splitPose('U_Chop',chargeT(c.k),.1);const tg=nearest(8);if(tg)P.head+=ang(Math.atan2(tg.X-P.X,tg.Y-P.Y)-P.head)*Math.min(1,dt*8);
   return{lock:false,anim:true,mul:CHARGE.move,face:!!tg}}
  updLock();
  if(CB.guardHeld&&canAct()){if(!CB.guard){CB.guard=true;CB.guardT=0}CB.guardT+=dt;

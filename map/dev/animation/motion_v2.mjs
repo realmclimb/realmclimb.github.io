@@ -123,6 +123,7 @@ function player(T, root, skin, floor) {
     bank = 0,
     breath = 0,
     brace = 0,
+    load = 0,
     headLag = 0
   let lastStrike,
     reaction = 0,
@@ -137,7 +138,7 @@ function player(T, root, skin, floor) {
     restore()
     prev = x = undefined
     lastStrike = null
-    reaction = lean = bank = speed = brace = headLag = 0
+    reaction = lean = bank = speed = brace = load = headLag = 0
     feet.reset()
   }
   function restore() {
@@ -174,7 +175,8 @@ function player(T, root, skin, floor) {
     const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
     // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
     const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
-    pose.mix(dt, weight, roll ? 23 : atk ? 26 : 20, hold)
+    // 第一刀由待機起手，上限放低讓手先收後出；接刀已有上一刀的餘勢，維持原值。
+    pose.mix(dt, weight, roll ? 23 : atk ? (atk.code === 0 ? 17 : 26) : 20, hold)
     lastStrike = atk?.done ? atk : null
 
     // 一般轉身走最短弧，先轉頭再帶動胸口。出刀時在命中前對準，翻滾直接依蹬地方向。
@@ -194,6 +196,9 @@ function player(T, root, skin, floor) {
     const inhale = idle && free ? Math.sin(breath) * 0.029 : 0
     const anticipation = free ? clamp(lag, 0.48) : 0
     brace = decay(brace, guard ? 0.127 : 0, 22, dt)
+    // 蓄力時胸口往持劍側越扭越緊，帶呼吸起伏，拉滿後細微顫動；放開時順著揮劍還回去。
+    load = decay(load, c.charge ? 0.3 + 0.7 * c.charge.k : 0, c.charge ? 9 : 16, dt)
+    const strain = load * (0.022 * Math.sin(breath * 1.7) + (c.charge?.k >= 1 ? 0.006 * Math.sin(age * 41) : 0))
     headLag = decay(headLag, free ? clamp(lag, 0.71) : 0, 18, dt)
     const rollU = roll ? c.dodge.t / c.dodge.G.dur : 0
     const tuck = roll ? ease(rollU / 0.22) * (1 - ease((rollU - 0.56) / 0.32)) : 0
@@ -210,20 +215,20 @@ function player(T, root, skin, floor) {
     const weightShift = free && idle ? Math.sin(breath * 0.53) * 0.036 : 0
     pose.add(
       spine,
-      lean + brace + land - coil + 0.108 * tuck + 0.095 * release,
-      -0.47 * anticipation + 0.66 * spin,
+      lean + brace + land - coil + 0.108 * tuck + 0.095 * release + 0.06 * load + strain,
+      -0.47 * anticipation + 0.66 * spin - 0.2 * load,
       bank + weightShift + 0.072 * side * wind,
     )
     pose.add(
       upper,
-      inhale + 0.12 * tuck,
-      -0.28 * headLag + 0.34 * spin,
+      inhale + 0.12 * tuck + 0.7 * strain,
+      -0.28 * headLag + 0.34 * spin - 0.13 * load,
       -0.36 * weightShift - 0.075 * release * side,
     )
     pose.add(
       head,
-      -0.65 * (lean + inhale + brace) + 0.26 * tuck,
-      -0.34 * anticipation - 0.63 * spin,
+      -0.65 * (lean + inhale + brace) + 0.26 * tuck - 0.05 * load - strain,
+      -0.34 * anticipation - 0.63 * spin + 0.29 * load,
       -0.55 * bank - 0.33 * weightShift,
     )
     // 第一刀的原始劍線由胸內穿出。上臂沿長軸外旋，出刀時順勢收回，保留握柄與肘角。
