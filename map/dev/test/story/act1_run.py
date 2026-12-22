@@ -2,6 +2,8 @@
 用法：從工作樹根目錄執行 python3 map/dev/test/story/act1_run.py 輸出目錄 [--ref origin/main] [--walk] [--until 02] [--shots]
   --ref   那幾個改過的檔改用這個版本的內容（量改版前）
   --walk  不按衝刺
+  --foot  不按 Shift 時照 claude/hero-motion 的 3.05 公尺／秒（那個分支還沒併進來，由這裡改網頁內容）
+操作：互動、下一句、選項、學技能、喝藥都送真的按鍵或點畫面上的按鈕；不補血、不傳送（分段接續時從上次存檔的位置開始）。
 計時只算遊戲時間：走路與戰鬥逐格算（1/30 秒）；讀對話照每秒 9 個字加每句 0.6 秒估；開技能窗學招估 6 秒。"""
 import argparse, json, subprocess, sys, threading
 from functools import partial
@@ -15,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'smoke'))
 from smoke import Local, ROOT, scripts
 
 ap = argparse.ArgumentParser()
-ap.add_argument('out'); ap.add_argument('--ref'); ap.add_argument('--walk', action='store_true')
+ap.add_argument('out'); ap.add_argument('--ref'); ap.add_argument('--walk', action='store_true'); ap.add_argument('--foot', action='store_true')
 ap.add_argument('--until', default='05'); ap.add_argument('--shots', action='store_true'); ap.add_argument('--tag', default='new')
 ap.add_argument('--resume', action='store_true', help='從上次中斷的那一步接著跑（工作機記憶體不夠時分段）'); ap.add_argument('--mash', action='store_true', help='只會按攻擊、不擋不閃的玩家'); ap.add_argument('--save', help='起始任務存檔（JSON）'); ap.add_argument('--at', help='起始位置 x,y'); ap.add_argument('--repl', help='除錯：載入後逐一執行這個資料夾裡的 .js，結果寫成 .out')
 A = ap.parse_args()
@@ -27,6 +29,11 @@ if A.ref:
     git = lambda *a: subprocess.run(['git', *a], cwd=ROOT, capture_output=True, check=True).stdout
     for f in git('diff', '--name-only', '--diff-filter=M', A.ref, '--', 'map', 'js').decode().split():
         old['/' + f] = git('show', A.ref + ':' + f)
+if A.foot:
+    src = old.get('/map/index.html') or (ROOT / 'map/index.html').read_bytes()
+    a = b'v=speed*(sprint?1.38:WALK_K)*'
+    assert src.count(a) == 1
+    old['/map/index.html'] = src.replace(a, b'v=speed*(sprint?1.38:P.swim||cbs&&cbs.mul?WALK_K:.4)*')
 TYPES = {'.html': 'text/html', '.mjs': 'text/javascript', '.js': 'text/javascript', '.json': 'application/json', '.css': 'text/css'}
 
 
@@ -45,7 +52,11 @@ class H(Local):
 JS = r"""({walk,until,mash})=>{
  const d=__dbg,P=d.P,R=window.RUN={t:0,rows:[],log:[],done:false,stop:null};
  const draw=d.renderer.render.bind(d.renderer);R.draw=on=>{d.renderer.render=on?draw:()=>{}};R.draw(false);
- const tick=(n=1)=>{for(let i=0;i<n;i++){d.frame(1,1/30);R.t+=1/30}};
+ R.path=0;R.toasts=[];R.cards=[];
+ let px=P.X,py=P.Y,tt='',ct='';
+ const tick=(n=1)=>{for(let i=0;i<n;i++){d.frame(1,1/30);R.t+=1/30;const m=Math.hypot(P.X-px,P.Y-py);if(m<2)R.path+=m;px=P.X;py=P.Y;
+  if(i%6===0){const a=document.getElementById('toast'),b=document.querySelector('.rc-tut');const u=a?.classList.contains('show')?a.textContent:'',c=b&&!b.hidden?b.textContent:'';if(u!==tt&&(tt=u))R.toasts.push([+R.t.toFixed(1),u]);if(c!==ct&&(ct=c))R.cards.push([+R.t.toFixed(1),c])}}};
+ const press=code=>{for(const t of['keydown','keyup'])(document.activeElement||document.body).dispatchEvent(new KeyboardEvent(t,{code,key:code.slice(-1).toLowerCase(),bubbles:true,cancelable:true}))};
  const ok=(x,y)=>{const g=d.walkTop(x,y,999);return !d.blocked(x,y,g)&&d.waterAt(x,y)<g+.3?g:null};
  const memo=new Map(),cell=(i,j)=>{const k=i*4096+j;if(!memo.has(k))memo.set(k,ok(i*1.5,j*1.5));return memo.get(k)};
  // A*：1.5 m 一格，八向，高低差限制同主角可走坡度
@@ -61,7 +72,7 @@ JS = r"""({walk,until,mash})=>{
  const keys=on=>{d.keys.KeyW=on;d.keys.ShiftLeft=on&&!walk};
  async function go(X,Y,r,until){let L=path(P.X,P.Y,X,Y,Math.max(1,r-.6));if(!L){R.log.push('無路 '+[P.X|0,P.Y|0,X|0,Y|0]);return false}
   let i=0,stall=0,lx=P.X,ly=P.Y,t0=R.t;
-  while(Math.hypot(P.X-X,P.Y-Y)>r){if(until&&until())break;if(R.t-t0>240){keys(false);R.log.push('走太久');return false}
+  while(Math.hypot(P.X-X,P.Y-Y)>r){if(until&&until())break;if(R.t-t0>240){keys(false);R.log.push('走太久 '+[P.X,P.Y,X,Y,L.length,i].map(v=>Math.round(v*10)/10));return false}
    while(i<L.length-1&&Math.hypot(P.X-L[i][0],P.Y-L[i][1])<2)i++;const[a,b]=i>=L.length-1?[X,Y]:L[i];d.cam.yaw=Math.atan2(a-P.X,b-P.Y);keys(true);tick(3);
    if(Math.hypot(P.X-lx,P.Y-ly)<.12){if(++stall>8){memo.set(Math.round((P.X+Math.sin(d.cam.yaw)*1.2)/1.5)*4096+Math.round((P.Y+Math.cos(d.cam.yaw)*1.2)/1.5),null);d.cam.yaw+=1.6*(Math.random()<.5?-1:1);tick(12);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;stall=0}}else stall=0;lx=P.X;ly=P.Y;
    if(((R.t*30)|0)%60<3)await new Promise(r=>setTimeout(r,0))}
@@ -70,35 +81,39 @@ JS = r"""({walk,until,mash})=>{
  async function fight(sp){const t0=R.t;let hurt0=d.CB.hp,first=null,hits=0;
   const pick=()=>d.MOBS.filter(m=>m.sp===sp&&!m.hide&&m.cb&&m.cb.st!=='dead'&&m.cb.hp>0).sort((a,b)=>Math.hypot(a.X-P.X,a.Y-P.Y)-Math.hypot(b.X-P.X,b.Y-P.Y))[0];
   while(R.t-t0<150){const m=pick();if(!m)break;const D=Math.hypot(m.X-P.X,m.Y-P.Y);if(D>40)break;
-   d.cam.yaw=Math.atan2(m.X-P.X,m.Y-P.Y);
+   d.cam.yaw=Math.atan2(m.X-P.X,m.Y-P.Y);if(sp==='lynx')R.foeHp=Math.round(m.cb.hp);if(d.CB.hp<D0()*.45&&R.t-(R.pot||-99)>12){R.pot=R.t;press('KeyR');tick(2)}
    if(m.cb.st==='wind'&&m.cb.t<.1&&m!==R.foe){R.foe=m;R.block=!mash&&Math.random()<.65}else if(m.cb.st!=='wind'&&m.cb.st!=='strike'){R.foe=null}
    if(R.foe===m&&R.block&&D<9){keys(false);if(m.cb.t>.22||m.cb.st==='strike'){d.CB.guardHeld=true}tick(2);continue}d.CB.guardHeld=false;
-   if(D<4&&__grow&&JSON.parse(localStorage.rc_grow||'{}').sk?.length&&!(d.CB.skCd.cleave>0)&&d.CB.mp>30&&R.t-(R.sk||0)>8){R.sk=R.t;d.trySkill('cleave');tick(6)}
+   if(D<4&&__grow&&JSON.parse(localStorage.rc_grow||'{}').sk?.length&&!(d.CB.skCd.cleave>0)&&d.CB.mp>30&&R.t-(R.sk||0)>8){R.sk=R.t;press('Digit1');tick(6)}
    if(D>3.4){keys(true);tick(2)}else{keys(false);if(first==null)first=R.t;d.cbPress('atk');tick(6)}
-   if(d.CB.dead){R.falls=(R.falls||0)+1;d.CB.guardHeld=false;R.log.push('倒下 '+sp);for(let i=0;i<40&&d.CB.dead;i++){tick(6);document.querySelector('#rcRevive[open] button')?.click();await new Promise(r=>setTimeout(r,60))}R.t+=4;tick(20);return false}
+   if(d.CB.dead){R.falls=(R.falls||0)+1;d.CB.guardHeld=false;R.log.push('倒下 '+sp+(sp==='lynx'?' 對方剩 '+R.foeHp:''));for(let i=0;i<40&&d.CB.dead;i++){tick(6);document.querySelector('#rcRevive[open] button')?.click();await new Promise(r=>setTimeout(r,60))}R.t+=4;tick(20);return false}
    if(R.kill!==R.seen){R.seen=R.kill;break}await new Promise(r=>setTimeout(r,0))}
   d.CB.guardHeld=false;keys(false);tick(10);return true}
  addEventListener('rc:kill',()=>{R.kill=(R.kill||0)+1});
+ const D0=()=>R.mx=Math.max(R.mx||120,d.CB.hp);
  const read=lines=>lines.reduce((s,l)=>s+l.length/9+.6,0);
- const say=()=>{const v=__quest.view();if(!v.dialog)return false;if(R.hold==='dialog')return true;const s=read(v.dialog.lines);R.t+=s;R.read=(R.read||0)+s;__quest.confirm(v.dialog.choices.length?0:undefined);tick(8);return true};
+ const say=async()=>{const v=__quest.view();if(!v.dialog)return false;if(R.hold==='dialog')return true;const s=read(v.dialog.lines);R.t+=s;R.read=(R.read||0)+s;
+  // 真的點「下一句」「接受任務」或第一個選項
+  for(let i=0;i<60&&__quest.view().dialog;i++){const b=document.querySelector('.rcq-modal[open] .rcq-choice')||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
+  if(__quest.view().dialog)R.log.push('對話關不掉');tick(8);return true};
  R.step=async()=>{   // 走一步任務；回傳目前是哪一步
   const v0=__quest.view();if(!v0.quest||v0.quest>=until)return R.done=true;
-  const at=v0.quest+'.'+v0.step+'.'+v0.count,t0=R.t,m=v0.marker,x0=P.X,y0=P.Y;R.read=0;
+  const at=v0.quest+'.'+v0.step+'.'+v0.count,t0=R.t,m=v0.marker,d0=R.path;R.read=0;
   const same=()=>{const v=__quest.view();return v.quest+'.'+v.step+'.'+v.count===at&&!v.dialog};
   const pos=()=>{const q=d.qM;return isFinite(q[0])?q:[m.x,m.y]};
   tick(10);
   if(!v0.dialog){
-   if(m.on==='kill'){const sp=m.id==='lynx'?'lynx':m.id;let n=0;while(same()&&n++<6){const[x,y]=pos();await go(x,y,7,()=>d.MOBS.some(q=>q.sp===sp&&!q.hide&&q.cb?.st!=='dead'&&Math.hypot(q.X-P.X,q.Y-P.Y)<7));if(R.hold==='fight'){R.stop='fight';return at}await fight(sp)}}
+   if(m.on==='kill'){const sp=m.id==='lynx'?'lynx':m.id;let n=0;while(same()&&n++<(sp==='lynx'?40:8)){const[x,y]=pos();await go(x,y,7,()=>d.MOBS.some(q=>q.sp===sp&&!q.hide&&q.cb?.st!=='dead'&&Math.hypot(q.X-P.X,q.Y-P.Y)<7));if(R.hold==='fight'){R.stop='fight';return at}await fight(sp)}}
    else if(m.on==='enter')await go(m.x,m.y,m.radius*.7);
    else if(m.on==='learn'){if(R.hold==='learn'){R.stop='learn';return at}const w=document.querySelector('#skWin');if(w.hidden)dispatchEvent(new CustomEvent('rc:open-skills',{cancelable:true}));tick(2);w.querySelector('[data-learn=cleave]')?.click();tick(2);if(!w.hidden)w.querySelector('[data-x]')?.click();R.t+=6;tick(12)}
    else{if(R.hold==='use'){const[x,y]=pos();await go(x,y,4.2);d.cam.yaw=Math.atan2(x-P.X,y-P.Y)+.55;d.cam.pitch=.62;d.cam.dist=5;tick(4);R.stop='use';return at}
     for(let k=0;k<4&&same();k++){const[x,y]=m.target==='L2'?[585,348]:pos(),r=m.on==='talk'?2.2:Math.max(2.1,Math.min(m.radius,6)-.7);await go(x,y,r);tick(6);
-     __demo.useE();tick(4)}}
+     press('KeyF');tick(4)}}
   }
   if(R.hold==='dialog'&&__quest.view().dialog){R.stop='dialog';return at}
-  say();tick(10);
+  await say();tick(10);
   // 演出中（點燈、撞台）等鏡頭回來
-  R.rows.push({at,on:m.on,text:v0.objective,sec:+(R.t-t0).toFixed(1),read:+R.read.toFixed(1),dist:Math.round(Math.hypot(P.X-x0,P.Y-y0)),end:+R.t.toFixed(1),hp:Math.round(d.CB.hp),falls:R.falls||0,lv:__grow.get().lv});
+  R.rows.push({at,on:m.on,text:v0.objective,sec:+(R.t-t0).toFixed(1),read:+R.read.toFixed(1),dist:Math.round(R.path-d0),end:+R.t.toFixed(1),hp:Math.round(d.CB.hp),falls:R.falls||0,lv:__grow.get().lv});
   return at}
 }"""
 
@@ -121,18 +136,18 @@ with sync_playwright() as pw:
                       + (f"if(!localStorage.rc_quest_act1_story)localStorage.rc_quest_act1_story={json.dumps(A.save)};" if A.save else ''))
     if state:
         p.add_init_script("if(!localStorage.rc_grow){const s=%s;for(const k in s)localStorage[k]=s[k]}" % json.dumps(state['ls'], ensure_ascii=False))
-    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q=low&nopos&wx=clear', wait_until='domcontentloaded')
+    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q=low&nopos&wx=clear{'&gt=10' if A.shots else ''}', wait_until='domcontentloaded')
     p.wait_for_function("()=>{if(!window.__dbg?.manual)return false;__dbg.manual(true);return !!window.__quest&&!!window.__inv&&!!__dbg.heroActs?.Idle&&__dbg.creaturesReady&&__dbg.sceneryReady&&window.__npc.walkers.length>4&&!document.querySelector('#load')}", polling=500, timeout=400000)
     e = p.evaluate
     e(JS, dict(walk=A.walk, until=A.until, mash=A.mash))
     if state:
-        e('s=>{__dbg.teleport(s.x,s.y);RUN.rows=s.rows;RUN.t=s.t;RUN.falls=s.falls}', state)
+        e('s=>{__dbg.teleport(s.x,s.y);RUN.rows=s.rows;RUN.t=s.t;RUN.falls=s.falls;RUN.toasts=s.toasts||[];RUN.cards=s.cards||[]}', state)
     if A.at:
         x, y = map(float, A.at.split(',')); e(f'__dbg.teleport({x},{y})')
     p.wait_for_timeout(1500)
 
     if A.repl:
-        import time
+        import time   # 一律從同一份任務存檔開始
         d, end = Path(A.repl), time.time() + 420
         (d / 'ready').write_text('ok')
         while time.time() < end and not (d / 'quit').exists():
@@ -175,14 +190,14 @@ with sync_playwright() as pw:
         e('RUN.step()')
         row = e('RUN.rows')[-1]
         now = e("()=>{const v=__quest.view();return v.quest?v.quest+'.'+v.step+'.'+v.count:'end'}")
-        print(json.dumps(row, ensure_ascii=False), flush=True)
-        if now != at: STATE.write_text(json.dumps(e("()=>({ls:{...localStorage},x:__dbg.P.X,y:__dbg.P.Y,rows:RUN.rows,t:RUN.t,falls:RUN.falls||0})"), ensure_ascii=False))
+        print(json.dumps(row, ensure_ascii=False), e('RUN.log.splice(0)') or '', flush=True)
+        if now != at: STATE.write_text(json.dumps(e("()=>({ls:{...localStorage},x:__dbg.P.X,y:__dbg.P.Y,rows:RUN.rows,t:RUN.t,falls:RUN.falls||0,toasts:RUN.toasts,cards:RUN.cards})"), ensure_ascii=False))
         fails = fails + 1 if now == at else 0
         if fails >= 3:
             print('卡住', at, e('[__dbg.P.X,__dbg.P.Y,RUN.log,__dbg.qM,__demo.npcNear()]')); sys.exit(3)
     if A.shots and e("__quest.view().completed.includes('04')"):
         p.wait_for_timeout(3000); shot('結尾卡', 120)
     rows = e('RUN.rows')
-    (out / f'{A.tag}.json').write_text(json.dumps(dict(rows=rows, log=e('RUN.log'), errors=errs), ensure_ascii=False, indent=1))
+    (out / f'{A.tag}.json').write_text(json.dumps(dict(rows=rows, log=e('RUN.log'), toasts=e('RUN.toasts'), cards=e('RUN.cards'), errors=errs), ensure_ascii=False, indent=1))
     print('log', e('RUN.log'), 'errors', errs)
     b.close()

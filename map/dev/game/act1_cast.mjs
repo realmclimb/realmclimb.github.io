@@ -4,7 +4,8 @@
 
 // 站位候選：由前往後找第一個沒被擋住的。露米離郵筒 4 m 以上，才不會搶走郵筒的互動鍵。
 const MAILBOX = { key: 'mailbox', spots: [[424.6, 248.2], [424.8, 252.4], [425.5, 250], [416, 246.5]], face: [420, 250] }
-const POST = { key: 'post', spots: [[263.4, 325.2], [264.6, 326.8], [262.2, 324.2], [265.6, 324.6]], face: [262, 328] }
+// 找回郵袋後蓋文也趕到郵筒旁（12-22：走路改慢，原本要多跑一趟巡守哨，來回 500 公尺沒有事情發生）。離露米 3 m 以上，對話不會點錯人
+const MAILBOX_GAVIN = { key: 'mailbox', spots: [[427.6, 246.6], [428, 254], [428.6, 250], [427.4, 244.4]], face: [420, 250] }
 // 萊特岬：玩家從城那側（南邊）走近觀測台，兩人站在台子東西兩側，不擋路也不擋信號柱
 const CAPE_LUMI = { key: 'cape', spots: [[590.4, 349.6], [590.8, 351], [591.5, 348.6], [592, 350]], face: [585, 350] }
 const CAPE_GAVIN = { key: 'cape', spots: [[579.6, 349.8], [579.2, 351], [578.6, 348.8], [578, 350]], face: [585, 350] }
@@ -18,7 +19,7 @@ const WARD_LUMI = { key: 'ward', spots: [[520.6, 217.4], [521, 215.8], [521.4, 2
 // null＝回平常的崗位與走動路線
 export function castOf(v) {
   const s = v?.step ?? 0
-  if (v?.quest === '02') return { lumi: MAILBOX, gavin: s === 5 ? POST : null }
+  if (v?.quest === '02') return { lumi: MAILBOX, gavin: s >= 4 ? MAILBOX_GAVIN : null }
   if (v?.quest === '04') {
     // 第 3 步（抉擇）起觀測台已被撞斷；擊倒夜鉤猞後兩人回城，在照護廊等玩家
     if (s <= 2) return { lumi: CAPE_LUMI, gavin: CAPE_GAVIN }
@@ -38,6 +39,15 @@ export function soloOf(v) {
   // 看腳印時狼就在前面草裡，露米那句「你走前面」才看得到對象
   if (v?.quest === '02' && (v.step === 1 || v.step === 2)) return 'q-wolf'
   return null
+}
+
+// 路上的事：超過 160 公尺的路，中段補一句話，不停下來、不用按鍵。每次進遊戲每句最多一次。
+export const WAY = [
+  { quest: '02', step: 0, x: 500, y: 250, r: 14, text: '蓋文在城門邊喊：「又要出去？草裡有狼，自己小心！」' },
+  { quest: '02', step: 5, x: 355, y: 185, r: 35, text: '郵袋破縫裡滑出一張明信片：「阿姨，今年的蘋果先別摘，我月底就到家。」你把它塞了回去。' },
+]
+export function wayOf(v, x, y) {
+  return WAY.find((w) => w.quest === v?.quest && w.step === v.step && Math.hypot(x - w.x, y - w.y) < w.r) ?? null
 }
 
 // 04 從領到燈件到回城報信，城北一帶固定是黃昏；離開這一帶就照大家共用的晝夜

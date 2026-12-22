@@ -55,7 +55,7 @@ with ThreadingHTTPServer(
             )
 
     expect("move")
-    assert get("pick('elaine',q.view())===null && !!pick('fishv',q.view())")
+    assert get("!!pick('elaine',q.view()) && pick('elaine',{...q.view(),marker:{on:'talk',id:'elaine'}})===null && !!pick('fishv',q.view())")
     get("input.bind('forward',0,'KeyX')")
     assert get("document.querySelector('.rc-tut kbd').textContent==='X'")
     get("input.press('KeyX')")
@@ -126,6 +126,26 @@ with ThreadingHTTPServer(
     expect("move")
     get("__mpHost.P.X=14")
     page.wait_for_function("tut.current==='camera'", timeout=3000)
+    # 12-22 一路用走的：走過 15 公尺、目標還遠才提醒按住衝刺鍵；真的按了就收掉，不再出現
+    get("input.press(input.code('forward',0))")
+    get("localStorage.rc_tut=JSON.stringify({version:1,done:['move','camera','elaine','journal','combat','skills','risk','level','tide'],ready:[]})")
+    check(page, url)
+    get("window.__mpHost={P:{X:470,Y:243}}")
+    page.wait_for_timeout(650)
+    expect(None)
+    for i in range(4):
+        get("__mpHost.P.X-=5")
+        page.wait_for_timeout(650)
+    expect("run")
+    assert get("document.querySelector('.rc-tut').textContent.includes('Shift')")
+    get("input.press('ShiftLeft')")
+    expect(None)
+    check(page, url)
+    get("window.__mpHost={P:{X:470,Y:243}}")
+    for i in range(5):
+        page.wait_for_timeout(550)
+        get("__mpHost.P.X-=5")
+    expect(None)
     get("tut.destroy();fire('combat')")
     assert get("!document.querySelector('.rc-tut')")
     assert not errors, errors

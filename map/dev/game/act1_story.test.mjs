@@ -61,7 +61,12 @@ test('教學卡：打架時只講攻擊，技能、代價各在用得上的時�
   const duration = Function('return ' + /const duration = (\{[^}]+\})/.exec(src)[1])()
   for (const [id, s] of Object.entries(duration)) assert.ok(s <= 8, id + ' ' + s + ' 秒')
   assert.doesNotMatch(src, /unlock\('combat', 'skills', 'risk'\)/)
-  assert.equal(act1.guardDrill, false, '格擋練習預設關，等製作人決定')
+  // 製作人 12-22 16:30：前三個任務不補格擋、翻滾教學。主線不要求、也不跳專門的練習卡
+  assert.doesNotMatch(src + JSON.stringify(act1) + HTML, /guardDrill|case 'guard'/)
+  for (const q of Object.values(act1.quests)) for (const s of q.steps) {
+    assert.ok(['interact', 'kill', 'learn', 'talk', 'enter', 'choice'].includes(s.on), s.on)
+    assert.doesNotMatch(s.text, /格擋|翻滾|舉盾|閃避/)
+  }
 })
 
 test('任務目標像人在說話：不用公文動詞，也不超過一眼讀得完的長度', () => {
