@@ -181,41 +181,112 @@ function clearance(faces,vertices){
 }
 
 const quick=process.argv.includes('--quick'),movie=process.argv.includes('--movie')
-if(process.argv.includes('--turn')){
- const {mix,g}=await model(true)
- const bones=['frontFootL','frontFootR','rearFootL','rearFootR'].map(n=>g.getObjectByName(n))
- const v=b=>b.getWorldPosition(new T.Vector3())
- // 連轉兩秒，包含跨 ±π、連續換腳與 20 Hz 單格跨越一整步。
- for(const fps of [60,30,24,20])for(const sign of [1,-1]){
-  const a=mix.clipAction(calibratedClip(T,'walk',raw.walk)).play(),turn=pivotFeet(T,g)
-  let prev,max=[0,0,0,0],peak=0
-  for(let i=0;i<=fps*2;i++){
-   g.position.y=0
-   const yaw=i*7*sign/fps
-   g.rotation.y=Math.atan2(Math.sin(yaw),Math.cos(yaw))
-   a.time=(.2319+i*7/fps*.76*a.getClip().duration/MARSH_STEP.walk)%a.getClip().duration
-   mix.update(0)
-   const u=turn(g.rotation.y,i>0,1/fps)
-   assert.ok(u>=0&&u<1, fps+' Hz phase '+u)
-   seatMarsh(g,()=>0,0)
-   const pts=bones.map(v)
-   if(prev){
-    const d=pts.map((p,j)=>Math.round(p.distanceTo(prev[j])*1000))
+if (process.argv.includes('--turn')) {
+  const { mix, g } = await model(true)
+  const bones = ['frontFootL', 'frontFootR', 'rearFootL', 'rearFootR'].map((n) => g.getObjectByName(n))
+  const v = (b) => b.getWorldPosition(new T.Vector3())
+  // 連轉兩秒，包含跨 ±π、連續換腳與 20 Hz 單格跨越一整步。
+  for (const fps of [60, 30, 24, 20])
+    for (const sign of [1, -1]) {
+      const a = mix.clipAction(calibratedClip(T, 'walk', raw.walk)).play(),
+        turn = pivotFeet(T, g)
+      let prev,
+        max = [0, 0, 0, 0],
+        peak = 0,
+        stance = 0,
+        swing = 0,
+        entry = 0
+      for (let i = 0; i <= fps * 2; i++) {
+        g.position.y = 0
+        const yaw = (i * 7 * sign) / fps
+        g.rotation.y = Math.atan2(Math.sin(yaw), Math.cos(yaw))
+        a.time = (0.2319 + (((i * 7) / fps) * 0.76 * a.getClip().duration) / MARSH_STEP.walk) % a.getClip().duration
+        mix.update(0)
+        const u = turn(g.rotation.y, i > 0, 1 / fps)
+        assert.ok(u >= 0 && u < 1, fps + ' Hz phase ' + u)
+        seatMarsh(g, () => 0, 0)
+        const pts = bones.map(v)
+        if (prev) {
+          const d = pts.map((p, j) => Math.round(p.distanceTo(prev[j]) * 1000))
 
-    d.forEach((s,j)=>{if(s>Math.max(...max))peak=i;max[j]=Math.max(s,max[j])})
-   }
-   prev=pts
-  }
-  console.log(fps,sign,peak,max)
-  for(const mm of max)assert.ok(mm>50&&mm<=Math.min(440,10000/fps),fps+' Hz '+mm+' mm')
-  // 特別補一個跨兩界的卡格，下一格相位須等於完整餘數。
-  turn(0,false)
-  turn(.31,true,.05)
-  const u=turn(.71,true,.05)
-  assert.ok(Math.abs(u-(.71/.349-2))<1e-8)
-  mix.stopAllAction()
- }
- process.exit(0)
+          // 取指定支撐掌的世界位移，不以四掌最小值替代，第一格也算。
+          const v = pts.map((p, j) => p.distanceTo(prev[j]) * fps)
+          assert.ok(turn.support >= 0 && v[turn.support] <= 0.5, fps + ' Hz 支撐 ' + i + ' ' + v)
+          stance = Math.max(stance, v[turn.support])
+          if (i === 1) entry = stance
+          swing = Math.max(swing, ...v.filter((_, j) => j !== turn.support))
+          d.forEach((s, j) => {
+            if (s > Math.max(...max)) peak = i
+            max[j] = Math.max(s, max[j])
+          })
+        }
+        prev = pts
+      }
+      console.log(fps, sign, peak, max, { stance, swing, entry })
+      for (const mm of max) assert.ok(mm > 50 && mm <= Math.min(440, 10000 / fps), fps + ' Hz ' + mm + ' mm')
+      // 特別補一個跨兩界的卡格，下一格相位須等於完整餘數。
+      turn(0, false)
+      turn(0.31, true, 0.05)
+      const u = turn(0.71, true, 0.05)
+      assert.ok(Math.abs(u - (0.71 / 0.349 - 2)) < 1e-8)
+      mix.stopAllAction()
+    }
+  // 轉身銜接急停、5.9 m/s 追擊和衝撞預備，保留實際骨架的混合與貼地。
+  const clips = movesFor(T, raw, {
+    boar_charge: { clip: 'boar_charge', wind: 0.78, strike: 0.6, recover: 1.05, off: 0.2 },
+  })
+  for (const fps of [20, 24, 30, 60])
+    for (const mode of ['stop', 'chase', 'attack']) {
+      let peak = 0,
+        swing = 0,
+        first = 0,
+        end = 0,
+        speed = 0
+      for (const sign of [1, -1]) {
+        const a = mix.clipAction(clips.boar_walk).reset().play(),
+          turn = pivotFeet(T, g)
+        const b = mix.clipAction(clips[mode === 'stop' ? 'boar_idle' : mode === 'attack' ? 'boar_charge' : 'boar_trot'])
+        let prev
+        const n = Math.floor(fps * 0.45)
+        for (let i = 0; i <= n + Math.ceil(fps * 0.2); i++) {
+          const t = Math.max(0, i - n) / fps,
+            d = mode === 'chase' ? t * 5.9 : 0
+          const yaw = (sign * Math.min(i, n) * 7) / fps
+          g.position.set(d * Math.sin(yaw), 0, d * Math.cos(yaw))
+          g.rotation.y = yaw
+          if (!t) {
+            a.time = (0.2319 + (((i * 7) / fps) * 0.76 * a.getClip().duration) / MARSH_STEP.walk) % a.getClip().duration
+            mix.update(0)
+          } else {
+            if (i === n + 1) {
+              b.reset().play()
+              b.crossFadeFrom(a, 0.12, false)
+            }
+            mix.update(1 / fps)
+          }
+          turn(yaw, i > 0 && !t, 1 / fps, mode !== 'attack' || !t)
+          seatMarsh(g, () => 0, 0)
+          const pts = bones.map((b) => b.getWorldPosition(new T.Vector3()))
+          if (prev) {
+            const v = pts.map((p, j) => p.distanceTo(prev[j]) * fps)
+            if (turn.support >= 0) {
+              peak = Math.max(peak, v[turn.support])
+              if (i === 1) first = Math.max(first, v[turn.support])
+              swing = Math.max(...v, swing)
+            }
+            if (i <= n + 1)
+              assert.ok(turn.support >= 0 && v[turn.support] <= 0.5, mode + ' ' + fps + ' 第 ' + i + ' 格 ' + v)
+            if (i === n + 1) end = Math.max(end, v[turn.support])
+            if (t) speed = Math.max(...v, speed)
+          }
+          prev = pts
+        }
+        mix.stopAllAction()
+      }
+      // 支撐、第一格、擺動、交棒、交棒起 0.2 秒內所有足端最大速度（m/s）。
+      console.log(fps, mode, ...[peak, first, swing, end, speed].map((x) => x.toFixed(3)))
+    }
+  process.exit(0)
 }
 // 每個週期取 120 等分。只有相鄰兩次都進入地表 12 mm 內的腳底點才計滑移。
 if(process.argv.includes('--gait')){

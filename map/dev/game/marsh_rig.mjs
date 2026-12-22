@@ -93,95 +93,110 @@ function plant(T,set,front,left,dx,dy,dz,roll,orientation){
   }
 }
 
-// 原地轉向：以角位移交替對角支撐。支撐腳的錨點留在世界座標，
-// 擺動腳跨到下一個落點。由當格肩／髖的實際姿勢反解，不累積上格骨骼偏移。
+// 高速轉身採四拍碎步。每拍至少保留一整個顯示格，下一掌著地後才交棒。
+// 鎖點取上一格實際腳掌位置，不把仍在空中的預定落點當成支撐。
 export function pivotFeet(T,g){
-  // 高速迴身縮短定腳段，把補步分攤到交接前後，避免只用兩格跨完兩步。
-  const span=.349,hold=.365
-  const legs=[]
+  const legs=[],bones=new Map(),saved=new Map()
+  g.traverse(b=>{if(b.isBone)bones.set(b.name,b)})
   for(const front of [true,false])for(const left of [true,false]){
     const name=(front?'front':'rear')+'Upr'+(left?'L':'R')
-    const joint=g.getObjectByName(name)
-    const rest=new T.Vector3((left?1:-1)*(front?.52:.56),.18,front?.805:-.406)
-    const foot=g.getObjectByName(name.replace('Upr','Foot'))
-    const sole=foot.position.clone().multiplyScalar(g.scale.y)
-    legs.push({front,left,rest,joint,foot,sole,anchor:new T.Vector3(),goal:new T.Vector3(),
-      prev:new T.Vector3(),offset:front===left?1:0})
+    const joint=bones.get(name),foot=bones.get(name.replace('Upr','Foot'))
+    const rest=new T.Vector3((left?1:-1)*(front?.44:.49),front?.075:.067,front?.81:-.29)
+    legs.push({front,left,rest,joint,foot,sole:foot.position.clone().multiplyScalar(g.scale.y),
+      anchor:new T.Vector3(),angle:0})
   }
   const axis=new T.Vector3(0,1,0),q=new T.Quaternion(),target=new T.Vector3()
-  const hip=target.clone(),inv=q.clone(),shift=target.clone(),origin=target.clone(),offset=target.clone(),pitch=new T.Quaternion(),right=new T.Vector3(1,0,0)
-  const bones=new Map()
-  g.traverse(b=>{if(b.isBone)bones.set(b.name,b)})
-  const saved=new Map()
+  const identity=q.clone(),flex=q.clone(),hip=target.clone(),inv=q.clone(),shift=target.clone(),offset=target.clone()
   const write=(n,r)=>{
     const bone=bones.get(n)
     bone.quaternion.copy(r)
     if(!saved.has(bone))saved.set(bone,r.clone())
     else saved.get(bone).copy(r)
   }
-  let phase=0,last=null,heading=0,dir=0,pair=0,fade=0
-  return function pivot(yaw,active,dt=1/60,locomotion=true){
+  const order=[3,0,2,1]
+  let last=null,dir=0,phase=0,slot=0,angle=0,fade=0
+  function pivot(yaw,active,dt=1/60,locomotion=true){
     const delta=last===null?0:Math.atan2(Math.sin(yaw-last),Math.cos(yaw-last))
-    heading=last===null?yaw:heading+delta
     last=yaw
-    if(!active||Math.abs(delta)>.8||Math.abs(delta)<.001){
-      // 加速超過轉身門檻時，足部在 0.1 秒內回到走跑片段。攻擊、死亡等立即交還。
-      fade=locomotion?Math.max(0,fade-dt/.1):0
+    pivot.support=-1
+    const release=!active||Math.abs(delta)>.8||Math.abs(delta)<.001
+    const handing=release&&dir&&Math.abs(delta)<.01
+    if(release){
+      fade=Math.max(0,fade-dt/(locomotion?.16:.125))
       if(fade)for(const [bone,from] of saved)bone.quaternion.slerp(from,fade)
       phase=0;dir=0
-      return 0
+      if(!handing)return 0
     }
-    fade=1
-    if(dir!==Math.sign(delta)){
-      dir=Math.sign(delta);pair=0;phase=0
-      origin.copy(g.position)
+    if(!release)fade=1
+    if(!release&&dir!==Math.sign(delta)){
+      dir=Math.sign(delta);slot=0;phase=angle=0
       for(const l of legs){
-        l.angle=heading-delta+dir*span*(hold/2-l.offset)
-        l.anchor.copy(l.rest).applyAxisAngle(axis,l.angle).add(origin)
-        l.prev.setFromMatrixPosition(l.foot.matrixWorld)
-        if(l.prev.distanceToSquared(origin)>2)l.prev.copy(l.rest).add(l.sole).applyAxisAngle(axis,heading-delta).add(origin)
+        l.anchor.setFromMatrixPosition(l.foot.matrixWorld)
+        l.angle=yaw-delta
       }
     }
-    // 逐段消耗角位移，在每個邊界交接世界錨點。跨過多個邊界也只解一次骨架。
-    const travel=Math.abs(delta)/span
-    let remaining=travel
-    while(remaining>0){
-      const step=Math.min(1-phase,remaining)
-      phase+=step
-      remaining-=step
-      if(phase<1)break
-      phase=0;pair^=1
-      for(const l of legs)if(l.offset===pair){
-        l.angle=heading-dir*span*(remaining-hold/2)
-        l.anchor.copy(l.rest).applyAxisAngle(axis,l.angle).add(origin)
-        shift.subVectors(g.position,origin)
-        l.anchor.addScaledVector(shift,1-remaining/travel)
-      }
-    }
-    origin.copy(g.position)
+    const arc=Math.abs(delta)
+    if(!release)phase+=arc/.349
+    while(phase>=1)phase--
+    let support=order[slot]
+    const frames=Math.max(1,Math.min(Math.round(.105/dt),Math.round(.245/arc)))
+    const count=handing?1:Math.max(1,Math.round(frames-angle/arc))
     g.updateMatrixWorld(true)
-    for(const l of legs){
-      const {front,left,joint,rest,anchor,angle}=l
-      const u=Math.max(0,Math.min(1,(phase+(pair^l.offset)-hold)/(2-hold)))
-      const lift=Math.sin(Math.PI*u)**2
-      const next=angle+dir*2*span
-      target.copy(rest).applyAxisAngle(axis,next).add(g.position).lerp(anchor,1-u)
-      target.y=g.position.y+rest.y+lift*.054
-      // 限制足端而非踝關節，包含腳掌本身旋轉掃過的距離。
-      q.setFromAxisAngle(axis,angle+(next-angle)*u)
-      offset.copy(l.sole).applyQuaternion(pitch.setFromAxisAngle(right,lift*.12)).applyQuaternion(q)
-      shift.subVectors(target.add(offset),l.prev).clampLength(0,Math.min(.43,9.6*dt))
-      target.copy(l.prev.add(shift)).sub(offset)
+    if(handing){
+      // 交給下一段時，從剛落地的兩掌中選髖／肩可及的一掌，承住第一格推蹬。
+      let best=Infinity
+      for(const l of legs){
+        if(l.anchor.y-g.position.y>l.rest.y+.025)continue
+        offset.copy(l.sole).applyAxisAngle(axis,l.angle)
+        const d=target.copy(l.anchor).sub(offset).distanceToSquared(hip.setFromMatrixPosition(l.joint.matrixWorld))
+        if(d<best){best=d;support=legs.indexOf(l)}
+      }
+    }
+    pivot.support=support
+    for(let i=0;i<4;i++){
+      if(handing&&i!==support)continue
+      const l=legs[i],{front,left,joint,rest,anchor}=l
+      const ahead=(order.indexOf(i)-slot+4)%4
+      if(ahead&&!handing){
+        const remaining=(ahead-1)*frames+count
+        const lead=delta*(remaining-1+.5*frames)
+        const lift=Math.sin(Math.PI*(remaining-1)/(3*frames))
+        target.copy(rest).applyAxisAngle(axis,yaw+lead).add(g.position)
+        target.y=g.position.y+rest.y
+        const gain=1+.31*Math.sin(Math.PI*(remaining-1)/(3*frames-1))**2
+        shift.subVectors(target,anchor).multiplyScalar((front?1:gain)/remaining)
+        shift.y=0
+        anchor.add(shift.clampLength(0,Math.min(.419,9.4*dt)))
+        anchor.y=target.y+.087*lift
+        l.angle+=Math.atan2(Math.sin(yaw+lead-l.angle),Math.cos(yaw+lead-l.angle))/remaining
+      }
+      q.setFromAxisAngle(axis,l.angle)
+      offset.copy(l.sole).applyQuaternion(q)
+      target.copy(anchor).sub(offset)
       hip.setFromMatrixPosition(joint.matrixWorld)
       joint.parent.getWorldQuaternion(inv).invert()
+      // 到達膝伸展極限時先屈踝，避免 IK 的長度限制拖走已落地的掌。
+      const flexed=handing&&i===support&&target.distanceTo(hip)>(front?.610:.540)
+      if(flexed){
+        const stretch=target.distanceTo(hip)-(front?.610:.540)
+        flex.setFromUnitVectors(shift.copy(offset).normalize(),target.subVectors(anchor,hip).normalize())
+        flex.rotateTowards(identity,Math.max(0,flex.angleTo(identity)-stretch/offset.length()*1.55))
+        q.premultiply(flex)
+        target.copy(anchor).sub(offset.copy(l.sole).applyQuaternion(q))
+      }
       target.sub(hip).applyQuaternion(inv)
       q.premultiply(inv)
       plant(T,write,front,left,
         target.x-(left?1:-1)*(front?.058:.188),target.y+(front?.462:.361),
-        target.z-(front?.043:-.231),lift*.12,q)
+        target.z-(front?.043:-.231),0,q)
+      if(flexed)write(l.foot.name,q.invert().multiply(inv).multiply(flex.setFromAxisAngle(axis,l.angle)))
     }
+    if(handing)return 0
+    angle+=arc
+    if(count===1){slot=(slot+1)%4;angle=0}
     return phase
   }
+  return pivot
 }
 
 function stride(id,t,front,left){
