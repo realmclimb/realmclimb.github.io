@@ -61,6 +61,8 @@ class Backend:
         if u.path.endswith('/signup'):
             self.signups += 1
             return reply(session(N))
+        if u.path.endswith('/logout'):
+            return r.fulfill(status=204, headers=head)
         if u.path.endswith('/token'):
             if self.auth == 'gone':
                 return reply(dict(code=400, error_code='refresh_token_not_found', msg='Invalid Refresh Token: Refresh Token Not Found'), 400)
@@ -131,6 +133,8 @@ status = lambda p: p.inner_text('#accountStatus')
 get = lambda p, k: p.evaluate('k=>localStorage.getItem(k)', k)
 can = lambda p: p.wait_for_function('!bStart.disabled&&!!bStart.onclick')
 synced = lambda p, ms=30000: p.wait_for_function('window.RCMP&&RCMP.dbg().sv.ready&&RCMP.saver.state==="synced"', timeout=ms)
+# 補送：第一次寫入就是原主、依據雲端第 5 版、內容是四級。版本號只要更大（開頁後就有進度時，save.js 會多跳一號）
+caught_up = lambda api: bool(api.writes) and api.writes[0][0] == A and api.writes[0][1] > 5 and api.writes[0][2:] == (5, '{"lv":4}')
 back = lambda p: p.evaluate("dispatchEvent(new Event('online'))")
 
 
@@ -192,7 +196,7 @@ def lost_offline(newer):
             assert not api.writes and api.rows[A]['map1']['sv'] == 9 and get(p, 'rc_grow') == '{"lv":4}'
         else:
             synced(p)
-            assert api.writes[0] == (A, 6, 5, '{"lv":4}') and '已接上' in p.evaluate('accountStatus.textContent'), api.writes
+            assert caught_up(api) and '已接上' in p.evaluate('accountStatus.textContent'), api.writes
         assert not api.signups
     return run
 
@@ -290,7 +294,7 @@ def busy(p, api):
     assert get(p, AUTH) is None and json.loads(get(p, KEPT))['user']['id'] == A
     api.auth = 'up'
     synced(p, 100000)
-    assert api.writes[0] == (A, 6, 5, '{"lv":4}') and not api.signups and get(p, KEPT) is None, api.writes
+    assert caught_up(api) and not api.signups and get(p, KEPT) is None, api.writes
     assert json.loads(get(p, AUTH))['user']['id'] == A
 
 
@@ -300,6 +304,64 @@ def dead_blank(p, api):
     assert p.inner_text('#bStart') == '開始試玩（訪客）'
     p.wait_for_function('localStorage.mp_uid', timeout=30000)
     assert get(p, 'mp_uid') == N and api.signups == 1
+
+
+def sign_in(p, uid):
+    """換成另一個 Google 帳號登入後重新開頁（跳去 Google 的那一段由 account_test.py 驗）。"""
+    p.goto(p.url.split('/map/')[0] + '/map/privacy.html')
+    p.evaluate('([k,s])=>localStorage.setItem(k,s)', [AUTH, json.dumps(session(uid, linked=True))])
+    p.goto(p.url.replace('privacy.html', 'index.html?mp=1&q=low'), wait_until='domcontentloaded')
+
+
+def swap_back(way):
+    def run(p, api):
+        """甲三級上雲、離線玩到四級 → 換到乙（或登出）→ 回甲：接四級並補存，乙的雲端不受影響；再換一次也不會倒退。"""
+        play(p, '繼續冒險')
+        level4(p)
+        p.wait_for_timeout(1000)
+        assert not api.writes
+        if way == 'logout':
+            p.reload(wait_until='domcontentloaded')
+            can(p)
+            p.click('#googleLogout')
+            p.click('#accountChoice [value=switch]')
+            p.wait_for_function("window.RCMP&&!localStorage.rc_name&&!bStart.disabled&&!localStorage['realm.map.signout']", timeout=40000)
+        api.cut = False
+        for turn in range(2):
+            sign_in(p, B)
+            can(p)
+            assert get(p, 'rc_name') == '雲端' and json.loads(get(p, 'realm.map.local.' + A))['rc_grow'] == '{"lv":4}'
+            synced(p)
+            sign_in(p, A)
+            can(p)
+            assert get(p, 'rc_grow') == '{"lv":4}' and get(p, 'rc_name') == '旅人'
+            synced(p)
+            mine = [w for w in api.writes if w[0] == A]
+            assert mine[0][2:] == (5, '{"lv":4}') and all(w[3] == '{"lv":4}' for w in mine), api.writes
+            assert api.rows[A]['map1']['ls']['rc_grow'] == '{"lv":4}' and api.rows[B]['map1']['ls']['rc_grow'] == '{"lv":8}'
+            assert p.locator('#mpAsk').count() == 0
+    return run
+
+
+def swap_fork(p, api):
+    """別台把甲玩到六級、這台備份是四級：看到兩邊才選。取消時三份都不動；選這台的之後不再問第二次。"""
+    p.wait_for_selector('#accountChoice[open]')
+    text = p.inner_text('#accountChoice')
+    assert '6 級' in text and '4 級' in text and '備份' in text, text
+    shot(p, '標題_兩邊各有新進度')
+    rows, slot = json.dumps(api.rows), get(p, 'realm.map.local.' + A)
+    p.keyboard.press('Escape')
+    p.wait_for_function("accountStatus.textContent.includes('還沒選擇')")
+    p.wait_for_timeout(9500)
+    assert p.inner_text('#bStart') == '選擇進度' and not p.evaluate('!!window.RCMP') and not p.evaluate('!!window.entered')
+    shot(p, '標題_還沒選擇')
+    assert not api.writes and json.dumps(api.rows) == rows and get(p, 'realm.map.local.' + A) == slot and get(p, 'rc_name') == '雲端'
+    p.click('#bStart')
+    p.click('#accountChoice button:has-text("這台電腦")')
+    can(p)
+    synced(p)
+    assert get(p, 'rc_grow') == '{"lv":4}' and api.writes[0][0] == A and api.writes[0][2:] == (7, '{"lv":4}'), api.writes
+    assert p.locator('#mpAsk').count() == 0 and '"lv\\":6' in get(p, 'realm.map.past.' + A)
 
 
 def usual(p, api):
@@ -333,6 +395,11 @@ def main():
         go('讀不到雲端_沒有主人記號', Backend(cut=True, rows=dict(others)), HERO, cut_play('guest'), google)
         go('讀不到雲端_標題自己恢復', Backend(cut=True, rows=dict(others)), MINE, cut_title, google)
         old = {k: v for k, v in MINE.items() if k != 'realm.map.owner'}
+        go('換帳號_來回接得上', Backend(cut=True, rows=dict(others)), MINE, swap_back('switch'), session(A, linked=True))
+        go('換帳號_登出再登入', Backend(cut=True, rows=dict(others)), MINE, swap_back('logout'), session(A, linked=True))
+        there = {**{k: v for k, v in MINE.items() if k.startswith(('rc_', 'mp_'))}, 'rc_grow': '{"lv":4}'}
+        go('換帳號_兩邊各有新進度', Backend(rows={A: cloud(7, 6, 'x'), B: others[B]}), {'rc_cid': 'cb', 'rc_name': '雲端', 'rc_look': 'e30=', 'rc_grow': '{"lv":8}', 'mp_sv': '9', 'mp_svc': '9',
+            'realm.map.owner': B, 'mp_uid': B, 'realm.map.local.' + A: json.dumps(there)}, swap_fork, session(A, linked=True))
         if choice:
             go = lambda *a: None
         go('舊訪客憑證作廢', Backend(auth='gone', rows=dict(same)), old, dead, session(A, -600))

@@ -8,11 +8,25 @@ from shutil import which
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from entry_safe_test import A, AUTH, B, HERO, MINE, N, Backend, cloud, get, session, smoke
+from entry_safe_test import A, AUTH, B, MINE, N, Backend, cloud, get, session, smoke
 
 out = Path(sys.argv[1])
 out.mkdir(parents=True, exist_ok=True)
 failed = []
+
+
+def grow(lv):
+    """完整的成長存檔。只有等級的殘缺存檔會被遊戲當成損壞、停止覆寫，測不到存檔。"""
+    return json.dumps(dict(lv=lv, exp=0, st={k: 5 for k in ('str', 'agi', 'acc', 'int', 'luk', 'end')}, pts=(lv - 1) * 10, kc={}, sk=[], orb=lv), separators=(',', ':'))
+
+
+def full(sv, lv, *a):
+    row = cloud(sv, lv, *a)
+    row['map1']['ls']['rc_grow'] = grow(lv)
+    return row
+
+
+MINE = {**MINE, 'rc_grow': grow(3)}
 
 
 def enter(p, create=False):
@@ -43,21 +57,24 @@ def run(b, url, name, api, data, sess, online, create=False):
         p.goto(url, wait_until='domcontentloaded')
         enter(p, create)
         took = time.time() - t
+        lv = p.evaluate('__grow.get().lv')
+        assert lv == (1 if create else 3), ('等級讀錯', lv)
         before = get(p, 'rc_grow')
         p.evaluate("()=>window.__grow.exp(5,'quest')")
         p.wait_for_function('b=>localStorage.rc_grow!==b', arg=before)
         p.wait_for_timeout(6000)
+        assert json.loads(get(p, 'rc_grow'))['exp'] == 5 and json.loads(get(p, 'rc_grow'))['lv'] == lv
         hud = p.inner_text('#mpHud')
         p.screenshot(path=str(out / f'地圖_{name}.jpg'), type='jpeg', quality=85)
         if online:
             p.wait_for_function('RCMP.saver.state==="synced"&&!window.RC_ENTRY')
-            assert api.writes and all(w[0] == online for w in api.writes), api.writes
+            assert api.writes and all(w[0] == online for w in api.writes) and json.loads(api.writes[-1][3])['exp'] == 5, api.writes
         else:
             assert p.evaluate('!!window.RC_ENTRY&&RCMP.writable') and not api.writes and not api.signups and '單機' in hud and '本機' in hud, (hud, api.writes)
         assert not api.errors, api.errors
         print(f'通過 {name}：{took:.0f} 秒進到遊戲｜{hud!r}｜寫入 {[(w[0][-1], w[1], w[2]) for w in api.writes]}', flush=True)
     except Exception:
-        print('失敗', name, p.evaluate("[document.body.className,!!window.__mpHost,document.querySelector('#accountStatus')?.textContent]"), api.writes, api.signups, api.errors, flush=True)
+        print('失敗', name, p.evaluate("[window.RCMP?.dbg().sv,document.body.className,!!window.__mpHost,document.querySelector('#accountStatus')?.textContent]"), api.writes, api.signups, api.errors, flush=True)
         p.screenshot(path=str(out / f'地圖_失敗_{name}.jpg'), type='jpeg', quality=85)
         traceback.print_exc(limit=-4)
         failed.append(name)
@@ -68,11 +85,11 @@ def run(b, url, name, api, data, sess, online, create=False):
 srv = ThreadingHTTPServer(('127.0.0.1', 0), partial(smoke.Local, directory=str(smoke.ROOT)))
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{srv.server_port}/map/index.html?mp=1&q=low'
-both = {A: cloud(5, 3), B: cloud(9, 8, 'x', 'cb', '雲端')}
+both = {A: full(5, 3), B: full(9, 8, 'x', 'cb', '雲端')}
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
-    run(b, url, '程式404_老玩家', Backend(404, rows={A: cloud(5, 3)}), MINE, session(A), A)
-    run(b, url, '舊訪客憑證作廢', Backend(auth='gone', rows={A: cloud(5, 3)}), {k: v for k, v in MINE.items() if k != 'realm.map.owner'}, session(A, -600), None)
+    run(b, url, '程式404_老玩家', Backend(404, rows={A: full(5, 3)}), MINE, session(A), A)
+    run(b, url, '舊訪客憑證作廢', Backend(auth='gone', rows={A: full(5, 3)}), {k: v for k, v in MINE.items() if k != 'realm.map.owner'}, session(A, -600), None)
     run(b, url, '讀不到雲端角色', Backend(cut=True, rows=both), MINE, session(B, linked=True), None)
     run(b, url, '程式404_第一次來', Backend(404), {}, None, N, create=True)
     b.close()

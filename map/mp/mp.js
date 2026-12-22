@@ -19,7 +19,7 @@
      ?sbfake=… 假後端（client.js 原有，測試用）｜?nopos 進遊戲不回到上次位置。
    每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
 
-import { accepts, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
+import { accepts, collect, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
 import { chatOutbox, receiveChat } from './chat.mjs';
 import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
 import { createWear } from '../dev/game/cosmetic_wear.mjs';
@@ -98,18 +98,9 @@ const SV = { uid: null, db: null, doc: null, client: null, tok: '', base: '', ke
    舊角色（重新創角前）的任務、背包、掉落、商店…不收，免得重新創角幾次就把 40000 字元上限吃光。
    新增每角色的鍵請照 rc_<名稱>_<rc_cid> 命名並把名稱加進 PERCHAR。總量超過上限時，先收角色核心資料。 */
 
-const CORE = /^rc_(?:cid|name|look|grow)$/, SKIPPED = new Set();
-function collectLS() {
-  const o = {}; let total = 0; const cid = ls.get('rc_cid') || '';
-  const keys = [];
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || !accepts(k, cid)) continue;   /* 別的角色的資料 */
-    keys.push(k); } } catch (e) {}
-  /* 角色核心 → 目前角色的每角色資料 → 其他（設定等）；同一類依名稱排序（每次結果一樣，版本比對才穩定） */
-  const rank = k => (CORE.test(k) ? 0 : PERCHAR.test(k) ? 1 : 2);
-  keys.sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
-  for (const k of keys) { const v = ls.get(k); if (v == null || v.length > 16000) continue; if (total + v.length + k.length > 40000) { if (!SKIPPED.has(k)) { SKIPPED.add(k); LOG('雲端快照超過上限，略過', k); } continue; } o[k] = v; total += v.length + k.length; }
-  return o;
-}
+const SKIPPED = new Set();
+const CORE = /^rc_(?:cid|name|look|grow)$/;
+const collectLS = () => { try { return collect(localStorage, k => { if (!SKIPPED.has(k)) { SKIPPED.add(k); LOG('雲端快照超過上限，略過', k); } }); } catch (e) { return {}; } };
 function curPos() {
   /* 12-15 Astra #94 審查 P1：創角中主角站在出生點，不是任何角色的位置：存檔照用本機記著的（舊角色）位置 */
   if (H && H.P && Number.isFinite(H.P.X) && !H.ccMode) { const P = H.P; return { X: Math.round(P.X * 100) / 100, Y: Math.round(P.Y * 100) / 100, y: Math.round(P.y * 100) / 100, f: Math.round(P.head * 1000) / 1000 }; }
@@ -255,6 +246,8 @@ async function cloudInit() {
   /* 上次在這台發現雲端較新、玩家按了重新載入：採用雲端 */
   const y = num('mp_yield'); if (y) { if (m && +m.sv >= y) dec = 'restore'; ls.set('mp_yield', ''); }
   const csv = m && Number.isFinite(+m.sv) ? +m.sv : 0;
+  /* 標題畫面已經讓玩家看過雲端這一版、選了這台的（account.mjs）：同一版不再問第二次。雲端又變了就照常再問 */
+  if (dec === 'diverge' && csv && num('mp_pick') === csv) dec = 'push';
   if (otherUid) dec = m && m.ls ? 'restore' : 'uid';
   LOG('雲端存檔：雲端版本', csv, '本機版本', L.sv, '→', dec);
   if (newChar() && !otherUid && !LATE && (dec === 'restore' || dec === 'diverge')) { LOG('雲端存檔是重新創角前的角色，不讀回，改存新角色'); dec = 'push'; }

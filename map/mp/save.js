@@ -26,8 +26,8 @@ const REASON = {
 export const classOf = r => CLS[REASON[r] || 'normal'];
 export const POS = { minMs: 3000, everyMs: 10000, far: 50, moved: 0.5 };
 
-/* FNV-1a 32 位元雜湊（比對進度內容有沒有變；40 KB 字串約 0.1 毫秒） */
-export function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
+import { fnv } from './progress.mjs';
+export { fnv };
 
 /* 讀回時的決定（純函式）：
    L：{ sv 本機版本, base 最後看到的雲端版本, t 本機最後變更時間, dev 本裝置, cid 本機角色, legacyT 舊版已同步時間 }

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as sb from '../../js/sb/client.js'
 import { startAccount } from './account.mjs'
+import { contents } from './backup.mjs'
+import { fnv } from './progress.mjs'
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
 const cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b, html.indexOf(a)))
@@ -30,8 +32,12 @@ const flush = async () => { for (let i = 0; i < 40; i++) await new Promise(r => 
 
 /* server：account（帳號程式 ok／404）、token（換憑證 ok 或錯誤代碼）、row（雲端存檔）、get（player_get ok／cut／hang） */
 function open(t, local, server = {}) {
-  const S = Object.assign({ account: 'ok', token: 'ok', row: CLOUD, get: 'ok', imports: [], tokens: 0, signups: 0, reloads: 0 }, server)
+  const S = Object.assign({ account: 'ok', token: 'ok', row: CLOUD, get: 'ok', imports: [], tokens: 0, signups: 0, reloads: 0, asked: [] }, server)
   const store = new Store(local), session = new Store(), els = {}, wins = {}
+  // 選擇視窗：S.pick(按鈕文字們) 回傳要按第幾個，-1 是取消。createElement 只有它會用到
+  const dialog = els.accountChoice = { p: {}, sw: { value: 'switch' }, more: [], returnValue: '', querySelector: q => q === 'p' ? dialog.p : q === 'form' ? form : dialog.sw,
+    showModal() { S.asked.push(dialog.more.map(b => b.textContent)); const n = (S.pick || (() => -1))(S.asked.at(-1)); dialog.returnValue = n < 0 ? '' : dialog.more[n].value; queueMicrotask(() => dialog.onclose()) } }
+  const form = { querySelector: () => dialog.sw, appendChild: b => dialog.more.push(b) }
   const el = id => els[id] ||= { id, hidden: ['googleLogin', 'bNew', 'googleLogout', 'accountRetry'].includes(id), disabled: ['bStart', 'bNew'].includes(id), textContent: id === 'bStart' ? '開始試玩（訪客）' : '', remove() {} }
   const listeners = [], tell = (ev, s) => listeners.forEach(f => f(ev, s))
   const swap = async rt => {   // 登入元件換憑證：伺服器拒絕時自己把手上那份刪掉
@@ -57,7 +63,7 @@ function open(t, local, server = {}) {
   sb.__reset(); sb.enableMapPKCE(); sb.__setClient(client)
   let now = 0; const timers = []
   const set = (f, ms) => { const o = { at: now + ms, f }; timers.push(o); return o }, clear = o => { const i = timers.indexOf(o); if (i >= 0) timers.splice(i, 1) }
-  const globals = { document: { getElementById: el }, localStorage: store, sessionStorage: session, history: { replaceState() {} },
+  const globals = { document: { getElementById: el, createElement: () => ({ style: {}, remove() { dialog.more.splice(dialog.more.indexOf(this), 1) } }) }, localStorage: store, sessionStorage: session, history: { replaceState() {} },
     location: { href: 'https://x/', search: '', reload() { S.reloads++ } }, addEventListener: (k, f) => { (wins[k] ||= []).push(f) }, dispatchEvent() {} }
   const old = {}
   for (const k in globals) { old[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: globals[k], configurable: true, writable: true }) }
@@ -188,4 +194,93 @@ test('一切正常時和原本一樣：不多問、不多寫、不留憑證副�
   await g.wait(1000)
   assert.ok(g.account && !g.account.local && !window.RC_ENTRY); assert.deepEqual(Object.fromEntries(g.store.m), local)
   const fresh = open(t, {}); await fresh.wait(1000); assert.ok(fresh.account && !fresh.account.local); assert.equal(fresh.store.length, 0)
+})
+
+/* 12-23 Astra 第二輪 P1：切換帳號、登出時，還沒上雲的進度只剩這台的備份。切回來要接得上，任何時候都不能被較舊的蓋掉 */
+const LOCALS = 'realm.map.local.'
+const save = (lv, cid = 'ca') => ({ rc_cid: cid, rc_name: '甲' + cid, rc_look: 'e30=', rc_grow: '{"lv":' + lv + '}' })
+const cloudOf = (sv, lv, cid = 'ca') => ({ map1: { v: 2, sv, t: sv, cid, dev: 'x', ls: save(lv, cid) } })
+// 從雲端第 sv 版（synced 級）玩到 lv 級、還沒上雲
+const played = (sv, synced, lv, cid = 'ca') => ({ ...save(lv, cid), mp_sv: String(sv), mp_svc: String(sv), mp_svh: fnv(JSON.stringify(contents(save(synced)))), mp_uid: A })
+const level = store => JSON.parse(store.getItem('rc_grow')).lv
+const copies = (g, id = A) => [...g.store.m].filter(([k]) => k.startsWith(LOCALS + id)).map(([, v]) => JSON.parse(JSON.parse(v).rc_grow).lv)
+const asUser = (g, user) => ({ ...Object.fromEntries(g.store.m), [AUTH]: auth(user) })
+async function to(t, data, user, row, server = {}) { const g = open(t, { ...data, [AUTH]: auth(user) }, { row, ...server }); await g.wait(1000); return g }
+
+test('甲離線玩到四級、切到乙、切回甲：用四級接續並且會補存；再切來切去備份不會被三級蓋掉', async t => {
+  let g = await to(t, { ...played(5, 3, 4), 'realm.map.owner': A }, member(B), CLOUD)
+  assert.equal(g.store.getItem('rc_name'), '雲端'); assert.deepEqual(copies(g), [4])
+  g = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3))
+  assert.equal(level(g.store), 4); assert.equal(g.S.asked.length, 0); assert.match(g.text(), /已接回/)
+  assert.ok(+g.store.getItem('mp_sv') > 5); assert.equal(g.store.getItem('mp_svc'), '5'); assert.equal(g.store.getItem('mp_uid'), A)   // 會補送、依據第 5 版
+  g = await to(t, asUser(g, member(B)), member(B), CLOUD); assert.deepEqual(copies(g), [4])
+  g = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3)); assert.equal(level(g.store), 4)
+})
+test('已經中招的人（目前是雲端三級、備份是四級）：切走時不蓋掉四級，切回來就接上', async t => {
+  let g = await to(t, { ...played(5, 3, 3), 'realm.map.owner': A, [LOCALS + A]: JSON.stringify(played(5, 3, 4)) }, member(B), CLOUD)
+  assert.deepEqual(copies(g), [4])
+  g = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3)); assert.equal(level(g.store), 4)
+})
+test('登出版本：沒上雲的四級，登出、當訪客、再登入都接得上；登出兩次也只有一份', async t => {
+  let g = open(t, { ...played(5, 3, 4), 'realm.map.owner': A, 'realm.map.signout': A, [AUTH]: auth(member(A)) }); await g.wait(1000)
+  assert.deepEqual(copies(g), [4]); assert.equal(g.store.getItem('rc_name'), null)
+  g = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3)); assert.equal(level(g.store), 4)
+  g = open(t, { ...asUser(g, member(A)), 'realm.map.signout': A }); await g.wait(1000); assert.deepEqual(copies(g), [4])
+  g = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3)); assert.equal(level(g.store), 4)
+})
+test('標題按登出時先備份一次、重新整理後又備份一次：同一段進度只留最新的一份', async t => {
+  const g = await to(t, { ...played(5, 3, 4), 'realm.map.owner': A }, member(A), cloudOf(5, 3))
+  g.S.pick = undefined
+  const { stash } = await import('./backup.mjs'), local = () => Object.fromEntries([...g.store.m].filter(([k]) => /^(rc_|mp_)/.test(k)))
+  stash(g.store, A, local()); g.store.setItem('rc_grow', '{"lv":5}'); stash(g.store, A, local())
+  assert.deepEqual(copies(g), [5])
+})
+const fork = { 'realm.map.owner': B, ...save(8, 'cb'), mp_sv: '9', mp_svc: '9', mp_svh: fnv(JSON.stringify(contents(save(8, 'cb')))), [LOCALS + A]: JSON.stringify(played(5, 3, 4)) }
+test('兩邊各有新進度：讓玩家看到兩邊再選；選哪一份就用哪一份，另一份留著', async t => {
+  let g = await to(t, fork, member(A), cloudOf(7, 6), { pick: () => 0 })
+  assert.equal(g.S.asked.length, 1); assert.match(g.S.asked[0][0], /雲端.*6 級/); assert.match(g.S.asked[0][1], /這台電腦.*4 級/)
+  assert.equal(level(g.store), 6); assert.deepEqual(copies(g), [])
+  assert.equal(JSON.parse(JSON.parse(g.store.getItem('realm.map.past.' + A))[0].rc_grow).lv, 4)
+  g = await to(t, fork, member(A), cloudOf(7, 6), { pick: () => 1 })
+  assert.equal(level(g.store), 4); assert.equal(g.store.getItem('mp_svc'), '7'); assert.ok(+g.store.getItem('mp_sv') > 7); assert.equal(g.store.getItem('mp_pick'), '7')
+  assert.equal(JSON.parse(JSON.parse(g.store.getItem('realm.map.past.' + A))[0].rc_grow).lv, 6)
+})
+test('選擇時取消：不能開始、不會變成先玩，本機、備份、雲端都沒動；再選一次就能繼續', async t => {
+  const g = await to(t, fork, member(A), cloudOf(7, 6)), before = JSON.stringify([...g.store.m].filter(([k]) => k !== AUTH))
+  await g.wait(60000)
+  assert.ok(!g.account); assert.match(g.text(), /還沒選擇/); assert.equal(g.S.asked.length, 1)
+  assert.equal(before, JSON.stringify([...g.store.m].filter(([k]) => k !== AUTH))); assert.deepEqual(copies(g), [4]); assert.equal(g.store.getItem('realm.map.owner'), B)
+  g.S.pick = () => 1; g.el('bStart').onclick(); await g.wait(); assert.equal(level(g.store), 4); assert.ok(g.account)
+})
+test('選擇期間另一個分頁換了帳號：照舊畫面的選擇不算，不動任何一份', async t => {
+  const g = await to(t, fork, member(A), cloudOf(7, 6))
+  g.S.pick = () => { g.store.setItem('realm.map.owner', 'cccc'); return 0 }
+  g.el('bStart').onclick(); await g.wait(); assert.ok(!g.account); assert.deepEqual(copies(g), [4]); assert.equal(g.store.getItem('rc_cid'), 'cb')
+})
+test('重新創角、換過角色、基準不明、備份別的帳號的記號：都不自動決定', async t => {
+  for (const [name, copy, row] of [['這台重新創角', played(5, 3, 1, 'cn'), cloudOf(5, 3)], ['別台重新創角', played(5, 3, 4), cloudOf(8, 1, 'cz')],
+    ['沒有基準', { ...save(4) }, cloudOf(5, 3)], ['記號是別人的', { ...played(5, 3, 4), mp_uid: B }, cloudOf(5, 3)], ['雲端版本倒退', played(5, 3, 4), cloudOf(4, 2)]]) {
+    const g = await to(t, { ...fork, [LOCALS + A]: JSON.stringify(copy) }, member(A), row)
+    assert.equal(g.S.asked.length, 1, name); assert.ok(!g.account, name); assert.equal(JSON.stringify(copy), g.store.getItem(LOCALS + A), name)
+  }
+})
+test('備份早就在雲端：照常讀雲端，不多問；雲端沒有存檔就用備份', async t => {
+  let g = await to(t, { ...fork, [LOCALS + A]: JSON.stringify(played(5, 3, 3)) }, member(A), cloudOf(9, 8)); assert.equal(level(g.store), 8); assert.equal(g.S.asked.length, 0)
+  g = await to(t, { ...fork, [LOCALS + A]: JSON.stringify(played(5, 4, 4)) }, member(A), cloudOf(6, 4)); assert.equal(g.S.asked.length, 0)
+  g = await to(t, fork, member(A), {}); assert.equal(level(g.store), 4); assert.equal(g.S.asked.length, 0)
+})
+test('兩份都沒上雲（舊版留下的）：各放一份，切回來三選一；空間不足就不換帳號', async t => {
+  const now = { ...played(5, 3, 7), 'realm.map.owner': A, [LOCALS + A]: JSON.stringify(played(5, 3, 4)) }
+  let g = await to(t, now, member(B), CLOUD); assert.deepEqual(copies(g).sort(), [4, 7])
+  g = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3), { pick: list => list.findIndex(x => x.includes('7 級')) })
+  assert.equal(g.S.asked[0].length, 3); assert.equal(level(g.store), 7); assert.deepEqual(copies(g), [])
+  assert.equal(JSON.parse(g.store.getItem('realm.map.past.' + A)).length, 2)
+  g = open(t, { ...now, [AUTH]: auth(member(B)) }); const put = g.store.setItem.bind(g.store); g.store.setItem = (k, v) => { if (k.startsWith(LOCALS)) throw Error('滿了'); put(k, v) }
+  await g.wait(20000); assert.equal(level(g.store), 7); assert.equal(g.store.getItem('realm.map.owner'), A); assert.deepEqual(copies(g), [4])
+})
+test('寫到一半關頁：重開照樣接回四級', async t => {
+  const g = open(t, { ...fork, [AUTH]: auth(member(A)) }, { row: cloudOf(5, 3) }), put = g.store.setItem.bind(g.store); let off = false
+  g.store.setItem = (k, v) => { if (off || k === 'rc_grow' && v.includes('4')) { off = true; throw Error('關頁') } put(k, v) }
+  await g.wait(100); assert.ok(off); assert.deepEqual(copies(g), [4])
+  const next = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3)); assert.equal(level(next.store), 4); assert.equal(next.store.getItem('realm.map.switch'), null)
 })

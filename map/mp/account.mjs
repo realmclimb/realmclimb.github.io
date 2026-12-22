@@ -2,14 +2,14 @@
 import { enableMapPKCE, getClient, ensureSession, withTimeout, SESSION_KEY } from '../../js/sb/client.js'
 
 import { progressOf } from './progress.mjs'
+import { stash, weigh, resume, settle, contents } from './backup.mjs'
 
 const FLOW = 'realm.map.oauth'
 const OWNER = 'realm.map.owner'
 const SWITCH = 'realm.map.switch'
-const BACKUP = 'realm.map.local.'
 const SIGNOUT = 'realm.map.signout'
 const KEPT = 'realm.map.auth'   // 換不到新憑證時，登入元件會把手上那份刪掉（服務忙、額度用完也會）。訪客的憑證只有這台有，另外留一份下次再試
-const syncKeys = ['mp_uid','mp_pos','mp_post','mp_saveT','mp_sv','mp_svc','mp_svh','mp_svt','mp_yield','mp_common']
+const syncKeys = ['mp_uid','mp_pos','mp_post','mp_saveT','mp_sv','mp_svc','mp_svh','mp_svt','mp_yield','mp_common','mp_line','mp_pick']
 const ownKey = k => k.startsWith('rc_') || syncKeys.includes(k)
 const conflict = e => /identity_already_exists|identity_already_linked|email_exists|already (?:exists|linked|registered)/i.test([e?.code,e?.message].join(' '))
 const data = r => { if (r?.error) throw r.error; return r.data }
@@ -53,7 +53,8 @@ function localCopy(store) {
 
 // 只在換 UID 時替換本機資料。備份在 rc_ 和 mp_ 之外，沒有登入憑證，也不會進入雲端快照。
 // 先保存備份與待切換標記，再清換資料；配額不足或中途關頁時，重開仍會先完成讀取。
-export function activate(store, uid, row) {
+// pick.use＝改用這台的備份接續（怎麼決定見 backup.mjs 的 weigh）。沒有就用雲端那一列。
+export function activate(store, uid, row, pick = null) {
   if (row != null && (typeof row !== 'object' || Array.isArray(row))) throw new Error('存檔格式錯誤')
   const m = row?.map1
   if (m != null && (![1,2].includes(m.v) || !m.ls || typeof m.ls !== 'object' || Array.isArray(m.ls)))
@@ -62,11 +63,13 @@ export function activate(store, uid, row) {
   const old = store.getItem(OWNER) || store.getItem('mp_uid')
   const prev = localCopy(store)
   if (!store.getItem(SWITCH)) {
-    if (Object.keys(prev).length) store.setItem(BACKUP+(old || 'guest'), JSON.stringify(prev))
+    stash(store, old || 'guest', prev)
     store.setItem(SWITCH, uid)
   }
   for (const k of Object.keys(prev)) store.removeItem(k)
-  if (m) {
+  if (pick?.use) {
+    for (const [k,v] of Object.entries(resume(pick.use.copy,uid,row))) if (ownKey(k)) store.setItem(k,String(v))
+  } else if (m) {
     for (const [k,v] of Object.entries(data)) store.setItem(k,v)
     const pos = row.map1pos
     const p = pos && (!pos.cid || pos.cid === m.cid) && +pos.t >= +m.t && (!m.sv || +pos.sv >= +m.sv) ? pos : m.pos
@@ -80,6 +83,7 @@ export function activate(store, uid, row) {
   }
   store.setItem(OWNER,uid)
   store.removeItem(SWITCH)
+  if (pick?.use || pick?.asked) settle(store,uid,pick,row)   // 最後才收備份：中途關頁，重開會從頭再比一次
 }
 
 // 新版儲存器先暫停，舊版地圖也停止離頁寫回。此時可能有另一個分頁剛切換帳號。
@@ -98,6 +102,33 @@ function choose(text, ok = '改用 Google 帳號的角色') {
     dialog.showModal()
   })
 }
+// 兩邊都有對方沒有的進度，或分不清哪份較新：讓玩家看清楚再選。回傳第幾個，取消是 -1
+function chooseCopy(options) {
+  const dialog = document.getElementById('accountChoice'), form = dialog.querySelector('form'), old = form.querySelector('button[value="switch"]')
+  dialog.querySelector('p').textContent = '這個帳號有不同的進度，沒辦法自動分出該用哪一份，請選擇要繼續的那一份。沒選的會在這台電腦留一份備份。按取消，每一份都不會動。'
+  old.hidden = true
+  const added = options.map((text,i) => {
+    const b = document.createElement('button')
+    b.value = 'copy' + i; b.textContent = text; b.style.display = 'block'
+    form.appendChild(b)
+    return b
+  })
+  dialog.returnValue = ''
+  return new Promise(resolve => {
+    dialog.onclose = () => {
+      old.hidden = false
+      for (const b of added) b.remove()
+      const n = /^copy(\d+)$/.exec(dialog.returnValue)
+      resolve(n ? +n[1] : -1)
+    }
+    dialog.showModal()
+  })
+}
+const describe = (where, o, t) => {
+  let lv = 1
+  try { lv = JSON.parse(o.rc_grow).lv || 1 } catch {}
+  return where + '：' + (o.rc_name || '旅人') + '，' + lv + ' 級' + (+t > 1e12 ? '（' + new Date(+t).toLocaleString('zh-TW') + '）' : '')
+}
 
 // 失敗就丟出去，由 index.html 的 accountStart 決定能不能先玩本機進度，並且再叫一次（job 的說明也在那裡）
 export async function startAccount(job = {}) {
@@ -106,7 +137,7 @@ export async function startAccount(job = {}) {
   const signedOut = localStorage.getItem(SIGNOUT)
   if (signedOut) {
     const mine = localCopy(localStorage)
-    if (signedOut !== '?' && Object.keys(mine).length) try { localStorage.setItem(BACKUP + signedOut, JSON.stringify(mine)) } catch (e) {}
+    if (signedOut !== '?') try { stash(localStorage, signedOut, mine) } catch (e) {}
     for (const k of Object.keys(mine)) localStorage.removeItem(k)
     for (const k of [OWNER, SWITCH, SESSION_KEY, KEPT, SIGNOUT]) localStorage.removeItem(k)
   }
@@ -189,7 +220,7 @@ export async function startAccount(job = {}) {
       let kept = false
       try {
         const mine = localCopy(localStorage)
-        if (uid && Object.keys(mine).length) localStorage.setItem(BACKUP + uid, JSON.stringify(mine))
+        if (uid) stash(localStorage, uid, mine)
         kept = !!uid
       } catch (e) {}
       if (!saved && !kept && !await choose('最近的進度可能還沒存到雲端，這台電腦也沒有空間備份。現在登出可能遺失這段進度。仍要登出嗎？', '仍要登出')) {
@@ -232,22 +263,52 @@ export async function startAccount(job = {}) {
       }
     }
   }
+  // 這個帳號在這台有沒有還沒上雲的進度。分不清就等玩家選；沒選之前本機、備份、雲端都不動，也不能開始遊戲
+  async function which(row) {
+    const from = owned()
+    let w = weigh(localStorage,user.id,row), n = -1
+    if (w.way !== 'ask') return w
+    job.login = true
+    const start = $('bStart'), out = $('googleLogout'), m = row?.map1
+    const picks = [...m?.ls ? [undefined] : [], ...w.open]   // undefined＝雲端那份
+    const texts = picks.map(b => b ? describe('這台電腦',contents(b.copy),Math.max(+b.copy.mp_svt || 0,+b.copy.mp_post || 0)) : describe('雲端',m.ls,m.t))
+    for (;;) {
+      start.disabled = true
+      n = await chooseCopy(texts)
+      if (n >= 0) break
+      msg('還沒選擇要用哪一份進度。每一份都還在，選好才能開始。')
+      if (out) { out.hidden = false; out.onclick = logout }
+      start.textContent = '選擇進度'
+      start.disabled = false
+      await new Promise(ok => { start.onclick = ok })
+    }
+    start.onclick = null
+    if (out) out.hidden = true
+    // 選的時候另一個分頁可能換了帳號、或又動過備份：從頭再來，不能照舊的畫面做
+    const again = weigh(localStorage,user.id,row)
+    if ((await session())?.id !== user.id || owned() !== from || again.open.map(b => b.key + b.text).join() !== w.open.map(b => b.key + b.text).join())
+      throw new Error('選擇期間資料變了')
+    job.login = false
+    return { ...w, asked: true, use: picks[n] }
+  }
   const user = await session()
   const owner = localStorage.getItem(OWNER) || localStorage.getItem('mp_uid')
   // 換碼後才建立共用模組的身分快取，存檔器與對戰連線都從同一個 client 取 UID。
   if (user && (await wait(ensureSession())).id !== user.id) throw new Error('登入身分已變更')
   if (cb.returned && flow?.kind === 'link' && user?.id !== flow.uid) throw new Error('綁定身分不符')
   const change = user && (localStorage.getItem(SWITCH) || (owner && owner !== user.id) || (!owner && linked(user)))
-  let row
+  let row, pick = null
   if (change) {
     job.cloud = true
     if (!job.quiet) msg('正在讀取帳號進度…')
     row = data(await wait(client.rpc('player_get',{})))
     if ((await session())?.id !== user.id) throw new Error('登入身分已變更')
+    if (!job.left?.()) pick = await which(row)
   }
   if (job.left?.()) throw new Error('玩家已先進遊戲')   // 以下到結束都沒有等待：不會在玩家進了遊戲之後才換掉本機資料
   if (change) {
-    activate(localStorage,user.id,row)
+    activate(localStorage,user.id,row,pick)
+    if (pick.use) notice = [notice,'已接回這台電腦上還沒上雲的進度，會自動存到雲端。'].filter(Boolean).join('　')
     sessionStorage.removeItem('mp_reload')
   } else if (user) localStorage.setItem(OWNER,user.id)
   if (user) localStorage.removeItem(KEPT)

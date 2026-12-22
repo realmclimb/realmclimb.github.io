@@ -47,3 +47,23 @@ export function mergeProgress(base, local, cloud) {
       entries.reduce((n, [k, v]) => n + k.length + v.length, 0) > 40000) return null
   return out
 }
+
+// 本機進度快照。存檔器與開頁的基準要用同一套規則、同一個順序，雜湊才能比。
+const CORE = /^rc_(?:cid|name|look|grow)$/
+export function collect(store, skipped = () => {}) {
+  const cid = store.getItem('rc_cid') || '', keys = [], out = {}
+  let total = 0
+  for (let i = 0; i < store.length; i++) { const k = store.key(i); if (k && accepts(k, cid)) keys.push(k) }
+  // 角色核心 → 目前角色的每角色資料 → 其他（設定等）；同一類依名稱排序
+  const rank = k => CORE.test(k) ? 0 : perCharacter.test(k) ? 1 : 2
+  keys.sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0))
+  for (const k of keys) {
+    const v = store.getItem(k)
+    if (v == null || v.length > 16000) continue
+    if (total + v.length + k.length > 40000) { skipped(k); continue }
+    out[k] = v; total += v.length + k.length
+  }
+  return out
+}
+/* FNV-1a 32 位元雜湊（比對進度內容有沒有變；40 KB 字串約 0.1 毫秒） */
+export function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) } return (h >>> 0).toString(36) }
