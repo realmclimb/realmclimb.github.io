@@ -133,7 +133,9 @@ export function play(map, factory, S, { seconds = 20, trace, steps, real, world,
           const still = v < 0.3
           q.slow = still ? q.slow + DT : 0
           // 站在打得到的距離等冷卻是正常的；離玩家還遠卻不動，或輪到出招了還釘在原地轉，都算卡頓
-          const bad = q.slow > 0.2 && (c.timid ? d < 7 : !c.guard && (d > want + 0.3 || c.cd <= 0))
+          // 站在出招距離、已經面向玩家，只是等下一次出招，不算卡；正在原地轉過來另外記在「定住轉身」
+          const wait = d <= want + 0.3 && (c.cd > 0 || Math.abs(face) < 0.4), turning = Math.abs(w) > 0.8
+          const bad = q.slow > 0.2 && !turning && (c.timid ? d < 7 : !c.guard && !wait)
           if (c.guard) out.guard += DT
           if (bad) { if (!q.bad) { out.stallN++; out.stall += 0.2 } out.stall += DT; mark.push('卡') }
           q.bad = bad
@@ -148,7 +150,7 @@ export function play(map, factory, S, { seconds = 20, trace, steps, real, world,
           if (blind) { out.detour += DT; if (!q.blind) out.detourN++ }
           q.blind = blind
         } else q.slow = q.bad = 0
-        if (trace) rows.push({ i, k, x: m.X, y: m.Y, h: m.head, v, w, d, face, st: c.st, mv: c.mv, cd: c.cd, r: c.route ? (c.route.flank ? '側' : '路') + (c.route.job ? '算' : '') + (c.route.points.length - c.route.i) / 2 : '', jam: c.jam || 0, px: P.X, py: P.Y, mode, mark: mark.join('') })
+        if (trace) rows.push({ i, k, x: m.X, y: m.Y, h: m.head, v, w, d, face, st: c.st, mv: c.mv, cd: c.cd, r: c.route ? (c.route.flank ? '側' : '路') + (c.route.job ? '算' : '') + (c.route.points.length - c.route.i) / 2 : '', jam: c.jam || 0, act: c.man ? `動${c.man.v},${c.man.w}` : c.slip > 0 ? '滑出' : '', off: c.off || 0, to: [c.vx1, c.vy1], px: P.X, py: P.Y, mode, mark: mark.join('') })
         q.w = w; q.v = v
       })
     }

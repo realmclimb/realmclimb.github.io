@@ -13,10 +13,42 @@ export function createPack() {
     clock = 0,
     next = 0,
     began = 0
-  // 兩隻以接敵時的正面為中線。保留側撲和假動作，但不在出招前自動繞過玩家的格擋弧。
-  let left = null,
-    right = null,
-    axis = 0
+  // 扇形站位：中線慢慢跟著狼群實際的方位，每隻照左右順序各占一格，彼此留得下身體。
+  // 12-23 原本三隻各自記住接敵時的方位，從同一邊跑來就擠在同一格，互相頂著左右抖。
+  // 三隻展開到左右各四十五度，仍在玩家的格擋弧內；不在出招前自動繞到背後。
+  const order = []
+  let axis = 0,
+    seen = -9
+  const bearing = (m, P) => Math.atan2(m.X - P.X, m.Y - P.Y)
+  function fan(dt, P) {
+    let x = 0,
+      y = 0
+    for (let i = 0; i < group.length; i++) {
+      const a = bearing(group[i], P)
+      x += Math.sin(a)
+      y += Math.cos(a)
+    }
+    const mean = Math.atan2(x, y)
+    axis = seen === generation - 1 ? arc(axis + clamp(arc(mean - axis), dt * 0.9)) : mean
+    seen = generation
+    order.length = 0
+    for (let i = 0; i < group.length; i++) {
+      const m = group[i],
+        c = m.cb
+      // 差一點點不換位子，免得兩隻來回對調
+      c.v2Key = arc(bearing(m, P) - axis) + (c.v2Rank || 0) * 0.12
+      let k = order.length
+      order.push(m)
+      for (; k > 0 && order[k - 1].cb.v2Key > c.v2Key; k--) order[k] = order[k - 1]
+      order[k] = m
+    }
+    const n = order.length,
+      gap = n === 2 ? 0.96 : Math.min(0.78, (2 * Math.PI) / n)
+    for (let i = 0; i < n; i++) {
+      order[i].cb.v2Rank = i
+      order[i].cb.v2Slot = arc(axis + (i - (n - 1) / 2) * gap)
+    }
+  }
   function member(m) {
     return group.length > 1 && group.includes(m) && local(m)
   }
@@ -37,25 +69,12 @@ export function createPack() {
         continue
       }
       if (Math.hypot(m.X - P.X, m.Y - P.Y) > 16) continue
-      // 以進入圍攻時的方位為中心，避免每次收招又向側面偏一截，最後全繞到背後。
       if (c.v2Seen !== generation - 1) {
-        const angle = Math.atan2(m.X - P.X, m.Y - P.Y)
         c.v2Time = c.v2Stuck = c.v2Feint = 0
-        c.v2Slot = angle
-        c.v2Wing = arc(angle - P.head) < 0 ? -1 : 1
+        c.v2Rank = 0
       }
       c.v2Seen = generation
       group.push(m)
-    }
-    if (group.length !== 2) left = right = null
-    else if (!group.includes(left) || !group.includes(right)) {
-      const a = group[0],
-        b = group[1]
-      const x = Math.atan2(a.X - P.X, a.Y - P.Y),
-        y = Math.atan2(b.X - P.X, b.Y - P.Y)
-      left = arc(x - y) < 0 ? a : b
-      right = left === a ? b : a
-      axis = x + arc(y - x) * 0.5
     }
     if (group.length < 2) {
       if (!group.length) {
@@ -64,6 +83,7 @@ export function createPack() {
       }
       return
     }
+    fan(dt, P)
     if (first && (!group.includes(first) || !attacking(first))) first = null
     if (second && (!group.includes(second) || !attacking(second))) second = null
     if (!first && second) {
@@ -130,29 +150,23 @@ export function createPack() {
     }
     chosen = null
   }
-  // 以接敵時的方位為基準。每 1.1 秒換邊探一步，目標不跟著自身角度無限旋轉。
+  // 守在自己那一格左右探步、假裝要撲，等輪到自己。每 1.1 秒換邊一次。
   function press(m, A, d, dt, face, move, turn, sweep, clear) {
     if (!member(m) || d > 9 || !clear(m, m.X, m.Y, A.X, A.Y)) return false
     const c = m.cb
     const t = (c.v2Time || 0) + dt
-    if (!c.v2Time) {
-      // 四隻以上保留外圍包抄，三隻小隊在原接敵扇面左右探步，留出防禦方向。
-      c.v2Base = group.length > 3 ? arc(face + Math.PI) : c.v2Slot
-      c.v2Side = group.length > 3 ? (Math.sin(c.v2Base) > 0 ? 1 : -1) : c.v2Wing
-    }
     c.v2Time = t
     const cycle = t / 1.1,
       u = cycle % 1
-    const sign = Math.floor(cycle) % 2 ? -1 : 1
-    const target = left
-      ? axis + (left === m ? -1 : 1) * (0.48 + 0.18 * sign)
-      : c.v2Base + c.v2Side * (group.length > 3 ? 0.46 + 0.29 * sign : 0.32 * sign)
+    // 擠不過去就先守在原地的方位，過一秒再回自己的位子
+    c.v2Hold = Math.max(0, (c.v2Hold || 0) - dt)
+    const target = c.v2Hold ? arc(face + Math.PI) : c.v2Slot + (Math.floor(cycle) % 2 ? -0.15 : 0.15)
     const feint = Math.sin(Math.max(0, Math.min(1, (u - 0.36) / 0.56)) * Math.PI) ** 2
     c.v2Feint = feint
     const r = 3.75 - 1.08 * feint
     const x = A.X + Math.sin(target) * r,
       y = A.Y + Math.cos(target) * r
-    if (d > 5.8) {
+    if (d > (c.v2Go === generation - 1 ? 6.4 : 5.6)) {
       c.v2Go = 0
       move(m, dt, x, y, c.speed * 0.73, 5.2)
       return true
@@ -171,31 +185,37 @@ export function createPack() {
     const goal = dist > 0.001 ? speed / dist : 0,
       ax = dx * goal - c.v2X,
       ay = dy * goal - c.v2Y,
-      gain = Math.min(1, (dt * 20) / (Math.hypot(ax, ay) || 1))
+      gain = Math.min(1, (dt * 16) / (Math.hypot(ax, ay) || 1))
     c.v2X += ax * gain
     c.v2Y += ay * gain
     // 第二隻在名額開放前先望向獵物，讓前後兩次撲咬的實際出手重疊。
     const preparing = c.cd < 0.18 && next - clock < 0.2 && !second
     // 快到位時方向會忽左忽右，偏頭的幅度跟著距離收小
     const orient = preparing ? face : face + clamp(arc(Math.atan2(dx, dy) - face), 0.4) * (1 - feint) * Math.min(1, dist)
-    turn(m, arc(orient - m.head), 5, dt, true)
-    const step = Math.hypot(c.v2X, c.v2Y) * dt
+    turn(m, arc(orient - m.head), 5, dt, A.X, A.Y)
+    if (c.man) return true
+    const want = Math.hypot(c.v2X, c.v2Y) * dt
     // 被同伴或樹擋住就沿著邊緣滑過去，不停在原地等換邊
     let moved = 0
-    if (step > 0.0005 && !m.nudged)
-      for (let i = 0; i < SLIDE.length && moved < step * 0.2; i++) {
-        const a = SLIDE[i] * (c.v2Side || 1),
+    if (want > 0.0005)
+      for (let i = 0; i < SLIDE.length && moved < want * 0.2; i++) {
+        const a = SLIDE[i],
           k = dt * Math.max(0.4, Math.cos(a)),
           co = Math.cos(a) * k,
           si = Math.sin(a) * k
         moved += sweep(m, m.X + c.v2X * co - c.v2Y * si, m.Y + c.v2Y * co + c.v2X * si, m.head)
       }
-    m.nudged = false
-    m.v1 = moved / Math.max(0.0001, dt)
-    c.v2Stuck = moved < 0.001 ? (c.v2Stuck || 0) + dt : 0
+    // 被擋下來就照實際走的速度算，下一格不會又用滿速往上撞
+    const real = moved / Math.max(0.0001, dt),
+      full = Math.hypot(c.v2X, c.v2Y)
+    if (full > 0.3 && real < full * 0.7) {
+      c.v2X *= Math.max(0.35, real / full)
+      c.v2Y *= Math.max(0.35, real / full)
+    }
+    m.v1 = real
+    c.v2Stuck = moved < 0.001 && dist > 0.35 ? (c.v2Stuck || 0) + dt : 0
     if (c.v2Stuck > 0.32) {
-      c.v2Base = arc(face + Math.PI)
-      c.v2Side = -c.v2Side
+      c.v2Hold = 1
       c.v2Stuck = 0
     }
     return true
