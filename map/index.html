@@ -4991,6 +4991,16 @@ function noteWhiff(m,A,miss){
  c.whX=A.X;c.whY=A.Y
  if(miss&&(c.whiff=(c.whiff||0)+1)>=2){c.whiff=0;c.shiftT=2.6;c.spot=false}
 }
+// 飛撲弧線最高能到多少：樁屋樓板、屋簷底下跳低一點，頭才不會頂穿
+function headroom(m,x,y){
+ const n=5,z=mobSupport(m.X,m.Y,m),fx=Math.sin(m.head)*mobFront(m),fy=Math.cos(m.head)*mobFront(m)
+ for(const h of [.9,.6,.35]){
+  let ok=true
+  for(let i=0;i<=n&&ok;i++){const X=L(m.X,x,i/n),Y=L(m.Y,y,i/n),g=Math.max(z,gridH(X,Y));ok=!blocked(X,Y,g+h,true)&&!blocked(X+fx,Y+fy,g+h,true)}
+  if(ok)return h
+ }
+ return .15
+}
 // 同伴擋在中間不算，牠們自己會讓開
 function bodyShut(m,A,d){
  const c=m.cb,f=1-(c.capF+c.capW+HERO_R)/d
@@ -5048,6 +5058,7 @@ function outOfBush(m,A,d,face,dt){
   if(c.spot&&c.shiftT>0&&Math.hypot(c.spotX-m.X,c.spotY-m.Y)>.35)return toSpot(m,dt)
   c.shiftT=0;c.spot=false;c.route=null
  }
+ c.spotT=(c.spotT||0)-dt
  if(!c.elite||c.bushOff>0){c.bushOff-=dt;return false}
  if((c.bushT=(c.bushT||0)-dt)<=0){
   c.bushT=.1
@@ -5058,9 +5069,9 @@ function outOfBush(m,A,d,face,dt){
  if(!c.bush)return false
  if((c.bushN=(c.bushN||0)+dt)>2.2){c.bushN=0;c.bushOff=2;c.bush=c.spot=false;c.route=null;return false}   // 找不到空地，照常出手
  const near=shortMove(c.moves).max
- if(d>near+.8){c.spot=false;navFollow(m,A.X,A.Y,dt);navMove(m,dt,c.speed);return true}
+ if(d>near+.8){c.spot=false;c.spotT=0;navFollow(m,A.X,A.Y,dt);navMove(m,dt,c.speed);return true}
  if(!c.spot||Math.hypot(A.X-c.spotA,A.Y-c.spotB)>1){
-  if((c.spotT=(c.spotT||0)-dt)>0&&!c.spot)return false
+  if(c.spotT>0&&!c.spot)return false
   c.spotT=.3;c.spot=openSpot(m,A,d,face,c.bush);c.spotA=A.X;c.spotB=A.Y;c.route=null
   if(!c.spot)return false
  }
@@ -5073,7 +5084,7 @@ function toSpot(m,dt){
  const c=m.cb
  if(!c.man&&navLine(m,m.X,m.Y,c.spotX,c.spotY,mobSupport(m.X,m.Y,m))){c.route=null;c.vx1=c.spotX;c.vy1=c.spotY}
  else navFollow(m,c.spotX,c.spotY,dt)
- navMove(m,dt,Math.min(c.speed,3.6))
+ navMove(m,dt,Math.min(c.speed,Math.hypot(c.spotX-m.X,c.spotY-m.Y)>1?6.2:3.6))
  return true
 }
 const NAV_NEAR=5.5
@@ -6179,7 +6190,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   else if(M.shape==='cone'){if(M.dash&&!M.dir&&d>c.body+.6){const s=M.dash/st*dt;mobSweep(m,m.X+Math.sin(m.head)*s,m.Y+Math.cos(m.head)*s)}if(!c.hitDone&&c.t>=M.at){c.hitDone=true;const a2=Math.abs(ang(Math.atan2(dx,dy)-m.head-(M.dir||0)));if(d<M.r+c.body*.5+.35&&(d<.9||a2<M.arc+.12))mobHits(m,M);else c.miss=true}}
   else if(M.shape==='leap'){const u=Math.min(1,c.t/st),e=u*.8+u*u*(3-2*u)*.2,Ld=Math.hypot(c.lx-c.sx,c.ly-c.sy);if(!c.lstop){const tx=c.sx+(c.lx-c.sx)*e,ty=c.sy+(c.ly-c.sy)*e,want=Math.hypot(tx-m.X,ty-m.Y);if(mobSweep(m,tx,ty,m.head)<want*.99){c.lstop=1;c.lx=m.X;c.ly=m.Y;if(T.userData.warn)fitWarning(m,T,M)}}   /* 被攔下：落地特效、震動、命中都改用實際停下的位置（Codex 審查第二輪） */   /* 12-14 Codex #3：飛撲每格沿路檢查（蓄力後才走進路徑的 NPC、野獸也會擋住），撞到就停在那裡落地 */
    
-   c.lift=CL(Ld*.16,.25,.9)*4*u*(1-u);c.lp=(.5-u)*.5;   /* 12-14 撲擊走拋物線（原本貼著地面平移過去）：水平幾乎等速、高度照重力弧線，起跳抬頭、落地低頭 */
+   if(c.t<=dt*1.5||c.liftMax===undefined)c.liftMax=headroom(m,c.lx,c.ly)
+   c.lift=Math.min(c.liftMax,CL(Ld*.16,.25,.9))*4*u*(1-u);c.lp=(.5-u)*.5;   /* 12-14 撲擊走拋物線（原本貼著地面平移過去）：水平幾乎等速、高度照重力弧線，起跳抬頭、落地低頭 */
    if(!c.hitDone&&c.t>=M.at-1e-3){c.hitDone=true;const g=E(c.lx,c.ly,gridH(c.lx,c.ly)+.15);dust(g,4,.4,1.6,.7,0xb0a080,2.2,.5);if(Math.hypot(P.X-c.lx,P.Y-c.ly)<8)CB.shake=Math.max(CB.shake,.15*.12);if(Math.hypot(A.X-c.lx,A.Y-c.ly)<M.r+.35)mobHits(m,M);else c.miss=true}}
   if(focus&&focus.remote)sharedStrike(m,M,oldX,oldY,c.t>=st);
   if(c.t+(c.timid?1e-8:0)>=st){if(!c.timid)noteWhiff(m,A,c.miss||!c.hitDone);c.st='recover';c.t=0;c.lift=0;c.lp=0;m.v1=0;c.lstop=0;T.visible=false;const lunging=M.shape==='leap'||M.dash>=3;c.rec=M.recover*(enr?.7:1);if(!c.timid&&lunging&&(c.miss||!c.hitDone||c.dodged)){   // 遊戲：正在閃避的玩家不算碰到 → 一樣算撲空

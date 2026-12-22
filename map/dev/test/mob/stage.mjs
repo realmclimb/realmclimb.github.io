@@ -91,7 +91,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     separation ? cut(fight,'function heroGapAt(', '// 12-14 Codex #4') +
       (fight.includes('function beginYield(')?'':'function beginYield(){}') : 'function cbMobBody(m,dt){return cbMob(m,dt)}',
     'function roamStep(){return true}function roamClear(){return true}function mobFree(){return true}function mobTurn(m,d){m.head+=d}function mobClipN(){return 0}function mobUnstick(){}function mobHits(m,M){hit({m,M})}function mobCry(){}',
-    'function placeTel(){}function lastFoe(){}function goodMove(m,k){return k}',
+    'function placeTel(){}function lastFoe(){}function goodMove(m,k){return k}function headroom(){return .9}',
     // 12-22 轉身加減速、提前避讓（mobFace、steer）
     cut(fight, 'const badGround=', 'function shortMove('), cut(fight, 'const TURN_ACC=', '// 預警前與爪擊'),
     real ? cut(fight, 'function tryAimTurn(', '\n// 準備轉身時') + cut(fight, 'const moveOptions=[]', 'function placeTel(') + 'function contactClear(){return true}function chaseClear(){return true}' : 'function chooseMove(m){return m.cb.force?.[0]}function aimMove(){return true}',

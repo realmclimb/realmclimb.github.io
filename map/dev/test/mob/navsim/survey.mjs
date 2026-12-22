@@ -133,9 +133,16 @@ export function check(map, factory, S) {
   })
   return out
 }
-export function survey(map, factory, { n = 2, only, sps, seen } = {}) {
+// pins：只跑指定座標的物件 [[種類開頭, x, y, 名稱]]，回歸測試用
+export function survey(map, factory, { n = 2, only, sps, seen, pins } = {}) {
   const res = []
-  for (const K of objects(map, n)) {
+  let kinds = objects(map, n)
+  if (pins) kinds = pins.map(([k, x, y, name]) => {
+    const o = kinds.filter((K) => K.kind.startsWith(k)).flatMap((K) => K.list).find((o) => Math.hypot(o.x - x, o.y - y) < 0.3)
+    if (!o) throw Error(`地圖資料裡找不到 ${name} (${x}, ${y})，重新倒一份`)
+    return { kind: name, total: 1, town: 0, list: [o] }
+  })
+  for (const K of kinds) {
     if (only && !K.kind.includes(only)) continue
     let used = 0, bad = 0
     const row = { kind: K.kind, total: K.total, town: K.town, tried: 0, runs: 0, stall: [], deep: [], wasted: [], dodged: [], mate: [], slow: [], through: [], guard: 0, wind: 0, hit: 0 }
@@ -145,6 +152,7 @@ export function survey(map, factory, { n = 2, only, sps, seen } = {}) {
       if (!scene(W, o, 'wolf', 1, used)) { bad++; continue }
       used++
       for (const [sp, k] of TEAMS) {
+        if (pins && (res.length + TEAMS.findIndex((t) => t[0] === sp && t[1] === k)) % 7 > 3) continue   // 回歸測試每處輪四隊，全部物種都輪得到
         if (sps && !sps.includes(sp + (k > 1 ? k : ''))) continue
         const S = scene(W, o, sp, k, used)
         if (!S) continue
