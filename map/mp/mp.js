@@ -404,7 +404,10 @@ function myLv() { try { return window.__grow?.get().lv || 1 } catch (e) { return
 addEventListener('rc:grow', e => { if (room && e.detail?.why === 'level') room.presence({ lv: myLv() }); });
 /* 0.17 附魔開關：presence.enchant＝'fire'｜'ice'｜null（combat.js 狀態一變就發 rc:enchant；另外每 1.5 秒補送，換房、重連後也會帶上，沒變 room.js 會略過） */
 const myEnchant = () => { const v = window.__rcEnchant; return v === 'fire' || v === 'ice' ? v : null; };
-const enchantSync = () => room?.presence({ enchant: myEnchant() });
+// 選用外觀另放 presence，不改十欄移動與戰鬥封包。換房或斷線後隨附魔一起補送。
+const enchantSync = () => room?.presence(H?.weaponTrial ?
+  { enchant: myEnchant(), trialWeapon: H.weaponTrial.choice } : { enchant: myEnchant() });
+addEventListener('rc:trial-weapon', enchantSync);
 addEventListener('rc:enchant', enchantSync);
 setInterval(enchantSync, 1500);
 setInterval(() => { if (room) idSync(); verifyAll(); hudUpd(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
@@ -660,6 +663,7 @@ function onPeers(list) {
     // 款式獨立於創角碼，換劍時不重建角色。未知款式也不擴充材質快取。
     const style = swordStyle(pr.style);
     if (style !== r.style) { r.style = style; styleSword(r); }
+    if (H?.weaponTrial) r.trialWeapon = pr.trialWeapon;
     enchantPeer(r, pr.enchant);
     // 披肩：角色重建（換外觀）後 root 會換新，apply 會自己判斷要不要重掛；重複呼叫無害。（r.cosmetics 是核對後的外觀碼，showLimited 設定）
     r.cloak = typeof pr.cloak === 'string' ? pr.cloak : '';
@@ -943,6 +947,7 @@ function syncCloak(r) {
 }
 
 function disposeCC(r) {
+  H?.weaponTrial?.drop(r);
   cosmeticsWear?.clear(r.root);
   // 先取消尚在載入的披肩並釋放角色專屬幾何，材質與貼圖留給其他玩家共用。
   if (r.root) window.__cloak?.apply(r.root, r.sex, false);
@@ -1068,6 +1073,7 @@ function remoteBlade(r, now) {
   }
   H.gripTick(r.grip, r.bladeRig ? p / 1000 : 1, 1);
   r.bladeRig?.pose(p / 1000, reverse);
+  H.weaponTrial?.remote(r, p / 1000, r.acc || 0);
 }
 
 // 與畫面相同的插值位置。走路、翻滾共用 tryMove，只擋會加深重疊的小步。
@@ -1137,7 +1143,7 @@ function tick(dt) {
     if (r.mix) {
       r.acc += dt;
       if (d < NEAR || ++r.skip >= (d < MID ? 3 : 6)) {
-        r.skip = 0; r.bladeRig?.restore(); r.mix.update(r.acc); remoteBlade(r, now); syncHair(r, r.acc); r.acc = 0;
+        r.skip = 0; H.weaponTrial?.restore(r); r.bladeRig?.restore(); r.mix.update(r.acc); remoteBlade(r, now); syncHair(r, r.acc); r.acc = 0;
       }
     }
   }
