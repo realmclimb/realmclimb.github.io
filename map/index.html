@@ -1288,6 +1288,19 @@ function triMat(tex,color,scale){const m=new THREE.MeshLambertMaterial({color,ma
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vWP;varying vec3 vWN;uniform float uS;').replace('#include <map_fragment>','{vec3 w=pow(abs(normalize(vWN)),vec3(4.));w/=w.x+w.y+w.z;vec4 tx=texture2D(map,vWP.zy*uS)*w.x+texture2D(map,vWP.xz*uS)*w.y+texture2D(map,vWP.xy*uS)*w.z;diffuseColor*=tx;}')};
  m.customProgramCacheKey=()=>'tri'+scale;return m}
 // v6：棧道、碼頭、橋面、坡道用 P27 木板貼圖（一張 6 片板＝1.8 m，板子橫跨整個寬度、兩端有釘）
+// P27 最右一塊板靠板縫有黃綠斑。只修這段木紋的色相，保留暗縫、鐵釘與原始 UV。
+function plankFinish(mat){
+ mat.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+   #include <map_fragment>
+   #ifdef USE_MAP
+    vec3 plank=diffuseColor.rgb;
+    float stain=smoothstep(.95,.975,fract(vUv.x))*smoothstep(.0,.025,plank.g-.34*plank.r)*smoothstep(.008,.04,plank.g-plank.b);
+    diffuseColor.rgb=mix(plank,plank.r*vec3(1.,.26,.06),stain);
+   #endif`)
+ }
+ mat.customProgramCacheKey=()=>'plankFinish1'
+}
 function plankGeo(l){const g=boxG.clone();const uv=g.attributes.uv;const ku=Math.max(1,Math.round(l/1.8));
  for(let f=0;f<6;f++)for(let i=0;i<4;i++){const k=f*4+i;let u=uv.getX(k),v=uv.getY(k);if(f===2||f===3)u*=ku;else if(f===4||f===5){u*=ku;v=.64+v*.08}else{u*=.25;v=.64+v*.08}uv.setXY(k,u,v)}g.userData.mergeOK=1;return g}   /* 12-15 木板可併入靜態合批（出生點 90 片各自送主畫面＋陰影 = 180 次） */
 const M=(c,o={})=>new THREE.MeshLambertMaterial(Object.assign({color:c},o));
@@ -1373,15 +1386,40 @@ function gateDeck(top){
   const end=652+side*30,land=end+side*18,base=gridH(land,592)+.05
   const sole=x=>L(top,base,CL((x+600-end)*side/18,0,1))
   deck(end-side,592,end,592,5.2,top,top,mats.stone)
-  for(const [a,b,width] of [[0,3.6,5.2],[3.6,18,4]]){
+  const join=3.6,wide=5.2,narrow=4
+  for(const [a,b,width] of [[0,join,wide],[join,18,narrow]]){
    const ta=L(top,base,a/18),tb=L(top,base,b/18)
    const board=deck(end+side*a,592,end+side*b,592,width,ta,tb,mats.wood)
    WALK[WALK.length-1].sole=sole
+   if(a===join)gateTrim(end+side*a,592,side,ta,(tb-ta)/(b-a),narrow/2,wide/2,board.scale.y)
    board.rotation.z=0
    board.scale.x=b-a
    const rise=(tb-ta)/board.scale.y
    board.geometry.applyMatrix4(new THREE.Matrix4().set(1,0,0,0, rise,1,0,0, 0,0,1,0, 0,0,0,1))
   }
+ }
+}
+// 寬平台與窄坡道之間以斜切木側板收邊。頂緣向外下斜，保持原板面與 WALK 不變。
+function gateTrim(x,y,side,h,slope,inner,outer,th){
+ const run=.9,drop=.09
+ for(const sign of [-1,1]){
+  const p=(u,w,z)=>[side*u,slope*u-z,sign*w]
+  const a=p(0,inner,0),b=p(0,outer,drop),c=p(run,inner,0)
+  const d=p(0,outer,th),e=p(run,inner,th),f=p(0,inner,th)
+  const pos=[],uv=[]
+  const tri=(A,B,C,U,V,W)=>{
+   if(side===sign){pos.push(...A,...B,...C);uv.push(...U,...V,...W)}
+   else{pos.push(...A,...C,...B);uv.push(...U,...W,...V)}
+  }
+  tri(a,b,c,[.156,.43],[.012,.12],[.012,.88])
+  tri(b,d,e,[.02,.69],[.02,.56],[.65,.56])
+  tri(b,e,c,[.02,.69],[.65,.56],[.65,.72])
+  tri(f,e,d,[.05,.52],[.05,1],[.15,.52])
+  const g=new THREE.BufferGeometry()
+  g.setAttribute('position',new THREE.Float32BufferAttribute(pos,3))
+  g.setAttribute('uv',new THREE.Float32BufferAttribute(uv,2))
+  g.computeVertexNormals();g.userData.mergeOK=1
+  const m=sh(new THREE.Mesh(g,mats.wood));m.position.copy(E(x,y,h));scene.add(m)
  }
 }
 function rampUp(x0,y0,x1,y1,top,width){deck(x0,y0,x1,y1,width,gridH(x0,y0)+.05,top,mats.wood)}
@@ -1492,6 +1530,7 @@ function named(b){const y=gridH(b.x,b.y)-.5;const wm=M(b.c,{map:TX.plaster});box
 function namedProp(b){const y=gridH(b.x,b.y);if(b.r){cyl(b.x,b.y,y-.1,b.r,b.h,M(b.c),b.r*.85,14);colCircle(b.x,b.y,b.r,y+b.h)}else{box(b.x,b.y,y,b.bw,b.bd,b.h,M(b.c));colBox(b.x,b.y,0,b.bw/2,b.bd/2,y+b.h)}addLabel(b.x,b.y,b.id+' '+b.n+'（簡單版）','bld','#d9b98a',50,b.h+1.5)}
 function buildObjects(){
  mats={wood:M(0xffffff,{map:GT.planks||TX.wood}),stone:triMat(GT.cobble||TX.r,0xc4bcb0,2.6),dark:M(0x4a4038),plaster:M(0xffffff,{map:TX.plaster}),plaster2:M(0xe8d9bc,{map:TX.plaster}),roof:M(0xffffff,{map:TX.roof}),roof2:M(0x7e8a96,{map:TX.roof}),win:M(0x2a3440),pole:M(0x5a4a38),white:M(0xf2efe6,{map:TX.plaster})};
+ if(GT.planks&&!GT.planks.isDataTexture)plankFinish(mats.wood)
  // 艾柏城：城牆、城門塔、房子、鐘樓、廣場
  const wallH=6.5,wy=6.2;
  const seg=(ax,ay,bx,by)=>{const l=Math.hypot(bx-ax,by-ay),ang=Math.atan2(by-ay,bx-ax);const pr=[box((ax+bx)/2,(ay+by)/2,wy-1.5,l,2.6,wallH+1.5,mats.stone,ang)];wallBox((ax+bx)/2,(ay+by)/2,ang,l/2,1.3,wy+wallH);

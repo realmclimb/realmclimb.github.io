@@ -105,3 +105,39 @@ test('鎖腳把承重點移回上坡時，補回那一段的高度差',async()=>
   assert.ok(Math.abs(p.y-ramp(p.x)-.002)<1e-6)
  }
 })
+
+test('水門東西兩端四個斜收口都朝外，接住側邊但不增加可走面',async()=>{
+ const {default:T}=await import('three')
+ const scene=new T.Scene(),WALK=[],top=12
+ runInNewContext(part('function plankGeo(','const bridgeParts=')+
+  part('function gateDeck(','function rampUp(')+
+  'mats.wood=new THREE.MeshBasicMaterial();mats.stone=new THREE.MeshBasicMaterial();gateDeck(top)',{
+   THREE:T,scene,WALK,top,gridH:x=>x<650?11.6:10.5,
+   L:(a,b,t)=>a+(b-a)*t,E:(x,y,z)=>new T.Vector3(x-600,z,550-y)
+  })
+ scene.updateMatrixWorld(true)
+ assert.equal(WALK.length,7)
+ const trim=scene.children.filter(m=>m.geometry.attributes.position.count===12)
+ assert.equal(trim.length,4)
+ const ray=new T.Raycaster()
+ for(const side of [-1,1]){
+  const join=652+side*33.6
+  const [wide,narrow]=WALK.filter(w=>w.sf==='plank'&&Math.sign(w.x-652)===side)
+  assert.equal(wide.tb,narrow.ta)
+  assert.equal(wide.hw,5.2/2+.2)
+  assert.equal(narrow.hw,2.2)
+  for(const sign of [-1,1])for(const u of [.01,.3,.75,.89]){
+   const x=join+side*u,outer=.6*(1-u/.9)
+   const h=narrow.ta+u*(narrow.tb-narrow.ta)/(narrow.hl*2)
+   const cast=w=>{
+    ray.set(new T.Vector3(x-600,20,-42+sign*(2+w)),new T.Vector3(0,-1,0))
+    return ray.intersectObjects(trim)[0]
+   }
+   assert.ok(Math.abs(cast(.00001).point.y-h)<.00001)
+   assert.ok(Math.abs(cast(outer/2).point.y-(h-.09*outer/1.2))<.00001)
+   assert.equal(cast(outer+.001),undefined)
+   ray.set(new T.Vector3(x-600,h-.3,-42+sign*3),new T.Vector3(0,0,-sign))
+   assert.ok(Math.abs(ray.intersectObjects(trim)[0].distance-(1-outer))<.00001)
+  }
+ }
+})
