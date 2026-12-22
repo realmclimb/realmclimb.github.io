@@ -60,10 +60,15 @@ export class GateDO {
 }
 
 export class WorldDO {
-  constructor(ctx, env) { this.env = env; this.world = new World({ maxPlayers: +env.MAX_PLAYERS || 500 }); this.on = false }
+  /* 野獸的血量、重生代、獎勵收據存在物件自己的資料庫（一筆，約 10 至 20 KB）。物件重啟時先讀完才收連線 */
+  constructor(ctx, env) {
+    this.ctx = ctx; this.env = env; this.world = new World({ maxPlayers: +env.MAX_PLAYERS || 500 }); this.on = false
+    ctx.blockConcurrencyWhile(async () => { try { this.world.load(await ctx.storage.get('world')) } catch (e) { console.error('world load', e.stack) } })
+  }
+  keep() { this.ctx.storage.put('world', this.world.save(Date.now())).catch(e => { this.world.dirty = 2; console.error('world save', e.message) }) } /* 沒寫成功就留著，下一次再寫 */
   loop() {
     if (this.on) return; this.on = true; let next = Date.now()
-    const run = () => { if (!this.world.gates.size) { this.on = false; return } try { this.world.tick() } catch (e) { console.error('world', e.stack) } next = Math.max(next + 50, Date.now()); setTimeout(run, next - Date.now()) }
+    const run = () => { if (!this.world.gates.size) { this.on = false; if (this.world.dirty) this.keep(); return } try { this.world.tick(); if (this.world.due()) this.keep() } catch (e) { console.error('world', e.stack) } next = Math.max(next + 50, Date.now()); setTimeout(run, next - Date.now()) }
     setTimeout(run, 50)
   }
   async fetch(request) {

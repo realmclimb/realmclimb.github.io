@@ -1,0 +1,29 @@
+--- a/relay/src/index.js
++++ b/relay/src/index.js
+@@ -47,7 +47,7 @@
+     this.ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+     this.cfg = {
+       maxPeers: num(env.MAX_PEERS, 24), maxBytes: num(env.MAX_MSG_BYTES, 65536), rate: num(env.RATE_PER_SEC, 30),
+-      killSecs: num(env.RATE_KILL_SECS, 5), helloMs: num(env.HELLO_TIMEOUT_MS, 5000), auth: env.AUTH_MODE || 'off',
++      killSecs: num(env.RATE_KILL_SECS, 5), moved: env.MOVED === '1', helloMs: num(env.HELLO_TIMEOUT_MS, 5000), auth: env.AUTH_MODE || 'off',
+     };
+     if (env.DEBUG === '1') console.log('ROOM_CTOR sockets=' + this.ctx.getWebSockets().length); /* 只在本機測試用：看有沒有休眠醒來 */
+     this.cache = new WeakMap(); /* ws → attachment 內容（記憶體快取；醒來後清空，再從 attachment 讀） */
+@@ -134,7 +134,16 @@
+         this.authing.delete(ws);
+       } else if (c.auth === 'required') return this.bad(ws, 'bad_hello', 4005);
+     }
+-    if (!this.live(ws) || this.info(ws).hello) return;
++    if (!this.live(ws) || this.info(ws).hello || this.info(ws).moved) return;
++    /* 維護切換後：舊分頁連進來只會看到「遊戲已更新，請重新整理」，看不到任何人，也不會被別人看到。
++       作法是給一位沒有位置的假成員，只帶很大的版本號（舊前端本來就會因此跳提示），2 秒後以「滿員」關閉，舊前端每 30 秒才再試一次 */
++    if (c.moved) {
++      this.setInfo(ws, { hello: false, moved: true, at: Date.now() });
++      this.send(ws, { t: 'welcome', peer: h.peer, members: [{ peer: 'moved', uid: 'moved', guest: true, kind: 'viewer' }], now: Date.now() });
++      this.send(ws, { t: 'm', from: 'moved', e: 'f', d: { p: 'moved', u: 'moved', s: 1, d: { g: 'm1', mv: 1e9, b72: [1, 0, 0, 0] } } });
++      setTimeout(() => this.bad(ws, 'full', 4003), 2000);
++      return;
++    }
+     /* await 之後才檢查名額與重複，避免同時兩條 hello 互相穿插 */
+     const others = this.members(ws);
+     const dup = others.find(x => x.a.peer === h.peer);
