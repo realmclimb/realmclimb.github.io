@@ -153,7 +153,8 @@ def case(b, name, mode, run, rows=None, left=-600, linked=False, uid=A, extra=No
 def ready(p):
     """能按開始；帳號還沒查清楚的（多人程式還沒載入）就先按進去玩。"""
     p.wait_for_function('!bStart.disabled&&!!bStart.onclick', timeout=40000)
-    p.wait_for_timeout(300)
+    # 看得到「重試讀取」＝帳號還沒查清楚，多人程式要按了才載入。否則等它自己載好，不能搶先按進去
+    p.wait_for_function('!!window.RCMP||!accountRetry.hidden', timeout=40000)
     if not p.evaluate('!!window.RCMP'):
         p.click('#bStart')
         p.wait_for_function('window.RCMP&&window.entered')
