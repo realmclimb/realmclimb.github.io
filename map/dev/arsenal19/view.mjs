@@ -225,4 +225,25 @@ function tick(t) {
   last = t
   requestAnimationFrame(tick)
 }
-if (!params.has('manual')) requestAnimationFrame(tick)
+// 獨立試裝頁只解一次靜態姿勢。原本的演練片段不套這批握持與掛點。
+if (params.has('still')) {
+  const id = params.get('still')
+  if (!['bo', 'st', 'tw'].includes(id)) throw Error('未知武器')
+  const back = params.get('pose') === 'back',
+    cm = Number(params.get('cm') || 60)
+  const [{ still }, { portrait }] = await Promise.all([
+    import('./still.mjs'),
+    import('../animation/weapon_still/portrait.mjs'),
+  ])
+  const fit = still(T, window.ex, id, back, cm)
+  const sheet = portrait(T, window.ex, fit, id, back, cm)
+  sheet.style.width = 'min(100vw, 226vh)'
+  get('screen').replaceChildren(sheet)
+  get('tools').remove()
+  get('info').textContent = '靜態試裝　·　僅限桌面演練'
+  window.ex.sheet = sheet
+  if (params.has('measure')) {
+    const { measure } = await import('../animation/weapon_still/measure.mjs')
+    window.ex.report = measure(T, fit)
+  }
+} else if (!params.has('manual')) requestAnimationFrame(tick)
