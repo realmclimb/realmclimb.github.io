@@ -110,10 +110,12 @@ export function ambient(T, renderer, u, vertexShader) {
     renderer.render(stage, camera)
     return buffers[i].texture
   }
-  function draw(view, tier, width, height, scale = 1) {
+  // 遮蔽是柔和的大面積明暗，照螢幕的一半算就夠；超取樣多出來的點不重算。
+  function grid(width, height, over = 1) { const k = 2 * Math.max(1, over); return [Math.ceil(width / k), Math.ceil(height / k)] }
+  function draw(view, tier, width, height, scale = 1, over = 1) {
     const set = AMBIENT[tier]
     if (!set) return null
-    const w = Math.ceil(width / 2), h = Math.ceil(height / 2), p = view.projectionMatrix.elements
+    const [w, h] = grid(width, height, over), p = view.projectionMatrix.elements
     lens.value.set(1 / p[0], 1 / p[5])
     own.reach.value = set.reach
     own.pixels.value = h * p[5] * .5
@@ -131,5 +133,5 @@ export function ambient(T, renderer, u, vertexShader) {
     } finally { renderer.setRenderTarget(null) }
   }
   function release() { while (buffers.length) buffers.pop().dispose(); image.value = null }
-  return { draw, release }
+  return { draw, grid, release }
 }

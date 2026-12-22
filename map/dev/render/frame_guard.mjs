@@ -121,6 +121,13 @@ export function displayWatch(probe, win) {
   return {tick,pause}
 }
 
+// 平穩幀率：高更新率螢幕每幾次刷新送一格。取整數倍才會格格等距，不會忽快忽慢。
+// 極限守住每秒六十格以上，其餘守住九十格以上；更新率還沒量到就不限制。
+export function divisor(q, hz) {
+  if (!(hz>0)) return 1
+  return Math.max(1, Math.floor(hz/(q==='extreme'?60:90)+.03))
+}
+
 export const goal=(tier,hz)=>hz>0 ? Math.min(tier,hz*.95) : tier
 
 // 每秒判斷是否持續吃緊，每五秒另算最慢 1% 的平均幀時間，口徑同 benchmark.mjs。
@@ -267,17 +274,51 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   check.style.flex = 'none'
   check.checked = enabled
   label.append(check)
-  document.getElementById('rcGpu').after(label)
+  // 平穩幀率：預設開。量到螢幕是高更新率時才有作用，六十與七十五赫茲的螢幕照舊每次都畫。
+  const smoothKey = 'rc_frame_pace'
+  let smooth = true
+  try { smooth = localStorage.getItem(smoothKey)!=='0' } catch {}
+  const smoothLabel = document.createElement('label')
+  smoothLabel.className = 'rcRow'
+  smoothLabel.textContent = '平穩幀率（降低顯示卡負擔）'
+  const smoothCheck = document.createElement('input')
+  smoothCheck.id = 'rcFramePace'
+  smoothCheck.type = 'checkbox'
+  smoothCheck.style.flex = 'none'
+  smoothCheck.checked = smooth
+  smoothLabel.append(smoothCheck)
+  document.getElementById('rcGpu').after(label,smoothLabel)
 
   let q, dpr, plan, clock, index, skip, notified = false
-  const api = { tick, select, fit, current:null, status:()=>({ hz:probe.hz, enabled, active:!!clock, level:index, last:!!plan&&step(1)<0 }) }
+  const share = () => smooth ? divisor(q,probe.hz) : 1
+  // 保護要拿「實際打算畫幾格」當上限來比，不能拿螢幕更新率。
+  const shown = { get hz() { return probe.hz/share() }, set hz(v) { probe.hz=v } }
+  let paced = false, moved = false, seen0 = 0, drawn = 0
+  // 每次螢幕刷新都呼叫，回傳這次要不要畫。以時間判斷而不是數次數：顯示卡跟不上、刷新本來就慢時，每次都畫。
+  function pace(t, active) {
+    const ms = t-seen0
+    seen0 = t
+    paced = true
+    // 換螢幕要重新量更新率：平穩幀率和自動保護任一個開著就要量，不能只靠自動保護（高以下沒有保護計時器）。
+    if ((smooth || clock && enabled) && active && !menu.open && ms>0 && display.tick(ms)) moved = true
+    const n = share()
+    if (n>1 && t-drawn < (n-.5)*1000/probe.hz) return false
+    drawn = t
+    return true
+  }
+  const api = { tick, pace, select, fit, current:null, status:()=>({ hz:probe.hz, share:share(), enabled, active:!!clock, level:index, last:!!plan&&step(1)<0 }) }
   // 這一級在目前視窗裡實際的樣子：倍率不超過總像素上限
-  const seen = k => ({ ...plan[k], ratio:Math.min(plan[k].ratio,scaleFor(tiers[q],Infinity,innerWidth,innerHeight)) })
+  // keep＝保護最後一次停在螢幕倍率的幾倍。換螢幕時級距表會變，用它守住，超取樣退掉後不會因為來回換螢幕又長回來。
+  // rung＝在同一組效果裡退到第幾級倍率，換到級距較少的螢幕時照樣記著。
+  let keep = Infinity, rung = 0
+  const seen = k => ({ ...plan[k], ratio:Math.min(plan[k].ratio,keep*dpr,scaleFor(tiers[q],Infinity,innerWidth,innerHeight)) })
   const equal = (a,b) => Object.keys(a).every(k=>a[k]===b[k])
   // 往某方向走到下一個看得出差別的級別；沒有就回傳 -1
   function step(direction) {
-    const now = seen(index)
-    for (let k=index+direction; k>=0 && k<plan.length; k+=direction) if (!equal(now,seen(k))) return k
+    const now = seen(index), held = keep
+    // 回升時看級距表本身；降級時守住已經退到的倍率，不可以因為換過螢幕，愈降反而愈清楚。
+    if (direction<0) keep = Infinity
+    try { for (let k=index+direction; k>=0 && k<plan.length; k+=direction) if (!equal(now,seen(k))) return k } finally { keep = held }
     return -1
   }
   function apply() {
@@ -294,8 +335,12 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   }
   function change(direction) {
     const next = step(direction)
-    if (next < 0) return false
-    index = next
+    if (next < 0) {
+      // 換過螢幕後可能停在同一級、只有倍率被壓著：有餘裕時先把倍率還回來。
+      if (direction>0 || keep*dpr >= plan[index].ratio-1e-9) return false
+    } else index = next
+    keep = direction>0 ? Math.min(keep,plan[index].ratio/dpr) : plan[index].ratio/dpr
+    rung = index-same(plan,index)
     apply()
     if (!notified && direction>0) {
       notified = true
@@ -312,20 +357,36 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   function select(name) {
     q = name
     dpr = devicePixelRatio
-    index = 0
+    index = rung = 0
+    keep = Infinity
     plan = clock = api.current = null
     if (!tiers[q].plus) {
       document.getElementById('rcFrameNotice')?.remove()
       return
     }
     plan = levels(q,tiers,dpr)
-    clock = meter(q==='extreme'?75:100,change,probe)
+    clock = meter(q==='extreme'?75:100,change,shown)
+    apply()
+  }
+  // 換到不同倍率的螢幕：重建倍率表，但已經停掉的效果不可以打開。找同一組效果、退過同樣幾級倍率的那一級。
+  const effects = a => ['cloud','mirror','glass','glow','ao','leaf','shadow'].map(k=>a[k]).join()
+  function same(list,at) { const e=effects(list[at]); let k=at; while (k>0 && effects(list[k-1])===e) k--; return k }
+  function rescale() {
+    const mark = effects(plan[index])
+    dpr = devicePixelRatio
+    plan = levels(q,tiers,dpr)
+    let k = plan.findIndex(a=>effects(a)===mark)
+    if (k<0) k = 0
+    for (let n=0; n<rung && k+1<plan.length && effects(plan[k+1])===mark; n++) k++
+    index = k
+    clock.pause()
     apply()
   }
   // 視窗大小變了：退檔進度記在不受視窗影響的表上，這裡只重新夾像素上限；放大再縮回也不會跳回已退掉的倍率。
   function fit() {
     if (!plan) return false
-    apply()
+    if (devicePixelRatio!==dpr) rescale()
+    else apply()
     return true
   }
   function pause() {
@@ -335,10 +396,12 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   }
   function tick(ms,active) {
     if (!clock) return
-    if (devicePixelRatio!==dpr) select(q)
+    if (devicePixelRatio!==dpr) rescale()
     if (!enabled) return
     if (!active || menu.open) { if (!skip) pause(); return }
-    if (display.tick(ms)) {
+    const shifting = paced ? moved : display.tick(ms)
+    moved = false
+    if (shifting) {
       if (!skip) clock.pause()
       skip=true
       return
@@ -351,6 +414,12 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
     try { localStorage.setItem(key,enabled?'1':'0') } catch {}
     document.getElementById('rcFrameNotice')?.remove()
     select(q)
+  }
+  smoothCheck.onchange = ()=>{
+    smooth = smoothCheck.checked
+    try { localStorage.setItem(smoothKey,smooth?'1':'0') } catch {}
+    drawn = 0
+    clock?.reset()
   }
   document.addEventListener('visibilitychange',pause)
   select(initial)

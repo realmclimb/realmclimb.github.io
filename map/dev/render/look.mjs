@@ -220,9 +220,11 @@ function finish(sh, m, land, level, style, hero, world, sun, kind) {
       level !== 2 ? 'vec3(.165,.255,.34)' : u.tGr ? 'ridge91(vWp,normalize(vWn),nLo,value83,relief188,fogDensity)' : `mix(vec3(.23,.36,.47),
           mix(vec3(.34,.46,.57),vec3(.095,.20,.315)+vec3(.15,.15,.135)*slope188.y,
               smoothstep(12.,115.,slope188.x)),relief188)`
+    // 遠山與海面的霧色是照白天調的固定值；入夜後跟著天色一起暗，海平線才不會剩一條發白的亮帶。
+    const nightHaze = 'min(1.,pow(dot(sRGBToLinear(vec4(fogColor,1.)).rgb,vec3(.2126,.7152,.0722))*3.33,1.1))'
     s = s.replace(
       'sRGBToLinear(vec4(fogColor,1.)).rgb,',
-      `mix(sRGBToLinear(vec4(fogColor,1.)).rgb,${ridge},${level === 2 ? '(.86+.105*relief188)*smoothstep(4.,82.-35.*relief188,' : '.8*smoothstep(5.,65.,'}${height})),`,
+      `mix(sRGBToLinear(vec4(fogColor,1.)).rgb,${ridge}*${nightHaze},${level === 2 ? '(.86+.105*relief188)*smoothstep(4.,82.-35.*relief188,' : '.8*smoothstep(5.,65.,'}${height})),`,
     )
   }
   if (level === 2) s = surfaces(sh, s, sun, kind, land, m)
