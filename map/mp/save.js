@@ -284,7 +284,7 @@ export function createSaver(E) {
     pause(why) { S.paused = why || true; if (S.timer) { cT(S.timer); S.timer = 0; S.armedAt = Infinity; } upd(); },
     resume() { S.paused = false; arm(); },
     /* 網路恢復：取消退避，立刻補送 */
-    online() { S.retryAt = 0; if (S.fail) S.fail = Math.min(S.fail, 1); if (pending()) S.due = Math.min(S.due, now()); arm(); },
+    online() { S.retryAt = E.held?.() || 0;   /* 伺服器指定了等待時間：回前景、網路回來、按重試都不提早 */ if (S.fail) S.fail = Math.min(S.fail, 1); if (pending()) S.due = Math.min(S.due, now()); arm(); },
     now(reason) { request(reason || 'force'); },
     get state() { return stateNow(); },
   };
