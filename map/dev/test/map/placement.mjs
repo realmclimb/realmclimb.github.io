@@ -15,7 +15,7 @@ const unique = grid => new Set([...grid.values()].flat())
 const xy = o => o.x.toFixed(6) + ',' + o.y.toFixed(6)
 const shape = e => [e.t,e.s,e.r,e.u].join(',')
 async function sample(source, current) {
-  const draws = []
+  const draws = [], narrow=[]
   // 記下亂數流名稱與每次抽出的整數，不以最後一個 seed 代替全序列。
   const html = source.replace(/return (seed|sd|s2|s3)\/2147483647/g, (_, k) =>
     `globalThis.tracePlacement('${k}',${k});return ${k}/2147483647`)
@@ -57,7 +57,7 @@ async function sample(source, current) {
         if((x-X)**2+(y-Y)**2>r*r)continue
         const h=w.walkTop(x,y,99)
         if(w.blocked(x,y,h,true))continue
-        assert.ok([0,1,2,3].some(i=>w.mobFree(x,y,m,i*Math.PI/4,h)),[sp,x,y].join(','))
+        if(![0,1,2,3].some(i=>w.mobFree(x,y,m,i*Math.PI/4,h)))narrow.push([sp,x,y])
         free++
       }
       assert.ok(free>.8*Math.PI*r*r)
@@ -65,7 +65,7 @@ async function sample(source, current) {
     }
     assert.equal(zones,3)
   }
-  return {draws,rocks,spawn:w.SPAWN,main:w.MAIN,trees:w.TREES.map(e=>[shape(e),e.x,e.y]),
+  return {draws,rocks,narrow,spawn:w.SPAWN,main:w.MAIN,trees:w.TREES.map(e=>[shape(e),e.x,e.y]),
     cover:w.COVER.map(e=>shape(e)+','+xy(e)),circles:cols.filter(c=>c.circle).map(xy)}
 }
 function subset(before,after) {
@@ -90,10 +90,24 @@ let moved=0
 for(const [key,x,y] of now.trees){
   const [a,b]=positions.get(key)
   if(x===a&&y===b)continue
-  assert.ok(Math.hypot(x-a,y-b)<=4.501&&(Math.hypot(a-200,b-650)<39||Math.hypot(a-480,b-650)<24||Math.hypot(a-144.5452,b-720.7079)<.001||Math.hypot(a-446.9678,b-469.1358)<.001))
+  const original=Math.hypot(a-200,b-650)<39||Math.hypot(a-480,b-650)<24
+  const added=Math.hypot(a-144.5452,b-720.7079)<.001||Math.hypot(a-446.9678,b-469.1358)<.001
+  assert.ok((original||added)&&Math.hypot(x-a,y-b)<=(added?2.001:4.501))
   moved++
+}
+if(base==='2a28326f'){
+  assert.deepEqual(now.cover,old.cover)
+  assert.equal(now.trees.length,old.trees.length)
+  assert.equal(moved,3)
+  assert.deepEqual(old.rocks.filter(id=>!now.rocks.includes(id)),['395.300000,220.600000'])
+  for(const [a,b] of [['374.650000,300.050000','372.000000,295.000000'],
+    ['373.930000,300.230000','370.000000,298.000000'],['372.430000,301.680000','369.000000,301.000000']]){
+    assert.ok(old.circles.includes(a)&&!now.circles.includes(a)&&now.circles.includes(b))
+  }
 }
 const kept=new Set(now.rocks), oldCircles=new Set(old.circles), newCircles=new Set(now.circles)
 for(const id of old.rocks)assert.equal(newCircles.has(id),kept.has(id)&&oldCircles.has(id),id)
 console.log('亂數',now.draws.length/2,'移樹',moved,'保留樹、散石、地被',now.trees.length,now.rocks.length,now.cover.length)
+// 最後才判定四軸窄點，單一領地失敗也要跑完亂數、出生點、模型與碰撞比對。
+assert.deepEqual(now.narrow,[],'三區仍有四軸窄點 '+JSON.stringify(now.narrow))
 process.exit(0)

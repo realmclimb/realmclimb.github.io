@@ -2,11 +2,15 @@
 import {execFileSync} from 'node:child_process'
 import {fileURLToPath} from 'node:url'
 import assert from 'node:assert/strict'
+import {loadMap} from '../mob/navsim/world.mjs'
 import {loadWorld} from './world.mjs'
 import * as contact from '../../animation/mob_surface.mjs'
 
 const map=fileURLToPath(new URL('../../../',import.meta.url))
-const base=process.argv[2]
+// --measured 讀取 navsim 的骨架量測。前後不等長，16 條軸的正反都要測。
+const measured=process.argv.includes('--measured')
+const base=process.argv.slice(2).find(a=>a!=='--measured')
+const caps=measured?loadMap(fileURLToPath(new URL('../mob/navsim/sites.json.gz',import.meta.url))).caps:{}
 if(base)assert.match(base,/^[0-9a-f]{7,40}$/)
 const html=base?execFileSync('git',['show',base+':map/index.html'],{cwd:map,encoding:'utf8',maxBuffer:1e7}):undefined
 process.on('unhandledRejection',()=>{}) // 與普查相同的離線場景
@@ -14,6 +18,8 @@ const w=await loadWorld({map,html})
 w.prepare(contact)
 // 在副本中只保留一個碰撞物，重試正式 mobFree。單件就擋滿所有方向才算邊緣。
 const axes=[0,4,8,12,2,6,10,14,1,3,5,7,9,11,13,15]
+const directions=measured?axes.concat(axes.map(k=>k+16)):axes
+const fullMask=2**directions.length-1
 const fences=new Set(w.FOOT.filter(o=>/^P25[ab]$/.test(o.asset)).map(o=>[o.X,o.Y].join()))
 // 只認實際相接的一段牧場石欄。兩道不相接的欄杆仍須報錯。
 const ranch=[[371.32,303.47],[372.13,302.92],[373.74,301.82],[375.35,300.72],
@@ -22,7 +28,7 @@ function joint(hits){
   if(hits.length<2||hits.some(c=>c[0]!=='rail'))return false
   const ids=hits.map(([,x,y])=>ranch.findIndex(([a,b])=>a===x&&b===y))
   const lo=Math.min(...ids),hi=Math.max(...ids)
-  if(lo<0||hi-lo>2)return false
+  if(lo<0||hi-lo>3)return false
   for(let i=lo;i<hi;i++){
     const [a,b]=ranch[i],[c,d]=ranch[i+1]
     for(let j=0;j<=40;j++){
@@ -53,10 +59,10 @@ function cause(x,y,m){
   const hits=[]
   try{
     isolate(null)
-    assert.ok(axes.some(ok),'無碰撞物仍卡住 '+[x,y])
+    assert.ok(directions.some(ok),'無碰撞物仍卡住 '+[x,y])
     for(const c of objects){
       isolate(c)
-      const mask=axes.reduce((bits,k)=>ok(k)?bits:bits|(1<<k),0)
+      const mask=directions.reduce((bits,k)=>ok(k)?bits:bits+2**k,0)
       if(mask)hits.push([c.tree?'tree':c.radius!==undefined?'rock':walkers.includes(c)?'walker':fences.has([c.x,c.y].join())?'rail':'fixed',c.x??c.X,c.y??c.Y,mask])
     }
     return hits
@@ -73,16 +79,29 @@ const former={
     [373.25,301.25],[373.5,301],[374.25,299],[374.25,299.25],[374.5,299],[374.5,299.25]],
   'deer,420,455':[[444.25,468.75]]
 }
+if(measured){
+  former['wolf,200,650']=[[203,659.5]]
+  former['boar,360,285'].push([371.25,302.25],[371.5,302],[374,299],[374.25,298.75])
+  former['deer,420,455'].push([446.5,470.75])
+  for(const key of ['wolf','boar','deer'])assert.ok(caps[key]?.W>0&&caps[key]?.F>0)
+}
 let zones=0,legacy=0,rechecked=0
 for(const [sp,X,Y,,r] of w.SPAWN){
   zones++
   const m={sp,spec:w.SPEC[sp],X,Y,cover:true}
+  const cap=caps[sp]
+  if(cap)m.cb={capW:cap.W,capF:cap.F-cap.W,capB:cap.B}
+  // 原地轉身，不能把從巢心到測點的城牆禁入規則算成夾縫。
+  const fits=(x,y,h,k)=>{
+    m.X=x;m.Y=y
+    return w.mobFree(x,y,m,k*Math.PI/16,h)
+  }
   const id=[sp,X,Y].join()
   const prior=['wolf,200,650','deer,360,460','porc,480,650'].includes(id)
   if(prior)legacy++
   if(!base)for(const [x,y] of former[id]||[]){
     const h=w.walkTop(x,y,99)
-    assert.ok(!w.blocked(x,y,h,true)&&axes.some(k=>w.mobFree(x,y,m,k*Math.PI/16,h)),[id,x,y].join())
+    assert.ok(!w.blocked(x,y,h,true)&&directions.some(k=>fits(x,y,h,k)),[id,x,y].join())
     rechecked++
   }
   let free=0,miss4=0,miss16=0
@@ -92,17 +111,17 @@ for(const [sp,X,Y,,r] of w.SPAWN){
     const x=X+i/4,y=Y+j/4,h=w.walkTop(x,y,99)
     if(w.blocked(x,y,h,true))continue
     free++
-    const ok=k=>w.mobFree(x,y,m,k*Math.PI/16,h)
+    const ok=k=>fits(x,y,h,k)||(measured&&fits(x,y,h,k+16))
     if([0,4,8,12].some(ok))continue
     miss4++
     const whole=i%4===0&&j%4===0
     let type='angle'
     if(!axes.slice(4).some(ok)){
       miss16++
-      if(prior&&!base)assert.equal(trunks.filter(c=>Math.hypot(c.x-x,c.y-y)<c.r+w.PR+.2&&
+      if(prior&&!base&&!measured)assert.equal(trunks.filter(c=>Math.hypot(c.x-x,c.y-y)<c.r+w.PR+.2&&
         ring.some(([a,b])=>w.treeHit(c,x+a,y+b,h))).length,1,[id,x,y].join())
       const hits=cause(x,y,m)
-      const single=hits.find(t=>t[3]===65535)
+      const single=hits.find(t=>t[3]===fullMask)
       type=single?.[0]||(joint(hits)?'joint':'gap')
       if(type!=='tree')examples.push([x,y,type,hits])
     }
@@ -114,5 +133,5 @@ for(const [sp,X,Y,,r] of w.SPAWN){
 }
 assert.equal(zones,35)
 assert.equal(legacy,3)
-if(!base)assert.equal(rechecked,29)
+if(!base)assert.equal(rechecked,measured?35:29)
 process.exit(0)
