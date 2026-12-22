@@ -96,56 +96,91 @@ function plant(T,set,front,left,dx,dy,dz,roll,orientation){
 // 原地轉向：以角位移交替對角支撐。支撐腳的錨點留在世界座標，
 // 擺動腳跨到下一個落點。由當格肩／髖的實際姿勢反解，不累積上格骨骼偏移。
 export function pivotFeet(T,g){
+  // 高速迴身縮短定腳段，把補步分攤到交接前後，避免只用兩格跨完兩步。
+  const span=.349,hold=.365
   const legs=[]
   for(const front of [true,false])for(const left of [true,false]){
     const name=(front?'front':'rear')+'Upr'+(left?'L':'R')
     const joint=g.getObjectByName(name)
-    const rest=new T.Vector3((left?1:-1)*(front?.584:.513),.18,front?.862:-.381)
-    legs.push({front,left,rest,joint,anchor:new T.Vector3(),swing:front===left})
+    const rest=new T.Vector3((left?1:-1)*(front?.52:.56),.18,front?.805:-.406)
+    const foot=g.getObjectByName(name.replace('Upr','Foot'))
+    const sole=foot.position.clone().multiplyScalar(g.scale.y)
+    legs.push({front,left,rest,joint,foot,sole,anchor:new T.Vector3(),goal:new T.Vector3(),
+      prev:new T.Vector3(),offset:front===left?1:0})
   }
   const axis=new T.Vector3(0,1,0),q=new T.Quaternion(),target=new T.Vector3()
-  const hip=target.clone(),inv=q.clone()
-  const span=.233
-  let phase=0,last=null,heading=0
-  return function pivot(yaw,active){
+  const hip=target.clone(),inv=q.clone(),shift=target.clone(),origin=target.clone(),offset=target.clone(),pitch=new T.Quaternion(),right=new T.Vector3(1,0,0)
+  const bones=new Map()
+  g.traverse(b=>{if(b.isBone)bones.set(b.name,b)})
+  const saved=new Map()
+  const write=(n,r)=>{
+    const bone=bones.get(n)
+    bone.quaternion.copy(r)
+    if(!saved.has(bone))saved.set(bone,r.clone())
+    else saved.get(bone).copy(r)
+  }
+  let phase=0,last=null,heading=0,dir=0,pair=0,fade=0
+  return function pivot(yaw,active,dt=1/60,locomotion=true){
     const delta=last===null?0:Math.atan2(Math.sin(yaw-last),Math.cos(yaw-last))
     heading=last===null?yaw:heading+delta
     last=yaw
-    yaw=heading
-    if(!active||Math.abs(delta)>.4||Math.abs(delta)<.001){
-      phase=0
-      return
+    if(!active||Math.abs(delta)>.8||Math.abs(delta)<.001){
+      // 加速超過轉身門檻時，足部在 0.1 秒內回到走跑片段。攻擊、死亡等立即交還。
+      fade=locomotion?Math.max(0,fade-dt/.1):0
+      if(fade)for(const [bone,from] of saved)bone.quaternion.slerp(from,fade)
+      phase=0;dir=0
+      return 0
     }
-    if(!phase)for(const l of legs){
-      l.angle=yaw-delta+(l.swing?0:Math.sign(delta)*.046)
-      l.anchor.copy(l.rest).applyAxisAngle(axis,l.angle).add(g.position)
-    }
-    phase+=Math.abs(delta)/span
-    if(phase>=1){
-      phase-=1
+    fade=1
+    if(dir!==Math.sign(delta)){
+      dir=Math.sign(delta);pair=0;phase=0
+      origin.copy(g.position)
       for(const l of legs){
-        if(l.swing){
-          l.angle=yaw+Math.sign(delta)*span*(.5-phase)
-          l.anchor.copy(l.rest).applyAxisAngle(axis,l.angle).add(g.position)
-        }
-        l.swing=!l.swing
+        l.angle=heading-delta+dir*span*(hold/2-l.offset)
+        l.anchor.copy(l.rest).applyAxisAngle(axis,l.angle).add(origin)
+        l.prev.setFromMatrixPosition(l.foot.matrixWorld)
+        if(l.prev.distanceToSquared(origin)>2)l.prev.copy(l.rest).add(l.sole).applyAxisAngle(axis,heading-delta).add(origin)
       }
     }
+    // 逐段消耗角位移，在每個邊界交接世界錨點。跨過多個邊界也只解一次骨架。
+    const travel=Math.abs(delta)/span
+    let remaining=travel
+    while(remaining>0){
+      const step=Math.min(1-phase,remaining)
+      phase+=step
+      remaining-=step
+      if(phase<1)break
+      phase=0;pair^=1
+      for(const l of legs)if(l.offset===pair){
+        l.angle=heading-dir*span*(remaining-hold/2)
+        l.anchor.copy(l.rest).applyAxisAngle(axis,l.angle).add(origin)
+        shift.subVectors(g.position,origin)
+        l.anchor.addScaledVector(shift,1-remaining/travel)
+      }
+    }
+    origin.copy(g.position)
     g.updateMatrixWorld(true)
-    for(const {front,left,joint,rest,anchor,angle,swing} of legs){
-      const lift=swing?Math.sin(Math.PI*phase):0
-      const next=yaw+Math.sign(delta)*span*(1.5-phase)
-      const u=swing?phase:0
+    for(const l of legs){
+      const {front,left,joint,rest,anchor,angle}=l
+      const u=Math.max(0,Math.min(1,(phase+(pair^l.offset)-hold)/(2-hold)))
+      const lift=Math.sin(Math.PI*u)**2
+      const next=angle+dir*2*span
       target.copy(rest).applyAxisAngle(axis,next).add(g.position).lerp(anchor,1-u)
       target.y=g.position.y+rest.y+lift*.054
+      // 限制足端而非踝關節，包含腳掌本身旋轉掃過的距離。
+      q.setFromAxisAngle(axis,angle+(next-angle)*u)
+      offset.copy(l.sole).applyQuaternion(pitch.setFromAxisAngle(right,lift*.12)).applyQuaternion(q)
+      shift.subVectors(target.add(offset),l.prev).clampLength(0,Math.min(.43,9.6*dt))
+      target.copy(l.prev.add(shift)).sub(offset)
       hip.setFromMatrixPosition(joint.matrixWorld)
       joint.parent.getWorldQuaternion(inv).invert()
       target.sub(hip).applyQuaternion(inv)
-      q.setFromAxisAngle(axis,angle+(next-angle)*u).premultiply(inv)
-      plant(T,(n,r)=>g.getObjectByName(n).quaternion.copy(r),front,left,
+      q.premultiply(inv)
+      plant(T,write,front,left,
         target.x-(left?1:-1)*(front?.058:.188),target.y+(front?.462:.361),
         target.z-(front?.043:-.231),lift*.12,q)
     }
+    return phase
   }
 }
 
@@ -221,8 +256,8 @@ export function calibratedClip(T,id,data,run=false){
     rotate('root',lean+.095*fall+.04*settle,0,-fall*1.98-.105*settle)
     for(const front of [false,true])for(const left of [false,true]){
       if(kick){
-        const reach=.016*pulse(t,.15,.35,.5)-.178*drive
-        plant(T,set,front,left,(left?1:-1)*.032*drive*(front?0:1),front?.034+.042*raise:.034+.025*raise+.048*drive,
+        const reach=.09*pulse(t,.08,.365,.53)-.18*drive
+        plant(T,set,front,left,(left?1:-1)*.032*drive*(front?0:1),front?.034+.042*raise:.034+.03*raise+.05*drive,
           front?-.034*braceKick+.105*raise:reach,front?0:.19*drive)
         continue
       }
@@ -263,7 +298,7 @@ export function calibratedClip(T,id,data,run=false){
     rotate('snout_02',.14*open)
     for(let j=1;j<=6;j++){
       const name='tail'+j,a=euler(name)
-      if(kick)rotate(name,.057*raise,.018*braceKick)
+      if(kick)rotate(name,(j<=2?.17:.38)*pulse(t,.04,.46,1.02),(j<=2?.005:.42)*pulse(t,.04,.46,1.02))
       else rotate(name,a.x*.78,a.y*.82-(j<=2?.433:.15)*fall+.13*(id==='death'?pulse(t,.6+j*.11,1.16+j*.105,2.35):0),a.z*.5)
     }
   })

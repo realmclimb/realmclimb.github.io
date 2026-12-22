@@ -86,7 +86,8 @@ export async function marshModel(ctx){
     }else previous=null
     mix.update(dt)
     combat.sync(m,dt)
-    pivot(yaw,turning&&(!!previous||action===acts.boar_idle))
+    const locomotion=!!previous||action===acts.boar_idle
+    pivot(yaw,turning&&locomotion,dt,locomotion)
     ground(previous?ctx.gridH(m.X,m.Y):-Infinity)
     g.position.y-=c.sink||0
   }
@@ -178,6 +179,75 @@ export function actionTime(c,M){
   return off+M.wind+M.strike+Math.min(c.t,M.recover)
 }
 
+// 後掌踢出的兩束泥與碎草。落地弧沿兩腳各自的半邊扇面延展，
+// 最外沿只取既有判定半徑，位置不回寫 AI。整場只配置一批碎片。
+function kickSpray({THREE:T,scene,gridH},root){
+  const feet=['rearFootL','rearFootR'].map(name=>root?.getObjectByName(name))
+  if(!feet.every(Boolean))return
+  const geo=new T.BufferGeometry(),count=36,segments=24,vertices=count*3+segments*6
+  const pos=new T.BufferAttribute(new Float32Array(vertices*3),3)
+  const colors=new T.BufferAttribute(new Float32Array(vertices*3),3)
+  const seeds=[]
+  for(let i=0;i<count;i++){
+    const grass=i%3===0
+    const color=new T.Color(grass?0xb7be54:i%3===1?0x714529:0xb78147)
+    for(let j=0;j<3;j++)colors.setXYZ(3*i+j,color.r,color.g,color.b)
+    seeds.push({start:new T.Vector3(),u:(i*13%count+.5)/count,speed:3+i*7%11,
+      vy:.6+(i*17%11)*.19,w:grass?.015:.044,h:grass?.14:.063})
+  }
+  for(let i=count*3;i<vertices;i++)colors.setXYZ(i,.93,.61,.25)
+  geo.setAttribute('position',pos);geo.setAttribute('color',colors)
+  const mat=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide,transparent:true,depthWrite:false})
+  const mesh=new T.Mesh(geo,mat)
+  mesh.frustumCulled=false;mesh.visible=false
+  scene.add(mesh)
+  let age=1,heading,half,radius,cx,cz
+  function wave(i,side,u,progress,inner){
+    const a=heading+(side?-1:1)*half*u
+    const start=seeds[side].start
+    const r=radius-(inner?.12:0)
+    const x=start.x+(cx+Math.sin(a)*r-start.x)*progress
+    const z=start.z+(cz-Math.cos(a)*r-start.z)*progress
+    pos.setXYZ(i,x,gridH(x+600,550-z)+.092,z)
+  }
+  function tick(dt){
+    if(age>=.36)return
+    age+=dt
+    mesh.visible=age<.36
+    mat.opacity=Math.min(1,Math.max(0,(.36-age)*8))
+    for(let i=0;i<count;i++){
+      const {start,dx,dz,speed,vy,w,h}=seeds[i]
+      const x=start.x+age*speed*dx,z=start.z+age*speed*dz
+      const y=Math.max(gridH(x+600,550-z)+.025,start.y+age*(vy-11*age))
+      const a=i+age*19,dy=Math.cos(a)*h,r=Math.sin(a)*h
+      pos.setXYZ(3*i,x-w*dz,y,z+w*dx)
+      pos.setXYZ(3*i+1,x+w*dz,y,z-w*dx)
+      pos.setXYZ(3*i+2,x+dx*r,y+dy,z+dz*r)
+    }
+    // 兩道泥浪在原有判傷弧前收束，判傷格的提示線仍立即顯示。
+    const progress=1-(1-Math.min(1,age/.29))**2
+    for(let j=0;j<segments;j++){
+      const i=count*3+j*6,side=j%2,u=(j-side)/segments,v=u+2/segments
+      wave(i,side,u,progress,true);wave(i+1,side,u,progress,false);wave(i+2,side,v,progress,true)
+      wave(i+3,side,v,progress,true);wave(i+4,side,u,progress,false);wave(i+5,side,v,progress,false)
+    }
+    pos.needsUpdate=true
+  }
+  function show(m,M){
+    heading=m.head+M.dir;half=M.arc+padding;radius=M.r+m.cb.body*.5+.35
+    cx=m.X-600;cz=550-m.Y
+    for(let i=0;i<count;i++){
+      const b=seeds[i]
+      if(i<2)feet[i].getWorldPosition(b.start)
+      else b.start.copy(seeds[i%2].start)
+      const a=heading+(i%2?-1:1)*half*(.06+.89*b.u)
+      b.dx=Math.sin(a);b.dz=-Math.cos(a)
+    }
+    age=0;tick(0)
+  }
+  return {show,tick,dispose(){scene.remove(mesh);geo.dispose();mat.dispose()}}
+}
+
 function groundPulse({THREE:T,scene,gridH}){
   const geo=new T.BufferGeometry(),segments=48
   const pos=new T.BufferAttribute(new Float32Array((segments+1)*6),3)
@@ -224,10 +294,11 @@ function groundPulse({THREE:T,scene,gridH}){
 export function marshCombat(ctx,config,mix,acts){
   const moves=marshMoves(config.moves)
   const mouth=mix?.getRoot().getObjectByName('marshSkin')?.morphTargetInfluences
-  let pulse,fired=false
+  let pulse,spray,fired=false
   function sync(m,dt){
     const c=m.cb,M=moves[c.mv]
     pulse?.tick(dt)
+    spray?.tick(dt)
     if(!M||m.hide||(c.st!=='wind'&&c.st!=='strike'&&c.st!=='recover')){
       fired=false
       return
@@ -244,6 +315,10 @@ export function marshCombat(ctx,config,mix,acts){
       fired=true
       pulse??=groundPulse(ctx)
       pulse.show(m,M)
+      if(c.mv==='boar_kick'){
+        spray??=kickSpray(ctx,mix.getRoot())
+        spray?.show(m,M)
+      }
     }
   }
   // 在甩尾的命中分支使用，取代共用扇形的近身全向捷徑。傷害仍由呼叫端結算。
@@ -254,5 +329,5 @@ export function marshCombat(ctx,config,mix,acts){
     if(sweepHits(m,target))onHit(m,M)
     else c.miss=true
   }
-  return {moves,sync,resolveSweep,dispose(){pulse?.dispose();pulse=null}}
+  return {moves,sync,resolveSweep,dispose(){pulse?.dispose();spray?.dispose();pulse=spray=null}}
 }

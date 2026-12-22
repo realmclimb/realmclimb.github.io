@@ -181,6 +181,42 @@ function clearance(faces,vertices){
 }
 
 const quick=process.argv.includes('--quick'),movie=process.argv.includes('--movie')
+if(process.argv.includes('--turn')){
+ const {mix,g}=await model(true)
+ const bones=['frontFootL','frontFootR','rearFootL','rearFootR'].map(n=>g.getObjectByName(n))
+ const v=b=>b.getWorldPosition(new T.Vector3())
+ // 連轉兩秒，包含跨 ±π、連續換腳與 20 Hz 單格跨越一整步。
+ for(const fps of [60,30,24,20])for(const sign of [1,-1]){
+  const a=mix.clipAction(calibratedClip(T,'walk',raw.walk)).play(),turn=pivotFeet(T,g)
+  let prev,max=[0,0,0,0],peak=0
+  for(let i=0;i<=fps*2;i++){
+   g.position.y=0
+   const yaw=i*7*sign/fps
+   g.rotation.y=Math.atan2(Math.sin(yaw),Math.cos(yaw))
+   a.time=(.2319+i*7/fps*.76*a.getClip().duration/MARSH_STEP.walk)%a.getClip().duration
+   mix.update(0)
+   const u=turn(g.rotation.y,i>0,1/fps)
+   assert.ok(u>=0&&u<1, fps+' Hz phase '+u)
+   seatMarsh(g,()=>0,0)
+   const pts=bones.map(v)
+   if(prev){
+    const d=pts.map((p,j)=>Math.round(p.distanceTo(prev[j])*1000))
+
+    d.forEach((s,j)=>{if(s>Math.max(...max))peak=i;max[j]=Math.max(s,max[j])})
+   }
+   prev=pts
+  }
+  console.log(fps,sign,peak,max)
+  for(const mm of max)assert.ok(mm>50&&mm<=Math.min(440,10000/fps),fps+' Hz '+mm+' mm')
+  // 特別補一個跨兩界的卡格，下一格相位須等於完整餘數。
+  turn(0,false)
+  turn(.31,true,.05)
+  const u=turn(.71,true,.05)
+  assert.ok(Math.abs(u-(.71/.349-2))<1e-8)
+  mix.stopAllAction()
+ }
+ process.exit(0)
+}
 // 每個週期取 120 等分。只有相鄰兩次都進入地表 12 mm 內的腳底點才計滑移。
 if(process.argv.includes('--gait')){
   const {mesh,ids,mix,g,skin,vertices,lips}=await model(true)
@@ -247,9 +283,13 @@ if(process.argv.includes('--gait')){
   mix.clipAction(kick).play()
   g.rotation.y=0
   const sample=t=>{g.position.y=0;mix.setTime(t);seatMarsh(g,()=>0,0);return points()}
-  const prep=sample(.55),hit=sample(.68)
+  const rest=sample(.2),prep=sample(.55),hit=sample(.68)
+  const tail=g.getObjectByName('tail6').getWorldPosition(new T.Vector3())
+  assert.ok(tail.y>1&&Math.abs(tail.x)>.22,'尾端沒有抬起側讓')
+  console.log('kick',prep[2].z,hit[2].z,tail.toArray())
   for(const j of [2,3]){
     const foot=hit[j]
+    assert.ok(prep[j].z>rest[j].z+.12&&prep[j].z-foot.z>.29)
     assert.ok(foot.y>.25&&foot.z<prep[j].z-.17)
     assert.ok(Math.abs(Math.atan2(foot.x,-foot.z))<.8+.12)
     assert.ok(hit[j-2].y<.15)

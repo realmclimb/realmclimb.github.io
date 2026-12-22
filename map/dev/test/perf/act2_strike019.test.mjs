@@ -209,3 +209,50 @@ test('精準格擋保留原色，共用受擊亮邊在停格的第七格退完',
   assert.equal(cb.rim.length(),0)
   assert.ok(base.equals(mat.emissive))
 })
+
+test('09 泥草只在後蹬命中格從左右後掌各噴一次，兩側向外擴，再次命中前會回收',()=>{
+  const ctx=context(),root=new T.Group(),mix=new T.AnimationMixer(root)
+  for(const s of [1,-1]){
+    const foot=new T.Bone()
+    foot.name=s===1?'rearFootL':'rearFootR'
+    foot.position.set(105-s*.55,.4,-127.5)
+    root.add(foot)
+  }
+  const cb={mv:'boar_kick',st:'strike',t:.08,hitDone:true,body:1.36}
+  const api=marsh.marshCombat(ctx,{moves},mix,{boar_kick:{}})
+  const m={X:705,Y:678,head:0,cb}
+  api.sync(m,1/60)
+  const spray=ctx.scene.children[1],pos=spray.geometry.attributes.position
+  assert.equal(pos.count,252)
+  for(const i of [0,3]){
+    assert.ok(Math.abs((pos.getX(i)+pos.getX(i+1))/2-(i?105.55:104.45))<1e-4)
+    assert.ok(Math.abs(pos.getY(i)-.4)<1e-4)
+  }
+  api.sync(m,.1)
+  assert.equal(pos.version,2)
+  assert.ok(pos.getX(0)<104.45&&pos.getX(3)>105.55)
+  assert.ok(pos.getZ(0)>-127.5&&pos.getZ(3)>-127.5)
+  assert.ok(pos.getZ(109)>-126)
+  api.sync(m,.27)
+  assert.equal(spray.visible,false)
+  api.dispose()
+  assert.equal(ctx.scene.children.length,0)
+})
+
+test('精準格擋只減弱中心兩層，普通、低畫質保留 36／18 枚碎光',async()=>{
+  const {createFX}=await import('../../render/fx.mjs')
+  for(const low of [false,true]){
+    const fx=createFX(T,new T.Scene(),{},{low})
+    fx.feedback('parry',new T.Vector3())
+    fx.update(.001,0,0,new T.Object3D())
+    const g=fx.group.children.find(o=>o.visible&&o.geometry?.attributes.pose)?.geometry
+    assert.equal(g.instanceCount,low?20:38)
+    const {tint,pose}=g.attributes
+    for(let i=0;i<g.instanceCount;i++){
+      assert.equal(pose.getW(i),i<2?1:0)
+      if(i<2)assert.ok(Math.abs(tint.getW(i)-(i?.42:.68))<.01)
+      else assert.equal(tint.getW(i),1)
+    }
+    fx.dispose()
+  }
+})

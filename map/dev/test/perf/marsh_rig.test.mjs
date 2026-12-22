@@ -67,3 +67,8 @@ test('09 追擊與步行的接觸滑移上限、衝咬吻端行程',()=>{
   const script=fileURLToPath(new URL('./marsh_contact.mjs',import.meta.url))
   execFileSync(process.execPath,[script,'--gait'])
 })
+
+test('09 連續轉向與跨兩界換腳，20／24／30／60 Hz 四足世界位移不跳格',()=>{
+  const script=fileURLToPath(new URL('./marsh_contact.mjs',import.meta.url))
+  execFileSync(process.execPath,[script,'--turn'])
+})
