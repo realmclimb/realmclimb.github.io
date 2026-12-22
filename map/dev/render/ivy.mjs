@@ -12,12 +12,12 @@ export function noise2(x, y) {
 export function climbs(x, y, z, up, height, wall) {
   if (Math.abs(up) > .6 || height < .02) return 0
   const patch = noise2(x * .17 + 3.1, z * .17 + 9.4) * .66 + noise2(x * .45, z * .45 + 40) * .34
-  const top = (patch - (wall ? .47 : .50)) * (wall ? 30 : 27)
+  const top = (patch - (wall ? .50 : .57)) * (wall ? 46 : 52)
   if (top <= 0) return 0
   const strand = noise2((x + z) * 1.9 + y * .22, (x - z) * 1.9 + y * .31)
   const reach = Math.min(wall ? 7.5 : 6.2, top) * (.55 + .75 * strand)
   if (height > reach) return 0
-  return Math.min(1, .30 + 1.15 * (1 - height / reach))
+  return Math.min(1, .55 + 1.1 * (1 - height / reach))
 }
 const head = `
 attribute vec4 spot;
@@ -34,7 +34,7 @@ void ivyGrow(){
  vec3 c=textureLod(ivyMap,spotUV,2.).rgb;
  float hi=max(max(c.r,c.g),c.b),lo=min(min(c.r,c.g),c.b);
  // 木頭、銅件顏色飽和，不長；暗色的門窗玻璃也避開。
- float bare=(1.-smoothstep(.52,.66,(hi-lo)/max(hi,.02)))*smoothstep(.10,.20,hi);
+ float bare=(1.-smoothstep(.60,.72,(hi-lo)/max(hi,.02)))*smoothstep(.16,.28,hi);
  float keep=1./(1.+pow(max(d-9.,0.)/26.,1.3));
  float grow=bare*smoothstep(0.,.10,keep-fract(r*17.31)*.98)*(1.-smoothstep(ivySet.x*.8,ivySet.x,d))*smoothstep(.5,1.3,d);
  vec3 n=normalize(face),down=normalize(vec3(0.,-1.,0.)+n*n.y+1e-4),side=normalize(cross(n,down));
@@ -42,15 +42,15 @@ void ivyGrow(){
  vec3 along=down*cos(a)+side*sin(a);
  along=normalize(along+n*(.30+.35*fract(r*5.1)));
  vec3 over=normalize(cross(n,along));
- float s=(.085+.085*fract(r*3.7))*ivySet.y*min(2.4,1./sqrt(max(keep,.18)))*grow;
+ float s=(.105+.095*fract(r*3.7))*ivySet.y*min(2.4,1./sqrt(max(keep,.18)))*grow;
  vec2 p=position.xy;
  ivyPos=spot.xyz+n*(.012+.035*fract(r*11.9))+along*p.y*s*1.12+over*p.x*s-n*abs(p.x)*s*.28;
  ivyUp=normalize(n*.8+along*.35+vec3(0.,.55,0.));
  float young=fract(r*23.1);
- vec3 leaf=mix(vec3(.036,.105,.022),vec3(.115,.235,.040),young*young);
- leaf=mix(leaf,vec3(.24,.085,.030),step(.955,fract(r*41.7))*.8);
+ vec3 leaf=mix(vec3(.085,.215,.040),vec3(.255,.440,.075),young*young);
+ leaf=mix(leaf,vec3(.42,.17,.05),step(.965,fract(r*41.7))*.7);
  // 葉脈淺、葉緣深，靠牆的底層收暗，看得出層層疊疊。
- ivyTint=leaf*(.74+.46*position.z)*(.62+.6*fract(r*11.9));
+ ivyTint=leaf*(.80+.40*position.z)*(.66+.55*fract(r*11.9));
  vBlade=p.y*.6;
 }
 `
