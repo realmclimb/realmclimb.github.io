@@ -4100,7 +4100,12 @@ function mobAnim(m,name,fd=.12,once=false,ts=1,off=0){
  if(bite&&bite.follow&&(m.cb.st==='strike'||m.cb.st==='recover')&&m.la?.n===name&&m.la.gen===bite.gen&&m.la.attack===bite.attack)return
  const la={n:name,once,ts,off}
  if(bite){la.gen=bite.gen;la.attack=bite.attack}
- const a=m.acts[name];if(!a){m.cb.anim=name;m.la=la;return}   /* 12-15 舊播放器沒有這段（夜鉤猞只有 Meshy 片段）：仍記下 m.la，近景播放器照名字播 */for(const k in m.acts)if(m.acts[k]!==a&&(m.acts[k].isRunning()||gait3(m.cb)&&m.acts[k].paused&&m.acts[k].enabled))m.acts[k].fadeOut(fd);a.reset();a.time=off;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.timeScale=ts;a.fadeIn(fd).play();m.cb.anim=name;m.la=la}   /* 12-14 m.la：給灰狼新播放器知道現在該播哪個單次動作 */
+ const a=m.acts[name];if(!a){m.cb.anim=name;m.la=la;return}   /* 12-15 舊播放器沒有這段（夜鉤猞只有 Meshy 片段）：仍記下 m.la，近景播放器照名字播 */
+ // 12-22 內建的淡出一律從滿權重起算：前一次換手還沒混完又換動作，快淡掉的那段會彈回滿的，蹄子單格跳 30 公分。改從當下的權重接著混
+ const from=(o,x,y)=>o._scheduleFading?o._scheduleFading(fd,x,y):y?o.fadeIn(fd):o.fadeOut(fd)
+ for(const k in m.acts){const o=m.acts[k];if(o!==a&&(o.isRunning()||gait3(m.cb)&&o.paused&&o.enabled))from(o,o._scheduleFading?o.getEffectiveWeight():1,0)}
+ const w0=fd&&a._scheduleFading&&a.isRunning()?a.getEffectiveWeight():0
+ a.reset();a.time=off;a.setLoop(once?THREE.LoopOnce:THREE.LoopRepeat);a.clampWhenFinished=once;a.timeScale=ts;from(a,w0,1);a.play();m.cb.anim=name;m.la=la}   /* 12-14 m.la：給灰狼新播放器知道現在該播哪個單次動作 */
 function hideTel(m){for(const k in m.cb.tel)m.cb.tel[k].visible=false}
 // 異地玩家各自有一輪出手機會，遠處的野獸不占用本機劇情戰的攻擊名額。
 function takePack(m,a){motion?.pack.start(m);if(m.cb)m.cb.waitT=0;

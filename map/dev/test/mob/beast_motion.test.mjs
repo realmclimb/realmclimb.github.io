@@ -609,3 +609,26 @@ test('野鹿、岩羊低頭嗅聞：嘴低到草上、頭不伸到前腿底下�
     assert.equal(m.cb.anim, hit)
   }
 })
+
+test('連續換動作：前一次還沒混完又換手，每段權重都從當下接著走，總和維持 1（野鹿、岩羊）', async () => {
+  const S = flat
+  for (const sp of ['deer', 'ibex']) {
+    const m = await S.spawn(sp),
+      c = m.cb
+    const mix = () => Object.fromEntries(Object.entries(m.acts).map(([k, a]) => [k, a.isRunning() ? a.getEffectiveWeight() : 0]))
+    S.mobAnim(m, c.run, 0.01)
+    for (let i = 0; i < 30; i++) m.mix.update(1 / 60)
+    let last = mix()
+    for (const [name, frames] of [[c.idle, 5], [c.trot, 3], [c.idle, 2], [c.run, 12]]) {
+      S.mobAnim(m, name, 0.2)
+      for (let i = 0; i < frames; i++) {
+        m.mix.update(1 / 60)
+        const now = mix()
+        for (const k in now) assert.ok(Math.abs(now[k] - last[k]) < 0.09, `${sp} 換到 ${name} 第 ${i} 格 ${k} ${last[k].toFixed(2)}→${now[k].toFixed(2)}`)
+        const sum = Object.values(now).reduce((a, b) => a + b)
+        assert.ok(Math.abs(sum - 1) < 0.02, `${sp} 權重總和 ${sum}`)
+        last = now
+      }
+    }
+  }
+})
