@@ -1,3 +1,74 @@
+// 同一把弓在低持時弦靠外側，瞄準時弦靠內側。讓圓握把在掌中轉向，
+// 讓弓梢和弦先繞過前臂，避免兩種握法直接取最短弧時把弦拉過手臂。
+// 每段以片段起點為零，橫軸為 60 Hz 校樣格，縱軸為沿握把的展開角度。
+// 按連續時間插值。只改鬆弦時的握向，搭弦、蓄力、放箭時使用原弓姿。
+const take = [
+  [39.21, 0],
+  [47.21, -57],
+  [60.21, -159],
+  [74.21, -240],
+  [97.21, -252],
+  [113.21, -250],
+  [120.21, -256],
+  [125.21, -302],
+  [131.91, -360],
+]
+const duck = [
+  [0.0, 0],
+  [3.61, 67],
+  [7.61, 136],
+  [12.61, 238],
+  [17.61, 326],
+  [20.61, 318],
+  [25.61, 230],
+  [32.61, 164],
+  [38.61, 164],
+  [44.61, 191],
+  [50.61, 274],
+  [58.61, 271],
+  [63.61, 230],
+  [68.61, 173],
+  [74.61, 172],
+  [82.61, 211],
+  [94.61, 138],
+  [111.61, 148],
+  [134.61, 132],
+  [156.61, 137],
+  [164.61, 119],
+  [166.61, 87],
+  [167.61, 59],
+  [168.61, 29],
+  [169.61, 13],
+  [171, 0],
+]
+const returnBow = [
+  [0, 0],
+  [4.61, 90],
+  [10.61, 132],
+  [23.61, 134],
+  [51.61, 127],
+  [64.61, 162],
+  [86.61, 254],
+  [103.61, 360],
+]
+
+function twistAt(keys, seconds) {
+  const at = seconds * 60
+  if (at <= keys[0][0] || at >= keys[keys.length - 1][0]) return 0
+  let j = 1
+  while (at > keys[j][0]) j++
+  const a = keys[j - 1],
+    b = keys[j]
+  return ((a[1] + ((b[1] - a[1]) * (at - a[0])) / (b[0] - a[0])) * Math.PI) / 180
+}
+function aimTurn(t, clips) {
+  return (
+    twistAt(take, t - clips[1].start) ||
+    twistAt(duck, t - clips[5].start) ||
+    twistAt(returnBow, t - clips[8].start)
+  )
+}
+
 // 校樣台直接呼叫各武器原有的演練。每次接招重疊兩段的收勢和預備，不改攻擊取樣時刻。
 export function drill(T, model, kind, rows, props, rig, play, finish) {
   const bow = kind === 'bo',
@@ -193,7 +264,8 @@ export function drill(T, model, kind, rows, props, rig, play, finish) {
         at -= part.release * t * t * (2 - t)
       }
     }
-    const out = play(part.key, at, dt, read && !fade)
+    const turn = bow ? aimTurn(t, clips) : 0
+    const out = play(part.key, at, dt, read && !fade && !turn)
     if (fade) {
       const w = T.MathUtils.smoothstep(local, 0, part.overlap)
       for (const item of wrists) {
@@ -222,8 +294,10 @@ export function drill(T, model, kind, rows, props, rig, play, finish) {
       out.L = T.MathUtils.lerp(a.L, out.L, w)
       if (opening || closing) out.L = T.MathUtils.smoothstep(opening ? 1 - w : w, 0.56, 1)
       out.R = T.MathUtils.lerp(a.R, out.R, w)
-      out.stats = finish(out.L, out.R, read)
     }
+    // 只在混接前後的鬆弦區轉握。弓梢、弦線、手指貼合與量測必須用同一格。
+    if (turn) props.bow.rotateY(turn)
+    if (fade || turn) out.stats = finish(out.L, out.R, read)
     out.clip = part.key
     out.key = 'drill'
     out.label = label

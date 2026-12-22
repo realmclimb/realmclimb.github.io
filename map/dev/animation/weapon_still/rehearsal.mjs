@@ -263,6 +263,8 @@ export function rehearsal(T, ex, still, params, ember) {
     }
     if (k === 'staff') o.position.z -= 0.023 * S(0.1, 0.22, t) * (1 - S(0.335, 0.5, t))
     if (bow) {
+      // 先移離披肩外緣，再翻正弓臂。掌心跟隨同一握點。
+      o.position.x += 0.014 * S(0.24, 0.279, t) * (1 - S(0.29, 0.33, t))
       const turnAway = S(0.22, 0.324, t) * (1 - S(0.37, 0.49, t))
       o.quaternion.premultiply(align.setFromAxisAngle(Z, -0.555 * turnAway))
     }
