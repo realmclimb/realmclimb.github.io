@@ -6,6 +6,13 @@ from mathutils import Vector,Matrix
 from PIL import Image,ImageDraw,ImageFont
 D, *species=sys.argv[sys.argv.index('--')+1:]
 D=Path(D)
+bake='--bake' in species
+if bake:
+    species.remove('--bake')
+    sys.dont_write_bytecode=True
+    sys.path.insert(0,str(Path(__file__).parent))
+    from posture import bake_pose
+    library={}
 font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',13)
 for sp in species:
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -54,6 +61,10 @@ for sp in species:
             if b.parent:delta=mm[b.parent.name].inverted()@delta
             b.matrix_basis=rest.inverted()@delta@rest
         graph.update()
+        if bake:
+            if key in ('sniff','hit','idle','tiger_swipe_strike','lie'):
+                bake_pose(sp,key,rig,body,mm,library)
+            continue
         obj=body.evaluated_get(graph)
         vs=np.empty(len(xyz)*3,dtype=np.float32)
         obj.data.vertices.foreach_get('co',vs)
@@ -69,7 +80,7 @@ for sp in species:
             cx,cy=(max(x)+min(x))/2,(max(y)+min(y))/2
             scales[id]=[float(u) for u in (scale,cx,cy)]
             ref=D.parent/'base'/(sp+'.json')
-            if D.name!='base' and ref.exists():scale,cx,cy=json.loads(ref.read_text())[id]
+            if D.name=='post' and ref.exists():scale,cx,cy=json.loads(ref.read_text())[id]
             tile=Image.new('RGB',(210,150),(33,43,48))
             pen=ImageDraw.Draw(tile)
             xy=np.column_stack((105+(x-cx)*scale,81-(y-cy)*scale))
@@ -83,6 +94,11 @@ for sp in species:
                 pen.polygon(t,(s,int(s*.94),int(s*.82)))
             pen.text((3,1),(key+' '+i if col==0 else ['','back','left','right','top'][col]),font=font,fill='#a4ddd4')
             sheet.paste(tile,(210*col,150*row))
+    if bake:continue
     (D/(sp+'.json')).write_text(json.dumps(scales))
     sheet.save(D/(sp+'.jpg'),quality=86)
     print(sp,chosen,flush=True)
+
+if bake:
+    module=Path(__file__).resolve().parents[3]/'animation'/'pose_clips.mjs'
+    module.write_text('// Blender 烘焙。每列為四元數 xyzw × 10000，每段正規化為 32 個間隔。\nexport default {\n'+''.join('  '+json.dumps(k)+': '+json.dumps(v,separators=(',',':'))+',\n' for k,v in library.items())+'}\n')

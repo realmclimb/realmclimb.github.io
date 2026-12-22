@@ -142,7 +142,20 @@ export function mobMotion(T, r, model, species, trial = false) {
   function localHeight(x, z) {
     return heightAt(x * ratio, z * ratio) / ratio
   }
+  // 60 Hz 的 .5 秒前搖可能以 .499999… 結束，下一格出招又取 .5。
+  // 只補顯示角度的重複取樣，在碰撞前還清，不推進動畫、判傷與 AI 朝向。
+  let spinTime = -1, owed = 0
   function update(dt, dist, M = null, t = 0, ha = null) {
+    if ((M?.id ?? M?.clip) === 'boar_spin') {
+      const elapsed = t - M.wind
+      if (elapsed < 0 || t < spinTime) owed = 0
+      else if (elapsed === 0 && spinTime >= 0) owed = Math.min(.025, Math.max(0, dt - (t - spinTime)))
+      if (owed && elapsed >= 0 && elapsed < M.at) {
+        const extra = owed * (1 - ease(elapsed / M.at))
+        root.rotation.y += spinYaw(t + extra, M) - spinYaw(t, M)
+      }
+      spinTime = t
+    } else spinTime = -1
     if (Math.abs(ratio - 1) < 1e-6) return solve(dt, dist, M, t, ha)
     // 脫困、網路跳位等非步行位移必須先清掉四掌的世界錨點與轉步起點。
     if (dist > Math.max(0.45, dt * 12)) {

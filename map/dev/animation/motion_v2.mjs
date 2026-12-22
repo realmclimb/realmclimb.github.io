@@ -1,3 +1,4 @@
+import { poseFinish } from './pose_finish.mjs'
 import { contacts } from './contact_v2.mjs'
 import { createPack } from './pack_v2.mjs'
 import { animal, prepareWolf } from './quadruped_v2.mjs'
@@ -305,14 +306,14 @@ function wildlife(T) {
     solve = contacts()
   let stamp = 0
   function restore() {
-    for (let i = 0; i < active.length; i++) active[i].restore()
+    for (let i = active.length - 1; i >= 0; i--) active[i].restore()
     active.length = wolves.length = 0
     stamp++
   }
   function show(mobs, P, dt, floor, cell) {
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
-      if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > 0.2) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
+      if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > (m.sp==='boar'?3.5:m.sp==='wolf'?.5:.2)) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
       // 剛死的 0.2 秒內把蹲伏、轉頭這些疊加量收掉，不在死亡第一格全部歸零。
       // 野鹿、岩羊逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
       const distance = Math.hypot(m.X - P.X, m.Y - P.Y)
@@ -322,12 +323,19 @@ function wildlife(T) {
       if (!rig) {
         const skin = m.g.getObjectByProperty('isSkinnedMesh', true)
         if (!skin) continue
-        rig = animal(T, m, skin)
+        rig = { body:animal(T,m,skin), finish:m.sp==='wolf'||m.sp==='boar'?poseFinish(T,m,skin):null }
         rigs.set(m, rig)
       }
-      const wolf = rig.show(dt, floor, stamp, Math.max(ease(1 + (distance - edge) / 4), m.cb.st === 'dead' ? ease(m.cb.t / 0.2) : 0), P, cell)
-      active.push(rig)
-      if (wolf) wolves.push(wolf)
+      const fade = ease(1 + (distance - edge) / 4)
+      if (m.cb.st !== 'dead' || m.cb.t <= 0.2) {
+        const wolf = rig.body.show(dt, floor, stamp, Math.max(fade, m.cb.st === 'dead' ? ease(m.cb.t / 0.2) : 0), P, cell)
+        active.push(rig.body)
+        if (wolf) wolves.push(wolf)
+      }
+      if (rig.finish) {
+        rig.finish.show(dt, stamp, 1 - fade)
+        active.push(rig.finish)
+      }
     }
   }
   return {

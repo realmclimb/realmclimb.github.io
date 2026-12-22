@@ -227,7 +227,8 @@ export function animal(T, m, skin) {
     previousState = st
     // 12-22 實戰逐格量：招式被打斷、受擊的那一格，蹲伏與後縮的疊加量從 1 直接歸零或跳滿，頭會單格甩 1.5 公尺。
     // 每個疊加量限制變化速度（約三格走完），第一格就看得到反應，但不會斷開。
-    recoil += clamp(Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9)) - recoil, fresh ? 1 : dt * (deer || goat ? 14 : 24))
+    recoil += clamp(Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9)) - recoil, fresh ? 1 : dt * (deer || goat ? 14 : wolf || boar ? 11 : 24))
+    if ((wolf || boar) && st === 'stag') recoil = Math.max(recoil, .38 * wave(age, 0, .145))
     const ramp = (k, v) => (slew[k] = fresh ? v : slew[k] + clamp(v - slew[k], dt * 20))
     // 假動作的節拍在硬直時照樣走，回到追擊那格可能已經踏到一半
     const feint = (slew[7] = fresh ? 0 : slew[7] + clamp((st === 'chase' && wolf ? c.v2Feint || 0 : 0) - slew[7], dt * 6))
