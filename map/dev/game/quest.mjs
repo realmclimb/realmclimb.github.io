@@ -195,7 +195,8 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     }
   }
   function show(step) {
-    const lines = [...(decided(step) ? step.decided : step.lines)],
+    // early：任務要打的野獸在前一步就先被打倒了 → 改說事後的話，下一步也跳過（advance 的 skipIf）
+    const lines = [...(decided(step) ? step.decided : step.early && s.flags[step.early.flag] ? step.early.lines : step.lines)],
       v = step.variant
     // 開始讀碑後不抽換玩家正在看的句子，選項與博特的分支仍在原步驟結算。
     const rubbing = step.rubbing && water !== 'low'
@@ -266,7 +267,9 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
       // setIf：依先前抉擇決定是否寫入（09 回光時，先穩燈的路線才點亮第七盞）。
       for (const c of step.setIf ?? []) if (s.flags[c.flag] === c.equals) Object.assign(s.flags, c.set)
       s.count = 0
-      if (++s.step === q.steps.length) {
+      s.step++
+      while (q.steps[s.step]?.skipIf && s.flags[q.steps[s.step].skipIf]) s.step++
+      if (s.step === q.steps.length) {
         completed = true
         s.completed.push(quest)
         s.quest = q.next
@@ -313,6 +316,16 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     }
     if (!step.lines) return advance()
     show(step)
+    emit('change')
+    return true
+  }
+  // 下一步才要打的野獸，這一步就先被打倒：記下來，不用再打一次
+  function early(id) {
+    const step = current()
+    if (step?.early?.id !== id || s.flags[step.early.flag]) return false
+    s.flags[step.early.flag] = true
+    save()
+    if (dialog) show(step)
     emit('change')
     return true
   }
@@ -372,6 +385,7 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     interact: (id) => send('interact', id),
     item: (id) => send('item', id),
     kill: (id) => send('kill', id),
+    early,
     learn: (id) => send('learn', id),
   }
 }

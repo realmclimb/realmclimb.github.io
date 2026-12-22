@@ -2,6 +2,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { createQuestEngine } from './quest.mjs'
+import { soloOf } from './act1_cast.mjs'
 const text = (f) => readFileSync(new URL(f, import.meta.url), 'utf8')
 const read = (f) => JSON.parse(text(f))
 const HTML = text('../../index.html')
@@ -102,12 +104,72 @@ test('第一幕結尾卡：查到什麼、下一步去哪，照選擇換句，�
   const { cardOf } = await import('./act_end.mjs')
   const flat = (c) => [c.act, c.title, ...c.known, c.unknown, c.next, c.rest].join('')
   const clear = flat(cardOf({ flags: { reply: 'clear' } })), partial = flat(cardOf({ flags: { reply: 'partial' } })), none = flat(cardOf())
-  assert.match(clear, /主爐要換零件。」/)
-  assert.match(partial, /只抄到半句/)
+  assert.match(clear, /主爐要換零件」/)
+  assert.match(partial, /只看清半句/)
   for (const t of [clear, partial, none]) {
     assert.match(t, /薩洛坡頂/) // 主線 05 第一步的地點
     assert.doesNotMatch(t, /[A-Za-z0-9]|主線|任務|存檔|載入|版本|系統|undefined/)
   }
   assert.match(act2.quests['05'].steps[0].text, /薩洛坡頂/)
   assert.match(HTML, /id==='act1Complete'\)\{QLYNX=false;.*actEnd\(e\.flags\)/)
+})
+
+test('沒打過野豬的舊角色，蓋文不會誇他趕跑野豬；打過的才誇', () => {
+  const at = (flags) => {
+    const m = new Map([['k', JSON.stringify({ version: 1, quest: '01', step: 1, count: 0, flags, completed: [], rev: 2, pos: '01.4' })]])
+    const q = createQuestEngine(act1, { key: 'k', storage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } })
+    assert.ok(q.talk('gavin'))
+    return q.view().dialog.lines
+  }
+  assert.match(at({ letter: 'keep' })[0], /剛才鬧得挺兇/)
+  assert.doesNotMatch(at({ letter: 'keep' }).join(''), /野豬/)
+  assert.match(at({ roadClear: true })[0], /野豬是你趕跑的/)
+  // 真的打過就會留下這個旗標
+  const q = createQuestEngine(act1, { key: 'n' })
+  q.interact('letter'); q.confirm(); q.kill('boar')
+  assert.equal(q.view().flags.roadClear, true)
+})
+
+test('先打倒灰狼再看腳印：改說事後的話，不用再打一次，讀檔後也一樣', () => {
+  const m = new Map([['k', JSON.stringify({ version: 1, quest: '02', step: 1, count: 0, flags: {}, completed: ['01'] })]])
+  const st = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) }
+  const load = () => createQuestEngine(act1, { key: 'k', storage: st })
+  let q = load()
+  assert.equal(soloOf(q.view()), 'q-wolf')
+  assert.equal(q.kill('wolf'), false)
+  assert.ok(q.early('wolf'))
+  assert.equal(q.early('wolf'), false)
+  q = load()
+  assert.equal(soloOf(q.view()), null, '不再放第二隻')
+  assert.ok(q.interact('S5'))
+  assert.match(q.view().dialog.lines[1], /先動手了/)
+  assert.ok(q.confirm())
+  assert.equal(q.view().step, 3)
+  assert.equal(q.view().marker.on, 'enter')
+  // 沒有先打倒的照原本走
+  m.set('k', JSON.stringify({ version: 1, quest: '02', step: 1, count: 0, flags: {}, completed: ['01'] }))
+  q = load()
+  assert.ok(q.interact('S5'))
+  assert.match(q.view().dialog.lines[1], /有東西在動/)
+  assert.ok(q.confirm())
+  assert.equal(q.view().marker.on, 'kill')
+})
+
+test('守燈與救人：交件、第二幕開頭、求援信、結尾卡說法一致', () => {
+  const S = (d, q, n) => d.quests[q].steps[n].variant
+  assert.match(S(act1, '04', 6).line, /燈盤/)
+  for (const t of [S(act2, '05', 1)?.line ?? JSON.stringify(act2.quests['05']), S(act2, '09', 0).line]) assert.match(t, /燈盤/)
+  assert.doesNotMatch(JSON.stringify([act1, act2]), /一字不漏|抄到半句|回光我全抄/)
+  // 選完有兩秒演出，再放出夜鉤猞
+  assert.match(HTML, /id==='lynxFight'&&!e\.after\)branchStart/)
+  assert.match(HTML, /BRANCH=\{t:0,dur:2/)
+})
+
+test('夜鉤猞戰倒下：在岬下的安全點重生，離牠出沒處 45 公尺以上，其他時候照舊回西門', () => {
+  const spot = /__reviveSpot=\(\)=>.*?target==='lynxArea'\?\{x:(\d+),y:(\d+),look:\[(\d+),(\d+)\]/.exec(HTML)
+  assert.ok(spot)
+  const [x, y, a, b] = spot.slice(1).map(Number), t = act1.targets.lynxArea
+  assert.deepEqual([a, b], [t.x, t.y])
+  assert.ok(Math.hypot(x - a, y - b) > 45)
+  assert.match(HTML, /CB\.reviveSpot=window\.__reviveSpot\?\.\(\)\|\|null/)
 })

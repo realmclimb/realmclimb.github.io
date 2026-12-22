@@ -1289,7 +1289,7 @@ function showRevive(){
  if(I&&!window.RC_DEV){if(I.grace)L.push('仍在倒下後的 5 分鐘保護期內，這次不扣經驗，也不掉落金幣。');
   else{L.push(I.lost?'失去 '+I.lost+' 經驗。':'這次沒有扣經驗。');L.push(I.gold?'掉落 '+I.gold+' 金。錢袋已標在大地圖和小地圖上，請在 15 分鐘內回到原地撿回。':'這次沒有掉落金幣。');L.push('從這次倒下起算，5 分鐘內再倒下不會重複扣除。')}}
  info.innerHTML=L.map(t=>'・'+t).join('<br>');info.hidden=!L.length;
- button.textContent=window.RC_DEV?'在附近重生':'返回西門外重生';
+ button.textContent=window.RC_DEV?'在附近重生':'返回'+(CB.reviveSpot?.name||'西門外')+'重生';
  button.onclick=reviveHero;
  reviveBox.showModal()
 }
@@ -1298,7 +1298,7 @@ function reviveHero(){
  reviveBox.close();
  CB.dead=false;CB.hp=D.maxHp;CB.st=D.maxSt;CB.guard=CB.guardHeld=false;
  if(window.RC_DEV){teleport(P.X-6,P.Y-6);toast('倒下了：在附近重新站起來（測試模式不扣經驗和金幣）')}
- else{teleport(GROW.home[0],GROW.home[1]);toast(CB.deathMsg||'倒下了：已在西門外重生')}
+ else{const q=CB.reviveSpot;teleport(q?q.x:GROW.home[0],q?q.y:GROW.home[1]);if(q)cam.yaw=P.head=Math.atan2(q.look[0]-q.x,q.look[1]-q.y);toast(CB.deathMsg||'倒下了：已在西門外重生')}   /* 12-22 打任務夜鉤猞倒下：在附近的安全點重生（index.html 的 __reviveSpot） */
  hPlay('Idle',.2,1,true);
  if(CB.returnFirst&&!first)toggleView(true);
  window.RC_MODAL=CB.modalAtDeath&&!!window.RC_MODAL;CB.modalAtDeath=false;gameInput?.reset();pointer?.sync()
@@ -1316,10 +1316,10 @@ function heroDie(){
 }
 // 12-15 倒下結算（Astra 審查 #100）：倒下當下就結算一次（照本體 game.js die），不等 3.6 秒復活；倒地中重整也不會漏扣。
 //   經驗與金幣用同一個保護判定：復活後 5 分鐘內再倒，兩者都不扣（保護期的時間記在背包存檔 lastDeath）。復活時只傳送、顯示結果。
-function heroDeathSettle(){CB.deathMsg='';if(window.RC_DEV)return;const inv=window.__inv&&window.__inv.INV,grace=!!(inv&&inv.inGrace&&inv.inGrace());
+function heroDeathSettle(){CB.deathMsg='';CB.reviveSpot=window.__reviveSpot?.()||null;if(window.RC_DEV)return;const inv=window.__inv&&window.__inv.INV,grace=!!(inv&&inv.inGrace&&inv.inGrace());
  const before=inv?.P.gold||0,lost=grace?0:growDeath();window.dispatchEvent(new CustomEvent('rc:death',{detail:{x:P.X,y:P.Y,grace}}));
  const gold=Math.max(0,before-(inv?.P.gold||0));CB.deathInfo={lost,gold,grace};
- CB.deathMsg='倒下了：已在西門外重生'+(gold?'。錢袋 '+gold+' 金留在原地（地圖上有標記，請在 15 分鐘內撿回）':'')+(grace?'（5 分鐘內再次倒下，不重複扣除）':lost?'（失去 '+lost+' 經驗）':'');if(window.__save&&window.__save.now)window.__save.now('death')}
+ CB.deathMsg='倒下了：已在'+(CB.reviveSpot?.name||'西門外')+'重生'+(gold?'。錢袋 '+gold+' 金留在原地（地圖上有標記，請在 15 分鐘內撿回）':'')+(grace?'（5 分鐘內再次倒下，不重複扣除）':lost?'（失去 '+lost+' 經驗）':'');if(window.__save&&window.__save.now)window.__save.now('death')}
 // ---------- 敵人 AI（照遊戲：預備→出招→收招、狼群輪流出手、撲空踉蹌、狂暴） ----------
 let PACK=null,PACK_T=0,PACK_NEXT=null,PACK_WAIT=0;
 // 只預選本機現在有招可出的追兵。只有持續轉向目標才保留優先，

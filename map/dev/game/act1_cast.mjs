@@ -23,7 +23,8 @@ export function castOf(v) {
   if (v?.quest === '04') {
     // 第 3 步（抉擇）起觀測台已被撞斷；擊倒夜鉤猞後兩人回城，在照護廊等玩家
     if (s <= 2) return { lumi: CAPE_LUMI, gavin: CAPE_GAVIN }
-    if (s <= 4) return { lumi: HELP, gavin: FALLEN }
+    // 選了救人：蓋文已經被拖出來坐著；守燈：露米一個人先顧著他
+    if (s <= 4) return { lumi: HELP, gavin: v.flags?.reply === 'partial' ? { ...FALLEN, pose: 'sit' } : FALLEN }
     return { lumi: WARD_LUMI, gavin: WARD_GAVIN }
   }
   return { lumi: null, gavin: null }
@@ -37,14 +38,20 @@ export const SOLO = [
 export function soloOf(v) {
   if (v?.quest === '01' && v.step === 1) return 'q-boar'
   // 看腳印時狼就在前面草裡，露米那句「你走前面」才看得到對象
-  if (v?.quest === '02' && (v.step === 1 || v.step === 2)) return 'q-wolf'
+  if (v?.quest === '02' && (v.step === 1 || v.step === 2) && !v.flags?.wolfDown) return 'q-wolf'
   return null
 }
 
-// 路上的事：超過 160 公尺的路，中段補一句話，不停下來、不用按鍵。每次進遊戲每句最多一次。
+// 路上的事：用走的要 40 秒以上的路，中段補一句話，不停下來、不用按鍵。每次進遊戲每句最多一次。
 export const WAY = [
   { quest: '02', step: 0, x: 500, y: 250, r: 14, text: '蓋文在城門邊喊：「又要出去？草裡有狼，自己小心！」' },
+  { quest: '02', step: 4, x: 351, y: 183, r: 14, text: '草叢裡掛著一小截紅線，和郵袋上的縫線一樣。' },
   { quest: '02', step: 5, x: 355, y: 185, r: 35, text: '郵袋破縫裡滑出一張明信片：「阿姨，今年的蘋果先別摘，我月底就到家。」你把它塞了回去。' },
+  // 凱爾平常在鐘樓前那條街上走動，不在地圖屋裡
+  { quest: '03', step: 0, x: 480, y: 249, r: 14, text: '露米在後頭喊：「凱爾八成又在鐘樓前面數步子，嘴裡唸個不停的就是他！」' },
+  { quest: '03', step: 2, x: 575, y: 250, r: 22, text: '越往東走風越涼，聞得到河水的味道。碼頭就在前面。' },
+  { quest: '03', step: 3, x: 583, y: 334, r: 12, text: '河岸這一帶的泥翻得很新，有什麼東西剛拖過去。' },
+  { quest: '04', step: 6, x: 547, y: 268, r: 24, text: '街上的人都往北邊張望：「剛剛那一聲是什麼？你從岬上下來的？」' },
 ]
 export function wayOf(v, x, y) {
   return WAY.find((w) => w.quest === v?.quest && w.step === v.step && Math.hypot(x - w.x, y - w.y) < w.r) ?? null
