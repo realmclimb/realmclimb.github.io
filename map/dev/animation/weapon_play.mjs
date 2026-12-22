@@ -4,11 +4,12 @@
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
 const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
-export const FADE = 0.1, SETTLE = 0.2 // 出招要快接；站走跑之間慢一點，重的武器才不會瞬間換位
+export const FADE = 0.1, SETTLE = 0.2, HEAVY = 0.17 // 出招要快接；站走跑之間慢一點；雙手劍舉起、放下格擋也慢一點，重的武器才不會瞬間換位
 export const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((k) => s + k))]
 export const BODY_WIDTH = 3 + 4 * BODY.length
 export const SLANT = { tw: 26 } // 手指可以跟著斜握的最大角度
 const calm = (id) => /^((up|dn|alt):?(Idle|Sword_Idle|MH_WALK|MH_RUN)|pivot|lift)$/.test(id)
+const swing = (id) => /^up:(MH_(A\d|HV|JUDGE|REAP|SPIN|KICK|TURN|THRUST)|1H_)/.test(id)
 const full = (n) => SAME[n] || n
 // 片段名＋拔收進度 → 資料段名與段內時間。沒有對應的段回傳空字串
 export function pick(ranges, p, n, time, dur) {
@@ -52,7 +53,8 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
   const { data, width, ranges, hold } = clip
   const Q = () => new T.Quaternion(), V = () => new T.Vector3(), M = () => new T.Matrix4(), one = V().set(1, 1, 1)
-  const shown = arms.map(Q), from = arms.map(Q), r = Q(), inv = M(), mat = M(), axis = V()
+  // 換動作時的交接：記住舊姿勢和目標差多少、差距正在以多快變化，讓差距平順歸零（慣性式），手不會停一下再走
+  const shown = arms.map(Q), last = arms.map(Q), gap = arms.map(() => new T.Vector3()), drift = arms.map(() => new T.Vector3()), r = Q(), q1 = Q(), q2 = Q(), inv = M(), mat = M(), axis = V()
   const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q() }))
   const close = [0, 0], start = [0, 0]
   let old = null, age = FADE, fade = FADE, first = true
@@ -60,7 +62,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   const pair = !!ranges.pivot
   const wrist = pair ? wristLimit(T) : null
   const closeGrip = pair ? gripClosure(T, arms) : null
-  let open = 0, ready = false, now = ''
+  let open = 0, ready = false, now = '', under = '', underU = 0
   const side = { x: 0, v: 0 }, shoulder = { x: 0, v: 0 }
   // 有加速度的推進：起步慢、停得柔，中途反向也不會折返
   function glide(s, want, rate, acc, dt) {
@@ -76,12 +78,15 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     const free = /^up:(Idle|MH_WALK|MH_RUN|Sword_Idle)$/.test(key), stand = +(key === 'up:Idle'), carry = play.carry && ranges.lift
     open = first ? stand : open + T.MathUtils.clamp(stand - open, -7 * dt, 7 * dt)
     // 換邊跑（甲）與扛上肩（乙）。出招、格擋時很快歸位
-    glide(side, +(key === 'up:MH_RUN' && !carry), free ? 3 : 10, free ? 16 : 200, dt)
-    glide(shoulder, +(!!carry && /^up:MH_(WALK|RUN)$/.test(key)), free ? 2.4 : 10, free ? 12 : 200, dt)
+    glide(side, +(key === 'up:MH_RUN' && !carry), free ? 3 : 7, free ? 16 : 200, dt)
+    glide(shoulder, +(!!carry && /^up:MH_(WALK|RUN)$/.test(key)), free ? 2.4 : 7, free ? 12 : 200, dt)
     if (free && shoulder.x === 1 && Object.hasOwn(ranges, 'alt:' + key.slice(3))) key = 'alt:' + key.slice(3)
     else if (free && shoulder.x > 0) { key = 'lift'; u = shoulder.x }
     else if (free && side.x > 0 && side.x < 1) { key = 'pivot'; u = side.x }
-    now = [key, u]
+    // 跑到一半或扛著劍出招：劍沿換邊的路線繞回身前，同時併進出招，不會從身體裡抄近路
+    under = free ? '' : side.x > 0 ? 'pivot' : shoulder.x > 0 ? 'lift' : ''
+    underU = under === 'pivot' ? side.x : shoulder.x
+    now = [key, u, key === 'pivot' ? side.v * dt : key === 'lift' ? shoulder.v * dt : null]
   }
   // 雙手劍的前傾與張腿。要在貼地之前套，腳掌才會落在地面
   function posture() {
@@ -121,22 +126,43 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     posture()
     return true
   }
+  const vec = (q, v) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const w = Math.sqrt(Math.max(0, 1 - q.w * q.w)), k = w < 1e-6 ? 2 : (2 * Math.acos(Math.min(1, q.w))) / w; return v.set(q.x * k, q.y * k, q.z * k) }
+  const turnBy = (v, q) => { const a = v.length(); return a < 1e-7 ? q.set(0, 0, 0, 1) : q.setFromAxisAngle(axis.copy(v).multiplyScalar(1 / a), a) }
+  const at = (key, u, o, q) => { const [s, c] = ranges[key], x = c * Math.max(0, Math.min(1, u)), i = Math.min(c - 1, Math.floor(x)); return q.fromArray(data, (s + i) * width + o).normalize().slerp(r.fromArray(data, (s + i + 1) * width + o).normalize(), x - i) }
+  function aim(key, u, j, q) {
+    if (!key) q.copy(arms[j].quaternion)
+    else at(key, u, 4 * j, q)
+    if (under) q.slerp(at(under, underU, 4 * j, q2), T.MathUtils.smoothstep(underU, 0.05, 0.42))
+    return q
+  }
+  let was = 1 / 60
   const play = (p, n, action, dt) => {
     if (pair && !ready) turn(p, n, action, dt)
     ready = false
-    const [key, u] = pair ? now : pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1), id = key || (p ? 'up' : 'dn') + n
+    const span = action?.getClip().duration || 1
+    const [key, u, move] = pair ? now : pick(ranges, p, n, action?.time || 0, span), id = key || (p ? 'up' : 'dn') + n
+    const vel = new T.Vector3()
     if (old !== id) {
       if (!first) {
         age = 0
-        fade = calm(old) && calm(id) ? SETTLE : FADE
-        from.forEach((q, j) => q.copy(shown[j]))
+        fade = calm(old) && calm(id) ? SETTLE : pair && p === 1 && !swing(id) ? HEAVY : FADE
+        if (key === 'draw') fade = FADE
+        const du = move ?? (id === 'draw' ? 0 : ((action?.timeScale ?? 1) * dt) / span)
+        arms.forEach((bone, j) => {
+          vec(q1.copy(shown[j]).multiply(aim(key, u - du, j, Q()).invert()), gap[j])
+          vec(q1.copy(last[j]).multiply(aim(key, u - 2 * du, j, Q()).invert()), vel)
+          drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, 22)
+        })
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
         start[0] = close[0]; start[1] = close[1]
       }
       old = id
     }
+    was = dt
     age += dt
-    const k = first ? 1 : T.MathUtils.smoothstep(age, 0, fade)
+    const t = Math.min(1, age / fade), k = first ? 1 : T.MathUtils.smoothstep(age, 0, fade)
+    const keep = first ? 0 : 1 - 3 * t * t + 2 * t * t * t, run = first ? 0 : fade * t * (1 - t) * (1 - t)
+    const fresh = first
     first = false
     let a = -1, b = -1, f = 0, row = 0
     if (key) {
@@ -145,9 +171,12 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     }
     const quat = (o, q) => q.fromArray(data, a + o).normalize().slerp(r.fromArray(data, b + o).normalize(), f)
     arms.forEach((bone, j) => {
-      const q = a < 0 ? shown[j].copy(bone.quaternion) : quat(4 * j, shown[j])
-      if (k < 1) q.slerpQuaternions(from[j], r.copy(q), k)
+      last[j].copy(shown[j])
+      aim(key, u, j, shown[j])
+      const q = shown[j]
+      if (k < 1) q.premultiply(turnBy(vel.copy(gap[j]).multiplyScalar(keep).addScaledVector(drift[j], run), q1))
       if (wrist && key && j % 4 === 3) wrist(q, j === 3 ? 1 : -1)
+      if (fresh) last[j].copy(q)
       bone.quaternion.copy(q)
     })
     for (let j = 0; j < 2; j++) {
