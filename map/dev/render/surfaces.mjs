@@ -168,6 +168,7 @@ function modelFinish(sh, s, kind, land) {
    float leaf90=smoothstep(.005,.085,diffuseColor.g-diffuseColor.r*.83);
    float light90=smoothstep(-.6,.88,(normal*mat3(viewMatrix)).y);
    outgoingLight*=mix(vec3(1.),mix(vec3(.57,.71,.79),vec3(1.12,1.03,.94),light90),leaf90);
+   ${sh.uniforms.uPP ? glowThrough('leaf90') : ''}
    ` + at,
     )
   }
@@ -477,6 +478,13 @@ function water(s) {
     )
 }
 
+// 12-22 樹冠底面。站在樹下往上看，陽光穿過層層葉子會染成黃綠色；原本朝下的葉面只剩一點地面反光，整片近乎全黑。
+// 只補朝下與側下方的葉面，跟著太陽強弱走，夜裡自然收掉。
+const glowThrough = leaf => `
+   #if NUM_DIR_LIGHTS > 0
+   outgoingLight+=diffuseColor.rgb*directionalLights[0].color*vec3(.40,.46,.16)*(1.-smoothstep(-.75,.35,(normal*mat3(viewMatrix)).y))*${leaf};
+   #endif`
+
 // 12-22 材質反光。原本全部材質的鏡面都是零，石頭、木頭、鐵件看起來像黏土。
 // 依底色分辨木、石、鐵、葉，給各自的粗糙度；陽光高光跟著原有的陰影走，陰影裡不會發亮。
 // 超高起加天空反射與葉片透光。法線細節比像素小時自動變粗糙，遠處不會閃白點。
@@ -562,6 +570,7 @@ function shade(sh, s, sun, kind, land, m) {
     return s.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
     outgoingLight+=reflectedLight.indirectDiffuse*vec3(.62,.70,.36);
     outgoingLight+=reflectedLight.directDiffuse*vec3(.30,.36,.05)*vBlade;
+    ${glowThrough('1.')}
     gl_FragColor = vec4( outgoingLight, diffuseColor.a );`)
   }
   if (u.turfG && m?.name === 'bloom') return s.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'outgoingLight+=reflectedLight.indirectDiffuse*.45;gl_FragColor = vec4( outgoingLight, diffuseColor.a );')
