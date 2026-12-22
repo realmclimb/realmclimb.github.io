@@ -21,10 +21,10 @@ export function castOf(v) {
   const s = v?.step ?? 0
   if (v?.quest === '02') return { lumi: MAILBOX, gavin: s >= 4 ? MAILBOX_GAVIN : null }
   if (v?.quest === '04') {
-    // 第 3 步（抉擇）起觀測台已被撞斷；擊倒夜鉤猞後兩人回城，在照護廊等玩家
+    // 第 3 步（抉擇）起觀測台已被撞斷；選完、演完，兩人就先回城，在照護廊等玩家
     if (s <= 2) return { lumi: CAPE_LUMI, gavin: CAPE_GAVIN }
-    // 選了救人：蓋文已經被拖出來坐著；守燈：露米一個人先顧著他
-    if (s <= 4) return { lumi: HELP, gavin: v.flags?.reply === 'partial' ? { ...FALLEN, pose: 'sit' } : FALLEN }
+    if (s === 3) return { lumi: HELP, gavin: FALLEN }
+    // 選完之後兩人離場（index.html 的 leaveStart 帶他們走出去），打夜鉤猞時已經不在現場；讀檔直接在照護廊
     return { lumi: WARD_LUMI, gavin: WARD_GAVIN }
   }
   return { lumi: null, gavin: null }

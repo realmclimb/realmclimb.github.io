@@ -33,7 +33,7 @@ export function questRecap(id, quest, flags) {
 // UI 只讀任務狀態，遊戲自行提供位置、按鍵設定與暫停策略。
 export function mountQuestUI(
   q,
-  { root = document.body, journalCode = () => 'KeyQ', journalKey = null, listen = true, onModal = () => {}, tideEta = null, reach = null } = {},
+  { root = document.body, journalCode = () => 'KeyQ', journalKey = null, listen = true, onModal = () => {}, tideEta = null, reach = null, onLine = () => {} } = {},
 ) {
   const make = (tag, cls, text) => {
     const node = document.createElement(tag)
@@ -202,6 +202,7 @@ export function mountQuestUI(
     const D = dlg()
     const open = !!D || journal
     tracker.hidden = open
+    if (!open || journal || !active) onLine(null)
     if (!open) {
       if (modal.open) {
         closeModal()
@@ -343,6 +344,8 @@ export function mountQuestUI(
       if (invites) modal.append(invites)
       modal.showModal()
     }
+    // 目前唸到哪一句（05 對圖跟著畫）。放在 showModal 之後，圖才疊得到對話框上層
+    if (active && !journal) onLine({ quest: v.quest, step: v.step, line })
     ;(actions.querySelector('.rcq-go,.rcq-choice') ?? actions.firstElementChild ?? top.lastElementChild).focus({ preventScroll: true })
   }
   // 12-17 T119 A7：等潮的步驟直接顯示倒數（「距低潮 04:41」），每秒更新；不再只寫「中潮 1 分後轉潮」讓玩家自己推算

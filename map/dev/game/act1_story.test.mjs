@@ -160,14 +160,8 @@ test('守燈與救人：交件、第二幕開頭、求援信、結尾卡說法�
   assert.match(S(act1, '04', 6).line, /燈盤/)
   for (const t of [S(act2, '05', 1)?.line ?? JSON.stringify(act2.quests['05']), S(act2, '09', 0).line]) assert.match(t, /燈盤/)
   assert.doesNotMatch(JSON.stringify([act1, act2]), /一字不漏|抄到半句|回光我全抄/)
-  // 選完有兩秒演出，再放出夜鉤猞
+  // 選完先演完，再放出夜鉤猞（演出本身在 act1_leave.test.mjs 逐格驗）
   assert.match(HTML, /id==='lynxFight'&&!e\.after\)branchStart/)
-  // 救人：到 1.5 公尺內才扶；找不到蓋文時不會演成守燈
-  const b = HTML.slice(HTML.indexOf('function branchTick'), HTML.indexOf('function castPose'))
-  assert.match(b, /if\(D<=1\.5\)\{branchRun\(false\);P\.head=to;return next\('touch'\)\}/)
-  assert.match(b, /b\.ph==='lamp'\)\{if\(b\.n<3/)
-  assert.match(HTML, /reply==='partial'\)\{BRANCH\.ph='wait'/)
-  assert.match(HTML, /if\(pull\)\{castPose\(w,'down'\)/)
 })
 
 test('夜鉤猞戰倒下：在岬下的安全點重生，離牠出沒處 45 公尺以上，其他時候照舊回西門', () => {
@@ -210,4 +204,25 @@ test('能力值沒配的提醒：第三次點燈前、5 點以上才跳，只出
   const src = text('./tutorial.mjs')
   assert.match(src, /rc:pointsHint', \(\) => unlock\('points'\)/)
   assert.match(src, /先把能力值配一配再上去/)
+})
+
+// 製作人 12-22 同意：郵管停了三十年（布洛克的師父打過郵筒、莫德婆婆小時候偷聽過都說得通），船夫失蹤是十三年前
+test('年代前後一致：郵管停三十年、沉船那一夜十三年前，沒有三百年', () => {
+  const all = JSON.stringify([act1, act2, read('./npc_talk.json'), read('./side_quests.json'), read('./hidden_quests.json'), read('./bounty_board.json')]) + HTML
+  assert.doesNotMatch(all, /三百年|幾百年|百年前|世紀/)
+  assert.match(JSON.stringify(act1.quests['01']), /郵管已經三十年沒送過信/)
+  for (const m of all.matchAll(/.{0,12}([一二三四五六七八九十]+)年(前|沒)/g)) assert.ok(['十三', '三十'].includes(m[1]), m[0])
+})
+
+test('03 去找莫德婆婆：直線會撞到障礙物，菱形先指向走得通的路口', () => {
+  const q = createQuestEngine(act1, { key: 'k', storage: { getItem: () => JSON.stringify({ version: 1, quest: '03', step: 1, count: 0, flags: {}, completed: ['01', '02'] }), setItem() {} } })
+  assert.deepEqual(q.view().marker.via, [[548, 282], [530, 285]])
+  const src = HTML.slice(HTML.indexOf('const QGO='), HTML.indexOf('function questTick('))
+  // 牆：x 520～526、y 262～272（實走卡住的地方），只有繞南邊才通
+  const make = new Function('P', 'qMk', `const walkTop=()=>0,blocked=(x,y)=>x>518&&x<530&&y>258&&y<279;${src};return qGuide`)
+  const at = (x, y, t) => make({ X: x, Y: y, y: 0 }, { target: 'maud' })(513.4, 283.6, q.view().marker.via, t)
+  assert.deepEqual(at(547, 244, 0), [530, 285], '走得到的最遠那個路口')
+  assert.ok(at(548, 281, 0)[1] > 282, '到了路口就往下一個')
+  assert.deepEqual(at(530, 284, 0), [513.4, 283.6])
+  assert.match(HTML, /if\(qMk\.via\)\[x,y\]=qGuide/)
 })

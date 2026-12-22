@@ -209,6 +209,8 @@ export function mountTutorial({
     const v = quest?.view()
     if (!v) return
     if (v.quest !== '01' || v.step > 0) accepted()
+    // 蓋文受傷倒地之後不再用他的口吻提醒
+    if (ready.has('points') && !(v.quest === '04' && v.step < 3)) finish('points')
     if (v.hint || v.marker?.target === 'ST1') unlock('tide')
     const learn = v.marker?.on === 'learn'
     if (learn && !learning) {

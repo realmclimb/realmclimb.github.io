@@ -52,10 +52,11 @@ class H(Local):
 JS = r"""({walk,until,mash})=>{
  const d=__dbg,P=d.P,R=window.RUN={t:0,rows:[],log:[],done:false,stop:null};
  const draw=d.renderer.render.bind(d.renderer);R.draw=on=>{d.renderer.render=on?draw:()=>{}};R.draw(false);
+ const pn=performance.now.bind(performance);R.clock=on=>{R.vc=on?pn()-R.t*1000:null};performance.now=()=>R.vc==null?pn():R.vc+R.t*1000;   // 逐格拍演出時，鏡頭用遊戲時間算，不受截圖花的時間影響
  R.path=0;R.toasts=[];R.cards=[];
  let px=P.X,py=P.Y,tt='',ct='';
  const tick=(n=1)=>{for(let i=0;i<n;i++){d.frame(1,1/30);R.t+=1/30;const m=Math.hypot(P.X-px,P.Y-py);if(m<2)R.path+=m;px=P.X;py=P.Y;
-  if(R.tr&&R.tr.length<150){const w=__npc.walkers.find(q=>q.n==='gavin');R.tr.push([+Math.hypot(w.X-P.X,w.Y-P.Y).toFixed(2),+(w.tilt?.rotation.x??0).toFixed(2)])}
+  if(R.tr&&R.tr.length<420){const w=__npc.walkers.find(q=>q.n==='gavin');R.tr.push([+Math.hypot(w.X-P.X,w.Y-P.Y).toFixed(2),+(w.tilt?.rotation.x??0).toFixed(2),+w.X.toFixed(1),+w.Y.toFixed(1),d.MOBS.some(m=>m.sp==='lynx'&&!m.hide)?1:0])}
   if(i%6===0){const a=document.getElementById('toast'),b=document.querySelector('.rc-tut');const u=a?.classList.contains('show')?a.textContent:'',c=b&&!b.hidden?b.textContent:'';if(u!==tt&&(tt=u))R.toasts.push([+R.t.toFixed(1),u,R.path]);if(c!==ct&&(ct=c))R.cards.push([+R.t.toFixed(1),c])}}};
  window.RUNTICK=tick;const press=code=>{for(const t of['keydown','keyup'])(document.activeElement||document.body).dispatchEvent(new KeyboardEvent(t,{code,key:code.slice(-1).toLowerCase(),bubbles:true,cancelable:true}))};
  const ok=(x,y)=>{const g=d.walkTop(x,y,999);return !d.blocked(x,y,g)&&d.waterAt(x,y)<g+.3?g:null};
@@ -67,21 +68,21 @@ JS = r"""({walk,until,mash})=>{
   const pop=()=>{const a=open[0],b=open.pop();if(open.length){open[0]=b;let i=0;for(;;){let c=2*i+1;if(c>=open.length)break;if(c+1<open.length&&open[c+1][0]<open[c][0])c++;if(open[c][0]>=open[i][0])break;[open[c],open[i]]=[open[i],open[c]];i=c}}return a};
   while(open.length&&n++<120000){const[,i,j]=pop();const k=i*4096+j;if(h(i,j)<=r){best=k;break}
    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){if(!a&&!b)continue;let g=cell(i+a,j+b);const close=Math.hypot(i+a-s[0],j+b-s[1])<4;if(g==null){if(!close)continue;g=d.walkTop((i+a)*1.5,(j+b)*1.5,999)}const g0=cell(i,j);if(!close&&g0!=null&&Math.abs(g-g0)>1.1*Math.hypot(a,b))continue;if(!close&&a&&b&&(cell(i+a,j)==null||cell(i,j+b)==null))continue;
-    let near=0;for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])if(cell(i+a+u,j+b+v)==null)near=.8;
+    let near=0;for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])if(cell(i+a+u,j+b+v)==null)near=3;
     const q=(i+a)*4096+j+b,c=cost.get(k)+1.5*Math.hypot(a,b)*(1+near+(cell(i+a,j+b)==null?6:0));if(c<(cost.get(q)??1e9)){cost.set(q,c);came.set(q,k);push([c+h(i+a,j+b),i+a,j+b])}}}
   if(best==null)return null;const L=[];for(let k=best;k!==undefined;k=came.get(k))L.unshift([Math.floor(k/4096)*1.5,(k%4096)*1.5]);return L}
  const keys=on=>{d.keys.KeyW=on;d.keys.ShiftLeft=on&&!walk&&!R.walk};
  async function go(X,Y,r,until){let L=path(P.X,P.Y,X,Y,Math.max(1,r-.6));if(!L){R.log.push('無路 '+[P.X|0,P.Y|0,X|0,Y|0]);return false}
   let i=0,stall=0,lx=P.X,ly=P.Y,t0=R.t,ni=0,nt=R.t;
-  while(Math.hypot(P.X-X,P.Y-Y)>r){if(until&&until())break;if(R.see&&(tt+ct).includes(R.see)){keys(false);R.stop='see';return false}if(R.see)await new Promise(r=>setTimeout(r,110));if(R.t-t0>240){keys(false);R.log.push('走太久 '+[P.X,P.Y,X,Y,L.length,i].map(v=>Math.round(v*10)/10));return false}
+  while(Math.hypot(P.X-X,P.Y-Y)>r){if(until&&until())break;if(R.see&&(tt+ct).includes(R.see)){keys(false);R.stop='see';return false}if(R.see)await new Promise(r=>setTimeout(r,110));if(R.t-t0>150){keys(false);R.log.push('走太久 '+[P.X,P.Y,X,Y,L.length,i].map(v=>Math.round(v*10)/10));return false}
    // 走偏到橋底下（頭頂有橋面）：先退到旁邊沒有橋面的地方再重找路，同真人會做的事
-   if(P.onG&&d.walkTop(P.X,P.Y,999)-P.y>1.2){let b=null,bd=99;for(let a=-9;a<=9;a++)for(let c=-9;c<=9;c++){const u=P.X+a,w=P.Y+c,h=d.walkTop(u,w,999),D=Math.hypot(a,c);if(D>1&&D<bd&&Math.abs(h-P.y)<D*.7&&!d.blocked(u,w,h)){bd=D;b=[u,w]}}
+   if(R.t-nt>1.5&&P.onG&&d.walkTop(P.X,P.Y,999)-P.y>1.2){let b=null,bd=99;for(let a=-9;a<=9;a++)for(let c=-9;c<=9;c++){const u=P.X+a,w=P.Y+c,h=d.walkTop(u,w,999),D=Math.hypot(a,c);if(D>1&&D<bd&&Math.abs(h-P.y)<D*.7&&!d.blocked(u,w,h)){bd=D;b=[u,w]}}
     if(!R.under)R.log.push('走到橋下 '+[P.X|0,P.Y|0]);R.under=(R.under||0)+1;if(b){d.cam.yaw=Math.atan2(b[0]-P.X,b[1]-P.Y)+(R.under%5===4?1.2:0);keys(true);tick(18);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;continue}}
-   while(i<L.length-1&&Math.hypot(P.X-L[i][0],P.Y-L[i][1])<1.1)i++;if(i!==ni){ni=i;nt=R.t}
+   while(i<L.length-1&&Math.hypot(P.X-L[i][0],P.Y-L[i][1])<.8)i++;if(i!==ni){ni=i;nt=R.t}
    // 卡在欄杆角繞著同一個路徑點打轉（真人看得到欄杆不會這樣）：兩秒沒前進就往旁邊讓開再重找路
    if(R.t-nt>2&&i<L.length-1){for(const w of[-1,1,-2,2,3]){const u=Math.atan2(L[i][0]-P.X,L[i][1]-P.Y)+w*.8,gx=P.X+Math.sin(u)*1.6,gy=P.Y+Math.cos(u)*1.6;if(!d.blocked(gx,gy,d.walkTop(gx,gy,999))){d.cam.yaw=u;keys(true);tick(8);break}}memo.set(Math.round(L[i][0]/1.5)*4096+Math.round(L[i][1]/1.5),null);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;nt=R.t;continue}
-   const[a,b]=i>=L.length-1?[X,Y]:L[i];d.cam.yaw=Math.atan2(a-P.X,b-P.Y);keys(true);tick(3);
-   if(Math.hypot(P.X-lx,P.Y-ly)<.12){if(++stall>8){memo.set(Math.round((P.X+Math.sin(d.cam.yaw)*1.2)/1.5)*4096+Math.round((P.Y+Math.cos(d.cam.yaw)*1.2)/1.5),null);d.cam.yaw+=1.6*(Math.random()<.5?-1:1);tick(12);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;stall=0}}else stall=0;lx=P.X;ly=P.Y;
+   const[a,b]=i>=L.length-1?[X,Y]:L[i];d.cam.yaw=Math.atan2(a-P.X,b-P.Y);keys(true);tick(i<L.length-1&&Math.hypot(P.X-a,P.Y-b)<2.2?1:3);
+   if(Math.hypot(P.X-lx,P.Y-ly)<.03){if(++stall>8){memo.set(Math.round((P.X+Math.sin(d.cam.yaw)*1.2)/1.5)*4096+Math.round((P.Y+Math.cos(d.cam.yaw)*1.2)/1.5),null);d.cam.yaw+=1.6*(Math.random()<.5?-1:1);tick(12);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;stall=0}}else stall=0;lx=P.X;ly=P.Y;
    if(((R.t*30)|0)%60<3)await new Promise(r=>setTimeout(r,0))}
   keys(false);tick(4);return true}
  // 打野獸：走近、面向、一直按攻擊；看到牠起手時有六成五的機會舉盾擋住（--mash 完全不擋）。學會重斬後會放
@@ -101,7 +102,8 @@ JS = r"""({walk,until,mash})=>{
  const read=lines=>lines.reduce((s,l)=>s+l.length/9+.6,0);
  const say=async()=>{const v=__quest.view();if(!v.dialog)return false;if(R.hold==='dialog')return true;const s=read(v.dialog.lines);R.t+=s;R.read=(R.read||0)+s;
   // 真的點「下一句」「接受任務」或第一個選項
-  if(v.quest+'.'+v.step==='04.3')R.tr=[];for(let i=0;i<60&&__quest.view().dialog;i++){const cs=document.querySelectorAll('.rcq-modal[open] .rcq-choice'),b=cs[R.pick]||cs[0]||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
+  for(let i=0;i<60&&__quest.view().dialog;i++){const cs=document.querySelectorAll('.rcq-modal[open] .rcq-choice'),b=cs[R.pick]||cs[0]||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
+  if(v.quest+'.'+v.step==='04.3'){R.tr=[];R.clock(true)}   // 對話框防連點用真實時間，關掉之後才換成遊戲時間
   if(__quest.view().dialog)R.log.push('對話關不掉');tick(R.tr?1:8);return true};
  R.step=async()=>{   // 走一步任務；回傳目前是哪一步
   const v0=__quest.view();if(!v0.quest||v0.quest>=until)return R.done=true;
@@ -120,7 +122,7 @@ JS = r"""({walk,until,mash})=>{
   if(R.hold==='dialog'&&__quest.view().dialog){R.stop='dialog';return at}
   await say();tick(R.tr&&R.tr.length<9?1:10);
   // 演出中（點燈、撞台）等鏡頭回來
-  R.rows.push({at,on:m.on,text:v0.objective,sec:+(R.t-t0).toFixed(1),read:+R.read.toFixed(1),dist:Math.round(R.path-d0),ways:R.toasts.slice(n0).filter(q=>/^(蓋文在城門|草叢裡|郵袋破縫|露米在後頭|越往東|河岸這一帶|街上的人)/.test(q[1])).map(q=>Math.round(q[2]-d0)),end:+R.t.toFixed(1),hp:Math.round(d.CB.hp),falls:R.falls||0,lv:__grow.get().lv});
+  R.rows.push({at,on:m.on,text:v0.objective,sec:+(R.t-t0).toFixed(1),read:+R.read.toFixed(1),dist:Math.round(R.path-d0),ways:R.toasts.slice(n0).filter(q=>/^(蓋文在城門|草叢裡|郵袋破縫|露米在後頭|越往東|石板路上|風裡有|街上的人)/.test(q[1])).map(q=>Math.round(q[2]-d0)),end:+R.t.toFixed(1),hp:Math.round(d.CB.hp),falls:R.falls||0,lv:__grow.get().lv});
   return at}
 }"""
 
@@ -128,7 +130,7 @@ http = ThreadingHTTPServer(('127.0.0.1', 0), partial(H, directory=str(ROOT)))
 threading.Thread(target=http.serve_forever, daemon=True).start()
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
-    p = b.new_page(viewport=dict(width=1280, height=720) if A.shots or A.repl else dict(width=1100, height=620))
+    p = b.new_page(viewport=dict(width=960, height=540) if A.save == 'x' else dict(width=1280, height=720) if A.shots or A.repl else dict(width=1100, height=620))
     p.set_default_timeout(240000)
     files = scripts()
     for src in files:
@@ -143,7 +145,7 @@ with sync_playwright() as pw:
                       + (f"if(!localStorage.rc_quest_act1_story)localStorage.rc_quest_act1_story={json.dumps(A.save)};" if A.save else ''))
     if state:
         p.add_init_script("if(!localStorage.rc_grow){const s=%s;for(const k in s)localStorage[k]=s[k]}" % json.dumps(state['ls'], ensure_ascii=False))
-    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q={A.q}&nopos&wx=clear{'&gt=10' if A.shots and not A.save else ''}', wait_until='domcontentloaded')
+    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q={A.q}&nopos&wx=clear{'&gt=17.8' if A.save == 'x' else '&gt=10' if A.shots and not A.save else ''}', wait_until='domcontentloaded')
     p.wait_for_function("()=>{if(!window.__dbg?.manual)return false;__dbg.manual(true);return !!window.__quest&&!!window.__inv&&!!__dbg.heroActs?.Idle&&__dbg.creaturesReady&&__dbg.sceneryReady&&window.__npc.walkers.length>4&&!document.querySelector('#load')}", polling=500, timeout=400000)
     e = p.evaluate
     e(JS, dict(walk=A.walk, until=A.until, mash=A.mash)); e(f'RUN.pick={A.pick}')
@@ -206,9 +208,11 @@ with sync_playwright() as pw:
         print(json.dumps(row, ensure_ascii=False), e('RUN.log.splice(0)') or '', flush=True)
         if now != at: STATE.write_text(json.dumps(e("()=>({ls:{...localStorage},x:__dbg.P.X,y:__dbg.P.Y,rows:RUN.rows,t:RUN.t,falls:RUN.falls||0,toasts:RUN.toasts,cards:RUN.cards})"), ensure_ascii=False))
         if (A.shots or A.save == 'x') and now == '04.4.0' and at != now:   # 二選一之後的演出：逐格記主角離蓋文多遠、蓋文坐起多少
-            for k in range(3):
-                e("async()=>{for(let i=0;i<9;i++)RUNTICK(1)}"); A.shots and shot(f'09b選擇之後{k}', 1)
-            e('RUNTICK(90)'); tr = e('RUN.tr'); print('演出', tr[::5])
+            for k in range(28 if A.shots else 0):
+                e('async()=>{RUN.draw(false);RUNTICK(%d);RUN.draw(true);RUNTICK(1);await new Promise(r=>setTimeout(r,200))}' % (5 if k < 16 else 17))
+                p.screenshot(path=str(out / f'{A.tag}_演出{k:02d}.jpg'), type='jpeg', quality=80, timeout=120000)
+            e('RUN.draw(false);RUN.clock(false)')
+            e('RUNTICK(90)'); tr = e('RUN.tr'); print('演出', tr[::10])
         if row['falls'] >= A.falls: print('倒下', row['falls'], '重生在', e('[__dbg.P.X,__dbg.P.Y]')); break
         fails = fails + 1 if now == at and not (row['on'] == 'kill' and row['falls'] > falls) else 0; falls = row['falls']
         if fails >= 3:
