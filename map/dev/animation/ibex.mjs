@@ -1,3 +1,4 @@
+import { smoothClip } from './curve.mjs'
 // 12-21 岩羊動作：烤片段（dev/animation/ibex_bake.mjs）與測試（dev/test/mob/ibex.test.mjs）共用的量測工具。
 // 遊戲不載入這支（片段已在離線烤好、貼好地，遊戲只照名字播放）。
 //
@@ -199,7 +200,8 @@ export function prepFeet(model) {
   return own
 }
 export function measure(THREE, model, clipJSON, step = null) {
-  const clip = THREE.AnimationClip.parse(clipJSON)
+  // 量遊戲真正播的樣子：載入時會改成平滑曲線（curve.mjs）
+  const clip = smoothClip(THREE, THREE.AnimationClip.parse(clipJSON))
   // 每條軌道都要綁得上骨頭，不然量到的是靜止姿勢
   for (const t of clip.tracks) if (!model.scene.getObjectByName(t.name.slice(0, t.name.lastIndexOf('.')))) throw new Error(clip.name + ' 綁不上 ' + t.name)
   model.reset()

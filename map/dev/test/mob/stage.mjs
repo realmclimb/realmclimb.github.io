@@ -39,13 +39,17 @@ async function gltf(sp) {
 
 // ground(x,z)：渲染座標的地面高度
 // fight＝連選招、瞄準也用正式的（多隻實戰），否則由測試用 cb.force 指定招式
-export async function stage({ ground = () => 0, motion = true, fight: real = false, separation = false, fightSource = originalFight } = {}) {
+// crowd＝身體碰撞、互相讓位（mobSep）與畫面分離（wildlife.contact）也用正式的；多隻圍攻一定要開，不然量不到牠們互相推擠
+export async function stage({ ground = () => 0, motion = true, fight: real = false, crowd = false, separation = false, fightSource = originalFight } = {}) {
   const fight=fightSource
   await decoder.ready
   const mod = (n) => import('../../animation/' + n + '.mjs')
   const [R, L, Pn, S, MM, V2, deer, HO, FC, SH] = await Promise.all(
     ['wolf_rig', 'locomotion', 'pounce', 'species', 'mob_motion', 'motion_v2', 'deer', 'handoff', 'fall_clip', 'show'].map(mod),
   )
+  // 舊版沒有片段平滑模組時照原樣播，才能拿同一支舞台比新舊
+  const CV = await mod('curve').catch(() => null),
+    fine = (c) => (CV ? CV.smoothClip(T, c) : c)
   const P = { X: 0, Y: 0, y: 0, head: 0 },
     CB = { hp: 1e9, shake: 0 },
     MOBS = [],
@@ -91,23 +95,28 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     // 12-22 轉身加減速、提前避讓（mobFace、steer）
     cut(fight, 'const badGround=', 'function shortMove('), cut(fight, 'const TURN_ACC=', '// 預警前與爪擊'),
     real ? cut(fight, 'function tryAimTurn(', '\n// 準備轉身時') + cut(fight, 'const moveOptions=[]', 'function placeTel(') + 'function contactClear(){return true}function chaseClear(){return true}' : 'function chooseMove(m){return m.cb.force?.[0]}function aimMove(){return true}',
-    'function packStep(dt){PACK_T-=dt;packPick()}',
+    crowd
+      ? cut(fight, 'const SEGP=', '// 先測再轉。') + cut(fight, 'function mobTurn(m,delta){', '// 主角身體（半徑') + line(fight, 'function heroGapAt(') + '\n' +
+        cut(fight, 'function bodyFix(m', 'function cbMobBody(') + 'function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m,dt);else m.bfOk=false;return r}\n' +
+        cut(fight, 'const SEPA=[]', 'function cbUpdate(') + 'function mobFree(x,y,m,h){return !(m&&mobBodyBlock(m,x,y,h===undefined?m.head:h))}'
+      : 'function mobSep(){}',
+    'function packStep(dt){mobSep();PACK_T-=dt;packPick()}',
     'function setMods(o,f){WOLFMOD=o;mobFloor=f}',
     'return {beginYield:typeof beginYield==="function"?beginYield:null,chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,wolfDrive,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap,locoAnim}',
   ].join('\n')
   const G = new Function('__env', 'with(__env){return (function(){' + code + '})()}')(scope)
-  const mods = { R, L, Pn, S, MM, HO, FC, SH, sp: {} }
+  const mods = { CV, R, L, Pn, S, MM, HO, FC, SH, sp: {} }
   for (const [sp, q] of Object.entries(G.QSP)) {
     const ms = json(q.ms),
       sup = json(q.sup)
     mods.sp[sp] = {
-      ms, clips: sup.clips, alias: q.alias || null, fall: q.fall || null, cower: q.cower || null,
+      ms, clips: sup.clips, gait: sup.gait || null, alias: q.alias || null, fall: q.fall || null, cower: q.cower || null,
       species: sup.species ? { ...(q.base && S[q.base]), ...sup.species } : null,
       idle: sup.idle ? sup.idle.name : sup.species?.clips?.idle || q.idle,
     }
   }
   G.setMods(mods, ground)
-  const retime = new Function('cbClips', 'sp', 'chargeLow', cut(page, "if(sp==='deer')for(const clip of cbClips)", "const base=await loadGLB("))
+  const retime = new Function('cbClips', 'sp', 'chargeLow', 'WOLFMOD', 'THREE', cut(page, "if(sp==='deer')for(const clip of cbClips)", "const base=await loadGLB("))
   async function spawn(sp, X = 600, Y = 550, head = 0) {
     const spec = G.SPEC[sp],
       base = await gltf(sp)
@@ -115,15 +124,17 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     const cbx = spec.cbx ? json('c/' + spec.cbx + '.json') : null,
       moves = json('c/' + sp + '.json')
     const extra = cbx ? Object.values(cbx).map((j) => T.AnimationClip.parse(j)) : []
-    retime(extra, sp, G.chargeLow)
+    retime(extra, sp, G.chargeLow, mods, T)
     const clips = {}
-    for (const c of spec.all ? Object.keys(moves) : spec.clips) if (moves[c]) clips[c] = T.AnimationClip.parse(moves[c])
+    for (const c of spec.all ? Object.keys(moves) : spec.clips) if (moves[c]) clips[c] = fine(T.AnimationClip.parse(moves[c]))
     if (sp === 'deer')
-      for (const [n, j] of Object.entries(deer.deerClips(json('c/deer_meshy.json'), k))) clips[n] = T.AnimationClip.parse(j)
+      for (const [n, j] of Object.entries(deer.deerClips(json('c/deer_meshy.json'), k))) clips[n] = fine(T.AnimationClip.parse(j))
     const rig = mods.sp[sp] ? G.wolfRigMake(g, cbx, sp) : null
     const mix = new T.AnimationMixer(g.children[0]),
       acts = {}
-    for (const c of [...Object.values(clips), ...extra]) acts[c.name] = mix.clipAction(c)
+    // 鍵名照遊戲：野鹿小跑的片段本名是 ibex_trot，用本名當鍵會找不到，步態混合整段不會跑
+    for (const c in clips) acts[c] = mix.clipAction(clips[c])
+    for (const c of extra) acts[c.name] = mix.clipAction(c)
     const m = {
       g, mix, acts, spec, sp, X, Y, hx: X, hy: Y, y: ground(X - 600, 550 - Y), rad: 8, head, st: 'idle', t: 1e3, uT: 1e3,
       v: spec.v * k, r: Math.max(0.4, spec.len * 0.3), o: true, rig, hide: false,
@@ -138,10 +149,11 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
   // 一格：順序照 index.html frame()——還原顯示層 → 遊走、戰鬥、近景播放 → 顯示層
   function tick(dt = 1 / 60) {
     env.motion?.wildlife.restore()
-    if(separation)G.beginYield()
+    if (separation || crowd) G.beginYield?.()
     G.stepMobs(dt)
     if (real) (env.motion?.pack.prepare(dt, MOBS, P, false), G.packStep(dt))
     env.motion?.wildlife.show(MOBS, P, dt, ground, 8)
+    if (crowd) env.motion?.wildlife.contact(P)
     for (const m of MOBS) m.g.updateMatrixWorld(true)
   }
   function start(m, mv) {

@@ -70,7 +70,7 @@ export function createPack() {
       }
       if (Math.hypot(m.X - P.X, m.Y - P.Y) > 16) continue
       if (c.v2Seen !== generation - 1) {
-        c.v2Time = c.v2Stuck = c.v2Feint = 0
+        c.v2Time = c.v2Stuck = c.v2Feint = c.v2X = c.v2Y = 0
         c.v2Rank = 0
       }
       c.v2Seen = generation
@@ -174,7 +174,8 @@ export function createPack() {
     const dx = x - m.X,
       dy = y - m.Y,
       dist = Math.hypot(dx, dy)
-    const speed = Math.min(dist * 5, 2.75 + 2.2 * feint)
+    // 快到位時照煞得住的速度收，不會衝過頭再折回來
+    const speed = Math.min(dist * 5, Math.sqrt(18 * dist), 2.75 + 2.2 * feint)
     // 從跑過來接到側身遊走時帶著原本的速度，再慢慢轉向。原本速度從零重算，每次進到 5.8 公尺都會定住一格
     if (c.v2Go !== generation - 1) {
       const v = m.v1 || 0
@@ -190,8 +191,9 @@ export function createPack() {
     c.v2Y += ay * gain
     // 第二隻在名額開放前先望向獵物，讓前後兩次撲咬的實際出手重疊。
     const preparing = c.cd < 0.18 && next - clock < 0.2 && !second
-    // 快到位時方向會忽左忽右，偏頭的幅度跟著距離收小
-    const orient = preparing ? face : face + clamp(arc(Math.atan2(dx, dy) - face), 0.4) * (1 - feint) * Math.min(1, dist)
+    // 往旁邊走時身體偏過去。照側向速度偏，走到定點附近才不會因為目標方位翻面而左右甩頭
+    const side = c.v2X * Math.cos(face) - c.v2Y * Math.sin(face),
+      orient = preparing ? face : face + 0.4 * clamp(side / 1.8, 1) * (1 - feint)
     turn(m, arc(orient - m.head), 5, dt, A.X, A.Y)
     if (c.man) return true
     const want = Math.hypot(c.v2X, c.v2Y) * dt
@@ -212,7 +214,8 @@ export function createPack() {
       c.v2X *= Math.max(0.35, real / full)
       c.v2Y *= Math.max(0.35, real / full)
     }
-    m.v1 = real
+    // 交給追擊用的是「往前」的速度，側移的那份不能變成往前衝
+    m.v1 = Math.max(0, Math.min(real, c.v2X * Math.sin(m.head) + c.v2Y * Math.cos(m.head)))
     c.v2Stuck = moved < 0.001 && dist > 0.35 ? (c.v2Stuck || 0) + dt : 0
     if (c.v2Stuck > 0.32) {
       c.v2Hold = 1

@@ -946,7 +946,7 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
   // 動作對照表（片段在 c/ibex.json、c/ibex_combat.json，由 dev/animation/ibex_bake.mjs 烤好、貼好地）。新片段烤進去後只改這裡。
   //   12-21 製作人補的 Meshy 動作：待機 fawn_idle、走 fawn_walk02、小跑 horse_Canter、逃跑 horse_Sprint、警戒 cattle_alert；
   //   受擊、頂角、衝撞用 12-02 動作實驗室片段（輕受擊）；重受擊與僵直用製作人補的豹畏縮（ibex_cower，見 MOB_CLIP）。
-  //   死亡：cattle_dead 量出來是「已經躺平」的靜止姿勢（1.67 秒內最高點一直 0.73 m，沒有倒下的過程），直接接會從站著瞬間變躺著，
+  //   死亡：12-23 用 Blender 重做倒地（animation/blender/fall.py），終點就是 cattle_dead 這個躺姿。cattle_dead 本身是「已經躺平」的靜止姿勢（1.67 秒內最高點一直 0.73 m，沒有倒下的過程），直接接會從站著瞬間變躺著，
   //   所以先用實驗室會倒下的 ibex_deathL／ibex_deathR（約 0.9 秒著地＝fall）；I_cattle_dead 留在 c/ibex.json，Astra 可以接在倒地後面。
   //   低頭嗅聞：ibex_graze（fawn_idle01 修成低到腿前就停，12-22），由地圖的 beginPause 播
   idle:'I_fawn_idle',walk:'I_fawn_walk02',trot:'I_horse_Canter',run:'I_horse_Sprint',alert:'I_cattle_alert',
@@ -1380,7 +1380,7 @@ function packReady(m,focus){
 }
 // 12-22 只和片段對時有關、不影響戰鬥的數字。放在數值表外面，數值指紋測試才看得出戰鬥數值有沒有被動到。
 //   fall＝軀幹著地秒數（揚塵）、fallOff＝遠景倒地片段跳過站著的那段、hitHlen＝重受擊片段長度（預設 1.8）
-const MOB_CLIP={wolf:{fall:.7,fallOff:.68},boar:{fall:.62,fallOff:.58},deer:{fall:.74,hitH:'deer_cower',hitHlen:2},ibex:{hitH:'ibex_cower',hitHlen:2}};
+const MOB_CLIP={wolf:{fall:.52},boar:{fall:.52},deer:{fall:.52,hitH:'deer_cower',hitHlen:2},ibex:{fall:.52,hitH:'ibex_cower',hitHlen:2}};
 function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLIP[m.sp],st:'roam',t:0,hp:C.hp,max:C.hp,flash:0,ftone:0,vx:0,vy:0,cd:.5+Math.random()*.5,mcd:{},immune:0,neck:m.g.getObjectByName("neck_01")||m.g.getObjectByName("neck1"),baseQ:new THREE.Quaternion(),basePos:new THREE.Vector3(),posed:false,rcV:0,rcP:0,rcX:0,rcY:0};
  if(C.timid){
   // Meshy 載入失敗時仍有舊片段，戰鬥與後續物種不受影響。
@@ -1593,11 +1593,11 @@ const UNR=[.5,1,1.5,2,3,4,6,8,11,15];
 const LOCO={acc:11,dec:15,tsMax:2.0,tsMin:.45};
 /* 12-21 岩羊三段（I_）由 dev/animation/ibex_bake.mjs 量：著地的蹄往後掃的速度（身長 1.5 m）；換片段後照烤製輸出改這三個數。12-22 兩段 Sprint 改用遊戲裡實際滑移最小的值（蹄在地上那段不是等速，烤製量的是平均） */
 // 岩羊走、小跑、奔跑三段的落蹄相位（週期比例，逐格量四蹄貼地中心）。換步態時從同一隻蹄落地的時刻接，不再從隨機的地方起播、腿在半空交叉
-const GAIT_PHASE={I_fawn_walk02:0,I_horse_Canter:.67,I_horse_Sprint:.02};
+const GAIT_PHASE={I_fawn_walk02:.104,I_horse_Canter:.975,I_horse_Sprint:.43};
 function gaitAt(m,n){const a=m.acts[m.cb.anim],b=m.acts[n],p=GAIT_PHASE[m.cb.anim],q=GAIT_PHASE[n];
  if(p===undefined||q===undefined||!a||!b||!a.isRunning())return Math.random()*.3;
  const u=a.time/a.getClip().duration-p+q;return (u-Math.floor(u))*b.getClip().duration}
-const STRIDE={I_fawn_walk02:[.88,1.5],I_horse_Canter:[2.12,1.5],I_horse_Sprint:[7.2,1.5],D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[8,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
+const STRIDE={I_fawn_walk02:[.95,1.5],I_horse_Canter:[2.6,1.5],I_horse_Sprint:[6.4,1.5],D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[7.2,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
 const MOVEDIR=[0,.45,-.45,.9,-.9,1.4,-1.4,2.1,-2.1];   // Codex #12：常數，不每格新建。12-14 加到 ±2.1 rad：正面被樹或牆擋住時能沿著邊緣滑過去（全生物測試：野豬卡在樹後）
 function mobMoveTo(m,dt,tx,ty,spd,turn=7){const dx=tx-m.X,dy=ty-m.Y,d=Math.hypot(dx,dy);const v=m.v1||0,dh=ang(steer(m,Math.atan2(dx,dy),d,dt)-m.head);
  // 膠囊交疊時，往玩家背後找繞路方向會令首領每格左右甩頭。這一小段只走分離。
