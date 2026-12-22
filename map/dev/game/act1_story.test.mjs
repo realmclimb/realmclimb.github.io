@@ -162,7 +162,11 @@ test('守燈與救人：交件、第二幕開頭、求援信、結尾卡說法�
   assert.doesNotMatch(JSON.stringify([act1, act2]), /一字不漏|抄到半句|回光我全抄/)
   // 選完有兩秒演出，再放出夜鉤猞
   assert.match(HTML, /id==='lynxFight'&&!e\.after\)branchStart/)
-  assert.match(HTML, /BRANCH=\{t:0,dur:2/)
+  // 救人：到 1.5 公尺內才扶；找不到蓋文時不會演成守燈
+  const b = HTML.slice(HTML.indexOf('function branchTick'), HTML.indexOf('function castPose'))
+  assert.match(b, /if\(D<=1\.5\)\{branchRun\(false\);P\.head=cam\.yaw;return next\('touch'\)\}/)
+  assert.match(b, /b\.ph==='lamp'\)\{if\(b\.n<3/)
+  assert.match(HTML, /reply==='partial'\)\{BRANCH\.ph='wait'/)
 })
 
 test('夜鉤猞戰倒下：在岬下的安全點重生，離牠出沒處 45 公尺以上，其他時候照舊回西門', () => {
@@ -174,7 +178,7 @@ test('夜鉤猞戰倒下：在岬下的安全點重生，離牠出沒處 45 公�
   assert.match(HTML, /CB\.reviveSpot=window\.__reviveSpot\?\.\(\)\|\|null/)
 })
 
-test('舊存檔見過的人用熟人招呼；新角色照常自我介紹；差一點掉下去的說法一致', () => {
+test('舊存檔見過的人用熟人招呼；新角色照常自我介紹；蓋文被斷木壓住的說法一致', () => {
   const run = (save) => {
     const m = new Map(save ? [['k', JSON.stringify(save)]] : [])
     return createQuestEngine(act1, { key: 'k', storage: { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) } })
@@ -195,8 +199,8 @@ test('舊存檔見過的人用熟人招呼；新角色照常自我介紹；差�
   talk(2, ['elaine', 'lumi'])
   talk(3, ['elaine', 'lumi', 'gavin'])
   talk(4, ['elaine', 'lumi', 'gavin'])
-  assert.doesNotMatch(JSON.stringify(act1) + HTML, /蓋文掉下去了|蓋文被撞下/)
-  assert.match(JSON.stringify(act1.quests['04'].steps[3].lines), /差一點就掉下去/)
+  assert.doesNotMatch(JSON.stringify(act1) + HTML, /掉下去了|蓋文被撞下|差一點就掉/)
+  assert.match(JSON.stringify(act1.quests['04'].steps[3].lines), /壓在斷木下面/)
 })
 
 test('能力值沒配的提醒：第三次點燈前、5 點以上才跳，只出一次，不擋劇情', () => {
