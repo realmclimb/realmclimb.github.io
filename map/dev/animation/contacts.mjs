@@ -202,7 +202,8 @@ export function contacts(T, rig) {
     for (let i = 0; i < states.length; i++) states[i].locked = states[i].releasing = false
   }
   // clip 來自逐腳校正。phase 為 [0,1)，stride 是目標與原始前後行程比。
-  function apply(clip, phase, stride = 1, height = flat, blend = 1, running = false) {
+  // way：實際移動方向（世界、單位長）。側移、後退時把原片的前後跨距轉過去。
+  function apply(clip, phase, stride = 1, height = flat, blend = 1, running = false, way = null) {
     rig.root.updateMatrixWorld(true)
     world(rig.root, q)
     forward.set(0, 0, 1).applyQuaternion(q)
@@ -222,12 +223,13 @@ export function contacts(T, rig) {
       s.rest.copy(f.hip.parent.position)
       s.glide = 0
       for (let i = 0; i < s.chain.length; i++) s.base[i].copy(s.chain[i].quaternion)
-      const front = running && f.front && adjust && window
+      const front = running && !way && f.front && adjust && window
       if (front) adjust(f, window, phase, stride, forward, blend)
       measure(s, height)
       s.source.copy(s.p)
       const dz = v.subVectors(s.p, rig.root.position).dot(forward) - s.basis.z
-      if (!front) s.source.addScaledVector(forward, (stride - 1) * dz)
+      if (way) s.source.addScaledVector(forward, -dz).addScaledVector(way, stride * dz)
+      else if (!front) s.source.addScaledVector(forward, (stride - 1) * dz)
       if (!s.locked && (!s.releasing || u < 0.5 || !weight)) s.anchor.copy(s.source)
       s.releasing = !!weight && u > 0.5
       s.locked = planted

@@ -386,3 +386,84 @@ test('夜鉤猞重受擊：縮身撐住再站回來，硬直結束不瞬移；�
     assert.equal(m.rig.os.n, 'L_hitL')
   }
 })
+
+test('狼對峙側移：身體朝著玩家，四掌往移動方向踏步，不再播往前走卻橫著滑', async () => {
+  const S = flat,
+    m = await S.spawn('wolf'),
+    p = probe(m),
+    c = m.cb
+  S.env.window.RC_SAFE = false
+  c.agg = true
+  c.st = 'chase'
+  const toes = ['frontToeL', 'frontToeR', 'rearToeL', 'rearToeR'].map((n) => p.bone(n)),
+    side = toes.map(() => []),
+    front = toes.map(() => []),
+    slip = []
+  for (let i = 0; i < 160; i++) {
+    // 往正右方 1.8 m/s 走，頭一直朝北看玩家
+    c.introT = 99
+    m.head = 0
+    m.X += 1.8 / 60
+    S.P.X = m.X
+    S.P.Y = m.Y + 4
+    S.tick()
+    if (i < 50) continue
+    slip.push(...p.read().slip)
+    toes.forEach((o, k) => {
+      const v = o.getWorldPosition(new T.Vector3()).sub(m.g.position)
+      side[k].push(v.x)
+      front[k].push(v.z)
+    })
+  }
+  c.introT = 0
+  const span = (a) => Math.max(...a) - Math.min(...a)
+  slip.sort((a, b) => a - b)
+  for (let k = 0; k < 4; k++) assert.ok(span(side[k]) > 0.3 && span(side[k]) > 0.9 * span(front[k]), `第 ${k} 腳 左右 ${span(side[k]).toFixed(2)} 前後 ${span(front[k]).toFixed(2)}`)
+  assert.ok(slip[slip.length >> 1] < 0.45, '滑移 ' + slip[slip.length >> 1])
+})
+
+test('狼群發現玩家：帶頭嚎叫、同伴壓低，兩秒內結束且不出招；挨打立刻中斷；三十秒內不重播', async () => {
+  const S = flat
+  async function pack(d) {
+    const l = []
+    for (const dx of [0, 2.5, -2.5]) {
+      const m = await S.spawn('wolf', 600 + dx, 550)
+      m.hx = 600
+      m.hy = 550
+      l.push(m)
+    }
+    S.MOBS.length = 0
+    S.MOBS.push(...l)
+    S.env.window.RC_SAFE = false
+    S.P.X = 600
+    S.P.Y = 550 + d
+    return l
+  }
+  let l = await pack(12)
+  S.tick()
+  assert.deepEqual(l.map((m) => m.cb.show), ['howl', 'low', 'low'])
+  let n = 1, up = 0, down = 9
+  const p = l.map((m) => probe(m))
+  while (l.some((m) => m.cb.show) && n++ < 200) {
+    S.tick()
+    for (const m of l) assert.ok(!m.cb.show || (m.cb.st !== 'wind' && Math.hypot(m.X - m.hx, m.Y - m.hy) < 2.7))
+    if (n > 40 && n < 90) {
+      up = Math.max(up, p[0].read().at.snout.y)
+      down = Math.min(down, p[1].read().at.snout.y)
+    }
+  }
+  assert.ok(n / 60 > 1.5 && n / 60 <= 2, '總長 ' + n / 60)
+  assert.ok(up > 1 && down < 0.5, `嚎叫吻高 ${up}、同伴吻高 ${down}`)
+  for (let i = 0; i < 30; i++) S.tick()
+  assert.ok(l.some((m) => m.cb.st === 'chase'))
+  // 同一群馬上再遇到：直接開打
+  l = await pack(12)
+  S.tick()
+  assert.ok(l.every((m) => !m.cb.show))
+  // 演到一半挨打
+  const c = l[0].cb
+  Object.assign(c, { show: 'howl', showT: 0.2, showHp: c.hp })
+  c.hp -= 5
+  S.tick()
+  assert.equal(c.show, null)
+})

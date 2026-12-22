@@ -163,7 +163,7 @@ export function createPack() {
     c.v2V += clamp(speed - c.v2V, dt * 14)
     // 第二隻在名額開放前先望向獵物，讓前後兩次撲咬的實際出手重疊。
     const preparing = c.cd < 0.18 && next - clock < 0.2 && !second
-    const orient = preparing ? face : face + clamp(arc(Math.atan2(dx, dy) - face), 0.69) * (1 - feint)
+    const orient = preparing ? face : face + clamp(arc(Math.atan2(dx, dy) - face), 0.4) * (1 - feint)
     turn(m, clamp(arc(orient - m.head), dt * 5))
     const step = Math.min(dist, dt * c.v2V)
     const moved = dist > 0.001 ? sweep(m, m.X + (dx / dist) * step, m.Y + (dy / dist) * step, m.head) : 0
