@@ -1614,22 +1614,67 @@ const TCN=50,TCS=32,TREECOL={};for(const[k,b64]of Object.entries({
  const T=Uint8Array.from(atob(b64),c=>c.charCodeAt(0))
  TREECOL[k]={T,last:T.length/TCS-1,m:Math.max(...T)}
 }
-function treeCol(e){
- const profile=TREECOL[S1T[e.t]||'DT']
- let sx,sy,sz,b;
- if(S1T[e.t]){const v=e.r*3.17%1,w=e.r*5.53%1,k=e.s;sx=k*(.92+.16*v);sy=k*(.94+.12*w);sz=k*(1.08-.16*v);b=e.h-.04*k}else{sx=sy=sz=e.s;b=e.h-.3}
- registerTrunk(e.x,e.y,e.r,b,sx,sy,sz,e.h,profile)
+// 12-22 製作人：斜坡上的樹根部一側懸空。只量中心高度，根盤在下坡那側離地可達一公尺。
+// 根盤取各款模型貼地那圈的 16 個頂點（單位樹高，x、y、z）。先依坡度微傾，再往下沉到整圈都入土；平地的樹完全不動。
+// 結果寫回 e.h（地面基準）、e.q（朝向＋傾斜）、e.lx／e.lz（樹幹每升高一公尺往 x、z 偏多少），
+// 近景、樹葉、樹影、看板、接地暗影和碰撞都讀同一份。
+const ROOTS={
+ TA:[.138,.015,.019,.105,.027,.083,.101,.005,.151,-.047,.004,.143,-.047,.022,.092,-.059,.025,.025,-.138,.006,.008,-.071,.005,-.137,-.031,.001,-.099,.122,.005,-.141,.029,0,-.028,.182,0,-.007],
+ FR:[.071,0,.01,.039,.011,.017,.033,0,.048,.005,.01,.028,-.001,.004,.025,-.026,.001,.048,-.03,.013,.015,-.054,.001,.002,-.052,.017,-.004,-.055,0,-.039,-.025,.008,-.047,-.026,.005,-.083,.008,.011,-.06,.033,0,-.08,.074,.006,-.041,.053,.013,-.017],
+ DT:[.106,-.138,.029,.093,-.141,.046,.052,-.138,.078,.002,-.144,.07,-.014,-.15,.053,-.03,-.143,.049,-.038,-.148,.026,-.047,-.142,-.003,-.037,-.147,-.027,-.017,-.137,-.066,.018,-.14,-.078,.064,-.142,-.07,.087,-.139,-.056,.11,-.14,-.003],
+ sb:[.013,.002,.029,-.02,.002,.054,-.065,.002,.044,-.107,0,.012,-.156,.003,-.007,-.149,.002,-.064,-.072,.002,-.106,-.014,0,-.108,.026,.022,-.082,.066,.002,-.07,.078,0,-.008],
+ ht:[.718,.035,.024,.521,.001,.281,.424,0,.437,.213,.001,.522,-.055,.002,.644,-.39,.001,.474,-.568,.001,.325,-.722,.001,.01,-.733,0,-.043,-.624,.001,-.286,-.473,0,-.532,-.039,.001,-.735,.175,.001,-.657,.391,.001,-.531,.471,0,-.463,.71,.03,-.011],
+ fe:[.195,.003,.036,.179,.002,.09,.091,.003,.13,.02,.002,.192,-.008,.002,.185,-.075,.004,.082,-.12,.002,.083,-.165,.003,.011,-.253,0,-.064,-.14,.003,-.13,-.127,0,-.155,-.016,.003,-.209,.043,.002,-.261,.103,.003,-.179,.169,.004,-.147,.277,.002,-.069]
 }
-function registerTrunk(x,y,rot,b,sx,sy,sz,h,{T,last,m}){
+function rootPose(e,ring,sx,sy,sz,sink,k,cap){
+ const c=Math.cos(e.r),s=Math.sin(e.r),x0=e.x-600,z0=550-e.y,n=ring.length/3,V=[]
+ let xx=0,zz=0,xz=0,xh=0,zh=0,mx=0,mz=0,mh=0
+ for(let i=0;i<n;i++){
+  const a=ring[i*3]*sx,y=ring[i*3+1]*sy,b=ring[i*3+2]*sz,x=a*c+b*s,z=b*c-a*s,h=soleGround(x0+x,z0+z)
+  V.push(x,y,z);mx+=x/n;mz+=z/n;mh+=h/n;xx+=x*x;zz+=z*z;xz+=x*z;xh+=x*h;zh+=z*h
+ }
+ xx-=n*mx*mx;zz-=n*mz*mz;xz-=n*mx*mz;xh-=n*mx*mh;zh-=n*mz*mh
+ const det=xx*zz-xz*xz,gx=det>1e-9?(xh*zz-zh*xz)/det:0,gz=det>1e-9?(zh*xx-xh*xz)/det:0,m=Math.hypot(gx,gz)
+ const t=m<.03?0:Math.min(cap,k*Math.atan(m)),S=Math.sin(t),C=Math.cos(t),ux=m?-gx/m:0,uz=m?-gz/m:0
+ let base=e.h-sink
+ // 傾斜軸水平且垂直於坡向。逐點轉過去，整圈留 3 公分在土裡。
+ for(let i=0;i<n;i++){
+  const x=V[i*3],y=V[i*3+1],z=V[i*3+2],d=x*ux+z*uz,q=d*C+y*S-d
+  base=Math.min(base,soleGround(x0+x+ux*q,z0+z+uz*q)-(y*C-d*S)-.03)
+ }
+ e.h=base+sink;e.lx=ux*S/C;e.lz=uz*S/C
+ const hs=Math.sin(t/2),hc=Math.cos(t/2),ys=Math.sin(e.r/2),yc=Math.cos(e.r/2),ax=uz*hs,az=-ux*hs
+ e.q=[ax*yc-az*ys,hc*ys,az*yc+ax*ys,hc*yc]
+}
+function treeCol(e){
+ const profile=TREECOL[S1T[e.t]||'DT'],ground=e.h
+ let sx,sy,sz,b;
+ if(S1T[e.t]){const v=e.r*3.17%1,w=e.r*5.53%1,k=e.s;sx=k*(.92+.16*v);sy=k*(.94+.12*w);sz=k*(1.08-.16*v);rootPose(e,ROOTS[S1T[e.t]],sx,sy,sz,.04*k,.35,.14);b=e.h-.04*k}else{sx=sy=sz=e.s;rootPose(e,ROOTS.DT,sx,sy,sz,.3,.35,.14);b=e.h-.3}
+ registerTrunk(e.x,e.y,e.r,b,sx,sy,sz,ground,profile,e.lx,e.lz)
+}
+function registerTrunk(x,y,rot,b,sx,sy,sz,h,{T,last,m},lx=0,lz=0){
  const sm=Math.max(sx,sz)
  const zk=Math.min(last,Math.floor((h-b+1)/sy*TCN)),tk=Math.max(...T.subarray(zk*TCS,(zk+1)*TCS))
  // 分格也要包含角色半徑，否則樹根剛好在相鄰格會漏擋。
- addCol({x,y,r:m/400*sm,tr:tk/400*sm,top:b+sy,tree:1,T,last,b,sx,sy,sz,cr:Math.cos(rot),sr:Math.sin(rot),pm:PR/Math.min(sx,sz)})}
-function treeHit(c,X,Y,y,lo=.05,hi=1.8){const dX=X-c.x,dY=Y-c.y;if(dX*dX+dY*dY>(c.r+PR)**2)return false;const zp=-dY,lx=(c.cr*dX-c.sr*zp)/c.sx,lz=(c.sr*dX+c.cr*zp)/c.sz,dn=Math.hypot(lx,lz),pr=c.pm;
+ const lean=Math.hypot(lx,lz)
+ addCol({x,y,lx,lz,lean,r:m/400*sm+lean*6,tr:tk/400*sm,top:b+sy,tree:1,T,last,b,sx,sy,sz,cr:Math.cos(rot),sr:Math.sin(rot),pm:PR/Math.min(sx,sz)})}
+function treeHit(c,X,Y,y,lo=.05,hi=1.8){const dX=X-c.x,dY=Y-c.y;if(dX*dX+dY*dY>(c.r+PR)**2)return false;if(c.lean)return leanHit(c,dX,-dY,y+lo,y+hi);const zp=-dY,lx=(c.cr*dX-c.sr*zp)/c.sx,lz=(c.sr*dX+c.cr*zp)/c.sz,dn=Math.hypot(lx,lz),pr=c.pm;
  if(y+lo>=c.top||y+hi<c.b)return false;
  const i0=Math.min(c.last,Math.max(0,Math.floor((y+lo-c.b)/c.sy*TCN))),i1=Math.min(c.last,Math.floor((y+hi-c.b)/c.sy*TCN));
  const ac=Math.floor((Math.atan2(lz,lx)/6.28319+1)*TCS),na=dn>pr?Math.min(TCS,Math.ceil(Math.asin(Math.min(1,pr/dn))/6.28319*TCS)):TCS;let R=0;
  for(let i=i0;i<=i1;i++){const row=i*TCS;for(let k=-na;k<=na;k++){const q=c.T[row+((ac+k)%TCS+TCS)%TCS];if(q>R)R=q}}return dn<R/400+pr}
+// 傾斜的樹幹：每一層截面的中心跟著偏，逐層比對。六公尺以上不再往外偏，角色只在根部附近走動。
+function leanHit(c,dx,dz,lo,hi){
+ if(lo>=c.top||hi<c.b)return false
+ const i0=Math.min(c.last,Math.max(0,Math.floor((lo-c.b)/c.sy*TCN))),i1=Math.min(c.last,Math.floor((hi-c.b)/c.sy*TCN))
+ for(let i=i0;i<=i1;i++){
+  const h=CL((i+.5)/TCN*c.sy,Math.max(0,lo-c.b),Math.min(6,hi-c.b)),a=dx-c.lx*h,b=dz-c.lz*h
+  const x=(c.cr*a-c.sr*b)/c.sx,z=(c.sr*a+c.cr*b)/c.sz,d=Math.hypot(x,z),row=i*TCS
+  const na=d>c.pm?Math.min(TCS,Math.ceil(Math.asin(Math.min(1,c.pm/d))/6.28319*TCS)):TCS,ac=Math.floor((Math.atan2(z,x)/6.28319+1)*TCS)
+  for(let k=-na;k<=na;k++)if(d<c.T[row+((ac+k)%TCS+TCS)%TCS]/400+c.pm)return true
+ }
+ return false
+}
 function treeBlocked(X,Y,y){const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a)if(c.tree&&treeHit(c,X,Y,y))return true;return false}
 function placeTrees(){seed=5;const add=(t,x,y,hgt,n=1)=>{const h=okSpot(x,y,6);if(h===null)return false;TREES.push({t,x,y,h,s:hgt,r:rnd()*6.28});treeCol(TREES[TREES.length-1]);return true};
  let n=0;for(let i=0;i<14000&&n<1700;i++){const x=40+rnd()*330,y=545+rnd()*340;if(regionIdx(x,y)!==5)continue;if(add(rnd()<.6?'fir':'pine',x,y,13+rnd()*9))n++}
@@ -1970,6 +2015,7 @@ mvPosition=viewMatrix*wq;gl_Position=projectionMatrix*mvPosition;`);
  if(base)m.customProgramCacheKey=()=>'cvBase';weatherFX?.plant(m,'cover');m.needsUpdate=true}
 // 12-15 出生點 (470,243) 周圍 9 m 不長地被、草矮一點：創角與進遊戲第一眼，鏡頭就在主角東側 3～7 m，原本 3.5 m 處一叢石楠擋住半個畫面
 const HOME0=[470,243];
+function coverSize(e,o){const v=e.r*3.17%1,k=e.s;if(e.t==='sb')o.set(k*.95*(.92+.16*v),k*(.9+.2*e.u),k*1.35*(1.08-.16*v));else o.set(k*(.94+.12*v),k*(.88+.24*e.u),k*(1.06-.12*v))}
 function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};const t0=performance.now();
  const W={1:.3,2:.25,3:.8,4:.5,5:.35,6:.7,7:.2,8:.3,9:1,10:.45,11:1,12:.45};   // 各區灌木多寡（城裡 0；葛雷之後放石楠、迷斯林之後放蕨）
  const TG=new Map();for(const e of TREES){const k=Math.floor(e.x/8)*1000+Math.floor(e.y/8);let a=TG.get(k);if(!a)TG.set(k,a=[]);a.push(e)}
@@ -2005,6 +2051,7 @@ function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return 
  for(const[t,X,Y,sc,ro]of[['sb',401.2,248.1,1.2,.6],['sb',406.7,247.9,1.05,2.1],['ht',403.6,245.2,.78,.3],['ht',404.9,244.5,.66,1.7],['ht',402.8,244.0,.6,4.1],
   ['sb',396.2,219.4,1.25,1.1],['sb',398.2,220.9,1.0,3.3],['ht',363.6,183.4,.8,.9],['ht',365.1,182.3,.64,2.6],
   ['sb',571.4,363.5,1.2,.2],['sb',573.0,364.9,1.0,4.4],['ht',689.5,336.4,.76,1.4],['ht',690.9,335.5,.62,3.9]]){const h=ok(X,Y);if(h!==null)COVER.push({t,x:X,y:Y,h,s:sc,r:ro,u:(X*7.13+Y*3.71)%1})}
+ for(const e of COVER){coverSize(e,o3.scale);rootPose(e,ROOTS[e.t],o3.scale.x,o3.scale.y,o3.scale.z,.05*e.s,.6,.3)}
  for(const e of COVER){const k=Math.floor(e.x/CVS)*1000+Math.floor(e.y/CVS);let a=CVG.get(k);if(!a)CVG.set(k,a=[]);a.push(e)}
  console.log('cover',COVER.length,Math.round(performance.now()-t0)+'ms')}
 function loadCover(){return Promise.all([loadCoverKind('sb','SB',false),loadCoverKind('ht','HT',true),loadCoverKind('fe','FE',false)])}
@@ -2021,7 +2068,7 @@ function inTreeView(bounds,d){
  const p=plantFrustum.planes,m=o3.matrix.elements,lo=bounds.min,hi=bounds.max;
  const pad=.65+(d+o3.scale.y)*.022;
  for(let i=0;i<6;i++){
-  const plane=p[i],n=plane.normal,x=n.x*m[0]+n.z*m[2],y=n.y*m[5],z=n.x*m[8]+n.z*m[10];
+  const plane=p[i],n=plane.normal,x=n.x*m[0]+n.y*m[1]+n.z*m[2],y=n.x*m[4]+n.y*m[5]+n.z*m[6],z=n.x*m[8]+n.y*m[9]+n.z*m[10];
   if(plane.distanceToPoint(o3.position)+x*(x<0?lo.x:hi.x)+y*(y<0?lo.y:hi.y)+z*(z<0?lo.z:hi.z)<-pad)return false
  }
  return true
@@ -2089,7 +2136,7 @@ function updCover(){if(!cvM.sb&&!cvM.ht&&!cvM.fe)return;CVP.value.set(P.X-600,55
  for(const T of CVK){const S=cvM[T];if(S){S.n.castShadow=!!Q.cvSh;S.c.castShadow=true;const C=CVC[T];C.h=C.c=C.n=C.m=C.f=0}}const R=Q.cover,d0=Q.cv[0]*coverScale,d1=Q.cv[1]*coverScale,d2=Q.cv[2]*coverScale;const i0=Math.floor((CX-R)/CVS),i1=Math.floor((CX+R)/CVS),j0=Math.floor((CY-R)/CVS),j1=Math.floor((CY+R)/CVS);const dh=bushGate(CX,CY,CZ,d0);
  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const a=CVG.get(i*1000+j);if(!a)continue;for(const e of a){const d=Math.hypot(e.x-CX,e.y-CY,Math.max(0,CZ-e.h-e.s));if(d>R)continue;
   const S=cvM[e.t];if(!S)continue;const cnt=CVC[e.t];if(QN!=='low'&&d>9&&!inPlantView(e,1.7*e.s+.6+d*.022))continue;const v=e.r*3.17%1,k=e.s;
-  o3.position.set(e.x-600,e.h-.05*k,550-e.y);o3.rotation.set(0,e.r,0);if(e.t==='sb')o3.scale.set(k*.95*(.92+.16*v),k*(.9+.2*e.u),k*1.35*(1.08-.16*v));else o3.scale.set(k*(.94+.12*v),k*(.88+.24*e.u),k*(1.06-.12*v));o3.updateMatrix();
+  o3.position.set(e.x-600,e.h-.05*k,550-e.y);o3.quaternion.fromArray(e.q);coverSize(e,o3.scale);o3.updateMatrix();
   const b=.9+.2*e.u,hh=(v-.5)*.1;tc.setRGB(b*(1+hh),b,b*(1-hh*.5));putPlant(S,cnt,d,S.h?dh:d0,d1,d2)}}
  for(const T of CVK){const S=cvM[T];if(!S)continue;const cnt=CVC[T];for(const L in cnt){const im=S[L];if(im)plantUpload(im,cnt[L])}}}
 const o3=new THREE.Object3D();
@@ -2137,12 +2184,12 @@ function updTrees(){const CX=camera.position.x+600,CY=550-camera.position.z,CZ=c
  leaves?.begin();
  for(const t in TREE_T){nf[t]=nn[t]=0;if(s1M[t]?.caster)s1M[t].caster.count=0;const v=sc[t];v.p=v.r=v.h=v.c=v.n=v.m=v.q=v.f=0}
  for(const e of TREES){const d=Math.hypot(e.x-CX,e.y-CY,Math.max(0,CZ-e.h-e.s,e.h-CZ));if(d>FCUT||(!top&&d>rear&&((e.x-CX)*fX+(e.y-CY)*fY)<-.25*d))continue;const S=s1M[e.t];
-  if(S){const u=e.r*7.31%1,v=e.r*3.17%1,w=e.r*5.53%1,k=e.s;o3.position.set(e.x-600,e.h-.04*k,550-e.y);o3.rotation.set(0,e.r,0);o3.scale.set(k*(.92+.16*v),k*(.94+.12*w),k*(1.08-.16*v));o3.updateMatrix();
+  if(S){const u=e.r*7.31%1,v=e.r*3.17%1,w=e.r*5.53%1,k=e.s;o3.position.set(e.x-600,e.h-.04*k,550-e.y);o3.quaternion.fromArray(e.q);o3.scale.set(k*(.92+.16*v),k*(.94+.12*w),k*(1.08-.16*v));o3.updateMatrix();
    if(Q.hq&&S.caster&&d<(Q.treeShadow||HIGH_TREE_SHADOW))S.caster.setMatrixAt(S.caster.count++,o3.matrix);
    if(QN!=='low'&&(Q.hq||d>Q.close+6)&&!(d>183?inPlantView(e,e.s+7):inTreeView(Q.hq?S.highBounds:S.bounds,d)))continue;const b=.91+.18*u,hh=(w-.5)*(QN==='low'?.08:.21);tc.setRGB(b*(1+hh),b,b*(1-hh));leaves?.add(e.t,o3.matrix,d-e.s*.4,tc);if(d>=Q.mid&&cards&&cards.add(e.t,o3.matrix,d,tc))continue;const eye=pull&&S.p?Math.hypot(e.x-eyeX,e.y-eyeY,Math.max(0,eyeZ-e.h-e.s,e.h-eyeZ)):d;
    putPlant(S,sc[e.t],d,closeTree,nearTree,Q.mid,eye);continue}
   const isNear=d<NR&&treeNear[e.t]&&nn[e.t]<treeNear[e.t].userData.cap;
-  o3.position.set(e.x-600,e.h-.3,550-e.y);o3.rotation.set(0,e.r,0);
+  o3.position.set(e.x-600,e.h-.3,550-e.y);o3.quaternion.fromArray(e.q);
   if(cards&&e.t==='dead'&&treeNear.dead){o3.scale.setScalar(e.s/1.15);o3.updateMatrix();if(cards.add(e.t,o3.matrix,d))continue}
   if(isNear){const k=e.s/(e.t==='dead'?1.15:e.t==='birch'?1.49:e.t==='oak'?1.33:1.65);o3.scale.setScalar(k);o3.updateMatrix();treeNear[e.t].setMatrixAt(nn[e.t]++,o3.matrix)}
   else{o3.scale.setScalar(e.s);o3.updateMatrix();treeFar[e.t].setMatrixAt(nf[e.t],o3.matrix);treeFar[e.t+'_tr'].setMatrixAt(nf[e.t]++,o3.matrix)}}
@@ -2480,7 +2527,7 @@ const v3=new THREE.Vector3();
 // v5：標籤被建築／地形擋住就不顯示（沿鏡頭→標籤取樣，用碰撞資料判斷實心；每幀只重算幾個）
 function solidAt(X,Y,h,noTree){if(h<gridH(X,Y)-.2)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(!a)return false;
  for(const c of a){if(c.mesh){const o=mcolAt(c,X,Y);if(o===null)continue;const d=c.g.d,f=c.sy*c.ky/255;for(let q=0;q<c.g.K;q++){const lo=d[o+q*2],hi=d[o+q*2+1];if(hi>lo&&h>c.base+lo*f&&h<c.base+hi*f)return true}continue}
-  if(c.tree){if(!noTree&&h<c.top&&Math.hypot(X-c.x,Y-c.y)<c.tr)return true;continue}
+  if(c.tree){if(!noTree&&h<c.top){const k=CL(h-c.b,0,6);if(Math.hypot(X-c.x-c.lx*k,Y-c.y+c.lz*k)<c.tr)return true}continue}
   if(c.top===undefined||h>=c.top||(c.bot!==undefined&&h<c.bot))continue;if(c.circle){if(Math.hypot(X-c.x,Y-c.y)<c.r)return true}else{const dx=X-c.x,dy=Y-c.y,u=dx*c.c+dy*c.s,v=-dx*c.s+dy*c.c;if(Math.abs(u)<c.hl&&Math.abs(v)<c.hw)return true}}return false}
 function lbHidden(l){const cx=camera.position.x+600,cy=550-camera.position.z,ch=camera.position.y;const dx=l.X-cx,dy=l.Y-cy,dh=l.y-ch,L=Math.hypot(dx,dy);if(L<2)return false;
  const n=Math.min(80,Math.ceil(L/.8));for(let i=1;i<n;i++){const t=i/n;if(t*L<1||(1-t)*L<(l.cat==='bld'?9:1.5))continue;if(solidAt(cx+dx*t,cy+dy*t,ch+dh*t))return true}return false}
