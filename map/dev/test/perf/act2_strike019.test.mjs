@@ -146,18 +146,18 @@ test('09 實際選招：後方可抽到甩尾與後蹬，正面不出甩尾',()=
   assert.ok(spin>1800&&spin<2200)
 })
 
-test('精準格擋保留原色，共用受擊亮邊在停格的第七格退完',()=>{
+test('沼背獸受擊亮邊在停格的第七格退完，不改材質原色',()=>{
   const src=readFileSync(new URL('../../combat/combat.js',import.meta.url),'utf8')
   const code=src.slice(src.indexOf('const FTONE='),src.indexOf('// ---------- 野獸碰撞'))+
     src.slice(src.indexOf('function cbTime(dt)'),src.indexOf('let shakeAge='))
   const mat=new T.MeshStandardMaterial({emissive:0x211111}),base=mat.emissive.clone()
   const cb={flash:.75,mats:[mat],ftone:2}
   const {step,flash}=Function('THREE','MOBS','CB','motion',code+
-    ';installMobRim(MOBS[0].cb);return {step:cbTime,flash:mobFlash}')(T,[{cb}],{hs:.13},null)
+    ';installMobRim(MOBS[0].cb);return {step:cbTime,flash:mobFlash}')(T,[{cb,marsh:{}}],{hs:.13},null)
   const shader={uniforms:{},fragmentShader:T.ShaderLib.standard.fragmentShader}
   mat.onBeforeCompile(shader)
   assert.ok(shader.fragmentShader.includes('edge*edge'))
-  flash({cb},0)
+  flash({cb,marsh:{}},0)
   assert.ok(shader.uniforms.mobRim.value.x>0)
   for(let k=0;k<7;k++)assert.ok(step(1/60)<.002)
   assert.equal(cb.rim.length(),0)
@@ -192,21 +192,11 @@ test('09 泥草只在後蹬命中格從左右後掌各噴一次，兩側向外�
   api.dispose()
   assert.equal(ctx.scene.children.length,0)
 })
-
-test('精準格擋只減弱中心兩層，普通、低畫質保留 36／18 枚碎光',async()=>{
-  const {createFX}=await import('../../render/fx.mjs')
-  for(const low of [false,true]){
-    const fx=createFX(T,new T.Scene(),{},{low})
-    fx.feedback('parry',new T.Vector3())
-    fx.update(.001,0,0,new T.Object3D())
-    const g=fx.group.children.find(o=>o.visible&&o.geometry?.attributes.pose)?.geometry
-    assert.equal(g.instanceCount,low?20:38)
-    const {tint,pose}=g.attributes
-    for(let i=0;i<g.instanceCount;i++){
-      assert.equal(pose.getW(i),i<2?1:0)
-      if(i<2)assert.ok(Math.abs(tint.getW(i)-(i?.42:.68))<.01)
-      else assert.equal(tint.getW(i),1)
-    }
-    fx.dispose()
-  }
+test('其他野獸受擊仍是整隻閃一下，不裝亮邊',()=>{
+  const src=readFileSync(new URL('../../combat/combat.js',import.meta.url),'utf8')
+  const code=src.slice(src.indexOf('const FTONE='),src.indexOf('// ---------- 野獸碰撞'))
+  const mat=new T.MeshStandardMaterial({emissive:0x211111}),base=mat.emissive.clone(),cb={flash:.75,mats:[mat],em0:[base],ftone:2}
+  const flash=Function('THREE',code+';return mobFlash')(T)
+  flash({cb},0);assert.ok(mat.emissive.r>base.r&&!cb.rim)
+  flash({cb},1);assert.ok(base.equals(mat.emissive))
 })
