@@ -448,6 +448,12 @@ export function createPlayer(T, model, shoulder = false) {
       axis.lerp(v.set(0.48, -0.585, 0.76), rest)
       p.twist -= 1.1 * rest
     }
+    // 盾心朝前時，劍柄從右前臂下方繞出，避免柄尾壓入護腕。
+    if (!dual && ((!back && cycles) || guard || id === 'bash' || id === 'hit')) {
+      axis.set(-0.75 + 0.048 * sway, 0.71 + 0.066 * pulse, 0.23)
+      p.front = 0.64
+      p.twist = -0.47
+    }
     if (trial && dual) trial.pose(id, u, h, p)
     if (trial && dual && p.carry) trial.seat(p)
     if (stage) return

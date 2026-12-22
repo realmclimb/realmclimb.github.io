@@ -63,14 +63,11 @@ export function still(T, ex, id, back, cm = 60) {
     const axis = v(1, 0, 0).transformDirection(neck.parent.matrixWorld.clone().invert())
     neck.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis, -0.27))
     neck.updateMatrixWorld(true)
-    const q = new T.Quaternion().setFromAxisAngle(
-      v(1, 0, 0),
-      (cm === 65 ? 0.658 : 0.564) + (scene.model.sex === 'f' ? 0.04 : 0),
-    )
-    const point = at(0.157, scene.model.sex === 'f' ? -0.086 : -0.076, 0.251)
+    const q = new T.Quaternion().setFromAxisAngle(v(1, 0, 0), T.MathUtils.degToRad(cm === 65 ? 14 : 12))
+    const point = at(0.157, (scene.model.sex === 'f' ? -0.129 : -0.118) - (cm === 65 ? 0.018 : 0), 0.283)
     const normal = v(0, 0, 1).applyQuaternion(q)
     hold(true, point, up.clone().applyQuaternion(q), v(-1, 0, 0.51).applyQuaternion(q), 0.016, 0.32)
-    pose('shield', shield, point.clone().addScaledVector(normal, 0.0645), q)
+    pose('shield', shield, point.clone().addScaledVector(normal, 0.0635), q)
     const hide = new T.MeshStandardMaterial({ color: 0x572e19, roughness: 0.68 })
     const bronze = new T.MeshStandardMaterial({ color: 0xb88e5b, metalness: 0.5, roughness: 0.4 })
     function bar(name, r, len, dy, dz, cross) {
@@ -85,8 +82,8 @@ export function still(T, ex, id, back, cm = 60) {
       )
     }
     bar('grip', 0.016, 0.196, 0.0065, 0, false)
-    bar('upper', 0.012, 0.078, 0.098, 0.031, true)
-    bar('lower', 0.012, 0.078, -0.085, 0.031, true)
+    bar('upper', 0.012, 0.074, 0.098, 0.03, true)
+    bar('lower', 0.012, 0.074, -0.085, 0.03, true)
     for (const y of [0.098, -0.085]) {
       const cap = new T.Mesh(new T.SphereGeometry(0.017, 20, 12), bronze)
       cap.position.y = y - 0.0065

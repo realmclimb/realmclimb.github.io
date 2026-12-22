@@ -169,7 +169,7 @@ export function rehearsal(T, ex, still, params, ember) {
     const axis = up.clone().applyQuaternion(rot)
     const dir = v(-1, 0, 0.51).applyQuaternion(rot)
     hand(rig.L, point, f.basis(axis, dir), w, 0.32)
-    props.shield.position.copy(point).addScaledVector(tmp.copy(Z).applyQuaternion(rot), 0.0645)
+    props.shield.position.copy(point).addScaledVector(tmp.copy(Z).applyQuaternion(rot), 0.0635)
     props.shield.quaternion.copy(rot)
   }
   function fasten() {
