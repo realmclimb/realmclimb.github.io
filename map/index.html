@@ -2705,14 +2705,6 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
    clip.resetDuration()
   }
   for(const clip of cbClips){if(clip.name==='deer_charge')chargeLow(clip,.75,1.15,.32);else if(clip.name==='ibex_ram')chargeLow(clip,1,1.5,.1)}
-  // 12-22 野鹿挨最後一刀原本先站 1 秒才倒。前段的腿軟壓成 0.22 秒、倒下加快兩成，一中刀就失衡（MOB_CLIP.deer.fall 對應落地時間）
-  if(sp==='deer')for(const clip of cbClips)if(/^deer_death/.test(clip.name)){
-   for(const track of clip.tracks)for(let i=0;i<track.times.length;i++){
-    const t=track.times[i]
-    track.times[i]=t<.4?t*.25:t<1?.1+(t-.4)*.2:t<1.6?.22+(t-1)*.8:.7+t-1.6
-   }
-   clip.resetDuration()
-  }
   const base=await loadGLB('g/'+sp+'.json'),clips={}
   for(const c of spec.all?Object.keys(clipJ):spec.clips)if(clipJ[c])clips[c]=THREE.AnimationClip.parse(clipJ[c])
   // 同物種共用只讀片段，每隻仍有獨立骨架與播放器。只在完整個體之間交還控制，
@@ -4084,7 +4076,7 @@ function packReady(m,focus){
 }
 // 12-22 只和片段對時有關、不影響戰鬥的數字。放在數值表外面，數值指紋測試才看得出戰鬥數值有沒有被動到。
 //   fall＝軀幹著地秒數（揚塵）、fallOff＝遠景倒地片段跳過站著的那段、hitHlen＝重受擊片段長度（預設 1.8）
-const MOB_CLIP={wolf:{fall:.7,fallOff:.68},boar:{fall:.62,fallOff:.58},deer:{fall:.62},ibex:{hitHlen:.77}};
+const MOB_CLIP={wolf:{fall:.7,fallOff:.68},boar:{fall:.62,fallOff:.58},deer:{fall:.74,hitH:'deer_cower',hitHlen:2},ibex:{hitHlen:.77}};
 function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLIP[m.sp],st:'roam',t:0,hp:C.hp,max:C.hp,flash:0,ftone:0,vx:0,vy:0,cd:.5+Math.random()*.5,mcd:{},immune:0,neck:m.g.getObjectByName("neck_01")||m.g.getObjectByName("neck1"),baseQ:new THREE.Quaternion(),basePos:new THREE.Vector3(),posed:false,rcV:0,rcP:0,rcX:0,rcY:0};
  if(C.timid){
   // Meshy 載入失敗時仍有舊片段，戰鬥與後續物種不受影響。
@@ -6292,6 +6284,9 @@ function roamPause(m){
 }
 function beginPause(m){
  m.t=m.restFor=roamPause(m)
+ // 12-22 野鹿停下來有一半機會低頭嗅聞吃草，整段 2.6 秒（片段兩倍速），同群一次一隻
+ m.graze=!!(m.restFor&&m.acts?.deer_graze&&m.cb?.st==='roam'&&Math.random()<.5)
+ if(m.graze){m.t=m.restFor=2.6;mobAnim(m,'deer_graze',.35,true,2.05)}
  m.restSide=m.restSide?-m.restSide:m.head<Math.PI?1:-1
 }
 // 受阻再選方向可能連轉兩次。累計整段零位移，接近三秒就沿當前安全方向走開。
@@ -6313,7 +6308,7 @@ function roamExit(m,land,dt){
 // 每步播放動畫前還原，混合器沒有更新或切近遠模型時也不會累積旋轉。
 function restLook(m){
  const a=m.look
- if(!a||!m.restFor||m.st!=='idle'||m.net?.follow||m.cb&&(m.cb.st!=='roam'||m.cb.returning||m.cb.agg))return
+ if(!a||m.graze||!m.restFor||m.st!=='idle'||m.net?.follow||m.cb&&(m.cb.st!=='roam'||m.cb.returning||m.cb.agg))return
  const t=CL(1-m.t/m.restFor,0,1),w=Math.sin(t*Math.PI)**2
  // 12-21 岩羊吃草（暫代）：還沒有合適的低頭吃草片段，每兩次停步有一次把頭往下點（同野豬嗅聞），另一次抬頭張望
  const sniff=m.sp==='boar'||(m.sp==='wolf'||m.sp==='ibex')&&m.restSide>0
@@ -6383,6 +6378,7 @@ function stepMobs(dt){for(const m of MOBS){
 function fade(m,name){
  if(gait3(m.cb)){
   // 遊走與逃跑共用同一個播放器，轉身停步時不原地踏步（野鹿、岩羊）。
+  if(m.st==='idle'&&m.graze&&m.restFor)return
   if(m.st==='idle')mobAnim(m,m.acts.D_fawn_idle03&&Math.random()<.5?'D_fawn_idle03':m.cb.idle,.25)
   return
  }
