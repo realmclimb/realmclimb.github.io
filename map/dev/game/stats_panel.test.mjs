@@ -79,7 +79,7 @@ function page({ lv, st }, gear = gearOf(GEARS.沒有裝備), wear = NONE, sk = [
     dmgNum: (p, t) => nums.push(t), mobDef: () => 1, tiered: S => S, tierOf: () => 0, canAct: () => true, moveDir: () => CB.move, lockOk: v => !!v, aimAt: () => 0, pickTarget: () => null, tgSurf: () => 1, bodyR: () => .5,
     ang: a => a, CL: (v, a, b) => Math.min(b, Math.max(a, v)), hitPoint: () => X, v2Poise: () => true, FX: X,
     ...Object.fromEntries(['headPos', 'startSkillFX', 'sfx', 'hHold', 'hPlay', 'cancelBlade', 'toast', 'markPlate', 'impact', 'burst', 'flash', 'ringFx', 'mobDie', 'mobStagger', 'camKick', 'drinkStop', 'enchVisual', 'heroOuch', 'vignette', 'showMove', 'cbLog'].map(k => [k, () => X])),
-    RCA: null, E: () => X, dust: () => {},
+    RCA: null, E: () => X, dust: () => {}, townBlock: () => false,   // 城牆擋不擋另有 leash.test.mjs
   }
   const api = new Function(...Object.keys(env), 'return (()=>{' + CODE + `\nreturn {M1H,DODGES,RUN_ST,CH_D,CH_V2,startAttack,tryDodge,runStamina,hitMob,skillHit,hurtHero,v2CritP,v2Dodge,growStats,chKey,chMain,chPreview,chPct}})()`)(...Object.values(env))
   const spend = f => { CB.st = 1e6; CB.dodge = null; CB.tired = false; f(); return 1e6 - CB.st }

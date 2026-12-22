@@ -275,7 +275,7 @@ test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防
 })
 
 test('12-22 首領攻擊真的打在主角身上：傷害從 cb.dmg 算', () => {
-  assert.match(HTML, /function mobHits\(m,M\)\{[^\n]*hurtHero\(Math\.round\(m\.cb\.dmg\*M\.dmg\*/)
+  assert.match(HTML, /function mobHits\(m,M\)\{(?:[^\n]*\n){0,4}?[^\n]*hurtHero\(Math\.round\(m\.cb\.dmg\*M\.dmg\*/)
 })
 
 // 把正式程式的收起、登場、每 0.25 秒檢查三個函式抽出來跑
