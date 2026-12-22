@@ -30,7 +30,8 @@ function rig(sex) {
   const data = Float32Array.from(new Int16Array(new Uint8Array(bin).buffer), v => v / 16000)
   const play = playback(T, {...tracks[name], data, width:41}, b, [sword], fingers.map((_,i) => v => { fingers[i] = v }))
   return (name, time, dt) => {
-    play(1, name, { time, getClip: () => ({ duration:1 }) }, dt)
+    const duration = name === "MH_A1" ? .5 : 1
+    play(1, name, { time: time * duration, getClip: () => ({ duration }) }, dt)
     b.Spine2.updateMatrixWorld(true)
     const pt = V(.046,.084,-.017).applyMatrix4(b.LeftHand.matrixWorld)
     const at = V(0,0,-.133).applyMatrix4(sword.matrixWorld)
@@ -58,7 +59,7 @@ for (const sex of Object.keys(offsets)) {
     }
   })
   test(sex + ' 八種落腳相位的急停出刀、三連擊收勢與再起跑', () => {
-    // 60 fps，量胸骨座標下的劍轉角與劍尖位移。統計交接前 11 格，換邊則取 28 格。
+    // 60 fps，量胸骨座標下的劍轉角與劍尖位移。統計交接前 12 格，換邊則取 36 格。
     const seq = [['Idle',24],['MH_RUN',45],['MH_A1',24],['MH_A2',23],['MH_A3',38],['Sword_Idle',34],['MH_RUN',52],['Idle',30]]
     const peak = seq.map(() => [0, 0])
     for (let l = 0; l < 8; l++) {
@@ -68,7 +69,7 @@ for (const sex of Object.keys(offsets)) {
         for (let i = 0; i < count; i++) {
           const sword = play(name, name === 'MH_RUN' ? (i / 38 + l / 8) % 1 : i / count, 1 / 60)
           const v = sword.quaternion.clone(), tip = V(0,0,1.38).applyQuaternion(v).add(sword.position)
-          if (q && i < (name === 'MH_RUN' || name === 'Idle' ? 28 : 11)) {
+          if (q && i < (name === 'MH_RUN' || name === 'Idle' ? 36 : 12)) {
             peak[j][0] = Math.max(peak[j][0], v.angleTo(q) * 180 / Math.PI)
             peak[j][1] = Math.max(peak[j][1], tip.distanceTo(pt) * 100)
           }
@@ -78,7 +79,7 @@ for (const sex of Object.keys(offsets)) {
       }
     }
     console.log(sex, peak.map(([a,x],i) => seq[i][0] + ' ' + a.toFixed(1) + '° ' + x.toFixed(1) + 'cm').join(' / '))
-    for (const [j,limit] of [[1,23],[2,46],[3,43],[4,20],[5,9],[6,33],[7,22]]) {
+    for (const [j,limit] of [[1,23],[2,31],[3,43],[4,20],[5,9],[6,16],[7,22]]) {
       assert.ok(peak[j][0] < limit, seq[j][0] + ' 單格轉角 ' + peak[j][0])
     }
   })
@@ -101,3 +102,21 @@ for (const sex of Object.keys(offsets)) {
     }
   })
 }
+
+for (const sex of Object.keys(offsets)) test(sex + ' 起跑途中出刀不翻腕，低幀率仍能接上', () => {
+  for (const fps of [30, 60, 120]) {
+    for (const start of ['Idle', 'Sword_Idle', 'MH_WALK']) {
+      for (let frame = 1; frame <= Math.ceil(.6 * fps); frame += Math.max(1, fps / 60)) {
+        const play = rig(sex)
+        let q = play(start, .1, 1 / fps).quaternion.clone()
+        for (let i = 0; i < frame; i++) q.copy(play('MH_RUN', i / (fps * .6333), 1 / fps).quaternion)
+        for (let i = 0; i <= .188 * fps; i++) {
+          const next = play('MH_A1', i / (fps * .5), 1 / fps).quaternion
+          const step = q.angleTo(next) * 180 / Math.PI
+          assert.ok(step < (fps === 30 ? 74 : fps === 60 ? 35 : 21), [fps, start, frame, i, step].join(' '))
+          q.copy(next)
+        }
+      }
+    }
+  }
+})

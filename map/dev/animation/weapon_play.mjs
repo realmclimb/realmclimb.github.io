@@ -19,12 +19,12 @@ export function playback(T, clip, bones, objects, palms) {
   const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q() }))
   const close = [0, 0], start = [0, 0]
   let old = null, age = FADE, first = true
-  // 男角雙手劍的拔收、換邊與下肢支撐均在原有判定之後顯示。
+  // 雙手劍的拔收、換邊與下肢支撐均在原有判定之後顯示。
   const pair = !!ranges.pivot
   const wrist = pair ? wristLimit(T) : null
   const closeGrip = pair ? gripClosure(T, arms) : null
   const mapped = pair && pivotArc(T, data, width, ranges.pivot)
-  let side = 0, stance = 0, fade = FADE, previous = 1, blend = false
+  let side = 0, stance = 0, fade = FADE, previous = 1, blend = false, rush = 0, bridge = 0, entering = false
   const feet = pair && bones.Hips && [bones.LeftFoot, bones.RightFoot]
   const footY = () => {
     bones.Hips.updateWorldMatrix(true, true)
@@ -54,13 +54,15 @@ export function playback(T, clip, bones, objects, palms) {
     g.fromOn = on
   }
   return (p, n, action, dt) => {
+    const before = side
     let [key, u] = pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1)
     if (pair) {
       const want = +(key === 'up:MH_RUN')
       const stand = +(key === 'up:Idle')
       stance = first ? stand : stance + T.MathUtils.clamp(stand - stance, -7 * dt, 7 * dt)
       const turn = want || key === 'up:Idle' || key === 'up:MH_WALK' || key === 'up:Sword_Idle'
-      const speed = turn ? 2.55 : 10
+      if (want && side === 0) entering = old === 'up:Sword_Idle'
+      const speed = turn ? (entering && want ? 1.85 : 2.35) : 10
       side = first ? want : side + T.MathUtils.clamp(want - side, -dt * speed, dt * speed)
       if (turn && side > 0 && side < 1) {
         key = 'pivot'
@@ -73,7 +75,10 @@ export function playback(T, clip, bones, objects, palms) {
       if (!first) {
         // 兩手都已握穩時，從上格實際姿勢追向動態目標，避免兩次插值選到相反的四元數弧。
         blend = pair && key && old && key !== 'draw' && old !== 'draw' && close.every(v => v > .99)
-        fade = blend ? transitionTime(old, key) : FADE
+        rush = blend && key === 'up:MH_A1' && (old === 'up:MH_RUN' || old === 'pivot') ? before : 0
+        bridge = !blend ? 0 : old === 'up:Sword_Idle' && key === 'pivot' ? 1
+          : old === 'up:MH_HV' && key === 'up:Sword_Block' ? 2 : 0
+        fade = bridge === 2 ? .215 : rush ? .187 : blend ? transitionTime(old, key) : FADE
         previous = 0
         age = 0
         from.forEach((q, j) => q.copy(shown[j]))
@@ -84,9 +89,33 @@ export function playback(T, clip, bones, objects, palms) {
     }
     age += dt
     const linear = Math.min(age / fade, 1)
-    const w = !blend ? 0 : key === 'pivot' ? .5 : key === 'up:MH_A1' ? .48 : 0
+    const w = blend && key === 'pivot' ? .5 : blend && key === 'up:MH_A1' ? .48 : 0
     const k = first ? 1 : w * linear + (1 - w) * T.MathUtils.smoothstep(age, 0, fade)
-    const weight = blend && k < 1 ? (k - previous) / (1 - previous) : k
+    let weight = blend && k < 1 ? (k - previous) / (1 - previous) : k
+    // 先沿已烘好的身側弧線抽出，再朝第一刀的握姿追上。
+    // 只調上肢，命中前 1 ms 已結束過渡，之後完全由原片驅動。
+    if (rush && rush < .75 && age < fade) {
+      u += (.69 - .24 * T.MathUtils.smoothstep(rush, .32, .64)) * (.376 - u)
+      weight = dt / (fade - age + dt)
+    } else if (rush && age < fade) {
+      const via = fade * .545
+      if (age <= via) {
+        key = 'pivot'
+        u = .09
+        weight = dt / (via - age + dt)
+      } else {
+        u = .26 + .13 * (age - via - dt) / (fade - via)
+        weight = dt / (fade - age + dt)
+      }
+    } else if (bridge && age < fade) {
+      // 再起跑時從腰側繞過披肩，重擊收勢先降下護手再架劍。
+      const via = fade * (bridge === 1 ? .43 : .29)
+      if (age <= via) {
+        key = bridge === 1 ? 'up:MH_A2' : 'up:Idle'
+        u = bridge === 1 ? .5 : .18
+        weight = dt / (via - age + dt)
+      } else weight = dt / (fade - age + dt)
+    }
     previous = k
     first = false
     let a = -1, b = -1, f = 0, row = 0
@@ -229,7 +258,7 @@ function pivotArc(T, data, width, [start, count]) {
 // 入跑時從戰鬥架勢收劍需要更長時間。急停接第一刀必須在刀刃接觸前結束過渡。
 function transitionTime(from, to) {
   if (to === 'pivot') {
-    if (from === 'up:Sword_Idle') return .23
+    if (from === 'up:Sword_Idle') return .29
     if (from === 'up:MH_RUN') return .09
     return .115
   }

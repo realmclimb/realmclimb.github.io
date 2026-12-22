@@ -46,6 +46,71 @@ function hands(T, root, bones, sex, kind, body) {
   })
 }
 
+// 在頭髮原有的重力、慣性與肩頸避讓之後才處理劍。沿髮根所在側平順推開，
+// 不逐點選最近側，避免同一片髮束的三角形分到劍的兩側。座標為劍身公尺。
+const strandGuard = `
+  vec3 gsP = (rcToBlade * vec4(transformed,1.)).xyz;
+  if (gsP.z > -.48 && gsP.z < 1.59 && dot(gsP.xy,gsP.xy) < .36) {
+    vec2 n = rcHairSide;
+    float across = abs(dot(gsP.xy,vec2(-n.y,n.x)));
+    float depth = dot(gsP.xy,n);
+    float guard = smoothstep(.00,.09,gsP.z)*(1.-smoothstep(.27,.40,gsP.z));
+    float halfWidth = .045 + .035*smoothstep(.01,.08,gsP.z) + .094*guard;
+    vec2 extent = abs(n);
+    float r = dot(extent,vec2(halfWidth,.050));
+    float w = dot(extent.yx,vec2(halfWidth,.050));
+    float edge = smoothstep(-.48,-.33,gsP.z)*(1.-smoothstep(1.44,1.59,gsP.z));
+    float skirt = (1.-smoothstep(w+.04,w+.20,across))*(1.-smoothstep(.29,.45,-depth));
+    float lift = max(0.,r+.026-depth);
+    transformed += mat3(rcFromBlade)*vec3(n*(edge*skirt*lift),0.);
+  }
+`
+
+function hairClearance(T, head, blade) {
+  const to = new T.Matrix4(), from = new T.Matrix4(), side = new T.Vector2(), root = new T.Vector3()
+  let hair, restore
+  function detach() {
+    restore?.()
+    restore = hair = null
+  }
+  function bind(h) {
+    detach()
+    if (!h) return
+    hair = h
+    const m = h.material, compile = m.onBeforeCompile, cache = m.customProgramCacheKey
+    const originalKey = m.customProgramCacheKey()
+    const key = () => originalKey + ':gs-strands1'
+    function hook(shader, renderer) {
+      compile.call(this, shader, renderer)
+      const mark = '#include <project_vertex>'
+      if (shader.uniforms.rcToBlade || !shader.vertexShader.includes(mark)) return
+      shader.uniforms.rcToBlade = { value: to }
+      shader.uniforms.rcFromBlade = { value: from }
+      shader.uniforms.rcHairSide = { value: side }
+      shader.vertexShader = 'uniform mat4 rcToBlade, rcFromBlade; uniform vec2 rcHairSide;\n'
+        + shader.vertexShader.replace(mark, strandGuard + mark)
+    }
+    m.onBeforeCompile = hook
+    m.customProgramCacheKey = key
+    m.needsUpdate = true
+    restore = () => {
+      side.set(0, 0)
+      if (m.onBeforeCompile === hook) m.onBeforeCompile = compile
+      if (m.customProgramCacheKey === key) m.customProgramCacheKey = cache
+      m.needsUpdate = true
+    }
+  }
+  return { detach, update() {
+    if (!hair || hair.parent !== head) bind(head.children.find(o => o.isMesh && (o.userData.sway || o.userData.f1)))
+    if (!hair) return
+    hair.updateWorldMatrix(true, false)
+    to.copy(blade.matrixWorld).invert().multiply(hair.matrixWorld)
+    from.copy(to).invert()
+    root.set(0,1.37,0).applyMatrix4(to)
+    side.set(root.x,root.y).normalize()
+  } }
+}
+
 function attach(T, owner, root, sex, kind, clip) {
   const bones = {},
     changed = []
@@ -104,7 +169,9 @@ function attach(T, owner, root, sex, kind, clip) {
         return mesh.material
       })
     : []
+  const clearance = kind === 'gs' && clip.ranges.pivot && bones.Head ? hairClearance(T, bones.Head, parts[0]) : null
   function dispose() {
+    clearance?.detach()
     for (const material of shine) material.dispose()
     restore()
     for (const o of parts) o.parent?.remove(o)
@@ -119,6 +186,7 @@ function attach(T, owner, root, sex, kind, clip) {
       sw = owner.sword
       if (!sw || !sw.parent || sw.userData.pick || hide || !sw.visible) {
         for (const o of parts) o.visible = false
+        clearance?.detach()
         delete owner.weaponFX
         return
       }
@@ -128,6 +196,7 @@ function attach(T, owner, root, sex, kind, clip) {
       active = true
       for (const o of parts) o.visible = true
       play(p, n, act, dt, charging)
+      clearance?.update()
       for (const material of shine) {
         const src = sw.children[0]?.material?.emissive
         if (src && material.emissive) material.emissive.copy(src)
