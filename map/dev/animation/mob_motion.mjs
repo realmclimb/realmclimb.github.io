@@ -114,7 +114,8 @@ export function mobMotion(T, r, model, species, trial = false) {
     forward = new V(0, 0, 1)
   let landed = false
   let phase = 0,
-    time = 0
+    time = 0,
+    pace = -1
   function reset() {
     filtered = 0
     landed = false
@@ -131,6 +132,7 @@ export function mobMotion(T, r, model, species, trial = false) {
       o.q.copy(o.bind)
     }
     phase = time = 0
+    pace = -1
     for (let i = 0; i < 4; i++) states[i].stair = states[i].early = states[i].locked = states[i].ease = false
     root.updateMatrixWorld(true)
   }
@@ -188,8 +190,11 @@ export function mobMotion(T, r, model, species, trial = false) {
     // 試驗只平滑步頻和混合權重。下方 stride 與世界錨點仍讀碰撞後實移。
     if (trial) filtered = M ? 0 : mix(filtered, speed, 1 - Math.exp(-dt * (speed > filtered ? 12 : 18)))
     const visual = trial ? filtered : speed
+    // 慢走中一開始原地轉身，走路姿勢曾經一格就換成站姿，頭單格甩 20 公分。約 0.12 秒換完
+    const wish = turn.active ? 0 : ease(visual / start)
+    pace = M || pace < 0 ? wish : pace + limit(wish - pace, dt * (boar ? 8 : 14))
     const run = M ? drive : trial ? ease((visual * ratio - 2.85) / 2.4) : gallop(speed * ratio),
-      moving = M ? drive : turn.active ? 0 : ease(visual / start)
+      moving = M ? drive : wish
     const hz = cadence(boar, visual)
     time += dt
     if (!M) phase = wrap(phase + dt * hz)
@@ -249,9 +254,9 @@ export function mobMotion(T, r, model, species, trial = false) {
         Math.max(0, t - hit),
         ease((t - hit) / M.recover),
       )
-    } else if (moving < 1) {
+    } else if (pace < 1) {
       const next = boar ? clips.walk : clips.fight
-      r.sample(clips.idle, time % r.duration(clips.idle), next, p * r.duration(next), moving)
+      r.sample(clips.idle, time % r.duration(clips.idle), next, p * r.duration(next), pace)
     } else if (trial) {
       const slow = boar ? clips.walk : clips.fight
       const trot = boar ? clips.trot : clips.walk

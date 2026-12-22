@@ -632,3 +632,26 @@ test('連續換動作：前一次還沒混完又換手，每段權重都從當�
     }
   }
 })
+
+test('野豬慢走中開始原地轉身：走路姿勢漸漸換成站姿，頭不甩', async () => {
+  const S = flat,
+    m = await S.spawn('boar'),
+    p = probe(m),
+    c = m.cb
+  S.env.window.RC_SAFE = false
+  Object.assign(c, { agg: true, st: 'chase' })
+  let last, worst = 0
+  for (let i = 0; i < 90; i++) {
+    Object.assign(c, { cd: 9, introT: 99, t: 1 })
+    const v = i < 60 ? 0.012 : 0.007
+    m.X += Math.sin(m.head) * v
+    m.Y += Math.cos(m.head) * v
+    if (i >= 60) m.head += 0.1
+    aim(S, m, 6)
+    S.tick()
+    const at = p.local(p.read())
+    if (i > 50) worst = Math.max(worst, Math.hypot(...at.snout.map((x, j) => x - last.snout[j])))
+    last = at
+  }
+  assert.ok(worst < 0.1, `吻端單格甩 ${(worst * 100).toFixed(0)} 公分`)
+})
