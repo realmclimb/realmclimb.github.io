@@ -139,7 +139,6 @@ export function createPack() {
       // 四隻以上保留外圍包抄，三隻小隊在原接敵扇面左右探步，留出防禦方向。
       c.v2Base = group.length > 3 ? arc(face + Math.PI) : c.v2Slot
       c.v2Side = group.length > 3 ? (Math.sin(c.v2Base) > 0 ? 1 : -1) : c.v2Wing
-      c.v2V = 0
     }
     c.v2Time = t
     const cycle = t / 1.1,
@@ -154,6 +153,7 @@ export function createPack() {
     const x = A.X + Math.sin(target) * r,
       y = A.Y + Math.cos(target) * r
     if (d > 5.8) {
+      c.v2Go = 0
       move(m, dt, x, y, c.speed * 0.73, 5.2)
       return true
     }
@@ -161,21 +161,33 @@ export function createPack() {
       dy = y - m.Y,
       dist = Math.hypot(dx, dy)
     const speed = Math.min(dist * 5, 2.75 + 2.2 * feint)
-    c.v2V += clamp(speed - c.v2V, dt * 14)
+    // 從跑過來接到側身遊走時帶著原本的速度，再慢慢轉向。原本速度從零重算，每次進到 5.8 公尺都會定住一格
+    if (c.v2Go !== generation - 1) {
+      const v = m.v1 || 0
+      c.v2X = Math.sin(m.head) * v
+      c.v2Y = Math.cos(m.head) * v
+    }
+    c.v2Go = generation
+    const goal = dist > 0.001 ? speed / dist : 0,
+      ax = dx * goal - c.v2X,
+      ay = dy * goal - c.v2Y,
+      gain = Math.min(1, (dt * 20) / (Math.hypot(ax, ay) || 1))
+    c.v2X += ax * gain
+    c.v2Y += ay * gain
     // 第二隻在名額開放前先望向獵物，讓前後兩次撲咬的實際出手重疊。
     const preparing = c.cd < 0.18 && next - clock < 0.2 && !second
     const orient = preparing ? face : face + clamp(arc(Math.atan2(dx, dy) - face), 0.4) * (1 - feint)
     turn(m, arc(orient - m.head), 5, dt, true)
-    const step = Math.min(dist, dt * c.v2V)
+    const step = Math.hypot(c.v2X, c.v2Y) * dt
     // 被同伴或樹擋住就沿著邊緣滑過去，不停在原地等換邊
     let moved = 0
-    if (dist > 0.001 && !m.nudged)
+    if (step > 0.0005 && !m.nudged)
       for (let i = 0; i < SLIDE.length && moved < step * 0.2; i++) {
         const a = SLIDE[i] * (c.v2Side || 1),
-          k = step * Math.max(0.4, Math.cos(a)),
+          k = dt * Math.max(0.4, Math.cos(a)),
           co = Math.cos(a) * k,
           si = Math.sin(a) * k
-        moved += sweep(m, m.X + (dx * co - dy * si) / dist, m.Y + (dy * co + dx * si) / dist, m.head)
+        moved += sweep(m, m.X + c.v2X * co - c.v2Y * si, m.Y + c.v2Y * co + c.v2X * si, m.head)
       }
     m.nudged = false
     m.v1 = moved / Math.max(0.0001, dt)

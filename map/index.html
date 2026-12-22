@@ -4923,7 +4923,8 @@ function mobFace(m,err,max,dt,step=false){
    if(mobSweep(m,m.X+Math.sin(a)*s,m.Y+Math.cos(a)*s)>0){c.nudge=n;m.v1=0;m.nudged=true;break}
   }
   // 前後左右都差幾公分卡死：找最近的空位滑出去，不再整隻釘住好幾秒
-  if(!m.nudged&&(c.wedge=(c.wedge||0)+dt)>.35){c.wedge=0;wedgeOut(m)}
+  if(!(Math.hypot(m.X-c.wedgeX,m.Y-c.wedgeY)<.3)){c.wedgeX=m.X;c.wedgeY=m.Y;c.wedge=0}
+  if((c.wedge+=m.nudged?dt*.5:dt)>.35){c.wedge=0;wedgeOut(m)}
  }
  return false
 }
@@ -4934,6 +4935,7 @@ function wedgeOut(m){
   if(groundNo(m,x,y)||Math.abs(mobSupport(x,y,m)-z)>.3||capOn(m)&&!capStep(m,x,y,capGap(m,m.X,m.Y)))continue
   // 新位置要真的轉得動，不然滑過去還是卡
   if(!mobFree(x,y,m,m.head)||!mobFree(x,y,m,m.head+.12)||!mobFree(x,y,m,m.head-.12))continue
+  if(mobClipN((x+m.X)/2,(y+m.Y)/2,m,m.head)>1)continue   // 中途最多擦到一點，不從障礙物中間穿過去
   c.slipX=x;c.slipY=y;c.slip=.8;return
  }
 }
