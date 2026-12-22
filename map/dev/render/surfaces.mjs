@@ -336,9 +336,9 @@ function ground(sh, s, land) {
     c*=1.+lit83*.65+grain83*.43;
     // 超高起，路面、岩地、裸土近看再多一層細顆粒與凹凸，貼近也不糊。
     if(rich96>.5){
-      float close96=(1.-smoothstep(9.,26.,distance(eye91,vWp)))*(1.-.75*land83);
+      float close96=(1.-smoothstep(9.,26.,distance(eye91,vWp)))*(1.-.75*land83),fine96=0.;
       if(close96>.01){
-        float fine96=(texture2D(tDi,mat2(.6,-.8,.8,.6)*q*1.9).r-.62)*.62+(texture2D(tG,q*3.1).r-.66)*.5;
+        fine96=(texture2D(tDi,mat2(.6,-.8,.8,.6)*q*1.9).r-.62)*.62+(texture2D(tG,q*3.1).r-.66)*.5;
         float lit96=relief83(vWp,normalize(vWn),fine96*.034);
         c*=1.+close96*(lit96*(.85+.25*rich96)+fine96*.42);
       }
