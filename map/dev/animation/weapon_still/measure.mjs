@@ -206,5 +206,22 @@ export function measure(T, fit) {
       }
     crosses[side] = counts
   }
-  return { report, finger, crosses, stretch, handsApart: distance(...palms).mm }
+  const arms = {}
+  const forearm = build(body.filter((f) => f.p.every((p) => p.tag === 'LeftForeArm')))
+  const movers = build(body.filter((f) => f.p.some((p) => /Arm|Hand/.test(p.tag))))
+  for (const [name, tree] of Object.entries(trees)) arms[name] = distance(movers, tree).mm
+  let guard
+  if (trees.shield && trees.grip) {
+    const chin = body
+      .flatMap((f) => f.p)
+      .filter((p) => p.tag === 'Head' && Math.abs(p.x - fit.center.x) < 0.045 && p.z > fit.center.z + 0.085)
+    const under = Math.min(...chin.map((p) => p.y))
+    const delta = props.shield.position.y - model.bones.Spine1.getWorldPosition(v()).y
+    guard = {
+      arm: distance(forearm, trees.shield).mm,
+      chin: Math.round((under - trees.shield.box.max.y) * 1000),
+      sternum: Math.round(delta * 1000),
+    }
+  }
+  return { report, finger, crosses, stretch, handsApart: distance(...palms).mm, arms, guard }
 }

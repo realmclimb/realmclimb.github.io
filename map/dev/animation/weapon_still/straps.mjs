@@ -6,6 +6,7 @@ export function straps(T, fit, id, back) {
   const brass = new T.MeshStandardMaterial({ color: 0xb69359, metalness: 0.51, roughness: 0.46 })
   const group = new T.Group()
   model.hero.add(group)
+  fit.harness = group
   const z = v(0, 0, 1),
     up = v(0, 1, 0)
   const ray = new T.Ray(v(), z)
@@ -84,13 +85,13 @@ export function straps(T, fit, id, back) {
     band('bag', 0.028, 0.056, 0.055, 0.038, -0.093, -0.107, 0.006)
     band('bag', -0.15, 0.054, 0.054, 0.035, -0.063, -0.249, 0.006)
     if (back) {
-      band('bow', 0.048, 0.023, 0.022, 0.034, 0.088, -0.098)
-      band('bow', -0.058, 0.023, 0.022, 0.032, 0.08, -0.232)
+      band('bow', 0.048, 0.023, 0.022, 0.034, 0.04, -0.067)
+      band('bow', -0.058, 0.023, 0.022, 0.032, 0.092, -0.15)
     }
   } else if (id === 'st') {
     band('staff', 0.043, 0.023, 0.023, 0.035, -0.07, -0.087)
     band('staff', -0.129, 0.023, 0.023, 0.035, 0.036, -0.246)
   } else {
-    for (const s of [-1, 1]) band(s > 0 ? 'left' : 'right', 0.135, 0.019, 0.009, 0.043, 0.094 * s, -0.297)
+    for (const s of [-1, 1]) band(s > 0 ? 'left' : 'right', 0.135, 0.019, 0.009, 0.043, 0.06 * s, -0.3)
   }
 }

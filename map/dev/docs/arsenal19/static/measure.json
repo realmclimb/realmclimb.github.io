@@ -117,63 +117,63 @@
   "m-bo-back": {
     "report": {
       "bag": {
-        "mm": 29.763,
+        "mm": 29.397,
         "body": "cloak",
         "near": [
-          -169,
-          963,
-          -142
+          -166,
+          968,
+          -140
         ],
-        "back": 29.763,
-        "floor": 605.74
+        "back": 29.397,
+        "floor": 619.26
       },
       "bow": {
-        "mm": 34.773,
+        "mm": 31.375,
         "body": "cloak",
         "near": [
-          130,
-          994,
-          -147
-        ],
-        "back": 34.773,
-        "floor": 286.93
-      },
-      "string": {
-        "mm": 137.483,
-        "body": "cloak",
-        "near": [
-          278,
-          684,
+          -12,
+          1003,
           -176
         ],
-        "back": 137.483,
-        "floor": 331.82
+        "back": 31.375,
+        "floor": 392.14
+      },
+      "string": {
+        "mm": 188.374,
+        "body": "Hips",
+        "near": [
+          -157,
+          938,
+          -337
+        ],
+        "back": 188.374,
+        "floor": 430.45
       },
       "bag-bow": {
-        "mm": 75.415,
+        "mm": 39.207,
         "body": "bag",
         "near": [
-          74,
-          646,
-          -185
+          -157,
+          1089,
+          -233
         ]
       },
       "bag-string": {
-        "mm": 271.355,
+        "mm": 61.886,
         "body": "bag",
         "near": [
-          322,
-          1035,
-          -177
+          -158,
+          937,
+          -337
         ]
       },
       "bow-string": {
         "mm": 0,
         "body": "bow",
         "near": [
-          326,
-          1035,
-          -177
+          -158,
+          936,
+          -338
         ]
       }
     },
@@ -219,6 +219,12 @@
       ]
     },
     "handsApart": 365.766,
+    "arms": {
+      "bag": 96.067,
+      "bow": 93.948,
+      "string": 204.14
+    },
+    "guard": null,
     "url": "/map/dev/arsenal19/index.html?still=bo&sex=m&pose=back&cm=60&measure"
   },
   "f-bo-idle": {
@@ -339,63 +345,63 @@
   "f-bo-back": {
     "report": {
       "bag": {
-        "mm": 27.561,
+        "mm": 28.449,
         "body": "RightUpLeg",
         "near": [
-          -65,
-          706,
-          -151
+          -12,
+          718,
+          -146
         ],
-        "back": 27.561,
-        "floor": 627.65
+        "back": 28.449,
+        "floor": 641.17
       },
       "bow": {
-        "mm": 23.699,
-        "body": "hair",
+        "mm": 31.57,
+        "body": "cloak",
         "near": [
-          216,
-          1259,
-          -145
+          -16,
+          1030,
+          -159
         ],
-        "back": 36.878,
-        "floor": 308.84
+        "back": 31.57,
+        "floor": 414.05
       },
       "string": {
-        "mm": 92.937,
-        "body": "hair",
+        "mm": 160.03,
+        "body": "LeftUpLeg",
         "near": [
-          327,
-          1057,
-          -164
+          -153,
+          960,
+          -322
         ],
-        "back": 149.155,
-        "floor": 353.74
+        "back": 160.03,
+        "floor": 452.36
       },
       "bag-bow": {
-        "mm": 78.704,
+        "mm": 24.805,
         "body": "bag",
         "near": [
-          75,
-          687,
-          -181
+          -243,
+          1153,
+          -268
         ]
       },
       "bag-string": {
-        "mm": 273.659,
+        "mm": 43.353,
         "body": "bag",
         "near": [
-          326,
-          1057,
-          -165
+          -154,
+          959,
+          -322
         ]
       },
       "bow-string": {
         "mm": 0,
         "body": "bow",
         "near": [
-          329,
-          1057,
-          -165
+          -155,
+          958,
+          -323
         ]
       }
     },
@@ -441,6 +447,12 @@
       ]
     },
     "handsApart": 423.825,
+    "arms": {
+      "bag": 116.647,
+      "bow": 99.475,
+      "string": 207.088
+    },
+    "guard": null,
     "url": "/map/dev/arsenal19/index.html?still=bo&sex=f&pose=back&cm=60&measure"
   },
   "m-st-idle": {
@@ -787,34 +799,34 @@
   "m-tw-back": {
     "report": {
       "right": {
-        "mm": 27.568,
-        "body": "cloak",
+        "mm": 32.331,
+        "body": "RightUpLeg",
         "near": [
-          -126,
-          873,
-          -105
+          -87,
+          708,
+          -134
         ],
-        "back": 27.568,
-        "floor": 312.85
+        "back": 32.331,
+        "floor": 645.76
       },
       "left": {
-        "mm": 30.659,
-        "body": "cloak",
+        "mm": 27.476,
+        "body": "Hips",
         "near": [
-          114,
-          872,
-          -109
+          -28,
+          757,
+          -136
         ],
-        "back": 30.659,
-        "floor": 312.85
+        "back": 27.476,
+        "floor": 645.06
       },
       "right-left": {
-        "mm": 182.453,
+        "mm": 14.832,
         "body": "right",
         "near": [
-          83,
-          869,
-          -115
+          -58,
+          751,
+          -147
         ]
       }
     },
@@ -860,6 +872,11 @@
       ]
     },
     "handsApart": 365.766,
+    "arms": {
+      "right": 64.776,
+      "left": 75.968
+    },
+    "guard": null,
     "url": "/map/dev/arsenal19/index.html?still=tw&sex=m&pose=back&cm=60&measure"
   },
   "f-tw-idle": {
@@ -958,34 +975,34 @@
   "f-tw-back": {
     "report": {
       "right": {
-        "mm": 34.799,
+        "mm": 31.706,
         "body": "RightUpLeg",
         "near": [
-          -128,
-          717,
-          -126
+          -82,
+          726,
+          -147
         ],
-        "back": 34.799,
-        "floor": 334.76
+        "back": 31.706,
+        "floor": 667.67
       },
       "left": {
-        "mm": 33.992,
-        "body": "cloak",
+        "mm": 27.269,
+        "body": "LeftUpLeg",
         "near": [
-          113,
-          895,
-          -102
+          70,
+          727,
+          -128
         ],
-        "back": 33.992,
-        "floor": 334.76
+        "back": 27.269,
+        "floor": 666.98
       },
       "right-left": {
-        "mm": 182.453,
+        "mm": 14.832,
         "body": "right",
         "near": [
-          87,
-          891,
-          -112
+          -53,
+          772,
+          -159
         ]
       }
     },
@@ -1031,6 +1048,11 @@
       ]
     },
     "handsApart": 423.825,
+    "arms": {
+      "right": 101.025,
+      "left": 110.748
+    },
+    "guard": null,
     "url": "/map/dev/arsenal19/index.html?still=tw&sex=f&pose=back&cm=60&measure"
   }
 }

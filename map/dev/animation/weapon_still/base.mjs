@@ -49,7 +49,7 @@ export function fitting(T, ex) {
     return new T.Quaternion().setFromRotationMatrix(new T.Matrix4().makeBasis(x, y, z))
   }
   // 按武器局部長軸求腕姿。舊演練的手臂求解器以舊掌心為目標，先抵銷掌心差。
-  function hold(left, point, axis, forward, radius = 0.02, flare = 0.04) {
+  function hold(left, point, axis, forward, radius = 0.02, flare = 0.04, thumb = false) {
     const hand = left ? L : R,
       arm = left ? rig.L : rig.R,
       s = left ? 1 : -1
@@ -61,7 +61,7 @@ export function fitting(T, ex) {
     const excess = arm.reach(target, rot)
     if (excess > 0.0001) throw Error('握把超出臂長 ' + excess)
     arm.solve(1, 0, flare)
-    hand.curl(radius)
+    hand.curl(radius, thumb)
     const side = left ? 'Left' : 'Right',
       joint = bones[side + 'Hand']
     joint.updateMatrixWorld(true)
@@ -75,5 +75,5 @@ export function fitting(T, ex) {
     hand.curl(0)
     joint.updateMatrixWorld(true)
   }
-  return { T, model, rig, v, center, at, pose, basis, hold, rest, props, hands }
+  return { T, model, rig, v, center, at, pose, basis, hold, rest, props, hands, R, L }
 }
