@@ -184,6 +184,7 @@ export function archer({ T, model, rig, focus, S }) {
     }
     f.lerp(v, lift).add(C)
     f.z += 0.05 * Math.sin(lift * Math.PI)
+    if (key === 'scan') bow.quaternion.premultiply(q.setFromAxisAngle(X, 0.24))
     const gripAxis = a.copy(Y).applyQuaternion(bow.quaternion)
     basis(h, gripAxis, v.set(0.18, -0.23, 1), !run && !walk ? -0.37 : -0.37)
     place(L, f, h, 1, !run && !walk ? 0.49 : 0.15)
@@ -192,7 +193,12 @@ export function archer({ T, model, rig, focus, S }) {
     rest
       .set(
         rig.bagPose ? -0.031 : -0.05,
-        rig.bagPose ? 0.111 + (picking ? 0.032 : 0.101) * (1 - p.quick) + 0.028 * Math.abs(pitch) : 0.068,
+        rig.bagPose
+          ? 0.111 +
+              (key === 'rain' ? 0.025 : key === 'scan' ? 0.041 : 0) +
+              (picking ? 0.032 : 0.101) * (1 - p.quick) +
+              0.028 * Math.abs(pitch)
+          : 0.068,
         0,
       )
       .applyQuaternion(bow.quaternion)
@@ -227,6 +233,11 @@ export function archer({ T, model, rig, focus, S }) {
         .negate()
         .lerp(v.set(-0.44, -0.28, 0.96), m)
         .normalize()
+      // 箭尖清出袋口再轉到右側，避開後腦與披肩。
+      if (rig.bagPose) {
+        d.x -= 0.23 * S(0.406, 0.473, g) * (1 - S(0.512, 0.592, g))
+        d.normalize()
+      }
       d.lerp(v.subVectors(rest, knot).normalize(), nocked).normalize()
     } else if (!picking && p.quick < 1) {
       nock.lerp(a.set(C.x - 0.27, C.y - 0.185, C.z + 0.182), 1 - p.quick)
@@ -282,6 +293,7 @@ export function archer({ T, model, rig, focus, S }) {
         hand.x -= offset * (0.035 + 0.02 * S(0.25, 0.47, g))
       }
     }
+    if (rig.bagPose && picking) hand.x -= 0.188 * S(0.382, 0.478, g) * (1 - S(0.564, 0.639, g))
     place(
       R,
       hand,
@@ -298,6 +310,10 @@ export function archer({ T, model, rig, focus, S }) {
         const lateral = a.set(0, 1, 0).cross(d)
         if (lateral.lengthSq() > 1e-6) lateral.normalize()
         nock.x += 0.065 * (1 - sweep) * S(0.405, 0.44, g)
+        // 箭尾先往袋口後方抽，再從右腕外側繞到前方，最後回到弦槽。
+        nock.x -= 0.252 * S(0.401, 0.464, g) * (1 - S(0.549, 0.632, g))
+        nock.z -= 0.13 * S(0.391, 0.43, g) * (1 - S(0.45, 0.497, g))
+        nock.z += 0.116 * S(0.49, 0.573, g) * (1 - S(0.59, 0.642, g))
         nock.addScaledVector(lateral, 0.067 * sweep * (1 - S(0.61, 0.724, g)))
         nock.lerp(hand, S(0.607, 0.714, g))
         nock.z += 0.024 * S(0.59, 0.652, g) * (1 - S(0.67, 0.728, g))

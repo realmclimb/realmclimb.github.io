@@ -255,6 +255,11 @@ export function rehearsal(T, ex, still, params, ember) {
       const turn = S(0.135, 0.85, t)
       o.quaternion.copy(st.q).slerp(mid, turn).slerp(mid.clone().slerp(end.q, turn), turn)
     }
+    if (k === 'staff') o.position.z -= 0.023 * S(0.1, 0.22, t) * (1 - S(0.335, 0.5, t))
+    if (bow) {
+      const turnAway = S(0.22, 0.324, t) * (1 - S(0.37, 0.49, t))
+      o.quaternion.premultiply(align.setFromAxisAngle(Z, -0.555 * turnAway))
+    }
     const wrist = hands[left ? 'Left' : 'Right'],
       inv = end.q.clone().invert()
     const q = o.quaternion.clone().multiply(inv).multiply(wrist.rot)
@@ -266,6 +271,9 @@ export function rehearsal(T, ex, still, params, ember) {
           1.25 * S(0.04, 0.205, t) * (1 - S(0.35, 0.59, t)),
         ),
       )
+    // 右掌從杖身外側扣入，轉到肩側後才旋回持杖腕姿。
+    if (k === 'staff') q.multiply(align.setFromAxisAngle(Z, -3.1 * (1 - S(0.3, 0.62, t))))
+    if (bow) q.multiply(align.setFromAxisAngle(Z, 1.87 * (1 - S(0.26, 0.55, t))))
     const p = wrist.point
       .clone()
       .sub(f.center)
@@ -307,7 +315,9 @@ export function rehearsal(T, ex, still, params, ember) {
     if (bow) {
       p.addScaledVector(tmp.set(-1, 0, 0).applyQuaternion(q), 0.06 * (1 - S(0.155, 0.237, t)))
       p.z -= 0.112 * (1 - S(0.169, 0.223, t))
-      p.x += 0.27 * (1 - S(0.144, 0.222, t))
+      const around = S(0.13, 0.201, t) * (1 - S(0.21, 0.246, t))
+      p.addScaledVector(tmp.set(-0.07, -0.12, 0).applyQuaternion(q), around)
+      p.x += 0.36 * (1 - S(0.177, 0.244, t))
       p.addScaledVector(tmp.copy(X).applyQuaternion(o.quaternion), 0.16 * (1 - S(0.155, 0.228, t)))
     }
     const approach = p.clone()
@@ -336,7 +346,9 @@ export function rehearsal(T, ex, still, params, ember) {
             ? S(0.218, 0.238, t)
             : shield
               ? S(0.172, 0.21, t)
-              : S(0.065, 0.105, t),
+              : k === 'staff'
+                ? S(0.212, 0.3, t)
+                : S(0.065, 0.105, t),
     )
     if (great) {
       const off = hands.Left.point
@@ -389,7 +401,7 @@ export function rehearsal(T, ex, still, params, ember) {
   function rollFloor() {
     let low = 0.004
     for (const mesh of floorMeshes) {
-      if (!mesh.visible) continue
+      if (!mesh.visible && !bow) continue
       const p = mesh.geometry.attributes.position,
         e = mesh.matrixWorld.elements
       for (let i = 0; i < p.count; i++)
@@ -468,7 +480,7 @@ export function rehearsal(T, ex, still, params, ember) {
     if (bow && (key === 'backrun' || key === 'run')) {
       tmp.copy(up).applyQuaternion(spin)
       snap.bag.p.addScaledVector(tmp, 0.035)
-      snap.bag.q.premultiply(align.setFromAxisAngle(X, -0.15))
+      snap.bag.q.premultiply(align.setFromAxisAngle(X, key === 'run' ? -0.37 : -0.15))
       snap.bow.q.premultiply(align.setFromAxisAngle(X, -0.16))
     }
     const stowed = phase <= 0.125
@@ -477,6 +489,7 @@ export function rehearsal(T, ex, still, params, ember) {
       R = hands.Right ? 1 : 0
     for (const name of Object.keys(mount)) delete mount[name]
     if (bow) {
+      if (key === 'scan') snap.bag.q.premultiply(align.setFromAxisAngle(X, -0.41))
       follow('bag')
       mount.bag = true
       const state = player.state
@@ -522,6 +535,7 @@ export function rehearsal(T, ex, still, params, ember) {
         }
         const rot = new Q().setFromAxisAngle(X, Math.PI - dz * 2.4 - (jog ? 0.47 : 0))
         rot.multiply(new Q().setFromAxisAngle(up, Math.PI))
+        if (kind === 'st' && side === 1) rot.setFromAxisAngle(X, 1.89 - dz * 1.22)
         hand(a, pos.add(c), rot, 1, 0.2)
       }
     }
@@ -586,13 +600,22 @@ export function rehearsal(T, ex, still, params, ember) {
       const hit = key === 'hit' ? S(0.05, 0.2, u) * (1 - S(0.23, 0.87, u)) : 0
       const pace = key === 'idle' ? 0.012 : 0.064
       o.position.copy(c).add(io.p)
-      o.position.x += 0.108 * roll + 0.06 * hit
+      o.position.x += 0.243 * roll + 0.06 * hit
       o.position.z += pace * pulse
       o.position.y += 0.204 * roll + 0.058 * hit
       o.quaternion
         .copy(io.q)
-        .premultiply(new Q().setFromAxisAngle(X, 1.23 * roll + 0.14 * hit + pace * pulse))
-      hand(rig.L, o.position, o.quaternion.clone().multiply(io.q.clone().invert()).multiply(hands.Left.rot))
+        .premultiply(new Q().setFromAxisAngle(X, -1.56 * roll + 0.14 * hit + pace * pulse))
+      o.quaternion.premultiply(align.setFromAxisAngle(Z, 0.388 * roll))
+      hand(
+        rig.L,
+        o.position,
+        o.quaternion
+          .clone()
+          .multiply(io.q.clone().invert())
+          .multiply(hands.Left.rot)
+          .multiply(align.setFromAxisAngle(Z, 1.87 * roll)),
+      )
       slack()
     }
     if (shield) {
@@ -618,7 +641,7 @@ export function rehearsal(T, ex, still, params, ember) {
       },
       params.has('manual'),
     )
-    if (tumble) rollFloor()
+    if (tumble || (bow && key === 'roll')) rollFloor()
     return { stats, label, key, sec, u, phase, stowed, pack, L, R }
   }
   const api = { kind, rows, play, mount, props, fit: f }

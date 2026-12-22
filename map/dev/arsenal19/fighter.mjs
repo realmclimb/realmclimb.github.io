@@ -103,7 +103,12 @@ export function fighter({ T, model, rig, focus, curve, S, sample }) {
         curve(staffMoves[key], u, buf)
         v.fromArray(buf)
         d.fromArray(buf, 3)
-        if (key === 'wave') v.y += (0.5693 - C.y - v.y) * S(0.43, 0.53, u) * (1 - S(0.641, 0.81, u))
+        if (key === 'wave') {
+          // 下壓點不變，杖首微往右側讓開髮尾。
+          const plant = S(0.43, 0.53, u) * (1 - S(0.641, 0.81, u))
+          v.y += (0.5693 - C.y - v.y) * plant
+          d.x -= 0.092 * plant
+        }
       } else {
         const run = key === 'run',
           moving = run || key === 'walk'
