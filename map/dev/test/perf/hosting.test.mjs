@@ -36,7 +36,7 @@ function bootstrap(hostname) {
   })
 }
 test('首頁、更新紀錄不保存，網站所有實體路徑均未收到長快取', () => {
-  for (const p of ['/', '/index.html', '/CHANGELOG.md']) assert.equal(policy(p), 'no-store')
+  for (const p of ['/', '/index.html', '/version.json', '/CHANGELOG.md']) assert.equal(policy(p), 'no-store')
   const raw = execFileSync('git', ['ls-files', '-z', 'map', 'js', 'assets'], {
     cwd: new URL('../', root),
     encoding: 'utf8',
