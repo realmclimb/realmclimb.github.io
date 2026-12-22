@@ -246,7 +246,8 @@ export function createWeatherLook(T, { renderer, sun, hemi, fog, horizon, sky, c
       renderer.toneMappingExposure = saved.exp
       saved.on = false
     },
-    apply(W) {
+    // dark：0 白天、1 深夜。夜裡和黃昏本來就暗，陰雨只再壓一點點，路和野獸仍看得見。
+    apply(W, dark = 0) {
       if (saved.on) this.restore()
       saved.on = true
       saved.sun = sun.intensity
@@ -258,14 +259,15 @@ export function createWeatherLook(T, { renderer, sun, hemi, fog, horizon, sky, c
       saved.fogC.copy(fog.color)
       saved.hz.copy(horizon)
       const c = Math.max(0, W.cloud - 0.12) / 0.88 // 晴天的少量雲不改光線
-      sun.intensity *= 1 - 0.78 * c
+      const cut = c * (1 - 0.8 * dark)
+      sun.intensity *= 1 - 0.78 * cut
       sun.color.lerp(gray, 0.55 * c)
-      hemi.intensity = hemi.intensity * (1 - 0.22 * c) + 0.9 * W.flash
+      hemi.intensity = hemi.intensity * (1 - 0.22 * cut + 0.45 * c * dark) + 0.9 * W.flash
       hemi.color.lerp(gray, 0.4 * c)
       fog.density *= 1 + 1.6 * W.fog + 0.9 * W.rain
       fog.color.lerp(fogGray, 0.7 * c + 0.3 * W.fog * (1 - c))
       horizon.lerp(fogGray, 0.7 * c + 0.3 * W.fog * (1 - c))
-      renderer.toneMappingExposure *= 1 - 0.16 * c
+      renderer.toneMappingExposure *= 1 - 0.16 * cut + 0.14 * c * dark
       if (clouds) clouds.value = c
       if (water) water.value = c
       if (sky) {
