@@ -85,9 +85,8 @@ const coverQueued=new Promise(resolve=>{
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>登界 REALMCLIMB</title>
 <meta name="rc-build" content="46b50502bc4c"><!-- 這一頁的版本，由 stamp.py 填；和 version.json 不同就提示有新版 -->
-<!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。
-     文案備選乙：標題「登界 REALMCLIMB　第一層試玩版」；說明「免下載、免註冊的網頁多人冒險。在艾柏原野打野獸、解任務、練技能，和其他玩家同在一張地圖。請用電腦瀏覽器開啟。」 -->
-<meta name="description" content="免下載、免註冊，用電腦瀏覽器打開就能玩。打野獸、解任務、練技能，和大家在同一個世界冒險。">
+<!-- 12-22 分享預覽與分頁圖示。圖裁自標題主視覺（ui/title.jpg），加上「登界」與一句說明。 -->
+<meta name="description" content="免下載、免註冊，打開電腦瀏覽器就能玩。從艾柏城出發，追查失落的郵件、挑戰野獸，和其他冒險者一起探索登界。">
 <link rel="icon" type="image/png" sizes="64x64" href="ui/icon64.png">
 <link rel="apple-touch-icon" href="ui/icon180.png">
 <link rel="canonical" href="https://realmclimb.pages.dev/">
@@ -96,15 +95,15 @@ const coverQueued=new Promise(resolve=>{
 <meta property="og:locale" content="zh_TW">
 <meta property="og:url" content="https://realmclimb.pages.dev/">
 <meta property="og:title" content="登界 REALMCLIMB｜打開網頁就能玩的多人冒險">
-<meta property="og:description" content="免下載、免註冊，用電腦瀏覽器打開就能玩。打野獸、解任務、練技能，和大家在同一個世界冒險。">
+<meta property="og:description" content="免下載、免註冊，打開電腦瀏覽器就能玩。從艾柏城出發，追查失落的郵件、挑戰野獸，和其他冒險者一起探索登界。">
 <meta property="og:image" content="https://realmclimb.pages.dev/ui/share.jpg">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="登界，打開網頁就能玩的多人冒險。黃昏的山坡上，兩位旅人提著燈，望向亮起燈火的艾柏城">
+<meta property="og:image:alt" content="登界。黃昏的山坡上，兩位旅人望向亮起燈火的艾柏城，其中一人提著燈">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="登界 REALMCLIMB｜打開網頁就能玩的多人冒險">
-<meta name="twitter:description" content="免下載、免註冊，用電腦瀏覽器打開就能玩。打野獸、解任務、練技能，和大家在同一個世界冒險。">
+<meta name="twitter:description" content="免下載、免註冊，打開電腦瀏覽器就能玩。從艾柏城出發，追查失落的郵件、挑戰野獸，和其他冒險者一起探索登界。">
 <meta name="twitter:image" content="https://realmclimb.pages.dev/ui/share.jpg">
 <meta name="claude:search" content="網頁版 3D MMORPG 試玩地圖，第三人稱操控 Q 版角色在艾柏原野與艾柏城走動。城裡是手繪風格的 3D 建築、民居、營火廣場、碼頭吊貨臂與 14 位原地待機的 NPC，可以跑跳、爬樓梯、攀繩、傳送、看小地圖與標記。畫面明亮卡通，類似日式奇幻 RPG 的城鎮。">
 <style>
@@ -374,7 +373,7 @@ addEventListener('pointerdown',unlockTitle,true);addEventListener('keydown',unlo
  <img class="bg" id="lbgL" alt="">
  <div class="shade"></div>
  <div id="ttl"><div class="en">REALMCLIMB</div><h2>登界</h2><div class="sub">第一層　艾柏原野</div>
-  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="localPlay" type="button" hidden>用這台電腦的進度繼續（只存本機）</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS"></small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.18</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
+  <div class="actions"><button id="bStart" type="button" disabled>開始試玩（訪客）</button><button id="googleLogin" type="button" hidden>用 Google 登入</button><button id="bNew" class="alt" type="button" hidden disabled>重新創角</button><button id="googleLogout" class="alt" type="button" hidden>登出 Google</button><button id="localPlay" type="button" hidden>用這台電腦的進度繼續（只存本機）</button><button id="accountRetry" type="button" hidden>重試讀取</button></div><small id="accountStatus" role="status"></small><small id="ttlS"></small><div id="rcVerBox"><span id="rcVer" title="版本號：回報問題時請一併告知">v0.19 預覽</span><button id="rcNotesBtn" type="button" aria-haspopup="dialog">更新資訊</button></div></div>
  <div id="rcNotes" role="dialog" aria-modal="true" aria-labelledby="rcNotesH" hidden><div class="box"><header><h3 id="rcNotesH">更新資訊</h3><button id="rcNotesX" type="button" aria-label="關閉">✕</button></header><div id="rcNotesBody" tabindex="0">讀取中…</div></div></div>
  <div id="credit">標題音樂：登界主題曲（Suno）</div>
  <div id="lbar"><div class="nm">艾柏原野</div><div id="lstats"></div><button id="lskip" hidden type="button">先進遊戲，其餘背景補完</button><div class="tr"><i id="lprog"></i></div>
