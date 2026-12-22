@@ -53,7 +53,7 @@ def lift(kit, idle, top, skin, n=24):
         out.append([W, {'R': dict(r), 'L': None}, f])
     smooth(out, 'R', kit.sex, 2); done = []
     for W, q, f in out:
-        k = ease((f - .06) / .8); q['L'] = blendarm(W, idle.q['L'], top.q['L'], k, 'L', kit.sex); w = put(W, q, kit.sex); g0, g1 = kit.held(w, 'R', slide=-.009, turn=rz(90)), blade(kit, w, None, None); x = float(D(np.arctan2(*( (np.linalg.inv(g0) @ g1)[[1, 0], [0, 0]])))); x = (x + 90) % 180 - 90 if f < .5 else x
+        k = ease((f - .06) / .8); q['L'] = blendarm(W, idle.q['L'], top.q['L'], k, 'L', kit.sex); q['L'].update({j: float(np.clip(q['L'][j], -19, 19)) for j in 'de'}); w = put(W, q, kit.sex); g0, g1 = kit.held(w, 'R', slide=-.009, turn=rz(90)), blade(kit, w, None, None); x = float(D(np.arctan2(*( (np.linalg.inv(g0) @ g1)[[1, 0], [0, 0]])))); x = (x + 90) % 180 - 90 if f < .5 else x
         done.append(Pose(w, q, {'trial-sword': ('R', None)}, (1 - .65 * ease(f / .12), 1), idle.base)); done[-1].k = f
     # 刀面在途中慢慢轉到貼肩：頭尾的滾轉角之間平滑過去（劍兩面相同，走近的一邊）
     H = lambda p: np.linalg.inv(p.W['RightHand']); r0 = Matrix((H(done[0]) @ a0)[:3, :3].tolist()).to_quaternion(); g = (H(done[-1]) @ a1)[:3, :3]; r1 = min((Matrix((g @ rz(t)).tolist()).to_quaternion() for t in (0, 180)), key=lambda q: r0.rotation_difference(q).angle)
