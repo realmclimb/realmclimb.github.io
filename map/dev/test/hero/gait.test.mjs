@@ -1,0 +1,70 @@
+// 12-22 製作人：「走路就是走路，按下 Shift 才是變成跑步」。守住三件事：片段只看 Shift、平時走路步頻、衝刺左右腳踩地速度一致。
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { readFileSync } from 'node:fs';
+import { runInNewContext } from 'node:vm';
+import * as THREE from 'three';
+
+const map = new URL('../../../', import.meta.url);
+const read = path => readFileSync(new URL(path, map), 'utf8');
+const html = read('index.html');
+const { nodes } = JSON.parse(read('cc/base_m.json'));
+const clips = JSON.parse(read('c/hero_meshy.json'));
+const num = name => +html.match(new RegExp('\\b' + name + '=([\\d.]+)'))[1];
+
+function toes(clip) {
+  const parent = new Map(), root = new THREE.Group(), bones = new Map();
+  nodes.forEach((n, i) => n.children?.forEach(c => parent.set(c, i)));
+  const build = i => {
+    if (i === undefined) return root;
+    const n = nodes[i], name = n.name.replaceAll(':', '');
+    if (bones.has(name)) return bones.get(name);
+    const b = new THREE.Bone();
+    if (n.translation) b.position.fromArray(n.translation);
+    if (n.rotation) b.quaternion.fromArray(n.rotation);
+    if (n.scale) b.scale.fromArray(n.scale);
+    build(parent.get(i)).add(b); bones.set(name, b); return b;
+  };
+  const feet = ['Left', 'Right'].map(s => build(nodes.findIndex(n => n.name === 'mixamorig:' + s + 'ToeBase')));
+  const set = clip.tracks.flatMap(t => {
+    const [name, prop] = t.name.split('.'), b = bones.get(name), c = t.createInterpolant();
+    if (!b) return [];
+    if (prop === 'quaternion') return [x => b.quaternion.fromArray(c.evaluate(x)).normalize()];
+    return t.name === 'mixamorigHips.position' ? [x => b.position.fromArray(c.evaluate(x)).multiplyScalar(1.7)] : [];
+  });
+  return x => { set.forEach(f => f(x)); root.updateMatrixWorld(true); return feet.map(f => new THREE.Vector3().setFromMatrixPosition(f.matrixWorld)); };
+}
+// 腳尖離最低點 2 cm 內視為踩地，回傳兩腳後移速度的中位數。
+function push(clip) {
+  const at = toes(clip), d = clip.duration, N = 200, s = Array.from({ length: N + 1 }, (_, i) => at(i / N * d));
+  return [0, 1].map(f => {
+    const low = Math.min(...s.map(p => p[f].y)) + .02, v = [];
+    for (let i = 1; i <= N; i++) if (s[i][f].y < low && s[i - 1][f].y < low) v.push((s[i - 1][f].z - s[i][f].z) / (d / N));
+    return v.sort((a, b) => a - b)[v.length >> 1];
+  });
+}
+const run = () => THREE.AnimationClip.parse(structuredClone(clips.MH_RUN));
+
+test('沒按 Shift 不會播跑步片段', () => {
+  const uses = html.match(/[^;{}\n]*heroPlay\([^;]*'MH_RUN'[^;]*/g);
+  assert.equal(uses.length, 1);
+  assert.match(uses[0], /heroPlay\(sprint\?'MH_RUN':'MH_WALK'/);
+});
+test('平時走路每秒約 3 步，交戰維持原本速度', () => {
+  const v = 7.2 * num('CALM_K') * 1.06;
+  assert.ok(v > 2.7 && v < 3.3, '平時走路 ' + v);
+  assert.ok(2 * v / 1.84 < 3.6, '步頻 ' + 2 * v / 1.84);
+  assert.equal(num('WALK_K'), .7);
+});
+test('衝刺兩腳踩地速度一致，並等於播放倍率用的基準', () => {
+  const src = html.match(/function prepareRun\(clip\)\{[\s\S]*?\n\}/)[0], clip = run();
+  const [l0, r0] = push(run());
+  assert.ok(Math.abs(l0 - r0) > .4, '原片左右差');
+  runInNewContext(src + ';prepareRun(clip)', { THREE, clip, Math, Float32Array });
+  const [l, r] = push(clip), rate = num('RUN_RATE');
+  assert.ok(Math.abs(l - r) < .25, `左 ${l} 右 ${r}`);
+  assert.ok(Math.abs((l + r) / 2 - rate) < .2, `平均 ${(l + r) / 2} 基準 ${rate}`);
+  assert.equal(clip.duration, run().duration);
+  for (const t of clip.tracks) if (/LeftLeg\.quaternion/.test(t.name))
+    for (let k = 0; k < 4; k++) assert.ok(Math.abs(t.values[k] - t.values[t.values.length - 4 + k]) < 1e-4, '循環接縫');
+});

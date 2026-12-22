@@ -912,6 +912,7 @@ function clipSet(sex, k, NN, root) {
     const f = k * .71327 / .4316;
     for (const n in MHJ) { try { const c = sex === 'f' ? MHF(MHJ[n]) : THREE.AnimationClip.parse(MHJ[n]); keep(c); if (sex === 'm') for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= f; out[n] = c; } catch (e) {} }
     if (out.MH_WALK) H.prepareWalk(out.MH_WALK, sex);
+    if (out.MH_RUN) H.prepareRun?.(out.MH_RUN);   /* 12-22 跟本機主角同一套步幅，別人看到的衝刺才不會滑步 */
     for (const name of ['MH_IDLE0','MH_WALK','MH_RUN']) if (out[name]) H.balanceArms?.(THREE, root, out[name], sex);
     if (out.MH_ROLL) H.alignRoll(out.MH_ROLL);
     for (const kk in H.MHMAP) if (out[H.MHMAP[kk]]) out[kk] = out[H.MHMAP[kk]];

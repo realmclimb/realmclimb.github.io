@@ -989,7 +989,7 @@ function lockMove(v){
  const md=moveDir();
  if(v<=.1||md===null){heroPlay('Sword_Idle');return}
  const rel=ang(md-P.head),ar=Math.abs(rel);
- if(ar<.8){if(heroActs.MH_WALK&&heroActs.MH_RUN){const run=gaitRun(v);heroPlay(run?'MH_RUN':'MH_WALK',v/(run?RUN_RATE:stepRate('MH_WALK',WALK_RATE)))}else heroPlay('Running_A',.85)}
+ if(ar<.8)heroPlay(heroActs.MH_WALK?'MH_WALK':'Running_A',heroActs.MH_WALK?v/stepRate('MH_WALK',WALK_RATE):.85);
  else if(ar>2.35)heroPlay('Walking_Backwards',v/stepRate('Walking_Backwards',BACK_RATE));
  else heroPlay(rel<0?'Running_Strafe_Left':'Running_Strafe_Right',v/SIDE_RATE)
 }
