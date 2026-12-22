@@ -17,7 +17,7 @@ uniform vec2 aroundCell,lens;
 uniform highp sampler2D vistaZ;
 uniform mat4 vistaFromEye,nearFromEye;
 uniform float vistaBias,hasVista,vistaTexel;
-uniform float hasAround,dark;
+uniform float hasAround,dark,bounceGain,shadeGain;
 varying vec2 coord;
 float eye(vec2 p){
  float z=texture2D(depth,p).x;
@@ -60,11 +60,12 @@ vec3 settle(vec3 c,vec4 a){
  // 直射陽光下的面只壓一點，背光面壓足。遮蔽帶一點物體本身的顏色，避免變成髒灰。
  float y=dot(c,vec3(.2126,.7152,.0722));
  // 夜裡天光本來就少，遮蔽減輕，暗處的人物和野獸仍看得清楚。
- float shade=mix(1.,a.a,mix(1.,.5,smoothstep(.42,.86,y))*(1.-.45*dark));
+ float shade=mix(1.,a.a,mix(1.,.5,smoothstep(.42,.86,y))*(1.-.45*dark)*shadeGain);
  vec3 k=c*c;
  vec3 tint=mix(vec3(shade),pow(vec3(shade),vec3(1.18)-.42*c),.75);
  k*=tint;
- k+=a.rgb*a.rgb*(.16+k/(.10+y*y))*.34*(1.-.55*y);
+ // 鄰近受光面的反彈：越暗的地方補越多，暖牆、石板、草地的顏色會染進陰影。
+ k+=a.rgb*a.rgb*(.16+k/(.10+y*y))*bounceGain*(1.-.55*y);
  return sqrt(clamp(k,0.,1.));
 }
 void main(){
@@ -161,7 +162,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     lightField: { value:null },
     glowNear: { value:null },
     glowFar: { value:null },
-    around: { value:null }, aroundCell: { value:new T.Vector2(1,1) }, hasAround: { value:0 }, dark: { value:0 }, lens: { value:new T.Vector2() },
+    around: { value:null }, aroundCell: { value:new T.Vector2(1,1) }, hasAround: { value:0 }, dark: { value:0 }, bounceGain: { value:.34 }, shadeGain: { value:1 }, lens: { value:new T.Vector2() },
     vistaZ: { value:null }, vistaFromEye: { value:new T.Matrix4() }, nearFromEye: { value:new T.Matrix4() },
     vistaBias: { value:0 }, hasVista: { value:0 }, vistaTexel: { value:0 },
   }
@@ -250,6 +251,8 @@ export function finishPass(T, renderer, water, waters, trim = '') {
         uniforms.vistaTexel.value=1/far.map.value.image.width
       }
       const near=trim==='noao'?null:shade.draw(view,q,w,h,px)
+      uniforms.bounceGain.value=q==='extreme'?.72:.36
+      uniforms.shadeGain.value=q==='high'?.72:.92
       uniforms.around.value=near;uniforms.hasAround.value=near?1:0
       uniforms.aroundCell.value.set(1/Math.ceil(w/2),1/Math.ceil(h/2))
       renderer.render(stage, camera)

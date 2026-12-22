@@ -28,7 +28,7 @@ export function createVista(T, { renderer, terrain, trees, boxes }) {
     put(new T.IcosahedronGeometry(1, 1), round, e => { o.position.set(e.x - 600, e.h + e.s * .66, 550 - e.y); o.rotation.set(0, e.r, 0); o.scale.set(e.s * .37, e.s * .22, e.s * .35) })
     put(new T.CylinderGeometry(.06, .09, 1, 5), round, e => { o.position.set(e.x - 600, e.h + e.s * .25, 550 - e.y); o.rotation.set(0, 0, 0); o.scale.set(e.s * .8, e.s * .5, e.s * .8) })
     put(new T.ConeGeometry(1, 1, 7), cone, e => { o.position.set(e.x - 600, e.h + e.s * .56, 550 - e.y); o.rotation.set(0, e.r, 0); o.scale.set(e.s * .15, e.s * .80, e.s * .15) })
-    put(new T.BoxGeometry(1, 1, 1), solid, e => { o.position.set(e.x - 600, (e.lo + e.hi) / 2, 550 - e.y); o.rotation.set(0, e.a, 0); o.scale.set(e.w, Math.max(.1, e.hi - e.lo), e.d) })
+    put(new T.BoxGeometry(1, 1, 1), solid, e => { o.position.set(e.x - 600, (e.lo + e.hi) / 2 - .8, 550 - e.y); o.rotation.set(0, e.a, 0); o.scale.set(Math.max(.4, e.w - 1.4), Math.max(.1, e.hi - e.lo - 1.6), Math.max(.4, e.d - 1.4)) })
   }
   const box = new T.Box3(), p = new T.Vector3()
   function shoot(want) {

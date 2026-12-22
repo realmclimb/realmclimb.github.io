@@ -547,7 +547,9 @@ function shade(sh, s, sun, kind, land, m) {
       ' vColor.xyz=turfTint*pasture91(turfPos.xz)*mix(vec3(1.),vec3(.94,.81,.68),clearing91(turfPos.xz));')
       .replace('tall*=.74+.5*swell;', 'tall*=(.74+.5*swell)*(1.-.5*clearing91(q));')
     return s.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
-    outgoingLight*=.80+.34*vTip;
+    // 陰影裡的草仍吃得到天光，不會糊成一片黑。
+    outgoingLight+=reflectedLight.indirectDiffuse*vec3(.42,.50,.30);
+    outgoingLight*=.84+.32*vTip;
     outgoingLight+=reflectedLight.directDiffuse*vec3(.55,.62,.12)*vTip*vTip*.5;
     gl_FragColor = vec4( outgoingLight, diffuseColor.a );`)
   }
