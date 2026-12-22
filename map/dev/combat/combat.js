@@ -95,20 +95,36 @@ function growFx(r,why){const up=r.up;
 function growExp(n,why){const r=growCalc(n);if(!r)return;GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb;growFx(r,why);growSave(r.up?'level':'exp');growHud()}
 // 12-18 T182 稽核：交回信時升級、天賦球、任務完成報酬三則同時跳出。天賦球提醒改成等任務完成提示、對話和排隊中的訊息都退下再出（最多等 20 秒）。
 function orbToast(up,t0){setTimeout(()=>{const busy=window.RC_MODAL||toastQ.length||document.querySelector('.rcq-toast:not([hidden])');if(busy&&Date.now()-t0<20000)return orbToast(up,t0);toast('獲得天賦球 ×'+up+'，'+skillOpenHint()+'學習技能')},1400)}
-function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y,claim:claimId(m)}}));if(!C)return;
- const g=GMON[m.sp];if(!g)return;if(m.claim)return claimPay(m.sp,c.lv||1,!!c.elite,g,claimId(m));try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}if(SV2)v2Orbs(m)}
-/* 12-22 Astra B18-1：任務首領（主線 04 夜鉤猞、09 沼背獸）任務沒往下走時可以再打，但每場遭遇只結算一次。
-   m.claim＝任務遭遇識別，加上角色編號就是收據（經驗在 rc_grow＋帳本，金幣素材在背包＋帳本，見 loot.mjs）。
-   天賦球跟著經驗這張收據；存檔失敗不算領過，每 5 秒再補一次，補上之前重打也不多給。 */
-function claimId(m){return m.claim?m.claim+':'+(localStorage.getItem('rc_cid')||''):''}
-const CLAIMING=new Set();
-function claimPay(sp,lv,elite,g,rc){if(CLAIMING.has(rc)||growPaid(rc))return;CLAIMING.add(rc);
- const pay=left=>{const C=GROW.core,n=GROW.kc[sp]||0,x=C.killExp(C.monStats(g[0],lv,!!g[1]).exp,lv,GROW.lv,n,!!g[1])*DEMO_KILL_K;
-  GROW.kc[sp]=n+1;const r=growExpOnce(x,'kill',rc);
-  if(!r.ok||r.already)GROW.kc[sp]=n;
-  if(!r.ok&&left>0)return void setTimeout(()=>pay(left-1),5000);
-  CLAIMING.delete(rc);if(r.ok&&!r.already&&SV2)v2Orbs({sp,cb:{elite}})};
- pay(60)}
+function growKill(m){const c=m.cb,C=GROW.core,rc=claimId(m),paid=rc?claimDue(m,rc):false;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y,claim:rc,paid}}));if(!C)return;
+ const g=GMON[m.sp];if(!g)return;if(rc)return claimRun();try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}if(SV2)v2Orbs(m)}
+/* 12-22 Astra B18-1、第七串：任務首領（主線 04 夜鉤猞、09 沼背獸）任務沒往下走時可以再打，但每場遭遇只結算一次。
+   m.claim＝任務遭遇識別（boss: 開頭，收據永久保留），加上角色編號就是收據。金幣素材走背包那一份，見 loot.mjs。
+   擊倒當下先算好經驗、擲好天賦球，寫進「原角色」帳本的待領 due（在通知任務之前），再入帳：經驗、天賦球、擊殺數、收據同一筆寫進 rc_grow，
+   帳本改已確認時一併清掉待領。寫不進去每 5 秒再試；重新整理後讀檔自動補。
+   每次入帳前核對：記憶體這份成長是誰的（growOwner）、目前角色、這個分頁能不能寫；角色不符就停，待領留給原角色下次讀檔。
+   舊存檔只有擊殺數、沒有收據：沼背獸只當過任務首領，kc 有數字＝經驗戰利品都領過，不再給；
+   夜鉤猞的擊殺數分不出是任務還是常駐野外那隻，視為沒領過，任務還停在那一場的話最多再給一次，之後永久記住。
+   常駐野外的夜鉤猞沒有 m.claim，照一般野獸每次都給，不看也不寫這裡。 */
+function growCid(){try{return localStorage.getItem('rc_cid')||''}catch(e){return''}}
+function growOwner(){return GROW.cid||(GROW.cid=growCid())}
+function claimId(m){return m.claim?m.claim+':'+growOwner():''}
+const CLAIM={mem:{},t:0};
+function dueKeep(cid,rc,q){const L=ledgerRead(cid);L.due=L.due||{inv:{},xp:{}};L.due.xp[rc]=q;if(ledgerWrite(L,cid)&&ledgerRead(cid).due?.xp[rc])return;
+ CLAIM.mem[rc]=q;dueBackup(cid,d=>{d.xp[rc]=q})}   /* 帳本寫不進去：退到同分頁的 sessionStorage，重新整理還在 */
+function dueBackup(cid,f){const z={inv:{},xp:{}};try{const k='rc_due_'+cid,d={...z,...JSON.parse(sessionStorage.getItem(k)||'null')};if(f){f(d);if(Object.keys(d.inv).length+Object.keys(d.xp).length)sessionStorage.setItem(k,JSON.stringify(d));else sessionStorage.removeItem(k)}return d}catch(e){return z}}
+function dueAll(cid){const a={...dueBackup(cid).xp,...CLAIM.mem,...(ledgerRead(cid).due?.xp||{})};for(const rc in a)if(!rc.endsWith(':'+cid))delete a[rc];return a}
+function dueClear(cid,rc){delete CLAIM.mem[rc];const L=ledgerRead(cid);if(L.due?.xp[rc]){delete L.due.xp[rc];ledgerWrite(L,cid)}if(dueBackup(cid).xp[rc])dueBackup(cid,d=>{delete d.xp[rc]})}
+function claimPaid(cid,rc){return GROW.rcpt.includes(rc)||ledgerRead(cid).xp.includes(rc)}
+// 擊倒當下記待領；回傳 true＝舊存檔已經領過
+function claimDue(m,rc){const C=GROW.core,g=GMON[m.sp],cid=growOwner(),sp=m.sp,lv=m.cb.lv||1,n=GROW.kc[sp]||0;if(!C||!g||GROW.bad||claimPaid(cid,rc)||dueAll(cid)[rc])return false;
+ if(sp==='marsh'&&n>0)return true;
+ const x=Math.round(C.killExp(C.monStats(g[0],lv,!!g[1]).exp,lv,GROW.lv,n,!!g[1])*DEMO_KILL_K),o=SV2?SV2.rollOrbs(!!(g[1]||m.cb.elite),SV2.luckMul(growStats().luk)):{basic:0,rare:0};
+ dueKeep(cid,rc,{sp,x,orb:o.basic,orbR:o.rare});return false}
+function claimRun(){clearTimeout(CLAIM.t);const cid=growOwner();if(!cid||GROW.bad)return;let wait=false;
+ for(const[rc,q]of Object.entries(dueAll(cid))){if(growCid()!==cid)return;
+  const r=growExpOnce(q.x,'kill',rc,q);if(!r.ok){wait=true;continue}
+  dueClear(cid,rc);if(!r.already)orbGot(q.orb,q.orbR)}
+ if(wait)CLAIM.t=setTimeout(claimRun,5000)}
 // 12-17 製作人選 C3-B：同隊隊友擊倒、自己沒出傷但在 40 m 內 → 只分全額經驗（不發 rc:kill，所以沒有掉落、不算任務擊殺、不佔首殺加成）
 function growShare(m){
  const C=GROW.core,g=GMON[m.sp],lv=m.cb.lv||1
@@ -133,7 +149,7 @@ function growCheck(j,cap){const int=(v,lo)=>Number.isInteger(v)&&v>=lo;
  if(j.kc!==undefined&&!(j.kc&&typeof j.kc==='object'&&!Array.isArray(j.kc)&&Object.values(j.kc).every(v=>int(v,0))))return'擊殺數';
  if(j.lrn!==undefined&&!(j.lrn&&typeof j.lrn.id==='string'&&typeof j.lrn.item==='string'&&typeof j.lrn.r==='string'))return'學習紀錄';
  return''}
-function growLoad(){GROW.bad='';GROW.xtra={};GROW.lrn=null;
+function growLoad(){GROW.bad='';GROW.cid=growCid();GROW.xtra={};GROW.lrn=null;
  let j;try{const raw=localStorage.getItem('rc_grow');
   if(raw===null)return;   // 只有缺鍵才是新角色；已存的 JSON null 仍須檢查格式
   j=JSON.parse(raw)
@@ -142,10 +158,10 @@ function growLoad(){GROW.bad='';GROW.xtra={};GROW.lrn=null;
  if(bad){GROW.bad=bad;console.warn('rc_grow 存檔異常（'+bad+'），保留原始資料、停止覆寫');setTimeout(()=>toast('角色成長存檔異常（'+bad+'），已暫停存檔以保留原始資料。請到選單「回報問題」告訴我們。'),4000)}
  if(!j||typeof j!=='object'||!j.st||typeof j.st!=='object')return;
  for(const k in j)if(!GROW_KEYS.includes(k))GROW.xtra[k]=j[k];
- try{GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}GROW.rcpt=Array.isArray(j.rcpt)?j.rcpt.filter(r=>typeof r==='string').slice(-30):[];if(j.orbR>0)GROW.orbR=j.orbR|0;if(!bad&&j.lrn)GROW.lrn={id:j.lrn.id,item:j.lrn.item,r:j.lrn.r};ledgerFix('xp',GROW.rcpt)}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
+ try{GROW.lv=Math.max(1,j.lv|0);GROW.exp=Math.max(0,j.exp|0);GROW.pts=Math.max(0,j.pts|0);if(j.kc&&typeof j.kc==='object')for(const k in j.kc)GROW.kc[k]=Math.max(0,j.kc[k]|0);for(const k in GROW.st)GROW.st[k]=Math.max(5,(j.st[k]|0)||5);if(Array.isArray(j.sk)){GROW.sk=j.sk.filter(k=>typeof k==='string');GROW.orb=Math.max(0,j.orb|0)}else{GROW.sk=[];GROW.orb=GROW.lv}GROW.rcpt=Array.isArray(j.rcpt)?rcptKeep(j.rcpt.filter(r=>typeof r==='string'),30):[];if(j.orbR>0)GROW.orbR=j.orbR|0;if(!bad&&j.lrn)GROW.lrn={id:j.lrn.id,item:j.lrn.item,r:j.lrn.r};ledgerFix('xp',GROW.rcpt)}catch(e){}}   /* 舊存檔沒有 sk：給和等級一樣多的天賦球，自己學 */
 /* 審查 6：配點先確認寫入，成功才更新派生值；寫不進去就還原（呼叫端保留待配並提示重試） */
 function growAlloc(k,n){if(!(k in GROW.st)||!Number.isInteger(n)||n<1||n>GROW.pts)return false;GROW.st[k]+=n;GROW.pts-=n;if(!growSave('alloc')){GROW.st[k]-=n;GROW.pts+=n;return false}growApply();return true}
-(rcRules.V2_RELEASE?import('./dev/game/stats_v2.mjs'):import('./dev/game/act_stats.mjs')).then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();SV2=m.V2_ON===true?m:null;if(SV2)v2Setup();v2LearnFix();   /* 0.17：正式規則由發行版本決定（stats_v2_table.mjs 的 V2_RELEASE，和怪物表同一個決定），不看網址參數 */
+(rcRules.V2_RELEASE?import('./dev/game/stats_v2.mjs'):import('./dev/game/act_stats.mjs')).then(async m=>{await accountReady;hbLoad();GROW.core=m;growLoad();growApply();SV2=m.V2_ON===true?m:null;if(SV2)v2Setup();v2LearnFix();setTimeout(claimRun,3000);   /* 0.17：正式規則由發行版本決定（stats_v2_table.mjs 的 V2_RELEASE，和怪物表同一個決定），不看網址參數 */
 try{skPageSet(CB.skPage||0)}catch(e){}setTimeout(firstSkillHint,9000);   /* 12-16 讀檔後依等級重畫技能列的鎖 */   /* 12-15 T47：Google 登入回跳時先等帳號就緒（雲端進度讀回）再載入成長，避免讀到舊訪客的 rc_grow */
 CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt}).catch(e=>console.log('core.js 載入失敗，成長系統停用',e&&e.message));
 /* ===== 12-21 新數值系統 v2 掛鉤（0.17 起正式規則；公式與數值在 dev/game/stats_v2.mjs、stats_v2_table.mjs） =====
@@ -206,7 +222,8 @@ function v2TargetVisible(m){
 // 天賦球掉落（擊殺者才有，rc:kill 同一時機）。先存檔，存不進去就整筆還原
 function v2Orbs(m){const g=GMON[m.sp];if(!SV2||!g)return;const r=SV2.rollOrbs(!!(g[1]||m.cb.elite),SV2.luckMul(growStats().luk));if(!r.basic&&!r.rare)return;
  GROW.orb+=r.basic;GROW.orbR=(GROW.orbR||0)+r.rare;if(!growSave('kill')){GROW.orb-=r.basic;GROW.orbR-=r.rare;return}
- toast('獲得'+(r.basic?'天賦球 ×1':'')+(r.basic&&r.rare?'、':'')+(r.rare?'稀有天賦球 ×1':''))}
+ orbGot(r.basic,r.rare)}
+function orbGot(a,b){if(a||b)toast('獲得'+(a?'天賦球 ×1':'')+(a&&b?'、':'')+(b?'稀有天賦球 ×1':''))}
 // ---- 〈千羽迴信〉（規則在 dev/game/senba.mjs）。紙鶴、施放動作、圖示都是暫代，待建模：小的發光紙片，不用程式拼鶴 ----
 let SEN=null,SW=null,CRANE=null;
 function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;
@@ -263,21 +280,25 @@ function v2SenbaStep(dt){if(!SEN)return;
    入帳過了沒＝rc_grow 收據 ∪ 帳本已確認；只有準備中＝沒發過。順序：帳本記準備中 → rc_grow 寫經驗＋收據（讀回確認）→ 帳本改已確認 → 效果；
    rc_grow 失敗：還原、拿掉準備中；改已確認失敗：rc_grow 也寫回發獎前、拿掉準備中（整筆當沒發，之後補發）。讀檔時「準備中但 rc_grow 已有收據」改成已確認。
    已入帳過回 {ok,already}；分頁不能寫、核心還沒載好或存檔失敗回 {ok:false}，之後重開補領 */
-function ledgerKey(){let c='';try{c=localStorage.getItem('rc_cid')||''}catch(e){}return c?'rc_ledger_'+c:''}
-function ledgerRead(){const k=ledgerKey(),f=a=>Array.isArray(a)?a.filter(r=>typeof r==='string').slice(-60):[],z={inv:[],xp:[],prep:{inv:[],xp:[]}};if(!k)return z;try{const d=JSON.parse(localStorage.getItem(k)||'null');return{inv:f(d?.inv),xp:f(d?.xp),prep:{inv:f(d?.prep?.inv),xp:f(d?.prep?.xp)}}}catch(e){return z}}
-function ledgerWrite(L){const k=ledgerKey();if(!k||window.RCMP?.writable===false)return false;try{localStorage.setItem(k,JSON.stringify(L));return true}catch(e){return false}}
-function ledgerPrep(kind,rc){if(!rc)return false;const L=ledgerRead();if(L[kind].includes(rc))return true;if(!L.prep[kind].includes(rc))L.prep[kind]=[...L.prep[kind],rc].slice(-60);return ledgerWrite(L)&&ledgerRead().prep[kind].includes(rc)}
-function ledgerConfirm(kind,rc){if(!rc)return false;const L=ledgerRead();L.prep[kind]=L.prep[kind].filter(r=>r!==rc);if(!L[kind].includes(rc))L[kind]=[...L[kind],rc].slice(-60);if(!ledgerWrite(L))return false;const B=ledgerRead();return B[kind].includes(rc)&&!B.prep[kind].includes(rc)}
+// cid 不給＝目前角色；任務首領的待領一律指名原角色。收據照順序留最近 n 張，任務首領（boss:）的永久保留
+function ledgerKey(cid){let c=cid||'';if(!c)try{c=localStorage.getItem('rc_cid')||''}catch(e){}return c?'rc_ledger_'+c:''}
+function rcptKeep(a,n){return a.filter((r,i)=>r.startsWith('boss:')||i>=a.length-n)}
+function ledgerDue(d){const o=q=>!!q&&typeof q==='object'&&!Array.isArray(q),z={inv:{},xp:{}};for(const k of['inv','xp'])if(o(d?.due?.[k]))for(const[r,q]of Object.entries(d.due[k]))if(r.startsWith('boss:')&&o(q))z[k][r]=q;return Object.keys(z.inv).length+Object.keys(z.xp).length?{due:z}:{}}
+function ledgerRead(cid){const k=ledgerKey(cid),f=a=>Array.isArray(a)?rcptKeep(a.filter(r=>typeof r==='string'),60):[],z={inv:[],xp:[],prep:{inv:[],xp:[]}};if(!k)return z;try{const d=JSON.parse(localStorage.getItem(k)||'null');return{inv:f(d?.inv),xp:f(d?.xp),prep:{inv:f(d?.prep?.inv),xp:f(d?.prep?.xp)},...ledgerDue(d)}}catch(e){return z}}
+function ledgerWrite(L,cid){const k=ledgerKey(cid);if(!k||window.RCMP?.writable===false)return false;try{localStorage.setItem(k,JSON.stringify({inv:L.inv,xp:L.xp,prep:L.prep,...ledgerDue(L)}));return true}catch(e){return false}}
+function ledgerPrep(kind,rc){if(!rc)return false;const L=ledgerRead();if(L[kind].includes(rc))return true;if(!L.prep[kind].includes(rc))L.prep[kind]=rcptKeep([...L.prep[kind],rc],60);return ledgerWrite(L)&&ledgerRead().prep[kind].includes(rc)}
+function ledgerConfirm(kind,rc){if(!rc)return false;const L=ledgerRead();L.prep[kind]=L.prep[kind].filter(r=>r!==rc);if(!L[kind].includes(rc))L[kind]=rcptKeep([...L[kind],rc],60);if(L.due)delete L.due[kind][rc];if(!ledgerWrite(L))return false;const B=ledgerRead();return B[kind].includes(rc)&&!B.prep[kind].includes(rc)}
 function ledgerDrop(kind,rc){if(!rc)return false;const L=ledgerRead();if(!L.prep[kind].includes(rc))return true;L.prep[kind]=L.prep[kind].filter(r=>r!==rc);return ledgerWrite(L)}
-function ledgerFix(kind,main){const L=ledgerRead(),done=L.prep[kind].filter(r=>main.includes(r));if(!done.length)return 0;L.prep[kind]=L.prep[kind].filter(r=>!done.includes(r));L[kind]=[...L[kind],...done.filter(r=>!L[kind].includes(r))].slice(-60);return ledgerWrite(L)?done.length:0}
+function ledgerFix(kind,main){const L=ledgerRead(),done=L.prep[kind].filter(r=>main.includes(r));if(!done.length)return 0;L.prep[kind]=L.prep[kind].filter(r=>!done.includes(r));L[kind]=rcptKeep([...L[kind],...done.filter(r=>!L[kind].includes(r))],60);if(L.due)for(const r of done)delete L.due[kind][r];return ledgerWrite(L)?done.length:0}
 function growPaid(rc){ledgerFix('xp',GROW.rcpt);return GROW.rcpt.includes(rc)||ledgerRead().xp.includes(rc)}
-function growExpOnce(n,why,rc){if(!rc)return{ok:false};if(growPaid(rc))return{ok:true,already:true};const C=GROW.core;if(!C||window.RCMP?.writable===false)return{ok:false};
- const r=growCalc(n),snap={lv:GROW.lv,exp:GROW.exp,pts:GROW.pts,orb:GROW.orb,rcpt:GROW.rcpt.slice()};
+// q＝任務首領待領內容：天賦球、擊殺數跟經驗、收據同一筆寫入，失敗一起還原
+function growExpOnce(n,why,rc,q){if(!rc)return{ok:false};if(growPaid(rc))return{ok:true,already:true};const C=GROW.core;if(!C||window.RCMP?.writable===false)return{ok:false};
+ const r=growCalc(n),snap={lv:GROW.lv,exp:GROW.exp,pts:GROW.pts,orb:GROW.orb,rcpt:GROW.rcpt.slice()};let k0;if(q)snap.orbR=GROW.orbR;const undo=()=>{Object.assign(GROW,snap);if(q){if(k0===undefined)delete GROW.kc[q.sp];else GROW.kc[q.sp]=k0}};
  if(!ledgerPrep('xp',rc))return{ok:false};
- if(r){GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb}GROW.rcpt=[...GROW.rcpt,rc].slice(-30);
+ if(r){GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb}GROW.rcpt=rcptKeep([...GROW.rcpt,rc],30);if(q){k0=GROW.kc[q.sp];GROW.kc[q.sp]=(k0||0)+1;GROW.orb+=q.orb|0;if(q.orbR>0)GROW.orbR=(GROW.orbR||0)+(q.orbR|0)}
  let saved=growWrite();if(saved)try{saved=(JSON.parse(localStorage.getItem('rc_grow')||'null')?.rcpt||[]).includes(rc)}catch(e){saved=false}
- if(!saved){Object.assign(GROW,snap);ledgerDrop('xp',rc);return{ok:false}}
- if(!ledgerConfirm('xp',rc)){Object.assign(GROW,snap);growWrite();ledgerDrop('xp',rc);return{ok:false}}
+ if(!saved){undo();ledgerDrop('xp',rc);return{ok:false}}
+ if(!ledgerConfirm('xp',rc)){undo();growWrite();ledgerDrop('xp',rc);return{ok:false}}
  if(r){growFx(r,why);growHud()}growEvent(r&&r.up?'level':'exp');return{ok:true}}
 window.__grow={expOnce:growExpOnce,get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNeed(),st:{...GROW.st},effective:growStats(),cosmeticBonus:{...wearBonus},pts:GROW.pts,derived:GROW.core?GROW.core.derive(growStats(),GROW.lv,GROW.st):null}),exp:(n,why)=>growExp(n,why),alloc:growAlloc,stats:()=>GROW.core&&GROW.core.STATS,learnFix:()=>v2LearnFix(),bad:()=>GROW.bad||''};      // 遊戲 Lv.1 基礎值附近（實際由能力值算）；這裡只當測試
 // 片段裡「劍經過正前方」的秒數（遊戲把它對到招式的 hit）
