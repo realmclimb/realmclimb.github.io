@@ -79,7 +79,7 @@ export function restPose(T, m, clip, skin) {
       back,
       q.setFromAxisAngle(
         axis.set(1, 0, 0).applyQuaternion(world),
-        weight * Math.max(-0.24, Math.min(0.24, pitch)),
+        weight * Math.max(-0.4, Math.min(0.24, pitch)),
       ),
     )
   }
@@ -191,7 +191,8 @@ export function restPose(T, m, clip, skin) {
       if (amount) {
         const down = smell * ease(phase / 0.29) * ease((1 - phase) / 0.22)
         for (const b of chain) {
-          clip(b, idle[b.name], 0.99999, fade * ease(amount) * (1 - down))
+          // 灰狼平常已改用站直的原片（M_wolf_rest），只補一點抬頭
+          clip(b, idle[b.name], 0.99999, fade * ease(amount) * (1 - down) * (pig ? 1 : 0.3))
           clip(b, bend[b.name], phase, fade * smell * ease(amount))
         }
         rig.getWorldQuaternion(world)

@@ -1,5 +1,6 @@
 // 顯示層最後一道。頭頸、耳尾及放鬆姿勢；下一格原片、碰撞與落腳解算前還原。
 import { restPose } from './rest_pose.mjs'
+import { grazeReach } from './graze_reach.mjs'
 import library from './pose_clips.mjs'
 import { ease } from './timing.mjs'
 
@@ -26,10 +27,13 @@ export function poseFinish(T, m, skin) {
   const hit = library[m.sp + '_hit']
   const idle = library[m.sp + '_idle']
   let clock = Math.abs((m.X * 1.307 + m.Y * 0.915) % 3.8),
-    rest = 0
+    rest = 0,
+    after = 0
   let seen = -2
   const body = wolf || pig ? restPose(T, m, clip, skin) : null
+  const eat = m.sp === 'deer' || m.sp === 'ibex' ? grazeReach(T, m, skin) : null
   function restore() {
+    eat?.restore()
     body?.restore()
     for (const j of rows) j.b.quaternion.copy(j.raw)
   }
@@ -50,6 +54,7 @@ export function poseFinish(T, m, skin) {
       dead = c.st === 'dead',
       fresh = seen !== frame - 1
     seen = frame
+    after = c.st === 'stag' ? 0.2 : Math.max(0, after - dt)
     // 左右耳獨立的聲音反應，不在受驚後重新計時。
     clock = (clock + dt) % 3.8
     const still = idle && c.st === 'roam' && m.st === 'idle'
@@ -63,6 +68,7 @@ export function poseFinish(T, m, skin) {
       if (c.st === 'stag') clip(b, hit?.[b.name], c.t / Math.min(0.27, c.stagD || 0.27), amount)
     }
     body?.show(dt, frame, amount, floor)
+    eat?.show(dt, fresh, amount, floor)
     for (const j of rows) {
       const b = j.b
       // 失衡 → 倒下仍有上個姿勢的角速度。角度上限依秒計，禁止把偏差寫回混合器。
@@ -70,6 +76,8 @@ export function poseFinish(T, m, skin) {
         let speed = 0
         if (dead && c.t < 0.48) speed = j.tail ? 10 : 11
         else if (c.st === 'stag') speed = j.tail ? 9 : 7
+        // 硬直一結束就整個放開，慢半拍的頭會在那一格補上 20 公分；再跟 0.2 秒、越放越快
+        else if (after > 0) speed = (j.tail ? 9 : 7) + 45 * (0.2 - after)
 
         if (speed) {
           const d = b.quaternion.angleTo(j.last)

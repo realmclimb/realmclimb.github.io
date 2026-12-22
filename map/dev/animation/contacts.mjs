@@ -170,7 +170,10 @@ export function contacts(T, rig) {
     const l = a.distanceTo(b),
       m = b.distanceTo(c)
     dir.subVectors(goal, a)
-    const d = Math.min(l + m - 0.00001, Math.max(Math.abs(l - m) + 0.00001, dir.length()))
+    // 腿快伸直時，掌只要再遠一公分膝蓋就得轉三、四十度，奔跑蹬到最後那格整條腿會彈一下。
+    // 超過 95.5% 就漸漸拉不動，最長 99%，差的一公分內由掌讓
+    const full = l + m, stretch = dir.length(), knee = 0.955 * full, give = 0.035 * full
+    const d = Math.max(Math.abs(l - m) + 0.00001, stretch > knee ? knee + give * Math.tanh((stretch - knee) / give) : stretch)
     dir.normalize()
     pole.subVectors(b, a)
     pole.addScaledVector(forward, (f.front ? -0.15 : 0.15) * l)

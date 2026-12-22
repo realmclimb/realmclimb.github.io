@@ -85,7 +85,7 @@ export function animal(T, m, skin) {
     tail = find('tail1') || find('tail2') || find('tail_02'),
     tip = find('tail4')
   const ears = (wolf || boar) && !earL ? pinnae(T, skin, wolf) : null
-  const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g, deer || goat),
+  const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g, !cat),
     feet = support(T, skin, false)
   const gait = deer ? deerGait(T, m, skin) : null
   const pivot = deer || goat ? pivotSteps(T, 4, m.spec?.len || 1.7, skin, g.scale.x * model.scale.x) : null
@@ -124,7 +124,7 @@ export function animal(T, m, skin) {
     recoil = 0,
     toss = 0
   const lunge = { key: '', since: 0, now: 0, size: 0, dir: new T.Vector3(), v: new T.Vector3() }
-  const slew = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  const slew = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   let slack = 1
   let baseHeading = 0,
     previousState
@@ -331,11 +331,14 @@ export function animal(T, m, skin) {
     if (lunge.now > 0) model.position.add(offset.copy(lunge.v).applyQuaternion(inv.copy(g.quaternion).invert()).divide(g.scale))
     const lean = clamp(bend * (0.18 + 0.3 * moving), 0.24)
     const pulse = 0.048 * breath * wait * (deer || goat ? 0.4 : 1) + (0.052 * trot * phase + 0.11 * fast * Math.sin(cycle - 0.7)) * sway
+    // 野鹿吃草：頸子不夠長，胸口再低一點嘴才搆得到地，前腿跟著彎
+    const bow = deer && m.graze && m.restFor && st === 'roam' ? 1 - m.t / m.restFor : 0
+    slew[10] = fresh ? 0 : follow(slew[10], bow > 0.08 && bow < 0.84 ? 0.13 : 0, 7, dt)
     rotate(
       hip,
-      weight * (0.07 * loading - 0.065 * plant),
+      weight * (0.07 * loading - 0.065 * plant + slew[10]),
       weight * (0.21 * drag),
-      weight * (0.06 * scanning - 0.25 * lean),
+      weight * (0.06 * scanning - (deer || goat ? 0 : 0.25) * lean), // 鹿、羊骨盆一側傾，內側後蹄就貼著地往前刮
     )
     rotate(
       back,
@@ -427,7 +430,7 @@ export function animal(T, m, skin) {
       flight,
       kick ? launch : 0,
       dive ? u : 0,
-      boar || cat ? speed : 0,
+      speed,
     )
     const steady = c.show || c.mv === 'boar_spin' && action || calm && age > 0.25
     slack = fresh ? 1 : slack + clamp((pivot?.active && calm ? 6 : pivot?.leaving ? 1.5 : steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * (pivot?.active ? 400 : 8))

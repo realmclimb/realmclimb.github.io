@@ -1547,7 +1547,7 @@ const UNR=[.5,1,1.5,2,3,4,6,8,11,15];
 const LOCO={acc:11,dec:15,tsMax:2.0,tsMin:.45};
 /* 12-21 岩羊三段（I_）由 dev/animation/ibex_bake.mjs 量：著地的蹄往後掃的速度（身長 1.5 m）；換片段後照烤製輸出改這三個數。12-22 兩段 Sprint 改用遊戲裡實際滑移最小的值（蹄在地上那段不是等速，烤製量的是平均） */
 // 岩羊走、小跑、奔跑三段的落蹄相位（週期比例，逐格量四蹄貼地中心）。換步態時從同一隻蹄落地的時刻接，不再從隨機的地方起播、腿在半空交叉
-const GAIT_PHASE={I_fawn_walk02:0,I_horse_Canter:.67,I_horse_Sprint:.02};
+const GAIT_PHASE={I_fawn_walk02:.104,I_horse_Canter:.975,I_horse_Sprint:.43};
 function gaitAt(m,n){const a=m.acts[m.cb.anim],b=m.acts[n],p=GAIT_PHASE[m.cb.anim],q=GAIT_PHASE[n];
  if(p===undefined||q===undefined||!a||!b||!a.isRunning())return Math.random()*.3;
  const u=a.time/a.getClip().duration-p+q;return (u-Math.floor(u))*b.getClip().duration}

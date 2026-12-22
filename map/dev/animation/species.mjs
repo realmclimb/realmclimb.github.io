@@ -17,6 +17,7 @@ export const wolf = {
   height: { idle: 0.767, offset: 0.07, walkOffset: 0.12, runOffset: 0.15, runLift: 0.052 },
   clips: {
     idle: 'M_wolf_idle',
+    calm: 'M_wolf_rest', // 沒有敵意時：站直、四腳平均承重。低伏的 idle 只給備戰用
     walk: 'M_wolf_walk_forward',
     fight: 'M_wolf_walk_fight_forward',
     trot: 'wolf_trot',
@@ -42,7 +43,7 @@ export const wolf = {
   shoulder: { span: 0.17, reach: 0.8, glide: 0.105, angle: 0.115 },
   // 動作片段來自兩批，根骨前後差 0.328（遊戲裡 52 公分）：站立、走、奔跑、撲咬在前，小跑、受擊、短咬、倒地、退縮在後。
   // 沒對齊時，站→走→小跑→出招每次換手整隻身體都滑半公尺，腿跟著亂掃。把後面那批往前對齊（根骨局部單位）。
-  align: { clips: /^wolf_|_sesuo$|_[LR]$/, z: 0.328 },
+  align: { clips: /^wolf_|_rest$|_sesuo$|_[LR]$/, z: 0.328 },
 }
 
 // 依現有 map/g 模型建立的靜姿設定。取得各自的動作及承重校正後再補 clips、height、gait。

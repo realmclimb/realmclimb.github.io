@@ -32,6 +32,7 @@ export function wolfGait(T, rig, clips) {
     vz = 0,
     turnRate = 0,
     gear = 0,
+    calm = false,
     heading,
     name = names.idle
   function restore() {
@@ -95,7 +96,9 @@ export function wolfGait(T, rig, clips) {
     const want = ease(speed / 0.85) + ease((speed - 1.35) / 1.7) + ease((speed - 3.1) / 2.9)
     gear += Math.max(-dt * 9, Math.min(dt * 9, want - gear))
     const moving = Math.min(1, gear), trot = Math.min(1, Math.max(0, gear - 1)), run = Math.max(0, gear - 2)
-    const left = moving < 1 ? names.idle : trot < 1 ? walk : names.trot
+    calm = !combat && !!rig.actions[names.calm]
+    const rest = calm ? names.calm : names.idle
+    const left = moving < 1 ? rest : trot < 1 ? walk : names.trot
     const right = moving < 1 ? walk : trot < 1 ? names.trot : names.run
     const u = moving < 1 ? moving : trot < 1 ? trot : run
     const a = clips[left],
@@ -142,6 +145,10 @@ export function wolfGait(T, rig, clips) {
   return {
     update,
     reset,
+    // 平常站姿與備戰站姿互換時，由外層的接續層混過去
+    get calm() {
+      return calm
+    },
     get name() {
       return name
     },
@@ -153,6 +160,8 @@ export function wolfGait(T, rig, clips) {
 
 // 鹿保留原本戰鬥用播放器。移動時單獨從三組旋轉軌抽樣，避免重設時間或改動判定。
 export function deerGait(T, m, skin) {
+  // 三段的左前蹄落地相位（blender/stride.py 印出來的著地格）。對齊之後走換跑才不會兩條腿在半空交叉
+  const LAND = [4 / 48, 15 / 30, 12 / 28]
   const clips = [m.cb.walk, m.cb.trot, m.cb.run].map((k) => m.acts?.[k]?.getClip())
   if (clips.some((c) => !c)) return null
   const tracks = []
@@ -161,6 +170,14 @@ export function deerGait(T, m, skin) {
     if (sources.some((t) => !t)) continue
     tracks.push({ bone, curves: sources.map((t) => t.createInterpolant()) })
   }
+  // 身體起伏也要跟同一個步相。原本只換轉角，起伏照混合器另一個相位播（起播是亂數），蹄子有時踩進地裡、有時浮著
+  const rises = []
+  for (const bone of skin.skeleton.bones) {
+    const sources = clips.map((c) => c.tracks.find((t) => t.name === bone.name + '.position'))
+    if (sources.every((t) => t?.times.length > 1)) rises.push({ bone, curves: sources.map((t) => t.createInterpolant()) })
+  }
+  const p = new T.Vector3(),
+    r = new T.Vector3()
   const q = new T.Quaternion(),
     b = new T.Quaternion()
   let phase = 0
@@ -175,12 +192,19 @@ export function deerGait(T, m, skin) {
       run,
     )
     phase = wrap(phase + distance / Math.max(0.1, stride))
+    const at = (i) => wrap(phase + LAND[i]) * clips[i].duration
     const weight = ease(speed / 0.72)
     for (let j = 0; j < tracks.length; j++) {
       const t = tracks[j]
-      q.fromArray(t.curves[left].evaluate(phase * clips[left].duration)).normalize()
-      b.fromArray(t.curves[left + 1].evaluate(phase * clips[left + 1].duration)).normalize()
+      q.fromArray(t.curves[left].evaluate(at(left))).normalize()
+      b.fromArray(t.curves[left + 1].evaluate(at(left + 1))).normalize()
       t.bone.quaternion.slerp(q.slerp(b, u), weight)
+    }
+    for (let j = 0; j < rises.length; j++) {
+      const t = rises[j]
+      p.fromArray(t.curves[left].evaluate(at(left)))
+      r.fromArray(t.curves[left + 1].evaluate(at(left + 1)))
+      t.bone.position.lerp(p.lerp(r, u), weight)
     }
   }
 }
