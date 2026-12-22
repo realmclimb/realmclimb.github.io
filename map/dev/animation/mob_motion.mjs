@@ -11,7 +11,9 @@ const limit = (x, k) => Math.max(-k, Math.min(k, x))
 const pulse = (t, a, b, c) => ease((t - a) / (b - a)) * ease((c - t) / (c - b))
 // 相位取逐腳後掃區間中心。步行與奔跑先對齊同側落掌，再混合。
 const bw = [0.5, 0.03, 0.075, 0.59],
-  br = [0.711, 0.595, 1.018, 0.159]
+  br = [0.711, 0.595, 1.018, 0.159],
+  // 12-22 改用牛奔跑（boar_bake.mjs）：後左、後右、前右、前左依序落地，像豬一樣後腿先蹬、前身再接
+  bc = [1.08, 0.87, 0.48, 0.62]
 const lw = [0.274, 0.775, 0.917, 0.429],
   lr = [0.574, 0.544, 1.016, 0.862]
 
@@ -72,7 +74,12 @@ export function mobMotion(T, r, model, species, trial = false) {
     model.position.copy(base)
     model.quaternion.copy(rotation)
   }
-  const clips = r.species.clips
+  // 牛奔跑片段沒載到就沿用狼的奔跑
+  const heavy = boar && !!r.actions.B_cattle_run,
+    clips = heavy ? { ...r.species.clips, run: 'B_cattle_run' } : r.species.clips,
+    gait = heavy ? bc : br,
+    // 奔跑片段的骨盆高度、前後與俯仰平均值
+    mean = heavy ? { y: -0.2, z: -0.282, pitch: 0.09 } : { y: 0.06, z: 0.57, pitch: 0.16 }
   // 夜鉤猞的上臂起點就是肘骨，平移它會改變原始上臂長度。
   const contact = meshContacts(T, r, !boar)
   const brake = brakeSteps(boar)
@@ -276,7 +283,7 @@ export function mobMotion(T, r, model, species, trial = false) {
       const st = states[i],
         f = st.f
       const a = boar ? bw[i] : lw[i],
-        b = boar ? br[i] : lr[i]
+        b = boar ? gait[i] : lr[i]
       st.duty = duty
       st.phase = wrap(p - a - wrap(b - a + 0.5) * run + 0.5 * run + duty / 2)
       st.window.start = wrap(b - duty / 2)
@@ -300,7 +307,7 @@ export function mobMotion(T, r, model, species, trial = false) {
     const pitch = boneRoot.rotation.x + pelvis.rotation.x
     if (boar) {
       pelvis.rotation.x +=
-        limit((pitch - (M ? 0.12 : mix(0.4, 0.16, run))) * 0.58, 0.18) - pitch + 0.04 + 0.2 * blow
+        limit((pitch - (M ? mix(0.12, heavy ? mean.pitch : 0.12, run) : mix(0.4, mean.pitch, run))) * 0.58, 0.18) - pitch + 0.04 + 0.2 * blow
       pelvis.rotation.y -= yaw * 0.34
       boneRoot.rotation.y += yaw * 0.9
       spine.rotation.y *= 0.51
@@ -331,7 +338,7 @@ export function mobMotion(T, r, model, species, trial = false) {
       neck2.rotation.x = limit(nod * 0.16, 0.06)
     }
     const y = boar
-      ? 0.795 + limit((rawY - mix(0.17, 0.06, run)) * (0.6 - 0.2 * run), 0.082) + 0.14 * blow
+      ? 0.795 + limit((rawY - mix(0.17, mean.y, run)) * (0.6 - 0.2 * run), 0.082) + 0.14 * blow
       : 0.575 +
         (M ? -0.035 * crouch - 0.03 * land - 0.075 * swipeW : limit(rawY - mix(0.148, 0.203, run), 0.05) * 0.58) +
         run * 0.061 * Math.cos((p - 0.255) * Math.PI * 2)
@@ -341,7 +348,7 @@ export function mobMotion(T, r, model, species, trial = false) {
     }
     // 消除素材的累積位移，保留骨盆相對質心的前後起伏。
     const z = boar
-      ? limit(rawZ - mix(0.5, 0.57, run), 0.17) * 0.63 + 0.115 * blow
+      ? limit(rawZ - mix(0.5, mean.z, run), 0.17) * 0.63 + 0.115 * blow
       : limit(rawZ + 0.05, 0.1) * 0.55
     root.updateMatrixWorld(true)
     pos(pelvis, tmp)

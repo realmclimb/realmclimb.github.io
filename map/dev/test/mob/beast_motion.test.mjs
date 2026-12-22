@@ -467,3 +467,35 @@ test('狼群發現玩家：帶頭嚎叫、同伴壓低，兩秒內結束且不�
   S.tick()
   assert.equal(c.show, null)
 })
+
+test('野豬衝撞：判傷那格獠牙壓低、伸到最前，撞到才上挑；重受擊縮身；奔跑用烤好的牛奔跑', async () => {
+  const S = flat,
+    m = await S.spawn('boar'),
+    p = probe(m),
+    c = m.cb
+  assert.ok(m.rig.actions.B_cattle_run)
+  S.env.window.RC_SAFE = false
+  c.agg = true
+  c.st = 'chase'
+  for (let i = 0; i < 20; i++) ((c.cd = 99), aim(S, m, 8), S.tick())
+  S.start(m, 'boar_charge')
+  const run = []
+  let hit = 0
+  for (let i = 1; i < 110; i++) {
+    c.cd = 99
+    S.tick()
+    const r = p.read(),
+      at = p.local(r)
+    if (c.st === 'strike' || (hit && i < hit + 14)) run.push([i, at.snout[0], at.snout[2]])
+    if (!hit && c.hitDone) hit = i
+  }
+  const now = run.find((x) => x[0] === hit),
+    before = run.filter((x) => x[0] < hit),
+    after = run.filter((x) => x[0] > hit)
+  assert.ok(now[2] < 0.75, '判傷格吻高 ' + now[2])
+  assert.ok(now[1] > Math.max(...before.map((x) => x[1])) - 0.12, `判傷格吻端前伸 ${now[1]}`)
+  assert.ok(Math.max(...after.map((x) => x[2])) > now[2] + 0.2, '撞到後沒有上挑')
+  S.mobStagger(m, 0.6)
+  S.tick()
+  assert.equal(m.rig.os.n, 'B_leopard_sesuo')
+})

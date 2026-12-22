@@ -290,11 +290,11 @@ export function animal(T, m, skin) {
       weight * (-0.45 * bend - 0.17 * look + 0.115 * scanning - 0.12 * recoil + 0.1 * hitSide * sway),
       weight * (-0.48 * lean + 0.13 * recoil + 0.05 * hitSide * sway),
     )
-    // 野鹿、岩羊衝撞要用角頂人：衝刺時頭壓低，真的撞到才上挑
-    const horn = (deer || goat) && action && M.shape === 'line'
+    // 野鹿、岩羊、野豬衝撞用角和獠牙頂人：衝刺時頭壓低，真的撞到才上挑
+    const horn = (deer || goat || boar) && action && M.shape === 'line'
     toss = horn && c.hitDone && !c.miss ? toss + dt : 0
     const fling = toss ? wave(toss, 0, 0.34) : 0
-    const reach = (kick ? 0.16 : horn ? 0.12 : boar ? -0.26 : -0.32) * launch - 0.8 * fling
+    const reach = (kick ? 0.16 : horn ? (boar ? 0.3 : 0.12) : boar ? -0.26 : -0.32) * launch - 0.8 * fling
     const nod =
       (boar ? 0.2 : 0.15) * sink +
       reach +
