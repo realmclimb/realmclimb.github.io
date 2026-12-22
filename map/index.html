@@ -4294,9 +4294,13 @@ function turnStep(m,err,max,dt){
 }
 // 轉身時頭或尾巴會掃到牆、樹、石頭：以碰到的那一端為軸，把身體往另一邊讓開再轉，不再頂著牆轉不動
 function mobFace(m,err,max,dt){
+ m.nudged=false
  const h0=m.head,turn=turnStep(m,err,max,dt),h=h0+turn
  if(!turn)return true
- if(mobFree(m.X,m.Y,m,h)){
+ const c=m.cb,g=c?.capW&&capOn(m)?capGap(m,m.X,m.Y):9
+ let hug=false   // 轉過去會壓到玩家身上，也用讓開的方式轉，不再轉一格、被推回一格
+ if(g<.5){m.head=h;hug=capGap(m,m.X,m.Y)<Math.min(-.01,g);m.head=h0}
+ if(!hug&&mobFree(m.X,m.Y,m,h)){
   mobTurn(m,turn)
   if(m.head!==h0)return true
  }else{
@@ -4306,7 +4310,6 @@ function mobFace(m,err,max,dt){
  }
  m.wv=0
  // 前後都頂住（牆、同伴）時退一小步讓出空間，下一格再轉。原本會整隻定住，等半秒才改走繞位路線
- const c=m.cb
  if(c?.capW&&(m.v1||0)<.8&&Math.abs(err)>.2){
   const s=NUDGE_V*dt,first=c.nudge||0
   for(let i=0;i<NUDGE.length;i++){
@@ -4891,7 +4894,7 @@ function navFollow(m,tx,ty,dt,orbit=false,escape=false){
  // capBlk 也可能是上一次攻擊留下的，依實際位移判斷。目標貼著灌木時直接找側面。
  const near=!orbit&&c.capW&&Math.hypot(tx-x,ty-y)<NAV_NEAR
  const stuck=r&&!r.job&&r.still>(near ? .2 : .32)
- if(escape||stuck||!r||r.mob!==m||r.retry||r.orbit!==orbit||blockedAhead||Math.hypot(r.tx-tx,r.ty-ty)>(r.flank ? .35 : 1.5)||!r.job&&r.age>.4&&r.i>=r.points.length){
+ if(escape||stuck||!r||r.mob!==m||r.retry||r.orbit!==orbit||blockedAhead||Math.hypot(r.tx-tx,r.ty-ty)>(r.flank ? .35 : 1.5)||!r.job&&r.age>(r.points.length?.08:.4)&&r.i>=r.points.length){
   escape=escape||!!(stuck&&c.capW)
   // 岸邊陡坡可能一路延伸到近招範圍外。優先尋找同一側能合法起手的空地。
   let bank=false
@@ -4917,7 +4920,7 @@ function navFollow(m,tx,ty,dt,orbit=false,escape=false){
   r.old=null
  }
  // 還沒算出路線：先往目標靠過去，前方的障礙由 steer 避開。貼身繞位（flank）的搜尋以目前站位為準，才需要站定
- if(r.job&&!r.flank&&!r.hold&&r.still<.3&&Math.hypot(tx-x,ty-y)>1){c.vx1=tx;c.vy1=ty}
+ if((r.job?!r.flank:r.points.length)&&!r.hold&&r.still<.3&&Math.hypot(tx-x,ty-y)>1){c.vx1=tx;c.vy1=ty}
  else if(!r.flank&&r.job&&r.age>.05&&navQueue[0]!==r){
   // 其他野獸正在算路，先朝安全的短路段靠近；輪到自己才固定搜尋起點。
   if(r.waitUntil>r.age)return true
@@ -4950,6 +4953,7 @@ function aimMove(m,M,face,dt){
   // 12-22 邊煞停邊瞄準。原本瞄準的第一格速度直接歸零，跑到一半突然定格再轉身；和預備時一樣順著衝勢滑一小段
   mobAccel(m,dt,0,28);locoAnim(m);return false
  }
+ m.wv=0
  // 原地旋身不需朝向。扇形轉不開但已對準中央一半時，就用當下朝向預警。
  // 一整步會碰到玩家時，先試轉到扇形中央一半內；仍須通過相同的身體檢查。
  if(M.shape==='cone'&&Math.abs(delta)>=M.arc*.5&&Math.abs(delta)-Math.abs(turn)<M.arc*.48&&
@@ -4957,6 +4961,7 @@ function aimMove(m,M,face,dt){
  if(M.shape==='circle'||M.shape==='cone'&&Math.abs(delta)<M.arc*.5){m.v1=0;return true}
  // 牆角連轉向都受阻時，只有已在原爪擊預警扇形內的目標才可用當前朝向起手。
  if(m.cb.lockT>.55&&M===m.cb.moves.tiger_swipe&&!m.cb.force?.length&&Math.abs(delta)<M.arc+.12){m.v1=0;return true}
+ if(mobFace(m,delta,7,dt)||m.nudged){m.nudged=false;m.v1=0;locoAnim(m);return false}
  // 正後方若被灌木擋住，沿兩側試退。只走第一條通過身體與地形掃掠的路。
  const a=face+Math.PI,s=dt*2
  for(let i=0;i<=12;i++){
@@ -5208,7 +5213,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   else if(M.track!==0&&!M.behind){
    // 追蹤轉速照舊：前七成每秒 5 弧度、之後 .6。只在七成之前先收慢，不會突然定住，也不會比原本轉得多
    const turn=turnStep(m,ang(face-m.head),u<.7?Math.min(5,.6+(.7-u)*c.wind*TURN_ACC):.6,dt)
-   if(M.shape==='cone')tryAimTurn(m,m.head+turn)
+   if(M.shape==='cone'){if(!tryAimTurn(m,m.head+turn))m.wv=0}
    else mobTurn(m,turn)
   }   /* 12-15 Astra T18：起手不再瞬間轉向（夜鉤猞一格轉 180°）；後蹬保持朝向，飛撲沿最短弧轉向落點 */
   placeTel(m,c.mv);T.material.uniforms.uF.value=Math.min(1,u);if(c.t+(c.timid?1e-8:0)>=c.wind){c.st='strike';c.lstop=0;c.dsum=0;if(enr&&m.acts[M.clip])m.acts[M.clip].timeScale=1;c.t=0;c.hitDone=false;c.miss=false;c.dodged=false;c.sx=m.X;c.sy=m.Y;T.material.uniforms.uA.value=1;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)(m.sp==='boar'&&c.mv==='boar_charge'&&rca('boarCharge',.85))||(M.shape==='leap'&&rca('beastLeap'))||sfx('bite',.6)}return true}

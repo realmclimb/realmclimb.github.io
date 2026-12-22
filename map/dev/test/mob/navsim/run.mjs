@@ -54,11 +54,11 @@ export function scenes(map, factory, n, seed) {
   return list
 }
 
-export function play(map, factory, S, { seconds = 20, trace } = {}) {
+export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
   const old = Math.random
   Math.random = rng(S.seed * 7919 + S.id * 31 + 1)
   try {
-    const W = build(factory, map, { town: S.tag !== '攤位' }), { P } = W, go = rng(S.seed * 131 + S.id)
+    const W = build(factory, map, { town: S.tag !== '攤位', steps }), { P } = W, go = rng(S.seed * 131 + S.id)
     Object.assign(P, { X: S.px, Y: S.py, y: W.gridH(S.px, S.py), head: 0 })
     const mobs = S.mobs.map(([x, y, h]) => W.spawn(S.sp, x, y, h))
     // 出生點放在場地中央：量的是追擊動線，不是離家放棄
@@ -151,7 +151,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const only = arg('only'), trace = arg('trace')
   if (only) list = list.filter((s) => s.tag === only || s.sp === only)
   if (trace) list = list.filter((s) => s.id === +trace)
-  const rows = list.map((s) => play(map, factory, s, { trace: !!trace }))
+  const rows = list.map((s) => play(map, factory, s, { trace: !!trace, steps: +arg('steps', 120) }))
   if (arg('out')) writeFileSync(arg('out'), JSON.stringify(rows))
   if (trace) for (const r of rows) { const { rows: l, ...o } = r; for (const q of l) console.log(q.i, q.k, q.st, q.mv || '', `(${q.x.toFixed(2)},${q.y.toFixed(2)}) 向${q.h.toFixed(2)} 差${q.face.toFixed(2)} 距${q.d.toFixed(1)} 速${q.v.toFixed(1)} 轉${q.w.toFixed(1)} 冷${q.cd.toFixed(2)} ${q.r} ${q.mark}`); console.log(JSON.stringify(o)) }
   else {
