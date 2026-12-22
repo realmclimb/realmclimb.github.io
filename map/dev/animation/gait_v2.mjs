@@ -187,7 +187,7 @@ export function deerGait(T, m, skin) {
   let gear = 0
   return (speed, distance, dt = 1 / 60) => {
     const want = ease(speed / 0.72) + ease((speed - 0.8) / 1.8) + ease((speed - 2.75) / 2.45)
-    gear += Math.max(-dt * 9, Math.min(dt * 8, want - gear))
+    gear += Math.max(-dt * 9, Math.min(dt * (gear < 1 ? 14 : 8), want - gear))
     const trot = Math.max(0, Math.min(1, gear - 1)),
       run = Math.max(0, gear - 2)
     const left = trot < 1 ? 0 : 1,
