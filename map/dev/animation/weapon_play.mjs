@@ -2,12 +2,12 @@
 // 只做四件事：依遊戲目前的片段與時間取出手臂角度、讓武器跟著手或掛在背上、手指照握柄的斜度握緊、換動作時短暫交接。
 // 拿著武器的站姿與跑步前傾另有腰腿的差值，要在貼地之前套上（body），其餘在貼地之後（play）。
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
-const SAME = { MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
+const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 export const FADE = 0.1, SETTLE = 0.2 // 出招要快接；站走跑之間慢一點，重的武器才不會瞬間換位
 export const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((k) => s + k))]
 export const BODY_WIDTH = 3 + 4 * BODY.length
-export const SLANT = { gs: 24, tw: 30 } // 手指可以跟著斜握的最大角度
+export const SLANT = { gs: 24, tw: 26 } // 手指可以跟著斜握的最大角度
 const calm = (id) => /^(up|dn):?(Idle|Sword_Idle|MH_WALK|MH_RUN)$/.test(id)
 const full = (n) => SAME[n] || n
 // 片段名＋拔收進度 → 資料段名與段內時間。沒有對應的段回傳空字串

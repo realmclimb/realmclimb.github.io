@@ -32,7 +32,7 @@ function hands(T, root, bones, sex, kind, body) {
     const take = () => idx.flatMap((i) => [position.array[i], normal.array[i]])
     const closed = take()
     // 斜握另解一份握拳形狀：握柄從食指根斜到掌根，手指照樣包住，不會被刀柄穿過
-    if (SLANT[kind]) hand.curl(radius, kind === 'gs' && !!j, (SLANT[kind] * Math.PI) / 180)
+    if (SLANT[kind]) hand.curl(radius, kind === 'gs' && !!j, SLANT[kind])
     const slanted = SLANT[kind] ? take() : closed
     let last = NaN,
       tilt = NaN
