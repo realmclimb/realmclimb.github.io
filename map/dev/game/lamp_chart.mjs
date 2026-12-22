@@ -5,7 +5,7 @@ export const LAMPS = [[702, 352], [628, 400], [706, 440], [634, 497], [690, 548]
 const NAMES = ['第一盞', '第二盞', '第三盞', '第四盞', '第五盞', '第六盞', '第七盞']
 const RIVER = [[590, 790], [630, 720], [660, 650], [652, 592], [660, 520], [668, 450], [662, 380], [655, 310], [650, 240]]
 const VIEW = { x0: 548, x1: 792, y0: 326, y1: 692 }
-const PLACES = [['艾柏城', 580, 338], ['萊特岬', 588, 366], ['克雷渡', 712, 462], ['艾柏水門', 598, 588], ['貝洛池', 606, 684]]
+const PLACES = [['艾柏城', 578, 335], ['萊特岬', 588, 368], ['克雷渡', 724, 462], ['艾柏水門', 594, 578], ['貝洛池', 606, 684]]
 
 // 目前這一句要看到什麼。lit＝已點亮的盞數（累計）、add＝這一句新點亮的、link＝連到第幾盞、scrape＝被刮掉的那一段、note＝旁邊的小字
 export function chartOf(at) {
@@ -29,14 +29,25 @@ export function layoutChart(vw, vh, dlg) {
 
 const NS = 'http://www.w3.org/2000/svg'
 const px = ([x, y]) => [x - VIEW.x0, VIEW.y1 - y]
+const at = (x, y) => px([x, y]).join(' ')
+const hill = (x, y) => `M${at(x, y)}q7 -11 14 0m-5 -3q6 -9 13 2`
+const INK = [
+  ['', `M${at(550, 349)}h54v22m-54 -22v22m8 -22v-5h7v5m9 0v-5h7v5m9 0v-5h7v5`],
+  ['gate', `M${at(633, 590)}h38m-38 -6v12m38 -12v12`],
+  ['', `M${at(652, 452)}l8 -3m5 -2l8 -3m5 -2l8 -3`],
+  ['', [[560, 420], [578, 440], [556, 470], [742, 392], [760, 412], [748, 520], [768, 540], [560, 520], [742, 600], [764, 622]].map((p) => hill(...p)).join('')],
+]
 const CSS = `
 .lamp-chart{position:fixed;inset:auto;margin:0;padding:12px 14px 10px;transform:rotate(-.6deg);aspect-ratio:244/366;box-sizing:content-box;border:0;overflow:visible;pointer-events:none;
  background:radial-gradient(circle at 30% 20%,#f3e4bd,#e2cb97 60%,#c9ab72);border-radius:5px 9px 4px 8px;box-shadow:0 10px 34px #000a,inset 0 0 26px #8a6a3466;color:#3b2a17;font-family:inherit}
 .lamp-chart:not([hidden]){animation:lc-open .35s ease-out}
 .lamp-chart svg{width:100%;height:100%;display:block;overflow:visible}
-.lamp-chart text{font-size:10.5px;fill:#5b4529;paint-order:stroke;stroke:#ecd9ac;stroke-width:3px}
-.lamp-chart .nm{font-size:12.5px;font-weight:700;fill:#2f1f0e}
+.lamp-chart text{font-size:12px;fill:#5b4529;paint-order:stroke;stroke:#ecd9ac;stroke-width:3px}
+.lamp-chart .nm{font-size:15px;font-weight:700;fill:#2f1f0e}
 .lamp-chart .rv{fill:none;stroke:#6f9fae;stroke-width:15;stroke-linecap:round;opacity:.75}
+.lamp-chart .bk{fill:none;stroke:#7d6238;stroke-width:18;stroke-linecap:round;opacity:.55}
+.lamp-chart .ink{fill:none;stroke:#7d6238;stroke-width:1.6;stroke-linecap:round;opacity:.8}
+.lamp-chart .gate{stroke:#5b4025;stroke-width:4;opacity:1}
 .lamp-chart .rv.on{animation:lc-river 1.6s ease-in-out infinite}
 .lamp-chart .ln{fill:none;stroke:#3a2918;stroke-width:2.2;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:0}
 .lamp-chart .ln.new{animation:lc-draw .7s both}
@@ -46,7 +57,7 @@ const CSS = `
 .lamp-chart .new .glow{animation:lc-pulse 1.3s ease-in-out infinite}
 .lamp-chart .scr{stroke:#8a6a3c;stroke-width:2;opacity:.9;fill:none}
 .lamp-chart .miss{fill:none;stroke:#b3261e;stroke-width:2.2;stroke-dasharray:5 4;animation:lc-pop .4s both}
-.lamp-chart .note{font-size:12px;font-weight:700;fill:#b3261e}
+.lamp-chart .note{font-size:14px;font-weight:700;fill:#b3261e}
 @keyframes lc-open{from{opacity:0;transform:rotate(-.6deg) scaleY(.7)}}
 @keyframes lc-pop{from{opacity:0;transform:scale(.3)}}
 @keyframes lc-draw{from{stroke-dashoffset:1}}
@@ -102,7 +113,9 @@ export function mountLampChart({ root = document.body, sound = () => {} } = {}) 
     for (let i = 1; i < R.length - 1; i++) d += `Q${R[i].join(' ')} ${(R[i][0] + R[i + 1][0]) / 2} ${(R[i][1] + R[i + 1][1]) / 2}`
     const clip = el('clipPath', { id: 'lc-clip' })
     clip.append(el('rect', { x: 0, y: 0, width: VIEW.x1 - VIEW.x0, height: VIEW.y1 - VIEW.y0 }))
-    svg.append(clip, el('path', { d, class: 'rv' + (c.river ? ' on' : ''), 'clip-path': 'url(#lc-clip)' }))
+    svg.append(clip, el('path', { d, class: 'bk', 'clip-path': 'url(#lc-clip)' }), el('path', { d, class: 'rv' + (c.river ? ' on' : ''), 'clip-path': 'url(#lc-clip)' }))
+    // 手繪的地形：城牆、水門、渡口的虛線、坡地的短筆觸
+    for (const [cls, dd] of INK) svg.append(el('path', { class: 'ink ' + cls, d: dd }))
     for (const [n, x, y] of PLACES) {
       const [u, v] = px([x, y])
       svg.append(el('text', { x: u, y: v, 'text-anchor': 'middle' }, n))
