@@ -225,13 +225,6 @@ export function animal(T, m, skin) {
     const ramp = (k, v) => (slew[k] = fresh ? v : slew[k] + clamp(v - slew[k], dt * 20))
     // 假動作的節拍在硬直時照樣走，回到追擊那格可能已經踏到一半
     const feint = (slew[7] = fresh ? 0 : slew[7] + clamp((st === 'chase' && wolf ? c.v2Feint || 0 : 0) - slew[7], dt * 6))
-    // 岩羊只有一段輕受擊片段，重擊看不出差別。硬直 0.35 秒以上時整隻被打退：後腿坐低、前半身離地仰起、
-    // 頭角甩向受力那一側，撐到硬直過半再晃一下站穩。四蹄由 limb 鎖在原地，靠肘膝吸收。
-    const heavy = goat && st === 'stag' && c.stagD >= 0.35 ? c.t / c.stagD : -1
-    const knock = heavy < 0 ? 0 : ease(heavy / 0.13) * (1 - ease((heavy - 0.42) / 0.5))
-    const sway = heavy < 0 ? 0 : ease(heavy / 0.13) * Math.cos(heavy * 9.4) * (1 - ease((heavy - 0.3) / 0.7))
-    // 受力方向取自命中時的反作用（沒有就當正面），側面挨打頭往另一側甩
-    const hitSide = Math.sin(arc(Math.atan2(c.rcX || 0, c.rcY || 0) - m.head)) < -0.2 ? -1 : 1
     const wind = ramp(0, st === 'wind' ? ease(c.t / c.wind) : 0)
     const u = st === 'strike' && M ? c.t / M.strike : 0
     const kick = action && M?.behind
@@ -295,10 +288,10 @@ export function animal(T, m, skin) {
     const gather = (cat ? 0.185 : boar ? 0.12 : deer || goat ? 0.112 : 0.137) * sink
     const height =
       scale *
-      (-gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight - 0.13 * knock)
+      (-gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight)
     const surge =
       scale *
-      (-0.2 * loading + (claw ? 0.06 : 0.195) * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3) - 0.2 * knock)
+      (-0.2 * loading + (claw ? 0.06 : 0.195) * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3))
     offset.set(shift, height * weight, surge * weight).divide(g.scale)
     model.position.add(offset)
     if (lunge.now > 0) model.position.add(offset.copy(lunge.v).applyQuaternion(inv.copy(g.quaternion).invert()).divide(g.scale))
@@ -306,9 +299,9 @@ export function animal(T, m, skin) {
     const pulse = 0.048 * breath * wait + 0.052 * trot * phase + 0.11 * fast * Math.sin(cycle - 0.7)
     rotate(
       hip,
-      weight * (0.07 * loading - 0.065 * plant - 0.2 * knock),
-      weight * (0.21 * drag + 0.1 * hitSide * sway),
-      weight * (0.06 * scanning - 0.25 * lean + 0.09 * hitSide * sway),
+      weight * (0.07 * loading - 0.065 * plant),
+      weight * (0.21 * drag),
+      weight * (0.06 * scanning - 0.25 * lean),
     )
     rotate(
       back,
@@ -318,9 +311,9 @@ export function animal(T, m, skin) {
     )
     rotate(
       chest,
-      weight * (0.12 * sink + 0.14 * dive + 0.36 * rock - 0.22 * recoil - 0.08 * lift + 0.34 * pulse - 0.12 * knock),
-      weight * (-0.45 * bend - 0.17 * look + 0.115 * scanning - 0.12 * recoil + 0.1 * hitSide * sway),
-      weight * (-0.48 * lean + 0.13 * recoil + 0.05 * hitSide * sway),
+      weight * (0.12 * sink + 0.14 * dive + 0.36 * rock - 0.22 * recoil - 0.08 * lift + 0.34 * pulse),
+      weight * (-0.45 * bend - 0.17 * look + 0.115 * scanning - 0.12 * recoil),
+      weight * (-0.48 * lean + 0.13 * recoil),
     )
     // 野鹿、岩羊、野豬衝撞用角和獠牙頂人：衝刺時頭壓低，真的撞到才上挑
     const horn = (deer || goat || boar) && action && M.shape === 'line'
@@ -339,15 +332,15 @@ export function animal(T, m, skin) {
     const swipe = st === 'strike' && c.mv === 'tiger_swipe' ? 0.35 * Math.sin(2 * Math.PI * u) : 0
     rotate(
       neck,
-      weight * (nod - 0.37 * rock - 0.3 * knock),
-      weight * (-0.46 * look - 0.28 * bend + swipe + 0.5 * hitSide * sway),
-      weight * (-0.19 * bend + 0.2 * hitSide * sway),
+      weight * (nod - 0.37 * rock),
+      weight * (-0.46 * look - 0.28 * bend + swipe),
+      weight * (-0.19 * bend),
     )
     rotate(
       head,
       weight * (-0.52 * pulse - 0.17 * rock - 0.08 * loading - 0.07 * scanning - 0.3 * fling),
       weight * (-0.19 * look - 0.14 * bend),
-      weight * (0.1 * wait * Math.sin(2.47 * t) + 0.26 * lean + 0.22 * hitSide * sway),
+      weight * (0.1 * wait * Math.sin(2.47 * t) + 0.26 * lean),
     )
     rotate(jaw, weight * (0.13 + 0.08 * breath + 0.26 * loading + 0.19 * launch), 0, 0)
     const twitch = Math.max(0, Math.sin(3.43 * t)) ** 8

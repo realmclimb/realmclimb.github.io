@@ -932,10 +932,10 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
    ibex_ram:{name:'下坡衝撞',clip:'ibex_ram',shape:'line',wind:.8,strike:.5,recover:1.1,dash:9,w:2,min:4,max:11,dmg:1.1,heavy:1,cd:5,off:.2}},
   // 動作對照表（片段在 c/ibex.json、c/ibex_combat.json，由 dev/animation/ibex_bake.mjs 烤好、貼好地）。新片段烤進去後只改這裡。
   //   12-21 製作人補的 Meshy 動作：待機 fawn_idle、走 fawn_walk02、小跑 horse_Canter、逃跑 horse_Sprint、警戒 cattle_alert；
-  //   受擊、頂角、衝撞用 12-02 動作實驗室片段（受擊只有一段，輕重共用；重擊的踉蹌、坐退、甩頭由 quadruped_v2.mjs 疊加，hitHlen＝片段長度）。
+  //   受擊、頂角、衝撞用 12-02 動作實驗室片段（輕受擊）；重受擊與僵直用製作人補的豹畏縮（ibex_cower，見 MOB_CLIP）。
   //   死亡：cattle_dead 量出來是「已經躺平」的靜止姿勢（1.67 秒內最高點一直 0.73 m，沒有倒下的過程），直接接會從站著瞬間變躺著，
   //   所以先用實驗室會倒下的 ibex_deathL／ibex_deathR（約 0.9 秒著地＝fall）；I_cattle_dead 留在 c/ibex.json，Astra 可以接在倒地後面。
-  //   吃草還沒有合適片段（fawn_idle01 低頭太誇張，製作人說先不用）：暫代＝待機時頭往下點（restLook），等 Astra 細修
+  //   低頭嗅聞：ibex_graze（fawn_idle01 修成低到腿前就停，12-22），由地圖的 beginPause 播
   idle:'I_fawn_idle',walk:'I_fawn_walk02',trot:'I_horse_Canter',run:'I_horse_Sprint',alert:'I_cattle_alert',
   hitL:'ibex_hit1',hitH:'ibex_hit1',death:['ibex_deathL','ibex_deathR']}};
 /* 12-18 製作人：所有生物生命 ×2、防禦 ×1.25、攻擊 ×1.25（掉落金幣 ×1.5 在 loot.mjs、擊殺經驗 ×1.25 在 growKill）。
@@ -1345,7 +1345,7 @@ function packReady(m,focus){
 }
 // 12-22 只和片段對時有關、不影響戰鬥的數字。放在數值表外面，數值指紋測試才看得出戰鬥數值有沒有被動到。
 //   fall＝軀幹著地秒數（揚塵）、fallOff＝遠景倒地片段跳過站著的那段、hitHlen＝重受擊片段長度（預設 1.8）
-const MOB_CLIP={wolf:{fall:.7,fallOff:.68},boar:{fall:.62,fallOff:.58},deer:{fall:.74,hitH:'deer_cower',hitHlen:2},ibex:{hitHlen:.77}};
+const MOB_CLIP={wolf:{fall:.7,fallOff:.68},boar:{fall:.62,fallOff:.58},deer:{fall:.74,hitH:'deer_cower',hitHlen:2},ibex:{hitH:'ibex_cower',hitHlen:2}};
 function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLIP[m.sp],st:'roam',t:0,hp:C.hp,max:C.hp,flash:0,ftone:0,vx:0,vy:0,cd:.5+Math.random()*.5,mcd:{},immune:0,neck:m.g.getObjectByName("neck_01")||m.g.getObjectByName("neck1"),baseQ:new THREE.Quaternion(),basePos:new THREE.Vector3(),posed:false,rcV:0,rcP:0,rcX:0,rcY:0};
  if(C.timid){
   // Meshy 載入失敗時仍有舊片段，戰鬥與後續物種不受影響。

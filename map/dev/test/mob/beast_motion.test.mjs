@@ -139,7 +139,7 @@ test('死亡一中刀就倒：髖部 0.8 秒內落地，左右都會倒，近景
     }
 })
 
-test('岩羊重受擊：頭角甩開、髖部坐低，和輕受擊看得出差別；四蹄不離地', async () => {
+test('岩羊重受擊：用製作人補的縮身片段，頭閃開、身體後坐，和輕受擊看得出差別；一直有蹄踩地', async () => {
   const S = flat,
     out = {}
   for (const [k, dur] of [['輕', 0.18], ['重', 0.6]]) {
@@ -150,22 +150,23 @@ test('岩羊重受擊：頭角甩開、髖部坐低，和輕受擊看得出差�
     aim(S, m, 8)
     for (let i = 0; i < 30; i++) S.tick()
     const a = p.local(p.read()),
-      hip = p.read().hip.y
+      hip = p.read().hip
     S.mobStagger(m, dur)
     c.rcP = 0.6
+    if (dur >= 0.35) assert.equal(c.anim, 'ibex_cower')
     let head = 0, sink = 0
     while (c.st === 'stag') {
       S.tick()
       const r = p.read(),
         b = p.local(r)
-      head = Math.max(head, Math.hypot(...b.crown.map((v, j) => v - a.crown[j])))
-      sink = Math.max(sink, hip - r.hip.y)
+      head = Math.max(head, Math.hypot(...b.snout.map((v, j) => v - a.snout[j])))
+      sink = Math.max(sink, r.hip.distanceTo(hip))
       assert.ok(Math.min(...r.feet) < 0.04)
     }
     out[k] = { head, sink }
   }
-  assert.ok(out.重.head > 0.6 && out.重.head > 1.35 * out.輕.head, JSON.stringify(out))
-  assert.ok(out.重.sink > 0.14 && out.重.sink > 1.6 * out.輕.sink, JSON.stringify(out))
+  assert.ok(out.重.head > 0.6 && out.重.head > 1.6 * out.輕.head, JSON.stringify(out))
+  assert.ok(out.重.sink > 0.3 && out.重.sink > 1.6 * out.輕.sink, JSON.stringify(out))
 })
 
 test('判傷那一格，攻擊部位在主角身上：口鼻、角、爪的水平距離與高度', async () => {
@@ -582,23 +583,29 @@ test('連續打一場：選招、瞄準、出招、挨刀打斷都走正式流�
   }
 })
 
-test('野鹿：吃草時吻端與鹿角不插進地面、四蹄踩地；死亡鹿角不穿地；重受擊用縮身片段', async () => {
-  const S = flat,
-    m = await S.spawn('deer'),
-    p = probe(m)
-  S.env.window.RC_SAFE = true
-  aim(S, m, 15)
-  Object.assign(m, { st: 'idle', t: 9, restFor: 9, graze: true })
-  S.mobAnim(m, 'deer_graze', 0.35, true, 2.05)
-  let nose = 9
-  for (let i = 0; i < 150; i++) {
+test('野鹿、岩羊低頭嗅聞：嘴低到草上、頭不伸到前腿底下、四蹄踩地；重受擊用縮身片段', async () => {
+  const S = flat
+  for (const [sp, name, hit, reach, hoof] of [['deer', 'deer_graze', 'deer_cower', 0.25, 0.1], ['ibex', 'ibex_graze', 'ibex_cower', 0.4, 0.12]]) {
+    const m = await S.spawn(sp),
+      p = probe(m)
+    S.env.window.RC_SAFE = true
+    aim(S, m, 15)
+    Object.assign(m, { st: 'idle', t: 9, restFor: 9, graze: true })
+    S.mobAnim(m, name, 0.35, true, m.acts[name].getClip().duration / 2.6)
+    let nose = 9
+    for (let i = 0; i < 150; i++) {
+      S.tick()
+      const r = p.read(1 / 60, true),
+        b = p.local(r)
+      nose = Math.min(nose, r.at.snout.y)
+      if (i > 25) assert.ok(r.low > -0.03 && Math.max(...r.feet) < hoof, `${sp} 第 ${i} 格最低 ${r.low.toFixed(3)} 蹄 ${r.feet.map((x) => x.toFixed(2))}`)
+      // 製作人退過：原片低到最底時頭折進前腿下面
+      const back = Math.max(b.pawL[0], b.pawR[0]) - b.snout[0]
+      assert.ok(back < 0.15, `${sp} 第 ${i} 格吻端落到前蹄後面 ${back.toFixed(2)}`)
+    }
+    assert.ok(nose < reach, `${sp} 吻端沒有低到草上 ${nose}`)
+    S.mobStagger(m, 0.6)
     S.tick()
-    const r = p.read(1 / 60, true)
-    nose = Math.min(nose, r.at.snout.y)
-    if (i > 25) assert.ok(r.low > -0.03 && Math.max(...r.feet) < 0.15, `第 ${i} 格最低 ${r.low.toFixed(3)} 蹄 ${r.feet.map((x) => x.toFixed(2))}`)
+    assert.equal(m.cb.anim, hit)
   }
-  assert.ok(nose < 0.25, '吻端沒有低到草上 ' + nose)
-  S.mobStagger(m, 0.6)
-  S.tick()
-  assert.equal(m.cb.anim, 'deer_cower')
 })
