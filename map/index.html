@@ -2564,7 +2564,7 @@ const SPAWN=[['boar',385,215,3,22],['boar',330,150,3,40],['boar',250,330,2,30],[
    搬到薩洛坡風口兩側的坡上：東坡 (548,476)、西北坡 (474,503)，離旗子原位 45～50 m，支線 02 羊群演出的鏡頭（看西南）拍不到牠們。
    隻數與在 SPAWN 裡的順序不變，多人同步編號（160～167）照舊 */
 // 12-22 第一幕教學戰的任務野獸（位置同 dev/game/act1_cast.mjs 的 SOLO）：只在自己畫面、不進多人同步（mobsync 跳過 m.solo）、不重生，任務走到那一步才放出來
-const QSOLO=[['boar',440,247,1,2,undefined,'q-boar'],['wolf',394,226,1,2,undefined,'q-wolf']];
+const QSOLO=[['boar',434,250.5,1,2,undefined,'q-boar'],['wolf',404,236,1,2,undefined,'q-wolf']];
 // 增員和重生都從地表檢查，不能把屋頂當成地面。隨機取點失敗時先試中心，再逐圈找空地。
 function spawnClear(X,Y){
  const g=gridH(X,Y);
@@ -8906,7 +8906,7 @@ function qPlay(e){const id=e.id;
   },900)
  }
  else if(id==='lynxImpact'){if(window.__act1)__act1.obsBroken(true);CB.shake=Math.max(CB.shake,.4);if(!window.RC_AUDIO?.play('obsBreak'))sfx('down',1);toast('有東西撞上了觀測台！')}
- else if(id==='gavinInjured')toast('蓋文被撞下觀測台，受了傷。')
+ else if(id==='gavinInjured'){castTick();toast('蓋文被撞下觀測台，受了傷。')}   /* 抉擇對話開著時 questTick 停住，趁鏡頭還朝著對岸就讓他倒下、露米跑過去 */
  else if(id==='lynxFight'){QLYNX=true;window.__demo.lynx(true,592,343);
   // 快速回應遠岸時，過場可能還剩三秒以上。沿原曲線淡出，讓玩家在對峙期間取回視角。
   if(CINE.t<CINE.dur)CINE.t=CINE.dur-Math.min(.7,CINE.t,CINE.dur-CINE.t)
@@ -9034,10 +9034,12 @@ function castPose(w,pose){if(!pose&&!w.tilt)return;if(!w.tilt){w.tilt=new THREE.
 const soloMob=id=>MOBS.find(m=>m.solo===id);
 function soloTick(){if(!A1C||!QST)return;const want=A1C.soloOf(QST.view());
  for(const m of MOBS){if(!m.solo||!m.cb)continue;const c=m.cb,dead=c.st==='dead';
+  // 被打倒回來再戰時，教學野獸不補血：第一次玩、只會按攻擊的人多試一次就打得過，不會無限重來（數值本身不動）
+  if(!m.hide&&!dead){if(c.hp<m.soloHp)m.soloHp=c.hp;else if(c.hp>m.soloHp)c.hp=m.soloHp}
   if(!m.hide&&(dead?c.t>6:m.solo!==want&&(!c.agg||Math.hypot(P.X-m.X,P.Y-m.Y)>60))){m.hide=true;m.g.visible=false;if(CB.target===m)CB.target=null;if(CB.lock===m)CB.lock=null;continue}
   if(m.solo!==want||!m.hide)continue;
   const S=A1C.SOLO.find(q=>q.id===want),[X,Y]=mobSpot(S.x,S.y,5);m.X=X;m.Y=Y;m.y=mobSupport(X,Y,m,gridH(X,Y)+.05);m.hx=X;m.hy=Y;m.rad=2;m.head=Math.atan2(P.X-X,P.Y-Y)+1.2;
-  m.v1=0;m.st='idle';m.t=2;m.bfOk=false;m.hide=false;m.g.visible=true;c.hp=c.max;c.st='roam';c.agg=false;c.pz=null;c.sink=0;c.t=0;c.introT=0;c.immune=0;c.noRespawn=1;mobAnim(m,c.idle,.3)}}
+  m.v1=0;m.st='idle';m.t=2;m.bfOk=false;m.hide=false;m.g.visible=true;c.hp=m.soloHp=c.max;c.st='roam';c.agg=false;c.pz=null;c.sink=0;c.t=0;c.introT=0;c.immune=0;c.noRespawn=1;mobAnim(m,c.idle,.3)}}
 // 12-22 第一幕結尾卡（dev/game/act_end.mjs）：查到什麼、下一步去哪。模組載不到就退回原本那一行提示
 let ACTEND=null;
 function actEnd(flags){import('./dev/game/act_end.mjs').then(m=>{ACTEND=ACTEND||m.mountActEnd({busy:()=>!!window.RC_MODAL||CB.dead||inCombat()||mmBig,onModal(open){panelSound(open);window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});window.__actEnd=ACTEND;ACTEND.show(m.cardOf({flags}))}).catch(e=>{console.log('act end fail',e.message);toast('第一幕〈信落艾柏〉完成')})}

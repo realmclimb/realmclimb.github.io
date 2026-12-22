@@ -30,8 +30,8 @@ export function castOf(v) {
 
 // 任務野獸（只有自己看得到、不進多人同步、不重生）：確保走到就有得打。同種的野外野獸打倒也算數，載入失敗也不會卡住。
 export const SOLO = [
-  { id: 'q-boar', sp: 'boar', x: 440, y: 247 },
-  { id: 'q-wolf', sp: 'wolf', x: 394, y: 226 },
+  { id: 'q-boar', sp: 'boar', x: 434, y: 250.5 },
+  { id: 'q-wolf', sp: 'wolf', x: 404, y: 236 }, // 離拖痕那群野豬 28 m，真的只有牠一隻
 ]
 export function soloOf(v) {
   if (v?.quest === '01' && v.step === 1) return 'q-boar'
