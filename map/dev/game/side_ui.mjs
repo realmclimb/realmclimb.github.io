@@ -18,9 +18,13 @@ const CSS = `
 #rcQuest .rcs-quote{font:500 16px/1.7 var(--pm-serif,serif);color:var(--ui-text,#f7f4ea);border-left:3px solid #ffffff30;padding:2px 0 2px 12px;margin:8px 0}
 #rcQuest .rcs-bar{height:6px;border-radius:3px;background:#ffffff1c;margin:6px 0 10px;overflow:hidden}
 #rcQuest .rcs-bar i{display:block;height:100%;background:#7fd28a}
-#rcQuest .rcs-goal{display:flex;justify-content:space-between;margin-top:12px;font-weight:700;color:var(--ui-text,#f7f4ea)}
+#rcQuest .rcs-goal{display:flex;justify-content:space-between;margin-top:8px;font-weight:700;color:var(--ui-text,#f7f4ea)}
 #rcQuest .rcs-goal i{font-style:normal;font-variant-numeric:tabular-nums;color:#9fe0a6}
-#rcQuest .rcs-how{margin:0;font-size:14px;line-height:1.6;color:var(--ui-dim,#aec3ce)}
+#rcQuest .rcs-brief-short{margin:4px 0 6px!important;padding:0!important;border:0!important;font-size:15px!important}
+#rcQuest .rcs-how{margin:0!important;padding:0!important;border:0!important;font-size:14px!important;line-height:1.55!important;color:var(--ui-dim,#aec3ce)}
+#rcQuest .rcs-goal+.rcs-bar{margin-bottom:6px}
+#rcQuest .rcs-any{margin-top:18px}
+@media (max-height:800px){#rcQuest .rcs-practice{padding-top:22px}#rcQuest .rcs-practice::after{display:none}}
 #rcQuest .rcs-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:14px}
 #rcQuest .rcs-empty{color:var(--ui-dim,#aec3ce);font-size:14px;line-height:1.7}
 #rcSideTrack{position:fixed;z-index:40;right:var(--quest-right,14px);width:min(314px,46vw);display:grid;gap:4px;pointer-events:none}
@@ -102,11 +106,13 @@ const STATUS = { locked: '尚未開放', available: '可接取', active: '進行
 // 防身練習的做法：按鍵讀玩家目前的設定；沒設定就講去哪裡設
 export function practiceHow(kind, label = (a) => gameInput.label(a), touch = typeof window !== 'undefined' && 'ontouchstart' in window) {
   const [action, name, button] = kind === 'parry' ? ['guard', '格擋', '擋'] : ['dodge', '翻滾／閃避', '閃']
-  const key = touch ? '「' + button + '」' : label(action)
+  const own = label(action),
+    key = touch ? '「' + button + '」' : /^[左中右]鍵$/.test(own) ? '滑鼠' + own : own === '空白' ? '空白鍵' : own
   if (!key || key === '—') return '「' + name + '」還沒設定按鍵，請到遊戲選單的「按鍵設定」指定。'
+  const pad = /^[\w ]+$/.test(key || '') ? ' ' + key + ' ' : key // 英文鍵名前後留空，中文鍵名直接接
   return kind === 'parry'
-    ? '面向野獸，在牠打中你的前一瞬間按下 ' + key + '。太早按住只會變成一般格擋。'
-    : '在野獸打中你的前一瞬間按下 ' + key + '。太早翻開，牠打空了就不算。'
+    ? '面向野獸，在牠打中你的前一瞬間按下' + pad + '。太早按住只算一般格擋。'
+    : '在野獸打中你的前一瞬間按下' + pad + '。太早翻開，牠打空就不算。'
 }
 
 // opts：side、board（引擎）、practice（防身練習，可省略）、qui（主線介面）、onModal(open)、where()＝[玩家 X, Y]、targetPos(marker)＝目前位置（NPC 會走動）
@@ -230,8 +236,9 @@ export function mountSideUI({ side, board, practice = null, qui, onModal = () =>
 
   // ---------- 任務日誌分頁 ----------
   function practiceDetail(detail, v) {
+    detail.className = 'rcq-brief rcs-practice'
     detail.append(make('small', '', '隨時可做　·　' + (v.state === 'done' ? '已完成' : '進行中')), make('h2', '', v.title))
-    detail.append(make('p', '', '跟野獸交手時順便練。哪種野獸都算，不做也不影響故事。'))
+    detail.append(make('p', 'rcs-brief-short', '跟野獸交手時順便練。哪種野獸都算，不做也不影響故事。'))
     for (const k of ['parry', 'dodge']) {
       const g = make('div', 'rcs-goal', KIND_NAME[k])
       g.append(make('i', '', v[k] + '／' + v.need))
@@ -289,7 +296,7 @@ export function mountSideUI({ side, board, practice = null, qui, onModal = () =>
           h.rerender()
         }
         row.append(make('em', '', '練'), make('strong', '', pv.title), make('small', '', pv.pending ? '已完成・獎勵待領' : pv.state === 'done' ? '已完成' : KIND_NAME.parry + ' ' + pv.parry + '／' + pv.need + '・' + KIND_NAME.dodge + ' ' + pv.dodge + '／' + pv.need))
-        list.append(make('h3', '', '隨時可做'), row)
+        list.append(make('h3', 'rcs-any', '隨時可做'), row)
       }
       if (onDrill) practiceDetail(detail, pv)
       const q = !onDrill && qs.find((x) => x.id === sel)
