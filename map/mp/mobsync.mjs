@@ -553,6 +553,10 @@ export function createMobSync(room, world) {
     if (show && show !== n.show) {
       c.show = show
       c.showT = 0
+      c.showHp = r[5] // 演到一半換手成主控時，照樣挨打就停
+    } else if (!show && n.show && c.show === n.show) {
+      // 主控那邊演完或被打斷：這裡立刻停，還沒響的嚎叫也不再響。姿勢由播放器的接續層混回追擊
+      c.show = null
     }
     n.show = show
     if (c.timid) c.rammed = !!(r[18] & 2)
