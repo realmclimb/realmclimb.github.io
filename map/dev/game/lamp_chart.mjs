@@ -17,10 +17,20 @@ export function chartOf(at) {
   return null
 }
 
+// 圖放哪裡、多大：照對話框左邊與上方真正剩下的空間算，離視窗邊與對話框都留 12 像素。左邊、上方哪邊放得大就放哪邊。
+const PAD_X = 28, PAD_Y = 22, GAP = 12, RATIO = 244 / 366, MAX = 560, LEAN = 6
+export function layoutChart(vw, vh, dlg) {
+  const fit = (w, h) => Math.max(0, Math.min(MAX, h - PAD_Y - LEAN, (w - PAD_X - LEAN) / RATIO))
+  const side = fit(dlg.left - GAP * 2, vh - GAP * 2), top = fit(vw - GAP * 2, dlg.top - GAP * 2)
+  const left = side >= top, h = Math.floor(left ? side : top), W = h * RATIO + PAD_X, H = h + PAD_Y
+  if (left) return { place: 'side', h, x: Math.round(dlg.left - GAP - LEAN / 2 - W), y: Math.round(Math.max(GAP, Math.min(vh - GAP - H, (vh - H) / 2))) }
+  return { place: 'top', h, x: Math.round((vw - W) / 2), y: Math.round(dlg.top - GAP - LEAN / 2 - H) }
+}
+
 const NS = 'http://www.w3.org/2000/svg'
 const px = ([x, y]) => [x - VIEW.x0, VIEW.y1 - y]
 const CSS = `
-.lamp-chart{position:fixed;inset:auto;left:max(12px,calc(50% - min(330px,47vw) - 14px));top:50%;margin:0;padding:12px 14px 10px;transform:translate(-100%,-54%) rotate(-.6deg);height:min(50vh,560px);aspect-ratio:244/366;box-sizing:content-box;border:0;overflow:visible;pointer-events:none;
+.lamp-chart{position:fixed;inset:auto;margin:0;padding:12px 14px 10px;transform:rotate(-.6deg);aspect-ratio:244/366;box-sizing:content-box;border:0;overflow:visible;pointer-events:none;
  background:radial-gradient(circle at 30% 20%,#f3e4bd,#e2cb97 60%,#c9ab72);border-radius:5px 9px 4px 8px;box-shadow:0 10px 34px #000a,inset 0 0 26px #8a6a3466;color:#3b2a17;font-family:inherit}
 .lamp-chart:not([hidden]){animation:lc-open .35s ease-out}
 .lamp-chart svg{width:100%;height:100%;display:block;overflow:visible}
@@ -37,14 +47,12 @@ const CSS = `
 .lamp-chart .scr{stroke:#8a6a3c;stroke-width:2;opacity:.9;fill:none}
 .lamp-chart .miss{fill:none;stroke:#b3261e;stroke-width:2.2;stroke-dasharray:5 4;animation:lc-pop .4s both}
 .lamp-chart .note{font-size:12px;font-weight:700;fill:#b3261e}
-@keyframes lc-open{from{opacity:0;transform:translate(-100%,-54%) rotate(-.6deg) scaleY(.7)}}
+@keyframes lc-open{from{opacity:0;transform:rotate(-.6deg) scaleY(.7)}}
 @keyframes lc-pop{from{opacity:0;transform:scale(.3)}}
 @keyframes lc-draw{from{stroke-dashoffset:1}}
 @keyframes lc-pulse{50%{opacity:.95;transform:scale(1.5)}}
 @keyframes lc-river{50%{stroke:#8fd0e6;opacity:1}}
 .lamp-chart g,.lamp-chart circle{transform-box:fill-box;transform-origin:center}
-/* 視窗太窄、對話框旁邊放不下：改放上方 */
-@media (max-width:1180px){.lamp-chart{left:50%;top:10px;height:34vh;transform:translateX(-50%)}@keyframes lc-open{from{opacity:0}}}
 `
 
 export function mountLampChart({ root = document.body, sound = () => {} } = {}) {
@@ -66,6 +74,15 @@ export function mountLampChart({ root = document.body, sound = () => {} } = {}) 
     return n
   }
   const path = (pts) => 'M' + pts.map((p) => px(p).join(' ')).join('L')
+  function place() {
+    if (host.hidden) return
+    const d = document.querySelector('.rcq-modal[open]')?.getBoundingClientRect()
+    if (!d) return
+    const l = layoutChart(innerWidth, innerHeight, d)
+    Object.assign(host.style, { height: l.h + 'px', left: l.x + 'px', top: l.y + 'px' })
+    host.dataset.place = l.place
+  }
+  addEventListener('resize', place)
   function hide() {
     if (host.hidden) return
     host.hidden = true
@@ -128,6 +145,7 @@ export function mountLampChart({ root = document.body, sound = () => {} } = {}) 
       if (host.matches(':popover-open')) host.hidePopover()
       host.showPopover()
     }
+    place()
   }
   return { show, hide, get isOpen() { return !host.hidden } }
 }

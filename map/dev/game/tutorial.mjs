@@ -18,7 +18,7 @@ function copy(id) {
       case 'camera': return ['環顧四周', '單指拖動畫面轉向，雙指一起拖曳看角色正面，放開回正。']
       case 'elaine': return ['路上有封信', '走到發光的標記旁，點「互動」撿起來。']
       case 'journal': return ['追蹤主線', '點任務卡開啟任務日誌，查看下一個目標。']
-      case 'combat': return ['遇上野獸', '點「攻」攻擊，按住「擋」格擋，點「閃」翻滾。']
+      case 'combat': return ['遇上野獸', '靠近野獸，點「攻」攻擊。注意牠撲過來的方向。']
       case 'skills': return ['戰鬥技能', '點「技能」開啟技能窗，學會技能後點快捷列施放。']
       case 'learn': return ['學會第一招', '點「技能」打開技能窗，挑一招按「學習」。學會後點快捷列就能施放。']
       case 'level': return ['升級了', '點下方經驗條開啟能力值面板，分配能力點數。']
@@ -40,16 +40,13 @@ function copy(id) {
       return ['路上有封信', '走到發光的標記旁，按 ', { action: 'interact' }, ' 撿起來。']
     case 'journal':
       return ['追蹤主線', '右側顯示下一個目標和距離。按 ', { action: 'journal' }, ' 或點任務卡開啟任務日誌。']
+    // 12-22 製作人：第一場只教攻擊；格擋、閃避的操作寫在日誌的「防身練習」，玩家自己打開才看得到
     case 'combat':
       return [
         '遇上野獸',
-        '按 ',
+        '靠近野獸，按 ',
         { action: 'attack' },
-        ' 攻擊，按住 ',
-        { action: 'guard' },
-        ' 格擋，按 ',
-        { action: 'dodge' },
-        ' 翻滾避開撲擊。',
+        ' 攻擊。注意牠撲過來的方向。',
       ]
     case 'skills':
       return [

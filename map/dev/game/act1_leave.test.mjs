@@ -72,6 +72,8 @@ for (const [reply, at, opt, name] of [['partial', [584, 346.5], {}, '救人'], [
       if (!c.log.lynx) assert.ok(c.window.__a1Branch, '演出期間不跳提示')
       if (c.branch?.ph === 'leave' && g.v > 0.5) lead += Math.hypot(l.X - 575, l.Y - 306) < Math.hypot(g.X - 575, g.Y - 306) ? 1 : -1
     }
+    // 從兩人起步到夜鉤猞出場，每一段空檔都有提示
+    assert.ok(c.log.toast.some((t) => /回頭喊/.test(t)) && c.log.toast.some((t) => /低吼/.test(t)))
     assert.ok(up > 0, '有扶起來')
     assert.ok(near < 1.3 && near > 0.2, '扶的時候人就在旁邊 ' + near)
     assert.ok(c.log.lynx > up + 5, '扶完還要走一段')
@@ -128,6 +130,18 @@ test('A 玩家觸發時，城裡 B 玩家看到的露米、蓋文照自己的進
     assert.doesNotMatch(s, /WALKERS|CASTAT|BRANCH|castOf/, f)
   }
   assert.doesNotMatch(readFileSync(new URL('../../mp/mobsync.mjs', import.meta.url), 'utf8'), /'lynx'/)
+})
+
+test('對圖的紙不管視窗多大都放得下：左邊或上方挑放得大的，離邊與對話框都留空隙', async () => {
+  const { layoutChart } = await import('./lamp_chart.mjs')
+  // 對話框：寬 660（或 94%）、離底 6%，高約 170～250
+  for (const [w, h] of [[1280, 720], [1366, 768], [1440, 900], [1440, 1080], [1280, 960], [1280, 1024], [1200, 1000], [1024, 768], [1600, 900], [1920, 1080], [2560, 1440], [900, 700]])
+    for (const dh of [170, 250]) {
+      const W = Math.min(660, w * 0.94), d = { left: (w - W) / 2, top: h * 0.94 - dh }, l = layoutChart(w, h, d), pw = l.h * (244 / 366) + 28, ph = l.h + 22, at = [w, h, dh, JSON.stringify(l)].join(' ')
+      assert.ok(l.x >= 10 && l.y >= 10 && l.x + pw <= w - 10 && l.y + ph <= h - 10, at)
+      assert.ok(l.x + pw <= d.left - 10 || l.y + ph <= d.top - 10, at)
+      assert.ok(l.h >= 300, '字看得清楚 ' + at)
+    }
 })
 
 test('救人段的動作只有一個入口：換成整套動作時只改 rescuePose 與 RESCUE', () => {

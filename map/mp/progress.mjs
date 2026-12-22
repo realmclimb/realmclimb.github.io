@@ -1,5 +1,5 @@
 // 上傳與兩條讀回路徑（登入換帳號、遊戲內同步）用同一套角色篩選。
-export const perCharacter = /^rc_(?:quest_act\d+|inv|loot|shop|forge|equip|bag|gold|item|hotbar|mine|seen|title|side|bounty|hidden|ledger)_(.+)$/  // 12-21 支線 rc_side_、委託 rc_bounty_、入帳收據帳本 rc_ledger_ 也按角色分開
+export const perCharacter = /^rc_(?:quest_act\d+|inv|loot|shop|forge|equip|bag|gold|item|hotbar|mine|seen|title|side|bounty|hidden|ledger|practice)_(.+)$/  // 12-21 支線 rc_side_、委託 rc_bounty_、入帳收據帳本 rc_ledger_ 也按角色分開
 export function accepts(key, cid) {
   if (!key.startsWith('rc_') || /^rc_party(?:_|$)/.test(key)) return false
   const match = perCharacter.exec(key)

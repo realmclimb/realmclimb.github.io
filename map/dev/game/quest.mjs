@@ -176,6 +176,8 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
       radius: data.targets[step.target].radius ?? 3,
       // 12-15 QA：有說話者的調查點（巡守哨的蓋文）互動提示要寫「對話」不是「調查」
       ...(step.speaker ? { speaker: step.speaker } : {}),
+      // 直線被房子擋住的路，先經過這幾個路口（地圖的 qGuide 用）
+      ...(step.via ? { via: step.via } : {}),
     }
   }
   function view() {

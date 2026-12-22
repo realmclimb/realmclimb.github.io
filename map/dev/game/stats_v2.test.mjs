@@ -99,8 +99,8 @@ test('幸運倍率＝min(1.5, 1＋幸運×0.1%)，用總幸運、不受智力限
   assert.equal(der({ luk: 50, int: 5 }).deficit.luk, 0)
 })
 
-test('怪物設定表：製作人確定的生命、防禦、攻勢，只覆蓋表內欄位；僵直條長改由規範 G／IU 決定', () => {
-  const want = { boar: [192, 25, 9], wolf: [310, 10, 8], deer: [178, 5, 8], lynx: [3000, 30, 8] }
+test('怪物設定表：製作人確定的生命、防禦、攻勢（夜鉤猞另有攻擊），只覆蓋表內欄位；僵直條長改由規範 G／IU 決定', () => {
+  const want = { boar: [192, 25, 9], wolf: [310, 10, 8], deer: [178, 5, 8], lynx: [2500, 30, 8] }
   const mobs = { boar: { hp: 280, dmg: 23 }, wolf: { hp: 332, dmg: 31 }, deer: { hp: 160, dmg: 11 }, lynx: { hp: 4144, dmg: 108 } }
   applyMobs(mobs)
   for (const k in want) {
@@ -108,7 +108,8 @@ test('怪物設定表：製作人確定的生命、防禦、攻勢，只覆蓋�
     assert.equal(mobs[k].poise, undefined, k) // 條長在 stagger.mjs，不寫進怪物資料
     assert.equal(V2.mobs[k].full, undefined, k) // 舊配點比例案的全投倍率取消
   }
-  assert.equal(mobs.wolf.dmg, 31) // 攻擊力不動
+  // 12-22 製作人 16:30：夜鉤猞攻擊 108 → 66；表裡沒寫攻擊的維持原值
+  assert.deepEqual(['boar', 'wolf', 'deer', 'lynx'].map((k) => mobs[k].dmg), [23, 31, 11, 66])
   assert.deepEqual([V.poiseNew('boar').max, V.poiseNew('wolf').max, V.poiseNew('deer').max, V.poiseNew('lynx').max], [10, 20, 8, 60])
   assert.equal(V.poiseNew('swamp'), null) // 第二幕不在 G／IU 範圍，不建條
   assert.equal(mobs.swamp, undefined)
@@ -169,7 +170,8 @@ test('能力面板預覽：以防禦 10 的目標、新暴擊倍率估算', () =
 test('模擬對照：逐刀法重現 README 三連表的「現行」與「建議」兩欄（±0.5%）', () => {
   for (const r of README.combo) {
     close(nowKill(r.sp, r.lv) / r.now, 1, 0.005)
-    close(v2Kill(r.sp, r.lv) / r.plan, 1, 0.005)
+    // README 的夜鉤猞是 12-21 的 3000 血；12-22 製作人改 2500，公式對照仍用當時的血量
+    close(v2Kill(r.sp, r.lv, r.sp === 'lynx' ? 3000 : undefined) / r.plan, 1, 0.005)
   }
 })
 

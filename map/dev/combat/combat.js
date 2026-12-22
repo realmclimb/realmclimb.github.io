@@ -94,8 +94,20 @@ function growFx(r,why){const up=r.up;
 function growExp(n,why){const r=growCalc(n);if(!r)return;GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb;growFx(r,why);growSave(r.up?'level':'exp');growHud()}
 // 12-18 T182 稽核：交回信時升級、天賦球、任務完成報酬三則同時跳出。天賦球提醒改成等任務完成提示、對話和排隊中的訊息都退下再出（最多等 20 秒）。
 function orbToast(up,t0){setTimeout(()=>{const busy=window.RC_MODAL||toastQ.length||document.querySelector('.rcq-toast:not([hidden])');if(busy&&Date.now()-t0<20000)return orbToast(up,t0);toast('獲得天賦球 ×'+up+'，'+skillOpenHint()+'學習技能')},1400)}
-function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y}}));if(!C)return;
- const g=GMON[m.sp];if(!g)return;try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}if(SV2)v2Orbs(m)}
+function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y,claim:claimId(m)}}));if(!C)return;
+ const g=GMON[m.sp];if(!g)return;if(m.claim)return claimPay(m.sp,c.lv||1,!!c.elite,g,claimId(m));try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}if(SV2)v2Orbs(m)}
+/* 12-22 Astra B18-1：任務首領（主線 04 夜鉤猞、09 沼背獸）任務沒往下走時可以再打，但每場遭遇只結算一次。
+   m.claim＝任務遭遇識別，加上角色編號就是收據（經驗在 rc_grow＋帳本，金幣素材在背包＋帳本，見 loot.mjs）。
+   天賦球跟著經驗這張收據；存檔失敗不算領過，每 5 秒再補一次，補上之前重打也不多給。 */
+function claimId(m){return m.claim?m.claim+':'+(localStorage.getItem('rc_cid')||''):''}
+const CLAIMING=new Set();
+function claimPay(sp,lv,elite,g,rc){if(CLAIMING.has(rc)||growPaid(rc))return;CLAIMING.add(rc);
+ const pay=left=>{const C=GROW.core,n=GROW.kc[sp]||0,x=C.killExp(C.monStats(g[0],lv,!!g[1]).exp,lv,GROW.lv,n,!!g[1])*DEMO_KILL_K;
+  GROW.kc[sp]=n+1;const r=growExpOnce(x,'kill',rc);
+  if(!r.ok||r.already)GROW.kc[sp]=n;
+  if(!r.ok&&left>0)return void setTimeout(()=>pay(left-1),5000);
+  CLAIMING.delete(rc);if(r.ok&&!r.already&&SV2)v2Orbs({sp,cb:{elite}})};
+ pay(60)}
 // 12-17 製作人選 C3-B：同隊隊友擊倒、自己沒出傷但在 40 m 內 → 只分全額經驗（不發 rc:kill，所以沒有掉落、不算任務擊殺、不佔首殺加成）
 function growShare(m){
  const C=GROW.core,g=GMON[m.sp],lv=m.cb.lv||1
@@ -1263,11 +1275,14 @@ function hurtHero(raw,m,heavy){if(CB.dead||window.RC_SAFE)return'none';CB.fightT
   if(skillFX)skillFX.feedback('hurt',bp,1,hero.position);else{burst(headPos(1.2),12,0xff5a40,4,.45);vignette(res==='broken'||heavy?.9:.6,'200,30,20')}sfx('hurt');heroOuch()}else CB.iframe=.15;
  dmgNum(headPos(1.9),'-'+dmg,res==='blocked'?'blk':'hurt');cbLog(['hurt',res,dmg]);
  if(CB.hp<=0)heroDie();return res}
+// 12-22 防身練習（dev/game/practice.mjs）：只送事件，不影響戰鬥。atk＝這隻野獸的第幾次攻擊（多人同步的野獸用同步的攻擊編號）
+let atkSeq=0;   // 攻擊編號全場遞增，野獸重生後也不會重複
+function practiceHit(kind,m){if(m?.cb)dispatchEvent(new CustomEvent('rc:perfect',{detail:{kind,mob:m,atk:m.net?m.net.gen+':'+m.net.attack:m.cb.atkN||0}}))}
 function perfectDodge(m){CB.dodgeI=Math.max(CB.dodgeI,.12);CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+PERFECT.st);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.stats.perfect++;CB.hs=Math.max(CB.hs,PERFECT.slow);
- dmgNum(headPos(2.5),'完美閃避','pf');vignette(.7,'150,210,255');const p=hero.position.clone().add(new THREE.Vector3(0,.08,0));ringFx(p,3,0x9fdcff,true);burst(headPos(1.2),16,0x9fdcff,4,.4);sfx('perfectDodge');RCA?.focus?.();CB.cwin=COUNTER.win;   /* 12-19 A3：心跳聲＋其他聲音短暫變悶 */cbLog(['perfect'])}
+ dmgNum(headPos(2.5),'完美閃避','pf');vignette(.7,'150,210,255');const p=hero.position.clone().add(new THREE.Vector3(0,.08,0));ringFx(p,3,0x9fdcff,true);burst(headPos(1.2),16,0x9fdcff,4,.4);sfx('perfectDodge');RCA?.focus?.();CB.cwin=COUNTER.win;   /* 12-19 A3：心跳聲＋其他聲音短暫變悶 */cbLog(['perfect']);practiceHit('dodge',m)}
 function parry(m,bp){CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+12);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.iframe=.3;CB.stats.parry++;CB.hs=Math.max(CB.hs,.1);CB.shake=Math.max(CB.shake,.25*.12);
  dmgNum(headPos(2.5),'精準格擋','pf');vignette(.55,'255,225,150');punch(1.6);contactFX?.emit(bp,1.4,true,true,camera);if(skillFX)skillFX.feedback('parry',bp);else{ringFx(bp,3,0xffe9a8);burst(bp,22,0xffe9a8,7,.35);flash(bp,1.0,0xfff2c0,.14);}sfx('block');sfx('perfectDodge');RCA?.focus?.();   /* 12-19 製作人：時機成功只用 A3 一種聲音 → 精準格擋＝格擋聲（A2）＋心跳（A3），不另做 A4 */
- feelHit(m,FEEL.parry,m.X-P.X,m.Y-P.Y,false);if(m.net?.follow)m.net.parry();else if(m.cb){mobStagger(m,m.cb.elite?.7:1.3)}CB.cwin=COUNTER.win;hPlay('Sword_BlockHit',.03,1,false);CB.blkT=.3;cbLog(['parry'])}
+ feelHit(m,FEEL.parry,m.X-P.X,m.Y-P.Y,false);if(m.net?.follow)m.net.parry();else if(m.cb){mobStagger(m,m.cb.elite?.7:1.3)}CB.cwin=COUNTER.win;hPlay('Sword_BlockHit',.03,1,false);CB.blkT=.3;cbLog(['parry']);practiceHit('parry',m)}
 const deathPose={lock:true,anim:true};
 const reviveBox=document.createElement('dialog');
 reviveBox.id='rcRevive';
@@ -2146,7 +2161,7 @@ function deerFlee(m,A,d,face,dt){
   c.mv=kick?'deer_kick':'deer_charge'
   const M=c.moves[c.mv],u=c.tel[c.mv].material.uniforms
   if(m.net)m.net.attack++
-  c.st='wind';c.t=0;c.wind=M.wind;c.route=null;c.guard=false;c.hitDone=false;m.v1=0
+  c.atkN=++atkSeq;c.st='wind';c.t=0;c.wind=M.wind;c.route=null;c.guard=false;c.hitDone=false;m.v1=0
   mobAnim(m,M.clip,.1,true,1,M.off);placeTel(m,c.mv);u.uF.value=u.uA.value=0
   return true
  }
@@ -2278,7 +2293,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
     }
     c.aimKey=null
     if(c.force?.length)c.force.shift()
-    c.searchT=0;c.lockT=0;c.jam=0;c.route=null;takePack(m,focus);if(m.net)m.net.attack++;c.mv=k;c.st='wind';c.t=0;c.hitDone=false;mobAnim(m,M.clip,.1,true,enr?1/.72:1,M.off||0);
+    c.searchT=0;c.lockT=0;c.jam=0;c.route=null;takePack(m,focus);if(m.net)m.net.attack++;c.atkN=++atkSeq;c.mv=k;c.st='wind';c.t=0;c.hitDone=false;mobAnim(m,M.clip,.1,true,enr?1/.72:1,M.off||0);
     c.wind=Math.max(.4,M.wind*(enr?.72:1));   /* 12-14 共同決議：敵人預備時間（含狂暴）下限 0.4 秒 */if(M.shape==='leap'){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}placeTel(m,k);c.tel[k].material.uniforms.uF.value=0;c.tel[k].material.uniforms.uA.value=0;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)mobWind(m);return true}}
   if(mine||PACK===m||focus?.pack===m){const mm=c.mmin!==undefined?c.mmin:(c.mmin=Math.min(...Object.values(c.moves).filter(M=>!M.behind).map(M=>M.min||0))+.3),want=Math.max(mm,c.capW?Math.min(2.2,c.capF+c.capW+HERO_R):2.2);   /* 12-15 小體型（夜鉤猞）追到身體快碰到才停，爪擊不會隔空 1.5 m 揮 */   /* 12-15 Codex PR#41：最近的招也要 2.8 m（夜鉤猞）時，太近就退開到出招距離，不會貼著主角永遠不出招 */
    if(d>want+.3){

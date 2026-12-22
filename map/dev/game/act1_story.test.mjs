@@ -213,3 +213,16 @@ test('年代前後一致：郵管停三十年、沉船那一夜十三年前，�
   assert.match(JSON.stringify(act1.quests['01']), /郵管已經三十年沒送過信/)
   for (const m of all.matchAll(/.{0,12}([一二三四五六七八九十]+)年(前|沒)/g)) assert.ok(['十三', '三十'].includes(m[1]), m[0])
 })
+
+test('03 去找莫德婆婆：直線會撞到障礙物，菱形先指向走得通的路口', () => {
+  const q = createQuestEngine(act1, { key: 'k', storage: { getItem: () => JSON.stringify({ version: 1, quest: '03', step: 1, count: 0, flags: {}, completed: ['01', '02'] }), setItem() {} } })
+  assert.deepEqual(q.view().marker.via, [[548, 282], [530, 285]])
+  const src = HTML.slice(HTML.indexOf('const QGO='), HTML.indexOf('function questTick('))
+  // 牆：x 520～526、y 262～272（實走卡住的地方），只有繞南邊才通
+  const make = new Function('P', 'qMk', `const walkTop=()=>0,blocked=(x,y)=>x>518&&x<530&&y>258&&y<279;${src};return qGuide`)
+  const at = (x, y, t) => make({ X: x, Y: y, y: 0 }, { target: 'maud' })(513.4, 283.6, q.view().marker.via, t)
+  assert.deepEqual(at(547, 244, 0), [530, 285], '走得到的最遠那個路口')
+  assert.ok(at(548, 281, 0)[1] > 282, '到了路口就往下一個')
+  assert.deepEqual(at(530, 284, 0), [513.4, 283.6])
+  assert.match(HTML, /if\(qMk\.via\)\[x,y\]=qGuide/)
+})

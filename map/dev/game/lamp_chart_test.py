@@ -23,7 +23,7 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Q, directory=str(ROOT))) as s
     errs = []
     p.on('pageerror', lambda e: errs.append(str(e)))
     url = f'http://127.0.0.1:{server.server_port}/map/dev/game/blank.html'
-    p.route(url, lambda r: r.fulfill(content_type='text/html', body='<body style="background:linear-gradient(#9cc4dd,#6f9a4a);height:100vh;margin:0">'))
+    p.route(url, lambda r: r.fulfill(content_type='text/html', body='<link rel=stylesheet href=/map/dev/game/quest_ui.css><body style="background:linear-gradient(#9cc4dd,#6f9a4a);height:100vh;margin:0">'))
     p.goto(url)
     p.evaluate("""async()=>{
       const {createQuestEngine,linkActs}=await import('./quest.mjs'),{mountQuestUI}=await import('./quest_ui.mjs'),{mountLampChart}=await import('./lamp_chart.mjs')
@@ -40,6 +40,11 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Q, directory=str(ROOT))) as s
     WANT = {'a2ChartStart': [(0, 0, False, False), (0, 0, False, False), (1, 0, False, False)], 'a2Chart23': [(3, 0, False, False), (3, 2, False, False)],
             'a2Chart45': [(7, 5, False, False), (7, 5, True, False), (7, 5, True, True)]}
     k = 0
+    SIZES = [(1280, 720), (1366, 768), (1440, 900), (1440, 1080), (1280, 960), (1280, 1024), (1200, 1000), (1024, 768), (1600, 900), (1920, 1080), (2560, 1440)]
+    # 整張紙（含歪一點的角）與每一個字都在視窗內、離邊至少 8 像素，也沒有壓到對話框
+    FIT = """()=>{const h=document.querySelector('.lamp-chart'),a=h.getBoundingClientRect(),b=document.querySelector('.rcq-modal').getBoundingClientRect()
+      const t=[...h.querySelectorAll('text')].map(n=>n.getBoundingClientRect()),all=[a,...t],m=Math.min(...all.map(r=>r.left)),M=Math.max(...all.map(r=>r.right)),u=Math.min(...all.map(r=>r.top)),U=Math.max(...all.map(r=>r.bottom))
+      return {place:h.dataset.place,size:[a.width|0,a.height|0],edge:[m,innerWidth-M,u,innerHeight-U].map(v=>Math.round(v)),ok:m>=8&&innerWidth-M>=8&&u>=8&&innerHeight-U>=8&&(M<=b.left+2||U<=b.top+2)&&a.height>=170}}"""
     for id, lines in WANT.items():
         assert not look()['open']
         assert p.evaluate(f"q.interact('{id}')"), id
@@ -48,6 +53,12 @@ with ThreadingHTTPServer(('127.0.0.1', 0), partial(Q, directory=str(ROOT))) as s
             v = look()
             assert v == dict(open=True, names=N[:lit], lines=ln, scrape=scr, note=note), (id, i, v)
             # 圖在畫面裡、沒有蓋住對話文字
+            for w, h in SIZES if k in (2, 7) else [(1280, 720)]:
+                p.set_viewport_size({'width': w, 'height': h}); p.wait_for_timeout(500)
+                fit = p.evaluate(FIT)
+                assert fit['ok'], (w, h, fit)
+                if k == 7: shot(f'尺寸_{w}x{h}_{fit["place"]}')
+            p.set_viewport_size({'width': 1280, 'height': 720}); p.wait_for_timeout(400)
             box = p.evaluate("()=>{const a=document.querySelector('.lamp-chart').getBoundingClientRect(),b=document.querySelector('.rcq-modal').getBoundingClientRect();return [a.top,a.bottom,b.top,a.left,a.right,b.left,innerHeight]}")
             assert box[0] >= 0 and box[1] <= box[6] and box[3] >= 0 and (box[1] <= box[2] + 2 or box[4] <= box[5] + 2), box
             k += 1; shot(f'{k:02d}_{id}_{i}')
