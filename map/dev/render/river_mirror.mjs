@@ -4,7 +4,9 @@ const trace = `
 uniform sampler2D bankScene;
 uniform highp sampler2D bankZ;
 uniform vec2 lens,nearFar;
-uniform float mirrorTier,mirrorGamma;
+uniform float mirrorTier,mirrorGamma,riverSun;
+uniform sampler2D riverDepth,rippleMap;
+uniform mat4 riverVP;
 uniform vec4 riverPiers[6],riverLights[4];
 // 偏移量只在柱邊作用，流向座標原點保持不動，避免流場在轉角跳相。
 vec2 current(vec2 p,vec2 along,vec2 across,inout float foam){
@@ -60,12 +62,12 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
   }
  }
  vec3 ray=mat3(viewMatrix)*reflect(-V,normalize(mix(vec3(0.,1.,0.),N,mirrorTier>1.5?.105:.19)));
- if(ray.z>-.05||origin.z< -125.)return water;
+ if(dep<.065||ray.z>-.05||origin.z< -125.)return water;
  vec2 uv=projectBank(ray);
  float weight=0.;
- float steps=mirrorTier>1.5?24.:12.;
+ float steps=mirrorTier>1.5?16.:12.;
  float lo=.08;
- for(int j=1;j<=24;j++){
+ for(int j=1;j<=16;j++){
   if(float(j)>steps)break;
   float f=float(j)/steps;
   float hi=.1+145.*f*f;
@@ -73,7 +75,7 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
   vec2 at=projectBank(pos);
   if(any(greaterThan(abs(at-.5),vec2(.5))))return water;
   if(gapBank(pos)>=0.){
-   for(int k=0;k<5;k++){
+   for(int k=0;k<4;k++){
     float mid=(lo+hi)*.5;
     if(gapBank(origin+ray*mid)>0.)hi=mid;else lo=mid;
    }
@@ -116,8 +118,16 @@ export function mirrorShader(base) {
         'for(int o=0;',
         `
  pp+=warp;
- drift=vec2(.035,.15+sp*1.75);
+ drift=uT*vec2(.035,.15+sp*1.75);
  for(int o=0;`,
+      )
+      // 細波在遠處振幅已歸零，略過整個雜訊計算。近處最細只到第五層。
+      .replace('if(float(o)>=2.+uQ)break;', 'if(o>=5||float(o)>=2.+uQ||frq*cd>=60.)break;')
+      .replace(
+        'vec3 n=noised(pp*frq-drift*frq*(1.+.4*float(o))+float(o)*7.3);',
+        `
+    vec2 waveAt=pp*frq-drift*frq*(1.+.4*float(o))+float(o)*7.3;
+    vec3 n=(texture2D(rippleMap,waveAt/32.).rgb-.5)*vec3(2.,4.9,4.9);`,
       )
       .replace('frq*=2.13;', 'drift=mat2(.8,.6,-.6,.8)*drift;frq*=2.13;')
       .replace(
@@ -134,10 +144,18 @@ export function mirrorShader(base) {
  col=mix(col,vec3(.69,.85,.84)*(1.-.85*riverNight),white);
  a=max(a,white);
  if(uQ>3.5){
-  // 交錯波面形成水底光紋，天陰、深水和遠景收淡。
-  float filigree=1.-smoothstep(.014,.12+.007*cd,abs(caustic));
-  col+=vec3(.052,.101,.072)*filigree*(1.-uWc)*(1.-riverNight)*smoothstep(.1,.62,dep)
-    *(1.-smoothstep(1.2,3.8,dep))*(1.-smoothstep(7.,21.,cd));
+  // 第三層頻率 1.45，相對舊的 .55 約 38% 尺度。直接重用波面，陰影只取一次。
+  if(riverSun>0. && dep>.07 && dep<1.5 && cd<19. && uWc<.88 && falls<.01){
+   vec3 light=(riverVP*vec4(vW,1.)).xyz;
+   if(max(abs(light.x-.5),abs(light.y-.5))<.498 && light.z>0. && light.z<1.){
+    float z=dot(texture2D(riverDepth,light.xy),vec4(1./16777216.,1./65536.,1./256.,1.)*(255./256.));
+    float sunlit=smoothstep(-.00021,.00004,z-light.z);
+    float filigree=1.-smoothstep(.003,.036+.0016*cd,abs(caustic));
+    float glowMask=smoothstep(.28,.69,l1*.6+l2*.4);
+    col+=vec3(.047,.091,.067)*filigree*(.14+.86*glowMask)*sunlit*riverSun*(1.-smoothstep(.06,.88,uWc))
+     *smoothstep(.07,.39,dep)*(1.-smoothstep(.78,1.5,dep))*(1.-smoothstep(7.,19.,cd));
+   }
+  }
   float rainRing=length(N.xz-dryNormal);
   col+=vec3(.54,.72,.78)*min(.48,rainRing*1.65)*(1.-.68*riverNight);
   if(riverNight>.01)col+=vec3(1.,.49,.17)*reflectedLamp(p,N.xz)*riverNight;
@@ -146,7 +164,10 @@ export function mirrorShader(base) {
       )
       // 遠岸反射的射線會放大高頻水紋，細浪只保留一小部分，其餘仍用在高光與泡沫。
       .replace('vec2 gsum=vec2(0.);', 'vec2 gsum=vec2(0.),bankWaves=vec2(0.);')
-      .replace('gsum+=n.yz*amp*frq*fade;', 'gsum+=n.yz*amp*frq*fade;if(o==1)bankWaves=gsum;if(o==2||o==3)caustic+=n.x;')
+      .replace(
+        'gsum+=n.yz*amp*frq*fade;',
+        'gsum+=n.yz*amp*frq*fade;if(o==1)bankWaves=gsum;if(o==2)caustic=n.x;if(o==3)caustic+=n.x*.48;',
+      )
       .replace('vec2 gw=gsum.x*nd+gsum.y*fd;', 'vec2 gw=gsum.x*nd+gsum.y*fd;bankWaves=bankWaves.x*nd+bankWaves.y*fd;')
       .replace(
         'float hl=smoothstep(.62',
@@ -159,6 +180,51 @@ export function mirrorShader(base) {
   )
 }
 
+// 32 × 32 週期梯度場，每格 8 像素。將高度、兩個偏導數一起烘進 256 KiB，
+// 細波不再每個像素算四個角的雜湊與導數。整張水面與各畫質共用。
+function rippleField(T) {
+  const n = 256,
+    data = new Uint8Array(n * n * 4),
+    g = new Float32Array(2048)
+  let seed = 17459
+  for (let i = 0; i < g.length; i++) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0
+    g[i] = seed / 2147483648 - 1
+  }
+  const encode = (v) => Math.max(0, Math.min(255, Math.round(v)))
+  for (let j = 0; j < n; j++)
+    for (let i = 0; i < n; i++) {
+      const x = ((i % 8) + 0.5) / 8,
+        y = ((j % 8) + 0.5) / 8
+      const u = x * x * x * (x * (6 * x - 15) + 10),
+        v = y * y * y * (y * (6 * y - 15) + 10)
+      let h = 0,
+        dx = 0,
+        dy = 0
+      for (let a = 0; a <= 1; a++)
+        for (let b = 0; b <= 1; b++) {
+          const k = 2 * ((((i >> 3) + a) & 31) + 32 * (((j >> 3) + b) & 31))
+          const wx = a ? u : 1 - u,
+            wy = b ? v : 1 - v,
+            d = g[k] * (x - a) + g[k + 1] * (y - b)
+          h += wx * wy * d
+          dx += wy * (wx * g[k] + (a ? 1 : -1) * 30 * x * x * (1 - x) * (1 - x) * d)
+          dy += wx * (wy * g[k + 1] + (b ? 1 : -1) * 30 * y * y * (1 - y) * (1 - y) * d)
+        }
+      const o = (j * n + i) * 4
+      data[o] = encode(127.5 + 127 * h)
+      data[o + 1] = encode(127.5 + 52 * dx)
+      data[o + 2] = encode(127.5 + 52 * dy)
+      data[o + 3] = 255
+    }
+  const t = new T.DataTexture(data, n, n, T.RGBAFormat)
+  t.wrapS = t.wrapT = T.RepeatWrapping
+  t.minFilter = T.LinearMipmapLinearFilter
+  t.magFilter = T.LinearFilter
+  t.generateMipmaps = t.needsUpdate = true
+  return t
+}
+
 export function riverMirror(T, renderer, water, waters) {
   const gl = renderer.getContext()
   const u = water.uniforms
@@ -169,6 +235,10 @@ export function riverMirror(T, renderer, water, waters) {
     lens: { value: new T.Vector2() },
     mirrorTier: { value: 0 },
     mirrorGamma: { value: 0 },
+    riverDepth: { value: null },
+    riverVP: { value: u.tW ? new T.Matrix4() : null },
+    rippleMap: { value: u.tW ? rippleField(T) : null },
+    riverSun: { value: 0 },
   })
   let active = null,
     tier = 0,
