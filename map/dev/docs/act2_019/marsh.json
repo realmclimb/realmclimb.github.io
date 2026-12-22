@@ -1,0 +1,402 @@
+[
+  {
+    "id": "death",
+    "fix": false,
+    "frames": 145,
+    "self": {
+      "mm": 81.3797,
+      "frame": 4,
+      "over5": 145
+    },
+    "flat": {
+      "mm": 11.5351,
+      "frame": 84,
+      "over5": 110
+    },
+    "arena": {
+      "mm": 38.1818,
+      "frame": 62,
+      "over5": 145
+    }
+  },
+  {
+    "id": "emerge",
+    "fix": false,
+    "frames": 121,
+    "self": {
+      "mm": 301.577,
+      "frame": 101,
+      "over5": 121
+    },
+    "flat": {
+      "mm": 42.9662,
+      "frame": 96,
+      "over5": 50
+    },
+    "low": {
+      "mm": 189.7175,
+      "frame": 0,
+      "over5": 49
+    },
+    "mid": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "high": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  },
+  {
+    "id": "hit",
+    "fix": false,
+    "frames": 61,
+    "self": {
+      "mm": 80.5561,
+      "frame": 18,
+      "over5": 61
+    },
+    "flat": {
+      "mm": 7.0165,
+      "frame": 17,
+      "over5": 28
+    },
+    "arena": {
+      "mm": 34.9256,
+      "frame": 22,
+      "over5": 61
+    }
+  },
+  {
+    "id": "idle",
+    "fix": false,
+    "frames": 181,
+    "self": {
+      "mm": 54.6225,
+      "frame": 68,
+      "over5": 181
+    },
+    "flat": {
+      "mm": 2.4697,
+      "frame": 84,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 34.2153,
+      "frame": 44,
+      "over5": 181
+    }
+  },
+  {
+    "id": "lunge",
+    "fix": false,
+    "frames": 139,
+    "self": {
+      "mm": 257.529,
+      "frame": 66,
+      "over5": 139
+    },
+    "flat": {
+      "mm": 38.553,
+      "frame": 71,
+      "over5": 2
+    },
+    "arena": {
+      "mm": 61.7854,
+      "frame": 71,
+      "over5": 125
+    }
+  },
+  {
+    "id": "tailswipe",
+    "fix": false,
+    "frames": 97,
+    "self": {
+      "mm": 81.3347,
+      "frame": 29,
+      "over5": 97
+    },
+    "flat": {
+      "mm": 7.0209,
+      "frame": 33,
+      "over5": 41
+    },
+    "arena": {
+      "mm": 34.9859,
+      "frame": 31,
+      "over5": 97
+    }
+  },
+  {
+    "id": "walk",
+    "fix": false,
+    "frames": 70,
+    "self": {
+      "mm": 182.9432,
+      "frame": 64,
+      "over5": 70
+    },
+    "flat": {
+      "mm": 11.4274,
+      "frame": 57,
+      "over5": 70
+    },
+    "arena": {
+      "mm": 40.2143,
+      "frame": 53,
+      "over5": 70
+    }
+  },
+  {
+    "id": "warn",
+    "fix": false,
+    "frames": 85,
+    "self": {
+      "mm": 81.1521,
+      "frame": 84,
+      "over5": 85
+    },
+    "flat": {
+      "mm": 2.4669,
+      "frame": 22,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 34.206,
+      "frame": 0,
+      "over5": 85
+    }
+  },
+  {
+    "id": "death",
+    "fix": true,
+    "frames": 145,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 19,
+      "over5": 0
+    }
+  },
+  {
+    "id": "emerge",
+    "fix": true,
+    "frames": 121,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "low": {
+      "mm": 0,
+      "frame": 4,
+      "over5": 0
+    },
+    "mid": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "high": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    }
+  },
+  {
+    "id": "hit",
+    "fix": true,
+    "frames": 61,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 7,
+      "over5": 0
+    }
+  },
+  {
+    "id": "idle",
+    "fix": true,
+    "frames": 181,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 4,
+      "over5": 0
+    }
+  },
+  {
+    "id": "lunge",
+    "fix": true,
+    "frames": 139,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 10,
+      "over5": 0
+    }
+  },
+  {
+    "id": "tailswipe",
+    "fix": true,
+    "frames": 97,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 2,
+      "over5": 0
+    }
+  },
+  {
+    "id": "walk",
+    "fix": true,
+    "frames": 70,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 5,
+      "over5": 0
+    }
+  },
+  {
+    "id": "warn",
+    "fix": true,
+    "frames": 85,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 61,
+      "over5": 0
+    }
+  },
+  {
+    "id": "charge",
+    "fix": true,
+    "frames": 159,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 55,
+      "over5": 0
+    }
+  },
+  {
+    "id": "spin",
+    "fix": true,
+    "frames": 97,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 39,
+      "over5": 0
+    }
+  },
+  {
+    "id": "kick",
+    "fix": true,
+    "frames": 79,
+    "self": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "flat": {
+      "mm": 0,
+      "frame": 0,
+      "over5": 0
+    },
+    "arena": {
+      "mm": 0,
+      "frame": 64,
+      "over5": 0
+    }
+  }
+]

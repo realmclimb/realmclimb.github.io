@@ -1,3 +1,4 @@
+import {calibratedClip,fitMarsh,seatMarsh} from './marsh_rig.mjs'
 // 沼背獸沿用既有首領 AI 與動作鍵。只重排片段，不動預警、命中、位移或收招的計時。
 function remap(T,source,keys,name){
   const time=t=>{
@@ -16,7 +17,7 @@ function remap(T,source,keys,name){
 export function movesFor(T,raw,moves){
   const clips={}
   for(const [id,c] of Object.entries(raw)){
-    const clip=T.AnimationClip.parse(c)
+    const clip=calibratedClip(T,id,c)
     clip.name='marsh_'+id
     clips[id]=clip
   }
@@ -52,11 +53,15 @@ export async function marshModel(ctx){
   const [base,raw]=await Promise.all([loadGLB('g/marsh.json'),loadJSON('g/marsh_moves.json')])
   const spec={...SPEC.boar,len:SPEC.boar.len*1.45}
   const {g,k}=prepModel({scene:T.SkeletonUtils.clone(base.scene)},spec)
+  fitMarsh(T,g,k)
   const mix=new T.AnimationMixer(g.children[0]),acts={}
   for(const [key,clip] of Object.entries(movesFor(T,raw,MOBCB.marsh.moves)))acts[key]=mix.clipAction(clip)
   acts.boar_idle.play()
   const combat=marshCombat(ctx,MOBCB.marsh,mix,acts)
-  return {spec,g,k,mix,acts,combat}
+  function ground(baseY=ctx.gridH(g.position.x+600,550-g.position.z)){
+    seatMarsh(g,ctx.gridH,baseY)
+  }
+  return {spec,g,k,mix,acts,combat,ground}
 }
 
 // 出水只使用演出模型，不把戰鬥實體放入深水。落點在水門東岸的真實水線。
@@ -76,7 +81,10 @@ export function emergePose(g,site,seconds,gridH){
   const x=site.x-2.35+1.94*step
   const z=Math.max(gridH(x,site.y)-.04,site.w-1.25+rise*.82-step*.14+step**6*.34)
   g.position.set(x-600,z,550-site.y)
-  g.rotation.set(-.18-.36*step,Math.PI/2,0,'YXZ')
+  const along=(gridH(x+.95,site.y)-gridH(x-.95,site.y))/1.9
+  const across=(gridH(x,site.y+.7)-gridH(x,site.y-.7))/1.4
+  g.rotation.set(-Math.atan(along),Math.PI/2,Math.atan(across/Math.hypot(1,along)),'YXZ')
+  seatMarsh(g,gridH,z)
 }
 
 // 獨立的演出分身只共用網格與材質。即使正式首領在 1.4 秒時生成，也不會搶走出水骨架。

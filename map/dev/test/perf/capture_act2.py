@@ -133,10 +133,81 @@ def crag(x=401,y=868,h=59,z=1):
  lens('cliff-'+str(x),(1050,600),[x,y,h],[407,906,56],z)
 
 
+def marsh_movies():
+ # Direct in-game review, no quest state or AI displacement. All three views
+ # render the exact same pose before advancing the animation clock.
+ import subprocess
+ jump(702,673,0,.25,5,12)
+ mbinit()
+ e("""async()=>{
+ const T=zz.THREE,mod=await import('./dev/game/marsh_motion.mjs')
+ const rig=await import('./dev/game/marsh_rig.mjs')
+ window.raw=await zz.loadJSON('g/marsh_moves.json')
+ const clips={}
+ for(const [id,data] of Object.entries(raw))
+   clips[id]=beast.mix.clipAction(rig.calibratedClip(T,id,data))
+ r.setPixelRatio(1)
+ r.setSize(1536,432,false)
+ r.shadowMap.autoUpdate=false
+ const cam=new T.PerspectiveCamera(42,512/432,.05,85)
+ window.paint=(id,t)=>{
+   const {g,mix}=beast,act=clips[id]
+   mix.stopAllAction()
+   act.reset().setLoop(T.LoopOnce,1).play()
+   act.clampWhenFinished=true
+   mix.setTime(t)
+   g.visible=true
+   let focus
+   if(id==='emerge'){
+     const site=mod.riseSite(d.gridH,d.waterAt)
+     mod.emergePose(g,site,t,d.gridH)
+     focus=zz.E(site.x-1,site.y,site.w+.31)
+   }else{
+     g.position.copy(zz.E(705,678,d.gridH(705,678)))
+     g.rotation.set(0,Math.PI/2,0,'YXZ')
+     beast.ground()
+     focus=zz.E(705,678,d.gridH(705,678)+.62)
+   }
+   r.setScissorTest(true)
+   const zoom=id==='emerge'?1.31:1
+   const views=[[4.35,2.28,0],[0,2.48,4.85],[0,5.15,.001]]
+   views.forEach(([x,y,z],i)=>{
+     r.shadowMap.needsUpdate=i===0
+     cam.position.set(x*zoom,y*zoom,z*zoom).add(focus)
+     cam.lookAt(focus)
+     r.setViewport(i*512,0,512,432)
+     r.setScissor(i*512,0,512,432)
+     draw(zz.scene,cam)
+   })
+   return r.domElement.toDataURL('image/jpeg',.92).split(',')[1]
+ }
+ }""")
+ for name in ['idle','walk','lunge','tailswipe','warn','hit','death','emerge']:
+  if name=='emerge':
+   jump(679,670,0,.25,5,12)
+   e("d.setTide('mid');r.setSize(1536,432,false)")
+  duration=e('n=>raw[n].duration',name)
+  fps=24
+  count=round(duration*fps)
+  with subprocess.Popen(['ffmpeg','-loglevel','error','-y','-f','image2pipe','-framerate',str(fps),
+      '-vcodec','mjpeg','-i','-','-c:v','libx264','-preset','veryfast','-crf','17','-pix_fmt','yuv420p',
+      '-threads','2','-movflags','+faststart',str(out/(name+'.mp4'))],stdin=subprocess.PIPE) as h:
+   for i in range(count+1):
+    data=e('([id,t])=>paint(id,t)',[name,i*duration/count])
+    h.stdin.write(base64.b64decode(data))
+   h.stdin.close()
+   if h.wait()!=0:raise RuntimeError('ffmpeg failed: '+name)
+   print(name,count+1)
+
 with sync_playwright() as pw:
  browser=pw.chromium.launch(executable_path=which('chromium'),**software_gl())
  start('mid')
  a.wait_for_function("()=>!!d.sceneryReady && !!zz.Q",polling=500,timeout=310000)
+ if '--marsh' in sys.argv:
+  marsh_movies()
+  browser.close()
+  http.shutdown()
+  sys.exit(0)
  if '--dynamics' in sys.argv:
   import json
   jump(605.22,725.45,1.57,.19,5,12)
