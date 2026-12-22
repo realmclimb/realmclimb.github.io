@@ -3266,14 +3266,16 @@ const chInt=v=>String(Math.round(v+1e-9));
 function chKey(C,d,st){
  const g=GEAR.dmg||1,cap=C.critChance||(p=>p);
  return {hp:d.maxHp,st:d.maxSt,mp:d.maxMp,patk:100*d.dmgMul*g,matk:100*d.spellMul*g,pdef:st.end,mdef:st.int,
-  pin:d.defMul*(1-(GEAR.dr||0)),crit:cap(d.crit+GEAR.crit),cdmg:d.critDmg||1.5,aspd:d.atkSpeed,mspd:d.speedMul}
+  pin:d.defMul*(1-(GEAR.dr||0)),stc:d.stCost||1,crit:cap(d.crit+GEAR.crit),cdmg:d.critDmg||1.5,aspd:d.atkSpeed,mspd:d.speedMul}
 }
 function chMain(C,D1,D2,s1,s2){
  const a=chKey(C,D1,s1),b=chKey(C,D2,s2);
  const card=(k,n,fmt,cls,sub)=>'<div class="kv'+(cls?' '+cls:'')+'"><span>'+n+'</span><b>'+chChange(a[k],b[k],fmt)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</div>';
- return '<section class="cv"><div class="res">'+card('hp','生命',chInt,'hp')+card('st','體力',chInt,'stm')+card('mp','魔力',chInt,'mp')+'</div><div class="pair">'+
+ // 小字列：配點讓它變好或變壞時上色。出招消耗放在體力格，力量加太快、耐力跟不上時當場看得到代價。
+ const tag=(k,n)=>n+(chPct(a[k])===chPct(b[k])?chPct(b[k]):'<i class="'+(b[k]<a[k]?'up':'dn')+'">'+chPct(b[k])+'</i>');
+ return '<section class="cv"><div class="res">'+card('hp','生命',chInt,'hp')+card('st','體力',chInt,'stm',tag('stc','出招消耗 '))+card('mp','魔力',chInt,'mp')+'</div><div class="pair">'+
   card('patk','物理攻擊',chInt)+card('matk','魔法攻擊',chInt)+
-  card('pdef','物理防禦',chInt,'','受傷 '+(chPct(a.pin)===chPct(b.pin)?chPct(b.pin):'<i class="'+(b.pin<a.pin?'up':'dn')+'">'+chPct(b.pin)+'</i>')+'（攻勢 8）')+card('mdef','魔法防禦',chInt,'off','尚未生效')+
+  card('pdef','物理防禦',chInt,'',tag('pin','受傷 ')+'（攻勢 8）')+card('mdef','魔法防禦',chInt,'off','尚未生效')+
   card('crit','暴擊率',chPct)+card('cdmg','暴擊傷害',chPct)+card('aspd','攻擊速度',chPct)+card('mspd','移動速度',chPct)+'</div></section>'
 }
 let chTab='stats',titleRenderer=null,chCleanup=null;
@@ -3289,16 +3291,16 @@ function chRender(){chDispose();chP.dataset.page=chTab;const g=window.__grow.get
  const D1=C.derive(growStats(),GROW.lv,GROW.st),D2=C.derive(st2,GROW.lv,base2),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0,detailTop=chP.querySelector('.cdw')?.scrollTop||0;
  const header=`<div class="ct"><b>${chEsc(localStorage.getItem('rc_name')||'旅人')}</b><span>Lv.${g.lv}</span><small class="cx">${g.lv>=C.LV_CAP?'已達第一層的上限':`經驗 ${g.exp} / ${g.need}`}</small><button data-x title="關閉（Esc）">✕</button></div>`+C.tabBar(chTab);
  let h=header+`<div class="cp"><span>可分配點數</span><b>${left}</b></div><div class="crs">`;
- for(const k of keys){const s=S[k],sup=S[s.sup].name,v=st2[k],bad=!CH_NOSIDE[k]&&D2.deficit[k]>0;
+ for(const k of keys){const s=S[k],sup=S[s.sup].name,v=st2[k],solo=CH_NOSIDE[k]||C.PANEL&&k==='luk',bad=!solo&&D2.deficit[k]>0;
   const effect=C.PANEL?C.PANEL.eff[k]:k==='int'?'冷卻每點 −1%，上限 30%':k==='luk'?'暴擊每點 +0.4%，上限 +15%':s.eff;
   const side=C.PANEL?s.side:k==='luk'?'只有掉落受限，最多算智力的兩倍':s.side;
-  const note=CH_NOSIDE[k]?(C.PANEL?.note[k]||'每點增加 0.5% 暴擊率，也能支撐敏捷。'):sup+'支撐缺口 '+chChange(D1.deficit[k],D2.deficit[k],chNum,-1)+'　'+(bad?'':'不足時，')+side;
+  const note=solo?(C.PANEL?.note[k]||(k==='luk'?'單獨配點就有完整效果，不需要其他能力支撐。':'每點增加 0.5% 暴擊率，也能支撐敏捷。')):sup+'支撐缺口 '+chChange(D1.deficit[k],D2.deficit[k],chNum,-1)+'　'+(bad?'':'不足時，')+side;
   h+=`<div class="cr" data-stat="${k}"><img class="ic" src="ui/stats/${k}.webp" alt="" width="44" height="44" decoding="async"><span class="nm">${s.name}</span><span class="val">${chPend[k]?`${GROW.st[k]} → <i>${base2[k]}</i>`:base2[k]}${wearBonus[k]?`<em class="wb" title="外觀加成">+${wearBonus[k]}</em>`:''}</span><span class="eff">${effect}</span>`+
    `<span class="btns"><button data-k="${k}" data-d="-1" ${chPend[k]?'':'disabled'} aria-label="減少${s.name}" title="退回暫存的${s.name}（按住 Shift 點擊可調整 5 點）">－</button><button data-k="${k}" data-d="1" ${left>0?'':'disabled'} aria-label="增加${s.name}" title="增加${s.name}（按住 Shift 點擊可調整 5 點）">＋</button></span>`+
    `<small class="note${bad?' bad':''}">${note}</small></div>`}
  h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3 class="cvh"><span>${chDetail?'詳細數據':'主要數值'}</span><button data-detail aria-pressed="${chDetail}">${chDetail?'‹ 返回主要數值':'詳細數據 ›'}</button></h3>`;
  if(chDetail){
-  h+='<section class="cdw"><p class="dnote">物理／魔法攻擊是攻擊指數：100＝基準威力（不是每刀的傷害）。力量、智力每點讓倍率 +1%，再乘武器與裝備倍率，所以拿武器時每點會超過 1。物理防禦＝耐力總值，受到傷害以同等級、攻勢 8 的野獸估算，已含披肩等裝備減傷；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
+  h+='<section class="cdw"><p class="dnote">物理／魔法攻擊是攻擊指數：100＝基準威力（不是每刀的傷害）。力量、智力每點讓倍率 +1%，再乘武器與裝備倍率；有加成時，每點可能超過 1。附魔的額外傷害另計。物理防禦＝耐力總值，受到傷害以同等級、攻勢 8 的野獸估算，已含披肩等裝備減傷；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
   for(const [n,f,fmt,dir] of C.PANEL?CH_D.concat(CH_V2):CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
   h+='</dl>'+chPreview(C,D1,D2,st2)+
    '<div class="rules">'+(C.PANEL?C.PANEL.rules:'支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。')+'</div></section>'
@@ -3346,7 +3348,9 @@ chP.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dis
  if(b.hasAttribute('data-r')){chClear();return chRender()}
  if(b.hasAttribute('data-ok'))return chCommit();
  const k=b.dataset.k,d=+b.dataset.d;if(!k||!(k in chPend))return;const n=e.shiftKey?5:1;
- if(d>0)chPend[k]+=Math.max(0,Math.min(n,GROW.pts-chSum()));else chPend[k]-=Math.min(n,chPend[k]);chRender()});
+ if(d>0)chPend[k]+=Math.max(0,Math.min(n,GROW.pts-chSum()));else chPend[k]-=Math.min(n,chPend[k]);chRender();
+ // 重畫後焦點回到同一顆鈕，鍵盤才能連續加點；那顆鈕已停用就換到同一列的另一顆。
+ const row=chP.querySelector('.cr[data-stat="'+k+'"]');(row?.querySelector('[data-d="'+b.dataset.d+'"]:not(:disabled)')||row?.querySelector('[data-d]:not(:disabled)'))?.focus({preventScroll:true})});
 // Esc、C（角色鍵）、Alt+S 關面板（有暫存先問）；詢問框開著時 Esc＝返回。攔在遊戲選單之前，不讓同一下 Esc 又打開選單
 addEventListener('keydown',e=>{if(chP.hidden||e.repeat)return;const c=e.code;
  if(c!=='Escape'&&!(gameInput?gameInput.action(e.altKey?'Alt+'+c:c)==='char':e.altKey&&c==='KeyS'))return;

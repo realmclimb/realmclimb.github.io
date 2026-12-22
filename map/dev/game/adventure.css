@@ -1238,7 +1238,7 @@ body[data-ui] #chPanel .rcTitleList button[aria-pressed=true] { color:var(--ui-a
 }
 
 /* 12-22 能力值改版：畫面不高（1024×768 等）時壓縮列高與內距，六項能力與確認配點不用捲動就看得到。 */
-@media (max-height:900px) and (min-width:921px) {
+@media (max-height:960px) and (min-width:921px) {
   body[data-ui] #chPanel .ct { padding-block:8px }
   body[data-ui] #chPanel .charTabs button { padding:7px 4px !important }
   body[data-ui] #chPanel :is(.cp,h3) { padding-block:6px }
@@ -1257,4 +1257,10 @@ body[data-ui] #chPanel .rcTitleList button[aria-pressed=true] { color:var(--ui-a
   body[data-ui] #chPanel .cv .kv b { font-size:17px }
   body[data-ui] #chPanel .cv .kv span { font-size:13px }
   body[data-ui] #chPanel .ca { padding-block:8px }
+}
+/* 視窗更矮（1280×720 等）時收起不影響判斷的說明列，支撐不足的紅字照常顯示。 */
+@media (max-height:740px) and (min-width:921px) {
+  body[data-ui] #chPanel .cr { padding-block:5px }
+  body[data-ui] #chPanel .cr .note:not(.bad) { display:none }
+  #chPanel .cr .ic { width:32px; height:32px }
 }
