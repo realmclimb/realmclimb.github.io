@@ -1967,6 +1967,8 @@ function structureBounds(){
 // 狼、豪豬領地：只調整實測卡身的樹。原座標配對到 1 mm，位移以 25 cm、18 度記錄。
 // 用原座標當鍵，日後在前面增減物件不會套到另一棵樹。
 const habitatTrees=[
+ // 25 cm 加密檢查另抓到兩組相疊的杉樹，讓出兩棵之間的空間。
+ [173.2271,645.0100,9,10],[181.1214,666.7266,18,2],
  [174.8384,668.1529,1,1],[176.0746,653.5398,9,-6],[175.6623,654.9250,1,0],
  [179.3715,624.8404,1,2],[184.9876,634.6214,5,5],[184.0469,665.0950,3,-3],
  [187.6986,657.8748,1,1],[190.0947,670.3106,1,0],[195.3947,646.9725,6,-9],
@@ -2613,7 +2615,7 @@ function rockLay(x,y,h,s){
 }
 function buildRocks(){seed=77;
  const list=[[],[],[]];const add=(x,y,s)=>{const h=gridH(x,y);if(h<waterAt(x,y)-.5||nearRoute(x,y,4+s*1.2))return;const p=rockLay(x,y,h,s);list[Math.floor(rnd()*3)].push(p)};
- for(let i=0;i<40000&&list.flat().length<1700;i++){const x=rnd()*1200,y=rnd()*1100;const sl=slopeV(x,y),ri=regionIdx(x,y);
+ for(let i=0;i<40000&&list[0].length+list[1].length+list[2].length<1700;i++){const x=rnd()*1200,y=rnd()*1100;const sl=slopeV(x,y),ri=regionIdx(x,y);
   if((sl>.45&&sl<.9&&rnd()<.25)||(ri===2&&rnd()<.03)||(ri===1&&rnd()<.04)||(ri===8&&rnd()<.03))add(x,y,.4+rnd()*rnd()*3)}
  // 12-15 T30：梅朵原兩處、薩洛坡補幾顆小散石（靠坡腳、樹緣；0.6 m 以下不設碰撞）
  for(const[x,y,sz]of[[396.8,221.7,.45],[399.1,219.1,.3],[395.3,220.6,.26],[362.4,184.3,.5],[366.3,184.1,.3],[364.8,181.3,.36],[570.5,365.3,.5],[573.7,363.1,.34],[574.3,366.1,.27]]){const h=gridH(x,y);if(h>waterAt(x,y))list[2].push(rockLay(x,y,h,sz))}

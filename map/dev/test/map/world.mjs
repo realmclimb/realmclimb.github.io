@@ -58,7 +58,7 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
  await a17Models()
  if(typeof gateModels==='function')await gateModels()
  footGrid()
- return {CVG,SPAWN:[...SPAWN,...(typeof QSOLO==='undefined'?[]:QSOLO)],SPEC,MAIN,MAINN,MARK,PR,mobFree,mobWidth,rockGrid,turfAt,
+ return {CVG,treeHit,SPAWN:[...SPAWN,...(typeof QSOLO==='undefined'?[]:QSOLO)],SPEC,MAIN,MAINN,MARK,PR,mobFree,mobWidth,rockGrid,turfAt,
  prepare(R){WOLFMOD={R};mateless=true},
  scanGrass(emit){const Q=QUAL.extreme,st=Q.spacing;for(let j=0;j<=1100/st;j++)for(let i=0;i<=1200/st;i++){
  const hx=hash(i,j),hy=${grass.replace('Math.hypot(x-grassX,y-grassY)>RAD||','')}

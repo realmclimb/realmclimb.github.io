@@ -90,7 +90,7 @@ let moved=0
 for(const [key,x,y] of now.trees){
   const [a,b]=positions.get(key)
   if(x===a&&y===b)continue
-  assert.ok(Math.hypot(x-a,y-b)<=4.001&&(Math.hypot(a-200,b-650)<39||Math.hypot(a-480,b-650)<24))
+  assert.ok(Math.hypot(x-a,y-b)<=4.501&&(Math.hypot(a-200,b-650)<39||Math.hypot(a-480,b-650)<24))
   moved++
 }
 const kept=new Set(now.rocks), oldCircles=new Set(old.circles), newCircles=new Set(now.circles)
