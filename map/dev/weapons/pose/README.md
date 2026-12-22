@@ -32,3 +32,32 @@ Blender 的 Python：`/home/claude/bl/v/bin/python`（bpy 5.3.1）。沒有顯�
 - 命中時刻、位移、傷害都不碰：時間軸就是遊戲片段的時間。
 - 不要改胸椎與待機小動作（Astra 負責）。
 - 相交數裡手掌（handL／handR）是正常握柄；武器碰到 trunk、head、leg、另一隻手臂才要處理。
+
+### 雙刀獨立試作
+
+- 基底是 `47372bff`，用 `capture.py` 錄製舊版雙刀的男女骨架與蒙皮。Blender 內執行 `bake.py 資料夾 tw --check`，再用 `look.py 資料夾 twm up:Idle:0 up:MH_RUN:.145 up:MH_A1:.376 draw:.36` 看前後左右與上方。女生改成 `twf`，加上 `CLOAK=1` 看狼披肩。核對快取時記得同步 `stamp.py`。
+- `plan_tw.py` 用大腿與小腿原長求待機腳踝位置，走、跑以實際膝蓋相位反向擺臂。跑步用脊椎前傾和頸部補償。雙刀握把在掌內傾斜 26°，手指包覆的方向也跟著旋轉，腕關節另計。三連擊直接沿用 0.188、0.260、0.336 秒。拔收共用一段，前後在進度 0.36 使用同一個胸骨相對握點。
+- `?weapons=1` 進入裝備欄切到雙刀。待機、交戰待機、前進、按 Shift 跑、三連、格擋與收刀分別核對。持刀待機在脫戰、刀還未收回時出現。跑步的正面檢查刀尖與眼睛是否重疊，側面在步相 0.145 起每隔 1/8 週期看一次。
+- `weapon_joints.test.mjs` 讀實際二進位檔，含格間四元數內插，檢查兩側尺偏、掌屈、肘角與掌內掛點。匯出器原始的 `--check` 排除握刀手，不能拿來證明手指完全沒有接觸刀柄。兩組結果請分開看。
+
+## 男角雙手握雙手劍（astra/great-sword）
+
+先按步驟 1 擷取男角 gs 與 clips。從本目錄執行下列指令，用這個入口取代一般的 bake.py。需要 Blender 可匯入 NumPy、SciPy，並有 C++17 編譯器。求解器只在匯出時編譯到暫存目錄。
+
+```sh
+OPENBLAS_NUM_THREADS=1 blender -b --factory-startup --python-exit-code 1 --python-expr "import sys,os,runpy; sys.path.insert(0,os.getcwd()); sys.argv=sys.argv[sys.argv.index('--')+1:]; runpy.run_path(sys.argv[0],run_name='__main__')" -- bake_pair.py /path/to/capture
+python3 ../../build/stamp.py
+node --test ../../test/hero/great_sword.test.mjs
+```
+
+- gs_pair.py 依遊戲動作的身體姿勢編排雙臂。右手靠護手，左手往柄尾 142 mm。拔劍先由右手抽出，左手接住柄尾，收劍反向。跑步換邊用獨立 25 格，停步或中途反向沿同一段退回。
+- gs_contact.py 用 Blender BVH 檢查 276 格擷取姿勢與身體、腿、手臂、頭部附件和披肩。手掌握柄區不列入。這是抽樣檢查，沒有涵蓋每種髮型或每一種片段中斷。
+- 播放時依遊戲片段原時間取樣。掌屈與尺偏限制在 20 度內，雙手閉合時再以鎖骨與上臂修正插值造成的握點分離。測試使用男角骨長，涵蓋 30、60、120 fps。其他武器無 pivot 段，不套此修正。
+- ../great_sword/ 使用遊戲武器試用模式、原角色材質與場景，固定鏡位和晴天，低畫質關陰影方便看輪廓。六視角依序為正面、斜前、側面、背面、另一側、另一斜前。run-eight.jpg 自第 0 格起每 1/8 圈拍一格。
+
+## 合併後的現況（claude/weapon-poses）
+- 雙刀 `plan_tw.py`：站、走是 Claude 版，跑、戰鬥待機、三連、格擋、拔收是 Astra 版。上面「雙刀獨立試作」提到的 balance 已改成腰腿差值層（資料接在 .bin 檔尾），在貼地之前套用。
+- 雙手劍男角：先跑 `bake_pair.py`（甲：兩手握，站走跑、三連、重擊、格擋、換邊、拔收），再跑 `gs_carry.py 錄影目錄 m`（接上乙：單手扛肩走跑與舉劍過肩，以及 `gs_more.py` 的劍技、踢擊、翻滾、受擊、閃步、後退側移）。bake_pair 重跑後 gs_carry 也要重跑。
+- 甲、乙切換：選雙手劍後按「走跑：雙手握劍／單手扛肩」，或網址加 `&carry=1`。只影響自己畫面，不存檔、不同步。
+- 播放器交接是慣性式：記住舊姿勢與目標的差距和變化速度，讓差距平順歸零。跑到一半出招時，劍沿換邊路線繞回身前再併進出招。
+- 驗證：`trace.py`（遊戲裡 60 Hz 量手與刀尖速度、列單格突跳）、`film.py`（修前修後短影片與對照圖）、`shots.py`（六角度）。

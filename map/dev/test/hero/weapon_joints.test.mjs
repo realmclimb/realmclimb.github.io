@@ -27,6 +27,7 @@ for (const [name, t] of sets) {
   test(name + ' 每一格的手肘、手腕都在人體範圍內（肘不反折、腕不脫臼）', () => {
     for (const [key, [s, n]] of Object.entries(t.ranges)) for (let i = 0; i <= n; i++) for (const side of [1, -1]) {
       const a = angles(d, (s + i) * width, sex, side), id = `${key} 第 ${i} 格${side > 0 ? '左' : '右'}手 ${JSON.stringify(a)}`, calm = LOOP.test(key)
+      if (t.ranges.pivot) assert.ok(Math.max(Math.abs(a.尺偏), Math.abs(a.掌屈)) <= 20, id)
       assert.ok(a.肘彎 > -6 && a.肘彎 < 148, id); assert.ok(a.尺偏 > (calm ? -22 : -31) && a.尺偏 < (calm ? 40 : 49), id); assert.ok(Math.abs(a.掌屈) < 62, id)
     }
   })
@@ -75,6 +76,65 @@ for (const [name, t] of sets) test(name + ' 播放器：每格握著的武器都
 })
 test('段名對應：同一支片段的不同叫法找到同一段；沒有的回空字串，照原動作', () => {
   const r = { 'up:Sword_Idle': 1, 'dn:MH_WALK': 1 }; assert.deepEqual(pick(r, 1, 'MH_IDLE', 1, 2), ['up:Sword_Idle', 0.5]); assert.deepEqual(pick(r, 1, 'constructor', 1, 2), ['', 0.5]); assert.deepEqual(pick(r, 0.4, 'x', 1, 2), ['draw', 0.4]); assert.equal(pick(r, 0, 'MH_WALK', 0, 1)[0], 'dn:MH_WALK')
+})
+
+for (const name of ['twm', 'twf']) test(name + ' 雙刀握把、肘角與腕角（含每格間的四元數內插）', () => {
+  const t = tracks[name], data = read(name), width = 48
+  assert.equal(t.pose, 2)
+  assert.deepEqual(pick(t.ranges, 1, 'U_Block', 0, 1), ['up:Sword_Block', 0])
+  const frame = new Float32Array(width)
+  for (const [key, [s, n]] of Object.entries(t.ranges)) {
+    const elbows = [[], []]
+    for (let i = 0; i <= n * 4; i++) {
+      const j = Math.min(n - 1, Math.floor(i / 4)), at = (s + j) * width
+      for (let k = 0; k < 32; k += 4) {
+        quat(data, at + k).slerp(quat(data, at + width + k), i / 4 - j).toArray(frame, k)
+      }
+      for (const side of [1, -1]) {
+        const a = angles(frame, 0, name[2], side)
+        assert.ok(Math.max(Math.abs(a.尺偏), Math.abs(a.掌屈)) <= 20,
+          key + ' ' + i / 4 + ' ' + JSON.stringify(a))
+        elbows[side < 0 ? 1 : 0].push(a.肘彎)
+      }
+      if (!key.startsWith('up:')) continue
+      for (const k of [0, 1]) {
+        assert.equal(data[at + 32 + k], 1, key + ' 握緊')
+        const offset = at + 34 + 7 * k
+        assert.ok(V().fromArray(data, offset).distanceTo(V().fromArray(t.grip[k])) < .0001)
+        assert.ok(quat(data, offset + 3).angleTo(quat(t.grip[k], 3)) < .0003)
+      }
+    }
+    if (key !== 'up:MH_RUN') continue
+    for (const arm of elbows) {
+      assert.ok(Math.abs(Math.min(...arm) - 15) < 2)
+      assert.ok(Math.abs(Math.max(...arm) - 90) < 3)
+    }
+    elbows[0].forEach((a, i) => assert.ok(Math.abs(a + elbows[1][i] - 106) < 1))
+  }
+})
+
+for (const name of ['twm','twf']) test(name + ' 待機走跑雙向切換在各步相皆連續', () => {
+  const clip = { ...tracks[name], data: read(name), width: 48 }
+  const rates = { Idle: 1, MH_WALK: 1.682, MH_RUN: 1.9136 }
+  for (const src of Object.keys(rates)) for (const dst of Object.keys(rates)) {
+    if (src === dst) continue
+    for (let j = 0; j < 40; ++j) {
+      const { root, bones } = rig()
+      const parts = clip.gear.map(() => new T.Group())
+      parts.forEach(o => bones.Spine2.add(o))
+      const play = playback(T, clip, bones, parts, [() => {}, () => {}])
+      let prev
+      for (let i = 0; i < 16; ++i) {
+        const key = i ? dst : src, dur = SEC[key]
+        play(1, key, act((j / 40 * dur + i * rates[key] / 60) % dur, dur), 1 / 60)
+        root.updateMatrixWorld(true)
+        const now = parts.map(o => o.getWorldPosition(V()))
+        if (prev) now.forEach((v,k) => assert.ok(v.distanceTo(prev[k]) < .146,
+          src + ' → ' + dst + ' 步相 ' + j + '/40 第 ' + i + ' 格'))
+        prev = now
+      }
+    }
+  }
 })
 
 for (const name of ['bom', 'bof']) test(name + ' 弓弦：搭箭時弦的中點、箭尾、右手勾弦處在同一點；放箭後弦彈直、箭離弦飛出', () => {

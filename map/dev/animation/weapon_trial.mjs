@@ -1,7 +1,7 @@
 import { assets } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
-import { BODY, SLANT, playback, stance } from './weapon_play.mjs'
+import { BODY, SLANT, playback } from './weapon_play.mjs'
 const labels = new Map([
   ['', '原本裝備'],
   ['gs', '雙手劍'],
@@ -32,7 +32,7 @@ function hands(T, root, bones, sex, kind, body) {
     const take = () => idx.flatMap((i) => [position.array[i], normal.array[i]])
     const closed = take()
     // 斜握另解一份握拳形狀：握柄從食指根斜到掌根，手指照樣包住，不會被刀柄穿過
-    if (SLANT[kind]) hand.curl(radius, kind === 'gs' && !!j, (SLANT[kind] * Math.PI) / 180)
+    if (SLANT[kind]) hand.curl(radius, kind === 'gs' && !!j, SLANT[kind])
     const slanted = SLANT[kind] ? take() : closed
     let last = NaN,
       tilt = NaN
@@ -50,6 +50,71 @@ function hands(T, root, bones, sex, kind, body) {
       position.needsUpdate = normal.needsUpdate = true
     }
   })
+}
+
+// 在頭髮原有的重力、慣性與肩頸避讓之後才處理劍。沿髮根所在側平順推開，
+// 不逐點選最近側，避免同一片髮束的三角形分到劍的兩側。座標為劍身公尺。
+const strandGuard = `
+  vec3 gsP = (rcToBlade * vec4(transformed,1.)).xyz;
+  if (gsP.z > -.48 && gsP.z < 1.59 && dot(gsP.xy,gsP.xy) < .36) {
+    vec2 n = rcHairSide;
+    float across = abs(dot(gsP.xy,vec2(-n.y,n.x)));
+    float depth = dot(gsP.xy,n);
+    float guard = smoothstep(.00,.09,gsP.z)*(1.-smoothstep(.27,.40,gsP.z));
+    float halfWidth = .045 + .035*smoothstep(.01,.08,gsP.z) + .094*guard;
+    vec2 extent = abs(n);
+    float r = dot(extent,vec2(halfWidth,.050));
+    float w = dot(extent.yx,vec2(halfWidth,.050));
+    float edge = smoothstep(-.48,-.33,gsP.z)*(1.-smoothstep(1.44,1.59,gsP.z));
+    float skirt = (1.-smoothstep(w+.04,w+.20,across))*(1.-smoothstep(.29,.45,-depth));
+    float lift = max(0.,r+.026-depth);
+    transformed += mat3(rcFromBlade)*vec3(n*(edge*skirt*lift),0.);
+  }
+`
+
+function hairClearance(T, head, blade) {
+  const to = new T.Matrix4(), from = new T.Matrix4(), side = new T.Vector2(), root = new T.Vector3()
+  let hair, restore
+  function detach() {
+    restore?.()
+    restore = hair = null
+  }
+  function bind(h) {
+    detach()
+    if (!h) return
+    hair = h
+    const m = h.material, compile = m.onBeforeCompile, cache = m.customProgramCacheKey
+    const originalKey = m.customProgramCacheKey()
+    const key = () => originalKey + ':gs-strands1'
+    function hook(shader, renderer) {
+      compile.call(this, shader, renderer)
+      const mark = '#include <project_vertex>'
+      if (shader.uniforms.rcToBlade || !shader.vertexShader.includes(mark)) return
+      shader.uniforms.rcToBlade = { value: to }
+      shader.uniforms.rcFromBlade = { value: from }
+      shader.uniforms.rcHairSide = { value: side }
+      shader.vertexShader = 'uniform mat4 rcToBlade, rcFromBlade; uniform vec2 rcHairSide;\n'
+        + shader.vertexShader.replace(mark, strandGuard + mark)
+    }
+    m.onBeforeCompile = hook
+    m.customProgramCacheKey = key
+    m.needsUpdate = true
+    restore = () => {
+      side.set(0, 0)
+      if (m.onBeforeCompile === hook) m.onBeforeCompile = compile
+      if (m.customProgramCacheKey === key) m.customProgramCacheKey = cache
+      m.needsUpdate = true
+    }
+  }
+  return { detach, update() {
+    if (!hair || hair.parent !== head) bind(head.children.find(o => o.isMesh && (o.userData.sway || o.userData.f1)))
+    if (!hair) return
+    hair.updateWorldMatrix(true, false)
+    to.copy(blade.matrixWorld).invert().multiply(hair.matrixWorld)
+    from.copy(to).invert()
+    root.set(0,1.37,0).applyMatrix4(to)
+    side.set(root.x,root.y).normalize()
+  } }
 }
 
 function attach(T, owner, root, sex, kind, clip) {
@@ -98,7 +163,7 @@ function attach(T, owner, root, sex, kind, clip) {
     const palms = hands(T, root, bones, sex, kind, body)
     custom = body.geometry
     play = clip.pose === 2 ? playback(T, clip, bones, parts, palms, SLANT[kind]) : player(T, kind, clip, bones, parts, palms, root, sex)
-    bend = clip.pose === 2 && stance(T, clip, bones)
+    bend = play.body
   } catch (e) {
     if (body.geometry !== base) {
       body.geometry.dispose()
@@ -118,7 +183,9 @@ function attach(T, owner, root, sex, kind, clip) {
         return mesh.material
       })
     : []
+  const clearance = kind === 'gs' && clip.ranges.pivot && bones.Head ? hairClearance(T, bones.Head, parts[0]) : null
   function dispose() {
+    clearance?.detach()
     for (const material of shine) material.dispose()
     restore()
     for (const o of parts) o.parent?.remove(o)
@@ -129,6 +196,9 @@ function attach(T, owner, root, sex, kind, clip) {
   return {
     restore,
     dispose,
+    carry(on) {
+      play.carry = on
+    },
     // 站姿與前傾要在貼地之前套上，腳掌才會落在地面
     body(dt, p, n, act, hide) {
       if (!bend || !shown(hide)) return
@@ -139,6 +209,7 @@ function attach(T, owner, root, sex, kind, clip) {
     step(dt, p, n, act, charging, hide) {
       if (!shown(hide)) {
         for (const o of parts) o.visible = false
+        clearance?.detach()
         delete owner.weaponFX
         return
       }
@@ -148,6 +219,7 @@ function attach(T, owner, root, sex, kind, clip) {
       active = true
       for (const o of parts) o.visible = true
       play(p, n, act, dt, charging)
+      clearance?.update()
       for (const material of shine) {
         const src = sw.children[0]?.material?.emissive
         if (src && material.emissive) material.emissive.copy(src)
@@ -160,6 +232,8 @@ function attach(T, owner, root, sex, kind, clip) {
 // 外觀只存活於該次頁面。不同角色可共用模型，手指幾何與過渡狀態不可共用。
 export function trial(T, local, notify) {
   const slots = new WeakMap()
+  // 雙手劍走跑的兩個方案：兩手拖劍（預設）、單手扛肩。只給預覽比較用，不存檔、不同步
+  let carry = new URLSearchParams(location.search).get('carry') === '1'
   let choice = '',
     problem = ''
   function drop(actor) {
@@ -190,6 +264,7 @@ export function trial(T, local, notify) {
     if (!s.data || s.failed) return
     try {
       s.rig ??= attach(T, actor, root, sex, kind, s.data)
+      s.rig.carry(actor === local && carry)
       s.rig.step(dt, p, n || '', act, charging, hide)
     } catch (e) {
       fail(s, actor, e)
@@ -242,6 +317,14 @@ export function trial(T, local, notify) {
     buttons.push(b)
     bar.append(b)
   }
+  const alt = document.createElement('button')
+  alt.type = 'button'
+  alt.onclick = (e) => {
+    e.stopPropagation()
+    carry = !carry
+    paint()
+  }
+  bar.append(alt)
   const msg = document.createElement('small')
   msg.style.flexBasis = '100%'
   msg.setAttribute('role', 'status')
@@ -254,6 +337,8 @@ export function trial(T, local, notify) {
         'padding:6px 10px;border-radius:5px;cursor:pointer;border:1px solid ' +
         (on ? '#ffe4aa;background:#71552e;color:white' : '#786345;background:#24212a;color:#ecd9b9')
     }
+    alt.textContent = carry ? '走跑：單手扛肩' : '走跑：雙手握劍'
+    alt.style.cssText = 'padding:6px 10px;border-radius:5px;cursor:pointer;border:1px dashed #a98d58;background:#24212a;color:#ecd9b9;display:' + (choice === 'gs' ? '' : 'none')
     msg.textContent = problem || '只換造型與握姿，弓與法杖也使用近戰。關閉分頁即還原。'
   }
   paint()
