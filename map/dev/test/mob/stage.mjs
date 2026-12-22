@@ -45,7 +45,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
   const [R, L, Pn, S, MM, V2, deer, HO, FC, SH] = await Promise.all(
     ['wolf_rig', 'locomotion', 'pounce', 'species', 'mob_motion', 'motion_v2', 'deer', 'handoff', 'fall_clip', 'show'].map(mod),
   )
-  const P = { X: 0, Y: 0, y: 0 },
+  const P = { X: 0, Y: 0, y: 0, head: 0 },
     CB = { hp: 1e9, shake: 0 },
     MOBS = [],
     hits = [],

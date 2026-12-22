@@ -58,6 +58,7 @@ export async function battle(id, seed = 11, seconds = 16) {
           D = Math.hypot(m.X - P.X, m.Y - P.Y) || 1,
           ux = (m.X - P.X) / D, uy = (m.Y - P.Y) / D,
           reach = 2 + (c.capF || 0.8) * 0.75
+        P.head = Math.atan2(ux, uy) // 面向最近的那隻，狼群依主角面向挑出手的
         if (sp === 'deer') {
           c.hp = Math.min(c.hp, c.max * 0.5)
           if (c.st === 'chase' && c.cd < -1.2) c.rammed = false
@@ -74,6 +75,7 @@ export async function battle(id, seed = 11, seconds = 16) {
           next = i + (k % 3 ? 27 : gap)
           cut.add(m)
           c.hp -= 0.5
+          c.agg = true
           c.rcP = Math.max(c.rcP, big ? 0.6 : 0.25)
           c.rcX = ux
           c.rcY = uy
@@ -115,7 +117,7 @@ const pick = (a, k) => (a.length ? a.slice().sort((x, y) => x - y)[Math.min(a.le
 // 皮膚位移取「相對地面」與「相對身體」較小的：身體衝出去時踩住的腳、跟著身體平移的背，都不算跳。
 // 跳：單格變化超過門檻，而且是前後格的 2.2 倍以上（連續的快動作不算）
 export function measure(B) {
-  const out = { jumps: [], skin: 0, root: 0, joint: [], slip: [], still: 0, dull: 0, cuts: 0, moves: 0, dead: 0, short: B.hits.filter((h) => h.d > 1.1).length, hits: B.hits.length }
+  const out = { jumps: [], skin: 0, root: 0, joint: [], slip: [], still: 0, shake: 0, dull: 0, cuts: 0, moves: 0, dead: 0, short: B.hits.filter((h) => h.d > 1.1).length, hits: B.hits.length }
   for (const L of B.logs) {
     const N = L.length, skin = [], rot = [], root = [], spin = []
     let still = 0
@@ -134,6 +136,12 @@ export function measure(B) {
         out.slip.push(...b.slip)
         still = Math.max(root[i], ...skin[i]) < 0.004 * B.len ? still + 1 : 0
         out.still = Math.max(out.still, still)
+      }
+      // 抖：身體朝向一格往左、一格往右來回（兩邊都超過半度）
+      const z = L[i - 2]
+      if (z && b.st !== 'dead') {
+        const p1 = wrap(a.yaw - z.yaw) * 57.3, p2 = wrap(b.yaw - a.yaw) * 57.3
+        if (p1 * p2 < 0 && Math.min(Math.abs(p1), Math.abs(p2)) > 0.5) out.shake++
       }
       if (b.st === 'strike' && a.st === 'wind') out.moves++
     }
@@ -169,7 +177,7 @@ if (process.argv[1]?.endsWith('battle.mjs')) {
     const J = all.flatMap((o) => o.jumps.map((j) => ({ s: o.s, ...j }))),
       seen = J.filter((j) => !j.cut)
     const of = (k) => seen.filter((j) => j.kind === k).length
-    console.log(`${FIGHTS[id].name}｜出招 ${sum((o) => o.moves)}｜皮膚跳 ${of('皮膚')}｜關節跳 ${of('關節')}｜位移跳 ${of('位移')}｜轉身跳 ${of('轉身')}｜挨刀那兩格 ${J.length - seen.length}｜單格位移最大 ${(100 * max((o) => o.root)).toFixed(0)}cm｜皮膚單格最大 ${(100 * max((o) => o.skin)).toFixed(0)}cm｜關節單格 99% ${max((o) => o.joint99).toFixed(0)}° 最大 ${max((o) => o.jointMax).toFixed(0)}°｜滑移 中位 ${max((o) => o.slip50).toFixed(2)} 95% ${max((o) => o.slip95).toFixed(2)} m/s｜站著不動最長 ${(max((o) => o.still) / 60).toFixed(2)}s｜挨刀沒反應 ${sum((o) => o.dull)}/${sum((o) => o.cuts)}｜隔空 ${sum((o) => o.short)}/${sum((o) => o.hits)}`)
+    console.log(`${FIGHTS[id].name}｜出招 ${sum((o) => o.moves)}｜皮膚跳 ${of('皮膚')}｜關節跳 ${of('關節')}｜位移跳 ${of('位移')}｜轉身跳 ${of('轉身')}｜左右抖 ${sum((o) => o.shake)}｜挨刀那兩格 ${J.length - seen.length}｜單格位移最大 ${(100 * max((o) => o.root)).toFixed(0)}cm｜皮膚單格最大 ${(100 * max((o) => o.skin)).toFixed(0)}cm｜關節單格 99% ${max((o) => o.joint99).toFixed(0)}° 最大 ${max((o) => o.jointMax).toFixed(0)}°｜滑移 中位 ${max((o) => o.slip50).toFixed(2)} 95% ${max((o) => o.slip95).toFixed(2)} m/s｜站著不動最長 ${(max((o) => o.still) / 60).toFixed(2)}s｜挨刀沒反應 ${sum((o) => o.dull)}/${sum((o) => o.cuts)}｜隔空 ${sum((o) => o.short)}/${sum((o) => o.hits)}`)
     if (list) for (const j of J.sort((a, b) => b.bar - a.bar).slice(0, +(process.env.TOP || 25))) console.log(`   ${j.cut ? '刀' : '　'} 種${j.s} 第${j.i}格 ${j.kind} ${j.k} ${j.kind === '皮膚' || j.kind === '位移' ? (j.v * 100).toFixed(0) + 'cm' : j.v.toFixed(0) + '°'} 鄰 ${j.kind === '皮膚' || j.kind === '位移' ? (j.near * 100).toFixed(0) : j.near.toFixed(0)}  t${j.t.toFixed(2)} ${j.seam}`)
   }
 }
