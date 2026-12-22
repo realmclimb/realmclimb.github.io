@@ -26,7 +26,7 @@ test('進場描述包與逐檔內容、版本章相符，舊包或缺檔時退�
     assert.equal(cache.entryText({old:src},path),null)
   }
   for(const path of ['cc/cc.js','dev/render/entry_models.json']){
-    const hash=createHash('md5').update(read(path)).digest('hex').slice(0,10)
+    const hash=createHash('sha256').update(read(path)).digest('hex').slice(0,10)
     assert.ok(html.includes(path+'?v='+hash))
   }
 })
