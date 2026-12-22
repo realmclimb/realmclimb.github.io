@@ -1,7 +1,7 @@
 // 非正式站和離線測試保留原本的查詢版本章。
 const assetPath = globalThis.rcVersioned ?? (path => path)
 // 引導只觀察遊戲事件，不送出按鍵，也不控制角色或暫停戰鬥。
-import { actions, input as gameInput } from './input.mjs'
+import { actions, input as gameInput, paintPrompts } from './input.mjs'
 
 const key = 'rc_tut'
 const steps = ['move', 'camera', 'elaine', 'journal', 'combat', 'skills', 'risk', 'level', 'tide']
@@ -89,6 +89,7 @@ export function mountTutorial({
     ok = document.createElement('button')
   ok.type = 'button'
   ok.textContent = '知道了'
+  ok.dataset.rckey = 'ok'
   panel.append(heading, text, ok)
   document.body.append(panel)
   // 改鍵、換行和開關面板都可能改變提示高度。只在尺寸變動時調整拾取訊息。
@@ -97,7 +98,11 @@ export function mountTutorial({
     if (r.height) document.body.style.setProperty('--rc-feed-top', Math.ceil(r.bottom + 8) + 'px')
     else document.body.style.removeProperty('--rc-feed-top')
   }
-  const layout = new ResizeObserver(placeFeed)
+  // 收起、再出現（戰鬥、演出、面板）都會改變尺寸，按鍵標示一起重畫
+  const layout = new ResizeObserver(() => {
+    placeFeed()
+    paintPrompts()
+  })
   layout.observe(panel)
   const done = new Set(),
     ready = new Set(),

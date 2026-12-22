@@ -23,7 +23,8 @@ export const actions = [
   ['equip', '當前裝備', 'KeyE'],
   ['party', '隊伍／攻略團', 'KeyP'],
   ['view', '第一／第三人稱', 'KeyV'],
-  ['menu', '遊戲選單', 'Escape'],
+  // 12-22 製作人：全螢幕時 Esc 在不支援鍵盤鎖定的瀏覽器會離開全螢幕，另給一個開選單的鍵
+  ['menu', '遊戲選單', 'Escape', 'KeyU'],
   // 12-20 製作人：改名「快捷列」。下排 1～8（skill1～8），上排 F1～F12（skill9～20），兩排都能放技能和道具
   ...Array.from({ length: 8 }, (_, i) => ['skill' + (i + 1), '快捷列下排第 ' + (i + 1) + ' 格', 'Digit' + (i + 1)]),
   ...Array.from({ length: 12 }, (_, i) => ['skill' + (i + 9), '快捷列上排第 ' + (i + 1) + ' 格', 'F' + (i + 1)]),
@@ -48,7 +49,8 @@ export function guardFKeys(target = globalThis) {
 // 鍵盤瀏覽、全螢幕、開發者工具；遊戲全螢幕＋鍵盤鎖定時 F1～F12 全部歸遊戲（Edge 同核心；Firefox 沒有鍵盤鎖定）。
 // 上排預設照樣用 F1～F12：快捷列旁放「全螢幕」鈕，一般視窗按到這幾個鍵時提示一次
 export const BROWSER_F = new Set(['F1', 'F3', 'F6', 'F7', 'F10', 'F11', 'F12'])
-const FKEYS = Array.from({ length: 12 }, (_, i) => 'F' + (i + 1))
+// 12-22 製作人：全螢幕時按 Esc 是開選單，不是離開全螢幕。鎖住 Esc 之後，要長按 Esc 才會離開
+const LOCKED = [...Array.from({ length: 12 }, (_, i) => 'F' + (i + 1)), 'Escape']
 // 回傳是否在遊戲全螢幕；F 鍵是否真的鎖住另記在 window.__rcKbLock（Firefox、權限被拒時全螢幕成功但鎖不住）
 export async function toggleGameFullscreen(doc = globalThis.document, nav = globalThis.navigator) {
   const setLock = (v) => {
@@ -69,13 +71,15 @@ export async function toggleGameFullscreen(doc = globalThis.document, nav = glob
   let locked = false
   try {
     if (nav?.keyboard?.lock) {
-      await nav.keyboard.lock(FKEYS)
+      await nav.keyboard.lock(LOCKED)
       locked = true
     }
   } catch {}
   setLock(locked)
+  fullNote?.(locked)
   return true
 }
+let fullNote = null // attachInput 接上：進全螢幕時說一次怎麼開選單、怎麼離開
 if (globalThis.window) {
   globalThis.window.__rcFull = () => toggleGameFullscreen()
   globalThis.document?.addEventListener?.('fullscreenchange', () => {
@@ -214,6 +218,12 @@ function charKey(data) {
   for (const id in data) if (Array.isArray(data[id]) && data[id].includes('KeyC')) return data
   return { ...data, char: ['KeyC', data.char[1]] }
 }
+// 已存過鍵位的玩家：遊戲選單補上副鍵 U（只補一次，之後清掉就不再補；U 已給別的動作用就不動）
+function menuKey(data) {
+  if (!data || data.u || !Array.isArray(data.menu) || data.menu[1]) return data
+  for (const id in data) if (Array.isArray(data[id]) && data[id].includes('KeyU')) return data
+  return { ...data, menu: [data.menu[0], 'KeyU'] }
+}
 export function createInput(storage) {
   const bindings = Object.create(null),
     labels = Object.create(null),
@@ -250,7 +260,7 @@ export function createInput(storage) {
     }
   }
   try {
-    install(fill(charKey(migrate(JSON.parse(storage?.getItem(storageKey) || 'null')))))
+    install(menuKey(fill(charKey(migrate(JSON.parse(storage?.getItem(storageKey) || 'null'))))))
   } catch {
     install(null)
   }
@@ -267,7 +277,7 @@ export function createInput(storage) {
     let saved = true
     try {
       if (!storage) saved = false
-      else storage.setItem(storageKey, JSON.stringify(bindings))
+      else storage.setItem(storageKey, JSON.stringify({ ...bindings, u: 1 }))
     } catch {
       saved = false
     }
@@ -348,6 +358,56 @@ export function panelKey(e) {
   const chord = 'Alt+' + e.code
   return e.altKey && !e.code.startsWith('Alt') && input.action(chord) ? chord : e.code
 }
+// ---------- 提示框的按鍵 ----------
+// 滑鼠被遊戲鎖住時，教學卡、新版提示、隊伍邀請、重試鈕都要能用鍵盤按。按鈕標 data-rckey：
+//   ok＝知道了（Enter）、yes＝同意（Y）、no＝稍後／婉拒（N）。鍵被玩家改給別的動作時自動換下一個沒用到的。
+// 同時有好幾張卡時，一個鍵只屬於最上面那張，也只有它顯示按鍵。
+// touchControls 在檔尾宣告，執行時才讀
+const PROMPT = { ok: ['Enter', 'KeyY', 'KeyJ'], yes: ['KeyY', 'KeyJ', 'KeyH'], no: ['KeyN', 'KeyB', 'KeyL'] }
+const ORDER = ['#rcPartyInv', '#rcNewVer', '.rc-tut', '#mpHud']
+export const promptCode = (kind, pad = input) => PROMPT[kind].find((c) => !pad.action(c)) || null
+const shown = (b) => !b.disabled && !!b.getClientRects().length && getComputedStyle(b).visibility === 'visible'
+function promptButtons() {
+  const out = {}
+  const rank = (b) => { const i = ORDER.findIndex((s) => b.closest(s)); return i < 0 ? ORDER.length : i }
+  const all = [...document.querySelectorAll('[data-rckey]')]
+  for (const b of all.filter(shown).sort((a, b) => rank(a) - rank(b))) {
+    const code = promptCode(b.dataset.rckey)
+    if (code && !out[code]) out[code] = b
+  }
+  return { all, out }
+}
+// 卡片出現、換人、改鍵後呼叫：把按鍵寫在按鈕上
+export function paintPrompts() {
+  if (typeof document === 'undefined' || touchControls()) return
+  const { all, out } = promptButtons()
+  for (const b of all) {
+    const code = Object.keys(out).find((c) => out[c] === b)
+    let k = b.querySelector('kbd')
+    if (!code) { k?.remove(); continue }
+    if (!k) b.append((k = document.createElement('kbd')))
+    if (k.textContent !== keyName(code)) k.textContent = keyName(code)
+  }
+}
+export function pressPrompt(e) {
+  if (e.repeat || e.defaultPrevented || e.isComposing || e.keyCode === 229 || e.altKey || e.ctrlKey || e.metaKey) return false
+  if (editing(e.target) || editing(document.activeElement) || globalThis.RC_TYPING || globalThis.RC_MODAL) return false
+  if (document.querySelector('dialog[open], #load:not(.out), body.ccm')) return false
+  const code = e.code === 'NumpadEnter' ? 'Enter' : e.code
+  if (!Object.values(PROMPT).some((c) => c.includes(code))) return false
+  const b = promptButtons().out[code]
+  if (!b) return false
+  e.preventDefault()
+  e.stopImmediatePropagation()
+  b.click()
+  paintPrompts()
+  return true
+}
+if (globalThis.window?.addEventListener && globalThis.document?.querySelectorAll) {
+  globalThis.window.addEventListener('keydown', pressPrompt, true)
+  input.onChange(paintPrompts)
+}
+export const FREE_MS = 250
 export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack, pointer, freeLook, pointAct }) {
   const controller = new AbortController(),
     opts = { capture: true, signal: controller.signal }
@@ -361,7 +421,24 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
   // Alt 是組合鍵前綴。短按放開才送跳躍，組合成功後吞掉對應鍵的放開事件。
   const alts = new Set(),
     chords = new Map()
-  let altUsed = false
+  let altUsed = false,
+    freeTimer = 0,
+    freed = false
+  // 12-22 製作人：滑鼠被遊戲鎖住時按不到提示框 → 按住 Alt 0.25 秒放出滑鼠，放開就回去。短按照舊是跳
+  function holdFree() {
+    clearTimeout(freeTimer)
+    freeTimer = setTimeout(() => {
+      if (!alts.size || altUsed || menu.open || globalThis.RC_MODAL) return
+      if (pointer?.free?.(true)) altUsed = freed = true
+    }, FREE_MS)
+  }
+  function endFree() {
+    clearTimeout(freeTimer)
+    if (freed) {
+      freed = false
+      pointer?.free?.(false)
+    }
+  }
   function endLook() {
     if (!looking) return
     looking = false
@@ -370,6 +447,7 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
   function reset() {
     mid = false
     endLook()
+    endFree()
     alts.clear()
     chords.clear()
     altUsed = false
@@ -400,6 +478,7 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
       }
       if (alts.delete(code)) {
         e.preventDefault()
+        if (!alts.size) endFree()
         if (!alts.size && !altUsed && !menu.open && ready() && !editing(e.target) && !globalThis.RC_MODAL) {
           input.press(code)
           input.release(code)
@@ -430,7 +509,10 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
     if (!down) return
     if (code.startsWith('Alt') && (!input.action(code) || input.action(code) === 'jump')) {
       e.preventDefault()
-      if (!alts.size) altUsed = false
+      if (!alts.size) {
+        altUsed = false
+        holdFree()
+      }
       alts.add(code)
       return
     }
@@ -440,6 +522,7 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
       e.stopImmediatePropagation()
       if (!e.repeat) {
         altUsed = true
+        endFree()
         chords.set(code, chord)
         input.press(chord)
       }
@@ -488,6 +571,13 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
         sessionStorage.setItem('rcFHint', '1')
       } catch {}
     }
+    say(
+      full
+        ? '這個瀏覽器在全螢幕下沒辦法鎖住 F 鍵（例如 Firefox，或沒有允許鍵盤鎖定），F1、F3、F6、F7、F10、F11、F12 仍可能被瀏覽器拿走；可以在設定的按鍵頁把這幾格改成別的鍵。'
+        : 'F1、F3、F6、F7、F10、F11、F12 在一般視窗會被瀏覽器搶走。按快捷列右上的「⛶ 全螢幕」，F1～F12 就全部給遊戲用；也可以在設定的按鍵頁改鍵。',
+    )
+  }
+  function say(text) {
     if (!fHint && document.body) {
       fHint = document.createElement('div')
       fHint.id = 'rcFHint'
@@ -495,14 +585,20 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
       document.body.append(fHint)
     }
     if (!fHint) return
-    fHint.textContent = full
-      ? '這個瀏覽器在全螢幕下沒辦法鎖住 F 鍵（例如 Firefox，或沒有允許鍵盤鎖定），F1、F3、F6、F7、F10、F11、F12 仍可能被瀏覽器拿走；可以在設定的按鍵頁把這幾格改成別的鍵。'
-      : 'F1、F3、F6、F7、F10、F11、F12 在一般視窗會被瀏覽器搶走。按快捷列右上的「⛶ 全螢幕」，F1～F12 就全部給遊戲用（Esc 退出）；也可以在設定的按鍵頁改鍵。'
+    fHint.textContent = text
     fHint.hidden = false
     clearTimeout(fHintTimer)
     fHintTimer = setTimeout(() => {
       if (fHint) fHint.hidden = true
     }, 6500)
+  }
+  fullNote = (locked) => {
+    const other = [input.code('menu', 0), input.code('menu', 1)].find((c) => c && c !== 'Escape')
+    say(
+      locked
+        ? '已進入全螢幕。按 Esc 開遊戲選單，長按 Esc 或再按一次全螢幕鈕離開。'
+        : '已進入全螢幕。這個瀏覽器按 Esc 會離開全螢幕' + (other ? '，要開遊戲選單請按 ' + keyName(other) + '。' : '；可以在按鍵設定替「遊戲選單」指定另一個鍵。'),
+    )
   }
   function focusLost() {
     clearTimeout(hintTimer)
@@ -629,6 +725,8 @@ export function attachInput(canvas, { menu, ready, devKey, clearDrag, dragAttack
     controller.abort()
     clearTimeout(hintTimer)
     clearTimeout(fHintTimer)
+    clearTimeout(freeTimer)
+    fullNote = null
     hint?.remove()
     fHint?.remove()
     if (globalThis.window?.__rcRefocusEat === eatRefocusClick) delete globalThis.window.__rcRefocusEat
