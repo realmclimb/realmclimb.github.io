@@ -9868,7 +9868,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  function updateTownLights(dt){
   const lit=Q.post&&post&&(QN==='ultra'||QN==='extreme')&&DAYN?.weight?DAYN.L.lamps*DAYN.weight:0
   if(!lit){if(townLights){townLights.dispose();townLights=null}return}
-  if(townLights){townLights.update(QN,lit,dt,hero,window.RCMP?.remotes);return}
+  if(townLights){townLights.update(QN,lit,dt,hero,window.RCMP?.remotes,window.__gameTime?.hour);return}
   if(!townLoading&&performance.now()>=townRetry){
    townLoading=true
    import('./dev/render/town_lights.mjs').then(m=>{
