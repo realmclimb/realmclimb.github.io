@@ -2,9 +2,12 @@
 三連擊：第一刀右手（遊戲原動作），第二刀左手（鏡射第一刀），第三刀雙手一起劈下。其他片段：右手照原動作，左手照原動作握刀。"""
 from engine import *
 GEAR = ('right', 'left')
+HAND = {'trial-right': 'R', 'trial-left': 'L'}
 UP = {'Idle': 12, 'Sword_Idle': 12, 'MH_WALK': 20, 'MH_RUN': 16, 'MH_A1': 24, 'MH_A2': 24, 'MH_A3': 30}
 STATES = {'up:' + n: dict(clip=n, n=c, up=1) for n, c in UP.items()}
+STATES |= {'dn:MH_WALK': dict(clip='MH_WALK', n=20), 'dn:MH_RUN': dict(clip='MH_RUN', n=16)}
 STATES['draw'] = dict(clip='Idle', n=30, up=0)
+STOW = {'trial-right': (0, .02, -.035), 'trial-left': (0, .02, -.03)}      # 往後移一點，跑步時才不會碰到大腿
 HIT = {'MH_A1': .188, 'MH_A2': .26, 'MH_A3': .336}
 
 
@@ -20,6 +23,14 @@ def mirror(kit, src, dst, n):
 def pose(kit, key, spec, F, base):
     n = spec['n']; clip = spec['clip']; out = []
     if key == 'draw': return draw(kit, F, base)
+    if key.startswith('dn:'):      # 收起：照原動作走，只是手少往後甩一點，不碰到腰後的刀
+        for i, W in enumerate(F):
+            q = {s: dict(base[i][s]) for s in 'LR'}
+            for s in 'LR':
+                if q[s]['φ'] < 0: q[s]['φ'] *= .6 if clip == 'MH_WALK' else .8
+                q[s]['a'] += 5
+            w = put(W, q, kit.sex); out.append(Pose(w, q, {n: (None, kit.hang(w, n)) for n in kit.stow}, (.25, .25)))
+        return out
     mean = {s: {k: float(np.mean([b[s][k] for b in base[:-1]])) for k in KEYS} for s in 'LR'}
     left = mirror(kit, 'MH_A1', 'MH_A2', n) if clip == 'MH_A2' else mirror(kit, 'MH_A3', 'MH_A3', n) if clip == 'MH_A3' else None
     for i, W in enumerate(F):
@@ -43,6 +54,27 @@ def idle(q, b, mean, tilt):
     q['R'].update({'φ': -24 + d('R', 'φ'), 'a': 40, 'r': 6, 'b': 58 + d('R', 'b'), 'p': -26, 'd': 26, 'e': 2}); tilt['R'] = 14
 
 
+GRAB, OUT = .36, .6
+
+
 def draw(kit, F, base):
-    """收刀位置 → 兩手反手握住刀柄 → 抽出 → 站姿。進度 0～1 由遊戲推"""
-    return None
+    """兩手往腰後握住刀柄（.36）→ 沿刀身方向抽出（.6）→ 垂到站姿。進度由遊戲推，收刀就是倒著播"""
+    stand = pose(kit, 'up:Idle', dict(clip='Idle', n=12), kit.clips.frames('Idle', 12, True, True), [angles(W, kit.sex) for W in kit.clips.frames('Idle', 12, True, True)])[0].q
+    W = F[0]; q0 = base[0]; side = {'R': 'trial-right', 'L': 'trial-left'}; hold, prev = [], None; body = Body(W, -.02)
+    for f in np.linspace(0, 1, 7):      # 握住到抽出這一段：掌心與刀的方向都要貼著刀
+        q = {}
+        for s, n in side.items():
+            g = kit.hang(W, n); d = g[:3, 2]; at = g[:3, 3] - d * .3 * ease(f) + np.array((0, 0, .06)) * ease(f); start = prev[s] if prev else dict(φ=-25, a=25, r=50, b=45, p=40, d=0, e=0)
+            r, e = solve(W, kit.sex, {s: start}, s, lambda H: np.concatenate(((palm(H[s], s) - at) * 5, (H[s][:3, 2] - d) * .7)), keep=.02, limit={'φ': (-70, 100), 'r': (-60, 95)}); q[s] = r[s]
+        hold.append(q); prev = q
+    keys = [(0, q0), (GRAB, hold[0])] + [(GRAB + (OUT - GRAB) * i / 6, h) for i, h in enumerate(hold)][1:] + [(1, stand)]; out = []; n = len(F) - 1
+    for i in range(n + 1):
+        u = i / n; q = track([k for k in keys if k[0] <= GRAB] , u) if u <= GRAB else line(keys, u) if u <= OUT else blendq(hold[-1], stand, ease((u - OUT) / (1 - OUT)))
+        w = put(W, q, kit.sex); got = u >= GRAB - 1e-6; k = ease((u - GRAB) / .1) * .97 + .03; tilt = 26 * ease((u - OUT) / (1 - OUT)); c = ease((u - GRAB + .1) / .1)
+        g = {n: (s, kit.held(w, s, tilt)) if got else (None, kit.hang(w, n)) for s, n in side.items()}; out.append(Pose(w, q, g, (max(.25, c),) * 2))
+    return out
+
+
+def line(keys, u):
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if u <= t1: return blendq(a, b, (u - t0) / (t1 - t0))

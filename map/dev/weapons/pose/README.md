@@ -11,7 +11,11 @@
 3. 出圖自己看：`look.sh 錄影目錄 圖.jpg gsm up:MH_A1:0,0.376,0.8 dn:MH_WALK:0.25`
    武器體型＝武器代號＋m／f；`up:`＝拿在手上、`dn:`＝收起、`draw`＝拔收；冒號後面是 0～1 的時間。
    `V=前,左前,右前,後 S=330,410` 換視角與大小；`CLOAK=1` 穿披肩。會同時列出超出人體範圍的關節與三角面相交數。
-4. 匯出：`bake.py 錄影目錄 gs …` → `../<武器><體型>.bin` 與 `../../animation/weapon_tracks.mjs`。
+4. 匯出：`bake.py 錄影目錄 gs --check` → `../<武器><體型>.bin` 與 `../../animation/weapon_tracks.mjs`（只動自己那一格）。
+   `--check` 逐格查關節角度與穿插，寫到 `錄影目錄/check_<武器體型>.csv`；`--only=up:MH_A1` 只重算一段。
+   設定檔要有 `GEAR`、`HAND`（握在哪隻手，None＝不握），`HELD` 選填（沒有專門擺的動作時的握法），`STOW` 選填（收起位置微調）。
+   沒列在 `STATES` 的動作，遊戲會照原動作播手臂、武器用預設握法跟著手，不必每一招都擺。
+   共用機器：`flock /tmp/rc_heavy.lock` 排隊再跑。
 
 Blender 的 Python：`/home/claude/bl/v/bin/python`（bpy 5.3.1）。沒有顯示卡，用 Cycles 小圖，一張約 1 秒，記憶體約 1 GB。
 

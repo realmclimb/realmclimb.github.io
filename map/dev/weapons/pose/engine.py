@@ -46,10 +46,19 @@ class Clips:
         L = [r for k in {n, self.real(n)} | {a for a in self.raw if self.real(a) == self.real(n)} for r in self.runs.get((k, up), [])]
         L = [r for r in L if len(r[1]) > 6 and r[1][0][0] < .12]
         return max(L, key=lambda r: r[1][-1][0]) if L else None
+    def cyc(self, n, up):
+        """循環動作：同一段錄影裡的幾圈併成一圈，依時間排好"""
+        L = [r for k in {n, self.real(n)} | {a for a in self.raw if self.real(a) == self.real(n)} for r in self.runs.get((k, up), [])]; by = {}
+        for r in L: by.setdefault(r[2], []).extend(r[1])
+        for tag, l in sorted(by.items(), key=lambda x: -len(x[1])):
+            l = sorted(l, key=lambda x: x[0]); keep = [l[0]]
+            for x in l[1:]:
+                if x[0] - keep[-1][0] > .012: keep.append(x)
+            if len(keep) > 12 and keep[0][0] < .12 and keep[-1][0] > .88 and max(b[0] - a[0] for a, b in zip(keep, keep[1:])) < .12: return (n, keep, tag)
     def frames(self, n, count, up=True, loop=False):
         k = (n, up)
         if k not in self.memo:
-            r = self.run(n, up); W = lambda row, names: {b: unit(M4(m)) for b, m in zip(names, row)}
+            r = self.cyc(n, up) if loop else self.run(n, up); W = lambda row, names: {b: unit(M4(m)) for b, m in zip(names, row)}
             if r and r[1][-1][0] > (.9 if loop else .55): u, F = [x[0] for x in r[1]], [W(x[1], x[2]) for x in r[1]]; self.note[n] = f'實錄 {r[2]} {u[0]:.2f}～{u[-1]:.2f}'
             else: F = [W(f, self.names) for f in self.raw[self.real(n)]['frames']]; u = [i / (len(F) - 1) for i in range(len(F))]; self.note[n] = '單播片段'
             if loop: u, F = [u[-1] - 1] + u + [u[0] + 1], [F[-1]] + F + [F[0]]
@@ -147,6 +156,7 @@ class Kit:
         self.kind, self.sex, self.src = kind, sex, src; self.d = load(f'{src}/{kind}{sex}.json.gz'); self.clips = Clips(src, sex, self.d); self.plan = importlib.import_module('plan_' + kind)
         f = self.d['frames'][0]; S = np.linalg.inv(unit(M4(f['now'][self.d['names'].index('Spine2')])))
         self.stow = {k: S @ unit(M4(v)) for k, v in f['gear'].items()}          # 收起時武器相對胸骨的位置
+        for k, v in getattr(self.plan, 'STOW', {}).items(): self.stow[k] = mat(np.eye(3), v) @ self.stow[k]      # 收起位置的微調（胸骨座標，公尺）
         self.poses = {}
     def hang(self, W, name): return W['Spine2'] @ self.stow[name]
     def held(self, W, s, tilt=0, slide=0, turn=None):
@@ -192,5 +202,24 @@ class Check:
         return out
 
 
+# 出招、翻滾、受擊：肩膀舉過頭時三個角度會互換，不能分開比，只查手肘與手腕。原動作的手腕最多到尺偏 45，留一點餘裕
+FREE = {k: (-181, 181) for k in ('φ', 'a', 'r', 'p')} | {'d': (-30, 48)}
+def bound(clip): return None if clip in LOOP and clip != 'Sword_Block' else FREE
+
+
 def over(q, limit=None):
     l = {**LIMIT, **(limit or {})}; return [f'{s}{k}{q[s][k]:.0f}' for s in q for k in KEYS if not l[k][0] - .6 <= q[s][k] <= l[k][1] + .6]
+
+
+def arc(a, b, f):
+    """兩個方向之間沿大圓轉過去"""
+    a, b = nz(a), nz(b); t = np.arccos(np.clip(a @ b, -1, 1)); return a if t < 1e-4 else nz((np.sin((1 - f) * t) * a + np.sin(f * t) * b) / np.sin(t))
+def ease(x): x = float(np.clip(x, 0, 1)); return x * x * (3 - 2 * x)
+def blendq(a, b, f): return {s: {k: a[s][k] + ((b[s][k] - a[s][k] + 180) % 360 - 180) * f for k in KEYS} for s in a}
+
+
+def track(keys, u):
+    """關鍵姿勢 [(時間, 角度組)] → u 時的角度組。每段都平滑起停"""
+    for (t0, a), (t1, b) in zip(keys, keys[1:]):
+        if u <= t1: return blendq(a, b, ease((u - t0) / (t1 - t0)))
+    return keys[-1][1]
