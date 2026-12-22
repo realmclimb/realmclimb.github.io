@@ -33,7 +33,7 @@ export function pivotSteps(T, count, length, skin, scale) {
   const v = new T.Vector3(), p = new T.Vector3(),
     up = new T.Vector3(0, 1, 0),
     q = new T.Quaternion()
-  let on = false, leaving = 0, pair = 0, t = 0, time = 0.1, rest = 0, last, rate = 0, sum = 0, wait = false
+  let on = false, leaving = 0, pair = 0, t = 0, time = 0.1, rest = 0, last, rate = 0, sum = 0, wait = false, lx, lz, vx = 0, vz = 0
   const home = (f, x, z, turn, out) => {
     const c = Math.cos(turn), s = Math.sin(turn), a = f.x - x, b = f.z - z
     return out.set(x + a * c + b * s, f.y, z - a * s + b * c)
@@ -55,6 +55,15 @@ export function pivotSteps(T, count, length, skin, scale) {
     // allow：站著可以換步；jolt：挨刀、倒地，姿勢要快點讓出來
     step(dt, h, speed, legs, x, at, z, allow, jolt) {
       const d = last === undefined ? 0 : Math.atan2(Math.sin(h - last), Math.cos(h - last))
+      // 邊走邊轉：落點要連身體這一步會走多遠一起算進去，不然腳落在身體後面，被拖到伸直才輪到它
+      if (last === undefined || lx === undefined) vx = vz = 0
+      else {
+        const k = 1 - Math.exp(-dt * 16)
+        vx += ((x - lx) / Math.max(dt, 1e-3) - vx) * k
+        vz += ((z - lz) / Math.max(dt, 1e-3) - vz) * k
+      }
+      lx = x
+      lz = z
       last = h
       rate = d / Math.max(dt, 1e-3)
       // 一開始轉就把四蹄釘住（第一格也不能橫滑），同一個方向累積轉了十七度以上才算轉身、開始提蹄；對峙時微調方向不換步
@@ -114,12 +123,12 @@ export function pivotSteps(T, count, length, skin, scale) {
           feet[i].start = feet[i].turn
         }
         // 至少兩格：慢的電腦也看得到提起、落下
-        time = Math.max(dt * 2, 0.1, Math.min(0.2, 0.6 / Math.max(1, Math.abs(rate))))
+        time = Math.max(dt * 2, 0.115, Math.min(0.22, 0.75 / Math.max(1, Math.abs(rate) + 2.2 * speed)))
         // 要跨得遠就走久一點，蹄尖不會一格掃二十公分
         for (let i = 0; i < legs.length; i++)
           if ((legs[i].front === legs[i].left ? 0 : 1) === pair) {
             home(legs[i].foot, x, z, Math.max(-0.5, Math.min(0.5, rate * time * 0.5)), v)
-            time = Math.max(time, Math.min(0.15, 0.27 * Math.hypot(v.x - feet[i].at.x, v.z - feet[i].at.z)))
+            time = Math.max(time, Math.min(0.2, 0.34 * Math.hypot(v.x - feet[i].at.x, v.z - feet[i].at.z)))
           }
       }
       const u = Math.min(1, t / time)
@@ -140,7 +149,13 @@ export function pivotSteps(T, count, length, skin, scale) {
         if (swing) {
           const w = ease((u - 0.04) / 0.92) // 起落兩端留一點直上直下，不貼著地掃
           // 交還之後不再追新的落點，把這一步踩完
-          if (!leaving) (home(f.foot, x, z, lead, o.goal), (o.aim = lead))
+          if (!leaving) {
+            home(f.foot, x, z, lead, o.goal)
+            const go = turning ? Math.min(time * (1.5 - u), 0.26) : 0
+            o.goal.x += vx * go
+            o.goal.z += vz * go
+            o.aim = lead
+          }
           v.lerpVectors(o.from, o.goal, w)
           turn = o.start + (o.aim - o.start) * w
           // 跨得小就提得低，小幅轉向不會抬高腿跺步

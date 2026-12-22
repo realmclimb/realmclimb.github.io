@@ -80,7 +80,7 @@ export function replant(T, skin, speed, group, straight = false) {
     }
     pivot?.(legs)
   }
-  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0, pace = 0) {
+  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0, pace = 0, upright = true) {
     if (!moving && !anchored) {
       valid = false
       for (let j = 0; j < legs.length; j++) legs[j].lag = false
@@ -154,6 +154,17 @@ export function replant(T, skin, speed, group, straight = false) {
         v.subVectors(c, a).normalize()
         pole.addScaledVector(v, -pole.dot(v))
         pole.addScaledVector(dir, -pole.dot(dir))
+        if (!upright) f.side = null
+        else if (straight) {
+          // 腿快伸直時「膝蓋往哪邊彎」只剩幾公釐，一格就可能翻面，整條腿轉一百多度。記住這條腿平常的彎向（身體座標），彎得越明顯才改得越快
+          const bent = Math.min(1, pole.length() / (0.12 * l))
+          rotation.copy(group.quaternion).invert()
+          v.copy(pole).applyQuaternion(rotation).normalize()
+          if (!f.side) f.side = v.clone()
+          else if (bent > 0.02) f.side.lerp(v, Math.min(1, dt * 14 * bent * bent)).normalize()
+          pole.copy(f.side).applyQuaternion(group.quaternion)
+          pole.addScaledVector(dir, -pole.dot(dir))
+        }
         if (pole.lengthSq() < 1e-10) continue
         const x = (l * l - m * m + len * len) / (2 * len)
         pole.setLength(Math.sqrt(Math.max(0, l * l - x * x))).addScaledVector(dir, x)

@@ -183,9 +183,13 @@ export function deerGait(T, m, skin) {
   const q = new T.Quaternion(),
     b = new T.Quaternion()
   let phase = 0
-  return (speed, distance) => {
-    const trot = ease((speed - 0.8) / 1.8),
-      run = ease((speed - 2.75) / 2.45)
+  // 站、走、小跑、奔跑之間的混合一格最多換一成多。從站姿起跑時三格就換完，腿會一口氣掃過去
+  let gear = 0
+  return (speed, distance, dt = 1 / 60) => {
+    const want = ease(speed / 0.72) + ease((speed - 0.8) / 1.8) + ease((speed - 2.75) / 2.45)
+    gear += Math.max(-dt * 9, Math.min(dt * 8, want - gear))
+    const trot = Math.max(0, Math.min(1, gear - 1)),
+      run = Math.max(0, gear - 2)
     const left = trot < 1 ? 0 : 1,
       u = trot < 1 ? trot : run
     const stride = mix(
@@ -195,7 +199,7 @@ export function deerGait(T, m, skin) {
     )
     phase = wrap(phase + distance / Math.max(0.1, stride))
     const at = (i) => wrap(phase + LAND[i]) * clips[i].duration
-    const weight = ease(speed / 0.72)
+    const weight = Math.min(1, gear)
     for (let j = 0; j < tracks.length; j++) {
       const t = tracks[j]
       q.fromArray(t.curves[left].evaluate(at(left))).normalize()
