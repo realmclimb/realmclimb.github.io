@@ -20,7 +20,7 @@ function angles(d, row, sex, side) {
   const t = th.clone().addScaledVector(f, -th.dot(f)).normalize(), ny = f.clone().multiplyScalar(Math.cos(D)).addScaledVector(t, -Math.sin(D)), palm = th.clone().cross(ny).multiplyScalar(-side)
   return { 肘彎: deg(Math.atan2(y.dot(crease), y.y)), 尺偏: deg(D), 掌屈: deg(Math.atan2(y2.dot(palm), y2.dot(ny))) }
 }
-test('雙手劍、雙刀已換成 Blender 重擺的資料，男女都有', () => { for (const n of ['gsm', 'gsf', 'twm', 'twf']) assert.equal(tracks[n].pose, 2, n) })
+test('雙手劍、雙刀、劍盾已換成 Blender 重擺的資料，男女都有', () => { for (const n of ['gsm', 'gsf', 'twm', 'twf', 'shm', 'shf']) assert.equal(tracks[n].pose, 2, n) })
 for (const [name, t] of sets) {
   const d = read(name), width = 34 + 7 * t.gear.length, sex = name[2]
   test(name + ' 每一格的手肘、手腕都在人體範圍內（肘不反折、腕不脫臼）', () => {
@@ -36,6 +36,20 @@ for (const [name, t] of sets) {
       for (let j = 0; j < 8; j++) {
         for (let i = 0; i < n; i++) { const w = quat(d, (s + i) * width + 4 * j).angleTo(quat(d, (s + i + 1) * width + 4 * j)) / step; assert.ok(w < 22, `${key} 第 ${i} 格骨頭 ${j} 每秒 ${w.toFixed(1)} 弧度`) }
         assert.ok(quat(d, s * width + 4 * j).angleTo(quat(d, (s + n) * width + 4 * j)) < 0.02, key + ' 頭尾')
+      }
+    }
+  })
+}
+/* 劍盾、弓、法杖：製作人 12-23 要求手腕打直。拔收那一瞬間（握柄在背後）放寬到日常上限 */
+for (const [name, t] of sets) {
+  if (!/^(sh|bo|st)/.test(name)) continue
+  const d = read(name), width = 34 + 7 * t.gear.length
+  test(name + ' 握著武器的手，手腕折角都在正負 23 度內', () => {
+    for (const [key, [s, n]] of Object.entries(t.ranges)) {
+      if (!key.startsWith('up:')) continue
+      for (const side of new Set(t.hand.filter(Boolean))) for (let i = 0; i <= n; i++) {
+        const a = angles(d, (s + i) * width, name[2], side === 'L' ? 1 : -1)
+        assert.ok(Math.abs(a.尺偏) < 23 && Math.abs(a.掌屈) < 23, `${key} 第 ${i} 格 ${side} ${JSON.stringify(a)}`)
       }
     }
   })

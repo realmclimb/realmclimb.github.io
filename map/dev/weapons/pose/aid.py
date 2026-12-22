@@ -39,7 +39,7 @@ def body(W, pad=0):
 
 class Flesh:
     """真正的身體表面：從模型抽樣的點，跟著骨架走。膠囊只是大概形狀，這個才不會漏掉褲管、靴子、頭髮"""
-    def __init__(self, kit, step=.045, cloak=False):
+    def __init__(self, kit, step=.028, cloak=False):
         self.set = {}; rng = np.random.default_rng(1)
         for m in kit.d['meshes'] + (kit.d['cloak'] if cloak else []):
             if m['name'] not in ('Mesh_0', 'mixamorigHead') and m not in kit.d['cloak']: continue
@@ -63,11 +63,27 @@ class Flesh:
         return np.vstack(out) if out else np.zeros((0, 3))
 
 
+def close_to(pts, segs, H, r=.17):
+    """只留離手上這些圓管不到 r 的點，求解才快"""
+    keep = np.zeros(len(pts), bool)
+    for s in segs:
+        a, b = [H[:3, :3] @ np.array(x) + H[:3, 3] for x in (s[:3], s[3:6])]; ab = b - a; t = np.clip(((pts - a) @ ab) / max(1e-9, ab @ ab), 0, 1)[:, None]; keep |= np.linalg.norm(pts - a - ab * t, axis=1) < r + s[6]
+    return pts[keep]
+
+
 def way(keys, u):
     """位置路線 [(時間, 三維點)]：Catmull-Rom，頭尾停住"""
     t = [k[0] for k in keys]; P = [V3(*k[1]) for k in keys]; u = float(np.clip(u, t[0], t[-1])); i = min(len(t) - 2, max(0, int(np.searchsorted(t, u, 'right')) - 1)); h = t[i + 1] - t[i]; x = (u - t[i]) / h
     v = [np.zeros(3) if j in (0, len(t) - 1) else (P[j + 1] - P[j - 1]) / (t[j + 1] - t[j - 1]) for j in (i, i + 1)]
     return (2 * x ** 3 - 3 * x ** 2 + 1) * P[i] + (x ** 3 - 2 * x ** 2 + x) * h * v[0] + (3 * x ** 2 - 2 * x ** 3) * P[i + 1] + (x ** 3 - x ** 2) * h * v[1]
+
+
+def settle(f, a, b, n=60, times=30):
+    """把一條路線（u → 4×4）抹成連續的，不在關鍵點停頓。頭尾不動。回傳新的函式"""
+    L = [f(a + (b - a) * i / n) for i in range(n + 1)]
+    for _ in range(times): L = [L[0]] + [mix({0: mix({0: L[i - 1]}, {0: L[i + 1]}, .5)[0]}, {0: L[i]}, .5)[0] for i in range(1, n)] + [L[-1]]
+    def at(u): x = float(np.clip((u - a) / (b - a), 0, 1)) * n; i = min(n - 1, int(x)); return mix({0: L[i]}, {0: L[i + 1]}, x - i)[0]
+    return at
 
 
 def turnway(keys, u):
@@ -91,8 +107,8 @@ def route(F, s, keys, start, stop):
     """自己畫的揮砍路線：keys＝[(時間, 掌心相對兩肩中點, 武器方向)]（角色座標，公尺）；start＝(開始離開原動作, 完全照新路線)、stop＝(開始回去, 完全回到原動作)"""
     N = len(F) - 1; n, k = SIDE[s]
     def at(i):
-        W = F[i]; u = i / N; H = W[n + 'Hand']; f = ease((u - start[0]) / (start[1] - start[0])) * (1 - ease((u - stop[0]) / (stop[1] - stop[0]))); c = (W['LeftArm'][:3, 3] + W['RightArm'][:3, 3]) / 2; j = min(len(keys) - 2, max(0, int(np.searchsorted([x[0] for x in keys], u, 'right')) - 1)); a, b = keys[j], keys[j + 1]
-        return palm(H, s) * (1 - f) + (c + way([x[:2] for x in keys], u)) * f, arc(H[:3, 2], arc(V3(*a[2]), V3(*b[2]), np.clip((u - a[0]) / (b[0] - a[0]), 0, 1)), f), None
+        W = F[i]; u = i / N; H = W[n + 'Hand']; f = ease((u - start[0]) / (start[1] - start[0])) * (1 - ease((u - stop[0]) / (stop[1] - stop[0]))); c = (W['LeftArm'][:3, 3] + W['RightArm'][:3, 3]) / 2
+        return palm(H, s) * (1 - f) + (c + way([x[:2] for x in keys], u)) * f, arc(H[:3, 2], nz(way([(x[0], x[2]) for x in keys], u)), f), None
     return at
 
 
@@ -125,10 +141,10 @@ def flat(F, L, s, sex, times=2, loop=False, wrist=None):
 
 
 def nudge(kit, F, s, Q, clear, limit=None, keep=.1, times=1, loop=False, wrist=None, hold=1.2, face=.3):
-    """最後一道：對著真正的身體表面，把會穿過去的地方讓開一點點，其他維持不動。clear(i, 條件) 加上要避開的東西"""
+    """最後一道：對著真正的身體表面，把會穿過去的地方讓開一點點，其他維持不動。clear(i, 條件, 手骨矩陣) 加上要避開的東西"""
     P = PALM * (SIDE[s][1], 1, 1)
     for t in range(times + 1):
-        def goal(i): H = limb(F[i], Q[i], s, kit.sex)[2]; g = Goal(body(F[i]).c).at(P, palm(H, s), hold).aim((0, 0, 1), H[:3, 2], face); clear(i, g); return g
+        def goal(i): H = limb(F[i], Q[i], s, kit.sex)[2]; g = Goal(body(F[i]).c).at(P, palm(H, s), hold).aim((0, 0, 1), H[:3, 2], face); clear(i, g, H); return g
         Q = trail(kit, F, s, goal, [], prefer=lambda i: Q[i], keep=keep, limit={**SHO, **(limit or {})}, loop=loop, lam=.1)[0]
         if t < times: Q = flat(F, Q, s, kit.sex, 1, loop, wrist)
     return Q

@@ -2,6 +2,7 @@
 import { gunzipSync, gzipSync } from 'node:zlib'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
+import { handle } from '../../animation/weapon_grip.mjs'
 import { straps } from '../../animation/weapon_strap.mjs'
 const T = createRequire(import.meta.url)('three'), [src, out, kind] = process.argv.slice(2), d = JSON.parse(gunzipSync(readFileSync(src)))
 export function flatten(root, parent) {
@@ -14,6 +15,15 @@ export function flatten(root, parent) {
   })
   return list
 }
-if (kind === 'sh') { d.meshes = d.meshes.filter((m) => m.name !== 'trial-shield' && m.name !== 'shieldStrap'); const s = straps(T); d.meshes.push(...flatten(s, 'trial-shield')) }
+// 握柄收細（與 weapon_gear.mjs 相同）
+export function slim(name, ...range) {
+  const m = d.meshes.find((x) => x.name === name), root = new T.Group(), mid = new T.Group(), g = new T.BufferGeometry(), mesh = new T.Mesh(g)
+  g.setAttribute('position', new T.Float32BufferAttribute(m.pos, 3))
+  new T.Matrix4().fromArray(m.local).decompose(mesh.position, mesh.quaternion, mesh.scale)
+  root.add(mid); mid.add(mesh); handle(T, root, ...range)
+  m.pos = Array.from(mesh.geometry.attributes.position.array, (x) => +x.toFixed(6))
+}
+if (kind === 'sh') { slim('SW1', 0.02, -0.098, 0.052)
+  d.meshes = d.meshes.filter((m) => m.name !== 'trial-shield' && m.name !== 'shieldStrap'); const s = straps(T); d.meshes.push(...flatten(s, 'trial-shield')) }
 writeFileSync(out, gzipSync(JSON.stringify(d), { level: 4 }))
 console.log(out, d.meshes.map((m) => m.name + '×' + m.pos.length / 3).join(' '))

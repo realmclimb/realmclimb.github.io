@@ -3,6 +3,7 @@
 import os, pickle, time
 from engine import *
 arg = [a for a in sys.argv[1:] if a != '-n']; src, tmp, name = arg[:3]; quiet = '-n' in sys.argv; os.makedirs(tmp, exist_ok=True); kit = Kit(src, name[:2], name[2]); rig = None
+open(f'{tmp}/{name}.dur', 'w').write('\n'.join(f'{k.replace(":", "_")}={.46 if k == "draw" else kit.clips.dur(v["clip"])}' for k, v in kit.plan.STATES.items()))
 BONE = ('LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand')
 
 
@@ -32,10 +33,11 @@ def hits(p):
 
 for k in arg[3:] or kit.plan.STATES:
     t = time.time(); spec = kit.plan.STATES[k]; kit.make({k}); L = kit.poses[k]; b = FREE if k == 'draw' else bound(spec['clip'])
-    pickle.dump([dict(W=p.W, q=p.q, gear=p.gear, close=p.close, nock=getattr(p, 'nock', None)) for p in L], open(f'{tmp}/{name}_{k.replace(":", "_")}', 'wb'))
+    F = kit.clips.frames(spec['clip'], len(L) - 1, not k.startswith('dn:') and k != 'draw', spec['clip'] in LOOP)
+    pickle.dump([dict(W=p.W, q=p.q, gear=p.gear, close=p.close, nock=getattr(p, 'nock', None), orig={s: W[n + 'Hand'] for s, (n, _) in SIDE.items()}) for p, W in zip(L, F)], open(f'{tmp}/{name}_{k.replace(":", "_")}', 'wb'))
     r = lambda s, x: '%.0f~%.0f' % (min(p.q[s][x] for p in L), max(p.q[s][x] for p in L)); bad = sorted({x for p in L for x in over(p.q, b)})
     print(f'{name} {k} {kit.clips.note.get(spec["clip"], "")} {time.time() - t:.1f} 秒｜左 尺偏{r("L", "d")} 掌屈{r("L", "e")} 肘{r("L", "b")}｜右 尺偏{r("R", "d")} 掌屈{r("R", "e")} 肘{r("R", "b")}' + (f'｜超出 {bad}' if bad else ''), flush=True)
-    F = kit.clips.frames(spec['clip'], len(L) - 1, not k.startswith('dn:') and k != 'draw', spec['clip'] in LOOP); fps = (len(L) - 1) / (.46 if k == 'draw' else kit.clips.dur(spec['clip'])); S = []
+    fps = (len(L) - 1) / (.46 if k == 'draw' else kit.clips.dur(spec['clip'])); S = []
     for x in BONE: n, o = spins([p.W for p in L], x), spins(F, x); i = int(np.argmax(n)); S.append(f'{x[0]}{x[-4:]} {n[i] * fps:.0f}@{i}/{max(o) * fps:.0f}')
     print('   每秒轉幾度（新@格／原）', '，'.join(S), flush=True)
     if quiet: continue
