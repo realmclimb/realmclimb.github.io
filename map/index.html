@@ -8631,9 +8631,11 @@ function step(dt){
 /* 12-15 晚 Claude：toast 排隊（原本後來的訊息會直接蓋掉前一則，傳送點「已記下」常被潮汐、戰鬥提示蓋掉）。
    每則至少顯示 1.1 秒，期間新訊息排隊（最多 3 則、同字不重複），之後依序顯示。 */
 let toastT,toastN,toastQ=[],toastUntil=0,toastNow='';
-// 遊戲中發現檔案是上一版、背景已換好時，等不在戰鬥也沒開視窗再提醒一次；不強制重新整理。
+// 遊戲中發現檔案是上一版、背景已換好時提醒一次；不強制重新整理。只有一次機會，所以等畫面沒有任何視窗、對話、過場或戰鬥，
+// 而且沒有別的提示在顯示或排隊，確定馬上看得到才送出。
 if(globalThis.rcStale)staleTip();else addEventListener('rc:stale',staleTip,{once:true});
-function staleTip(){const t=setInterval(()=>{if(!entered||window.RC_MODAL||inCombat())return;clearInterval(t);toast('遊戲剛更新完成。方便的時候重新整理網頁，就會換成最新版。')},3000)}
+function tipBusy(){return !entered||CCMODE||window.RC_MODAL||mmBig||!chP.hidden||!!document.querySelector('dialog[open],#rcPanel:not([hidden])')||TALKC.k>0||CINE.t<CINE.dur||CB.dead||inCombat()||!!toastNow||toastQ.length>0}
+function staleTip(){const t=setInterval(()=>{if(tipBusy())return;clearInterval(t);toast('遊戲剛更新完成。方便的時候重新整理網頁，就會換成最新版。')},3000)}
 function toastNext(){if(toastQ.length)toastShow(toastQ.shift())}
 function toastShow(t){
  const e=document.getElementById('toast');e.textContent=t;toastNow=t;e.classList.add('show');

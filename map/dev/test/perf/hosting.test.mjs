@@ -276,3 +276,14 @@ test('會轉址的檔只有開頁核對認得的那兩個；多一條轉址就�
   const known = html.match(/<script id="rcHeal">[\s\S]*?<\/script>/)[0].match(/\\\/\((ui[^)]*)\)/)[1].replaceAll('\\', '').split('|').sort()
   assert.deepEqual(known, moved)
 })
+
+test('更新提醒：只有一次機會，任何視窗、對話、過場、戰鬥或別的提示在畫面上都先等，關掉後才顯示', () => {
+  const src = html.match(/function tipBusy\(\)[^\n]*\nfunction staleTip\(\)[^\n]*\n/)[0]
+  const w = { entered: true, CCMODE: null, RC_MODAL: false, mmBig: false, panel: false, dialog: false, talk: 0, cine: 9, dead: false, fight: false, now: '', q: [] }
+  const shown = []; let tick = null
+  new Function('w', 'shown', 'setInterval', 'clearInterval', `with(new Proxy(w,{has:(o,k)=>['entered','CCMODE','mmBig','window','chP','document','TALKC','CINE','CB','inCombat','toastNow','toastQ','toast'].includes(k),get:(o,k)=>({window:{RC_MODAL:o.RC_MODAL},chP:{hidden:!o.panel},document:{querySelector:()=>o.dialog?{}:null},TALKC:{k:o.talk},CINE:{t:o.cine,dur:9},CB:{dead:o.dead},inCombat:()=>o.fight,toastNow:o.now,toastQ:o.q,toast:t=>shown.push(t)})[k]??o[k]})){${src};staleTip()}`)(w, shown, (f) => { tick = f; return 1 }, () => { tick = null })
+  for (const [k, busy, free] of [['entered', false, true], ['CCMODE', {}, null], ['RC_MODAL', true, false], ['mmBig', true, false], ['panel', true, false], ['dialog', true, false], ['talk', 1, 0], ['cine', 3, 9], ['dead', true, false], ['fight', true, false], ['now', '別的提示', ''], ['q', ['排隊'], []]]) {
+    w[k] = busy; tick(); assert.equal(shown.length, 0, k + ' 時不該提醒'); w[k] = free
+  }
+  tick(); assert.equal(shown.length, 1); assert.equal(tick, null)
+})
