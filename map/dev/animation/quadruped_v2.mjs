@@ -227,7 +227,8 @@ export function animal(T, m, skin) {
     previousState = st
     // 12-22 實戰逐格量：招式被打斷、受擊的那一格，蹲伏與後縮的疊加量從 1 直接歸零或跳滿，頭會單格甩 1.5 公尺。
     // 每個疊加量限制變化速度（約三格走完），第一格就看得到反應，但不會斷開。
-    recoil += clamp(Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9)) - recoil, fresh ? 1 : dt * (deer || goat ? 14 : 24))
+    recoil += clamp(Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9)) - recoil, fresh ? 1 : dt * (deer || goat ? 14 : cat ? 9 : 11))
+    if ((wolf || boar || cat) && st === 'stag') recoil = Math.max(recoil, .38 * wave(age, 0, .145))
     const ramp = (k, v) => (slew[k] = fresh ? v : slew[k] + clamp(v - slew[k], dt * 20))
     // 假動作的節拍在硬直時照樣走，回到追擊那格可能已經踏到一半
     const feint = (slew[7] = fresh ? 0 : slew[7] + clamp((st === 'chase' && wolf ? c.v2Feint || 0 : 0) - slew[7], dt * 6))
@@ -351,7 +352,8 @@ export function animal(T, m, skin) {
     toss = horn && c.hitDone && !c.miss ? toss + dt : 0
     const fling = toss ? wave(toss, 0, 0.34) : 0
     // 灰狼撲擊的抬頭由撲擊模組決定，這裡再往上仰會把喉嚨和胸毛扯長；夜鉤猞低撲要壓著頭看人，仰起來只看得到下巴
-    const reach = (wolf ? 0 : cat && action && M.shape === 'line' ? 0.3 : kick ? 0.16 : horn ? (boar ? 0.3 : 0.12) : boar ? -0.26 : -0.32) * launch - 0.8 * fling
+    // 爪擊保持視線在目標高度，避免把飛撲的仰頭也疊進短促的抬肩。
+    const reach = (wolf ? 0 : claw ? 0.08 : cat && action && M.shape === 'line' ? 0.3 : kick ? 0.16 : horn ? (boar ? 0.3 : 0.12) : boar ? -0.26 : -0.32) * launch - 0.8 * fling
     const nod =
       (boar ? 0.2 : 0.15) * sink +
       reach +
@@ -361,11 +363,10 @@ export function animal(T, m, skin) {
       0.3 * recoil -
       0.26 * arch +
       0.15 * wait * Math.sin(t * 2.15)
-    const swipe = st === 'strike' && c.mv === 'tiger_swipe' ? 0.35 * Math.sin(2 * Math.PI * u) : 0
     rotate(
       neck,
       weight * (nod - 0.37 * rock),
-      weight * (-0.46 * look - 0.28 * bend + swipe),
+      weight * (-0.46 * look - 0.28 * bend),
       weight * (-0.19 * bend),
     )
     rotate(
