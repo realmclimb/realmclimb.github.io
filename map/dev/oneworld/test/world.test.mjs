@@ -21,7 +21,7 @@ test('二進位格式：來回誤差在 2 公分、1 度內，每筆 11／17 位
 
 test('野獸分群：56 隻、編號不重複，出生點和正式地圖的 SPAWN 一致', () => {
   const g = buildGroups(), ids = g.flatMap(x => x.ids); assert.equal(ids.length, 56); assert.equal(new Set(ids).size, 56); assert.equal(g.length, 14)
-  const html = readFileSync('/tmp/rv/map/index.html', 'utf8'), src = html.slice(html.indexOf('const SPAWN=[') + 12), S = eval(src.slice(0, src.indexOf(']];') + 2)) /* 只讀這一行資料 */
+  const html = readFileSync((process.env.REPO || new URL('../../../..', import.meta.url).pathname) + '/map/index.html', 'utf8'), src = html.slice(html.indexOf('const SPAWN=[') + 12), S = eval(src.slice(0, src.indexOf(']];') + 2)) /* 只讀這一行資料 */
   const want = S.filter(s => ['wolf', 'boar', 'deer', 'ibex'].includes(s[0])), next = { boar: 0, wolf: 100, deer: 150, ibex: 160 }
   assert.deepEqual(HOMES, want.map(s => { const at = s[5] ?? next[s[0]]; if (s[5] === undefined) next[s[0]] += s[3]; return [s[0], s[1], s[2], s[3], s[4], at] }))
 })

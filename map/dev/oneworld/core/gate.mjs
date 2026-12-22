@@ -34,7 +34,7 @@ export class Gate {
     if (this.conns.size >= this.cfg.maxConns || (ip && k >= this.cfg.maxPerIp)) return null
     if (ip) this.ips.set(ip, k + 1)
     const c = { ws, ip, cid: ++this.cid, at: now, rx: now, st: 'new', slot: 0, peer: '', uid: '', sec: 0, cnt: 0, over: 0, warned: false, say: 0, ev: -1, tok: this.cfg.metaBurst, tokAt: now, pend: null,
-      known: new Map(), kn: new Uint8Array(SLOTS), tier: new Map(), near: [], mid: [], far: [], want: [], force: [], links: null, dirty: true, hz: -1, ack: -1, ackAt: now, paused: false, mob: [], gone: false, first: false, base: 0, idx: this.cid % this.cfg.rebuildEvery }
+      q: 0, askAt: 0, known: new Map(), kn: new Uint8Array(SLOTS), tier: new Map(), near: [], mid: [], far: [], want: [], force: [], links: null, dirty: true, hz: -1, ack: -1, ackAt: now, paused: false, mob: [], gone: false, first: false, base: 0, idx: this.cid % this.cfg.rebuildEvery }
     this.conns.add(c); this.byCid.set(c.cid, c); return c
   }
   send(c, data) { this.stats.tx++; this.stats.txB += data.length ?? data.byteLength; try { c.ws.send(data) } catch (e) {} }
@@ -59,6 +59,7 @@ export class Gate {
     if (!m || typeof m !== 'object') return
     if (c.st === 'new') { if (m.t === 'hello') this.hello(c, m, now); return }
     if (c.st === 'on' && m.t === 'p' && m.d && typeof m.d === 'object') this.patch(c, m.d, data.length, now)
+    else if (c.st === 'on' && m.t === 'sync') { if (now - c.askAt >= 1000) { c.askAt = now; c.need = true } } /* 前端發現漏了一則：下一拍給完整名單 */
     else if (c.st === 'on' && m.t === 'clip' && typeof m.n === 'string') this.items.push({ k: 'clip', slot: c.slot, cid: c.cid, n: m.n })
   }
   async hello(c, h, now) {
@@ -72,7 +73,7 @@ export class Gate {
   }
   binary(c, b, now) {
     if (c.st !== 'on' || b[0] !== 1 || (b.length !== UP && b.length !== BEAT)) { this.stats.bad++; return }
-    c.ack = r16(b, 1); c.ackAt = now
+    const ack = r16(b, 1); if (ack !== c.ack) { c.ack = ack; c.ackAt = now } /* 只有拍號真的前進才算收得到：下行卡住時上行仍會照送舊拍號 */
     if (b.length === BEAT) { this.items.push({ k: 'beat', slot: c.slot, cid: c.cid }); return }
     /* 同一拍收到兩筆：只留新的（位置本來就是狀態，不是累積量） */
     let o = this.upIdx.get(c.slot)
@@ -178,12 +179,17 @@ export class Gate {
         B[e.slot] = b; H[b]++; cand.push(e)
       }
     }
+    /* 名額由近到遠一桶一桶給。輪到放不下整桶的那一桶時，照固定順序補滿剩下的名額（以前整桶掉到下一級，500 人同一點就全部變成每秒 1 次）。
+       桶內順序：已在這一級的人優先，再依「和自己的編號差」。站著不動名單就不變，而且每個人補到的不是同樣那幾十人 */
+    const cut = (b, n, from) => { const l = []; for (const e of cand) if (B[e.slot] === b && !(from && from.has(e.slot))) l.push(e); const rank = e => (c.tier.get(e.slot) || 4) * SLOTS + ((e.slot - c.slot) & (SLOTS - 1)); l.sort((a, b) => rank(a) - rank(b)); return new Set(l.slice(0, n).map(e => e.slot)) }
     let nb = 0, sum = 0; const lim1 = Math.min(BK, (f.nearR * k) | 0), lim2 = Math.min(BK, (f.midR * k) | 0)
     while (nb < lim1 && sum + H[nb] <= f.near) sum += H[nb++]
-    let mb = nb; while (mb < lim2 && sum + H[mb] <= f.near + f.mid) sum += H[mb++]
+    const fill1 = nb < lim1 && sum < f.near ? cut(nb, f.near - sum) : null; if (fill1) { sum += fill1.size; H[nb] -= fill1.size }
+    let mb = nb, sm = 0; while (mb < lim2 && sm + H[mb] <= f.mid) sm += H[mb++]
+    const fill2 = mb < lim2 && sm < f.mid ? cut(mb, f.mid - sm, fill1) : null
     const tier = new Map(), near = [], mid = [], far = [], want = []
     const put = (e, t) => { if (tier.has(e.slot)) return; tier.set(e.slot, t); (t === 1 ? near : t === 2 ? mid : far).push(e.slot); if (!c.known.has(e.slot)) want.push(e); else if (c.tier.get(e.slot) !== t) c.force.push(e.slot) }
-    for (const e of cand) put(e, B[e.slot] < nb ? 1 : B[e.slot] < mb ? 2 : 3)
+    for (const e of cand) put(e, B[e.slot] < nb || fill1?.has(e.slot) ? 1 : B[e.slot] < mb || fill2?.has(e.slot) ? 2 : 3)
     if (c.links) for (const s of c.links) { const e = this.ents.get(s); if (e && e !== me && e.at) put(e, 3) }
     for (const s of c.known.keys()) if (!tier.has(s)) { c.known.delete(s); c.kn[s] = 0; (c.out || (c.out = [])).push(s) }
     if (want.length > 1) want.sort((a, b) => Math.hypot(a.x - X, a.y - Y) - Math.hypot(b.x - X, b.y - Y))
@@ -210,19 +216,25 @@ export class Gate {
       if (c.first) this.welcome(c, now)
       /* 對方收不動（5 秒沒回報新拍號）：先停送。資料都是狀態，恢復後補最新的就好，不會越積越多 */
       const lag = c.ack < 0 ? T - c.base : (T - c.ack) & 65535
-      if (lag > f.lagTicks && now - c.ackAt > 3000 && this.hz > 0) { if (!c.paused) { c.paused = true; S.paused++ } if (T % 10) continue }
-      else if (c.paused) this.resume(c)
+      if (lag > f.lagTicks && now - c.ackAt > 3000 && this.hz > 0) { if (!c.paused) { c.paused = true; S.paused++; this.items.push({ k: 'stall', slot: c.slot, cid: c.cid, v: 1 }) } if (T % 10 === 0) this.probe(c, T, buf); continue }
+      if (c.paused || c.need) this.resume(c)
       if (c.dirty || (T + c.idx) % f.rebuildEvery === 0) this.rebuild(c)
       this.text(c, T, ro, say, clips); this.pos(c, T, buf)
     }
     this.say = []; this.metas = []; this.socs = []; this.evs = []; this.owns = []
   }
-  /* 恢復：停送期間漏掉的名單、外觀、任期整份重給。前端把已認識的人再收一次 in 當成全量更新，不會重建角色 */
-  resume(c) { c.paused = false; c.again = true; c.dirty = false; c.known.clear(); c.kn.fill(0); this.rebuild(c) }
+  /* 停送期間只送空的位置包：對方收到就會回報拍號，才知道通了。不送任何狀態，免得送了一半以為對方已經知道 */
+  probe(c, T, buf) { buf[0] = 2; buf[1] = T & 255; buf[2] = (T >> 8) & 255; buf[3] = Math.round(this.hz * 10); buf[4] = buf[5] = 0; buf[6] = c.q & 255; this.send(c, buf.slice(0, HEAD)) }
+  /* 恢復：漏掉的名單、外觀、任期、野獸整份重給，並附上「現在看得到的完整編號」（vis），前端把不在裡面的角色刪掉。
+     已認識的人再收一次 in 當成全量更新，不會重建角色 */
+  resume(c) {
+    if (c.paused) this.items.push({ k: 'stall', slot: c.slot, cid: c.cid, v: 0 })
+    c.paused = c.need = false; c.again = true; c.dirty = false; c.known.clear(); c.kn.fill(0); c.out = null; c.mob = []; c.force = []; this.rebuild(c)
+  }
   ownJs() { return J(this.mobs.map((g, i) => [i, g.slot > 0 ? this.ents.get(g.slot)?.peer || '' : '', g.e])) }
   text(c, T, ro, say, clips) {
     let s = ro + say + clips
-    if (c.again) { c.again = false; s = say + ',"clips":' + J(this.clips) + ',"roster":' + this.rosterJs() + ',"own":' + this.ownJs() }
+    if (c.again) { c.again = false; s = say + ',"clips":' + J(this.clips) + ',"roster":' + this.rosterJs() + ',"own":' + this.ownJs() + ',"vis":' + J([...c.tier.keys()]) }
     const me = this.ents.get(c.slot), up = c.to || []; c.to = null
     if (c.want.length) {
       const l = c.want.splice(0, this.cfg.enterPerTick), a = []
@@ -244,7 +256,7 @@ export class Gate {
     /* 主控換人：全員收到，只有接手的人另外收到該群最後快照 */
     if (this.owns.length) s += ',"set":' + J(this.owns.map(it => [it.g, it.slot > 0 ? this.ents.get(it.slot)?.peer || '' : '', it.e, it.slot === c.slot ? it.r : []]))
     if (me) s += this.mobText(c, me, T)
-    if (s) this.send(c, '{"t":"w"' + s + '}')
+    if (s) this.send(c, '{"t":"w","q":' + ++c.q + s + '}')
   }
   linked(c, slot) { return !!c.links && c.links.includes(slot) }
   mobText(c, me, T) {
@@ -269,7 +281,7 @@ export class Gate {
     if (fr.length) { for (const s of fr) if (kn[s]) kn[s] = 1; c.force = [] }
     const hz = this.hz === 0 ? 0 : c.tier.size ? this.hz : Math.min(this.hz, f.loneHz)
     if (!n && hz === c.hz && T % 20) return
-    c.hz = hz; buf[0] = 2; buf[1] = T & 255; buf[2] = (T >> 8) & 255; buf[3] = Math.round(hz * 10); buf[4] = n & 255; buf[5] = n >> 8
+    c.hz = hz; buf[0] = 2; buf[1] = T & 255; buf[2] = (T >> 8) & 255; buf[3] = Math.round(hz * 10); buf[4] = n & 255; buf[5] = n >> 8; buf[6] = c.q & 255
     this.stats.entries += n; this.send(c, buf.slice(0, o))
   }
 }

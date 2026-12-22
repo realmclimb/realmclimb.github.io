@@ -68,7 +68,7 @@ test('沒人在附近的群停住不算；再有人靠近時沿用上次血量�
 })
 
 test('主控指派規則：近的優先、不穩的往後排、要近 40 公尺以上並維持三秒才換手', () => {
-  const g = { x: 0, y: 0, r: 10 }, E = (slot, x, o = {}) => ({ slot, x, y: 0, at: 1000, ready: true, away: false, lost: 0, gap: 100, ...o }), own = { ent: null, want: null, since: 0 }
+  const g = { x: 0, y: 0, r: 10 }, E = (slot, x, o = {}) => ({ slot, x, y: 0, at: 1000, born: -9000, ready: true, away: false, lost: 0, gap: 100, ...o }), own = { ent: null, want: null, since: 0 }
   const a = E(1, 50), b = E(2, 5), slow = E(3, 1, { gap: 1500 })
   assert.equal(pickOwner(g, own, [a, slow], 1000), a, '近但網路不穩的人不優先'); own.ent = a
   assert.equal(pickOwner(g, own, [a, b], 1000), a); a.at = b.at = 3900; assert.equal(pickOwner(g, own, [a, b], 3900), a); a.at = b.at = 4100; assert.equal(pickOwner(g, own, [a, b], 4100), b)

@@ -22,23 +22,24 @@ export function buildGroups(homes = HOMES, link = LINK) {
 }
 
 /* 主控資格與交接規則（距離都從群中心算）：
-   120 公尺內、滿三秒、不在背景、最近 1.5 秒有上傳 → 有資格；超過 160 公尺、斷線或退背景 → 立刻交出。
+   120 公尺內、前端回報已就緒、在線滿三秒、不在背景、下行沒有停住、最近 1.5 秒有上傳 → 有資格；都沒有人合格就先沒人主持，不勉強指派；
+   超過 160 公尺、斷線或退背景 → 立刻交出。
    有更近的人不馬上換：要近 40 公尺以上而且維持 3 秒，才換手。 */
-export const TAKE_R = 120, KEEP_R = 160, SWAP_GAP = 40, SWAP_MS = 3000, STALE_MS = 3500, FRESH_MS = 1500
+export const TAKE_R = 120, KEEP_R = 160, SWAP_GAP = 40, SWAP_MS = 3000, STALE_MS = 3500, FRESH_MS = 1500, READY_MS = 3000
 export function pickOwner(g, own, ents, now) {
   const dist = e => Math.hypot(e.x - g.x, e.y - g.y)
-  const able = e => e && !e.lost && e.at && !e.away
+  const able = e => e && !e.lost && e.at && !e.away && !e.stall
   const cur = own.ent && able(own.ent) && now - own.ent.at <= STALE_MS && dist(own.ent) <= KEEP_R ? own.ent : null
   let best = null, bs = Infinity
   for (const e of ents) {
-    if (!able(e) || now - e.at > FRESH_MS) continue
+    if (!able(e) || !e.ready || now - (e.born || 0) < READY_MS || now - e.at > FRESH_MS) continue
     const d = dist(e); if (d > TAKE_R) continue
-    /* 還沒滿三秒的排最後；上傳間隔不穩（網路慢）每多 100 毫秒當作多 10 公尺 */
-    const s = d + (e.ready ? 0 : 1000) + Math.max(0, (e.gap || 0) - 250) / 10
+    /* 上傳間隔不穩（網路慢）每多 100 毫秒當作多 10 公尺 */
+    const s = d + Math.max(0, (e.gap || 0) - 250) / 10
     if (s < bs || (s === bs && best && e.slot < best.slot)) { bs = s; best = e }
   }
   if (!cur) { own.want = null; return best }
-  if (!best || best === cur || !best.ready || dist(cur) - bs < SWAP_GAP) { own.want = null; return cur }
+  if (!best || best === cur || dist(cur) - bs < SWAP_GAP) { own.want = null; return cur }
   if (own.want !== best) { own.want = best; own.since = now; return cur }
   return now - own.since >= SWAP_MS ? best : cur
 }

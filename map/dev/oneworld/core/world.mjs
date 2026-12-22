@@ -5,10 +5,11 @@
    註解只用區塊註解。 */
 import { FULL, F_AWAY, F_READY, clipTable, r16, ux } from './proto.mjs'
 import { buildGroups, pickOwner } from './mobs.mjs'
-import { SOCIAL } from './check.mjs'
+import { SOCIAL, mobRow, senbaRow } from './check.mjs'
 
 export const WORLD_DEFAULTS = { maxPlayers: 500, maxWait: 300, maxPerUid: 2, graceMs: 5000, slotRestMs: 5000, inBudget: 0, maxHz: 10, mobEvery: 5 }
-const EMPTY = new Uint8Array(0)
+const EMPTY = new Uint8Array(0), DEAD = 6, J = JSON.stringify
+const each = l => (Array.isArray(l) ? l.filter(Array.isArray) : [])
 
 export class World {
   constructor(cfg = {}, now = Date.now()) {
@@ -16,8 +17,8 @@ export class World {
     this.gates = new Map(); this.ents = new Map(); this.byPeer = new Map(); this.wait = []
     this.free = []; this.top = 0; this.clips = clipTable(); this.nClips = this.clips.names.length
     this.groups = buildGroups(cfg.homes); this.gidOf = new Map(); for (const g of this.groups) for (const id of g.ids) this.gidOf.set(id, g.gid)
-    this.own = this.groups.map(() => ({ ent: null, epoch: 0, rows: new Map(), sen: new Map(), at: 0, want: null, since: 0 }))
-    this.out = []; this.bins = []; this.links = new Map(); this.linkDirty = false; this.n = 0; this.hz = 0; this.mobHold = 0; this.waitAt = 0
+    this.own = this.groups.map(() => ({ ent: null, epoch: 0, rows: new Map(), ats: new Map(), kills: new Map(), sen: new Map(), want: null, since: 0 }))
+    this.out = []; this.bins = []; this.links = new Map(); this.linkDirty = false; this.n = 0; this.hz = 0; this.mobHold = 0; this.waitAt = 0; this.dirty = 0; this.savedAt = -1e9
     this.now = now
   }
   get online() { return this.ents.size }
@@ -28,7 +29,7 @@ export class World {
     const own = []
     for (const e of this.ents.values()) own.push(this.joinItem(e))
     for (const [slot, set] of this.links) own.push({ k: 'links', slot, l: [...set] })
-    this.own.forEach((o, g) => own.push({ k: 'own', g, slot: o.ent?.slot ?? -1, e: o.epoch, r: [...o.rows.values()] }))
+    this.own.forEach((o, g) => own.push({ k: 'own', g, slot: o.ent?.slot ?? -1, e: o.epoch, r: this.rowsNow(o) }))
     own.push({ k: 'hz', v: this.hz }, { k: 'clips', l: this.clips.names.slice(this.nClips) })
     /* 已在線的人的最後位置也要補，否則站著不動的人新門口看不到 */
     const bin = new Uint8Array(this.ents.size * FULL); let o = 0
@@ -61,6 +62,7 @@ export class World {
       if (it.k === 'unwait') { this.wait = this.wait.filter(w => !(w.gate === gate && w.cid === it.cid)); continue }
       const e = this.ents.get(it.slot); if (!e || e.gate !== gate || e.cid !== it.cid) continue
       if (it.k === 'beat') e.at = now
+      else if (it.k === 'stall') { e.stall = !!it.v; if (e.stall) this.mobAt = 0 } /* 對方收不到東西，不能繼續當野獸主控 */
       else if (it.k === 'bye') this.drop(e, it.clean)
       else if (it.k === 'meta') { Object.assign(e.meta, it.d); this.out.push({ k: 'meta', slot: e.slot, d: it.d }) }
       else if (it.k === 'soc') { Object.assign(e.soc, it.d); this.linkDirty = true; this.out.push({ k: 'soc', slot: e.slot, d: it.d }) }
@@ -79,7 +81,7 @@ export class World {
     if (e && e.uid !== h.uid) return this.to(gate, { k: 'no', cid: h.cid, code: 'bad_hello', ws: 4005 }) /* 同編號卻是不同玩家：不准搶 */
     if (e) { /* 同一個分頁重連：沿用編號與狀態，別人看不到閃爍 */
       if (!e.lost) this.to(e.gate, { k: 'kick', slot: e.slot, cid: e.cid, code: 'replaced', ws: 4002 })
-      e.gate = gate; e.cid = h.cid; e.lost = 0; this.linkDirty = true
+      e.gate = gate; e.cid = h.cid; e.lost = 0; e.stall = false; this.linkDirty = true
       if (h.meta) { Object.assign(e.meta, h.meta); this.out.push({ k: 'meta', slot: e.slot, d: h.meta }) }
       return this.to(gate, { k: 'ok', cid: h.cid, slot: e.slot, resumed: true })
     }
@@ -159,10 +161,44 @@ export class World {
   routeDamage(e, d) { this.linkDirty = true; for (const o of this.ownersFor(e)) if (o !== e) this.to(o.gate, { k: 'to', slot: o.slot, src: e.slot, d }) }
   mobRows(e, it) {
     const o = this.own[it.g]; if (!o || o.ent !== e || o.epoch !== it.e) return /* 交接後舊主控的快照一律不收 */
-    for (const r of it.r) if (r[0] === 'senba' && r[5] === it.g) { o.sen.set(r[1], { r, at: this.now }); const w = this.byPeer.get(r[1]); if (w && w !== e) this.to(w.gate, { k: 'sen', slot: w.slot, g: it.g, e: it.e, r: [r] }) }
-    const r = it.r.filter(r => this.gidOf.get(r[0]) === it.g && r[1] >= (o.rows.get(r[0])?.[1] || 0)); if (!r.length) return
-    for (const x of r) o.rows.set(x[0], x); o.at = this.now
+    for (const r of it.r) if (r[0] === 'senba' && r[5] === it.g) { o.sen.set(r[1], { r, at: this.now }); this.dirty = 2; const w = this.byPeer.get(r[1]); if (w && w !== e) this.to(w.gate, { k: 'sen', slot: w.slot, g: it.g, e: it.e, r: [r] }) }
+    const r = []
+    for (let x of it.r) {
+      if (this.gidOf.get(x[0]) !== it.g) continue
+      const old = o.rows.get(x[0]), kill = o.kills.get(x[0]); if (x[1] < (old?.[1] || 0) || (kill && x[1] < kill.gen)) continue
+      if (kill && kill.gen === x[1] && x[6] !== DEAD) continue /* 這一代已經死過：不能復活再領一次 */
+      if (x[6] === DEAD) x = this.receive(o, x)
+      if (!old || old[1] !== x[1] || (old[6] === DEAD) !== (x[6] === DEAD)) this.dirty = 2; else if (old[5] !== x[5] && !this.dirty) this.dirty = 1
+      o.rows.set(x[0], x); o.ats.set(x[0], this.now); r.push(x)
+    }
+    if (!r.length) return
     this.out.push({ k: 'rows', g: it.g, e: o.epoch, r })
+  }
+  /* 獎勵收據：某隻某一代死亡時，誰出過多少傷。由世界保存，之後只能增加（遲到的傷害帳），不能改少或消失 */
+  receive(o, x) {
+    const k = o.kills.get(x[0]), book = new Map(), list = Array.isArray(x[24]) ? x[24] : []
+    for (const p of (k?.gen === x[1] ? k.book : []).concat(list)) if (Array.isArray(p) && typeof p[0] === 'string' && Number.isFinite(p[1]) && !(book.get(p[0])?.[1] > p[1])) book.set(p[0], p)
+    const b = [...book.values()].slice(0, 100); if (k?.gen !== x[1] || J(k.book) !== J(b)) { o.kills.set(x[0], { gen: x[1], book: b }); this.dirty = 2 }
+    if (J(b) === J(list)) return x
+    const y = x.slice(); y[24] = b; return y
+  }
+  receipt(id) { return this.own[this.gidOf.get(id)]?.kills.get(id) || null }
+  /* 每隻各自從最後一份快照起算，屍體補上實際經過的時間（沒人主持、交接、伺服器停機都算），重生才不會被拖延 */
+  rowsNow(o) { return [...o.rows.values()].map(r => { const s = (this.now - (o.ats.get(r[0]) ?? this.now)) / 1000; if (r[6] !== DEAD || s <= 0) return r; const c = r.slice(); c[7] = Math.min(1000, Math.round((r[7] + s) * 100) / 100); return c }) }
+
+  /* ---------- 存檔：血量、重生代、收據、任期。平台層每拍問一次 due()，要存就把 save() 寫進不會消失的地方 ----------
+     死亡、重生、千羽收據馬上存（最快 0.25 秒一次）；只有血量變動時 2 秒一次；沒變就不寫。 */
+  due(now = this.now) { return this.dirty > 0 && now - this.savedAt >= (this.dirty > 1 ? 250 : 2000) }
+  save(now = this.now) { this.dirty = 0; this.savedAt = now; return { v: 1, at: now, g: this.own.map(o => [o.epoch, [...o.rows.values()].map(r => [r, o.ats.get(r[0])]), [...o.kills].map(([id, k]) => [id, k.gen, k.book]), [...o.sen.values()].map(x => [x.r, x.at])]) } }
+  load(d) {
+    if (d?.v !== 1 || !Array.isArray(d.g)) return
+    d.g.forEach((g, i) => {
+      const o = this.own[i]; if (!o || !Array.isArray(g)) return
+      if (Number.isSafeInteger(g[0])) o.epoch = g[0] + 1000 /* 最後幾次換手可能沒存到，任期一定要比外面見過的都大 */
+      for (const [r, at] of each(g[1])) if (mobRow(r) && this.gidOf.get(r[0]) === i && Number.isFinite(at)) { o.rows.set(r[0], r); o.ats.set(r[0], at) }
+      for (const [id, gen, book] of each(g[2])) if (this.gidOf.get(id) === i && Number.isSafeInteger(gen) && Array.isArray(book)) o.kills.set(id, { gen, book })
+      for (const [r, at] of each(g[3])) if (senbaRow(r) && Number.isFinite(at)) o.sen.set(r[1], { r, at })
+    })
   }
   assign() {
     if (this.now < this.mobHold) return
@@ -170,9 +206,7 @@ export class World {
     for (const g of this.groups) {
       const o = this.own[g.gid], next = pickOwner(g, o, ents, this.now); if (next === o.ent && (next || o.idle)) continue
       o.ent = next; o.idle = !next; o.want = null; o.epoch++
-      /* 沒人主持的期間屍體的計時停住，補上經過的時間，重生才不會被拖延 */
-      if (next && o.at) { const s = (this.now - o.at) / 1000; if (s > 1) for (const [id, r] of o.rows) if (r[6] === 6) { const c = r.slice(); c[7] = Math.min(1000, Math.round((r[7] + s) * 100) / 100); o.rows.set(id, c) } }
-      o.at = this.now
+      if (next) for (const r of this.rowsNow(o)) { o.rows.set(r[0], r); if (r[6] === DEAD) o.ats.set(r[0], this.now) }
       for (const [w, x] of o.sen) if (this.now - x.at > 30000) o.sen.delete(w)
       this.out.push({ k: 'own', g: g.gid, slot: next ? next.slot : -1, e: o.epoch, r: next ? [...o.rows.values(), ...[...o.sen.values()].map(x => x.r)] : [] })
       if (next) for (const e of ents) if (e !== next && (e.dmg.d72 || []).some(r => this.gidOf.get(r[0]) === g.gid)) { this.to(next.gate, { k: 'to', slot: next.slot, src: e.slot, d: e.dmg }); this.linkDirty = true }

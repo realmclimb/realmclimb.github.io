@@ -9,7 +9,7 @@ export function worldTransport(env) {
   const { peerId, url } = env, now = env.now || (() => Date.now()), rnd = env.random || Math.random, clock = env.clock || (() => performance.now())
   const st = env.setTimeout || ((f, ms) => setTimeout(f, ms)), ct = env.clearTimeout || (t => clearTimeout(t))
   const WS = env.WebSocket || (typeof WebSocket !== 'undefined' ? WebSocket : null)
-  let h = null, uid = null, ws = null, gen = 0, ok = false, dead = false, stopped = false, tries = 0, retryT = null, timers = [], lastRx = 0, tick = 0, hz = 10, clips = clipTable(), beatAt = 0, meta = {}, askClip = new Set()
+  let h = null, uid = null, ws = null, gen = 0, ok = false, dead = false, stopped = false, tries = 0, retryT = null, timers = [], lastRx = 0, tick = 0, hz = 10, clips = clipTable(), beatAt = 0, meta = {}, askClip = new Set(), q = 0, askAt = 0
   const bySlot = new Map(), out = { id: 0 }
   const world = {
     get hz() { return hz }, /* 目前上傳頻率，也等於近處玩家的更新頻率 */
@@ -67,10 +67,13 @@ export function worldTransport(env) {
     const clipsIn = l => { clips = clipTable(l) }
     if (m.clips) clipsIn(m.clips)
     if (m.t === 'welcome') {
-      ok = true; tries = 0; tick = 0; hz = m.hz || 0; for (const p of bySlot.values()) ghosts.add(p.peer); bySlot.clear(); if (ghosts.size) timers[2] = st(() => { ghosts.clear(); members() }, 3000); world.roster.clear(); roster(m.roster || []); world.owners = []; world.feed = []; for (const [g, p, e] of m.own || []) own(g, p, e, [])
+      ok = true; tries = 0; tick = 0; q = 0; hz = m.hz || 0; for (const p of bySlot.values()) ghosts.add(p.peer); bySlot.clear(); if (ghosts.size) timers[2] = st(() => { ghosts.clear(); members() }, 3000); world.roster.clear(); roster(m.roster || []); world.owners = []; world.feed = []; for (const [g, p, e] of m.own || []) own(g, p, e, [])
       setState('on'); members(); return h.status(true)
     }
     if (m.t !== 'w' || !ok) return
+    if (m.vis) { const see = new Set(m.vis); for (const s of [...bySlot.keys()]) if (!see.has(s)) bySlot.delete(s); ghosts.clear(); members() } /* 恢復連線：伺服器給的完整名單以外都刪掉 */
+    else if (m.q !== q + 1) lost()
+    q = m.q
     if (m.roster) { world.roster.clear(); roster(m.roster) }
     if (m.rx) for (const s of m.rx) for (const [p, r] of world.roster) if (r.slot === s) world.roster.delete(p)
     if (m.ro) roster(m.ro)
@@ -88,6 +91,8 @@ export function worldTransport(env) {
     if (m.set) for (const [g, p, e, r] of m.set) own(g, p, e, r)
     if (m.mob) for (const [g, e, r] of m.mob) { world.rows += r.length; world.feed.push({ g, peer: world.peerOf(g), epoch: e, set: false, rows: r }) }
   }
+  /* 文字序號接不上：中間漏了進出名單，要一份完整的（最多每秒一次） */
+  function lost() { const t = now(); if (t - askAt < 1000) return; askAt = t; try { ws.send('{"t":"sync"}') } catch (e) {} }
   function own(g, peer, epoch, rows) { const o = world.owners[g]; if (o && o[0] === peer && o[1] === epoch) return; world.owners[g] = [peer, epoch]; world.feed.push({ g, peer, epoch, set: true, rows }) }
   /* 逐筆事件 → 還原成遊戲原本讀的「最近 16 筆」環與旗標 */
   function events(p, l) {
@@ -101,6 +106,7 @@ export function worldTransport(env) {
   function binary(b) {
     if (!ok || b[0] !== 2) return
     tick = r16(b, 1); const was = hz; hz = b[3] / 10; if (hz !== was) h.rate?.(hz)
+    if (b[6] !== (q & 255)) lost()
     let o = HEAD; const t = clock()
     for (let n = r16(b, 4); n > 0; n--) {
       o = readEntry(b, o, out); const p = bySlot.get(out.id); if (!p) continue
