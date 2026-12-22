@@ -1,6 +1,7 @@
 """匯出姿勢資料。用法（Blender 的 Python）：bake.py 錄影目錄 gs tw …（或 gsm 只做男生）[--check 多檢查穿插] [--only=up:MH_A1,draw 只重算這幾個，其餘沿用上次]
 輸出 ../<武器><體型>.bin 與 ../../animation/weapon_tracks.mjs；檢查結果寫在 錄影目錄/check_<武器體型>.csv。
-一列＝兩臂八根骨頭的局部旋轉、兩手握緊程度、每件武器 7 個數（位置＋旋轉）。武器握著時相對手骨，掛著時相對胸骨。整數 ÷16000。"""
+一列＝兩臂八根骨頭的局部旋轉、兩手握緊程度、每件武器 7 個數（位置＋旋轉）。武器握著時相對手骨，掛著時相對胸骨。整數 ÷16000。
+有改腰腿的狀態（Pose 給了 base）另接在檔尾：一列＝骨盆位移 3 個數、engine.BODY 每根骨頭相對原動作的局部旋轉差。"""
 import csv, hashlib, struct
 from engine import *
 HERE = Path(__file__).resolve().parent; TRACKS = HERE.parents[1] / 'animation/weapon_tracks.mjs'
@@ -26,6 +27,17 @@ def rows(kit, key, names):
     return a, hold
 
 
+def torso(kit, key):
+    """腰腿相對原動作的差值。沒改身體的狀態回傳 None"""
+    L = kit.poses[key]
+    if L[0].base is None: return None
+    a = []
+    for p in L:
+        loc = lambda W, b: rel(W[kit.clips.parent[b]], W[b]) if b != 'Hips' else W[b]
+        a.append([*(p.W['Hips'][:3, 3] - p.base['Hips'][:3, 3])] + [x for b in BODY for x in quat(rel(loc(p.base, b), loc(p.W, b)))])
+    a = np.array(a); a[:, 3:] *= np.repeat(np.where(a[:, 6::4] < 0, -1, 1), 4, axis=1); return a      # 差值都取小角度那一邊
+
+
 def grip_of(kit, names):
     """沒有專門擺的動作：手臂照遊戲原動作，武器就用這組握法／掛法"""
     W = kit.clips.frames('Idle', 2, True, True)[0]; held = getattr(kit.plan, 'HELD', None); out = []
@@ -38,7 +50,7 @@ def grip_of(kit, names):
 def bake(src, name, check, only):
     kit = Kit(src, name[:2], name[2]); P = kit.plan; names = ['trial-' + g for g in P.GEAR]; memo = Path(src) / f'bake_{name}.npz'; old = {}
     if only and memo.exists(): old = np.load(memo, allow_pickle=True)['data'].item()
-    kit.make(only or None); data = {k: v for k, v in old.items() if k in P.STATES}; data |= {k: rows(kit, k, names) for k in kit.poses}
+    kit.make(only or None); data = {k: v for k, v in old.items() if k in P.STATES}; data |= {k: (*rows(kit, k, names), torso(kit, k)) for k in kit.poses}
     miss = [k for k in P.STATES if k not in data]
     if miss: raise SystemExit(f'{name} 還缺 {miss}，先完整跑一次')
     np.savez(memo, data=np.array(data, dtype=object)); log = [('狀態', '格', '超出人體範圍', '相交')]
@@ -50,13 +62,14 @@ def bake(src, name, check, only):
                 log.append((k, i, ' '.join(over(p.q, FREE if k == 'draw' else bound(P.STATES[k]['clip']))), json.dumps(h, ensure_ascii=False) if h else ''))
         with open(f'{src}/check_{name}.csv', 'w') as f: csv.writer(f).writerows(log)
         for k in kit.poses: L = [r for r in log if r[0] == k]; print(name, k, kit.clips.note.get(P.STATES[k]['clip'], ''), f"{len(L)} 格，超出 {sum(bool(r[2]) for r in L)}，武器碰到身體 {sum(bool(r[3]) for r in L)}", flush=True)
-    frames, ranges, hold = [], {}, {}
+    frames, ranges, hold, legs, trunk = [], {}, {}, [], {}
     for k in P.STATES:
-        a, h = data[k]; ranges[k] = [len(frames), len(a) - 1]; frames += a.tolist()
+        a, h, *b = data[k]; ranges[k] = [len(frames), len(a) - 1]; frames += a.tolist()
+        if b and b[0] is not None: trunk[k] = [len(legs), len(b[0]) - 1]; legs += b[0].tolist()
         # 每件武器從第幾格起握在哪隻手：''＝整段掛著；整段握著＝[0,側]；拔收＝[格,側]
         hold[k] = [next(([i, x[g]] for i, x in enumerate(h) if x[g]), None) for g in range(len(names))]
-    pay = b''.join(struct.pack(f'<{len(r)}h', *[int(np.clip(round(x * 16000), -32768, 32767)) for x in r]) for r in frames); (HERE.parent / f'{name}.bin').write_bytes(pay)
-    return dict(pose=2, gear=list(P.GEAR), hand=[P.HAND[n] for n in names], grip=grip_of(kit, names), stow=[[round(float(x), 6) for x in (*kit.stow[n][:3, 3], *quat(kit.stow[n]))] for n in names], ranges=ranges, hold=hold, v=hashlib.sha256(pay).hexdigest()[:10])
+    pay = b''.join(struct.pack(f'<{len(r)}h', *[int(np.clip(round(x * 16000), -32768, 32767)) for x in r]) for r in frames + legs); (HERE.parent / f'{name}.bin').write_bytes(pay)
+    return dict(pose=2, gear=list(P.GEAR), hand=[P.HAND[n] for n in names], grip=grip_of(kit, names), stow=[[round(float(x), 6) for x in (*kit.stow[n][:3, 3], *quat(kit.stow[n]))] for n in names], ranges=ranges, **({'body': trunk} if trunk else {}), hold=hold, v=hashlib.sha256(pay).hexdigest()[:10])
 
 
 if __name__ == '__main__':
