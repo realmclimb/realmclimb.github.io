@@ -1,5 +1,6 @@
 import { shieldScale } from './weapon_dimensions.mjs'
 import { STAFF, crown } from './weapon_staff.mjs'
+import { straps } from './weapon_strap.mjs'
 import { guardSpace, handle } from './weapon_grip.mjs'
 import { tracks } from './weapon_tracks.mjs'
 
@@ -72,7 +73,7 @@ async function make(T, kind) {
         group.add(line)
       }
       if (id === 'SH1') {
-        // 盾心握把與盾面共用一個局部座標。
+        // 盾背壓平，皮件與盾面共用一個局部座標。
         mesh.updateMatrix()
         const inv = mesh.matrix.clone().invert(),
           p = new T.Vector3()
@@ -86,21 +87,7 @@ async function make(T, kind) {
           attr.setXYZ(j, p.x, p.y, p.z)
         }
         mesh.position.x -= 0.2
-        const grip = new T.Mesh(
-          new T.CylinderGeometry(0.016, 0.016, 0.196, 12),
-          new T.MeshStandardMaterial({ color: 0x572e19 }),
-        )
-        grip.position.z = -0.0635
-        group.add(grip)
-        for (const y of [-0.09, 0.09]) {
-          const pin = new T.Mesh(
-            new T.CylinderGeometry(0.013, 0.013, 0.08, 10),
-            new T.MeshStandardMaterial({ color: 0xb88e5b, metalness: 0.5 }),
-          )
-          pin.rotation.x = Math.PI / 2
-          pin.position.set(0, y, -0.03)
-          group.add(pin)
-        }
+        group.add(straps(T))
       }
       // 刀光、附魔與蓄力取樣一律使用局部 +Y。僅附加座標，不更換判定用的劍。
       if (!i || kind === 'tw') {

@@ -1,6 +1,7 @@
 // 新版武器姿勢的播放器（資料由 weapons/pose/ 在 Blender 重擺後匯出）。
 // 只做三件事：依遊戲目前的片段與時間取出手臂角度、讓武器跟著手或掛在背上、換動作時短暫交接。
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
+import { FOLD } from './weapon_strap.mjs'
 const SAME = { MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 export const FADE = 0.1
@@ -16,7 +17,7 @@ export function playback(T, clip, bones, objects, palms) {
   const { data, width, ranges, hold } = clip
   const Q = () => new T.Quaternion(), V = () => new T.Vector3(), M = () => new T.Matrix4(), one = V().set(1, 1, 1)
   const shown = arms.map(Q), from = arms.map(Q), r = Q(), inv = M(), mat = M()
-  const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q() }))
+  const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q(), strap: o.getObjectByName('shieldStrap'), fold: 0 }))
   const close = [0, 0], start = [0, 0]
   let old = null, age = FADE, first = true
   // 換到另一個掛點（手 ↔ 背）時，把舊位置換算到新掛點的座標，交接才不會跳
@@ -76,6 +77,7 @@ export function playback(T, clip, bones, objects, palms) {
       mat.compose(g.p, g.q, one)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
       mat.decompose(g.o.position, g.o.quaternion, V())
+      if (g.strap) g.strap.scale.z = FOLD + (1 - FOLD) * (g.fold += ((on ? 1 : 0) - g.fold) * Math.min(1, dt * 16)) // 盾背皮件：掛著時壓平，握住時撐開
       g.o.updateMatrixWorld(true)
     })
     return key
