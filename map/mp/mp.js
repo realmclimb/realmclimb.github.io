@@ -20,6 +20,7 @@
    每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
 
 import { accepts, collect, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
+import { receivePose } from '../dev/animation/hero_life.mjs';
 import { followMotion } from './follow_motion.mjs';
 import { chatOutbox, receiveChat } from './chat.mjs';
 import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
@@ -437,6 +438,7 @@ async function netInit() {
   if (NET.left) return;
   room = R.createRoom({
     WebSocket: WS,
+    ambientId: () => H?.ambientPacket || 0,
     getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
     rateHz: N => Math.max(3, Math.min(10, 100 / N)),   /* 10 人以內每秒 10 次；更多人自動降（伺服器每連線上限 30 則／秒） */
   });
@@ -719,6 +721,7 @@ function onPeers(list) {
     const style = swordStyle(pr.style);
     if (style !== r.style) { r.style = style; styleSword(r); }
     if (H?.weaponTrial) r.trialWeapon = pr.trialWeapon;
+    receivePose(r, pr.ambientId, r.seenAt);
     enchantPeer(r, pr.enchant);
     // 披肩：角色重建（換外觀）後 root 會換新，apply 會自己判斷要不要重掛；重複呼叫無害。（r.cosmetics 是核對後的外觀碼，showLimited 設定）
     r.cloak = typeof pr.cloak === 'string' ? pr.cloak : '';
@@ -969,6 +972,8 @@ async function pump() {
       r.cc = cc; r.root = cc.root; r.sex = cc.look.sex; r.ccLook = code;
       syncCloak(r);
       r.g.add(r.root);
+      r.ambientActor = H.actorLife?.(r.root);
+      r.ambientPoint = { X: 0, Y: 0, head: 0 };
       buildActs(r); setupGrip(r); attachSword(r);
       playAnim(r, true);
       r.mix.update(0); remoteBlade(r, performance.now()); syncHair(r, 0);
@@ -1003,6 +1008,7 @@ function syncCloak(r) {
 
 function disposeCC(r) {
   H?.weaponTrial?.drop(r);
+  r.ambientActor?.restore(); r.ambientActor = null;
   cosmeticsWear?.clear(r.root);
   // 先取消尚在載入的披肩並釋放角色專屬幾何，材質與貼圖留給其他玩家共用。
   if (r.root) window.__cloak?.apply(r.root, r.sex, false);
@@ -1171,6 +1177,8 @@ function tick(dt) {
   sendTick(dt);
   window.__mobSync?.tick(dt);
   if (!RL.length) return;
+  // 同一心跳抵達或同時躲雨時，後到的相同姿勢留在自然站姿，避免同屏齊動。
+  let showing = 1 << H.ambientId;
   const now = performance.now(), P = H.P;
   for (let ri = 0; ri < RL.length; ri++) {
     const r = RL[ri];
@@ -1196,9 +1204,19 @@ function tick(dt) {
     if ((!r.cc || r.ccLook !== r.look || r.cc.size !== r.size || needsSword(r)) && now >= r.retry && H.heroActs && H.heroActs.Idle) queueBuild(r);
     r.g.position.set(r.x - 600, r.h, 550 - r.y); r.g.rotation.y = r.f;
     if (r.mix) {
+      const bit = 1 << r.ambientId;
+      const ambient = showing & bit ? 0 : r.ambientId;
+      if (d < MID && !r.anim.blade && (r.anim.n === 'Idle' || r.anim.n === 'MH_IDLE0')) showing |= bit;
       r.acc += dt;
-      if (d < NEAR || ++r.skip >= (d < MID ? 3 : 6)) {
-        r.skip = 0; H.weaponTrial?.restore(r); r.bladeRig?.restore(); r.mix.update(r.acc); remoteBlade(r, now); syncHair(r, r.acc); r.acc = 0;
+      // 中距離的混合器會跳格，進入受擊等片段時必須當格交回骨架。
+      const stop = r.ambientActive && (r.ambientBlocked || !r.ambientActor?.allows(r.anim.n, r.anim.blade) || d >= MID);
+      if (stop || d < NEAR || ++r.skip >= (d < MID ? 3 : 6)) {
+        r.skip = 0; r.ambientActor?.restore(); H.weaponTrial?.restore(r); r.bladeRig?.restore(); r.mix.update(r.acc);
+        remoteBlade(r, now);
+        r.ambientActive = d < MID && !r.ambientBlocked && r.ambientActor?.allows(r.anim.n, r.anim.blade);
+        r.ambientAge = Math.max(0, (now - r.ambientAt) / 1000);
+        if (d < MID || stop) H.remoteLife?.(r, ambient, d < MID);
+        syncHair(r, r.acc); r.acc = 0;
       }
     }
   }

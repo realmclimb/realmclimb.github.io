@@ -202,6 +202,11 @@ export function reach(T, root, arms, kind, gear, grips, sex) {
           : sex === 'f'
             ? -0.018
             : -0.024
+        // 男角狼披肩的後落腳高點。跨過步週期邊界時仍保持連續，其他步相與女角不動。
+        if (covered && sex === 'm' && root.userData.cloak?.mesh?.geometry?.attributes?.mantle) {
+          const d = Math.abs(progress - 0.90)
+          seat.y -= 0.0077 * (1 - T.MathUtils.smoothstep(Math.min(d, 1 - d), 0.04, 0.13))
+        }
         seat.x -= covered ? 0.04 : 0.017
         angle.premultiply(turn.setFromAxisAngle(y, (16 * Math.PI) / 180))
         angle.multiply(turn.setFromAxisAngle(z, -0.17))
