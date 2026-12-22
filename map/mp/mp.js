@@ -412,7 +412,7 @@ const NET = { on: false, ever: false, downAt: Date.now(), connectedAt: 0, left: 
 function hudUpd() {
   if (OFF) return;
   if (connected !== NET.on) { NET.on = connected; NET.downAt = Date.now(); if (connected) { NET.ever = true; NET.connectedAt = NET.downAt; } }
-  hudSet(...statusText(wsPhase({ room: NET.started ? room : true, moved: SV.passive === 'tab', connected, ever: NET.ever, downAt: NET.downAt, connectedAt: NET.connectedAt, error: room?.stats.wsError, now: Date.now() }), nOnline + 1));
+  hudSet(...statusText(wsPhase({ waiting: !NET.started, room, moved: SV.passive === 'tab', connected, ever: NET.ever, downAt: NET.downAt, connectedAt: NET.connectedAt, error: room?.stats.wsError, now: Date.now() }), nOnline + 1));
 }
 
 /* ---------- 送出自己的狀態 ---------- */

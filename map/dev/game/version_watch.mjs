@@ -39,7 +39,7 @@ export function mountVersionWatch() {
     show: on => {
       if (!card) {
         card = document.createElement('div'); card.id = 'rcNewVer'; card.setAttribute('role', 'status')
-        card.innerHTML = '<style>#rcNewVer{position:fixed;right:14px;top:150px;z-index:40;max-width:250px;padding:12px 14px;border-radius:12px;background:rgba(36,22,44,.95);color:#f6ecdc;border:1px solid rgba(255,230,190,.4);box-shadow:0 8px 26px rgba(0,0,0,.4);font:500 14px/1.6 "LXGW WenKai TC","Noto Sans TC",sans-serif}#rcNewVer[hidden]{display:none}#rcNewVer button{margin:8px 8px 0 0;padding:5px 13px;border:0;border-radius:8px;background:#ffce7c;color:#271b1a;font:inherit;cursor:pointer}#rcNewVer button+button{background:#44394b;color:#fff4de}</style><span>新版已上線，請在安全的地方重新整理。</span><br><button type="button">重新整理</button><button type="button">稍後</button>'
+        card.innerHTML = '<style>#rcNewVer{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:40;max-width:92vw;white-space:nowrap;padding:7px 10px 7px 16px;border-radius:12px;background:rgba(36,22,44,.95);color:#f6ecdc;border:1px solid rgba(255,230,190,.4);box-shadow:0 8px 26px rgba(0,0,0,.4);font:500 14px/1.6 "LXGW WenKai TC","Noto Sans TC",sans-serif}#rcNewVer[hidden]{display:none}#rcNewVer button{margin-left:10px;padding:3px 12px;border:0;border-radius:8px;background:#ffce7c;color:#271b1a;font:inherit;cursor:pointer}#rcNewVer button+button{background:#44394b;color:#fff4de}</style><span>新版已上線，請在安全的地方重新整理。</span><button type="button">重新整理</button><button type="button">稍後</button>'
         const [go, later] = card.querySelectorAll('button')
         go.onclick = async () => {
           go.disabled = true
