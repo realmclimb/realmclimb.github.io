@@ -2066,13 +2066,25 @@ function plantUpload(im,n){
  im.instanceMatrix.updateRange.count=n*16;im.instanceColor.updateRange.count=n*3;
  im.instanceMatrix.needsUpdate=im.instanceColor.needsUpdate=true
 }
+// 12-22 灌木最細那級一株十七萬面，任務 02 巢丘旁一次畫九十株（一千六百萬面）。最細只留給最近的幾株，其餘用兩萬面那級，距離一兩公尺外看不出差別。
+const bushRank=[];
+function bushGate(X,Y,Z,gate){
+ const keep=QN==='extreme'?14:QN==='ultra'?9:6;bushRank.length=0;
+ const i0=Math.floor((X-gate)/CVS),i1=Math.floor((X+gate)/CVS),j0=Math.floor((Y-gate)/CVS),j1=Math.floor((Y+gate)/CVS);
+ for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const a=CVG.get(i*1000+j);if(!a)continue;for(const e of a){
+  if(!cvM[e.t]?.h)continue;const d=Math.hypot(e.x-X,e.y-Y,Math.max(0,Z-e.h-e.s));if(d<gate)bushRank.push(d)}}
+ if(bushRank.length<=keep)return gate;
+ bushRank.sort((a,b)=>a-b);
+ // 交疊帶是距離的一成多，往內留出來，淡出中的也算在名額裡
+ return Math.max(5,Math.min(gate,bushRank[keep]/1.115))
+}
 function updCover(){if(!cvM.sb&&!cvM.ht&&!cvM.fe)return;CVP.value.set(P.X-600,550-P.Y,P.y);
  const CX=camera.position.x+600,CY=550-camera.position.z,CZ=camera.position.y;if(lastCover&&Math.hypot(CX-lastCover[0],CY-lastCover[1],CZ-lastCover[2])<(QN==='low'?3:.15)&&(QN==='low'||camDir.dot(plantDir)>.9998&&coverProj===camera.projectionMatrix.elements[0]))return;coverProj=camera.projectionMatrix.elements[0];plantDir.copy(camDir);lastCover=coverEye;coverEye[0]=CX;coverEye[1]=CY;coverEye[2]=CZ;
- for(const T of CVK){const S=cvM[T];if(S){S.n.castShadow=!!Q.cvSh;S.c.castShadow=!Q.hq||!S.h;const C=CVC[T];C.h=C.c=C.n=C.m=C.f=0}}const R=Q.cover,d0=Q.cv[0]*coverScale,d1=Q.cv[1]*coverScale,d2=Q.cv[2]*coverScale;const i0=Math.floor((CX-R)/CVS),i1=Math.floor((CX+R)/CVS),j0=Math.floor((CY-R)/CVS),j1=Math.floor((CY+R)/CVS);
+ for(const T of CVK){const S=cvM[T];if(S){S.n.castShadow=!!Q.cvSh;S.c.castShadow=true;const C=CVC[T];C.h=C.c=C.n=C.m=C.f=0}}const R=Q.cover,d0=Q.cv[0]*coverScale,d1=Q.cv[1]*coverScale,d2=Q.cv[2]*coverScale;const i0=Math.floor((CX-R)/CVS),i1=Math.floor((CX+R)/CVS),j0=Math.floor((CY-R)/CVS),j1=Math.floor((CY+R)/CVS);const dh=bushGate(CX,CY,CZ,d0);
  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const a=CVG.get(i*1000+j);if(!a)continue;for(const e of a){const d=Math.hypot(e.x-CX,e.y-CY,Math.max(0,CZ-e.h-e.s));if(d>R)continue;
   const S=cvM[e.t];if(!S)continue;const cnt=CVC[e.t];if(QN!=='low'&&d>9&&!inPlantView(e,1.7*e.s+.6+d*.022))continue;const v=e.r*3.17%1,k=e.s;
   o3.position.set(e.x-600,e.h-.05*k,550-e.y);o3.rotation.set(0,e.r,0);if(e.t==='sb')o3.scale.set(k*.95*(.92+.16*v),k*(.9+.2*e.u),k*1.35*(1.08-.16*v));else o3.scale.set(k*(.94+.12*v),k*(.88+.24*e.u),k*(1.06-.12*v));o3.updateMatrix();
-  const b=.9+.2*e.u,hh=(v-.5)*.1;tc.setRGB(b*(1+hh),b,b*(1-hh*.5));putPlant(S,cnt,d,d0,d1,d2)}}
+  const b=.9+.2*e.u,hh=(v-.5)*.1;tc.setRGB(b*(1+hh),b,b*(1-hh*.5));putPlant(S,cnt,d,S.h?dh:d0,d1,d2)}}
  for(const T of CVK){const S=cvM[T];if(!S)continue;const cnt=CVC[T];for(const L in cnt){const im=S[L];if(im)plantUpload(im,cnt[L])}}}
 const o3=new THREE.Object3D();
 // 12-12 晚 樹的遠近分級改以「鏡頭」位置算（原本以玩家算：鏡頭拉遠時，鏡頭旁的樹反而是遠景低模）
