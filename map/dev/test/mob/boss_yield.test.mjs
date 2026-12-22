@@ -21,6 +21,7 @@ const code = [
   cut(src, 'function capOn(', 'function mobUnstick('),
   cut(src, 'const bodyCap=', '// T76'),
   cut(src, 'function heroGapAt(', 'function heroPushOut('),
+  cut(src, 'const badGround=', 'function shortMove('),
   cut(src, 'function cbMobBody(', '// 12-14 Codex #4'),
   cut(html, 'function tryMove(nx', '// 格網、樹幹'),
   cut(mp, 'function solidPeer(', 'function separate(dt'),
