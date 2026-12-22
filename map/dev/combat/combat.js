@@ -1390,7 +1390,7 @@ function alertDeer(m){
  for(const o of MOBS)if(o!==m&&o.sp===m.sp&&o.hx===m.hx&&o.hy===m.hy&&o.cb?.st==='roam'&&!o.net?.follow)
   o.cb.startled=true
 }
-function mobStagger(m,dur){const c=m.cb;if(c.st==='dead')return;if(gait3(c)&&c.st==='roam')alertDeer(m);c.lift=0;c.lp=0;m.v1=0;c.st='stag';c.t=0;c.stagD=dur;c.immune=dur+.9;c.show=null;hideTel(m);freePack(m);mobAnim(m,dur>=.35?c.hitH:c.hitL,.05,true,dur>=.35?Math.max(.8,(c.hitHlen||1.8)/(dur+.4)):1.4,dur>=.35?(c.hitHoff||0):0)}
+function mobStagger(m,dur){const c=m.cb;if(c.st==='dead')return;if(gait3(c)&&c.st==='roam')alertDeer(m);c.lift=0;c.lp=0;m.v1=0;c.st='stag';c.t=0;c.stagD=dur;c.immune=dur+.9;c.show=null;hideTel(m);freePack(m);mobAnim(m,dur>=.35?c.hitH:c.hitL,gait3(c)?.1:.05,true,dur>=.35?Math.max(.8,(c.hitHlen||1.8)/(dur+.4)):1.4,dur>=.35?(c.hitHoff||0):0)}
 // 最後一隻倒下即清交戰計時，只留曲目切換本身的緩衝。遠端戰鬥不清本機計時。
 function lastFoe(m){
  if(shy(m.cb)||m.net&&CB.target!==m&&!chasingTarget(m))return false
@@ -2089,7 +2089,8 @@ function aimMove(m,M,face,dt){
  const delta=ang(face-(M.dir||0)-m.head),turn=CL(delta,-dt*7,dt*7)
  if(tryAimTurn(m,m.head+turn)){
   if(Math.abs(delta)<=dt*7+1e-6)return true
-  m.v1=0;locoAnim(m);return false
+  // 12-22 邊煞停邊瞄準。原本瞄準的第一格速度直接歸零，跑到一半突然定格再轉身；和預備時一樣順著衝勢滑一小段
+  mobAccel(m,dt,0,28);locoAnim(m);return false
  }
  // 原地旋身不需朝向。扇形轉不開但已對準中央一半時，就用當下朝向預警。
  // 一整步會碰到玩家時，先試轉到扇形中央一半內；仍須通過相同的身體檢查。

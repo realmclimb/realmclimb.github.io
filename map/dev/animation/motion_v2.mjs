@@ -312,7 +312,8 @@ function wildlife(T) {
   function show(mobs, P, dt, floor, cell) {
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
-      if (!m.g.visible || !m.cb || m.cb.st === 'dead' || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
+      if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > 0.2) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
+      // 剛死的 0.2 秒內把蹲伏、轉頭這些疊加量收掉，不在死亡第一格全部歸零。
       // 野鹿、岩羊逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
       const distance = Math.hypot(m.X - P.X, m.Y - P.Y)
       const edge = m.sp === 'deer' || m.sp === 'ibex' ? 32 : 24
@@ -324,7 +325,7 @@ function wildlife(T) {
         rig = animal(T, m, skin)
         rigs.set(m, rig)
       }
-      const wolf = rig.show(dt, floor, stamp, ease(1 + (distance - edge) / 4), P, cell)
+      const wolf = rig.show(dt, floor, stamp, Math.max(ease(1 + (distance - edge) / 4), m.cb.st === 'dead' ? ease(m.cb.t / 0.2) : 0), P, cell)
       active.push(rig)
       if (wolf) wolves.push(wolf)
     }

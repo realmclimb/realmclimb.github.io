@@ -267,7 +267,7 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     rig.root.position.set(x, floor + config.height - config.press * load + h, z)
     rig.root.updateMatrixWorld(true)
     if (timing) return timedPads(u, recovery, heightAt, h)
-    if (line && config.biteHead && airborne) level(floor + config.biteHead, ease(u / 0.12) * (1 - ease((u - 0.72) / 0.28)))
+    if (line && config.biteHead && airborne) level(floor + config.biteHead, ease(u / 0.24) * (1 - ease((u - 0.72) / 0.28)))
     if (airborne) {
       pads.reset()
       rig.root.position.y += Math.max(0, 0.003 + Math.min(0.055, h * 0.3) - rig.minY() + floor)

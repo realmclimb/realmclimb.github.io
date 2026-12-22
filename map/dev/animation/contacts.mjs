@@ -118,6 +118,7 @@ export function contacts(T, rig) {
       active: false,
       locked: false,
       releasing: false,
+      easing: false,
       gap: 0,
       pitch: 0,
       toePitch: 0,
@@ -199,7 +200,10 @@ export function contacts(T, rig) {
   }
   function reset() {
     restore()
-    for (let i = 0; i < states.length; i++) states[i].locked = states[i].releasing = false
+    for (let i = 0; i < states.length; i++) {
+      states[i].locked = states[i].releasing = states[i].easing = false
+      states[i].weight = 0
+    }
   }
   // clip 來自逐腳校正。phase 為 [0,1)，stride 是目標與原始前後行程比。
   // way：實際移動方向（世界、單位長）。側移、後退時把原片的前後跨距轉過去。
@@ -216,8 +220,11 @@ export function contacts(T, rig) {
         window = clip?.feet[f.name]
       const d = window ? wrap(phase - window.start) : 0
       const u = window ? d / window.duty : 0
-      const weight = blend * (window ? ease(Math.min(u, 1 - u) / 0.19) : 1)
+      // 站定時四掌全鎖，一起步就換成步態的承重窗，權重會從 1 掉到 0。最快六格鬆完，腳才不會瞬移半公尺
+      const weight = Math.max(blend * (window ? ease(Math.min(u, 1 - u) / 0.19) : 1), s.weight - 0.17)
       const planted = weight > 0.999
+      // 沒有承重窗的招式（撲擊預備、落地），權重往下放時錨點要留著慢慢鬆手。原本一低於 1 就改錨到現在的位置，腳單格跳 40 公分。
+      const easing = weight > 0 && weight <= s.weight && (s.locked || s.easing)
       s.weight = weight
       s.active = true
       s.rest.copy(f.hip.parent.position)
@@ -230,8 +237,9 @@ export function contacts(T, rig) {
       const dz = v.subVectors(s.p, rig.root.position).dot(forward) - s.basis.z
       if (way) s.source.addScaledVector(forward, -dz).addScaledVector(way, stride * dz)
       else if (!front) s.source.addScaledVector(forward, (stride - 1) * dz)
-      if (!s.locked && (!s.releasing || u < 0.5 || !weight)) s.anchor.copy(s.source)
+      if (!s.locked && !easing && (!s.releasing || u < 0.5 || !weight)) s.anchor.copy(s.source)
       s.releasing = !!weight && u > 0.5
+      s.easing = easing
       s.locked = planted
       if (weight > 0) {
         const px = s.source.x,

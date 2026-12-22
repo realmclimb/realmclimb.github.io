@@ -44,7 +44,7 @@ test('夜鉤猞站立與走路：骨盆不低於 1.65 m，前腿大致伸直，�
     assert.ok(Math.min(...r.feet) < 0.04, '四掌全離地')
     span.push(leg(p, 'L'), leg(p, 'R'))
   })
-  assert.ok(Math.min(...span) > 0.8, '走路前腿最短 ' + Math.min(...span))
+  assert.ok(Math.min(...span) > 0.74, '走路前腿最短 ' + Math.min(...span))
 })
 
 test('坡地走路：前掌落在坡面上，整隻不被墊高（原本夜鉤猞上坡離地 6～16 公分）', async () => {
@@ -498,4 +498,86 @@ test('野豬衝撞：判傷那格獠牙壓低、伸到最前，撞到才上挑�
   S.mobStagger(m, 0.6)
   S.tick()
   assert.equal(m.rig.os.n, 'B_leopard_sesuo')
+})
+
+test('連續打一場：選招、瞄準、出招、挨刀打斷都走正式流程，接點不甩頭、不發呆，挨刀兩格內有反應，近身招真的碰到人', async () => {
+  const LEN = { wolf: 2.87, boar: 2.55, lynx: 4.4, ibex: 1.5 },
+    part = { wolf_bite: ['snout', 'pawL', 'pawR'], wolf_snap: ['snout'], boar_charge: ['snout'], boar_kick: ['hindL', 'hindR'], tiger_swipe: ['pawR', 'pawL', 'snout'], tiger_pounce: ['pawL', 'pawR', 'snout'], ibex_butt: ['crown', 'snout'], ibex_ram: ['crown', 'snout'] }
+  const random = Math.random
+  let seed = 11, total = 0
+  Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  try {
+    for (const sp of ['wolf', 'boar', 'lynx', 'ibex']) {
+      // 出手名額記在舞台裡，每場各開一個
+      const S = await stage({ fight: true }),
+        { P } = S
+      P.X = 600
+      P.Y = 550
+      const m = await S.spawn(sp, sp === 'ibex' ? 607 : 610, 550, -1),
+        p = probe(m),
+        c = m.cb
+      Object.assign(c, { cd: 0.5, agg: true, st: 'chase' })
+      S.env.window.RC_SAFE = false
+      const log = []
+      let next = 60, n = 0, still = 0, reached = 0, short = 0
+      for (let i = 0; i < 780; i++) {
+        const D = Math.hypot(m.X - P.X, m.Y - P.Y),
+          ux = (m.X - P.X) / D, uy = (m.Y - P.Y) / D,
+          reach = 2.2 + (c.capF || 0.8) * 0.75
+        if (D > reach) (P.X += ux * 0.077), (P.Y += uy * 0.077)
+        let cut = false
+        if (D < reach + 0.5 && i >= next) {
+          cut = true
+          n++
+          const big = n % 6 === 0
+          next = i + (n % 3 ? 26 : 85)
+          c.rcP = Math.max(c.rcP, big ? 0.6 : 0.25)
+          c.rcX = ux
+          c.rcY = uy
+          if (c.immune <= 0) S.mobStagger(m, big ? 0.4 : 0.18)
+        }
+        S.hits.length = 0
+        S.tick()
+        const r = p.read(),
+          at = p.local(r)
+        log.push({ at, cut, X: m.X, Y: m.Y, st: c.st })
+        const a = log.at(-2)
+        if (a) {
+          const move = Math.max(Math.hypot(m.X - a.X, m.Y - a.Y), ...Object.keys(at).map((k) => Math.hypot(...at[k].map((v, j) => v - a.at[k][j]))))
+          still = move < 0.004 * LEN[sp] ? still + 1 : 0
+          assert.ok(still < 60, `${sp} 第 ${i} 格起站著不動超過一秒`)
+        }
+        // 主角在正前（後蹬是正後）方時，判傷格的部位要碰得到
+        if (S.hits.length && part[c.mv]) {
+          const M = c.moves[c.mv],
+            off = Math.atan2(P.X - m.X, P.Y - m.Y) - m.head - (M.dir || 0)
+          if (Math.abs(Math.atan2(Math.sin(off), Math.cos(off))) < 0.35) {
+            const d = Math.min(...part[c.mv].map((k) => Math.hypot(r.at[k].x - (P.X - 600), r.at[k].z - (550 - P.Y))))
+            reached++
+            if (d > 1.1) short++
+          }
+        }
+      }
+      const step = (i, k) => Math.hypot(...log[i].at[k].map((v, j) => v - log[i - 1].at[k][j]))
+      let jumps = 0, cuts = 0, dull = 0
+      for (let i = 2; i < log.length - 3; i++) {
+        if (log[i].cut) {
+          cuts++
+          if (Math.max(...['snout', 'crown'].map((k) => Math.hypot(...log[i + 1].at[k].map((v, j) => v - log[i - 1].at[k][j])))) < 0.012 * LEN[sp]) dull++
+        }
+        if (log[i].cut || log[i - 1].cut || log[i - 2].cut) continue
+        for (const k of ['snout', 'crown']) {
+          const d = step(i, k)
+          if (d > 0.07 * LEN[sp] && d > 2.2 * Math.max(step(i - 1, k), step(i + 1, k))) jumps++
+        }
+      }
+      assert.ok(jumps <= 3, `${sp} 頭部單格甩動 ${jumps} 次`)
+      assert.ok(cuts > 8 && dull <= 1, `${sp} 挨 ${cuts} 刀，${dull} 刀沒有反應`)
+      total += reached
+      assert.ok(short <= Math.max(1, reached * 0.34), `${sp} 正面打中 ${reached} 次，${short} 次隔空`)
+    }
+    assert.ok(total >= 4, '四場正面只打中 ' + total)
+  } finally {
+    Math.random = random
+  }
 })

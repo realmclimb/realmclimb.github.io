@@ -55,6 +55,12 @@ export function prepareWolf(T, skin) {
   pinnae(T, skin, true, true)
 }
 
+// 近身招判傷時，攻擊部位離身體中心多遠（reach）、最多可以往玩家踏多近（step）。單位公尺，已含體型。
+// 判定範圍比身體搆得到的距離大一截，原本爪子、角、蹄都停在主角前面一公尺就扣血。
+const STEPS = {
+  wolf_snap: { reach: 1.55, step: 0.45 }, boar_kick: { reach: 1.21, step: 0.8 }, boar_spin: { reach: 1.47, step: 0.8 },
+  tiger_swipe: { reach: 3.04, step: 0.9 }, deer_kick: { reach: 0.86, step: 0.8 }, ibex_butt: { reach: 1, step: 0.85 },
+}
 // 原始混合器、招式與地形決定腳掌，之後才做肩髖、頭尾與反作用。下一格判定前完整還原。
 export function animal(T, m, skin) {
   const wolf = m.sp === 'wolf',
@@ -112,6 +118,8 @@ export function animal(T, m, skin) {
     rock = 0,
     recoil = 0,
     toss = 0
+  const lunge = { key: '', since: 0, now: 0, size: 0, dir: new T.Vector3(), v: new T.Vector3() }
+  const slew = [0, 0, 0, 0, 0, 0, 0]
   let baseHeading = 0,
     previousState
   const hipAt = new T.Vector3(),
@@ -185,15 +193,15 @@ export function animal(T, m, skin) {
     heading = m.head
     const accel = clamp((v - speed) * 0.055, 0.32)
     speed = follow(speed, v, v > speed ? 12 : 18, dt)
-    const calm = !action && st !== 'stag'
-    const planted = !c.lift && st !== 'strike'
+    const calm = !action && st !== 'stag' && st !== 'dead'
+    const planted = !c.lift && st !== 'strike' && st !== 'dead'
     const limit = st === 'strike' ? 11 : st === 'wind' ? 8.5 : boar ? 5.05 : deer || goat ? 5.85 : 7
     const error = arc(m.head - yaw)
     yaw += clamp(error * (1 - Math.exp(-dt * (action ? 36 : 17))), limit * dt)
     const lag = arc(m.head - yaw)
     g.rotation.y = baseHeading + lag * weight
     const rate = delta / Math.max(dt, 0.001)
-    bend = follow(bend, clamp(rate * 0.095, 0.53), boar ? 7 : 12, dt)
+    bend += clamp(follow(bend, clamp(rate * 0.095, 0.53), boar ? 7 : 12, dt) - bend, dt * 4.5)
     drag = follow(drag, bend, 5, dt)
     time += dt
     cycle += (dist * 2 * Math.PI) / stride
@@ -201,17 +209,21 @@ export function animal(T, m, skin) {
     const moving = ease(speed / 1.2)
     const fast = ease((speed - 2.15) / 3.35)
     const trot = moving * (1 - fast)
-    const wait = calm ? 1 - moving : 0
+    const wait = (slew[6] = fresh ? (calm ? 1 - moving : 0) : slew[6] + clamp((calm ? 1 - moving : 0) - slew[6], dt * 8))
     const phase = Math.sin(cycle)
     const breath = Math.sin(3.5 * t) + 0.32 * Math.sin(6.2 * t)
     const gaze = arc(Math.atan2(P.X - m.X, P.Y - m.Y) - yaw)
-    const target = st === 'roam' ? 0.39 * Math.sin(t * 1.67) + 0.16 * Math.sin(t * 3.9) : clamp(gaze, 0.88)
+    // 玩家繞到正後方時視角在 ±180 度翻號，頭會一格從左甩到右。看不到的角度就慢慢轉回正面
+    const target = st === 'roam' ? 0.39 * Math.sin(t * 1.67) + 0.16 * Math.sin(t * 3.9) : clamp(gaze, 0.88) * (1 - ease((Math.abs(gaze) - 1.9) / 0.8))
     look = follow(look, calm ? target : 0, action ? 19 : 8, dt)
     rock = follow(rock, calm ? accel : 0, 11, dt)
     const feint = st === 'chase' && wolf ? c.v2Feint || 0 : 0
     const hurt = st === 'stag' && previousState !== 'stag' && !fresh
     previousState = st
-    recoil = Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9))
+    // 12-22 實戰逐格量：招式被打斷、受擊的那一格，蹲伏與後縮的疊加量從 1 直接歸零或跳滿，頭會單格甩 1.5 公尺。
+    // 每個疊加量限制變化速度（約三格走完），第一格就看得到反應，但不會斷開。
+    recoil += clamp(Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9)) - recoil, fresh ? 1 : dt * 24)
+    const ramp = (k, v) => (slew[k] = fresh ? v : slew[k] + clamp(v - slew[k], dt * 20))
     // 岩羊只有一段輕受擊片段，重擊看不出差別。硬直 0.35 秒以上時整隻被打退：後腿坐低、前半身離地仰起、
     // 頭角甩向受力那一側，撐到硬直過半再晃一下站穩。四蹄由 limb 鎖在原地，靠肘膝吸收。
     const heavy = goat && st === 'stag' && c.stagD >= 0.35 ? c.t / c.stagD : -1
@@ -219,18 +231,18 @@ export function animal(T, m, skin) {
     const sway = heavy < 0 ? 0 : ease(heavy / 0.13) * Math.cos(heavy * 9.4) * (1 - ease((heavy - 0.3) / 0.7))
     // 受力方向取自命中時的反作用（沒有就當正面），側面挨打頭往另一側甩
     const hitSide = Math.sin(arc(Math.atan2(c.rcX || 0, c.rcY || 0) - m.head)) < -0.2 ? -1 : 1
-    const wind = st === 'wind' ? ease(c.t / c.wind) : 0
+    const wind = ramp(0, st === 'wind' ? ease(c.t / c.wind) : 0)
     const u = st === 'strike' && M ? c.t / M.strike : 0
     const kick = action && M?.behind
-    const launch = st === 'strike' ? wave(u, 0, 1) : 0
-    const plant = st === 'recover' ? wave(c.t, 0, Math.min(0.36, c.rec)) : 0
-    const lift = st === 'recover' ? wave(c.t, 0.15, c.rec) : 0
-    const loading = wind + (st === 'strike' ? 1 - ease(u / 0.32) : 0)
+    const launch = ramp(1, st === 'strike' ? wave(u, 0, 1) : 0)
+    const plant = ramp(2, st === 'recover' ? wave(c.t, 0, Math.min(0.36, c.rec)) : 0)
+    const lift = ramp(3, st === 'recover' ? wave(c.t, 0.15, c.rec) : 0)
+    const loading = ramp(4, st === 'wind' ? ease(c.t / c.wind) : st === 'strike' ? 1 - ease(u / 0.32) : 0)
     const claw = cat && c.mv === 'tiger_swipe'
     // 夜鉤猞爪擊的原片本來就壓肩低頭，再疊滿下蹲會下巴碰地、整隻被墊高十幾公分；
     // 出手時後腳站著，也不能整隻往前送太多，後腿會被拉離地
     const sink = (claw ? 0.3 : 1) * loading + 0.6 * plant + 0.61 * feint
-    const arch = wave(st === 'wind' ? c.t / c.wind : 0, 0.03, 0.94)
+    const arch = ramp(5, wave(st === 'wind' ? c.t / c.wind : 0, 0.03, 0.94))
     const scanning = Math.sin(1.85 * t) * wait
     const flex = (0.019 * trot + 0.044 * fast) * phase
     const shift = (0.035 * scanning + 0.029 * trot * phase - 0.084 * bend) * weight
@@ -257,7 +269,25 @@ export function animal(T, m, skin) {
       j.prev.copy(b.position)
     }
     const flight = action && M.shape === 'leap' ? launch : 0
-    limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0))
+    // 判傷前 0.1 秒踏進去、打完退回原位。距離與方向在踏出那一格就定死，玩家閃開不會追著吸過去。只動畫面，不動判定。
+    const S = action && STEPS[c.mv]
+    const since = st === 'wind' ? c.t - c.wind : st === 'strike' ? c.t : M ? M.strike + c.t : 9
+    let into = 0
+    if (S && since > -0.1) {
+      if (lunge.key !== c.mv || since < lunge.since) {
+        const dx = P.X - m.X, dy = P.Y - m.Y, d = Math.hypot(dx, dy) || 1, h = m.head + (M.dir || 0)
+        lunge.key = c.mv
+        lunge.size = Math.max(0, Math.min(S.step, d - S.reach - 0.45))
+        if (M.shape === 'circle') lunge.dir.set(dx / d, 0, -dy / d)
+        else lunge.dir.set(Math.sin(h), 0, -Math.cos(h))
+      }
+      lunge.since = since
+      into = ease((since + 0.1) / (M.at + 0.1)) * (1 - ease((since - M.at - 0.08) / 0.34))
+    } else lunge.key = ''
+    lunge.now = fresh ? 0 : lunge.now + clamp(into - lunge.now, dt * 9)
+    lunge.v.copy(lunge.dir).multiplyScalar(lunge.now * lunge.size * weight)
+    const hop = 0.09 * scale * Math.sin(Math.PI * lunge.now) * Math.min(1, lunge.size / 0.4) * weight
+    limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0) || lunge.now > 0, dt, fresh, lunge.now > 0 ? lunge.v : null, hop)
     const stampFoot = st === 'wind' && M.shape === 'line' ? Math.sin((4 * Math.PI * c.t) / c.wind) * arch : 0
     // 飛撲不是直立跳。起飛先抬肩，空中沿前進方向探爪，接近地面時壓回前掌。
     const dive = cat && flight ? ease(u / 0.28) * (1 - ease((u - 0.69) / 0.31)) : 0
@@ -270,6 +300,7 @@ export function animal(T, m, skin) {
       (-0.2 * loading + (claw ? 0.06 : 0.195) * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3) - 0.2 * knock)
     offset.set(shift, height * weight, surge * weight).divide(g.scale)
     model.position.add(offset)
+    if (lunge.now > 0) model.position.add(offset.copy(lunge.v).applyQuaternion(inv.copy(g.quaternion).invert()).divide(g.scale))
     const lean = clamp(bend * (0.18 + 0.3 * moving), 0.24)
     const pulse = 0.048 * breath * wait + 0.052 * trot * phase + 0.11 * fast * Math.sin(cycle - 0.7)
     rotate(

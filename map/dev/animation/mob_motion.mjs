@@ -57,6 +57,8 @@ export function mobMotion(T, r, model, species, trial = false) {
     rotation = model.quaternion.clone(),
     terrain = mobGround(T, boar, model)
   const tailIndex = bones.indexOf(bone('tail1'))
+  // 起步混完的速度（校正空間）。夜鉤猞原本 0.78 才混完，那時第二段權重已到 0.98，後掌會在一格內從前擺跳回後擺一公尺
+  const start = boar ? 0.78 : 0.42
   const rigid = bones.filter((b) => /^(ear|jaw|head)/.test(b.name))
   const source = bones.map((b) => ({
     b,
@@ -129,7 +131,7 @@ export function mobMotion(T, r, model, species, trial = false) {
       o.q.copy(o.bind)
     }
     phase = time = 0
-    for (let i = 0; i < 4; i++) states[i].stair = states[i].early = states[i].locked = false
+    for (let i = 0; i < 4; i++) states[i].stair = states[i].early = states[i].locked = states[i].ease = false
     root.updateMatrixWorld(true)
   }
   // 外層只提供水平朝向與站面位置。ha 取渲染世界 XZ，回傳絕對高度。
@@ -145,7 +147,7 @@ export function mobMotion(T, r, model, species, trial = false) {
       turn.reset()
       terrain.reset()
       brake.reset()
-      for (let i = 0; i < 4; i++) states[i].locked = states[i].early = states[i].stair = false
+      for (let i = 0; i < 4; i++) states[i].locked = states[i].early = states[i].stair = states[i].ease = false
     }
     physical.copy(root.position)
     const k = root.scale.x
@@ -187,12 +189,15 @@ export function mobMotion(T, r, model, species, trial = false) {
     if (trial) filtered = M ? 0 : mix(filtered, speed, 1 - Math.exp(-dt * (speed > filtered ? 12 : 18)))
     const visual = trial ? filtered : speed
     const run = M ? drive : trial ? ease((visual * ratio - 2.85) / 2.4) : gallop(speed * ratio),
-      moving = M ? drive : turn.active ? 0 : ease(visual / 0.78)
+      moving = M ? drive : turn.active ? 0 : ease(visual / start)
     const hz = cadence(boar, visual)
     time += dt
     if (!M) phase = wrap(phase + dt * hz)
-    const p = charge ? wrap(3 * clamp(u) + 0.32) : phase
-    const stride = M ? ((M.dash || 0) * drive) / 3 : turn.active ? 0 : speed / hz
+    // 衝撞兩個大步。原本三步等於每秒五步，腿一格掃半公尺，看起來在抖
+    const p = charge ? wrap(2 * clamp(u) + 0.32) : phase
+    // 預備時四蹄踩住蓄力，出手才放開；身體姿勢仍提早 0.16 秒壓低
+    const go = charge ? ease((t - M.wind) / 0.16) * ease((end + 0.18 - t) / 0.18) : moving
+    const stride = M ? ((M.dash || 0) * (charge ? go : drive)) / (charge ? 2 : 3) : turn.active ? 0 : speed / hz
     const dx = root.position.x,
       dz = root.position.z,
       h = root.rotation.y,
@@ -252,7 +257,7 @@ export function mobMotion(T, r, model, species, trial = false) {
       const trot = boar ? clips.trot : clips.walk
       const left = run > 0 ? trot : slow
       const right = run > 0 ? clips.run : trot
-      const weight = run > 0 ? run : ease((visual * ratio - .78) / 2.07)
+      const weight = run > 0 ? run : boar ? ease((visual - 0.78) / 2.07) : ease((visual - start) / 0.45)
       r.sample(left, p*r.duration(left), right, p*r.duration(right), weight)
     } else if (!boar && speed < 1.5) {
       r.sample(
@@ -371,17 +376,17 @@ export function mobMotion(T, r, model, species, trial = false) {
         free = ease(Math.min(swing, 1 - swing) / 0.28)
       // 擺腿跟隨原片相對髖部的趾端，接觸窗兩側平滑切入等速後掃。
       const rz = limit((raw.z - center) * (boar ? 0.83 : 1.01), boar ? 0.55 : 0.39)
-      let lock = !moving || ph <= duty
-      let x = x0 + moving * free * limit(raw.x - x0, 0.05)
-      let z1 = center + mix(stride * (duty / 2 - ph + ease(swing)), rz * moving, free)
+      let lock = !go || ph <= duty
+      let x = x0 + go * free * limit(raw.x - x0, 0.05)
+      let z1 = center + mix(limit(stride * (duty / 2 - ph + ease(swing)), charge ? 0.6 : 9), rz * go, free)
       let up =
-        moving *
+        go *
         (arc * (boar ? 0.102 : 0.046) +
           free * limit((raw.y + (boar ? 0.7 : 0.49)) * 0.55, boar ? 0.123 : 0.088))
-      up = Math.max(up, arc * moving * (boar ? 0.09 : 0.055))
+      up = Math.max(up, arc * go * (boar ? 0.09 : 0.055))
       if (boar && f.front) up *= 0.74
       if (!boar && f.front) up *= 0.85
-      let angle = arc * 0.34 * Math.cos(Math.PI * swing) * moving
+      let angle = arc * 0.34 * Math.cos(Math.PI * swing) * go
       if (kick && !f.front) {
         const tuck = pulse(t, 0.17, 0.3, 0.425)
         z1 += tuck * 0.115 - 0.965 * blow
@@ -432,6 +437,20 @@ export function mobMotion(T, r, model, species, trial = false) {
       }
       lock = turn.foot(st, i, target, lock, dx, dz, cs, sn)
       if (ha && (turn.active || spin)) terrain.widen(target, side)
+      // 換招、起跑時承重腳突然放開，錨點和新的擺腿起點可差到半公尺。差距在 0.16 秒內走完，不讓腳瞬移。
+      if (lock) st.ease = 0
+      else {
+        if (st.locked) {
+          const ax = st.anchor.x - dx,
+            az = st.anchor.z - dz
+          st.ease = 1
+          st.offX = ax * cs - az * sn - target.x
+          st.offZ = ax * sn + az * cs - target.z
+        } else st.ease = Math.max(0, (st.ease || 0) - dt / 0.16)
+        const w = ease(st.ease)
+        target.x += st.offX * w || 0
+        target.z += st.offZ * w || 0
+      }
       const dz1 = target.z - center
       f.hip.position.copy(st.upper)
       f.hip.quaternion.identity()
