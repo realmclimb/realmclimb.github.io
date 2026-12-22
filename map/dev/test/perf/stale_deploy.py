@@ -11,6 +11,7 @@ sys.path[:0] = [str(Path(__file__).resolve().parents[1] / 'smoke')]
 import smoke
 
 TARGET = 'version_watch.mjs'   # 標題畫面就會載入的模組
+MOVED = dict(x.split()[:2] for x in (Path(smoke.ROOT) / 'map/_redirects').read_text(encoding='utf-8').splitlines() if x.endswith(' 302'))
 S = dict(old=0, heal=True, log=[])
 
 
@@ -18,6 +19,12 @@ class Pages(smoke.Local):
     def do_GET(self):
         path = self.path.split('?')[0]
         S['log'].append(path)
+        self.long = False
+        if path[4:] in MOVED:   # _redirects 的 302：原網址不存，存的是轉過去的那個
+            self.send_response(302)
+            self.send_header('Location', '/map' + MOVED[path[4:]])
+            self.send_header('Content-Length', '0')
+            return self.end_headers()
         rcv = re.search(r'/rcv-[a-f0-9]{10}~', path)
         file = Path(smoke.ROOT) / re.sub(r'/rcv-[a-f0-9]{10}~', '/', path).lstrip('/')
         self.long = bool(rcv)

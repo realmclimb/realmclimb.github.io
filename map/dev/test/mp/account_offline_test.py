@@ -366,7 +366,11 @@ def real_map(p, api):
     p.evaluate("ccGo.click()")
     p.wait_for_function("localStorage.rc_cid!=='ca'&&localStorage.rc_name==='新旅人'")
     print('    新角色已寫入本機', flush=True)
-    p.wait_for_function("!document.body.classList.contains('ccm')&&RCMP.saver.state==='synced'", polling=100)
+    try:
+        p.wait_for_function("!document.body.classList.contains('ccm')&&RCMP.saver.state==='synced'", polling=100)
+    except Exception:
+        print('    沒進到遊戲或沒存好', p.evaluate("[document.body.className,ccUI.inert,RCMP.dbg().sv,__mpHost.ccMode]"), flush=True)
+        raise
     print('    新角色已上雲', api.writes[-1][1:], flush=True)
     assert p.locator('#mpAsk').count() == 0 and api.rows[A]['map1']['ls']['rc_name'] == '新旅人'
     # 新版提示：把時鐘往前撥，不真的等十分鐘
