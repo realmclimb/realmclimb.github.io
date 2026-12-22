@@ -1,3 +1,4 @@
+import { living } from './hero_life.mjs'
 import { armRelease } from './hero_release.mjs'
 import { dashChest } from './hero_dash.mjs'
 import { contacts } from './contact_v2.mjs'
@@ -450,6 +451,9 @@ export function motionV2(T) {
     blade,
     fade,
     camera,
+    living(root, seed) {
+      return living(T, root, seed)
+    },
     wolfGait(three, rig, clips) {
       prepareWolf(three, rig.skin)
       return wolfGait(three, rig, clips)
