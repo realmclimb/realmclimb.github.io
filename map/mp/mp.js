@@ -19,7 +19,7 @@
      ?sbfake=… 假後端（client.js 原有，測試用）｜?nopos 進遊戲不回到上次位置。
    每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
 
-import { accepts, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
+import { accepts, collect, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
 import { chatOutbox, receiveChat } from './chat.mjs';
 import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
 import { createWear } from '../dev/game/cosmetic_wear.mjs';
@@ -88,18 +88,9 @@ const SV = { uid: null, db: null, doc: null, client: null, tok: '', base: '', ke
    舊角色（重新創角前）的任務、背包、掉落、商店…不收，免得重新創角幾次就把 40000 字元上限吃光。
    新增每角色的鍵請照 rc_<名稱>_<rc_cid> 命名並把名稱加進 PERCHAR。總量超過上限時，先收角色核心資料。 */
 
-const CORE = /^rc_(?:cid|name|look|grow)$/, SKIPPED = new Set();
-function collectLS() {
-  const o = {}; let total = 0; const cid = ls.get('rc_cid') || '';
-  const keys = [];
-  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || !accepts(k, cid)) continue;   /* 別的角色的資料 */
-    keys.push(k); } } catch (e) {}
-  /* 角色核心 → 目前角色的每角色資料 → 其他（設定等）；同一類依名稱排序（每次結果一樣，版本比對才穩定） */
-  const rank = k => (CORE.test(k) ? 0 : PERCHAR.test(k) ? 1 : 2);
-  keys.sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
-  for (const k of keys) { const v = ls.get(k); if (v == null || v.length > 16000) continue; if (total + v.length + k.length > 40000) { if (!SKIPPED.has(k)) { SKIPPED.add(k); LOG('雲端快照超過上限，略過', k); } continue; } o[k] = v; total += v.length + k.length; }
-  return o;
-}
+const SKIPPED = new Set();
+const CORE = /^rc_(?:cid|name|look|grow)$/;
+const collectLS = () => { try { return collect(localStorage, k => { if (!SKIPPED.has(k)) { SKIPPED.add(k); LOG('雲端快照超過上限，略過', k); } }); } catch (e) { return {}; } };
 function curPos() {
   /* 12-15 Astra #94 審查 P1：創角中主角站在出生點，不是任何角色的位置：存檔照用本機記著的（舊角色）位置 */
   if (H && H.P && Number.isFinite(H.P.X) && !H.ccMode) { const P = H.P; return { X: Math.round(P.X * 100) / 100, Y: Math.round(P.Y * 100) / 100, y: Math.round(P.y * 100) / 100, f: Math.round(P.head * 1000) / 1000 }; }
@@ -141,6 +132,8 @@ function activeOwner(local = false) {
   if (local && saver.S.paused === 'local') return !owner || owner === ls.get('mp_uid');
   return !saver.S.paused && (!owner || !SV.uid || owner === SV.uid);
 }
+/* 已和雲端對齊：起點可靠了 */
+function proven() { try { localStorage.removeItem('mp_svu'); } catch (e) {} if (SV.uid) ls.set('mp_svo', SV.uid); }
 function remember(m) {
   if (m?.sv && m.ls && activeOwner())
     ls.set('mp_common', JSON.stringify({ uid: SV.uid, sv: +m.sv, ls: progressOf(m) }));
@@ -213,6 +206,7 @@ try {
 // 另一頁開始登出或換帳號時，停止舊角色的本機與雲端寫入，包含離頁補送。
 addEventListener('storage', e => {
   if (OFF || (saver.S.paused && saver.S.paused !== 'local')) return;
+const sameProgress = m => { try { const a = progressOf(m), b = collectLS(); return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => a[k] === b[k]); } catch (e) { return false; } };
   if ((e.key === 'realm.map.signout' || e.key === 'realm.map.switch') && e.newValue ||
       (e.key === 'realm.map.owner' && SV.uid && e.newValue !== SV.uid)) {
     saver.pause('uid'); leaveRoom();
@@ -257,7 +251,9 @@ async function cloudInit() {
   const pk = saver.peek();
   /* 換了帳號（uid 跟上次同步的不同）：這台的本機進度屬於別的帳號，不能直接推上去 */
   const lastUid = ls.get('mp_uid') || '', otherUid = !!(lastUid && lastUid !== SV.uid);
-  const L = { sv: pk.sv, base: otherUid ? 0 : num(K.base), t: pk.t, dev: DEV, cid: CID0, legacyT: num(K.legacyT) };
+  const L = { sv: pk.sv, base: otherUid ? 0 : num(K.base), t: pk.t, dev: DEV, cid: CID0, legacyT: num(K.legacyT),
+    /* 起點不可靠、而且兩邊內容真的不同，才需要問（一樣就直接對齊） */
+    unproven: ls.get('mp_svu') === '1' && !!m?.ls && !sameProgress(m) };
   let dec = decide(L, m);
   /* 上次在這台發現雲端較新、玩家按了重新載入：採用雲端 */
   const y = num('mp_yield'); if (y) { if (m && +m.sv >= y) dec = 'restore'; ls.set('mp_yield', ''); }
@@ -310,13 +306,14 @@ function restore(m, mp, csv) {
   /* 位置：map1pos 若比進度存檔新（而且是同一版或之後的進度）就用它 */
   const pp = posOk(mp, csv, m.cid) && (!m.pos || +mp.t >= +m.t) ? mp : m.pos;
   if (pp && Number.isFinite(pp.X)) {
+  proven();
     ls.set(POS_KEY, JSON.stringify({ X: pp.X, Y: pp.Y, y: pp.y, f: pp.f })); ls.set('mp_post', String(+pp.t || +m.t || 0));
     if (H && posDone && !Q.has('nopos')) try { placeAt(pp); } catch (e) {}
     saver.notePos(pp, +pp.t || +m.t || 0);
   }
   ls.set('mp_uid', SV.uid);
   remember(m);
-  saver.adopt(csv, +m.t); ls.set(K.legacyT, String(+m.t || 0));
+  saver.adopt(csv, +m.t); proven(); ls.set(K.legacyT, String(+m.t || 0));
   LOG('雲端存檔比本機新，已讀回', Object.keys(m.ls).length, '個欄位');
   if (changed) { let done = null; try { done = sessionStorage.getItem('mp_reload'); } catch (e) {} const tag = SV.uid + ':' + csv + ':' + m.t; if (done !== tag) { try { sessionStorage.setItem('mp_reload', tag); } catch (e) {} saver.pause('restore'); location.reload(); return true; } }
   return false;

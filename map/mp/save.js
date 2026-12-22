@@ -26,14 +26,19 @@ const REASON = {
 export const classOf = r => CLS[REASON[r] || 'normal'];
 export const POS = { minMs: 3000, everyMs: 10000, far: 50, moved: 0.5 };
 
-/* FNV-1a 32 位元雜湊（比對進度內容有沒有變；40 KB 字串約 0.1 毫秒） */
-export function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
+import { fnv } from './progress.mjs';
+export { fnv };
 
 /* 讀回時的決定（純函式）：
    L：{ sv 本機版本, base 最後看到的雲端版本, t 本機最後變更時間, dev 本裝置, cid 本機角色, legacyT 舊版已同步時間 }
+   L.unproven：這台沒有可靠的起點，證明不了進度沒變動過 → 任何「直接讀回雲端」都改成讓玩家選
    C：雲端 map1（可能是 null、或舊版 v1 沒有 sv）
    回傳 'restore'（雲端較新：讀回）｜'push'（本機較新：上傳）｜'same'｜'diverge'（兩邊各有對方沒有的進度：讓玩家選，不自動覆蓋） */
 export function decide(L, C) {
+  const way = compare(L, C);
+  return way === 'restore' && L.unproven ? 'diverge' : way;
+}
+function compare(L, C) {
   if (!C || typeof C !== 'object' || !C.ls || typeof C.ls !== 'object') return 'push';
   const pend = L.sv > L.base;   /* 本機有還沒上傳的進度 */
   /* 不同角色：本機沒有未上傳的進度＝這台只是舊角色，讀回雲端（另一台新創的角色）；本機也有（例如這台剛重新創角）→ 讓玩家選 */

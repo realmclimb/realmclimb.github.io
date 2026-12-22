@@ -1,8 +1,8 @@
 // 地圖限定。登入完成並選好角色之後，才讓地圖讀 rc_grow、讓多人模組啟動。
 import { enableMapPKCE, getClient, ensureSession, withTimeout, SESSION_KEY } from '../../js/sb/client.js'
 
-import { progressOf } from './progress.mjs'
-import { gate, failure, storedUser } from './account_gate.mjs'
+import { progressOf, seedBase } from './progress.mjs'
+import { gate, failure, storedUser, tokenOf, freshCredential, awaitFresh, standing, recheckCredential, settle, UNKNOWN } from './account_gate.mjs'
 
 const FLOW = 'realm.map.oauth'
 const OWNER = 'realm.map.owner'
@@ -11,7 +11,7 @@ const BACKUP = 'realm.map.local.'
 const SIGNOUT = 'realm.map.signout'
 const LOCAL = 'realm.map.localonly'   // 訪客憑證作廢後，玩家同意「只存本機」的那個擁有者
 const KIND = 'realm.map.kind'         // 擁有者是訪客還是 Google（憑證不見之後才判斷得出來）
-const syncKeys = ['mp_uid','mp_pos','mp_post','mp_saveT','mp_sv','mp_svc','mp_svh','mp_svt','mp_yield','mp_common']
+const syncKeys = ['mp_uid','mp_pos','mp_post','mp_saveT','mp_sv','mp_svc','mp_svh','mp_svt','mp_yield','mp_common','mp_svo','mp_svu']
 const ownKey = k => k.startsWith('rc_') || syncKeys.includes(k)
 const conflict = e => /identity_already_exists|identity_already_linked|email_exists|already (?:exists|linked|registered)/i.test([e?.code,e?.message].join(' '))
 const data = r => { if (r?.error) throw r.error; return r.data }
@@ -79,6 +79,7 @@ export function activate(store, uid, row) {
     if (m.sv) store.setItem('mp_svt',String(m.t || 0))
     if (m.sv) for (const k of ['mp_sv','mp_svc']) store.setItem(k,String(m.sv))
   }
+  store.setItem('mp_svo',uid)   // 這份內容就是雲端那一份：之後在本機玩出的變動才算新進度
   store.setItem(OWNER,uid)
   store.removeItem(LOCAL)
   store.removeItem(SWITCH)
@@ -383,7 +384,9 @@ export async function startAccount() {
     if (document.getElementById('load')) location.reload()
     else window.dispatchEvent(new CustomEvent('rc:account-lost'))
   }
-  window.RC_ACCOUNT = { get mode() { return mode } }
+  // 能操作之前先記下這台進度的起點（內容、擁有者）。弱網時多人模組和雲端都晚到，這之後玩出來的才分得出是新進度。
+  if (mode !== 'local') seedBase(localStorage, owned())
+  window.RC_ACCOUNT = { get mode() { return mode }, cool, get log() { return seen.slice() } }
   return {
     linked: !!label,
     offline: mode === 'offline',
