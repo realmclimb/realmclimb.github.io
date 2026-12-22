@@ -16,7 +16,7 @@ const code=[
  section(html,'const WALK=[];const PLAZA','function walkNear('),
  section(html,'const S1T=',',s1M=')+';',
  section(html,'const TCN=','function placeTrees('),
- section(combat,'const MOBPTS=','function mobReach('),
+ section(combat,'const NOPTS=','function mobReach('),
  section(combat,'const badGround=','function shortMove('),section(combat,'function navLine(','function navTick('),
  '({registerTrunk,TREECOL,treeCol,treeBlocked,blocked,mobFree,navLine,COLS})'
 ].join('\n')

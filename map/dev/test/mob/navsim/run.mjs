@@ -61,7 +61,7 @@ export function play(map, factory, S, { seconds = 20, trace, steps, real, world,
     const W = build(factory, map, { town: S.tag !== '攤位' && !S.open, steps, real }), { P } = W, go = rng(S.seed * 131 + S.id)
     world?.(W)
     Object.assign(P, { X: S.px, Y: S.py, y: W.gridH(S.px, S.py), head: 0 })
-    const mobs = S.mobs.map(([x, y, h]) => W.spawn(S.sp, x, y, h))
+    const mobs = S.mobs.map(([x, y, h, z]) => { const m = W.spawn(S.sp, x, y, h); if (z !== undefined) m.y = z; return m })
     // 出生點放在場地中央：量的是追擊動線，不是離家放棄
     for (const m of mobs) (m.hx = S.cx), (m.hy = S.cy)
     // 站在路上不動的其他野獸
@@ -80,15 +80,19 @@ export function play(map, factory, S, { seconds = 20, trace, steps, real, world,
     }
     const out = { id: S.id, seed: S.seed, tag: S.tag, sp: S.sp, n: mobs.length, stall: 0, stallN: 0, aimStop: 0, jitter: 0, flip: 0, crab: 0, turn: 0, spin: 0, halt: 0, clip: 0, over: 0, wind: 0, hit: 0, err: [], far: 0, chase: 0, detour: 0, detourN: 0, first: 0, guard: 0, ms: 0, msMax: 0 }
     const st = mobs.map(() => ({ w: 0, v: 0, slow: 0, sign: 0, signT: 9, flip: -99, aim: 0, blind: 0, st: 'chase', h: 0 })), rows = []
-    let mode = 0, left = 0, side = 1, roll = 0, rollDir = 0, wx = P.X, wy = P.Y, leg = 0
+    let mode = 0, left = 0, side = 1, roll = 0, rollDir = 0, wx = P.X, wy = P.Y, leg = 0, held = 0
     for (let i = 0; i < seconds * 60; i++) {
       // 玩家：0 繞場地中央的障礙物跑、1 直線衝刺、2 站著打、3 貼著障礙物慢走
       left -= DT
       if (S.path) {
         // 照腳本跑：每段 [x, y, 速度]，跑完停在終點；追鹿時改成一直往鹿跑
+        const hop = S.path[Math.min(leg, S.path.length - 1)]
+        if (!S.hunt && hop[3] && leg < S.path.length && Math.hypot(hop[0] - P.X, hop[1] - P.Y) < 0.4 && (held += DT) < hop[3]);   // 第四欄：到了站幾秒
+        else {
         const [tx, ty, v] = S.hunt ? [mobs[0].X, mobs[0].Y, i % 420 < 240 ? 9.9 : 5.04] : S.path[Math.min(leg, S.path.length - 1)], D = Math.hypot(tx - P.X, ty - P.Y)
-        if (D > (S.hunt ? 3.6 : 0.3)) { if (!step(Math.atan2(tx - P.X, ty - P.Y), Math.min(v, D / DT)) && !S.hunt) leg++ } else if (!S.hunt) leg++
-        P.head = Math.atan2(tx - P.X, ty - P.Y)
+        if (D > (S.hunt ? 3.6 : 0.3)) { if (!step(Math.atan2(tx - P.X, ty - P.Y), Math.min(v, D / DT)) && !S.hunt) { leg++; held = 0 } } else if (!S.hunt) { leg++; held = 0 }
+        }
+        P.head = Math.atan2(mobs[0].X - P.X, mobs[0].Y - P.Y)
         for (const m of mobs) (m.hx = m.X), (m.hy = m.Y)   // 量的是動線，不讓牠半路放棄
       }
       const near = mobs.reduce((a, b) => (Math.hypot(a.X - P.X, a.Y - P.Y) < Math.hypot(b.X - P.X, b.Y - P.Y) ? a : b))

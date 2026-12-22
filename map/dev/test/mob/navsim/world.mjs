@@ -39,13 +39,15 @@ export function compile(html) {
     cut('const AI={cd', '\n'), cut('const WHIFF=', '// ---------- 小工具'), cut('const ang=a=>', '\n'),
     cut('MOBCB.marsh=Object', '// 0.17 新數值：沼背獸'),
     cut('let PACK=null,PACK_T', 'function mobHits('), cut('const SEGP=', 'function cbUpdate('), cut('function roamTarget(', 'function fade('),
-    'return{COLS,CVG,rockGrid,WALK,PLAZA,WALKERS,G,SL,MOBS,walkNear,MOBCB,CAPS,gridH,slopeAt,waterAt,walkTop,blocked,mobFree,laneFree:typeof laneFree==="undefined"?null:laneFree,mobLand:typeof mobLand==="undefined"?null:mobLand,mobClipN,mobSupport,chaseClear,contactClear,capGap,mobHalf,heroGapAt,bodyGap,mobBlockHero,mobStagger,stepMobs,navTick,mobSep,packPick,wildCover,mobSweep,navQueue,LEASH:typeof LEASH==="undefined"?null:LEASH,townGap:typeof townGap==="undefined"?null:townGap,pack(dt){PACK_T-=dt;packPick()},reset(){PACK=null;PACK_T=0;PACK_NEXT=null;navQueue.length=0}}',
+    'return{addCol,COLS,CVG,rockGrid,WALK,PLAZA,WALKERS,G,SL,MOBS,walkNear,MOBCB,CAPS,gridH,slopeAt,waterAt,walkTop,blocked,mobFree,laneFree:typeof laneFree==="undefined"?null:laneFree,mobLand:typeof mobLand==="undefined"?null:mobLand,mcolAt,treeHit,mobClipN,mobSupport,mobReach,chaseClear,contactClear,capGap,mobHalf,heroGapAt,bodyGap,mobBlockHero,mobStagger,stepMobs,navTick,mobSep,packPick,wildCover,mobSweep,navQueue,LEASH:typeof LEASH==="undefined"?null:LEASH,townGap:typeof townGap==="undefined"?null:townGap,pack(dt){PACK_T-=dt;packPick()},reset(){PACK=null;PACK_T=0;PACK_NEXT=null;navQueue.length=0}}',
   ].join('\n')
-  const head = `const {P,CB,THREE,WOLFMOD,motion,performance,window,D,hits}=ENV,none=()=>{};
+  const head = `let atkSeq=0;const {P,CB,THREE,WOLFMOD,motion,performance,window,D,hits}=ENV,none=()=>{};
    const E=ENV.E||((x,y,z)=>({x,y,z})),dust=none,sfx=none,rca=none,mobCry=none,dmgNum=none,mobVoice=none,mobWind=none,sharedStrike=none,skillFX=null,SV2=null,GUARD={arc:1},OLD_FX=true,scene={add:none},fade=none,
     placeTelStub=0,growKill=none,growShare=none,wolfDrive=ENV.wolfDrive||none,_hp={set:none,copy:none},dmgLayer=null,GRAZEOFF=0,telMat=none,warningMesh=none,makeTel=none,chasingHero=()=>false,chasingTarget=()=>false,feedback=none,
     mobHits=(m,M)=>hits(m,M);\n`
-  return (env) => new Function('ENV', head + src)(env)
+  const make = (env) => new Function('ENV', head + src)(env)
+  make.marshCover = /m\.marsh\)\{[^}]*m\.cover=/.test(html)   // 舊版沒有替沼背獸查岩石
+  return make
 }
 
 // 每次呼叫 navTick 固定給 120 步，不受跑測試的電腦快慢影響
@@ -62,7 +64,9 @@ export function build(factory, map, { town = true, steps, real } = {}) {
     hits: (m, M) => log.push([m, M]), ...real,
   })
   G.G.set(map.G); G.SL.set(map.SL)
-  for (const k of ['COLS', 'CVG', 'rockGrid']) for (const [a, b] of map[k]) G[k].set(a, b)
+  // 碰撞體照這一版網頁自己的登記方式重新放進格子
+  for (const c of (map.solid ||= new Set([...map.COLS.values()].flat()))) G.addCol(c)
+  for (const k of ['CVG', 'rockGrid']) for (const [a, b] of map[k]) G[k].set(a, b)
   for (const k of ['WALK', 'PLAZA', 'WALKERS']) G[k].push(...map[k])
   if (!town && G.LEASH) G.LEASH.town.length = 0
   const mats = () => ({ visible: false, userData: {}, material: { uniforms: { uF: {}, uA: {} } }, position: new V(), rotation: {} })
@@ -70,7 +74,7 @@ export function build(factory, map, { town = true, steps, real } = {}) {
     const C = G.MOBCB[sp], S = map.MOBS.find((m) => m.sp === sp), cap = map.caps[sp], body = real?.body(sp)
     const m = {
       sp, X, Y, hx: X, hy: Y, y: G.gridH(X, Y), rad: 18, head, v: S.v, r: S.r, st: 'idle', t: 2, spec: { len: S.len, clips: [] }, o: true, acts: {}, uT: 1, px: X, py: Y, va: 0, v1: 0,
-      rig: S.rig ? { on: true, actions: {} } : null, cover: S.cover, mix: { update() {} }, g: { visible: true, position: new V(), rotation: {} }, bfOk: false, ...body,
+      rig: S.rig ? { on: true, actions: {} } : null, cover: S.cover || (sp === 'marsh' && factory.marshCover), mix: { update() {} }, g: { visible: true, position: new V(), rotation: {} }, bfOk: false, ...body,
     }
     m.cb = { ...C, st: 'chase', agg: true, t: 0, hp: 1e9, max: 1e9, cd: 0.5, mcd: {}, immune: 0, vx: 0, vy: 0, rcP: 0, rcV: 0, tel: {}, mats: [], em0: [], snap: {}, capW: cap.W, capF: cap.F - cap.W, capB: cap.B, capT: 1e9, route: null, jam: 0, aimKey: null }
     G.CAPS[sp] = { ...cap }
@@ -78,7 +82,31 @@ export function build(factory, map, { town = true, steps, real } = {}) {
     G.MOBS.push(m)
     return m
   }
-  return { ...G, P, CB, log, spawn, motionPack: pack, step(dt) { pack.prepare(dt, G.MOBS, P, false); G.stepMobs(dt); G.navTick(); G.mobSep(); G.pack(dt) } }
+  // (X,Y) 高 z0～z1 之間有沒有實體（不加角色半徑）。回傳那個物件
+  const BR = brushBlocked
+  function solidAt(X, Y, z0, z1) {
+    for (const c of G.COLS.get(Math.floor(X / 8) * 1000 + Math.floor(Y / 8)) || []) {
+      if (c.mesh) {
+        const o = G.mcolAt(c, X, Y)
+        if (o === null) continue
+        const f = (c.sy * c.ky) / 255, d = c.g.d
+        for (let q = 0; q < c.g.K; q++) { const lo = d[o + q * 2], hi = d[o + q * 2 + 1]; if (hi > lo && c.base + hi * f > z1 && c.base + lo * f < z1) return c; if (hi > lo && c.base + lo * f > z0 && c.base + lo * f < z1) return c }
+      } else if (c.tree) { const pm = c.pm; c.pm = 0; const hit = Math.hypot(X - c.x, Y - c.y) < c.r + 0.35 && G.treeHit(c, X, Y, z0, 0, z1 - z0); c.pm = pm; if (hit) return c }
+      else if (z0 < c.top - 0.05 && !(c.bot !== undefined && z1 < c.bot)) {
+        if (c.circle ? Math.hypot(X - c.x, Y - c.y) < c.r : Math.abs((X - c.x) * c.c + (Y - c.y) * c.s) < c.hl && Math.abs(-(X - c.x) * c.s + (Y - c.y) * c.c) < c.hw) return c
+      }
+    }
+    if (BR(G.rockGrid, 16, X, Y, 0, 0, 0, 0)) { const l = G.rockGrid.get(Math.floor(X / 16) * 1000 + Math.floor(Y / 16)) || []; const e = l.find((r) => Math.hypot(r.x - X, r.y - Y) < r.radius); if (e && z0 < G.gridH(e.x, e.y) + e.radius * 0.8) return { ...e, rock: 1 } }
+    return null
+  }
+  // 這一點埋進實體多深（公尺，最多量到 0.6）
+  function sunk(X, Y, z0, z1) {
+    const c = solidAt(X, Y, z0, z1)
+    if (!c) return null
+    for (let r = 0.025; r <= 0.6; r += 0.025) for (let k = 0; k < 16; k++) if (!solidAt(X + r * Math.sin(k * 0.3927), Y + r * Math.cos(k * 0.3927), z0, z1)) return { c, deep: r }
+    return { c, deep: 0.6 }
+  }
+  return { ...G, P, CB, log, spawn, solidAt, sunk, motionPack: pack, step(dt) { pack.prepare(dt, G.MOBS, P, false); G.stepMobs(dt); G.navTick(); G.mobSep(); G.pack(dt) } }
 }
 // 兩顆種子互不干擾的小亂數
 export const rng = (s) => () => ((s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296)
