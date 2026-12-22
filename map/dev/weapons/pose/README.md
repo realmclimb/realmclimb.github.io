@@ -61,3 +61,14 @@ node --test ../../test/hero/great_sword.test.mjs
 - 甲、乙切換：選雙手劍後按「走跑：雙手握劍／單手扛肩」，或網址加 `&carry=1`。只影響自己畫面，不存檔、不同步。
 - 播放器交接是慣性式：記住舊姿勢與目標的差距和變化速度，讓差距平順歸零。跑到一半出招時，劍沿換邊路線繞回身前再併進出招。
 - 驗證：`trace.py`（遊戲裡 60 Hz 量手與刀尖速度、列單格突跳）、`film.py`（修前修後短影片與對照圖）、`shots.py`（六角度）。
+
+## 劍盾、弓、法杖（claude/weapon-poses2）
+- 擺法：`plan_sh.py`、`plan_bo.py`、`plan_st.py`，共用 `aid.py`；求解用 `fast.c`／`fast.py`（單臂，一次約 0.4 毫秒，整段一起選路，手肘不會中途翻到另一邊）。
+- 手腕一律在正負 22 度內（`WRIST`）。原動作有幾招前臂擰超過 150 度，這幾招的掌心路線自己畫（`OWN`、`AIM`、`SHOT`），命中時刻不變（`HIT`）。
+- 播放時的接觸在 `../../animation/weapon_hold.mjs`：弓弦中點＝箭尾＝指腹、左手沿杖身滑握。盾背皮件 `weapon_strap.mjs`、弦與箭 `weapon_bow.mjs`。改尺寸時和 plan 檔開頭的數字一起改。
+- 流程（錄影目錄用 `capture.py` 的輸出）：
+  1. `node parts.mjs 原錄影 新錄影 sh|bo|st` 把皮件、箭、收細的握柄換進錄影檔。
+  2. `solve.py 錄影目錄 暫存 shm [狀態…]` 求解並列出手腕角度、轉速、穿插；`CLOAK=1` 加查披肩。`quick.py` 快速出圖，`paths.py` 查路線急折。
+  3. `bake.py 錄影目錄 sh bo st` 匯出。
+  4. `node replay.mjs 錄影目錄 shm 前綴` → `verify.py 錄影目錄 前綴 shm`：用遊戲真正載入的檔案每秒 60 格重播（含交接、拔收），查穿插、翻面、弦與箭、左手離杖、杖尾落點。**交件前一定要跑這一步**，只看 solve 的結果看不到交接問題。
+  5. `reel.py 輸出.mp4 sh m --keep` 實機短片，`board.py` 拼對照圖。
