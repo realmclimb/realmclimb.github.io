@@ -59,7 +59,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
   const env = {
     THREE: T, window: { RC_SAFE: false }, P, CB, MOBS, R: 8,
     location: { search: '' }, console, motion: motion ? V2.motionV2(T) : null,
-    gridH: (X, Y) => ground(X - 600, 550 - Y), walkTop: (X, Y) => ground(X - 600, 550 - Y),
+    COLS: new Map(), CVG: new Map(), CVS: 16, CELL: 8, gridH: (X, Y) => ground(X - 600, 550 - Y), walkTop: (X, Y) => ground(X - 600, 550 - Y),
     soleGround: ground, slopeAt: () => 0, waterAt: () => -99,
     skillFX: { feedback: (k) => k === 'fall' && falls.push(MOBS[0].cb.t) }, dmgLayer: { appendChild: none },
     document: { createElement: () => ({ hidden: true }) },
@@ -91,7 +91,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     separation ? cut(fight,'function heroGapAt(', '// 12-14 Codex #4') +
       (fight.includes('function beginYield(')?'':'function beginYield(){}') : 'function cbMobBody(m,dt){return cbMob(m,dt)}',
     'function roamStep(){return true}function roamClear(){return true}function mobFree(){return true}function mobTurn(m,d){m.head+=d}function mobClipN(){return 0}function mobUnstick(){}function mobHits(m,M){hit({m,M})}function mobCry(){}',
-    'function placeTel(){}function lastFoe(){}',
+    'function placeTel(){}function lastFoe(){}function goodMove(m,k){return k}function headroom(){return .9}',
     // 12-22 轉身加減速、提前避讓（mobFace、steer）
     cut(fight, 'const badGround=', 'function shortMove('), cut(fight, 'const TURN_ACC=', '// 預警前與爪擊'),
     real ? cut(fight, 'function tryAimTurn(', '\n// 準備轉身時') + cut(fight, 'const moveOptions=[]', 'function placeTel(') + 'function contactClear(){return true}function chaseClear(){return true}' : 'function chooseMove(m){return m.cb.force?.[0]}function aimMove(){return true}',
