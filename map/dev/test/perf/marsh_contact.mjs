@@ -26,10 +26,25 @@ async function model(fix){
   const g=new T.Group(),box=new T.Box3().setFromObject(scene),size=box.getSize(new T.Vector3())
   const k=2.55*1.45/Math.max(size.x,size.z)
   scene.position.y=-box.min.y;g.scale.setScalar(k);g.add(scene)
+  const source=g.getObjectByProperty('isSkinnedMesh',true).geometry.attributes
   if(fix)fitMarsh(T,g,k)
   const mesh=g.getObjectByProperty('isSkinnedMesh',true)
   const {position,skinWeight}=mesh.geometry.attributes
   if(skinWeight.normalized)mesh.geometry.setAttribute("skinWeight",new T.Float32BufferAttribute(Float32Array.from(skinWeight.array,v=>v/255),4))
+  let edited=0
+  if(fix)for(let i=0;i<source.position.count;i++){
+    const {skinIndex,skinWeight}=mesh.geometry.attributes
+    let changed=false
+    for(let n=4*i;n<4*i+4;n++){
+      if(source.skinIndex.array[n]!==skinIndex.array[n]||
+        Math.abs(source.skinWeight.array[n]/(source.skinWeight.normalized?255:1)-skinWeight.array[n])>1e-6)changed=true
+    }
+    if(changed){
+      edited++
+      const z=source.position.getZ(i)*k,y=(source.position.getY(i)+scene.position.y)*k
+      assert.ok(y>.22&&z<1.3&&z>-.6,'unexpected weight change '+i+' '+[y,z])
+    }
+  }
   const weld=new Map(),ids=[],alias=[]
   for(let i=0;i<position.count;i++){
     const key=[position.getX(i),position.getY(i),position.getZ(i)].join(',')
@@ -59,17 +74,33 @@ async function model(fix){
         edges.set(key,value)
       }
     }
-    assert.equal(faces.length,9966)
+    assert.equal(faces.length,10516)
     for(const [count,winding] of edges.values()){
       assert.equal(count,2)
       assert.equal(winding,0)
     }
   }
+  // r128 boneTransform reads only the base attribute. Apply the relative
+  // corrective before skinning, as in the vertex shader, then restore it.
+  const base=position.array.slice(),delta=mesh.geometry.morphAttributes.position?.[0].array
   function skin(){
     g.updateMatrixWorld(true)
+    if(delta)for(let i=0;i<base.length;i++)position.array[i]=base[i]+mesh.morphTargetInfluences[0]*delta[i]
     for(let j=0;j<ids.length;j++)mesh.boneTransform(ids[j],vertices[j]).applyMatrix4(mesh.matrixWorld)
+    position.array.set(base)
   }
-  return {mix:new T.AnimationMixer(scene),g,skin,vertices,faces,front}
+  // Match the two lip rings nearest the forward centre of the muzzle.
+  function tip(side){
+    let best=-Infinity,n
+    ids.forEach((i,j)=>{
+      const x=position.getX(i)*k,y=(position.getY(i)+scene.position.y)*k,z=position.getZ(i)*k
+      if(Math.abs(y-.348-.085*(z-1.58)-side*.016)>.00001)return
+      if(z-Math.abs(x)>best){best=z-Math.abs(x);n=j}
+    })
+    return vertices[n]
+  }
+  const lips=[tip(1),tip(-1)]
+  return {mesh,ids,edited,lips,mix:new T.AnimationMixer(scene),g,skin,vertices,faces,front}
 }
 
 // Strict interior segment / triangle intersections in both directions.
@@ -110,7 +141,8 @@ function selfDepth(faces){
           if(f.X<t.x||f.x>t.X||f.Y<t.y||f.y>t.Y||f.Z<t.z||f.z>t.Z)continue
           if(f.a===t.a||f.a===t.b||f.a===t.c||f.b===t.a||f.b===t.b||f.b===t.c||
              f.c===t.a||f.c===t.b||f.c===t.c)continue
-          result=Math.max(result,depth(f.points,t.points),depth(t.points,f.points))
+          const hit=Math.max(depth(f.points,t.points),depth(t.points,f.points))
+          result=Math.max(result,hit)
         }
         bucket.push(f)
       }
@@ -152,7 +184,7 @@ const quick=process.argv.includes('--quick'),movie=process.argv.includes('--movi
 const rows=[]
 let failed=false
 for(const fix of quick||movie?[true]:[false,true]){
-  const {mix,g,skin,vertices,faces,front}=await model(fix)
+  const {mesh,ids,edited,lips,mix,g,skin,vertices,faces,front}=await model(fix)
   const clips=Object.entries(raw).map(([id,data])=>[id,fix?calibratedClip(T,id,data):T.AnimationClip.parse(data)])
   if(fix&&!movie){
     const combat=movesFor(T,raw,{
@@ -160,6 +192,8 @@ for(const fix of quick||movie?[true]:[false,true]){
       boar_spin:{clip:'spin',off:.2,wind:.5,strike:.3,recover:.6,at:.14},
       boar_kick:{clip:'kick',off:.2,wind:.4,strike:.2,recover:.5,at:.08}})
     for(const id of ['charge','spin','kick'])clips.push([id,combat[id]])
+    // Every line sweep frame can be sampled either before or after contact.
+    clips.push(['chargeContact',combat.charge.clone()])
   }
   for(const [id,clip] of clips){
     if(process.argv.includes('--rise')&&id!=='emerge')continue
@@ -167,6 +201,17 @@ for(const fix of quick||movie?[true]:[false,true]){
     act.clampWhenFinished=true;act.play()
     const frames=movie?Math.round(raw[id].duration*24)+1:Math.ceil(clip.duration*60-1e-4)+1
     const row={id,fix,frames}
+    const joints={knee:/Lwr/,ankle:/Horselink/,foot:/Foot/,toe:/Toe\d[RL]/,head:/^head$/,snout:/snout_01/,tip:/snout_02/}
+    const identity=new T.Quaternion(),initial=new Map()
+    const groups=Object.entries(joints).map(([key,re])=>[key,mesh.skeleton.bones.filter(b=>re.test(b.name))])
+    if(fix){
+      row.changedWeights=edited
+      row.peakDeg={}
+      row.excursionDeg={}
+      row.faces=faces.length
+      row.gapeMm=[Infinity,0]
+      row.supportShiftMm=[Infinity,-Infinity]
+    }
     const record=(name,y,i)=>{
       const stat=row[name]??={mm:0,frame:0,over5:0}
       if(!Number.isFinite(y))throw Error('invalid '+name)
@@ -174,10 +219,37 @@ for(const fix of quick||movie?[true]:[false,true]){
       if(y>.005){stat.over5++;failed||=fix}
     }
     for(let i=0;i<frames;i++){
-      if(quick&&i!==Math.floor(frames/2)&&i!==frames-1)continue
+      if(quick&&i!==0&&i!==Math.floor(frames/4)&&i!==Math.floor(frames/2)&&i!==frames-1&&
+        !(id==='lunge'&&i===58))continue
       const t=movie?raw[id].duration*i/(frames-1):Math.min(i/60,clip.duration)
       g.position.set(0,0,0);g.rotation.set(0,0,0)
-      mix.setTime(t);skin()
+      mix.setTime(t)
+      if(id==='chargeContact'&&t>=.98)mesh.morphTargetInfluences[0]=0
+      if(fix)seatMarsh(g,()=>0,0)
+      skin()
+      if(fix){
+        for(const [key,bones] of groups)for(const b of bones){
+          if(i===0)initial.set(b,b.quaternion.clone())
+          row.excursionDeg[key]=Math.max(row.excursionDeg[key]||0,b.quaternion.angleTo(initial.get(b))*180/Math.PI)
+          row.peakDeg[key]=Math.max(row.peakDeg[key]||0,b.quaternion.angleTo(identity)*180/Math.PI)
+        }
+        row.peakDeg.jaw=Math.max(row.peakDeg.jaw||0,mesh.morphTargetInfluences[0]*.54*180/Math.PI)
+        for(const [range,val] of [[row.gapeMm,lips[0].distanceTo(lips[1])*1000],[row.supportShiftMm,g.position.y*1000]]){
+          range[0]=Math.min(range[0],val);range[1]=Math.max(range[1],val)
+        }
+        if(id==='lunge'&&!movie&&(i===58||i===69)){
+          row[i===58?'openMm':'closeMm']=+(lips[0].distanceTo(lips[1])*1000).toFixed(2)
+        }
+        if(id==='death'&&i===frames-1){
+          let head=Infinity,tail=Infinity
+          for(let j=0;j<ids.length;j++){
+            const z=mesh.geometry.attributes.position.getZ(ids[j])*g.scale.x
+            if(z>1.4)head=Math.min(head,vertices[j].y)
+            if(z< -1.1)tail=Math.min(tail,vertices[j].y)
+          }
+          row.restMm=[head*1000,tail*1000]
+        }
+      }
       record('self',selfDepth(faces),i)
       let flat=0
       for(const p of vertices)flat=Math.max(flat,-p.y)
@@ -206,6 +278,9 @@ for(const fix of quick||movie?[true]:[false,true]){
       }
     }
     for(const x of Object.values(row))if(x?.mm!=null)x.mm=+x.mm.toFixed(4)
+    if(fix)for(const values of [row.peakDeg,row.excursionDeg,row.gapeMm,row.supportShiftMm,row.restMm||[]]){
+      for(const k in values)values[k]=+values[k].toFixed(2)
+    }
     console.error(JSON.stringify(row))
     rows.push(row);mix.stopAllAction()
   }

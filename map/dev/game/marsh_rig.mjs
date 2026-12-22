@@ -19,7 +19,7 @@ function unfold(geo){
   }
   // Two tiny non-manifold loops inside the left thigh and right neck fold.
   const loops=[[10836,10988,10957,10894,10982,10963,10976],[3093,3021,2908,3025,3016,2953]]
-  const folds=[5358,6151,6374,6705,6550,6715,9106,9294,9725,9714,9756,9827]
+  const folds=[7105,7070,2931,3007,5358,6151,6374,6705,6550,6715,9106,9294,9725,9714,9756,9827]
   const tips=[1283,1368,1380,1424,1448,1476,6771,6877,6908,6976,3160,3112,3360,3482,3347,3688,3499,4460,4499,4686,4611,4934,4769,5792,4826,5914,5632,6207,6245,5518,6856,6780,7061,6847,7041,7092,10844,10971]
   for(const list of [tips.concat(folds),folds.concat([4817,4874,5211,4859,5151]),folds,[]]){
     const old=p.array.slice()
@@ -33,7 +33,14 @@ function unfold(geo){
     const mean=loop.reduce((s,i)=>s+p.array[3*i+j],0)/loop.length
     for(const i of loop)p.array[3*i+j]=mean
   }
-  ids.forEach((src,i)=>p.copyAt(i,p,src))
+  // Only collapsed loops share skinning. No procedural reassignment on
+  // the limbs, dorsal plates or head. Keep split UV copies in lockstep.
+  const alias=new Map()
+  for(const loop of loops)for(const i of loop)alias.set(i,loop[0])
+  ids.forEach((src,i)=>{
+    p.copyAt(i,p,src)
+    if(alias.has(src))for(const a of [geo.attributes.skinIndex,geo.attributes.skinWeight])a.copyAt(i,a,alias.get(src))
+  })
   // Remove collapsed faces, a doubled seam and the detached tetrahedron
   // left inside the right neck fold. The audit checks closed edge incidence.
   const internal=new Set([5419,5423,5333,5335,5336,5420])
@@ -50,57 +57,56 @@ export function fitMarsh(T,g,k){
   g.traverse(m=>{
     if(!m.isSkinnedMesh)return
     const geo=m.geometry=m.geometry.clone()
+    const sw=geo.attributes.skinWeight
+    if(sw.normalized)geo.setAttribute('skinWeight',new T.Float32BufferAttribute(Float32Array.from(sw.array,x=>x/255),4))
     unfold(geo)
-    const p=geo.attributes.position,bones=m.skeleton.bones
-    const byName=new Map(bones.map((b,i)=>[b.name,i]))
-    const index=name=>{
-      if(!byName.has(name))throw Error('Missing marsh bone '+name)
-      return byName.get(name)
-    }
-    const joints=new Uint16Array(p.count*4),weights=new Float32Array(joints.length)
-    // Continuous roll-off at the shoulder, hips and neck. Armour rides with the trunk.
-    for(let i=0;i<p.count;i++){
-      const x=p.getX(i)*k,y=(p.getY(i)+g.children[0].position.y)*k,z=p.getZ(i)*k
-      const leg=smooth((Math.abs(x)-.024-.115*smooth(y/.32))/(.17+.24*smooth(y/.42)))*smooth((.77-y)/.62)
-        *smooth((z+.73)/.21)*smooth((1.44-z)/.21)
-        *smooth((Math.abs(z-.32)-.03)/.29)
-      const name=(z>.31?'front':'rear')+'Upr'+(x>0?'L':'R')
-      const put=(j,b,w)=>{joints[4*i+j]=index(b);weights[4*i+j]=w}
-      put(0,name,leg)
-      if(z<-.2){
-        const u=Math.min(6,Math.max(0,(-z-.2)/.267)),a=Math.floor(u)
-        put(1,a?'tail'+a:'root',(1-leg)*(1-u+a))
-        put(2,'tail'+Math.min(a+1,6),(1-leg)*(u-a))
-      }else{
-        const neck=smooth((z-.72)/.65)
-        put(1,'root',(1-leg)*(1-neck))
-        put(2,'neck1',(1-leg)*neck)
-      }
-    }
-    geo.setAttribute('skinIndex',new T.BufferAttribute(joints,4))
-    geo.setAttribute('skinWeight',new T.BufferAttribute(weights,4))
+    bite(T,m,k,g.children[0].position.y)
   })
 }
 
-// World-space planted paws. Opposing diagonal pairs lift in sequence.
-// Positions are in metres, converted once into the model's bone units.
+// Leg vectors from the Meshy bind pose, in metres. Solve the knee on the
+// outward side of the hip-to-ankle line. Clamp reach before full extension.
+function plant(T,set,front,left,dx,dy,dz,roll){
+  const s=left?1:-1,prefix=front?'front':'rear',side=left?'L':'R'
+  const V=(x,y,z)=>new T.Vector3(s*x,y,z)
+  const a=front?V(.130,-.202,-.159):V(.188,-.144,0)
+  const b=front?V(-.072,-.260,.202):V(0,-.217,-.231)
+  const goal=a.clone().add(b).add(new T.Vector3(dx,dy,dz))
+  const r=Math.min(goal.length(),a.length()+b.length()-.012)
+  const n=goal.normalize(),along=(a.lengthSq()-b.lengthSq()+r*r)/(2*r)
+  const pole=a.clone().addScaledVector(n,-a.dot(n)).normalize()
+  const knee=pole.multiplyScalar(Math.sqrt(Math.max(0,a.lengthSq()-along*along))).addScaledVector(n,along)
+  const swing=(v,w)=>new T.Quaternion().setFromUnitVectors(v.normalize(),w.normalize())
+  const upper=swing(a,knee.clone()),lower=swing(b,n.multiplyScalar(r).sub(knee))
+  const pitch=x=>new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),x)
+  const write=(name,q)=>set(prefix+name+side,q)
+  write('Upr',upper)
+  write('Lwr',upper.clone().invert().multiply(lower))
+  write('Horselink',lower.invert().multiply(pitch(roll)))
+  write('Foot',pitch(-roll*.65))
+  for(let j=0;j<4;j++){
+    write('Toe'+j,pitch(-roll*.43))
+    write('Toe'+j+'_tip',pitch(roll*.2))
+  }
+}
+
 function stride(id,t,front,left){
   const phase=(front===left?0:.5)
   let lift=0,reach=0,spread=0
   if(id==='walk'){
     const a=2*Math.PI*(t/1.15+phase)
     lift=.105*Math.max(0,Math.sin(a))**2
-    reach=-.121*Math.cos(a)
+    reach=-.112*Math.cos(a)
   }
   if(id==='emerge'||id==='lunge'){
     const climb=id==='emerge',s=t-(front?0:.18)-(climb&&left?.26:0)
     lift=(climb?.15:.09)*pulse(s,climb?.24:.74,climb?.66:1.03,climb?1:1.22)
     reach=(front?.15:.105)*pulse(s,climb?.34:.79,climb?.86:1.15,climb?1.54:1.73)
-    if(!climb)reach-=.095*pulse(s,1.38,1.65,2.22)
+    if(!climb)reach-=.048*pulse(s,1.38,1.65,2.22)
   }
   if(id==='death'){
-    spread=.13*smooth((t-.25)/.86)
-    reach=(front?.08:-.09)*smooth((t-.3)/.8)
+    spread=.055*smooth((t-.25)/.86)
+    reach=(front?.065:-.028)*smooth((t-.3)/.8)
   }
   return [left?spread:-spread,lift,reach]
 }
@@ -118,46 +124,130 @@ function torso(id,t){
   }
 }
 export function calibratedClip(T,id,data){
-  const c=T.AnimationClip.parse(data)
-  const tracks=[]
-  for(const tr of c.tracks){
-    const [bone,prop]=tr.name.split('.')
-    if(prop==='quaternion'&&(/^tail/.test(bone)||bone==='neck1')){
-      // The old crocodile neck compensator assumed a much longer snout.
-      // Settle the jaw against the ground on death, compress before charging.
-      if(bone==='neck1'&&(id==='death'||id==='warn')){
-        const q=new T.Quaternion(),settle=new T.Quaternion()
-        tr.times.forEach((t,i)=>{
-          const roll=id==='death'?.16*smooth((t-.32)/.8):0
-          const pitch=id==='death'?.133*smooth((t-.32)/.8):.19*pulse(t,0,.48,1.26)
-          settle.setFromEuler(new T.Euler(pitch,0,roll))
-          q.fromArray(tr.values,i*4).premultiply(settle).normalize().toArray(tr.values,i*4)
-        })
-      }
-      if(id==='walk'&&bone==='tail1'){
-        const q=new T.Quaternion(),tilt=new T.Quaternion().setFromAxisAngle(new T.Vector3(1,0,0),.058)
-        tr.times.forEach((_,i)=>q.fromArray(tr.values,i*4).premultiply(tilt).toArray(tr.values,i*4))
-      }
-      tracks.push(tr)
-      continue
+  const c=T.AnimationClip.parse(data),tracks=c.tracks.filter(t=>t.name.endsWith('.quaternion')||t.name==='root.position')
+  const map=new Map(tracks.filter(t=>t.name.endsWith('.quaternion')).map(t=>[t.name.split('.')[0],t]))
+  const root=tracks.find(t=>t.name==='root.position'),times=root.times
+  const jaw=[],hips=[]
+  times.forEach((t,i)=>{
+    const set=(name,q)=>q.toArray(map.get(name).values,4*i)
+    const rotate=(name,x=0,y=0,z=0)=>set(name,new T.Quaternion().setFromEuler(new T.Euler(x,y,z)))
+    // Retain the secondary sway in the spine and shoulders within the
+    // small angular envelope of the plates and planted foot targets.
+    for(const name of ['hips','pelvis_a','pelvis_b','spine_02','spine_03','chest','clavicleL','clavicleR']){
+      const source=new T.Quaternion().fromArray(map.get(name).values,4*i)
+      const rest=new T.Quaternion()
+      set(name,rest.slerp(source,Math.min(.22,.009/Math.max(.001,source.angleTo(rest)))))
     }
-    if(prop!=='position'||(bone!=='root'&&!bone.includes('Upr')))continue
-    const front=bone.startsWith('front'),left=bone.endsWith('L')
-    const origin=bone==='root'?[.002483673,-.047959984,-.061893658]:
-      front?[(left?1:-1)*.111522,0,0]:[(left?1:-1)*.1561304,-.1115217,-.20817388]
-    tr.times.forEach((t,i)=>{
-      let [x,y]=torso(id,t),z=0
-      if(bone!=='root'){
-        const [dx,dy,dz]=stride(id,t,front,left)
-        x=dx-x;y=dy-y;z=dz
-      }
-      tr.values.set([origin[0]+x/K,origin[1]+y/K,origin[2]+z/K],3*i)
-    })
-    tracks.push(tr)
-  }
+    const fall=id==='death'?smooth((t-.23)/.92):0
+    const charge=id==='lunge'?pulse(t,.63,1.09,1.68):0
+    const [x,y]=torso(id,t).map(n=>n*.57)
+    root.values.set([.002483673+(x+.37*fall)/K,-.047959984+y/K,-.061893658],3*i)
+    const lean=charge*.115-(id==='lunge'?.045*pulse(t,0,.52,.85):0)
+    // Short, reversible shift in the body. The AI alone advances the entity.
+    const thrust=id==='lunge'?.167*pulse(t,.78,1.13,1.74)-.064*pulse(t,0,.59,.95):0
+    hips.push(0,.08921738,-.02230435+thrust/K)
+    rotate('root',lean+.095*fall,0,-fall*1.98)
+    for(const front of [false,true])for(const left of [false,true]){
+      const [dx,dy,dz]=stride(id,t,front,left)
+      const roll=dy*1.75+dz*.66-y*.65
+      const fold=id==='death'?pulse(t,.18,.71,1.49):0
+      const curl=id==='death'?smooth((t-(front?.52:.64))/.87):0
+      const tuck=left?-.045*fold:.01*curl
+      plant(T,set,front,left,dx*.45-x+tuck,dy*.72-y+(front?.88:.12)*lean+.055*fold+.012*curl,
+        dz*.71+.37*lean+(front?.025:-.012)*curl,roll+.215*fold-.14*curl)
+    }
+    const euler=name=>new T.Euler().setFromQuaternion(new T.Quaternion().fromArray(map.get(name).values,4*i))
+    const neck=euler('neck1')
+    const warn=id==='warn'?pulse(t,0,.5,1.32):0
+    const open=id==='lunge'?pulse(t,.57,.96,1.15):id==='warn'?.48*warn:
+      id==='death'?.47*pulse(t,0,.36,1.6):id==='emerge'?.42*pulse(t,.22,.84,1.56):
+      id==='hit'?.36*pulse(t,0,.2,.76):.09*(1-Math.cos(Math.PI*2*t/c.duration))
+    jaw.push(open)
+    rotate('neck1',neck.x*.48+warn*.14-.235*charge-.18*fall,neck.y*.68+.512*fall,neck.z*.5)
+    rotate('head',neck.x*.24-.12*open-.15*fall,neck.y*.35+.45*fall)
+    rotate('snout_01',-.075*open+.05*fall)
+    rotate('snout_02',.14*open)
+    for(let j=1;j<=6;j++){
+      const name='tail'+j,a=euler(name)
+      rotate(name,a.x*.78,a.y*.82-(j<=2?.433:.15)*fall+.13*(id==='death'?pulse(t,.6+j*.11,1.16+j*.105,2.35):0),a.z*.5)
+    }
+  })
+  tracks.push(new T.VectorKeyframeTrack('hips.position',times,hips))
+  tracks.push(new T.NumberKeyframeTrack("marshSkin.morphTargetInfluences[0]",times,jaw))
   return new T.AnimationClip('marsh_'+id,c.duration,tracks)
 }
 
+// Both lips share a single sealed surface and the same snout bones. Insert
+// narrow rings along the mouth seam. The middle ring recedes during opening,
+// giving the mouth a dark interior without splitting the skin or moving UVs.
+function bite(T,m,k,offset){
+  const geo=m.geometry,attr=geo.attributes
+  const data=Object.fromEntries(Object.entries(attr).map(([key,a])=>[key,Array.from(a.array)]))
+  const {position:p,skinIndex:idx,skinWeight:wt}=data
+  const y=i=>(p[3*i+1]+offset)*k,z=i=>p[3*i+2]*k
+  const seam=i=>y(i)-.348-.085*(z(i)-1.58)
+  let faces=geo.index.array
+  for(const level of [-.016,0,.016]){
+    const next=[],cache=new Map()
+    function cut(a,b){
+      if(seam(a)>seam(b))return cut(b,a)
+      const key=a*65536+b
+      if(cache.has(key))return cache.get(key)
+      const j=p.length/3,f=(level-seam(a))/(seam(b)-seam(a))
+      cache.set(key,j)
+      // Both UV islands interpolate the same four influences at a cut.
+      const weights=new Map()
+      for(const [i,u] of [[a,1-f],[b,f]])for(let l=i*4;l<i*4+4;l++)
+        weights.set(idx[l],(weights.get(idx[l])||0)+wt[l]*u)
+      const top=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,4)
+      const sum=top.reduce((s,b)=>s+b[1],0)
+      for(let n=0;n<4;n++){idx.push(top[n]?.[0]??0);wt.push((top[n]?.[1]??0)/sum)}
+      for(const [name,v] of Object.entries(data)){
+        if(v===wt||v===idx)continue
+        const size=attr[name].itemSize
+        for(let n=0;n<size;n++)v.push(v[a*size+n]*(1-f)+v[b*size+n]*f)
+      }
+      return j
+    }
+    for(let i=0;i<faces.length;i+=3){
+      const tri=[faces[i],faces[i+1],faces[i+2]]
+      const flag=tri.map(j=>seam(j)>level)
+      const lone=flag.findIndex((v,j)=>v!==flag[(j+1)%3]&&v!==flag[(j+2)%3])
+      if(lone<0||tri.every(i=>z(i)<1.18)){next.push(...tri);continue}
+      const a=tri[lone],b=tri[(lone+1)%3],c=tri[(lone+2)%3]
+      const splitB=Math.max(z(a),z(b))>=1.18,splitC=Math.max(z(a),z(c))>=1.18
+      const u=splitB?cut(a,b):b,v=splitC?cut(a,c):c
+      next.push(a,u,v)
+      if(splitB)next.push(u,b,c)
+
+      if(splitC)next.push(u,c,v)
+    }
+    faces=next
+  }
+  const delta=[],color=[]
+  for(let i=0;i<p.length/3;i++){
+    const u=smooth((z(i)-1.32)/.18),w=Math.max(0,1-Math.abs(seam(i))/.016)*u
+    const a=.54*u*smooth((.016-seam(i))/.032)
+    const dy=y(i)-.31,dz=z(i)-1.36
+    delta.push(-.44*w*p[i*3],((Math.cos(a)-1)*dy-Math.sin(a)*dz)/k,
+      (Math.sin(a)*dy+(Math.cos(a)-1)*dz-.51*w*dz)/k)
+    const inner=u*smooth((.0165-Math.abs(seam(i)))/.004)
+    color.push(1-.89*inner,1-.985*inner,1-.978*inner)
+  }
+  for(const [name,v] of Object.entries(data)){
+    const a=attr[name]
+    geo.setAttribute(name,new T.BufferAttribute(new a.array.constructor(v),a.itemSize,a.normalized))
+  }
+  geo.setIndex(faces)
+  geo.setAttribute('color',new T.Float32BufferAttribute(color,3))
+  geo.morphTargetsRelative=true
+  geo.morphAttributes.position=[new T.Float32BufferAttribute(delta,3)]
+  m.updateMorphTargets()
+  m.name='marshSkin'
+  m.material=m.material.clone()
+  m.material.vertexColors=true
+  m.material.morphTargets=true
+}
 // Same diagonal as the rendered 2.5 m terrain cells (soleGround).
 export function marshFloor(grid,x,z){
   const X=x+600,Y=550-z,i=Math.floor(X/2.5)*2.5,j=Math.floor(Y/2.5)*2.5
@@ -176,15 +266,16 @@ export function seatMarsh(g,grid,minHeight=-Infinity){
     if(!m)return
     const p=m.geometry.attributes.position,seen=new Set(),ids=[]
     for(let i=0;i<p.count;i++){
-      if((p.getY(i)+g.children[0].position.y)*g.scale.y>.32)continue
+      const low=(p.getY(i)+g.children[0].position.y)*g.scale.y<.4
       const key=p.getX(i)+','+p.getY(i)+','+p.getZ(i)
-      if(!seen.has(key)){seen.add(key);ids.push(i)}
+      if(!seen.has(key)){seen.add(key);ids.push([i,low])}
     }
     // The bind pose is constant. Multiply each active joint once per frame,
     // rather than recomputing a matrix for every weight of every support point.
     const {skinIndex,skinWeight}=m.geometry.attributes
     const points=[],joints=new Map()
-    for(const i of ids){
+    const origin=g.position.clone().set(0,0,0).applyMatrix4(m.bindMatrix)
+    for(const [i,low] of ids){
       const bind=g.position.clone().fromBufferAttribute(p,i).applyMatrix4(m.bindMatrix)
       const influences=[]
       for(let j=4*i;j<4*i+4;j++){
@@ -193,18 +284,24 @@ export function seatMarsh(g,grid,minHeight=-Infinity){
         if(!joints.has(id))joints.set(id,m.bindMatrix.clone())
         influences.push({weight,matrix:joints.get(id)})
       }
-      points.push({bind,influences})
+      const delta=bind.clone().fromBufferAttribute(m.geometry.morphAttributes.position[0],i)
+      const offset=delta.applyMatrix4(m.bindMatrix).sub(origin)
+      points.push({bind,influences,low,offset})
     }
-    info={m,points,joints,v:g.position.clone(),tmp:g.position.clone()}
+    info={m,points,joints,root:g.getObjectByName("root"),v:g.position.clone(),tmp:g.position.clone(),pos:g.position.clone()}
     soles.set(g,info)
   }
-  const {m,points,joints,v,tmp}=info
+  const {m,points,joints,v,tmp,root,pos}=info
   g.updateMatrixWorld(true)
   let y=minHeight
   for(const [id,mat] of joints)mat.multiplyMatrices(m.skeleton.bones[id].matrixWorld,m.skeleton.boneInverses[id])
-  for(const {bind,influences} of points){
+  // Once on its side, the shoulder and dorsal plates can support the body.
+  const prone=Math.abs(root.quaternion.z)>.13
+  for(const {bind,influences,low,offset} of points){
+    if(!prone&&!low)continue
+    pos.copy(bind).addScaledVector(offset,m.morphTargetInfluences[0])
     v.set(0,0,0)
-    for(const {weight,matrix} of influences)v.addScaledVector(tmp.copy(bind).applyMatrix4(matrix),weight)
+    for(const {weight,matrix} of influences)v.addScaledVector(tmp.copy(pos).applyMatrix4(matrix),weight)
     v.applyMatrix4(m.bindMatrixInverse).applyMatrix4(m.matrixWorld)
     y=Math.max(y,marshFloor(grid,v.x,v.z)-(v.y-g.position.y))
   }

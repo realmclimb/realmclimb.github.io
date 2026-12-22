@@ -134,7 +134,7 @@ def crag(x=401,y=868,h=59,z=1):
 
 
 def marsh_movies():
- # Direct in-game review, no quest state or AI displacement. All three views
+ # Direct in-game review, no quest state or AI displacement. All five views
  # render the exact same pose before advancing the animation clock.
  import subprocess
  jump(702,673,0,.25,5,12)
@@ -147,9 +147,9 @@ def marsh_movies():
  for(const [id,data] of Object.entries(raw))
    clips[id]=beast.mix.clipAction(rig.calibratedClip(T,id,data))
  r.setPixelRatio(1)
- r.setSize(1536,432,false)
+ r.setSize(1536,864,false)
  r.shadowMap.autoUpdate=false
- const cam=new T.PerspectiveCamera(42,512/432,.05,85)
+ const cam=new T.PerspectiveCamera(42,512/432,.05,38)
  window.paint=(id,t)=>{
    const {g,mix}=beast,act=clips[id]
    mix.stopAllAction()
@@ -170,13 +170,21 @@ def marsh_movies():
    }
    r.setScissorTest(true)
    const zoom=id==='emerge'?1.16:1
-   const views=id==='emerge'?[[3.75,4.6,0],[0,2.6,5.05],[0,5.8,.001]]:[[4.35,2.28,0],[0,2.48,4.85],[0,5.15,.001]]
+   const views=id==='emerge'?[[3.75,4.6,0],[0,2.6,5.05],[0,5.8,.001]]:[[4.8,2.45,0],[0,2.48,4.85],[0,5.15,.001]]
+   const head=g.getObjectByName('snout_01').getWorldPosition(new T.Vector3())
+   const paws=g.getObjectByName('pelvis_b').getWorldPosition(new T.Vector3())
+   paws.y-=id==='death'?.04:.39
+   views.push([0,1.2,2.44],[1.04,.89,1.6])
    views.forEach(([x,y,z],i)=>{
      r.shadowMap.needsUpdate=i===0
-     cam.position.set(x*zoom,y*zoom,z*zoom).add(focus)
-     cam.lookAt(focus)
-     r.setViewport(i*512,0,512,432)
-     r.setScissor(i*512,0,512,432)
+     const target=i===4?head:i===3?paws:focus
+     cam.position.set(x,y,z).multiplyScalar(i>=3?1:zoom).add(target)
+     cam.lookAt(target)
+     const w=i>=3?768:512,l=i>=3?(i-3)*768:i*512,h=i>=3?0:432
+     cam.aspect=w/432
+     cam.updateProjectionMatrix()
+     r.setViewport(l,h,w,432)
+     r.setScissor(l,h,w,432)
      draw(zz.scene,cam)
    })
    return r.domElement.toDataURL('image/jpeg',.92).split(',')[1]
@@ -185,7 +193,7 @@ def marsh_movies():
  for name in ['idle','walk','lunge','tailswipe','warn','hit','death','emerge']:
   if name=='emerge':
    jump(679,670,0,.25,5,12)
-   e("d.setTide('mid');r.setSize(1536,432,false)")
+   e("d.setTide('mid');r.setSize(1536,864,false)")
   duration=e('n=>raw[n].duration',name)
   fps=24
   count=round(duration*fps)

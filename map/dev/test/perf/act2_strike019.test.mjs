@@ -146,3 +146,27 @@ for(const hp of [1,.34])for(const key of Object.keys(moves)){
     api.dispose();assert.equal(ctx.scene.children.length,0)
   })
 }
+
+test('09 近中遠三種衝撞接觸時刻，顎當格閉合，下一次突進重新張嘴',()=>{
+  const clip=marsh.movesFor(T,data,moves).boar_charge
+  clip.tracks=clip.tracks.filter(t=>t.name.startsWith('marshSkin.'))
+  const root=new T.Group(),skin=new T.Mesh()
+  skin.name='marshSkin'
+  skin.morphTargetInfluences=[0]
+  skin.morphTargetDictionary={}
+  root.add(skin)
+  const mix=new T.AnimationMixer(root),a=mix.clipAction(clip).play()
+  const api=marsh.marshCombat(context(),{moves},mix,{boar_charge:a})
+  for(const wind of [.78,.78*.72])for(const at of [.08,.30,.55]){
+    const cb={mv:'boar_charge',st:'wind',wind,t:0}
+    api.sync({cb},0)
+    cb.st='strike'
+    for(let i=0;i<=36;i++){
+      cb.t=i/60
+      cb.hitDone=cb.t>=at
+      api.sync({cb},1/60)
+      if(cb.hitDone)assert.equal(skin.morphTargetInfluences[0],0)
+      else assert.ok(skin.morphTargetInfluences[0]>.15)
+    }
+  }
+})

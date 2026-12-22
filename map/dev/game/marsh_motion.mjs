@@ -40,6 +40,12 @@ export function movesFor(T,raw,moves){
           else for(let n=0;n<size;n++)track.values[j+n]+=(v[n]-track.values[j+n])*k
         }
       }
+      // A line attack has no fixed contact key. Keep the lips apart until
+      // the actual sweep hits, or close on the way into recovery on a miss.
+      const mouth=charge.tracks.find(t=>t.name==='marshSkin.morphTargetInfluences[0]')
+      mouth.times.forEach((t,i)=>{
+        if(t>=start&&t<end)mouth.values[i]=Math.max(mouth.values[i],.32)
+      })
       out[m.clip]=charge
     }else{
       // 素材沒有獨立後蹬。背後扇形使用較短的尾擊，保留原本背向判定。
@@ -194,6 +200,7 @@ function groundPulse({THREE:T,scene,gridH}){
 // 判傷點用 sweepHits；每次 AI 更新後同步姿勢。提示獨立於命中或閃避，只播一次。
 export function marshCombat(ctx,config,mix,acts){
   const moves=marshMoves(config.moves)
+  const mouth=mix?.getRoot().getObjectByName('marshSkin')?.morphTargetInfluences
   let pulse,fired=false
   function sync(m,dt){
     const c=m.cb,M=moves[c.mv]
@@ -209,6 +216,7 @@ export function marshCombat(ctx,config,mix,acts){
     // 60 Hz 的第一個判傷格會略過 .14 或 .08，當格固定到接觸姿勢。
     act.time=contact?(M.off||0)+M.wind+M.at:actionTime(c,M)
     mix.update(0)
+    if(mouth&&c.mv==='boar_charge'&&c.hitDone&&c.st!=='wind')mouth[0]=0
     if(contact){
       fired=true
       pulse??=groundPulse(ctx)
