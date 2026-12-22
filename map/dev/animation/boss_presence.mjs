@@ -1,3 +1,4 @@
+import { bossMotion } from './boss_motion.mjs'
 import clips from './boss_clips.mjs'
 // 只改本格顯示。下一格在 AI、骨架、地形之前還原，招式的相位與碰撞中心不跟著演出移動。
 const sat = (x) => Math.max(0, Math.min(1, x))
@@ -103,8 +104,10 @@ function pose(T, m) {
     rot = g.quaternion.clone(),
     v = new T.Vector3(),
     tint = new T.Color()
+  const sculpt = bossMotion(T,m,skin)
   const material = skin?.material
   function restore() {
+    sculpt?.restore()
     g.position.copy(pos)
     g.quaternion.copy(rot)
     for (let i = 0; i < joints.length; i++) joints[i].quaternion.copy(rotations[i])
@@ -172,6 +175,7 @@ function pose(T, m) {
     save,
     restore,
     stage,
+    sculpt,
     feet,
     v,
     chest,
@@ -193,8 +197,9 @@ function pose(T, m) {
 export function bossPresence(T, env) {
   const states = new WeakMap(),
     active = []
-  let fx
+  let fx, frame = 0
   function restore() {
+    frame++
     for (const s of active) s.restore()
     active.length = 0
   }
@@ -219,6 +224,8 @@ export function bossPresence(T, env) {
     s.save()
     active.push(s)
     s.stage(dt, rich)
+    s.sculpt?.show(dt, floor, s.lastFrame !== frame - 1)
+    s.lastFrame = frame
     const strike = c.st === 'strike',
       dead = c.st === 'dead',
       M = c.moves?.[c.mv]

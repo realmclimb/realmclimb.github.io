@@ -1,4 +1,4 @@
-"""男角雙手劍。以兩掌共用同一根劍柄為約束，在角色座標中解雙臂。"""
+"""雙手劍。以兩掌共用同一根劍柄為約束，在角色座標中解雙臂。"""
 
 from engine import *
 
@@ -137,7 +137,7 @@ def cycle(kit, name, F):
 CONTACT = {"MH_A1": 0.188, "MH_A2": 0.26, "MH_A3": 0.336, "MH_HV": 0.657}
 
 
-def action(kit, name, F):
+def action(kit, name, F, previous=None):
     # 原動作腰身本身已有近半圈旋轉。揮砍相對肩線編排，避免重複疊一圈。
     from scipy.interpolate import PchipInterpolator
 
@@ -176,11 +176,14 @@ def action(kit, name, F):
             bump = np.sin(t * np.pi) ** 2 if name == "Sword_BlockHit" else 0.0
             yaw0, pitch = -58, 26 + 4 * bump
             offset = [-0.13, -0.061, 0.414 - 0.012 * bump]
+            if name == "Sword_BlockHit":
+                # 受力低頭時讓雙肘先沉，再隨回正收回。兩端沿用原格擋的握點及劍向。
+                offset[1] -= (0.34 if kit.sex == "m" else 0.21) * ease(min(t * 5, (1 - t) * 3))
         T = yaw(W["Spine2"])
         p = W["Spine2"][:3, 3] + T @ offset
         d = T @ direction(yaw0, pitch)
         if i == 0:
-            prev = choose(W, p, d, 0, True)
+            prev = previous or choose(W, p, d, 0, True)
         # 接觸前後以正面為準，避免原片胸口扭轉把刃帶到目標外。
         c = 0
         if name in CONTACT:
@@ -296,7 +299,7 @@ def draw_pair(kit, rest):
         ],
     )
     out = []
-    restq = angles(w, "m")
+    restq = angles(w, kit.sex)
     for s in "LR":
         for k in KEYS:
             restq[s][k] = float(np.clip(restq[s][k], *FREE_ARM[k]))
@@ -318,13 +321,13 @@ def draw_pair(kit, rest):
                 f = ease(j / start)
                 q = blendq(restq, first, f)
                 q["L"] = restq["L"]
-                w = put(F[j], q, "m")
+                w = put(F[j], q, kit.sex)
                 out.append(
                     Pose(w, q, {"trial-sword": (None, kit.hang(w, "trial-sword"))}, (0.25, 0.25 + 0.75 * f))
                 )
         q = blendq(last, rest.q, ease((u - 0.80) / 0.2))
         q["L"] = blendq(restq, q, ease((u - 0.06) / 0.67))["L"]
-        w = put(W, q, "m")
+        w = put(W, q, kit.sex)
         local = kit.held(w, "R", slide=-0.009, turn=rz(90))
         # 各骨長度有限，交給手掌前先從背帶移到掌心，不讓劍跳到另一個座標系。
         weapon = mix({"s": kit.hang(w, "trial-sword")}, {"s": local}, ease(u / 0.29))["s"]
