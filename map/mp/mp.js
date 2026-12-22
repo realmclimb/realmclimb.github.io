@@ -199,7 +199,7 @@ const when = t => { try { return new Date(+t).toLocaleString(); } catch (e) { re
 const TAB = Math.random().toString(36).slice(2, 10);
 try {
   const bc = new BroadcastChannel('rc_save');
-  bc.onmessage = e => { const d = e && e.data; if (!d || d.t !== 'hi' || d.id === TAB || OFF || SV.passive) return; saver.leave(); SV.passive = 'tab'; saver.pause('tab'); svHud('tab'); ask('角色已在另一個分頁開啟', '同一個角色同時只能在一個分頁遊玩，這個分頁已暫停存檔（進度不會遺失）。要在這裡繼續，請按下方按鈕。', '在這裡繼續'); };
+  bc.onmessage = e => { const d = e && e.data; if (!d || d.t !== 'hi' || d.id === TAB || OFF || SV.passive) return; saver.leave(); SV.passive = 'tab'; saver.pause('tab'); svHud('tab'); leaveRoom(); ask('角色已在另一個分頁開啟', '同一個角色同時只能在一個分頁遊玩，這個分頁已暫停存檔（進度不會遺失）。要在這裡繼續，請按下方按鈕。', '在這裡繼續'); };
   if (!OFF) bc.postMessage({ t: 'hi', id: TAB });
 } catch (e) {}
 
@@ -208,7 +208,7 @@ addEventListener('storage', e => {
   if (OFF || (saver.S.paused && saver.S.paused !== 'local')) return;
   if ((e.key === 'realm.map.signout' || e.key === 'realm.map.switch') && e.newValue ||
       (e.key === 'realm.map.owner' && SV.uid && e.newValue !== SV.uid)) {
-    saver.pause('uid');
+    saver.pause('uid'); leaveRoom();
     ask('登入身分已變更', '另一個分頁已切換帳號，請重新載入。', '重新載入');
   }
 });
@@ -369,12 +369,16 @@ let room = null, connected = false;
 const remotes = new Map();      /* peer → 遠端玩家 */
 const RL = [];                  /* 同一批遠端玩家的陣列：每格用索引走訪，不建迭代器 */
 let nOnline = 0;
+/* 分頁交接、換帳號後立刻離開房間：舊分頁不能再佔一個名額，也不讓別人看到站著不動的分身。要回來只能重新載入 */
+function leaveRoom() { if (NET.left) return; NET.left = true; try { room?.destroy(); } catch (e) {} hudUpd(); }
 async function netInit() {
   /* 背景載入不阻塞遊戲。慢裝置超過 10 秒才載好時，仍要建立房間；載入失敗照常交由外層處理。 */
   const R = await import('./room.js');
+  if (NET.left) return;   /* 載入途中就被另一個分頁接手 */
   /* 12-21 晝夜系統（0.17 預設開啟；預覽站 ?daynight=0 關閉）：中繼的 welcome 帶伺服器時間，包一層 WebSocket 記下來給遊戲時鐘校正；關閉時完全照舊（不包） */
   let WS;
   if (!/[?&]daynight=0(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs'); WS = G.serverTimeSocket(globalThis.WebSocket, (t, at) => G.serverClock.relay(t, at)); } catch (e) {}
+  if (NET.left) return;
   room = R.createRoom({
     WebSocket: WS,
     getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
@@ -404,7 +408,7 @@ addEventListener('rc:enchant', enchantSync);
 setInterval(enchantSync, 1500);
 setInterval(() => { if (room) idSync(); verifyAll(); hudUpd(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
 /* 連線狀態：連上、斷線、人數變動時更新，另外每 1.5 秒看一次（滿員、放棄重試只記在 stats，沒有事件） */
-const NET = { ever: false, downAt: Date.now(), connectedAt: 0 };
+const NET = { ever: false, downAt: Date.now(), connectedAt: 0, left: false };
 function hudUpd() {
   if (OFF) return;
   hudSet(...statusText(wsPhase({ room: NET.started ? room : true, moved: SV.passive === 'tab', connected, ever: NET.ever, downAt: NET.downAt, connectedAt: NET.connectedAt, error: room?.stats.wsError, now: Date.now() }), nOnline + 1));
