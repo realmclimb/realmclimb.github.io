@@ -148,7 +148,8 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
       rig.sample(idle, t + M.wind, launch, 0, w)
     } else if (line) {
       // 豹撲擊02 的第一次前掌落地約在原片 0.48 秒，後段留給受力與收勢。
-      const source = 0.48 * u + Math.max(0, recovery)
+      // 原片蹬地那兩格前掌抽回太快（一格半公尺），前三成先慢後快，之後對回原本的時間
+      const source = 0.48 * (u < 0.3 ? u * (0.5 + u / 0.6) : u) + Math.max(0, recovery)
       rig.sample(
         bite,
         Math.min(source, rig.duration(bite)),
