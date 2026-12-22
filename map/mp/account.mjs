@@ -165,11 +165,12 @@ export async function startAccount() {
     if (checking) return 'down'
     checking = true
     const failed = raw
+    let cause = null
     try {
       const result = await recheckCredential({
         look, keep: keepRaw,
         drop: () => { if (localStorage.getItem(SESSION_KEY) === failed) localStorage.removeItem(SESSION_KEY) },
-        refresh: async () => data(await withTimeout(auth.refreshSession({refresh_token: tokenOf(failed)}), 15000, '登入')),
+        refresh: () => withTimeout(auth.refreshSession({refresh_token: tokenOf(failed)}), 15000, '登入').then(data).catch(e => { cause = e; throw e }),
         verify: async () => {
           cool()
           const user = data(await withTimeout(auth.getSession(), 15000, '登入')).session?.user
@@ -177,7 +178,7 @@ export async function startAccount() {
         },
       })
       if (result === 'user') raw = localStorage.getItem(SESSION_KEY) || raw
-      return record(result)
+      return record(result, cause)
     } finally { checking = false }
   }
   const session = async () => data(await wait(auth.getSession())).session?.user
@@ -304,8 +305,8 @@ export async function startAccount() {
     // 憑證剛才還在、現在被元件刪了：問清楚是真的作廢，還是服務故障被誤刪。
     if (stored && !localStorage.getItem(SESSION_KEY)) {
       if (!cb.returned && keepRaw()) outcome = await recheck()
-      if (outcome === 'left') { location.reload(); return new Promise(()=>{}) }
       else if (outcome === 'down') outcome = 'gone'
+      if (outcome === 'left') { location.reload(); return new Promise(()=>{}) }
       if (outcome === 'user') user = await session().catch(() => null) || null
       if (outcome === 'user' && !user) outcome = 'down'
     }
