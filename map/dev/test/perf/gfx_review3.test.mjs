@@ -1,0 +1,56 @@
+// 12-22 畫質第三輪審查：藤蔓不卡格、倒影遮罩不受透明物件影響、像素上限、退檔真的停倒影、蝴蝶不出草地
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { scatter, scatterSteps } from '../../render/leaves.mjs'
+import { keepMask } from '../../render/finish.mjs'
+import { scaleFor, levels } from '../../render/frame_guard.mjs'
+import { meadowSpot, ROAM } from '../../render/airlife.mjs'
+const read = f => readFileSync(new URL('../../render/' + f, import.meta.url), 'utf8')
+test('灑點切成很多小段做，結果和一次做完一模一樣', () => {
+  const n = 9000, rnd = i => { const x = Math.sin(i * 12.9) * 43758.5; return x - Math.floor(x) }
+  const a = k => ({ array: Float32Array.from({ length: n * k }, (_, i) => rnd(i) * 4) })
+  const g = { attributes: { position: a(3), normal: a(3), uv: a(2) }, index: null }
+  const job = scatterSteps(g, 20000, 7, -Infinity, () => true)
+  let pieces = 0, r
+  while (!(r = job.next()).done) pieces++
+  assert.ok(pieces > 40)
+  assert.deepEqual(r.value, scatter(g, 20000, 7, -Infinity))
+})
+test('藤蔓每格有時間上限，每一段大迴圈都會停下來', () => {
+  const s = read('ivy.mjs')
+  assert.ok(+s.match(/SLICE = ([\d.]+)/)[1] <= 2)
+  assert.ok(s.match(/late\(\)\) yield/g).length >= 4)
+  assert.match(s, /if \(job\.next\(\)\.done\) job = null/)
+})
+test('透明特效只混顏色，不改石板倒影那一欄；水面會把它推回不反光', () => {
+  const calls = [], gl = { ZERO: 0, ONE: 1, blendFunc: (...a) => calls.push(a), blendFuncSeparate: (...a) => calls.push(a) }
+  const resets = [], renderer = { getContext: () => gl, state: { setBlending: (...a) => resets.push(a[0]) } }
+  const m = keepMask({ CustomBlending: 5, NoBlending: 0 }, renderer)
+  gl.blendFunc(770, 1); assert.deepEqual(calls.pop(), [770, 1])
+  m.keep(true)
+  gl.blendFunc(770, 1); assert.deepEqual(calls.pop(), [770, 1, 0, 1])
+  gl.blendFuncSeparate(770, 771, 1, 771); assert.deepEqual(calls.pop(), [770, 771, 0, 1])
+  gl.blendFuncSeparate(770, 771, 1, 1); assert.deepEqual(calls.pop(), [770, 771, 1, 1])
+  m.keep(false)
+  gl.blendFuncSeparate(770, 771, 1, 771); assert.deepEqual(calls.pop(), [770, 771, 1, 771])
+  assert.deepEqual(resets, [5, 0, 5, 0])
+  assert.match(readFileSync(new URL('../../../index.html', import.meta.url), 'utf8'), /waterMat=new THREE\.ShaderMaterial\(\{[^}]*blendSrcAlpha:THREE\.OneFactor,blendDstAlpha:THREE\.OneFactor/)
+})
+test('總像素上限在 4K、5K、超寬畫布都守得住', () => {
+  for (const budget of [7e6, 9e6]) for (const [w, h] of [[1920, 1080], [2560, 1440], [3440, 1440], [3840, 2160], [5120, 2160], [5120, 2880]]) for (const dpr of [1, 1.5, 2, 3])
+    assert.ok(w * h * scaleFor({ pr: 2.5, ss: 1.35, budget }, dpr, w, h) ** 2 <= budget * 1.0001, w + '×' + h + ' ' + dpr)
+  assert.equal(scaleFor({ pr: 2.5, ss: 1.35, budget: 9e6 }, 1, 1920, 1080), 1.35)
+})
+test('自動退檔有一級真的停掉石板倒影，而且比水面先停', () => {
+  const q = { high: { sm: 3072, pr: 1.75 }, ultra: { sm: 4096, pr: 2, ss: 1.2 }, extreme: { sm: 6144, pr: 2.5, ss: 1.35 } }
+  for (const k of ['ultra', 'extreme']) { const l = levels(k, q, 1); assert.ok(l.findIndex(x => !x.glass) > 0 && l.findIndex(x => !x.glass) < l.findIndex(x => !x.mirror)) }
+  assert.match(read('finish.mjs'), /guard\?\.glass===false\|\|guard\?\.mirror===false\?0:/)
+})
+test('蝴蝶飛行不超出檢查過的草地，窄石板路也擋得住', () => {
+  let far = 0
+  for (let t = 0; t < 4000; t += .013) { const x = Math.sin(t) * 2.1 + Math.sin(t * 2.3) * .6, z = Math.cos(t * .83) * 2.1 + Math.cos(t * 1.9) * .6, k = Math.sqrt(1 + (x * x + z * z) / ROAM ** 2); far = Math.max(far, Math.hypot(x, z) / k) }
+  assert.ok(far < ROAM, far)
+  assert.equal(meadowSpot(() => true, 0, 0), true)
+  for (let a = 0; a < 6.283; a += .05) assert.equal(meadowSpot((x, y) => Math.abs(x * Math.cos(a) + y * Math.sin(a) - 1.9) > .7, 0, 0), false, a)
+})

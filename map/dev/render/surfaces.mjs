@@ -349,7 +349,8 @@ function ground(sh, s, land) {
       // 石板：縫凹下去、板面微凸，留給最後一步算反光。
       slab96=max(path83,.55*vAw.y);
       groove96=cracks83;
-      rise96=(value83-.44)*.10-cracks83*.045+fine96*.012;
+      // 細粒只染顏色，不進反光坡度，斜著看才不會一閃一閃。
+      rise96=(value83-.44)*.10-cracks83*.045;
     }
     c*=mix(vec3(1.),vec3(.84,.97,.97)+vec3(.19,.11,-.05)*smoothstep(.55,.84,nLo),land83);
     float forestFloor=forest91(q)*smoothstep(.72,.95,normalize(vWn).y)
@@ -409,14 +410,14 @@ function ground(sh, s, land) {
       float span=max(length(px),length(py)),keep=1.-smoothstep(.010,.055,span);
       vec3 slope=sign(det)*(ra*dr.x+rb*dr.y)/max(abs(det),1e-6);
       // 坡度設上限：細沙粒不會一格亮一格暗，只留石板邊緣的大起伏。
-      slope*=min(1.,.42/max(length(slope),1e-4));
+      slope*=min(1.,.34/max(length(slope),1e-4));
       vec3 n1=normalize(n0-keep*slope);
       vec3 v1=normalize(eye91-vWp),h1=normalize(v1+sun96);
       float nh=max(dot(n1,h1),0.),fr=pow(1.-max(dot(n1,v1),0.),5.);
       vec3 beam=reflectedLight.directDiffuse/max(diffuseColor.rgb,vec3(.05));
       // 斜面差：石板邊緣受光面亮、背光面暗
       outgoingLight+=reflectedLight.directDiffuse*clamp((dot(n1,sun96)-dot(n0,sun96))*1.5,-.5,.5)*slab96;
-      outgoingLight+=beam*slab96*(.17*pow(nh,mix(9.,24.,keep)))*(.35+.65*smoothstep(.2,.6,dot(diffuseColor.rgb,vec3(.33))));
+      outgoingLight+=beam*slab96*(.14*pow(nh,mix(8.,18.,keep)))*(.35+.65*smoothstep(.2,.6,dot(diffuseColor.rgb,vec3(.33))));
       vec3 sky1=mix(vec3(.30,.34,.38),vec3(.36,.52,.80),clamp(reflect(-v1,n1).y,0.,1.));
       outgoingLight+=sky1*(reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.05)))*slab96*(.025+.20*fr);
       // 透明度欄位借給後製當「像鏡子的程度」：磨亮的石板面高，石縫低。

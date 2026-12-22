@@ -183,6 +183,22 @@ void main(){
  if(rain188>.001)scene=mix(scene,rainTint,light.b*smoothstep(8.,45.,z)*(.86+.14*extra));
  gl_FragColor=vec4(clamp(scene,0.,1.),1.);
 }`
+// 主畫面的透明度欄位存「石板多像鏡子」。煙霧、光圈、粒子疊上去時只混顏色，不准改到這一欄，底下的倒影才不會忽明忽暗。
+// 水面例外：水自己宣告（ONE, ONE）把這一欄推回「不是石板」，河底不會跟著反光。
+export function keepMask(T, renderer) {
+  const gl = renderer.getContext(), one = gl.blendFunc.bind(gl), two = gl.blendFuncSeparate.bind(gl)
+  let on = false
+  gl.blendFunc = (s, d) => on ? two(s, d, gl.ZERO, gl.ONE) : one(s, d)
+  gl.blendFuncSeparate = (s, d, sa, da) => on && da !== gl.ONE ? two(s, d, gl.ZERO, gl.ONE) : two(s, d, sa, da)
+  return {
+    keep(v) {
+      on = v
+      // 清掉繪圖庫記住的混合狀態，下一個材質一定會重新設定
+      renderer.state.setBlending(T.CustomBlending, T.AddEquation, T.OneFactor, T.ZeroFactor, T.AddEquation, T.OneFactor, T.ZeroFactor)
+      renderer.state.setBlending(T.NoBlending)
+    },
+  }
+}
 export function finishPass(T, renderer, water, waters, trim = '') {
   const mirror = riverMirror(T, renderer, water, waters)
   const size = new T.Vector2(),
@@ -220,6 +236,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
   stage.add(quad)
   const gl = renderer.getContext()
   const limit = Math.min(renderer.capabilities.maxTextureSize, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE))
+  const mask = keepMask(T, renderer)
   let target = null
   function release() {
     if (!target) return
@@ -266,9 +283,11 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     else mirror.begin(target, view, q === 'extreme' ? 1 : 0)
     const reset = renderer.info.autoReset
     renderer.setRenderTarget(target)
+    mask.keep(true)
     try {
       renderer.render(scene, view)
     } finally {
+      mask.keep(false)
       renderer.setRenderTarget(null)
     }
     renderer.info.autoReset = false
@@ -289,7 +308,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
         uniforms.vistaBias.value=far.bias.value
         uniforms.vistaTexel.value=1/far.map.value.image.width
       }
-      uniforms.mirrorGain.value=trim==='noglass'?0:q==='extreme'?(guard?.mirror===false?.6:1.15):q==='ultra'?.5:0
+      uniforms.mirrorGain.value=trim==='noglass'||guard?.glass===false||guard?.mirror===false?0:q==='extreme'?1.15:q==='ultra'?.5:0
       const i=view.matrixWorldInverse.elements, sky=scene.fog?.color
       uniforms.upEye.value.set(i[4],i[5],i[6])
       if(sky)uniforms.airTone.value.set(sky.r,sky.g,sky.b)

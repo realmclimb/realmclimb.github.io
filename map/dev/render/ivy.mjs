@@ -1,7 +1,9 @@
 // 12-22 爬牆藤蔓。城牆、民居、鐘樓從牆腳往上爬出一片片長春藤，石造小鎮有年歲、有生氣。只有超高、極限才有。
 // 灑點來自建築本身的模型表面；木樑、門窗、鐵件靠貼圖顏色避開，只長在石頭與灰泥上。
-import { scatter } from './leaves.mjs'
+import { scatterSteps } from './leaves.mjs'
 export const IVY = { ultra: { share: .42, reach: 60, size: 1.15 }, extreme: { share: 1, reach: 110, size: 1 } }
+// 種一棟要幾十毫秒：切成小段，每格最多做這麼久，走路時不會頓一下。
+export const SLICE = 1.5
 export const hash2 = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s) }
 export function noise2(x, y) {
   const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g)
@@ -68,7 +70,8 @@ export function createIvy(T, { scene, wind, ground }) {
   rim.forEach(([x, y], i) => { shape.set([x, y, 0], i * 3 + 3); index.push(0, i + 1, (i + 1) % 8 + 1) })
   const base = new T.BufferAttribute(shape, 3), order = new T.BufferAttribute(new Uint16Array(index), 1)
   const pools = new Map(), done = new Set(), queue = [], patches = []
-  let tier = null, conf = null
+  let tier = null, conf = null, job = null, stop = 0
+  const late = () => performance.now() > stop
   function material(map) {
     const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), u = { ivyMap: { value: map }, ivySet: set, ivyEye: eye, uT: wind }
     m.name = 'ivy'
@@ -86,28 +89,33 @@ export function createIvy(T, { scene, wind, ground }) {
     return m
   }
   // 模型座標可能是整數量化：先還原成一般座標再灑點。同一款建築共用一份灑點。
-  function pool(geometry, count) {
+  function* pool(geometry, count) {
     let p = pools.get(geometry)
     if (p) return p
-    const real = a => {
+    const real = function* (a) {
       const k = !a.normalized ? 1 : a.array instanceof Int16Array ? 1 / 32767 : a.array instanceof Uint16Array ? 1 / 65535 : a.array instanceof Int8Array ? 1 / 127 : a.array instanceof Uint8Array ? 1 / 255 : 1
       if (k === 1 && !a.isInterleavedBufferAttribute && a.array instanceof Float32Array) return { array: a.array }
       const size = a.itemSize === 2 ? 2 : 3, out = new Float32Array(a.count * size)
-      for (let i = 0; i < a.count; i++) { out[i * size] = a.getX(i) * k; out[i * size + 1] = a.getY(i) * k; if (size === 3) out[i * size + 2] = a.getZ(i) * k }
+      for (let i = 0; i < a.count; i++) {
+        out[i * size] = a.getX(i) * k; out[i * size + 1] = a.getY(i) * k; if (size === 3) out[i * size + 2] = a.getZ(i) * k
+        if ((i & 511) === 511 && late()) yield
+      }
       return { array: out }
     }
     const A = geometry.attributes
-    p = scatter({ attributes: { position: real(A.position), normal: real(A.normal), uv: real(A.uv) }, index: geometry.index }, count, 7, -Infinity)
+    const position = yield* real(A.position), normal = yield* real(A.normal), uv = yield* real(A.uv)
+    p = yield* scatterSteps({ attributes: { position, normal, uv }, index: geometry.index }, count, 7, -Infinity, late)
     pools.set(geometry, p)
     return p
   }
   const v = new T.Vector3(), n = new T.Vector3(), normal = new T.Matrix3()
   // 門口與臺階：離地不到一公尺半、踩得到的平面整格算門廊，門廊和旁邊一格都不長，門面與踏階保持乾淨。
   const PORCH = .7, cell = (x, z) => Math.round(x / PORCH) * 4096 + Math.round(z / PORCH)
-  function steps(p, matrix) {
+  function* steps(p, matrix) {
     const tread = new Map(), out = new Set()
     let most = 0
     for (let i = 0; i < p.at.length / 3; i++) {
+      if ((i & 255) === 255 && late()) yield
       n.fromArray(p.up, i * 3).applyMatrix3(normal).normalize()
       if (n.y < .85) continue
       v.fromArray(p.at, i * 3).applyMatrix4(matrix)
@@ -119,13 +127,14 @@ export function createIvy(T, { scene, wind, ground }) {
     for (const [c, t] of tread) if (t > most * .45) for (const a of [-4096, 0, 4096]) for (const b of [-1, 0, 1]) out.add(c + a + b)
     return out
   }
-  function plant({ key, geometry, map, matrices, wall, count }) {
-    const p = pool(geometry, count), spots = [], faces = [], uvs = []
+  function* plant({ key, geometry, map, matrices, wall, count }) {
+    const p = yield* pool(geometry, count), spots = [], faces = [], uvs = []
     const box = new T.Box3()
     for (const matrix of matrices) {
     normal.getNormalMatrix(matrix)
-    const porch = wall ? null : steps(p, matrix)
+    const porch = wall ? null : yield* steps(p, matrix)
     for (let i = 0; i < p.at.length / 3; i++) {
+      if ((i & 255) === 255 && late()) yield
       v.fromArray(p.at, i * 3).applyMatrix4(matrix)
       n.fromArray(p.up, i * 3).applyMatrix3(normal).normalize()
       const r = hash2(v.x * 3.7 + v.y, v.z * 5.1 - v.y), k = climbs(v.x, v.y, v.z, n.y, v.y - ground(v.x + 600, 550 - v.z), wall)
@@ -135,6 +144,7 @@ export function createIvy(T, { scene, wind, ground }) {
     }
     }
     if (!spots.length) return
+    if (late()) yield
     const g = new T.InstancedBufferGeometry()
     g.setAttribute('position', base); g.setIndex(order)
     g.setAttribute('spot', new T.InstancedBufferAttribute(new Float32Array(spots), 4))
@@ -150,6 +160,7 @@ export function createIvy(T, { scene, wind, ground }) {
   function clear() {
     for (const m of patches) { group.remove(m); m.geometry.dispose(); m.material.dispose() }
     patches.length = queue.length = 0
+    job = null
     done.clear()
   }
   function quality(name) {
@@ -161,19 +172,20 @@ export function createIvy(T, { scene, wind, ground }) {
   }
   return {
     quality, group, patches, clear,
-    // 建築模型載好就登記，一格只種一棟。
+    // 建築模型載好就登記，近的先種，種不完下一格接著做。
     want(e) { if (conf && !done.has(e.key) && e.geometry && e.map?.image) { done.add(e.key); queue.push(e) } },
     has: key => done.has(key),
     update(camera) {
       if (!conf) return
       eye.value.copy(camera.position)
-      if (queue.length) {
+      if (!job && queue.length) {
         let near = 0, best = Infinity
         queue.forEach((e, i) => { const d = v.setFromMatrixPosition(e.matrices[0]).distanceToSquared(camera.position); if (d < best) { best = d; near = i } })
-        plant(queue.splice(near, 1)[0])
+        job = plant(queue.splice(near, 1)[0])
       }
+      if (job) { stop = performance.now() + SLICE; if (job.next().done) job = null }
       for (const m of patches) m.visible = m.geometry.boundingSphere.center.distanceTo(camera.position) - m.geometry.boundingSphere.radius < conf.reach
     },
-    get tier() { return tier }, get pending() { return queue.length },
+    get tier() { return tier }, get pending() { return queue.length + (job ? 1 : 0) },
   }
 }
