@@ -2,15 +2,13 @@
 import { enableMapPKCE, getClient, ensureSession, withTimeout, SESSION_KEY } from '../../js/sb/client.js'
 
 import { progressOf } from './progress.mjs'
-import { stash, weigh, resume, putAway, commit, finish, levelOf, kindOf, loginOf } from './backup.mjs'
+import { stash, weigh, resume, putAway, commit, finish, levelOf, kindOf, loginOf, ownKey, syncKeys } from './backup.mjs'
 
 const FLOW = 'realm.map.oauth'
 const OWNER = 'realm.map.owner'
 const SWITCH = 'realm.map.switch'
 const SIGNOUT = 'realm.map.signout'
 const KEPT = 'realm.map.auth'   // 換不到新憑證時，登入元件會把手上那份刪掉（服務忙、額度用完也會）。訪客的憑證只有這台有，另外留一份下次再試
-const syncKeys = ['mp_uid','mp_pos','mp_post','mp_saveT','mp_sv','mp_svc','mp_svh','mp_svt','mp_yield','mp_common','mp_line','mp_pick']
-const ownKey = k => k.startsWith('rc_') || syncKeys.includes(k)
 const conflict = e => /identity_already_exists|identity_already_linked|email_exists|already (?:exists|linked|registered)/i.test([e?.code,e?.message].join(' '))
 const data = r => { if (r?.error) throw r.error; return r.data }
 const wait = p => withTimeout(p, 15000, '登入')
@@ -64,7 +62,7 @@ export function activate(store, uid, row, pick = null) {
   const next = {}
   if (pick?.use) {
     if (!['whole','usable'].includes(kindOf(pick.use.copy))) throw new Error('備份格式不能直接接回')
-    for (const [k,v] of Object.entries(resume(pick.use.copy,uid,row))) if (ownKey(k)) next[k] = String(v)
+    for (const [k,v] of Object.entries(resume(pick.use.copy,uid,row))) next[k] = v
   } else if (m) {
     Object.assign(next,data)
     const pos = row.map1pos

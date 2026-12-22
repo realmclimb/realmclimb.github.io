@@ -206,6 +206,7 @@ const cloudOf = (sv, lv, cid = 'ca') => ({ map1: { v: 2, sv, t: sv, cid, dev: 'x
 // 從雲端第 sv 版（synced 級）玩到 lv 級、還沒上雲
 const played = (sv, synced, lv, cid = 'ca') => ({ ...save(lv, cid), mp_sv: String(sv), mp_svc: String(sv), mp_svh: fnv(JSON.stringify(contents(save(synced)))), mp_uid: A })
 const level = store => JSON.parse(store.getItem('rc_grow')).lv
+const past = g => JSON.parse(g.store.getItem('realm.map.past.' + A)).map(x => JSON.parse(x.raw))
 const copies = (g, id = A) => [...g.store.m].filter(([k]) => k.startsWith(LOCALS + id)).map(([, v]) => JSON.parse(JSON.parse(v).rc_grow).lv)
 const asUser = (g, user) => ({ ...Object.fromEntries(g.store.m), [AUTH]: auth(user) })
 async function to(t, data, user, row, server = {}) { const g = open(t, { ...data, [AUTH]: auth(user) }, { row, ...server }); await g.wait(1000); return g }
@@ -243,10 +244,10 @@ test('兩邊各有新進度：讓玩家看到兩邊再選；選哪一份就用�
   let g = await to(t, fork, member(A), cloudOf(7, 6), { pick: () => 0 })
   assert.equal(g.S.asked.length, 1); assert.match(g.S.asked[0][0], /雲端.*6 級/); assert.match(g.S.asked[0][1], /這台電腦.*4 級/)
   assert.equal(level(g.store), 6); assert.deepEqual(copies(g), [])
-  assert.equal(JSON.parse(JSON.parse(g.store.getItem('realm.map.past.' + A))[0].rc_grow).lv, 4)
+  assert.equal(JSON.parse(past(g)[0].rc_grow).lv, 4)
   g = await to(t, fork, member(A), cloudOf(7, 6), { pick: () => 1 })
   assert.equal(level(g.store), 4); assert.equal(g.store.getItem('mp_svc'), '7'); assert.ok(+g.store.getItem('mp_sv') > 7); assert.equal(g.store.getItem('mp_pick'), '7')
-  assert.equal(JSON.parse(JSON.parse(g.store.getItem('realm.map.past.' + A))[0].rc_grow).lv, 6)
+  assert.equal(JSON.parse(past(g)[0].rc_grow).lv, 6)
 })
 test('選擇時取消：不能開始、不會變成先玩，本機、備份、雲端都沒動；再選一次就能繼續', async t => {
   const g = await to(t, fork, member(A), cloudOf(7, 6)), before = JSON.stringify([...g.store.m].filter(([k]) => k !== AUTH))
@@ -277,7 +278,7 @@ test('兩份都沒上雲（舊版留下的）：各放一份，切回來三選�
   let g = await to(t, now, member(B), CLOUD); assert.deepEqual(copies(g).sort(), [4, 7])
   g = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3), { pick: list => list.findIndex(x => x.includes('7 級')) })
   assert.equal(g.S.asked[0].length, 3); assert.equal(level(g.store), 7); assert.deepEqual(copies(g), [])
-  assert.equal(JSON.parse(g.store.getItem('realm.map.past.' + A)).length, 2)
+  assert.equal(past(g).length, 3)
   g = open(t, { ...now, [AUTH]: auth(member(B)) }); const put = g.store.setItem.bind(g.store); g.store.setItem = (k, v) => { if (k.startsWith(LOCALS)) throw Error('滿了'); put(k, v) }
   await g.wait(20000); assert.equal(level(g.store), 7); assert.equal(g.store.getItem('realm.map.owner'), A); assert.deepEqual(copies(g), [4])
 })
@@ -308,7 +309,8 @@ test('殘缺、讀不懂的舊備份：原封不動留著、選擇視窗看得�
 test('只有認得的純設定可以換掉；其餘每一種怪形狀都原字串保留、另開新鍵、選擇視窗看得到但不能選', async t => {
   assert.equal(kindOf({}), 'none'); assert.equal(kindOf({ rc_qual: 'low', mp_sv: '1', mp_line: 'x' }), 'none')
   const shapes = [{ rc_cid: 'ca', rc_look: 'e30=', mp_pos: '{"X":1,"Y":2}' }, { rc_cid: 'ca' }, { mp_pos: '{}' }, { mp_common: '{"ls":{}}' }, { rc_wp: '[1]' }, { rc_someday: '1' }, { v: 2, ls: save(4) }, { v: 2, sv: 5, cid: 'ca', ls: save(4), pos: null },
-    { ...save(4), rc_grow: { lv: 4 } }, { ...save(4), rc_name: ['甲'] }, { ...save(4), rc_inv_ca: { gold: 1 } }, { rc_name: '甲', rc_grow: '{"lv":4}', rc_inv_x: '1', rc_inv_y: '1' }, { rc_qual: 1 }]
+    { ...save(4), rc_grow: { lv: 4 } }, { ...save(4), rc_name: ['甲'] }, { ...save(4), rc_inv_ca: { gold: 1 } }, { rc_name: '甲', rc_grow: '{"lv":4}', rc_inv_x: '1', rc_inv_y: '1' }, { rc_qual: 1 },
+    { ...save(4), v: 2, ls: save(4) }, { ...played(5, 3, 4), note: '別版本加的' }, { ...played(5, 3, 4), mp_guest: '旅人1' }, { ...save(4), 'realm.map.owner': A }]
   for (const shape of shapes) {
     const text = JSON.stringify(shape); assert.equal(kindOf(shape), 'odd', text)
     let g = await to(t, { ...played(5, 3, 7), 'realm.map.owner': A, [LOCALS + A]: text }, member(B), CLOUD)
@@ -323,6 +325,15 @@ test('只有認得的純設定可以換掉；其餘每一種怪形狀都原字�
   // 缺編號、補得回來的：可以選，選了原件也還在
   const { rc_cid, ...lost } = save(4), g = await to(t, { ...fork, [LOCALS + A]: JSON.stringify(lost) }, member(A), cloudOf(5, 3), { pick: () => 1 })
   assert.equal(level(g.store), 4); assert.ok(JSON.parse(g.store.getItem('realm.map.past.' + A)).some(x => x.raw === JSON.stringify(lost)))
+})
+test('不管自動接回或玩家選的，原字串都一字不差搬進歷史備份；一樣的不重複、舊的不刪；放不下就留在原位', async t => {
+  const text = fork[LOCALS + A], raws = g => JSON.parse(g.store.getItem('realm.map.past.' + A)).map(x => x.raw)
+  let g = await to(t, fork, member(A), cloudOf(5, 3)); assert.equal(level(g.store), 4); assert.deepEqual(raws(g), [text]); assert.deepEqual(copies(g), [])
+  g = await to(t, { ...fork, ['realm.map.past.' + A]: JSON.stringify([{ raw: '很久以前的' }, { raw: text }]) }, member(A), cloudOf(5, 3)); assert.deepEqual(raws(g), ['很久以前的', text])
+  g = await to(t, { ...fork, ['realm.map.past.' + A]: '壞掉的歷史' }, member(A), cloudOf(5, 3)); assert.deepEqual(raws(g), [text, '壞掉的歷史'])
+  g = open(t, { ...fork, [AUTH]: auth(member(A)) }, { row: cloudOf(5, 3) }); const put = g.store.setItem.bind(g.store)
+  g.store.setItem = (k, v) => { if (v.includes('realm.map.past.')) throw Error('滿了'); put(k, v) }
+  await g.wait(1000); assert.equal(level(g.store), 4); assert.equal(g.store.getItem(LOCALS + A), text); assert.equal(g.store.getItem('realm.map.past.' + A), null)
 })
 test('登出做到一半關頁、又重新登入同一個帳號：新的憑證留著，直接接回四級；舊的那次登入照樣清掉', async t => {
   const token = sid => { const s = JSON.parse(auth(member(A))); s.access_token = 'h.' + Buffer.from(JSON.stringify({ session_id: sid })).toString('base64url') + '.s'; return JSON.stringify(s) }

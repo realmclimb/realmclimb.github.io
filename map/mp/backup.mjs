@@ -13,9 +13,12 @@
    切回來該用哪一份，只看兩樣，不靠時間：mp_svc＝這份進度是從雲端第幾版玩下來的；mp_svh＝上次存好的內容雜湊（和現在不同＝有還沒上雲的進度）。 */
 import { collect, fnv, perCharacter, progressOf } from './progress.mjs'
 
-export const BACKUP = 'realm.map.local.', PAST = 'realm.map.past.', MOVE = 'realm.map.switch'   // PAST：玩家看過、沒有選的那幾份
+export const BACKUP = 'realm.map.local.', PAST = 'realm.map.past.', MOVE = 'realm.map.switch'   // PAST：用掉的、和玩家沒選的，原字串都在這裡
 const ROOM = 'realm.map.room'
 const LINE = 'mp_line'   // 同一段本機進度的記號：登出時備份後又玩了一下，再備份要換掉同一份，不是多一份
+// 角色與同步的鍵：換帳號時備份、清掉、寫回的都是這些
+export const syncKeys = ['mp_uid', 'mp_pos', 'mp_post', 'mp_saveT', 'mp_sv', 'mp_svc', 'mp_svh', 'mp_svt', 'mp_yield', 'mp_common', LINE, 'mp_pick']
+export const ownKey = k => k.startsWith('rc_') || syncKeys.includes(k)
 const num = v => Number.isFinite(+v) ? +v : 0
 const read = text => { try { const o = JSON.parse(text); return o && typeof o === 'object' && !Array.isArray(o) ? o : null } catch { return null } }
 const view = o => { const keys = Object.keys(o); return { length: keys.length, key: i => keys[i], getItem: k => k in o ? o[k] : null } }
@@ -37,7 +40,8 @@ export function mend(copy) {
 export function kindOf(copy) {
   if (!copy) return 'odd'
   const keys = Object.keys(copy)
-  if (!keys.every(k => typeof copy[k] === 'string')) return 'odd'
+  // 有任何一個接回時寫不回去的欄位（不是文字、或不屬於角色與同步的鍵），就不能接回，不然那些東西會不見
+  if (!keys.every(k => ownKey(k) && typeof copy[k] === 'string')) return 'odd'
   if (keys.every(k => SETTINGS.has(k))) return 'none'
   if (!copy.rc_name && !copy.rc_grow || copy.rc_grow && !levelOf(copy)) return 'odd'
   return copy.rc_cid ? 'whole' : mend(copy) ? 'usable' : 'odd'
@@ -90,16 +94,16 @@ export function resume(copy, uid, row) {
   return out
 }
 
-/* 用過、或玩家沒選的備份：沒選的收進 PAST（最近十份；讀不懂的不丟），原位清掉 */
+/* 用掉的、玩家沒選的備份，一律把原字串搬進 PAST，搬好了才清原位；一模一樣的不重複放，不刪舊的。
+   玩家放棄雲端那份時，也照樣留一份。空間不夠搬就不清原位（activate），下次還看得到 */
 export function putAway(store, uid, { use, open, asked }, row) {
-  // 認不得形狀的存原字串。缺編號的就算用了，也留一份原件
-  const lost = open.filter(b => b.key !== use?.key || b.kind !== 'whole').map(b => b.kind === 'whole' ? b.copy : { raw: b.text })
-  if (use && asked && row?.map1?.ls) lost.unshift({ ...row.map1.ls, mp_svc: String(num(row.map1.sv)), mp_sv: String(num(row.map1.sv)) })
-  const drop = open.map(b => b.key), text = store.getItem(PAST + uid)
-  if (!lost.length) return { set: {}, drop }
+  const lost = open.map(b => b.text), text = store.getItem(PAST + uid)
+  if (use && asked && row?.map1?.ls) lost.unshift(JSON.stringify({ ...row.map1.ls, mp_svc: String(num(row.map1.sv)), mp_sv: String(num(row.map1.sv)) }))
+  if (!lost.length) return { set: {}, drop: [] }
   let past = []
   if (text) try { past = JSON.parse(text); if (!Array.isArray(past)) throw 0 } catch { past = [{ raw: text }] }
-  return { set: { [PAST + uid]: JSON.stringify([...lost, ...past].filter((o, i) => i < 10 || o?.raw)) }, drop }
+  const fresh = lost.filter((raw, i) => lost.indexOf(raw) === i && !past.some(o => o?.raw === raw))
+  return { set: { [PAST + uid]: JSON.stringify([...fresh.map(raw => ({ raw })), ...past]) }, drop: open.map(b => b.key) }
 }
 
 /* 步驟 2：記下待辦。next＝換完之後的完整內容，drop＝另外要刪的鍵，auth＝{key, login} 登出要清的憑證，只清那一次登入的。先確定空間夠把內容再寫一遍，免得清掉之後寫不回來 */

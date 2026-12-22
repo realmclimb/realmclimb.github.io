@@ -8,6 +8,7 @@ from http.server import ThreadingHTTPServer
 from pathlib import Path
 from shutil import which
 from urllib.parse import urlparse
+from uuid import uuid4
 from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'smoke'))
@@ -19,10 +20,11 @@ CUT = " await titleGate(()=>{"
 HOST = "window.__mpHost={catOn:{},P:{X:500,Y:220,y:0,head:0},hero:null,ccMode:false,ccNew:false,teleport(){},walkTop:()=>0};window.entered=1;return\n"
 
 
-def session(uid, left=3000, linked=False):
+def session(uid, left=3000, linked=False, login=None):
+    """login＝這一次登入的代號（正式憑證也有）；不給就算一次新的登入。"""
     enc = lambda o: urlsafe_b64encode(json.dumps(o).encode()).decode().rstrip('=')
     exp = int(time.time()) + left
-    token = enc(dict(alg='HS256')) + '.' + enc(dict(sub=uid, exp=exp, role='authenticated')) + '.dGVzdA'
+    token = enc(dict(alg='HS256')) + '.' + enc(dict(sub=uid, exp=exp, role='authenticated', session_id=login or uuid4().hex)) + '.dGVzdA'
     user = dict(id=uid, aud='authenticated', is_anonymous=not linked, app_metadata={}, user_metadata={},
                 identities=[dict(provider='google', identity_data=dict(full_name='艾柏', email='u@example.org'))] if linked else [])
     return dict(access_token=token, refresh_token='r-' + uid, expires_at=exp, expires_in=3600, token_type='bearer', user=user)
@@ -361,7 +363,7 @@ def swap_fork(p, api):
     can(p)
     synced(p)
     assert get(p, 'rc_grow') == '{"lv":4}' and api.writes[0][0] == A and api.writes[0][2:] == (7, '{"lv":4}'), api.writes
-    assert p.locator('#mpAsk').count() == 0 and '"lv\\":6' in get(p, 'realm.map.past.' + A)
+    assert p.locator('#mpAsk').count() == 0 and ['{"lv":6}', '{"lv":4}'] == [json.loads(x['raw'])['rc_grow'] for x in json.loads(get(p, 'realm.map.past.' + A))]
 
 
 FUSE = """(()=>{const n=sessionStorage.getItem('fuse');if(n===null)return;sessionStorage.removeItem('fuse');let left=+n;window.cut=false
@@ -389,9 +391,9 @@ def cut_logout(p, api):
         for n in (0, 1, 2, 3, 4, 6, 9, 12, 15):
             api.rows, api.writes = {A: cloud(5, 3), B: cloud(9, 8, 'x', 'cb', '雲端')}, []
             p.goto(p.url.split('/map/')[0] + '/map/privacy.html')
-            extra = {'realm.map.signout': A} if way == 'logout' else {}
+            extra = {'realm.map.signout': A + '#old'} if way == 'logout' else {}
             p.evaluate("([d,n])=>{localStorage.clear();for(const k in d)localStorage[k]=d[k];sessionStorage.fuse=n}",
-                       [{**MINE, 'rc_grow': '{"lv":4}', 'rc_inv_ca': '背包', AUTH: json.dumps(session(A if way == 'logout' else B, linked=True)), **extra}, n])
+                       [{**MINE, 'rc_grow': '{"lv":4}', 'rc_inv_ca': '背包', AUTH: json.dumps(session(A if way == 'logout' else B, linked=True, login='old')), **extra}, n])
             home = p.url.replace('privacy.html', 'index.html?mp=1&q=low')
             p.goto(home, wait_until='domcontentloaded')
             p.wait_for_function('window.cut||!bStart.disabled')
