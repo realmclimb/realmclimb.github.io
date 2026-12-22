@@ -3258,6 +3258,24 @@ const CH_D=[['生命上限',d=>d.maxHp,v=>v,1],['體力上限',d=>d.maxSt,v=>v,1
 // 支撐不足的副作用：試玩版沒有接上的（命中不足→射箭與投擲出手變慢，地圖沒有 aimMul）就只寫支撐關係、不標紅
 const CH_NOSIDE={acc:1};
 const CH_V2=[['暴擊傷害',d=>d.critDmg,v=>chNum(v)+' 倍',1],['破甲',d=>d.armorPen,chPct,1],['完美閃避加時',d=>d.dodgeAdd,v=>chNum(v)+' 秒',1]];   // 12-21 新數值 v2 才顯示
+// 12-22 製作人：拿掉右欄配點預覽；戰鬥數值區只列主要數值（兩兩一組），詳細數值、技能預估與規則收進「詳細數據」。
+// 數值沿用現行公式，不改戰鬥：物理／魔法攻擊＝100×近戰／法術倍率×裝備傷害；物理防禦＝耐力總值（受傷公式的防禦），魔法防禦＝智力總值。
+// 魔法防禦目前只顯示並標「尚未生效」（Astra 12-22：不寫減傷比例，免得玩家以為智力已能減傷）；之後屬性怪接上時，受傷公式依攻擊種類改用智力。物理防禦的「受到傷害」以攻勢 8 估算並標明。
+let chDetail=false;
+const chInt=v=>String(Math.round(v+1e-9));
+function chKey(C,d,st){
+ const g=GEAR.dmg||1,cap=C.critChance||(p=>p);
+ return {hp:d.maxHp,st:d.maxSt,mp:d.maxMp,patk:100*d.dmgMul*g,matk:100*d.spellMul*g,pdef:st.end,mdef:st.int,
+  pin:d.defMul,crit:cap(d.crit+GEAR.crit),cdmg:d.critDmg||1.5,aspd:d.atkSpeed,mspd:d.speedMul}
+}
+function chMain(C,D1,D2,s1,s2){
+ const a=chKey(C,D1,s1),b=chKey(C,D2,s2);
+ const card=(k,n,fmt,cls,sub)=>'<div class="kv'+(cls?' '+cls:'')+'"><span>'+n+'</span><b>'+chChange(a[k],b[k],fmt)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</div>';
+ return '<section class="cv"><div class="res">'+card('hp','生命',chInt,'hp')+card('st','體力',chInt,'stm')+card('mp','魔力',chInt,'mp')+'</div><div class="pair">'+
+  card('patk','物理攻擊',chInt,'',a.patk===b.patk?'力量每點 +1':'')+card('matk','魔法攻擊',chInt,'',a.matk===b.matk?'智力每點 +1':'')+
+  card('pdef','物理防禦',chInt,'','受傷 '+(chPct(a.pin)===chPct(b.pin)?chPct(b.pin):'<i class="'+(b.pin<a.pin?'up':'dn')+'">'+chPct(b.pin)+'</i>')+'（攻勢 8）')+card('mdef','魔法防禦',chInt,'off','尚未生效')+
+  card('crit','暴擊率',chPct)+card('cdmg','暴擊傷害',v=>chNum(v)+' 倍')+card('aspd','攻擊速度',chPct)+card('mspd','移動速度',chPct)+'</div></section>'
+}
 let chTab='stats',titleRenderer=null,chCleanup=null;
 function chDispose(){const fn=chCleanup;chCleanup=null;if(typeof fn==='function')fn()}
 function registerCharTab(key,render){
@@ -3268,23 +3286,26 @@ function chRender(){chDispose();chP.dataset.page=chTab;const g=window.__grow.get
  if(!S){chP.innerHTML='<div class="ct"><b>能力值</b><button data-x title="關閉（Esc）">✕</button></div><p>能力值載入中……</p>';return}
  if(chSum()>g.pts)chClear();   // 點數被讀檔改少時，暫存作廢（不會扣超過）
  const keys=C.STAT_KEYS||Object.keys(S),st2={},base2={};for(const k of keys){st2[k]=g.effective[k]+chPend[k];base2[k]=GROW.st[k]+chPend[k]}
- const D1=C.derive(growStats(),GROW.lv,GROW.st),D2=C.derive(st2,GROW.lv,base2),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0;
+ const D1=C.derive(growStats(),GROW.lv,GROW.st),D2=C.derive(st2,GROW.lv,base2),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0,detailTop=chP.querySelector('.cdw')?.scrollTop||0;
  const header=`<div class="ct"><b>${chEsc(localStorage.getItem('rc_name')||'旅人')}</b><span>Lv.${g.lv}</span><small class="cx">${g.lv>=C.LV_CAP?'已達第一層的上限':`經驗 ${g.exp} / ${g.need}`}</small><button data-x title="關閉（Esc）">✕</button></div>`+C.tabBar(chTab);
  let h=header+`<div class="cp"><span>可分配點數</span><b>${left}</b></div><div class="crs">`;
  for(const k of keys){const s=S[k],sup=S[s.sup].name,v=st2[k],bad=!CH_NOSIDE[k]&&D2.deficit[k]>0;
   const effect=C.PANEL?C.PANEL.eff[k]:k==='int'?'冷卻每點 −1%，上限 30%':k==='luk'?'暴擊每點 +0.4%，上限 +15%':s.eff;
   const side=C.PANEL?s.side:k==='luk'?'只有掉落受限，最多算智力的兩倍':s.side;
   const note=CH_NOSIDE[k]?(C.PANEL?.note[k]||'每點增加 0.5% 暴擊率，也能支撐敏捷。'):sup+'支撐缺口 '+chChange(D1.deficit[k],D2.deficit[k],chNum,-1)+'　'+(bad?'':'不足時，')+side;
-  h+=`<div class="cr"><span class="nm">${s.name}</span><span class="val">${chPend[k]?`${g.effective[k]} → <i>${v}</i>`:v}</span><span class="eff">${effect}</span>`+
+  h+=`<div class="cr" data-stat="${k}"><img class="ic" src="ui/stats/${k}.webp" alt="" width="44" height="44" decoding="async"><span class="nm">${s.name}</span><span class="val">${chPend[k]?`${GROW.st[k]} → <i>${base2[k]}</i>`:base2[k]}${wearBonus[k]?`<em class="wb" title="外觀加成">+${wearBonus[k]}</em>`:''}</span><span class="eff">${effect}</span>`+
    `<span class="btns"><button data-k="${k}" data-d="-1" ${chPend[k]?'':'disabled'} aria-label="減少${s.name}" title="退回暫存的${s.name}（按住 Shift 點擊可調整 5 點）">－</button><button data-k="${k}" data-d="1" ${left>0?'':'disabled'} aria-label="增加${s.name}" title="增加${s.name}（按住 Shift 點擊可調整 5 點）">＋</button></span>`+
-   `<small class="note${bad?' bad':''}">${wearBonus[k]?'<b class="wearBonus">外觀 +'+wearBonus[k]+'</b>　':''}${note}</small></div>`}
- h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3>戰鬥數值</h3><h3 class="ph">配點預覽</h3><dl class="cd">`;
- for(const [n,f,fmt,dir] of C.PANEL?CH_D.concat(CH_V2):CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
- h+='</dl>'+chPreview(C,D1,D2,st2)+
-  '<div class="rules">'+(C.PANEL?C.PANEL.rules:'支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。')+'</div>';
+   `<small class="note${bad?' bad':''}">${note}</small></div>`}
+ h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3 class="cvh"><span>${chDetail?'詳細數據':'主要數值'}</span><button data-detail aria-pressed="${chDetail}">${chDetail?'‹ 返回主要數值':'詳細數據 ›'}</button></h3>`;
+ if(chDetail){
+  h+='<section class="cdw"><p class="dnote">物理／魔法攻擊是攻擊指數：100＝基準威力（不是每刀的傷害），力量、智力每點 +1，再乘裝備倍率。物理防禦＝耐力總值，受到傷害以攻勢 8 的野獸估算；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
+  for(const [n,f,fmt,dir] of C.PANEL?CH_D.concat(CH_V2):CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
+  h+='</dl>'+chPreview(C,D1,D2,st2)+
+   '<div class="rules">'+(C.PANEL?C.PANEL.rules:'支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。')+'</div></section>'
+ }else h+=chMain(C,D1,D2,growStats(),st2);
  if(chTab!=='stats')h=header+'<section class="charContent">'+(chTab==='cosmetic'?C.wardrobe(window.__inv?.INV):titleRenderer?'':'<p>稱號尚未開放。</p>')+'</section>';
  if(chAsk)h+='<div class="cask"><div><p>有尚未確認的配點，要放棄嗎？</p><button data-giveup>放棄</button><button class="go" data-back>返回</button></div></div>';
- chP.innerHTML=h;chP.scrollTop=top;const skills=chP.querySelector('.skills');if(skills)skills.scrollTop=skillTop;
+ chP.innerHTML=h;chP.scrollTop=top;const skills=chP.querySelector('.skills');if(skills)skills.scrollTop=skillTop;const cdw=chP.querySelector('.cdw');if(cdw)cdw.scrollTop=detailTop;
  if(chTab==='title'&&titleRenderer)chCleanup=titleRenderer(chP.querySelector('.charContent'));
  if(chAsk)chP.querySelector('[data-back]').focus()}
 function chOpen(tab){
@@ -3292,7 +3313,7 @@ function chOpen(tab){
  if(!chP.hidden){if(valid&&!chAsk&&chTab!==tab){chTab=tab;chRender();chP.scrollTop=0}return true}
  chTab=valid?tab:'stats';
  if(window.RC_MODAL){const sh=window.__inv&&window.__inv.SHOP;if(sh&&sh.isOpen())sh.close();if(window.RC_MODAL)return false}   // 背包／裝備開著就換成能力值；任務對話、創角中不開
- chClear();chP.hidden=false;panelSound(true);window.RC_MODAL=true;if(gameInput)gameInput.reset();chRender();return true}
+ chClear();chDetail=false;chP.hidden=false;panelSound(true);window.RC_MODAL=true;if(gameInput)gameInput.reset();chRender();return true}
 // force＝不問直接放棄暫存；later＝用按鍵關的，等這個按鍵事件跑完才放開遊戲輸入。回傳 false＝有暫存，已跳出詢問
 function chClose(force,later){if(chP.hidden)return true;if(!force&&chSum()>0){chAsk=true;chRender();return false}
  chDispose();chClear();chP.hidden=true;panelSound(false);const off=()=>{
@@ -3318,6 +3339,7 @@ chP.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dis
   }
   chRender();chP.querySelector('[data-wear="'+b.dataset.wear+'"]').focus();return
  }
+ if(b.hasAttribute('data-detail')){chDetail=!chDetail;chRender();const c=chP.querySelector('.cdw');if(c)c.scrollTop=0;chP.querySelector('[data-detail]')?.focus();return}
  if(b.hasAttribute('data-x'))return void chClose();
  if(b.hasAttribute('data-giveup'))return void chClose(true);
  if(b.hasAttribute('data-back')){chAsk=false;return chRender()}
