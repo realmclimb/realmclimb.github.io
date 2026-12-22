@@ -296,8 +296,8 @@ export function createFX(T, scene, definitions, { low = false, height = null } =
     const tint = hurt ? red : cold ? ice : gold
     const total = parry ? 36 : hurt ? 13 : cold ? 15 : 6 + grade * grade * 3
     const size = parry ? 1.95 : hurt ? 0.92 : cold ? 0.64 : 0.3 + 0.28 * grade
-    emit(1, p.x, p.y, p.z, 0, parry ? 0.19 : 0.105, size, hurt || cold ? tint : white, 0, 0, 1.12)
-    if (parry) emit(1, p.x, p.y, p.z, 0, 0.28, 2.7, gold, 0, 0, 0.57)
+    emit(1, p.x, p.y, p.z, 0, parry ? 0.19 : 0.105, size, hurt || cold ? tint : white, 0, 0, parry ? 0.68 : 1.12)
+    if (parry) emit(1, p.x, p.y, p.z, 0, 0.28, 2.7, gold, 0, 0, 0.42)
     const num = low ? Math.ceil(total * 0.5) : total
     for (let i = 0; i < num; i++) {
       const speed = (0.36 + rand() * 0.64) * (hurt ? 3.2 : parry ? 8 : cold ? 5 : 2.4 + 1.7 * grade)
