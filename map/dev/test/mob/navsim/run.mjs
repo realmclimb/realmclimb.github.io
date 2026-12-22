@@ -54,16 +54,21 @@ export function scenes(map, factory, n, seed) {
   return list
 }
 
-export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
+export function play(map, factory, S, { seconds = 20, trace, steps, real, world, before, after } = {}) {
   const old = Math.random
   Math.random = rng(S.seed * 7919 + S.id * 31 + 1)
   try {
-    const W = build(factory, map, { town: S.tag !== '攤位', steps }), { P } = W, go = rng(S.seed * 131 + S.id)
+    const W = build(factory, map, { town: S.tag !== '攤位' && !S.open, steps, real }), { P } = W, go = rng(S.seed * 131 + S.id)
+    world?.(W)
     Object.assign(P, { X: S.px, Y: S.py, y: W.gridH(S.px, S.py), head: 0 })
     const mobs = S.mobs.map(([x, y, h]) => W.spawn(S.sp, x, y, h))
     // 出生點放在場地中央：量的是追擊動線，不是離家放棄
     for (const m of mobs) (m.hx = S.cx), (m.hy = S.cy)
-    const free = (x, y) => !W.blocked(x, y, W.walkTop(x, y, P.y + 0.05), true) && !W.blocked(x, y, W.gridH(x, y), true) && W.slopeAt(x, y) < 0.7 && W.waterAt(x, y) - W.gridH(x, y) < 0.3 && Math.hypot(x - S.cx, y - S.cy) < 15
+    // 站在路上不動的其他野獸
+    for (const [x, y, h] of S.herd || []) { const o = W.spawn('boar', x, y, h); Object.assign(o.cb, { st: 'roam', agg: false, aggro: 0 }); Object.assign(o, { st: 'idle', t: 1e9, restFor: 1 }) }
+    // 照腳本跑的可以上橋、上棧道；原本的隨機走位只在平地
+    const land = (x, y) => { const g = W.gridH(x, y), t = W.walkTop(x, y, P.y + 0.05); return !W.blocked(x, y, t, true) && (t > g + 0.3 || (W.slopeAt(x, y) < 0.7 && W.waterAt(x, y) - g < 0.45)) }
+    const free = S.path ? land : (x, y) => !W.blocked(x, y, W.walkTop(x, y, P.y + 0.05), true) && !W.blocked(x, y, W.gridH(x, y), true) && W.slopeAt(x, y) < 0.7 && W.waterAt(x, y) - W.gridH(x, y) < 0.3 && Math.hypot(x - S.cx, y - S.cy) < 15
     const step = (dir, v) => {
       for (const o of [0, 0.4, -0.4, 0.9, -0.9, 1.5, -1.5]) {
         const x = P.X + Math.sin(dir + o) * v * DT, y = P.Y + Math.cos(dir + o) * v * DT
@@ -73,16 +78,25 @@ export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
       }
       return false
     }
-    const out = { id: S.id, seed: S.seed, tag: S.tag, sp: S.sp, n: mobs.length, stall: 0, stallN: 0, aimStop: 0, jitter: 0, flip: 0, wobble: 0, jolt: 0, spin: 0, halt: 0, clip: 0, over: 0, wind: 0, hit: 0, err: [], far: 0, chase: 0, detour: 0, detourN: 0, first: 0, guard: 0, ms: 0, msMax: 0 }
+    const out = { id: S.id, seed: S.seed, tag: S.tag, sp: S.sp, n: mobs.length, stall: 0, stallN: 0, aimStop: 0, jitter: 0, flip: 0, crab: 0, turn: 0, spin: 0, halt: 0, clip: 0, over: 0, wind: 0, hit: 0, err: [], far: 0, chase: 0, detour: 0, detourN: 0, first: 0, guard: 0, ms: 0, msMax: 0 }
     const st = mobs.map(() => ({ w: 0, v: 0, slow: 0, sign: 0, signT: 9, flip: -99, aim: 0, blind: 0, st: 'chase', h: 0 })), rows = []
-    let mode = 0, left = 0, side = 1, roll = 0, rollDir = 0, wx = P.X, wy = P.Y
+    let mode = 0, left = 0, side = 1, roll = 0, rollDir = 0, wx = P.X, wy = P.Y, leg = 0
     for (let i = 0; i < seconds * 60; i++) {
       // 玩家：0 繞場地中央的障礙物跑、1 直線衝刺、2 站著打、3 貼著障礙物慢走
       left -= DT
+      if (S.path) {
+        // 照腳本跑：每段 [x, y, 速度]，跑完停在終點；追鹿時改成一直往鹿跑
+        const [tx, ty, v] = S.hunt ? [mobs[0].X, mobs[0].Y, i % 420 < 240 ? 9.9 : 5.04] : S.path[Math.min(leg, S.path.length - 1)], D = Math.hypot(tx - P.X, ty - P.Y)
+        if (D > (S.hunt ? 3.6 : 0.3)) { if (!step(Math.atan2(tx - P.X, ty - P.Y), Math.min(v, D / DT)) && !S.hunt) leg++ } else if (!S.hunt) leg++
+        P.head = Math.atan2(tx - P.X, ty - P.Y)
+        for (const m of mobs) (m.hx = m.X), (m.hy = m.Y)   // 量的是動線，不讓牠半路放棄
+      }
       const near = mobs.reduce((a, b) => (Math.hypot(a.X - P.X, a.Y - P.Y) < Math.hypot(b.X - P.X, b.Y - P.Y) ? a : b))
-      if (left < 0) { mode = Math.floor(go() * 4); left = [3, 2, 2.2, 2.5][mode] * (0.6 + go() * 0.8); side = go() < 0.5 ? 1 : -1
+      if (S.path) roll = 0
+      else if (left < 0) { mode = Math.floor(go() * 4); left = [3, 2, 2.2, 2.5][mode] * (0.6 + go() * 0.8); side = go() < 0.5 ? 1 : -1
         for (let k = 0; k < 30; k++) { const a = go() * 6.283, d = 6 + go() * 7, x = P.X + Math.sin(a) * d, y = P.Y + Math.cos(a) * d; if (free(x, y)) { wx = x; wy = y; break } } }
-      if (roll > 0) { roll -= DT; step(rollDir, 7.75) }
+      if (S.path);
+      else if (roll > 0) { roll -= DT; step(rollDir, 7.75) }
       else {
         // 出招快打到時有六成機會往側面翻滾
         if (near.cb.st === 'wind' && near.cb.t + DT >= near.cb.wind - 0.1 && near.cb.t < near.cb.wind - 0.1 && go() < 0.6) { roll = 0.56; rollDir = Math.atan2(P.X - near.X, P.Y - near.Y) + side * 1.4 }
@@ -93,7 +107,9 @@ export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
       const b = mobs.map((m) => [m.X, m.Y, m.head, m.cb.st])
       W.log.length = 0
       const t0 = process.hrtime.bigint()
+      before?.()
       W.step(DT)
+      after?.(i, mobs, DT)
       const ms = Number(process.hrtime.bigint() - t0) / 1e6
       out.ms += ms; out.msMax = Math.max(out.msMax, ms)
       out.hit += roll > 0.18 ? 0 : W.log.length
@@ -107,6 +123,9 @@ export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
           out.wind++; out.first ||= i * DT
           const M = c.moves[c.mv]; if (M.shape !== 'circle') out.err.push(Math.abs(ang(face - (M.dir || 0))))
         }
+        if (c.st !== 'dead') out.turn = Math.max(out.turn, Math.abs(w * DT) * 57.3)
+        // 側滑：身體朝一邊、整隻往另一邊移（狼群對峙時本來就是側身踏步，另外算）
+        if (chase && v > 0.6 && !(c.v2Go && mobs.length > 1) && Math.abs(ang(Math.atan2(m.X - b[k][0], m.Y - b[k][1]) - m.head)) > 0.35) out.crab += DT
         // 轉身角速度突跳：一格（1/60 秒）改變超過 3 弧度／秒。攻擊中也算
         if (c.st !== 'dead' && Math.abs(w - q.w) > 3) out.spin++, mark.push('轉跳')
         if (chase) {
@@ -114,7 +133,7 @@ export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
           const still = v < 0.3
           q.slow = still ? q.slow + DT : 0
           // 站在打得到的距離等冷卻是正常的；離玩家還遠卻不動，或輪到出招了還釘在原地轉，都算卡頓
-          const bad = q.slow > 0.2 && !c.guard && (d > want + 0.3 || c.cd <= 0)
+          const bad = q.slow > 0.2 && (c.timid ? d < 7 : !c.guard && (d > want + 0.3 || c.cd <= 0))
           if (c.guard) out.guard += DT
           if (bad) { if (!q.bad) { out.stallN++; out.stall += 0.2 } out.stall += DT; mark.push('卡') }
           q.bad = bad
@@ -138,9 +157,9 @@ export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
     return out
   } finally { Math.random = old }
 }
-export const KEYS = ['chase', 'stallN', 'stall', 'aimStop', 'halt', 'jitter', 'flip', 'spin', 'detour', 'detourN', 'guard', 'clip', 'over', 'wind', 'hit']
-const LABEL = { chase: '追擊秒', stallN: '卡住次', stall: '卡住秒', aimStop: '定住轉身秒', halt: '急停', jitter: '左右來回抖', spin: '轉速突跳', flip: '一格反轉', detour: '繞路秒', detourN: '繞路次', guard: '守候秒', clip: '穿模格', over: '疊到玩家格', wind: '出招', hit: '命中' }
-export function sum(rows) { const o = { n: rows.length }; for (const k of KEYS) o[k] = rows.reduce((a, r) => a + r[k], 0); const e = rows.filter((r) => r.err.n); o.err = e.reduce((a, r) => a + r.err.mean * r.err.n, 0) / Math.max(1, e.reduce((a, r) => a + r.err.n, 0)); o.errMax = Math.max(0, ...e.map((r) => r.err.max)); o.ms = rows.reduce((a, r) => a + r.ms, 0) / rows.length / 1200; o.msMax = Math.max(...rows.map((r) => r.msMax)); return o }
+export const KEYS = ['chase', 'stallN', 'stall', 'aimStop', 'halt', 'jitter', 'flip', 'spin', 'crab', 'detour', 'detourN', 'guard', 'clip', 'over', 'wind', 'hit']
+const LABEL = { chase: '追擊秒', stallN: '卡住次', stall: '卡住秒', aimStop: '定住轉身秒', halt: '急停', jitter: '左右來回抖', spin: '轉速突跳', flip: '一格反轉', crab: '側滑秒', detour: '繞路秒', detourN: '繞路次', guard: '守候秒', clip: '穿模格', over: '疊到玩家格', wind: '出招', hit: '命中' }
+export function sum(rows) { const o = { n: rows.length, turn: Math.max(...rows.map((r) => r.turn)) }; for (const k of KEYS) o[k] = rows.reduce((a, r) => a + r[k], 0); const e = rows.filter((r) => r.err.n); o.err = e.reduce((a, r) => a + r.err.mean * r.err.n, 0) / Math.max(1, e.reduce((a, r) => a + r.err.n, 0)); o.errMax = Math.max(0, ...e.map((r) => r.err.max)); o.ms = rows.reduce((a, r) => a + r.ms, 0) / rows.length / 1200; o.msMax = Math.max(...rows.map((r) => r.msMax)); return o }
 export const line = (name, o) => `${name} ${o.n}場｜` + KEYS.map((k) => LABEL[k] + ' ' + (Number.isInteger(o[k]) ? o[k] : o[k].toFixed(1))).join('｜') + `｜起手偏角 平均${(o.err * 57.3).toFixed(1)}度 最大${(o.errMax * 57.3).toFixed(0)}度｜每格 ${o.ms.toFixed(3)} 毫秒`
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

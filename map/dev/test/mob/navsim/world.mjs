@@ -39,11 +39,11 @@ export function compile(html) {
     cut('const AI={cd', '\n'), cut('const WHIFF=', '// ---------- 小工具'), cut('const ang=a=>', '\n'),
     cut('MOBCB.marsh=Object', '// 0.17 新數值：沼背獸'),
     cut('let PACK=null,PACK_T', 'function mobHits('), cut('const SEGP=', 'function cbUpdate('), cut('function roamTarget(', 'function fade('),
-    'return{COLS,CVG,rockGrid,WALK,PLAZA,WALKERS,G,SL,MOBS,MOBCB,CAPS,gridH,slopeAt,waterAt,walkTop,blocked,mobFree,mobClipN,mobSupport,chaseClear,contactClear,capGap,mobHalf,heroGapAt,bodyGap,mobBlockHero,mobStagger,stepMobs,navTick,mobSep,packPick,wildCover,mobSweep,navQueue,LEASH:typeof LEASH==="undefined"?null:LEASH,townGap:typeof townGap==="undefined"?null:townGap,pack(dt){PACK_T-=dt;packPick()},reset(){PACK=null;PACK_T=0;PACK_NEXT=null;navQueue.length=0}}',
+    'return{COLS,CVG,rockGrid,WALK,PLAZA,WALKERS,G,SL,MOBS,walkNear,MOBCB,CAPS,gridH,slopeAt,waterAt,walkTop,blocked,mobFree,mobClipN,mobSupport,chaseClear,contactClear,capGap,mobHalf,heroGapAt,bodyGap,mobBlockHero,mobStagger,stepMobs,navTick,mobSep,packPick,wildCover,mobSweep,navQueue,LEASH:typeof LEASH==="undefined"?null:LEASH,townGap:typeof townGap==="undefined"?null:townGap,pack(dt){PACK_T-=dt;packPick()},reset(){PACK=null;PACK_T=0;PACK_NEXT=null;navQueue.length=0}}',
   ].join('\n')
   const head = `const {P,CB,THREE,WOLFMOD,motion,performance,window,D,hits}=ENV,none=()=>{};
-   const E=(x,y,z)=>({x,y,z}),dust=none,sfx=none,rca=none,mobCry=none,dmgNum=none,mobVoice=none,mobWind=none,skillFX=null,SV2=null,GUARD={arc:1},OLD_FX=true,scene={add:none},fade=none,
-    placeTelStub=0,growKill=none,growShare=none,wolfDrive=none,_hp={set:none,copy:none},dmgLayer=null,GRAZEOFF=0,telMat=none,warningMesh=none,makeTel=none,chasingHero=()=>false,chasingTarget=()=>false,feedback=none,
+   const E=ENV.E||((x,y,z)=>({x,y,z})),dust=none,sfx=none,rca=none,mobCry=none,dmgNum=none,mobVoice=none,mobWind=none,skillFX=null,SV2=null,GUARD={arc:1},OLD_FX=true,scene={add:none},fade=none,
+    placeTelStub=0,growKill=none,growShare=none,wolfDrive=ENV.wolfDrive||none,_hp={set:none,copy:none},dmgLayer=null,GRAZEOFF=0,telMat=none,warningMesh=none,makeTel=none,chasingHero=()=>false,chasingTarget=()=>false,feedback=none,
     mobHits=(m,M)=>hits(m,M);\n`
   return (env) => new Function('ENV', head + src)(env)
 }
@@ -53,12 +53,13 @@ export function clock(steps = 120) {
   let t = 0
   return { now: () => (t += 2 / (steps - 0.1)) }
 }
-export function build(factory, map, { town = true, steps } = {}) {
-  const P = { X: 0, Y: 0, y: 0, head: 0 }, CB = { mode: true, hp: 1e9, dead: false, shake: 0, stats: {}, iframe: 0 }, pack = createPack(), log = []
+// real：配真正的骨架（rig.mjs）時，換成舞台的玩家、動作模組與 three
+export function build(factory, map, { town = true, steps, real } = {}) {
+  const P = real?.P || { X: 0, Y: 0, y: 0, head: 0 }, CB = real?.CB || { mode: true, hp: 1e9, dead: false, shake: 0, stats: {}, iframe: 0 }, pack = real?.motion.pack || createPack(), log = []
   class V { constructor() { this.x = this.y = this.z = 0 } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this } copy(o) { return this.set(o.x, o.y, o.z) } setScalar() { return this } }
   const G = factory({
     P, CB, THREE: { Vector3: V, Matrix4: V, Quaternion: V, Color: V }, WOLFMOD: { R: { brushBlocked } }, motion: { pack }, performance: clock(steps), window: {}, D: {},
-    hits: (m, M) => log.push([m, M]),
+    hits: (m, M) => log.push([m, M]), ...real,
   })
   G.G.set(map.G); G.SL.set(map.SL)
   for (const k of ['COLS', 'CVG', 'rockGrid']) for (const [a, b] of map[k]) G[k].set(a, b)
@@ -66,10 +67,10 @@ export function build(factory, map, { town = true, steps } = {}) {
   if (!town && G.LEASH) G.LEASH.town.length = 0
   const mats = () => ({ visible: false, userData: {}, material: { uniforms: { uF: {}, uA: {} } }, position: new V(), rotation: {} })
   function spawn(sp, X, Y, head) {
-    const C = G.MOBCB[sp], S = map.MOBS.find((m) => m.sp === sp), cap = map.caps[sp]
+    const C = G.MOBCB[sp], S = map.MOBS.find((m) => m.sp === sp), cap = map.caps[sp], body = real?.body(sp)
     const m = {
       sp, X, Y, hx: X, hy: Y, y: G.gridH(X, Y), rad: 18, head, v: S.v, r: S.r, st: 'idle', t: 2, spec: { len: S.len, clips: [] }, o: true, acts: {}, uT: 1, px: X, py: Y, va: 0, v1: 0,
-      rig: S.rig ? { on: true, actions: {} } : null, cover: S.cover, mix: { update() {} }, g: { visible: true, position: new V(), rotation: {} }, bfOk: false,
+      rig: S.rig ? { on: true, actions: {} } : null, cover: S.cover, mix: { update() {} }, g: { visible: true, position: new V(), rotation: {} }, bfOk: false, ...body,
     }
     m.cb = { ...C, st: 'chase', agg: true, t: 0, hp: 1e9, max: 1e9, cd: 0.5, mcd: {}, immune: 0, vx: 0, vy: 0, rcP: 0, rcV: 0, tel: {}, mats: [], em0: [], snap: {}, capW: cap.W, capF: cap.F - cap.W, capB: cap.B, capT: 1e9, route: null, jam: 0, aimKey: null }
     G.CAPS[sp] = { ...cap }

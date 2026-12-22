@@ -85,7 +85,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     real ? cut(fight, 'function tryAimTurn(', '\n// 準備轉身時') + cut(fight, 'const moveOptions=[]', 'function placeTel(') + 'function contactClear(){return true}function chaseClear(){return true}' : 'function chooseMove(m){return m.cb.force?.[0]}function aimMove(){return true}',
     'function packStep(dt){PACK_T-=dt;packPick()}',
     'function setMods(o,f){WOLFMOD=o;mobFloor=f}',
-    'return {chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap}',
+    'return {chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,wolfDrive,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap}',
   ].join('\n')
   const G = new Function('__env', 'with(__env){return (function(){' + code + '})()}')(scope)
   const mods = { R, L, Pn, S, MM, HO, FC, SH, sp: {} }
