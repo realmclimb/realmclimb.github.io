@@ -1298,7 +1298,7 @@ function reviveHero(){
  reviveBox.close();
  CB.dead=false;CB.hp=D.maxHp;CB.st=D.maxSt;CB.guard=CB.guardHeld=false;
  if(window.RC_DEV){teleport(P.X-6,P.Y-6);toast('倒下了：在附近重新站起來（測試模式不扣經驗和金幣）')}
- else{const q=CB.reviveSpot;teleport(q?q.x:GROW.home[0],q?q.y:GROW.home[1]);if(q)cam.yaw=P.head=Math.atan2(q.look[0]-q.x,q.look[1]-q.y);toast(CB.deathMsg||'倒下了：已在西門外重生')}   /* 12-22 打任務夜鉤猞倒下：在附近的安全點重生（index.html 的 __reviveSpot） */
+ else{const q=CB.reviveSpot;teleport(q?q.x:GROW.home[0],q?q.y:GROW.home[1]);if(q){cam.yaw=P.head=Math.atan2(q.look[0]-q.x,q.look[1]-q.y);window.__reviveTip?.()}toast(CB.deathMsg||'倒下了：已在西門外重生')}   /* 12-22 打任務夜鉤猞倒下：在附近的安全點重生（index.html 的 __reviveSpot） */
  hPlay('Idle',.2,1,true);
  if(CB.returnFirst&&!first)toggleView(true);
  window.RC_MODAL=CB.modalAtDeath&&!!window.RC_MODAL;CB.modalAtDeath=false;gameInput?.reset();pointer?.sync()

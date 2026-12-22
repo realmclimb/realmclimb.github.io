@@ -204,11 +204,11 @@ test('04 黃昏：城北一帶固定，走遠照共用時刻，轉場不跳格',
 // 每列＝[任務, 第幾步, 起點座標, 走了幾公尺, 走到第幾公尺時出現路上那句話]。目標點或站位改了，起訖對不上就要重量。
 const NAV = [
   ['01', 2, 'boarRoad', 14], ['01', 4, 'S5', 83], ['01', 5, 'gavin', 87], ['01', 6, 'elaine', 16],
-  ['02', 0, 'lumi', 162, 75], ['02', 3, 'wolfTrail', 33], ['02', 4, 'tracks', 137, 39], ['02', 5, 'nest', 184, 86],
-  ['03', 0, 'mailbox', 138, 51], ['03', 1, 'kyle', 50], ['03', 2, 'maud', 128, 46], ['03', 3, 'TP1', 162, 118], ['03', 4, 'mud', 15],
-  ['04', 0, 'ST1', 121], ['04', 1, 'bort', 80], ['04', 5, 'lynxArea', 27], ['04', 6, 'north', 134, 49],
+  ['02', 0, 'lumi', 162, 75], ['02', 3, 'wolfTrail', 33], ['02', 4, 'tracks', 137, 39], ['02', 5, 'nest', 184, 95],
+  ['03', 0, 'mailbox', 138, 51], ['03', 1, 'kyle', 50], ['03', 2, 'maud', 128, 46], ['03', 3, 'TP1', 162, 85], ['03', 4, 'mud', 15],
+  ['04', 0, 'ST1', 121, 48], ['04', 1, 'bort', 80], ['04', 5, 'lynxArea', 27], ['04', 6, 'north', 134, 49],
 ]
-test('用走的（3.05 公尺／秒）：第一幕任何一段路，連續走 40 秒以內一定有新的事', () => {
+test('用走的（3.05 公尺／秒）：第一幕任何一段路，連續走 35 秒以內一定有新的事', () => {
   const at = (t) => (t === 'mailbox' ? { x: 420, y: 250 } : act1.targets[t])
   for (const [q, i, from, dist, way] of NAV) {
     const s = act1.quests[q].steps[i], w = WAY.find((w) => w.quest === q && w.step === i), a = at(from)
@@ -217,8 +217,7 @@ test('用走的（3.05 公尺／秒）：第一幕任何一段路，連續走 40
     assert.ok(dist > straight * 0.9 - 8 && dist < straight * 1.75 + 12, `${q}.${i} 量到 ${dist}、直線 ${Math.round(straight)}，地點改過要重量`)
     assert.equal(!!w, way != null, q + '.' + i)
     const gap = Math.max(way ?? dist, dist - (way ?? 0)) / 3.05
-    if (q === '02' && i === 5) assert.ok(gap <= 35, '帶郵袋回程')
-    assert.ok(gap <= 40, `${q}.${i} 連續 ${gap.toFixed(1)} 秒沒有新的事`)
+    assert.ok(gap <= 35, `${q}.${i} 連續 ${gap.toFixed(1)} 秒沒有新的事`)
   }
   assert.equal(WAY.length, NAV.filter((n) => n[4]).length)
   // 句子短到走過去來得及看完
