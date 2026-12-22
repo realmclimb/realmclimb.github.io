@@ -117,7 +117,7 @@ void rcSkin(){
  if(t3.y<.5&&t3.w>3.5)P.z-=.045;
  rcBone(t3.y>.5?17.:3.,1.,t1,t2);
 #else
- float hw=dot(step(abs(aB-cHeadB),vec4(.5)),aW);
+ float hw=dot(step(abs(aB-cHeadB),vec4(.5)),aW/255.);
  if(hw>0.){
 #ifndef RC_FAR
   float t=smoothstep(cHead.w,cHead.z,P.y),ax=abs(P.x-cHead.x)/cHead.y,f=1.;
@@ -361,7 +361,7 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
   function plate(m, title) {
     const r = m.r; nx.clearRect(0, 0, LW, LH); nx.textAlign = 'center'; nx.textBaseline = 'middle';
     nx.font = '12px system-ui,sans-serif'; const w = Math.min(LW - 6, nx.measureText(r.name).width + 15), x = Math.round((LW - w) / 2);
-    nx.fillStyle = 'rgba(15,27,38,.72)'; nx.fillRect(x, 21, w, 18); nx.fillStyle = '#7fd4ff'; nx.fillRect(x, 21, 3, 18); nx.fillStyle = '#fff'; nx.fillText(r.name, LW / 2 + 1, 30.5, LW - 20);
+    nx.fillStyle = 'rgba(16,20,24,.74)'; nx.beginPath(); nx.roundRect ? nx.roundRect(x, 20, w, 19, 4) : nx.rect(x, 20, w, 19); nx.fill(); nx.fillStyle = '#f6f2e8'; nx.fillText(r.name, LW / 2, 30, LW - 20);
     if (title) { nx.font = '700 13px system-ui,sans-serif'; nx.lineWidth = 3; nx.strokeStyle = 'rgba(0,0,0,.8)'; nx.strokeText(title.text, LW / 2, 10); nx.fillStyle = title.color; nx.fillText(title.text, LW / 2, 10); }
     /* 一格兩位元組、預乘透明度 */
     const p = nx.getImageData(0, 0, LW, LH).data; for (let i = 0, j = 0; i < p.length; i += 4, j++) { const a = p[i + 3] / 255; nd[j] = (Math.round(p[i] * a / 17) << 12) | (Math.round(p[i + 1] * a / 17) << 8) | (Math.round(p[i + 2] * a / 17) << 4) | Math.round(p[i + 3] / 17); }
