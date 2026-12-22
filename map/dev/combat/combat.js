@@ -1466,6 +1466,7 @@ function wildBlock(m,x,y,fx,fy,half,g,clear=false){
  }
  return false
 }
+let mateless=false;   // 只查地形、不查同伴（detour 用來分辨是誰擋路）
 function mobFree(x,y,m,h,cur,near){
  if(m?.cb){const g=townGap(x,y);if(g<8&&g<townPad(m)&&g<townGap(m.X,m.Y)-1e-6)return false}   /* 12-22 城牆內一律不得進入（已經在裡面的只准往外走） */
  const hh=h===undefined?(m?m.head:0):h,fx=Math.sin(hh),fy=Math.cos(hh),half=m?mobHalf(m):0;
@@ -1474,7 +1475,7 @@ function mobFree(x,y,m,h,cur,near){
  const clear=clearMobArea(x,y,half+Math.abs(mobWidth(m)-PR)+.01)
  if(!clear)for(const k of MOBPTS){const px=x+fx*half*k,py=y+fy*half*k;if(blocked(px,py,sy,true))return false}
  if(wildBlock(m,x,y,fx,fy,half,sy,clear))return false
- if(m&&mobBodyBlock(m,x,y,hh))return false   // 12-15 body-col：生物之間改用膠囊（不能更深地疊進另一隻；已經重疊時允許分開）
+ if(m&&!mateless&&mobBodyBlock(m,x,y,hh))return false   // 12-15 body-col：生物之間改用膠囊（不能更深地疊進另一隻；已經重疊時允許分開）
  return true}
 // 身體中線 5 點有幾點卡在障礙物裡（已經卡住時，用「卡住的點變少」判斷能不能往那裡走，才脫得出來）
 function mobClipN(x,y,m,h){const fx=Math.sin(h),fy=Math.cos(h),half=mobHalf(m),sy=mobSupport(x,y,m);let n=0;for(const k of MOBPTS)if(blocked(x+fx*half*k,y+fy*half*k,sy,true))n++;if(wildBlock(m,x,y,fx,fy,half,sy))n++;return n}
@@ -1631,6 +1632,11 @@ function navTurnClear(m,x,y,h,face,z,tx,ty,orbit){
  }
  return true
 }
+// 直撲到貼身的位置，整個身體過不去
+function rushShut(m,A,f){
+ const x=m.X,y=m.Y
+ return f<=0||!mobFree(x,y,m,Math.atan2(A.X-x,A.Y-y))||!navLine(m,x,y,L(x,A.X,f),L(y,A.Y,f),mobSupport(x,y,m))
+}
 const NAV_NEAR=5.5
 function detour(m,A,d,dt){
  const c=m.cb,x=m.X,y=m.Y,r=c.route
@@ -1696,8 +1702,12 @@ function detour(m,A,d,dt){
   // 灰狼突進前先驗全身到貼身的位置。中線通、肩膀卻撞樹時改走到短咬角度。
   if(c.capW&&c.moves.wolf_snap&&!c.force?.length&&d>c.moves.wolf_snap.max&&d<=c.moves.wolf_bite.max){
    const f=1-(c.capF+c.capW+HERO_R)/d
-   if(f<=0||!mobFree(x,y,m,Math.atan2(A.X-x,A.Y-y))||!navLine(m,x,y,L(x,A.X,f),L(y,A.Y,f),mobSupport(x,y,m)))
-    return navFollow(m,A.X,A.Y,dt,false,!c.route)
+   if(rushShut(m,A,f)){
+    // 12-22 只是同伴站在中間：邊走邊讓過去就好。原本一律停下來搜尋繞位路線，平地上三隻狼也常常定住
+    mateless=true;const wall=rushShut(m,A,f);mateless=false
+    if(wall||f<=0)return navFollow(m,A.X,A.Y,dt,false,!c.route)
+    c.route=null;c.vx1=A.X;c.vy1=A.Y;return true
+   }
   }
   // 剛露出牆角時中線已通，長身體未必轉得過去。先走完轉角，避免瞄準後退又重算。
   if(d>.01&&c.route&&!c.route.orbit&&!mobFree(x,y,m,Math.atan2(A.X-x,A.Y-y)))return navFollow(m,A.X,A.Y,dt)
