@@ -293,6 +293,7 @@ export function mountSideUI({ side, board, practice = null, qui, onModal = () =>
         row.setAttribute('aria-pressed', String(onDrill))
         row.onclick = () => {
           pickSide = 'practice'
+          practice.open()
           h.rerender()
         }
         row.append(make('em', '', '練'), make('strong', '', pv.title), make('small', '', pv.pending ? '已完成・獎勵待領' : pv.state === 'done' ? '已完成' : KIND_NAME.parry + ' ' + pv.parry + '／' + pv.need + '・' + KIND_NAME.dodge + ' ' + pv.dodge + '／' + pv.need))

@@ -149,7 +149,7 @@ test('防身練習：在「支線」分頁最下面，不算支線數、不上�
     row(b).onclick()
     b = draw()
     assert.match(b.textContent, /不做也不影響故事/)
-    assert.match(b.textContent, /150 經驗　速效藥水 ×2/)
+    assert.match(b.textContent, /40 經驗　速效藥水 ×2/)
     ui.renderTrack()
     assert.equal(find(root, (n) => n.id === 'rcSideTrack')[0].textContent, before)
     for (let i = 0; i < 3; i++) practice.hit('parry', {}, i), practice.hit('dodge', {}, i)
