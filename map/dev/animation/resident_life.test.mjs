@@ -59,8 +59,8 @@ test('同職業錯相，靠近停手看人，離開回接，原待機不漂移',
       l.restore()
       r.restore()
       assert.deepEqual(arm.toArray(), original.toArray())
-      l.step(1 / 60, x, 0, x, false)
-      r.step(1 / 60, x, 0, x, false)
+      l.step(1 / 60, { X: x, Y: 0 }, { X: 0, Y: 0 }, x, false)
+      r.step(1 / 60, { X: x, Y: 0 }, { X: 0, Y: 0 }, x, false)
     }
   }
   tick(49, 5)
@@ -85,6 +85,7 @@ test('視錐外、遠距、隱藏不取樣，巡邏對話不接管', () => {
     g,
     route: { cur: 'Walking_A' },
   }
+  a.prepare(n)
   const tick = (d = 6, talk = null) => {
     a.begin(cam)
     a.update(n, 1 / 60, { X: 2, Y: 4 }, d, talk)
@@ -134,10 +135,10 @@ test('80 人全可見：遠景每格 20 人、中景 40 人、近景 80 人。�
     a.prepare(n)
     return n
   })
-  const tick = (dist, talk) => {
+  const tick = (dist, talk, dt = 1 / 60) => {
     a.begin(cam)
     calls = 0
-    for (const n of ns) a.update(n, 1 / 60, player, dist, talk)
+    for (const n of ns) a.update(n, dt, player, dist, talk)
     return calls
   }
   for (let i = 0; i < 48; i++) assert.equal(tick(29), 20)
@@ -148,6 +149,9 @@ test('80 人全可見：遠景每格 20 人、中景 40 人、近景 80 人。�
   for (let i = 0; i < 8; i++) assert.equal(tick(12), 40)
   for (let i = 0; i < 8; i++) assert.equal(tick(6), 80)
   for (const n of ns) assert.ok(Math.abs(n.time - 65 / 60) < 1e-10)
+  for (let i = 0; i < 12; i++) assert.equal(tick(29, null, 1 / 40), 40)
+  assert.equal(tick(6), 80)
+  for (const n of ns) assert.ok(Math.abs(n.time - 66 / 60 - 12 / 40) < 1e-10)
   tick(29, ns[0])
   assert.deepEqual(
     q.toArray(),
@@ -252,5 +256,45 @@ test('提貨道具隨手水平移動，轉身與縮放後子網格變換仍正�
     const model = rack.children[0], child = model.children[0]
     const expected = rack.matrixWorld.clone().multiply(model.matrix).multiply(child.matrix)
     assert.ok(child.matrixWorld.elements.every((v,j) => Math.abs(v - expected.elements[j]) < 1e-9))
+  }
+})
+
+test('更新迴圈不建立骨架或載入道具，未準備時只走原混合器', () => {
+  const a = residentLife(T)
+  let calls = 0
+  const n = { lifeId: 'fishv', g: body('fishv'), X: 0, Y: 0, mx: { update() { calls++ } } }
+  a.begin(new T.PerspectiveCamera())
+  a.update(n, 1 / 60, { X: 0, Y: 0 }, 5, null)
+  assert.equal(calls, 1)
+  assert.equal(n.life, undefined)
+  a.prepare(n)
+  const life = n.life
+  assert.ok(life)
+  a.prepare(n)
+  assert.equal(n.life, life)
+})
+
+test('居民裁切與 Three 的球體視錐判斷一致，含移動、變焦及裁切面兩側', () => {
+  const manager = residentLife(T)
+  const camera = new T.PerspectiveCamera(65, 1.6, .3, 25)
+  const frustum = new T.Frustum(), sphere = new T.Sphere(new T.Vector3(), 1.38)
+  let sampled
+  const n = { g: new T.Group(), X: 0, Y: 0, mx: { update() {} },
+    life: { clock: new Float64Array(4), restore() {}, step() { sampled = true } } }
+  for (let k = 0; k < 10; ++k) {
+    camera.position.set(k, 2, -k)
+    camera.rotation.set(.1 * k, .41 * k, -.03 * k)
+    camera.zoom = .5 + .15 * k
+    camera.updateProjectionMatrix()
+    camera.updateMatrixWorld()
+    manager.begin(camera)
+    frustum.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    for (let j = 0; j < 360; j++) {
+      const p = n.g.position.set(18 * Math.sin(j), (j % 11) - 5, 29 * Math.cos(j * .4))
+      sphere.center.set(p.x, p.y + 1, p.z)
+      sampled = false
+      manager.update(n, 1 / 60, { X: 0, Y: 0 }, 6, null)
+      assert.equal(sampled, frustum.intersectsSphere(sphere))
+    }
   }
 })

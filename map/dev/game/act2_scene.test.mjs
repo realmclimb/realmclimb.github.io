@@ -478,7 +478,12 @@ test('06 先躲開會移除門前已載入的巡守和動畫，當面開箱保�
     const world = new THREE.Scene(), P = { X: 614, Y: 603 }, A2ACT = {}, NPCMIX = []
     let view = v('06', 4)
     const noop = () => {}
-    const env = { scene: world, P, A2ACT, NPCMIX, A2M: { scene, rodHeld, rodWithSid }, QST: { view: () => view },
+    const prepared = new Set()
+    const residentLife = { prepare(n) {
+      assert.ok(!NPCMIX.includes(n))
+      prepared.add(n)
+    } }
+    const env = { scene: world, P, A2ACT, NPCMIX, residentLife, A2M: { scene, rodHeld, rodWithSid }, QST: { view: () => view },
       A2P: {}, A2ROD: {}, A2HOOK: {}, a2Boss: noop, a2Line: noop, a2Scraps: noop, a2Pillar: noop,
       a2Npc: async () => { const g = new THREE.Group(); return { g, mx: new THREE.AnimationMixer(g) } },
       a2Place(a, s) { a.spec = JSON.stringify(s) } }
@@ -486,6 +491,7 @@ test('06 先躲開會移除門前已載入的巡守和動畫，當面開箱保�
     sync()
     await Promise.resolve()
     const guard = A2ACT.warden
+    assert.ok(prepared.has(guard.mix))
     assert.ok(guard.obj.g.parent === world && NPCMIX.includes(guard.mix))
     // 同在門口的另一名演員仍受一般退場規則保護。
     const g = new THREE.Group(), mix = { g, X: 622, Y: 603 }

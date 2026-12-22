@@ -2,6 +2,7 @@
 import clips from './resident_clips.mjs'
 
 const FPS = 24
+const PHASE = 0, BLEND = 1, TURN = 2, DEBT = 3
 const tables = new Map()
 const clamp = (x) => Math.min(1, Math.max(0, x))
 const fade = (x) => x * x * (3 - 2 * x)
@@ -60,16 +61,17 @@ export function resident(T, id, group, key) {
   hash ^= hash >>> 16
   const seed = (hash >>> 0) / 4294967296
   const speed = (0.86 + 0.26 * ((hash & 65535) / 65536)) * FPS
-  let phase = seed * 2 * length,
-    blend = 0,
-    looking = false,
-    angle = 0,
+  // V8 會把閉包裡反覆寫回的小數包成新物件。相位、混合、轉頭、待補時間
+  // 共用載入時配置的雙精度儲存空間，保持原本的計算精度。
+  const clock = new Float64Array(4)
+  clock[PHASE] = seed * 2 * length
+  let looking = false,
     owned = false,
     first = 0,
     end = bones.length
   return {
     slot: 0,
-    elapsed: 0,
+    clock,
     held: null,
     // 先復原再更新原始 Idle。混合器可能略過兩格完全相同的鍵。
     restore() {
@@ -84,18 +86,17 @@ export function resident(T, id, group, key) {
       }
       owned = false
     },
-    step(dt, dx, dz, dist, busy) {
+    step(dt, player, at, dist, busy) {
       if (!group.visible || busy) {
-        blend = 0
-        angle = 0
+        clock[BLEND] = clock[TURN] = 0
         looking = false
         return
       }
       looking = dist < (looking ? 3.6 : 2.8)
       const time = Math.min(dt, 0.15)
-      blend = clamp(blend + time * (looking ? -4.6 : 2.75))
+      const blend = clock[BLEND] = clamp(clock[BLEND] + time * (looking ? -4.6 : 2.75))
       const weight = fade(blend)
-      phase = (phase + time * speed * weight) % (2 * length)
+      const phase = clock[PHASE] = (clock[PHASE] + time * speed * weight) % (2 * length)
       const row = rows[phase >= length ? 1 : 0],
         f = phase % length,
         frame = f | 0,
@@ -162,13 +163,13 @@ export function resident(T, id, group, key) {
       }
       let target = 0
       if (looking) {
-        const diff = Math.atan2(dx, dz) - group.rotation.y
+        const diff = Math.atan2(player.X - at.X, at.Y - player.Y) - group.rotation.y
         target = Math.max(
           -0.95,
           Math.min(0.95, Math.atan2(Math.sin(diff), Math.cos(diff))),
         )
       }
-      angle += (target - angle) * (1 - Math.exp(-time * 9))
+      const angle = clock[TURN] = clock[TURN] + (target - clock[TURN]) * (1 - Math.exp(-time * 9))
       if (Math.abs(angle) > 0.001) {
         turn(bones[neck], 0.19 * angle)
         turn(bones[head], 0.31 * angle)
@@ -181,11 +182,15 @@ export function resident(T, id, group, key) {
 // 畫面內的中遠景分批更新，跳過的格保留整副姿勢（不能先把手還給 Idle）。
 // 近景、對話和走動者每格處理，距離只控制工作時的取樣率，不改循環時間。
 export function residentLife(T, load) {
-  const frustum = new T.Frustum(),
-    vp = new T.Matrix4(),
-    sphere = new T.Sphere(new T.Vector3(), 1.38)
+  const vp = new T.Matrix4()
+  // 與 r128 Frustum 相同的六個裁切平面。預先把半徑放進常數項，
+  // 每人只做點積，不在每格建構或正規化 Plane 的暫存數值。
+  const planes = new Float64Array(24)
   let frame = 0,
     next = 0
+  // 同一批通常共用同樣的補幀間隔。只在兩個時間都相同時重用，
+  // 避免每人傳給混合器與姿勢函式時重新配置相同的小數。
+  let lastDebt = 0, lastDt = 0, total = 0
   function prepare(n) {
     if (!n.lifeId || n.life !== undefined) return
     const life = (n.life = resident(T, n.lifeId, n.g, n.X + ',' + n.Y))
@@ -198,20 +203,30 @@ export function residentLife(T, load) {
   }
   function visible(n, d) {
     if (d >= 45 || !n.g.visible) return false
-    sphere.center.copy(n.g.position)
-    sphere.center.y += 1
-    return frustum.intersectsSphere(sphere)
+    const p = n.g.position
+    for (let i = 0; i < 24; i += 4) {
+      if (planes[i] * p.x + planes[i + 1] * (p.y + 1) +
+          planes[i + 2] * p.z + planes[i + 3] < 0) return false
+    }
+    return true
   }
   return {
     prepare,
     begin(camera) {
       frame = (frame + 1) & 3
-      frustum.setFromProjectionMatrix(
-        vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
-      )
+      const m = vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements
+      for (let i = 0; i < 6; i++) {
+        const axis = i >> 1, sign = i & 1 ? 1 : -1, k = i * 4
+        const x = m[3] + sign * m[axis]
+        const y = m[7] + sign * m[4 + axis]
+        const z = m[11] + sign * m[8 + axis]
+        planes[k] = x
+        planes[k + 1] = y
+        planes[k + 2] = z
+        planes[k + 3] = m[15] + sign * m[12 + axis] + 1.38 * Math.sqrt(x*x + y*y + z*z)
+      }
     },
     update(n, dt, player, d, talk) {
-      if (n.life === undefined && n.lifeId) prepare(n)
       const l = n.life
       if (!l) {
         if (d < 90) n.mx.update(dt)
@@ -221,19 +236,28 @@ export function residentLife(T, load) {
       const busy = talk === n || (!!n.route && n.route.cur !== 'Idle')
       if (l.held) l.held.visible = active && !busy && d < 22
       if (active && !busy && d >= 9) {
-        // 30 / 15 Hz（以 60 fps 為例）。低幀率不用等滿四格。
-        const mask = d < 21 ? 1 : 3
-        if ((frame - l.slot) & mask && l.elapsed + dt < 0.065) {
-          l.elapsed += dt
+        // 60 fps 時中景兩批、遠景四批。若連跳三格會碰到 65 ms 上限，
+        // 遠景預先改成兩批，避免多批居民同格補算。長格仍立即回補。
+        const mask = d >= 21 && dt * 3 < 0.065 ? 3 : 1
+        if (((frame - l.slot) & mask) && l.clock[DEBT] + dt < 0.065) {
+          l.clock[DEBT] += dt
           return
         }
       }
-      dt += l.elapsed
-      l.elapsed = 0
+      const debt = l.clock[DEBT]
+      if (debt) {
+        if (debt !== lastDebt || dt !== lastDt) {
+          lastDebt = debt
+          lastDt = dt
+          total = dt + debt
+        }
+        dt = total
+        l.clock[DEBT] = 0
+      }
       l.restore()
       if (d < 90) n.mx.update(dt)
       if (active || busy) {
-        l.step(dt, player.X - n.X, n.Y - player.Y, d, busy)
+        l.step(dt, player, n, d, busy)
       }
     },
   }
