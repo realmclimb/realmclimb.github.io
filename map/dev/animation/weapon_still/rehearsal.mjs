@@ -7,6 +7,7 @@ export function rehearsal(T, ex, still, params, ember) {
   const { model, player, moves } = ex,
     { rig } = player,
     { root, bones, hero } = model
+  if (params.get('cloak') === '0') model.cloak.apply(root, model.sex, false)
   const sword = !!rig.great,
     great = kind === 'gs',
     shield = kind === 'sh',
@@ -33,6 +34,15 @@ export function rehearsal(T, ex, still, params, ember) {
     if (twin) rows.find((r) => r[0] === 'back')[1] = '腰後交叉行走'
     rows.push(['draw', '取下武器', 2.2], [bow ? 'sling' : 'stow', '收回武器', 2.2])
   }
+  // 背負與持械使用同一走速和鏡像跑步片段。弓的 back 是持弓倒退。
+  const walk = model.actions.WALK.getClip()
+  const pace = (walk.duration * walk.stepRate * root.scale.y) / 3.05
+  if (!sword) rows.push(['backrun', '背負跑步', 0])
+  rows.push(['backroll', '背負翻滾', rows.find((r) => r[0] === 'roll')[2]])
+  for (const r of rows) {
+    if (r[0] === 'walk' || r[0] === (bow ? 'rack' : 'back')) r[2] = pace * 3
+    if (r[0] === 'run' || r[0] === 'backrun') r[2] = model.actions.RUN.getClip().duration * 4
+  }
   // 各取一次放鬆與持械的實際校正網格。只在裝備切換期間插值有變化的手部頂點。
   const bodies = [],
     original = []
@@ -43,7 +53,7 @@ export function rehearsal(T, ex, still, params, ember) {
   const lights = ex.scene.children.filter((o) => o.isLight).map((o) => [o, o.intensity])
   const body = root.getObjectByName('Mesh_0')
   const stowed = still(T, ex, kind, true, cm)
-  root.userData.cloak.fit()
+  root.userData.cloak?.fit()
   straps(T, stowed, kind, true)
   const armature = twin ? bones.Hips : bones.Spine1
   const base = armature.matrixWorld.clone().invert()
@@ -185,6 +195,37 @@ export function rehearsal(T, ex, still, params, ember) {
           ? ['left', 'right']
           : ['staff']
   const c = rig.center
+  // 右手抽劍。先離開背掛再轉動，以劍軸控制劍尖走外弧。
+  const from = v(),
+    to = v(),
+    axis = v(),
+    align = new Q()
+  function unsling(o, st, end, t, c) {
+    const lift = S(0.135, 0.34, t) * (1 - S(0.34, 0.585, t))
+    const open = S(0.145, 0.43, t) * (1 - S(0.535, 0.89, t))
+    const front = S(0.32, 0.85, t)
+    o.position.copy(st.p).lerp(tmp.copy(end.p).add(c), front)
+    o.position.x -= 0.29 * open + (model.sex === 'f' ? 0.084 * front : 0)
+    o.position.y += 0.142 * lift - 0.085 * open
+    o.position.z -= 0.055 * open + 0.032 * S(0.078, 0.154, t) * (1 - S(0.25, 0.34, t))
+    const a = S(0.226, 0.56, t),
+      b = S(0.48, 0.884, t)
+    from.copy(Z).applyQuaternion(st.q)
+    to.copy(Z).applyQuaternion(end.q)
+
+    axis
+      .copy(from)
+      .lerp(tmp.set(-0.87, -0.24, -0.67), a)
+      .lerp(to, b)
+    if (model.sex === 'f') axis.z += 0.18 * b
+    axis.z -= 0.48 * Math.sin(a * Math.PI)
+    axis.normalize()
+    align.setFromUnitVectors(from, axis)
+    o.quaternion.copy(st.q).premultiply(align)
+    // 保持柄的滾轉連續，末段才把護手轉回雙手握姿。
+    align.setFromUnitVectors(to, axis).multiply(end.q)
+    o.quaternion.slerp(align, S(0.32, 0.84, t))
+  }
   function pass(k, t) {
     const o = props[k],
       st = snap[k],
@@ -193,29 +234,38 @@ export function rehearsal(T, ex, still, params, ember) {
     const s = left ? 1 : -1
     const a = left ? rig.L : rig.R
     const dir = great || k === 'sword' || k === 'staff' ? 1 : 0
-    const u = S(0.125, 0.91, t),
-      arc = Math.sin(u * Math.PI)
-    o.position.copy(st.p).lerp(tmp.copy(end.p).add(c), u)
-    o.position.x += s * (k === 'shield' ? 0.46 : bow ? 0.45 : twin ? 0.25 : 0.286) * arc
-    o.position.y += arc * (dir ? 0.116 : k === 'shield' ? 0.022 : twin ? -0.009 : 0.01)
-    // 長劍轉過垂直時抬肩提柄，先給劍尖留出地面淨空，再轉到持劍高度。
-    if (great) o.position.y += 0.215 * S(0.168, 0.31, t) * (1 - S(0.35, 0.476, t))
-    o.position.z -= 0.045 * Math.sin(2 * Math.PI * u)
-    const mid =
-      k === 'sword'
-        ? f.basis(v(-0.8, -0.42, -0.46).normalize(), up)
-        : k === 'staff'
-          ? new Q().setFromUnitVectors(Z, up)
-          : k === 'shield'
-            ? new Q().setFromAxisAngle(up, 1.55)
-            : k === 'bow'
-              ? new Q().setFromAxisAngle(up, 1.53)
-              : f.basis(v(-s * 0.45, 0.6, -0.66).normalize(), up)
-    const turn = S(0.135, 0.85, t)
-    o.quaternion.copy(st.q).slerp(mid, turn).slerp(mid.clone().slerp(end.q, turn), turn)
+    if (great) unsling(o, st, end, t, c)
+    else {
+      const u = S(0.125, 0.91, t),
+        arc = Math.sin(u * Math.PI)
+      o.position.copy(st.p).lerp(tmp.copy(end.p).add(c), u)
+      o.position.x += s * (k === 'shield' ? 0.46 : bow ? 0.45 : twin ? 0.25 : 0.286) * arc
+      o.position.y += arc * (dir ? 0.116 : k === 'shield' ? 0.022 : twin ? -0.009 : 0.01)
+      o.position.z -= 0.045 * Math.sin(2 * Math.PI * u)
+      const mid =
+        k === 'sword'
+          ? f.basis(v(-0.8, -0.42, -0.46).normalize(), up)
+          : k === 'staff'
+            ? new Q().setFromUnitVectors(Z, up)
+            : k === 'shield'
+              ? new Q().setFromAxisAngle(up, 1.55)
+              : k === 'bow'
+                ? new Q().setFromAxisAngle(up, 1.53)
+                : f.basis(v(-s * 0.45, 0.6, -0.66).normalize(), up)
+      const turn = S(0.135, 0.85, t)
+      o.quaternion.copy(st.q).slerp(mid, turn).slerp(mid.clone().slerp(end.q, turn), turn)
+    }
     const wrist = hands[left ? 'Left' : 'Right'],
       inv = end.q.clone().invert()
     const q = o.quaternion.clone().multiply(inv).multiply(wrist.rot)
+    // 繞劍軸翻腕，讓護手從前臂外側通過。
+    if (great)
+      q.premultiply(
+        align.setFromAxisAngle(
+          tmp.copy(Z).applyQuaternion(o.quaternion),
+          1.25 * S(0.04, 0.205, t) * (1 - S(0.35, 0.59, t)),
+        ),
+      )
     const p = wrist.point
       .clone()
       .sub(f.center)
@@ -271,18 +321,22 @@ export function rehearsal(T, ex, still, params, ember) {
           ? S(0.094, 0.219, t)
           : shield
             ? S(0.087, 0.193, t)
-            : S(0.015, 0.094, t),
+            : great
+              ? S(0, model.sex === 'm' ? 0.264 : 0.238, t)
+              : S(0.015, 0.094, t),
       0.58,
     )
     o.position.addScaledVector(
       p.sub(approach),
-      k === 'shield'
-        ? S(0.336, 0.365, t)
-        : bow
-          ? S(0.218, 0.238, t)
-          : shield
-            ? S(0.172, 0.21, t)
-            : S(0.065, 0.105, t),
+      great
+        ? S(0.234, 0.34, t)
+        : k === 'shield'
+          ? S(0.336, 0.365, t)
+          : bow
+            ? S(0.218, 0.238, t)
+            : shield
+              ? S(0.172, 0.21, t)
+              : S(0.065, 0.105, t),
     )
     if (great) {
       const off = hands.Left.point
@@ -325,30 +379,98 @@ export function rehearsal(T, ex, still, params, ember) {
     props.arrow = rig.gear.arrow
   }
   const test = sweep(T, f)
+  // 背負翻身時以整套裝備的最低頂點決定離地高度，身體和掛架一起轉動。
+  const floorMeshes = []
+  for (const k of [...parts, ...(bow ? ['bag', 'string'] : [])]) {
+    props[k].traverse((o) => {
+      if (o.isMesh) floorMeshes.push(o)
+    })
+  }
+  function rollFloor() {
+    let low = 0.004
+    for (const mesh of floorMeshes) {
+      if (!mesh.visible) continue
+      const p = mesh.geometry.attributes.position,
+        e = mesh.matrixWorld.elements
+      for (let i = 0; i < p.count; i++)
+        low = Math.min(low, p.getX(i) * e[1] + p.getY(i) * e[5] + p.getZ(i) * e[9] + e[13])
+    }
+    hero.position.y = 0.004 - low
+    hero.updateMatrixWorld(true)
+  }
   function play(key, t, dt = 1 / 24) {
+    hero.position.y = 0
+    hero.updateMatrixWorld(true)
     const [, label, sec, r] = rows.find((x) => x[0] === key)
     const u = t / sec
-    const pack = key === 'rack' || (!bow && (key === 'back' || key === 'backrun'))
+    const tumble = key === 'backroll'
+    const pack = key === (bow ? 'rack' : 'back') || key === 'backrun' || tumble
     const transition = key === 'draw' || key === (bow ? 'sling' : 'stow')
     const phase = pack ? 0 : transition ? (key === 'draw' ? u : 1 - u) : 1
     const count = key === 'run' ? 4 : key === 'walk' ? 3 : 2
     const pulse = Math.sin(Math.PI * 2 * u * count)
     let row = r
     if (sword) {
-      player.play(row, great, t, dt)
+      if (tumble) row = moves.find((o) => o[0] === 'roll')
+      player.play(row, great, u * ex.playTime(row, great), dt)
       ember(row, u)
     } else {
-      if (!r)
-        row = moves.find(
-          (o) => o[0] === (bow && !transition ? 'st-' + (pack ? 'back' : key) : kind + '-idle'),
-        )
+      if (!r) {
+        const src = pack ? (tumble ? 'roll' : key === 'backrun' ? 'run' : 'back') : transition ? 'idle' : key
+        row = moves.find((o) => o[0] === (bow && !transition ? 'st' : kind) + '-' + src)
+      }
       player.play(row, u * row[3], dt)
       if (bow && !r) {
         for (const o of Object.values(rig.gear)) o.visible = o === props.bag || o === props.bow
       }
     }
     hero.updateMatrixWorld(true)
+    // 只約束騰空後腳的收腿，不動觸地前半步與 5.4 m/s 的步週期。
+    if (key === 'backrun' || (bow && key === 'run')) {
+      for (const side of ['Left', 'Right']) {
+        const knee = bones[side + 'Leg'],
+          foot = bones[side + 'Foot']
+        const ankle = tmp.setFromMatrixPosition(foot.matrixWorld)
+        const limit = shield ? 0.362 : twin ? 0.38 : 0.356
+        if (ankle.y <= limit || ankle.z > 0) continue
+        const base = from.setFromMatrixPosition(knee.matrixWorld)
+        const y = ankle.y - base.y,
+          z = ankle.z - base.z
+        const drop =
+          Math.asin(T.MathUtils.clamp((limit - base.y) / Math.max(1e-6, Math.hypot(y, z)), -1, 1)) -
+          Math.atan2(y, -z)
+        const gain = S(0.0, 0.14, -ankle.z)
+        knee.rotateOnAxis(
+          tmp.copy(X).transformDirection(rotation.copy(knee.matrixWorld).invert()),
+          Math.max(-1.28, drop) * gain,
+        )
+        knee.updateMatrixWorld(true)
+      }
+    }
     anchor()
+    if (key === 'backrun' && great) {
+      // 劍首離開後腦，劍尖不往小腿收。
+      snap.sword.p.addScaledVector(tmp.copy(up).applyQuaternion(spin), -0.074)
+      snap.sword.q.premultiply(align.setFromAxisAngle(X, -0.136))
+    }
+    if (kind === 'st' && pack && !tumble) {
+      snap.staff.q.premultiply(align.setFromAxisAngle(X, -0.265))
+      snap.staff.p.addScaledVector(tmp.copy(X).applyQuaternion(spin), -0.076)
+      if (key === 'backrun') snap.staff.p.addScaledVector(tmp.copy(Z).applyQuaternion(snap.staff.q), 0.175)
+    }
+    if (shield) {
+      snap.shield.p.addScaledVector(tmp.copy(up).applyQuaternion(spin), key === 'backrun' ? -0.114 : -0.13)
+      if (key === 'backrun') {
+        snap.sword.p.addScaledVector(tmp, -0.074)
+        snap.shield.q.premultiply(align.setFromAxisAngle(X, -0.22))
+      }
+    }
+    if (bow && (key === 'backrun' || key === 'run')) {
+      tmp.copy(up).applyQuaternion(spin)
+      snap.bag.p.addScaledVector(tmp, 0.035)
+      snap.bag.q.premultiply(align.setFromAxisAngle(X, -0.15))
+      snap.bow.q.premultiply(align.setFromAxisAngle(X, -0.16))
+    }
     const stowed = phase <= 0.125
     rigging.visible = stowed
     let L = hands.Left ? 1 : 0,
@@ -369,16 +491,34 @@ export function rehearsal(T, ex, still, params, ember) {
     if (pack || transition) {
       // 擺臂與步伐反相，後擺時抬肘，手腕留在腰後掛具的外側。
       const jog = key === 'backrun'
-      const step = Math.sin(Math.PI * 2 * (jog ? 4 : 3) * u)
+
       for (const side of [-1, 1]) {
         const a = side === 1 ? rig.L : rig.R
-        const dz = pack ? step * side * (jog ? 0.25 : 0.186) : 0
+        if (tumble) {
+          const pos = v(side * 0.26, -0.09, 0.34)
+            .applyQuaternion(spin)
+            .add(c)
+          const q = spin
+            .clone()
+            .multiply(new Q().setFromAxisAngle(X, 1.7))
+            .multiply(new Q().setFromAxisAngle(up, Math.PI))
+          hand(a, pos, q, 1, 0.12)
+          continue
+        }
+        const foot = side === 1 ? bones.RightFoot : bones.LeftFoot
+        const stride = tmp.setFromMatrixPosition(foot.matrixWorld).z - c.z
+        const dz = pack ? T.MathUtils.clamp(stride * 0.59, jog ? -0.225 : -0.166, jog ? 0.268 : 0.186) : 0
         const pos = v(side * (twin ? 0.342 : 0.295), -(jog ? 0.228 : 0.331) + 0.55 * dz * dz, 0.049 + dz)
         // 左腰後方要讓開劍刃和盾緣。重武器背負時由肩帶動擺幅，後擺提肘。
         if (side === 1 && sword && pack) {
           const rear = S(0.009, 0.19, -dz)
           pos.z += 0.093 + (shield && jog ? 0.095 : 0.025) * rear
           pos.y += 0.045 * rear
+        }
+        if (twin && pack) {
+          const rear = S(0, 0.21, -dz)
+          pos.z += 0.065 + rear * 0.095
+          pos.x += side * 0.047 * rear
         }
         const rot = new Q().setFromAxisAngle(X, Math.PI - dz * 2.4 - (jog ? 0.47 : 0))
         rot.multiply(new Q().setFromAxisAngle(up, Math.PI))
@@ -397,7 +537,8 @@ export function rehearsal(T, ex, still, params, ember) {
     } else if (sword) {
       if (great) {
         L = player.p.cast ? 1 - player.p.cast : player.p.left
-        if (L > 0 && L < 1) {
+        if (player.p.carry > 0) L = player.p.curl
+        else if (L > 0 && L < 1) {
           // 翻身、倒地和放火球前先在劍柄座標展指，再交還左臂原片段。
           const rot = rig.frame.clone().multiply(new Q().setFromAxisAngle(Z, -0.78))
           const weight = S(0.052, 0.37, L)
@@ -465,7 +606,7 @@ export function rehearsal(T, ex, still, params, ember) {
       if (R > 0 && R < 1) f.R.wrap(R, 0.079, hands.Right.radius)
     }
     hero.updateMatrixWorld(true)
-    root.userData.cloak.fit()
+    root.userData.cloak?.fit()
     const stats = test(
       mount,
       (k, offset) => {
@@ -477,6 +618,7 @@ export function rehearsal(T, ex, still, params, ember) {
       },
       params.has('manual'),
     )
+    if (tumble) rollFloor()
     return { stats, label, key, sec, u, phase, stowed, pack, L, R }
   }
   const api = { kind, rows, play, mount, props, fit: f }
@@ -491,6 +633,26 @@ export function rehearsal(T, ex, still, params, ember) {
     pause.textContent = '暫停'
     let t = 0,
       last = 0
+    // 從當前步相直接接招，重播同一個接點可用網址指定起步相位。
+    if (great && player.setPhase) {
+      const attack = document.createElement('button')
+      const startPhase = Number(params.get('phase'))
+      player.setPhase(Number.isFinite(startPhase) ? startPhase - Math.floor(startPhase) : 0)
+      attack.textContent = '步行中出劍'
+      attack.disabled = choose.value !== 'walk'
+      attack.onclick = () => {
+        const stride = rows.find((r) => r[0] === 'walk')[2] / 3
+        player.setPhase((t / stride) % 1)
+        choose.value = 'link'
+        t = stride * 2
+        attack.disabled = true
+        pause.textContent = '暫停'
+      }
+      choose.addEventListener('change', () => {
+        attack.disabled = choose.value !== 'walk'
+      })
+      document.getElementById('tools').append(attack)
+    }
     choose.onchange = () => {
       t = 0
       last = 0

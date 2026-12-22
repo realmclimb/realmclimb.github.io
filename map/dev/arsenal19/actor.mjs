@@ -1,3 +1,4 @@
+import { prepareRun } from '../animation/weapon_still/run.mjs'
 import { femaleMeshyParser } from '../animation/hero_retarget.mjs'
 import { balanceArms, smoothRest, bakeStride } from '../animation/hero_contact.mjs'
 import { createCloakWear } from '../game/cloak_wear.mjs'
@@ -98,6 +99,7 @@ export async function actor(T, renderer, sex) {
       }
       for (let i = 0; i < shift.times.length; i++) shift.values[3 * i] *= 0.12
     }
+    if (k === 'MH_RUN') prepareRun(T, c)
     if (k === 'MH_WALK') bakeStride(T, root, c)
     balanceArms(T, root, c, sex)
     const a = (actions[k.slice(3)] = mix.clipAction(c))
