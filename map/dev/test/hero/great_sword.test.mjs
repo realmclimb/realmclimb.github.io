@@ -15,7 +15,7 @@ for (const fps of [30, 60, 120]) test('男角雙手劍握距與手腕限制，�
   const t=tracks.gsm,arr=Float32Array.from(new Int16Array(new Uint8Array(readFileSync(new URL('../../weapons/gsm.bin',import.meta.url))).buffer),v=>v/16000)
   const fingers = [0,0]
   const play = playback(T,{...t,data:arr,width:41},b,[sword],fingers.map((_,i)=>v=>{fingers[i]=v}))
-  const seq = ['Idle','MH_WALK','MH_RUN','Idle','MH_RUN','MH_WALK','MH_RUN','Sword_Idle','MH_A1','MH_A2','MH_A3','MH_HV','Sword_Block','Sword_BlockHit']
+  const seq = ['Idle','MH_WALK','MH_RUN','Idle','MH_RUN','MH_WALK','MH_RUN','Sword_Idle','MH_A1','MH_A2','MH_A3','MH_HV','Sword_Block','Sword_BlockHit','MH_JUDGE','MH_REAP','MH_KICK','1H_Melee_Attack_Chop','1H_Melee_Attack_Stab','1H_Melee_Attack_Slice_Diagonal','1H_Melee_Attack_Slice_Horizontal','Dodge_Forward','Dodge_Left','Dodge_Backward','Hit_Light','Hit_Heavy','Walking_Backwards']
   for (const [idx,name] of seq.entries()) {
     const n=idx===4 ? Math.round(.16*fps) : fps
     for(let i=0;i<n;i++){

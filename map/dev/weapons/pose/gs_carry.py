@@ -62,16 +62,16 @@ def lift(kit, idle, top, skin, n=24):
 
 
 def add(src, sex):
-    """把 alt:MH_WALK、alt:MH_RUN、lift 接到已烘好的雙手劍資料後面（甲案由 bake_pair.py 產生，先跑它）"""
-    import bake, hashlib, struct, gs_pair
+    """把扛肩（alt:MH_WALK、alt:MH_RUN、lift）與 gs_more.py 的其餘招式接到已烘好的雙手劍資料後面（甲案由 bake_pair.py 產生，先跑它）"""
+    import bake, hashlib, gs_pair, gs_more
     kit = Kit(src, 'gs', sex); skin = Skin(kit.d); name = 'gs' + sex; head, text = bake.TRACKS.read_text().split('export const tracks = '); T = json.loads(text); t = T[name]; f = bake.HERE.parent / f'{name}.bin'
-    end = max(a + n + 1 for k, (a, n) in t['ranges'].items() if k not in NEW); raw = f.read_bytes()[:end * 41 * 2]; new = {}
+    old = [k for k in t['ranges'] if k not in t.get('extra', NEW)]; end = max(sum(t['ranges'][k]) + 1 for k in old); raw = f.read_bytes()[:end * 41 * 2]; new = {}
     for c, v in SET.items(): new['alt:' + c] = carry(kit, c, kit.clips.frames(c, v['n'], True, True), skin)
-    new['lift'] = lift(kit, gs_pair.cycle(kit, 'Idle', kit.clips.frames('Idle', 16, True, True))[0], new['alt:MH_WALK'][0], skin); kit.poses = new; legs = []; t['body'] = {}
+    new['lift'] = lift(kit, gs_pair.cycle(kit, 'Idle', kit.clips.frames('Idle', 16, True, True))[0], new['alt:MH_WALK'][0], skin); new = {**gs_more.make(kit), **new}; new = {k: v for k, v in new.items() if k not in old}; kit.poses = new; legs = []; t['body'] = {}; t['extra'] = list(new); t['ranges'] = {k: t['ranges'][k] for k in old}; t['hold'] = {k: t['hold'][k] for k in old}
     for k in new:
         a, h = bake.rows(kit, k, ['trial-sword']); t['ranges'][k] = [end, len(a) - 1]; t['hold'][k] = [[0, 'R']]; end += len(a); raw += np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes()
-        if k != 'lift': b = bake.torso(kit, k); t['body'][k] = [len(legs), len(b) - 1]; legs += b.tolist()
-    raw += np.rint(np.array(legs) * 16000).astype('<i2').tobytes(); f.write_bytes(raw); t['v'] = hashlib.sha256(raw).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); print(name, '已加上扛肩', {k: t['ranges'][k] for k in new})
+        if k.startswith('alt:'): b = bake.torso(kit, k); t['body'][k] = [len(legs), len(b) - 1]; legs += b.tolist()
+    raw += np.rint(np.array(legs) * 16000).astype('<i2').tobytes(); f.write_bytes(raw); t['v'] = hashlib.sha256(raw).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); print(name, '已加上扛肩與其餘招式', {k: t['ranges'][k] for k in new})
 
 
 NEW = ('alt:MH_WALK', 'alt:MH_RUN', 'lift')
