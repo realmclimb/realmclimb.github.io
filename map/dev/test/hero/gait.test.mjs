@@ -102,3 +102,19 @@ test('走跑速度漸變：按下與放開 Shift 都不在一格內跳過去', (
   for (n = 0; v > 2.15 && n < 20; n++) v = guard(2.14, dt, true);
   assert.ok(n <= 4, '衝刺中舉盾 ' + n + ' 格才煞住');
 });
+test('停步滑行距離不受幀率影響，前方有落差就立刻停', () => {
+  const src = html.match(/const COAST=[\s\S]*?\nfunction coastStep[\s\S]*?\n}\n/)[0];
+  const glide = (hz, v0, floor = () => 0) => {
+    const P = { X: 0, Y: 0, y: 0 };
+    const o = runInNewContext(src + ';({COAST,coastStep})', { P, Math, heroFloor: floor, walkSlide: (x, y) => { P.X += x; P.Y += y; } });
+    Object.assign(o.COAST, { v: v0, x: 0, y: 1 });
+    for (let i = 0; i < hz; i++) o.coastStep(1 / hz, true);
+    return P.Y;
+  };
+  for (const v of [3.05, 10.53]) {
+    const d = [30, 60, 120].map(hz => glide(hz, v));
+    assert.ok(Math.max(...d) - Math.min(...d) < .035, v + '：' + d);
+  }
+  assert.ok(glide(60, 10.53) > .38 && glide(60, 10.53) < .46, String(glide(60, 10.53)));
+  assert.equal(glide(60, 10.53, (x, y) => y > .3 ? -2 : 0), 0);
+});

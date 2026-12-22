@@ -7969,12 +7969,13 @@ function updatePrompt(){
  if(promptHTML!==html){pr.innerHTML=html;promptHTML=html}
  pr.style.display='block'
 }
-/* 12-22 放開方向鍵後順勢滑一小步再站定（走約 14 公分、衝刺約 45 公分），原本腳還在跨、身體已經釘住。交戰中、開視窗、前方有落差時照舊立刻停。 */
+/* 12-22 放開方向鍵後順勢滑一小步再站定（走約 10 公分、衝刺約 44 公分），原本腳還在跨、身體已經釘住。交戰中、開視窗、前方有落差時照舊立刻停。 */
 const COAST={v:0,x:0,y:0};
 function coastStep(dt,free){
  const c=COAST;if(c.v<=0)return 0;
- c.v*=Math.exp(-dt*22);
- const x=P.X+c.x*c.v*dt,y=P.Y+c.y*c.v*dt;
+ // 位移用減速曲線積分，30、60、120 格每秒滑出的距離才會一樣。
+ const e=Math.exp(-dt*22),go=c.v*(1-e)/22;c.v*=e;
+ const x=P.X+c.x*go,y=P.Y+c.y*go;
  if(!free||c.v<.9||Math.abs(heroFloor(P.X+c.x*.5,P.Y+c.y*.5,P.y+.05)-P.y)>.35){c.v=0;return 0}
  const ox=P.X,oy=P.Y;walkSlide(x-ox,y-oy,dt);
  const moved=Math.hypot(P.X-ox,P.Y-oy);if(moved<1e-4){c.v=0;return 0}
@@ -7985,7 +7986,8 @@ function step(dt){
  bladeState.rig?.restore();motion?.hero?.restore();
  let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;if(!window.RC_MODAL){f-=jv.y;r+=jv.x}
  const cbs=cbMove(dt);if(cbs&&cbs.lock){f=0;r=0}   // 12-13 戰鬥：出招、閃避、格擋、受擊時由戰鬥決定位置與動作
- const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired;let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
+ const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired&&!(cbs&&cbs.mul);   /* 12-22 舉盾、蓄力時按著 Shift 也是走，原本會用走路的腿滑到 4 m/s 以上，還多耗奔跑體力 */
+ let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
  if(!l||P.climb){jam.t=jam.glide=0;jam.side=1}
  if(!l||P.climb||P.swim)MV=P.climb?0:COAST.v;
  if(P.climb){COAST.v=0;const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);P.X=L(c.sx,c.ex,SS(.7,1,u)*0+u);P.Y=L(c.sy,c.ey,u);P.y=L(c.sh,c.eh,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;P.vy=0;P.onG=true}}
