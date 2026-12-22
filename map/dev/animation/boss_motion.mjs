@@ -118,8 +118,8 @@ export function bossMotion(T, m, skin) {
       const w =
         sat((0.036 - f.h) / 0.016) *
         sat((0.042 - (old.y - floor(old.x, old.z))) / 0.022) *
-        sat((dt * 9 - dist) / (dt * 5))
-      if (w === 0 || dist < 0.002) continue
+        sat((dt * (cat ? 28 : 9) - dist) / (dt * (cat ? 15 : 5)))
+      if (w === 0 || dist < (cat ? 0.00015 : 0.002)) continue
       const b = f.upper
       pivot.setFromMatrixPosition(b.matrixWorld)
       from.copy(old).sub(pivot)
@@ -129,7 +129,7 @@ export function bossMotion(T, m, skin) {
       axis.setFromUnitVectors(from.normalize(), to.normalize())
       base.setFromRotationMatrix(tmpMatrix.extractRotation(b.parent.matrixWorld))
       axis.multiply(base).premultiply(base.invert())
-      q.identity().rotateTowards(axis, (cat ? 0.072 : 0.049) * w)
+      q.identity().rotateTowards(axis, (cat ? 0.148 : 0.049) * w)
       b.quaternion.premultiply(q)
       changed = true
     }
