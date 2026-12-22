@@ -4295,7 +4295,7 @@ function mobAccel(m,dt,tgt,dec=LOCO.dec){let v=m.v1||0;v+=CL(tgt-v,-dec*dt,LOCO.
  const c0=mobFree(m.X,m.Y,m)?0:mobClipN(m.X,m.Y,m,m.head);const cg=capOn(m)?capGap(m,m.X,m.Y):9;   /* 12-15 走路也不准走進主角身體（狼群前後夾住時推不開，原本會一路走進去） */   /* 已經有點卡進障礙物：只要卡住的點變少就准走 */
  // 12-22 追擊中：先試 steer 選定的那一側，偏得越多滑得越慢；正在往另一邊轉時不把頭扳回來，免得一格左一格右
  const c=m.cb,smart=!!(c&&c.capW&&(c.agg||c.returning)),side=smart&&(c.side||m.wv)<0?-1:1
- for(let i=0;i<MOVEDIR.length;i++){const da=MOVEDIR[i]*side,h=m.head+da,k=smart?s*Math.max(.3,Math.cos(da)):s,nh=smart&&da*(m.wv||0)<0?m.head:m.head+CL(da,-dt*2.5,dt*2.5),nx=m.X+Math.sin(h)*k,ny=m.Y+Math.cos(h)*k;if((cg>8||capStep(m,nx,ny,cg))&&!groundNo(m,nx,ny)&&(mobFree(nx,ny,m,nh)||c0&&mobClipN(nx,ny,m,nh)<c0)){m.X=nx;m.Y=ny;m.head=nh;return}}m.v1=0}   /* Codex 審查（PR #7 第二輪）：用這格實際採用的朝向 nh 檢查身體，不能用還沒轉到的方向 h 放行 */   /* Codex 審查（PR #7 第二輪）：用這格實際採用的朝向 nh 檢查身體，不能用還沒轉到的方向 h 放行 */
+ for(let i=0;i<MOVEDIR.length;i++){const da=MOVEDIR[i]*side,h=m.head+da,k=smart?s*Math.max(.3,Math.cos(da)):s,nh=smart?m.head:m.head+CL(da,-dt*2.5,dt*2.5),nx=m.X+Math.sin(h)*k,ny=m.Y+Math.cos(h)*k;if((cg>8||capStep(m,nx,ny,cg))&&!groundNo(m,nx,ny)&&(mobFree(nx,ny,m,nh)||c0&&mobClipN(nx,ny,m,nh)<c0)){m.X=nx;m.Y=ny;m.head=nh;return}}m.v1=0}   /* Codex 審查（PR #7 第二輪）：用這格實際採用的朝向 nh 檢查身體，不能用還沒轉到的方向 h 放行 */   /* Codex 審查（PR #7 第二輪）：用這格實際採用的朝向 nh 檢查身體，不能用還沒轉到的方向 h 放行 */
 // 每格結束時記錄實際移動速度（平滑過）
 function mobVel(m,dt){if(m.px===undefined){m.px=m.X;m.py=m.Y}const v=Math.hypot(m.X-m.px,m.Y-m.py)/Math.max(dt,1e-3);m.px=m.X;m.py=m.Y;m.va=(m.va||0)+(Math.min(v,20)-(m.va||0))*(1-Math.exp(-dt*12))}
 // 依實際速度選 站／小跑／奔跑，並把播放速度對上實際速度（有遲滯，避免在兩個動作間來回跳）
