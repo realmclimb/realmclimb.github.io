@@ -81,6 +81,24 @@ test('換到不同倍率的螢幕，退掉的效果不會重新打開；主動�
     assert.ok(w.g.status().level > 0); w.g.select('extreme'); assert.equal(w.g.status().level, 0)
   } finally { w.end() }
 })
+test('超取樣退掉後，換螢幕倍率繞一圈回來也不會長回去；自動回升照常', () => {
+  for (const tier of ['ultra', 'extreme']) {
+    const w = world({}, tier)
+    try {
+      const top = w.ratio(); let t = 1e6
+      const drop = () => { const l = w.g.status().level; for (let i = 0; i < 400 && w.g.status().level === l; i++) { t += 44; w.g.pace(t, true); w.g.tick(44, true) } }
+      for (let n = 0; n < 6; n++) {
+        drop(); const low = w.ratio()
+        for (const d of [2, 1.25, 1.5, 1]) { globalThis.devicePixelRatio = d; w.g.fit(); w.g.tick(16, true); assert.ok(w.ratio() / d <= low + 1e-9, [tier, n, d, w.ratio(), low].join()) }
+        assert.ok(Math.abs(w.ratio() - low) < 1e-9, [tier, n, w.ratio(), low].join())
+      }
+      assert.ok(w.ratio() < top)
+      let last = t
+      for (let i = 0; i < 144 * 3000 && w.g.status().level; i++) { t += 1000 / 144; if (w.g.pace(t, true)) { w.g.tick(t - last, true); last = t } }
+      assert.equal(w.g.status().level, 0, tier); assert.ok(Math.abs(w.ratio() - top) < 1e-9)
+    } finally { w.end() }
+  }
+})
 test('降負擔的寫法還在：超取樣檔位兩次取樣、遠影提早收工、灌木兩級都限名額', () => {
   const at = p => readFileSync(new URL(p, import.meta.url), 'utf8')
   assert.match(at('../../render/finish.mjs'), /samples = q === 'high' \? 4 : 2/)

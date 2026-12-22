@@ -308,12 +308,16 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   }
   const api = { tick, pace, select, fit, current:null, status:()=>({ hz:probe.hz, share:share(), enabled, active:!!clock, level:index, last:!!plan&&step(1)<0 }) }
   // 這一級在目前視窗裡實際的樣子：倍率不超過總像素上限
-  const seen = k => ({ ...plan[k], ratio:Math.min(plan[k].ratio,scaleFor(tiers[q],Infinity,innerWidth,innerHeight)) })
+  // keep＝保護最後一次停在螢幕倍率的幾倍。換螢幕時級距表會變，用它守住，超取樣退掉後不會因為來回換螢幕又長回來。
+  // rung＝在同一組效果裡退到第幾級倍率，換到級距較少的螢幕時照樣記著。
+  let keep = Infinity, rung = 0
+  const seen = k => ({ ...plan[k], ratio:Math.min(plan[k].ratio,keep*dpr,scaleFor(tiers[q],Infinity,innerWidth,innerHeight)) })
   const equal = (a,b) => Object.keys(a).every(k=>a[k]===b[k])
   // 往某方向走到下一個看得出差別的級別；沒有就回傳 -1
   function step(direction) {
-    const now = seen(index)
-    for (let k=index+direction; k>=0 && k<plan.length; k+=direction) if (!equal(now,seen(k))) return k
+    const now = seen(index), held = keep
+    keep = Infinity   // 找下一級時看級距表本身，不受上次的倍率上限影響
+    try { for (let k=index+direction; k>=0 && k<plan.length; k+=direction) if (!equal(now,seen(k))) return k } finally { keep = held }
     return -1
   }
   function apply() {
@@ -330,8 +334,12 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   }
   function change(direction) {
     const next = step(direction)
-    if (next < 0) return false
-    index = next
+    if (next < 0) {
+      // 換過螢幕後可能停在同一級、只有倍率被壓著：有餘裕時先把倍率還回來。
+      if (direction>0 || keep*dpr >= plan[index].ratio-1e-9) return false
+    } else index = next
+    keep = plan[index].ratio/dpr
+    rung = index-same(plan,index)
     apply()
     if (!notified && direction>0) {
       notified = true
@@ -348,7 +356,8 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   function select(name) {
     q = name
     dpr = devicePixelRatio
-    index = 0
+    index = rung = 0
+    keep = Infinity
     plan = clock = api.current = null
     if (!tiers[q].plus) {
       document.getElementById('rcFrameNotice')?.remove()
@@ -360,14 +369,14 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   }
   // 換到不同倍率的螢幕：重建倍率表，但已經停掉的效果不可以打開。找同一組效果、退過同樣幾級倍率的那一級。
   const effects = a => ['cloud','mirror','glass','glow','ao','leaf','shadow'].map(k=>a[k]).join()
+  function same(list,at) { const e=effects(list[at]); let k=at; while (k>0 && effects(list[k-1])===e) k--; return k }
   function rescale() {
-    const same = (list,at) => { const e=effects(list[at]); let k=at; while (k>0 && effects(list[k-1])===e) k--; return k }
-    const mark = effects(plan[index]), step = index-same(plan,index)
+    const mark = effects(plan[index])
     dpr = devicePixelRatio
     plan = levels(q,tiers,dpr)
     let k = plan.findIndex(a=>effects(a)===mark)
     if (k<0) k = 0
-    for (let n=0; n<step && k+1<plan.length && effects(plan[k+1])===mark; n++) k++
+    for (let n=0; n<rung && k+1<plan.length && effects(plan[k+1])===mark; n++) k++
     index = k
     clock.pause()
     apply()
