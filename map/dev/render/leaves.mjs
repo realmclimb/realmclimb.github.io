@@ -77,6 +77,7 @@ uniform vec2 leafSet;
 uniform float uT;
 uniform vec3 leafEye;
 varying float vBlade;
+varying vec2 vLeaf;
 vec3 leafPos,leafUp,leafTint;
 void leafGrow(){
  float size=length(instanceMatrix[1].xyz);
@@ -97,7 +98,7 @@ void leafGrow(){
  float flutter=sin(uT*(2.3+leaf.z*2.1)+leaf.w*63.+root.x)*.5+sin(uT*.9+dot(world.xz,vec2(.31,.23)));
  along=normalize(along+n*(leafShape.z+.55*leaf.z)-vec3(0.,leafShape.w+.05*flutter,0.));
  vec3 side=normalize(cross(n,along))*(1.+.1*flutter);
- float s=leafSet.y*(.72+.62*fract(leaf.z*7.7))*min(2.,1./sqrt(max(keep,.2)))*grow/size;
+ float s=1.08*leafSet.y*(.72+.62*fract(leaf.z*7.7))*min(2.,1./sqrt(max(keep,.2)))*grow/size;
  leafPos=position+n*(.006+.014*fract(leaf.z*13.3))
    +along*leaf.y*leafShape.x*s+side*leaf.x*leafShape.y*s-n*abs(leaf.x)*.28*leafShape.y*s;
  // 樹冠整體的圓弧受光，加一點每片葉子自己的角度。
@@ -108,8 +109,21 @@ void leafGrow(){
  leafTint*=mix(vec3(1.),vec3(1.12,1.04,.72),step(.86,fract(leaf.z*17.1)));
  leafTint*=mix(.90,1.12,smoothstep(.25,.85,position.y));
  vBlade=leaf.y;
+ vLeaf=leaf.xy;
 }
 `
+// 貼近看：菱形片修成圓肩尖尾的葉子，中脈、側脈、兩半一明一暗。葉片在畫面上小於十幾格時整段淡掉，遠處不閃。
+const close = `
+{
+ float x97=abs(vLeaf.x),y97=vLeaf.y,near97=1.-smoothstep(.03,.10,fwidth(vLeaf.y));
+ if(near97>.01){
+  float kite97=min(y97/.42,(1.-y97)/.58);
+  float rim97=kite97-.30*exp(-pow((y97-.42)/.19,2.))+.018*sin(y97*58.);
+  if(x97>mix(kite97+.05,rim97,near97))discard;
+  float rib97=1.-smoothstep(.015,.055,x97),vein97=smoothstep(.80,1.,sin((y97-x97*.62)*36.))*(1.-smoothstep(.1,.75,x97));
+  diffuseColor.rgb*=1.+near97*(.34*rib97+.16*vein97+(vLeaf.x>0.?.11:-.11)-.20*smoothstep(.55,1.,x97/max(rim97,.05)));
+ }
+}`
 export function createLeaves(T, { scene, wind }) {
   const kinds = {}, group = new T.Group(), set = { value: new T.Vector2(60, 1) }, eye = { value: new T.Vector3() }
   group.name = '樹葉'
@@ -131,7 +145,8 @@ export function createLeaves(T, { scene, wind }) {
 #endif`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=leafUp;')
         .replace('#include <begin_vertex>', 'vec3 transformed=leafPos;')
-      sh.fragmentShader = 'varying float vBlade;\n' + sh.fragmentShader
+      sh.fragmentShader = 'varying float vBlade;\nvarying vec2 vLeaf;\n' + sh.fragmentShader
+        .replace('#include <color_fragment>', '#include <color_fragment>' + close)
         .split(': vLightBack').join(': vLightFront').split(': vIndirectBack').join(': vIndirectFront')
     }
     return m
