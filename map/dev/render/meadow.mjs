@@ -54,7 +54,7 @@ void turfGrow(){
  vec2 q=cellAt+o;
  float d=distance(q,eye.xz);
  float rnd=fract(position.z+roll*7.13),rn2=fract(rnd*57.31+seed.x*3.17);
- vec4 m=texture2D(turfM,(q+vec2(600.,550.))/160.);
+ vec4 m=textureLod(turfM,(q+vec2(600.,550.))/160.,0.);
  // 越遠葉片越少、越寬，整體覆蓋率不變，遠近之間沒有分界線。
  float keep=far?1.-smoothstep(.72,1.,d/turfSet.x)*.9:1./(1.+pow(max(d-6.,0.)/11.,1.55));
  float grow=smoothstep(0.,.10,keep*m.r-rank);

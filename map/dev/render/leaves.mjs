@@ -83,7 +83,7 @@ void leafGrow(){
  vec3 eye=(-viewMatrix[3].xyz)*mat3(viewMatrix);
  vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
  float d=distance(world,eye);
- vec3 c=texture2D(leafMap,leafUV,1.5).rgb;
+ vec3 c=textureLod(leafMap,leafUV,1.5).rgb;
  c*=c;
  // 樹枝、樹幹露出的地方不長葉。
  float green=smoothstep(-.012,.02,c.g-c.r*.94);
