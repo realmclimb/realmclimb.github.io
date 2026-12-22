@@ -1,0 +1,196 @@
+"""重擺武器姿勢的引擎（在 Blender 的 Python 執行）。
+身體沿用遊戲每一個動作片段；手臂讀成人體關節角度，由 plan_<武器>.py 決定怎麼改；引擎負責擺回骨架、求雙手握柄、
+檢查關節角度與穿插、匯出成遊戲的資料格式。用法見 README.md。"""
+import importlib, sys
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from rig import *
+from arm import *
+from mathutils import Quaternion
+from mathutils.bvhtree import BVHTree
+SIDE = {'L': ('Left', 1), 'R': ('Right', -1)}
+LOOP = {'Idle', 'Sword_Idle', 'MH_WALK', 'MH_RUN', 'Walking_Backwards', 'Running_Strafe_Left', 'Running_Strafe_Right', 'Sword_Block'}
+PALM = np.array((.046, .084, -.017))      # 掌心握點（左手；右手 X 變號）
+
+
+def mix(A, B, f):
+    out = {}
+    for k in A:
+        a, b = A[k], B[k]; q = Matrix(a[:3, :3].tolist()).to_quaternion().slerp(Matrix(b[:3, :3].tolist()).to_quaternion(), float(f))
+        m = np.eye(4); m[:3, :3] = np.array(q.to_matrix()); m[:3, 3] = a[:3, 3] * (1 - f) + b[:3, 3] * f; out[k] = m
+    return out
+
+
+def rx(deg): a = R(deg); return np.array(((1, 0, 0), (0, np.cos(a), -np.sin(a)), (0, np.sin(a), np.cos(a))))
+def mat(rot, pos): m = np.eye(4); m[:3, :3] = rot; m[:3, 3] = pos; return m
+
+
+class Clips:
+    """遊戲的動作。優先用實際遊玩錄到的（tape：站走跑與三連擊；moves：重擊、劍技、格擋、翻滾…），因為遊戲會在原片段上再加瞄準與傾身；
+    沒打到的才用單獨播放的片段（clips）。"""
+    def __init__(self, src, sex, tape):
+        d = load(f'{src}/clips{sex}.json.gz'); self.sex, self.names, self.parent = sex, d['names'], d['parent']; self.raw = d['clips']; self.memo = {}; self.runs = {}; self.note = {}
+        for f in tape['frames']: f['n'] = f['cur']; f['tag'] = f['s']
+        ex = Path(f'{src}/moves{sex}.json.gz')
+        for D in [tape] + ([load(str(ex))] if ex.exists() else []):
+            names, last = D['names'], None
+            for f in D['frames']:
+                if f['n'] == '__split' or 0 < f['p'] < 1: last = None; continue
+                u = f['t'] / f['dur']; key = (f['n'], f['p'] == 1)
+                if not last or last[0] != key or last[2] != f['tag'] or u < last[1][-1][0] - 1e-6: last = (key, [], f['tag']); self.runs.setdefault(key, []).append(last)
+                last[1].append((u, f['base'], names))
+    def real(self, n): return self.raw[n].get('same', n)
+    def dur(self, n): return self.raw[self.real(n)]['dur']
+    def run(self, n, up):
+        """涵蓋最完整的一次實際播放。頭尾缺太多就不用"""
+        L = [r for k in {n, self.real(n)} | {a for a in self.raw if self.real(a) == self.real(n)} for r in self.runs.get((k, up), [])]
+        L = [r for r in L if len(r[1]) > 6 and r[1][0][0] < .12]
+        return max(L, key=lambda r: r[1][-1][0]) if L else None
+    def frames(self, n, count, up=True, loop=False):
+        k = (n, up)
+        if k not in self.memo:
+            r = self.run(n, up); W = lambda row, names: {b: unit(M4(m)) for b, m in zip(names, row)}
+            if r and r[1][-1][0] > (.9 if loop else .55): u, F = [x[0] for x in r[1]], [W(x[1], x[2]) for x in r[1]]; self.note[n] = f'實錄 {r[2]} {u[0]:.2f}～{u[-1]:.2f}'
+            else: F = [W(f, self.names) for f in self.raw[self.real(n)]['frames']]; u = [i / (len(F) - 1) for i in range(len(F))]; self.note[n] = '單播片段'
+            if loop: u, F = [u[-1] - 1] + u + [u[0] + 1], [F[-1]] + F + [F[0]]
+            self.memo[k] = u, F
+        u, F = self.memo[k]; out = []
+        for i in range(count + 1):
+            if loop and i == count: out.append(out[0]); break
+            x = i / count; j = int(np.clip(np.searchsorted(u, x) - 1, 0, len(u) - 2)); out.append(mix(F[j], F[j + 1], np.clip((x - u[j]) / max(1e-6, u[j + 1] - u[j]), 0, 1)))
+        return out
+
+
+def angles(W, sex): T = yaw(W['Spine2']); return {s: read(W[n + 'Arm'], W[n + 'ForeArm'], W[n + 'Hand'], k, sex, T) for s, (n, k) in SIDE.items()}
+
+
+def limb(W, q, s, sex):
+    """只算一條手臂：回傳上臂、前臂、手掌的矩陣"""
+    n, k = SIDE[s]; l1, l2 = [float(np.linalg.norm(W[n + b][:3, 3] - W[n + a][:3, 3])) for a, b in (('Arm', 'ForeArm'), ('ForeArm', 'Hand'))]
+    return build(q, k, sex, W[n + 'Arm'][:3, 3], yaw(W['Spine2']), l1, l2)
+
+
+def put(W, q, sex):
+    W = dict(W)
+    for s, (n, k) in SIDE.items():
+        old = W[n + 'Hand']; A = limb(W, q[s], s, sex)
+        for x, m in zip(('Arm', 'ForeArm', 'Hand'), A): W[n + x] = m
+        mv = W[n + 'Hand'] @ np.linalg.inv(old)
+        for b in W:
+            if b.startswith(n + 'Hand') and b != n + 'Hand': W[b] = mv @ W[b]
+    return W
+
+
+def palm(H, s): return H[:3, 3] + H[:3, :3] @ (PALM * (SIDE[s][1], 1, 1))
+
+
+def solve(W, sex, q0, sides, goal, keep=.012, tight=None, rounds=40, limit=None):
+    """找出最接近 q0、又滿足 goal 的關節角度。goal({側: 手掌矩陣, 側+'e': 手肘位置}) 回傳誤差陣列（公尺或弧度，已乘權重）。
+    關節角度永遠夾在人體範圍內；keep 越大越不想離開 q0"""
+    lim = {**LIMIT, **(limit or {})}; lo = np.array([lim[k][0] for _ in sides for k in KEYS], float); hi = np.array([lim[k][1] for _ in sides for k in KEYS], float)
+    x0 = np.array([q0[s][k] for s in sides for k in KEYS], float); x = np.clip(x0, lo, hi); w = np.array([(tight or {}).get(k, 1) for _ in sides for k in KEYS]) * keep
+    n = len(sides)
+    def one(x, i): a = limb(W, dict(zip(KEYS, x[7 * i:7 * i + 7])), sides[i], sex); return a[2], a[1][:3, 3]
+    def total(P, x):
+        H = {}
+        for s, p in zip(sides, P): H[s], H[s + 'e'] = p
+        return np.concatenate((np.atleast_1d(goal(H)), R(x - x0) * w))
+    def res(x): return total([one(x, i) for i in range(n)], x)
+    lam = 1e-3; r = res(x); c = r @ r
+    for _ in range(rounds):
+        J = np.empty((len(r), len(x))); P = [one(x, i) for i in range(n)]
+        for j in range(len(x)): y = x.copy(); y[j] += .25; Q = list(P); Q[j // 7] = one(y, j // 7); J[:, j] = (total(Q, y) - r) / .25      # 一次只動一條手臂
+        g = J.T @ r; H = J.T @ J
+        for _ in range(6):
+            y = np.clip(x - np.linalg.solve(H + lam * np.diag(np.diag(H) + 1e-9), g), lo, hi); ry = res(y); cy = ry @ ry
+            if cy < c: break
+            lam *= 6
+        else: break
+        done = c - cy < 1e-9; x, r, c, lam = y, ry, cy, lam / 4
+        if done: break
+    out = {s: dict(q0[s]) for s in q0}
+    for i, s in enumerate(sides): out[s] = dict(zip(KEYS, (float(v) for v in x[7 * i:7 * i + 7])))
+    return out, float(np.sqrt(c))
+
+
+def aim(H, d): return H[:3, 2] - d     # 拇指方向（武器長軸）與目標方向的差；差越大誤差越大，不會卡在反方向
+
+
+class Body:
+    """簡化的身體：軀幹、頭、兩腿的膠囊。求解時讓武器離開它；真正的穿插另用三角面檢查"""
+    def __init__(self, W, pad=0):
+        P = lambda n: W[n][:3, 3]; up = W['Head'][:3, 1]; self.c = [(P('Hips'), P('Spine1'), .135 + pad), (P('Spine1'), P('Neck'), .13 + pad), (P('Head') + up * .1, P('Head') + up * .2, .225 + pad)]
+        for s in ('Left', 'Right'): self.c += [(P(s + 'UpLeg'), P(s + 'Leg'), .085 + pad), (P(s + 'Leg'), P(s + 'Foot'), .075 + pad)]
+    def push(self, pts):
+        """每個點陷進身體多深（公尺）"""
+        out = []
+        for a, b, r in self.c:
+            ab = b - a; t = np.clip(((pts - a) @ ab) / (ab @ ab), 0, 1)[:, None]; out.append(np.maximum(0, r - np.linalg.norm(pts - a - ab * t, axis=1)))
+        return np.max(out, 0)
+
+
+def best(W, sex, starts, sides, goal, last=None, stick=.02, **kw):
+    """從幾個起點各求一次，取誤差最小、又離上一格不遠的那個"""
+    res = []
+    for q0 in starts:
+        q, e = solve(W, sex, q0, sides, goal, **kw); far = 0 if last is None else np.linalg.norm([R((q[s][k] - last[s][k] + 180) % 360 - 180) for s in sides for k in KEYS]); res.append((e * e + (stick * far) ** 2, q, e))
+    r = min(res, key=lambda r: r[0]); return r[1], r[2]
+
+
+class Pose:
+    """一格結果：骨架、武器（name → (握在哪隻手或 None＝掛在背上, 4×4 角色座標)）、手指握緊程度、關節角度"""
+    def __init__(self, W, q, gear, close): self.W, self.q, self.gear, self.close = W, q, gear, close
+
+
+class Kit:
+    def __init__(self, src, kind, sex):
+        self.kind, self.sex, self.src = kind, sex, src; self.d = load(f'{src}/{kind}{sex}.json.gz'); self.clips = Clips(src, sex, self.d); self.plan = importlib.import_module('plan_' + kind)
+        f = self.d['frames'][0]; S = np.linalg.inv(unit(M4(f['now'][self.d['names'].index('Spine2')])))
+        self.stow = {k: S @ unit(M4(v)) for k, v in f['gear'].items()}          # 收起時武器相對胸骨的位置
+        self.poses = {}
+    def hang(self, W, name): return W['Spine2'] @ self.stow[name]
+    def held(self, W, s, tilt=0, slide=0, turn=None):
+        """握在 s 手的武器矩陣。tilt＝刀柄往指尖方向斜握幾度；slide＝沿長軸挪動；turn＝額外旋轉"""
+        r = rx(-tilt); r = r if turn is None else r @ turn; m = mat(r, PALM * (SIDE[s][1], 1, 1)); m[:3, 3] += m[:3, 2] * slide; return W[SIDE[s][0] + 'Hand'] @ m
+    def make(self, only=None):
+        for key, spec in self.plan.STATES.items():
+            if only and key not in only: continue
+            F = self.clips.frames(spec['clip'], spec['n'], not key.startswith('dn:') and key != 'draw', spec['clip'] in LOOP); base = [angles(W, self.sex) for W in F]
+            self.poses[key] = self.plan.pose(self, key, spec, F, base)
+        return self
+
+
+# ---------- 檢查 ----------
+class Check:
+    def __init__(self, rig):
+        self.rig = rig; o = next(o for o in rig.objs if o.name.startswith('Mesh_0')); self.body = o; names = {g.index: g.name for g in o.vertex_groups}; tag = []
+        for v in o.data.vertices:
+            n = names[max(v.groups, key=lambda g: g.weight).group]; s = 'L' if n.startswith('Left') else 'R'
+            tag.append('hand' + s if 'Hand' in n else 'arm' + s if n.endswith('Arm') else 'leg' if any(x in n for x in ('Leg', 'Foot', 'Toe')) else 'trunk')
+        self.tri = {}
+        for p in o.data.polygons:
+            t = [tag[i] for i in p.vertices]; self.tri.setdefault(max(set(t), key=t.count), []).append(tuple(p.vertices))
+    def body_trees(self):
+        bpy.context.view_layer.update(); m = self.body.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); a = np.empty(len(m.vertices) * 3); m.vertices.foreach_get('co', a); a = a.reshape(-1, 3)
+        head = [self.world(o) for o in self.rig.parts.get('Head', []) or []]
+        self.pts = a; T = {k: BVHTree.FromPolygons(a.tolist(), t) for k, t in self.tri.items()}
+        if head: T['head'] = head[0]
+        return T
+    def world(self, part):
+        o = part[0]; me = o.data; W = np.array(o.matrix_world); v = np.empty(len(me.vertices) * 3); me.vertices.foreach_get('co', v)
+        return BVHTree.FromPolygons((v.reshape(-1, 3) @ W[:3, :3].T + W[:3, 3]).tolist(), [tuple(p.vertices) for p in me.polygons])
+    def hits(self):
+        """回傳 {武器: {部位: 相交的三角面對數}}，只列有相交的"""
+        T = self.body_trees(); out = {}
+        for n, l in self.rig.parts.items():
+            if not n.startswith('trial'): continue
+            for part in l:
+                t = self.world(part)
+                for k, b in T.items():
+                    c = len(t.overlap(b))
+                    if c: out.setdefault(n, {}); out[n][k] = out[n].get(k, 0) + c
+        return out
+
+
+def over(q, limit=None):
+    l = {**LIMIT, **(limit or {})}; return [f'{s}{k}{q[s][k]:.0f}' for s in q for k in KEYS if not l[k][0] - .6 <= q[s][k] <= l[k][1] + .6]
