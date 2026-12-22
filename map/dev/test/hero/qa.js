@@ -486,7 +486,9 @@ window.qa = async () => {
       const g = DODGES[kind] || DODGES.step,
         n = kind === 'right' ? 'Dodge_Right' : g.clip
       const a = hPlay(n, 0.05, (heroActs[n].getClip().duration / g.dur) * (kind === 'roll' ? 1 : 0.85))
-      const e = (t) => 1 - Math.max(0, 1 - t / g.dur) ** 2.2
+      // 攝影棚與實機使用同一條路程曲線，首格的前一時刻不得小於零。
+      const travel = dodgeTravel(kind)
+      const e = (t) => travel(Math.min(1, Math.max(0, t / g.dur)))
       seq(g.dur, (t) => {
         const s = g.dist * (e(t) - e(t - dt))
         if (kind === 'roll' || kind === 'back') hero.position.z += kind === 'roll' ? s : -s

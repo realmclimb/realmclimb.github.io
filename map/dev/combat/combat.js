@@ -1158,13 +1158,31 @@ function stepAtk(dt){const a=CB.atk,A=a.A;const tp=a.t;a.t+=dt*(D.atkSpeed||1); 
  return{lock:true,anim:true}}
 // T67：按 MH_ROLL 蹬地、騰空翻身、落腳分配行程。三次插值在接點維持相同速度。
 function rollSegment(t,a,b,va,vb){return a+(b-a)*t*t*(3-2*t)+t*(1-t)*((1-t)*va-t*vb)}
-function rollTravel(u){
- if(u<.275)return rollSegment(u/.275,0,.145,.72*.275,.47*.275);
- if(u<.85)return rollSegment((u-.275)/.575,.145,.84,.47*.575,1.24*.575);
- if(u<.95)return rollSegment((u-.85)/.1,.84,.964,1.24*.1,1.2*.1);
- return rollSegment((u-.95)/.05,.964,1,1.2*.05,0)
+// 用累積路程的差推進碰撞位置。後撤前 45 毫秒加速，無敵結束時接回原路程及斜率。
+function dodgeEase(u){return 1-Math.pow(1-u,2.2)}
+// 後撤初速 18.33 m/s 與衝撞相同。再低會把本來拉開後才被追上的情境變成完美閃避。
+const backJoin=DODGES.back.iframe/DODGES.back.dur,backAt=dodgeEase(backJoin),backSlope=2.2*Math.pow(1-backJoin,1.2);
+function backTravel(u){
+ if(u<.125)return rollSegment(u/.125,0,.222,1.5*.125,2*.125);
+ if(u<backJoin)return rollSegment((u-.125)/(backJoin-.125),.222,backAt,2*(backJoin-.125),backSlope*(backJoin-.125));
+ return dodgeEase(u)
 }
-function stepDodge(dt){const d=CB.dodge,G=d.G,e=d.kind==='roll'&&heroActs.MH_ROLL?rollTravel:u=>1-Math.pow(1-u,2.2);if(d.t<G.dur*.7&&Math.random()<.35)dust(E(P.X,P.Y,gridH(P.X,P.Y)+.12),1,.25,.9,.45,0xb0a080,1,.4);const u0=Math.min(1,d.t/G.dur);d.t+=dt;const u1=Math.min(1,d.t/G.dur);const s=(e(u1)-e(u0))*G.dist;
+function rollTravel(u){
+ if(u<.275){
+  const base=rollSegment(u/.275,0,.145,.72*.275,.47*.275);
+  // 只重分配起步的 84 毫秒，之後直接使用原翻身曲線。
+  return u<.15?base-.72*u*(1-u/.15)**3:base
+ }
+ if(u<.85)return rollSegment((u-.275)/.575,.145,.84,.47*.575,1.24*.575);
+ // 落地後用最後 15% 行程時間卸力。
+ const t=(u-.85)/.15;
+ return .84+.186*t-.026*t**7+.004*t**6*(1-t)
+}
+function dodgeTravel(kind){
+ if(kind==='roll'&&heroActs.MH_ROLL)return rollTravel;
+ return kind==='roll'||kind==='back'?backTravel:dodgeEase
+}
+function stepDodge(dt){const d=CB.dodge,G=d.G,e=dodgeTravel(d.kind);if(d.t<G.dur*.7&&Math.random()<.35)dust(E(P.X,P.Y,gridH(P.X,P.Y)+.12),1,.25,.9,.45,0xb0a080,1,.4);const u0=Math.min(1,d.t/G.dur);d.t+=dt;const u1=Math.min(1,d.t/G.dur);const s=(e(u1)-e(u0))*G.dist;
  tryMoveSwept(P.X+Math.sin(d.dir)*s,P.Y+Math.cos(d.dir)*s);
  if(d.t>=G.dur){CB.dodge=null;CB.dashWin=G.win;CB.dashKind=d.kind;const q=CB.queued;CB.queued=null;if(q==='L')tryAttack();else if(q==='H')tryHeavy();if(!CB.atk&&!CB.charge)afterAction()}
  return{lock:true,anim:true}}
