@@ -46,6 +46,9 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
   const [R, L, Pn, S, MM, V2, deer, HO, FC, SH] = await Promise.all(
     ['wolf_rig', 'locomotion', 'pounce', 'species', 'mob_motion', 'motion_v2', 'deer', 'handoff', 'fall_clip', 'show'].map(mod),
   )
+  // 舊版沒有片段平滑模組時照原樣播，才能拿同一支舞台比新舊
+  const CV = await mod('curve').catch(() => null),
+    fine = (c) => (CV ? CV.smoothClip(T, c) : c)
   const P = { X: 0, Y: 0, y: 0, head: 0 },
     CB = { hp: 1e9, shake: 0 },
     MOBS = [],
@@ -89,10 +92,10 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
       : 'function mobSep(){}',
     'function packStep(dt){mobSep();PACK_T-=dt;packPick()}',
     'function setMods(o,f){WOLFMOD=o;mobFloor=f}',
-    'return {chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap}',
+    'return {chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap,locoAnim}',
   ].join('\n')
   const G = new Function('__env', 'with(__env){return (function(){' + code + '})()}')(scope)
-  const mods = { R, L, Pn, S, MM, HO, FC, SH, sp: {} }
+  const mods = { CV, R, L, Pn, S, MM, HO, FC, SH, sp: {} }
   for (const [sp, q] of Object.entries(G.QSP)) {
     const ms = json(q.ms),
       sup = json(q.sup)
@@ -103,7 +106,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     }
   }
   G.setMods(mods, ground)
-  const retime = new Function('cbClips', 'sp', 'chargeLow', cut(page, "if(sp==='deer')for(const clip of cbClips)", "const base=await loadGLB("))
+  const retime = new Function('cbClips', 'sp', 'chargeLow', 'WOLFMOD', 'THREE', cut(page, "if(sp==='deer')for(const clip of cbClips)", "const base=await loadGLB("))
   async function spawn(sp, X = 600, Y = 550, head = 0) {
     const spec = G.SPEC[sp],
       base = await gltf(sp)
@@ -111,15 +114,17 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     const cbx = spec.cbx ? json('c/' + spec.cbx + '.json') : null,
       moves = json('c/' + sp + '.json')
     const extra = cbx ? Object.values(cbx).map((j) => T.AnimationClip.parse(j)) : []
-    retime(extra, sp, G.chargeLow)
+    retime(extra, sp, G.chargeLow, mods, T)
     const clips = {}
-    for (const c of spec.all ? Object.keys(moves) : spec.clips) if (moves[c]) clips[c] = T.AnimationClip.parse(moves[c])
+    for (const c of spec.all ? Object.keys(moves) : spec.clips) if (moves[c]) clips[c] = fine(T.AnimationClip.parse(moves[c]))
     if (sp === 'deer')
-      for (const [n, j] of Object.entries(deer.deerClips(json('c/deer_meshy.json'), k))) clips[n] = T.AnimationClip.parse(j)
+      for (const [n, j] of Object.entries(deer.deerClips(json('c/deer_meshy.json'), k))) clips[n] = fine(T.AnimationClip.parse(j))
     const rig = mods.sp[sp] ? G.wolfRigMake(g, cbx, sp) : null
     const mix = new T.AnimationMixer(g.children[0]),
       acts = {}
-    for (const c of [...Object.values(clips), ...extra]) acts[c.name] = mix.clipAction(c)
+    // 鍵名照遊戲：野鹿小跑的片段本名是 ibex_trot，用本名當鍵會找不到，步態混合整段不會跑
+    for (const c in clips) acts[c] = mix.clipAction(clips[c])
+    for (const c of extra) acts[c.name] = mix.clipAction(c)
     const m = {
       g, mix, acts, spec, sp, X, Y, hx: X, hy: Y, y: ground(X - 600, 550 - Y), rad: 8, head, st: 'idle', t: 1e3, uT: 1e3,
       v: spec.v * k, r: Math.max(0.4, spec.len * 0.3), o: true, rig, hide: false,

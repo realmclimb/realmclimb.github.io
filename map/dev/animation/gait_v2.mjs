@@ -170,8 +170,8 @@ export function deerGait(T, m, skin) {
     const left = trot < 1 ? 0 : 1,
       u = trot < 1 ? trot : run
     const stride = mix(
-      mix(clips[0].duration * 0.76, clips[1].duration * 1.91, trot),
-      clips[2].duration * 8,
+      mix(clips[0].duration * 1, clips[1].duration * 1.9, trot),
+      clips[2].duration * 7.2,
       run,
     )
     phase = wrap(phase + distance / Math.max(0.1, stride))

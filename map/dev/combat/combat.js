@@ -1551,7 +1551,7 @@ const GAIT_PHASE={I_fawn_walk02:0,I_horse_Canter:.67,I_horse_Sprint:.02};
 function gaitAt(m,n){const a=m.acts[m.cb.anim],b=m.acts[n],p=GAIT_PHASE[m.cb.anim],q=GAIT_PHASE[n];
  if(p===undefined||q===undefined||!a||!b||!a.isRunning())return Math.random()*.3;
  const u=a.time/a.getClip().duration-p+q;return (u-Math.floor(u))*b.getClip().duration}
-const STRIDE={I_fawn_walk02:[.88,1.5],I_horse_Canter:[2.12,1.5],I_horse_Sprint:[7.2,1.5],D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[8,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
+const STRIDE={I_fawn_walk02:[.95,1.5],I_horse_Canter:[2.6,1.5],I_horse_Sprint:[6.4,1.5],D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[7.2,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
 const MOVEDIR=[0,.45,-.45,.9,-.9,1.4,-1.4,2.1,-2.1];   // Codex #12：常數，不每格新建。12-14 加到 ±2.1 rad：正面被樹或牆擋住時能沿著邊緣滑過去（全生物測試：野豬卡在樹後）
 function mobMoveTo(m,dt,tx,ty,spd,turn=7){const dx=tx-m.X,dy=ty-m.Y,d=Math.hypot(dx,dy);const v=m.v1||0,dh=ang(Math.atan2(dx,dy)-m.head);
  const tr=turn*(1-.5*Math.min(1,v/7));mobTurn(m,CL(dh,-dt*tr,dt*tr));

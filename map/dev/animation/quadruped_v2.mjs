@@ -85,7 +85,7 @@ export function animal(T, m, skin) {
     tail = find('tail1') || find('tail2') || find('tail_02'),
     tip = find('tail4')
   const ears = (wolf || boar) && !earL ? pinnae(T, skin, wolf) : null
-  const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g),
+  const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g, deer || goat),
     feet = support(T, skin, false)
   const gait = deer ? deerGait(T, m, skin) : null
   const pivot = deer || goat ? pivotSteps(T, 4, m.spec?.len || 1.7, skin, g.scale.x * model.scale.x) : null
@@ -245,8 +245,10 @@ export function animal(T, m, skin) {
     const sink = (claw ? 0.3 : 1) * loading + 0.6 * plant + 0.61 * feint
     const arch = ramp(5, wave(st === 'wind' ? c.t / c.wind : 0, 0.03, 0.94))
     const scanning = Math.sin(1.85 * t) * wait
-    const flex = (0.019 * trot + 0.044 * fast) * phase
-    const shift = (0.035 * scanning + 0.029 * trot * phase - 0.084 * bend) * weight
+    // 走跑的起伏與前後擺原片本來就有。再疊一份、蹄子又釘在原地，野鹿、岩羊幾乎伸直的腿每格都在抖（身體差一公分，膝蓋就折二十度）
+    const sway = cat ? 1 : 0
+    const flex = (0.019 * trot + 0.044 * fast) * phase * sway
+    const shift = (0.035 * scanning + 0.029 * trot * phase * sway - 0.084 * bend * (deer || goat ? 0.4 : 1)) * weight
     // 切段頭幾格用上一姿勢制動。受擊不鎖死四肢，預備到出手沿用同一段時間。
     for (let i = 0; i < bones.length; i++) {
       const j = bones[i]
@@ -320,15 +322,15 @@ export function animal(T, m, skin) {
     const dip = pivot ? (slew[8] = fresh ? 0 : slew[8] + clamp((pivot.active ? 1 : 0) - slew[8], dt * 8)) * (goat ? 0.075 : 0.03) : 0
     const height =
       scale *
-      (-dip + (pivot ? 0.9 * slew[9] : 0) / scale - gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight)
+      (-dip + (pivot ? 0.9 * slew[9] : 0) / scale - gather - 0.071 * recoil + (deer || goat ? 0.008 : 0.032) * wait * breath + flex - (deer || goat ? 0 : 0.034) * Math.abs(bend) + 0.09 * flight)
     const surge =
       scale *
-      (-0.2 * loading + (claw ? 0.06 : 0.195) * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3))
+      (-0.2 * loading + (claw ? 0.06 : 0.195) * launch - 0.14 * recoil + 0.21 * feint + (deer || goat ? 0.008 : 0.032) * wait * Math.cos(t * 2.3))
     offset.set(shift, height * weight, surge * weight).divide(g.scale)
     model.position.add(offset)
     if (lunge.now > 0) model.position.add(offset.copy(lunge.v).applyQuaternion(inv.copy(g.quaternion).invert()).divide(g.scale))
     const lean = clamp(bend * (0.18 + 0.3 * moving), 0.24)
-    const pulse = 0.048 * breath * wait + 0.052 * trot * phase + 0.11 * fast * Math.sin(cycle - 0.7)
+    const pulse = 0.048 * breath * wait * (deer || goat ? 0.4 : 1) + (0.052 * trot * phase + 0.11 * fast * Math.sin(cycle - 0.7)) * sway
     rotate(
       hip,
       weight * (0.07 * loading - 0.065 * plant),

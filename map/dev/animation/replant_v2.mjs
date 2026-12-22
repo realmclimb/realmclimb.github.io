@@ -1,6 +1,8 @@
 import { ease } from './timing.mjs'
 // 追擊時若承重腳在一格跨越大半步，以短弧接回新落點。只轉肩髖和肘膝，保持掌朝向。
-export function replant(T, skin, speed, group) {
+// straight＝腿幾乎伸直的動物（野鹿、岩羊）。伸直時蹄子只要近一公分，膝蓋就得折二十度，一格一格抖；
+// 靠近伸直就漸進地縮、伸，差的那幾公釐讓蹄子讓一點，肉眼看不到
+export function replant(T, skin, speed, group, straight = false) {
   const legs = []
   for (const end of skin.skeleton.bones) {
     if (!/Horselink[LR]$/.test(end.name)) continue
@@ -139,7 +141,13 @@ export function replant(T, skin, speed, group) {
             dir.lerp(v, amount * (1 - fade))
           }
         }
-        const len = Math.max(Math.abs(l - m) + 0.0001, Math.min(l + m - 0.0001, dir.length()))
+        let want = dir.length()
+        if (straight) {
+          const now = Math.min(l + m - 0.0002, c.distanceTo(a)), soft = 0.022 * (l + m) * ease((now / (l + m) - 0.93) / 0.05)
+          const d = now - want, room = l + m - now
+          if (soft > 0) want = d > 0 ? now - (d * d) / (d + soft) : now + room * (1 - Math.exp(d / Math.max(room, 1e-5)))
+        }
+        const len = Math.max(Math.abs(l - m) + 0.0001, Math.min(l + m - 0.0001, want))
         dir.normalize()
         pole.subVectors(b, a)
         v.subVectors(c, a).normalize()
