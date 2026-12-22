@@ -13,7 +13,10 @@ uniform vec2 pixel,clipRange;
 uniform float extra, glowEnabled, solar, hasLight, rain188;
 uniform vec3 rainTint,beamTint;
 uniform sampler2D lightField, glowNear, glowFar, around;
-uniform vec2 aroundCell;
+uniform vec2 aroundCell,lens;
+uniform highp sampler2D vistaZ;
+uniform mat4 vistaFromEye,nearFromEye;
+uniform float vistaBias,hasVista,vistaTexel;
 uniform float hasAround;
 varying vec2 coord;
 float eye(vec2 p){
@@ -37,6 +40,21 @@ vec4 surround(float z){
   sum+=w*texture2D(around,p);n+=w;
  }
  return sum/n;
+}
+// 日光陰影圖範圍外的影子：樹、城牆、山坡投在遠處草原上。
+float distantShade(float z){
+ vec3 e=vec3((coord*2.-1.)*lens*z,-z);
+ vec3 s=(nearFromEye*vec4(e,1.)).xyz;
+ float inside=1.-smoothstep(.40,.49,max(abs(s.x-.5),abs(s.y-.5)));
+ if(inside>.999)return 0.;
+ vec3 p=(vistaFromEye*vec4(e,1.)).xyz;
+ if(max(abs(p.x-.5),abs(p.y-.5))>.499)return 0.;
+ float turn=6.2831853*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),hit=0.;
+ for(int i=0;i<6;i++){
+  float a=turn+float(i)*2.399963,r=sqrt((float(i)+.5)/6.)*1.7;
+  hit+=step(texture2D(vistaZ,p.xy+vec2(cos(a),sin(a))*r*vistaTexel).x,p.z-vistaBias);
+ }
+ return hit/6.*(1.-inside)*(1.-smoothstep(300.,680.,z));
 }
 vec3 settle(vec3 c,vec4 a){
  // 直射陽光下的面只壓一點，背光面壓足。遮蔽帶一點物體本身的顏色，避免變成髒灰。
@@ -63,6 +81,11 @@ void main(){
  }
  if(extra>.5){
   occ+=cavity((h*2.+v)*r*.22,z)+cavity((h-v*2.)*r*.22,z)+cavity((h*2.-v)*r*.22,z)+cavity((h+v*2.)*r*.22,z);
+ }
+ if(hasVista>.5&&z<680.){
+  // 本來就背光的面已經夠暗，只壓受光面。
+  float far=distantShade(z)*solar*smoothstep(.10,.38,dot(c,vec3(.2126,.7152,.0722)));
+  c*=mix(vec3(1.),vec3(.55,.63,.74),far);
  }
  if(hasAround>.5){
   c=settle(c,surround(z));occ*=.45;
@@ -137,7 +160,9 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     lightField: { value:null },
     glowNear: { value:null },
     glowFar: { value:null },
-    around: { value:null }, aroundCell: { value:new T.Vector2(1,1) }, hasAround: { value:0 },
+    around: { value:null }, aroundCell: { value:new T.Vector2(1,1) }, hasAround: { value:0 }, lens: { value:new T.Vector2() },
+    vistaZ: { value:null }, vistaFromEye: { value:new T.Matrix4() }, nearFromEye: { value:new T.Matrix4() },
+    vistaBias: { value:0 }, hasVista: { value:0 }, vistaTexel: { value:0 },
   }
   const material = new T.ShaderMaterial({
     uniforms,
@@ -212,6 +237,16 @@ export function finishPass(T, renderer, water, waters, trim = '') {
         uniforms.beamTint.value.copy(sun.color).multiplyScalar(Math.min(1,sun.intensity))
         air.draw(view,sun,cloud?.lighting,wx,w,h,uniforms.glowEnabled.value)
       }
+      const far=api.vista?.map.value&&uniforms.hasLight.value?api.vista:null, e=view.projectionMatrix.elements
+      uniforms.lens.value.set(1/e[0],1/e[5])
+      uniforms.hasVista.value=far?1:0
+      uniforms.vistaZ.value=far?far.map.value:null
+      if(far){
+        uniforms.vistaFromEye.value.multiplyMatrices(far.matrix.value,view.matrixWorld)
+        uniforms.nearFromEye.value.multiplyMatrices(sun.shadow.matrix,view.matrixWorld)
+        uniforms.vistaBias.value=far.bias.value
+        uniforms.vistaTexel.value=1/far.map.value.image.width
+      }
       const near=trim==='noao'?null:shade.draw(view,q,w,h,px)
       uniforms.around.value=near;uniforms.hasAround.value=near?1:0
       uniforms.aroundCell.value.set(1/Math.ceil(w/2),1/Math.ceil(h/2))
@@ -220,5 +255,6 @@ export function finishPass(T, renderer, water, waters, trim = '') {
       renderer.info.autoReset = reset
     }
   }
-  return { draw, release }
+  const api = { draw, release, vista: null }
+  return api
 }

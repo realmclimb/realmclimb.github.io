@@ -215,11 +215,13 @@ export function meter(tier, change, probe={hz:0}) {
 // 只在切檔或顯示器倍率改變時建表，略過硬體上限造成的相同級距。
 export function levels(q, tiers, dpr) {
   const high = tiers.high, base = tiers[q]
-  const list = [{ cloud:q, mirror:true, glow:q==='extreme', shadow:base.sm, ratio:Math.min(dpr,base.pr) }]
+  const list = [{ cloud:q, mirror:true, glow:q==='extreme', shadow:base.sm, ratio:Math.min(dpr*(base.ss||1),base.pr) }]
   function add(diff) {
     const last = list.at(-1)
     if (Object.keys(diff).some(key=>last[key]!==diff[key])) list.push({...last,...diff})
   }
+  // 超取樣最先退一級，畫面內容不變，只是邊緣稍粗。
+  if (base.ss>1) add({ratio:Math.max(Math.min(high.pr,dpr),list[0].ratio-dpr*.25)})
   // 4060 Ti 暴雨 74 fps，先讓極限退至超高的 32 步與較小雲緩衝。
   if (q==='extreme') add({cloud:'ultra'})
   else add({cloud:'high'})
@@ -231,7 +233,7 @@ export function levels(q, tiers, dpr) {
   }
   add({shadow:Math.min(base.sm,high.sm)})
   const floor = Math.min(high.pr,dpr)
-  for (let r=list[0].ratio; r>floor; r-=.25) add({ratio:Math.max(floor,r-.25)})
+  for (let r=list.at(-1).ratio; r>floor; r-=.25) add({ratio:Math.max(floor,r-.25)})
   return list
 }
 
