@@ -40,7 +40,7 @@ class Backend:
     """mode：up 正常、down 斷線、gone 憑證作廢、其他數字＝登入服務回那個狀態碼。rows 是每個 uid 的雲端存檔。"""
     def __init__(self, mode, rows=None):
         self.mode, self.rows = mode, rows or {}
-        self.signups, self.writes, self.errors = 0, [], []
+        self.signups, self.writes, self.errors, self.lose = 0, [], [], 0
         self.rest, self.after, self.tokens, self.build = None, None, [], ''   # rest：只有資料庫故障的狀態碼；after：429 附的等待秒數
 
     def route(self, r):
@@ -88,11 +88,18 @@ class Backend:
         if u.path.endswith('/rpc/player_save_v'):
             b = q.post_data_json
             cur = (row or {}).get('map1', {}).get('sv', 0)
-            if b.get('p_sv') and cur > b['p_base']:
-                return reply(dict(ok=False, sv=cur, dev='other', t=1))
+            dev = (row or {}).get('map1', {}).get('dev')
+            # 和 save_version.sql 相同：別台寫的較新才拒絕；同一台重送已收過的那一版，回 stale、不算衝突
+            if b.get('p_sv') and cur > b['p_base'] and dev != b['p_dev']:
+                return reply(dict(ok=False, sv=cur, dev=dev, t=1))
+            if b.get('p_sv') and cur >= b['p_sv']:
+                return reply(dict(ok=True, stale=True, sv=cur, pos=False))
             if b.get('p_sv'):
                 self.rows.setdefault(uid, {}).update(b['p_patch'])
                 self.writes.append((uid, b['p_sv'], b['p_base'], b['p_patch']['map1']['ls'].get('rc_grow')))
+                if self.lose:   # 伺服器收到了，回應在路上掉了
+                    self.lose -= 1
+                    return r.abort()
             return reply(dict(ok=True))
         self.errors.append(u.path)
         return reply({}, 400)
@@ -246,11 +253,20 @@ def used_soon(p, api):
 
 
 def used_late(p, api):
-    """另一頁更晚才寫入：失效畫面已經出來，也要自己恢復。"""
-    p.wait_for_selector('#localPlay:not([hidden])')
-    other_tab(p, .5)
+    """另一頁更晚才寫入：說明在等、不說失效、可以先玩；新憑證一到不用重新整理就接上。"""
     ready(p)
-    assert p.locator('#localPlay').is_hidden() and '失效' not in status(p) and not api.signups
+    assert status(p) == '另一個分頁可能正在更新登入狀態，進度已保留在本機。請稍候或重新登入。', status(p)
+    assert p.locator('#localPlay').is_hidden() and p.locator('#googleLogin').is_visible() and p.locator('#bNew').is_hidden()
+    p.evaluate("window.same=1")
+    p.wait_for_timeout(3000)
+    assert len(api.tokens) == 1, ('等的時候一直重送舊憑證', len(api.tokens))
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+        p.screenshot(path=str(shots / '等另一個分頁_標題.jpg'), type='jpeg', quality=88)
+    api.mode = 'up'
+    other_tab(p, .5)
+    p.wait_for_function('window.same===1&&RCMP.dbg().sv.ready&&RC_ACCOUNT.mode==="online"')
+    assert '恢復' in status(p) and not api.signups
 
 
 def used_playing(p, api):
@@ -263,7 +279,11 @@ def used_playing(p, api):
     p.wait_for_timeout(2500)
     assert p.locator('#mpAsk').count() == 0, '太早說失效'
     p.wait_for_selector('#mpAsk')
-    assert '登入已失效' in p.inner_text('#mpAsk') and not p.evaluate('RCMP.writable')
+    text = p.inner_text('#mpAsk')
+    assert '失效' not in text and '另一個分頁可能正在更新登入狀態，進度已保留在本機。請稍候或重新登入。' in text and '繼續玩' in text, text
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+        p.screenshot(path=str(shots / '等另一個分頁_遊戲中.jpg'), type='jpeg', quality=88)
     api.mode = 'up'
     other_tab(p, .2)
     p.wait_for_selector('#mpAsk', state='detached')
@@ -364,14 +384,22 @@ def real_map(p, api):
         p.screenshot(path=str(shots / '創角送出_連不上雲端.jpg'), type='jpeg', quality=88)
     api.rest = None
     p.evaluate("ccGo.click()")
-    p.wait_for_function("localStorage.rc_cid!=='ca'&&localStorage.rc_name==='新旅人'")
-    print('    新角色已寫入本機', flush=True)
-    try:
-        p.wait_for_function("!document.body.classList.contains('ccm')&&RCMP.saver.state==='synced'", polling=100)
-    except Exception:
-        print('    沒進到遊戲或沒存好', p.evaluate("[document.body.className,ccUI.inert,RCMP.dbg().sv,__mpHost.ccMode]"), flush=True)
-        raise
-    print('    新角色已上雲', api.writes[-1][1:], flush=True)
+    # 四個時間點分開等、分開記：哪一段慢或沒到，一看就知道
+    t0 = time.time()
+    for name, js in [('寫入本機', "localStorage.rc_cid!=='ca'&&localStorage.rc_name==='新旅人'"), ('取回控制權', "!document.body.classList.contains('ccm')&&!window.RC_MODAL"), ('雲端確認', "performance.getEntriesByName('rc-cc-cloud').length>0")]:
+        try:
+            p.wait_for_function(js, polling=100)
+        except Exception:
+            print('    卡在', name, p.evaluate("[document.body.className,!!window.RC_MODAL,RCMP.dbg().sv,__mpHost.ccMode]"), flush=True)
+            raise
+        print(f'    {name}：等到 {time.time() - t0:.1f} 秒', flush=True)
+    m = p.evaluate("Object.fromEntries(['submit','local','control','cloud'].map(k=>[k,performance.getEntriesByName('rc-cc-'+k).at(-1).startTime]))")
+    turn = (m['control'] - m['local']) / 1000
+    print(f"    送出→本機 {(m['local'] - m['submit']) / 1000:.2f} 秒，轉場 {turn:.2f} 秒，本機→雲端確認 {(m['cloud'] - m['local']) / 1000:.2f} 秒", flush=True)
+    frame = p.evaluate("()=>new Promise(ok=>{let n=0,t=performance.now();const f=()=>++n<8?requestAnimationFrame(f):ok((performance.now()-t)/8000);requestAnimationFrame(f)})")
+    print(f'    這台機器每格 {frame:.2f} 秒', flush=True)
+    assert turn < 1.2 + 3 * max(frame, .1) + 1, ('轉場沒有照實際時間走', turn, frame)
+    p.wait_for_function("RCMP.saver.state==='synced'", polling=100)
     assert p.locator('#mpAsk').count() == 0 and api.rows[A]['map1']['ls']['rc_name'] == '新旅人'
     # 新版提示：把時鐘往前撥，不真的等十分鐘
     p.evaluate("window.skip=601000")
@@ -440,6 +468,16 @@ def recreate_outage(pick):
     return run
 
 
+def recreate_lost_reply(p, api):
+    """新角色存到了、回應卻掉了（慢電腦逾時也一樣）：重送時認得是自己寫的，不跳「雲端已經有一個角色」。"""
+    p.wait_for_function('window.up&&RCMP.dbg().sv.ready&&RCMP.saver.state==="synced"')
+    api.writes.clear()
+    api.lose = 1
+    p.evaluate(NEW)
+    p.wait_for_function('RCMP.saver.state==="synced"&&performance.getEntriesByName("rc-cc-cloud").length>0')
+    assert p.locator('#mpAsk').count() == 0 and len(api.writes) == 2 and api.rows[A]['map1']['cid'] == 'cb', api.writes
+
+
 def recreate_moved(p, api):
     """確認重創時雲端是第 5 版；寫入前別台又存到第 9 版：重新問，選了才寫。"""
     p.wait_for_function('window.up&&RCMP.dbg().sv.ready')
@@ -484,6 +522,7 @@ with sync_playwright() as pw:
     case(b, '重創看不到雲端', 'up', recreate_blocked, {A: cloud(5, '{"lv":8}')}, left=3000, rest=503, extra=old)
     for pick in ('new', 'cloud'):
         case(b, f'故障中重創選{pick}', 'up', recreate_outage(pick), {A: cloud(5, '{"lv":8}')}, left=3000, rest=503, extra=old, page='bare.html')
+    case(b, '重創後回應掉了', 'up', recreate_lost_reply, {A: cloud(5, '{"lv":8}')}, left=3000, extra=old, page='bare.html')
     case(b, '重創後雲端又變', 'up', recreate_moved, {A: cloud(5, '{"lv":8}')}, left=3000, extra=old, page='bare.html')
     case(b, '狀態不明', 'odd', unknown, {A: cloud(5, '{"lv":3}')})
     case(b, '重創直接進創角', 'up', direct_cc, {A: cloud(5, '{"lv":8}')}, left=3000, rest=503, extra=old, page='index.html?cc&')

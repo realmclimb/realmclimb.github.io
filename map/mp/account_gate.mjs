@@ -6,7 +6,7 @@
    狀態不明（看不懂的 4xx）  同「連不上」，但說明不同：不能說成作廢，也不能說成斷網
    連不上（逾時、斷線、故障） 擋           擋             有角色→離線玩；否則擋  擋（登入做到一半）
    憑證作廢或不見了          重新登入     進（新訪客）   （*2）                  （*2）
-   待確認（憑證已被用掉）    先等另一個分頁寫入新憑證，等到＝查到身分，等不到＝作廢（account.mjs）；沒確認完一律擋
+   待確認（憑證已被用掉）    先等另一個分頁寫入新憑證（account.mjs）。等不到也不是作廢：同「連不上」，先玩本機進度，新憑證來了自動接上
    其他錯誤                 擋           擋             擋                     擋
    *1 沒有擁有者但已綁 Google＝第一次在這台登入，先讀雲端。
    *2 Google 帳號→重新登入；訪客或不確定→問要不要只存本機（問過就直接進）；連角色都沒有→當新訪客重新開始。 */
@@ -14,7 +14,7 @@
 export function gate(s) {
   if (s.outcome === 'user')
     return s.switching || (s.owner ? s.owner !== s.user : s.linked) ? 'activate' : 'play'
-  const unsure = s.outcome === 'down' || s.outcome === 'unknown'
+  const unsure = ['down', 'unknown', 'used'].includes(s.outcome)
   if (!unsure && s.outcome !== 'gone') return 'blocked'
   if (s.switching) return unsure ? 'blocked' : 'login'
   if (unsure)
@@ -68,6 +68,7 @@ export function awaitFresh({ read, failed, ms = 0, every = 250, on = () => () =>
   })
 }
 
+export const WAITING = '另一個分頁可能正在更新登入狀態，進度已保留在本機。請稍候或重新登入。'
 export const UNKNOWN = '暫時無法確認帳號狀態。你的本機進度仍會保留，請稍後重試。'
 /* 這一刻的憑證是什麼情況：left＝這台已登出或換了擁有者（舊資料不能恢復）；fresh＝同一個人、已換成新的；same＝還是失敗的那份或沒有 */
 export function standing({ text, failed, owner, ownerNow, leaving }) {
@@ -94,5 +95,6 @@ export function settle(result, look, act) {
   const now = look()
   if (now === 'left' || result === 'left') return act.left()
   if (now === 'fresh' || result === 'user') return act.restored()
-  if (result === 'gone' || result === 'used') return act.lost()
+  if (result === 'gone') return act.lost()   // 只有伺服器明確說作廢，才對玩家說失效
+  if (result === 'used') return act.wait()
 }

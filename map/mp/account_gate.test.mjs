@@ -1,7 +1,7 @@
 // 標題放行規則：先逐格對照表格，再把所有組合跑一遍，守住「不混帳號、不丟身分」。
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { gate, failure, storedUser, freshCredential, awaitFresh, standing, recheckCredential, settle } from './account_gate.mjs'
+import { gate, failure, storedUser, freshCredential, awaitFresh, standing, recheckCredential, settle, WAITING } from './account_gate.mjs'
 
 const base = { outcome: 'down', switching: false, owner: 'A', user: undefined, linked: false, stored: 'A', character: true, kind: 'guest', accepted: null }
 const rows = [
@@ -39,9 +39,9 @@ test('所有組合都守住底線', () => {
           n++
           if (switching) assert.ok(['blocked', 'login', 'activate'].includes(way), at)
           if (way === 'play' && owner) assert.equal(user, owner, at)
-          if (way === 'offline') assert.ok(owner && stored === owner && character && ['down', 'unknown'].includes(outcome), at)
+          if (way === 'offline') assert.ok(owner && stored === owner && character && ['down', 'unknown', 'used'].includes(outcome), at)
           if (way === 'local') assert.ok(accepted === owner && outcome === 'gone' && kind !== 'google', at)
-          if (outcome === 'down' || outcome === 'unknown') assert.ok(way === 'offline' || way === 'blocked', at)   // 連不上時絕不丟掉或更換身分
+          if (['down', 'unknown', 'used'].includes(outcome)) assert.ok(way === 'offline' || way === 'blocked', at)   // 連不上時絕不丟掉或更換身分
         }
   assert.ok(n > 800)
 })
@@ -56,8 +56,11 @@ test('只有伺服器明確說作廢才算作廢', () => {
 
 test('憑證已被用掉＝可能是另一個分頁剛換新，獨立算「待確認」，不當成作廢', () => {
   for (const e of [auth(400, 'refresh_token_already_used'), auth(400, undefined, 'Invalid Refresh Token: Already Used')]) assert.equal(failure(e), 'used')
-  // 待確認不能直接進放行表：沒有確認完就是擋
-  assert.equal(gate({ ...base, outcome: 'used' }), 'blocked')
+  // 等不到另一個分頁：先玩本機進度，不能變成「作廢」的那幾條路
+  assert.equal(gate({ ...base, outcome: 'used' }), 'offline')
+  assert.equal(gate({ ...base, outcome: 'used', kind: 'google' }), 'offline')
+  assert.equal(gate({ ...base, outcome: 'used', character: false }), 'blocked')
+  assert.match(WAITING, /^另一個分頁可能正在更新登入狀態，進度已保留在本機。請稍候或重新登入。$/)
 })
 
 const cred = (id, t) => JSON.stringify({ refresh_token: t, user: { id } })
@@ -118,10 +121,10 @@ test('沒有任何變化才是真的作廢', async () => {
   const w = world(dead), p = w.run(); w.answer(); assert.equal(await p, 'gone'); assert.equal(w.dropped, 1)
 })
 test('時間窗二：已經查到作廢、畫面還沒跳出來時才換新 → 不說失效；登出或換人 → 重新開始', async () => {
-  const act = () => { const did = []; return { did, lost: () => did.push('lost'), restored: () => did.push('restored'), left: () => did.push('left') } }
+  const act = () => { const did = []; return { did, lost: () => did.push('lost'), restored: () => did.push('restored'), left: () => did.push('left'), wait: () => did.push('wait') } }
   for (const result of ['gone', 'used']) {
     const w = world(dead); let a = act()
-    w.text = null; settle(result, w.look, a); assert.deepEqual(a.did, ['lost'])
+    w.text = null; settle(result, w.look, a); assert.deepEqual(a.did, [result === 'gone' ? 'lost' : 'wait'])   // 明確作廢才說失效
     w.text = cred('A', 'new'); a = act(); settle(result, w.look, a); assert.deepEqual(a.did, ['restored'])
     w.leaving = true; a = act(); settle(result, w.look, a); assert.deepEqual(a.did, ['left'])
     w.leaving = false; w.text = cred('B', 'x'); a = act(); settle(result, w.look, a); assert.deepEqual(a.did, ['left'])
