@@ -3336,7 +3336,7 @@ function chMain(D1,D2,s1,s2){
  // 小字列：配點讓它變好或變壞時上色。出招消耗放在體力格，力量加太快、耐力跟不上時當場看得到代價。
  const tag=(k,n)=>n+(chPct(a[k])===chPct(b[k])?chPct(b[k]):'<i class="'+(b[k]<a[k]?'up':'dn')+'">'+chPct(b[k])+'</i>');
  return '<section class="cv"><div class="res">'+card('hp','生命',chInt,'hp')+card('st','體力',chInt,'stm',tag('stc','出招消耗 '))+card('mp','魔力',chInt,'mp')+'</div><div class="pair">'+
-  card('patk','物理攻擊',chInt)+card('matk','魔法攻擊',chInt)+
+  card('patk','物理攻擊',chNum)+card('matk','魔法攻擊',chNum)+
   card('pdef','物理防禦',chInt,'',tag('pin','受傷 ')+'（攻勢 8）')+card('mdef','魔法防禦',chInt,'off','尚未生效')+
   card('crit','暴擊率',chPct)+card('cdmg','暴擊傷害',chPct)+card('aspd','攻擊速度',chPct)+card('mspd','移動速度',chPct)+'</div></section>'
 }
@@ -3362,7 +3362,7 @@ function chRender(){chDispose();chP.dataset.page=chTab;const g=window.__grow.get
    `<small class="note${bad?' bad':''}">${note}</small></div>`}
  h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3 class="cvh"><span>${chDetail?'詳細數據':'主要數值'}</span><button data-detail aria-pressed="${chDetail}">${chDetail?'‹ 返回主要數值':'詳細數據 ›'}</button></h3>`;
  if(chDetail){
-  h+='<section class="cdw"><p class="dnote">物理／魔法攻擊是攻擊指數：100＝基準威力（不是每刀的傷害）。力量、智力每點讓倍率 +1%，再乘武器與裝備倍率；有加成時，每點可能超過 1。附魔的額外傷害另計。出招消耗用在攻擊與閃避，已含獸飾；奔跑不受獸飾影響。物理防禦＝耐力總值，受到傷害以同等級、攻勢 8 的野獸估算，已含披肩等裝備減傷；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
+  h+='<section class="cdw"><p class="dnote">物理／魔法攻擊是攻擊指數：100＝基準威力（不是每刀的傷害）。力量每點物理攻擊 +1.25、智力每點魔法攻擊 +1.25，再乘武器與裝備倍率；有加成時，每點會再多一些。所有普攻、重擊與技能都用攻擊力乘上各自的倍率。附魔的額外傷害另計。出招消耗用在攻擊與閃避，已含獸飾；奔跑不受獸飾影響。物理防禦＝耐力總值，受到傷害以同等級、攻勢 8 的野獸估算，已含披肩等裝備減傷；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
   for(const [n,f,fmt,dir] of C.PANEL?CH_D.concat(CH_V2):CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
   h+='</dl>'+chPreview(C,D1,D2,st2)+
    '<div class="rules">'+(C.PANEL?C.PANEL.rules:'支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。')+'</div></section>'
