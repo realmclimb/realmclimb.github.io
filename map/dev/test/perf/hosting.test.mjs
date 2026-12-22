@@ -150,7 +150,7 @@ function player({ files, edge = () => null, load = 'title' }) {
     w.loadNet = w.net
     let observe, reloaded = false
     const run = runInNewContext(code + ';rcHeal', {
-      rcPages: true, rcVersioned: (u) => u, URL, Response, Promise, crypto: globalThis.crypto, Uint8Array, Array, fetch,
+      rcPages: true, rcVersioned: bootstrap(pages).rcVersioned, URL, Response, Promise, crypto: globalThis.crypto, Uint8Array, Array, fetch,
       setTimeout: (f, ms) => { w.waited += ms || 0; setImmediate(f) }, requestIdleCallback: (f) => setImmediate(f),
       PerformanceObserver: class { constructor(cb) { observe = cb } observe() {} },
       sessionStorage: { getItem: (k) => w.session.get(k) ?? null, setItem: (k, v) => w.session.set(k, v) },
@@ -158,7 +158,8 @@ function player({ files, edge = () => null, load = 'title' }) {
       location: { href: 'https://realmclimb.pages.dev/', reload: () => { w.reloads++; reloaded = true } }, CustomEvent: class {},
       dispatchEvent: () => { w.stale++ }, console: { warn() {} },
     })
-    observe({ getEntries: () => [...urls, ...urls].map((name) => ({ name })) })
+    const plain = ['dev/game/hud2.css', 'fonts/rc_maphand.woff2', 'ui/title.jpg'].map((f) => 'https://realmclimb.pages.dev/' + f + '?v=0123456789')
+    observe({ getEntries: () => [...urls, ...plain, ...urls].map((name) => ({ name })) })
     await run.idle()
     w.extra = w.net - w.loadNet
     return reloaded
@@ -218,4 +219,10 @@ test('模型：新網址拿到舊內容時，寫進長期快取前核對並改�
   assert.equal(await text(), data.toString()); assert.equal(put.size, 1)
   const n = modes.length
   assert.equal(await text(), data.toString()); assert.equal(modes.length, n)
+})
+
+test('會轉址的檔只有開頁核對認得的那兩個；多一條轉址就要一起加進去', () => {
+  const moved = rewrite.filter((l) => / 302$/.test(l) && !l.startsWith('#')).map((l) => l.split(' ')[0].slice(1)).sort()
+  const known = html.match(/<script id="rcHeal">[\s\S]*?<\/script>/)[0].match(/\\\/\((ui[^)]*)\)/)[1].replaceAll('\\', '').split('|').sort()
+  assert.deepEqual(known, moved)
 })
