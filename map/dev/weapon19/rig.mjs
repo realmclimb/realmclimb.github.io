@@ -40,7 +40,8 @@ export function createGripRig(T, model) {
   const great = mount(gs, 1.7 / 1.9, 0, 0.618, 0, -Math.PI / 2),
     blade = mount(sw, 0.497, 0, -0.58, 0, Math.PI / 2)
   const shield = mount(sh, SHIELD / 1.9, -0.2, 0, -0.248, 0)
-  const gap = 0.131
+  let gap = 0.131,
+    fitted = false
   function arm(side, s) {
     const upper = b[side + 'Arm'],
       lower = b[side + 'ForeArm'],
@@ -126,7 +127,7 @@ export function createGripRig(T, model) {
     function error() {
       return towards.copy(palm).applyMatrix4(hand.matrixWorld).distanceTo(target)
     }
-    return { prepare, shoulder, reach, shorten, solve, error, target, wrist }
+    return { prepare, shoulder, reach, shorten, solve, error, target, wrist, palm }
   }
   const R = arm('Right', -1),
     L = arm('Left', 1)
@@ -174,6 +175,7 @@ export function createGripRig(T, model) {
     sword.position.copy(grip)
     sword.quaternion.copy(frame)
     sword.rotateZ(p.edge)
+    if (fitted) sword.translateZ(dual ? -0.009 : 0.047)
     if (dual) {
       leftGrip.copy(grip).add(off)
       if (p.cast > 0) {
@@ -206,5 +208,21 @@ export function createGripRig(T, model) {
     metrics.left = !dual || p.left > 0.999 ? L.error() : 0
     return metrics
   }
-  return { update, R, L, blade, great, shield, grip, axis, center, metrics }
+  return {
+    update,
+    fitHands() {
+      fitted = true
+      gap = 0.148
+    },
+    R,
+    L,
+    blade,
+    great,
+    shield,
+    grip,
+    axis,
+    frame,
+    center,
+    metrics,
+  }
 }

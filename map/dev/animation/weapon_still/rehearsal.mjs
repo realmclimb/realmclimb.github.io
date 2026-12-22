@@ -1,0 +1,524 @@
+// 桌面動作校樣。每頁只試一個武器組，沿用該組原本的招式、步伐、取箭與放箭時間。
+import { sweep } from './sweep.mjs'
+import { straps } from './straps.mjs'
+export function rehearsal(T, ex, still, params, ember) {
+  const kind = params.get('motion'),
+    cm = Number(params.get('cm') || 60)
+  const { model, player, moves } = ex,
+    { rig } = player,
+    { root, bones, hero } = model
+  const sword = !!rig.great,
+    great = kind === 'gs',
+    shield = kind === 'sh',
+    bow = kind === 'bo',
+    twin = kind === 'tw'
+  if (!(sword ? ['gs', 'sh'] : ['bo', 'tw', 'st']).includes(kind)) throw Error('未知試裝組合')
+  const V = T.Vector3,
+    Q = T.Quaternion,
+    v = (...n) => new V(...n),
+    up = v(0, 1, 0),
+    Z = v(0, 0, 1),
+    X = v(1, 0, 0)
+  const S = (a, b, t) => T.MathUtils.smoothstep(t, a, b)
+  const rows = sword
+    ? moves
+        .filter((r) => r[0] !== (great ? 'bash' : 'fire'))
+        .map((r) => [r[0], r[1], ex.playTime(r, great), r])
+    : moves.filter((r) => r[0].startsWith(kind + '-')).map((r) => [r[0].slice(3), r[1], r[3], r])
+  if (!sword) {
+    if (bow) {
+      rows.find((r) => r[0] === 'stow')[1] = '放低弓身'
+      rows.push(['hit', '持弓受擊', 1.56], ['roll', '持弓翻滾', 1.6], ['rack', '背弓行走', 3])
+    }
+    if (twin) rows.find((r) => r[0] === 'back')[1] = '腰後交叉行走'
+    rows.push(['draw', '取下武器', 2.2], [bow ? 'sling' : 'stow', '收回武器', 2.2])
+  }
+  // 各取一次放鬆與持械的實際校正網格。只在裝備切換期間插值有變化的手部頂點。
+  const bodies = [],
+    original = []
+  hero.traverse((o) => {
+    if (o.isMesh) original.push([o, o.geometry])
+    bodies.push([o, o.position.clone(), o.quaternion.clone(), o.scale.clone(), o.visible])
+  })
+  const lights = ex.scene.children.filter((o) => o.isLight).map((o) => [o, o.intensity])
+  const body = root.getObjectByName('Mesh_0')
+  const stowed = still(T, ex, kind, true, cm)
+  root.userData.cloak.fit()
+  straps(T, stowed, kind, true)
+  const armature = twin ? bones.Hips : bones.Spine1
+  const base = armature.matrixWorld.clone().invert()
+  const open = body.geometry.attributes
+  const saved = {}
+  for (const [k, obj] of Object.entries(stowed.props))
+    saved[k] = { p: obj.position.clone(), q: obj.quaternion.clone() }
+  model.mix.stopAllAction()
+  for (const [o, g] of original) o.geometry = g
+  for (const [o, p, q, s, on] of bodies) {
+    o.position.copy(p)
+    o.quaternion.copy(q)
+    o.scale.copy(s)
+    o.visible = on
+  }
+  for (const [o, k] of lights) o.intensity = k
+  const f = still(T, ex, kind, false, cm),
+    { props, hands } = f
+  if (bow) {
+    // 拉弦手收成勾指。弦的受力點在指腹前緣，不能沿用刀把的掌心。
+    f.R.curl(0.014)
+    const mesh = body
+    const inv = bones.RightHand.matrixWorld.clone().invert()
+    let reach = 0
+    const { position, skinIndex } = mesh.geometry.attributes
+    for (let i = 0; i < position.count; i++) {
+      if (!mesh.skeleton.bones[skinIndex.getX(i)].name.includes('RightHand')) continue
+      const p = v()
+      mesh.boneTransform(i, p)
+      reach = Math.max(reach, p.applyMatrix4(mesh.matrixWorld).applyMatrix4(inv).y)
+    }
+    f.R.tip = v(-0.046, reach + 0.006, -0.018)
+  }
+  const ref = {}
+  for (const [k, o] of Object.entries(props))
+    ref[k] = { p: o.position.clone().sub(f.center), q: o.quaternion.clone() }
+  const forms = []
+  for (const side of ['Left', 'Right']) {
+    const palm = side === 'Left' ? f.L : f.R
+    const a = side === 'Left' ? rig.L : rig.R
+    if (hands[side]) a.palm.copy(palm.palm)
+    const { position, normal, skinIndex } = body.geometry.attributes,
+      idx = []
+    for (let i = 0; i < position.count; i++) {
+      const bone = body.skeleton.bones[skinIndex.getX(i)].name
+      if (!bone.includes(side)) continue
+      for (let j = i * 3; j < i * 3 + 3; j++)
+        if (position.array[j] !== open.position.array[j] || normal.array[j] !== open.normal.array[j])
+          idx.push(j)
+    }
+    const hold = idx.map((j) => [position.array[j], normal.array[j]])
+    let last = 1
+    forms.push((amount) => {
+      palm.articulate(amount)
+      if (amount === last) return
+      last = amount
+      for (let i = 0; i < idx.length; i++) {
+        const j = idx[i]
+        position.array[j] = open.position.array[j] * (1 - amount) + hold[i][0] * amount
+        normal.array[j] = open.normal.array[j] * (1 - amount) + hold[i][1] * amount
+      }
+      normal.needsUpdate = position.needsUpdate = true
+    })
+  }
+  if (sword) rig.fitHands()
+  if (bow) {
+    player.bow.refit()
+    rig.R.palm.copy(f.R.tip)
+    rig.bagPose = () => {
+      anchor()
+      follow('bag')
+    }
+  }
+  model.mix.stopAllAction()
+  const rigging = stowed.harness
+  if (shield) {
+    // SH1 收起時的掛點在舊皮帶。把盾心換算回同一個世界座標。
+    saved.shield.p.add(
+      v(0.2, 0, 0.215)
+        .multiplyScalar(cm / 190)
+        .applyQuaternion(saved.shield.q),
+    )
+  }
+  const rotation = new T.Matrix4(),
+    frame = new T.Matrix4(),
+    spin = new Q(),
+    tmp = v()
+  const snap = {},
+    mount = {}
+  for (const k of Object.keys(saved)) snap[k] = { p: v(), q: new Q() }
+  function anchor() {
+    frame.copy(hero.matrixWorld).invert().multiply(armature.matrixWorld).multiply(base)
+    spin.setFromRotationMatrix(rotation.extractRotation(frame))
+    for (const [k, { p, q }] of Object.entries(saved)) {
+      snap[k].p.copy(p).applyMatrix4(frame)
+      snap[k].q.copy(spin).multiply(q)
+    }
+    rigging.matrixAutoUpdate = false
+    rigging.matrix.copy(frame)
+    rigging.matrixWorldNeedsUpdate = true
+  }
+  function follow(k, amount = 1) {
+    props[k].position.lerp(snap[k].p, amount)
+    props[k].quaternion.slerp(snap[k].q, amount)
+  }
+  function hand(arm, p, q, w = 1, flare = 0.18) {
+    arm.reach(p, q)
+    arm.shorten(p)
+    arm.reach(p, q)
+    arm.solve(w, 0, flare)
+  }
+  function raise(point, rot, w = 1) {
+    const axis = up.clone().applyQuaternion(rot)
+    const dir = v(-1, 0, 0.51).applyQuaternion(rot)
+    hand(rig.L, point, f.basis(axis, dir), w, 0.32)
+    props.shield.position.copy(point).addScaledVector(tmp.copy(Z).applyQuaternion(rot), 0.0645)
+    props.shield.quaternion.copy(rot)
+  }
+  function fasten() {
+    const board = props.shield
+    for (const k of ['upper', 'lower', 'grip']) {
+      const inv = ref.shield.q.clone().invert()
+      props[k].position
+        .copy(ref[k].p)
+        .sub(ref.shield.p)
+        .applyQuaternion(inv)
+        .applyQuaternion(board.quaternion)
+        .add(board.position)
+      props[k].quaternion.copy(board.quaternion).multiply(inv).multiply(ref[k].q)
+    }
+  }
+  const parts = great
+    ? ['sword']
+    : shield
+      ? ['sword', 'shield']
+      : bow
+        ? ['bow']
+        : twin
+          ? ['left', 'right']
+          : ['staff']
+  const c = rig.center
+  function pass(k, t) {
+    const o = props[k],
+      st = snap[k],
+      end = ref[k],
+      left = k === 'shield' || k === 'left' || k === 'bow'
+    const s = left ? 1 : -1
+    const a = left ? rig.L : rig.R
+    const dir = great || k === 'sword' || k === 'staff' ? 1 : 0
+    const u = S(0.125, 0.91, t),
+      arc = Math.sin(u * Math.PI)
+    o.position.copy(st.p).lerp(tmp.copy(end.p).add(c), u)
+    o.position.x += s * (k === 'shield' ? 0.46 : bow ? 0.45 : twin ? 0.25 : 0.286) * arc
+    o.position.y += arc * (dir ? 0.116 : k === 'shield' ? 0.022 : twin ? -0.009 : 0.01)
+    // 長劍轉過垂直時抬肩提柄，先給劍尖留出地面淨空，再轉到持劍高度。
+    if (great) o.position.y += 0.215 * S(0.168, 0.31, t) * (1 - S(0.35, 0.476, t))
+    o.position.z -= 0.045 * Math.sin(2 * Math.PI * u)
+    const mid =
+      k === 'sword'
+        ? f.basis(v(-0.8, -0.42, -0.46).normalize(), up)
+        : k === 'staff'
+          ? new Q().setFromUnitVectors(Z, up)
+          : k === 'shield'
+            ? new Q().setFromAxisAngle(up, 1.55)
+            : k === 'bow'
+              ? new Q().setFromAxisAngle(up, 1.53)
+              : f.basis(v(-s * 0.45, 0.6, -0.66).normalize(), up)
+    const turn = S(0.135, 0.85, t)
+    o.quaternion.copy(st.q).slerp(mid, turn).slerp(mid.clone().slerp(end.q, turn), turn)
+    const wrist = hands[left ? 'Left' : 'Right'],
+      inv = end.q.clone().invert()
+    const q = o.quaternion.clone().multiply(inv).multiply(wrist.rot)
+    const p = wrist.point
+      .clone()
+      .sub(f.center)
+      .sub(end.p)
+      .applyQuaternion(inv)
+      .applyQuaternion(o.quaternion)
+      .add(o.position)
+
+    if (k === 'shield') {
+      // 掌心從盾板內側扣入。握緊後才讓盾面轉向前方。
+      q.premultiply(
+        new Q().setFromAxisAngle(up.clone().applyQuaternion(o.quaternion), 2.53 * (1 - S(0.46, 0.81, t))),
+      )
+    }
+    // 先將空手帶到握把外側，收攏後才沿長軸抽出。
+    const free = k === 'shield' ? 1 - S(0.356, 0.46, t) : 1 - S(0.24, 0.345, t)
+    p.addScaledVector(tmp.set(left ? -1 : 1, 0, 0).applyQuaternion(q), 0.079 * free)
+    if (k === 'shield') {
+      // 盾從左肩外側繞前。手臂先待在內側，盾轉到手肘旁才向前抓住握把。
+      p.lerp(tmp.copy(c).add(v(0.213, -0.161, 0.231)), 1 - S(0.286, 0.351, t))
+    }
+    if (k === 'sword') {
+      // 掌心由護手外側滑入。先走到柄尾側再內收，避開橫置的護手。
+      const advance = 1 - S(0.18, 0.24, t)
+      if (shield) {
+        p.z -= 0.1 * (1 - S(0.141, 0.199, t))
+        p.x -= 0.1 * (1 - S(0.131, 0.193, t))
+      }
+      p.addScaledVector(tmp.copy(Z).applyQuaternion(q), -0.13 * advance)
+      p.addScaledVector(tmp.copy(X).applyQuaternion(q), 0.044 * advance)
+    }
+    if (twin) {
+      p.z += 0.272 * (1 - S(0.12, 0.234, t))
+      p.x += s * 0.172 * (1 - S(0.14, 0.234, t))
+      // 左刀在外層，手掌從刀柄下方繞入，避開柄尾。
+      if (left) p.y -= 0.15 * (1 - S(0.116, 0.233, t))
+    }
+    // 手腕先繞到弓臂外側，通過下弓臂再向握把靠攏。
+    if (bow) {
+      p.addScaledVector(tmp.set(-1, 0, 0).applyQuaternion(q), 0.06 * (1 - S(0.155, 0.237, t)))
+      p.z -= 0.112 * (1 - S(0.169, 0.223, t))
+      p.x += 0.27 * (1 - S(0.144, 0.222, t))
+      p.addScaledVector(tmp.copy(X).applyQuaternion(o.quaternion), 0.16 * (1 - S(0.155, 0.228, t)))
+    }
+    const approach = p.clone()
+    hand(
+      a,
+      p,
+      q,
+      k === 'shield'
+        ? S(0.13, 0.34, t)
+        : bow
+          ? S(0.094, 0.219, t)
+          : shield
+            ? S(0.087, 0.193, t)
+            : S(0.015, 0.094, t),
+      0.58,
+    )
+    o.position.addScaledVector(
+      p.sub(approach),
+      k === 'shield'
+        ? S(0.336, 0.365, t)
+        : bow
+          ? S(0.218, 0.238, t)
+          : shield
+            ? S(0.172, 0.21, t)
+            : S(0.065, 0.105, t),
+    )
+    if (great) {
+      const off = hands.Left.point
+        .clone()
+        .sub(hands.Right.point)
+        .applyQuaternion(inv)
+        .applyQuaternion(o.quaternion)
+      const aux = o.quaternion.clone().multiply(inv).multiply(hands.Left.rot)
+      const endGrip = hands.Right.point
+        .clone()
+        .sub(f.center)
+        .sub(end.p)
+        .applyQuaternion(inv)
+        .applyQuaternion(o.quaternion)
+        .add(o.position)
+      hand(
+        rig.L,
+        endGrip
+          .add(off)
+          .addScaledVector(tmp.set(-1, 0, 0).applyQuaternion(aux), 0.095 * (1 - S(0.83, 0.93, t))),
+        aux,
+        S(0.715, 0.826, t),
+      )
+    }
+  }
+  function slack() {
+    const o = props.bow,
+      [a, b] = player.bow.strings
+    b.visible = false
+    a.visible = true
+    a.scale.y = (2 * 0.878 * 1.15) / 1.9
+    a.position
+      .set(0, 0, (-0.322 * 1.15) / 1.9)
+      .applyQuaternion(o.quaternion)
+      .add(o.position)
+    a.quaternion.copy(o.quaternion)
+  }
+  if (bow) {
+    props.thread = player.bow.strings[1]
+    props.arrow = rig.gear.arrow
+  }
+  const test = sweep(T, f)
+  function play(key, t, dt = 1 / 24) {
+    const [, label, sec, r] = rows.find((x) => x[0] === key)
+    const u = t / sec
+    const pack = key === 'rack' || (!bow && (key === 'back' || key === 'backrun'))
+    const transition = key === 'draw' || key === (bow ? 'sling' : 'stow')
+    const phase = pack ? 0 : transition ? (key === 'draw' ? u : 1 - u) : 1
+    const count = key === 'run' ? 4 : key === 'walk' ? 3 : 2
+    const pulse = Math.sin(Math.PI * 2 * u * count)
+    let row = r
+    if (sword) {
+      player.play(row, great, t, dt)
+      ember(row, u)
+    } else {
+      if (!r)
+        row = moves.find(
+          (o) => o[0] === (bow && !transition ? 'st-' + (pack ? 'back' : key) : kind + '-idle'),
+        )
+      player.play(row, u * row[3], dt)
+      if (bow && !r) {
+        for (const o of Object.values(rig.gear)) o.visible = o === props.bag || o === props.bow
+      }
+    }
+    hero.updateMatrixWorld(true)
+    anchor()
+    const stowed = phase <= 0.125
+    rigging.visible = stowed
+    let L = hands.Left ? 1 : 0,
+      R = hands.Right ? 1 : 0
+    for (const name of Object.keys(mount)) delete mount[name]
+    if (bow) {
+      follow('bag')
+      mount.bag = true
+      const state = player.state
+      const after = state.release > 0 ? S(state.release, state.release + 0.1, t) : 0
+      if (r && !['walk', 'back', 'idle', 'run', 'stow'].includes(key)) {
+        const pickup = ['charge', 'take', 'nock'].includes(key)
+        R = (pickup ? S(0.05, 0.21, state.ready) : 1) * (1 - after)
+      }
+      if (!r || ['walk', 'back', 'idle', 'run', 'stow'].includes(key)) rig.gear.arrow.visible = false
+    }
+    if (stowed) for (const k of parts) mount[k] = true
+    if (pack || transition) {
+      // 擺臂與步伐反相，後擺時抬肘，手腕留在腰後掛具的外側。
+      const jog = key === 'backrun'
+      const step = Math.sin(Math.PI * 2 * (jog ? 4 : 3) * u)
+      for (const side of [-1, 1]) {
+        const a = side === 1 ? rig.L : rig.R
+        const dz = pack ? step * side * (jog ? 0.25 : 0.186) : 0
+        const pos = v(side * (twin ? 0.342 : 0.295), -(jog ? 0.228 : 0.331) + 0.55 * dz * dz, 0.049 + dz)
+        // 左腰後方要讓開劍刃和盾緣。重武器背負時由肩帶動擺幅，後擺提肘。
+        if (side === 1 && sword && pack) {
+          const rear = S(0.009, 0.19, -dz)
+          pos.z += 0.093 + (shield && jog ? 0.095 : 0.025) * rear
+          pos.y += 0.045 * rear
+        }
+        const rot = new Q().setFromAxisAngle(X, Math.PI - dz * 2.4 - (jog ? 0.47 : 0))
+        rot.multiply(new Q().setFromAxisAngle(up, Math.PI))
+        hand(a, pos.add(c), rot, 1, 0.2)
+      }
+    }
+    if (pack) {
+      for (const k of parts) follow(k)
+      L = R = 0
+      if (bow) slack()
+    } else if (transition) {
+      for (const k of parts) pass(k, phase)
+      R *= S(0.24, 0.345, phase)
+      L *= great ? S(0.83, 0.93, phase) : shield ? S(0.356, 0.46, phase) : S(0.24, 0.345, phase)
+      if (bow) slack()
+    } else if (sword) {
+      if (great) {
+        L = player.p.cast ? 1 - player.p.cast : player.p.left
+        if (L > 0 && L < 1) {
+          // 翻身、倒地和放火球前先在劍柄座標展指，再交還左臂原片段。
+          const rot = rig.frame.clone().multiply(new Q().setFromAxisAngle(Z, -0.78))
+          const weight = S(0.052, 0.37, L)
+          L = S(0.54, 1, L)
+          const target = rig.grip.clone().addScaledVector(rig.axis, -0.148)
+          target.addScaledVector(tmp.set(-1, 0, 0).applyQuaternion(rot), 0.095 * (1 - L))
+          hand(rig.L, target, rot, weight)
+        }
+      }
+      if (shield) {
+        const keyPose = ['idle', 'walk', 'run', 'sprint', 'guard', 'parry', 'bash', 'hit', 'jump'].includes(
+          key,
+        )
+        let press = 0
+        if (['guard', 'parry', 'bash'].includes(key)) press = S(0.06, 0.31, u) * (1 - S(0.68, 0.97, u))
+        const knock = key === 'parry' ? S(0.28, 0.355, u) * (1 - S(0.36, 0.56, u)) : 0
+        const hit = key === 'hit' ? S(0.035, 0.21, u) * (1 - S(0.22, 0.85, u)) : 0
+        const side = keyPose ? 0 : S(0, 0.19, u) * (key === 'down' ? 1 : 1 - S(0.78, 1, u))
+        const thrust = key === 'bash' ? S(0.25, 0.47, u) * (1 - S(0.5, 0.72, u)) : 0
+        const run = key === 'run' || key === 'sprint'
+        const pos = hands.Left.point.clone().sub(f.center).add(c)
+        pos.x += 0.025 * pulse + 0.09 * hit - 0.085 * press
+        pos.y += 0.012 * pulse + 0.07 * press - 0.05 * knock
+        pos.z += (run ? 0.075 : 0.015) + 0.127 * press - 0.07 * knock + 0.126 * thrust
+        pos.lerp(tmp.copy(c).add(v(0.46, 0.038, 0.082)), side)
+        pos.y = Math.max(0.332, pos.y)
+        const rot = ref.shield.q.clone().slerp(new Q(), press * 0.88)
+        rot.premultiply(new Q().setFromAxisAngle(up, 0.28 * hit))
+        rot.slerp(new Q().setFromAxisAngle(up, 1.49), side)
+        raise(pos, rot)
+        if (keyPose) {
+          const n = bones.Neck
+          n.quaternion.premultiply(
+            new Q().setFromAxisAngle(
+              X.clone().transformDirection(n.parent.matrixWorld.clone().invert()),
+              -0.17,
+            ),
+          )
+        }
+      }
+    } else if (bow && ['idle', 'walk', 'run', 'hit', 'roll', 'back'].includes(key)) {
+      const o = props.bow,
+        io = ref.bow
+      const roll = key === 'roll' ? S(0.04, 0.25, u) * (1 - S(0.75, 0.95, u)) : 0
+      const hit = key === 'hit' ? S(0.05, 0.2, u) * (1 - S(0.23, 0.87, u)) : 0
+      const pace = key === 'idle' ? 0.012 : 0.064
+      o.position.copy(c).add(io.p)
+      o.position.x += 0.108 * roll + 0.06 * hit
+      o.position.z += pace * pulse
+      o.position.y += 0.204 * roll + 0.058 * hit
+      o.quaternion
+        .copy(io.q)
+        .premultiply(new Q().setFromAxisAngle(X, 1.23 * roll + 0.14 * hit + pace * pulse))
+      hand(rig.L, o.position, o.quaternion.clone().multiply(io.q.clone().invert()).multiply(hands.Left.rot))
+      slack()
+    }
+    if (shield) {
+      fasten()
+      for (const k of ['grip', 'upper', 'lower']) props[k].visible = !stowed
+    }
+    forms[0](L)
+    forms[1](R)
+    if (transition || great) {
+      if (L > 0 && L < 1) f.L.wrap(L, great ? 0.095 : 0.079, hands.Left.radius)
+      if (R > 0 && R < 1) f.R.wrap(R, 0.079, hands.Right.radius)
+    }
+    hero.updateMatrixWorld(true)
+    root.userData.cloak.fit()
+    const stats = test(
+      mount,
+      (k, offset) => {
+        props[k].position.addScaledVector(tmp.copy(Z).applyQuaternion(spin), offset)
+        if (k === 'bow') {
+          slack()
+          props.string.updateMatrixWorld(true)
+        }
+      },
+      params.has('manual'),
+    )
+    return { stats, label, key, sec, u, phase, stowed, pack, L, R }
+  }
+  const api = { kind, rows, play, mount, props, fit: f }
+  if (!params.has('manual')) {
+    const choose = document.createElement('select'),
+      pause = document.createElement('button')
+    for (const [k, title] of rows) choose.add(new Option(title, k))
+    if (rows.some((r) => r[0] === params.get('clip'))) choose.value = params.get('clip')
+    document.getElementById('tools').replaceChildren(choose, pause)
+    document.getElementById('info').textContent =
+      '桌面試裝　·　' + kind + '　·　' + (model.sex === 'm' ? '男角' : '女角')
+    pause.textContent = '暫停'
+    let t = 0,
+      last = 0
+    choose.onchange = () => {
+      t = 0
+      last = 0
+    }
+    pause.onclick = () => (pause.textContent = pause.textContent === '暫停' ? '播放' : '暫停')
+    const r = ex.renderer,
+      camera = ex.camera
+    r.setScissorTest(false)
+    r.setSize(1080, 650)
+    document.getElementById('screen').replaceChildren(r.domElement)
+    function tick(now) {
+      if (!t || pause.textContent === '暫停') {
+        const dt = Math.min(0.08, (now - last) / 1000),
+          s = play(choose.value, t, dt)
+        t = (t + dt) % s.sec
+        camera.left = -2.8
+        camera.right = 2.8
+        camera.top = 1.69
+        camera.bottom = -1.69
+        camera.updateProjectionMatrix()
+        camera.position.set(3, 1.95, 5.5)
+        camera.lookAt(0, 1, 0)
+        r.render(ex.scene, camera)
+      }
+      last = now
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  }
+  return api
+}
