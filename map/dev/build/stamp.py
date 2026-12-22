@@ -60,6 +60,8 @@ revise('dev/game/adventure.css',[skills],expected=2)
 revise('index.html',[skills])
 # 12-18 Claude：adventure.css 原本手寫版本，v0.3 內容已改但版本章沒動（T179 pages 檢查抓到），改為自動蓋章。
 revise('index.html',[tagged('./dev/game/adventure.css','dev/game/adventure.css')])
+# 人群簡化模型（dev/build/crowd_bake.py 產生）
+revise('mp/crowd.mjs',[tagged('crowd.'+ext,'cc/crowd.'+ext) for ext in ('bin','jpg')])
 orb=tagged('ui/orb_frame.png','ui/orb_frame.png')
 for rel in ('dev/combat/combat.js','index.html'):
     revise(rel,[orb])

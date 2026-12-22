@@ -26,6 +26,8 @@ import { createWear } from '../dev/game/cosmetic_wear.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
 import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game/titles.mjs';
 import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
+import { createCrowd, LiteMixer } from './crowd.mjs';   /* 12-22 人群：500 人同場的中、遠兩級與名牌圖集 */
+import { demoAllowed } from '../dev/game/hidden_quests.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
@@ -373,7 +375,7 @@ async function netInit() {
   window.__mpRoom = room;
   import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
   room.onConnection(syncConnection);
-  room.onPeers(onPeers);
+  room.onPeers(peersIn);
   idSync(true);
 }
 let idT = 0;
@@ -822,6 +824,48 @@ function playAnim(r, restart) {
   if (A.ts === 0) act.time = Math.max(0, Math.min(A.t, dur - 1e-3));
 }
 
+/* ---------- 12-22 人群（./crowd.mjs）：誰用完整模型由它決定，其餘的人用整批繪製的中、遠兩級 ----------
+   沒有 WebGL2 或載入失敗時 crowdOn() 為假，全部走原本的完整模型。 */
+let crowd;
+function crowdOf() {
+  if (crowd === undefined) crowd = createCrowd(H, { clipSet, runtime: loadRuntime, quality: () => H.quality, mate: peer => !!PT.id && PT.m.includes(peer) });
+  return crowd;
+}
+/* 收到名單：先照原流程更新每個人，再把名單交給人群。
+   fakes 是人群測試（./crowd_test.mjs）的假玩家，只在本機與預覽站會有；正式站永遠是 null */
+let fakes = null, realPeers = [];
+function peersIn(list) {
+  realPeers = list; onPeers(fakes ? list.concat(fakes) : list);
+  if (!H || !crowdOf()) return;
+  for (let i = 0; i < RL.length; i++) crowd.set(RL[i].peer, RL[i]);
+  for (const peer of crowd.members.keys()) if (!remotes.has(peer)) crowd.remove(peer);
+}
+const crowdOn = () => !!crowd && !crowd.failed;
+/* 完整模型和輕量播放器互換時，接著同一片段的同一個時間播，腳步不會跳 */
+function useMix(r, full) {
+  const old = r.cur, t = old ? old.time : 0, name = old ? old.getClip().name : '', q = r.aq;
+  if (full) { r.mix = r.cc.mix; r.acts = r.cc.acts; r.mix.stopAllAction(); } else { r.mix = new LiteMixer(); r.acts = Object.create(null); }
+  prepareAction(r, 'Idle'); prepareAction(r, r.anim.n);
+  for (let i = 0; i < q.cnt; i++) prepareAction(r, q.n[(q.h + i) % AQ]);
+  r.cur = null; playAnim(r, true);
+  if (r.cur && r.cur.getClip().name === name) r.cur.time = t;
+  if (full) r.mix.update(0);
+}
+function crowdMix(r) {
+  const m = crowd.members.get(r.peer), clips = m && crowd.clips(m.sex);
+  if (!clips) return;
+  if (r.cc && r.ccLook === r.look && m.want === 0) { if (r.mix !== r.cc.mix) useMix(r, true); return; }
+  if (r.nearK || (r.mix instanceof LiteMixer && r.clips === clips)) return;   /* 還在淡出的完整模型先播完 */
+  r.clips = clips; useMix(r, false);
+}
+async function loadRuntime() {
+  if (!runtime) {
+    const { createAvatarRuntime } = await withTimeout(import('./avatar_runtime.mjs'), 30000, '外觀模組');
+    runtime ||= await (loadRuntime.p ||= createAvatarRuntime(H, withTimeout).catch(e => { loadRuntime.p = null; throw e; }));
+  }
+  return runtime;
+}
+
 /* ---------- 遠端外觀：單一烘焙工作區，逐人排程，切換時保留舊外觀 ---------- */
 const queue = [];
 let building = false, runtime = null;
@@ -833,17 +877,15 @@ function queueBuild(r) {
 }
 async function pump() {
   if (!queue.length) { building = false; return; }
+  if (crowdOn()) queue.sort((a, b) => a.dist - b.dist);   /* 近的先建，一次一人 */
   const r = queue.shift(), gen = r.gen, code = r.look;
   try {
     if (remotes.get(r.peer) !== r) return;
-    if (!r.vis) {
-      if (r.cc && performance.now() - r.hiddenAt > 10000) disposeCC(r);
+    if (!r.vis || !r.want) {
+      if (r.cc && !r.nearK && performance.now() - r.hiddenAt > 10000) disposeCC(r);
       return;
     }
-    if (!runtime) {
-      const { createAvatarRuntime } = await withTimeout(import('./avatar_runtime.mjs'), 30000, '外觀模組');
-      runtime = await createAvatarRuntime(H, withTimeout);
-    }
+    await loadRuntime();
     if (gen !== r.gen) return;
     if (r.cc && r.ccLook === code) {
       if (r.cc.size !== r.size) runtime.resize(r.cc, r.size);
@@ -856,10 +898,10 @@ async function pump() {
       syncCloak(r);
       r.g.add(r.root);
       buildActs(r); setupGrip(r); attachSword(r);
-      playAnim(r, true);
       r.mix.update(0); remoteBlade(r, performance.now()); syncHair(r, 0);
     }
     if (r.sword) for (const o of r.sword.children) o.castShadow = r.cc.size === 512;
+    r.cc.cast = undefined;   /* 陰影名額由人群重新分配 */
     r.err = '';
   } catch (e) {
     if (gen === r.gen) { r.err = e.message || 'error'; r.retry = performance.now() + 10000; LOG('其他玩家外觀重試', e.stack); }
@@ -924,10 +966,8 @@ function buildActs(r) {
   if (root.userData.hipK == null) { let hb = null; root.traverse(o => { if (o.isBone && /Hips$/.test(o.name) && !hb) hb = o; }); root.userData.hipK = hb ? hb.position.y / .71327 : 1; }
   const NN = new Set(); root.traverse(o => NN.add(o.name));
   r.clips = clipSet(r.sex, Math.round(root.userData.hipK * 100) / 100, NN, root);
-  r.mix = new THREE.AnimationMixer(root); r.acts = Object.create(null);
-  prepareAction(r, 'Idle'); prepareAction(r, r.anim.n);
-  const q = r.aq;
-  for (let i = 0; i < q.cnt; i++) prepareAction(r, q.n[(q.h + i) % AQ]);
+  r.cc.mix = new THREE.AnimationMixer(root); r.cc.acts = Object.create(null);
+  useMix(r, true);
 }
 /* 只為播過的片段建綁定，在收訊或外觀完成時處理，避開每格更新。 */
 function prepareAction(r, n) {
@@ -1010,6 +1050,8 @@ function remoteBlade(r, now) {
       p += (to - p) * Math.max(0, Math.min(1, (now - INTERP_MS - a.at) / dt));
     }
   }
+  r.bladeP = p / 1000; r.bladeR = reverse;   /* 人群的中、遠級用：手上或背上 */
+  if (!(r.cc && r.mix === r.cc.mix)) return;
   H.gripTick(r.grip, r.bladeRig ? p / 1000 : 1, 1);
   r.bladeRig?.pose(p / 1000, reverse);
 }
@@ -1017,7 +1059,7 @@ function remoteBlade(r, now) {
 // 與畫面相同的插值位置。走路、翻滾共用 tryMove，只擋會加深重疊的小步。
 // 斷線、創角、尚無模型、倒地與不同樓層不擋。整段只透過地圖的安全小步移動本機。
 function solidPeer(r, h, height) {
-  return r.vis && r.ns && r.cc && r.anim.n !== 'Death_A' && Math.abs(h - r.h) < height;
+  return r.vis && r.ns && r.mix && r.anim.n !== 'Death_A' && Math.abs(h - r.h) < height;
 }
 function blocks(x, y, h, width, height) {
   if (!connected || !H || H.ccMode || H.CB.dead) return false;
@@ -1054,11 +1096,11 @@ function tick(dt) {
   sendTick(dt);
   window.__mobSync?.tick(dt);
   if (!RL.length) return;
-  const now = performance.now(), P = H.P;
+  const now = performance.now(), P = H.P, many = crowdOn(), far = many ? 178 : FAR;   /* 伺服器送到 170 公尺，人群畫到 175 */
   for (let ri = 0; ri < RL.length; ri++) {
     const r = RL[ri];
     interp(r, now); animTick(r, now);
-    const d = Math.hypot(r.x - P.X, r.y - P.Y), vis = d < FAR;
+    const d = Math.hypot(r.x - P.X, r.y - P.Y), vis = d < far; r.dist = d;
     if (vis !== r.vis) {
       if (vis && r.cc?.hairObj?.userData.f1) { window.F1.resetSim(r.cc.hairObj); r.skip = 6; }
       r.vis = vis; r.g.visible = vis; r.hiddenAt = now;
@@ -1069,25 +1111,41 @@ function tick(dt) {
       if (r.titleFar !== far) { r.titleFar = far; r.lab.d.classList.toggle('stillTitle', far); }
       titleFlow.consider(r, d);
     }
-    if (r.lab) { r.lab.X = r.x; r.lab.Y = r.y; r.lab.y = r.h + (r.root ? 1.88 : 2.0); } // 12-17 製作人：名字離頭太遠，跟本機主角一樣貼近頭頂
+    if (r.lab) { r.lab.X = r.x; r.lab.Y = r.y; r.lab.y = r.h + (r.mix ? 1.88 : 2.0); } // 12-17 製作人：名字離頭太遠，跟本機主角一樣貼近頭頂
     if (!vis) {
       /* 保留短暫跨界的角色。離開視野十秒才釋放個人資源，原型仍可再次使用。 */
       if (r.cc && now - r.hiddenAt > 10000) queueBuild(r);
       continue;
     }
+    r.want = !many || crowd.want(r.peer) === 0;
+    if (many) {
+      crowdMix(r);
+      const full = !!r.cc && r.mix === r.cc.mix;
+      if (r.mix && !full) { r.mix.update(dt); remoteBlade(r, now); }
+      if (!r.want) {
+        if (r.nearK) r.hiddenAt = now; else if (r.cc && now - r.hiddenAt > 10000) queueBuild(r);
+        if (!r.nearK || !full) continue;
+      }
+    }
     r.size = d < NEAR ? 512 : d < MID ? 256 : 64;
     if ((!r.cc || r.ccLook !== r.look || r.cc.size !== r.size || needsSword(r)) && now >= r.retry && H.heroActs && H.heroActs.Idle) queueBuild(r);
     r.g.position.set(r.x - 600, r.h, 550 - r.y); r.g.rotation.y = r.f;
-    if (r.mix) {
+    if (r.cc && r.mix === r.cc.mix) {
       r.acc += dt;
       if (d < NEAR || ++r.skip >= (d < MID ? 3 : 6)) {
         r.skip = 0; r.bladeRig?.restore(); r.mix.update(r.acc); remoteBlade(r, now); syncHair(r, r.acc); r.acc = 0;
       }
     }
   }
+  if (crowd) {
+    H.camera.updateMatrixWorld(); crowd.update(dt, H.camera);
+    if (many) for (let i = 0; i < RL.length; i++) { const r = RL[i]; r.g.visible = r.vis && (!!r.nearK || !crowd.ready); }
+  }
   titleFlow.apply(RL);
 }
 window.__mpTick = tick;
+/* 人群測試：只在本機與預覽站載入，正式站（含任何網址參數）不會有 __dbg.crowd */
+if (demoAllowed(location.hostname)) hostP.then(() => import('./crowd_test.mjs')).then(m => m.install({ H, remotes, crowd: crowdOf, feed: list => { fakes = list; peersIn(realPeers); } })).catch(e => LOG('人群測試未載入', e.message));
 
 /* ============================== 啟動 ============================== */
 /* 測試／除錯用：等到雲端已同步（或失敗）才回傳 */

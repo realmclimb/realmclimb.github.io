@@ -1,5 +1,6 @@
 /* 遠端外觀只共用一份烘焙工作區。原型一旦就緒就唯讀，不會建立創角介面。 */
 import { avatarParts } from './avatar_parts.mjs'
+import { DITHER } from './crowd.mjs'
 
 const colors = {
   skin: 8,
@@ -119,6 +120,18 @@ function bodyShader(sh, gain, face) {
  skinRGB=skinRGB*(1.-headTex.a)+headTex.rgb;
  diffuseColor*=mapTexelToLinear(vec4(skinRGB,1.));`,
     )
+}
+// 換級時用互補網點淡入淡出。值 1＝完整顯示，不影響平常畫面。
+function fadeable(m, fade) {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey()
+  m.onBeforeCompile = (sh, r) => {
+    before.call(m, sh, r)
+    sh.uniforms.rcFade = fade
+    sh.fragmentShader = sh.fragmentShader
+      .replace('#include <common>', '#include <common>\nuniform float rcFade;' + DITHER)
+      .replace('#include <clipping_planes_fragment>', 'if(rcFade<1.&&rcFaded(rcFade))discard;\n#include <clipping_planes_fragment>')
+  }
+  m.customProgramCacheKey = () => key + 'rcFade'
 }
 export async function createAvatarRuntime(H, withTimeout) {
   const T = H.THREE
@@ -321,12 +334,74 @@ export async function createAvatarRuntime(H, withTimeout) {
     portrait.getContext('2d').drawImage(src, 0, 0, 512, 512)
     c.portrait = portrait
     resize(c, size)
+    c.fade = { value: 1 }
+    fadeable(sk.material, c.fade)
+    if (hairObj) fadeable(hairObj.material, c.fade)
     return c
+  }
+  // 五官彩繪共用一份「目前外觀」狀態，中間會讓出事件迴圈，所以完整模型與人群臉圖必須排隊。
+  let line = Promise.resolve()
+  const serial = (fn) => (...a) => (line = line.then(() => fn(...a), () => fn(...a)))
+  // 人群用：只查顏色與髮型，不讓出事件迴圈，做完立刻還原，不影響正在彩繪的人。
+  let current = p.DEF
+  const choose = p.select
+  p.select = (look) => choose((current = look))
+  const probe = { geometry: new T.BufferGeometry(), material: { color: new T.Color(), vertexColors: true }, userData: { gt: [0, 1] } }
+  probe.geometry.setAttribute('position', new T.BufferAttribute(new Float32Array(6), 3))
+  function describe(code) {
+    const look = decode(code, p.DEF), back = current
+    const hair = choose(look)
+    p.hairTint(probe)
+    const c = probe.geometry.attributes.color.array
+    const o = { look, sex: look.sex, hair, skin: p.skin(), hair1: [c[0], c[1], c[2]], hair2: [c[3], c[4], c[5]], grad: c[0] !== c[3] || c[1] !== c[4] || c[2] !== c[5] }
+    choose(back)
+    return o
+  }
+  // 同一支彩繪程式畫在一張正面投影的小圖上（五官本來就是正面投影），輸出預乘透明度的像素。
+  let plan = null
+  async function face(code, tile, { base }) {
+    const n = tile * 2, look = decode(code, p.DEF)
+    if (!plan) {
+      const T0 = new Int32Array(n * n), w = new Float32Array(n * n).fill(1), a = new Float32Array(n * n)
+      const cv = document.createElement('canvas'); cv.width = cv.height = n
+      const s = (x, y, v) => { const t = Math.max(0, Math.min(1, (v - x) / (y - x))); return t * t * (3 - 2 * t) }
+      for (let i = 0; i < n * n; i++) {
+        T0[i] = i
+        const x = Math.abs((i % n + .5) / n * 2 - 1), y = 1.25 - (Math.floor(i / n) + .5) / n * 2
+        a[i] = (1 - s(.8, .96, x)) * (1 - s(1.04, 1.2, y)) * s(-.72, -.58, y)
+      }
+      plan = { T: T0, w, a, cx: cv.getContext('2d', { willReadFrequently: true }), sex: {} }
+    }
+    const g = plan.sex[look.sex] || (plan.sex[look.sex] = (() => {
+      const X = new Float32Array(n * n), Y = new Float32Array(n * n), px = new Uint8ClampedArray(n * n * 4)
+      for (let i = 0; i < n * n; i++) {
+        X[i] = base.cx + base.r * ((i % n + .5) / n * 2 - 1); Y[i] = base.noseY + base.r * (1.25 - (Math.floor(i / n) + .5) / n * 2)
+        px[i * 4] = base.ref[0]; px[i * 4 + 1] = base.ref[1]; px[i * 4 + 2] = base.ref[2]; px[i * 4 + 3] = 255
+      }
+      return { X, Y, px }
+    })())
+    p.select(look)
+    await p.paint({ H: base, face: { base: g.px, T: plan.T, X: g.X, Y: g.Y, skinIdx: plan.T, skinW: plan.w, ref: base.ref, TW: n, TH: n, cx: plan.cx } })
+    const src = plan.cx.getImageData(0, 0, n, n).data, out = new Uint8Array(tile * tile * 4)
+    for (let y = 0; y < tile; y++) for (let x = 0; x < tile; x++) for (let k = 0; k < 4; k++) {
+      let v = 0
+      for (let q = 0; q < 4; q++) { const i = (y * 2 + (q >> 1)) * n + x * 2 + (q & 1); v += (k < 3 ? src[i * 4 + k] : 255) * plan.a[i] }
+      out[(y * tile + x) * 4 + k] = v / 4
+    }
+    return out
+  }
+  // 只取骨架，用來把動作烘成貼圖。頭部比例和完整模型相同。
+  async function rig(sex, r) {
+    const gl = await withTimeout(p.loadGLB(`cc/base_${sex}.json`), 30000, '骨架 ' + sex)
+    let sk
+    gl.scene.traverse((o) => { if (o.isSkinnedMesh) sk = o })
+    sk.skeleton.bones.find((b) => /Head$/.test(b.name)).scale.setScalar((p.HEADK * p.RF) / r)
+    return { root: gl.scene, sk }
   }
   function dispose(c) {
     c.face.value.dispose()
     release(c.sk, true)
     release(c.hairObj, false)
   }
-  return { build, resize, dispose }
+  return { build: serial(build), face: serial(face), describe, rig, resize, dispose }
 }
