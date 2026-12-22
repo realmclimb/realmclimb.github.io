@@ -2094,8 +2094,20 @@ function* navSearch(m,r){
   }
   k=j;line.push(X(chain[k]),Y(chain[k]))
  }
- r.points=line;r.i=0
+ r.points=keepWay(m,r,line)?r.old:line;r.i=r.points===line?0:r.oi
 }
+// 玩家在牆的另一邊來回跑時，最短路會左右互換，野獸跟著原地掉頭。新路線要掉頭、又省不到 3 公尺，就把原本那條接到玩家身邊繼續走
+function keepWay(m,r,line){
+ const p=r.old,n=p?.length
+ if(!p||r.oi>=n||!line.length)return false
+ const a=Math.atan2(line[0]-m.X,line[1]-m.Y),b=Math.atan2(p[r.oi]-m.X,p[r.oi+1]-m.Y)
+ if(Math.abs(ang(a-b))<1.2)return false
+ const X=p[n-2],Y=p[n-1]
+ if(wayLen(m,line,0)<wayLen(m,p,r.oi)+Math.hypot(r.tx-X,r.ty-Y)-3||!chaseClear(m,X,Y,r.tx,r.ty))return false
+ p.push(r.tx,r.ty)
+ return true
+}
+function wayLen(m,p,i){let l=0,x=m.X,y=m.Y;for(;i<p.length;i+=2){l+=Math.hypot(p[i]-x,p[i+1]-y);x=p[i];y=p[i+1]}return l}
 function navLine(m,x,y,u,v,z){
  const h=Math.atan2(u-x,v-y),n=Math.ceil(Math.hypot(u-x,v-y)/.25)
  for(let i=1;i<=n;i++){

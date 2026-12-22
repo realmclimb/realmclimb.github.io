@@ -74,7 +74,7 @@ export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
       return false
     }
     const out = { id: S.id, seed: S.seed, tag: S.tag, sp: S.sp, n: mobs.length, stall: 0, stallN: 0, aimStop: 0, jitter: 0, wobble: 0, jolt: 0, spin: 0, halt: 0, clip: 0, over: 0, wind: 0, hit: 0, err: [], far: 0, chase: 0, detour: 0, detourN: 0, first: 0, guard: 0, ms: 0, msMax: 0 }
-    const st = mobs.map(() => ({ w: 0, v: 0, slow: 0, sign: 0, signT: 9, flips: [], aim: 0, blind: 0, st: 'chase', h: 0 })), rows = []
+    const st = mobs.map(() => ({ w: 0, v: 0, slow: 0, sign: 0, signT: 9, flip: -99, aim: 0, blind: 0, st: 'chase', h: 0 })), rows = []
     let mode = 0, left = 0, side = 1, roll = 0, rollDir = 0, wx = P.X, wy = P.Y
     for (let i = 0; i < seconds * 60; i++) {
       // 玩家：0 繞場地中央的障礙物跑、1 直線衝刺、2 站著打、3 貼著障礙物慢走
@@ -120,9 +120,10 @@ export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
           q.bad = bad
           if (still && c.cd <= 0 && Math.abs(w) > 0.5) out.aimStop += DT
           if (q.v > 2.5 && v < q.v * 0.35 && d > want + 0.5) out.halt++, mark.push('急停')
+          // 0.6 秒內往左、往右、又往左才算抖；單純跟著玩家換方向不算
           const sg = Math.abs(w) > 1.5 ? Math.sign(w) : 0
           q.signT += DT
-          if (sg) { if (q.sign && sg !== q.sign && q.signT < 0.25) { out.jitter++; mark.push('抖') } q.sign = sg; q.signT = 0 }
+          if (sg) { if (q.sign && sg !== q.sign && q.signT < 0.25) { if (i - q.flip < 36) { out.jitter++; mark.push('抖') } q.flip = i } q.sign = sg; q.signT = 0 }
           const blind = !W.chaseClear(m, m.X, m.Y, P.X, P.Y)
           if (blind) { out.detour += DT; if (!q.blind) out.detourN++ }
           q.blind = blind
@@ -137,7 +138,7 @@ export function play(map, factory, S, { seconds = 20, trace, steps } = {}) {
   } finally { Math.random = old }
 }
 export const KEYS = ['chase', 'stallN', 'stall', 'aimStop', 'halt', 'jitter', 'spin', 'detour', 'detourN', 'guard', 'clip', 'over', 'wind', 'hit']
-const LABEL = { chase: '追擊秒', stallN: '卡住次', stall: '卡住秒', aimStop: '定住轉身秒', halt: '急停', jitter: '左右抖', spin: '轉速突跳', detour: '繞路秒', detourN: '繞路次', guard: '守候秒', clip: '穿模格', over: '疊到玩家格', wind: '出招', hit: '命中' }
+const LABEL = { chase: '追擊秒', stallN: '卡住次', stall: '卡住秒', aimStop: '定住轉身秒', halt: '急停', jitter: '左右來回抖', spin: '轉速突跳', detour: '繞路秒', detourN: '繞路次', guard: '守候秒', clip: '穿模格', over: '疊到玩家格', wind: '出招', hit: '命中' }
 export function sum(rows) { const o = { n: rows.length }; for (const k of KEYS) o[k] = rows.reduce((a, r) => a + r[k], 0); const e = rows.filter((r) => r.err.n); o.err = e.reduce((a, r) => a + r.err.mean * r.err.n, 0) / Math.max(1, e.reduce((a, r) => a + r.err.n, 0)); o.errMax = Math.max(0, ...e.map((r) => r.err.max)); o.ms = rows.reduce((a, r) => a + r.ms, 0) / rows.length / 1200; o.msMax = Math.max(...rows.map((r) => r.msMax)); return o }
 export const line = (name, o) => `${name} ${o.n}場｜` + KEYS.map((k) => LABEL[k] + ' ' + (Number.isInteger(o[k]) ? o[k] : o[k].toFixed(1))).join('｜') + `｜起手偏角 平均${(o.err * 57.3).toFixed(1)}度 最大${(o.errMax * 57.3).toFixed(0)}度｜每格 ${o.ms.toFixed(3)} 毫秒`
 
