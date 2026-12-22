@@ -28,7 +28,9 @@ export class Fight {
   moved(e, x, y, now) {
     if (!e.at) { e.fuel = this.cfg.runCap; e.fuelAt = now; return }
     e.fuel = Math.min(this.cfg.runCap, (e.fuel ?? this.cfg.runCap) + (now - (e.fuelAt || now)) / 1000 * this.cfg.run); e.fuelAt = now
-    const d = Math.hypot(x - e.x, y - e.y); if (d > e.fuel) { e.warp = now; e.fuel = this.cfg.runCap } else e.fuel -= d
+    const gap = (now - e.at) / 1000, far = gap > 2 ? 12 * gap : 0 /* 很久沒收到位置：網路停住或獨自走動，照走路速度放行 */
+    if (gap > 0.3) { e.lagTill = now + 300; e.lagBy = Math.min(8, 9 * gap) } /* 卡住再一起到的請求，是他還在前面位置時打的 */
+    const d = Math.hypot(x - e.x, y - e.y); if (d > Math.max(e.fuel, far)) { e.warp = now; e.fuel = this.cfg.runCap } else e.fuel = Math.max(0, e.fuel - d)
   }
   gap(m, x, y, now) { let d = Math.hypot(m.x - x, m.y - y); for (const h of m.hist) if (now - h[0] < 1000) d = Math.min(d, Math.hypot(h[1] - x, h[2] - y)); return d }
 
@@ -55,7 +57,7 @@ export class Fight {
     const f = this.cfg; if (f.loose) return ''
     const M = Object.hasOwn(MOVES, h[10]) ? MOVES[h[10]] : null; if (!M || !int(h[11], 1e9) || Math.hypot(h[6], h[7]) > 8) return 'move'
     if (now - (e.warp ?? -1e9) < f.warpMs) return 'warp'
-    if (!e.at || this.gap(m, e.x, e.y, now) > M.reach + SPECIES[m.sp].body + f.slack + (M.shot ? f.shot : 0)) return 'range'
+    if (!e.at || this.gap(m, e.x, e.y, now) > M.reach + SPECIES[m.sp].body + f.slack + (M.shot ? f.shot : 0) + (now < (e.lagTill || 0) ? e.lagBy : 0)) return 'range'
     const k = M.hold ? Math.min(1, Math.max(0, (h[2] - 3) / 2)) : 1, lv = this.lv(e)
     if (h[0] > capOf(h[10], lv, m.sp, !!h[9], k) || h[1] > capOf(h[10], lv, m.sp, true, k)) return 'cap'
     return this.rhythm(e, m, h[10], M, h[11], k, now) ? '' : 'pace'

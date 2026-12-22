@@ -134,3 +134,6 @@ test('兩種部署介面都一樣：門口分開時（打包傳送），請求�
   const k = kit(t, { strict: true, gates: 3 }), a = k.bot('host', 300, 262, { flags: 2 }), b = k.bot('b', 301, 263), c = k.bot('c', 302, 262), all = [a, b, c]; await go(k, all, 6000); assert.equal(new Set(all.map(x => x.ws.g)).size, 3)
   b.blow(100, 1, 10); await go(k, all, 300); for (const x of all) assert.equal(x.vit.get(100)[2], HP - 10, x.id); assert.equal(b.acks.length, 1); assert.ok(c.hits >= 1); await beat(k, a, all, 100, 1, 40); await go(k, all, 7000); assert.deepEqual(all.map(x => x.pays.length), [1, 1, 0]); assert.deepEqual(c.vit.get(100).slice(0, 4), [100, 1, 0, 1])
 })
+test('C 網路停住一秒半：邊打邊走開的玩家，恢復後一起到的刀照收；一直這樣也不能拿來隔空打', async t => {
+  const { k, a, b } = await start(t); await k.run(1500); b.x = 309; b.beat(); b.blow(100, 1, 10); await go(k, [a, b], 300); assert.equal(mob(k).hp, HP - 10); await k.run(1500); b.x = 325; b.beat(); b.blow(100, 1, 10); await go(k, [a, b], 300); assert.equal(mob(k).hp, HP - 10, '25 公尺外')
+})
