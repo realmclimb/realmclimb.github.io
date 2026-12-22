@@ -1,3 +1,4 @@
+import { drill } from './drill.mjs'
 // 桌面動作校樣。每頁只試一個武器組，沿用該組原本的招式、步伐、取箭與放箭時間。
 import { sweep } from './sweep.mjs'
 import { straps } from './straps.mjs'
@@ -255,6 +256,16 @@ export function rehearsal(T, ex, still, params, ember) {
       const turn = S(0.135, 0.85, t)
       o.quaternion.copy(st.q).slerp(mid, turn).slerp(mid.clone().slerp(end.q, turn), turn)
     }
+    // 劍盾順勢把劍尖留在身後。護手繞過右肘後，再讓刃面追上轉身。
+    if (shield && k === 'sword') {
+      o.position.z -= 0.122 * S(0.051, 0.147, t) * (1 - S(0.272, 0.42, t))
+      o.quaternion.premultiply(align.setFromAxisAngle(X, 0.94 * S(0.115, 0.218, t) * (1 - S(0.3, 0.465, t))))
+    }
+    if (k === 'staff') o.position.z -= 0.023 * S(0.1, 0.22, t) * (1 - S(0.335, 0.5, t))
+    if (bow) {
+      const turnAway = S(0.22, 0.324, t) * (1 - S(0.37, 0.49, t))
+      o.quaternion.premultiply(align.setFromAxisAngle(Z, -0.555 * turnAway))
+    }
     const wrist = hands[left ? 'Left' : 'Right'],
       inv = end.q.clone().invert()
     const q = o.quaternion.clone().multiply(inv).multiply(wrist.rot)
@@ -266,6 +277,9 @@ export function rehearsal(T, ex, still, params, ember) {
           1.25 * S(0.04, 0.205, t) * (1 - S(0.35, 0.59, t)),
         ),
       )
+    // 右掌從杖身外側扣入，轉到肩側後才旋回持杖腕姿。
+    if (k === 'staff') q.multiply(align.setFromAxisAngle(Z, -3.1 * (1 - S(0.3, 0.62, t))))
+    if (bow) q.multiply(align.setFromAxisAngle(Z, 1.87 * (1 - S(0.26, 0.55, t))))
     const p = wrist.point
       .clone()
       .sub(f.center)
@@ -307,8 +321,33 @@ export function rehearsal(T, ex, still, params, ember) {
     if (bow) {
       p.addScaledVector(tmp.set(-1, 0, 0).applyQuaternion(q), 0.06 * (1 - S(0.155, 0.237, t)))
       p.z -= 0.112 * (1 - S(0.169, 0.223, t))
-      p.x += 0.27 * (1 - S(0.144, 0.222, t))
+      const around = S(0.13, 0.201, t) * (1 - S(0.21, 0.246, t))
+      p.addScaledVector(tmp.set(-0.07, -0.12, 0).applyQuaternion(q), around)
+      p.x += 0.36 * (1 - S(0.177, 0.244, t))
       p.addScaledVector(tmp.copy(X).applyQuaternion(o.quaternion), 0.16 * (1 - S(0.155, 0.228, t)))
+    }
+    // 劍盾反手取劍。先在同一座標系內旋腕，再一次解出上臂和前臂。
+    // 分別混合父節點和腕骨時，兩者在不同格切到另一側短弧，會突然翻腕。
+    if (shield && k === 'sword' && t < 0.207) {
+      const w = S(0.026, 0.201, t)
+      const freeWrist = bones.RightHand
+      p.lerp(tmp.copy(a.palm).applyMatrix4(freeWrist.matrixWorld), 1 - w)
+      p.x -= 0.16 * Math.sin(w * Math.PI)
+      p.y += 0.24 * Math.sin(w * Math.PI)
+      p.z += 0.15 * Math.sin(w * Math.PI)
+      const mid = align.set(0.37, 0.17, 0.74, 0.53).normalize()
+      if (w < 0.5) q.copy(freeWrist.getWorldQuaternion(new Q())).slerp(mid, w * 2)
+      else q.slerp(mid, 2 * (1 - w))
+    }
+    if (bow && t < 0.219) {
+      // 取弓時空手和握把方向接近半圈，先在世界座標經過掌心向背的姿勢。
+      const w = S(0.068, 0.219, t)
+      const wrist = bones.LeftHand
+      p.lerp(tmp.copy(a.palm).applyMatrix4(wrist.matrixWorld), 1 - w)
+      if (model.sex === 'f') p.x += 0.031 * S(0.073, 0.134, t) * (1 - S(0.14, 0.2, t))
+      const mid = align.set(-0.57, -0.14, 0.695, 0.408).normalize()
+      if (w < 0.5) q.copy(wrist.getWorldQuaternion(new Q())).slerp(mid, w * 2)
+      else q.slerp(mid, 2 * (1 - w))
     }
     const approach = p.clone()
     hand(
@@ -317,13 +356,11 @@ export function rehearsal(T, ex, still, params, ember) {
       q,
       k === 'shield'
         ? S(0.13, 0.34, t)
-        : bow
-          ? S(0.094, 0.219, t)
-          : shield
-            ? S(0.087, 0.193, t)
-            : great
-              ? S(0, model.sex === 'm' ? 0.264 : 0.238, t)
-              : S(0.015, 0.094, t),
+        : bow || shield
+          ? 1
+          : great
+            ? S(0, model.sex === 'm' ? 0.264 : 0.238, t)
+            : S(0.015, 0.094, t),
       0.58,
     )
     o.position.addScaledVector(
@@ -335,8 +372,10 @@ export function rehearsal(T, ex, still, params, ember) {
           : bow
             ? S(0.218, 0.238, t)
             : shield
-              ? S(0.172, 0.21, t)
-              : S(0.065, 0.105, t),
+              ? S(0.197, 0.222, t)
+              : k === 'staff'
+                ? S(0.212, 0.3, t)
+                : S(0.065, 0.105, t),
     )
     if (great) {
       const off = hands.Left.point
@@ -389,7 +428,7 @@ export function rehearsal(T, ex, still, params, ember) {
   function rollFloor() {
     let low = 0.004
     for (const mesh of floorMeshes) {
-      if (!mesh.visible) continue
+      if (!mesh.visible && !bow) continue
       const p = mesh.geometry.attributes.position,
         e = mesh.matrixWorld.elements
       for (let i = 0; i < p.count; i++)
@@ -398,7 +437,8 @@ export function rehearsal(T, ex, still, params, ember) {
     hero.position.y = 0.004 - low
     hero.updateMatrixWorld(true)
   }
-  function play(key, t, dt = 1 / 24) {
+  function play(key, t, dt = 1 / 24, read = params.has('manual')) {
+    if (key === 'drill') return continuous.sample(t, dt, read)
     hero.position.y = 0
     hero.updateMatrixWorld(true)
     const [, label, sec, r] = rows.find((x) => x[0] === key)
@@ -468,7 +508,7 @@ export function rehearsal(T, ex, still, params, ember) {
     if (bow && (key === 'backrun' || key === 'run')) {
       tmp.copy(up).applyQuaternion(spin)
       snap.bag.p.addScaledVector(tmp, 0.035)
-      snap.bag.q.premultiply(align.setFromAxisAngle(X, -0.15))
+      snap.bag.q.premultiply(align.setFromAxisAngle(X, key === 'run' ? -0.37 : -0.15))
       snap.bow.q.premultiply(align.setFromAxisAngle(X, -0.16))
     }
     const stowed = phase <= 0.125
@@ -477,6 +517,7 @@ export function rehearsal(T, ex, still, params, ember) {
       R = hands.Right ? 1 : 0
     for (const name of Object.keys(mount)) delete mount[name]
     if (bow) {
+      if (key === 'scan') snap.bag.q.premultiply(align.setFromAxisAngle(X, -0.41))
       follow('bag')
       mount.bag = true
       const state = player.state
@@ -522,6 +563,7 @@ export function rehearsal(T, ex, still, params, ember) {
         }
         const rot = new Q().setFromAxisAngle(X, Math.PI - dz * 2.4 - (jog ? 0.47 : 0))
         rot.multiply(new Q().setFromAxisAngle(up, Math.PI))
+        if (kind === 'st' && side === 1) rot.setFromAxisAngle(X, 1.89 - dz * 1.22)
         hand(a, pos.add(c), rot, 1, 0.2)
       }
     }
@@ -564,6 +606,10 @@ export function rehearsal(T, ex, still, params, ember) {
         pos.y += 0.012 * pulse + 0.07 * press - 0.05 * knock
         pos.z += (run ? 0.075 : 0.015) + 0.127 * press - 0.07 * knock + 0.126 * thrust
         pos.lerp(tmp.copy(c).add(v(0.46, 0.038, 0.082)), side)
+        if (key === 'roll') {
+          pos.x += 0.19 * (1 - S(0, 0.31, u))
+          pos.y -= 0.16 * (1 - S(0.14, 0.31, u))
+        }
         pos.y = Math.max(0.332, pos.y)
         const rot = ref.shield.q.clone().slerp(new Q(), press * 0.88)
         rot.premultiply(new Q().setFromAxisAngle(up, 0.28 * hit))
@@ -586,13 +632,22 @@ export function rehearsal(T, ex, still, params, ember) {
       const hit = key === 'hit' ? S(0.05, 0.2, u) * (1 - S(0.23, 0.87, u)) : 0
       const pace = key === 'idle' ? 0.012 : 0.064
       o.position.copy(c).add(io.p)
-      o.position.x += 0.108 * roll + 0.06 * hit
+      o.position.x += 0.243 * roll + 0.06 * hit
       o.position.z += pace * pulse
       o.position.y += 0.204 * roll + 0.058 * hit
       o.quaternion
         .copy(io.q)
-        .premultiply(new Q().setFromAxisAngle(X, 1.23 * roll + 0.14 * hit + pace * pulse))
-      hand(rig.L, o.position, o.quaternion.clone().multiply(io.q.clone().invert()).multiply(hands.Left.rot))
+        .premultiply(new Q().setFromAxisAngle(X, -1.56 * roll + 0.14 * hit + pace * pulse))
+      o.quaternion.premultiply(align.setFromAxisAngle(Z, 0.388 * roll))
+      hand(
+        rig.L,
+        o.position,
+        o.quaternion
+          .clone()
+          .multiply(io.q.clone().invert())
+          .multiply(hands.Left.rot)
+          .multiply(align.setFromAxisAngle(Z, 1.87 * roll)),
+      )
       slack()
     }
     if (shield) {
@@ -616,12 +671,23 @@ export function rehearsal(T, ex, still, params, ember) {
           props.string.updateMatrixWorld(true)
         }
       },
-      params.has('manual'),
+      read,
     )
-    if (tumble) rollFloor()
+    if (tumble || (bow && key === 'roll')) rollFloor()
     return { stats, label, key, sec, u, phase, stowed, pack, L, R }
   }
-  const api = { kind, rows, play, mount, props, fit: f }
+  const continuous = drill(T, model, kind, rows, props, rig, play, (L, R, read) => {
+    forms[0](L)
+    forms[1](R)
+    if (great && L > 0 && L < 1) f.L.wrap(L, 0.095, hands.Left.radius)
+    if (shield) fasten()
+    if (bow) slack()
+    hero.updateMatrixWorld(true)
+    root.userData.cloak?.fit()
+    if (read) return test(mount, null, true)
+    return { cross: [], back: {} }
+  })
+  const api = { continuous, kind, rows, play, mount, props, fit: f }
   if (!params.has('manual')) {
     const choose = document.createElement('select'),
       pause = document.createElement('button')
@@ -644,6 +710,7 @@ export function rehearsal(T, ex, still, params, ember) {
         const stride = rows.find((r) => r[0] === 'walk')[2] / 3
         player.setPhase((t / stride) % 1)
         choose.value = 'link'
+        duration()
         t = stride * 2
         attack.disabled = true
         pause.textContent = '暫停'
@@ -653,8 +720,37 @@ export function rehearsal(T, ex, still, params, ember) {
       })
       document.getElementById('tools').append(attack)
     }
+    // 接觸表之外，可直接以 60 Hz 格號定位，逐格重看同一個接點。
+    const scrub = document.createElement('input')
+    scrub.type = 'range'
+    scrub.setAttribute('aria-label', '演練格號')
+    const frameLabel = document.createElement('output')
+    const tools = document.getElementById('tools')
+    let redraw = true,
+      shown = 0
+    function seek(i) {
+      pause.textContent = '播放'
+      const n = Number.isFinite(i) ? Math.max(0, Math.min(+scrub.max, Math.round(i))) : 0
+      t = n / 60
+      redraw = true
+    }
+    function duration() {
+      scrub.max = String(Math.ceil(rows.find((r) => r[0] === choose.value)[2] * 60) - 1)
+    }
+    duration()
+    if (params.has('frame')) seek(Number(params.get('frame')))
+    scrub.oninput = () => seek(+scrub.value)
+    for (const d of [-1, 1]) {
+      const btn = document.createElement('button')
+      btn.textContent = d < 0 ? '上一格' : '下一格'
+      btn.onclick = () => seek(shown + d)
+      tools.append(btn)
+    }
+    tools.append(scrub, frameLabel)
+    choose.addEventListener('change', duration)
     choose.onchange = () => {
       t = 0
+      redraw = true
       last = 0
     }
     pause.onclick = () => (pause.textContent = pause.textContent === '暫停' ? '播放' : '暫停')
@@ -664,10 +760,15 @@ export function rehearsal(T, ex, still, params, ember) {
     r.setSize(1080, 650)
     document.getElementById('screen').replaceChildren(r.domElement)
     function tick(now) {
-      if (!t || pause.textContent === '暫停') {
-        const dt = Math.min(0.08, (now - last) / 1000),
+      if (redraw || pause.textContent === '暫停') {
+        const dt = redraw || !last ? 1 / 60 : Math.min(0.08, (now - last) / 1000),
           s = play(choose.value, t, dt)
-        t = (t + dt) % s.sec
+        shown = Math.min(+scrub.max, Math.round(t * 60))
+        scrub.value = String(shown)
+        frameLabel.textContent =
+          '第 ' + shown + ' 格' + (s.clip ? ' · ' + rows.find((r) => r[0] === s.clip)[1] : '')
+        redraw = false
+        if (pause.textContent === '暫停') t = (t + dt) % s.sec
         camera.left = -2.8
         camera.right = 2.8
         camera.top = 1.69

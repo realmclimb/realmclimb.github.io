@@ -207,6 +207,11 @@ export function createPlayer(T, model, shoulder = false) {
         )
       }
     }
+    if (dual && id === 'hit' && model.sex === 'f') {
+      const tilt = smooth(0.11, 0.211, u) * (1 - smooth(0.28, 0.44, u))
+      const neck = bones.Neck
+      neck.rotateOnAxis(v.set(1, 0, 0).applyQuaternion(neck.getWorldQuaternion(iq).invert()), -0.22 * tilt)
+    }
     if (id === 'sprint') bones.Spine1.rotateX(0.18)
     if (id === 'walk' || id === 'run' || id === 'sprint') bones.Spine2.rotateY(-0.19 + 0.058 * sway)
     if (guard) bones.Spine1.rotateX(0.14 * g)
@@ -308,7 +313,13 @@ export function createPlayer(T, model, shoulder = false) {
       axis.x -= 0.34 * force
       axis.y -= 0.053 * force
       hand.z += 0.079 * force + 0.063
-      if (dual && model.sex === 'f') hand.z += 0.045 * smooth(0.06, 0.17, u) * (1 - smooth(0.76, 0.92, u))
+      if (dual && model.sex === 'f') {
+        // 女角受擊縮身時先抬起柄尾，讓左前臂、腹部和髮尾避開劍。
+        hand.x -= 0.02
+        hand.y -= 0.03
+        hand.z += 0.08 + 0.045 * smooth(0.06, 0.17, u) * (1 - smooth(0.76, 0.92, u))
+        axis.y += 0.12
+      }
       p.edge -= 0.85 * force
       shield.x += 0.1 * force
       p.turn += 0.32 * force
@@ -453,6 +464,12 @@ export function createPlayer(T, model, shoulder = false) {
       axis.set(-0.75 + 0.048 * sway, 0.71 + 0.066 * pulse, 0.23)
       p.front = 0.64
       p.twist = -0.47
+    }
+    if (!dual && (rolls || id === 'cut1')) {
+      const relax = rolls ? 1 - smooth(0.083, 0.23, u) : smooth(0.74, 0.937, u)
+      axis.lerp(v.set(-0.75, 0.71, 0.23), relax)
+      p.front += (0.64 - p.front) * relax
+      p.twist += (-0.47 - p.twist) * relax
     }
     if (trial && dual) trial.pose(id, u, h, p)
     if (trial && dual && p.carry) trial.seat(p)
