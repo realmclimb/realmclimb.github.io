@@ -1496,7 +1496,23 @@ function buildLilies(){const R=REG.find(r=>r.n==='貝洛池');if(!R)return;const
 function updLilies(){if(!LILY)return;const lv=waterAt(LILY.L[0]?.[0]||600,LILY.L[0]?.[1]||800);if(lv===LILY.lv)return;LILY.lv=lv;const o=new THREE.Object3D();
  LILY.L.forEach((p,i)=>{const w=waterAt(p[0],p[1]);o.position.copy(E(p[0],p[1],w+.03));o.rotation.set(0,p[3],0);o.scale.set(p[2],1,p[2]);o.updateMatrix();LILY.im.setMatrixAt(i,o.matrix)});
  LILY.im.instanceMatrix.needsUpdate=true;LILY.im.visible=LILY.L.length>0}
-function plazaDisk(cx,cy,R){PLAZA.push({x:cx,y:cy,r:R});discMesh(cx,cy,0,R-.9,GT.lime,0xe3dbcc,3.4);discMesh(cx,cy,R-.9,R,GT.rock,0xb4aa9c,1.4)}
+// 12-22 廣場鋪面：原本一整片淺色石灰岩，白天過亮又看不出是石板。改成一圈一圈的扇形石板，每塊深淺不同、縫線收暗；遠看自動併成平均色，不會閃。
+function plazaStone(me,cx,cy){
+ const m=me.material;m.color.setHex(0xc9bba4);m.customProgramCacheKey=()=>'plaza12';
+ m.onBeforeCompile=sh=>{sh.uniforms.mid={value:new THREE.Vector2(cx,cy)};
+  sh.vertexShader='varying vec2 vFlat;uniform vec2 mid;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFlat=vec2(position.x+600.,550.-position.z)-mid;');
+  sh.fragmentShader='varying vec2 vFlat;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+   float r=length(vFlat),ring=floor(r/1.25),n=max(1.,floor(6.2831853*(ring+.5)*1.25/1.75)),a=(atan(vFlat.y,vFlat.x)/6.2831853+.5)*n+fract(ring*.382)*.9;
+   vec2 q=vec2(fract(a),fract(r/1.25)),w=vec2(6.2831853*max(r,.6)/n,1.25);
+   vec2 e=min(q,1.-q)*w;if(ring<.5)e.x=9.;
+   float edge=min(e.x,e.y),px=length(fwidth(vFlat))+1e-4,far=smoothstep(.05,.30,px);
+   float id=fract(sin(floor(mod(a,n))*12.99+ring*78.23)*43758.55);
+   float seam=1.-smoothstep(.018,.018+max(.03,px),edge),lip=smoothstep(.02,.16,edge);
+   vec3 stone=mix(vec3(.86,.84,.80),vec3(1.10,1.05,.98),id)*mix(.86,1.,lip);
+   if(mod(ring,4.)>2.5)stone*=vec3(.80,.77,.74);
+   diffuseColor.rgb*=mix(stone*mix(1.,.42,seam),vec3(.86),far);`)};
+ m.needsUpdate=true}
+function plazaDisk(cx,cy,R){PLAZA.push({x:cx,y:cy,r:R});plazaStone(discMesh(cx,cy,0,R-.9,GT.lime,0xe3dbcc,3.4),cx,cy);discMesh(cx,cy,R-.9,R,GT.rock,0xb4aa9c,1.4)}
 // 有名字的建築與道具：先放簡單版，等 Meshy 模型來了就換（MODELS 裡列出已有模型的編號）
 const TOWN=[
  {id:'A-07',n:'郵管站',x:591,y:228,w:15,d:13,h:9,c:0x8a6f5a,m:1},{id:'A-09',n:'瓦登會',x:540,y:292,w:15.4,d:15.5,h:8.4,c:0x6f7f8f,m:1},
@@ -10048,7 +10064,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  function updateTownLights(dt){
   const lit=Q.post&&post&&(QN==='ultra'||QN==='extreme')&&DAYN?.weight?DAYN.L.lamps*DAYN.weight:0
   if(!lit){if(townLights){townLights.dispose();townLights=null}return}
-  if(townLights){townLights.update(QN,lit,dt,hero,window.RCMP?.remotes);return}
+  if(townLights){townLights.update(QN,lit,dt,hero,window.RCMP?.remotes,window.__gameTime?.hour);return}
   if(!townLoading&&performance.now()>=townRetry){
    townLoading=true
    import('./dev/render/town_lights.mjs').then(m=>{
