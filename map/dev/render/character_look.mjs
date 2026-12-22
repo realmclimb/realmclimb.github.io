@@ -71,7 +71,8 @@ const person = `
 `
 function finish(sh, kind, light, bounds) {
   const at = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );'
-  if (!sh.fragmentShader.includes(at)) return
+  // 別的模組後來又包一層時，裡面那層已經加過，不能再加第二次，否則整件材質編譯失敗、直接消失。
+  if (!sh.fragmentShader.includes(at) || sh.vertexShader.includes('rcBounds')) return
   const body =
     kind === 'hair'
       ? sh.fragmentShader.includes('varying vec3 vHT') && sh.fragmentShader.includes('float dtl=')
