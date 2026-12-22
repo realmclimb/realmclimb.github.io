@@ -31,12 +31,12 @@ test('09 重新取樣不得改寫原本的動作，預警壓低、死亡沉頭',
 test('09 實際上色模型的蒙皮、封閉邊、八段動作及戰鬥重排抽驗關節、咬合與著地',()=>{
   const script=fileURLToPath(new URL('./marsh_contact.mjs',import.meta.url))
   const rows=JSON.parse(execFileSync(process.execPath,[script,'--quick'],{stdio:['ignore','pipe','pipe']}))
-  assert.equal(rows.length,12)
+  assert.equal(rows.length,13)
   const death=rows.find(r=>r.id==='death'),bite=rows.find(r=>r.id==='lunge')
   assert.ok(death.restMm.every(x=>Math.abs(x)<5),'chin and tail must settle')
   assert.ok(bite.openMm-bite.closeMm>200,'upper and lower lip vertices must separate')
   const walk=rows.find(r=>r.id==='walk')
-  for(const [name,min] of Object.entries({knee:12,ankle:10,foot:3,toe:2})){
+  for(const [name,min] of Object.entries({spine:2,shoulder:1.5,chest:1,knee:12,ankle:10,foot:3,toe:2})){
     assert.ok(walk.excursionDeg[name]>min,name)
   }
   for(const row of rows){
@@ -61,4 +61,9 @@ test('09 四肢各自彎曲，單側有動不能掩蓋另一條僵直的腿',()=
       assert.ok(peak>min,name+' '+peak)
     }
   }
+})
+
+test('09 追擊與步行的接觸滑移上限、衝咬吻端行程',()=>{
+  const script=fileURLToPath(new URL('./marsh_contact.mjs',import.meta.url))
+  execFileSync(process.execPath,[script,'--gait'])
 })

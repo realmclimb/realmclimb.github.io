@@ -1,4 +1,4 @@
-import {calibratedClip,fitMarsh,seatMarsh} from './marsh_rig.mjs'
+import {MARSH_STEP,calibratedClip,fitMarsh,seatMarsh} from './marsh_rig.mjs'
 // 沼背獸沿用既有首領 AI 與動作鍵。只重排片段，不動預警、命中、位移或收招的計時。
 function remap(T,source,keys,name){
   const time=t=>{
@@ -22,7 +22,8 @@ export function movesFor(T,raw,moves){
     clips[id]=clip
   }
   const {idle,walk,hit,death,emerge,warn,tailswipe,lunge}=clips
-  const out={boar_idle:idle,boar_walk:walk,boar_trot:walk,boar_hit1:hit,boar_hitHeavy:hit,
+  const run=calibratedClip(T,'walk',raw.walk,true)
+  const out={boar_idle:idle,boar_walk:walk,boar_trot:run,boar_hit1:hit,boar_hitHeavy:hit,
     boar_deathL:death,boar_deathR:death,emerge,warn}
   for(const [id,m] of Object.entries(moves)){
     const off=m.off||0,start=off+m.wind,end=start+m.strike,stop=end+m.recover
@@ -67,7 +68,23 @@ export async function marshModel(ctx){
   function ground(baseY=ctx.gridH(g.position.x+600,550-g.position.z)){
     seatMarsh(g,ctx.gridH,baseY)
   }
-  return {spec,g,k,mix,acts,combat,ground}
+  // 走、跑依這一格實際位移推進步相。切換時保留對角腳，不沿用野豬的隨機起步相位。
+  let previous=null
+  function advance(m,dt,distance){
+    const c=m.cb,action=acts[c.anim]
+    if(action===acts.boar_walk||action===acts.boar_trot){
+      const duration=action.getClip().duration
+      if(action!==previous)action.time=previous?previous.time:0
+      action.timeScale=0
+      action.time=(action.time+Math.min(distance,dt*10)*duration/(action===acts.boar_walk?MARSH_STEP.walk:MARSH_STEP.run))%duration
+      previous=action
+    }else previous=null
+    mix.update(dt)
+    combat.sync(m,dt)
+    ground(previous?ctx.gridH(m.X,m.Y):-Infinity)
+    g.position.y-=c.sink||0
+  }
+  return {spec,g,k,mix,acts,combat,ground,advance}
 }
 
 // 出水只使用演出模型，不把戰鬥實體放入深水。落點在水門東岸的真實水線。
@@ -136,7 +153,7 @@ export function riseActor({THREE:T,scene,gridH,waterAt},boss){
 // 甩尾用實際後半圓，近身同樣驗方向；後蹬及其他野獸沿用原規則。
 const padding=.12
 export function marshMoves(moves){
-  const spin={...moves.boar_spin,shape:'cone',dir:Math.PI,arc:Math.PI/2-padding,track:0}
+  const spin={...moves.boar_spin,shape:'cone',behind:1,dir:Math.PI,arc:Math.PI/2-padding,track:0}
   return {...moves,boar_spin:spin}
 }
 export function sweepHits(m,target){

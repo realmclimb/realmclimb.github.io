@@ -170,3 +170,24 @@ test('09 近中遠三種衝撞接觸時刻，顎當格閉合，下一次突進�
     }
   }
 })
+
+test('09 實際選招：後方可抽到甩尾與後蹬，正面不出甩尾',()=>{
+  const source=readFileSync(new URL('../../combat/combat.js',import.meta.url),'utf8')
+  const selection=source.slice(source.indexOf('const moveOptions=[]'),source.indexOf('function placeTel('))
+  let seed=355
+  const math=Object.create(Math)
+  math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+  const choose=Function('Math','ang',selection+';return chooseMove')(math,a=>Math.atan2(Math.sin(a),Math.cos(a)))
+  const cb={moves:marsh.marshMoves({
+    boar_spin:{...moves.boar_spin,min:0,max:4.3},
+    boar_kick:{...moves.boar_kick,min:0,max:4.5,shape:'cone',behind:1}
+  }),mcd:{}}
+  const m={X:0,Y:0,head:0,cb}
+  let spin=0
+  for(let i=0;i<4000;i++){
+    cb.aimKey=null
+    if(choose(m,2,{X:0,Y:-2})==='boar_spin')spin++
+    assert.equal(choose(m,2,{X:0,Y:2}),null)
+  }
+  assert.ok(spin>1800&&spin<2200)
+})

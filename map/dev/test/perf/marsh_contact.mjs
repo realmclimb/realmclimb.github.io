@@ -2,7 +2,7 @@
 // unnecessary for geometry. Call from repository root, node map/dev/test/perf/marsh_contact.mjs
 import T from 'three'
 import {readFileSync} from 'node:fs'
-import {calibratedClip,fitMarsh,marshFloor,seatMarsh} from '../../game/marsh_rig.mjs'
+import {MARSH_STEP,calibratedClip,fitMarsh,marshFloor,seatMarsh} from '../../game/marsh_rig.mjs'
 import {emergePose,movesFor} from '../../game/marsh_motion.mjs'
 import assert from 'node:assert/strict'
 globalThis.THREE=T
@@ -181,9 +181,45 @@ function clearance(faces,vertices){
 }
 
 const quick=process.argv.includes('--quick'),movie=process.argv.includes('--movie')
+// 每個週期取 120 等分。只有相鄰兩次都進入地表 12 mm 內的腳底點才計滑移。
+if(process.argv.includes('--gait')){
+  const {mesh,ids,mix,g,skin,vertices,lips}=await model(true)
+  const a=mesh.geometry.attributes
+  const sole=ids.map((v,i)=>({v,i})).filter(({v})=>
+    /Toe|Foot/.test(mesh.skeleton.bones[a.skinIndex.getX(v)].name)&&
+    (a.position.getY(v)+g.children[0].position.y)*g.scale.y<.085)
+  for(const id of ['walk','run','lunge']){
+    const run=id==='run',key=run?'walk':id
+    const clip=calibratedClip(T,key,raw[key],run)
+    const action=mix.clipAction(clip).setLoop(T.LoopOnce,1)
+    action.clampWhenFinished=true;action.play()
+    const speed=run?5.9:2.4,step=MARSH_STEP[id]
+    let slip=0,count=0,prev,min=Infinity,max=-Infinity
+    for(let i=0;i<=120;i++){
+      g.position.set(0,0,0);mix.setTime(clip.duration*i/120);seatMarsh(g,()=>0,0);skin()
+      min=Math.min(min,lips[0].z);max=Math.max(max,lips[0].z)
+      if(!step)continue
+      const q=sole.map(({i})=>vertices[i].clone())
+      if(prev)for(let j=0;j<q.length;j++)if(q[j].y<.012&&prev[j].y<.012){
+        slip+=Math.abs(q[j].z-prev[j].z+step/120)*120*speed/step
+        count++
+      }
+      prev=q
+    }
+    if(step){
+      console.log({id,speed,step,count,slip:slip/count})
+      assert.ok(count>0&&slip/count<(run?1:.55))
+    }else{
+      console.log({id,muzzleRange:max-min})
+      assert.ok(max-min>.4)
+    }
+    mix.stopAllAction()
+  }
+  process.exit(0)
+}
 const rows=[]
 let failed=false
-for(const fix of quick||movie?[true]:[false,true]){
+for(const fix of quick||movie||process.argv.includes('--fixed')?[true]:[false,true]){
   const {mesh,ids,edited,lips,mix,g,skin,vertices,faces,front}=await model(fix)
   const clips=Object.entries(raw).map(([id,data])=>[id,fix?calibratedClip(T,id,data):T.AnimationClip.parse(data)])
   if(fix&&!movie){
@@ -191,6 +227,7 @@ for(const fix of quick||movie?[true]:[false,true]){
       boar_charge:{clip:'charge',off:.2,wind:.78,strike:.6,recover:1.05},
       boar_spin:{clip:'spin',off:.2,wind:.5,strike:.3,recover:.6,at:.14},
       boar_kick:{clip:'kick',off:.2,wind:.4,strike:.2,recover:.5,at:.08}})
+    clips.push(['run',combat.boar_trot])
     for(const id of ['charge','spin','kick'])clips.push([id,combat[id]])
     // Every line sweep frame can be sampled either before or after contact.
     clips.push(['chargeContact',combat.charge.clone()])
@@ -201,7 +238,7 @@ for(const fix of quick||movie?[true]:[false,true]){
     act.clampWhenFinished=true;act.play()
     const frames=movie?Math.round(raw[id].duration*24)+1:Math.ceil(clip.duration*60-1e-4)+1
     const row={id,fix,frames}
-    const joints={knee:/Lwr/,ankle:/Horselink/,foot:/Foot/,toe:/Toe\d[RL]/,head:/^head$/,snout:/snout_01/,tip:/snout_02/}
+    const joints={spine:/spine_0/,shoulder:/clavicle/,chest:/^chest$/,knee:/Lwr/,ankle:/Horselink/,foot:/Foot/,toe:/Toe\d[RL]/,head:/^head$/,snout:/snout_01/,tip:/snout_02/}
     const identity=new T.Quaternion(),initial=new Map()
     const groups=Object.entries(joints).map(([key,re])=>[key,mesh.skeleton.bones.filter(b=>re.test(b.name))])
     if(fix){

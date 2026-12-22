@@ -19,7 +19,8 @@ function unfold(geo){
   }
   // Two tiny non-manifold loops inside the left thigh and right neck fold.
   const loops=[[10836,10988,10957,10894,10982,10963,10976],[3093,3021,2908,3025,3016,2953]]
-  const folds=[7105,7070,2931,3007,5358,6151,6374,6705,6550,6715,9106,9294,9725,9714,9756,9827]
+  // 左右腋下和膝窩重疊的摺線，只局部平均位置，保留原本關節權重。
+  const folds=[1042,1050,978,10284,10335,10296,10348,10357,10374,10391,10209,1212,1175,1235,1487,1493,1535,964,1021,1033,1087,1156,1158,1233,8870,9027,9116,9171,9184,9325,9356,9419,9426,10038,10216,10231,10271,10313,10340,7105,7070,2931,3007,5358,6151,6374,6705,6550,6715,9106,9294,9725,9714,9756,9827]
   const tips=[1283,1368,1380,1424,1448,1476,6771,6877,6908,6976,3160,3112,3360,3482,3347,3688,3499,4460,4499,4686,4611,4934,4769,5792,4826,5914,5632,6207,6245,5518,6856,6780,7061,6847,7041,7092,10844,10971]
   for(const list of [tips.concat(folds),folds.concat([4817,4874,5211,4859,5151]),folds,[]]){
     const old=p.array.slice()
@@ -82,7 +83,8 @@ function plant(T,set,front,left,dx,dy,dz,roll){
   const write=(name,q)=>set(prefix+name+side,q)
   write('Upr',upper)
   write('Lwr',upper.clone().invert().multiply(lower))
-  write('Horselink',lower.invert().multiply(pitch(roll)))
+  const ankle=pitch(roll)
+  write('Horselink',lower.invert().multiply(ankle))
   write('Foot',pitch(-roll*.65))
   for(let j=0;j<4;j++){
     write('Toe'+j,pitch(-roll*.43))
@@ -91,13 +93,7 @@ function plant(T,set,front,left,dx,dy,dz,roll){
 }
 
 function stride(id,t,front,left){
-  const phase=(front===left?0:.5)
   let lift=0,reach=0,spread=0
-  if(id==='walk'){
-    const a=2*Math.PI*(t/1.15+phase)
-    lift=.105*Math.max(0,Math.sin(a))**2
-    reach=-.112*Math.cos(a)
-  }
   if(id==='emerge'||id==='lunge'){
     const climb=id==='emerge',s=t-(front?0:.18)-(climb&&left?.26:0)
     lift=(climb?.15:.09)*pulse(s,climb?.24:.74,climb?.66:1.03,climb?1:1.22)
@@ -123,7 +119,10 @@ function torso(id,t){
     case 'tailswipe':return [.069*pulse(t,0,.36,.65)-.082*pulse(t,.4,.71,1.32),-.025-.037*pulse(t,0,.38,.96)]
   }
 }
-export function calibratedClip(T,id,data){
+// 關節各自限制轉角；落地後收束胸背，避免骨板壓入肩部。
+export const MARSH_STEP={walk:.91,run:1.82}
+const limits={hips:.045,pelvis_a:.036,pelvis_b:.042,spine_02:.089,spine_03:.076,chest:.065,clavicleL:.12,clavicleR:.12}
+export function calibratedClip(T,id,data,run=false){
   const c=T.AnimationClip.parse(data),tracks=c.tracks.filter(t=>t.name.endsWith('.quaternion')||t.name==='root.position')
   const map=new Map(tracks.filter(t=>t.name.endsWith('.quaternion')).map(t=>[t.name.split('.')[0],t]))
   const root=tracks.find(t=>t.name==='root.position'),times=root.times
@@ -131,26 +130,53 @@ export function calibratedClip(T,id,data){
   times.forEach((t,i)=>{
     const set=(name,q)=>q.toArray(map.get(name).values,4*i)
     const rotate=(name,x=0,y=0,z=0)=>set(name,new T.Quaternion().setFromEuler(new T.Euler(x,y,z)))
-    // Retain the secondary sway in the spine and shoulders within the
-    // small angular envelope of the plates and planted foot targets.
-    for(const name of ['hips','pelvis_a','pelvis_b','spine_02','spine_03','chest','clavicleL','clavicleR']){
-      const source=new T.Quaternion().fromArray(map.get(name).values,4*i)
+    const walking=id==='walk',phase=i/(times.length-1)
+    const fall=id==='death'?smooth((t-.23)/1.05):0
+    const settle=id==='death'?pulse(t,1,1.36,2.36):0
+    const wave=Math.sin(2*Math.PI*phase),weight=walking?wave*.45:0
+    const breath=id==='idle'?.012*wave:0
+    const brace=id==='lunge'?pulse(t,.15,.64,1.1):id==='warn'?pulse(t,0,.53,1.35):0
+    for(const name in limits){
+      const q=new T.Quaternion().fromArray(map.get(name).values,4*i)
+      const clav=name.startsWith('clavicle'),side=name==='clavicleL'?1:-1
+      const x=clav?side*weight*.085:.006*brace+breath-.018*settle
+      const y=name==='hips'?.034*weight:name==='chest'?-.042*weight:clav?0:.017*weight
+      const z=name==='chest'?.044*weight:clav?side*(.09*brace-.08*settle):-.012*weight
+      q.multiply(new T.Quaternion().setFromEuler(new T.Euler(x,y,z)))
       const rest=new T.Quaternion()
-      set(name,rest.slerp(source,Math.min(.22,.009/Math.max(.001,source.angleTo(rest)))))
+      const cap=limits[name]*(id==='death'?1-.96*fall:id==='tailswipe'?.32:1)
+      set(name,rest.slerp(q,Math.min(1,cap/Math.max(.001,q.angleTo(rest)))))
     }
-    const fall=id==='death'?smooth((t-.23)/.92):0
     const charge=id==='lunge'?pulse(t,.63,1.09,1.68):0
     const [x,y]=torso(id,t).map(n=>n*.57)
-    root.values.set([.002483673+(x+.37*fall)/K,-.047959984+y/K,-.061893658],3*i)
+    // 兩次對角支撐之間，重心隨離地抬升，落腳前回到支撐高度。
+    const air=walking?(run?.034:.015)*pulse(phase%.5,run?.108:.27,run?.30:.38,run?.50:.5):0
+    root.values.set([.002483673+(x+.37*fall)/K,-.047959984+(y+air-.075*fall+.017*settle)/K,-.061893658],3*i)
     const lean=charge*.115-(id==='lunge'?.045*pulse(t,0,.52,.85):0)
     // Short, reversible shift in the body. The AI alone advances the entity.
-    const thrust=id==='lunge'?.167*pulse(t,.78,1.13,1.74)-.064*pulse(t,0,.59,.95):0
+    const thrust=id==='lunge'?.265*pulse(t,.73,1.09,1.74)-.16*pulse(t,0,.64,.98):0
     hips.push(0,.08921738,-.02230435+thrust/K)
-    rotate('root',lean+.095*fall,0,-fall*1.98)
+    rotate('root',lean+.095*fall+.04*settle,0,-fall*1.98-.105*settle)
     for(const front of [false,true])for(const left of [false,true]){
+      if(walking){
+        // 對角小跑；奔跑縮短著地期、前後腳錯開。支撐段向後的速度等於週期距離。
+        const u=(phase+(front===left?0:.5)+(run&&front?.027:0))%1
+        const span=run?.132:.27, step=run?MARSH_STEP.run:MARSH_STEP.walk
+        const swing=smooth((u-span)/(1-span))
+        const swingTime=Math.max(0,(u-span)/(1-span))
+        const late=front?smooth((swingTime-.35)/.27):0
+        const lift=Math.sin(Math.PI*swingTime)**.8
+        const a=step*(span*.5-u)
+        const d=step*span*.5
+        const phase2=(u-span)/(1-span)
+        const z=u<=span?a:-d+2*d*swing-.024*Math.sin(2*Math.PI*phase2)
+        const side=left?1:-1
+        plant(T,set,front,left,-x+side*(.012+lift*(front?.067:.022)),(front?.055-.022*late:.067)*lift-y,z+(front?.022:0),(front?-.21+.51*late:-.21)*lift)
+        continue
+      }
       const [dx,dy,dz]=stride(id,t,front,left)
       const roll=dy*1.75+dz*.66-y*.65
-      const fold=id==='death'?pulse(t,.18,.71,1.49):0
+      const fold=id==='death'?pulse(t,.18,.71,1.49)+.44*settle:0
       const curl=id==='death'?smooth((t-(front?.52:.64))/.87):0
       const tuck=left?-.045*fold:.01*curl
       plant(T,set,front,left,dx*.45-x+tuck,dy*.72-y+(front?.88:.12)*lean+.055*fold+.012*curl,
@@ -163,7 +189,7 @@ export function calibratedClip(T,id,data){
       id==='death'?.47*pulse(t,0,.36,1.6):id==='emerge'?.42*pulse(t,.22,.84,1.56):
       id==='hit'?.36*pulse(t,0,.2,.76):.09*(1-Math.cos(Math.PI*2*t/c.duration))
     jaw.push(open)
-    rotate('neck1',neck.x*.48+warn*.14-.235*charge-.18*fall,neck.y*.68+.512*fall,neck.z*.5)
+    rotate('neck1',neck.x*.48+warn*.14-.235*charge-.18*fall,neck.y*.68+.535*fall,neck.z*.5)
     rotate('head',neck.x*.24-.12*open-.15*fall,neck.y*.35+.45*fall)
     rotate('snout_01',-.075*open+.05*fall)
     rotate('snout_02',.14*open)
@@ -174,7 +200,14 @@ export function calibratedClip(T,id,data){
   })
   tracks.push(new T.VectorKeyframeTrack('hips.position',times,hips))
   tracks.push(new T.NumberKeyframeTrack("marshSkin.morphTargetInfluences[0]",times,jaw))
-  return new T.AnimationClip('marsh_'+id,c.duration,tracks)
+  if(id==='walk'){
+    // 原片末鍵比標示的週期多半格。封閉首尾，避免切回時彈腳。
+    for(const tr of tracks){
+      tr.times=Float32Array.from(times,(_,i)=>i*c.duration/(times.length-1))
+      tr.values.copyWithin(tr.values.length-tr.getValueSize(),0,tr.getValueSize())
+    }
+  }
+  return new T.AnimationClip('marsh_'+(run?'run':id),c.duration,tracks)
 }
 
 // Both lips share a single sealed surface and the same snout bones. Insert
