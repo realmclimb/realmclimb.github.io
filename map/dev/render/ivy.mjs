@@ -11,10 +11,13 @@ export function noise2(x, y) {
 // 這一點長不長：同一片牆一叢一叢地爬，根部密、頂端散成幾條。回傳 0 不長，其餘是疏密。
 export function climbs(x, y, z, up, height, wall) {
   if (Math.abs(up) > .6 || height < .02) return 0
-  const patch = noise2(x * .17 + 3.1, z * .17 + 9.4) * .66 + noise2(x * .45, z * .45 + 40) * .34
-  const top = (patch - (wall ? .50 : .57)) * (wall ? 46 : 52)
+  // 城牆很長，叢與叢之間拉寬、每一叢攤開成一大片；民居牆面小，用細一點的條。
+  const patch = wall ? noise2(x * .085 + 3.1, z * .085 + 9.4) * .72 + noise2(x * .3, z * .3 + 40) * .28
+    : noise2(x * .17 + 3.1, z * .17 + 9.4) * .66 + noise2(x * .45, z * .45 + 40) * .34
+  const top = (patch - (wall ? .47 : .57)) * (wall ? 40 : 52)
   if (top <= 0) return 0
-  const strand = noise2((x + z) * 1.9 + y * .22, (x - z) * 1.9 + y * .31)
+  const strand = wall ? noise2((x + z) * .62 + y * .2, (x - z) * .62 + y * .28) * .7 + noise2((x + z) * 2.1, (x - z) * 2.1 + y * .5) * .3
+    : noise2((x + z) * 1.9 + y * .22, (x - z) * 1.9 + y * .31)
   const reach = Math.min(wall ? 7.5 : 6.2, top) * (.55 + .75 * strand)
   if (height > reach) return 0
   return Math.min(1, .55 + 1.1 * (1 - height / reach))
@@ -99,16 +102,34 @@ export function createIvy(T, { scene, wind, ground }) {
     return p
   }
   const v = new T.Vector3(), n = new T.Vector3(), normal = new T.Matrix3()
+  // 門口與臺階：離地不到一公尺半、踩得到的平面整格算門廊，門廊和旁邊一格都不長，門面與踏階保持乾淨。
+  const PORCH = .7, cell = (x, z) => Math.round(x / PORCH) * 4096 + Math.round(z / PORCH)
+  function steps(p, matrix) {
+    const tread = new Map(), out = new Set()
+    let most = 0
+    for (let i = 0; i < p.at.length / 3; i++) {
+      n.fromArray(p.up, i * 3).applyMatrix3(normal).normalize()
+      if (n.y < .85) continue
+      v.fromArray(p.at, i * 3).applyMatrix4(matrix)
+      const h = v.y - ground(v.x + 600, 550 - v.z)
+      if (h < .08 || h > 1.5) continue
+      const c = cell(v.x, v.z), t = (tread.get(c) || 0) + 1
+      tread.set(c, t); most = Math.max(most, t)
+    }
+    for (const [c, t] of tread) if (t > most * .45) for (const a of [-4096, 0, 4096]) for (const b of [-1, 0, 1]) out.add(c + a + b)
+    return out
+  }
   function plant({ key, geometry, map, matrices, wall, count }) {
     const p = pool(geometry, count), spots = [], faces = [], uvs = []
     const box = new T.Box3()
     for (const matrix of matrices) {
     normal.getNormalMatrix(matrix)
+    const porch = wall ? null : steps(p, matrix)
     for (let i = 0; i < p.at.length / 3; i++) {
       v.fromArray(p.at, i * 3).applyMatrix4(matrix)
       n.fromArray(p.up, i * 3).applyMatrix3(normal).normalize()
       const r = hash2(v.x * 3.7 + v.y, v.z * 5.1 - v.y), k = climbs(v.x, v.y, v.z, n.y, v.y - ground(v.x + 600, 550 - v.z), wall)
-      if (!k || hash2(v.z * 9.3 + v.y * 2.1, v.x * 7.9) > k * conf.share) continue
+      if (!k || porch?.has(cell(v.x, v.z)) || hash2(v.z * 9.3 + v.y * 2.1, v.x * 7.9) > k * conf.share) continue
       spots.push(v.x, v.y, v.z, r); faces.push(n.x, n.y, n.z); uvs.push(p.uv[i * 2], p.uv[i * 2 + 1])
       box.expandByPoint(v)
     }
