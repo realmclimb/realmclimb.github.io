@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { stage, probe, THREE as T } from './stage.mjs'
 import { leap, LEAPS } from './leap_shape.mjs'
+import { battle, measure, FIGHTS } from './battle.mjs'
 
 const flat = await stage()
 const aim = (S, m, d) => {
@@ -668,5 +669,19 @@ test('撲擊全程不直立、脖子不往後折、胸毛不被扯長（製作�
       assert.ok(r.neck < 45, `${at}頸部仰角 ${r.neck.toFixed(0)}`)
       assert.ok(r.wide < (sp === 'wolf' ? 1.7 : 1.35), `${at}頸胸伸長 ${r.wide.toFixed(2)}`)
     }
+  }
+})
+
+test('六場實戰逐格：整張皮的單格突跳、關節單格轉角、髖部位移都有上限；沒有發呆，每一刀都有反應', async () => {
+  // 突跳＝單格超過體長 5% 而且是前後格的 2.2 倍以上，挨刀後兩格不算。舊版同一顆種子：灰狼 39、三狼 154、野豬 43、野鹿 34、岩羊 9、夜鉤猞 56
+  const cap = { wolf: 10, pack: 70, boar: 18, deer: 10, ibex: 10, lynx: 32 }
+  for (const id in FIGHTS) {
+    const r = measure(await battle(id, 11)),
+      n = r.jumps.filter((j) => j.kind === '皮膚' && !j.cut).length
+    assert.ok(n <= cap[id], `${FIGHTS[id].name}皮膚突跳 ${n} 次`)
+    assert.ok(r.joint99 < 62, `${FIGHTS[id].name}關節單格轉角 99% ${r.joint99.toFixed(0)} 度`)
+    assert.ok(r.root < 0.32, `${FIGHTS[id].name}髖部單格位移 ${(r.root * 100).toFixed(0)} 公分`)
+    assert.ok(r.still < 60, `${FIGHTS[id].name}站著不動 ${r.still} 格`)
+    assert.equal(r.dull, 0, `${FIGHTS[id].name}有 ${r.dull} 刀沒反應`)
   }
 })

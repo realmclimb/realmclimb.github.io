@@ -2,6 +2,7 @@ import { wolfContact, shell } from './contact_v2.mjs'
 import { replant } from './replant_v2.mjs'
 import { support, preparePads } from './support_v2.mjs'
 import { deerGait } from './gait_v2.mjs'
+import { settle } from './settle_v2.mjs'
 import { ease } from './timing.mjs'
 import { skinGap } from './mob_surface.mjs'
 const clamp = (x, limit) => Math.max(-limit, Math.min(limit, x))
@@ -96,6 +97,7 @@ export function animal(T, m, skin) {
     prev: new T.Vector3(),
     leg: /^(front|rear|clavicle)/.test(b.name),
   }))
+  const legs = settle(T, skin.skeleton.bones.filter((b) => /^(front|rear|clavicle|tail)/.test(b.name)), m.spec?.len || 1.7)
   const offset = new T.Vector3(),
     inv = new T.Quaternion(),
     parent = new T.Quaternion(),
@@ -120,6 +122,7 @@ export function animal(T, m, skin) {
     toss = 0
   const lunge = { key: '', since: 0, now: 0, size: 0, dir: new T.Vector3(), v: new T.Vector3() }
   const slew = [0, 0, 0, 0, 0, 0, 0, 0]
+  let slack = 1
   let baseHeading = 0,
     previousState
   const hipAt = new T.Vector3(),
@@ -395,6 +398,9 @@ export function animal(T, m, skin) {
       dive ? u : 0,
       boar || cat ? speed : 0,
     )
+    const steady = c.show || c.mv === 'boar_spin' && action || calm && age > 0.25
+    slack = fresh ? 1 : slack + clamp((steady ? (deer || goat ? 2.4 : 1.5) : 1) - slack, dt * 8)
+    legs(dt, fresh, g, m.X - 600, m.y, 550 - m.Y, g.rotation.y, slack)
     const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
     let low = Infinity
     const close = contact && c.agg && Math.hypot(P.X - m.X, P.Y - m.Y) < 12
