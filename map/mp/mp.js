@@ -26,6 +26,9 @@ import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
 import { createWear } from '../dev/game/cosmetic_wear.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
 import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game/titles.mjs';
+/* 按鍵標示由輸入模組統一畫；沒載到就只剩滑鼠能按，不影響連線 */
+let paintPrompts = null;
+import('../dev/game/input.mjs').then(m => { paintPrompts = m.paintPrompts; paintPrompts(); }).catch(() => {});
 import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
 import { wsPhase, statusText, netClock } from './net_status.mjs';
 import { listen, createRetry, waitMs } from './cloud_retry.mjs';
@@ -56,7 +59,7 @@ const myLook = () => (evLook != null ? evLook : ls.get('rc_look') || '');
 addEventListener('rc:player', e => { const d = e && e.detail || {}; if (typeof d.name === 'string') evName = d.name; if (d.look != null) evLook = typeof d.look === 'string' ? d.look : (() => { try { return btoa(unescape(encodeURIComponent(JSON.stringify(d.look)))); } catch (x) { return ''; } })(); idSync(); saver.request('player'); });
 
 /* ---------- 畫面右上：連線狀態＋存檔狀態（「線上 N 人｜已同步」） ---------- */
-const hud = document.createElement('div'); hud.id = 'mpHud'; hud.innerHTML = '<i></i><span class="n"></span><span class="sv" hidden></span><button type="button" class="rt" hidden>立即重試</button>';
+const hud = document.createElement('div'); hud.id = 'mpHud'; hud.innerHTML = '<i></i><span class="n"></span><span class="sv" hidden></span><button type="button" class="rt" data-rckey="yes" hidden>立即重試</button>';
 const hudN = hud.children[1], hudSv = hud.children[2], hudRt = hud.children[3];
 hudRt.onclick = () => { hudRt.blur(); cloudKick(); };
 const css = document.createElement('style');
@@ -67,7 +70,7 @@ css.textContent = '#mpHud{position:fixed;top:10px;right:270px;z-index:11;pointer
   + '#mpAsk{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(6,12,18,.55)}#mpAsk>div{max-width:min(420px,88vw);background:rgba(15,27,38,.94);color:#e6eef5;border-radius:12px;padding:18px 20px;font:500 14px/1.6 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4)}#mpAsk b{display:block;font-size:15px;margin-bottom:6px}#mpAsk button.alt{background:#4a5b6a;color:#e6eef5}#mpAsk button{margin-top:12px;font:600 13px system-ui,sans-serif;color:#0f1b26;background:#e6c46a;border:0;border-radius:8px;padding:7px 16px;cursor:pointer}';
 function hudSet(cls, txt) { if (hud.className !== cls) hud.className = cls; if (hudN.textContent !== txt) hudN.textContent = txt; }
 const SVTXT = { synced: ['ok', '已同步'], saving: ['busy', '儲存中…'], offline: ['off', '離線（進度保存在本機）'], conflict: ['stop', '已暫停（有較新進度）'], tab: ['stop', '已暫停（另一個分頁）'], local: ['off', '只存在這台電腦'] };
-function svHud(s) { if (s === 'offline' && window.RC_ACCOUNT?.mode === 'local') s = 'local'; hudRt.hidden = s !== 'offline'; const v = SVTXT[s]; if (!v) { hudSv.hidden = true; return; } hudSv.hidden = false; if (hudSv.className !== 'sv ' + v[0]) hudSv.className = 'sv ' + v[0]; if (hudSv.textContent !== v[1]) hudSv.textContent = v[1]; }
+function svHud(s) { if (s === 'offline' && window.RC_ACCOUNT?.mode === 'local') s = 'local'; if (hudRt.hidden !== (s !== 'offline')) { hudRt.hidden = s !== 'offline'; paintPrompts?.(); } const v = SVTXT[s]; if (!v) { hudSv.hidden = true; return; } hudSv.hidden = false; if (hudSv.className !== 'sv ' + v[0]) hudSv.className = 'sv ' + v[0]; if (hudSv.textContent !== v[1]) hudSv.textContent = v[1]; }
 function mountHud() { if (!hud.parentNode && document.body) { document.head.appendChild(css); document.body.appendChild(hud); } }
 if (OFF) { /* 關閉時不顯示 */ } else { mountHud(); hudSet(...statusText('connecting')); }
 

@@ -1,5 +1,6 @@
 /* 新版提示：每 10 分鐘看一次 version.json（stamp.py 產生、伺服器不快取），和這一頁的版本不同就提醒重新整理。
    只提醒，不自動重整；按下更新時、存檔完成後各再看一次，開打了或沒存好就取消。戰鬥、演出、開面板、創角、載入時先收起來。讀不到（離線、檔案不在）就當沒事，下次再看。 */
+import { paintPrompts } from './input.mjs'
 export const EVERY = 600000, CONFIRM = 30000, SNOOZE = 1800000
 const TEXT = '新版已上線，請在安全的地方重新整理。'
 const ID = /^[0-9a-f]{12}$/
@@ -69,13 +70,14 @@ export function mountVersionWatch() {
       if (!on && card) card.querySelector('span').textContent = TEXT
       if (!card) {
         card = document.createElement('div'); card.id = 'rcNewVer'; card.setAttribute('role', 'status')
-        card.innerHTML = '<style>#rcNewVer{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:40;max-width:92vw;white-space:nowrap;padding:7px 10px 7px 16px;border-radius:12px;background:rgba(36,22,44,.95);color:#f6ecdc;border:1px solid rgba(255,230,190,.4);box-shadow:0 8px 26px rgba(0,0,0,.4);font:500 14px/1.6 "LXGW WenKai TC","Noto Sans TC",sans-serif}#rcNewVer[hidden],body:is(.rc-fight,.rc-cine,.rc-modal,.ccm) #rcNewVer{display:none}#rcNewVer button{margin-left:10px;padding:3px 12px;border:0;border-radius:8px;background:#ffce7c;color:#271b1a;font:inherit;cursor:pointer}#rcNewVer button+button{background:#44394b;color:#fff4de}</style><span>' + TEXT + '</span><button type="button">重新整理</button><button type="button">稍後</button>'
+        card.innerHTML = '<style>#rcNewVer{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:40;max-width:92vw;white-space:nowrap;padding:7px 10px 7px 16px;border-radius:12px;background:rgba(36,22,44,.95);color:#f6ecdc;border:1px solid rgba(255,230,190,.4);box-shadow:0 8px 26px rgba(0,0,0,.4);font:500 14px/1.6 "LXGW WenKai TC","Noto Sans TC",sans-serif}#rcNewVer[hidden],body:is(.rc-fight,.rc-cine,.rc-modal,.ccm) #rcNewVer{display:none}#rcNewVer button{margin-left:10px;padding:3px 12px;border:0;border-radius:8px;background:#ffce7c;color:#271b1a;font:inherit;cursor:pointer}#rcNewVer button+button{background:#44394b;color:#fff4de}</style><span>' + TEXT + '</span><button type="button" data-rckey="yes">重新整理</button><button type="button" data-rckey="no">稍後</button>'
         const [go, later] = card.querySelectorAll('button')
         go.onclick = () => watch.update()
         later.onclick = () => watch.later()
         document.body.append(card)
       }
       card.hidden = !on
+      paintPrompts()
     },
   })
   if (window.rcStale) watch.stale()
