@@ -26,7 +26,7 @@ import { createWear } from '../dev/game/cosmetic_wear.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
 import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game/titles.mjs';
 import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
-import { wsPhase, statusText } from './net_status.mjs';
+import { wsPhase, statusText, netClock } from './net_status.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
@@ -384,7 +384,7 @@ async function netInit() {
     getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
     rateHz: N => Math.max(3, Math.min(10, 100 / N)),   /* 10 人以內每秒 10 次；更多人自動降（伺服器每連線上限 30 則／秒） */
   });
-  window.__mpRoom = room; NET.started = true; NET.downAt = Date.now();
+  window.__mpRoom = room; NET.started = true;
   import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
   room.onConnection(syncConnection);
   room.onPeers(onPeers);
@@ -408,17 +408,13 @@ addEventListener('rc:enchant', enchantSync);
 setInterval(enchantSync, 1500);
 setInterval(() => { if (room) idSync(); verifyAll(); hudUpd(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
 /* 連線狀態：連上、斷線、人數變動時更新，另外每 1.5 秒看一次（滿員、放棄重試只記在 stats，沒有事件） */
-const NET = { wired: false, on: false, ever: false, downAt: Date.now(), connectedAt: 0, left: false };
-/* 進場時模型還在下載，連線程式要排隊，可能超過一分鐘才真的開始連：這段算「連線中」，從拿到連線程式才開始計時。最多等三分鐘 */
-function netWaiting() {
-  if (!NET.started || !room) return !NET.started;
-  if (room.transport && !NET.wired) { NET.wired = true; NET.downAt = Date.now(); }
-  return !NET.wired && Date.now() - NET.downAt < 180000;
-}
+const NET = { started: false, left: false, clock: netClock() };
 function hudUpd() {
   if (OFF) return;
-  if (connected !== NET.on) { NET.on = connected; NET.downAt = Date.now(); if (connected) { NET.ever = true; NET.connectedAt = NET.downAt; } }
-  hudSet(...statusText(wsPhase({ waiting: netWaiting(), room, moved: SV.passive === 'tab', connected, ever: NET.ever, downAt: NET.downAt, connectedAt: NET.connectedAt, error: room?.stats.wsError, now: Date.now() }), nOnline + 1));
+  const c = NET.clock(connected, room?.stats.wsError, !!room?.transport);
+  /* 地圖還沒建好、連線程式還在排隊下載：算連線中。拿到房間卻三分鐘都載不到連線程式，才說多人暫停 */
+  const waiting = !NET.started || !!(room && !room.transport && c.downFor < 180000);
+  hudSet(...statusText(wsPhase({ ...c, waiting, room, moved: SV.passive === 'tab' }), nOnline + 1));
 }
 
 /* ---------- 送出自己的狀態 ---------- */
