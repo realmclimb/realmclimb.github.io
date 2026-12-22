@@ -1,6 +1,6 @@
 // 握點回解。演練台與遊戲的髖、腰、胸轉量不同，兩掌不能分別追各自的舊位置。
 // 用英雄朝向作共同座標。先取可達的劍柄，再從同一個柄解兩腕。
-export function reach(T, root, arms, kind, gear, grips) {
+export function reach(T, root, arms, kind, gear, grips, sex) {
   const V = () => new T.Vector3(),
     Q = () => new T.Quaternion(),
     M = () => new T.Matrix4()
@@ -139,6 +139,9 @@ export function reach(T, root, arms, kind, gear, grips) {
   const left = arm(0),
     right = arm(4)
   const states = gear.map(() => ({ p: V(), q: Q(), seen: false }))
+  const carry = Q(),
+    seat = V()
+  let carrying = false
   const rotMat = M(),
     point = V(),
     angle = Q()
@@ -185,6 +188,27 @@ export function reach(T, root, arms, kind, gear, grips) {
               : kind === 'tw'
                 ? 0.51
                 : 0.64
+      if (kind === 'gs' && key === 'run') {
+        // 以護手上方的劍身為支點，保持原來跟隨右肩的起伏。
+        seat.copy(point).addScaledVector(a.copy(z).applyQuaternion(angle), 0.235)
+        const covered = !!root.userData.cloak
+        // 披肩的褶面隨步相變化，第二次落腳比第一次高。
+        const settle = (1 - Math.cos(2 * Math.PI * (progress - 0.36))) * 0.5
+        const fold = 1 - T.MathUtils.smoothstep(Math.abs(progress - 0.71), 0, 0.18)
+        seat.y += covered
+          ? Math.max(sex === 'f' ? -0.016 : -0.02, 0.004 - 0.039 * settle + 0.018 * fold)
+          : sex === 'f'
+            ? -0.018
+            : -0.024
+        seat.x -= covered ? 0.04 : 0.017
+        angle.premultiply(turn.setFromAxisAngle(y, (16 * Math.PI) / 180))
+        angle.multiply(turn.setFromAxisAngle(z, -0.17))
+        if (!carrying) carry.copy(angle)
+        carry.slerp(angle, 1 - Math.exp(-dt / 0.045))
+        angle.rotateTowards(carry, Math.PI / 80)
+        point.copy(seat).addScaledVector(a.copy(z).applyQuaternion(angle), -0.235)
+        carrying = true
+      } else carrying = false
       // 單手劍的下半身照原招扭腰，出手在既有命中格穿過角色前方。
       if (strike && !shield && (kind !== 'tw' || stroke === 2 || j === stroke)) {
         const u = (phase - 0.5) * 2

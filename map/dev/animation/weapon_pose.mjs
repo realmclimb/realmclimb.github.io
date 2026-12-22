@@ -72,12 +72,12 @@ export function sample(kind, p, n, time, dur, charging) {
   return ['idle', u, 'cast']
 }
 
-export function player(T, kind, clip, bones, objects, palms, root) {
+export function player(T, kind, clip, bones, objects, palms, root, sex) {
   const arms = ['Left', 'Right'].flatMap((side) =>
     ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((k) => bones[side + k]),
   )
   const { data, width, ranges, grip, gear } = clip
-  const solve = reach(T, root, arms, kind, gear, grip)
+  const solve = reach(T, root, arms, kind, gear, grip, sex)
   const joints = arms.map((b) => b.quaternion.clone())
   const prev = joints.map((q) => q.clone())
   const off = new T.Quaternion(),

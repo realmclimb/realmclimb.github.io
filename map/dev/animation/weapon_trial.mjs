@@ -78,7 +78,7 @@ function attach(T, owner, root, sex, kind, clip) {
   try {
     const palms = hands(T, root, bones, sex, kind, body)
     custom = body.geometry
-    play = player(T, kind, clip, bones, parts, palms, root)
+    play = player(T, kind, clip, bones, parts, palms, root, sex)
   } catch (e) {
     if (body.geometry !== base) {
       body.geometry.dispose()
