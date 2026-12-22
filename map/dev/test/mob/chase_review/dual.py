@@ -1,0 +1,15 @@
+from pathlib import Path
+__file__=str(Path('map/dev/test/mp/mobsync_test.py').resolve())
+src=Path(__file__).read_text()
+src=src.replace("    page.goto(",'''    code=Path('map/mp/mobsync.mjs').read_text().replace("world.land?.(m, up) // 可能", "world.land?.(m, up); (window.samples??=[]).push([n.id,!!n.seen,m.X,m.Y,m.y,up]); // 可能")
+    page.route('**/mp/mobsync.mjs*',lambda r:r.fulfill(body=code,content_type='application/javascript'))
+    page.goto(''')
+exec(src[:src.index('srv=subprocess')])
+def run(b,port):
+ a=open_game(b,port,'甲方')
+ print(a.evaluate("""()=>{window.RC_SAFE=true;__dbg.teleport(654,262);return [[boar,659,262,5.663975687],[wolf,745,651.333,3.2]].map(([m,X,Y,y])=>{Object.assign(m,{X,Y,y,hx:X,hy:Y,st:'idle',t:1e5,restFor:1e5});return [m.net.id,__mobWorld.foot(m)]})}"""))
+ z=open_game(b,port,'乙方')
+ z.wait_for_timeout(2500)
+ for p in [a,z]:print(p.evaluate("()=>[__mobSync.host,window.samples?.filter(r=>[0,100].includes(r[0])).slice(0,5),...[boar,wolf].map(m=>[m.X,m.Y,m.y,m.net.seen])]"))
+ print(errors[:1])
+exec(src[src.index('srv=subprocess'):])
