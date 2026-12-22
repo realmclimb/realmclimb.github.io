@@ -42,6 +42,8 @@ async function model(fix){
     alias.push(weld.get(key))
   }
   const vertices=ids.map(()=>new T.Vector3())
+  const front=vertices.filter((_,j)=>position.getZ(ids[j])*k>.55&&
+    Math.abs(position.getX(ids[j]))*k>.32&&(position.getY(ids[j])+scene.position.y)*k<.12)
   const faces=[],index=mesh.geometry.index.array
   for(let i=0;i<index.length;i+=3){
     const a=alias[index[i]],b=alias[index[i+1]],c=alias[index[i+2]]
@@ -67,7 +69,7 @@ async function model(fix){
     g.updateMatrixWorld(true)
     for(let j=0;j<ids.length;j++)mesh.boneTransform(ids[j],vertices[j]).applyMatrix4(mesh.matrixWorld)
   }
-  return {mix:new T.AnimationMixer(scene),g,skin,vertices,faces}
+  return {mix:new T.AnimationMixer(scene),g,skin,vertices,faces,front}
 }
 
 // Strict interior segment / triangle intersections in both directions.
@@ -150,7 +152,7 @@ const quick=process.argv.includes('--quick'),movie=process.argv.includes('--movi
 const rows=[]
 let failed=false
 for(const fix of quick||movie?[true]:[false,true]){
-  const {mix,g,skin,vertices,faces}=await model(fix)
+  const {mix,g,skin,vertices,faces,front}=await model(fix)
   const clips=Object.entries(raw).map(([id,data])=>[id,fix?calibratedClip(T,id,data):T.AnimationClip.parse(data)])
   if(fix&&!movie){
     const combat=movesFor(T,raw,{
@@ -160,6 +162,7 @@ for(const fix of quick||movie?[true]:[false,true]){
     for(const id of ['charge','spin','kick'])clips.push([id,combat[id]])
   }
   for(const [id,clip] of clips){
+    if(process.argv.includes('--rise')&&id!=='emerge')continue
     const act=mix.clipAction(clip).setLoop(T.LoopOnce,1)
     act.clampWhenFinished=true;act.play()
     const frames=movie?Math.round(raw[id].duration*24)+1:Math.ceil(clip.duration*60-1e-4)+1
@@ -193,6 +196,12 @@ for(const fix of quick||movie?[true]:[false,true]){
         }
         skin()
         const ground=clearance(faces,vertices)
+        if(rise&&i===frames-1){
+          const gap=Math.min(...front.map(p=>p.y-marshFloor(grid,p.x,p.z)))
+          row.landingMm??=[]
+          row.landingMm.push(+(gap*1000).toFixed(3))
+          if(fix)assert.ok(Math.abs(gap)<=.005,'front foot landing '+gap)
+        }
         record(rise?['low','mid','high'][j]:'arena',ground,i)
       }
     }

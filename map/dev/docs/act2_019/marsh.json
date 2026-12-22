@@ -47,7 +47,12 @@
       "mm": 0,
       "frame": 0,
       "over5": 0
-    }
+    },
+    "landingMm": [
+      -140.398,
+      60.356,
+      860.356
+    ]
   },
   {
     "id": "hit",
@@ -205,19 +210,24 @@
     },
     "low": {
       "mm": 0,
-      "frame": 4,
+      "frame": 98,
       "over5": 0
     },
     "mid": {
       "mm": 0,
-      "frame": 0,
+      "frame": 91,
       "over5": 0
     },
     "high": {
-      "mm": 0,
-      "frame": 0,
+      "mm": 0.4133,
+      "frame": 103,
       "over5": 0
-    }
+    },
+    "landingMm": [
+      0,
+      0,
+      0
+    ]
   },
   {
     "id": "hit",

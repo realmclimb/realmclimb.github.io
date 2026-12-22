@@ -76,14 +76,18 @@ export function riseSite(gridH,waterAt){
 
 export function emergePose(g,site,seconds,gridH){
   const t=Math.max(0,Math.min(2,seconds))
-  const t1=Math.min(t/.85,1),t2=Math.max(0,Math.min(1,(t-.55)/1.45))
+  const t1=Math.min(t/.85,1),t2=Math.max(0,Math.min(1,(t-.45)/1.55))
   const rise=t1*t1*(3-2*t1),step=t2*t2*(3-2*t2)
-  const x=site.x-2.35+1.94*step
-  const z=Math.max(gridH(x,site.y)-.04,site.w-1.25+rise*.82-step*.14+step**6*.34)
+  // The water mask can end before the slope rises above high tide.
+  // Carry the forepaws onto dry terrain and release buoyancy as they land.
+  let bank=site.x
+  while(bank<site.x+2&&gridH(bank,site.y)<site.w+.16)bank+=.05
+  const x=site.x-2.35+(bank-site.x+2.35)*step
+  const z=site.w-1.42+rise*.94-step*step*1.05
   g.position.set(x-600,z,550-site.y)
   const along=(gridH(x+.95,site.y)-gridH(x-.95,site.y))/1.9
   const across=(gridH(x,site.y+.7)-gridH(x,site.y-.7))/1.4
-  g.rotation.set(-Math.atan(along),Math.PI/2,Math.atan(across/Math.hypot(1,along)),'YXZ')
+  g.rotation.set(-Math.atan(along)+.015*step**3,Math.PI/2,Math.atan(across/Math.hypot(1,along)),'YXZ')
   seatMarsh(g,gridH,z)
 }
 

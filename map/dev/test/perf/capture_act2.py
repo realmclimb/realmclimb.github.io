@@ -161,7 +161,7 @@ def marsh_movies():
    if(id==='emerge'){
      const site=mod.riseSite(d.gridH,d.waterAt)
      mod.emergePose(g,site,t,d.gridH)
-     focus=zz.E(site.x-1,site.y,site.w+.31)
+     focus=zz.E(.74*(g.position.x+600)+.26*(site.x-1),site.y,.76*g.position.y+.24*site.w+.51)
    }else{
      g.position.copy(zz.E(705,678,d.gridH(705,678)))
      g.rotation.set(0,Math.PI/2,0,'YXZ')
@@ -169,8 +169,8 @@ def marsh_movies():
      focus=zz.E(705,678,d.gridH(705,678)+.62)
    }
    r.setScissorTest(true)
-   const zoom=id==='emerge'?1.31:1
-   const views=[[4.35,2.28,0],[0,2.48,4.85],[0,5.15,.001]]
+   const zoom=id==='emerge'?1.16:1
+   const views=id==='emerge'?[[3.75,4.6,0],[0,2.6,5.05],[0,5.8,.001]]:[[4.35,2.28,0],[0,2.48,4.85],[0,5.15,.001]]
    views.forEach(([x,y,z],i)=>{
      r.shadowMap.needsUpdate=i===0
      cam.position.set(x*zoom,y*zoom,z*zoom).add(focus)
