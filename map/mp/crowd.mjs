@@ -204,8 +204,8 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
   /* ---------- 模型 ---------- */
   async function load() {
     const [buf, img] = await Promise.all([
-      fetch(assets + 'crowd.bin?v=0').then(r => { if (!r.ok) throw Error('crowd.bin'); return r.arrayBuffer(); }),
-      fetch(assets + 'crowd.jpg?v=0').then(r => { if (!r.ok) throw Error('crowd.jpg'); return r.blob(); }).then(b => createImageBitmap(b, { colorSpaceConversion: 'none' })),
+      fetch(assets + 'crowd.bin?v=b729da197f').then(r => { if (!r.ok) throw Error('crowd.bin'); return r.arrayBuffer(); }),
+      fetch(assets + 'crowd.jpg?v=eb494b09d7').then(r => { if (!r.ok) throw Error('crowd.jpg'); return r.blob(); }).then(b => createImageBitmap(b, { colorSpaceConversion: 'none' })),
     ]);
     const len = new Uint32Array(buf, 4, 1)[0]; meta = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 8, len))); bin = { buf, at: 8 + len };
     const w = img.width, h = img.height / 2, cv = document.createElement('canvas'); cv.width = w; cv.height = h * 2;
