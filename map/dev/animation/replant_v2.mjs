@@ -95,8 +95,9 @@ export function replant(T, skin, speed, group, straight = false) {
         dv = anchor.z - t.z,
         d = Math.hypot(du, dv)
       // 停頓內保留五公分容差。傳送或超出可信步幅的位移直接重設。
-      // 奔跑時擺腿本來就比身體快一倍多。上限不跟著跑速放寬，每次擺腿都會被當成瞬移，拖住又墊高 6 公分
-      const max = Math.max(0.05, dt * Math.max(speed, pace * 2.6))
+      // 奔跑時擺腿本來就比身體快一倍多。上限不跟著跑速放寬，每次擺腿都會被當成瞬移，拖住又墊高 6 公分。
+      // 小跑擺腿是身體速度的四倍（承重佔半圈，腳要在另外半圈走完一整步）
+      const max = Math.max(0.05, dt * Math.max(speed, pace * 2.6, Math.min(12, pace * 4.2)))
       // 追擊時拖在後面的腳，換成出招的那一格也要繼續追完，不能直接彈到新位置
       const replant = (moving || f.lag) && valid && d > max
       f.lag = replant

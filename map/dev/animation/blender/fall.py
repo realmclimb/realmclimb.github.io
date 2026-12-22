@@ -1,6 +1,7 @@
-"""野鹿、岩羊倒地（Blender 內執行）。
+"""野鹿、岩羊、灰狼、野豬倒地（Blender 內執行）。
 原本：岩羊挨了致命一刀還呆站 0.6 秒再直直沉下去；野鹿先跪下、又整隻彈起來才倒，躺平後上側的腿打直懸空。
 重做：挨刀四腿一軟 → 重心垮下、往側邊倒 → 身側著地 → 頭最後甩落 → 微微回彈靜止。終點用製作人補的 Meshy 躺姿（四腿自然垂放）。
+灰狼、野豬原本用的 Meshy 倒地是先整隻人立起來再往後摔，四腳野獸挨刀不會這樣；躺姿沿用動作實驗室那段的最後一格。
 時間曲線用 Blender 貝茲曲線；每格以整張皮貼地，貼地的點不准滑。左右各一段（鏡射）。
   python fall.py -- 匯出.json 片段資料夾(map/c)
 """
@@ -51,6 +52,10 @@ def buckle(q, M, side, front, keep):
     out[e] = (qk.inverted() @ wq(e)).slerp(q[e], .55); return out
 def skin(M):
     T = np.array([np.array(x) for x in M]) @ inv; Y = np.einsum('nij,nj->ni', (T[IX] * W[..., None, None]).sum(1), X); return Y[:, :3]
+main = IX[np.arange(len(IX)), W.argmax(1)]; name = [b['n'] for b in B]
+import re as _re
+TRUNK = np.array([not _re.match('front|rear|clavicle|tail|ear|jaw|head', name[i]) for i in main])
+LEGS = {f + s: np.array([bool(_re.match(f + '|clavicle' if f == 'front' else f, name[i])) and _re.sub(r'_\d+$', '', name[i]).endswith(s) for i in main]) for f in ('front', 'rear') for s in 'LR'}
 bq = base.to_quaternion(); bind = [Matrix(np.linalg.inv(x).tolist()).to_quaternion() for x in inv]
 import re
 def mirror(q, p):
@@ -65,11 +70,23 @@ def mirror(q, p):
     return [(bq if B[i]['up'] < 0 else G[B[i]['up']]).inverted() @ G[i] for i in range(NB)], base.inverted() @ w
 def relax(q, p):
     """躺平後上側的腿因重力垂下：繞髖肩往下轉到蹄離地十公分內，關節的彎度照原姿勢"""
-    M = fk(q, p); floor = skin(M)[:, 1].min(); q = list(q)
+    M = fk(q, p); Y = skin(M)[:, 1]; q = list(q); floor = Y.min()
+    if D['sp'] in ('wolf', 'boar'):   # 原本下側的腳掌比身體還低，整隻被腳墊高懸空：以軀幹為地面，下側的腿放平
+        body = Y[TRUNK].min(); print(D['sp'], '軀幹離地 %.1f 公分' % ((body - floor) * 100)); floor = body
+        for side in 'LR':
+            for f in ('front', 'rear'):
+                e = id[f + 'Horselink' + side]; k = B[e]['up']; h = B[k]['up']; own = LEGS[f + side]
+                for joint in (h, k, e):
+                    for _ in range(3):
+                        M = fk(q, p); y = skin(M)[own]; j = y[:, 1].argmin(); under = floor - y[j, 1]
+                        if under <= .002: break
+                        H = M[joint].to_translation(); d = Vector(y[j]) - H; r = d.length; want = min(.9 * r, d.y + under * (.7 if joint != e else 1)); flat = Vector((d.x, 0, d.z)).normalized() * math.sqrt(max(1e-6, r * r - want * want))
+                        t = d.rotation_difference(flat + Vector((0, want, 0))); up = M[B[joint]['up']].to_quaternion(); q[joint] = up.inverted() @ t @ M[joint].to_quaternion()
     for side in 'LR':
         for f in ('front', 'rear'):
             e = id[f + 'Horselink' + side]; k = B[e]['up']; h = B[k]['up']; toe = next(i for i in range(NB) if B[i]['n'].startswith(f + 'Toe' + side))
-            for joint, part in ((h, .7), (k, 1)):
+            # 野豬胸圍粗、前腿短，上側前腿垂到底會穿進肚子，只放下一點靠在胸前
+            for joint, part in (((h, .25), (k, .3)) if D['sp'] == 'boar' and f == 'front' else ((h, .45), (k, .9)) if D['sp'] == 'boar' else ((h, .7), (k, 1))):
                 M = fk(q, p); H, E = M[joint].to_translation(), M[toe].to_translation(); d = E - H; over = E.y - floor - .06
                 if over <= 0: continue
                 r = d.length; want = max(-.96 * r, d.y - over * part); flat = Vector((d.x, 0, d.z)).normalized() * math.sqrt(r * r - want * want); t = d.rotation_difference(flat + Vector((0, want, 0)))
@@ -94,7 +111,9 @@ def bake(L, P):
             if on.sum() > 3: shift[[0, 2]] += (last[on] - Y[on] - shift).mean(0)[[0, 2]]
         Y += [shift[0], 0, shift[2]]; last = Y; rows.append([base @ r + Vector((shift[0], -low, shift[2])), q])
     # 側倒本來就會往旁邊移一個髖高；太多的在身體已經離腳、還沒著地的那段扣回來，屍體和掉落物留在原地附近
-    far = math.hypot(shift[0], shift[2]); cut = max(0, 1 - .62 / max(far, 1e-6)); print(D['sp'], '水平位移 %.2f → %.2f 公尺' % (far, far * (1 - cut)))
+    far = math.hypot(shift[0], shift[2]); cut = max(0, 1 - {'wolf': .7, 'boar': .8}.get(D['sp'], .62) / max(far, 1e-6)); print(D['sp'], '水平位移 %.2f → %.2f 公尺' % (far, far * (1 - cut)))
+    if D['sp'] in ('wolf', 'boar'):   # 大隻的往側邊倒，髖部自己就會移出一公尺，也算進去，最多 0.85
+        hip = lambda o: fk(o[1], base.inverted() @ o[0])[id['hips']].to_translation(); d = hip(rows[-1]) - hip(rows[0]); far = math.hypot(d.x, d.z); cut = max(0, 1 - .85 / far); shift = np.array([d.x, 0, d.z]); print(D['sp'], '髖部移 %.2f' % far)
     for f, o in enumerate(rows):
         u = min(1, max(0, (f / 60 - .2) / .36)); u = u * u * (3 - 2 * u); o[0] = base.inverted() @ (o[0] - Vector((shift[0], 0, shift[2])) * cut * u)
     return rows

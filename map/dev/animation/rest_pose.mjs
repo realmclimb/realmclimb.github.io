@@ -235,12 +235,7 @@ export function restPose(T, m, clip, skin) {
     }
     if (fall && pig) {
       const l = limbs[0].top.getWorldPosition(A).y > limbs[1].top.getWorldPosition(B).y ? limbs[0] : limbs[1]
-      const t = Math.min(0.99999, fall),
-        lie = clips.boar_lie
-      clip(l.mid, lie.frontLwrR, t, fade)
-      clip(l.end, lie.frontHorselinkR, t, fade)
-      clip(l.knee, lie.rearLwrR, t, fade)
-      clip(l.hock, lie.rearHorselinkR, t, fade)
+      // 肘膝的彎度 12-23 起烘在倒地片段裡（blender/fall.py），這裡只防坡地上側的蹄翹起
       drop(l.top, l.paw, m.y + 0.265, fade * fall)
       drop(l.hind, l.rear, m.y + 0.255, fade * fall)
     } else if (fall) drop(tail, tip, m.y + 0.155, fade * ease((c.t - 0.5) / 0.48))

@@ -436,7 +436,7 @@ test('灰狼各片段的身體都在同一個前後位置，換片段不滑半�
   S.tick()
   const at = (n) => (r.sample(n, 0, n, 0, 1), r.root.worldToLocal(hips.getWorldPosition(v)).z * r.root.scale.z)
   const want = at('M_wolf_idle')
-  for (const n of ['M_wolf_walk_forward', 'M_wolf_walk_fight_forward', 'wolf_trot', 'M_wolf_run_fight_forward', 'wolf_snap', 'wolf_hit1', 'wolf_hitHeavy', 'M_leopard_sesuo', 'M_wolf_dead_L', 'M_wolf_dead_R'])
+  for (const n of ['M_wolf_walk_forward', 'M_wolf_walk_fight_forward', 'wolf_trot', 'M_wolf_run_fight_forward', 'wolf_snap', 'wolf_hit1', 'wolf_hitHeavy', 'M_leopard_sesuo', 'wolf_deathL', 'wolf_deathR'])
     assert.ok(Math.abs(at(n) - want) < 0.12, `${n} 差 ${((at(n) - want) * 100).toFixed(0)} 公分`)
 })
 
@@ -531,12 +531,12 @@ test('狼群發現玩家：帶頭嚎叫、同伴壓低，兩秒內結束且不�
   assert.equal(c.show, null)
 })
 
-test('野豬衝撞：判傷那格獠牙壓低、伸到最前，撞到才上挑；重受擊縮身；奔跑用烤好的牛奔跑', async () => {
+test('野豬衝撞：判傷那格獠牙壓低、伸到最前，撞到才上挑；重受擊往後踉蹌；奔跑用重烘的落蹄片段', async () => {
   const S = flat,
     m = await S.spawn('boar'),
     p = probe(m),
     c = m.cb
-  assert.ok(m.rig.actions.B_cattle_run)
+  assert.ok(m.rig.actions.B_gallop)
   S.env.window.RC_SAFE = false
   c.agg = true
   c.st = 'chase'
@@ -560,7 +560,7 @@ test('野豬衝撞：判傷那格獠牙壓低、伸到最前，撞到才上挑�
   assert.ok(Math.max(...after.map((x) => x[2])) > now[2] + 0.2, '撞到後沒有上挑')
   S.mobStagger(m, 0.6)
   S.tick()
-  assert.equal(m.rig.os.n, 'B_leopard_sesuo')
+  assert.equal(m.rig.os.n, 'B_reel')
 })
 
 test('連續打一場：選招、瞄準、出招、挨刀打斷都走正式流程，接點不甩頭、不發呆，挨刀兩格內有反應，近身招真的碰到人', async () => {

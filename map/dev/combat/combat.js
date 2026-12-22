@@ -1362,7 +1362,7 @@ function packReady(m,focus){
 }
 // 12-22 只和片段對時有關、不影響戰鬥的數字。放在數值表外面，數值指紋測試才看得出戰鬥數值有沒有被動到。
 //   fall＝軀幹著地秒數（揚塵）、fallOff＝遠景倒地片段跳過站著的那段、hitHlen＝重受擊片段長度（預設 1.8）
-const MOB_CLIP={wolf:{fall:.7,fallOff:.68},boar:{fall:.62,fallOff:.58},deer:{fall:.52,hitH:'deer_cower',hitHlen:2},ibex:{fall:.52,hitH:'ibex_cower',hitHlen:2}};
+const MOB_CLIP={wolf:{fall:.52},boar:{fall:.52},deer:{fall:.52,hitH:'deer_cower',hitHlen:2},ibex:{fall:.52,hitH:'ibex_cower',hitHlen:2}};
 function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLIP[m.sp],st:'roam',t:0,hp:C.hp,max:C.hp,flash:0,ftone:0,vx:0,vy:0,cd:.5+Math.random()*.5,mcd:{},immune:0,neck:m.g.getObjectByName("neck_01")||m.g.getObjectByName("neck1"),baseQ:new THREE.Quaternion(),basePos:new THREE.Vector3(),posed:false,rcV:0,rcP:0,rcX:0,rcY:0};
  if(C.timid){
   // Meshy 載入失敗時仍有舊片段，戰鬥與後續物種不受影響。

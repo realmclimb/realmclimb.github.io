@@ -100,7 +100,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     const ms = json(q.ms),
       sup = json(q.sup)
     mods.sp[sp] = {
-      ms, clips: sup.clips, alias: q.alias || null, fall: q.fall || null, cower: q.cower || null,
+      ms, clips: sup.clips, gait: sup.gait || null, alias: q.alias || null, fall: q.fall || null, cower: q.cower || null,
       species: sup.species ? { ...(q.base && S[q.base]), ...sup.species } : null,
       idle: sup.idle ? sup.idle.name : sup.species?.clips?.idle || q.idle,
     }

@@ -10,6 +10,8 @@ D = json.load(open(a[0])); C = a[1]; sp = D['sp']
 # 片段 → (檔案, 鍵, 等速後掃公尺／秒, 判定著地的高度, 最短著地格數, 身體壓低公尺)。腿本來就快伸直，跨得開就得壓低一點，不然蹄子搆不到地
 PLAN = {
  'D_fawn_walk02': ('deer_meshy', 'D_fawn_walk02', 1.0, .012, 26, .045), 'deer_trot': ('deer', 'deer_trot', 1.9, .012, 12, .015), 'D_horse_Sprint': ('deer_meshy', 'D_horse_Sprint', 7.2, .03, 4, .07),
+ # 野豬：底稿由 boar_export.mjs 錄下來
+ 'B_step': ('boar_meshy', 'B_step', 1.1, .02, 34, .0), 'B_trot': ('boar_meshy', 'B_trot', 2.6, .03, 18, .0), 'B_gallop': ('boar_meshy', 'B_gallop', 5.4, .04, 7, .0),
  'I_fawn_walk02': ('ibex', 'I_fawn_walk02', .95, .012, 26, .05), 'I_horse_Canter': ('ibex', 'I_horse_Canter', 2.6, .03, 11, .06), 'I_horse_Sprint': ('ibex', 'I_horse_Sprint', 6.4, .03, 4, .07),
 }
 def curve(points, frames, cyclic):
@@ -22,6 +24,7 @@ def curve(points, frames, cyclic):
     ob.animation_data_clear(); bpy.data.actions.remove(act); return out
 curve.ob = bpy.data.objects.new('curve', None); bpy.context.scene.collection.objects.link(curve.ob)
 files = {}
+windows = {}
 for name, c in D['data'].items():
     f, key, V, floor, least, sink = PLAN[name]
     R = c['rows']; N = len(R) - 1; T = c['duration']; step = V * T / N
@@ -48,7 +51,7 @@ for name, c in D['data'].items():
         while n < least:   # 太短就往兩邊補，挑比較低的那一側
             if low[(s - 1) % N] < low[(s + n) % N]: s -= 1
             n += 1
-        n = min(n, int(N * .66)); mid = s + (n - 1) / 2
+        n = min(n, int(N * .66)); windows.setdefault(name, []).append((s % N, n, N)); mid = s + (n - 1) / 2
         half = V * T * (n - 1) / N / 2
         zc = .6 * sum(toe[(s + i) % N][2] for i in range(n)) / n + .4 * sum(R[(s + i) % N][k]['hip'][2] for i in range(n)) / n; xc = sum(toe[(s + i) % N][0] for i in range(n)) / n
         # 差值曲線：著地段給死，半空只在離地、落地各多給兩點維持斜率，中間由貝茲曲線走完
@@ -62,8 +65,10 @@ for name, c in D['data'].items():
             if not 0 <= i < n:   # 落地前、離地後一格就要離開地面，不貼著地掃
                 rise = (.02 if V > 5 else .012 if V > 2 else .0035) * (1 if i in (-1, n) else 2.4); dy[s + i] = max(rise, low[j] * .8) - low[j]
         # 擺腿中段回到原片（扣掉身體壓低的份量，離地高度照舊）
-        for g in (.36, .5, .64):
+        for g in ((.25, .5, .75) if sp == 'boar' else (.36, .5, .64)):
             f0 = round(s + n + g * (N - n)); dz[f0] = dx[f0] = 0; dy[f0] = sink * .6 if low[f0 % N] < .1 else 0
+            # 野豬原片的前蹄先在肚子下停半圈，最後四格才一口氣甩到前面。改成整段擺腿平均往前送，留兩成五原片的個性
+            if sp == 'boar': e = g * g * (3 - 2 * g); dz[f0] = .75 * (zc - half + 2 * half * e - toe[f0 % N][2])
         def full(d):
             pts = sorted(d.items()); pts = [(f - N, v) for f, v in pts] + pts + [(f + N, v) for f, v in pts]
             return curve(pts, range(N), True)
@@ -99,3 +104,12 @@ for name, c in D['data'].items():
             t['values'] = [round(x, 5) for v in o + [o[0]] for x in (v.x, v.y, v.z, v.w)]
     print(name, *say, sep='\n   ')
 for f, J in files.items(): json.dump(J, open(f'{C}/{f}.json', 'w'), separators=(',', ':'), ensure_ascii=False)
+
+# 野豬改用和灰狼同一套步態（gait_v2.mjs），承重窗一起寫進校正檔
+if sp == 'boar':
+    p = f'{C}/boar_support.json'; S = json.load(open(p))
+    for name, w in windows.items():
+        S['clips'][name] = {'duration': D['data'][name]['duration'], 'speed': PLAN[name][2], 'floor': 0, 'feet': {t: {'start': round(s / N, 5), 'duty': round((n - 1) / N, 5)} for t, (s, n, N) in zip(('frontToeL', 'frontToeR', 'rearToeL', 'rearToeR'), w)}}
+    S['gait'] = {'clips': {'idle': 'B_stand', 'walk': 'B_step', 'fight': 'B_step', 'trot': 'B_trot', 'run': 'B_gallop'}, 'height': {'idle': 0, 'offset': 0, 'walkOffset': 0, 'runOffset': 0, 'runLift': 0},
+                 'pace': {'trotFrom': 1.2, 'trotTo': 2.5, 'runFrom': 2.8, 'runTo': 4.7, 'run': 5.4, 'reach': 1}}
+    json.dump(S, open(p, 'w'), separators=(',', ':'), ensure_ascii=False)

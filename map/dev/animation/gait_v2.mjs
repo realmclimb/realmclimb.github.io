@@ -11,7 +11,9 @@ export function wolfGait(T, rig, clips) {
     names = species.clips
   const pads = contacts(T, rig)
   const neck = species.neck.map((n) => rig.root.getObjectByName(n))
-  const limit = headroom(T, rig, neck)
+  // 換檔速度與奔跑步幅。灰狼的奔跑原片一步跨得比需要的大，縮到 82%；野豬的片段已照遊戲速度烘好
+  const gears = species.pace ?? { trotFrom: 1.35, trotTo: 3.05, runFrom: 3.1, runTo: 6, run: 6.6, reach: 0.82 }
+  const limit = species.pace ? null : headroom(T, rig, neck)
   const original = neck.map((b) => b.quaternion.clone())
   const feet = {},
     contact = { feet }
@@ -93,7 +95,7 @@ export function wolfGait(T, rig, clips) {
     const walk = combat ? names.fight : names.walk
     // 站 0、走 1、小跑 2、奔跑 3，照速度換檔，但一格最多換一成半。同伴讓開、被推一把時速度一格就跳上去，
     // 整副姿勢曾經跟著一格換掉，尾巴甩 30 公分
-    const want = ease(speed / 0.85) + ease((speed - 1.35) / 1.7) + ease((speed - 3.1) / 2.9)
+    const want = ease(speed / 0.85) + ease((speed - gears.trotFrom) / (gears.trotTo - gears.trotFrom)) + ease((speed - gears.runFrom) / (gears.runTo - gears.runFrom))
     gear += Math.max(-dt * 9, Math.min(dt * 9, want - gear))
     const moving = Math.min(1, gear), trot = Math.min(1, Math.max(0, gear - 1)), run = Math.max(0, gear - 2)
     calm = !combat && !!rig.actions[names.calm]
@@ -104,7 +106,7 @@ export function wolfGait(T, rig, clips) {
     const a = clips[left],
       b = clips[right]
     const sa = left === walk ? 0.88 + 0.12 * ease(speed / 1.6) : 1
-    const sb = right === names.run ? Math.max(speed, 6.6) / (b.speed * 0.82) : right === walk ? 0.88 : 1
+    const sb = right === names.run ? Math.max(speed, gears.run) / (b.speed * gears.reach) : right === walk ? 0.88 : 1
     const da = a ? a.speed * a.duration * sa : b.speed * b.duration * sb
     const db = b.speed * b.duration * sb
     const length = mix(da, db, u)
