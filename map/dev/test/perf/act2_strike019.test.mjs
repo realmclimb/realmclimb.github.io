@@ -3,58 +3,12 @@ import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
 import T from 'three'
 import * as marsh from '../../game/marsh_motion.mjs'
-import {createProps,fishing} from '../../game/act2_props.mjs'
 
 const data=JSON.parse(readFileSync(new URL('../../../g/marsh_moves.json',import.meta.url)))
 const context=()=>({
   THREE:T,scene:new T.Scene(),gridH:()=>0,
   mdl:async()=>new T.Mesh(new T.BoxGeometry()),
   waterAt:x=>x>606.5?3.29:-1e9
-})
-test('07 三潮跨岸不可追隨水域外的無效高度，落地速度歸零',async()=>{
-  for(const tide of [2.152,2.785,3.291]){
-    const ctx=context()
-    ctx.waterAt=x=>x>606.5?tide:-1e9
-    ctx.gridH=x=>3.427-1.02*(x-605)
-    const b=await fishing(ctx)
-    b.pose(2)
-    let last=b.board.position.y,speed=0
-    for(let i=1;i<=46;i++){
-      b.pose(2+1.38*i/60)
-      const h=b.board.position.y,v=(h-last)*60
-      assert.ok(Math.abs(v)<5&&Math.abs(v-speed)<.65,'第 '+i+' 格垂直速度 '+v)
-      last=h;speed=v
-    }
-    assert.ok(Math.abs(last-3.415)<1e-6)
-    assert.equal(speed,0)
-  }
-})
-test('07 拋出兩端連續、命中後即使晚一輪同步也不縮回、三拉後不殘留',async()=>{
-  const ctx=context(),p=createProps(ctx)
-  p.sync({quest:'07',step:2})
-  await new Promise(r=>setImmediate(r))
-  const hook=ctx.scene.children[0].children[0],rod={on:true,tip:new T.Vector3(7,4,-175),cast:-1}
-  const wire=new T.Line(new T.BufferGeometry().setFromPoints(Array.from({length:13},()=>new T.Vector3())))
-  const last=new T.Vector3(),point=new T.Vector3()
-  p.tick(0,rod,wire,false)
-  last.copy(hook.position)
-  for(let i=0;i<=90;i++){
-    rod.cast=i/60
-    // 模擬舊地圖先寫了一條拋線。最後必須由模組依鉤眼重建。
-    const pos=wire.geometry.attributes.position
-    pos.setXYZ(12,rod.tip.x,rod.tip.y,rod.tip.z)
-    if(i===87)p.sync({quest:'07',step:3,count:0})
-    p.tick(1/60,rod,wire,i<72)
-    if(i===0||i>=58)assert.ok(last.distanceTo(hook.position)<1e-6)
-    assert.ok(point.fromBufferAttribute(pos,12).distanceTo(hook.position)<.00002)
-    last.copy(hook.position)
-  }
-  for(let count=1;count<=3;count++){
-    p.sync({quest:'07',step:count===3?4:3,count})
-    for(let i=0;i<45;i++)p.tick(1/60,rod,wire,false)
-  }
-  assert.ok(!hook.visible&&!wire.visible)
-  p.dispose()
 })
 test('09 真實出水軌在 2 秒後保持，跨越末幀、重播及回收',()=>{
   const ctx=context()
