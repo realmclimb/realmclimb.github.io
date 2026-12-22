@@ -1,3 +1,4 @@
+import { shieldScale } from './weapon_dimensions.mjs'
 import { STAFF, crown } from './weapon_staff.mjs'
 import { guardSpace, handle } from './weapon_grip.mjs'
 import { tracks } from './weapon_tracks.mjs'
@@ -7,7 +8,7 @@ const models = {
   gs: [['GS1', 1.7 / 1.9, 0, 0.618, 0, -1]],
   sh: [
     ['SW1', 0.497, 0, -0.58, 0, 1],
-    ['SH1', 0.6 / 1.9, -0.2, 0, -0.248, 0],
+    ['SH1', null, -0.2, 0, -0.248, 0],
   ],
   tw: [
     ['TW1', 0.58 / 1.9, -0.036, -0.716, 0, 1],
@@ -40,7 +41,9 @@ async function model(T, id) {
   const dir = id === 'SW1' ? '../../m/' : '../weapons/'
   const doc = await (await read(id === 'SW1' ? '../../m/SW1.json' : '../weapons/m/' + id + '.json')).text()
   const loader = new T.GLTFLoader().setMeshoptDecoder(window.MeshoptDecoder)
-  const gl = await new Promise((ok, fail) => loader.parse(doc, new URL(dir, import.meta.url).href, ok, fail))
+  const gl = await new Promise((ok, fail) =>
+    loader.parse(doc, new URL(dir, import.meta.url).href, ok, fail),
+  )
   return gl.scene.children[0]
 }
 async function make(T, kind) {
@@ -49,7 +52,7 @@ async function make(T, kind) {
       const mesh = (await cached(id, () => model(T, id))).clone()
       const group = new T.Group(),
         offset = new T.Group()
-      offset.scale.setScalar(scale)
+      offset.scale.setScalar(id === 'SH1' ? shieldScale(mesh) : scale)
       if (id === 'TW1' && i) offset.scale.x *= -1
       offset.rotation.x = (turn * Math.PI) / 2
       if (id === 'BOW1') offset.rotation.y = Math.PI / 2

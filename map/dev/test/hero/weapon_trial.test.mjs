@@ -66,3 +66,19 @@ test('站定和移動共用拔收進度，收起與持械翻滾分開', () => {
       assert.deepEqual(sample(k, 0.61, n, 0.2, 1, false), ['draw', 0.61])
   }
 })
+
+test('盾牌在原檔量化、換匯出比例及左右鏡像下，最大直徑都是 60 cm', async () => {
+  const { shieldScale, SHIELD_DIAMETER } = await import('../../animation/weapon_dimensions.mjs')
+  const sh = JSON.parse(readFileSync(new URL('../../weapons/m/SH1.json', import.meta.url)))
+  const a = sh.accessors[sh.meshes[0].primitives[0].attributes.POSITION]
+  const [x, y] = sh.nodes[0].scale
+  const xy = ([x, y]) => ({ x, y })
+  const geometry = { boundingBox: { min: xy(a.min), max: xy(a.max) } }
+  assert.equal(SHIELD_DIAMETER, 0.6)
+  for (const factor of [1, -1, 2]) {
+    const scale = { x: factor * x, y: Math.abs(factor) * y }
+    const span = Math.max((a.max[0] - a.min[0]) * Math.abs(scale.x), (a.max[1] - a.min[1]) * scale.y)
+    assert.ok(Math.abs(shieldScale({ geometry, scale }) * span - SHIELD_DIAMETER) < 1e-6)
+  }
+  assert.throws(() => shieldScale({ geometry, scale: { x: 0, y: 0 } }))
+})

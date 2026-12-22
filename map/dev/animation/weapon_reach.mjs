@@ -1,3 +1,4 @@
+import { SHIELD_DIAMETER } from './weapon_dimensions.mjs'
 import { STAFF } from './weapon_staff.mjs'
 // 握點回解。演練台與遊戲的髖、腰、胸轉量不同，兩掌不能分別追各自的舊位置。
 // 用英雄朝向作共同座標。先取可達的劍柄，再從同一個柄解兩腕。
@@ -181,7 +182,7 @@ export function reach(T, root, arms, kind, gear, grips, sex) {
       const len = bow
         ? 0.54
         : shield
-          ? 0.3
+          ? SHIELD_DIAMETER / 2
           : kind === 'gs'
             ? 1.41
             : kind === 'sh'
