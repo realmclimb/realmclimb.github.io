@@ -329,12 +329,12 @@ export function fingers(T, model) {
         const a0 = Math.atan2(y0, x0)
         let a1 = Math.atan2(y1, x1)
         if (a1 < -1.8 && e.y > 0.133) a1 += 2 * Math.PI
-        if (a1 > 1.8 && e.th > 0.68 && e.y < 0.126) a1 -= 2 * Math.PI
+        if (a1 > 1.8 && e.x > 0.04 && e.y < 0.135) a1 -= 2 * Math.PI
         const angle = a0 + (a1 - a0) * t
         const r0 = Math.hypot(x0, y0)
-        const length = Math.max(radius + 0.0025, Math.hypot(x1, y1))
+        const length = Math.max(radius + 0.0025 + 0.007 * Math.sin(t * Math.PI), Math.hypot(x1, y1))
         const r = r0 + (length - r0) * t
-        const k = ease(0.055, 0.091, e.y)
+        const k = ease(0.035, 0.068, e.y)
         h.set(s * (openX + (s * p.x - openX) * t), openY + (p.y - openY) * t, e.z + (p.z - e.z) * t)
         h.x += k * (s * (0.046 + sideGap * (1 - t) - r * Math.cos(angle)) - h.x)
         h.y += k * (0.084 + r * Math.sin(angle) - h.y)

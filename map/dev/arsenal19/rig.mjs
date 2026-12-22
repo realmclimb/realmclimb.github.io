@@ -106,7 +106,7 @@ export function createGripRig(T, model) {
         .applyMatrix4(hand.matrixWorld)
         .distanceTo(v.copy(target).applyMatrix4(hero.matrixWorld))
     }
-    return { prepare, shoulder, reach, shorten, solve, error, target, wrist }
+    return { prepare, shoulder, reach, shorten, solve, error, target, wrist, palm }
   }
   const R = arm('Right', -1),
     L = arm('Left', 1)

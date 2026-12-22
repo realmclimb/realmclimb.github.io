@@ -226,7 +226,13 @@ function tick(t) {
   requestAnimationFrame(tick)
 }
 // 獨立試裝頁只解一次靜態姿勢。原本的演練片段不套這批握持與掛點。
-if (params.has('still')) {
+if (params.has('motion')) {
+  const [{ still }, { rehearsal }] = await Promise.all([
+    import('./still.mjs'),
+    import('../animation/weapon_still/rehearsal.mjs'),
+  ])
+  window.ex.motion = rehearsal(T, window.ex, still, params, null)
+} else if (params.has('still')) {
   const id = params.get('still')
   if (!['bo', 'st', 'tw'].includes(id)) throw Error('未知武器')
   const back = params.get('pose') === 'back',

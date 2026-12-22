@@ -22,6 +22,7 @@ export function archer({ T, model, rig, focus, S }) {
     n = new V(),
     quiverAxis = new V(),
     hand = new V(),
+    qVector = new V(),
     target = new V(),
     slack = new V()
   const top = new V(),
@@ -134,6 +135,10 @@ export function archer({ T, model, rig, focus, S }) {
         ),
       )
     bag.quaternion.setFromUnitVectors(Y, quiverAxis)
+    if (rig.bagPose) {
+      rig.bagPose()
+      quiverAxis.copy(Y).applyQuaternion(bag.quaternion)
+    }
     const aim = armed ? (p.aim ? 1 : S(0.635, 1, g)) : 0
     const at = p.release > 0 ? t - p.release : -10
     const reach = key === 'stow' ? 1 - returning : aim * (1 - returning)
@@ -184,7 +189,14 @@ export function archer({ T, model, rig, focus, S }) {
     place(L, f, h, 1, !run && !walk ? 0.49 : 0.15)
     bow.position.copy(f)
     bend(pull)
-    rest.set(-0.05, 0.068, 0).applyQuaternion(bow.quaternion).add(f)
+    rest
+      .set(
+        rig.bagPose ? -0.031 : -0.05,
+        rig.bagPose ? 0.111 + (picking ? 0.032 : 0.101) * (1 - p.quick) + 0.028 * Math.abs(pitch) : 0.068,
+        0,
+      )
+      .applyQuaternion(bow.quaternion)
+      .add(f)
     // 弦中點落在箭台下方一個握把半徑之內。
     slack.lerpVectors(bottom, top, 0.564)
     const nocked = S(0.61, 0.73, g)
@@ -248,6 +260,28 @@ export function archer({ T, model, rig, focus, S }) {
     // 勾弦採半握，放箭後鬆指，沿臉側向後帶。
     const reachBack = picking ? take * (1 - S(0.438, 0.65, g)) : 0
     r.setFromAxisAngle(X, 1.17 - reachBack * 2.15).multiply(q.setFromAxisAngle(Z, 0.26 + 0.45 * reachBack))
+    if (rig.bagPose && armed) {
+      // 勾弦用食指前緣。掌心留在尾槽後方，抽箭時手從箭袋外側向箭桿靠近。
+      const tilt = 1 - S(0.42, 0.68, g)
+      const offset = picking ? tilt : 0
+
+      const side = a.set(1, 0, 0).applyAxisAngle(Y, yaw)
+      const along = v.set(0, 1, 0).applyAxisAngle(X, -pitch)
+      rig.basis(r, along, qVector.copy(shot).addScaledVector(side, offset))
+      if (at > 0) {
+        const pull = S(0, 0.126, at)
+        hand.addScaledVector(d, -0.045 * (1 - pull))
+        hand.z += 0.089 * (1 - pull)
+        hand.x -= (0.019 + 0.089 * pull) * (1 - returning)
+      }
+      if (at <= 0) {
+        hand.z += 0.089 * (1 - offset) * (picking ? take : 1)
+        hand.x -= 0.019 * (1 - offset) * (picking ? take : 1)
+        if (offset > 0) hand.addScaledVector(side, -0.024 * offset * take)
+        hand.addScaledVector(d, -pinch * (picking ? take : 1) * (1 - offset))
+        hand.x -= offset * (0.035 + 0.02 * S(0.25, 0.47, g))
+      }
+    }
     place(
       R,
       hand,
@@ -259,10 +293,24 @@ export function archer({ T, model, rig, focus, S }) {
     if (armed && at < 0 && g < 0.73 && picking) {
       // 以實際手骨為準，遠離頭髮的過肩段不把箭留在空中。
       nock.lerp(v.copy(hand).addScaledVector(d, -pinch), S(0.405, 0.44, g))
+      if (rig.bagPose) {
+        const sweep = S(0.423, 0.61, g)
+        const lateral = a.set(0, 1, 0).cross(d)
+        if (lateral.lengthSq() > 1e-6) lateral.normalize()
+        nock.x += 0.065 * (1 - sweep) * S(0.405, 0.44, g)
+        nock.addScaledVector(lateral, 0.067 * sweep * (1 - S(0.61, 0.724, g)))
+        nock.lerp(hand, S(0.607, 0.714, g))
+        nock.z += 0.024 * S(0.59, 0.652, g) * (1 - S(0.67, 0.728, g))
+      }
+    }
+    if (rig.bagPose && armed && at <= 0 && !picking && p.quick < 1) {
+      nock.copy(hand)
+      d.subVectors(rest, nock).normalize()
+      knot.copy(hand)
     }
     if (armed && g >= 0.73 && at <= 0 && p.quick >= 1) {
       // 用可達的扣弦點反算弦折角，超過臂長時不把箭尾留在指尖外。
-      knot.copy(hand).addScaledVector(d, -pinch)
+      knot.copy(hand).addScaledVector(d, rig.bagPose ? 0 : -pinch)
       nock.copy(knot)
       d.subVectors(rest, knot).normalize()
     }
@@ -286,5 +334,16 @@ export function archer({ T, model, rig, focus, S }) {
     line(strings[0], top)
     line(strings[1], bottom)
   }
-  return { post, pose, needs, capture, knot, rest, top, bottom, strings, metrics, hand, shot }
+  // 試裝調整握把後同步未開弓的頂點，避免第一次拉弦時換回舊握把。
+  function refit() {
+    const a = bow.children[0].children[0].geometry.attributes.position
+    vertices.array.set(a.array)
+    bow.children[0].children[0].geometry.setAttribute('position', vertices)
+    for (let i = 0; i < vertices.count; i++) {
+      original[2 * i] = vertices.getX(i)
+      original[2 * i + 1] = vertices.getY(i)
+    }
+    previous = -1
+  }
+  return { refit, post, pose, needs, capture, knot, rest, top, bottom, strings, metrics, hand, shot }
 }
