@@ -50,7 +50,7 @@ export function worldTransport(env) {
     w.onerror = () => {}
     w.onclose = ev => {
       if (my !== gen) return; clearTimers(); const was = ok, code = ev?.code; ok = false; gen++
-      if (env.stats) env.stats.wsError = { code, at: now(), reason: ev?.reason || '' }
+      if (env.stats) env.stats.wsError = { code, at: now(), reason: ev?.reason || '', tries: code === 4005 && ev?.reason !== 'auth' ? 9 : tries } /* tries：連線狀態看它決定要不要顯示「多人暫停」 */
       if (was) h.status(false)
       if (code === 4002) { stopped = true; return setState('replaced') } /* 同一分頁的新連線已接手 */
       if (code === 4006) { stopped = true; return setState('too_many') } /* 同帳號在別處開了第三條連線 */

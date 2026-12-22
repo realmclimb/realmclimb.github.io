@@ -1,0 +1,18 @@
+--- a/map/mp/net_status.mjs
++++ b/map/mp/net_status.mjs
+@@ -8,6 +8,7 @@
+   full: ['wait', '人數已滿，先單機遊玩，有空位會自動加入'],
+   paused: ['', '多人暫停，單機可以玩'],
+   replaced: ['', '多人已中斷，請重新整理'],
++  too_many: ['', '這個帳號已在別處上線，這裡已中斷'],
+   moved: ['', '多人已移到另一個分頁'],
+ }
+ export function statusText(phase, online = 1) {
+@@ -28,6 +29,7 @@
+   if (s.connected) return 'online'
+   const e = s.error
+   if (e?.code === 4002) return 'replaced'
++  if (e?.code === 4006) return 'too_many'   /* 單一世界：同帳號第三條連線進來，最舊的這條被中斷，不會自動重連 */
+   if (e?.code === 4005 && e.tries > 1) return 'paused'
+   if ((e?.code === 4003 || e?.code === 'full') && s.errorFor < FULL_FRESH) return 'full'
+   if (s.downFor > PATIENCE) return 'paused'

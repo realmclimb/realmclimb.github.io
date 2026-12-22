@@ -61,3 +61,9 @@ test('獨自一人時斷線、離線期間打死狼、連回來：世界補到�
   k.net.down = true; a.ws.cut(); await play(k, [a], 7000); a.strike(0, 332); await play(k, [a], 1000); k.net.down = false; await play(k, [a], 15000)
   assert.equal(a.room.connected(), true); assert.equal(a.mobs[0].cb.st, 'dead'); assert.deepEqual(a.awards, [100]); assert.deepEqual(k.W.receipt(100)?.book, [['a', 332]])
 })
+test('關閉碼 4006：連線層留下代碼與次數，狀態列（不卡玩家分支＋patches/net_status.mjs.diff）顯示專屬階段；4002、4005 不受影響', async t => {
+  const k = kit(t), P = ['x1', 'x2', 'x3'].map(id => k.player(id, 565, 255, { uid: 'same' })); await k.run(3000)
+  const w = P[0].room.stats.wsError; assert.equal(w.code, 4006); assert.equal(P[0].room.world.state, 'too_many'); assert.equal(typeof w.tries, 'number')
+  const { readFileSync } = await import('node:fs'), diff = readFileSync(new URL('../patches/net_status.mjs.diff', import.meta.url), 'utf8')
+  assert.match(diff, /^\+ {2}too_many: \['', '這個帳號已在別處上線，這裡已中斷'\],$/m); assert.match(diff, /^\+ {2}if \(e\?\.code === 4006\) return 'too_many'/m)
+})
