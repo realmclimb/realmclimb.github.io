@@ -1975,7 +1975,8 @@ function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return 
    const nt=nearTree(x,y);if(nt>6||q1>w*.9)continue;const pn=vn(x/23+11,y/23+41,4096);if(pn<.45)continue;const n=q2<.3?1:2+Math.floor(r3()*3);
    for(let q=0;q<n;q++){const a=r3()*6.283,dr=q?.6+r3()*.9:0,X=x+Math.cos(a)*dr,Y=y+Math.sin(a)*dr,s0=r3(),s1=r3(),u3=r3();if(nearC(X,Y))continue;const h=ok(X,Y);if(h===null)continue;
     COVER.push({t:'fe',x:X,y:Y,h,s:.7+s0*.35,r:s1*6.283,u:u3})}}
-  for(const[X,Y,sz,ro,u]of FERN_T)COVER.push({t:'fe',x:X,y:Y,h:gridH(X,Y),s:sz*.85,r:ro,u:u%1})}
+  for(const[X,Y,sz,ro,u]of FERN_T)COVER.push({t:'fe',x:X,y:Y,h:gridH(X,Y),s:sz*.85,r:ro,u:u%1})
+  for(const[X,Y,sz,ro,u]of BUSH_T)COVER.push({t:'sb',x:X,y:Y,h:gridH(X,Y),s:sz*.62,r:ro,u:u%1});for(const[X,Y,sz,ro,u]of HERB_T)COVER.push({t:'ht',x:X,y:Y,h:gridH(X,Y),s:sz*1.05,r:ro,u:u%1})}
  // 12-15 T30 手擺地被：郵筒外、梅朵原兩處、薩洛坡、北返河灣（量測最空的方向；同位不疊）
  for(const[t,X,Y,sc,ro]of[['sb',401.2,248.1,1.2,.6],['sb',406.7,247.9,1.05,2.1],['ht',403.6,245.2,.78,.3],['ht',404.9,244.5,.66,1.7],['ht',402.8,244.0,.6,4.1],
   ['sb',396.2,219.4,1.25,1.1],['sb',398.2,220.9,1.0,3.3],['ht',363.6,183.4,.8,.9],['ht',365.1,182.3,.64,2.6],
@@ -6901,14 +6902,14 @@ function buildTown(){const t0=performance.now();
  const tex=new THREE.CanvasTexture(out);tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());tex.needsUpdate=true;UT.tTown.value=tex;UT.uTB.value.set(X0,Y0,S,S);
  TOWNS={X0,Y0,S,N,QN,q,free,dist,GN,PATHS,BEDS,ms:Math.round(performance.now()-t0)}}
 // ---- 植物：GPT 定稿的藥草、蕨叢、苔墩去背，兩片交叉（正面＋側面圖）；InstancedMesh 一種一次畫完 ----
-const FERN_T=[];
+const FERN_T=[],BUSH_T=[],HERB_T=[];   // 12-22 苔墩改矮灌木模型、野薄荷改花草模型：平面貼片近看像一團螢光綠
 function buildPlants(){if(!TOWNS)return;const T=TOWNS;let sd=77;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
  const SZ={mint:.6,lav:.62,mari:.58,fern:.95,moss:1.2};const L={mint:[],lav:[],mari:[],fern:[],moss:[]};
  const cell=(X,Y)=>{const i=Math.floor(X-T.X0),j=Math.floor(Y-T.Y0);return i<0||j<0||i>=T.GN||j>=T.GN?-1:j*T.GN+i};
  const okG=(X,Y)=>townQ(X,Y,1)>170&&townQ(X,Y,0)<25&&townCob(X,Y)<.05&&inPoly(REG[0].poly,X,Y);
  const hit=(X,Y,rad)=>{for(const[a,b]of[[0,0],[rad,0],[-rad,0],[0,rad],[0,-rad]])if(blocked(X+a,Y+b,gridH(X+a,Y+b)+.05))return true;return false};
  const add=(t,X,Y,sc=1)=>{const sz=SZ[t]*sc*(.86+rr()*.28);if(hit(X,Y,sz*.3)||NPCS.some(n=>Math.hypot(n[1]-X,n[2]-Y)<sz*.5+.7)||nearRouteNPC(X,Y,sz*.5+.75))return false;if(onWalkway(X,Y,.15)){rr();rr();return false}   /* 12-15 不長在碼頭、橋面上；照樣消耗亂數，其他植物位置不變 */
-  if(t==='fern'){FERN_T.push([X,Y,sz,rr()*6.283,.9+rr()*.18]);return true}   /* 12-15 蕨叢改 3D 模型（S2 蕨叢 FE），亂數用量不變 */
+  if(t==='fern'||t==='moss'||t==='mint'){(t==='fern'?FERN_T:t==='moss'?BUSH_T:HERB_T).push([X,Y,sz,rr()*6.283,.9+rr()*.18]);return true}   /* 12-15 蕨叢改 3D 模型（S2 蕨叢 FE），亂數用量不變 */
   L[t].push([X,Y,sz,rr()*6.283,.9+rr()*.18]);return true};
  // 花圃：每條種一種，兩排、間距 0.5 m
  for(const e of T.BEDS){const c=Math.cos(e.rot),s=Math.sin(e.rot);const nl=Math.max(1,Math.round(e.hl*2/.5)),nw=e.hw>.5?2:2;
@@ -6920,7 +6921,7 @@ function buildPlants(){if(!TOWNS)return;const T=TOWNS;let sd=77;const rr=()=>{sd
   for(let lx=-f.hx+.5;lx<f.hx-.3;lx+=1.1){if(rr()>.55)continue;const[X,Y]=at(lx,-(f.hz+.42));if(okG(X,Y))add(pick(),X,Y,.8)}
   for(const[a,bb]of[[-1,-1],[1,-1],[-1,1],[1,1]]){if(rr()>.5)continue;const[X,Y]=at(a*(f.hx+.65),bb*(f.hz+.65));if(okG(X,Y))add('moss',X,Y,1.05+rr()*.35)}}
  // 空地：草地中間零星的蕨叢、苔墩（一叢 1～3 株）
- for(let Y=T.Y0;Y<T.Y0+T.S;Y+=2.7)for(let X=T.X0;X<T.X0+T.S;X+=2.7){const x=X+rr()*2.2,y=Y+rr()*2.2,k=cell(x,y);if(k<0||!T.free[k]||T.dist[k]<1.6||!okG(x,y)||townQ(x,y,1)<235||onPlaza(x,y)||rr()>.16)continue;
+ for(let Y=T.Y0;Y<T.Y0+T.S;Y+=2.7)for(let X=T.X0;X<T.X0+T.S;X+=2.7){const x=X+rr()*2.2,y=Y+rr()*2.2,k=cell(x,y);if(k<0||!T.free[k]||T.dist[k]<1.6||!okG(x,y)||townQ(x,y,1)<235||rr()>.16||onPlaza(x,y))continue;
   const n=1+Math.floor(rr()*3);for(let a=0;a<n;a++){const xx=x+(rr()-.5)*1.4,yy=y+(rr()-.5)*1.4;if(okG(xx,yy))add(rr()<.6?'fern':'moss',xx,yy,.75+rr()*.4)}}
  // 小樹：草地夠大的地方，彼此 7 m 以上、離建築 3.2 m 以上
  // 店家門前 10 m 是作業場／人潮，不種樹、不放空地植物
