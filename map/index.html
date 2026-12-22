@@ -65,8 +65,8 @@ const rcHeal=(()=>{
   for(const u of names)if(wanted(u)&&!seen.has(u)&&u.startsWith(new URL('.',location.href).href)){seen.add(u);queue.push(u)}
   if(queue.length&&!busy)busy=drain().finally(()=>{busy=null;if(queue.length)add([])})
  }
- // 有些檔走原網址再轉到帶章的網址（光球框、特效設定），換算成轉過去的那個
- new PerformanceObserver(l=>add(l.getEntries().map(e=>rcVersioned(e.name)))).observe({type:'resource',buffered:true})
+ // 光球框、特效設定走原網址再由 _redirects 轉到帶章的網址，換算成轉過去的那個。其他原網址每次都會向伺服器確認，不必查
+ new PerformanceObserver(l=>add(l.getEntries().map(e=>/\/(ui\/orb_frame\.png|dev\/fx\/presets\.json)\?v=/.test(e.name)?rcVersioned(e.name):e.name))).observe({type:'resource',buffered:true})
  return {async idle(){while(busy)await busy}}
 })()
 </script>

@@ -41,7 +41,7 @@ class Backend:
     def __init__(self, mode, rows=None):
         self.mode, self.rows = mode, rows or {}
         self.signups, self.writes, self.errors = 0, [], []
-        self.rest, self.after, self.tokens = None, None, []   # rest：只有資料庫故障的狀態碼；after：429 附的等待秒數
+        self.rest, self.after, self.tokens, self.build = None, None, [], ''   # rest：只有資料庫故障的狀態碼；after：429 附的等待秒數
 
     def route(self, r):
         q, u = r.request, urlparse(r.request.url)
@@ -49,6 +49,11 @@ class Backend:
             return r.fulfill(path=files[q.url], content_type='application/javascript')
         if u.path.endswith('/bare.html'):
             return r.fulfill(body=BARE, content_type='text/html')
+        if self.build and u.path.endswith('/map/index.html'):   # 裝成正式建置過的頁面，伺服器上已是另一版
+            html = (smoke.ROOT / 'map/index.html').read_text(encoding='utf-8').replace('name="rc-build" content="dev"', f'name="rc-build" content="{self.build}"')
+            return r.fulfill(body=html, content_type='text/html; charset=utf-8')
+        if self.build and u.path.endswith('/version.json'):
+            return r.fulfill(json=dict(version='v0.19', build='b' * 12))
         if u.hostname == '127.0.0.1':
             return r.continue_()
         if not (u.hostname or '').endswith('.supabase.co') or self.mode == 'down':
@@ -101,16 +106,18 @@ LOCAL = {'rc_cid': 'ca', 'rc_name': '旅人', 'rc_look': 'e30=', 'rc_grow': '{"l
          'mp_sv': '5', 'mp_svc': '5', 'mp_svh': 'old', 'dengjie-device': 'pc'}
 
 
-def case(b, name, mode, run, rows=None, left=-600, linked=False, uid=A, extra=None, page=None, rest=None):
+def case(b, name, mode, run, rows=None, left=-600, linked=False, uid=A, extra=None, page=None, rest=None, build=''):
     if not any(k in name for k in os.getenv('ONLY', '').split(',')):
         return
     api = Backend(mode, rows)
-    api.rest = rest
+    api.rest, api.build = rest, build
     ctx = b.new_context(viewport=dict(width=1280, height=720))
     ctx.route('**/*', api.route)
     p = ctx.new_page()
     p.set_default_timeout(25000)
     p.on('pageerror', lambda e: api.errors.append(str(e)))
+    if build:   # 之後可以把時鐘往前撥
+        p.add_init_script('{const f=Date.now;window.skip=0;Date.now=()=>f()+window.skip}')
     p.goto(url.replace('index.html', 'privacy.html'))
     data = {**LOCAL, 'dengjie-sb-auth': json.dumps(session(uid, left, linked)), **(extra or {})}
     p.evaluate('d=>{for(const k in d)if(d[k]!=null)localStorage[k]=d[k]}', data)
@@ -124,7 +131,7 @@ def case(b, name, mode, run, rows=None, left=-600, linked=False, uid=A, extra=No
             shots.mkdir(parents=True, exist_ok=True)
             p.screenshot(path=str(shots / f'標題_{name}.jpg'), type='jpeg', quality=88)
     except Exception:
-        print('失敗', name, p.locator('#accountStatus').text_content(), api.writes, api.signups, api.errors, flush=True)
+        print('失敗', name, p.evaluate("document.querySelector('#accountStatus')?.textContent||''"), api.writes, api.signups, api.errors, flush=True)
         traceback.print_exc(limit=-6)
         failed.append(name)
     finally:
@@ -342,6 +349,45 @@ def confirm_new(p, api):
     assert p.locator('#mpAsk').count() == 0 and api.writes[0][2:] == (20, '{"lv":1}'), api.writes
 
 
+def real_map(p, api):
+    """真的地圖：創角頁按「進入遊戲」時雲端斷了就不建、外觀和名字留著；恢復後再按才建立。進遊戲後新版提示一開打就收。"""
+    p.set_default_timeout(240000)
+    ready(p)
+    p.click('#bNew')
+    p.wait_for_function("document.body.classList.contains('ccm')&&!document.querySelector('#ccUI').hidden&&window.__mpHost")
+    p.fill('#ccName', '新旅人')
+    api.rest = 503
+    p.evaluate("ccGo.click()")
+    p.wait_for_function("cc_toast.classList.contains('show')&&cc_toast.textContent.includes('連不上雲端')", polling=100)
+    assert p.evaluate("[localStorage.rc_cid,localStorage.rc_grow,ccName.value,ccUI.inert]") == ['ca', '{"lv":8}', '新旅人', False]
+    if shots:
+        p.screenshot(path=str(shots / '創角送出_連不上雲端.jpg'), type='jpeg', quality=88)
+    api.rest = None
+    p.evaluate("ccGo.click()")
+    p.wait_for_function("localStorage.rc_cid!=='ca'&&localStorage.rc_name==='新旅人'")
+    print('    新角色已寫入本機', flush=True)
+    p.wait_for_function("!document.body.classList.contains('ccm')&&RCMP.saver.state==='synced'", polling=100)
+    print('    新角色已上雲', api.writes[-1][1:], flush=True)
+    assert p.locator('#mpAsk').count() == 0 and api.rows[A]['map1']['ls']['rc_name'] == '新旅人'
+    # 新版提示：把時鐘往前撥，不真的等十分鐘
+    p.evaluate("window.skip=601000")
+    p.wait_for_timeout(5000)
+    p.evaluate("window.skip+=31000")
+    try:
+        p.wait_for_function("document.querySelector('#rcNewVer')?.hidden===false", polling=100, timeout=60000)
+    except Exception:
+        print('    提示沒出現', p.evaluate("[document.body.className,!!window.RC_MODAL,__inFight(),__mpHost.CB.engagedT,document.querySelector('meta[name=rc-build]').content,document.hidden]"), flush=True)
+        raise
+    if shots:
+        p.screenshot(path=str(shots / '新版提示.jpg'), type='jpeg', quality=88)
+    took = p.evaluate("""()=>new Promise(ok=>{const t=performance.now();__mpHost.CB.engagedT=30;const f=()=>rcNewVer.hidden?ok(performance.now()-t):setTimeout(f,10);f()})""")
+    print(f'    開打後 {took:.0f} 毫秒收起', flush=True)
+    assert took < 1000, took
+    p.evaluate("()=>{window.stay=1;rcNewVer.hidden=false;rcNewVer.querySelector('button').click()}")   # 收起前一刻按到也不重載
+    p.wait_for_timeout(1500)
+    assert p.evaluate('window.stay===1&&rcNewVer.hidden')
+
+
 def weak_first(newer):
     def run(p, api):
         """換到這台後第一次開、雲端還連不上，3 級升到 4 級：恢復後不能被讀回成 3 級。"""
@@ -441,6 +487,7 @@ with sync_playwright() as pw:
     first = {'mp_svh': None, 'mp_svo': A}
     case(b, '弱網首次升級後補送', 'up', weak_first(False), {A: cloud(5, '{"lv":3}')}, left=3000, rest=503, extra=first, page='bare.html')
     case(b, '弱網首次升級遇到別台較新', 'up', weak_first(True), {A: cloud(9, '{"lv":5}', 'other')}, left=3000, rest=503, extra=first, page='bare.html')
+    case(b, '真地圖創角與新版提示', 'up', real_map, {A: cloud(5, '{"lv":8}')}, left=3000, extra=old, build='a' * 12)
     b.close()
 srv.shutdown()
 if failed:
