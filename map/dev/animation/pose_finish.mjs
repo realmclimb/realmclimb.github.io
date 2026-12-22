@@ -1,6 +1,7 @@
 // 顯示層最後一道。頭頸、耳尾及放鬆姿勢；下一格原片、碰撞與落腳解算前還原。
 import { restPose } from './rest_pose.mjs'
 import { grazeReach } from './graze_reach.mjs'
+import { hoofCharge } from './hoof_charge.mjs'
 import library from './pose_clips.mjs'
 import { ease } from './timing.mjs'
 
@@ -32,6 +33,7 @@ export function poseFinish(T, m, skin) {
   let seen = -2
   const body = wolf || pig ? restPose(T, m, clip, skin) : null
   const eat = m.sp === 'deer' || m.sp === 'ibex' ? grazeReach(T, m, skin) : null
+  const hoof = eat ? hoofCharge(T, m, skin) : null
   function restore() {
     eat?.restore()
     body?.restore()
@@ -69,6 +71,7 @@ export function poseFinish(T, m, skin) {
     }
     body?.show(dt, frame, amount, floor)
     eat?.show(dt, fresh, amount, floor)
+    hoof?.(dt, frame, amount, floor)
     for (const j of rows) {
       const b = j.b
       // 失衡 → 倒下仍有上個姿勢的角速度。角度上限依秒計，禁止把偏差寫回混合器。
