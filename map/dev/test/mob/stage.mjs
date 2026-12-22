@@ -209,6 +209,7 @@ export function probe(m, ground = () => 0) {
       }
       r.feet.push(low)
       if (n) r.slip.push(s / n / dt)
+      ;(r.slide ||= []).push(n ? s / n : 0) // 每隻腳這一格貼著地移了多少公尺
     })
     last = now
     if (full) {

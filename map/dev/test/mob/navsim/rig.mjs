@@ -32,7 +32,7 @@ export async function rigged() {
           return { g: q.g, rig: q.rig, acts: q.acts, mix: q.mix, la: q.la, pp: 0, pl: 0 }
         },
       }
-      const probes = new Map(), rows = [], out = { slip: 0, slipAll: 0, turnSlip: 0, step: 0, yaw: 0, jerk: 0, frames: 0 }
+      const probes = new Map(), rows = [], out = { slip: 0, planted: 0, turnSlip: 0, step: 0, yaw: 0, jerk: 0, frames: 0 }
       const res = play(map, factory, scene, {
         ...opt, real,
         world(w) {
@@ -47,16 +47,24 @@ export async function rigged() {
           mobs.forEach((m, k) => {
             m.g.updateMatrixWorld(true)
             let o = probes.get(m)
-            if (!o) probes.set(m, (o = { p: probe(m, (x, z) => W.walkTop(x + 600, 550 - z, m.y + 0.4)), yaw: null, w: 0 }))
+            if (!o) probes.set(m, (o = { p: probe(m, (x, z) => W.walkTop(x + 600, 550 - z, m.y + 0.4)), yaw: null, w: 0, runs: [[], [], [], []] }))
             const near = Math.hypot(m.X - S.P.X, m.Y - S.P.Y) < 24, r = o.p.read(dt), yaw = m.g.rotation.y
             if (near && o.near) {
               out.frames++
-              // 每隻踩地的腳這一格在地上移了多少公尺。撲擊、衝撞是貼地飛出去，只算追擊與轉身的部分
-              const go = Math.hypot(m.X - o.x, m.Y - o.y)
-              let sum = 0
-              for (const v of r.slip) sum += v * dt
-              out.slipAll += sum
-              if (m.cb.st === 'chase' && o.st === 'chase') { out.slip += sum; out.step += go; if (go < 0.6 * dt) out.turnSlip += sum }
+              const go = Math.hypot(m.X - o.x, m.Y - o.y), chase = m.cb.st === 'chase' && o.st === 'chase'
+              if (chase) out.step += go
+              // 踩著的腳在地上滑了多少。撲擊、衝撞是貼地飛出去，只算追擊與轉身。連續貼地才算一次踩地，
+              // 去掉落地前往下掠、離地時往上抬的那幾格（比踩實時高 0.4 公分以上，再各扣一格），剩三格以上才計
+              r.feet.forEach((low, q) => {
+                const run = o.runs[q]
+                if (chase && low < 0.03) return void run.push([r.slide[q], go < 0.6 * dt, low])
+                const min = Math.min(...run.map((v) => v[2])) + 0.004
+                let a = 0, b = run.length
+                while (a < b && run[a][2] > min) a++
+                while (b > a && run[b - 1][2] > min) b--
+                if (b - a >= 5) for (const [v, still] of run.slice(a + 1, b - 1)) { out.slip += v; out.planted += dt; if (still) out.turnSlip += v }
+                run.length = 0
+              })
               const w = Math.atan2(Math.sin(yaw - o.yaw), Math.cos(yaw - o.yaw))
               out.yaw = Math.max(out.yaw, Math.abs(w) * 57.3)
               if (Math.abs(w - o.w) > 3 * dt) out.jerk++
@@ -82,7 +90,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     if (s.sp === 'marsh') continue
     const r = await R.run(map, f, s, { seconds: secs, steps: 600 })
     rows.push(r)
-    console.log(`${s.tag} ${team(s.sp, s.mobs.length)}｜卡 ${r.stallN} 次 ${r.stall.toFixed(1)} 秒｜急停 ${r.halt}｜抖 ${r.jitter}｜畫面單格最大轉 ${r.yaw.toFixed(1)} 度｜轉速突跳 ${r.jerk}｜追擊走 ${r.step.toFixed(0)} 公尺，腳底滑 ${r.slip.toFixed(1)} 公尺（每走一公尺 ${((r.slip / r.step) * 100).toFixed(1)} 公分），其中原地轉身 ${r.turnSlip.toFixed(1)}`)
+    console.log(`${s.tag} ${team(s.sp, s.mobs.length)}｜卡 ${r.stallN} 次 ${r.stall.toFixed(1)} 秒｜急停 ${r.halt}｜抖 ${r.jitter}｜畫面單格最大轉 ${r.yaw.toFixed(1)} 度｜轉速突跳 ${r.jerk}｜追擊走 ${r.step.toFixed(0)} 公尺，踩著的腳共滑 ${r.slip.toFixed(1)} 公尺（平均每秒 ${((r.slip / Math.max(0.1, r.planted)) * 100).toFixed(0)} 公分），其中原地轉身 ${r.turnSlip.toFixed(1)}`)
   }
   if (arg('out')) writeFileSync(arg('out'), JSON.stringify(rows))
 }

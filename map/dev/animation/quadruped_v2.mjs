@@ -102,6 +102,7 @@ export function animal(T, m, skin) {
   }))
   const legs = settle(T, skin.skeleton.bones.filter((b) => /^(front|rear|clavicle|tail)/.test(b.name)), m.spec?.len || 1.7)
   const offset = new T.Vector3(),
+    axis = new T.Vector3(),
     inv = new T.Quaternion(),
     parent = new T.Quaternion(),
     q = new T.Quaternion(),
@@ -122,7 +123,8 @@ export function animal(T, m, skin) {
     look = 0,
     rock = 0,
     recoil = 0,
-    toss = 0
+    toss = 0,
+    whirl = 0
   const lunge = { key: '', since: 0, now: 0, size: 0, dir: new T.Vector3(), v: new T.Vector3() }
   const slew = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   let slack = 1
@@ -209,6 +211,7 @@ export function animal(T, m, skin) {
     const rate = delta / Math.max(dt, 0.001)
     bend += clamp(follow(bend, clamp(rate * 0.095, 0.53), boar ? 7 : 12, dt) - bend, dt * 4.5)
     drag = follow(drag, bend, 5, dt)
+    whirl = fresh ? 0 : follow(whirl, calm ? Math.min(7, Math.abs(rate)) : 0, 14, dt)
     time += dt
     cycle += (dist * 2 * Math.PI) / stride
     const t = time + seed
@@ -309,7 +312,19 @@ export function animal(T, m, skin) {
         pivot.step(dt, g.rotation.y, v, feet, g.position.x, land, g.position.z, calm && !c.lift && !(st === 'roam' && m.graze && m.restFor), st === 'stag' || st === 'dead')
       }
     }
-    limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0) || lunge.now > 0, dt, fresh, lunge.now > 0 ? lunge.v : null, hop, pivotOn)
+    // 12-23 畫面朝向（yaw）比遊戲朝向慢半拍，步態層卻是照遊戲朝向把腳釘在地上。直接記的話，釘住的四隻腳會跟著身體一起被轉走，
+    // 邊走邊轉時每秒在地上拖一公尺。記腳的位置時先把落後的那一段轉回來，身體慢慢跟上、腳留在原地。野鹿、岩羊由 pivot 處理。
+    // 落後太多時只退一部分，不然腳會搆不到地；只有野豬需要
+    const undo = clamp(lag, boar ? 0.25 : 0) * weight
+    const unlag = pivotOn || !undo ? pivotOn : (legs) => {
+      q.setFromAxisAngle(axis.set(0, 1, 0), -undo)
+      for (const f of legs) {
+        f.origin.sub(g.position).applyQuaternion(q).add(g.position)
+        f.foot.sub(g.position).applyQuaternion(q).add(g.position)
+        f.world.premultiply(q)
+      }
+    }
+    limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0) || lunge.now > 0, dt, fresh, lunge.now > 0 ? lunge.v : null, hop, unlag)
     if (pivot && !leveled) slew[9] += clamp(-slew[9], dt * 0.9)
     const stampFoot = st === 'wind' && M.shape === 'line' ? Math.sin((4 * Math.PI * c.t) / c.wind) * arch : 0
     // 飛撲不是直立跳。起飛先抬肩，空中沿前進方向探爪，接近地面時壓回前掌。
@@ -424,7 +439,7 @@ export function animal(T, m, skin) {
       flight,
       kick ? launch : 0,
       dive ? u : 0,
-      boar || cat ? speed : 0,
+      boar || cat ? speed + 0.8 * whirl : 0, // 轉身時腳劃得更快，不能被當成瞬移拖住
     )
     const steady = c.show || c.mv === 'boar_spin' && action || calm && age > 0.25
     slack = fresh ? 1 : slack + clamp((pivot?.active && calm ? 6 : pivot?.leaving ? 1.5 : steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * (pivot?.active ? 400 : 8))

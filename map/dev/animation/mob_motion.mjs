@@ -115,7 +115,9 @@ export function mobMotion(T, r, model, species, trial = false) {
   let landed = false
   let phase = 0,
     time = 0,
-    pace = -1
+    pace = -1,
+    yawAt,
+    whirl = 0 // 平滑過的轉身角速度（弧度／秒）
   function reset() {
     filtered = 0
     landed = false
@@ -133,7 +135,9 @@ export function mobMotion(T, r, model, species, trial = false) {
     }
     phase = time = 0
     pace = -1
-    for (let i = 0; i < 4; i++) states[i].stair = states[i].early = states[i].locked = states[i].ease = false
+    yawAt = undefined
+    whirl = 0
+    for (let i = 0; i < 4; i++) states[i].stair = states[i].early = states[i].locked = states[i].ease = states[i].hop = false
     root.updateMatrixWorld(true)
   }
   // 外層只提供水平朝向與站面位置。ha 取渲染世界 XZ，回傳絕對高度。
@@ -195,7 +199,12 @@ export function mobMotion(T, r, model, species, trial = false) {
     pace = M || pace < 0 ? wish : pace + limit(wish - pace, dt * (boar ? 8 : 14))
     const run = M ? drive : trial ? ease((visual * ratio - 2.85) / 2.4) : gallop(speed * ratio),
       moving = M ? drive : wish
-    const hz = cadence(boar, visual)
+    // 12-23 邊走邊轉時，腳在地上劃過的距離還要加上身體轉動那一份。原本步頻只看前進速度，慢走急轉一步踩半秒、
+    // 身體轉過一弧度多，腳越過中線被強制放開，下一格又在三十公分外釘住，看起來就是一頓一頓地拖腳
+    const spun = yawAt === undefined ? 0 : Math.atan2(Math.sin(root.rotation.y - yawAt), Math.cos(root.rotation.y - yawAt))
+    yawAt = root.rotation.y
+    whirl = M || turn.active || dt <= 0 ? 0 : mix(whirl, limit(spun / dt, 7), 1 - Math.exp(-dt * 16))
+    const hz = cadence(boar, visual) + (boar ? 0.42 : 0.34) * Math.max(0, Math.abs(whirl) - 0.6)
     time += dt
     if (!M) phase = wrap(phase + dt * hz)
     // 衝撞兩個大步。原本三步等於每秒五步，腿一格掃半公尺，看起來在抖
@@ -435,6 +444,17 @@ export function mobMotion(T, r, model, species, trial = false) {
         }
       }
       if (boar) angle += 0.025
+      // 落腳點往轉的方向領先半個踩地時間：踩著的那段身體從一側轉到另一側，腳不會愈拖愈後面
+      if (whirl && !M) {
+        const a = limit(whirl * (duty / hz) * 0.5, 0.45) * (ph > duty ? ease(swing) : 1), ca = Math.cos(a), sa = Math.sin(a), x1 = x
+        x = side * Math.max(boar ? 0.16 : 0.09, side * (x1 * ca + z1 * sa))
+        z1 = z1 * ca - x1 * sa
+      }
+      // 踩到一半被放開（轉過頭）：抬起來走一小步，不瞬移過去
+      if (st.hop > 0) {
+        st.hop = Math.max(0, st.hop - dt / 0.14)
+        if (ph <= duty) up = Math.max(up, (boar ? 0.05 : 0.04) * Math.sin(Math.PI * st.hop))
+      }
       target.set(x, (boar ? 0.003 : 0.007) + up + lift, z1)
       st.sliding = false
       if (braking) {
@@ -442,7 +462,10 @@ export function mobMotion(T, r, model, species, trial = false) {
         angle = boar ? 0.025 : 0
         lock = brake.foot(st, i, target, center, dx, dz, cs, sn, speed)
       }
+      if (st.hop > 0) lock = false
+      const held = st.locked && lock
       lock = turn.foot(st, i, target, lock, dx, dz, cs, sn)
+      if (held && !lock && !turn.active && !M && moving) st.hop = 1
       if (ha && (turn.active || spin)) terrain.widen(target, side)
       // 換招、起跑時承重腳突然放開，錨點和新的擺腿起點可差到半公尺。差距在 0.16 秒內走完，不讓腳瞬移。
       if (lock) st.ease = 0
