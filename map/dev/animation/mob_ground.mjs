@@ -13,7 +13,7 @@ export function mobGround(T, boar, model) {
     up = new T.Vector3(0, 1, 0),
     normal = new T.Vector3()
   const half = boar ? 0.323 : 0.15,
-    front = boar ? 0.54 : 0.32,
+    front = boar ? 0.54 : 0.38,
     back = boar ? -0.51 : -0.304
   let ha,
     x,

@@ -306,17 +306,19 @@ export function mobMotion(T, r, model, species, trial = false) {
       chest.rotation.y *= 0.5
       pelvis.rotation.z *= 0.55
       pelvis.rotation.y *= 0.5
+      // 骨盆與肩高照 Meshy 原片（髖 0.55、肩 0.34，體長 1.35 m 的校正空間）。原本骨盆寫死 0.513、
+      // 胸口又前傾，肩只剩 0.26，前腿長 0.33 塞不下，肘腕折平成「跪著走」。骨盆抬高之外再把軀幹抬 0.08，頸部補回。
       const lean = limit(pitch * 0.49, 0.21)
-      pelvis.rotation.x += lean - pitch - fold * 0.86
+      pelvis.rotation.x += lean - pitch - fold * 0.86 - 0.08
       spine.rotation.x += fold * 1.05
       upper.rotation.x += fold * 0.76
       chest.rotation.x = limit(chest.rotation.x * 0.54, 0.18) - fold * 0.58
-      neck.rotation.x = -0.11 + limit(nod * 0.34, 0.075) - lean * 0.24
+      neck.rotation.x = -0.046 + limit(nod * 0.34, 0.075) - lean * 0.24
       neck2.rotation.x = limit(nod * 0.16, 0.06)
     }
     const y = boar
       ? 0.795 + limit((rawY - mix(0.17, 0.06, run)) * (0.6 - 0.2 * run), 0.082) + 0.14 * blow
-      : 0.513 +
+      : 0.575 +
         (M ? -0.035 * crouch - 0.03 * land : limit(rawY - mix(0.148, 0.203, run), 0.05) * 0.58) +
         run * 0.061 * Math.cos((p - 0.255) * Math.PI * 2)
     if (!boar) {
@@ -340,7 +342,7 @@ export function mobMotion(T, r, model, species, trial = false) {
         f = st.f,
         side = i % 2 ? -1 : 1,
         raw = st.raw
-      const center = boar ? (f.front ? 0.54 : -0.51) : f.front ? 0.32 : -0.304
+      const center = boar ? (f.front ? 0.54 : -0.51) : f.front ? 0.38 : -0.304
       const x0 = (boar ? 0.323 : f.front ? 0.14 : 0.16) * side
       const ph = st.phase,
         swing = clamp((ph - duty) / (1 - duty))
