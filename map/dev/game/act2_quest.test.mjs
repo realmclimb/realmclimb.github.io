@@ -217,11 +217,16 @@ test('補述句：08 卡斯帕、09 露米燈號依先前抉擇放在最後一�
 // Astra 審 #321 P1：交件寫入失敗不能先發經驗、補給、結尾曲；重讀後再交只發一次。01～09 每一個會發經驗的交件都測。
 const ORDER = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
 const LAST_FLAGS = { letter: 'file', mapNote: 'route', reply: 'clear', obsBroken: true, injured: true, a2Chart: 'withhold', a2Wick: 'quiet', a2Record: 'seal', a2Priority: 'lamp', a2West: true, a2East: true, a2Defeated: true, a2Reply: true }
+// 01、02 重排後存檔的 step 寫舊版步數，真正位置在 pos（見 act1_rev2.test.mjs）
+const savedAt = (id, at, completed) => {
+  const mv = data.moved[id]
+  return { version: 1, quest: id, step: mv ? mv.legacy[at] : at, count: 0, completed, flags: { ...LAST_FLAGS }, ...(mv ? { rev: 2, pos: id + '.' + at } : {}) }
+}
 for (const id of ORDER)
   test(`主線 ${id} 交件：寫入失敗不發獎勵、整步還原；重讀後再交只發一次`, () => {
     const i = ORDER.indexOf(id),
       last = data.quests[id].steps.length - 1
-    const rec = { version: 1, quest: id, step: last, count: 0, completed: ORDER.slice(0, i), flags: { ...LAST_FLAGS } }
+    const rec = savedAt(id, last, ORDER.slice(0, i))
     const init = i >= 4 ? { [K1]: { version: 1, quest: null, step: 0, count: 0, completed: ORDER.slice(0, 4), flags: { reply: 'clear' } }, [K2]: rec } : { [K1]: rec }
     const st = store(init),
       snap = new Map(st.m)
@@ -272,7 +277,7 @@ for (const id of ORDER)
   test(`主線 ${id} 交件：唯讀分頁擋下、不發獎勵，回到可寫分頁後只發一次`, () => {
     const i = ORDER.indexOf(id),
       last = data.quests[id].steps.length - 1
-    const rec = { version: 1, quest: id, step: last, count: 0, completed: ORDER.slice(0, i), flags: { ...LAST_FLAGS } }
+    const rec = savedAt(id, last, ORDER.slice(0, i))
     const st = store(i >= 4 ? { [K1]: { version: 1, quest: null, step: 0, count: 0, completed: ORDER.slice(0, 4), flags: { reply: 'clear' } }, [K2]: rec } : { [K1]: rec }),
       snap = new Map(st.m),
       events = []

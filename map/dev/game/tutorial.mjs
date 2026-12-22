@@ -5,6 +5,8 @@ import { actions, input as gameInput } from './input.mjs'
 
 const key = 'rc_tut'
 const steps = ['move', 'camera', 'elaine', 'journal', 'combat', 'skills', 'risk', 'level', 'tide']
+// 格擋練習（12-22，預設關：quests_act1.json 的 guardDrill）：不進任務步驟，開關不影響存檔。擋到一次或按「跳過」就結束。
+const GUARD = 'guard'
 const skillKeys = Array.from({ length: 8 }, (_, i) => 'skill' + (i + 1))
 const movement = ['forward', 'left', 'back', 'right']
 const duration = { journal: 12, combat: 8, skills: 12, risk: 12, level: 12, tide: 14 }
@@ -14,7 +16,7 @@ function copy(id) {
     switch (id) {
       case 'move': return ['踏上郵路', '拖動左下搖桿移動。點「組隊」可邀請附近玩家。']
       case 'camera': return ['環顧四周', '單指拖動畫面轉向，雙指一起拖曳看角色正面，放開回正。']
-      case 'elaine': return ['第一封信', '跟著「！」走到郵管站，靠近伊蓮點「互動」。']
+      case 'elaine': return ['路上有封信', '走到發光的標記旁，點「互動」撿起來。']
       case 'journal': return ['追蹤主線', '點任務卡開啟任務日誌，查看下一個目標。']
       case 'combat': return ['遇上野獸', '點「攻」攻擊，按住「擋」格擋，點「閃」翻滾。']
       case 'skills': return ['戰鬥技能', '點「技能」開啟技能窗，學會技能後點快捷列施放。']
@@ -34,7 +36,7 @@ function copy(id) {
     case 'camera':
       return ['環顧四周', '點一下場景後移動滑鼠，或用手指滑動轉鏡頭。按 ', { action: 'view' }, ' 切換人稱。']
     case 'elaine':
-      return ['第一封信', '跟著「！」走到郵管站，靠近伊蓮按 ', { action: 'interact' }, ' 說話。']
+      return ['路上有封信', '走到發光的標記旁，按 ', { action: 'interact' }, ' 撿起來。']
     case 'journal':
       return ['追蹤主線', '右側顯示下一個目標和距離。按 ', { action: 'journal' }, ' 或點任務卡開啟任務日誌。']
     case 'combat':
@@ -60,6 +62,8 @@ function copy(id) {
     // 12-17 T119 A10：第一次交戰時就先講倒下的代價，不要等倒下才知道
     case 'risk':
       return ['倒下的代價', '倒下會扣除部分經驗，並掉落身上 3% 的金幣（無條件捨去）。錢袋會在地圖上標記，請在 15 分鐘內撿回。5 分鐘內再倒下不重複扣除。']
+    case 'guard':
+      return ['試著擋一下', '灰狼壓低身子就是要撲過來。按住 ', { action: 'guard' }, ' 擋下牠，再趁牠落地時還手。']
     case 'level':
       return ['升級了', '按 ', { action: 'char' }, ' 開啟能力值面板，分配新獲得的能力點數。']
     case 'tide':
@@ -72,6 +76,9 @@ export function mountTutorial({
   input = gameInput,
   canvas = document.getElementById('c'),
   storage,
+  // 格擋練習：drill 開關、blocks() 回傳到目前為止擋下幾次
+  drill = false,
+  blocks = () => 0,
 } = {}) {
   if (!document.querySelector('link[data-rc-tutorial]')) {
     const link = document.createElement('link')
@@ -104,6 +111,7 @@ export function mountTutorial({
     off = []
   let active = null,
     timer,
+    blocked0 = 0,
     drag,
     age = 0
   try {
@@ -149,11 +157,16 @@ export function mountTutorial({
     // 觸控邀請卡、選單等會隱藏提示。只計算玩家看得到的秒數。
     if (paused() || !panel.getClientRects().length || getComputedStyle(panel).visibility !== 'visible') return
     age++
+    if (active === GUARD) {
+      if (blocks() > blocked0) finish(GUARD)
+      return
+    }
     if (age >= duration[active]) finish(active)
   }
   function render() {
     // 遇敵須即時說明。其餘一次只顯示一張，已觸發的提示保留到輪到它。
     const next =
+      (ready.has(GUARD) && !done.has(GUARD) ? GUARD : undefined) ??
       steps.find((id) => !done.has(id) && ready.has(id) && ['combat', 'skills', 'risk'].includes(id)) ??
       ['level', 'tide'].find((id) => ready.has(id)) ??
       ['move', 'camera', 'elaine'].find((id) => !done.has(id)) ??
@@ -166,7 +179,9 @@ export function mountTutorial({
     panel.dataset.step = active ?? ''
     if (!active) return
     paint()
-    if (duration[active]) timer = setInterval(tick, 1000)
+    ok.textContent = active === GUARD ? '跳過' : '知道了'
+    if (active === GUARD) blocked0 = blocks()
+    if (duration[active] || active === GUARD) timer = setInterval(tick, 1000)
   }
   function unlock(...ids) {
     let changed = false
@@ -243,11 +258,6 @@ export function mountTutorial({
     listen(canvas, type, () => {
       drag = null
     })
-  listen(window, 'rc:talk', (e) => {
-    if (e.detail?.id !== 'elaine') return
-    if (!quest) accepted()
-    else sync()
-  })
   // 任務 UI 會攔截日誌的主鍵和追蹤欄點擊，直接觀察日誌開啟，兼容副鍵。
   function journal() {
     if (ready.has('journal')) finish('journal')
@@ -275,8 +285,13 @@ export function mountTutorial({
     },
     true,
   )
-  listen(window, 'rc:combat', () => unlock('combat', 'skills', 'risk'))
+  const wolfFight = () => quest?.view().quest === '02' && quest.view().marker?.id === 'wolf'
+  listen(window, 'rc:combat', () => {
+    if (drill && wolfFight()) unlock(GUARD)
+    unlock('combat', 'skills', 'risk')
+  })
   listen(window, 'rc:kill', () => {
+    if (ready.has(GUARD)) finish(GUARD)
     if (active === 'combat') finish('combat')
     else unlock('combat', 'skills', 'risk')
   })

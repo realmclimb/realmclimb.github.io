@@ -5,7 +5,7 @@ import { questRecap } from './quest_ui.mjs'
 import { createQuestEngine } from './quest.mjs'
 const data = JSON.parse(readFileSync(new URL('./quests_act1.json', import.meta.url)))
 for (const option of [0, 1])
-  test('從伊蓮到照護廊，選項 ' + option, () => {
+  test('從路上的信到照護廊，選項 ' + option, () => {
     const events = [],
       store = new Map()
     const load = () =>
@@ -23,16 +23,20 @@ for (const option of [0, 1])
       if (q.view().dialog) assert.ok(q.confirm(option))
     }
     assert.equal(q.kill('lynx'), false)
-    assert.ok(q.talk('elaine'))
+    assert.ok(q.interact('letter'))
     assert.ok(q.cancel())
     assert.equal(q.view().step, 0)
-    talk('elaine')
-    talk('lumi')
+    use('letter')
+    assert.ok(!q.kill('wolf'))
+    assert.ok(q.kill('boar'))
+    use('S5')
+    assert.ok(q.learn('S5'))
     talk('gavin')
-    use('S5')
     talk('elaine')
     talk('lumi')
+    talk('lumi')
     use('S5')
+    assert.ok(q.kill('wolf'))
     assert.ok(!q.enter(0, 0))
     assert.ok(q.enter(382, 214))
     use('nest')
@@ -154,15 +158,15 @@ test('損壞或缺章的進度不能跳過任務', () => {
   ]) {
     const q = createQuestEngine(data, { storage: { getItem: () => raw } })
     assert.ok(q.view().error)
-    assert.equal(q.view().marker.id, 'elaine')
+    assert.equal(q.view().marker.id, 'letter')
   }
 })
 
-test('試玩版空巢無戰鬥或傷害評價，唯一戰鬥目標為夜鉤猞', () => {
+test('試玩版空巢無戰鬥或傷害評價，戰鬥目標只有野豬、灰狼、夜鉤猞', () => {
   const steps = Object.values(data.quests).flatMap((q) => q.steps)
   assert.deepEqual(
     steps.filter((s) => s.on === 'kill').map((s) => s.id),
-    ['lynx'],
+    ['boar', 'wolf', 'lynx'],
   )
   const nest = data.quests['02'].steps.find((s) => s.target === 'nest')
   assert.equal(nest.on, 'interact')

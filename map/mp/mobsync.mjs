@@ -15,7 +15,8 @@ const round = (x) => Math.round((x || 0) * 100) / 100
 const states = ['roam', 'chase', 'wind', 'strike', 'recover', 'stag', 'dead']
 const valid = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max
 const coord = (v) => Number.isFinite(v) && Math.abs(v) < 2000
-const shared = (m) => m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m.sp === 'ibex'
+// 12-22 m.solo＝第一幕教學戰的任務野獸，只在自己畫面，不編號、不同步
+const shared = (m) => !m.solo && (m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m.sp === 'ibex')
 
 // 組隊共享經驗的距離（公尺）：隊友擊倒野獸時，在這個距離內、自己沒出傷的隊員也分到全額經驗（掉落仍要自己出傷）
 export const SHARE_R = 40

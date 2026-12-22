@@ -2563,6 +2563,8 @@ const SPAWN=[['boar',385,215,3,22],['boar',330,150,3,40],['boar',250,330,2,30],[
 /* 12-21 岩羊改成野外怪（製作人）：第一群留在薩洛坡高處 (440,575)；另外兩群原本在葛雷高地・惠斯崖（Lv15–19 的南方崖區，離風口 500 m 以上），
    搬到薩洛坡風口兩側的坡上：東坡 (548,476)、西北坡 (474,503)，離旗子原位 45～50 m，支線 02 羊群演出的鏡頭（看西南）拍不到牠們。
    隻數與在 SPAWN 裡的順序不變，多人同步編號（160～167）照舊 */
+// 12-22 第一幕教學戰的任務野獸（位置同 dev/game/act1_cast.mjs 的 SOLO）：只在自己畫面、不進多人同步（mobsync 跳過 m.solo）、不重生，任務走到那一步才放出來
+const QSOLO=[['boar',440,247,1,2,undefined,'q-boar'],['wolf',394,226,1,2,undefined,'q-wolf']];
 // 增員和重生都從地表檢查，不能把屋頂當成地面。隨機取點失敗時先試中心，再逐圈找空地。
 function spawnClear(X,Y){
  const g=gridH(X,Y);
@@ -2662,7 +2664,7 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
   // 同物種共用只讀片段，每隻仍有獨立骨架與播放器。只在完整個體之間交還控制，
   // 維持 MOBS 的出生與同步編號順序，不讓 AI 讀到初始化一半的個體。
   let deadline=performance.now()+5
-  for(const s of SPAWN.filter(s=>s[0]===sp))for(let i=0;i<s[3];i++){
+  for(const s of [...SPAWN,...QSOLO].filter(s=>s[0]===sp))for(let i=0;i<s[3];i++){
    if(performance.now()>=deadline){
     await (globalThis.scheduler?.yield?.()??new Promise(ok=>setTimeout(ok,0)))
     deadline=performance.now()+5
@@ -2680,7 +2682,7 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
    else [X,Y]=mobSpot(s[1],s[2],s[4]);
    const headBone=g.getObjectByName('head')
    const look=headBone?{head:headBone,base:new THREE.Quaternion(),rot:new THREE.Quaternion(),parent:new THREE.Quaternion(),euler:new THREE.Euler()}:null
-   MOBS.push({g,mix,acts,spec,sp,extraId,look,X,Y,y:gridH(X,Y),hx:s[1],hy:s[2],rad:s[4],head:Math.random()*6.28,st:'idle',t:.5+Math.random()*2.5,v:spec.v*k,r:Math.max(.4,(spec.len||1)*.3),o:true,rig,hide:sp==='lynx'&&!window.RC_DEV});if(MOBCB[sp])mobInit(MOBS[MOBS.length-1]);if(sp==='lynx'&&window.__lynxWant&&window.__lynxWant.on){const w=window.__lynxWant;window.__demo.lynx(true,w.X,w.Y)}}}catch(e){console.log('creature fail',sp,e.message)}}}
+   MOBS.push({g,mix,acts,spec,sp,extraId,look,X,Y,y:gridH(X,Y),hx:s[1],hy:s[2],rad:s[4],head:Math.random()*6.28,st:'idle',t:.5+Math.random()*2.5,v:spec.v*k,r:Math.max(.4,(spec.len||1)*.3),o:true,rig,solo:s[6]||'',hide:sp==='lynx'&&!window.RC_DEV||!!s[6]});if(MOBCB[sp])mobInit(MOBS[MOBS.length-1]);if(sp==='lynx'&&window.__lynxWant&&window.__lynxWant.on){const w=window.__lynxWant;window.__demo.lynx(true,w.X,w.Y)}}}catch(e){console.log('creature fail',sp,e.message)}}}
 // ===== COMBAT BEGIN =====
 // 12-13 戰鬥手感 v2：規則與數值一律照遊戲本體（night/game 的 js/core.js、js/game.js），這裡只做「看起來、聽起來、手感」。
 //   照搬的設定：MOVESET['1h']（輕三連、蓄力重劈、輕接重的踢擊／迴旋斬、衝刺躍斬、翻滾後翻身斬、後撤後突進刺）、COMBO_WIN、CHARGE、
@@ -5642,7 +5644,7 @@ function hbFlash(i){const el=skBar.querySelector('.sk[data-i="'+i+'"]');if(!el)r
 function firstSkillReady(){
  return !!GROW.core&&GROW.orb>0&&!GROW.sk.length&&!skillReadOnly()&&Object.keys(SK_UNLOCK).some(id=>SK[id]&&!undiscovered(id)&&skLvOk(id))
 }
-function firstSkillHint(){if(firstSkillReady()&&!CCMODE)toast('你有 '+GROW.orb+' 顆天賦球。'+skillOpenHint()+'，新技能會自動放入快捷列的空格')}
+function firstSkillHint(){if(!CCMODE&&!QST){setTimeout(firstSkillHint,5000);return}if(QST?.view().quest==='01')return;   /* 12-22 任務 01 會在郵筒旁教第一招，開場不先跳提醒 */if(firstSkillReady()&&!CCMODE)toast('你有 '+GROW.orb+' 顆天賦球。'+skillOpenHint()+'，新技能會自動放入快捷列的空格')}
 function skillOpenHint(){const key=gameInput?.label('skills')||'K';return key==='—'||'ontouchstart' in window?'點快捷列的「技能」':'按 '+key+' 開啟技能窗'}
 function healAdvice(){const out=[];const hi=HB.findIndex(q=>q&&q.t==='sk'&&q.id==='heal'&&!skLocked('heal'));
  const key=hi>=0?(gameInput?.label('skill'+(hi+1))||String(hi+1)):null;
@@ -7732,6 +7734,7 @@ function talkCam(dt){stepBeams(dt);SIGFX?.update(dt,scene.fog?.density);document
  camera.position.lerp(TALKC.P,e);TALKC.L0.lerp(TALKC.L,e);camera.lookAt(TALKC.L0)}
 function findNear(){npcNear=null;intNear=null;if(P.climb||CB.dead)return;let bd=2.6;
  for(const n of NPCS){let X=n[1],Y=n[2];for(const w of WALKERS)if(w.n===n[0]){X=w.X;Y=w.Y;break}const d=Math.hypot(X-P.X,Y-P.Y);if(d<bd){bd=d;npcNear=n[0]}}
+ /* 12-22：露米、蓋文到了任務現場時，站得靠近調查點也先調查 */if(npcNear&&(CASTAT[npcNear]?.at||'home')!=='home'&&qMk?.reg&&qMk.on==='interact'){const q=INTER.find(q=>q.id===qMk.reg);if(q&&Math.hypot(q.X-P.X,q.Y-P.Y)<q.r)npcNear=null}
  if(npcNear)return;bd=99;for(const q of INTER){const d=Math.hypot(q.X-P.X,q.Y-P.Y);if(d<q.r&&d<bd){bd=d;intNear=q}}}
 function useE(){if(npcNear){window.dispatchEvent(new CustomEvent('rc:talk',{detail:{id:npcNear}}));return}if(intNear){window.dispatchEvent(new CustomEvent('rc:interact',{detail:{id:intNear.id}}));return}useRope()}
 window.__demo.useE=useE;
@@ -8986,10 +8989,14 @@ async function questInit(){try{
  lbBox.appendChild(qLab.d);LB.push(qLab);
  window.__quest=QST;window.__questUI=QUI;QST.tide(tide);QST.sync();qRestore();QUI.update(P.X,P.Y);console.log('quest ok');sideInit(cid);
  import('./dev/game/npc_talk.mjs').then(m=>{SMALL=m}).catch(e=>console.log('npc talk fail',e.message));
- try{const{mountTutorial}=await import('./dev/game/tutorial.mjs');TUT=mountTutorial({storage:progressStore,quest:QST,input:gameInput,canvas:cv});window.__tut=TUT;const h=document.querySelector('#rcHelp');if(h&&!document.getElementById('rcTutReset')){const b=document.createElement('button');b.type='button';b.id='rcTutReset';b.textContent='重設新手教學';b.onclick=()=>{TUT.reset();toast('已重設新手教學')};h.after(b)}}catch(e){console.log('tutorial fail',e.message)}}catch(e){console.log('quest init fail',e.message)}}
-addEventListener('rc:talk',e=>{const id=e.detail.id;if(QST&&QST.talk(id))return;
+ import('./dev/game/act1_cast.mjs').then(m=>{A1C=m}).catch(e=>console.log('act1 cast fail',e.message));
+ try{const{mountTutorial}=await import('./dev/game/tutorial.mjs');TUT=mountTutorial({storage:progressStore,quest:QST,input:gameInput,canvas:cv,drill:!!act1.guardDrill,blocks:()=>CB.stats.blocked+CB.stats.parry});window.__tut=TUT;const h=document.querySelector('#rcHelp');if(h&&!document.getElementById('rcTutReset')){const b=document.createElement('button');b.type='button';b.id='rcTutReset';b.textContent='重設新手教學';b.onclick=()=>{TUT.reset();toast('已重設新手教學')};h.after(b)}}catch(e){console.log('tutorial fail',e.message)}}catch(e){console.log('quest init fail',e.message)}}
+addEventListener('rc:talk',e=>{const id=e.detail.id;
+ // 02 要在郵筒旁會合：剛說完「我先過去」就在郵管站再點她一次，不能直接接走任務
+ if(id==='lumi'&&QST&&QST.view().quest==='02'&&QST.view().step===0&&CASTAT.lumi.at==='home'&&A1C&&QUI?.chat('露米',['我把東西收一收就跑過去，你先走！郵筒旁邊見！']))return;
+ if(QST&&QST.talk(id))return;
  // 讀檔時蓋文可能還在城門，交郵袋只認巡守哨的本人，距離與 findNear 一致。
- if(id==='gavin'&&QST&&qMk&&qMk.target==='post'&&qMk.on==='interact'&&gavAt==='post'){
+ if(id==='gavin'&&QST&&qMk&&qMk.target==='post'&&qMk.on==='interact'&&CASTAT.gavin.at==='post'){
   const g=qNpcPos(id);if(g&&Math.hypot(P.X-g[0],P.Y-g[1])<2.6){QST.interact(qMk.id);return}}
  if(SIDEG&&SIDEG.talk(id))return;   /* 12-21 支線：主線之後、商店與閒聊之前 */
  if(SHOP&&SHOP.talk(id))return;const line=SMALL&&QST?SMALL.pick(id,QST.view()):null;const say=line||'「今天風有點大，路上小心。」';   /* 12-17 製作人：隨意互動對話也要拉近的對話感 → 閒聊改用對話框（鏡頭跟任務對話一樣拉近） */
@@ -8999,17 +9006,44 @@ addEventListener('rc:interact',e=>{const id=e.detail.id;if(!QST||!qMk||id!==qMk.
  if(qMk.target==='post'&&Math.hypot(P.X-qMk.x,P.Y-qMk.y)>=qMk.radius)return;
  if(a2Gate(qMk))return;   /* 12-21 第二幕：兩岸燈號、拋鉤小遊戲成功才送任務事件；第六盞要站上橋面 */
  if(qMk.on==='talk')QST.talk(qMk.id);else QST.interact(qMk.id)});
-addEventListener('rc:kill',e=>{if(QST&&QLYNX&&e.detail.sp==='lynx'){QST.kill('lynx')}if(QST&&e.detail.sp==='marsh')QST.kill('marsh')});   /* 12-21 第二幕：只認這次遭遇的任務沼背獸 */
-// 12-15 QA：任務 02「到梅朵原巡守哨，把郵袋交給蓋文」時，蓋文本人站在巡守哨營火旁（原本只有哨台）；交完、玩家走遠看不到了才回西門照原路線走動。
-//   只在玩家離兩處都超過 45 m 時搬，不會在眼前瞬移；任務 04 受傷、露米帶回城那段照任務資料，不動
-const GAV_POST=[[263.4,325.2],[264.6,326.8],[262.2,324.2],[265.6,324.6]];let gavAt='gate',gavInit=false;
-function gavinTick(){const w=WALKERS.find(q=>q.n==='gavin');if(!w)return;const want=!!(qMk&&qMk.target==='post')?'post':'gate';const first=!gavInit;gavInit=true;if(want===gavAt)return;
- /* 第一次（載入 NPC、讀檔還原任務後）直接照進度放，不等玩家走遠（Codex PR#121） */
- if(!first&&(Math.hypot(P.X-260,P.Y-330)<45||Math.hypot(P.X-w.X,P.Y-w.Y)<45||Math.hypot(P.X-504.6,P.Y-253.4)<45))return;
- if(!w.R0)w.R0=w.R;let X,Y;if(want==='post'){for(const[x,y]of GAV_POST){const h=walkTop(x,y,999);if(!blocked(x,y,h)){X=x;Y=y;break}}if(X===undefined)return;w.R={sp:.9,pts:[[X,Y,1e9]]};w.rot=Math.atan2(262-X,-(328-Y))}
- else{w.R=w.R0;[X,Y]=w.R.pts[0];w.rot=-Math.PI/2}
- w.X=X;w.Y=Y;w.y=walkTop(X,Y,999);w.i=0;w.st='wait';w.t=want==='post'?1e9:3;w.v=0;gavAt=want;
- w.g.position.copy(E(X,Y,w.y));w.g.rotation.y=w.rot;w.m.X=X;w.m.Y=Y;if(w.lab){w.lab.X=X;w.lab.Y=Y;w.lab.y=w.y+w.lift}}   /* 模型、名牌、NPCMIX 座標一起搬（stepWalkers 只更新 110 m 內的，Codex PR#121） */
+addEventListener('rc:kill',e=>{if(QST&&(e.detail.sp==='boar'||e.detail.sp==='wolf'))QST.kill(e.detail.sp);if(QST&&QLYNX&&e.detail.sp==='lynx'){QST.kill('lynx')}if(QST&&e.detail.sp==='marsh')QST.kill('marsh')});   /* 12-21 第二幕：只認這次遭遇的任務沼背獸 */
+// 12-15 QA：任務 02 交郵袋時蓋文本人站在巡守哨營火旁。12-22 擴成第一幕共用：露米在郵筒旁等人、兩人到萊特岬、傷後在照護廊
+//   （站位表在 dev/game/act1_cast.mjs 的 castOf，依進度推導，讀檔直接擺好）。
+//   只在玩家看不到的時候搬：離現在的位置和要去的位置都超過 45 m；要去的位置在畫面外、或已經等了 8 秒，也可以先到（傳送、直奔目的地時不會撲空）。
+let A1C=null;const CASTAT={lumi:{at:null,wait:0},gavin:{at:null,wait:0}};
+function castSeen(X,Y,y){v3.set(X-600,y+1.2,550-Y).project(camera);return Math.abs(v3.x)<=1.1&&Math.abs(v3.y)<=1.1&&Math.abs(v3.z)<=1}
+function castTick(){if(!A1C||!QST)return;const want=A1C.castOf(QST.view());
+ for(const id in CASTAT){const w=WALKERS.find(q=>q.n===id),C=CASTAT[id],S=want[id],key=S?S.key:'home';if(!w)continue;
+  if(!w.R0)w.R0=w.R;
+  if(key===C.at)continue;const first=C.at===null;if(first&&key==='home'){C.at=key;continue}
+  if(TALKC.t?.w===w)continue;
+  const spot=S?S.spots.find(([x,y])=>!blocked(x,y,walkTop(x,y,999))):w.R0.pts[0];if(!spot)continue;
+  const[X,Y]=spot,far=(x,y)=>Math.hypot(P.X-x,P.Y-y)>=45;C.wait+=.25;
+  // 撞台那一下鏡頭朝著對岸：人就在原地倒下，不必等玩家走遠
+  const fall=(C.at==='cape'||C.at===null)&&(key==='fallen'||key==='help')||first;
+  if(!fall&&!(far(w.X,w.Y)&&(far(X,Y)||!castSeen(X,Y,walkTop(X,Y,999))||C.wait>=8)))continue;
+  C.wait=0;C.at=key;
+  if(S){w.R={sp:.9,pts:[[X,Y,1e9]]};w.rot=Math.atan2(S.face[0]-X,-(S.face[1]-Y))}else{w.R=w.R0;w.rot=id==='gavin'?-Math.PI/2:-Math.PI/2+.35}
+  w.X=X;w.Y=Y;w.y=walkTop(X,Y,999);w.i=0;w.st='wait';w.t=S?1e9:3;w.v=0;wPlay(w,'Idle');castPose(w,S?.pose);
+  w.g.position.copy(E(X,Y,w.y));w.g.rotation.y=w.rot;w.m.X=X;w.m.Y=Y;if(w.lab){w.lab.X=X;w.lab.Y=Y;w.lab.y=w.y+w.lift}}}   /* 模型、名牌、NPCMIX 座標一起搬（stepWalkers 只更新 110 m 內的，Codex PR#121） */
+// 受傷躺下（暫代：同第二幕博特，整個模型往後躺，待補受傷動作）
+function castPose(w,pose){if(!pose&&!w.tilt)return;if(!w.tilt){w.tilt=new THREE.Group();for(const c of w.g.children.slice())w.tilt.add(c);w.g.add(w.tilt)}
+ if(pose==='down'){w.tilt.rotation.set(-1.45,0,0);w.tilt.position.set(0,.28,0)}else{w.tilt.rotation.set(0,0,0);w.tilt.position.set(0,0,0)}}
+// 任務野獸：走到那一步才在路上出現；打倒、換步之後收起來。被別的對話擋掉那次擊殺時，屍體消失後再放一隻，不會卡關。
+const soloMob=id=>MOBS.find(m=>m.solo===id);
+function soloTick(){if(!A1C||!QST)return;const want=A1C.soloOf(QST.view());
+ for(const m of MOBS){if(!m.solo||!m.cb)continue;const c=m.cb,dead=c.st==='dead';
+  if(!m.hide&&(dead?c.t>6:m.solo!==want&&(!c.agg||Math.hypot(P.X-m.X,P.Y-m.Y)>60))){m.hide=true;m.g.visible=false;if(CB.target===m)CB.target=null;if(CB.lock===m)CB.lock=null;continue}
+  if(m.solo!==want||!m.hide)continue;
+  const S=A1C.SOLO.find(q=>q.id===want),[X,Y]=mobSpot(S.x,S.y,5);m.X=X;m.Y=Y;m.y=mobSupport(X,Y,m,gridH(X,Y)+.05);m.hx=X;m.hy=Y;m.rad=2;m.head=Math.atan2(P.X-X,P.Y-Y)+1.2;
+  m.v1=0;m.st='idle';m.t=2;m.bfOk=false;m.hide=false;m.g.visible=true;c.hp=c.max;c.st='roam';c.agg=false;c.pz=null;c.sink=0;c.t=0;c.introT=0;c.immune=0;c.noRespawn=1;mobAnim(m,c.idle,.3)}}
+// 地上的信（暫代：一張白紙片，同第二幕 08 的紙屑；待建模信封）
+let A1LETTER=null;
+function letterTick(){const on=!!(qMk&&qMk.target==='letter');if(!on&&!A1LETTER)return;
+ if(!A1LETTER){A1LETTER=new THREE.Mesh(new THREE.PlaneGeometry(.3,.2),new THREE.MeshLambertMaterial({color:0xf2eee0,side:THREE.DoubleSide}));A1LETTER.rotation.set(-Math.PI/2,0,.5);A1LETTER.receiveShadow=true;A1LETTER.position.copy(E(qMk.x,qMk.y,walkTop(qMk.x,qMk.y,999)+.05));scene.add(A1LETTER)}
+ A1LETTER.visible=on}
+// 學第一招：學會任何一招就過。舊存檔早就學過、或手上沒有球也沒有招式可學（不可能再學）時直接放行，不卡關。
+function learnTick(){if(qMk?.on==='learn'&&GROW.core&&!CCMODE&&(GROW.sk.length||GROW.bad||!firstSkillReady()&&!skillReadOnly()))QST.learn(qMk.id)}
 // 任務資料保留出沒區。使用當幀相機和胸口視線判定，只改追蹤顯示，不影響怪物感知。
 function visibleQuestLynx(){
  if(!QLYNX)return null
@@ -9057,9 +9091,10 @@ function tutGate(dt){
 function questTick(dt,t){
  tutGate(dt);if(QST)a2Tick(dt);
  if(!window.RC_DEV){qTT+=dt;if(qTT>1){qTT=0;const tn=tideNow();if(tn===tide)QST?.tide(tn);else setTide(tn);   /* 12-17 T119 A7：等潮的人到點提醒 */const tx=TIDE_NM[tide]+'　'+Math.ceil(tideLeft()/60)+' 分鐘內轉潮';if(tx!==qTideTx){qTideTx=tx;tideEl.textContent=tx}}}   /* 每秒檢查一次（不在每幀建字串） */
- if(!QST)return;if(qMk){let x=qMk.x,y=qMk.y;if(qMk.on==='talk'&&qIsNpc(qMk.target)){const p=qNpcPos(qMk.target);if(p){x=p[0];y=p[1]}}
+ if(!QST)return;if(qMk){let x=qMk.x,y=qMk.y;if(qMk.on==='talk'&&qIsNpc(qMk.target)){const p=qMk.target==='lumi'&&A1C&&CASTAT.lumi.at==='home'&&QST.view().quest==='02'?[420,250]:qNpcPos(qMk.target);if(p){x=p[0];y=p[1]}}
+  if(qMk.on==='kill'&&A1C){const m=soloMob(A1C.soloOf(QST.view()));if(m&&!m.hide&&m.cb.st!=='dead'){x=m.X;y=m.Y}}
   const g=walkTop(x,y,999);qLab.X=x;qLab.Y=y;if(qMk.target!=='lynxArea'||!window.RC_MODAL){qMX=x;qMY=y}qLab.y=g+(qMk.on==='talk'&&qIsNpc(qMk.target)?2.9:qMk.target==='post'?9:3.4);if(qPin.visible||qMk.target==='lynxArea'){qPin.position.set(x-600,g+(qMk.target==='post'?8.2:2.6)+Math.sin(t/400)*.18,550-y);qPin.rotation.y=t/700}}
- qT+=dt;if(qT<.25||window.RC_MODAL)return;qT=0;gavinTick();QST.enter(P.X,P.Y);const qi=qMk&&QINT[qMk.target];if(qMk?.target!=='lynxArea')QUI.update(P.X,P.Y,qi?qi[0]:qMX,qi?qi[1]:qMY);
+ qT+=dt;if(qT<.25||window.RC_MODAL)return;qT=0;castTick();soloTick();letterTick();learnTick();QST.enter(P.X,P.Y);const qi=qMk&&QINT[qMk.target];if(qMk?.target!=='lynxArea')QUI.update(P.X,P.Y,qi?qi[0]:qMX,qi?qi[1]:qMY);
  if(!qWasCb&&inCombat()){qWasCb=true;window.dispatchEvent(new CustomEvent('rc:combat'))}else if(qWasCb&&!inCombat())qWasCb=false}
 // ===================== 12-21 第二幕〈七燈舊渡〉主線 05～09（dev/game/act2.mjs、quests_act2.json；Astra T187 交接） =====================
 // 場景全部由任務進度推導（act2.mjs 的 scene()），每 0.25 秒對一次：暫代人物、第七盞燈柱、個人暴雨、任務首領、紙屑、釣線。
@@ -9662,7 +9697,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   const qs=new URLSearchParams(location.search),free=qs.get('dnhold')==='0';   /* ?dnhold=0：預覽時第二幕等劇情也照樣有晝夜（給製作人看效果用） */
   let fixed=norm(qs.get('gt')),lockT=0,locked=false,last='';
   DAYN=R.createDayNight(THREE,{renderer,scene,camera,sun,hemi,fog:FOG,horizon:HORIZ,sky:sky.material,sunDir:SUNDIR,waterSun:WU.uSun.value,water:WU.uWc,lamps:DNLAMP,lights:DNLIGHTS,emitters,ground:(x,z)=>gridH(x+600,550-z)});
-  const S={hour:12,phase:'day',night:false,day:0},HOLD=new Set(),ACT2=new Set(['05','06','07','08','09']);
+  const S={hour:12,phase:'day',night:false,day:0},V={hour:null,phase:'day'},HOLD=new Set(),ACT2=new Set(['05','06','07','08','09']);
   let A2=false;   /* 目前主線是不是第二幕（每 0.5 秒問一次任務） */
   /* 回傳 0＝照晝夜、1＝鎖回原光線、2＝鎖回原光線（過場，淡得快） */
   const lock=()=>{if(HOLD.size)return 1;if(free)return 0;if(CCMODE||firstTrip||document.getElementById('rcHidDusk')?.classList.contains('on'))return 1;if(window.RC_WEATHER?.storyStorm)return 1;return A2&&CINE.t<CINE.dur&&CINE.dur>=2?2:0};
@@ -9670,12 +9705,16 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   /* 12-21 21:50 製作人：遊戲時鐘改放右上「線上幾人｜已同步」下方，風格照血魔球（dev/game/sky_clock.mjs：玻璃球裡是當下的天空、太陽月亮沿弧線走、金屬外環）。
      原本小地圖標題列的時段圖示＋時刻（#rcGT）拿掉，畫面上只留一個時鐘 */
   const css=document.createElement('style');css.textContent=SC.SKY_CLOCK_CSS;document.head.append(css);
-  const SKYC=SC.createSkyClock(document.body,()=>S);
+  const SKYC=SC.createSkyClock(document.body,()=>V);
   DAYNT=dt=>{if(RC_DATE){clock.header(RC_DATE[0],RC_DATE[1]);RC_DATE=null}   /* 特效設定檔可能比這個模組晚回來：拿到就校一次 */
    if(fixed!=null){S.hour=fixed;S.phase=G.phaseOfHour(fixed);S.night=S.phase==='night'}else G.gameTimeAt(clock.now(),S);
    if((lockT-=dt)<=0){lockT=.5;quest()}
+   /* 12-22 主線 04 固定黃昏：只換自己看到的光線與時鐘球（V），規則用的共用時刻（S）不變。?gt= 指定時刻時照指定的 */
+   const story=fixed==null&&A1C&&QST?A1C.storyHour(QST.view(),P.X,P.Y):null,goal=story??S.hour;
+   if(V.hour==null||story==null&&!V.moving)V.hour=goal;else{V.hour=A1C.towardHour(V.hour,goal,dt);V.moving=story!=null||Math.abs(V.hour-goal)>.01}
+   if(story!=null)V.moving=true;V.phase=G.phaseOfHour(V.hour);
    locked=lock();
-   DAYN.tick(S.hour,dt,locked>0,locked===2);
+   DAYN.tick(V.hour,dt,locked>0,locked===2);
    if(S.phase!==last){last=S.phase;dispatchEvent(new CustomEvent('rc:gametime',{detail:{phase:S.phase,name:G.PHASES[S.phase],night:S.night}}))}};
   window.__gameTime={get phase(){return S.phase},get name(){return G.PHASES[S.phase]},get hour(){return S.hour},get clock(){return G.clockText(S.hour)},get night(){return !!S.night},get day(){return S.day},
    get source(){return fixed!=null?'fixed':clock.source},get offset(){return clock.offset},get held(){return locked>0},get weight(){return DAYN.weight},

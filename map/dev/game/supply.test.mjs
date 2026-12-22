@@ -55,7 +55,7 @@ test('舊檔已接取或通關，不論庫存都不補發', () => {
 
 test('其他任務接取不發藥，達堆疊上限只回報實收數量', () => {
   const first = fixture({ ...pending, quest: '01', completed: [] })()
-  assert.ok(first.q.talk('elaine') && first.q.confirm())
+  assert.ok(first.q.interact('letter') && first.q.confirm())
   assert.equal(first.inv.count('qpot'), 0)
   for (const n of [0, 9998, 9999]) {
     const { q, inv, events } = fixture(pending, n)()
