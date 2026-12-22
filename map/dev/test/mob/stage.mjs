@@ -39,7 +39,8 @@ async function gltf(sp) {
 
 // ground(x,z)：渲染座標的地面高度
 // fight＝連選招、瞄準也用正式的（多隻實戰），否則由測試用 cb.force 指定招式
-export async function stage({ ground = () => 0, motion = true, fight: real = false } = {}) {
+// crowd＝身體碰撞、互相讓位（mobSep）與畫面分離（wildlife.contact）也用正式的；多隻圍攻一定要開，不然量不到牠們互相推擠
+export async function stage({ ground = () => 0, motion = true, fight: real = false, crowd = false } = {}) {
   await decoder.ready
   const mod = (n) => import('../../animation/' + n + '.mjs')
   const [R, L, Pn, S, MM, V2, deer, HO, FC, SH] = await Promise.all(
@@ -81,7 +82,12 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     'function cbMobBody(m,dt){return cbMob(m,dt)}function roamStep(){return true}function roamClear(){return true}function mobFree(){return true}function mobTurn(m,d){m.head+=d}function mobClipN(){return 0}function mobUnstick(){}function mobHits(m,M){hit({m,M})}function mobCry(){}',
     'function placeTel(){}function lastFoe(){}',
     real ? cut(fight, 'function tryAimTurn(', '\n// 準備轉身時') + cut(fight, 'const moveOptions=[]', 'function placeTel(') + 'function contactClear(){return true}function chaseClear(){return true}' : 'function chooseMove(m){return m.cb.force?.[0]}function aimMove(){return true}',
-    'function packStep(dt){PACK_T-=dt;packPick()}',
+    crowd
+      ? cut(fight, 'const SEGP=', '// 先測再轉。') + cut(fight, 'function mobTurn(m,delta){', '// 主角身體（半徑') + line(fight, 'function heroGapAt(') + '\n' +
+        cut(fight, 'function bodyFix(m)', 'function cbMobBody(') + 'function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m);else m.bfOk=false;return r}\n' +
+        cut(fight, 'const SEPA=[]', 'function cbUpdate(') + 'function mobFree(x,y,m,h){return !(m&&mobBodyBlock(m,x,y,h===undefined?m.head:h))}'
+      : 'function mobSep(){}',
+    'function packStep(dt){mobSep();PACK_T-=dt;packPick()}',
     'function setMods(o,f){WOLFMOD=o;mobFloor=f}',
     'return {chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap}',
   ].join('\n')
@@ -131,6 +137,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     G.stepMobs(dt)
     if (real) (env.motion?.pack.prepare(dt, MOBS, P, false), G.packStep(dt))
     env.motion?.wildlife.show(MOBS, P, dt, ground, 8)
+    if (crowd) env.motion?.wildlife.contact(P)
     for (const m of MOBS) m.g.updateMatrixWorld(true)
   }
   function start(m, mv) {

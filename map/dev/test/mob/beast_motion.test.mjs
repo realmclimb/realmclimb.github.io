@@ -827,3 +827,12 @@ test('野鹿、岩羊原地轉身逃跑：四蹄輪流提起換位，貼地的�
     Math.random = random
   }
 })
+
+// 12-23：三隻一起圍人時的突跳。根因是「規則給的速度一格內反向、起停」「步態一換檔承重窗就挪、半空的腳被判成該落地」「踩著的掌跟著身體在地上擰」
+test('三隻灰狼圍攻：互相讓位、換邊、換檔時腿不單格甩（含身體碰撞與畫面分離；原本三場 31 次、最大 32 公分）', async () => {
+  const B = await battle('pack', 29), M = measure(B)
+  const seen = M.jumps.filter((j) => j.kind === '皮膚' && !j.cut && j.st === 'chase')
+  assert.ok(seen.length <= 6 && Math.max(0, ...seen.map((j) => j.v)) < 0.24, seen.map((j) => `第 ${j.i} 格 ${j.k} ${(j.v * 100).toFixed(0)} 公分`).join('、'))
+  assert.equal(M.jumps.filter((j) => j.kind === '位移' && !j.cut).length, 0)
+  assert.ok(M.shake <= 1, '左右抖 ' + M.shake)
+})

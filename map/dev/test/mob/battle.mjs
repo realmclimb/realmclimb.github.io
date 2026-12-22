@@ -21,7 +21,7 @@ export async function battle(id, seed = 11, seconds = 16) {
   let s = seed
   Math.random = () => (s = (s * 16807) % 2147483647) / 2147483647
   try {
-    const S = await stage({ fight: true }),
+    const S = await stage({ fight: true, crowd: process.env.CROWD !== '0' }),
       { P } = S,
       len = LEN[sp],
       far = sp === 'deer' ? 5 : sp === 'ibex' ? 7 : 12

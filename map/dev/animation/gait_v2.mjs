@@ -20,7 +20,9 @@ export function wolfGait(T, rig, clips) {
   // 每隻腳：地面速度 vel、照原片踏時的步向量 way（都是世界座標）
   const walks = pads.states.map(() => ({ x: 0, z: 0, dx: 0, dz: 1, vel: new T.Vector3(), way: new T.Vector3() })),
     ways = walks.map((w) => w.way),
-    step = { dt: 0, rate: 0, base: 0, free: false, vel: walks.map((w) => w.vel) }
+    step = { dt: 0, rate: 0, free: false, rest: false, vel: walks.map((w) => w.vel) }
+  // 自己踏步時的承重窗：對角兩腳一起，後腳略早。位置固定，走換小跑也不挪動，半空中的腳不會突然被判成該落地
+  const OWN = [0, 0.5, 0.46, 0.96]
   let phase = 0,
     time = 0,
     speed = 0,
@@ -29,6 +31,7 @@ export function wolfGait(T, rig, clips) {
     vx = 0,
     vz = 0,
     turnRate = 0,
+    gear = 0,
     heading,
     name = names.idle
   function restore() {
@@ -39,7 +42,7 @@ export function wolfGait(T, rig, clips) {
   function reset() {
     restore()
     pads.reset()
-    phase = speed = time = vx = vz = turnRate = 0
+    phase = speed = time = vx = vz = turnRate = gear = 0
     still = true
     heading = undefined
     for (const w of walks) ((w.dx = 0), (w.dz = 1))
@@ -66,7 +69,8 @@ export function wolfGait(T, rig, clips) {
       sum += w.x * w.x + w.z * w.z
     }
     const pace = Math.sqrt(sum / 4)
-    const actual = Math.min(11, Math.max(dist / Math.max(0.001, dt), 0.8 * pace))
+    // 原地急轉時腳下的地面也走得很快，但那不是奔跑：只換到小跑為止，腿由自己踏。原本會切到奔跑片段，前腳被留在一公尺外
+    const actual = Math.min(11, Math.max(dist / Math.max(0.001, dt), Math.min(2.4, 0.8 * pace)))
     // 遊走抵達目標時實速會直接歸零。減速先卸下奔跑姿勢，再收掌停步。
     const brake = combat ? 20 : mix(16, 5, ease((speed - 0.85) / 2.1))
     speed = mix(speed, actual, 1 - Math.exp(-dt * (actual > speed ? 15 : brake)))
@@ -86,9 +90,11 @@ export function wolfGait(T, rig, clips) {
     }
     const warp = bent > 0.06
     const walk = combat ? names.fight : names.walk
-    const moving = ease(speed / 0.85)
-    const trot = ease((speed - 1.35) / 1.7)
-    const run = ease((speed - 3.1) / 2.9)
+    // 站 0、走 1、小跑 2、奔跑 3，照速度換檔，但一格最多換一成半。同伴讓開、被推一把時速度一格就跳上去，
+    // 整副姿勢曾經跟著一格換掉，尾巴甩 30 公分
+    const want = ease(speed / 0.85) + ease((speed - 1.35) / 1.7) + ease((speed - 3.1) / 2.9)
+    gear += Math.max(-dt * 9, Math.min(dt * 9, want - gear))
+    const moving = Math.min(1, gear), trot = Math.min(1, Math.max(0, gear - 1)), run = Math.max(0, gear - 2)
     const left = moving < 1 ? names.idle : trot < 1 ? walk : names.trot
     const right = moving < 1 ? walk : trot < 1 ? names.trot : names.run
     const u = moving < 1 ? moving : trot < 1 ? trot : run
@@ -99,15 +105,16 @@ export function wolfGait(T, rig, clips) {
     const da = a ? a.speed * a.duration * sa : b.speed * b.duration * sb
     const db = b.speed * b.duration * sb
     const length = mix(da, db, u)
-    step.free = warp && run < 0.25
-    // 腳在半空時不停拍：身體停住也把這一步收完再站定。踩著的腳被拖過頭就早點換它。
-    step.rate = (warp ? pace / size : dist / Math.max(0.001, dt)) / Math.max(0.1, length)
-    step.base = Math.max(0.5, step.rate)
-    if (step.free) step.rate = Math.min(3.5, Math.max(step.rate * pads.stretch(), pads.flying() ? 1.8 : 0))
+    // 對峙時一律自己踏：直走、斜走、側移、後退之間來回換，照片段走會一直交接
+    step.free = (warp || combat) && run < 0.25
+    step.rest = pace < 0.12
+    step.rate = step.free ? (step.rest ? 0 : Math.min(3.3, (1.15 + 0.6 * pace) * pads.stretch())) : dist / Math.max(0.001, dt) / Math.max(0.1, length)
     step.dt = dt
-    // 四腳站定要開始繞、轉、退：從一對對角腳正要離地的時刻起步，不會先被拖著走半圈才輪到它
-    if (step.free && still && !pads.flying()) phase = clips[walk].feet[keys[0]].duty
-    still = moving < 0.05
+    step.spin = turnRate
+    const duty = mix(0.62, 0.5, ease((pace - 0.8) / 2.2))
+    // 四腳站定要開始繞、轉、退：從落後得比較多的那一對對角腳正要離地的時刻起步，不會先被拖著走半圈才輪到它
+    if (step.free && still && !pads.flying()) phase = wrap(duty + (pads.behind(step.vel) ? 0.5 : 0) + 0.01)
+    still = moving < 0.05 || step.rest && !pads.flying()
     phase = wrap(phase + step.rate * dt)
     const pa = a ? wrap(phase + a.feet.frontToeL.start) : 0
     const pb = wrap(phase + b.feet.frontToeL.start)
@@ -125,12 +132,12 @@ export function wolfGait(T, rig, clips) {
         r = b.feet[key],
         target = feet[key]
       const x = l ? l.start - a.feet.frontToeL.start : r.start - b.feet.frontToeL.start
-      target.start = wrap(x + shortest(r.start - b.feet.frontToeL.start - x) * u)
-      target.duty = mix(l ? l.duty : 0.999, r.duty, u)
+      target.start = step.free ? OWN[i] : wrap(x + shortest(r.start - b.feet.frontToeL.start - x) * u)
+      target.duty = step.free ? duty : mix(l ? l.duty : 0.999, r.duty, u)
     }
     const h0 = a ? padHeight(left, a, species) : species.height.idle
     rig.root.position.y = y + mix(h0, padHeight(right, b, species), u) + run * species.height.runLift
-    return pads.apply(moving > 0.02 || pads.flying() ? contact : null, phase, mix(sa, sb, u), floor, 1, run > 0.25, warp ? ways : null, step)
+    return pads.apply(moving > 0.02 && !(step.free && step.rest) ? contact : null, phase, mix(sa, sb, u), floor, 1, ease((run - 0.2) / 0.5) * (1 - ease((bent - 0.06) / 0.35)), ways, step)
   }
   return {
     update,

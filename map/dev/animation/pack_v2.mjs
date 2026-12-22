@@ -39,7 +39,7 @@ export function createPack() {
       // 以進入圍攻時的方位為中心，避免每次收招又向側面偏一截，最後全繞到背後。
       if (c.v2Seen !== generation - 1) {
         const angle = Math.atan2(m.X - P.X, m.Y - P.Y)
-        c.v2Time = c.v2Stuck = c.v2Feint = 0
+        c.v2Time = c.v2Stuck = c.v2Feint = c.v2X = c.v2Y = c.v2W = 0
         c.v2Slot = angle
         c.v2Wing = arc(angle - P.head) < 0 ? -1 : 1
       }
@@ -138,8 +138,14 @@ export function createPack() {
       // 四隻以上保留外圍包抄，三隻小隊在原接敵扇面左右探步，留出防禦方向。
       c.v2Base = group.length > 3 ? arc(face + Math.PI) : c.v2Slot
       c.v2Side = group.length > 3 ? (Math.sin(c.v2Base) > 0 ? 1 : -1) : c.v2Wing
-      c.v2V = 0
     }
+    // 剛輪到牠繞：從原本跑的速度接著走，不先歸零再起步
+    if (c.v2Live !== generation && c.v2Live !== generation - 1) {
+      c.v2X = Math.sin(m.head) * (m.v1 || 0)
+      c.v2Y = Math.cos(m.head) * (m.v1 || 0)
+      c.v2W = 0
+    }
+    c.v2Live = generation
     c.v2Time = t
     const cycle = t / 1.1,
       u = cycle % 1
@@ -154,21 +160,39 @@ export function createPack() {
       y = A.Y + Math.cos(target) * r
     if (d > 5.8) {
       move(m, dt, x, y, c.speed * 0.73, 5.2)
+      c.v2X = Math.sin(m.head) * (m.v1 || 0)
+      c.v2Y = Math.cos(m.head) * (m.v1 || 0)
       return true
     }
     const dx = x - m.X,
       dy = y - m.Y,
       dist = Math.hypot(dx, dy)
-    const speed = Math.min(dist * 5, 2.75 + 2.2 * feint)
-    c.v2V += clamp(speed - c.v2V, dt * 14)
+    // 速度連同方向一起加減速。原本只限快慢、方向說換就換，換邊那一格等於瞬間反向；
+    // 被同伴擋住時快慢還一直往上加，對方一讓開就在一格內衝到全速，四隻腳全部跟不上。
+    const speed = Math.min(dist * 5, Math.sqrt(18 * dist), 2.75 + 2.2 * feint) / Math.max(dist, 1e-6),
+      gx = dx * speed - c.v2X,
+      gy = dy * speed - c.v2Y,
+      gain = Math.min(1, (dt * 14) / Math.max(1e-6, Math.hypot(gx, gy)))
+    c.v2X += gx * gain
+    c.v2Y += gy * gain
     // 第二隻在名額開放前先望向獵物，讓前後兩次撲咬的實際出手重疊。
     const preparing = c.cd < 0.18 && next - clock < 0.2 && !second
-    const orient = preparing ? face : face + clamp(arc(Math.atan2(dx, dy) - face), 0.4) * (1 - feint)
-    turn(m, clamp(arc(orient - m.head), dt * 5))
-    const step = Math.min(dist, dt * c.v2V)
-    const moved = dist > 0.001 ? sweep(m, m.X + (dx / dist) * step, m.Y + (dy / dist) * step, m.head) : 0
-    m.v1 = moved / Math.max(0.0001, dt)
-    c.v2Stuck = moved < 0.001 ? (c.v2Stuck || 0) + dt : 0
+    // 往旁邊走時身體偏過去。照側向速度偏，走到定點附近才不會因為目標方位翻面而左右甩頭。
+    const side = c.v2X * Math.cos(face) - c.v2Y * Math.sin(face),
+      orient = preparing ? face : face + 0.4 * clamp(side / 1.8, 1) * (1 - feint)
+    c.v2W += clamp(clamp(arc(orient - m.head) * 12, 5) - c.v2W, dt * 45)
+    const head = m.head
+    turn(m, c.v2W * dt)
+    if (m.head === head) c.v2W = 0
+    const step = Math.hypot(c.v2X, c.v2Y) * dt
+    const moved = step > 1e-5 ? sweep(m, m.X + c.v2X * dt, m.Y + c.v2Y * dt, m.head) : 0
+    if (moved < step * 0.99) {
+      c.v2X *= moved / step
+      c.v2Y *= moved / step
+    }
+    // 交給追擊用的是「往前」的速度，側移的那份不能變成往前衝
+    m.v1 = Math.max(0, c.v2X * Math.sin(m.head) + c.v2Y * Math.cos(m.head))
+    c.v2Stuck = step > 0.002 && moved < 0.001 ? (c.v2Stuck || 0) + dt : 0
     if (c.v2Stuck > 0.32) {
       c.v2Base = arc(face + Math.PI)
       c.v2Side = -c.v2Side
