@@ -190,16 +190,30 @@ export function fighter({ T, model, rig, focus, curve, S, sample }) {
         v.x *= side
         d.x *= side
       } else {
-        const running = key === 'run',
-          walk = key === 'walk'
+        const running = key === 'run'
+        if (running || key === 'walk') {
+          // 刀尖落到手後，讓出膝蓋的路徑。手跟對側腳，肘部留在肋旁。
+          const foot = side === 1 ? b.RightFoot : b.LeftFoot
+          const swing = T.MathUtils.clamp(a.setFromMatrixPosition(foot.matrixWorld).z - C.z, -0.36, 0.36)
+          const dz = swing * (running ? 0.65 : 0.47)
+          v.set(side * (0.288 + 0.022 * bob), -(running ? 0.268 : 0.324) + 0.72 * dz * dz, 0.075 + dz)
+          d.set(side * 0.176, -0.648 + dz * 1.05, -0.795 - 0.81 * dz)
+          d.normalize()
+          m.position.copy(C).add(v)
+          basis(q, d, a.set(side * 0.2, -1, 0.44), side * 0.24)
+          place(arm, m.position, q, 1, -0.39)
+          basis(m.quaternion, d, a.set(0, -1, 0.15), side * 0.24)
+          if (right) focus.copy(m.position)
+          return
+        }
         v.set(
           side * (0.333 + 0.129 * roll + 0.072 * hit),
           -0.186 + 0.024 * bob + 0.233 * roll + 0.102 * hit,
-          0.192 + step * side * (running ? 0.15 : walk ? 0.086 : 0.011) - 0.12 * roll,
+          0.192 + step * side * 0.011 - 0.12 * roll,
         )
         d.set(
-          side * (0.315 + 0.67 * roll + 0.22 * (running ? 1 : 0) + 0.52 * hit),
-          0.32 - 0.22 * roll - 0.197 * (running ? 1 : 0) + 0.025 * step,
+          side * (0.315 + 0.67 * roll + 0.52 * hit),
+          0.32 - 0.22 * roll + 0.025 * step,
           0.87 + 0.17 * roll - 0.38 * hit,
         )
       }
