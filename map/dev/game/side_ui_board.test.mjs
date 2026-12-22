@@ -120,8 +120,9 @@ test('防身練習：在「支線」分頁最下面，不算支線數、不上�
   const { practiceHow } = await import('./side_ui.mjs')
   const { createPractice } = await import('./practice.mjs')
   const lab = (o) => (a) => o[a]
-  assert.match(practiceHow('parry', lab({ guard: 'K' }), false), /前一瞬間按下 K/)
-  assert.match(practiceHow('dodge', lab({ dodge: '空白鍵' }), false), /前一瞬間按下 空白鍵/)
+  assert.match(practiceHow('parry', lab({ guard: 'K' }), false), /前一瞬間按下 K 。/)
+  assert.match(practiceHow('dodge', lab({ dodge: '空白' }), false), /前一瞬間按下空白鍵。/)
+  assert.match(practiceHow('parry', lab({ guard: '右鍵' }), false), /按下滑鼠右鍵。/)
   assert.match(practiceHow('dodge', lab({ dodge: '—' }), false), /還沒設定按鍵/)
   assert.match(practiceHow('parry', lab({ guard: 'K' }), true), /「擋」/)
   mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
