@@ -1,7 +1,7 @@
 import { assets } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
-import { BODY, SLANT, playback, stance } from './weapon_play.mjs'
+import { BODY, SLANT, playback } from './weapon_play.mjs'
 const labels = new Map([
   ['', '原本裝備'],
   ['gs', '雙手劍'],
@@ -98,7 +98,7 @@ function attach(T, owner, root, sex, kind, clip) {
     const palms = hands(T, root, bones, sex, kind, body)
     custom = body.geometry
     play = clip.pose === 2 ? playback(T, clip, bones, parts, palms, SLANT[kind]) : player(T, kind, clip, bones, parts, palms, root, sex)
-    bend = clip.pose === 2 && stance(T, clip, bones)
+    bend = play.body
   } catch (e) {
     if (body.geometry !== base) {
       body.geometry.dispose()
@@ -129,6 +129,9 @@ function attach(T, owner, root, sex, kind, clip) {
   return {
     restore,
     dispose,
+    carry(on) {
+      play.carry = on
+    },
     // 站姿與前傾要在貼地之前套上，腳掌才會落在地面
     body(dt, p, n, act, hide) {
       if (!bend || !shown(hide)) return
@@ -160,6 +163,8 @@ function attach(T, owner, root, sex, kind, clip) {
 // 外觀只存活於該次頁面。不同角色可共用模型，手指幾何與過渡狀態不可共用。
 export function trial(T, local, notify) {
   const slots = new WeakMap()
+  // 雙手劍走跑的兩個方案：兩手拖劍（預設）、單手扛肩。只給預覽比較用，不存檔、不同步
+  let carry = new URLSearchParams(location.search).get('carry') === '1'
   let choice = '',
     problem = ''
   function drop(actor) {
@@ -190,6 +195,7 @@ export function trial(T, local, notify) {
     if (!s.data || s.failed) return
     try {
       s.rig ??= attach(T, actor, root, sex, kind, s.data)
+      s.rig.carry(actor === local && carry)
       s.rig.step(dt, p, n || '', act, charging, hide)
     } catch (e) {
       fail(s, actor, e)
@@ -242,6 +248,14 @@ export function trial(T, local, notify) {
     buttons.push(b)
     bar.append(b)
   }
+  const alt = document.createElement('button')
+  alt.type = 'button'
+  alt.onclick = (e) => {
+    e.stopPropagation()
+    carry = !carry
+    paint()
+  }
+  bar.append(alt)
   const msg = document.createElement('small')
   msg.style.flexBasis = '100%'
   msg.setAttribute('role', 'status')
@@ -254,6 +268,8 @@ export function trial(T, local, notify) {
         'padding:6px 10px;border-radius:5px;cursor:pointer;border:1px solid ' +
         (on ? '#ffe4aa;background:#71552e;color:white' : '#786345;background:#24212a;color:#ecd9b9')
     }
+    alt.textContent = carry ? '走跑：單手扛肩' : '走跑：雙手握劍'
+    alt.style.cssText = 'padding:6px 10px;border-radius:5px;cursor:pointer;border:1px dashed #a98d58;background:#24212a;color:#ecd9b9;display:' + (choice === 'gs' ? '' : 'none')
     msg.textContent = problem || '只換造型與握姿，弓與法杖也使用近戰。關閉分頁即還原。'
   }
   paint()
