@@ -46,6 +46,25 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     migrated = false
   const current = () => data.quests[s.quest]?.steps[s.step]
   const total = (step) => step.count ?? 1
+  // 第一幕 01、02 重排（rev 2）：
+  //   data.moved[任務].from   舊步數 → 新步數。只往前接，已接取的不重領補給，已選過的不重問。
+  //   data.moved[任務].legacy 新步數 → 舊版看得懂的步數。存檔的 step 照寫舊步數，真正的位置另存 pos，
+  //                           退回舊版時照樣讀得到（完成清單、旗標都在），再升回來也接得上。
+  // 舊版推進後會原樣帶著過期的 pos，所以要和 step 對得上才採用，對不上就當舊存檔換算。
+  function place(saved) {
+    const { rev, pos, ...rest } = saved
+    const mv = data.moved?.[rest.quest]
+    if (!mv) return rest
+    const [q, n] = rev === data.rev && typeof pos === 'string' ? pos.split('.') : []
+    if (q === rest.quest && mv.legacy[n] === rest.step) return { ...rest, step: Number(n) }
+    return { ...rest, step: mv.from[rest.step], count: 0 }
+  }
+  function pack(r) {
+    const mv = data.moved?.[r.quest]
+    return JSON.stringify(mv ? { ...r, step: mv.legacy[r.step], rev: data.rev, pos: r.quest + '.' + r.step } : r)
+  }
+  // 選過的抉擇（舊存檔在前面的步驟就選了）不再問一次，改說 decided 那幾句
+  const decided = (step) => !!step.decided && s.flags[step.flag] !== undefined
   // 下一幕起點（05）與它的前一個任務（04）。沒有接上下一幕時兩者皆為 null，行為與原本相同。
   const [split, from] = (nextKey && data.links?.[0]) || [null, null]
   const later = (r) => !!from && r.completed.includes(split)
@@ -112,7 +131,7 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
             locked = true
             throw e
           }
-        } else s = check(saved)
+        } else s = check(place(saved))
         if (!later(s)) sealed = false
       } else sealed = false
     }
@@ -135,7 +154,7 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
           } catch {}
           sealed = true
         }
-      } else storage?.setItem(key, JSON.stringify(s))
+      } else storage?.setItem(key, pack(s))
       return true
     } catch (e) {
       error = String(e)
@@ -176,7 +195,7 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     }
   }
   function show(step) {
-    const lines = [...step.lines],
+    const lines = [...(decided(step) ? step.decided : step.lines)],
       v = step.variant
     // 開始讀碑後不抽換玩家正在看的句子，選項與博特的分支仍在原步驟結算。
     const rubbing = step.rubbing && water !== 'low'
@@ -189,7 +208,7 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     dialog = {
       speaker: step.speaker ?? data.targets[step.target].name,
       lines,
-      choices: step.choices?.map((c) => c.label) ?? [],
+      choices: decided(step) ? [] : step.choices?.map((c) => c.label) ?? [],
       ...(rubbing ? { rubbing: true, due: nextLowAt?.() } : {}),
       required: step.on === 'choice',
       accept: s.step === 0,
@@ -306,13 +325,14 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
       emit('change')
       return false
     }
-    if (step.choices && (!Number.isInteger(index) || !step.choices[index])) return false
+    const open = step.choices && !decided(step)
+    if (open && (!Number.isInteger(index) || !step.choices[index])) return false
     // 唯讀分頁（另一個分頁正在玩）不能替這個角色做第二幕抉擇。
     if (step.atomic && globalThis.RCMP?.writable === false) {
       emit('hint', { text: '目前無法存檔，請回到使用中的分頁再選擇。' })
       return false
     }
-    return advance(step.choices?.[index])
+    return advance(open ? step.choices[index] : undefined)
   }
   function cancel() {
     if (!dialog || dialog.required) return false
@@ -352,5 +372,6 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     interact: (id) => send('interact', id),
     item: (id) => send('item', id),
     kill: (id) => send('kill', id),
+    learn: (id) => send('learn', id),
   }
 }

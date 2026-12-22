@@ -108,8 +108,11 @@ export function mountQuestUI(
     let label = finishedAct ? explore : ''
     if (marker && Number.isFinite(X) && Number.isFinite(Y)) {
       const d = Math.hypot(X - mx, Y - my), r = reach ? reach(marker) : null
-      label =
-        (targetName || marker.name) +
+      // 12-22 任務 01 學第一招：不必站在原地，直接寫按哪個鍵
+      const key = marker.on === 'learn' ? input.label('skills') : null
+      label = marker.on === 'learn'
+        ? key && key !== '—' && !('ontouchstart' in window) ? '按 ' + key + ' 打開技能窗' : '點快捷列的「技能」'
+        : (targetName || marker.name) +
         '・' +
         (r == null || d > r + 2.5 ? Math.round(d) + ' m'
           : d >= r ? '再靠近一點'

@@ -1,0 +1,113 @@
+// 12-22 劇情修補的守門測試：奧倫不在場、沼背獸獎勵、證據鏈、閒聊不倒退、目標文字、教學卡長度、結尾卡。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+const text = (f) => readFileSync(new URL(f, import.meta.url), 'utf8')
+const read = (f) => JSON.parse(text(f))
+const HTML = text('../../index.html')
+const act1 = read('./quests_act1.json'), act2 = read('./quests_act2.json')
+
+test('失蹤的奧倫不站在城裡，也沒有任務、支線、委託、閒聊指向他', () => {
+  const npcs = HTML.slice(HTML.indexOf('const NPCS=['), HTML.indexOf('];', HTML.indexOf('const NPCS=[')))
+  assert.ok(npcs.includes("'sid'") && !/['"]oren['"]/.test(npcs))
+  assert.equal(read('./npc_talk.json').oren, undefined)
+  for (const f of ['./quests_act1.json', './quests_act2.json', './side_quests.json', './bounty_board.json', './bounty_act2.json'])
+    for (const [id, t] of Object.entries(read(f).targets ?? {})) assert.ok(id !== 'oren' && t.name !== '奧倫' && t.npc !== 'oren', f)
+  // 任務裡只能「提到」他，不能要玩家去找他說話
+  for (const q of [...Object.values(act1.quests), ...Object.values(act2.quests)]) for (const s of q.steps) assert.doesNotMatch(s.text, /奧倫/)
+})
+
+// 主線必打的怪：首殺經驗＋任務經驗，不接支線、委託，也不多打
+const DEMO_EXP = 2.625, DEMO_KILL = 1.25
+const FOES = { boar: ['boar', 3, 0], wolf: ['wolf', 4, 0], lynx: ['tiger', 5, 1], marsh: ['croc', 9, 1] }
+async function mainOnlyLevels() {
+  const C = await import('./stats_v2.mjs')
+  let lv = 1, exp = 0
+  const give = (n) => { exp += Math.round(n); while (exp >= Math.round(C.expNeed(lv) * DEMO_EXP)) exp -= Math.round(C.expNeed(lv++) * DEMO_EXP) }
+  const rows = []
+  for (const [id, q] of [...Object.entries(act1.quests), ...Object.entries(act2.quests)]) {
+    const start = lv
+    let boss = null
+    for (const s of q.steps) if (s.on === 'kill') {
+      const [t, ml, el] = FOES[s.id]
+      boss = lv
+      give(C.killExp(C.monStats(t, ml, !!el).exp, ml, lv, 0, !!el) * DEMO_KILL)
+    }
+    give(q.xp)
+    rows.push([id, start, boss, lv])
+  }
+  return rows
+}
+test('沼背獸打贏有經驗、金幣、掉落與天賦球（菁英公式）；只做主線的等級表', async () => {
+  const src = HTML.slice(HTML.indexOf('const GMON='), HTML.indexOf(';', HTML.indexOf('const GMON=')))
+  const GMON = Function(src + ';return GMON')()
+  assert.deepEqual(GMON.marsh, ['croc', 1])
+  const C = await import('./stats_v2.mjs'), { rollKill, SPECIES } = await import('./loot.mjs')
+  assert.equal(SPECIES.marsh, 'croc')
+  assert.equal(C.killExp(C.monStats('croc', 9, true).exp, 9, 6, 0, true) * DEMO_KILL, 2685)
+  const lo = rollKill('marsh', 9, 1, 1, () => 0), hi = rollKill('marsh', 9, 1, 1, () => 0.9999)
+  assert.deepEqual([lo.gold, hi.gold], [99, 238])
+  assert.deepEqual(lo.items.map((i) => i[0]).sort(), ['meat', 'pelt_croc'])
+  // [任務, 接取時等級, 必打的怪出現時等級, 完成後等級]
+  const rows = await mainOnlyLevels()
+  assert.deepEqual(rows, [
+    ['01', 1, 1, 1], ['02', 1, 1, 2], ['03', 2, null, 3], ['04', 3, 3, 4],
+    ['05', 4, null, 4], ['06', 4, null, 5], ['07', 5, null, 6], ['08', 6, null, 6], ['09', 6, 6, 7],
+  ])
+})
+
+test('教學卡：打架時只講攻擊，技能、代價各在用得上的時候講，單張最多 8 秒', () => {
+  const src = text('./tutorial.mjs')
+  const duration = Function('return ' + /const duration = (\{[^}]+\})/.exec(src)[1])()
+  for (const [id, s] of Object.entries(duration)) assert.ok(s <= 8, id + ' ' + s + ' 秒')
+  assert.doesNotMatch(src, /unlock\('combat', 'skills', 'risk'\)/)
+  // 製作人 12-22 16:30：前三個任務不補格擋、翻滾教學。主線不要求、也不跳專門的練習卡
+  assert.doesNotMatch(src + JSON.stringify(act1) + HTML, /guardDrill|case 'guard'/)
+  for (const q of Object.values(act1.quests)) for (const s of q.steps) {
+    assert.ok(['interact', 'kill', 'learn', 'talk', 'enter', 'choice'].includes(s.on), s.on)
+    assert.doesNotMatch(s.text, /格擋|翻滾|舉盾|閃避/)
+  }
+})
+
+test('任務目標像人在說話：不用公文動詞，也不超過一眼讀得完的長度', () => {
+  for (const [id, q] of [...Object.entries(act1.quests), ...Object.entries(act2.quests)])
+    for (const s of q.steps) {
+      assert.doesNotMatch(s.text, /查閱|取回|確認|讀取|領取|比對|對質|封存|互動|資料|調查|擊敗|擊退|求援信/, id + ' ' + s.text)
+      assert.ok([...s.text].length <= 27, id + ' ' + s.text)
+    }
+})
+
+test('第二幕證據鏈：每一樣證據都有來處，也都用得上', () => {
+  const step = (q, n) => act2.quests[q].steps[n]
+  const say = (q, n) => step(q, n).lines.join('')
+  // 1 船板認得出是奧倫那條船
+  assert.match(say('07', 4), /渡七/)
+  assert.match(say('08', 0), /渡七號，船夫奧倫/)
+  // 2 比對用的郵務紀錄，伊蓮當面交給玩家；官方那份的內容要到現場才看到
+  assert.match(say('07', 5), /這行我抄給你/)
+  assert.doesNotMatch(say('07', 5), /棄船逃離/)
+  // 3 拓片先拓好才被搶走，找回來的就是那兩張
+  assert.match(say('08', 1), /拓下來.*一把抓走/)
+  assert.match(say('08', 3), /拓片和抄本/)
+  // 4 燈芯、繩結在對質時擺上桌；指控不預設玩家撬了箱子
+  assert.match(say('08', 4), /燈芯.*船纜/)
+  assert.doesNotMatch(say('08', 4), /撬封箱/)
+  // 5 扣子是夥計掉的，不是卡斯帕自己外套上那顆
+  assert.match(say('08', 4), /撿起.*扣子.*夥計/)
+  // 拓片是玩家自己拓的，不再叫「真本」
+  assert.doesNotMatch(JSON.stringify(act2) + HTML, /真本/)
+})
+
+test('第一幕結尾卡：查到什麼、下一步去哪，照選擇換句，不出現技術詞', async () => {
+  const { cardOf } = await import('./act_end.mjs')
+  const flat = (c) => [c.act, c.title, ...c.known, c.unknown, c.next, c.rest].join('')
+  const clear = flat(cardOf({ flags: { reply: 'clear' } })), partial = flat(cardOf({ flags: { reply: 'partial' } })), none = flat(cardOf())
+  assert.match(clear, /主爐要換零件。」/)
+  assert.match(partial, /只抄到半句/)
+  for (const t of [clear, partial, none]) {
+    assert.match(t, /薩洛坡頂/) // 主線 05 第一步的地點
+    assert.doesNotMatch(t, /[A-Za-z0-9]|主線|任務|存檔|載入|版本|系統|undefined/)
+  }
+  assert.match(act2.quests['05'].steps[0].text, /薩洛坡頂/)
+  assert.match(HTML, /id==='act1Complete'\)\{QLYNX=false;.*actEnd\(e\.flags\)/)
+})
