@@ -226,10 +226,23 @@ test('模型：新網址拿到舊內容時，寫進長期快取前核對並改�
   t.after(() => { delete globalThis.caches })
   t.mock.method(globalThis, 'fetch', async (u, o) => { modes.push(o.cache); return new Response(o.cache === 'reload' && healed ? data : stale) })
   const text = async () => (await (await modelCache(versions)).request(path)).text()
+  const settle = () => new Promise((r) => setTimeout(r, 20))
+  // 遠景先用手上這份，不擋畫面；背景重抓仍是舊的，不存
   healed = false
-  assert.equal(await text(), stale.toString()); assert.equal(put.size, 0)   // 遠景寧可先用舊的，也不擋畫面，但不能存起來
+  assert.equal(await text(), stale.toString()); await settle(); assert.equal(put.size, 0)
+  // 背景抓到正確的才存，下一次直接用新的、不再發請求
   healed = true
-  assert.equal(await text(), data.toString()); assert.equal(put.size, 1)
+  assert.equal(await text(), stale.toString()); await settle(); assert.equal(put.size, 1)
   const n = modes.length
   assert.equal(await text(), data.toString()); assert.equal(modes.length, n)
+})
+test('模型：遠景拿到舊內容、背景重抓又失敗（404 或斷線），手上可用的那份不會丟', async (t) => {
+  const path = 'm/A07.json', stale = Buffer.from('{"舊":1}'), versions = { [path]: '0'.repeat(16) }, put = new Map()
+  globalThis.caches = { open: async () => ({ keys: async () => [], match: async () => undefined, put: async (u, r) => { put.set(u, r) }, delete: async () => true }) }
+  t.after(() => { delete globalThis.caches })
+  for (const bad of [() => new Response('沒有', { status: 404 }), () => { throw new TypeError('斷線') }]) {
+    t.mock.method(globalThis, 'fetch', async (u, o) => o.cache === 'reload' ? bad() : new Response(stale))
+    assert.equal(await (await (await modelCache(versions)).request(path)).text(), stale.toString())
+    await new Promise((r) => setTimeout(r, 30)); assert.equal(put.size, 0)
+  }
 })

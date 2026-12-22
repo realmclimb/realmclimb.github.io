@@ -316,7 +316,8 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   // 往某方向走到下一個看得出差別的級別；沒有就回傳 -1
   function step(direction) {
     const now = seen(index), held = keep
-    keep = Infinity   // 找下一級時看級距表本身，不受上次的倍率上限影響
+    // 回升時看級距表本身；降級時守住已經退到的倍率，不可以因為換過螢幕，愈降反而愈清楚。
+    if (direction<0) keep = Infinity
     try { for (let k=index+direction; k>=0 && k<plan.length; k+=direction) if (!equal(now,seen(k))) return k } finally { keep = held }
     return -1
   }
@@ -338,7 +339,7 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
       // 換過螢幕後可能停在同一級、只有倍率被壓著：有餘裕時先把倍率還回來。
       if (direction>0 || keep*dpr >= plan[index].ratio-1e-9) return false
     } else index = next
-    keep = plan[index].ratio/dpr
+    keep = direction>0 ? Math.min(keep,plan[index].ratio/dpr) : plan[index].ratio/dpr
     rung = index-same(plan,index)
     apply()
     if (!notified && direction>0) {

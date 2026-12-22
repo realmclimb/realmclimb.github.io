@@ -62,6 +62,15 @@ export async function modelCache(versions, progress, background) {
       }
     }
   }
+  // 背景換新：只有內容核對無誤才寫進長期快取，任何失敗都安靜放棄。
+  async function renew(path, url) {
+    try {
+      const { response, blob } = await fetchRetry(url, { signal: AbortSignal.timeout?.(45000), cache: 'reload', priority: 'low' }, path)
+      if (!response.ok || !cache || quotaExceeded) return
+      const bytes = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer())
+      if (Array.from(new Uint8Array(bytes, 0, 8), (x) => x.toString(16).padStart(2, '0')).join('') === versions[path]) await cache.put(url, new Response(blob))
+    } catch {}
+  }
   async function read(path, opts) {
     const url = key(path)
     // 分離的近景描述、量化緩衝與貼圖必須同版。長度相同也可能是舊索引。
@@ -91,11 +100,11 @@ export async function modelCache(versions, progress, background) {
         return blob
       }
       // 剛部署時 CDN 可能在新鍵回傳舊內容，而且瀏覽器會把它存一年。略過 HTTP 快取再抓一次，抓對了存進 Cache Storage 就不再碰到那份舊的。
-      // 仍不符：角色和近景讓呼叫端回退，遠景先用著，都不存，下次開頁再核對。
+      // 仍不符：角色和近景讓呼叫端回退；遠景先用手上這份，背景再抓一次，抓不到也不影響這次遊玩。都不存錯的，下次開頁再核對。
       if (digest !== versions[path]) {
+        if (!strict) { renew(path, url); return blob }
         if (mode !== 'reload') continue
-        if (strict) throw Error(path + ' 版本不符')
-        return blob
+        throw Error(path + ' 版本不符')
       }
       if (cache && !quotaExceeded)
         try {
