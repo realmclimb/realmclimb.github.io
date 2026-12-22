@@ -35,7 +35,7 @@ export function createVersionWatch({ build, read, now = Date.now, busy, show, sa
       return true
     } finally { going = false }
   }
-  /* 提示開著時每 0.1 秒看一次：戰鬥、視窗、劇情一出現就收，不等下一次例行檢查 */
+  /* 戰鬥、視窗、劇情一開始，樣式就依頁面標記把卡片藏掉（同一刻，不靠計時器）。這裡每 0.1 秒把狀態補齊，也接住只是野獸靠近的情況 */
   function guard() { if (on && busy()) { show(on = false); return true } return false }
   /* 這一頁混到上一版的檔（index.html 的 rcHeal 已把快取換好）：請玩家找空檔重新整理 */
   function stale() { fresh = mixed = 'stale' }
@@ -54,7 +54,7 @@ export function mountVersionWatch() {
     },
     busy: () => {
       const c = document.body.classList, load = document.getElementById('load')
-      return !!window.__inFight?.() || ['rc-fight', 'rc-cine', 'rc-modal', 'ccm'].some(k => c.contains(k)) || !!window.RC_MODAL ||
+      return !!window.__inFight?.() || ['rc-fight', 'rc-cine', 'rc-modal', 'ccm', 'mmbig'].some(k => c.contains(k)) || !!window.RC_MODAL || !!document.querySelector('dialog[open]') ||
         !!(load?.classList.contains('ing') && !load.classList.contains('out'))
     },
     /* 關閉多人或只存本機時，進度本來就寫在這台電腦，沒有雲端要等 */
@@ -70,7 +70,7 @@ export function mountVersionWatch() {
       if (!on && card) card.querySelector('span').textContent = TEXT
       if (!card) {
         card = document.createElement('div'); card.id = 'rcNewVer'; card.setAttribute('role', 'status')
-        card.innerHTML = '<style>#rcNewVer{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:40;max-width:92vw;white-space:nowrap;padding:7px 10px 7px 16px;border-radius:12px;background:rgba(36,22,44,.95);color:#f6ecdc;border:1px solid rgba(255,230,190,.4);box-shadow:0 8px 26px rgba(0,0,0,.4);font:500 14px/1.6 "LXGW WenKai TC","Noto Sans TC",sans-serif}#rcNewVer[hidden],body:is(.rc-fight,.rc-cine,.rc-modal,.ccm) #rcNewVer{display:none}#rcNewVer button{margin-left:10px;padding:3px 12px;border:0;border-radius:8px;background:#ffce7c;color:#271b1a;font:inherit;cursor:pointer}#rcNewVer button+button{background:#44394b;color:#fff4de}</style><span>' + TEXT + '</span><button type="button" data-rckey="yes">重新整理</button><button type="button" data-rckey="no">稍後</button>'
+        card.innerHTML = '<style>#rcNewVer{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:40;max-width:92vw;white-space:nowrap;padding:7px 10px 7px 16px;border-radius:12px;background:rgba(36,22,44,.95);color:#f6ecdc;border:1px solid rgba(255,230,190,.4);box-shadow:0 8px 26px rgba(0,0,0,.4);font:500 14px/1.6 "LXGW WenKai TC","Noto Sans TC",sans-serif}#rcNewVer[hidden],body:is(.rc-fight,.rc-cine,.rc-modal,.ccm,.mmbig) #rcNewVer,body:has(dialog[open]) #rcNewVer{display:none}#rcNewVer button{margin-left:10px;padding:3px 12px;border:0;border-radius:8px;background:#ffce7c;color:#271b1a;font:inherit;cursor:pointer}#rcNewVer button+button{background:#44394b;color:#fff4de}</style><span>' + TEXT + '</span><button type="button" data-rckey="yes">重新整理</button><button type="button" data-rckey="no">稍後</button>'
         const [go, later] = card.querySelectorAll('button')
         go.onclick = () => watch.update()
         later.onclick = () => watch.later()

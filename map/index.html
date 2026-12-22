@@ -8122,7 +8122,7 @@ function beam(X,Y,y,dir,L=1,m=beamMesh()){m.position.copy(E(X,Y,y));m.rotation.y
 function stepBeams(dt){for(let i=BEAMS.length-1;i>=0;i--){const b=BEAMS[i];b.t+=dt;const u=b.t/b.L;b.m.material.opacity=u<.12?u/.12*.35:.35*Math.max(0,1-(u-.12)/.88);if(u>=1){scene.remove(b.m);b.m.geometry.dispose();b.m.material.dispose();BEAMS.splice(i,1)}}}
 // 12-16 鏡頭轉場：任務事件呼叫 cine(X,Y,高度,秒數)，鏡頭移到主角肩後看著目標，時間到再回來（和對話鏡頭共用 talkCam）
 /* 12-21 from＝[X,Y,高度]：指定鏡頭位置（支線 02 羊群演出從風口側面看）；沒給照舊在主角身後 */
-const CINE={X:0,Y:0,z:0,t:0,dur:0,from:null};function cine(X,Y,z,dur,from){Object.assign(CINE,{X,Y,z,t:0,dur,from:from||null,shot:null,start:performance.now()})}
+const CINE={X:0,Y:0,z:0,t:0,dur:0,from:null};function cine(X,Y,z,dur,from){Object.assign(CINE,{X,Y,z,t:0,dur,from:from||null,shot:null,start:performance.now()});if(dur>0)document.body.classList.add('rc-cine')}
 const TALKC={full:false,t:null,k:0,P:new THREE.Vector3(),L:new THREE.Vector3(),L0:new THREE.Vector3(),D:new THREE.Vector3()};
 function talkTarget(){
  if(npcNear){let n=null,nd=1e9;for(const q of NPCS)if(q[0]===npcNear){const d=Math.hypot(q[1]-P.X,q[2]-P.Y);if(d<nd){nd=d;n=q}}if(!n)return null;let X=n[1],Y=n[2],w=null;   /* 12-17：同名 NPC 有兩位（魚販）時取離玩家最近的 */for(const q of WALKERS)if(q.n===npcNear){X=q.X;Y=q.Y;w=q;break}
@@ -9602,6 +9602,10 @@ function tutGate(dt){
 function questTick(dt,t){
  tutGate(dt);branchTick(dt);if(QST)a2Tick(dt);
  if(!window.RC_DEV){qTT+=dt;if(qTT>1){qTT=0;const tn=tideNow();if(tn===tide)QST?.tide(tn);else setTide(tn);   /* 12-17 T119 A7：等潮的人到點提醒 */const tx=TIDE_NM[tide]+'　'+Math.ceil(tideLeft()/60)+' 分鐘內轉潮';if(tx!==qTideTx){qTideTx=tx;tideEl.textContent=tx}}}   /* 每秒檢查一次（不在每幀建字串） */
+// 12-22 開視窗、開打、演出的當下就換上頁面標記，新版提示（樣式依標記藏）同一刻消失。下面每 0.25 秒的例行檢查只當補救，並負責 3 秒後收回標記
+{const mark=(o,k,name,on=Boolean)=>{let v=o[k];Object.defineProperty(o,k,{configurable:true,enumerable:true,get:()=>v,set(x){v=x;if(on(x))document.body.classList.add(name);else if(name==='rc-modal')document.body.classList.remove(name)}})}
+ const fight=x=>{if(!(x===true||x>0))return false;tutFight=performance.now();return true}
+ mark(window,'RC_MODAL','rc-modal');mark(CB,'mode','rc-fight',fight);mark(CB,'engagedT','rc-fight',fight)}
  if(!QST)return;if(qMk){let x=qMk.x,y=qMk.y;if(qMk.on==='talk'&&qIsNpc(qMk.target)){const p=qMk.target==='lumi'&&A1C&&CASTAT.lumi.at==='home'&&QST.view().quest==='02'?[420,250]:qNpcPos(qMk.target);if(p){x=p[0];y=p[1]}}
   if(qMk.on==='kill'&&A1C){const m=soloMob(A1C.soloOf(QST.view()));if(m&&!m.hide&&m.cb.st!=='dead'){x=m.X;y=m.Y}}
   const g=walkTop(x,y,999);qLab.X=x;qLab.Y=y;if(qMk.target!=='lynxArea'||!window.RC_MODAL){qMX=x;qMY=y}qLab.y=g+(qMk.on==='talk'&&qIsNpc(qMk.target)?2.9:3.4);if(qPin.visible||qMk.target==='lynxArea'){qPin.position.set(x-600,g+2.6+Math.sin(t/400)*.18,550-y);qPin.rotation.y=t/700}}
