@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tracks } from '../../animation/weapon_tracks.mjs'
 import { pick, playback, FADE } from '../../animation/weapon_play.mjs'
+import { bowstring } from '../../animation/weapon_bow.mjs'
 const T = createRequire(import.meta.url)('three'), V = (...a) => new T.Vector3(...a), deg = (r) => (r * 180) / Math.PI
 const sets = Object.entries(tracks).filter(([, t]) => t.pose === 2)
 const HINGE = { m: [0.8, 0, -0.6], f: [0.9314, 0, -0.364] }
@@ -20,7 +21,7 @@ function angles(d, row, sex, side) {
   const t = th.clone().addScaledVector(f, -th.dot(f)).normalize(), ny = f.clone().multiplyScalar(Math.cos(D)).addScaledVector(t, -Math.sin(D)), palm = th.clone().cross(ny).multiplyScalar(-side)
   return { 肘彎: deg(Math.atan2(y.dot(crease), y.y)), 尺偏: deg(D), 掌屈: deg(Math.atan2(y2.dot(palm), y2.dot(ny))) }
 }
-test('雙手劍、雙刀已換成 Blender 重擺的資料，男女都有', () => { for (const n of ['gsm', 'gsf', 'twm', 'twf']) assert.equal(tracks[n].pose, 2, n) })
+test('雙手劍、雙刀、劍盾、弓、法杖已換成 Blender 重擺的資料，男女都有', () => { for (const n of ['gsm', 'gsf', 'twm', 'twf', 'shm', 'shf', 'bom', 'bof', 'stm', 'stf']) assert.equal(tracks[n].pose, 2, n) })
 for (const [name, t] of sets) {
   const d = read(name), width = 34 + 7 * t.gear.length, sex = name[2]
   test(name + ' 每一格的手肘、手腕都在人體範圍內（肘不反折、腕不脫臼）', () => {
@@ -37,6 +38,20 @@ for (const [name, t] of sets) {
       for (let j = 0; j < 8; j++) {
         for (let i = 0; i < n; i++) { const w = quat(d, (s + i) * width + 4 * j).angleTo(quat(d, (s + i + 1) * width + 4 * j)) / step; assert.ok(w < 22, `${key} 第 ${i} 格骨頭 ${j} 每秒 ${w.toFixed(1)} 弧度`) }
         assert.ok(quat(d, s * width + 4 * j).angleTo(quat(d, (s + n) * width + 4 * j)) < 0.02, key + ' 頭尾')
+      }
+    }
+  })
+}
+/* 劍盾、弓、法杖：製作人 12-23 要求手腕打直。拔收那一瞬間（握柄在背後）放寬到日常上限 */
+for (const [name, t] of sets) {
+  if (!/^(sh|bo|st)/.test(name)) continue
+  const d = read(name), width = 34 + 7 * t.gear.length
+  test(name + ' 握著武器的手，手腕折角都在正負 23 度內', () => {
+    for (const [key, [s, n]] of Object.entries(t.ranges)) {
+      if (!key.startsWith('up:')) continue
+      for (const side of new Set(t.hand.filter(Boolean))) for (let i = 0; i <= n; i++) {
+        const a = angles(d, (s + i) * width, name[2], side === 'L' ? 1 : -1)
+        assert.ok(Math.abs(a.尺偏) < 23 && Math.abs(a.掌屈) < 23, `${key} 第 ${i} 格 ${side} ${JSON.stringify(a)}`)
       }
     }
   })
@@ -120,4 +135,51 @@ for (const name of ['twm','twf']) test(name + ' 待機走跑雙向切換在各�
       }
     }
   }
+})
+
+for (const name of ['bom', 'bof']) test(name + ' 弓弦：搭箭時弦的中點、箭尾、右手勾弦處在同一點；放箭後弦彈直、箭離弦飛出', () => {
+  const t = tracks[name], { root, bones } = rig(), objects = t.gear.map(() => new T.Group()); objects[0].add(bowstring(T)); objects.forEach((o) => bones.Spine2.add(o))
+  const play = playback(T, { data: read(name), width: 34 + 7 * t.gear.length, ...t }, bones, objects, [() => {}, () => {}]), cord = objects[0].getObjectByName('bowString'), hook = V(-0.046, 0.092, 0.004), hit = 0.188, dur = 0.5
+  for (let k = 0; k < 30; k++) play(1, 'Sword_Idle', act(0.5, 1.67), 1 / 60)
+  const mid = () => { root.updateMatrixWorld(true); const m = cord.children[0]; return V(0, -0.5, 0).applyMatrix4(m.matrixWorld) }, hand = () => hook.clone().applyMatrix4(bones.RightHand.matrixWorld)
+  assert.ok(objects[2].visible); assert.ok(mid().distanceTo(hand()) < 1e-3, '待機時弦在手上 ' + mid().distanceTo(hand())); assert.ok(objects[2].getWorldPosition(V()).distanceTo(hand()) < 1e-3, '箭尾在手上')
+  let far = 0, last = null; for (let s = 0; s < dur; s += 1 / 120) { play(1, 'MH_A1', act(s, dur), 1 / 120); if (s > hit - 0.02 && s < hit + 0.06 && objects[2].visible) far = Math.max(far, objects[2].getWorldPosition(V()).distanceTo(objects[0].getWorldPosition(V()))); if (s > hit + 0.05 && !last) last = objects[0].worldToLocal(mid()) }
+  assert.ok(far > 0.6, '箭飛離弓 ' + far); assert.ok(Math.abs(last.x) < 0.01 && Math.abs(last.z + 0.1945) < 0.03, '弦彈直')
+  play(1, 'MH_WALK', act(0.2, 1), 1 / 60); assert.equal(objects[2].visible, false)
+})
+/* Astra 12-23 退件的六點：都直接用遊戲載入的資料檔與播放器，每秒 60 格 */
+function stage(name) {
+  const t = tracks[name], { root, bones } = rig(), objects = t.gear.map(() => new T.Group()); if (t.show) objects[0].add(bowstring(T)); objects.forEach((o) => bones.Spine2.add(o)); const close = [0, 0]
+  return { t, root, bones, objects, close, play: playback(T, { data: read(name), width: 34 + 7 * t.gear.length, ...t }, bones, objects, [(v) => (close[0] = v), (v) => (close[1] = v)]) }
+}
+for (const name of ['shm', 'shf', 'bom', 'bof', 'stm', 'stf']) test(name + ' 拔出、收起時武器不會在一格內翻面', () => {
+  const { t, root, objects, play } = stage(name); for (const back of [0, 1]) { let last = null; for (let i = 0; i <= 28; i++) { play(back ? 1 - i / 28 : i / 28, 'Idle', act(0.3, 1.87), 1 / 60); root.updateMatrixWorld(true); const now = objects.map((o) => o.getWorldQuaternion(new T.Quaternion())); if (last) now.forEach((q, j) => { if (t.gear[j] !== 'arrow') assert.ok(deg(q.angleTo(last[j])) < 50, `${back ? '收' : '拔'} 第 ${i} 格 ${t.gear[j]} 轉 ${deg(q.angleTo(last[j])).toFixed(0)} 度`) }); last = now } }
+})
+for (const name of ['bom', 'bof']) test(name + ' 任何動作接到搭箭，弦一離開原位就和箭尾、指腹在同一點', () => {
+  const { t, root, bones, objects, play } = stage(name), cord = objects[0].getObjectByName('bowString'), hook = V(-0.046, 0.092, 0.004); let n = 0
+  for (const from of ['MH_RUN', 'MH_WALK', 'Idle', 'MH_A2', 'Dodge_Forward', 'Sword_Block', 'MH_A3']) for (const to of ['Sword_Idle', 'MH_A1', 'MH_HV']) {
+    for (let k = 0; k < 24; k++) play(1, from, act(0.02 * k, 0.8), 1 / 60)
+    for (let k = 0; k < 40; k++) {
+      play(1, to, act(k / 60, 1.67), 1 / 60); root.updateMatrixWorld(true); const mid = V(0, -0.5, 0).applyMatrix4(cord.children[0].matrixWorld), home = V(0, 0, -0.1945).applyMatrix4(objects[0].matrixWorld)
+      if (mid.distanceTo(home) > 0.035) { n++; assert.ok(objects[2].visible); assert.ok(mid.distanceTo(objects[2].getWorldPosition(V())) < 0.002, `${from}→${to} 第 ${k} 格 弦離箭尾`); assert.ok(mid.distanceTo(hook.clone().applyMatrix4(bones.RightHand.matrixWorld)) < 0.002, '弦離手') }
+    }
+  }
+  assert.ok(n > 100, '有拉到弦 ' + n)
+})
+for (const name of ['stm', 'stf']) test(name + ' 左手只要握緊就在杖上（含交接）', () => {
+  const { t, root, bones, objects, close, play } = stage(name), palm = V(0.046, 0.084, -0.017)
+  const off = () => { root.updateMatrixWorld(true); const p = palm.clone().applyMatrix4(bones.LeftHand.matrixWorld).applyMatrix4(objects[0].matrixWorld.clone().invert()); return Math.hypot(p.x, p.y) }
+  assert.ok(t.both && t.both['up:MH_A2'], '有雙手握的格數')
+  for (const [a, b] of [['MH_A2', 'MH_A3'], ['MH_A2', 'Sword_Idle'], ['MH_RUN', 'MH_A1'], ['MH_WALK', 'Sword_Idle'], ['Sword_Block', 'MH_A2'], ['MH_A3', 'Sword_Idle']]) for (const [c, len] of [[a, 28], [b, 30]]) for (let k = 0; k < len; k++) { play(1, c, act(k / 60, 0.5), 1 / 60); if (close[0] > 0.9 && t.both['up:' + c]) assert.ok(off() < 0.035, `${a}→${b} ${c} 第 ${k} 格 離杖 ${(off() * 100).toFixed(1)} 公分`) }
+})
+for (const name of ['stm', 'stf']) test(name + ' 走路時杖尾著地就釘在世界座標同一點，不拖地', () => {
+  const { root, objects, play } = stage(name), tail = () => { root.updateMatrixWorld(true); return V(0, 0, -0.566).applyMatrix4(objects[0].matrixWorld) }
+  let from = null, slid = 0
+  for (let k = 0; k < 110; k++) {
+    const u = (k * 0.0261) % 1
+    root.position.z += 2.6 / 60; root.updateMatrixWorld(true); play(1, 'MH_WALK', act(u, 1), 1 / 60)
+    if (k < 40 || u < 0.28 || u > 0.55) { from = null; continue }
+    const p = tail(); from = from || p; slid = Math.max(slid, Math.hypot(p.x - from.x, p.z - from.z))
+  }
+  assert.ok(slid < 0.01, `杖尾在地上滑了 ${(slid * 100).toFixed(1)} 公分`)
 })
