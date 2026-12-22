@@ -1793,7 +1793,7 @@ function treeHit(c,X,Y,y,lo=.05,hi=1.8){const dX=X-c.x,dY=Y-c.y;if(dX*dX+dY*dY>(
 function treeBlocked(X,Y,y){const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a)if(c.tree&&treeHit(c,X,Y,y))return true;return false}
 function placeTrees(){seed=5;const add=(t,x,y,hgt,n=1)=>{const h=okSpot(x,y,6);if(h===null)return false;const r=rnd()*6.28
   // 枯樹用風歪枯樹的模型：高地的風向一致，全部往同一邊歪，左右各差最多 26 度。太高的收矮，免得樹幹粗得像柱子
-  TREES.push(t==='dead'?{t,x,y,h,s:4.6+(hgt-5)*.5,r:4.712+(r/6.28-.5)*.9}:{t,x,y,h,s:hgt,r});treeCol(TREES[TREES.length-1]);return true};
+  TREES.push(t==='dead'?{t,x,y,h,s:4.6+(hgt-5)*.5,r:4.712+(r/6.28-.5)*.9}:{t,x,y,h,s:hgt,r});return true};
  let n=0;for(let i=0;i<14000&&n<1700;i++){const x=40+rnd()*330,y=545+rnd()*340;if(regionIdx(x,y)!==5)continue;if(add(rnd()<.6?'fir':'pine',x,y,13+rnd()*9))n++}
  n=0;for(let i=0;i<5000&&n<170;i++){const x=300+rnd()*350,y=320+rnd()*380;if(regionIdx(x,y)!==9||Math.hypot(x-440,y-545)<45||Math.hypot(x-585,y-352)<25)continue;if(add(rnd()<.5?'oak':'birch',x,y,8+rnd()*5))n++}
  n=0;for(let i=0;i<3000&&n<90;i++){const x=100+rnd()*400,y=60+rnd()*360;if(regionIdx(x,y)!==11||(x>470&&y>160))continue;if(add(rnd()<.7?'oak':'birch',x,y,8+rnd()*5))n++}
@@ -1803,7 +1803,10 @@ function placeTrees(){seed=5;const add=(t,x,y,hgt,n=1)=>{const h=okSpot(x,y,6);i
  n=0;for(let i=0;i<2000&&n<60;i++){const x=520+rnd()*200,y=690+rnd()*200;if(regionIdx(x,y)!==3)continue;if(add('birch',x,y,9+rnd()*4))n++}
  n=0;for(let i=0;i<2000&&n<50;i++){const x=650+rnd()*360,y=740+rnd()*220;if(regionIdx(x,y)!==6)continue;if(add('dead',x,y,5+rnd()*3))n++}
  // 三柱杉
- for(const[dx,dy]of[[-5,0],[4,4],[3,-5]]){const x=190+dx,y=745+dy;TREES.push({t:'fir',x,y,h:gridH(x,y),s:55,r:rnd()*6});treeCol(TREES[TREES.length-1])}}
+ for(const[dx,dy]of[[-5,0],[4,4],[3,-5]]){const x=190+dx,y=745+dy;TREES.push({t:'fir',x,y,h:gridH(x,y),s:55,r:rnd()*6})}
+ // 枯樹樹根寬、枝幹歪出去，離別的樹太近就拿掉，不和杉樹長在一起
+ const keep=[];for(const e of TREES){if(e.t==='dead'&&TREES.some(o=>o!==e&&(o.t!=='dead'||keep.includes(o))&&Math.hypot(o.x-e.x,o.y-e.y)<e.s*.45+(o.t==='dead'?o.s*.35:o.s*.16)))continue;keep.push(e)}
+ TREES.length=0;TREES.push(...keep);for(const e of TREES)treeCol(e)}
 const treeGeo={},treeFar={},treeNear={};let lastTreeUpd=null;
 function farGeo(t){if(t==='fir'||t==='pine'){const g=new THREE.ConeGeometry(.28,.85,7);g.translate(0,.62,0);return g}if(t==='dead'){const g=new THREE.CylinderGeometry(.03,.05,1,5);g.translate(0,.5,0);return g}const g=new THREE.IcosahedronGeometry(.33,1);g.translate(0,.82,0);return g}
 function initTreeMeshes(){for(const t in TREE_T){const cnt=TREES.filter(e=>e.t===t).length;if(!cnt)continue;
