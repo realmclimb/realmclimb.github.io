@@ -52,6 +52,7 @@ class H(Local):
 JS = r"""({walk,until,mash})=>{
  const d=__dbg,P=d.P,R=window.RUN={t:0,rows:[],log:[],done:false,stop:null};
  const draw=d.renderer.render.bind(d.renderer);R.draw=on=>{d.renderer.render=on?draw:()=>{}};R.draw(false);
+ const pn=performance.now.bind(performance);R.clock=on=>{R.vc=on?pn()-R.t*1000:null};performance.now=()=>R.vc==null?pn():R.vc+R.t*1000;   // 逐格拍演出時，鏡頭用遊戲時間算，不受截圖花的時間影響
  R.path=0;R.toasts=[];R.cards=[];
  let px=P.X,py=P.Y,tt='',ct='';
  const tick=(n=1)=>{for(let i=0;i<n;i++){d.frame(1,1/30);R.t+=1/30;const m=Math.hypot(P.X-px,P.Y-py);if(m<2)R.path+=m;px=P.X;py=P.Y;
@@ -101,7 +102,7 @@ JS = r"""({walk,until,mash})=>{
  const read=lines=>lines.reduce((s,l)=>s+l.length/9+.6,0);
  const say=async()=>{const v=__quest.view();if(!v.dialog)return false;if(R.hold==='dialog')return true;const s=read(v.dialog.lines);R.t+=s;R.read=(R.read||0)+s;
   // 真的點「下一句」「接受任務」或第一個選項
-  if(v.quest+'.'+v.step==='04.3')R.tr=[];for(let i=0;i<60&&__quest.view().dialog;i++){const cs=document.querySelectorAll('.rcq-modal[open] .rcq-choice'),b=cs[R.pick]||cs[0]||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
+  if(v.quest+'.'+v.step==='04.3'){R.tr=[];R.clock(true)}for(let i=0;i<60&&__quest.view().dialog;i++){const cs=document.querySelectorAll('.rcq-modal[open] .rcq-choice'),b=cs[R.pick]||cs[0]||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
   if(__quest.view().dialog)R.log.push('對話關不掉');tick(R.tr?1:8);return true};
  R.step=async()=>{   // 走一步任務；回傳目前是哪一步
   const v0=__quest.view();if(!v0.quest||v0.quest>=until)return R.done=true;
@@ -206,8 +207,10 @@ with sync_playwright() as pw:
         print(json.dumps(row, ensure_ascii=False), e('RUN.log.splice(0)') or '', flush=True)
         if now != at: STATE.write_text(json.dumps(e("()=>({ls:{...localStorage},x:__dbg.P.X,y:__dbg.P.Y,rows:RUN.rows,t:RUN.t,falls:RUN.falls||0,toasts:RUN.toasts,cards:RUN.cards})"), ensure_ascii=False))
         if (A.shots or A.save == 'x') and now == '04.4.0' and at != now:   # 二選一之後的演出：逐格記主角離蓋文多遠、蓋文坐起多少
-            for k in range(3):
-                e("async()=>{for(let i=0;i<9;i++)RUNTICK(1)}"); A.shots and shot(f'09b選擇之後{k}', 1)
+            for k in range(14 if A.shots else 0):
+                e('async()=>{RUN.draw(true);RUNTICK(6);await new Promise(r=>setTimeout(r,60))}')
+                p.screenshot(path=str(out / f'{A.tag}_演出{k:02d}.jpg'), type='jpeg', quality=80, timeout=120000)
+            e('RUN.draw(false);RUN.clock(false)')
             e('RUNTICK(90)'); tr = e('RUN.tr'); print('演出', tr[::5])
         if row['falls'] >= A.falls: print('倒下', row['falls'], '重生在', e('[__dbg.P.X,__dbg.P.Y]')); break
         fails = fails + 1 if now == at and not (row['on'] == 'kill' and row['falls'] > falls) else 0; falls = row['falls']

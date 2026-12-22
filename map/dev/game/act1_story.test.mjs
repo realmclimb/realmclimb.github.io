@@ -168,6 +168,9 @@ test('守燈與救人：交件、第二幕開頭、求援信、結尾卡說法�
   assert.match(b, /b\.ph==='lamp'\)\{if\(b\.n<3/)
   assert.match(HTML, /reply==='partial'\)\{BRANCH\.ph='wait'/)
   assert.match(HTML, /if\(pull\)\{castPose\(w,'down'\)/)
+  // 鏡頭在側面對準兩人中間；主角有蹲下再起身的動作
+  assert.match(b, /mx=\(P\.X\+w\.X\)\/2.*cine\(mx,my,z\+\.55,2\.7,e\)/s)
+  assert.match(HTML, /else if\(branchPose\(\)\)\{\}else if\(minePose/)
 })
 
 test('夜鉤猞戰倒下：在岬下的安全點重生，離牠出沒處 45 公尺以上，其他時候照舊回西門', () => {

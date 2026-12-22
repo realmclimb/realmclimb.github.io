@@ -1970,6 +1970,8 @@ function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return 
  for(const[t,X,Y,sc,ro]of[['sb',401.2,248.1,1.2,.6],['sb',406.7,247.9,1.05,2.1],['ht',403.6,245.2,.78,.3],['ht',404.9,244.5,.66,1.7],['ht',402.8,244.0,.6,4.1],
   ['sb',396.2,219.4,1.25,1.1],['sb',398.2,220.9,1.0,3.3],['ht',363.6,183.4,.8,.9],['ht',365.1,182.3,.64,2.6],
   ['sb',571.4,363.5,1.2,.2],['sb',573.0,364.9,1.0,4.4],['ht',689.5,336.4,.76,1.4],['ht',690.9,335.5,.62,3.9]]){const h=ok(X,Y);if(h!==null)COVER.push({t,x:X,y:Y,h,s:sc,r:ro,u:(X*7.13+Y*3.71)%1})}
+ // 12-22 主線 04 蓋文倒下、扶起的那一小塊（act1_cast.mjs 的 FALLEN）不長灌木：原本他整個人躺在灌木叢裡看不到。排完再拿掉，其他位置不變
+ for(let i=COVER.length;i--;)if(Math.hypot(COVER[i].x-580,COVER[i].y-349.4)<5.5)COVER.splice(i,1);
  for(const e of COVER){const k=Math.floor(e.x/CVS)*1000+Math.floor(e.y/CVS);let a=CVG.get(k);if(!a)CVG.set(k,a=[]);a.push(e)}
  console.log('cover',COVER.length,Math.round(performance.now()-t0)+'ms')}
 function loadCover(){return Promise.all([loadCoverKind('sb','SB',false),loadCoverKind('ht','HT',true),loadCoverKind('fe','FE',false)])}
@@ -7733,7 +7735,7 @@ function talkCam(dt){stepBeams(dt);SIGFX?.update(dt,scene.fog?.density);document
  }
  camera.getWorldDirection(TALKC.D);TALKC.L0.copy(camera.position).addScaledVector(TALKC.D,Math.max(4,dl));
  camera.position.lerp(TALKC.P,e);TALKC.L0.lerp(TALKC.L,e);camera.lookAt(TALKC.L0)}
-function findNear(){npcNear=null;intNear=null;if(P.climb||CB.dead)return;let bd=2.6;
+function findNear(){npcNear=null;intNear=null;if(P.climb||CB.dead||window.__a1Branch)return;let bd=2.6;
  for(const n of NPCS){let X=n[1],Y=n[2];for(const w of WALKERS)if(w.n===n[0]){X=w.X;Y=w.Y;break}const d=Math.hypot(X-P.X,Y-P.Y);if(d<bd){bd=d;npcNear=n[0]}}
  /* 12-22：露米、蓋文到了任務現場時，站得靠近調查點也先調查 */if(npcNear&&(CASTAT[npcNear]?.at||'home')!=='home'&&qMk?.reg&&qMk.on==='interact'){const q=INTER.find(q=>q.id===qMk.reg);if(q&&Math.hypot(q.X-P.X,q.Y-P.Y)<q.r)npcNear=null}
  if(npcNear)return;bd=99;for(const q of INTER){const d=Math.hypot(q.X-P.X,q.Y-P.Y);if(d<q.r&&d<bd){bd=d;intNear=q}}}
@@ -7970,7 +7972,7 @@ function step(dt){
   const onWalk=g>gridH(P.X,P.Y)+.05;if(P.onG&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){const e=1.5;const gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e);const gl=Math.hypot(gx,gy)||1;const nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5;if(!blocked(nx,ny,P.y)&&P.y+BODY<=deckCeiling(nx,ny,P.y)){P.X=nx;P.Y=ny}stTxt='太陡，滑下來'}}
  if(first&&!TALKC.k&&!CB.lock&&!CB.atk&&!CB.cast&&!CB.dodge&&!P.climb&&!CB.dead)P.head=cam.yaw
  if(heroMix){if((cbs&&cbs.anim)||P.swim||P.climb)JMP=null;else if(JMP&&JMP.st==='land'&&(JMP.t>=.35||(v>.1&&JMP.t>.1)))JMP=null;   /* 落地 0.35 秒或 0.1 秒後開始移動就交回走跑待機 */
- if(cbs&&cbs.locked)lockMove(v);else if(cbs&&cbs.anim){}else if(minePose()){}else if(P.swim&&heroActs.Swim_Idle){if(v>.1)heroPlay('Swim_Forward',CL(v/1.4,.8,1.5));else heroPlay('Swim_Idle')}else if(JMP&&!P.climb&&!(P.onG&&v>.1&&JMP.st==='land'&&JMP.t>.1)&&jumpPose(dt)){}else if(!P.onG&&P.vy!==0&&heroCur==='Jump_Full_Short'){}else if(v>.1){
+ if(cbs&&cbs.locked)lockMove(v);else if(cbs&&cbs.anim){}else if(branchPose()){}else if(minePose()){}else if(P.swim&&heroActs.Swim_Idle){if(v>.1)heroPlay('Swim_Forward',CL(v/1.4,.8,1.5));else heroPlay('Swim_Idle')}else if(JMP&&!P.climb&&!(P.onG&&v>.1&&JMP.st==='land'&&JMP.t>.1)&&jumpPose(dt)){}else if(!P.onG&&P.vy!==0&&heroCur==='Jump_Full_Short'){}else if(v>.1){
   if(f<0&&heroActs.Walking_Backwards)heroPlay('Walking_Backwards',v/stepRate('Walking_Backwards',BACK_RATE))
   else if(!f&&r&&heroActs.Running_Strafe_Left)heroPlay(r<0?'Running_Strafe_Left':'Running_Strafe_Right',v/SIDE_RATE)
   else if(heroActs.MH_WALK&&heroActs.MH_RUN)heroPlay(sprint?'MH_RUN':'MH_WALK',v/(sprint?RUN_RATE:stepRate('MH_WALK',WALK_RATE)));
@@ -9037,6 +9039,7 @@ const CUT=document.createElement('div');CUT.style.cssText='position:fixed;inset:
 function branchRun(on){keys.KeyW=keys.ShiftLeft=on}
 function branchStart(reply,then){
  const w=WALKERS.find(q=>q.n==='gavin'),pull=reply==='partial'&&w&&w.tilt&&CASTAT.gavin.at==='fallen'?w:null;
+ window.__a1Branch=true;   /* 演出中不跳互動提示 */
  BRANCH={t:0,reply,pull,then,n:0,ph:'run',pt:0};
  if(pull){castPose(w,'down');   /* 對話點得很快時，站位表可能已經先把他擺成坐著：一律從躺著開始 */
   cine(w.X,w.Y,w.y+.7,3.4);toast('你鬆開燈柄衝過去，把蓋文從斷木底下拖了出來。')}
@@ -9046,20 +9049,29 @@ function branchStart(reply,then){
 function branchSpot(w){const a0=Math.atan2(P.X-w.X,P.Y-w.Y);
  for(let k=0;k<16;k++){const a=a0+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/8,x=w.X+Math.sin(a)*1.35,y=w.Y+Math.cos(a)*1.35,h=walkTop(x,y,999);if(Math.abs(h-w.y)<.7&&!blocked(x,y,h))return[x,y]}return null}
 function branchTick(dt){const b=BRANCH;if(!b)return;b.t+=dt;b.pt+=dt;const w=b.pull,next=ph=>{b.ph=ph;b.pt=0};
- const end=()=>{branchRun(false);CUT.style.opacity=0;BRANCH=null;b.then()};
+ const end=()=>{branchRun(false);CUT.style.opacity=0;BRANCH=null;window.__a1Branch=false;b.then()};
  if(CB.dead){if(w)castPose(w,'sit');return end()}
  if(b.ph==='lamp'){if(b.n<3&&b.t>.35+b.n*.5){b.n++;FARL?.flash(1.1);SIGL?.flash(.5);window.RC_AUDIO?.play('lampFlash',.5)}if(b.t>=2)end();return}
  if(b.ph==='wait'){if(b.t>=1.2)end();return}
  const dx=w.X-P.X,dy=w.Y-P.Y,D=Math.hypot(dx,dy),to=Math.atan2(dx,dy);
- // 跑的時候鏡頭跟在背後；碰到之後繞到側面，看得見兩個人，不會被主角自己擋住
- if(b.ph==='run')cam.yaw=to;else if((b.ph==='touch'||b.ph==='lift')&&!b.side){b.side=1;const a=to+1.25;cam.yaw=a;cine(P.X+Math.sin(a)*6,P.Y+Math.cos(a)*6,P.y+.5,1.7)}
+ // 跑的時候鏡頭跟在背後；碰到之後繞到側面，對準兩人中間，誰都不會被擋住或跑出畫面
+ if(b.ph==='run')cam.yaw=to;
+ else if(b.ph==='touch'&&!b.side){b.side=1;const mx=(P.X+w.X)/2,my=(P.Y+w.Y)/2,z=Math.max(P.y,w.y);
+  // 兩側挑一邊：鏡頭到人中間沒有東西擋的那邊
+  const eye=q=>[mx+Math.sin(to+q)*4.4,my+Math.cos(to+q)*4.4,z+1.8],clear=e=>{for(let k=.3;k<=1;k+=.1)if(solidAt(mx+(e[0]-mx)*k,my+(e[1]-my)*k,z+.7+1.1*k))return false;return true};
+  const e=[1.45,-1.45,1.05,-1.05,2,-2].map(eye).find(clear)||eye(1.45);cam.yaw=Math.atan2(mx-e[0],my-e[1]);cine(mx,my,z+.55,2.7,e);if(b.cut){CINE.t=.7;CINE.start-=700;CINE.dur+=.3}}   /* 黑幕接過來的，亮起來就已經在側面 */
  if(b.ph==='run'){
   if(D<=1.5){branchRun(false);P.head=to;return next('touch')}
-  branchRun(true);if(b.pt>1.3){branchRun(false);CUT.style.opacity=1;next('cut')}return}
- if(b.ph==='cut'){if(b.pt<.2)return;const s=branchSpot(w);if(s)teleport(s[0],s[1]);cam.yaw=P.head=Math.atan2(w.X-P.X,w.Y-P.Y);cine(w.X,w.Y,w.y+.7,2);CUT.style.opacity=0;return next(s?'touch':'wait')}
- if(b.ph==='touch'){P.head=to;if(b.pt>=.35)next('lift');return}
- const k=SS(0,.9,b.pt);P.head=to;w.tilt.rotation.x=-1.45+(1.45-.32)*k;w.tilt.position.y=.28+(-.38-.28)*k;
- if(b.pt>=1.15){castPose(w,'sit');end()}}
+  // 路被擋住（0.3 秒沒有更靠近）或跑太久就切鏡頭，不讓他對著柱子空跑
+  if(b.near==null||D<b.near-.1){b.near=D;b.nt=b.pt}
+  branchRun(true);if(b.pt>1.3||b.pt-b.nt>.3){branchRun(false);CUT.style.opacity=1;next('cut')}return}
+ if(b.ph==='cut'){if(b.pt<.2)return;const s=branchSpot(w);if(s)teleport(s[0],s[1]);cam.yaw=P.head=Math.atan2(w.X-P.X,w.Y-P.Y);CUT.style.opacity=0;b.cut=1;if(!s)b.t=0;return next(s?'touch':'wait')}
+ if(b.ph==='touch'){P.head=to;if(b.pt>=.6)next('lift');return}
+ const k=SS(.1,1,b.pt);P.head=to;w.tilt.rotation.x=-1.45+(1.45-.32)*k;w.tilt.position.y=.28+(-.38-.28)*k;
+ if(b.pt>=1.25){castPose(w,'sit');end()}}
+// 主角蹲下去、再撐著他一起站起來：借落地片段的下蹲（0.13 秒最低）和起身那一段。沒有這個片段的身體維持站姿
+function branchPose(){const b=BRANCH;if(!b||!b.pull||b.ph!=='touch'&&b.ph!=='lift'||!heroActs.MH_JUMP_LAND)return false;
+ hHold('MH_JUMP_LAND',b.ph==='touch'?.133*SS(0,.4,b.pt):.133+.95*SS(.1,1.15,b.pt),.18);return true}
 function castPose(w,pose){if(!pose&&!w.tilt)return;if(!w.tilt){w.tilt=new THREE.Group();for(const c of w.g.children.slice())w.tilt.add(c);w.g.add(w.tilt)}
  if(pose==='down'){w.tilt.rotation.set(-1.45,0,0);w.tilt.position.set(0,.28,0)}else if(pose==='sit'){w.tilt.rotation.set(-.32,0,0);w.tilt.position.set(0,-.38,0)}else{w.tilt.rotation.set(0,0,0);w.tilt.position.set(0,0,0)}}
 // 任務野獸：走到那一步才在路上出現；打倒、換步之後收起來。被別的對話擋掉那次擊殺時，屍體消失後再放一隻，不會卡關。
