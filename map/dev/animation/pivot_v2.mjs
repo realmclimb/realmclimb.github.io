@@ -114,7 +114,7 @@ export function pivotSteps(T, count, length, skin, scale) {
           feet[i].start = feet[i].turn
         }
         // 至少兩格：慢的電腦也看得到提起、落下
-        time = Math.max(dt * 2, 0.1, Math.min(0.17, 0.55 / Math.max(1, Math.abs(rate))))
+        time = Math.max(dt * 2, 0.1, Math.min(0.2, 0.6 / Math.max(1, Math.abs(rate))))
         // 要跨得遠就走久一點，蹄尖不會一格掃二十公分
         for (let i = 0; i < legs.length; i++)
           if ((legs[i].front === legs[i].left ? 0 : 1) === pair) {
@@ -145,7 +145,7 @@ export function pivotSteps(T, count, length, skin, scale) {
           turn = o.start + (o.aim - o.start) * w
           // 跨得小就提得低，小幅轉向不會抬高腿跺步
           const far = Math.hypot(o.goal.x - o.from.x, o.goal.z - o.from.z) / length
-          v.y = at(v.x, v.z) + o.y + length * Math.min(0.07, 0.03 + 0.2 * far) * Math.sin(Math.PI * u) ** 1.2
+          v.y = at(v.x, v.z) + o.y + length * Math.min(0.07, 0.03 + 0.2 * far) * Math.sin(Math.PI * u) ** 2
         } else v.y = at(v.x, v.z) + o.y
         // 一隻一隻交還：片段那隻蹄正在半空時才放手，落差就在半空走完；還踩著的繼續釘在地上。
         // 四隻一起淡出的話，走跑片段和釘住的蹄子重疊，會在地上橫掃一大步

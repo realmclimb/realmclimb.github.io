@@ -144,8 +144,8 @@ export function replant(T, skin, speed, group, straight = false) {
         let want = dir.length()
         if (straight) {
           const now = Math.min(l + m - 0.0002, c.distanceTo(a)), soft = 0.022 * (l + m) * ease((now / (l + m) - 0.93) / 0.05)
-          const d = now - want, room = l + m - now
-          if (soft > 0) want = d > 0 ? now - (d * d) / (d + soft) : now + room * (1 - Math.exp(d / Math.max(room, 1e-5)))
+          const d = now - want, room = Math.max(0.0005, 0.99 * (l + m) - now) // 拉不到全直，留一點彎，收回來時膝蓋才不會一格折四十度
+          if (soft > 0) want = d > 0 ? now - (d * d) / (d + soft) : now + room * (1 - Math.exp(d / room))
         }
         const len = Math.max(Math.abs(l - m) + 0.0001, Math.min(l + m - 0.0001, want))
         dir.normalize()
