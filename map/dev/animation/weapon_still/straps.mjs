@@ -11,7 +11,8 @@ export function straps(T, fit, id, back) {
     up = v(0, 1, 0)
   const ray = new T.Ray(v(), z)
   const surfaces = []
-  for (const m of [model.root.getObjectByName('Mesh_0'), model.root.userData.cloak.mesh]) {
+  for (const m of [model.root.getObjectByName('Mesh_0'), model.root.userData.cloak?.mesh]) {
+    if (!m) continue
     const { position, mantle } = m.geometry.attributes,
       pts = []
     for (let i = 0; i < position.count; i++) {

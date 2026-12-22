@@ -7,6 +7,7 @@ export function rehearsal(T, ex, still, params, ember) {
   const { model, player, moves } = ex,
     { rig } = player,
     { root, bones, hero } = model
+  if (params.get('cloak') === '0') model.cloak.apply(root, model.sex, false)
   const sword = !!rig.great,
     great = kind === 'gs',
     shield = kind === 'sh',
@@ -43,7 +44,7 @@ export function rehearsal(T, ex, still, params, ember) {
   const lights = ex.scene.children.filter((o) => o.isLight).map((o) => [o, o.intensity])
   const body = root.getObjectByName('Mesh_0')
   const stowed = still(T, ex, kind, true, cm)
-  root.userData.cloak.fit()
+  root.userData.cloak?.fit()
   straps(T, stowed, kind, true)
   const armature = twin ? bones.Hips : bones.Spine1
   const base = armature.matrixWorld.clone().invert()
@@ -397,7 +398,8 @@ export function rehearsal(T, ex, still, params, ember) {
     } else if (sword) {
       if (great) {
         L = player.p.cast ? 1 - player.p.cast : player.p.left
-        if (L > 0 && L < 1) {
+        if (player.p.carry > 0) L = player.p.curl
+        else if (L > 0 && L < 1) {
           // 翻身、倒地和放火球前先在劍柄座標展指，再交還左臂原片段。
           const rot = rig.frame.clone().multiply(new Q().setFromAxisAngle(Z, -0.78))
           const weight = S(0.052, 0.37, L)
@@ -465,7 +467,7 @@ export function rehearsal(T, ex, still, params, ember) {
       if (R > 0 && R < 1) f.R.wrap(R, 0.079, hands.Right.radius)
     }
     hero.updateMatrixWorld(true)
-    root.userData.cloak.fit()
+    root.userData.cloak?.fit()
     const stats = test(
       mount,
       (k, offset) => {
@@ -491,6 +493,26 @@ export function rehearsal(T, ex, still, params, ember) {
     pause.textContent = '暫停'
     let t = 0,
       last = 0
+    // 從當前步相直接接招，重播同一個接點可用網址指定起步相位。
+    if (great && player.setPhase) {
+      const attack = document.createElement('button')
+      const startPhase = Number(params.get('phase'))
+      player.setPhase(Number.isFinite(startPhase) ? startPhase - Math.floor(startPhase) : 0)
+      attack.textContent = '步行中出劍'
+      attack.disabled = choose.value !== 'walk'
+      attack.onclick = () => {
+        const stride = rows.find((r) => r[0] === 'walk')[2] / 3
+        player.setPhase((t / stride) % 1)
+        choose.value = 'link'
+        t = stride * 2
+        attack.disabled = true
+        pause.textContent = '暫停'
+      }
+      choose.addEventListener('change', () => {
+        attack.disabled = choose.value !== 'walk'
+      })
+      document.getElementById('tools').append(attack)
+    }
     choose.onchange = () => {
       t = 0
       last = 0

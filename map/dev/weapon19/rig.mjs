@@ -162,7 +162,7 @@ export function createGripRig(T, model) {
     leftQ.copy(frame).multiply(q.setFromAxisAngle(z, p.leftRoll ?? -0.78))
     rightQ.copy(frame).multiply(q.setFromAxisAngle(z, 0.52 + p.twist))
     off.copy(axis).multiplyScalar(-gap)
-    const reachBoth = dual && p.left > 0.01
+    const reachBoth = dual && p.left > 0.01 && !p.carry
     for (let i = 0; i < 7; i++) {
       let excess = 0
       if (reachBoth) {
@@ -181,6 +181,15 @@ export function createGripRig(T, model) {
     if (fitted) sword.translateZ(dual ? -0.009 : 0.047)
     if (dual) {
       leftGrip.copy(grip).add(off)
+      if (p.carry) {
+        // 左掌沿柄尾側面合攏，握牢後才交回雙手劍的發力姿勢。
+        const free = p.carry
+        leftGrip.addScaledVector(v.set(-1, 0, 0).applyQuaternion(leftQ), 0.095 * (1 - p.curl))
+        leftGrip.lerp(p.swing, free)
+        leftQ.slerp(p.relax, free)
+        L.reach(leftGrip, leftQ)
+        L.shorten(leftGrip)
+      }
       if (p.cast > 0) {
         // 左掌由柄尾張開，火球離手後沿相反路徑扣回。位置與朝向同時放開。
         palm.set(0.421 - 0.078 * p.throw, -0.09 + 0.083 * p.throw, 0.224 + 0.25 * p.throw).add(center)

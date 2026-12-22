@@ -224,6 +224,7 @@ export function createPlayer(T, model, shoulder = false) {
     if (!plant) contact.update(dt, 'MH_' + clip, true, false)
     if (!cycles || id === 'idle') settle(plant ? 1 : down ? smooth(0.68, 0.76, u) : 0)
     root.position.y += 0.55 * flight
+    p.carry = 0
     p.reachEase = 0
     p.leftRoll = -0.78
     p.outward = 0
@@ -448,6 +449,7 @@ export function createPlayer(T, model, shoulder = false) {
       p.twist -= 1.1 * rest
     }
     if (trial && dual) trial.pose(id, u, h, p)
+    if (trial && dual && p.carry) trial.seat(p)
     if (stage) return
     rig.update(p)
     // 單手放低劍尖。按掌心實際高度回算俯角，修正握位受臂長約束產生的高度差。
@@ -465,7 +467,7 @@ export function createPlayer(T, model, shoulder = false) {
     }
     return rig.metrics
   }
-  return { rig, play: trial ? trial.play : play, rows: trial?.rows ?? moves, p }
+  return { rig, play: trial ? trial.play : play, rows: trial?.rows ?? moves, setPhase: trial?.setPhase, p }
 }
 
 // 單次出招按身體底面防穿地；倒下後以衣背、頭部及腿的最低點貼地，不把騰空壓扁。

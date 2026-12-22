@@ -44,6 +44,66 @@ const hips = [
   [1, -0.35],
 ]
 // 僅供雙手劍演練。髖部先驅動踏步，再疊加胸肩轉向，最後由兩臂共解握把。
+// 從兩種身體的肩面與披肩蒙皮求劍身最低支承位置，按步相存握點相對肩關節的高度（毫米）。
+// 前列步行，後列跑步。取樣間留數毫米給披肩曲面與骨骼插值。
+const seatHeights = {
+  m0: [
+    [
+      -159.8, -160.0, -160.4, -160.8, -161.2, -161.7, -162.3, -162.7, -162.8, -162.8, -162.8, -162.9, -162.9,
+      -162.7, -162.3, -161.9, -161.6, -161.3, -161.2, -161.1, -160.9, -160.6, -160.3, -159.9, -159.6, -159.3,
+      -159.2, -159.0, -158.7, -158.5, -158.4, -158.5, -158.5, -158.4, -158.4, -158.5, -158.7, -158.9, -159.2,
+      -159.4,
+    ],
+    [
+      -162.5, -162.2, -161.8, -161.5, -161.2, -161.1, -161.0, -160.9, -160.8, -160.7, -160.5, -160.1, -159.9,
+      -159.8, -159.9, -160.1, -160.4, -160.9, -161.3, -161.4, -161.5, -161.6, -161.3, -161.2, -161.2, -161.1,
+      -161.0, -161.1, -161.1, -161.0, -160.9, -160.8, -160.9, -161.1, -161.4, -161.9, -162.5, -162.9, -163.1,
+      -162.8,
+    ],
+  ],
+  m1: [
+    [
+      -117.0, -117.1, -117.4, -116.3, -114.9, -113.7, -113.3, -113.2, -113.1, -113.1, -113.1, -113.2, -113.4,
+      -114.0, -114.7, -115.4, -116.1, -116.6, -117.1, -117.7, -118.3, -119.1, -119.3, -118.7, -119.5, -120.9,
+      -120.6, -120.4, -120.4, -120.4, -120.6, -120.8, -121.0, -121.4, -119.8, -118.7, -118.3, -118.0, -117.5,
+      -117.1,
+    ],
+    [
+      -113.9, -113.4, -112.8, -112.1, -111.7, -111.6, -111.6, -111.7, -111.9, -112.2, -112.4, -112.6, -112.8,
+      -113.0, -113.2, -113.3, -113.3, -113.5, -114.1, -112.4, -111.0, -110.7, -110.8, -111.7, -113.0, -111.3,
+      -110.9, -111.6, -113.8, -115.3, -116.3, -117.2, -118.2, -116.6, -114.9, -114.5, -114.5, -114.7, -114.8,
+      -114.4,
+    ],
+  ],
+  f0: [
+    [
+      -136.6, -136.6, -136.8, -136.5, -136.1, -135.9, -135.6, -135.5, -135.5, -135.4, -135.4, -135.4, -135.4,
+      -135.6, -135.7, -135.9, -136.1, -136.4, -136.6, -136.6, -136.7, -136.8, -136.8, -136.8, -136.9, -137.1,
+      -137.2, -137.0, -136.6, -136.3, -136.2, -136.3, -136.5, -136.5, -136.5, -136.6, -136.7, -136.8, -136.9,
+      -136.7,
+    ],
+    [
+      -136.2, -136.0, -135.8, -135.8, -135.6, -135.5, -135.4, -135.4, -135.4, -135.4, -135.6, -135.7, -135.9,
+      -136.2, -136.4, -136.4, -136.2, -135.9, -135.6, -135.5, -135.4, -135.3, -135.2, -135.0, -134.9, -134.8,
+      -134.9, -135.2, -135.4, -135.9, -136.2, -136.6, -136.8, -136.9, -136.9, -137.0, -137.0, -136.9, -136.8,
+      -136.5,
+    ],
+  ],
+  f1: [
+    [
+      -124.7, -124.7, -124.6, -124.6, -124.6, -124.7, -123.9, -122.6, -122.1, -122.0, -122.4, -123.7, -124.1,
+      -123.8, -123.7, -123.7, -123.8, -123.9, -123.9, -124.0, -124.2, -124.5, -124.6, -124.7, -124.7, -124.5,
+      -124.3, -124.1, -124.0, -124.0, -124.0, -124.3, -124.6, -124.8, -124.8, -124.8, -124.8, -124.8, -124.7,
+      -124.7,
+    ],
+    [
+      -124.3, -123.8, -123.5, -122.7, -122.3, -122.4, -123.0, -123.9, -124.9, -125.6, -125.9, -126.1, -126.3,
+      -126.4, -125.6, -123.3, -121.3, -120.7, -121.2, -117.9, -113.8, -112.5, -112.3, -113.0, -116.1, -120.3,
+      -119.8, -121.9, -124.9, -124.6, -124.6, -124.9, -125.5, -126.2, -126.9, -127.0, -126.5, -125.9, -125.3,
+      -124.9,
+    ],
+  ],
+}
 export function shoulderTrial(T, model, curve, S, params, sample, baseRows, rig) {
   const b = model.bones,
     tmp = new T.Vector3(),
@@ -64,26 +124,33 @@ export function shoulderTrial(T, model, curve, S, params, sample, baseRows, rig)
     bone.updateMatrixWorld(true)
   }
   function pose(id, u, h, p) {
-    if (id !== 'walk' && id !== 'chain') return
+    if (id !== 'walk' && id !== 'run' && id !== 'chain') return
     model.hero.updateMatrixWorld(true)
     const originalYaw = bearing('Arm')
     let yaw,
       lean,
       bank = 0
-    if (id === 'walk') {
-      const w = Math.sin(h - 0.24),
-        s = Math.cos(h * 2 - 0.31)
-      yaw = -0.307 + 0.295 * w - 0.54 * (bearing('UpLeg') - 0.026)
-      lean = 0.02 + 0.038 * s
-      bank = -0.061 * Math.sin(h + 0.53)
-      p.point.set(-0.244 + 0.036 * w, 0.048 + 0.016 * s - 0.01 * w, 0.236 + 0.035 * w)
-      p.dir.set(-0.705 - 0.036 * w, 0.681 - 0.051 * s + 0.094 * w, -0.75 + 0.112 * w)
-      p.twist = 1.946 - 0.364 * w
+    if (id !== 'chain') {
+      const fast = id !== 'walk'
+      yaw = -0.04 - 0.74 * bearing('UpLeg')
+      lean = fast ? 0.044 : 0.008
+      bank = 0.105
+      const cape = !!model.root.userData.cloak
+      const x = female ? (cape ? -0.24 : -0.22) : cape ? -0.205 : -0.21,
+        y = female ? (cape ? 0.44 : 0.438) : 0.5
+      p.dir.set(x, y, -Math.sqrt(1 - x * x - y * y))
+      p.fast = fast
+      p.phase = h / (Math.PI * 2)
+      p.twist = 1.96
       p.leftRoll = 1.89
-      p.front = 0.019
-      p.edge = 0.17
-      p.outward = -0.31
-      p.flare = 0.22
+      p.front = 0.02
+      p.edge = female ? (cape ? -0.45 : -0.38) : cape ? -0.45 : -0.35
+      p.flare = -0.37
+      p.outward = -0.55
+      p.carry = 1
+      p.curl = 0
+      p.swing = swing
+      p.relax = relax
     } else {
       curve(beats, u, a)
       // 第二刀把轉髖和轉肩分開提前，劍尖仍按原本的命中節拍。
@@ -150,7 +217,41 @@ export function shoulderTrial(T, model, curve, S, params, sample, baseRows, rig)
     turn(b.Spine1, side, lean)
     turn(b.Neck, up, -diff * 0.8 - 0.18 * originalYaw)
     turn(b.Neck, side, -lean * 0.53)
+    if (id !== 'chain') turn(b.Neck, forward, female ? (model.root.userData.cloak ? -0.21 : -0.3) : -0.105)
   }
+  const female = model.sex === 'f'
+  const swing = new T.Vector3(),
+    relax = new T.Quaternion(),
+    center = new T.Vector3(),
+    foot = new T.Vector3()
+  const down = new T.Vector3(0, -1, 0),
+    left = new T.Vector3()
+  function seat(p) {
+    const shoulder = tmp.setFromMatrixPosition(b.RightArm.matrixWorld)
+    left.setFromMatrixPosition(b.LeftArm.matrixWorld)
+    center.lerpVectors(shoulder, left, 0.5)
+    foot.setFromMatrixPosition(b.RightFoot.matrixWorld)
+    const reach = T.MathUtils.clamp(
+      (foot.z - center.z) * (p.fast ? 1.17 : 0.78),
+      p.fast ? -0.33 : -0.23,
+      p.fast ? 0.34 : 0.24,
+    )
+    swing.copy(left).add(tmp.set(0.1, -0.445 + reach * reach * 1.14, reach + 0.048))
+    relax.setFromUnitVectors(up, down).multiply(q.setFromAxisAngle(up, 0.37))
+    relax.premultiply(q.setFromAxisAngle(side, -reach * 1.75))
+    shoulder.setFromMatrixPosition(b.RightArm.matrixWorld)
+    const cape = !!model.root.userData.cloak
+    const row = seatHeights[model.sex + (cape ? '1' : '0')][p.fast ? 1 : 0]
+    const step = p.phase * row.length,
+      i = Math.floor(step)
+    const height = T.MathUtils.lerp(row[i], row[(i + 1) % row.length], step - i)
+    const x = female ? (cape ? -0.049 : 0.012) : cape ? -0.024 : 0.008
+    p.point
+      .copy(shoulder)
+      .sub(center)
+      .add(tmp.set(x, height / 1000, 0.38))
+  }
+
   // 0.891 弧度抵消原片起手時的骨盆偏航。
   const hip = (u) => {
     curve(hips, u + 0.023 * Math.exp(-((u - 0.429) ** 2) / 0.0049), v)
@@ -166,7 +267,13 @@ export function shoulderTrial(T, model, curve, S, params, sample, baseRows, rig)
   const lead = period * 2,
     end = chain[3],
     returnAt = end + 0.2
-  const rows = baseRows.map((r) => (r[0] === 'walk' ? walk : r))
+  const rows = baseRows.map((r) => {
+    if (r[0] === 'walk') return walk
+    if (r[0] !== 'run') return r
+    const paced = r.slice()
+    paced[3] = model.actions.RUN.getClip().duration * paced[4]
+    return paced
+  })
   rows.push(['link', '扛肩步行 → 三連斬 → 回扛肩', 'WALK', lead + returnAt + lead])
   // 混合握點和劍軸，再解雙手，避免分別混合手和劍造成滑脫。
   const joints = [model.root, ...Object.values(b)].map((bone) => ({
@@ -178,13 +285,14 @@ export function shoulderTrial(T, model, curve, S, params, sample, baseRows, rig)
   const values = new Float64Array(keys.length),
     point = new T.Vector3(),
     axis = new T.Vector3()
+  let phase = 0
   function play(row, dual, t, dt) {
     if (row[0] !== 'link') return sample(row, dual, t, dt)
     const time = t - lead,
       entering = time < end / 2
     // 0.36 秒接入蓄力，第三刀帶過後在 2.84～3.40 秒回肩。
     const wt = entering ? S(0, 0.36, time) : 1 - S(2.84, returnAt, time)
-    const step = entering ? t : time - returnAt + period
+    const step = entering ? t + phase * period : time - returnAt + period
     if (wt === 1) return sample(chain, true, time, dt)
     if (wt === 0) return sample(walk, true, step % walk[3], dt)
     sample(walk, true, step % walk[3], dt, true)
@@ -202,12 +310,31 @@ export function shoulderTrial(T, model, curve, S, params, sample, baseRows, rig)
       j.bone.quaternion.slerp(j.rot, back)
     }
     params.point.lerp(point, back)
+    const lift = 4 * wt * back
+    params.point.x -= 0.112 * lift
+    params.point.y += 0.047 * lift
+    // 女角回肩時先從髮尾外側抬起，在劍軸越過右耳後才落回肩面。
+    if (!entering && female) params.point.x -= 0.074 * S(3.08, 3.235, time) * (1 - S(3.275, 3.395, time))
     params.dir.normalize().lerp(axis, back).normalize()
     for (let i = 0; i < keys.length; i++) params[keys[i]] += back * (values[i] - params[keys[i]])
+    const grasp = entering ? S(0.04, 0.275, time) : 1 - S(2.91, 3.23, time)
+    params.carry = 1 - grasp
+    params.curl = entering ? S(0.246, 0.352, time) : 1 - S(2.864, 2.96, time)
+    params.carry = Math.max(params.carry, (1 - params.curl) * 0.001)
+
     // 劍柄橫過胸前時左肘先讓開，避免柄尾掃到前臂。
     if (!entering) params.outward += 1.55 * S(2.89, 2.98, time) * (1 - S(3.04, 3.15, time))
     rig.update(params)
     return rig.metrics
   }
-  return { play, pose, hip, rows }
+  return {
+    play,
+    pose,
+    hip,
+    rows,
+    seat,
+    setPhase(n) {
+      phase = n % 1
+    },
+  }
 }
