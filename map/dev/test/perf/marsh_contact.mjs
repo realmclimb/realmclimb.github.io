@@ -186,9 +186,12 @@ if (process.argv.includes('--turn')) {
   const bones = ['frontFootL', 'frontFootR', 'rearFootL', 'rearFootR'].map((n) => g.getObjectByName(n))
   const v = (b) => b.getWorldPosition(new T.Vector3())
   // 連轉兩秒，包含跨 ±π、連續換腳與 20 Hz 單格跨越一整步。
-  for (const fps of [60, 30, 24, 20])
-    for (const sign of [1, -1]) {
-      const a = mix.clipAction(calibratedClip(T, 'walk', raw.walk)).play(),
+  // -1 保留第九串原始錄影的 0.2319 秒。另等分完整週期，不能只驗同一個起步姿勢。
+  const starts = [-1, ...Array.from({ length: 20 }, (_, i) => i)]
+  const walk = calibratedClip(T, 'walk', raw.walk)
+  for (const fps of [20, 24, 30, 60])
+    for (const start of starts) for (const sign of [1, -1]) {
+      const a = mix.clipAction(walk).reset().play(),
         turn = pivotFeet(T, g)
       let prev,
         max = [0, 0, 0, 0],
@@ -200,7 +203,7 @@ if (process.argv.includes('--turn')) {
         g.position.y = 0
         const yaw = (i * 7 * sign) / fps
         g.rotation.y = Math.atan2(Math.sin(yaw), Math.cos(yaw))
-        a.time = (0.2319 + (((i * 7) / fps) * 0.76 * a.getClip().duration) / MARSH_STEP.walk) % a.getClip().duration
+        a.time = ((start < 0 ? 0.2319 : (start * a.getClip().duration) / 20) + (((i * 7) / fps) * 0.76 * a.getClip().duration) / MARSH_STEP.walk) % a.getClip().duration
         mix.update(0)
         const u = turn(g.rotation.y, i > 0, 1 / fps)
         assert.ok(u >= 0 && u < 1, fps + ' Hz phase ' + u)
@@ -211,7 +214,7 @@ if (process.argv.includes('--turn')) {
 
           // 取指定支撐掌的世界位移，不以四掌最小值替代，第一格也算。
           const v = pts.map((p, j) => p.distanceTo(prev[j]) * fps)
-          assert.ok(turn.support >= 0 && v[turn.support] <= 0.5, fps + ' Hz 支撐 ' + i + ' ' + v)
+          assert.ok(turn.support >= 0 && v[turn.support] <= 0.5, fps + ' Hz ' + start+' /20 方向 '+sign+' 支撐 ' + i + ' ' + v)
           stance = Math.max(stance, v[turn.support])
           if (i === 1) entry = stance
           swing = Math.max(swing, ...v.filter((_, j) => j !== turn.support))
@@ -222,7 +225,7 @@ if (process.argv.includes('--turn')) {
         }
         prev = pts
       }
-      console.log(fps, sign, peak, max, { stance, swing, entry })
+      console.log(fps, start, sign, peak, Math.max(...max), stance, swing, entry)
       for (const mm of max) assert.ok(mm > 50 && mm <= Math.min(440, 10000 / fps), fps + ' Hz ' + mm + ' mm')
       // 特別補一個跨兩界的卡格，下一格相位須等於完整餘數。
       turn(0, false)
@@ -242,7 +245,7 @@ if (process.argv.includes('--turn')) {
         first = 0,
         end = 0,
         speed = 0
-      for (const sign of [1, -1]) {
+      for (const start of starts) for (const sign of [1, -1]) {
         const a = mix.clipAction(clips.boar_walk).reset().play(),
           turn = pivotFeet(T, g)
         const b = mix.clipAction(clips[mode === 'stop' ? 'boar_idle' : mode === 'attack' ? 'boar_charge' : 'boar_trot'])
@@ -255,7 +258,7 @@ if (process.argv.includes('--turn')) {
           g.position.set(d * Math.sin(yaw), 0, d * Math.cos(yaw))
           g.rotation.y = yaw
           if (!t) {
-            a.time = (0.2319 + (((i * 7) / fps) * 0.76 * a.getClip().duration) / MARSH_STEP.walk) % a.getClip().duration
+            a.time = ((start < 0 ? 0.2319 : (start * a.getClip().duration) / 20) + (((i * 7) / fps) * 0.76 * a.getClip().duration) / MARSH_STEP.walk) % a.getClip().duration
             mix.update(0)
           } else {
             if (i === n + 1) {
@@ -275,7 +278,7 @@ if (process.argv.includes('--turn')) {
               swing = Math.max(...v, swing)
             }
             if (i <= n + 1)
-              assert.ok(turn.support >= 0 && v[turn.support] <= 0.5, mode + ' ' + fps + ' 第 ' + i + ' 格 ' + v)
+              assert.ok(turn.support >= 0 && v[turn.support] <= 0.5, mode + ' ' + fps + ' 起相 '+start+' 方向 '+sign+' 第 ' + i + ' 格 ' + v)
             if (i === n + 1) end = Math.max(end, v[turn.support])
             if (t) speed = Math.max(...v, speed)
           }

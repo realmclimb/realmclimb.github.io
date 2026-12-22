@@ -167,7 +167,8 @@ export function pivotFeet(T,g){
         shift.subVectors(target,anchor).multiplyScalar((front?1:gain)/remaining)
         shift.y=0
         anchor.add(shift.clampLength(0,Math.min(.419,9.4*dt)))
-        anchor.y=target.y+.087*lift
+        // 起步可能還在抬腳。避免水平補步時同一格又跳到整段的最高點。
+        anchor.y+=Math.max(-.06,Math.min(.06,target.y+.087*lift-anchor.y))
         l.angle+=Math.atan2(Math.sin(yaw+lead-l.angle),Math.cos(yaw+lead-l.angle))/remaining
       }
       q.setFromAxisAngle(axis,l.angle)
@@ -175,8 +176,8 @@ export function pivotFeet(T,g){
       target.copy(anchor).sub(offset)
       hip.setFromMatrixPosition(joint.matrixWorld)
       joint.parent.getWorldQuaternion(inv).invert()
-      // 到達膝伸展極限時先屈踝，避免 IK 的長度限制拖走已落地的掌。
-      const flexed=handing&&i===support&&target.distanceTo(hip)>(front?.610:.540)
+      // 承重全程（含起步首格）到達膝伸展極限時先屈踝，避免 IK 的長度限制拖走已落地的掌。
+      const flexed=i===support&&target.distanceTo(hip)>(front?.610:.540)
       if(flexed){
         const stretch=target.distanceTo(hip)-(front?.610:.540)
         flex.setFromUnitVectors(shift.copy(offset).normalize(),target.subVectors(anchor,hip).normalize())
