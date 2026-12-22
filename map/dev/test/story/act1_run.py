@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'smoke'))
 from smoke import Local, ROOT, scripts
 
 ap = argparse.ArgumentParser()
-ap.add_argument('out'); ap.add_argument('--ref'); ap.add_argument('--walk', action='store_true'); ap.add_argument('--foot', action='store_true')
+ap.add_argument('out'); ap.add_argument('--ref'); ap.add_argument('--walk', action='store_true'); ap.add_argument('--q', default='low'); ap.add_argument('--foot', action='store_true')
 ap.add_argument('--until', default='05'); ap.add_argument('--shots', action='store_true'); ap.add_argument('--tag', default='new')
 ap.add_argument('--resume', action='store_true', help='從上次中斷的那一步接著跑（工作機記憶體不夠時分段）'); ap.add_argument('--mash', action='store_true', help='只會按攻擊、不擋不閃的玩家'); ap.add_argument('--save', help='起始任務存檔（JSON）'); ap.add_argument('--at', help='起始位置 x,y'); ap.add_argument('--repl', help='除錯：載入後逐一執行這個資料夾裡的 .js，結果寫成 .out')
 A = ap.parse_args()
@@ -55,7 +55,7 @@ JS = r"""({walk,until,mash})=>{
  R.path=0;R.toasts=[];R.cards=[];
  let px=P.X,py=P.Y,tt='',ct='';
  const tick=(n=1)=>{for(let i=0;i<n;i++){d.frame(1,1/30);R.t+=1/30;const m=Math.hypot(P.X-px,P.Y-py);if(m<2)R.path+=m;px=P.X;py=P.Y;
-  if(i%6===0){const a=document.getElementById('toast'),b=document.querySelector('.rc-tut');const u=a?.classList.contains('show')?a.textContent:'',c=b&&!b.hidden?b.textContent:'';if(u!==tt&&(tt=u))R.toasts.push([+R.t.toFixed(1),u]);if(c!==ct&&(ct=c))R.cards.push([+R.t.toFixed(1),c])}}};
+  if(i%6===0){const a=document.getElementById('toast'),b=document.querySelector('.rc-tut');const u=a?.classList.contains('show')?a.textContent:'',c=b&&!b.hidden?b.textContent:'';if(u!==tt&&(tt=u))R.toasts.push([+R.t.toFixed(1),u,R.path]);if(c!==ct&&(ct=c))R.cards.push([+R.t.toFixed(1),c])}}};
  const press=code=>{for(const t of['keydown','keyup'])(document.activeElement||document.body).dispatchEvent(new KeyboardEvent(t,{code,key:code.slice(-1).toLowerCase(),bubbles:true,cancelable:true}))};
  const ok=(x,y)=>{const g=d.walkTop(x,y,999);return !d.blocked(x,y,g)&&d.waterAt(x,y)<g+.3?g:null};
  const memo=new Map(),cell=(i,j)=>{const k=i*4096+j;if(!memo.has(k))memo.set(k,ok(i*1.5,j*1.5));return memo.get(k)};
@@ -69,11 +69,17 @@ JS = r"""({walk,until,mash})=>{
     let near=0;for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])if(cell(i+a+u,j+b+v)==null)near=.8;
     const q=(i+a)*4096+j+b,c=cost.get(k)+1.5*Math.hypot(a,b)*(1+near+(cell(i+a,j+b)==null?6:0));if(c<(cost.get(q)??1e9)){cost.set(q,c);came.set(q,k);push([c+h(i+a,j+b),i+a,j+b])}}}
   if(best==null)return null;const L=[];for(let k=best;k!==undefined;k=came.get(k))L.unshift([Math.floor(k/4096)*1.5,(k%4096)*1.5]);return L}
- const keys=on=>{d.keys.KeyW=on;d.keys.ShiftLeft=on&&!walk};
+ const keys=on=>{d.keys.KeyW=on;d.keys.ShiftLeft=on&&!walk&&!R.walk};
  async function go(X,Y,r,until){let L=path(P.X,P.Y,X,Y,Math.max(1,r-.6));if(!L){R.log.push('無路 '+[P.X|0,P.Y|0,X|0,Y|0]);return false}
-  let i=0,stall=0,lx=P.X,ly=P.Y,t0=R.t;
-  while(Math.hypot(P.X-X,P.Y-Y)>r){if(until&&until())break;if(R.t-t0>240){keys(false);R.log.push('走太久 '+[P.X,P.Y,X,Y,L.length,i].map(v=>Math.round(v*10)/10));return false}
-   while(i<L.length-1&&Math.hypot(P.X-L[i][0],P.Y-L[i][1])<2)i++;const[a,b]=i>=L.length-1?[X,Y]:L[i];d.cam.yaw=Math.atan2(a-P.X,b-P.Y);keys(true);tick(3);
+  let i=0,stall=0,lx=P.X,ly=P.Y,t0=R.t,ni=0,nt=R.t;
+  while(Math.hypot(P.X-X,P.Y-Y)>r){if(until&&until())break;if(R.see&&(tt+ct).includes(R.see)){keys(false);R.stop='see';return false}if(R.see)await new Promise(r=>setTimeout(r,110));if(R.t-t0>240){keys(false);R.log.push('走太久 '+[P.X,P.Y,X,Y,L.length,i].map(v=>Math.round(v*10)/10));return false}
+   // 走偏到橋底下（頭頂有橋面）：先退到旁邊沒有橋面的地方再重找路，同真人會做的事
+   if(P.onG&&d.walkTop(P.X,P.Y,999)-P.y>1.2){let b=null,bd=99;for(let a=-9;a<=9;a++)for(let c=-9;c<=9;c++){const u=P.X+a,w=P.Y+c,h=d.walkTop(u,w,999),D=Math.hypot(a,c);if(D>1&&D<bd&&Math.abs(h-P.y)<D*.7&&!d.blocked(u,w,h)){bd=D;b=[u,w]}}
+    if(!R.under)R.log.push('走到橋下 '+[P.X|0,P.Y|0]);R.under=(R.under||0)+1;if(b){d.cam.yaw=Math.atan2(b[0]-P.X,b[1]-P.Y)+(R.under%5===4?1.2:0);keys(true);tick(18);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;continue}}
+   while(i<L.length-1&&Math.hypot(P.X-L[i][0],P.Y-L[i][1])<1.1)i++;if(i!==ni){ni=i;nt=R.t}
+   // 卡在欄杆角繞著同一個路徑點打轉（真人看得到欄杆不會這樣）：兩秒沒前進就往旁邊讓開再重找路
+   if(R.t-nt>2&&i<L.length-1){for(const w of[-1,1,-2,2,3]){const u=Math.atan2(L[i][0]-P.X,L[i][1]-P.Y)+w*.8,gx=P.X+Math.sin(u)*1.6,gy=P.Y+Math.cos(u)*1.6;if(!d.blocked(gx,gy,d.walkTop(gx,gy,999))){d.cam.yaw=u;keys(true);tick(8);break}}memo.set(Math.round(L[i][0]/1.5)*4096+Math.round(L[i][1]/1.5),null);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;nt=R.t;continue}
+   const[a,b]=i>=L.length-1?[X,Y]:L[i];d.cam.yaw=Math.atan2(a-P.X,b-P.Y);keys(true);tick(3);
    if(Math.hypot(P.X-lx,P.Y-ly)<.12){if(++stall>8){memo.set(Math.round((P.X+Math.sin(d.cam.yaw)*1.2)/1.5)*4096+Math.round((P.Y+Math.cos(d.cam.yaw)*1.2)/1.5),null);d.cam.yaw+=1.6*(Math.random()<.5?-1:1);tick(12);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;stall=0}}else stall=0;lx=P.X;ly=P.Y;
    if(((R.t*30)|0)%60<3)await new Promise(r=>setTimeout(r,0))}
   keys(false);tick(4);return true}
@@ -98,22 +104,22 @@ JS = r"""({walk,until,mash})=>{
   if(__quest.view().dialog)R.log.push('對話關不掉');tick(8);return true};
  R.step=async()=>{   // 走一步任務；回傳目前是哪一步
   const v0=__quest.view();if(!v0.quest||v0.quest>=until)return R.done=true;
-  const at=v0.quest+'.'+v0.step+'.'+v0.count,t0=R.t,m=v0.marker,d0=R.path;R.read=0;
+  const at=v0.quest+'.'+v0.step+'.'+v0.count,t0=R.t,m=v0.marker,d0=R.path,n0=R.toasts.length;R.read=0;
   const same=()=>{const v=__quest.view();return v.quest+'.'+v.step+'.'+v.count===at&&!v.dialog};
   const pos=()=>{const q=d.qM;return isFinite(q[0])?q:[m.x,m.y]};
   tick(10);
   if(!v0.dialog){
-   if(m.on==='kill'){const sp=m.id==='lynx'?'lynx':m.id;let n=0;while(same()&&n++<(sp==='lynx'?40:8)){const[x,y]=pos();await go(x,y,7,()=>d.MOBS.some(q=>q.sp===sp&&!q.hide&&q.cb?.st!=='dead'&&Math.hypot(q.X-P.X,q.Y-P.Y)<7));if(R.hold==='fight'){R.stop='fight';return at}await fight(sp)}}
+   if(m.on==='kill'){const sp=m.id==='lynx'?'lynx':m.id;let n=0;while(same()&&n++<(sp==='lynx'?40:8)){const[x,y]=pos();await go(x,y,7,()=>d.MOBS.some(q=>q.sp===sp&&!q.hide&&q.cb?.st!=='dead'&&Math.hypot(q.X-P.X,q.Y-P.Y)<7));if(R.hold==='fight'){R.stop='fight';return at}if(!await fight(sp)&&sp==='lynx')break}}
    else if(m.on==='enter')await go(m.x,m.y,m.radius*.7);
    else if(m.on==='learn'){if(R.hold==='learn'){R.stop='learn';return at}const w=document.querySelector('#skWin');if(w.hidden)dispatchEvent(new CustomEvent('rc:open-skills',{cancelable:true}));tick(2);w.querySelector('[data-learn=cleave]')?.click();tick(2);if(!w.hidden)w.querySelector('[data-x]')?.click();R.t+=6;tick(12)}
    else{if(R.hold==='use'){const[x,y]=pos();await go(x,y,4.2);d.cam.yaw=Math.atan2(x-P.X,y-P.Y)+.55;d.cam.pitch=.62;d.cam.dist=5;tick(4);R.stop='use';return at}
-    for(let k=0;k<4&&same();k++){const[x,y]=m.target==='L2'?[585,348]:pos(),r=m.on==='talk'?2.2:Math.max(2.1,Math.min(m.radius,6)-.7);await go(x,y,r);tick(6);
+    for(let k=0;k<4&&same();k++){const[x,y]=m.target==='L2'?[585,348]:pos(),r=m.on==='talk'?2.2:Math.max(2.1,Math.min(m.radius,6)-.7);await go(x,y,r);if(R.stop==='see')return at;tick(6);
      press('KeyF');tick(4)}}
   }
   if(R.hold==='dialog'&&__quest.view().dialog){R.stop='dialog';return at}
   await say();tick(10);
   // 演出中（點燈、撞台）等鏡頭回來
-  R.rows.push({at,on:m.on,text:v0.objective,sec:+(R.t-t0).toFixed(1),read:+R.read.toFixed(1),dist:Math.round(R.path-d0),end:+R.t.toFixed(1),hp:Math.round(d.CB.hp),falls:R.falls||0,lv:__grow.get().lv});
+  R.rows.push({at,on:m.on,text:v0.objective,sec:+(R.t-t0).toFixed(1),read:+R.read.toFixed(1),dist:Math.round(R.path-d0),ways:R.toasts.slice(n0).filter(q=>/^(蓋文在城門|草叢裡|郵袋破縫|露米在後頭|越往東|河岸這一帶|街上的人)/.test(q[1])).map(q=>Math.round(q[2]-d0)),end:+R.t.toFixed(1),hp:Math.round(d.CB.hp),falls:R.falls||0,lv:__grow.get().lv});
   return at}
 }"""
 
@@ -136,7 +142,7 @@ with sync_playwright() as pw:
                       + (f"if(!localStorage.rc_quest_act1_story)localStorage.rc_quest_act1_story={json.dumps(A.save)};" if A.save else ''))
     if state:
         p.add_init_script("if(!localStorage.rc_grow){const s=%s;for(const k in s)localStorage[k]=s[k]}" % json.dumps(state['ls'], ensure_ascii=False))
-    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q=low&nopos&wx=clear{'&gt=10' if A.shots else ''}', wait_until='domcontentloaded')
+    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q={A.q}&nopos&wx=clear{'&gt=10' if A.shots else ''}', wait_until='domcontentloaded')
     p.wait_for_function("()=>{if(!window.__dbg?.manual)return false;__dbg.manual(true);return !!window.__quest&&!!window.__inv&&!!__dbg.heroActs?.Idle&&__dbg.creaturesReady&&__dbg.sceneryReady&&window.__npc.walkers.length>4&&!document.querySelector('#load')}", polling=500, timeout=400000)
     e = p.evaluate
     e(JS, dict(walk=A.walk, until=A.until, mash=A.mash))
@@ -168,35 +174,39 @@ with sync_playwright() as pw:
         p.screenshot(path=str(out / f'{A.tag}_{name}.jpg'), type='jpeg', quality=86, timeout=120000)
         e('RUN.draw(false)')
 
-    HOLD = {'01.0.0': [('use', '01撿信')], '01.1.0': [('fight', '01第一場戰鬥')], '01.3.0': [('learn', '01學第一招')],
-            '02.0.0': [('dialog', '02露米在郵筒旁')], '02.2.0': [('fight', '02落單灰狼')], '04.1.0': [('dialog', '04黃昏')], '04.3.0': [], } if A.shots else {}
-    fails = 0
+    # 停下來拍的地方：use／dialog／fight／learn＝那一步做到一半；see:…＝畫面出現這句提示時
+    HOLD = {'01.0.0': [('use', '01撿起路上的信')], '01.1.0': [('fight', '02第一場戰鬥_野豬')], '01.2.0': [('dialog', '03郵筒吐出第二封信')],
+            '01.3.0': [('learn', '04學會第一招')], '01.4.0': [('see:路還長', '05跑步提醒')], '02.0.0': [('see:蓋文在城門邊', '06蓋文在城門提醒'), ('dialog', '06露米在郵筒旁')],
+            '02.2.0': [('fight', '07落單的灰狼')], '02.5.0': [('dialog', '08把郵袋帶回來')], '04.2.2': [('dialog', '09黃昏_守燈還是救人')],
+            '04.4.0': [('fight', '10夜鉤猞')]} if A.shots else {}
+    if A.shots: e('RUN.walk=true')   # 走到跑步提醒跳出來為止都不按 Shift
+    fails = falls = 0
     while not e('RUN.done'):
         at = e("()=>{const v=__quest.view();return v.quest?v.quest+'.'+v.step+'.'+v.count:'end'}")
         if at == 'end': break
         for hold, name in HOLD.pop(at, []):
-            e(f"RUN.hold='{hold}';RUN.stop=null"); e('RUN.step()')
+            e(f"RUN.hold='{hold}';RUN.stop=null;RUN.see='{hold[4:] if hold[:4] == 'see:' else ''}'"); e('RUN.step()')
+            if hold == 'dialog': e("async()=>{for(let i=0;i<40&&!document.querySelector('.rcq-modal[open] p');i++)await new Promise(r=>setTimeout(r,100))}")
             if hold == 'fight':
-                e("()=>{const d=__dbg,m=d.MOBS.filter(q=>q.solo&&!q.hide)[0];if(m)d.cam.yaw=Math.atan2(m.X-d.P.X,m.Y-d.P.Y)+.35;d.cbPress('atk');d.frame(5,1/30)}")
+                e("()=>{const d=__dbg,m=d.MOBS.filter(q=>!q.hide&&q.cb&&q.cb.st!=='dead').sort((a,b)=>Math.hypot(a.X-d.P.X,a.Y-d.P.Y)-Math.hypot(b.X-d.P.X,b.Y-d.P.Y))[0];if(m)d.cam.yaw=Math.atan2(m.X-d.P.X,m.Y-d.P.Y)+.35;d.cbPress('atk');d.frame(5,1/30)}")
             if hold == 'learn':
                 p.keyboard.press('k'); p.wait_for_timeout(300)
-            shot(name, 6 if hold == 'fight' else 30)
+            shot(name, 6 if hold == 'fight' else 2 if hold[:4] == 'see:' else 90 if at == '04.2.2' else 45)
             if hold == 'learn':
                 p.keyboard.press('Escape')
-            e("RUN.hold=null")
-        if at == '04.3.0' and A.shots:
-            shot('04撞台抉擇', 60)
+            e("RUN.hold=RUN.stop=null;RUN.see=''")
+            if '跑步' in name: e('RUN.walk=false')
         n = len(e('RUN.rows'))
         e('RUN.step()')
         row = e('RUN.rows')[-1]
         now = e("()=>{const v=__quest.view();return v.quest?v.quest+'.'+v.step+'.'+v.count:'end'}")
         print(json.dumps(row, ensure_ascii=False), e('RUN.log.splice(0)') or '', flush=True)
         if now != at: STATE.write_text(json.dumps(e("()=>({ls:{...localStorage},x:__dbg.P.X,y:__dbg.P.Y,rows:RUN.rows,t:RUN.t,falls:RUN.falls||0,toasts:RUN.toasts,cards:RUN.cards})"), ensure_ascii=False))
-        fails = fails + 1 if now == at else 0
+        fails = fails + 1 if now == at and not (row['on'] == 'kill' and row['falls'] > falls) else 0; falls = row['falls']
         if fails >= 3:
             print('卡住', at, e('[__dbg.P.X,__dbg.P.Y,RUN.log,__dbg.qM,__demo.npcNear()]')); sys.exit(3)
     if A.shots and e("__quest.view().completed.includes('04')"):
-        p.wait_for_timeout(3000); shot('結尾卡', 120)
+        p.wait_for_timeout(3000); shot('11第一幕結尾卡', 120)
     rows = e('RUN.rows')
     (out / f'{A.tag}.json').write_text(json.dumps(dict(rows=rows, log=e('RUN.log'), toasts=e('RUN.toasts'), cards=e('RUN.cards'), errors=errs), ensure_ascii=False, indent=1))
     print('log', e('RUN.log'), 'errors', errs)
