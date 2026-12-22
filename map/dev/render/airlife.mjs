@@ -4,10 +4,9 @@ import { field } from './meadow.mjs'
 export const AIR = { ultra: { motes: 260, butterflies: 0 }, extreme: { motes: 900, butterflies: 26 } }
 const BOX = 44
 export const ROAM = 2.6
-// 整個活動範圍都要是草地：中心、內圈六點、外圈十二點，窄石板路和小水溝也躲不過。
+// 整個活動範圍都要是草地：每 55 公分查一點，半公尺多寬的石板路、小水溝也躲不過。
 export function meadowSpot(green, X, Y) {
-  if (!green(X, Y)) return false
-  for (let q = 0; q < 18; q++) { const r = q < 6 ? ROAM * .5 : ROAM + .1, a = q * (q < 6 ? 1.0472 : .5236); if (!green(X + Math.cos(a) * r, Y + Math.sin(a) * r)) return false }
+  for (let y = -ROAM; y <= ROAM + .01; y += .55) for (let x = -ROAM; x <= ROAM + .01; x += .55) if (x * x + y * y < 7 && !green(X + x, Y + y)) return false
   return true
 }
 export function createAirlife(T, { scene, wind, ground, meadow }) {

@@ -247,7 +247,7 @@ export function levels(q, tiers, dpr, width = 0, height = 0) {
   }
   add({ao:'high'})
   add({shadow:Math.min(base.sm,high.sm)})
-  const floor = Math.min(high.pr,dpr)
+  const floor = Math.min(high.pr,dpr,list.at(-1).ratio)
   for (let r=list.at(-1).ratio; r>floor; r-=.25) add({ratio:Math.max(floor,r-.25)})
   return list
 }
@@ -270,7 +270,7 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   document.getElementById('rcGpu').after(label)
 
   let q, dpr, plan, clock, index, skip, notified = false
-  const api = { tick, select, current:null, status:()=>({ hz:probe.hz, enabled, active:!!clock, level:index, last:!!plan&&index===plan.length-1 }) }
+  const api = { tick, select, fit, current:null, status:()=>({ hz:probe.hz, enabled, active:!!clock, level:index, last:!!plan&&index===plan.length-1 }) }
   function apply() {
     const state = api.current = plan[index]
     const s = sun.shadow
@@ -313,6 +313,18 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
     clock = meter(q==='extreme'?75:100,change,probe)
     apply()
   }
+  // 視窗大小變了：只重算像素倍率，已經退掉的效果維持不變，拖曳視窗時不會反覆升降。
+  function fit() {
+    if (!plan) return false
+    const same = (a,b) => Object.keys(a).every(k=>k==='ratio'||a[k]===b[k])
+    const old = plan[index], step = index - plan.findIndex(x=>same(x,old))
+    dpr = devicePixelRatio
+    plan = levels(q,tiers,dpr,innerWidth,innerHeight)
+    const from = plan.findIndex(x=>same(x,old)), last = plan.findLastIndex(x=>same(x,old))
+    index = from<0 ? Math.min(index,plan.length-1) : Math.min(from+step,last)
+    apply()
+    return true
+  }
   function pause() {
     display.pause()
     clock?.pause()
@@ -320,7 +332,7 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   }
   function tick(ms,active) {
     if (!clock) return
-    if (devicePixelRatio!==dpr) select(q)
+    if (devicePixelRatio!==dpr) fit()
     if (!enabled) return
     if (!active || menu.open) { if (!skip) pause(); return }
     if (display.tick(ms)) {
