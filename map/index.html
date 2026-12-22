@@ -1502,7 +1502,9 @@ const M=(c,o={})=>new THREE.MeshLambertMaterial(Object.assign({color:c},o));
 let mats={};
 const boxG=new THREE.BoxGeometry(1,1,1);
 function sh(m,c=true,r=true){m.castShadow=c;m.receiveShadow=r;return m}
-function box(X,Y,y,w,d,h,mat,ang=0){const m=sh(new THREE.Mesh(boxG,mat));m.scale.set(w,h,d);m.position.copy(E(X,Y,y+h/2));m.rotation.y=ang;scene.add(m);return m}
+let recordingStructures=false
+function box(X,Y,y,w,d,h,mat,ang=0){if(recordingStructures)structures.put(X,Y,w/2,d/2,ang)
+ const m=sh(new THREE.Mesh(boxG,mat));m.scale.set(w,h,d);m.position.copy(E(X,Y,y+h/2));m.rotation.y=ang;scene.add(m);return m}
 // 斜板（橋、坡道、棧道），可站
 function deck(ax,ay,bx,by,width,ta,tb,mat,walk=true,th=.5){const l=Math.hypot(bx-ax,by-ay),ang=Math.atan2(by-ay,bx-ax);const dh=tb-ta;
  const m=sh(new THREE.Mesh(!mat||mat===mats.wood?plankGeo(Math.hypot(l,dh)):boxG,mat||mats.wood));// 斜板用平行推移，不用旋轉：厚石板轉過去，頂面會往坡下錯開三四十公分，和下一段之間露出缺口
@@ -1628,7 +1630,8 @@ function autoBridges(P){for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1],SP=[
  const l=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/l,uy=(b[1]-a[1])/l;SP.sort((p,q)=>p[0]-q[0]);
  for(let k=0;k<SP.length;k++){const c=SP[k];while(k+1<SP.length&&SP[k+1][0]<=c[1]){const q=SP[++k];c[1]=Math.max(c[1],q[1]);c[2]=Math.max(c[2],q[2])}
   planBridge(a[0]+ux*c[0],a[1]+uy*c[0],a[0]+ux*c[1],a[1]+uy*c[1],5,c[2])}}}
-function cyl(X,Y,y,r,h,mat,r2,seg=10){const m=sh(new THREE.Mesh(new THREE.CylinderGeometry(r2??r,r,h,seg),mat));m.position.copy(E(X,Y,y+h/2));scene.add(m);return m}
+function cyl(X,Y,y,r,h,mat,r2,seg=10){if(recordingStructures)structures.disc(X,Y,Math.max(r,r2??r))
+ const m=sh(new THREE.Mesh(new THREE.CylinderGeometry(r2??r,r,h,seg),mat));m.position.copy(E(X,Y,y+h/2));scene.add(m);return m}
 // 12-15 營火火焰（製作人：原本那顆發光球「很假，像程式算出來的光球」）。
 //   三層火焰片（外焰大、內焰小、焰心最亮），永遠側面朝鏡頭但保持直立；形狀、上竄、抖動全在著色器裡用噪聲算，不用貼圖。
 //   另有 24 顆往上飄的火星、地面一圈暖光。全部加法混合、不寫深度、自己算霧（霧裡淡成黑＝看不見），不碰場景其他材質；共 3 次繪製
@@ -1675,7 +1678,7 @@ function house(X,Y,w,d,h,ang,roofMat){const y=gridH(X,Y)-.6;const grp=new THREE.
  const door=new THREE.Mesh(boxG,mats.dark);door.scale.set(1.3,2.2,.15);door.position.set(0,1.7,d/2+.05);grp.add(door);
  for(const sx of[-1,1])if(w>6){const wi=new THREE.Mesh(boxG,mats.win);wi.scale.set(.9,1,.12);wi.position.set(sx*w*.3,h*.6+.6,d/2+.05);grp.add(wi)}
  if(rnd()<.5){const ch=sh(new THREE.Mesh(boxG,mats.stone));ch.scale.set(.8,2.2,.8);ch.position.set(w*.25,h+.6+rh*.6,0);grp.add(ch)}
- scene.add(grp);colBox(X,Y,-ang,w/2,d/2,y+h+rh)}
+ structures.put(X,Y,w/2+.4,d/2+.4,ang);scene.add(grp);colBox(X,Y,-ang,w/2,d/2,y+h+rh)}
 const windmills=[];const A17PH={lh:[],top:0,mills:[],gate:[]};   /* v0.17 燈房、風車塔的程式暫代（模型載好後藏起來，見 a17Models） */
 // 12-10：有 Meshy 模型的東西先登記在 PLACE，建完地圖後載入模型再放；模型載不到就蓋回簡單版（fb）
 const PLACE=[],PILES=[];
@@ -1736,8 +1739,8 @@ const TOWN=[
  {id:'A-18',n:'西門巡守站',x:500,y:258,w:5,d:5,h:3.5,c:0x8a7050,m:1},{id:'A-23',n:'歐黛河邊小屋',x:614,y:209.5,w:7.2,d:7.9,h:6.72,c:0x7a8a90,m:1},
  {id:'A-30',n:'落信郵筒',x:572,y:230,r:.92,h:3.2,c:0xb04a3a,md:1},
  // 12-11 A-31 街角郵筒改位置（原設計點 (500,240) 擋在民居門前小路口、(542,178) 離牆 2 m、(628,268) 在河岸陡坡上、(570,314) 孤立在街邊）：每個城門進城處一個，背貼牆、正面朝街；rot＝模型正面朝向
- {id:'A-31',n:'街角郵筒',x:492.75,y:237.04,rot:Math.PI,r:.55,h:1.4,c:0xb04a3a,md:1},{id:'A-31',n:'街角郵筒',x:540.7,y:179.4,rot:0,r:.55,h:1.4,c:0xb04a3a,md:1},
- {id:'A-31',n:'街角郵筒',x:617.28,y:259.25,rot:Math.PI/2,r:.55,h:1.4,c:0xb04a3a,md:1},{id:'A-31',n:'街角郵筒',x:564.4,y:310.78,rot:Math.PI,r:.55,h:1.4,c:0xb04a3a,md:1},
+ {id:'A-31',n:'街角郵筒',x:492.75,y:238.09,rot:Math.PI,r:.55,h:1.4,c:0xb04a3a,md:1},{id:'A-31',n:'街角郵筒',x:540.7,y:178.99,rot:0,r:.55,h:1.4,c:0xb04a3a,md:1},
+ {id:'A-31',n:'街角郵筒',x:617.82,y:259.25,rot:Math.PI/2,r:.55,h:1.4,c:0xb04a3a,md:1},{id:'A-31',n:'街角郵筒',x:564.4,y:311.58,rot:Math.PI,r:.55,h:1.4,c:0xb04a3a,md:1},
  {id:'A-36',n:'委託板',x:546,y:240,bw:3.2,bd:1.2,h:2.5,c:0x8a6a45,md:1},{id:'A-38',n:'公共營火',x:558,y:232,r:1.6,h:.6,c:0x6a6058,md:1},
 ];
 const MODELS={};
@@ -1745,6 +1748,7 @@ function named(b){const y=gridH(b.x,b.y)-.5;const wm=M(b.c,{map:TX.plaster});box
  const door=new THREE.Mesh(boxG,mats.dark);door.scale.set(1.8,2.6,.2);door.position.copy(E(b.x,b.y-b.d/2-.05,y+1.8));scene.add(door);colBox(b.x,b.y,0,b.w/2,b.d/2,y+b.h+3);addLabel(b.x,b.y,b.id+' '+b.n+'（簡單版）','bld','#d9b98a',90,b.h+4)}
 function namedProp(b){const y=gridH(b.x,b.y);if(b.r){cyl(b.x,b.y,y-.1,b.r,b.h,M(b.c),b.r*.85,14);colCircle(b.x,b.y,b.r,y+b.h)}else{box(b.x,b.y,y,b.bw,b.bd,b.h,M(b.c));colBox(b.x,b.y,0,b.bw/2,b.bd/2,y+b.h)}addLabel(b.x,b.y,b.id+' '+b.n+'（簡單版）','bld','#d9b98a',50,b.h+1.5)}
 function buildObjects(){
+ recordingStructures=true
  mats={wood:M(0xffffff,{map:GT.planks||TX.wood}),stone:triMat(GT.cobble||TX.r,0xc4bcb0,2.6),dark:M(0x4a4038),plaster:M(0xffffff,{map:TX.plaster}),plaster2:M(0xe8d9bc,{map:TX.plaster}),roof:M(0xffffff,{map:TX.roof}),roof2:M(0x7e8a96,{map:TX.roof}),win:M(0x2a3440),pole:M(0x5a4a38),white:M(0xf2efe6,{map:TX.plaster})};
  // 艾柏城：城牆、城門塔、房子、鐘樓、廣場
  const wallH=6.5,wy=6.2;
@@ -1837,6 +1841,7 @@ function buildObjects(){
  for(const rp of ROPES){const a=E(rp.a[0],rp.a[1],gridH(...rp.a)),b=E(rp.b[0],rp.b[1],gridH(...rp.b)+1);const l=a.distanceTo(b);
   const m=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,l,6),M(0xc9a66b));m.position.copy(a).add(b).multiplyScalar(.5);m.lookAt(b);m.rotateX(Math.PI/2);scene.add(m);
   cyl(rp.b[0],rp.b[1],gridH(...rp.b)-.5,.25,1.6,mats.pole);cyl(rp.a[0],rp.a[1],gridH(...rp.a)-.5,.25,1.2,mats.pole)}
+ recordingStructures=false
 }
 
 // ===================== 植被、石頭、草 =====================
@@ -1865,7 +1870,7 @@ const TCN=50,TCS=32,TREECOL={};for(const[k,b64]of Object.entries({
 const ROOTS={
  TA:[.138,.015,.019,.105,.027,.083,.101,.005,.151,-.047,.004,.143,-.047,.022,.092,-.059,.025,.025,-.138,.006,.008,-.071,.005,-.137,-.031,.001,-.099,.122,.005,-.141,.029,0,-.028,.182,0,-.007],
  FR:[.071,0,.01,.039,.011,.017,.033,0,.048,.005,.01,.028,-.001,.004,.025,-.026,.001,.048,-.03,.013,.015,-.054,.001,.002,-.052,.017,-.004,-.055,0,-.039,-.025,.008,-.047,-.026,.005,-.083,.008,.011,-.06,.033,0,-.08,.074,.006,-.041,.053,.013,-.017],
- S1W:[.1,0,0,0,0,.1,-.1,0,0,0,0,-.1],
+ S1W:[0.29458, 0.00406, 0.00508, 0.13818, 0.02947, 0.13183, 0.17082, 0.00453, 0.23846, 0.07815, 0.02609, 0.19096, -0.07041, 0.02799, 0.17535, -0.17854, 0.00497, 0.22886, -0.29605, 0.00194, 0.1258, -0.3251, 0.00504, 0.10996, -0.32332, 0.00345, -0.13039, -0.31996, 0.00266, -0.14191, -0.17698, 0.00322, -0.25275, -0.08216, 0.02924, -0.20906, 0.08209, 0.03427, -0.20868, 0.16789, 0.00134, -0.24854, 0.13445, 0.01987, -0.13407, 0.29687, 0.00305, -0.00212],
  DT:[.106,-.138,.029,.093,-.141,.046,.052,-.138,.078,.002,-.144,.07,-.014,-.15,.053,-.03,-.143,.049,-.038,-.148,.026,-.047,-.142,-.003,-.037,-.147,-.027,-.017,-.137,-.066,.018,-.14,-.078,.064,-.142,-.07,.087,-.139,-.056,.11,-.14,-.003],
  sb:[.013,.002,.029,-.02,.002,.054,-.065,.002,.044,-.107,0,.012,-.156,.003,-.007,-.149,.002,-.064,-.072,.002,-.106,-.014,0,-.108,.026,.022,-.082,.066,.002,-.07,.078,0,-.008],
  ht:[.718,.035,.024,.521,.001,.281,.424,0,.437,.213,.001,.522,-.055,.002,.644,-.39,.001,.474,-.568,.001,.325,-.722,.001,.01,-.733,0,-.043,-.624,.001,-.286,-.473,0,-.532,-.039,.001,-.735,.175,.001,-.657,.391,.001,-.531,.471,0,-.463,.71,.03,-.011],
@@ -1897,12 +1902,13 @@ function treeCol(e){
  if(S1T[e.t]){const v=e.r*3.17%1,w=e.r*5.53%1,k=e.s;sx=k*(.92+.16*v);sy=k*(.94+.12*w);sz=k*(1.08-.16*v);rootPose(e,ROOTS[S1T[e.t]],sx,sy,sz,.04*k,.35,.14);b=e.h-.04*k}else{sx=sy=sz=e.s;rootPose(e,ROOTS.DT,sx,sy,sz,.3,.35,.14);b=e.h-.3}
  registerTrunk(e.x,e.y,e.r,b,sx,sy,sz,ground,profile,e.lx,e.lz)
 }
-function registerTrunk(x,y,rot,b,sx,sy,sz,h,{T,last,m},lx=0,lz=0){
+function registerTrunk(...args){addCol(trunkShape(...args))}
+function trunkShape(x,y,rot,b,sx,sy,sz,h,{T,last,m},lx=0,lz=0){
  const sm=Math.max(sx,sz)
  const zk=Math.min(last,Math.floor((h-b+1)/sy*TCN)),tk=Math.max(...T.subarray(zk*TCS,(zk+1)*TCS))
  // 分格也要包含角色半徑，否則樹根剛好在相鄰格會漏擋。
  const lean=Math.hypot(lx,lz)
- addCol({x,y,lx,lz,lean,r:m/400*sm+lean*6,tr:tk/400*sm,top:b+sy,tree:1,T,last,b,sx,sy,sz,cr:Math.cos(rot),sr:Math.sin(rot),pm:PR/Math.min(sx,sz)})}
+ return {x,y,lx,lz,lean,r:m/400*sm+lean*6,tr:tk/400*sm,top:b+sy,tree:1,T,last,b,sx,sy,sz,cr:Math.cos(rot),sr:Math.sin(rot),pm:PR/Math.min(sx,sz)}}
 function treeHit(c,X,Y,y,lo=.05,hi=1.8){const dX=X-c.x,dY=Y-c.y;if(dX*dX+dY*dY>(c.r+PR)**2)return false;if(c.lean)return leanHit(c,dX,-dY,y+lo,y+hi);const zp=-dY,lx=(c.cr*dX-c.sr*zp)/c.sx,lz=(c.sr*dX+c.cr*zp)/c.sz,dn=Math.hypot(lx,lz),pr=c.pm;
  if(y+lo>=c.top||y+hi<c.b)return false;
  const i0=Math.min(c.last,Math.max(0,Math.floor((y+lo-c.b)/c.sy*TCN))),i1=Math.min(c.last,Math.floor((y+hi-c.b)/c.sy*TCN));
@@ -1921,6 +1927,89 @@ function leanHit(c,dx,dz,lo,hi){
  return false
 }
 function treeBlocked(X,Y,y){const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a)if(c.tree&&treeHit(c,X,Y,y))return true;return false}
+// 擺放時用模型全寬（含簷、牆腳與走面），不可套用刻意內縮的玩家碰撞。
+// 每個投影登記到覆蓋的 16 m 格。圓心轉到物件局部座標，測到最近邊／角的距離。
+function placementGrid(){
+ const cells=new Map()
+ function visit(x,y,a,b,fn){
+  for(let i=Math.floor((x-a)/16);i<=Math.floor((x+a)/16);i++)
+   for(let j=Math.floor((y-b)/16);j<=Math.floor((y+b)/16);j++)if(fn(i*1000+j))return true
+  return false
+ }
+ function put(x,y,hx,hz,angle=0,r=0){
+  const c=Math.cos(angle),s=Math.sin(angle),o={x,y,hx,hz,c,s,r}
+  visit(x,y,Math.abs(c)*hx+Math.abs(s)*hz+r,Math.abs(s)*hx+Math.abs(c)*hz+r,key=>{
+   if(!cells.has(key))cells.set(key,[])
+   cells.get(key).push(o)
+  })
+ }
+ function hits(x,y,r){
+  return visit(x,y,r,r,key=>cells.get(key)?.some(o=>{
+   const a=x-o.x,b=y-o.y,u=Math.max(0,Math.abs(a*o.c+b*o.s)-o.hx),v=Math.max(0,Math.abs(b*o.c-a*o.s)-o.hz)
+   return u*u+v*v<=(r+o.r)**2
+  }))
+ }
+ return {put,hits,disc:(x,y,r)=>put(x,y,0,0,0,r),clear:()=>cells.clear()}
+}
+const structures=placementGrid(),roots=placementGrid(),stones=placementGrid(),rockSites=placementGrid()
+function structureBounds(){
+ // 直接使用擺放資料，不依賴各級模型的下載順序。FOOT 也含 LP1、LB1。
+ for(const f of FOOT)structures.put(f.X,f.Y,f.hx,f.hz,f.rot)
+ for(const p of PLAZA)structures.disc(p.x,p.y,p.r)
+ for(const w of WALK)structures.put(w.x,w.y,w.hl,w.hw,Math.atan2(w.s,w.c))
+ for(const [x,y,a,b] of WSEG)structures.put((x+a)/2,(y+b)/2,Math.hypot(a-x,b-y)/2+.15,1.45,Math.atan2(b-y,a-x))
+ for(const [x,y] of TSEG)structures.put(x,y,4.5,4.5)
+ // LH1、WM1 在種樹之後才換模，取兩級網格的水平外緣。
+ const p=A17PH.lh[0].position
+ structures.put(p.x+600,550-p.z,3.45,3.55)
+ for(const m of A17PH.mills)structures.disc(m.x,m.y,3.75)
+}
+// 狼、豪豬領地：只調整實測卡身的樹。原座標配對到 1 mm，位移以 25 cm、18 度記錄。
+// 用原座標當鍵，日後在前面增減物件不會套到另一棵樹。
+const habitatTrees=[
+ [174.8384,668.1529,1,1],[176.0746,653.5398,9,-6],[175.6623,654.9250,1,0],
+ [179.3715,624.8404,1,2],[184.9876,634.6214,5,5],[184.0469,665.0950,3,-3],
+ [187.6986,657.8748,1,1],[190.0947,670.3106,1,0],[195.3947,646.9725,6,-9],
+ [196.1410,650.0235,1,0],[196.0055,683.9539,1,0],[196.1789,626.2974,1,6],
+ [197.0046,643.5615,16,-9],[197.3187,643.0248,1,-3],[198.5576,677.3150,5,-1],
+ [199.1071,671.9778,3,3],[197.8706,680.1700,15,-9],[199.7755,685.4749,4,6],
+ [198.7533,664.8944,1,-3],[202.2662,636.2566,1,10],[203.1707,657.4944,2,-5],
+ [201.5585,620.7966,1,0],[205.3877,629.0432,2,0],[204.3894,681.9501,1,8],
+ [206.4306,668.5320,1,5],[206.8616,651.5186,3,9],[209.1408,678.2438,1,0],
+ [207.5485,646.4231,1,0],[210.0620,650.5886,1,10],[209.6874,622.9789,1,0],
+ [211.4553,637.4142,5,-4],[212.4962,640.6527,15,-9],[213.5179,652.8113,1,2],
+ [216.9729,640.6408,7,-8],[215.4022,643.1195,1,0],[220.7045,658.7033,2,6],
+ [221.4685,628.4413,14,10],[218.6418,640.4776,1,4],[220.1934,647.9594,11,1],
+ [221.4707,665.9742,11,0],[220.5852,632.9665,9,-1],[220.7828,655.2609,1,0],
+ [220.6263,665.2537,4,-7],[224.7492,658.0919,1,0],[227.0054,627.4871,1,0],
+ [227.7340,663.1274,1,0],[227.6929,632.9077,1,1],[235.6063,643.4717,1,0],
+ [469.3460,653.4279,1,0]
+]
+const habitatRocks=[
+ [367.8750,434.8552],[375.2296,443.2887],[349.5265,451.2757],[338.1042,473.7280],
+ [372.3029,454.2301],[495.6221,661.1784],[468.2052,664.1898],[468.4906,660.7146]
+]
+const sameSite=(x,y,a,b)=>Math.abs(x-a)<.001&&Math.abs(y-b)<.001
+// 保留原林緣與未傾斜的枯樹根盤給地被取樣，避免貼坡或移樹後冒出新叢。
+const treeSites=[]
+function coverSite(e){
+ const {t,x,y,s,r,h}=e
+ if(t!=='dead')return {x,y}
+ const v=r*3.17%1,w=r*5.53%1
+ return {x,y,trunk:trunkShape(x,y,r,h-.04*s,s*(.92+.16*v),s*(.94+.12*w),s*(1.08-.16*v),h,TREECOL[S1T[t]])}
+}
+function plantTree(e){
+ const move=habitatTrees.find(([a,b])=>sameSite(e.x,e.y,a,b))
+ if(move){
+  const [,,n,k]=move,x=e.x+n*.25*Math.cos(k*Math.PI/10),y=e.y+n*.25*Math.sin(k*Math.PI/10)
+  e={...e,x,y,h:gridH(x,y)}
+ }
+ // 近模下段水平半徑加上非等比縮放與最多八度的傾斜。
+ const r=e.s*((e.t==='dead'?.351:e.t==='oak'||e.t==='birch'?.187:.201)*1.08+.28*.14)
+ if(structures.hits(e.x,e.y,r))return
+ roots.disc(e.x,e.y,r)
+ TREES.push(e);treeCol(e)
+}
 function placeTrees(){seed=5;const add=(t,x,y,hgt,n=1)=>{const h=okSpot(x,y,6);if(h===null)return false;const r=rnd()*6.28
   // 枯樹用風歪枯樹的模型：高地的風向一致，全部往同一邊歪，左右各差最多 26 度。太高的收矮，免得樹幹粗得像柱子
   TREES.push(t==='dead'?{t,x,y,h,s:4.6+(hgt-5)*.5,r:4.712+(r/6.28-.5)*.9}:{t,x,y,h,s:hgt,r});return true};
@@ -1936,7 +2025,7 @@ function placeTrees(){seed=5;const add=(t,x,y,hgt,n=1)=>{const h=okSpot(x,y,6);i
  for(const[dx,dy]of[[-5,0],[4,4],[3,-5]]){const x=190+dx,y=745+dy;TREES.push({t:'fir',x,y,h:gridH(x,y),s:55,r:rnd()*6})}
  // 枯樹樹根寬、枝幹歪出去，離別的樹太近就拿掉，不和杉樹長在一起
  const keep=[];for(const e of TREES){if(e.t==='dead'&&TREES.some(o=>o!==e&&(o.t!=='dead'||keep.includes(o))&&Math.hypot(o.x-e.x,o.y-e.y)<e.s*.45+(o.t==='dead'?o.s*.35:o.s*.16)))continue;keep.push(e)}
- TREES.length=0;TREES.push(...keep);for(const e of TREES)treeCol(e)}
+ structureBounds();treeSites.push(...keep.map(coverSite));TREES.length=0;for(const e of keep)plantTree(e)}
 const treeGeo={},treeFar={},treeNear={};let lastTreeUpd=null;
 function farGeo(t){if(t==='fir'||t==='pine'){const g=new THREE.ConeGeometry(.28,.85,7);g.translate(0,.62,0);return g}if(t==='dead'){const g=new THREE.CylinderGeometry(.03,.05,1,5);g.translate(0,.5,0);return g}const g=new THREE.IcosahedronGeometry(.33,1);g.translate(0,.82,0);return g}
 function initTreeMeshes(){for(const t in TREE_T){const cnt=TREES.filter(e=>e.t===t).length;if(!cnt)continue;
@@ -2275,11 +2364,11 @@ const TREE_CELL=new Map();
 function coverSize(e,o){const v=e.r*3.17%1,k=e.s;if(e.t==='sb')o.set(k*.95*(.92+.16*v),k*(.9+.2*e.u),k*1.35*(1.08-.16*v));else o.set(k*(.94+.12*v),k*(.88+.24*e.u),k*(1.06-.12*v))}
 function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};const t0=performance.now();
  const W={1:.3,2:.25,3:.8,4:.5,5:.35,6:.7,7:.2,8:.3,9:1,10:.45,11:1,12:.45};   // 各區灌木多寡（城裡 0；葛雷之後放石楠、迷斯林之後放蕨）
- const TG=TREE_CELL;TG.clear();for(const e of TREES){const k=Math.floor(e.x/8)*1000+Math.floor(e.y/8);let a=TG.get(k);if(!a)TG.set(k,a=[]);a.push(e)}
- const nearTree=(x,y)=>{let m=99;const i0=Math.floor(x/8),j0=Math.floor(y/8);for(let i=i0-2;i<=i0+2;i++)for(let j=j0-2;j<=j0+2;j++){const a=TG.get(i*1000+j);if(a)for(const e of a){const d=Math.hypot(e.x-x,e.y-y);if(d<m)m=d}}return m};
+ const TG=TREE_CELL;TG.clear();for(const e of treeSites){const k=Math.floor(e.x/8)*1000+Math.floor(e.y/8);let a=TG.get(k);if(!a)TG.set(k,a=[]);a.push(e)}
+ const nearTree=(x,y,h)=>{let m=99;const i0=Math.floor(x/8),j0=Math.floor(y/8);for(let i=i0-2;i<=i0+2;i++)for(let j=j0-2;j<=j0+2;j++){const a=TG.get(i*1000+j);if(a)for(const e of a){if(h!==undefined&&e.trunk&&treeHit(e.trunk,x,y,h))return 0;const d=Math.hypot(e.x-x,e.y-y);if(d<m)m=d}}return m};
  const PG=new Map();for(const[x,y,r]of PROPXY){const k=Math.floor(x/8)*1000+Math.floor(y/8);let a=PG.get(k);if(!a)PG.set(k,a=[]);a.push([x,y,r])}
  const nearProp=(x,y)=>{const i0=Math.floor(x/8),j0=Math.floor(y/8);for(let i=i0-2;i<=i0+2;i++)for(let j=j0-2;j<=j0+2;j++){const a=PG.get(i*1000+j);if(a)for(const[px,py,pr]of a)if(Math.hypot(px-x,py-y)<pr+1.6)return true}return false};
- const ok=(x,y)=>{const h=okSpot(x,y,4.6);if(h===null||Math.hypot(x-HOME0[0],y-HOME0[1])<9||slopeV(x,y)>.45||nearTree(x,y)<1.8||nearProp(x,y)||onWalkway(x,y,.4)||blocked(x,y,h))return null;return h};
+ const ok=(x,y)=>{const h=okSpot(x,y,4.6);if(h===null||Math.hypot(x-HOME0[0],y-HOME0[1])<9||slopeV(x,y)>.45||nearTree(x,y,h)<1.8||nearProp(x,y)||rockSites.hits(x,y,0)||onWalkway(x,y,.4)||blocked(x,y,h))return null;return h};
  // 一叢＝2–5 株擠在一起（灌木帶、樹叢），加少數單株；成片的地方由低頻雜訊決定
  const st=6.5;for(let gx=0;gx<1250/st;gx++)for(let gy=0;gy<1150/st;gy++){const x=gx*st+rr()*st,y=gy*st+rr()*st,r1=rr(),r2=rr();const w=W[regionIdx(x,y)];if(!w)continue;
   const pn=vn(x/34,y/34,4096)*.7+vn(x/11,y/11,4096)*.3,nt=nearTree(x,y),edge=nt>3&&nt<12?.1:0;
@@ -2310,7 +2399,24 @@ function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return 
   ['sb',571.4,363.5,1.2,.2],['sb',573.0,364.9,1.0,4.4],['ht',689.5,336.4,.76,1.4],['ht',690.9,335.5,.62,3.9]]){const h=ok(X,Y);if(h!==null)COVER.push({t,x:X,y:Y,h,s:sc,r:ro,u:(X*7.13+Y*3.71)%1})}
  // 12-22 主線 04 蓋文倒下、扶起的那一小塊（act1_cast.mjs 的 FALLEN）不長灌木：原本他整個人躺在灌木叢裡看不到。排完再拿掉，其他位置不變
  for(let i=COVER.length;i--;)if(Math.hypot(COVER[i].x-580,COVER[i].y-349.4)<5.5)COVER.splice(i,1);
- for(const e of COVER){coverSize(e,o3.scale);rootPose(e,ROOTS[e.t],o3.scale.x,o3.scale.y,o3.scale.z,.05*e.s,.6,.3)}
+ // 完整跑完原始候選和群落亂數，才淘汰與結構、散石相交者。
+ let kept=0
+ for(const e of COVER){
+  coverSize(e,o3.scale)
+  const {x,y,z}=o3.scale
+  rootPose(e,ROOTS[e.t],x,y,z,.05*e.s,.6,.3)
+  const r=(e.t==='sb'?.715:e.t==='ht'?.931:.954)*Math.max(x,z)+Math.hypot(e.lx,e.lz)*y
+  if(structures.hits(e.x,e.y,r)||stones.hits(e.x,e.y,r))continue
+  COVER[kept++]=e
+ }
+ COVER.length=kept
+ structures.clear();roots.clear();stones.clear();rockSites.clear();treeSites.length=0
+ TG.clear()
+ for(const e of TREES){
+  const k=Math.floor(e.x/8)*1000+Math.floor(e.y/8)
+  if(!TG.has(k))TG.set(k,[])
+  TG.get(k).push(e)
+ }
  for(const e of COVER){const k=Math.floor(e.x/CVS)*1000+Math.floor(e.y/CVS);let a=CVG.get(k);if(!a)CVG.set(k,a=[]);a.push(e)}
  console.log('cover',COVER.length,Math.round(performance.now()-t0)+'ms')}
 function loadCover(){return Promise.all([loadCoverKind('sb','SB',false),loadCoverKind('ht','HT',true),loadCoverKind('fe','FE',false)])}
@@ -2481,6 +2587,8 @@ function addRockFoot(x,y,m,low,high){
   }
  }
  const radius=Math.sqrt(r2),o={x,y,radius}
+ if(structures.hits(x,y,radius)||roots.hits(x,y,radius)||habitatRocks.some(([a,b])=>sameSite(x,y,a,b)))return false
+ stones.disc(x,y,radius)
  for(let i=Math.floor((x-radius)/CVS);i<=Math.floor((x+radius)/CVS);i++)
  for(let j=Math.floor((y-radius)/CVS);j<=Math.floor((y+radius)/CVS);j++){
   const key=i*1000+j
@@ -2488,6 +2596,7 @@ function addRockFoot(x,y,m,low,high){
   if(!row)rockGrid.set(key,row=[])
   row.push(o)
  }
+ return true
 }
 const rockLevels=[];
 function rockShape(s,detail){const g=new THREE.IcosahedronGeometry(1,detail);const p=g.attributes.position;for(let i=0;i<p.count;i++){const x=p.getX(i),y=p.getY(i),z=p.getZ(i);const f=1+.28*Math.sin(x*3.1+s*2)*Math.sin(y*2.7+s)+.18*Math.sin(z*4.3+s*3);p.setXYZ(i,x*f,y*f*.68,z*f)}g.computeVertexNormals();return g}
@@ -2503,13 +2612,25 @@ function rockLay(x,y,h,s){
  return [x,y,low,s,q]
 }
 function buildRocks(){seed=77;
- const list=[[],[],[]];const add=(x,y,s)=>{const h=gridH(x,y);if(h<waterAt(x,y)-.5||nearRoute(x,y,4+s*1.2))return;const p=rockLay(x,y,h,s);list[Math.floor(rnd()*3)].push(p);if(s>.7)colCircle(x,y,s*.85,p[2]+s*.55)};
+ const list=[[],[],[]];const add=(x,y,s)=>{const h=gridH(x,y);if(h<waterAt(x,y)-.5||nearRoute(x,y,4+s*1.2))return;const p=rockLay(x,y,h,s);list[Math.floor(rnd()*3)].push(p)};
  for(let i=0;i<40000&&list.flat().length<1700;i++){const x=rnd()*1200,y=rnd()*1100;const sl=slopeV(x,y),ri=regionIdx(x,y);
   if((sl>.45&&sl<.9&&rnd()<.25)||(ri===2&&rnd()<.03)||(ri===1&&rnd()<.04)||(ri===8&&rnd()<.03))add(x,y,.4+rnd()*rnd()*3)}
  // 12-15 T30：梅朵原兩處、薩洛坡補幾顆小散石（靠坡腳、樹緣；0.6 m 以下不設碰撞）
  for(const[x,y,sz]of[[396.8,221.7,.45],[399.1,219.1,.3],[395.3,220.6,.26],[362.4,184.3,.5],[366.3,184.1,.3],[364.8,181.3,.36],[570.5,365.3,.5],[573.7,363.1,.34],[574.3,366.1,.27]]){const h=gridH(x,y);if(h>waterAt(x,y))list[2].push(rockLay(x,y,h,sz))}
  const mat=triMat(GT.rock||TX.r,0xc2b8a8,1.8);list.forEach((l,gi)=>{const low=rockShape(gi,1),high=rockShape(gi,3);
-  const im=new THREE.InstancedMesh(Q.hq?high:low,mat,l.length);rockLevels.push({im,low,high});l.forEach((p,i)=>{o3.position.copy(E(p[0],p[1],p[2]-p[3]*.15));o3.rotation.set(rnd()*.4,rnd()*6,rnd()*.4);o3.scale.set(p[3]*(.8+rnd()*.5),p[3],p[3]*(.8+rnd()*.5));o3.quaternion.premultiply(p[4]);o3.updateMatrix();addRockFoot(p[0],p[1],o3.matrix,low,high);im.setMatrixAt(i,o3.matrix)});im.castShadow=im.receiveShadow=true;scene.add(im);registerScenery(im,l,180)})}
+  const im=new THREE.InstancedMesh(Q.hq?high:low,mat,l.length);rockLevels.push({im,low,high});const kept=[]
+  for(const p of l){
+   // 先取完原本的五個亂數，再用兩級網格的實際投影判斷，實例、裁切與碰撞同進同出。
+   o3.position.copy(E(p[0],p[1],p[2]-p[3]*.15));o3.rotation.set(rnd()*.4,rnd()*6,rnd()*.4);o3.scale.set(p[3]*(.8+rnd()*.5),p[3],p[3]*(.8+rnd()*.5));o3.quaternion.premultiply(p[4]);o3.updateMatrix();
+   if(!addRockFoot(p[0],p[1],o3.matrix,low,high)){
+    // 只供原版地被候選取樣，避免散石讓位後補長新叢。絕不登記為實體。
+    if(p[3]>.7)rockSites.disc(p[0],p[1],p[3]*.85+PR)
+    continue
+   }
+   if(p[3]>.7)colCircle(p[0],p[1],p[3]*.85,p[2]+p[3]*.55)
+   im.setMatrixAt(kept.length,o3.matrix);kept.push(p)
+  }
+  im.count=kept.length;im.castShadow=im.receiveShadow=true;scene.add(im);registerScenery(im,kept,180)})}
 // 散石、碼頭木樁、街燈按實例裁切。保留主角附近的投影，轉鏡頭時用加寬的外框球。
 // 原始座標取自擺放清單（模型矩陣可能含原點偏移），關霧或俯瞰時還原完整矩陣。
 const scenerySets=[],viewDir=new THREE.Vector3(),lastDir=new THREE.Vector3();
@@ -2519,7 +2640,7 @@ function registerScenery(im,list,range){
   const x=p.X??p[0],y=p.Y??p[1],h=p.y??p[2];
   return new THREE.Sphere(E(x,y,h),14)
  });
- scenerySets.push({im,balls,range,src:im.instanceMatrix.array.slice()});
+ scenerySets.push({im,balls,range,src:im.instanceMatrix.array.slice(0,im.count*16)});
  lastAspect=0
 }
 function updateScenery(){
@@ -7950,7 +8071,7 @@ function buildPlants(){if(!TOWNS)return;const T=TOWNS;let sd=77;const rr=()=>{sd
  const fore=(x,y)=>FOOT.some(f=>{if(!f.shop||f.r>40)return false;const c=Math.cos(f.rot),s=Math.sin(f.rot),dx=x-f.X,dy=y-f.Y,lx=dx*c+dy*s,lz=dx*s-dy*c;return lz>f.hz-.5&&lz<f.hz+10&&Math.abs(lx)<f.hx+2.5});
  const TT=[];for(let Y=T.Y0;Y<T.Y0+T.S;Y+=6.5)for(let X=T.X0;X<T.X0+T.S;X+=6.5){const x=X+rr()*4,y=Y+rr()*4,k=cell(x,y);if(k<0||!T.free[k]||T.dist[k]<2.8||rr()>.7)continue;
   let ok=true;for(const[a,bb]of[[0,0],[2.2,0],[-2.2,0],[0,2.2],[0,-2.2]])if(!okG(x+a,y+bb)||townQ(x+a,y+bb,1)<230)ok=false;if(!ok||fore(x,y)||TT.some(t=>Math.hypot(t[0]-x,t[1]-y)<6.5)||NPCS.some(n=>Math.hypot(n[1]-x,n[2]-y)<3)||nearRouteNPC(x,y,2.5))continue;
-  const t=rr()<.6?'oak':'birch',hg=t==='oak'?4.8+rr()*1.6:5.6+rr()*1.8,h=gridH(x,y);TT.push([x,y]);if(onWalkway(x,y,.8)){rr();continue}TREES.push({t,x,y,h,s:hg,r:rr()*6.28});treeCol(TREES[TREES.length-1])}
+  const t=rr()<.6?'oak':'birch',hg=t==='oak'?4.8+rr()*1.6:5.6+rr()*1.8,h=gridH(x,y);TT.push([x,y]);if(onWalkway(x,y,.8)){rr();continue}TREES.push({t,x,y,h,s:hg,r:rr()*6.28})}
  // 網格與材質
  const p=[],u=[],nn=[],ix=[];const quad=(ax,az,u0)=>{const b=p.length/3;p.push(-.5*ax,0,-.5*az,.5*ax,0,.5*az,.5*ax,1,.5*az,-.5*ax,1,-.5*az);u.push(u0,0,u0+.5,0,u0+.5,1,u0,1);for(let i=0;i<4;i++)nn.push(0,1,0);ix.push(b,b+1,b+2,b,b+2,b+3)};
  quad(1,0,0);quad(0,1,.5);const geo=new THREE.BufferGeometry();geo.setAttribute('position',new THREE.Float32BufferAttribute(p,3));geo.setAttribute('uv',new THREE.Float32BufferAttribute(u,2));geo.setAttribute('normal',new THREE.Float32BufferAttribute(nn,3));geo.setIndex(ix);
@@ -8081,8 +8202,9 @@ async function act1Models(){try{
   for(let k=0;k<4;k++){const[ax,ay]=C[k],[bx,by]=C[k+1],L=Math.hypot(bx-ax,by-ay),n=Math.max(1,Math.round(L/2.22)),sl=L/n,rot=Math.atan2(by-ay,bx-ax);
    for(let i=0;i<n;i++){if(k===1&&(i===Math.floor(n/2)||i===Math.floor(n/2)-1))continue;const t=(i+.5)/n,X=ax+(bx-ax)*t,Y=ay+(by-ay)*t;
     if(blocked(X,Y,gridH(X,Y)))continue;const r=P('FN1',{X,Y,rot,s:sl/1.9,col:null},15,45,150);if(r){n0++;colBox(X,Y,rot,sl/2,.12,r.top)}}}
-  const HB=[[192,420,.3],[193.5,421,.4],[192.7,420.5,.35,1],[214,438,1.9],[220,424,.8],[201,441,2.6],[224,436,1.3]];
-  for(const[X,Y,a,up]of HB){const r=P('HB1',{X,Y,rot:a,s:.68,y:up?gridH(X,Y)+.42:undefined,col:null},15,40,110);   /* 12-14 乾草捆改成烘焙低面數版（近 6000／中 1500／遠 400 面，草絲細節烤進法線貼圖） */if(r&&!up)colCircle(X,Y,.55,r.top)}
+  // 上捆壓在兩個下捆的內側邊緣，保留約 3 mm 草絲間隙。
+  const HB=[[192,420,.3],[193.5,421,.4],[192.73,420.41,.35,1],[214,438,1.9],[220,424,.8],[201,441,2.6],[224,436,1.3]];
+  for(const[X,Y,a,up]of HB){const r=P('HB1',{X,Y,rot:a,s:.68,y:up?gridH(X,Y)+.356:undefined,col:null},15,40,110);   /* 12-14 乾草捆改成烘焙低面數版（近 6000／中 1500／遠 400 面，草絲細節烤進法線貼圖） */if(r&&!up)colCircle(X,Y,.55,r.top)}
   // 12-16 SHD 牧棚（製作人 Meshy 建模；近 1.6 萬／中 4000／遠 1000 面）：背靠西側柵欄、開口朝東對著牧場，高 2.6 m。
   //   模型比四面圖淺（棚身深約寬的 1/4，設計 0.8），屋頂成左右斜；當「靠欄餵食棚」擺，背面貼柵欄看不出深度。製作人若重做再換。
   {const X=183.3,Y=430,r=P('SHD',{X,Y,rot:Math.PI/2,h:2.6,col:null},20,60,150);if(r)colBox(X,Y,Math.PI/2,r.hx*.92,r.hz*.85,r.top)}
@@ -8336,7 +8458,7 @@ async function placeModels(){
   // 12-11 S5 廢棄郵筒：梅朵原任務 01 舊郵筒 (420,250)；正面朝東（玩家出西門過來的方向），稍微下沉像半埋；高 1.45 m
   {const g=gridH(420,250);const r=PM('S5',{X:420,Y:250,rot:Math.PI/2,h:1.45,y:g-.08,cg:null,col:null},15,45,130);if(r)colCircle(420,250,.62,g+1.4)}
   // 12-11 A31 街角郵筒（TOWN 裡 4 個 A-31）：模型背面也有投信口（製作人已接受、不重建）→ 一律背貼牆、正面朝街；高 1.4 m，石底座半徑約 0.52 m、背後門閂凸出 0.53 m
-  //   座標＝用碰撞往外探到的牆面＋0.53＋0.03 m；底部取底座一圈地面最低點（不浮空，坡上高的一側石座埋 ≤0.1 m）
+  //   座標按塔腳、民居梁柱最外緣再讓出郵筒背閂與底座；底部取底座一圈地面最低點（不浮空，坡上高的一側石座埋 ≤0.1 m）
   //   西門：南側城門塔北面（面向城門通道與大街）　南門：橋頭正前方民居南牆（窗下、避開東南角柱與門廊）
   //   東橋：大街往城東橋的巷子西側民居東牆（避開東北角柱）　北門：進城第一棟民居北牆（避開東北角柱）
   //   佔地、碰撞（半徑 0.5 m＝石底座）放進 LATE，等自動佈局跑完才登記

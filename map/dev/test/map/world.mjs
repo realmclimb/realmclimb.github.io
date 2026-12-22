@@ -27,8 +27,7 @@ const shell = () => {
   return p
 }
 
-export async function loadWorld({ map, models = path.join(map, 'm'), quiet = true } = {}) {
-  const html = readFileSync(path.join(map, 'index.html'), 'utf8')
+export async function loadWorld({ map, models = path.join(map, 'm'), quiet = true, html = readFileSync(path.join(map, 'index.html'), 'utf8') } = {}) {
   const from = html.indexOf('function startRealm(trial,motion,rcRules){'), boot = html.indexOf('\n(async()=>{\n const overlay=')
   if (from < 0 || boot < from) throw Error('index.html 的啟動段落已變更，world.mjs 要跟著改')
   let code = html.slice(from, boot)
@@ -59,7 +58,7 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
  await a17Models()
  if(typeof gateModels==='function')await gateModels()
  footGrid()
- return {SPAWN:[...SPAWN,...(typeof QSOLO==='undefined'?[]:QSOLO)],SPEC,MAIN,MAINN,MARK,PR,mobFree,mobWidth,rockGrid,turfAt,
+ return {CVG,SPAWN:[...SPAWN,...(typeof QSOLO==='undefined'?[]:QSOLO)],SPEC,MAIN,MAINN,MARK,PR,mobFree,mobWidth,rockGrid,turfAt,
  prepare(R){WOLFMOD={R};mateless=true},
  scanGrass(emit){const Q=QUAL.extreme,st=Q.spacing;for(let j=0;j<=1100/st;j++)for(let i=0;i<=1200/st;i++){
  const hx=hash(i,j),hy=${grass.replace('Math.hypot(x-grassX,y-grassY)>RAD||','')}
