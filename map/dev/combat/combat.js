@@ -2374,7 +2374,7 @@ function deerFlee(m,A,d,face,dt){
  if(!c.escapeNav&&!c.route&&navLine(m,m.X,m.Y,m.X+2.4*Math.sin(h),m.Y+2.4*Math.cos(h),z)
     &&navTurnClear(m,m.X,m.Y,m.head,h,z,A.X,A.Y,false)){
   c.guard=false
-  mobFace(m,ang(h-m.head),12,dt)
+  mobTurn(m,CL(ang(h-m.head),-dt*12,dt*12))
   if(Math.abs(ang(h-m.head))<.55)mobAccel(m,dt,v)
   else m.v1=0
  }else{
@@ -2518,10 +2518,10 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
     if(c.jam>.25){
      navFollow(m,A.X,A.Y,dt)
      navMove(m,dt,speed)
-     if(c.route.i>=c.route.points.length&&!c.route.job)c.jam=0
+     if(!c.route||c.route.i>=c.route.points.length&&!c.route.job)c.jam=0
     }else{
      mobMoveTo(m,dt,A.X,A.Y,speed)
-     c.jam=m.v1>.4?0:(c.jam||0)+dt
+     c.jam=m.v1>.4||Math.abs(m.wv||0)>1.5?0:(c.jam||0)+dt   /* 正在原地轉過來不算被擋住 */
     }
    }else{mobAccel(m,dt,0);if(m.v1<1)mobFace(m,ang(face-m.head),5,dt)}locoAnim(m)}
   // 等待者依物種的半徑同向繞行。相向時兩隻會互擋，第三隻反覆搶到名額。

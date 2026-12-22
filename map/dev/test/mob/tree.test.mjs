@@ -17,7 +17,7 @@ const code=[
  section(html,'const S1T=',',s1M=')+';',
  section(html,'const TCN=','function placeTrees('),
  section(combat,'const MOBPTS=','function mobReach('),
- section(combat,'function navLine(','function navTick('),
+ section(combat,'const badGround=','function shortMove('),section(combat,'function navLine(','function navTick('),
  '({registerTrunk,TREECOL,treeCol,treeBlocked,blocked,mobFree,navLine,COLS})'
 ].join('\n')
 function world(){
