@@ -142,10 +142,9 @@ export function cover(T, sk, table) {
     depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })
   if (!sk.geometry.attributes.mantleInset)
     sk.geometry.setAttribute('mantleInset', new T.BufferAttribute(table.inset, 3))
-  const key = source.customProgramCacheKey()
   for (const m of [mat, depth]) {
     m.skinning = true
-    m.customProgramCacheKey = () => key + '-wolf-inset'
+    m.customProgramCacheKey = () => source.customProgramCacheKey() + '-wolf-inset' // 每次問來源，來源的效果拿掉時這裡也跟著換程式
     m.onBeforeCompile = (shader, renderer) => {
       if (m === mat) source.onBeforeCompile(shader, renderer)
       shader.vertexShader =

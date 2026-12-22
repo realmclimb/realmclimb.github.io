@@ -7914,8 +7914,8 @@ async function loadHero(){try{
 // 創角角色每格要做的：頭的大小、頭髮擺動；頭髮受光方向跟地圖太陽一致
 // 顏色：創角頁輸出是 sRGB、地圖是線性輸出（整張地圖的光照都照線性調好了），角色直接放進來會偏暗偏橘、頭髮變黑。
 //   只在主角的材質最後補一次 sRGB 轉換，讓顏色跟創角頁看到的一樣（地圖其他東西不動）。頭髮是後載的，所以每隔一段時間檢查一次新材質。
-function ccSRGB(root){root.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;/* 頭髮在著色器裡才移到頭上，外框球不準，會被誤裁掉 */for(const m of[].concat(o.material)){if(!m||m.userData.srgb)continue;m.userData.srgb=1;const pb=m.onBeforeCompile,k0=m.customProgramCacheKey();/* 快取鍵要用包之前的（身體、頭髮的著色器不同，鍵一樣會共用錯程式） */
- m.onBeforeCompile=function(sh,r){pb&&pb.call(this,sh,r);sh.fragmentShader=sh.fragmentShader.replace('#include <encodings_fragment>','gl_FragColor = LinearTosRGB( gl_FragColor );')};m.customProgramCacheKey=()=>k0+'|srgb';m.needsUpdate=true}})}
+function ccSRGB(root){root.traverse(o=>{if(!o.isMesh)return;o.frustumCulled=false;/* 頭髮在著色器裡才移到頭上，外框球不準，會被誤裁掉 */for(const m of[].concat(o.material)){if(!m||m.userData.srgb)continue;m.userData.srgb=1;const pb=m.onBeforeCompile,k0=m.customProgramCacheKey;/* 快取鍵要用包之前的（身體、頭髮的著色器不同，鍵一樣會共用錯程式） */
+ m.onBeforeCompile=function(sh,r){pb&&pb.call(this,sh,r);sh.fragmentShader=sh.fragmentShader.replace('#include <encodings_fragment>','gl_FragColor = LinearTosRGB( gl_FragColor );')};m.customProgramCacheKey=()=>k0.call(m)+'|srgb';m.needsUpdate=true}})}
 let ccT=0;function ccTick(dt){if(!CCH||heroRoot!==CCH.root())return;CCH.key.position.copy(sun.position).sub(sun.target.position);if(CCH.api&&CCH.api.C)CCH.api.C.groundY=walkTop(P.X,P.Y,P.y+.3);   /* 12-15 長髮擺動貼地：頭髮粒子不低於腳下地面（f1sway 用 C.groundY，原本固定 0；Astra 審查 #106 翻滾穿地） */
  CCH.tick(dt);if((ccT-=dt)<=0){ccT=.5;ccSRGB(heroRoot)}}
 // NPC（v6 起 14 位全放，見下方 NPCS）

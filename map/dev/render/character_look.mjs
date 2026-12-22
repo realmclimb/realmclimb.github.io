@@ -165,6 +165,7 @@ export function createCharacterLook(T, scene, ground, walkTop) {
     alpha.array[batch.count++] = a
   }
   function restore(m, rec) {
+    rec.live = false // 就算已被別的模組包在裡面拿不掉，也不再加任何東西
     if (m.onBeforeCompile === rec.hook) m.onBeforeCompile = rec.old
     if (m.customProgramCacheKey === rec.id) m.customProgramCacheKey = rec.key
     m.needsUpdate = true
@@ -185,13 +186,15 @@ export function createCharacterLook(T, scene, ground, walkTop) {
     const bounds = new T.Vector2(min.y, 1 / Math.max(0.01, max.y - min.y))
     const old = m.onBeforeCompile,
       key = m.customProgramCacheKey,
-      k = key.call(m) + '|character:' + kind
-    const id = () => k
+      state = { old, key, frame, live: true }
+    const id = () => key.call(m) + (state.live ? '|character:' + kind : '')
     function hook(sh, r) {
       old.call(this, sh, r)
-      finish(sh, kind, light, bounds)
+      if (state.live) finish(sh, kind, light, bounds)
     }
-    active.set(m, { old, key, id, hook, frame })
+    state.id = id
+    state.hook = hook
+    active.set(m, state)
     m.onBeforeCompile = hook
     m.customProgramCacheKey = id
     m.needsUpdate = true
