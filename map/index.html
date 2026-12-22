@@ -1475,7 +1475,7 @@ function updLilies(){if(!LILY)return;const lv=waterAt(LILY.L[0]?.[0]||600,LILY.L
 // 12-22 廣場鋪面：原本一整片淺色石灰岩，白天過亮又看不出是石板。改成一圈一圈的扇形石板，每塊深淺不同、縫線收暗；遠看自動併成平均色，不會閃。
 const plazaDamp={value:0};   // 廣場石板的濕度，和街面一起變濕、積水、變乾
 function plazaStone(me,cx,cy){
- const m=me.material;m.color.setHex(0xc9bba4);m.customProgramCacheKey=()=>'plaza13';
+ const m=me.material;m.color.setHex(0xc2b8a8);m.customProgramCacheKey=()=>'plaza13';
  m.onBeforeCompile=sh=>{sh.uniforms.mid={value:new THREE.Vector2(cx,cy)};sh.uniforms.damp=plazaDamp;
   sh.vertexShader='varying vec2 vFlat;uniform vec2 mid;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFlat=vec2(position.x+600.,550.-position.z)-mid;');
   sh.fragmentShader='varying vec2 vFlat;uniform float damp;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
