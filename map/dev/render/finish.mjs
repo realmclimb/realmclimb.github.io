@@ -17,7 +17,7 @@ uniform vec2 aroundCell,lens;
 uniform highp sampler2D vistaZ;
 uniform mat4 vistaFromEye,nearFromEye;
 uniform float vistaBias,hasVista,vistaTexel;
-uniform float hasAround;
+uniform float hasAround,dark;
 varying vec2 coord;
 float eye(vec2 p){
  float z=texture2D(depth,p).x;
@@ -59,7 +59,8 @@ float distantShade(float z){
 vec3 settle(vec3 c,vec4 a){
  // 直射陽光下的面只壓一點，背光面壓足。遮蔽帶一點物體本身的顏色，避免變成髒灰。
  float y=dot(c,vec3(.2126,.7152,.0722));
- float shade=mix(1.,a.a,mix(1.,.5,smoothstep(.42,.86,y)));
+ // 夜裡天光本來就少，遮蔽減輕，暗處的人物和野獸仍看得清楚。
+ float shade=mix(1.,a.a,mix(1.,.5,smoothstep(.42,.86,y))*(1.-.45*dark));
  vec3 k=c*c;
  vec3 tint=mix(vec3(shade),pow(vec3(shade),vec3(1.18)-.42*c),.75);
  k*=tint;
@@ -160,7 +161,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     lightField: { value:null },
     glowNear: { value:null },
     glowFar: { value:null },
-    around: { value:null }, aroundCell: { value:new T.Vector2(1,1) }, hasAround: { value:0 }, lens: { value:new T.Vector2() },
+    around: { value:null }, aroundCell: { value:new T.Vector2(1,1) }, hasAround: { value:0 }, dark: { value:0 }, lens: { value:new T.Vector2() },
     vistaZ: { value:null }, vistaFromEye: { value:new T.Matrix4() }, nearFromEye: { value:new T.Matrix4() },
     vistaBias: { value:0 }, hasVista: { value:0 }, vistaTexel: { value:0 },
   }
@@ -239,6 +240,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
       }
       const far=api.vista?.map.value&&uniforms.hasLight.value?api.vista:null, e=view.projectionMatrix.elements
       uniforms.lens.value.set(1/e[0],1/e[5])
+      uniforms.dark.value=sun?Math.max(0,Math.min(1,(.85-sun.intensity)/.3)):0
       uniforms.hasVista.value=far?1:0
       uniforms.vistaZ.value=far?far.map.value:null
       if(far){

@@ -84,7 +84,7 @@ export function createAirlife(T, { scene, wind, ground }) {
     u.eye.value.copy(camera.position)
     u.floor.value = ground(camera.position.x + 600, 550 - camera.position.z)
     u.scale.value = height * camera.projectionMatrix.elements[5] * .5
-    u.night.value = Math.max(0, Math.min(1, (.62 - sun.intensity) / .3))
+    u.night.value = Math.max(0, Math.min(1, (.85 - sun.intensity) / .25))
     u.dry.value = Math.max(0, 1 - rain * 3)
     u.light.value.copy(sun.color).multiplyScalar(Math.min(1.1, .35 + sun.intensity * .7))
     // 蝴蝶跟著玩家搬家：離太遠的挪到附近有草的地方，在畫面外才搬
