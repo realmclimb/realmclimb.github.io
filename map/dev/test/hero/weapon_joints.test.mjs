@@ -26,6 +26,7 @@ for (const [name, t] of sets) {
   test(name + ' 每一格的手肘、手腕都在人體範圍內（肘不反折、腕不脫臼）', () => {
     for (const [key, [s, n]] of Object.entries(t.ranges)) for (let i = 0; i <= n; i++) for (const side of [1, -1]) {
       const a = angles(d, (s + i) * width, sex, side), id = `${key} 第 ${i} 格${side > 0 ? '左' : '右'}手 ${JSON.stringify(a)}`, calm = LOOP.test(key)
+      if (name === 'gsm' && t.ranges.pivot) assert.ok(Math.max(Math.abs(a.尺偏), Math.abs(a.掌屈)) <= 20, id)
       assert.ok(a.肘彎 > -6 && a.肘彎 < 148, id); assert.ok(a.尺偏 > (calm ? -22 : -31) && a.尺偏 < (calm ? 40 : 49), id); assert.ok(Math.abs(a.掌屈) < 62, id)
     }
   })

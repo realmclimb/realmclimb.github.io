@@ -63,7 +63,11 @@ function attach(T, owner, root, sex, kind, clip) {
     o.name = 'trial-' + clip.gear[i]
     return o
   })
+  const hip = clip.ranges.pivot && bones.Hips?.position.clone()
+  if (hip) for (const n of ['Spine','Neck','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot'])
+    changed.push([bones[n],bones[n].quaternion.clone()])
   const save = () => {
+    if (hip) hip.copy(bones.Hips.position)
     for (const [b, q] of changed) q.copy(b.quaternion)
   }
   let active = false,
@@ -72,6 +76,7 @@ function attach(T, owner, root, sex, kind, clip) {
   function restore() {
     if (!active) return
     active = false
+    if (hip) bones.Hips.position.copy(hip)
     for (const [b, q] of changed) b.quaternion.copy(q)
     sw.visible = on
   }

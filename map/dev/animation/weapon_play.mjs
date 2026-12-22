@@ -1,6 +1,6 @@
 // 新版武器姿勢的播放器（資料由 weapons/pose/ 在 Blender 重擺後匯出）。
-// 只做三件事：依遊戲目前的片段與時間取出手臂角度、讓武器跟著手或掛在背上、換動作時短暫交接。
-// 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
+// 依原動作時間播放，掛點與片段之間短暫交接。雙手劍另外修正插值後的掌距。
+// 沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
 const SAME = { MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 export const FADE = 0.1
@@ -19,6 +19,31 @@ export function playback(T, clip, bones, objects, palms) {
   const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q() }))
   const close = [0, 0], start = [0, 0]
   let old = null, age = FADE, first = true
+  // 男角雙手劍的拔收、換邊與下肢支撐均在原有判定之後顯示。
+  const pair = !!ranges.pivot
+  const wrist = pair ? wristLimit(T) : null
+  const closeGrip = pair ? gripClosure(T, arms) : null
+  let side = 0, stance = 0
+  const feet = pair && bones.Hips && [bones.LeftFoot, bones.RightFoot]
+  const footY = () => {
+    bones.Hips.updateWorldMatrix(true, true)
+    return (feet[0].matrixWorld.elements[13] + feet[1].matrixWorld.elements[13]) * .5
+  }
+  function posture() {
+    if (!feet) return
+    bones.Spine.rotateX(side * Math.PI * 21 / 180)
+    bones.Neck.rotateX(-side * Math.PI / 20)
+    if (stance > 0) {
+      const before = footY()
+      for (const s of ['Left', 'Right']) {
+        const spread = (s === 'Left' ? -1 : 1) * stance * .14
+        bones[s+'UpLeg'].rotateZ(spread).rotateX(-.065 * stance)
+        bones[s+'Leg'].rotateX(.13 * stance)
+        bones[s+'Foot'].rotateX(-.065 * stance).rotateZ(-spread)
+      }
+      bones.Hips.position.y += (before - footY()) / Math.max(1e-6, bones.Hips.parent.matrixWorld.getMaxScaleOnAxis())
+    }
+  }
   // 換到另一個掛點（手 ↔ 背）時，把舊位置換算到新掛點的座標，交接才不會跳
   const holder = (on) => hands[on] || chest
   function rebase(g, on) {
@@ -28,7 +53,21 @@ export function playback(T, clip, bones, objects, palms) {
     g.fromOn = on
   }
   return (p, n, action, dt) => {
-    const [key, u] = pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1), id = key || (p ? 'up' : 'dn') + n
+    let [key, u] = pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1)
+    if (pair) {
+      const want = +(key === 'up:MH_RUN')
+      const stand = +(key === 'up:Idle')
+      stance = first ? stand : stance + T.MathUtils.clamp(stand - stance, -7 * dt, 7 * dt)
+      const turn = want || key === 'up:Idle' || key === 'up:MH_WALK' || key === 'up:Sword_Idle'
+      const speed = turn ? 2.75 : 10
+      side = first ? want : side + T.MathUtils.clamp(want - side, -dt * speed, dt * speed)
+      if (turn && side > 0 && side < 1) {
+        key = 'pivot'
+        u = T.MathUtils.smoothstep(side, 0, 1)
+      }
+      posture()
+    }
+    const id = key || (p ? 'up' : 'dn') + n
     if (old !== id) {
       if (!first) {
         age = 0
@@ -50,6 +89,7 @@ export function playback(T, clip, bones, objects, palms) {
     arms.forEach((bone, j) => {
       const q = a < 0 ? shown[j].copy(bone.quaternion) : quat(4 * j, shown[j])
       if (k < 1) q.slerpQuaternions(from[j], r.copy(q), k)
+      if (wrist && key && j % 4 === 3) wrist(q, j === 3 ? 1 : -1)
       bone.quaternion.copy(q)
     })
     for (let j = 0; j < 2; j++) {
@@ -58,6 +98,7 @@ export function playback(T, clip, bones, objects, palms) {
       close[j] = start[j] + (to - start[j]) * k
       palms[j](close[j])
     }
+    if (closeGrip && close[0] > .99 && close[1] > .99) closeGrip()
     chest.updateWorldMatrix(true, true)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
@@ -79,5 +120,77 @@ export function playback(T, clip, bones, objects, palms) {
       g.o.updateMatrixWorld(true)
     })
     return key
+  }
+}
+// 在兩個握好的關鍵格之間，各關節分開球面插值，掌心不會沿同一路徑。
+// 以兩個鎖骨、兩個上臂的小轉角消掉掌距殘差。不平移骨頭，不再彎手腕。
+function gripClosure(T, arms) {
+  const vec = () => new T.Vector3(), quat = () => new T.Quaternion()
+  const error = vec(), axis = vec(), inverse = quat(), turn = quat(), jac = new T.Matrix3()
+  const chain = [0, 4].map((offset, i) => {
+    const [collar, arm, fore, hand] = arms.slice(offset, offset + 4)
+    const wrist = vec(), fromArm = vec(), fromCollar = vec()
+    const grip = i ? vec().set(-.046,.084,-.159) : vec().set(.046,.084,-.017)
+    function sample() {
+      wrist.copy(grip).applyQuaternion(hand.quaternion).add(hand.position)
+      fromArm.copy(wrist).applyQuaternion(fore.quaternion).add(fore.position)
+        .applyQuaternion(arm.quaternion).applyQuaternion(collar.quaternion)
+      fromCollar.copy(arm.position).applyQuaternion(collar.quaternion).add(fromArm)
+      error.addScaledVector(fromCollar, i ? -1 : 1).addScaledVector(collar.position, i ? -1 : 1)
+    }
+    function rotate(bone, delta, factor) {
+      axis.crossVectors(delta, error).multiplyScalar((i ? 1 : -1) * factor)
+      const angle = axis.length()
+      if (angle < 1e-7) return
+      if (bone === arm) axis.applyQuaternion(inverse.copy(collar.quaternion).invert())
+      turn.setFromAxisAngle(axis.multiplyScalar(1 / angle), Math.min(.19, angle))
+      bone.quaternion.premultiply(turn)
+    }
+    return { sample, fromArm, fromCollar, apply() {
+      rotate(arm, fromArm, 1)
+      rotate(collar, fromCollar, .35)
+    } }
+  })
+  function add({x,y,z}, k) {
+    const e = jac.elements
+    e[0]+=k*(y*y+z*z); e[4]+=k*(x*x+z*z); e[8]+=k*(x*x+y*y)
+    e[1]-=k*x*y; e[2]-=k*x*z; e[5]-=k*y*z
+  }
+  return () => {
+    for (let j=0;j<6;j++) {
+      error.set(0,0,0)
+      chain[0].sample(); chain[1].sample()
+      if (error.lengthSq()<1e-6) break
+      jac.set(.001,0,0,0,.001,0,0,0,.001)
+      for (const part of chain) { add(part.fromArm,1); add(part.fromCollar,.35) }
+      const e=jac.elements
+      e[3]=e[1]; e[6]=e[2]; e[7]=e[5]
+      error.applyMatrix3(jac.invert())
+      chain[0].apply(); chain[1].apply()
+    }
+  }
+}
+
+// 前臂局部座標，沿用 arm.py 的尺偏和掌屈定義。
+// 兩個合法四元數間的球面插值仍可能越界，特別是換邊時。
+function wristLimit(T) {
+  const V = () => new T.Vector3()
+  const axis = V().set(0, 1, 0), thumb = V(), y = V(), t = V(), neutral = V(), palm = V(), x = V()
+  const basis = new T.Matrix4(), limit = Math.PI / 9
+  return (q, sign) => {
+    thumb.set(0, 0, 1).applyQuaternion(q)
+    y.copy(axis).applyQuaternion(q)
+    let d = Math.asin(T.MathUtils.clamp(thumb.y, -1, 1))
+    t.set(thumb.x, 0, thumb.z).normalize()
+    neutral.copy(axis).multiplyScalar(Math.cos(d)).addScaledVector(t, -Math.sin(d))
+    palm.crossVectors(thumb, neutral).multiplyScalar(-sign)
+    let e = Math.atan2(y.dot(palm), y.dot(neutral))
+    if (Math.max(Math.abs(d), Math.abs(e)) <= limit) return
+    d = T.MathUtils.clamp(d, -limit, limit)
+    e = T.MathUtils.clamp(e, -limit, limit)
+    thumb.copy(t).multiplyScalar(Math.cos(d)).addScaledVector(axis, Math.sin(d))
+    neutral.copy(axis).multiplyScalar(Math.cos(d)).addScaledVector(t, -Math.sin(d))
+    y.copy(neutral).multiplyScalar(Math.cos(e)).addScaledVector(palm, Math.sin(e))
+    q.setFromRotationMatrix(basis.makeBasis(x.crossVectors(y, thumb), y, thumb))
   }
 }
