@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { tracks } from '../../animation/weapon_tracks.mjs'
 import { valid } from '../../animation/weapon_trial.mjs'
 import { sample } from '../../animation/weapon_pose.mjs'
+import { BODY_WIDTH } from '../../animation/weapon_play.mjs'
 
 const kinds = ['gs', 'sh', 'bo', 'st', 'tw']
 test('多人的試用欄位只接受五個代號，舊版與未知值仍是單手劍', () => {
@@ -23,7 +24,14 @@ test('男女上肢資料與內容章相符，所有片段可達且沒有缺格',
         assert.equal(from, end)
         end += count + 1
       }
-      assert.equal(buf.length, end * (34 + gear.length * 7) * 2)
+      // 站姿與跑步前傾的腰腿資料接在後面
+      let legs = 0
+      for (const [from, count] of Object.values(tracks[k + s].body || {})) {
+        assert.equal(from, legs)
+        legs += count + 1
+      }
+      assert.equal(buf.length, (end * (34 + gear.length * 7) + legs * BODY_WIDTH) * 2)
+      if (tracks[k + s].pose === 2) continue // 新版資料依遊戲片段名取段，由 weapon_joints.test.mjs 檢查
       for (const p of [0, 0.36, 1])
         for (const clip of [
           'Idle',

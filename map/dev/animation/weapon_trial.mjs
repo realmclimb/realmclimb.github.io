@@ -1,6 +1,7 @@
 import { assets } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
+import { BODY, SLANT, playback } from './weapon_play.mjs'
 const labels = new Map([
   ['', '原本裝備'],
   ['gs', '雙手劍'],
@@ -28,17 +29,23 @@ function hands(T, root, bones, sex, kind, body) {
       }
     }
     hand.curl(radius, kind === 'gs' && !!j)
-    const closed = idx.flatMap((i) => [position.array[i], normal.array[i]])
-    let last = 1
-    return (t) => {
+    const take = () => idx.flatMap((i) => [position.array[i], normal.array[i]])
+    const closed = take()
+    // 斜握另解一份握拳形狀：握柄從食指根斜到掌根，手指照樣包住，不會被刀柄穿過
+    if (SLANT[kind]) hand.curl(radius, kind === 'gs' && !!j, SLANT[kind])
+    const slanted = SLANT[kind] ? take() : closed
+    let last = NaN,
+      tilt = NaN
+    return (t, lean = 0) => {
       hand.articulate(t)
-      if (last === t) return
+      if (Math.abs(last - t) < 1e-4 && Math.abs(tilt - lean) < 0.01) return
       last = t
+      tilt = lean
       for (let j = 0; j < idx.length; j++) {
         const i = idx[j],
           k = 2 * j
-        position.array[i] = open[k] + t * (closed[k] - open[k])
-        normal.array[i] = open[k + 1] + t * (closed[k + 1] - open[k + 1])
+        position.array[i] = open[k] + t * (closed[k] + lean * (slanted[k] - closed[k]) - open[k])
+        normal.array[i] = open[k + 1] + t * (closed[k + 1] + lean * (slanted[k + 1] - closed[k + 1]) - open[k + 1])
       }
       position.needsUpdate = normal.needsUpdate = true
     }
@@ -65,20 +72,33 @@ function attach(T, owner, root, sex, kind, clip) {
   const save = () => {
     for (const [b, q] of changed) q.copy(b.quaternion)
   }
+  const torso = BODY.map((k) => [bones[k], new T.Quaternion()]),
+    pelvis = new T.Vector3()
   let active = false,
+    bent = false,
     sw,
     on
+  const shown = (hide) => {
+    sw = owner.sword
+    return sw && sw.parent && !sw.userData.pick && !hide && sw.visible
+  }
   function restore() {
+    if (bent) {
+      bent = false
+      for (const [b, q] of torso) b.quaternion.copy(q)
+      bones.Hips.position.copy(pelvis)
+    }
     if (!active) return
     active = false
     for (const [b, q] of changed) b.quaternion.copy(q)
     sw.visible = on
   }
-  let play, custom
+  let play, custom, bend
   try {
     const palms = hands(T, root, bones, sex, kind, body)
     custom = body.geometry
-    play = player(T, kind, clip, bones, parts, palms, root, sex)
+    play = clip.pose === 2 ? playback(T, clip, bones, parts, palms, SLANT[kind]) : player(T, kind, clip, bones, parts, palms, root, sex)
+    bend = play.body
   } catch (e) {
     if (body.geometry !== base) {
       body.geometry.dispose()
@@ -109,9 +129,18 @@ function attach(T, owner, root, sex, kind, clip) {
   return {
     restore,
     dispose,
+    carry(on) {
+      play.carry = on
+    },
+    // 站姿與前傾要在貼地之前套上，腳掌才會落在地面
+    body(dt, p, n, act, hide) {
+      if (!bend || !shown(hide)) return
+      for (const [b, q] of torso) q.copy(b.quaternion)
+      pelvis.copy(bones.Hips.position)
+      bent = bend(p, n, act, dt, root.parent)
+    },
     step(dt, p, n, act, charging, hide) {
-      sw = owner.sword
-      if (!sw || !sw.parent || sw.userData.pick || hide || !sw.visible) {
+      if (!shown(hide)) {
         for (const o of parts) o.visible = false
         delete owner.weaponFX
         return
@@ -134,6 +163,8 @@ function attach(T, owner, root, sex, kind, clip) {
 // 外觀只存活於該次頁面。不同角色可共用模型，手指幾何與過渡狀態不可共用。
 export function trial(T, local, notify) {
   const slots = new WeakMap()
+  // 雙手劍走跑的兩個方案：兩手拖劍（預設）、單手扛肩。只給預覽比較用，不存檔、不同步
+  let carry = new URLSearchParams(location.search).get('carry') === '1'
   let choice = '',
     problem = ''
   function drop(actor) {
@@ -164,7 +195,17 @@ export function trial(T, local, notify) {
     if (!s.data || s.failed) return
     try {
       s.rig ??= attach(T, actor, root, sex, kind, s.data)
+      s.rig.carry(actor === local && carry)
       s.rig.step(dt, p, n || '', act, charging, hide)
+    } catch (e) {
+      fail(s, actor, e)
+    }
+  }
+  function body(actor, ...a) {
+    const s = slots.get(actor)
+    if (!s?.rig) return
+    try {
+      s.rig.body(...a)
     } catch (e) {
       fail(s, actor, e)
     }
@@ -207,6 +248,14 @@ export function trial(T, local, notify) {
     buttons.push(b)
     bar.append(b)
   }
+  const alt = document.createElement('button')
+  alt.type = 'button'
+  alt.onclick = (e) => {
+    e.stopPropagation()
+    carry = !carry
+    paint()
+  }
+  bar.append(alt)
   const msg = document.createElement('small')
   msg.style.flexBasis = '100%'
   msg.setAttribute('role', 'status')
@@ -219,6 +268,8 @@ export function trial(T, local, notify) {
         'padding:6px 10px;border-radius:5px;cursor:pointer;border:1px solid ' +
         (on ? '#ffe4aa;background:#71552e;color:white' : '#786345;background:#24212a;color:#ecd9b9')
     }
+    alt.textContent = carry ? '走跑：單手扛肩' : '走跑：雙手握劍'
+    alt.style.cssText = 'padding:6px 10px;border-radius:5px;cursor:pointer;border:1px dashed #a98d58;background:#24212a;color:#ecd9b9;display:' + (choice === 'gs' ? '' : 'none')
     msg.textContent = problem || '只換造型與握姿，弓與法杖也使用近戰。關閉分頁即還原。'
   }
   paint()
@@ -246,7 +297,11 @@ export function trial(T, local, notify) {
     get choice() {
       return choice
     },
+    body(dt, p, n, act, hide) {
+      body(local, dt, p, n || '', act, hide)
+    },
     remote(r, p, dt) {
+      body(r, dt, p, r.anim.n || '', r.cur, r.mining)
       update(
         r,
         r.root,

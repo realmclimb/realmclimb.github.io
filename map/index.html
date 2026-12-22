@@ -8674,13 +8674,13 @@ function step(dt){
  gripTick();bladeState.rig?.pose(motion&&heroContact&&!first&&!CCMODE?motion.blade(bladeState.p,DRAW_GRIP):bladeState.p,bladeState.dir<0);ccTick(dt);wallLOD();stepFx(dt);stepWalkers(dt);for(const n of NPCMIX){const d=Math.hypot(n.X-P.X,n.Y-P.Y);n.g.visible=d<160;if(d<90)n.mx.update(dt);if(n.lod&&n.g.visible){const far=n.g.position.distanceTo(camera.position)>Q.npcNear;n.lod[0].visible=!far;n.lod[1].visible=far}}
  hero.position.copy(E(P.X,P.Y,P.y+(CB.hop||0)));hero.rotation.y=Math.PI-P.head-(CB.visYaw||0);
  motion?.hero?.orient(hero,P)
+ const trialAct=heroCur==='__split'?window.__mpHost?.splitA:heroActs[heroCur],trialN=heroCur==='__split'?window.__mpHost?.splitN:heroCur,trialHide=CCMODE||first||!!window.__mine?.MN?.on;
+ weaponTrial?.body(dt,bladeState.p,trialN,trialAct,trialHide)   /* 拿著試用武器的站姿：先改腰腿，下面貼地才會算到 */
  const ramp=heroSoleAt(P),terrain=Math.abs(P.y-gridH(P.X,P.Y))<.01
  if(heroContact){hero.updateMatrixWorld(true);heroContact.update(dt,(heroActs[heroCur]&&heroActs[heroCur].getClip().name)||'',P.onG&&!P.swim&&!P.climb&&!CB.hop,terrain||!!ramp,stepFoot,ramp)}   /* 本格主角位置、朝向更新後才算貼腳（Codex #61）；12-17 落腳時播腳步聲 */
  motion?.hero?.ground(dt,hero,P,terrain,ramp)
  if(weaponTrial&&window.__mpHost){
-  const h=window.__mpHost,split=heroCur==='__split';
-  weaponTrial.tick(CCH&&heroRoot===CCH.root()?heroRoot:null,CCH?.api.S?.sex,dt,bladeState.p,
-   split?h.splitN:heroCur,split?h.splitA:heroActs[heroCur],!!CB.charge,CCMODE||first||!!window.__mine?.MN?.on)
+  weaponTrial.tick(CCH&&heroRoot===CCH.root()?heroRoot:null,CCH?.api.S?.sex,dt,bladeState.p,trialN,trialAct,!!CB.charge,trialHide)
  }
  if(life){
   const enabled=life.allows(heroCur,bladeState.p)&&!bladeState.dir&&!CB.atk&&!CB.cast&&!CB.guard&&!CB.charge&&!first&&!CCMODE&&P.onG&&!P.swim&&!P.climb&&!CB.dead&&!CB.hop&&!CB.dodge&&!CB.hurt&&!CB.stun&&!window.__mine?.MN?.on&&!window.RC_MODAL&&!(CINE.t<CINE.dur);
