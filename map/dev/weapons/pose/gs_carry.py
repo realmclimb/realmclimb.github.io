@@ -33,7 +33,7 @@ SET = {'MH_WALK': dict(pitch=36, out=13, fwd=2, grip=.285, twist=-4, n=20), 'MH_
 def carry(kit, clip, F, skin):
     c = SET[clip]; n = len(F) - 1; Ws = [lean(kit, W, c['fwd'], c['twist']) for W in F[:-1]]; fields = [Field(skin, W) for W in Ws]; hip = [W['Hips'][1, 3] for W in Ws]; late = lagged(hip, .1); prev = None; done = []
     for i in list(range(n)) * 2:
-        W = Ws[i]; d, spot = rest_on(W, c.get('top', .115), c['pitch'] + 60 * late[i], c['out']); q, e = hand(kit, W, fields[i], d, spot, c['grip'], prev); prev = q; done.append((W, {'R': dict(q['R']), 'L': None}, e, d))
+        W = Ws[i]; d, spot = rest_on(W, c.get('top', .115), c['pitch'] + 60 * late[i], c['out'] + 4 * (kit.sex == 'f')); q, e = hand(kit, W, fields[i], d, spot, c['grip'], prev); prev = q; done.append((W, {'R': dict(q['R']), 'L': None}, e, d))
     done = done[-n:]; print(clip, '最大誤差', round(max(x[2] for x in done), 3), flush=True); out = []; base = [angles(W, kit.sex) for W in F[:-1]]; mean = {k: np.mean([b['L'][k] for b in base]) for k in KEYS}
     ring = [(W, {'R': dict(q['R'])}) for W, q, *_ in done]; ring = ring[-3:] + ring + ring[:3]; smooth(ring, 'R', kit.sex, 2); ring = ring[3:-3]
     for i, (W, q) in enumerate(ring):
