@@ -1712,7 +1712,8 @@ function leanHit(c,dx,dz,lo,hi){
  return false
 }
 function treeBlocked(X,Y,y){const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a)if(c.tree&&treeHit(c,X,Y,y))return true;return false}
-function placeTrees(){seed=5;const add=(t,x,y,hgt,n=1)=>{const h=okSpot(x,y,6);if(h===null)return false;TREES.push({t,x,y,h,s:hgt,r:rnd()*6.28});treeCol(TREES[TREES.length-1]);return true};
+/* 12-22 水門西側棧道正中間長了兩棵橡樹，把路堵死：棧道、橋、坡道上不種，亂數照樣消耗，其他樹不動 */
+function placeTrees(){seed=5;const add=(t,x,y,hgt,n=1)=>{const h=okSpot(x,y,6);if(h===null)return false;if(onWalkway(x,y,1)){rnd();return true}TREES.push({t,x,y,h,s:hgt,r:rnd()*6.28});treeCol(TREES[TREES.length-1]);return true};
  let n=0;for(let i=0;i<14000&&n<1700;i++){const x=40+rnd()*330,y=545+rnd()*340;if(regionIdx(x,y)!==5)continue;if(add(rnd()<.6?'fir':'pine',x,y,13+rnd()*9))n++}
  n=0;for(let i=0;i<5000&&n<170;i++){const x=300+rnd()*350,y=320+rnd()*380;if(regionIdx(x,y)!==9||Math.hypot(x-440,y-545)<45||Math.hypot(x-585,y-352)<25)continue;if(add(rnd()<.5?'oak':'birch',x,y,8+rnd()*5))n++}
  n=0;for(let i=0;i<3000&&n<90;i++){const x=100+rnd()*400,y=60+rnd()*360;if(regionIdx(x,y)!==11||(x>470&&y>160))continue;if(add(rnd()<.7?'oak':'birch',x,y,8+rnd()*5))n++}
@@ -2058,7 +2059,7 @@ function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return 
  const nearTree=(x,y)=>{let m=99;const i0=Math.floor(x/8),j0=Math.floor(y/8);for(let i=i0-2;i<=i0+2;i++)for(let j=j0-2;j<=j0+2;j++){const a=TG.get(i*1000+j);if(a)for(const e of a){const d=Math.hypot(e.x-x,e.y-y);if(d<m)m=d}}return m};
  const PG=new Map();for(const[x,y,r]of PROPXY){const k=Math.floor(x/8)*1000+Math.floor(y/8);let a=PG.get(k);if(!a)PG.set(k,a=[]);a.push([x,y,r])}
  const nearProp=(x,y)=>{const i0=Math.floor(x/8),j0=Math.floor(y/8);for(let i=i0-2;i<=i0+2;i++)for(let j=j0-2;j<=j0+2;j++){const a=PG.get(i*1000+j);if(a)for(const[px,py,pr]of a)if(Math.hypot(px-x,py-y)<pr+1.6)return true}return false};
- const ok=(x,y)=>{const h=okSpot(x,y,4.6);if(h===null||Math.hypot(x-HOME0[0],y-HOME0[1])<9||slopeV(x,y)>.45||nearTree(x,y)<1.8||nearProp(x,y)||blocked(x,y,h))return null;return h};
+ const ok=(x,y)=>{const h=okSpot(x,y,4.6);if(h===null||Math.hypot(x-HOME0[0],y-HOME0[1])<9||slopeV(x,y)>.45||nearTree(x,y)<1.8||nearProp(x,y)||onWalkway(x,y,.4)||blocked(x,y,h))return null;return h};
  // 一叢＝2–5 株擠在一起（灌木帶、樹叢），加少數單株；成片的地方由低頻雜訊決定
  const st=6.5;for(let gx=0;gx<1250/st;gx++)for(let gy=0;gy<1150/st;gy++){const x=gx*st+rr()*st,y=gy*st+rr()*st,r1=rr(),r2=rr();const w=W[regionIdx(x,y)];if(!w)continue;
   const pn=vn(x/34,y/34,4096)*.7+vn(x/11,y/11,4096)*.3,nt=nearTree(x,y),edge=nt>3&&nt<12?.1:0;
@@ -7164,7 +7165,7 @@ function pileGeo(g,loc,H,K){const a=g.attributes.position,ar=a.isInterleavedBuff
  const G=new THREE.BufferGeometry();G.setAttribute('position',new THREE.BufferAttribute(o,3));for(const nm in g.attributes)if(nm!=='position')G.setAttribute(nm,g.attributes[nm]);G.setIndex(g.index);return G}
 async function pileModels(){try{if(!PLSEG.length)return;const gl=await loadGLB('m/PL1.json');let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);
  const K=.5/.45,byH={};for(const[x,y,b,t,pm]of PLSEG){const H=Math.round((t+.5-b)*10)/10;(byH[H]||(byH[H]=[])).push([x,y,t+.5]);/* 頂端高出碼頭面 0.5 m，鐵箍露在外面 */if(pm)pm.visible=false}
- const mat=mPhong(me.material);for(const H in byH){const L=byH[H],im=new THREE.InstancedMesh(pileGeo(me.geometry,me.matrixWorld,+H,K),mat,L.length);im.frustumCulled=false;im.castShadow=true;im.receiveShadow=true;
+ const mat=mPhong(me.material);for(const H in byH){const L=byH[H],im=new THREE.InstancedMesh(pileGeo(me.geometry,me.matrixWorld,+H,K),mat,L.length);im.name='PL1';im.frustumCulled=false;im.castShadow=true;im.receiveShadow=true;
   L.forEach(([x,y,t],i)=>im.setMatrixAt(i,new THREE.Matrix4().compose(E(x,y,t),new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),(x*7.3+y*3.1)%6.28),new THREE.Vector3(K,K,K))));scene.add(im);registerScenery(im,L,145)}
  console.log('pile models ok',PLSEG.length)}catch(e){console.log('pile model fail',e.message)}}
 

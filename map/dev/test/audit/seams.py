@@ -109,6 +109,18 @@ def check_plants(z, meta, ground):
         stat[k] = dict(count=len(M), floating=int((worst > FLOAT).sum()), over20=int((worst > 0.2).sum()), max=float(worst.max()), deepest=float(-gap.min()))
         for j in np.flatnonzero(worst > FLOAT):
             rows.append(dict(kind="植物懸空", key=k, pos=[float(M[j, 0, 3] + 600), float(550 - M[j, 2, 3]), float(M[j, 1, 3])], gap=float(worst[j]), size=float(np.linalg.norm(M[j, :3, 1]))))
+    # 樹幹、灌木叢長在板子上
+    W = np.array([w[:8] for w in meta["walk"]], "f8")
+    for i, k in enumerate(meta["plants"]):
+        M = z[f"pm{i}"].reshape(-1, 16)
+        x, y, h, size = M[:, 12] + 600.0, 550.0 - M[:, 14], M[:, 13], np.linalg.norm(M[:, 4:7], axis=1)
+        pad = 0.5 if k in ("oak", "birch", "fir", "pine", "dead") else 0
+        for n, w in enumerate(W):
+            dx, dy = x - w[0], y - w[1]
+            u, v = dx * w[2] + dy * w[3], -dx * w[3] + dy * w[2]
+            top = w[6] + (w[7] - w[6]) * np.clip((u + w[4]) / (2 * w[4]), 0, 1)
+            for j in np.flatnonzero((abs(u) < w[4] + pad) & (abs(v) < w[5] + pad) & (top < h + size) & (top > h - 0.3)):
+                rows.append(dict(kind="植物擋在走面上", key=k, pos=[float(x[j]), float(y[j]), float(h[j])], gap=0.0, walk=n))
     return rows, stat
 
 
@@ -347,7 +359,7 @@ def check(path, out):
     rows = plants + check_walks(z, meta, ground, info) + objects
     out = Path(out)
     out.mkdir(parents=True, exist_ok=True)
-    (out / "seams.json").write_text(json.dumps(dict(plants=stat, rows=rows), ensure_ascii=False, indent=1, default=float))
+    (out / "seams.json").write_text(json.dumps(dict(plants=stat, rows=rows, gate=meta.get("gate")), ensure_ascii=False, indent=1, default=float))
     n = defaultdict(int)
     for r in rows:
         n[r["kind"]] += 1
@@ -371,7 +383,7 @@ def shot(path, out):
             img = page.evaluate(js, dict(pos=c["at"], eye=c["eye"]))
             (out / (c["name"] + ".jpg")).write_bytes(base64.b64decode(img))
             print(c["name"], flush=True)
-        print("頁面錯誤", errors[:5])
+        print("頁面錯誤", [e for e in errors if "404" not in e][:5])
         b.close()
 
 
