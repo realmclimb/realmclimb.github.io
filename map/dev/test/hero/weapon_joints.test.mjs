@@ -147,3 +147,28 @@ for (const name of ['bom', 'bof']) test(name + ' 弓弦：搭箭時弦的中點�
   assert.ok(far > 0.6, '箭飛離弓 ' + far); assert.ok(Math.abs(last.x) < 0.01 && Math.abs(last.z + 0.1945) < 0.03, '弦彈直')
   play(1, 'MH_WALK', act(0.2, 1), 1 / 60); assert.equal(objects[2].visible, false)
 })
+/* Astra 12-23 退件的六點：都直接用遊戲載入的資料檔與播放器，每秒 60 格 */
+function stage(name) {
+  const t = tracks[name], { root, bones } = rig(), objects = t.gear.map(() => new T.Group()); if (t.show) objects[0].add(bowstring(T)); objects.forEach((o) => bones.Spine2.add(o)); const close = [0, 0]
+  return { t, root, bones, objects, close, play: playback(T, { data: read(name), width: 34 + 7 * t.gear.length, ...t }, bones, objects, [(v) => (close[0] = v), (v) => (close[1] = v)]) }
+}
+for (const name of ['shm', 'shf', 'bom', 'bof', 'stm', 'stf']) test(name + ' 拔出、收起時武器不會在一格內翻面', () => {
+  const { t, root, objects, play } = stage(name); for (const back of [0, 1]) { let last = null; for (let i = 0; i <= 28; i++) { play(back ? 1 - i / 28 : i / 28, 'Idle', act(0.3, 1.87), 1 / 60); root.updateMatrixWorld(true); const now = objects.map((o) => o.getWorldQuaternion(new T.Quaternion())); if (last) now.forEach((q, j) => { if (t.gear[j] !== 'arrow') assert.ok(deg(q.angleTo(last[j])) < 50, `${back ? '收' : '拔'} 第 ${i} 格 ${t.gear[j]} 轉 ${deg(q.angleTo(last[j])).toFixed(0)} 度`) }); last = now } }
+})
+for (const name of ['bom', 'bof']) test(name + ' 任何動作接到搭箭，弦一離開原位就和箭尾、指腹在同一點', () => {
+  const { t, root, bones, objects, play } = stage(name), cord = objects[0].getObjectByName('bowString'), hook = V(-0.046, 0.092, 0.004); let n = 0
+  for (const from of ['MH_RUN', 'MH_WALK', 'Idle', 'MH_A2', 'Dodge_Forward', 'Sword_Block', 'MH_A3']) for (const to of ['Sword_Idle', 'MH_A1', 'MH_HV']) {
+    for (let k = 0; k < 24; k++) play(1, from, act(0.02 * k, 0.8), 1 / 60)
+    for (let k = 0; k < 40; k++) {
+      play(1, to, act(k / 60, 1.67), 1 / 60); root.updateMatrixWorld(true); const mid = V(0, -0.5, 0).applyMatrix4(cord.children[0].matrixWorld), home = V(0, 0, -0.1945).applyMatrix4(objects[0].matrixWorld)
+      if (mid.distanceTo(home) > 0.035) { n++; assert.ok(objects[2].visible); assert.ok(mid.distanceTo(objects[2].getWorldPosition(V())) < 0.002, `${from}→${to} 第 ${k} 格 弦離箭尾`); assert.ok(mid.distanceTo(hook.clone().applyMatrix4(bones.RightHand.matrixWorld)) < 0.002, '弦離手') }
+    }
+  }
+  assert.ok(n > 100, '有拉到弦 ' + n)
+})
+for (const name of ['stm', 'stf']) test(name + ' 左手只要握緊就在杖上（含交接）', () => {
+  const { t, root, bones, objects, close, play } = stage(name), palm = V(0.046, 0.084, -0.017)
+  const off = () => { root.updateMatrixWorld(true); const p = palm.clone().applyMatrix4(bones.LeftHand.matrixWorld).applyMatrix4(objects[0].matrixWorld.clone().invert()); return Math.hypot(p.x, p.y) }
+  assert.ok(t.both && t.both['up:MH_A2'], '有雙手握的格數')
+  for (const [a, b] of [['MH_A2', 'MH_A3'], ['MH_A2', 'Sword_Idle'], ['MH_RUN', 'MH_A1'], ['MH_WALK', 'Sword_Idle'], ['Sword_Block', 'MH_A2'], ['MH_A3', 'Sword_Idle']]) for (const [c, len] of [[a, 28], [b, 30]]) for (let k = 0; k < len; k++) { play(1, c, act(k / 60, 0.5), 1 / 60); if (close[0] > 0.9 && t.both['up:' + c]) assert.ok(off() < 0.035, `${a}→${b} ${c} 第 ${k} 格 離杖 ${(off() * 100).toFixed(1)} 公分`) }
+})

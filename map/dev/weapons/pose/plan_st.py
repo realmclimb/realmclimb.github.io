@@ -53,7 +53,7 @@ def pose(kit, key, spec, F, base):
     return other(kit, key, clip, F, base)
 
 
-def done(kit, w, q, close, base=None): return Pose(w, q, {'trial-staff': ('R', w['RightHand'] @ G)}, close, base)
+def done(kit, w, q, close, base=None): p = Pose(w, q, {'trial-staff': ('R', w['RightHand'] @ G)}, close, base); p.both = min(close) > .9; return p      # both＝左手也握著，遊戲裡交接後會再貼回杖身
 def both(H): B = H @ G; return B[:3, 3] + B[:3, 2] * GAP, B[:3, 2]
 
 
@@ -77,9 +77,34 @@ def lower(kit, F, R_, loop=False):
     off = lambda p, t: np.linalg.norm(np.cross(p - t[0], t[1])); return L_, max(off(palm(limb(W, l, 'L', kit.sex)[2], 'L'), t) for W, l, t in zip(F, L_, T))
 
 
+HIGH = .23      # 拄杖時往杖頭方向多握這麼多：前臂近乎水平，杖才能直立
+GC = G @ mat(np.eye(3), V3(0, 0, -HIGH))
+LONG = -FOOT + HIGH      # 掌心到杖尾
+GROUND = 1.6      # 走路片段原速時，腳掌貼地往後退的速度（公尺／秒）
+
+
+OUT = {'m': .29, 'f': .31}      # 手離身體中線多遠，杖頭不碰耳朵、頭髮
+def planted(kit, clip, W, u, dur):
+    """拄杖：回傳（掌心, 杖頭方向）。站著時杖尾釘在右腳外側；走路時杖尾著地段跟地面同速往後退（＝釘在地上），再提起來往前送"""
+    c = (W['LeftArm'][:3, 3] + W['RightArm'][:3, 3]) / 2
+    if clip == 'Idle': h = V3(c[0] - OUT[kit.sex], 0, c[2] + .2); t = V3(h[0] + .03, .006, .2); d = t - h; h[1] = np.sqrt(LONG ** 2 - d[0] ** 2 - d[2] ** 2) + t[1]; return h, nz(h - t)
+    if clip != 'MH_WALK': h = V3(c[0] - OUT[kit.sex], .84, c[2] + .17); return h, nz(V3(-.05, 1, .12))      # 後退、側移：杖提離地面
+    on, off = .23, .6; z0 = .31; rate = GROUND * dur; swing = 1 - (off - on); hx = c[0] - OUT[kit.sex]; hz = c[2] + .16 + .07 * np.cos(2 * np.pi * (u - on + .04)); tx = hx + .03
+    def tip_at(u): return V3(tx, .006, z0 - rate * (u - on))
+    if on <= u <= off: t = tip_at(u); h = V3(hx, 0, hz); h[1] = t[1] + np.sqrt(LONG ** 2 - (hx - tx) ** 2 - (hz - t[2]) ** 2); return h, nz(h - t)
+    f = ((u - off) % 1) / swing; a, b = tip_at(off), tip_at(on); v = -rate * swing; g = 2 * f ** 3 - 3 * f ** 2; z = (g + 1) * a[2] + (f ** 3 - 2 * f ** 2 + f) * v - g * b[2] + (f ** 3 - f ** 2) * v      # 離地、落地的瞬間都跟地面同速，不拖不頓
+    t = V3(tx, .006 + .09 * np.sin(np.pi * f) ** 1.5, z); h = V3(hx, 0, hz); h[1] = t[1] + np.sqrt(LONG ** 2 - (hx - tx) ** 2 - (hz - t[2]) ** 2); return h, nz(h - t)
+
+
 def calm(kit, clip, F, base):
-    m = mean_of(base); spec = WALK_ARM.get(clip, WALK_ARM['MH_WALK']); loop = clip in LOOP; R_ = shy(kit, F, [carry(b, m, 'R', spec) for b in base], loop); out = []
-    for W, b, r in zip(F, base, R_): q = {'L': dict(b['L']), 'R': r}; w = put(W, q, kit.sex); out.append(done(kit, w, q, (.25, 1)))
+    """站、走、後退、側移拄著杖；跑步提在身側"""
+    m = mean_of(base); out = []; n = len(F) - 1
+    if clip == 'MH_RUN': R_ = shy(kit, F, [carry(b, m, 'R', WALK_ARM[clip]) for b in base], True); g = G
+    else:
+        T = [planted(kit, clip, W, i / n % 1, kit.clips.dur(clip)) for i, W in enumerate(F)]; g = GC; near_ = dict(φ=5, a=25, r=20, b=75, p=0, d=-8, e=0)
+        R_, e = trail(kit, F, 'R', lambda i: Goal(body(F[i], .01).c).at(PR, T[i][0], 6).aim(G[:3, 2], T[i][1], 3).fore(3), [near_] + RARM, prefer=lambda i: near_, limit={**SHO, **WRIST}, keep=.012, loop=True); print('拄杖誤差', max(e))
+    for i, (W, b, r) in enumerate(zip(F, base, R_)):
+        q = {'L': dict(b['L']), 'R': r}; w = put(W, q, kit.sex); p = done(kit, w, q, (.25, 1)); p.gear['trial-staff'] = ('R', w['RightHand'] @ g); out.append(p)
     return out
 
 
@@ -141,9 +166,9 @@ GRAB = .36
 
 def pull_out(kit, F, base):
     """右手到右肩後握住杖身（.36）→ 杖從肩上抽出、繞到身側 → 拄在身旁。收起就是倒著播"""
-    C = kit.clips.frames('Idle', 12, True, True); end = pose(kit, 'up:Idle', dict(clip='Idle', n=12), C, [angles(W, kit.sex) for W in C])[0].q; W = F[0]; n = len(F) - 1; hull = Body(W, -.01); c = W['Spine2'][:3, 3]; b0 = kit.hang(W, 'trial-staff'); b0 = b0 @ mat(np.eye(3), V3(0, 0, SLIDE)); E = put(W, end, kit.sex)['RightHand'] @ G; nodes = np.linspace(GRAB, 1, 18)
-    ax = lambda B: B[:3, 2]; path = settle(lambda u: mat(around(V3(0, 0, 1), arc(ax(b0), ax(E), ease((u - GRAB) / (.92 - GRAB)))), way([(GRAB, b0[:3, 3]), (.55, c + V3(-.36, .2, -.12)), (.76, c + V3(-.38, .0, .1)), (1, E[:3, 3])], u)), GRAB, 1)
-    R_ = chase(kit, W, 'R', nodes, lambda u: Goal(hull.c).at(PR, path(u)[:3, 3], 5).aim(G[:3, 2], ax(path(u)), .7).fore(3), [dict(φ=a, a=b, r=c_, b=120, p=e, d=0, e=0) for a, b, c_, e in ((90, 40, -30, 0), (60, 90, -40, 40), (100, 20, 20, -40), (40, 120, -30, 0))], limit={**SHO, 'd': (-24, 30), 'e': (-30, 30)}); print('取杖誤差', max(x[2] for x in R_)); Q = []; out = []
+    C = kit.clips.frames('Idle', 12, True, True); end = pose(kit, 'up:Idle', dict(clip='Idle', n=12), C, [angles(W, kit.sex) for W in C])[0].q; W = F[0]; n = len(F) - 1; hull = Body(W, -.01); c = W['Spine2'][:3, 3]; b0 = kit.hang(W, 'trial-staff'); b0 = b0 @ mat(np.eye(3), V3(0, 0, SLIDE)); E = put(W, end, kit.sex)['RightHand'] @ GC; nodes = np.linspace(GRAB, 1, 18)
+    ax = lambda B: B[:3, 2]; path = settle(lambda u: mat(around(V3(0, 0, 1), arc(ax(b0), ax(E), ease((u - GRAB) / (.92 - GRAB)))), way([(GRAB, b0[:3, 3]), (.55, c + V3(-.36, .2, -.12)), (.76, c + V3(-.38, -.08, .1)), (1, E[:3, 3])], u)), GRAB, 1)
+    R_ = chase(kit, W, 'R', nodes, lambda u: Goal(hull.c).at(PR, path(u)[:3, 3] + ax(path(u)) * HIGH * ease((u - GRAB) / (1 - GRAB)), 5).aim(G[:3, 2], ax(path(u)), .7).fore(3), [dict(φ=a, a=b, r=c_, b=120, p=e, d=0, e=0) for a, b, c_, e in ((90, 40, -30, 0), (60, 90, -40, 40), (100, 20, 20, -40), (40, 120, -30, 0))], limit={**SHO, 'd': (-24, 30), 'e': (-30, 30)}); print('取杖誤差', max(x[2] for x in R_)); Q = []; out = []
     m = dict(φ=14, a=72, r=-75, b=100, p=-10, d=0, e=0)
     for i in range(n + 1):
         u = i / n
@@ -153,6 +178,6 @@ def pull_out(kit, F, base):
     g0 = int(np.ceil(GRAB * n - 1e-6)); Q = flat(F[:g0 + 1], Q[:g0 + 1], 'R', kit.sex, 3)[:-1] + flat(F[g0:], Q[g0:], 'R', kit.sex, 10); r0 = np.linalg.inv(put(W, {'L': base[0]['L'], 'R': Q[g0]}, kit.sex)['RightHand']) @ kit.hang(W, 'trial-staff')
     for i in range(n + 1):
         u = i / n; q = {'R': Q[i], 'L': blendq({'L': base[0]['L']}, {'L': end['L']}, ease(u))['L']}; w = put(W, q, kit.sex); c_ = max(.25, ease((u - GRAB + .1) / .1)); p = done(kit, w, q, (.25, c_))
-        p.gear['trial-staff'] = ('R', w['RightHand'] @ mix({0: r0}, {0: G}, ease((u - GRAB) / .5))[0]) if i >= g0 else (None, kit.hang(w, 'trial-staff')); out.append(p)
+        p.gear['trial-staff'] = ('R', w['RightHand'] @ mix({0: r0}, {0: GC}, ease((u - GRAB) / .6))[0]) if i >= g0 else (None, kit.hang(w, 'trial-staff')); out.append(p)
     return out
 SLIDE = .16      # 背著時從握點往杖頭這一側握（公尺）
