@@ -59,6 +59,8 @@ function world(old) {
   o.pos = (e, flags = 2, x = G.x) => { const b = packUp(0, flags, [x, G.y, 0, 0, '', 0, 1, 0, 0, 0], 0), z = new Uint8Array(FULL); z[0] = e.slot & 255; z[1] = e.slot >> 8; z[2] = flags; z.set(b.subarray(4), 4); W.up('g', [], z, o.now) }
   o.go = (ms, es, flags) => { for (let i = 0; i < ms / 100; i++) { o.now += 100; for (const e of es) o.pos(e, flags); W.tick(o.now) } }
   o.rows = (e, r) => W.up('g', [{ k: 'mob', slot: e.slot, cid: e.cid, g: G.gid, e: W.own[G.gid].epoch, r }], new Uint8Array(0), o.now)
+  /* 傷害帳：先讓每個人真的報過傷害，再由主控送增量 */
+  o.led = (e, id, gen, l) => { for (const [p, n] of l) { const x = W.byPeer.get(p); if (x) W.up('g', [{ k: 'dmg', slot: x.slot, cid: x.cid, d: { d72: [[id, gen, n]] } }], new Uint8Array(0), o.now) } W.up('g', [{ k: 'led', slot: e.slot, cid: e.cid, g: G.gid, e: W.own[G.gid].epoch, l: [[id, gen, l.map(([p, n]) => [p, n, 0, 0])]] }], new Uint8Array(0), o.now) }
   return o
 }
 test('還沒就緒的人不得接任主控，寧可先沒人主持；就緒旗標造假也要在線滿三秒', () => {
@@ -76,18 +78,18 @@ test('屍體計時照每隻自己的最後快照補：同群另一隻較晚更�
 })
 test('世界重啟：血量、重生代、獎勵收據、千羽收據都恢復；同一代死過就不能復活再領一次', () => {
   const o = world(), a = o.join(1, 'a'), b = o.join(2, 'b'); o.go(4000, [a, b]); const e = o.W.own[G.gid].ent, epoch = o.W.own[G.gid].epoch
-  o.rows(e, [row(100, 3, 0, 6, 1, [['a', 200], ['b', 132]]), row(101, 5, 77, 1, 0), ['senba', 'a', 7, 2, [[100, 3]], G.gid]])
-  assert.ok(o.W.due(o.now), '死亡要立刻存'); const disk = JSON.parse(JSON.stringify(o.W.save(o.now))); assert.equal(o.W.due(o.now), false)
+  o.led(e, 100, 3, [['a', 200], ['b', 132]]); o.rows(e, [row(100, 3, 0, 6, 1, [2, 332]), row(101, 5, 77, 1, 0), ['senba', 'a', 7, 2, [[100, 3]], G.gid]])
+  assert.ok(o.W.due(o.now), '死亡要立刻存'); const disk = JSON.parse(JSON.stringify(o.W.save(o.now, true))); assert.equal(o.W.due(o.now), false)
   const p = world(disk); p.now = o.now + 4000; p.W.now = p.now; const c = p.join(1, 'c'), d = p.join(2, 'd'); p.go(4000, [c, d]); const own = p.W.own[G.gid]
-  assert.ok(own.ent && own.epoch > epoch, '任期一定比重啟前大'); assert.equal(own.rows.get(101)[5], 77); assert.equal(own.rows.get(101)[1], 5); assert.deepEqual(own.rows.get(100)[24], [['a', 200], ['b', 132]]); assert.ok(own.rows.get(100)[7] > 7.5, '停機時間也算進屍體計時'); assert.equal(own.sen.get('a').r[2], 7)
+  assert.ok(own.ent && own.epoch > epoch, '任期一定比重啟前大'); assert.equal(own.rows.get(101)[5], 77); assert.equal(own.rows.get(101)[1], 5); assert.ok(own.rows.get(100)[7] > 7.5, '停機時間也算進屍體計時'); assert.equal(own.sen.get('a').r[2], 7)
   assert.deepEqual(p.W.receipt(100), { gen: 3, book: [['a', 200], ['b', 132]] })
   p.rows(own.ent, [row(100, 3, 332, 0, 0)]); assert.equal(own.rows.get(100)[6], 6, '同一代不能復活'); p.rows(own.ent, [row(101, 4, 332, 0, 0)]); assert.equal(own.rows.get(101)[1], 5, '重生代不倒退')
-  p.rows(own.ent, [row(100, 3, 0, 6, 20, [['a', 200]])]); assert.deepEqual(own.rows.get(100)[24], [['a', 200], ['b', 132]], '收據只能增加，不能被改少')
+  p.led(own.ent, 100, 3, [['a', 50]]); p.rows(own.ent, [row(100, 3, 0, 6, 20, [1, 50])]); assert.deepEqual(p.W.receipt(100).book, [['a', 200], ['b', 132]], '收據只能增加，不能被改少')
   p.rows(own.ent, [row(100, 4, 332, 0, 0)]); assert.equal(own.rows.get(100)[1], 4, '下一代正常重生')
 })
 test('存檔節奏：只有血量變時最快兩秒一次，沒變就不寫；壞掉的存檔不影響開機', () => {
   const o = world(), a = o.join(1, 'a'), b = o.join(2, 'b'); o.go(4000, [a, b]); const e = o.W.own[G.gid].ent; o.W.save(o.now); let n = 0
   for (let i = 0; i < 100; i++) { o.go(100, [a, b]); o.rows(e, [row(101, 5, 300 - i, 1, 0)]); if (o.W.due(o.now)) { n++; o.W.save(o.now) } } assert.ok(n >= 4 && n <= 5, n + ' 次')
   o.go(3000, [a, b]); o.W.save(o.now); o.go(5000, [a, b]); assert.equal(o.W.due(o.now), false)
-  for (const x of [null, 5, {}, { v: 9 }, { v: 1, g: 'x' }, { v: 1, g: [[1, [[['bad'], 'x']], 5, null]] }]) assert.doesNotThrow(() => { const W = new World(); W.load(x); W.tick(1) })
+  for (const x of [null, 5, {}, { v: 9 }, { v: 1, g: 'x' }, { world: { v: 2, g: [[1, [[['bad'], 'x']], 5, null]] }, 'mob:100': { l: ['x', 3], k: 7 }, claims: [[1], 'x'] }]) assert.doesNotThrow(() => { const W = new World(); W.load(x); W.tick(1) })
 })

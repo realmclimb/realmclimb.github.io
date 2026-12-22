@@ -11,7 +11,10 @@ export function worldTransport(env) {
   const WS = env.WebSocket || (typeof WebSocket !== 'undefined' ? WebSocket : null)
   let h = null, uid = null, ws = null, gen = 0, ok = false, dead = false, stopped = false, tries = 0, retryT = null, timers = [], lastRx = 0, tick = 0, hz = 10, clips = clipTable(), beatAt = 0, meta = {}, askClip = new Set(), q = 0, askAt = 0
   const bySlot = new Map(), out = { id: 0 }
+  const LIMIT = 28000 /* 單則上限 32 KB，留一點給外框 */, pack = (field, by) => { for (const x of by) ws.send(JSON.stringify({ t: 'p', d: { [field]: x } })) }
+  let feedLost = false
   const world = {
+    synced: false, /* 連上（或恢復）之後，伺服器說「到這裡為止是完整狀態」才是 true */
     get hz() { return hz }, /* 目前上傳頻率，也等於近處玩家的更新頻率 */
     roster: new Map(), state: 'connecting', info: {}, owners: [], feed: [], rows: 0, chat: null, change: null,
     get online() { return ok ? world.roster.size : 0 },
@@ -23,7 +26,19 @@ export function worldTransport(env) {
       for (const r of rows) { const g = (env.groupOf || (() => 0))(r[0]); if (!by.has(g)) by.set(g, [g, -1, []]); by.get(g)[2].push(r) }
       try { ws.send(JSON.stringify({ t: 'p', d: { w72: [...by.values()] } })) } catch (e) { return false } return true
     },
-    take() { const f = world.feed; world.feed = []; return f }, /* mobsync 每拍取走：{ g, peer, epoch, set, rows } */
+    /* 傷害帳增量，要比「死了」那一列先送。list：[[群, 任期, 野獸, 重生代, [[peer, 總傷害, 千羽, 已確認序號]…]]…]。
+       在線的人用兩位元組以內的編號代替名字；太長就分批。回傳 false＝沒送出，下次整批重試（數字是累計，重送無害） */
+    ledger(list) {
+      if (!ok || ws?.readyState !== 1) return false; const out = []; let cur = [], size = 0
+      for (const [g, e, id, gen, l] of list) for (let i = 0; i < l.length; i += 250) {
+        const part = l.slice(i, i + 250).map(p => [world.roster.get(p[0])?.slot || p[0], p[1], p[2], p[3]]), n = JSON.stringify(part).length + 30
+        if (cur.length && (size + n > LIMIT || cur.length >= 32)) { out.push(cur); cur = []; size = 0 } cur.push([g, e, [[id, gen, part]]]); size += n
+      }
+      if (cur.length) out.push(cur); try { pack('l72', out) } catch (e) { return false } return true
+    },
+    got(l) { try { if (ok && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'got', l })) } catch (e) {} }, /* 回報已領獎 */
+    /* mobsync 每拍取走：{ g, peer, epoch, set, rows }、{ led }、{ pay }、{ ask } */
+    take() { const f = world.feed; world.feed = []; if (feedLost) { world.synced = false; lost(); return [] } return f },
   }
   const setState = (s, info = {}) => { world.state = s; world.info = info; try { world.change?.(s, info) } catch (e) {} }
   const clearTimers = () => { for (const t of timers) ct(t); timers = [] }
@@ -49,7 +64,7 @@ export function worldTransport(env) {
     w.onmessage = ev => { if (my !== gen) return; lastRx = now(); const d = ev.data; if (typeof d === 'string') { if (d !== 'pong') text(d) } else binary(d instanceof Uint8Array ? d : new Uint8Array(d)) }
     w.onerror = () => {}
     w.onclose = ev => {
-      if (my !== gen) return; clearTimers(); const was = ok, code = ev?.code; ok = false; gen++
+      if (my !== gen) return; clearTimers(); const was = ok, code = ev?.code; ok = false; world.synced = false; gen++
       if (env.stats) env.stats.wsError = { code, at: now(), reason: ev?.reason || '', tries: code === 4005 && ev?.reason !== 'auth' ? 9 : tries } /* tries：連線狀態看它決定要不要顯示「多人暫停」 */
       if (was) h.status(false)
       if (code === 4002) { stopped = true; return setState('replaced') } /* 同一分頁的新連線已接手 */
@@ -73,10 +88,11 @@ export function worldTransport(env) {
     const clipsIn = l => { clips = clipTable(l) }
     if (m.clips) clipsIn(m.clips)
     if (m.t === 'welcome') {
-      ok = true; tries = 0; tick = 0; q = 0; hz = m.hz || 0; for (const p of bySlot.values()) ghosts.add(p.peer); bySlot.clear(); if (ghosts.size) timers[2] = st(() => { ghosts.clear(); members() }, 3000); world.roster.clear(); roster(m.roster || []); world.owners = []; world.feed = []; for (const [g, p, e] of m.own || []) own(g, p, e, [])
+      ok = true; tries = 0; tick = 0; q = 0; world.synced = false; feedLost = false; hz = m.hz || 0; for (const p of bySlot.values()) ghosts.add(p.peer); bySlot.clear(); if (ghosts.size) timers[2] = st(() => { ghosts.clear(); members() }, 3000); world.roster.clear(); roster(m.roster || []); world.owners = []; world.feed = []; for (const [g, p, e] of m.own || []) own(g, p, e, [])
       setState('on'); members(); return h.status(true)
     }
     if (m.t !== 'w' || !ok) return
+    if (m.part) { q = m.q; return feed({ led: m.led }) } /* 恢復時分批補的帳本：後面緊接著完整名單 */
     if (m.vis) { const see = new Set(m.vis); for (const s of [...bySlot.keys()]) if (!see.has(s)) bySlot.delete(s); ghosts.clear(); members() } /* 恢復連線：伺服器給的完整名單以外都刪掉 */
     else if (m.q !== q + 1) lost()
     q = m.q
@@ -93,13 +109,19 @@ export function worldTransport(env) {
     if (m.up) for (const [slot, d] of m.up) { const p = bySlot.get(slot); if (!p) continue; if (p.first) Object.assign(p.d, d); else emit(p, d) }
     if (m.ev) for (const [slot, l] of m.ev) { const p = bySlot.get(slot); if (p) events(p, l) }
     if (m.say) for (const [peer, n, t] of m.say) if (peer !== peerId) world.chat?.({ peer, name: n, text: t })
-    if (m.own) for (const [g, p, e] of m.own) own(g, p, e, [])
+    if (m.led) feed({ led: m.led })
     if (m.set) for (const [g, p, e, r] of m.set) own(g, p, e, r)
-    if (m.mob) for (const [g, e, r] of m.mob) { world.rows += r.length; world.feed.push({ g, peer: world.peerOf(g), epoch: e, set: false, rows: r }) }
+    if (m.own) for (const [g, p, e] of m.own) own(g, p, e, [])
+    if (m.mob) for (const [g, e, r] of m.mob) { world.rows += r.length; feed({ g, peer: world.peerOf(g), epoch: e, set: false, rows: r }) }
+    if (m.pay) feed({ pay: m.pay })
+    if (m.ask) feed({ ask: m.ask })
+    if (m.full) { world.synced = true; feedLost = false }
   }
+  /* 背景分頁不會來取：堆太多就整批丟掉，回前景時向伺服器要一份完整的，記憶體不會一直長 */
+  function feed(f) { if (world.feed.length >= 600) { world.feed = []; feedLost = true } if (!feedLost) world.feed.push(f) }
   /* 文字序號接不上：中間漏了進出名單，要一份完整的（最多每秒一次） */
   function lost() { const t = now(); if (t - askAt < 1000) return; askAt = t; try { ws.send('{"t":"sync"}') } catch (e) {} }
-  function own(g, peer, epoch, rows) { const o = world.owners[g]; if (o && o[0] === peer && o[1] === epoch) return; world.owners[g] = [peer, epoch]; world.feed.push({ g, peer, epoch, set: true, rows }) }
+  function own(g, peer, epoch, rows) { const o = world.owners[g]; if (o && o[0] === peer && o[1] === epoch) return; world.owners[g] = [peer, epoch]; feed({ g, peer, epoch, set: true, rows }) }
   /* 逐筆事件 → 還原成遊戲原本讀的「最近 16 筆」環與旗標 */
   function events(p, l) {
     for (const [e, f] of l) { p.ring.push([e, f]); if (p.ring.length > 16) p.ring.shift() }
@@ -139,7 +161,9 @@ export function worldTransport(env) {
     if (Array.isArray(d.w72)) {
       const by = new Map()
       for (const r of d.w72) { const g = r[0] === 'senba' ? r[5] : ID2G(r[0]), id = r[0] === 'senba' ? 'senba' + r[1] + '|' + g : r[0]; if (world.peerOf(g) !== peerId) continue; const j = JSON.stringify(r), e = world.epochOf(g); if (rowsSent.get(id) === e + j) continue; rowsSent.set(id, e + j); if (!by.has(g)) by.set(g, [g, e, []]); by.get(g)[2].push(r) }
-      if (by.size) { rest.w72 = [...by.values()]; n++ }
+      /* 一則最多 28 KB、每段最多 64 列（伺服器的上限）；百人各有千羽收據時一則放不下，前面幾批先送 */
+      let cur = [], size = 0; for (const [g, e, l] of by.values()) for (let i = 0; i < l.length;) { const part = []; let m = 0; while (i < l.length && part.length < 64) { const k = JSON.stringify(l[i]).length + 1; if (m && size + m + k > LIMIT) break; part.push(l[i++]); m += k } cur.push([g, e, part]); size += m; if (i < l.length || size > LIMIT || cur.length >= 32) { try { pack('w72', [cur]) } catch (e) { return false } cur = []; size = 0 } }
+      if (cur.length) { rest.w72 = cur; n++ }
     }
     try {
       if (n) ws.send(JSON.stringify({ t: 'p', d: rest }))

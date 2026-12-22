@@ -25,25 +25,35 @@ export default {
 
 export class GateDO {
   constructor(ctx, env) { this.ctx = ctx; this.env = env; this.gate = null; this.link = null; this.max = +env.GATE_CONNS || 60; this.busy = null }
-  /* 連到世界；同時很多人進來也只連一次 */
+  /* 連到世界；同時很多人進來也只連一次。每次連線有自己的世代編號（turn），
+     舊連線遲到的 message／error／close 一律先比對世代，不是目前這條就不理，才不會把剛建好的新門口踢掉 */
   join() {
-    return this.busy || (this.busy = (async () => {
-      const id = this.env.WORLD.idFromName('world'), r = await this.env.WORLD.get(id, { locationHint: this.env.LOCATION || 'apac-ne' }).fetch('https://world/link?gate=' + this.ctx.id, { headers: { Upgrade: 'websocket' } })
+    if (this.busy) return this.busy
+    const turn = (this.turn = (this.turn || 0) + 1), now = () => this.turn === turn
+    const busy = (async () => {
+      const id = this.env.WORLD.idFromName('world'), r = await this.env.WORLD.get(id, { locationHint: this.env.LOCATION || 'apac-ne' }).fetch('https://world/link?gate=' + this.ctx.id + '&turn=' + turn, { headers: { Upgrade: 'websocket' } })
       const ws = r.webSocket; if (!ws) throw new Error('world link'); ws.accept(); ws.binaryType = 'arraybuffer'
-      this.gate = new Gate({ auth: this.env.AUTH_MODE || 'required', maxConns: this.max }, { verify: t => verifySupabaseToken(t, this.env), up: (it, b) => { try { ws.send(packLink(it, b)) } catch (e) { this.lost() } } })
-      this.link = ws; ws.addEventListener('message', ev => this.gate?.down(...openLink(ev.data))); ws.addEventListener('close', () => this.lost()); ws.addEventListener('error', () => this.lost())
-      this.loop(this.gate)
-    })().catch(e => { this.busy = null; throw e }))
+      if (!now()) { try { ws.close(1000, 'stale') } catch (e) {} throw new Error('stale link') } /* 等待期間已經斷過、換了新的一條 */
+      const gate = new Gate({ auth: this.env.AUTH_MODE || 'required', maxConns: this.max }, { verify: t => verifySupabaseToken(t, this.env), up: (it, b) => { if (!now()) return; try { ws.send(packLink(it, b)) } catch (e) { this.lost(turn) } } })
+      this.gate = gate; this.link = ws
+      ws.addEventListener('message', ev => { if (now()) gate.down(...openLink(ev.data)) }); ws.addEventListener('close', () => this.lost(turn)); ws.addEventListener('error', () => this.lost(turn))
+      this.loop(gate)
+    })()
+    this.busy = busy; busy.catch(() => { if (this.busy === busy) this.busy = null }); return busy
   }
-  /* 世界重啟：這裡的人全部請重連（前端會用亂數錯開），不留半套狀態 */
-  lost() { const g = this.gate; this.gate = this.link = this.busy = null; if (g) for (const c of [...g.conns]) { try { c.ws.close(4010, 'restart') } catch (e) {} } }
+  /* 世界重啟：這裡的人全部請重連（前端會用亂數錯開），不留半套狀態。turn＝是哪一條連線斷的 */
+  lost(turn = this.turn) {
+    if (turn !== this.turn) return
+    const g = this.gate, w = this.link; this.turn++; this.gate = this.link = this.busy = null; try { w?.close(1000, 'lost') } catch (e) {}
+    if (g) for (const c of [...g.conns]) { try { c.ws.close(4010, 'restart') } catch (e) {} }
+  }
   loop(g) {
     let next = Date.now(), n = 0, idle = 0
     const run = () => {
       if (this.gate !== g) return
       try { g.flush(); if (n++ % 2 === 0) g.fan() } catch (e) { console.error('gate', e.stack) }
       idle = g.conns.size ? 0 : idle + 1
-      if (idle > 200) { const w = this.link; this.gate = this.link = this.busy = null; try { w.close(1000, 'idle') } catch (e) {} return } /* 十秒沒人就收掉 */
+      if (idle > 200) { return this.lost() } /* 十秒沒人就收掉 */
       next = Math.max(next + 50, Date.now()); setTimeout(run, next - Date.now())
     }
     setTimeout(run, 50)
@@ -60,12 +70,13 @@ export class GateDO {
 }
 
 export class WorldDO {
-  /* 野獸的血量、重生代、獎勵收據存在物件自己的資料庫（一筆，約 10 至 20 KB）。物件重啟時先讀完才收連線 */
+  /* 存在物件自己的資料庫：world＝動作快照（約 10 KB）、mob:編號＝那隻的傷害帳（500 人約 30 KB，有變才寫）、claims＝還沒領的憑據。
+     物件重啟時先讀完才收連線 */
   constructor(ctx, env) {
     this.ctx = ctx; this.env = env; this.world = new World({ maxPlayers: +env.MAX_PLAYERS || 500 }); this.on = false
-    ctx.blockConcurrencyWhile(async () => { try { this.world.load(await ctx.storage.get('world')) } catch (e) { console.error('world load', e.stack) } })
+    ctx.blockConcurrencyWhile(async () => { try { this.world.load(Object.fromEntries(await ctx.storage.list())) } catch (e) { console.error('world load', e.stack) } })
   }
-  keep() { this.ctx.storage.put('world', this.world.save(Date.now())).catch(e => { this.world.dirty = 2; console.error('world save', e.message) }) } /* 沒寫成功就留著，下一次再寫 */
+  keep() { const d = this.world.save(Date.now()); this.ctx.storage.put(d).catch(e => { this.world.unsave(d); console.error('world save', e.message) }) } /* 沒寫成功就留著，下一次再寫 */
   loop() {
     if (this.on) return; this.on = true; let next = Date.now()
     const run = () => { if (!this.world.gates.size) { this.on = false; if (this.world.dirty) this.keep(); return } try { this.world.tick(); if (this.world.due()) this.keep() } catch (e) { console.error('world', e.stack) } next = Math.max(next + 50, Date.now()); setTimeout(run, next - Date.now()) }

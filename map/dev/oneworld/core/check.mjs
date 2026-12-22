@@ -51,6 +51,9 @@ export function newEvents(list, crit, blade, after) {
   return out
 }
 /* 野獸快照列：只查外框（長度、編號、數字範圍），內容由前端 apply() 再查一次 */
+/* 傷害帳不放在這裡（見 ledRow）；死亡那一列第 25 欄放 [人數, 總傷害]，世界拿來對帳 */
 export const mobRow = r => Array.isArray(r) && (r.length === 26 || r.length === 27) && int(0, 199)(r[0]) && int(0, 1e9)(r[1]) && Number.isFinite(r[2]) && Number.isFinite(r[3]) && int(0, 1e7)(r[5]) && int(0, 6)(r[6]) && small(4096)(r)
+/* 傷害帳的增量：[野獸編號, 重生代, [[玩家（編號或 peer）, 總傷害, 其中千羽, 已確認到第幾擊], …]]。一次最多 600 人，再多就分批 */
+export const ledRow = r => Array.isArray(r) && r.length === 3 && int(0, 199)(r[0]) && int(0, 1e9)(r[1]) && Array.isArray(r[2]) && r[2].length <= 600 && r[2].every(p => Array.isArray(p) && p.length === 4 && (int(1, 65535)(p[0]) || isPeer(p[0])) && int(1, 1e6)(p[1]) && int(0, p[1])(p[2]) && int(0, 1e6)(p[3]))
 /* 千羽收據：['senba', 出手者, 施放號, 最後序號, 命中, 群] */
 export const senbaRow = r => Array.isArray(r) && r.length === 6 && r[0] === 'senba' && isPeer(r[1]) && int(0, 1e12)(r[2]) && int(0, 63)(r[3]) && Array.isArray(r[4]) && int(0, 99)(r[5]) && small(4096)(r)

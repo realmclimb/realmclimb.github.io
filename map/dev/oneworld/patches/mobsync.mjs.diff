@@ -33,7 +33,16 @@
    let notified = false
    let host = '',
      connected = false,
-@@ -92,7 +105,7 @@
+@@ -62,6 +75,8 @@
+   // 重連的第一份全量 presence 可能比下一個遊戲 tick 更早送出。
+   // 立即撤回舊主控資格與快照，保留本世累計傷害，讓接手者去重補帳。
+   let rejoining = false, waitUntil = 0
++  // 單一世界：領過獎的「野獸:重生代」。世界的領獎憑據會一直重送到我回報為止，靠這份名單保證只發一次。
++  const granted = new Set()
+   // 短斷期間補刀，資格立即鎖定。只等接手者的死亡座標，避免把滿袋物品放在另一個位置。
+   // 不超過既有心跳逾時。長斷、換代或離頁時依本機死亡點發放，單機不等待。
+   const pending = new Set()
+@@ -92,7 +107,7 @@
      const rows = []
      for (const m of mobs) {
        if (!m) continue
@@ -42,7 +51,7 @@
        // mine 和 book 含全部傷害。d72 只重送本人直接結算的部分，主控確認的千羽不可再送一次。
        const ordinary = m.net.mine - (m.net.senba.get(me) || 0)
        const n = m.net
-@@ -113,6 +126,7 @@
+@@ -113,6 +128,7 @@
    })
    function disconnect() {
      if (!connected) return
@@ -50,7 +59,45 @@
      connected = false
      pendingK.length = 0
      if (timer !== null) window.clearInterval(timer)
-@@ -300,7 +314,8 @@
+@@ -158,6 +174,9 @@
+         follow: false,
+         focus: null,
+         attack: 0,
++        acked: 0,
++        known: new Map(),
++        nextLed: null,
+         tested: -1,
+         seen: false,
+         goalX: m.X,
+@@ -178,6 +197,7 @@
+         m.net.mine = m.cb.max - m.cb.hp
+         m.net.book.set(me, m.net.mine)
+         m.net.paid = m.cb.st === 'dead'
++        if (m.net.paid) granted.add(id + ':1')
+       }
+     }
+   }
+@@ -190,6 +210,8 @@
+     mobs[this.id].cb.pz = null
+     this.senba.clear()
+     this.mine = 0
++    this.acked = 0
++    this.known.clear()
+     this.deathX = this.deathY = undefined
+     this.paid = false
+     this.shareChecked = false
+@@ -207,7 +229,10 @@
+     // 回傳 1＝自己有出傷：經驗與掉落；2＝12-17 製作人選 C3-B：自己沒出傷，但同隊隊友有出傷、且自己在 SHARE_R 公尺內：只分經驗；0＝都沒有
+     if (this.paid) return 0
+     if (this.mine && this.book.has(me)) {
++      // 單一世界的跟隨者等世界的憑據才領，見 pay()
++      if (this.follow && connected && world2()) return 0
+       this.paid = true
++      granted.add(this.id + ':' + this.gen)
+       if (!this.follow && rejoining && performance.now() < waitUntil) {
+         pending.add(this)
+         return 0
+@@ -300,7 +325,8 @@
      return this.follow
    }
    function flushHostHits() {
@@ -60,7 +107,7 @@
        const [d, , , , , stag, vx, vy, grade, crit] = strike.row
        emitHit(id, gen, d, grade, stag, vx, vy, crit, strike.blade)
        strike.blade = 0 // 之後若要補送傷害，不再補播已送出的附魔
-@@ -334,7 +349,7 @@
+@@ -334,7 +360,7 @@
    }
    function readEvents(a, list) {
      if (!Array.isArray(list)) return
@@ -69,7 +116,7 @@
      const mask = valid(a.pr.crit72, 65535) ? a.pr.crit72 : 0
      const blades = valid(a.pr.blade72, 2 ** 48 - 1) ? a.pr.blade72 : 0
      if (first) a.last = 0
-@@ -349,19 +364,19 @@
+@@ -349,19 +375,19 @@
            fx.skill(e)
            skills++
          }
@@ -93,7 +140,7 @@
          continue
        }
        if (
-@@ -379,7 +394,7 @@
+@@ -379,7 +405,7 @@
          hits++
        }
        // v9 的 k 是主控本人已結算的命中，換手後不得重做打斷。
@@ -102,7 +149,7 @@
          m.cb.vx += e[7]
          m.cb.vy += e[8]
          if (e[6] < 0 || (e[6] > 0 && !(m.cb.timid && m.cb.st === 'chase' && e[6] < 0.4) && m.cb.immune <= 0 && m.cb.st !== 'wind' && m.cb.st !== 'strike'))
-@@ -407,7 +422,7 @@
+@@ -407,7 +433,7 @@
      for (const r of rows.slice(0, 64)) {
        if (!Array.isArray(r) || !valid(r[0], 199) || !valid(r[2], 1e6)) continue
        const m = mobs[r[0]]
@@ -111,7 +158,180 @@
        if (senba && r.length === 5) {
          settleStrikes(m, who, r, world, damage, confirmed, dBlade72?.[r[0]])
          continue
-@@ -629,7 +644,7 @@
+@@ -448,7 +474,8 @@
+       round(c.dsum),
+       round(c.vx),
+       round(c.vy),
+-      Array.from(n.book, ([peer, total]) => n.accepted?.has(peer)
++      // 單一世界的傷害帳另外送（sendLedger）；死亡時附上人數與總傷害，讓世界對帳
++      world2() ? (c.st === 'dead' ? [n.book.size, [...n.book.values()].reduce((a, b) => a + b, 0)] : []) : Array.from(n.book, ([peer, total]) => n.accepted?.has(peer)
+         ? [peer, total, n.senba.get(peer) || 0, n.accepted.get(peer)]
+         : n.senba.has(peer) ? [peer, total, n.senba.get(peer)] : [peer, total]),
+       Object.keys(c.moves).map((k) => Math.max(0, round(c.mcd[k]))),
+@@ -456,6 +483,101 @@
+     if (senba) row.push(packPoise(c))
+     return row
+   }
++  // 單一世界的傷害帳。平常只收到自己與隊友的增量；接手主控時會先收到每隻的完整帳本（grants），再套用快照。
++  const grants = new Map()
++  function led(l) {
++    for (const [id, gen, entries, full] of l) {
++      if (full) {
++        const g = grants.get(id)
++        if (full === 2 && g?.[0] === gen) g[1].push(...entries)
++        else grants.set(id, [gen, entries.slice()])
++        continue
++      }
++      const n = mobs[id]?.net
++      if (!n || (mine(n) && world2().online > 1)) continue // 自己主持的群以本機為準
++      if (gen > n.gen) n.nextLed = [gen, (n.nextLed?.[0] === gen ? n.nextLed[1] : []).concat(entries)]
++      else if (gen === n.gen) books(n, entries)
++    }
++  }
++  function books(n, entries) {
++    for (const [peer, total, sen, acc] of entries) {
++      if (peer === me) {
++        n.acked = Math.max(n.acked, total)
++        // 斷線期間自己補的刀還沒入帳：保留本機較大的數字，等 d72 補上
++        if ((n.book.get(me) || 0) > total) continue
++        n.mine -= n.senba.get(me) || 0
++      }
++      n.book.set(peer, total)
++      if (senba) {
++        if (acc) n.accepted.set(peer, acc)
++        if (sen) n.senba.set(peer, sen)
++      }
++      if (peer !== me) continue
++      n.mine += n.senba.get(me) || 0
++      if (n.accepted?.has(me)) {
++        n.mine = total
++        acknowledge(n, me)
++      }
++    }
++  }
++  // 接手：整份換成世界保存的帳本。keep＝快照沒被採用（本機有還沒入帳的刀），那就保留自己的數字
++  function takeBooks(n, entries, keep) {
++    const own = keep && [n.book.get(me), n.senba.get(me), n.accepted?.get(me)]
++    n.mine -= n.senba.get(me) || 0
++    n.book.clear()
++    n.accepted?.clear()
++    n.senba.clear()
++    n.acked = 0
++    books(n, entries)
++    n.known = new Map(entries.map(([p, t, s, a]) => [p, t + '|' + s + '|' + a]))
++    if (own && own[0] > (n.book.get(me) || 0)) {
++      n.book.set(me, own[0])
++      if (own[1]) n.senba.set(me, own[1])
++      if (own[2]) n.accepted.set(me, own[2])
++      n.mine = Math.max(n.mine, own[0])
++    }
++  }
++  // 主控把帳本有變的部分送給世界：平常每 0.2 秒一批，有野獸剛死就立刻送。回傳 false＝沒送出，死亡那一列先扣著。
++  let ledAt = 0
++  function sendLedger(w, solo, now) {
++    const list = [], done = []
++    let urgent = solo
++    for (const m of mobs) {
++      if (!m || !(solo || mine(m.net)) || !m.net.book.size) continue
++      const n = m.net, diff = []
++      for (const [p, t] of n.book) {
++        const s = n.senba.get(p) || 0, a = n.accepted?.get(p) || 0, sig = t + '|' + s + '|' + a
++        if (t > 0 && n.known.get(p) !== sig) {
++          diff.push([p, t, Math.min(s, t), a])
++          done.push([n, p, sig])
++        }
++      }
++      if (!diff.length) continue
++      if (m.cb.st === 'dead') urgent = true
++      list.push([groupOf(n.id), solo ? -1 : w.epochOf(groupOf(n.id)), n.id, n.gen, diff])
++    }
++    if (!list.length) return true
++    if (!urgent && now - ledAt < 200) return true
++    if (!w.ledger(list)) return false
++    ledAt = now
++    for (const [n, p, sig] of done) n.known.set(p, sig)
++    return true
++  }
++  // 世界的領獎憑據：[野獸, 重生代, 總傷害]。每張只發一次獎，並回報已領。
++  function pay(l) {
++    const got = []
++    for (const [id, gen] of l) {
++      const m = mobs[id]
++      if (!m) continue // 這隻還沒載入：先不回報，世界會再送
++      got.push([id, gen])
++      const key = id + ':' + gen
++      if (granted.has(key)) continue
++      granted.add(key)
++      if (m.net.gen === gen) m.net.paid = true
++      world.reward(m)
++    }
++    if (got.length) world2().got(got)
++  }
+   function apply(r) {
+     if (
+       !Array.isArray(r) ||
+@@ -476,7 +598,7 @@
+       mv = r[8]
+     if (
+       (st === 'wind' && !(r[10] > 0)) ||
+-      r[1] < n.gen ||
++      (r[1] < n.gen && !n.reset) ||
+       !valid(r[5], c.max) ||
+       typeof mv !== 'string' ||
+       (mv && !Object.hasOwn(c.moves, mv)) ||
+@@ -484,20 +606,38 @@
+       !r[5] !== (st === 'dead')
+     )
+       return
+-    for (let i = 2; i < 24; i++) if (i !== 8 && i !== 9 && !coord(r[i])) return
++    for (let i = 2; i < 24; i++) if (i !== 5 && i !== 8 && i !== 9 && !coord(r[i])) return // 血量上面查過了，可以超過 2000
+     // 斷線期間本機仍可命中。接手者回傳第一份快照時，累計傷害可能還在路上。
+     // 同一代若會回補生命且尚未含本機已入帳的傷害，等 d72 補帳，不能倒退或復活。
+     // 已死亡快照和新一代始終接受，避免錯過結算或正常重生。
++    const w2 = !!world2(), take = w2 && grants.get(n.id)
+     if (r[1] === n.gen && r[5] > c.hp && n.mine) {
+       const local = n.book.get(me)
+       if (local) {
+-        let ack = 0
+-        for (const pair of r[24])
++        let ack = w2 ? n.acked : 0
++        for (const pair of take ? (take[0] === r[1] ? take[1] : []) : r[24])
+           if (Array.isArray(pair) && pair[0] === me && valid(pair[1], 1e6)) ack = pair[1]
+-        if (ack < local) return
++        if (ack < local) {
++          if (take && take[0] === n.gen) takeBooks(n, take[1], true)
++          grants.delete(n.id)
++          return
++        }
+       }
+     }
+-    if (r[1] !== n.gen) n.respawn(r[1])
++    if (r[1] !== n.gen) {
++      // 斷線期間自己算到更後面的重生代：回到世界的進度，那幾代不算領過
++      if (r[1] < n.gen) for (const k of granted) if (k.startsWith(n.id + ':') && +k.slice(k.indexOf(':') + 1) > r[1]) granted.delete(k)
++      n.respawn(r[1])
++    }
++    n.reset = false
++    if (w2) {
++      if (take) {
++        takeBooks(n, take[0] === n.gen ? take[1] : [], false)
++        grants.delete(n.id)
++      }
++      if (n.nextLed?.[0] === n.gen) books(n, n.nextLed[1])
++      if (n.nextLed?.[0] <= n.gen) n.nextLed = null
++    } else {
+     n.mine -= n.senba.get(me) || 0
+     n.book.clear()
+     n.accepted?.clear()
+@@ -513,6 +653,7 @@
+       n.mine = n.book.get(me)
+       acknowledge(n, me)
+     }
++    }
+     const snap = !n.seen || st === 'dead' || Math.hypot(m.X - r[2], m.Y - r[3]) > 6
+     n.goalX = r[2]
+     n.goalY = r[3]
+@@ -629,7 +770,7 @@
          a.beat = b[0]
          a.at = now
        }
@@ -120,10 +340,16 @@
        a.X = s[0]
        a.Y = s[1]
        a.mode = !!b[2]
-@@ -646,8 +661,76 @@
+@@ -645,9 +786,86 @@
+     }
      // 原主控的識別碼通常較小。重連後若還有人能主持，繼續跟隨，
      // 避免滿三秒就用落後一個網路往返的帳本反搶。全員都在等時由最早者接手。
-     if (!ready && low === me && now - joined >= 3000) rejoining = false
+-    if (!ready && low === me && now - joined >= 3000) rejoining = false
++    if (!world2()) {
++      if (!ready && low === me && now - joined >= 3000) rejoining = false
++    } else if (rejoining && world2().synced && now - joined >= 3000) rejoining = false
++    // ↑ 單一世界：主控只由世界選，不必等別人先就緒（12-22：全員同時斷線時大家互等，永遠沒有主控）。
++    // 收到完整快照、本機野獸都建好（register 之後才會走到這裡）、連上滿三秒，就回報就緒。
 +    // 單一世界：對外仍給一個代表值（除錯顯示用），真正歸屬看 hostOf
 +    if (world2()) return world2().online <= 1 || world2().owners.some((o) => o?.[0] === me) ? me : ''
      return ready || low
@@ -134,11 +360,16 @@
 +    const w = world2()
 +    keepAlone(w)
 +    for (const f of w.take()) {
++      if (f.led) { led(f.led); continue }
++      if (f.pay) { pay(f.pay); continue }
++      if (f.ask) { for (const [, id] of f.ask) mobs[id]?.net.known.clear(); continue }
 +      if (f.epoch !== w.epochOf(f.g) && !f.set) continue // 上一任期的殘留
 +      // 自己接手時只有「指派」附的快照可信；之後同任期若再收到自己的列就略過
 +      for (const r of f.rows)
 +        if (r?.[0] === 'senba') senba?.adopt(r)
 +        else if ((f.set || f.peer !== me) && groupOf(r?.[0]) === f.g) apply(r)
++      // 有帳本但沒有快照的（剛開打就換手）
++      if (f.set && f.peer === me) for (const [id, [gen, l]] of grants) if (groupOf(id) === f.g) { grants.delete(id); if (mobs[id]?.net.gen === gen) takeBooks(mobs[id].net, l, true) }
 +    }
 +    for (const m of mobs) {
 +      if (!m) continue
@@ -188,7 +419,7 @@
 +        rows.push(m)
 +      } else if (!alone && touched.has(n.id)) rows.push(m)
 +    }
-+    if (rows.length && (urgent || now - keepAt >= 1000) && w.keep(rows.map(pack))) {
++    if (rows.length && (urgent || now - keepAt >= 1000) && sendLedger(w, true, now) && w.keep(rows.map(pack))) {
 +      keepAt = now
 +      for (const m of rows) kept.set(m.net.id, [m.net.gen, m.cb.hp, m.cb.st === 'dead'])
 +    }
@@ -197,8 +428,11 @@
    function tick(dt) {
      if (doc?.hidden) return
      const now = performance.now()
-@@ -665,13 +748,16 @@
+@@ -663,15 +881,19 @@
+     if (!connected) {
+       joined = now
        connected = true
++      if (world2()) for (const m of mobs) if (m) m.net.reset = world2().online > 1
        beat = 0
        timer = globalThis.window?.setInterval?.(pulse, 500) ?? null
 -    } else if (host === me && now - beat > HEARTBEAT_TIMEOUT) {
@@ -216,7 +450,7 @@
        host = next
        lastFrame = null
        for (const m of mobs)
-@@ -700,7 +786,7 @@
+@@ -700,7 +922,7 @@
          a.events = pr.e72
          readEvents(a, pr.e72)
        }
@@ -225,7 +459,7 @@
          // 同一主控送來的舊快照不能把已解除的必暴或已使用的命中序號倒回去。
          if (senba && (!valid(pr.mobFrame, 1e12) || pr.mobFrame <= (a.frame || 0))) continue
          if (senba) a.frame = pr.mobFrame
-@@ -720,12 +806,16 @@
+@@ -720,12 +942,17 @@
        ledger(me, dmg)
        for (let i = 1; i < players.length; i++) ledger(players[i].id, players[i].pr)
        if (senba) {
@@ -243,11 +477,12 @@
 -      if (players.length > 1) {
 -        for (const m of mobs) if (m) rows.push(pack(m))
 +      if (world2() ? world2().online > 1 : players.length > 1) {
-+        for (const m of mobs) if (m && mine(m.net)) rows.push(pack(m))
++        const sent = !world2() || sendLedger(world2(), false, now)
++        for (const m of mobs) if (m && mine(m.net) && (sent || m.cb.st !== 'dead')) rows.push(pack(m))
          senba?.pack(rows)
        }
      }
-@@ -745,6 +835,7 @@
+@@ -745,6 +972,7 @@
    return {
      tick,
      skill,

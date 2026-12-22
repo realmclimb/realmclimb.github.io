@@ -33,7 +33,7 @@ export function cluster({ gates = 0, world = {}, gate = {}, verify, wire = gates
 export function keeper(W, file) {
   let busy = null
   try { W.load(JSON.parse(readFileSync(file, 'utf8'))) } catch (e) { if (e.code !== 'ENOENT') console.error('世界存檔讀不進來，從頭開始', e.message) }
-  const write = () => (busy = writeFile(file + '.tmp', JSON.stringify(W.save(Date.now()))).then(() => renameSync(file + '.tmp', file)).catch(e => { W.dirty = 2; console.error('世界存檔', e.message) }).finally(() => { busy = null }))
+  const write = () => (busy = writeFile(file + '.tmp', JSON.stringify(W.save(Date.now(), true))).then(() => renameSync(file + '.tmp', file)).catch(e => { W.dirty = 2; console.error('世界存檔', e.message) }).finally(() => { busy = null }))
   return { step() { if (!busy && W.due(Date.now())) write() }, async flush() { await busy; if (W.dirty) await write() } }
 }
 

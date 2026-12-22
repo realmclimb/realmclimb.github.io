@@ -2,21 +2,22 @@
 import { cluster } from '../platform/node_server.mjs'
 import { worldTransport } from '../client/js/sb/transport-world.js'
 import { createRoom } from '../client/map/mp/room.js'
+import { packUp } from '../core/proto.mjs'
 import { groupOf } from '../client/map/mp/mob_groups.mjs'
 
 export function kit(t, opts = {}) {
   let now = 1_700_000_000_000; const jobs = []
   t.mock.method(Date, 'now', () => now); t.mock.method(performance, 'now', () => now - 1_699_999_000_000)
   const later = (f, ms) => { const j = { f, at: now + ms }; jobs.push(j); return j }, cancel = j => { const i = jobs.indexOf(j); if (i >= 0) jobs.splice(i, 1) }
-  const C = cluster({ gate: { auth: 'off', ...opts.gate }, world: opts.world, gates: opts.gates, verify: opts.verify })
-  const net = { down: false, conns: 0 }
+  const make = () => cluster({ gate: { auth: 'off', ...opts.gate }, world: opts.world, gates: opts.gates, verify: opts.verify })
+  let C = make(); const net = { down: false, conns: 0 }, socks = new Set()
   class WS {
     constructor() {
       net.conns++; this.readyState = 0; this.tx = []
       if (net.down) { later(() => { this.readyState = 3; this.onclose?.({ code: 1006 }) }, 1); return }
       const G = C.gates.length > 1 ? C.gates[net.conns % C.gates.length] : C.gates[0], me = this
       this.g = G; this.srv = { send(d) { const x = typeof d === 'string' ? d : d.slice().buffer; if (!me.choke) later(() => me.readyState === 1 && me.onmessage?.({ data: x }), 1) }, close(code, reason) { later(() => { if (me.readyState < 3) { me.readyState = 3; me.onclose?.({ code, reason }) } }, 1) } }
-      this.c = G.open(this.srv, now, opts.ip?.() || ''); if (!this.c) { this.srv.close(4003, 'full'); return }
+      socks.add(this); this.c = G.open(this.srv, now, opts.ip?.() || ''); if (!this.c) { this.srv.close(4003, 'full'); return }
       later(() => { this.readyState = 1; this.onopen?.() }, 1)
     }
     send(d) { if (this.readyState === 1) { const x = typeof d === 'string' ? d : d.slice(); later(() => this.g.message(this.c, x, now), 1) } }
@@ -44,5 +45,16 @@ export function kit(t, opts = {}) {
     p.room.presence({ g: 'm1', n: o.name || id, k: 'bG9vaw==', lv: 5, mv: 7, s: p.s, b72: [1, 1, 0, 0] })
     return p
   }
-  return { C, W: C.world, run, player, net, WS, clock: () => now, later }
+  /* 世界與門口整個重啟：先存檔、換一套新的、讀回存檔，所有連線斷掉 */
+  function restart() { const disk = JSON.parse(JSON.stringify(C.world.save(now, true))); const old = [...socks]; socks.clear(); C = make(); C.world.now = now; C.world.load(disk); for (const w of old) if (w.readyState < 3) { w.readyState = 3; later(() => w.onclose?.({ code: 1006 }), 1) } }
+  /* 只講協定的簡單玩家：人數很多時用，不跑前端。收到的領獎憑據放在 pays，會回報已領 */
+  function bot(id, x, y, o = {}) {
+    const b = { id, pays: [], led: [], x, y, n: 0 }, w = new WS(); b.ws = w
+    w.onopen = () => w.send(JSON.stringify({ t: 'hello', v: 2, peer: id, uid: o.uid || 'u-' + id, d: { g: 'm1', n: id, mv: o.mv ?? 9 } }))
+    w.onmessage = e => { if (typeof e.data !== 'string') { const u = new Uint8Array(e.data); b.tick = u[1] | (u[2] << 8); return } if (e.data === 'pong') return; const m = JSON.parse(e.data); if (m.t === 'welcome') b.on = true; if (m.led) b.led.push(...m.led); if (m.pay) { b.pays.push(...m.pay); if (!o.deaf) w.send(JSON.stringify({ t: 'got', l: m.pay.map(p => p.slice(0, 2)) })) } }
+    b.beat = () => { if (b.on) w.send(packUp(b.tick || 0, o.flags ?? 0, [b.x, b.y, 0, 0, 'MH_IDLE0', 0, 1, 0, 0, 1000], 24)) }
+    b.hit = (id, gen, total) => w.send(JSON.stringify({ t: 'p', d: { d72: [[id, gen, total]] } }))
+    return b
+  }
+  return { get C() { return C }, get W() { return C.world }, run, player, bot, restart, net, WS, clock: () => now, later }
 }

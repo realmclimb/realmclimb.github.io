@@ -11,4 +11,4 @@ cp -r "$REPO/map/mp" $T/old/map/; cp -r "$REPO/map/dev/game" $T/old/map/dev/; cp
 for f in index.js auth.js; do git -C "$REPO" show HEAD:relay/src/$f > $T/relay/src/$f; done
 patch -s -d $T -p1 < "$HERE/patches/relay.index.js.diff"
 cp -r "$HERE"/{core,platform,test,client,patches} $T/
-cd $T && node --test test/*${1:-}*.test.mjs
+cd $T && NODE_OPTIONS="--max-old-space-size=1200" node --test --test-concurrency=2 --test-timeout=150000 --test-force-exit test/*${1:-}*.test.mjs
