@@ -8930,7 +8930,7 @@ function qPlay(e){const id=e.id;
   },900)
  }
  else if(id==='lynxImpact'){if(window.__act1)__act1.obsBroken(true);CB.shake=Math.max(CB.shake,.4);if(!window.RC_AUDIO?.play('obsBreak'))sfx('down',1);toast('有東西撞上了觀測台！')}
- else if(id==='gavinInjured'){castTick({quest:'04',step:3});toast('觀測台塌了一角，蓋文被壓在斷木下面。')}   /* 抉擇對話開著時 questTick 停住，趁鏡頭還朝著對岸就讓他倒下、露米跑過去 */
+ else if(id==='gavinInjured'){castTick({quest:'04',step:3},true);toast('觀測台塌了一角，蓋文被壓在斷木下面。')}   /* 抉擇對話開著時 questTick 停住，趁鏡頭還朝著對岸就讓他倒下、露米跑過去 */
  else if(id==='lynxFight'&&!e.after)branchStart(e.flags?.reply,()=>{if(QST?.view().marker?.target==='lynxArea')qPlay({...e,after:true})})
  else if(id==='lynxFight'){QLYNX=true;window.__demo.lynx(true,592,343);
   // 快速回應遠岸時，過場可能還剩三秒以上。沿原曲線淡出，讓玩家在對峙期間取回視角。
@@ -9037,18 +9037,19 @@ addEventListener('rc:kill',e=>{if(QST&&(e.detail.sp==='boar'||e.detail.sp==='wol
 //   只在玩家看不到的時候搬：離現在的位置和要去的位置都超過 45 m；要去的位置在畫面外、或已經等了 8 秒，也可以先到（傳送、直奔目的地時不會撲空）。
 let A1C=null;const CASTAT={lumi:{at:null,wait:0},gavin:{at:null,wait:0}};
 function castSeen(X,Y,y){v3.set(X-600,y+1.2,550-Y).project(camera);return Math.abs(v3.x)<=1.1&&Math.abs(v3.y)<=1.1&&Math.abs(v3.z)<=1}
-function castTick(v){if(!A1C||!QST)return;const want=A1C.castOf(v||QST.view());
+// force：演出要開始了，不管玩家在哪、鏡頭對著誰，現在就擺
+function castTick(v,force){if(!A1C||!QST)return;const want=A1C.castOf(v||QST.view());
  for(const id in CASTAT){const w=WALKERS.find(q=>q.n===id),C=CASTAT[id],S=want[id],key=S?S.key:'home';if(!w)continue;
   if(!w.R0)w.R0=w.R;
   // 演出中不搬；離場中的人走到北門裡、或在畫面外離玩家 25 公尺以上，才收到照護廊
-  if(BRANCH)continue;const away=C.at==='leave';
+  if(BRANCH&&!force)continue;const away=C.at==='leave';
   if(away){const e=w.R.pts.at(-1);if(Math.hypot(w.X-e[0],w.Y-e[1])>.6&&(castSeen(w.X,w.Y,w.y)||Math.hypot(P.X-w.X,P.Y-w.Y)<25))continue}
   if(key===C.at)continue;const first=C.at===null;if(first&&key==='home'){C.at=key;continue}
-  if(TALKC.t?.w===w)continue;
+  if(!first&&!force&&TALKC.t?.w===w)continue;   /* 讀檔後第一次擺位不能被略過：抉擇對話一載入就開著，鏡頭正對著露米 */
   const spot=S?S.spots.find(([x,y])=>!blocked(x,y,walkTop(x,y,999))):w.R0.pts[0];if(!spot)continue;
   const[X,Y]=spot,far=(x,y)=>Math.hypot(P.X-x,P.Y-y)>=45;C.wait+=.25;
   // 撞台那一下鏡頭朝著對岸：人就在原地倒下，不必等玩家走遠
-  const fall=(C.at==='cape'||C.at===null)&&(key==='fallen'||key==='help')||first||away;
+  const fall=(C.at==='cape'||C.at===null)&&(key==='fallen'||key==='help')||first||away||force;
   if(!fall&&!(far(w.X,w.Y)&&(far(X,Y)||!castSeen(X,Y,walkTop(X,Y,999))||C.wait>=8)))continue;
   C.wait=0;C.at=key;
   if(S){w.R={sp:.9,pts:[[X,Y,1e9]]};w.rot=Math.atan2(S.face[0]-X,-(S.face[1]-Y))}else{w.R=w.R0;w.rot=id==='gavin'?-Math.PI/2:-Math.PI/2+.35}
@@ -9066,21 +9067,26 @@ const LEAVE=[[577.4,340],[575.6,326],[575,306]];   // 萊特岬 → 北門裡面
 function branchRun(on){keys.KeyW=keys.ShiftLeft=on}
 const walkerOf=n=>WALKERS.find(q=>q.n===n),faceOf=w=>[Math.sin(w.rot),-Math.cos(w.rot)];
 function branchStart(reply,then){
- const w=walkerOf('gavin'),down=w&&w.tilt&&CASTAT.gavin.at==='fallen',pull=reply==='partial';
  window.__a1Branch=true;document.body.classList.add('a1-branch');   /* 演出中不跳互動提示、不指著還沒出場的夜鉤猞 */
- BRANCH={t:0,pt:0,ph:'lamp',reply,w:down?w:null,who:null,then,n:0};
- if(down)castPose(w,'down');   /* 對話點得很快時，站位表可能已經先把他擺成別的姿勢：一律從躺著開始 */
- if(pull){toast('你鬆開燈柄衝過去，把蓋文從斷木底下拖了出來。');if(down){BRANCH.ph='run';BRANCH.who='hero';cine(w.X,w.Y,w.y+.7,3.4)}else BRANCH.ph='wait'}
- else{const g=walkTop(702,352,999);cine(702,352,g+9,2.1);toast('你穩住燈柄。對岸又閃了三下，燈盤上的刻針跟著劃出三道痕。')}}
+ BRANCH={t:0,pt:0,ph:'load',reply,w:null,who:null,then,n:0};
+ // 換裝置、離線很久再回來時人可能在城外：接回信號柱旁再演
+ if(Math.hypot(P.X-585,P.Y-348)>25){teleport(584,346.5);cam.yaw=P.head=Math.atan2(-5,3.3)}
+ branchReady()}
+// 露米和蓋文都在現場才開演。讀檔後選得很快、模型還在載入時，補擺到位為止（最多等 12 秒），不會整段跳過
+function branchReady(){const b=BRANCH;castTick({quest:'04',step:3},true);const w=walkerOf('gavin');if(!w||!walkerOf('lumi')||CASTAT.gavin.at!=='fallen'||CASTAT.lumi.at!=='help')return;
+ b.w=w;b.t=b.pt=0;rescuePose('down',0,null,w);   /* 對話點得很快時，站位表可能已經先把他擺成別的姿勢：一律從躺著開始 */
+ if(b.reply==='partial'){toast('你鬆開燈柄衝過去，把蓋文從斷木底下拖了出來。');b.ph='run';b.who='hero';cine(w.X,w.Y,w.y+.7,3.4)}
+ else{b.ph='lamp';const g=walkTop(702,352,999);cine(702,352,g+9,2.1);toast('你穩住燈柄。對岸又閃了三下，燈盤上的刻針跟著劃出三道痕。')}}
 function branchTick(dt){leaveTick();const b=BRANCH;if(!b)return;b.t+=dt;b.pt+=dt;const w=b.w,next=ph=>{b.ph=ph;b.pt=0};
  const end=()=>{branchRun(false);CUT.style.opacity=0;BRANCH=null;window.__a1Branch=false;document.body.classList.remove('a1-branch');qLab.suppressed=false;b.then()};
- if(CB.dead){if(w)rescuePose('stand',0,b.who,w);return end()}
+ // 演到一半倒下：兩人照樣離場，不留在戰場上
+ if(CB.dead){if(w){rescuePose('stand',0,b.who,w);if(CASTAT.gavin.at==='fallen')leaveStart()}return end()}
+ if(b.ph==='load'){if((b.lt=(b.lt||0)-dt)<=0){b.lt=.25;branchReady()}if(b.ph==='load'&&b.pt>=12)end();return}
  if(b.ph==='lamp'){if(b.n<3&&b.t>.35+b.n*.5){b.n++;FARL?.flash(1.1);SIGL?.flash(.5);window.RC_AUDIO?.play('lampFlash',.5)}
   const lm=walkerOf('lumi');if(b.t<2)return;if(!w||!lm)return end();
   // 鏡頭還看著對岸：黑一下，露米已經到蓋文腳邊
   b.who='lumi';const[fx,fy]=faceOf(w);lm.X=w.X+fx*.45;lm.Y=w.Y+fy*.45;lm.R={sp:1.7,pts:[[lm.X,lm.Y,1e9]]};lm.i=0;lm.st='wait';lm.t=1e9;lm.v=0;lm.rot=Math.atan2(-fx,fy);
   CUT.style.opacity=1;return next('cut')}
- if(b.ph==='wait'){if(b.pt>=1.2)end();return}
  const[fx,fy]=faceOf(w),tx=w.X+fx*.45,ty=w.Y+fy*.45;
  if(b.ph==='run'){const dx=tx-P.X,dy=ty-P.Y,D=Math.hypot(dx,dy);cam.yaw=Math.atan2(dx,dy);
   if(D<=.8){branchRun(false);return next('touch')}
@@ -9126,7 +9132,7 @@ function rescueHands(by,w,T,pt){const L1=pt!=null,who=by==='hero'?heroRoot:walke
  for(const[s,o]of[['Right','Left'],['Left','Right']]){const x=A[s+'Arm'],y=G[o+'Arm'];if(!x||!y)continue;x.getWorldPosition(V.a);y.getWorldPosition(V.b);V.g.addVectors(V.a,V.b).multiplyScalar(.5);V.g.y-=.04;const goal=V.g.clone();armTo(A,s,goal,wt);armTo(G,o,goal,wt)}}
 // ★ 救人段所有動作的唯一入口。流程（branchTick）、鏡頭、站位、離場都不碰骨頭；要換成整套動作片段，只改這個函式和 RESCUE 的秒數、步速。
 //   'clip'  主角自己的動作片段（在主角每格更新裡呼叫，回傳 true＝這一格由這裡播）；t＝這一段的秒數
-//   'reach' 彎腰伸手（t：0～RESCUE.reach）　'lift' 使力拉起（t：0～RESCUE.lift）　'stand' 站好、清掉疊加
+//   'reach' 彎腰伸手（t：0～RESCUE.reach）　'lift' 使力拉起（t：0～RESCUE.lift）　'stand' 站好、清掉疊加　'down' 被壓住躺著（開演的姿勢）
 //   'walk'  兩人離場時蓋文的走姿（每格）
 const RESCUE={reach:.75,lift:1.6,walk:1.5,lead:1.65};
 function rescuePose(stage,t,by,w){
@@ -9136,6 +9142,7 @@ function rescuePose(stage,t,by,w){
  if(stage==='lift'){// 頭 0.3 秒只繃著、微微抖，然後一口氣起來
   const u=SS(.3,1.25,t)+(t<.45?.012*Math.sin(t*42):0);w.tilt.rotation.x=-1.45*(1-u);w.tilt.position.y=.28*(1-u);return rescueHands(by,w,RESCUE.reach,t)}
  if(stage==='stand')return castPose(w);
+ if(stage==='down')return castPose(w,'down');
  // walk：身子往前壓、偏一邊，傷腳落地那半步沉一下；一手按著肚子
  const a=w.acts.Walking_A,on=Math.min(1,w.v/.6),ph=a?a.time/a.getClip().duration*Math.PI*2:0,sink=Math.max(0,Math.sin(ph));
  w.tilt.rotation.set(.13*on,0,(.05+.09*sink)*on);w.tilt.position.y=-.05*sink*on;
@@ -9232,7 +9239,10 @@ function questTick(dt,t){
   const g=walkTop(x,y,999);qLab.X=x;qLab.Y=y;if(qMk.target!=='lynxArea'||!window.RC_MODAL){qMX=tx;qMY=ty}qLab.y=g+(qMk.on==='talk'&&qIsNpc(qMk.target)?2.9:3.4);if(qPin.visible||qMk.target==='lynxArea'){qPin.position.set(x-600,g+2.6+Math.sin(t/400)*.18,550-y);qPin.rotation.y=t/700;
    /* 12-22 太近時菱形會佔掉四分之一個畫面：螢幕上的高度最多約 5%，走到 3 公尺內淡出 */
    const pd=qPin.position.distanceTo(camera.position),ps=Math.min(1,pd*Math.tan(camera.fov*Math.PI/360)*.1/.84);qPin.scale.setScalar(ps);qPin.material.opacity=SS(1.4,3,Math.hypot(x-P.X,y-P.Y))}}
- qT+=dt;if(qT<.25||window.RC_MODAL)return;qT=0;castTick();soloTick();letterTick();learnTick();wayTick();QST.enter(P.X,P.Y);const qi=qMk&&QINT[qMk.target];if(qMk?.target!=='lynxArea')QUI.update(P.X,P.Y,qi?qi[0]:qMX,qi?qi[1]:qMY);
+ qT+=dt;if(qT<.25)return;qT=0;
+ // 讀檔時抉擇對話會馬上打開（04 守燈還是救人）：開著對話也要把還沒擺過的人擺好，模型還沒載入就每 0.25 秒再試
+ if(window.RC_MODAL){if(CASTAT.lumi.at===null||CASTAT.gavin.at===null)castTick();return}
+ castTick();soloTick();letterTick();learnTick();wayTick();QST.enter(P.X,P.Y);const qi=qMk&&QINT[qMk.target];if(qMk?.target!=='lynxArea')QUI.update(P.X,P.Y,qi?qi[0]:qMX,qi?qi[1]:qMY);
  if(!qWasCb&&inCombat()){qWasCb=true;window.dispatchEvent(new CustomEvent('rc:combat'))}else if(qWasCb&&!inCombat())qWasCb=false}
 // ===================== 12-21 第二幕〈七燈舊渡〉主線 05～09（dev/game/act2.mjs、quests_act2.json；Astra T187 交接） =====================
 // 場景全部由任務進度推導（act2.mjs 的 scene()），每 0.25 秒對一次：暫代人物、第七盞燈柱、個人暴雨、任務首領、紙屑、釣線。

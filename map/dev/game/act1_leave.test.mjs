@@ -7,7 +7,10 @@ import { readFileSync } from 'node:fs'
 import * as cast from './act1_cast.mjs'
 import * as THREE from 'three'
 const HTML = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
-const SRC = HTML.slice(HTML.indexOf('let A1C=null;const CASTAT='), HTML.indexOf('// 任務野獸：走到那一步才在路上出現'))
+const cut = (a, b) => { const i = HTML.indexOf(a), j = HTML.indexOf(b, i); assert.ok(i > 0 && j > i, a); return HTML.slice(i, j) }
+const SRC = cut('let A1C=null;const CASTAT=', '// 任務野獸：走到那一步才在路上出現')
+// 任務野獸、地上的信、菱形導引、每格的任務更新（讀檔後的擺位就是從這裡進去）
+const REST = cut('const soloMob=id=>', '// 12-22 第一幕結尾卡') + cut('// 地上的信（暫代', '// 長路中段的一句話') + cut('const QGO=', '// ===================== 12-21 第二幕〈七燈舊渡〉')
 const WALK = HTML.slice(HTML.indexOf('function stepWalkers(dt){'), HTML.indexOf('let NPCC=null;'))
 const HOME = { lumi: [[583.6, 231.4, 5], [577.6, 234.2, 0]], gavin: [[504.6, 253.4, 7], [505.6, 250.2, 0]] }
 
@@ -21,24 +24,29 @@ function person(n) {
   return { n, g, X, Y, y: 0, rot: 0, i: 0, st: 'wait', t: 3, v: 0, cur: 'Idle', acts: { Walking_A: act }, m: {}, R: { sp: 1, pts: HOME[n] } }
 }
 // 一個玩家的畫面：自己的任務進度、自己的露米和蓋文、自己的夜鉤猞
-function client(quest, step, at, { wall = false } = {}) {
-  const v = { quest, step, flags: {}, completed: [] }
+function client(quest, step, at, { wall = false, flags = {}, marker = null, absent = false } = {}) {
+  const v = { quest, step, flags, completed: [] }
   const log = { cine: 0, toast: [], net: 0, lynx: 0 }
   const node = () => ({ style: {}, append() {}, classList: { add() {}, remove() {} } })
+  const mob = (solo, sp) => ({ solo, sp, hide: true, X: 0, Y: 0, y: 0, g: { visible: false }, cb: { st: 'roam', hp: 100, max: 100, idle: 'idle', t: 0 } })
   const env = {
-    THREE, A: cast, v, log, P: { X: at[0], Y: at[1], y: 0, head: 0 }, WALKERS: [person('lumi'), person('gavin')], CB: { dead: false }, cam: { yaw: 0 }, keys: {},
-    CINE: { t: 9, dur: 0, X: 0, Y: 0, start: 0 }, document: { createElement: node, body: node(), head: node() }, window: { RC_AUDIO: { play() {} }, RCMP: { send() { log.net++ } } },
+    MOBS: [mob('q-boar', 'boar'), mob('q-wolf', 'wolf')], marker,
+    THREE, A: cast, v, log, P: { X: at[0], Y: at[1], y: 0, head: 0 }, WALKERS: absent ? [] : [person('lumi'), person('gavin')], CB: { dead: false }, cam: { yaw: 0 }, keys: {},
+    CINE: { t: 9, dur: 0, X: 0, Y: 0, start: 0 }, document: { createElement: node, body: node(), head: node() }, window: { RC_DEV: true, RC_AUDIO: { play() {} }, RCMP: { send() { log.net++ } } },
     toast: (t) => log.toast.push(t), wall, seen: { on: true },
   }
-  const make = new Function('env', `const{THREE,A,v,log,P,WALKERS,CB,cam,keys,CINE,document,window,toast,wall,seen}=env
+  const make = new Function('env', `const{THREE,A,v,log,P,WALKERS,CB,cam,keys,CINE,document,window,toast,wall,seen,MOBS,marker}=env
     const E=(X,Y,h=0)=>new THREE.Vector3(X-600,h,550-Y),SS=(a,b,x)=>{let t=(x-a)/(b-a);t=t<0?0:t>1?1:t;return t*t*(3-2*t)},walkTop=()=>0,blocked=()=>false,solidAt=()=>false
-    const v3=new THREE.Vector3(),camera=null,TALKC={t:null},FARL=null,SIGL=null,qPin={visible:true},qLab={},heroRoot=WALKERS[0].g.clone(),hero=heroRoot,heroActs={},hHold=()=>{}
+    const v3=new THREE.Vector3(),camera=new THREE.PerspectiveCamera(),TALKC={t:null},FARL=null,SIGL=null,qPin={visible:true},qLab={},heroRoot=new THREE.Group(),hero=heroRoot,heroActs={},hHold=()=>{}
     const cine=(X,Y,z,dur,from)=>{log.cine++;Object.assign(CINE,{X,Y,z,dur,from,t:0})},teleport=(x,y)=>{P.X=x;P.Y=y}
     const wPlay=(w,n)=>{w.cur=n},QST={view:()=>v}
+    const qMk=marker?{...marker}:null,scene={add(){}},mobSpot=(x,y)=>[x,y],mobSupport=()=>0,gridH=()=>0,mobAnim=()=>{},tutGate=()=>{},a2Tick=()=>{},learnTick=()=>{},wayTick=()=>{},inCombat=()=>false,qIsNpc=()=>true,QINT={},QUI={update(){}},qNpcPos=n=>{const w=WALKERS.find(q=>q.n===n);return w?[w.X,w.Y]:null}
+    let qT=0,qTT=0,qMX=0,qMY=0,qWasCb=false;const seeTick=dt=>questTick(dt,0);QST.enter=()=>{}
     ${WALK}
     ${SRC.replace('function castSeen(X,Y,y){', 'function castSeen(X,Y,y){return seen.on;')}
-    A1C=A
-    return{castTick,branchStart,stepWalkers,LEAVE,CASTAT,get branch(){return BRANCH},
+    ${REST}
+    A1C=A;qPin.position=new THREE.Vector3();qPin.rotation={};qPin.scale=new THREE.Vector3();qPin.material={}
+    return{seeTick,letter:()=>!!A1LETTER?.visible,qAt:()=>[qMX,qMY],castTick,branchStart,stepWalkers,LEAVE,CASTAT,get branch(){return BRANCH},
      tick(dt){CINE.t+=dt;if(keys.KeyW&&!wall){P.X+=Math.sin(cam.yaw)*10*dt;P.Y+=Math.cos(cam.yaw)*10*dt}stepWalkers(dt);branchTick(dt)}}`)
   const api = make(env)
   let q = 0
@@ -149,4 +157,88 @@ test('救人段的動作只有一個入口：換成整套動作時只改 rescueP
   assert.doesNotMatch(tick, /\.tilt\.|castPose|hHold|armTo|bend\(|rescueHands/)
   assert.equal(SRC.match(/hHold\(/g).length, 1)
   assert.equal(SRC.match(/rescueHands\(/g).length, 3)
+})
+
+// ---- 12-23：每一步重新整理之後，現場的人、任務野獸、地上的信、鏡頭都要對 ----
+const ACT1 = JSON.parse(readFileSync(new URL('./quests_act1.json', import.meta.url))), ACT2 = JSON.parse(readFileSync(new URL('./quests_act2.json', import.meta.url)))
+const { scene: scene2 } = await import('./act2.mjs')
+const HOMES = { lumi: [583.6, 231.4], gavin: [504.6, 253.4] }, BOX = [420, 250], CAPE = [585, 350], WARD = [518, 216]
+// 任務.步 → [露米在哪、蓋文在哪、任務野獸、地上有信、第二幕現場人物]
+const SEE = {
+  '01.0': [HOMES.lumi, HOMES.gavin, null, true], '01.1': [HOMES.lumi, HOMES.gavin, 'q-boar', false],
+  ...Object.fromEntries([2, 3, 4, 5, 6].map((s) => ['01.' + s, [HOMES.lumi, HOMES.gavin, null, false]])),
+  '02.0': [BOX, HOMES.gavin, null, false], '02.1': [BOX, HOMES.gavin, 'q-wolf', false], '02.2': [BOX, HOMES.gavin, 'q-wolf', false], '02.3': [BOX, HOMES.gavin, null, false],
+  '02.4': [BOX, BOX, null, false], '02.5': [BOX, BOX, null, false],
+  ...Object.fromEntries([0, 1, 2, 3, 4].map((s) => ['03.' + s, [HOMES.lumi, HOMES.gavin, null, false]])),
+  ...Object.fromEntries([0, 1, 2, 3].map((s) => ['04.' + s, [CAPE, CAPE, null, false]])), ...Object.fromEntries([4, 5, 6].map((s) => ['04.' + s, [WARD, WARD, null, false]])),
+  ...Object.fromEntries([0, 1, 2, 3].map((s) => ['05.' + s, [HOMES.lumi, HOMES.gavin, null, false, []]])), '05.4': [HOMES.lumi, HOMES.gavin, null, false, ['caspar']], '05.5': [HOMES.lumi, HOMES.gavin, null, false, ['caspar']],
+  '06.0': [HOMES.lumi, HOMES.gavin, null, false, ['edmund']], ...Object.fromEntries([1, 2, 3].map((s) => ['06.' + s, [HOMES.lumi, HOMES.gavin, null, false, []]])),
+  '06.4': [HOMES.lumi, HOMES.gavin, null, false, ['warden']], '06.5': [HOMES.lumi, HOMES.gavin, null, false, ['warden']],
+}
+for (const [quest, q] of [...['01', '02', '03', '04'].map((k) => [k, ACT1.quests[k]]), ...['05', '06'].map((k) => [k, ACT2.quests[k]])])
+  q.steps.forEach((st, step) => test(`重新整理 ${quest} 第 ${step} 步「${st.text}」：人、野獸、信、鏡頭都在該在的地方`, () => {
+    const want = SEE[quest + '.' + step]
+    assert.ok(want, '每一步都要列')
+    const tg = (quest < '05' ? ACT1 : ACT2).targets[st.target], marker = { ...tg, target: st.target, on: st.on, id: st.id ?? st.target, radius: tg.radius ?? 3 }
+    // 兩種回來的地方：人還在任務點旁邊、從城外（換裝置）回來。抉擇步驟一載入對話就開著；人物模型晚 3 秒才載好
+    for (const at of [[tg.x + 1, tg.y - 2], [470, 243]]) {
+      const c = client(quest, step, at, { marker, absent: true, flags: { obsBroken: quest > '04' || (quest === '04' && step > 2), a2Wick: 'confront' } })
+      c.window.RC_MODAL = st.on === 'choice'
+      for (let i = 0; i < 90; i++) c.seeTick(1 / 30)
+      c.WALKERS.push(person('lumi'), person('gavin'))
+      const cam = c.log.cine, yaw = c.cam.yaw
+      for (let i = 0; i < 60; i++) c.seeTick(1 / 30)
+      ;['lumi', 'gavin'].forEach((n, k) => {
+        const w = c.who(n), d = Math.hypot(w.X - want[k][0], w.Y - want[k][1])
+        assert.ok(d < 11, `${n} 應該在 ${want[k]}，結果在 ${w.X.toFixed(0)},${w.Y.toFixed(0)}`)
+      })
+      assert.deepEqual(c.MOBS.filter((m) => !m.hide).map((m) => m.solo), want[2] ? [want[2]] : [], '任務野獸')
+      assert.equal(c.letter(), want[3], '地上的信')
+      // 蓋文只有 04 抉擇那一步是躺著的
+      assert.equal(!!c.who('gavin').tilt && c.who('gavin').tilt.rotation.x < -1, quest === '04' && step === 3)
+      assert.equal(c.log.cine, cam, '讀檔不重播轉鏡頭')
+      assert.equal(c.cam.yaw, yaw)
+      assert.ok(!c.branch && !c.window.__a1Branch && c.log.lynx === 0)
+      if (want[4]) assert.deepEqual(scene2(c.v).actors.map((a) => a.id), want[4])
+      // 菱形指的就是這一步的目標（會走動的人指本人）
+      assert.ok(c.qAt().every(Number.isFinite))
+    }
+  }))
+
+for (const reply of ['partial', 'clear'])
+  for (const [name, late, at] of [['人都載好了', false, [584, 346.5]], ['模型還沒載好就選了', true, [584, 346.5]], ['換裝置回來，人在城外', false, [470, 243]]])
+    test(`04 抉擇時重新整理（${name}）→ 選${reply === 'partial' ? '救人' : '守燈'}：整段照演`, () => {
+      const c = client('04', 3, at, { absent: true, marker: { ...ACT1.targets.L2, target: 'L2', on: 'choice', id: 'L2' } })
+      c.window.RC_MODAL = true
+      const both = () => c.WALKERS.push(person('lumi'), person('gavin'))
+      if (!late) both()
+      for (let i = 0; i < 40; i++) c.seeTick(1 / 30)
+      if (!late) assert.equal(c.CASTAT.gavin.at, 'fallen')
+      c.window.RC_MODAL = false
+      c.choose(reply)
+      if (late) { for (let i = 0; i < 90; i++) c.step(); assert.equal(c.log.lynx, 0); both() }
+      let lifted = false, down = false
+      while (!c.log.lynx && c.time < 30) { c.step(); down ||= c.who('gavin').tilt?.rotation.x < -1; lifted ||= c.branch?.ph === 'lift' }
+      assert.ok(down && lifted, '看得到他躺著、被扶起來')
+      assert.ok(c.log.lynx > 5)
+      assert.ok(Math.hypot(c.who('gavin').X - 579.6, c.who('gavin').Y - 349.8) >= 11.5)
+      assert.ok(Math.hypot(c.P.X - 580, c.P.Y - 350) < 20, '主角在現場')
+    })
+
+test('04 演到一半倒下：兩人照樣離場；第 4 步重新整理或離開再回來，兩人都不會回到戰場', () => {
+  const c = setup([584, 346.5])
+  c.choose('partial')
+  while (c.branch?.ph !== 'lift') c.step()
+  c.CB.dead = true
+  c.step()
+  assert.ok(c.log.lynx > 0)
+  assert.equal(c.branch, null)
+  c.CB.dead = false
+  Object.assign(c.P, { X: 538, Y: 340 }) // 岬下的安全重生點
+  c.seen.on = false
+  for (let i = 0; i < 1200; i++) c.step()
+  assert.equal(c.CASTAT.gavin.at, 'ward')
+  // 離開城北一大圈再回來
+  for (const [x, y] of [[470, 243], [300, 200], [590, 345]]) { Object.assign(c.P, { X: x, Y: y }); for (let i = 0; i < 300; i++) c.step() }
+  for (const n of ['lumi', 'gavin']) assert.ok(Math.hypot(c.who(n).X - WARD[0], c.who(n).Y - WARD[1]) < 8)
 })
