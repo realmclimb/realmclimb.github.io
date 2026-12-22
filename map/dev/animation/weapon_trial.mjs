@@ -12,7 +12,7 @@ const labels = new Map([
 ])
 export const valid = (x) => (labels.has(x) ? x : '')
 
-function hands(T, root, bones, sex, kind, body) {
+function hands(T, root, bones, sex, kind, body, tilt) {
   const make = fingers(T, { root, bones, sex })
   return ['Left', 'Right'].map((side, j) => {
     const hand = make(side, j ? -1 : 1)
@@ -28,7 +28,7 @@ function hands(T, root, bones, sex, kind, body) {
         open.push(position.array[a], normal.array[a])
       }
     }
-    hand.curl(radius, kind === 'gs' && !!j)
+    hand.curl(radius, kind === 'gs' && !!j, tilt)
     const closed = idx.flatMap((i) => [position.array[i], normal.array[i]])
     let last = 1
     return (t) => {
@@ -63,7 +63,14 @@ function attach(T, owner, root, sex, kind, clip) {
     o.name = 'trial-' + clip.gear[i]
     return o
   })
+  const hip = clip.balance && bones.Hips
+  const savedHip = hip?.position.clone()
+  if (hip) {
+    const names = new Set(Object.values(clip.balance).flatMap(row => Object.keys(row.local)))
+    for (const name of names) if (bones[name]) changed.push([bones[name], bones[name].quaternion.clone()])
+  }
   const save = () => {
+    if (hip) savedHip.copy(hip.position)
     for (const [b, q] of changed) q.copy(b.quaternion)
   }
   let active = false,
@@ -73,11 +80,12 @@ function attach(T, owner, root, sex, kind, clip) {
     if (!active) return
     active = false
     for (const [b, q] of changed) b.quaternion.copy(q)
+    if (hip) hip.position.copy(savedHip)
     sw.visible = on
   }
   let play, custom
   try {
-    const palms = hands(T, root, bones, sex, kind, body)
+    const palms = hands(T, root, bones, sex, kind, body, clip.tilt)
     custom = body.geometry
     play = clip.pose === 2 ? playback(T, clip, bones, parts, palms) : player(T, kind, clip, bones, parts, palms, root, sex)
   } catch (e) {

@@ -1,7 +1,7 @@
 // 新版武器姿勢的播放器（資料由 weapons/pose/ 在 Blender 重擺後匯出）。
 // 只做三件事：依遊戲目前的片段與時間取出手臂角度、讓武器跟著手或掛在背上、換動作時短暫交接。
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
-const SAME = { MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
+const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 export const FADE = 0.1
 // 片段名＋拔收進度 → 資料段名與段內時間。沒有對應的段回傳空字串
@@ -18,6 +18,11 @@ export function playback(T, clip, bones, objects, palms) {
   const shown = arms.map(Q), from = arms.map(Q), r = Q(), inv = M(), mat = M()
   const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q() }))
   const close = [0, 0], start = [0, 0]
+  // 雙刀只疊加 Blender 匯出的站姿差值和跑步前傾。身體原片的韻律與腳底修正仍在。
+  const balance = bones.Hips && clip.balance ? Object.entries(clip.balance).map(([key, row]) => ({
+    key, drop:row.drop, w:0, prev:0,
+    parts:Object.entries(row.local).map(([name,v])=>({bone:bones[name], q:Q().fromArray(v).normalize()})),
+  })) : []
   let old = null, age = FADE, first = true
   // 換到另一個掛點（手 ↔ 背）時，把舊位置換算到新掛點的座標，交接才不會跳
   const holder = (on) => hands[on] || chest
@@ -32,6 +37,7 @@ export function playback(T, clip, bones, objects, palms) {
     if (old !== id) {
       if (!first) {
         age = 0
+        for (const b of balance) b.prev = b.w
         from.forEach((q, j) => q.copy(shown[j]))
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
         start[0] = close[0]; start[1] = close[1]
@@ -40,6 +46,12 @@ export function playback(T, clip, bones, objects, palms) {
     }
     age += dt
     const k = first ? 1 : T.MathUtils.smoothstep(age, 0, FADE)
+    for (const b of balance) {
+      const w = b.w = b.prev + ((key === b.key ? 1 : 0) - b.prev) * k
+      if (!w) continue
+      bones.Hips.position.y -= b.drop * w
+      for (const part of b.parts) part.bone.quaternion.multiply(r.identity().slerp(part.q,w))
+    }
     first = false
     let a = -1, b = -1, f = 0, row = 0
     if (key) {

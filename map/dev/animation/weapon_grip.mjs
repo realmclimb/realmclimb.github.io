@@ -171,7 +171,7 @@ export function fingers(T, model) {
       mat = new M(),
       local = new M(),
       rotN = new T.Matrix3()
-    function curl(radius, thumb = false) {
+    function curl(radius, thumb = false, tilt = 0) {
       articulate(radius ? 1 : 0)
       hand.updateWorldMatrix(true, true)
       local.copy(hand.matrixWorld).invert()
@@ -280,7 +280,17 @@ export function fingers(T, model) {
               p.z + k * (model.sex === 'm' ? 0.011 : -0.006),
             )
           }
+        // 雙刀斜握時先把指腹帶入刀柄的局部座標，再用原本的圓柱約束。
+        // 近腕維持原形，食指端高於小指端，虎口跟握把軸一致。
+        const axis = new V(1, 0, 0)
+        const angle = tilt * Math.PI / 180
+        if (angle) for (const e of points) {
+          const t = 1 - ease(.022, .085, e.y)
+          e.goal.sub(palm).applyAxisAngle(axis, angle * t).add(palm)
+        }
         relax(radius)
+        if (angle) for (const e of points)
+          e.goal.sub(palm).applyAxisAngle(axis, -angle).add(palm)
       }
       // 使用握拳後的實際三角面重算法線，UV 切縫共用平滑結果。
       const ab = new V(),

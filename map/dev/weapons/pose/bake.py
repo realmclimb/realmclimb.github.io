@@ -56,7 +56,12 @@ def bake(src, name, check, only):
         # 每件武器從第幾格起握在哪隻手：''＝整段掛著；整段握著＝[0,側]；拔收＝[格,側]
         hold[k] = [next(([i, x[g]] for i, x in enumerate(h) if x[g]), None) for g in range(len(names))]
     pay = b''.join(struct.pack(f'<{len(r)}h', *[int(np.clip(round(x * 16000), -32768, 32767)) for x in r]) for r in frames); (HERE.parent / f'{name}.bin').write_bytes(pay)
-    return dict(pose=2, gear=list(P.GEAR), hand=[P.HAND[n] for n in names], grip=grip_of(kit, names), stow=[[round(float(x), 6) for x in (*kit.stow[n][:3, 3], *quat(kit.stow[n]))] for n in names], ranges=ranges, hold=hold, v=hashlib.sha256(pay).hexdigest()[:10])
+    extra = {}
+    if hasattr(P, 'balance'):
+        for key in ('up:Idle','up:MH_RUN'):
+            if key not in kit.poses: P.balance(kit, key, kit.clips.frames(P.STATES[key]['clip'], 1, True, True))
+        extra = dict(balance=kit.balance, tilt=P.TILT)
+    return dict(**extra, pose=2, gear=list(P.GEAR), hand=[P.HAND[n] for n in names], grip=grip_of(kit, names), stow=[[round(float(x), 6) for x in (*kit.stow[n][:3, 3], *quat(kit.stow[n]))] for n in names], ranges=ranges, hold=hold, v=hashlib.sha256(pay).hexdigest()[:10])
 
 
 if __name__ == '__main__':
@@ -64,4 +69,4 @@ if __name__ == '__main__':
     only = next((set(a[7:].split(',')) for a in opt if a.startswith('--only=')), None)
     for n in want:
         info = bake(src, n, '--check' in opt, only); text = TRACKS.read_text(); head, body = text.split('export const tracks = ', 1); table = json.loads(body); table[n] = info      # 每做完一組就寫回，只動自己那一格，分工時不會互蓋
-        TRACKS.write_text(head + 'export const tracks = ' + json.dumps(table, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); print(n, '已匯出', len(info['ranges']), '段', info['v'], flush=True)
+        TRACKS.write_text(head + 'export const tracks = ' + json.dumps(table, ensure_ascii=False, indent=1) + '\n'); print(n, '已匯出', len(info['ranges']), '段', info['v'], flush=True)
