@@ -26,6 +26,7 @@ import { createWear } from '../dev/game/cosmetic_wear.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
 import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game/titles.mjs';
 import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
+import { wsPhase, statusText } from './net_status.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
@@ -58,13 +59,14 @@ const hudN = hud.children[1], hudSv = hud.children[2];
 const css = document.createElement('style');
 css.textContent = '#mpHud{position:fixed;top:10px;right:270px;z-index:11;pointer-events:none;font:600 12px system-ui,sans-serif;color:#e6eef5;background:rgba(15,27,38,.72);border-radius:10px;padding:3px 9px;white-space:nowrap}#mpHud i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:#888;vertical-align:1px}#mpHud.on i{background:#5fd07a}#mpHud.wait i{background:#e0b040}'
   + '#mpHud .sv{margin-left:8px;padding-left:8px;border-left:1px solid rgba(230,238,245,.28);font-weight:500;color:#b8c6d3}#mpHud .sv.ok{color:#9fdcb0}#mpHud .sv.busy{color:#ecd59a}#mpHud .sv.off,#mpHud .sv.stop{color:#f0b48a}'
+  + 'body:has(#load:not(.out)) #mpHud{display:none}'   /* 標題、載入中還沒進遊戲：先不說連線與存檔狀態，免得「連線中」和「已同步」同時出現 */
   + 'body:not(.dev) #mpHud{right:14px}@media(max-width:700px){#mpHud{top:auto;right:auto;left:50%;transform:translateX(-50%);bottom:6px;font-size:11px}}'
   + '#mpAsk{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(6,12,18,.55)}#mpAsk>div{max-width:min(420px,88vw);background:rgba(15,27,38,.94);color:#e6eef5;border-radius:12px;padding:18px 20px;font:500 14px/1.6 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4)}#mpAsk b{display:block;font-size:15px;margin-bottom:6px}#mpAsk button.alt{background:#4a5b6a;color:#e6eef5}#mpAsk button{margin-top:12px;font:600 13px system-ui,sans-serif;color:#0f1b26;background:#e6c46a;border:0;border-radius:8px;padding:7px 16px;cursor:pointer}';
 function hudSet(cls, txt) { if (hud.className !== cls) hud.className = cls; if (hudN.textContent !== txt) hudN.textContent = txt; }
 const SVTXT = { synced: ['ok', '已同步'], saving: ['busy', '儲存中…'], offline: ['off', '離線（進度保存在本機）'], conflict: ['stop', '已暫停（有較新進度）'], tab: ['stop', '已暫停（另一個分頁）'], local: ['off', '只存在這台電腦'] };
 function svHud(s) { if (s === 'offline' && window.RC_ACCOUNT?.mode === 'local') s = 'local'; const v = SVTXT[s]; if (!v) { hudSv.hidden = true; return; } hudSv.hidden = false; if (hudSv.className !== 'sv ' + v[0]) hudSv.className = 'sv ' + v[0]; if (hudSv.textContent !== v[1]) hudSv.textContent = v[1]; }
 function mountHud() { if (!hud.parentNode && document.body) { document.head.appendChild(css); document.body.appendChild(hud); } }
-if (OFF) { /* 關閉時不顯示 */ } else { mountHud(); hudSet('wait', '連線中…'); }
+if (OFF) { /* 關閉時不顯示 */ } else { mountHud(); hudSet(...statusText('connecting')); }
 
 /* ---------- 等地圖建好（index.html 在初始化最後放 window.__mpHost） ---------- */
 let H = null;
@@ -378,7 +380,7 @@ async function netInit() {
     getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
     rateHz: N => Math.max(3, Math.min(10, 100 / N)),   /* 10 人以內每秒 10 次；更多人自動降（伺服器每連線上限 30 則／秒） */
   });
-  window.__mpRoom = room;
+  window.__mpRoom = room; NET.started = true; NET.downAt = Date.now();
   import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
   room.onConnection(syncConnection);
   room.onPeers(onPeers);
@@ -400,12 +402,12 @@ const myEnchant = () => { const v = window.__rcEnchant; return v === 'fire' || v
 const enchantSync = () => room?.presence({ enchant: myEnchant() });
 addEventListener('rc:enchant', enchantSync);
 setInterval(enchantSync, 1500);
-setInterval(() => { if (room) idSync(); verifyAll(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
+setInterval(() => { if (room) idSync(); verifyAll(); hudUpd(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
+/* 連線狀態：連上、斷線、人數變動時更新，另外每 1.5 秒看一次（滿員、放棄重試只記在 stats，沒有事件） */
+const NET = { ever: false, downAt: Date.now(), connectedAt: 0 };
 function hudUpd() {
   if (OFF) return;
-  if (!room) { hudSet('', '單機（未連線）'); return; }
-  if (!connected) { hudSet('wait', '連線中…'); return; }
-  hudSet('on', '線上 ' + (nOnline + 1) + ' 人');
+  hudSet(...statusText(wsPhase({ room: NET.started ? room : true, moved: SV.passive === 'tab', connected, ever: NET.ever, downAt: NET.downAt, connectedAt: NET.connectedAt, error: room?.stats.wsError, now: Date.now() }), nOnline + 1));
 }
 
 /* ---------- 送出自己的狀態 ---------- */
@@ -414,7 +416,8 @@ const last = { X: 1e9, Y: 1e9, h: 1e9, f: 1e9, n: '', ts: 1, t: 0, once: 0, rs: 
 const r2 = v => Math.round(v * 100) / 100;
 // 重連會先送整份 presence。不能讓其他玩家先看到斷線前的位置，再跳到目前的位置。
 function syncConnection(c) {
-  connected = !!c; hudUpd();
+  connected = !!c; NET.downAt = Date.now(); if (c) { NET.ever = true; NET.connectedAt = NET.downAt; }
+  hudUpd();
   if (c) {
     idSync(true);
     last.X = Infinity; last.acc = SEND_MS; sendTick(0);
@@ -1112,7 +1115,7 @@ if (!OFF) {
   hostP.then(() => {
     H.catOn.pl = true;
     applyPos();
-    netInit().catch(e => { room = null; LOG('多人連線停用', e && e.message); hudUpd(); });
+    netInit().catch(e => { room = null; NET.started = true; LOG('多人連線停用', e && e.message); hudUpd(); });
     setInterval(keepPosLocal, 5000);                        /* 位置：本機每 5 秒 */
     setInterval(() => saver.posTick(), 1000);               /* 位置：雲端移動中每 10 秒或位移超過 50 m（save.js） */
     setInterval(() => saver.request('poll'), 3000);         /* 保險：沒有發事件的變更（例如其他模組直接寫 rc_ 鍵）3 秒內也會記版本、2～3 秒合併上傳 */
