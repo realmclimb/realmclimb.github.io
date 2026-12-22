@@ -1,6 +1,6 @@
 # 首領動作複驗
 
-以 `fa3079cc` 納入 `2977bbb` 後的 `01ed308be` 為修前。修後保留原招式播放器，依蓄力、出手、收招的實際時間取樣 Blender 相對骨架。支撐點由真實蒙皮的最低點集合取得。下一幀先撤回顯示層，碰撞和戰鬥系統繼續讀原骨架。沒有改 AI、傷害、位移或命中時鐘。
+本輪修前為 `c29280f1`。用 `claude/tonight@d88b9658` 的 index、戰鬥模組、測試舞台與原模型，替換顯示層進行成對回放。額外保留本分支舊舞台的急退壓測，這一組會重現最新舞台不再持續出現的強推。修後保留原招式播放器，依蓄力、出手、收招的實際時間取樣 Blender 相對骨架。支撐點由真實蒙皮的最低點集合取得。下一幀先撤回顯示層，碰撞和戰鬥系統繼續讀原骨架。沒有改 AI、傷害、位移或命中時鐘。
 
 影片用 Three.js 戰鬥舞台逐格輸出的骨架、原網格、UV、貼圖與變形權重，以離線正交鏡頭重繪。兩側共用鏡位、速度和地面參考線，沒有各自縮放。非地圖實景，也沒有用影片插幀。只有片段之間剪接。實機仍需用正式地形、陰影及完整戰鬥特效複驗。戰鬥舞台記錄命中回呼，不執行玩家扣血，沒有以此代替傷害測試。
 
@@ -8,34 +8,41 @@
 
 [並排影片](lynx.mp4) · [同機位對照](lynx.jpg) · [逐段與近身擠壓數字](lynx.md)
 
-- 重新分配 3,699 個頂點的權重。肩胛與胸廓交界在原四根影響骨內修，沒有改外形比例。登場右掌先接重，左掌跟進，轉身爪擊先扭胸再帶出爪。前突與飛撲分開調整收腿和腕部。行走、煞停、轉身、對峙、受擊、失衡和死亡分別烘焙。
-- 逐格表有明顯取捨。一般回放走路與轉向的滑移尾端下降，但全段中位數升高。一般回放飛撲收招的滑移 P95 從 0.40 升到 10.73 mm。轉爪出手的肩背邊長峰值由 2.78 升到 2.84 倍，仍需修。登場最低點由地下 122 mm 改到地上 2 mm，接地瞬間高度二階差分略增。近身擠壓的 P95 在第一輪由 114.28 增至 139.11 mm，第二輪加大急退足掌追蹤角度後降到 93.90 mm。但測試中碰撞能以 15.74 m/s 連續推退首領，停步段個別腳掌仍明顯跟不上。這一項不算過。
-- 建議補素材的優先段落是負重後撤接急轉、飛撲落掌後的連續煞停。另有局部肩背短邊拉長，若要再降低峰值需檢查 Meshy 的肩胛綁定與拓撲，僅換動作不保證解決。
+- 在 Blender 用站姿與原骨長重做交錯後跳，支撐窗讓肩肘與膝踝分擔最後的轉向誤差。只在實際後退時進入，沒有改移速。舊場景持續以約 15.7 m/s 擠退時，兩段足掌滑移 P95 從 440.06、567.78 降至 6.29、6.29 mm。有效接觸筆數由 9、7 增至 20、18。第 366–368 格右前左後接重，第 375–377 格換邊。
+- 飛撲在落地前交還原片接觸姿勢，被推時才補步。最新舞台收招 P95 在一般與近身分別由 39.98、317.58 降至 0.34、0.59 mm。轉爪用更多出手姿勢重刷 3,429 個頂點的權重，減少肩胛反扭。一般攻擊出手最長邊由 2.83 降至 2.03 倍，P99 由 1.59 降至 1.36 倍。
+- 自評：一般落掌不再拖地，急退可見兩組腳掌輪流著地。強推仍像快速倒跳，急退角速度突跳從 2,024、1,900 變成 2,598 °/s。一般飛撲收招的高度二階差分由 33.52 增至 81.43 mm。轉爪仍有局部兩倍伸長，轉爪滑移沒有改善。頭肩交接的極短邊需要再修網格權重。這些風險保留給實機審，沒有把整套列為通過。
+- 需要再試素材時，可用 `A heavy lynx absorbs a sudden backwards impact with two rapid alternating diagonal recovery bounds, flexing elbows, paws lifted clear between plants, hips low, then settles into a crouch. In place, no sliding.` 轉爪可試 `A lynx coils through its rib cage, leads with the shoulder blade, swipes across with the right forepaw, then brakes on the opposite foreleg. No twisting through the armpit.`
 
 ## 重現方法
 
-在具有遊戲資產與測試依賴的工作樹根執行。Blender 4.3.2、Python 3 及 NumPy、SciPy、Pillow，另需 g++、ffmpeg 與 Noto Sans CJK。記錄檔留在暫存區。
+在有完整資產與測試依賴的工作樹執行，M 指向 d88b9658 的 map 目錄。Blender 4.3.2、NumPy、SciPy、Pillow、g++、ffmpeg 與 Noto Sans CJK。0 代表原片來源，r 代表上輪，o 代表本輪。遊戲時鐘與骨架均逐格取樣。影片每格只渲染一次，無補幀。
 
 ```bash
 export OPENBLAS_NUM_THREADS=1
 root=$PWD
 work=$(mktemp -d)
 lab=$root/map/dev/lab/boss_motion
-mkdir "$work/base"
+mkdir "$work/base" "$work/prev"
 git archive 01ed308be map/dev/animation | tar x -C "$work/base"
-BOSS_BASE=$work/base node "$lab/capture.mjs" "$work/L0" lynx
-BOSS_BASE=$work/base PACE=1 node "$lab/capture.mjs" "$work/C0" lynx
-node "$lab/capture.mjs" "$work/La" lynx
-PACE=1 node "$lab/capture.mjs" "$work/Ca" lynx
+git archive c29280f1 map/dev/animation | tar x -C "$work/prev"
+BOSS_BASE=$work/base node "$lab/capture.mjs" "$work/L0" lynx "$M"
+BOSS_BASE=$work/base PACE=1 node "$lab/capture.mjs" "$work/C0" lynx "$M"
+BOSS_BASE=$work/prev node "$lab/capture.mjs" "$work/Lr" lynx "$M"
+BOSS_BASE=$work/prev PACE=1 node "$lab/capture.mjs" "$work/Cr" lynx "$M"
+BOSS_BASE=$work/prev node "$lab/capture.mjs" "$work/Ld" lynx
+node "$lab/capture.mjs" "$work/Lo" lynx "$M"
+PACE=1 node "$lab/capture.mjs" "$work/Co" lynx "$M"
+node "$lab/capture.mjs" "$work/Xo" lynx
 cd "$work"
-python3 "$lab/pads.py" L0
+node --input-type=module -e "import d from '$work/prev/map/dev/animation/lynx_sculpt.mjs'; console.log(JSON.stringify(d.pads))" > L0.pads
 blender -b --factory-startup -t 2 --python-exit-code 1 -P "$lab/bake.py" -- L0 lynx_sculpt.mjs
-for n in L0 La C0 Ca; do python3 "$lab/geometry.py" "$n" "${n:0:1}0"; done
-python3 "$lab/report.py" lynx Ca La .
+for n in Lr Lo Ld Xo; do python3 "$lab/geometry.py" "$n" L0; done
+for n in Cr Co; do python3 "$lab/geometry.py" "$n" C0; done
+python3 "$lab/report.py" lynx Co Lo . Xo
 g++ -O3 -shared -fPIC "$lab/draw.cpp" -o draw.so
-blender -b --factory-startup -t 2 --python-exit-code 1 -P "$lab/check_blender.py" -- Ca Ca-blender.npz 35 624 1131 1236 1352
-python3 "$lab/five.py" Ca
-python3 "$lab/film.py" C0 Ca .
+blender -b --factory-startup -t 2 --python-exit-code 1 -P "$lab/check_blender.py" -- Xo Xo-blender.npz 366 367 369 373 376 402
+python3 "$lab/five.py" Xo
+python3 "$lab/film.py" Cr Co . Lr Lo Ld Xo
 ```
 
 ## 沼背獸

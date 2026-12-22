@@ -90,24 +90,30 @@ with open(Path(folder) / (name + ".md"), "w") as w:
     emit("# " + actor + "逐格複驗")
     emit()
     emit(
-        "每欄均為修前 → 修後。起算格為 0，銜接處歸入新片段。表內的破折號表示沒有足夠樣本。"
+        "每欄均為 c29280f1 → 本輪修後。起算格為 0，銜接處歸入新片段。表內的破折號表示沒有足夠樣本。"
     )
     emit()
     emit(
         "使用遊戲戰鬥模組與實際蒙皮，固定 60 Hz。腳掌在連續兩格距地 ±25 mm 內有至少三個相同頂點時，計算這些點的平均水平滑移，每足一筆。角速取父骨局部四元數的最短弧，突跳為相鄰速度向量之差。高度使用所有蒙皮頂點平均 Y 近似重心，並列一階位移及二階差分絕對峰值。伸長以肩、背、頸、髖的網格邊長除以靜置長度，排除短於 5 mm 的邊，固定修前頂點分區。P99 取各格第 99 百分位的最大值。最小離地含全身，負值代表地表以下。"
     )
     for k, after in enumerate([run, stress] + sys.argv[5:]):
-        before = after[0] + "0"
+        before = {"C": "Cr", "L": "Lr", "X": "Ld", "B": "B8", "M": "M6", "D": "D6"}[
+            after[0]
+        ]
         assert (
             Path(before + ".logic").read_bytes() == Path(after + ".logic").read_bytes()
         )
         old, new = stats(before), stats(after)
         tags = np.array([r[0] for r in json.load(open(before + ".jsn"))])
-        headings = ["定速行走、轉向與實際出招", "近身擠壓壓力測試", "水門三條潮線"]
+        headings = [
+            "定速行走、轉向與實際出招",
+            "近身擠壓壓力測試",
+            "舊版場景急退壓測" if name == "lynx" else "水門三條潮線",
+        ]
         emit()
         emit("## " + headings[k] + "（%d 格）" % len(tags))
         emit()
-        if k < 2:
+        if k < 2 or name == "lynx":
             logic = json.load(open(before + ".logic"))
             emit(
                 "位置、朝向、動作時鐘、狀態、命中紀錄及剩血逐格一致。舞台記錄的命中格為 "
@@ -121,6 +127,10 @@ with open(Path(folder) / (name + ".md"), "w") as w:
             if k == 0:
                 emit(
                     "移動段由跟隨端輸入 1、2.7、6 公尺／秒，12 格漸變。追擊後交回戰鬥系統。"
+                )
+            elif k == 2:
+                emit(
+                    "同模型、舊版近距離碰撞重現。對峙與停步兩段在持續壓迫下實際後退，非自由停步。"
                 )
             else:
                 emit(

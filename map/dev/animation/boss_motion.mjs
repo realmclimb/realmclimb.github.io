@@ -105,23 +105,73 @@ export function bossMotion(T, m, skin) {
     axis = Q(),
     base = Q(),
     tmpMatrix = new T.Matrix4()
+  // 接重後保持掌墊朝向與前格接觸點，讓肩肘或膝踝吸收斜向的餘量。
+  // 只在後撤的承重窗使用，抬腳後放開。絕不縮放骨長。
+  const arm = V(),
+    shin = V(),
+    dir = V(),
+    elbow = V(),
+    restoreEnd = Q()
+  function aimBone(b, u, v) {
+    axis.setFromUnitVectors(u.normalize(), v.normalize())
+    base.setFromRotationMatrix(tmpMatrix.extractRotation(b.parent.matrixWorld))
+    axis.multiply(base).premultiply(base.invert())
+    b.quaternion.premultiply(axis)
+    b.updateWorldMatrix(false, false)
+  }
+  function plant(f, pivot, dx, dz) {
+    const end = f.end,
+      lower = end.parent
+    arm.setFromMatrixPosition(lower.matrixWorld).sub(pivot)
+    shin.setFromMatrixPosition(end.matrixWorld).sub(pivot).sub(arm)
+    restoreEnd.setFromRotationMatrix(tmpMatrix.extractRotation(end.matrixWorld))
+    dir.copy(arm).add(shin)
+    dir.x += dx
+    dir.z += dz
+    const l = arm.length(),
+      m = shin.length()
+    const reach = Math.max(Math.abs(l - m) + 0.002, Math.min(l + m - 0.002, dir.length()))
+    dir.normalize()
+    const d = (l * l + reach * reach - m * m) / (2 * reach)
+    elbow
+      .copy(arm)
+      .addScaledVector(dir, -dir.dot(arm))
+      .normalize()
+      .multiplyScalar(Math.sqrt(Math.max(0, l * l - d * d)))
+      .addScaledVector(dir, d)
+    to.copy(elbow)
+    aimBone(f.upper, arm, to)
+    lower.updateWorldMatrix(false, false)
+    end.updateWorldMatrix(false, false)
+    shin.setFromMatrixPosition(end.matrixWorld).sub(pivot).sub(elbow)
+    aimBone(lower, shin, dir.multiplyScalar(reach).sub(elbow))
+    base.setFromRotationMatrix(tmpMatrix.extractRotation(lower.matrixWorld))
+    end.quaternion.copy(base.invert().multiply(restoreEnd))
+  }
   function stick(reset, dead, dt, floor) {
     let changed = false
     for (let i = 0; i < 4; i++) {
       const f = feet[i]
-      if (dt <= 0 || reset || dead || f.id < 0 || f.h > 0.036) continue
+      if (dt <= 0 || reset || dead || f.id < 0 || (retreat !== 1 && f.h > 0.036)) continue
       const old = f.next,
         target = f.anchor
       const dx = target.x - old.x,
         dz = target.z - old.z
       const dist = Math.hypot(dx, dz)
       const w =
-        sat((0.036 - f.h) / 0.016) *
-        sat((0.042 - (old.y - floor(old.x, old.z))) / 0.022) *
-        sat((dt * (cat ? 28 : 9) - dist) / (dt * (cat ? 15 : 5)))
+        retreat === 1
+          ? sat((0.32 - dist) / 0.084) * sat((0.525 - Math.abs(Math.sin(2 * Math.PI * phase))) / 0.065)
+          : sat((0.036 - f.h) / 0.016) *
+            sat((0.042 - (old.y - floor(old.x, old.z))) / 0.022) *
+            sat((dt * (cat ? 28 : 9) - dist) / (dt * (cat ? 15 : 5)))
       if (w === 0 || dist < (cat ? 0.00015 : 0.002)) continue
       const b = f.upper
       pivot.setFromMatrixPosition(b.matrixWorld)
+      if (retreat === 1) {
+        plant(f, pivot, dx * w, dz * w)
+        changed = true
+        continue
+      }
       from.copy(old).sub(pivot)
       to.copy(from)
       to.x += dx * w
@@ -179,7 +229,55 @@ export function bossMotion(T, m, skin) {
       clip[i][0].quaternion.multiply(r.identity().slerp(w < 0 ? q.invert() : q, Math.abs(w)))
     }
   }
+  // 後退用交錯對角步。只有軀幹實際倒退才啟動，回放不讀招式名稱來猜退速。
+  const back = cat
+    ? Object.entries(data.retreat).map(([name, keys]) => ({
+        bone: bones[data.names.indexOf(name)],
+        keys,
+        half: name.startsWith('front') ? name.includes('R') : /L(?:_01)?$/.test(name),
+      }))
+    : []
+  const localHip = V(),
+    hipTarget = V()
+  let retreat = 0,
+    phase = 0
+  function stepBack(dt, speed, reset) {
+    if (reset) {
+      retreat = phase = 0
+      return
+    }
+    const active = sat((speed - 3) / 6)
+    if (!active && !retreat) return
+    if (!retreat) phase = 0.048
+    phase = (phase + dt * Math.min(3.43, Math.max(2.15, speed / 4.65))) % 1
+    retreat += Math.min(dt * 12, Math.max(-dt * 6.4, active - retreat))
+    if (!retreat) return
+    hips.parent.updateWorldMatrix(true, false)
+    base.setFromRotationMatrix(tmpMatrix.extractRotation(hips.parent.matrixWorld)).invert()
+    axis.set(0, -Math.sin(m.head / 2), 0, Math.cos(m.head / 2))
+    // 以原來的遊戲中心做落腳基準，去除向前跑片段在髖部殘留的左右及縱向擺幅。
+    hipTarget.set(0, 0, -0.08).applyQuaternion(axis)
+    g.getWorldPosition(tmp)
+    hips.getWorldPosition(pt)
+    hipTarget.add(tmp)
+    hipTarget.y = pt.y
+    hips.position.lerp(hips.parent.worldToLocal(hipTarget), retreat)
+    for (const track of back) {
+      const { bone, keys, half } = track
+      if (bone === hips) q.fromArray(keys).premultiply(axis).premultiply(base)
+      else if (keys.length === 4) q.fromArray(keys)
+      else {
+        const t = ((phase + (half ? 0.5 : 0)) % 1) * 72
+        const k = Math.floor(t)
+        q.fromArray(keys, k * 4)
+          .normalize()
+          .slerp(r.fromArray(keys, 4 * k + 4).normalize(), t - k)
+      }
+      bone.quaternion.slerp(q.normalize(), retreat)
+    }
+  }
   function restore() {
+    if (cat) hips.position.copy(localHip)
     skin.geometry = original
     for (let i = 0; i < joints.length; i++) joints[i].b.quaternion.copy(joints[i].raw)
   }
@@ -190,8 +288,16 @@ export function bossMotion(T, m, skin) {
     const attack = M && (c.st === 'wind' || c.st === 'strike' || c.st === 'recover')
     const travel = Math.hypot(priorX - m.X, priorY - m.Y)
     const reset = fresh || discontinuous || dt > 0.1 || travel > 1.4
+    const reverse =
+      ((priorX - m.X) * Math.sin(m.head) + (priorY - m.Y) * Math.cos(m.head)) / Math.max(0.001, dt)
+    const land =
+      cat &&
+      attack &&
+      c.mv === 'tiger_pounce' &&
+      (c.st === 'recover' || (c.st === 'strike' && c.t >= M.strike - 0.093))
     priorX = m.X
     priorY = m.Y
+    if (cat) localHip.copy(hips.position)
     skin.geometry = view
     for (let i = 0; i < joints.length; i++) joints[i].raw.copy(joints[i].b.quaternion)
     const gap = clearance(floor)
@@ -226,7 +332,8 @@ export function bossMotion(T, m, skin) {
           : c.st === 'strike'
             ? M.wind + c.t
             : M.wind + M.strike + c.t
-      play(c.mv, t / (M.wind + M.strike + M.recover), 1)
+      const release = cat && c.mv === 'tiger_pounce' ? sat((M.wind + M.strike - 0.093 - t) / 0.14) : 1
+      play(c.mv, t / (M.wind + M.strike + M.recover), release)
     } else if (c.st === 'stag') play(c.stagD > 0.32 ? 'stagger' : 'hit', c.t / (c.stagD || 0.2), 1)
     else if (dead) play('fall', c.t / 1.65, 1)
     // 兩段短弧跟隨只作用於骨骼。出手加快跟隨，保留命中拍，移動途中限制突然折返。
@@ -237,13 +344,14 @@ export function bossMotion(T, m, skin) {
     if (reset) tuck = reach
     tuck += (reach - tuck) * (1 - Math.exp(-dt * (tuck > reach ? 23 : 27)))
     if (!cat) play('tuck', 0.5, tuck)
+    if (cat) stepBack(dt, moving || land ? reverse : 0, reset)
     const fast = attack && c.st === 'strike'
     const a = 1 - Math.exp(-dt * (fast ? 115 : 77)),
       b = 1 - Math.exp(-dt * (fast ? 155 : 95))
     for (let i = 0; i < joints.length; i++) {
       const j = joints[i],
         rot = j.b.quaternion
-      if (reset) {
+      if (reset || (land && !retreat) || retreat === 1) {
         j.a.copy(rot)
         j.end.copy(rot)
         continue
@@ -272,7 +380,8 @@ export function bossMotion(T, m, skin) {
       bodyY = y
       velocity = 0
     }
-    if (stick(reset, dead || tuck > 0.05, dt, floor)) h = clearance(floor, 2)
+    if (stick(reset, dead || (land && !retreat) || (retreat > 0 && retreat < 1) || tuck > 0.05, dt, floor))
+      h = clearance(floor, 2)
     const air = sat((gap - 0.005) / 0.12)
     const err = y - bodyY
     const k = 1 - Math.exp(-dt * 38)
@@ -291,11 +400,18 @@ export function bossMotion(T, m, skin) {
       dy += Math.max(0, Math.min(0.023, Math.max((wanted - rate) * dt, (-1.48 - rate) * dt)))
       lastRate = (err + dy) / Math.max(0.001, dt)
     } else lastRate = 0
+    if (retreat) {
+      const step = Math.sin(phase * 2 * Math.PI)
+      const lift = step * step * (0.122 - 0.054 * step * step)
+      dy += (0.002 + lift - h - dy) * retreat
+      // 後跳初段先卸重，交接落地時再壓肩。
+      dy += 0.049 * Math.sin(retreat * Math.PI)
+    }
     g.position.y += dy
     bodyY = y + dy
     for (let j = 0; j < 4; j++) {
       const f = feet[j]
-      f.id = f.h + dy < 0.033 ? f.anchorPending : -1
+      f.id = f.h + dy < (retreat ? 0.025 : 0.033) ? f.anchorPending : -1
       f.anchor.copy(f.pending)
       f.anchor.y += dy
     }

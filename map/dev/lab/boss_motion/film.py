@@ -29,56 +29,54 @@ def caption(im, x, y, s, c="#faf7ee", size=22, anchor="lm"):
     ImageDraw.Draw(im).text((x, y), s, font=font(size), fill=c, anchor=anchor)
 
 
-def section(a, b, label, yaw, scale, frames):
+def section(pair, a, b, label, yaw, scale, frames):
+    v = pair[0]
     indices = np.arange(a, b)
     centers = v.world[a:b, :, :3, 3][:, [1, v.names.index("chest")]].mean(1)
     centers = gaussian_filter1d(centers, 3, axis=0, mode="nearest")
     centers[:, 1] = gaussian_filter1d(centers[:, 1], 6)
     centers[:, 1] = np.maximum(centers[:, 1] - 0.11, 1.36 if cat else 0.82)
     for f, c in zip(indices, centers):
-        yield int(f), label, yaw, scale, c, f in frames
+        yield int(f), label, yaw, scale, c, pair, f in frames
 
 
-segments = (
-    [
-        (0, 92, "躍下落地　看前掌承重與肩背", 1.25, 83, [35]),
-        (1080, 1182, "飛撲　看前腿伸展與後腳收回", 1.53, 85, [1131]),
-        (1207, 1274, "轉身揮爪　看肩膀帶動背部", 2.03, 96, [1236]),
-        (1299, 1380, "受擊與失衡　看頭頸回彈", 2.27, 93, [1352]),
+def compare(a, b):
+    assert Path(a + ".logic").read_bytes() == Path(b + ".logic").read_bytes()
+    return [View(a), View(b)]
+
+
+if cat:
+    near = compare(*sys.argv[4:6])
+    push = compare(*sys.argv[6:8])
+    segments = [
+        (push, 349, 426, "急退壓測　看兩組腳掌輪流落地", 0.43, 87, [374]),
+        (views, 1084, 1181, "飛撲　看後掌落地後有沒有往後拖", 1.53, 85, [1150]),
+        (near, 850, 905, "近身飛撲　落地被擠退時補一步", -0.92, 85, [878]),
+        (views, 1203, 1272, "轉身揮爪　看右肩和胸側毛皮", 2.03, 99, [1236]),
     ]
-    if cat
-    else [
-        (895, 1041, "衝撞　看起跑收掌與落地煞停", 1.45, 122, [945]),
-        (1066, 1151, "向後甩尾　看尾根與尾梢的先後", 0.57, 117, [1111]),
-        (1176, 1245, "後蹬　看後腿收起再蹬出", 1.31, 131, [1205]),
-        (1308, 1373, "失衡　看身體側傾與回穩", 2.21, 139, []),
+else:
+    shore = compare(*sys.argv[4:6])
+    segments = [
+        (shore, 18, 121, "低水位上岸　看前掌換步、後腳蹬岸", 0.035, 121, [92]),
+        (views, 1167, 1251, "後蹬　看前肘接重，鼻子不再撐地", 1.31, 139, [1204]),
+        (views, 1177, 1246, "後蹬側面　看背脊起伏與回落", 4.46, 136, [1209]),
+        (views, 1251, 1305, "回到對峙姿勢", 1.31, 134, []),
     ]
-)
 shots = [x for seq in segments for x in section(*seq)]
-if not cat:
-    shore = [View("B0"), View(sys.argv[4])]
-    bank0 = shore[0]
-    centers = gaussian_filter1d(
-        bank0.world[155:242, :, :3, 3][:, [1, 10]].mean(1), 4, axis=0
-    )
-    shots = [
-        (155 + j, "攀上斜岸　看左右掌交替撐地", 0.035, 115, c, j == 57)
-        for j, c in enumerate(centers)
-    ] + shots
 w, h = 640, 368
 
 
-def frame(f, label, yaw, scale, c, still):
+def frame(f, label, yaw, scale, c, pair, still):
     row = Image.new("RGB", (2 * w, h + 86), ink)
     bankshot = not cat and f < 300
-    for j, m in enumerate(shore if bankshot else views):
+    for j, m in enumerate(pair):
         a = m.draw(
             f,
-            w * 2,
-            h * 2,
+            w * 3 // 2,
+            h * 3 // 2,
             yaw,
             0.38 if bankshot else (0.47 if not cat and 1066 <= f < 1151 else 0.215),
-            scale * 2,
+            scale * 1.5,
             c,
         ).resize((w - 2, h), Image.Resampling.LANCZOS)
         row.paste(a, (w * j + 1, 44))
@@ -91,7 +89,8 @@ def frame(f, label, yaw, scale, c, still):
     return row
 
 
-stills = Image.new("RGB", (w * 2, (h + 86) * 4), ink)
+rows = sum(int(x[-1]) for x in shots)
+stills = Image.new("RGB", (w * 2, (h + 86) * rows), ink)
 preview = "--preview" in sys.argv
 if not preview:
     ff = subprocess.Popen(
@@ -138,7 +137,7 @@ for shot in shots:
     if not preview:
         ff.stdin.write(im.tobytes())
 stills.save(str(path) + ".jpg", quality=92)
-stills.resize((800, 1135)).save(tag + "-proof.jpg", quality=90)
+stills.resize((800, 284 * rows)).save(tag + "-proof.jpg", quality=90)
 if not preview:
     ff.stdin.close()
     assert ff.wait() == 0

@@ -86,7 +86,7 @@ a, b = edges.T
 size = np.linalg.norm(pos[a] - pos[b], axis=1)
 strain = np.zeros(len(pos))
 samples = (
-    [43, 148, 364, 571, 856, 965, 1084, 1180]
+    [43, 148, 364, 571, 856, 962, 964, 965, 966, 967, 969, 1084, 1180]
     if cat
     else [32, 290, 474, 534, 671, 831, 935, 1172]
 )
@@ -157,7 +157,7 @@ for p, grad in targets:
         np.add.at(damp, x, bound[x] / length**2)
 damp = np.maximum(1, damp)
 start = sw.copy()
-for k in range(36):
+for k in range(72 if cat else 36):
     delta = np.zeros_like(sw)
     for p, grad in targets:
         v = (p * sw[:, :, None]).sum(1)
@@ -179,9 +179,9 @@ for k in range(36):
     F = join(F)[remap]
     sw = np.take_along_axis(F, ids, axis=1) * include
     sw /= sw.sum(1)[:, None]
-new = w + np.minimum(fade, 0.09 / np.maximum(abs(F - w).max(1), 1e-6))[:, None] * (
-    F - w
-)
+new = w + np.minimum(
+    fade, (0.17 if cat else 0.09) / np.maximum(abs(F - w).max(1), 1e-6)
+)[:, None] * (F - w)
 patch = bytearray()
 for i in np.flatnonzero(abs(new - w).sum(1) > 0.001):
     ids = np.argsort(-new[i], kind="stable")[:4]
@@ -329,7 +329,7 @@ if cat:
             ),
             "chest": z((19, 0.06), (29, -0.13), (38, -0.08), (54, 0.02)),
             "neck1": y((13, 0.13), (23, 0.22), (34, -0.14), (48, 0.04)),
-            "clavicleR": x((17, 0.165), (27, -0.23), (33, -0.14), (42, 0.09)),
+            "clavicleR": x((17, 0.12), (27, 0.065), (33, 0.12), (42, 0.09)),
             "frontHorselinkR": x((18, 0.10), (28, 0.34), (35, 0.29), (46, 0)),
             "tail1": y((24, 0.23), (38, -0.29), (53, 0.06)),
         },
@@ -370,6 +370,9 @@ payload = {
     "patch": base64.b64encode(patch).decode(),
     "clips": clips,
 }
+if cat:
+    exec(Path(__file__).with_name("retreat.py").read_text())
+    payload["retreat"] = retreat
 if not cat:
     payload["shore"] = shore
 Path(output).write_text(

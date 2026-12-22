@@ -8,7 +8,7 @@ const { motionV2 } = await import(
 )
 const [out, sp, other = 'map'] = process.argv.slice(2)
 const cat = sp === 'lynx',
-  path = cat ? resolve('map') : resolve(other)
+  path = resolve(other)
 const { stage, THREE: T } = await import(path + '/dev/test/mob/stage.mjs')
 const scene = new T.Scene(),
   fx = { scene: () => scene, rich: () => true, surface: () => (cat ? 'grass' : 'mud') }

@@ -127,3 +127,35 @@ test('出水換潮位從原鍵重算，三個末格都有自己的坡面支撐',
   assert.notDeepEqual(mid, high)
   assert.deepEqual(final('low'), low)
 })
+
+test('急退為左右對角換步，保持骨長，撤回後不留髖偏移', async () => {
+  const S = await stage()
+  const m = await S.spawn('lynx')
+  const mesh = m.g.getObjectByProperty('isSkinnedMesh', true)
+  const bones = mesh.skeleton.bones
+  const orig = bones.map((b) => [b.position.clone(), b.quaternion.clone()])
+  const fx = bossMotion(T, m, mesh)
+  m.head = 0
+  Object.assign(m.cb, { st: 'chase', introT: 0 })
+  const pads = ['frontToeL', 'frontToeR', 'rearToeL', 'rearToeR'].map((n) => bones.find((b) => b.name === n))
+  const vec = new T.Vector3()
+  let left = 0,
+    right = 0
+  for (let i = 0; i < 52; i++) {
+    m.Y -= 0.26
+    const pos = m.g.position.clone()
+    fx.show(1 / 60, () => 0)
+    if (i >= 8) {
+      const [a, b, c, d] = pads.map((t) => t.getWorldPosition(vec).y)
+      if (a + 0.09 < b && d + 0.09 < c) left++
+      if (b + 0.09 < a && c + 0.09 < d) right++
+    }
+    fx.restore()
+    m.g.position.copy(pos)
+    bones.forEach((b, k) => {
+      assert.ok(b.position.equals(orig[k][0]))
+      assert.ok(b.quaternion.equals(orig[k][1]))
+    })
+  }
+  assert.ok(left >= 7 && right >= 7, JSON.stringify({ left, right }))
+})
