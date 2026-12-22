@@ -151,6 +151,7 @@ async function reconcile(m, mp) {
   const merged = mergeProgress(common.ls, collectLS(), progressOf(m));
   if (!merged) return false;
   const sv = Math.max(saver.ver(), +m.sv) + 1;
+  if (H?.ccNew && m?.cid === ls.get('rc_cid') && !performance.getEntriesByName('rc-cc-cloud').length) performance.mark('rc-cc-cloud');   /* 新角色已由雲端確認收到 */
   const pos = posOk(mp, +m.sv, m.cid) && (!m.pos || +mp.t >= +m.t) ? mp : m.pos;
   const snap = { ...m, sv, ls: merged, pos, dev: DEV, t: Date.now() };
   SV.reconciling = true;

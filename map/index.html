@@ -10089,12 +10089,13 @@ async function ccmEnter(){if(arrivalWaiting||window.RCMP?.writable===false||!CCM
  const cid='c'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
  /* 創角＝新角色：新的角色編號 rc_cid（任務進度鍵 rc_quest_act1_<rc_cid>，舊角色的任務鍵留著不刪）、清掉等級經驗 rc_grow */
  try{localStorage.setItem(LOOKK,look);localStorage.setItem('rc_name',name);localStorage.setItem('rc_cid',cid);localStorage.removeItem('rc_grow');const pt=Date.now();localStorage.setItem('mp_pos',JSON.stringify({X:P.X,Y:P.Y,y:P.y,f:YAWQ,cid,t:pt}));localStorage.setItem('mp_post',String(pt))}catch(e){console.log('save fail',e)}
+ performance.mark('rc-cc-submit');
  CCNEW=true;   /* 12-15 Astra #94 審查 P1：位置綁新角色編號；確認前（取消、中途重整）mp_pos 還是舊角色的 */
  try{GROW.lv=1;GROW.exp=0;GROW.pts=0;GROW.sk=[];GROW.orb=1;setTimeout(firstSkillHint,4500);for(const k in GROW.st)GROW.st[k]=5;for(const k in GROW.kc)delete GROW.kc[k];growApply();CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt;growHud()}catch(e){console.log('grow reset fail',e)}   /* 頁面開啟時已讀過舊角色的 rc_grow：記憶體裡也換回 1 級 */
  ccEl('ccName').blur();ccEl('ccUI').classList.add('out');CCM.spin=false;
  CCM.go={t:0,y0:cam.yaw,d0:cam.dist,p0:cam.pitch,tz0:camTZ,h0:P.head};rcPlayer(name,look,cid);questStart()}
 // 每格（在 step 之前）：創角時鎖住朝向、算鏡頭；換性別後把新身體接成主角；進入遊戲的轉場
-function ccmTick(dt){if(!CCM)return;CB.iframe=Math.max(CB.iframe,.5);
+function ccmTick(dt,byHand){if(!CCM)return;CB.iframe=Math.max(CB.iframe,.5);
  {const r=CCH.root();if(r&&(r!==heroRoot||r.parent!==hero))heroSet(r)}   /* 換性別：創角頁換了另一個身體（轉場中也同步）；切回快取的同一個身體時，創角頁會把它搬回自己的群組，也要重新掛回主角（Codex PR#94） */
  if(!CCM.go){
   CCM.z+=(CCM.zt-CCM.z)*Math.min(1,dt*6);if(CCM.spin&&!drag)cam.yaw+=dt*.5;const h=CCH.api.S.height||1;
@@ -10102,12 +10103,14 @@ function ccmTick(dt){if(!CCM)return;CB.iframe=Math.max(CB.iframe,.5);
   /* 出生點在往河邊的下坡上，鏡頭那一側（城門方向）地面比較高：俯角至少要讓鏡頭離地 1 m，不然遊戲鏡頭的防穿地會把鏡頭一直拉近 */
   const d=cam.dist,gx=P.X-Math.sin(cam.yaw)*d,gy=P.Y-Math.cos(cam.yaw)*d,need=(gridH(CL(gx,0,1200),CL(gy,0,1100))+1-(P.y+camTZ))/d;
   CCM.pu=CL(CCM.pu+cam.pitch-CCM.pl,-.15,.7);cam.pitch=CCM.pl=Math.max(CCM.pu,need>-1?Math.asin(Math.min(.9,need)):-1);return}   /* pu＝玩家拖出來的俯角，pl＝上一格實際用的 */
- const g=CCM.go;g.t=Math.min(1,g.t+dt/1.2);const e=SS(0,1,g.t);
+ /* 12-22 轉場用實際經過的時間：慢電腦一格要好幾百毫秒，遊戲每格最多只算 0.05 秒，1.2 秒的轉場會拖成半分鐘。自動測試一格一格算時照給定的時間 */
+ const g=CCM.go,at=performance.now(),real=byHand||g.at===undefined?dt:Math.max(dt,(at-g.at)/1000);g.at=at;g.t=Math.min(1,g.t+real/1.2);const e=SS(0,1,g.t);
  cam.yaw=g.y0+angD(g.y0,YAWQ)*e;cam.dist=L(g.d0,7,e);cam.pitch=L(g.p0,.28,e);camTZ=L(g.tz0,1.45,e);
  P.head=g.h0+angD(g.h0,YAWQ)*SS(.08,.75,g.t);
  // HUD 維持原本的 0.8 秒淡入。創角狀態留到真正解鎖，避免區域與戰鬥曲在轉鏡中搶頻寬。
  if(g.t>.35&&!g.reveal){g.reveal=true;document.body.classList.add('ccReveal')}
- if(g.t>=1){document.body.classList.remove('ccm','ccReveal');CCM=null;CCMODE=false;camTZ=1.45;cam.yaw=YAWQ;P.head=YAWQ;ccEl('ccUI').hidden=true;window.RC_MODAL=window.RC_SAFE=false;gameInput&&gameInput.reset();releaseTrip()}}
+ performance.mark('rc-cc-local');   /* 創角四個時間點分開記：送出、寫入本機、雲端確認（mp.js）、取回控制權 */
+ if(g.t>=1){performance.mark('rc-cc-control');document.body.classList.remove('ccm','ccReveal');CCM=null;CCMODE=false;camTZ=1.45;cam.yaw=YAWQ;P.head=YAWQ;ccEl('ccUI').hidden=true;window.RC_MODAL=window.RC_SAFE=false;gameInput&&gameInput.reset();releaseTrip()}}
 
 // ===================== 啟動 =====================
 const wait=()=>new Promise(r=>setTimeout(r,20));
