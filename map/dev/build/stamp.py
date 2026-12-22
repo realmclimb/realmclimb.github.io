@@ -6,7 +6,8 @@ import re, sys, hashlib, json, os
 from pathlib import Path
 MAP = Path(__file__).resolve().parents[2]; IDX = MAP / 'index.html'
 s = IDX.read_text(encoding='utf-8')
-h = lambda p: hashlib.md5(p.read_bytes()).hexdigest()[:10]
+# 版本章一律是 sha256 前十碼：瀏覽器算得出來，開頁時才能核對拿到的是不是這一版（index.html 的 rcHeal）
+h = lambda p: hashlib.sha256(p.read_bytes()).hexdigest()[:10]
 # 模型各自蓋章。只改一張圖時，其他資產保留原本的 Cache Storage 鍵。
 table=MAP/'dev/render/model_versions.json'
 assets={p.relative_to(MAP).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()[:16]
@@ -186,13 +187,20 @@ s2,count=re.subn(r"const TERRAIN_KEY='[a-f0-9]+'",f"const TERRAIN_KEY='{signatur
 if count!=1:sys.exit('找不到唯一的地形版本章')
 # 模板裡只有一份對照表，由兩個網域選擇版本章位置。配樂只改動換檔的那首。
 s2 = re.sub(r'<script type="importmap">.*?</script>',lambda _:block,s2,count=1,flags=re.S)
-# 地圖創角包沿用原來的 MD5 十碼版本章。
+# 地圖創角包。
 s2 = re.sub(r"(cc/cc\.js\?v=)[0-9a-f]+",lambda m:m[1]+h(MAP/"cc/cc.js"),s2,count=1)
 music={p.relative_to(MAP).as_posix():hashlib.sha256(p.read_bytes()).hexdigest()[:16] for p in sorted((MAP/'bgm').glob('*.mp3'))}
 s2 = re.sub(r'const rcMusicVersions=.*',lambda _: 'const rcMusicVersions='+json.dumps(music,separators=(',',':')),s2)
+# 其餘寫在頁面裡的 ?v= 十碼章（樣式、字體、小圖）統一重算，不再手改。
+def stamped(text):
+    def one(m):
+        p = MAP / m[1]
+        return m[1] + '?v=' + h(p) if p.is_file() else m[0]
+    return re.sub(r"([\w./-]+\.\w+)\?v=[a-f0-9]{10}\b", one, text)
+s2 = stamped(s2)
 # 這一頁的版本（rc-build、version.json）不在這裡產生：每條分支各蓋一次，合併時必定衝突。正式建置才由 release.py 統一產生。
 # 戰鬥區塊的來源檔也要同步（注入後兩邊才一致）
-CB = MAP / 'dev/combat/combat.js'; cb = CB.read_text(encoding='utf-8'); cb2 = re.sub(r"fetch\((?:rcVersioned\()?'(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, cb)
+CB = MAP / 'dev/combat/combat.js'; cb = CB.read_text(encoding='utf-8'); cb2 = stamped(re.sub(r"fetch\((?:rcVersioned\()?'(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, cb))
 if '--check' in sys.argv:
     ok = s2 == s and cb2 == cb; print('最新' if ok else '需要重新蓋章'); sys.exit(0 if ok else 1)
 IDX.write_text(s2, encoding='utf-8'); CB.write_text(cb2, encoding='utf-8'); print('模組', len(imap), '個已蓋版本章')

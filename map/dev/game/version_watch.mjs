@@ -5,7 +5,7 @@ const TEXT = '新版已上線，請在安全的地方重新整理。'
 const ID = /^[0-9a-f]{12}$/
 
 export function createVersionWatch({ build, read, now = Date.now, busy, show, save, reload, note }) {
-  let next = now() + EVERY, seen = '', fresh = '', quiet = 0, reading = false, on = false, going = false
+  let next = now() + EVERY, seen = '', fresh = '', quiet = 0, reading = false, on = false, going = false, mixed = ''
   /* 每幾秒呼叫一次。看到不同版本後隔 30 秒再確認一次，避開部署途中新舊伺服器輪流回答 */
   async function step() {
     const t = now(), want = !!fresh && t >= quiet && !busy()
@@ -14,7 +14,7 @@ export function createVersionWatch({ build, read, now = Date.now, busy, show, sa
     reading = true; next = t + EVERY
     try {
       const id = (await read())?.build
-      if (!ID.test(id) || id === build) seen = fresh = ''
+      if (!ID.test(id) || id === build) seen = fresh = mixed
       else if (id === seen) fresh = id
       else { seen = id; next = now() + CONFIRM }
     } catch {} finally { reading = false }
@@ -36,7 +36,9 @@ export function createVersionWatch({ build, read, now = Date.now, busy, show, sa
   }
   /* 提示開著時每 0.1 秒看一次：戰鬥、視窗、劇情一出現就收，不等下一次例行檢查 */
   function guard() { if (on && busy()) { show(on = false); return true } return false }
-  return { step, guard, update, later() { quiet = now() + SNOOZE; show(on = false) }, get fresh() { return fresh } }
+  /* 這一頁混到上一版的檔（index.html 的 rcHeal 已把快取換好）：請玩家找空檔重新整理 */
+  function stale() { fresh = mixed = 'stale' }
+  return { step, guard, stale, update, later() { quiet = now() + SNOOZE; show(on = false) }, get fresh() { return fresh } }
 }
 
 export function mountVersionWatch() {
@@ -76,6 +78,8 @@ export function mountVersionWatch() {
       card.hidden = !on
     },
   })
+  if (window.rcStale) watch.stale()
+  addEventListener('rc:stale', () => watch.stale())
   setInterval(watch.step, 2000)
   setInterval(watch.guard, 100)
   return watch

@@ -10,7 +10,7 @@
  const q=new URLSearchParams(location.search),n=new URLSearchParams();for(const k of keep)if(q.has(k))n.set(k,q.get(k));
  const t=n.toString();history.replaceState(history.state,'',location.pathname+(t?'?'+t:'')+location.hash)
 }catch(e){}})()</script>
-<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=9d99f30e99","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=fe33e39aca","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=99582ebf3b","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=01d5bcfc4b","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=5d1f8d8056","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=cae88abc31","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=63d5043fa2","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=fad5f5659d","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=e4f7d70098","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=14276e3ba4","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=54d56eb9d8","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=1474fea99f","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=4721795304","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=1220d5afb0","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=10ceed9d6f","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=65798ebf80","./mp/account.mjs":"./mp/account.mjs?v=dc8fd0ba6c","../js/sb/client.js":"../js/sb/client.js?v=9e4d6a7563","../js/sb/config.js":"../js/sb/config.js?v=ecf692235e","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=aa4f9634cf","./mp/progress.mjs":"./mp/progress.mjs?v=dd66b0549d","./mp/account_gate.mjs":"./mp/account_gate.mjs?v=482aaf4e58","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=1460104685","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=22d010e5a0","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=d0fa9593d0","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=80b9f8b4b1","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=8a1e95269a","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=6a5ce6ef41","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=bf8d5696de","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=352028b4cc","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=f9142d6441","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=258546c476","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=690a3cf9bf","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=af917f37ef","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=d9f76a552e","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=2202a7c3fb","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=08794f5f48","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=c2555399ab","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=53407d4cf6","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=1e378aea05","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=bec3eb9ebe","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=6a1f12d327","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=122758b9cc","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=f4fd0ad3cf","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=08332a07f4","../js/core.js":"../js/core.js?v=ff43abdb8f","../js/places07.js":"../js/places07.js?v=2695f37416","../js/data08.js":"../js/data08.js?v=82ea8ed61a","../js/places08.js":"../js/places08.js?v=dc00b2dc85","../js/spawns08.js":"../js/spawns08.js?v=7716c7cd41","../js/land08.js":"../js/land08.js?v=55b950788b","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=cd62f9f174","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=278c436c9c","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=575230cc3d","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=14de5bf76f","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=fc802255a8","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=d083d8278b","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=c8dfc9b19d","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=635942ce43","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=d2c3cc6f3d","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=a537710b49","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=bf0c0aab41","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=643cd6cc7f","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=036f5e8347","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=d70284bf95","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=424f5ff5f6","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=ac6612474c","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=4fe0863a08","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=339c78f0bd","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=303021e422","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=8423c9975d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=41c76d6b79","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=dddf8958dc","./dev/game/input.mjs":"./dev/game/input.mjs?v=ddabb5d4a4","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=e67b3cb9e1","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=ac9067e66c","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=fd1c40ac83","../js/arsenal.js":"../js/arsenal.js?v=b4a64f34b5","../js/data06.js":"../js/data06.js?v=7472e11eb2","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=d9514b4de4","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=cdd6162917","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=0e939b2502","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=04217b58ec","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=d82cf4fcd8","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=265694d9c0","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=07d3bfcc42","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=92df87221a","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=5d35fada61","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=3eff19b141","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=3ea2dffcb5","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=d51f6146f8","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=d0bd7fec3d","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=c522986eb3","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=15475068cc","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=b46a6385e3","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=b3c28a7b72","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=17f98837cd","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=eef2863050","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=2ec9840d75","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=3e0daf0e6a","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=9fe3b7762b","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=9c90a43737","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=0a5e66b3f1","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=ff4ca40c6b","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=d919105159","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=8877b119d8","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=487b71912b","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=ec69689326","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=9129154a87","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=2aef17cecb","./dev/game/version_watch.mjs":"./dev/game/version_watch.mjs?v=7ff8e4fa33","./mp/mp.js":"./mp/mp.js?v=ee5b6c50e5","./mp/chat.mjs":"./mp/chat.mjs?v=f2f477b28b","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=789516dbcf","./mp/net_status.mjs":"./mp/net_status.mjs?v=1654e6f00a","./mp/cloud_retry.mjs":"./mp/cloud_retry.mjs?v=eccfd4b8cd","./mp/save.js":"./mp/save.js?v=53d88704e8","../js/sb/db.js":"../js/sb/db.js?v=460fb7615e","./mp/room.js":"./mp/room.js?v=a16c3fd628","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=df79008277","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=be363b5b9e","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=a414239d00","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=acf876c725","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=95ed1b30bc","./mp/mobview.mjs":"./mp/mobview.mjs?v=e690337c4d","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=486820b198","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=dc8ab5700f","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=e94825d9f2","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=aaa60d07e3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=db80088d9a","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=bbd320df3b","./dev/render/look.mjs":"./dev/render/look.mjs?v=6b58c4111d","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=0d5d9eb010","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=2206c33a3f","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=9767544fd5","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=429d489167","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=ac34c82d9d","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=c6c88418e6","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=c0ba55d946","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=3db489d142","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=77d898e1ed","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=4c6e2a0bf8","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=1b34c8375c"}}</script></template>
+<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=f203f56dd3","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=ace79f792b","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=444b1e5b58","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=9546ece964","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=3860bd52ae","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=82c360fc3d","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=8a5f20f7e0","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=6d896ab2cb","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=24914fffad","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=cc2a6c4337","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=6c6c50ec4f","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=d426d8dc98","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=15ded3df98","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=6bc67942d3","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=b00b33c54c","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=020d199dfa","./mp/account.mjs":"./mp/account.mjs?v=774595b8a8","../js/sb/client.js":"../js/sb/client.js?v=ac60506a07","../js/sb/config.js":"../js/sb/config.js?v=384cb02439","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=0b78310fbc","./mp/progress.mjs":"./mp/progress.mjs?v=8614f53dfd","./mp/account_gate.mjs":"./mp/account_gate.mjs?v=ad2e79b986","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=2b325070eb","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=dfef79ff5e","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=4013a4d320","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=c5c97f291c","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=773de4362c","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=e6f235fe6c","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=ee36244eec","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=8d20f82a6c","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=4853a447ae","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=4558ce0510","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=a7c9799af1","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=9bdd28f681","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=c9226603bd","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=29656e8d9f","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=29379a9c36","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=25f48df2fb","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=212a43c98d","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=f7f84362c0","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=583e4a7438","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=2ad18d671f","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=e3ae2f4ef7","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=095a539df7","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=3ae700099f","../js/core.js":"../js/core.js?v=1bc7248087","../js/places07.js":"../js/places07.js?v=41d72ba11a","../js/data08.js":"../js/data08.js?v=e55fcb8630","../js/places08.js":"../js/places08.js?v=c720c89ce5","../js/spawns08.js":"../js/spawns08.js?v=2cc1dedc8d","../js/land08.js":"../js/land08.js?v=042a4e04a6","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=22d5a12bd5","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=9fca192a71","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=886ef179f8","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=1a03ec60c8","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=80ba8936f3","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=53865ac7ac","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=63c29e3310","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=ba95f323de","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=32fceb85e6","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=d79f22ae80","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=586dae3faf","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=6125812df5","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=288bd4a838","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=86fb5c7905","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=21ccf011e9","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=340b66fbb5","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=d6673b60ee","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=1f9e8ed722","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=4d3aa9e9d9","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=1319bef85d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=29efc5d67d","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=5f1b0d85ca","./dev/game/input.mjs":"./dev/game/input.mjs?v=7350e9c18c","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=2a3c4364a2","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=30c7b9bca0","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=6bb9f17615","../js/arsenal.js":"../js/arsenal.js?v=3c09ba99a4","../js/data06.js":"../js/data06.js?v=e27217ab8f","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=878e5ad07e","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=a184fd311a","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=8ce7cbc9fc","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=144c3caa90","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=ae5448fb19","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=0cc359bd1e","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=e69b3ced1d","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=17cc7fe444","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=ad906098ed","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=fa5ed9edf1","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=e8121c8ad6","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=fe6a558038","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=f307f9fea7","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=205abf5396","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=757afec47c","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=708f2f85df","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=257af7fbf8","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=97e2dfdf06","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=4e706e55c2","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=1573b5da46","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=e7f4a487d6","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=0111b265f2","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=8e91704392","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=779e52ea0a","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=8753b2db66","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=5b46629fb3","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=c390a53c67","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=a3a23e68de","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=a7fc71106e","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=e06221f7cf","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=25baf612f9","./dev/game/version_watch.mjs":"./dev/game/version_watch.mjs?v=239a5f4ffb","./mp/mp.js":"./mp/mp.js?v=3411560cfc","./mp/chat.mjs":"./mp/chat.mjs?v=292c4ac06d","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=d74e74703a","./mp/net_status.mjs":"./mp/net_status.mjs?v=aa701267bd","./mp/cloud_retry.mjs":"./mp/cloud_retry.mjs?v=bde1fcf4fb","./mp/save.js":"./mp/save.js?v=2ad12ca52b","../js/sb/db.js":"../js/sb/db.js?v=97a45b31db","./mp/room.js":"./mp/room.js?v=336c79b27a","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=33353f4c8b","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=7c9c8a046b","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=62d9b1186f","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=d7a277e776","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=9455b5481f","./mp/mobview.mjs":"./mp/mobview.mjs?v=22619eb347","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=d40c6bc18c","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=3d8d580465","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=d358b34061","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=a80e990bb3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=0647bd3907","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=e9f5369b0c","./dev/render/look.mjs":"./dev/render/look.mjs?v=0c33769a45","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=9cf09b5292","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=089813cd7b","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=cacfe41e86","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=3ca2b9d8b7","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=4e9c33fd9d","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=891b60352e","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=31518e4c72","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=a52e1f66ac","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=15ce73b116","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=83b86edfe2","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=1372d755fe"}}</script></template>
 <script>
 // 同一份發行包供兩站使用。保留檔案所屬目錄，模組內相對 import 和 import.meta.url 才能照舊解析。
 const rcPages=/(^|\.)realmclimb\.pages\.dev$/.test(location.hostname)   /* 正式站與預覽站（preview.realmclimb.pages.dev）都走版本快取路徑 */
@@ -28,6 +28,47 @@ const rcMap=document.createElement('script')
 rcMap.type='importmap'
 rcMap.textContent=JSON.stringify(rcAliases)
 document.head.append(rcMap)
+</script>
+<script id="rcHeal">
+// 剛部署完幾秒內，節點可能用新網址（rcv-雜湊~檔名）回上一版的內容，瀏覽器會照規則存一年，之後怎麼重新整理都是新頁面配舊檔。
+// 載入過的檔在閒置時從瀏覽器快取讀回來核對雜湊（正常情況不發任何網路請求，也不擋載入）。不符就略過快取重抓；
+// 還在標題或載入畫面就重新整理一次（同一個分頁只准一次），已在遊戲中就用新版提示請玩家自己選時間。這段不靠任何模組，模組壞掉也能跑。
+const rcHeal=(()=>{
+ if(!rcPages||!globalThis.crypto?.subtle||!globalThis.PerformanceObserver)return {idle:async()=>{}}
+ const seen=new Set(),queue=[];let busy=null,bad=false
+ const wanted=u=>/\/rcv-([a-f0-9]{10})~[^/]*$/.exec(u.split(/[?#]/)[0])?.[1]
+ const rest=ms=>new Promise(r=>setTimeout(r,ms))
+ async function right(u,cache,want){
+  const r=await fetch(u,{cache,priority:'low'})
+  if(!r.ok)throw 0
+  const d=new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer()))
+  return Array.from(d.slice(0,5),x=>x.toString(16).padStart(2,'0')).join('')===want
+ }
+ async function check(u){
+  const want=wanted(u)
+  try{if(await right(u,'force-cache',want))return}catch{return}   // 讀不到就不判斷，不能因為斷線重新整理
+  bad=true
+  for(const ms of [0,3000,8000,20000]){if(ms)await rest(ms);try{if(await right(u,'reload',want))return}catch{}}
+ }
+ async function drain(){
+  await new Promise(r=>globalThis.requestIdleCallback?requestIdleCallback(r,{timeout:4000}):setTimeout(r,1500))
+  await Promise.all([1,2,3,4].map(async()=>{while(queue.length)await check(queue.shift())}))
+  if(!bad)return
+  bad=false
+  const L=document.getElementById('load')
+  if(L&&!L.classList.contains('out')&&!document.body.classList.contains('ccm'))try{
+   if(!sessionStorage.getItem('rc_heal')){sessionStorage.setItem('rc_heal','1');if(sessionStorage.getItem('rc_heal')){console.warn('讀到上一版的檔案，已換新並重新整理');location.reload();return}}
+  }catch{}   // 記不住就不重新整理，免得一直重整
+  globalThis.rcStale=true;dispatchEvent(new CustomEvent('rc:stale'))
+ }
+ function add(names){
+  for(const u of names)if(wanted(u)&&!seen.has(u)&&u.startsWith(new URL('.',location.href).href)){seen.add(u);queue.push(u)}
+  if(queue.length&&!busy)busy=drain().finally(()=>{busy=null;if(queue.length)add([])})
+ }
+ // 有些檔走原網址再轉到帶章的網址（光球框、特效設定），換算成轉過去的那個
+ new PerformanceObserver(l=>add(l.getEntries().map(e=>rcVersioned(e.name)))).observe({type:'resource',buffered:true})
+ return {async idle(){while(busy)await busy}}
+})()
 </script>
 <script>
 // 啟動期也可能出錯。僅保留固定分類、遊戲模組與行號，不存原文、網址、堆疊或錯誤物件。
@@ -163,7 +204,7 @@ select{width:100%}
 #load .shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 60% 70% at 18% 30%,rgba(40,18,52,.5),rgba(40,18,52,.22) 55%,transparent 80%);transition:opacity .4s}
 #load.ing .shade{opacity:0}
 #ttl{position:absolute;left:clamp(20px,7vw,110px);top:clamp(24px,12vh,140px);max-width:min(560px,86vw);text-shadow:0 2px 14px rgba(60,30,70,.55),0 1px 2px rgba(40,20,40,.5);transition:opacity .4s}
-@font-face{font-family:"RC Map Hand";src:url("fonts/rc_maphand.woff2?v=3ef1df6ce6") format("woff2");font-display:swap}
+@font-face{font-family:"RC Map Hand";src:url("fonts/rc_maphand.woff2?v=3394504b9a") format("woff2");font-display:swap}
 /* 12-21 製作人：標題 Logo 改用遊戲內地圖的手寫字（中文辰宇落雁體子集 RC Map Hand、英文 Macondo）；theme_parchment.css 對所有元素 font-family !important，這裡要用 !important 蓋過 */
 #ttl .en{font:clamp(15px,1.8vw,20px) "Macondo","Cinzel",serif;font-family:"Macondo","Cinzel",serif!important;letter-spacing:.42em;color:#fff3df}
 #ttl h2{margin:2px 0 4px;font:400 clamp(72px,12vw,140px)/1.05 "RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif;font-family:"RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif!important;letter-spacing:.18em;color:#fffaf0;text-shadow:0.9px 0px 0 #fffaf0,-0.9px 0px 0 #fffaf0,0px 0.9px 0 #fffaf0,0px -0.9px 0 #fffaf0,0.63px 0.63px 0 #fffaf0,-0.63px 0.63px 0 #fffaf0,0.63px -0.63px 0 #fffaf0,-0.63px -0.63px 0 #fffaf0,0 4px 18px rgba(60,30,70,.65),0 2px 4px rgba(40,20,40,.55)}
@@ -323,11 +364,11 @@ body.ccm #toast{opacity:0!important;visibility:hidden}
 <template id="laterStyles">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Macondo&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.onload=null;this.media='all';window.dispatchEvent(new Event('rc:fonts'))">
-<link rel="stylesheet" href="./dev/game/quest_ui.css?v=7a079de81e">
+<link rel="stylesheet" href="./dev/game/quest_ui.css?v=01bbc35c6a">
 <style>#tideNow{position:fixed;right:14px;bottom:262px;z-index:5;padding:3px 9px;border-radius:5px;background:rgba(20,22,18,.78);border:1px solid rgba(244,236,217,.16);color:#cfe6f5;font:12px "Noto Sans TC",sans-serif;pointer-events:none}
 body.dev #tideNow{display:none}.lb.qmk{border-left-color:#ffd24a!important;color:#ffe9a8;font-weight:700;font-size:14px}</style>
-<link rel="stylesheet" href="./dev/game/theme_parchment.css?v=f95da1ef69"><!-- 12-15 製作人選定：奇幻羊皮紙＋木框介面（放在各模組 CSS 之後覆蓋外觀） -->
-<link rel="stylesheet" href="./dev/game/hud2.css?v=94e0f0a6f0"><!-- 12-16 介面改版：三種風格 ?ui=a/b/c，新 HUD（血魔球、經驗條） -->
+<link rel="stylesheet" href="./dev/game/theme_parchment.css?v=82113c2069"><!-- 12-15 製作人選定：奇幻羊皮紙＋木框介面（放在各模組 CSS 之後覆蓋外觀） -->
+<link rel="stylesheet" href="./dev/game/hud2.css?v=917ccc3f73"><!-- 12-16 介面改版：三種風格 ?ui=a/b/c，新 HUD（血魔球、經驗條） -->
 <link rel="stylesheet" href="./dev/game/adventure.css?v=906b0a5ee6">
 </template>
 <script>
@@ -445,8 +486,8 @@ addEventListener('pointerdown',unlockTitle,true);addEventListener('keydown',unlo
 <script src="vendor/three-0.128.0/GLTFLoader.js?v=5c15967ba8"></script>
 <script src="vendor/three-0.128.0/SkeletonUtils.js?v=cc2e2e1a31"></script>
 <script src="cc/meshopt_decoder.js"></script><!-- 12-13 模型無損壓縮的解碼器（meshoptimizer，MIT） -->
-<script src="cc/f1/f1sway.js?v=9fb8ca8dea"></script><!-- 12-15 高級髮型冠編長髮（h201）的骨頭擺動、碰撞、臉型跟隨；要在 cc.js 之前載入 -->
-<script src="cc/cc.js?v=a1160336af"></script><!-- 12-15 cc.js 改過就換版本（md5 前 10 碼），避免瀏覽器快取舊檔配新頁面 -->
+<script src="cc/f1/f1sway.js?v=b9b62158b9"></script><!-- 12-15 高級髮型冠編長髮（h201）的骨頭擺動、碰撞、臉型跟隨；要在 cc.js 之前載入 -->
+<script src="cc/cc.js?v=ba447066ef"></script><!-- 12-15 cc.js 改過就換版本（md5 前 10 碼），避免瀏覽器快取舊檔配新頁面 -->
 </template>
 <script>
 const nativeBench=new URLSearchParams(location.search).get('bench')==='1080';
@@ -2467,7 +2508,7 @@ function missingModels(){
 }
 function startHigh(){
  if(!detailAPI||QN==='low')return;
- const get=(n,retry)=>hqTrack((hqManifest??=loadJSON('m/hq/index.json?v=0bb845a93d')
+ const get=(n,retry)=>hqTrack((hqManifest??=loadJSON('m/hq/index.json?v=497e6b0a8d')
   .then(names=>new Set(names)).catch(e=>{hqManifest=null;throw e})).then(files=>{
   if(!files.has(n))throw Error('高模清單缺少 '+n);
   return loadGLB('m/hq/'+n+'.json').then(g=>toPhong(g.scene,n))
@@ -5383,7 +5424,7 @@ function hitEnchantFX(avatar,m,point,heavy=false){
  contactFX?.enchantHit(enchantOwner(avatar),m,point,heavy);
 }
 if(!OLD_FX){
- Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
+ Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=4171e8ccae').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
  .then(([mod,defs])=>{
   for(const id of ['cleave','quake','judge','reap'])if(!defs[id])throw Error('缺少特效 '+id);
   contactFX=mod.createContact?.(THREE,scene,QN==='low');
@@ -8146,7 +8187,7 @@ const MAPF='"Macondo","RC Map Hand","LXGW WenKai TC",serif';
 // 外部字型 CSS 不擋登入。若晚於本機字型才抵達，等 Macondo 可用再補畫已開過的大地圖。
 function refreshMapFont(){BEASTL=null;if(mmBig2)try{buildBigMap()}catch(e){}}
 try{
- const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=3ef1df6ce6')})`);
+ const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=3394504b9a')})`);
  document.fonts.add(ff);
  Promise.allSettled([ff.load(),document.fonts.load('20px Macondo')]).then(refreshMapFont);
  window.addEventListener('rc:fonts',()=>document.fonts.load('20px Macondo').then(refreshMapFont,()=>{}),{once:true})
@@ -8482,7 +8523,7 @@ function mmBag(x,y,s,b){
   mx.strokeText(t,dx,dy);mx.fillStyle='#5a2a08';mx.fillText(t,dx,dy)
  }
  mx.restore()}const NFACE_NONE=new Set();   /* 12-17 sid、oren 補拍完成（模型離玩家遠時隱藏，要暫時打開才拍得到） */
-const NFACE=new Image();let nfaceOk=false;NFACE.onload=()=>{nfaceOk=true};NFACE.src=rcVersioned('ui/npc_faces.png?v=cd82221177');
+const NFACE=new Image();let nfaceOk=false;NFACE.onload=()=>{nfaceOk=true};NFACE.src=rcVersioned('ui/npc_faces.png?v=71a690435e');
 // 同名魚販仍各用固定座標，唯一的 NPC 才追蹤巡路位置。
 const mmCounts=new Map();
 for(const [id] of NPCS)mmCounts.set(id,(mmCounts.get(id)||0)+1);
@@ -8998,7 +9039,7 @@ async function hidNpc(id){
 function sideMm(map,s){if(SIDEG)try{SIDEG.minimap(mx,map,s)}catch(e){}}
 async function sideInit(cid){try{SIDEG?.destroy();SIDEG=null;
  const{mountSideGame}=await import('./dev/game/side_game.mjs');
- const load=k=>(k==='side'?fetch(rcVersioned('./dev/game/side_quests.json?v=245cef2449')):k==='bounty'?fetch(rcVersioned('./dev/game/bounty_board.json?v=b939d298cb')):k==='bounty2'?fetch(rcVersioned('./dev/game/bounty_act2.json?v=260a2a99a5')):fetch(rcVersioned('./dev/game/hidden_quests.json?v=6893bda4fe'))).then(r=>{if(!r.ok)throw Error('支線資料 '+r.status);return r.json()});
+ const load=k=>(k==='side'?fetch(rcVersioned('./dev/game/side_quests.json?v=9729d76f4c')):k==='bounty'?fetch(rcVersioned('./dev/game/bounty_board.json?v=235107fc44')):k==='bounty2'?fetch(rcVersioned('./dev/game/bounty_act2.json?v=52c033f780')):fetch(rcVersioned('./dev/game/hidden_quests.json?v=f8632f48ea'))).then(r=>{if(!r.ok)throw Error('支線資料 '+r.status);return r.json()});
  SIDEG=await mountSideGame({THREE,scene,E,ground:(X,Y)=>walkTop(X,Y,999),qui:QUI,quest:QST,cid,store:progressStore,load,
   level:()=>window.__grow?.get()?.lv,exp:n=>window.__grow&&window.__grow.exp(n,'quest'),expOnce:(n,rc)=>window.__grow?.expOnce?.(n,'quest',rc)??{ok:false},inv:()=>INV,where:()=>[P.X,P.Y],
   npcPos:id=>{const p=qNpcPos(id);return p?[p[0],p[1]]:null},
@@ -9012,8 +9053,8 @@ async function sideInit(cid){try{SIDEG?.destroy();SIDEG=null;
   onModal(open){panelSound(open,'bag');window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});
  window.__side=SIDEG;console.log('side ok')}catch(e){console.log('side init fail',e&&e.message)}}
 async function questInit(){try{
- const[{createQuestEngine,linkActs},{mountQuestUI},act1,act2]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch(rcVersioned('./dev/game/quests_act1.json?v=69f47b3ff5')).then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()}),
-  fetch(rcVersioned('./dev/game/quests_act2.json?v=7268118d2f')).then(r=>{if(!r.ok)throw Error('第二幕任務資料 '+r.status);return r.json()}).catch(e=>{console.log('act2 data fail',e.message);return null})]);
+ const[{createQuestEngine,linkActs},{mountQuestUI},act1,act2]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch(rcVersioned('./dev/game/quests_act1.json?v=dabe4d2edc')).then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()}),
+  fetch(rcVersioned('./dev/game/quests_act2.json?v=b8a30683fe')).then(r=>{if(!r.ok)throw Error('第二幕任務資料 '+r.status);return r.json()}).catch(e=>{console.log('act2 data fail',e.message);return null})]);
  // 12-21 第二幕：任務表完整載入才把 04 接到 05；載入失敗就只用第一幕（第二幕紀錄原樣保留，不拿空白狀態蓋回），請玩家重新整理
  let data=act1,a2ok=false;if(act2)try{data=linkActs(act1,act2);a2ok=true}catch(e){console.log('act2 link fail',e.message)}
  if(!a2ok)setTimeout(()=>toast('第二幕任務資料載入失敗，請重新整理再試（你的進度沒有被改動）'),4000);
@@ -9622,8 +9663,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=0f187b0f3c')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=9467819959'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=7e9a8870e2')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=a64e9d86ec'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
@@ -9674,7 +9715,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   heroReady=focused.then(loadHero)
   groundReady=focused.then(loadGroundTex)
   // 描述包不占模型佇列。慢網、舊版或離線失敗仍走逐檔快取。
-  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=0523d1c79d'),{signal:AbortSignal.timeout?.(3000)})
+  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=3c1f240234'),{signal:AbortSignal.timeout?.(3000)})
    .then(r=>r.ok?r.json():null).catch(()=>null)
  });
  // 下載與建圖並行，模組本身仍由各階段初始化與處理失敗。

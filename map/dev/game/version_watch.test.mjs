@@ -85,6 +85,12 @@ test('例行檢查剛過就進戰鬥：0.1 秒的看守立刻收起', async () =
   await s.run(EVERY + CONFIRM + 8000); assert.equal(s.shown, true)
   s.busy = true; assert.equal(s.w.guard(), true); assert.equal(s.shown, false)
 })
+test('這一頁混到舊檔：不用等十分鐘，安全時就提示；戰鬥中照樣先收著', async () => {
+  const s = setup({ build: A }); s.busy = true; s.w.stale()
+  await s.run(4000); assert.equal(s.shown, false)
+  s.busy = false; await s.run(4000); assert.equal(s.shown, true)
+  await s.run(EVERY + 4000); assert.equal(s.shown, true)
+})
 const root = new URL('../../', import.meta.url), read = p => readFileSync(new URL(p, root), 'utf8')
 test('頁面、版本檔與快取規則相符；分支上不各自產生版本碼', () => {
   assert.equal(read('index.html').match(/<meta name="rc-build" content="([^"]*)">/)[1], JSON.parse(read('version.json')).build)
