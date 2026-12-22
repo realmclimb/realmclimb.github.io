@@ -33,6 +33,9 @@ def check(key, data):
         assert value['floor'] > 0 and value['mm'] > 0, (key, name, value)
         if (pose == 'back' and name != 'string') or name == 'bag':
             assert 20 <= value['mm'] <= value['back'] <= 40, (key, name, value)
+    if pose == 'idle' and weapon.startswith('sh'):
+        guard = data['guard']
+        assert 0 < guard['arm'] <= 50 and guard['chin'] > 0, (key, guard)
     if pose == 'idle':
         expect = {'bo': {'Left'}, 'st': {'Right'}}.get(weapon, {'Left', 'Right'})
         assert set(data['finger']) == expect, key

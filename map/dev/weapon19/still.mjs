@@ -35,17 +35,42 @@ export function still(T, ex, id, back, cm = 60) {
     const h = at(-0.045, -0.128, 0.315),
       d = v(-0.52, 0.838, 0.231).normalize()
     pose('sword', great, h.clone().addScaledVector(d, -0.009), basis(d, v(0, 0, 1)))
-    hold(false, h, d, v(0.49, -0.077, 0.98))
+    hold(false, h, d, v(0.49, -0.077, 0.98), 0.02, 0.04, true)
     hold(true, h.clone().addScaledVector(d, -0.148), d, v(-0.61, 0.216, 0.824))
   } else {
     const h = at(-0.293, -0.177, 0.213),
       d = v(-0.82, 0.61, 0.155).normalize()
     pose('sword', blade, h.clone().addScaledVector(d, 0.047), basis(d, v(0, 0, 1)))
     hold(false, h, d, v(-0.095, -0.38, 0.92))
-    const point = at(-0.012, -0.144, 0.218)
-    hold(true, point, up, v(-0.74, 0, 0.84), 0.016, 0.22)
-    pose('shield', shield, point.clone().add(v(0, 0, 0.082)), identity)
-    // 原盾背的釘皮帶緊貼板面。加裝可折的內握把，背負時收入扣帶。
+    // 原點落在 SH1 舊皮帶。先找圓心，再把內側凸出的舊扣具收平至盾板。
+    const offset = shield.children[0],
+      mesh = offset.children[0]
+    mesh.updateMatrix()
+    const inv = mesh.matrix.clone().invert()
+    mesh.geometry = mesh.geometry.clone()
+    const attr = mesh.geometry.attributes.position
+    for (let i = 0; i < attr.count; i++) {
+      const p = v().fromBufferAttribute(attr, i).applyMatrix4(mesh.matrix)
+
+      if (p.z < 0.212) p.z = 0.212 + (p.z - 0.212) * 0.11
+      p.z -= 0.215
+      p.applyMatrix4(inv)
+      attr.setXYZ(i, p.x, p.y, p.z)
+    }
+    mesh.position.x -= 0.2
+    // 放平原本低頭的視線。
+    const neck = scene.model.bones.Neck
+    const axis = v(1, 0, 0).transformDirection(neck.parent.matrixWorld.clone().invert())
+    neck.quaternion.premultiply(new T.Quaternion().setFromAxisAngle(axis, -0.27))
+    neck.updateMatrixWorld(true)
+    const q = new T.Quaternion().setFromAxisAngle(
+      v(1, 0, 0),
+      (cm === 65 ? 0.658 : 0.564) + (scene.model.sex === 'f' ? 0.04 : 0),
+    )
+    const point = at(0.157, scene.model.sex === 'f' ? -0.086 : -0.076, 0.251)
+    const normal = v(0, 0, 1).applyQuaternion(q)
+    hold(true, point, up.clone().applyQuaternion(q), v(-1, 0, 0.51).applyQuaternion(q), 0.016, 0.32)
+    pose('shield', shield, point.clone().addScaledVector(normal, 0.0645), q)
     const hide = new T.MeshStandardMaterial({ color: 0x572e19, roughness: 0.68 })
     const bronze = new T.MeshStandardMaterial({ color: 0xb88e5b, metalness: 0.5, roughness: 0.4 })
     function bar(name, r, len, dy, dz, cross) {
@@ -55,13 +80,13 @@ export function still(T, ex, id, back, cm = 60) {
       pose(
         name,
         m,
-        point.clone().add(v(0, dy, dz)),
-        cross ? new T.Quaternion().setFromAxisAngle(v(1, 0, 0), Math.PI / 2) : identity,
+        point.clone().add(v(0, dy, dz).applyQuaternion(q)),
+        cross ? q.clone().multiply(new T.Quaternion().setFromAxisAngle(v(1, 0, 0), Math.PI / 2)) : q,
       )
     }
     bar('grip', 0.016, 0.196, 0.0065, 0, false)
-    bar('upper', 0.012, 0.169, 0.098, 0.076, true)
-    bar('lower', 0.012, 0.169, -0.085, 0.076, true)
+    bar('upper', 0.012, 0.078, 0.098, 0.031, true)
+    bar('lower', 0.012, 0.078, -0.085, 0.031, true)
     for (const y of [0.098, -0.085]) {
       const cap = new T.Mesh(new T.SphereGeometry(0.017, 20, 12), bronze)
       cap.position.y = y - 0.0065

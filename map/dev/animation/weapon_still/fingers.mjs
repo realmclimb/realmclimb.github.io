@@ -160,7 +160,7 @@ export function fingers(T, model) {
       mat = new M(),
       local = new M(),
       rotN = new T.Matrix3()
-    function curl(radius) {
+    function curl(radius, thumb = false) {
       articulate(radius ? 1 : 0)
       hand.updateWorldMatrix(true, true)
       local.copy(hand.matrixWorld).invert()
@@ -253,6 +253,22 @@ export function fingers(T, model) {
             p.z += (p.z - (model.sex === 'm' ? 0.025 : 0.032)) * 0.88 * t
           }
         }
+        // 雙手劍上手的大拇指沿劍柄側緣往下扣，壓低原本過圓的魚際。
+        if (thumb)
+          for (const e of points) {
+            const p = e.goal,
+              k = e.th * ease(0.035, 0.094, e.y) * (model.sex === 'm' ? 0.65 : 1)
+            const a = (p.x - palm.x) * s,
+              b = p.y - palm.y
+            const f = Math.atan2(b, a) + (model.sex === 'm' ? 0.07 : 0.28) * k
+            const r = Math.hypot(a, b)
+            const lean = r - k * Math.max(0, r - radius - 0.002) * 0.32
+            p.set(
+              palm.x + s * lean * Math.cos(f),
+              palm.y + lean * Math.sin(f),
+              p.z + k * (model.sex === 'm' ? 0.011 : -0.006),
+            )
+          }
         relax(radius)
       }
       // 使用握拳後的實際三角面重算法線，UV 切縫共用平滑結果。
@@ -288,7 +304,53 @@ export function fingers(T, model) {
       position.needsUpdate = normal.needsUpdate = true
     }
     const axis = new V(0, 0, 1)
-    return { curl, palm }
+    // 交接時以圓柱角度展指，避免閉拳沿直線穿過握把。蒙皮先轉回腕骨座標，
+    // 再依實際握把軸展開四指。拇指從相反一側合攏。
+    function wrap(t, sideGap, radius) {
+      hand.updateWorldMatrix(true, true)
+      local.copy(hand.matrixWorld).invert()
+      for (let i = 0; i < mats.length; i++)
+        mats[i]
+          .multiplyMatrices(local, sk.bones[i].matrixWorld)
+          .multiply(sk.boneInverses[i])
+          .multiply(mesh.bindMatrix)
+      for (const e of points) {
+        const p = e.goal
+        if (!e.wrap) e.wrap = new V()
+        const h = e.wrap
+        const dy = Math.max(0, e.y - 0.088),
+          bend = dy * dy * 1.9 * (1 - e.th)
+        const openX = e.x + bend,
+          openY = e.y - 0.15 * bend
+        const x0 = 0.046 + sideGap - openX,
+          y0 = openY - 0.084
+        const x1 = 0.046 - s * p.x,
+          y1 = p.y - 0.084
+        const a0 = Math.atan2(y0, x0)
+        let a1 = Math.atan2(y1, x1)
+        if (a1 < -1.8 && e.y > 0.133) a1 += 2 * Math.PI
+        if (a1 > 1.8 && e.th > 0.68 && e.y < 0.126) a1 -= 2 * Math.PI
+        const angle = a0 + (a1 - a0) * t
+        const r0 = Math.hypot(x0, y0)
+        const length = Math.max(radius + 0.0025, Math.hypot(x1, y1))
+        const r = r0 + (length - r0) * t
+        const k = ease(0.055, 0.091, e.y)
+        h.set(s * (openX + (s * p.x - openX) * t), openY + (p.y - openY) * t, e.z + (p.z - e.z) * t)
+        h.x += k * (s * (0.046 + sideGap * (1 - t) - r * Math.cos(angle)) - h.x)
+        h.y += k * (0.084 + r * Math.sin(angle) - h.y)
+      }
+      for (const { i, node } of entries) {
+        const off = i * 4,
+          w = weights.array[off],
+          l = mats[ids.array[off]].elements,
+          r = mats[ids.array[off + 1]].elements
+        for (let c = 0; c < 16; c++) mat.elements[c] = l[c] * w + r[c] * (1 - w)
+        a.copy(node.wrap).applyMatrix4(mat.invert())
+        position.setXYZ(i, a.x, a.y, a.z)
+      }
+      position.needsUpdate = true
+    }
+    return { curl, palm, articulate, wrap }
   }
 }
 
