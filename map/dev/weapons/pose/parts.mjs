@@ -27,5 +27,6 @@ export function slim(name, ...range) {
 if (kind === 'sh') { slim('SW1', 0.02, -0.098, 0.052)
   d.meshes = d.meshes.filter((m) => m.name !== 'trial-shield' && m.name !== 'shieldStrap'); const s = straps(T); d.meshes.push(...flatten(s, 'trial-shield')) }
 if (kind === 'bo') { d.meshes = d.meshes.filter((m) => m.name !== 'trial-bow' && m.name !== 'arrow'); d.meshes.push(...flatten(arrow(T), 'trial-arrow').map((m) => ({ ...m, name: 'arrow' }))) }
+if (kind === 'st') slim('ST1', 0.02, -0.126, 0.36)
 writeFileSync(out, gzipSync(JSON.stringify(d), { level: 4 }))
 console.log(out, d.meshes.map((m) => m.name + '×' + m.pos.length / 3).join(' '))

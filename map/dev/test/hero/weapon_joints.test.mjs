@@ -21,7 +21,7 @@ function angles(d, row, sex, side) {
   const t = th.clone().addScaledVector(f, -th.dot(f)).normalize(), ny = f.clone().multiplyScalar(Math.cos(D)).addScaledVector(t, -Math.sin(D)), palm = th.clone().cross(ny).multiplyScalar(-side)
   return { 肘彎: deg(Math.atan2(y.dot(crease), y.y)), 尺偏: deg(D), 掌屈: deg(Math.atan2(y2.dot(palm), y2.dot(ny))) }
 }
-test('雙手劍、雙刀、劍盾、弓已換成 Blender 重擺的資料，男女都有', () => { for (const n of ['gsm', 'gsf', 'twm', 'twf', 'shm', 'shf', 'bom', 'bof']) assert.equal(tracks[n].pose, 2, n) })
+test('雙手劍、雙刀、劍盾、弓、法杖已換成 Blender 重擺的資料，男女都有', () => { for (const n of ['gsm', 'gsf', 'twm', 'twf', 'shm', 'shf', 'bom', 'bof', 'stm', 'stf']) assert.equal(tracks[n].pose, 2, n) })
 for (const [name, t] of sets) {
   const d = read(name), width = 34 + 7 * t.gear.length, sex = name[2]
   test(name + ' 每一格的手肘、手腕都在人體範圍內（肘不反折、腕不脫臼）', () => {

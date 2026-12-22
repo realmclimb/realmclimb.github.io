@@ -160,3 +160,14 @@ def square(kit, W, want, hip=.5):
     for k in 'LR': leg(kit, W, k, feet[k][:3, 3], nz(ry(h * .3) @ knee[k]), feet[k][:3, :3])
     for b, f in (('Spine', .4), ('Spine1', .35), ('Spine2', .25)): bend(kit, W, b, ry(s * f))
     bend(kit, W, 'Neck', ry(-(h + s) * .4)); bend(kit, W, 'Head', ry(-(h + s) * .6)); return W
+
+
+def blend_body(kit, a, b, f):
+    """原動作與轉身後的身體，按比例"""
+    if f <= 0: return a
+    if f >= 1: return b
+    loc = lambda W, x: np.linalg.inv(W[kit.clips.parent[x]]) @ W[x] if kit.clips.parent.get(x) in W else W[x]; out = {}
+    for x in kit.clips.names:
+        if x not in a: continue
+        m = mix({0: loc(a, x)}, {0: loc(b, x)}, f)[0]; p = kit.clips.parent.get(x); out[x] = out[p] @ m if p in out else m
+    return out

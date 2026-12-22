@@ -135,17 +135,6 @@ def shoot(kit, key, clip, F0, base):
     return out
 
 
-def blend_body(kit, a, b, f):
-    """原動作與轉身後的身體，按比例"""
-    if f <= 0: return a
-    if f >= 1: return b
-    loc = lambda W, x: np.linalg.inv(W[kit.clips.parent[x]]) @ W[x] if kit.clips.parent.get(x) in W else W[x]; out = {}
-    for x in kit.clips.names:
-        if x not in a: continue
-        m = mix({0: loc(a, x)}, {0: loc(b, x)}, f)[0]; p = kit.clips.parent.get(x); out[x] = out[p] @ m if p in out else m
-    return out
-
-
 # 弓臂揮擊與持弓：左手相對兩肩中點、上弓臂方向、弓面方向（胸口座標）
 HIT_AT = {k: HIT[k] for k in SWAT}
 SWAT_KEYS = lambda h: [(0, (.06, -.2, .3), (-.3, .75, .55), (.3, -.2, 1)), (h * .55, (-.1, -.12, .3), (-.75, .35, .5), (.6, 0, .8)), (h, (.16, -.1, .4), (.1, .35, .93), (1, 0, -.1)), (min(.97, h + .25), (.36, -.12, .22), (.75, .45, .45), (.6, -.1, -.7)), (1, (.35, -.08, .2), (.7, .6, .4), (.6, -.1, -.7))]

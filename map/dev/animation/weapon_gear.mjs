@@ -64,7 +64,7 @@ async function make(T, kind) {
       group.add(offset)
       offset.add(mesh)
       if (id === 'GS1' || id === 'TW1') guardSpace(T, group, id === 'GS1')
-      if (id === 'ST1') handle(T, group, 0.02, -0.126, 0.187)
+      if (id === 'ST1') handle(T, group, 0.02, -0.126, 0.36) // 雙手握時左手在上段
       if (id === 'SW1') handle(T, group, 0.02, -0.098, 0.052) // 原柄半徑 3～3.9 公分，手指會陷進去
       if (id === 'BOW1') {
         handle(T, group, 0.02, -0.079, 0.088, true)
