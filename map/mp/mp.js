@@ -60,7 +60,7 @@ const hudN = hud.children[1], hudSv = hud.children[2], hudRt = hud.children[3];
 hudRt.onclick = () => { hudRt.blur(); cloudKick(); };
 const css = document.createElement('style');
 css.textContent = '#mpHud{position:fixed;top:10px;right:270px;z-index:11;pointer-events:none;font:600 12px system-ui,sans-serif;color:#e6eef5;background:rgba(15,27,38,.72);border-radius:10px;padding:3px 9px;white-space:nowrap}#mpHud i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:#888;vertical-align:1px}#mpHud.on i{background:#5fd07a}#mpHud.wait i{background:#e0b040}'
-  + '#mpHud .sv{margin-left:8px;padding-left:8px;border-left:1px solid rgba(230,238,245,.28);font-weight:500;color:#b8c6d3}#mpHud .sv.ok{color:#9fdcb0}#mpHud .sv.busy{color:#ecd59a}#mpHud .sv.off,#mpHud .sv.stop{color:#f0b48a}'
+  + '#mpHud .sv{margin-left:8px;padding-left:8px;border-left:1px solid rgba(230,238,245,.28);font-weight:500;color:#b8c6d3}#mpHud .sv.ok{color:#9fdcb0}#mpHud .sv.busy{color:#ecd59a}#mpHud .sv.off,#mpHud .sv.stop{color:#f0b48a}#mpHud .rt{pointer-events:auto;margin-left:8px;padding:1px 9px;border:0;border-radius:7px;background:#e6c46a;color:#0f1b26;font:600 12px system-ui,sans-serif;cursor:pointer}'
   + 'body:has(#load:not(.out)) #mpHud{display:none}'   /* 標題、載入中還沒進遊戲：先不說連線與存檔狀態，免得「連線中」和「已同步」同時出現 */
   + 'body:not(.dev) #mpHud{right:14px}@media(max-width:700px){#mpHud{top:auto;right:auto;left:50%;transform:translateX(-50%);bottom:6px;font-size:11px}}'
   + '#mpAsk{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(6,12,18,.55)}#mpAsk>div{max-width:min(420px,88vw);background:rgba(15,27,38,.94);color:#e6eef5;border-radius:12px;padding:18px 20px;font:500 14px/1.6 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4)}#mpAsk b{display:block;font-size:15px;margin-bottom:6px}#mpAsk button.alt{background:#4a5b6a;color:#e6eef5}#mpAsk button{margin-top:12px;font:600 13px system-ui,sans-serif;color:#0f1b26;background:#e6c46a;border:0;border-radius:8px;padding:7px 16px;cursor:pointer}';
@@ -100,7 +100,6 @@ function curPos() {
 /* 本機位置：每 5 秒＋離開頁面（另一個分頁接手後就不寫，免得蓋掉它的位置） */
 function keepPosLocal() {
   // 離線巡檢會傳送到各站，包含 pagehide 都不應把臨時座標寫入角色。
-    window.RC_ACCOUNT?.cool?.();   /* 憑證過期又換不到新的時，登入元件一分鐘內只回舊答案；這裡每次都真的問 */
   if (OFF && Q.get('bench') === '1080' && window.__t204?.status === 'running') return;
   if (!activeOwner() || saver.S.conflict || !H || H.ccMode) return; const p = curPos(); if (p && H) { p.cid = ls.get('rc_cid') || ''; const j = JSON.stringify(p); if (j !== ls.get(POS_KEY)) { ls.set(POS_KEY, j); ls.set('mp_post', String(saver.moveT() > (+ls.get('mp_post') || 0) ? saver.moveT() : Date.now())); } } }   /* mp_post：本機位置最後變動時間（跟雲端 map1pos 比新舊）；12-15 #110：創角中不寫、位置綁 rc_cid */
 const rpcErr = async (r, j) => { let D = null; try { D = await import('../../js/sb/db.js'); } catch (e) {} return D ? D.mapError((j && j.error) || j || { message: 'error' }, r && r.status) : Object.assign(new Error('error'), { code: 'error' }); };
@@ -110,6 +109,7 @@ const remote = {
   async update(patch) { try { await SV.doc.update(patch); } catch (e) { if (!(e && e.code === 'not_found')) throw e; const d = await remote.get(); if (d) await SV.doc.update(patch); else await SV.doc.set(patch); } },
   /* 伺服器裝了 save_version.sql 的 player_save_v 才會成功；沒有 → schema_missing，save.js 之後改用讀取比對 */
   async saveV(patch, sv, base, dev) {
+    window.RC_ACCOUNT?.cool?.();   /* 憑證過期又換不到新的時，登入元件一分鐘內只回舊答案；這裡每次都真的問 */
     const res = await withTimeout(SV.client.rpc('player_save_v', { p_patch: patch, p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: dev }), 7500, 'player_save_v');
     if (res && res.error) throw await rpcErr(res, res);
     const d = res && res.data; if (d && d.ok === false) return { conflict: { sv: +d.sv, dev: d.dev, t: +d.t || 0 } };
@@ -160,10 +160,22 @@ async function reconcile(m, mp) {
   ask('已合併兩台裝置的進度', '兩邊修改了不同的資料，已一起存到雲端。請重新載入以使用合併後的進度。', '重新載入');
   return true;
 }
+/* 雲端那份是別的角色、這台剛建立新角色：問清楚要留哪一個。1＝雲端的，2＝剛建立的 */
+const foreign = m => !!(m && m.ls && m.cid !== ls.get('rc_cid'));
+const askReplace = (m, name = myName(), lv = lvOf(collectLS())) => choose('雲端已經有一個角色', '雲端的角色：' + (m.ls.rc_name || '旅人') + '，Lv.' + lvOf(m.ls) + '（' + when(m.t) + '）。這台剛建立：' + name + '，Lv.' + lv + '。只能保留一個，另一個會被取代。', '保留雲端的角色', '改用剛建立的角色');
+const setAside = () => { try { localStorage.setItem('realm.map.conflict.' + SV.uid, JSON.stringify(collectLS())); } catch { LOG('無法備份剛建立的角色'); } };
 async function conflict(c) {
   if (!activeOwner()) return;
   try {
     const data = await remote.get();
+    const m = data?.[SAVE_KEY];
+    /* 確認重創之後雲端又變了（別台還在玩舊角色）：重新問，不自動決定 */
+    if (H?.ccNew && foreign(m) && +m.sv) {
+      const v = +m.sv === SV.agreed ? 2 : await askReplace(m);   /* 送出創角時已經看過這一版、選了新角色 */
+      if (!activeOwner()) return;
+      if (v === 2) { saver.S.conflict = null; saver.start({ base: +m.sv, minVer: +m.sv + 1 }); return; }
+      setAside(); ls.set('mp_yield', String(+m.sv)); location.reload(); return;
+    }
     if (await reconcile(data?.[SAVE_KEY], data?.[PKEY])) return;
   } catch (e) { LOG('無法安全合併存檔', e.message); }
   if (!activeOwner()) return;
@@ -188,11 +200,13 @@ function choose(title, text, a, b) {
     const w = document.createElement('div'); w.id = 'mpAsk'; w.innerHTML = '<div><b></b><span></span><br><button type="button"></button> <button type="button" class="alt"></button></div>';
     w.querySelector('b').textContent = title; w.querySelector('span').textContent = text;
     const [b1, b2] = w.querySelectorAll('button'); b1.textContent = a; b2.textContent = b;
-    const done = v => { w.remove(); window.RC_MODAL = window.RC_SAFE = false; ok(v); };
+    const was = [window.RC_MODAL, window.RC_SAFE];   /* 創角中也可能要選：選完還給原本的狀態 */
+    const done = v => { w.remove(); [window.RC_MODAL, window.RC_SAFE] = was; ok(v); };
     b1.onclick = () => done(1); b2.onclick = () => done(2);
     mountHud(); document.body.appendChild(w); window.RC_MODAL = window.RC_SAFE = true;
   });
 }
+const sameProgress = m => { try { const a = progressOf(m), b = collectLS(); return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => a[k] === b[k]); } catch (e) { return false; } };
 const lvOf = o => { try { return (JSON.parse((o && o.rc_grow) || 'null') || {}).lv || 1; } catch (e) { return 1; } };
 const when = t => { try { return new Date(+t).toLocaleString('zh-TW'); } catch (e) { return ''; } };
 /* 同一個瀏覽器開兩個分頁：本機資料共用，最後開的分頁接手，其他分頁暫停存檔並提示 */
@@ -206,7 +220,6 @@ try {
 // 另一頁開始登出或換帳號時，停止舊角色的本機與雲端寫入，包含離頁補送。
 addEventListener('storage', e => {
   if (OFF || (saver.S.paused && saver.S.paused !== 'local')) return;
-const sameProgress = m => { try { const a = progressOf(m), b = collectLS(); return Object.keys(a).length === Object.keys(b).length && Object.keys(a).every(k => a[k] === b[k]); } catch (e) { return false; } };
   if ((e.key === 'realm.map.signout' || e.key === 'realm.map.switch') && e.newValue ||
       (e.key === 'realm.map.owner' && SV.uid && e.newValue !== SV.uid)) {
     saver.pause('uid'); leaveRoom();
@@ -242,7 +255,7 @@ async function cloudInit() {
   const d = await remote.get(); const m = d && d[SAVE_KEY], mp = d && d[PKEY];
   /* 12-15 Astra #110 二審 P1：雲端回應可能在創角途中或確認新角色之後才到。先拿到 GET 結果，再等創角結束（saver 還沒 start，不會存檔），
      之後每次要套用雲端資料前都重新問一次「這一頁是不是剛確認了新角色」（newChar＝本頁的 ccNew，不看 localStorage 的 cid）。
-     是新角色 → 雲端那份是重新創角前的角色：restore／diverge 改成 push、雲端位置也不套用。換了帳號（otherUid）照 #109 的換帳號保護優先，不自動 push */
+     是新角色、雲端那份是別的角色 → 一律先問要留哪一個（12-22 Astra：服務故障時重創，恢復後 8 級被 1 級蓋掉、一次都沒問）；雲端位置也不套用。換了帳號（otherUid）照 #109 的換帳號保護優先，不自動 push */
   const ccBusy = () => document.body.classList.contains('ccm') || !!(H && H.ccMode);
   while (ccBusy()) await new Promise(r => setTimeout(r, 500));
   if (SV.passive || saver.S.paused) return;   /* 等待期間另一個分頁接手了 */
@@ -260,8 +273,7 @@ async function cloudInit() {
   const csv = m && Number.isFinite(+m.sv) ? +m.sv : 0;
   if (otherUid) dec = m && m.ls ? 'restore' : 'uid';
   LOG('雲端存檔：雲端版本', csv, '本機版本', L.sv, '→', dec);
-  if (newChar() && !otherUid && (dec === 'restore' || dec === 'diverge')) { LOG('雲端存檔是重新創角前的角色，不讀回，改存新角色'); dec = 'push'; }
-  if (dec === 'diverge') {
+  if (dec === 'diverge' && !(newChar() && !otherUid)) {
     try { if (await reconcile(m, mp)) return; } catch (e) { LOG('無法安全合併存檔', e.message); }
     if (SV.passive || saver.S.paused) return;
     const lsNow = collectLS();
@@ -273,7 +285,14 @@ async function cloudInit() {
     dec = 'push';
   }
   if (SV.passive || saver.S.paused) return;
-  if (dec === 'restore' && newChar() && !otherUid) dec = 'push';   /* 選擇框開著時才確認新角色：套用前再確認一次 */
+  /* 放在最後：前面的選擇框開著時才確認新角色也算。沒選之前 saver 還沒 start，一個字都不會寫 */
+  if (newChar() && !otherUid) {
+    if (foreign(m)) {
+      dec = await askReplace(m) === 1 ? 'restore' : 'push';
+      if (SV.passive || saver.S.paused) return;
+      if (dec === 'restore') { setAside(); try { sessionStorage.removeItem('mp_reload'); } catch (e) {} }   /* 記憶體裡是新角色：讀回後一定要重新載入 */
+    } else dec = 'push';
+  }
   if (dec === 'restore' && restore(m, mp, csv)) return;   /* 重新載入中 */
   /* 進度相同或本機較新時，位置另外比：另一台裝置只移動（只更新 map1pos）也要接續（t＝實際移動時間；要是同一個角色） */
   if (!newChar() && dec !== 'restore' && posOk(mp, csv, CID0) && mp.dev !== DEV && +mp.t > num('mp_post')) {
@@ -287,6 +306,7 @@ async function cloudInit() {
   if (saver.S.paused || SV.passive) return;
   if (csv && m.ls) remember(m);
   saver.start({ base: csv, minVer: dec === 'push' ? csv + 1 : 0 });
+  proven();
   LOG('雲端存檔就緒', m ? '（雲端 ' + new Date(+m.t).toLocaleString() + '）' : '（雲端還沒有存檔）');
 }
 /* 雲端 map1pos 能不能採用：要有版本號與角色、版本不低於進度版本、是同一個角色（沒有版本號的舊位置不採用，Astra #109） */
@@ -306,7 +326,6 @@ function restore(m, mp, csv) {
   /* 位置：map1pos 若比進度存檔新（而且是同一版或之後的進度）就用它 */
   const pp = posOk(mp, csv, m.cid) && (!m.pos || +mp.t >= +m.t) ? mp : m.pos;
   if (pp && Number.isFinite(pp.X)) {
-  proven();
     ls.set(POS_KEY, JSON.stringify({ X: pp.X, Y: pp.Y, y: pp.y, f: pp.f })); ls.set('mp_post', String(+pp.t || +m.t || 0));
     if (H && posDone && !Q.has('nopos')) try { placeAt(pp); } catch (e) {}
     saver.notePos(pp, +pp.t || +m.t || 0);
