@@ -141,6 +141,7 @@ def main():
         ok('右上角說進度只存在這台電腦', "document.querySelector('#mpHud .sv').textContent==='進度只存在這台電腦'")
         WHY = "document.querySelector('#mpHud .why')"
         prompt('怎麼接回雲端 打開說明', '0', '#mpHud .rt', 'y', f'kicks===1&&!{WHY}.hidden')
+        ok('說明沒有被任務卡、時鐘或其他東西蓋住', f"(()=>{{const w={WHY},r=w.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&[.03,.5,.97].every(x=>[.03,.25,.5,.75,.97].every(y=>w.contains(document.elementFromPoint(r.left+r.width*x,r.top+r.height*y))))}})()")
         prompt('說明 立即重試', '0', '#mpHud .do', 'y', f"/重試|再試/.test({WHY}.querySelector('.say').textContent)")
         prompt('說明 收起', '0', '#mpHud .alt', 'n', f'{WHY}.hidden')
 
