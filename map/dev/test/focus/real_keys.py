@@ -36,7 +36,7 @@ def main():
             '--no-sandbox', '--enable-unsafe-swiftshader', '--window-position=0,0', '--window-size=1280,800', '--no-first-run',
             '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
         p = b.new_context(no_viewport=True).new_page()
-        p.set_default_timeout(20000)
+        p.set_default_timeout(60000)
         errors = []
         p.on('pageerror', lambda e: 'acquireProgram' in (e.stack or '') or errors.append((e.stack or str(e))[:600]))   # 虛擬螢幕沒有顯示卡，著色器編譯失敗不算
         get = p.evaluate
@@ -48,17 +48,19 @@ def main():
         try: p.wait_for_function("()=>!document.getElementById('load')&&window.__quest&&window.__inv?.SHOP&&window.__tut&&window.__ui?.char", timeout=300000, polling=500)
         except Exception:
             print('沒進到遊戲', get("[!!document.getElementById('load'),!!window.__quest,!!window.__inv,!!window.__tut,document.querySelector('#lstats')?.innerText,document.querySelector('#accountStatus')?.innerText]"), errors); p.screenshot(path=str(out / '沒進遊戲.png')); return 1
-        p.wait_for_timeout(1500)
+        # 這裡只驗按鍵與介面：停掉 3D 迴圈，機器很忙時也不會因為畫面算不完而誤判
+        p.wait_for_function("!document.body.classList.contains('rc-cine')", timeout=60000)
+        get('__dbg.manual(true)'); p.wait_for_timeout(1500)
         origin = get('[screenX+(outerWidth-innerWidth),screenY+(outerHeight-innerHeight)]')
         def spot(sel):
             r = get('s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}', sel)
             full = get('!!document.fullscreenElement')
             return [r[0] + (0 if full else origin[0]), r[1] + (0 if full else origin[1])]
-        def until(js, ms=5000):
+        def until(js, ms=15000):
             try:
                 p.wait_for_function(js, timeout=ms, polling=50); return True
             except Exception: return False
-        def ok(name, js, ms=5000):
+        def ok(name, js, ms=15000):
             good = until(js, ms) if isinstance(js, str) else bool(js)
             print(('通過 ' if good else '不過 ') + name, flush=True)
             if not good:
@@ -119,10 +121,12 @@ def main():
             step = get('__tut.current'); seen.append(step)
             prompt('教學卡 ' + step, '0', '.rc-tut button', 'Return', f"__tut.current!=='{step}'")
             p.wait_for_timeout(300)
-        get("window.asked=[];window.party0=window.RC_PARTY;const inc=[{peer:'z1',name:'乙',size:1,left:60},{peer:'z2',name:'丙',size:1,left:60}];window.RC_PARTY={online:true,state:()=>({members:[],invited:[],incoming:inc}),nearby:()=>[],accept(x){asked.push('接受 '+x);inc.shift()},decline(x){asked.push('婉拒 '+x);inc.shift()}}")
+        # 替身只換邀請相關的幾個，其餘一開始就轉給原本的隊伍物件（小地圖每格都會問隊友在哪）
+        get("""()=>{window.asked=[];window.party0=window.RC_PARTY;const inc=[{peer:'z1',name:'乙',size:1,left:60},{peer:'z2',name:'丙',size:1,left:60}],
+          fake={online:true,state:()=>({members:[],invited:[],incoming:inc}),nearby:()=>[],accept(x){asked.push('接受 '+x);inc.shift()},decline(x){asked.push('婉拒 '+x);inc.shift()}}
+          window.RC_PARTY=new Proxy(party0,{get:(t,k)=>k in fake?fake[k]:typeof t[k]==='function'?t[k].bind(t):t[k]})}""")
+        ok('邀請替身保留原本的隊伍方法', "Object.keys(party0).every(k=>k in RC_PARTY&&typeof RC_PARTY[k]===typeof party0[k]||k in {online:1})")
         p.wait_for_timeout(1500)
-        api = get("Object.keys(party0||{})")
-        get("for(const k of Object.keys(party0||{}))if(!(k in RC_PARTY))RC_PARTY[k]=party0[k]")
         prompt('隊伍邀請 婉拒', '0', '#rcPartyInv .card [data-dec]', 'n', "asked.length===1&&asked[0].startsWith('婉拒')")
         p.wait_for_timeout(1300)
         prompt('隊伍邀請 接受', '0', '#rcPartyInv .card [data-acc]', 'y', "asked.length===2&&asked[1].startsWith('接受')")
@@ -146,12 +150,31 @@ def main():
         # ---- 走路途中按住 Alt，角色不停
         down('w'); p.wait_for_timeout(300); down('Alt_L'); until('!document.pointerLockElement'); ok('走路中按住 Alt 仍在走', "pad.isDown('forward')"); up('Alt_L'); ok('放開後還在走、滑鼠回來', f"pad.isDown('forward')&&{LOCK}"); up('w')
 
-        # ---- 長按 Esc 真的離開全螢幕，圖示跟著變
-        key('Escape', 2.2); ok('長按 Esc 離開全螢幕', '!document.fullscreenElement'); ok('離開後圖示換回來', get(icon) == before)
-        p.wait_for_timeout(1500)
-        print('   長按後選單開著：', get("document.querySelector('#rcSettings').open"))
-        if get("document.querySelector('#rcSettings').open"): key('Escape')
-        p.wait_for_timeout(1500); ok('離開全螢幕後，選單關得掉、不會自己再跳出來', "!document.querySelector('#rcSettings').open")
+        # ---- 長按 Esc 真的離開全螢幕，圖示跟著變。放開後等一下再短按 Esc 關選單：不能自己重開，下一次按鍵就回到轉視角（12-22 Astra P2，連做三次）
+        MENU = "document.querySelector('#rcSettings').open"
+        get("window.opens=0;new MutationObserver(()=>{if(rcSettings.open)opens++}).observe(rcSettings,{attributes:true,attributeFilter:['open']})")
+        for n in range(1, 4):
+            if n > 1:
+                origin[:] = get('[screenX+(outerWidth-innerWidth),screenY+(outerHeight-innerHeight)]')
+                down('Alt_L'); until('!document.pointerLockElement'); move(*spot('.hbFull')); click(); up('Alt_L')
+                ok(f'第 {n} 次進全螢幕、在轉視角', f'{FULL}&&{LOCK}&&window.__rcKbLock===true'); p.wait_for_timeout(600)
+            key('Escape', 2.2); ok(f'長按 Esc 離開全螢幕（{n}）', '!document.fullscreenElement')
+            if n == 1: ok('離開後圖示換回來', get(icon) == before)
+            p.wait_for_timeout(1500)
+            opens = get('opens'); print('   長按後選單開著：', get(MENU))
+            if get(MENU): key('Escape')
+            p.wait_for_timeout(2000)
+            ok(f'選單關得掉、兩秒內不會自己再跳出來（{n}）', get(f'!{MENU}&&opens==={opens}'))
+            print('   關掉後滑鼠鎖著：', get(LOCK))
+            if not get(LOCK): key('d', .1)
+            ok(f'最多再按一個鍵就回到轉視角（{n}）', LOCK); p.wait_for_timeout(700)
+        # ---- 視窗模式：用 Esc 關面板，放開 Esc 不會把選單帶出來
+        for name, k, js in panels[2:6]:
+            opens = get('opens'); key(k); ok(f'視窗模式 {name} 打開', f'{js}&&!document.pointerLockElement'); p.wait_for_timeout(400)
+            key('Escape', .12); p.wait_for_timeout(1200)
+            ok(f'視窗模式 {name} 按 Esc 關掉、選單沒有跳出來', get(f'!({js})&&opens==={opens}'))
+            if not get(LOCK): print('   要多按一個鍵才回來'); key('d', .1)
+            ok(f'視窗模式 {name} 關掉後回到轉視角', LOCK); p.wait_for_timeout(600)
 
         # ---- 瀏覽器不給鎖 Esc（Firefox、Safari 的情況）
         get("navigator.keyboard.lock=async()=>{throw Error('no')};rcFHint.hidden=true")
