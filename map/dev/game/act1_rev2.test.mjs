@@ -171,7 +171,7 @@ test('現場安排：露米在郵筒旁，04 兩人到場、傷後在照護廊�
   const a = at('02', 5)
   for (const [x, y] of a.gavin.spots.slice(0, 1)) for (const [u, w] of a.lumi.spots.slice(0, 1)) assert.ok(Math.hypot(x - u, y - w) > 2.8)
   for (const [x, y] of a.gavin.spots) assert.ok(Math.hypot(x - 420, y - 250) > 4)
-  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((s) => at('04', s).gavin.key), ['cape', 'cape', 'cape', 'fallen', 'fallen', 'ward', 'ward'])
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6].map((s) => at('04', s).gavin.key), ['cape', 'cape', 'cape', 'fallen', 'ward', 'ward', 'ward'])
   assert.equal(at('04', 3).gavin.pose, 'down')
   assert.deepEqual(at(null, 0), { lumi: null, gavin: null })
   // 露米離郵筒 2.6 m 以上（玩家站在郵筒前時不搶互動鍵的保險）

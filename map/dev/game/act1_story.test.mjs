@@ -160,17 +160,8 @@ test('守燈與救人：交件、第二幕開頭、求援信、結尾卡說法�
   assert.match(S(act1, '04', 6).line, /燈盤/)
   for (const t of [S(act2, '05', 1)?.line ?? JSON.stringify(act2.quests['05']), S(act2, '09', 0).line]) assert.match(t, /燈盤/)
   assert.doesNotMatch(JSON.stringify([act1, act2]), /一字不漏|抄到半句|回光我全抄/)
-  // 選完有兩秒演出，再放出夜鉤猞
+  // 選完先演完，再放出夜鉤猞（演出本身在 act1_leave.test.mjs 逐格驗）
   assert.match(HTML, /id==='lynxFight'&&!e\.after\)branchStart/)
-  // 救人：到 1.5 公尺內才扶；找不到蓋文時不會演成守燈
-  const b = HTML.slice(HTML.indexOf('function branchTick'), HTML.indexOf('function castPose'))
-  assert.match(b, /if\(D<=1\.5\)\{branchRun\(false\);P\.head=to;return next\('touch'\)\}/)
-  assert.match(b, /b\.ph==='lamp'\)\{if\(b\.n<3/)
-  assert.match(HTML, /reply==='partial'\)\{BRANCH\.ph='wait'/)
-  assert.match(HTML, /if\(pull\)\{castPose\(w,'down'\)/)
-  // 鏡頭在側面對準兩人中間；主角有蹲下再起身的動作
-  assert.match(b, /mx=\(P\.X\+w\.X\)\/2.*cine\(mx,my,z\+\.55,2\.7,e\)/s)
-  assert.match(HTML, /else if\(branchPose\(\)\)\{\}else if\(minePose/)
 })
 
 test('夜鉤猞戰倒下：在岬下的安全點重生，離牠出沒處 45 公尺以上，其他時候照舊回西門', () => {

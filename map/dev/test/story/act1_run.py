@@ -56,7 +56,7 @@ JS = r"""({walk,until,mash})=>{
  R.path=0;R.toasts=[];R.cards=[];
  let px=P.X,py=P.Y,tt='',ct='';
  const tick=(n=1)=>{for(let i=0;i<n;i++){d.frame(1,1/30);R.t+=1/30;const m=Math.hypot(P.X-px,P.Y-py);if(m<2)R.path+=m;px=P.X;py=P.Y;
-  if(R.tr&&R.tr.length<150){const w=__npc.walkers.find(q=>q.n==='gavin');R.tr.push([+Math.hypot(w.X-P.X,w.Y-P.Y).toFixed(2),+(w.tilt?.rotation.x??0).toFixed(2)])}
+  if(R.tr&&R.tr.length<420){const w=__npc.walkers.find(q=>q.n==='gavin');R.tr.push([+Math.hypot(w.X-P.X,w.Y-P.Y).toFixed(2),+(w.tilt?.rotation.x??0).toFixed(2),+w.X.toFixed(1),+w.Y.toFixed(1),d.MOBS.some(m=>m.sp==='lynx'&&!m.hide)?1:0])}
   if(i%6===0){const a=document.getElementById('toast'),b=document.querySelector('.rc-tut');const u=a?.classList.contains('show')?a.textContent:'',c=b&&!b.hidden?b.textContent:'';if(u!==tt&&(tt=u))R.toasts.push([+R.t.toFixed(1),u,R.path]);if(c!==ct&&(ct=c))R.cards.push([+R.t.toFixed(1),c])}}};
  window.RUNTICK=tick;const press=code=>{for(const t of['keydown','keyup'])(document.activeElement||document.body).dispatchEvent(new KeyboardEvent(t,{code,key:code.slice(-1).toLowerCase(),bubbles:true,cancelable:true}))};
  const ok=(x,y)=>{const g=d.walkTop(x,y,999);return !d.blocked(x,y,g)&&d.waterAt(x,y)<g+.3?g:null};
@@ -130,7 +130,7 @@ http = ThreadingHTTPServer(('127.0.0.1', 0), partial(H, directory=str(ROOT)))
 threading.Thread(target=http.serve_forever, daemon=True).start()
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
-    p = b.new_page(viewport=dict(width=1280, height=720) if A.shots or A.repl else dict(width=1100, height=620))
+    p = b.new_page(viewport=dict(width=960, height=540) if A.save == 'x' else dict(width=1280, height=720) if A.shots or A.repl else dict(width=1100, height=620))
     p.set_default_timeout(240000)
     files = scripts()
     for src in files:
@@ -145,7 +145,7 @@ with sync_playwright() as pw:
                       + (f"if(!localStorage.rc_quest_act1_story)localStorage.rc_quest_act1_story={json.dumps(A.save)};" if A.save else ''))
     if state:
         p.add_init_script("if(!localStorage.rc_grow){const s=%s;for(const k in s)localStorage[k]=s[k]}" % json.dumps(state['ls'], ensure_ascii=False))
-    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q={A.q}&nopos&wx=clear{'&gt=10' if A.shots and not A.save else ''}', wait_until='domcontentloaded')
+    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q={A.q}&nopos&wx=clear{'&gt=17.8' if A.save == 'x' else '&gt=10' if A.shots and not A.save else ''}', wait_until='domcontentloaded')
     p.wait_for_function("()=>{if(!window.__dbg?.manual)return false;__dbg.manual(true);return !!window.__quest&&!!window.__inv&&!!__dbg.heroActs?.Idle&&__dbg.creaturesReady&&__dbg.sceneryReady&&window.__npc.walkers.length>4&&!document.querySelector('#load')}", polling=500, timeout=400000)
     e = p.evaluate
     e(JS, dict(walk=A.walk, until=A.until, mash=A.mash)); e(f'RUN.pick={A.pick}')
@@ -208,11 +208,11 @@ with sync_playwright() as pw:
         print(json.dumps(row, ensure_ascii=False), e('RUN.log.splice(0)') or '', flush=True)
         if now != at: STATE.write_text(json.dumps(e("()=>({ls:{...localStorage},x:__dbg.P.X,y:__dbg.P.Y,rows:RUN.rows,t:RUN.t,falls:RUN.falls||0,toasts:RUN.toasts,cards:RUN.cards})"), ensure_ascii=False))
         if (A.shots or A.save == 'x') and now == '04.4.0' and at != now:   # 二選一之後的演出：逐格記主角離蓋文多遠、蓋文坐起多少
-            for k in range(14 if A.shots else 0):
-                e('async()=>{RUN.draw(true);RUNTICK(6);await new Promise(r=>setTimeout(r,60))}')
+            for k in range(28 if A.shots else 0):
+                e('async()=>{RUN.draw(false);RUNTICK(%d);RUN.draw(true);RUNTICK(1);await new Promise(r=>setTimeout(r,200))}' % (5 if k < 16 else 17))
                 p.screenshot(path=str(out / f'{A.tag}_演出{k:02d}.jpg'), type='jpeg', quality=80, timeout=120000)
             e('RUN.draw(false);RUN.clock(false)')
-            e('RUNTICK(90)'); tr = e('RUN.tr'); print('演出', tr[::5])
+            e('RUNTICK(90)'); tr = e('RUN.tr'); print('演出', tr[::10])
         if row['falls'] >= A.falls: print('倒下', row['falls'], '重生在', e('[__dbg.P.X,__dbg.P.Y]')); break
         fails = fails + 1 if now == at and not (row['on'] == 'kill' and row['falls'] > falls) else 0; falls = row['falls']
         if fails >= 3:
