@@ -1649,9 +1649,11 @@ function shadowSize(n){
  }
  return Math.min(trim188==='shadow'?(n===6144?4096:3072):n,shadowLimit)
 }
+// 12-22 實測（RTX 4060 Ti，廣場 1080p 極限 18.8 ms）：最貴的是頂點，一格 2,200 萬面。樹冠已有獨立葉片、房子四十公尺外看不出差別，
+// 最細那級只留給貼近的樹與房子，省下的時間留給光影。
 const QUAL={
- extreme:{hq:true,plus:true,post:true,ss:1.5,budget:9e6,treeSlots:[19,128],undergrowth:.54,close:80,near:185,mid:265,grass:72,spacing:.39,cover:130,cv:[36,58,82],cvFar:105,cvSh:0,npcNear:16,pr:2.5,get sm(){return shadowSize(6144)},radius:108,treeShadow:130,cut:650,depth:1000,house:106,landmark:180,waves:4},
- ultra:{hq:true,plus:true,post:true,ss:1.2,budget:7e6,treeSlots:[16,110],undergrowth:.41,close:55,near:145,mid:205,grass:62,spacing:.44,cover:95,cv:[25,42,60],cvFar:75,cvSh:0,npcNear:16,pr:2,get sm(){return shadowSize(4096)},radius:72,treeShadow:80,cut:520,depth:860,house:100,landmark:125,waves:3},
+ extreme:{hq:true,plus:true,post:true,ss:1.5,budget:9e6,treeSlots:[8,128],undergrowth:.54,close:26,near:185,mid:265,grass:72,spacing:.39,cover:130,cv:[36,58,82],cvFar:105,cvSh:0,npcNear:16,pr:2.5,get sm(){return shadowSize(6144)},radius:108,treeShadow:130,cut:650,depth:1000,house:44,landmark:80,waves:4},
+ ultra:{hq:true,plus:true,post:true,ss:1.2,budget:7e6,treeSlots:[6,110],undergrowth:.41,close:20,near:145,mid:205,grass:62,spacing:.44,cover:95,cv:[25,42,60],cvFar:75,cvSh:0,npcNear:16,pr:2,get sm(){return shadowSize(4096)},radius:72,treeShadow:80,cut:520,depth:860,house:36,landmark:62,waves:3},
  high:{hq:true,post:true,treeSlots:[12,72],close:40,near:120,mid:166,grass:60,cover:70,cv:[18,31,44],cvSh:0,npcNear:16,pr:1.75,sm:Math.min(3072,renderer.capabilities.maxTextureSize)},mid:{undergrowth:.30,close:19,near:54,mid:87,grass:46,cover:48,cv:[5,11,25],cvSh:0,npcNear:12,pr:1.4,sm:2048},low:{close:7,near:16,mid:32,grass:28,cover:22,cv:[0,4,10],cvSh:0,npcNear:8,pr:1,sm:1024}};
 if(trim188==='plants'){
  Object.assign(QUAL.high,{close:12,near:32,cv:[9,19,32]});
