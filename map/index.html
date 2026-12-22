@@ -2137,7 +2137,9 @@ function s1Geo(sc,X){sc.updateMatrixWorld(true);let ms=null;sc.traverse(o=>{if(o
  g.applyMatrix4(X);return{g,m:ms.material,X}}
 // 樹木近身維持實體，僅保留模型換級的過渡。
 function loadS1Trees(){return Promise.all([...new Set(Object.values(S1T))].map(loadS1Model))}
-async function loadS1Model(K){try{const[n,m,f]=await Promise.all([K+'n',K,K+'f'].map(mdl));const N=s1Geo(n),M2=s1Geo(m,N.X),F=s1Geo(f,N.X);[N,M2,F].forEach(o=>{detailAPI?.dissolve(o.m,true)});
+async function loadS1Model(K){try{const[n,m,f]=await Promise.all([K+'n',K,K+'f'].map(mdl));const N=s1Geo(n),M2=s1Geo(m,N.X),F=s1Geo(f,N.X);
+ if(K==='S1W')for(const o of[N,M2,F])o.m=o.m.clone();   /* 郵筒旁那棵單獨擺的共用同一份材質，漸變只能裝一次 */
+ [N,M2,F].forEach(o=>{detailAPI?.dissolve(o.m,true)});
  for(const t in S1T){if(S1T[t]!==K)continue;const cap=TREES.filter(e=>e.t===t).length;if(!cap)continue;const bounds=new THREE.Box3(),highBounds=new THREE.Box3();
   // 高模可能晚到。中檔視錐只看一般版外框，高檔則保留全級聯集。
   const mk=(o,sh,highOnly=false)=>{
