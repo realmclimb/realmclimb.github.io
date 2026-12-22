@@ -40,7 +40,7 @@ def check(browser, url, width, height):
     for before, choice, expected in [(True, 'dec', 'nob'), (False, 'acc', 'yesb')]:
         if before:
             page.evaluate('invite()')
-        page.evaluate("quest.talk('elaine')")
+        page.evaluate("quest.interact('letter')")
         if not before:
             page.evaluate('invite()')
         page.wait_for_selector('dialog[open]', timeout=2500)

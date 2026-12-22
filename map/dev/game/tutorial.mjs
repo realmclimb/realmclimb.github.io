@@ -9,7 +9,9 @@ const steps = ['move', 'camera', 'elaine', 'journal', 'combat', 'skills', 'risk'
 const GUARD = 'guard'
 const skillKeys = Array.from({ length: 8 }, (_, i) => 'skill' + (i + 1))
 const movement = ['forward', 'left', 'back', 'right']
-const duration = { journal: 12, combat: 8, skills: 12, risk: 12, level: 12, tide: 14 }
+// 12-22：原本第一次交戰連跳三張（攻擊 8＋技能 12＋代價 12＝32 秒）。拆到用得上的時候各講一件事：
+//   打起來講攻擊、學第一招時講技能、打完第一場才講倒下的代價，每張最多 8 秒。
+const duration = { journal: 8, combat: 6, skills: 8, risk: 8, level: 8, tide: 8 }
 
 function copy(id) {
   if ('ontouchstart' in window) {
@@ -20,6 +22,7 @@ function copy(id) {
       case 'journal': return ['追蹤主線', '點任務卡開啟任務日誌，查看下一個目標。']
       case 'combat': return ['遇上野獸', '點「攻」攻擊，按住「擋」格擋，點「閃」翻滾。']
       case 'skills': return ['戰鬥技能', '點「技能」開啟技能窗，學會技能後點快捷列施放。']
+      case 'learn': return ['學會第一招', '點「技能」打開技能窗，挑一招按「學習」。學會後點快捷列就能施放。']
       case 'level': return ['升級了', '點下方經驗條開啟能力值面板，分配能力點數。']
       case 'tide': return ['會回頭的水', '低潮時可以直接讀碑。其他潮位先拓印，低潮時會自動解讀。']
     }
@@ -55,13 +58,13 @@ function copy(id) {
         '戰鬥技能',
         '快捷列下排由左至右對應 ',
         ...skillKeys.map((action) => ({ action })),
-        '，可施放技能或使用道具。按 ',
-        { action: 'skills' },
-        ' 開啟技能窗學習技能。',
+        '。',
       ]
-    // 12-17 T119 A10：第一次交戰時就先講倒下的代價，不要等倒下才知道
+    case 'learn':
+      return ['學會第一招', '按 ', { action: 'skills' }, ' 打開技能窗，挑一招按「學習」。它會自己放進快捷列，按 ', { action: 'skill1' }, ' 就能用。']
+    // 12-17 T119 A10：不要等倒下才知道代價 → 打完第一場就講
     case 'risk':
-      return ['倒下的代價', '倒下會扣除部分經驗，並掉落身上 3% 的金幣（無條件捨去）。錢袋會在地圖上標記，請在 15 分鐘內撿回。5 分鐘內再倒下不重複扣除。']
+      return ['要是倒下了', '會少一點經驗，身上 3% 的金幣也會掉在原地。地圖上會標出錢袋，15 分鐘內撿得回來。']
     case 'guard':
       return ['試著擋一下', '灰狼壓低身子就是要撲過來。按住 ', { action: 'guard' }, ' 擋下牠，再趁牠落地時還手。']
     case 'level':
@@ -113,6 +116,8 @@ export function mountTutorial({
     timer,
     blocked0 = 0,
     drag,
+    // 正在任務 01「學第一招」那一步：技能卡改講怎麼學，學會才收，不倒數
+    learning = false,
     age = 0
   try {
     if (storage === undefined) storage = globalThis.localStorage
@@ -131,7 +136,7 @@ export function mountTutorial({
   }
   function paint() {
     if (!active) return
-    const [title, ...parts] = copy(active)
+    const [title, ...parts] = copy(active === 'skills' && learning ? 'learn' : active)
     heading.textContent = title
     text.replaceChildren()
     const unbound = parts.find(p => p.action && input.label(p.action) === '—')
@@ -161,6 +166,7 @@ export function mountTutorial({
       if (blocks() > blocked0) finish(GUARD)
       return
     }
+    if (active === 'skills' && learning) return
     if (age >= duration[active]) finish(active)
   }
   function render() {
@@ -211,6 +217,14 @@ export function mountTutorial({
     if (!v) return
     if (v.quest !== '01' || v.step > 0) accepted()
     if (v.hint || v.marker?.target === 'ST1') unlock('tide')
+    const learn = v.marker?.on === 'learn'
+    if (learn && !learning) {
+      learning = true
+      unlock('skills')
+    } else if (!learn && learning) {
+      learning = false
+      finish('skills')
+    }
   }
   function listen(el, type, fn, options) {
     if (!el) return
@@ -275,25 +289,26 @@ export function mountTutorial({
     if (ready.has('level')) finish('level')
   })
   action(Array.from({ length: 20 }, (_, i) => 'skill' + (i + 1)), () => {
-    if (active === 'skills') finish('skills')
+    if (active === 'skills' && !learning) finish('skills')
   })
   listen(
     document.getElementById('skBar'),
     'pointerdown',
     (e) => {
-      if (active === 'skills' && e.target.closest('.sk[data-k]')) finish('skills')
+      if (active === 'skills' && !learning && e.target.closest('.sk[data-k]')) finish('skills')
     },
     true,
   )
   const wolfFight = () => quest?.view().quest === '02' && quest.view().marker?.id === 'wolf'
   listen(window, 'rc:combat', () => {
     if (drill && wolfFight()) unlock(GUARD)
-    unlock('combat', 'skills', 'risk')
+    // 舊角色早就過了學第一招那一步：照舊在交戰時補講一次快捷列
+    unlock('combat', ...(quest?.view().quest === '01' ? [] : ['skills']))
   })
   listen(window, 'rc:kill', () => {
     if (ready.has(GUARD)) finish(GUARD)
-    if (active === 'combat') finish('combat')
-    else unlock('combat', 'skills', 'risk')
+    finish('combat')
+    unlock('risk')
   })
   listen(window, 'rc:level', () => unlock('level'))
   function tideHint() {

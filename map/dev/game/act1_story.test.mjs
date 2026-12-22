@@ -55,3 +55,40 @@ test('沼背獸打贏有經驗、金幣、掉落與天賦球（菁英公式）�
     ['05', 4, null, 4], ['06', 4, null, 5], ['07', 5, null, 6], ['08', 6, null, 6], ['09', 6, 6, 7],
   ])
 })
+
+test('教學卡：打架時只講攻擊，技能、代價各在用得上的時候講，單張最多 8 秒', () => {
+  const src = text('./tutorial.mjs')
+  const duration = Function('return ' + /const duration = (\{[^}]+\})/.exec(src)[1])()
+  for (const [id, s] of Object.entries(duration)) assert.ok(s <= 8, id + ' ' + s + ' 秒')
+  assert.doesNotMatch(src, /unlock\('combat', 'skills', 'risk'\)/)
+  assert.equal(act1.guardDrill, false, '格擋練習預設關，等製作人決定')
+})
+
+test('任務目標像人在說話：不用公文動詞，也不超過一眼讀得完的長度', () => {
+  for (const [id, q] of [...Object.entries(act1.quests), ...Object.entries(act2.quests)])
+    for (const s of q.steps) {
+      assert.doesNotMatch(s.text, /查閱|取回|確認|讀取|領取|比對|對質|封存|互動|資料|調查|擊敗|擊退|求援信/, id + ' ' + s.text)
+      assert.ok([...s.text].length <= 27, id + ' ' + s.text)
+    }
+})
+
+test('第二幕證據鏈：每一樣證據都有來處，也都用得上', () => {
+  const step = (q, n) => act2.quests[q].steps[n]
+  const say = (q, n) => step(q, n).lines.join('')
+  // 1 船板認得出是奧倫那條船
+  assert.match(say('07', 4), /渡七/)
+  assert.match(say('08', 0), /渡七號，船夫奧倫/)
+  // 2 比對用的郵務紀錄，伊蓮當面交給玩家；官方那份的內容要到現場才看到
+  assert.match(say('07', 5), /這行我抄給你/)
+  assert.doesNotMatch(say('07', 5), /棄船逃離/)
+  // 3 拓片先拓好才被搶走，找回來的就是那兩張
+  assert.match(say('08', 1), /拓下來.*一把抓走/)
+  assert.match(say('08', 3), /拓片和抄本/)
+  // 4 燈芯、繩結在對質時擺上桌；指控不預設玩家撬了箱子
+  assert.match(say('08', 4), /燈芯.*船纜/)
+  assert.doesNotMatch(say('08', 4), /撬封箱/)
+  // 5 扣子是夥計掉的，不是卡斯帕自己外套上那顆
+  assert.match(say('08', 4), /撿起.*扣子.*夥計/)
+  // 拓片是玩家自己拓的，不再叫「真本」
+  assert.doesNotMatch(JSON.stringify(act2) + HTML, /真本/)
+})

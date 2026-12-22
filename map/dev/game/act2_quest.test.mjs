@@ -209,7 +209,7 @@ test('補述句：08 卡斯帕、09 露米燈號依先前抉擇放在最後一�
   const st = store({ [K2]: { version: 1, quest: '08', step: 4, count: 0, completed: ['01', '02', '03', '04', '05', '06', '07'], flags: { reply: 'partial', a2Chart: 'withhold' } } })
   const q = engine(st)
   assert.ok(q.talk('edmund'))
-  assert.match(q.view().dialog.lines.at(-1), /摹本上也沒有安全的航線/)
+  assert.match(q.view().dialog.lines.at(-1), /沒寫哪裡有暗礁/)
   const r = engine(store({ [K2]: { version: 1, quest: '09', step: 0, count: 0, completed: ['01', '02', '03', '04', '05', '06', '07', '08'], flags: { reply: 'partial' } } }))
   assert.ok(r.talk('lumi'))
   assert.match(r.view().dialog.lines.at(-1), /長、？、長/)
