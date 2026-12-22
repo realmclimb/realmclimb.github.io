@@ -27,6 +27,7 @@ import { swordStyle } from '../dev/game/sword_styles.mjs';
 import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game/titles.mjs';
 import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
 import { wsPhase, statusText, netClock } from './net_status.mjs';
+import { listen, createRetry, waitMs } from './cloud_retry.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
 
 const Q = new URLSearchParams(location.search);
@@ -54,8 +55,9 @@ const myLook = () => (evLook != null ? evLook : ls.get('rc_look') || '');
 addEventListener('rc:player', e => { const d = e && e.detail || {}; if (typeof d.name === 'string') evName = d.name; if (d.look != null) evLook = typeof d.look === 'string' ? d.look : (() => { try { return btoa(unescape(encodeURIComponent(JSON.stringify(d.look)))); } catch (x) { return ''; } })(); idSync(); saver.request('player'); });
 
 /* ---------- 畫面右上：連線狀態＋存檔狀態（「線上 N 人｜已同步」） ---------- */
-const hud = document.createElement('div'); hud.id = 'mpHud'; hud.innerHTML = '<i></i><span class="n"></span><span class="sv" hidden></span>';
-const hudN = hud.children[1], hudSv = hud.children[2];
+const hud = document.createElement('div'); hud.id = 'mpHud'; hud.innerHTML = '<i></i><span class="n"></span><span class="sv" hidden></span><button type="button" class="rt" hidden>立即重試</button>';
+const hudN = hud.children[1], hudSv = hud.children[2], hudRt = hud.children[3];
+hudRt.onclick = () => { hudRt.blur(); cloudKick(); };
 const css = document.createElement('style');
 css.textContent = '#mpHud{position:fixed;top:10px;right:270px;z-index:11;pointer-events:none;font:600 12px system-ui,sans-serif;color:#e6eef5;background:rgba(15,27,38,.72);border-radius:10px;padding:3px 9px;white-space:nowrap}#mpHud i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:#888;vertical-align:1px}#mpHud.on i{background:#5fd07a}#mpHud.wait i{background:#e0b040}'
   + '#mpHud .sv{margin-left:8px;padding-left:8px;border-left:1px solid rgba(230,238,245,.28);font-weight:500;color:#b8c6d3}#mpHud .sv.ok{color:#9fdcb0}#mpHud .sv.busy{color:#ecd59a}#mpHud .sv.off,#mpHud .sv.stop{color:#f0b48a}'
@@ -64,7 +66,7 @@ css.textContent = '#mpHud{position:fixed;top:10px;right:270px;z-index:11;pointer
   + '#mpAsk{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(6,12,18,.55)}#mpAsk>div{max-width:min(420px,88vw);background:rgba(15,27,38,.94);color:#e6eef5;border-radius:12px;padding:18px 20px;font:500 14px/1.6 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4)}#mpAsk b{display:block;font-size:15px;margin-bottom:6px}#mpAsk button.alt{background:#4a5b6a;color:#e6eef5}#mpAsk button{margin-top:12px;font:600 13px system-ui,sans-serif;color:#0f1b26;background:#e6c46a;border:0;border-radius:8px;padding:7px 16px;cursor:pointer}';
 function hudSet(cls, txt) { if (hud.className !== cls) hud.className = cls; if (hudN.textContent !== txt) hudN.textContent = txt; }
 const SVTXT = { synced: ['ok', '已同步'], saving: ['busy', '儲存中…'], offline: ['off', '離線（進度保存在本機）'], conflict: ['stop', '已暫停（有較新進度）'], tab: ['stop', '已暫停（另一個分頁）'], local: ['off', '只存在這台電腦'] };
-function svHud(s) { if (s === 'offline' && window.RC_ACCOUNT?.mode === 'local') s = 'local'; const v = SVTXT[s]; if (!v) { hudSv.hidden = true; return; } hudSv.hidden = false; if (hudSv.className !== 'sv ' + v[0]) hudSv.className = 'sv ' + v[0]; if (hudSv.textContent !== v[1]) hudSv.textContent = v[1]; }
+function svHud(s) { if (s === 'offline' && window.RC_ACCOUNT?.mode === 'local') s = 'local'; hudRt.hidden = s !== 'offline'; const v = SVTXT[s]; if (!v) { hudSv.hidden = true; return; } hudSv.hidden = false; if (hudSv.className !== 'sv ' + v[0]) hudSv.className = 'sv ' + v[0]; if (hudSv.textContent !== v[1]) hudSv.textContent = v[1]; }
 function mountHud() { if (!hud.parentNode && document.body) { document.head.appendChild(css); document.body.appendChild(hud); } }
 if (OFF) { /* 關閉時不顯示 */ } else { mountHud(); hudSet(...statusText('connecting')); }
 
@@ -77,6 +79,10 @@ const hostP = new Promise(ok => { const t = () => { if (window.__mpHost) { H = w
    uid 一律來自 client.js 的 ensureSession（之後綁 Google 帳號 linkIdentity 時 uid 不變，存檔照用） */
 function deviceId() { let v = ls.get('dengjie-device'); if (!v) { v = 'd' + Math.random().toString(36).slice(2, 12); ls.set('dengjie-device', v); } return v; }
 const DEV = deviceId();
+/* 雲端最後一次回應的狀態（429 會帶伺服器要求的等待時間），排重試用 */
+const HEARD = OFF ? null : listen(window, u => /^https:\/\/[a-z0-9-]+\.supabase\.co\//.test(u) || !!(SV.base && u.startsWith(SV.base)));
+const why = (e, since = 0) => ({ code: e?.code || '', status: HEARD && HEARD.at >= since ? HEARD.status : 0, after: HEARD && HEARD.at >= since ? HEARD.after : 0 });
+let cloudKick = () => {}, baseline = async () => true, confirmNew = async () => 'ok';
 const SV = { uid: null, db: null, doc: null, client: null, tok: '', base: '', key: '', err: '', passive: '' };
 /* 雲端快照收哪些鍵：所有 rc_ 鍵，但「每個角色一份」的鍵（rc_<名稱>_<角色 id>）只收目前角色（rc_cid）的，
    舊角色（重新創角前）的任務、背包、掉落、商店…不收，免得重新創角幾次就把 40000 字元上限吃光。
@@ -103,11 +109,12 @@ function curPos() {
 /* 本機位置：每 5 秒＋離開頁面（另一個分頁接手後就不寫，免得蓋掉它的位置） */
 function keepPosLocal() {
   // 離線巡檢會傳送到各站，包含 pagehide 都不應把臨時座標寫入角色。
+    window.RC_ACCOUNT?.cool?.();   /* 憑證過期又換不到新的時，登入元件一分鐘內只回舊答案；這裡每次都真的問 */
   if (OFF && Q.get('bench') === '1080' && window.__t204?.status === 'running') return;
   if (!activeOwner() || saver.S.conflict || !H || H.ccMode) return; const p = curPos(); if (p && H) { p.cid = ls.get('rc_cid') || ''; const j = JSON.stringify(p); if (j !== ls.get(POS_KEY)) { ls.set(POS_KEY, j); ls.set('mp_post', String(saver.moveT() > (+ls.get('mp_post') || 0) ? saver.moveT() : Date.now())); } } }   /* mp_post：本機位置最後變動時間（跟雲端 map1pos 比新舊）；12-15 #110：創角中不寫、位置綁 rc_cid */
 const rpcErr = async (r, j) => { let D = null; try { D = await import('../../js/sb/db.js'); } catch (e) {} return D ? D.mapError((j && j.error) || j || { message: 'error' }, r && r.status) : Object.assign(new Error('error'), { code: 'error' }); };
 const remote = {
-  async get() { const g = await SV.doc.get(); return g && g.exists ? g.data() : null; },
+  async get() { window.RC_ACCOUNT?.cool?.(); const g = await SV.doc.get(); return g && g.exists ? g.data() : null; },
   /* 沒有存檔列（not_found）才建立：建立前再讀一次確認還是沒有（舊版可能剛好建好角色），盡量不整列覆蓋（伺服器裝了 player_save_v 後由它原子建列，不走這裡） */
   async update(patch) { try { await SV.doc.update(patch); } catch (e) { if (!(e && e.code === 'not_found')) throw e; const d = await remote.get(); if (d) await SV.doc.update(patch); else await SV.doc.set(patch); } },
   /* 伺服器裝了 save_version.sql 的 player_save_v 才會成功；沒有 → schema_missing，save.js 之後改用讀取比對 */
@@ -173,7 +180,7 @@ async function conflict(c) {
   } catch { LOG('無法備份本機分歧，重開後再比較'); }
   ask('雲端有較新的進度', '兩邊的變更無法安全合併。已暫停存檔，重新載入會使用雲端進度。', '重新載入');
 }
-const saver = createSaver({ ls, onAck: remember, dev: DEV, collect: collectLS, cid: () => ls.get('rc_cid') || '', pos: curPos, remote, log: LOG, onState: s => { if (!OFF && !SV.passive) svHud(s); }, onConflict: conflict });
+const saver = createSaver({ ls, onAck: remember, dev: DEV, collect: collectLS, cid: () => ls.get('rc_cid') || '', pos: curPos, remote, log: LOG, retryIn: (e, n) => waitMs(why(e, Date.now() - 20000), n - 1), onState: s => { if (!OFF && !SV.passive) svHud(s); }, onConflict: conflict });
 
 /* 提示框（分頁衝突、雲端較新）：擋住畫面與操作，免得繼續玩出會被丟掉的進度 */
 function ask(title, text, btn) {
@@ -194,7 +201,7 @@ function choose(title, text, a, b) {
   });
 }
 const lvOf = o => { try { return (JSON.parse((o && o.rc_grow) || 'null') || {}).lv || 1; } catch (e) { return 1; } };
-const when = t => { try { return new Date(+t).toLocaleString(); } catch (e) { return ''; } };
+const when = t => { try { return new Date(+t).toLocaleString('zh-TW'); } catch (e) { return ''; } };
 /* 同一個瀏覽器開兩個分頁：本機資料共用，最後開的分頁接手，其他分頁暫停存檔並提示 */
 const TAB = Math.random().toString(36).slice(2, 10);
 try {
@@ -212,7 +219,16 @@ addEventListener('storage', e => {
     ask('登入身分已變更', '另一個分頁已切換帳號，請重新載入。', '重新載入');
   }
 });
-addEventListener('rc:account-lost', () => { if (!OFF) ask('登入已失效', '角色和進度都還在這台電腦。請重新載入，再選擇要怎麼繼續。', '重新載入'); });
+const LOST = '登入已失效';
+addEventListener('rc:account-lost', () => { if (!OFF) ask(LOST, '角色和進度都還在這台電腦。請重新載入，再選擇要怎麼繼續。', '重新載入'); });
+/* 另一個分頁寫入了新憑證、確認是同一個人：收起失效說明，接著存檔 */
+addEventListener('rc:account-back', () => {
+  if (OFF) return;
+  const w = document.querySelector('#mpAsk[data-title="' + LOST + '"]');
+  if (w) { w.remove(); window.RC_MODAL = window.RC_SAFE = false; }
+  if (saver.S.paused === 'lost') { saver.resume(); saver.request('force'); }
+  cloudKick();
+});
 /* 訪客憑證作廢、玩家同意只存本機：不連雲端、不另建身分 */
 const localPlay = () => window.RC_ACCOUNT?.mode === 'local';
 async function cloudInit() {
@@ -308,8 +324,8 @@ function restore(m, mp, csv) {
 /* 離開頁面：keepalive（save.js 決定送什麼） */
 function onLeave() { keepPosLocal(); if (!OFF) saver.leave(); }
 addEventListener('pagehide', onLeave);
-document.addEventListener('visibilitychange', () => { if (document.hidden) onLeave(); else if (!OFF) saver.online(); });
-addEventListener('online', () => saver.online());
+document.addEventListener('visibilitychange', () => { if (document.hidden) onLeave(); else if (!OFF) cloudKick(); });
+addEventListener('online', () => cloudKick());
 /* 事件來源 → 存檔分級（save.js 的 classOf） */
 addEventListener('rc:level', () => saver.request('level'));
 addEventListener('rc:kill', () => saver.request('kill'));
@@ -1108,15 +1124,35 @@ window.__mpTick = tick;
 
 /* ============================== 啟動 ============================== */
 /* 測試／除錯用：等到雲端已同步（或失敗）才回傳 */
-window.RCMP = { get writable() { return !SV.reconciling && !saver.S.conflict && activeOwner(true); }, dbg: () => ({ connected, building, queue: queue.length, sv: { ready: saver.S.ready, state: saver.state, err: saver.S.err, ver: saver.ver(), base: saver.base(), sent: saver.S.sent, fail: saver.S.fail, vrpc: saver.S.vrpc, passive: SV.passive }, stats: window.__sbStats && { sent: window.__sbStats.sent, recv: window.__sbStats.recv }, remotes: [...remotes.values()].map(r => ({ name: r.name, cc: !!r.cc, mix: !!r.mix, err: r.err || '', n: r.anim.n, x: r.x, y: r.y })) }), get connected() { return connected; }, get online() { return nOnline + (connected ? 1 : 0); }, remotes, save: saver.flush, saver, off: OFF };
+window.RCMP = { baseline: () => baseline(), confirmNew: name => confirmNew(name), get writable() { return !SV.reconciling && !saver.S.conflict && activeOwner(true); }, dbg: () => ({ connected, building, queue: queue.length, cloud: SV.err, sv: { ready: saver.S.ready, state: saver.state, err: saver.S.err, ver: saver.ver(), base: saver.base(), sent: saver.S.sent, fail: saver.S.fail, vrpc: saver.S.vrpc, passive: SV.passive }, stats: window.__sbStats && { sent: window.__sbStats.sent, recv: window.__sbStats.recv }, remotes: [...remotes.values()].map(r => ({ name: r.name, cc: !!r.cc, mix: !!r.mix, err: r.err || '', n: r.anim.n, x: r.x, y: r.y })) }), get connected() { return connected; }, get online() { return nOnline + (connected ? 1 : 0); }, remotes, save: saver.flush, saver, off: OFF };
 if (!OFF) {
   /* 雲端存檔與連線同時開始（不擋遊戲；失敗＝單機，進度照樣存在本機） */
-  /* 第一次連不上雲端（離線開頁、伺服器暫時掛掉）：退避重試（5、10、20…最多 60 秒）＋網路恢復時馬上重試；期間進度照樣存在本機，連上後補送 */
-  let initTry = 0, initing = false, initT = 0;
-  const initCloud = () => { if (initing || saver.S.ready || saver.S.paused || SV.passive || SV.err === 'not_configured') return; if (localPlay()) { svHud('local'); return; } initing = true; clearTimeout(initT);
-    cloudInit().then(() => { initing = false; }, e => { initing = false; SV.err = (e && (e.code || e.message)) || 'error'; saver.baseline(); if (!SV.passive) svHud('offline'); LOG('雲端存檔暫時無法使用（照常存在本機）', SV.err);
-      if (SV.err !== 'not_configured' && !saver.S.ready && !saver.S.paused) initT = setTimeout(initCloud, Math.min(60000, 5000 * Math.pow(2, initTry++))); }); };
-  addEventListener('online', initCloud);
+  /* 第一次連不上雲端（離線開頁、伺服器暫時掛掉）：依錯誤性質排重試（cloud_retry.mjs）；回到前景、網路恢復、玩家按重試就馬上檢查一次。
+     期間進度照樣存在本機，連上後補送 */
+  let initing = false, tries = 0;
+  const initCloud = () => { if (initing || saver.S.ready || saver.S.paused || SV.passive || SV.err === 'not_configured') return; if (localPlay()) { svHud('local'); return; } initing = true; const t0 = Date.now(); window.RC_ACCOUNT?.cool?.();
+    cloudInit().then(() => { initing = false; tries++; retry.ok(); }, e => { initing = false; tries++; SV.err = (e && (e.code || e.message)) || 'error'; saver.baseline(); if (!SV.passive) svHud('offline');
+      if (SV.err !== 'not_configured' && !saver.S.ready && !saver.S.paused) LOG('雲端存檔暫時無法使用（照常存在本機）', SV.err, Math.round(retry.fail(why(e, t0)) / 1000), '秒後重試'); }); };
+  const retry = createRetry({ run: initCloud });
+  cloudKick = () => { if (saver.S.ready) { window.RC_ACCOUNT?.cool?.(); saver.online(); } else retry.kick(); };
+  /* 重新創角前要先看過雲端（true＝已對齊雲端，之後的寫入由伺服器比對版本；false＝現在看不到，不能重創） */
+  baseline = async () => {
+    if (localPlay() || saver.S.ready) return true;
+    const n = tries, end = Date.now() + 25000;
+    if (!retry.kick()) initCloud();
+    while (Date.now() < end) { await new Promise(r => setTimeout(r, 100)); if (saver.S.ready) return true; if (tries > n) return false; }
+    return false;
+  };
+  /* 按下「進入遊戲」、寫入新角色之前再看一次雲端。ok＝可以建立；offline＝看不到雲端；cloud＝玩家要留雲端那份（重新載入中） */
+  confirmNew = async name => {
+    if (localPlay()) return 'ok';
+    if (!saver.S.ready) return 'offline';
+    let m;
+    try { m = (await withTimeout(remote.get(), 9000, 'player_get'))?.[SAVE_KEY]; } catch (e) { LOG('建立角色前讀不到雲端', e.message); return 'offline'; }
+    if (!m?.ls || !(+m.sv > saver.base()) || m.dev === DEV) return 'ok';
+    if (await askReplace(m, name, 1) === 2) { SV.agreed = +m.sv; return 'ok'; }
+    setAside(); ls.set('mp_yield', String(+m.sv)); saver.pause('restore'); location.reload(); return 'cloud';
+  };
   initCloud();
   hostP.then(() => {
     H.catOn.pl = true;

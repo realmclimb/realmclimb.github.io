@@ -187,7 +187,7 @@ export function createSaver(E) {
       if (p) { if (r && r.pos === false) S.lastPosAt = now(); else { S.lastX = p.X; S.lastY = p.Y; S.lastPosAt = now(); } }
     } catch (e) {
       S.fail++; S.err = (e && (e.code || e.message)) || 'error';
-      const back = Math.min(60000, 1000 * Math.pow(2, S.fail - 1)) * (0.85 + 0.3 * Math.random());
+      const back = E.retryIn ? E.retryIn(e, S.fail) : Math.min(60000, 1000 * Math.pow(2, S.fail - 1)) * (0.85 + 0.3 * Math.random());   /* 地圖依錯誤性質安排（cloud_retry.mjs） */
       S.retryAt = now() + back;
       if (sn) S.due = Math.min(S.due, now());   /* 進度沒送到：留著（版本號仍大於已確認版本），退避後重送最新版 */
       if (p) S.posDue = Math.min(S.posDue, now());
