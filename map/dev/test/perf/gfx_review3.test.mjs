@@ -65,8 +65,18 @@ test('視窗放大不換畫質：倍率立刻重算，已退掉的效果不會�
     const g = frameGuard({ getPixelRatio: () => ratio, setPixelRatio: r => { ratio = r } }, { shadow: { mapSize: { x: 0, set(x) { this.x = x } } } }, q, 'extreme', { hz: 60, display: { pause() {}, tick: () => false } })
     for (const [w, h] of [[5120, 2880], [3840, 2160], [1280, 720], [5120, 1440]]) { globalThis.innerWidth = w; globalThis.innerHeight = h; assert.equal(g.fit(), true); assert.ok(w * h * ratio * ratio <= 9e6 * 1.0001, w + ' ' + ratio) }
     assert.equal(g.current.glass, true)
+    // 退過一級超取樣，放大再縮回，倍率要停在退過的那一級
+    for (const [name, first] of [['extreme', 1.35], ['ultra', 1.2]]) {
+      globalThis.devicePixelRatio = 1; globalThis.innerWidth = 1920; globalThis.innerHeight = 1080
+      g.select(name); assert.ok(Math.abs(ratio - first) < 1e-9)
+      for (let i = 0; i < 130 && ratio === first; i++) g.tick(44, true)
+      const less = ratio; assert.ok(less < first, name)
+      globalThis.innerWidth = 5120; globalThis.innerHeight = 2880; g.fit(); assert.ok(ratio < 1)
+      globalThis.innerWidth = 1920; globalThis.innerHeight = 1080; g.fit(); assert.equal(ratio, less)
+    }
   } finally { for (const k in keep) keep[k] ? Object.defineProperty(globalThis, k, keep[k]) : delete globalThis[k] }
   const page = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
   assert.match(page, /q\.budget\?Math\.min\(want,Math\.sqrt\(q\.budget/)
-  assert.match(page, /if\(grow\)ratio\(\);renderer\.setSize\(innerWidth,innerHeight,false\);if\(!grow\)ratio\(\)/)
+  assert.match(page, /if\(grow\)ratio\(\);[\s\S]{0,400}renderer\.setSize\(innerWidth,innerHeight,false\);if\(!grow\)ratio\(\)/)
+  assert.match(page, /renderer\.setSize\(Math\.min\(innerWidth,drawn\.x\),Math\.min\(innerHeight,drawn\.y\),false\)/)
 })

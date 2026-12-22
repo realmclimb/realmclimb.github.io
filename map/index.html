@@ -8976,7 +8976,10 @@ document.getElementById('cats').addEventListener('change',e=>{catOn[e.target.dat
 const drawn=new THREE.Vector2();
 function resize(){
  renderer.getSize(drawn);const grow=innerWidth*innerHeight>drawn.x*drawn.y,ratio=()=>{if(!guard?.fit?.())renderer.setPixelRatio(pixelScale()*DRS.k)};
- if(grow)ratio();renderer.setSize(innerWidth,innerHeight,false);if(!grow)ratio();
+ if(grow)ratio();
+ // 直橫互換時畫布寬、高是先後寫入的，先縮成兩者較小的一邊，中間不會冒出超大的正方形
+ if((innerWidth>drawn.x)!==(innerHeight>drawn.y)&&innerWidth!==drawn.x&&innerHeight!==drawn.y)renderer.setSize(Math.min(innerWidth,drawn.x),Math.min(innerHeight,drawn.y),false);
+ renderer.setSize(innerWidth,innerHeight,false);if(!grow)ratio();
  camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix()}
 addEventListener('resize',resize);resize();
 // 12-13 戰鬥測試：叫出／收回灰狼；觸控裝置顯示 攻／閃／擋 按鈕
