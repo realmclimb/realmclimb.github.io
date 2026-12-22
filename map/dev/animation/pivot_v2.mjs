@@ -87,9 +87,12 @@ export function pivotSteps(T, count, length) {
         } else v.y = f.foot.y
         const k = ease(weight)
         v.sub(f.foot).multiplyScalar(k)
+        // 腕骨要繞著蹄尖一起轉回去。只平移的話，釘住的蹄子每格會被扭開兩公分
+        q.setFromAxisAngle(up, turn * k)
+        f.origin.sub(f.foot).applyQuaternion(q)
         f.foot.add(v)
-        f.origin.add(v)
-        f.world.premultiply(q.setFromAxisAngle(up, turn * k))
+        f.origin.add(f.foot)
+        f.world.premultiply(q)
       }
       return true
     },
