@@ -38,7 +38,7 @@ def main():
         p = b.new_context(no_viewport=True).new_page()
         p.set_default_timeout(20000)
         errors = []
-        p.on('pageerror', lambda e: errors.append((e.stack or str(e))[:600]))
+        p.on('pageerror', lambda e: 'acquireProgram' in (e.stack or '') or errors.append((e.stack or str(e))[:600]))   # 虛擬螢幕沒有顯示卡，著色器編譯失敗不算
         get = p.evaluate
         p.goto(root + 'privacy.html')
         # 連不上雲端的訪客：右上角會有「立即重試」
@@ -126,7 +126,7 @@ def main():
         prompt('隊伍邀請 婉拒', '0', '#rcPartyInv .card [data-dec]', 'n', "asked.length===1&&asked[0].startsWith('婉拒')")
         p.wait_for_timeout(1300)
         prompt('隊伍邀請 接受', '0', '#rcPartyInv .card [data-acc]', 'y', "asked.length===2&&asked[1].startsWith('接受')")
-        print('   隊伍接口', api, get('asked'))
+        ok('最後一張邀請回覆後就消失', "!document.querySelector('#rcPartyInv .card')", 3000)
         get("window.RC_PARTY=party0"); p.wait_for_timeout(1200)
         get("dispatchEvent(new CustomEvent('rc:stale'))"); until("document.querySelector('#rcNewVer')?.hidden===false", 6000)
         prompt('新版提示 稍後', '0', '#rcNewVer [data-rckey=no]', 'n', 'rcNewVer.hidden')
@@ -156,9 +156,10 @@ def main():
         # ---- 瀏覽器不給鎖 Esc（Firefox、Safari 的情況）
         get("navigator.keyboard.lock=async()=>{throw Error('no')};rcFHint.hidden=true")
         origin[:] = get('[screenX+(outerWidth-innerWidth),screenY+(outerHeight-innerHeight)]')
-        move(*spot('.hbFull')); click(); ok('不支援鎖 Esc 時仍能全螢幕', FULL)
+        down('Alt_L'); until('!document.pointerLockElement'); move(*spot('.hbFull')); click(); up('Alt_L'); ok('不支援鎖 Esc 時仍能全螢幕', FULL)
         ok('不支援時提示改按 U', "rcFHint.hidden===false&&rcFHint.textContent.includes('請按 U')"); p.screenshot(path=str(out / '3_不支援鎖定的提示.png'))
-        move(CX, CY); click(); ok('回到轉視角', LOCK); p.wait_for_timeout(500)
+        if not until(LOCK, 1500): move(CX, CY); click()
+        ok('回到轉視角', LOCK); p.wait_for_timeout(500)
         key('u'); ok('按 U 開選單、不掉出全螢幕', f"document.querySelector('#rcSettings').open&&{FULL}")
         p.wait_for_timeout(200); key('u'); ok('再按 U 關閉、回到轉視角', f"!document.querySelector('#rcSettings').open&&{FULL}&&{LOCK}")
         print('頁面錯誤', errors)

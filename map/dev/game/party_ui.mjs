@@ -163,7 +163,7 @@ export function mountParty({ toast = () => {}, onModal = () => {}, keyLabel = ()
     if (!b || !c) return
     if (b.hasAttribute('data-acc')) P()?.accept(c.dataset.p)
     else P()?.decline(c.dataset.p)
-    inv.dataset.k = ''
+    delete inv.dataset.k   // 不能設成空字串：那剛好等於「沒有邀請」，最後一張回覆後會留在畫面上
     render()
   })
   for (const t of ['pointerdown', 'mousedown', 'click', 'wheel']) {
