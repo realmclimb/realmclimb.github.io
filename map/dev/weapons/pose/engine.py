@@ -134,6 +134,11 @@ def solve(W, sex, q0, sides, goal, keep=.012, tight=None, rounds=40, limit=None)
     return out, float(np.sqrt(c))
 
 
+def grasp(H, s, tilt=0):
+    """斜握 tilt 度時，掌心握點與武器長軸方向"""
+    a = R(tilt); return palm(H, s), H[:3, :3] @ np.array((0, np.sin(a), np.cos(a)))
+
+
 def aim(H, d): return H[:3, 2] - d     # 拇指方向（武器長軸）與目標方向的差；差越大誤差越大，不會卡在反方向
 
 
@@ -151,6 +156,34 @@ class Body:
         v = pts[:, None] - self.a; t = np.clip((v * self.ab).sum(2) / self.l, 0, 1)[..., None]; return np.maximum(0, self.r - np.sqrt(((v - self.ab * t) ** 2).sum(2))).max(1)
 
 
+class Skin:
+    """主角的蒙皮網格（錄影裡的 Mesh_0 與頭）。pose(骨架) 回傳頂點，part 是各部位的三角面"""
+    def __init__(self, d):
+        m = next(x for x in d['meshes'] if x['name'] == 'Mesh_0'); h = next(x for x in d['meshes'] if 'Head' in (x.get('parent') or '')); b = M4(m['bind']); self.v = np.c_[np.array(m['pos'], float).reshape(-1, 3) @ b[:3, :3].T + b[:3, 3], np.ones(len(m['pos']) // 3)]
+        self.si, self.sw = np.array(m['si']).reshape(-1, 4), np.array(m['sw'], float).reshape(-1, 4); self.sw /= self.sw.sum(1, keepdims=True); self.bones = [N(x) for x in m['bones']]; self.inv = np.array([np.linalg.inv(unit(np.linalg.inv(M4(i)))) for i in m['inv']])
+        tag = lambda n: 'hand' + n[0] if 'Hand' in n else 'arm' + n[0] if n.endswith('Arm') else 'foot' if 'Foot' in n or 'Toe' in n else 'leg' if 'Leg' in n else 'trunk'
+        dom = np.array([tag(b) for b in self.bones])[self.si[np.arange(len(self.si)), self.sw.argmax(1)]]; t = np.array(m['idx']).reshape(-1, 3); self.part = {k: t[(dom[t] == k).sum(1) >= 2] for k in np.unique(dom)}
+        l = M4(h['local']); self.head = np.array(h['pos'], float).reshape(-1, 3) @ l[:3, :3].T + l[:3, 3]; self.hidx = np.array(h['idx']).reshape(-1, 3)
+    def pose(self, W): B = np.array([W[b] for b in self.bones]) @ self.inv; return (np.einsum('vkij,vj->vki', B[self.si], self.v)[..., :3] * self.sw[..., None]).sum(1), self.head @ W['Head'][:3, :3].T + W['Head'][:3, 3]
+
+
+class Field:
+    """身體（軀幹、腿、腳、頭，不含手臂）周圍的距離場：每個點離身體表面幾公尺，裡面是負的。武器與手讓開身體時用，比膠囊準"""
+    def __init__(self, skin, W, parts=('trunk', 'leg', 'foot'), box=((-.62, .02, -.75), (.5, 1.75, .62)), step=.03):
+        v, h = skin.pose(W); T = [BVHTree.FromPolygons(v.tolist(), np.concatenate([skin.part[p] for p in parts]).tolist()), BVHTree.FromPolygons(h.tolist(), skin.hidx.tolist())]
+        self.o, self.s = np.array(box[0]), step; self.n = np.ceil((np.array(box[1]) - self.o) / step).astype(int) + 1; g = np.stack(np.meshgrid(*[np.arange(n) for n in self.n], indexing='ij'), -1).reshape(-1, 3) * step + self.o; out = np.full(len(g), .5)
+        for t in T:
+            for i, p in enumerate(g.tolist()):
+                q, n, _, d = t.find_nearest(p, .2)
+                if q is not None: out[i] = min(out[i], d if (p[0] - q[0]) * n[0] + (p[1] - q[1]) * n[1] + (p[2] - q[2]) * n[2] >= 0 else -d)
+        self.g = out.reshape(self.n)
+    def __call__(self, pts):
+        f = np.clip((np.asarray(pts) - self.o) / self.s, 0, self.n - 1.001); i = f.astype(int); f = f - i; r = 0
+        for c in np.ndindex(2, 2, 2): c = np.array(c); r = r + np.prod(np.where(c, f, 1 - f), 1) * self.g[tuple((i + c).T)]
+        return r
+    def push(self, pts, gap): return np.maximum(0, gap - self(pts))      # 還差幾公尺才有 gap 的空隙
+
+
 def best(W, sex, starts, sides, goal, last=None, stick=.02, **kw):
     """從幾個起點各求一次，取誤差最小、又離上一格不遠的那個"""
     res = []
@@ -160,8 +193,73 @@ def best(W, sex, starts, sides, goal, last=None, stick=.02, **kw):
 
 
 class Pose:
-    """一格結果：骨架、武器（name → (握在哪隻手或 None＝掛在背上, 4×4 角色座標)）、手指握緊程度、關節角度"""
-    def __init__(self, W, q, gear, close): self.W, self.q, self.gear, self.close = W, q, gear, close
+    """一格結果：骨架、武器（name → (握在哪隻手或 None＝掛在背上, 4×4 角色座標)）、手指握緊程度、關節角度。
+    base＝改身體之前的骨架：有給就連腰腿一起匯出（只存差值，遊戲的待機呼吸與轉身仍在）"""
+    def __init__(self, W, q, gear, close, base=None): self.W, self.q, self.gear, self.close, self.base = W, q, gear, close, base
+
+
+# ---------- 腰腿：只有拿著武器的站姿、跑步前傾才動 ----------
+BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [a + b for a in ('Left', 'Right') for b in ('UpLeg', 'Leg', 'Foot')]
+def ry(deg): a = R(deg); return np.array(((np.cos(a), 0, np.sin(a)), (0, 1, 0), (-np.sin(a), 0, np.cos(a))))
+def tip(deg): return ry(0) @ rx(deg)      # 正＝往前倒
+
+
+def under(kit, W, b):
+    """b 與它底下的所有骨頭"""
+    out = [b]
+    for x in out: out += [c for c, p in kit.clips.parent.items() if p == x and c in W]
+    return out
+
+
+def bend(kit, W, b, rot):
+    """以 b 的關節為軸，把 b 以下整串轉 rot（角色座標 3×3）。直接改 W"""
+    p = W[b][:3, 3]; M = mat(rot, p - rot @ p)
+    for x in under(kit, W, b): W[x] = M @ W[x]
+
+
+def lean(kit, W, fwd=0, twist=0, face=1, hips=0):
+    """上身前傾 fwd 度、往左轉 twist 度，頭保持看前方（face＝抵銷幾成）。hips＝骨盆分擔的前傾"""
+    W = dict(W)
+    if hips:
+        legs = {b: W[b] for s in ('Left', 'Right') for b in under(kit, W, s + 'UpLeg')}; bend(kit, W, 'Hips', tip(hips)); W.update(legs)
+    for b, k in (('Spine', .4), ('Spine1', .35), ('Spine2', .25)): bend(kit, W, b, ry(twist * k) @ tip(fwd * k))
+    f = (fwd + hips) * face; bend(kit, W, 'Neck', ry(-twist * face * .4) @ tip(-f * .35)); bend(kit, W, 'Head', ry(-twist * face * .6) @ tip(-f * .5)); return W
+
+
+def leg(kit, W, s, ankle, knee, foot):
+    """一條腿：腳踝放到 ankle、膝蓋朝 knee 方向、腳掌朝向 foot（3×3）。直接改 W，回傳膝彎角度"""
+    n = SIDE[s][0]; hip, k0, a0 = [W[n + b][:3, 3] for b in ('UpLeg', 'Leg', 'Foot')]; l1, l2 = np.linalg.norm(k0 - hip), np.linalg.norm(a0 - k0); v = ankle - hip; L = min(np.linalg.norm(v), (l1 + l2) * .9995); d = nz(v)
+    c = np.clip((l1 * l1 + L * L - l2 * l2) / (2 * l1 * L), -1, 1); k1 = hip + (d * c + nz(knee - d * (knee @ d)) * np.sqrt(1 - c * c)) * l1; a1 = hip + d * L
+    frame = lambda y, h: (lambda y, z: np.column_stack((np.cross(y, z), y, z)))(nz(y), nz(h - nz(y) * (nz(y) @ h))); h0, h1 = np.cross(k0 - hip, a0 - k0), np.cross(k1 - hip, a1 - k1); toes = {b: np.linalg.inv(W[n + 'Foot']) @ W[b] for b in under(kit, W, n + 'Foot')}
+    W[n + 'UpLeg'] = mat(frame(k1 - hip, h1) @ frame(k0 - hip, h0).T @ W[n + 'UpLeg'][:3, :3], hip); W[n + 'Leg'] = mat(frame(a1 - k1, h1) @ frame(a0 - k0, h0).T @ W[n + 'Leg'][:3, :3], k1)
+    for b, m in toes.items(): W[b] = mat(foot, a1) @ m
+    return float(D(np.arccos(np.clip(nz(k1 - hip) @ nz(a1 - k1), -1, 1))))
+
+
+def stance(kit, W, feet, drop=.045, yaw=0, twist=0, fwd=0, move=(0, 0)):
+    """打開的站姿。feet {側: (x, z, 腳尖朝外幾度)}，腳掌高度與平貼照原動作；drop＝骨盆下降；yaw＝骨盆往左轉；twist＝胸口再轉；頭仍看前方"""
+    W = dict(W); out = lambda n: (lambda v: float(D(np.arctan2(v[0], v[2]))))(W[n + 'ToeBase'][:3, 3] - W[n + 'Foot'][:3, 3]); keep = {s: (W[SIDE[s][0] + 'Foot'], out(SIDE[s][0])) for s in 'LR'}; M = mat(np.eye(3), np.array((move[0], -drop, move[1])))
+    for b in under(kit, W, 'Hips'): W[b] = M @ W[b]
+    bend(kit, W, 'Hips', ry(yaw)); W = lean(kit, W, fwd, twist); bend(kit, W, 'Neck', ry(-yaw * .4)); bend(kit, W, 'Head', ry(-yaw * .6))
+    for s in 'LR':
+        x, z, a = feet[s]; a *= SIDE[s][1]; F, a0 = keep[s]; leg(kit, W, s, np.array((x, F[1, 3], z)), ry(a * .8)[:, 2], ry(a - a0) @ F[:3, :3])
+    return W
+
+
+def shrug(kit, W, s, fwd=0, up=0):
+    """鎖骨：肩膀往前（fwd 度）、往上提（up 度）。手伸過身體另一側時用"""
+    k = SIDE[s][1]; bend(kit, W, SIDE[s][0] + 'Shoulder', yaw(W['Spine2']) @ ry(-k * fwd) @ rz(k * up) @ yaw(W['Spine2']).T)
+
+
+def lagged(sig, late, soft=.5):
+    """循環訊號（一圈等距取樣）慢 late 圈、再抹平：重的武器比身體慢半拍。回傳與原訊號的差"""
+    n = len(sig); F = np.fft.rfft(np.asarray(sig, float)); k = np.arange(len(F)); return np.fft.irfft(F * np.exp(-2j * np.pi * k * late) / (1 + (soft * k / 2) ** 2), n) - np.asarray(sig, float)
+
+
+def cycle(keys, u):
+    """循環動作的關鍵姿勢 [(時間 0～1, 一組數字)…] → u 時的數字。頭尾相接的平滑曲線"""
+    K = sorted(keys, key=lambda k: k[0]); n = len(K); u %= 1; i = sum(k[0] <= u for k in K) - 1; t = lambda j: K[j % n][0] + j // n; P = [np.array(K[j % n][1], float) for j in range(i - 1, i + 3)]; a, b, c, d = [t(j) for j in range(i - 1, i + 3)]
+    f = (u - b) / (c - b); m1, m2 = (P[2] - P[0]) / (c - a) * (c - b), (P[3] - P[1]) / (d - b) * (c - b); return (2 * f ** 3 - 3 * f * f + 1) * P[1] + (f ** 3 - 2 * f * f + f) * m1 + (3 * f * f - 2 * f ** 3) * P[2] + (f ** 3 - f * f) * m2
 
 
 class Kit:

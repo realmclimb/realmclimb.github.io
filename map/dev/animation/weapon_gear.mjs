@@ -2,6 +2,7 @@ import { shieldScale } from './weapon_dimensions.mjs'
 import { STAFF, crown } from './weapon_staff.mjs'
 import { straps } from './weapon_strap.mjs'
 import { guardSpace, handle } from './weapon_grip.mjs'
+import { BODY_WIDTH } from './weapon_play.mjs'
 import { tracks } from './weapon_tracks.mjs'
 
 // 握把原點和長軸沿用兩個演練台。TW1 與正式地圖同名，絕不能共用地址。
@@ -118,7 +119,9 @@ export function assets(T, kind, sex) {
     const width = 34 + 7 * objects.length
     const data = Float32Array.from(new Int16Array(raw), (v) => v / 16000)
     const size = Math.max(...Object.values(info.ranges).map(([from, n]) => from + n + 1))
-    if (data.length !== size * width) throw Error('動作資料長度不符')
-    return { objects, data, width, ...info }
+    // 手臂與武器的資料後面接著腰腿的資料（只有站姿與跑步前傾有）
+    const tail = info.body ? Math.max(...Object.values(info.body).map(([from, n]) => from + n + 1)) * BODY_WIDTH : 0
+    if (data.length !== size * width + tail) throw Error('動作資料長度不符')
+    return { objects, data, width, ...info, body: info.body && { at: size * width, ranges: info.body } }
   })
 }

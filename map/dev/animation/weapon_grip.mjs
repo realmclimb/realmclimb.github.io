@@ -171,7 +171,9 @@ export function fingers(T, model) {
       mat = new M(),
       local = new M(),
       rotN = new T.Matrix3()
-    function curl(radius, thumb = false) {
+    // slant 弧度：握柄斜過掌心（食指側往指尖、小指側往掌根）。每根手指仍在自己的平面內彎，只挪包住握柄的位置。
+    function curl(radius, thumb = false, slant = 0) {
+      const slope = Math.tan(slant)
       articulate(radius ? 1 : 0)
       hand.updateWorldMatrix(true, true)
       local.copy(hand.matrixWorld).invert()
@@ -186,8 +188,12 @@ export function fingers(T, model) {
         // 先映射到掌指弧，再在虎口分流。圓周角單調遞增，指腹厚度連續。
         const distal = ease(0.079, 0.119, y)
         const depth = ease(0.042, 0.098, y)
+        const shift = slope * (Math.max(-0.036, Math.min(0.03, z)) - palm.z)
         const theta =
-          (y - 0.085 + 0.01 * pink) / (model.sex === 'm' ? 0.043 - 0.006 * pink : 0.047 - 0.006 * pink)
+          (y - shift - 0.085 + 0.01 * pink) /
+          (model.sex === 'm' ? 0.043 - 0.006 * pink : 0.047 - 0.006 * pink)
+        // 斜握時食指側還沒彎到握柄的那一段指節保持直的
+        const wrap = shift > 0 ? Math.max(0, theta) : theta
         const arc = ease(0.058, 0.112, y)
         const soft = (d) => 0.005 * Math.log1p(Math.exp(d / 0.007))
         const blend =
@@ -203,8 +209,8 @@ export function fingers(T, model) {
               0.006 * pink +
               0.005 * ease(0.156, 0.219, y),
           )
-        let X = 0.046 - rad * Math.cos(theta)
-        let Y = 0.084 + rad * Math.sin(theta)
+        let X = 0.046 - rad * Math.cos(wrap)
+        let Y = 0.084 + shift + rad * Math.sin(wrap) + (theta - wrap) * 0.043
         let Z = z - (z + 0.017) * 0.15 * depth
         let dx = x - 0.04,
           dy = 0.65 * (y - 0.11)
@@ -214,7 +220,7 @@ export function fingers(T, model) {
         const u = radius + 0.003 + 0.49 * ratio
         const phi = a0 * (s === 1 ? 0.98 : 0.849) - 0.14
         X += (0.046 - u * Math.cos(phi) - X) * blend
-        Y += (0.084 + u * Math.sin(phi) - Y) * blend
+        Y += (0.084 + shift * ease(0.03, 0.075, x) + u * Math.sin(phi) - Y) * blend
         Z -= blend * arc * 0.022
         e.goal = new V(s * X, Y, Z).lerp(e.v, 1 - ease(0.042, 0.072, y))
         e.angle = -s * (theta * distal * (1 - th) + arc * th * 0.45)
