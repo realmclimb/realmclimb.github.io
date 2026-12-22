@@ -500,6 +500,13 @@ function shade(sh, s, sun, kind, land) {
        vColor.xyz*=pasture91(${coord})*mix(vec3(1.),vec3(.94,.81,.68),clearing91(${coord}));`,
       )
   }
+  if (u.leafMap) {
+    // 樹葉：背光面有天光滲進來，逆光的葉尖透亮。
+    return s.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
+    outgoingLight+=reflectedLight.indirectDiffuse*vec3(.62,.70,.36);
+    outgoingLight+=reflectedLight.directDiffuse*vec3(.30,.36,.05)*vBlade;
+    gl_FragColor = vec4( outgoingLight, diffuseColor.a );`)
+  }
   if (u.turfG) {
     // 連續草皮：沿用同一組草原明暗與踩伏區，跟草叢、地表接得起來。逆光時葉尖透亮。
     u.seconds91 = land.seconds
