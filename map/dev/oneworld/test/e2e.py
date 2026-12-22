@@ -40,7 +40,8 @@ def check(name, v, info=''):
 http = ThreadingHTTPServer(('127.0.0.1', 0), partial(smoke.Local, directory=str(ROOT))); threading.Thread(target=http.serve_forever, daemon=True).start()
 try:
     with sync_playwright() as pw:
-        b = pw.chromium.launch(executable_path=which('chromium'), **software_gl()); a = b.new_page(viewport={'width': 640, 'height': 360})
+        o = software_gl(); o['args'] = [*o.get('args', []), '--no-proxy-server', '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1']   # 絕不連正式資料庫
+        b = pw.chromium.launch(executable_path=which('chromium'), **o); a = b.new_page(viewport={'width': 640, 'height': 360})
         a.on('pageerror', lambda x: print('頁面錯誤', str(x)[:300])); a.on('console', lambda m: print('  ', m.text[:200]) if '[mp]' in m.text or '同步' in m.text else None)
         files = smoke.scripts()
         for src in files: a.route(src, lambda r: r.fulfill(path=files[r.request.url], content_type='application/javascript'))
@@ -52,7 +53,11 @@ try:
             a.goto(url, wait_until='domcontentloaded')
             a.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual)return false;d.manual(true);return d.heroRoot&&window.__grow&&d.heroActs?.Idle}", polling=400, timeout=400000)
             a.evaluate("()=>{const R=__dbg.renderer;R.render=()=>{}}")
-            a.wait_for_function("()=>window.__mpRoom?.connected()&&window.__mobSync&&window.__inv&&__dbg.MOBS.some(m=>m.sp==='wolf')", polling=400, timeout=200000)
+            for _ in range(120):   # 背景載入要有畫面推進
+                a.evaluate(IDLE, 1.5); st = a.evaluate("()=>({連線:!!window.__mpRoom?.connected(),世界:window.__mpRoom?.world?.state||'',同步:!!window.__mobSync,背包:!!window.__inv,狼:__dbg.MOBS.filter(m=>m.sp==='wolf'&&m.net).length})")
+                if st['連線'] and st['背包'] and st['狼'] > 1: break
+            else: raise RuntimeError('載入未完成 ' + json.dumps(st, ensure_ascii=False))
+            print('載入', json.dumps(st, ensure_ascii=False), flush=True)
         load(); a.evaluate("()=>{__dbg.teleport(312,262);window.RC_SAFE=false}"); a.evaluate(IDLE, 5)
         r = a.evaluate(FIGHT, [100, 45, 'dash']); s = ask(); m = s['mobs'].get('100'); print(json.dumps(r, ensure_ascii=False)); print(json.dumps(s, ensure_ascii=False)[:900])
         bad = {k: v for k, v in s['stats'].items() if k not in ('ok', 'row', 'respawn') and v}
@@ -61,8 +66,8 @@ try:
         w = a.evaluate("()=>{const m=__dbg.MOBS.find(m=>m.net?.id===101);return [m.X,m.Y,m.cb.hp]}"); tell(f'hit 101 {w[0]} {w[1]}'); a.evaluate(IDLE, 4); hp = a.evaluate("()=>__dbg.MOBS.find(m=>m.net?.id===101).cb.hp"); check('同伴的刀：我的畫面血量跟著掉', hp < w[2], [w[2], hp])
         r = a.evaluate(FIGHT, [101, 45, 'cleave']); a.evaluate(IDLE, 2); s = ask(); m = s['mobs'].get('101'); print(json.dumps(r, ensure_ascii=False)); print(json.dumps(s['stats']))
         bad = {k: v for k, v in s['stats'].items() if k not in ('ok', 'row', 'respawn') and v}
-        check('兩人合打：都有資格、都領到', r['st'] == 'dead' and m['dead'] and len(m['led']) == 2 and r['paid'] and s['bot']['pays'] == 1, m); check('兩人在場時也沒有誤退', not bad, bad)
-        n = a.evaluate("()=>{const g=__grow.get();return [g.lv,g.exp]}"); load(); a.evaluate(IDLE, 8); check('重新整理後不會重領', a.evaluate("()=>{const g=__grow.get();return [g.lv,g.exp]}") == n, n)
+        check('兩人合打：都有資格、都領到', r['st'] == 'dead' and m['dead'] and len(m['led']) == 2 and '101.1' in r['receipts'] and s['bot']['pays'] == 1, m); check('兩人在場時也沒有誤退', not bad, bad)
+        WEALTH = "()=>{const g=__grow.get();return [g.lv,g.exp,__inv.INV.P.gold,JSON.stringify(__inv.INV.P.inv),JSON.parse(localStorage.rc_grow).kc.wolf]}"; n = a.evaluate(WEALTH); check('兩隻狼都算進擊殺數', n[4] == 2, n); load(); a.evaluate(IDLE, 8); check('重新整理後不會重領', a.evaluate(WEALTH) == n, n)
         check('重新整理後看到的仍是屍體', a.evaluate("()=>__dbg.MOBS.find(m=>m.net?.id===101).cb.st") == 'dead' or ask()['mobs']['101']['gen'] == 2); b.close()
 finally:
     srv.kill(); http.shutdown()

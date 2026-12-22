@@ -137,3 +137,7 @@ test('兩種部署介面都一樣：門口分開時（打包傳送），請求�
 test('C 網路停住一秒半：邊打邊走開的玩家，恢復後一起到的刀照收；一直這樣也不能拿來隔空打', async t => {
   const { k, a, b } = await start(t); await k.run(1500); b.x = 309; b.beat(); b.blow(100, 1, 10); await go(k, [a, b], 300); assert.equal(mob(k).hp, HP - 10); await k.run(1500); b.x = 325; b.beat(); b.blow(100, 1, 10); await go(k, [a, b], 300); assert.equal(mob(k).hp, HP - 10, '25 公尺外')
 })
+test('C 獨自一人：畫面狀態還是傳送前的舊位置，走過去、站定之後第一刀也不會被當成瞬間移動', async t => {
+  wipe(); const k = kit(t, { strict: true }), a = fighter(k, 'aa', 900, 900, { hp: HP }); a.room.presence({ lv: 20 }); await play(k, [a], 3000); a.P.X = 301; a.P.Y = 264; await play(k, [a], 5000) /* room 的 s 沒更新 */
+  a.strike(0, 35); await play(k, [a], 500); assert.equal(mob(k).hp, HP - 35, JSON.stringify(k.W.fight.stats))
+})

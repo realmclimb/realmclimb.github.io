@@ -889,7 +889,13 @@ export function createMobSync(room, world) {
     const walk = now - soloAt >= 2000 && !(Math.hypot(P.X - soloX, P.Y - soloY) < 8)
     if (!(fight || walk || (born && now - soloAt >= 1000))) return
     const rows = [...ids].map((id) => mobs[id]).filter((m) => m && m.cb.st !== 'dead').map(pack)
-    if (!w.solo(rows, fight ? { ...dmg, sc72 } : null, room.peers().find((p) => p.sameTab)?.presence.s)) return
+    // 沒人看的時候 room 的位置更新得慢，直接用現在的座標，不然下一刀會被當成瞬間移動
+    const s = room.peers().find((p) => p.sameTab)?.presence.s?.slice()
+    if (s) {
+      s[0] = round(P.X)
+      s[1] = round(P.Y)
+    }
+    if (!w.solo(rows, fight ? { ...dmg, sc72 } : null, s)) return
     soloAt = now
     soloX = P.X
     soloY = P.Y

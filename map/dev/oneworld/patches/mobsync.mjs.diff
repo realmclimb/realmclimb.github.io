@@ -415,7 +415,7 @@
        a.X = s[0]
        a.Y = s[1]
        a.mode = !!b[2]
-@@ -645,9 +826,75 @@
+@@ -645,9 +826,81 @@
      }
      // 原主控的識別碼通常較小。重連後若還有人能主持，繼續跟隨，
      // 避免滿三秒就用落後一個網路往返的帳本反搶。全員都在等時由最早者接手。
@@ -483,7 +483,13 @@
 +    const walk = now - soloAt >= 2000 && !(Math.hypot(P.X - soloX, P.Y - soloY) < 8)
 +    if (!(fight || walk || (born && now - soloAt >= 1000))) return
 +    const rows = [...ids].map((id) => mobs[id]).filter((m) => m && m.cb.st !== 'dead').map(pack)
-+    if (!w.solo(rows, fight ? { ...dmg, sc72 } : null, room.peers().find((p) => p.sameTab)?.presence.s)) return
++    // 沒人看的時候 room 的位置更新得慢，直接用現在的座標，不然下一刀會被當成瞬間移動
++    const s = room.peers().find((p) => p.sameTab)?.presence.s?.slice()
++    if (s) {
++      s[0] = round(P.X)
++      s[1] = round(P.Y)
++    }
++    if (!w.solo(rows, fight ? { ...dmg, sc72 } : null, s)) return
 +    soloAt = now
 +    soloX = P.X
 +    soloY = P.Y
@@ -492,7 +498,7 @@
    function tick(dt) {
      if (doc?.hidden) return
      const now = performance.now()
-@@ -656,6 +903,10 @@
+@@ -656,6 +909,10 @@
      if (pending.size && now >= waitUntil) flushRewards()
      if (!room.connected()) {
        disconnect()
@@ -503,7 +509,7 @@
        return
      }
      register()
-@@ -663,15 +914,25 @@
+@@ -663,15 +920,25 @@
      if (!connected) {
        joined = now
        connected = true
@@ -531,7 +537,7 @@
        host = next
        lastFrame = null
        for (const m of mobs)
-@@ -700,7 +961,7 @@
+@@ -700,7 +967,7 @@
          a.events = pr.e72
          readEvents(a, pr.e72)
        }
@@ -540,7 +546,7 @@
          // 同一主控送來的舊快照不能把已解除的必暴或已使用的命中序號倒回去。
          if (senba && (!valid(pr.mobFrame, 1e12) || pr.mobFrame <= (a.frame || 0))) continue
          if (senba) a.frame = pr.mobFrame
-@@ -715,7 +976,10 @@
+@@ -715,7 +982,10 @@
      flushHostHits()
      const dmg = syncDamage(),
        rows = []
@@ -552,7 +558,7 @@
        for (const p of yielded) ledger(p.peer, p.presence)
        ledger(me, dmg)
        for (let i = 1; i < players.length; i++) ledger(players[i].id, players[i].pr)
-@@ -745,6 +1009,7 @@
+@@ -745,6 +1015,7 @@
    return {
      tick,
      skill,
