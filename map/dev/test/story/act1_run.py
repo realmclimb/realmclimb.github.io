@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'smoke'))
 from smoke import Local, ROOT, scripts
 
 ap = argparse.ArgumentParser()
-ap.add_argument('out'); ap.add_argument('--ref'); ap.add_argument('--walk', action='store_true'); ap.add_argument('--q', default='low'); ap.add_argument('--foot', action='store_true')
+ap.add_argument('out'); ap.add_argument('--ref'); ap.add_argument('--walk', action='store_true'); ap.add_argument('--pick', type=int, default=0, help='每次抉擇選第幾個'); ap.add_argument('--falls', type=int, default=999, help='倒下幾次就停'); ap.add_argument('--q', default='low'); ap.add_argument('--foot', action='store_true')
 ap.add_argument('--until', default='05'); ap.add_argument('--shots', action='store_true'); ap.add_argument('--tag', default='new')
 ap.add_argument('--resume', action='store_true', help='從上次中斷的那一步接著跑（工作機記憶體不夠時分段）'); ap.add_argument('--mash', action='store_true', help='只會按攻擊、不擋不閃的玩家'); ap.add_argument('--save', help='起始任務存檔（JSON）'); ap.add_argument('--at', help='起始位置 x,y'); ap.add_argument('--repl', help='除錯：載入後逐一執行這個資料夾裡的 .js，結果寫成 .out')
 A = ap.parse_args()
@@ -100,7 +100,7 @@ JS = r"""({walk,until,mash})=>{
  const read=lines=>lines.reduce((s,l)=>s+l.length/9+.6,0);
  const say=async()=>{const v=__quest.view();if(!v.dialog)return false;if(R.hold==='dialog')return true;const s=read(v.dialog.lines);R.t+=s;R.read=(R.read||0)+s;
   // 真的點「下一句」「接受任務」或第一個選項
-  for(let i=0;i<60&&__quest.view().dialog;i++){const b=document.querySelector('.rcq-modal[open] .rcq-choice')||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
+  for(let i=0;i<60&&__quest.view().dialog;i++){const cs=document.querySelectorAll('.rcq-modal[open] .rcq-choice'),b=cs[R.pick]||cs[0]||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
   if(__quest.view().dialog)R.log.push('對話關不掉');tick(8);return true};
  R.step=async()=>{   // 走一步任務；回傳目前是哪一步
   const v0=__quest.view();if(!v0.quest||v0.quest>=until)return R.done=true;
@@ -142,10 +142,10 @@ with sync_playwright() as pw:
                       + (f"if(!localStorage.rc_quest_act1_story)localStorage.rc_quest_act1_story={json.dumps(A.save)};" if A.save else ''))
     if state:
         p.add_init_script("if(!localStorage.rc_grow){const s=%s;for(const k in s)localStorage[k]=s[k]}" % json.dumps(state['ls'], ensure_ascii=False))
-    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q={A.q}&nopos&wx=clear{'&gt=10' if A.shots else ''}', wait_until='domcontentloaded')
+    p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&mp=0&q={A.q}&nopos&wx=clear{'&gt=10' if A.shots and not A.save else ''}', wait_until='domcontentloaded')
     p.wait_for_function("()=>{if(!window.__dbg?.manual)return false;__dbg.manual(true);return !!window.__quest&&!!window.__inv&&!!__dbg.heroActs?.Idle&&__dbg.creaturesReady&&__dbg.sceneryReady&&window.__npc.walkers.length>4&&!document.querySelector('#load')}", polling=500, timeout=400000)
     e = p.evaluate
-    e(JS, dict(walk=A.walk, until=A.until, mash=A.mash))
+    e(JS, dict(walk=A.walk, until=A.until, mash=A.mash)); e(f'RUN.pick={A.pick}')
     if state:
         e('s=>{__dbg.teleport(s.x,s.y);RUN.rows=s.rows;RUN.t=s.t;RUN.falls=s.falls;RUN.toasts=s.toasts||[];RUN.cards=s.cards||[]}', state)
     if A.at:
@@ -191,6 +191,7 @@ with sync_playwright() as pw:
                 e("()=>{const d=__dbg,m=d.MOBS.filter(q=>!q.hide&&q.cb&&q.cb.st!=='dead').sort((a,b)=>Math.hypot(a.X-d.P.X,a.Y-d.P.Y)-Math.hypot(b.X-d.P.X,b.Y-d.P.Y))[0];if(m)d.cam.yaw=Math.atan2(m.X-d.P.X,m.Y-d.P.Y)+.35;d.cbPress('atk');d.frame(5,1/30)}")
             if hold == 'learn':
                 p.keyboard.press('k'); p.wait_for_timeout(300)
+            if at == '04.2.2': e('()=>{const d=__dbg;d.cam.yaw=Math.atan2(579.6-d.P.X,349.8-d.P.Y);d.cam.pitch=.3;d.cam.dist=6}')   # 對著倒下的蓋文，看得到黃昏
             shot(name, 6 if hold == 'fight' else 2 if hold[:4] == 'see:' else 90 if at == '04.2.2' else 45)
             if hold == 'learn':
                 p.keyboard.press('Escape')
@@ -202,6 +203,8 @@ with sync_playwright() as pw:
         now = e("()=>{const v=__quest.view();return v.quest?v.quest+'.'+v.step+'.'+v.count:'end'}")
         print(json.dumps(row, ensure_ascii=False), e('RUN.log.splice(0)') or '', flush=True)
         if now != at: STATE.write_text(json.dumps(e("()=>({ls:{...localStorage},x:__dbg.P.X,y:__dbg.P.Y,rows:RUN.rows,t:RUN.t,falls:RUN.falls||0,toasts:RUN.toasts,cards:RUN.cards})"), ensure_ascii=False))
+        if A.shots and now == '04.4.0' and at != now: shot('09b選擇之後', 14)
+        if row['falls'] >= A.falls: print('倒下', row['falls'], '重生在', e('[__dbg.P.X,__dbg.P.Y]')); break
         fails = fails + 1 if now == at and not (row['on'] == 'kill' and row['falls'] > falls) else 0; falls = row['falls']
         if fails >= 3:
             print('卡住', at, e('[__dbg.P.X,__dbg.P.Y,RUN.log,__dbg.qM,__demo.npcNear()]')); sys.exit(3)
