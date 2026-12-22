@@ -45,7 +45,7 @@ async function load(reset=true){
  video.pause();rows=frames;fps=rate
  video.onloadedmetadata=null
  $('raw').href=path
- if(objectURL){ URL.revokeObjectURL(objectURL);objectURL=null }
+ const previousURL=objectURL
  // 本機預覽伺服器不一定支援 Range。用整段短片的 Blob 讓逐格定位可用。
  let src=path
  if(location.protocol!=='file:'){
@@ -54,10 +54,13 @@ async function load(reset=true){
    if(!res.ok)throw Error(path)
    const file=await res.blob()
    if(next!==generation)return
-   src=objectURL=URL.createObjectURL(file)
+   src=URL.createObjectURL(file)
   }catch{ if(next!==generation)return }
  }
+ // 已開始的影片仍可能讀取前一段的資料。等切換完成再釋放舊網址。
+ objectURL=src===path?null:src
  video.src=src
+ if(previousURL)setTimeout(()=>URL.revokeObjectURL(previousURL),1500)
  video.playbackRate=+$('rate').value
  slider.max=rows.length-1
  $('sex').textContent=body==='m'?'男角':'女角'
