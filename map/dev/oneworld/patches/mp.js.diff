@@ -1,0 +1,142 @@
+--- /tmp/rv/map/mp/mp.js	2026-12-22 09:41:19.000000000 +0800
++++ client/map/mp/mp.js	2026-12-22 13:08:45.729644459 +0800
+@@ -26,6 +26,7 @@
+ import { swordStyle } from '../dev/game/sword_styles.mjs';
+ import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game/titles.mjs';
+ import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
++import { lagOf, gapOf, ease } from './remote_time.mjs'; /* 12-22 單一世界：依更新分級決定畫面延後多少 */
+ import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
+ 
+ const Q = new URLSearchParams(location.search);
+@@ -372,6 +373,9 @@
+   });
+   window.__mpRoom = room;
+   import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
++  /* 全服聊天：看得到的人頭上有對話泡泡，看不到的人只進聊天框（傳輸層要等連線模組載好才有） */
++  const wireWorld = () => { if (!room.world) { if (!room.transport) setTimeout(wireWorld, 200); return; } room.world.chat = m => { const r = remotes.get(m.peer); if (r) showChat(r, m.text); else chatLine(m.name, m.text, false); }; room.world.change = hudUpd; };
++  wireWorld();
+   room.onConnection(syncConnection);
+   room.onPeers(onPeers);
+   idSync(true);
+@@ -393,10 +397,18 @@
+ addEventListener('rc:enchant', enchantSync);
+ setInterval(enchantSync, 1500);
+ setInterval(() => { if (room) idSync(); verifyAll(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
++/* 單一世界會講清楚為什麼連不上；舊中繼沒有 world，維持原本文字 */
++function netText(w) {
++  if (!w) return '連線中…';
++  const s = Math.max(1, Math.ceil(((w.info.at || 0) - Date.now()) / 1000));
++  return { wait: '世界已滿（' + w.info.max + ' 人），排隊第 ' + w.info.pos + ' 位', full: '世界與排隊都滿了，' + s + ' 秒後再試', offline: '連線中斷，' + s + ' 秒後重試', auth: '登入已失效，請重新整理頁面', too_many: '這個帳號已在其他地方上線', replaced: '已在另一個分頁上線' }[w.state] || '連線中…';
++}
++setInterval(() => { if (room?.world) hudUpd(); }, 1000);
+ function hudUpd() {
+   if (OFF) return;
+   if (!room) { hudSet('', '單機（未連線）'); return; }
+-  if (!connected) { hudSet('wait', '連線中…'); return; }
++  if (!connected) { hudSet('wait', netText(room.world)); return; }
++  if (room.world) nOnline = Math.max(0, room.world.online - 1); /* 全服人數，不是附近人數 */
+   hudSet('on', '線上 ' + (nOnline + 1) + ' 人');
+ }
+ 
+@@ -505,17 +517,20 @@
+     : PT.ld === myPeer() ? '連線中斷，隊伍已解散' : '連線中斷，已離開隊伍'
+   ptReset(msg)
+ }
+-function ptName(peer) { if (peer === myPeer()) return myName(); const r = remotes.get(peer); return r ? r.name : '（已離線）' }
++const ptSeat = peer => room?.world?.roster.get(peer);
++const ptOn = peer => remotes.has(peer) || !!ptSeat(peer);
++function ptName(peer) { if (peer === myPeer()) return myName(); const r = remotes.get(peer) || ptSeat(peer); return r ? r.name || r.n : '（已離線）' }
+ function ptFind(who) {
+   if (remotes.has(who)) return who
+   const k = String(who || '').trim().toLowerCase(); if (!k) return ''
+   for (const [peer, r] of remotes) if ((r.name || '').toLowerCase() === k) return peer
++  if (room?.world) { if (ptSeat(who)) return who; for (const [peer, r] of room.world.roster) if (peer !== myPeer() && (r.n || '').toLowerCase() === k) return peer }
+   return ''
+ }
+ window.RC_PARTY = {
+   get online() { return !!(room && connected) },
+   state() { const me = myPeer(); return { id: PT.id, leader: PT.ld, me, isLeader: !!PT.id && PT.ld === me, pending: !!PT.wait,
+-    members: PT.m.map(peer => ({ peer, name: ptName(peer), lv: peer === me ? myLv() : remotes.get(peer)?.lv ?? null, leader: peer === PT.ld, me: peer === me })),
++    members: PT.m.map(peer => ({ peer, name: ptName(peer), lv: peer === me ? myLv() : remotes.get(peer)?.lv ?? ptSeat(peer)?.lv ?? null, leader: peer === PT.ld, me: peer === me })),
+     invited: PT.inv.map(v => ({ peer: v.to, name: ptName(v.to), left: Math.max(0, Math.ceil((INV_MS - (Date.now() - v.t)) / 1000)) })),
+     incoming: [...PT.incoming.values()].map(v => ({ peer: v.from, name: v.name, size: v.size })) } },
+   // 位置只在變動時廣播。站著不動並不代表斷線，依連線與有效座標判斷。
+@@ -609,7 +624,7 @@
+   if (PT.id && PT.ld === me) {
+     const keep = PT.m.filter(q => q === me || (remotes.has(q) && remotes.get(q).pty?.id === PT.id))
+     if (keep.length !== PT.m.length) { PT.m = keep; dirty = true; ptEmit('change') }
+-    if (PT.inv.some(v => now - v.t > INV_MS || !remotes.has(v.to))) { PT.inv = PT.inv.filter(v => now - v.t < INV_MS && remotes.has(v.to)); dirty = true; ptEmit('change') }
++    if (PT.inv.some(v => now - v.t > INV_MS || !ptOn(v.to))) { PT.inv = PT.inv.filter(v => now - v.t < INV_MS && ptOn(v.to)); dirty = true; ptEmit('change') }
+     if (PT.m.length <= 1 && !PT.inv.length) { PT.id = ''; PT.ld = ''; PT.m = []; dirty = true; ptEmit('change') }
+   } else if (PT.id) {
+     const L = remotes.get(PT.ld), lp = L && L.pty
+@@ -645,12 +660,12 @@
+     r.cloak = typeof pr.cloak === 'string' ? pr.cloak : '';
+     r.lv = Number.isInteger(pr.lv) && pr.lv > 0 && pr.lv < 1000 ? pr.lv : null;
+     if (r.root && r.sex) syncCloak(r);
+-    if (pr.s !== r.lastS) { r.lastS = pr.s; ingest(r, pr.s); }
++    if (pr.s !== r.lastS) { r.lastS = pr.s; ingest(r, pr.s, p.at, p.tier); }
+     r.pty = pr.pty; r.pinv = pr.pinv;
+     receiveChat(r, p.sayBase, pr.say, showChat)
+   }
+   for (const [id, r] of remotes) if (!seen.has(id)) { removeRemote(r); remotes.delete(id); const i = RL.indexOf(r); if (i >= 0) RL.splice(i, 1); }
+-  nOnline = n; hudUpd();
++  nOnline = room?.world ? Math.max(0, room.world.online - 1) : n; hudUpd();
+   try { partyPeers(list) } catch (e) { LOG('組隊同步失敗', e && e.message) }
+ }
+ /* 0.17 v9：別人畫面上的限定稱號、限定外觀（./peer_verify.mjs）。核對介面由隱藏任務掛上（window.__hiddenTitles／__hiddenCosmetics）；
+@@ -704,14 +719,16 @@
+   if (t.dataset.el !== el) { t.dataset.el = el; t.textContent = el === 'fire' ? '火焰附魔' : '冰霜附魔'; }
+   if (r.lab && t.parentNode !== r.lab.d) r.lab.d.append(t);
+ }
+-function ingest(r, s) {
++/* at＝對方那一刻的時間（單一世界才有；舊中繼用收到的時間）；tier＝更新分級 1 近 2 中 3 遠 */
++function ingest(r, s, at, tier) {
+   const X = +s[0], Y = +s[1], h = +s[2], f = +s[3]; if (!Number.isFinite(X) || !Number.isFinite(Y) || !Number.isFinite(h) || !Number.isFinite(f)) return;
+-  const now = performance.now();
++  r.tier = tier || 0;
++  let now = at ?? performance.now(); if (r.ns) now = Math.max(now, r.tm[(r.hd + NS - 1) % NS] + 1);
+   if (r.ns === 0) { r.x = X; r.y = Y; r.h = h; r.f = f; }
+   else {
+     const li = (r.hd + NS - 1) % NS;
+     /* 停了一陣子又開始動：補一筆「剛剛還在原地」，才不會從很久以前的位置滑過來 */
+-    if (now - r.tm[li] > 250) push(r, r.tx[li], r.ty[li], r.th[li], r.tf[li], now - SEND_MS);
++    const gap = gapOf(tier, room?.world?.hz); if (now - r.tm[li] > gap * 2.5) push(r, r.tx[li], r.ty[li], r.th[li], r.tf[li], now - gap);
+     /* 跳太遠（傳送、重生）：直接到位 */
+     if (Math.abs(X - r.tx[li]) + Math.abs(Y - r.ty[li]) > 15) { r.ns = 0; r.x = X; r.y = Y; r.h = h; r.f = f; }
+   }
+@@ -727,7 +744,7 @@
+ }
+ /* 每格：把畫面時間已到的動作變化套用上去 */
+ function animTick(r, now) {
+-  const q = r.aq, rt = now - INTERP_MS;
++  const q = r.aq, rt = now - (r.lag || INTERP_MS);
+   while (q.cnt && q.at[q.h] <= rt) {
+     const i = q.h, a = r.anim, restart = q.rs[i] !== a.rs;
+     /* 同一段「手動對時」片段（ts=0）的連續兩筆：記下片段時間的前進速度，下一筆還沒到時用它補 */
+@@ -795,7 +812,7 @@
+ /* 內插：找出畫面時間（現在 −0.15 秒）前後兩筆 */
+ function interp(r, now) {
+   if (!r.ns) return;
+-  const rt = now - INTERP_MS; let newer = -1;
++  const rt = now - (r.lag || INTERP_MS); let newer = -1;
+   for (let k = 1; k <= r.ns; k++) {
+     const i = (r.hd - k + NS) % NS;
+     if (r.tm[i] <= rt) {
+@@ -1007,7 +1024,7 @@
+     const i = q.h, dt = q.at[i] - a.at, to = Math.abs(q.blade[i]);
+     if (dt > 0 && dt <= 300 && Math.abs(to - p) < 600) {
+       reverse = to < p;
+-      p += (to - p) * Math.max(0, Math.min(1, (now - INTERP_MS - a.at) / dt));
++      p += (to - p) * Math.max(0, Math.min(1, (now - (r.lag || INTERP_MS) - a.at) / dt));
+     }
+   }
+   H.gripTick(r.grip, r.bladeRig ? p / 1000 : 1, 1);
+@@ -1057,6 +1074,7 @@
+   const now = performance.now(), P = H.P;
+   for (let ri = 0; ri < RL.length; ri++) {
+     const r = RL[ri];
++    if (r.tier) r.lag = ease(r.lag || INTERP_MS, lagOf(r.tier, room?.world?.hz), dt);
+     interp(r, now); animTick(r, now);
+     const d = Math.hypot(r.x - P.X, r.y - P.Y), vis = d < FAR;
+     if (vis !== r.vis) {

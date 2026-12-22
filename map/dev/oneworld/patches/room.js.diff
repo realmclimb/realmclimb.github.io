@@ -1,0 +1,127 @@
+--- /tmp/rv/map/mp/room.js	2026-12-22 09:41:19.000000000 +0800
++++ client/map/mp/room.js	2026-12-22 12:59:01.789691806 +0800
+@@ -2,6 +2,8 @@
+ /* 12-15 地圖試玩版用的複本（原檔 js/sb/room.js 是舊版萬獸原野在用，不改它）。差異如下：
+    1. 動態 import 改指到 ../../js/sb/（同一套 client、config、傳輸層）；2. opts.rateHz(N) 可以自訂有變化時的送出頻率（地圖試玩版約 10 Hz）。
+    3. 每次連線首份快照記下 sayBase，讓新玩家與重連者略過聊天歷史。
++   4. 12-22 單一世界：傳輸層若標 authoritative（transport-world.js），由伺服器決定看得到誰、補快照與更新頻率；
++      所以沒有別人時也要送位置，不送保險快照、不互相要快照、不因對方安靜就移除。其他傳輸層行為不變。
+    以下是原檔說明。
+    room 轉接層（M3）：用 Supabase Realtime 提供和 window.claude.use('room') 一模一樣的介面。
+    介面：presence(patch)｜peers()｜connected()｜onConnection(cb, errCb)｜onPeers(cb, errCb)。
+@@ -42,6 +44,9 @@
+       const local = h => /^(localhost|127\.0\.0\.1|\[::1\])$/.test(h);
+       if (r && local(location.hostname)) { const u = new URL(r); if ((u.protocol === 'ws:' || u.protocol === 'wss:') && local(u.hostname)) { relay = r; test = true; fake = q.has('sbfake'); } }
+     } catch (e) {}
++    /* 單一世界：config.js 的 SB.worldUrl 有值就用（本機測試沿用 ?relay=，網址結尾是 /world 才走這條） */
++    let W = ''; try { W = test ? (/\/world\/?$/.test(new URL(relay).pathname) ? relay : '') : (await import('../../js/sb/config.js')).SB.worldUrl || ''; } catch (e) {}
++    if (W) { const { groupOf } = await import('./mob_groups.mjs'); return (await import('../../js/sb/transport-world.js')).worldTransport({ ...env, url: W, groupOf, getToken: opts.getToken || (async () => { if (test && !fake) return null; try { const c = await (await import('../../js/sb/client.js')).getClient(); const g = await c.auth.getSession(); return (g && g.data && g.data.session && g.data.session.access_token) || null; } catch (e) { return null; } }) }); }
+     if (relay) return (await import('../../js/sb/transport-ws.js')).wsTransport({ ...env, url: relay, getToken: opts.getToken || (async () => { if (test ? !fake : relay !== trusted) return null; try { const c = await (await import('../../js/sb/client.js')).getClient(); const g = await c.auth.getSession(); return (g && g.data && g.data.session && g.data.session.access_token) || null; } catch (e) { return null; } }) });
+     return (await import('../../js/sb/transport-supabase.js')).supabaseTransport({ ...env, getClient: opts.getClient, channel: opts.channel });
+   });
+@@ -63,17 +68,19 @@
+ 
+   /* ---------- 頻率 ---------- */
+   const nOthers = () => others.size;
+-  function changeGap() { const N = nOthers() + 1; const f = typeof opts.rateHz === 'function' ? Math.max(MIN_HZ, Math.min(20, +opts.rateHz(N) || MOVE_HZ)) : Math.max(MIN_HZ, Math.min(MOVE_HZ, BUDGET / (N * N))); return 1000 / f; }   /* opts.rateHz：地圖試玩版自訂頻率 */
++  const srv = () => !!(transport && transport.authoritative);
++  const quiet = () => (srv() ? !(transport.hz() > 0) && !needSnap : !nOthers()); /* 沒人需要我的更新：單一世界只有全服剩一人時 */
++  function changeGap() { if (srv()) return Math.max(100, 1000 / Math.max(.5, transport.hz())); const N = nOthers() + 1; const f = typeof opts.rateHz === 'function' ? Math.max(MIN_HZ, Math.min(20, +opts.rateHz(N) || MOVE_HZ)) : Math.max(MIN_HZ, Math.min(MOVE_HZ, BUDGET / (N * N))); return 1000 / f; }   /* opts.rateHz：地圖試玩版自訂頻率 */
+   const hbGap = () => (nOthers() + 1 >= 6 ? HB_GAP_BIG : HB_GAP);
+   function hasChange() { for (const k of dirty) if (!(k in sentJson) || selfJson[k] !== sentJson[k]) return true; return false; }
+ 
+   function schedule() {
+     if (destroyed || !started) return;
+     let delay;
+-    if (!connected || !transport || !nOthers()) delay = null;
++    if (!connected || !transport || quiet()) delay = null;
+     else {
+       const t = now(), since = t - lastSend;
+-      if (needSnap || t - lastSnap > SNAP_EVERY) delay = Math.max(0, URG_GAP - since);
++      if (needSnap || (!srv() && t - lastSnap > SNAP_EVERY)) delay = Math.max(0, URG_GAP - since);
+       else if (hasChange()) delay = Math.max(0, (urgentDirty ? URG_GAP : changeGap()) - since);
+       else delay = Math.max(0, hbGap() - since);
+     }
+@@ -90,13 +97,13 @@
+   }
+   function fullState() { const d = {}; for (const k in self.presence) d[k] = self.presence[k]; return d; }
+   function sendSnap() {
+-    if (!nOthers()) return; const t = now(); seq++;
++    if (quiet()) return; const t = now(); seq++;
+     if (rawSend('f', { p: peerId, u: uid, s: seq, d: fullState() }, nOthers())) { lastSend = t; lastSnap = t; lastSnapSent = t; needSnap = false; for (const k in selfJson) sentJson[k] = selfJson[k]; dirty.clear(); urgentDirty = false; }
+   }
+   function flush() {
+-    if (destroyed || !connected || !transport || !nOthers()) return;
++    if (destroyed || !connected || !transport || quiet()) return;
+     const t = now();
+-    if (needSnap || t - lastSnap > SNAP_EVERY) { sendSnap(); schedule(); return; }
++    if (needSnap || (!srv() && t - lastSnap > SNAP_EVERY)) { sendSnap(); schedule(); return; }
+     const d = {}; let n = 0; for (const k of dirty) if (!(k in sentJson) || selfJson[k] !== sentJson[k]) { d[k] = self.presence[k]; n++; }
+     const since = t - lastSend, need = n ? (urgentDirty ? URG_GAP : changeGap()) : hbGap();
+     if (since + 5 < need) { schedule(); return; }
+@@ -114,7 +121,7 @@
+         for (const k in patch) { const v = clone(patch[k]); if (k in self.presence && same(self.presence[k], v)) continue; (ch || (ch = {}))[k] = v; if (k !== 'hb') { dirty.add(k); if (URGENT.has(k)) urgent = true; } }
+         if (ch) { self.presence = Object.assign({}, self.presence, ch); for (const k in ch) selfJson[k] = sig(ch[k]); if ('hb' in ch) { /* 心跳欄位：只存本機，不當作內容變化；對方靠心跳訊息就知道還活著 */ sentJson.hb = selfJson.hb; } self.updatedAt = now(); cache = null; if (urgent) urgentDirty = true; }
+         else stats.skipped++;
+-        if (urgent && connected && nOthers() && !needSnap && now() - lastSend >= URG_GAP) { flush(); } else schedule();
++        if (urgent && connected && !quiet() && !needSnap && now() - lastSend >= URG_GAP) { flush(); } else schedule();
+       }
+     } catch (e) {}
+     return Promise.resolve();
+@@ -139,8 +146,8 @@
+     if (event === 'b') { if (others.delete(p)) { cache = null; notifyPeers(); schedule(); } return; }
+     if (event !== 'p' && event !== 'f') return;
+     // WebSocket 的成員表由中繼保證。離房通知後，排隊中的舊姿勢或快照不能把人加回來。
+-    if (transport?.name === 'ws' && (!connected || (!others.has(p) && !lastMembers.some(m => m?.peer === p)))) return;
+-    const o = getOther(p, payload.u, true); o.uid = payload.u || o.uid; o.entry.isMe = !!o.uid && o.uid === uid; const t = now(); o.entry.updatedAt = t;
++    if ((transport?.name === 'ws' || srv()) && (!connected || (!others.has(p) && !lastMembers.some(m => m?.peer === p)))) return;
++    const o = getOther(p, payload.u, true); o.uid = payload.u || o.uid; o.entry.isMe = !!o.uid && o.uid === uid; const t = now(); o.entry.updatedAt = t; if (payload.at !== undefined) { o.entry.at = payload.at; o.entry.tier = payload.tier; } /* 單一世界：這筆狀態在對方那邊發生的時間與更新分級 */
+     const d = payload.d && typeof payload.d === 'object' ? payload.d : null, s = typeof payload.s === 'number' ? payload.s : 0;
+     if (event === 'f') {
+       // 重連時 others 仍留著舊位置，不能將離線期間累積的聊天當成新訊息。
+@@ -150,7 +157,7 @@
+     if (!o.hasBase || (o.last && s !== o.last + 1)) { if (o.hasBase) stats.gaps++; if (t - o.qAt > 1000) { o.qAt = t; o.hasBase = o.hasBase && false; rawSend('q', { p: peerId, to: p }, nOthers()); } }
+     o.last = s; if (d && applyD(o, d, false)) notifyPeers();
+   }
+-  function jitterSnap() { if (snapTimer || !nOthers()) return; snapTimer = st(() => { snapTimer = null; if (now() - lastSnapSent > 400) sendSnap(); }, 30 + Math.floor(rnd() * 250)); }
++  function jitterSnap() { if (srv()) return; if (snapTimer || !nOthers()) return; snapTimer = st(() => { snapTimer = null; if (now() - lastSnapSent > 400) sendSnap(); }, 30 + Math.floor(rnd() * 250)); }
+ 
+   /* ---------- 成員（傳輸層回報誰在線）---------- */
+   let lastMembers = [];
+@@ -171,7 +178,7 @@
+         if (!connected) {
+           o.entry.sayBase = null;
+           // 重入前對方可能已經移動。保留身分、隊伍和聊天，等新姿勢與野獸心跳再顯示。
+-          if (transport?.name === 'ws' && o.entry.presence.g === 'm1')
++          if ((transport?.name === 'ws' || srv()) && o.entry.presence.g === 'm1')
+             o.entry.presence = { ...o.entry.presence, s: null, b72: null, w72: null };
+         }
+       }
+@@ -180,6 +187,7 @@
+     else setConnected(false);
+   }
+   function dropSilent() {
++    if (srv()) return; /* 伺服器說離開才算離開 */
+     const t = now(); let ch = false;
+     for (const [p, o] of [...others]) if (t - o.entry.updatedAt > SILENT_DROP && o.entry.presence.r !== 0) { others.delete(p); ch = true; }
+     if (ch) { cache = null; notifyPeers(); schedule(); }
+@@ -192,8 +200,8 @@
+     try {
+       transport = await mkTransport({ stats, peerId, now, setTimeout: st, clearTimeout: ct, getClient: opts.getClient, channel: opts.channel, WebSocket: opts.WebSocket });
+       if (destroyed) { try { transport.destroy(); } catch (e) {} return; }
+-      room.transport = transport.name;
+-      transport.start({ status: onStatus, members: onMembers, message: onMsg }, { uid, peerId });
++      room.transport = transport.name; room.world = transport.world || null;
++      transport.start({ status: onStatus, members: onMembers, message: onMsg, rate: schedule }, { uid, peerId });
+     } catch (e) { transport = null; if (!destroyed) st(begin, 5000); }
+   }
+   function rebuild() { if (destroyed || !transport) return; stats.reconnects++; try { transport.reconnect(); } catch (e) {} }
+@@ -217,7 +225,7 @@
+     connected: () => connected,
+     onConnection(cb, errCb) { if (typeof cb === 'function') connCbs.push(cb); if (typeof errCb === 'function') errCbs.push(errCb); return () => { const i = connCbs.indexOf(cb); if (i >= 0) connCbs.splice(i, 1); }; },
+     onPeers(cb, errCb) { if (typeof cb === 'function') peerCbs.push(cb); if (typeof errCb === 'function') errCbs.push(errCb); return () => { const i = peerCbs.indexOf(cb); if (i >= 0) peerCbs.splice(i, 1); }; },
+-    destroy, stats, peerId, transport: '', __onMsg: onMsg
++    destroy, stats, peerId, transport: '', world: null, __onMsg: onMsg
+   };
+   const errCbs = [];
+   start();

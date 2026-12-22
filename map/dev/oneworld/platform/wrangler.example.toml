@@ -1,0 +1,23 @@
+# 單一世界（推薦案）的設定範例。先部署成獨立的 Worker「realmclimb-world」，不動現行 realmclimb-relay。
+name = "realmclimb-world"
+main = "cf_worker.mjs"
+compatibility_date = "2026-04-07"
+[observability]
+enabled = true
+[[durable_objects.bindings]]
+name = "GATE"
+class_name = "GateDO"
+[[durable_objects.bindings]]
+name = "WORLD"
+class_name = "WorldDO"
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GateDO", "WorldDO"]
+[vars]
+ALLOWED_ORIGINS = "https://preview.realmclimb.pages.dev"   # 正式站網址驗收後再加
+MAX_PLAYERS = "500"
+GATES = "10"
+GATE_CONNS = "60"          # 每個門口最多 60 人；60 人 × 每秒 10 則 ＝ 600 則，低於官方軟上限 1,000
+LOCATION = "apac-ne"       # 東北亞；官方說只是建議，不保證
+AUTH_MODE = "required"
+SUPABASE_URL = "https://<專案>.supabase.co"

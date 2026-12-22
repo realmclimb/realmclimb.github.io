@@ -1,0 +1,5 @@
+/* 500 人同時重連時驗登入憑證要多久（真的 auth.js、本機產生的金鑰、假的公鑰網址）。註解只用區塊註解。 */
+import { verifySupabaseToken } from '../core/auth.js'
+const k = await crypto.subtle.generateKey({ name: 'ECDSA', namedCurve: 'P-256' }, true, ['sign', 'verify']), jwk = { ...(await crypto.subtle.exportKey('jwk', k.publicKey)), kid: 'a' }, b = o => Buffer.from(typeof o === 'string' ? o : JSON.stringify(o)).toString('base64url')
+const T = []; for (let i = 0; i < 500; i++) { const h = b({ alg: 'ES256', kid: 'a' }) + '.' + b({ sub: 'u' + i, exp: 9e9, iss: 'https://x/auth/v1', aud: 'authenticated' }); T.push(h + '.' + Buffer.from(await crypto.subtle.sign({ name: 'ECDSA', hash: 'SHA-256' }, k.privateKey, new TextEncoder().encode(h))).toString('base64url')) }
+const env = { SUPABASE_URL: 'https://x' }, f = async () => ({ ok: true, json: async () => ({ keys: [jwk] }) }); await verifySupabaseToken(T[0], env, f); const c = process.cpuUsage(), t = performance.now(); await Promise.all(T.map(x => verifySupabaseToken(x, env, f))); const d = process.cpuUsage(c); console.log('500 張憑證：', Math.round(performance.now() - t), '毫秒，處理器', Math.round((d.user + d.system) / 1000), '毫秒')

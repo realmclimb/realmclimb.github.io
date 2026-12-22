@@ -1,0 +1,227 @@
+--- /tmp/rv/map/mp/mobsync.mjs	2026-12-22 09:41:19.000000000 +0800
++++ client/map/mp/mobsync.mjs	2026-12-22 13:47:04.345755229 +0800
+@@ -1,5 +1,6 @@
+ import { packPoise, restorePoise, sharedPoise, queueStrike, acknowledge, directRow, settleStrikes } from './stagger_sync.mjs'
+ import { createMobView } from './mobview.mjs'
++import { groupOf } from './mob_groups.mjs'
+ import { createSenbaSync, PEER_TTL } from './senba_sync.mjs'
+ 
+ // T44。房間只搬運 presence。主控送世界快照，其他人只送自己每一世的累計傷害。
+@@ -8,6 +9,8 @@
+ // v3 才有野鹿 150～154，避免選到不會傳鹿的舊主控。
+ // v4 有 48 隻，不能讓只傳 32 隻的 v3 主控接手。
+ // v7 才有岩羊 160～167（12-21 改成野外怪），不能讓不傳岩羊的舊主控接手。
++// 12-22 單一世界：room.world 存在時，每群野獸由伺服器指派一位主控（epoch＝任期），不再全房選一人。
++// 沒有 room.world（舊中繼、單機、既有測試）時走原本的選主，行為不變。
+ const HEARTBEAT_TIMEOUT = 3500
+ const MOB_VERSION = 7 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數值（v6）；12-21 加岩羊（v7）：新舊版本的野獸不同，不同版本不共用野獸快照
+ // 新數值 v8 有千羽收據，v9 增加逐擊序號及僵直快照。兩者不可互選主控；舊數值維持 v7。
+@@ -45,6 +48,16 @@
+       return !!(CB.dead || window.RC_SAFE)
+     },
+   }
++  // 每群的主控。單一世界還沒指派、或全服只剩自己時由本機計算；舊中繼一律回傳全房主控。
++  const claims = new Map() // 群 → 上一次處理過的「主控＋任期」
++  const world2 = () => room.world || null
++  function hostOf(n) {
++    const w = world2()
++    if (!w) return host
++    if (!connected) return ''
++    return w.online <= 1 ? me : w.peerOf(groupOf(n.id))
++  }
++  const mine = (n) => hostOf(n) === me
+   let notified = false
+   let host = '',
+     connected = false,
+@@ -92,7 +105,7 @@
+     const rows = []
+     for (const m of mobs) {
+       if (!m) continue
+-      m.net.follow = host !== me
++      m.net.follow = !mine(m.net)
+       // mine 和 book 含全部傷害。d72 只重送本人直接結算的部分，主控確認的千羽不可再送一次。
+       const ordinary = m.net.mine - (m.net.senba.get(me) || 0)
+       const n = m.net
+@@ -113,6 +126,7 @@
+   })
+   function disconnect() {
+     if (!connected) return
++    claims.clear()
+     connected = false
+     pendingK.length = 0
+     if (timer !== null) window.clearInterval(timer)
+@@ -300,7 +314,8 @@
+     return this.follow
+   }
+   function flushHostHits() {
+-    if (host === me) for (const { id, gen, strike } of pendingK) {
++    for (const { id, gen, strike } of pendingK) {
++      if (!mine(mobs[id].net)) continue
+       const [d, , , , , stag, vx, vy, grade, crit] = strike.row
+       emitHit(id, gen, d, grade, stag, vx, vy, crit, strike.blade)
+       strike.blade = 0 // 之後若要補送傷害，不再補播已送出的附魔
+@@ -334,7 +349,7 @@
+   }
+   function readEvents(a, list) {
+     if (!Array.isArray(list)) return
+-    const first = a.last === null
++    const first = a.last === null && !world2() // 單一世界由伺服器只送新事件，不會有歷史
+     const mask = valid(a.pr.crit72, 65535) ? a.pr.crit72 : 0
+     const blades = valid(a.pr.blade72, 2 ** 48 - 1) ? a.pr.blade72 : 0
+     if (first) a.last = 0
+@@ -349,19 +364,19 @@
+           fx.skill(e)
+           skills++
+         }
+-        if (host === me && e[2] === 'wall') world.taunt(e[3], e[4])
++        if ((host === me || world2()) && e[2] === 'wall') world.taunt(e[3], e[4])
+         continue
+       }
+       if (!valid(e[2], 199)) continue
+       const m = mobs[e[2]]
+       if (!m || m.net.gen !== e[3]) continue
+       const offset = list.length - 1 - i
+-      if (e[1] === 'j' && senba && a.id === host && typeof e[4] === 'string' &&
++      if (e[1] === 'j' && senba && a.id === hostOf(m.net) && typeof e[4] === 'string' &&
+           valid(e[5], 1e6) && valid(e[6], 3) && valid(e[7], 1)) strikeFx(m, e[4], e[5], e[6], !!e[7], Math.floor(blades / 8 ** offset) % 8)
+-      if (e[1] === 'p' && host === me && m.net.attack === e[4] && (m.cb.st === 'strike' || m.cb.st === 'recover'))
++      if (e[1] === 'p' && mine(m.net) && m.net.attack === e[4] && (m.cb.st === 'strike' || m.cb.st === 'recover'))
+         world.stagger(m, 1.3)
+       if (e[1] === 'f') {
+-        if (host === me && valid(e[4], 20) && e[4] > 0 && e.length === 5 && m.cb.st !== 'dead') world.stagger(m, e[4] / 10)
++        if (mine(m.net) && valid(e[4], 20) && e[4] > 0 && e.length === 5 && m.cb.st !== 'dead') world.stagger(m, e[4] / 10)
+         continue
+       }
+       if (
+@@ -379,7 +394,7 @@
+         hits++
+       }
+       // v9 的 k 是主控本人已結算的命中，換手後不得重做打斷。
+-      if (!senba && host === me && m.cb.st !== 'dead') {
++      if (!senba && mine(m.net) && m.cb.st !== 'dead') {
+         m.cb.vx += e[7]
+         m.cb.vy += e[8]
+         if (e[6] < 0 || (e[6] > 0 && !(m.cb.timid && m.cb.st === 'chase' && e[6] < 0.4) && m.cb.immune <= 0 && m.cb.st !== 'wind' && m.cb.st !== 'strike'))
+@@ -407,7 +422,7 @@
+     for (const r of rows.slice(0, 64)) {
+       if (!Array.isArray(r) || !valid(r[0], 199) || !valid(r[2], 1e6)) continue
+       const m = mobs[r[0]]
+-      if (!m || m.net.gen !== r[1] || m.cb.st === 'dead') continue
++      if (!m || !mine(m.net) || m.net.gen !== r[1] || m.cb.st === 'dead') continue
+       if (senba && r.length === 5) {
+         settleStrikes(m, who, r, world, damage, confirmed, dBlade72?.[r[0]])
+         continue
+@@ -629,7 +644,7 @@
+         a.beat = b[0]
+         a.at = now
+       }
+-      if (now - a.at > HEARTBEAT_TIMEOUT) continue
++      if (!world2() && now - a.at > HEARTBEAT_TIMEOUT) continue // 單一世界由伺服器判斷誰還在
+       a.X = s[0]
+       a.Y = s[1]
+       a.mode = !!b[2]
+@@ -646,8 +661,46 @@
+     // 原主控的識別碼通常較小。重連後若還有人能主持，繼續跟隨，
+     // 避免滿三秒就用落後一個網路往返的帳本反搶。全員都在等時由最早者接手。
+     if (!ready && low === me && now - joined >= 3000) rejoining = false
++    // 單一世界：對外仍給一個代表值（除錯顯示用），真正歸屬看 hostOf
++    if (world2()) return world2().online <= 1 || world2().owners.some((o) => o?.[0] === me) ? me : ''
+     return ready || low
+   }
++  // 單一世界的交接：依伺服器給的順序處理「換主控」與「快照」，兩者走同一條連線所以不會倒序。
++  // 接手者先套用伺服器保存的最後快照（血量、傷害帳本、重生代），再開始計算，避免血量回跳與重複掉落。
++  function handover() {
++    const w = world2()
++    for (const f of w.take()) {
++      if (f.epoch !== w.epochOf(f.g) && !f.set) continue // 上一任期的殘留
++      // 自己接手時只有「指派」附的快照可信；之後同任期若再收到自己的列就略過
++      for (const r of f.rows)
++        if (r?.[0] === 'senba') senba?.adopt(r)
++        else if ((f.set || f.peer !== me) && groupOf(r?.[0]) === f.g) apply(r)
++    }
++    for (const m of mobs) {
++      if (!m) continue
++      const n = m.net, who = hostOf(n), g = groupOf(n.id), tag = who + ':' + (w.online <= 1 ? 'solo' : w.epochOf(g))
++      if (claims.get(n.id) === tag) continue
++      claims.set(n.id, tag)
++      if (who === me) {
++        if (n.follow) {
++          if (n.seen) {
++            m.X = n.goalX
++            m.Y = n.goalY
++            m.head = n.goalF
++            world.adopt(m)
++          }
++          resetBody(m)
++        }
++      } else if (!n.follow) {
++        world.freePack(m)
++        if (senba) m.cb.pz = null
++        // 沒有人主持時停在原地，保留看過的樣子；有新主控才等他的快照
++        if (who) n.seen = false
++      }
++      n.follow = who !== me
++      n.focus = null
++    }
++  }
+   function tick(dt) {
+     if (doc?.hidden) return
+     const now = performance.now()
+@@ -665,13 +718,16 @@
+       connected = true
+       beat = 0
+       timer = globalThis.window?.setInterval?.(pulse, 500) ?? null
+-    } else if (host === me && now - beat > HEARTBEAT_TIMEOUT) {
++    } else if (host === me && now - beat > HEARTBEAT_TIMEOUT && !world2()) {
+       // 整個分頁凍結時連計時器也會停。恢復後先接受仍在運作的主控。
+       rejoining = true
+     }
+     lastTick = now
+     const next = elect(now)
+-    if (next !== host) {
++    if (world2()) {
++      host = next
++      handover()
++    } else if (next !== host) {
+       host = next
+       lastFrame = null
+       for (const m of mobs)
+@@ -700,7 +756,7 @@
+         a.events = pr.e72
+         readEvents(a, pr.e72)
+       }
+-      if (a.id === host && Array.isArray(pr.w72) && lastFrame !== pr.w72) {
++      if (!world2() && a.id === host && Array.isArray(pr.w72) && lastFrame !== pr.w72) {
+         // 同一主控送來的舊快照不能把已解除的必暴或已使用的命中序號倒回去。
+         if (senba && (!valid(pr.mobFrame, 1e12) || pr.mobFrame <= (a.frame || 0))) continue
+         if (senba) a.frame = pr.mobFrame
+@@ -720,12 +776,16 @@
+       ledger(me, dmg)
+       for (let i = 1; i < players.length; i++) ledger(players[i].id, players[i].pr)
+       if (senba) {
+-        for (const p of yielded) senba.settle(p.peer, p.presence.sc72)
+-        senba.settle(me, requests)
+-        for (let i = 1; i < players.length; i++) senba.settle(players[i].id, players[i].pr.sc72)
++        const scopes = world2() ? [...new Set(mobs.filter((m) => m && mine(m.net)).map((m) => groupOf(m.net.id)))] : [undefined]
++        for (const g of scopes) {
++          const only = g === undefined ? undefined : (m) => groupOf(m.net.id) === g
++          for (const p of yielded) senba.settle(p.peer, p.presence.sc72, g, only)
++          senba.settle(me, requests, g, only)
++          for (let i = 1; i < players.length; i++) senba.settle(players[i].id, players[i].pr.sc72, g, only)
++        }
+       }
+-      if (players.length > 1) {
+-        for (const m of mobs) if (m) rows.push(pack(m))
++      if (world2() ? world2().online > 1 : players.length > 1) {
++        for (const m of mobs) if (m && mine(m.net)) rows.push(pack(m))
+         senba?.pack(rows)
+       }
+     }
+@@ -745,6 +805,7 @@
+   return {
+     tick,
+     skill,
++    hostOf: (id) => (mobs[id] ? hostOf(mobs[id].net) : ''),
+     shots: fx.shots,
+     crane: senba?.submit,
+     get host() {

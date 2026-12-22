@@ -1,0 +1,55 @@
+/* 平台層（一）：一般主機上的 Node 程序。核心邏輯全部在 core/，這裡只接 WebSocket 與計時器。
+   GATES=0（預設）：門口與世界在同一個程序直接呼叫，對應「丙：一台主機」與「甲：單一 Durable Object」。
+   GATES=10：同一程序裡放 10 個門口，彼此只用序列化後的資料往來，用來量「乙」每個物件各自的負載。
+   註解只用區塊註解。 */
+import http from 'node:http'
+import { createRequire } from 'node:module'
+import { World } from '../core/world.mjs'
+import { Gate } from '../core/gate.mjs'
+import { TICK_MS } from '../core/proto.mjs'
+import { pathToFileURL } from 'node:url'
+
+export function cluster({ gates = 0, world = {}, gate = {}, verify, wire = gates > 0 } = {}) {
+  const W = new World(world), list = [], busy = { world: 0, gates: Array(Math.max(1, gates)).fill(0), linkB: 0, linkN: 0 }
+  const clock = () => performance.now()
+  for (let i = 0; i < Math.max(1, gates); i++) {
+    const pass = (items, bin) => { if (!wire) return [items, bin]; const s = JSON.stringify(items); busy.linkN++; busy.linkB += s.length + bin.length; return [JSON.parse(s), bin.slice()] }
+    const g = new Gate(gate, { id: i, verify, up: (it, b) => { const [x, y] = pass(it, b), t = clock(); W.up(i, x, y); const d = clock() - t; busy.world += d; busy.gates[i] -= d } })
+    W.attach(i, (it, b) => { const [x, y] = pass(it, b), t = clock(); g.down(x, y); const d = clock() - t; busy.gates[i] += d; busy.world -= d })
+    list.push(g)
+  }
+  const step = () => {
+    const now = Date.now(); let t = clock()
+    list.forEach((g, i) => { t = clock(); g.flush(now); busy.gates[i] += clock() - t })
+    t = clock(); W.tick(now); busy.world += clock() - t
+    list.forEach((g, i) => { t = clock(); g.fan(now); busy.gates[i] += clock() - t })
+  }
+  return { world: W, gates: list, step, busy }
+}
+
+export function serve({ port = 0, host = '127.0.0.1', WebSocketServer, onStep, origins, tickMs = TICK_MS, ...opts }) {
+  const C = cluster(opts), srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ ok: true, online: C.world.online, wait: C.world.wait.length })) })
+  const wss = new WebSocketServer({ server: srv, maxPayload: 65536, perMessageDeflate: false })
+  wss.on('connection', (ws, req) => {
+    if (origins && !origins.includes(req.headers.origin)) return ws.close(1008, 'origin')
+    /* 名額：先填滿前面的門口，人少時只動到一個 */
+    const g = C.gates.length === 1 ? C.gates[0] : C.gates.find(x => x.conns.size < x.cfg.maxConns); const c = g && g.open(ws, Date.now(), opts.trustProxy ? req.headers['cf-connecting-ip'] || '' : '')
+    if (!c) return ws.close(4003, 'full')
+    ws.on('message', (d, bin) => { const t = performance.now(); g.message(c, bin ? d : d.toString()); C.busy.gates[C.gates.indexOf(g)] += performance.now() - t })
+    ws.on('close', code => g.closed(c, code === 1000 || code === 1001)); ws.on('error', () => {})
+  })
+  /* 固定節拍：落後就跳過，不補跑，避免越追越慢 */
+  let next = performance.now() + tickMs, stop = false
+  const loop = () => { if (stop) return; const t0 = performance.now(), late = t0 - next; C.step(); const t1 = performance.now(); onStep?.(t1 - t0, late); next += tickMs; if (t1 > next) next = t1 + tickMs; setTimeout(loop, Math.max(0, next - performance.now())) }
+  setTimeout(loop, tickMs)
+  return new Promise(ok => srv.listen(port, host, () => ok({ ...C, port: srv.address().port, wss, close() { stop = true; for (const w of wss.clients) w.terminate(); wss.close(); srv.close() } })))
+}
+
+/* 直接執行：PORT、HOST、MAX_PLAYERS、AUTH_MODE（預設 required）、SUPABASE_URL、ORIGINS */
+if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  const env = process.env, { WebSocketServer } = createRequire(env.WS_FROM || import.meta.url)('ws')
+  const { verifySupabaseToken } = await import('../core/auth.js')
+  const s = await serve({ port: +env.PORT || 8787, host: env.HOST || '127.0.0.1', WebSocketServer, origins: env.ORIGINS?.split(','), trustProxy: env.TRUST_PROXY === '1', gates: +env.GATES || 0,
+    world: { maxPlayers: +env.MAX_PLAYERS || 500 }, gate: { auth: env.AUTH_MODE || 'required' }, verify: t => verifySupabaseToken(t, env) })
+  console.log('單一世界伺服器：埠', s.port)
+}

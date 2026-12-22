@@ -1,0 +1,18 @@
+--- /tmp/rv/map/mp/peer_verify.test.mjs	2026-12-22 09:41:19.000000000 +0800
++++ client/map/mp/peer_verify.test.mjs	2026-12-22 13:08:50.587785742 +0800
+@@ -6,6 +6,7 @@
+ import { readFileSync } from 'node:fs'
+ import { runInNewContext } from 'node:vm'
+ import { shownTitle, shownWear, wantCid, peerCid, limitedTitle, LIMITED_WEAR } from './peer_verify.mjs'
++import { gapOf } from './remote_time.mjs'
+ import { titleId } from '../dev/game/titles.mjs'
+ import { appearance, peerCode } from '../dev/game/cosmetics.mjs'
+ import { createTitleVerifier, createCosmeticVerifier } from '../dev/game/hidden_server.mjs'
+@@ -67,6 +68,7 @@
+     NS: 8,
+     AQ: 8,
+     SEND_MS: 100,
++    room: null, gapOf, // 12-22 單一世界：mp.js 多了 remote_time.mjs 的延後量
+     performance: { now: () => ctx.clock },
+     clock: 1000,
+     document: { createTextNode: (t) => ({ data: t }) },

@@ -1,0 +1,1133 @@
+/* 登界 REALMCLIMB 地圖試玩版：多人連線＋雲端存檔（12-15）
+   沿用舊版（萬獸原野）同一套伺服器與資料表，不改伺服器、不開新表：
+   - 連線：./room.js（js/sb/room.js 的複本，加了 rateHz 選項與聊天起始序號；原檔舊版在用不改）→ config.js 的 relayUrl（Cloudflare Durable Object 中繼，房間 realmclimb-08）。
+     舊版遊戲也在同一房間：舊版只畫 presence 有數字 x 的人，所以這裡完全不用 x 這個鍵，改用 g（遊戲代號 'm1'）＋ s（狀態陣列）；
+     這裡也只畫 g==='m1' 的人，兩邊互不干擾。
+   - 身分／存檔：../../js/sb/client.js 匿名登入（session 存在這個瀏覽器的 localStorage）＋ db.js 的 players/<uid>。
+     存在既有存檔 JSON 的 map1 欄位（進度）與 map1pos 欄位（位置）（player_update 淺合併，不會蓋掉舊版遊戲的其他欄位）；還沒有存檔列時才用 player_set 建立。
+     12-15 起改成事件式即時存檔（升級、任務、配點、擊殺、位置分級合併，見 ./save.js），右上顯示存檔狀態。
+   - 連不上（沒網路、伺服器擋、Supabase 掛了）：遊戲照常單機玩；本機 localStorage 照舊，重整一樣接續。
+   presence 欄位：
+     g：'m1'｜n：名字｜k：外觀設定碼（rc_look；room.js 只送有變的欄位，所以名字與外觀只在加入時（快照）與改變時送）
+     style：單手劍款式（獨立於 k，缺值視為原劍）
+     tt：稱號 id 或 null。
+     ci：角色編號（rc_cid）或 null。0.17 v9：只有隱藏任務的核對打開、而且自己戴著限定稱號或限定外觀時才帶，別人用它向伺服器核對（./peer_verify.mjs）。
+     cosmetics：頭、背、腰三個位元，缺值視為空。別人的限定稱號、限定外觀要伺服器核對通過才畫（./peer_verify.mjs；查詢中、失敗、總開關關閉＝不畫）。
+     cloak：披肩 id（'cloak_wolf' 或空字串，12-17 起）
+     s：[X, Y, 高度, 朝向(弧度，就是 hero.rotation.y), 動作片段名, 片段時間, 播放倍率, 只播一次(0/1), 重播序號, 拔劍進度（千分比，收劍為負）]
+   網址參數：?mp=0 關閉｜?mp=1 自動化瀏覽器也開（預設 navigator.webdriver 時不連線，冒煙測試不受影響）｜?relay=wss://… 換中繼（room.js 原有）｜
+     ?sbfake=… 假後端（client.js 原有，測試用）｜?nopos 進遊戲不回到上次位置。
+   每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
+
+import { accepts, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
+import { chatOutbox, receiveChat } from './chat.mjs';
+import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
+import { createWear } from '../dev/game/cosmetic_wear.mjs';
+import { swordStyle } from '../dev/game/sword_styles.mjs';
+import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game/titles.mjs';
+import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
+import { lagOf, gapOf, ease } from './remote_time.mjs'; /* 12-22 單一世界：依更新分級決定畫面延後多少 */
+import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
+
+const Q = new URLSearchParams(location.search);
+const OFF = window.RC_BAL_TRIAL === true || Q.get('mp') === '0' || (navigator.webdriver && !Q.has('mp'));
+const GAME = 'm1', POS_KEY = 'mp_pos', GUEST_KEY = 'mp_guest';
+const SEND_MS = 100;            /* 自己狀態最多每秒 10 次（只在有變化時送） */
+const INTERP_MS = 150;          /* 其他玩家：畫面落後 0.15 秒做內插，網路抖動也平順 */
+const NEAR = 35, MID = 80, FAR = 150;
+const LOG = (...a) => { try { console.log('[mp]', ...a); } catch (e) {} };
+const ls = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+const withTimeout = (p, ms, what) => new Promise((ok, no) => { const t = setTimeout(() => no(Object.assign(new Error((what || 'op') + ' timeout'), { code: 'timeout' })), ms); Promise.resolve(p).then(v => { clearTimeout(t); ok(v); }, e => { clearTimeout(t); no(e); }); });
+
+/* 本頁一開始的角色 id：要在任務初始化之前記下（任務初始化發現沒有 rc_cid 會自動補一個新的，不能把它當成「玩家重新創角」） */
+const CID0 = ls.get('rc_cid') || '';
+
+/* ---------- 名字、外觀 ---------- */
+let evName = '', evLook = null;
+function myName() {
+  const n = (evName || ls.get('rc_name') || '').trim();
+  if (n) return n.slice(0, 16);
+  let g = ls.get(GUEST_KEY); if (!g) { g = '旅人' + String(Math.floor(1000 + Math.random() * 9000)); ls.set(GUEST_KEY, g); }
+  return g;
+}
+const myLook = () => (evLook != null ? evLook : ls.get('rc_look') || '');
+addEventListener('rc:player', e => { const d = e && e.detail || {}; if (typeof d.name === 'string') evName = d.name; if (d.look != null) evLook = typeof d.look === 'string' ? d.look : (() => { try { return btoa(unescape(encodeURIComponent(JSON.stringify(d.look)))); } catch (x) { return ''; } })(); idSync(); saver.request('player'); });
+
+/* ---------- 畫面右上：連線狀態＋存檔狀態（「線上 N 人｜已同步」） ---------- */
+const hud = document.createElement('div'); hud.id = 'mpHud'; hud.innerHTML = '<i></i><span class="n"></span><span class="sv" hidden></span>';
+const hudN = hud.children[1], hudSv = hud.children[2];
+const css = document.createElement('style');
+css.textContent = '#mpHud{position:fixed;top:10px;right:270px;z-index:11;pointer-events:none;font:600 12px system-ui,sans-serif;color:#e6eef5;background:rgba(15,27,38,.72);border-radius:10px;padding:3px 9px;white-space:nowrap}#mpHud i{display:inline-block;width:7px;height:7px;border-radius:50%;margin-right:5px;background:#888;vertical-align:1px}#mpHud.on i{background:#5fd07a}#mpHud.wait i{background:#e0b040}'
+  + '#mpHud .sv{margin-left:8px;padding-left:8px;border-left:1px solid rgba(230,238,245,.28);font-weight:500;color:#b8c6d3}#mpHud .sv.ok{color:#9fdcb0}#mpHud .sv.busy{color:#ecd59a}#mpHud .sv.off,#mpHud .sv.stop{color:#f0b48a}'
+  + 'body:not(.dev) #mpHud{right:14px}@media(max-width:700px){#mpHud{top:auto;right:auto;left:50%;transform:translateX(-50%);bottom:6px;font-size:11px}}'
+  + '#mpAsk{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(6,12,18,.55)}#mpAsk>div{max-width:min(420px,88vw);background:rgba(15,27,38,.94);color:#e6eef5;border-radius:12px;padding:18px 20px;font:500 14px/1.6 system-ui,sans-serif;box-shadow:0 8px 30px rgba(0,0,0,.4)}#mpAsk b{display:block;font-size:15px;margin-bottom:6px}#mpAsk button.alt{background:#4a5b6a;color:#e6eef5}#mpAsk button{margin-top:12px;font:600 13px system-ui,sans-serif;color:#0f1b26;background:#e6c46a;border:0;border-radius:8px;padding:7px 16px;cursor:pointer}';
+function hudSet(cls, txt) { if (hud.className !== cls) hud.className = cls; if (hudN.textContent !== txt) hudN.textContent = txt; }
+const SVTXT = { synced: ['ok', '已同步'], saving: ['busy', '儲存中…'], offline: ['off', '離線（進度保存在本機）'], conflict: ['stop', '已暫停（有較新進度）'], tab: ['stop', '已暫停（另一個分頁）'] };
+function svHud(s) { const v = SVTXT[s]; if (!v) { hudSv.hidden = true; return; } hudSv.hidden = false; if (hudSv.className !== 'sv ' + v[0]) hudSv.className = 'sv ' + v[0]; if (hudSv.textContent !== v[1]) hudSv.textContent = v[1]; }
+function mountHud() { if (!hud.parentNode && document.body) { document.head.appendChild(css); document.body.appendChild(hud); } }
+if (OFF) { /* 關閉時不顯示 */ } else { mountHud(); hudSet('wait', '連線中…'); }
+
+/* ---------- 等地圖建好（index.html 在初始化最後放 window.__mpHost） ---------- */
+let H = null;
+const hostP = new Promise(ok => { const t = () => { if (window.__mpHost) { H = window.__mpHost; ok(H); } else setTimeout(t, 200); }; t(); });
+
+/* ============================== 雲端存檔 ==============================
+   排程、版本、衝突判斷在 ./save.js；這裡接上 Supabase（db.js 的 players/<uid>）、localStorage、畫面提示。
+   uid 一律來自 client.js 的 ensureSession（之後綁 Google 帳號 linkIdentity 時 uid 不變，存檔照用） */
+function deviceId() { let v = ls.get('dengjie-device'); if (!v) { v = 'd' + Math.random().toString(36).slice(2, 12); ls.set('dengjie-device', v); } return v; }
+const DEV = deviceId();
+const SV = { uid: null, db: null, doc: null, client: null, tok: '', base: '', key: '', err: '', passive: '' };
+/* 雲端快照收哪些鍵：所有 rc_ 鍵，但「每個角色一份」的鍵（rc_<名稱>_<角色 id>）只收目前角色（rc_cid）的，
+   舊角色（重新創角前）的任務、背包、掉落、商店…不收，免得重新創角幾次就把 40000 字元上限吃光。
+   新增每角色的鍵請照 rc_<名稱>_<rc_cid> 命名並把名稱加進 PERCHAR。總量超過上限時，先收角色核心資料。 */
+
+const CORE = /^rc_(?:cid|name|look|grow)$/, SKIPPED = new Set();
+function collectLS() {
+  const o = {}; let total = 0; const cid = ls.get('rc_cid') || '';
+  const keys = [];
+  try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k || !accepts(k, cid)) continue;   /* 別的角色的資料 */
+    keys.push(k); } } catch (e) {}
+  /* 角色核心 → 目前角色的每角色資料 → 其他（設定等）；同一類依名稱排序（每次結果一樣，版本比對才穩定） */
+  const rank = k => (CORE.test(k) ? 0 : PERCHAR.test(k) ? 1 : 2);
+  keys.sort((a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0));
+  for (const k of keys) { const v = ls.get(k); if (v == null || v.length > 16000) continue; if (total + v.length + k.length > 40000) { if (!SKIPPED.has(k)) { SKIPPED.add(k); LOG('雲端快照超過上限，略過', k); } continue; } o[k] = v; total += v.length + k.length; }
+  return o;
+}
+function curPos() {
+  /* 12-15 Astra #94 審查 P1：創角中主角站在出生點，不是任何角色的位置：存檔照用本機記著的（舊角色）位置 */
+  if (H && H.P && Number.isFinite(H.P.X) && !H.ccMode) { const P = H.P; return { X: Math.round(P.X * 100) / 100, Y: Math.round(P.Y * 100) / 100, y: Math.round(P.y * 100) / 100, f: Math.round(P.head * 1000) / 1000 }; }
+  try { const p = JSON.parse(ls.get(POS_KEY) || 'null'); if (p && Number.isFinite(p.X)) return p; } catch (e) {}
+  return null;
+}
+/* 本機位置：每 5 秒＋離開頁面（另一個分頁接手後就不寫，免得蓋掉它的位置） */
+function keepPosLocal() {
+  // 離線巡檢會傳送到各站，包含 pagehide 都不應把臨時座標寫入角色。
+  if (OFF && Q.get('bench') === '1080' && window.__t204?.status === 'running') return;
+  if (!activeOwner() || saver.S.conflict || !H || H.ccMode) return; const p = curPos(); if (p && H) { p.cid = ls.get('rc_cid') || ''; const j = JSON.stringify(p); if (j !== ls.get(POS_KEY)) { ls.set(POS_KEY, j); ls.set('mp_post', String(saver.moveT() > (+ls.get('mp_post') || 0) ? saver.moveT() : Date.now())); } } }   /* mp_post：本機位置最後變動時間（跟雲端 map1pos 比新舊）；12-15 #110：創角中不寫、位置綁 rc_cid */
+const rpcErr = async (r, j) => { let D = null; try { D = await import('../../js/sb/db.js'); } catch (e) {} return D ? D.mapError((j && j.error) || j || { message: 'error' }, r && r.status) : Object.assign(new Error('error'), { code: 'error' }); };
+const remote = {
+  async get() { const g = await SV.doc.get(); return g && g.exists ? g.data() : null; },
+  /* 沒有存檔列（not_found）才建立：建立前再讀一次確認還是沒有（舊版可能剛好建好角色），盡量不整列覆蓋（伺服器裝了 player_save_v 後由它原子建列，不走這裡） */
+  async update(patch) { try { await SV.doc.update(patch); } catch (e) { if (!(e && e.code === 'not_found')) throw e; const d = await remote.get(); if (d) await SV.doc.update(patch); else await SV.doc.set(patch); } },
+  /* 伺服器裝了 save_version.sql 的 player_save_v 才會成功；沒有 → schema_missing，save.js 之後改用讀取比對 */
+  async saveV(patch, sv, base, dev) {
+    const res = await withTimeout(SV.client.rpc('player_save_v', { p_patch: patch, p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: dev }), 7500, 'player_save_v');
+    if (res && res.error) throw await rpcErr(res, res);
+    const d = res && res.data; if (d && d.ok === false) return { conflict: { sv: +d.sv, dev: d.dev, t: +d.t || 0 } };
+    if (d && d.stale && sv) return { stale: +d.sv, pos: d.pos !== false };
+    return { ok: true, pos: !(d && d.pos === false) };   /* pos:false＝伺服器判定這次的位置較舊、沒寫入 */
+  },
+  /* 離頁 keepalive：還不確定伺服器有沒有 player_save_v 時也先用它（useV）；HTTP 成功但伺服器判定過期（stale）或拒絕，都不算寫入成功 */
+  keepalive(patch, sv, base, useV) {
+    if (!SV.tok || !SV.base) return null;
+    const body = JSON.stringify(useV ? { p_patch: patch, p_key: SAVE_KEY, p_sv: sv || null, p_base: base, p_dev: DEV } : { p_patch: patch }); if (body.length > 60000) return null;
+    try { return fetch(SV.base + '/rest/v1/rpc/' + (useV ? 'player_save_v' : 'player_update'), { method: 'POST', keepalive: true, headers: { 'Content-Type': 'application/json', apikey: SV.key || '', Authorization: 'Bearer ' + SV.tok }, body }).then(async r => { if (!r.ok) return false; if (useV) { const j = await r.json().catch(() => null); return !!(j && j.ok === true && !j.stale && !(patch[PKEY] && j.pos === false)); } return true; }, () => false); } catch (e) { return null; }   /* 位置被伺服器判定較舊（pos:false）也不算送出 */
+  },
+};
+// 登出、換帳號、分頁交接後，舊頁的定時器也不能再改共用的本機資料。
+function activeOwner(local = false) {
+  const owner = ls.get('realm.map.owner');
+  if (SV.passive || ls.get('realm.map.signout') || ls.get('realm.map.switch')) return false;
+  if (local && saver.S.paused === 'local') return !owner || owner === ls.get('mp_uid');
+  return !saver.S.paused && (!owner || !SV.uid || owner === SV.uid);
+}
+function remember(m) {
+  if (m?.sv && m.ls && activeOwner())
+    ls.set('mp_common', JSON.stringify({ uid: SV.uid, sv: +m.sv, ls: progressOf(m) }));
+}
+// 只在版本 RPC 能原子拒絕過期寫入時重試一次。讀取期間有第三份更新就停止。
+async function reconcile(m, mp) {
+  if (!activeOwner() || !m?.sv || m.cid !== ls.get('rc_cid') || !m.ls || saver.S.vrpc === false) return false;
+  let common;
+  try { common = JSON.parse(ls.get('mp_common')); } catch { return false; }
+  if (common?.uid !== SV.uid || common.sv !== saver.base() || common.sv >= +m.sv) return false;
+  const merged = mergeProgress(common.ls, collectLS(), progressOf(m));
+  if (!merged) return false;
+  const sv = Math.max(saver.ver(), +m.sv) + 1;
+  const pos = posOk(mp, +m.sv, m.cid) && (!m.pos || +mp.t >= +m.t) ? mp : m.pos;
+  const snap = { ...m, sv, ls: merged, pos, dev: DEV, t: Date.now() };
+  SV.reconciling = true;
+  let r;
+  try { r = await remote.saveV({ [SAVE_KEY]: snap }, sv, +m.sv, DEV); }
+  finally { SV.reconciling = false; }
+  if (!r.ok || !activeOwner()) return false;
+  // 不能讓這頁記憶體中的舊背包、技能再覆蓋整合結果。交給重新載入走完整讀回流程。
+  ls.set('mp_yield', String(sv));
+  saver.pause('merged');
+  ask('已合併兩台裝置的進度', '兩邊修改了不同的資料，已一起存到雲端。請重新載入以使用合併後的進度。', '重新載入');
+  return true;
+}
+async function conflict(c) {
+  if (!activeOwner()) return;
+  try {
+    const data = await remote.get();
+    if (await reconcile(data?.[SAVE_KEY], data?.[PKEY])) return;
+  } catch (e) { LOG('無法安全合併存檔', e.message); }
+  if (!activeOwner()) return;
+  try {
+    localStorage.setItem('realm.map.conflict.' + SV.uid, JSON.stringify(collectLS()));
+    ls.set('mp_yield', String(c.sv));
+  } catch { LOG('無法備份本機分歧，重開後再比較'); }
+  ask('雲端有較新的進度', '兩邊的變更無法安全合併。已暫停存檔，重新載入會使用雲端進度。', '重新載入');
+}
+const saver = createSaver({ ls, onAck: remember, dev: DEV, collect: collectLS, cid: () => ls.get('rc_cid') || '', pos: curPos, remote, log: LOG, onState: s => { if (!OFF && !SV.passive) svHud(s); }, onConflict: conflict });
+
+/* 提示框（分頁衝突、雲端較新）：擋住畫面與操作，免得繼續玩出會被丟掉的進度 */
+function ask(title, text, btn) {
+  if (document.getElementById('mpAsk')) return;
+  const w = document.createElement('div'); w.id = 'mpAsk'; w.innerHTML = '<div><b></b><span></span><br><button type="button"></button></div>';
+  w.querySelector('b').textContent = title; w.querySelector('span').textContent = text; const b = w.querySelector('button'); b.textContent = btn; b.onclick = () => location.reload();
+  mountHud(); document.body.appendChild(w); window.RC_MODAL = window.RC_SAFE = true;
+}
+/* 二選一（進度分歧、換帳號）：選完才開始雲端存檔 */
+function choose(title, text, a, b) {
+  return new Promise(ok => {
+    const w = document.createElement('div'); w.id = 'mpAsk'; w.innerHTML = '<div><b></b><span></span><br><button type="button"></button> <button type="button" class="alt"></button></div>';
+    w.querySelector('b').textContent = title; w.querySelector('span').textContent = text;
+    const [b1, b2] = w.querySelectorAll('button'); b1.textContent = a; b2.textContent = b;
+    const done = v => { w.remove(); window.RC_MODAL = window.RC_SAFE = false; ok(v); };
+    b1.onclick = () => done(1); b2.onclick = () => done(2);
+    mountHud(); document.body.appendChild(w); window.RC_MODAL = window.RC_SAFE = true;
+  });
+}
+const lvOf = o => { try { return (JSON.parse((o && o.rc_grow) || 'null') || {}).lv || 1; } catch (e) { return 1; } };
+const when = t => { try { return new Date(+t).toLocaleString(); } catch (e) { return ''; } };
+/* 同一個瀏覽器開兩個分頁：本機資料共用，最後開的分頁接手，其他分頁暫停存檔並提示 */
+const TAB = Math.random().toString(36).slice(2, 10);
+try {
+  const bc = new BroadcastChannel('rc_save');
+  bc.onmessage = e => { const d = e && e.data; if (!d || d.t !== 'hi' || d.id === TAB || OFF || SV.passive) return; saver.leave(); SV.passive = 'tab'; saver.pause('tab'); svHud('tab'); ask('角色已在另一個分頁開啟', '同一個角色同時只能在一個分頁遊玩，這個分頁已暫停存檔（進度不會遺失）。要在這裡繼續，請按下方按鈕。', '在這裡繼續'); };
+  if (!OFF) bc.postMessage({ t: 'hi', id: TAB });
+} catch (e) {}
+
+// 另一頁開始登出或換帳號時，停止舊角色的本機與雲端寫入，包含離頁補送。
+addEventListener('storage', e => {
+  if (OFF || (saver.S.paused && saver.S.paused !== 'local')) return;
+  if ((e.key === 'realm.map.signout' || e.key === 'realm.map.switch') && e.newValue ||
+      (e.key === 'realm.map.owner' && SV.uid && e.newValue !== SV.uid)) {
+    saver.pause('uid');
+    ask('登入身分已變更', '另一個分頁已切換帳號，請重新載入。', '重新載入');
+  }
+});
+async function cloudInit() {
+  const C = await withTimeout(import('../../js/sb/client.js'), 10000, 'load client');
+  if (!C.configured()) throw new Error('not_configured');
+  const D = await withTimeout(import('../../js/sb/db.js'), 10000, 'load db');
+  const me = await withTimeout(C.ensureSession(), 12000, 'session');
+  SV.uid = me.id; SV.db = D.createDb(); SV.doc = SV.db.doc('players/' + SV.uid);
+  try { const { SB } = await import('../../js/sb/config.js'); SV.base = String(SB.url || '').replace(/\/+$/, ''); SV.key = C.sbKey(); } catch (e) {}
+  try { const c = await C.getClient(); if (c.restBase) SV.base = c.restBase; /* 假後端 */ SV.client = c; await refreshTok();
+    if (!SV.wired) SV.wired = true, c.auth.onAuthStateChange((ev, s) => { if (s?.user?.id === SV.uid && s.access_token) SV.tok = s.access_token;
+      /* 換成另一個帳號（uid 不同）：這份本機進度屬於原帳號，停止寫入（綁定 Google 帳號 linkIdentity 的 uid 不變，不會走到這裡） */
+      if ((ev === 'SIGNED_OUT' || (s?.user && SV.uid && s.user.id !== SV.uid)) && !saver.S.paused) { saver.pause('uid'); svHud('conflict'); ask('登入身分已變更', '目前登入的帳號和這份進度不同，已暫停雲端存檔。重新載入就會讀取目前帳號的進度。', '重新載入'); } }); } catch (e) {}
+  const d = await remote.get(); const m = d && d[SAVE_KEY], mp = d && d[PKEY];
+  /* 12-15 Astra #110 二審 P1：雲端回應可能在創角途中或確認新角色之後才到。先拿到 GET 結果，再等創角結束（saver 還沒 start，不會存檔），
+     之後每次要套用雲端資料前都重新問一次「這一頁是不是剛確認了新角色」（newChar＝本頁的 ccNew，不看 localStorage 的 cid）。
+     是新角色 → 雲端那份是重新創角前的角色：restore／diverge 改成 push、雲端位置也不套用。換了帳號（otherUid）照 #109 的換帳號保護優先，不自動 push */
+  const ccBusy = () => document.body.classList.contains('ccm') || !!(H && H.ccMode);
+  while (ccBusy()) await new Promise(r => setTimeout(r, 500));
+  if (SV.passive || saver.S.paused) return;   /* 等待期間另一個分頁接手了 */
+  const newChar = () => !!(H && H.ccNew);
+  const num = k => { const v = +ls.get(k); return Number.isFinite(v) ? v : 0; };
+  const pk = saver.peek();
+  /* 換了帳號（uid 跟上次同步的不同）：這台的本機進度屬於別的帳號，不能直接推上去 */
+  const lastUid = ls.get('mp_uid') || '', otherUid = !!(lastUid && lastUid !== SV.uid);
+  const L = { sv: pk.sv, base: otherUid ? 0 : num(K.base), t: pk.t, dev: DEV, cid: CID0, legacyT: num(K.legacyT) };
+  let dec = decide(L, m);
+  /* 上次在這台發現雲端較新、玩家按了重新載入：採用雲端 */
+  const y = num('mp_yield'); if (y) { if (m && +m.sv >= y) dec = 'restore'; ls.set('mp_yield', ''); }
+  const csv = m && Number.isFinite(+m.sv) ? +m.sv : 0;
+  if (otherUid) dec = m && m.ls ? 'restore' : 'uid';
+  LOG('雲端存檔：雲端版本', csv, '本機版本', L.sv, '→', dec);
+  if (newChar() && !otherUid && (dec === 'restore' || dec === 'diverge')) { LOG('雲端存檔是重新創角前的角色，不讀回，改存新角色'); dec = 'push'; }
+  if (dec === 'diverge') {
+    try { if (await reconcile(m, mp)) return; } catch (e) { LOG('無法安全合併存檔', e.message); }
+    if (SV.passive || saver.S.paused) return;
+    const lsNow = collectLS();
+    const v = await choose('兩邊的進度不一樣', '雲端（' + when(m.t) + '，Lv.' + lvOf(m.ls) + '）和這台（' + when(L.t) + '，Lv.' + lvOf(lsNow) + '）各有對方沒有的進度。請選擇要保留哪一份，另一份會被取代。', '用雲端的進度', '用這台的進度');
+    dec = v === 1 ? 'restore' : 'push';
+  } else if (dec === 'uid') {
+    const v = await choose('換了登入帳號', '這台電腦的進度是另一個帳號的，目前登入的帳號在雲端還沒有存檔。要把這台的進度存到目前的帳號嗎？', '存到目前帳號', '先不要（只存在這台）');
+    if (v !== 1) { saver.pause('local'); svHud('offline'); return; }
+    dec = 'push';
+  }
+  if (SV.passive || saver.S.paused) return;
+  if (dec === 'restore' && newChar() && !otherUid) dec = 'push';   /* 選擇框開著時才確認新角色：套用前再確認一次 */
+  if (dec === 'restore' && restore(m, mp, csv)) return;   /* 重新載入中 */
+  /* 進度相同或本機較新時，位置另外比：另一台裝置只移動（只更新 map1pos）也要接續（t＝實際移動時間；要是同一個角色） */
+  if (!newChar() && dec !== 'restore' && posOk(mp, csv, CID0) && mp.dev !== DEV && +mp.t > num('mp_post')) {
+    ls.set(POS_KEY, JSON.stringify({ X: mp.X, Y: mp.Y, y: mp.y, f: mp.f })); ls.set('mp_post', String(+mp.t));
+    if (H && posDone && !Q.has('nopos')) try { placeAt(mp); } catch (e) {}
+    saver.notePos(mp, +mp.t);
+    LOG('雲端位置比本機新（另一台裝置），已讀回', mp.X, mp.Y);
+  }
+  ls.set('mp_uid', SV.uid);
+  if (d) try { await withTimeout(saver.probe(), 5000, 'probe'); } catch (e) {}   /* 已有存檔列才探測（沒有列時 player_save_v 會建空列，交給第一次存檔） */
+  if (saver.S.paused || SV.passive) return;
+  if (csv && m.ls) remember(m);
+  saver.start({ base: csv, minVer: dec === 'push' ? csv + 1 : 0 });
+  LOG('雲端存檔就緒', m ? '（雲端 ' + new Date(+m.t).toLocaleString() + '）' : '（雲端還沒有存檔）');
+}
+/* 雲端 map1pos 能不能採用：要有版本號與角色、版本不低於進度版本、是同一個角色（沒有版本號的舊位置不採用，Astra #109） */
+function posOk(mp, csv, cid) { return !!(mp && Number.isFinite(mp.X) && Number.isFinite(mp.Y) && /^[0-9]{1,15}$/.test(String(mp.sv)) && +mp.sv >= csv && mp.cid && (!cid || mp.cid === cid)); }
+async function refreshTok() { try { const g = await SV.client.auth.getSession(); const s = g && g.data && g.data.session; if (s?.user?.id === SV.uid && s.access_token) SV.tok = s.access_token; } catch (e) {} }
+/* 雲端較新：寫回本機 rc_ 鍵，版本對齊雲端；遊戲一載入就讀過本機資料，所以重新載入一次（同一份雲端存檔只重載一次，不會循環） */
+function restore(m, mp, csv) {
+  let changed = false;
+  const data = progressOf(m);
+  // 雲端快照可能在取得技能／物品之前建立。讀回時清掉本機獨有的舊值，避免復活已丟棄的錢袋等。
+  for (const k of Object.keys(localStorage)) {
+    if (accepts(k, data.rc_cid) && !(k in data) && (CORE.test(k) || PERCHAR.test(k) || ['rc_tut','rc_wp','rc_qual'].includes(k))) {
+      localStorage.removeItem(k); changed = true;
+    }
+  }
+  for (const [k,v] of Object.entries(data)) if (ls.get(k) !== v) { localStorage.setItem(k, v); changed = true; }
+  /* 位置：map1pos 若比進度存檔新（而且是同一版或之後的進度）就用它 */
+  const pp = posOk(mp, csv, m.cid) && (!m.pos || +mp.t >= +m.t) ? mp : m.pos;
+  if (pp && Number.isFinite(pp.X)) {
+    ls.set(POS_KEY, JSON.stringify({ X: pp.X, Y: pp.Y, y: pp.y, f: pp.f })); ls.set('mp_post', String(+pp.t || +m.t || 0));
+    if (H && posDone && !Q.has('nopos')) try { placeAt(pp); } catch (e) {}
+    saver.notePos(pp, +pp.t || +m.t || 0);
+  }
+  ls.set('mp_uid', SV.uid);
+  remember(m);
+  saver.adopt(csv, +m.t); ls.set(K.legacyT, String(+m.t || 0));
+  LOG('雲端存檔比本機新，已讀回', Object.keys(m.ls).length, '個欄位');
+  if (changed) { let done = null; try { done = sessionStorage.getItem('mp_reload'); } catch (e) {} const tag = SV.uid + ':' + csv + ':' + m.t; if (done !== tag) { try { sessionStorage.setItem('mp_reload', tag); } catch (e) {} saver.pause('restore'); location.reload(); return true; } }
+  return false;
+}
+/* 離開頁面：keepalive（save.js 決定送什麼） */
+function onLeave() { keepPosLocal(); if (!OFF) saver.leave(); }
+addEventListener('pagehide', onLeave);
+document.addEventListener('visibilitychange', () => { if (document.hidden) onLeave(); else if (!OFF) saver.online(); });
+addEventListener('online', () => saver.online());
+/* 事件來源 → 存檔分級（save.js 的 classOf） */
+addEventListener('rc:level', () => saver.request('level'));
+addEventListener('rc:kill', () => saver.request('kill'));
+addEventListener('rc:death', () => saver.request('death'));
+addEventListener('rc:grow', e => saver.request((e && e.detail && e.detail.why) || 'exp'));   /* combat.js growSave：level｜exp｜kill｜death｜alloc */
+for (const n of ['loot', 'pickup', 'item', 'equip', 'forge', 'shop', 'gold']) addEventListener('rc:' + n, () => saver.request(n));   /* 背包／商店／鍛造模組可直接發這些事件，或呼叫 window.__save.now(原因) */
+window.__save = { now: r => saver.request(r || 'force'), get state() { return saver.state; } };
+/* 背包、金幣、商店、鍛造、裝備、拾取（dev/game/inventory.mjs：每次變動先寫 rc_inv_<cid> 再通知 'change'）→ 立即排入雲端 */
+(function invHook() {
+  const v = window.__inv?.INV;
+  if (v?.on && v !== invHook.v) {
+    invHook.v = v;
+    let style = v.P.style, cloak = v.P.cloak || '';
+    v.on(k => {
+      if (k !== 'change') return;
+      saver.request('item');
+      // 換劍不用等下一次名字、外觀輪詢，也不必等玩家移動。
+      if (style !== v.P.style) { style = v.P.style; room?.presence({ style }); }
+      // 12-17 披肩外觀同樣立即同步（遠端用 window.__cloak 掛到他的角色骨架上）。
+      if (cloak !== (v.P.cloak || '')) { cloak = v.P.cloak || ''; room?.presence({ cloak }); }
+    });
+  }
+  setTimeout(invHook, 1000);
+})();
+/* 任務引擎：每次推進先寫 localStorage 再發事件 */
+(function qHook() { const q = window.__quest; if (q && q.subscribe) { if (q !== qHook.q) { qHook.q = q; q.subscribe(() => saver.request('quest')); } } setTimeout(qHook, 1000); })();
+
+/* 移到存檔位置：teleport 會選最高的可站表面（橋面、屋頂）並在被擋住時往外找空地；
+   存檔有高度時，改用「存檔高度」選所在樓層（橋下、屋簷下），而且那裡沒被擋住才用 */
+function placeAt(p) {
+  H.teleport(p.X, p.Y);
+  const P = H.P;
+  if (Number.isFinite(p.y) && Math.abs(P.X - p.X) < 1e-3 && Math.abs(P.Y - p.Y) < 1e-3) {
+    const y = H.walkTop(p.X, p.Y, p.y + .3);
+    if (Math.abs(y - p.y) < 1 && !(H.blocked && H.blocked(p.X, p.Y, y))) { P.y = y; P.vy = 0; P.onG = true; }
+  }
+  if (Number.isFinite(p.f)) P.head = p.f;
+}
+/* 進遊戲回到上次位置（本機或雲端讀回的）；位置被擋住時 teleport 自己會往外找空地 */
+let posDone = false;
+function applyPos() {
+  if (posDone || !H) return;
+  /* 12-15 Astra #94 審查 P1：創角中先不還原（等創角結束再決定）；確認了新角色 → 從出生點起步；位置是別的角色的（cid 不同）也不還原。
+     創角失敗改用舊外觀進入時 ccMode 會關掉、ccNew 沒設 → 照舊回到上次位置 */
+  if (H.ccMode) { setTimeout(applyPos, 500); return; }
+  posDone = true;
+  if (H.ccNew) { keepPosLocal(); return; }
+  if (Q.has('nopos')) return;
+  let p = null; try { p = JSON.parse(ls.get(POS_KEY) || 'null'); } catch (e) {}
+  if (!p || !Number.isFinite(p.X) || !Number.isFinite(p.Y)) return;
+  if (p.cid && p.cid !== (ls.get('rc_cid') || '')) return;
+  try { placeAt(p); LOG('回到上次位置', p.X, p.Y); } catch (e) {}
+}
+
+/* ============================== 連線 ============================== */
+let room = null, connected = false;
+const remotes = new Map();      /* peer → 遠端玩家 */
+const RL = [];                  /* 同一批遠端玩家的陣列：每格用索引走訪，不建迭代器 */
+let nOnline = 0;
+async function netInit() {
+  /* 背景載入不阻塞遊戲。慢裝置超過 10 秒才載好時，仍要建立房間；載入失敗照常交由外層處理。 */
+  const R = await import('./room.js');
+  /* 12-21 晝夜系統（0.17 預設開啟；預覽站 ?daynight=0 關閉）：中繼的 welcome 帶伺服器時間，包一層 WebSocket 記下來給遊戲時鐘校正；關閉時完全照舊（不包） */
+  let WS;
+  if (!/[?&]daynight=0(&|$)/.test(location.search)) try { const G = await import('../dev/game/gametime.mjs'); WS = G.serverTimeSocket(globalThis.WebSocket, (t, at) => G.serverClock.relay(t, at)); } catch (e) {}
+  room = R.createRoom({
+    WebSocket: WS,
+    getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
+    rateHz: N => Math.max(3, Math.min(10, 100 / N)),   /* 10 人以內每秒 10 次；更多人自動降（伺服器每連線上限 30 則／秒） */
+  });
+  window.__mpRoom = room;
+  import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
+  /* 全服聊天：看得到的人頭上有對話泡泡，看不到的人只進聊天框（傳輸層要等連線模組載好才有） */
+  const wireWorld = () => { if (!room.world) { if (!room.transport) setTimeout(wireWorld, 200); return; } room.world.chat = m => { const r = remotes.get(m.peer); if (r) showChat(r, m.text); else chatLine(m.name, m.text, false); }; room.world.change = hudUpd; };
+  wireWorld();
+  room.onConnection(syncConnection);
+  room.onPeers(onPeers);
+  idSync(true);
+}
+let idT = 0;
+const myCosmetics = () => appearance(window.__inv?.INV?.P.cosmetics);
+/* 0.17 v9：角色編號只在「核對打開＋自己戴著限定稱號或限定外觀」時才放進廣播（別人要拿它向伺服器核對） */
+const myCi = (tt, code) => (wantCid(tt, code, window.__hiddenTitles, window.__hiddenCosmetics) ? ls.get('rc_cid') || null : null);
+addEventListener('rc:cosmetics', () => { const c = myCosmetics(); room?.presence({ cosmetics: c, ci: myCi(window.__rcTitleOn, c) }); });
+function idSync(force) { if (!room) return; const n = myName(), k = myLook(), c = myCosmetics(), tt = window.__rcTitleOn || null; room.presence({ g: GAME, n, k, cosmetics: c, style: window.__inv?.INV?.P.style || 'plain', cloak: window.__inv?.INV?.P.cloak || '', lv: myLv(), tt, ci: myCi(tt, c) }); }
+addEventListener('rc:title', () => { const tt = window.__rcTitleOn || null; room?.presence({ tt, ci: myCi(tt, myCosmetics()) }); });
+addEventListener('rc:title-save', () => saver.request('title'));
+/* 12-17 製作人：隊伍介面要秀隊友等級 → 等級放進 presence，升級時立即送一次 */
+function myLv() { try { return window.__grow?.get().lv || 1 } catch (e) { return 1 } }
+addEventListener('rc:grow', e => { if (room && e.detail?.why === 'level') room.presence({ lv: myLv() }); });
+/* 0.17 附魔開關：presence.enchant＝'fire'｜'ice'｜null（combat.js 狀態一變就發 rc:enchant；另外每 1.5 秒補送，換房、重連後也會帶上，沒變 room.js 會略過） */
+const myEnchant = () => { const v = window.__rcEnchant; return v === 'fire' || v === 'ice' ? v : null; };
+const enchantSync = () => room?.presence({ enchant: myEnchant() });
+addEventListener('rc:enchant', enchantSync);
+setInterval(enchantSync, 1500);
+setInterval(() => { if (room) idSync(); verifyAll(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
+/* 單一世界會講清楚為什麼連不上；舊中繼沒有 world，維持原本文字 */
+function netText(w) {
+  if (!w) return '連線中…';
+  const s = Math.max(1, Math.ceil(((w.info.at || 0) - Date.now()) / 1000));
+  return { wait: '世界已滿（' + w.info.max + ' 人），排隊第 ' + w.info.pos + ' 位', full: '世界與排隊都滿了，' + s + ' 秒後再試', offline: '連線中斷，' + s + ' 秒後重試', auth: '登入已失效，請重新整理頁面', too_many: '這個帳號已在其他地方上線', replaced: '已在另一個分頁上線' }[w.state] || '連線中…';
+}
+setInterval(() => { if (room?.world) hudUpd(); }, 1000);
+function hudUpd() {
+  if (OFF) return;
+  if (!room) { hudSet('', '單機（未連線）'); return; }
+  if (!connected) { hudSet('wait', netText(room.world)); return; }
+  if (room.world) nOnline = Math.max(0, room.world.online - 1); /* 全服人數，不是附近人數 */
+  hudSet('on', '線上 ' + (nOnline + 1) + ' 人');
+}
+
+/* ---------- 送出自己的狀態 ---------- */
+const SVEC = [0, 0, 0, 0, '', 0, 1, 0, 0, 0], SPATCH = { s: SVEC };
+const last = { X: 1e9, Y: 1e9, h: 1e9, f: 1e9, n: '', ts: 1, t: 0, once: 0, rs: 0, acc: 0, at: null, at0: 0, confirm: 0 };
+const r2 = v => Math.round(v * 100) / 100;
+// 重連會先送整份 presence。不能讓其他玩家先看到斷線前的位置，再跳到目前的位置。
+function syncConnection(c) {
+  connected = !!c; hudUpd();
+  if (c) {
+    idSync(true);
+    last.X = Infinity; last.acc = SEND_MS; sendTick(0);
+  } else {
+    outbox.clear(); room.presence({ say: null, s: null }); ptOffline();
+  }
+}
+function sendTick(dt) {
+  if (!room || !connected || !H) return;
+  last.acc += dt * 1000; if (last.acc < SEND_MS) return; const elapsed = last.acc / 1000; last.acc = 0;
+  const P = H.P, hero = H.hero, CB = H.CB; if (!P || !hero) return;
+  let n = H.heroCur, a;
+  if (n === '__split') { n = H.splitN || 'Idle'; a = H.splitA; } else a = H.heroActs[n];   /* 上下半身分開播（蓄力、邊跑邊擋）：送上半身的片段 */ const t = a ? a.time : 0, ts = a ? (a.paused || !a.enabled ? 0 : a.timeScale) : 1, once = a && a.loop === H.THREE.LoopOnce ? 1 : 0;
+  /* 只播一次的片段：同一片段又從頭播（連段）→ 重播序號 +1 */
+  if (a && a === last.at && once && t + 0.05 < last.at0) last.rs = (last.rs + 1) % 1000;
+  last.at = a; last.at0 = t;
+  const X = P.X, Y = P.Y, h = P.y + ((CB && CB.hop) || 0), f = hero.rotation.y;
+  let df = Math.abs(f - last.f) % (2 * Math.PI); if (df > Math.PI) df = 2 * Math.PI - df;
+  // 第十欄為拔出比例（千分比）。負值代表收劍，舊版九欄仍視為持劍。
+  const blade = CB?.blade, bp = blade ? Math.round(blade.p * 1000) * (blade.dir < 0 ? -1 : 1) : 1000;
+  const ch = once !== SVEC[7] || bp !== SVEC[9] || Math.abs(X - last.X) > 0.03 || Math.abs(Y - last.Y) > 0.03 || Math.abs(h - last.h) > 0.03 || df > 0.03 || n !== last.n || Math.abs(ts - last.ts) > 0.05 || last.rs !== SVEC[8] || (ts === 0 && Math.abs(t - last.t) > 0.03);
+  /* 收招後完全站定，若唯一的待機更新遺失，對方只能等房間的整份快照。
+     安靜 0.3 秒後補一次循環片段的當前時間。已有後續更新就不補，不增加待機常態流量。 */
+  if (ch) last.confirm = !once && ts > 0 && (n !== last.n || last.ts === 0 || SVEC[7]) ? .3 : 0;
+  else {
+    if (!(last.confirm > 0)) return;
+    last.confirm -= elapsed;
+    if (last.confirm > 1e-6) return;
+    last.confirm = 0;
+  }
+  last.X = X; last.Y = Y; last.h = h; last.f = f; last.n = n; last.ts = ts; last.t = t;
+  SVEC[0] = r2(X); SVEC[1] = r2(Y); SVEC[2] = r2(h); SVEC[3] = Math.round(f * 1000) / 1000; SVEC[4] = n || ''; SVEC[5] = r2(t); SVEC[6] = r2(ts); SVEC[7] = once; SVEC[8] = last.rs; SVEC[9] = bp;
+  room.presence(SPATCH);
+}
+
+/* ============================== 其他玩家 ============================== */
+const NS = 8;   /* 每人保留最近 8 筆位置（環狀） */
+const AQ = 8;   /* 每人最多排 8 個待套用的動作變化 */
+const outbox = chatOutbox()
+function showChat(r, t) { chatLine(r.name, t, false); sayBubble(r.lab, t) }
+function chatLine(name, text, me) { window.dispatchEvent(new CustomEvent('rc:chat', { detail: { name, text, me } })) }
+function sayBubble(lab, text) {
+  if (!lab || !lab.d || !lab.d.parentElement) return
+  let b = lab.say; if (!b) { b = document.createElement('div'); b.className = 'rcSay'; lab.d.parentElement.appendChild(b); lab.say = b }
+  b.textContent = text; b.classList.add('on'); clearTimeout(b.tm); b.tm = setTimeout(() => b.classList.remove('on'), 6000)
+}
+window.RC_CHAT = {
+  say(text) {
+    text = String(text || '').replace(/\s+/g, ' ').trim().slice(0, 80); if (!text) return false
+    if (room && connected) room.presence({ say: outbox.push(text) })
+    chatLine(myName(), text, true); return true
+  },
+  online() { return connected ? nOnline : 0 },
+}
+/* ===== 12-17 組隊（製作人：P 鍵；隊伍上限 6 人；可輸入名字邀請、指著玩家按滾輪＋右鍵邀請；攻略團 100 人先做介面）=====
+   不改伺服器：跟聊天一樣放在 presence。
+   - pty：{id, ld, m}——隊長帶完整名單 m（peer id），隊員只帶 id 與 ld（表示自己在哪一隊）。名單以隊長為準。
+   - pinv：[{to, id, n, t}]——我送出、還沒回覆的邀請（最多 5 筆，60 秒過期）。
+   - pans：[{to, id, ok, n, t}]——我對邀請的回覆清單（保留 15 秒）。逐筆帶序號，同一個送出週期內接受又婉拒別人也不會互相覆蓋（Astra #185 審查）。隊長看到 ok 才把人加進名單。
+   - 到期清理（邀請 60 秒、等待隊長確認 8 秒、隊長離線）由本機每秒計時器處理，不依賴別人的 presence 事件。 */
+const PARTY_MAX = 6, INV_MS = 60000, ANS_MS = 15000
+const PT = { id: '', ld: '', m: [], inv: [], n: 0, ans: 0, answers: [], last: null, timer: 0, incoming: new Map(), seen: new Set(), done: new Set(), wait: 0 }
+const myPeer = () => (room && room.peerId) || ''
+function ptEmit(type, extra) { window.dispatchEvent(new CustomEvent('rc:party', { detail: Object.assign({ type }, extra || {}) })) }
+function ptSend() {
+  if (!room) return
+  const me = myPeer(), now = Date.now()
+  PT.inv = PT.inv.filter(v => now - v.t < INV_MS)
+  room.presence({ pty: { id: PT.id, ld: PT.ld, m: PT.ld === me ? PT.m.slice() : [] }, pinv: PT.inv.map(v => ({ ...v })) })
+}
+function ptAnswer(to, id, ok) {
+  const now = Date.now()
+  PT.answers = PT.answers.filter(v => now - v.t < ANS_MS).concat({ to, id, ok, n: ++PT.ans, t: now }).slice(-8)
+  if (room) room.presence({ pans: PT.answers.map(v => ({ ...v })) })
+}
+/* 本機計時器：連線中每秒用最後一份名單重跑一次（seen／done 保證邀請與回覆不會重複處理），讓逾時與隊長離線不必等別人的事件 */
+function ptTick() {
+  if (!room || !connected) {
+    if (PT.incoming.size) { PT.incoming.clear(); ptEmit('change') }
+    if (!room) { clearInterval(PT.timer); PT.timer = 0 }
+    return
+  }
+  const now = Date.now()
+  if (PT.answers.some(v => now - v.t >= ANS_MS)) { PT.answers = PT.answers.filter(v => now - v.t < ANS_MS); room.presence({ pans: PT.answers.map(v => ({ ...v })) }) }
+  if (PT.last) try { partyPeers(PT.last) } catch (e) { LOG('組隊同步失敗', e && e.message) }
+}
+function ptReset(msg) { PT.id = ''; PT.ld = ''; PT.m = []; PT.inv = []; PT.wait = 0; ptSend(); ptEmit('change', msg ? { msg } : null) }
+// 中繼斷線就會通知其他玩家移除本機。勿在重連的第一份快照重送舊隊伍、邀請或回覆。
+function ptOffline() {
+  PT.last = null
+  PT.incoming.clear()
+  PT.answers = []
+  room.presence({ pans: [] })
+  const msg = !PT.id ? '' : PT.wait ? '連線中斷，已取消加入隊伍'
+    : PT.m.length === 1 ? '連線中斷，邀請已取消'
+    : PT.ld === myPeer() ? '連線中斷，隊伍已解散' : '連線中斷，已離開隊伍'
+  ptReset(msg)
+}
+const ptSeat = peer => room?.world?.roster.get(peer);
+const ptOn = peer => remotes.has(peer) || !!ptSeat(peer);
+function ptName(peer) { if (peer === myPeer()) return myName(); const r = remotes.get(peer) || ptSeat(peer); return r ? r.name || r.n : '（已離線）' }
+function ptFind(who) {
+  if (remotes.has(who)) return who
+  const k = String(who || '').trim().toLowerCase(); if (!k) return ''
+  for (const [peer, r] of remotes) if ((r.name || '').toLowerCase() === k) return peer
+  if (room?.world) { if (ptSeat(who)) return who; for (const [peer, r] of room.world.roster) if (peer !== myPeer() && (r.n || '').toLowerCase() === k) return peer }
+  return ''
+}
+window.RC_PARTY = {
+  get online() { return !!(room && connected) },
+  state() { const me = myPeer(); return { id: PT.id, leader: PT.ld, me, isLeader: !!PT.id && PT.ld === me, pending: !!PT.wait,
+    members: PT.m.map(peer => ({ peer, name: ptName(peer), lv: peer === me ? myLv() : remotes.get(peer)?.lv ?? ptSeat(peer)?.lv ?? null, leader: peer === PT.ld, me: peer === me })),
+    invited: PT.inv.map(v => ({ peer: v.to, name: ptName(v.to), left: Math.max(0, Math.ceil((INV_MS - (Date.now() - v.t)) / 1000)) })),
+    incoming: [...PT.incoming.values()].map(v => ({ peer: v.from, name: v.name, size: v.size })) } },
+  // 位置只在變動時廣播。站著不動並不代表斷線，依連線與有效座標判斷。
+  distance(peer) {
+    const r = remotes.get(peer)
+    if (!connected || !H?.P || !r?.ns || !PT.m.includes(peer)) return null
+    const [x, y] = r.lastS
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null
+    return Math.hypot(x - H.P.X, y - H.P.Y)
+  },
+  /* 隊友位置（小地圖畫藍點）；不在線上的隊友略過 */
+  mates(out) { out.length = 0; if (!PT.id) return out; const me = myPeer(); for (const peer of PT.m) { if (peer === me) continue; const r = remotes.get(peer); if (r) out.push(r) } return out },
+  nearby() { const out = []; if (!H) return out; for (const [peer, r] of remotes) out.push({ peer, name: r.name || '旅人', dist: Math.hypot(r.x - H.P.X, r.y - H.P.Y), inParty: PT.m.includes(peer) }); out.sort((a, b) => a.dist - b.dist); return out },
+  invite(who) {
+    if (!room || !connected) return { ok: false, msg: '目前沒有連線，無法組隊' }
+    const me = myPeer(), peer = ptFind(who)
+    if (!peer) return { ok: false, msg: '找不到線上玩家「' + String(who || '').trim() + '」' }
+    if (peer === me) return { ok: false, msg: '不能邀請自己' }
+    if (PT.id && PT.ld !== me) return { ok: false, msg: '只有隊長可以邀請' }
+    if (PT.m.includes(peer)) return { ok: false, msg: ptName(peer) + ' 已經在隊伍裡' }
+    if (PT.m.length + PT.inv.length >= PARTY_MAX) return { ok: false, msg: '隊伍已滿（上限 ' + PARTY_MAX + ' 人）' }
+    if (PT.inv.some(v => v.to === peer)) return { ok: false, msg: '已經邀請過 ' + ptName(peer) + '，等對方回覆' }
+    if (!PT.id) { PT.id = me + '.' + Date.now().toString(36); PT.ld = me; PT.m = [me] }
+    PT.inv.push({ to: peer, id: PT.id, n: ++PT.n, t: Date.now() }); if (PT.inv.length > 5) PT.inv.shift()
+    ptSend(); ptEmit('change'); return { ok: true, msg: '已邀請 ' + ptName(peer) }
+  },
+  accept(from) {
+    const v = PT.incoming.get(from); if (!v || !room) return false
+    if (!connected) { ptEmit('change', { msg: '目前沒有連線，無法組隊' }); return false }
+    if (PT.wait) { ptEmit('change', { msg: '正在等待隊長確認，無法接受其他邀請' }); return false }
+    // 已經有隊友：照一般 MMORPG 做法，要先離開目前的隊伍才能接受別人的邀請（避免接受後原隊伍被解散）
+    if (PT.id && PT.m.length > 1) { ptEmit('change', { msg: '你已經在隊伍裡，請先離開目前的隊伍再接受邀請' }); return false }
+    // 對方已撤回或過期的邀請不能接受（Astra #185 審查）
+    const r = remotes.get(from), live = r && Array.isArray(r.pinv) && r.pinv.some(q => q && q.to === myPeer() && q.id === v.id)
+    PT.incoming.delete(from)
+    if (!live || Date.now() - v.at > INV_MS) { ptEmit('change', { msg: '這個邀請已經失效' }); return false }
+    if (PT.id && PT.ld === myPeer()) PT.inv = []
+    PT.id = v.id; PT.ld = from; PT.m = []; PT.wait = Date.now()
+    ptAnswer(from, v.id, 1); ptSend(); ptEmit('change', { msg: '已接受 ' + v.name + ' 的邀請，等待隊長確認…' }); return true
+  },
+  decline(from) {
+    const v = PT.incoming.get(from); if (!v) return false
+    PT.incoming.delete(from); if (room && connected) ptAnswer(from, v.id, 0); ptEmit('change'); return true
+  },
+  leave() { if (!PT.id) return false; const lead = PT.ld === myPeer(); ptReset(lead ? '已解散隊伍' : '已離開隊伍'); return true },
+  kick(peer) { if (!PT.id || PT.ld !== myPeer() || peer === myPeer()) return false; PT.m = PT.m.filter(q => q !== peer); ptSend(); ptEmit('change', { msg: '已將 ' + ptName(peer) + ' 移出隊伍' }); return true },
+  /* 畫面座標（sx, sy）附近 70 px 內、最靠近的其他玩家（滾輪＋右鍵邀請用） */
+  pick(sx, sy) {
+    if (!H) return ''
+    const v = new H.THREE.Vector3(); let best = '', bd = 70
+    for (const [peer, r] of remotes) {
+      if (!r.vis) continue
+      v.set(r.x - 600, r.h + 1.2, 550 - r.y).project(H.camera); if (v.z > 1) continue
+      const d = Math.hypot((v.x + 1) / 2 * innerWidth - sx, (1 - v.y) / 2 * innerHeight - sy); if (d < bd) { bd = d; best = peer }
+    }
+    return best
+  },
+}
+/* 每次收到 presence：處理邀請、回覆、名單同步 */
+function partyPeers(list) {
+  if (!connected) return
+  const me = myPeer(); if (!me) return
+  PT.last = list; if (!PT.timer) PT.timer = setInterval(ptTick, 1000)
+  const now = Date.now(); let dirty = false
+  for (const p of list) {
+    if (p.isMe) continue
+    const pr = p.presence || {}, from = p.peer, r = remotes.get(from); if (!r) continue
+    for (const v of Array.isArray(pr.pinv) ? pr.pinv : []) {
+      if (!v || v.to !== me || typeof v.id !== 'string') continue
+      const key = from + ':' + v.n; if (PT.seen.has(key)) continue
+      PT.seen.add(key)
+      if (PT.id === v.id) continue
+      const size = Array.isArray(pr.pty?.m) ? pr.pty.m.length : 1
+      PT.incoming.set(from, { from, name: r.name || '旅人', id: v.id, at: now, size }); ptEmit('invite', { from, name: r.name || '旅人' })
+    }
+    // 撤回或過期的邀請：對方的 pinv 已經沒有給我的這一筆，就把卡片撤下
+    const iv = PT.incoming.get(from)
+    if (iv && !(Array.isArray(pr.pinv) && pr.pinv.some(q => q && q.to === me && q.id === iv.id))) { PT.incoming.delete(from); ptEmit('change') }
+    for (const a of Array.isArray(pr.pans) ? pr.pans : pr.pans ? [pr.pans] : []) {   // 舊版用戶端送單筆物件
+      if (!a || a.to !== me || PT.done.has(from + ':' + a.n)) continue
+      PT.done.add(from + ':' + a.n)
+      const i = PT.inv.findIndex(v => v.to === from && v.id === a.id && now - v.t < INV_MS)   // 過期的邀請不算（Astra #185 審查）
+      if (i >= 0) {
+        PT.inv.splice(i, 1); dirty = true
+        if (a.ok && r.pty?.id === a.id && r.pty.ld === me && PT.ld === me && PT.id === a.id && PT.m.length < PARTY_MAX && !PT.m.includes(from)) { PT.m.push(from); ptEmit('change', { msg: (r.name || '旅人') + ' 加入了隊伍' }) }
+        else if (!a.ok) ptEmit('change', { msg: (r.name || '旅人') + ' 婉拒了邀請' })
+      }
+    }
+  }
+  for (const [from, v] of PT.incoming) if (now - v.at > INV_MS || !remotes.has(from)) { PT.incoming.delete(from); ptEmit('change') }
+  if (PT.id && PT.ld === me) {
+    const keep = PT.m.filter(q => q === me || (remotes.has(q) && remotes.get(q).pty?.id === PT.id))
+    if (keep.length !== PT.m.length) { PT.m = keep; dirty = true; ptEmit('change') }
+    if (PT.inv.some(v => now - v.t > INV_MS || !ptOn(v.to))) { PT.inv = PT.inv.filter(v => now - v.t < INV_MS && ptOn(v.to)); dirty = true; ptEmit('change') }
+    if (PT.m.length <= 1 && !PT.inv.length) { PT.id = ''; PT.ld = ''; PT.m = []; dirty = true; ptEmit('change') }
+  } else if (PT.id) {
+    const L = remotes.get(PT.ld), lp = L && L.pty
+    // 兩人互邀、同時接受：彼此都在等對方當隊長。peer id 較小的一方接手當隊長，用對方正在等的隊伍編號，另一方照常被確認（Astra #185 審查）
+    if (PT.wait && L && lp && lp.ld === me && me < PT.ld && lp.id) { PT.id = lp.id; PT.ld = me; PT.m = [me, L.peer]; PT.wait = 0; ptSend(); ptEmit('change', { msg: (L.name || '旅人') + ' 加入了隊伍' }); return }
+    if (!L || !lp || lp.id !== PT.id) { if (!PT.wait || now - PT.wait > 8000) { ptReset(L ? '隊伍已解散' : '隊長已離線，隊伍解散'); return } }
+    else if (Array.isArray(lp.m) && lp.m.includes(me)) { const was = PT.wait; PT.wait = 0; const m = lp.m.slice(0, PARTY_MAX); if (was || m.join() !== PT.m.join()) { PT.m = m; ptEmit('change', was ? { msg: '已加入 ' + (L.name || '旅人') + ' 的隊伍' } : null) } }
+    else if (!PT.wait || now - PT.wait > 8000) { ptReset(PT.wait ? '加入隊伍失敗（隊伍可能已滿）' : '你已被移出隊伍'); return }
+  }
+  if (dirty) ptSend()
+}
+function onPeers(list) {
+  if (!H) return;
+  const seen = new Set(); let n = 0;
+  for (const p of list) {
+    if (p.isMe && p.sameTab) continue;
+    const pr = p.presence || {}; if (pr.g !== GAME || !Array.isArray(pr.s) || pr.s.length < 9) continue;
+    n++; seen.add(p.peer);
+    let r = remotes.get(p.peer); if (!r) { r = addRemote(p.peer); r.sayN = 0; remotes.set(p.peer, r); RL.push(r); }
+    r.seenAt = performance.now();
+    // 名字和稱號分開更新，避免改名時刪除稱號或重啟動畫。
+    const name = typeof pr.n === 'string' && pr.n ? pr.n.slice(0, 16) : '旅人';
+    if (name !== r.name) { r.name = name; r.nameText.data = name; }
+    // 0.17 v9：對方廣播的稱號、外觀先記下來，限定的要伺服器核對通過才畫（showLimited）
+    r.ttIn = titleId(pr.tt); r.ci = peerCid(pr.ci); r.cosIn = peerCode(pr.cosmetics);
+    showLimited(r);
+    if ((pr.k || '') !== r.look) { r.look = pr.k || ''; r.err = ''; r.gen++; r.retry = 0; }
+    // 款式獨立於創角碼，換劍時不重建角色。未知款式也不擴充材質快取。
+    const style = swordStyle(pr.style);
+    if (style !== r.style) { r.style = style; styleSword(r); }
+    enchantPeer(r, pr.enchant);
+    // 披肩：角色重建（換外觀）後 root 會換新，apply 會自己判斷要不要重掛；重複呼叫無害。（r.cosmetics 是核對後的外觀碼，showLimited 設定）
+    r.cloak = typeof pr.cloak === 'string' ? pr.cloak : '';
+    r.lv = Number.isInteger(pr.lv) && pr.lv > 0 && pr.lv < 1000 ? pr.lv : null;
+    if (r.root && r.sex) syncCloak(r);
+    if (pr.s !== r.lastS) { r.lastS = pr.s; ingest(r, pr.s, p.at, p.tier); }
+    r.pty = pr.pty; r.pinv = pr.pinv;
+    receiveChat(r, p.sayBase, pr.say, showChat)
+  }
+  for (const [id, r] of remotes) if (!seen.has(id)) { removeRemote(r); remotes.delete(id); const i = RL.indexOf(r); if (i >= 0) RL.splice(i, 1); }
+  nOnline = room?.world ? Math.max(0, room.world.online - 1) : n; hudUpd();
+  try { partyPeers(list) } catch (e) { LOG('組隊同步失敗', e && e.message) }
+}
+/* 0.17 v9：別人畫面上的限定稱號、限定外觀（./peer_verify.mjs）。核對介面由隱藏任務掛上（window.__hiddenTitles／__hiddenCosmetics）；
+   查詢回來（onChange）、介面掛上或換掉、每 1.5 秒（快取過期時背景重查）都重新套一次。只有結果變了才動名牌或外觀。
+   檢視端示範（本機、預覽站的 ?title=demo／?cosmetic=demo）照廣播顯示；正式站沒有這個例外。 */
+const TDEMO = appearanceDemo('title'), CDEMO = appearanceDemo('cosmetic');
+function showLimited(r) {
+  const tt = shownTitle(r.ttIn, r.ci, r.name, window.__hiddenTitles, TDEMO);
+  if (tt !== r.tt) {
+    r.tt = tt;
+    r.title?.remove();
+    r.title = titleNode(tt);
+    if (r.title) r.lab.d.prepend(r.title);
+  }
+  const code = shownWear(r.cosIn, r.ci, r.name, window.__hiddenCosmetics, CDEMO);
+  if (code !== r.cosmetics) { r.cosmetics = code; if (r.root && r.sex) syncCloak(r); }
+}
+let verT = null, verC = null, offT = null, offC = null;
+function verifyAll() {
+  if (!H) return;
+  const T = window.__hiddenTitles || null, C = window.__hiddenCosmetics || null;
+  if (T !== verT) { try { offT?.() } catch (e) {} offT = null; verT = T; try { offT = T?.onChange?.(verifyAll) || null } catch (e) {} }
+  if (C !== verC) { try { offC?.() } catch (e) {} offC = null; verC = C; try { offC = C?.onChange?.(verifyAll) || null } catch (e) {} }
+  for (let i = 0; i < RL.length; i++) if (RL[i].lab) showLimited(RL[i]);
+}
+function addRemote(peer) {
+  const THREE = H.THREE;
+  const r = { peer, name: '', look: null, lastS: null, seenAt: 0, g: new THREE.Group(), cc: null, root: null, mix: null, acts: null, cur: null, grip: null, sword: null, building: false, gen: 0,
+    tx: new Float64Array(NS), ty: new Float64Array(NS), th: new Float64Array(NS), tf: new Float64Array(NS), tm: new Float64Array(NS), ns: 0, hd: 0,
+    x: 0, y: 0, h: 0, f: 0, anim: { blade: 1000, n: 'Idle', t: 0, ts: 1, once: 0, rs: -1 },
+    aq: { blade: new Int16Array(AQ), n: new Array(AQ).fill(''), t: new Float64Array(AQ), ts: new Float64Array(AQ), once: new Uint8Array(AQ), rs: new Int32Array(AQ), at: new Float64Array(AQ), h: 0, cnt: 0, ln: '', lrs: -1, lts: 1, lt: 0 }, skip: 0, acc: 0, size: 0, retry: 0, hiddenAt: 0, lab: null, vis: true };
+  H.scene.add(r.g);
+  H.addLabel(0, 0, '旅人', 'pl', '#7fd4ff', 80, { abs: 0 }); r.lab = H.LB[H.LB.length - 1]; r.lab.d.classList.add('mpName');
+  r.nameText = document.createTextNode('旅人'); r.lab.d.replaceChildren(r.nameText); r.tt = null; r.ttIn = null; r.ci = ''; r.cosIn = 0; r.cosmetics = 0;   /* r.tt：畫面上的稱號（核對後）；位置時間環改名 r.tm（12-21：兩者同名，稱號會把時間環蓋成 null，收到位置就報錯） */
+  return r;
+}
+function removeRemote(r) {
+  r.gen++;
+  enchantPeer(r, null);
+  if (r.lab) { const i = H.LB.indexOf(r.lab); if (i >= 0) H.LB.splice(i, 1); r.lab.d.remove(); r.lab = null; }
+  H.scene.remove(r.g); disposeCC(r);
+}
+/* 遠端玩家的附魔：名牌下方一行字（火焰附魔／冰霜附魔），並發 rc:enchant-remote 給特效端接武器光效。
+   欄位用完整名稱 enchantEl、enchantTag（12-21 踩雷：r.tt 撞名）。名牌文字被改名重寫時這裡會補掛回去。 */
+function enchantPeer(r, v) {
+  const el = v === 'fire' || v === 'ice' ? v : null;
+  if (el !== (r.enchantEl ?? null)) { r.enchantEl = el; dispatchEvent(new CustomEvent('rc:enchant-remote', { detail: { peer: r.peer, element: el, remote: r } })); }
+  let t = r.enchantTag;
+  if (!el) { t?.remove(); return; }
+  if (!t) { t = r.enchantTag = document.createElement('i'); t.className = 'mpEnch'; }
+  if (t.dataset.el !== el) { t.dataset.el = el; t.textContent = el === 'fire' ? '火焰附魔' : '冰霜附魔'; }
+  if (r.lab && t.parentNode !== r.lab.d) r.lab.d.append(t);
+}
+/* at＝對方那一刻的時間（單一世界才有；舊中繼用收到的時間）；tier＝更新分級 1 近 2 中 3 遠 */
+function ingest(r, s, at, tier) {
+  const X = +s[0], Y = +s[1], h = +s[2], f = +s[3]; if (!Number.isFinite(X) || !Number.isFinite(Y) || !Number.isFinite(h) || !Number.isFinite(f)) return;
+  r.tier = tier || 0;
+  let now = at ?? performance.now(); if (r.ns) now = Math.max(now, r.tm[(r.hd + NS - 1) % NS] + 1);
+  if (r.ns === 0) { r.x = X; r.y = Y; r.h = h; r.f = f; }
+  else {
+    const li = (r.hd + NS - 1) % NS;
+    /* 停了一陣子又開始動：補一筆「剛剛還在原地」，才不會從很久以前的位置滑過來 */
+    const gap = gapOf(tier, room?.world?.hz); if (now - r.tm[li] > gap * 2.5) push(r, r.tx[li], r.ty[li], r.th[li], r.tf[li], now - gap);
+    /* 跳太遠（傳送、重生）：直接到位 */
+    if (Math.abs(X - r.tx[li]) + Math.abs(Y - r.ty[li]) > 15) { r.ns = 0; r.x = X; r.y = Y; r.h = h; r.f = f; }
+  }
+  push(r, X, Y, h, f, now);
+  /* 動作也跟位置一樣延後 0.15 秒才換（放進小佇列，tick 到時間才套用），起手、落地才會跟位置對得上 */
+  const q = r.aq, n = String(s[4] || 'Idle'), rs = s[8] | 0, ts0 = +s[6], t0 = +s[5], ts = Number.isFinite(ts0) ? ts0 : 1, t = Number.isFinite(t0) ? t0 : 0;
+  const blade = Number.isInteger(s[9]) && Math.abs(s[9]) <= 1000 ? s[9] : 1000;
+  if (!(blade !== q.lastBlade || n !== q.ln || rs !== q.lrs || ts !== q.lts || !!s[7] !== q.lastOnce || (ts === 0 && t !== q.lt))) return;
+  if (r.mix) prepareAction(r, n);
+  q.lastOnce = !!s[7]; q.lastBlade = blade; q.ln = n; q.lrs = rs; q.lts = ts; q.lt = t;
+  if (q.cnt === AQ) { q.h = (q.h + 1) % AQ; q.cnt--; }   /* 滿了丟最舊的 */
+  const i = (q.h + q.cnt) % AQ; q.blade[i] = blade; q.n[i] = n; q.t[i] = t; q.ts[i] = ts; q.once[i] = s[7] ? 1 : 0; q.rs[i] = rs; q.at[i] = now; q.cnt++;
+}
+/* 每格：把畫面時間已到的動作變化套用上去 */
+function animTick(r, now) {
+  const q = r.aq, rt = now - (r.lag || INTERP_MS);
+  while (q.cnt && q.at[q.h] <= rt) {
+    const i = q.h, a = r.anim, restart = q.rs[i] !== a.rs;
+    /* 同一段「手動對時」片段（ts=0）的連續兩筆：記下片段時間的前進速度，下一筆還沒到時用它補 */
+    const continuous = !restart && a.ts === 0 && q.ts[i] === 0 && a.n === q.n[i];
+    if (!continuous) a.drawAt = undefined;
+    const same = continuous && q.at[i] > a.at;
+    a.first = !continuous;
+    a.rate = same ? Math.max(0, Math.min(3, (q.t[i] - a.t) / ((q.at[i] - a.at) / 1000))) : 0;
+    a.blade = q.blade[i]; a.at = q.at[i]; a.n = q.n[i]; a.t = q.t[i]; a.ts = q.ts[i]; a.once = q.once[i]; a.rs = q.rs[i];
+    q.h = (q.h + 1) % AQ; q.cnt--;
+    playAnim(r, restart);
+  }
+  scrub(r, rt);
+}
+/* 12-18 製作人：其他玩家攻擊時動作卡卡的。
+   主角的攻擊片段是程式逐格對時（timeScale 0、每格設 time，讓劍掃過正前方的時間對準判定），
+   對方只送得出每秒最多 10 筆片段時間；原本收到一筆才跳一格，看起來像每秒 10 格的定格。
+   改成在相鄰兩筆之間依畫面時間內插片段時間（同一片段、同一次重播）；下一筆還沒到時用前兩筆的速度往前補，最多補 0.15 秒。 */
+function qNext(q, a, rt) {
+  if (!q.cnt || (q.n[q.h] === a.n && q.rs[q.h] === a.rs)) return 0;
+  return Math.max(.001, (q.at[q.h] - rt) / 1000);
+}
+function scrub(r, rt) {
+  const a = r.anim, act = r.cur;
+  if (!act || !a.at) return;
+  if (a.ts !== 0) {
+    // 翻滾落地後，若尚未收到收招，分攤最後 200 ms 的動作。收到換招仍在原本的幀切換。
+    if (a.once && a.ts > 0 && a.n.startsWith('Dodge_')) {
+      const left = Math.max(0, act.getClip().duration - act.time) / a.ts;
+      const until = left < .2 ? qNext(r.aq, a, rt) : 0;
+      act.timeScale = a.ts * (until > 0 ? Math.min(1, left / until) : Math.min(1, Math.max(.1, left / .2)));
+    }
+    return;
+  }
+  const q = r.aq, dur = act.getClip().duration;
+  const j = q.h;
+  let t = a.t;
+  const age = Math.max(0, (rt - a.at) / 1000);
+  if (q.cnt && q.n[j] === a.n && q.rs[j] === a.rs && q.ts[j] === 0 && q.at[j] > a.at) {
+    // 相同時間值代表刻意停住。不能因為兩筆相等就改用外推。
+    const u = Math.max(0, Math.min(1, (rt - a.at) / (q.at[j] - a.at)));
+    t += (q.t[j] - a.t) * u;
+  } else if (a.rate) {
+    // 前 50 ms 按原速，餘下的預測額度慢慢用，避免瞬間衝到片尾。
+    t += a.rate * (a.once && age > .05 ? Math.min(.15, .05 + (age - .05) / 3) : Math.min(.15, age));
+  } else if (a.once && !q.cnt && a.first) {
+    t += Math.min(.08, age * .35);
+  }
+  // 遲到的樣本可能落在已補出的姿勢後方。保留上次顯示值（playAnim 會寫入原始時間），
+  // 同一刀只向前追，連續到包也不超過每秒三秒片段。換招、重播或離開對時都重新起算。
+  if (a.drawAt !== undefined) {
+    const step = Math.max(0, rt - a.drawAt) * .003;
+    const dt = step / 3;
+    // 真正同值的停頓、蓄力不猜測。單次揮刀預測超前時，短暫降到四分之一速讓樣本追上。
+    const moving = a.once && age < .4 && (a.rate || a.first) && !(q.cnt && q.n[j] === a.n && q.rs[j] === a.rs && q.t[j] === a.t);
+    const floor = moving && dt < .1 && t <= a.shown ? Math.min(.25 * dt, Math.max(0, a.t + .15 - a.shown)) : 0;
+    const tail = moving && dt < .1 ? Math.max(0, dur - a.shown) * (1 - Math.exp(-dt / .085)) : step;
+    t = a.shown + Math.min(step, tail, Math.max(floor, t - a.shown));
+  }
+  a.drawAt = rt;
+  a.shown = act.time = Math.max(0, Math.min(t, dur - 1e-3));
+}
+function push(r, X, Y, h, f, t) { const i = r.hd; r.tx[i] = X; r.ty[i] = Y; r.th[i] = h; r.tf[i] = f; r.tm[i] = t; r.hd = (i + 1) % NS; if (r.ns < NS) r.ns++; }
+const angLerp = (a, b, k) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
+/* 內插：找出畫面時間（現在 −0.15 秒）前後兩筆 */
+function interp(r, now) {
+  if (!r.ns) return;
+  const rt = now - (r.lag || INTERP_MS); let newer = -1;
+  for (let k = 1; k <= r.ns; k++) {
+    const i = (r.hd - k + NS) % NS;
+    if (r.tm[i] <= rt) {
+      if (newer < 0) { r.x = r.tx[i]; r.y = r.ty[i]; r.h = r.th[i]; r.f = r.tf[i]; return; }   /* 最新一筆也比畫面時間舊：停在最新位置 */
+      const u = (rt - r.tm[i]) / Math.max(1, r.tm[newer] - r.tm[i]);
+      r.x = r.tx[i] + (r.tx[newer] - r.tx[i]) * u; r.y = r.ty[i] + (r.ty[newer] - r.ty[i]) * u; r.h = r.th[i] + (r.th[newer] - r.th[i]) * u; r.f = angLerp(r.tf[i], r.tf[newer], u); return;
+    }
+    newer = i;
+  }
+  const o = (r.hd - r.ns + NS) % NS; r.x = r.tx[o]; r.y = r.ty[o]; r.h = r.th[o]; r.f = r.tf[o];   /* 全部都比畫面時間新（剛加入）：用最舊那筆 */
+}
+function playAnim(r, restart) {
+  if (!r.acts) return;
+  const THREE = H.THREE, A = r.anim;
+  const act = r.acts[A.n] || r.acts.Idle; if (!act) return;
+  const dur = act.getClip().duration;
+  if (r.cur !== act || restart || !!A.once !== (act.loop === THREE.LoopOnce)) {
+    if (r.cur && r.cur !== act) r.cur.fadeOut(.15);
+    act.reset(); act.setLoop(A.once ? THREE.LoopOnce : THREE.LoopRepeat); act.clampWhenFinished = !!A.once;
+    act.fadeIn(r.cur && r.cur !== act ? .15 : 0).play(); r.cur = act;
+    act.time = A.once ? Math.max(0, Math.min(A.t, dur - 1e-3)) : (dur > 0 ? A.t % dur : 0);   /* 已經延後到跟位置同一個畫面時間，直接用對方的片段時間 */
+  }
+  act.timeScale = A.ts;
+  if (A.ts === 0) act.time = Math.max(0, Math.min(A.t, dur - 1e-3));
+}
+
+/* ---------- 遠端外觀：單一烘焙工作區，逐人排程，切換時保留舊外觀 ---------- */
+const queue = [];
+let building = false, runtime = null;
+function queueBuild(r) {
+  if (r.building) return;
+  r.building = true;
+  queue.push(r);
+  if (!building) { building = true; setTimeout(pump, 0); }
+}
+async function pump() {
+  if (!queue.length) { building = false; return; }
+  const r = queue.shift(), gen = r.gen, code = r.look;
+  try {
+    if (remotes.get(r.peer) !== r) return;
+    if (!r.vis) {
+      if (r.cc && performance.now() - r.hiddenAt > 10000) disposeCC(r);
+      return;
+    }
+    if (!runtime) {
+      const { createAvatarRuntime } = await withTimeout(import('./avatar_runtime.mjs'), 30000, '外觀模組');
+      runtime = await createAvatarRuntime(H, withTimeout);
+    }
+    if (gen !== r.gen) return;
+    if (r.cc && r.ccLook === code) {
+      if (r.cc.size !== r.size) runtime.resize(r.cc, r.size);
+      if (needsSword(r)) attachSword(r);
+    } else {
+      const cc = await runtime.build(code, r.size);
+      if (gen !== r.gen || !r.vis) { runtime.dispose(cc); return; }
+      disposeCC(r);
+      r.cc = cc; r.root = cc.root; r.sex = cc.look.sex; r.ccLook = code;
+      syncCloak(r);
+      r.g.add(r.root);
+      buildActs(r); setupGrip(r); attachSword(r);
+      playAnim(r, true);
+      r.mix.update(0); remoteBlade(r, performance.now()); syncHair(r, 0);
+    }
+    if (r.sword) for (const o of r.sword.children) o.castShadow = r.cc.size === 512;
+    r.err = '';
+  } catch (e) {
+    if (gen === r.gen) { r.err = e.message || 'error'; r.retry = performance.now() + 10000; LOG('其他玩家外觀重試', e.stack); }
+  } finally {
+    r.building = false;
+    setTimeout(pump, 0);
+  }
+}
+/* 取遠端腳下的地面，不跟著跳躍中的角色高度抬升。跨區或重現時清除慣性。 */
+function syncHair(r, dt) {
+  const c = r.cc, h = c.hairObj;
+  if (!h?.userData.f1) return;
+  if (!dt || Math.abs(c.lastX - r.x) + Math.abs(c.lastY - r.y) > 3) window.F1.resetSim(h);
+  c.lastX = r.x; c.lastY = r.y;
+  c.groundY = H.walkTop(r.x, r.y, r.h + .3);
+  r.g.updateWorldMatrix(true, false);
+  window.F1.update(c, h, dt || 1 / 60);
+}
+
+let cosmeticsWear;
+function syncCloak(r) {
+  if (cosmeticsWear === undefined) cosmeticsWear = createWear(H.THREE);
+  cosmeticsWear?.apply(r.root, r.sex, r.cosmetics, r.cc.hairObj, r.cloak === 'cloak_wolf', r.cc.look.hair);
+  const hair = r.sex === 'f' && r.cc.look.hair === 8 ? r.cc.hairObj : null;
+  window.__cloak?.apply(r.root, r.sex, r.cloak === 'cloak_wolf', hair);
+}
+
+function disposeCC(r) {
+  cosmeticsWear?.clear(r.root);
+  // 先取消尚在載入的披肩並釋放角色專屬幾何，材質與貼圖留給其他玩家共用。
+  if (r.root) window.__cloak?.apply(r.root, r.sex, false);
+  if (r.sword && r.sword.parent) r.sword.parent.remove(r.sword);
+  if (r.mix) r.mix.stopAllAction();
+  if (r.cc) { r.g.remove(r.root); runtime.dispose(r.cc); }
+  r.bladeRig = null; r.root = r.cc = r.sword = r.hand = r.mix = r.clips = r.acts = r.cur = r.grip = null;
+}
+
+/* 動作：跟主角 heroSet 同一套片段與轉接（舊測試身體片段＋骨頭方向修正、Meshy 片段、女性轉接、髖高換算）。
+   解析好的片段依「性別＋髖高（0.01 為單位）」快取，同樣身形的人共用（AnimationClip 可以給多個 mixer 共用） */
+const CLIPC = {};
+function clipSet(sex, k, NN, root) {
+  const key = sex + Math.round(k * 100); if (CLIPC[key]) return CLIPC[key];
+  const ready = !!(H.HCJ && H.heroActs && H.heroActs.Idle);   /* 主角動作還沒載完：這次照建，但不快取 */
+  const THREE = H.THREE, out = {}, RT = H.RTC[sex];
+  const keep = c => { c.tracks = c.tracks.filter(t => NN.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName)); return c; };
+  const HCJ = H.HCJ || {};
+  for (const n in HCJ) { try { const c = THREE.AnimationClip.parse(HCJ[n]); if (RT) H.rtClip(c, RT); keep(c); if (Math.abs(k - 1) > .005) for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= k; if (H.travelRate(n)) H.prepareWalk(c); out[n] = c; } catch (e) {} }
+  const MHJ = H.MHJ, MHF = H.MHF;
+  if (MHJ && (sex === 'm' || (sex === 'f' && MHF)) && !/oldmh/.test(location.search)) {
+    const f = k * .71327 / .4316;
+    for (const n in MHJ) { try { const c = sex === 'f' ? MHF(MHJ[n]) : THREE.AnimationClip.parse(MHJ[n]); keep(c); if (sex === 'm') for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= f; out[n] = c; } catch (e) {} }
+    if (out.MH_WALK) H.prepareWalk(out.MH_WALK, sex);
+    for (const name of ['MH_IDLE0','MH_WALK','MH_RUN']) if (out[name]) H.balanceArms?.(THREE, root, out[name], sex);
+    if (out.MH_ROLL) H.alignRoll(out.MH_ROLL);
+    for (const kk in H.MHMAP) if (out[H.MHMAP[kk]]) out[kk] = out[H.MHMAP[kk]];
+  }
+  if (ready) CLIPC[key] = out;
+  return out;
+}
+function buildActs(r) {
+  const THREE = H.THREE, root = r.root;
+  if (root.userData.hipK == null) { let hb = null; root.traverse(o => { if (o.isBone && /Hips$/.test(o.name) && !hb) hb = o; }); root.userData.hipK = hb ? hb.position.y / .71327 : 1; }
+  const NN = new Set(); root.traverse(o => NN.add(o.name));
+  r.clips = clipSet(r.sex, Math.round(root.userData.hipK * 100) / 100, NN, root);
+  r.mix = new THREE.AnimationMixer(root); r.acts = Object.create(null);
+  prepareAction(r, 'Idle'); prepareAction(r, r.anim.n);
+  const q = r.aq;
+  for (let i = 0; i < q.cnt; i++) prepareAction(r, q.n[(q.h + i) % AQ]);
+}
+/* 只為播過的片段建綁定，在收訊或外觀完成時處理，避開每格更新。 */
+function prepareAction(r, n) {
+  if (!r.acts[n] && Object.hasOwn(r.clips, n)) r.acts[n] = r.mix.clipAction(r.clips[n]);
+}
+/* 右手握劍（同主角 gripSetup：四指繞劍柄方向彎、拇指扣過來） */
+const GRIPA = [1.25, 1.45, .95], GRIPT = [.35, .45, .35];
+function setupGrip(r) {
+  const THREE = H.THREE, root = r.root; r.grip = null;
+  const RT = H.RTC[r.sex]; r.handc = RT && RT.mixamorigRightHand ? new THREE.Quaternion().fromArray(RT.mixamorigRightHand) : new THREE.Quaternion();
+  let h = null; const by = {}; root.traverse(o => { if (o.isBone) { by[o.name] = o; if (/RightHand$/.test(o.name) && !h) h = o; } }); if (!h) return; r.hand = h;
+  root.updateMatrixWorld(true);
+  const hq = h.getWorldQuaternion(new THREE.Quaternion()).invert(), bq = new THREE.Quaternion(), L = [];
+  const add = (b, axH, ang) => { bq.copy(hq).multiply(b.getWorldQuaternion(new THREE.Quaternion())); const ax = axH.clone().applyQuaternion(bq.clone().invert()).normalize(); L.push({ b, rest: b.quaternion.clone(), ax, ang, left: by[b.name.replace('Right', 'Left')] }); };
+  const AX = new THREE.Vector3(0, 0, 1).applyQuaternion(r.handc.clone().invert());
+  for (const F of ['Index', 'Middle', 'Ring', 'Pinky']) for (let j = 1; j <= 3; j++) { const b = by['mixamorigRightHand' + F + j]; if (b) add(b, AX, GRIPA[j - 1]); }
+  for (let j = 1; j <= 3; j++) { const b = by['mixamorigRightHandThumb' + j]; if (b) add(b, new THREE.Vector3(0, 1, 0), GRIPT[j - 1]); }
+  r.grip = L.length ? L : null;
+}
+
+/* 劍：複製主角手上那把（同模型、共用材質），照 cbHeroReady 的方法掛到右手 */
+/* 本機蓄力會改寫劍的自發光。遠端共用另一份材質，幾何和貼圖仍沿用 SW1。 */
+const swordMaterials = new WeakMap();
+function swordMaterial(o, style, first) {
+  let variants = swordMaterials.get(o.geometry);
+  if (!variants) swordMaterials.set(o.geometry, variants = new Map());
+  const variant = o.name === 'SW1' ? style : null;   // 只有 SW1 依款式染色；有自己模型的款式用原本貼圖
+  let m = variants.get(variant);
+  if (!m) {
+    m = o.material.clone();
+    if (first && H.CB.bem0) m.emissive.copy(H.CB.bem0);
+    if (variant) m.color.setHex(variant.tint);
+    variants.set(variant, m);
+  }
+  return m;
+}
+// 12-17 各款式可能是不同模型（SW1 染色、青鋼 SW2、赤銅 SW3）。只在還沒有劍、或手上還是示意劍而本機模型已載好時重掛。
+const realSword = (o) => o && /^SW\d$/.test(o.name);
+function needsSword(r) {
+  const src = H.CB && H.CB.sword;
+  return r.hand && src && src.children[0] && (!r.sword || (!realSword(r.sword.children[0]) && realSword(src.children[0])));
+}
+// 載入期間可能又換劍、重建外觀或離線。只替換原先的模型，不碰新角色。
+async function styleSword(r) {
+  const sw = r.sword, cur = sw?.children[0], style = r.style;
+  if (!realSword(cur) || !H.swordMeshFor) return;
+  if (cur.name === (style?.model || 'SW1')) {
+    if (cur.name === 'SW1') cur.material = swordMaterial(cur, style, true);
+    return;
+  }
+  const mesh = await H.swordMeshFor(style);
+  if (!mesh || r.sword !== sw || r.style !== style || sw.children[0] !== cur) return;
+  mesh.material = swordMaterial(mesh, r.style, true); mesh.castShadow = cur.castShadow;
+  sw.remove(cur); sw.add(mesh);
+  sw.userData.tipY = mesh.userData.tipY; sw.userData.baseY = mesh.userData.baseY;
+}
+function attachSword(r) {
+  const THREE = H.THREE, src = H.CB && H.CB.sword, h = r.hand; if (!src || !h) return;
+  r.bladeRig?.restore(); if (r.sword?.parent) r.sword.parent.remove(r.sword);
+  const sw = src.clone(true);
+  for (const o of sw.children) {
+    o.material = swordMaterial(o, r.style, o === sw.children[0]);
+  }
+  sw.position.set(0, 0, 0); sw.quaternion.identity(); sw.rotation.set(Math.PI / 2, 0, 0);
+  r.g.updateMatrixWorld(true); const ws = h.getWorldScale(new THREE.Vector3()), hs = r.g.getWorldScale(new THREE.Vector3());
+  sw.scale.set(hs.x / ws.x, hs.y / ws.y, hs.z / ws.z); sw.position.set(0, .08 * hs.y / ws.y, .02 * hs.z / ws.z);
+  const qi = r.handc.clone().invert(); sw.quaternion.premultiply(qi); sw.position.applyQuaternion(qi);
+  h.add(sw); r.sword = sw;
+  styleSword(r);
+  r.bladeRig = H.swordRig(r.root, sw, r.clips.MH_DRAW, r.clips.MH_SHEATHE, r.cc.look);
+}
+// 和位置共用 150 ms 緩衝。只在相鄰的連續取樣間內插，避免長時間站立後提早拔劍。
+function remoteBlade(r, now) {
+  const a = r.anim, q = r.aq;
+  let p = Math.abs(a.blade), reverse = a.blade < 0;
+  if (q.cnt && a.at) {
+    const i = q.h, dt = q.at[i] - a.at, to = Math.abs(q.blade[i]);
+    if (dt > 0 && dt <= 300 && Math.abs(to - p) < 600) {
+      reverse = to < p;
+      p += (to - p) * Math.max(0, Math.min(1, (now - (r.lag || INTERP_MS) - a.at) / dt));
+    }
+  }
+  H.gripTick(r.grip, r.bladeRig ? p / 1000 : 1, 1);
+  r.bladeRig?.pose(p / 1000, reverse);
+}
+
+// 與畫面相同的插值位置。走路、翻滾共用 tryMove，只擋會加深重疊的小步。
+// 斷線、創角、尚無模型、倒地與不同樓層不擋。整段只透過地圖的安全小步移動本機。
+function solidPeer(r, h, height) {
+  return r.vis && r.ns && r.cc && r.anim.n !== 'Death_A' && Math.abs(h - r.h) < height;
+}
+function blocks(x, y, h, width, height) {
+  if (!connected || !H || H.ccMode || H.CB.dead) return false;
+  const P = H.P;
+  for (let i = 0; i < RL.length; i++) {
+    const r = RL[i], dx = x - r.x, dy = y - r.y;
+    if (Math.abs(dx) >= width || Math.abs(dy) >= width || !solidPeer(r, h, height)) continue;
+    const d2 = dx * dx + dy * dy;
+    if (d2 < width * width && d2 < (P.X - r.x) ** 2 + (P.Y - r.y) ** 2 - 1e-9) return true;
+  }
+  return false;
+}
+function separate(dt, step, width, height) {
+  if (!connected || !H || dt <= 0) return;
+  const P = H.P;
+  for (let i = 0; i < RL.length; i++) {
+    const r = RL[i], dx = P.X - r.x, dy = P.Y - r.y;
+    if (Math.abs(dx) >= width || Math.abs(dy) >= width || !solidPeer(r, P.y, height)) continue;
+    const d = Math.hypot(dx, dy);
+    if (d >= width - 1e-5) continue;
+    // 同一出生點重合，兩端依 peer 順序往反方向退。限制全幀總推量，避免人群連推。
+    const u = d > 1e-6 ? dx / d : room.peerId < r.peer ? -1 : 1, v = d > 1e-6 ? dy / d : 0;
+    const a = Math.min(width - d, dt * 3, .1);
+    if (step(P.X + u * a, P.Y + v * a)) return;
+  }
+}
+if (!OFF) window.__mpBodies = { blocks, separate };
+
+/* ============================== 每格 ============================== */
+const titleFlow = createTitleFlow();
+let tAcc = 0;
+function tick(dt) {
+  if (!H) return;
+  sendTick(dt);
+  window.__mobSync?.tick(dt);
+  if (!RL.length) return;
+  const now = performance.now(), P = H.P;
+  for (let ri = 0; ri < RL.length; ri++) {
+    const r = RL[ri];
+    if (r.tier) r.lag = ease(r.lag || INTERP_MS, lagOf(r.tier, room?.world?.hz), dt);
+    interp(r, now); animTick(r, now);
+    const d = Math.hypot(r.x - P.X, r.y - P.Y), vis = d < FAR;
+    if (vis !== r.vis) {
+      if (vis && r.cc?.hairObj?.userData.f1) { window.F1.resetSim(r.cc.hairObj); r.skip = 6; }
+      r.vis = vis; r.g.visible = vis; r.hiddenAt = now;
+    }
+    // 沿用角色近景距離，遠處保留稱號文字與顏色。邊界保留 3 m 避免反覆啟停。
+    if (r.title) {
+      const far = d >= (r.titleFar ? NEAR - 3 : NEAR);
+      if (r.titleFar !== far) { r.titleFar = far; r.lab.d.classList.toggle('stillTitle', far); }
+      titleFlow.consider(r, d);
+    }
+    if (r.lab) { r.lab.X = r.x; r.lab.Y = r.y; r.lab.y = r.h + (r.root ? 1.88 : 2.0); } // 12-17 製作人：名字離頭太遠，跟本機主角一樣貼近頭頂
+    if (!vis) {
+      /* 保留短暫跨界的角色。離開視野十秒才釋放個人資源，原型仍可再次使用。 */
+      if (r.cc && now - r.hiddenAt > 10000) queueBuild(r);
+      continue;
+    }
+    r.size = d < NEAR ? 512 : d < MID ? 256 : 64;
+    if ((!r.cc || r.ccLook !== r.look || r.cc.size !== r.size || needsSword(r)) && now >= r.retry && H.heroActs && H.heroActs.Idle) queueBuild(r);
+    r.g.position.set(r.x - 600, r.h, 550 - r.y); r.g.rotation.y = r.f;
+    if (r.mix) {
+      r.acc += dt;
+      if (d < NEAR || ++r.skip >= (d < MID ? 3 : 6)) {
+        r.skip = 0; r.bladeRig?.restore(); r.mix.update(r.acc); remoteBlade(r, now); syncHair(r, r.acc); r.acc = 0;
+      }
+    }
+  }
+  titleFlow.apply(RL);
+}
+window.__mpTick = tick;
+
+/* ============================== 啟動 ============================== */
+/* 測試／除錯用：等到雲端已同步（或失敗）才回傳 */
+window.RCMP = { get writable() { return !SV.reconciling && !saver.S.conflict && activeOwner(true); }, dbg: () => ({ connected, building, queue: queue.length, sv: { ready: saver.S.ready, state: saver.state, err: saver.S.err, ver: saver.ver(), base: saver.base(), sent: saver.S.sent, fail: saver.S.fail, vrpc: saver.S.vrpc, passive: SV.passive }, stats: window.__sbStats && { sent: window.__sbStats.sent, recv: window.__sbStats.recv }, remotes: [...remotes.values()].map(r => ({ name: r.name, cc: !!r.cc, mix: !!r.mix, err: r.err || '', n: r.anim.n, x: r.x, y: r.y })) }), get connected() { return connected; }, get online() { return nOnline + (connected ? 1 : 0); }, remotes, save: saver.flush, saver, off: OFF };
+if (!OFF) {
+  /* 雲端存檔與連線同時開始（不擋遊戲；失敗＝單機，進度照樣存在本機） */
+  /* 第一次連不上雲端（離線開頁、伺服器暫時掛掉）：退避重試（5、10、20…最多 60 秒）＋網路恢復時馬上重試；期間進度照樣存在本機，連上後補送 */
+  let initTry = 0, initing = false, initT = 0;
+  const initCloud = () => { if (initing || saver.S.ready || saver.S.paused || SV.passive || SV.err === 'not_configured') return; initing = true; clearTimeout(initT);
+    cloudInit().then(() => { initing = false; }, e => { initing = false; SV.err = (e && (e.code || e.message)) || 'error'; if (!SV.passive) svHud('offline'); LOG('雲端存檔暫時無法使用（照常存在本機）', SV.err);
+      if (SV.err !== 'not_configured' && !saver.S.ready && !saver.S.paused) initT = setTimeout(initCloud, Math.min(60000, 5000 * Math.pow(2, initTry++))); }); };
+  addEventListener('online', initCloud);
+  initCloud();
+  hostP.then(() => {
+    H.catOn.pl = true;
+    applyPos();
+    netInit().catch(e => { room = null; LOG('多人連線停用', e && e.message); hudUpd(); });
+    setInterval(keepPosLocal, 5000);                        /* 位置：本機每 5 秒 */
+    setInterval(() => saver.posTick(), 1000);               /* 位置：雲端移動中每 10 秒或位移超過 50 m（save.js） */
+    setInterval(() => saver.request('poll'), 3000);         /* 保險：沒有發事件的變更（例如其他模組直接寫 rc_ 鍵）3 秒內也會記版本、2～3 秒合併上傳 */
+  });
+} else {
+  /* 關閉多人時仍保留「重整接續位置」（只用本機） */
+  hostP.then(() => { applyPos(); setInterval(keepPosLocal, 5000); addEventListener('pagehide', keepPosLocal); });
+}
