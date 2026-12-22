@@ -9038,7 +9038,8 @@ function branchRun(on){keys.KeyW=keys.ShiftLeft=on}
 function branchStart(reply,then){
  const w=WALKERS.find(q=>q.n==='gavin'),pull=reply==='partial'&&w&&w.tilt&&CASTAT.gavin.at==='fallen'?w:null;
  BRANCH={t:0,reply,pull,then,n:0,ph:'run',pt:0};
- if(pull){cine(w.X,w.Y,w.y+.7,3.4);toast('你鬆開燈柄衝過去，把蓋文從斷木底下拖了出來。')}
+ if(pull){castPose(w,'down');   /* 對話點得很快時，站位表可能已經先把他擺成坐著：一律從躺著開始 */
+  cine(w.X,w.Y,w.y+.7,3.4);toast('你鬆開燈柄衝過去，把蓋文從斷木底下拖了出來。')}
  else if(reply==='partial'){BRANCH.ph='wait';toast('你鬆開燈柄衝過去，把蓋文從斷木底下拖了出來。')}
  else{BRANCH.ph='lamp';const g=walkTop(702,352,999);cine(702,352,g+9,2);toast('你穩住燈柄。對岸又閃了三下，燈盤上的刻針跟著劃出三道痕。')}}
 // 蓋文身邊 1.35 公尺、站得住的地方，優先挑主角這一側

@@ -55,8 +55,9 @@ JS = r"""({walk,until,mash})=>{
  R.path=0;R.toasts=[];R.cards=[];
  let px=P.X,py=P.Y,tt='',ct='';
  const tick=(n=1)=>{for(let i=0;i<n;i++){d.frame(1,1/30);R.t+=1/30;const m=Math.hypot(P.X-px,P.Y-py);if(m<2)R.path+=m;px=P.X;py=P.Y;
+  if(R.tr&&R.tr.length<150){const w=__npc.walkers.find(q=>q.n==='gavin');R.tr.push([+Math.hypot(w.X-P.X,w.Y-P.Y).toFixed(2),+(w.tilt?.rotation.x??0).toFixed(2)])}
   if(i%6===0){const a=document.getElementById('toast'),b=document.querySelector('.rc-tut');const u=a?.classList.contains('show')?a.textContent:'',c=b&&!b.hidden?b.textContent:'';if(u!==tt&&(tt=u))R.toasts.push([+R.t.toFixed(1),u,R.path]);if(c!==ct&&(ct=c))R.cards.push([+R.t.toFixed(1),c])}}};
- const press=code=>{for(const t of['keydown','keyup'])(document.activeElement||document.body).dispatchEvent(new KeyboardEvent(t,{code,key:code.slice(-1).toLowerCase(),bubbles:true,cancelable:true}))};
+ window.RUNTICK=tick;const press=code=>{for(const t of['keydown','keyup'])(document.activeElement||document.body).dispatchEvent(new KeyboardEvent(t,{code,key:code.slice(-1).toLowerCase(),bubbles:true,cancelable:true}))};
  const ok=(x,y)=>{const g=d.walkTop(x,y,999);return !d.blocked(x,y,g)&&d.waterAt(x,y)<g+.3?g:null};
  const memo=new Map(),cell=(i,j)=>{const k=i*4096+j;if(!memo.has(k))memo.set(k,ok(i*1.5,j*1.5));return memo.get(k)};
  // A*：1.5 m 一格，八向，高低差限制同主角可走坡度
@@ -100,8 +101,8 @@ JS = r"""({walk,until,mash})=>{
  const read=lines=>lines.reduce((s,l)=>s+l.length/9+.6,0);
  const say=async()=>{const v=__quest.view();if(!v.dialog)return false;if(R.hold==='dialog')return true;const s=read(v.dialog.lines);R.t+=s;R.read=(R.read||0)+s;
   // 真的點「下一句」「接受任務」或第一個選項
-  for(let i=0;i<60&&__quest.view().dialog;i++){const cs=document.querySelectorAll('.rcq-modal[open] .rcq-choice'),b=cs[R.pick]||cs[0]||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
-  if(__quest.view().dialog)R.log.push('對話關不掉');tick(8);return true};
+  if(v.quest+'.'+v.step==='04.3')R.tr=[];for(let i=0;i<60&&__quest.view().dialog;i++){const cs=document.querySelectorAll('.rcq-modal[open] .rcq-choice'),b=cs[R.pick]||cs[0]||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
+  if(__quest.view().dialog)R.log.push('對話關不掉');tick(R.tr?1:8);return true};
  R.step=async()=>{   // 走一步任務；回傳目前是哪一步
   const v0=__quest.view();if(!v0.quest||v0.quest>=until)return R.done=true;
   const at=v0.quest+'.'+v0.step+'.'+v0.count,t0=R.t,m=v0.marker,d0=R.path,n0=R.toasts.length;R.read=0;
@@ -117,7 +118,7 @@ JS = r"""({walk,until,mash})=>{
      press('KeyF');tick(4)}}
   }
   if(R.hold==='dialog'&&__quest.view().dialog){R.stop='dialog';return at}
-  await say();tick(10);
+  await say();tick(R.tr&&R.tr.length<9?1:10);
   // 演出中（點燈、撞台）等鏡頭回來
   R.rows.push({at,on:m.on,text:v0.objective,sec:+(R.t-t0).toFixed(1),read:+R.read.toFixed(1),dist:Math.round(R.path-d0),ways:R.toasts.slice(n0).filter(q=>/^(蓋文在城門|草叢裡|郵袋破縫|露米在後頭|越往東|河岸這一帶|街上的人)/.test(q[1])).map(q=>Math.round(q[2]-d0)),end:+R.t.toFixed(1),hp:Math.round(d.CB.hp),falls:R.falls||0,lv:__grow.get().lv});
   return at}
@@ -151,6 +152,7 @@ with sync_playwright() as pw:
     if A.at:
         x, y = map(float, A.at.split(',')); e(f'__dbg.teleport({x},{y})')
     p.wait_for_timeout(1500)
+    if A.save == 'x': e('()=>{const d=__dbg;for(let i=0;i<30;i++)d.frame(1,1/30)}')
 
     if A.repl:
         import time   # 一律從同一份任務存檔開始
@@ -203,7 +205,10 @@ with sync_playwright() as pw:
         now = e("()=>{const v=__quest.view();return v.quest?v.quest+'.'+v.step+'.'+v.count:'end'}")
         print(json.dumps(row, ensure_ascii=False), e('RUN.log.splice(0)') or '', flush=True)
         if now != at: STATE.write_text(json.dumps(e("()=>({ls:{...localStorage},x:__dbg.P.X,y:__dbg.P.Y,rows:RUN.rows,t:RUN.t,falls:RUN.falls||0,toasts:RUN.toasts,cards:RUN.cards})"), ensure_ascii=False))
-        if A.shots and now == '04.4.0' and at != now: shot('09b選擇之後', 14)
+        if (A.shots or A.save == 'x') and now == '04.4.0' and at != now:   # 二選一之後的演出：逐格記主角離蓋文多遠、蓋文坐起多少
+            for k in range(3):
+                e("async()=>{for(let i=0;i<9;i++)RUNTICK(1)}"); A.shots and shot(f'09b選擇之後{k}', 1)
+            e('RUNTICK(90)'); tr = e('RUN.tr'); print('演出', tr[::5])
         if row['falls'] >= A.falls: print('倒下', row['falls'], '重生在', e('[__dbg.P.X,__dbg.P.Y]')); break
         fails = fails + 1 if now == at and not (row['on'] == 'kill' and row['falls'] > falls) else 0; falls = row['falls']
         if fails >= 3:
