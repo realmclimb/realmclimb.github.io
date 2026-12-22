@@ -144,7 +144,7 @@ export function createPlayer(T, model, shoulder = false) {
       sample(clip, phase, id === 'idle' ? 0.6 : 1)
       if (id === 'idle') sample('IDLE0', phase, 0.4)
     } else if (draw) {
-      const w = smooth(0.02, 0.16, u) * (1 - smooth(0.85, 1, u))
+      const w = smooth(0.02, stow ? 0.37 : 0.16, u) * (1 - smooth(stow ? 0.85 : 0.62, 1, u))
       sample(clip, u, w)
       sample('IDLE0', u, (1 - w) * (1 - arrival))
       sample('IDLE', u, (1 - w) * arrival)

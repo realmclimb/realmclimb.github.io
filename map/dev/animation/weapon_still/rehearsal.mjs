@@ -186,6 +186,37 @@ export function rehearsal(T, ex, still, params, ember) {
           ? ['left', 'right']
           : ['staff']
   const c = rig.center
+  // 右手抽劍。先離開背掛再轉動，以劍軸控制劍尖走外弧。
+  const from = v(),
+    to = v(),
+    axis = v(),
+    align = new Q()
+  function unsling(o, st, end, t, c) {
+    const lift = S(0.135, 0.34, t) * (1 - S(0.34, 0.585, t))
+    const open = S(0.145, 0.43, t) * (1 - S(0.535, 0.89, t))
+    const front = S(0.32, 0.85, t)
+    o.position.copy(st.p).lerp(tmp.copy(end.p).add(c), front)
+    o.position.x -= 0.29 * open + (model.sex === 'f' ? 0.084 * front : 0)
+    o.position.y += 0.142 * lift - 0.085 * open
+    o.position.z -= 0.055 * open + 0.032 * S(0.078, 0.154, t) * (1 - S(0.25, 0.34, t))
+    const a = S(0.226, 0.56, t),
+      b = S(0.48, 0.884, t)
+    from.copy(Z).applyQuaternion(st.q)
+    to.copy(Z).applyQuaternion(end.q)
+
+    axis
+      .copy(from)
+      .lerp(tmp.set(-0.87, -0.24, -0.67), a)
+      .lerp(to, b)
+    if (model.sex === 'f') axis.z += 0.18 * b
+    axis.z -= 0.48 * Math.sin(a * Math.PI)
+    axis.normalize()
+    align.setFromUnitVectors(from, axis)
+    o.quaternion.copy(st.q).premultiply(align)
+    // 保持柄的滾轉連續，末段才把護手轉回雙手握姿。
+    align.setFromUnitVectors(to, axis).multiply(end.q)
+    o.quaternion.slerp(align, S(0.32, 0.84, t))
+  }
   function pass(k, t) {
     const o = props[k],
       st = snap[k],
@@ -194,29 +225,38 @@ export function rehearsal(T, ex, still, params, ember) {
     const s = left ? 1 : -1
     const a = left ? rig.L : rig.R
     const dir = great || k === 'sword' || k === 'staff' ? 1 : 0
-    const u = S(0.125, 0.91, t),
-      arc = Math.sin(u * Math.PI)
-    o.position.copy(st.p).lerp(tmp.copy(end.p).add(c), u)
-    o.position.x += s * (k === 'shield' ? 0.46 : bow ? 0.45 : twin ? 0.25 : 0.286) * arc
-    o.position.y += arc * (dir ? 0.116 : k === 'shield' ? 0.022 : twin ? -0.009 : 0.01)
-    // 長劍轉過垂直時抬肩提柄，先給劍尖留出地面淨空，再轉到持劍高度。
-    if (great) o.position.y += 0.215 * S(0.168, 0.31, t) * (1 - S(0.35, 0.476, t))
-    o.position.z -= 0.045 * Math.sin(2 * Math.PI * u)
-    const mid =
-      k === 'sword'
-        ? f.basis(v(-0.8, -0.42, -0.46).normalize(), up)
-        : k === 'staff'
-          ? new Q().setFromUnitVectors(Z, up)
-          : k === 'shield'
-            ? new Q().setFromAxisAngle(up, 1.55)
-            : k === 'bow'
-              ? new Q().setFromAxisAngle(up, 1.53)
-              : f.basis(v(-s * 0.45, 0.6, -0.66).normalize(), up)
-    const turn = S(0.135, 0.85, t)
-    o.quaternion.copy(st.q).slerp(mid, turn).slerp(mid.clone().slerp(end.q, turn), turn)
+    if (great) unsling(o, st, end, t, c)
+    else {
+      const u = S(0.125, 0.91, t),
+        arc = Math.sin(u * Math.PI)
+      o.position.copy(st.p).lerp(tmp.copy(end.p).add(c), u)
+      o.position.x += s * (k === 'shield' ? 0.46 : bow ? 0.45 : twin ? 0.25 : 0.286) * arc
+      o.position.y += arc * (dir ? 0.116 : k === 'shield' ? 0.022 : twin ? -0.009 : 0.01)
+      o.position.z -= 0.045 * Math.sin(2 * Math.PI * u)
+      const mid =
+        k === 'sword'
+          ? f.basis(v(-0.8, -0.42, -0.46).normalize(), up)
+          : k === 'staff'
+            ? new Q().setFromUnitVectors(Z, up)
+            : k === 'shield'
+              ? new Q().setFromAxisAngle(up, 1.55)
+              : k === 'bow'
+                ? new Q().setFromAxisAngle(up, 1.53)
+                : f.basis(v(-s * 0.45, 0.6, -0.66).normalize(), up)
+      const turn = S(0.135, 0.85, t)
+      o.quaternion.copy(st.q).slerp(mid, turn).slerp(mid.clone().slerp(end.q, turn), turn)
+    }
     const wrist = hands[left ? 'Left' : 'Right'],
       inv = end.q.clone().invert()
     const q = o.quaternion.clone().multiply(inv).multiply(wrist.rot)
+    // 繞劍軸翻腕，讓護手從前臂外側通過。
+    if (great)
+      q.premultiply(
+        align.setFromAxisAngle(
+          tmp.copy(Z).applyQuaternion(o.quaternion),
+          1.25 * S(0.04, 0.205, t) * (1 - S(0.35, 0.59, t)),
+        ),
+      )
     const p = wrist.point
       .clone()
       .sub(f.center)
@@ -272,18 +312,22 @@ export function rehearsal(T, ex, still, params, ember) {
           ? S(0.094, 0.219, t)
           : shield
             ? S(0.087, 0.193, t)
-            : S(0.015, 0.094, t),
+            : great
+              ? S(0, model.sex === 'm' ? 0.264 : 0.238, t)
+              : S(0.015, 0.094, t),
       0.58,
     )
     o.position.addScaledVector(
       p.sub(approach),
-      k === 'shield'
-        ? S(0.336, 0.365, t)
-        : bow
-          ? S(0.218, 0.238, t)
-          : shield
-            ? S(0.172, 0.21, t)
-            : S(0.065, 0.105, t),
+      great
+        ? S(0.234, 0.34, t)
+        : k === 'shield'
+          ? S(0.336, 0.365, t)
+          : bow
+            ? S(0.218, 0.238, t)
+            : shield
+              ? S(0.172, 0.21, t)
+              : S(0.065, 0.105, t),
     )
     if (great) {
       const off = hands.Left.point
