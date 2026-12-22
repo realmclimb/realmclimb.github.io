@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { stage, probe, THREE as T } from './stage.mjs'
+import { leap, LEAPS } from './leap_shape.mjs'
 
 const flat = await stage()
 const aim = (S, m, d) => {
@@ -654,4 +655,18 @@ test('野豬慢走中開始原地轉身：走路姿勢漸漸換成站姿，頭�
     last = at
   }
   assert.ok(worst < 0.1, `吻端單格甩 ${(worst * 100).toFixed(0)} 公分`)
+})
+
+test('撲擊全程不直立、脖子不往後折、胸毛不被扯長（製作人：灰狼在撲擊的時候怎麼變那麼詭異）', async () => {
+  // 整片伸長＝頸胸皮膚拉得最長的四分之一，和站姿比。狼的蒙皮光是奔跑就到 1.62，撲擊不可以比奔跑更長；夜鉤猞不可以超過 1.35。
+  // 舊版撲咬：頸 85 度、整片 1.95
+  for (const [sp, mv, dist] of LEAPS) {
+    const { rows } = await leap(sp, mv, dist)
+    for (const r of rows) {
+      const at = `${mv} 第 ${r.i} 格（${r.st} ${r.t.toFixed(2)}）`
+      assert.ok(Math.abs(r.pitch) < 45, `${at}軀幹仰角 ${r.pitch.toFixed(0)}`)
+      assert.ok(r.neck < 45, `${at}頸部仰角 ${r.neck.toFixed(0)}`)
+      assert.ok(r.wide < (sp === 'wolf' ? 1.7 : 1.35), `${at}頸胸伸長 ${r.wide.toFixed(2)}`)
+    }
+  }
 })

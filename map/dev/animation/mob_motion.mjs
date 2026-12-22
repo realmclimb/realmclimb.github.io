@@ -230,10 +230,12 @@ export function mobMotion(T, r, model, species, trial = false) {
       const a = 'L_leopard_jump_start',
         b = 'L_leopard_jump_loop',
         c = 'L_leopard_jump_end'
+      // 起跳那兩格前身原本一格抬半公尺。前三成先慢後快，之後對回原本的時間
+      const rise = u > 0 ? (u < 0.3 ? u * (0.4 + 2 * u) : u) : 0
       if (u < 0.5)
         r.sample(
           a,
-          Math.min(1.16, (t / M.wind) * 0.43 + Math.max(0, u) * 1.4),
+          Math.min(1.16, Math.min(1, t / M.wind) * 0.43 + (u > 0 ? (u * M.strike * 0.43) / M.wind : 0) + rise * 1.4),
           b,
           0.8 * clamp(u),
           ease((u - 0.22) / 0.28),

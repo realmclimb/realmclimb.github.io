@@ -18,6 +18,9 @@ export const wolfPounce = {
   arc: 0.22,
   // 撲咬判傷時口鼻要在主角胸口。原片後腳站著先仰起，吻端會高過主角頭頂；空中把軀幹繞髖部壓回這個頭高（公尺）
   biteHead: 1.18,
+  // 豹撲擊原片的脖子在狼身上會往後折到 86 度，喉嚨與胸毛被拉成三倍長（製作人：「撲擊怎麼變那麼詭異」）。
+  // 胸、頸根、頸中、頭相對站姿各自最多轉這麼多（弧度），超過的部分漸漸收住
+  bend: { chest: 0.14, neck1: 0.14, neck2: 0.12, head: 0.2 },
   wrec: 0.3,
 }
 export const lynxPounce = {
@@ -53,7 +56,7 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
   const { idle } = species.clips
   const { bite, start, loop, end, timing } = config
   const root = bone(rig.root, config.root)
-  const parts = [...species.neck, ...config.jaw].map((name) => bone(rig.root, name))
+  const parts = [...species.neck, ...config.jaw, ...(config.bend ? ['chest'] : [])].map((name) => bone(rig.root, name))
   const [neck, throat, head, jaw, chin] = parts,
     saved = parts.map(() => new T.Quaternion()),
     base = new T.Vector3(),
@@ -67,6 +70,23 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     edited = false,
     planted = false,
     landed = false
+  // 站姿的胸頸轉角，當彎折上限的基準
+  const curb = Object.entries(config.bend || {}).map(([name, cap]) => ({ q: bone(rig.root, name).quaternion, cap, rest: new T.Quaternion() }))
+  if (config.bend) {
+    rig.sample(idle, 0)
+    for (const o of curb) o.rest.copy(o.q)
+    for (const k in rig.actions) rig.actions[k].stop()
+  }
+  function straighten(weight) {
+    for (let i = 0; i < curb.length; i++) {
+      const { q, cap, rest } = curb[i],
+        a = q.angleTo(rest),
+        free = 0.6 * cap
+      // 六成以內不動，之後越接近上限收得越多，不會撞到上限突然停住
+      if (a > free) q.slerp(rest, weight * (1 - (free + (cap - free) * Math.tanh((a - free) / (cap - free))) / a))
+    }
+    root.updateMatrixWorld(true)
+  }
   const progress = (time) => (line ? clamp(time / M.strike) : leapProgress(time / M.strike))
   function restore() {
     pads.restore()
@@ -260,6 +280,7 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     jaw.rotateX(0.54 * gape)
     chin.rotateX(0.18 * gape)
     if (miss && recovery > 0) neck.rotateX(0.21 * Math.sin(Math.PI * clamp(recovery / 0.56)))
+    if (config.bend) straighten(ease((t + M.wind) / 0.12))
     const x = mapSpace ? actor.X - 600 : actor.X,
       z = mapSpace ? 550 - actor.Y : actor.Y
     const floor = heightAt(x, z)
