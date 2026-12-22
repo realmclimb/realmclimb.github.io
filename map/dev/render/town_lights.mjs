@@ -14,10 +14,20 @@ const panes = {
   A16: [[2,[0],.38,.75,.63,.68],[1,[-.32],.38,.89,.67,.66],[3,[.32],.38,.89,.67,.66]],
   A17: [[1,[.44],.38,.88,.76,.65],[2,[-.43],.38,.9,.76,.65],[3,[-.44],.38,.88,.76,.65]],
   A23: [[1,[0],.49,.87,.48,.45],[2,[0],.49,.86,.48,.45],[3,[-.48],.49,.87,.48,.45]],
-  A21A: [[0,[-.41],.46,.81,.5,.52],[1,[.3],.46,.84,.57,.54],
-    [2,[.12],.46,.83,.5,.52],[3,[-.3],.46,.84,.57,.54]],
-  A21C: [[0,[-.49],.37,.8,.45,.46],[1,[-.34],.37,.84,.5,.47],
-    [2,[0],.37,.8,.48,.46],[3,[.34],.37,.84,.5,.47]]
+  A21A: [[0,[-.414],.456,.23,.50,.50],[1,[-.30],.456,.83,.53,.50],
+    [2,[0],.456,.84,.50,.50],[3,[.30],.456,.83,.53,.50]],
+  A21B: [[1,[-.13],.276,.80,.53,.50],[1,[-.13],.59,.79,.53,.50],
+    [2,[0],.276,.84,.53,.50],[2,[0],.59,.84,.53,.50],
+    [3,[.13],.276,.80,.53,.50],[3,[.13],.59,.79,.53,.50]],
+  A21C: [[0,[-.49],.374,.60,.42,.41],[1,[-.34],.374,.85,.46,.41],
+    [2,[0],.374,.85,.46,.41],[3,[.17],.374,.86,.46,.41]]
+}
+// 每戶以公分座標混出不同位元；不讀遊戲亂數、不受載入順序影響。
+function household(x, y) {
+  let h = Math.imul(Math.round(x * 100), 73856093) ^ Math.imul(Math.round(y * 100), 19349663)
+  h = Math.imul(h ^ (h >>> 16), 0x7feb352d)
+  h = Math.imul(h ^ (h >>> 15), 0x846ca68b)
+  return (h ^ (h >>> 16)) >>> 0
 }
 const smooth = (x) => ((x = Math.max(0, Math.min(1, x))), x * x * (3 - 2 * x))
 const SIZE = 384
@@ -83,6 +93,13 @@ void main(){
     float mask=(1.-smoothstep(.93,1.1,rim))*(1.-smoothstep(.26,.62,abs(h)));
     float glass=mask*smoothstep(.97,1.34,(albedo.b+.008)/(albedo.r+.008))
         *smoothstep(.18,.69,dot(n.xz,f));
+    // 民居窗嵌在單一木牆網格，不能以藍色判斷。十字窗框和外圈留暗。
+    if(A.z>.5){
+      float edge=A.z>1.5?length(b):rim;
+      mask=(1.-smoothstep(.84,1.,edge))*(1.-smoothstep(.08,.15,abs(h)));
+      vec2 bar=smoothstep(vec2(.11),vec2(.205),abs(b));
+      glass=mask*bar.x*bar.y*smoothstep(.23,.76,dot(n.xz,f));
+    }
     float falloff=smoothstep(-.45,0.,h);
     rgb=warm*(glass*(.78-.18*b.y)+.075*mask)+vec3(1.,.42,.12)*(.145*max(0.,1.-d2/6.)*max(0.,1.-d2/6.)*falloff);
     if(h>.0) {
@@ -108,15 +125,19 @@ void main(){
       float s=S.z<.5?shadow(z0,m0,start):S.z<1.5?shadow(z1,m1,start):shadow(z2,m2,start);
       occ=mix(occ,max(.96*s,occ),S.w);
     }
-    rgb=warm*(a*(1.-occ))*(vec3(.35)+min(albedo*2.25,vec3(.85)));
+    // 石板的光圈向燈芯收束，牆面和人物保留側光。暗縫少反射，亮面不再二次放大。
+    float floorK=smoothstep(.62,.94,n.y);
+    vec3 bounce=mix(vec3(.35)+min(albedo*2.25,vec3(.85)),
+        (vec3(.18)+min(albedo*1.75,vec3(.64)))*radial*.78,floorK);
+    rgb=warm*(a*(1.-occ))*bounce;
   }
   gl_FragColor=vec4(rgb*strength,0.);
 }`
 
 // 影圖名額獨立於發光。舊燈退到 0 才換矩陣，距離同分時保留原燈。
-function choose(slots, candidates, p, dt) {
+function choose(slots, candidates, p, dt, late) {
   for (const l of candidates) {
-    l.d = Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z)
+    l.d = l.sleep && !late ? Infinity : Math.hypot(l.x - p.x, l.y - p.y, l.z - p.z)
     l.rank = l.d - (l.slot >= 0 ? 0.9 : 0)
   }
   // 只選前三名。燈清單獨立於繪製順序，不配置臨時排序陣列。
@@ -152,8 +173,8 @@ const byDistance = (a, b) => a.rank - b.rank || a.id - b.id
 function sources({ emitters, buildings, houses, town }) {
   const all = [],
     project = []
-  function put(x, y, z, r, w, fx = 0, fz = 0, width = 0, height = 0, post = false) {
-    const l = { id: all.length, x, y, z, r, w, fx, fz, width, height, post, slot: -1 }
+  function put(x, y, z, r, w, fx = 0, fz = 0, width = 0, height = 0, post = false, home = 0, sleep = false) {
+    const l = { id: all.length, x, y, z, r, w, fx, fz, width, height, post, home, sleep, slot: -1 }
     all.push(l)
     if (!width || height > 0.45) project.push(l)
   }
@@ -175,7 +196,15 @@ function sources({ emitters, buildings, houses, town }) {
       const off = key === 'A14' ? -0.38 * b.hx : key === 'A15' ? 0.53 * b.hx : 0
       put(pos.x + x * b.hz * reach + z * off, b.base + 2.65, pos.z + z * b.hz * reach - x * off, 6.2, 0.61, x, z)
     }
-    for (const [side, row, y, dist, w, h] of panes[key] || []) {
+    const rows = panes[key] || []
+    const home = key === 'A21B' ? 2 : key === 'A21A' || key === 'A21C' ? 1 : 0
+    const seed = home ? household(b.X, b.Y) : 0
+    if (home && seed % 100 >= 60) continue
+    const first = home ? (seed >>> 8) % rows.length : 0
+    const second = home && seed & 128 ? (first + 1 + ((seed >>> 16) % (rows.length - 1))) % rows.length : first
+    const sleep = home && (seed >>> 24) % 5 < 2
+    for (const [index, [side, row, y, dist, w, h]] of rows.entries()) {
+      if (home && index !== first && index !== second) continue
       const a = b.rot - (side * Math.PI) / 2,
         x = Math.sin(a),
         z = Math.cos(a)
@@ -192,6 +221,9 @@ function sources({ emitters, buildings, houses, town }) {
           z,
           w,
           h,
+          false,
+          home,
+          sleep,
         )
       }
     }
@@ -234,7 +266,12 @@ export function createTownLights(T, data) {
     depthTest: false,
     transparent: true,
     premultipliedAlpha: true,
-    blending: T.AdditiveBlending,
+    // 每個色頻僅補剩餘亮度，疊燈順序不影響結果。
+    blending: T.CustomBlending,
+    blendSrc: T.OneMinusDstColorFactor,
+    blendDst: T.OneFactor,
+    blendSrcAlpha: T.ZeroFactor,
+    blendDstAlpha: T.OneFactor,
   })
   let lights,
     mesh,
@@ -414,13 +451,15 @@ export function createTownLights(T, data) {
       r.shadowMap.autoUpdate = auto
     }
   }
-  function update(q, power, dt, avatar, remotes) {
+  function update(q, power, dt, avatar, remotes, hour = 22) {
     if (power <= 0 || !(q === 'extreme' || q === 'ultra')) return stop()
     if (count !== emitters.length + buildings.length) rebuild()
     hero = avatar
     peers = remotes
     player.copy(hero.position)
-    if (q === 'extreme') choose(slots, lights.project, player, dt)
+    // 00:30–01:00 漸熄，04:00–04:30 漸亮。時間來自共用遊戲時鐘。
+    const late = smooth(Math.max(1 - hour, hour - 4) * 2)
+    if (q === 'extreme') choose(slots, lights.project, player, dt, late)
     else if (slots.some(hasLight)) clearMaps()
     u.vp.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     u.world.value.copy(camera.matrixWorld).setPosition(0, 0, 0).multiply(camera.projectionMatrixInverse)
@@ -434,10 +473,10 @@ export function createTownLights(T, data) {
       sphere.center.set(l.x, l.y, l.z)
       sphere.radius = l.r
       if (!clip.intersectsSphere(sphere)) continue
-      const fade = smooth((135 - camera.position.distanceTo(sphere.center)) / 45)
+      const fade = smooth((135 - camera.position.distanceTo(sphere.center)) / 45) * (l.sleep ? late : 1)
       if (!fade) continue
       lamp.setXYZW(n, l.x, l.y, l.z, l.r)
-      axis.setXYZW(n, l.fx, l.fz, 0, l.w * fade)
+      axis.setXYZW(n, l.fx, l.fz, l.home, l.w * fade)
       shape.setXYZW(n, l.width, l.height, l.slot, l.slot < 0 ? 0 : smooth(slots[l.slot].t))
       n++
     }
