@@ -2,7 +2,7 @@
 import { enableMapPKCE, getClient, ensureSession, withTimeout, SESSION_KEY } from '../../js/sb/client.js'
 
 import { progressOf, seedBase } from './progress.mjs'
-import { gate, failure, storedUser, tokenOf, freshCredential, awaitFresh, standing, recheckCredential, settle, UNKNOWN } from './account_gate.mjs'
+import { gate, failure, storedUser, tokenOf, freshCredential, awaitFresh, standing, recheckCredential, settle, UNKNOWN, WAITING } from './account_gate.mjs'
 
 const FLOW = 'realm.map.oauth'
 const OWNER = 'realm.map.owner'
@@ -146,7 +146,8 @@ export async function startAccount() {
     on: f => { const g = e => { if (e.key === SESSION_KEY || e.key === null) f() }; addEventListener('storage', g); return () => removeEventListener('storage', g) },
   })
   // 登入元件對失敗的憑證有一分鐘冷卻，期間只回舊答案。排定的重試要真的問伺服器，先清掉它。
-  const cool = () => { auth.lastRefreshFailure = null }
+  // 等另一個分頁的時候不清：舊憑證最多一分鐘才會再問一次。
+  const cool = () => { if (mode !== 'waiting') auth.lastRefreshFailure = null }
   // 作廢、狀態不明、連不上分開記，只留種類與代碼，不留憑證。
   const seen = []
   const NAMES = { gone: '憑證作廢', used: '憑證已被用掉', unknown: '狀態不明', down: '連不上', left: '已登出或換帳號', other: '其他錯誤' }
@@ -316,9 +317,9 @@ export async function startAccount() {
       msg('正在確認登入狀態…')
       const next = await renewed(6000)
       if (next && next.id !== stored.id) { location.reload(); return new Promise(()=>{}) }
-      cool()
+      if (next) cool()
       user = next && await session().catch(() => null) || null
-      outcome = user ? 'user' : next ? 'down' : 'gone'
+      outcome = user ? 'user' : next ? 'down' : 'used'
       if (next) raw = localStorage.getItem(SESSION_KEY)
     }
   }
@@ -329,7 +330,7 @@ export async function startAccount() {
     stored: stored?.id, character: character(), kind, accepted: localStorage.getItem(LOCAL)})
   if (way === 'blocked') {
     const mixed = localStorage.getItem(SWITCH) || (owner && stored && stored.id !== owner)
-    throw blocked(mixed ? MIXED : outcome === 'unknown' || outcome === 'other' ? UNKNOWN : outcome === 'down' ? '登入服務暫時連不上，請確認網路後重試。進度都還在。' : '', cause)
+    throw blocked(mixed ? MIXED : outcome === 'used' ? WAITING : outcome === 'unknown' || outcome === 'other' ? UNKNOWN : outcome === 'down' ? '登入服務暫時連不上，請確認網路後重試。進度都還在。' : '', cause)
   }
   if (way === 'activate') {
     msg('正在讀取帳號進度…')
@@ -355,7 +356,7 @@ export async function startAccount() {
   if (way === 'login') {
     login.hidden = false
     login.onclick = () => begin('login',true)
-    msg('登入已失效，請重新登入。尚未同步本機資料。')
+    msg(stored ? '登入已失效，請重新登入。尚未同步本機資料。' : '找不到這台電腦的登入資料，請重新登入。尚未同步本機資料。')
     renewed(0).then(() => { if (!busy) location.reload() })   // 另一個分頁晚一點才寫入，或在那邊重新登入：這頁自己恢復
     return new Promise(()=>{})
   }
@@ -364,7 +365,7 @@ export async function startAccount() {
     login.hidden = false
     login.onclick = () => begin('login')
     mode = 'local'
-    msg('這台電腦的訪客登入已失效，角色還在。可以繼續玩，但進度只會存在這台電腦。')
+    msg((stored ? '這台電腦的訪客登入已失效' : '找不到這台電腦的訪客登入資料') + '，角色還在。可以繼續玩，但進度只會存在這台電腦。')
     start.hidden = true; local.hidden = false
     let picked = false
     renewed(0).then(() => { if (!picked && !busy) location.reload() })
@@ -381,9 +382,9 @@ export async function startAccount() {
     start.hidden = false; local.hidden = true
     way = 'local'
   }
-  if (way === 'local' || way === 'offline') { mode = way; localStorage.setItem(OWNER, owner) }
-  const label = accountLabel(user || (mode === 'offline' ? stored : null))
-  login.hidden = !!label || mode === 'offline'
+  if (way === 'local' || way === 'offline') { mode = way === 'offline' && outcome === 'used' ? 'waiting' : way; localStorage.setItem(OWNER, owner) }
+  const label = accountLabel(user || (mode === 'offline' || mode === 'waiting' ? stored : null))
+  login.hidden = mode !== 'waiting' && (!!label || mode === 'offline')
   login.onclick = () => begin('login')
   const out = $('googleLogout')
   if (out) { out.hidden = !label; out.onclick = logout }
@@ -391,7 +392,8 @@ export async function startAccount() {
   const guestHint = localStorage.getItem('rc_name')
     ? '要保留訪客角色？請先「繼續冒險」，再到遊戲選單綁定 Google。'
     : '訪客若要換裝置遊玩，請先在遊戲選單綁定 Google。'
-  if (mode === 'offline' && outcome === 'unknown') msg(UNKNOWN)
+  if (mode === 'waiting') msg(WAITING)
+  else if (mode === 'offline' && outcome === 'unknown') msg(UNKNOWN)
   else if (mode === 'offline') msg('登入服務暫時連不上。先用這台電腦的進度玩，連上後會自動存到雲端。')
   else if (mode === 'local') msg('進度只存在這台電腦，沒有雲端備份。')
   else msg([notice,label].filter(Boolean).join('　') || guestHint)
@@ -413,7 +415,8 @@ export async function startAccount() {
       // 先放回憑證再查原因。不能在這個回呼裡等登入元件，它自己還鎖著。
       if (keepRaw()) setTimeout(() => recheck().then(async r => {
         if (r === 'used') await renewed(6000)
-        settle(r, look, { restored, lost, left: () => { stopSync(); location.reload() } })
+        if (r === 'used' && mode === 'waiting') return   // 已經說過在等，不重複跳
+        settle(r, look, { restored, lost, wait: waitTab, left: () => { stopSync(); location.reload() } })
       }), 0)
       else { stopSync(); location.reload() }
     } else if ((s?.user && s.user.id !== active && (active || linked(s.user)))) {
@@ -421,7 +424,7 @@ export async function startAccount() {
       location.reload()
     } else if (s?.user) {
       raw = localStorage.getItem(SESSION_KEY)
-      if (mode === 'offline') mode = 'online'
+      if (mode === 'offline' || mode === 'waiting') mode = 'online'
       if (!active) {
         active = s.user.id
         localStorage.setItem(OWNER,active)
@@ -436,13 +439,22 @@ export async function startAccount() {
     window.dispatchEvent(new CustomEvent('rc:account-lost'))
     renewed(0).then(restored)
   }
+  // 等不到另一個分頁：不說失效、不擋遊戲，進度先存本機。新憑證一到就接上。
+  function waitTab() {
+    mode = 'waiting'
+    if (document.getElementById('load')) msg(WAITING)
+    window.dispatchEvent(new CustomEvent('rc:account-wait', { detail: WAITING }))
+    renewed(0).then(restored)
+  }
+  if (mode === 'waiting') renewed(0).then(restored)
   // 新憑證進來了：確認還是同一個人才接著玩，畫面上的失效說明由 mp.js 收起來。
   function restored() {
     const next = localStorage.getItem(SESSION_KEY)
     if (storedUser(next)?.id !== active) { stopSync(); location.reload(); return }
     raw = next
+    if (mode === 'offline' || mode === 'waiting') mode = 'online'
     cool()
-    if (mode === 'offline') mode = 'online'
+    if (document.getElementById('load')) msg('登入狀態已恢復。')
     window.dispatchEvent(new CustomEvent('rc:account-back'))
   }
   // 能操作之前先記下這台進度的起點（內容、擁有者）。弱網時多人模組和雲端都晚到，這之後玩出來的才分得出是新進度。
@@ -450,7 +462,7 @@ export async function startAccount() {
   window.RC_ACCOUNT = { get mode() { return mode }, cool, get log() { return seen.slice() } }
   return {
     linked: !!label,
-    offline: mode === 'offline',
+    offline: mode === 'offline' || mode === 'waiting',
     local: mode === 'local',
     mount(dialog) {
       const button = dialog.querySelector('#linkGoogle')

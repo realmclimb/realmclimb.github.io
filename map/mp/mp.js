@@ -214,11 +214,12 @@ function ask(title, text, btn) {
 /* 二選一（進度分歧、換帳號）：選完才開始雲端存檔 */
 function choose(title, text, a, b) {
   return new Promise(ok => {
-    const w = document.createElement('div'); w.id = 'mpAsk'; w.innerHTML = '<div><b></b><span></span><br><button type="button"></button> <button type="button" class="alt"></button></div>';
+    const w = document.createElement('div'); w.id = 'mpAsk'; w.dataset.title = title; w.innerHTML = '<div><b></b><span></span><br><button type="button"></button> <button type="button" class="alt"></button></div>';
     w.querySelector('b').textContent = title; w.querySelector('span').textContent = text;
     const [b1, b2] = w.querySelectorAll('button'); b1.textContent = a; b2.textContent = b;
     const was = [window.RC_MODAL, window.RC_SAFE];   /* 創角中也可能要選：選完還給原本的狀態 */
     const done = v => { w.remove(); [window.RC_MODAL, window.RC_SAFE] = was; ok(v); };
+    w.done = done;
     b1.onclick = () => done(1); b2.onclick = () => done(2);
     mountHud(); document.body.appendChild(w); window.RC_MODAL = window.RC_SAFE = true;
   });
@@ -245,11 +246,17 @@ addEventListener('storage', e => {
 });
 const LOST = '登入已失效';
 addEventListener('rc:account-lost', () => { if (!OFF) ask(LOST, '角色和進度都還在這台電腦。請重新載入，再選擇要怎麼繼續。', '重新載入'); });
+/* 可能是另一個分頁正在更新登入狀態：不停下存檔、不擋住遊戲，玩家自己選要不要回標題重新登入 */
+addEventListener('rc:account-wait', e => {
+  if (OFF || document.getElementById('load') || document.getElementById('mpAsk')) return;
+  choose(LOST, e.detail, '繼續玩', '重新登入').then(v => { if (v === 2) location.reload(); });
+  document.querySelector('#mpAsk b').textContent = '正在確認登入狀態';
+});
 /* 另一個分頁寫入了新憑證、確認是同一個人：收起失效說明，接著存檔 */
 addEventListener('rc:account-back', () => {
   if (OFF) return;
   const w = document.querySelector('#mpAsk[data-title="' + LOST + '"]');
-  if (w) { w.remove(); window.RC_MODAL = window.RC_SAFE = false; }
+  if (w) { if (w.done) w.done(1); else { w.remove(); window.RC_MODAL = window.RC_SAFE = false; } }
   if (saver.S.paused === 'lost') { saver.resume(); saver.request('force'); }
   cloudKick();
 });
