@@ -1,3 +1,4 @@
+import { dashChest } from './hero_dash.mjs'
 import { contacts } from './contact_v2.mjs'
 import { createPack } from './pack_v2.mjs'
 import { animal, prepareWolf } from './quadruped_v2.mjs'
@@ -102,6 +103,7 @@ function contactArc(T, root, shoulder) {
 }
 
 function player(T, root, skin, floor) {
+  const followDash = dashChest(T, root)
   const spine = root.getObjectByName('mixamorigSpine')
   const upper = root.getObjectByName('mixamorigSpine2')
   const head = root.getObjectByName('mixamorigHead')
@@ -145,6 +147,7 @@ function player(T, root, skin, floor) {
   function reset() {
     restore()
     prev = x = undefined
+    followDash(0, false)
     lastStrike = null
     reaction = lean = bank = speed = brace = load = headLag = 0
     tilt = 0
@@ -282,6 +285,7 @@ function player(T, root, skin, floor) {
       alignBlade(c.sword, (t - (atk.poseOver || 0)) / atk.hit)
     }
     // 蹬地後沿行進軸換肩承重，起身前回正。繞髖關節旋轉，保留站立點與閃避時間。
+    followDash(dt, cast?.id === 'dash' && name === '1H_Melee_Attack_Stab')
     if (roll && hips?.parent) {
       const rollSide = c.sword?.parent?.name === 'mixamorigRightHand' ? -1 : 1
       const shoulder = rollSide * ease((rollU - 0.05) / 0.26) * (1 - ease((rollU - 0.53) / 0.34))
