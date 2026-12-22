@@ -33,9 +33,9 @@ Blender 的 Python：`/home/claude/bl/v/bin/python`（bpy 5.3.1）。沒有顯�
 - 不要改胸椎與待機小動作（Astra 負責）。
 - 相交數裡手掌（handL／handR）是正常握柄；武器碰到 trunk、head、leg、另一隻手臂才要處理。
 
-## 男角雙手握雙手劍（astra/great-sword）
+## 男女角雙手握雙手劍（astra/great-sword）
 
-先按步驟 1 擷取男角 gs 與 clips。從本目錄執行下列指令，用這個入口取代一般的 bake.py。需要 Blender 可匯入 NumPy、SciPy，並有 C++17 編譯器。求解器只在匯出時編譯到暫存目錄。
+先按步驟 1 擷取男女角各自的 gs 與 clips（可在下方指令末加 m 或 f 單獨重烘）。從本目錄執行下列指令，用這個入口取代一般的 bake.py。需要 Blender 可匯入 NumPy、SciPy，並有 C++17 編譯器。求解器只在匯出時編譯到暫存目錄。
 
 ```sh
 OPENBLAS_NUM_THREADS=1 blender -b --factory-startup --python-exit-code 1 --python-expr "import sys,os,runpy; sys.path.insert(0,os.getcwd()); sys.argv=sys.argv[sys.argv.index('--')+1:]; runpy.run_path(sys.argv[0],run_name='__main__')" -- bake_pair.py /path/to/capture
@@ -45,5 +45,5 @@ node --test ../../test/hero/great_sword.test.mjs
 
 - gs_pair.py 依遊戲動作的身體姿勢編排雙臂。右手靠護手，左手往柄尾 142 mm。拔劍先由右手抽出，左手接住柄尾，收劍反向。跑步換邊用獨立 25 格，停步或中途反向沿同一段退回。
 - gs_contact.py 用 Blender BVH 檢查 276 格擷取姿勢與身體、腿、手臂、頭部附件和披肩。手掌握柄區不列入。這是抽樣檢查，沒有涵蓋每種髮型或每一種片段中斷。
-- 播放時依遊戲片段原時間取樣。掌屈與尺偏限制在 20 度內，雙手閉合時再以鎖骨與上臂修正插值造成的握點分離。測試使用男角骨長，涵蓋 30、60、120 fps。其他武器無 pivot 段，不套此修正。
+- 播放時依遊戲片段原時間取樣。掌屈與尺偏限制在 20 度內，雙手閉合時再以鎖骨與上臂修正插值造成的握點分離。測試使用兩種角色各自的骨長，涵蓋 30、60、120 fps。其他武器無 pivot 段，不套此修正。
 - ../great_sword/ 使用遊戲武器試用模式、原角色材質與場景，固定鏡位和晴天，低畫質關陰影方便看輪廓。六視角依序為正面、斜前、側面、背面、另一側、另一斜前。run-eight.jpg 自第 0 格起每 1/8 圈拍一格。

@@ -23,7 +23,8 @@ export function playback(T, clip, bones, objects, palms) {
   const pair = !!ranges.pivot
   const wrist = pair ? wristLimit(T) : null
   const closeGrip = pair ? gripClosure(T, arms) : null
-  let side = 0, stance = 0
+  const mapped = pair && pivotArc(T, data, width, ranges.pivot)
+  let side = 0, stance = 0, fade = FADE, previous = 1, blend = false
   const feet = pair && bones.Hips && [bones.LeftFoot, bones.RightFoot]
   const footY = () => {
     bones.Hips.updateWorldMatrix(true, true)
@@ -59,17 +60,21 @@ export function playback(T, clip, bones, objects, palms) {
       const stand = +(key === 'up:Idle')
       stance = first ? stand : stance + T.MathUtils.clamp(stand - stance, -7 * dt, 7 * dt)
       const turn = want || key === 'up:Idle' || key === 'up:MH_WALK' || key === 'up:Sword_Idle'
-      const speed = turn ? 2.75 : 10
+      const speed = turn ? 2.55 : 10
       side = first ? want : side + T.MathUtils.clamp(want - side, -dt * speed, dt * speed)
       if (turn && side > 0 && side < 1) {
         key = 'pivot'
-        u = T.MathUtils.smoothstep(side, 0, 1)
+        u = mapped(side)
       }
       posture()
     }
     const id = key || (p ? 'up' : 'dn') + n
     if (old !== id) {
       if (!first) {
+        // 兩手都已握穩時，從上格實際姿勢追向動態目標，避免兩次插值選到相反的四元數弧。
+        blend = pair && key && old && key !== 'draw' && old !== 'draw' && close.every(v => v > .99)
+        fade = blend ? transitionTime(old, key) : FADE
+        previous = 0
         age = 0
         from.forEach((q, j) => q.copy(shown[j]))
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
@@ -78,7 +83,11 @@ export function playback(T, clip, bones, objects, palms) {
       old = id
     }
     age += dt
-    const k = first ? 1 : T.MathUtils.smoothstep(age, 0, FADE)
+    const linear = Math.min(age / fade, 1)
+    const w = !blend ? 0 : key === 'pivot' ? .5 : key === 'up:MH_A1' ? .48 : 0
+    const k = first ? 1 : w * linear + (1 - w) * T.MathUtils.smoothstep(age, 0, fade)
+    const weight = blend && k < 1 ? (k - previous) / (1 - previous) : k
+    previous = k
     first = false
     let a = -1, b = -1, f = 0, row = 0
     if (key) {
@@ -88,7 +97,7 @@ export function playback(T, clip, bones, objects, palms) {
     const quat = (o, q) => q.fromArray(data, a + o).normalize().slerp(r.fromArray(data, b + o).normalize(), f)
     arms.forEach((bone, j) => {
       const q = a < 0 ? shown[j].copy(bone.quaternion) : quat(4 * j, shown[j])
-      if (k < 1) q.slerpQuaternions(from[j], r.copy(q), k)
+      if (k < 1) q.slerpQuaternions(from[j], r.copy(q), weight)
       if (wrist && key && j % 4 === 3) wrist(q, j === 3 ? 1 : -1)
       bone.quaternion.copy(q)
     })
@@ -98,7 +107,10 @@ export function playback(T, clip, bones, objects, palms) {
       close[j] = start[j] + (to - start[j]) * k
       palms[j](close[j])
     }
-    if (closeGrip && close[0] > .99 && close[1] > .99) closeGrip()
+    if (closeGrip && close[0] > .99 && close[1] > .99) {
+      closeGrip()
+      arms.forEach((bone, j) => from[j].copy(shown[j].copy(bone.quaternion)))
+    }
     chest.updateWorldMatrix(true, true)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
@@ -193,4 +205,35 @@ function wristLimit(T) {
     y.copy(neutral).multiplyScalar(Math.cos(e)).addScaledVector(palm, Math.sin(e))
     q.setFromRotationMatrix(basis.makeBasis(x.crossVectors(y, thumb), y, thumb))
   }
+}
+
+// 依換邊時最忙的關節重新分配取樣時間。保持起訖點，正放、倒放和中途反向使用同一條曲線。
+function pivotArc(T, data, width, [start, count]) {
+  const length = [0], a = new T.Quaternion(), b = new T.Quaternion()
+  for (let i = 0; i < count; i++) {
+    let turn = .055
+    for (let j = 0; j < 8; j++) {
+      const at = (start + i) * width + 4 * j
+      turn = Math.max(turn, a.fromArray(data, at).normalize().angleTo(b.fromArray(data, at + width).normalize()))
+    }
+    length.push(length[i] + turn)
+  }
+  return t => {
+    const d = length[count] * (.55 * t + .45 * T.MathUtils.smoothstep(t, 0, 1))
+    let j = 1
+    while (j < count && length[j] < d) j++
+    return (j - 1 + (d - length[j - 1]) / (length[j] - length[j - 1])) / count
+  }
+}
+
+// 入跑時從戰鬥架勢收劍需要更長時間。急停接第一刀必須在刀刃接觸前結束過渡。
+function transitionTime(from, to) {
+  if (to === 'pivot') {
+    if (from === 'up:Sword_Idle') return .23
+    if (from === 'up:MH_RUN') return .09
+    return .115
+  }
+  if (to === 'up:MH_A1') return .168
+  if (/^up:(MH_A[23]|Sword_Block|MH_HV)/.test(to)) return .115
+  return .16
 }

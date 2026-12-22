@@ -18,7 +18,7 @@ def send(kit, table):
     p = bake.TRACKS
     head, body = p.read_text().split("export const tracks = ")
     T = json.loads(body)
-    T["gsm"] = dict(
+    T["gs" + kit.sex] = dict(
         pose=2,
         gear=["sword"],
         hand=["R"],
@@ -34,7 +34,7 @@ def send(kit, table):
         v=hashlib.sha256(payload).hexdigest()[:10],
     )
     p.write_text(head + "export const tracks = " + json.dumps(T, indent=1, ensure_ascii=False) + "\n")
-    (Path(__file__).resolve().parent.parent / "gsm.bin").write_bytes(payload)
+    (Path(__file__).resolve().parent.parent / ("gs" + kit.sex + ".bin")).write_bytes(payload)
     print("sent", len(payload), flush=True)
 
 
@@ -51,7 +51,9 @@ def run(kit):
         ("Sword_Block", 12),
         ("Sword_BlockHit", 10),
     ]:
-        seqs[k] = g.action(kit, k, kit.clips.frames(k, n, True, k in LOOP))
+        # 女角第二刀沿用第一刀末端的肘向，銜接第三刀，避免解跳到手臂另一側。
+        prev = seqs["MH_A1"][-1].q if kit.sex == "f" and k == "MH_A2" else None
+        seqs[k] = g.action(kit, k, kit.clips.frames(k, n, True, k in LOOP), prev)
     table = {"up:" + k: s for k, s in seqs.items()}
     table["pivot"] = g.change_side(kit, seqs["Idle"][0], seqs["MH_RUN"][0])
     table["draw"] = g.draw_pair(kit, seqs["Idle"][0])
@@ -69,4 +71,7 @@ def run(kit):
 
 
 if __name__ == "__main__":
-    run(Kit(Path(sys.argv[1]), "gs", "m"))
+    for sex in sys.argv[2:] or ["m", "f"]:
+        if sex not in ("m", "f"):
+            raise ValueError(sex)
+        run(Kit(Path(sys.argv[1]), "gs", sex))
