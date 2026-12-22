@@ -807,10 +807,44 @@ function interp(r, now) {
   }
   const o = (r.hd - r.ns + NS) % NS; r.x = r.tx[o]; r.y = r.ty[o]; r.h = r.th[o]; r.f = r.tf[o];   /* 全部都比畫面時間新（剛加入）：用最舊那筆 */
 }
+/* 12-22 別人邊格擋、邊蓄力邊走時，封包只有上半身的片段，畫面上整個人站著滑。
+   不改封包：由對方位置的移動速度和面向，在這裡補下半身的走路片段（方向門檻和播放倍率同本機 splitPose、splitSpeed）。 */
+const LEG_CLIPS = ['MH_WALK', 'Walking_Backwards', 'Running_Strafe_Left', 'Running_Strafe_Right'];
+function legName(rel) { const a = Math.abs(rel); return a < .8 ? LEG_CLIPS[0] : a > 2.35 ? LEG_CLIPS[1] : rel < 0 ? LEG_CLIPS[2] : LEG_CLIPS[3]; }
+function halfAction(r, n, low) {
+  const key = n + (low ? '#L' : '#U');
+  if (!r.acts[key]) {
+    const c = r.clips[n]; if (!c || !H.LOWER) return null;
+    const half = r.clips[key] ||= new H.THREE.AnimationClip(key, c.duration, c.tracks.filter(t => H.LOWER.test(t.name) === low));
+    r.acts[key] = r.mix.clipAction(half);
+  }
+  return r.acts[key];
+}
+function remoteLegs(r, now) {
+  if (!r.acts || !r.mix) return;
+  const m = r.legs ||= { x: r.x, y: r.y, at: now, vx: 0, vy: 0, act: null };
+  const dt = (now - m.at) / 1000;
+  if (dt > 0) {
+    const k = Math.min(1, dt * 12), dx = r.x - m.x, dy = r.y - m.y, far = Math.hypot(dx, dy) > 3;
+    m.vx += ((far ? 0 : dx / dt) - m.vx) * k; m.vy += ((far ? 0 : dy / dt) - m.vy) * k;
+    m.x = r.x; m.y = r.y; m.at = now;
+  }
+  const v = Math.hypot(m.vx, m.vy), A = r.anim;
+  const upper = !A.once && (A.n === 'Sword_Block' || A.n === H.heavyClip) && !!r.clips.MH_WALK;
+  const on = upper && v > (r.legsOn ? .2 : .4) && !!halfAction(r, A.n, false);
+  if (on !== !!r.legsOn) { r.legsOn = on; playAnim(r, false); }
+  if (!on) { if (m.act) { m.act.fadeOut(.15); m.act = null; } return; }
+  let rel = (Math.atan2(m.vx, m.vy) - (Math.PI - r.f)) % (2 * Math.PI);
+  if (rel > Math.PI) rel -= 2 * Math.PI; else if (rel < -Math.PI) rel += 2 * Math.PI;
+  const n = legName(rel), act = halfAction(r, n, true); if (!act) return;
+  if (m.act !== act) { m.act?.fadeOut(.15); act.reset().setLoop(H.THREE.LoopRepeat).fadeIn(.15).play(); m.act = act; }
+  const baked = r.clips[n].stepRate;
+  act.timeScale = v / (baked ? baked * r.root.scale.y : H.travelRate(n) || H.WALK_RATE);
+}
 function playAnim(r, restart) {
   if (!r.acts) return;
   const THREE = H.THREE, A = r.anim;
-  const act = r.acts[A.n] || r.acts.Idle; if (!act) return;
+  const act = r.legsOn && r.acts[A.n + '#U'] || r.acts[A.n] || r.acts.Idle; if (!act) return;
   const dur = act.getClip().duration;
   if (r.cur !== act || restart || !!A.once !== (act.loop === THREE.LoopOnce)) {
     if (r.cur && r.cur !== act) r.cur.fadeOut(.15);
@@ -894,7 +928,7 @@ function disposeCC(r) {
   if (r.sword && r.sword.parent) r.sword.parent.remove(r.sword);
   if (r.mix) r.mix.stopAllAction();
   if (r.cc) { r.g.remove(r.root); runtime.dispose(r.cc); }
-  r.bladeRig = null; r.root = r.cc = r.sword = r.hand = r.mix = r.clips = r.acts = r.cur = r.grip = null;
+  r.bladeRig = null; r.root = r.cc = r.sword = r.hand = r.mix = r.clips = r.acts = r.cur = r.grip = r.legs = null; r.legsOn = false;
 }
 
 /* 動作：跟主角 heroSet 同一套片段與轉接（舊測試身體片段＋骨頭方向修正、Meshy 片段、女性轉接、髖高換算）。
@@ -906,12 +940,12 @@ function clipSet(sex, k, NN, root) {
   const THREE = H.THREE, out = {}, RT = H.RTC[sex];
   const keep = c => { c.tracks = c.tracks.filter(t => NN.has(THREE.PropertyBinding.parseTrackName(t.name).nodeName)); return c; };
   const HCJ = H.HCJ || {};
-  for (const n in HCJ) { try { const c = THREE.AnimationClip.parse(HCJ[n]); if (RT) H.rtClip(c, RT); keep(c); if (Math.abs(k - 1) > .005) for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= k; if (H.travelRate(n)) H.prepareWalk(c); out[n] = c; } catch (e) {} }
+  for (const n in HCJ) { try { const c = THREE.AnimationClip.parse(HCJ[n]); if (RT) H.rtClip(c, RT); keep(c); if (Math.abs(k - 1) > .005) for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= k; if (n === 'Walking_Backwards' && RT && H.MHJ && H.localStride && !/oldmh/.test(location.search)) H.localStride(root, c); else if (H.travelRate(n)) H.prepareWalk(c); out[n] = c; } catch (e) {} }
   const MHJ = H.MHJ, MHF = H.MHF;
   if (MHJ && (sex === 'm' || (sex === 'f' && MHF)) && !/oldmh/.test(location.search)) {
     const f = k * .71327 / .4316;
     for (const n in MHJ) { try { const c = sex === 'f' ? MHF(MHJ[n]) : THREE.AnimationClip.parse(MHJ[n]); keep(c); if (sex === 'm') for (const t of c.tracks) if (/Hips\.position$/.test(t.name)) for (let i = 0; i < t.values.length; i++) t.values[i] *= f; out[n] = c; } catch (e) {} }
-    if (out.MH_WALK) H.prepareWalk(out.MH_WALK, sex);
+    if (out.MH_WALK) (H.localStride ? H.localStride(root, out.MH_WALK, sex) : H.prepareWalk(out.MH_WALK, sex));   /* 12-22 跟本機同一套落腳計算，原本只用備援版，別人看到的走路會滑 */
     if (out.MH_RUN) H.prepareRun?.(out.MH_RUN);   /* 12-22 跟本機主角同一套步幅，別人看到的衝刺才不會滑步 */
     for (const name of ['MH_IDLE0','MH_WALK','MH_RUN']) if (out[name]) H.balanceArms?.(THREE, root, out[name], sex);
     if (out.MH_ROLL) H.alignRoll(out.MH_ROLL);
@@ -1058,7 +1092,7 @@ function tick(dt) {
   const now = performance.now(), P = H.P;
   for (let ri = 0; ri < RL.length; ri++) {
     const r = RL[ri];
-    interp(r, now); animTick(r, now);
+    interp(r, now); animTick(r, now); remoteLegs(r, now);
     const d = Math.hypot(r.x - P.X, r.y - P.Y), vis = d < FAR;
     if (vis !== r.vis) {
       if (vis && r.cc?.hairObj?.userData.f1) { window.F1.resetSim(r.cc.hairObj); r.skip = 6; }

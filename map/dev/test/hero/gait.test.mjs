@@ -48,12 +48,12 @@ const run = () => THREE.AnimationClip.parse(structuredClone(clips.MH_RUN));
 test('沒按 Shift 不會播跑步片段', () => {
   const uses = html.match(/heroPlay\([^();]*'MH_RUN'[^;]*/g);
   assert.equal(uses.length, 1);
-  // 按著方向鍵時只看 Shift；放開後的煞車小步沿用上一格的片段。
+  // 按著方向鍵時只看 Shift；放開 Shift 後由跑減速到走的 0.15 秒內沿用跑步片段，速度門檻高於走路。
   assert.match(uses[0], /heroPlay\(run\?'MH_RUN':'MH_WALK'/);
-  assert.match(html, /const run=l\?sprint:heroCur==='MH_RUN';heroPlay\(run/);
+  assert.match(html, /const run=sprint&&l>0\|\|heroCur==='MH_RUN'&&v>4\.6;heroPlay\(run/);
 });
-test('平時走路每秒約 3 步，交戰維持原本速度', () => {
-  const v = 7.2 * num('CALM_K') * 1.06;
+test('平時走路每秒約 3 步，格擋、蓄力移動的底速不變', () => {
+  const v = 7.2 * num('FOOT_K') * 1.06;
   assert.ok(v > 2.7 && v < 3.3, '平時走路 ' + v);
   assert.ok(2 * v / 1.84 < 3.6, '步頻 ' + 2 * v / 1.84);
   assert.equal(num('WALK_K'), .7);
@@ -77,4 +77,15 @@ test('重擊放開的起點就是蓄力停住的那一格', () => {
   assert.ok(Math.abs(at(1) - .3) < 1e-9);
   assert.match(html, /CB\.atk\.c0=chargeT\(c\.k\);hHold\(M1H\.heavy\.clip,CB\.atk\.c0\)/);
   assert.match(html, /splitPose\('U_Chop',chargeT\(c\.k\)/);
+});
+test('走跑速度漸變：按下與放開 Shift 都不在一格內跳過去', () => {
+  const src = html.match(/const MOVE_ACC=[\s\S]*?\n}\n/)[0];
+  const run = CB => runInNewContext(src + ';({rampSpeed})', { CB, Math }).rampSpeed;
+  const ramp = run({ fightT: 0, lock: null }), dt = 1 / 60;
+  let v = 0, prev = 0, top = 0, n = 0;
+  const go = (want, frames) => { for (let i = 0; i < frames; i++) { v = ramp(want, dt); top = Math.max(top, Math.abs(v - prev)); prev = v; n++; } };
+  go(3.05, 12); assert.ok(Math.abs(v - 3.05) < 1e-9);
+  go(10.53, 18); assert.ok(Math.abs(v - 10.53) < 1e-9, '0.3 秒內到衝刺全速');
+  go(3.05, 15); assert.ok(Math.abs(v - 3.05) < 1e-9);
+  assert.ok(top < .7, '單格最大變化 ' + top);
 });
