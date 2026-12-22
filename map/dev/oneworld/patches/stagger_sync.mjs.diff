@@ -1,0 +1,34 @@
+--- a/map/mp/stagger_sync.mjs
++++ b/map/mp/stagger_sync.mjs
+@@ -84,6 +84,16 @@
+   return seq ? [n.id, n.gen, ordinary, seq, []] : [n.id, n.gen, ordinary]
+ }
+ 
++// 一擊確認之後，主控在本機算擊退、推條與打斷（不碰血量）。單一世界由世界扣血，主控只跑這一段。
++export function strikeEffect(world, m, force, P, T, stag, vx, vy) {
++  const c = m.cb
++  c.vx += vx
++  c.vy += vy
++  if (!sharedPoise(world, m, force, P, T) && !(c.pz?.stun > 0) &&
++      (stag < 0 || (stag > 0 && !(c.timid && c.st === 'chase' && stag < 0.4) &&
++       c.immune <= 0 && c.st !== 'wind' && c.st !== 'strike'))) world.stagger(m, Math.abs(stag))
++}
++
+ // 每擊帶未套破綻和必暴兩種最終取整傷害。天生暴擊、反擊等已在出手端擲一次。
+ // 主控依收到這一刀前的狀態選值，隨後才處理推條、一般打斷和擊退。
+ export function settleStrikes(m, who, row, world, damage, feedback, blades) {
+@@ -108,13 +118,7 @@
+     const crit = !!rolled || c.pz?.stun > 0, d = crit ? forced : normal
+     n.accepted.set(who, seq + i + 1)
+     damage(m, who, d)
+-    if (c.hp > 0) {
+-      c.vx += vx
+-      c.vy += vy
+-      if (!sharedPoise(world, m, force, P, T) && !(c.pz?.stun > 0) &&
+-          (stag < 0 || (stag > 0 && !(c.timid && c.st === 'chase' && stag < 0.4) &&
+-           c.immune <= 0 && c.st !== 'wind' && c.st !== 'strike'))) world.stagger(m, Math.abs(stag))
+-    }
++    if (c.hp > 0) strikeEffect(world, m, force, P, T, stag, vx, vy)
+     feedback(m, who, d, grade, crit, fx && uint(blades[i + 2], 4) ? blades[i + 2] : 0)
+   }
+ }

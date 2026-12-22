@@ -8,7 +8,12 @@
  import { createCrowd, LiteMixer } from './crowd.mjs';   /* 12-22 人群：500 人同場的中、遠兩級與名牌圖集 */
  import { demoAllowed } from '../dev/game/hidden_quests.mjs';
  import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */
-@@ -374,6 +375,9 @@
+@@ -370,10 +371,14 @@
+   room = R.createRoom({
+     WebSocket: WS,
+     getUid: async () => { try { const C = await import('../../js/sb/client.js'); if (!C.configured()) return deviceId(); return (await withTimeout(C.ensureSession(), 8000, 'uid')).id; } catch (e) { return deviceId(); } },
++    getCid: () => ls.get('rc_cid') || '',   /* 單一世界：獎勵綁帳號＋角色 */
+     rateHz: N => Math.max(3, Math.min(10, 100 / N)),   /* 10 人以內每秒 10 次；更多人自動降（伺服器每連線上限 30 則／秒） */
    });
    window.__mpRoom = room;
    import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
@@ -18,7 +23,7 @@
    room.onConnection(syncConnection);
    room.onPeers(peersIn);
    idSync(true);
-@@ -395,10 +399,18 @@
+@@ -395,10 +400,18 @@
  addEventListener('rc:enchant', enchantSync);
  setInterval(enchantSync, 1500);
  setInterval(() => { if (room) idSync(); verifyAll(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
@@ -38,7 +43,7 @@
    hudSet('on', '線上 ' + (nOnline + 1) + ' 人');
  }
  
-@@ -507,17 +519,20 @@
+@@ -507,17 +520,20 @@
      : PT.ld === myPeer() ? '連線中斷，隊伍已解散' : '連線中斷，已離開隊伍'
    ptReset(msg)
  }
@@ -61,7 +66,7 @@
      invited: PT.inv.map(v => ({ peer: v.to, name: ptName(v.to), left: Math.max(0, Math.ceil((INV_MS - (Date.now() - v.t)) / 1000)) })),
      incoming: [...PT.incoming.values()].map(v => ({ peer: v.from, name: v.name, size: v.size })) } },
    // 位置只在變動時廣播。站著不動並不代表斷線，依連線與有效座標判斷。
-@@ -611,7 +626,7 @@
+@@ -611,7 +627,7 @@
    if (PT.id && PT.ld === me) {
      const keep = PT.m.filter(q => q === me || (remotes.has(q) && remotes.get(q).pty?.id === PT.id))
      if (keep.length !== PT.m.length) { PT.m = keep; dirty = true; ptEmit('change') }
@@ -70,7 +75,7 @@
      if (PT.m.length <= 1 && !PT.inv.length) { PT.id = ''; PT.ld = ''; PT.m = []; dirty = true; ptEmit('change') }
    } else if (PT.id) {
      const L = remotes.get(PT.ld), lp = L && L.pty
-@@ -647,12 +662,12 @@
+@@ -647,12 +663,12 @@
      r.cloak = typeof pr.cloak === 'string' ? pr.cloak : '';
      r.lv = Number.isInteger(pr.lv) && pr.lv > 0 && pr.lv < 1000 ? pr.lv : null;
      if (r.root && r.sex) syncCloak(r);
@@ -85,7 +90,7 @@
    try { partyPeers(list) } catch (e) { LOG('組隊同步失敗', e && e.message) }
  }
  /* 0.17 v9：別人畫面上的限定稱號、限定外觀（./peer_verify.mjs）。核對介面由隱藏任務掛上（window.__hiddenTitles／__hiddenCosmetics）；
-@@ -706,14 +721,16 @@
+@@ -706,14 +722,16 @@
    if (t.dataset.el !== el) { t.dataset.el = el; t.textContent = el === 'fire' ? '火焰附魔' : '冰霜附魔'; }
    if (r.lab && t.parentNode !== r.lab.d) r.lab.d.append(t);
  }
@@ -105,7 +110,7 @@
      /* 跳太遠（傳送、重生）：直接到位 */
      if (Math.abs(X - r.tx[li]) + Math.abs(Y - r.ty[li]) > 15) { r.ns = 0; r.x = X; r.y = Y; r.h = h; r.f = f; }
    }
-@@ -729,7 +746,7 @@
+@@ -729,7 +747,7 @@
  }
  /* 每格：把畫面時間已到的動作變化套用上去 */
  function animTick(r, now) {
@@ -114,7 +119,7 @@
    while (q.cnt && q.at[q.h] <= rt) {
      const i = q.h, a = r.anim, restart = q.rs[i] !== a.rs;
      /* 同一段「手動對時」片段（ts=0）的連續兩筆：記下片段時間的前進速度，下一筆還沒到時用它補 */
-@@ -797,7 +814,7 @@
+@@ -797,7 +815,7 @@
  /* 內插：找出畫面時間（現在 −0.15 秒）前後兩筆 */
  function interp(r, now) {
    if (!r.ns) return;
@@ -123,7 +128,7 @@
    for (let k = 1; k <= r.ns; k++) {
      const i = (r.hd - k + NS) % NS;
      if (r.tm[i] <= rt) {
-@@ -1047,7 +1064,7 @@
+@@ -1047,7 +1065,7 @@
      const i = q.h, dt = q.at[i] - a.at, to = Math.abs(q.blade[i]);
      if (dt > 0 && dt <= 300 && Math.abs(to - p) < 600) {
        reverse = to < p;
@@ -132,7 +137,7 @@
      }
    }
    r.bladeP = p / 1000; r.bladeR = reverse;   /* 人群的中、遠級用：手上或背上 */
-@@ -1099,6 +1116,7 @@
+@@ -1099,6 +1117,7 @@
    const now = performance.now(), P = H.P, many = crowdOn(), far = many ? 178 : FAR;   /* 伺服器送到 170 公尺，人群畫到 175 */
    for (let ri = 0; ri < RL.length; ri++) {
      const r = RL[ri];

@@ -62,5 +62,6 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const s = await serve({ port: +env.PORT || 8787, host: env.HOST || '127.0.0.1', WebSocketServer, origins: env.ORIGINS?.split(','), stateFile: env.STATE_FILE, trustProxy: env.TRUST_PROXY === '1', gates: +env.GATES || 0,
     world: { maxPlayers: +env.MAX_PLAYERS || 500 }, gate: { auth: env.AUTH_MODE || 'required' }, verify: t => verifySupabaseToken(t, env) })
   console.log('單一世界伺服器：埠', s.port)
+  if (!env.STATE_FILE) console.warn('沒有設定 STATE_FILE：重啟後野獸狀態與還沒領的獎勵會消失，正式使用一定要設在不會清掉的磁碟')
   for (const k of ['SIGTERM', 'SIGINT']) process.on(k, async () => { await s.disk?.flush(); process.exit(0) }) /* 更新重啟前把最後狀態寫完 */
 }

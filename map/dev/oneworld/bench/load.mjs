@@ -11,18 +11,18 @@ const { WebSocket } = createRequire('/home/claude/lab/node_modules/ws/')('ws')
 const o = { mode: 'new', n: 100, dist: 'scatter', sec: 12, gates: 0, budget: 0, always: false, ...JSON.parse(process.argv[2] || '{}') }
 const wait = ms => new Promise(r => setTimeout(r, ms)), clip = new Map(CLIPS.map((c, i) => [c, i])), G = buildGroups(), LOOK = Buffer.from('x'.repeat(330)).toString('base64')
 const load0 = os.loadavg()[0].toFixed(2)
-const srv = fork(new URL('./srv.mjs', import.meta.url), { execArgv: ['--max-old-space-size=700'], env: { ...process.env, MODE: o.mode, GATES: o.gates, GATE_CONNS: o.gates ? Math.ceil((o.n + (o.late ? 1 : 0)) / o.gates) : 1000, IN_BUDGET: o.budget, TICK: o.tick || '' } })
+const srv = fork(new URL('./srv.mjs', import.meta.url), { execArgv: ['--max-old-space-size=700'], env: { ...process.env, MODE: o.mode, GATES: o.gates, GATE_CONNS: o.gates ? Math.ceil((o.n + (o.late ? 1 : 0)) / o.gates) : 1000, IN_BUDGET: o.budget, TICK: o.tick || '', BRAWL: o.dist === 'brawl' ? '1' : '' } })
 let blown = null; const port = await new Promise(ok => srv.on('message', m => { if (m.port) ok(m.port); if (m.blown) blown = m.blown }))
 try { (await import('node:child_process')).execSync('taskset -cp 0 ' + srv.pid + '; taskset -cp 1 ' + process.pid, { stdio: 'ignore' }) } catch (e) {}
-const near = G.map(() => 0), sentAt = new Map(), lat = { 1: [], 2: [], 3: [], all: [] }, C = []; let watch = null, measuring = false, rxN = 0, rxB = 0
+const near = G.map(() => 0), sentAt = new Map(), lat = { 1: [], 2: [], 3: [], all: [], hit: [] } /* hit＝出手到收到世界確認 */, C = []; let watch = null, measuring = false, rxN = 0, rxB = 0
 /* 樣本編號 0～65535 → 高度（2 公分一格），送出去再收回來就是同一個數字 */
-const tagged = c => { c.smp = (c.smp + 1) & 65535; const s = c.w.s(); s[2] = Math.round(c.smp * 2 - 20000) / 100; return s }
+const tagged = c => { c.smp = (c.smp + 1) & 65535; const s = c.w.s(); if (o.dist === 'brawl') { s[0] = 300 + Math.cos(c.i) * (1 + c.i % 5); s[1] = 262 + Math.sin(c.i) * (1 + c.i % 5) } s[2] = Math.round(c.smp * 2 - 20000) / 100; return s }
 const mark = (id, n) => { let m = sentAt.get(id); if (!m) sentAt.set(id, (m = new Map())); m.set(n, performance.now()); if (m.size > 60) m.delete(m.keys().next().value) }
 const got = (id, n, tier) => { const t = sentAt.get(id)?.get(n); if (t !== undefined && measuring) { const d = performance.now() - t; (lat[tier] || lat.all).push(d); if (tier) lat.all.push(d) } }
 const pre = i => 'mjk3l0aaa-' + String(i).padStart(4, '0'), uid = i => '11111111-1111-4111-8111-' + String(i).padStart(12, '0')
 function client(i) {
   const plaza = o.dist === 'same' ? 'same' : o.dist === 'plaza' || (o.dist === 'six' && i % 10 < 6), sample = i % Math.max(1, Math.floor(o.n / 8)) === 0 && i / Math.max(1, Math.floor(o.n / 8)) < 8
-  const c = { i, smp: i * 97 & 65535, seen: null, w: walker(i, plaza, o.always), hz: 10, tick: 0, slot: 0, ok: false, own: new Map(), next: 0, seq: 0, last: 0, hb: 0, frame: 0 }, ws = new WebSocket('ws://127.0.0.1:' + port, { perMessageDeflate: false }); c.ws = ws
+  const c = { i, smp: i * 97 & 65535, seen: null, w: walker(i, plaza, o.always || o.dist === 'brawl'), hits: [], hitNo: 0, hitAt: performance.now() + (i * 37) % 500, hz: 10, tick: 0, slot: 0, ok: false, own: new Map(), next: 0, seq: 0, last: 0, hb: 0, frame: 0 }, ws = new WebSocket('ws://127.0.0.1:' + port, { perMessageDeflate: false }); c.ws = ws
   const meta = { g: 'm1', n: '玩家' + i, k: LOOK, style: 'plain', cloak: '', cosmetics: 0, lv: 5, mv: 7, tt: null, ci: null, enchant: null }
   ws.on('open', () => ws.send(JSON.stringify(o.mode === 'new' ? { t: 'hello', v: 2, peer: pre(i), uid: uid(i), d: meta } : { t: 'hello', v: 1, peer: pre(i), tab: pre(i), uid: uid(i), guest: false, kind: 'viewer' })))
   ws.on('error', () => {})
@@ -31,6 +31,7 @@ function client(i) {
     if (measuring) { rxN++; rxB += d.length }
     if (o.mode === 'new') {
       if (bin) { c.tick = r16(d, 1); c.hz = d[3] / 10; if (sample) { let p = HEAD; for (let n = r16(d, 4); n--;) { const at = p; p = readEntry(d, p, out); const K = r16(d, at + 8); if (watch && out.id === watch.slot && !watch.at) watch.at = performance.now(); if (lastAt.get(out.id) !== K) { lastAt.set(out.id, K); got(out.id, K, (out.flags >> 1) & 3) } } } if (c.seen) { let p = HEAD; for (let n = r16(d, 4); n--;) { p = readEntry(d, p, out); c.seen.add(out.id) } } return }
+      if (c.hits.length && d.includes('"ack"')) { const m = JSON.parse(d); for (const a of m.ack || []) while (c.hits.length && c.hits[0][0] <= a[2]) { const h = c.hits.shift(); if (measuring) lat.hit.push(performance.now() - h[1]) } }
       if (!c.ok || d.includes('"set"')) { const m = JSON.parse(d); if (m.t === 'welcome') { c.ok = true; c.slot = m.slot; for (const [g, p, e] of m.own) if (p === pre(i)) c.own.set(g, e) } for (const [g, p, e] of m.set || []) if (p === pre(i)) c.own.set(g, e); else c.own.delete(g) }
     } else if (!c.ok) { if (d.includes('"welcome"')) { c.ok = true; ws.send(JSON.stringify({ t: 'm', e: 'f', d: { p: pre(i), u: uid(i), s: ++c.seq, d: { ...meta, s: c.w.s(), b72: [1, 1, 0, 0] } } })) } }
     else if (sample) { const m = JSON.parse(d), s = m.d?.d?.s; if (s) got(m.from, Math.round(s[2] * 50 + 10000), 0) }
@@ -48,6 +49,8 @@ function drive() {
       else if (!c.ch && c.last !== 0 && c.stop !== c.w.left && !c.w.moving && c.idle !== 1) { c.idle = 1; const s = tagged(c); c.ws.send(packUp(c.tick, 2, s, clip.get(s[4]))); c.hb = now }
       else if (now - c.hb > 2400) { c.hb = now; c.ws.send(packBeat(c.tick)) }
       if (c.w.moving) c.idle = 0; c.last = 1
+      /* 圍毆：每人每秒兩刀，走真的檢查 */
+      if (o.dist === 'brawl' && c.slot && now >= c.hitAt + 4000) { c.hitAt += 500; const seq = c.hitNo++; c.hits.push([c.hitNo, now]); c.ws.send(JSON.stringify({ t: 'p', d: { d72: [[100, 1, 0, seq, [[12, 24, 1, 0, 1, 0, 0, 0, 1, 0, 'a' + seq % 2, c.hitNo]]]] } })) }
       if (c.own.size && now >= (c.mobNext || 0)) { c.mobNext = now + gap; const w = []; for (const [g, e] of c.own) { const m = G[g]; if (Math.hypot(m.x - c.w.x, m.y - c.w.y) < m.r + 60) w.push([g, e, m.ids.map(id => mobRow(id, n, pre(c.i)))]) } if (w.length) c.ws.send(JSON.stringify({ t: 'p', d: { w72: w } })) }
     } else {
       /* 現行前端：頻率＝max(3, min(10, 100／人數))；站著每 0.9 秒一次心跳欄位；最小編號那位再帶全地圖 56 隻快照 */

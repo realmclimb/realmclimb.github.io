@@ -1,5 +1,5 @@
---- /tmp/rv/map/mp/room.js	2026-12-22 09:41:19.000000000 +0800
-+++ client/map/mp/room.js	2026-12-22 12:59:01.789691806 +0800
+--- a/map/mp/room.js
++++ b/map/mp/room.js
 @@ -2,6 +2,8 @@
  /* 12-15 地圖試玩版用的複本（原檔 js/sb/room.js 是舊版萬獸原野在用，不改它）。差異如下：
     1. 動態 import 改指到 ../../js/sb/（同一套 client、config、傳輸層）；2. opts.rateHz(N) 可以自訂有變化時的送出頻率（地圖試玩版約 10 Hz）。
@@ -105,9 +105,12 @@
      const t = now(); let ch = false;
      for (const [p, o] of [...others]) if (t - o.entry.updatedAt > SILENT_DROP && o.entry.presence.r !== 0) { others.delete(p); ch = true; }
      if (ch) { cache = null; notifyPeers(); schedule(); }
-@@ -192,8 +200,8 @@
+@@ -190,10 +198,10 @@
+     try { uid = await getUidFn(); } catch (e) { uid = null; } uid = uid || peerId;
+     if (destroyed) return;
      try {
-       transport = await mkTransport({ stats, peerId, now, setTimeout: st, clearTimeout: ct, getClient: opts.getClient, channel: opts.channel, WebSocket: opts.WebSocket });
+-      transport = await mkTransport({ stats, peerId, now, setTimeout: st, clearTimeout: ct, getClient: opts.getClient, channel: opts.channel, WebSocket: opts.WebSocket });
++      transport = await mkTransport({ stats, peerId, now, setTimeout: st, clearTimeout: ct, getClient: opts.getClient, channel: opts.channel, WebSocket: opts.WebSocket, getCid: opts.getCid });
        if (destroyed) { try { transport.destroy(); } catch (e) {} return; }
 -      room.transport = transport.name;
 -      transport.start({ status: onStatus, members: onMembers, message: onMsg }, { uid, peerId });

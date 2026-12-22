@@ -130,3 +130,7 @@ test('存檔大小：500 人各有未領憑據，每格都遠低於單筆上限�
   const W = new World({}, 1e12); for (let i = 0; i < 500; i++) for (let j = 0; j < 40; j++) W.claims.add('11111111-1111-4111-8111-' + String(i).padStart(12, '0') + '|c' + i, W.born + '.' + j + '.1', j, 1, 1, 100, 1e12)
   assert.equal(W.claims.add('11111111-1111-4111-8111-000000000000|c0', W.born + '.0.1', 0, 1, 1, 100, 1e12), false); const d = W.save(1e12, true), big = Math.max(...Object.entries(d).filter(([k]) => k.startsWith('pay:')).map(([, v]) => JSON.stringify(v).length)); assert.ok(big < 128 * 1024, big + ''); const X = new World({}, 1e12); X.load(JSON.parse(JSON.stringify(d))); assert.equal(X.claims.m.size, 500)
 })
+test('兩種部署介面都一樣：門口分開時（打包傳送），請求、跳字、死亡、領獎照常', async t => {
+  const k = kit(t, { strict: true, gates: 3 }), a = k.bot('host', 300, 262, { flags: 2 }), b = k.bot('b', 301, 263), c = k.bot('c', 302, 262), all = [a, b, c]; await go(k, all, 6000); assert.equal(new Set(all.map(x => x.ws.g)).size, 3)
+  b.blow(100, 1, 10); await go(k, all, 300); for (const x of all) assert.equal(x.vit.get(100)[2], HP - 10, x.id); assert.equal(b.acks.length, 1); assert.ok(c.hits >= 1); await beat(k, a, all, 100, 1, 40); await go(k, all, 7000); assert.deepEqual(all.map(x => x.pays.length), [1, 1, 0]); assert.deepEqual(c.vit.get(100).slice(0, 4), [100, 1, 0, 1])
+})
