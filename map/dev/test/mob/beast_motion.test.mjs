@@ -222,3 +222,56 @@ test('判傷那一格，攻擊部位在主角身上：口鼻、角、爪的水�
     }
   }
 })
+
+test('野豬甩牙旋身：身體真的轉滿一圈，甩牙最快的那格對準判傷，四蹄輪流踩地換步；遠景也轉', async () => {
+  const S = flat
+  for (const far of [false, true]) {
+    const m = await S.spawn('boar'),
+      p = probe(m),
+      c = m.cb
+    S.env.window.RC_SAFE = false
+    c.agg = true
+    c.st = 'chase'
+    for (let i = 0; i < 20; i++) {
+      c.cd = 99
+      aim(S, m, far ? 40 : 2.4)
+      S.tick()
+    }
+    S.hits.length = 0
+    S.start(m, 'boar_spin')
+    const M = c.moves.boar_spin,
+      chest = p.bone('chest'),
+      hips = p.bone('hips'),
+      a = new T.Vector3(),
+      b = new T.Vector3(),
+      face = () => (chest.getWorldPosition(a).sub(hips.getWorldPosition(b)), Math.atan2(a.x, a.z))
+    let yaw = face(), sum = 0, most = 0, fast = 0, hit = 0, held = 0, turning = 0
+    const toes = ['frontToeL', 'frontToeR', 'rearToeL', 'rearToeR'].map((n) => p.bone(n))
+    let last = toes.map((o) => o.getWorldPosition(new T.Vector3()))
+    const head = m.head
+    for (let i = 1; i <= Math.round((M.wind + M.strike + M.recover) * 60); i++) {
+      c.cd = 99
+      S.tick()
+      const y = face(),
+        d = Math.atan2(Math.sin(y - yaw), Math.cos(y - yaw))
+      yaw = y
+      sum += d
+      if (d > most) [most, fast] = [d, i]
+      if (!hit && c.hitDone) hit = i
+      const now = toes.map((o) => o.getWorldPosition(new T.Vector3()))
+      if (d > 0.12) {
+        turning++
+        // 整隻平轉時四蹄位移都等於轉角乘半徑；有踩地換步，至少一蹄幾乎不動
+        const ratio = Math.min(...now.map((v, j) => Math.hypot(v.x - last[j].x, v.z - last[j].z) / (d * Math.hypot(v.x - m.g.position.x, v.z - m.g.position.z))))
+        if (ratio < 0.35) held++
+      }
+      last = now
+    }
+    assert.ok(Math.abs(sum - 2 * Math.PI) < 0.35, `${far ? '遠景' : '近景'} 只轉了 ${sum.toFixed(2)} 弧度`)
+    assert.ok(Math.abs(fast - hit) <= 2, `最快在第 ${fast} 格，判傷第 ${hit} 格`)
+    assert.ok(Math.abs(hit / 60 - c.wind - M.at) < 0.035)
+    assert.ok(Math.abs(m.head - head) < 0.2, '判定用的朝向不能跟著轉')
+    if (!far) assert.ok(turning > 8 && held / turning > 0.6, `換步 ${held}/${turning}`)
+    S.hits.length = 0
+  }
+})

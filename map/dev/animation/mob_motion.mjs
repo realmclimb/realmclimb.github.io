@@ -19,6 +19,17 @@ const gallop = (v) => ease((v - 2.05) / 2.15)
 export function cadence(boar, v) {
   return mix(boar ? 1 + 0.22 * v : 1.15 + 0.28 * v, boar ? 1.37 + 0.146 * v : 1.53 + 0.155 * v, gallop(v))
 }
+// 野豬甩牙旋身的整圈朝向（弧度，加在牠原本的朝向上）。先往反方向扭 0.35 蓄力，再越轉越快，
+// 判傷那格剛好轉滿一圈、獠牙掃到正前方；撞到之後只多帶 0.3，收招時踩回來。判定仍用原本的朝向與整圈範圍。
+export function spinYaw(t, M) {
+  const hit = M.wind + M.at,
+    coil = 0.28 * M.wind,
+    full = Math.PI * 2
+  if (t <= coil) return -0.35 * ease(t / coil)
+  if (t < hit) return -0.35 + (full + 0.1) * ((t - coil) / (hit - coil)) ** 1.7
+  const s = t - hit
+  return full - 0.25 + 0.55 * (1 - Math.exp(-14 * s)) - 0.3 * ease((s - 0.16) / (M.strike - M.at + M.recover - 0.2))
+}
 export function mobMotion(T, r, model, species, trial = false) {
   let filtered = 0
   if (species !== 'boar' && species !== 'lynx') throw Error(species)
@@ -163,7 +174,7 @@ export function mobMotion(T, r, model, species, trial = false) {
     const flight = (jump || low) && u > 0 && u < 1
     const drive = charge ? ease((t - M.wind + 0.16) / 0.16) * ease((end + 0.18 - t) / 0.18) : 0
     // 只讀外層實際轉角。後蹬保留原姿，飛撲離地與衝鋒啟動後交回原有擺腿。
-    turn.advance(root.rotation.y, dt, M ? u < 0 && !kick && !drive : speed < 0.55)
+    turn.advance(root.rotation.y, dt, spin || (M ? u < 0 && !kick && !drive : speed < 0.55), spin)
     // 片段混合依實際跑速，步幅與接觸錨點才用縮小後的距離。
     // 試驗只平滑步頻和混合權重。下方 stride 與世界錨點仍讀碰撞後實移。
     if (trial) filtered = M ? 0 : mix(filtered, speed, 1 - Math.exp(-dt * (speed > filtered ? 12 : 18)))
@@ -283,14 +294,14 @@ export function mobMotion(T, r, model, species, trial = false) {
       land = M ? pulse(t, end - 0.05, end + 0.09, end + 0.36) : 0
     for (let i = 0; i < rigid.length; i++) rigid[i].quaternion.identity()
     const nod = neck.rotation.x + neck2.rotation.x
-    // 旋身使用局部根骨放大原片的旋轉，回正時外層朝向不變。
+    // 旋身的整圈由 spinYaw 轉外層，四蹄照原地轉身的對角換步踩地。這裡只留原片的扭腰，頭先轉、身體跟上。
     const yaw = spin ? pelvis.rotation.y : 0
     const pitch = boneRoot.rotation.x + pelvis.rotation.x
     if (boar) {
       pelvis.rotation.x +=
         limit((pitch - (M ? 0.12 : mix(0.4, 0.16, run))) * 0.58, 0.18) - pitch + 0.04 + 0.2 * blow
       pelvis.rotation.y -= yaw * 0.34
-      boneRoot.rotation.y += yaw * 3.98
+      boneRoot.rotation.y += yaw * 0.9
       spine.rotation.y *= 0.51
       chest.rotation.x = limit((chest.rotation.x - 0.16) * 0.29, 0.092)
       neck.rotation.x = M
@@ -336,7 +347,7 @@ export function mobMotion(T, r, model, species, trial = false) {
     model.position.y += (y + lift - tmp.y) / scale
     model.position.z += (z + 0.03 * swipeW - tmp.z) / scale
     model.position.x -= (tmp.x * 0.58) / scale
-    if (ha) terrain.setup(ha, world, cs, sn, dt, scale, speed < 0.55 && (!M || u <= 0))
+    if (ha) terrain.setup(ha, world, cs, sn, dt, scale, speed < 0.55 && (!M || u <= 0 || spin))
     else terrain.reset()
     root.updateMatrixWorld(true)
     for (let i = 0; i < 4; i++) {
@@ -363,23 +374,6 @@ export function mobMotion(T, r, model, species, trial = false) {
       if (boar && f.front) up *= 0.74
       if (!boar && f.front) up *= 0.85
       let angle = arc * 0.34 * Math.cos(Math.PI * swing) * moving
-      if (spin) {
-        const dt = t - M.wind
-        // 對角兩腳先後踏換，另一對維持承重；局部姿勢在收勢時歸零。
-        const turn = dt - (i === 0 || i === 3 ? -0.078 : 0.078)
-        const rot =
-          -0.46 * ease((turn + 0.338) / 0.137) +
-          0.89 * ease((turn - 0.041) / 0.137) -
-          0.43 * ease((turn - 0.406) / 0.137)
-        up =
-          0.085 *
-          (pulse(turn, -0.34, -0.27, -0.199) +
-            pulse(turn, 0.04, 0.11, 0.18) +
-            pulse(turn, 0.404, 0.475, 0.545))
-        x = x0 * Math.cos(rot) + center * Math.sin(rot)
-        z1 = center * Math.cos(rot) - x0 * Math.sin(rot)
-        lock = up < 0.00001
-      }
       if (kick && !f.front) {
         const tuck = pulse(t, 0.17, 0.3, 0.425)
         z1 += tuck * 0.115 - 0.965 * blow
@@ -429,7 +423,7 @@ export function mobMotion(T, r, model, species, trial = false) {
         lock = brake.foot(st, i, target, center, dx, dz, cs, sn, speed)
       }
       lock = turn.foot(st, i, target, lock, dx, dz, cs, sn)
-      if (ha && (turn.active || (spin && u <= 0))) terrain.widen(target, side)
+      if (ha && (turn.active || spin)) terrain.widen(target, side)
       const dz1 = target.z - center
       f.hip.position.copy(st.upper)
       f.hip.quaternion.identity()

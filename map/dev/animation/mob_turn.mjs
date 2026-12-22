@@ -12,7 +12,10 @@ export function turnSteps(boar) {
     active = false
   }
   reset()
-  function advance(h, dt, eligible) {
+  function advance(h, dt, eligible, spin = false) {
+    // 整圈旋身每秒轉二十弧度。一步至少踏 0.055 秒、跨大半步，才看得出四蹄在換步，不會每格抖腳
+    const least = spin ? 0.055 : 0,
+      reach = spin ? 0.62 : limit
     // 歐拉角可能在 ±π 換號。累積有號短弧，忽略不到約 3° 的來回抖動。
     const delta = last === undefined ? 0 : Math.atan2(Math.sin(h - last), Math.cos(h - last))
     last = h
@@ -30,7 +33,7 @@ export function turnSteps(boar) {
       active = true
       // 正轉先提左前、右後，反轉先提另一對。第一步較短，避免另一側等太久。
       pair = accumulated > 0 ? 0 : 1
-      duration = Math.min(0.14, 0.26 / Math.max(1, Math.abs(rate)))
+      duration = Math.max(least, Math.min(0.14, 0.26 / Math.max(1, Math.abs(rate))))
       elapsed = 0
       settle = 0
       changed = true
@@ -42,16 +45,16 @@ export function turnSteps(boar) {
         return
       }
       pair = 1 - pair
-      duration = Math.min(0.16, 0.39 / Math.max(1, Math.abs(rate)))
+      duration = Math.max(least, Math.min(0.16, 0.39 / Math.max(1, Math.abs(rate))))
       elapsed = 0
       changed = true
     }
     // 轉速突增時縮短本步，停止後讓兩對掌依序擺回中立位置。
     if (Math.abs(rate) > 0.025) {
       settle = 0
-      duration = Math.min(duration, (boar ? 0.39 : 0.32) / Math.abs(rate))
+      duration = Math.max(least, Math.min(duration, (boar ? 0.39 : 0.32) / Math.abs(rate)))
     }
-    lead = Math.abs(rate) > 0.025 ? Math.max(-limit, Math.min(limit, rate * duration * 0.56)) : 0
+    lead = Math.abs(rate) > 0.025 ? Math.max(-reach, Math.min(reach, rate * duration * 0.56)) : 0
     elapsed += dt
     if (elapsed >= duration && !lead) settle++
   }

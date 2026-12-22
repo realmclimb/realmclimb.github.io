@@ -2647,7 +2647,10 @@ function wolfDrive(m,dt,dP){
  WOLFMOD.R.settle(m,floor)
 }
 function wolfPose(m,dt,dP){const r=m.rig;if(!r)return;const model=m.g.children[0];
- if(!((dP<WOLF_NEAR||m.sp==='lynx')&&m.g.visible)){if(r.on){r.on=false;r.hand?.reset();if(r.mode==='mob')r.mob.reset();model.position.y=r.off;if(r.mode==='pn'&&r.pn)r.pn.restore();r.gait.reset();for(const k in r.actions)r.actions[k].stop();r.mode=null}return}
+ if(!((dP<WOLF_NEAR||m.sp==='lynx')&&m.g.visible)){if(r.on){r.on=false;r.hand?.reset();if(r.mode==='mob')r.mob.reset();model.position.y=r.off;if(r.mode==='pn'&&r.pn)r.pn.restore();r.gait.reset();for(const k in r.actions)r.actions[k].stop();r.mode=null}
+  // 遠景的野豬旋身一樣整圈轉，只是不換步
+  const c=m.cb,M=c&&c.mv==='boar_spin'&&WOLFMOD.MM&&c.moves.boar_spin;if(M&&(c.st==='wind'||c.st==='strike'||c.st==='recover'))m.g.rotation.y+=WOLFMOD.MM.spinYaw(c.st==='wind'?M.wind*CL(c.t/(c.wind||M.wind),0,1):c.st==='strike'?M.wind+c.t:M.wind+M.strike+M.recover*CL(c.t/(c.rec||M.recover),0,1),M)
+  return}
  if(!r.on){r.on=true;model.position.y=0;r.gait.reset();r.mode=null;r.px_=null}
  r.my=m.y;const c=m.cb,NB=walkNear(m.X,m.Y,2.5,r.nb||(r.nb={pl:[],wk:[]})),ha=r.ha||(r.ha=(x,z)=>walkTop(x+600,550-z,r.my+.6,r.nb)),gy=m.y-(c&&c.sink||0);
  let dist=r.px_===null?0:Math.hypot(m.X-r.px_,m.Y-r.py_);r.px_=m.X;r.py_=m.Y;if(dist>3){dist=0;r.hand?.reset();r.gait.reset();if(r.mode==='mob'){r.mob.reset();r.mode=null}}   /* 跳位時新模組的鎖腳錨點也要清（Codex #52） */   /* 傳送、重生：不當成一格跑了好幾公尺 */
@@ -2674,7 +2677,7 @@ function mobDrive(m,r,model,c,M,dt,dist,gy,ha){const st=c&&c.st,mv=M&&MOBMV[c.mv
  if(other){if(r.mode==='mob'){r.mob.reset();r.mode=null;r.gait.reset();r.os=null}return false}
  if(r.mode!=='mob'){if(r.mode==='pn'&&r.pn)r.pn.restore();r.gait.reset();r.os=null;r.mob.reset();r.mode='mob'}
  let t=0;if(mv){const w=M.wind,s=M.strike,q=M.recover;t=st==='wind'?w*CL(c.t/(c.wind||w),0,1):st==='strike'?w+Math.min(c.t,s):w+s+q*CL(c.t/(c.rec||q),0,1)}
- m.g.rotation.set(0,Math.PI-m.head,0,'YXZ');m.g.position.y=gy;m.g.updateMatrixWorld(true);
+ m.g.rotation.set(0,Math.PI-m.head+(mv&&c.mv==='boar_spin'?WOLFMOD.MM.spinYaw(t,M):0),0,'YXZ');m.g.position.y=gy;m.g.updateMatrixWorld(true);
  if(mv)r.mob.update(dt,dist,M,t,ha);else r.mob.update(dt,dist,null,0,ha);r.pst=st;return true}
 // 主線 01～04 目標 170 m 內有鹿和鱷魚。遠區的野牛、水豚、鷺、箭豬只在開發模式載入。
 // 12-21 岩羊（薩洛坡風口一帶的野外怪、支線 02 的羊群）改成正常載入。
