@@ -7,7 +7,7 @@
    - 每人一列資料（位置、朝向、片段格數、膚色、髮色……），也放在貼圖。同一種零件一次畫完（一個性別的身體一次、一種髮型一次）。
    - 臉：用創角同一支五官彩繪程式畫成 80×80 小圖，全部人拼在一張臉圖集。
    - 換級：兩級同時畫 0.3 秒，用互補的網點交接，總覆蓋量不變，看不到跳動。
-   - 名牌：最近約 40 人、隊友、游標指到的人用原本的名牌，其餘畫進一張文字圖集，一次畫完。
+   - 名牌：最近約 40 人、隊友、游標指到的人用原本的名牌，其餘畫進一張文字圖集，一次畫完。會互相蓋住的先收起較遠的那個。
    createCrowd(H, 選項) 回傳 set、level、remove、update、stats。沒有 WebGL2 時回傳 null，mp.js 照舊只用完整模型。 */
 
 export const NEAR = 0, MID = 1, FAR = 2, OUT = 3;
@@ -45,6 +45,25 @@ export function assign(list, budget) {
   return list;
 }
 const byE = (a, b) => a.e - b.e;
+
+/* 名牌避讓：500 人擠在一起時名牌會疊成一團，一個都看不清楚。依優先順序放，和已經放好的重疊就先收起來（人照樣畫）。
+   list：{x 中心, y 下緣, w, h, pri 越小越優先, on 目前有沒有顯示}，寫回 show；fixed 是不能動的牌子（NPC、任務）的同樣格式。
+   已經顯示的人排序往前 HOLD 名，走動時不會兩個人輪流閃。 */
+const PADX = 4, PADY = 2, HOLD = 12, CW = 64, CH = 24;
+export function spread(list, fixed = []) {
+  const grid = new Map(), hit = (q, put) => {
+    const x0 = q.x - q.w / 2 - PADX / 2, x1 = q.x + q.w / 2 + PADX / 2, y1 = q.y + PADY / 2, y0 = q.y - q.h - PADY / 2;
+    for (let gx = Math.floor(x0 / CW); gx <= Math.floor(x1 / CW); gx++) for (let gy = Math.floor(y0 / CH); gy <= Math.floor(y1 / CH); gy++) {
+      const k = gx * 4096 + gy; let c = grid.get(k);
+      if (put) { if (!c) grid.set(k, c = []); c.push([x0, x1, y0, y1]); } else if (c) for (const o of c) if (x0 < o[1] && x1 > o[0] && y0 < o[3] && y1 > o[2]) return true;
+    }
+    return false;
+  };
+  for (const q of fixed) hit(q, true);
+  list.sort((a, b) => (a.pri - (a.on ? HOLD : 0)) - (b.pri - (b.on ? HOLD : 0)));
+  for (const q of list) { q.show = !hit(q, false); if (q.show) hit(q, true); }
+  return list;
+}
 
 /* 給沒有完整模型的人用的「輕量播放器」：介面跟 THREE.AnimationMixer／AnimationAction 用到的部分一樣，
    所以 mp.js 的 playAnim、scrub（逐格對時、補間）一行都不用改，中、遠級的動作時間和完整模型完全同一套算法。 */
@@ -314,7 +333,7 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
     let m = members.get(peer);
     if (!m) {
       if (!free.length) return null;
-      const s = free.pop(); m = { peer, r, slot: s, lv: undefined, old: OUT, k: 1, want: FAR, look: null, sex: 'm', hair: null, faceOk: false, name: null, act: null, pa: null, pf: 0, pw: 0, blade: 1, d: 1e9, rank: 1e9, force: null, plate: null };
+      const s = free.pop(); m = { peer, r, slot: s, lv: undefined, old: OUT, k: 1, want: FAR, look: null, sex: 'm', hair: null, faceOk: false, full: false, tag: false, tagA: 0, op: 1, name: null, act: null, pa: null, pf: 0, pw: 0, blade: 1, d: 1e9, rank: 1e9, force: null, plate: null };
       who.fill(0, s * 32, s * 32 + 32); who[s * 32 + 4] = who[s * 32 + 5] = 1;who[s * 32 + 19] = TCOL * TROW - 1; members.set(peer, m); list.push(m);
     }
     m.r = r; if (rt) dress(m); return m;
@@ -335,7 +354,7 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
   }
   function remove(peer) {
     const m = members.get(peer); if (!m) return;
-    members.delete(peer); list.splice(list.indexOf(m), 1); free.push(m.slot); m.gone = true; if (m.r.lab) m.r.lab.suppressed = false;
+    members.delete(peer); list.splice(list.indexOf(m), 1); free.push(m.slot); m.gone = true; if (m.r.lab) { m.r.lab.suppressed = false; m.r.lab.d.style.opacity = 1; }
   }
   function level(peer, lv) { const m = members.get(peer); if (!m) return null; if (lv !== undefined) m.force = lv; return m.lv; }
 
@@ -373,6 +392,22 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
   const titleOf = r => r.title ? { text: r.title.textContent, color: TITLE[r.title.className.split(' ')[1]] || '#ffe9b0' } : null;
   let hover = null, mx = -1, my = -1; const onMove = e => { mx = e.clientX; my = e.clientY; }; globalThis.addEventListener?.('pointermove', onMove, { passive: true });
   const v = new T.Vector3();
+  /* 每 0.15 秒重排一次要顯示哪些名牌；游標指到的人與隊友最優先，其餘由近到遠。寬高用實際畫面大小 */
+  let tagT = 1; const fixedW = new WeakMap(), tags = [], tagW = new Map();
+  function wide(name) { let w = tagW.get(name); if (w === undefined) { if (tagW.size > 2000) tagW.clear(); nx.font = '12px system-ui,sans-serif'; w = Math.min(LW - 6, nx.measureText(name).width + 15); tagW.set(name, w); } return w; }
+  function arrange(camera) {
+    const W = innerWidth, Hh = innerHeight, fixed = []; tags.length = 0;
+    for (const l of H.LB || []) if (l.shown && l.cat !== 'pl') { const n = l.d.textContent; let q = fixedW.get(l); if (!q || q.n !== n) fixedW.set(l, q = { n, w: l.d.offsetWidth, h: l.d.offsetHeight }); fixed.push({ x: l.lx, y: l.ly, w: q.w, h: q.h }); }
+    for (const m of list) {
+      const r = m.r, o = m.slot * 32; m.tag = false; if (!r.ns || m.lv === OUT || m.lv === undefined || m.d >= 80) continue;
+      const full = m.full = !!r.lab && (m.rank < NAMES || m.mate || m === hover);
+      v.set(r.x - 600, full ? r.lab.y : r.h + 1.62 * who[o + 4] + .26, 550 - r.y).applyMatrix4(camera.matrixWorldInverse); const d = -v.z; if (d < .3) continue;
+      v.applyMatrix4(camera.projectionMatrix); if (Math.abs(v.x) > 1.1 || Math.abs(v.y) > 1.1) continue;
+      let w, h; if (full) { const n = r.lab.d.textContent; if (m.labN !== n || !m.labW) { m.labW = r.lab.d.offsetWidth; m.labH = r.lab.d.offsetHeight; m.labN = m.labW ? n : null; } w = m.labW || wide(r.name) * 1.4; h = m.labH || 26; } else { const k = Math.min(1, Math.max(.5, 1.15 - d / 110)); w = wide(r.name) * k; h = (r.title ? 40 : 21) * k; }
+      tags.push({ m, x: (v.x + 1) / 2 * W, y: (1 - v.y) / 2 * Hh, w, h, pri: m === hover ? -1000 : m.mate ? -500 : m.rank, on: m.tagA > 0 });
+    }
+    for (const q of spread(tags, fixed)) q.m.tag = q.show;
+  }
   function point(camera) {   /* 游標 40 點內最近的人 */
     let best = null, bd = 40; if (mx >= 0 && !document.pointerLockElement) for (const m of list) { if (m.lv === OUT || m.d > 80) continue; const r = m.r; v.set(r.x - 600, r.h + 1, 550 - r.y).project(camera); if (v.z > 1) continue; const d = Math.hypot((v.x + 1) / 2 * innerWidth - mx, (1 - v.y) / 2 * innerHeight - my); if (d < bd) { bd = d; best = m; } }
     hover = best;
@@ -405,6 +440,7 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
     root.visible = true; paint();
     for (const d of draws) d.n = 0;
     pv.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse); frustum.setFromProjectionMatrix(pv);
+    if ((tagT += dt) > .15) { tagT = 0; arrange(camera); }
     st.lv[0] = st.lv[1] = st.lv[2] = st.lv[3] = 0; nameJobs = 0; let named = 0;
     for (let i = 0; i < list.length; i++) {
       const m = list[i], r = m.r, o = m.slot * 32; if (m.look !== r.look || m.style !== r.style) dress(m); if (!r.ns) continue;
@@ -420,14 +456,15 @@ export function createCrowd(H, { clipSet, runtime, quality = () => 'high', mate 
       const nk = m.lv === NEAR ? (m.k >= 1 ? 1 : m.k) : m.old === NEAR && m.k < 1 ? m.k - 1 : 0;
       r.nearK = nk; if (r.cc?.fade) r.cc.fade.value = nk || 1;
       const shadow = m.lv === NEAR && m.rank < budget.shadow; if (r.cc && r.cc.cast !== shadow) { r.cc.cast = shadow; r.root.traverse(q => { if (q.isMesh) q.castShadow = shadow; }); }
-      const full = r.lab && (m.rank < NAMES || m.mate || m === hover); if (r.lab && r.lab.suppressed === !!full) r.lab.suppressed = !full; else if (r.lab && r.lab.suppressed === undefined) r.lab.suppressed = !full;
+      const full = m.full, ta = m.tagA = Math.max(0, Math.min(1, (m.tagA || 0) + (m.tag ? dt : -dt) / .2));
+      if (r.lab) { const off = !full || !ta; if (r.lab.suppressed !== off) r.lab.suppressed = off; const op = full ? Math.round(ta * 10) / 10 : 1; if (m.op !== op) { m.op = op; r.lab.d.style.opacity = op; } }
       if (m.lv === OUT) continue;
       ball.center.set(who[o], r.h + .9, who[o + 2]); if (!frustum.intersectsSphere(ball)) continue;
       if (m.lv !== NEAR) part(m, m.lv, m.k >= 1 ? 1 : m.k); if (m.k < 1 && m.old !== NEAR) part(m, m.old, m.k - 1);
       if (!shadow && m.d < 70) add('blob', m, Math.min(1, (70 - m.d) / 15));
-      if (!full && m.d < 80 && H.catOn?.pl !== false) {
+      if (!full && ta && m.d < 80 && H.catOn?.pl !== false) {
         const tt = r.title ? r.title.className : '', key = r.name + '|' + tt; if (m.plate !== key) { if (nameJobs >= 12) continue; nameJobs++; plate(m, titleOf(r)); m.plate = key; }
-        add('name', m, Math.min(1, (80 - m.d) / 12)); named++;
+        add('name', m, ta * Math.min(1, (80 - m.d) / 12)); named++;
       }
     }
     whoT.needsUpdate = true; if (nameU) { const s = R.getSize(spot); nameU.cPx.value.set(2 / s.x, 2 / s.y); }

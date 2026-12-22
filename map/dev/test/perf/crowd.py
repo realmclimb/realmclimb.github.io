@@ -70,11 +70,16 @@ def measure(a, counts=(100, 200, 300, 500)):
         r = a.evaluate(SPAWN, [n, 25]); r.update(a.evaluate(COST)); print(json.dumps(r, ensure_ascii=False), flush=True)
 
 
+WHOLE = """()=>{const d=__dbg,R=d.renderer,C=d.crowd,one=()=>{let t=0,c=0,n=0;const real=window.RR||R.render,i=R.info,keep=i.autoReset;i.autoReset=false;i.reset();d.shot=null;NR(0);d.frame(1,.001);t=i.render.triangles;c=i.render.calls;i.autoReset=keep;NR(1);return [t,c]};
+ const all=one();C.off(true);const bare=one();C.off(false);const s=C.stats(),tags=[...document.querySelectorAll('.mpName')].filter(e=>e.style.display!=='none').length;return {全部面數:all[0],全部繪製:all[1],沒有人群面數:bare[0],沒有人群繪製:bare[1],中遠面數:s.tris,中遠繪製:s.draws,級別人數:s.lv,原名牌:tags,圖集名牌:s.names}}"""
+
+
 def plaza(a, out, at):
     X, Y, Z = at
     print(json.dumps(a.evaluate(SPAWN, [500, 25]), ensure_ascii=False), flush=True)
     for name, p, t, fov in (('廣場500_俯視', [X, Y - 34, Z + 26], [X, Y - 2, Z], 50), ('廣場500_平視', [X, Y - 9, Z + 2.4], [X, Y + 4, Z + 1], 55), ('廣場500_側面', [X - 26, Y - 8, Z + 4], [X, Y, Z + 1], 50)):
-        shot(a, out / f'{name}.jpg', p, t, fov)
+        shot(a, out / f'{name}.jpg', p, t, fov, 12)   # 多跑幾格讓名牌避讓排好
+    print(json.dumps(a.evaluate(WHOLE), ensure_ascii=False), flush=True)
 
 
 SETUP = """async()=>{const d=__dbg,C=d.crowd,wait=ms=>new Promise(r=>setTimeout(r,ms));C.spawn(9,{radius:1,still:true});

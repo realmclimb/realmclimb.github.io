@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { assign, BUDGET, DITHER, LiteMixer, nearest, createCrowd, NEAR, MID, FAR, OUT } from './crowd.mjs';
+import { assign, BUDGET, DITHER, LiteMixer, nearest, spread, createCrowd, NEAR, MID, FAR, OUT } from './crowd.mjs';
 import { ACTS, fakeLook, rng } from './crowd_test.mjs';
 import { demoAllowed } from '../dev/game/hidden_quests.mjs';
 
@@ -78,3 +78,16 @@ test('測試入口只在本機與預覽站：正式站網域一律不載入，�
   assert.doesNotMatch(read('./crowd_test.mjs'), /location/); assert.doesNotMatch(read('./crowd.mjs'), /location\.|crowd_test/);
 });
 test('沒有 WebGL2 時回傳 null，照舊用完整模型', () => { assert.equal(createCrowd({ THREE: {}, renderer: { capabilities: { isWebGL2: false } } }), null); });
+
+const box = q => [q.x - q.w / 2, q.x + q.w / 2, q.y - q.h, q.y], cross = (a, b) => { a = box(a); b = box(b); return a[0] < b[1] && a[1] > b[0] && a[2] < b[3] && a[3] > b[2]; };
+test('名牌避讓：500 人擠在一起時，顯示出來的名牌互不重疊、也不蓋住 NPC；最近的人與游標指到的人一定有', () => {
+  const r = rng(9), npc = [{ x: 500, y: 260, w: 90, h: 26 }], l = Array.from({ length: 500 }, (_, i) => ({ x: 200 + r() * 800, y: 200 + r() * 140, w: 50 + r() * 60, h: r() < .1 ? 40 : 21, pri: i === 444 ? -1000 : i, on: false }));
+  const top = l[0], hover = l[444]; top.x = 300; top.y = 240; hover.x = 800; hover.y = 300; spread(l, npc); const on = l.filter(q => q.show); assert.ok(on.length > 25, on.length + ' 個'); assert.ok(top.show && hover.show);
+  for (let i = 0; i < on.length; i++) { assert.ok(!cross(on[i], npc[0])); for (let j = 0; j < i; j++) assert.ok(!cross(on[i], on[j])); }
+  /* 沒顯示的一定是真的放不下 */ for (const q of l) if (!q.show) assert.ok([...on, ...npc].some(o => cross({ ...q, w: q.w + 9, h: q.h + 5, y: q.y + 2.5 }, o)));
+});
+test('名牌避讓：兩人名次互換時不輪流閃；人少不重疊時全部顯示', () => {
+  const a = { id: 'a', x: 100, y: 50, w: 60, h: 20, pri: 3, on: true }, b = { id: 'b', x: 110, y: 52, w: 60, h: 20, pri: 2, on: false }; spread([a, b]); assert.deepEqual([a.show, b.show], [true, false]);
+  a.pri = 40; spread([a, b]); assert.deepEqual([a.show, b.show], [false, true]);
+  const l = Array.from({ length: 20 }, (_, i) => ({ x: i * 100, y: 50, w: 80, h: 20, pri: i })); spread(l); assert.ok(l.every(q => q.show));
+});
