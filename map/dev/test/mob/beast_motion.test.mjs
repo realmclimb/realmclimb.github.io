@@ -429,6 +429,61 @@ test('狼對峙側移：身體朝著玩家，四掌往移動方向踏步，不�
   assert.ok(slip[slip.length >> 1] < 0.45, '滑移 ' + slip[slip.length >> 1])
 })
 
+// 12-22：灰狼的片段來自兩批，根骨前後差 52 公分；站→走→小跑→受擊每次換手整隻滑半公尺，腿跟著亂掃
+test('灰狼各片段的身體都在同一個前後位置，換片段不滑半公尺', async () => {
+  const S = await stage(), m = await S.spawn('wolf'), r = m.rig, hips = r.root.getObjectByName('hips'), v = new T.Vector3()
+  S.tick()
+  const at = (n) => (r.sample(n, 0, n, 0, 1), r.root.worldToLocal(hips.getWorldPosition(v)).z * r.root.scale.z)
+  const want = at('M_wolf_idle')
+  for (const n of ['M_wolf_walk_forward', 'M_wolf_walk_fight_forward', 'wolf_trot', 'M_wolf_run_fight_forward', 'wolf_snap', 'wolf_hit1', 'wolf_hitHeavy', 'M_leopard_sesuo', 'M_wolf_dead_L', 'M_wolf_dead_R'])
+    assert.ok(Math.abs(at(n) - want) < 0.12, `${n} 差 ${((at(n) - want) * 100).toFixed(0)} 公分`)
+})
+
+// 三狼繞圈的根因：側移、後退、轉身時步相倒著走、腳被拖到極限才整排彈回。改成每隻腳從抬起點擺到新落點
+test('灰狼繞圈：前進、側移換邊、後退、原地轉身、停步連著走，踩著的腳不滑、抬著的腳不跳', async () => {
+  // [秒, 往前公尺／秒, 往右, 轉身弧度／秒]
+  const path = [[0.6, 1.6, 0, 0], [0.8, 0, 1.9, 0.5], [0.8, 0, -1.9, -0.5], [0.7, -1.3, 0.6, 0], [0.8, 0, 0, 3.2], [0.5, 0, 0, 0], [0.7, 0, 0, -4], [0.6, 1.4, -1.2, -1], [0.5, 0, 0, 0]]
+  for (const hz of [30, 60]) {
+    const S = await stage(), m = await S.spawn('wolf'), p = probe(m), c = m.cb
+    S.env.window.RC_SAFE = false
+    Object.assign(c, { agg: true, st: 'chase' })
+    const on = [], names = p.names
+    for (let i = 0; i < names.length; i += 3) if (/^(front|rear)(Toe|Foot|Horselink|Lwr)/.test(names[i])) on.push(i)
+    let last = null, i = 0, planted = [], worst = 0
+    const steps = [], where = []
+    for (const [secs, f, side, w] of path)
+      for (let k = 0; k < secs * hz; k++, i++) {
+        c.introT = 99
+        m.head += w / hz
+        const sn = Math.sin(m.head), cs = Math.cos(m.head)
+        m.X += (f * sn + side * cs) / hz
+        m.Y += (f * cs - side * sn) / hz
+        Object.assign(S.P, { X: m.X + sn * 4, Y: m.Y + cs * 4 })
+        S.tick(1 / hz)
+        const now = on.map((j) => p.vertex(j)), g = m.g.position, a = m.g.rotation.y, local = now.map((q) => { const x = q.x - g.x, z = q.z - g.z; return [x * Math.cos(a) - z * Math.sin(a), q.y, x * Math.sin(a) + z * Math.cos(a)] })
+        if (last && i > 0.3 * hz) {
+          let big = 0
+          now.forEach((q, j) => {
+            const b = last.now[j], u = local[j], l = last.local[j], d = Math.min(q.distanceTo(b), Math.hypot(u[0] - l[0], u[1] - l[1], u[2] - l[2]))
+            big = Math.max(big, d)
+            if (q.y < 0.015 && b.y < 0.015) planted.push(q.distanceTo(b) * hz)
+          })
+          steps.push(big)
+          where.push(`${f},${side},${w} 第 ${k} 格`)
+        }
+        last = { now, local }
+      }
+    // 單格突跳：比前後格大兩倍以上，而且超過每秒 9 公尺的腳速
+    const jumps = steps.flatMap((d, k) => (k && k < steps.length - 1 && d > 9 / hz && d > 2 * Math.max(steps[k - 1], steps[k + 1]) ? [where[k] + ' ' + (d * 100).toFixed(0) + ' 公分'] : []))
+    worst = Math.max(...steps)
+    planted.sort((x, y) => x - y)
+    const mid = planted[planted.length >> 1], most = planted[Math.floor(planted.length * 0.8)]
+    assert.deepEqual(jumps, [], `每秒 ${hz} 格`)
+    assert.ok(worst < 16 / hz, `每秒 ${hz} 格，單格最大 ${(worst * 100).toFixed(0)} 公分`)
+    assert.ok(mid < 0.2 && most < 0.6, `每秒 ${hz} 格，踩著的腳滑 ${mid.toFixed(2)}／${most.toFixed(2)} 公尺／秒`)
+  }
+})
+
 test('狼群發現玩家：帶頭嚎叫、同伴壓低，兩秒內結束且不出招；挨打立刻中斷；三十秒內不重播', async () => {
   const S = flat
   async function pack(d) {
@@ -679,7 +734,7 @@ test('撲擊全程不直立、脖子不往後折、胸毛不被扯長（製作�
 
 test('六場實戰逐格：整張皮的單格突跳、關節單格轉角、髖部位移都有上限；沒有發呆，每一刀都有反應', async () => {
   // 突跳＝單格超過體長 5% 而且是前後格的 2.2 倍以上，挨刀後兩格不算。舊版同一顆種子：灰狼 39、三狼 154、野豬 43、野鹿 34、岩羊 9、夜鉤猞 56
-  const cap = { wolf: 10, pack: 50, boar: 16, deer: 10, ibex: 8, lynx: 24 }
+  const cap = { wolf: 3, pack: 26, boar: 16, deer: 10, ibex: 8, lynx: 24 }
   for (const id in FIGHTS) {
     const r = measure(await battle(id, 11)),
       n = r.jumps.filter((j) => j.kind === '皮膚' && !j.cut).length

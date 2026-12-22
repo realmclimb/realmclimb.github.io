@@ -75,6 +75,8 @@ export function padHeight(name, clip, species = wolf) {
     name === clips.run ? height.runOffset : name === clips.walk ? height.walkOffset : height.offset
   return clip.floor - offset
 }
+// 自己踏步時，腳離原位最遠幾公尺
+const REACH = 0.45
 const flat = () => 0
 const unit = (x) => Math.max(-1, Math.min(1, x))
 export function contacts(T, rig) {
@@ -101,6 +103,7 @@ export function contacts(T, rig) {
   const pos = (o, v) => v.setFromMatrixPosition(o.matrixWorld)
   const world = readRotation(T)
   const { pads, shoulder } = rig.species ?? wolf
+  const ahead = rig.ahead || 0
   const adjust = shoulder && foreleg(T, shoulder)
   const states = rig.feet.map((f) => {
     const chain = [...new Set([f.hip.parent, f.hip, f.knee, f.link, f.wrist, f.toe])]
@@ -112,10 +115,19 @@ export function contacts(T, rig) {
       glide: 0,
       base: chain.map((b) => b.quaternion.clone()),
       basis,
+      link: f.link.getWorldQuaternion(new Q()),
       anchor: new V(),
       p: new V(),
       source: new V(),
       active: false,
+      free: 0, // 1＝這隻腳由自己的步子帶（側移、後退、轉身），0＝照原片
+      fly: false,
+      air: 0,
+      up: 0,
+      flat: 1,
+      hold: new V(),
+      land: new V(),
+      stretch: 0,
       locked: false,
       releasing: false,
       easing: false,
@@ -137,8 +149,12 @@ export function contacts(T, rig) {
     orient(o, q)
   }
   // 只動旋轉。由來源的彎曲平面決定肘膝方向，不改骨長。
+  // 側移、轉身時腿偏離原片很多，直接投影彎曲面會在某一格翻到另一側：先把整條腿轉向目標再彎。
+  // 腿快伸直、看不出彎向時，前肢肘朝後、後肢膝朝前。
   function solve(f, goal) {
     pos(f.hip, a)
+    pos(f.link, c)
+    point(f.hip, v.subVectors(c, a), dir.subVectors(goal, a))
     pos(f.knee, b)
     pos(f.link, c)
     const l = a.distanceTo(b),
@@ -147,6 +163,7 @@ export function contacts(T, rig) {
     const d = Math.min(l + m - 0.00001, Math.max(Math.abs(l - m) + 0.00001, dir.length()))
     dir.normalize()
     pole.subVectors(b, a)
+    pole.addScaledVector(forward, (f.front ? -0.15 : 0.15) * l)
     pole.addScaledVector(dir, -pole.dot(dir)).normalize()
     const x = (l * l - m * m + d * d) / (2 * d)
     elbow
@@ -202,12 +219,51 @@ export function contacts(T, rig) {
     restore()
     for (let i = 0; i < states.length; i++) {
       states[i].locked = states[i].releasing = states[i].easing = false
-      states[i].weight = 0
+      states[i].weight = states[i].free = states[i].stretch = 0
+      states[i].fly = false
     }
   }
+  // 自己的步子：踩著就釘在地上；抬起後照剩下的節拍擺到落點。落點＝承重一半時腳剛好在身體正下方原位的那一點，
+  // 用身體與轉身的速度往前推，所以起腳、落地那一刻腳對地面都是靜止的，方向中途改變也只是換落點。
+  function swing(s, window, d, step, i, yaw) {
+    const cs = Math.cos(yaw), sn = Math.sin(yaw), vel = step.vel[i]
+    const left = 1 - d, out = window && d > window.duty
+    if (!s.fly && out && left > 0.3 * (1 - window.duty)) {
+      s.fly = true
+      s.air = 0
+    }
+    const rate = Math.max(0.5, step.rate), duty = window ? window.duty : 1
+    const z = s.basis.z + ahead
+    s.land.set(rig.root.position.x + cs * s.basis.x + sn * z, 0, rig.root.position.z - sn * s.basis.x + cs * z)
+    if (s.fly) {
+      const was = s.air / (s.air + (out ? left : 0) + step.rate * step.dt || 1)
+      s.air += step.rate * step.dt
+      const now = out ? s.air / (s.air + left) : 1
+      // 落點離原位也有上限：急轉時算出來的一步可以有一公尺寬，兩條前腿會交叉
+      const half = duty / 2 / rate
+      s.land.addScaledVector(vel, Math.min(half, REACH / Math.max(1e-6, vel.length())) + (out ? left : 0) / rate)
+      s.hold.lerp(s.land, 1 - (1 - ease(now)) / Math.max(1e-6, 1 - ease(was)))
+      // 掌面落地前先放平，抬起後才慢慢勾起來
+      s.flat = Math.max(1 - ease(now / 0.4), ease((now - 0.5) / 0.5))
+      s.up = (0.03 + Math.min(0.15, (0.3 * vel.length()) / rate)) * Math.sin(Math.PI * now) ** 2
+      if (!out) s.fly = false
+      s.stretch = 0
+    } else {
+      s.up = 0
+      s.flat = 1
+      // 身體轉得比換腳還快時，踩著的腳離原位太遠會搆不到地、整條腿被吊起來。到極限就貼地跟著走
+      const x = s.hold.x - s.land.x, y = s.hold.z - s.land.z, far = Math.hypot(x, y)
+      if (far > REACH) (s.hold.x = s.land.x + (x * REACH) / far), (s.hold.z = s.land.z + (y * REACH) / far)
+      const reach = (vel.length() * duty) / 2 / step.base
+      s.stretch = reach > 0.02 ? ((s.land.x - s.hold.x) * vel.x + (s.land.z - s.hold.z) * vel.z) / vel.length() / Math.max(0.12, reach) : 0
+    }
+  }
+  const flying = () => states.some((s) => s.free && s.fly)
+  // 踩著的腳落在身體後面多遠（1＝該抬腳了）：超過就把節拍加快，最多兩倍
+  const stretch = () => Math.min(2, Math.max(1, ...states.map((s) => s.free * s.stretch)))
   // clip 來自逐腳校正。phase 為 [0,1)，stride 是目標與原始前後行程比。
-  // way：實際移動方向（世界、單位長）。側移、後退時把原片的前後跨距轉過去。
-  function apply(clip, phase, stride = 1, height = flat, blend = 1, running = false, way = null) {
+  // way：每隻腳的步向量（世界座標，長度＝步幅比例）。側移、後退、轉身時把原片的前後跨距換過去。
+  function apply(clip, phase, stride = 1, height = flat, blend = 1, running = false, way = null, step = null) {
     rig.root.updateMatrixWorld(true)
     world(rig.root, q)
     forward.set(0, 0, 1).applyQuaternion(q)
@@ -234,14 +290,23 @@ export function contacts(T, rig) {
       if (front) adjust(f, window, phase, stride, forward, blend)
       measure(s, height)
       s.source.copy(s.p)
-      const dz = v.subVectors(s.p, rig.root.position).dot(forward) - s.basis.z
-      if (way) s.source.addScaledVector(forward, -dz).addScaledVector(way, stride * dz)
+      const dz = v.subVectors(s.p, rig.root.position).dot(forward) - s.basis.z - ahead
+      if (way) s.source.addScaledVector(forward, -dz).addScaledVector(way[j], stride * dz)
       else if (!front) s.source.addScaledVector(forward, (stride - 1) * dz)
       if (!s.locked && !easing && (!s.releasing || u < 0.5 || !weight)) s.anchor.copy(s.source)
       s.releasing = !!weight && u > 0.5
       s.easing = easing
       s.locked = planted
-      if (weight > 0) {
+      if (step) {
+        const free = step.free ? 1 : 0
+        // 踩著時兩套落點相同，可以直接換；半空中才慢慢換
+        if (planted && !s.fly) s.free = free
+        else s.free += Math.max(-step.dt * 7, Math.min(step.dt * 7, free - s.free))
+        if (s.free) swing(s, window, d, step, j, yaw)
+        else s.fly = false
+      }
+      const flat = weight + (s.flat - weight) * s.free
+      if (flat > 0) {
         const px = s.source.x,
           pz = s.source.z
         normal
@@ -253,17 +318,27 @@ export function contacts(T, rig) {
           .normalize()
         plane.setFromAxisAngle(up, yaw).premultiply(turn.setFromUnitVectors(up, normal))
         // 先解腕再算趾的局部角度，避免把父骨旋轉疊加兩次。
-        world(f.wrist, wristQ).slerp(plane, weight)
-        world(f.toe, toeQ).slerp(plane, weight)
+        world(f.wrist, wristQ).slerp(plane, flat)
+        world(f.toe, toeQ).slerp(plane, flat)
         orient(f.wrist, wristQ)
         orient(f.toe, toeQ)
       }
       world(f.link, linkQ)
+      // 原片在擺腿時把跗骨整支抬起來；落點換了方向還照抄，膝蓋會被擠到貼著髖部再彈開
+      if (s.free && !f.front) linkQ.slerp(plane.setFromAxisAngle(up, yaw).multiply(s.link), 0.9 * s.free)
       // 擺腿不因骨盆壓低而貼著地面前掃，離地高度仍由片段控制。
-      const swing =
+      const lift =
         window && d > window.duty ? Math.sin((Math.PI * (d - window.duty)) / (1 - window.duty)) : 0
-      const yTarget = Math.max(pads.clearance + pads.swing * swing * swing * blend, s.gap * (1 - weight))
+      let yTarget = Math.max(pads.clearance + pads.swing * lift * lift * blend, s.gap * (1 - weight))
       s.source.lerp(s.anchor, weight)
+      if (s.free) {
+        s.source.x += (s.hold.x - s.source.x) * s.free
+        s.source.z += (s.hold.z - s.source.z) * s.free
+        // 離地高度也由這一步決定：原片的腳這時可能還在別處的半空，照抄會在落地那幾格從高處掉下來
+        yTarget += (pads.clearance + s.up - yTarget) * s.free
+        s.anchor.x = s.source.x
+        s.anchor.z = s.source.z
+      } else s.hold.copy(s.source)
       for (let i = 0; i < 4; i++) {
         measure(s, height)
         v.set(s.source.x - s.p.x, yTarget - s.gap, s.source.z - s.p.z)
@@ -300,7 +375,7 @@ export function contacts(T, rig) {
     }
     return states
   }
-  return { apply, restore, reset, states }
+  return { apply, restore, reset, states, flying, stretch }
 }
 
 // 野豬與猞猁的支撐解算。野豬沒有獨立肩胛，使用每腳各自的上肢起點。

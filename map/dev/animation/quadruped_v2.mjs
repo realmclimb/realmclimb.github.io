@@ -60,7 +60,7 @@ export function prepareWolf(T, skin) {
 // 近身招判傷時，攻擊部位離身體中心多遠（reach）、最多可以往玩家踏多近（step）。單位公尺，已含體型。
 // 判定範圍比身體搆得到的距離大一截，原本爪子、角、蹄都停在主角前面一公尺就扣血。
 const STEPS = {
-  wolf_snap: { reach: 1.55, step: 0.45 }, boar_kick: { reach: 1.21, step: 0.8 }, boar_spin: { reach: 1.47, step: 0.8 },
+  wolf_snap: { reach: 2.07, step: 0.45 }, boar_kick: { reach: 1.21, step: 0.8 }, boar_spin: { reach: 1.47, step: 0.8 },
   tiger_swipe: { reach: 3.04, step: 0.9 }, deer_kick: { reach: 0.86, step: 0.8 }, ibex_butt: { reach: 1, step: 0.85 },
 }
 // 原始混合器、招式與地形決定腳掌，之後才做肩髖、頭尾與反作用。下一格判定前完整還原。
