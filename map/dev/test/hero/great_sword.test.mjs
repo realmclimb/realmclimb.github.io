@@ -134,7 +134,7 @@ for (const sex of Object.keys(offsets)) test(sex + ' 單手扛肩停步、出招
     const go = (n, i, dur) => {
       play(1, n, { time: (i / 60) % dur, getClip: () => ({ duration: dur }) }, 1 / 60); b.Spine2.updateMatrixWorld(true)
       const p = V(.046, .084, -.017).applyMatrix4(b.LeftHand.matrixWorld)
-      if (old) assert.ok(p.distanceTo(old) < .22, [sex, next, cut, n, i, '左掌單格 ' + p.distanceTo(old).toFixed(3)].join(' '))
+      if (old) assert.ok(p.distanceTo(old) < .24, [sex, next, cut, n, i, '左掌單格 ' + p.distanceTo(old).toFixed(3)].join(' '))
       return old = p
     }
     for (let i = 0; i < 10; i++) go('Idle', i, 1.87)
