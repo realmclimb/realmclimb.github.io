@@ -529,6 +529,7 @@ export function createMobSync(room, world) {
       m.X = r[2]
       m.Y = r[3]
       m.head = r[4]
+      world.land?.(m) // 可能正站在橋上，重新找站立高度
     }
     const prev = c.st,
       fresh = n.attack !== r[9]
