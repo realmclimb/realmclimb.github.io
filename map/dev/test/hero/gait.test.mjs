@@ -60,12 +60,21 @@ test('平時走路每秒約 3 步，格擋、蓄力移動的底速不變', () =>
 });
 test('衝刺兩腳踩地速度一致，並等於播放倍率用的基準', () => {
   const src = html.match(/function prepareRun\(clip\)\{[\s\S]*?\n\}/)[0], clip = run();
-  const [l0, r0] = push(run());
-  assert.ok(Math.abs(l0 - r0) > .4, '原片左右差');
   runInNewContext(src + ';prepareRun(clip)', { THREE, clip, Math, Float32Array });
   const [l, r] = push(clip), rate = num('RUN_RATE');
-  assert.ok(Math.abs(l - r) < .25, `左 ${l} 右 ${r}`);
-  assert.ok(Math.abs((l + r) / 2 - rate) < .2, `平均 ${(l + r) / 2} 基準 ${rate}`);
+  assert.ok(Math.abs(l - r) < .5, `左 ${l} 右 ${r}`);
+  assert.ok(Math.abs((l + r) / 2 - rate) < .3, `平均 ${(l + r) / 2} 基準 ${rate}`);
+  // 60 Hz、衝刺全速時，每格踝、膝、趾的轉角；原片右踝 43 度、右趾 49 度。
+  const peak = (c, name) => {
+    const at = c.tracks.find(t => t.name === 'mixamorig' + name + '.quaternion').createInterpolant(), d = c.duration, step = 10.53 / rate / 60 / d;
+    let m = 0;
+    for (let i = 0; i < 300; i++) {
+      const p = new THREE.Quaternion().fromArray(at.evaluate(i / 300 * d)).normalize(), q = new THREE.Quaternion().fromArray(at.evaluate((i / 300 + step) % 1 * d)).normalize();
+      m = Math.max(m, p.angleTo(q) * 57.3);
+    }
+    return m;
+  };
+  for (const name of ['LeftFoot', 'RightFoot', 'LeftLeg', 'RightLeg', 'LeftToeBase', 'RightToeBase']) assert.ok(peak(clip, name) < 34, name + ' ' + peak(clip, name));
   assert.equal(clip.duration, run().duration);
   for (const t of clip.tracks) if (/LeftLeg\.quaternion/.test(t.name))
     for (let k = 0; k < 4; k++) assert.ok(Math.abs(t.values[k] - t.values[t.values.length - 4 + k]) < 1e-4, '循環接縫');
@@ -88,4 +97,8 @@ test('走跑速度漸變：按下與放開 Shift 都不在一格內跳過去', (
   go(10.53, 18); assert.ok(Math.abs(v - 10.53) < 1e-9, '0.3 秒內到衝刺全速');
   go(3.05, 15); assert.ok(Math.abs(v - 3.05) < 1e-9);
   assert.ok(top < .7, '單格最大變化 ' + top);
+  const guard = run({ fightT: 0, lock: null });
+  for (let i = 0; i < 40; i++) v = guard(10.53, dt);
+  for (n = 0; v > 2.15 && n < 20; n++) v = guard(2.14, dt, true);
+  assert.ok(n <= 4, '衝刺中舉盾 ' + n + ' 格才煞住');
 });

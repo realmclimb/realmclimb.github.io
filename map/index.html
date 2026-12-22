@@ -7391,7 +7391,7 @@ const soleReady=import('./dev/animation/hero_contact.mjs').then(m=>{HCM=m;if(!he
 /* 12-16 製作人：「走路步伐太快，像快走」：原本不按 Shift 也是 7.2 m/s，走路片段要播 2.4 倍速。
    決定走路改 5.0 m/s（×0.7），片段步幅基準 3 → 3.6 m/s，播放約 1.4 倍；奔跑（Shift）速度不變。 */
 const WALK_K=.7;
-const WALK_RATE=3.6, RUN_RATE=5.55, BACK_RATE=3, SIDE_RATE=4;   /* 12-22 跑步片段經 prepareRun 加大步幅，踩地速度 4.08 → 5.55 */
+const WALK_RATE=3.6, RUN_RATE=5.4, BACK_RATE=3, SIDE_RATE=4;   /* 12-22 跑步片段經 prepareRun 加大步幅，踩地速度 4.08 → 5.4 */
 /* 12-22 製作人：「走路就是走路，按下 Shift 才是變成跑步」。
    原本不按 Shift 也有 5.3 m/s，走路片段要快轉到每秒 5.5 步。改成 3 m/s（約每秒 3 步），交戰中也一樣，要快就按 Shift 或閃避。
    格擋、蓄力移動與游泳另有倍率，照舊以 WALK_K 為底（格擋走 2.1 m/s，本來就是走路步頻）。 */
@@ -7399,8 +7399,9 @@ const FOOT_K=.4;
 /* 走、跑之間的加減速（公尺／秒平方）：起步 0.1 秒、走換跑約 0.25 秒、跑換走約 0.2 秒，不在一格內跳過去。交戰中反應要快，加倍。 */
 const MOVE_ACC=30,MOVE_DEC=38;
 let MV=0;
-function rampSpeed(want,dt){
- const k=CB.fightT>0||CB.lock?2:1;
+function rampSpeed(want,dt,brace){
+ // 衝刺中舉盾或蓄力：下半身當格就換成格擋步，速度也要在約 0.06 秒內煞住，否則腳慢身體快、整個人滑出去。
+ const k=brace&&want<MV?4:CB.fightT>0||CB.lock?2:1;
  return MV=want>MV?Math.min(want,MV+MOVE_ACC*k*dt):Math.max(want,MV-MOVE_DEC*k*dt)
 }
 function travelRate(name){
@@ -7442,12 +7443,20 @@ function prepareWalk(clip,sex){
  }
 }
 /* 12-22 衝刺 10.5 m/s 原本每秒 7.6 步，腳快到糊成一團。踩地那段讓腿加快後移（步幅變大），擺腿時還回時間，週期總長不變。
-   原片左腳踩地後移 3.73、右腳 4.27 m/s，兩腳各用不同倍率拉到同樣的 5.55，左右才不會一腳滑一腳頓。 */
+   原片右腳有一格突然轉 39 度（左腳沒有），衝刺時每圈抽一下；先用左腿延後半圈的鏡像取代右腿，踝、膝、趾才平順。
+   骨盆轉動左右不完全對稱，兩腳各用不同倍率把踩地後移拉到同樣的速度，才不會一腳滑一腳頓。 */
 function prepareRun(clip){
  const N=120,d=clip.duration,a=.1,b=.16,mid=(a+b)*.5,q0=new THREE.Quaternion();
+ for(const p of ['UpLeg','Leg','Foot','ToeBase']){
+  const L=clip.tracks.find(t=>t.name==='mixamorigLeft'+p+'.quaternion'),R=clip.tracks.find(t=>t.name==='mixamorigRight'+p+'.quaternion');
+  if(!L||!R)continue;
+  const src=L.createInterpolant(),times=new Float32Array(N+1),values=new Float32Array((N+1)*4);
+  for(let i=0;i<=N;i++){const v=src.evaluate((i/N+.5)%1*d);times[i]=i*d/N;q0.set(v[0],-v[1],-v[2],v[3]).normalize().toArray(values,i*4)}
+  R.times=times;R.values=values;
+ }
  for(const tr of clip.tracks){
   if(!/(UpLeg|Leg|Foot|ToeBase|Toe_End)\.quaternion$/.test(tr.name))continue;
-  const left=tr.name.includes('Left'),center=left?.39:.89,k=left?1.55:1.3,slow=(.5-k*mid)/(.5-mid);
+  const left=tr.name.includes('Left'),center=left?.39:.89,k=left?1.5:1.65,slow=(.5-k*mid)/(.5-mid);
   const src=tr.createInterpolant(),times=new Float32Array(N+1),values=new Float32Array((N+1)*4);
   for(let i=0;i<=N;i++){
    const phase=i/N-center,q=phase-Math.round(phase),t=Math.abs(q);
@@ -7983,7 +7992,7 @@ function step(dt){
  else{
  const g0=heroFloor(P.X,P.Y,P.y),ws=waterAt(P.X,P.Y),dep=ws-g0;
  if(P.swim){mul=SWV/speed;stTxt=l>0?'游泳（蛙式）':'游泳（踩水）'}else if(dep>.3){mul=.7;stTxt='涉水（減速 30%）'}else stTxt=dep>0?'淺水':'陸地';
- if(l>0){f/=Math.max(1,l);r/=Math.max(1,l);v=speed*(sprint?1.38:P.swim||cbs&&cbs.mul?WALK_K:FOOT_K)*(f<0&&!P.swim ? .6 : 1)*mul*(cbs&&cbs.mul||1)*(D.speedMul||1);if(!P.swim)v=rampSpeed(v,dt);   /* 12-15 敏捷／耐力的移動速度（遊戲 derive().speedMul） */
+ if(l>0){f/=Math.max(1,l);r/=Math.max(1,l);v=speed*(sprint?1.38:P.swim||cbs&&cbs.mul?WALK_K:FOOT_K)*(f<0&&!P.swim ? .6 : 1)*mul*(cbs&&cbs.mul||1)*(D.speedMul||1);if(!P.swim)v=rampSpeed(v,dt,!!(cbs&&cbs.mul));   /* 12-15 敏捷／耐力的移動速度（遊戲 derive().speedMul） */
   const fx=Math.sin(cam.yaw),fy=Math.cos(cam.yaw),rx=Math.cos(cam.yaw),ry=-Math.sin(cam.yaw);
   const dx=(fx*f+rx*r)*v*dt,dy=(fy*f+ry*r)*v*dt;const ox=P.X,oy=P.Y;
   walkSlide(dx,dy,dt)
