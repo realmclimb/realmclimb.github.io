@@ -56,6 +56,7 @@ const GROW={lv:1,exp:0,st:{str:5,agi:5,acc:5,int:5,luk:5,end:5},pts:0,kc:{},core
 const GMON={deer:['deer',0],wolf:['wolf',0],boar:['boar',0],lynx:['tiger',1],ibex:['boar',0]};   /* 12-21 岩羊借野豬算經驗（本體 MON.ibex 基準 Lv16，monStats('ibex',2) 會算出負數）：Lv2＝11 */
 // 12-15 裝備加成（照本體 game.js 的 M6：武器階級與獸飾、披肩，由 dev/game/inventory.mjs 照 js/arsenal.js 的 mods 算好寫進來）：dmg 造成的傷害倍率｜heavy 重擊倍率｜crit 暴擊率加值｜act 攻擊與閃避耗體力倍率｜dr 減傷
 const GEAR=window.RC_GEAR||(window.RC_GEAR={dmg:1,heavy:1,crit:0,act:1,dr:0});
+const actCost=d=>(d.stCost||1)*GEAR.act;   // 攻擊與閃避的體力倍率：能力（力量超過耐力支撐會變貴）×獸飾（鹿角飾 0.9）。能力值面板用；出招與閃避照原本的先後順序乘，改順序會讓體力差一個最小位數、剛好少閃一次；奔跑只看 stCost
 // 12-15 回復道具（照本體 POTION／MEAT）：dur 秒內回 heal 比例的生命；brk＝挨打中斷（獸肉）。由背包的「使用」呼叫 window.__heal
 const HOT={r:0,t:0,brk:false};
 // 12-15 喝藥／進食是一個動作（照本體 game.js useItem＋drinkDone，Astra 審查 #100）：use 秒內站著不能出手，被打中、倒下就中斷、道具不扣；做完才扣道具、開始回復與冷卻（done 由背包給）
@@ -3233,10 +3234,10 @@ function chChange(a,b,fmt=chNum,dir=1){
  return from===to?from:from+' → <i class="'+((b-a)*dir<0?'dn':'up')+'">'+to+'</i>'
 }
 function chPreview(C,before,after,st){
- const cost=M1H.light.reduce((sum,a)=>sum+a.cost,0)*GEAR.act;
+ const cost=M1H.light.reduce((sum,a)=>sum+a.cost,0);
  const row=(label,a,b,fmt,dir)=>'<div><dt>'+label+'</dt><dd>'+chChange(a,b,fmt,dir)+'</dd></div>';
  let html='<section class="predict"><dl>'+
-  row('輕三連耗體',cost*before.stCost,cost*after.stCost,chNum,-1)+
+  row('輕三連耗體',cost*actCost(before),cost*actCost(after),chNum,-1)+
   row('掉落有效幸運',before.lukEff,after.lukEff)+
   (C.PANEL?row('暴擊傷害',before.critDmg,after.critDmg,chPct):row('幸運暴擊加成',before.luckCrit,after.luckCrit,chPct))+
   row('技能冷卻縮短',before.cooldownCut,after.cooldownCut,chPct)+'</dl>';
@@ -3251,13 +3252,35 @@ function chPreview(C,before,after,st){
  if(!GROW.sk.length)html+='<div>學會技能後可看單次傷害與冷卻。</div>';
  return html+'</dl></section>'
 }
-// 戰鬥數值（照本體 ui.js DERIVED）：[名稱, 取值, 顯示, 1＝越大越好／-1＝越小越好]
+// 詳細數據：每一列都是戰鬥真的用的倍率，會受裝備影響的已乘上裝備（stats_panel.test.mjs 逐列和實際出招比對）：[名稱, 取值, 顯示, 1＝越大越好／-1＝越小越好]
 const CH_D=[['生命上限',d=>d.maxHp,v=>v,1],['體力上限',d=>d.maxSt,v=>v,1],['魔力上限',d=>d.maxMp,v=>v,1],['魔力回復',d=>d.mpRegen,v=>v.toFixed(1)+' /秒',1],
- ['法術威力',d=>d.spellMul,chPct,1],['近戰傷害',d=>d.dmgMul,chPct,1],['飛刃威力',d=>d.throwMul,chPct,1],['攻擊速度',d=>d.atkSpeed,chPct,1],
- ['移動速度',d=>d.speedMul,chPct,1],['基礎暴擊率',d=>d.crit,chPct,1],['普攻失手率',d=>d.miss,chPct,-1],['體力消耗',d=>d.stCost,chPct,-1],['受到的傷害',d=>d.defMul,chPct,-1],['掉寶與金幣',d=>d.luck,chPct,1]];
+ ['法術傷害（含裝備）',d=>d.spellMul*GEAR.dmg,chPct,1],['近戰傷害（含裝備）',d=>d.dmgMul*GEAR.dmg,chPct,1],['重擊傷害（含裝備）',d=>d.dmgMul*GEAR.dmg*GEAR.heavy,chPct,1],['飛刃傷害（含裝備）',d=>d.throwMul*GEAR.dmg,chPct,1],
+ ['攻擊速度',d=>d.atkSpeed,chPct,1],
+ ['移動速度',d=>d.speedMul,chPct,1],['暴擊率（含裝備）',d=>v2CritP(d.crit+GEAR.crit),chPct,1],['普攻失手率',d=>d.miss,chPct,-1],['攻擊與閃避耗體（含裝備）',actCost,chPct,-1],['奔跑耗體',d=>d.stCost||1,chPct,-1],
+ ['受到的傷害（含裝備減傷）',d=>d.defMul*(1-(GEAR.dr||0)),chPct,-1],['掉寶與金幣',d=>d.luck,chPct,1]];
 // 支撐不足的副作用：試玩版沒有接上的（命中不足→射箭與投擲出手變慢，地圖沒有 aimMul）就只寫支撐關係、不標紅
 const CH_NOSIDE={acc:1};
-const CH_V2=[['暴擊傷害',d=>d.critDmg,v=>chNum(v)+' 倍',1],['破甲',d=>d.armorPen,chPct,1],['完美閃避加時',d=>d.dodgeAdd,v=>chNum(v)+' 秒',1]];   // 12-21 新數值 v2 才顯示
+const CH_V2=[['暴擊傷害',d=>d.critDmg,chPct,1],['破甲',d=>d.armorPen,chPct,1],['完美閃避加時',d=>d.dodgeAdd,v=>chNum(v)+' 秒',1]];   // 12-21 新數值 v2 才顯示
+// 12-22 製作人：拿掉右欄配點預覽；戰鬥數值區只列主要數值（兩兩一組），詳細數值、技能預估與規則收進「詳細數據」。
+// 數值沿用現行公式，不改戰鬥：物理／魔法攻擊＝100×近戰／法術倍率×裝備傷害；物理防禦＝耐力總值（受傷公式的防禦），受傷比例＝防禦倍率×(1−裝備減傷)，同 hurtHero；魔法防禦＝智力總值。
+// 魔法防禦目前只顯示並標「尚未生效」（Astra 12-22：不寫減傷比例，免得玩家以為智力已能減傷）；之後屬性怪接上時，受傷公式依攻擊種類改用智力。物理防禦的「受到傷害」以攻勢 8 估算並標明。
+let chDetail=false;
+const chInt=v=>String(Math.round(v+1e-9));
+function chKey(d,st){
+ const g=GEAR.dmg||1;
+ return {hp:d.maxHp,st:d.maxSt,mp:d.maxMp,patk:100*d.dmgMul*g,matk:100*d.spellMul*g,pdef:st.end,mdef:st.int,
+  pin:d.defMul*(1-(GEAR.dr||0)),stc:actCost(d),crit:v2CritP(d.crit+GEAR.crit),cdmg:d.critDmg||1.5,aspd:d.atkSpeed,mspd:d.speedMul}
+}
+function chMain(D1,D2,s1,s2){
+ const a=chKey(D1,s1),b=chKey(D2,s2);
+ const card=(k,n,fmt,cls,sub)=>'<div class="kv'+(cls?' '+cls:'')+'"><span>'+n+'</span><b>'+chChange(a[k],b[k],fmt)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</div>';
+ // 小字列：配點讓它變好或變壞時上色。出招消耗放在體力格，力量加太快、耐力跟不上時當場看得到代價。
+ const tag=(k,n)=>n+(chPct(a[k])===chPct(b[k])?chPct(b[k]):'<i class="'+(b[k]<a[k]?'up':'dn')+'">'+chPct(b[k])+'</i>');
+ return '<section class="cv"><div class="res">'+card('hp','生命',chInt,'hp')+card('st','體力',chInt,'stm',tag('stc','出招消耗 '))+card('mp','魔力',chInt,'mp')+'</div><div class="pair">'+
+  card('patk','物理攻擊',chInt)+card('matk','魔法攻擊',chInt)+
+  card('pdef','物理防禦',chInt,'',tag('pin','受傷 ')+'（攻勢 8）')+card('mdef','魔法防禦',chInt,'off','尚未生效')+
+  card('crit','暴擊率',chPct)+card('cdmg','暴擊傷害',chPct)+card('aspd','攻擊速度',chPct)+card('mspd','移動速度',chPct)+'</div></section>'
+}
 let chTab='stats',titleRenderer=null,chCleanup=null;
 function chDispose(){const fn=chCleanup;chCleanup=null;if(typeof fn==='function')fn()}
 function registerCharTab(key,render){
@@ -3268,23 +3291,26 @@ function chRender(){chDispose();chP.dataset.page=chTab;const g=window.__grow.get
  if(!S){chP.innerHTML='<div class="ct"><b>能力值</b><button data-x title="關閉（Esc）">✕</button></div><p>能力值載入中……</p>';return}
  if(chSum()>g.pts)chClear();   // 點數被讀檔改少時，暫存作廢（不會扣超過）
  const keys=C.STAT_KEYS||Object.keys(S),st2={},base2={};for(const k of keys){st2[k]=g.effective[k]+chPend[k];base2[k]=GROW.st[k]+chPend[k]}
- const D1=C.derive(growStats(),GROW.lv,GROW.st),D2=C.derive(st2,GROW.lv,base2),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0;
+ const D1=C.derive(growStats(),GROW.lv,GROW.st),D2=C.derive(st2,GROW.lv,base2),used=chSum(),left=g.pts-used,top=chP.scrollTop,skillTop=chP.querySelector('.skills')?.scrollTop||0,detailTop=chP.querySelector('.cdw')?.scrollTop||0;
  const header=`<div class="ct"><b>${chEsc(localStorage.getItem('rc_name')||'旅人')}</b><span>Lv.${g.lv}</span><small class="cx">${g.lv>=C.LV_CAP?'已達第一層的上限':`經驗 ${g.exp} / ${g.need}`}</small><button data-x title="關閉（Esc）">✕</button></div>`+C.tabBar(chTab);
  let h=header+`<div class="cp"><span>可分配點數</span><b>${left}</b></div><div class="crs">`;
- for(const k of keys){const s=S[k],sup=S[s.sup].name,v=st2[k],bad=!CH_NOSIDE[k]&&D2.deficit[k]>0;
+ for(const k of keys){const s=S[k],sup=S[s.sup].name,v=st2[k],solo=CH_NOSIDE[k]||C.PANEL&&k==='luk',bad=!solo&&D2.deficit[k]>0;
   const effect=C.PANEL?C.PANEL.eff[k]:k==='int'?'冷卻每點 −1%，上限 30%':k==='luk'?'暴擊每點 +0.4%，上限 +15%':s.eff;
   const side=C.PANEL?s.side:k==='luk'?'只有掉落受限，最多算智力的兩倍':s.side;
-  const note=CH_NOSIDE[k]?(C.PANEL?.note[k]||'每點增加 0.5% 暴擊率，也能支撐敏捷。'):sup+'支撐缺口 '+chChange(D1.deficit[k],D2.deficit[k],chNum,-1)+'　'+(bad?'':'不足時，')+side;
-  h+=`<div class="cr"><span class="nm">${s.name}</span><span class="val">${chPend[k]?`${g.effective[k]} → <i>${v}</i>`:v}</span><span class="eff">${effect}</span>`+
+  const note=solo?(C.PANEL?.note[k]||(k==='luk'?'單獨配點就有完整效果，不需要其他能力支撐。':'每點增加 0.5% 暴擊率，也能支撐敏捷。')):sup+'支撐缺口 '+chChange(D1.deficit[k],D2.deficit[k],chNum,-1)+'　'+(bad?'':'不足時，')+side;
+  h+=`<div class="cr" data-stat="${k}"><img class="ic" src="ui/stats/${k}.webp" alt="" width="44" height="44" decoding="async"><span class="nm">${s.name}</span><span class="val">${chPend[k]?`${GROW.st[k]} → <i>${base2[k]}</i>`:base2[k]}${wearBonus[k]?`<em class="wb" title="外觀加成">+${wearBonus[k]}</em>`:''}</span><span class="eff">${effect}</span>`+
    `<span class="btns"><button data-k="${k}" data-d="-1" ${chPend[k]?'':'disabled'} aria-label="減少${s.name}" title="退回暫存的${s.name}（按住 Shift 點擊可調整 5 點）">－</button><button data-k="${k}" data-d="1" ${left>0?'':'disabled'} aria-label="增加${s.name}" title="增加${s.name}（按住 Shift 點擊可調整 5 點）">＋</button></span>`+
-   `<small class="note${bad?' bad':''}">${wearBonus[k]?'<b class="wearBonus">外觀 +'+wearBonus[k]+'</b>　':''}${note}</small></div>`}
- h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3>戰鬥數值</h3><h3 class="ph">配點預覽</h3><dl class="cd">`;
- for(const [n,f,fmt,dir] of C.PANEL?CH_D.concat(CH_V2):CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
- h+='</dl>'+chPreview(C,D1,D2,st2)+
-  '<div class="rules">'+(C.PANEL?C.PANEL.rules:'支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。')+'</div>';
+   `<small class="note${bad?' bad':''}">${note}</small></div>`}
+ h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3 class="cvh"><span>${chDetail?'詳細數據':'主要數值'}</span><button data-detail aria-pressed="${chDetail}">${chDetail?'‹ 返回主要數值':'詳細數據 ›'}</button></h3>`;
+ if(chDetail){
+  h+='<section class="cdw"><p class="dnote">物理／魔法攻擊是攻擊指數：100＝基準威力（不是每刀的傷害）。力量、智力每點讓倍率 +1%，再乘武器與裝備倍率；有加成時，每點可能超過 1。附魔的額外傷害另計。出招消耗用在攻擊與閃避，已含獸飾；奔跑不受獸飾影響。物理防禦＝耐力總值，受到傷害以同等級、攻勢 8 的野獸估算，已含披肩等裝備減傷；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
+  for(const [n,f,fmt,dir] of C.PANEL?CH_D.concat(CH_V2):CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
+  h+='</dl>'+chPreview(C,D1,D2,st2)+
+   '<div class="rules">'+(C.PANEL?C.PANEL.rules:'支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。')+'</div></section>'
+ }else h+=chMain(D1,D2,growStats(),st2);
  if(chTab!=='stats')h=header+'<section class="charContent">'+(chTab==='cosmetic'?C.wardrobe(window.__inv?.INV):titleRenderer?'':'<p>稱號尚未開放。</p>')+'</section>';
  if(chAsk)h+='<div class="cask"><div><p>有尚未確認的配點，要放棄嗎？</p><button data-giveup>放棄</button><button class="go" data-back>返回</button></div></div>';
- chP.innerHTML=h;chP.scrollTop=top;const skills=chP.querySelector('.skills');if(skills)skills.scrollTop=skillTop;
+ chP.innerHTML=h;chP.scrollTop=top;const skills=chP.querySelector('.skills');if(skills)skills.scrollTop=skillTop;const cdw=chP.querySelector('.cdw');if(cdw)cdw.scrollTop=detailTop;
  if(chTab==='title'&&titleRenderer)chCleanup=titleRenderer(chP.querySelector('.charContent'));
  if(chAsk)chP.querySelector('[data-back]').focus()}
 function chOpen(tab){
@@ -3292,7 +3318,7 @@ function chOpen(tab){
  if(!chP.hidden){if(valid&&!chAsk&&chTab!==tab){chTab=tab;chRender();chP.scrollTop=0}return true}
  chTab=valid?tab:'stats';
  if(window.RC_MODAL){const sh=window.__inv&&window.__inv.SHOP;if(sh&&sh.isOpen())sh.close();if(window.RC_MODAL)return false}   // 背包／裝備開著就換成能力值；任務對話、創角中不開
- chClear();chP.hidden=false;panelSound(true);window.RC_MODAL=true;if(gameInput)gameInput.reset();chRender();return true}
+ chClear();chDetail=false;chP.hidden=false;panelSound(true);window.RC_MODAL=true;if(gameInput)gameInput.reset();chRender();return true}
 // force＝不問直接放棄暫存；later＝用按鍵關的，等這個按鍵事件跑完才放開遊戲輸入。回傳 false＝有暫存，已跳出詢問
 function chClose(force,later){if(chP.hidden)return true;if(!force&&chSum()>0){chAsk=true;chRender();return false}
  chDispose();chClear();chP.hidden=true;panelSound(false);const off=()=>{
@@ -3318,13 +3344,16 @@ chP.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.dis
   }
   chRender();chP.querySelector('[data-wear="'+b.dataset.wear+'"]').focus();return
  }
+ if(b.hasAttribute('data-detail')){chDetail=!chDetail;chRender();const c=chP.querySelector('.cdw');if(c)c.scrollTop=0;chP.querySelector('[data-detail]')?.focus();return}
  if(b.hasAttribute('data-x'))return void chClose();
  if(b.hasAttribute('data-giveup'))return void chClose(true);
  if(b.hasAttribute('data-back')){chAsk=false;return chRender()}
  if(b.hasAttribute('data-r')){chClear();return chRender()}
  if(b.hasAttribute('data-ok'))return chCommit();
  const k=b.dataset.k,d=+b.dataset.d;if(!k||!(k in chPend))return;const n=e.shiftKey?5:1;
- if(d>0)chPend[k]+=Math.max(0,Math.min(n,GROW.pts-chSum()));else chPend[k]-=Math.min(n,chPend[k]);chRender()});
+ if(d>0)chPend[k]+=Math.max(0,Math.min(n,GROW.pts-chSum()));else chPend[k]-=Math.min(n,chPend[k]);chRender();
+ // 重畫後焦點回到同一顆鈕，鍵盤才能連續加點；那顆鈕已停用就換到同一列的另一顆。
+ const row=chP.querySelector('.cr[data-stat="'+k+'"]');(row?.querySelector('[data-d="'+b.dataset.d+'"]:not(:disabled)')||row?.querySelector('[data-d]:not(:disabled)'))?.focus({preventScroll:true})});
 // Esc、C（角色鍵）、Alt+S 關面板（有暫存先問）；詢問框開著時 Esc＝返回。攔在遊戲選單之前，不讓同一下 Esc 又打開選單
 addEventListener('keydown',e=>{if(chP.hidden||e.repeat)return;const c=e.code;
  if(c!=='Escape'&&!(gameInput?gameInput.action(e.altKey?'Alt+'+c:c)==='char':e.altKey&&c==='KeyS'))return;
