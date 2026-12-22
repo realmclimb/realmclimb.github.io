@@ -1,3 +1,4 @@
+import { baseAction } from './hero_action.mjs'
 import { living } from './hero_life.mjs'
 import { armRelease } from './hero_release.mjs'
 import { dashChest } from './hero_dash.mjs'
@@ -108,6 +109,7 @@ function contactArc(T, root, shoulder) {
 }
 
 function player(T, root, skin, floor) {
+  const action = baseAction(T, root, skin)
   const followArm = armRelease(T, root)
   const followDash = dashChest(T, root)
   const spine = root.getObjectByName('mixamorigSpine')
@@ -152,6 +154,10 @@ function player(T, root, skin, floor) {
   const plane = () => height
   function reset() {
     restore()
+    action?.reset()
+    clearGround()
+  }
+  function clearGround() {
     prev = x = undefined
     followArm(0, null)
     followDash(0, false)
@@ -161,6 +167,7 @@ function player(T, root, skin, floor) {
     feet.reset()
   }
   function restore() {
+    action?.restore()
     if (!applied) return
     deck.restore()
     if (aligned) {
@@ -175,13 +182,14 @@ function player(T, root, skin, floor) {
   }
   function sample(dt, P, c, name, v, enabled) {
     if (!enabled || c.dead || P.swim || P.climb || !P.onG || c.hop) {
-      reset()
+      if (applied || x !== undefined) clearGround()
+      action?.sample(dt, P, c, name, enabled)
       return
     }
     walking = name === 'MH_WALK' || name === 'Walking_Backwards'
     const fresh = x === undefined || Math.hypot(P.X - x, P.Y - y) > 2
     if (fresh) {
-      reset()
+      if (x !== undefined) reset()
       yaw = P.head
       speed = v
     }
@@ -199,7 +207,7 @@ function player(T, root, skin, floor) {
     age += dt
     const hit = atk ? atk.hit - atk.t : cast ? cast.S.at - cast.t : 1
     const recoil = c.hurt || c.stun > 0
-    const window = roll ? 0.08 : c.hurt || c.blkT > 0 ? 0.09 : 0.145
+    const window = roll ? 0.08 : c.hurt ? 0.17 : c.blkT > 0 ? 0.09 : 0.145
     const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
     // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
     const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
@@ -305,12 +313,14 @@ function player(T, root, skin, floor) {
       pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
     followArm(dt, c)
+    action?.sample(dt, P, c, name, enabled)
     rolling = roll
     carried = c.sword
     planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
   }
   function orient(group, P) {
     if (applied) group.rotation.y += arc(P.head - yaw)
+    else if (P.climb) action?.face(group, P)
   }
   function ground(dt, group, P, terrain, ramp) {
     if (!applied) return
