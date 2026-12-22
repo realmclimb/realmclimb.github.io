@@ -97,8 +97,20 @@ function growFx(r,why){const up=r.up;
 function growExp(n,why){const r=growCalc(n);if(!r)return;GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb;growFx(r,why);growSave(r.up?'level':'exp');growHud()}
 // 12-18 T182 稽核：交回信時升級、天賦球、任務完成報酬三則同時跳出。天賦球提醒改成等任務完成提示、對話和排隊中的訊息都退下再出（最多等 20 秒）。
 function orbToast(up,t0){setTimeout(()=>{const busy=window.RC_MODAL||toastQ.length||document.querySelector('.rcq-toast:not([hidden])');if(busy&&Date.now()-t0<20000)return orbToast(up,t0);toast('獲得天賦球 ×'+up+'，'+skillOpenHint()+'學習技能')},1400)}
-function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y}}));if(!C)return;
- const g=GMON[m.sp];if(!g)return;try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}if(SV2)v2Orbs(m)}
+function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y,claim:claimId(m)}}));if(!C)return;
+ const g=GMON[m.sp];if(!g)return;if(m.claim)return claimPay(m.sp,c.lv||1,!!c.elite,g,claimId(m));try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}if(SV2)v2Orbs(m)}
+/* 12-22 Astra B18-1：任務首領（主線 04 夜鉤猞、09 沼背獸）任務沒往下走時可以再打，但每場遭遇只結算一次。
+   m.claim＝任務遭遇識別，加上角色編號就是收據（經驗在 rc_grow＋帳本，金幣素材在背包＋帳本，見 loot.mjs）。
+   天賦球跟著經驗這張收據；存檔失敗不算領過，每 5 秒再補一次，補上之前重打也不多給。 */
+function claimId(m){return m.claim?m.claim+':'+(localStorage.getItem('rc_cid')||''):''}
+const CLAIMING=new Set();
+function claimPay(sp,lv,elite,g,rc){if(CLAIMING.has(rc)||growPaid(rc))return;CLAIMING.add(rc);
+ const pay=left=>{const C=GROW.core,n=GROW.kc[sp]||0,x=C.killExp(C.monStats(g[0],lv,!!g[1]).exp,lv,GROW.lv,n,!!g[1])*DEMO_KILL_K;
+  GROW.kc[sp]=n+1;const r=growExpOnce(x,'kill',rc);
+  if(!r.ok||r.already)GROW.kc[sp]=n;
+  if(!r.ok&&left>0)return void setTimeout(()=>pay(left-1),5000);
+  CLAIMING.delete(rc);if(r.ok&&!r.already&&SV2)v2Orbs({sp,cb:{elite}})};
+ pay(60)}
 // 12-17 製作人選 C3-B：同隊隊友擊倒、自己沒出傷但在 40 m 內 → 只分全額經驗（不發 rc:kill，所以沒有掉落、不算任務擊殺、不佔首殺加成）
 function growShare(m){
  const C=GROW.core,g=GMON[m.sp],lv=m.cb.lv||1

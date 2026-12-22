@@ -129,8 +129,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync) {
       GROW.st = { ...V.baseStats(), str: 5 + points, end: 5 + total - points }
       ctx.D = V.derive(GROW.st, 3)
       // 這裡驗的是多人入帳與破綻，不驗力量給多少傷害：攻擊力固定成 0.18 的值，改 ATTACK.per 不必重算下面的血量
-      const B = 60 + 2 * points
-      ctx.D.patk = 12 * (1 + points * 0.01) * (B / (B + 25)) / (60 / 85)
+      ctx.D.patk = 12 * (1 + points * 0.01)
       ctx.D.v2.patk = ctx.D.patk
     }
     p.build(0)
@@ -138,7 +137,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync) {
       game.EN.on = 'fire'
       p.light()
     }
-    p.skill = (kind = 'quake') => game.skillHit(MOBS[0], 10 / 12, { kind, strong: 1 })
+    p.skill = (kind = 'quake') => game.skillHit(MOBS[0], 10 / 12 / (kind === 'quake' ? 1 + (GROW.st.str - 5) * 0.01 : 1), { kind, strong: 1 }) // 震地踏 0.18 不吃力量
     p.light = (code = 0) => game.hitMob(MOBS[0], { code, A: {}, k: 1, pow: 10 / 12 }, 1, 0)
     const world = { ...game, MOBS, CB, P, statsV2, hitPoint: ctx.hitPoint, burst: nop, dmgNum: ctx.dmgNum,
       strikeNumber: (m, d) => log.push(d), freePack: nop, adopt: nop, hideTel: nop, mobAnim: nop }
