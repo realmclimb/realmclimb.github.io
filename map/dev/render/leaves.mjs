@@ -80,7 +80,7 @@ uniform vec4 leafShape;
 uniform vec2 leafSet;
 uniform float uT;
 uniform vec3 leafEye;
-varying float vBlade;
+varying float vUnder;varying float vBlade;
 varying vec2 vLeaf;
 vec3 leafPos,leafUp,leafTint;
 void leafGrow(){
@@ -113,6 +113,7 @@ void leafGrow(){
  leafTint*=mix(vec3(1.),vec3(1.12,1.04,.72),step(.86,fract(leaf.z*17.1)));
  leafTint*=mix(.90,1.12,smoothstep(.25,.85,position.y));
  vBlade=leaf.y;
+ vUnder=1.-smoothstep(-.75,.35,leafUp.y);
  vLeaf=leaf.xy;
 }
 `
@@ -149,7 +150,7 @@ export function createLeaves(T, { scene, wind }) {
 #endif`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=leafUp;')
         .replace('#include <begin_vertex>', 'vec3 transformed=leafPos;')
-      sh.fragmentShader = 'varying float vBlade;\nvarying vec2 vLeaf;\n' + sh.fragmentShader
+      sh.fragmentShader = 'varying float vUnder;varying float vBlade;\nvarying vec2 vLeaf;\n' + sh.fragmentShader
         .replace('#include <color_fragment>', '#include <color_fragment>' + close)
         .split(': vLightBack').join(': vLightFront').split(': vIndirectBack').join(': vIndirectFront')
     }
