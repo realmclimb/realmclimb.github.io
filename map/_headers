@@ -31,6 +31,8 @@
   Cache-Control: public, max-age=31536000, immutable
 /m/rcv-:hash~*
   Cache-Control: public, max-age=31536000, immutable
+/vendor/three-0.128.0/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
 /dev/render/basis/rcv-:hash~*
   Cache-Control: public, max-age=31536000, immutable
 # 戰鬥原始碼仍請求 ?v=，只快取 302 之後帶內容章的檔案。

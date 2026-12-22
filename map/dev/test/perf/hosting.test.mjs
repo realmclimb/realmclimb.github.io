@@ -89,3 +89,27 @@ test('模型逐檔對應站內改寫路徑，版本不同不共用，舊站不�
     )
   }
 })
+test('核心程式都在自己站上：外部網站被擋也能開始遊戲，檔案和 npm three@0.128.0 相同', () => {
+  const block = html.match(/<template id="libraries">([\s\S]*?)<\/template>/)[1]
+  const src = [...block.matchAll(/<script src="([^"]+)"/g)].map((m) => m[1])
+  assert.ok(src.length >= 6)
+  for (const s of src) assert.doesNotMatch(s, /^(https?:)?\/\//, s)
+  const sums = {
+    'three.min.js': '9274bbcec8d96168626c732b5d31c775aa8cfb7eaa0599bec0c175908a2c1ce2',
+    'GLTFLoader.js': '5c15967ba830918a9caea6338712c994c354bccd4edc4569bde411c3ec06a3e6',
+    'SkeletonUtils.js': 'cc2e2e1a3183ab55169d185565f86f43f80c6dfafe73610d991e741ea990ac1a',
+  }
+  const dir = 'vendor/three-0.128.0/'
+  assert.deepEqual(src.slice(0, 3).map((s) => s.split('?')[0]), Object.keys(sums).map((f) => dir + f), '執行順序不能變')
+  for (const [f, sum] of Object.entries(sums)) {
+    const body = readFileSync(new URL(dir + f, root))
+    assert.equal(createHash('sha256').update(body).digest('hex'), sum, f)
+    const url = src.find((s) => s.startsWith(dir + f))
+    assert.ok(url.endsWith('?v=' + createHash('sha256').update(body).digest('hex').slice(0, 10)), url)
+    const path = '/' + bootstrap(pages).rcVersioned(url)
+    assert.match(path, /\/rcv-[a-f0-9]{10}~/)
+    assert.match(policy(path), /immutable/)
+  }
+  assert.ok(rewrite.includes('/' + dir + 'rcv-:hash~* /' + dir + ':splat 200'))
+  assert.match(read(dir + 'LICENSE'), /MIT License/i)
+})

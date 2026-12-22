@@ -418,9 +418,10 @@ addEventListener('pointerdown',unlockTitle,true);addEventListener('keydown',unlo
 <div id="tbtn"><button id="tJump">跳</button><button id="tUse">互動</button><button id="tLck" class="cbb">鎖</button><button id="tBlk" class="cbb">擋</button><button id="tDge" class="cbb">閃</button><button id="tHvy" class="cbb">重</button><button id="tAtk" class="cbb">攻</button></div>
 
 <template id="libraries">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
+<!-- 12-22 three.js r128 三支放自己站上（npm three@0.128.0 原檔，MIT，授權在同一個資料夾）：外部網站被擋時玩家會進不了遊戲 -->
+<script src="vendor/three-0.128.0/three.min.js?v=9274bbcec8"></script>
+<script src="vendor/three-0.128.0/GLTFLoader.js?v=5c15967ba8"></script>
+<script src="vendor/three-0.128.0/SkeletonUtils.js?v=cc2e2e1a31"></script>
 <script src="cc/meshopt_decoder.js"></script><!-- 12-13 模型無損壓縮的解碼器（meshoptimizer，MIT） -->
 <script src="cc/f1/f1sway.js?v=9fb8ca8dea"></script><!-- 12-15 高級髮型冠編長髮（h201）的骨頭擺動、碰撞、臉型跟隨；要在 cc.js 之前載入 -->
 <script src="cc/cc.js?v=a1160336af"></script><!-- 12-15 cc.js 改過就換版本（md5 前 10 碼），避免瀏覽器快取舊檔配新頁面 -->
