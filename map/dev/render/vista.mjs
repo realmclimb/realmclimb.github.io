@@ -75,5 +75,6 @@ export function createVista(T, { renderer, terrain, trees, boxes }) {
   }
   function release() { target?.dispose(); target = null; map.value = null; size = 0; dirty = true }
   // 顯示卡重置後深度圖內容已消失，下一格重拍。
-  return { update, release, reset() { release() }, map, matrix, bias, stage, camera }
+  // 重置後舊資源已隨舊畫面消失，直接放掉引用；再去刪會被瀏覽器記成錯誤。
+  return { update, release, reset() { target = null; map.value = null; size = 0; dirty = true }, map, matrix, bias, stage, camera }
 }
