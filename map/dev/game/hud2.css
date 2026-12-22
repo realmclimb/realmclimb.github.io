@@ -124,8 +124,9 @@ body[data-ui] :is(#rcSettings, .rcq-modal) button:is(.primary, .rcq-go, [aria-pr
   background: linear-gradient(180deg, #f6d68a, #c9963f) !important;
   border-color: #f6d68a !important;
 }
+/* 說話時要看得清楚對方表情，不把整個畫面蓋黑 */
 body[data-ui] .rcq-modal::backdrop {
-  background: rgba(0, 0, 0, 0.35) !important;
+  background: rgba(6, 16, 28, 0.14) !important;
 }
 /* 背包、裝備格子 */
 body[data-ui] #rcPanel :is(.slot, .cell, li, .it) {

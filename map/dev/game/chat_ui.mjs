@@ -5,6 +5,8 @@
 // - 按 Enter 開輸入框（會先放開滑鼠視角），Enter 送出、Esc 取消；送出走 window.RC_CHAT.say（mp/mp.js，presence 的 say 欄位）。
 // - 沒連上多人時也能打字，只會顯示在自己畫面上並提示「目前沒有其他玩家在線」。
 
+import { pressPrompt } from './input.mjs'
+
 export function mountChat({ blocked, sync }) {
   const box = document.createElement('div')
   box.id = 'rcChat'
@@ -139,6 +141,8 @@ export function mountChat({ blocked, sync }) {
       const t = e.target
       if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return
       if (document.querySelector('dialog[open], #load:not(.out), body.ccm')) return
+      // 畫面上有「知道了　Enter」的提示卡時，這一下先給它；沒有卡片才開聊天
+      if (pressPrompt(e)) return
       e.preventDefault()
       e.stopImmediatePropagation()
       open()

@@ -567,7 +567,7 @@ export function remoteSwing(r,previous){
 }
 
 function equipped(actor){
-  const sword=actor?.sword
+  const sword=actor?.weaponFX||actor?.sword
   if(!sword?.parent || !sword.visible || sword.userData.pick || actor.mining ||
      actor.dead || actor.vis===false || actor.anim?.n==='Death_A' || actor.anim?.n==='MH_DEAD')return null
   // 重建中、換武器或隱藏祖先時，不把舊武器的殘影留在場景。
