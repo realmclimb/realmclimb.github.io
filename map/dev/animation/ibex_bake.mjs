@@ -1,11 +1,12 @@
 // 12-21 岩羊片段烤製：Meshy 動作＋實驗室招式 → map/c/ibex.json、map/c/ibex_combat.json（已貼地），
 // 量測紀錄寫到 map/dev/animation/ibex_ground.json（測試與給 Astra 的交接用）。
-// 用法（在 map/ 底下）：node dev/animation/ibex_bake.mjs [--meshy a.glb b.glb …] [--lab ibex_clips.json]
+// 用法（在 map/ 底下）：node dev/animation/ibex_bake.mjs [--meshy a.glb b.glb …] [--lab ibex_clips.json] [--json ibex_new2.json]
+//   --json＝已整理成片段格式的檔（12-22 嗅聞、縮身）。找不到來源的片段沿用 c/ 裡現有的那段，不會被刪掉。
 //   需要先有新的 g/ibex.json（dev/build/ibex_model.mjs 產生）。來源檔只讀。
 // 量測與貼地規則見 dev/animation/ibex.mjs。
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { MESHY_SRC, LAB_SRC, BAKE, SURVEY, SEG, parseGlb, meshyClip, gameModel, measure, clipId } from './ibex.mjs'
+import { MESHY_SRC, LAB_SRC, JSON_SRC, BAKE, SURVEY, SEG, parseGlb, meshyClip, gameModel, measure, clipId } from './ibex.mjs'
 
 const MAP = new URL('../../', import.meta.url)
 const req = createRequire(import.meta.url)
@@ -23,6 +24,7 @@ const list = (flag) => {
 }
 const meshySrc = list('--meshy') || MESHY_SRC
 const labSrc = (list('--lab') || [LAB_SRC])[0]
+const given = JSON.parse(readFileSync((list('--json') || [JSON_SRC])[0], 'utf8'))
 
 // 遊戲模型
 const gj = JSON.parse(readFileSync(new URL('g/ibex.json', MAP), 'utf8'))
@@ -57,9 +59,12 @@ function retime(clip, S) {
   clip.duration = map(clip.duration)
 }
 
-const outs = { ibex: {}, ibex_combat: {} }
-const report = { k: model.k, len: 1.5, clips: {}, survey: {} }
+const kept = (f) => JSON.parse(readFileSync(new URL('c/' + f + '.json', MAP), 'utf8'))
+const outs = { ibex: kept('ibex'), ibex_combat: kept('ibex_combat') }
+const past = JSON.parse(readFileSync(new URL('dev/animation/ibex_ground.json', MAP), 'utf8'))
+const report = { k: model.k, len: 1.5, clips: past.clips, survey: past.survey }
 for (const [name, B] of Object.entries(BAKE)) {
+  if (B.by) continue
   let clip
   if (B.src) {
     const m = meshy[B.src]
@@ -69,10 +74,10 @@ for (const [name, B] of Object.entries(BAKE)) {
     }
     clip = meshyClip(m.g, m.a, name)
   } else {
-    clip = JSON.parse(JSON.stringify(lab[B.lab]))
+    clip = JSON.parse(JSON.stringify(B.json ? given[B.json] : lab[B.lab]))
     clip.name = name
     clip.uuid = clipId(name)
-    clip.tracks = clip.tracks.filter((t) => !t.name.endsWith('.scale'))
+    clip.tracks = clip.tracks.filter((t) => (B.json ? t.name === 'root.position' || t.name.endsWith('.quaternion') : !t.name.endsWith('.scale')))
   }
   if (B.seg) retime(clip, SEG[B.seg])
   const root = clip.tracks.find((t) => t.name === 'root.position')
@@ -109,7 +114,7 @@ for (const [name, B] of Object.entries(BAKE)) {
   const stride = dur > 0 ? disp / dur : 0
   const ys = before.map((r, j) => r.t)
   report.clips[name] = {
-    src: B.src || 'lab:' + B.lab,
+    src: B.src || (B.json ? 'json:' + B.json : 'lab:' + B.lab),
     ground: B.ground,
     duration: r5(clip.duration),
     frames: n,

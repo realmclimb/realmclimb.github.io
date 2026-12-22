@@ -21,6 +21,9 @@ export function wolfGait(T, rig, clips) {
     time = 0,
     speed = 0,
     corrected = false,
+    vx = 0,
+    vz = 0,
+    turned = 0,
     name = names.idle
   function restore() {
     pads.restore()
@@ -30,16 +33,38 @@ export function wolfGait(T, rig, clips) {
   function reset() {
     restore()
     pads.reset()
-    phase = speed = time = 0
+    phase = speed = time = vx = vz = turned = 0
     name = names.idle
   }
-  function update(dt, dist, y, floor, combat) {
+  const way = new T.Vector3(),
+    ahead3 = new T.Vector3()
+  // lateral、ahead＝這一格往身體右側、前方各移了多少公尺（左、後是負的）
+  function update(dt, dist, y, floor, combat, lateral = 0, ahead = dist) {
     restore()
     time += dt
     const actual = Math.min(11, dist / Math.max(0.001, dt))
     // 遊走抵達目標時實速會直接歸零。減速先卸下奔跑姿勢，再收掌停步。
     const brake = combat ? 20 : mix(16, 5, ease((speed - 0.85) / 2.1))
     speed = mix(speed, actual, 1 - Math.exp(-dt * (actual > speed ? 15 : brake)))
+    // 對峙繞圈時身體朝著玩家往旁邊走、也會後退，原本照樣播往前踏的步子，四掌整排橫著滑。
+    // 把每一步的跨距轉到實際移動方向，側移時步子縮小、踏得更勤，兩側的腿才不會互相穿過。
+    const k = 1 - Math.exp(-dt * 14)
+    vx = mix(vx, lateral / Math.max(0.001, dt), k)
+    vz = mix(vz, ahead / Math.max(0.001, dt), k)
+    const pace = Math.hypot(vx, vz),
+      across = pace > 0.25 ? Math.min(1, Math.abs(vx) / pace) : 0
+    const want = pace > 0.25 && (across > 0.12 || vz < 0) ? 1 : 0
+    turned += Math.max(-dt * 7, Math.min(dt * 7, want - turned))
+    const warp = turned > 0.001
+    const shrink = 1 - turned * (0.42 * across + (vz < 0 ? 0.2 * (1 - across) : 0))
+    if (warp) {
+      const h = rig.root.rotation.y
+      // 模型正面是 +Z；身體右側是 -X
+      // 被打退、換邊時方向會反轉。慢到近乎停住就縮小跨距，不讓四掌在一格內從前擺翻到後擺
+      way.set(Math.sin(h) * vz - Math.cos(h) * vx, 0, Math.cos(h) * vz + Math.sin(h) * vx).divideScalar(Math.max(pace, 0.9))
+      ahead3.set(Math.sin(h), 0, Math.cos(h))
+      way.lerpVectors(ahead3, way, turned)
+    }
     const walk = combat ? names.fight : names.walk
     const moving = ease(speed / 0.85)
     const trot = ease((speed - 1.35) / 1.7)
@@ -54,7 +79,7 @@ export function wolfGait(T, rig, clips) {
     const da = a ? a.speed * a.duration * sa : b.speed * b.duration * sb
     const db = b.speed * b.duration * sb
     const length = mix(da, db, u)
-    phase = wrap(phase + dist / Math.max(0.1, length))
+    phase = wrap(phase + dist / Math.max(0.1, length * shrink))
     const pa = a ? wrap(phase + a.feet.frontToeL.start) : 0
     const pb = wrap(phase + b.feet.frontToeL.start)
     rig.sample(left, a ? pa * a.duration : time % rig.duration(left), right, pb * b.duration, u)
@@ -76,7 +101,7 @@ export function wolfGait(T, rig, clips) {
     }
     const h0 = a ? padHeight(left, a, species) : species.height.idle
     rig.root.position.y = y + mix(h0, padHeight(right, b, species), u) + run * species.height.runLift
-    return pads.apply(moving > 0.02 ? contact : null, phase, mix(sa, sb, u), floor, 1, run > 0.25)
+    return pads.apply(moving > 0.02 ? contact : null, phase, mix(sa, sb, u) * shrink, floor, 1, run > 0.25, warp ? way : null)
   }
   return {
     update,
@@ -110,7 +135,7 @@ export function deerGait(T, m, skin) {
       u = trot < 1 ? trot : run
     const stride = mix(
       mix(clips[0].duration * 0.76, clips[1].duration * 1.91, trot),
-      clips[2].duration * 8.62,
+      clips[2].duration * 8,
       run,
     )
     phase = wrap(phase + distance / Math.max(0.1, stride))

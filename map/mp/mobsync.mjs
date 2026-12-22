@@ -441,7 +441,8 @@ export function createMobSync(room, world) {
       round(c.stagD),
       round(c.immune),
       // 原本的仇恨旗標高位只給鹿用，主控換手也不能重複角頂。4＝受驚逃開的岩羊（換主控後照樣逃，不會變成反擊）
-      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0),
+      // 8＝狼群帶頭那隻正在嚎叫、16＝同伴壓低警戒。舊版只讀低位，不受影響
+      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0) | (c.show === 'howl' ? 8 : c.show === 'low' ? 16 : 0),
       // 死亡後不再使用衝刺起點，兩欄改放掉落基準點。
       n.deathX ?? round(c.sx),
       n.deathY ?? round(c.sy),
@@ -547,6 +548,13 @@ export function createMobSync(room, world) {
     c.stagD = r[16]
     c.immune = r[17]
     c.agg = !!(r[18] & 1)
+    // 旗標剛出現才從頭演，結束時間由各自的計時決定，快照晚到不會重播
+    const show = r[18] & 8 ? 'howl' : r[18] & 16 ? 'low' : ''
+    if (show && show !== n.show) {
+      c.show = show
+      c.showT = 0
+    }
+    n.show = show
     if (c.timid) c.rammed = !!(r[18] & 2)
     if (c.herd) {
       c.flee = !!(r[18] & 4)

@@ -57,33 +57,46 @@ export function replant(T, skin, speed, group) {
     o.updateMatrixWorld(true)
   }
   // 先保存軀幹彎曲前的掌心與腕節。壓肩時以肘膝吸收高度，掌墊留在原位。
-  let anchored = false
-  function capture(on) {
-    anchored = on
-    if (!on) return
+  // 踩住與放開都用 0.1 秒漸變。原本預備→出手→收招換手時腳掌整排跳 30～50 公分。
+  let anchored = false,
+    hold = 0
+  function capture(on, dt = 1, reset = false, move = null, hop = 0) {
+    hold = reset ? (on ? 1 : 0) : Math.max(0, Math.min(1, hold + (on ? dt : -dt) * 10))
+    anchored = hold > 0.001
+    if (!anchored) return
     for (let j = 0; j < legs.length; j++) {
       const f = legs[j]
       f.end.getWorldPosition(f.origin)
       f.end.getWorldQuaternion(f.world)
       f.toe.getWorldPosition(f.foot)
+      // 近身招的踏步：四掌跟著身體一起小跳過去，對角兩腳先後離地
+      if (move) {
+        f.origin.add(move)
+        f.foot.add(move)
+        f.origin.y += hop * (f.front === f.left ? 1 : 0.55)
+      }
     }
   }
-  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0) {
+  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0, pace = 0) {
     if (!moving && !anchored) {
       valid = false
+      for (let j = 0; j < legs.length; j++) legs[j].lag = false
       return
     }
     for (let j = 0; j < legs.length; j++) {
       const f = legs[j]
       const { hip, knee, end, toe, anchor } = f
-      if (anchored) t.copy(f.foot)
-      else toe.getWorldPosition(t)
+      toe.getWorldPosition(t)
+      if (anchored) t.lerp(f.foot, hold)
       const du = anchor.x - t.x,
         dv = anchor.z - t.z,
         d = Math.hypot(du, dv)
       // 停頓內保留五公分容差。傳送或超出可信步幅的位移直接重設。
-      const max = Math.max(0.05, dt * speed)
-      const replant = moving && valid && d > max
+      // 奔跑時擺腿本來就比身體快一倍多。上限不跟著跑速放寬，每次擺腿都會被當成瞬移，拖住又墊高 6 公分
+      const max = Math.max(0.05, dt * Math.max(speed, pace * 2.6))
+      // 追擊時拖在後面的腳，換成出招的那一格也要繼續追完，不能直接彈到新位置
+      const replant = (moving || f.lag) && valid && d > max
+      f.lag = replant
       if (anchored || replant) {
         const blend = replant ? (1 - max / d) * (1 - fade) : 0
         const lift = Math.min(0.064, blend * 0.105)
@@ -94,13 +107,13 @@ export function replant(T, skin, speed, group) {
         hip.getWorldPosition(a)
         knee.getWorldPosition(b)
         end.getWorldPosition(c)
-        if (anchored) saved.copy(f.world)
-        else end.getWorldQuaternion(saved)
+        end.getWorldQuaternion(saved)
+        if (anchored) saved.slerp(f.world, hold)
         // 由當前骨長和膝彎平面解兩節反向運動學，避免拉長四肢。
         const l = a.distanceTo(b),
           m = b.distanceTo(c)
         if (l < 0.001 || m < 0.001) continue
-        dir.subVectors(anchored ? f.origin : c, a)
+        dir.subVectors(anchored ? v.copy(c).lerp(f.origin, hold) : c, a)
         dir.x += du * blend
         dir.z += dv * blend
         dir.y += lift
@@ -145,7 +158,7 @@ export function replant(T, skin, speed, group) {
       // 儲存本層結果，不把下一層掌墊補償回授到這裡。
       anchor.copy(t)
     }
-    valid = moving
+    valid = moving || legs.some((f) => f.lag)
     anchored = false
   }
   return { step, restore, capture }
