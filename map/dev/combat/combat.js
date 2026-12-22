@@ -35,19 +35,20 @@ const MAGNET=1.3;   // 自動貼近上限（公尺）
 const PERFECT={st:22,counter:3,mul:1.5,slow:.16,mp:6};
 const GUARD={cut:.8,st:0,arc:1.25,parry:.2,move:.4,stun:.9,heavyCut:.45};   /* 12-18 製作人：格擋擋下攻擊不扣體力（原本扣傷害 ×0.9）。重擊照舊破防 */
 const OLD_FX=new URLSearchParams(location.search).has('oldfx');
-const FEEL={armor:{stop:.035,rc:.5,fl:.5,sh:.12,kick:.05},light:{stop:.05,rc:.45,fl:.62,sh:.16,kick:.1},heavy:{stop:.1,rc:.85,fl:.85,sh:.38,kick:.24},
- crush:{stop:.14,rc:1.1,fl:1,sh:.5,kick:.34},brk:{stop:.16,rc:1.25,fl:1,sh:.55,kick:.4},parry:{stop:.13,rc:1.5,fl:.75,sh:.32,kick:.2},block:{stop:.05,rc:.4,fl:0,sh:.25,kick:.14}};
-// 命中停頓以秒計。同格多目標只取最大值，不累加。
-if(!OLD_FX){
- Object.assign(FEEL.light,{stop:.053,sh:.18,fl:.68});
- Object.assign(FEEL.heavy,{stop:.098,sh:.36,fl:.94});
- Object.assign(FEEL.crush,{stop:.136,sh:.5,fl:1.05});
-}
-Object.assign(FEEL,{
+// 停頓秒數、受擊幅度、閃色、震幅、鏡頭推力。第三擊保留原傷害級別、打斷與連線封包。
+const FEEL={
+ armor:{stop:.035,rc:.5,fl:.5,sh:.12,kick:.05},
+ light:{stop:.032,rc:.45,fl:OLD_FX?.62:.68,sh:.14,kick:.075},
+ third:{stop:.049,rc:.70,fl:.81,sh:.27,kick:.16},
+ heavy:{stop:OLD_FX?.1:.098,rc:.85,fl:OLD_FX?.85:.94,sh:OLD_FX?.38:.36,kick:.24},
+ crush:{stop:.081,rc:1.1,fl:OLD_FX?1:1.05,sh:.40,kick:.23},
+ brk:{stop:.101,rc:1.25,fl:1,sh:.55,kick:.4},
+ parry:{stop:.065,rc:1.5,fl:.75,sh:.32,kick:.14},
+ block:{stop:.05,rc:.4,fl:0,sh:.25,kick:.14},
  skill:{stop:.085,rc:.92,fl:.84,sh:.33,kick:.21},
- crit:{stop:.145,rc:1.28,fl:1.1,sh:.54,kick:.34},
- kill:{stop:.17,rc:1.46,fl:1.16,sh:.58,kick:.38}
-});
+ crit:{stop:.092,rc:1.28,fl:1.1,sh:.45,kick:.26},
+ kill:{stop:.101,rc:1.46,fl:1.16,sh:.49,kick:.29}
+};
 const AI={cd:[.35,.5],far:8,rush:1.3,big:.22,packGap:.5};
 const D={maxHp:100,maxSt:100,maxMp:50,crit:.05};
 // 12-15 試玩版成長：等級、經驗、能力點數、倒下扣經驗、打怪經驗全部照遊戲本體 js/core.js（expNeed、derive、monStats、deathExp、LV_CAP），
@@ -271,7 +272,7 @@ window.__grow={expOnce:growExpOnce,get:()=>({lv:GROW.lv,exp:GROW.exp,need:growNe
 const HCLIP={'1H_Melee_Attack_Slice_Diagonal':.175,'1H_Melee_Attack_Slice_Horizontal':.172,'1H_Melee_Attack_Chop':.235,'1H_Melee_Attack_Stab':.215,'Unarmed_Melee_Attack_Kick':.42};
 let heroHandSword=null;const val=(v,k)=>Array.isArray(v)?v[0]+(v[1]-v[0])*k:v;
 const CB={mode:false,hp:D.maxHp,st:D.maxSt,mp:D.maxMp,atk:null,dodge:null,charge:null,guard:false,guardHeld:false,guardT:0,combo:0,comboT:0,lightN:0,queued:null,
- dashWin:0,dashKind:'',cwin:0,counter:0,iframe:0,dodgeI:0,stun:0,stDelay:0,kx:0,ky:0,sprintT:0,hs:0,shake:0,kick:new THREE.Vector3(),engagedT:0,fightT:0,target:null,
+ dashWin:0,dashKind:'',cwin:0,counter:0,iframe:0,dodgeI:0,stun:0,stDelay:0,kx:0,ky:0,sprintT:0,hs:0,noPause:false,noShake:false,shake:0,kick:new THREE.Vector3(),engagedT:0,fightT:0,target:null,
  hurt:null,dead:false,deadT:0,sword:null,swTip:new THREE.Vector3(),swBase:new THREE.Vector3(),visYaw:0,hop:0,log:[],hurtCount:0,stats:{perfect:0,parry:0,blocked:0,broken:0,hits:0}};
 // ---------- 聲音（WebAudio 合成，不用音檔） ----------
 let ACX=null;const sfxOn=()=>!document.hidden&&(!document.getElementById('bSfx')||document.getElementById('bSfx').classList.contains('on'));
@@ -768,6 +769,13 @@ function stepNums(dt){
   // 同一波連擊優先往兩側排，靠近畫面邊緣再換列。保留已讓出的空間，不在舊字淡出時跳回。
   for(let pass=0;pass<6;pass++){
    let next=x;
+   // 同格投影後再避開頭頂名牌，不讀 DOM 尺寸、不改傷害數值。
+   const plate=PLATE;
+   if(plate.target&&plate.alpha>0&&Math.abs(x-plate.x)<plate.half+hw+6&&y+hh>plate.y-52*plate.scale&&y-hh<plate.y+4){
+    const pad=plate.half+hw+8,side=anchor<plate.x?-1:1;
+    next=plate.x+side*pad;
+    if(next<hw||next>innerWidth-hw)next=plate.x-side*pad
+   }
    for(let j=0;j<alertCount;j++){
     if(Math.abs(x-alertX[j])<hw+25&&Math.abs(y-alertY[j])<hh+25)next=alertX[j]+dir*(hw+26)
    }
@@ -1141,14 +1149,27 @@ function cbMove(dt){if(!heroMix)return null;
  else if(CB.guard){CB.guard=false;afterAction()}
  if(lockOk(CB.lock)&&!sprinting()&&canAct()){P.head+=ang(Math.atan2(CB.lock.X-P.X,CB.lock.Y-P.Y)-P.head)*Math.min(1,dt*12);return{lock:false,anim:true,face:true,locked:true}}
  return null}
-function stepAtk(dt){const a=CB.atk,A=a.A;const tp=a.t;a.t+=dt*(D.atkSpeed||1);   /* 敏捷的攻擊速度（遊戲 D.atkSpeed，同 game.js 以 atkSpeed 縮短出招） */const t=a.t;
+// 只保留舊版這一刀的收招時長。判定時鐘照原倍率，顯示姿勢把這段時間攤到接刀點。
+// 不跟設定連動，關掉停頓或打中多隻都不能提早連擊。
+function recoverClock(a,dt,rate){
+ const spent=Math.min(dt,a.rest);
+ a.rest-=spent;
+ a.t+=(dt-.94*spent)*rate;
+ const end=a.A.chain||a.dur;
+ if(a.t>=end)return a.t;
+ const elapsed=a.t-a.contact+(a.recovery-a.rest)*.94*rate;
+ return a.contact+(end-a.contact)*elapsed/(end-a.contact+a.recovery*.94*rate)
+}
+function stepAtk(dt){const a=CB.atk,A=a.A;const tp=a.t;
+ const display=a.recovery?recoverClock(a,dt,D.atkSpeed||1):(a.t+=dt*(D.atkSpeed||1));   /* 敏捷的攻擊速度（遊戲 D.atkSpeed，同 game.js 以 atkSpeed 縮短出招） */const t=a.t;
  if(a.lunge>0&&tp<a.hit){const e=u=>1-(1-u)*(1-u),u0=Math.max(0,(tp)/a.hit),u1=Math.min(1,t/a.hit),s=(e(u1)-e(u0))*a.lunge;tryMoveSwept(P.X+a.lx*s,P.Y+a.ly*s)}
  const tg=CB.target;if(t<a.hit*.7&&tg&&tg.cb&&tg.cb.st!=='dead'){P.head+=CL(ang(Math.atan2(tg.X-P.X,tg.Y-P.Y)-P.head),-dt*8,dt*8)}
  CB.hop=A.hop?A.hop*Math.sin(Math.PI*Math.min(1,t/a.hit)):0;
  CB.visYaw=A.spin?A.spin*2*Math.PI*SS(0,a.hit+(a.dur-a.hit)*.35,t):0;
  // 跨過命中點的第一格仍顯示接觸姿勢，將跨出的零頭攤回收招。
  if(tp<a.hit&&t>=a.hit&&BLADE_AT[A.clip])a.poseOver=t-a.hit;
- const poseT=a.poseOver&&t<a.dur?a.hit+(t-a.hit-a.poseOver)*(a.dur-a.hit)/(a.dur-a.hit-a.poseOver):t;
+ a.display=display;
+ const poseT=a.poseOver&&display<a.dur?a.hit+(display-a.hit-a.poseOver)*(a.dur-a.hit)/(a.dur-a.hit-a.poseOver):display;
  hHold(A.clip,atkClipT(A,poseT,a.dur,a.hit,a.c0||0));
  if(!a.fx&&!a.wave&&t>=a.hit-.035&&A.fx!=='p'&&A.fx!=='s'){a.wave=true;const fx=Math.sin(P.head),fy=Math.cos(P.head),roll={l:-.75,r:.12,h:Math.PI/2,t:0}[A.fx]||0,heavy=A.heavy||CB.counter>0;
   if(A.fx==='t')spear(P.X+fx*.6,P.Y+fy*.6,P.y+1.0,P.head,A.range,heavy?0xffd27a:0xe8f4ff,1);else cresc(P.X+fx*.35,P.Y+fy*.35,P.y+(A.fx==='h'?.9:1.0),P.head,roll,A.range*.62,heavy?0xffd27a:0xdff0ff,.16,heavy?.85:.6,true)}
@@ -1204,7 +1225,15 @@ function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgN
  if(crit&&res!=='brk'&&res!=='armor')G=FEEL.crush;
  const l=Math.hypot(dx,dy)||1,ux=dx/l,uy=dy/l,hp=hitPoint(m,dx,dy);
  if(A.push&&!m.net?.follow){c.vx+=ux*A.push*.6;c.vy+=uy*A.push*.6}
- impact(m,G,ux,uy,res,crit,false,false,A.fx==='p'?0:A.heavy?2:1);
+ // 原單手劍停頓預算，獨立於視聽強度。只在命中當格逐隻取最大值。
+ // 火焰附魔傳入傷害副本，收招計時只記在原招上。
+ const swing=CB.atk;
+ if(swing&&swing.A===A){
+  const rest=OLD_FX?(crit&&res!=='armor'?.14:G===FEEL.light?.05:G===FEEL.crush?.14:G===FEEL.brk?.16:G.stop):
+   res==='armor'?.035:res==='kill'?.17:res==='brk'?.16:crit?.145:G===FEEL.crush?.136:G===FEEL.heavy?.098:.053;
+  swing.contact=swing.t;swing.rest=swing.recovery=Math.max(swing.recovery||0,rest)
+ }
+ impact(m,a.code===2&&G===FEEL.light?FEEL.third:G,ux,uy,res,crit,false,false,A.fx==='p'?0:A.heavy?2:1);
  const grade=G===FEEL.crush||G===FEEL.brk?3:G===FEEL.heavy?2:res==='armor'?0:1;
  if(skillFX){
   // 火花貼著朝向玩家的體表，避免藏進軀幹。跳字仍用原本的 hp。
@@ -1231,11 +1260,23 @@ function impact(m,G,x,y,res,crit,skill,ownSound=false,bladeHit=0){
  if(bladeHit)hitEnchantFX(CB,m,_hp,bladeHit===2);
  if(!armor&&!kill)mobVoice(m,'hurt')   /* 12-18 野獸受傷叫聲（製作人 ElevenLabs） */
  if(ownSound)return; // 突進斬整段只播一次專屬命中聲，逐隻保留停頓與接觸特效
- if(armor||!rca('beastHit',kill?1.05:strong||crit?1:.9,kill?.9:crit?1.08:skill?1.04:strong?.95:1))sfx(armor?'armor':strong||crit||kill?'hitH':'hit',armor?.55:1,kill?.8:crit?1.16:skill?1.06:strong?.92:1)   /* 12-17 野獸受擊改用製作人選的 ElevenLabs 斬擊（兩版輪流） */
+ if(armor||!rca('beastHit',kill?1.05:strong||crit?1:.9,kill?.82:crit?1.08:skill?1.04:G===FEEL.third?.94:strong?.87:1))sfx(armor?'armor':strong||crit||kill?'hitH':'hit',armor?.55:1,kill?.8:crit?1.16:skill?1.06:strong?.92:1)   /* 12-17 野獸受擊改用製作人選的 ElevenLabs 斬擊（兩版輪流） */
+}
+// 每波只從第一次接觸起算。後來的強命中可提高等級，但不重置時鐘。
+let contactAge=1;
+function localPause(sec){
+ if(CB.noPause)return;
+ if(contactAge>=.18)contactAge=0;
+ CB.hs=Math.max(CB.hs,Math.min(FEEL.kill.stop,sec)-contactAge)
+}
+function setFeedback(pause,shake){
+ CB.noPause=!pause;CB.noShake=!shake;
+ if(!pause)CB.hs=0;
+ if(!shake){CB.kick.set(0,0,0);CB.shake=shakeAge=PUNCH=0}
 }
 function feelHit(m,G,ux,uy,armored,ks=1){
  const len=Math.hypot(ux,uy)||1;ux/=len;uy/=len;
- CB.hs=Math.max(CB.hs,G.stop);if(G.rc>=1)punch(G.rc*1.8);
+ localPause(G.stop);if(G.rc>=1)punch(G.rc*1.8);
  if(G.sh*.15>=CB.shake){CB.shake=G.sh*.15;shakeAge=0}
  camKick(ux*ks,uy*ks,G.kick);
  if(!m||!m.cb)return;
@@ -1278,14 +1319,14 @@ function hurtHero(raw,m,heavy){if(CB.dead||window.RC_SAFE)return'none';CB.fightT
    contactFX?.emit(bp,.86,true,false,camera);if(skillFX)skillFX.feedback('block',bp);else{burst(bp,12,0xfff1c8,6,.26);flash(bp,.6,0xffffff,.09);}sfx('block');hPlay('Sword_BlockHit',.03,1,false);CB.blkT=.3}}
  if(wall){dmg*=1-(CB.buff.wallCut||SK.wall.cut);kb=0}dmg=Math.max(1,Math.round(dmg*v2Hurt(m)*(1-GEAR.dr)*growLvHurt(m&&m.cb)));CB.hp=Math.max(0,CB.hp-dmg);if(HOT.brk)HOT.t=0;drinkStop('被打中，回復道具沒有用掉');CB.flash=res==='blocked'?.4:1;CB.engagedT=6;
  const dx=P.X-m.X,dy=P.Y-m.Y,l=Math.hypot(dx,dy)||1;CB.kx+=dx/l*kb;CB.ky+=dy/l*kb;CB.shake=Math.max(CB.shake,(res==='blocked'?.25:.5)*.12);
- if(res!=='blocked'){cancelBlade();CB.hs=Math.max(CB.hs,res==='broken'?.09:.06);camKick(dx/l,dy/l,res==='broken'?.34:.26);CB.cwin=0;CB.atk=null;CB.cast=null;CB.trailOn=false;CB.visYaw=0;CB.hop=0;CB.queued=null;CB.charge=null;CB.dodge=null;CB.iframe=.45;
+ if(res!=='blocked'){cancelBlade();localPause(res==='broken'?.09:.06);camKick(dx/l,dy/l,res==='broken'?.34:.26);CB.cwin=0;CB.atk=null;CB.cast=null;CB.trailOn=false;CB.visYaw=0;CB.hop=0;CB.queued=null;CB.charge=null;CB.dodge=null;CB.iframe=.45;
   if(res==='hit'){CB.hurt={t:0,lock:heavy?.62:.3};hPlay(heavy?'Hit_Heavy':'Hit_Light',.03,1,false)}else hPlay('Hit_Heavy',.03,1,false);
   if(skillFX)skillFX.feedback('hurt',bp,1,hero.position);else{burst(headPos(1.2),12,0xff5a40,4,.45);vignette(res==='broken'||heavy?.9:.6,'200,30,20')}sfx('hurt');heroOuch()}else CB.iframe=.15;
  dmgNum(headPos(1.9),'-'+dmg,res==='blocked'?'blk':'hurt');cbLog(['hurt',res,dmg]);
  if(CB.hp<=0)heroDie();return res}
-function perfectDodge(m){CB.dodgeI=Math.max(CB.dodgeI,.12);CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+PERFECT.st);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.stats.perfect++;CB.hs=Math.max(CB.hs,PERFECT.slow);
+function perfectDodge(m){CB.dodgeI=Math.max(CB.dodgeI,.12);CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+PERFECT.st);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.stats.perfect++;localPause(PERFECT.slow);
  dmgNum(headPos(2.5),'完美閃避','pf');vignette(.7,'150,210,255');const p=hero.position.clone().add(new THREE.Vector3(0,.08,0));ringFx(p,3,0x9fdcff,true);burst(headPos(1.2),16,0x9fdcff,4,.4);sfx('perfectDodge');RCA?.focus?.();CB.cwin=COUNTER.win;   /* 12-19 A3：心跳聲＋其他聲音短暫變悶 */cbLog(['perfect'])}
-function parry(m,bp){CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+12);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.iframe=.3;CB.stats.parry++;CB.hs=Math.max(CB.hs,.1);CB.shake=Math.max(CB.shake,.25*.12);
+function parry(m,bp){CB.counter=PERFECT.counter;CB.st=Math.min(D.maxSt,CB.st+12);CB.mp=Math.min(D.maxMp,CB.mp+PERFECT.mp);CB.iframe=.3;CB.stats.parry++;
  dmgNum(headPos(2.5),'精準格擋','pf');vignette(.55,'255,225,150');punch(1.6);contactFX?.emit(bp,1.4,true,true,camera);if(skillFX)skillFX.feedback('parry',bp);else{ringFx(bp,3,0xffe9a8);burst(bp,22,0xffe9a8,7,.35);flash(bp,1.0,0xfff2c0,.14);}sfx('block');sfx('perfectDodge');RCA?.focus?.();   /* 12-19 製作人：時機成功只用 A3 一種聲音 → 精準格擋＝格擋聲（A2）＋心跳（A3），不另做 A4 */
  feelHit(m,FEEL.parry,m.X-P.X,m.Y-P.Y,false);if(m.net?.follow)m.net.parry();else if(m.cb){mobStagger(m,m.cb.elite?.7:1.3)}CB.cwin=COUNTER.win;hPlay('Sword_BlockHit',.03,1,false);CB.blkT=.3;cbLog(['parry'])}
 const deathPose={lock:true,anim:true};
@@ -1416,7 +1457,7 @@ function lastFoe(m){
 }
 function mobDie(m,dir){mobVoice(m,'die');if(lastFoe(m))CB.fightT=0;const c=m.cb,k=m.net?m.net.credit():1;if(k===1)growKill(m);else if(k===2)growShare(m);c.lift=0;c.lp=0;m.v1=0;c.st='dead';c.t=0;c.hp=0;c.pz=null;hideTel(m);freePack(m);mobAnim(m,c.death[Math.random()<.5?0:1],.06,true,1);const v=1-Math.hypot(m.X-P.X,m.Y-P.Y)/30;if(v>0)rca('beastDown',.9*v)||sfx('down',.6*v)}
 const FTONE=[[.95,.9,.85],[.35,.45,.6],[1,.75,.35]];   // 12-14 Codex #12：色調常數不每格新建
-function mobFlash(m,dt){const c=m.cb;c.flash=Math.max(0,c.flash-dt*7);const k=c.flash,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0];
+function mobFlash(m,dt){const c=m.cb;c.flash=Math.max(0,c.flash-dt*7);const k=c.flash/(1+2.25*c.flash),tone=FTONE[c.ftone===1?1:c.ftone===2?2:0];
  for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k*.7,o.g+tone[1]*k*.7,o.b+tone[2]*k*.7)}}
 // ---------- 野獸碰撞（12-14 依 Codex 審查 #1 #4 #5 重做） ----------
 // 野獸的身體是沿頭尾方向的長條：用身體中線上 5 個點檢查（中心、前後各兩點），每點再由 blocked 自帶的 PR 0.35 m 膨脹，等於一條粗 0.7 m 的膠囊。
@@ -2530,7 +2571,7 @@ function mobSep(){
   if(a.net){a.g.position.x=a.X-600;a.g.position.z=550-a.Y}
   if(b.net){b.g.position.x=b.X-600;b.g.position.z=550-b.Y}
  }}
-function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();stepLockFx(dt);stepProj(gdt);if(SV2)v2SenbaStep(gdt);stepBuffs(gdt);stepVig(dt);stepPunch(dt);stepSparks(dt);stepFlash(dt);stepNums(dt);stepRings(dt);stepFx2(gdt);stepSpears(dt);stepHud(dt);stepSkBar();cbHeroFx(dt);
+function cbUpdate(dt,gdt){navTick();mobSep();PACK_T-=gdt;packPick();stepSfx();stepLockFx(dt);stepProj(gdt);if(SV2)v2SenbaStep(gdt);stepBuffs(gdt);stepVig(dt);stepPunch(dt);stepSparks(dt);stepFlash(dt);stepRings(dt);stepFx2(gdt);stepSpears(dt);stepHud(dt);stepSkBar();cbHeroFx(dt);
  window.__mobSync?.shots(gdt);stepSkillFX(gdt);
  const A=CB.atk?CB.atk.A:null,t=CB.atk?CB.atk.t:0;trailPush((!!A&&!CB.atk.fx&&A.fx!=='p'&&t>=(A.fx==='s'?.04:A.hit-.07)&&t<=A.hit+(A.fx==='s'?.14:.1))||(!CB.cast?.fx&&!!CB.trailOn),CB.cast?CB.cast.S.col:A&&(A.heavy||CB.counter>0?0xffd27a:0xdff6ff),gdt);
  enchantDemo?.step(!CCMODE);
@@ -2544,7 +2585,7 @@ const vig=document.createElement('div');vig.style.cssText='position:fixed;inset:
 function vignette(k,col){if(k>=VG.k||col!==VG.col){VG.k=k;VG.col=col;vig.style.background=`radial-gradient(ellipse at center,transparent 55%,rgba(${col},.55) 100%)`}}
 function stepVig(dt){VG.k=Math.max(0,VG.k-dt*2.2);const low=!CB.dead&&CB.hp<D.maxHp*.3&&inCombat()?.25+.15*Math.sin(performance.now()/220):0;
  if(low>VG.k&&VG.col!=='200,30,20'){VG.col='200,30,20';vig.style.background='radial-gradient(ellipse at center,transparent 55%,rgba(200,30,20,.55) 100%)'}vig.style.opacity=Math.max(VG.k,low)}
-let FOV0=null,PUNCH=0;function punch(k){PUNCH=Math.max(PUNCH,k)}
+let FOV0=null,PUNCH=0;function punch(k){if(!CB.noShake)PUNCH=Math.max(PUNCH,k)}
 function stepPunch(dt){if(FOV0===null)FOV0=camera.fov;PUNCH=Math.max(0,PUNCH-dt*9);const f=FOV0-PUNCH;if(Math.abs(camera.fov-f)>.01){camera.fov=f;camera.updateProjectionMatrix()}}
 // 時間與鏡頭
 function cbTime(dt){
@@ -2552,11 +2593,14 @@ function cbTime(dt){
  for(const m of MOBS){const c=m.cb;if(!c?.posed)continue;
   m.g.position.copy(c.basePos);if(c.neck)c.neck.quaternion.copy(c.baseQ);c.posed=false
  }
- const hold=Math.min(dt,Math.max(0,CB.hs));CB.hs-=hold;if(motion)motion.pack.prepare(dt-.94*hold,MOBS,P,CB.dead||window.RC_SAFE);return dt-.94*hold
+ // 接觸姿勢由主角顯示層保留。輸入、命中判定、野獸與連線一律照原 dt 推進。
+ contactAge+=dt;CB.hs=Math.max(0,CB.hs-dt);
+ if(motion)motion.pack.prepare(dt,MOBS,P,CB.dead||window.RC_SAFE);return dt
 }
 let shakeAge=0;
 const shakeV=new THREE.Vector3();
 function cbShake(dt){
+ if(CB.noShake){CB.shake=shakeAge=0;CB.kick.set(0,0,0);return}
  const k=first?.28:1;
  camera.position.addScaledVector(CB.kick,k*.8);
  CB.kick.multiplyScalar(Math.exp(-dt*16));
@@ -2760,7 +2804,7 @@ function stepCast(dt){const c=CB.cast,S=c.S,id=c.id;c.t+=dt;const t=c.t,T=c.T;co
    for(let i=0;i<=8;i++){const s=i/8*S.len;const X=x+Math.sin(hd)*s,Y=y+Math.cos(hd)*s;later(i/8*.16,()=>{rocks(X,Y,T>=3?5:T>=2?3:2,2.2,5+3*(1-i/8),.4);dust(E(X,Y,gridH(X,Y)+.2),1,.5,1.8+T*.3,.9);if(T>=2&&i%2===0)burst(E(X,Y,gridH(X,Y)+.15),4,col,3,.3,2)})}
    if(T>=3){ringFx(E(x,y,gridH(x,y)+.1),3,col,true);screenFlash(.5)}}
    let any=0;for(const m of cbEnemies())if(inLane(m,x-Math.sin(P.head)*.9,y-Math.cos(P.head)*.9,P.head,S.len,S.w)){skillHit(m,S.dmg,{fx:c.fx,strong:1,G:FEEL.heavy});any=1}if(!any&&c.fx)c.fx.miss();
-   CB.shake=Math.max(CB.shake,.5*.12);if(any)CB.hs=Math.max(CB.hs,.1);sfx('slam',.55)}}
+   CB.shake=Math.max(CB.shake,.5*.12);if(any)localPause(.1);sfx('slam',.55)}}
  else if(id==='dash'){pose(S.clip,S.at*.35);if(!c.ws){c.ws=1;rca('dashWhoosh')||sfx('swingH',1)}   /* 12-17 製作人選的破風聲：起步就響 */
  const u0=Math.min(1,(t-dt)/S.at),u1=Math.min(1,t/S.at),e=u=>u<.5?2*u*u:1-2*(1-u)*(1-u),s=(e(u1)-e(u0))*(c.L??S.len*.94);
   if(s>0){const ox=P.X,oy=P.Y;tryMoveSwept(P.X+Math.sin(c.dir)*s,P.Y+Math.cos(c.dir)*s);
@@ -2777,7 +2821,7 @@ function stepCast(dt){const c=CB.cast,S=c.S,id=c.id;c.t+=dt;const t=c.t,T=c.T;co
    rocks(P.X,P.Y,T>=3?40:T>=2?28:18,5.5,4.5,1.2);for(let k=0;k<(T>=2?12:8);k++){const a=k/(T>=2?12:8)*6.283;const X=P.X+Math.sin(a)*2.2,Y=P.Y+Math.cos(a)*2.2;dust(E(X,Y,gridH(X,Y)+.2),1,.6,2.4,1.1,0xb8a888,3)}
    if(T>=3){screenFlash(.6);burst(hero.position.clone().add(new THREE.Vector3(0,.3,0)),30,col,9,.5,2)}}
    let any=0;for(const m of cbEnemies())if(Math.hypot(m.X-P.X,m.Y-P.Y)<S.r+bodyR(m)){skillHit(m,S.dmg,{fx:c.fx,strong:1,G:FEEL.brk,up:1});any=1}if(!any&&c.fx)c.fx.miss();
-   CB.shake=Math.max(CB.shake,.6*.12);CB.hs=Math.max(CB.hs,any?.12:.06);sfx('slam',.8)}}
+   CB.shake=Math.max(CB.shake,.6*.12);localPause(any?.12:.06);sfx('slam',.8)}}
  else if(id==='flurry'){const k=Math.min(S.n-1,Math.floor(Math.max(0,t-S.at+S.gap*.5)/S.gap));const clip=k%2?'1H_Melee_Attack_Slice_Horizontal':'1H_Melee_Attack_Slice_Diagonal';
   const tk=t-(S.at+k*S.gap),seg=S.gap;const imp=HCLIP[clip];hHold(clip,CL(imp+tk/seg*.12*(k===S.n-1?1:.8),0,1),.03);CB.trailOn=true;
   while(c.hitN<S.n&&t>=S.at+c.hitN*S.gap){const i=c.hitN++,last=i===S.n-1;let any=0;
@@ -2786,9 +2830,9 @@ function stepCast(dt){const c=CB.cast,S=c.S,id=c.id;c.t+=dt;const t=c.t,T=c.T;co
    if(T>=3&&last){ringFx(E(P.X+fx*1.6,P.Y+fy*1.6,P.y+1),3,col)}}sfx(last?'swingH':'swing',1)}}
  else if(id==='pierce'){pose(S.clip,S.at);if(t<S.at){const u0=Math.max(0,(t-dt)/S.at),u1=Math.min(1,t/S.at),e=u=>1-(1-u)*(1-u);tryMoveSwept(P.X+Math.sin(c.dir)*(e(u1)-e(u0))*S.lunge,P.Y+Math.cos(c.dir)*(e(u1)-e(u0))*S.lunge)}
   if(!c.done&&t>=S.at){c.done=true;const x=P.X,y=P.Y;let any=0;for(const m of cbEnemies())if(inLane(m,x,y,c.dir,S.len,S.w)){skillHit(m,S.dmg,{fx:c.fx,strong:1,G:FEEL.heavy});any=1}
-   if(!c.fx)spear(x,y,P.y+1.0,c.dir,S.len,T>=2?col:0xf4f0e8,T);if(any)CB.hs=Math.max(CB.hs,.06);CB.shake=Math.max(CB.shake,.3*.12);sfx('swingH',1)}}
+   if(!c.fx)spear(x,y,P.y+1.0,c.dir,S.len,T>=2?col:0xf4f0e8,T);if(any)localPause(.06);CB.shake=Math.max(CB.shake,.3*.12);sfx('swingH',1)}}
  else if(id==='kick'){pose(S.clip,S.at);if(!c.done&&t>=S.at){c.done=true;let any=0;for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy),b=bodyR(m);if(d<=S.range+b&&(d<=1+b||Math.abs(ang(P.head-Math.atan2(dx,dy)))<=S.arc)){skillHit(m,S.dmg,{fx:c.fx,kick:1,G:FEEL.brk});any=1}}
-   if(!c.fx){const fx=Math.sin(P.head),fy=Math.cos(P.head);dust(E(P.X+fx*1.2,P.Y+fy*1.2,P.y+.6),T>=2?4:2,.3,1.3,.5,0xe8e0d0,2,.5);}if(any)CB.hs=Math.max(CB.hs,.07);if(!any)sfx('dodge',1)}}
+   if(!c.fx){const fx=Math.sin(P.head),fy=Math.cos(P.head);dust(E(P.X+fx*1.2,P.Y+fy*1.2,P.y+.6),T>=2?4:2,.3,1.3,.5,0xe8e0d0,2,.5);}if(any)localPause(.07);if(!any)sfx('dodge',1)}}
  else if(id==='judge'){pose(heroActs[S.clip]?S.clip:S.fb,S.at);
   if(t<S.at){const e=u=>u*u*(3-2*u),u0=Math.max(0,(t-dt)/S.at),u1=Math.min(1,t/S.at),st=(e(u1)-e(u0))*c.L;if(st>0)tryMoveSwept(P.X+Math.sin(c.dir)*st,P.Y+Math.cos(c.dir)*st);CB.trailOn=t>S.at*.55}
   else CB.trailOn=t<S.at+.08;
@@ -2796,12 +2840,12 @@ function stepCast(dt){const c=CB.cast,S=c.S,id=c.id;c.t+=dt;const t=c.t,T=c.T;co
    for(let k=0;k<6;k++){const a=k/6*6.283+Math.random()*.5;crack(P.X+Math.sin(a)*.3,P.Y+Math.cos(a)*.3,a,S.r*(.6+Math.random()*.4),.5,gc,1)}
    rocks(P.X,P.Y,T>=3?30:20,4.5,4,1);burst(E(P.X,P.Y,g+.6),T>=2?26:16,gc,7,.4,1.5);flash(E(P.X,P.Y,g+1.2),2.2,0xfff0c0,.22);if(T>=3)screenFlash(.55);}
    let any=0;for(const m of cbEnemies())if(Math.hypot(m.X-P.X,m.Y-P.Y)<S.r+bodyR(m)){skillHit(m,S.dmg,{fx:c.fx,strong:1,G:FEEL.brk,up:1});any=1}if(!any&&c.fx)c.fx.miss();
-   CB.shake=Math.max(CB.shake,.7*.12);CB.hs=Math.max(CB.hs,any?.12:.06);sfx('slam',.8)}}
+   CB.shake=Math.max(CB.shake,.7*.12);localPause(any?.12:.06);sfx('slam',.8)}}
  else if(id==='reap'){pose(heroActs[S.clip]?S.clip:S.fb,S.at);CB.trailOn=t>S.at*.5&&t<S.at+.12;
   if(!c.done&&t>=S.at){c.done=true;let any=0;for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy),b=bodyR(m);if(d<=S.range+b&&(d<=1+b||Math.abs(ang(P.head-Math.atan2(dx,dy)))<=S.arc)){skillHit(m,S.dmg,{fx:c.fx,strong:1,kick:1,G:FEEL.heavy});any=1}}if(!any&&c.fx)c.fx.miss();
    if(!c.fx){const rc=T>=2?col:0xf2f8ff;for(let k=0;k<3;k++)later(k*.035,()=>cresc(P.X,P.Y,P.y+.95-k*.12,P.head+(k-1)*.9,.15,4.2-k*.4,rc,.26));
    if(T>=3)ringFx(E(P.X,P.Y,P.y+.95),3,col);for(let k=0;k<8;k++){const a=P.head+(k/7-.5)*S.arc*2,X=P.X+Math.sin(a)*2.6,Y=P.Y+Math.cos(a)*2.6;dust(E(X,Y,gridH(X,Y)+.15),1,.35,1.4,.6,0xd8d0c0,1)}}
-   if(any)CB.hs=Math.max(CB.hs,.08);CB.shake=Math.max(CB.shake,.35*.12);sfx('swingH',1.1)}}
+   if(any)localPause(.08);CB.shake=Math.max(CB.shake,.35*.12);sfx('swingH',1.1)}}
  else if(S.senba&&SV2)v2SenbaCast(c,pose);
  if(t>=S.cast){CB.cast=null;CB.trailOn=false;CB.hop=0;afterAction()}
  return{lock:true,anim:true}}
@@ -3405,7 +3449,7 @@ tgStyle.textContent=`
 @media(prefers-reduced-motion:reduce){#cbTgt.mobPlate *{transition:none!important;animation:none!important}}
 `;
 document.head.appendChild(tgStyle);
-const PLATE={target:null,gen:0,hp:-1,x:0,y:0,scale:0,alpha:0,rayT:0,blocked:false};
+const PLATE={half:0,target:null,gen:0,hp:-1,x:0,y:0,scale:0,alpha:0,rayT:0,blocked:false};
 function plateOff(){
  if(!PLATE.target)return;
  PLATE.target=null;tgE.style.display='none';v2BarOff()
@@ -3445,6 +3489,7 @@ function stepTargetPlate(dt){
   u.x=x;u.y=y;u.scale=scale;
   tgE.style.transform='translate3d('+x+'px,'+y+'px,0) translate(-50%,-100%) scale('+scale+')'
  }
+ u.half=(boss?72:58)*scale;
  if(tgE.style.display!=='flex')tgE.style.display='flex';
  if(u.opacity!==u.alpha)tgE.style.opacity=u.opacity=u.alpha;
  if(u.hp!==c.hp){u.hp=c.hp;tgI.style.width=CL(c.hp/c.max*100,0,100)+'%'}

@@ -4,7 +4,7 @@ import { setupReport } from './problem_report.mjs'
 import { mouse, saveMouse } from './mouse_view.mjs'
 import { actions, input, keyName, toggleGameFullscreen, touchControls, valid } from './input.mjs'
 
-export function settingsUI({ reportData, account, quality, setQuality, refresh, clearDrag, onPanel = () => {}, qualityInfo = null, modelStatus, retryModels }) {
+export function settingsUI({ onFeedback, reportData, account, quality, setQuality, refresh, clearDrag, onPanel = () => {}, qualityInfo = null, modelStatus, retryModels }) {
   const sheet = document.createElement('link')
   sheet.rel = 'stylesheet'
   sheet.href = new URL(assetPath('./settings.css?v=bfda4decee'), import.meta.url).href
@@ -27,6 +27,7 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
  <p class="rcQInfo" data-qinfo></p>
  <label class="rcRow">滑鼠靈敏度<input type="range" id="rcSensitivity" min="20" max="300" step="5"><output id="rcPercent"></output></label>
  <label class="rcRow">反轉 Y 軸<input id="rcInvert" type="checkbox"></label>
+ <div class="rcRow" id="rcFeedback"><label>命中停頓 <input id="rcPauseHit" type="checkbox"></label><label>鏡頭震動 <input id="rcShakeHit" type="checkbox"></label></div>
  <label class="rcRow">音樂音量<input type="range" id="rcVolume" min="0" max="100"><output></output></label>
  <div class="rcRow"><button id="rcMusic"></button><button id="rcSound"></button></div>
  <div class="rcRow"><button id="rcFull"></button></div>
@@ -52,6 +53,20 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
   document.body.append(dialog)
   account?.mount(dialog)
   const $ = (id) => dialog.querySelector('#rc' + id)
+  // 裝置偏好，切角和連線都不帶到別人身上。
+  if (onFeedback) {
+    const pause = $('PauseHit'), shake = $('ShakeHit')
+    const apply = () => onFeedback(pause.checked, shake.checked)
+    for (const box of [pause, shake]) {
+      box.checked = true
+      try { box.checked = localStorage.getItem(box.id) !== '0' } catch {}
+      box.onchange = () => {
+        try { localStorage.setItem(box.id, box.checked ? '1' : '0') } catch {}
+        apply()
+      }
+    }
+    apply()
+  } else $('Feedback').hidden = true
   const report = setupReport($, reportData)
   new MutationObserver(() => {
     if (!dialog.open) report.reset()

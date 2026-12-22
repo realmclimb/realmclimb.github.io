@@ -13,11 +13,15 @@ ROOT = HERE.parents[3]
 BASE = '9211954a060fe0d71d2fc6311ec7a9faa6ee2cd7'
 GROW = dict(lv=10,exp=0,st=dict(str=20,agi=15,acc=5,int=20,luk=5,end=15),pts=40,kc={},sk=[],orb=0)
 
-def load(browser,port,html,probe):
+def load(browser,port,html,probe,base=False):
     p = browser.new_page(viewport=dict(width=1024,height=640))
     for url,path in scripts().items():
         p.route(url,lambda r,request,path=path:r.fulfill(path=path,content_type='application/javascript'))
     p.route('https://fonts.googleapis.com/**',lambda r:r.fulfill(body='',content_type='text/css'))
+    if base:
+        for mod in ('animation/motion_v2.mjs','game/settings_ui.mjs','game/cues.mjs'):
+            body = subprocess.check_output(['git','show',BASE+':map/dev/'+mod],cwd=ROOT)
+            p.route('**/dev/'+mod+'*',lambda r,request,body=body:r.fulfill(body=body,content_type='application/javascript'))
     marker = 'window.__ok=true;window.__dbg={'
     assert html.count(marker)==1
     p.route('**/map/index.html?*',lambda r:r.fulfill(body=html.replace(marker,probe+';'+marker),content_type='text/html'))

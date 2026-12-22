@@ -56,10 +56,12 @@
     })
     m.y = d.gridH(m.X, m.Y)
     m.g.visible = true
+    m.g.rotation.y = Math.PI - m.head
     m.g.position.set(m.X - 600, m.y, 550 - m.Y)
     Object.assign(c, {
       t: 0,
       mv: Object.keys(c.moves)[0],
+      wind: Object.values(c.moves)[0].wind,
       st: 'recover',
       agg: true,
       vx: 0,

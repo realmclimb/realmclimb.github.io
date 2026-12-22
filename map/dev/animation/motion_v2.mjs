@@ -116,6 +116,10 @@ function player(T, root, skin, floor) {
   let tilt = 0, aligned = false, walking = false
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
+  // 最後的劍線校正也會轉動上臂。另存顯示姿勢，不把校正灌回原片段。
+  const swordChain = [swordArm, root.getObjectByName('mixamorigRightForeArm'), root.getObjectByName('mixamorigRightHand')]
+    .filter(Boolean).map(b => ({ q: b.quaternion, shown: new T.Quaternion() }))
+  let catchingUp = false
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
   const lower = joints(T, skin, /UpLeg$|Leg$|Foot$/)
   const feet = support(T, skin, true)
@@ -134,6 +138,7 @@ function player(T, root, skin, floor) {
     load = 0,
     headLag = 0
   let retreat, lastStrike,
+    contactBlend = 0, contactTime = 0,
     reaction = 0,
     direction = 0,
     applied = false,
@@ -145,7 +150,9 @@ function player(T, root, skin, floor) {
   function reset() {
     restore()
     prev = x = undefined
+    catchingUp = false
     lastStrike = null
+    contactBlend = 0
     reaction = lean = bank = speed = brace = load = headLag = 0
     tilt = 0
     feet.reset()
@@ -192,11 +199,15 @@ function player(T, root, skin, floor) {
     const window = roll ? 0.08 : c.hurt || c.blkT > 0 ? 0.09 : 0.145
     const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
     // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
-    const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
+    const hold = c.hs > 0 && !recoil && !c.dodge &&
+      ((atk && atk.done && lastStrike === atk) || (!atk && !cast && c.blkT > 0))
+    // 收招時的骨架已經繼續走，放開後逐漸追上。新招起手不帶入上一刀的停頓。
+    if (hold) contactBlend = 0.09
+    else if (recoil || c.dodge || (atk && atk !== lastStrike) || cast) contactBlend = 0
     // 第一刀由待機起手，上限放低讓手先收後出；接刀已有上一刀的餘勢，維持原值。
-    // 停頓結束時四肢一起接回受擊姿勢，避免上身還沒卸力、下半身先跳到下一格。
+    // 收勢追幀時，限制上臂角速度，避免單格跳過收劍動作。
     const limit = roll ? 16 : recoil ? 12 : atk ? (atk.code === 0 ? 17 : 26) : 20
-    pose.mix(dt, weight, limit, hold, roll ? 23 : limit)
+    pose.mix(dt, Math.max(weight, ease(contactBlend / .09)), limit, hold, roll ? 23 : limit)
     lower.mix(dt, recoil ? weight : 0, 13)
     retreat = c.dodge?.kind === 'back' ? c.dodge : null
     lastStrike = atk?.done ? atk : null
@@ -245,11 +256,15 @@ function player(T, root, skin, floor) {
     const tuck = roll ? ease(rollU / 0.22) * (1 - ease((rollU - 0.56) / 0.32)) : 0
     const land = roll ? 0.226 * Math.sin(Math.PI * ease((c.dodge.t / c.dodge.G.dur - 0.74) / 0.26)) : 0
     // 起刀時略收肩，接近命中回到原姿勢。多段技能由原片段處理後續各擊。
-    const t = atk ? atk.t : cast ? cast.t : 0
+    // 右臂瞄準、肩線和收招也取同一個顯示時間，避免骨架停住時劍尖繼續往前跑。
+    const display = atk?.display ?? atk?.t
+    if (atk && !hold && !contactBlend) contactTime = display
+    const t = atk ? display + (contactTime - display) * ease(contactBlend / .09) : cast ? cast.t : 0
+    const trail = atk ? atk.hit - t : hit
     const wind = hit > 0 && t > 0 ? Math.sin((Math.PI * t) / (t + hit)) : 0
     // 橫斬的預扭左右交替，命中時交還原姿勢，劍離開攻擊面後才讓軀幹跟過去。
     const side = atk?.code === 1 ? -1 : 1
-    const release = atk && hit < 0 ? Math.sin(Math.PI * ease(-hit / Math.max(0.01, atk.dur - atk.hit))) : 0
+    const release = atk && trail < 0 ? Math.sin(Math.PI * ease(-trail / Math.max(0.01, atk.dur - atk.hit))) : 0
     const coil = wind * (atk?.A.heavy ? 0.19 : cast ? 0.125 : 0.116)
     const spin =
       side * (wind * (atk && atk.code < 3 ? 0.44 : 0.27) - release * (atk && atk.code < 3 ? 0.31 : 0.19))
@@ -293,6 +308,25 @@ function player(T, root, skin, floor) {
       pose.add(upper, 0.12 * rise, 0.14 * shoulder, 0)
       pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
+    // 只在同一刀停頓後追上原片段。收招中斷時立即交給新招，不推遲下次命中。
+    if (hold && atk) catchingUp = true
+    else if (!atk || !atk.done || recoil || c.dodge || cast || age <= dt) catchingUp = false
+    if (atk?.done) {
+      let pending = false
+      for (const j of swordChain) {
+        if (catchingUp && !hold) {
+          const angle = j.q.angleTo(j.shown)
+          const step = 13 * dt
+          if (angle > step) {
+            j.q.slerp(j.shown, 1 - step / angle)
+            pending = true
+          }
+        }
+        j.shown.copy(j.q)
+      }
+      if (!hold) catchingUp = pending || contactBlend > dt
+    }
+    if (!hold) contactBlend = Math.max(0, contactBlend - dt)
     rolling = roll
     carried = c.sword
     planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
@@ -330,7 +364,7 @@ function player(T, root, skin, floor) {
       root.position.y = base.y
     }
     feet.solve(group, root, dt, surface, height, planted, low, ramp)
-    // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
+    // 後撤前三格逐步加速。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
     if (retreat) {
       const t = retreat.t / retreat.G.dur
       const push = ease(t / .115) * (1 - ease((t - .35) / .6))
@@ -425,6 +459,12 @@ export function motionV2(T) {
     animals.contact(P, hero?.root)
     origin.copy(view.position)
     shake(dt)
+    if (c.noShake) {
+      force.set(0, 0, 0)
+      age = 1
+      view.position.copy(origin)
+      return
+    }
     if (reduced.matches) view.position.lerp(origin, 0.88)
     else if (age < 0.29) {
       view.position.lerp(origin, 0.18 + 0.48 * Math.sin((Math.PI * age) / 0.29))

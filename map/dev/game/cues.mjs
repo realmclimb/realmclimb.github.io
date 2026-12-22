@@ -20,7 +20,7 @@ export const cues = {
   lampReply: { file: '~/sfx/lamp_reply.mp3', vol: .95, gap: 1 },
   // 12-17 19:00 製作人 ElevenLabs 生成（Claude 分析後確認）：
   // 劍砍中野獸＝第 4 版、第 3 版輪流（兩版低頻肉感最多；第 3 版原本「刷」之後 0.16 秒才「砰」，剪掉開頭 50 ms 讓打擊感不延遲）
-  beastHit: { gap: .04, cycle: true, pick: [{ file: '~/sfx/beast_hit_a.mp3', vol: .8 }, { file: '~/sfx/beast_hit_b.mp3', vol: .8 }] },
+  beastHit: { gap: .04, cycle: true, pick: [{ file: '~/sfx/beast_hit_a.mp3', offset: .028, vol: .8 }, { file: '~/sfx/beast_hit_b.mp3', vol: .8 }] },
   // 夜鉤猞現身咆哮＝第 2 版（低頻占 35%，四版裡最厚重；咆哮最響在 0.5 秒，對峙結束一撲上來就到）。覆蓋音效庫的 growl/tiger/roar
   'growl/tiger/roar': { file: '~/sfx/lynx_roar.mp3', vol: .9, gap: 3 },
   // 灰狼撲咬＝第 2 版（從低吼直接接咬合，吼聲最長、最有壓迫感）。灰狼出招預備時播
@@ -32,7 +32,7 @@ export const cues = {
   // 12-19 第五批 A2 用劍格擋野獸攻擊（製作人 ElevenLabs；製作人選第 3、4 版）：四版都只有金屬聲、1 kHz 以下僅約 1%，缺「被重重壓住」的重量，
   // Claude 把 A1 第一次退件那批的低沉悶響（第 3 段）疊在下面，低頻拉到約 30%，製作人試聽後確認。第 4 版（打擊最紮實、0.2 秒內收乾淨）6 成、第 3 版（金屬刮擦最明顯）4 成，
   // 兩檔響度不同（−18／−15 LUFS），音量各自對齊。後製：高通 45 Hz（保留悶響）、2:1 壓縮、峰值 −2 dB。只換格擋；打到護甲（armor）仍用原本的金屬聲
-  heroBlock: { gap: .08, pick: [{ file: '~/sfx/block_a.mp3', vol: .56, w: 6, rj: .03, vj: .08 }, { file: '~/sfx/block_b.mp3', vol: .4, w: 4, rj: .03, vj: .08 }] },
+  heroBlock: { gap: .08, pick: [{ file: '~/sfx/block_a.mp3', vol: .56, w: 6, rj: .03, vj: .08 }, { file: '~/sfx/block_b.mp3', offset: .023, vol: .4, w: 4, rj: .03, vj: .08 }] },
   // 12-19 第五批 A3 完美閃避（製作人 ElevenLabs 第三次；第一次「魔法鈴聲」、第二次「破風＋刀光」像斬擊，都退件）：
   // 方向改成「時間慢一拍」：往內吸的反轉音接心跳兩下，製作人選第 1、4 版，各半隨機。第一下心跳在 0.2～0.28 秒。
   // 原檔 98% 在 250 Hz 以下，筆電、手機喇叭幾乎聽不到 → 疊一點泛音（250 Hz～700 Hz），小喇叭約大 7 dB，耳機聽起來不變。
