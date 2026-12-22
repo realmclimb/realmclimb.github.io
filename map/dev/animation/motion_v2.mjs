@@ -1,3 +1,4 @@
+import { settling } from './hero_rework.mjs'
 import { baseAction } from './hero_action.mjs'
 import { living } from './hero_life.mjs'
 import { armRelease } from './hero_release.mjs'
@@ -109,6 +110,8 @@ function contactArc(T, root, shoulder) {
 }
 
 function player(T, root, skin, floor) {
+  const brake = settling(T, root, skin)
+  let state, clipName, unoccupied
   const action = baseAction(T, root, skin)
   const followArm = armRelease(T, root)
   const followDash = dashChest(T, root)
@@ -127,7 +130,7 @@ function player(T, root, skin, floor) {
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
-  const lower = joints(T, skin, /UpLeg$|Leg$|Foot$/)
+  const lower = joints(T, skin, /UpLeg$|Leg$|Foot$|ToeBase$/)
   const feet = support(T, skin, true)
   const rollGap = skinGap(T, skin)
   const base = new T.Vector3()
@@ -154,6 +157,7 @@ function player(T, root, skin, floor) {
   const plane = () => height
   function reset() {
     restore()
+    brake?.reset()
     action?.reset()
     clearGround()
   }
@@ -167,6 +171,7 @@ function player(T, root, skin, floor) {
     feet.reset()
   }
   function restore() {
+    brake?.restore()
     action?.restore()
     if (!applied) return
     deck.restore()
@@ -183,6 +188,7 @@ function player(T, root, skin, floor) {
   function sample(dt, P, c, name, v, enabled) {
     if (!enabled || c.dead || P.swim || P.climb || !P.onG || c.hop) {
       if (applied || x !== undefined) clearGround()
+      brake?.reset()
       action?.sample(dt, P, c, name, enabled)
       return
     }
@@ -314,6 +320,9 @@ function player(T, root, skin, floor) {
     }
     followArm(dt, c)
     action?.sample(dt, P, c, name, enabled)
+    state=c
+    clipName=name
+    unoccupied=free
     rolling = roll
     carried = c.sword
     planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
@@ -352,6 +361,7 @@ function player(T, root, skin, floor) {
       root.position.y = base.y
     }
     feet.solve(group, root, dt, surface, height, planted, low, ramp)
+    brake?.apply(dt,clipName,state,unoccupied)
     // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
     if (retreat) {
       const t = retreat.t / retreat.G.dur

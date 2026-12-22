@@ -1,34 +1,35 @@
+import { times, stride } from './hero_stride_keys.mjs'
 import { parts, minem, minef, ropem, ropef, rollm, rollf } from './hero_action_keys.mjs'
 
 // 建立片段時用同一條烘焙曲線處理在地與遠端角色。保留 alignRoll 在收腳時加的提髖量。
 export function prepareBase(T, clip, sex) {
   const roll = clip.name === 'MH_ROLL'
-  if (!roll && (clip.name !== 'MH_RUN' || sex !== 'm')) return
-  const track = clip.tracks.find((t) => t.name === 'mixamorigHips.position')
-  if (!track) return
-  if (roll) {
-    const v = track.values,
-      rollY = sex === 'f' ? rollf : rollm
-    if (v.length !== 3 * rollY.length) return
-    const scale = v[1] / rollY[0]
-    for (let i = 1; i < 24; i++) v[i * 3 + 1] = rollY[i] * scale
+  if (!roll) {
+    // prepareRun 的 121 鍵版把腳掌的相位和髖部分開拉快，右腳還在前擺就觸地。
+    // 用各自的反綁定重建雙腿，再將整身時間一起換算到播放端 v/5.4 的時基。
+    // 4.08 × 0.6333 公尺一周期。相位、遊戲座標和速度都由原控制器驅動。
+    if (
+      clip.name !== 'MH_RUN' ||
+      !stride[sex] ||
+      !clip.tracks.some((t) => t.name === 'mixamorigLeftLeg.quaternion' && t.times.length === 121)
+    )
+      return
+    const k = 4.08 / 5.4
+    for (const tr of clip.tracks) {
+      const keys = stride[sex][tr.name.slice(9, -11)]
+      if (keys && tr.name.endsWith('.quaternion')) tr.values = Float32Array.from(keys)
+      tr.times = Float32Array.from(keys ? times : tr.times, (t) => t * k)
+    }
+    clip.duration *= k
     return
   }
-  // 衝刺右腳還在前擺時腳尖已碰地，抬高進入承重前的弧線。兩邊支撐相差半圈。
-  const raw = track.createInterpolant(),
-    N = 120
-  const t = new Float32Array(N + 1),
-    p = new Float32Array((N + 1) * 3)
-  for (let i = 0; i <= N; i++) {
-    const u = i / N
-    t[i] = u * clip.duration
-    p.set(raw.evaluate(t[i]), i * 3)
-    if (i > 0 && i < N)
-      p[i * 3 + 1] +=
-        0.049 * Math.exp(-(((u - 0.783) / 0.065) ** 2)) - 0.014 * Math.exp(-(((u - 0.39) / 0.077) ** 2))
-  }
-  track.times = t
-  track.values = p
+  const track = clip.tracks.find((t) => t.name === 'mixamorigHips.position')
+  if (!track) return
+  const v = track.values,
+    rollY = sex === 'f' ? rollf : rollm
+  if (v.length !== 3 * rollY.length) return
+  const scale = v[1] / rollY[0]
+  for (let i = 1; i < 24; i++) v[i * 3 + 1] = rollY[i] * scale
 }
 
 // Blender 的局部四元數用預先配置的暫存向量解碼，播放期間不建立暫存物件。

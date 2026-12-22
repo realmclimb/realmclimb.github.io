@@ -28,7 +28,7 @@ def unit(a):
     return M(a.tolist()).normalized()
 
 
-def build(sex):
+def build(sex, edit=None):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     meta = json.loads((data / f"base{sex}.json").read_text())
     m = json.loads((data / f"mesh{sex}.json").read_text())
@@ -108,6 +108,9 @@ def build(sex):
             W[k] = rot.to_matrix().to_4x4() @ W[k]
             W[k].translation = origin
         W[c].translation = end
+
+    if edit:
+        return edit(sex, m, names, obj, skin, scene, rest, relative, solve, idle)
 
     # 揮鎬在 0.45 秒落下，髖先降，右臂帶過鉤，左手張開平衡。雙腳固定於蓄力站位。
     drive = curve(
@@ -260,7 +263,8 @@ def export(f, name, x):
     )
 
 
-with out.open("w") as f:
+if __name__ == "__main__":
+    f = out.open("w")
     f.write("// Blender 4.3，base_bake.py 生成。根位置與局部四元數以萬分之一為單位。\n")
     export(f, "parts", parts)
     for sex in "mf":
@@ -305,3 +309,4 @@ with out.open("w") as f:
     ]:
         gap = curve("Clearance", points)
         export(f, "roll" + sex, [round(arc(i) + gap(i), 5) for i in range(35)])
+    f.close()
