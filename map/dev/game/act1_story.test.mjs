@@ -164,7 +164,7 @@ test('守燈與救人：交件、第二幕開頭、求援信、結尾卡說法�
   assert.match(HTML, /id==='lynxFight'&&!e\.after\)branchStart/)
   // 救人：到 1.5 公尺內才扶；找不到蓋文時不會演成守燈
   const b = HTML.slice(HTML.indexOf('function branchTick'), HTML.indexOf('function castPose'))
-  assert.match(b, /if\(D<=1\.5\)\{branchRun\(false\);P\.head=cam\.yaw;return next\('touch'\)\}/)
+  assert.match(b, /if\(D<=1\.5\)\{branchRun\(false\);P\.head=to;return next\('touch'\)\}/)
   assert.match(b, /b\.ph==='lamp'\)\{if\(b\.n<3/)
   assert.match(HTML, /reply==='partial'\)\{BRANCH\.ph='wait'/)
   assert.match(HTML, /if\(pull\)\{castPose\(w,'down'\)/)
