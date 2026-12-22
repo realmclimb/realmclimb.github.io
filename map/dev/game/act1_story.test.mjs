@@ -214,3 +214,11 @@ test('能力值沒配的提醒：第三次點燈前、5 點以上才跳，只出
   assert.match(src, /rc:pointsHint', \(\) => unlock\('points'\)/)
   assert.match(src, /先把能力值配一配再上去/)
 })
+
+// 製作人 12-22 同意：郵管停了三十年（布洛克的師父打過郵筒、莫德婆婆小時候偷聽過都說得通），船夫失蹤是十三年前
+test('年代前後一致：郵管停三十年、沉船那一夜十三年前，沒有三百年', () => {
+  const all = JSON.stringify([act1, act2, read('./npc_talk.json'), read('./side_quests.json'), read('./hidden_quests.json'), read('./bounty_board.json')]) + HTML
+  assert.doesNotMatch(all, /三百年|幾百年|百年前|世紀/)
+  assert.match(JSON.stringify(act1.quests['01']), /郵管已經三十年沒送過信/)
+  for (const m of all.matchAll(/.{0,12}([一二三四五六七八九十]+)年(前|沒)/g)) assert.ok(['十三', '三十'].includes(m[1]), m[0])
+})
