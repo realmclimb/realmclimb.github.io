@@ -99,6 +99,19 @@ test('超取樣退掉後，換螢幕倍率繞一圈回來也不會長回去；�
     } finally { w.end() }
   }
 })
+test('在高倍率螢幕退過級再換回一般螢幕，繼續吃緊時倍率只會往下，不會愈降愈清楚', () => {
+  for (const tier of ['ultra', 'extreme']) for (const from of [2, 1.5, 1.25]) for (let steps = 1; steps < 14; steps++) {
+    const w = world({}, tier)
+    try {
+      let t = 1e6
+      const drop = () => { const l = w.g.status().level, r = w.ratio(); for (let i = 0; i < 300 && w.g.status().level === l && w.ratio() === r; i++) { t += 44; w.g.pace(t, true); w.g.tick(44, true) } }
+      globalThis.devicePixelRatio = from; w.g.select(tier); for (let n = 0; n < steps; n++) drop()
+      globalThis.devicePixelRatio = 1; w.g.fit(); w.g.tick(16, true)
+      let low = w.ratio()
+      for (let n = 0; n < 6; n++) { drop(); assert.ok(w.ratio() <= low + 1e-9, [tier, from, steps, n, low, w.ratio()].join()); low = w.ratio() }
+    } finally { w.end() }
+  }
+})
 test('降負擔的寫法還在：超取樣檔位兩次取樣、遠影提早收工、灌木兩級都限名額', () => {
   const at = p => readFileSync(new URL(p, import.meta.url), 'utf8')
   assert.match(at('../../render/finish.mjs'), /samples = q === 'high' \? 4 : 2/)
