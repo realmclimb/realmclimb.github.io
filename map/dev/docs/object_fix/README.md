@@ -1,5 +1,7 @@
 # 地圖物件穿模修正 · 交 Claude 審查
 
+第二輪的 [32 區加密普查與七組回歸](territories.md) 另記於此。以下保留第一輪交付時的數字。
+
 從 `claude/tonight f1fd6c00` 開分支，合入 `claude/map-seams dbdab5da` 和 `astra/object-census 56eb45f5`。未合併 main。排名對應[第八串總檢查](../object_census/README.md)。
 
 ## 八處遊戲畫面
