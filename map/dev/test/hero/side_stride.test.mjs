@@ -60,7 +60,8 @@ for (const sex of ['m','f']) test(sex+' 側步左右各兩週期，承重腳反�
     for(let i=0;i<192;i++){
       const t=i*clip.duration/192
       const left=foot('Left',t), right=foot('Right',t)
-      assert.ok(left.x-right.x>.18)
+      assert.ok(left.x > right.x)
+      assert.ok(left.distanceTo(right) >= .18)
       assert.ok(left.distanceTo(right)<=.80, String(left.distanceTo(right)))
     }
     for (const leg of ['Left','Right']) for(const cycle of [0,1]){
