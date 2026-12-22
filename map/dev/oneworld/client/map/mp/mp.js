@@ -377,7 +377,14 @@ async function netInit() {
   window.__mpRoom = room;
   import('./mobsync.mjs').then(({createMobSync}) => { window.__mobSync = createMobSync(room, window.__mobWorld); }).catch(e => LOG('野獸同步停用', e.message));
   /* 全服聊天：看得到的人頭上有對話泡泡，看不到的人只進聊天框（傳輸層要等連線模組載好才有） */
-  const wireWorld = () => { if (!room.world) { if (!room.transport) setTimeout(wireWorld, 200); return; } room.world.chat = m => { const r = remotes.get(m.peer); if (r) showChat(r, m.text); else chatLine(m.name, m.text, false); }; room.world.change = hudUpd; };
+  const wireWorld = () => { if (!room.world) { if (!room.transport) setTimeout(wireWorld, 200); return; } room.world.chat = m => { const r = remotes.get(m.peer); if (r) showChat(r, m.text); else chatLine(m.name, m.text, false); }; room.world.change = hudUpd; room.world.fix = moveBack; };
+  /* 世界不承認目前的位置（瞬間移動、跑得比衝刺還快、線路卡太久）：回到世界記錄的地方，別人看到的本來就停在那裡 */
+  let fixedAt = -1e9;
+  const moveBack = ([X, Y, y]) => {
+    if (!H?.P || H.ccMode || H.CB?.dead) return;
+    placeAt({ X, Y, y, f: H.P.head }); last.X = Infinity; last.acc = SEND_MS; LOG('位置校正', X, Y);
+    if (performance.now() - fixedAt > 10000) { fixedAt = performance.now(); chatLine('系統', '網路不穩，已回到伺服器記錄的位置', false); }
+  };
   wireWorld();
   room.onConnection(syncConnection);
   room.onPeers(peersIn);
@@ -404,7 +411,7 @@ setInterval(() => { if (room) idSync(); verifyAll(); }, 1500);   /* 名字、外
 function netText(w) {
   if (!w) return '連線中…';
   const s = Math.max(1, Math.ceil(((w.info.at || 0) - Date.now()) / 1000));
-  return { wait: '世界已滿（' + w.info.max + ' 人），排隊第 ' + w.info.pos + ' 位', full: '世界與排隊都滿了，' + s + ' 秒後再試', offline: '連線中斷，' + s + ' 秒後重試', auth: '登入已失效，請重新整理頁面', too_many: '這個帳號已在其他地方上線', replaced: '已在另一個分頁上線' }[w.state] || '連線中…';
+  return { wait: '世界已滿（' + w.info.max + ' 人），排隊第 ' + w.info.pos + ' 位', full: (w.info.why === 'busy' ? '重新連線太頻繁，' : '世界與排隊都滿了，') + s + ' 秒後再試', offline: '連線中斷，' + s + ' 秒後重試', auth: '登入已失效，請重新整理頁面', too_many: '這個帳號已在其他地方上線', replaced: '已在另一個分頁上線' }[w.state] || '連線中…';
 }
 setInterval(() => { if (room?.world) hudUpd(); }, 1000);
 function hudUpd() {

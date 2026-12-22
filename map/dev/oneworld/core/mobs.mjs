@@ -28,7 +28,7 @@ export function buildGroups(homes = HOMES, link = LINK) {
 export const TAKE_R = 120, KEEP_R = 160, SWAP_GAP = 40, SWAP_MS = 3000, STALE_MS = 3500, FRESH_MS = 1500, READY_MS = 3000
 export function pickOwner(g, own, ents, now) {
   const dist = e => Math.hypot(e.x - g.x, e.y - g.y)
-  const able = e => e && !e.lost && e.at && !e.away && !e.stall
+  const able = e => e && !e.lost && e.at && !e.away && !e.stall && !e.off /* 位置不被承認的人不能主持 */
   const cur = own.ent && able(own.ent) && now - own.ent.at <= STALE_MS && dist(own.ent) <= KEEP_R ? own.ent : null
   let best = null, bs = Infinity
   for (const e of ents) {

@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs'
 import { kit } from './kit.mjs'
 import { World } from '../core/world.mjs'
 import { Gate } from '../core/gate.mjs'
-import { packUp, readEntry, packBeat, clipTable, r16, HEAD, POS, FULL } from '../core/proto.mjs'
+import { packUp, readEntry, packBeat, r16, HEAD, POS, FULL } from '../core/proto.mjs'
 import { buildGroups, HOMES } from '../core/mobs.mjs'
 
 test('二進位格式：來回誤差在 2 公分、1 度內，每筆 11／17 位元組；前後端同一份協定', () => {
@@ -119,12 +119,12 @@ test('惡意訊息：太大、太快、亂碼、錯型別、冒名、假主控�
   for (const d of ['{', 'null', '[]', '{"t":"p","d":5}', { t: 'p', d: { __proto__: null, constructor: 1, zzz: 'x', s: [1, 2] } }, { t: 'p', d: { d72: [[999, 1, 5]] } }, { t: 'p', d: { pty: { id: 'x', ld: 'b', m: Array(50).fill('b') } } }, { t: 'p', d: { w72: [[0, 0, [Array(27).fill(1)]]] } }, { t: 'p', d: { e72: [['x'], [1, 'k', { a: 1 }]] } }, new Uint8Array(0), new Uint8Array(500), Uint8Array.of(9, 9, 9)]) e.say(d)
   await k.run(500); assert.equal(other.meta.n, 'b'); assert.ok(a.room.connected() && b.room.connected()); assert.equal(a.of('e1').zzz, undefined); assert.equal(e.ws.closed, 0); assert.equal(k.W.own[0].rows.size, 0, '不是主控不能寫野獸')
   e.say('x'.repeat(40000)); assert.equal(e.ws.closed, 1009)
-  const f = await join('e2'); for (let s = 0; s < 8 && !f.ws.closed; s++) { for (let i = 0; i < 60; i++) f.say(packBeat(0)); await k.run(1000) } assert.equal(f.ws.closed, 4004)
+  const f = await join('e2'); for (let s = 0; s < 12 && !f.ws.closed; s++) { for (let i = 0; i < 120; i++) f.say(packBeat(0)); await k.run(1000) } assert.equal(f.ws.closed, 4004)
   const h = evil(); await k.run(6000); assert.equal(h.ws.closed, 4001, '五秒不報到就關'); const v = evil(); v.say({ t: 'hello', v: 1, peer: 'old', uid: 'o' }); await k.run(100); assert.equal(v.ws.closed, 4005, '舊版協定不會誤進新世界')
   /* 洗頻：聊天五句後變慢；外觀狂改會合併成最後一份 */
   const s = await join('e3'); s.say(packUp(0, 2, [566, 255, 0, 0, '', 0, 1, 0, 0, 0], 0)); await k.run(1200); const n0 = a.says.length; for (let i = 1; i <= 25; i++) s.say({ t: 'p', d: { say: { n: i, t: '洗' + i } } }); await k.run(200); assert.equal(a.says.length - n0, 5)
   await k.run(1000); let up = 0; const raw = a.ws.onmessage; a.ws.onmessage = ev => { if (typeof ev.data === 'string') up += ev.data.length; raw(ev) }
-  for (let i = 0; i < 20; i++) s.say({ t: 'p', d: { k: 'QUJD'.repeat(1900) + String(i).padStart(4, '0') } }); await k.run(3000); assert.ok(up < 45000, '放大量有上限 ' + up); await k.run(4000); assert.ok(a.of('e3').k.endsWith('0019'), '最後一份有送到')
+  for (let i = 0; i < 20; i++) s.say({ t: 'p', d: { k: 'QUJD'.repeat(1900) + String(i).padStart(4, '0') } }); await k.run(3000); assert.ok(up < 26000, '放大量有上限 ' + up); await k.run(14000); assert.ok(a.of('e3').k.endsWith('0019'), '最後一份有送到')
 })
 
 test('收不動的連線會暫停，恢復後補到最新，不會越積越多', async t => {

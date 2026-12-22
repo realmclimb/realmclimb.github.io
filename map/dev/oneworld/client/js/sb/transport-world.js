@@ -2,21 +2,21 @@
    所以 map/mp/room.js 幾乎不用改：伺服器送來的「進範圍／更新／離開」在這裡翻成原本的 f／p 訊息與成員表。
    另外提供 world：線上人數、全服名單、全服聊天、連線狀態、每群野獸的主控與快照。
    註解只用區塊註解。 */
-import { F_AWAY, F_MODE, F_READY, F_SAFE, HEAD, clipTable, packBeat, packUp, r16, readEntry } from './proto.mjs'
+import { CLIPS, F_AWAY, F_MODE, F_READY, F_SAFE, HEAD, clipCode, packBeat, packUp, r16, readEntry } from './proto.mjs'
 
 const BACKOFF = [500, 1000, 2000, 5000, 10000]
 export function worldTransport(env) {
   const { peerId, url } = env, now = env.now || (() => Date.now()), rnd = env.random || Math.random, clock = env.clock || (() => performance.now())
   const st = env.setTimeout || ((f, ms) => setTimeout(f, ms)), ct = env.clearTimeout || (t => clearTimeout(t))
   const WS = env.WebSocket || (typeof WebSocket !== 'undefined' ? WebSocket : null)
-  let h = null, uid = null, ws = null, gen = 0, ok = false, dead = false, stopped = false, tries = 0, retryT = null, timers = [], lastRx = 0, tick = 0, hz = 10, clips = clipTable(), beatAt = 0, meta = {}, askClip = new Set(), q = 0, askAt = 0
+  let h = null, uid = null, ws = null, gen = 0, ok = false, dead = false, stopped = false, tries = 0, retryT = null, timers = [], lastRx = 0, tick = 0, hz = 10, beatAt = 0, meta = {}, askClip = new Set(), q = 0, askAt = 0
   const bySlot = new Map(), out = { id: 0 }
   const LIMIT = 28000 /* 單則上限 32 KB，留一點給外框 */, pack = (field, by) => { for (const x of by) ws.send(JSON.stringify({ t: 'p', d: { [field]: x } })) }
   let feedLost = false
   const world = {
     synced: false, /* 連上（或恢復）之後，伺服器說「到這裡為止是完整狀態」才是 true */
     get hz() { return hz }, /* 目前上傳頻率，也等於近處玩家的更新頻率 */
-    roster: new Map(), state: 'connecting', info: {}, owners: [], feed: [], rows: 0, chat: null, change: null,
+    roster: new Map(), state: 'connecting', info: {}, owners: [], feed: [], rows: 0, chat: null, change: null, fix: null /* 世界不承認目前的位置，請回到 [X, Y, 高度] */,
     get online() { return ok ? world.roster.size : 0 },
     peerOf: g => world.owners[g]?.[0] || '', /* 這群野獸的主控（peer）；空字串＝沒人主持 */
     epochOf: g => world.owners[g]?.[1] || 0,
@@ -27,12 +27,14 @@ export function worldTransport(env) {
     solo(rows, d, s) {
       if (!ok || ws?.readyState !== 1) return false; const by = new Map(), send = d => ws.send(JSON.stringify({ t: 'p', d }))
       for (const r of rows) { const g = ID2G(r[0]); if (!by.has(g)) by.set(g, [g, -1, []]); by.get(g)[2].push(r) }
-      try { if (Array.isArray(s)) { my = s; ws.send(packUp(tick, flags, s, Math.max(0, clips.code(s[4])))) } if (by.size) send({ w72: [...by.values()] }); if (d) send(d) } catch (e) { return false } return true
+      try { if (Array.isArray(s)) { my = s; ws.send(packUp(tick, flags, s, codeOf(s[4]))) } if (by.size) send({ w72: [...by.values()] }); if (d) send(d) } catch (e) { return false } return true
     },
     got(l) { try { if (ok && ws?.readyState === 1) ws.send(JSON.stringify({ t: 'got', l })) } catch (e) {} }, /* 回報已領獎 */
     /* mobsync 每拍取走：{ g, peer, epoch, set, rows }、{ vit }、{ ack }、{ hit }、{ sen }、{ pay } */
     take() { const f = world.feed; world.feed = []; if (feedLost) { world.synced = false; lost(); return [] } return f },
   }
+  /* 沒登記的片段先當待機，並在主控台說一次是哪個（要補進 proto.mjs 的 CLIPS） */
+  const codeOf = n => { const c = clipCode(n); if (c < 0 && !askClip.has(n)) { askClip.add(n); console.warn('[連線] 動作片段沒有登記', n) } return Math.max(0, c) }
   const setState = (s, info = {}) => { world.state = s; world.info = info; try { world.change?.(s, info) } catch (e) {} }
   const clearTimers = () => { for (const t of timers) ct(t); timers = [] }
   let ghosts = new Set() /* 重連後還沒重新送到的舊識：先留三秒，免得角色模型整批拆掉又重建 */
@@ -63,13 +65,13 @@ export function worldTransport(env) {
       if (code === 4002) { stopped = true; return setState('replaced') } /* 同一分頁的新連線已接手 */
       if (code === 4006) { stopped = true; return setState('too_many') } /* 同帳號在別處開了第三條連線 */
       if (code === 4005) { if (ev.reason === 'auth' && tries < 3) return retry(); stopped = true; return setState('auth') }
-      retry(code === 4003 ? 30000 : 0)
+      retry(code === 4003 ? 30000 : 0, ev?.reason)
     }
   }
-  function retry(ms) {
+  function retry(ms, why = '') {
     if (dead || stopped || retryT) return
     /* 伺服器重啟時幾百人同時斷線：重試時間加亂數錯開 */
-    const wait = ms || BACKOFF[Math.min(tries, 4)] * (0.6 + rnd() * 0.8); tries++; setState(ms ? 'full' : 'offline', { at: now() + wait })
+    const wait = ms || BACKOFF[Math.min(tries, 4)] * (0.6 + rnd() * 0.8); tries++; setState(ms ? 'full' : 'offline', { at: now() + wait, why })
     retryT = st(() => { retryT = null; connect() }, wait)
   }
 
@@ -77,9 +79,7 @@ export function worldTransport(env) {
   function text(raw) {
     let m; try { m = JSON.parse(raw) } catch (e) { return }
     if (m.t === 'wait') return setState('wait', { pos: m.pos, max: m.max })
-    if (m.t === 'err') { if (env.stats) env.stats.wsError = { code: m.code, at: now() }; return }
-    const clipsIn = l => { clips = clipTable(l) }
-    if (m.clips) clipsIn(m.clips)
+    if (m.t === 'err') { if (env.stats) env.stats.wsError = { code: m.code, at: now() }; if (m.code === 'rate' && !timers[3]) { const g = gen; timers[3] = st(() => { timers[3] = null; if (g === gen && ok) h.again?.() }, 2000) } return } /* 有幾則被丟掉：過兩秒重送完整狀態 */
     if (m.t === 'welcome') {
       ok = true; tries = 0; tick = 0; q = 0; world.synced = false; feedLost = false; hz = m.hz || 0; for (const p of bySlot.values()) ghosts.add(p.peer); bySlot.clear(); if (ghosts.size) timers[2] = st(() => { ghosts.clear(); members() }, 3000); world.roster.clear(); roster(m.roster || []); world.owners = []; world.feed = []; world.born = m.born || ''; for (const [g, p, e] of m.own || []) own(g, p, e, [])
       setState('on'); members(); return h.status(true)
@@ -109,6 +109,7 @@ export function worldTransport(env) {
     if (m.sen) feed({ sen: m.sen })
     if (m.hit) feed({ hit: m.hit.map(h => { const x = h.slice(); x[2] = bySlot.get(h[2])?.peer || (h[2] === world.roster.get(peerId)?.slot ? peerId : ''); return x }) })
     if (m.pay) feed({ pay: m.pay })
+    if (m.fix) { my = null; world.fix?.(m.fix) }
     if (m.full) { world.synced = true; feedLost = false }
   }
   /* 背景分頁不會來取：堆太多就整批丟掉，回前景時向伺服器要一份完整的，記憶體不會一直長 */
@@ -134,7 +135,7 @@ export function worldTransport(env) {
       o = readEntry(b, o, out); const p = bySlot.get(out.id); if (!p) continue
       const s = p.s ? p.s.slice() : [0, 0, 0, 0, 'Idle', 0, 1, 0, 0, 1000]
       s[0] = out.x; s[1] = out.y; s[2] = out.h; s[3] = Math.round(out.f * 1000) / 1000
-      if (out.anim) { s[4] = clips.names[out.clip] ?? 'Idle'; s[5] = out.time; s[6] = out.rate; s[7] = out.once; s[8] = out.rs; s[9] = out.blade }
+      if (out.anim) { s[4] = CLIPS[out.clip] ?? 'Idle'; s[5] = out.time; s[6] = out.rate; s[7] = out.once; s[8] = out.rs; s[9] = out.blade }
       p.s = s; p.at = t - out.age; p.tier = (out.flags >> 1) & 3
       const d = { s }, f = out.flags & (F_MODE | F_SAFE | F_AWAY)
       if (f !== p.flags) { p.flags = f; d.b72 = f & F_AWAY ? null : [tick, 1, +!!(f & F_MODE), +!!(f & F_SAFE)]; d.w72 = null }
@@ -162,8 +163,7 @@ export function worldTransport(env) {
     try {
       if (n) ws.send(JSON.stringify({ t: 'p', d: rest }))
       if (pos && my) {
-        let c = clips.code(my[4]); if (c < 0) { if (!askClip.has(my[4])) { askClip.add(my[4]); ws.send(JSON.stringify({ t: 'clip', n: my[4] })) } c = 0 }
-        ws.send(packUp(tick, flags, my, c)); beatAt = now()
+        ws.send(packUp(tick, flags, my, codeOf(my[4]))); beatAt = now()
       } else if (!n && hz > 0) { ws.send(packBeat(tick)); beatAt = now() }
     } catch (e) { return false }
     return true

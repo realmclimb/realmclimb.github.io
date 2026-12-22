@@ -20,11 +20,13 @@ export function cluster({ gates = 0, world = {}, gate = {}, verify, wire = gates
     W.attach(i, (it, b) => { const [x, y] = pass(it, b), t = clock(); g.down(x, y); const d = clock() - t; busy.gates[i] += d; busy.world -= d })
     list.push(g)
   }
+  /* 任何一段出錯都只丟掉這一拍的那一段，不能讓整個伺服器停掉 */
+  let errors = 0; const safe = f => { try { f() } catch (e) { if (errors++ < 50) console.error('這一拍出錯', e.stack) } }
   const step = () => {
     const now = Date.now(); let t = clock()
-    list.forEach((g, i) => { t = clock(); g.flush(now); busy.gates[i] += clock() - t })
-    t = clock(); W.tick(now); busy.world += clock() - t
-    list.forEach((g, i) => { t = clock(); g.fan(now); busy.gates[i] += clock() - t })
+    list.forEach((g, i) => { t = clock(); safe(() => g.flush(now)); busy.gates[i] += clock() - t })
+    t = clock(); safe(() => W.tick(now)); busy.world += clock() - t
+    list.forEach((g, i) => { t = clock(); safe(() => g.fan(now)); busy.gates[i] += clock() - t })
   }
   return { world: W, gates: list, step, busy }
 }
@@ -39,13 +41,15 @@ export function keeper(W, file) {
 
 export function serve({ stateFile, port = 0, host = '127.0.0.1', WebSocketServer, onStep, origins, tickMs = TICK_MS, ...opts }) {
   const C = cluster(opts), disk = stateFile ? keeper(C.world, stateFile) : null, srv = http.createServer((q, r) => { r.writeHead(200, { 'content-type': 'application/json' }); r.end(JSON.stringify({ ok: true, online: C.world.online, wait: C.world.wait.length })) })
-  const wss = new WebSocketServer({ server: srv, maxPayload: 65536, perMessageDeflate: false })
+  const wss = new WebSocketServer({ server: srv, maxPayload: 65536, perMessageDeflate: false, autoPong: false })
   wss.on('connection', (ws, req) => {
     if (origins && !origins.includes(req.headers.origin)) return ws.close(1008, 'origin')
     /* 名額：先填滿前面的門口，人少時只動到一個 */
-    const g = C.gates.length === 1 ? C.gates[0] : C.gates.find(x => x.conns.size < x.cfg.maxConns); const c = g && g.open(ws, Date.now(), opts.trustProxy ? req.headers['cf-connecting-ip'] || '' : '')
+    const g = C.gates.length === 1 ? C.gates[0] : C.gates.find(x => x.conns.size < x.cfg.maxConns); const c = g && g.open(ws, Date.now(), (opts.trustProxy && req.headers['cf-connecting-ip']) || req.socket.remoteAddress || '')
     if (!c) return ws.close(4003, 'full')
-    ws.on('message', (d, bin) => { const t = performance.now(); g.message(c, bin ? d : d.toString()); C.busy.gates[C.gates.indexOf(g)] += performance.now() - t })
+    /* 一條連線的訊息處理出錯，只斷那一條 */
+    const take = d => { const t = performance.now(); try { g.message(c, d) } catch (e) { g.stats.errors++; if (g.stats.errors < 50) console.error('訊息處理出錯', e.stack); g.kill(c, 1011, 'error') } C.busy.gates[C.gates.indexOf(g)] += performance.now() - t }
+    ws.on('message', (d, bin) => take(bin ? d : d.toString())); ws.on('ping', () => { if (!c.gone && g.meter(c, 8, Date.now())) ws.pong() }) /* 瀏覽器不會送協定層的心跳，有人灌就一起算則數 */
     ws.on('close', code => g.closed(c, code === 1000 || code === 1001)); ws.on('error', () => {})
   })
   /* 固定節拍：落後就跳過，不補跑，避免越追越慢 */
@@ -55,12 +59,13 @@ export function serve({ stateFile, port = 0, host = '127.0.0.1', WebSocketServer
   return new Promise(ok => srv.listen(port, host, () => ok({ ...C, port: srv.address().port, wss, disk, close() { stop = true; for (const w of wss.clients) w.terminate(); wss.close(); srv.close() } })))
 }
 
-/* 直接執行：PORT、HOST、MAX_PLAYERS、STATE_FILE（野獸存檔路徑）、AUTH_MODE（預設 required）、SUPABASE_URL、ORIGINS */
+/* 直接執行：PORT、HOST、MAX_PLAYERS、STATE_FILE（野獸存檔路徑）、AUTH_MODE（預設 required）、SUPABASE_URL、ORIGINS、
+   MAX_PER_IP（同一個來源位址最多幾條，預設 40，0＝不限）、TRUST_PROXY=1（前面有 Cloudflare 代理時才開，改看它給的來源位址） */
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const env = process.env, { WebSocketServer } = createRequire(env.WS_FROM || import.meta.url)('ws')
   const { verifySupabaseToken } = await import('../core/auth.js')
   const s = await serve({ port: +env.PORT || 8787, host: env.HOST || '127.0.0.1', WebSocketServer, origins: env.ORIGINS?.split(','), stateFile: env.STATE_FILE, trustProxy: env.TRUST_PROXY === '1', gates: +env.GATES || 0,
-    world: { maxPlayers: +env.MAX_PLAYERS || 500 }, gate: { auth: env.AUTH_MODE || 'required' }, verify: t => verifySupabaseToken(t, env) })
+    world: { maxPlayers: +env.MAX_PLAYERS || 500 }, gate: { auth: env.AUTH_MODE || 'required', maxPerIp: +(env.MAX_PER_IP ?? 40) }, verify: t => verifySupabaseToken(t, env) })
   console.log('單一世界伺服器：埠', s.port)
   if (!env.STATE_FILE) console.warn('沒有設定 STATE_FILE：重啟後野獸狀態與還沒領的獎勵會消失，正式使用一定要設在不會清掉的磁碟')
   for (const k of ['SIGTERM', 'SIGINT']) process.on(k, async () => { await s.disk?.flush(); process.exit(0) }) /* 更新重啟前把最後狀態寫完 */

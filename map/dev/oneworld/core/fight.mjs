@@ -4,19 +4,20 @@
    貢獻與請求都記在「這隻、這一代」底下：對甲怪的請求不會變成乙怪的資格，換代就全部清空。
    不認識連線，對外只透過 io 回呼：hit、ack、sen、vit、pay。註解只用區塊註解。 */
 import { HOMES } from './mobs.mjs'
-import { CANCEL, LV_CAP, MOVES, RESPAWN_R, RESPAWN_S, SENBA, SHARE_R, SPECIES, capOf, craneCap, speedOf } from './rules.mjs'
+import { CANCEL, HOME, LV_CAP, MOVES, RESPAWN_R, RESPAWN_S, SENBA, SHARE_R, SPECIES, capOf, craneCap, speedOf } from './rules.mjs'
 import { whoKey } from './claims.mjs'
 
 export const FIGHT_DEFAULTS = {
   slack: 3 /* 距離寬限（公尺）：兩邊畫面都有零點幾秒的延遲 */, shot: 10 /* 飛行物：出手到命中之間玩家可能已走開 */, bank: 2500 /* 出招時間可以先用後還的毫秒數，吸收網路抖動 */, early: 2500 /* 冷卻可提早的毫秒數，同上 */,
-  warpMs: 800 /* 瞬間移動後多久才能出手 */, run: 16, runCap: 30 /* 移動預算：每秒補多少公尺、最多存多少 */, leash: 300, respawnMs: RESPAWN_S * 1000, hp: null /* 測試用：指定生命 */, loose: false /* 測試用：只驗同步協定時關掉節奏、距離與上限。平台層不開放這個設定 */,
+  warpMs: 800 /* 傳送後多久才能出手 */, run: 17, runCap: 40 /* 移動預算：每秒補多少公尺、最多存多少。全點敏捷衝刺每秒 12.4，加上突進與影步平均不到 16 */,
+  still: 500 /* 傳送前要停住多少毫秒（卷軸唸 1.5 秒、倒地 3.6 秒，扣掉網路抖動） */, hops: 4, hopMs: 15000 /* 傳送額度：最多存幾次、多久補一次；回西門外不算 */, leash: 300, respawnMs: RESPAWN_S * 1000, hp: null /* 測試用：指定生命 */, loose: false /* 測試用：只驗同步協定時關掉節奏、距離與上限。平台層不開放這個設定 */,
 }
 const DEAD = 6, int = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max, num = (v, max) => Number.isFinite(v) && Math.abs(v) <= max, r2 = v => Math.round(v * 100) / 100
 
 export class Fight {
   constructor(homes, cfg, io) {
     this.cfg = { ...FIGHT_DEFAULTS, ...cfg }; this.io = io; this.mobs = new Map(); this.pace = new Map(); this.casts = new Map(); this.dirtyIds = new Set()
-    this.stats = { ok: 0, shape: 0, move: 0, range: 0, pace: 0, cap: 0, warp: 0, row: 0, respawn: 0 }
+    this.stats = { ok: 0, shape: 0, move: 0, range: 0, pace: 0, cap: 0, warp: 0, row: 0, respawn: 0, off: 0 }
     for (const [sp, hx, hy, n, rad, id0] of homes || HOMES) for (let i = 0; i < n; i++) { const max = this.cfg.hp?.[sp] ?? SPECIES[sp].hp; this.mobs.set(id0 + i, { id: id0 + i, sp, hx, hy, rad, max, gen: 1, hp: max, dead: false, at: 0, x: hx, y: hy, seen: 0, hist: [], led: new Map(), acc: new Map(), pb: 0, stun: 0, moved: false }) }
   }
   touch(m) { this.dirtyIds.add(m.id); m.moved = true }
@@ -24,13 +25,23 @@ export class Fight {
   /* 等級是玩家自己報的：存檔本來就由玩家端寫，讀存檔也擋不住改等級，只能保證不超過滿級的上限 */
   lv(e) { return Math.min(LV_CAP, e.meta?.lv | 0 || 1) }
 
-  /* 玩家位置：正常走路、衝刺、影步都在預算內；超過就是傳送，短時間內不能出手 */
+  /* 玩家位置由世界決定收不收，回傳 true＝收。走路、衝刺、突進、影步都在移動預算內。
+     超過預算的只有傳送才收：跳之前要停住（唸卷軸、倒地、任務對話、讀檔），而且有額度；回西門外重生不扣額度。
+     不收的時候位置停在上一個點，別人看到的、出手距離都以那裡為準；連續不收 0.7 秒就請前端回到那裡（world.mjs 的 fix）。
+     卷軸數量存在玩家端，世界查不到，所以只能把傳送壓在「和正常用卷軸一樣慢、每分鐘幾次」 */
   moved(e, x, y, now) {
-    if (!e.at) { e.fuel = this.cfg.runCap; e.fuelAt = now; return }
-    e.fuel = Math.min(this.cfg.runCap, (e.fuel ?? this.cfg.runCap) + (now - (e.fuelAt || now)) / 1000 * this.cfg.run); e.fuelAt = now
-    const gap = (now - e.at) / 1000, far = gap > 2 ? 12 * gap : 0 /* 很久沒收到位置：網路停住或獨自走動，照走路速度放行 */
+    const f = this.cfg
+    if (!e.at) { e.fuel = f.runCap; e.fuelAt = e.stillAt = e.hopAt = now; e.hop = f.hops; e.cx = x; e.cy = y; return true }
+    /* 這段時間補進來的預算先不封頂：網路停兩秒、獨自走動很久才送一次位置，也照平均速度放行 */
+    const have = Math.min(f.runCap, e.fuel ?? f.runCap) + (now - (e.fuelAt || now)) / 1000 * f.run, gap = (now - e.at) / 1000; e.fuelAt = now
     if (gap > 0.3) { e.lagTill = now + 300; e.lagBy = Math.min(8, 9 * gap) } /* 卡住再一起到的請求，是他還在前面位置時打的 */
-    const d = Math.hypot(x - e.x, y - e.y); if (d > Math.max(e.fuel, far)) { e.warp = now; e.fuel = this.cfg.runCap } else e.fuel = Math.max(0, e.fuel - d)
+    if (gap > 0.7) e.lateTill = now + 2000 /* 剛卡過：上一段走路可能晚到，停住多久量不準 */
+    const still = now - e.stillAt; if (Math.hypot(x - e.cx, y - e.cy) > 0.5) { e.cx = x; e.cy = y; e.stillAt = now } /* 用他自己報的位置算有沒有停住：一直在動的人不算停 */
+    const d = Math.hypot(x - e.x, y - e.y); if (d <= have || f.loose) { e.fuel = Math.max(0, have - d); e.off = 0; return true }
+    e.fuel = have
+    e.hop = Math.min(f.hops, e.hop + (now - e.hopAt) / f.hopMs); e.hopAt = now; const home = Math.hypot(x - HOME[0], y - HOME[1]) < 8
+    if ((still >= f.still || now < (e.lateTill || 0)) && (home || e.hop >= 1)) { if (!home) e.hop--; e.warp = now; e.fuel = f.runCap; e.off = 0; return true }
+    this.stats.off++; e.off ||= now; return false
   }
   gap(m, x, y, now) { let d = Math.hypot(m.x - x, m.y - y); for (const h of m.hist) if (now - h[0] < 1000) d = Math.min(d, Math.hypot(h[1] - x, h[2] - y)); return d }
 
@@ -62,9 +73,9 @@ export class Fight {
     if (h[0] > capOf(h[10], lv, m.sp, !!h[9], k) || h[1] > capOf(h[10], lv, m.sp, true, k)) return 'cap'
     return this.rhythm(e, m, h[10], M, h[11], k, now) ? '' : 'pace'
   }
-  /* 節奏：同一次出手每隻最多打 n 下；每次新的出手要付出招時間與冷卻。記在帳號與角色底下，重連不會歸零 */
+  /* 節奏：同一次出手每隻最多打 n 下；每次新的出手要付出招時間與冷卻。記在「帳號的第幾條連線」底下（e.lane，見 world.mjs），重連、換角色編號都不會歸零 */
   rhythm(e, m, move, M, cast, k, now) {
-    const key = e.key, f = this.cfg; let p = this.pace.get(key); if (!p) this.pace.set(key, (p = { tat: 0, cd: {}, casts: new Map(), sen: -1e9, at: 0 })); p.at = now
+    const key = e.lane ?? e.key, f = this.cfg; let p = this.pace.get(key); if (!p) this.pace.set(key, (p = { tat: 0, cd: {}, casts: new Map(), sen: -1e9, at: 0 })); p.at = now
     const ck = e.peer + cast; let c = p.casts.get(ck)
     if (!c) {
       const v = speedOf(this.lv(e)), cost = ((M.hold ? Math.max(0.24, M.hold * k) : 0) + M.t * CANCEL / v) * 1000, cd = (M.hold ? M.cd + 0.6 * k : M.cd / (M.skill ? 1 : v)) * 1000
@@ -81,7 +92,7 @@ export class Fight {
     if (!Array.isArray(pack) || !int(pack[0], 1e12) || !Array.isArray(pack[1]) || pack[1].length > SENBA.cranes) return
     const [seq, rows] = pack, f = this.cfg, C = SENBA; let c = this.casts.get(e.peer); if (c && seq < c.seq) return
     if (!c || seq > c.seq) {
-      let p = this.pace.get(e.key); if (!p) this.pace.set(e.key, (p = { tat: 0, cd: {}, casts: new Map(), sen: -1e9, at: 0 })); p.at = now
+      const lane = e.lane ?? e.key; let p = this.pace.get(lane); if (!p) this.pace.set(lane, (p = { tat: 0, cd: {}, casts: new Map(), sen: -1e9, at: 0 })); p.at = now
       const ok = f.loose || now - p.sen >= (C.cd * 0.8 - C.dur - 2) * 1000; if (ok) p.sen = now
       this.casts.set(e.peer, (c = { seq, last: -1, first: -1, hits: [], at: now, ok, key: e.key }))
     }

@@ -12,12 +12,14 @@ export const POS = 11, FULL = 17, UP = 17, BEAT = 3, HEAD = 7
 /* 旗標：最低位＝帶動作；第 2、3 位＝下行放分級（1 近 2 中 3 遠），上行第 2 位＝可當野獸主控 */
 export const F_ANIM = 1, F_TIER = 6, F_READY = 2, F_MODE = 8, F_SAFE = 16, F_AWAY = 32
 export const TICK_MS = 100
-/* 片段代號表：前端送名字、伺服器只轉代號。新增片段一律接在最後，不可改舊順序。 */
+/* 片段代號表：前端送代號、伺服器只轉不看。新增動作片段一律接在最後，不可改舊順序；test/attack.test.mjs 會掃遊戲的片段檔，漏登記就失敗。
+   不讓玩家在連線時登記新名字：有心人可以把表塞滿，害別人的動作都變成待機。 */
 export const CLIPS = ['Idle', '', '__split', 'Sword_Idle', 'Walking_A', 'Walking_Backwards', 'Running_A', 'Running_Strafe_Left', 'Running_Strafe_Right', 'Jump_Full_Short',
   'Dodge_Forward', 'Dodge_Left', 'Dodge_Right', 'Dodge_Backward', 'Sword_Block', 'Sword_BlockHit', 'Hit_Light', 'Hit_Heavy', 'Death_A', 'Swim_Idle', 'Swim_Forward', 'Spellcast_Shoot', 'Spellcast_Raise',
   'MH_IDLE', 'MH_IDLE0', 'MH_WALK', 'MH_RUN', 'MH_TURN', 'MH_ROLL', 'MH_STEP', 'MH_BACK', 'MH_BLOCK', 'MH_BLOCKHIT', 'MH_HITL', 'MH_HITH', 'MH_DEAD',
   'MH_A1', 'MH_A2', 'MH_A3', 'MH_B1', 'MH_B2', 'MH_B3', 'MH_C1', 'MH_C2', 'MH_C3', 'MH_HV', 'MH_JUDGE', 'MH_KICK', 'MH_REAP', 'MH_SPIN', 'MH_THRUST',
-  'MH_JUMP', 'MH_JUMP_START', 'MH_JUMP_AIR', 'MH_JUMP_LAND', 'MH_DRAW', 'MH_SHEATHE']
+  'MH_JUMP', 'MH_JUMP_START', 'MH_JUMP_AIR', 'MH_JUMP_LAND', 'MH_DRAW', 'MH_SHEATHE',
+  'Interact', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Chop', '1H_Melee_Attack_Stab', 'Unarmed_Melee_Attack_Kick', 'Throw', 'Cheer']
 
 const TAU = Math.PI * 2
 const clamp = (v, a, b) => (v > a ? (v < b ? v : b) : a) /* 不是數字時落在 a */
@@ -27,11 +29,9 @@ export const qx = v => Math.round(clamp((v + 50) * 50, 0, 65535))
 export const ux = q => Math.round(q * 2 - 5000) / 100
 export const age = ms => (ms > 1016 ? 254 : ms > 0 ? (ms / 4) | 0 : 0)
 
-/* 片段名字 ↔ 代號。extra＝伺服器在歡迎訊息補發的新名字（從 CLIPS.length 往後排） */
-export function clipTable(extra = []) {
-  const names = CLIPS.concat(extra), codes = new Map(names.map((n, i) => [n, i]))
-  return { names, code: n => codes.get(n) ?? -1, add(n) { if (!codes.has(n) && names.length < 255) { codes.set(n, names.length); names.push(n) } return codes.get(n) ?? -1 } }
-}
+/* 片段名字 ↔ 代號 */
+const CODES = new Map(CLIPS.map((n, i) => [n, i]))
+export const clipCode = n => CODES.get(n) ?? -1
 
 /* s＝mp.js 的狀態陣列 [X, Y, 高度, 朝向, 片段名, 片段時間, 倍率, 只播一次, 重播序號, 拔劍進度]；o 起寫 13 位元組（X 開始） */
 export function putState(b, o, s, clip) {

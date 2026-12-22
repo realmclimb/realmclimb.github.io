@@ -11,7 +11,7 @@ export const SPECIES = {
   deer: { hp: 178, def: 5, lv: 1, body: 0.9, dash: 17.5, poise: 8, mul: 1.25 },
   ibex: { hp: 180, def: 5, lv: 2, body: 0.6, dash: 18, poise: 8, mul: 1.25 },
 }
-export const RESPAWN_S = 18, RESPAWN_R = 25, SHARE_R = 40
+export const RESPAWN_S = 18, RESPAWN_R = 25, SHARE_R = 40, HOME = [470, 243] /* 倒下後重生的位置（西門外） */
 export const SENBA = { cranes: 12, every: 0.6, dur: 8, range: 15, fly: 0.3, dmg: 28, ignoreDef: 0.3, burstEvery: 4, burstMax: 3, burstR: 4, burstDmg: 80, burstPoise: 0.4, cd: 60 }
 
 /* 招式：dmg 傷害（heavy 兩格＝蓄力 0～1）、reach 從玩家到野獸中心的最遠距離（不含體型）、n 同一次出手最多打同一隻幾下、

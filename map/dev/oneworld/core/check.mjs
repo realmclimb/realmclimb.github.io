@@ -7,10 +7,12 @@ const arr = (n, f) => v => Array.isArray(v) && v.length <= n && v.every(f)
 const obj = v => !!v && typeof v === 'object' && !Array.isArray(v)
 const small = n => v => { try { return JSON.stringify(v).length <= n } catch (e) { return false } }
 export const isPeer = v => typeof v === 'string' && PEER.test(v)
+/* 看不見的控制字元、會把整行文字左右顛倒的字元：名字不收，聊天刪掉 */
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/, HIDE = new RegExp(HIDDEN, 'g')
 
 /* 看得到這個人的玩家才收到 */
 export const META = {
-  g: v => v === 'm1', n: str(16), k: v => typeof v === 'string' && v.length <= 8192 && /^[A-Za-z0-9+/=]*$/.test(v), style: str(24), tt: orNull(str(24)), ci: orNull(v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(v)),
+  g: v => v === 'm1', n: v => typeof v === 'string' && v.length <= 16 && !HIDDEN.test(v), k: v => typeof v === 'string' && v.length <= 8192 && /^[A-Za-z0-9+/=]*$/.test(v), style: str(24), tt: orNull(str(24)), ci: orNull(v => typeof v === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(v)),
   cosmetics: int(0, 255), cloak: str(24), lv: int(1, 999), enchant: orNull(v => v === 'fire' || v === 'ice'), mv: int(0, 1e6),
 }
 /* 只給隊友與邀請對象 */
@@ -36,7 +38,7 @@ export function chatLines(say, after) {
   if (!obj(say)) return []
   const out = []
   for (const l of (Array.isArray(say.q) ? say.q.slice(-7) : []).concat(say))
-    if (obj(l) && int(1, 1e9)(l.n) && l.n > after && typeof l.t === 'string') { after = l.n; const t = l.t.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 80); if (t) out.push([l.n, t]) }
+    if (obj(l) && int(1, 1e9)(l.n) && l.n > after && typeof l.t === 'string') { after = l.n; const t = l.t.replace(HIDE, '').trim().slice(0, 80); if (t) out.push([l.n, t]) }
   return out
 }
 /* 戰鬥特效事件環 → 只取新事件，並把暴擊、附魔旗標拆回每一筆：[序號, 種類, …, 暴擊, 附魔] 另包成 [事件, 旗標] */

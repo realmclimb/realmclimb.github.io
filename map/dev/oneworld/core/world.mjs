@@ -3,13 +3,14 @@
      門口 → 世界：up(門口, 事件陣列, 位置位元組)；世界 → 門口：attach 時給的 send(事件陣列, 位置位元組)。
    同一個程序裡直接呼叫；拆成多個 Durable Object 時由 platform/ 轉成網路訊息。
    註解只用區塊註解。 */
-import { FULL, F_AWAY, F_READY, clipTable, r16, ux } from './proto.mjs'
+import { FULL, F_AWAY, F_READY, r16, ux } from './proto.mjs'
 import { buildGroups, pickOwner } from './mobs.mjs'
 import { SOCIAL, mobRow } from './check.mjs'
 import { Fight } from './fight.mjs'
 import { Claims, whoKey } from './claims.mjs'
 
-export const WORLD_DEFAULTS = { maxPlayers: 500, maxWait: 300, maxPerUid: 2, graceMs: 5000, slotRestMs: 5000, inBudget: 0, maxHz: 10, mobEvery: 5 }
+export const WORLD_DEFAULTS = { maxPlayers: 500, maxWait: 300, maxPerUid: 2, graceMs: 5000, slotRestMs: 5000, inBudget: 0, maxHz: 10, mobEvery: 5,
+  joins: 8, joinMs: 5000 /* 同帳號連線額度：最多連幾次、多久補一次 */, tieMs: 24 * 3600e3, maxTies: 4000 /* 分頁編號記住是誰的，記多久、最多幾筆 */, fixMs: 700 /* 位置連續不收多久才請前端回去 */ }
 const EMPTY = new Uint8Array(0), DEAD = 6, J = JSON.stringify
 const each = l => (Array.isArray(l) ? l.filter(Array.isArray) : [])
 
@@ -17,7 +18,7 @@ export class World {
   constructor(cfg = {}, now = Date.now()) {
     this.cfg = { ...WORLD_DEFAULTS, ...cfg }
     this.gates = new Map(); this.ents = new Map(); this.byPeer = new Map(); this.wait = []
-    this.free = []; this.top = 0; this.clips = clipTable(); this.nClips = this.clips.names.length
+    this.free = []; this.top = 0; this.ties = new Map(); this.tieDirty = false; this.tieAt = 0; this.doors = new Map(); this.errors = 0
     this.groups = buildGroups(cfg.homes); this.gidOf = new Map(); for (const g of this.groups) for (const id of g.ids) this.gidOf.set(id, g.gid)
     this.own = this.groups.map(() => ({ ent: null, epoch: 0, rows: new Map(), ats: new Map(), want: null, since: 0 }))
     this.out = []; this.bins = []; this.links = new Map(); this.linkDirty = false; this.n = 0; this.hz = 0; this.mobHold = 0; this.waitAt = 0; this.dirty = 0; this.savedAt = -1e9; this.alone = null
@@ -40,7 +41,7 @@ export class World {
     for (const e of this.ents.values()) own.push(this.joinItem(e))
     for (const [slot, set] of this.links) own.push({ k: 'links', slot, l: [...set] })
     this.own.forEach((o, g) => own.push({ k: 'own', g, slot: o.ent?.slot ?? -1, e: o.epoch, r: this.rowsNow(o) }))
-    own.push({ k: 'vit', l: [...this.fight.mobs.values()].map(m => [this.gidOf.get(m.id), this.fight.vital(m, this.now)]) }, { k: 'born', v: this.born }, { k: 'hz', v: this.hz }, { k: 'clips', l: this.clips.names.slice(this.nClips) })
+    own.push({ k: 'vit', l: [...this.fight.mobs.values()].map(m => [this.gidOf.get(m.id), this.fight.vital(m, this.now)]) }, { k: 'born', v: this.born }, { k: 'hz', v: this.hz })
     /* 已在線的人的最後位置也要補，否則站著不動的人新門口看不到 */
     const bin = new Uint8Array(this.ents.size * FULL); let o = 0
     for (const e of this.ents.values()) if (e.last) { bin.set(e.last, o); bin[o + 3] = 254; o += FULL }
@@ -60,37 +61,43 @@ export class World {
         if (!e || e.gate !== gate || e.lost) { bad = true; continue }
         const at = now - bin[o + 3] * 4
         if (e.at) e.gap = e.gap * 0.8 + Math.min(3000, at - e.at) * 0.2
-        const x = ux(r16(bin, o + 4)), y = ux(r16(bin, o + 6)); this.fight.moved(e, x, y, now); e.at = at; e.x = x; e.y = y; e.ready = !!(bin[o + 2] & F_READY); e.away = !!(bin[o + 2] & F_AWAY)
+        const x = ux(r16(bin, o + 4)), y = ux(r16(bin, o + 6))
+        if (this.fight.moved(e, x, y, now)) { e.x = x; e.y = y } else { /* 不收：別人看到的停在上一個位置（動作照轉），過 0.7 秒還是不對就請他回來 */
+          bin.set(e.last.subarray(4, 10), o + 4); if (now - e.off >= this.cfg.fixMs && now - (e.fixAt || 0) >= this.cfg.fixMs) { e.fixAt = now; this.to(gate, { k: 'fix', slot: e.slot, p: [e.x, e.y, Math.round(r16(e.last, 8) * 2 - 20000) / 100] }) }
+        }
+        e.at = at; e.ready = !!(bin[o + 2] & F_READY); e.away = !!(bin[o + 2] & F_AWAY)
         e.last = bin.slice(o, o + FULL)
       }
       /* 極少數情況（斷線的同一拍）才需要剔除，平常整段轉出 */
       if (bad) { const keep = []; for (let o = 0; o + FULL <= bin.length; o += FULL) { const e = this.ents.get(r16(bin, o)); if (e && e.gate === gate && !e.lost) keep.push(...bin.subarray(o, o + FULL)) } bin = Uint8Array.from(keep) }
       if (bin.length) this.bins.push(bin)
     }
-    for (const it of items) {
-      if (it.k === 'hello') { this.hello(gate, it); continue }
-      if (it.k === 'unwait') { this.wait = this.wait.filter(w => !(w.gate === gate && w.cid === it.cid)); continue }
-      const e = this.ents.get(it.slot); if (!e || e.gate !== gate || e.cid !== it.cid) continue
-      if (it.k === 'beat') e.at = now
-      else if (it.k === 'stall') { e.stall = !!it.v; if (e.stall) this.mobAt = 0 } /* 對方收不到東西，不能繼續當野獸主控 */
-      else if (it.k === 'bye') this.drop(e, it.clean)
-      else if (it.k === 'meta') { Object.assign(e.meta, it.d); this.out.push({ k: 'meta', slot: e.slot, d: it.d }) }
-      else if (it.k === 'soc') { Object.assign(e.soc, it.d); this.linkDirty = true; this.out.push({ k: 'soc', slot: e.slot, d: it.d }) }
-      else if (it.k === 'say') this.say(e, it.t, it.n)
-      else if (it.k === 'ev') this.out.push(it)
-      else if (it.k === 'dmg') { if (it.d.d72) this.fight.strike(e, it.d.d72, it.d.dBlade72, now); if (it.d.sc72) this.fight.cranes(e, it.d.sc72, now) }
-      else if (it.k === 'got') { if (this.claims.got(e.key, it.l) + this.claims.got(whoKey(e.uid), it.l)) this.dirty = Math.max(this.dirty, 1) }
-      else if (it.k === 'claims') this.offerTo(e)
-      else if (it.k === 'mob') this.mobRows(e, it)
-      else if (it.k === 'clip') this.clip(e, it.n)
-    }
+    /* 一筆出錯只斷那一個人，後面的人照常處理 */
+    for (const it of items) try { this.one(gate, it, now) } catch (err) { if (this.errors++ < 20) console.error('世界處理', it.k, err.stack); const e = this.ents.get(it.slot); if (e && e.gate === gate) { this.to(gate, { k: 'kick', slot: e.slot, cid: e.cid, code: 'error', ws: 1011 }); this.drop(e, false) } }
+  }
+  one(gate, it, now) {
+    if (it.k === 'hello') return this.hello(gate, it)
+    if (it.k === 'unwait') { this.wait = this.wait.filter(w => !(w.gate === gate && w.cid === it.cid)); return }
+    const e = this.ents.get(it.slot); if (!e || e.gate !== gate || e.cid !== it.cid) return
+    if (it.k === 'beat') e.at = now
+    else if (it.k === 'stall') { e.stall = !!it.v; if (e.stall) this.mobAt = 0 } /* 對方收不到東西，不能繼續當野獸主控 */
+    else if (it.k === 'bye') this.drop(e, it.clean)
+    else if (it.k === 'meta') { Object.assign(e.meta, it.d); this.out.push({ k: 'meta', slot: e.slot, d: it.d }) }
+    else if (it.k === 'soc') { Object.assign(e.soc, it.d); this.linkDirty = true; this.out.push({ k: 'soc', slot: e.slot, d: it.d }) }
+    else if (it.k === 'say') this.say(e, it.t, it.n)
+    else if (it.k === 'ev') this.out.push(it)
+    else if (it.k === 'dmg') { if (it.d.d72) this.fight.strike(e, it.d.d72, it.d.dBlade72, now); if (it.d.sc72) this.fight.cranes(e, it.d.sc72, now) }
+    else if (it.k === 'got') { if (this.claims.got(e.key, it.l) + this.claims.got(whoKey(e.uid), it.l)) this.dirty = Math.max(this.dirty, 1) }
+    else if (it.k === 'claims') this.offerTo(e)
+    else if (it.k === 'mob') this.mobRows(e, it)
   }
 
   /* ---------- 進場、離場、排隊 ---------- */
   joinItem(e) { return { k: 'join', slot: e.slot, peer: e.peer, uid: e.uid, meta: e.meta, soc: e.soc } }
   hello(gate, h) {
-    const c = this.cfg, e = this.byPeer.get(h.peer), w = this.wait.find(w => w.h.peer === h.peer)
-    if ((e && e.uid !== h.uid) || (w && w.h.uid !== h.uid)) return this.to(gate, { k: 'no', cid: h.cid, code: 'bad_hello', ws: 4005 }) /* 同編號卻是不同玩家：不准搶 */
+    const c = this.cfg, e = this.byPeer.get(h.peer), w = this.wait.find(w => w.h.peer === h.peer), tie = this.ties.get(h.peer)
+    if ((e && e.uid !== h.uid) || (w && w.h.uid !== h.uid) || (tie && tie[0] !== h.uid)) return this.to(gate, { k: 'no', cid: h.cid, code: 'bad_hello', ws: 4005 }) /* 同編號卻是不同玩家：不准搶，本人離線期間也不行（編號是公開的） */
+    if (!this.knock(h.uid)) return this.to(gate, { k: 'no', cid: h.cid, code: 'busy', ws: 4003 }) /* 一直斷線重連的，半分鐘後再來 */
     if (e) return this.resume(e, gate, h)
     if (w) { /* 排隊中重連：換成新連線，順位不變 */
       if (w.gate !== gate || w.cid !== h.cid) this.to(w.gate, { k: 'kick', slot: 0, cid: w.cid, code: 'replaced', ws: 4002 })
@@ -106,8 +113,9 @@ export class World {
   /* 同一個分頁重連：沿用編號與狀態，別人看不到閃爍 */
   resume(e, gate, h) {
     if (!e.lost) this.to(e.gate, { k: 'kick', slot: e.slot, cid: e.cid, code: 'replaced', ws: 4002 })
-    this.release(e); this.rekey(e, h.who); e.gate = gate; e.cid = h.cid; e.lost = 0; e.stall = false; e.ready = false; this.linkDirty = true
-    if (h.meta) { Object.assign(e.meta, h.meta); this.out.push({ k: 'meta', slot: e.slot, d: h.meta }) }
+    this.release(e); this.rekey(e, h.who); e.gate = gate; e.cid = h.cid; e.lost = 0; e.stall = false; e.ready = false; this.linkDirty = true; this.tie(e)
+    const d = {}; let n = 0; for (const k in h.meta) if (J(h.meta[k]) !== J(e.meta[k])) { d[k] = h.meta[k]; n++ } /* 沒改的名字、外觀不再播一次 */
+    if (n) { Object.assign(e.meta, d); this.out.push({ k: 'meta', slot: e.slot, d }) }
     this.to(gate, { k: 'ok', cid: h.cid, slot: e.slot, resumed: true }); this.offerTo(e)
   }
   /* 同帳號的連線（在場上的加上排隊中的）最多留 keep 條，從最舊的開始請走 */
@@ -124,12 +132,17 @@ export class World {
     let slot = 0
     if (this.free.length && this.free[0].at <= this.now) slot = this.free.shift().slot; else slot = ++this.top
     const e = { slot, peer: h.peer, uid: h.uid, gate, cid: h.cid, meta: h.meta || {}, soc: {}, key: '', x: 0, y: 0, at: 0, gap: 0, ready: false, away: false, last: null, lost: 0, born: this.now, tok: 5, tokAt: this.now }
-    this.ents.set(slot, e); this.byPeer.set(e.peer, e); this.rekey(e, h.who)
+    /* 這是同帳號的第幾條連線：出手節奏與冷卻記在這底下，重連或換角色編號都接著算 */
+    const used = new Set(); for (const x of this.ents.values()) if (x.uid === h.uid) used.add(x.lane); let n = 0; while (used.has(h.uid + '#' + n)) n++; e.lane = h.uid + '#' + n
+    this.ents.set(slot, e); this.byPeer.set(e.peer, e); this.rekey(e, h.who); this.tie(e)
     if (this.ents.size === 2) this.mobHold = this.now + 1000 /* 第一位原本單機計算野獸，等他把位置送上來再指派 */
     this.out.push(this.joinItem(e)); this.to(gate, { k: 'ok', cid: h.cid, slot, resumed: false }); this.offerTo(e)
     /* 全服第一個人：野獸由他自己算，把世界保存的狀態（屍體補上沒人在線的時間）重送一次 */
     if (this.ents.size === 1) { this.alone = e; this.own.forEach((o, g) => { if (o.rows.size) this.out.push({ k: 'own', g, slot: -1, e: o.epoch, r: this.rowsNow(o) }) }) }
   }
+  /* 分頁編號是誰的：離線後也記著，不讓別的帳號拿去用（本人就回不來了） */
+  tie(e) { this.ties.delete(e.peer); this.ties.set(e.peer, [e.uid, this.now]); this.tieDirty = true; while (this.ties.size > this.cfg.maxTies) { const k = [...this.ties.keys()].find(p => !this.byPeer.has(p)); if (k === undefined) break; this.ties.delete(k) } }
+  knock(uid) { const c = this.cfg; let d = this.doors.get(uid); if (!d) this.doors.set(uid, (d = { n: c.joins, at: this.now })); d.n = Math.min(c.joins, d.n + (this.now - d.at) / c.joinMs); d.at = this.now; if (d.n < 1) return false; d.n--; return true }
   /* 這條連線現在代表哪個角色（同帳號換角色要重連） */
   rekey(e, cid) { const k = whoKey(e.uid, cid); if (e.key === k) return; this.unkey(e); e.key = k; let s = this.byKey.get(k); if (!s) this.byKey.set(k, (s = new Set())); s.add(e) }
   unkey(e) { const s = this.byKey.get(e.key); if (s) { s.delete(e); if (!s.size) this.byKey.delete(e.key) } }
@@ -141,7 +154,7 @@ export class World {
   release(e) { for (const o of this.own) if (o.ent === e) o.ent = null; this.mobAt = 0 }
   remove(e) {
     if (this.ents.get(e.slot) !== e) return
-    this.release(e); this.unkey(e); this.ents.delete(e.slot); this.byPeer.delete(e.peer); this.links.delete(e.slot); this.linkDirty = true
+    this.release(e); this.unkey(e); this.ents.delete(e.slot); this.byPeer.delete(e.peer); this.links.delete(e.slot); this.linkDirty = true; this.tie(e)
     this.free.push({ slot: e.slot, at: this.now + this.cfg.slotRestMs }); this.out.push({ k: 'leave', slot: e.slot })
   }
   queue() {
@@ -155,11 +168,6 @@ export class World {
     e.tok = Math.min(5, e.tok + (this.now - e.tokAt) / 1500); e.tokAt = this.now
     if (e.tok < 1) return; e.tok--
     this.out.push({ k: 'say', slot: e.slot, peer: e.peer, n: e.meta.n || '旅人', t })
-  }
-  clip(e, n) {
-    if (!/^[A-Za-z0-9_]{1,32}$/.test(n) || (e.nClip = (e.nClip || 0) + 1) > 8) return
-    const had = this.clips.names.length; this.clips.add(n)
-    if (this.clips.names.length > had) this.out.push({ k: 'clips', l: this.clips.names.slice(this.nClips) })
   }
 
   /* ---------- 可見關係：隊友、邀請對象互相永遠看得到（低頻） ---------- */
@@ -224,7 +232,7 @@ export class World {
   /* 進場、恢復連線：這個角色的，加上還沒有角色編號時得到的 */
   offerTo(e) { for (const k of new Set([e.key, whoKey(e.uid)])) { const l = this.claims.list(k); if (l.length) this.to(e.gate, { k: 'pay', slot: e.slot, r: l }) } }
   /* 沒回報領到的每五秒重送 */
-  chase() { this.turn++; for (const k of this.byKey.keys()) this.offer(k, this.turn); for (const e of this.ents.values()) if (!e.lost && !e.key.endsWith('|')) { const l = this.claims.list(whoKey(e.uid)); if (l.length) this.to(e.gate, { k: 'pay', slot: e.slot, r: l }) } if (this.turn % 12 === 0) { this.claims.expire(this.now); this.fight.sweep(this.now) } }
+  chase() { this.turn++; for (const k of this.byKey.keys()) this.offer(k, this.turn); for (const e of this.ents.values()) if (!e.lost && !e.key.endsWith('|')) { const l = this.claims.list(whoKey(e.uid)); if (l.length) this.to(e.gate, { k: 'pay', slot: e.slot, r: l }) } if (this.turn % 12 === 0) { this.claims.expire(this.now); this.fight.sweep(this.now); for (const [p, t] of this.ties) if (!this.byPeer.has(p) && this.now - t[1] > this.cfg.tieMs) this.ties.delete(p); for (const [u, d] of this.doors) if (this.now - d.at > this.cfg.joins * this.cfg.joinMs) this.doors.delete(u) } }
   receipt(id) { const m = this.fight.mobs.get(id); return m?.dead ? { sid: this.sid(m), gen: m.gen, book: [...m.led] } : null }
   /* 每隻各自從最後一份快照起算，屍體補上實際經過的時間（沒人主持、交接、伺服器停機都算），重生才不會被拖延 */
   rowsNow(o) { return [...o.rows.values()].map(r => { const m = this.fight.mobs.get(r[0]); if (m.dead) return this.fight.corpse(m, r, this.now); if (r[5] === m.hp && r[1] === m.gen) return r; const c = r.slice(); c[1] = m.gen; c[5] = m.hp; return c }) }
@@ -232,15 +240,17 @@ export class World {
   /* ---------- 存檔 ----------
      平台層每拍問一次 due()，要存就把 save() 回傳的「鍵 → 值」寫進不會消失的地方；寫失敗要呼叫 unsave()。
      死亡、重生、領獎馬上存（最快 0.25 秒一次）；只有血量變動時 2 秒一次；沒變就不寫。
-     world＝世界編號、任期與動作快照（小）；mob:編號＝那一隻的生命、重生代、貢獻名單，有變才寫；pay:格＝還沒領的憑據，分 32 格。 */
+     world＝世界編號、任期與動作快照（小）；mob:編號＝那一隻的生命、重生代、貢獻名單，有變才寫；pay:格＝還沒領的憑據，分 32 格；
+     ties＝最近十五分鐘在線的分頁編號是誰的，最快十秒寫一次。 */
   due(now = this.now) { return this.dirty > 0 && now - this.savedAt >= (this.dirty > 1 ? 250 : 2000) }
   save(now = this.now, all = false) {
     const d = { world: { v: 3, at: now, born: this.born, g: this.own.map(o => [o.epoch, [...o.rows.values()].map(r => [r, o.ats.get(r[0])])]), sen: [...this.fight.casts].filter(([, c]) => now - c.seen < 40000) }, ...this.fight.save(all), ...this.claims.save(all) }
+    if (all || (this.tieDirty && now - this.tieAt >= 10000)) { d.ties = [...this.ties].filter(([p, t]) => this.byPeer.has(p) || now - t[1] < 900000).map(([p, t]) => [p, t[0]]); this.tieDirty = false; this.tieAt = now }
     this.dirty = 0; this.savedAt = now; return d
   }
-  unsave(d) { this.dirty = 2; this.fight.unsave(d); this.claims.unsave(d) }
+  unsave(d) { this.dirty = 2; if (d.ties) this.tieDirty = true; this.fight.unsave(d); this.claims.unsave(d) }
   load(all) {
-    const d = all?.world; this.fight.load(all); this.claims.load(all)
+    const d = all?.world; this.fight.load(all); this.claims.load(all); for (const [p, u] of each(all?.ties)) if (typeof p === 'string' && typeof u === 'string' && !this.byPeer.has(p)) this.ties.set(p, [u, this.now])
     if (d?.v !== 3) return
     if (typeof d.born === 'string' && d.born) this.born = d.born
     each(d.g).forEach((g, i) => {
@@ -271,7 +281,7 @@ export class World {
     this.queue(); if (this.ents.size === 1) this.alone = this.ents.values().next().value
     if (this.n % this.cfg.mobEvery === 0 || this.mobAt === 0) { this.mobAt = this.n; if (this.ents.size > 1) this.assign() }
     if (this.n % 50 === 0) this.chase()
-    if (this.linkDirty) this.relink()
+    if (this.linkDirty) this.relink(); if (this.tieDirty && now - this.tieAt >= 10000) this.dirty = Math.max(this.dirty, 1)
     if (this.vits.size) { this.out.push({ k: 'vit', l: [...this.vits].map(m => [this.gidOf.get(m.id), this.fight.vital(m, now)]) }); this.vits.clear() }
     if (this.hits.size) { for (const [g, l] of this.hits) this.out.push({ k: 'hit', g, l }); this.hits.clear() }
     /* 建議頻率：有上行預算（單一 Durable Object）時按人數平均降；只剩一人時請他安靜，讓物件可以休眠 */

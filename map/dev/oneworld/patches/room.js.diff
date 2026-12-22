@@ -115,7 +115,7 @@
 -      room.transport = transport.name;
 -      transport.start({ status: onStatus, members: onMembers, message: onMsg }, { uid, peerId });
 +      room.transport = transport.name; room.world = transport.world || null;
-+      transport.start({ status: onStatus, members: onMembers, message: onMsg, rate: schedule }, { uid, peerId });
++      transport.start({ status: onStatus, members: onMembers, message: onMsg, rate: schedule, again: () => { needSnap = true; schedule(); } }, { uid, peerId });
      } catch (e) { transport = null; if (!destroyed) st(begin, 5000); }
    }
    function rebuild() { if (destroyed || !transport) return; stats.reconnects++; try { transport.reconnect(); } catch (e) {} }

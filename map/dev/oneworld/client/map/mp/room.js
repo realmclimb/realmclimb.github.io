@@ -201,7 +201,7 @@ export function createRoom(opts = {}) {
       transport = await mkTransport({ stats, peerId, now, setTimeout: st, clearTimeout: ct, getClient: opts.getClient, channel: opts.channel, WebSocket: opts.WebSocket, getCid: opts.getCid });
       if (destroyed) { try { transport.destroy(); } catch (e) {} return; }
       room.transport = transport.name; room.world = transport.world || null;
-      transport.start({ status: onStatus, members: onMembers, message: onMsg, rate: schedule }, { uid, peerId });
+      transport.start({ status: onStatus, members: onMembers, message: onMsg, rate: schedule, again: () => { needSnap = true; schedule(); } }, { uid, peerId });
     } catch (e) { transport = null; if (!destroyed) st(begin, 5000); }
   }
   function rebuild() { if (destroyed || !transport) return; stats.reconnects++; try { transport.reconnect(); } catch (e) {} }
