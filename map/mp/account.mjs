@@ -2,7 +2,7 @@
 import { enableMapPKCE, getClient, ensureSession, withTimeout, SESSION_KEY } from '../../js/sb/client.js'
 
 import { progressOf } from './progress.mjs'
-import { stash, weigh, resume, settle, contents } from './backup.mjs'
+import { stash, weigh, resume, putAway, commit, finish, levelOf } from './backup.mjs'
 
 const FLOW = 'realm.map.oauth'
 const OWNER = 'realm.map.owner'
@@ -52,38 +52,34 @@ function localCopy(store) {
 }
 
 // 只在換 UID 時替換本機資料。備份在 rc_ 和 mp_ 之外，沒有登入憑證，也不會進入雲端快照。
-// 先保存備份與待切換標記，再清換資料；配額不足或中途關頁時，重開仍會先完成讀取。
-// pick.use＝改用這台的備份接續（怎麼決定見 backup.mjs 的 weigh）。沒有就用雲端那一列。
+// 先備份、再記待辦、最後照做。配額不足時什麼都還沒動；中途關頁，重開由 startAccount 開頭的 finish 做完（步驟表在 backup.mjs）。
+// pick.use＝改用這台的備份接續（怎麼決定見 weigh）。沒有就用雲端那一列。
 export function activate(store, uid, row, pick = null) {
   if (row != null && (typeof row !== 'object' || Array.isArray(row))) throw new Error('存檔格式錯誤')
   const m = row?.map1
   if (m != null && (![1,2].includes(m.v) || !m.ls || typeof m.ls !== 'object' || Array.isArray(m.ls)))
     throw new Error('無法辨識的地圖存檔')
   const data = m && progressOf(m)
-  const old = store.getItem(OWNER) || store.getItem('mp_uid')
-  const prev = localCopy(store)
-  if (!store.getItem(SWITCH)) {
-    stash(store, old || 'guest', prev)
-    store.setItem(SWITCH, uid)
-  }
-  for (const k of Object.keys(prev)) store.removeItem(k)
+  if (!store.getItem(SWITCH)) stash(store, store.getItem(OWNER) || store.getItem('mp_uid') || 'guest', localCopy(store))
+  const next = {}
   if (pick?.use) {
-    for (const [k,v] of Object.entries(resume(pick.use.copy,uid,row))) if (ownKey(k)) store.setItem(k,String(v))
+    for (const [k,v] of Object.entries(resume(pick.use.copy,uid,row))) if (ownKey(k)) next[k] = String(v)
   } else if (m) {
-    for (const [k,v] of Object.entries(data)) store.setItem(k,v)
+    Object.assign(next,data)
     const pos = row.map1pos
     const p = pos && (!pos.cid || pos.cid === m.cid) && +pos.t >= +m.t && (!m.sv || +pos.sv >= +m.sv) ? pos : m.pos
     if (Number.isFinite(p?.X) && Number.isFinite(p?.Y)) {
-      store.setItem('mp_pos',JSON.stringify(p))
-      store.setItem('mp_post',String(p.t || m.t || 0))
+      next.mp_pos = JSON.stringify(p)
+      next.mp_post = String(p.t || m.t || 0)
     }
-    store.setItem('mp_saveT',String(m.t || 0))
-    if (m.sv) store.setItem('mp_svt',String(m.t || 0))
-    if (m.sv) for (const k of ['mp_sv','mp_svc']) store.setItem(k,String(m.sv))
+    next.mp_saveT = String(m.t || 0)
+    if (m.sv) Object.assign(next,{mp_svt:next.mp_saveT,mp_sv:String(m.sv),mp_svc:String(m.sv)})
   }
-  store.setItem(OWNER,uid)
-  store.removeItem(SWITCH)
-  if (pick?.use || pick?.asked) settle(store,uid,pick,row)   // 最後才收備份：中途關頁，重開會從頭再比一次
+  next[OWNER] = uid
+  const away = pick?.use || pick?.asked ? putAway(store,uid,pick,row) : {set:{},drop:[]}
+  try { commit(store,{...next,...away.set},away.drop) }
+  catch (e) { if (!away.drop.length) throw e; commit(store,next) }   // 放不下沒選的那幾份：留在原位，下次再問
+  finish(store,ownKey)
 }
 
 // 新版儲存器先暫停，舊版地圖也停止離頁寫回。此時可能有另一個分頁剛切換帳號。
@@ -107,9 +103,9 @@ function chooseCopy(options) {
   const dialog = document.getElementById('accountChoice'), form = dialog.querySelector('form'), old = form.querySelector('button[value="switch"]')
   dialog.querySelector('p').textContent = '這個帳號有不同的進度，沒辦法自動分出該用哪一份，請選擇要繼續的那一份。沒選的會在這台電腦留一份備份。按取消，每一份都不會動。'
   old.hidden = true
-  const added = options.map((text,i) => {
+  const added = options.map(({text,off},i) => {
     const b = document.createElement('button')
-    b.value = 'copy' + i; b.textContent = text; b.style.display = 'block'
+    b.value = 'copy' + i; b.textContent = text; b.disabled = !!off; b.style.display = 'block'
     form.appendChild(b)
     return b
   })
@@ -124,22 +120,23 @@ function chooseCopy(options) {
     dialog.showModal()
   })
 }
-const describe = (where, o, t) => {
-  let lv = 1
-  try { lv = JSON.parse(o.rc_grow).lv || 1 } catch {}
-  return where + '：' + (o.rc_name || '旅人') + '，' + lv + ' 級' + (+t > 1e12 ? '（' + new Date(+t).toLocaleString('zh-TW') + '）' : '')
-}
+const describe = (where, o, t) => where + '：' + (o.rc_name || '旅人') + '，' + (levelOf(o) || (o.rc_grow ? '讀不出等級' : 1)) + (o.rc_grow && !levelOf(o) ? '' : ' 級') +
+  (+t > 1e12 ? '（' + new Date(+t).toLocaleString('zh-TW') + '）' : '')
 
 // 失敗就丟出去，由 index.html 的 accountStart 決定能不能先玩本機進度，並且再叫一次（job 的說明也在那裡）
 export async function startAccount(job = {}) {
   const $ = id => document.getElementById(id)
   // 12-17 上一頁按了登出：遊戲讀資料、存檔器啟動之前，先照切換帳號的方式備份本機角色（可能有未上雲的進度，不含憑證），再清掉回到訪客
+  // 上次換帳號或登出做到一半就關頁：先照待辦做完，再看其他的
+  finish(localStorage, ownKey)
   const signedOut = localStorage.getItem(SIGNOUT)
   if (signedOut) {
-    const mine = localCopy(localStorage)
-    if (signedOut !== '?') try { stash(localStorage, signedOut, mine) } catch (e) {}
-    for (const k of Object.keys(mine)) localStorage.removeItem(k)
-    for (const k of [OWNER, SWITCH, SESSION_KEY, KEPT, SIGNOUT]) localStorage.removeItem(k)
+    // 結尾的驚嘆號＝玩家同意沒有備份也要登出（或進度已確定在雲端）。沒有同意、又備份不了，就不登出，角色照舊
+    let safe = signedOut.endsWith('!')
+    const who = signedOut.replace(/!$/, '')
+    try { if (!localStorage.getItem(SWITCH)) stash(localStorage, who === '?' ? 'guest' : who, localCopy(localStorage)); safe = true } catch (e) {}
+    if (safe) { commit(localStorage, {}, [OWNER, SESSION_KEY, KEPT, SIGNOUT]); finish(localStorage, ownKey) }
+    else localStorage.removeItem(SIGNOUT)
   }
   const title = $('accountStatus'), login = $('googleLogin')
   const cb = callback(location.href)
@@ -232,7 +229,7 @@ export async function startAccount(job = {}) {
       stopSync()
       // 這一頁不動本機資料：重試中的存檔讀到的仍是完整角色，不會把空資料送上雲端（Astra T115 重現）。
       // 重新整理後在任何遊戲程式啟動前，才清除這個帳號的本機資料（見 startAccount 開頭）。
-      localStorage.setItem(SIGNOUT, uid || '?')
+      localStorage.setItem(SIGNOUT, (uid || '?') + (kept ? '' : '!'))
       sessionStorage.removeItem('mp_reload')
       // 等遠端撤銷完成（或逾時）才重新整理一次；SIGNED_OUT 事件在這一頁只停同步，不搶先重新整理
       await withTimeout(auth.signOut({scope:'local'}), 8000, '登出').catch(() => {})
@@ -270,8 +267,9 @@ export async function startAccount(job = {}) {
     if (w.way !== 'ask') return w
     job.login = true
     const start = $('bStart'), out = $('googleLogout'), m = row?.map1
-    const picks = [...m?.ls ? [undefined] : [], ...w.open]   // undefined＝雲端那份
-    const texts = picks.map(b => b ? describe('這台電腦',contents(b.copy),Math.max(+b.copy.mp_svt || 0,+b.copy.mp_post || 0)) : describe('雲端',m.ls,m.t))
+    const picks = [undefined, ...w.open]   // undefined＝雲端那份
+    const texts = picks.map(b => !b ? {text: m?.ls ? describe('雲端',m.ls,m.t) : '雲端：還沒有角色，從頭開始'} :
+      b.copy ? {text: describe('這台電腦',b.copy,Math.max(+b.copy.mp_svt || 0,+b.copy.mp_post || 0))} : {text: '這台電腦：有一份讀不出來的備份，會原樣留著', off: true})
     for (;;) {
       start.disabled = true
       n = await chooseCopy(texts)

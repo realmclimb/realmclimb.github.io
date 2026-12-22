@@ -286,6 +286,7 @@ async function refreshTok() { try { const g = await SV.client.auth.getSession();
 function restore(m, mp, csv) {
   let changed = false;
   const data = progressOf(m);
+  ls.set('mp_yield', String(csv));   /* 寫到一半關頁：下次開頁一定再讀一次雲端，不會把半新半舊的內容當成新進度 */
   // 雲端快照可能在取得技能／物品之前建立。讀回時清掉本機獨有的舊值，避免復活已丟棄的錢袋等。
   for (const k of Object.keys(localStorage)) {
     if (accepts(k, data.rc_cid) && !(k in data) && (CORE.test(k) || PERCHAR.test(k) || ['rc_tut','rc_wp','rc_qual'].includes(k))) {
@@ -303,6 +304,7 @@ function restore(m, mp, csv) {
   ls.set('mp_uid', SV.uid);
   remember(m);
   saver.adopt(csv, +m.t); ls.set(K.legacyT, String(+m.t || 0));
+  ls.set('mp_yield', '');
   LOG('雲端存檔比本機新，已讀回', Object.keys(m.ls).length, '個欄位');
   if (changed) { let done = null; try { done = sessionStorage.getItem('mp_reload'); } catch (e) {} const tag = SV.uid + ':' + csv + ':' + m.t; if (done !== tag) { try { sessionStorage.setItem('mp_reload', tag); } catch (e) {} saver.pause('restore'); location.reload(); return true; } }
   return false;

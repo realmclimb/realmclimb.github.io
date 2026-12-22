@@ -25,18 +25,20 @@ class Store {
   get length() { return this.m.size }
   key(i) { return [...this.m.keys()][i] ?? null }
   getItem(k) { return this.m.has(k) ? this.m.get(k) : null }
-  setItem(k, v) { this.m.set(k, String(v)) }
-  removeItem(k) { this.m.delete(k) }
+  // fuse＝再寫幾次之後分頁就被關掉（之後什麼都寫不進去）；ops＝寫了幾次
+  step() { if (this.fuse === 0) throw Error('分頁已關閉'); if (this.fuse > 0) this.fuse--; this.ops = (this.ops || 0) + 1 }
+  setItem(k, v) { this.step(); this.m.set(k, String(v)) }
+  removeItem(k) { this.step(); this.m.delete(k) }
 }
 const flush = async () => { for (let i = 0; i < 40; i++) await new Promise(r => setImmediate(r)) }
 
 /* server：account（帳號程式 ok／404）、token（換憑證 ok 或錯誤代碼）、row（雲端存檔）、get（player_get ok／cut／hang） */
 function open(t, local, server = {}) {
   const S = Object.assign({ account: 'ok', token: 'ok', row: CLOUD, get: 'ok', imports: [], tokens: 0, signups: 0, reloads: 0, asked: [] }, server)
-  const store = new Store(local), session = new Store(), els = {}, wins = {}
+  const store = Object.assign(new Store(local), { fuse: server.fuse }), session = new Store(), els = {}, wins = {}
   // 選擇視窗：S.pick(按鈕文字們) 回傳要按第幾個，-1 是取消。createElement 只有它會用到
   const dialog = els.accountChoice = { p: {}, sw: { value: 'switch' }, more: [], returnValue: '', querySelector: q => q === 'p' ? dialog.p : q === 'form' ? form : dialog.sw,
-    showModal() { S.asked.push(dialog.more.map(b => b.textContent)); const n = (S.pick || (() => -1))(S.asked.at(-1)); dialog.returnValue = n < 0 ? '' : dialog.more[n].value; queueMicrotask(() => dialog.onclose()) } }
+    showModal() { if (dialog.more.length) S.asked.push(dialog.more.map(b => b.textContent)); const n = dialog.more.length ? (S.pick || (() => -1))(S.asked.at(-1)) : -1; dialog.returnValue = n < 0 ? S.yes && !dialog.more.length ? 'switch' : '' : dialog.more[n].value; queueMicrotask(() => dialog.onclose()) } }
   const form = { querySelector: () => dialog.sw, appendChild: b => dialog.more.push(b) }
   const el = id => els[id] ||= { id, hidden: ['googleLogin', 'bNew', 'googleLogout', 'accountRetry'].includes(id), disabled: ['bStart', 'bNew'].includes(id), textContent: id === 'bStart' ? '開始試玩（訪客）' : '', remove() {} }
   const listeners = [], tell = (ev, s) => listeners.forEach(f => f(ev, s))
@@ -56,6 +58,7 @@ function open(t, local, server = {}) {
       },
       refreshSession: s => swap(s.refresh_token),
       async signInAnonymously() { S.signups++; const s = JSON.parse(auth(guest('new'))); store.setItem(AUTH, JSON.stringify(s)); return { data: { session: s, user: s.user }, error: null } },
+      async signOut() { store.removeItem(AUTH); tell('SIGNED_OUT', null); return { error: null } },
       onAuthStateChange(f) { listeners.push(f) },
     },
     async rpc() { if (S.get === 'hang') await new Promise(ok => { S.release = ok }); return S.get === 'cut' ? { data: null, error: { message: 'Failed to fetch' } } : { data: S.row, error: null } },
@@ -63,7 +66,7 @@ function open(t, local, server = {}) {
   sb.__reset(); sb.enableMapPKCE(); sb.__setClient(client)
   let now = 0; const timers = []
   const set = (f, ms) => { const o = { at: now + ms, f }; timers.push(o); return o }, clear = o => { const i = timers.indexOf(o); if (i >= 0) timers.splice(i, 1) }
-  const globals = { document: { getElementById: el, createElement: () => ({ style: {}, remove() { dialog.more.splice(dialog.more.indexOf(this), 1) } }) }, localStorage: store, sessionStorage: session, history: { replaceState() {} },
+  const globals = { document: { getElementById: el, querySelectorAll: () => [], createElement: () => ({ style: {}, remove() { dialog.more.splice(dialog.more.indexOf(this), 1) } }) }, localStorage: store, sessionStorage: session, history: { replaceState() {} },
     location: { href: 'https://x/', search: '', reload() { S.reloads++ } }, addEventListener: (k, f) => { (wins[k] ||= []).push(f) }, dispatchEvent() {} }
   const old = {}
   for (const k in globals) { old[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { value: globals[k], configurable: true, writable: true }) }
@@ -283,4 +286,87 @@ test('寫到一半關頁：重開照樣接回四級', async t => {
   g.store.setItem = (k, v) => { if (off || k === 'rc_grow' && v.includes('4')) { off = true; throw Error('關頁') } put(k, v) }
   await g.wait(100); assert.ok(off); assert.deepEqual(copies(g), [4])
   const next = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3)); assert.equal(level(next.store), 4); assert.equal(next.store.getItem('realm.map.switch'), null)
+})
+
+test('殘缺、讀不懂的舊備份：原封不動留著、選擇視窗看得到；缺編號的選了就能接續', async t => {
+  const { rc_cid, ...lost } = played(5, 3, 4), old = JSON.stringify({ ...lost, rc_inv_ca: '背包' })
+  // 目前這份要離開：不能蓋掉任何一種認不得的原件
+  for (const text of [old, '{"rc_name":', JSON.stringify({ ...save(4), rc_grow: '壞掉' }), JSON.stringify({ rc_inv_ca: '背包' }), '[]']) {
+    const g = await to(t, { ...played(5, 3, 7), 'realm.map.owner': A, [LOCALS + A]: text }, member(B), CLOUD)
+    assert.equal(g.store.getItem(LOCALS + A), text); assert.equal(JSON.parse(JSON.parse(g.store.getItem(LOCALS + A + '.2')).rc_grow).lv, 7)
+    const back = await to(t, asUser(g, member(A)), member(A), cloudOf(5, 3))   // 取消：都在
+    assert.equal(back.S.asked[0].length, 3, text); assert.equal(back.store.getItem(LOCALS + A), text)
+  }
+  let g = await to(t, { ...fork, [LOCALS + A]: old }, member(A), cloudOf(5, 3), { pick: () => 1 })
+  assert.match(g.S.asked[0][1], /這台電腦.*4 級/); assert.equal(level(g.store), 4); assert.equal(g.store.getItem('rc_cid'), 'ca'); assert.equal(g.store.getItem('rc_inv_ca'), '背包')
+  // 選了雲端：讀不懂的那份收起來，內容一個字不少
+  g = await to(t, { ...fork, [LOCALS + A]: '{"rc_name":' }, member(A), cloudOf(5, 3), { pick: () => 0 })
+  assert.match(g.S.asked[0][1], /讀不出來/); assert.equal(JSON.parse(g.store.getItem('realm.map.past.' + A))[0].raw, '{"rc_name":')
+  // 只有設定、沒有角色的不算
+  g = await to(t, { ...fork, [LOCALS + A]: '{"rc_qual":"low"}' }, member(A), cloudOf(5, 3)); assert.equal(g.S.asked.length, 0)
+})
+test('舊版登出清到一半留下的殘骸：不會蓋掉完整備份，也不會變成一級補存上去', async t => {
+  for (const synced of [3, 4]) {   // 四級有沒有上過雲都一樣
+    const whole = played(5, synced, 4), { rc_grow, mp_svh, ...rest } = whole
+    let g = open(t, { ...rest, 'realm.map.owner': A, 'realm.map.signout': A, [LOCALS + A]: JSON.stringify(whole) }); await g.wait(1000)
+    assert.deepEqual(copies(g), [4])
+    g = await to(t, asUser(g, member(A)), member(A), cloudOf(5, synced)); assert.equal(level(g.store), 4)
+  }
+})
+
+/* 步驟表（backup.mjs 開頭）逐步切斷：在每一次寫入前關頁，重開時再在每一次寫入前關頁，第三次才讓它做完。 */
+const ofA = { ...played(5, 3, 4), rc_inv_ca: '背包', rc_quest_act1_ca: '02', 'realm.map.owner': A }
+const ofB = { ...fork, rc_inv_cb: '乙的背包', [LOCALS + A]: JSON.stringify({ ...played(5, 3, 4), rc_inv_ca: '背包', rc_quest_act1_ca: '02' }) }
+const FLOWS = {
+  '甲換到乙': { data: ofA, user: member(B), row: CLOUD },
+  '登出甲': { data: { ...ofA, 'realm.map.signout': A }, user: member(A), row: cloudOf(5, 3) },
+  '乙換回甲（自動接續）': { data: ofB, user: member(A), row: cloudOf(5, 3) },
+  '乙換回甲（選這台的）': { data: ofB, user: member(A), row: cloudOf(7, 6), pick: list => list.findIndex(x => x.includes('這台') && x.includes('4 級')) },
+  '乙換回甲（選雲端的）': { data: ofB, user: member(A), row: cloudOf(7, 6), pick: () => 0 },
+  '訪客甲換到乙，甲已有另一份備份': { data: { ...ofA, rc_grow: '{"lv":7}', [LOCALS + A]: JSON.stringify(played(5, 3, 4)) }, user: member(B), row: CLOUD },
+}
+const roleOf = store => JSON.stringify([...store.m].filter(([k]) => k.startsWith('rc_')).sort())
+// 整個瀏覽器裡找得到的甲的四級（本機、備份、玩家沒選的、還沒做完的待辦）
+const holds = (store, lv = 4) => [...store.m].some(([k, v]) => k.startsWith('realm.map.') && v.replaceAll('\\', '').includes('{"lv":' + lv + '}')) || store.getItem('rc_cid') === 'ca' && level(store) === lv
+for (const [name, f] of Object.entries(FLOWS)) test('每兩步之間關頁都保得住：' + name, async t => {
+  const start = async (data, fuse) => { const g = open(t, data, { row: f.row, pick: f.pick, fuse }); await g.wait(1000); return g }
+  const first = { ...f.data, [AUTH]: auth(f.user) }, whole = await start(first), good = new Set([roleOf(new Store(f.data)), roleOf(whole.store)])
+  const total = whole.store.ops; assert.ok(total > 5)
+  const look = async (g, at) => {
+    assert.ok(holds(g.store), at + '：四級不見了')
+    // 這時帳號程式剛好載不到：能按開始的話，內容一定是完整的那一份，不會讓人玩半份
+    const p = open(t, Object.fromEntries(g.store.m), { account: 404 }); await p.wait(1000)
+    if (p.can()) assert.ok(good.has(roleOf(p.store)), at + '：讓人玩到清了一半的角色')
+  }
+  let cuts = 0
+  for (let n = 0; n < total; n++) {
+    const one = await start(first, n), left = Object.fromEntries(one.store.m)
+    assert.equal(one.store.fuse, 0); await look(one, name + ' 第 ' + n + ' 步')
+    for (let m = 0; ; m++) {
+      const two = await start(left, m); if (two.store.fuse > 0 || two.store.ops < m) break
+      if (m % 3 === 0) await look(two, name + ' 第 ' + n + '、' + m + ' 步')
+      if (m > 200) assert.fail('一直做不完')
+      const end = await start(Object.fromEntries(two.store.m))
+      assert.equal(roleOf(end.store), roleOf(whole.store), name + ' 第 ' + n + '、' + m + ' 步之後結果不同')
+      cuts++; assert.ok(holds(end.store)); assert.equal(end.store.getItem('realm.map.switch'), null); assert.equal(end.store.getItem('realm.map.signout'), null); assert.equal(end.store.getItem('realm.map.room'), null)
+    }
+  }
+  t.diagnostic('切斷 ' + total + ' 處，連續切兩次共 ' + cuts + ' 種')
+  // 做完之後回到甲（雲端還是三級）：四級接得上，或列在選項裡
+  if (name.startsWith('甲') || name.startsWith('登出')) assert.equal(level((await to(t, asUser(whole, member(A)), member(A), cloudOf(5, 3))).store), 4)
+})
+test('在標題按登出，每一步關頁：四級都在；沒完成的登出就當沒發生或做完', async t => {
+  for (let n = 0; ; n++) {
+    const g = await to(t, ofA, member(A), cloudOf(5, 3), { yes: true }); g.store.ops = 0; g.store.fuse = n
+    void g.el('googleLogout').onclick(); await g.wait(2000)
+    const done = g.store.fuse > 0; assert.ok(holds(g.store), n + '')
+    const next = open(t, Object.fromEntries(g.store.m), { row: cloudOf(5, 3) }); await next.wait(1000); assert.ok(holds(next.store))
+    const back = await to(t, asUser(next, member(A)), member(A), cloudOf(5, 3)); assert.equal(level(back.store), 4, '第 ' + n + ' 步')
+    if (done) break
+    assert.ok(n < 50)
+  }
+})
+test('備份寫不進去：不登出、不換帳號，角色照舊能玩', async t => {
+  const g = open(t, { ...ofA, 'realm.map.signout': A }), put = g.store.setItem.bind(g.store); g.store.setItem = (k, v) => { if (k.startsWith(LOCALS)) throw Error('滿了'); put(k, v) }
+  await g.wait(1000); assert.equal(level(g.store), 4); assert.equal(g.store.getItem('realm.map.signout'), null); assert.ok(g.can())
 })

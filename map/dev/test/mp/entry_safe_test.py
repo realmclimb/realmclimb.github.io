@@ -364,6 +364,37 @@ def swap_fork(p, api):
     assert p.locator('#mpAsk').count() == 0 and '"lv\\":6' in get(p, 'realm.map.past.' + A)
 
 
+FUSE = """(()=>{const n=sessionStorage.getItem('fuse');if(n===null)return;sessionStorage.removeItem('fuse');let left=+n;window.cut=false
+for(const f of ['setItem','removeItem']){const old=Storage.prototype[f];Storage.prototype[f]=function(...a){if(this===localStorage&&left--<=0){window.cut=true;throw Error('分頁已關閉')}return old.apply(this,a)}}})()"""
+
+
+def cut_logout(p, api):
+    """登出清除、換帳號寫入，做到第幾步分頁就被關掉：重開、再登入甲，四級都接得上。真的瀏覽器儲存空間。"""
+    p.add_init_script(FUSE)
+    cuts = 0
+    for way in ('logout', 'switch'):
+        for n in (0, 1, 2, 3, 4, 6, 9, 12, 15):
+            api.rows, api.writes = {A: cloud(5, 3), B: cloud(9, 8, 'x', 'cb', '雲端')}, []
+            p.goto(p.url.split('/map/')[0] + '/map/privacy.html')
+            extra = {'realm.map.signout': A} if way == 'logout' else {}
+            p.evaluate("([d,n])=>{localStorage.clear();for(const k in d)localStorage[k]=d[k];sessionStorage.fuse=n}",
+                       [{**MINE, 'rc_grow': '{"lv":4}', 'rc_inv_ca': '背包', AUTH: json.dumps(session(A if way == 'logout' else B, linked=True)), **extra}, n])
+            home = p.url.replace('privacy.html', 'index.html?mp=1&q=low')
+            p.goto(home, wait_until='domcontentloaded')
+            p.wait_for_function('window.cut||!bStart.disabled')
+            p.wait_for_timeout(400)
+            cuts += p.evaluate('!!window.cut')
+            api.errors.clear()   # 被切斷的那一頁當然會出錯
+            sign_in(p, A)
+            can(p)
+            assert get(p, 'rc_grow') == '{"lv":4}' and get(p, 'rc_inv_ca') == '背包', (way, n, get(p, 'rc_grow'))
+            synced(p)
+            assert api.rows[A]['map1']['ls']['rc_grow'] == '{"lv":4}' and all(w[3] == '{"lv":4}' for w in api.writes if w[0] == A), (way, n, api.writes)
+            assert not api.errors, api.errors
+    assert cuts >= 16, cuts
+    print('    真的切斷', cuts, '次', flush=True)
+
+
 def usual(p, api):
     can(p)
     synced(p)
@@ -400,6 +431,7 @@ def main():
         there = {**{k: v for k, v in MINE.items() if k.startswith(('rc_', 'mp_'))}, 'rc_grow': '{"lv":4}'}
         go('換帳號_兩邊各有新進度', Backend(rows={A: cloud(7, 6, 'x'), B: others[B]}), {'rc_cid': 'cb', 'rc_name': '雲端', 'rc_look': 'e30=', 'rc_grow': '{"lv":8}', 'mp_sv': '9', 'mp_svc': '9',
             'realm.map.owner': B, 'mp_uid': B, 'realm.map.local.' + A: json.dumps(there)}, swap_fork, session(A, linked=True))
+        go('換帳號_做到一半關頁', Backend(rows=dict(others)), MINE, cut_logout, session(A, linked=True))
         if choice:
             go = lambda *a: None
         go('舊訪客憑證作廢', Backend(auth='gone', rows=dict(same)), old, dead, session(A, -600))

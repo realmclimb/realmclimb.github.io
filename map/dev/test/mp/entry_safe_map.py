@@ -67,7 +67,14 @@ def run(b, url, name, api, data, sess, online, create=False):
         hud = p.inner_text('#mpHud')
         p.screenshot(path=str(out / f'地圖_{name}.jpg'), type='jpeg', quality=85)
         if online:
-            p.wait_for_function('RCMP.saver.state==="synced"&&!window.RC_ENTRY')
+            # 軟體算圖一格常要好幾秒，雲端回應排不上就會逾時。先記下每格時間，再停掉 3D 迴圈等同步（同 focus/real_keys.py）
+            slow = p.evaluate("()=>new Promise(ok=>{let n=0,t=performance.now();const f=()=>++n<4?requestAnimationFrame(f):ok((performance.now()-t)/4000);requestAnimationFrame(f)})")
+            sv = p.evaluate('RCMP.dbg().sv')
+            t1 = time.time()
+            p.evaluate('__dbg.manual(true)')
+            p.evaluate("dispatchEvent(new Event('online'))")
+            p.wait_for_function('RCMP.saver.state==="synced"&&!window.RC_ENTRY', polling=200, timeout=60000)
+            print(f"    每格 {slow:.1f} 秒，停下前 {sv['state']}（逾時 {sv['fail']} 次）；停下 3D 後 {time.time() - t1:.1f} 秒同步完成", flush=True)
             assert api.writes and all(w[0] == online for w in api.writes) and json.loads(api.writes[-1][3])['exp'] == 5, api.writes
         else:
             assert p.evaluate('!!window.RC_ENTRY&&RCMP.writable') and not api.writes and not api.signups and '單機' in hud and '本機' in hud, (hud, api.writes)
@@ -88,6 +95,7 @@ url = f'http://127.0.0.1:{srv.server_port}/map/index.html?mp=1&q=low'
 both = {A: full(5, 3), B: full(9, 8, 'x', 'cb', '雲端')}
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
+    run(b, url, '對照_一切正常', Backend(rows={A: full(5, 3)}), MINE, session(A), A)
     run(b, url, '程式404_老玩家', Backend(404, rows={A: full(5, 3)}), MINE, session(A), A)
     run(b, url, '舊訪客憑證作廢', Backend(auth='gone', rows={A: full(5, 3)}), {k: v for k, v in MINE.items() if k != 'realm.map.owner'}, session(A, -600), None)
     run(b, url, '讀不到雲端角色', Backend(cut=True, rows=both), MINE, session(B, linked=True), None)
