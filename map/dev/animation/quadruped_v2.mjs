@@ -119,7 +119,7 @@ export function animal(T, m, skin) {
     recoil = 0,
     toss = 0
   const lunge = { key: '', since: 0, now: 0, size: 0, dir: new T.Vector3(), v: new T.Vector3() }
-  const slew = [0, 0, 0, 0, 0, 0, 0]
+  const slew = [0, 0, 0, 0, 0, 0, 0, 0]
   let baseHeading = 0,
     previousState
   const hipAt = new T.Vector3(),
@@ -217,13 +217,14 @@ export function animal(T, m, skin) {
     const target = st === 'roam' ? 0.39 * Math.sin(t * 1.67) + 0.16 * Math.sin(t * 3.9) : clamp(gaze, 0.88) * (1 - ease((Math.abs(gaze) - 1.9) / 0.8))
     look = follow(look, calm ? target : 0, action ? 19 : 8, dt)
     rock = follow(rock, calm ? accel : 0, 11, dt)
-    const feint = st === 'chase' && wolf ? c.v2Feint || 0 : 0
     const hurt = st === 'stag' && previousState !== 'stag' && !fresh
     previousState = st
     // 12-22 實戰逐格量：招式被打斷、受擊的那一格，蹲伏與後縮的疊加量從 1 直接歸零或跳滿，頭會單格甩 1.5 公尺。
     // 每個疊加量限制變化速度（約三格走完），第一格就看得到反應，但不會斷開。
     recoil += clamp(Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9)) - recoil, fresh ? 1 : dt * 24)
     const ramp = (k, v) => (slew[k] = fresh ? v : slew[k] + clamp(v - slew[k], dt * 20))
+    // 假動作的節拍在硬直時照樣走，回到追擊那格可能已經踏到一半
+    const feint = (slew[7] = fresh ? 0 : slew[7] + clamp((st === 'chase' && wolf ? c.v2Feint || 0 : 0) - slew[7], dt * 6))
     // 岩羊只有一段輕受擊片段，重擊看不出差別。硬直 0.35 秒以上時整隻被打退：後腿坐低、前半身離地仰起、
     // 頭角甩向受力那一側，撐到硬直過半再晃一下站穩。四蹄由 limb 鎖在原地，靠肘膝吸收。
     const heavy = goat && st === 'stag' && c.stagD >= 0.35 ? c.t / c.stagD : -1
