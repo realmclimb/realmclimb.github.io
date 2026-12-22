@@ -82,7 +82,7 @@ for pre in sys.argv[1:]:
     )
     result = {}
     for key in dict.fromkeys(k[1] for k in K):
-        for armed in [0, 1]:
+        for armed in sorted(set(k[0] for k in K)):
             ix = np.where(
                 [
                     k[1] == key and k[0] == armed and not (k[1] == "idle" and k[2] < 15)

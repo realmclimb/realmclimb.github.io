@@ -111,7 +111,7 @@ function contactArc(T, root, shoulder) {
 
 function player(T, root, skin, floor) {
   const brake = settling(T, root, skin)
-  let state, clipName, unoccupied
+  let state, clipName, unoccupied, shore = 0
   const action = baseAction(T, root, skin)
   const followArm = armRelease(T, root)
   const followDash = dashChest(T, root)
@@ -158,6 +158,7 @@ function player(T, root, skin, floor) {
   function reset() {
     restore()
     brake?.reset()
+    shore = 0
     action?.reset()
     clearGround()
   }
@@ -186,6 +187,7 @@ function player(T, root, skin, floor) {
     applied = false
   }
   function sample(dt, P, c, name, v, enabled) {
+    shore = P.swim ? .36 : Math.max(0, shore - dt)
     if (!enabled || c.dead || P.swim || P.climb || !P.onG || c.hop) {
       if (applied || x !== undefined) clearGround()
       brake?.reset()
@@ -220,8 +222,8 @@ function player(T, root, skin, floor) {
     // 第一刀由待機起手，上限放低讓手先收後出；接刀已有上一刀的餘勢，維持原值。
     // 停頓結束時四肢一起接回受擊姿勢，避免上身還沒卸力、下半身先跳到下一格。
     const limit = roll ? 16 : recoil ? 12 : atk ? (atk.code === 0 ? 17 : 26) : 20
-    pose.mix(dt, weight, limit, hold, roll ? 23 : limit)
-    lower.mix(dt, recoil ? weight : 0, 13)
+    pose.mix(dt, weight, limit, hold, roll ? 23 : recoil ? 17 : limit)
+    lower.mix(dt, recoil ? weight : 0, c.sword?.parent === upper ? 16 : 13)
     retreat = c.dodge?.kind === 'back' ? c.dodge : null
     lastStrike = atk?.done ? atk : null
 
@@ -320,18 +322,21 @@ function player(T, root, skin, floor) {
     }
     followArm(dt, c)
     action?.sample(dt, P, c, name, enabled)
-    state=c
-    clipName=name
-    unoccupied=free
+    state = c
+    clipName = name
+    unoccupied = free
     rolling = roll
     carried = c.sword
-    planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
+    // 女角較長的腿，輕受擊中段兩腳同時接地。首尾仍由打擊反應及收勢帶動。
+    const braceFeet = action?.female && c.hurt?.t > .08 && c.hurt.t < c.hurt.lock - .09
+    planted = !c.dodge && !atk && !cast && (!c.hurt || braceFeet) && !c.stun && !c.blkT
   }
   function orient(group, P) {
     if (applied) group.rotation.y += arc(P.head - yaw)
     else if (P.climb) action?.face(group, P)
   }
   function ground(dt, group, P, terrain, ramp) {
+    action?.grip()
     if (!applied) return
     height = P.y
     if (!ramp && (!terrain || walking)) {
@@ -360,8 +365,11 @@ function player(T, root, skin, floor) {
       deck.solve(Math.atan((ramp(x - dx, z - dz) - ramp(x + dx, z + dz)) / .68))
       root.position.y = base.y
     }
-    feet.solve(group, root, dt, surface, height, planted, low, ramp)
-    brake?.apply(dt,clipName,state,unoccupied)
+    // 收鎬期間調腿後再讓腳底找地。跑步轉待機則要保留落腳前的支撐點。
+    const mining = !rolling && brake?.harvesting && (clipName === 'MH_IDLE0' || clipName === 'MH_IDLE')
+    if (mining) brake.apply(dt, clipName, state, unoccupied)
+    feet.solve(group, root, dt, surface, height, planted, low, ramp, undefined, shore > 0 ? 1.5 : 2.8)
+    if (!mining) brake?.apply(dt, clipName, state, unoccupied)
     // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
     if (retreat) {
       const t = retreat.t / retreat.G.dur
