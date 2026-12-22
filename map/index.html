@@ -2999,8 +2999,20 @@ function growFx(r,why){const up=r.up;
 function growExp(n,why){const r=growCalc(n);if(!r)return;GROW.lv=r.lv;GROW.exp=r.exp;GROW.pts=r.pts;GROW.orb=r.orb;growFx(r,why);growSave(r.up?'level':'exp');growHud()}
 // 12-18 T182 稽核：交回信時升級、天賦球、任務完成報酬三則同時跳出。天賦球提醒改成等任務完成提示、對話和排隊中的訊息都退下再出（最多等 20 秒）。
 function orbToast(up,t0){setTimeout(()=>{const busy=window.RC_MODAL||toastQ.length||document.querySelector('.rcq-toast:not([hidden])');if(busy&&Date.now()-t0<20000)return orbToast(up,t0);toast('獲得天賦球 ×'+up+'，'+skillOpenHint()+'學習技能')},1400)}
-function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y}}));if(!C)return;
- const g=GMON[m.sp];if(!g)return;try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}if(SV2)v2Orbs(m)}
+function growKill(m){const c=m.cb,C=GROW.core;window.dispatchEvent(new CustomEvent('rc:kill',{detail:{sp:m.sp,lv:c.lv,elite:!!c.elite,x:m.net?.deathX??m.X,y:m.net?.deathY??m.Y,claim:claimId(m)}}));if(!C)return;
+ const g=GMON[m.sp];if(!g)return;if(m.claim)return claimPay(m.sp,c.lv||1,!!c.elite,g,claimId(m));try{const k=m.sp,n=GROW.kc[k]||0;GROW.kc[k]=n+1;const x=C.killExp(C.monStats(g[0],c.lv||1,!!g[1]).exp,c.lv||1,GROW.lv,n,!!g[1])*DEMO_KILL_K;if(x>0)growExp(x,'kill');else growSave('kill')}catch(e){}if(SV2)v2Orbs(m)}
+/* 12-22 Astra B18-1：任務首領（主線 04 夜鉤猞、09 沼背獸）任務沒往下走時可以再打，但每場遭遇只結算一次。
+   m.claim＝任務遭遇識別，加上角色編號就是收據（經驗在 rc_grow＋帳本，金幣素材在背包＋帳本，見 loot.mjs）。
+   天賦球跟著經驗這張收據；存檔失敗不算領過，每 5 秒再補一次，補上之前重打也不多給。 */
+function claimId(m){return m.claim?m.claim+':'+(localStorage.getItem('rc_cid')||''):''}
+const CLAIMING=new Set();
+function claimPay(sp,lv,elite,g,rc){if(CLAIMING.has(rc)||growPaid(rc))return;CLAIMING.add(rc);
+ const pay=left=>{const C=GROW.core,n=GROW.kc[sp]||0,x=C.killExp(C.monStats(g[0],lv,!!g[1]).exp,lv,GROW.lv,n,!!g[1])*DEMO_KILL_K;
+  GROW.kc[sp]=n+1;const r=growExpOnce(x,'kill',rc);
+  if(!r.ok||r.already)GROW.kc[sp]=n;
+  if(!r.ok&&left>0)return void setTimeout(()=>pay(left-1),5000);
+  CLAIMING.delete(rc);if(r.ok&&!r.already&&SV2)v2Orbs({sp,cb:{elite}})};
+ pay(60)}
 // 12-17 製作人選 C3-B：同隊隊友擊倒、自己沒出傷但在 40 m 內 → 只分全額經驗（不發 rc:kill，所以沒有掉落、不算任務擊殺、不佔首殺加成）
 function growShare(m){
  const C=GROW.core,g=GMON[m.sp],lv=m.cb.lv||1
@@ -6400,7 +6412,7 @@ if(rcRules.V2_RELEASE)rcRules.applyMobs(MOBCB)
 trial?.apply(MOBCB)
 
 // 12-15 試玩版：夜鉤猞平常不出現，任務 04 事件呼叫 __demo.lynx(true, X, Y) 才出場（撲向觀測台）；lynx(false) 收回
-window.__demo=Object.assign(window.__demo||{},{lynx(on,X,Y){window.__lynxWant={on,X,Y};for(const m of MOBS){if(m.sp!=='lynx')continue;m.hide=!on;if(!on)continue;if(X!==undefined){let x=X,y=Y;   /* 12-16 製作人：出現太突然、從背後被打 → 玩家在附近時改成出現在鏡頭正前方 12～18 m，面向玩家 */
+window.__demo=Object.assign(window.__demo||{},{lynx(on,X,Y){window.__lynxWant={on,X,Y};for(const m of MOBS){if(m.sp!=='lynx')continue;m.hide=!on;if(!on)continue;m.claim=QLYNX?'boss:04':'';if(X!==undefined){let x=X,y=Y;   /* 12-16 製作人：出現太突然、從背後被打 → 玩家在附近時改成出現在鏡頭正前方 12～18 m，面向玩家 */
   if(Math.hypot(P.X-X,P.Y-Y)<30){const v=camera.getWorldDirection(new THREE.Vector3()),l=Math.hypot(v.x,v.z)||1,fx=v.x/l,fy=-v.z/l;
    // 使用落點的高度及面向檢查完整身長，不能拿上一個出生點的高度來判台階。
    // 12-18 製作人決定（第一幕改進清單 06 B）：從合法落點中優先挑「交回操作時看得到」的位置。
@@ -9220,7 +9232,7 @@ function lynxSync(){
  if(!free||!LYNX_HOME)return;
  // 任務資料和野獸模型誰先載好不一定，每次都補上還沒放出來的夜鉤猞
  for(const m of MOBS){if(m.sp!=='lynx'||m.lynxFree)continue;
-  m.lynxFree=true;m.hide=false;m.hx=LYNX_HOME[1];m.hy=LYNX_HOME[2];m.rad=LYNX_HOME[4];
+  m.lynxFree=true;m.claim='';m.hide=false;m.hx=LYNX_HOME[1];m.hy=LYNX_HOME[2];m.rad=LYNX_HOME[4];
   const c=m.cb;if(!c)continue;
   c.noRespawn=0;c.introT=0;
   // 還活著又離家很遠、玩家也不在附近時，直接放回出生地（重生本來就會回到出生地）
@@ -9624,7 +9636,7 @@ function a2BossLoad(){return A2B.loading||(A2B.loading=(async()=>{
  A2B.riseActor=()=>api.riseActor(ctx,marsh)
  const[X,Y]=A2ARENA;g.visible=false;scene.add(g);
  const m={g,mix,acts,spec,marsh,sp:'marsh',extraId:null,look:null,X,Y,y:gridH(X,Y),hx:X,hy:Y,rad:8,head:0,st:'idle',t:1,v:spec.v*k,r:Math.max(.4,spec.len*.3),o:true,rig:null,hide:true};
- MOBS.push(m);mobInit(m);m.cb.noRespawn=1;A2B.m=m;return m})().catch(e=>{console.log('act2 boss fail',e.message);A2B.loading=null;return null}))}
+ MOBS.push(m);mobInit(m);m.cb.noRespawn=1;m.claim='boss:09';A2B.m=m;return m})().catch(e=>{console.log('act2 boss fail',e.message);A2B.loading=null;return null}))}
 // 12-22 製作人 22:07 同意（rcRules.MARSH_KEEP_HP）：規則和夜鉤猞相同。主角倒下、或活著走遠，牠都停在剩下的血量，回來接著打；
 //   打贏或任務離開這一步就清掉；重新整理網頁從滿血開始（夜鉤猞也是）。收起時一併結束出招與地面預警，免得回來卡在半招。
 function a2BossHide(){const m=A2B.m;if(!m)return;m.hide=true;m.g.visible=false;const c=m.cb;A2B.keep=rcRules.MARSH_KEEP_HP&&c.st!=='dead'&&c.hp<c.max?Math.max(1,c.hp):0;c.hp=c.max;hideTel(m);freePack(m);c.st='roam';c.t=0;c.route=null;c.guard=false;c.lift=c.lp=0;c.returning=false;c.agg=false;c.sink=0;A2B.shown=false;if(CB.target===m)CB.target=null;if(CB.lock===m)CB.lock=null}
