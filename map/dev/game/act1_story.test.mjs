@@ -167,6 +167,7 @@ test('守燈與救人：交件、第二幕開頭、求援信、結尾卡說法�
   assert.match(b, /if\(D<=1\.5\)\{branchRun\(false\);P\.head=cam\.yaw;return next\('touch'\)\}/)
   assert.match(b, /b\.ph==='lamp'\)\{if\(b\.n<3/)
   assert.match(HTML, /reply==='partial'\)\{BRANCH\.ph='wait'/)
+  assert.match(HTML, /if\(pull\)\{castPose\(w,'down'\)/)
 })
 
 test('夜鉤猞戰倒下：在岬下的安全點重生，離牠出沒處 45 公尺以上，其他時候照舊回西門', () => {
