@@ -48,6 +48,8 @@ export function shape(m, p) {
       // 整片：拉得最長的四分之一平均。單一條邊是下巴褶子裡的小三角，整片才是畫面上看到的「胸毛被拉長」
       wide: extra.slice(Math.floor(extra.length * 0.75)).reduce((x, v) => x + v, 0) / Math.ceil(extra.length * 0.25), p99: s[Math.floor(s.length * 0.99)], mid: s[s.length >> 1], on: p.names[list[top][0]],
       neck: angle(chest.getWorldPosition(new T.Vector3()), head.getWorldPosition(new T.Vector3())),
+      // 臉的仰角：頭骨到口鼻。仰過頭從玩家這邊只看得到下巴
+      face: angle(head.getWorldPosition(new T.Vector3()), p.read().at.snout),
       pitch: angle(hips.getWorldPosition(new T.Vector3()), chest.getWorldPosition(new T.Vector3())) - level,
     }
   }
@@ -81,7 +83,7 @@ if (process.argv[1]?.endsWith('leap_shape.mjs'))
   for (const [sp, mv, d] of LEAPS) {
     const { rest, rows } = await leap(sp, mv, d),
       top = (k) => rows.reduce((x, y) => (y[k] > x[k] ? y : x)),
-      s = top('stretch'), n = top('p99'), x = top('extra'), f = top('wide'), k = top('neck'), q = top('pitch'), low = rows.reduce((x, y) => (y.pitch < x.pitch ? y : x))
-    console.log(`${mv}｜站姿 伸長 ${rest.stretch.toFixed(2)}（99% ${rest.p99.toFixed(2)}）仰角 ${rest.pitch.toFixed(0)}°｜最大伸長 ${s.stretch.toFixed(2)} 第${s.i}格 ${s.st}${s.t.toFixed(2)} ${s.on}｜99% 伸長 ${n.p99.toFixed(2)} 第${n.i}格｜比站姿多拉長 ${x.extra.toFixed(2)} 第${x.i}格 ${x.st}${x.t.toFixed(2)}｜整片拉長 ${f.wide.toFixed(2)} 第${f.i}格 ${f.st}${f.t.toFixed(2)}｜頸最高 ${k.neck.toFixed(0)}° 第${k.i}格｜軀幹最大仰角 ${q.pitch.toFixed(0)}° 第${q.i}格 ${q.st}${q.t.toFixed(2)}｜最低 ${low.pitch.toFixed(0)}° 第${low.i}格｜共 ${rows.length} 格`)
+      s = top('stretch'), n = top('p99'), x = top('extra'), f = top('wide'), k = top('neck'), u = top('face'), q = top('pitch'), low = rows.reduce((x, y) => (y.pitch < x.pitch ? y : x))
+    console.log(`${mv}｜站姿 伸長 ${rest.stretch.toFixed(2)}（99% ${rest.p99.toFixed(2)}）仰角 ${rest.pitch.toFixed(0)}°｜最大伸長 ${s.stretch.toFixed(2)} 第${s.i}格 ${s.st}${s.t.toFixed(2)} ${s.on}｜99% 伸長 ${n.p99.toFixed(2)} 第${n.i}格｜比站姿多拉長 ${x.extra.toFixed(2)} 第${x.i}格 ${x.st}${x.t.toFixed(2)}｜整片拉長 ${f.wide.toFixed(2)} 第${f.i}格 ${f.st}${f.t.toFixed(2)}｜頸最高 ${k.neck.toFixed(0)}° 第${k.i}格｜臉最仰 ${u.face.toFixed(0)}° 第${u.i}格｜軀幹最大仰角 ${q.pitch.toFixed(0)}° 第${q.i}格 ${q.st}${q.t.toFixed(2)}｜最低 ${low.pitch.toFixed(0)}° 第${low.i}格｜共 ${rows.length} 格`)
     if (process.argv.includes('--all')) for (const r of rows) console.log(r.i, r.st, r.t.toFixed(2), r.hit ? '判傷後' : '', r.stretch.toFixed(2), r.p99.toFixed(2), r.extra.toFixed(2), '整片', r.wide.toFixed(2), '頸', r.neck.toFixed(0), '軀幹', r.pitch.toFixed(0))
   }
