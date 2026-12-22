@@ -1,12 +1,12 @@
 """軌跡量測：在遊戲裡以 60 Hz 跑一段固定操作，記下每格兩手、刀尖、腳底的位置（角色座標），列出突跳。
-用法：trace.py 輸出.json 武器 體型 [--extra=&carry=1] [--before=提交]。不繪圖，載入約 3～5 分鐘。
+用法：trace.py '輸出_*.json' gs,gsb,tw 體型 [--full 連整副骨架與武器一起存，給碰撞檢查用] [--before=提交]。不繪圖，載入約 3～5 分鐘。
 突跳＝刀尖或手的速度在一格內變化過大（加速度尖峰），正常揮砍的加速是連續好幾格的。"""
 import json, sys
 import numpy as np
 from shots import OPT, game, serve, sync_playwright, wear
-JS = """()=>{const d=__dbg,C=d.CB,T=THREE,W=d.heroRoot,out=[];let tag='';const bones={};W.traverse(o=>{if(o.isBone)bones[o.name.replace('mixamorig','')]=o});
- const inv=new T.Matrix4(),v=new T.Vector3(),at=(o,x=0,y=0,z=0)=>v.set(x,y,z).applyMatrix4(o.matrixWorld).applyMatrix4(inv).toArray().map(a=>+a.toFixed(4));
- const tick=()=>{d.frame(1,1/60);d.hero.updateMatrixWorld(true);inv.copy(d.hero.matrixWorld).invert();const g=[];W.traverse(o=>{if(o.name.startsWith('trial-'))g.push(o)});out.push({tag,n:d.heroCur,p:C.blade.p,L:at(bones.LeftHand),R:at(bones.RightHand),eL:at(bones.LeftForeArm),eR:at(bones.RightForeArm),fL:at(bones.LeftFoot),fR:at(bones.RightFoot),tip:g.map(o=>at(o,0,0,o.name==='trial-sword'?1.38:.5)),base:g.map(o=>at(o)),y:d.hero.position.y})};
+JS = """full=>{const d=__dbg,C=d.CB,T=THREE,W=d.heroRoot,out=[];let tag='';const bones={};W.traverse(o=>{if(o.isBone)bones[o.name.replace('mixamorig','')]=o});
+ const inv=new T.Matrix4(),M=new T.Matrix4(),v=new T.Vector3(),at=(o,x=0,y=0,z=0)=>v.set(x,y,z).applyMatrix4(o.matrixWorld).applyMatrix4(inv).toArray().map(a=>+a.toFixed(4));
+ const tick=()=>{d.frame(1,1/60);d.hero.updateMatrixWorld(true);inv.copy(d.hero.matrixWorld).invert();const g=[];W.traverse(o=>{if(o.name.startsWith('trial-'))g.push(o)});out.push({tag,n:d.heroCur,p:C.blade.p,L:at(bones.LeftHand),R:at(bones.RightHand),eL:at(bones.LeftForeArm),eR:at(bones.RightForeArm),fL:at(bones.LeftFoot),fR:at(bones.RightFoot),tip:g.map(o=>at(o,0,0,o.name==='trial-sword'?1.38:.5)),base:g.map(o=>at(o)),y:d.hero.position.y,...(full?{W:Object.fromEntries(Object.entries(bones).map(([k,b])=>[k,M.multiplyMatrices(inv,b.matrixWorld).toArray().map(a=>+a.toFixed(5))])),G:Object.fromEntries(g.map(o=>[o.name,M.multiplyMatrices(inv,o.matrixWorld).toArray().map(a=>+a.toFixed(5))]))}:{})})};
  const run=(t,n)=>{tag=t;for(let i=0;i<n;i++)tick()},until=(t,f,n=300)=>{tag=t;while(!f()&&n--)tick()},go=o=>{for(const k of ['KeyW','ShiftLeft','KeyA'])d.keys[k]=!!o[k]};
  d.teleport(250,385);go({});for(let i=0;i<1200&&(C.blade.p||C.atk);i++)d.frame(1,1/60);for(let i=0;i<40;i++)d.frame(1,1/60);
  run('收起',20);d.cbPress('atk');until('拔出',()=>C.atk);until('第一刀',()=>!C.atk);until('回到站姿',()=>C.engagedT<=0,900);run('站',60);
@@ -35,6 +35,11 @@ def report(F, top=14):
 if __name__ == '__main__':
     if len(sys.argv) > 3:
         http = serve()
-        with sync_playwright() as pw: b, a, errs = game(pw, http, sys.argv[3], OPT('before'), False, OPT('extra', '')); wear(a, sys.argv[2]); r = a.evaluate(JS); b.close(); print('錯誤', errs)
-        json.dump(r, open(sys.argv[1], 'w')); http.shutdown()
-    report(json.load(open(sys.argv[1])))
+        with sync_playwright() as pw: 
+            b, a, errs = game(pw, http, sys.argv[3], OPT('before'), False, OPT('extra', ''))
+            for kind in sys.argv[2].split(','):      # gsb＝雙手劍單手扛肩
+                wear(a, kind[:2]); kind[:2] == 'gs' and a.evaluate("on=>{const q=[...document.querySelectorAll('#weaponTrial button')].at(-1);if(q&&q.textContent.includes('扛肩')!==on)q.click()}", kind == 'gsb')
+                r = a.evaluate(JS, '--full' in sys.argv); json.dump(r, open(sys.argv[1].replace('*', kind), 'w')); print('==', kind, len(r), '格', errs, flush=True); report(r)
+            b.close()
+        http.shutdown()
+    else: report(json.load(open(sys.argv[1])))
