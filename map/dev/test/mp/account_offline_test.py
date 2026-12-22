@@ -386,7 +386,13 @@ def real_map(p, api):
     p.evaluate("ccGo.click()")
     # 四個時間點分開等、分開記：哪一段慢或沒到，一看就知道
     t0 = time.time()
+    frame = 0
     for name, js in [('寫入本機', "localStorage.rc_cid!=='ca'&&localStorage.rc_name==='新旅人'"), ('取回控制權', "!document.body.classList.contains('ccm')&&!window.RC_MODAL"), ('雲端確認', "performance.getEntriesByName('rc-cc-cloud').length>0")]:
+        if name == '雲端確認':   # 軟體算圖一格常要好幾秒，雲端回應會排不上而逾時。量完每格時間就停掉 3D 迴圈（同 entry_safe_map.py）
+            frame = p.evaluate("()=>new Promise(ok=>{let n=0,t=performance.now();const f=()=>++n<4?requestAnimationFrame(f):ok((performance.now()-t)/4000);requestAnimationFrame(f)})")
+            print(f"    這台機器每格 {frame:.2f} 秒，停下前逾時 {p.evaluate('RCMP.dbg().sv.fail')} 次", flush=True)
+            p.evaluate('__dbg.manual(true)')
+            p.evaluate("dispatchEvent(new Event('online'))")
         try:
             p.wait_for_function(js, polling=100)
         except Exception:
@@ -396,8 +402,6 @@ def real_map(p, api):
     m = p.evaluate("Object.fromEntries(['submit','local','control','cloud'].map(k=>[k,performance.getEntriesByName('rc-cc-'+k).at(-1).startTime]))")
     turn = (m['control'] - m['local']) / 1000
     print(f"    送出→本機 {(m['local'] - m['submit']) / 1000:.2f} 秒，轉場 {turn:.2f} 秒，本機→雲端確認 {(m['cloud'] - m['local']) / 1000:.2f} 秒", flush=True)
-    frame = p.evaluate("()=>new Promise(ok=>{let n=0,t=performance.now();const f=()=>++n<8?requestAnimationFrame(f):ok((performance.now()-t)/8000);requestAnimationFrame(f)})")
-    print(f'    這台機器每格 {frame:.2f} 秒', flush=True)
     assert turn < 1.2 + 3 * max(frame, .1) + 1, ('轉場沒有照實際時間走', turn, frame)
     p.wait_for_function("RCMP.saver.state==='synced'", polling=100)
     assert p.locator('#mpAsk').count() == 0 and api.rows[A]['map1']['ls']['rc_name'] == '新旅人'
