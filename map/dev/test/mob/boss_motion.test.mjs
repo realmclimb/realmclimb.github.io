@@ -192,3 +192,45 @@ test('低潮分步只改內部取樣，切回中潮與高潮不殘留後足鍵',
     } else assert.equal(ankle.times.length, 3)
   }
 })
+
+test('低潮曲線守角加速度上限，出水分身複製失敗仍須還原本體幾何', async () => {
+  const { default: d } = await import('../../animation/marsh_sculpt.mjs')
+  const tracks = Object.keys(d.shallow).map(
+    (n) => new T.QuaternionKeyframeTrack(n + '.quaternion', [0, 1, 2], [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
+  )
+  const clip = new T.AnimationClip('marsh_emerge', 2, tracks)
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.BufferAttribute(new Float32Array(3 * d.count), 3))
+  geo.setAttribute('skinIndex', new T.BufferAttribute(new Uint16Array(4 * d.count), 4))
+  geo.setAttribute('skinWeight', new T.BufferAttribute(new Float32Array(4 * d.count), 4))
+  const mesh = { geometry: geo, skeleton: { bones: d.names.map((name) => ({ name })) } }
+  const m = { g: { getObjectByProperty: () => mesh }, marsh: { acts: { emerge: { getClip: () => clip } } } }
+  let view
+  assert.throws(
+    () =>
+      prepareShore(T, m, 'low', () => {
+        view = mesh.geometry
+        throw new Error('停止複製')
+      }),
+    /停止複製/,
+  )
+  assert.notEqual(view, geo)
+  assert.equal(mesh.geometry, geo)
+  assert.equal(
+    prepareShore(T, m, 'low', () => mesh.geometry),
+    view,
+  )
+  assert.equal(mesh.geometry, geo)
+  const a = new T.Quaternion(),
+    b = new T.Quaternion(),
+    c = new T.Quaternion()
+  for (const track of tracks) {
+    for (let i = 1; i < 120; i++) {
+      a.fromArray(track.values, (i - 1) * 4).normalize()
+      b.fromArray(track.values, i * 4).normalize()
+      c.fromArray(track.values, (i + 1) * 4).normalize()
+      const jump = (2 * a.slerp(c, 0.5).angleTo(b) * 60 * 180) / Math.PI
+      assert.ok(jump < 150, track.name + ' ' + jump)
+    }
+  }
+})

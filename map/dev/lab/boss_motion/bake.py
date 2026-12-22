@@ -90,6 +90,20 @@ samples = (
     if cat
     else [32, 290, 474, 534, 671, 831, 935, 1172]
 )
+# 取遊戲實際低潮與出爪的骨架，在同一具 Blender 綁定上加刷肘肩相接處。
+extra = "Co" if cat else "Bz"
+extra_frames = (
+    [1234, 1236, 1237, 1238, 1239, 1240]
+    if cat
+    else [54, 56, 75, 81, 87, 93, 95, 96, 101]
+)
+record = (
+    np.fromfile(str(Path(base).with_name(extra + ".bin")), "f")
+    .reshape(-1, len(names), 4, 4)
+    .transpose(0, 1, 3, 2)
+)
+samples += list(range(len(W), len(W) + len(extra_frames)))
+W = np.concatenate((W, record[extra_frames]))
 for frame in samples:
     source(frame)
     p = verts()
@@ -157,7 +171,7 @@ for p, grad in targets:
         np.add.at(damp, x, bound[x] / length**2)
 damp = np.maximum(1, damp)
 start = sw.copy()
-for k in range(72 if cat else 36):
+for k in range(116 if cat else 64):
     delta = np.zeros_like(sw)
     for p, grad in targets:
         v = (p * sw[:, :, None]).sum(1)
@@ -179,8 +193,55 @@ for k in range(72 if cat else 36):
     F = join(F)[remap]
     sw = np.take_along_axis(F, ids, axis=1) * include
     sw /= sw.sum(1)[:, None]
+# 把出爪時腋下的短邊再做局部鬆弛。使用各頂點實際參與的約束數，
+# 不讓無伸長的相鄰三角形主導步長。同步考慮倒下、待機，避免只修某一幀。
+if cat:
+    trust = sw.copy()
+    # 只鬆弛胸腰交界同時受根與髖影響的毛皮，不擴散到已穩定的鎖骨。
+    band = (w[:, names.index("root")] > 0) & (w[:, names.index("hips")] > 0)
+    band = join(band.astype(float))[remap]
+    for _ in range(68):
+        delta = np.zeros_like(sw)
+        stiffness = np.zeros(len(sw))
+        for p, grad in targets:
+            v = (p * sw[:, :, None]).sum(1)
+            diff = v[a] - v[b]
+            d = np.linalg.norm(diff, axis=1)
+            take = np.flatnonzero(d > 1.28 * length)
+            x, y = a[take], b[take]
+            u = diff[take] / d[take, None]
+            for node, sign in ((x, -1), (y, 1)):
+                g = np.einsum("ijk,ik->ij", grad[node], u)
+                np.add.at(
+                    delta,
+                    node,
+                    sign
+                    * g
+                    * ((d[take] - 1.28 * length[take]) / length[take] ** 2)[:, None],
+                )
+                np.add.at(stiffness, node, (g * g).sum(1) / length[take] ** 2)
+        sw = np.maximum(
+            0,
+            trust
+            + np.clip(
+                sw
+                - trust
+                + 0.24
+                * band[:, None]
+                * delta
+                / np.maximum(0.03 * damp, stiffness)[:, None],
+                -0.075,
+                0.075,
+            ),
+        )
+        sw /= sw.sum(1)[:, None]
+        F.fill(0)
+        np.add.at(F, (np.arange(len(sw))[:, None], ids), sw)
+        F = join(F)[remap]
+        sw = np.take_along_axis(F, ids, axis=1) * include
+        sw /= sw.sum(1)[:, None]
 new = w + np.minimum(
-    fade, (0.17 if cat else 0.09) / np.maximum(abs(F - w).max(1), 1e-6)
+    fade, (0.29 if cat else 0.16) / np.maximum(abs(F - w).max(1), 1e-6)
 )[:, None] * (F - w)
 patch = bytearray()
 for i in np.flatnonzero(abs(new - w).sum(1) > 0.001):

@@ -246,6 +246,7 @@ rolls = [
         (120, 0),
     ],
 ]
+
 for leg, points in enumerate(rolls):
     ns = [
         ("front" if leg < 2 else "rear") + n + "LR"[leg % 2]
@@ -294,3 +295,11 @@ for leg, points in enumerate(rolls):
         for key in fc.keyframe_points:
             key.handle_left_type = key.handle_right_type = "AUTO_CLAMPED"
         shallow[n] = [round(v + fc.evaluate(f), 6) for f, v in enumerate(shallow[n])]
+
+# 在 60 Hz 旋轉曲線上限制局部加速度，不推遲接觸相位。端點延伸為零。
+for name, values in shallow.items():
+    vals = np.array(values)
+    for _ in range(3):
+        vals = np.convolve(vals, [1, 4, 6, 4, 1], "same") / 16
+    vals[-1] = 0
+    shallow[name] = vals.round(6).tolist()

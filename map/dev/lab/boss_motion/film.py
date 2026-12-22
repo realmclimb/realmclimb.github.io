@@ -1,4 +1,4 @@
-"""實際每格骨架與貼圖的同鏡位投影。兩側共用根節點軌跡，不各自裁剪或調速。"""
+"""實際每格骨架與貼圖的同鏡位投影。兩側共用鏡位，不各自裁剪或調速。互推段保留各自實際位移。"""
 
 from draw import *
 from scipy.ndimage import gaussian_filter1d
@@ -45,6 +45,8 @@ def section(pair, a, b, label, yaw, scale, frames):
         centers[:, 1] -= 0.08
     else:
         centers[:, 1] = np.maximum(centers[:, 1] - 0.11, 1.36 if cat else 0.82)
+    if cat and pair is push:
+        centers[:] = [0, 1.37, -1.4]
     for f, c in zip(indices, centers):
         yield int(f), label, yaw, scale, c, pair, f in frames
 
@@ -56,9 +58,12 @@ def compare(a, b):
 
 if cat:
     near = compare(*sys.argv[4:6])
-    push = compare(*sys.argv[6:8])
+    push = [View(k) for k in sys.argv[6:8]]
+    logs = [json.load(open(k + ".logic")) for k in sys.argv[6:8]]
+    assert logs[0][:25] == logs[1][:25]
+    assert max(row[12] - row[15] for row in logs[1][25:48]) < 1e-5
     segments = [
-        (push, 349, 426, "急退壓測　看兩組腳掌輪流落地", 0.43, 87, [374]),
+        (push, 12, 95, "近身互推　腳下黃圈是玩家位置，留意誰在退讓", 1.42, 86, [38]),
         (views, 1084, 1181, "飛撲　看後掌落地後有沒有往後拖", 1.53, 85, [1150]),
         (near, 850, 905, "近身飛撲　落地被擠退時補一步", -0.92, 85, [878]),
         (views, 1203, 1272, "轉身揮爪　看右肩和胸側毛皮", 2.03, 99, [1236]),
@@ -95,12 +100,39 @@ def frame(f, label, yaw, scale, c, pair, still):
             scale * 1.5,
             c,
         ).resize((w - 2, h), Image.Resampling.LANCZOS)
+        if cat and pair is push and f >= 25:
+            # 同一正交基底，投影本端的角色膠囊足跡。
+            x, y = logs[j][f][-2:]
+            side = np.array([np.cos(yaw), 0, -np.sin(yaw)])
+            cam = np.array(
+                [
+                    np.sin(yaw) * np.cos(0.215),
+                    np.sin(0.215),
+                    np.cos(yaw) * np.cos(0.215),
+                ]
+            )
+            angles = np.linspace(0, 2 * np.pi, 60)
+            xyz = np.stack(
+                [
+                    x - 600 + 0.36 * np.cos(angles),
+                    np.zeros_like(angles),
+                    550 - y + 0.36 * np.sin(angles),
+                ],
+                axis=1,
+            )
+            plane = (xyz - c) @ np.stack(
+                [side, np.cross(side, cam)], axis=1
+            ) * scale + [w / 2, h / 2]
+            ring = [tuple(point) for point in plane]
+            draw = ImageDraw.Draw(a)
+            draw.line(ring, fill="#51432b", width=5)
+            draw.line(ring, fill="#ffdc7b", width=3)
         row.paste(a, (w * j + 1, 44))
         caption(
             row,
             w * j + 24,
             21,
-            "修後　首領動作第二版" if j else title,
+            "修後　首領動作第三版" if j else title,
             gold if j else "#ffffff",
             24,
         )

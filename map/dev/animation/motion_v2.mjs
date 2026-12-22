@@ -351,7 +351,7 @@ function wildlife(T) {
   return {
     show,
     restore,
-    prepareShore(m, tide) { prepareShore(T, m, tide) },
+    prepareShore(m, tide, clone) { return prepareShore(T, m, tide, clone) },
     contact(P, root) {
       solve(wolves, P, root)
     },

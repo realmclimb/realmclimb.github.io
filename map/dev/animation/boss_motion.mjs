@@ -441,7 +441,28 @@ export function bossMotion(T, m, skin) {
 // 出水是另一個模型，複製端只讀 acts.emerge.getClip()。在複製前合入局部曲線。
 // 仍交給原來的 emergePose / seatMarsh 做逐格坡度與水位適配。
 const prepared = new WeakMap()
-export function prepareShore(T, m, tide = 'mid') {
+export function prepareShore(T, m, tide = 'mid', clone) {
+  shoreKeys(T, m, tide)
+  if (!clone) return
+  // 出水分身沿用戰鬥顯示層的關節權重。只在同步複製期間換視圖，絕不更動本體的判定蒙皮。
+  const mesh = m?.g?.getObjectByProperty('isSkinnedMesh', true)
+  if (
+    !mesh ||
+    mesh.geometry.attributes.position.count !== marsh.count ||
+    mesh.skeleton.bones.length !== marsh.names.length ||
+    mesh.skeleton.bones.some((b, i) => b.name !== marsh.names[i])
+  )
+    return clone()
+  const geo = mesh.geometry
+  mesh.geometry = surface(T, geo, marsh)
+  try {
+    return clone()
+  } finally {
+    mesh.geometry = geo
+  }
+}
+
+function shoreKeys(T, m, tide) {
   const clip = m?.marsh?.acts?.emerge?.getClip()
   if (!clip || Math.abs(clip.duration - 2) > 0.001) return
   const old = prepared.get(clip)
@@ -505,6 +526,27 @@ export function prepareShore(T, m, tide = 'mid') {
         base.multiply(q.set(Math.sin(half), 0, 0, Math.cos(half))).normalize()
       }
       base.toArray(values, 4 * i)
+    }
+    // 只修出水的換掌尖峰。局部四元數與兩側中點的角差等於角速變化的一半。
+    // 前後方向交替投影，保留起終點，不把整段落腳往後延。
+    if (tide === 'low' && (shallow || name === 'neck1')) {
+      const halfJump = (105 * Math.PI) / (360 * 60)
+      for (let pass = 0; pass < 32; ++pass) {
+        let changed = false
+        for (let k = 1; k < 120; ++k) {
+          const j = 4 * (pass % 2 ? 120 - k : k)
+          q.fromArray(values, j - 4).slerp(r.fromArray(values, j + 4), 0.5)
+          base.fromArray(values, j)
+          const d = q.angleTo(base)
+          if (d > halfJump + 1e-5) {
+            q.slerp(base, halfJump / d)
+              .normalize()
+              .toArray(values, j)
+            changed = true
+          }
+        }
+        if (!changed) break
+      }
     }
     t.times = times
     t.values = values

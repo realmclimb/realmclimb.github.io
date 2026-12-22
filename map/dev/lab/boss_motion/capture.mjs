@@ -29,7 +29,11 @@ fs.writeFileSync(
 )
 let seed = 44
 Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-const S = await stage(),
+const pressure = !!process.env.PRESSURE
+const S = await stage({
+    separation: pressure,
+    fightSource: pressure && process.env.FIGHT ? fs.readFileSync(process.env.FIGHT, 'utf8') : undefined,
+  }),
   dt = 1 / 60
 const motion = motionV2(T)
 S.env.motion = motion
@@ -166,7 +170,29 @@ const run = (name, n, d, ang = 0) => {
     record(name)
   }
 }
-if (process.env.BANK) {
+if (pressure) {
+  // 在真骨架量完尺寸後，讓玩家被落地膠囊罩到 55 cm。只設一次，不逐幀把他傳回首領體內。
+  Object.assign(c, { st: 'chase', agg: true, cd: 99 })
+  for (let i = 0; i < 120; i++) {
+    if (i < 25) aim(7)
+    if (i === 25) aim(c.capF + c.capW + 0.36 - 0.55)
+    const { X, Y } = m,
+      px = S.P.X,
+      py = S.P.Y
+    S.tick(dt)
+    record('contact')
+    logic
+      .at(-1)
+      .push(
+        Math.hypot(m.X - X, m.Y - Y) / dt,
+        Math.hypot(S.P.X - px, S.P.Y - py) / dt,
+        S.capGap(m, m.X, m.Y),
+        m.v,
+        S.P.X,
+        S.P.Y,
+      )
+  }
+} else if (process.env.BANK) {
   const terrain = JSON.parse(text('dev/test/perf/marsh_ground.json')),
     a = terrain.banks
   const gridH = (x, y) => {
@@ -179,8 +205,9 @@ if (process.env.BANK) {
     return (1 - t) * ((1 - s) * a[v][u] + s * a[v][u + 1]) + t * ((1 - s) * a[v + 1][u] + s * a[v + 1][u + 1])
   }
   for (const [i, [x, w]] of terrain.site.entries()) {
-    motion.wildlife.prepareShore?.(m, ['low', 'mid', 'high'][i])
-    const g = T.SkeletonUtils.clone(m.g),
+    const g =
+        motion.wildlife.prepareShore?.(m, ['low', 'mid', 'high'][i], () => T.SkeletonUtils.clone(m.g)) ??
+        T.SkeletonUtils.clone(m.g),
       mix = new T.AnimationMixer(g.children[0]),
       act = mix.clipAction(m.acts.emerge.getClip())
     act.setLoop(T.LoopOnce, 1)

@@ -18,7 +18,7 @@ const decoder = require(url('../../../cc/meshopt_decoder.js').pathname)
 export { T as THREE }
 
 const page = text('index.html'),
-  fight = text('dev/combat/combat.js')
+  originalFight = text('dev/combat/combat.js')
 const cut = (src, a, b) => {
   const i = src.indexOf(a),
     j = src.indexOf(b, i + a.length)
@@ -39,7 +39,8 @@ async function gltf(sp) {
 
 // ground(x,z)：渲染座標的地面高度
 // fight＝連選招、瞄準也用正式的（多隻實戰），否則由測試用 cb.force 指定招式
-export async function stage({ ground = () => 0, motion = true, fight: real = false } = {}) {
+export async function stage({ ground = () => 0, motion = true, fight: real = false, separation = false, fightSource = originalFight } = {}) {
+  const fight=fightSource
   await decoder.ready
   const mod = (n) => import('../../animation/' + n + '.mjs')
   const [R, L, Pn, S, MM, V2, deer, HO, FC, SH] = await Promise.all(
@@ -62,6 +63,11 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     hit: (m) => hits.push(m),
   }
   env.makeTel2 = env.warningMesh = env.makeTel
+  if (separation) {
+    P.onG = true
+    env.heroFloor = env.gridH
+    env.tryMove = (x, y) => { P.X=x; P.Y=y; return true }
+  }
   const scope = new Proxy(env, {
     has: () => true,
     get: (o, k) => (k === Symbol.unscopables ? undefined : k in o ? o[k] : k in globalThis ? globalThis[k] : none),
@@ -78,12 +84,14 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     cut(fight, 'let PACK=null', '// 用挑選時的等待秒數'), line(fight, 'const _hp='),
     cut(fight, 'function packReady(', '// 直線追擊與出招共用'),
     cut(fight, '// 共用 chase 網路狀態', 'function mobHits('),
-    'function cbMobBody(m,dt){return cbMob(m,dt)}function roamStep(){return true}function roamClear(){return true}function mobFree(){return true}function mobTurn(m,d){m.head+=d}function mobClipN(){return 0}function mobUnstick(){}function mobHits(m,M){hit({m,M})}function mobCry(){}',
+    separation ? cut(fight,'function heroGapAt(', '// 12-14 Codex #4') +
+      (fight.includes('function beginYield(')?'':'function beginYield(){}') : 'function cbMobBody(m,dt){return cbMob(m,dt)}',
+    'function roamStep(){return true}function roamClear(){return true}function mobFree(){return true}function mobTurn(m,d){m.head+=d}function mobClipN(){return 0}function mobUnstick(){}function mobHits(m,M){hit({m,M})}function mobCry(){}',
     'function placeTel(){}function lastFoe(){}',
     real ? cut(fight, 'function tryAimTurn(', '\n// 準備轉身時') + cut(fight, 'const moveOptions=[]', 'function placeTel(') + 'function contactClear(){return true}function chaseClear(){return true}' : 'function chooseMove(m){return m.cb.force?.[0]}function aimMove(){return true}',
     'function packStep(dt){PACK_T-=dt;packPick()}',
     'function setMods(o,f){WOLFMOD=o;mobFloor=f}',
-    'return {chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap}',
+    'return {beginYield:typeof beginYield==="function"?beginYield:null,chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,packStep,STRIDE,capGap}',
   ].join('\n')
   const G = new Function('__env', 'with(__env){return (function(){' + code + '})()}')(scope)
   const mods = { R, L, Pn, S, MM, HO, FC, SH, sp: {} }
@@ -128,6 +136,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
   // 一格：順序照 index.html frame()——還原顯示層 → 遊走、戰鬥、近景播放 → 顯示層
   function tick(dt = 1 / 60) {
     env.motion?.wildlife.restore()
+    if(separation)G.beginYield()
     G.stepMobs(dt)
     if (real) (env.motion?.pack.prepare(dt, MOBS, P, false), G.packStep(dt))
     env.motion?.wildlife.show(MOBS, P, dt, ground, 8)
