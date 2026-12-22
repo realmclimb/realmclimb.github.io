@@ -30,7 +30,8 @@ function rig(sex) {
   const data = Float32Array.from(new Int16Array(new Uint8Array(bin).buffer), v => v / 16000)
   const play = playback(T, {...tracks[name], data, width:41}, b, [sword], fingers.map((_,i) => v => { fingers[i] = v }))
   return (name, time, dt) => {
-    play(1, name, { time, getClip: () => ({ duration:1 }) }, dt)
+    const duration = name === "MH_A1" ? .5 : 1
+    play(1, name, { time: time * duration, getClip: () => ({ duration }) }, dt)
     b.Spine2.updateMatrixWorld(true)
     const pt = V(.046,.084,-.017).applyMatrix4(b.LeftHand.matrixWorld)
     const at = V(0,0,-.133).applyMatrix4(sword.matrixWorld)
@@ -58,7 +59,7 @@ for (const sex of Object.keys(offsets)) {
     }
   })
   test(sex + ' 八種落腳相位的急停出刀、三連擊收勢與再起跑', () => {
-    // 60 fps，量胸骨座標下的劍轉角與劍尖位移。統計交接前 11 格，換邊則取 28 格。
+    // 60 fps，量胸骨座標下的劍轉角與劍尖位移。統計交接前 12 格，換邊則取 36 格。
     const seq = [['Idle',24],['MH_RUN',45],['MH_A1',24],['MH_A2',23],['MH_A3',38],['Sword_Idle',34],['MH_RUN',52],['Idle',30]]
     const peak = seq.map(() => [0, 0])
     for (let l = 0; l < 8; l++) {
@@ -68,7 +69,7 @@ for (const sex of Object.keys(offsets)) {
         for (let i = 0; i < count; i++) {
           const sword = play(name, name === 'MH_RUN' ? (i / 38 + l / 8) % 1 : i / count, 1 / 60)
           const v = sword.quaternion.clone(), tip = V(0,0,1.38).applyQuaternion(v).add(sword.position)
-          if (q && i < (name === 'MH_RUN' || name === 'Idle' ? 28 : 11)) {
+          if (q && i < (name === 'MH_RUN' || name === 'Idle' ? 36 : 12)) {
             peak[j][0] = Math.max(peak[j][0], v.angleTo(q) * 180 / Math.PI)
             peak[j][1] = Math.max(peak[j][1], tip.distanceTo(pt) * 100)
           }
@@ -78,7 +79,7 @@ for (const sex of Object.keys(offsets)) {
       }
     }
     console.log(sex, peak.map(([a,x],i) => seq[i][0] + ' ' + a.toFixed(1) + '° ' + x.toFixed(1) + 'cm').join(' / '))
-    for (const [j,limit] of [[1,23],[2,46],[3,43],[4,20],[5,9],[6,33],[7,22]]) {
+    for (const [j,limit] of [[1,23],[2,31],[3,43],[4,20],[5,9],[6,16],[7,22]]) {
       assert.ok(peak[j][0] < limit, seq[j][0] + ' 單格轉角 ' + peak[j][0])
     }
   })
@@ -101,3 +102,46 @@ for (const sex of Object.keys(offsets)) {
     }
   })
 }
+
+for (const sex of Object.keys(offsets)) test(sex + ' 起跑途中出刀不翻腕，低幀率仍能接上', () => {
+  for (const fps of [30, 60, 120]) {
+    for (const start of ['Idle', 'Sword_Idle', 'MH_WALK']) {
+      for (let frame = 1; frame <= Math.ceil(.6 * fps); frame += Math.max(1, fps / 60)) {
+        const play = rig(sex)
+        let q = play(start, .1, 1 / fps).quaternion.clone()
+        for (let i = 0; i < frame; i++) q.copy(play('MH_RUN', i / (fps * .6333), 1 / fps).quaternion)
+        for (let i = 0; i <= .188 * fps; i++) {
+          const next = play('MH_A1', i / (fps * .5), 1 / fps).quaternion
+          const step = q.angleTo(next) * 180 / Math.PI
+          assert.ok(step < (fps === 30 ? 74 : fps === 60 ? 35 : 21), [fps, start, frame, i, step].join(' '))
+          q.copy(next)
+        }
+      }
+    }
+  }
+})
+
+for (const sex of Object.keys(offsets)) test(sex + ' 單手扛肩停步、出招時左手沿路伸過去握柄，不瞬間貼上', () => {
+  const b = { Spine2: new T.Bone() }, sword = new T.Group(), name = 'gs' + sex
+  let j = 0
+  for (const side of ['Left', 'Right']) { let parent = b.Spine2; for (const part of ['Shoulder', 'Arm', 'ForeArm', 'Hand']) { const c = b[side + part] = new T.Bone(); parent.add(c); c.position.fromArray(offsets[sex][j++]); parent = c } }
+  b.Spine2.add(sword)
+  const data = Float32Array.from(new Int16Array(new Uint8Array(readFileSync(new URL('../../weapons/' + name + '.bin', import.meta.url))).buffer), (v) => v / 16000)
+  for (const next of ['Idle', 'MH_A1', 'MH_HV', 'Sword_Block', '1H_Melee_Attack_Chop', 'Dodge_Forward']) for (const cut of [3, 9, 15, 24, 45, 60]) {
+    const close = [0, 0], play = playback(T, { ...tracks[name], body: null, data, width: 41 }, b, [sword], close.map((_, i) => (v) => { close[i] = v }))
+    play.carry = true
+    let old
+    const go = (n, i, dur) => {
+      play(1, n, { time: (i / 60) % dur, getClip: () => ({ duration: dur }) }, 1 / 60); b.Spine2.updateMatrixWorld(true)
+      const p = V(.046, .084, -.017).applyMatrix4(b.LeftHand.matrixWorld)
+      if (old) assert.ok(p.distanceTo(old) < .22, [sex, next, cut, n, i, '左掌單格 ' + p.distanceTo(old).toFixed(3)].join(' '))
+      return old = p
+    }
+    for (let i = 0; i < 10; i++) go('Idle', i, 1.87)
+    for (let i = 0; i < cut; i++) go('MH_RUN', i, .6333)
+    const dur = { MH_A1: .5, Idle: 1.87, MH_HV: 1.13, Sword_Block: 1.83, Dodge_Forward: 1.13 }[next] || .63
+    let p; for (let i = 0; i < 40 && i / 60 < dur; i++) p = go(next, i, dur)
+    if (next === 'Idle') for (let i = 0; i < 40; i++) p = go('Idle', 40 + i, dur)
+    const off = V(0, 0, -.133).applyMatrix4(sword.matrixWorld).distanceTo(p); assert.ok(off < .004 && close[0] > .99, [next, cut, '最後有握住', off, close[0]].join(' '))
+  }
+})

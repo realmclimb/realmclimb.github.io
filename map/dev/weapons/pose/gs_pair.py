@@ -176,9 +176,9 @@ def action(kit, name, F, previous=None):
             bump = np.sin(t * np.pi) ** 2 if name == "Sword_BlockHit" else 0.0
             yaw0, pitch = -58, 26 + 4 * bump
             offset = [-0.13, -0.061, 0.414 - 0.012 * bump]
-            if kit.sex == "f" and name == "Sword_BlockHit":
+            if name == "Sword_BlockHit":
                 # 受力低頭時讓雙肘先沉，再隨回正收回。兩端沿用原格擋的握點及劍向。
-                offset[1] -= 0.21 * ease(min(t * 5, (1 - t) * 3))
+                offset[1] -= (0.34 if kit.sex == "m" else 0.21) * ease(min(t * 5, (1 - t) * 3))
         T = yaw(W["Spine2"])
         p = W["Spine2"][:3, 3] + T @ offset
         d = T @ direction(yaw0, pitch)
