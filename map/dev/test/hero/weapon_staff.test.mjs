@@ -106,13 +106,14 @@ test('實機火球沿用 PROJ，發射後不再讀取施法者與杖頭', () => 
     }
   const P = { X: 250, Y: 385, head: 0.72 },
     CB = { weaponFX: new T.Object3D() }
-  const launch = Function('P', 'CB', 'gridH', 'cbEnemies', 'skillFX', fns + ';return {proj,stepProj}')
+  const launch = Function('P', 'CB', 'gridH', 'cbEnemies', 'skillFX', 'townGap', fns + ';return {proj,stepProj}')
   const game = launch(
     P,
     CB,
     () => 0,
     () => [],
     fx,
+    () => 1e3,
   )
   const angle = P.head,
     startX = P.X,

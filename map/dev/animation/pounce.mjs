@@ -15,8 +15,19 @@ export const wolfPounce = {
   z: 0.064,
   height: 0.77,
   press: 0.04,
-  arc: 0.57,
+  arc: 0.22,
+  // 撲咬判傷時口鼻要在主角胸口。原片後腳站著先仰起，吻端會高過主角頭頂；空中把軀幹繞髖部壓回這個頭高（公尺）
+  biteHead: 1.18,
+  landHead: 0.92,
+  // 豹撲擊原片的脖子在狼身上會往後折到 86 度，喉嚨與胸毛被拉成三倍長（製作人：「撲擊怎麼變那麼詭異」）。
+  // 胸、頸根、頸中、頭相對站姿各自最多轉這麼多（弧度），超過的部分漸漸收住
+  bend: { chest: 0.14, neck1: 0.14, neck2: 0.12, head: 0.2 },
   wrec: 0.3,
+  // 騰空時身體往上抬多少（公尺，照出招進度平均分段）
+  rise: {
+    line: [0, 0.03, 0.055, 0.075, 0.09, 0.095, 0.095, 0.09, 0.09, 0.09, 0.09, 0.09, 0.09, 0.1, 0.114, 0.127, 0.135, 0.128, 0.11, 0.05, 0.01],
+    leap: [0, 0.015, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.02, 0.025, 0.03, 0.04, 0.055, 0.075, 0.095, 0.115, 0.13, 0.135, 0.13],
+  },
 }
 export const lynxPounce = {
   bite: 'L_leopard_skill_feipu',
@@ -51,10 +62,11 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
   const { idle } = species.clips
   const { bite, start, loop, end, timing } = config
   const root = bone(rig.root, config.root)
-  const parts = [...species.neck, ...config.jaw].map((name) => bone(rig.root, name))
+  const parts = [...species.neck, ...config.jaw, ...(config.bend ? ['chest'] : [])].map((name) => bone(rig.root, name))
   const [neck, throat, head, jaw, chin] = parts,
     saved = parts.map(() => new T.Quaternion()),
-    base = new T.Vector3()
+    base = new T.Vector3(),
+    baseTurn = new T.Quaternion()
   let M,
     line,
     length,
@@ -64,11 +76,29 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     edited = false,
     planted = false,
     landed = false
+  // 站姿的胸頸轉角，當彎折上限的基準
+  const curb = Object.entries(config.bend || {}).map(([name, cap]) => ({ q: bone(rig.root, name).quaternion, cap, rest: new T.Quaternion() }))
+  if (config.bend) {
+    rig.sample(idle, 0)
+    for (const o of curb) o.rest.copy(o.q)
+    for (const k in rig.actions) rig.actions[k].stop()
+  }
+  function straighten(weight) {
+    for (let i = 0; i < curb.length; i++) {
+      const { q, cap, rest } = curb[i],
+        a = q.angleTo(rest),
+        free = 0.6 * cap
+      // 六成以內不動，之後越接近上限收得越多，不會撞到上限突然停住
+      if (a > free) q.slerp(rest, weight * (1 - (free + (cap - free) * Math.tanh((a - free) / (cap - free))) / a))
+    }
+    root.updateMatrixWorld(true)
+  }
   const progress = (time) => (line ? clamp(time / M.strike) : leapProgress(time / M.strike))
   function restore() {
     pads.restore()
     if (!edited) return
     root.position.copy(base)
+    root.quaternion.copy(baseTurn)
     for (let i = 0; i < parts.length; i++) parts[i].quaternion.copy(saved[i])
     edited = false
   }
@@ -144,7 +174,8 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
       rig.sample(idle, t + M.wind, launch, 0, w)
     } else if (line) {
       // 豹撲擊02 的第一次前掌落地約在原片 0.48 秒，後段留給受力與收勢。
-      const source = 0.48 * u + Math.max(0, recovery)
+      // 原片蹬地那兩格前掌抽回太快（一格半公尺），整段微微由慢到快，落地對回原本的時間（12-23：原本只壓前三成，第三成反而要用兩倍速追回來，前掌單格 27 公分）
+      const source = 0.48 * (u - 0.35 * u * (1 - u) ** 2) + Math.max(0, recovery)
       rig.sample(
         bite,
         Math.min(source, rig.duration(bite)),
@@ -166,6 +197,36 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
       )
     }
     return u
+  }
+  const hips = root.getObjectByName('hips'),
+    tip = new T.Vector3(),
+    hub = new T.Vector3(),
+    side = new T.Vector3(),
+    tilt = new T.Quaternion(),
+    outer = new T.Quaternion()
+  // 繞髖部轉整條軀幹，讓頭骨落在指定高度。頸、下顎與四肢維持原片
+  function level(goal, weight, up = false) {
+    if (weight <= 0) return
+    hips.getWorldPosition(hub)
+    head.getWorldPosition(tip).sub(hub)
+    const flat = Math.hypot(tip.x, tip.z)
+    if (flat < 0.05) return
+    const reach = Math.hypot(flat, tip.y)
+    const over = Math.atan2(tip.y, flat) - Math.asin(Math.max(-0.9, Math.min(0.9, (goal - hub.y) / reach)))
+    // 上下限都做成圓角：原本頭一降到上限以下就突然放手，單格往下掉 15 公分
+    const drop = up ? (over - Math.sqrt(over * over + 0.02)) / 2 : (over + Math.sqrt(over * over + 0.02)) / 2
+    side.set(tip.z, 0, -tip.x).normalize()
+    root.parent.getWorldQuaternion(outer)
+    tilt.setFromAxisAngle(side, drop * weight)
+    // 換到根骨的父座標：先轉朝向，再把髖部放回原位
+    tilt.premultiply(outer.clone().invert()).multiply(outer)
+    root.quaternion.premultiply(tilt)
+    root.updateMatrixWorld(true)
+    hips.getWorldPosition(tip)
+    root.parent.worldToLocal(tip)
+    root.parent.worldToLocal(hub)
+    root.position.add(hub.sub(tip))
+    root.updateMatrixWorld(true)
   }
   const stance =
     timing &&
@@ -199,6 +260,7 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     restore()
     const u = sample()
     base.copy(root.position)
+    baseTurn.copy(root.quaternion)
     for (let i = 0; i < parts.length; i++) saved[i].copy(parts[i].quaternion)
     edited = true
     const recovery = Math.max(0, t - M.strike)
@@ -225,6 +287,9 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     jaw.rotateX(0.54 * gape)
     chin.rotateX(0.18 * gape)
     if (miss && recovery > 0) neck.rotateX(0.21 * Math.sin(Math.PI * clamp(recovery / 0.56)))
+    if (config.bend) straighten(ease((t + M.wind) / 0.12))
+    // 離地前最後兩、三格先蹬腿把身體往前上推，不從壓低的姿勢一格內就全速彈起
+    if (!timing) root.position.y += 0.09 * (t < 0 ? clamp((t + 0.1) / 0.1) ** 2 : 1 - ease(u / 0.5))
     const x = mapSpace ? actor.X - 600 : actor.X,
       z = mapSpace ? 550 - actor.Y : actor.Y
     const floor = heightAt(x, z)
@@ -233,15 +298,27 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     rig.root.position.set(x, floor + config.height - config.press * load + h, z)
     rig.root.updateMatrixWorld(true)
     if (timing) return timedPads(u, recovery, heightAt, h)
+    if (line && config.biteHead && airborne) level(floor + config.biteHead, ease(u / 0.24) * (1 - ease((u - 0.72) / 0.28)))
+    // 咬完落地時原片整個前身往下砸，頭六格掉 80 公分再彈回來：頭最低收在肩高，前掌也跟著少捅進地裡
+    if (line && config.landHead && t > 0) level(floor + config.landHead, ease((u - 0.5) / 0.22) * (1 - ease(recovery / 0.14)), true)
     if (airborne) {
-      pads.reset()
-      rig.root.position.y += Math.max(0, 0.003 + Math.min(0.055, h * 0.3) - rig.minY() + floor)
+      // 騰空時腳掌不能穿地。原本每格照最低的那隻腳把整隻墊高，腳一擺身體就跟著上下跳（一格 10 公分），
+      // 撲到尾端還被頂到比起跳高 30 公分再摔下來。改成身體走一條平滑弧線（config.rise），伸得比弧線低的那隻腳自己收
+      rig.root.position.y += riseAt(u)
       rig.root.updateMatrixWorld(true)
+      pads.apply(null, 0, 1, heightAt, 0)
     } else {
       // 預備、落地與停步保留換腳動作，穩定後才全權鎖定。
       const weight = t < 0 ? 1 - ease((t + 0.34) / 0.34) : ease((recovery - 0.38) / 0.31)
+      if (t > 0) rig.root.position.y += riseAt(1) * (1 - ease(recovery / (config.fade ?? 0.2)))
       pads.apply(null, 0, 1, heightAt, weight)
     }
+  }
+  function riseAt(u) {
+    const list = config.rise?.[line ? 'line' : 'leap']
+    if (!list) return 0
+    const x = clamp(u) * (list.length - 1), i = Math.min(list.length - 2, Math.floor(x))
+    return list[i] + (list[i + 1] - list[i]) * (x - i)
   }
   const identity = new T.Quaternion()
   return {

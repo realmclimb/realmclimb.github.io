@@ -23,6 +23,7 @@ class Local(SimpleHTTPRequestHandler):
 
 
 def scripts():
+    """12-22 起正式頁改用站上的 map/vendor/three-0.128.0，這裡只給還沒改的舊頁面與比對工具用。"""
     folder = os.getenv('THREE')
     if not folder:
         folder = next((p / 'node_modules/three' for p in (ROOT, *ROOT.parents)

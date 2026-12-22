@@ -10,10 +10,14 @@
 import { MON, ITEMS } from '../../../js/core.js'
 
 // 地圖物種 → 本體 MON 種類（同 combat.js 的 GMON）
-export const SPECIES = { deer: 'deer', wolf: 'wolf', boar: 'boar', lynx: 'tiger', ibex: 'ibex' }
+export const SPECIES = { deer: 'deer', wolf: 'wolf', boar: 'boar', lynx: 'tiger', ibex: 'ibex', marsh: 'croc' }
 // 12-21 岩羊：本體 MON.ibex 是北境 Lv16 的金幣與掉落，試玩版另用這張（數值分支 claude-stats-req monster_table.md 建議值；岩羊角照 data08.js DROPS08.ibex）
-export const LOOT = { ibex: { gold: [2, 4], drops: [['meat', 0.7], ['horn_ibex', 0.3]] } }
-const ELITE = { lynx: true } // 夜鉤猞一定是菁英（combat.js GMON）
+// 12-22 沼背獸：鱷魚變體，金幣照 MON.croc、掉落照 MON.croc＋data08.js DROPS08.croc（鱷魚皮），金幣再走菁英 6 倍
+export const LOOT = {
+  ibex: { gold: [2, 4], drops: [['meat', 0.7], ['horn_ibex', 0.3]] },
+  marsh: { gold: [5, 12], drops: [['meat', 0.3], ['pelt_croc', 0.5]] },
+}
+const ELITE = { lynx: true, marsh: true } // 夜鉤猞、沼背獸一定是菁英（combat.js GMON）
 export const PICK_R = 1.8
 export const LIFE = 15 * 60000
 const MAX = 30
@@ -118,6 +122,7 @@ export function mountLoot({ THREE, scene, ground, world, inv, luck = () => 1, on
   function onKill(e) {
     const d = e.detail || {}
     if (!(typeof d.x === 'number' && typeof d.y === 'number')) return
+    if (d.claim) return claim(d)
     const r = rollKill(d.sp, d.lv, d.elite, luck())
     if (!r || (!(r.gold > 0) && !r.items.length)) return
     // 直接入袋（不再生成地上的金光）
@@ -129,6 +134,51 @@ export function mountLoot({ THREE, scene, ground, world, inv, luck = () => 1, on
       if (p) p.wait = true // 玩家通常就站在屍體旁：先等他走開再回來才撿，不會同一格又跳「帶不下」
       onPick('背包已滿：' + describe(0, left) + '留在地上（整理背包後回來撿）', 0, null, 'warn')
     }
+  }
+  // 12-22 Astra B18-1、第七串：任務首領的戰利品每場遭遇只給一次。
+  // 擊倒當下擲一次，先把內容寫進帳本「待領」，再放進背包；收據、金幣、素材同一筆存檔，確認後才清掉待領。
+  // 寫不進去每 5 秒再試（不重擲）；重新整理、換角色回來時，開頁自動補。背包已經不是目前角色的就停，留給原角色。
+  // d.paid＝舊存檔已經領過、只是沒有收據（combat.js claimDue）。放不下的素材照舊掉在旁邊。
+  const mem = {} // 帳本和備援都寫不進去時，至少這次開頁還會補
+  let timer = 0
+  const dues = () => ({ ...mem, ...inv.dues() })
+  function claim(d) {
+    if (d.paid || inv.hasReceipt(d.claim)) return
+    if (!dues()[d.claim]) {
+      const r = rollKill(d.sp, d.lv, d.elite, luck())
+      if (!r) return
+      const q = { gold: r.gold, items: r.items, x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10 }
+      if (!inv.dueAdd(d.claim, q)) mem[d.claim] = q
+    }
+    settle()
+  }
+  function settle() {
+    clearTimeout(timer)
+    let wait = false
+    for (const [rc, q] of Object.entries(dues())) {
+      if (!inv.mine()) return
+      const items = (Array.isArray(q.items) ? q.items : []).filter((a) => Array.isArray(a) && ITEMS[a[0]] && a[1] > 0)
+      const fit = [], left = []
+      for (const [id, k] of items) {
+        const a = Math.min(k, inv.room(id))
+        if (a > 0) fit.push([id, a])
+        if (a < k) left.push([id, k - a])
+      }
+      const t = inv.trade({ gold: q.gold, items: fit, receipt: rc })
+      if (!t.ok) {
+        wait = true
+        continue
+      }
+      delete mem[rc]
+      inv.dueDone(rc)
+      if (t.already) continue
+      onPick('獲得：' + describe(q.gold, fit), q.gold, fit, '', { x: q.x, y: q.y, gold: q.gold, items: fit.map(([id, k]) => [ITEMS[id].name, k]) })
+      if (!left.length) continue
+      const p = add(q.x + 0.4, q.y + 0.4, 0, left, true)
+      if (p) p.wait = true
+      onPick('背包已滿：' + describe(0, left) + '留在地上（整理背包後回來撿）', 0, null, 'warn')
+    }
+    if (wait) timer = setTimeout(settle, 5000)
   }
   function onDeath(e) {
     const d = e.detail || {}
@@ -151,6 +201,7 @@ export function mountLoot({ THREE, scene, ground, world, inv, luck = () => 1, on
   addEventListener('rc:death', onDeath)
   restore()
   syncBag()
+  if (Object.keys(dues()).length) timer = setTimeout(settle, 3000) // 上次沒入帳完的任務首領戰利品：等畫面好了再補
 
   // 每幀：上下浮動、走近自動撿（不建立新物件）
   // dead＝主角倒地中：不自動撿（不然倒下當格就把自己的錢袋撿回去）
@@ -203,6 +254,7 @@ export function mountLoot({ THREE, scene, ground, world, inv, luck = () => 1, on
       persist()
     },
     dispose() {
+      clearTimeout(timer)
       removeEventListener('rc:kill', onKill)
       removeEventListener('rc:death', onDeath)
       while (piles.length) drop(0)

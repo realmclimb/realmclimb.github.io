@@ -11,9 +11,9 @@ function section(a, b) {
   return src.slice(start, end)
 }
 test('剛收到仇恨時，目標離開、死亡或主控找不到目標都不能卡在遊走', () => {
-  const world = { window: {}, P: { X: 0, Y: 0 }, CB: {}, mobFlash() {}, CAPS: {}, mobCry() {}, mobVoice() {} }
+  const world = { window: {}, P: { X: 0, Y: 0 }, CB: {}, mobFlash() {}, hopCheck() {}, CAPS: {}, mobCry() {}, mobVoice() {} }
   // 12-21：gait3／shy（野鹿、岩羊共用的判斷）定義在 cbMob 外面
-  const step = runInNewContext(section('const gait3=', '\n') + section('function cbMob(m,dt)', 'function mobHits(') + ';cbMob', world)
+  const step = runInNewContext(section('const gait3=', '\n') + section('const LEASH=', '// ---------- 小工具') + section('function cbMob(m,dt)', 'function mobHits(') + ';cbMob', world)
   for (const sp of ['wolf', 'boar', 'deer', 'lynx']) {
     for (const gap of [44.99, 45, 110]) {
       const m = {

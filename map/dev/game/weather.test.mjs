@@ -63,3 +63,16 @@ test('主線 09 暴雨疊加層平滑進出，離開後回到排程天氣；只�
   assert.equal(w.W.rain, 0)
   assert.ok(w.W.wet > 0 && w.W.wet < 1) // 雨停後慢慢乾
 })
+
+test('陰雨不會讓夜晚更黑：白天照常變暗，深夜的環境光和曝光不低於晴夜', async () => {
+  const { createWeatherLook } = await import('./weather.mjs')
+  class Color { copy() { return this } lerp() { return this } setHex() { return this } set() { return this } }
+  const run = (cloud, dark) => {
+    const sun = { intensity: 1, color: new Color() }, hemi = { intensity: 1, color: new Color() }, renderer = { toneMappingExposure: 1 }
+    createWeatherLook({ Color }, { renderer, sun, hemi, fog: { density: 1, color: new Color() }, horizon: new Color() }).apply({ cloud, rain: cloud, fog: 0, flash: 0 }, dark)
+    return [sun.intensity, hemi.intensity, renderer.toneMappingExposure]
+  }
+  const day = run(1, 0), night = run(1, 1), clear = run(0.12, 1)
+  assert.ok(day[0] < 0.25 && day[1] < 0.8 && day[2] < 0.85)
+  assert.ok(night[0] > 0.8 && night[1] > clear[1] * 1.2 && night[2] > clear[2])
+})

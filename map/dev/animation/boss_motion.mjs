@@ -1,0 +1,555 @@
+// 只在首領顯示層使用。幀首先退回原骨架與原始權重，碰撞及膠囊量測看不到此層。
+import marsh from './marsh_sculpt.mjs'
+import lynx from './lynx_sculpt.mjs'
+
+const meshCache = new WeakMap()
+const sat = (x) => Math.min(1, Math.max(0, x))
+function surface(T, geo, data) {
+  if (meshCache.has(geo)) return meshCache.get(geo)
+  const raw = atob(data.patch),
+    a = geo.attributes
+  const index = a.skinIndex.clone(),
+    weight = new T.Float32BufferAttribute(new Float32Array(data.count * 4), 4)
+  const scale = a.skinWeight.normalized ? (a.skinWeight.array instanceof Uint8Array ? 255 : 65535) : 1
+  for (let j = 0; j < weight.array.length; j++) weight.array[j] = a.skinWeight.array[j] / scale
+  for (let i = 0; i < raw.length; i += 14) {
+    const k = 4 * (raw.charCodeAt(i) + 256 * raw.charCodeAt(i + 1))
+    for (let j = 0; j < 4; j++) {
+      index.array[k + j] = raw.charCodeAt(i + 2 + j)
+      weight.array[k + j] = (raw.charCodeAt(i + 6 + j * 2) + 256 * raw.charCodeAt(i + 7 + j * 2)) / 65535
+    }
+  }
+  // 頂點位置、UV、材質與 morph 均不變，獨立權重不寫回共用幾何。
+  // r128 的 BufferGeometry 建構會為 UUID 消耗四次 Math.random，
+  // 改變下一次 AI 抽選。為同一筆幾何建立獨立 VAO 識別與事件表。
+  const view = Object.create(geo, {
+    id: { value: -1 - geo.id },
+    uuid: { value: geo.uuid + '-boss' },
+    _listeners: { value: {}, writable: true },
+  })
+  geo.addEventListener('dispose', () => view.dispose())
+  view.index = geo.index
+  view.attributes = { ...a, skinIndex: index, skinWeight: weight }
+  view.morphAttributes = geo.morphAttributes
+  view.morphTargetsRelative = geo.morphTargetsRelative
+  view.groups = geo.groups
+  view.boundingSphere = geo.boundingSphere
+  view.boundingBox = geo.boundingBox
+  meshCache.set(geo, view)
+  return view
+}
+
+export function bossMotion(T, m, skin) {
+  const cat = m.sp === 'lynx',
+    data = cat ? lynx : m.sp === 'marsh' ? marsh : null
+  if (!data || !skin || skin.geometry.attributes.position.count !== data.count) return null
+  const bones = skin.skeleton.bones
+  if (bones.length !== data.names.length || bones.some((b, i) => b.name !== data.names[i])) return null
+  const original = skin.geometry,
+    view = surface(T, original, data)
+  const Q = () => new T.Quaternion(),
+    V = () => new T.Vector3()
+  const q = Q(),
+    r = Q(),
+    hips = bones[1],
+    chest = bones[data.names.indexOf('chest')],
+    neck = bones[data.names.indexOf('neck1')],
+    g = m.g
+  const joints = bones
+    .slice(1)
+    .map((b) => ({ b, raw: Q(), a: Q(), end: Q(), leg: /^front|^rear/.test(b.name) }))
+  const tracks = {}
+  for (const [name, take] of Object.entries(data.clips))
+    tracks[name] = Object.entries(take).map(([n, a]) => [bones[data.names.indexOf(n)], a])
+  let lastRate = 0,
+    tuck = 0,
+    rush = 0,
+    stride = 0,
+    drive = 0,
+    look = 0,
+    lastYaw = 0,
+    brake = 1,
+    fresh = true,
+    timer = 0,
+    alert = 0,
+    priorX = 0,
+    priorY = 0,
+    bodyY = 0,
+    velocity = 0
+  const palette = bones.map(() => new T.Matrix4()),
+    pt = V(),
+    sum = V(),
+    tmp = V()
+  const ids = data.pads.flat(),
+    attr = view.attributes,
+    weights = attr.skinWeight.array,
+    si = attr.skinIndex.array
+  const morph = view.morphAttributes.position
+  // 記錄上格真正著地的趾墊。繞行時以肩/髖牽引同一頂點，放腳後立刻解除。
+  const feet = data.pads.slice(0, 4).map((pad, i) => {
+    const end = bones[data.names.indexOf((i < 2 ? 'front' : 'rear') + 'Horselink' + (i % 2 ? 'R' : 'L'))]
+    return {
+      end,
+      upper: end.parent.parent,
+      id: -1,
+      anchor: V(),
+      next: V(),
+      pending: V(),
+      h: 0,
+      anchorPending: -1,
+    }
+  })
+  const pivot = V(),
+    from = V(),
+    to = V(),
+    axis = Q(),
+    base = Q(),
+    tmpMatrix = new T.Matrix4()
+  // 接重後保持掌墊朝向與前格接觸點，讓肩肘或膝踝吸收斜向的餘量。
+  // 只在後撤的承重窗使用，抬腳後放開。絕不縮放骨長。
+  const arm = V(),
+    shin = V(),
+    dir = V(),
+    elbow = V(),
+    restoreEnd = Q()
+  function aimBone(b, u, v) {
+    axis.setFromUnitVectors(u.normalize(), v.normalize())
+    base.setFromRotationMatrix(tmpMatrix.extractRotation(b.parent.matrixWorld))
+    axis.multiply(base).premultiply(base.invert())
+    b.quaternion.premultiply(axis)
+    b.updateWorldMatrix(false, false)
+  }
+  function plant(f, pivot, dx, dz) {
+    const end = f.end,
+      lower = end.parent
+    arm.setFromMatrixPosition(lower.matrixWorld).sub(pivot)
+    shin.setFromMatrixPosition(end.matrixWorld).sub(pivot).sub(arm)
+    restoreEnd.setFromRotationMatrix(tmpMatrix.extractRotation(end.matrixWorld))
+    dir.copy(arm).add(shin)
+    dir.x += dx
+    dir.z += dz
+    const l = arm.length(),
+      m = shin.length()
+    const reach = Math.max(Math.abs(l - m) + 0.002, Math.min(l + m - 0.002, dir.length()))
+    dir.normalize()
+    const d = (l * l + reach * reach - m * m) / (2 * reach)
+    elbow
+      .copy(arm)
+      .addScaledVector(dir, -dir.dot(arm))
+      .normalize()
+      .multiplyScalar(Math.sqrt(Math.max(0, l * l - d * d)))
+      .addScaledVector(dir, d)
+    to.copy(elbow)
+    aimBone(f.upper, arm, to)
+    lower.updateWorldMatrix(false, false)
+    end.updateWorldMatrix(false, false)
+    shin.setFromMatrixPosition(end.matrixWorld).sub(pivot).sub(elbow)
+    aimBone(lower, shin, dir.multiplyScalar(reach).sub(elbow))
+    base.setFromRotationMatrix(tmpMatrix.extractRotation(lower.matrixWorld))
+    end.quaternion.copy(base.invert().multiply(restoreEnd))
+  }
+  function stick(reset, dead, dt, floor, brace) {
+    let changed = false
+    for (let i = 0; i < 4; i++) {
+      const f = feet[i]
+      if (dt <= 0 || reset || dead || f.id < 0 || (!(brace && i < 2) && retreat !== 1 && f.h > 0.036))
+        continue
+      const old = f.next,
+        target = f.anchor
+      const dx = target.x - old.x,
+        dz = target.z - old.z
+      const dist = Math.hypot(dx, dz)
+      const w =
+        brace && i < 2
+          ? brace * sat((0.062 - dist) / 0.025)
+          : retreat === 1
+            ? sat((0.32 - dist) / 0.084) * sat((0.525 - Math.abs(Math.sin(2 * Math.PI * phase))) / 0.065)
+            : sat((0.036 - f.h) / 0.016) *
+              sat((0.042 - (old.y - floor(old.x, old.z))) / 0.022) *
+              sat((dt * (cat ? 28 : 9) - dist) / (dt * (cat ? 15 : 5)))
+      if (w === 0 || dist < (cat ? 0.00015 : 0.002)) continue
+      const b = f.upper
+      pivot.setFromMatrixPosition(b.matrixWorld)
+      if (retreat === 1 || (brace && i < 2)) {
+        plant(f, pivot, dx * w, dz * w)
+        changed = true
+        continue
+      }
+      from.copy(old).sub(pivot)
+      to.copy(from)
+      to.x += dx * w
+      to.z += dz * w
+      axis.setFromUnitVectors(from.normalize(), to.normalize())
+      base.setFromRotationMatrix(tmpMatrix.extractRotation(b.parent.matrixWorld))
+      axis.multiply(base).premultiply(base.invert())
+      q.identity().rotateTowards(axis, (cat ? 0.148 : 0.049) * w)
+      b.quaternion.premultiply(q)
+      changed = true
+    }
+    return changed
+  }
+  function clearance(floor, mode) {
+    if (mode) for (let j = 0; j < 4; j++) feet[j].h = Infinity
+    let paw = 0,
+      limit = data.pads[0].length
+    g.updateMatrixWorld(true)
+    for (let i = 0; i < bones.length; i++)
+      palette[i].multiplyMatrices(bones[i].matrixWorld, skin.skeleton.boneInverses[i])
+    let min = Infinity
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i]
+      pt.fromBufferAttribute(attr.position, id)
+      if (morph && skin.morphTargetInfluences[0])
+        pt.addScaledVector(tmp.fromBufferAttribute(morph[0], id), skin.morphTargetInfluences[0])
+      sum.set(0, 0, 0)
+      for (let j = id * 4; j < id * 4 + 4; j++)
+        if (weights[j]) sum.addScaledVector(tmp.copy(pt).applyMatrix4(palette[si[j]]), weights[j])
+      const h = sum.y - floor(sum.x, sum.z)
+      if (i === limit) limit += data.pads[++paw].length
+      if (mode && paw < 4) {
+        const f = feet[paw]
+        if (mode === 1 && f.id === id) f.next.copy(sum)
+        if (h < f.h) {
+          f.h = h
+          f.anchorPending = id
+          f.pending.copy(sum)
+        }
+      }
+      min = Math.min(min, h)
+    }
+    return min
+  }
+  function play(label, time, w) {
+    const clip = tracks[label]
+    if (!clip || time <= 0 || time >= 1 || !w) return
+    const f = time * 20,
+      k = Math.floor(f)
+    for (let i = 0; i < clip.length; i++) {
+      const a = clip[i][1]
+      q.fromArray(a, k * 4)
+        .normalize()
+        .slerp(r.fromArray(a, k * 4 + 4).normalize(), f - k)
+      clip[i][0].quaternion.multiply(r.identity().slerp(w < 0 ? q.invert() : q, Math.abs(w)))
+    }
+  }
+  // 後退用交錯對角步。只有軀幹實際倒退才啟動，回放不讀招式名稱來猜退速。
+  const back = cat
+    ? Object.entries(data.retreat).map(([name, keys]) => ({
+        bone: bones[data.names.indexOf(name)],
+        keys,
+        half: name.startsWith('front') ? name.includes('R') : /L(?:_01)?$/.test(name),
+      }))
+    : []
+  const localHip = V(),
+    hipTarget = V()
+  let retreat = 0,
+    phase = 0
+  function stepBack(dt, speed, reset) {
+    if (reset) {
+      retreat = phase = 0
+      return
+    }
+    const active = sat((speed - 3) / 6)
+    if (!active && !retreat) return
+    if (!retreat) phase = 0.048
+    phase = (phase + dt * Math.min(3.43, Math.max(2.15, speed / 4.65))) % 1
+    retreat += Math.min(dt * 12, Math.max(-dt * 6.4, active - retreat))
+    if (!retreat) return
+    hips.parent.updateWorldMatrix(true, false)
+    base.setFromRotationMatrix(tmpMatrix.extractRotation(hips.parent.matrixWorld)).invert()
+    axis.set(0, -Math.sin(m.head / 2), 0, Math.cos(m.head / 2))
+    // 以原來的遊戲中心做落腳基準，去除向前跑片段在髖部殘留的左右及縱向擺幅。
+    hipTarget.set(0, 0, -0.08).applyQuaternion(axis)
+    g.getWorldPosition(tmp)
+    hips.getWorldPosition(pt)
+    hipTarget.add(tmp)
+    hipTarget.y = pt.y
+    hips.position.lerp(hips.parent.worldToLocal(hipTarget), retreat)
+    for (const track of back) {
+      const { bone, keys, half } = track
+      if (bone === hips) q.fromArray(keys).premultiply(axis).premultiply(base)
+      else if (keys.length === 4) q.fromArray(keys)
+      else {
+        const t = ((phase + (half ? 0.5 : 0)) % 1) * 72
+        const k = Math.floor(t)
+        q.fromArray(keys, k * 4)
+          .normalize()
+          .slerp(r.fromArray(keys, 4 * k + 4).normalize(), t - k)
+      }
+      bone.quaternion.slerp(q.normalize(), retreat)
+    }
+  }
+  function restore() {
+    if (cat) hips.position.copy(localHip)
+    skin.geometry = original
+    for (let i = 0; i < joints.length; i++) joints[i].b.quaternion.copy(joints[i].raw)
+  }
+  function show(dt, floor, discontinuous) {
+    const c = m.cb,
+      M = c.moves?.[c.mv],
+      dead = c.st === 'dead'
+    const attack = M && (c.st === 'wind' || c.st === 'strike' || c.st === 'recover')
+    const travel = Math.hypot(priorX - m.X, priorY - m.Y)
+    const reset = fresh || discontinuous || dt > 0.1 || travel > 1.4
+    const reverse =
+      ((priorX - m.X) * Math.sin(m.head) + (priorY - m.Y) * Math.cos(m.head)) / Math.max(0.001, dt)
+    const land =
+      cat &&
+      attack &&
+      c.mv === 'tiger_pounce' &&
+      (c.st === 'recover' || (c.st === 'strike' && c.t >= M.strike - 0.093))
+    priorX = m.X
+    priorY = m.Y
+    if (cat) localHip.copy(hips.position)
+    skin.geometry = view
+    for (let i = 0; i < joints.length; i++) joints[i].raw.copy(joints[i].b.quaternion)
+    const gap = clearance(floor)
+    const speedM = reset ? 0 : travel / Math.max(0.001, dt)
+    const yaw = m.head - lastYaw
+    lastYaw = m.head
+    if (reset) {
+      drive = look = 0
+      brake = 1
+      alert = 0
+    }
+    const moving = !dead && !attack && !c.introT && c.st !== 'stag'
+    const blend = 1 - Math.exp(-dt * 12)
+    if (moving && drive > 0.7 && speedM < 1.4 && brake === 1) brake = 0
+    brake = sat(brake + dt / 0.43)
+    stride = (stride + dt * (0.62 + Math.min(1.8, speedM * 0.22))) % 1
+    drive += ((moving ? sat(speedM / 4) : 0) - drive) * blend
+    look +=
+      ((moving && !reset ? sat(0.5 + Math.sin(yaw) / Math.max(0.001, dt * 5)) * 2 - 1 : 0) - look) * blend
+    play('stride', stride, drive)
+    play('pivot', 0.85, look)
+    if (moving) play('brake', brake, 1)
+    const waiting = !dead && !attack && !c.introT && c.st !== 'stag' && travel < dt * 0.3
+    timer = (timer + dt) % 3.8
+    alert += ((waiting ? 1 : 0) - alert) * (1 - Math.exp(-dt * 8))
+    play('alert', timer / 3.8, alert)
+    if (c.introT > 0) play('intro', 1 - c.introT / (cat ? 2.9 : 1.6), 1)
+    else if (attack) {
+      const t =
+        c.st === 'wind'
+          ? (c.t / (c.wind || M.wind)) * M.wind
+          : c.st === 'strike'
+            ? M.wind + c.t
+            : M.wind + M.strike + c.t
+      const release = cat && c.mv === 'tiger_pounce' ? sat((M.wind + M.strike - 0.093 - t) / 0.14) : 1
+      play(c.mv, t / (M.wind + M.strike + M.recover), release)
+    } else if (c.st === 'stag') play(c.stagD > 0.32 ? 'stagger' : 'hit', c.t / (c.stagD || 0.2), 1)
+    else if (dead) play('fall', c.t / 1.65, 1)
+    // 兩段短弧跟隨只作用於骨骼。出手加快跟隨，保留命中拍，移動途中限制突然折返。
+    // 衝撞起跑時四肢收回，等實際前進結束才落掌。碰撞提早截停時也會提早下放。
+    const dash = !cat && attack && c.mv === 'boar_charge'
+    const launch = dash && c.st === 'wind' ? sat((c.t - (c.wind || M.wind) + 0.092) / 0.092) * 0.57 : 0
+    const reach = dash && c.st === 'strike' ? sat(speedM / 9) : launch
+    if (reset) tuck = reach
+    tuck += (reach - tuck) * (1 - Math.exp(-dt * (tuck > reach ? 23 : 27)))
+    if (!cat) play('tuck', 0.5, tuck)
+    if (cat) stepBack(dt, moving || land ? reverse : 0, reset)
+    const fast = attack && c.st === 'strike'
+    const a = 1 - Math.exp(-dt * (fast ? 115 : 77)),
+      b = 1 - Math.exp(-dt * (fast ? 155 : 95))
+    for (let i = 0; i < joints.length; i++) {
+      const j = joints[i],
+        rot = j.b.quaternion
+      if (reset || (land && !retreat) || retreat === 1) {
+        j.a.copy(rot)
+        j.end.copy(rot)
+        continue
+      }
+      const grounded = gap < 0.08 && !dead && !c.introT
+      const speed = j.end.angleTo(rot) / Math.max(0.001, dt)
+      const preserve = grounded ? sat(1 - (speed - 12) / 13) : 0
+      const u = a + (1 - a) * preserve
+      if (speedM > 7 && !attack && j.leg) {
+        j.a.copy(rot)
+        j.end.slerp(rot, 1 - Math.exp(-dt * 60))
+        rot.copy(j.end)
+        continue
+      }
+      j.a.slerp(rot, u)
+      const d = j.end.angleTo(j.a)
+      j.end.slerp(j.a, Math.min(b + (1 - b) * preserve, (dt * (j.leg ? 24 : 18)) / Math.max(1e-5, d)))
+      rot.copy(j.end)
+    }
+    let h = clearance(floor, 1)
+    const y =
+      hips.matrixWorld.elements[13] * 0.4 +
+      chest.matrixWorld.elements[13] * 0.43 +
+      neck.matrixWorld.elements[13] * 0.17
+    if (reset) {
+      bodyY = y
+      velocity = 0
+    }
+    // 僅後蹬的前掌承重。後腳回落前逐漸放開，避免收招突然切回原片。
+    const support =
+      !cat && attack && c.mv === 'boar_kick' && c.st !== 'wind'
+        ? c.st === 'strike'
+          ? 1
+          : sat(1 - c.t / 0.095)
+        : 0
+    if (
+      stick(
+        reset,
+        dead || (land && !retreat) || (retreat > 0 && retreat < 1) || tuck > 0.05,
+        dt,
+        floor,
+        support,
+      )
+    )
+      h = clearance(floor, 2)
+    const air = sat((gap - 0.005) / 0.12)
+    const err = y - bodyY
+    const k = 1 - Math.exp(-dt * 38)
+    velocity += (err / Math.max(0.001, dt) - velocity) * k
+    const smooth = Math.max(-0.05, Math.min(0.05, (velocity * dt - err) * 0.46)) * air
+    const settle = (Math.max(0.002, gap) - h) * (1 - air) * (1 - sat(tuck * 2))
+    const correction = Math.min(0.35, Math.max(-0.35, settle + smooth))
+    rush = reset ? 0 : Math.max(speedM > 7 && !attack ? 0.15 : 0, rush - dt)
+    const cap = !attack && rush > 0 ? 4.6 : 12.6
+    let dy = Math.max(0.002 - h, Math.max(-dt * cap - err, Math.min(dt * 12.6 - err, correction)))
+    if (!cat && !reset) {
+      const damp = 1 - Math.exp(-dt * 29)
+      const rate = (err + dy) / Math.max(0.001, dt)
+      const wanted = lastRate + (rate - lastRate) * damp
+      // 受力回彈時只允許最長 16 mm 的下放緩衝，不能向下壓進坡面。
+      dy += Math.max(0, Math.min(0.023, Math.max((wanted - rate) * dt, (-1.48 - rate) * dt)))
+      lastRate = (err + dy) / Math.max(0.001, dt)
+    } else lastRate = 0
+    if (retreat) {
+      const step = Math.sin(phase * 2 * Math.PI)
+      const lift = step * step * (0.122 - 0.054 * step * step)
+      dy += (0.002 + lift - h - dy) * retreat
+      // 後跳初段先卸重，交接落地時再壓肩。
+      dy += 0.049 * Math.sin(retreat * Math.PI)
+    }
+    g.position.y += dy
+    bodyY = y + dy
+    for (let j = 0; j < 4; j++) {
+      const f = feet[j]
+      f.id = f.h + dy < (retreat ? 0.025 : 0.033) ? f.anchorPending : -1
+      f.anchor.copy(f.pending)
+      f.anchor.y += dy
+    }
+    fresh = false
+  }
+  return { show, restore }
+}
+
+// 出水是另一個模型，複製端只讀 acts.emerge.getClip()。在複製前合入局部曲線。
+// 仍交給原來的 emergePose / seatMarsh 做逐格坡度與水位適配。
+const prepared = new WeakMap()
+export function prepareShore(T, m, tide = 'mid', clone) {
+  shoreKeys(T, m, tide)
+  if (!clone) return
+  // 出水分身沿用戰鬥顯示層的關節權重。只在同步複製期間換視圖，絕不更動本體的判定蒙皮。
+  const mesh = m?.g?.getObjectByProperty('isSkinnedMesh', true)
+  if (
+    !mesh ||
+    mesh.geometry.attributes.position.count !== marsh.count ||
+    mesh.skeleton.bones.length !== marsh.names.length ||
+    mesh.skeleton.bones.some((b, i) => b.name !== marsh.names[i])
+  )
+    return clone()
+  const geo = mesh.geometry
+  mesh.geometry = surface(T, geo, marsh)
+  try {
+    return clone()
+  } finally {
+    mesh.geometry = geo
+  }
+}
+
+function shoreKeys(T, m, tide) {
+  const clip = m?.marsh?.acts?.emerge?.getClip()
+  if (!clip || Math.abs(clip.duration - 2) > 0.001) return
+  const old = prepared.get(clip)
+  if (old?.tide === tide) return
+  const tracks = old?.tracks || clip.tracks.map((t) => t.clone())
+  const bank = marsh.shore[tide === 'low' ? 0 : tide === 'high' ? 2 : 1][1]
+  const q = new T.Quaternion(),
+    r = q.clone(),
+    base = q.clone()
+  for (const [index, t] of clip.tracks.entries()) {
+    if (!t.name.endsWith('.quaternion')) continue
+    const name = t.name.slice(0, -11)
+    const a = marsh.clips.emerge[name],
+      pose = bank[name]
+    const shallow = tide === 'low' && marsh.shallow[name]
+    if (!a && !pose && !shallow) {
+      if (old && marsh.shallow[name]) {
+        t.times = tracks[index].times
+        t.values = tracks[index].values
+      }
+      continue
+    }
+    // 先以原插值器取樣。對新增 IK 的局部增量做五點低通，保持總時長，最後半秒把重量交給坡面上的四肢。
+    const sample = tracks[index].createInterpolant(),
+      times = new Float32Array(121),
+      values = new Float32Array(484)
+    const strength = t.name.startsWith('front') ? 0.77 : 1
+    const weights = [1, 4, 6, 4, 1],
+      p = new T.Quaternion(),
+      s = new T.Quaternion()
+    function read(j) {
+      const pos = Math.min(60, Math.max(0, j)),
+        lo = Math.min(59, Math.floor(pos))
+      return p
+        .fromArray(a, 4 * lo)
+        .normalize()
+        .slerp(s.fromArray(a, 4 * lo + 4).normalize(), pos - lo)
+    }
+    for (let i = 0; i <= 120; i++) {
+      const time = (times[i] = i / 60)
+      base.fromArray(sample.evaluate(time))
+      if (a && i > 0 && i < 120) {
+        q.set(0, 0, 0, 0)
+        for (let j = -2; j <= 2; j++) {
+          read(30 * time + j)
+          const w = weights[2 + j]
+          q.set(q.x + w * p.x, q.y + w * p.y, q.z + w * p.z, q.w + w * p.w)
+        }
+        base
+          .multiply(r.identity().slerp(q.normalize(), strength * sat((120 - i) / 5) * sat(i / 5)))
+          .normalize()
+      }
+      if (pose) {
+        const amount = sat((i - 88) / 32)
+        base
+          .multiply(r.identity().slerp(q.fromArray(pose).normalize(), amount * amount * (3 - 2 * amount)))
+          .normalize()
+      }
+      if (shallow && i > 0 && i < 120) {
+        const half = shallow[i] * 0.5
+        base.multiply(q.set(Math.sin(half), 0, 0, Math.cos(half))).normalize()
+      }
+      base.toArray(values, 4 * i)
+    }
+    // 只修出水的換掌尖峰。局部四元數與兩側中點的角差等於角速變化的一半。
+    // 前後方向交替投影，保留起終點，不把整段落腳往後延。
+    if (tide === 'low' && (shallow || name === 'neck1')) {
+      const halfJump = (105 * Math.PI) / (360 * 60)
+      for (let pass = 0; pass < 32; ++pass) {
+        let changed = false
+        for (let k = 1; k < 120; ++k) {
+          const j = 4 * (pass % 2 ? 120 - k : k)
+          q.fromArray(values, j - 4).slerp(r.fromArray(values, j + 4), 0.5)
+          base.fromArray(values, j)
+          const d = q.angleTo(base)
+          if (d > halfJump + 1e-5) {
+            q.slerp(base, halfJump / d)
+              .normalize()
+              .toArray(values, j)
+            changed = true
+          }
+        }
+        if (!changed) break
+      }
+    }
+    t.times = times
+    t.values = values
+  }
+  prepared.set(clip, { tracks, tide })
+}

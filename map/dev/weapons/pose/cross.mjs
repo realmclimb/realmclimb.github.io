@@ -5,15 +5,17 @@ import { gunzipSync } from 'node:zlib'
 import { createRequire } from 'node:module'
 import { BODY_WIDTH, SLANT, playback } from '../../animation/weapon_play.mjs'
 import { tracks } from '../../animation/weapon_tracks.mjs'
+import { bowstring } from '../../animation/weapon_bow.mjs'
 const T = createRequire(import.meta.url)('three'), [src, name, out, carry] = process.argv.slice(2), sex = name[2], info = tracks[name]
 const D = JSON.parse(gunzipSync(readFileSync(`${src}/clips${sex}.json.gz`))), bare = (b) => b.replace('mixamorig', ''), names = D.bones.map(bare), parent = D.parents.map(bare), clip = (n) => D.clips[n].same || n
 const memo = {}, M = (m) => new T.Matrix4().fromArray(m)
 const local = (n) => memo[n] ??= D.clips[n].frames.map((f) => { const w = f.map(M); return names.map((b, i) => { const p = names.indexOf(parent[i]), m = p < 0 ? w[i].clone() : w[p].clone().invert().multiply(w[i]), o = { p: new T.Vector3(), q: new T.Quaternion(), s: new T.Vector3() }; m.decompose(o.p, o.q, o.s); return o }) })
 const raw = new Int16Array(new Uint8Array(readFileSync(new URL(`../${name}.bin`, import.meta.url))).buffer), width = 34 + 7 * info.gear.length, size = Math.max(...Object.values(info.ranges).map(([a, n]) => a + n + 1)), data = Float32Array.from(raw, (v) => v / 16000)
-const RATE = { MH_WALK: 1.68, MH_RUN: 1.91, Dodge_Forward: 1.7 }, LOOP = /Idle|WALK|RUN|Walking|Strafe|Block$/
+const GO = { MH_WALK: 2.6, MH_RUN: 4.6 }, RATE = { MH_WALK: 1.68, MH_RUN: 1.91, Dodge_Forward: 1.7 }, LOOP = /Idle|WALK|RUN|Walking|Strafe|Block$/
 function actor() {
   const hero = new T.Group(), root = new T.Group(), B = {}; hero.add(root); names.forEach((n) => (B[n] = new T.Bone())); names.forEach((n, i) => (B[parent[i]] || root).add(B[n]))
-  const objs = info.gear.map(() => new T.Group()); objs.forEach((o) => B.Spine2.add(o))
+  const objs = info.gear.map(() => new T.Group()); objs.forEach((o) => B.Spine2.add(o)); if (info.show) objs[0].add(bowstring(T))
+  if (info.gear[1] === 'shield') { const s = new T.Group(); s.name = 'shieldStrap'; objs[1].add(s) }
   const play = playback(T, { ...info, data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)] || 0); play.carry = !!carry
   let layers = []
   return (n, from) => {
@@ -26,8 +28,9 @@ function actor() {
       names.forEach((b, j) => { const a = X[i][j], e = X[i + 1][j], o = B[b], q = a.q.clone().slerp(e.q, f), p = a.p.clone().lerp(e.p, f); if (l === layers[0]) { o.quaternion.copy(q); o.position.copy(p); o.scale.copy(a.s) } else { o.quaternion.slerp(q, l.w / sum); o.position.lerp(p, l.w / sum) } })
     }
     const act = { time: L.time, timeScale: RATE[n] || 1, getClip: () => ({ duration: D.clips[clip(n)].dur }) }
+    hero.position.z += (GO[n] || 0) / 60      // 真的往前走，拄杖的杖尾才會釘在地上；輸出時再扣掉
     hero.updateMatrixWorld(true); play.body(1, n, act, 1 / 60, hero); play(1, n, act, 1 / 60); hero.updateMatrixWorld(true)
-    const m = (o) => o.matrixWorld.toArray().map((v) => +v.toFixed(5)); return { W: names.map((b) => m(B[b])), G: objs.map(m) }
+    const z = hero.position.z, m = (o) => o.matrixWorld.toArray().map((v, i) => +(i === 14 ? v - z : v).toFixed(5)); return { W: names.map((b) => m(B[b])), G: objs.map((o) => (o.visible ? m(o) : null)) }
   }
 }
 // 起點：做一段時間後切走。跑步取一圈的四個相位；急停＝跑完剛放開；收招＝出刀後半

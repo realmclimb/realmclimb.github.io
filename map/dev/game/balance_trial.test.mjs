@@ -81,7 +81,7 @@ test('單人副本不含登入憑證，清空與修改均不回寫', () => {
   assert.equal(original.getItem('mp_pos'), '{}')
 })
 
-for (const [quest, id, completed] of [['01', 'elaine', []], ['02', 'lumi', ['01']], ['04', 'bort', ['01', '02', '03']]]) {
+for (const [quest, id, completed] of [['01', 'letter', []], ['02', 'lumi', ['01']], ['04', 'bort', ['01', '02', '03']]]) {
   test('主線 ' + quest + ' 正式與試玩補給，取消、同步、重載不重複發放', () => {
     for (const search of ['', '?bal=lynxB', '?bal=pot2,pot2', '?bal=lynxA,pot2']) {
       const p = page(search)
@@ -95,9 +95,10 @@ for (const [quest, id, completed] of [['01', 'elaine', []], ['02', 'lumi', ['01'
         return { inv, q }
       }
       const { inv, q } = load()
-      assert.ok(q.talk(id) && q.cancel())
+      const open = quest === '01' ? q.interact : q.talk
+      assert.ok(open(id) && q.cancel())
       assert.equal(inv.count('qpot'), 3)
-      assert.ok(q.talk(id) && q.confirm(0))
+      assert.ok(open(id) && q.confirm(0))
       assert.equal(q.confirm(0), false)
       q.sync()
       const count = quest === '04' ? 5 : search.includes('pot2') ? 4 : 3

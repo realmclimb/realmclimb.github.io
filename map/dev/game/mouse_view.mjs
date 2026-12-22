@@ -19,7 +19,9 @@ export function mouseView(canvas, { blocked, turn, escape, notify }) {
     active = false
   let reset,
     suspended = false,
-    fallback = false
+    fallback = false,
+    loose = false, // 按住 Alt 暫時放出滑鼠
+    kept = false
   function failed() {
     if (!pending) return
     pending = false
@@ -27,7 +29,7 @@ export function mouseView(canvas, { blocked, turn, escape, notify }) {
     if (!blocked()) notify('點一下場景重新控制視角，或按住拖曳轉向')
   }
   function request() {
-    if (!enabled || pending || releasing || blocked() || document.pointerLockElement || !document.hasFocus())
+    if (!enabled || loose || pending || releasing || blocked() || document.pointerLockElement || !document.hasFocus())
       return
     pending = true
     try {
@@ -65,7 +67,9 @@ export function mouseView(canvas, { blocked, turn, escape, notify }) {
       // 快速切換時，鎖定與釋放兩個事件可能都在已釋放後才送達。
       if (!active && !releasing) return
       active = false
-      reset()
+      // 只是暫時放出滑鼠：移動中的按鍵不能跟著放開
+      if (!kept) reset()
+      kept = false
       if (releasing) {
         releasing = false
         if (!blocked()) request()
@@ -82,11 +86,25 @@ export function mouseView(canvas, { blocked, turn, escape, notify }) {
       if (el) observer.observe(el, { attributes: true, attributeFilter: ['open', 'hidden', 'class'] })
     }
   }
+  // on＝放出滑鼠去點提示框；放開後自動回到轉視角。原本沒有鎖住滑鼠就不動作
+  function free(on) {
+    if (on) {
+      if (loose || blocked() || releasing || document.pointerLockElement !== canvas) return false
+      loose = kept = releasing = true
+      document.exitPointerLock()
+      return true
+    }
+    if (!loose) return false
+    loose = false
+    request()
+    return true
+  }
   return {
     connect,
     sync,
+    free,
     click(e) {
-      if (blocked()) return true
+      if (loose || blocked()) return true
       if (document.pointerLockElement === canvas || !canvas.requestPointerLock || !e.isTrusted) return false
       enabled = true
       request()

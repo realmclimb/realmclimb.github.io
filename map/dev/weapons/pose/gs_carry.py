@@ -122,10 +122,11 @@ def torso_of(kit, table):
 
 
 NEW = ('alt:MH_WALK', 'alt:MH_RUN', 'lift')
-if __name__ == '__main__' and '--torso' in sys.argv:      # 只補軀幹位置，不重烘
+if __name__ == '__main__' and '--torso' in sys.argv:      # 只補軀幹位置，不重烘（雙手劍、劍盾、弓、法杖的路線試算都要用）
     import bake
     head, text = bake.TRACKS.read_text().split('export const tracks = '); T = json.loads(text)
-    for x in 'mf': T['gs' + x]['torso'] = torso_of(Kit(sys.argv[1], 'gs', x), T['gs' + x]['ranges'])
+    for w in ('gs', 'sh', 'bo', 'st'):
+        for x in 'mf': T[w + x]['torso'] = torso_of(Kit(sys.argv[1], w, x), T[w + x]['ranges'])
     bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
 elif __name__ == '__main__':
     for s in sys.argv[2:] or 'm': add(sys.argv[1], s)      # gs_carry.py 錄影目錄 m f

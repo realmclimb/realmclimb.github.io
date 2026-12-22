@@ -71,7 +71,7 @@ export function support(T, skin, human) {
     dx = dz = lift = 0
   }
   // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
-  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp) {
+  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18, correctionRate = 2.8) {
     if (!samples.length) return
     group.updateMatrixWorld(true)
     frame.multiplyMatrices(skin.matrixWorld, skin.bindMatrixInverse)
@@ -100,15 +100,18 @@ export function support(T, skin, human) {
         pz += (e[2] * x + e[6] * y + e[10] * z + e[14]) * k * a
       }
       p.set(px, py, pz)
-      const h = floor && (ramp || p.y < height + 0.32) ? floor(p.x + dx, p.z + dz) : height
-      p.y -= ramp ? h : Math.max(height - 0.23, Math.min(height + 0.23, h))
+      // 四足的前後掌離身體中心可達 1.3 m，坡上的地面本來就差到三、四十公分。容許的高差隨距離放寬，
+      // 否則上坡時會把前掌誤判成陷地，整隻被墊高 6～16 公分。人走在斜面、樓梯上（ramp）直接取實際走面。
+      const span = human ? 0.23 : 0.23 + 0.5 * Math.hypot(p.x - group.position.x, p.z - group.position.z)
+      const h = floor && (ramp || p.y < height + span + 0.09) ? floor(p.x + dx, p.z + dz) : height
+      p.y -= ramp ? h : Math.max(height - span, Math.min(height + span, h))
       if (p.y < low) {
         low = p.y
         contact = p
       }
     }
     // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
-    lift = Math.min(ramp ? 0.55 : human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : 18)), 0.002 - low))
+    lift = Math.min(ramp ? 0.55 : human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : fall)), 0.002 - low))
     let x = 0,
       z = 0,
       weight = 0
@@ -128,7 +131,7 @@ export function support(T, skin, human) {
     }
     valid = plant
     if (weight > 0) {
-      const gain = Math.min(1 / weight, (dt * 2.8) / (Math.hypot(x, z) || 1))
+      const gain = Math.min(1 / weight, (dt * correctionRate) / (Math.hypot(x, z) || 1))
       dx -= x * gain
       dz -= z * gain
       const limit = Math.min(1, (human ? 0.052 : 0.045) / (Math.hypot(dx, dz) || 1))

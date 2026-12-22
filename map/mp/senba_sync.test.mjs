@@ -18,6 +18,7 @@ const hooks = [
   block('function growCalc(', 'function growFx('),
   block('function growExp(', '\n'),
   block('const v2Def=', '// ---- 僵直條畫面'),
+  block('const LEASH=', '// ---------- 小工具'),
   block('function hitMob(', 'function impact('),
   block('function skillHit(', '// 技能列（畫面下方）'),
   block('function mobStagger(', '\n'),
@@ -30,7 +31,7 @@ const hooks = [
   block('const ENCH=', 'const enchEl='),
   block('function enchVisual(', '\n'),
   block('{const base=hitMob;', '{const base=skillHit;'),
-  'v2Setup(); ({EN, hitMob, skillHit, cbMobBody, stagger:mobStagger, mobDie, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
+  'v2Setup(); ({EN, hitMob, skillHit, cbMobBody, stagger:mobStagger, mobDie, shield:(m,x,y)=>townShield(m,false,x,y), inTown:(x,y)=>townGap(x,y)<0, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
 ].join('\n')
 const nop = () => {}
 function pair(t, specs, versions = [true, true], receiver = createMobSync) {
@@ -64,8 +65,9 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync) {
     const ctx = {
       Math: Object.assign(Object.create(Math), { random: () => .99 }),
       AI: { big: .25 }, GEAR: { crit: 0, heavy: 1, dmg: 1 }, FEEL: {}, wearBonus: {},
-      impact: nop, flash: nop, skillFX: null, gait3: () => false, shy: () => false, mobFlash: nop, bodyFix: nop, CAPS: {},
+      impact: nop, flash: nop, skillFX: null, gait3: () => false, shy: () => false, mobFlash: nop, hopCheck: nop, noteWhiff: nop, outOfBush: nop, goodMove: (m, k) => k, bodyFix: nop, CAPS: {},
       window: win,
+      performance,
       CustomEvent,
       P,
       CB,
@@ -202,13 +204,13 @@ for (const side of ['a', 'b'])
       [0, 0, 192],
       [0, 0, 192],
     ])
-    assert.deepEqual(caster.log, [29, 29, 29, 29, 80, 80])
+    assert.deepEqual(caster.log, [30, 30, 30, 30, 80, 80])
     for (const p of [a, b]) {
-      assert.equal(p.MOBS[0].net.book.get(side), 196)
+      assert.equal(p.MOBS[0].net.book.get(side), 200)
       assert.equal(p.MOBS[1].net.book.get(side), 80)
       earned(p, p === caster ? 2 : 0)
     }
-    assert.equal(caster.MOBS[0].net.mine, 196)
+    assert.equal(caster.MOBS[0].net.mine, 200)
     assert.deepEqual(caster.presence.d72, [])
   })
 
@@ -375,8 +377,8 @@ for (const privateFirst of [true, false])
     }
     tick(4)
     assert.equal(a.MOBS[1].cb.hp, 300)
-    assert.equal(b.MOBS[1].cb.hp, privateFirst ? 104 : 220)
-    assert.equal(a.MOBS[0].cb.hp, privateFirst ? 220 : 104)
+    assert.equal(b.MOBS[1].cb.hp, privateFirst ? 100 : 220)
+    assert.equal(a.MOBS[0].cb.hp, privateFirst ? 220 : 100)
     assert.equal(b.MOBS[0].cb.hp, a.MOBS[0].cb.hp)
   })
 
@@ -514,18 +516,18 @@ test('v9 同步普攻及技能按出手者實投入帳，失包重送，破條�
   for (const p of [a, b]) close(p.MOBS[0].cb.pz.v, 3.876 + 6.02)
   b.presence.d72 = first
   tick()
-  // 第一刀 12，第二刀 18，兩刀在同一封包，出手者尚未收到破條快照。
+  // 第一刀 13，第二刀 19，兩刀在同一封包，出手者尚未收到破條快照。
   b.light()
   b.light()
   tick(4)
-  assert.deepEqual(hp(), [[142], [142]])
+  assert.deepEqual(hp(), [[140], [140]])
   for (const p of [a, b]) {
     const { net, cb } = p.MOBS[0]
-    assert.equal(net.book.get('b'), 40)
+    assert.equal(net.book.get('b'), 42)
     close(cb.pz.stun, .35 + (9.896 + 1.505 - 10) / 10)
     close(cb.stagD, cb.pz.stun)
     assert.equal(cb.pz.v, 10)
-    assert.deepEqual(p.log.slice(-2), [12, 18])
+    assert.deepEqual(p.log.slice(-2), [13, 19])
   }
   assert.equal(b.MOBS[0].net.outgoing, null)
 })
@@ -553,7 +555,7 @@ test('v9 交棒承接破綻，舊主重連只讀當代，過期快照與舊命�
   a.light()
   tick(4)
   for (const p of [a, b]) close(p.MOBS[0].cb.pz.v, 1.505 / 2)
-  assert.deepEqual(hp(), [[145], [145]])
+  assert.deepEqual(hp(), [[144], [144]])
   m.net.respawn()
   Object.assign(m.cb, { hp: 192, st: 'roam' })
   tick(3)
@@ -565,7 +567,7 @@ test('v9 交棒承接破綻，舊主重連只讀當代，過期快照與舊命�
   }
   a.light()
   tick(4)
-  assert.deepEqual(hp(), [[180], [180]])
+  assert.deepEqual(hp(), [[179], [179]])
 })
 
 test('v9 千羽中心按比例一次，波及只重置，恢復減半，交棒及重播均不追加', (t) => {
@@ -648,7 +650,7 @@ test('v9 跟隨端未確認即斷線，再補刀、重連、重送、擊殺只�
   b.light()
   b.link(true)
   tick(6)
-  assert.deepEqual(hp(), [[12], [12]])
+  assert.deepEqual(hp(), [[10], [10]])
   for (const p of [a,b]) close(p.MOBS[0].cb.pz.v, 3.01)
   b.light()
   tick()
@@ -785,3 +787,37 @@ test('原主控火焰普攻後立即切背景，新主控與旁觀者各播一�
   assert.deepEqual(hp(), [[488], [488], [488]])
   assert.deepEqual(shots, once)
 })
+
+// 12-22 第九串 M18-1：站在城牆內打城外的野獸不算；看出手的人在哪裡，城外的人照常打。主控在城內或城外都一樣
+for (const inside of ['a', 'b'])
+  test('城牆內出手無效、城外照常入帳，' + (inside === 'a' ? '主控' : '跟隨端') + '在城內', (t) => {
+    const { a, b, tick } = pair(t, [[1000], [1000, 5]]), who = { a, b }, out = inside === 'a' ? 'b' : 'a'
+    for (const p of [a, b]) {
+      for (const [i, m] of p.MOBS.entries()) Object.assign(m, { X: 484 - i, Y: 245 }), m.net && Object.assign(m.net, { goalX: 484 - i, goalY: 245 })
+      Object.assign(p.P, p.id === inside ? { X: 497, Y: 245 } : { X: 481, Y: 245 })
+      p.presence.s = [p.P.X, p.P.Y]
+    }
+    tick(3)
+    const hp = a.MOBS[0].cb.hp
+    who[inside].light()
+    who[inside].skill()
+    who[inside].fire()
+    for (let i = 0; i < 4; i++) who[inside].shoot(i)
+    tick(6)
+    assert.deepEqual([a.MOBS[0].cb.hp, b.MOBS[0].cb.hp, a.MOBS[1].cb.hp], [hp, hp, hp])
+    assert.ok(!a.MOBS[0].cb.agg)
+    assert.equal(a.MOBS[0].net.book.get(inside) || 0, 0)
+    assert.equal(who[inside].MOBS[0].net.mine, 0)
+    who[out].light()
+    who[out].shoot(0)
+    tick(6)
+    assert.ok(a.MOBS[0].cb.hp < hp && a.MOBS[0].cb.hp === b.MOBS[0].cb.hp, '城外的人打不到')
+    assert.equal(a.MOBS[0].net.book.get(inside) || 0, 0)
+    // 走出城門就能打
+    Object.assign(who[inside].P, { X: 487, Y: 247 })
+    who[inside].presence.s = [487, 247]
+    const mid = a.MOBS[0].cb.hp
+    who[inside].light()
+    tick(6)
+    assert.ok(a.MOBS[0].cb.hp < mid)
+  })

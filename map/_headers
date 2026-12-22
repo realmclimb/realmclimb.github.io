@@ -3,6 +3,8 @@
   Cache-Control: no-store
 /index.html
   Cache-Control: no-store
+/version.json
+  Cache-Control: no-store
 /CHANGELOG.md
   Cache-Control: no-store
 /_rc/*
@@ -30,6 +32,8 @@
 /fonts/rcv-:hash~*
   Cache-Control: public, max-age=31536000, immutable
 /m/rcv-:hash~*
+  Cache-Control: public, max-age=31536000, immutable
+/vendor/three-0.128.0/rcv-:hash~*
   Cache-Control: public, max-age=31536000, immutable
 /dev/render/basis/rcv-:hash~*
   Cache-Control: public, max-age=31536000, immutable

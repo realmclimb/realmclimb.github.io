@@ -1,3 +1,11 @@
+import { settling } from './hero_rework.mjs'
+import { baseAction } from './hero_action.mjs'
+import { living } from './hero_life.mjs'
+import { armRelease } from './hero_release.mjs'
+import { dashChest } from './hero_dash.mjs'
+import { poseFinish } from './pose_finish.mjs'
+import {prepareShore} from './boss_motion.mjs'
+import {bossPresence} from './boss_presence.mjs'
 import { contacts } from './contact_v2.mjs'
 import { createPack } from './pack_v2.mjs'
 import { animal, prepareWolf } from './quadruped_v2.mjs'
@@ -102,6 +110,11 @@ function contactArc(T, root, shoulder) {
 }
 
 function player(T, root, skin, floor) {
+  const brake = settling(T, root, skin)
+  let state, clipName, unoccupied, shore = 0
+  const action = baseAction(T, root, skin)
+  const followArm = armRelease(T, root)
+  const followDash = dashChest(T, root)
   const spine = root.getObjectByName('mixamorigSpine')
   const upper = root.getObjectByName('mixamorigSpine2')
   const head = root.getObjectByName('mixamorigHead')
@@ -117,7 +130,7 @@ function player(T, root, skin, floor) {
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
-  const lower = joints(T, skin, /UpLeg$|Leg$|Foot$/)
+  const lower = joints(T, skin, /UpLeg$|Leg$|Foot$|ToeBase$/)
   const feet = support(T, skin, true)
   const rollGap = skinGap(T, skin)
   const base = new T.Vector3()
@@ -144,13 +157,23 @@ function player(T, root, skin, floor) {
   const plane = () => height
   function reset() {
     restore()
+    brake?.reset()
+    shore = 0
+    action?.reset()
+    clearGround()
+  }
+  function clearGround() {
     prev = x = undefined
+    followArm(0, null)
+    followDash(0, false)
     lastStrike = null
     reaction = lean = bank = speed = brace = load = headLag = 0
     tilt = 0
     feet.reset()
   }
   function restore() {
+    brake?.restore()
+    action?.restore()
     if (!applied) return
     deck.restore()
     if (aligned) {
@@ -164,14 +187,17 @@ function player(T, root, skin, floor) {
     applied = false
   }
   function sample(dt, P, c, name, v, enabled) {
+    shore = P.swim ? .36 : Math.max(0, shore - dt)
     if (!enabled || c.dead || P.swim || P.climb || !P.onG || c.hop) {
-      reset()
+      if (applied || x !== undefined) clearGround()
+      brake?.reset()
+      action?.sample(dt, P, c, name, enabled)
       return
     }
     walking = name === 'MH_WALK' || name === 'Walking_Backwards'
     const fresh = x === undefined || Math.hypot(P.X - x, P.Y - y) > 2
     if (fresh) {
-      reset()
+      if (x !== undefined) reset()
       yaw = P.head
       speed = v
     }
@@ -189,15 +215,15 @@ function player(T, root, skin, floor) {
     age += dt
     const hit = atk ? atk.hit - atk.t : cast ? cast.S.at - cast.t : 1
     const recoil = c.hurt || c.stun > 0
-    const window = roll ? 0.08 : c.hurt || c.blkT > 0 ? 0.09 : 0.145
+    const window = roll ? 0.08 : c.hurt ? 0.17 : c.blkT > 0 ? 0.09 : 0.145
     const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
     // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
     const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
     // 第一刀由待機起手，上限放低讓手先收後出；接刀已有上一刀的餘勢，維持原值。
     // 停頓結束時四肢一起接回受擊姿勢，避免上身還沒卸力、下半身先跳到下一格。
     const limit = roll ? 16 : recoil ? 12 : atk ? (atk.code === 0 ? 17 : 26) : 20
-    pose.mix(dt, weight, limit, hold, roll ? 23 : limit)
-    lower.mix(dt, recoil ? weight : 0, 13)
+    pose.mix(dt, weight, limit, hold, roll ? 23 : recoil ? 17 : limit)
+    lower.mix(dt, recoil ? weight : 0, c.sword?.parent === upper ? 16 : 13)
     retreat = c.dodge?.kind === 'back' ? c.dodge : null
     lastStrike = atk?.done ? atk : null
 
@@ -282,6 +308,7 @@ function player(T, root, skin, floor) {
       alignBlade(c.sword, (t - (atk.poseOver || 0)) / atk.hit)
     }
     // 蹬地後沿行進軸換肩承重，起身前回正。繞髖關節旋轉，保留站立點與閃避時間。
+    followDash(dt, cast?.id === 'dash' && name === '1H_Melee_Attack_Stab')
     if (roll && hips?.parent) {
       const rollSide = c.sword?.parent?.name === 'mixamorigRightHand' ? -1 : 1
       const shoulder = rollSide * ease((rollU - 0.05) / 0.26) * (1 - ease((rollU - 0.53) / 0.34))
@@ -293,14 +320,23 @@ function player(T, root, skin, floor) {
       pose.add(upper, 0.12 * rise, 0.14 * shoulder, 0)
       pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
+    followArm(dt, c)
+    action?.sample(dt, P, c, name, enabled)
+    state = c
+    clipName = name
+    unoccupied = free
     rolling = roll
     carried = c.sword
-    planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
+    // 女角較長的腿，輕受擊中段兩腳同時接地。首尾仍由打擊反應及收勢帶動。
+    const braceFeet = action?.female && c.hurt?.t > .08 && c.hurt.t < c.hurt.lock - .09
+    planted = !c.dodge && !atk && !cast && (!c.hurt || braceFeet) && !c.stun && !c.blkT
   }
   function orient(group, P) {
     if (applied) group.rotation.y += arc(P.head - yaw)
+    else if (P.climb) action?.face(group, P)
   }
   function ground(dt, group, P, terrain, ramp) {
+    action?.grip()
     if (!applied) return
     height = P.y
     if (!ramp && (!terrain || walking)) {
@@ -329,7 +365,11 @@ function player(T, root, skin, floor) {
       deck.solve(Math.atan((ramp(x - dx, z - dz) - ramp(x + dx, z + dz)) / .68))
       root.position.y = base.y
     }
-    feet.solve(group, root, dt, surface, height, planted, low, ramp)
+    // 收鎬期間調腿後再讓腳底找地。跑步轉待機則要保留落腳前的支撐點。
+    const mining = !rolling && brake?.harvesting && (clipName === 'MH_IDLE0' || clipName === 'MH_IDLE')
+    if (mining) brake.apply(dt, clipName, state, unoccupied)
+    feet.solve(group, root, dt, surface, height, planted, low, ramp, undefined, shore > 0 ? 1.5 : 2.8)
+    if (!mining) brake?.apply(dt, clipName, state, unoccupied)
     // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
     if (retreat) {
       const t = retreat.t / retreat.G.dur
@@ -364,39 +404,66 @@ function blade(p, grip) {
 }
 
 function wildlife(T) {
+  let bosses
   const rigs = new WeakMap(),
     active = [],
     wolves = [],
     solve = contacts()
   let stamp = 0
   function restore() {
-    for (let i = 0; i < active.length; i++) active[i].restore()
+    bosses?.restore()
+    for (let i = active.length - 1; i >= 0; i--) active[i].restore()
     active.length = wolves.length = 0
     stamp++
   }
-  function show(mobs, P, dt, floor, cell) {
+  function show(mobs, P, dt, floor, cell, env) {
+    if (env && !bosses) bosses = bossPresence(T, env)
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
-      if (!m.g.visible || !m.cb || m.cb.st === 'dead' || (!m.rig?.on && m.sp !== 'deer')) continue
-      // 野鹿逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
+      if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > (m.sp === 'boar' || m.sp === 'wolf' ? 3.5 : 0.5)) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
+      // 剛死的 0.2 秒內把蹲伏、轉頭這些疊加量收掉，不在死亡第一格全部歸零。
+      // 野鹿、岩羊逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
       const distance = Math.hypot(m.X - P.X, m.Y - P.Y)
-      const edge = m.sp === 'deer' ? 32 : 24
+      const edge = m.sp === 'deer' || m.sp === 'ibex' ? 32 : 24
       if (distance >= edge) continue
       let rig = rigs.get(m)
       if (!rig) {
         const skin = m.g.getObjectByProperty('isSkinnedMesh', true)
         if (!skin) continue
-        rig = animal(T, m, skin)
+        rig = { body: animal(T, m, skin), finish: poseFinish(T, m, skin) }
         rigs.set(m, rig)
       }
-      const wolf = rig.show(dt, floor, stamp, ease(1 + (distance - edge) / 4), P, cell)
-      active.push(rig)
-      if (wolf) wolves.push(wolf)
+      const fade = ease(1 + (distance - edge) / 4)
+      if (m.cb.st !== 'dead' || m.cb.t <= 0.2) {
+        const wolf = rig.body.show(dt, floor, stamp, Math.max(fade, m.cb.st === 'dead' ? ease(m.cb.t / 0.2) : 0), P, cell)
+        active.push(rig.body)
+        if (wolf) wolves.push(wolf)
+      }
+      // 身體被主角頂開的那段位移在死後慢慢放掉。原本 0.2 秒一到就歸零，屍體一格跳 35 公分
+      const push = rig.body.push
+      if (push && m.cb.st === 'dead' && m.cb.t > 0.2 && Math.abs(push.x) + Math.abs(push.z) > 0.002) {
+        const k = Math.exp(-dt * 5), model = m.g.children[0], from = model.position.clone(), h = m.g.rotation.y
+        push.x *= k
+        push.z *= k
+        model.position.x += (push.x * Math.cos(h) - push.z * Math.sin(h)) / m.g.scale.x
+        model.position.z += (push.x * Math.sin(h) + push.z * Math.cos(h)) / m.g.scale.z
+        active.push({ restore: () => model.position.copy(from) })
+      }
+      rig.finish.show(dt, stamp, 1 - fade, floor)
+      active.push(rig.finish)
+    }
+    if (bosses) {
+      for (let i = 0; i < mobs.length; i++) {
+        const m = mobs[i]
+        if (m.sp === 'lynx' || m.sp === 'marsh') bosses.show(m, P, dt, floor)
+      }
+      bosses.tick(dt)
     }
   }
   return {
     show,
     restore,
+    prepareShore(m, tide, clone) { return prepareShore(T, m, tide, clone) },
     contact(P, root) {
       solve(wolves, P, root)
     },
@@ -442,6 +509,9 @@ export function motionV2(T) {
     blade,
     fade,
     camera,
+    living(root, seed) {
+      return living(T, root, seed)
+    },
     wolfGait(three, rig, clips) {
       prepareWolf(three, rig.skin)
       return wolfGait(three, rig, clips)

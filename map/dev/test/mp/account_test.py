@@ -195,9 +195,9 @@ def play(b, mode):
             p.click('#linkGoogle')
             p.click('#accountChoice [value=switch]')
             p.wait_for_selector('#accountRetry')
-            assert p.evaluate('!window.RCMP && bStart.disabled && localStorage.rc_cid==="local"')
+            # 12-23 讀不到雲端角色也要進得了遊戲：可以先玩這台的角色。還在標題時讀到了就自己換過去，不用按重試
+            assert p.evaluate('!window.RCMP && !bStart.disabled && localStorage.rc_cid==="local"')
             api.fail = False
-            p.click('#accountRetry')
         if mode in ('login','conflict'):
             p.wait_for_function('window.RCMP?.cid==="cloud"')
             assert p.evaluate('[RCMP.uid,RCMP.id]') == [other,other]
@@ -252,7 +252,8 @@ def play(b, mode):
 
 
 with sync_playwright() as pw:
-    browser = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader'])
+    browser = pw.chromium.launch(executable_path=which('chromium'), args=[
+        '--enable-unsafe-swiftshader', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])   # 離頁補送不經過攔截，用不通的代理保證不會連到正式站
     for case in ['link','deny','login','empty','conflict']:
         play(browser, case)
     browser.close()

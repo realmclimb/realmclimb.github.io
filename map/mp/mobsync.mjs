@@ -14,8 +14,12 @@ const MOB_VERSION = 7 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數
 const round = (x) => Math.round((x || 0) * 100) / 100
 const states = ['roam', 'chase', 'wind', 'strike', 'recover', 'stag', 'dead']
 const valid = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max
+// 快照沒有高度欄：腳離地面多高（0～40 公尺，低處較細）放在旗標欄的小數，舊版只讀整數部分，不受影響
+export const packFoot = (flags, up) => flags + (1 + Math.round(98 * Math.sqrt(Math.max(0, Math.min(40, up)) / 40))) / 100
+export const footOf = (v) => { const k = Math.round((v % 1) * 100); return k ? ((k - 1) / 98) ** 2 * 40 : undefined }
 const coord = (v) => Number.isFinite(v) && Math.abs(v) < 2000
-const shared = (m) => m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m.sp === 'ibex'
+// 12-22 m.solo＝第一幕教學戰的任務野獸，只在自己畫面，不編號、不同步
+const shared = (m) => !m.solo && (m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m.sp === 'ibex')
 
 // 組隊共享經驗的距離（公尺）：隊友擊倒野獸時，在這個距離內、自己沒出傷的隊員也分到全額經驗（掉落仍要自己出傷）
 export const SHARE_R = 40
@@ -256,7 +260,8 @@ export function createMobSync(room, world) {
       const a = players[i]
       // 岩羊群受驚（startled）的那一格也要有目標，才會逃開
       if (a.safe || (c.st === 'roam' && !c.agg && !c.hostile && !c.timid && !c.startled && !a.mode)) continue
-      const d = Math.hypot(m.X - a.X, m.Y - a.Y)
+      // 躲在城牆內的排最後：城外還有人在打時，不會盯著城裡的人而放著身邊的不管
+      const d = Math.hypot(m.X - a.X, m.Y - a.Y) + (world.inTown?.(a.X, a.Y) ? 1000 : 0)
       if (a === this.focus && (c.st === 'wind' || c.st === 'strike') && d < 45) return a
       if (d < dist) {
         best = a
@@ -389,6 +394,9 @@ export function createMobSync(room, world) {
   }
   // 先記貢獻再判死亡，主控本人與跟隨端都只走既有 credit / paid 一次。
   function damage(m, who, amount, crane = false, fraction = 0) {
+    // 千羽由主控結算，出手的人在城牆內時不算（其他攻擊由出手端自己擋）
+    const from = crane && (who === me ? P : peers.get(who))
+    if (from && world.shield?.(m, from.X, from.Y)) return
     const n = m.net
     n.book.set(who, (n.book.get(who) || 0) + amount)
     if (crane) {
@@ -418,6 +426,7 @@ export function createMobSync(room, world) {
   }
   // 每列依序為編號、重生代、姿勢、血量、狀態與計時、招式與出招序號、前搖、
   // 飛撲落點與高度、冷卻與硬直、仇恨、起點與已行距離、擊退、傷害帳本、各招冷卻。
+  const footed = (m, flags) => world.foot ? packFoot(flags, world.foot(m)) : flags
   function pack(m) {
     const n = m.net,
       c = m.cb
@@ -441,7 +450,9 @@ export function createMobSync(room, world) {
       round(c.stagD),
       round(c.immune),
       // 原本的仇恨旗標高位只給鹿用，主控換手也不能重複角頂。4＝受驚逃開的岩羊（換主控後照樣逃，不會變成反擊）
-      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0),
+      // 8＝狼群帶頭那隻正在嚎叫、16＝同伴壓低警戒、32＝超過追擊距離正跑回家、64＝在城門口折返的、
+      // 128 以上＝還要停下來瞪多久（十分之一秒）。換主控時接著瞪完、跑完。舊版只讀低位，不受影響
+      footed(m, +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0) | (c.show === 'howl' ? 8 : c.show === 'low' ? 16 : 0) | (c.leash ? 32 + (c.gated ? 64 : 0) + 128 * Math.max(0, Math.min(14, Math.ceil((c.warnT || 0) * 10 - 1e-6))) : 0)),
       // 死亡後不再使用衝刺起點，兩欄改放掉落基準點。
       n.deathX ?? round(c.sx),
       n.deathY ?? round(c.sy),
@@ -518,11 +529,13 @@ export function createMobSync(room, world) {
     n.goalY = r[3]
     n.goalF = r[4]
     n.left = snap ? 0 : 0.1
+    const up = footOf(r[18])
     if (snap) {
       m.X = r[2]
       m.Y = r[3]
       m.head = r[4]
-    }
+      world.land?.(m, up) // 可能正站在橋上，重新找站立高度
+    } else if (up !== undefined && world.foot && Math.abs(world.foot(m) - up) > 1) world.land?.(m, up) // 中途走錯層（橋上走到橋下）
     const prev = c.st,
       fresh = n.attack !== r[9]
     if (fresh) {
@@ -547,6 +560,29 @@ export function createMobSync(room, world) {
     c.stagD = r[16]
     c.immune = r[17]
     c.agg = !!(r[18] & 1)
+    // 旗標剛出現才從頭演，結束時間由各自的計時決定，快照晚到不會重播
+    const show = r[18] & 8 ? 'howl' : r[18] & 16 ? 'low' : ''
+    if (show && show !== n.show) {
+      c.show = show
+      c.showT = 0
+      c.showHp = r[5] // 演到一半換手成主控時，照樣挨打就停
+    } else if (!show && n.show && c.show === n.show) {
+      // 主控那邊演完或被打斷：這裡立刻停，還沒響的嚎叫也不再響。姿勢由播放器的接續層混回追擊
+      c.show = null
+    }
+    n.show = show
+    // 放棄追擊的回程也要交接：換成主控時接著跑回去，不會停在半路又撲上來
+    const leash = !!(r[18] & 32), warn = !!(r[18] & 64) && r[18] >= 128
+    if (leash) {
+      c.returning = c.leash = c.heal = true
+      c.gated = !!(r[18] & 64)
+      c.warnT = (r[18] >> 7) / 10
+    } else if (c.leash) {
+      c.returning = c.leash = c.heal = c.gated = false
+      c.warnT = 0
+    }
+    if (warn && !n.warn) world.cry?.(m)
+    n.warn = warn
     if (c.timid) c.rammed = !!(r[18] & 2)
     if (c.herd) {
       c.flee = !!(r[18] & 4)

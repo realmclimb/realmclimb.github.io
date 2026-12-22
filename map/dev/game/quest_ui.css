@@ -177,3 +177,41 @@
   margin-right: auto;
   opacity: 0.85;
 }
+/* 12-22 第一幕結尾卡（act_end.mjs） */
+.rcq-end {
+  inset: 0;
+  margin: auto;
+  width: min(620px, 94vw);
+}
+.rcq-end header {
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+}
+.rcq-end header strong {
+  font-size: 28px;
+  letter-spacing: 0.2em;
+}
+.rcq-end h3 {
+  margin: 14px 0 4px;
+  font-size: 15px;
+}
+.rcq-end ul {
+  margin: 0;
+  padding-left: 1.3em;
+}
+.rcq-end li,
+.rcq-end .rcq-end-line {
+  font-size: 17px;
+  line-height: 1.7;
+}
+.rcq-end .rcq-end-next {
+  font-weight: 700;
+}
+.rcq-end small {
+  display: block;
+  margin-top: 6px;
+}
+.rcq-end footer {
+  margin-top: 14px;
+}

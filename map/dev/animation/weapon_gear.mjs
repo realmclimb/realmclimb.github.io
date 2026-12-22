@@ -1,5 +1,7 @@
 import { shieldScale } from './weapon_dimensions.mjs'
 import { STAFF, crown } from './weapon_staff.mjs'
+import { straps } from './weapon_strap.mjs'
+import { arrow, bowstring } from './weapon_bow.mjs'
 import { guardSpace, handle } from './weapon_grip.mjs'
 import { BODY_WIDTH } from './weapon_play.mjs'
 import { tracks } from './weapon_tracks.mjs'
@@ -62,18 +64,14 @@ async function make(T, kind) {
       group.add(offset)
       offset.add(mesh)
       if (id === 'GS1' || id === 'TW1') guardSpace(T, group, id === 'GS1')
-      if (id === 'ST1') handle(T, group, 0.02, -0.126, 0.187)
+      if (id === 'ST1') handle(T, group, 0.02, -0.126, 0.36) // 雙手握時左手在上段
+      if (id === 'SW1') handle(T, group, 0.02, -0.098, 0.052) // 原柄半徑 3～3.9 公分，手指會陷進去
       if (id === 'BOW1') {
         handle(T, group, 0.02, -0.079, 0.088, true)
-        const line = new T.Mesh(
-          new T.CylinderGeometry(0.0015, 0.0015, 1.756 * scale, 6),
-          new T.MeshStandardMaterial({ color: 0xd9c5a0 }),
-        )
-        line.position.z = -0.322 * scale
-        group.add(line)
+        group.add(bowstring(T))
       }
       if (id === 'SH1') {
-        // 盾心握把與盾面共用一個局部座標。
+        // 盾背壓平，皮件與盾面共用一個局部座標。
         mesh.updateMatrix()
         const inv = mesh.matrix.clone().invert(),
           p = new T.Vector3()
@@ -87,21 +85,7 @@ async function make(T, kind) {
           attr.setXYZ(j, p.x, p.y, p.z)
         }
         mesh.position.x -= 0.2
-        const grip = new T.Mesh(
-          new T.CylinderGeometry(0.016, 0.016, 0.196, 12),
-          new T.MeshStandardMaterial({ color: 0x572e19 }),
-        )
-        grip.position.z = -0.0635
-        group.add(grip)
-        for (const y of [-0.09, 0.09]) {
-          const pin = new T.Mesh(
-            new T.CylinderGeometry(0.013, 0.013, 0.08, 10),
-            new T.MeshStandardMaterial({ color: 0xb88e5b, metalness: 0.5 }),
-          )
-          pin.rotation.x = Math.PI / 2
-          pin.position.set(0, y, -0.03)
-          group.add(pin)
-        }
+        group.add(straps(T))
       }
       // 刀光、附魔與蓄力取樣一律使用局部 +Y。僅附加座標，不更換判定用的劍。
       if (!i || kind === 'tw') {
@@ -119,6 +103,7 @@ async function make(T, kind) {
       return group
     }),
   )
+  if (kind === 'bo') templates.push(arrow(T))
   return templates
 }
 export function assets(T, kind, sex) {

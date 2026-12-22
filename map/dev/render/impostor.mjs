@@ -3,10 +3,10 @@
 // r128 不替 Lambert 上傳 cameraPosition。兩層都從 viewMatrix 還原鏡頭座標。
 const fade = `
 uniform vec2 treeBand;
-float treeFade(mat4 m, float dead) {
-  float h = mix((length(m[0].xyz)+length(m[2].xyz))*.5, length(m[1].xyz)*1.15,dead);
+float treeFade(mat4 m) {
+  float h = (length(m[0].xyz)+length(m[2].xyz))*.5;
   vec3 delta=(-viewMatrix[3].xyz)*mat3(viewMatrix)-m[3].xyz;
-  delta.y-=mix(.04*h,.3,dead);
+  delta.y-=.04*h;
   delta.y-=clamp(delta.y,0.,h);
   return smoothstep(treeBand.x,treeBand.y,length(delta));
 }
@@ -25,15 +25,15 @@ varying vec3 tint;
 varying vec2 cell, pixel;
 varying vec3 blend;
 void main(){
-  float dead=step(1.5,kind);
-  vec3 center=(instanceMatrix*vec4(0.,mix(.5,.46,dead),0.,1.)).xyz;
+  float dead=step(1.5,kind);   // 風歪枯樹歪向一邊，取景中心跟著偏（assets_src/trees/wind.py 用同一組數字）
+  vec3 center=(instanceMatrix*vec4(-.16*dead,.5,0.,1.)).xyz;
   // 用矩陣逆變換的視線，在模型座標建平面，保留原樹的寬窄與朝向。
   vec3 eye=cameraPosition-center;
   vec3 x=instanceMatrix[0].xyz,y=instanceMatrix[1].xyz,z=instanceMatrix[2].xyz;
   vec3 n=normalize(vec3(dot(eye,x)/dot(x,x),dot(eye,y)/dot(y,y),dot(eye,z)/dot(z,z)));
   float az=dot(n.xz,n.xz)<1e-8?0.:atan(n.x,n.z);
   vec3 right=vec3(cos(az),0.,-sin(az)),up=cross(n,right);
-  vec3 p=center+mat3(instanceMatrix)*(right*position.x+up*position.y)*mix(1.48,1.66,dead);
+  vec3 p=center+mat3(instanceMatrix)*(right*position.x+up*position.y)*mix(1.48,1.44,dead);
   vec4 mvPosition=viewMatrix*vec4(p,1.);
   gl_Position=projectionMatrix*mvPosition;
   #include <fog_vertex>
@@ -56,7 +56,7 @@ void main(){
       canopy-=cliff*haze*smoothstep(0.,50.,gap)*smoothstep(endFade-100.,endFade,dist);
     }
   #endif
-  blend=vec3(smoothstep(vec2(.18),vec2(.82),fract(angle)),treeFade(instanceMatrix,dead)*canopy);
+  blend=vec3(smoothstep(vec2(.18),vec2(.82),fract(angle)),treeFade(instanceMatrix)*canopy);
   tint=instanceColor;
 }
 `
@@ -83,11 +83,11 @@ void main(){
 `
 
 // 只修改傳入的遠景材質，沿用 s1Fade。以相同的像素門檻交替顯示兩層，不需透明排序。
-function transition(material, dead, band) {
+function transition(material, band) {
   const hook = material.onBeforeCompile,
     key = material.customProgramCacheKey
   const cache = key.call(material)
-  material.customProgramCacheKey = () => cache + '-trees-' + dead
+  material.customProgramCacheKey = () => cache + '-trees'
   material.onBeforeCompile = function (sh, r) {
     hook.call(this, sh, r)
     sh.uniforms.treeBand = band
@@ -96,7 +96,7 @@ function transition(material, dead, band) {
       fade +
       sh.vertexShader.replace(
         '#include <project_vertex>',
-        '#include <project_vertex>\nvTree=treeFade(instanceMatrix,' + (dead ? '1.' : '0.') + ');',
+        '#include <project_vertex>\nvTree=treeFade(instanceMatrix);',
       )
     sh.fragmentShader =
       'varying float vTree;\n' +
@@ -153,9 +153,9 @@ export async function createTreeCards(T, scene, capacity, url = new URL('./trees
       band.value.set(high ? 192 : 144, high ? 212 : 156)
     },
     bind(type, key, source) {
-      const id = key === 'TA' ? 0 : key === 'FR' ? 1 : key === 'dead' ? 2 : -1
+      const id = key === 'TA' ? 0 : key === 'FR' ? 1 : key === 'S1W' ? 2 : -1
       if (!source || id < 0) return false
-      if (!restore.has(source.material)) restore.set(source.material, transition(source.material, id === 2, band))
+      if (!restore.has(source.material)) restore.set(source.material, transition(source.material, band))
       types[type] = id
       return true
     },

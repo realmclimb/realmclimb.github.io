@@ -103,3 +103,96 @@ test('野鹿同樣以 40 m 分經驗，只有本人出傷給掉落', () => {
     assert.equal(deer.net.credit(), 0)
   }
 })
+
+test('狼群嚎叫：主控把旗標塞進仇恨欄，跟隨端從頭演一次，重複快照不重播；舊版只讀低位照樣有仇恨', (t) => {
+  let now = 100
+  t.mock.method(performance, 'now', () => now)
+  const a = setup({ hooks: { hideTel() {}, freePack() {}, mobAnim() {} } })
+  const sent = []
+  a.room.presence = (p) => p.w72?.length && sent.push(p.w72)
+  a.room.peers = () => [{ peer: 'zz', presence: { g: 'm1', mv: a.room.mv, b72: [1, 1], s: [0, 0] } }]
+  Object.assign(a.wolf.cb, { st: 'chase', t: 0, agg: true, show: 'howl', showT: 0.1 })
+  a.wolf.net.focus = null
+  for (let i = 0; i < 8; i++) {
+    now += 1000
+    a.sync.tick(0.2)
+  }
+  const { wolf, sync, room } = setup({ hooks: { hideTel() {}, freePack() {}, mobAnim() {} } })
+  const presence = { g: 'm1', mv: room.mv, b72: [1, 1], s: [0, 0] }
+  room.peers = () => [{ peer: 'mate', presence }]
+  function frame(bits) {
+    const row = Array(26).fill(0)
+    Object.assign(row, { 0: wolf.net.id, 1: 1, 5: 100, 6: 1, 8: '', 18: bits, 24: [], 25: [] })
+    presence.w72 = [row]
+    sync.tick(1)
+  }
+  frame(1)
+  assert.equal(wolf.cb.show, undefined)
+  frame(1 | 8)
+  assert.deepEqual([wolf.cb.agg, wolf.cb.show, wolf.cb.showT], [true, 'howl', 0])
+  // 本機演完，主控還在送同一個旗標
+  wolf.cb.show = null
+  frame(1 | 8)
+  assert.equal(wolf.cb.show, null)
+  frame(1)
+  frame(16)
+  assert.deepEqual([wolf.cb.agg, wolf.cb.show], [false, 'low'])
+  assert.ok(sent.length, '主控沒有送出姿勢列')
+  assert.equal(sent.at(-1)[0][18], 9)
+})
+
+test('狼群嚎叫演到一半被主控打斷：跟隨端當下就停、不再響嚎叫，下一次還能重新演', () => {
+  for (const [bit, name] of [[8, 'howl'], [16, 'low']]) {
+    const { wolf, sync, room } = setup({ hooks: { hideTel() {}, freePack() {}, mobAnim() {} } })
+    const presence = { g: 'm1', mv: room.mv, b72: [1, 1], s: [0, 0] }
+    room.peers = () => [{ peer: 'mate', presence }]
+    const frame = (bits) => {
+      const row = Array(26).fill(0)
+      Object.assign(row, { 0: wolf.net.id, 1: 1, 5: 100, 6: 1, 8: '', 18: bits, 24: [], 25: [] })
+      presence.w72 = [row]
+      sync.tick(1)
+    }
+    frame(1 | bit)
+    assert.equal(wolf.cb.show, name)
+    assert.equal(wolf.cb.showHp, 100)
+    // 嚎叫聲在 0.3 秒才響；0.1 秒時主控被打斷，旗標消失
+    wolf.cb.showT = 0.1
+    frame(1)
+    assert.equal(wolf.cb.show, null, name + ' 被打斷後還在演')
+    frame(1)
+    assert.equal(wolf.cb.show, null)
+    frame(1 | bit)
+    assert.deepEqual([wolf.cb.show, wolf.cb.showT], [name, 0])
+  }
+})
+
+test('追擊超過距離正跑回家：旗標跟著快照走，跟隨端一致；在城門口低吼只響一次；換主控時旗標還在', () => {
+  const cries = []
+  const { wolf, sync, world, room } = setup({ hooks: { cry: (m) => cries.push(m), freePack() {}, adopt() {}, hideTel() {}, mobAnim() {}, locoAnim() {} } })
+  Object.assign(wolf.cb, { st: 'roam', agg: false, returning: true, leash: true, gated: true, warnT: 1.2 })
+  const sent = []
+  room.presence = (p) => { if (p.w72) sent.push(structuredClone(p.w72)) }
+  const pack = () => { room.peers = () => [{ peer: 'zz', presence: { g: 'm1', mv: world.statsV2 ? 9 : room.mv ?? 7, b72: [sent.length + 1, 0, 0, 0], s: [0, 0] } }]; sync.tick(1); return sent.at(-1)[0] }
+  const warn = pack()
+  assert.equal(warn[18], 96 + 128 * 12)
+  wolf.cb.warnT = 0
+  const run = pack()
+  assert.equal(run[18], 96)
+  wolf.cb.leash = false
+  const idle = pack()
+  assert.equal(idle[18], 0)
+
+  const f = setup({ hooks: { cry: (m) => cries.push(m), freePack() {}, adopt() {}, hideTel() {}, mobAnim() {}, locoAnim() {} } })
+  let beat = 0
+  const feed = (row) => {
+    beat++
+    f.room.peers = () => [{ peer: 'aa', presence: { g: 'm1', mv: f.room.mv, b72: [beat, 1, 0, 0], s: [0, 0], w72: [row.slice()], mobFrame: beat } }]
+    f.sync.tick(1)
+  }
+  feed(warn); feed(warn)
+  assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.gated, f.wolf.cb.warnT, cries.length], [true, true, 1.2, 1])
+  feed(run)
+  assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.gated, f.wolf.cb.warnT, cries.length], [true, true, 0, 1])
+  feed(idle)
+  assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.returning], [false, false])
+})

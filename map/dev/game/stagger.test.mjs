@@ -49,7 +49,7 @@ function hooks(strN) {
     mobStagger: (m, dur) => { calls.push(dur); Object.assign(m.cb, { st: 'stag', t: 0, stagD: dur, immune: dur + 0.9 }) },
   }
   const H = runInNewContext(
-    combat.slice(start, end) + '\nSV2=__mod;v2Setup();\n({v2Poise,v2Push,v2Stun,get SW(){return SW}})',
+    combat.slice(combat.indexOf('const LEASH='), combat.indexOf('// ---------- 小工具')) + combat.slice(start, end) + '\nSV2=__mod;v2Setup();\n({v2Poise,v2Push,v2Stun,get SW(){return SW}})',
     ctx,
   )
   return { H, calls }
@@ -444,7 +444,7 @@ test('實際 growApply 穿脫外觀，留十點仍是 10/10，物傷才吃外觀
     wear(b)
     const { P, T } = ctx.D.v2
     assert.deepEqual([P,T],[10,10])
-    close(ctx.D.dmgMul, 1.1 + b.str * .01)
+    close(ctx.D.dmgMul, 1.125 + b.str * .0125)
     close(V.staggerMul('wolf',P,T), 1.619)
     close(V.staggerMul('boar',P,T), .969)
   }
