@@ -165,7 +165,7 @@ export function createPack() {
     // 第二隻在名額開放前先望向獵物，讓前後兩次撲咬的實際出手重疊。
     const preparing = c.cd < 0.18 && next - clock < 0.2 && !second
     const orient = preparing ? face : face + clamp(arc(Math.atan2(dx, dy) - face), 0.4) * (1 - feint)
-    turn(m, arc(orient - m.head), 5, dt)
+    turn(m, arc(orient - m.head), 5, dt, true)
     const step = Math.min(dist, dt * c.v2V)
     // 被同伴或樹擋住就沿著邊緣滑過去，不停在原地等換邊
     let moved = 0
