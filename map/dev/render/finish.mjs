@@ -1,4 +1,5 @@
 import { daylight } from './daylight.mjs'
+import { ambient } from './ambient.mjs'
 import { riverMirror, mirrorShader } from './river_mirror.mjs'
 export { mirrorShader }
 
@@ -11,7 +12,9 @@ uniform highp sampler2D depth;
 uniform vec2 pixel,clipRange;
 uniform float extra, glowEnabled, solar, hasLight, rain188;
 uniform vec3 rainTint,beamTint;
-uniform sampler2D lightField, glowNear, glowFar;
+uniform sampler2D lightField, glowNear, glowFar, around;
+uniform vec2 aroundCell;
+uniform float hasAround;
 varying vec2 coord;
 float eye(vec2 p){
  float z=texture2D(depth,p).x;
@@ -21,6 +24,29 @@ float cavity(vec2 off,float z){
  float a=z-eye(coord+off),b=z-eye(coord-off);
  float tolerance=.012+.002*z;
  return smoothstep(tolerance,4.*tolerance,a+b)*(1.-smoothstep(.16,.75,max(abs(a),abs(b))));
+}
+// 半解析的遮蔽與反彈，依深度挑鄰點放大，樹枝與屋角邊緣不會暈到天空。
+vec4 surround(float z){
+ vec2 base=(floor(coord/aroundCell-.5)+.5)*aroundCell;
+ vec4 sum=vec4(0.);float n=0.;
+ vec2 f=fract(coord/aroundCell-.5);
+ for(int j=0;j<4;j++){
+  vec2 o=vec2(mod(float(j),2.),floor(float(j)*.5));
+  vec2 p=base+o*aroundCell,b=mix(1.-f,f,o);
+  float w=(b.x*b.y+.02)/(.004+abs(eye(p)-z)/z);
+  sum+=w*texture2D(around,p);n+=w;
+ }
+ return sum/n;
+}
+vec3 settle(vec3 c,vec4 a){
+ // 直射陽光下的面只壓一點，背光面壓足。遮蔽帶一點物體本身的顏色，避免變成髒灰。
+ float y=dot(c,vec3(.2126,.7152,.0722));
+ float shade=mix(1.,a.a,mix(1.,.5,smoothstep(.42,.86,y)));
+ vec3 k=c*c;
+ vec3 tint=mix(vec3(shade),pow(vec3(shade),vec3(1.18)-.42*c),.75);
+ k*=tint;
+ k+=a.rgb*a.rgb*(.16+k/(.10+y*y))*.34*(1.-.55*y);
+ return sqrt(clamp(k,0.,1.));
 }
 void main(){
  vec3 c=texture2D(image,coord).rgb;
@@ -37,6 +63,9 @@ void main(){
  }
  if(extra>.5){
   occ+=cavity((h*2.+v)*r*.22,z)+cavity((h-v*2.)*r*.22,z)+cavity((h*2.-v)*r*.22,z)+cavity((h+v*2.)*r*.22,z);
+ }
+ if(hasAround>.5){
+  c=settle(c,surround(z));occ*=.45;
  }
  // 工具的無光測試場景只做深度接觸檢查，不套用日照分色。
  if(hasLight<.5){
@@ -55,23 +84,10 @@ void main(){
  c*=1.+direct*(mix(-.065,.098,lit)-.13*cloudShade);
  c*=mix(vec3(1.),vec3(.92,.975,1.045),shadow*direct);
  vec3 bloom=vec3(0.);
- if(extra>.5){
-   // 用附近的實際受光顏色近似漫反射補光，超過可見深度範圍就退回天光。
-   vec3 bounce=vec3(0.);
-   if(z<32.){
-     vec2 rad=vec2(pixel.x/pixel.y,1.)*clamp(.5/z,.009,.061);
-     for(int j=0;j<6;j++){
-       float a=float(j)*1.04719755;
-       vec2 p=coord+rad*vec2(cos(a),sin(a));
-       float w=1.-smoothstep(.35,2.45,abs(eye(p)-z));
-       vec3 src=texture2D(image,p).rgb;
-       bounce+=w*src*src;
-     }
-   }
-   vec3 sky=vec3(.078,.136,.21);
-   // 漫反射由接收面調制，避免背光葉片和樹幹被同一層藍光填平。
+ if(glowEnabled>.5||extra>.5){
+   // 陰影裡補一點天光；鄰近物件的反彈色已在環境光那一趟算好。
    float receive=smoothstep(.012,.34,dot(c,vec3(.2126,.7152,.0722)));
-   c+=(1.-c)*(.25+shadow*.75)*nearby*receive*(sky*.13+bounce*.030);
+   c+=(1.-c)*(.25+shadow*.75)*nearby*receive*vec3(.078,.136,.21)*.11;
    if(glowEnabled>.5){
      vec2 t=12.*pixel;
      vec3 halo=.25*(texture2D(glowFar,coord+t).rgb+texture2D(glowFar,coord-t).rgb+
@@ -121,6 +137,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     lightField: { value:null },
     glowNear: { value:null },
     glowFar: { value:null },
+    around: { value:null }, aroundCell: { value:new T.Vector2(1,1) }, hasAround: { value:0 },
   }
   const material = new T.ShaderMaterial({
     uniforms,
@@ -131,6 +148,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     fragmentShader,
   })
   const air = daylight(T,renderer,uniforms,material.vertexShader)
+  const shade = ambient(T,renderer,uniforms,material.vertexShader)
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), material)
   quad.frustumCulled = false
   stage.add(quad)
@@ -141,6 +159,8 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     if (!target) return
     mirror.release()
     air.release()
+    shade.release()
+    uniforms.around.value=null;uniforms.hasAround.value=0
     target.dispose()
     uniforms.image.value = uniforms.depth.value = target = null
   }
@@ -175,8 +195,8 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     uniforms.pixel.value.set(px / w, px / h)
     uniforms.clipRange.value.set(view.near, view.far)
     uniforms.extra.value = q === 'extreme' && trim !== 'light' ? 1 : 0
-    uniforms.glowEnabled.value = guard?.glow===false ? 0 : uniforms.extra.value
-    if (trim === 'water' || trim === 'single' || guard?.mirror===false) mirror.release()
+    uniforms.glowEnabled.value = guard?.glow===false || q === 'high' || trim === 'light' ? 0 : 1
+    if (trim === 'water' || trim === 'single' || q === 'high' || guard?.mirror===false) mirror.release()
     else mirror.begin(target, view, q === 'extreme' ? 1 : 0)
     const reset = renderer.info.autoReset
     renderer.setRenderTarget(target)
@@ -192,6 +212,9 @@ export function finishPass(T, renderer, water, waters, trim = '') {
         uniforms.beamTint.value.copy(sun.color).multiplyScalar(Math.min(1,sun.intensity))
         air.draw(view,sun,cloud?.lighting,wx,w,h,uniforms.glowEnabled.value)
       }
+      const near=trim==='noao'?null:shade.draw(view,q,w,h,px)
+      uniforms.around.value=near;uniforms.hasAround.value=near?1:0
+      uniforms.aroundCell.value.set(1/Math.ceil(w/2),1/Math.ceil(h/2))
       renderer.render(stage, camera)
     } finally {
       renderer.info.autoReset = reset

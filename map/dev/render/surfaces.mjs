@@ -424,7 +424,54 @@ function water(s) {
     )
 }
 
-export function surfaces(sh, s, sun, kind, land) {
+// 12-22 材質反光。原本全部材質的鏡面都是零，石頭、木頭、鐵件看起來像黏土。
+// 依底色分辨木、石、鐵、葉，給各自的粗糙度；陽光高光跟著原有的陰影走，陰影裡不會發亮。
+// 超高起加天空反射與葉片透光。法線細節比像素小時自動變粗糙，遠處不會閃白點。
+const gleam = `
+#if NUM_DIR_LIGHTS > 0
+{
+ vec3 V96=normalize(vViewPosition),L96=directionalLights[0].direction,H96=normalize(V96+L96);
+ vec3 b96=diffuseColor.rgb;
+ float y96=dot(b96,vec3(.2126,.7152,.0722)),hi96=max(max(b96.r,b96.g),b96.b),lo96=min(min(b96.r,b96.g),b96.b);
+ float sat96=(hi96-lo96)/max(hi96,.004);
+ float leaf96=smoothstep(.004,.05,b96.g-b96.r*.86);
+ float wood96=smoothstep(.02,.12,b96.r-b96.b)*(1.-leaf96);
+ float iron96=(1.-smoothstep(.12,.34,sat96))*(1.-smoothstep(.05,.17,y96));
+ float rough96=mix(mix(mix(.66,.52,wood96),.36,iron96),.5,leaf96)-.10*smoothstep(.12,.5,y96);
+ vec3 n96=normal;
+ float v96=dot(dFdx(n96),dFdx(n96))+dot(dFdy(n96),dFdy(n96));
+ float a96=min(1.,rough96*rough96+min(.55*v96,.30));
+ float nl96=clamp(dot(n96,L96),0.,1.),nv96=clamp(dot(n96,V96),.02,1.),nh96=clamp(dot(n96,H96),0.,1.),vh96=clamp(dot(V96,H96),0.,1.);
+ vec3 f0=mix(vec3(.045),b96*1.4+.16,iron96);
+ float q96=nh96*nh96*(a96*a96-1.)+1.;
+ float spec96=a96*a96/max(q96*q96,1e-5)*.5/max(mix(2.*nl96*nv96,nl96+nv96,a96),.05);
+ vec3 lit96=reflectedLight.directDiffuse/max(b96,vec3(.03));
+ outgoingLight+=min(lit96*spec96*(f0+(1.-f0)*pow(1.-vh96,5.)),vec3(1.1));
+ #if NUM_HEMI_LIGHTS > 0
+ if(rich96>.5){
+  vec3 r96=reflect(-V96,n96)*mat3(viewMatrix),w96=n96*mat3(viewMatrix);
+  vec3 air96=mix(hemisphereLights[0].groundColor*.42,mix(hemisphereLights[0].skyColor*1.05,hemisphereLights[0].skyColor*vec3(.42,.62,.95),smoothstep(.05,.8,r96.y)),smoothstep(-.25,.22,r96.y));
+  vec3 fr96=f0+(max(vec3(1.-sqrt(a96)),f0)-f0)*pow(1.-nv96,5.);
+  outgoingLight+=air96*fr96*smoothstep(-.7,.45,w96.y)*(1.-.55*leaf96)*(.55+.45*min(1.,lit96.g))*1.5;
+  float thin96=leaf96*pow(clamp(dot(V96,-L96)*.5+.5,0.,1.),3.)*(1.-nl96)*smoothstep(-.55,.5,w96.y+.25*r96.y);
+  outgoingLight+=b96*vec3(1.1,1.25,.42)*directionalLights[0].color*thin96*.55;
+ }
+ #endif
+}
+#endif
+`
+function polish(sh, s, m, land) {
+  const at = 'gl_FragColor = vec4( outgoingLight, diffuseColor.a );'
+  if (!m.isMeshPhongMaterial || !s.includes(at) || !s.includes('#include <normal_fragment_maps>')) return s
+  sh.uniforms.rich96 = land.rich
+  return 'uniform float rich96;\n' + s.replace(at, gleam + at)
+}
+
+export function surfaces(sh, s, sun, kind, land, m) {
+  s = shade(sh, s, sun, kind, land)
+  return kind && kind !== 'figure' ? polish(sh, s, m, land) : s
+}
+function shade(sh, s, sun, kind, land) {
   const u = sh.uniforms
   if (u.tGr) return ground(sh, s, land)
   if (u.tW) return waterShadow(sh, water(s), sun, land)
@@ -452,6 +499,17 @@ export function surfaces(sh, s, sun, kind, land) {
         `#include <color_vertex>
        vColor.xyz*=pasture91(${coord})*mix(vec3(1.),vec3(.94,.81,.68),clearing91(${coord}));`,
       )
+  }
+  if (u.turfG) {
+    // 連續草皮：沿用同一組草原明暗與踩伏區，跟草叢、地表接得起來。逆光時葉尖透亮。
+    u.seconds91 = land.seconds
+    sh.vertexShader = meadow91 + sh.vertexShader.replace(' vColor.xyz=turfTint;',
+      ' vColor.xyz=turfTint*pasture91(turfPos.xz)*mix(vec3(1.),vec3(.94,.81,.68),clearing91(turfPos.xz));')
+      .replace('tall*=.74+.5*swell;', 'tall*=(.74+.5*swell)*(1.-.5*clearing91(q));')
+    return s.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
+    outgoingLight*=.80+.34*vTip;
+    outgoingLight+=reflectedLight.directDiffuse*vec3(.55,.62,.12)*vTip*vTip*.5;
+    gl_FragColor = vec4( outgoingLight, diffuseColor.a );`)
   }
   if (u.grassBand) {
     sh.vertexShader = sh.vertexShader.replace(

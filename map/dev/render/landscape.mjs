@@ -273,6 +273,7 @@ export function landscape(T, w) {
     // 水面已在進場時建立。共用遊戲秒數，暫停與逐格重播時雲層也跟著走。
     seconds: w.scene.children.find((o) => o.material?.uniforms?.tW)?.material.uniforms.uT ?? { value: 0 },
     warmth: { value: 0 },
+    rich: { value: 0 },
     // r128 不會給沒有環境貼圖的 Lambert 地面傳 cameraPosition。
     eye: { value: w.camera.position },
     bankDepth: { value: null },
@@ -282,6 +283,7 @@ export function landscape(T, w) {
     ao,
     update(level,tier) {
       const high = level === 2
+      this.rich.value = tier === 'extreme' ? 2 : tier === 'ultra' ? 1 : 0
       if (high) nearPeople()
       if(high&&tier==='extreme')band.value.set(99,121,310,360)
       else if(high&&tier==='ultra')band.value.set(72,88,240,285)

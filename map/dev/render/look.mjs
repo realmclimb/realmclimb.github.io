@@ -225,7 +225,7 @@ function finish(sh, m, land, level, style, hero, world, sun, kind) {
       `mix(sRGBToLinear(vec4(fogColor,1.)).rgb,${ridge},${level === 2 ? '(.86+.105*relief188)*smoothstep(4.,82.-35.*relief188,' : '.8*smoothstep(5.,65.,'}${height})),`,
     )
   }
-  if (level === 2) s = surfaces(sh, s, sun, kind, land)
+  if (level === 2) s = surfaces(sh, s, sun, kind, land, m)
   applyColor(sh, s, style)
 }
 
