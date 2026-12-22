@@ -441,8 +441,8 @@ export function createMobSync(room, world) {
       round(c.stagD),
       round(c.immune),
       // 原本的仇恨旗標高位只給鹿用，主控換手也不能重複角頂。4＝受驚逃開的岩羊（換主控後照樣逃，不會變成反擊）
-      // 8＝狼群帶頭那隻正在嚎叫、16＝同伴壓低警戒。舊版只讀低位，不受影響
-      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0) | (c.show === 'howl' ? 8 : c.show === 'low' ? 16 : 0),
+      // 8＝狼群帶頭那隻正在嚎叫、16＝同伴壓低警戒、32＝超過追擊距離正跑回家、64＝在城門口低吼。舊版只讀低位，不受影響
+      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0) | (c.show === 'howl' ? 8 : c.show === 'low' ? 16 : 0) | (c.leash ? (c.warnT > 0.5 ? 96 : 32) : 0),
       // 死亡後不再使用衝刺起點，兩欄改放掉落基準點。
       n.deathX ?? round(c.sx),
       n.deathY ?? round(c.sy),
@@ -559,6 +559,12 @@ export function createMobSync(room, world) {
       c.show = null
     }
     n.show = show
+    // 放棄追擊的回程也要交接：換成主控時接著跑回去，不會停在半路又撲上來
+    const leash = !!(r[18] & 32), warn = !!(r[18] & 64)
+    if (leash) c.returning = c.leash = c.heal = true
+    else if (c.leash) c.returning = c.leash = c.heal = false
+    if (warn && !n.warn) world.cry?.(m)
+    n.warn = warn
     if (c.timid) c.rammed = !!(r[18] & 2)
     if (c.herd) {
       c.flee = !!(r[18] & 4)

@@ -126,7 +126,7 @@ function herdWorld() {
       throw 'fight'
     },
   }
-  const code = section('const gait3=', '\n') + section('function alertDeer(m){', 'function mobStagger(') + section('function cbMob(m,dt)', 'function mobHits(') + ';cbMob'
+  const code = section('const gait3=', '\n') + section('const LEASH=', '// ---------- 小工具') + section('function alertDeer(m){', 'function mobStagger(') + section('function cbMob(m,dt)', 'function mobHits(') + ';cbMob'
   const step = runInNewContext(code, world)
   const mk = (id, x) => ({ id, sp: 'ibex', X: x, Y: 8, hx: 0, hy: 8, cb: { ...C, st: 'roam', hp: 180, max: 180, hpSeen: 180, flee: false, agg: false, capW: 0, capT: 10, immune: 0, mcd: {}, cd: 1, t: 0 } })
   const herd = [mk('a', 0), mk('b', 3), mk('c', -3)]

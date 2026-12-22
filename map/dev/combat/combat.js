@@ -954,6 +954,16 @@ const gait3=c=>!!c&&(c.timid||c.herd),shy=c=>!!c&&(c.timid||c.flee);
    收招完到下一次出招的間隔也縮短（pace 1.35）。野豬、夜鉤猞、野鹿照舊。 */
 const WOLF_PACK={gap:.2,pace:1.35};
 MOBCB.wolf.pace=WOLF_PACK.pace;
+/* 12-22 製作人：「初始那隻落單的狼會追到城內，應該設定追擊超過出發點幾公尺就要停止」。追擊距離全部集中在這張表（公尺，以出生點為圓心）。
+   超過就放棄、跑回去；離家剩一半距離才恢復警戒，回到家才補滿血（任務野獸不補）。
+   town：城牆中心線 [x0,y0,x1,y1]，野獸一律進不去；目標在城內時，到牆外就停下低吼、折返。 */
+const LEASH={beast:30,pack:35,elite:45,over:4,wake:.5,run:.8,warn:.45,gate:1.2,town:[[490,172,632,320]]};
+// 同一窩兩隻以上算群
+function leashR(m){if(m.cb.elite)return LEASH.elite;for(const o of MOBS)if(o!==m&&o.sp==='wolf'&&m.sp==='wolf'&&o.hx===m.hx&&o.hy===m.hy)return LEASH.pack;return LEASH.beast}
+// 離城牆多遠（負的＝在城內）
+function townGap(x,y){let g=1e9;for(const[a,b,c,d]of LEASH.town){const u=Math.max(a-x,x-c),v=Math.max(b-y,y-d);g=Math.min(g,u>0&&v>0?Math.hypot(u,v):Math.max(u,v))}return g}
+// 身體中心要留在牆外多遠：牆厚一半＋頭到中心的長度
+const townPad=m=>1.3+(m.cb.capW?m.cb.capF+m.cb.capW:1.6);
 // ---------- 小工具 ----------
 const ang=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const headPos=(h=2.1)=>hero.position.clone().add(new THREE.Vector3(0,h,0));
@@ -1449,7 +1459,9 @@ function wildBlock(m,x,y,fx,fy,half,g,clear=false){
  }
  return false
 }
-function mobFree(x,y,m,h,cur,near){const hh=h===undefined?(m?m.head:0):h,fx=Math.sin(hh),fy=Math.cos(hh),half=m?mobHalf(m):0;
+function mobFree(x,y,m,h,cur,near){
+ if(m?.cb){const g=townGap(x,y);if(g<8&&g<townPad(m)&&g<townGap(m.X,m.Y)-1e-6)return false}   /* 12-22 城牆內一律不得進入（已經在裡面的只准往外走） */
+ const hh=h===undefined?(m?m.head:0):h,fx=Math.sin(hh),fy=Math.cos(hh),half=m?mobHalf(m):0;
  const sy=mobSupport(x,y,m,cur,near),y0=m&&cur===undefined?mobSupport(m.X,m.Y,m):sy;if(sy-y0>STEP)return false;   // 一步最多踏上 0.6 m（同主角）
  // 半長加兩側橫移量，向外留 1 cm，涵蓋所有取樣點。
  const clear=clearMobArea(x,y,half+Math.abs(mobWidth(m)-PR)+.01)
@@ -1912,7 +1924,7 @@ function* navSearch(m,r){
     best=i;r.contact=true;break
    }
   }
-  if(d<.36||r.orbit&&m.cb.returning&&d<.8*(5+m.rad))break
+  if(d<.36||r.orbit&&m.cb.returning&&d<(m.cb.homeR??.8*(5+m.rad)))break
   for(let b=-1;b<=1;b++)for(let a=-1;a<=1;a++){
    const j=i+b*w+a,g=navCost[i]+(a&&b?Math.SQRT2:1)
    if(i%w+a<0||i%w+a>=w||j<0||j>=w*h||navPos[j]<0||navPos[j]&&g>=navCost[j])continue
@@ -2198,6 +2210,9 @@ function deerFlee(m,A,d,face,dt){
  }
  locoAnim(m);return true
 }
+// 12-22 追擊距離（LEASH）：放棄追擊、轉身跑回出生點
+function leashHome(m,gate){const c=m.cb;c.flee=false;c.returning=c.leash=c.heal=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';c.townT=0;
+ hideTel(m);freePack(m);m.st='idle';m.t=1;c.warnT=gate?LEASH.gate:LEASH.warn;if(gate)mobCry(m,true)}
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
 function cbMob(m,dt){const c=m.cb;if(!c)return false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
@@ -2251,19 +2266,32 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   if(gait3(c))c.startled=false
   // 挑釁、命中與接手主控可能只寫入仇恨。下一幀目標已離開時，全物種都要恢復遊走。
   if(absent||d>=45)c.agg=false
-  if((c.agg||((startled||((focus?focus.mode:CB.mode)||c.hostile||c.timid)&&d<c.aggro)&&!absent&&(focus||!window.RC_SAFE)))&&d<45){
+  // 放棄追擊的回程：離家剩一半距離前不理人，挨打也照樣跑回去，不會被同一個人在邊界反覆拉扯
+  const home=c.leash?Math.hypot(m.X-m.hx,m.Y-m.hy):0,R=c.leash?leashR(m):0
+  if(c.leash){
+   c.returning=true
+   if(home>R*LEASH.wake)c.agg=false
+  }
+  if(!(c.leash&&home>R*LEASH.wake)&&(c.agg||!(townGap(A.X,A.Y)<0))&&(c.agg||((startled||((focus?focus.mode:CB.mode)||c.hostile||c.timid)&&d<c.aggro)&&!absent&&(focus||!window.RC_SAFE)))&&d<45){
    // 岩羊群：被打的（agg）留下來打，只是受驚的（startled）逃開
    if(c.herd)c.flee=!c.agg
-   c.agg=true;c.st='chase';c.t=0;c.returning=false;c.route=null;c.lockT=0
+   c.agg=true;c.st='chase';c.t=0;c.returning=c.leash=false;c.route=null;c.lockT=0;c.townT=0
    if(c.herd){if(c.flee)mobVoice(m,'flee')}   /* 被打的那隻已在 cbMob 開頭驚動同群 */
    else if(!c.timid){if(!packHowl(m,d))mobCry(m)}
    else{mobVoice(m,'flee');if(!startled)alertDeer(m)}
   }
   // 被引出整個巡邏圈後，沿可走路線回到圈內。途中照常感知，使用原遊走速度。
   if(c.returning){
-   if(Math.hypot(m.X-m.hx,m.Y-m.hy)>.8*(5+m.rad)){
-    navFollow(m,m.hx,m.hy,dt,true);navMove(m,dt,gait3(c)?2.6:m.v);locoAnim(m);return true
+   c.homeR=c.leash?Math.min(.8*(5+m.rad),R*LEASH.wake-1):.8*(5+m.rad)
+   if(c.warnT>0){   // 停下來瞪一眼（城門口會低吼），再轉身回去
+    c.warnT-=dt;mobAccel(m,dt,0);if(!absent&&(m.v1||0)<1)mobTurn(m,CL(ang(Math.atan2(dx,dy)-m.head),-dt*5,dt*5));locoAnim(m);return true
    }
+   if(Math.hypot(m.X-m.hx,m.Y-m.hy)>c.homeR){
+    navFollow(m,m.hx,m.hy,dt,true);navMove(m,dt,c.leash?c.speed*LEASH.run:gait3(c)?2.6:m.v);locoAnim(m);return true
+   }
+   // 到家才補血。換一個重生代，先前的傷害帳一起清掉，跟隨端照快照更新
+   if(c.leash&&c.heal&&!c.noRespawn&&c.hp<c.max){m.net?.respawn();c.hp=c.hpSeen=c.max;c.pz=null}
+   c.leash=c.heal=false
    // 逃跑時可能踏進淺水。回到遊走時即使主控已超過一百公尺，也要重新檢查落腳面。
    m.uT=undefined;c.returning=false;c.route=null;m.v1=0;mobAnim(m,c.idle,.3)
   }
@@ -2274,6 +2302,13 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
  if(c.st==='chase'&&shy(c)){
   if(c.t===dt)c.escapeT=0
   return deerFlee(m,A,d,face,dt)
+ }
+ if(c.st==='chase'&&!shy(c)){
+  // 只在兩次出招之間判斷，正在撲的那一下照樣打完
+  const home=Math.hypot(m.X-m.hx,m.Y-m.hy),R=leashR(m),inTown=townGap(A.X,A.Y)<0
+  c.townT=inTown?(c.townT||0)+dt:0
+  const gate=inTown&&(townGap(m.X,m.Y)<townPad(m)+1.5||c.townT>6)
+  if(gate||home>R||c.leash&&home>R*LEASH.wake){leashHome(m,gate);return true}
  }
  if(c.st==='chase'){if(m===PACK&&PACK.cb.st==='chase')PACK=null;
   // 12-18 製作人：「怪物發呆」。量測：三隻狼一起追時，整群 2.6 秒內一定有一隻出手，但攻擊名額總是先被陣列前面的那隻拿走，
@@ -2287,6 +2322,9 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   if(paired&&!mine&&motion.pack.press(m,A,d,dt,face,mobMoveTo,mobTurn,mobSweep,chaseClear)){locoAnim(m);return true}
   if(mine&&detour(m,A,d,dt)){navMove(m,dt,c.speed*(d>AI.far?AI.rush:1));locoAnim(m);return true}
   if(mine&&c.cd<=0){const k=chooseMove(m,d,A);if(k){const M=c.moves[k];
+    // 衝撞、飛撲會再往前七到十三公尺。落點超出追擊距離太多就不出手，直接放棄
+    const go=M.shape==='leap'?leapLen(c,M,d):M.dash||0
+    if(Math.hypot(m.X+Math.sin(face)*go-m.hx,m.Y+Math.cos(face)*go-m.hy)>leashR(m)+LEASH.over){leashHome(m);return true}
     const before=m.head
     if(!aimMove(m,M,face,dt)){
      if(PACK_NEXT===m&&m.head!==before){
@@ -2403,7 +2441,7 @@ window.__mobWorld={MOBS,toast,
  strikeNumber(m,d,grade,crit){const hp=hitPoint(m,m.X-P.X,m.Y-P.Y);hp.y+=.5;dmgNum(hp,String(d),crit?'big':grade>=2?'hv':grade===0?'arm':'')},
  get P(){return P},CB,get SK(){return SK},get skillFX(){return skillFX},
  ang,CL,gridH,E,bodyR,hitPoint,burst,dmgNum,_hp,capMeasure,placeTel,sharedStrike,locoAnim,hideTel,
- freePack,mobDie,mobAnim,sfx,ringFx,pillar,crack,spear,cresc,adopt:sharedAdopt,stagger:mobStagger,reward:growKill,share:m=>growShare(m),
+ freePack,mobDie,mobAnim,sfx,ringFx,pillar,crack,spear,cresc,adopt:sharedAdopt,stagger:mobStagger,reward:growKill,share:m=>growShare(m),cry:m=>mobCry(m,true),
  taunt(x,y){for(const m of MOBS)if(m.net&&m.cb.st!=='dead'&&Math.hypot(m.X-x,m.Y-y)<SK.wall.r)m.cb.agg=true}}
 function cbHeroFx(dt){// 主角閃紅（被打）、蓄滿／反擊窗口發金光、劍上的蓄力光
  if(!CB.hmats){if(!hero)return;const s=new Set();hero.traverse(o=>{if(o.isMesh&&o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>{if(x.emissive)s.add(x)})}});CB.hmats=[...s];CB.hem0=CB.hmats.map(x=>x.emissive.clone())}
