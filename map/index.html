@@ -10037,7 +10037,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
   WU.uT.value=t/1000;WU.uQ.value=Q.waves||(QN==='low'?0:QN==='mid'?1:2);
   {const k=scene.fog?Math.min(.9,.42+.48*SS(60,600,cam.dist)):0;for(const m of ringMats)m.uniforms.fogK.value=k*(m.k??1)}   // 霧開著時鏡頭拉越遠，遠山越淡（不能比前景清楚）
   if(first)fp.warn(MOBS,P,cam.yaw)
-  if(motion)motion.camera(dt,camera,first,P,CB,cbShake);else cbShake(dt);if(dusk)dusk.clock.value+=dt;camera.updateMatrixWorld();updateGround();updateScenery();updTurf(dt);updVista();if(art)art.update();if(WX){WX.tick(dt,P);WXL.apply(WX.W);windPush(dt)}DAYN?.apply(dt);updAir(dt);
+  if(motion)motion.camera(dt,camera,first,P,CB,cbShake);else cbShake(dt);if(dusk)dusk.clock.value+=dt;camera.updateMatrixWorld();updateGround();updateScenery();updTurf(dt);updVista();if(art)art.update();if(WX){WX.tick(dt,P);WXL.apply(WX.W,DAYN?Math.min(1,DAYN.L.night+.7*DAYN.L.warm)*DAYN.weight:0);windPush(dt)}DAYN?.apply(dt);updAir(dt);
   const profile=window.__dbg?.stage188h;profile?.('cloud');
   CLOUDB?.update(camera,guard?.current?.cloud??QN,window.RC_WEATHER,trim188==='cloud');
   profile?.('update');
