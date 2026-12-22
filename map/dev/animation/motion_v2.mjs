@@ -4,7 +4,6 @@ import { living } from './hero_life.mjs'
 import { armRelease } from './hero_release.mjs'
 import { dashChest } from './hero_dash.mjs'
 import { poseFinish } from './pose_finish.mjs'
-import { footGuard } from './foot_guard.mjs'
 import {prepareShore} from './boss_motion.mjs'
 import {bossPresence} from './boss_presence.mjs'
 import { contacts } from './contact_v2.mjs'
@@ -431,7 +430,7 @@ function wildlife(T) {
       if (!rig) {
         const skin = m.g.getObjectByProperty('isSkinnedMesh', true)
         if (!skin) continue
-        rig = { body: animal(T, m, skin), finish: poseFinish(T, m, skin), guard: m.sp === 'lynx' ? null : footGuard(T, m, skin) }
+        rig = { body: animal(T, m, skin), finish: poseFinish(T, m, skin), guard: null /* 12-23 守門會讓承重腳離地兩公分、整隻懸著滑（Astra 複審），改好鎖支撐腳之前先不用 */ }
         rigs.set(m, rig)
       }
       const fade = ease(1 + (distance - edge) / 4)
