@@ -2,14 +2,15 @@
 // 載入時整理一次：改走平滑曲線、濾掉比一格還短的抖動，再取成每秒 60 格。片段長度、命中時刻不變，不動檔案。
 const STEP = 1 / 120
 // 播到一半才換鍵距的片段（對時壓縮過）抖動比較長，多濾一點，單位秒
-const WIDE = { deer_charge: 0.026, ibex_ram: 0.026, B_charge: 0.024, boar_charge: 0.02, M_wolf_dead: 0.02, B_wolf_dead: 0.02, D_horse_Sprint: 0.024, I_horse_Sprint: 0.02, I_horse_Canter: 0.02 }
+const WIDE = { deer_charge: 0.026, ibex_ram: 0.024, B_charge: 0.024, boar_charge: 0.02, M_wolf_dead: 0.02, B_wolf_dead: 0.02, D_horse_Sprint: 0.024, I_horse_Sprint: 0.02, I_horse_Canter: 0.02 }
 // 在 Blender 重烘過落蹄的走跑（animation/blender/stride.py），腿骨本來就是每秒 60 格，不能再濾，濾了著地段會不等速
 const BAKED = /^(D_fawn_walk02|ibex_trot|D_horse_Sprint|I_fawn_walk02|I_horse_Canter|I_horse_Sprint)$/
 export function smoothClip(T, clip, sigma = WIDE[clip.name] ?? 0.013) {
   if (!clip || clip.smooth) return clip
   clip.smooth = true
   const span = clip.duration
-  const loop = clip.tracks.every((t) => {
+  // 單次動作（受擊、縮身）頭尾也常是同一個站姿，不能當循環，不然開頭會借到結尾的速度
+  const loop = /idle|walk|trot|run|gallop|canter|sprint|loop/i.test(clip.name) && clip.tracks.every((t) => {
     const n = t.getValueSize(), v = t.values, k = v.length - n
     if (!t.name.endsWith('quaternion') || k <= 0) return true
     let dot = 0
@@ -22,6 +23,8 @@ export function smoothClip(T, clip, sigma = WIDE[clip.name] ?? 0.013) {
   for (const track of clip.tracks) {
     const n = track.getValueSize(), { times } = track, quat = n === 4 && track.name.endsWith('quaternion'), count = times.length
     if (count < 4 || !/quaternion$|position$/.test(track.name)) continue
+    // 平滑後重新貼地過的身體高度（animation/ground_bake.mjs）照用
+    if (track.name === 'root.position' && (count - 1) / (times[count - 1] - times[0]) > 55) continue
     if (BAKED.test(clip.name) && (count - 1) / (times[count - 1] - times[0]) > 55) continue
     const v = Float64Array.from(track.values)
     // 四元數相鄰兩鍵取同一側
