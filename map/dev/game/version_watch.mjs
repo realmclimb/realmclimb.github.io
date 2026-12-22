@@ -1,10 +1,11 @@
 /* 新版提示：每 10 分鐘看一次 version.json（stamp.py 產生、伺服器不快取），和這一頁的版本不同就提醒重新整理。
-   只提醒，不自動重整；戰鬥、演出、開面板、創角、載入時先收起來。讀不到（離線、檔案不在）就當沒事，下次再看。 */
+   只提醒，不自動重整；按下更新時、存檔完成後各再看一次，開打了或沒存好就取消。戰鬥、演出、開面板、創角、載入時先收起來。讀不到（離線、檔案不在）就當沒事，下次再看。 */
 export const EVERY = 600000, CONFIRM = 30000, SNOOZE = 1800000
+const TEXT = '新版已上線，請在安全的地方重新整理。'
 const ID = /^[0-9a-f]{12}$/
 
-export function createVersionWatch({ build, read, now = Date.now, busy, show }) {
-  let next = now() + EVERY, seen = '', fresh = '', quiet = 0, reading = false, on = false
+export function createVersionWatch({ build, read, now = Date.now, busy, show, save, reload, note }) {
+  let next = now() + EVERY, seen = '', fresh = '', quiet = 0, reading = false, on = false, going = false
   /* 每幾秒呼叫一次。看到不同版本後隔 30 秒再確認一次，避開部署途中新舊伺服器輪流回答 */
   async function step() {
     const t = now(), want = !!fresh && t >= quiet && !busy()
@@ -18,7 +19,24 @@ export function createVersionWatch({ build, read, now = Date.now, busy, show }) 
       else { seen = id; next = now() + CONFIRM }
     } catch {} finally { reading = false }
   }
-  return { step, later() { quiet = now() + SNOOZE; show(on = false) }, get fresh() { return fresh } }
+  /* 玩家按下更新。提示每 2 秒才收放一次，所以按下的當下和存檔之後都要重看是不是在戰鬥 */
+  async function update() {
+    if (going) return false
+    const stop = () => { show(on = false); return false }
+    if (busy()) return stop()
+    going = true
+    try {
+      note('正在存檔…')
+      const ok = await Promise.resolve().then(save).catch(() => false)
+      if (busy()) { note(''); return stop() }
+      if (ok !== true) { note('進度還沒存好，先不更新。請稍後再按一次。'); return false }
+      reload()
+      return true
+    } finally { going = false }
+  }
+  /* 提示開著時每 0.1 秒看一次：戰鬥、視窗、劇情一出現就收，不等下一次例行檢查 */
+  function guard() { if (on && busy()) { show(on = false); return true } return false }
+  return { step, guard, update, later() { quiet = now() + SNOOZE; show(on = false) }, get fresh() { return fresh } }
 }
 
 export function mountVersionWatch() {
@@ -33,19 +51,25 @@ export function mountVersionWatch() {
     },
     busy: () => {
       const c = document.body.classList, load = document.getElementById('load')
-      return ['rc-fight', 'rc-cine', 'rc-modal', 'ccm'].some(k => c.contains(k)) || !!window.RC_MODAL ||
+      return !!window.__inFight?.() || ['rc-fight', 'rc-cine', 'rc-modal', 'ccm'].some(k => c.contains(k)) || !!window.RC_MODAL ||
         !!(load?.classList.contains('ing') && !load.classList.contains('out'))
     },
+    /* 關閉多人或只存本機時，進度本來就寫在這台電腦，沒有雲端要等 */
+    save: () => {
+      if (window.__saveLocal?.() === false) return false   // 本機寫不進去（空間不足、唯讀）：重載會掉進度
+      const m = window.RCMP
+      if (!m || m.off || window.RC_ACCOUNT?.mode === 'local') return true
+      return Promise.race([m.save(), new Promise(ok => setTimeout(ok, 10000))])
+    },
+    reload: () => location.reload(),
+    note: t => { if (card) card.querySelector('span').textContent = t || TEXT },
     show: on => {
+      if (!on && card) card.querySelector('span').textContent = TEXT
       if (!card) {
         card = document.createElement('div'); card.id = 'rcNewVer'; card.setAttribute('role', 'status')
-        card.innerHTML = '<style>#rcNewVer{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:40;max-width:92vw;white-space:nowrap;padding:7px 10px 7px 16px;border-radius:12px;background:rgba(36,22,44,.95);color:#f6ecdc;border:1px solid rgba(255,230,190,.4);box-shadow:0 8px 26px rgba(0,0,0,.4);font:500 14px/1.6 "LXGW WenKai TC","Noto Sans TC",sans-serif}#rcNewVer[hidden]{display:none}#rcNewVer button{margin-left:10px;padding:3px 12px;border:0;border-radius:8px;background:#ffce7c;color:#271b1a;font:inherit;cursor:pointer}#rcNewVer button+button{background:#44394b;color:#fff4de}</style><span>新版已上線，請在安全的地方重新整理。</span><button type="button">重新整理</button><button type="button">稍後</button>'
+        card.innerHTML = '<style>#rcNewVer{position:fixed;left:50%;top:10px;transform:translateX(-50%);z-index:40;max-width:92vw;white-space:nowrap;padding:7px 10px 7px 16px;border-radius:12px;background:rgba(36,22,44,.95);color:#f6ecdc;border:1px solid rgba(255,230,190,.4);box-shadow:0 8px 26px rgba(0,0,0,.4);font:500 14px/1.6 "LXGW WenKai TC","Noto Sans TC",sans-serif}#rcNewVer[hidden],body:is(.rc-fight,.rc-cine,.rc-modal,.ccm) #rcNewVer{display:none}#rcNewVer button{margin-left:10px;padding:3px 12px;border:0;border-radius:8px;background:#ffce7c;color:#271b1a;font:inherit;cursor:pointer}#rcNewVer button+button{background:#44394b;color:#fff4de}</style><span>' + TEXT + '</span><button type="button">重新整理</button><button type="button">稍後</button>'
         const [go, later] = card.querySelectorAll('button')
-        go.onclick = async () => {
-          go.disabled = true
-          try { await Promise.race([window.RCMP?.save?.(), new Promise(ok => setTimeout(ok, 3000))]) } catch {}
-          location.reload()
-        }
+        go.onclick = () => watch.update()
         later.onclick = () => watch.later()
         document.body.append(card)
       }
@@ -53,5 +77,6 @@ export function mountVersionWatch() {
     },
   })
   setInterval(watch.step, 2000)
+  setInterval(watch.guard, 100)
   return watch
 }

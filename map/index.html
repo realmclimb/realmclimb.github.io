@@ -9085,6 +9085,7 @@ function questTick(dt,t){
   const g=walkTop(x,y,999);qLab.X=x;qLab.Y=y;if(qMk.target!=='lynxArea'||!window.RC_MODAL){qMX=x;qMY=y}qLab.y=g+(qMk.on==='talk'&&qIsNpc(qMk.target)?2.9:qMk.target==='post'?9:3.4);if(qPin.visible||qMk.target==='lynxArea'){qPin.position.set(x-600,g+(qMk.target==='post'?8.2:2.6)+Math.sin(t/400)*.18,550-y);qPin.rotation.y=t/700}}
  qT+=dt;if(qT<.25||window.RC_MODAL)return;qT=0;gavinTick();QST.enter(P.X,P.Y);const qi=qMk&&QINT[qMk.target];if(qMk?.target!=='lynxArea')QUI.update(P.X,P.Y,qi?qi[0]:qMX,qi?qi[1]:qMY);
  if(!qWasCb&&inCombat()){qWasCb=true;window.dispatchEvent(new CustomEvent('rc:combat'))}else if(qWasCb&&!inCombat())qWasCb=false}
+window.__inFight=()=>!!inCombat();window.__saveLocal=()=>growWrite();   // 新版提示用：當下是不是在戰鬥、本機進度寫不寫得進去
 // ===================== 12-21 第二幕〈七燈舊渡〉主線 05～09（dev/game/act2.mjs、quests_act2.json；Astra T187 交接） =====================
 // 場景全部由任務進度推導（act2.mjs 的 scene()），每 0.25 秒對一次：暫代人物、第七盞燈柱、個人暴雨、任務首領、紙屑、釣線。
 // 讀檔、重整、換角都由已存進度重建，不靠一次性事件，所以不會重播選擇或重發獎勵。
