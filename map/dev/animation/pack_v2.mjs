@@ -3,6 +3,7 @@ const arc = (a) => Math.atan2(Math.sin(a), Math.cos(a))
 const clamp = (x, max) => Math.max(-max, Math.min(x, max))
 const local = (m) => m.sp === 'wolf' && !m.cb?.elite && (!m.net || (!m.net.follow && m.net.solo()))
 const pairScale = 0.7
+const SLIDE = [0, 0.8, -0.8, 1.5, -1.5]
 export function createPack() {
   const group = []
   let generation = 0
@@ -164,9 +165,19 @@ export function createPack() {
     // 第二隻在名額開放前先望向獵物，讓前後兩次撲咬的實際出手重疊。
     const preparing = c.cd < 0.18 && next - clock < 0.2 && !second
     const orient = preparing ? face : face + clamp(arc(Math.atan2(dx, dy) - face), 0.4) * (1 - feint)
-    turn(m, clamp(arc(orient - m.head), dt * 5))
+    turn(m, arc(orient - m.head), 5, dt)
     const step = Math.min(dist, dt * c.v2V)
-    const moved = dist > 0.001 ? sweep(m, m.X + (dx / dist) * step, m.Y + (dy / dist) * step, m.head) : 0
+    // 被同伴或樹擋住就沿著邊緣滑過去，不停在原地等換邊
+    let moved = 0
+    if (dist > 0.001 && !m.nudged)
+      for (let i = 0; i < SLIDE.length && moved < step * 0.2; i++) {
+        const a = SLIDE[i] * (c.v2Side || 1),
+          k = step * Math.max(0.4, Math.cos(a)),
+          co = Math.cos(a) * k,
+          si = Math.sin(a) * k
+        moved += sweep(m, m.X + (dx * co - dy * si) / dist, m.Y + (dy * co + dx * si) / dist, m.head)
+      }
+    m.nudged = false
     m.v1 = moved / Math.max(0.0001, dt)
     c.v2Stuck = moved < 0.001 ? (c.v2Stuck || 0) + dt : 0
     if (c.v2Stuck > 0.32) {
