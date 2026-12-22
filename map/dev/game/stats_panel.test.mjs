@@ -209,3 +209,13 @@ test('技能預估平均傷害＝真的 skillHit（含裝備、外觀耐力、�
     }
   })
 })
+test('出招與閃避的體力照原本的乘法順序扣：連續閃避次數和 v0.18 相同', () => {
+  const src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8')
+  assert.match(src, /const cost=val\(A\.cost,k\)\*\(D\.stCost\|\|1\)\*GEAR\.act;if\(CB\.st<cost\)/)
+  assert.match(src, /if\(CB\.st<G\.cost\*\(D\.stCost\|\|1\)\*GEAR\.act\)/)
+  assert.match(src, /CB\.st-=G\.cost\*\(D\.stCost\|\|1\)\*GEAR\.act;/)
+  // 先把兩個倍率乘好再乘基礎值，浮點結果真的會不同，所以順序不能動
+  let differs = 0
+  for (let i = 100; i < 160; i++) for (const c of [16, 20, 24, 30]) if (c * (i / 100) * .9 !== c * (i / 100 * .9)) differs++
+  assert.ok(differs > 0)
+})
