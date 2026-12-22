@@ -86,8 +86,8 @@ export function activate(store, uid, row) {
 }
 
 // 新版儲存器先暫停，舊版地圖也停止離頁寫回。此時可能有另一個分頁剛切換帳號。
-function stopSync() {
-  window.RCMP?.saver?.pause('uid')
+function stopSync(why = 'uid') {
+  window.RCMP?.saver?.pause(why)
   if (window.RCMP?.save_) window.RCMP.save_.ready = false
 }
 
@@ -140,20 +140,45 @@ export async function startAccount() {
     if (!localStorage.getItem(SESSION_KEY)) localStorage.setItem(SESSION_KEY, raw)
     return localStorage.getItem(SESSION_KEY) === raw
   }
-  // 憑證被元件刪掉時，再問一次原因：伺服器明確說作廢才算 gone，其他都當連不上並保留憑證。
+  // 等另一個分頁寫入新憑證（ms 為 0＝一直等）。等的時候不重送舊憑證：重複使用會讓伺服器連新的那份一起撤銷。
+  const renewed = (ms, failed = tokenOf(raw)) => awaitFresh({
+    read: () => localStorage.getItem(SESSION_KEY), failed, ms, every: ms ? 250 : 1000,
+    on: f => { const g = e => { if (e.key === SESSION_KEY || e.key === null) f() }; addEventListener('storage', g); return () => removeEventListener('storage', g) },
+  })
+  // 登入元件對失敗的憑證有一分鐘冷卻，期間只回舊答案。排定的重試要真的問伺服器，先清掉它。
+  const cool = () => { auth.lastRefreshFailure = null }
+  // 作廢、狀態不明、連不上分開記，只留種類與代碼，不留憑證。
+  const seen = []
+  const NAMES = { gone: '憑證作廢', used: '憑證已被用掉', unknown: '狀態不明', down: '連不上', left: '已登出或換帳號', other: '其他錯誤' }
+  const record = (result, e) => {
+    if (NAMES[result]) {
+      seen.push({ at: Date.now(), kind: result, status: e?.status || 0, code: String(e?.code || '') })
+      if (seen.length > 20) seen.shift()
+      console.warn('[帳號]', NAMES[result], e?.status || '', e?.code || '')
+    }
+    return result
+  }
+  // 憑證被元件刪掉時，再問一次原因：伺服器明確說作廢才算 gone，已被用掉是 used，其他都當連不上並保留憑證。
+  const look = () => standing({ text: localStorage.getItem(SESSION_KEY), failed: tokenOf(raw), owner: storedUser(raw)?.id || '',
+    ownerNow: owned() || storedUser(raw)?.id || '', leaving: !!(localStorage.getItem(SIGNOUT) || (!switching && localStorage.getItem(SWITCH))) })
   async function recheck() {
     if (checking) return 'down'
     checking = true
-    let result = 'user'
+    const failed = raw
     try {
-      const r = await withTimeout(auth.refreshSession({refresh_token: JSON.parse(raw).refresh_token}), 15000, '登入')
-      if (r?.error) throw r.error
-    } catch (e) {
-      result = failure(e) === 'gone' ? 'gone' : 'down'
-      if (result === 'down') keepRaw()
-      else if (localStorage.getItem(SESSION_KEY) === raw) localStorage.removeItem(SESSION_KEY)
+      const result = await recheckCredential({
+        look, keep: keepRaw,
+        drop: () => { if (localStorage.getItem(SESSION_KEY) === failed) localStorage.removeItem(SESSION_KEY) },
+        refresh: async () => data(await withTimeout(auth.refreshSession({refresh_token: tokenOf(failed)}), 15000, '登入')),
+        verify: async () => {
+          cool()
+          const user = data(await withTimeout(auth.getSession(), 15000, '登入')).session?.user
+          if (user?.id !== storedUser(failed)?.id) throw Object.assign(new Error('換新的憑證還不能用'), {code:'unavailable'})
+        },
+      })
+      if (result === 'user') raw = localStorage.getItem(SESSION_KEY) || raw
+      return record(result)
     } finally { checking = false }
-    return result
   }
   const session = async () => data(await wait(auth.getSession())).session?.user
   const flow = JSON.parse(sessionStorage.getItem(FLOW) || 'null')
@@ -273,15 +298,27 @@ export async function startAccount() {
     user = data(await withTimeout(auth.getSession(), patience, '登入')).session?.user || null
     // 換碼後才建立共用模組的身分快取，存檔器與對戰連線都從同一個 client 取 UID。
     if (user && (await wait(ensureSession())).id !== user.id) throw new Error('登入身分已變更')
-  } catch (e) { user = null; cause = e; outcome = failure(e) }
+  } catch (e) { user = null; cause = e; outcome = record(failure(e), e) }
   if (!user && outcome !== 'other') {
     if (outcome === 'user') outcome = 'gone'
     // 憑證剛才還在、現在被元件刪了：問清楚是真的作廢，還是服務故障被誤刪。
     if (stored && !localStorage.getItem(SESSION_KEY)) {
       if (!cb.returned && keepRaw()) outcome = await recheck()
+      if (outcome === 'left') { location.reload(); return new Promise(()=>{}) }
       else if (outcome === 'down') outcome = 'gone'
       if (outcome === 'user') user = await session().catch(() => null) || null
       if (outcome === 'user' && !user) outcome = 'down'
+    }
+    // 待確認：另一個分頁可能剛把憑證換新、還沒寫進來。先放回舊的（另一頁要看到它還在才肯存新的），最多等 6 秒。
+    if (!cb.returned && stored && (outcome === 'used' || outcome === 'gone' && freshCredential(localStorage.getItem(SESSION_KEY), tokenOf(raw)))) {
+      keepRaw()
+      msg('正在確認登入狀態…')
+      const next = await renewed(6000)
+      if (next && next.id !== stored.id) { location.reload(); return new Promise(()=>{}) }
+      cool()
+      user = next && await session().catch(() => null) || null
+      outcome = user ? 'user' : next ? 'down' : 'gone'
+      if (next) raw = localStorage.getItem(SESSION_KEY)
     }
   }
   if (cb.returned && flow?.kind === 'link' && user?.id !== flow.uid) throw new Error('綁定身分不符')
@@ -291,7 +328,7 @@ export async function startAccount() {
     stored: stored?.id, character: character(), kind, accepted: localStorage.getItem(LOCAL)})
   if (way === 'blocked') {
     const mixed = localStorage.getItem(SWITCH) || (owner && stored && stored.id !== owner)
-    throw blocked(mixed ? MIXED : outcome === 'down' ? '登入服務暫時連不上，請確認網路後重試。進度都還在。' : '', cause)
+    throw blocked(mixed ? MIXED : outcome === 'unknown' || outcome === 'other' ? UNKNOWN : outcome === 'down' ? '登入服務暫時連不上，請確認網路後重試。進度都還在。' : '', cause)
   }
   if (way === 'activate') {
     msg('正在讀取帳號進度…')
@@ -318,6 +355,7 @@ export async function startAccount() {
     login.hidden = false
     login.onclick = () => begin('login',true)
     msg('登入已失效，請重新登入。尚未同步本機資料。')
+    renewed(0).then(() => { if (!busy) location.reload() })   // 另一個分頁晚一點才寫入，或在那邊重新登入：這頁自己恢復
     return new Promise(()=>{})
   }
   if (way === 'choose') {
@@ -327,10 +365,15 @@ export async function startAccount() {
     mode = 'local'
     msg('這台電腦的訪客登入已失效，角色還在。可以繼續玩，但進度只會存在這台電腦。')
     start.hidden = true; local.hidden = false
+    let picked = false
+    renewed(0).then(() => { if (!picked && !busy) location.reload() })
     await new Promise(ok => {
       local.onclick = async () => {
         if (busy || !await choose('雲端的那一份已經讀不回來。繼續之後，進度只存在這台電腦的這個瀏覽器：換電腦、換瀏覽器或清除網站資料，角色就會不見，也不能再綁定 Google。', '我知道了，繼續')) return
+        if (picked) return
+        picked = true
         localStorage.setItem(LOCAL, owner)
+        if (raw && localStorage.getItem(SESSION_KEY) === raw) localStorage.removeItem(SESSION_KEY)
         ok()
       }
     })
@@ -347,7 +390,8 @@ export async function startAccount() {
   const guestHint = localStorage.getItem('rc_name')
     ? '要保留訪客角色？請先「繼續冒險」，再到遊戲選單綁定 Google。'
     : '訪客若要換裝置遊玩，請先在遊戲選單綁定 Google。'
-  if (mode === 'offline') msg('登入服務暫時連不上。先用這台電腦的進度玩，連上後會自動存到雲端。')
+  if (mode === 'offline' && outcome === 'unknown') msg(UNKNOWN)
+  else if (mode === 'offline') msg('登入服務暫時連不上。先用這台電腦的進度玩，連上後會自動存到雲端。')
   else if (mode === 'local') msg('進度只存在這台電腦，沒有雲端備份。')
   else msg([notice,label].filter(Boolean).join('　') || guestHint)
   let active = user?.id || (mode === 'online' ? undefined : owner)
@@ -362,8 +406,14 @@ export async function startAccount() {
     if (event === 'SIGNED_OUT' && leaving) stopSync()
     else if (event === 'SIGNED_OUT') {
       if (checking || mode === 'local') return
+      // 其他分頁的通知，或另一頁已寫入新憑證：同一個人的憑證還在，就不是登出。
+      const held = localStorage.getItem(SESSION_KEY)
+      if (held && storedUser(held)?.id === owned() && !localStorage.getItem(SIGNOUT) && !localStorage.getItem(SWITCH)) { raw = held; return }
       // 先放回憑證再查原因。不能在這個回呼裡等登入元件，它自己還鎖著。
-      if (keepRaw()) setTimeout(() => recheck().then(r => { if (r === 'gone') lost() }), 0)
+      if (keepRaw()) setTimeout(() => recheck().then(async r => {
+        if (r === 'used') await renewed(6000)
+        settle(r, look, { restored, lost, left: () => { stopSync(); location.reload() } })
+      }), 0)
       else { stopSync(); location.reload() }
     } else if ((s?.user && s.user.id !== active && (active || linked(s.user)))) {
       stopSync()
@@ -380,9 +430,19 @@ export async function startAccount() {
   })
   // 玩到一半才確定憑證作廢：不在戰鬥中突然重開，由 mp.js 停下來說明；還在標題畫面就直接重查。
   function lost() {
-    stopSync()
-    if (document.getElementById('load')) location.reload()
-    else window.dispatchEvent(new CustomEvent('rc:account-lost'))
+    if (document.getElementById('load')) { stopSync(); location.reload(); return }
+    stopSync('lost')
+    window.dispatchEvent(new CustomEvent('rc:account-lost'))
+    renewed(0).then(restored)
+  }
+  // 新憑證進來了：確認還是同一個人才接著玩，畫面上的失效說明由 mp.js 收起來。
+  function restored() {
+    const next = localStorage.getItem(SESSION_KEY)
+    if (storedUser(next)?.id !== active) { stopSync(); location.reload(); return }
+    raw = next
+    cool()
+    if (mode === 'offline') mode = 'online'
+    window.dispatchEvent(new CustomEvent('rc:account-back'))
   }
   // 能操作之前先記下這台進度的起點（內容、擁有者）。弱網時多人模組和雲端都晚到，這之後玩出來的才分得出是新進度。
   if (mode !== 'local') seedBase(localStorage, owned())

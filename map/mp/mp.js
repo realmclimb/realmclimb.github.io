@@ -178,7 +178,7 @@ const saver = createSaver({ ls, onAck: remember, dev: DEV, collect: collectLS, c
 /* 提示框（分頁衝突、雲端較新）：擋住畫面與操作，免得繼續玩出會被丟掉的進度 */
 function ask(title, text, btn) {
   if (document.getElementById('mpAsk')) return;
-  const w = document.createElement('div'); w.id = 'mpAsk'; w.innerHTML = '<div><b></b><span></span><br><button type="button"></button></div>';
+  const w = document.createElement('div'); w.id = 'mpAsk'; w.dataset.title = title; w.innerHTML = '<div><b></b><span></span><br><button type="button"></button></div>';
   w.querySelector('b').textContent = title; w.querySelector('span').textContent = text; const b = w.querySelector('button'); b.textContent = btn; b.onclick = () => location.reload();
   mountHud(); document.body.appendChild(w); window.RC_MODAL = window.RC_SAFE = true;
 }
