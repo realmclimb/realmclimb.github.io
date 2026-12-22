@@ -72,5 +72,6 @@ export function createVista(T, { renderer, terrain, trees, boxes }) {
     if (dirty || want !== size || now.dot(dir) < .99994) { dir.copy(now); shoot(want) }
   }
   function release() { target?.dispose(); target = null; map.value = null; size = 0; dirty = true }
-  return { update, release, map, matrix, bias, stage, camera }
+  // 顯示卡重置後深度圖內容已消失，下一格重拍。
+  return { update, release, reset() { release() }, map, matrix, bias, stage, camera }
 }

@@ -2,7 +2,7 @@
 // CPU 只維護玩家周圍 160 m 的「哪裡能長草」小圖（每格 0.4 m）和看得到的方塊清單，
 // 走動時由近到遠補新方塊，傳送後腳邊幾格內就長滿，遠處陸續補齊。
 export const TURF = {
-  high: { blades: 860, reach: 40, far: 420, wide: 1.22 },
+  high: { blades: 650, reach: 40, far: 340, wide: 1.36 },
   ultra: { blades: 1700, reach: 55, far: 820, wide: 1.05 },
   extreme: { blades: 3000, reach: 74, far: 1500, wide: .9 },
 }
@@ -37,8 +37,8 @@ uniform highp sampler2D turfG;
 uniform sampler2D turfM;
 uniform vec4 turfSet;
 uniform vec3 turfFoot;
-uniform vec4 turfZone[6];
-uniform vec2 turfZoneR[6];
+uniform vec4 turfZone[8];
+uniform vec2 turfZoneR[8];
 uniform int turfZones;
 uniform float uT;
 varying float vTip;
@@ -77,7 +77,7 @@ void turfGrow(){
  float swell=.5+.5*sin(q.x*.31+1.7*sin(q.y*.17))*sin(q.y*.27+1.3*sin(q.x*.13));
  tall*=.74+.5*swell;
  // 怪物的攻擊預警範圍內草先伏倒，地上的紅圈、紅線一定看得清楚。
- for(int n=0;n<6;n++){
+ for(int n=0;n<8;n++){
   if(n>=turfZones)break;
   vec2 to=q-turfZone[n].xy,line=turfZone[n].zw;
   float along=clamp(dot(to,line)/max(dot(line,line),1e-4),0.,1.);
@@ -129,7 +129,7 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
   }
   terrain()
   const u = { turfG: { value: field }, turfM: { value: mask }, turfSet: { value: new T.Vector4(40, .001, 1, 0) }, turfFoot: foot, uT: wind,
-    turfZone: { value: Array.from({ length: 6 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 6 }, () => new T.Vector2()) }, turfZones: { value: 0 } }
+    turfZone: { value: Array.from({ length: 8 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 8 }, () => new T.Vector2()) }, turfZones: { value: 0 } }
   const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
   material.name = 'turf'
   material.onBeforeCompile = sh => {
@@ -143,7 +143,7 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
       .split(': vLightBack').join(': vLightFront').split(': vIndirectBack').join(': vIndirectFront')
   }
   const meshes = []
-  let tier = null, set = null, serial = 0
+  let tier = null, set = null, serial = 0, cursor = 0
   const group = new T.Group()
   group.name = '草皮'
   scene.add(group)
@@ -156,6 +156,7 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
     tier = name; set = TURF[name] || null
     clear()
     group.visible = !!set
+    cursor = 0   // 換檔範圍變大，外圈要重新補種
     if (!set) return
     const layers = [[set.blades, 4, 3, false, 420], [Math.ceil(set.blades * .46), 4, 2, false, 700], [set.far, 8, 1, true, 520]]
     for (const [n, size, rows, far, cap] of layers) {
@@ -193,7 +194,7 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
   const ring = []
   for (let y = -SPAN / 2; y < SPAN / 2; y++) for (let x = -SPAN / 2; x < SPAN / 2; x++) ring.push([x, y, Math.hypot(x + .5, y + .5)])
   ring.sort((a, b) => a[2] - b[2])
-  let cursor = 0, hx = 1e9, hy = 1e9
+  let hx = 1e9, hy = 1e9
   function grow(x, z, budget) {
     const bx = Math.floor((x + 600) / SIDE), by = Math.floor((z + 550) / SIDE)
     if (bx !== hx || by !== hy) { hx = bx; hy = by; cursor = 0 }
@@ -225,6 +226,7 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
       if (!frustum.intersectsBox(box)) return
       at.array[n[layer] * 2] = x; at.array[n[layer]++ * 2 + 1] = z
     }
+    const owned = (bx, by) => { const s = wrap(by, SPAN) * SPAN + wrap(bx, SPAN); return owner[s * 2] === bx && owner[s * 2 + 1] === by }
     const planted = (bx, by) => { const s = wrap(by, SPAN) * SPAN + wrap(bx, SPAN); return owner[s * 2] === bx && owner[s * 2 + 1] === by && full[s] & 1 }
     const cx = Math.floor((ex + 600) / 4), cy = Math.floor((ez + 550) / 4)
     for (let y = -9; y <= 9; y++) for (let x = -9; x <= 9; x++) {
@@ -239,6 +241,8 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
       const near = Math.hypot(Math.max(wx - ex, 0, ex - wx - 8), Math.max(wz - ez, 0, ez - wz - 8))
       const edge = Math.hypot(Math.max(Math.abs(wx - ex), Math.abs(wx + 8 - ex)), Math.max(Math.abs(wz - ez), Math.abs(wz + 8 - ez)))
       if (near > set.reach || edge < 24) continue
+      // 四格都補好才畫，不讀到別處留下的舊遮罩
+      if (!(owned(qx, qy) && owned(qx + 1, qy) && owned(qx, qy + 1) && owned(qx + 1, qy + 1))) continue
       if (planted(qx, qy) || planted(qx + 1, qy) || planted(qx, qy + 1) || planted(qx + 1, qy + 1)) put(2, wx, wz, 8)
     }
     for (let i = 0; i < 3; i++) {
@@ -254,7 +258,16 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
     for (const z of zones.values()) z.live = false
     for (const e of list) {
       let z = zones.get(e.key)
-      if (!z) { if (zones.size >= 6) continue; zones.set(e.key, z = { k: 0 }) }
+      if (!z) {
+        // 名額滿了就收回正在退場的，新預警一定當格生效。list 已照急迫程度排好。
+        if (zones.size >= 8) {
+          let old = null
+          for (const [key, q] of zones) if (!q.live && !list.some(a => a.key === key) && (old === null || q.k < zones.get(old).k)) old = key
+          if (old === null) continue
+          zones.delete(old)
+        }
+        zones.set(e.key, z = { k: 0 })
+      }
       Object.assign(z, e, { live: true })
     }
     let n = 0

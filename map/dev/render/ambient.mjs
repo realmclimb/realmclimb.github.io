@@ -83,7 +83,7 @@ void main(){
  gl_FragColor=sum/n;
 }`
 export const AMBIENT = {
-  high: { slices: 2, steps: 4, bounce: false, far: 170, reach: 1.5 },
+  high: { slices: 2, steps: 3, bounce: false, far: 170, reach: 1.5 },
   ultra: { slices: 2, steps: 6, bounce: true, far: 240, reach: 1.9 },
   extreme: { slices: 4, steps: 7, bounce: true, far: 330, reach: 2.3 },
 }
