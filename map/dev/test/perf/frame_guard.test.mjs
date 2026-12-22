@@ -73,7 +73,7 @@ test('先效果再解析度，硬體受限時跳過相同階段，不低於高�
   for(const q of ['extreme','ultra'])for(const dpr of [1,1.75,1.8,2,2.5,3]){
     const list=levels(q,tiers,dpr)
     const floor=Math.min(1.75,dpr)
-    assert.deepEqual(list.at(-1),{shadow:3072,ratio:floor,cloud:'high',mirror:false,glow:false,ao:'high',leaf:false})
+    assert.deepEqual(list.at(-1),{shadow:3072,ratio:floor,cloud:'high',mirror:false,glass:false,glow:false,ao:'high',leaf:false})
     for(const [i,v] of list.entries()){
       if(i)assert.notDeepEqual(list[i-1],v)
       if(v.ratio<list[0].ratio)assert.deepEqual({...v,ratio:floor},list.at(-1))
@@ -85,7 +85,7 @@ test('先效果再解析度，硬體受限時跳過相同階段，不低於高�
   assert.equal(sizes.at(-1),3072)
   assert.ok(sizes.slice(0,-1).every(n=>n===4096))
   const order=k=>limited.findIndex((v,i)=>i&&v[k]!==limited[i-1][k])
-  assert.ok(order('ao')<order('cloud')&&order('leaf')<order('mirror'))
+  assert.ok(order('ao')<order('cloud')&&order('leaf')<order('mirror')&&order('glass')<order('mirror'))
 })
 test('總像素有上限：4K 與高倍率螢幕自動縮小超取樣，一般螢幕不受影響',()=>{
   const t={pr:2.5,ss:1.5,budget:9e6}

@@ -3,6 +3,13 @@
 import { field } from './meadow.mjs'
 export const AIR = { ultra: { motes: 260, butterflies: 0 }, extreme: { motes: 900, butterflies: 26 } }
 const BOX = 44
+export const ROAM = 2.6
+// 整個活動範圍都要是草地：中心、內圈六點、外圈十二點，窄石板路和小水溝也躲不過。
+export function meadowSpot(green, X, Y) {
+  if (!green(X, Y)) return false
+  for (let q = 0; q < 18; q++) { const r = q < 6 ? ROAM * .5 : ROAM + .1, a = q * (q < 6 ? 1.0472 : .5236); if (!green(X + Math.cos(a) * r, Y + Math.sin(a) * r)) return false }
+  return true
+}
 export function createAirlife(T, { scene, wind, ground, meadow }) {
   const group = new T.Group(), u = {
     ...meadow, uT: wind, calm: { value: 1 }, eye: { value: new T.Vector3() }, night: { value: 0 }, dry: { value: 1 }, scale: { value: 900 }, light: { value: new T.Color(1, 1, 1) },
@@ -20,7 +27,7 @@ export function createAirlife(T, { scene, wind, ground, meadow }) {
       // 每一顆都用自己腳下的地面高度；石板、水面、屋內沒有草，就不出現。
       vec4 m=textureLod(turfM,(p.xz+vec2(600.,550.))/160.,0.);
       float land=turfFloor(p.xz);
-      float high=mix(.3+position.y*6.5,.30+position.y*1.5,night)+.30*sin(uT*(.5+s)+s*31.);
+      float high=mix(.3+position.y*2.4,.30+position.y*1.5,night)+.30*sin(uT*(.5+s)+s*31.);
       p.y=land+high;
       vec4 e=viewMatrix*vec4(p,1.);
       float d=-e.z;
@@ -42,7 +49,10 @@ export function createAirlife(T, { scene, wind, ground, meadow }) {
     vertexShader: `attribute vec4 home;uniform float uT,night,dry;uniform vec3 eye;varying vec3 tint;varying vec2 at;
      void main(){
       float s=home.w,t=uT*(.55+.3*s)+s*50.;
-      vec3 c=home.xyz+vec3(sin(t)*2.1+sin(t*2.3)*.6,.55+.35*sin(t*1.7)+.16*sin(t*5.1),cos(t*.83)*2.1+cos(t*1.9)*.6);
+      vec2 o=vec2(sin(t)*2.1+sin(t*2.3)*.6,cos(t*.83)*2.1+cos(t*1.9)*.6);
+      // 不論怎麼飛都不超出檢查過的草地範圍
+      o/=sqrt(1.+dot(o,o)/${(ROAM * ROAM).toFixed(2)});
+      vec3 c=home.xyz+vec3(o.x,.55+.35*sin(t*1.7)+.16*sin(t*5.1),o.y);
       vec2 dir=normalize(vec2(cos(t)*2.1+cos(t*2.3)*1.38,-sin(t*.83)*1.74-sin(t*1.9)*1.14)+1e-3);
       float flap=sin(uT*(15.+6.*s)+s*20.)*1.05+.25;
       float side=sign(position.x);
@@ -99,10 +109,8 @@ export function createAirlife(T, { scene, wind, ground, meadow }) {
         const k = i * 4, dx = flock.array[k] - camera.position.x, dz = flock.array[k + 2] - camera.position.z
         if (flock.array[k + 3] && dx * dx + dz * dz < 900) continue
         const a = Math.random() * 6.283, r = 9 + Math.random() * 19, x = camera.position.x + Math.cos(a) * r, z = camera.position.z + Math.sin(a) * r
-        // 飛行半徑 2.7 公尺內都要是草地，才不會穿牆、飛進屋裡或水上
-        let open = true
-        for (let q = 0; q < 6 && open; q++) open = green(x + 600 + Math.cos(q * 1.047) * 2.7, 550 - z + Math.sin(q * 1.047) * 2.7)
-        if (!open || !green(x + 600, 550 - z)) { flock.array[k + 3] = 0; flock.array[k + 1] = -999; dirty = true; continue }
+        // 活動範圍內都要是草地，才不會穿牆、飛進屋裡或水上
+        if (!meadowSpot(green, x + 600, 550 - z)) { flock.array[k + 3] = 0; flock.array[k + 1] = -999; dirty = true; continue }
         flock.array.set([x, ground(x + 600, 550 - z), z, .02 + Math.random() * .97], k); dirty = true
       }
       if (dirty) flock.needsUpdate = true

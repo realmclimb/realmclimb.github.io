@@ -1065,7 +1065,7 @@ const WU={uWc:{value:0},uT:{value:0},tW:{value:null},tF:{value:null},tH:{value:n
    水色原本直接取手繪水紋貼圖、法線只用貼圖亮度差（幾乎平面）。改成：多層流動漣漪法線、依水深吸光（淺處透明綠松、深處深藍綠）、
    菲涅耳透明度（正上方看得到河床、斜看反光）、陽光碎光、淺水波光。倒影、岸影、碎浪仍由 look／surfaces 管線接手（錨點字串保留）。
    低畫質只算兩層浪、不算波光（uQ）。 */
-const waterMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,fog:true,uniforms:Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog),WU),
+const waterMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.CustomBlending,blendSrcAlpha:THREE.OneFactor,blendDstAlpha:THREE.OneFactor,fog:true,uniforms:Object.assign(THREE.UniformsUtils.clone(THREE.UniformsLib.fog),WU),
  vertexShader:`attribute vec2 flow;attribute vec3 bank;varying vec3 vBank,vW;varying vec2 vF;
 #include <fog_pars_vertex>
 void main(){vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vF=flow;vBank=bank;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;

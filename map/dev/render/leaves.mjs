@@ -11,7 +11,9 @@ export const SHAPE = {
   oak: [.27, .115, .62, .16], birch: [.23, .098, .55, .24], fir: [.34, .040, .42, .46], pine: [.34, .040, .42, .46],
 }
 // 依三角形面積灑點。固定亂數，重整後每棵樹長得一樣；任何前綴都平均分布。
-export function scatter(geometry, count, seed = 1, bottom = .12) {
+export function scatter(...a) { const job = scatterSteps(...a); for (;;) { const r = job.next(); if (r.done) return r.value } }
+// 同一份灑點，可以中途停下：late() 回報這一格的時間用完了沒。
+export function* scatterSteps(geometry, count, seed = 1, bottom = .12, late = () => false) {
   const p = geometry.attributes.position.array, n = geometry.attributes.normal.array, t = geometry.attributes.uv.array
   const ix = geometry.index?.array, tris = (ix ? ix.length : p.length / 3) / 3
   let s = seed >>> 0
@@ -25,6 +27,7 @@ export function scatter(geometry, count, seed = 1, bottom = .12) {
     const low = (p[a + 1] + p[b + 1] + p[c + 1]) / 3
     if (low > bottom) total += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
     sums[i] = total
+    if ((i & 511) === 511 && late()) yield
   }
   const at = new Float32Array(count * 3), up = new Float32Array(count * 3), uv = new Float32Array(count * 2)
   for (let k = 0; k < count; k++) {
@@ -43,6 +46,7 @@ export function scatter(geometry, count, seed = 1, bottom = .12) {
     l = Math.sqrt(l) || 1
     for (let j = 0; j < 3; j++) up[k * 3 + j] /= l
     for (let j = 0; j < 2; j++) uv[k * 2 + j] = t[a * 2 + j] * w + t[b * 2 + j] * u + t[c * 2 + j] * v
+    if ((k & 511) === 511 && late()) yield
   }
   return { at, up, uv }
 }
