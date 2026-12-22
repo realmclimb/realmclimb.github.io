@@ -3,8 +3,8 @@
 // 走動時由近到遠補新方塊，傳送後腳邊幾格內就長滿，遠處陸續補齊。
 export const TURF = {
   high: { blades: 650, reach: 40, far: 340, wide: 1.36 },
-  ultra: { blades: 1700, reach: 55, far: 820, wide: 1.05 },
-  extreme: { blades: 3000, reach: 74, far: 1500, wide: .9 },
+  ultra: { blades: 1700, reach: 55, far: 820, wide: 1.05, flowers: 26 },
+  extreme: { blades: 3000, reach: 74, far: 1500, wide: .9, flowers: 90 },
 }
 const CELL = .4, BLOCK = 10, SPAN = 40, N = BLOCK * SPAN, SIDE = CELL * BLOCK
 const wrap = (n, m) => ((n % m) + m) % m
@@ -30,7 +30,7 @@ export function blades(count, size, rows, far) {
   }
   return { pos, seed, index }
 }
-const head = `
+const common = `
 attribute vec3 seed;
 attribute vec2 cellAt;
 uniform highp sampler2D turfG;
@@ -42,8 +42,33 @@ uniform vec2 turfZoneR[8];
 uniform int turfZones;
 uniform float uT;
 varying float vTip;
-vec3 turfUp,turfPos,turfTint;
+vec3 turfUp,turfPos,turfTint,turfLand;
 float turfHash(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
+// 回傳該點地面高度，順便算好地面法線與底色。跟地形三角面同一條對角線，葉根不會浮空或埋進土裡。
+float turfFloor(vec2 q){
+ vec2 g=vec2(q.x+600.,550.-q.y)/2.5;
+ ivec2 i=ivec2(clamp(floor(g),vec2(0.),vec2(479.,439.)));
+ vec2 f=clamp(g-vec2(i),0.,1.);
+ vec4 a=texelFetch(turfG,i,0),b=texelFetch(turfG,i+ivec2(1,0),0),c=texelFetch(turfG,i+ivec2(0,1),0),e=texelFetch(turfG,i+ivec2(1,1),0);
+ bool low=f.x+f.y<1.;
+ vec2 s=low?vec2(b.a-a.a,c.a-a.a):vec2(e.a-c.a,e.a-b.a);
+ turfUp=normalize(vec3(-s.x/2.5,1.,s.y/2.5));
+ turfLand=mix(mix(a.rgb,b.rgb,f.x),mix(c.rgb,e.rgb,f.x),f.y);
+ return low?a.a+dot(s,f):e.a-dot(s,1.-f);
+}
+// 怪物的攻擊預警與鎖定環範圍內草先伏倒，地上的紅圈、紅線一定看得清楚。
+float turfClear(vec2 q){
+ float k=1.;
+ for(int n=0;n<8;n++){
+  if(n>=turfZones)break;
+  vec2 to=q-turfZone[n].xy,line=turfZone[n].zw;
+  float along=clamp(dot(to,line)/max(dot(line,line),1e-4),0.,1.);
+  k*=1.-.82*turfZoneR[n].y*(1.-smoothstep(turfZoneR[n].x,turfZoneR[n].x+.7,length(to-line*along)));
+ }
+ return k;
+}
+`
+const head = common + `
 void turfGrow(){
  vec3 eye=(-viewMatrix[3].xyz)*mat3(viewMatrix);
  bool far=seed.z>1.5;
@@ -62,27 +87,13 @@ void turfGrow(){
  float keep=far?1.-smoothstep(.72,1.,d/turfSet.x)*.9:1./(1.+pow(max(d-6.,0.)/11.,1.55));
  float grow=smoothstep(0.,.10,keep*m.r-rank);
  grow*=far?smoothstep(24.,33.,d)*(1.-smoothstep(turfSet.x*.80,turfSet.x,d)):1.-smoothstep(28.,36.,d);
- vec2 g=vec2(q.x+600.,550.-q.y)/2.5;
- ivec2 i=ivec2(clamp(floor(g),vec2(0.),vec2(479.,439.)));
- vec2 f=clamp(g-vec2(i),0.,1.);
- vec4 a=texelFetch(turfG,i,0),b=texelFetch(turfG,i+ivec2(1,0),0),c=texelFetch(turfG,i+ivec2(0,1),0),e=texelFetch(turfG,i+ivec2(1,1),0);
- // 跟地形三角面同一條對角線，葉根不會浮空或埋進土裡。
- bool low=f.x+f.y<1.;
- vec2 s=low?vec2(b.a-a.a,c.a-a.a):vec2(e.a-c.a,e.a-b.a);
- float h=low?a.a+dot(s,f):e.a-dot(s,1.-f);
- turfUp=normalize(vec3(-s.x/2.5,1.,s.y/2.5));
+ float h=turfFloor(q);
  float t=position.y;
  float tall=(.115+.21*rnd*rnd+.09*rn2)*(.35+1.3*m.g)*grow;
  // 成片高低起伏，看得出風吹過的草浪與踩低的地方。
  float swell=.5+.5*sin(q.x*.31+1.7*sin(q.y*.17))*sin(q.y*.27+1.3*sin(q.x*.13));
  tall*=.74+.5*swell;
- // 怪物的攻擊預警範圍內草先伏倒，地上的紅圈、紅線一定看得清楚。
- for(int n=0;n<8;n++){
-  if(n>=turfZones)break;
-  vec2 to=q-turfZone[n].xy,line=turfZone[n].zw;
-  float along=clamp(dot(to,line)/max(dot(line,line),1e-4),0.,1.);
-  tall*=1.-.82*turfZoneR[n].y*(1.-smoothstep(turfZoneR[n].x,turfZoneR[n].x+.7,length(to-line*along)));
- }
+ tall*=turfClear(q);
  float ang=rn2*6.2831853;
  vec2 dir=vec2(cos(ang),sin(ang));
  vec2 look=normalize(q-eye.xz+vec2(1e-4));
@@ -101,7 +112,7 @@ void turfGrow(){
  float rise=tall*(t-.16*t*t)*(1.-.55*press);
  turfPos=vec3(q.x-0.,h-.02,q.y)+turfUp*rise;
  turfPos.xz+=bend*t*t+across*position.x*wide;
- vec3 land=mix(mix(a.rgb,b.rgb,f.x),mix(c.rgb,e.rgb,f.x),f.y);
+ vec3 land=turfLand;
  float warm=sin((q.x+600.)*.52+(550.-q.y)*.33)*.10+.24*(rnd-.5);
  land*=(1.16+.36*rn2)*vec3(1.04+warm,.98-warm*.15,1.16-warm);
  // 葉根落在彼此的影子裡，葉尖透光。遠處對比放緩，不閃成雜點。
@@ -112,6 +123,68 @@ void turfGrow(){
  turfTint=land*ramp;
  vTip=t*(1.-.5*calm);
  turfUp=normalize(turfUp*1.6+vec3(across.x,0.,across.y)*position.x*.55*(1.-calm)+vec3(dir.x,0.,dir.y)*t*.5*(1.-calm));
+}
+`
+// 野花：一片一片開，同一片以同一種為主。花莖一片、五瓣加花心。
+export function flowers(count, size) {
+  const V = 4 + 11, pos = new Float32Array(count * V * 3), seed = new Float32Array(count * V * 3), index = new Uint32Array(count * (2 + 10) * 3)
+  let p = 0, k = 0
+  for (let i = 0; i < count; i++) {
+    const base = i * V, put = (x, y, z) => {
+      pos[p] = x; pos[p + 1] = y; pos[p + 2] = z
+      seed[p] = (.5 + i * .7548776662) % 1 * size; seed[p + 1] = (.5 + i * .5698402910) % 1 * size; seed[p + 2] = (i + .5) / count; p += 3
+    }
+    // y＝0 花莖底、1 花莖頂；2 花心、3 瓣內凹、4 瓣尖
+    put(-1, 0, 0); put(1, 0, 0); put(-1, 1, 0); put(1, 1, 0); put(0, 2, 0)
+    for (let j = 0; j < 10; j++) { const a = j * Math.PI / 5; put(Math.cos(a), j & 1 ? 3 : 4, Math.sin(a)) }
+    index.set([base, base + 1, base + 2, base + 1, base + 3, base + 2], k); k += 6
+    for (let j = 0; j < 10; j++) { index.set([base + 4, base + 5 + j, base + 5 + (j + 1) % 10], k); k += 3 }
+  }
+  return { pos, seed, index }
+}
+const bloom = common + `
+float turfNoise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(turfHash(i),turfHash(i+vec2(1.,0.)),f.x),mix(turfHash(i+vec2(0.,1.)),turfHash(i+1.),f.x),f.y);}
+void turfGrow(){
+ vec3 eye=(-viewMatrix[3].xyz)*mat3(viewMatrix);
+ float roll=turfHash(cellAt*.25+3.1);
+ vec2 o=roll>.5?seed.yx:seed.xy;
+ vec2 q=cellAt+o;
+ float d=distance(q,eye.xz),r1=turfHash(q*3.7),r2=turfHash(q*5.3+9.);
+ vec4 m=textureLod(turfM,(q+vec2(600.,550.))/160.,0.);
+ // 花叢：兩層雜訊疊出一片一片，草原多、林地與城裡少。
+ float patch_=turfNoise(q*.115)*.62+turfNoise(q*.37+7.)*.38;
+ float grow=smoothstep(.54,.70,patch_)*step(.45,m.r)*step(seed.z,.25+.95*m.g)*(1.-smoothstep(34.,46.,d))*turfClear(q);
+ float h=turfFloor(q);
+ float tall=(.24+.20*r1)*(.55+.75*m.g)*grow;
+ float ang=r2*6.2831853;
+ float gust=sin(dot(q,vec2(.32,.17))-uT*1.94)+.47*cos(q.x*.92-q.y*.61-uT*3.1);
+ vec2 bend=vec2(cos(ang),sin(ang))*.18*tall+vec2(.16,.074)*gust*tall*1.1;
+ vec2 dd=q-turfFoot.xy;float dl=length(dd);
+ float press=(1.-smoothstep(.18,.85,dl))*step(abs(h-turfFoot.z),1.2);
+ bend+=dd/max(dl,.03)*press*tall*1.3;tall*=1.-.55*press;
+ float part=position.y,stem=min(part,1.);
+ vec3 root=vec3(q.x,h-.02,q.y),top=root+turfUp*tall+vec3(bend.x,0.,bend.y);
+ vec2 look=normalize(q-eye.xz+vec2(1e-4));
+ turfPos=mix(root,top,stem);
+ // 花的種類：同一片同色系，偶爾混一朵別的。
+ float kind=fract(turfNoise(q*.045+21.)*2.3+step(.86,r1)*.37);
+ vec3 petal=kind<.30?vec3(.93,.91,.84):kind<.55?vec3(.98,.70,.07):kind<.78?vec3(.26,.36,.92):vec3(.86,.40,.72);
+ vec3 heart=kind<.30?vec3(.95,.62,.06):kind<.55?vec3(.80,.40,.03):kind<.78?vec3(.12,.12,.42):vec3(.95,.80,.35);
+ if(part<1.5){
+  turfPos.xz+=vec2(-look.y,look.x)*position.x*max(.0045,d*turfSet.y*.5)*step(.001,grow);
+  turfTint=turfLand*mix(vec3(.5,.62,.3),vec3(.8,.95,.45),stem);
+ }else{
+  float size=(kind<.55?.052:.044)*(.8+.5*r2)*step(.001,grow)*min(1.,grow*2.)*(1.+smoothstep(10.,40.,d)*.7);
+  // 花面朝上，微微轉向太陽與鏡頭。
+  vec3 face=normalize(turfUp+vec3(-.32,0.,.25)+vec3(-look.x,0.,-look.y)*.55+vec3(bend.x,0.,bend.y)*1.4);
+  vec3 u=normalize(cross(face,vec3(0.,0.,1.))),v=cross(u,face);
+  float reach=part<2.5?0.:part<3.5?.52:1.;
+  turfPos+=(u*position.x+v*position.z)*size*reach+face*size*(part<2.5?.10:part<3.5?.0:.22);
+  turfTint=part<2.5?heart:petal*(part<3.5?.66:1.04);
+  turfUp=normalize(face+vec3(0.,.6,0.));
+ }
+ vTip=0.;
 }
 `
 export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wind, sun }) {
@@ -130,18 +203,23 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
   terrain()
   const u = { turfG: { value: field }, turfM: { value: mask }, turfSet: { value: new T.Vector4(40, .001, 1, 0) }, turfFoot: foot, uT: wind,
     turfZone: { value: Array.from({ length: 8 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 8 }, () => new T.Vector2()) }, turfZones: { value: 0 } }
-  const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
-  material.name = 'turf'
-  material.onBeforeCompile = sh => {
+  const dress = (name, code) => {
+    const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+    material.name = name
+    material.customProgramCacheKey = () => name
+    material.onBeforeCompile = sh => {
     Object.assign(sh.uniforms, u)
-    sh.vertexShader = head + sh.vertexShader
+    sh.vertexShader = code + sh.vertexShader
       .replace('void main() {', 'void main() {\n turfGrow();')
       .replace('#include <color_vertex>', '#include <color_vertex>\n vColor.xyz=turfTint;')
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal=turfUp;')
       .replace('#include <begin_vertex>', 'vec3 transformed=turfPos;')
     sh.fragmentShader = 'varying float vTip;\n' + sh.fragmentShader
       .split(': vLightBack').join(': vLightFront').split(': vIndirectBack').join(': vIndirectFront')
+    }
+    return material
   }
+  const material = dress('turf', head), petals = dress('bloom', bloom)
   const meshes = []
   let tier = null, set = null, serial = 0, cursor = 0
   const group = new T.Group()
@@ -159,8 +237,9 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
     cursor = 0   // 換檔範圍變大，外圈要重新補種
     if (!set) return
     const layers = [[set.blades, 4, 3, false, 420], [Math.ceil(set.blades * .46), 4, 2, false, 700], [set.far, 8, 1, true, 520]]
+    if (set.flowers) layers.push([set.flowers, 4, 0, false, 700])
     for (const [n, size, rows, far, cap] of layers) {
-      const b = blades(n, size, rows, far), g = new T.InstancedBufferGeometry()
+      const b = rows ? blades(n, size, rows, far) : flowers(n, size), g = new T.InstancedBufferGeometry()
       // 前綴要和整份方塊同一套亂數名次，換級時留下的是同一批草葉。
       if (rows === 2) for (let i = 2; i < b.seed.length; i += 3) b.seed[i] *= .46
       g.setAttribute('position', new T.BufferAttribute(b.pos, 3))
@@ -170,9 +249,9 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
       at.setUsage(T.DynamicDrawUsage)
       g.setAttribute('cellAt', at)
       g.instanceCount = 0
-      const mesh = new T.Mesh(g, material)
+      const mesh = new T.Mesh(g, rows ? material : petals)
       mesh.frustumCulled = false; mesh.receiveShadow = true; mesh.castShadow = false
-      mesh.name = '草皮 ' + ['近', '中', '遠'][meshes.length]
+      mesh.name = '草皮 ' + ['近', '中', '遠', '花'][meshes.length]
       group.add(mesh); meshes.push(mesh)
     }
   }
@@ -217,7 +296,7 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
     const ex = camera.position.x, ez = camera.position.z
     clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     frustum.setFromProjectionMatrix(clip)
-    const n = [0, 0, 0]
+    const n = [0, 0, 0, 0]
     const put = (layer, x, z, size) => {
       const at = meshes[layer].geometry.attributes.cellAt
       if (n[layer] >= at.count) return
@@ -235,6 +314,10 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
       if (d > 36 || !planted(cx + x, cy + y)) continue
       put(d > 18.6 ? 1 : 0, wx, wz, 4)
     }
+    if (meshes[3]) for (let y = -12; y <= 12; y++) for (let x = -12; x <= 12; x++) {
+      const wx = (cx + x) * 4 - 600, wz = (cy + y) * 4 - 550
+      if (Math.hypot(wx + 2 - ex, wz + 2 - ez) < 46 && planted(cx + x, cy + y)) put(3, wx, wz, 4)
+    }
     const r = Math.ceil(set.reach / 8) + 1, fx = Math.floor((ex + 600) / 8), fy = Math.floor((ez + 550) / 8)
     for (let y = -r; y <= r; y++) for (let x = -r; x <= r; x++) {
       const wx = (fx + x) * 8 - 600, wz = (fy + y) * 8 - 550, qx = (fx + x) * 2, qy = (fy + y) * 2
@@ -245,7 +328,7 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
       if (!(owned(qx, qy) && owned(qx + 1, qy) && owned(qx, qy + 1) && owned(qx + 1, qy + 1))) continue
       if (planted(qx, qy) || planted(qx + 1, qy) || planted(qx, qy + 1) || planted(qx + 1, qy + 1)) put(2, wx, wz, 8)
     }
-    for (let i = 0; i < 3; i++) {
+    for (let i = 0; i < meshes.length; i++) {
       const g = meshes[i].geometry
       g.instanceCount = n[i]; meshes[i].visible = n[i] > 0
       if (n[i]) { g.attributes.cellAt.updateRange.count = n[i] * 2; g.attributes.cellAt.needsUpdate = true }
@@ -289,6 +372,6 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
     // 道具、潮位變了就重算。舊草先留著，由近到遠換新。
     refresh() { serial = (serial + 1) & 127; cursor = 0 },
     get tier() { return tier },
-    dispose() { clear(); scene.remove(group); mask.dispose(); field.dispose(); material.dispose() },
+    dispose() { clear(); scene.remove(group); mask.dispose(); field.dispose(); material.dispose(); petals.dispose() },
   }
 }

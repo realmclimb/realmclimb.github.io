@@ -282,8 +282,9 @@ function ground(sh, s, land) {
   sh.uniforms.contacts90 = land.contacts
   sh.uniforms.hearth90 = land.hearth
   sh.uniforms.rich96 = land.rich
+  sh.uniforms.sun96 = land.toSun
   return (
-    'uniform vec3 contacts90[4],hearth90,eye91;uniform float rich96;\n' +
+    'uniform vec3 contacts90[4],hearth90,eye91,sun96;uniform float rich96;float slab96=0.,rise96=0.;\n' +
     ridge91 +
     meadow91 +
     litter +
@@ -341,6 +342,9 @@ function ground(sh, s, land) {
         float lit96=relief83(vWp,normalize(vWn),fine96*.034);
         c*=1.+close96*(lit96*(.85+.25*rich96)+fine96*.42);
       }
+      // 石板：縫凹下去、板面微凸，留給最後一步算反光。
+      slab96=max(path83,.55*vAw.y);
+      rise96=(value83-.44)*.10-cracks83*.045+fine96*.012;
     }
     c*=mix(vec3(1.),vec3(.84,.97,.97)+vec3(.19,.11,-.05)*smoothstep(.55,.84,nLo),land83);
     float forestFloor=forest91(q)*smoothstep(.72,.95,normalize(vWn).y)
@@ -389,6 +393,24 @@ function ground(sh, s, land) {
       .replace('contact*=1.-.48*texture2D(ao79', 'contact*=1.-(.48+.35*forestFloor)*texture2D(ao79')
       .replace('fine79*.55', 'fine79*.74')
       .replace('vec3(.68,.44,.26)', 'vec3(1.06,.72,.43)')
+      .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
+#if __VERSION__ >= 300
+    if(slab96>.02){
+      vec3 px=dFdx(vWp),py=dFdy(vWp),n0=normalize(vWn);
+      vec3 ra=cross(py,n0),rb=cross(n0,px);float det=dot(px,ra);
+      float span=max(length(px),length(py)),keep=1.-smoothstep(.03,.16,span);
+      vec3 n1=normalize(n0-keep*sign(det)*(ra*dFdx(rise96)+rb*dFdy(rise96))/max(abs(det),1e-6));
+      vec3 v1=normalize(eye91-vWp),h1=normalize(v1+sun96);
+      float nh=max(dot(n1,h1),0.),fr=pow(1.-max(dot(n1,v1),0.),5.);
+      vec3 beam=reflectedLight.directDiffuse/max(diffuseColor.rgb,vec3(.05));
+      // 斜面差：石板邊緣受光面亮、背光面暗
+      outgoingLight+=reflectedLight.directDiffuse*clamp((dot(n1,sun96)-dot(n0,sun96))*1.5,-.55,.6)*slab96;
+      outgoingLight+=beam*slab96*(.16*pow(nh,26.)+.10*pow(nh,90.)*rich96)*(.35+.65*smoothstep(.2,.6,dot(diffuseColor.rgb,vec3(.33))));
+      vec3 sky1=mix(vec3(.30,.34,.38),vec3(.36,.52,.80),clamp(reflect(-v1,n1).y,0.,1.));
+      outgoingLight+=sky1*(reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.05)))*slab96*(.025+.34*fr)*(.6+.4*rich96);
+    }
+#endif
+    gl_FragColor = vec4( outgoingLight, diffuseColor.a );`)
   )
 }
 
@@ -478,10 +500,10 @@ function polish(sh, s, m, land) {
 }
 
 export function surfaces(sh, s, sun, kind, land, m) {
-  s = shade(sh, s, sun, kind, land)
+  s = shade(sh, s, sun, kind, land, m)
   return kind && kind !== 'figure' ? polish(sh, s, m, land) : s
 }
-function shade(sh, s, sun, kind, land) {
+function shade(sh, s, sun, kind, land, m) {
   const u = sh.uniforms
   if (u.tGr) return ground(sh, s, land)
   if (u.tW) return waterShadow(sh, water(s), sun, land)
@@ -517,6 +539,7 @@ function shade(sh, s, sun, kind, land) {
     outgoingLight+=reflectedLight.directDiffuse*vec3(.30,.36,.05)*vBlade;
     gl_FragColor = vec4( outgoingLight, diffuseColor.a );`)
   }
+  if (u.turfG && m?.name === 'bloom') return s.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', 'outgoingLight+=reflectedLight.indirectDiffuse*.45;gl_FragColor = vec4( outgoingLight, diffuseColor.a );')
   if (u.turfG) {
     // 連續草皮：沿用同一組草原明暗與踩伏區，跟草叢、地表接得起來。逆光時葉尖透亮。
     u.seconds91 = land.seconds

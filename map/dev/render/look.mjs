@@ -350,10 +350,13 @@ export function createLook(
       hemi.color.setHex(!level ? 0xcaddff : soft ? 0xd8eaff : 0xbfdcff)
       hemi.groundColor.setHex(level ? 0x997961 : 0x777688)
       hemi.intensity = !level ? 0.76 : soft ? 0.83 : 0.68
-      sun.intensity = !level ? 0.78 : soft ? 0.73 : rich ? 1.08 : 1.02
+      // 12-22 超高、極限日光更強、天光更收，陰影裡改由環境光反彈補亮，明暗層次才拉得開。
+      const drama = tier === 'extreme' ? 1.17 : tier === 'ultra' ? 1.08 : 1
+      sun.intensity = (!level ? 0.78 : soft ? 0.73 : rich ? 1.08 : 1.02) * drama
       renderer.toneMappingExposure = !level ? 0.89 : soft ? 0.9 : 0.93
     }
     if (!level) return
+    land.toSun.value.subVectors(sun.position, sun.target.position).normalize()
     if (level === 2) {
       // 八分鐘內從柔暖過渡到晴朗再回來，方向維持原值，保留陰影穩定性。
       const warm = 0.5 + 0.5 * Math.cos(land.seconds.value * (Math.PI / 240))
@@ -361,7 +364,7 @@ export function createLook(
       sun.color.copy(orig.daylight)
       sun.color.g *= 1 - 0.085 * warm
       sun.color.b *= 1 - 0.18 * warm
-      hemi.intensity = (style === 'b' ? 0.83 : 0.68) * (1 - 0.08 * warm)
+      hemi.intensity = (style === 'b' ? 0.83 : 0.68) * (1 - 0.08 * warm) * (tier === 'extreme' ? .90 : tier === 'ultra' ? .95 : 1)
       const center = sun.target.position,
         shadow = sun.shadow
       const step = (shadow.camera.right - shadow.camera.left) / shadow.mapSize.x

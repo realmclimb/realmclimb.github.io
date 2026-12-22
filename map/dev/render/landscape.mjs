@@ -274,6 +274,7 @@ export function landscape(T, w) {
     seconds: w.scene.children.find((o) => o.material?.uniforms?.tW)?.material.uniforms.uT ?? { value: 0 },
     warmth: { value: 0 },
     rich: { value: 0 },
+    toSun: { value: new T.Vector3(0, 1, 0) },
     // r128 不會給沒有環境貼圖的 Lambert 地面傳 cameraPosition。
     eye: { value: w.camera.position },
     bankDepth: { value: null },

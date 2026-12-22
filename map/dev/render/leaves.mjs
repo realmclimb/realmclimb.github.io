@@ -75,12 +75,13 @@ uniform sampler2D leafMap;
 uniform vec4 leafShape;
 uniform vec2 leafSet;
 uniform float uT;
+uniform vec3 leafEye;
 varying float vBlade;
 vec3 leafPos,leafUp,leafTint;
 void leafGrow(){
  float size=length(instanceMatrix[1].xyz);
  vec3 root=instanceMatrix[3].xyz;
- vec3 eye=(-viewMatrix[3].xyz)*mat3(viewMatrix);
+ vec3 eye=leafEye;   // 陰影那一趟的鏡頭是太陽，距離一律對玩家鏡頭算
  vec3 world=(instanceMatrix*vec4(position,1.)).xyz;
  float d=distance(world,eye);
  vec3 c=textureLod(leafMap,leafUV,1.5).rgb;
@@ -110,14 +111,14 @@ void leafGrow(){
 }
 `
 export function createLeaves(T, { scene, wind }) {
-  const kinds = {}, group = new T.Group(), set = { value: new T.Vector2(60, 1) }
+  const kinds = {}, group = new T.Group(), set = { value: new T.Vector2(60, 1) }, eye = { value: new T.Vector3() }
   group.name = '樹葉'
   scene.add(group)
   let tier = null, conf = null
   function material(kind, map) {
     const m = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
     m.name = 'leaf ' + kind
-    const u = { leafMap: { value: map }, leafShape: { value: new T.Vector4(...SHAPE[kind]) }, leafSet: set, uT: wind }
+    const u = { leafMap: { value: map }, leafShape: { value: new T.Vector4(...SHAPE[kind]) }, leafSet: set, uT: wind, leafEye: eye }
     m.userData.leaf = u
     m.onBeforeCompile = sh => {
       Object.assign(sh.uniforms, u)
@@ -135,9 +136,18 @@ export function createLeaves(T, { scene, wind }) {
     }
     return m
   }
+  // 極限：葉片也進陰影圖，樹下是一片片葉影，不是一整塊圓影。
+  function shade(m) {
+    const d = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide })
+    d.onBeforeCompile = sh => {
+      Object.assign(sh.uniforms, m.userData.leaf)
+      sh.vertexShader = head + sh.vertexShader.replace('void main() {', 'void main() {\n leafGrow();').replace('#include <begin_vertex>', 'vec3 transformed=leafPos;')
+    }
+    return d
+  }
   function drop(k) {
     for (const m of k.meshes) { group.remove(m); m.geometry.dispose(); m.dispose() }
-    k.material.dispose()
+    k.material.dispose(); k.depth?.dispose()
   }
   function quality(name) {
     if (tier === name) return
@@ -152,16 +162,17 @@ export function createLeaves(T, { scene, wind }) {
     if (!conf || !geometry || !map?.image) return false
     if (old?.geometry === geometry) { old.material.userData.leaf.leafMap.value = map; return false }
     if (old) drop(old)
-    const mat = material(kind, map), meshes = []
+    const mat = material(kind, map), meshes = [], depth = tier === 'extreme' ? shade(mat) : null
     for (const part of [1, .34]) {
       const n = Math.ceil(conf.count * part), g = foliage(T, geometry, n)
       if (part < 1) { const a = g.attributes.leaf.array; for (let i = 3; i < a.length; i += 4) a[i] *= part }
       const cap = part === 1 ? 14 : conf.trees, im = new T.InstancedMesh(g, mat, cap)
       im.instanceColor = new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3)
       im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true; im.name = '樹葉 ' + kind
+      if (depth) { im.castShadow = true; im.customDepthMaterial = depth }
       group.add(im); meshes.push(im)
     }
-    kinds[kind] = { geometry, material: mat, meshes }
+    kinds[kind] = { geometry, material: mat, meshes, depth }
     return true
   }
   const picks = []
@@ -186,5 +197,5 @@ export function createLeaves(T, { scene, wind }) {
       if (m.visible) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true
     }
   }
-  return { quality, bind, begin, add, end, group, kinds, get tier() { return tier } }
+  return { quality, bind, begin, add, end, group, kinds, eye, get tier() { return tier } }
 }
