@@ -138,3 +138,32 @@ test('死亡一中刀就倒：髖部 0.8 秒內落地，左右都會倒，近景
       assert.ok(side[0] * side[1] < 0, `${sp} 左右倒向相同 ${side}`)
     }
 })
+
+test('岩羊重受擊：頭角甩開、髖部坐低，和輕受擊看得出差別；四蹄不離地', async () => {
+  const S = flat,
+    out = {}
+  for (const [k, dur] of [['輕', 0.18], ['重', 0.6]]) {
+    const m = await S.spawn('ibex'),
+      p = probe(m),
+      c = m.cb
+    S.env.window.RC_SAFE = true
+    aim(S, m, 8)
+    for (let i = 0; i < 30; i++) S.tick()
+    const a = p.local(p.read()),
+      hip = p.read().hip.y
+    S.mobStagger(m, dur)
+    c.rcP = 0.6
+    let head = 0, sink = 0
+    while (c.st === 'stag') {
+      S.tick()
+      const r = p.read(),
+        b = p.local(r)
+      head = Math.max(head, Math.hypot(...b.crown.map((v, j) => v - a.crown[j])))
+      sink = Math.max(sink, hip - r.hip.y)
+      assert.ok(Math.min(...r.feet) < 0.04)
+    }
+    out[k] = { head, sink }
+  }
+  assert.ok(out.重.head > 0.6 && out.重.head > 1.35 * out.輕.head, JSON.stringify(out))
+  assert.ok(out.重.sink > 0.14 && out.重.sink > 1.6 * out.輕.sink, JSON.stringify(out))
+})

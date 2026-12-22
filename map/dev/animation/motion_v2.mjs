@@ -312,10 +312,10 @@ function wildlife(T) {
   function show(mobs, P, dt, floor, cell) {
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
-      if (!m.g.visible || !m.cb || m.cb.st === 'dead' || (!m.rig?.on && m.sp !== 'deer')) continue
-      // 野鹿逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
+      if (!m.g.visible || !m.cb || m.cb.st === 'dead' || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
+      // 野鹿、岩羊逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
       const distance = Math.hypot(m.X - P.X, m.Y - P.Y)
-      const edge = m.sp === 'deer' ? 32 : 24
+      const edge = m.sp === 'deer' || m.sp === 'ibex' ? 32 : 24
       if (distance >= edge) continue
       let rig = rigs.get(m)
       if (!rig) {

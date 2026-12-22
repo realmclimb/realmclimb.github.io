@@ -60,7 +60,8 @@ export function animal(T, m, skin) {
   const wolf = m.sp === 'wolf',
     boar = m.sp === 'boar',
     deer = m.sp === 'deer',
-    cat = m.sp === 'lynx'
+    cat = m.sp === 'lynx',
+    goat = m.sp === 'ibex'
   const g = m.g,
     model = g.children[0],
     base = new T.Vector3()
@@ -73,7 +74,7 @@ export function animal(T, m, skin) {
     jaw = find('jaw')
   const earL = find('earL'),
     earR = find('earR'),
-    tail = find('tail1') || find('tail2'),
+    tail = find('tail1') || find('tail2') || find('tail_02'),
     tip = find('tail4')
   const ears = (wolf || boar) && !earL ? pinnae(T, skin, wolf) : null
   const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g),
@@ -114,7 +115,7 @@ export function animal(T, m, skin) {
     previousState
   const hipAt = new T.Vector3(),
     lastHip = new T.Vector3()
-  const stride = boar ? 1.35 : deer ? 1.83 : cat ? 1.95 : 1.52
+  const stride = boar ? 1.35 : deer ? 1.83 : cat ? 1.95 : goat ? 1.4 : 1.52
   const seed = arc(m.X * 1.307 + m.Y * 0.915)
   function restore() {
     if (ears) ears[0] = ears[1] = 0
@@ -185,7 +186,7 @@ export function animal(T, m, skin) {
     speed = follow(speed, v, v > speed ? 12 : 18, dt)
     const calm = !action && st !== 'stag'
     const planted = !c.lift && st !== 'strike'
-    const limit = st === 'strike' ? 11 : st === 'wind' ? 8.5 : boar ? 5.05 : deer ? 5.85 : 7
+    const limit = st === 'strike' ? 11 : st === 'wind' ? 8.5 : boar ? 5.05 : deer || goat ? 5.85 : 7
     const error = arc(m.head - yaw)
     yaw += clamp(error * (1 - Math.exp(-dt * (action ? 36 : 17))), limit * dt)
     const lag = arc(m.head - yaw)
@@ -210,6 +211,13 @@ export function animal(T, m, skin) {
     const hurt = st === 'stag' && previousState !== 'stag' && !fresh
     previousState = st
     recoil = Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9))
+    // 岩羊只有一段輕受擊片段，重擊看不出差別。硬直 0.35 秒以上時整隻被打退：後腿坐低、前半身離地仰起、
+    // 頭角甩向受力那一側，撐到硬直過半再晃一下站穩。四蹄由 limb 鎖在原地，靠肘膝吸收。
+    const heavy = goat && st === 'stag' && c.stagD >= 0.35 ? c.t / c.stagD : -1
+    const knock = heavy < 0 ? 0 : ease(heavy / 0.13) * (1 - ease((heavy - 0.42) / 0.5))
+    const sway = heavy < 0 ? 0 : ease(heavy / 0.13) * Math.cos(heavy * 9.4) * (1 - ease((heavy - 0.3) / 0.7))
+    // 受力方向取自命中時的反作用（沒有就當正面），側面挨打頭往另一側甩
+    const hitSide = Math.sin(arc(Math.atan2(c.rcX || 0, c.rcY || 0) - m.head)) < -0.2 ? -1 : 1
     const wind = st === 'wind' ? ease(c.t / c.wind) : 0
     const u = st === 'strike' && M ? c.t / M.strike : 0
     const kick = action && M?.behind
@@ -249,22 +257,22 @@ export function animal(T, m, skin) {
     const stampFoot = st === 'wind' && M.shape === 'line' ? Math.sin((4 * Math.PI * c.t) / c.wind) * arch : 0
     // 飛撲不是直立跳。起飛先抬肩，空中沿前進方向探爪，接近地面時壓回前掌。
     const dive = cat && flight ? ease(u / 0.28) * (1 - ease((u - 0.69) / 0.31)) : 0
-    const gather = (cat ? 0.185 : boar ? 0.12 : deer ? 0.112 : 0.137) * sink
+    const gather = (cat ? 0.185 : boar ? 0.12 : deer || goat ? 0.112 : 0.137) * sink
     const height =
       scale *
-      (-gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight)
+      (-gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight - 0.13 * knock)
     const surge =
       scale *
-      (-0.2 * loading + 0.195 * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3))
+      (-0.2 * loading + 0.195 * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3) - 0.2 * knock)
     offset.set(shift, height * weight, surge * weight).divide(g.scale)
     model.position.add(offset)
     const lean = clamp(bend * (0.18 + 0.3 * moving), 0.24)
     const pulse = 0.048 * breath * wait + 0.052 * trot * phase + 0.11 * fast * Math.sin(cycle - 0.7)
     rotate(
       hip,
-      weight * (0.07 * loading - 0.065 * plant),
-      weight * (0.21 * drag),
-      weight * (0.06 * scanning - 0.25 * lean),
+      weight * (0.07 * loading - 0.065 * plant - 0.2 * knock),
+      weight * (0.21 * drag + 0.1 * hitSide * sway),
+      weight * (0.06 * scanning - 0.25 * lean + 0.09 * hitSide * sway),
     )
     rotate(
       back,
@@ -274,9 +282,9 @@ export function animal(T, m, skin) {
     )
     rotate(
       chest,
-      weight * (0.12 * sink + 0.14 * dive + 0.36 * rock - 0.22 * recoil - 0.08 * lift + 0.34 * pulse),
-      weight * (-0.45 * bend - 0.17 * look + 0.115 * scanning - 0.12 * recoil),
-      weight * (-0.48 * lean + 0.13 * recoil),
+      weight * (0.12 * sink + 0.14 * dive + 0.36 * rock - 0.22 * recoil - 0.08 * lift + 0.34 * pulse - 0.12 * knock),
+      weight * (-0.45 * bend - 0.17 * look + 0.115 * scanning - 0.12 * recoil + 0.1 * hitSide * sway),
+      weight * (-0.48 * lean + 0.13 * recoil + 0.05 * hitSide * sway),
     )
     const reach = (kick ? 0.16 : boar ? -0.26 : -0.32) * launch
     const nod =
@@ -291,15 +299,15 @@ export function animal(T, m, skin) {
     const swipe = st === 'strike' && c.mv === 'tiger_swipe' ? 0.35 * Math.sin(2 * Math.PI * u) : 0
     rotate(
       neck,
-      weight * (nod - 0.37 * rock),
-      weight * (-0.46 * look - 0.28 * bend + swipe),
-      weight * (-0.19 * bend),
+      weight * (nod - 0.37 * rock - 0.3 * knock),
+      weight * (-0.46 * look - 0.28 * bend + swipe + 0.5 * hitSide * sway),
+      weight * (-0.19 * bend + 0.2 * hitSide * sway),
     )
     rotate(
       head,
       weight * (-0.52 * pulse - 0.17 * rock - 0.08 * loading - 0.07 * scanning),
       weight * (-0.19 * look - 0.14 * bend),
-      weight * (0.1 * wait * Math.sin(2.47 * t) + 0.26 * lean),
+      weight * (0.1 * wait * Math.sin(2.47 * t) + 0.26 * lean + 0.22 * hitSide * sway),
     )
     rotate(jaw, weight * (0.13 + 0.08 * breath + 0.26 * loading + 0.19 * launch), 0, 0)
     const twitch = Math.max(0, Math.sin(3.43 * t)) ** 8
@@ -344,7 +352,7 @@ export function animal(T, m, skin) {
     }
     limb.step(
       dt,
-      !fresh && calm && !deer && speed > 0.15,
+      !fresh && calm && !deer && !goat && speed > 0.15,
       fade,
       stampFoot,
       0.23 * Math.cos(4 * Math.PI * wind),
