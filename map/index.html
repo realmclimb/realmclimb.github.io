@@ -1473,11 +1473,12 @@ function updLilies(){if(!LILY)return;const lv=waterAt(LILY.L[0]?.[0]||600,LILY.L
  LILY.L.forEach((p,i)=>{const w=waterAt(p[0],p[1]);o.position.copy(E(p[0],p[1],w+.03));o.rotation.set(0,p[3],0);o.scale.set(p[2],1,p[2]);o.updateMatrix();LILY.im.setMatrixAt(i,o.matrix)});
  LILY.im.instanceMatrix.needsUpdate=true;LILY.im.visible=LILY.L.length>0}
 // 12-22 廣場鋪面：原本一整片淺色石灰岩，白天過亮又看不出是石板。改成一圈一圈的扇形石板，每塊深淺不同、縫線收暗；遠看自動併成平均色，不會閃。
+const plazaDamp={value:0};   // 廣場石板的濕度，和街面一起變濕、積水、變乾
 function plazaStone(me,cx,cy){
- const m=me.material;m.color.setHex(0xc9bba4);m.customProgramCacheKey=()=>'plaza12';
- m.onBeforeCompile=sh=>{sh.uniforms.mid={value:new THREE.Vector2(cx,cy)};
+ const m=me.material;m.color.setHex(0xc9bba4);m.customProgramCacheKey=()=>'plaza13';
+ m.onBeforeCompile=sh=>{sh.uniforms.mid={value:new THREE.Vector2(cx,cy)};sh.uniforms.damp=plazaDamp;
   sh.vertexShader='varying vec2 vFlat;uniform vec2 mid;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vFlat=vec2(position.x+600.,550.-position.z)-mid;');
-  sh.fragmentShader='varying vec2 vFlat;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
+  sh.fragmentShader='varying vec2 vFlat;uniform float damp;\n'+sh.fragmentShader.replace('#include <map_fragment>',`#include <map_fragment>
    float r=length(vFlat),ring=floor(r/1.25),n=max(1.,floor(6.2831853*(ring+.5)*1.25/1.75)),a=(atan(vFlat.y,vFlat.x)/6.2831853+.5)*n+fract(ring*.382)*.9;
    vec2 q=vec2(fract(a),fract(r/1.25)),w=vec2(6.2831853*max(r,.6)/n,1.25);
    vec2 e=min(q,1.-q)*w;if(ring<.5)e.x=9.;
@@ -1486,7 +1487,12 @@ function plazaStone(me,cx,cy){
    float seam=1.-smoothstep(.018,.018+max(.03,px),edge),lip=smoothstep(.02,.16,edge);
    vec3 stone=mix(vec3(.86,.84,.80),vec3(1.10,1.05,.98),id)*mix(.86,1.,lip);
    if(mod(ring,4.)>2.5)stone*=vec3(.80,.77,.74);
-   diffuseColor.rgb*=mix(stone*mix(1.,.42,seam),vec3(.86),far);`)};
+   // 遠看只收掉細縫，留下大環帶的深淺，鐘樓廣場從遠處仍認得出來
+   diffuseColor.rgb*=mix(stone*mix(1.,.42,seam),vec3(mod(ring,4.)>2.5?.76:.89),far);
+   // 透明度欄位給後製當倒影強弱：乾的時候磨亮的板面略有反光，下雨時低窪的石板積水、石縫只濕不亮
+   float low=smoothstep(.45,.72,texture2D(map,vFlat*.045+.31).r*.35+id*.65),shine=(1.-seam)*mix(.34,mix(.55,.96,low),damp);
+   diffuseColor.rgb*=1.-damp*(.18+.16*low);`)
+   .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );','gl_FragColor = vec4( outgoingLight, 1.-shine*(1.-far*.5) );')};
  m.needsUpdate=true}
 function plazaDisk(cx,cy,R){PLAZA.push({x:cx,y:cy,r:R});plazaStone(discMesh(cx,cy,0,R-.9,GT.lime,0xe3dbcc,3.4),cx,cy);discMesh(cx,cy,R-.9,R,GT.rock,0xb4aa9c,1.4)}
 // 有名字的建築與道具：先放簡單版，等 Meshy 模型來了就換（MODELS 裡列出已有模型的編號）
@@ -10052,7 +10058,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
   WU.uT.value=t/1000;WU.uQ.value=Q.waves||(QN==='low'?0:QN==='mid'?1:2);
   {const k=scene.fog?Math.min(.9,.42+.48*SS(60,600,cam.dist)):0;for(const m of ringMats)m.uniforms.fogK.value=k*(m.k??1)}   // 霧開著時鏡頭拉越遠，遠山越淡（不能比前景清楚）
   if(first)fp.warn(MOBS,P,cam.yaw)
-  if(motion)motion.camera(dt,camera,first,P,CB,cbShake);else cbShake(dt);if(dusk)dusk.clock.value+=dt;camera.updateMatrixWorld();updateGround();updateScenery();updTurf(dt);updVista();if(art)art.update();if(WX){WX.tick(dt,P);WXL.apply(WX.W,DAYN?Math.min(1,DAYN.L.night+.7*DAYN.L.warm)*DAYN.weight:0);windPush(dt)}DAYN?.apply(dt,QN==='extreme'?.15:QN==='ultra'?.4:.9);updAir(dt);
+  if(motion)motion.camera(dt,camera,first,P,CB,cbShake);else cbShake(dt);if(dusk)dusk.clock.value+=dt;camera.updateMatrixWorld();updateGround();updateScenery();updTurf(dt);updVista();if(art)art.update();if(WX){WX.tick(dt,P);plazaDamp.value=Math.min(1,(WX.W.wet||0));WXL.apply(WX.W,DAYN?Math.min(1,DAYN.L.night+.7*DAYN.L.warm)*DAYN.weight:0);windPush(dt)}DAYN?.apply(dt,QN==='extreme'?.15:QN==='ultra'?.4:.9);updAir(dt);
   const profile=window.__dbg?.stage188h;profile?.('cloud');
   CLOUDB?.update(camera,guard?.current?.cloud??QN,window.RC_WEATHER,trim188==='cloud');
   profile?.('update');
