@@ -11,6 +11,7 @@ from playwright.sync_api import sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'smoke'))
 import smoke
+from entry_safe_test import CUT, HOST
 
 files = smoke.scripts()
 srv = ThreadingHTTPServer(('127.0.0.1', 0), partial(smoke.Local, directory=str(smoke.ROOT)))
@@ -49,6 +50,10 @@ class Backend:
             return r.fulfill(path=files[q.url], content_type='application/javascript')
         if u.path.endswith('/bare.html'):
             return r.fulfill(body=BARE, content_type='text/html')
+        if not self.build and u.path.endswith('/map/index.html'):   # 按下開始之後不建地圖，放一個假的地圖接口（同 entry_safe_test.py）
+            html = (smoke.ROOT / 'map/index.html').read_text(encoding='utf-8')
+            assert html.count(CUT) == 1
+            return r.fulfill(body=html.replace(CUT, ' await titleGate(()=>{});' + HOST + CUT), content_type='text/html; charset=utf-8')
         if self.build and u.path.endswith('/map/index.html'):   # 裝成正式建置過的頁面，伺服器上已是另一版
             html = (smoke.ROOT / 'map/index.html').read_text(encoding='utf-8').replace('name="rc-build" content="dev"', f'name="rc-build" content="{self.build}"')
             return r.fulfill(body=html, content_type='text/html; charset=utf-8')
@@ -145,14 +150,24 @@ def case(b, name, mode, run, rows=None, left=-600, linked=False, uid=A, extra=No
         ctx.close()
 
 
-ready = lambda p: p.wait_for_function('!bStart.disabled&&!bStart.hidden&&window.RCMP')
+def ready(p):
+    """能按開始；帳號還沒查清楚的（多人程式還沒載入）就先按進去玩。"""
+    p.wait_for_function('!bStart.disabled&&!!bStart.onclick', timeout=40000)
+    # 看得到「重試讀取」＝帳號還沒查清楚，多人程式要按了才載入。否則等它自己載好，不能搶先按進去
+    p.wait_for_function('!!window.RCMP||!accountRetry.hidden', timeout=40000)
+    if not p.evaluate('!!window.RCMP'):
+        p.click('#bStart')
+        p.wait_for_function('window.RCMP&&window.entered')
+
+
 status = lambda p: p.inner_text('#accountStatus')
-kept = lambda p, uid=A: p.evaluate('id=>JSON.parse(localStorage["dengjie-sb-auth"]||"{}").user?.id===id', uid)
+kept = lambda p, uid=A: p.evaluate('id=>["dengjie-sb-auth","realm.map.auth"].some(k=>JSON.parse(localStorage[k]||"{}").user?.id===id)', uid)   # 元件刪掉的會另外留一份
 
 
 def offline_push(p, api):
     ready(p)
-    assert '連不上' in status(p) and p.locator('#bNew').is_hidden() and p.locator('#googleLogin').is_hidden()
+    assert '先用這台' in status(p) or '可以先玩' in status(p), status(p)
+    assert p.locator('#bNew').is_hidden()
     p.evaluate("""()=>{localStorage.rc_grow='{"lv":4}';dispatchEvent(new CustomEvent('rc:level'))}""")
     p.wait_for_timeout(300)
     assert p.evaluate('RCMP.writable&&RCMP.saver.state') == 'offline'
@@ -176,45 +191,28 @@ def offline_newer(p, api):
     assert not api.writes and api.rows[A]['map1']['sv'] == 9
 
 
-def revoked(p, api):
-    p.wait_for_selector('#localPlay')
-    assert p.locator('#bStart').is_hidden() and p.locator('#googleLogin').is_visible()
-    if shots:
-        shots.mkdir(parents=True, exist_ok=True)
-        p.screenshot(path=str(shots / '訪客作廢_1_標題.jpg'), type='jpeg', quality=88)
-    p.click('#localPlay')
-    assert '清除網站資料' in p.inner_text('#accountChoice')
-    if shots:
-        p.screenshot(path=str(shots / '訪客作廢_2_後果說明.jpg'), type='jpeg', quality=88)
-    p.click('#accountChoice [value=cancel]')
-    assert p.evaluate('!localStorage["realm.map.localonly"]&&!window.RCMP')
-    p.click('#localPlay')
-    p.click('#accountChoice [value=switch]')
-    ready(p)
-    api.mode = 'up'   # 就算服務正常，也不能另建身分把進度送上去
-    p.evaluate("""()=>{localStorage.rc_grow='{"lv":4}';dispatchEvent(new CustomEvent('rc:level'));dispatchEvent(new Event('online'))}""")
-    p.wait_for_timeout(7000)
-    assert not api.signups and not api.writes and p.evaluate('RCMP.writable&&localStorage.rc_grow') == '{"lv":4}'
-    p.reload(wait_until='domcontentloaded')
-    ready(p)
-    assert '只存在這台電腦' in status(p) and p.inner_text('#bStart') == '繼續冒險'
-
-
 def blocked(p, api):
+    """舊版換帳號做到一半：不能玩，也一個字都不送。"""
     p.wait_for_selector('#accountRetry')
-    assert '混在一起' in status(p) and p.evaluate('bStart.disabled&&!window.RCMP') and not api.writes and not api.signups
+    assert '讀到之後才能開始' in status(p) and p.evaluate('bStart.disabled&&!window.RCMP') and not api.writes and not api.signups
+
+
+def mixed(p, api):
+    """登入的是乙、這台是甲的進度，又連不上：可以先玩甲，說清楚不會混進帳號；一個字都不送。"""
+    p.wait_for_function('!bStart.disabled&&!!bStart.onclick', timeout=40000)
+    assert '不會混進帳號' in status(p) and p.inner_text('#bStart') == '繼續冒險', status(p)
+    assert not api.writes and not api.signups and kept(p, B) and p.evaluate('localStorage["realm.map.owner"]') == A
 
 
 def wiped(p, api):
     """登入元件遇到 429、402、540 會刪掉憑證：要放回去、當成連不上，恢復後照常補送。"""
-    ready(p)
-    assert '連不上' in status(p) and kept(p) and not api.signups
     offline_push(p, api)
 
 
 def google_gone(p, api):
-    p.wait_for_function("accountStatus.textContent.includes('重新登入')")
-    assert p.locator('#localPlay').is_hidden() and p.locator('#googleLogin').is_visible() and not api.signups
+    """Google 帳號的憑證作廢：可以先玩這台的進度，也看得到重新登入；不另建身分。"""
+    p.wait_for_function("accountStatus.textContent.includes('登入已失效')")
+    assert '重新登入就會接回雲端' in status(p) and p.locator('#googleLogin').is_visible() and p.inner_text('#bStart') == '繼續冒險' and not api.signups
 
 
 def fresh_down(p, api):
@@ -224,12 +222,13 @@ def fresh_down(p, api):
 
 
 def dead_midway(p, api):
-    """離線玩到一半才知道憑證作廢：標題畫面重查，出現只存本機的選項，不建新身分。"""
+    """離線玩到一半才知道憑證作廢：不打斷、不建新身分，進度照樣存在這台；憑證留著，下次開遊戲還會再試。"""
     ready(p)
     api.mode = 'gone'
-    p.evaluate("import('../js/sb/client.js').then(m=>m.getClient()).then(c=>c.auth.getSession())")
-    p.wait_for_selector('#localPlay:not([hidden])', timeout=70000)
-    assert not api.signups and p.evaluate('localStorage.rc_name') == '旅人'
+    p.evaluate("dispatchEvent(new Event('online'))")
+    p.wait_for_timeout(6000)
+    p.evaluate("""()=>{localStorage.rc_grow='{"lv":4}';dispatchEvent(new CustomEvent('rc:level'))}""")
+    assert not api.signups and not api.writes and kept(p) and p.evaluate('!!window.RC_ENTRY&&RCMP.writable&&!window.RC_MODAL') and p.evaluate('localStorage.rc_name') == '旅人'
 
 
 def other_tab(p, after):
@@ -247,16 +246,16 @@ def used_soon(p, api):
     p.wait_for_function("accountStatus.textContent.includes('正在確認')")
     other_tab(p, 1.2)
     ready(p)
-    assert p.locator('#localPlay').is_hidden() and '失效' not in status(p) and not api.signups
+    assert '失效' not in status(p) and not p.evaluate('!!window.RC_ENTRY') and not api.signups
     assert len(api.tokens) == 1, ('舊憑證重送了', len(api.tokens))
     p.wait_for_function('RCMP.dbg().sv.ready')
 
 
 def used_late(p, api):
     """另一頁更晚才寫入：說明在等、不說失效、可以先玩；新憑證一到不用重新整理就接上。"""
-    ready(p)
+    p.wait_for_function('!bStart.disabled&&window.RCMP', timeout=40000)
     assert status(p) == '另一個分頁可能正在更新登入狀態，進度已保留在本機。請稍候或重新登入。', status(p)
-    assert p.locator('#localPlay').is_hidden() and p.locator('#googleLogin').is_visible() and p.locator('#bNew').is_hidden()
+    assert p.locator('#googleLogin').is_visible() and p.locator('#bNew').is_hidden()
     p.evaluate("window.same=1")
     p.wait_for_timeout(3000)
     assert len(api.tokens) == 1, ('等的時候一直重送舊憑證', len(api.tokens))
@@ -265,8 +264,9 @@ def used_late(p, api):
         p.screenshot(path=str(shots / '等另一個分頁_標題.jpg'), type='jpeg', quality=88)
     api.mode = 'up'
     other_tab(p, .5)
-    p.wait_for_function('window.same===1&&RCMP.dbg().sv.ready&&RC_ACCOUNT.mode==="online"')
-    assert '恢復' in status(p) and not api.signups
+    p.wait_for_function('window.same===1&&RCMP.dbg().sv.ready&&!RC_ACCOUNT.waiting&&!window.RC_ENTRY')
+    p.wait_for_function("accountStatus.textContent.includes('已接上雲端')||accountStatus.textContent.includes('恢復')")
+    assert not api.signups
 
 
 def used_playing(p, api):
@@ -504,9 +504,8 @@ with sync_playwright() as pw:
     case(b, '離線後雲端較新', 'down', offline_newer, {A: cloud(9, '{"lv":8}', 'other')})
     for code in (429, 402, 540, 503):
         case(b, f'登入服務回{code}', code, wiped, {A: cloud(5, '{"lv":3}')})
-    case(b, '訪客憑證作廢', 'gone', revoked, {A: cloud(5, '{"lv":3}')})
     case(b, '換帳號標記還在', 'down', blocked, extra={'realm.map.switch': B})
-    case(b, '憑證是乙進度是甲', 'down', blocked, uid=B)
+    case(b, '憑證是乙進度是甲', 'down', mixed, uid=B)
     case(b, 'Google憑證作廢', 'gone', google_gone, linked=True)
     case(b, '憑證未過期服務故障', 'down', fresh_down, left=3000)
     case(b, '離線途中確認作廢', 'down', dead_midway)
