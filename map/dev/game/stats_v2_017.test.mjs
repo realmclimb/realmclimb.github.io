@@ -274,39 +274,80 @@ test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防
   assert.ok(i > 0 && j > i && !HTML.slice(i, j).includes('a2BossLoad'), '建好 MOBCB.marsh 後、首領載入前就套表')
 })
 
-test('12-22 首領攻擊真的打在主角身上：傷害從 cb.dmg 算，建立野獸時從 MOBCB 帶入；沼背獸保留血量預設關、只在倒下時記', () => {
+test('12-22 首領攻擊真的打在主角身上：傷害從 cb.dmg 算', () => {
   assert.match(HTML, /function mobHits\(m,M\)\{[^\n]*hurtHero\(Math\.round\(m\.cb\.dmg\*M\.dmg\*/)
-  assert.equal(T.MARSH_KEEP_HP, false)
-  // 把正式程式的三個函式抽出來跑：關＝回來滿血；開＝倒下後從剩下的血接著打，活著走開不記，打贏後清掉
+})
+
+// 把正式程式的收起、登場、每 0.25 秒檢查三個函式抽出來跑
+function marsh() {
   const src = HTML.slice(HTML.indexOf('function a2BossHide(){'), HTML.indexOf('function a2Rise(){'))
-  const run = (keep) => {
-    const m = { X: 705, Y: 678, g: {}, cb: { hp: 4400, max: 4400, st: 'roam' } }
-    const env = { rcRules: { MARSH_KEEP_HP: keep }, CB: {}, A2B: { m, shown: false, deadT: 0 }, A2ARENA: [705, 678], P: { X: 705, Y: 672 }, m }
-    const f = new Function(...Object.keys(env), 'gridH', 'slopeAt', 'waterAt', 'mobFree', 'mobSupport', 'mobAnim', 'a2BossLoad', 'toast', src + ';return a2Boss')
-    const boss = f(...Object.values(env), () => 5, () => 0, () => 0, () => true, () => 5, () => {}, () => {}, () => {})
-    return { ...env, boss }
-  }
-  for (const keep of [false, true]) {
-    const e = run(keep)
-    e.boss(true, 0.25)
-    assert.equal(e.m.cb.hp, 4400)
-    e.m.cb.hp = 1200
+  const calls = []
+  const m = { X: 705, Y: 678, g: {}, cb: { hp: 4400, max: 4400, st: 'roam' } }
+  const env = { rcRules: T, CB: {}, A2B: { m, shown: false, deadT: 0 }, A2ARENA: [705, 678], P: { X: 705, Y: 672 } }
+  const none = () => {}
+  const f = new Function(...Object.keys(env), 'gridH', 'slopeAt', 'waterAt', 'mobFree', 'mobSupport', 'mobAnim', 'a2BossLoad', 'toast', 'hideTel', 'freePack', src + ';return a2Boss')
+  const boss = f(...Object.values(env), () => 5, () => 0, () => 0, () => true, () => 5, none, none, (t) => calls.push(t), () => calls.push('收預警'), none)
+  return { ...env, m, calls, tick: (n = 1, want = true) => { for (let i = 0; i < n; i++) boss(want, 0.25) } }
+}
+
+test('沼背獸保留血量（製作人 12-22 22:07 同意）：倒下停在剩下的血量，再倒一次接著扣', () => {
+  assert.equal(T.MARSH_KEEP_HP, true)
+  const e = marsh()
+  e.tick()
+  assert.equal(e.m.cb.hp, 4400)
+  for (const left of [2600, 900, 1]) {
+    Object.assign(e.m.cb, { hp: left, st: 'wind', t: 0.4, guard: true, lift: 0.5 })
     e.CB.dead = true
-    e.boss(true, 0.25)
+    e.tick(8)
     assert.equal(e.m.hide, true)
+    assert.ok(e.calls.includes('收預警'))
     e.CB.dead = false
-    e.boss(true, 0.25)
-    assert.equal(e.m.cb.hp, keep ? 1200 : 4400)
-    e.m.cb.hp = 700
-    e.P.Y = 772
-    e.boss(true, 0.25) // 活著走遠
-    e.P.Y = 672
-    e.boss(true, 0.25)
-    assert.equal(e.m.cb.hp, keep ? 1200 : 4400)
-    e.m.cb.st = 'dead'
-    e.boss(true, 0.25)
-    assert.equal(e.A2B.keep, 0)
+    e.tick()
+    assert.deepEqual([e.m.hide, e.m.cb.hp, e.m.cb.st, e.m.cb.t, e.m.cb.agg, e.m.cb.immune], [false, left, 'roam', 0, true, 0])
   }
+  assert.ok(e.calls.includes('沼背獸身上還帶著傷'))
+})
+
+test('沼背獸：活著逃開也停在當下的血量（和夜鉤猞一樣不回血），不會退回更早的紀錄', () => {
+  const e = marsh()
+  e.tick()
+  e.m.cb.hp = 1200
+  e.CB.dead = true
+  e.tick()
+  e.CB.dead = false
+  e.tick()
+  e.m.cb.hp = 700
+  e.P.Y = 772 // 走到 60 m 外
+  e.tick()
+  assert.equal(e.m.hide, true)
+  e.P.Y = 730 // 還沒回到 35 m 內
+  e.tick()
+  assert.equal(e.m.hide, true)
+  e.P.Y = 672
+  e.tick()
+  assert.equal(e.m.cb.hp, 700)
+  // 夜鉤猞脫戰那一段也沒有回血
+  const src = HTML.slice(HTML.indexOf("if(absent||d>45||shy(c)"), HTML.indexOf("c.t+=dt;c.cd-=dt;const face"))
+  assert.ok(src.includes('c.returning=true') && !src.includes('c.hp='))
+})
+
+test('沼背獸：重新整理網頁從滿血開始（夜鉤猞也是）；打贏後清掉；倒了任務卻沒往下走，六秒後重新登場、照樣打得死', () => {
+  const fresh = marsh()
+  fresh.tick()
+  assert.equal(fresh.m.cb.hp, 4400)
+  assert.match(HTML, /QLYNX=true;window\.__demo\.lynx\(true,592,343\)\}lynxSync\(\)\}/) // 讀檔還原走同一個登場，血量設滿
+  assert.match(HTML, /const c=m\.cb;if\(c\)\{c\.hp=c\.max;c\.st='roam'/)
+  const e = marsh()
+  e.tick()
+  Object.assign(e.m.cb, { hp: 0, st: 'dead' })
+  e.tick(20)
+  assert.equal(e.m.hide, false)
+  e.tick(8)
+  assert.deepEqual([e.m.hide, e.m.cb.hp, e.m.cb.st], [false, 4400, 'roam'])
+  // 正常打贏：任務往下走，收起且不留紀錄
+  e.m.cb.hp = 500
+  e.tick(1, false)
+  assert.deepEqual([e.m.hide, e.A2B.keep], [true, 0])
 })
 
 test('0.17 正式預設：沒有參數（或只帶 ?stats=v2）不出現「試玩數值」標籤、不換掉存檔、不停用多人', () => {
