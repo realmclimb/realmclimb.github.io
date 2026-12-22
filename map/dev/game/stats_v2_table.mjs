@@ -7,6 +7,8 @@
 // 0.17 起新數值是正式預設；要退回舊制只能改這裡並重新發行，正式站有無參數結果完全一樣。
 export const RELEASE = '0.17'
 export const V2_RELEASE = true
+// 12-22 提案、等製作人決定：主角被沼背獸打倒後，牠剩下的血保留到下次再戰（夜鉤猞本來就會保留）。預設關閉＝回來是滿血。
+export const MARSH_KEEP_HP = false
 
 export const V2 = {
   // 六項能力：百分比加成從第 6 點起算（起始 5 點不算）；防禦分母、怪物攻勢、掉落用總點數（README「六項能力怎麼算」）。
@@ -29,18 +31,20 @@ export const V2 = {
   def: { base: 50, k: 2, floor: 0.1 },
   // 幸運掉落倍率＝min(cap, 1＋幸運總值×per)。12-21 製作人定案：每點 +0.1%，最多 1.5 倍
   luck: { per: 0.001, cap: 1.5 },
-  // 怪物：hp 生命、def 防禦、offense 攻勢。hp 是最終值（取代 combat.js 的全域倍率結果）；攻擊力（dmg）不變。12-21 製作人確定採用。
+  // 怪物：hp 生命、def 防禦、offense 攻勢。hp、dmg 是最終值（取代 combat.js 的全域倍率結果）；沒寫 dmg 的怪物攻擊力不變。12-21 製作人確定採用。
+  // dmg＝製作人說的「攻擊」：C.dmg × 招式倍率 × 0.9～1.1 再過防禦與等差，就是主角扣的血（mobHits → hurtHero）。
   // 第一幕四種的僵直條長（固定抗性 C）在 stagger.mjs 的 G.species（規範 G／IU），舊配點比例案的 full 已取消，不可再乘。
   mobs: {
     boar: { hp: 192, def: 25, offense: 9 },
     wolf: { hp: 310, def: 10, offense: 8 },
     deer: { hp: 178, def: 5, offense: 8 },
-    lynx: { hp: 3000, def: 30, offense: 8 },
+    // 12-22 製作人 16:30：血 3000 → 2500、攻擊 108 → 66
+    lynx: { hp: 2500, dmg: 66, def: 30, offense: 8 },
     // 0.17 岩羊（野外怪）：待平衡（比照野鹿）——防禦 5、攻勢 8 照野鹿；生命維持岩羊自己的設定（hp: null 不改）。僵直條在 stagger.mjs 的 G.species.ibex
     ibex: { hp: null, def: 5, offense: 8 },
     // 沼背獸（第二幕主線 09 首領，地圖物種代號 marsh）：index.html 建好 MOBCB.marsh 後套這一列。
-    // 防禦 25＝同野豬，待平衡；生命沿用地圖的 5600（hp: null 不改）。原定僵直值 90（第二幕不在 G／IU 範圍，目前不建僵直條）
-    swamp: { name: '沼背獸', hp: null, def: 25, offense: 8, poise: 90 },
+    // 防禦 25＝同野豬，待平衡。12-22 製作人 16:30：血 5600 → 4400、攻擊 64 → 56。原定僵直值 90（第二幕不在 G／IU 範圍，目前不建僵直條）
+    swamp: { name: '沼背獸', hp: 4400, dmg: 56, def: 25, offense: 8, poise: 90 },
   },
   offense: 8, // 表外怪物的預設攻勢
   // 天賦球掉落（每樣各擲一次，機率×幸運倍率，最多 100%）：[一般怪, 菁英]。升級固定給的球照舊，不重複發
@@ -66,6 +70,7 @@ export function applyMobs(mobs, table = V2.mobs) {
     const t = table[sp], C = mobs[sp]
     if (!C) continue
     if (t.hp != null) C.hp = t.hp
+    if (t.dmg != null) C.dmg = t.dmg
     if (t.def != null) C.armor = t.def
     C.offense = t.offense
   }

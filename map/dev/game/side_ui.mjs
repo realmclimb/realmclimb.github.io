@@ -3,7 +3,8 @@
 // - 任務日誌加「支線」「委託」分頁（quest_ui 的 addTab），版型沿用主線日誌（左列表、右說明）
 // - 追蹤小卡接在主線追蹤卡正下方
 // - 委託板面板（PC 為主，窄螢幕單欄）
-import { panelKey } from './input.mjs'
+import { panelKey, input as gameInput } from './input.mjs'
+import { KIND_NAME } from './practice.mjs'
 
 const CSS = `
 #rcQuest .rcq-tabs{grid-column:1/-1;display:flex;gap:6px;padding:10px 22px 0;flex-wrap:wrap}
@@ -17,6 +18,9 @@ const CSS = `
 #rcQuest .rcs-quote{font:500 16px/1.7 var(--pm-serif,serif);color:var(--ui-text,#f7f4ea);border-left:3px solid #ffffff30;padding:2px 0 2px 12px;margin:8px 0}
 #rcQuest .rcs-bar{height:6px;border-radius:3px;background:#ffffff1c;margin:6px 0 10px;overflow:hidden}
 #rcQuest .rcs-bar i{display:block;height:100%;background:#7fd28a}
+#rcQuest .rcs-goal{display:flex;justify-content:space-between;margin-top:12px;font-weight:700;color:var(--ui-text,#f7f4ea)}
+#rcQuest .rcs-goal i{font-style:normal;font-variant-numeric:tabular-nums;color:#9fe0a6}
+#rcQuest .rcs-how{margin:0;font-size:14px;line-height:1.6;color:var(--ui-dim,#aec3ce)}
 #rcQuest .rcs-acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:14px}
 #rcQuest .rcs-empty{color:var(--ui-dim,#aec3ce);font-size:14px;line-height:1.7}
 #rcSideTrack{position:fixed;z-index:40;right:var(--quest-right,14px);width:min(314px,46vw);display:grid;gap:4px;pointer-events:none}
@@ -95,8 +99,18 @@ export const rewardText = (xp, gold, items = []) =>
   [xp ? xp + ' 經驗' : '', gold ? gold + ' 金' : '', ...items.map(([id, n]) => (ITEM_NAME[id] || id) + ' ×' + n)].filter(Boolean).join('　')
 const STATUS = { locked: '尚未開放', available: '可接取', active: '進行中', done: '已完成' }
 
-// opts：side、board（引擎）、qui（主線介面）、onModal(open)、where()＝[玩家 X, Y]、targetPos(marker)＝目前位置（NPC 會走動）
-export function mountSideUI({ side, board, qui, onModal = () => {}, where = () => [NaN, NaN], targetPos = (m) => [m.x, m.y], root = document.getElementById('rcQuest') || document.body }) {
+// 防身練習的做法：按鍵讀玩家目前的設定；沒設定就講去哪裡設
+export function practiceHow(kind, label = (a) => gameInput.label(a), touch = typeof window !== 'undefined' && 'ontouchstart' in window) {
+  const [action, name, button] = kind === 'parry' ? ['guard', '格擋', '擋'] : ['dodge', '翻滾／閃避', '閃']
+  const key = touch ? '「' + button + '」' : label(action)
+  if (!key || key === '—') return '「' + name + '」還沒設定按鍵，請到遊戲選單的「按鍵設定」指定。'
+  return kind === 'parry'
+    ? '面向野獸，在牠打中你的前一瞬間按下 ' + key + '。太早按住只會變成一般格擋。'
+    : '在野獸打中你的前一瞬間按下 ' + key + '。太早翻開，牠打空了就不算。'
+}
+
+// opts：side、board（引擎）、practice（防身練習，可省略）、qui（主線介面）、onModal(open)、where()＝[玩家 X, Y]、targetPos(marker)＝目前位置（NPC 會走動）
+export function mountSideUI({ side, board, practice = null, qui, onModal = () => {}, where = () => [NaN, NaN], targetPos = (m) => [m.x, m.y], root = document.getElementById('rcQuest') || document.body }) {
   injectCSS()
   const offs = []
   // ---------- 支線對話 ----------
@@ -215,6 +229,27 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
   }
 
   // ---------- 任務日誌分頁 ----------
+  function practiceDetail(detail, v) {
+    detail.append(make('small', '', '隨時可做　·　' + (v.state === 'done' ? '已完成' : '進行中')), make('h2', '', v.title))
+    detail.append(make('p', '', '跟野獸交手時順便練。哪種野獸都算，不做也不影響故事。'))
+    for (const k of ['parry', 'dodge']) {
+      const g = make('div', 'rcs-goal', KIND_NAME[k])
+      g.append(make('i', '', v[k] + '／' + v.need))
+      const bar = make('div', 'rcs-bar'),
+        fill = make('i', '')
+      fill.style.width = Math.round((100 * v[k]) / v.need) + '%'
+      bar.append(fill)
+      detail.append(g, bar, make('p', 'rcs-how', practiceHow(k)))
+    }
+    const rw = make('div', 'rcs-reward', v.pending ? '獎勵待領　' : v.state === 'done' ? '已領取　' : '練習獎勵　')
+    rw.append(make('b', '', rewardText(v.xp, 0, v.items)))
+    detail.append(rw)
+    if (v.pending) {
+      const acts = make('div', 'rcs-acts')
+      acts.append(btn('領取獎勵', () => practice.resume(), 'rcq-go'))
+      detail.append(acts)
+    }
+  }
   let pickSide = null,
     pickBounty = null
   const removeSide = qui.addTab({
@@ -232,7 +267,7 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
         const row = make(open ? 'button' : 'section', q.status === 'active' ? 'rcq-current' : q.status === 'done' ? 'rcq-done' : open ? '' : 'rcq-later')
         if (open) {
           row.type = 'button'
-          row.setAttribute('aria-pressed', String(q.id === sel))
+          row.setAttribute('aria-pressed', String(q.id === sel && pickSide !== 'practice'))
           row.onclick = () => {
             pickSide = q.id
             h.rerender()
@@ -241,7 +276,23 @@ export function mountSideUI({ side, board, qui, onModal = () => {}, where = () =
         row.append(make('em', '', '支' + q.id.slice(1)), make('strong', '', q.title), make('small', '', q.area + ' Lv.' + q.lv.join('–') + '・' + STATUS[q.status] + (q.lock ? '（需要 ' + q.lock + '）' : '')))
         list.append(row)
       }
-      const q = qs.find((x) => x.id === sel)
+      // 防身練習：不算進支線完成數，另起一個標題放最下面
+      const pv = practice?.view()
+      const drill = pv && pv.state !== 'hidden'
+      const onDrill = drill && pickSide === 'practice'
+      if (drill) {
+        const row = make('button', pv.state === 'done' ? 'rcq-done' : '')
+        row.type = 'button'
+        row.setAttribute('aria-pressed', String(onDrill))
+        row.onclick = () => {
+          pickSide = 'practice'
+          h.rerender()
+        }
+        row.append(make('em', '', '練'), make('strong', '', pv.title), make('small', '', pv.pending ? '已完成・獎勵待領' : pv.state === 'done' ? '已完成' : KIND_NAME.parry + ' ' + pv.parry + '／' + pv.need + '・' + KIND_NAME.dodge + ' ' + pv.dodge + '／' + pv.need))
+        list.append(make('h3', '', '隨時可做'), row)
+      }
+      if (onDrill) practiceDetail(detail, pv)
+      const q = !onDrill && qs.find((x) => x.id === sel)
       if (q) {
         detail.append(make('small', '', '支線 ' + q.id.slice(1) + '　·　' + STATUS[q.status]), make('h2', '', q.title))
         if (q.status === 'done') {
