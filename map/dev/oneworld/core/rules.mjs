@@ -28,6 +28,11 @@ export const MOVES = {
 }
 export const TIER = 1.3, FIRE = 1.15, WARCRY = 1.35, COUNTER = 1.5, GEAR = 1.36 * 1.18, GEAR_HEAVY = 1.1, ATK_SPEED = 1.4
 export const WEAR = 4 /* 外觀能給單項能力的最多點數 */
+/* 每點能力加多少（stats_v2_table.mjs 的 V2.per）。v0.19 定案力量、智力改 0.0125，合併時這裡要一起改，不然正常的刀會被當成超過上限 */
+export const PER = { str: 0.01, int: 0.01, ranged: 0.01 }
+/* 城牆內的範圍 [X0, Y0, X1, Y1]：人在牆內不能打牆外的怪。目前正式版沒有這條規則；v0.19 之後的 combat.js 有 LEASH.town，合併時照抄過來 */
+export const TOWN = []
+export const inTown = (x, y) => TOWN.some(([a, b, c, d]) => x > a && x < c && y > b && y < d)
 /* 這個等級最快的出招速度（敏捷全點），法術用智力、同一條封頂 */
 export const speedOf = lv => Math.min(ATK_SPEED, 1 + (10 * Math.min(LV_CAP, lv | 0) + WEAR) * 0.006)
 export const CANCEL = 0.85 /* 出招總長的寬限：收招會被閃避、技能接掉 */
@@ -43,7 +48,7 @@ function best(kind, lv, sp, crit) {
     const rest = pts - a - l - s /* a＝主屬性、l＝幸運、s＝力量（主屬性不是力量時才有用）、其餘投命中換破甲 */
     if (s && kind !== 'end') break
     const acc = kind === 'ranged' ? up(a) : up(rest), pen = Math.min(1, acc * 0.001), attr = 5 + (kind === 'end' ? up(s) : up(a))
-    const mul = kind === 'end' ? 1 + up(a) * 0.03 : 1 + up(a) * 0.01, ck = crit ? Math.min(2.5, 1.5 + up(l) * 0.005) : 1
+    const mul = 1 + up(a) * (kind === 'end' ? 0.03 : kind === 'magic' ? PER.int : kind === 'ranged' ? PER.ranged : PER.str), ck = crit ? Math.min(2.5, 1.5 + up(l) * 0.005) : 1
     v = Math.max(v, mul * remain(attr, S.def, pen) * ck)
   }
   memo.set(key, v); return v
@@ -56,5 +61,5 @@ export function capOf(move, lv, sp, crit, k = 1) {
 }
 export function craneCap(lv, sp) {
   lv = Math.min(LV_CAP, Math.max(1, lv | 0) + 1); const attr = 5 + WEAR + 10 * (lv - 1), S = SPECIES[sp]
-  return Math.ceil(SENBA.dmg * (1 + attr * 0.01) * lvDeal(S.lv - lv) * remain(attr, S.def * (1 - SENBA.ignoreDef), 0) * 1.05) + 1
+  return Math.ceil(SENBA.dmg * (1 + attr * Math.max(PER.str, PER.int)) * lvDeal(S.lv - lv) * remain(attr, S.def * (1 - SENBA.ignoreDef), 0) * 1.05) + 1
 }

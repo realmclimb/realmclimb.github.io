@@ -2,7 +2,7 @@
 用法：先 bash test/assemble.sh 網站資料夾，再 flock -w 7000 /tmp/rc_browser.lock timeout 900 python3 test/pages.py 網站資料夾 兩人|三人 [截圖資料夾]
 每個頁面走自己的代理線路（test/world_cli.mjs），帶不同的網路延遲；伺服器用正式規則，任何一刀被退都算失敗。
 頁面各自在背景跑一個「玩家」，每 0.1 秒記下自己、看到的別人、附近野獸，最後拿兩邊同一時刻的紀錄逐筆比對。"""
-import json, subprocess, sys, threading, time
+import json, re, subprocess, sys, threading, time
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -56,7 +56,8 @@ class Player:
     def open(s):
         s.pg = s.ctx.new_page(); p = s.pg; s.said = []; p.on('console', lambda m: s.said.append(m.text[:200]))
         p.on('pageerror', lambda x: (s.errors.append(str(x)[:200]), print('頁面錯誤', s.name, str(x)[:300], flush=True)))
-        p.route('https://**', lambda r: r.fulfill(path=s.files[r.request.url], content_type='application/javascript') if r.request.url in s.files else r.abort())
+        p.route(re.compile(r'^https?://(?!127\.0\.0\.1)'), lambda r:   # 外部網址一律不連：三個 three.js 檔用本機的，其餘中斷
+                r.fulfill(path=s.files[r.request.url], content_type='application/javascript') if r.request.url in s.files else r.abort())
         p.route('**/map/m/**', lambda r: r.continue_() if any(k in r.request.url for k in KEEP) else r.abort())
         s.load()
     def load(s):

@@ -4,13 +4,13 @@
    貢獻與請求都記在「這隻、這一代」底下：對甲怪的請求不會變成乙怪的資格，換代就全部清空。
    不認識連線，對外只透過 io 回呼：hit、ack、sen、vit、pay。註解只用區塊註解。 */
 import { HOMES } from './mobs.mjs'
-import { CANCEL, HOME, LV_CAP, MOVES, RESPAWN_R, RESPAWN_S, SENBA, SHARE_R, SPECIES, capOf, craneCap, speedOf } from './rules.mjs'
+import { CANCEL, HOME, LV_CAP, MOVES, RESPAWN_R, RESPAWN_S, SENBA, SHARE_R, SPECIES, capOf, craneCap, inTown, speedOf } from './rules.mjs'
 import { whoKey } from './claims.mjs'
 
 export const FIGHT_DEFAULTS = {
   slack: 3 /* 距離寬限（公尺）：兩邊畫面都有零點幾秒的延遲 */, shot: 10 /* 飛行物：出手到命中之間玩家可能已走開 */, bank: 2500 /* 出招時間可以先用後還的毫秒數，吸收網路抖動 */, early: 2500 /* 冷卻可提早的毫秒數，同上 */,
   warpMs: 800 /* 傳送後多久才能出手 */, run: 17, runCap: 40 /* 移動預算：每秒補多少公尺、最多存多少。全點敏捷衝刺每秒 12.4，加上突進與影步平均不到 16 */,
-  still: 500 /* 傳送前要停住多少毫秒（卷軸唸 1.5 秒、倒地 3.6 秒，扣掉網路抖動） */, hops: 4, hopMs: 15000 /* 傳送額度：最多存幾次、多久補一次；回西門外不算 */, leash: 300, respawnMs: RESPAWN_S * 1000, hp: null /* 測試用：指定生命 */, loose: false /* 測試用：只驗同步協定時關掉節奏、距離與上限。平台層不開放這個設定 */,
+  still: 500 /* 傳送前要停住多少毫秒（卷軸唸 1.5 秒、倒地 3.6 秒，扣掉網路抖動） */, hops: 4, hopMs: 15000 /* 傳送額度：最多存幾次、多久補一次；回西門外不算 */, wallMs: 2500 /* 進城多久之後，牆外的刀就不算（剛跑進來的那一刀照算） */, leash: 300, respawnMs: RESPAWN_S * 1000, hp: null /* 測試用：指定生命 */, loose: false /* 測試用：只驗同步協定時關掉節奏、距離與上限。平台層不開放這個設定 */,
 }
 const DEAD = 6, int = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max, num = (v, max) => Number.isFinite(v) && Math.abs(v) <= max, r2 = v => Math.round(v * 100) / 100
 
@@ -43,6 +43,8 @@ export class Fight {
     if ((still >= f.still || now < (e.lateTill || 0)) && (home || e.hop >= 1)) { if (!home) e.hop--; e.warp = now; e.fuel = f.runCap; e.off = 0; return true }
     this.stats.off++; e.off ||= now; return false
   }
+  /* 躲在城牆內打牆外的怪不算（TOWN 沒設就沒有這條） */
+  walled(e, m, now) { if (!inTown(e.x, e.y)) { e.townAt = 0; return false } e.townAt ||= now; return now - e.townAt > this.cfg.wallMs && !inTown(m.x, m.y) }
   gap(m, x, y, now) { let d = Math.hypot(m.x - x, m.y - y); for (const h of m.hist) if (now - h[0] < 1000) d = Math.min(d, Math.hypot(h[1] - x, h[2] - y)); return d }
 
   /* ---------- 攻擊請求：[野獸, 重生代, 重送號, 已確認到第幾擊, [每擊…]] ----------
@@ -68,6 +70,7 @@ export class Fight {
     const f = this.cfg; if (f.loose) return ''
     const M = Object.hasOwn(MOVES, h[10]) ? MOVES[h[10]] : null; if (!M || !int(h[11], 1e9) || Math.hypot(h[6], h[7]) > 8) return 'move'
     if (now - (e.warp ?? -1e9) < f.warpMs) return 'warp'
+    if (this.walled(e, m, now)) return 'range'
     if (!e.at || this.gap(m, e.x, e.y, now) > M.reach + SPECIES[m.sp].body + f.slack + (M.shot ? f.shot : 0) + (now < (e.lagTill || 0) ? e.lagBy : 0)) return 'range'
     const k = M.hold ? Math.min(1, Math.max(0, (h[2] - 3) / 2)) : 1, lv = this.lv(e)
     if (h[0] > capOf(h[10], lv, m.sp, !!h[9], k) || h[1] > capOf(h[10], lv, m.sp, true, k)) return 'cap'
@@ -103,7 +106,7 @@ export class Fight {
       const m = id === -1 ? null : this.mobs.get(id), x = m ? m.x : r[3], y = m ? m.y : r[4]
       if (m ? m.dead || m.gen !== gen || !int(d, 1e6) || !d : id !== -1 || !int(gen, 1e6) || !num(x, 5000) || !num(y, 5000)) continue
       if (!f.loose) {
-        const why = !c.ok || now - c.at < (i - c.first) * C.every * 1000 - 1500 || now - c.at > 25000 ? 'pace' : now - (e.warp ?? -1e9) < f.warpMs ? 'warp' : !e.at || (m ? this.gap(m, e.x, e.y, now) : Math.hypot(x - e.x, y - e.y)) > C.range + 1 + f.slack * 2 ? 'range' : m && d > craneCap(this.lv(e), m.sp) ? 'cap' : ''
+        const why = !c.ok || now - c.at < (i - c.first) * C.every * 1000 - 1500 || now - c.at > 25000 ? 'pace' : now - (e.warp ?? -1e9) < f.warpMs ? 'warp' : m && this.walled(e, m, now) ? 'range' : !e.at || (m ? this.gap(m, e.x, e.y, now) : Math.hypot(x - e.x, y - e.y)) > C.range + 1 + f.slack * 2 ? 'range' : m && d > craneCap(this.lv(e), m.sp) ? 'cap' : ''
         this.stats[why || 'ok']++; if (why) continue
       }
       let n = 1, bursts = 0, burst = null; for (const [h, b] of c.hits) { if (h[1] === id && h[2] === gen) n++; if (b) bursts++ }
@@ -130,15 +133,18 @@ export class Fight {
   /* ---------- 主控送來的一列：只採用位置與動作。回傳要存、要轉送的列；null＝不收 ---------- */
   row(e, r, now, near) {
     const m = this.mobs.get(r[0]); if (!m) return null
+    /* 放棄追擊（旗標 32，v0.19 之後才有）跑回家：到家補滿血、換一代。要真的跑過一秒以上，不能站在原地說補就補 */
+    if (r[1] === m.gen + 1 && !m.dead && r[6] !== DEAD && m.leashAt && now - m.leashAt > 1000 && now - m.leashAt < 90000 && Math.hypot(r[2] - m.hx, r[3] - m.hy) < m.rad + 14) this.respawn(m, r, now)
     if (r[1] !== m.gen) { if (r[1] === m.gen + 1 && m.dead && r[6] !== DEAD && now - m.at >= this.cfg.respawnMs - 1000 && !near(m.hx, m.hy, RESPAWN_R - 3) && Math.hypot(r[2] - m.hx, r[3] - m.hy) < m.rad + 12) this.respawn(m, r, now); else { this.stats.respawn += r[1] > m.gen; this.io.vit(m); return null } }
     if (m.dead !== (r[6] === DEAD)) { if (r[6] === DEAD && !m.dead && now - (m.told || 0) > 500) { m.told = now; this.io.vit(m) } return null } /* 主控以為死了、或還沒聽說死了：以世界為準 */
     const d = Math.hypot(r[2] - m.x, r[3] - m.y), dt = Math.min(20, (now - m.seen) / 1000)
     if (m.seen && !this.cfg.loose && (d > (m.dead ? 8 : SPECIES[m.sp].dash * dt + 4) || Math.hypot(r[2] - m.hx, r[3] - m.hy) > this.cfg.leash)) { this.stats.row++; e.odd = (e.odd || 0) + 1; return null }
     if (d > 0.005 || !m.seen) { m.x = r[2]; m.y = r[3]; m.hist.push([now, m.x, m.y]); if (m.hist.length > 10) m.hist.shift() } m.seen = now
+    if (r[18] & 32) m.leashAt ||= now; else m.leashAt = 0
     const p = r[26]; if (Array.isArray(p) && p[2] > 0 && now >= m.stun && m.pb >= SPECIES[m.sp].poise - 0.01) { m.stun = now + Math.min(1.1, p[2]) * 1000 + 100; m.pb = 0 } /* 破綻：累積的僵直力真的夠才算數 */
     r = r.slice(); r[1] = m.gen; r[5] = m.hp; r[24] = []; if (m.dead) r[7] = this.age(m, now); return r
   }
-  respawn(m, r, now) { m.gen++; m.dead = false; m.hp = m.max; m.led = new Map(); m.acc = new Map(); m.pb = 0; m.stun = 0; m.x = r[2]; m.y = r[3]; m.hist = []; m.seen = 0; m.at = now; this.vit(m) }
+  respawn(m, r, now) { m.gen++; m.leashAt = 0; m.dead = false; m.hp = m.max; m.led = new Map(); m.acc = new Map(); m.pb = 0; m.stun = 0; m.x = r[2]; m.y = r[3]; m.hist = []; m.seen = 0; m.at = now; this.vit(m) }
   age(m, now) { return Math.min(1000, r2((now - m.at) / 1000)) }
   corpse(m, r, now) { const c = r ? r.slice() : [m.id, 0, m.x, m.y, 0, 0, 0, 0, '', 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, [], [], null]; c[1] = m.gen; c[2] = c[19] = r2(m.x); c[3] = c[20] = r2(m.y); c[5] = 0; c[6] = DEAD; c[7] = this.age(m, now); c[24] = []; if (c.length > 26) c[26] = null; return c }
   /* 該重生卻一直沒重生（主控卡住或故意）：回傳群裡有這種野獸就換主控 */

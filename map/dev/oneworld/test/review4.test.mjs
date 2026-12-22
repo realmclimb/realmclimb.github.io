@@ -105,6 +105,13 @@ test('C 主控一直不讓野獸重生：時間到了世界換人；一直送不
   const { k, a, b, tell } = await start(t); await beat(k, a, [a, b], 100, 1, 40); a.x = 345; a.y = 262; const c = k.bot('c', 250, 262, { flags: 2 }); await go(k, [a, b, c], 1000); b.x = 420; await go(k, [a, b, c], 36000); assert.notEqual(k.W.own[g].ent?.peer, 'host'); assert.ok(tell)
 })
 
+test('C 放棄追擊回到家才補滿血（v0.19 的規則）：真的跑過一秒以上、回到家附近才收；站在原地亂報、在外面報都不收', async t => {
+  const { k, a, b, tell } = await start(t), home = (gen, x, flag, hp = 1) => { const r = row(100, gen, hp, 0, x); r[18] = flag; return r }; b.blow(100, 1, 40); await go(k, [a, b], 300); assert.equal(mob(k).hp, HP - 40)
+  tell([home(2, 300, 32)]); await go(k, [a, b], 300); assert.deepEqual([mob(k).gen, mob(k).hp], [1, HP - 40], '沒有跑過')
+  for (let x = 300; x <= 340; x += 1.5) { tell([home(1, x, 0)]); await go(k, [a, b], 100) } tell([home(1, 340, 32)]); await go(k, [a, b], 1300); tell([home(2, 340, 32)]); await go(k, [a, b], 200); assert.equal(mob(k).gen, 1, '還在外面')
+  for (let x = 340; x >= 305; x -= 1.5) { tell([home(1, x, 32)]); await go(k, [a, b], 100) } tell([home(2, 304, 0, HP)]); await go(k, [a, b], 300); assert.deepEqual([mob(k).gen, mob(k).hp, mob(k).led.size], [2, HP, 0]); assert.equal(b.vit.get(100)[2], HP); b.x = 305; await go(k, [a, b], 500); b.blow(100, 2, 10); await go(k, [a, b], 300); assert.equal(mob(k).hp, HP - 10)
+})
+
 /* ---------- 換主控、手感 ---------- */
 test('C 真的前端：主控砍下去當格就扣血、倒地；世界確認後血量一致、獎勵一次', async t => {
   wipe(); const k = kit(t, { strict: true }), a = fighter(k, 'aa', 301, 264, { hp: HP }), z = fighter(k, 'zz', 299, 260, { hp: HP }), P = [a, z]; for (const p of P) p.room.presence({ lv: 20 }); await play(k, P, 6000); assert.equal(a.host(0), 'aa')

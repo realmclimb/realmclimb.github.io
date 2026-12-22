@@ -25,8 +25,8 @@ import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
 import { createWear } from '../dev/game/cosmetic_wear.mjs';
 import { swordStyle } from '../dev/game/sword_styles.mjs';
 import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game/titles.mjs';
-import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
 import { lagOf, gapOf, ease } from './remote_time.mjs'; /* 12-22 單一世界：依更新分級決定畫面延後多少 */
+import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
 import { createCrowd, LiteMixer } from './crowd.mjs';   /* 12-22 人群：500 人同場的中、遠兩級與名牌圖集 */
 import { demoAllowed } from '../dev/game/hidden_quests.mjs';
 import { createSaver, decide, KEY as SAVE_KEY, PKEY, K } from './save.js';   /* 事件式存檔佇列（版本、合併、重試、防過期覆蓋） */

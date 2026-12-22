@@ -54,7 +54,7 @@ export function serve({ stateFile, port = 0, host = '127.0.0.1', WebSocketServer
   })
   /* 固定節拍：落後就跳過，不補跑，避免越追越慢 */
   let next = performance.now() + tickMs, stop = false
-  const loop = () => { if (stop) return; const t0 = performance.now(), late = t0 - next; C.step(); disk?.step(); const t1 = performance.now(); onStep?.(t1 - t0, late); next += tickMs; if (t1 > next) next = t1 + tickMs; setTimeout(loop, Math.max(0, next - performance.now())) }
+  const loop = () => { if (stop) return; const t0 = performance.now(), late = t0 - next, u = onStep && process.cpuUsage(); C.step(); disk?.step(); const t1 = performance.now(); if (onStep) { const v = process.cpuUsage(u); onStep(t1 - t0, late, (v.user + v.system) / 1000) } next += tickMs; if (t1 > next) next = t1 + tickMs; setTimeout(loop, Math.max(0, next - performance.now())) }
   setTimeout(loop, tickMs)
   return new Promise(ok => srv.listen(port, host, () => ok({ ...C, port: srv.address().port, wss, disk, close() { stop = true; for (const w of wss.clients) w.terminate(); wss.close(); srv.close() } })))
 }

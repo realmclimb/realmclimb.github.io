@@ -64,6 +64,8 @@ function drive() {
   setTimeout(drive, Math.max(1, 20 - (performance.now() - now)))
 }
 drive()
+/* spin：量測端一直醒著。不然伺服器每送一則都要跨核心叫醒量測端，在虛擬機上一次要幾十微秒，會算到伺服器頭上 */
+if (o.spin) { const on = () => { if (!stopped) setImmediate(on) }; on() }
 const tj = performance.now()
 for (let i = 0; i < o.n; i++) { C.push(client(i)); if (i % 10 === 9) await wait(o.mode === 'new' ? 40 : 60) }
 for (let i = 0; i < 100 && !blown && C.some(c => !c.ok); i++) await wait(100)
@@ -76,5 +78,5 @@ let late = null
 if (o.late && !blown) { const t0 = performance.now(), c = client(o.n); c.seen = new Set(); C.push(c); while (!c.ok && performance.now() - t0 < 20000) await wait(5); const on = performance.now(); watch = { slot: c.slot, at: 0 }; let all = 0; while (performance.now() - t0 < 20000 && !(all && watch.at)) { if (!all && c.seen.size >= o.n) all = performance.now(); await wait(5) } late = { 進場: Math.round(on - t0), 別人看到他: watch.at ? Math.round(watch.at - t0) : null, 他看齊全場: o.dist === 'scatter' ? '不適用' : all ? Math.round(all - t0) : null, 看到人數: c.seen.size } }
 const res = blown ? null : await new Promise(ok => { srv.on('message', m => m.res && ok(m.res)); srv.on('exit', () => ok(null)); srv.send('end') })
 stopped = true; for (const k in lat) lat[k].sort((a, b) => a - b); const Q = (a, p) => (a.length ? +a[Math.min(a.length - 1, Math.floor(a.length * p))].toFixed(1) : null)
-console.log(JSON.stringify({ ...o, load0, joined, joinS: +joinS.toFixed(1), blown, res, gotN: Math.round(rxN / sec), late, downKBps: +(rxB / sec / o.n / 1024).toFixed(2), clientCpu: Math.round((cc.user + cc.system) / 1e4 / sec), lat: Object.fromEntries(Object.entries(lat).map(([k, a]) => [k, [a.length, Q(a, 0.5), Q(a, 0.99)]])) }))
+console.log(JSON.stringify({ ...o, load0, joined, joinS: +joinS.toFixed(1), blown, res, gotN: Math.round(rxN / sec), late, upKBps: res && +(res.rxB / o.n / 1024).toFixed(3), upN: res && +(res.rx / o.n).toFixed(2), downN: +(rxN / sec / o.n).toFixed(2), downKBps: +(rxB / sec / o.n / 1024).toFixed(2), clientCpu: Math.round((cc.user + cc.system) / 1e4 / sec), lat: Object.fromEntries(Object.entries(lat).map(([k, a]) => [k, [a.length, Q(a, 0.5), Q(a, 0.99), Q(a, 0.95), Q(a, 1)]])) }))
 srv.kill(); process.exit()

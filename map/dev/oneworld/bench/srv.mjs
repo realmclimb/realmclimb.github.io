@@ -4,11 +4,11 @@ import http from 'node:http'
 import fs from 'node:fs'
 const { WebSocketServer } = createRequire('/home/claude/lab/node_modules/ws/')('ws')
 const q = (a, p) => (a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : 0)
-let steps = [], lates = [], cpu0, t0, snap = () => ({}), S0
-const reset = () => { steps = []; lates = []; cpu0 = process.cpuUsage(); t0 = performance.now(); S0 = snap() }
+let steps = [], lates = [], cpus = [], cpu0, t0, snap = () => ({}), S0
+const reset = () => { steps = []; lates = []; cpus = []; cpu0 = process.cpuUsage(); t0 = performance.now(); S0 = snap() }
 if (process.env.MODE === 'new') {
   const { serve } = await import('../platform/node_server.mjs')
-  const s = await serve({ WebSocketServer, gates: +process.env.GATES || 0, tickMs: +process.env.TICK || 100, gate: { ...(process.env.TICK === '50' && { midEvery: 6, farEvery: 20, rebuildEvery: 20, lagTicks: 100, enterPerTick: 13 }), auth: 'off', maxPerIp: 0, maxConns: +process.env.GATE_CONNS || 1000 }, world: { maxPlayers: 600, ...(process.env.BRAWL && { fight: { hp: { wolf: 1e8 } } }), inBudget: +process.env.IN_BUDGET || 0 }, onStep: (ms, late) => { steps.push(ms); lates.push(late) } })
+  const s = await serve({ WebSocketServer, gates: +process.env.GATES || 0, tickMs: +process.env.TICK || 100, gate: { ...(process.env.TICK === '50' && { midEvery: 6, farEvery: 20, rebuildEvery: 20, lagTicks: 100, enterPerTick: 13 }), auth: 'off', maxPerIp: 0, maxConns: +process.env.GATE_CONNS || 1000 }, world: { maxPlayers: 600, ...(process.env.BRAWL && { fight: { hp: { wolf: 1e8 } } }), inBudget: +process.env.IN_BUDGET || 0 }, onStep: (ms, late, cpu) => { steps.push(ms); lates.push(late); cpus.push(cpu) } })
   snap = () => { const o = { rx: 0, rxB: 0, tx: 0, txB: 0, entries: 0, paused: 0, rate: 0, bad: 0 }; for (const g of s.gates) for (const k in o) o[k] += g.stats[k]; o.world = s.busy.world; o.gates = s.busy.gates.slice(); o.linkB = s.busy.linkB; o.linkN = s.busy.linkN; o.online = s.world.online; Object.assign(o, Object.fromEntries(Object.entries(s.world.fight.stats).map(([k, v]) => ['hit_' + k, v]))); return o }
   process.send({ port: s.port })
 } else {
@@ -33,7 +33,7 @@ process.on('message', m => {
   if (m === 'end') {
     const sec = (performance.now() - t0) / 1000, c = process.cpuUsage(cpu0), s = snap(), d = {}; for (const k in s) d[k] = typeof s[k] === 'number' && k !== 'online' && k !== 'backlog' ? (s[k] - (S0[k] || 0)) / sec : s[k]
     if (s.gates) d.gates = s.gates.map((v, i) => (v - S0.gates[i]) / sec / 10)
-    steps.sort((a, b) => a - b); lates.sort((a, b) => a - b)
-    process.send({ res: { sec, cpu: (c.user + c.system) / 1e4 / sec, p50: q(steps, 0.5), p99: q(steps, 0.99), max: q(steps, 1), late99: q(lates, 0.99), rss: Math.round(process.memoryUsage().rss / 1e6), ...d } }); process.exit()
+    steps.sort((a, b) => a - b); lates.sort((a, b) => a - b); cpus.sort((a, b) => a - b)
+    process.send({ res: { sec, cpu: (c.user + c.system) / 1e4 / sec, cpu50: q(cpus, 0.5), cpu95: q(cpus, 0.95), cpuMax: q(cpus, 1), p50: q(steps, 0.5), p95: q(steps, 0.95), p99: q(steps, 0.99), max: q(steps, 1), late50: q(lates, 0.5), late95: q(lates, 0.95), late99: q(lates, 0.99), rss: Math.round(process.memoryUsage().rss / 1e6), ...d } }); process.exit()
   }
 })

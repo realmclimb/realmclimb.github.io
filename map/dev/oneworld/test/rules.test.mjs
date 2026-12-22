@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { ATK_SPEED, COUNTER, FIRE, GEAR, GEAR_HEAVY, LV_CAP, MOVES, RESPAWN_R, RESPAWN_S, SENBA, SHARE_R, SPECIES, WARCRY, WEAR, capOf, craneCap, remain } from '../core/rules.mjs'
+import { ATK_SPEED, COUNTER, FIRE, GEAR, GEAR_HEAVY, LV_CAP, MOVES, RESPAWN_R, PER, RESPAWN_S, SENBA, SHARE_R, SPECIES, TOWN, WARCRY, WEAR, capOf, craneCap, remain } from '../core/rules.mjs'
 const repo = process.env.REPO, src = readFileSync(repo + '/map/dev/combat/combat.js', 'utf8'), core = readFileSync(repo + '/js/core.js', 'utf8')
 const { V2 } = await import(repo + '/map/dev/game/stats_v2_table.mjs'), { G } = await import(repo + '/map/dev/game/stagger.mjs'), { ALL_SWORDS } = await import(repo + '/map/dev/game/sword_styles.mjs'), S2 = await import(repo + '/map/dev/game/stats_v2.mjs')
 const grab = (a, b) => { const i = src.indexOf(a); assert.ok(i >= 0, a); return src.slice(i, src.indexOf(b, i) + b.length) }
@@ -22,6 +22,7 @@ test('野獸生命、防禦、等級、體型、僵直條，以及重生、分�
     const top = Math.max(...G.species[sp].curve.map(x => x[1]), ...(G.species[sp].investmentFloor || []).map(x => x[1])); assert.equal(s.mul, top, sp)
   }
   assert.match(src, /c\.t>\(window\.RC_DEV\?6:18\)/); assert.equal(RESPAWN_S, 18); assert.match(src, /near\(m\.hx,m\.hy,25\)/); assert.equal(RESPAWN_R, 25); assert.match(readFileSync(repo + '/map/mp/mobsync.mjs', 'utf8'), /SHARE_R = 40/); assert.equal(SHARE_R, 40)
+  for (const k in PER) assert.equal(PER[k], V2.per[k], '每點能力 ' + k + '：遊戲改了，core/rules.mjs 的 PER 要一起改'); const wall = src.match(/LEASH=\{[^}]*town:(\[\[[^}]*?\]\])/); assert.deepEqual(TOWN, wall ? JSON.parse(wall[1]) : [], '城牆範圍：core/rules.mjs 的 TOWN 要和 combat.js 的 LEASH.town 一樣')
   for (const k in SENBA) assert.equal(SENBA[k], V2.senba[k], k); assert.match(readFileSync(repo + '/js/data08.js', 'utf8'), new RegExp('cap: ' + LV_CAP + ','))
   const tier = Math.max(...['data06', 'data08'].flatMap(f => [...readFileSync(repo + '/js/' + f + '.js', 'utf8').matchAll(/name: '三.', dmg: ([\d.]+), fee/g)].map(m => +m[1]))); assert.ok(Math.abs(GEAR - (1 + tier) * (1 + Math.max(...ALL_SWORDS.map(s => s.base)))) < 1e-9); assert.equal(GEAR_HEAVY, 1.1)
   assert.match(core, /deal: 0\.05, dealMin: 0\.7, dealMax: 1\.15/); assert.match(core, /atkSpeed: Math\.min\(1\.4/); assert.equal(ATK_SPEED, 1.4); for (const [a, d, p] of [[20, 25, 0.1], [195, 10, 0]]) assert.ok(Math.abs(remain(a, d, p) - S2.remain(a, d, p)) < 1e-12)

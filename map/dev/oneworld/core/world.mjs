@@ -9,7 +9,7 @@ import { SOCIAL, mobRow } from './check.mjs'
 import { Fight } from './fight.mjs'
 import { Claims, whoKey } from './claims.mjs'
 
-export const WORLD_DEFAULTS = { maxPlayers: 500, maxWait: 300, maxPerUid: 2, graceMs: 5000, slotRestMs: 5000, inBudget: 0, maxHz: 10, mobEvery: 5,
+export const WORLD_DEFAULTS = { maxPlayers: 500, maxWait: 300, maxPerUid: 2, graceMs: 5000, slotRestMs: 5000, inBudget: 0, maxHz: 10, mobEvery: 5, saveMs: [250, 2000] /* 存檔間隔：死亡、重生、領獎／只有血量變 */,
   joins: 8, joinMs: 5000 /* 同帳號連線額度：最多連幾次、多久補一次 */, tieMs: 24 * 3600e3, maxTies: 4000 /* 分頁編號記住是誰的，記多久、最多幾筆 */, fixMs: 700 /* 位置連續不收多久才請前端回去 */ }
 const EMPTY = new Uint8Array(0), DEAD = 6, J = JSON.stringify
 const each = l => (Array.isArray(l) ? l.filter(Array.isArray) : [])
@@ -242,7 +242,7 @@ export class World {
      死亡、重生、領獎馬上存（最快 0.25 秒一次）；只有血量變動時 2 秒一次；沒變就不寫。
      world＝世界編號、任期與動作快照（小）；mob:編號＝那一隻的生命、重生代、貢獻名單，有變才寫；pay:格＝還沒領的憑據，分 32 格；
      ties＝最近十五分鐘在線的分頁編號是誰的，最快十秒寫一次。 */
-  due(now = this.now) { return this.dirty > 0 && now - this.savedAt >= (this.dirty > 1 ? 250 : 2000) }
+  due(now = this.now) { return this.dirty > 0 && now - this.savedAt >= this.cfg.saveMs[this.dirty > 1 ? 0 : 1] }
   save(now = this.now, all = false) {
     const d = { world: { v: 3, at: now, born: this.born, g: this.own.map(o => [o.epoch, [...o.rows.values()].map(r => [r, o.ats.get(r[0])])]), sen: [...this.fight.casts].filter(([, c]) => now - c.seen < 40000) }, ...this.fight.save(all), ...this.claims.save(all) }
     if (all || (this.tieDirty && now - this.tieAt >= 10000)) { d.ties = [...this.ties].filter(([p, t]) => this.byPeer.has(p) || now - t[1] < 900000).map(([p, t]) => [p, t[0]]); this.tieDirty = false; this.tieAt = now }
@@ -285,7 +285,7 @@ export class World {
     if (this.vits.size) { this.out.push({ k: 'vit', l: [...this.vits].map(m => [this.gidOf.get(m.id), this.fight.vital(m, now)]) }); this.vits.clear() }
     if (this.hits.size) { for (const [g, l] of this.hits) this.out.push({ k: 'hit', g, l }); this.hits.clear() }
     /* 建議頻率：有上行預算（單一 Durable Object）時按人數平均降；只剩一人時請他安靜，讓物件可以休眠 */
-    const n = this.ents.size, hz = n <= 1 ? 0 : Math.max(1, Math.min(this.cfg.maxHz, this.cfg.inBudget ? this.cfg.inBudget / n : 1e9))
+    const n = this.ents.size, hz = n <= 1 ? 0 : Math.max(0.5, Math.min(this.cfg.maxHz, this.cfg.inBudget ? this.cfg.inBudget / n : 1e9))
     if (Math.abs(hz - this.hz) > 0.05) { this.hz = hz; this.out.push({ k: 'hz', v: hz }) }
     let bin = EMPTY
     if (this.bins.length === 1) bin = this.bins[0]
