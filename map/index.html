@@ -9050,13 +9050,15 @@ function branchTick(dt){const b=BRANCH;if(!b)return;b.t+=dt;b.pt+=dt;const w=b.p
  if(CB.dead){if(w)castPose(w,'sit');return end()}
  if(b.ph==='lamp'){if(b.n<3&&b.t>.35+b.n*.5){b.n++;FARL?.flash(1.1);SIGL?.flash(.5);window.RC_AUDIO?.play('lampFlash',.5)}if(b.t>=2)end();return}
  if(b.ph==='wait'){if(b.t>=1.2)end();return}
- const dx=w.X-P.X,dy=w.Y-P.Y,D=Math.hypot(dx,dy);cam.yaw=Math.atan2(dx,dy);
+ const dx=w.X-P.X,dy=w.Y-P.Y,D=Math.hypot(dx,dy),to=Math.atan2(dx,dy);
+ // 跑的時候鏡頭跟在背後；碰到之後繞到側面，看得見兩個人，不會被主角自己擋住
+ if(b.ph==='run')cam.yaw=to;else if((b.ph==='touch'||b.ph==='lift')&&!b.side){b.side=1;const a=to+1.25;cam.yaw=a;cine(P.X+Math.sin(a)*6,P.Y+Math.cos(a)*6,P.y+.5,1.7)}
  if(b.ph==='run'){
-  if(D<=1.5){branchRun(false);P.head=cam.yaw;return next('touch')}
+  if(D<=1.5){branchRun(false);P.head=to;return next('touch')}
   branchRun(true);if(b.pt>1.3){branchRun(false);CUT.style.opacity=1;next('cut')}return}
  if(b.ph==='cut'){if(b.pt<.2)return;const s=branchSpot(w);if(s)teleport(s[0],s[1]);cam.yaw=P.head=Math.atan2(w.X-P.X,w.Y-P.Y);cine(w.X,w.Y,w.y+.7,2);CUT.style.opacity=0;return next(s?'touch':'wait')}
- if(b.ph==='touch'){P.head=cam.yaw;if(b.pt>=.35)next('lift');return}
- const k=SS(0,.9,b.pt);P.head=cam.yaw;w.tilt.rotation.x=-1.45+(1.45-.32)*k;w.tilt.position.y=.28+(-.38-.28)*k;
+ if(b.ph==='touch'){P.head=to;if(b.pt>=.35)next('lift');return}
+ const k=SS(0,.9,b.pt);P.head=to;w.tilt.rotation.x=-1.45+(1.45-.32)*k;w.tilt.position.y=.28+(-.38-.28)*k;
  if(b.pt>=1.15){castPose(w,'sit');end()}}
 function castPose(w,pose){if(!pose&&!w.tilt)return;if(!w.tilt){w.tilt=new THREE.Group();for(const c of w.g.children.slice())w.tilt.add(c);w.g.add(w.tilt)}
  if(pose==='down'){w.tilt.rotation.set(-1.45,0,0);w.tilt.position.set(0,.28,0)}else if(pose==='sit'){w.tilt.rotation.set(-.32,0,0);w.tilt.position.set(0,-.38,0)}else{w.tilt.rotation.set(0,0,0);w.tilt.position.set(0,0,0)}}
