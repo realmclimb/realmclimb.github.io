@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
 import { createHash } from 'node:crypto'
 import { runInNewContext } from 'node:vm'
-import { deliveryURL } from '../../render/model_cache.mjs'
+import { deliveryURL, modelCache } from '../../render/model_cache.mjs'
 const root = new URL('../../../', import.meta.url)
 const read = (p) => readFileSync(new URL(p, root), 'utf8')
 const html = read('index.html')
@@ -88,4 +88,148 @@ test('模型逐檔對應站內改寫路徑，版本不同不共用，舊站不�
       'https://' + github + '/' + path + '?v=' + hash,
     )
   }
+})
+test('頁面與程式裡每一個十碼版本章都等於檔案內容的 sha256，開頁核對才不會誤判', () => {
+  const files = execFileSync('git', ['ls-files', '-z', 'map/index.html', 'map/dev/game', 'map/dev/render', 'map/dev/combat', 'map/dev/fx', 'map/mp', 'js'], { cwd: new URL('../', root), encoding: 'utf8' })
+    .split('\0').filter((f) => /\.(html|css|js|mjs)$/.test(f) && !/\.test\.mjs$/.test(f))
+  let n = 0
+  for (const f of files) {
+    const at = new URL('../' + f, root)
+    for (const [, path, tag] of readFileSync(at, 'utf8').matchAll(/([\w.\/~-]+\.\w+)\?v=([a-f0-9]{10})\b/g)) {
+      const body = [new URL(path, at), new URL(path, root)].map((u) => { try { return readFileSync(u) } catch { return null } }).find(Boolean)
+      assert.ok(body, f + ' → ' + path)
+      assert.equal(tag, createHash('sha256').update(body).digest('hex').slice(0, 10), f + ' → ' + path)
+      n++
+    }
+  }
+  assert.ok(n > 150, String(n))
+})
+
+// 一個瀏覽器：HTTP 快取依網址存一年，節點可能還在回舊部署的內容。reload() 之後快取和 sessionStorage 都留著。
+const sha10 = (s) => createHash('sha256').update(s).digest('hex').slice(0, 10)
+function player({ files, edge = () => null, load = 'title' }) {
+  const w = { http: new Map(), session: new Map(), net: 0, reloads: 0, stale: 0, waited: 0, edge, load }
+  const code = html.match(/<script id="rcHeal">([\s\S]*?)<\/script>/)[1]
+  const fetch = async (u, { cache, signal } = {}) => {
+    w.calls = (w.calls || 0) + 1
+    if (w.hang?.(u, cache)) return new Promise((_, no) => signal?.addEventListener('abort', () => no(new Error('abort'))))
+    if (cache !== 'reload' && w.http.has(u)) return new Response(w.http.get(u))
+    w.net++
+    const name = u.replace(/rcv-[a-f0-9]{10}~/, '').replace('https://realmclimb.pages.dev/', '')
+    const body = w.edge(name, w.net) ?? files[name]
+    w.http.set(u, body)
+    return new Response(body)
+  }
+  w.open = async () => {   // 開一次頁：先照常載入每個檔，再跑核對
+    const urls = Object.keys(files).map((n) => 'https://realmclimb.pages.dev/' + n.replace(/([^/]+)$/, 'rcv-' + sha10(files[n]) + '~$1'))
+    w.net = 0
+    for (const u of urls) await fetch(u, { cache: 'default' })
+    w.loadNet = w.net
+    let observe, reloaded = false, clock = 0, timers = []   // 時鐘只在沒有別的事可做時往前跳到下一個計時器
+    const run = runInNewContext(code + ';rcHeal', {
+      rcPages: true, rcVersioned: bootstrap(pages).rcVersioned, URL, Response, Promise, crypto: globalThis.crypto, Uint8Array, Array, fetch,
+      setTimeout: (f, ms) => { const t = { f, at: clock + (ms || 0) }; timers.push(t); return t }, clearTimeout: (t) => { timers = timers.filter((x) => x !== t) }, AbortController, requestIdleCallback: (f) => setImmediate(f),
+      PerformanceObserver: class { constructor(cb) { observe = cb } observe() {} },
+      sessionStorage: { getItem: (k) => w.session.get(k) ?? null, setItem: (k, v) => w.session.set(k, v) },
+      document: { body: { classList: { contains: () => false } }, getElementById: () => (w.load === 'title' ? { classList: { contains: () => false } } : null) },
+      location: { href: 'https://realmclimb.pages.dev/', reload: () => { w.reloads++; reloaded = true } }, CustomEvent: class {},
+      dispatchEvent: () => { w.stale++ }, console: { warn() {} },
+    })
+    const plain = ['dev/game/hud2.css', 'fonts/rc_maphand.woff2', 'ui/title.jpg'].map((f) => 'https://realmclimb.pages.dev/' + f + '?v=0123456789')
+    observe({ getEntries: () => [...urls, ...plain, ...urls].map((name) => ({ name })) })
+    let over = false, quiet = 0
+    run.idle().then(() => { over = true })
+    while (!over && !reloaded) {
+      await new Promise((ok) => setTimeout(ok, 4))
+      if (over || reloaded || !timers.length) continue
+      if (w.calls !== w.seen) { w.seen = w.calls; quiet = 0 }
+      if (++quiet < 6) continue
+      quiet = 0; timers.sort((a, b) => a.at - b.at); const t = timers.shift(); clock = Math.max(clock, t.at); t.f()
+    }
+    w.waited = clock
+    w.extra = w.net - w.loadNet
+    return reloaded
+  }
+  w.content = (n) => w.http.get('https://realmclimb.pages.dev/' + n.replace(/([^/]+)$/, 'rcv-' + sha10(files[n]) + '~$1'))
+  return w
+}
+const FILES = { 'dev/game/weather.mjs': '新天氣', 'mp/mp.js': '新多人', 'ui/skills.png': '圖' }
+test('第一次進站、回訪：核對不多發任何請求，也不重新整理', async () => {
+  const w = player({ files: FILES })
+  assert.equal(await w.open(), false)
+  assert.deepEqual([w.loadNet, w.extra, w.reloads, w.waited], [3, 0, 0, 0])
+  await w.open()
+  assert.deepEqual([w.loadNet, w.extra, w.reloads, w.waited], [0, 0, 0, 0])
+})
+test('剛部署、節點回舊檔：只重抓那一個，換好後重新整理一次，之後就是新內容', async () => {
+  let old = true
+  const w = player({ files: FILES, edge: (n) => (n === 'dev/game/weather.mjs' && old ? '舊天氣' : null) })
+  // 開頁那次拿到舊的，核對時節點已更新
+  const first = w.edge
+  w.edge = (n, k) => { const v = first(n, k); if (n === 'dev/game/weather.mjs') old = false; return v }
+  assert.equal(await w.open(), true)
+  assert.deepEqual([w.extra, w.reloads, w.content('dev/game/weather.mjs')], [1, 1, '新天氣'])
+  assert.equal(await w.open(), false)
+  assert.deepEqual([w.loadNet, w.extra, w.reloads], [0, 0, 1])
+})
+test('之前就存壞的一年快取，下次開頁自己痊癒', async () => {
+  const w = player({ files: FILES })
+  await w.open()
+  w.http.set([...w.http.keys()][1], '上一版'); w.session.clear()
+  assert.equal(await w.open(), true)
+  assert.equal(w.content('mp/mp.js'), '新多人'); assert.equal(await w.open(), false)
+})
+test('節點一直是舊的：沒修好就不重新整理，也不用掉那一次機會；重抓次數有上限；等節點換新的那次才重整', async () => {
+  let old = true
+  const w = player({ files: FILES, edge: (n) => (n === 'mp/mp.js' && old ? '舊多人' : null) })
+  for (let i = 0; i < 3; i++) { await w.open(); assert.ok(w.extra <= 10, String(w.extra)) }
+  assert.deepEqual([w.reloads, w.stale, w.session.size], [0, 0, 0])
+  old = false
+  assert.equal(await w.open(), true); assert.equal(w.reloads, 1)
+  assert.equal(await w.open(), false); assert.equal(w.reloads, 1)
+})
+test('同一個分頁只重整一次：之後再壞再修好，改用新版提示', async () => {
+  const w = player({ files: FILES })
+  await w.open()
+  const spoil = () => w.http.set([...w.http.keys()][1], '上一版')
+  spoil(); assert.equal(await w.open(), true)
+  spoil(); assert.equal(await w.open(), false); assert.deepEqual([w.reloads, w.stale], [1, 1])
+})
+test('一個請求懸住：八秒放棄那一個，其他檔照樣核對、修好、重整', async () => {
+  const w = player({ files: FILES })
+  await w.open()
+  w.http.set([...w.http.keys()][1], '上一版')
+  w.hang = (u, cache) => u.includes('weather') && cache === 'force-cache'
+  assert.equal(await w.open(), true)
+  assert.equal(w.content('mp/mp.js'), '新多人'); assert.ok(w.waited <= 9000, String(w.waited))
+})
+test('重抓時懸住：限時後再試，還是修得好', async () => {
+  const w = player({ files: FILES })
+  await w.open()
+  w.http.set([...w.http.keys()][1], '上一版')
+  let n = 0
+  w.hang = (u, cache) => cache === 'reload' && n++ < 2
+  assert.equal(await w.open(), true); assert.equal(w.content('mp/mp.js'), '新多人')
+})
+test('已經在遊戲裡：不打斷，快取換好，改用新版提示請玩家自己重整', async () => {
+  let k = 0
+  const w = player({ files: FILES, load: 'game', edge: (n) => (n === 'mp/mp.js' && !k++ ? '舊多人' : null) })
+  assert.equal(await w.open(), false)
+  assert.deepEqual([w.reloads, w.stale, w.content('mp/mp.js')], [0, 1, '新多人'])
+})
+test('模型：新網址拿到舊內容時，寫進長期快取前核對並改抓正確的；仍不對就不存', async (t) => {
+  const path = 'm/A07.json', data = Buffer.from('{"新":1}'), stale = Buffer.from('{"舊":1}')
+  const versions = { [path]: createHash('sha256').update(data).digest('hex').slice(0, 16) }
+  const put = new Map(), modes = []
+  let healed = true
+  globalThis.caches = { open: async () => ({ keys: async () => [], match: async (u) => put.get(u)?.clone(), put: async (u, r) => { put.set(u, r) }, delete: async () => true }) }
+  t.after(() => { delete globalThis.caches })
+  t.mock.method(globalThis, 'fetch', async (u, o) => { modes.push(o.cache); return new Response(o.cache === 'reload' && healed ? data : stale) })
+  const text = async () => (await (await modelCache(versions)).request(path)).text()
+  healed = false
+  assert.equal(await text(), stale.toString()); assert.equal(put.size, 0)   // 遠景寧可先用舊的，也不擋畫面，但不能存起來
+  healed = true
+  assert.equal(await text(), data.toString()); assert.equal(put.size, 1)
+  const n = modes.length
+  assert.equal(await text(), data.toString()); assert.equal(modes.length, n)
 })

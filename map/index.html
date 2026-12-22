@@ -29,6 +29,58 @@ rcMap.type='importmap'
 rcMap.textContent=JSON.stringify(rcAliases)
 document.head.append(rcMap)
 </script>
+<script id="rcHeal">
+// 剛部署完幾秒內，節點可能用新網址（rcv-雜湊~檔名）回上一版的內容，瀏覽器會照規則存一年，之後怎麼重新整理都是新頁面配舊檔。
+// 載入過的檔在閒置時從瀏覽器快取讀回來核對雜湊（正常情況不發任何網路請求，也不擋載入）。不符就略過快取重抓；
+// 還在標題或載入畫面就重新整理一次（同一個分頁只准一次），已在遊戲中就用新版提示請玩家自己選時間。這段不靠任何模組，模組壞掉也能跑。
+const rcHeal=(()=>{
+ if(!rcPages||!globalThis.crypto?.subtle||!globalThis.PerformanceObserver)return {idle:async()=>{}}
+ const seen=new Set(),queue=[],wrong=new Set(),repairs=new Set();let busy=null,fixed=false,checking=0
+ const wanted=u=>/\/rcv-([a-f0-9]{10})~[^/]*$/.exec(u.split(/[?#]/)[0])?.[1]
+ const rest=ms=>new Promise(r=>setTimeout(r,ms))
+ // 每個請求各自限時 8 秒（含讀內容）。一個懸住只放棄那一個，不拖住其他檔
+ async function right(u,cache,want){
+  const stop=new AbortController();let late
+  try{return await Promise.race([(async()=>{
+   const r=await fetch(u,{cache,priority:'low',signal:stop.signal})
+   if(!r.ok)throw 0
+   const d=new Uint8Array(await crypto.subtle.digest('SHA-256',await r.arrayBuffer()))
+   return Array.from(d.slice(0,5),x=>x.toString(16).padStart(2,'0')).join('')===want
+  })(),new Promise((_,no)=>{late=setTimeout(()=>{stop.abort();no(0)},8000)})])}finally{clearTimeout(late)}
+ }
+ async function repair(u){
+  const want=wanted(u)
+  // 節點換新通常幾秒內。還是舊的就隔一分鐘再看，最多十次；沒修好就不重新整理，也不用掉那一次機會
+  for(const ms of [0,3000,8000,20000,60000,60000,60000,60000,60000,60000]){if(ms)await rest(ms);try{if(await right(u,'reload',want)){wrong.delete(u);fixed=true;return done()}}catch{}}
+ }
+ // 壞的都確定修好、其他檔也核對過了才重新整理
+ function done(){
+  if(!fixed||wrong.size||checking||queue.length)return
+  fixed=false
+  const L=document.getElementById('load')
+  if(L&&!L.classList.contains('out')&&!document.body.classList.contains('ccm'))try{
+   if(!sessionStorage.getItem('rc_heal')){sessionStorage.setItem('rc_heal','1');if(sessionStorage.getItem('rc_heal')){console.warn('讀到上一版的檔案，已換新並重新整理');location.reload();return}}
+  }catch{}   // 記不住就不重新整理，免得一直重整
+  globalThis.rcStale=true;dispatchEvent(new CustomEvent('rc:stale'))
+ }
+ async function check(u){
+  checking++
+  try{if(!await right(u,'force-cache',wanted(u))){wrong.add(u);const p=repair(u).finally(()=>repairs.delete(p));repairs.add(p)}}catch{}finally{checking--}   // 讀不到就不判斷，不能因為斷線重新整理
+ }
+ async function drain(){
+  await new Promise(r=>globalThis.requestIdleCallback?requestIdleCallback(r,{timeout:4000}):setTimeout(r,1500))
+  await Promise.all([1,2,3,4].map(async()=>{while(queue.length)await check(queue.shift())}))
+  done()
+ }
+ function add(names){
+  for(const u of names)if(wanted(u)&&!seen.has(u)&&u.startsWith(new URL('.',location.href).href)){seen.add(u);queue.push(u)}
+  if(queue.length&&!busy)busy=drain().finally(()=>{busy=null;if(queue.length)add([])})
+ }
+ // 光球框、特效設定走原網址再由 _redirects 轉到帶章的網址，換算成轉過去的那個。其他原網址每次都會向伺服器確認，不必查
+ new PerformanceObserver(l=>add(l.getEntries().map(e=>/\/(ui\/orb_frame\.png|dev\/fx\/presets\.json)\?v=/.test(e.name)?rcVersioned(e.name):e.name))).observe({type:'resource',buffered:true})
+ return {get wrong(){return wrong.size},async idle(){while(busy||repairs.size)await(busy||Promise.race(repairs))}}
+})()
+</script>
 <script>
 // 啟動期也可能出錯。僅保留固定分類、遊戲模組與行號，不存原文、網址、堆疊或錯誤物件。
 const rcIssues=[]
@@ -161,7 +213,7 @@ select{width:100%}
 #load .shade{position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse 60% 70% at 18% 30%,rgba(40,18,52,.5),rgba(40,18,52,.22) 55%,transparent 80%);transition:opacity .4s}
 #load.ing .shade{opacity:0}
 #ttl{position:absolute;left:clamp(20px,7vw,110px);top:clamp(24px,12vh,140px);max-width:min(560px,86vw);text-shadow:0 2px 14px rgba(60,30,70,.55),0 1px 2px rgba(40,20,40,.5);transition:opacity .4s}
-@font-face{font-family:"RC Map Hand";src:url("fonts/rc_maphand.woff2?v=3ef1df6ce6") format("woff2");font-display:swap}
+@font-face{font-family:"RC Map Hand";src:url("fonts/rc_maphand.woff2?v=3394504b9a") format("woff2");font-display:swap}
 /* 12-21 製作人：標題 Logo 改用遊戲內地圖的手寫字（中文辰宇落雁體子集 RC Map Hand、英文 Macondo）；theme_parchment.css 對所有元素 font-family !important，這裡要用 !important 蓋過 */
 #ttl .en{font:clamp(15px,1.8vw,20px) "Macondo","Cinzel",serif;font-family:"Macondo","Cinzel",serif!important;letter-spacing:.42em;color:#fff3df}
 #ttl h2{margin:2px 0 4px;font:400 clamp(72px,12vw,140px)/1.05 "RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif;font-family:"RC Map Hand","LXGW WenKai TC","Noto Serif TC",serif!important;letter-spacing:.18em;color:#fffaf0;text-shadow:0.9px 0px 0 #fffaf0,-0.9px 0px 0 #fffaf0,0px 0.9px 0 #fffaf0,0px -0.9px 0 #fffaf0,0.63px 0.63px 0 #fffaf0,-0.63px 0.63px 0 #fffaf0,0.63px -0.63px 0 #fffaf0,-0.63px -0.63px 0 #fffaf0,0 4px 18px rgba(60,30,70,.65),0 2px 4px rgba(40,20,40,.55)}
@@ -321,10 +373,10 @@ body.ccm #toast{opacity:0!important;visibility:hidden}
 <template id="laterStyles">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;700&family=Macondo&family=LXGW+WenKai+TC:wght@400;700&family=Noto+Sans+TC:wght@400;700&family=Noto+Serif+TC:wght@600;700&display=swap" rel="stylesheet" media="print" onload="this.onload=null;this.media='all';window.dispatchEvent(new Event('rc:fonts'))">
-<link rel="stylesheet" href="./dev/game/quest_ui.css?v=7a079de81e">
+<link rel="stylesheet" href="./dev/game/quest_ui.css?v=01bbc35c6a">
 <style>#tideNow{position:fixed;right:14px;bottom:262px;z-index:5;padding:3px 9px;border-radius:5px;background:rgba(20,22,18,.78);border:1px solid rgba(244,236,217,.16);color:#cfe6f5;font:12px "Noto Sans TC",sans-serif;pointer-events:none}
 body.dev #tideNow{display:none}.lb.qmk{border-left-color:#ffd24a!important;color:#ffe9a8;font-weight:700;font-size:14px}</style>
-<link rel="stylesheet" href="./dev/game/theme_parchment.css?v=f95da1ef69"><!-- 12-15 製作人選定：奇幻羊皮紙＋木框介面（放在各模組 CSS 之後覆蓋外觀） -->
+<link rel="stylesheet" href="./dev/game/theme_parchment.css?v=82113c2069"><!-- 12-15 製作人選定：奇幻羊皮紙＋木框介面（放在各模組 CSS 之後覆蓋外觀） -->
 <link rel="stylesheet" href="./dev/game/hud2.css?v=ca33d1c0c0"><!-- 12-16 介面改版：三種風格 ?ui=a/b/c，新 HUD（血魔球、經驗條） -->
 <link rel="stylesheet" href="./dev/game/adventure.css?v=f8ce25abaa">
 </template>
@@ -442,8 +494,8 @@ addEventListener('pointerdown',unlockTitle,true);addEventListener('keydown',unlo
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
 <script src="cc/meshopt_decoder.js"></script><!-- 12-13 模型無損壓縮的解碼器（meshoptimizer，MIT） -->
-<script src="cc/f1/f1sway.js?v=9fb8ca8dea"></script><!-- 12-15 高級髮型冠編長髮（h201）的骨頭擺動、碰撞、臉型跟隨；要在 cc.js 之前載入 -->
-<script src="cc/cc.js?v=a1160336af"></script><!-- 12-15 cc.js 改過就換版本（md5 前 10 碼），避免瀏覽器快取舊檔配新頁面 -->
+<script src="cc/f1/f1sway.js?v=b9b62158b9"></script><!-- 12-15 高級髮型冠編長髮（h201）的骨頭擺動、碰撞、臉型跟隨；要在 cc.js 之前載入 -->
+<script src="cc/cc.js?v=ba447066ef"></script><!-- 12-15 cc.js 改過就換版本（md5 前 10 碼），避免瀏覽器快取舊檔配新頁面 -->
 </template>
 <script>
 const nativeBench=new URLSearchParams(location.search).get('bench')==='1080';
@@ -2650,7 +2702,7 @@ function missingModels(){
 }
 function startHigh(){
  if(!detailAPI||QN==='low')return;
- const get=(n,retry)=>hqTrack((hqManifest??=loadJSON('m/hq/index.json?v=0bb845a93d')
+ const get=(n,retry)=>hqTrack((hqManifest??=loadJSON('m/hq/index.json?v=497e6b0a8d')
   .then(names=>new Set(names)).catch(e=>{hqManifest=null;throw e})).then(files=>{
   if(!files.has(n))throw Error('高模清單缺少 '+n);
   return loadGLB('m/hq/'+n+'.json').then(g=>toPhong(g.scene,n))
@@ -5315,7 +5367,7 @@ window.__mobWorld={MOBS,toast,
 function cbHeroFx(dt){// 主角閃紅（被打）、蓄滿／反擊窗口發金光、劍上的蓄力光
  if(!CB.hmats){if(!hero)return;const s=new Set();hero.traverse(o=>{if(o.isMesh&&o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>{if(x.emissive)s.add(x)})}});CB.hmats=[...s];CB.hem0=CB.hmats.map(x=>x.emissive.clone())}
  const red=CB.flash||0,gold=CB.cwin>0?.35+.25*Math.sin(performance.now()/60):CB.charge&&CB.charge.k>=1?.25+.2*Math.sin(performance.now()/45):0;
- CB.hmats.forEach((mt,i)=>{const o=CB.hem0[i];mt.emissive.setRGB(o.r+red*.6+gold*.9,o.g+gold*.65,o.b+gold*.2)});
+ CB.hmats.forEach((mt,i)=>{const o=CB.hem0[i];mt.emissive.setRGB(o.r+red*.24+gold*.9,o.g+red*.03+gold*.65,o.b+red*.02+gold*.2)});
  if(CB.sword){const bm=CB.sword.children[0].material;if(!CB.bem0)CB.bem0=bm.emissive.clone();const k=gold>0?gold*1.6:0;bm.emissive.setRGB(CB.bem0.r+k,CB.bem0.g+k*.75,CB.bem0.b+k*.25)}}
 // ---------- 12-15 body-col：身體碰撞（主角↔生物、生物↔生物、轉身不甩進牆） ----------
 // 身體一律是膠囊：有量過骨架的（capW／capF／capB，見 capMeasure）用沿頭尾的線段＋半徑；還沒量的、沒有戰鬥資料的用圓（半徑 r×0.6，跟原本 mobSepR 一樣）。
@@ -5605,7 +5657,7 @@ function hitEnchantFX(avatar,m,point,heavy=false){
  contactFX?.enchantHit(enchantOwner(avatar),m,point,heavy);
 }
 if(!OLD_FX){
- Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=e1c4ca4ece').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
+ Promise.all([import('./dev/render/fx.mjs'),fetch('./dev/fx/presets.json?v=4171e8ccae').then(r=>{if(DAYNIGHT)RC_DATE=[r.headers.get('date'),Date.now()];return r.json()})])
  .then(([mod,defs])=>{
   for(const id of ['cleave','quake','judge','reap'])if(!defs[id])throw Error('缺少特效 '+id);
   contactFX=mod.createContact?.(THREE,scene,QN==='low');
@@ -8396,7 +8448,7 @@ const MAPF='"Macondo","RC Map Hand","LXGW WenKai TC",serif';
 // 外部字型 CSS 不擋登入。若晚於本機字型才抵達，等 Macondo 可用再補畫已開過的大地圖。
 function refreshMapFont(){BEASTL=null;if(mmBig2)try{buildBigMap()}catch(e){}}
 try{
- const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=3ef1df6ce6')})`);
+ const ff=new FontFace('RC Map Hand',`url(${rcVersioned('fonts/rc_maphand.woff2?v=3394504b9a')})`);
  document.fonts.add(ff);
  Promise.allSettled([ff.load(),document.fonts.load('20px Macondo')]).then(refreshMapFont);
  window.addEventListener('rc:fonts',()=>document.fonts.load('20px Macondo').then(refreshMapFont,()=>{}),{once:true})
@@ -8732,7 +8784,7 @@ function mmBag(x,y,s,b){
   mx.strokeText(t,dx,dy);mx.fillStyle='#5a2a08';mx.fillText(t,dx,dy)
  }
  mx.restore()}const NFACE_NONE=new Set();   /* 12-17 sid、oren 補拍完成（模型離玩家遠時隱藏，要暫時打開才拍得到） */
-const NFACE=new Image();let nfaceOk=false;NFACE.onload=()=>{nfaceOk=true};NFACE.src=rcVersioned('ui/npc_faces.png?v=cd82221177');
+const NFACE=new Image();let nfaceOk=false;NFACE.onload=()=>{nfaceOk=true};NFACE.src=rcVersioned('ui/npc_faces.png?v=71a690435e');
 // 同名魚販仍各用固定座標，唯一的 NPC 才追蹤巡路位置。
 const mmCounts=new Map();
 for(const [id] of NPCS)mmCounts.set(id,(mmCounts.get(id)||0)+1);
@@ -9256,7 +9308,7 @@ async function hidNpc(id){
 function sideMm(map,s){if(SIDEG)try{SIDEG.minimap(mx,map,s)}catch(e){}}
 async function sideInit(cid){try{SIDEG?.destroy();SIDEG=null;
  const{mountSideGame}=await import('./dev/game/side_game.mjs');
- const load=k=>(k==='side'?fetch(rcVersioned('./dev/game/side_quests.json?v=245cef2449')):k==='bounty'?fetch(rcVersioned('./dev/game/bounty_board.json?v=b939d298cb')):k==='bounty2'?fetch(rcVersioned('./dev/game/bounty_act2.json?v=260a2a99a5')):fetch(rcVersioned('./dev/game/hidden_quests.json?v=6893bda4fe'))).then(r=>{if(!r.ok)throw Error('支線資料 '+r.status);return r.json()});
+ const load=k=>(k==='side'?fetch(rcVersioned('./dev/game/side_quests.json?v=9729d76f4c')):k==='bounty'?fetch(rcVersioned('./dev/game/bounty_board.json?v=235107fc44')):k==='bounty2'?fetch(rcVersioned('./dev/game/bounty_act2.json?v=52c033f780')):fetch(rcVersioned('./dev/game/hidden_quests.json?v=f8632f48ea'))).then(r=>{if(!r.ok)throw Error('支線資料 '+r.status);return r.json()});
  SIDEG=await mountSideGame({THREE,scene,E,ground:(X,Y)=>walkTop(X,Y,999),qui:QUI,quest:QST,cid,store:progressStore,load,
   level:()=>window.__grow?.get()?.lv,exp:n=>window.__grow&&window.__grow.exp(n,'quest'),expOnce:(n,rc)=>window.__grow?.expOnce?.(n,'quest',rc)??{ok:false},inv:()=>INV,where:()=>[P.X,P.Y],
   npcPos:id=>{const p=qNpcPos(id);return p?[p[0],p[1]]:null},
@@ -9270,8 +9322,8 @@ async function sideInit(cid){try{SIDEG?.destroy();SIDEG=null;
   onModal(open){panelSound(open,'bag');window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});
  window.__side=SIDEG;console.log('side ok')}catch(e){console.log('side init fail',e&&e.message)}}
 async function questInit(){try{
- const[{createQuestEngine,linkActs},{mountQuestUI},act1,act2]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch(rcVersioned('./dev/game/quests_act1.json?v=69f47b3ff5')).then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()}),
-  fetch(rcVersioned('./dev/game/quests_act2.json?v=7268118d2f')).then(r=>{if(!r.ok)throw Error('第二幕任務資料 '+r.status);return r.json()}).catch(e=>{console.log('act2 data fail',e.message);return null})]);
+ const[{createQuestEngine,linkActs},{mountQuestUI},act1,act2]=await Promise.all([import('./dev/game/quest.mjs'),import('./dev/game/quest_ui.mjs'),fetch(rcVersioned('./dev/game/quests_act1.json?v=dabe4d2edc')).then(r=>{if(!r.ok)throw Error('任務資料 '+r.status);return r.json()}),
+  fetch(rcVersioned('./dev/game/quests_act2.json?v=b8a30683fe')).then(r=>{if(!r.ok)throw Error('第二幕任務資料 '+r.status);return r.json()}).catch(e=>{console.log('act2 data fail',e.message);return null})]);
  // 12-21 第二幕：任務表完整載入才把 04 接到 05；載入失敗就只用第一幕（第二幕紀錄原樣保留，不拿空白狀態蓋回），請玩家重新整理
  let data=act1,a2ok=false;if(act2)try{data=linkActs(act1,act2);a2ok=true}catch(e){console.log('act2 link fail',e.message)}
  if(!a2ok)setTimeout(()=>toast('第二幕任務資料載入失敗，請重新整理再試（你的進度沒有被改動）'),4000);
@@ -9343,6 +9395,11 @@ function questFocus(dt){
 // 12-18 製作人決定（第一幕改進清單 04 A）：對話、演出、戰鬥時先收起教學卡，安全後再顯示，學習要求不變（tutorial.css 依這三個 class 隱藏）。
 // 戰鬥結束 3 秒後才算安全，避免狼群一進一出時卡片閃爍；遇敵的戰鬥教學（攻擊、技能、倒下代價）照常在戰鬥中顯示。
 let tutT=0,tutFight=-1e9;
+// 12-22 開視窗、開打、演出的當下就換上頁面標記，新版提示（樣式依標記藏）同一刻消失。下面每 0.25 秒的例行檢查只當補救，並負責 3 秒後收回標記
+{const mark=(o,k,name,on=Boolean)=>{let v=o[k];Object.defineProperty(o,k,{configurable:true,enumerable:true,get:()=>v,set(x){v=x;if(on(x))document.body.classList.add(name);else if(name==='rc-modal')document.body.classList.remove(name)}})}
+ const fight=x=>{if(!(x===true||x>0))return false;tutFight=performance.now();return true}
+ mark(window,'RC_MODAL','rc-modal');mark(CB,'mode','rc-fight',fight);mark(CB,'engagedT','rc-fight',fight)}
+window.__inFight=()=>!!inCombat();window.__saveLocal=()=>growWrite();   // 新版提示用：當下是不是在戰鬥、本機進度寫不寫得進去
 function tutGate(dt){
  tutT+=dt;if(tutT<.25)return;tutT=0;
  const now=performance.now(),B=document.body.classList;
@@ -9353,9 +9410,10 @@ function tutGate(dt){
 function questTick(dt,t){
  tutGate(dt);if(QST)a2Tick(dt);
  if(!window.RC_DEV){qTT+=dt;if(qTT>1){qTT=0;const tn=tideNow();if(tn===tide)QST?.tide(tn);else setTide(tn);   /* 12-17 T119 A7：等潮的人到點提醒 */const tx=TIDE_NM[tide]+'　'+Math.ceil(tideLeft()/60)+' 分鐘內轉潮';if(tx!==qTideTx){qTideTx=tx;tideEl.textContent=tx}}}   /* 每秒檢查一次（不在每幀建字串） */
- if(!QST)return;if(qMk){let x=qMk.x,y=qMk.y;if(qMk.on==='talk'&&qIsNpc(qMk.target)){const p=qNpcPos(qMk.target);if(p){x=p[0];y=p[1]}}
-  const g=walkTop(x,y,999);qLab.X=x;qLab.Y=y;if(qMk.target!=='lynxArea'||!window.RC_MODAL){qMX=x;qMY=y}qLab.y=g+(qMk.on==='talk'&&qIsNpc(qMk.target)?2.9:qMk.target==='post'?9:3.4);if(qPin.visible||qMk.target==='lynxArea'){qPin.position.set(x-600,g+(qMk.target==='post'?8.2:2.6)+Math.sin(t/400)*.18,550-y);qPin.rotation.y=t/700}}
- qT+=dt;if(qT<.25||window.RC_MODAL)return;qT=0;gavinTick();QST.enter(P.X,P.Y);const qi=qMk&&QINT[qMk.target];if(qMk?.target!=='lynxArea')QUI.update(P.X,P.Y,qi?qi[0]:qMX,qi?qi[1]:qMY);
+ if(!QST)return;if(qMk){let x=qMk.x,y=qMk.y;if(qMk.on==='talk'&&qIsNpc(qMk.target)){const p=qMk.target==='lumi'&&A1C&&CASTAT.lumi.at==='home'&&QST.view().quest==='02'?[420,250]:qNpcPos(qMk.target);if(p){x=p[0];y=p[1]}}
+  if(qMk.on==='kill'&&A1C){const m=soloMob(A1C.soloOf(QST.view()));if(m&&!m.hide&&m.cb.st!=='dead'){x=m.X;y=m.Y}}
+  const g=walkTop(x,y,999);qLab.X=x;qLab.Y=y;if(qMk.target!=='lynxArea'||!window.RC_MODAL){qMX=x;qMY=y}qLab.y=g+(qMk.on==='talk'&&qIsNpc(qMk.target)?2.9:3.4);if(qPin.visible||qMk.target==='lynxArea'){qPin.position.set(x-600,g+2.6+Math.sin(t/400)*.18,550-y);qPin.rotation.y=t/700}}
+ qT+=dt;if(qT<.25||window.RC_MODAL)return;qT=0;castTick();soloTick();letterTick();learnTick();wayTick();QST.enter(P.X,P.Y);const qi=qMk&&QINT[qMk.target];if(qMk?.target!=='lynxArea')QUI.update(P.X,P.Y,qi?qi[0]:qMX,qi?qi[1]:qMY);
  if(!qWasCb&&inCombat()){qWasCb=true;window.dispatchEvent(new CustomEvent('rc:combat'))}else if(qWasCb&&!inCombat())qWasCb=false}
 // ===================== 12-21 第二幕〈七燈舊渡〉主線 05～09（dev/game/act2.mjs、quests_act2.json；Astra T187 交接） =====================
 // 場景全部由任務進度推導（act2.mjs 的 scene()），每 0.25 秒對一次：暫代人物、第七盞燈柱、個人暴雨、任務首領、紙屑、釣線。
@@ -9842,6 +9900,7 @@ function ccmStart(){const ui=ccEl('ccUI');
 async function ccmEnter(){if(arrivalWaiting||window.RCMP?.writable===false||!CCM||CCM.go)return;if(!ccmNameOK(true)){ccEl('ccName').focus();return}
  /* 換性別還沒完成（CCH.busy＝創角頁還在跑的 setSex 數；連續切換時載入提示可能被較快的那次提早關掉）或新身體還沒接成主角：先不進遊戲，不然存的是新性別、畫面是舊身體（Codex PR#94） */
  if(CCH.busy>0||ccEl('cc_load').style.display==='grid'||CCH.root()!==heroRoot||heroRoot.parent!==hero){const t=ccEl('cc_toast');t.textContent='角色模型載入中，請稍候再按一次';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),2200);return}
+ performance.mark('rc-cc-submit');
  // 提交前才等待，不鎖創角期間的調整。等候中不能重複存檔或換身體。
  arrivalWaiting=true;ccEl('ccUI').inert=true;pumpModels()
  try{await finishArrival()}finally{arrivalWaiting=false;ccEl('ccUI').inert=false}
@@ -9852,6 +9911,7 @@ async function ccmEnter(){if(arrivalWaiting||window.RCMP?.writable===false||!CCM
  CCNEW=true;   /* 12-15 Astra #94 審查 P1：位置綁新角色編號；確認前（取消、中途重整）mp_pos 還是舊角色的 */
  try{GROW.lv=1;GROW.exp=0;GROW.pts=0;GROW.sk=[];GROW.orb=1;setTimeout(firstSkillHint,4500);for(const k in GROW.st)GROW.st[k]=5;for(const k in GROW.kc)delete GROW.kc[k];growApply();CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt;growHud()}catch(e){console.log('grow reset fail',e)}   /* 頁面開啟時已讀過舊角色的 rc_grow：記憶體裡也換回 1 級 */
  ccEl('ccName').blur();ccEl('ccUI').classList.add('out');CCM.spin=false;
+ performance.mark('rc-cc-local');   /* 創角四個時間點分開記：送出、寫入本機、雲端確認（mp.js）、取回控制權 */
  CCM.go={t:0,y0:cam.yaw,d0:cam.dist,p0:cam.pitch,tz0:camTZ,h0:P.head};rcPlayer(name,look,cid);questStart()}
 // 每格（在 step 之前）：創角時鎖住朝向、算鏡頭；換性別後把新身體接成主角；進入遊戲的轉場
 function ccmTick(dt){if(!CCM)return;CB.iframe=Math.max(CB.iframe,.5);
@@ -9867,7 +9927,7 @@ function ccmTick(dt){if(!CCM)return;CB.iframe=Math.max(CB.iframe,.5);
  P.head=g.h0+angD(g.h0,YAWQ)*SS(.08,.75,g.t);
  // HUD 維持原本的 0.8 秒淡入。創角狀態留到真正解鎖，避免區域與戰鬥曲在轉鏡中搶頻寬。
  if(g.t>.35&&!g.reveal){g.reveal=true;document.body.classList.add('ccReveal')}
- if(g.t>=1){document.body.classList.remove('ccm','ccReveal');CCM=null;CCMODE=false;camTZ=1.45;cam.yaw=YAWQ;P.head=YAWQ;ccEl('ccUI').hidden=true;window.RC_MODAL=window.RC_SAFE=false;gameInput&&gameInput.reset();releaseTrip()}}
+ if(g.t>=1){performance.mark('rc-cc-control');document.body.classList.remove('ccm','ccReveal');CCM=null;CCMODE=false;camTZ=1.45;cam.yaw=YAWQ;P.head=YAWQ;ccEl('ccUI').hidden=true;window.RC_MODAL=window.RC_SAFE=false;gameInput&&gameInput.reset();releaseTrip()}}
 
 // ===================== 啟動 =====================
 const wait=()=>new Promise(r=>setTimeout(r,20));
@@ -9942,7 +10002,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   heroReady=focused.then(loadHero)
   groundReady=focused.then(loadGroundTex)
   // 描述包不占模型佇列。慢網、舊版或離線失敗仍走逐檔快取。
-  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=0523d1c79d'),{signal:AbortSignal.timeout?.(3000)})
+  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=3c1f240234'),{signal:AbortSignal.timeout?.(3000)})
    .then(r=>r.ok?r.json():null).catch(()=>null)
  });
  // 下載與建圖並行，模組本身仍由各階段初始化與處理失敗。
@@ -10109,7 +10169,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
  window.__mpHost={setEnchantFX,removeEnchantFX,hitEnchantFX,swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,blocked,teleport,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
  let last=performance.now();const clock=()=>{};
  let MANUAL=false;
- function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);ccmTick(dt);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);motion?.wildlife.show(MOBS,P,gdt,soleGround,R);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;
+ function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);ccmTick(dt,MANUAL);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);motion?.wildlife.show(MOBS,P,gdt,soleGround,R);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;
   if(window.RC_DEV)for(const p of PINS)p.position.y=p.userData.bob+Math.sin(t/500)*.2,p.rotation.y=t/800;questTick(dt,t);tpTick(dt);mineTick(dt);if(LOOT)LOOT.tick(dt,P.X,P.Y,CB.dead);
   WU.uT.value=t/1000;WU.uQ.value=Q.waves||(QN==='low'?0:QN==='mid'?1:2);
   {const k=scene.fog?Math.min(.9,.42+.48*SS(60,600,cam.dist)):0;for(const m of ringMats)m.uniforms.fogK.value=k*(m.k??1)}   // 霧開著時鏡頭拉越遠，遠山越淡（不能比前景清楚）

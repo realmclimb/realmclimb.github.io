@@ -90,11 +90,12 @@ export async function modelCache(versions, progress, background) {
       } catch {
         return blob
       }
-      // CDN 可能在新鍵回傳舊內容。角色和近景略過 HTTP 快取重試一次，仍不符就讓呼叫端回退。
+      // 剛部署時 CDN 可能在新鍵回傳舊內容，而且瀏覽器會把它存一年。略過 HTTP 快取再抓一次，抓對了存進 Cache Storage 就不再碰到那份舊的。
+      // 仍不符：角色和近景讓呼叫端回退，遠景先用著，都不存，下次開頁再核對。
       if (digest !== versions[path]) {
-        if (!strict) return blob
-        if (mode === 'reload') throw Error(path + ' 版本不符')
-        continue
+        if (mode !== 'reload') continue
+        if (strict) throw Error(path + ' 版本不符')
+        return blob
       }
       if (cache && !quotaExceeded)
         try {

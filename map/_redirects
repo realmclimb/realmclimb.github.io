@@ -20,4 +20,4 @@
 /dev/fx/rcv-:hash~* /dev/fx/:splat 200
 # 以下兩條由 dev/build/stamp.py 自動維護
 /ui/orb_frame.png /ui/rcv-28a3f06cba~orb_frame.png 302
-/dev/fx/presets.json /dev/fx/rcv-e1c4ca4ece~presets.json 302
+/dev/fx/presets.json /dev/fx/rcv-4171e8ccae~presets.json 302
