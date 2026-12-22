@@ -107,6 +107,9 @@ function player(T, root, skin, floor) {
   const spinQ = new T.Quaternion(),
     axis = new T.Vector3(),
     local = new T.Quaternion()
+  const thighs = ['Left', 'Right'].map((s) => root.getObjectByName('mixamorig' + s + 'UpLeg'))
+  const raw = [new T.Quaternion(), new T.Quaternion()]
+  let tilt = 0, aligned = false
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
@@ -139,10 +142,16 @@ function player(T, root, skin, floor) {
     prev = x = undefined
     lastStrike = null
     reaction = lean = bank = speed = brace = load = headLag = 0
+    tilt = 0
     feet.reset()
   }
   function restore() {
     if (!applied) return
+    if (aligned) {
+      root.userData.strideSlope = false
+      for (let i = 0; i < 2; i++) thighs[i].quaternion.copy(raw[i])
+      aligned = false
+    }
     pose.restore()
     root.position.copy(base)
     applied = false
@@ -179,6 +188,25 @@ function player(T, root, skin, floor) {
     pose.mix(dt, weight, roll ? 23 : atk ? (atk.code === 0 ? 17 : 26) : 20, hold)
     lastStrike = atk?.done ? atk : null
 
+    // 沿前後腳跨度取下坡角。在髖關節座標內轉動兩腿，下一幀混合前還原。
+    // 高架板面不跟隨板下地形。只讓 support 做下坡的水平鎖腳，避免兩次平移。
+    if (name === 'MH_WALK' && floor && hips && thighs[0] && thighs[1]) {
+      const x = P.X - 600, z = 550 - P.Y
+      const dx = .38 * Math.sin(P.head), dz = -.38 * Math.cos(P.head)
+      const pitch = Math.abs(P.y - floor(x, z)) < .01
+        ? Math.atan(Math.max(0, (floor(x - dx, z - dz) - floor(x + dx, z + dz)) / .76)) : 0
+      tilt = decay(tilt, Math.min(.38, pitch), 30, dt)
+      if (tilt > .0001) {
+        spinQ.setFromAxisAngle(axis.set(1, 0, 0), tilt)
+        local.copy(hips.quaternion).invert().multiply(spinQ).multiply(hips.quaternion)
+        for (let i = 0; i < 2; i++) {
+          raw[i].copy(thighs[i].quaternion)
+          thighs[i].quaternion.premultiply(local)
+        }
+        aligned = true
+        root.userData.strideSlope = true
+      }
+    } else tilt = 0
     // 一般轉身走最短弧，先轉頭再帶動胸口。出刀時在命中前對準，翻滾直接依蹬地方向。
     const err = arc(P.head - yaw)
     const dash = roll && c.dodge.t < 0.085

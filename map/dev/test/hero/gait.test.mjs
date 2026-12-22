@@ -118,3 +118,14 @@ test('停步滑行距離不受幀率影響，前方有落差就立刻停', () =>
   assert.ok(glide(60, 10.53) > .38 && glide(60, 10.53) < .46, String(glide(60, 10.53)));
   assert.equal(glide(60, 10.53, (x, y) => y > .3 ? -2 : 0), 0);
 });
+test('平時按左右轉身走；交戰、鎖定、舉盾、第一人稱維持側移；衝刺一律朝移動方向跑', () => {
+  const src = html.match(/function turnWalk\(f,r,l,sprint\)\{[\s\S]*?\n}/)[0];
+  const at = (o = {}) => runInNewContext('(' + src + ')', { first: !!o.first, pursuedNear: () => !!o.near, CB: { lock: null, guard: false, charge: null, fightT: 0, ...o } });
+  assert.equal(at()(0, 1, 1, false), true);
+  assert.equal(at()(-1, 0, 1, false), false, '單按後退仍倒退走');
+  assert.equal(at()(1, 1, 1.4, false), false, '斜走用偏身');
+  for (const o of [{ lock: {} }, { guard: true }, { charge: {} }, { fightT: 1 }, { near: true }, { first: true }]) assert.equal(at(o)(0, 1, 1, false), false, JSON.stringify(o));
+  assert.equal(at({ fightT: 1 })(0, 1, 1, true), true, '交戰中衝刺');
+  assert.equal(at()(-1, 0, 1, true), true, '往後衝刺會轉身');
+  assert.equal(at({ lock: {} })(0, 1, 1, true), false, '鎖定時照鎖定規則');
+});
