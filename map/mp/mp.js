@@ -20,6 +20,7 @@
    每幀執行的 tick() 不新建物件或陣列（字串、物件只在收到訊息、約每秒 10 次的送出時才建）。 */
 
 import { accepts, progressOf, mergeProgress, perCharacter as PERCHAR } from './progress.mjs';
+import { followMotion } from './follow_motion.mjs';
 import { chatOutbox, receiveChat } from './chat.mjs';
 import { appearance, peerCode } from '../dev/game/cosmetics.mjs';
 import { createWear } from '../dev/game/cosmetic_wear.mjs';
@@ -430,7 +431,9 @@ function sendTick(dt) {
   const ch = once !== SVEC[7] || bp !== SVEC[9] || Math.abs(X - last.X) > 0.03 || Math.abs(Y - last.Y) > 0.03 || Math.abs(h - last.h) > 0.03 || df > 0.03 || n !== last.n || Math.abs(ts - last.ts) > 0.05 || last.rs !== SVEC[8] || (ts === 0 && Math.abs(t - last.t) > 0.03);
   /* 收招後完全站定，若唯一的待機更新遺失，對方只能等房間的整份快照。
      安靜 0.3 秒後補一次循環片段的當前時間。已有後續更新就不補，不增加待機常態流量。 */
-  if (ch) last.confirm = !once && ts > 0 && (n !== last.n || last.ts === 0 || SVEC[7]) ? .3 : 0;
+  // 格擋、蓄力停步不換片段。再送一筆靜止位置，讓收端能區分站定和短缺包。
+  if (ch && (n === 'Sword_Block' || n === H.heavyClip) && Math.hypot(X - last.X, Y - last.Y) > .03) last.confirm = .1;
+  else if (ch) last.confirm = !once && ts > 0 && (n !== last.n || last.ts === 0 || SVEC[7]) ? .3 : 0;
   else {
     if (!(last.confirm > 0)) return;
     last.confirm -= elapsed;
@@ -710,10 +713,11 @@ function ingest(r, s) {
   if (r.ns === 0) { r.x = X; r.y = Y; r.h = h; r.f = f; }
   else {
     const li = (r.hd + NS - 1) % NS;
+    if (r.coastSpeed && now - r.tm[li] < 8) { r.hd = li; r.ns--; } // 補包同時到達只留最後一筆位置
     /* 停了一陣子又開始動：補一筆「剛剛還在原地」，才不會從很久以前的位置滑過來 */
-    if (now - r.tm[li] > 250) push(r, r.tx[li], r.ty[li], r.th[li], r.tf[li], now - SEND_MS);
+    if (now - r.tm[li] > 250 && !(r.coastSpeed && now - r.tm[li] <= INTERP_MS + 300)) push(r, r.tx[li], r.ty[li], r.th[li], r.tf[li], now - SEND_MS);
     /* 跳太遠（傳送、重生）：直接到位 */
-    if (Math.abs(X - r.tx[li]) + Math.abs(Y - r.ty[li]) > 15) { r.ns = 0; r.x = X; r.y = Y; r.h = h; r.f = f; }
+    if (Math.abs(X - r.tx[li]) + Math.abs(Y - r.ty[li]) > 15) { r.ns = 0; r.coastSpeed = 0; r.x = X; r.y = Y; r.h = h; r.f = f; }
   }
   push(r, X, Y, h, f, now);
   /* 動作也跟位置一樣延後 0.15 秒才換（放進小佇列，tick 到時間才套用），起手、落地才會跟位置對得上 */
@@ -1092,7 +1096,7 @@ function tick(dt) {
   const now = performance.now(), P = H.P;
   for (let ri = 0; ri < RL.length; ri++) {
     const r = RL[ri];
-    interp(r, now); animTick(r, now); remoteLegs(r, now);
+    followMotion(r, now, INTERP_MS, interp); animTick(r, now); remoteLegs(r, now);
     const d = Math.hypot(r.x - P.X, r.y - P.Y), vis = d < FAR;
     if (vis !== r.vis) {
       if (vis && r.cc?.hairObj?.userData.f1) { window.F1.resetSim(r.cc.hairObj); r.skip = 6; }
