@@ -8,6 +8,7 @@ const OWNER = 'realm.map.owner'
 const SWITCH = 'realm.map.switch'
 const BACKUP = 'realm.map.local.'
 const SIGNOUT = 'realm.map.signout'
+const KEPT = 'realm.map.auth'   // 換不到新憑證時，登入元件會把手上那份刪掉（服務忙、額度用完也會）。訪客的憑證只有這台有，另外留一份下次再試
 const syncKeys = ['mp_uid','mp_pos','mp_post','mp_saveT','mp_sv','mp_svc','mp_svh','mp_svt','mp_yield','mp_common']
 const ownKey = k => k.startsWith('rc_') || syncKeys.includes(k)
 const conflict = e => /identity_already_exists|identity_already_linked|email_exists|already (?:exists|linked|registered)/i.test([e?.code,e?.message].join(' '))
@@ -15,6 +16,7 @@ const data = r => { if (r?.error) throw r.error; return r.data }
 const wait = p => withTimeout(p, 15000, '登入')
 const google = u => u?.identities?.find(i => i.provider === 'google')
 const linked = u => !!google(u) || u?.app_metadata?.providers?.includes('google')
+const holder = text => { try { return JSON.parse(text)?.user || null } catch { return null } }   // 這份憑證是誰的
 
 export function accountLabel(user) {
   if (!linked(user)) return ''
@@ -97,7 +99,8 @@ function choose(text, ok = '改用 Google 帳號的角色') {
   })
 }
 
-export async function startAccount() {
+// 失敗就丟出去，由 index.html 的 accountStart 決定能不能先玩本機進度，並且再叫一次（job 的說明也在那裡）
+export async function startAccount(job = {}) {
   const $ = id => document.getElementById(id)
   // 12-17 上一頁按了登出：遊戲讀資料、存檔器啟動之前，先照切換帳號的方式備份本機角色（可能有未上雲的進度，不含憑證），再清掉回到訪客
   const signedOut = localStorage.getItem(SIGNOUT)
@@ -105,18 +108,25 @@ export async function startAccount() {
     const mine = localCopy(localStorage)
     if (signedOut !== '?' && Object.keys(mine).length) try { localStorage.setItem(BACKUP + signedOut, JSON.stringify(mine)) } catch (e) {}
     for (const k of Object.keys(mine)) localStorage.removeItem(k)
-    for (const k of [OWNER, SWITCH, SESSION_KEY, SIGNOUT]) localStorage.removeItem(k)
+    for (const k of [OWNER, SWITCH, SESSION_KEY, KEPT, SIGNOUT]) localStorage.removeItem(k)
   }
   const title = $('accountStatus'), login = $('googleLogin')
   const cb = callback(location.href)
   if (cb.returned) history.replaceState(history.state,'',cb.url)
   enableMapPKCE()
+  // 只留、只放回「這份進度的主人」的憑證。登出、換帳號時不能把舊的救回來
+  const owned = () => localStorage.getItem(OWNER) || localStorage.getItem('mp_uid') || ''
+  const ours = text => !!text && holder(text)?.id === owned() && !localStorage.getItem(SIGNOUT) && !localStorage.getItem(SWITCH)
+  if (!localStorage.getItem(SESSION_KEY) && ours(localStorage.getItem(KEPT))) localStorage.setItem(SESSION_KEY, localStorage.getItem(KEPT))
+  let raw = localStorage.getItem(SESSION_KEY)
+  const keep = () => { if (!localStorage.getItem(SESSION_KEY) && ours(raw)) localStorage.setItem(KEPT, raw) }
   const client = await wait(getClient())
   const auth = client.auth
-  const session = async () => data(await wait(auth.getSession())).session?.user
+  if (job.quiet) auth.lastRefreshFailure = null   // 元件對失敗的憑證有一分鐘只回舊答案。重試已經排了間隔，要真的再問一次
+  const session = async () => { const r = await wait(auth.getSession()); keep(); return data(r).session?.user }
   const flow = JSON.parse(sessionStorage.getItem(FLOW) || 'null')
   sessionStorage.removeItem(FLOW)
-  let notice = '', busy = false, menu, leaving = false
+  let notice = '', busy = false, menu, leaving = false, local = false   // local＝登入已失效，先玩本機進度
   const msg = t => { title.textContent = t; if (menu) menu.textContent = t }
   const lock = yes => {
     busy = yes
@@ -139,7 +149,7 @@ export async function startAccount() {
         lock(false)
         return
       }
-      if (!link && !confirmed && localStorage.getItem('rc_name') && !await choose('登入會切換到 Google 帳號的進度。若要保留目前角色並同步，請先繼續冒險，再從遊戲選單綁定。')) {
+      if (!link && !confirmed && localStorage.getItem('rc_name') && !await choose(local ? '登入原本綁定的 Google 帳號，會接回這份進度。登入別的帳號，會改用那個帳號的角色，這台電腦上的角色會另外留一份備份。' : '登入會切換到 Google 帳號的進度。若要保留目前角色並同步，請先繼續冒險，再從遊戲選單綁定。')) {
         lock(false)
         return
       }
@@ -227,18 +237,32 @@ export async function startAccount() {
   // 換碼後才建立共用模組的身分快取，存檔器與對戰連線都從同一個 client 取 UID。
   if (user && (await wait(ensureSession())).id !== user.id) throw new Error('登入身分已變更')
   if (cb.returned && flow?.kind === 'link' && user?.id !== flow.uid) throw new Error('綁定身分不符')
-  if (user && (localStorage.getItem(SWITCH) || (owner && owner !== user.id) || (!owner && linked(user)))) {
-    msg('正在讀取帳號進度…')
-    const row = data(await wait(client.rpc('player_get',{})))
+  const change = user && (localStorage.getItem(SWITCH) || (owner && owner !== user.id) || (!owner && linked(user)))
+  let row
+  if (change) {
+    job.cloud = true
+    if (!job.quiet) msg('正在讀取帳號進度…')
+    row = data(await wait(client.rpc('player_get',{})))
     if ((await session())?.id !== user.id) throw new Error('登入身分已變更')
+  }
+  if (job.left?.()) throw new Error('玩家已先進遊戲')   // 以下到結束都沒有等待：不會在玩家進了遊戲之後才換掉本機資料
+  if (change) {
     activate(localStorage,user.id,row)
     sessionStorage.removeItem('mp_reload')
   } else if (user) localStorage.setItem(OWNER,user.id)
+  if (user) localStorage.removeItem(KEPT)
+  // 有主人、卻沒有可用的憑證。角色還在就先玩本機；雲端那一份等憑證恢復（mp.js 會再試）或重新登入
   if (!user && (owner || localStorage.getItem(SWITCH))) {
-    login.hidden = false
-    login.onclick = () => begin('login',true)
-    msg('登入已失效，請重新登入。尚未同步本機資料。')
-    return new Promise(()=>{})
+    local = !localStorage.getItem(SWITCH) && !!(localStorage.getItem('rc_name') && localStorage.getItem('rc_look'))
+    if (!local && (linked(holder(localStorage.getItem(KEPT))) || localStorage.getItem(SWITCH))) {
+      job.login = true
+      login.hidden = false
+      login.onclick = () => begin('login',true)
+      msg('登入已失效，請重新登入。尚未同步本機資料。')
+      return new Promise(()=>{})
+    }
+    // 只開過標題、還沒有角色的訪客：當新訪客從頭開始。舊身分的版本記號不能帶過去
+    if (!local) for (const k of [...syncKeys, OWNER, KEPT]) localStorage.removeItem(k)
   }
   const label = accountLabel(user)
   login.hidden = !!label
@@ -249,8 +273,8 @@ export async function startAccount() {
   const guestHint = localStorage.getItem('rc_name')
     ? '要保留訪客角色？請先「繼續冒險」，再到遊戲選單綁定 Google。'
     : '訪客若要換裝置遊玩，請先在遊戲選單綁定 Google。'
-  msg([notice,label].filter(Boolean).join('　') || guestHint)
-  let active = user?.id
+  msg([notice, local ? '這台電腦的登入已失效，角色還在。可以先繼續玩，進度存在這台電腦。綁定過 Google 的話，重新登入就會接回雲端。' : label].filter(Boolean).join('　') || guestHint)
+  let active = user?.id || (local ? owner : undefined)
   // 從瀏覽器的上一頁快取回來時，舊遊戲記憶體可能仍是訪客角色。
   window.addEventListener('pageshow', e => {
     if (e.persisted) {
@@ -259,22 +283,27 @@ export async function startAccount() {
     }
   })
   auth.onAuthStateChange((event,s) => {
+    if (s?.user) raw = localStorage.getItem(SESSION_KEY)
     if (event === 'SIGNED_OUT' && leaving) stopSync()
+    else if (event === 'SIGNED_OUT' && local) return   // 本來就沒有登入，只是又試了一次還是不行
     else if (event === 'SIGNED_OUT' || (s?.user && s.user.id !== active && (active || linked(s.user)))) {
+      keep()
       stopSync()
       location.reload()
-    } else if (!active && s?.user) {
+    } else if (s?.user) {
+      local = false
+      if (active) return
       active = s.user.id
       localStorage.setItem(OWNER,active)
     }
   })
   return {
-    linked: !!label,
+    linked: !!label, local,
     mount(dialog) {
       const button = dialog.querySelector('#linkGoogle')
       menu = dialog.querySelector('#accountMenu')
-      menu.textContent = label || '訪客限此瀏覽器。綁定後，可在其他裝置用同一個 Google 帳號登入。'
-      button.hidden = !!label
+      menu.textContent = local ? '登入已失效，進度先存在這台電腦。要登入請回標題畫面。' : label || '訪客限此瀏覽器。綁定後，可在其他裝置用同一個 Google 帳號登入。'
+      button.hidden = !!label || local
       button.onclick = () => begin('link')
       const out = dialog.querySelector('#unlinkGoogle')
       if (out) { out.hidden = !label; out.onclick = logout }
