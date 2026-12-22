@@ -408,9 +408,10 @@ addEventListener('rc:enchant', enchantSync);
 setInterval(enchantSync, 1500);
 setInterval(() => { if (room) idSync(); verifyAll(); hudUpd(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
 /* 連線狀態：連上、斷線、人數變動時更新，另外每 1.5 秒看一次（滿員、放棄重試只記在 stats，沒有事件） */
-const NET = { ever: false, downAt: Date.now(), connectedAt: 0, left: false };
+const NET = { on: false, ever: false, downAt: Date.now(), connectedAt: 0, left: false };
 function hudUpd() {
   if (OFF) return;
+  if (connected !== NET.on) { NET.on = connected; NET.downAt = Date.now(); if (connected) { NET.ever = true; NET.connectedAt = NET.downAt; } }
   hudSet(...statusText(wsPhase({ room: NET.started ? room : true, moved: SV.passive === 'tab', connected, ever: NET.ever, downAt: NET.downAt, connectedAt: NET.connectedAt, error: room?.stats.wsError, now: Date.now() }), nOnline + 1));
 }
 
@@ -420,8 +421,7 @@ const last = { X: 1e9, Y: 1e9, h: 1e9, f: 1e9, n: '', ts: 1, t: 0, once: 0, rs: 
 const r2 = v => Math.round(v * 100) / 100;
 // 重連會先送整份 presence。不能讓其他玩家先看到斷線前的位置，再跳到目前的位置。
 function syncConnection(c) {
-  connected = !!c; NET.downAt = Date.now(); if (c) { NET.ever = true; NET.connectedAt = NET.downAt; }
-  hudUpd();
+  connected = !!c; hudUpd();
   if (c) {
     idSync(true);
     last.X = Infinity; last.acc = SEND_MS; sendTick(0);
