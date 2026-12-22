@@ -443,7 +443,7 @@ function water(s) {
     // 以高度圖近似倒影，只取地形，沒有額外的場景 pass。
     vec2 ray83=reflected.xz*vec2(du.x,-dv.y)/uHT.x;
     float bank83=0.;
-    if(uOK>.5){
+    if(uOK>.5 && uQ<2.5){
       for(int j=1;j<=5;j++){
         float travel=float(j*j)*1.72;
         vec2 at83=tc+ray83*travel;
@@ -452,18 +452,18 @@ function water(s) {
       }
     }
     bank83*=1.-smoothstep(30.,98.,distance(cameraPosition,vW));
-    vec3 tint83=mix(vec3(.135,.56,.44),vec3(.006,.093,.152),smoothstep(.16,2.45,dep));
+    vec3 tint83=mix(vec3(.135,.56,.44),vec3(.006,.093,.152),smoothstep(.07,2.95,dep));
     vec3 bankColor=mix(vec3(.16,.115,.067),vec3(.033,.114,.071),smoothstep(.31,.74,l1));
     vec3 mirror83=mix(sky79,bankColor,bank83);
-    col=mix(col*.71,tint83*(.61+.72*l1),.72);
-    col=mix(col,mirror83,clamp(.075+.68*F+.26*bank83,0.,.88));
+    col=mix(col*.66,tint83*(.66+.48*l1),.61);
+    col=mix(col,mirror83,clamp(.048+.54*F+.21*bank83,0.,.78)*smoothstep(.05,.95,dep));
     `,
     )
     .replace(
       'float crest=dist-',
       `
     float shoal90=1.-smoothstep(.08,.75,dep);
-    col+=vec3(.21,.27,.15)*shoal90*smoothstep(.48,.82,texture2D(tF,r2*.24+vec2(0.,uT*.025)).r);
+    col*=1.-.14*shoal90;
     float lace83=texture2D(tF,p*.39+fd*(fm*.17+uT*.032)).r;
     float crest=dist-`,
     )
