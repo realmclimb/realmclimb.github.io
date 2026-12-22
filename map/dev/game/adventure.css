@@ -160,10 +160,10 @@ body[data-ui] #rcQuest .rcq-book p { font-size:18px; border-top:1px solid var(--
   mask:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 500 76' preserveAspectRatio='none'><g fill='none' stroke='black' stroke-width='1.5'><path d='m0 40 40 9 36-19 16 7 21-6 70 23 83-30 35 12 14-4 49 17 68-27 68 17M0 61l77-19 76 22 36-4 132-19 82 17 97-14M0 70l100-16 84 18 126-10 70-6 120 15'/><circle cx='210' cy='32' r='14'/></g><path d='M294 64V48l14-11 14 11v9h8V27h-5l16-21 15 21h-5v31h3V44h-3l10-15 10 15h-3v17l31 6-59-4-60 5ZM337 32v8h8v-8Z' fill-rule='evenodd'/></svg>") center bottom/100% 100% no-repeat;
 }
 
-/* 屬性與戰鬥數值並排，沿用原本配點預覽與放棄確認的節點。 */
+/* 12-22 能力值改版：左欄能力、右欄主要數值（詳細數據按鈕切換），拿掉配點預覽欄。 */
 body[data-ui] #chPanel:not([hidden]) {
-  width:min(940px,96vw); display:grid; padding:0;
-  grid-template-columns:minmax(0,1fr) minmax(285px,34%);
+  width:min(1080px,96vw); display:grid; padding:0;
+  grid-template-columns:minmax(0,1fr) minmax(360px,40%);
   grid-template-areas:"title title" "tabs tabs" "pts heading" "stats values" "actions actions";
   border-radius:var(--round) !important;
 }
@@ -181,21 +181,27 @@ body[data-ui] #chPanel .cp,body[data-ui] #chPanel h3 {
 body[data-ui] #chPanel .cp span { color:var(--ui-text) !important }
 #chPanel .cp b { color:var(--ui-accent); font:700 24px Cinzel,serif }
 #chPanel h3 { grid-area:heading }
-#chPanel .crs { grid-area:stats; padding:4px 18px 8px }
+#chPanel .crs { grid-area:stats; padding:6px 22px 10px }
 body[data-ui] #chPanel .cr {
-  grid-template-columns:32px auto 88px minmax(0,1fr) auto;
-  gap:1px 10px; padding:9px 2px; align-items:center;
+  /* 數值欄留得下「三位數 → 三位數」加外觀加成（388 → 888 +6）；六列同寬，說明才會對齊。 */
+  grid-template-columns:44px auto 130px minmax(0,1fr) auto;
+  gap:3px 14px; padding:13px 6px; align-items:center;
   border-top:0; border-bottom:1px solid var(--rim);
 }
+#chPanel .cr .ic { grid-row:1/3; align-self:center; width:44px; height:44px; object-fit:contain; filter:drop-shadow(0 2px 3px #0008) }
+body[data-ui] #chPanel .cr .nm { font:700 17px var(--pm-serif); letter-spacing:.04em }
+body[data-ui] #chPanel .cr .val { font:700 19px Cinzel,serif; font-variant-numeric:tabular-nums; white-space:nowrap }
+body[data-ui] #chPanel .cr .eff { font-size:14px }
+#chPanel .cr .btns { display:flex; gap:6px }
 #chPanel .cr:last-child { border-bottom:0 }
 #chPanel .cr:hover,#chPanel .cr:has(.val i) { background:var(--wash) }
 body[data-ui] #chPanel .cr .nm,body[data-ui] #chPanel .cr .val { color:var(--ui-text) !important }
 body[data-ui] #chPanel .cr .eff { color:var(--ui-dim) !important; line-height:1.3 }
-body[data-ui] #chPanel .cr .note { grid-column:2/-1; color:var(--ui-dim) !important; line-height:1.45 }
+body[data-ui] #chPanel .cr .note { grid-column:2/-1; color:var(--ui-dim) !important; line-height:1.45; font-size:13px }
 body[data-ui] #chPanel .cr .note.bad,#chPanel .cd i.dn { color:#ff9889 !important }
 body[data-ui] #chPanel .cr .val i,#chPanel .cd i.up { color:var(--signal) !important }
 #chPanel .cr::before {
-  content:""; grid-row:1/3; align-self:start; margin-top:3px;
+  display:none; content:""; grid-row:1/3; align-self:start; margin-top:3px;
   width:29px; height:29px; background:var(--stat-color,var(--ui-accent));
   mask:var(--stat-art,var(--seal)) center/contain no-repeat;
 }
@@ -342,20 +348,42 @@ body[data-ui] #chPanel h3.ph { grid-area:previewTitle }
 body[data-ui] #chPanel :is(.predict,.note) i { color:var(--signal); font-style:normal }
 body[data-ui] #chPanel :is(.predict,.note) i.dn { color:#ff9889 }
 #chPanel .predict dt { color:var(--ui-dim) }
-@media (min-width:1120px) {
-  body[data-ui] #chPanel:not([hidden]) {
-    width:min(1230px,97vw);
-    grid-template-columns:minmax(0,1fr) 24% 25%;
-    grid-template-areas:"title title title" "tabs tabs tabs" "pts heading previewTitle" "stats values preview" "rules rules rules" "actions actions actions";
-  }
-  body[data-ui] #chPanel .cd { font-size:15px; padding-inline:14px }
+/* 主要數值：生命／體力／魔力一排三格，其餘兩兩一組。詳細數據在同一欄內捲動，不撐高視窗。 */
+body[data-ui] #chPanel h3.cvh { grid-area:heading; justify-content:space-between }
+body[data-ui] #chPanel h3.cvh button {
+  font:600 14px var(--pm-serif); padding:6px 14px; min-height:34px;
+  color:var(--ui-accent) !important; background:var(--wash) !important; border:1px solid var(--ui-edge-dim) !important;
 }
-@media (min-width:921px) and (max-width:1119px) {
-  body[data-ui] #chPanel:not([hidden]) {
-    grid-template-areas:"title title" "tabs tabs" "pts previewTitle" "stats preview" "heading heading" "values values" "rules rules" "actions actions";
-  }
-  body[data-ui] #chPanel .cd { display:grid }
+body[data-ui] #chPanel h3.cvh button[aria-pressed=true] { color:var(--ui-text) !important }
+#chPanel :is(.cv,.cdw) { grid-area:values; border-left:1px solid var(--rim); background:var(--ui-slot) }
+#chPanel .cv { contain:size; display:grid; grid-template-rows:minmax(0,1.15fr) minmax(0,4fr); gap:10px; padding:14px 20px }
+#chPanel .cv :is(.res,.pair) { display:grid; gap:10px; min-height:0 }
+#chPanel .cv .pair { grid-template-rows:repeat(4,minmax(0,1fr)) }
+#chPanel .cv .res { grid-template-columns:repeat(3,minmax(0,1fr)) }
+#chPanel .cv .pair { grid-template-columns:repeat(2,minmax(0,1fr)) }
+#chPanel .cv .kv {
+  display:flex; flex-direction:column; justify-content:center; gap:1px; min-height:56px; padding:6px 14px;
+  border-left:2px solid var(--rim); background:var(--wash); font-variant-numeric:tabular-nums;
 }
+#chPanel .cv .res .kv { min-height:62px; border-left-width:3px; background:rgba(255,255,255,.07) }
+#chPanel .cv .res .kv.hp { border-left-color:#d8695b }
+#chPanel .cv .res .kv.stm { border-left-color:#c9a64e }
+#chPanel .cv .res .kv.mp { border-left-color:#5f8fd6 }
+#chPanel .cv .kv.off { opacity:.6 }
+body[data-ui] #chPanel .cr .val .wb { margin-left:4px; font:600 14px var(--pm-serif); color:var(--signal) !important; font-style:normal }
+body[data-ui] #chPanel .cdw .dnote { margin:0; padding:12px 20px 4px; font-size:13px; line-height:1.6; color:var(--ui-dim) !important }
+body[data-ui] #chPanel .cv .kv span { color:var(--ui-dim) !important; font-size:14px }
+body[data-ui] #chPanel .cv .kv b { color:var(--ui-text) !important; font:700 20px/1.25 Cinzel,serif; white-space:nowrap }
+body[data-ui] #chPanel .cv .kv small { color:var(--ui-dim) !important; font-size:12px; line-height:1.35; white-space:nowrap }
+#chPanel .cv .kv:has(i) { border-left-color:var(--signal) }
+body[data-ui] #chPanel .cv i { font-style:normal; color:var(--signal) !important }
+body[data-ui] #chPanel .cv i.dn { color:#ff9889 !important }
+#chPanel .cdw { contain:size; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--pm-brass) transparent }
+body[data-ui] #chPanel .cdw .cd { grid-area:auto; display:block; border-left:0; padding:10px 20px; font-size:15px; background:none !important }
+#chPanel .cdw .cd div { display:flex; justify-content:space-between; gap:8px; padding:2px 8px; margin-inline:-8px }
+#chPanel .cdw .predict { grid-area:auto; border-left:0; border-top:1px solid var(--rim) }
+#chPanel .cdw .predict .skills { max-height:none; overflow:visible }
+#chPanel .cdw .rules { grid-area:auto; padding:10px 20px 14px }
 
 /* 12-21 21:50 製作人：能力值／稱號頁蓋到下面的快捷列。快捷列開著時，視窗只在快捷列上方的空間置中、底邊不超過快捷列上緣；
    放不下時視窗內捲動，「重設／確認配點」那排固定在視窗底部看得到。--skbar-top＝快捷列上緣到畫面底的距離（index.html 量） */
@@ -370,11 +398,13 @@ body[data-ui]:has(#skBar.on) #chPanel:not([hidden]) .ca { position:sticky; botto
 @media (max-width:920px) {
   body[data-ui] #chPanel:not([hidden]) {
     grid-template-columns:minmax(0,1fr);
-    grid-template-areas:"title" "tabs" "pts" "stats" "previewTitle" "preview" "rules" "actions" "heading" "values";
+    grid-template-areas:"title" "tabs" "pts" "stats" "heading" "values" "actions";
   }
   #chPanel .ct { flex-wrap:wrap }
   #chPanel .ca { flex-wrap:wrap }
-  body[data-ui] #chPanel .cd { border-left:0 }
+  #chPanel :is(.cv,.cdw) { border-left:0 }
+  #chPanel :is(.cv,.cdw) { contain:none }
+  #chPanel .cdw { max-height:60vh }
   body[data-ui] #skBar { --cell:clamp(32px,8.9vw,46px); gap:3px; padding:4px }
 }
 @media (max-width:1000px), (max-height:610px) {
@@ -1206,4 +1236,42 @@ body[data-ui] #chPanel .rcTitleList button[aria-pressed=true] { color:var(--ui-a
   #skWin .row { grid-template-columns:46px minmax(0,1fr); gap:5px 8px }
   #skWin .row > :last-child { grid-column:2; justify-self:start }
   #skWin .sk2tags { flex-wrap:wrap; margin-left:4px }
+}
+
+/* 12-22 能力值改版：畫面不高（1024×768 等）時壓縮列高與內距，六項能力與確認配點不用捲動就看得到。 */
+@media (max-height:960px) and (min-width:921px) {
+  body[data-ui] #chPanel .ct { padding-block:8px }
+  body[data-ui] #chPanel .charTabs button { padding:7px 4px !important }
+  body[data-ui] #chPanel :is(.cp,h3) { padding-block:6px }
+  #chPanel .cp b { font-size:21px }
+  body[data-ui] #chPanel .cr { padding:6px 4px; gap:1px 10px; grid-template-columns:36px auto 118px minmax(0,1fr) auto }
+  #chPanel .cr .ic { width:36px; height:36px }
+  body[data-ui] #chPanel .cr .nm { font-size:16px }
+  body[data-ui] #chPanel .cr .val { font-size:17px }
+  body[data-ui] #chPanel .cr .eff { font-size:13px; line-height:1.25 }
+  body[data-ui] #chPanel .cr .note { font-size:12px; line-height:1.3 }
+  body[data-ui] #chPanel .cr button { min-width:30px; min-height:30px; padding:0 }
+  #chPanel .crs { padding:2px 16px 4px }
+  #chPanel .cv { gap:6px; padding:8px 14px }
+  #chPanel .cv :is(.res,.pair) { gap:6px }
+  #chPanel .cv .kv, #chPanel .cv .res .kv { min-height:0; padding:4px 10px }
+  body[data-ui] #chPanel .cv .kv b { font-size:17px }
+  body[data-ui] #chPanel .cv .kv span { font-size:13px }
+  body[data-ui] #chPanel .ca { padding-block:8px }
+}
+/* 視窗較窄（1024 寬）時三格資源列只有約 115 px，四位數 → 四位數（4116 → 7086）要縮一點才放得下。 */
+@media (max-width:1100px) and (min-width:921px) {
+  #chPanel .cv .res .kv { padding-inline:8px 4px }
+  body[data-ui] #chPanel .cv .res .kv b { font-size:16px }
+}
+/* 視窗更矮（1280×720 等）時收起不影響判斷的說明列，支撐不足的紅字照常顯示。 */
+@media (max-height:740px) and (min-width:921px) {
+  body[data-ui] #chPanel .cr { padding-block:8px }
+  body[data-ui] #chPanel .cr .note:not(.bad) { display:none }
+  #chPanel .cr .ic { width:32px; height:32px }
+  /* 右欄：物防、魔防有第三行小字（受傷比例／尚未生效），那一排給較多高度；其餘三排只有名稱和數值兩行。 */
+  #chPanel .cv { grid-template-rows:minmax(0,1fr) minmax(0,3.45fr) }
+  #chPanel .cv .pair { grid-template-rows:minmax(0,1fr) minmax(0,1.32fr) repeat(2,minmax(0,1fr)) }
+  #chPanel .cv .kv, #chPanel .cv .res .kv { gap:1px; padding-block:2px }
+  body[data-ui] #chPanel .cv .kv span { line-height:1.3 }
 }
