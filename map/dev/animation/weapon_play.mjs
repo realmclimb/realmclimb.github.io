@@ -23,7 +23,8 @@ export function playback(T, clip, bones, objects, palms) {
     key, drop:row.drop, w:0, prev:0,
     parts:Object.entries(row.local).map(([name,v])=>({bone:bones[name], q:Q().fromArray(v).normalize()})),
   })) : []
-  let old = null, age = FADE, first = true
+  const gait = key => key === 'up:Idle' || key === 'up:MH_WALK' || key === 'up:MH_RUN'
+  let old = null, age = FADE, fade = FADE, first = true
   // 換到另一個掛點（手 ↔ 背）時，把舊位置換算到新掛點的座標，交接才不會跳
   const holder = (on) => hands[on] || chest
   function rebase(g, on) {
@@ -36,6 +37,9 @@ export function playback(T, clip, bones, objects, palms) {
     const [key, u] = pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1), id = key || (p ? 'up' : 'dn') + n
     if (old !== id) {
       if (!first) {
+        // 雙刀走跑對側擺幅大。讓步態切換的手速不超過正常跑步的峰值。
+        // 攻擊、拔收、格擋及其他武器仍用原本的過渡長度。
+        fade = clip.balance && gait(old) && gait(id) ? .18 : FADE
         age = 0
         for (const b of balance) b.prev = b.w
         from.forEach((q, j) => q.copy(shown[j]))
@@ -45,7 +49,7 @@ export function playback(T, clip, bones, objects, palms) {
       old = id
     }
     age += dt
-    const k = first ? 1 : T.MathUtils.smoothstep(age, 0, FADE)
+    const k = first ? 1 : T.MathUtils.smoothstep(age, 0, fade)
     for (const b of balance) {
       const w = b.w = b.prev + ((key === b.key ? 1 : 0) - b.prev) * k
       if (!w) continue

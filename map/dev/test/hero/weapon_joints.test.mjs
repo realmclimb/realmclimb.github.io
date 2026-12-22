@@ -96,3 +96,27 @@ for (const name of ['twm', 'twf']) test(name + ' 雙刀握把、肘角與腕角�
     elbows[0].forEach((a, i) => assert.ok(Math.abs(a + elbows[1][i] - 106) < 1))
   }
 })
+
+for (const name of ['twm','twf']) test(name + ' 待機走跑雙向切換在各步相皆連續', () => {
+  const clip = { ...tracks[name], data: read(name), width: 48 }
+  const rates = { Idle: 1, MH_WALK: 1.682, MH_RUN: 1.9136 }
+  for (const src of Object.keys(rates)) for (const dst of Object.keys(rates)) {
+    if (src === dst) continue
+    for (let j = 0; j < 40; ++j) {
+      const { root, bones } = rig()
+      const parts = clip.gear.map(() => new T.Group())
+      parts.forEach(o => bones.Spine2.add(o))
+      const play = playback(T, clip, bones, parts, [() => {}, () => {}])
+      let prev
+      for (let i = 0; i < 16; ++i) {
+        const key = i ? dst : src, dur = SEC[key]
+        play(1, key, act((j / 40 * dur + i * rates[key] / 60) % dur, dur), 1 / 60)
+        root.updateMatrixWorld(true)
+        const now = parts.map(o => o.getWorldPosition(V()))
+        if (prev) now.forEach((v,k) => assert.ok(v.distanceTo(prev[k]) < .14,
+          src + ' → ' + dst + ' 步相 ' + j + '/40 第 ' + i + ' 格'))
+        prev = now
+      }
+    }
+  }
+})
