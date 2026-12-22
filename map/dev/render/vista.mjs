@@ -25,9 +25,9 @@ export function createVista(T, { renderer, terrain, trees, boxes }) {
     for (const m of made) { stage.remove(m); m.geometry.dispose(); m.dispose() }
     made = []
     const round = tree.filter(e => e.t === 'oak' || e.t === 'birch'), cone = tree.filter(e => e.t === 'fir' || e.t === 'pine')
-    put(new T.IcosahedronGeometry(1, 1), round, e => { o.position.set(e.x - 600, e.h + e.s * .66, 550 - e.y); o.rotation.set(0, e.r, 0); o.scale.set(e.s * .42, e.s * .33, e.s * .40) })
+    put(new T.IcosahedronGeometry(1, 1), round, e => { o.position.set(e.x - 600, e.h + e.s * .66, 550 - e.y); o.rotation.set(0, e.r, 0); o.scale.set(e.s * .37, e.s * .22, e.s * .35) })
     put(new T.CylinderGeometry(.06, .09, 1, 5), round, e => { o.position.set(e.x - 600, e.h + e.s * .25, 550 - e.y); o.rotation.set(0, 0, 0); o.scale.set(e.s * .8, e.s * .5, e.s * .8) })
-    put(new T.ConeGeometry(1, 1, 7), cone, e => { o.position.set(e.x - 600, e.h + e.s * .56, 550 - e.y); o.rotation.set(0, e.r, 0); o.scale.set(e.s * .20, e.s * .88, e.s * .20) })
+    put(new T.ConeGeometry(1, 1, 7), cone, e => { o.position.set(e.x - 600, e.h + e.s * .56, 550 - e.y); o.rotation.set(0, e.r, 0); o.scale.set(e.s * .15, e.s * .80, e.s * .15) })
     put(new T.BoxGeometry(1, 1, 1), solid, e => { o.position.set(e.x - 600, (e.lo + e.hi) / 2, 550 - e.y); o.rotation.set(0, e.a, 0); o.scale.set(e.w, Math.max(.1, e.hi - e.lo), e.d) })
   }
   const box = new T.Box3(), p = new T.Vector3()
@@ -50,7 +50,7 @@ export function createVista(T, { renderer, terrain, trees, boxes }) {
     camera.near = Math.max(1, -box.max.z - 20); camera.far = -box.min.z + 20
     camera.updateProjectionMatrix()
     // 斜照時每格涵蓋的地面較長，偏移跟著放大，山坡不會出現條紋。
-    bias.value = (.55 + .9 / Math.max(.16, dir.y)) / (camera.far - camera.near)
+    bias.value = (1.7 + .9 / Math.max(.16, dir.y)) / (camera.far - camera.near)
     matrix.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(camera.projectionMatrix).multiply(camera.matrixWorldInverse)
     const old = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, reset = renderer.info.autoReset
     renderer.shadowMap.autoUpdate = false; renderer.info.autoReset = false

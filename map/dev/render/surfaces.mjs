@@ -281,8 +281,9 @@ function ground(sh, s, land) {
   sh.uniforms.seconds91 = land.seconds
   sh.uniforms.contacts90 = land.contacts
   sh.uniforms.hearth90 = land.hearth
+  sh.uniforms.rich96 = land.rich
   return (
-    'uniform vec3 contacts90[4],hearth90,eye91;\n' +
+    'uniform vec3 contacts90[4],hearth90,eye91;uniform float rich96;\n' +
     ridge91 +
     meadow91 +
     litter +
@@ -332,6 +333,15 @@ function ground(sh, s, land) {
     float height83=(value83-.44)*.087+grain83*.019-path83*cracks83*.022;
     float lit83=relief83(vWp,normalize(vWn),height83);
     c*=1.+lit83*.65+grain83*.43;
+    // 超高起，路面、岩地、裸土近看再多一層細顆粒與凹凸，貼近也不糊。
+    if(rich96>.5){
+      float close96=(1.-smoothstep(9.,26.,distance(eye91,vWp)))*(1.-.75*land83);
+      if(close96>.01){
+        float fine96=(texture2D(tDi,mat2(.6,-.8,.8,.6)*q*1.9).r-.62)*.62+(texture2D(tG,q*3.1).r-.66)*.5;
+        float lit96=relief83(vWp,normalize(vWn),fine96*.034);
+        c*=1.+close96*(lit96*(.85+.25*rich96)+fine96*.42);
+      }
+    }
     c*=mix(vec3(1.),vec3(.84,.97,.97)+vec3(.19,.11,-.05)*smoothstep(.55,.84,nLo),land83);
     float forestFloor=forest91(q)*smoothstep(.72,.95,normalize(vWn).y)
        *(1.-smoothstep(.02,.45,vAw.z+vAw.w+vAw.y+path83));

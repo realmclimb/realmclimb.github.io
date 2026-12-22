@@ -54,7 +54,7 @@ float distantShade(float z){
   float a=turn+float(i)*2.399963,r=sqrt((float(i)+.5)/6.)*1.7;
   hit+=step(texture2D(vistaZ,p.xy+vec2(cos(a),sin(a))*r*vistaTexel).x,p.z-vistaBias);
  }
- return hit/6.*(1.-inside)*(1.-smoothstep(300.,680.,z));
+ return hit/6.*(1.-inside)*(1.-smoothstep(170.,560.,z));
 }
 vec3 settle(vec3 c,vec4 a){
  // 直射陽光下的面只壓一點，背光面壓足。遮蔽帶一點物體本身的顏色，避免變成髒灰。
@@ -85,7 +85,7 @@ void main(){
  if(hasVista>.5&&z<680.){
   // 本來就背光的面已經夠暗，只壓受光面。
   float far=distantShade(z)*solar*smoothstep(.10,.38,dot(c,vec3(.2126,.7152,.0722)));
-  c*=mix(vec3(1.),vec3(.55,.63,.74),far);
+  c*=mix(vec3(1.),vec3(.50,.60,.72),far);
  }
  if(hasAround>.5){
   c=settle(c,surround(z));occ*=.45;
