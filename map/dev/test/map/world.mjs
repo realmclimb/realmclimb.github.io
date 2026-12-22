@@ -62,7 +62,7 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
  prepare(R){WOLFMOD={R};mateless=true},
  scanGrass(emit){const Q=QUAL.extreme,st=Q.spacing;for(let j=0;j<=1100/st;j++)for(let i=0;i<=1200/st;i++){
  const hx=hash(i,j),hy=${grass.replace('Math.hypot(x-grassX,y-grassY)>RAD||','')}
- const sd=Math.hypot(x-HOME0[0],y-HOME0[1]);emit(x,y,h,(.7+hy*.6)*(sd<14?L(.3,1,SS(5,14,sd)):1)*(ri===11?1.25:1))}},THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
+ const sd=Math.hypot(x-HOME0[0],y-HOME0[1]);emit(x,y,h,(.7+hy*.6)*(sd<14?L(.3,1,SS(5,14,sd)):1)*(ri===11?1.25:1))}},THREE,scene,camera,G,SL,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},
   get LEN(){return {walk:WALK.length}}}
