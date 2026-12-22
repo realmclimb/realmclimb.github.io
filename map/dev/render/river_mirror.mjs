@@ -5,6 +5,39 @@ uniform sampler2D bankScene;
 uniform highp sampler2D bankZ;
 uniform vec2 lens,nearFar;
 uniform float mirrorTier,mirrorGamma;
+uniform vec4 riverPiers[6],riverLights[4];
+// 偏移量只在柱邊作用，流向座標原點保持不動，避免流場在轉角跳相。
+vec2 current(vec2 p,vec2 along,vec2 across,inout float foam){
+ vec2 offset=vec2(0.);
+ for(int i=0;i<6;i++){
+  vec4 post=riverPiers[i];
+  vec2 delta=p-post.xy;
+  if(post.w<=0.||dot(delta,delta)>12.)continue;
+  float x=dot(delta,across),y=dot(delta,along);
+  float edge=length(delta)-post.z;
+  float side=abs(x)-post.z-.26*max(0.,y);
+  float wake=exp(-side*side*17.)*smoothstep(-.3,.6,y)*(1.-smoothstep(.5,3.2,y));
+  float bow=1.-smoothstep(.04,.42,abs(edge));
+  float curl=sin(7.*y-uT*5.+x*3.);
+  offset+=vec2(-clamp(x*4.,-1.,1.)*.29,.17*curl)*(bow+wake)*post.w;
+  foam=max(foam,post.w*(bow*.69+wake*(.38+.24*curl)));
+ }
+ return offset;
+}
+float reflectedLamp(vec2 p,vec2 wave){
+ float energy=0.;
+ for(int i=0;i<4;i++){
+  vec4 l=riverLights[i];
+  if(l.w<=0.)continue;
+  vec2 d=p-cameraPosition.xz;
+  float t=dot(d,l.xy);
+  float width=.23+.046*t;
+  float side=(dot(d,vec2(-l.y,l.x))+wave.x*width*2.)/max(.1,width);
+  float u=t/l.z;
+  energy+=l.w*max(0.,1.-side*side)*smoothstep(.12,.55,u)*(1.-smoothstep(.8,1.65,u));
+ }
+ return energy*smoothstep(-.09,.14,wave.y+.45*wave.x);
+}
 vec2 projectBank(vec3 p){
  return .5+.5*lens*p.xy/max(.001,-p.z);
 }
@@ -14,6 +47,18 @@ float gapBank(vec3 p){
 }
 vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
  vec3 origin=(viewMatrix*vec4(vW,1.)).xyz;
+ // 同一張解析後的色彩與深度，不追加場景 pass。偏移到前景或螢幕外時退回原水色。
+ if(dep<3.6 && origin.z> -38.){
+  vec3 bent=origin+mat3(viewMatrix)*vec3(N.x,0.,N.z)*min(dep,1.7)*1.45;
+  vec2 sampleUV=projectBank(bent);
+  float vis=1.-smoothstep(.46,.5,max(abs(sampleUV.x-.5),abs(sampleUV.y-.5)));
+  if(vis>0. && gapBank(bent)<-.03){
+   vec3 bed=texture2D(bankScene,sampleUV).rgb;
+   if(mirrorGamma>.5)bed=sRGBToLinear(vec4(bed,1.)).rgb;
+   float pass=vis*(1.-smoothstep(.2,3.6,dep))*(1.-smoothstep(23.,38.,-origin.z));
+   water=mix(water,bed*vec3(.19,.55,.53),.48*pass*(1.-F));
+  }
+ }
  vec3 ray=mat3(viewMatrix)*reflect(-V,normalize(mix(vec3(0.,1.,0.),N,mirrorTier>1.5?.105:.19)));
  if(ray.z>-.05||origin.z< -125.)return water;
  vec2 uv=projectBank(ray);
@@ -49,27 +94,69 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
  if(mirrorTier>1.5&&weight>.001){
    vec2 d=vec2(.00065+.0025*abs(N.x),.00035);
    c=c*.52+.24*(texture2D(bankScene,uv-d).rgb+texture2D(bankScene,uv+d).rgb);
-   weight=min(.92,weight*1.27);
+   weight=min(.79,weight*1.09);
  }
  if(mirrorGamma>.5)c=sRGBToLinear(vec4(c,1.)).rgb;
  return mix(water,c*vec3(.76,.91,.98),weight);
 }
 `
 export function mirrorShader(base) {
-  return base
-    .replace('void main(){', trace + 'void main(){')
-    // 遠岸反射的射線會放大高頻水紋，細浪只保留一小部分，其餘仍用在高光與泡沫。
-    .replace('vec2 gsum=vec2(0.);','vec2 gsum=vec2(0.),bankWaves=vec2(0.);')
-    .replace('gsum+=n.yz*amp*frq*fade;', 'gsum+=n.yz*amp*frq*fade;if(o==1)bankWaves=gsum;')
-    .replace('vec2 gw=gsum.x*nd+gsum.y*fd;', 'vec2 gw=gsum.x*nd+gsum.y*fd;bankWaves=bankWaves.x*nd+bankWaves.y*fd;')
-    .replace(
-      'float hl=smoothstep(.62',
-      `if(mirrorTier>.5){
+  return (
+    base
+      .replace('void main(){', trace + 'void main(){')
+      .replace(
+        'vec2 q1=vec2',
+        `
+ float wake=0., caustic=0.;
+ vec2 warp=current(p,fd,nd,wake);
+ vec2 q1=warp+vec2`,
+      )
+      // pp 已是橫流、順流的局部座標。每層相位也必須跟著座標旋轉。
+      .replace(
+        'for(int o=0;',
+        `
+ pp+=warp;
+ drift=vec2(.035,.15+sp*1.75);
+ for(int o=0;`,
+      )
+      .replace('frq*=2.13;', 'drift=mat2(.8,.6,-.6,.8)*drift;frq*=2.13;')
+      .replace(
+        'a*=smoothstep(0.,.18,dep)',
+        `
+ // 石牆與水面的交線不取偏移後的倒影，以接觸陰影及斷續白沫收邊。
+ if(mirrorTier>.5 && cd<50.){
+  vec3 origin=(viewMatrix*vec4(vW,1.)).xyz;
+  float contact=(1.-smoothstep(.04,.44,abs(gapBank(origin))))*smoothstep(.45,1.,dep)*(1.-smoothstep(34.,50.,cd));
+  col*=1.-.64*contact;
+  wake=max(wake,contact*.42);
+ }
+ float white=min(.64,wake*smoothstep(.18,.71,fm+.29*fm2));
+ col=mix(col,vec3(.69,.85,.84)*(1.-.85*riverNight),white);
+ a=max(a,white);
+ if(uQ>3.5){
+  // 交錯波面形成水底光紋，天陰、深水和遠景收淡。
+  float filigree=1.-smoothstep(.014,.12+.007*cd,abs(caustic));
+  col+=vec3(.052,.101,.072)*filigree*(1.-uWc)*(1.-riverNight)*smoothstep(.1,.62,dep)
+    *(1.-smoothstep(1.2,3.8,dep))*(1.-smoothstep(7.,21.,cd));
+  float rainRing=length(N.xz-dryNormal);
+  col+=vec3(.54,.72,.78)*min(.48,rainRing*1.65)*(1.-.68*riverNight);
+  if(riverNight>.01)col+=vec3(1.,.49,.17)*reflectedLamp(p,N.xz)*riverNight;
+ }
+ a*=smoothstep(0.,.18,dep)`,
+      )
+      // 遠岸反射的射線會放大高頻水紋，細浪只保留一小部分，其餘仍用在高光與泡沫。
+      .replace('vec2 gsum=vec2(0.);', 'vec2 gsum=vec2(0.),bankWaves=vec2(0.);')
+      .replace('gsum+=n.yz*amp*frq*fade;', 'gsum+=n.yz*amp*frq*fade;if(o==1)bankWaves=gsum;if(o==2||o==3)caustic+=n.x;')
+      .replace('vec2 gw=gsum.x*nd+gsum.y*fd;', 'vec2 gw=gsum.x*nd+gsum.y*fd;bankWaves=bankWaves.x*nd+bankWaves.y*fd;')
+      .replace(
+        'float hl=smoothstep(.62',
+        `if(mirrorTier>.5){
         vec3 broad=normalize(vec3(-bankWaves.x*str,1.,-bankWaves.y*str));
         col=riverMirror(col,V,mix(broad,N,.16),F,dep);
       }
       float hl=smoothstep(.62`,
-    )
+      )
+  )
 }
 
 export function riverMirror(T, renderer, water, waters) {
@@ -126,5 +213,179 @@ export function riverMirror(T, renderer, water, waters) {
       u.mirrorTier.value = 0
       while (installed) waters[--installed].m.onBeforeRender = T.Object3D.prototype.onBeforeRender
     },
+  }
+}
+
+// 橋樁、涉水與燈影共用已有的碰撞格、角色和場景光源。水花只在第一次踩水時建立。
+export function waterActivity(T, { scene, camera, WU, emitters, COLS, CELL, waterAt, gridH, ring, P, MOBS }) {
+  const eye = camera.position,
+    posts = WU.riverPiers.value,
+    lights = WU.riverLights.value
+  const near = new Set(),
+    feet = new WeakMap()
+  let lastTide,
+    x0 = Infinity,
+    z0 = Infinity,
+    mode,
+    now = 0,
+    next = 0,
+    generation = 0
+  function obstructions() {
+    const x = eye.x + 600,
+      y = 550 - eye.z
+    near.clear()
+    for (let a = Math.floor((x - 32) / CELL); a <= Math.floor((x + 32) / CELL); a++)
+      for (let b = Math.floor((y - 32) / CELL); b <= Math.floor((y + 32) / CELL); b++) {
+        const cell = COLS.get(a * 1000 + b)
+        if (cell) for (const c of cell) if ((c.circle || c.mesh) && c.r < 3) near.add(c)
+      }
+    const found = []
+    for (const c of near) {
+      const d = Math.hypot(c.x - x, c.y - y)
+      if (d > 32) continue
+      const h = waterAt(c.x, c.y)
+      if (h <= gridH(c.x, c.y) || c.top < h || c.base > h) continue
+      found.push({ c, d })
+    }
+    found.sort((a, b) => a.d - b.d)
+    for (let i = 0; i < posts.length; i++) {
+      const p = posts[i],
+        hit = found[i]
+      if (!hit) p.w = 0
+      else p.set(hit.c.x - 600, 550 - hit.c.y, hit.c.r * 0.76, Math.min(1, (32 - hit.d) / 10))
+    }
+    x0 = eye.x
+    z0 = eye.z
+  }
+  function reflections(lit, signals, tower, thresholds) {
+    for (const l of lights) l.w = 0
+    if (lit <= 0) return
+    const add = (x, h, z, power) => {
+      const dx = x - eye.x,
+        dz = z - eye.z,
+        d = Math.hypot(dx, dz)
+      if (d < 0.5 || d > 120 || power <= 0) return
+      // 反射軸在相機與燈的連線上，水面交點按兩端離水高度內分。
+      const level = waterAt(eye.x + 600 + dx * 0.5, 550 - eye.z - dz * 0.5)
+      const y = level < -100 ? 0 : level
+      if (eye.y <= y || h <= y) return
+      const reach = (d * (eye.y - y)) / (eye.y + h - 2 * y)
+      const strength = (power * lit) / (1 + 0.0016 * d * d)
+      let slot = lights[0]
+      for (const l of lights) if (l.w < slot.w) slot = l
+      if (slot.w < strength) slot.set(dx / d, dz / d, Math.max(0.8, reach), strength)
+    }
+    if (tower && thresholds?.x < 1e4) {
+      const mid = (thresholds.x + thresholds.y) * 0.5
+      add(
+        tower.x,
+        mid + (thresholds.x - thresholds.y) * (lastTide === 'high' ? 1 : lastTide === 'low' ? -1 : 0),
+        tower.z,
+        3.4,
+      )
+    }
+    for (const [x, h, z, k] of emitters) {
+      if (signals?.some((l) => l.halo.parent.position.x === x && l.halo.parent.position.z === z)) continue
+      add(x, h, z, k * 0.46)
+    }
+    if (signals)
+      for (const l of signals) {
+        const p = l.halo.parent.position
+        add(p.x, p.y, p.z, 3.5 * l.size * l.lvl)
+      }
+  }
+  const count = 72,
+    xyz = new Float32Array(count * 3),
+    speed = new Float32Array(count * 3)
+  const age = new Float32Array(count).fill(1)
+  let drops,
+    cursor = 0
+  function splash(x, y, z) {
+    if (!drops) {
+      const g = new T.BufferGeometry()
+      g.setAttribute('position', new T.BufferAttribute(xyz, 3))
+      drops = new T.Points(
+        g,
+        new T.PointsMaterial({ color: 0xc2ebef, size: 0.055, transparent: true, opacity: 0.68, depthWrite: false }),
+      )
+      drops.renderOrder = 3
+      drops.frustumCulled = false
+      scene.add(drops)
+    }
+    for (let i = 0; i < 6; i++) {
+      const j = cursor++ % count,
+        a = j * 2.4
+      age[j] = 0
+      xyz[3 * j] = x
+      xyz[3 * j + 1] = y
+      xyz[3 * j + 2] = z
+      speed[3 * j] = Math.sin(a)
+      speed[3 * j + 1] = 1.2 + 0.27 * (j % 4)
+      speed[3 * j + 2] = Math.cos(a)
+    }
+  }
+  function foot(key, x, y, z) {
+    if ((x - eye.x) ** 2 + (z - eye.z) ** 2 > 28 * 28) return
+    let s = feet.get(key)
+    if (!s || s.generation !== generation || now - s.t > 0.35) {
+      feet.set(key, { x, z, t: now, step: now, generation })
+      return
+    }
+    const d = Math.hypot(x - s.x, z - s.z)
+    s.x = x
+    s.z = z
+    s.t = now
+    if (d < 0.012 || d > 2 || now < s.step) return
+    const h = waterAt(x + 600, 550 - z)
+    if (h < y - 0.02 || h > y + 1.65 || h <= gridH(x + 600, 550 - z)) return
+    s.step = now + 0.32
+    if (key !== P || h - gridH(x + 600, 550 - z) <= 0.25) ring(x + 600, 550 - z, h, 0.12, 0.78, 0.72, 0.35)
+    splash(x, h + 0.04, z)
+  }
+  return (dt, q, tide, lit, remotes, signals, tower, thresholds) => {
+    const reset = tide !== lastTide || mode !== q
+    if (reset) {
+      lastTide = tide
+      mode = q
+      generation++
+      age.fill(1)
+      if (drops) drops.visible = false
+      next = 0
+    }
+    if (q !== 'extreme' && q !== 'ultra') return
+    if (reset || Math.abs(x0 - eye.x) + Math.abs(z0 - eye.z) > 1) obstructions()
+    if (q !== 'extreme') return
+    now += dt
+    reflections(lit, signals, tower, thresholds)
+    if (now >= next) {
+      next = now + 0.065
+      foot(P, P.X - 600, P.y, 550 - P.Y)
+      for (const m of MOBS)
+        if (m.g?.visible && !m.hide && !m.cb?.dead) {
+          const p = m.g.position
+          foot(m, p.x, p.y, p.z)
+        }
+      if (remotes)
+        for (const r of remotes.values())
+          if (r.g?.visible) {
+            const p = r.g.position
+            foot(r, p.x, p.y, p.z)
+          }
+    }
+    if (!drops) return
+    let active = false
+    for (let i = 0; i < count; i++) {
+      const k = i * 3
+      if (age[i] >= 1 || (age[i] += dt) > 0.204 * speed[k + 1]) {
+        xyz[k + 1] = -1e4
+        continue
+      }
+      active = true
+      xyz[k] += dt * speed[k]
+      xyz[k + 1] += dt * (speed[k + 1] - 9.8 * (age[i] - 0.5 * dt))
+      xyz[k + 2] += dt * speed[k + 2]
+    }
+    drops.visible = active
+    if (active) drops.geometry.attributes.position.needsUpdate = true
   }
 }
