@@ -4,6 +4,7 @@ import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createBountyBoard } from './bounty_board.mjs'
+import { createSideQuests } from './side_quests.mjs'
 
 // ---------- 假的 DOM ----------
 function el(tag) {
@@ -70,6 +71,8 @@ globalThis.innerHeight = 720
 const { mountSideUI } = await import('./side_ui.mjs')
 const bdata = JSON.parse(readFileSync(new URL('./bounty_board.json', import.meta.url)))
 const act2 = JSON.parse(readFileSync(new URL('./bounty_act2.json', import.meta.url)))
+const sdata = JSON.parse(readFileSync(new URL('./side_quests.json', import.meta.url)))
+const createSide = () => createSideQuests(sdata, { key: 's', storage: mem() })
 const mem = () => {
   const m = new Map()
   return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)) }
@@ -111,4 +114,52 @@ test('正式模式不公開隱藏任務引擎：side_game 只在有示範工具�
   assert.doesNotMatch(api, /^\s*hidden,\s*$/m)
   const hg = readFileSync(new URL('./hidden_game.mjs', import.meta.url), 'utf8')
   assert.match(hg, /tools: demo \? tools : null,/)
+})
+
+test('防身練習：在「支線」分頁最下面，不算支線數、不上追蹤卡；按鍵讀目前設定；待領時有領取鈕；沒打過不顯示', async () => {
+  const { practiceHow } = await import('./side_ui.mjs')
+  const { createPractice } = await import('./practice.mjs')
+  const lab = (o) => (a) => o[a]
+  assert.match(practiceHow('parry', lab({ guard: 'K' }), false), /前一瞬間按下 K/)
+  assert.match(practiceHow('dodge', lab({ dodge: '空白鍵' }), false), /前一瞬間按下 空白鍵/)
+  assert.match(practiceHow('dodge', lab({ dodge: '—' }), false), /還沒設定按鍵/)
+  assert.match(practiceHow('parry', lab({ guard: 'K' }), true), /「擋」/)
+  mock.timers.enable({ apis: ['setInterval', 'setTimeout'] })
+  try {
+    const side = createSide()
+    const board = createBountyBoard(bdata, { key: 'b', storage: mem() })
+    let full = true
+    const practice = createPractice({ storage: mem(), pay: () => (full ? { ok: false, why: 'room' } : { ok: true }) })
+    let tab
+    const root = el('div')
+    const ui = mountSideUI({ side, board, practice, root, qui: { busy: false, chat: () => true, notify() {}, refresh() {}, addTab: (t) => ((tab ??= t), () => {}) } })
+    const draw = () => {
+      const box = el('div')
+      tab.render(box, { rerender() {} })
+      return box
+    }
+    const row = (b) => find(b, (n) => n.tag === 'button' && /防身練習/.test(n.textContent))[0]
+    assert.equal(row(draw()), undefined)
+    const before = find(root, (n) => n.id === 'rcSideTrack')[0].textContent
+    practice.hit('parry', {}, 1)
+    let b = draw()
+    assert.match(row(b).textContent, /精準格擋 1／3・完美閃避 0／3/)
+    assert.match(b.textContent, /已完成　0 \/ 2/)
+    row(b).onclick()
+    b = draw()
+    assert.match(b.textContent, /不做也不影響故事/)
+    assert.match(b.textContent, /150 經驗　速效藥水 ×2/)
+    ui.renderTrack()
+    assert.equal(find(root, (n) => n.id === 'rcSideTrack')[0].textContent, before)
+    for (let i = 0; i < 3; i++) practice.hit('parry', {}, i), practice.hit('dodge', {}, i)
+    b = draw()
+    const claim = find(b, (n) => n.tag === 'button' && n.textContent === '領取獎勵')[0]
+    assert.ok(claim)
+    full = false
+    claim.onclick({ stopPropagation() {} })
+    assert.match(draw().textContent, /已領取/)
+    ui.destroy()
+  } finally {
+    mock.timers.reset()
+  }
 })
