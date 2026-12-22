@@ -68,21 +68,21 @@ JS = r"""({walk,until,mash})=>{
   const pop=()=>{const a=open[0],b=open.pop();if(open.length){open[0]=b;let i=0;for(;;){let c=2*i+1;if(c>=open.length)break;if(c+1<open.length&&open[c+1][0]<open[c][0])c++;if(open[c][0]>=open[i][0])break;[open[c],open[i]]=[open[i],open[c]];i=c}}return a};
   while(open.length&&n++<120000){const[,i,j]=pop();const k=i*4096+j;if(h(i,j)<=r){best=k;break}
    for(let a=-1;a<=1;a++)for(let b=-1;b<=1;b++){if(!a&&!b)continue;let g=cell(i+a,j+b);const close=Math.hypot(i+a-s[0],j+b-s[1])<4;if(g==null){if(!close)continue;g=d.walkTop((i+a)*1.5,(j+b)*1.5,999)}const g0=cell(i,j);if(!close&&g0!=null&&Math.abs(g-g0)>1.1*Math.hypot(a,b))continue;if(!close&&a&&b&&(cell(i+a,j)==null||cell(i,j+b)==null))continue;
-    let near=0;for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])if(cell(i+a+u,j+b+v)==null)near=.8;
+    let near=0;for(const[u,v]of[[1,0],[-1,0],[0,1],[0,-1]])if(cell(i+a+u,j+b+v)==null)near=3;
     const q=(i+a)*4096+j+b,c=cost.get(k)+1.5*Math.hypot(a,b)*(1+near+(cell(i+a,j+b)==null?6:0));if(c<(cost.get(q)??1e9)){cost.set(q,c);came.set(q,k);push([c+h(i+a,j+b),i+a,j+b])}}}
   if(best==null)return null;const L=[];for(let k=best;k!==undefined;k=came.get(k))L.unshift([Math.floor(k/4096)*1.5,(k%4096)*1.5]);return L}
  const keys=on=>{d.keys.KeyW=on;d.keys.ShiftLeft=on&&!walk&&!R.walk};
  async function go(X,Y,r,until){let L=path(P.X,P.Y,X,Y,Math.max(1,r-.6));if(!L){R.log.push('無路 '+[P.X|0,P.Y|0,X|0,Y|0]);return false}
   let i=0,stall=0,lx=P.X,ly=P.Y,t0=R.t,ni=0,nt=R.t;
-  while(Math.hypot(P.X-X,P.Y-Y)>r){if(until&&until())break;if(R.see&&(tt+ct).includes(R.see)){keys(false);R.stop='see';return false}if(R.see)await new Promise(r=>setTimeout(r,110));if(R.t-t0>240){keys(false);R.log.push('走太久 '+[P.X,P.Y,X,Y,L.length,i].map(v=>Math.round(v*10)/10));return false}
+  while(Math.hypot(P.X-X,P.Y-Y)>r){if(until&&until())break;if(R.see&&(tt+ct).includes(R.see)){keys(false);R.stop='see';return false}if(R.see)await new Promise(r=>setTimeout(r,110));if(R.t-t0>150){keys(false);R.log.push('走太久 '+[P.X,P.Y,X,Y,L.length,i].map(v=>Math.round(v*10)/10));return false}
    // 走偏到橋底下（頭頂有橋面）：先退到旁邊沒有橋面的地方再重找路，同真人會做的事
-   if(P.onG&&d.walkTop(P.X,P.Y,999)-P.y>1.2){let b=null,bd=99;for(let a=-9;a<=9;a++)for(let c=-9;c<=9;c++){const u=P.X+a,w=P.Y+c,h=d.walkTop(u,w,999),D=Math.hypot(a,c);if(D>1&&D<bd&&Math.abs(h-P.y)<D*.7&&!d.blocked(u,w,h)){bd=D;b=[u,w]}}
+   if(R.t-nt>1.5&&P.onG&&d.walkTop(P.X,P.Y,999)-P.y>1.2){let b=null,bd=99;for(let a=-9;a<=9;a++)for(let c=-9;c<=9;c++){const u=P.X+a,w=P.Y+c,h=d.walkTop(u,w,999),D=Math.hypot(a,c);if(D>1&&D<bd&&Math.abs(h-P.y)<D*.7&&!d.blocked(u,w,h)){bd=D;b=[u,w]}}
     if(!R.under)R.log.push('走到橋下 '+[P.X|0,P.Y|0]);R.under=(R.under||0)+1;if(b){d.cam.yaw=Math.atan2(b[0]-P.X,b[1]-P.Y)+(R.under%5===4?1.2:0);keys(true);tick(18);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;continue}}
-   while(i<L.length-1&&Math.hypot(P.X-L[i][0],P.Y-L[i][1])<1.1)i++;if(i!==ni){ni=i;nt=R.t}
+   while(i<L.length-1&&Math.hypot(P.X-L[i][0],P.Y-L[i][1])<.8)i++;if(i!==ni){ni=i;nt=R.t}
    // 卡在欄杆角繞著同一個路徑點打轉（真人看得到欄杆不會這樣）：兩秒沒前進就往旁邊讓開再重找路
    if(R.t-nt>2&&i<L.length-1){for(const w of[-1,1,-2,2,3]){const u=Math.atan2(L[i][0]-P.X,L[i][1]-P.Y)+w*.8,gx=P.X+Math.sin(u)*1.6,gy=P.Y+Math.cos(u)*1.6;if(!d.blocked(gx,gy,d.walkTop(gx,gy,999))){d.cam.yaw=u;keys(true);tick(8);break}}memo.set(Math.round(L[i][0]/1.5)*4096+Math.round(L[i][1]/1.5),null);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;nt=R.t;continue}
-   const[a,b]=i>=L.length-1?[X,Y]:L[i];d.cam.yaw=Math.atan2(a-P.X,b-P.Y);keys(true);tick(3);
-   if(Math.hypot(P.X-lx,P.Y-ly)<.12){if(++stall>8){memo.set(Math.round((P.X+Math.sin(d.cam.yaw)*1.2)/1.5)*4096+Math.round((P.Y+Math.cos(d.cam.yaw)*1.2)/1.5),null);d.cam.yaw+=1.6*(Math.random()<.5?-1:1);tick(12);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;stall=0}}else stall=0;lx=P.X;ly=P.Y;
+   const[a,b]=i>=L.length-1?[X,Y]:L[i];d.cam.yaw=Math.atan2(a-P.X,b-P.Y);keys(true);tick(i<L.length-1&&Math.hypot(P.X-a,P.Y-b)<2.2?1:3);
+   if(Math.hypot(P.X-lx,P.Y-ly)<.03){if(++stall>8){memo.set(Math.round((P.X+Math.sin(d.cam.yaw)*1.2)/1.5)*4096+Math.round((P.Y+Math.cos(d.cam.yaw)*1.2)/1.5),null);d.cam.yaw+=1.6*(Math.random()<.5?-1:1);tick(12);L=path(P.X,P.Y,X,Y,Math.max(1,r-.6))||L;i=0;stall=0}}else stall=0;lx=P.X;ly=P.Y;
    if(((R.t*30)|0)%60<3)await new Promise(r=>setTimeout(r,0))}
   keys(false);tick(4);return true}
  // 打野獸：走近、面向、一直按攻擊；看到牠起手時有六成五的機會舉盾擋住（--mash 完全不擋）。學會重斬後會放
@@ -102,7 +102,8 @@ JS = r"""({walk,until,mash})=>{
  const read=lines=>lines.reduce((s,l)=>s+l.length/9+.6,0);
  const say=async()=>{const v=__quest.view();if(!v.dialog)return false;if(R.hold==='dialog')return true;const s=read(v.dialog.lines);R.t+=s;R.read=(R.read||0)+s;
   // 真的點「下一句」「接受任務」或第一個選項
-  if(v.quest+'.'+v.step==='04.3'){R.tr=[];R.clock(true)}for(let i=0;i<60&&__quest.view().dialog;i++){const cs=document.querySelectorAll('.rcq-modal[open] .rcq-choice'),b=cs[R.pick]||cs[0]||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
+  for(let i=0;i<60&&__quest.view().dialog;i++){const cs=document.querySelectorAll('.rcq-modal[open] .rcq-choice'),b=cs[R.pick]||cs[0]||document.querySelector('.rcq-modal[open] .rcq-go');if(b)b.click();else R.log.push('對話框沒有按鈕');await new Promise(r=>setTimeout(r,200))}
+  if(v.quest+'.'+v.step==='04.3'){R.tr=[];R.clock(true)}   // 對話框防連點用真實時間，關掉之後才換成遊戲時間
   if(__quest.view().dialog)R.log.push('對話關不掉');tick(R.tr?1:8);return true};
  R.step=async()=>{   // 走一步任務；回傳目前是哪一步
   const v0=__quest.view();if(!v0.quest||v0.quest>=until)return R.done=true;
@@ -121,7 +122,7 @@ JS = r"""({walk,until,mash})=>{
   if(R.hold==='dialog'&&__quest.view().dialog){R.stop='dialog';return at}
   await say();tick(R.tr&&R.tr.length<9?1:10);
   // 演出中（點燈、撞台）等鏡頭回來
-  R.rows.push({at,on:m.on,text:v0.objective,sec:+(R.t-t0).toFixed(1),read:+R.read.toFixed(1),dist:Math.round(R.path-d0),ways:R.toasts.slice(n0).filter(q=>/^(蓋文在城門|草叢裡|郵袋破縫|露米在後頭|越往東|河岸這一帶|街上的人)/.test(q[1])).map(q=>Math.round(q[2]-d0)),end:+R.t.toFixed(1),hp:Math.round(d.CB.hp),falls:R.falls||0,lv:__grow.get().lv});
+  R.rows.push({at,on:m.on,text:v0.objective,sec:+(R.t-t0).toFixed(1),read:+R.read.toFixed(1),dist:Math.round(R.path-d0),ways:R.toasts.slice(n0).filter(q=>/^(蓋文在城門|草叢裡|郵袋破縫|露米在後頭|越往東|石板路上|風裡有|街上的人)/.test(q[1])).map(q=>Math.round(q[2]-d0)),end:+R.t.toFixed(1),hp:Math.round(d.CB.hp),falls:R.falls||0,lv:__grow.get().lv});
   return at}
 }"""
 
