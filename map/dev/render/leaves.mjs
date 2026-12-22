@@ -11,7 +11,7 @@ export const SHAPE = {
   oak: [.27, .115, .62, .16], birch: [.23, .098, .55, .24], fir: [.34, .040, .42, .46], pine: [.34, .040, .42, .46],
 }
 // 依三角形面積灑點。固定亂數，重整後每棵樹長得一樣；任何前綴都平均分布。
-export function scatter(geometry, count, seed = 1) {
+export function scatter(geometry, count, seed = 1, bottom = .12) {
   const p = geometry.attributes.position.array, n = geometry.attributes.normal.array, t = geometry.attributes.uv.array
   const ix = geometry.index?.array, tris = (ix ? ix.length : p.length / 3) / 3
   let s = seed >>> 0
@@ -23,7 +23,7 @@ export function scatter(geometry, count, seed = 1) {
     const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2]
     // 地面附近的樹幹、樹根不灑
     const low = (p[a + 1] + p[b + 1] + p[c + 1]) / 3
-    if (low > .12) total += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
+    if (low > bottom) total += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx)
     sums[i] = total
   }
   const at = new Float32Array(count * 3), up = new Float32Array(count * 3), uv = new Float32Array(count * 2)
@@ -166,7 +166,7 @@ export function createLeaves(T, { scene, wind }) {
     for (const part of [1, .34]) {
       const n = Math.ceil(conf.count * part), g = foliage(T, geometry, n)
       if (part < 1) { const a = g.attributes.leaf.array; for (let i = 3; i < a.length; i += 4) a[i] *= part }
-      const cap = part === 1 ? 14 : conf.trees, im = new T.InstancedMesh(g, mat, cap)
+      const cap = conf.trees, im = new T.InstancedMesh(g, mat, cap)
       im.instanceColor = new T.InstancedBufferAttribute(new Float32Array(cap * 3), 3)
       im.count = 0; im.visible = false; im.frustumCulled = false; im.receiveShadow = true; im.name = '樹葉 ' + kind
       if (depth) { im.castShadow = true; im.customDepthMaterial = depth }
@@ -186,8 +186,8 @@ export function createLeaves(T, { scene, wind }) {
     for (const k in kinds) for (const m of kinds[k].meshes) m.count = 0
     for (let i = 0; i < picks.length && i < (conf?.trees || 0); i++) {
       const e = picks[i], pair = kinds[e.kind].meshes
-      // 17.6 m 外保留率已低於 0.62，33 m 外低於 0.34
-      const im = e.d < 34 && pair[0].count < pair[0].instanceMatrix.count ? pair[0] : pair[1]
+      // 34 m 外保留率已低於 0.34，兩級畫出來的葉片完全相同；只看距離，不因排名互換而跳動。
+      const im = e.d < 34 ? pair[0] : pair[1]
       if (im.count >= im.instanceMatrix.count) continue
       im.instanceMatrix.array.set(e.m, im.count * 16)
       im.instanceColor.setXYZ(im.count++, e.r, e.g, e.b)
@@ -197,5 +197,7 @@ export function createLeaves(T, { scene, wind }) {
       if (m.visible) m.instanceMatrix.needsUpdate = m.instanceColor.needsUpdate = true
     }
   }
-  return { quality, bind, begin, add, end, group, kinds, eye, get tier() { return tier } }
+  // 自動保護：先拿掉葉片投影，樹冠主陰影還在。
+  function cast(on) { for (const k in kinds) if (kinds[k].depth) for (const m of kinds[k].meshes) m.castShadow = on }
+  return { quality, cast, bind, begin, add, end, group, kinds, eye, get tier() { return tier } }
 }

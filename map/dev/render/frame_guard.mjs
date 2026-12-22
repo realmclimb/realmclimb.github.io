@@ -213,15 +213,27 @@ export function meter(tier, change, probe={hz:0}) {
 }
 
 // 只在切檔或顯示器倍率改變時建表，略過硬體上限造成的相同級距。
-export function levels(q, tiers, dpr) {
+// 總像素上限：高倍率或 4K 螢幕本來就夠細，超取樣自動縮小，避免第一格就把顯示記憶體吃光。
+export function scaleFor(tier, dpr, width, height) {
+  const want = Math.min(tier.pr, dpr * (tier.ss || 1))
+  if (!tier.budget || !width || !height) return want
+  return Math.max(Math.min(want, 1), Math.min(want, Math.sqrt(tier.budget / (width * height))))
+}
+export function levels(q, tiers, dpr, width = 0, height = 0) {
   const high = tiers.high, base = tiers[q]
-  const list = [{ cloud:q, mirror:true, glow:q==='extreme', shadow:base.sm, ratio:Math.min(dpr*(base.ss||1),base.pr) }]
+  const list = [{ cloud:q, mirror:true, glow:q==='extreme', ao:q, leaf:q==='extreme', shadow:base.sm, ratio:scaleFor(base,dpr,width,height) }]
   function add(diff) {
     const last = list.at(-1)
     if (Object.keys(diff).some(key=>last[key]!==diff[key])) list.push({...last,...diff})
   }
   // 超取樣最先退一級，畫面內容不變，只是邊緣稍粗。
-  if (base.ss>1) add({ratio:Math.max(Math.min(high.pr,dpr),list[0].ratio-dpr*.25)})
+  if (base.ss>1) {
+    add({ratio:Math.min(list[0].ratio,Math.max(dpr,list[0].ratio-dpr*.25))})
+    add({ratio:Math.min(list[0].ratio,dpr)})
+  }
+  // 接著退這一版新加的重效果：遮蔽取樣、葉片投影。
+  if (q==='extreme') add({ao:'ultra'})
+  add({leaf:false})
   // 4060 Ti 暴雨 74 fps，先讓極限退至超高的 32 步與較小雲緩衝。
   if (q==='extreme') add({cloud:'ultra'})
   else add({cloud:'high'})
@@ -231,6 +243,7 @@ export function levels(q, tiers, dpr) {
     add({shadow:Math.min(base.sm,tiers.ultra.sm)})
     add({cloud:'high'})
   }
+  add({ao:'high'})
   add({shadow:Math.min(base.sm,high.sm)})
   const floor = Math.min(high.pr,dpr)
   for (let r=list.at(-1).ratio; r>floor; r-=.25) add({ratio:Math.max(floor,r-.25)})
@@ -255,7 +268,7 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   document.getElementById('rcGpu').after(label)
 
   let q, dpr, plan, clock, index, skip, notified = false
-  const api = { tick, select, current:null, status:()=>({ hz:probe.hz, enabled, active:!!clock, level:index }) }
+  const api = { tick, select, current:null, status:()=>({ hz:probe.hz, enabled, active:!!clock, level:index, last:!!plan&&index===plan.length-1 }) }
   function apply() {
     const state = api.current = plan[index]
     const s = sun.shadow
@@ -294,7 +307,7 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
       document.getElementById('rcFrameNotice')?.remove()
       return
     }
-    plan = levels(q,tiers,dpr)
+    plan = levels(q,tiers,dpr,innerWidth,innerHeight)
     clock = meter(q==='extreme'?75:100,change,probe)
     apply()
   }

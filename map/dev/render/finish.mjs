@@ -16,7 +16,8 @@ uniform sampler2D lightField, glowNear, glowFar, around;
 uniform vec2 aroundCell,lens;
 uniform highp sampler2D vistaZ;
 uniform mat4 vistaFromEye,nearFromEye;
-uniform float vistaBias,hasVista,vistaTexel;
+uniform float vistaBias,hasVista,vistaTexel,mirrorGain;
+uniform vec3 upEye,airTone;
 uniform float hasAround,dark,bounceGain,shadeGain;
 varying vec2 coord;
 float eye(vec2 p){
@@ -56,6 +57,41 @@ float distantShade(float z){
  }
  return hit/6.*(1.-inside)*(1.-smoothstep(170.,560.,z));
 }
+// 石板與積水的倒影：沿反射方向在畫面深度裡走，碰到什麼就映出什麼；走出畫面改映天色。
+vec3 pavement(vec3 c,vec3 avg,float z,float gloss){
+ vec3 e=vec3((coord*2.-1.)*lens*z,-z),v=normalize(e);
+ float fr=.05+.95*pow(1.-max(dot(-v,upEye),0.),4.);
+ float amount=gloss*fr*mirrorGain;
+ if(amount<.012)return c;
+ // 石面不是玻璃：依顏色起伏微微擾動，越遠越散。
+ float bump=dot(c-avg,vec3(.6));
+ vec3 r=normalize(reflect(v,normalize(upEye+vec3(bump,0.,-bump)*.22*(1.-gloss*.7))));
+ float t=.12+.05*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))),last=0.,found=0.;
+ vec2 q=coord;
+ for(int i=0;i<22;i++){
+  vec3 p=e+r*t;
+  if(p.z>-.12)break;
+  vec2 s=(p.xy/-p.z)/lens*.5+.5;
+  if(s.x<0.||s.x>1.||s.y<0.||s.y>1.)break;
+  float gap=-p.z-eye(s);
+  if(gap>0.&&gap<.22+t*.30){
+   float a=last,b=t;
+   for(int k=0;k<5;k++){float m=(a+b)*.5;vec3 h=e+r*m;vec2 w=(h.xy/-h.z)/lens*.5+.5;if(-h.z-eye(w)>0.){b=m;q=w;}else a=m;}
+   found=1.;t=b;break;
+  }
+  last=t;t*=1.29;
+ }
+ vec2 rim=smoothstep(vec2(0.),vec2(.09),q)*(1.-smoothstep(vec2(.91),vec2(1.),q));
+ found*=rim.x*rim.y*(1.-smoothstep(16.,34.,t));
+ vec3 hit=airTone;
+ if(found>.01){
+  float soft=(1.6+(1.-gloss)*26.*min(1.,t/z*1.6));
+  vec2 o=vec2(.35,1.)*soft*pixel;
+  hit=.28*texture2D(image,q).rgb+.18*(texture2D(image,q+o).rgb+texture2D(image,q-o).rgb+texture2D(image,q+vec2(o.x,-o.y)).rgb+texture2D(image,q-vec2(o.x,-o.y)).rgb);
+  hit=mix(airTone,hit,found);
+ }
+ return mix(c,hit,min(.82,amount)*(1.-smoothstep(38.,60.,z)));
+}
 vec3 settle(vec3 c,vec4 a){
  // 直射陽光下的面只壓一點，背光面壓足。遮蔽帶一點物體本身的顏色，避免變成髒灰。
  float y=dot(c,vec3(.2126,.7152,.0722));
@@ -84,6 +120,8 @@ void main(){
  if(extra>.5){
   occ+=cavity((h*2.+v)*r*.22,z)+cavity((h-v*2.)*r*.22,z)+cavity((h*2.-v)*r*.22,z)+cavity((h+v*2.)*r*.22,z);
  }
+ float gloss=1.-texture2D(image,coord).a;
+ if(mirrorGain>.01&&gloss>.02&&z<60.)c=pavement(c,avg,z,gloss);
  if(hasVista>.5&&z<680.){
   // 本來就背光的面已經夠暗，只壓受光面。
   float far=distantShade(z)*solar*smoothstep(.10,.38,dot(c,vec3(.2126,.7152,.0722)));
@@ -164,6 +202,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     glowFar: { value:null },
     around: { value:null }, aroundCell: { value:new T.Vector2(1,1) }, hasAround: { value:0 }, dark: { value:0 }, bounceGain: { value:.34 }, shadeGain: { value:1 }, lens: { value:new T.Vector2() },
     vistaZ: { value:null }, vistaFromEye: { value:new T.Matrix4() }, nearFromEye: { value:new T.Matrix4() },
+    mirrorGain: { value:0 }, upEye: { value:new T.Vector3() }, airTone: { value:new T.Vector3(.6,.72,.85) },
     vistaBias: { value:0 }, hasVista: { value:0 }, vistaTexel: { value:0 },
   }
   const material = new T.ShaderMaterial({
@@ -250,7 +289,11 @@ export function finishPass(T, renderer, water, waters, trim = '') {
         uniforms.vistaBias.value=far.bias.value
         uniforms.vistaTexel.value=1/far.map.value.image.width
       }
-      const near=trim==='noao'?null:shade.draw(view,q,w,h,px)
+      uniforms.mirrorGain.value=trim==='noglass'?0:q==='extreme'?(guard?.mirror===false?.6:1.15):q==='ultra'?.5:0
+      const i=view.matrixWorldInverse.elements, sky=scene.fog?.color
+      uniforms.upEye.value.set(i[4],i[5],i[6])
+      if(sky)uniforms.airTone.value.set(sky.r,sky.g,sky.b)
+      const near=trim==='noao'?null:shade.draw(view,guard?.ao||q,w,h,px)
       uniforms.bounceGain.value=q==='extreme'?.72:.36
       uniforms.shadeGain.value=q==='high'?.72:.92
       uniforms.around.value=near;uniforms.hasAround.value=near?1:0

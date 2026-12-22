@@ -30,18 +30,16 @@ export function blades(count, size, rows, far) {
   }
   return { pos, seed, index }
 }
-const common = `
-attribute vec3 seed;
-attribute vec2 cellAt;
+// 草、花、螢火蟲共用：地面高度、可生長遮罩、戰鬥提示的避讓範圍。
+export const field = `
 uniform highp sampler2D turfG;
 uniform sampler2D turfM;
 uniform vec4 turfSet;
 uniform vec3 turfFoot;
-uniform vec4 turfZone[8];
-uniform vec2 turfZoneR[8];
+uniform vec4 turfZone[9];
+uniform vec2 turfZoneR[9];
 uniform int turfZones;
 uniform float uT;
-varying float vTip;
 vec3 turfUp,turfPos,turfTint,turfLand;
 float turfHash(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
 // 回傳該點地面高度，順便算好地面法線與底色。跟地形三角面同一條對角線，葉根不會浮空或埋進土裡。
@@ -59,7 +57,7 @@ float turfFloor(vec2 q){
 // 怪物的攻擊預警與鎖定環範圍內草先伏倒，地上的紅圈、紅線一定看得清楚。
 float turfClear(vec2 q){
  float k=1.;
- for(int n=0;n<8;n++){
+ for(int n=0;n<9;n++){
   if(n>=turfZones)break;
   vec2 to=q-turfZone[n].xy,line=turfZone[n].zw;
   float along=clamp(dot(to,line)/max(dot(line,line),1e-4),0.,1.);
@@ -68,6 +66,7 @@ float turfClear(vec2 q){
  return k;
 }
 `
+const common = 'attribute vec3 seed;\nattribute vec2 cellAt;\nvarying float vTip;\n' + field
 const head = common + `
 void turfGrow(){
  vec3 eye=(-viewMatrix[3].xyz)*mat3(viewMatrix);
@@ -175,7 +174,7 @@ void turfGrow(){
   turfPos.xz+=vec2(-look.y,look.x)*position.x*max(.0045,d*turfSet.y*.5)*step(.001,grow);
   turfTint=turfLand*mix(vec3(.5,.62,.3),vec3(.8,.95,.45),stem);
  }else{
-  float size=(kind<.55?.052:.044)*(.8+.5*r2)*step(.001,grow)*min(1.,grow*2.)*(1.+smoothstep(10.,40.,d)*.7);
+  float size=(kind<.55?.052:.044)*(.8+.5*r2)*step(.001,grow)*min(1.,grow*2.)*smoothstep(.2,.8,turfClear(q))*(1.+smoothstep(10.,40.,d)*.7);
   // 花面朝上，微微轉向太陽與鏡頭。
   vec3 face=normalize(turfUp+vec3(-.32,0.,.25)+vec3(-look.x,0.,-look.y)*.55+vec3(bend.x,0.,bend.y)*1.4);
   vec3 u=normalize(cross(face,vec3(0.,0.,1.))),v=cross(u,face);
@@ -202,7 +201,7 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
   }
   terrain()
   const u = { turfG: { value: field }, turfM: { value: mask }, turfSet: { value: new T.Vector4(40, .001, 1, 0) }, turfFoot: foot, uT: wind,
-    turfZone: { value: Array.from({ length: 8 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 8 }, () => new T.Vector2()) }, turfZones: { value: 0 } }
+    turfZone: { value: Array.from({ length: 9 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 9 }, () => new T.Vector2()) }, turfZones: { value: 0 } }
   const dress = (name, code) => {
     const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
     material.name = name
@@ -335,31 +334,34 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
     }
     return n
   }
-  // 每個預警：圓心、方向線段（圓形與扇形為零）、半徑。鍵相同就漸入，消失後草慢慢站起來。
-  const zones = new Map()
+  // 每個預警：圓心、方向線段（圓形與扇形為零）、半徑。list 已照急迫程度排好：
+  // 前八名一定當格生效，其餘讓位；鎖定環（key 為 lock）有自己的第九格。
+  const zones = new Map(), wanted = new Set()
   function flatten(list, dt) {
-    for (const z of zones.values()) z.live = false
+    wanted.clear()
+    let n = 0
+    for (const e of list) if (e.key === 'lock' || n < 8) { if (e.key !== 'lock') n++; wanted.add(e.key) }
+    for (const [key, z] of zones) { z.live = wanted.has(key) }
     for (const e of list) {
+      if (!wanted.has(e.key)) continue
       let z = zones.get(e.key)
       if (!z) {
-        // 名額滿了就收回正在退場的，新預警一定當格生效。list 已照急迫程度排好。
-        if (zones.size >= 8) {
-          let old = null
-          for (const [key, q] of zones) if (!q.live && !list.some(a => a.key === key) && (old === null || q.k < zones.get(old).k)) old = key
-          if (old === null) continue
-          zones.delete(old)
+        if (e.key !== 'lock') {
+          let used = 0, old = null
+          for (const [key, q] of zones) if (key !== 'lock') { used++; if (!q.live && (old === null || q.k < zones.get(old).k)) old = key }
+          if (used >= 8) zones.delete(old)
         }
         zones.set(e.key, z = { k: 0 })
       }
-      Object.assign(z, e, { live: true })
+      z.x = e.x; z.z = e.z; z.dx = e.dx; z.dz = e.dz; z.r = e.r; z.live = true
     }
-    let n = 0
+    let i = 0
     for (const [key, z] of zones) {
       z.k = Math.max(0, Math.min(1, z.k + dt * (z.live ? 9 : -1.8)))
       if (!z.k && !z.live) { zones.delete(key); continue }
-      u.turfZone.value[n].set(z.x, z.z, z.dx, z.dz); u.turfZoneR.value[n++].set(z.r, z.k)
+      u.turfZone.value[i].set(z.x, z.z, z.dx, z.dz); u.turfZoneR.value[i++].set(z.r, z.k)
     }
-    u.turfZones.value = n
+    u.turfZones.value = i
   }
   function update(camera, height, budget = 1.6) {
     if (!set) return

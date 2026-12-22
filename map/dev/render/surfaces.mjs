@@ -284,7 +284,7 @@ function ground(sh, s, land) {
   sh.uniforms.rich96 = land.rich
   sh.uniforms.sun96 = land.toSun
   return (
-    'uniform vec3 contacts90[4],hearth90,eye91,sun96;uniform float rich96;float slab96=0.,rise96=0.;\n' +
+    'uniform vec3 contacts90[4],hearth90,eye91,sun96;uniform float rich96;float slab96=0.,rise96=0.,groove96=0.;\n' + (s.includes('float wet96') ? '' : 'float wet96=0.;\n') +
     ridge91 +
     meadow91 +
     litter +
@@ -344,6 +344,7 @@ function ground(sh, s, land) {
       }
       // 石板：縫凹下去、板面微凸，留給最後一步算反光。
       slab96=max(path83,.55*vAw.y);
+      groove96=cracks83;
       rise96=(value83-.44)*.10-cracks83*.045+fine96*.012;
     }
     c*=mix(vec3(1.),vec3(.84,.97,.97)+vec3(.19,.11,-.05)*smoothstep(.55,.84,nLo),land83);
@@ -395,20 +396,35 @@ function ground(sh, s, land) {
       .replace('vec3(.68,.44,.26)', 'vec3(1.06,.72,.43)')
       .replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
 #if __VERSION__ >= 300
+    // 相鄰像素的差要在分支外先算好，石板邊界才不會讀到沒算過的值。
+    vec3 px=dFdx(vWp),py=dFdy(vWp),n0=normalize(vWn);
+    vec2 dr=vec2(dFdx(rise96),dFdy(rise96));
+    float gloss96=0.;
     if(slab96>.02){
-      vec3 px=dFdx(vWp),py=dFdy(vWp),n0=normalize(vWn);
       vec3 ra=cross(py,n0),rb=cross(n0,px);float det=dot(px,ra);
-      float span=max(length(px),length(py)),keep=1.-smoothstep(.03,.16,span);
-      vec3 n1=normalize(n0-keep*sign(det)*(ra*dFdx(rise96)+rb*dFdy(rise96))/max(abs(det),1e-6));
+      float span=max(length(px),length(py)),keep=1.-smoothstep(.010,.055,span);
+      vec3 slope=sign(det)*(ra*dr.x+rb*dr.y)/max(abs(det),1e-6);
+      // 坡度設上限：細沙粒不會一格亮一格暗，只留石板邊緣的大起伏。
+      slope*=min(1.,.42/max(length(slope),1e-4));
+      vec3 n1=normalize(n0-keep*slope);
       vec3 v1=normalize(eye91-vWp),h1=normalize(v1+sun96);
       float nh=max(dot(n1,h1),0.),fr=pow(1.-max(dot(n1,v1),0.),5.);
       vec3 beam=reflectedLight.directDiffuse/max(diffuseColor.rgb,vec3(.05));
       // 斜面差：石板邊緣受光面亮、背光面暗
-      outgoingLight+=reflectedLight.directDiffuse*clamp((dot(n1,sun96)-dot(n0,sun96))*1.5,-.55,.6)*slab96;
-      outgoingLight+=beam*slab96*(.16*pow(nh,26.)+.10*pow(nh,90.)*rich96)*(.35+.65*smoothstep(.2,.6,dot(diffuseColor.rgb,vec3(.33))));
+      outgoingLight+=reflectedLight.directDiffuse*clamp((dot(n1,sun96)-dot(n0,sun96))*1.5,-.5,.5)*slab96;
+      outgoingLight+=beam*slab96*(.17*pow(nh,mix(9.,24.,keep)))*(.35+.65*smoothstep(.2,.6,dot(diffuseColor.rgb,vec3(.33))));
       vec3 sky1=mix(vec3(.30,.34,.38),vec3(.36,.52,.80),clamp(reflect(-v1,n1).y,0.,1.));
-      outgoingLight+=sky1*(reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.05)))*slab96*(.025+.34*fr)*(.6+.4*rich96);
+      outgoingLight+=sky1*(reflectedLight.indirectDiffuse/max(diffuseColor.rgb,vec3(.05)))*slab96*(.025+.20*fr);
+      // 透明度欄位借給後製當「像鏡子的程度」：磨亮的石板面高，石縫低。
+      gloss96=slab96*(.62-.45*groove96)*(.7+.3*smoothstep(.3,.6,dot(diffuseColor.rgb,vec3(.33))));
     }
+    // 雨天積水：低窪處連成一灘一灘，像鏡子；其餘濕地只有薄薄一層。
+    if(wet96>.01){
+      float pool=smoothstep(.665,.73,texture2D(tG,vWp.xz*.031).r*.6+texture2D(tG,vWp.xz*.11+.37).r*.4)*smoothstep(.95,.995,n0.y)*smoothstep(.15,.5,slab96+vAw.x+.6*vAw.z);
+      outgoingLight*=1.-.42*wet96*pool;
+      gloss96=max(gloss96,wet96*mix(.34*clamp(slab96+.6*vAw.x,0.,1.),1.,pool));
+    }
+    diffuseColor.a=1.-clamp(gloss96,0.,.98);
 #endif
     gl_FragColor = vec4( outgoingLight, diffuseColor.a );`)
   )
@@ -532,6 +548,10 @@ function shade(sh, s, sun, kind, land, m) {
        vColor.xyz*=pasture91(${coord})*mix(vec3(1.),vec3(.94,.81,.68),clearing91(${coord}));`,
       )
   }
+  if (u.ivyMap) return s.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `
+    outgoingLight+=reflectedLight.indirectDiffuse*vec3(.50,.56,.34);
+    outgoingLight+=reflectedLight.directDiffuse*vec3(.22,.28,.05)*vBlade;
+    gl_FragColor = vec4( outgoingLight, diffuseColor.a );`)
   if (u.leafMap) {
     // 樹葉：背光面有天光滲進來，逆光的葉尖透亮。
     return s.replace('gl_FragColor = vec4( outgoingLight, diffuseColor.a );', `

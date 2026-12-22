@@ -18,10 +18,12 @@ export function createVista(T, { renderer, terrain, trees, boxes }) {
     im.frustumCulled = false
     stage.add(im); made.push(im)
   }
+  // 道具同數量換位置也要重建，連座標一起比。
+  const mark = l => l.reduce((s, e) => (s * 31 + e.x * 7.3 + e.y * 3.1) % 1e9, l.length)
   function build() {
-    const tree = trees(), solid = boxes()
-    if (tree.length === planted && solid.length === built) return
-    planted = tree.length; built = solid.length; dirty = true
+    const tree = trees(), solid = boxes(), a = mark(tree), b = mark(solid)
+    if (a === planted && b === built) return
+    planted = a; built = b; dirty = true
     for (const m of made) { stage.remove(m); m.geometry.dispose(); m.dispose() }
     made = []
     const round = tree.filter(e => e.t === 'oak' || e.t === 'birch'), cone = tree.filter(e => e.t === 'fir' || e.t === 'pine')
