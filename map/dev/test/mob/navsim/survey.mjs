@@ -24,6 +24,8 @@ export function objects(map, n, seed = 3) {
   for (const l of map.rockGrid.values()) for (const e of l) put(e.radius > 1.2 ? '岩石 大' : e.radius > 0.6 ? '岩石 中' : '岩石 小', { x: e.x, y: e.y, r: e.radius, c: e })
   for (const l of map.CVG.values()) for (const e of l) if (e.t === 'sb') put('灌木', { x: e.x, y: e.y, r: e.s * 0.82, c: e })
   for (const w of map.WALK) { const k = Math.min(w.hl, w.hw) > 0.9 && w.hl > 3 ? (w.sf === 'stone' ? '石板橋、步道' : '橋、棧道') : null; if (k) for (const s of [-1, 0, 1]) put(k, { x: w.x + s * w.hl * w.c, y: w.y + s * w.hl * w.s, r: w.hw, c: w }) }
+  // 樁屋：板上、板下是同一個平面座標，分開測
+  for (const [kind, l] of [...all]) if (/W3/.test(kind)) for (const o of l) for (const w of map.WALK) if (w.th && Math.hypot(w.x - o.x, w.y - o.y) < 12 && Math.max(w.ta ?? w.top, w.tb ?? w.top) > 1.6) { put('樁屋 板上', { x: w.x, y: w.y, r: 1, up: ((w.ta ?? w.top) + (w.tb ?? w.top)) / 2, c: w }); break }
   const out = []
   for (const [kind, l] of all) {
     // 牆、柵欄很長：取端點與中間
@@ -34,8 +36,24 @@ export function objects(map, n, seed = 3) {
   }
   return out
 }
+// 玩家與野獸都在樁屋的板子上：沿著板面來回跑
+function above(W, o, sp, n, id) {
+  const l = [], rand = rng(id * 97 + 5)
+  for (let a = -9; a <= 9; a += 0.4) for (let b = -9; b <= 9; b += 0.4) { const x = o.x + a, y = o.y + b, z = W.walkTop(x, y, o.up + 0.3); if (Math.abs(z - o.up) < 0.7 && z - W.gridH(x, y) > 1 && !W.blocked(x, y, z, true)) l.push([x, y, z]) }
+  if (l.length < 40) return null
+  const pick = () => l[Math.floor(rand() * l.length)]
+  for (let t = 0; t < 400; t++) {
+    const p = pick(), mobs = []
+    W.MOBS.length = 0
+    for (let i = 0; i < 60 && mobs.length < n; i++) { const [x, y, z] = pick(), h = Math.atan2(p[0] - x, p[1] - y); if (Math.hypot(x - p[0], y - p[1]) < 3.5) continue; const m = W.spawn(sp, x, y, h); m.y = z; if (W.mobFree(x, y, m, h, z + 0.05)) mobs.push([x, y, h, z]); else W.MOBS.pop() }
+    if (mobs.length < n) continue
+    return { id, seed: 5, tag: '普查', sp, mobs, px: p[0], py: p[1], pz: p[2], cx: o.x, cy: o.y, open: true, hunt: sp === 'deer', path: Array.from({ length: 9 }, (_, i) => { const q = pick(); return [q[0], q[1], 5.04, i % 2 ? 2 : 0.01] }) }
+  }
+  return null
+}
 // 玩家貼著物件站 → 繞半圈 → 再貼著站 → 跑開 → 回頭站到另一側；野獸從物件背後過來
 export function scene(W, o, sp, n, id) {
+  if (o.up !== undefined) return above(W, o, sp, n, id)
   const { P } = W, R = Math.min(o.r, 9), ok = (x, y) => { const g = W.gridH(x, y), t = W.walkTop(x, y, g + 0.6); return !W.blocked(x, y, t, true) && (t > g + 0.3 || (W.slopeAt(x, y) < 0.6 && W.waterAt(x, y) - g < 0.3)) }
   const ring = []
   for (let k = 0; k < 24; k++) { const a = (k * Math.PI) / 12; for (let r = R * 0.4 + 0.5; r < R + 3; r += 0.2) if (ok(o.x + r * Math.sin(a), o.y + r * Math.cos(a))) { ring.push([a, r, o.x + (r + 0.1) * Math.sin(a), o.y + (r + 0.1) * Math.cos(a)]); break } }

@@ -60,7 +60,7 @@ export function play(map, factory, S, { seconds = 20, trace, steps, real, world,
   try {
     const W = build(factory, map, { town: S.tag !== '攤位' && !S.open, steps, real }), { P } = W, go = rng(S.seed * 131 + S.id)
     world?.(W)
-    Object.assign(P, { X: S.px, Y: S.py, y: W.gridH(S.px, S.py), head: 0 })
+    Object.assign(P, { X: S.px, Y: S.py, y: S.pz ?? W.gridH(S.px, S.py), head: 0 })
     const mobs = S.mobs.map(([x, y, h, z]) => { const m = W.spawn(S.sp, x, y, h); if (z !== undefined) m.y = z; return m })
     // 出生點放在場地中央：量的是追擊動線，不是離家放棄
     for (const m of mobs) (m.hx = S.cx), (m.hy = S.cy)
