@@ -3254,27 +3254,27 @@ function chPreview(C,before,after,st){
 // 戰鬥數值（照本體 ui.js DERIVED）：[名稱, 取值, 顯示, 1＝越大越好／-1＝越小越好]
 const CH_D=[['生命上限',d=>d.maxHp,v=>v,1],['體力上限',d=>d.maxSt,v=>v,1],['魔力上限',d=>d.maxMp,v=>v,1],['魔力回復',d=>d.mpRegen,v=>v.toFixed(1)+' /秒',1],
  ['法術威力',d=>d.spellMul,chPct,1],['近戰傷害',d=>d.dmgMul,chPct,1],['飛刃威力',d=>d.throwMul,chPct,1],['攻擊速度',d=>d.atkSpeed,chPct,1],
- ['移動速度',d=>d.speedMul,chPct,1],['基礎暴擊率',d=>d.crit,chPct,1],['普攻失手率',d=>d.miss,chPct,-1],['體力消耗',d=>d.stCost,chPct,-1],['受到的傷害',d=>d.defMul,chPct,-1],['掉寶與金幣',d=>d.luck,chPct,1]];
+ ['移動速度',d=>d.speedMul,chPct,1],['基礎暴擊率',d=>d.crit,chPct,1],['普攻失手率',d=>d.miss,chPct,-1],['體力消耗',d=>d.stCost,chPct,-1],['受到的傷害（含裝備減傷）',d=>d.defMul*(1-(GEAR.dr||0)),chPct,-1],['掉寶與金幣',d=>d.luck,chPct,1]];
 // 支撐不足的副作用：試玩版沒有接上的（命中不足→射箭與投擲出手變慢，地圖沒有 aimMul）就只寫支撐關係、不標紅
 const CH_NOSIDE={acc:1};
-const CH_V2=[['暴擊傷害',d=>d.critDmg,v=>chNum(v)+' 倍',1],['破甲',d=>d.armorPen,chPct,1],['完美閃避加時',d=>d.dodgeAdd,v=>chNum(v)+' 秒',1]];   // 12-21 新數值 v2 才顯示
+const CH_V2=[['暴擊傷害',d=>d.critDmg,chPct,1],['破甲',d=>d.armorPen,chPct,1],['完美閃避加時',d=>d.dodgeAdd,v=>chNum(v)+' 秒',1]];   // 12-21 新數值 v2 才顯示
 // 12-22 製作人：拿掉右欄配點預覽；戰鬥數值區只列主要數值（兩兩一組），詳細數值、技能預估與規則收進「詳細數據」。
-// 數值沿用現行公式，不改戰鬥：物理／魔法攻擊＝100×近戰／法術倍率×裝備傷害；物理防禦＝耐力總值（受傷公式的防禦），魔法防禦＝智力總值。
+// 數值沿用現行公式，不改戰鬥：物理／魔法攻擊＝100×近戰／法術倍率×裝備傷害；物理防禦＝耐力總值（受傷公式的防禦），受傷比例＝防禦倍率×(1−裝備減傷)，同 hurtHero；魔法防禦＝智力總值。
 // 魔法防禦目前只顯示並標「尚未生效」（Astra 12-22：不寫減傷比例，免得玩家以為智力已能減傷）；之後屬性怪接上時，受傷公式依攻擊種類改用智力。物理防禦的「受到傷害」以攻勢 8 估算並標明。
 let chDetail=false;
 const chInt=v=>String(Math.round(v+1e-9));
 function chKey(C,d,st){
  const g=GEAR.dmg||1,cap=C.critChance||(p=>p);
  return {hp:d.maxHp,st:d.maxSt,mp:d.maxMp,patk:100*d.dmgMul*g,matk:100*d.spellMul*g,pdef:st.end,mdef:st.int,
-  pin:d.defMul,crit:cap(d.crit+GEAR.crit),cdmg:d.critDmg||1.5,aspd:d.atkSpeed,mspd:d.speedMul}
+  pin:d.defMul*(1-(GEAR.dr||0)),crit:cap(d.crit+GEAR.crit),cdmg:d.critDmg||1.5,aspd:d.atkSpeed,mspd:d.speedMul}
 }
 function chMain(C,D1,D2,s1,s2){
  const a=chKey(C,D1,s1),b=chKey(C,D2,s2);
  const card=(k,n,fmt,cls,sub)=>'<div class="kv'+(cls?' '+cls:'')+'"><span>'+n+'</span><b>'+chChange(a[k],b[k],fmt)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</div>';
  return '<section class="cv"><div class="res">'+card('hp','生命',chInt,'hp')+card('st','體力',chInt,'stm')+card('mp','魔力',chInt,'mp')+'</div><div class="pair">'+
-  card('patk','物理攻擊',chInt,'',a.patk===b.patk?'力量每點 +1':'')+card('matk','魔法攻擊',chInt,'',a.matk===b.matk?'智力每點 +1':'')+
+  card('patk','物理攻擊',chInt)+card('matk','魔法攻擊',chInt)+
   card('pdef','物理防禦',chInt,'','受傷 '+(chPct(a.pin)===chPct(b.pin)?chPct(b.pin):'<i class="'+(b.pin<a.pin?'up':'dn')+'">'+chPct(b.pin)+'</i>')+'（攻勢 8）')+card('mdef','魔法防禦',chInt,'off','尚未生效')+
-  card('crit','暴擊率',chPct)+card('cdmg','暴擊傷害',v=>chNum(v)+' 倍')+card('aspd','攻擊速度',chPct)+card('mspd','移動速度',chPct)+'</div></section>'
+  card('crit','暴擊率',chPct)+card('cdmg','暴擊傷害',chPct)+card('aspd','攻擊速度',chPct)+card('mspd','移動速度',chPct)+'</div></section>'
 }
 let chTab='stats',titleRenderer=null,chCleanup=null;
 function chDispose(){const fn=chCleanup;chCleanup=null;if(typeof fn==='function')fn()}
@@ -3298,7 +3298,7 @@ function chRender(){chDispose();chP.dataset.page=chTab;const g=window.__grow.get
    `<small class="note${bad?' bad':''}">${note}</small></div>`}
  h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3 class="cvh"><span>${chDetail?'詳細數據':'主要數值'}</span><button data-detail aria-pressed="${chDetail}">${chDetail?'‹ 返回主要數值':'詳細數據 ›'}</button></h3>`;
  if(chDetail){
-  h+='<section class="cdw"><p class="dnote">物理／魔法攻擊是攻擊指數：100＝基準威力（不是每刀的傷害），力量、智力每點 +1，再乘裝備倍率。物理防禦＝耐力總值，受到傷害以攻勢 8 的野獸估算；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
+  h+='<section class="cdw"><p class="dnote">物理／魔法攻擊是攻擊指數：100＝基準威力（不是每刀的傷害）。力量、智力每點讓倍率 +1%，再乘武器與裝備倍率，所以拿武器時每點會超過 1。物理防禦＝耐力總值，受到傷害以同等級、攻勢 8 的野獸估算，已含披肩等裝備減傷；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
   for(const [n,f,fmt,dir] of C.PANEL?CH_D.concat(CH_V2):CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
   h+='</dl>'+chPreview(C,D1,D2,st2)+
    '<div class="rules">'+(C.PANEL?C.PANEL.rules:'支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。')+'</div></section>'
