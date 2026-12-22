@@ -208,6 +208,20 @@ export function bakeStride(T, root, clip) {
   }
   if (!back && !lateral) smoothRest(T, clip)
   if (lateral) {
+    // 整身側步原本將刀刃帶到鼻梁前。手肘外旋與腕部伸展分擔轉角，
+    // 只烘在側步原片；格擋與蓄力的上半身來自各自的片段。
+    const hand = track('RightHand.quaternion')
+    const forearm = track('RightForeArm.quaternion')
+    if (hand && forearm) {
+      const turn = new Q(-.39, .33, -.04, .855).normalize()
+      const twist = new Q().setFromAxisAngle(new V(0, 1, 0), .37)
+      const undo = twist.clone().invert()
+      const q = new Q()
+      for (let i = 0; i < forearm.values.length; i += 4)
+        q.fromArray(forearm.values, i).multiply(twist).toArray(forearm.values, i)
+      for (let i = 0; i < hand.values.length; i += 4)
+        q.fromArray(hand.values, i).premultiply(undo).multiply(turn).toArray(hand.values, i)
+    }
     // 以既有 SIDE_RATE 換算整段時間，鎖定、分身上下半身及遠端共用。
     const duration = stride * cycles * root.scale.y / 4
     for (const tr of clip.tracks) tr.times = tr.times.map(t => t * duration / clip.duration)

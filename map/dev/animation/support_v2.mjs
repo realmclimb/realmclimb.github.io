@@ -100,15 +100,15 @@ export function support(T, skin, human) {
         pz += (e[2] * x + e[6] * y + e[10] * z + e[14]) * k * a
       }
       p.set(px, py, pz)
-      const h = floor && p.y < height + 0.32 ? floor(p.x + dx, p.z + dz) : height
-      p.y -= Math.max(height - 0.23, Math.min(height + 0.23, h))
+      const h = floor && (ramp || p.y < height + 0.32) ? floor(p.x + dx, p.z + dz) : height
+      p.y -= ramp ? h : Math.max(height - 0.23, Math.min(height + 0.23, h))
       if (p.y < low) {
         low = p.y
         contact = p
       }
     }
     // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
-    lift = Math.min(human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : 18)), 0.002 - low))
+    lift = Math.min(ramp ? 0.55 : human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : 18)), 0.002 - low))
     let x = 0,
       z = 0,
       weight = 0
