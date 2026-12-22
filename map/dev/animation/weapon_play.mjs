@@ -2,6 +2,7 @@
 // 只做四件事：依遊戲目前的片段與時間取出手臂角度、讓武器跟著手或掛在背上、手指照握柄的斜度握緊、換動作時短暫交接。
 // 拿著武器的站姿與跑步前傾另有腰腿的差值，要在貼地之前套上（body），其餘在貼地之後（play）。
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
+import { holding } from './weapon_hold.mjs'
 const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 export const FADE = 0.1, SETTLE = 0.2, HEAVY = 0.17 // 出招要快接；站走跑之間慢一點；雙手劍舉起、放下格擋也慢一點，重的武器才不會瞬間換位
@@ -57,6 +58,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   const shown = arms.map(Q), last = arms.map(Q), gap = arms.map(() => new T.Vector3()), drift = arms.map(() => new T.Vector3()), r = Q(), q1 = Q(), q2 = Q(), inv = M(), mat = M(), axis = V()
   const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q() }))
   const close = [0, 0], start = [0, 0]
+  const touch = holding(T, clip, arms, chest, gear, bones) // 劍盾、弓、法杖的接觸，見 weapon_hold.mjs
   let old = null, age = FADE, fade = FADE, first = true
   // 雙手劍：站（劍在身前）和跑（劍拖在右後）之間有一段專門擺的換邊動作，side 是走到哪裡；中途反向就沿原路退回。
   const pair = !!ranges.pivot
@@ -149,13 +151,15 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (old !== id) {
       if (!first) {
         age = 0
-        fade = calm(old) && calm(id) ? SETTLE : pair && p === 1 && !swing(id) ? HEAVY : FADE
+        fade = calm(id) && (touch ? old !== 'draw' : calm(old)) ? SETTLE : pair && p === 1 && !swing(id) ? HEAVY : FADE
         if (key === 'draw') fade = FADE
+        else if (touch && id === 'up:MH_A1') fade = 0.15 // 起手離命中還有 0.19 秒，多給一點時間，跑步中出招手不會甩過去
         // 兩手都握著的交接：從上一格實際的姿勢直接追向正在動的目標，不會選到相反的轉向；刀刃接觸前追完
         chase = pair && !under && !!key && key !== 'draw' && old !== 'draw' && !/^(alt|lift)/.test(key + old) && close.every((v) => v > 0.99)
         rush = chase && id === 'up:MH_A1' && /^(up:MH_RUN|pivot)$/.test(old) ? before : 0
         bridge = !chase ? 0 : old === 'up:Sword_Idle' && id === 'pivot' ? 1 : old === 'up:MH_HV' && id === 'up:Sword_Block' ? 2 : 0
         if (chase) { fade = bridge === 2 ? 0.215 : rush ? 0.187 : catchUp(old, id); done = 0 }
+        else if (touch && /Dodge/.test(old) && calm(id)) fade = 0.3 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
         const du = move ?? (id === 'draw' ? 0 : ((action?.timeScale ?? 1) * dt) / span)
         arms.forEach((bone, j) => {
@@ -229,19 +233,20 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       if (a < 0) { const s = on ? g.grip : g.stow; g.p.fromArray(s); g.q.fromArray(s, 3) }
       else {
         // 拔收時握住的那一格前後座標不同，不能跨過去內插
-        const o = 34 + 7 * i, step = h && !on && row + 1 >= h[0] ? 0 : f, keep = f
+        const o = 34 + 7 * i, step = touch?.cut(g, key, row) || (h && !on && row + 1 >= h[0]) ? 0 : f, keep = f
         f = step
         g.p.set(data[a + o] + (data[b + o] - data[a + o]) * f, data[a + o + 1] + (data[b + o + 1] - data[a + o + 1]) * f, data[a + o + 2] + (data[b + o + 2] - data[a + o + 2]) * f)
         quat(o + 3, g.q)
         f = keep
       }
       g.on = on
-      if (k < 1) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
+      if (k < 1 && !touch?.jump(g)) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
       mat.compose(g.p, g.q, one)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
       mat.decompose(g.o.position, g.o.quaternion, V())
       g.o.updateMatrixWorld(true)
     })
+    if (touch?.apply(key, row, dt, close, u, k >= 1)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }

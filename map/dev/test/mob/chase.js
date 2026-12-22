@@ -25,7 +25,8 @@ window.runChase=async label=>{
   const m=all.filter(o=>o.sp==='boar').at(-1),focus={X:250,Y:385,remote:true}
   MOBS.length=0;MOBS.push(m)
   P.X=470;P.Y=243
-  Object.assign(m,{X:250,Y:375,y:gridH(250,375),head:0,v1:0,bfOk:false,
+  // 重播位置也要設定同一場景的巢心，否則首格越過追擊半徑就會回巢。
+  Object.assign(m,{hide:false,hx:250,hy:375,X:250,Y:375,y:gridH(250,375),head:0,v1:0,bfOk:false,
    net:{follow:false,focus,target:()=>focus,attack:0,solo:()=>false}})
   Object.assign(m.cb,{st:'chase',agg:true,t:0,cd:.5})
   if(!WOLFMOD.R.brushBlocked(CVG,CVS,m.X,m.Y,0,1,mobHalf(m),mobWidth(m))||mobClipN(m.X,m.Y,m,m.head))throw Error('原野灌木應可站立')
@@ -66,6 +67,13 @@ window.runChase=async label=>{
  await scheduler.yield()
  const begin=performance.now(),cape=[]
  if(typeof navTick==='function'){
+  // T122 錄製時的兩叢灌木（5b27ff36）。新版植被分布已改，僅在重播頁還原。
+  for(const [x,y,s] of [[598.3923987894034,347.3373312043687,1.208118110177162],
+                         [595.6995941909029,350.0795665036792,1.151972922776813]]){
+   const key=Math.floor(x/CVS)*1000+Math.floor(y/CVS)
+   if(!CVG.has(key))CVG.set(key,[])
+   CVG.get(key).push({t:'sb',x,y,s,h:gridH(x,y)})
+  }
   P.X=597.3;P.Y=347.9;P.y=gridH(P.X,P.Y)
   if(!wildCover(P.X,P.Y,0,0,0,PR))throw Error('萊特岬灌木位置已變更')
   for(const sp of ['lynx','wolf','boar']){
@@ -79,7 +87,7 @@ window.runChase=async label=>{
     P.X=edge?595.7155107861399:597.3;P.Y=edge?349.16464045301285:347.9;P.y=gridH(P.X,P.Y)
     MOBS.length=0;MOBS.push(m)
     PACK=null;PACK_T=0
-    Object.assign(m,{X:x,Y:y,y:gridH(x,y),head:h??Math.atan2(P.X-x,P.Y-y),v1:0,hide:false,bfOk:false,net:null,uT:1})
+    Object.assign(m,{hx:x,hy:y,X:x,Y:y,y:gridH(x,y),head:h??Math.atan2(P.X-x,P.Y-y),v1:0,hide:false,bfOk:false,net:null,uT:1})
     Object.assign(c,{st:'chase',jam:0,agg:true,t:0,cd:0,mcd:{},aimKey:null,route:null,capT:0})
     if(sp==='lynx'){
      CAPS.lynx={W:.6,F:2.51932,B:1.19}
@@ -107,37 +115,47 @@ window.runChase=async label=>{
    }
   }
  }
- // T149：#297 回巢。原對角路點的中點能站，但沿該方向走第一小步就碰到灌木。
+ // T149 #297 回巢。新版猞猁的後端在舊起點已碰到觀測台，沿東移一格，保留原路點和朝向。
  if(label==='after'){
-  const src=all.find(o=>o.sp==='lynx'),X=587.2592770724038,Y=350.8569729240849
-  const m={...src,X,Y,y:gridH(X,Y),head:3.3792769793870883,net:null,
+  const src=all.find(o=>o.sp==='lynx'),X=587.2592770724038+.25,Y=350.8569729240849
+  const m={...src,hx:585,hy:362,X,Y,y:gridH(X,Y),head:3.3792769793870883,net:null,
    cb:{...src.cb,st:'roam',agg:false,returning:true,capW:.6,capF:1.91932,capB:1.19}}
   MOBS.length=0;MOBS.push(m)
+  if(!mobClipN(X-.25,Y,m,m.head)||mobClipN(X,Y,m,m.head))throw Error('#297 觀測台邊界已改變')
   const r=m.cb.route={tx:585,ty:362,wx:587.2613019817256,wy:353.86533120892767,
    orbit:true,escape:true,flank:true,i:0,points:[]}
   for(const _ of navFlank(m,r))await scheduler.yield()
+  // 先測靜止起步的完整加速步長，再從同一位置驗證原速第一步至少 5 cm。
+  const start={...m,v1:0,cb:{...m.cb,route:{...r}}}
+  MOBS[0]=start  // 防止把同一隻猞猁的另一份快照算成同伴。
+  navMove(start,1/30,1.72)
+  if(Math.hypot(start.X-X,start.Y-Y)<(.6+11/30)/30-1e-6||mobClipN(start.X,start.Y,start,start.head))
+   throw Error('#297 回巢加速第一步受阻')
+  MOBS[0]=m
+  r.v=1.72
   navMove(m,1/30,1.72)
   if(Math.hypot(m.X-X,m.Y-Y)<.05||mobClipN(m.X,m.Y,m,m.head))throw Error('#297 回巢第一步受阻')
  }
  // T121 四區 23 個實景端點中，六點落在 wildCover。另保留製作組回報的兩位小數座標。
  const meadow=[]
  const wolf=all.find(o=>o.sp==='wolf')
- for(const [x,y] of [
+ for(const [x,y,dy=0] of [
   [261.92,220.65],
   [256.56953716583996,259.9900316446973],
   [535.4304227826327,414.5827683688061],
   [261.9221819035547,220.6536547833701],
   [263.1160387220402,220.76280132879634],
   [262.30823021978523,222.42530393038192],
-  [204.8503953343492,646.5820930253631]
+  // 量到鼻尖後，原起點朝東已伸進杉樹。目標不動，從同一棵樹的側邊起步。
+  [204.8503953343492,646.5820930253631,1.75]
  ]){
   MOBS.length=0;MOBS.push(wolf)
   PACK=null;PACK_T=0
   P.X=x;P.Y=y;P.y=gridH(x,y)
-  Object.assign(wolf,{X:x-13,Y:y,y:gridH(x-13,y),head:Math.PI/2,v1:0,hide:false,bfOk:false,net:null,uT:1})
+  Object.assign(wolf,{hx:x-13,hy:y+dy,X:x-13,Y:y+dy,y:gridH(x-13,y+dy),head:Math.PI/2,v1:0,hide:false,bfOk:false,net:null,uT:1})
   const c=wolf.cb
   Object.assign(c,{st:'chase',jam:0,agg:true,t:0,cd:.5,mcd:{},aimKey:null,route:null,capT:0})
-  if(mobClipN(wolf.X,y,wolf,wolf.head)||blocked(x,y,P.y,true)||!wildCover(x,y,0,0,0,PR))
+  if(mobClipN(wolf.X,wolf.Y,wolf,wolf.head)||blocked(x,y,P.y,true)||!wildCover(x,y,0,0,0,PR))
    throw Error('T121 植被或碰撞改變 '+[x,y])
   const {attack,stall}=await measure(wolf)
   if(attack&&label==='after'){
@@ -150,7 +168,7 @@ window.runChase=async label=>{
  }
  const base=600
  gridH=walkTop=slopeAt=()=>0;waterAt=()=>-10
- CB.dead=false;P.X=base+6;P.Y=base
+ CB.dead=false;P.X=base+6;P.Y=base;P.y=0
  rockGrid.clear()
  let seed=116
  Math.random=()=>((seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296)
@@ -162,7 +180,7 @@ window.runChase=async label=>{
   const m=all.find(o=>o.sp===sp),c=m.cb
   MOBS.length=0;MOBS.push(m)
   PACK=null;PACK_T=0
-  Object.assign(m,{X:base-7,Y:base,y:0,head:Math.PI/2,v1:0,hide:false,bfOk:false,net:null,uT:1})
+  Object.assign(m,{hx:base-7,hy:base,X:base-7,Y:base,y:0,head:Math.PI/2,v1:0,hide:false,bfOk:false,net:null,uT:1})
   Object.assign(c,{st:'chase',jam:0,agg:true,t:0,cd:.5,mcd:{},aimKey:null,route:null,via:0,side:0,capT:0})
   CVG.clear()
   for(const y of brush){
@@ -206,7 +224,7 @@ window.runChase=async label=>{
    hideTel(m);PACK=null;PACK_T=0;navQueue.length=0
    Object.assign(P,{X:base+6,Y:base,y:0})
    Object.assign(CB,{dead:false,hp:D.maxHp,hurt:null})
-   Object.assign(m,{X:base-7,Y:base,y:0,head:Math.PI/2,v1:0,va:0,hide:false,bfOk:false,net:null,uT:1})
+   Object.assign(m,{hx:base-7,hy:base,X:base-7,Y:base,y:0,head:Math.PI/2,v1:0,va:0,hide:false,bfOk:false,net:null,uT:1})
    Object.assign(c,{st:'chase',agg:true,t:0,cd:.5,mcd:{},aimKey:null,route:null,hitDone:false,guard:false,searchT:0,lockT:0,jam:0})
    const {attack,stall}=await measure(m,base)
    if(!attack||stall>.8||c.guard||['line','leap'].includes(c.moves[c.mv].shape))throw Error(sp+' 密集植被未近身出招 '+[attack,stall,c.mv])
@@ -236,11 +254,14 @@ window.runChase=async label=>{
   reset(6,Math.PI,c.max)
   const herd=all.filter(o=>o.sp==='deer'&&o!==deer).slice(0,2)
   herd.forEach((o,i)=>{
-   Object.assign(o,{X:base+(i?46:14),Y:base,hx:base,hy:base,net:null,hide:false,st:'idle',t:2})
+   // 已在休息的鹿要同步 restFor，否則 beginPause 會重抽停留時間，嗅聞可長達 2.6 秒。
+   Object.assign(o,{X:base+(i?46:14),Y:base,hx:base,hy:base,y:0,net:null,hide:false,uT:1,
+    st:'idle',t:2,restFor:2,graze:false})
    Object.assign(o.cb,{st:'roam',agg:false,returning:false})
   })
   MOBS.push(...herd);step()
-  if(!herd[0].cb.agg||herd[1].cb.agg||herd[1].t>=2)throw Error('同群受驚範圍或遊走異常')
+  if(!herd[0].cb.agg||herd[1].cb.agg||herd[1].t>=2||Math.abs(herd[1].t-(2-1/60))>1e-6)
+   throw Error('同群受驚範圍或遊走異常 '+[herd[0].cb.agg,herd[1].cb.agg,herd[1].t])
   MOBS.length=1
   reset(11,Math.PI,c.max);step()
   if(c.agg)throw Error('野鹿感知過遠')
