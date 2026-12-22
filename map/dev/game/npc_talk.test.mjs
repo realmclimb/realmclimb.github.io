@@ -4,10 +4,10 @@ import people from './npc_talk.json' with { type: 'json' }
 import { pick, greeting } from './npc_talk.mjs'
 
 const ids =
-  'elaine lumi gavin kyle maud bort brock mira sid odette edmund caspar oren selene fishv ropev vegv'.split(
+  'elaine lumi gavin kyle maud bort brock mira sid odette edmund caspar selene fishv ropev vegv'.split(
     ' ',
   )
-test('17 位角色在各階段輪替，不提前透露撞台後的台詞', () => {
+test('16 位角色在各階段輪替，不提前透露撞台後的台詞', () => {
   assert.deepEqual(Object.keys(people).sort(), ids.slice().sort())
   for (const id of ids) {
     const { lines } = people[id]
