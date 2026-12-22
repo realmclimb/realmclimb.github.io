@@ -17,19 +17,21 @@ function joints(T, skin, pattern) {
     .filter((b) => pattern.test(b.name))
     .map((b) => ({
       q: b.quaternion,
+      pelvis: b.name.endsWith("Hips"),
       base: new T.Quaternion(),
       last: new T.Quaternion(),
     }))
   const delta = new T.Quaternion(),
     angles = new T.Euler()
-  function mix(dt, influence, cap, hold = false) {
+  function mix(dt, influence, cap, hold = false, hipsCap = cap) {
     for (let i = 0; i < list.length; i++) {
       const j = list[i]
       j.base.copy(j.q)
       if (hold) j.q.copy(j.last)
       else if (influence > 0) {
         const d = j.q.angleTo(j.last)
-        if (d > cap * dt) j.q.slerp(j.last, influence * (1 - (cap * dt) / d))
+        const step = (j.pelvis ? hipsCap : cap) * dt
+        if (d > step) j.q.slerp(j.last, influence * (1 - step / d))
       }
       j.last.copy(j.q)
     }
@@ -115,6 +117,7 @@ function player(T, root, skin, floor) {
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
+  const lower = joints(T, skin, /UpLeg$|Leg$|Foot$/)
   const feet = support(T, skin, true)
   const rollGap = skinGap(T, skin)
   const base = new T.Vector3()
@@ -130,7 +133,7 @@ function player(T, root, skin, floor) {
     brace = 0,
     load = 0,
     headLag = 0
-  let lastStrike,
+  let retreat, lastStrike,
     reaction = 0,
     direction = 0,
     applied = false,
@@ -155,6 +158,7 @@ function player(T, root, skin, floor) {
       for (let i = 0; i < 2; i++) thighs[i].quaternion.copy(raw[i])
       aligned = false
     }
+    lower.restore()
     pose.restore()
     root.position.copy(base)
     applied = false
@@ -184,12 +188,17 @@ function player(T, root, skin, floor) {
     prev = key
     age += dt
     const hit = atk ? atk.hit - atk.t : cast ? cast.S.at - cast.t : 1
+    const recoil = c.hurt || c.stun > 0
     const window = roll ? 0.08 : c.hurt || c.blkT > 0 ? 0.09 : 0.145
     const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
     // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
     const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
     // 第一刀由待機起手，上限放低讓手先收後出；接刀已有上一刀的餘勢，維持原值。
-    pose.mix(dt, weight, roll ? 23 : atk ? (atk.code === 0 ? 17 : 26) : 20, hold)
+    // 停頓結束時四肢一起接回受擊姿勢，避免上身還沒卸力、下半身先跳到下一格。
+    const limit = roll ? 16 : recoil ? 12 : atk ? (atk.code === 0 ? 17 : 26) : 20
+    pose.mix(dt, weight, limit, hold, roll ? 23 : limit)
+    lower.mix(dt, recoil ? weight : 0, 13)
+    retreat = c.dodge?.kind === 'back' ? c.dodge : null
     lastStrike = atk?.done ? atk : null
 
     // 沿前後腳跨度取下坡角。在髖關節座標內轉動兩腿，下一幀混合前還原。
@@ -321,6 +330,13 @@ function player(T, root, skin, floor) {
       root.position.y = base.y
     }
     feet.solve(group, root, dt, surface, height, planted, low, ramp)
+    // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
+    if (retreat) {
+      const t = retreat.t / retreat.G.dur
+      const push = ease(t / .115) * (1 - ease((t - .35) / .6))
+      root.position.z += .15 * push
+      root.position.y += .07 * Math.sin(Math.PI * t)
+    }
   }
   // 野獸在主角取樣後才判定命中。直接在同一格壓肩，下一格由受擊片段接手。
   function react(dt, c, P, incoming) {
@@ -340,8 +356,10 @@ function player(T, root, skin, floor) {
 
 // 拔收劍共用握柄時刻。減緩起手與入鞘末端，在兩段內各自歸還時間。
 function blade(p, grip) {
-  const a = p < grip ? 0 : grip,
-    b = p < grip ? grip : 1
+  // 拔劍的伸手段在中間最快。把這段時間分給手臂，握住劍柄的時間不變。
+  if (p < grip) return p + .4 * grip * Math.sin(2 * Math.PI * p / grip) / (2 * Math.PI)
+  const a = grip,
+    b = 1
   return p + 0.11 * (a + (b - a) * ease((p - a) / (b - a)) - p)
 }
 
