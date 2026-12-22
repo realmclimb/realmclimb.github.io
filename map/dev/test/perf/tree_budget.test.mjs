@@ -20,7 +20,8 @@ for(const tier of ['high','ultra','extreme']){
   const result=run(Q,forest)
   assert.deepEqual(run(Q,[...forest].reverse()),result)
   const [a,b,k]=result
-  assert.ok(a>10 && a*1.115<b*.885 && k>=.55 && k<1)
+  // 超高、極限的樹冠另有獨立葉片（leaves.mjs），最細外殼只留給貼近的幾棵
+  assert.ok(a>(Q.plus?5:10) && a*1.115<b*.885 && k>=.55 && k<1)
   for(const [i,r] of [a,b].entries()){
    const next=forest[Q.treeSlots[i]].x
    assert.ok(outer(r)<next && outer(r)>next-2e-6)
@@ -41,7 +42,7 @@ test('迷斯林五檔每平方米候選草叢遞增，密林高模名額與地�
  for(let i=1;i<tiers.length;i++){
   const [a,b]=tiers.slice(i-1,i+1)
   assert.ok(density(a)<density(b))
-  if(a.treeSlots)assert.ok(a.treeSlots.every((n,j)=>n<b.treeSlots[j]))
+  if(a.treeSlots)assert.ok(a.treeSlots[1]<b.treeSlots[1] && (b.plus&&!a.plus || a.treeSlots[0]<b.treeSlots[0]))
   const ka=run(a,forest)[2],kb=run(b,forest)[2]
   assert.ok(a.cv.every((r,j)=>r*ka<b.cv[j]*kb))
  }
