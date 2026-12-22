@@ -1556,87 +1556,6 @@ function gaitAt(m,n){const a=m.acts[m.cb.anim],b=m.acts[n],p=GAIT_PHASE[m.cb.ani
  const u=a.time/a.getClip().duration-p+q;return (u-Math.floor(u))*b.getClip().duration}
 const STRIDE={I_fawn_walk02:[.88,1.5],I_horse_Canter:[2.12,1.5],I_horse_Sprint:[7.2,1.5],D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[8,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
 const MOVEDIR=[0,.45,-.45,.9,-.9,1.4,-1.4,2.1,-2.1];   // Codex #12：常數，不每格新建。12-14 加到 ±2.1 rad：正面被樹或牆擋住時能沿著邊緣滑過去（全生物測試：野豬卡在樹後）
-/* 12-22 製作人：「怪物有時會卡頓、轉向攻擊玩家角色時卡卡的」。原本轉身是開關式：上一格每秒 0、下一格每秒 7 弧度，到位又瞬間歸零。
-   改成有加減速：剩下的角度煞得住才繼續加速。max 就是原本的轉速上限，任何一格都不會轉得比原本快。 */
-const TURN_ACC=48;
-function turnStep(m,err,max,dt){
- const e=Math.abs(err),a=TURN_ACC*dt
- let w=m.wv||0
- w=CL(w+CL(Math.sign(err)*Math.min(max,Math.sqrt(1.4*TURN_ACC*e))-w,-a,a),-max,max)
- let turn=w*dt
- if(turn*err>=0&&Math.abs(turn)>=e){turn=err;w=turn/dt}
- m.wv=w;m.wvOn=true
- return turn
-}
-// 轉身時頭或尾巴會掃到牆、樹、石頭：以碰到的那一端為軸，把身體往另一邊讓開再轉，不再頂著牆轉不動
-function mobFace(m,err,max,dt){
- m.nudged=false
- const h0=m.head,turn=turnStep(m,err,max,dt),h=h0+turn
- if(!turn)return true
- const c=m.cb,g=c?.capW&&capOn(m)?capGap(m,m.X,m.Y):9
- let hug=false   // 轉過去會壓到玩家身上，也用讓開的方式轉，不再轉一格、被推回一格
- if(g<.5){m.head=h;hug=capGap(m,m.X,m.Y)<Math.min(-.01,g);m.head=h0}
- if(!hug&&mobFree(m.X,m.Y,m,h)){
-  mobTurn(m,turn)
-  if(m.head!==h0)return true
- }else{
-  // 讓開身體也有速度上限，不會為了轉身整隻橫移一大步
-  const k=Math.min(1,PIVOT_V*dt/((mobHalf(m)+PR)*Math.abs(turn)))
-  if(mobPivot(m,h0+turn*k)){m.wv=turn*k/dt;m.pivoted=true;return true}
- }
- m.wv=0
- // 前後都頂住（牆、同伴）時退一小步讓出空間，下一格再轉。原本會整隻定住，等半秒才改走繞位路線
- if(c?.capW&&(m.v1||0)<.8&&Math.abs(err)>.2){
-  const s=NUDGE_V*dt,first=c.nudge||0
-  for(let i=0;i<NUDGE.length;i++){
-   const n=(first+i)%NUDGE.length,a=h0+NUDGE[n]
-   if(mobSweep(m,m.X+Math.sin(a)*s,m.Y+Math.cos(a)*s)>0){c.nudge=n;m.v1=0;m.nudged=true;break}
-  }
- }
- return false
-}
-const NUDGE=[Math.PI,2.3,-2.3,1.5,-1.5,0],NUDGE_V=1.5;
-const PIVOT=[-1,1,-1.6,1.6],PIVOT_V=2.2;
-function mobPivot(m,h){
- if(!m.cb||!mobFree(m.X,m.Y,m,m.head))return false
- const x=m.X,y=m.Y,h0=m.head,half=mobHalf(m)+PR,u=Math.sin(h)-Math.sin(h0),v=Math.cos(h)-Math.cos(h0),g=capOn(m)?capGap(m,x,y):9
- for(const k of PIVOT){
-  const X=x+u*half*k,Y=y+v*half*k
-  if(badGround(X,Y)>=0||!mobFree(X,Y,m,h))continue
-  m.X=X;m.Y=Y;m.head=h
-  if(g>8||capStep(m,X,Y,Math.min(g,0)))return true
-  m.X=x;m.Y=y;m.head=h0
- }
- return false
-}
-// 往 h 方向走 r 公尺，整個身體過不過得去（牆、樹、石頭、坡、水、其他野獸）
-function laneClear(m,h,r){
- const fx=Math.sin(h),fy=Math.cos(h)
- for(let k=1;k<=2;k++){
-  const x=m.X+fx*r*k/2,y=m.Y+fy*r*k/2
-  if(badGround(x,y)>=0||!mobFree(x,y,m,h))return false
- }
- return true
-}
-// 提前避讓：前方一小段會撞到，就先偏到最近的空方向，並記住往哪一邊繞，不左右來回換
-const STEER=[.35,.7,1.05,1.45];
-function steer(m,h,d,dt){
- const c=m.cb
- if(!c||!(c.agg||c.returning)||!c.capW)return h
- let off=0
- const r=Math.min(d-(c.returning?0:c.capF+c.capW+HERO_R),.6+(m.v1||0)*.22)
- if(r>.15&&!laneClear(m,h,r)){
-  const side=c.side||(ang(m.head-h)<0?-1:1)
-  for(let i=0;i<STEER.length*2;i++){
-   const s=i<STEER.length?side:-side,a=s*STEER[i%STEER.length]
-   if(laneClear(m,h+a,r)){c.side=s;off=a;break}
-  }
-  c.sideT=.3
- }else if((c.sideT=(c.sideT||0)-dt)<0)c.side=0
- // 偏角漸進漸出，剛擦過樹邊時不會一格偏、一格正
- c.veer=(c.veer||0)+(off-(c.veer||0))*(1-Math.exp(-dt*(off?16:7)))
- return h+c.veer
-}
 function mobMoveTo(m,dt,tx,ty,spd,turn=7){const dx=tx-m.X,dy=ty-m.Y,d=Math.hypot(dx,dy);const v=m.v1||0,dh=ang(steer(m,Math.atan2(dx,dy),d,dt)-m.head);
  const tr=turn*(1-.5*Math.min(1,v/7));m.pivoted=m.nudged=false
  mobFace(m,dh,tr,dt)
@@ -2218,6 +2137,86 @@ function navFollow(m,tx,ty,dt,orbit=false,escape=false){
   c.vx1=clear?u:x;c.vy1=clear?v:y
  }else{c.vx1=x;c.vy1=y}
  return true
+}
+/* 12-22 製作人：「怪物有時會卡頓、轉向攻擊玩家角色時卡卡的」。原本轉身是開關式：上一格每秒 0、下一格每秒 7 弧度，到位又瞬間歸零。
+   改成有加減速：剩下的角度煞得住才繼續加速。max 就是原本的轉速上限，任何一格都不會轉得比原本快。 */
+const TURN_ACC=48;
+function turnStep(m,err,max,dt){
+ const e=Math.abs(err),a=TURN_ACC*dt
+ let w=m.wv||0
+ w=CL(w+CL(Math.sign(err)*Math.min(max,Math.sqrt(1.4*TURN_ACC*e))-w,-a,a),-max,max)
+ let turn=w*dt
+ if(turn*err>=0&&Math.abs(turn)>=e){turn=err;w=turn/dt}
+ m.wv=w;m.wvOn=true
+ return turn
+}
+// 轉身時頭或尾巴會掃到牆、樹、石頭：以碰到的那一端為軸，把身體往另一邊讓開再轉，不再頂著牆轉不動
+function mobFace(m,err,max,dt){
+ m.nudged=false
+ const h0=m.head,turn=turnStep(m,err,max,dt),h=h0+turn
+ if(!turn)return true
+ const c=m.cb,g=c?.capW&&capOn(m)?capGap(m,m.X,m.Y):9
+ let hug=false   // 轉過去會壓到玩家身上，也用讓開的方式轉，不再轉一格、被推回一格
+ if(g<.5){m.head=h;hug=capGap(m,m.X,m.Y)<Math.min(-.01,g);m.head=h0}
+ if(!hug&&mobFree(m.X,m.Y,m,h)){
+  mobTurn(m,turn)
+  if(m.head!==h0)return true
+ }else{
+  // 讓開身體也有速度上限，不會為了轉身整隻橫移一大步
+  const k=c&&mobFree(m.X,m.Y,m,h0)?Math.min(1,PIVOT_V*dt/((mobHalf(m)+PR)*Math.abs(turn))):0
+  if(k&&mobPivot(m,h0+turn*k)){m.wv=turn*k/dt;m.pivoted=true;return true}
+ }
+ m.wv=0
+ // 前後都頂住（牆、同伴）時退一小步讓出空間，下一格再轉。原本會整隻定住，等半秒才改走繞位路線
+ if(c?.capW&&(m.v1||0)<.8&&Math.abs(err)>.2){
+  const s=NUDGE_V*dt,first=c.nudge||0
+  for(let i=0;i<NUDGE.length;i++){
+   const n=(first+i)%NUDGE.length,a=h0+NUDGE[n]
+   if(mobSweep(m,m.X+Math.sin(a)*s,m.Y+Math.cos(a)*s)>0){c.nudge=n;m.v1=0;m.nudged=true;break}
+  }
+ }
+ return false
+}
+const NUDGE=[Math.PI,2.3,-2.3,1.5,-1.5,0],NUDGE_V=1.5;
+const PIVOT=[-1,1,-1.6,1.6],PIVOT_V=2.2;
+function mobPivot(m,h){
+ const x=m.X,y=m.Y,h0=m.head,half=mobHalf(m)+PR,u=Math.sin(h)-Math.sin(h0),v=Math.cos(h)-Math.cos(h0),g=capOn(m)?capGap(m,x,y):9
+ for(const k of PIVOT){
+  const X=x+u*half*k,Y=y+v*half*k
+  if(slopeAt(X,Y)>=.75||waterAt(X,Y)-gridH(X,Y)>=.5||!mobFree(X,Y,m,h))continue
+  m.X=X;m.Y=Y;m.head=h
+  if(g>8||capStep(m,X,Y,Math.min(g,0)))return true
+  m.X=x;m.Y=y;m.head=h0
+ }
+ return false
+}
+// 往 h 方向走 r 公尺，整個身體過不過得去（牆、樹、石頭、坡、水、其他野獸）
+function laneClear(m,h,r){
+ const fx=Math.sin(h),fy=Math.cos(h)
+ for(let k=1;k<=2;k++){
+  const x=m.X+fx*r*k/2,y=m.Y+fy*r*k/2
+  if(slopeAt(x,y)>=.75||waterAt(x,y)-gridH(x,y)>=.5||!mobFree(x,y,m,h))return false
+ }
+ return true
+}
+// 提前避讓：前方一小段會撞到，就先偏到最近的空方向，並記住往哪一邊繞，不左右來回換
+const STEER=[.35,.7,1.05,1.45];
+function steer(m,h,d,dt){
+ const c=m.cb
+ if(!c||!(c.agg||c.returning)||!c.capW)return h
+ let off=0
+ const r=Math.min(d-(c.returning?0:c.capF+c.capW+HERO_R),.6+(m.v1||0)*.22)
+ if(r>.15&&!laneClear(m,h,r)){
+  const side=c.side||(ang(m.head-h)<0?-1:1)
+  for(let i=0;i<STEER.length*2;i++){
+   const s=i<STEER.length?side:-side,a=s*STEER[i%STEER.length]
+   if(laneClear(m,h+a,r)){c.side=s;off=a;break}
+  }
+  c.sideT=.3
+ }else if((c.sideT=(c.sideT||0)-dt)<0)c.side=0
+ // 偏角漸進漸出，剛擦過樹邊時不會一格偏、一格正
+ c.veer=(c.veer||0)+(off-(c.veer||0))*(1-Math.exp(-dt*(off?16:7)))
+ return h+c.veer
 }
 // 預警前與爪擊追蹤共用轉身檢查，不能把頭尾掃進障礙物或貼身玩家。
 function tryAimTurn(m,h){
