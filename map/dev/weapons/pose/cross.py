@@ -1,10 +1,10 @@
 """交叉切換測試（二）：每一組切換切入後 24 格（0.4 秒），逐格查武器與頭、軀幹、雙臂、腿、披肩的穿插，並列刀尖單格最大轉角。
-用法（Blender 的 Python）：cross.py 錄影目錄 gsm [carry] [--to=Sword_Block,…]。頭、軀幹、手臂有穿插就回傳 1。腿會被遊戲的瞄準扭腰改變，這裡只列出供參考。"""
+用法（Blender 的 Python）：cross.py 錄影目錄 gsm [carry] [--to=Sword_Block,…]（--to 可以指定任何片段；不寫就跑預設的十種）。頭、軀幹、手臂有穿插就回傳 1。腿會被遊戲的瞄準扭腰改變，這裡只列出供參考。"""
 import subprocess, tempfile
 from types import SimpleNamespace
 from engine import *
 src, name = sys.argv[1:3]; to = next((a[5:].split(',') for a in sys.argv if a.startswith('--to=')), None); kit = Kit(src, name[:2], name[2]); R0 = R(1)
-with tempfile.TemporaryDirectory() as t: subprocess.run(['node', str(Path(__file__).with_name('cross.mjs')), src, name, t + '/x.json'] + (['carry'] if 'carry' in sys.argv else []), check=True); D_ = json.load(open(t + '/x.json'))
+with tempfile.TemporaryDirectory() as t: subprocess.run(['node', str(Path(__file__).with_name('cross.mjs')), src, name, t + '/x.json'] + ['carry' if 'carry' in sys.argv else '-', *([','.join(to)] if to else [])], check=True); D_ = json.load(open(t + '/x.json'))
 if name[0] == 'g': from gs_contact import contact; chk = contact(kit); hit = lambda W, G: chk(SimpleNamespace(W=W, gear={k: ('R', m) for k, m in G.items()}))
 else:      # 其餘武器：用蒙皮資料直接算出每格的身體，再查武器與各部位的三角面相交
     d = kit.d; names = D_['names']; C = Check(Rig(d)); own = {'trial-shield': 'armL'}      # 盾本來就箍在左前臂上
@@ -22,7 +22,6 @@ else:      # 其餘武器：用蒙皮資料直接算出每格的身體，再查�
         return out
 bad = 0; legs = []; turn = []
 for r in D_['res']:
-    if to and r['to'] not in to: continue
     seen = {}; q0 = None; top = 0
     for i, f in enumerate(r['F']):
         W = {k: unit(M4(m)) for k, m in zip(D_['names'], f['W'])}; G = {'trial-' + g: unit(M4(m)) for g, m in zip(D_['gear'], f['G']) if m and g != 'bag'}; q = [(np.linalg.inv(W['Spine2']) @ m)[:3, 2] for k, m in G.items() if k != 'trial-arrow']

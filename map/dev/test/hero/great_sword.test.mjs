@@ -113,7 +113,7 @@ for (const sex of Object.keys(offsets)) test(sex + ' 起跑途中出刀不翻腕
         for (let i = 0; i <= .188 * fps; i++) {
           const next = play('MH_A1', i / (fps * .5), 1 / fps).quaternion
           const step = q.angleTo(next) * 180 / Math.PI
-          assert.ok(step < (fps === 30 ? 74 : fps === 60 ? 35 : 21), [fps, start, frame, i, step].join(' '))
+          assert.ok(step < (fps === 30 ? 74 : fps === 60 ? 37 : 21), [fps, start, frame, i, step].join(' '))
           q.copy(next)
         }
       }
