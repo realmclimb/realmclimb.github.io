@@ -231,13 +231,14 @@ test('第 7 項：新版→舊版→新版，不認識的欄位、技能 ID、�
 })
 
 // ---------------------------------------------------------------- 第 8 項
-test('第 8 項：正式規則由發行版本決定，玩家模組與怪物表共用 V2_RELEASE；全域倍率之後套表，狼／豬／猞／鹿＝310／192／3000／178', () => {
+test('第 8 項：正式規則由發行版本決定，玩家模組與怪物表共用 V2_RELEASE；全域倍率之後套表，狼／豬／猞／鹿＝310／192／2500／178，夜鉤猞攻擊 66', () => {
   assert.equal(T.V2_RELEASE, true)
   assert.equal(T.RELEASE, '0.17')
   const mob = new Function(between('const MOBCB={', '\nconst mobDef=') + '\nreturn MOBCB')()
   assert.deepEqual(['wolf', 'boar', 'lynx', 'deer'].map((k) => mob[k].hp), [332, 280, 4144, 160]) // 只有全域倍率
   if (T.V2_RELEASE) T.applyMobs(mob)
-  assert.deepEqual(['wolf', 'boar', 'lynx', 'deer'].map((k) => mob[k].hp), [310, 192, 3000, 178])
+  assert.deepEqual(['wolf', 'boar', 'lynx', 'deer'].map((k) => mob[k].hp), [310, 192, 2500, 178])
+  assert.equal(mob.lynx.dmg, 66)
   assert.deepEqual(['wolf', 'boar', 'lynx', 'deer'].map((k) => [mob[k].armor, mob[k].offense]), [[10, 8], [25, 9], [30, 8], [5, 8]])
   // 同一個決定：combat.js 依 rcRules.V2_RELEASE 載模組，index.html 依同一個值套表；都不看網址
   assert.ok(SRC.includes("(rcRules.V2_RELEASE?import('./dev/game/stats_v2.mjs'):import('./dev/game/act_stats.mjs'))"))
@@ -262,15 +263,50 @@ test('0.17 岩羊：新數值表與僵直條待平衡（比照野鹿），生命
   assert.match(readFileSync(new URL('./stats_v2_table.mjs', import.meta.url), 'utf8'), /岩羊[^\n]*待平衡（比照野鹿）/)
 })
 
-test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防禦 25（待平衡），生命 5600 不變', () => {
+test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防禦 25（待平衡），12-22 製作人定生命 4400、攻擊 56', () => {
   const sw = T.V2.mobs.swamp
-  assert.deepEqual([sw.offense, sw.def, sw.hp], [8, 25, null])
-  const mobs = { marsh: { hp: 5600, offense: 9, armor: 25, def: 1.25 } }
+  assert.deepEqual([sw.offense, sw.def, sw.hp, sw.dmg], [8, 25, 4400, 56])
+  const mobs = { marsh: { hp: 5600, dmg: 64, offense: 9, armor: 25, def: 1.25 } }
   T.applyMobs(mobs, { marsh: sw })
-  assert.deepEqual(mobs.marsh, { hp: 5600, offense: 8, armor: 25, def: 1.25 })
+  assert.deepEqual(mobs.marsh, { hp: 4400, dmg: 56, offense: 8, armor: 25, def: 1.25 })
   const i = HTML.indexOf('MOBCB.marsh=Object.assign({},MOBCB.boar,')
   const j = HTML.indexOf('if(rcRules.V2_RELEASE)rcRules.applyMobs(MOBCB,{marsh:rcRules.V2.mobs.swamp})')
   assert.ok(i > 0 && j > i && !HTML.slice(i, j).includes('a2BossLoad'), '建好 MOBCB.marsh 後、首領載入前就套表')
+})
+
+test('12-22 首領攻擊真的打在主角身上：傷害從 cb.dmg 算，建立野獸時從 MOBCB 帶入；沼背獸保留血量預設關、只在倒下時記', () => {
+  assert.match(HTML, /function mobHits\(m,M\)\{[^\n]*hurtHero\(Math\.round\(m\.cb\.dmg\*M\.dmg\*/)
+  assert.equal(T.MARSH_KEEP_HP, false)
+  // 把正式程式的三個函式抽出來跑：關＝回來滿血；開＝倒下後從剩下的血接著打，活著走開不記，打贏後清掉
+  const src = HTML.slice(HTML.indexOf('function a2BossHide(){'), HTML.indexOf('function a2Rise(){'))
+  const run = (keep) => {
+    const m = { X: 705, Y: 678, g: {}, cb: { hp: 4400, max: 4400, st: 'roam' } }
+    const env = { rcRules: { MARSH_KEEP_HP: keep }, CB: {}, A2B: { m, shown: false, deadT: 0 }, A2ARENA: [705, 678], P: { X: 705, Y: 672 }, m }
+    const f = new Function(...Object.keys(env), 'gridH', 'slopeAt', 'waterAt', 'mobFree', 'mobSupport', 'mobAnim', 'a2BossLoad', 'toast', src + ';return a2Boss')
+    const boss = f(...Object.values(env), () => 5, () => 0, () => 0, () => true, () => 5, () => {}, () => {}, () => {})
+    return { ...env, boss }
+  }
+  for (const keep of [false, true]) {
+    const e = run(keep)
+    e.boss(true, 0.25)
+    assert.equal(e.m.cb.hp, 4400)
+    e.m.cb.hp = 1200
+    e.CB.dead = true
+    e.boss(true, 0.25)
+    assert.equal(e.m.hide, true)
+    e.CB.dead = false
+    e.boss(true, 0.25)
+    assert.equal(e.m.cb.hp, keep ? 1200 : 4400)
+    e.m.cb.hp = 700
+    e.P.Y = 772
+    e.boss(true, 0.25) // 活著走遠
+    e.P.Y = 672
+    e.boss(true, 0.25)
+    assert.equal(e.m.cb.hp, keep ? 1200 : 4400)
+    e.m.cb.st = 'dead'
+    e.boss(true, 0.25)
+    assert.equal(e.A2B.keep, 0)
+  }
 })
 
 test('0.17 正式預設：沒有參數（或只帶 ?stats=v2）不出現「試玩數值」標籤、不換掉存檔、不停用多人', () => {

@@ -9370,7 +9370,7 @@ function a2Scraps(on){if(on&&!A2SCRAP){A2SCRAP=new THREE.Group();const mat=new T
 // 數值為第二幕新增（Lv.9 菁英，本場設計 Lv.8～9）；不改任何既有生物數值。
 MOBCB.marsh=Object.assign({},MOBCB.boar,{name:'沼背獸',lv:9,elite:1,hostile:1,hp:5600,dmg:64,def:1.25,speed:5.9,aggro:30,orbit:6.2,pace:.95,body:1.36,h:.8,mass:3,
  moves:{boar_charge:Object.assign({},MOBCB.boar.moves.boar_charge,{name:'衝岸撞擊',w:2.7,max:12}),boar_spin:Object.assign({},MOBCB.boar.moves.boar_spin,{name:'甩尾旋身',r:4.3,max:4.3}),boar_kick:Object.assign({},MOBCB.boar.moves.boar_kick,{name:'後蹬',r:4.4,max:4.5})}});
-// 0.17 新數值：沼背獸讀怪物表 swamp 那一列（攻勢 8、防禦 25＝同野豬，待平衡）；生命 5600 不變。不能直接沿用上面複製來的野豬攻勢 9
+// 0.17 新數值：沼背獸讀怪物表 swamp 那一列（攻勢 8、防禦 25＝同野豬，待平衡）；12-22 製作人改血 4400、攻擊 56，也寫在那一列。不能直接沿用上面複製來的野豬攻勢 9
 if(rcRules.V2_RELEASE)rcRules.applyMobs(MOBCB,{marsh:rcRules.V2.mobs.swamp})
 const A2ARENA=[705,678];
 function a2BossLoad(){return A2B.loading||(A2B.loading=(async()=>{const spec=Object.assign({},SPEC.boar,{len:SPEC.boar.len*1.45});
@@ -9382,14 +9382,16 @@ function a2BossLoad(){return A2B.loading||(A2B.loading=(async()=>{const spec=Obj
  const[X,Y]=A2ARENA;g.visible=false;scene.add(g);
  const m={g,mix,acts,spec,sp:'marsh',extraId:null,look:null,X,Y,y:gridH(X,Y),hx:X,hy:Y,rad:8,head:0,st:'idle',t:1,v:spec.v*k,r:Math.max(.4,spec.len*.3),o:true,rig:null,hide:true};
  MOBS.push(m);mobInit(m);m.cb.noRespawn=1;A2B.m=m;return m})().catch(e=>{console.log('act2 boss fail',e.message);A2B.loading=null;return null}))}
-function a2BossHide(){const m=A2B.m;if(!m)return;m.hide=true;m.g.visible=false;const c=m.cb;c.hp=c.max;c.st='roam';c.agg=false;c.sink=0;A2B.shown=false;if(CB.target===m)CB.target=null;if(CB.lock===m)CB.lock=null}
+// 12-22 開關 rcRules.MARSH_KEEP_HP（預設關，等製作人決定）：主角倒下時記住牠剩多少血，回來從那裡接著打。
+//   只在倒下時記；活著走出 60 m 不會記（不能打一下就跑），也不會把已記的補滿。打贏或任務離開這一步就清掉；重新整理網頁也會從滿血開始。
+function a2BossHide(){const m=A2B.m;if(!m)return;m.hide=true;m.g.visible=false;const c=m.cb;if(rcRules.MARSH_KEEP_HP&&CB.dead&&c.hp>0)A2B.keep=c.hp;c.hp=c.max;c.st='roam';c.agg=false;c.sink=0;A2B.shown=false;if(CB.target===m)CB.target=null;if(CB.lock===m)CB.lock=null}
 function a2BossShow(intro){const m=A2B.m;if(!m||A2B.shown)return;const[cx,cy]=A2ARENA;let x=cx,y=cy+4,best=-1;
  // 東岸高地乾地找合法落點：離主角 8～14 m、坡度與水深合格、身長掃得過；不從深水爬坡（出水只用水花演出）
  for(let r=2;r<=9;r+=1.5)for(let k=0;k<16;k++){const a=k/16*Math.PI*2,tx=cx+Math.cos(a)*r,ty=cy+Math.sin(a)*r,g=gridH(tx,ty),d=Math.hypot(tx-P.X,ty-P.Y);
   if(slopeAt(tx,ty)>.6||waterAt(tx,ty)>g-.05||!mobFree(tx,ty,m,Math.atan2(P.X-tx,P.Y-ty),g+.05))continue;const sc=-Math.abs(d-11);if(sc>best||best===-1){best=sc;x=tx;y=ty}}
  m.X=x;m.Y=y;m.y=mobSupport(x,y,m,gridH(x,y)+.05);m.hx=x;m.hy=y;m.head=Math.atan2(P.X-x,P.Y-y);m.v1=0;m.st='idle';m.t=2;m.bfOk=false;m.hide=false;m.g.visible=true;
- const c=m.cb;c.hp=c.max;c.st='roam';c.immune=0;c.noRespawn=1;c.introT=intro?1.6:0;c.agg=!intro;mobAnim(m,c.idle,.3);A2B.shown=true;A2B.deadT=0}
-function a2Boss(want,dt){A2B.want=want;const m=A2B.m;
+ const c=m.cb;c.hp=A2B.keep>0?Math.min(A2B.keep,c.max):c.max;c.st='roam';c.immune=0;c.noRespawn=1;c.introT=intro?1.6:0;c.agg=!intro;mobAnim(m,c.idle,.3);if(A2B.keep>0)toast('沼背獸身上還帶著傷');A2B.shown=true;A2B.deadT=0}
+function a2Boss(want,dt){A2B.want=want;const m=A2B.m;if(!want||m?.cb.st==='dead')A2B.keep=0;
  if(!want){if(m&&A2B.shown){if(m.cb.st==='dead'){A2B.deadT+=dt;if(A2B.deadT>6)a2BossHide()}else a2BossHide()}return}
  if(!m){a2BossLoad();return}
  const near=Math.hypot(P.X-A2ARENA[0],P.Y-A2ARENA[1]);
