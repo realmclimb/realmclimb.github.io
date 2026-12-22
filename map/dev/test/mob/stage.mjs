@@ -80,7 +80,7 @@ export async function stage({ ground = () => 0, motion = true } = {}) {
     'function cbMobBody(m,dt){return cbMob(m,dt)}function roamStep(){return true}function roamClear(){return true}function mobFree(){return true}function mobTurn(m,d){m.head+=d}function mobClipN(){return 0}function mobUnstick(){}function mobHits(m,M){hit({m,M})}function mobCry(){}',
     'function placeTel(){}function lastFoe(){}function chooseMove(m){return m.cb.force?.[0]}function aimMove(){return true}',
     'function setMods(o,f){WOLFMOD=o;mobFloor=f}',
-    'return {SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,STRIDE,capGap}',
+    'return {chargeLow,SPEC,QSP,MOBCB,prepModel,wolfRigMake,mobInit,mobAnim,mobStagger,mobDie,stepMobs,setMods,STRIDE,capGap}',
   ].join('\n')
   const G = new Function('__env', 'with(__env){return (function(){' + code + '})()}')(scope)
   const mods = { R, L, Pn, S, MM, HO, FC, sp: {} }
@@ -94,7 +94,7 @@ export async function stage({ ground = () => 0, motion = true } = {}) {
     }
   }
   G.setMods(mods, ground)
-  const retime = new Function('cbClips', 'sp', cut(page, "if(sp==='deer')for(const clip of cbClips)", "const base=await loadGLB("))
+  const retime = new Function('cbClips', 'sp', 'chargeLow', cut(page, "if(sp==='deer')for(const clip of cbClips)", "const base=await loadGLB("))
   async function spawn(sp, X = 600, Y = 550, head = 0) {
     const spec = G.SPEC[sp],
       base = await gltf(sp)
@@ -102,7 +102,7 @@ export async function stage({ ground = () => 0, motion = true } = {}) {
     const cbx = spec.cbx ? json('c/' + spec.cbx + '.json') : null,
       moves = json('c/' + sp + '.json')
     const extra = cbx ? Object.values(cbx).map((j) => T.AnimationClip.parse(j)) : []
-    retime(extra, sp)
+    retime(extra, sp, G.chargeLow)
     const clips = {}
     for (const c of spec.all ? Object.keys(moves) : spec.clips) if (moves[c]) clips[c] = T.AnimationClip.parse(moves[c])
     if (sp === 'deer')

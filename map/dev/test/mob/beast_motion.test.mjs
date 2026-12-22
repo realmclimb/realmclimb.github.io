@@ -167,3 +167,58 @@ test('岩羊重受擊：頭角甩開、髖部坐低，和輕受擊看得出差�
   assert.ok(out.重.head > 0.6 && out.重.head > 1.35 * out.輕.head, JSON.stringify(out))
   assert.ok(out.重.sink > 0.14 && out.重.sink > 1.6 * out.輕.sink, JSON.stringify(out))
 })
+
+test('判傷那一格，攻擊部位在主角身上：口鼻、角、爪的水平距離與高度', async () => {
+  // [物種, 招式, 主角距離, 部位, 離主角中心最多, 高度下限, 高度上限]。主角高 1.55 m
+  const list = [
+    ['wolf', 'wolf_bite', 4, 'snout', 0.95, 0.75, 1.4],
+    ['wolf', 'wolf_bite', 5, 'snout', 0.95, 0.9, 1.4],
+    ['wolf', 'wolf_bite', 6, 'snout', 0.95, 0.9, 1.45],
+    ['deer', 'deer_charge', 4, 'crown', 0.6, 0.9, 1.5],
+    ['deer', 'deer_charge', 5.5, 'crown', 0.6, 0.9, 1.5],
+    ['ibex', 'ibex_ram', 5, 'crown', 0.7, 0.9, 1.4],
+    ['ibex', 'ibex_ram', 8, 'crown', 0.7, 0.9, 1.4],
+    ['lynx', 'tiger_swipe', 3.4, 'pawR', 0.6, 0.9, 1.55],
+    ['lynx', 'tiger_swipe', 4, 'pawR', 1, 0.9, 1.55],
+  ]
+  const S = flat
+  for (const [sp, mv, d, part, reach, lo, hi] of list) {
+    const m = await S.spawn(sp),
+      p = probe(m),
+      c = m.cb
+    S.env.window.RC_SAFE = false
+    c.agg = true
+    c.st = 'chase'
+    for (let i = 0; i < 20; i++) {
+      c.cd = 99
+      aim(S, m, d)
+      S.tick()
+    }
+    S.hits.length = 0
+    S.start(m, mv)
+    const M = c.moves[mv]
+    let r, top = -1, n = 0
+    while (!c.hitDone && n++ < 200) {
+      S.tick()
+      r = p.read()
+    }
+    const what = `${sp} ${mv} 距離 ${d}`
+    assert.equal(S.hits.length, 1, what + ' 沒打中')
+    // 判傷時間不變：有 at 的照表，沒有的在出手段內
+    if (M.at) assert.ok(Math.abs(n / 60 - c.wind - M.at) < 0.035, what + ' 判傷時間 ' + n / 60)
+    const v = r.at[part],
+      far = Math.hypot(v.x - (S.P.X - 600), v.z - (550 - S.P.Y)),
+      h = v.y - r.y0
+    assert.ok(far < reach, `${what} ${part} 離主角 ${far.toFixed(2)} m`)
+    assert.ok(h > lo && h < hi, `${what} ${part} 高 ${h.toFixed(2)} m`)
+    // 野鹿、岩羊撞到之後才上挑
+    if (part === 'crown') {
+      for (let i = 0; i < 14; i++) {
+        S.tick()
+        r = p.read()
+        top = Math.max(top, r.at.crown.y - r.y0)
+      }
+      assert.ok(top > h + 0.12, `${what} 沒有上挑 ${h} → ${top}`)
+    }
+  }
+})

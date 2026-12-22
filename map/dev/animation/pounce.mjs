@@ -15,7 +15,9 @@ export const wolfPounce = {
   z: 0.064,
   height: 0.77,
   press: 0.04,
-  arc: 0.57,
+  arc: 0.22,
+  // 撲咬判傷時口鼻要在主角胸口。原片後腳站著先仰起，吻端會高過主角頭頂；空中把軀幹繞髖部壓回這個頭高（公尺）
+  biteHead: 1.18,
   wrec: 0.3,
 }
 export const lynxPounce = {
@@ -54,7 +56,8 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
   const parts = [...species.neck, ...config.jaw].map((name) => bone(rig.root, name))
   const [neck, throat, head, jaw, chin] = parts,
     saved = parts.map(() => new T.Quaternion()),
-    base = new T.Vector3()
+    base = new T.Vector3(),
+    baseTurn = new T.Quaternion()
   let M,
     line,
     length,
@@ -69,6 +72,7 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     pads.restore()
     if (!edited) return
     root.position.copy(base)
+    root.quaternion.copy(baseTurn)
     for (let i = 0; i < parts.length; i++) parts[i].quaternion.copy(saved[i])
     edited = false
   }
@@ -167,6 +171,35 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     }
     return u
   }
+  const hips = root.getObjectByName('hips'),
+    tip = new T.Vector3(),
+    hub = new T.Vector3(),
+    side = new T.Vector3(),
+    tilt = new T.Quaternion(),
+    outer = new T.Quaternion()
+  // 繞髖部轉整條軀幹，讓頭骨落在指定高度。頸、下顎與四肢維持原片
+  function level(goal, weight) {
+    if (weight <= 0) return
+    hips.getWorldPosition(hub)
+    head.getWorldPosition(tip).sub(hub)
+    const flat = Math.hypot(tip.x, tip.z)
+    if (flat < 0.05) return
+    const reach = Math.hypot(flat, tip.y)
+    const drop = Math.atan2(tip.y, flat) - Math.asin(Math.max(-0.9, Math.min(0.9, (goal - hub.y) / reach)))
+    if (drop <= 0) return
+    side.set(tip.z, 0, -tip.x).normalize()
+    root.parent.getWorldQuaternion(outer)
+    tilt.setFromAxisAngle(side, drop * weight)
+    // 換到根骨的父座標：先轉朝向，再把髖部放回原位
+    tilt.premultiply(outer.clone().invert()).multiply(outer)
+    root.quaternion.premultiply(tilt)
+    root.updateMatrixWorld(true)
+    hips.getWorldPosition(tip)
+    root.parent.worldToLocal(tip)
+    root.parent.worldToLocal(hub)
+    root.position.add(hub.sub(tip))
+    root.updateMatrixWorld(true)
+  }
   const stance =
     timing &&
     pads.states.map((s) => {
@@ -199,6 +232,7 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     restore()
     const u = sample()
     base.copy(root.position)
+    baseTurn.copy(root.quaternion)
     for (let i = 0; i < parts.length; i++) saved[i].copy(parts[i].quaternion)
     edited = true
     const recovery = Math.max(0, t - M.strike)
@@ -233,6 +267,7 @@ export function pounce(T, rig, actor, sweep, config = rig.species?.pounce ?? wol
     rig.root.position.set(x, floor + config.height - config.press * load + h, z)
     rig.root.updateMatrixWorld(true)
     if (timing) return timedPads(u, recovery, heightAt, h)
+    if (line && config.biteHead && airborne) level(floor + config.biteHead, ease(u / 0.12) * (1 - ease((u - 0.72) / 0.28)))
     if (airborne) {
       pads.reset()
       rig.root.position.y += Math.max(0, 0.003 + Math.min(0.055, h * 0.3) - rig.minY() + floor)

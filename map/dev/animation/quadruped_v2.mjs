@@ -110,7 +110,8 @@ export function animal(T, m, skin) {
     cycle = 0,
     look = 0,
     rock = 0,
-    recoil = 0
+    recoil = 0,
+    toss = 0
   let baseHeading = 0,
     previousState
   const hipAt = new T.Vector3(),
@@ -225,7 +226,10 @@ export function animal(T, m, skin) {
     const plant = st === 'recover' ? wave(c.t, 0, Math.min(0.36, c.rec)) : 0
     const lift = st === 'recover' ? wave(c.t, 0.15, c.rec) : 0
     const loading = wind + (st === 'strike' ? 1 - ease(u / 0.32) : 0)
-    const sink = loading + 0.6 * plant + 0.61 * feint
+    const claw = cat && c.mv === 'tiger_swipe'
+    // 夜鉤猞爪擊的原片本來就壓肩低頭，再疊滿下蹲會下巴碰地、整隻被墊高十幾公分；
+    // 出手時後腳站著，也不能整隻往前送太多，後腿會被拉離地
+    const sink = (claw ? 0.3 : 1) * loading + 0.6 * plant + 0.61 * feint
     const arch = wave(st === 'wind' ? c.t / c.wind : 0, 0.03, 0.94)
     const scanning = Math.sin(1.85 * t) * wait
     const flex = (0.019 * trot + 0.044 * fast) * phase
@@ -263,7 +267,7 @@ export function animal(T, m, skin) {
       (-gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight - 0.13 * knock)
     const surge =
       scale *
-      (-0.2 * loading + 0.195 * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3) - 0.2 * knock)
+      (-0.2 * loading + (claw ? 0.06 : 0.195) * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3) - 0.2 * knock)
     offset.set(shift, height * weight, surge * weight).divide(g.scale)
     model.position.add(offset)
     const lean = clamp(bend * (0.18 + 0.3 * moving), 0.24)
@@ -286,7 +290,11 @@ export function animal(T, m, skin) {
       weight * (-0.45 * bend - 0.17 * look + 0.115 * scanning - 0.12 * recoil + 0.1 * hitSide * sway),
       weight * (-0.48 * lean + 0.13 * recoil + 0.05 * hitSide * sway),
     )
-    const reach = (kick ? 0.16 : boar ? -0.26 : -0.32) * launch
+    // 野鹿、岩羊衝撞要用角頂人：衝刺時頭壓低，真的撞到才上挑
+    const horn = (deer || goat) && action && M.shape === 'line'
+    toss = horn && c.hitDone && !c.miss ? toss + dt : 0
+    const fling = toss ? wave(toss, 0, 0.34) : 0
+    const reach = (kick ? 0.16 : horn ? 0.12 : boar ? -0.26 : -0.32) * launch - 0.8 * fling
     const nod =
       (boar ? 0.2 : 0.15) * sink +
       reach +
@@ -305,7 +313,7 @@ export function animal(T, m, skin) {
     )
     rotate(
       head,
-      weight * (-0.52 * pulse - 0.17 * rock - 0.08 * loading - 0.07 * scanning),
+      weight * (-0.52 * pulse - 0.17 * rock - 0.08 * loading - 0.07 * scanning - 0.3 * fling),
       weight * (-0.19 * look - 0.14 * bend),
       weight * (0.1 * wait * Math.sin(2.47 * t) + 0.26 * lean + 0.22 * hitSide * sway),
     )

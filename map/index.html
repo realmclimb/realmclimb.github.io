@@ -2591,6 +2591,27 @@ function skipBareBones(o){
 function prepModel(gltf,spec){const root=gltf.scene;skipBareBones(root);root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;o.frustumCulled=false}});
  const bb=new THREE.Box3().setFromObject(root);const sz=bb.getSize(new THREE.Vector3());const k=spec.hgt?spec.hgt/sz.y:spec.len/Math.max(sz.x,sz.z);
  const g=new THREE.Group();root.position.y=-bb.min.y;g.add(root);g.scale.setScalar(k);return{g,k}}
+// 12-22 野鹿角頂、岩羊下坡衝撞：原片一起跑就抬頭，撞到人時角在主角頭頂。衝刺段（t0～t1）頸與頭定在預備末的低頭姿勢，
+//   再往下多壓 dip 成；t1 之後 0.24 秒交還原片。命中後的上挑由 quadruped_v2.mjs 依實際命中時間疊加。
+function chargeLow(clip,t0,t1,dip){
+ const a=new THREE.Quaternion(),b=new THREE.Quaternion(),q=new THREE.Quaternion(),out=t1+.24
+ for(const track of clip.tracks){
+  if(!/^(neck\w*|head)\.quaternion$/.test(track.name))continue
+  const f=track.createInterpolant(),rest=a.fromArray(f.evaluate(0)).clone(),low=b.fromArray(f.evaluate(t0)).clone()
+  if(rest.dot(low)<0)low.set(-low.x,-low.y,-low.z,-low.w)
+  // 由站姿到低頭的同一條弧再往前推
+  const step=rest.clone().invert().multiply(low),ang=2*Math.acos(CL(step.w,-1,1)),s=Math.sin(ang/2)
+  if(s>1e-4){const h=ang*(1+dip)/2;low.copy(rest).multiply(q.set(step.x/s*Math.sin(h),step.y/s*Math.sin(h),step.z/s*Math.sin(h),Math.cos(h)))}
+  const times=new Set(track.times);for(let t=t0-.2;t<=out;t+=1/30)times.add(+t.toFixed(4))
+  const T=[...times].sort((x,y)=>x-y),V=[]
+  for(const t of T){
+   q.fromArray(f.evaluate(Math.min(t,clip.duration))).normalize()
+   const u=Math.min((t-t0+.2)/.2,(out-t)/.24),w=CL(u,0,1)
+   q.slerp(low,w*w*(3-2*w)).toArray(V,V.length)
+  }
+  track.times=new Float32Array(T);track.values=new Float32Array(V)
+ }
+}
 // 12-14 灰狼新動作：Meshy 動作片段＋Astra 的接地與撲擊模組（map/dev/animation/），只接管近景（WOLF_NEAR 公尺內）的灰狼，遠景維持舊播放；網址加 ?oldwolf 可關掉比較
 const R_STEP=R;let mobFloor;
 let WOLFMOD=null;const WOLF_NEAR=35;
@@ -2672,6 +2693,7 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
    }
    clip.resetDuration()
   }
+  for(const clip of cbClips){if(clip.name==='deer_charge')chargeLow(clip,.75,1.15,.32);else if(clip.name==='ibex_ram')chargeLow(clip,1,1.5,.1)}
   // 12-22 野鹿挨最後一刀原本先站 1 秒才倒。前段的腿軟壓成 0.22 秒、倒下加快兩成，一中刀就失衡（MOBCB.deer.fall 對應落地時間）
   if(sp==='deer')for(const clip of cbClips)if(/^deer_death/.test(clip.name)){
    for(const track of clip.tracks)for(let i=0;i<track.times.length;i++){

@@ -308,7 +308,9 @@ export function mobMotion(T, r, model, species, trial = false) {
       pelvis.rotation.y *= 0.5
       // 骨盆與肩高照 Meshy 原片（髖 0.55、肩 0.34，體長 1.35 m 的校正空間）。原本骨盆寫死 0.513、
       // 胸口又前傾，肩只剩 0.26，前腿長 0.33 塞不下，肘腕折平成「跪著走」。骨盆抬高之外再把軀幹抬 0.08，頸部補回。
-      const lean = limit(pitch * 0.49, 0.21)
+      const lean = low
+        ? limit(pitch * 0.49, 0.1) + 0.06 * launch
+        : limit(pitch * 0.49, 0.21) - 0.09 * swipeW
       pelvis.rotation.x += lean - pitch - fold * 0.86 - 0.08
       spine.rotation.x += fold * 1.05
       upper.rotation.x += fold * 0.76
@@ -319,7 +321,7 @@ export function mobMotion(T, r, model, species, trial = false) {
     const y = boar
       ? 0.795 + limit((rawY - mix(0.17, 0.06, run)) * (0.6 - 0.2 * run), 0.082) + 0.14 * blow
       : 0.575 +
-        (M ? -0.035 * crouch - 0.03 * land : limit(rawY - mix(0.148, 0.203, run), 0.05) * 0.58) +
+        (M ? -0.035 * crouch - 0.03 * land - 0.075 * swipeW : limit(rawY - mix(0.148, 0.203, run), 0.05) * 0.58) +
         run * 0.061 * Math.cos((p - 0.255) * Math.PI * 2)
     if (!boar) {
       const tail = bones[tailIndex]
@@ -332,7 +334,7 @@ export function mobMotion(T, r, model, species, trial = false) {
     root.updateMatrixWorld(true)
     pos(pelvis, tmp)
     model.position.y += (y + lift - tmp.y) / scale
-    model.position.z += (z - tmp.z) / scale
+    model.position.z += (z + 0.03 * swipeW - tmp.z) / scale
     model.position.x -= (tmp.x * 0.58) / scale
     if (ha) terrain.setup(ha, world, cs, sn, dt, scale, speed < 0.55 && (!M || u <= 0))
     else terrain.reset()
@@ -391,10 +393,19 @@ export function mobMotion(T, r, model, species, trial = false) {
         angle = launch * (f.front ? -0.46 : 0.38)
         lock = false
       }
+      // 揮右掌時左前掌跟著踏前一步撐住身體，到位才鎖
+      if (swipe && i === 0) {
+        // 蓄力時肩壓低，太早跨出去前臂會貼地把整隻墊高，等出手才踏
+        const step = pulse(t, hit - 0.13, hit - 0.02, end + 0.29)
+        z1 += 0.05 * step
+        up = 0.05 * Math.sin(Math.PI * step) ** 2
+        lock = !step || step > 0.985
+      }
       if (swipe && i === 1) {
-        x += swipeW * (-0.076 + 0.074 * Math.sin((t - hit) * 12))
-        z1 += 0.154 * swipeW
-        up = 0.14 * swipeW
+        // 判傷那格掌要伸到主角胸口高度：身體只前送 0.03（再多後腿會被拉離地）、前腿伸直（校正空間，遊戲裡乘 3.26）
+        x += swipeW * (-0.05 + 0.15 * Math.sin((t - hit) * 12))
+        z1 += 0.5 * swipeW
+        up = 0.25 * swipeW
         angle = -0.28 * swipeW
         lock = !swipeW
       }
