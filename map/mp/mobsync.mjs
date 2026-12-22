@@ -256,7 +256,8 @@ export function createMobSync(room, world) {
       const a = players[i]
       // 岩羊群受驚（startled）的那一格也要有目標，才會逃開
       if (a.safe || (c.st === 'roam' && !c.agg && !c.hostile && !c.timid && !c.startled && !a.mode)) continue
-      const d = Math.hypot(m.X - a.X, m.Y - a.Y)
+      // 躲在城牆內的排最後：城外還有人在打時，不會盯著城裡的人而放著身邊的不管
+      const d = Math.hypot(m.X - a.X, m.Y - a.Y) + (world.inTown?.(a.X, a.Y) ? 1000 : 0)
       if (a === this.focus && (c.st === 'wind' || c.st === 'strike') && d < 45) return a
       if (d < dist) {
         best = a
@@ -389,6 +390,9 @@ export function createMobSync(room, world) {
   }
   // 先記貢獻再判死亡，主控本人與跟隨端都只走既有 credit / paid 一次。
   function damage(m, who, amount, crane = false, fraction = 0) {
+    // 千羽由主控結算，出手的人在城牆內時不算（其他攻擊由出手端自己擋）
+    const from = crane && (who === me ? P : peers.get(who))
+    if (from && world.shield?.(m, from.X, from.Y)) return
     const n = m.net
     n.book.set(who, (n.book.get(who) || 0) + amount)
     if (crane) {
@@ -441,8 +445,9 @@ export function createMobSync(room, world) {
       round(c.stagD),
       round(c.immune),
       // 原本的仇恨旗標高位只給鹿用，主控換手也不能重複角頂。4＝受驚逃開的岩羊（換主控後照樣逃，不會變成反擊）
-      // 8＝狼群帶頭那隻正在嚎叫、16＝同伴壓低警戒、32＝超過追擊距離正跑回家、64＝在城門口低吼。舊版只讀低位，不受影響
-      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0) | (c.show === 'howl' ? 8 : c.show === 'low' ? 16 : 0) | (c.leash ? (c.warnT > 0.5 ? 96 : 32) : 0),
+      // 8＝狼群帶頭那隻正在嚎叫、16＝同伴壓低警戒、32＝超過追擊距離正跑回家、64＝在城門口折返的、
+      // 128 以上＝還要停下來瞪多久（十分之一秒）。換主控時接著瞪完、跑完。舊版只讀低位，不受影響
+      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0) | (c.show === 'howl' ? 8 : c.show === 'low' ? 16 : 0) | (c.leash ? 32 + (c.gated ? 64 : 0) + 128 * Math.max(0, Math.min(14, Math.ceil((c.warnT || 0) * 10 - 1e-6))) : 0),
       // 死亡後不再使用衝刺起點，兩欄改放掉落基準點。
       n.deathX ?? round(c.sx),
       n.deathY ?? round(c.sy),
@@ -560,9 +565,15 @@ export function createMobSync(room, world) {
     }
     n.show = show
     // 放棄追擊的回程也要交接：換成主控時接著跑回去，不會停在半路又撲上來
-    const leash = !!(r[18] & 32), warn = !!(r[18] & 64)
-    if (leash) c.returning = c.leash = c.heal = true
-    else if (c.leash) c.returning = c.leash = c.heal = false
+    const leash = !!(r[18] & 32), warn = !!(r[18] & 64) && r[18] >= 128
+    if (leash) {
+      c.returning = c.leash = c.heal = true
+      c.gated = !!(r[18] & 64)
+      c.warnT = (r[18] >> 7) / 10
+    } else if (c.leash) {
+      c.returning = c.leash = c.heal = c.gated = false
+      c.warnT = 0
+    }
     if (warn && !n.warn) world.cry?.(m)
     n.warn = warn
     if (c.timid) c.rammed = !!(r[18] & 2)

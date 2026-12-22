@@ -197,11 +197,11 @@ function v2Orbs(m){const g=GMON[m.sp];if(!SV2||!g)return;const r=SV2.rollOrbs(!!
 // ---- 〈千羽迴信〉（規則在 dev/game/senba.mjs）。紙鶴、施放動作、圖示都是暫代，待建模：小的發光紙片，不用程式拼鶴 ----
 let SEN=null,SW=null,CRANE=null;
 function v2Setup(){const id=SV2.SENBA_ID;SK[id]=SV2.SENBA_SKILL;SK_FX[id]=S=>S.desc;
- SW={lock:null,enemies:cbEnemies,alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
+ SW={lock:null,enemies:()=>cbEnemies().filter(m=>!townShield(m)),alive:m=>!!(m&&m.cb&&m.cb.st!=='dead'),dist:m=>Math.hypot(m.X-P.X,m.Y-P.Y)-bodyR(m),distTo:(a,b)=>Math.hypot(a.X-b.X,a.Y-b.Y),
   damage:m=>SV2.craneDamage(D.v2,m.cb,growLvDeal(m.cb)),launch:k=>{const q=CRANE&&CRANE[k.i];if(q){k.sx=q.position.x;k.sy=q.position.y;k.sz=q.position.z}},
-  submit:(seq,k,d)=>window.__mobSync?.crane?.(seq,k,d),
+  submit:(seq,k,d)=>townBlock(k.m)||window.__mobSync?.crane?.(seq,k,d),
   hit:(m,d)=>v2SenbaHit(m,d,false),burst:(m,vs,d)=>{for(const v of vs)if(!v.net)v2SenbaHit(v,d,true);v2SenbaRing(m.X,m.Y)},
-  poise:(m,f)=>{const c=m.cb;if(m.net?.follow||!c||c.st==='dead')return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s)v2Push(m,s,SV2.poiseFixed(f,s),0)}};   // 中心爆裂：g＝0.4×C×h，不乘 M
+  poise:(m,f)=>{const c=m.cb;if(townShield(m)||m.net?.follow||!c||c.st==='dead')return;const s=c.pz||(c.pz=SV2.poiseNew(m.sp));if(s)v2Push(m,s,SV2.poiseFixed(f,s),0)}};   // 中心爆裂：g＝0.4×C×h，不乘 M
  // 測試開關（預覽站 ?senba=learn）：只在試玩隔離副本裡直接學會，不扣天賦球、不寫正式存檔；正式網域無效
  if(window.RC_SENBA_LEARN===true&&window.RC_BAL_TRIAL===true&&skLocked(id)){GROW.sk.push(id);const e=HB.indexOf(null);if(e>=0)hbSet(e,{t:'sk',id});else hbRender();toast('測試：已直接學會「千羽迴信」（只在這次試玩有效）')}}
 // 學習：只認〈千羽迴信〉專屬天賦球（隱藏任務獎勵），普通天賦球不能代替；唯讀、試穿、示範視窗一律不能學（skillReadOnly）。
@@ -223,7 +223,7 @@ function v2LearnFix(){const L=GROW.lrn,I=window.__inv?.INV;if(!L||!I||!GROW.core
  GROW.lrn=null;growSave('learn');if(!skw.hidden)skwRender();hbRender();return true}   // 沒扣：回復成沒學（球還在）
 function v2SenbaCast(c,pose){const S=c.S;pose(heroActs[S.clip]?S.clip:S.fb,S.at);if(!c.done&&c.t>=S.at){c.done=true;SEN=SV2.senbaStart();rca('talent')||sfx('perfect',.5)}}
 // 紙鶴命中：不擲暴擊、不打斷、不停頓（照規格）；命中會中止僵直條回落
-function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead')return;c.hp-=d;c.agg=true;v2SenbaFx(m,d,big);
+function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead'||townBlock(m))return;c.hp-=d;c.agg=true;v2SenbaFx(m,d,big);
  if(c.hp<=0){v2Poise(m,0,'kill');mobDie(m,Math.atan2(m.X-P.X,m.Y-P.Y));return}v2Poise(m,0,'hit')}
 // 共享野獸只在收到主控確認後顯示傷害。私有夜鉤猞仍由施放端判定波及。
 function v2SenbaRing(x,y){ringFx(E(x,y,gridH(x,y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);sfx('slam',.6)}
@@ -962,8 +962,15 @@ const LEASH={beast:30,pack:35,elite:45,over:4,wake:.5,run:.8,warn:.45,gate:1.2,t
 function leashR(m){if(m.cb.elite)return LEASH.elite;for(const o of MOBS)if(o!==m&&o.sp==='wolf'&&m.sp==='wolf'&&o.hx===m.hx&&o.hy===m.hy)return LEASH.pack;return LEASH.beast}
 // 離城牆多遠（負的＝在城內）
 function townGap(x,y){let g=1e9;for(const[a,b,c,d]of LEASH.town){const u=Math.max(a-x,x-c),v=Math.max(b-y,y-d);g=Math.min(g,u>0&&v>0?Math.hypot(u,v):Math.max(u,v))}return g}
+// 12-22 第九串：站在城牆內不能打城外的野獸（牠進不來也不會還手）。看出手的人在哪裡，飛行物發射當下在城內也算
+const townShield=(m,from=false,X=P.X,Y=P.Y)=>(from||townGap(X,Y)<0)&&townGap(m.X,m.Y)>=0;
+let townNote=-1e9;
+function townBlock(m,from){if(!townShield(m,from))return false;const now=performance.now();if(now-townNote>4000){townNote=now;dmgNum(hitPoint(m,m.X-P.X,m.Y-P.Y),'城內無法攻擊','warn')}return true}
 // 身體中心要留在牆外多遠：牆厚一半＋頭到中心的長度
 const townPad=m=>1.3+(m.cb.capW?m.cb.capF+m.cb.capW:1.6);
+// 回程走到離家多近才算到家；還要跑多遠才重新理人（在城門口折返的一路跑到家，不然出生點離城近的會原地反覆低吼）
+const homeR=m=>m.cb.leash?Math.min(.8*(5+m.rad),leashR(m)*LEASH.wake-1):.8*(5+m.rad)
+const leashed=m=>!!m.cb.leash&&Math.hypot(m.X-m.hx,m.Y-m.hy)>(m.cb.gated?homeR(m):leashR(m)*LEASH.wake)
 // ---------- 小工具 ----------
 const ang=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const headPos=(h=2.1)=>hero.position.clone().add(new THREE.Vector3(0,h,0));
@@ -1184,7 +1191,7 @@ function meleeHit(a){const A=a.A;let n=0;
 const _hp=new THREE.Vector3();
 function hitPoint(m,dx,dy){const l=Math.hypot(dx,dy)||1,c=m.cb;return _hp.set(m.g.position.x-dx/l*bodyR(m)*.6,m.g.position.y+(c.h||.6),m.g.position.z+dy/l*bodyR(m)*.6).clone()}
 // 跟隨端送出原招與必暴兩個候選值，主控才知道本刀是否落在破綻。命中特效立即播放，跳字等主控確認。
-function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgNum(hitPoint(m,dx,dy),'失手','warn');return}const counter=CB.counter>0,crit=counter||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(A.crit||1));
+function hitMob(m,a,dx,dy){if(townBlock(m))return;const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgNum(hitPoint(m,dx,dy),'失手','warn');return}const counter=CB.counter>0,crit=counter||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(A.crit||1));
  const acting=c.st==='wind'||c.st==='strike';const power=a.dmg*(D.dmgMul||1)*GEAR.dmg*(a.code===8||a.code===10||a.code===11?GEAR.heavy:1)*growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
  const dmg=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));const big=!!A.heavy||a.code===8||dmg>=c.max*AI.big;
  if(!m.net?.follow){c.hp-=dmg;c.agg=true}CB.engagedT=6;if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);CB.stats.hits++;let G=FEEL.light,res='hit';
@@ -2211,8 +2218,8 @@ function deerFlee(m,A,d,face,dt){
  locoAnim(m);return true
 }
 // 12-22 追擊距離（LEASH）：放棄追擊、轉身跑回出生點
-function leashHome(m,gate){const c=m.cb;c.flee=false;c.returning=c.leash=c.heal=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';c.townT=0;
- hideTel(m);freePack(m);m.st='idle';m.t=1;c.warnT=gate?LEASH.gate:LEASH.warn;if(gate)mobCry(m,true)}
+function leashHome(m,gate){const c=m.cb,again=c.leash;c.flee=false;c.returning=c.leash=c.heal=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';c.townT=0;
+ hideTel(m);freePack(m);m.st='idle';m.t=1;c.gated=c.gated||!!gate;c.warnT=again?0:gate?LEASH.gate:LEASH.warn;if(gate&&!again)mobCry(m,true)}
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
 function cbMob(m,dt){const c=m.cb;if(!c)return false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
@@ -2267,22 +2274,20 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   // 挑釁、命中與接手主控可能只寫入仇恨。下一幀目標已離開時，全物種都要恢復遊走。
   if(absent||d>=45)c.agg=false
   // 放棄追擊的回程：離家剩一半距離前不理人，挨打也照樣跑回去，不會被同一個人在邊界反覆拉扯
-  const home=c.leash?Math.hypot(m.X-m.hx,m.Y-m.hy):0,R=c.leash?leashR(m):0
-  if(c.leash){
-   c.returning=true
-   if(home>R*LEASH.wake)c.agg=false
-  }
-  if(!(c.leash&&home>R*LEASH.wake)&&(c.agg||!(townGap(A.X,A.Y)<0))&&(c.agg||((startled||((focus?focus.mode:CB.mode)||c.hostile||c.timid)&&d<c.aggro)&&!absent&&(focus||!window.RC_SAFE)))&&d<45){
+  const away=leashed(m)
+  if(c.leash)c.returning=true
+  if(away||townGap(A.X,A.Y)<0)c.agg=false
+  if(!away&&!(townGap(A.X,A.Y)<0)&&(c.agg||((startled||((focus?focus.mode:CB.mode)||c.hostile||c.timid)&&d<c.aggro)&&!absent&&(focus||!window.RC_SAFE)))&&d<45){
    // 岩羊群：被打的（agg）留下來打，只是受驚的（startled）逃開
    if(c.herd)c.flee=!c.agg
-   c.agg=true;c.st='chase';c.t=0;c.returning=c.leash=false;c.route=null;c.lockT=0;c.townT=0
+   c.agg=true;c.st='chase';c.t=0;c.returning=c.leash=c.gated=false;c.route=null;c.lockT=0;c.townT=0
    if(c.herd){if(c.flee)mobVoice(m,'flee')}   /* 被打的那隻已在 cbMob 開頭驚動同群 */
    else if(!c.timid){if(!packHowl(m,d))mobCry(m)}
    else{mobVoice(m,'flee');if(!startled)alertDeer(m)}
   }
   // 被引出整個巡邏圈後，沿可走路線回到圈內。途中照常感知，使用原遊走速度。
   if(c.returning){
-   c.homeR=c.leash?Math.min(.8*(5+m.rad),R*LEASH.wake-1):.8*(5+m.rad)
+   c.homeR=homeR(m)
    if(c.warnT>0){   // 停下來瞪一眼（城門口會低吼），再轉身回去
     c.warnT-=dt;mobAccel(m,dt,0);if(!absent&&(m.v1||0)<1)mobTurn(m,CL(ang(Math.atan2(dx,dy)-m.head),-dt*5,dt*5));locoAnim(m);return true
    }
@@ -2291,7 +2296,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
    }
    // 到家才補血。換一個重生代，先前的傷害帳一起清掉，跟隨端照快照更新
    if(c.leash&&c.heal&&!c.noRespawn&&c.hp<c.max){m.net?.respawn();c.hp=c.hpSeen=c.max;c.pz=null}
-   c.leash=c.heal=false
+   c.leash=c.heal=c.gated=false
    // 逃跑時可能踏進淺水。回到遊走時即使主控已超過一百公尺，也要重新檢查落腳面。
    m.uT=undefined;c.returning=false;c.route=null;m.v1=0;mobAnim(m,c.idle,.3)
   }
@@ -2308,7 +2313,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   const home=Math.hypot(m.X-m.hx,m.Y-m.hy),R=leashR(m),inTown=townGap(A.X,A.Y)<0
   c.townT=inTown?(c.townT||0)+dt:0
   const gate=inTown&&(townGap(m.X,m.Y)<townPad(m)+1.5||c.townT>6)
-  if(gate||home>R||c.leash&&home>R*LEASH.wake){leashHome(m,gate);return true}
+  if(gate||home>R||leashed(m)){leashHome(m,gate);return true}
  }
  if(c.st==='chase'){if(m===PACK&&PACK.cb.st==='chase')PACK=null;
   // 12-18 製作人：「怪物發呆」。量測：三隻狼一起追時，整群 2.6 秒內一定有一隻出手，但攻擊名額總是先被陣列前面的那隻拿走，
@@ -2407,7 +2412,8 @@ function packHowl(m,d){const c=m.cb;if(m.sp!=='wolf'||d<6||c.hp<c.max||!m.rig?.a
  for(const o of MOBS){const k=o.cb;if(o.sp!=='wolf'||o.hx!==m.hx||o.hy!==m.hy||o.hide||!k||o.net?.follow||k.st!=='roam'&&k.st!=='chase'||k.returning||Math.hypot(o.X-m.X,o.Y-m.Y)>14)continue
   k.show=o===m?'howl':'low';k.showT=0;k.showHp=k.hp}
  return true}
-function mobHits(m,M){if(m.net){if(m.net.focus?.remote||m.net.tested===m.net.attack)return;m.net.tested=m.net.attack}const r=hurtHero(Math.round(m.cb.dmg*M.dmg*(.9+Math.random()*.2)*(motion?motion.pack.damage(m, CB.guard, P, GUARD.arc):1)),m,!!M.heavy);if(r==='dodged')m.cb.dodged=true;else m.cb.dodged=false}
+function mobHits(m,M){if(townShield(m))return;   /* 撲到一半人已經進城：城牆擋得住，兩邊都打不到 */
+ if(m.net){if(m.net.focus?.remote||m.net.tested===m.net.attack)return;m.net.tested=m.net.attack}const r=hurtHero(Math.round(m.cb.dmg*M.dmg*(.9+Math.random()*.2)*(motion?motion.pack.damage(m, CB.guard, P, GUARD.arc):1)),m,!!M.heavy);if(r==='dodged')m.cb.dodged=true;else m.cb.dodged=false}
 // 多人野獸的戰鬥接口。只有主控跑 AI；每位玩家用畫面上的位置判定自己的閃避與格擋。
 function sharedStrike(m,M,x,y,final){
  const c=m.cb,n=m.net;
@@ -2441,8 +2447,8 @@ window.__mobWorld={MOBS,toast,
  strikeNumber(m,d,grade,crit){const hp=hitPoint(m,m.X-P.X,m.Y-P.Y);hp.y+=.5;dmgNum(hp,String(d),crit?'big':grade>=2?'hv':grade===0?'arm':'')},
  get P(){return P},CB,get SK(){return SK},get skillFX(){return skillFX},
  ang,CL,gridH,E,bodyR,hitPoint,burst,dmgNum,_hp,capMeasure,placeTel,sharedStrike,locoAnim,hideTel,
- freePack,mobDie,mobAnim,sfx,ringFx,pillar,crack,spear,cresc,adopt:sharedAdopt,stagger:mobStagger,reward:growKill,share:m=>growShare(m),cry:m=>mobCry(m,true),
- taunt(x,y){for(const m of MOBS)if(m.net&&m.cb.st!=='dead'&&Math.hypot(m.X-x,m.Y-y)<SK.wall.r)m.cb.agg=true}}
+ freePack,mobDie,mobAnim,sfx,ringFx,pillar,crack,spear,cresc,adopt:sharedAdopt,stagger:mobStagger,reward:growKill,share:m=>growShare(m),cry:m=>mobCry(m,true),shield:(m,x,y)=>townShield(m,false,x,y),inTown:(x,y)=>townGap(x,y)<0,
+ taunt(x,y){for(const m of MOBS)if(m.net&&m.cb.st!=='dead'&&Math.hypot(m.X-x,m.Y-y)<SK.wall.r&&!townShield(m,false,x,y))m.cb.agg=true}}
 function cbHeroFx(dt){// 主角閃紅（被打）、蓄滿／反擊窗口發金光、劍上的蓄力光
  if(!CB.hmats){if(!hero)return;const s=new Set();hero.traverse(o=>{if(o.isMesh&&o.material){(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>{if(x.emissive)s.add(x)})}});CB.hmats=[...s];CB.hem0=CB.hmats.map(x=>x.emissive.clone())}
  const red=CB.flash||0,gold=CB.cwin>0?.35+.25*Math.sin(performance.now()/60):CB.charge&&CB.charge.k>=1?.25+.2*Math.sin(performance.now()/45):0;
@@ -2871,7 +2877,7 @@ function stepPillars(dt){for(let i=PILLARS.length-1;i>=0;i--){const q=PILLARS[i]
 function stepSpears(dt){stepPillars(dt);for(let i=SPEARS.length-1;i>=0;i--){const s=SPEARS[i];s.t+=dt;const u=s.t/s.L;if(u>=1){scene.remove(s.m);s.m.material.dispose();SPEARS.splice(i,1);continue}
  s.m.scale.set(1+u*.6,1+u*.6,s.len*Math.min(1,u*4));s.m.material.opacity=(1-u)*.75;s.m.rotation.z+=dt*(s.T>=2?18:0)}}
 // 技能命中（遊戲 hitMon 的 skill 版：strong＝能打斷預備）
-function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1));const mk=GROW.core?GROW.core.skillPower(o.kind||CB.cast?.id,D,(GROW.st.end+(wearBonus.end??0))):(D.dmgMul||1);const power=dmg*mk*GEAR.dmg*growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
+function skillHit(m,dmg,o){if(townBlock(m,o.town))return;const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1));const mk=GROW.core?GROW.core.skillPower(o.kind||CB.cast?.id,D,(GROW.st.end+(wearBonus.end??0))):(D.dmgMul||1);const power=dmg*mk*GEAR.dmg*growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
  const d=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));
  const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
@@ -2969,7 +2975,7 @@ const PROJ=[];
 function proj(kind,x,y,h,dir,S,o={}){const magic=skillFX?.magic;let sp=null,mesh=null;
  if(!magic){sp=new THREE.Sprite(new THREE.SpriteMaterial({map:flashTex,color:S.col,transparent:true,depthWrite:false,blending:THREE.AdditiveBlending}));sp.renderOrder=7;
  sp.scale.setScalar(kind==='fire'?1.1:kind==='missile'?.55:.4);scene.add(sp);if(kind==='blade'){mesh=new THREE.Mesh(crescG,new THREE.MeshBasicMaterial({color:S.col,transparent:true,opacity:.85,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide}));mesh.scale.setScalar(.75);mesh.renderOrder=7;scene.add(mesh)}}
- PROJ.push({kind,S,magic,fxDist:0,T:o.T||1,x,y,h,dir,t:0,d:0,sp,mesh,hit:new Set(),tgt:o.tgt||null,vx:Math.sin(dir),vy:Math.cos(dir),wob:o.wob||0})}
+ PROJ.push({kind,S,magic,fxDist:0,T:o.T||1,x,y,h,dir,t:0,d:0,sp,mesh,hit:new Set(),tgt:o.tgt||null,town:townGap(P.X,P.Y)<0,vx:Math.sin(dir),vy:Math.cos(dir),wob:o.wob||0})}
 function stepProj(dt){for(let i=PROJ.length-1;i>=0;i--){const q=PROJ[i],S=q.S;q.t+=dt;
  if(q.kind==='missile'&&q.tgt&&q.tgt.cb&&q.tgt.cb.st!=='dead'){const want=Math.atan2(q.tgt.X-q.x,q.tgt.Y-q.y),cur=Math.atan2(q.vx,q.vy);const nd=cur+CL(ang(want-cur),-dt*5,dt*5)+Math.sin(q.t*14+q.wob)*dt*2;q.vx=Math.sin(nd);q.vy=Math.cos(nd)}
  const s=S.speed*dt;q.x+=q.vx*s;q.y+=q.vy*s;q.d+=s;const g=gridH(q.x,q.y);q.h=Math.max(q.h,g+.4);let p;if(q.magic)q.magic.fly(q,dt);else{p=E(q.x,q.y,q.h);q.sp.position.copy(p);
@@ -2977,15 +2983,15 @@ function stepProj(dt){for(let i=PROJ.length-1;i>=0;i--){const q=PROJ[i],S=q.S;q.
  if(Math.random()<.9)burst(p,q.kind==='fire'?2:1,S.col,1,q.kind==='fire'?.35:.22,.3);if(q.kind==='fire'&&Math.random()<.5)dust(p.clone(),1,.25,.7,.5,0x553322,.4,.35);}
  let done=q.d>=S.range;
  for(const m of cbEnemies()){if(done)break;if(q.hit.has(m))continue;const dd=Math.hypot(m.X-q.x,m.Y-q.y);if(dd<bodyR(m)+.35){q.hit.add(m);
-   if(q.kind==='blade'){skillHit(m,S.dmg,{magic:q.magic,kind:q.kind,G:FEEL.light,crit2:1})}
-   else if(q.kind==='missile'){skillHit(m,S.dmg,{magic:q.magic,kind:q.kind,G:FEEL.light});done=true}
+   if(q.kind==='blade'){skillHit(m,S.dmg,{magic:q.magic,kind:q.kind,town:q.town,G:FEEL.light,crit2:1})}
+   else if(q.kind==='missile'){skillHit(m,S.dmg,{magic:q.magic,kind:q.kind,town:q.town,G:FEEL.light});done=true}
    else if(q.kind==='fire'){done=true}}}
- if(done){if(q.kind==='fire')explode(q.x,q.y,q.h,S,q.T,q.magic);else if(!q.magic&&q.kind==='missile')burst(p,10,S.col,4,.3);
+ if(done){if(q.kind==='fire')explode(q.x,q.y,q.h,S,q.T,q.magic,q.town);else if(!q.magic&&q.kind==='missile')burst(p,10,S.col,4,.3);
   if(q.sp){scene.remove(q.sp);q.sp.material.dispose()}if(q.mesh){scene.remove(q.mesh);q.mesh.material.dispose()}PROJ.splice(i,1)}}}
-function explode(x,y,h,S,T=1,magic=null){
+function explode(x,y,h,S,T=1,magic=null,town=false){
  if(magic)magic.cast('fire',x-600,gridH(x,y),550-y,S.r);else{const p=E(x,y,h);flash(p,1.6+.3*T,0xffc070,.2);burst(p,T>=2?36:20,0xffa040,9,.45,2);ringFx(E(x,y,gridH(x,y)+.08),3,0xff9040,true);
  for(let k=0;k<(T>=2?6:3);k++)dust(p.clone(),1,.5,2.2,.9,0x3a2a20,2.5,.55);if(T>=3){rocks(x,y,10,4,4,.6);screenFlash(.3)}crack(x,y,Math.random()*6.28,.01,2.6,0xff8030,.6);}
- for(const m of cbEnemies())if(Math.hypot(m.X-x,m.Y-y)<S.r+bodyR(m))skillHit(m,S.dmg,{magic,kind:'fire',strong:1,G:FEEL.heavy});CB.shake=Math.max(CB.shake,.35*.12);sfx('fireBoom',.75)}   /* 火球爆炸仍用原本的爆裂聲（重斬類換新後不適合火焰） */
+ for(const m of cbEnemies())if(Math.hypot(m.X-x,m.Y-y)<S.r+bodyR(m))skillHit(m,S.dmg,{magic,kind:'fire',town,strong:1,G:FEEL.heavy});CB.shake=Math.max(CB.shake,.35*.12);sfx('fireBoom',.75)}   /* 火球爆炸仍用原本的爆裂聲（重斬類換新後不適合火焰） */
 // 鐵壁的護盾、戰吼的氣焰
 const shieldM=new THREE.Mesh(new THREE.IcosahedronGeometry(1.15,2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{uO:{value:0},uC:{value:new THREE.Color(0xe8c25c)},uT:{value:0}},
  vertexShader:'varying vec3 vn,vp;void main(){vn=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);vp=-mv.xyz;gl_Position=projectionMatrix*mv;}',
@@ -3001,7 +3007,7 @@ function castB(c,dt){const S=c.S,id=c.id,t=c.t,T=c.T;const imp=HCLIP[S.clip]||S.
  if(c.done||t<S.at)return;c.done=true;if(CAST_SFX[id])rca(CAST_SFX[id],.85);const fx=Math.sin(P.head),fy=Math.cos(P.head),hh=P.y+1.1;
  const magic=skillFX?.magic;
  if(id==='wall'){CB.buff.wall=S.dur;CB.buff.wallCut=S.cut;CB.buff.wallT=T;if(magic)magic.cast(id,P.X-600,P.y,550-P.Y,S.r);else{ringFx(E(P.X,P.Y,gridH(P.X,P.Y)+.08),3,S.col,true);if(T>=2)setTimeout(()=>ringFx(E(P.X,P.Y,gridH(P.X,P.Y)+.08),3,0xfff0c0,true),80);}sfx('parry',.8);
-  for(const m of cbEnemies())if(Math.hypot(m.X-P.X,m.Y-P.Y)<S.r){m.cb.agg=true;dmgNum(new THREE.Vector3().copy(m.g.position).add(new THREE.Vector3(0,1.4,0)),'！','stag')}}
+  for(const m of cbEnemies())if(Math.hypot(m.X-P.X,m.Y-P.Y)<S.r&&!townBlock(m)){m.cb.agg=true;dmgNum(new THREE.Vector3().copy(m.g.position).add(new THREE.Vector3(0,1.4,0)),'！','stag')}}
  else if(id==='blade'){proj('blade',P.X+fx*.6,P.Y+fy*.6,hh,P.head,S,{T});sfx('swing',1)}
  else if(id==='fire'){proj('fire',P.X+fx*.7,P.Y+fy*.7,hh+.1,P.head,S,{T});sfx('swingH',.7)}
  else if(id==='missile'){const tg=CB.target&&CB.target.cb&&CB.target.cb.st!=='dead'?CB.target:nearest(S.range);for(let k=0;k<S.n;k++)later(k*S.gap,()=>{proj('missile',P.X+fx*.6,P.Y+fy*.6,hh+.2,P.head+(k-1)*.35,S,{tgt:tg,wob:k*2,T});sfx('swing',.5)})}
