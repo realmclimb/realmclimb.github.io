@@ -1539,12 +1539,15 @@ function capStep(m,x,y,g0){const g=capGap(m,x,y);return g>=0||g>=g0}
 function leapLen(c,M,d){return CL(d-(c.capW?c.capF+c.capW+HERO_R:0),M.min||0,M.max)}
 function capGap(m,x,y,A=m.net?.focus||P){return capDistance(m,A.X-x,A.Y-y)}
 function capDistance(m,dx,dy,h=m.head){const c=m.cb;if(!c||!c.capW)return 9;const fx=Math.sin(h),fy=Math.cos(h),al=CL(dx*fx+dy*fy,-c.capB,c.capF);return Math.hypot(dx-fx*al,dy-fy*al)-c.capW-HERO_R}
-function separateLocalHero(m){
+// 兩隻劇情首領目前各端獨立。即使日後改為跟隨端也只能移動自己的角色。
+function largeBoss(m){return m.sp==='lynx'||m.sp==='marsh'}
+function separateLocalHero(m,dt){
  const c=m.cb;
  if(!m.o||!m.g.visible||!c.capW||c.st==='dead'||c.lift>.3||CB.dead||CB.dodge||P.climb||P.y>=m.y+m.r)return;
  const fx=Math.sin(m.head),fy=Math.cos(m.head),dx=P.X-m.X,dy=P.Y-m.Y;
  const along=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*along,qy=dy-fy*along;
  const d=Math.hypot(qx,qy),over=c.capW+HERO_R-d;
+ if(largeBoss(m)){if(over>0)bossYield(m,dt);return}
  if(over<=.02)return;
  // 與主控一樣每格最多分開 0.6 m。恰在線段上時選側向，沿原移動流程逐步檢查牆與障礙。
  const step=Math.min(.6,over+.02),ux=d>1e-3?qx/d:fy,uy=d>1e-3?qy/d:-fx;
@@ -1597,6 +1600,8 @@ function gaitAt(m,n){const a=m.acts[m.cb.anim],b=m.acts[n],p=GAIT_PHASE[m.cb.ani
 const STRIDE={I_fawn_walk02:[.95,1.5],I_horse_Canter:[2.6,1.5],I_horse_Sprint:[6.4,1.5],D_fawn_walk02:[1,1.7],deer_walk:[.76,1.7],deer_trot:[1.91,1.7],D_horse_Sprint:[7.2,1.7],wolf_gallop:[2.26,1.45],wolf_trot:[1.47,1.45],wolf_walk:[.52,1.45]};   // 片段 1 倍速時，貼地腳掌往後掃的速度（m/s，12-14 量測時灰狼身長 1.45 m；體型放大時步速等比放大）
 const MOVEDIR=[0,.45,-.45,.9,-.9,1.4,-1.4,2.1,-2.1];   // Codex #12：常數，不每格新建。12-14 加到 ±2.1 rad：正面被樹或牆擋住時能沿著邊緣滑過去（全生物測試：野豬卡在樹後）
 function mobMoveTo(m,dt,tx,ty,spd,turn=7){const dx=tx-m.X,dy=ty-m.Y,d=Math.hypot(dx,dy);const v=m.v1||0,dh=ang(steer(m,Math.atan2(dx,dy),d,dt)-m.head);
+ // 膠囊交疊時，往玩家背後找繞路方向會令首領每格左右甩頭。這一小段只走分離。
+ if((m.sp==='lynx'||m.sp==='marsh')&&m.cb?.st==='chase'&&!CB.dodge&&!P.climb&&!P.swim&&P.y<m.y+m.r&&capOn(m)&&capGap(m,m.X,m.Y)<-.001){m.v1=0;return d}
  const tr=turn*(1-.5*Math.min(1,Math.abs(v)/7)),turned=mobFace(m,dh,tr,dt,m.X+dx,m.Y+dy)
  if(m.cb?.man)return d
  let tgt=d<.05?0:spd*Math.max(.15,Math.cos(Math.min(Math.abs(dh),1.45)));tgt=Math.min(tgt,Math.sqrt(2*LOCO.dec*.7*Math.max(0,d-.05)));
@@ -2611,7 +2616,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
  if(m.net?.follow){
   c.route=null;c.jam=0;m.bfOk=false;
   if(!m.net.seen){if(m.net.drawGen!==m.net.gen)m.g.visible=false}
-  else{m.net.view(m,dt);separateLocalHero(m)}
+  else{m.net.view(m,dt);separateLocalHero(m,dt)}
   return true
  }
  if(c.vx||c.vy){const want=Math.hypot(c.vx,c.vy)*dt;if(mobSweep(m,m.X+c.vx*dt,m.Y+c.vy*dt)<want*.99)c.vx=c.vy=0;const f=Math.exp(-dt*8);c.vx*=f;c.vy*=f;if(Math.hypot(c.vx,c.vy)<.05)c.vx=c.vy=0}
@@ -2625,9 +2630,9 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
    if(m.extraId!=null||gait3(c))[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
    m.st='idle';m.t=1;m.uT=undefined;mobAnim(m,c.idle,.3)}return true}
- // 12-14 改成只有野獸退開，主角不會被推著走（製作人回報：狼一碰到，主角就被推來推去）；主角只會被「攻擊」擊退
+ // 一般野獸自行退開。首領等當格 AI 與命中結束後在 bodyFix 一次分配，避免前後各退一次。
  if(c.capW===undefined||((c.capT-=dt)<=0&&m.g&&m.g.visible)){c.capT=.5;capMeasure(m,c)}else if(CAPS[m.sp]){const S=CAPS[m.sp];c.capW=S.W;c.capF=S.F-S.W;c.capB=S.B}   /* 12-15 一直量（同物種取最大）：製作人電腦上開頭 5 秒只量到低頭姿勢，野豬前端偏短 */
- if(!(c.lift>.3)&&c.capW){const g=capGap(m,m.X,m.Y);if(g<0){   /* 12-14 Codex #3：衝刺、撲咬中也不能疊在主角身上（騰空時例外，落地後再推開）；12-15 改膠囊，每格最多推 0.25 m 免得跳 */
+ if(!(c.lift>.3)&&c.capW&&m.sp!=='lynx'&&m.sp!=='marsh'){const g=capGap(m,m.X,m.Y);if(g<0){   /* 12-14 Codex #3：衝刺、撲咬中也不能疊在主角身上（騰空時例外，落地後再推開）；12-15 改膠囊，每格最多推 0.25 m 免得跳 */
   const fx=Math.sin(m.head),fy=Math.cos(m.head),al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy,push=Math.min(-g,.25),px=m.X+ux*push,py=m.Y+uy*push;
   if(!groundNo(m,px,py)&&mobFree(px,py,m)){m.X=px;m.Y=py}m.v1=Math.min(m.v1||0,1.2)}}
  if(c.slip>0){if(c.st==='chase'||c.returning){slipOut(m,dt);locoAnim(m);return true}c.slip=0}
@@ -2890,11 +2895,12 @@ function mobBlockHero(X,Y,y){const same=X===P.X&&Y===P.Y;for(const m of MOBS){  
    1 轉身、移動把頭尾甩進牆／樹／建築（AI 轉向本身不檢查碰撞）：先試回到上一格的朝向，不行就回到上一格的位置與朝向（上一格是乾淨的）。
    2 跟主角重疊（轉身、落地、被推）：沿膠囊最近點的方向一次推開（最多 0.6 m，每一步都經過 mobFree 檢查牆與其他生物）。
    騰空撲擊中不處理（落地再處理）；不改速度、傷害等數值。 */
-function bodyFix(m){const c=m.cb;if(!c||c.st==='dead'||!c.capW||m.hide||!m.g.visible){m.bfOk=false;return}
+function bodyFix(m,dt){const c=m.cb;if(!c||c.st==='dead'||!c.capW||m.hide||!m.g.visible){m.bfOk=false;return}
  if(!(c.lift>.3)){
   if(m.bfOk){const n=mobClipN(m.X,m.Y,m,m.head);if(n>0){if(mobClipN(m.X,m.Y,m,m.bfH)===0)m.head=m.bfH;else if(mobClipN(m.bfX,m.bfY,m,m.bfH)<n){m.X=m.bfX;m.Y=m.bfY;m.head=m.bfH;m.v1=0}}}   /* T48 審查 P2：原地改回上格朝向只在完全不卡牆時採用，否則退回上格完整姿勢（上格是乾淨的） */
-  if(!CB.dead&&(c.agg||c.returning)){let g=heroGapAt(m,P.X,P.Y);if(g<-.02&&m.bfOk&&m.bfH!==m.head){const h=m.head;m.head=m.bfH;const g2=heroGapAt(m,P.X,P.Y);if(g2>g&&mobClipN(m.X,m.Y,m,m.head)===0)g=g2;else m.head=h}
-   if(g<-.02){const fx=Math.sin(m.head),fy=Math.cos(m.head),dx=P.X-m.X,dy=P.Y-m.Y,al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy;
+  if(!CB.dead&&(c.agg||c.returning||largeBoss(m))){let g=heroGapAt(m,P.X,P.Y);if(g<-.02&&m.bfOk&&m.bfH!==m.head){const h=m.head;m.head=m.bfH;const g2=heroGapAt(m,P.X,P.Y);if(g2>g&&mobClipN(m.X,m.Y,m,m.head)===0)g=g2;else m.head=h}
+   if(largeBoss(m)){if(g<0)bossYield(m,dt)}
+   else if(g<-.02){const fx=Math.sin(m.head),fy=Math.cos(m.head),dx=P.X-m.X,dy=P.Y-m.Y,al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy;
     heroPushOut(m,ux,uy,g);m.v1=Math.min(m.v1||0,1.2)}}}
  else if(c.st==='strike'&&!c.lstop&&!CB.dead&&!CB.dodge&&c.moves[c.mv]&&c.moves[c.mv].shape==='leap'&&heroGapAt(m,P.X,P.Y)<0)leapTouch(m,c);
  m.lpX=m.X;m.lpY=m.Y;   /* 上一格位置（leapTouch 用） */
@@ -2902,6 +2908,56 @@ function bodyFix(m){const c=m.cb;if(!c||c.st==='dead'||!c.capW||m.hide||!m.g.vis
 /* 推離主角：先照最近點的方向推；被牆或另一隻擋住（主角背靠牆、兩隻夾著，原本會卡在疊進 0.2 m 的位置一直不動）就依序改試
    偏 ±35°、±70°、±105°（沿牆或沿另一隻身側滑開）。每個方向都走 mobSweep（牆、其他生物、坡度、水都檢查），哪個方向讓距離變大就用哪個。 */
 const PUSHA=[0,.6,-.6,1.2,-1.2,1.8,-1.8];
+// 讓位沿膠囊最近法線。軸心附近選側向，正後方不通就貼牆試，所有候選必須真的拉開。
+const YIELD_ANGLES=[0,.52,-.52,1.05,-1.05,1.48,-1.48,Math.PI]
+let yieldSpent=0,yieldFrame=0
+function beginYield(){yieldSpent=0;yieldFrame++}
+function bossYield(m,dt){
+ const c=m.cb
+ if(!(dt>0)||CB.dead||CB.dodge||P.climb||P.swim||P.y>=m.y+m.r||c.lift>.3||m.hide)return
+ const fx=Math.sin(m.head),fy=Math.cos(m.head),dx=P.X-m.X,dy=P.Y-m.Y
+ const al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,d=Math.hypot(qx,qy)
+ const nx=d>1e-5?qx/d:fy,ny=d>1e-5?qy/d:-fx
+ const gap=d-c.capW-HERO_R
+ if(gap>=0)return
+ // 以半徑平方近似承重面積。兩邊均按秒限速，低幀率也不跳過窄障礙。
+ const t=Math.min(.05,dt),r=Math.max(c.capW,m.r),share=HERO_R**2/(HERO_R**2+r*r)
+ const walk=Math.min(.1,Math.max(0,m.v||0)*t)
+ const length=Math.min(walk,-gap*(1-(1-share)**(60*t)))
+ if(!m.net?.follow&&length>0)yieldBossStep(m,nx,ny,length,gap)
+ const before=capGap(m,m.X,m.Y,P)
+ // 起步 60 ms 加速，餘距縮短時指數收勢。一次接觸結束就清除累積。
+ const age=m.yieldFrame===yieldFrame-1?m.yieldAge:0
+ m.yieldFrame=yieldFrame;m.yieldAge=Math.min(.06,age+t)
+ const step=Math.min(3*t-yieldSpent,3*t*Math.min(1,(age+t*.5)/.06),-before*(1-Math.exp(-22*t)))
+ if(step>1e-5&&P.onG){
+  const floor=heroFloor(P.X,P.Y,P.y+.05)
+  for(const a of YIELD_ANGLES){
+   if(a===Math.PI&&d>1e-5)break
+   const u=Math.cos(a),v=Math.sin(a)
+   const x=P.X+(nx*u-ny*v)*step,y=P.Y+(nx*v+ny*u)*step
+   if(capDistance(m,x-m.X,y-m.Y)<=before+1e-7)continue
+   const top=heroFloor(x,y,P.y+.05)
+   if(!Number.isFinite(top)||Math.abs(top-floor)>.24||waterAt(x,y)-top>.35)continue
+   // tryMove 一次成功才寫座標，含天花板、地面、柵欄、其他野獸與遠端玩家。
+   if(tryMove(x,y)){yieldSpent+=step;return}
+  }
+ }
+ // 牆角或腳下無路，首領僅能用掉本格尚未用完的步長。不能把人推下崖。
+ if(!m.net?.follow&&walk>length&&before<0)yieldBossStep(m,nx,ny,Math.min(-before,walk-length),before)
+}
+function yieldBossStep(m,nx,ny,step,gap){
+ const x=m.X,y=m.Y,h=mobSupport(x,y,m),blocked=m.cb.capBlk
+ for(const a of YIELD_ANGLES){
+  if(a===Math.PI&&Math.abs(gap+m.cb.capW+HERO_R)>1e-5)break
+  const u=Math.cos(a),v=Math.sin(a)
+  const X=x-(nx*u-ny*v)*step,Y=y-(nx*v+ny*u)*step
+  if(capGap(m,X,Y,P)<=gap+1e-7||Math.abs(mobSupport(X,Y,m)-h)>.24)continue
+  const moved=mobSweep(m,X,Y)
+  m.cb.capBlk=blocked
+  if(moved>0)return
+ }
+}
 function heroPushOut(m,ux,uy,g){const x0=m.X,y0=m.Y,L=Math.min(-g+.02,.6);
  for(const a of PUSHA){const c=Math.cos(a),s=Math.sin(a),vx=ux*c-uy*s,vy=ux*s+uy*c,k=L/Math.max(.35,c);
   const moved=mobSweep(m,x0+vx*k,y0+vy*k),gap=heroGapAt(m,P.X,P.Y)
@@ -2926,7 +2982,7 @@ function heroPushOut(m,ux,uy,g){const x0=m.X,y0=m.Y,L=Math.min(-g+.02,.6);
 function leapTouch(m,c){const x1=m.X,y1=m.Y,x0=m.lpX!==undefined?m.lpX:c.sx,y0=m.lpY!==undefined?m.lpY:c.sy;let a=0,b=1;   /* 上一格就已經碰到（主角迎面撞上）就停在上一格，不再更深 */
  m.X=x0;m.Y=y0;if(heroGapAt(m,P.X,P.Y)>=0){for(let i=0;i<8;i++){const t=(a+b)*.5;m.X=x0+(x1-x0)*t;m.Y=y0+(y1-y0)*t;if(heroGapAt(m,P.X,P.Y)<0)b=t;else a=t}m.X=x0+(x1-x0)*a;m.Y=y0+(y1-y0)*a}
  c.lstop=1;c.lx=m.X;c.ly=m.Y;if(c.tel&&c.tel[c.mv])placeTel(m,c.mv)}   /* Codex #104：預警跟著搬到新落點（新預警 fitWarning、灰狼舊式 makeTel2 圓都由 placeTel 處理），命中用的 c.lx/c.ly 與地上的圈一致 */
-function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m);else m.bfOk=false;return r}
+function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m,dt);else m.bfOk=false;return r}
 // 12-14 Codex #4：分開（mobSep）和移動檢查（mobFree→mobBodyBlock）用同一個身體形狀；兩隻完全同位置時用固定方向；mobFree 允許「拉開距離」的移動，不會互相卡死（12-15 body-col 由 mobSepR 圓改成膠囊）
 // 共享群也檢查尚未進入交戰的同伴。每格先算一次外接半徑，遠處的配對不用算線段。
 const SEPA=[],SEP_R=[];
@@ -2983,6 +3039,7 @@ let FOV0=null,PUNCH=0;function punch(k){PUNCH=Math.max(PUNCH,k)}
 function stepPunch(dt){if(FOV0===null)FOV0=camera.fov;PUNCH=Math.max(0,PUNCH-dt*9);const f=FOV0-PUNCH;if(Math.abs(camera.fov-f)>.01){camera.fov=f;camera.updateProjectionMatrix()}}
 // 時間與鏡頭
 function cbTime(dt){
+ beginYield()
  // 在動畫、碰撞、網路同步取樣之前還原上一格的視覺偏移。
  // 使用停格縮時前的實際幀間隔，火花和受擊僵直仍走原本的時鐘。
  for(const m of MOBS){const c=m.cb;if(m.marsh&&c?.flash>0)mobFlash(m,dt);if(!c?.posed)continue;

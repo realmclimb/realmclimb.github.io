@@ -26,7 +26,7 @@ function world(){
   WOLFMOD:{R:{brushBlocked}},CVS:16,CVG:new Map(),rockGrid:new Map()})
 }
 const wolf={sp:'wolf',rig:{},spec:{len:2},head:0,y:0}
-for(const [t,s,x] of [['oak',4,1.35],['birch',5,1.5],['pine',10,1.5],['fir',10,1.5],['dead',5,1.55]]){
+for(const [t,s,x] of [['oak',4,1.35],['birch',5,1.5],['pine',10,1.5],['fir',10,1.5],['dead',5,2.1]]){
  test(t+' 樹幹和根部擋路，低枝下玩家、灰狼與尋路可通行',()=>{
   for(const r of [0,.75,2.3]){
    const w=world()

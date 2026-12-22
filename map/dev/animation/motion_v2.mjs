@@ -1,7 +1,8 @@
-import { poseFinish } from './pose_finish.mjs'
 import { living } from './hero_life.mjs'
 import { armRelease } from './hero_release.mjs'
 import { dashChest } from './hero_dash.mjs'
+import { poseFinish } from './pose_finish.mjs'
+import {prepareShore} from './boss_motion.mjs'
 import {bossPresence} from './boss_presence.mjs'
 import { contacts } from './contact_v2.mjs'
 import { createPack } from './pack_v2.mjs'
@@ -434,6 +435,7 @@ function wildlife(T) {
   return {
     show,
     restore,
+    prepareShore(m, tide, clone) { return prepareShore(T, m, tide, clone) },
     contact(P, root) {
       solve(wolves, P, root)
     },
