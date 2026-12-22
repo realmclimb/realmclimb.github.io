@@ -89,10 +89,10 @@ export function nowKill(sp, plv) {
   return killTime(d, m.hp, d.crit, b => [round1(b * k), round1(b * k * 1.6)])
 }
 
-// 新數值的擊殺秒數
+// 12-21 README 三連表當時的公式（力量每點 +1%、分母 50＋2×力量）。只用來對照那份試算，遊戲已改用攻擊力公式
 export function v2Kill(sp, plv, hp = V2.mobs[sp].hp) {
   const m = NOW[sp], t = V2.mobs[sp], st = even(plv), d = derive2(st, plv)
-  const k = d.dmgMul * lvDeal(m.lv - plv) * remain(st.str, t.def, d.armorPen)
+  const k = (1 + (st.str - 5) * 0.01) * lvDeal(m.lv - plv) * remain(st.str, t.def, d.armorPen)
   return killTime(d, hp, d.crit, b => [round1(b * k), round1(b * k * d.critDmg)])
 }
 

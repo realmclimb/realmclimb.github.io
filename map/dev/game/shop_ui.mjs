@@ -5,6 +5,7 @@
 import { ITEMS } from '../../../js/core.js'
 import { TIERS, TIER_MAX, CHARMS, CHARM_IDS, CHARM_FEE, CHARM_TIER, CLOAKS } from '../../../js/data06.js'
 import { SHOPS, sellable, npcText } from './inventory.mjs'
+import { gearAttack } from './stats_v2_table.mjs'
 import { ORIGINAL, SWORDS, ALL_SWORDS, swordStyle } from './sword_styles.mjs'
 import { itemIcon, weaponIcon } from './item_icons.mjs'
 import { panelKey, touchControls as touch } from './input.mjs'
@@ -122,8 +123,9 @@ const swordIcon = (s) => weaponIcon(s.icon || 'sword', s.tint === 0xffffff ? '#d
 const swordGlyph = s => `<span class="gl ic" data-preview="${s.id}">${swordIcon(s)}</span>`
 const swordNote = '每把劍各自整備、各自的獸飾格，換新劍要重新整備；不用的劍可以找布洛克熔掉，隨機拿回 10%～50% 的整備素材。'
 const pct = (v) => Math.round(v * 100)
-// 劍的傷害：總加成，後面小字拆成劍身與整備（兩者相乘）
-const dmgText = (w) => `傷害 +${pct(w.total)}%` + (w.base && w.dmg ? `（劍身 +${pct(w.base)}%、整備 +${pct(w.dmg)}%）` : '')
+// 劍的加成直接加在攻擊力上（12-22 製作人）：總加成，後面小字拆成劍身與整備（整備＝剩下的部分，加起來剛好等於總加成）
+const atk = (v) => +(gearAttack(1 + v)).toFixed(1)
+const dmgText = (w) => `攻擊力 +${atk(w.total)}` + (w.base && w.dmg ? `（劍身 +${atk(w.base)}、整備 +${+(atk(w.total) - atk(w.base)).toFixed(1)}）` : '')
 const charmLocked = '試玩版只能製作，無法裝上。'
 const desc = (id) => CLOAKS[id] ? `受到的傷害 −${Math.round(CLOAKS[id].dr * 100)}%。一次穿一件。` : esc(npcText((ITEMS[id] && ITEMS[id].desc) || ''))
 const tierName = (t) => (t > 0 ? `${'一二三四五'[t - 1]}階「${TIERS[t].name}」` : '基礎款')
@@ -173,7 +175,7 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
       if (!art || panel.hidden || !panel.contains(slot) || !slot.matches(':hover')) return
       const id = slot.dataset.sel || slot.dataset.preview
       const it = ITEMS[id] || swordStyle(id)
-      const text = ITEMS[id] ? desc(id) : `劍身傷害 +${pct(it.base)}%`
+      const text = ITEMS[id] ? desc(id) : `劍身攻擊力 +${atk(it.base)}`
       tip.innerHTML = `<div><b>${esc(it.name)}</b>${text}</div>`
       tip.prepend(art.cloneNode(true))
       tip.hidden = false
@@ -267,7 +269,7 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
       `<div class="slot"><h4>武器</h4><b>${esc(w.name)}</b>　${tierName(w.t)}<small>${dmgText(w)}</small></div>` +
       `<div class="slot"><h4>獸飾</h4>${charm}</div>` +
       `<div class="slot"><h4>披肩</h4>${ck}</div>` +
-      `<div class="sum">造成的傷害 ×${G.dmg.toFixed(2)}<br>重擊 ×${G.heavy.toFixed(2)}　暴擊率 +${Math.round(G.crit * 100)}%<br>體力消耗 ×${G.act.toFixed(2)}　減傷 ${Math.round(G.dr * 100)}%</div>` +
+      `<div class="sum">裝備攻擊力 +${atk(G.dmg - 1)}<br>重擊 ×${G.heavy.toFixed(2)}　暴擊率 +${Math.round(G.crit * 100)}%<br>體力消耗 ×${G.act.toFixed(2)}　減傷 ${Math.round(G.dr * 100)}%</div>` +
       // 12-16 製作人：背包介面很不滿意 → 改成 MMORPG 常見的固定格子（至少 6×5 格），空格也畫出來，一眼看得出容量
       `</div><div><div class="grid slots">${cells}${'<i class="cell blank"></i>'.repeat(Math.max(0, 30 - ids.length))}</div>${ids.length ? '' : '<p class="empty">背包是空的。擊敗野獸有機會獲得毛皮、獠牙或獸肉。</p>'}<div class="det">${det}</div></div></div>` +
       `<p class="note">${healKey() === '—' ? '在背包選擇回復道具，點「使用」。' : `按 ${esc(healKey())} 使用回復道具，交戰時優先喝速效藥水，脫戰後優先吃獸肉。`}到費瑞商會找卡斯帕賣素材，到鐵匠鋪找布洛克整備武器，到藥草屋找瑟琳買藥水。</p></div>`
@@ -298,7 +300,7 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
       `<div class="slot">${swordGlyph(swordStyle(P.style))}<div><h4>武器</h4><b>${esc(w.name)}</b>　${tierName(w.t)}<small>${dmgText(w)}</small>${choices}</div><div class="tier">${bar}</div></div>` +
       `<div class="slot${w.c || charmOn ? '' : ' off'}">${charm}</div>` +
       `<div class="slot">${ck}</div></div>` +
-      `<div class="eqs"><span>造成的傷害<b>×${G.dmg.toFixed(2)}</b></span><span>重擊<b>×${G.heavy.toFixed(2)}</b></span><span>暴擊率<b>+${Math.round(G.crit * 100)}%</b></span><span>體力消耗<b>×${G.act.toFixed(2)}</b></span><span>減傷<b>${Math.round(G.dr * 100)}%</b></span></div>` +
+      `<div class="eqs"><span>裝備攻擊力<b>+${atk(G.dmg - 1)}</b></span><span>重擊<b>×${G.heavy.toFixed(2)}</b></span><span>暴擊率<b>+${Math.round(G.crit * 100)}%</b></span><span>體力消耗<b>×${G.act.toFixed(2)}</b></span><span>減傷<b>${Math.round(G.dr * 100)}%</b></span></div>` +
       `<div class="eqb"><button data-a="toBag">開啟背包${touch() ? '' : keyHint(bagKey())}</button></div>` +
       `<p class="note">找鐵匠鋪的布洛克整備武器。試玩版開放到二階「鑲牙」。${touch() ? '' : `按 ${equipKey() === '—' ? '' : esc(equipKey()) + ' 或 '}Esc 關閉。`}</p></div>`
   }
@@ -352,7 +354,7 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
     const swords = SWORDS.map(s => {
       const own = inv.owns(s.id)
       return `<div class="row">${swordGlyph(s)}
-        <div><b>單手劍・${s.name}</b><small>劍身傷害 +${pct(s.base)}%（原劍 +0%），限購一把，買來是零階</small></div>
+        <div><b>單手劍・${s.name}</b><small>劍身攻擊力 +${atk(s.base)}（原劍 +0），限購一把，買來是零階</small></div>
         <div class="bt"><button class="go" data-a="buySword" data-id="${s.id}" ${own || inv.P.gold < s.price ? 'disabled' : ''}>${own ? '已擁有' : '購買　' + s.price + ' 金'}</button></div></div>`
     }).join('')
     const id = 'cloak_wolf', K = CLOAKS[id], why = inv.cloakCheck(id)

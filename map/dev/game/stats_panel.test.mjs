@@ -37,8 +37,8 @@ const line = (start) => { const i = from(start); return SRC.slice(i, SRC.indexOf
 const between = (a, b) => { const i = from(a); return SRC.slice(i, SRC.indexOf(b, i)) }
 
 const CODE = [
-  line('const at='), between('const M1H={', '\nconst GUARD'), 'const val=(v,k)=>Array.isArray(v)?v[0]+(v[1]-v[0])*k:v;', line('const RUN_ST='),
-  ...['const v2Def=', 'const v2CritK=', 'const v2CritP=', 'const v2Stun=', 'const v2Hurt=', 'const v2Dodge=', 'const chNum=', 'const chInt=', 'const CH_V2='].map(line),
+  line('const at='), line('const MOVEX='), between('const M1H={', '\nconst GUARD'), 'const val=(v,k)=>Array.isArray(v)?v[0]+(v[1]-v[0])*k:v;', line('const RUN_ST='),
+  ...['const atkOf=', 'const v2Def=', 'const v2CritK=', 'const v2CritP=', 'const v2Stun=', 'const v2Hurt=', 'const v2Dodge=', 'const chNum=', 'const chInt=', 'const chAtk=', 'const CH_V2='].map(line),
   line('const actCost='),
   between('const CH_D=', '\n//'),
   ...['startAttack', 'tryDodge', 'runStamina', 'growStats', 'growLvDeal', 'growLvHurt', 'hitMob', 'skillHit', 'hurtHero', 'chChange', 'chPreview', 'chKey', 'chMain'].map(fn),
@@ -74,7 +74,7 @@ function page({ lv, st }, gear = gearOf(GEARS.沒有裝備), wear = NONE, sk = [
   const X = anything()
   const CB = { st: 1e6, hp: 1e6, mp: 0, stats: { hits: 0, broken: 0, blocked: 0 }, counter: 0, hs: 0, shake: 0, engagedT: 0, stDelay: 0, dodgeI: 0, iframe: 0, buff: null, cast: null, kx: 0, ky: 0, move: 0, lock: null }
   const env = {
-    GEAR: gear, GROW, D, CB, SV2: V, SEN: null, wearBonus: wear, P: { X: 0, Y: 0, y: 0, head: 0 }, SK: { cleave: { name: '重斬', cd: 6, dmg: 54 }, blade: { name: '飛刃', cd: 6, dmg: 27 }, fire: { name: '火球術', cd: 6, dmg: 40 }, quake: { name: '震地踏', cd: 9, dmg: 46 } },
+    rcRules: V, GEAR: gear, GROW, D, CB, SV2: V, SEN: null, wearBonus: wear, P: { X: 0, Y: 0, y: 0, head: 0 }, SK: { cleave: { name: '重斬', cd: 6, pow: 54 / 12 }, blade: { name: '飛刃', cd: 6, pow: 27 / 12 }, fire: { name: '火球術', cd: 6, pow: 40 / 12 }, quake: { name: '震地踏', cd: 9, dmg: 46 } },
     THREE: X, hero: X, camera: X, window: {}, skillFX: null, contactFX: null, _hp: X, AI: { big: .2 }, FEEL: X, GUARD: { arc: 1 }, HOT: {}, DRINK: { u: 0 }, heroActs: {}, HCLIP: {},
     dmgNum: (p, t) => nums.push(t), mobDef: () => 1, tiered: S => S, tierOf: () => 0, canAct: () => true, moveDir: () => CB.move, lockOk: v => !!v, aimAt: () => 0, pickTarget: () => null, tgSurf: () => 1, bodyR: () => .5,
     ang: a => a, CL: (v, a, b) => Math.min(b, Math.max(a, v)), hitPoint: () => X, v2Poise: () => true, FX: X,
@@ -141,17 +141,17 @@ test('體力剛好夠面板寫的量就能出招、差一點就不行', () => {
   assert.ok(p.nums.includes('體力不足'))
 })
 
-test('攻擊：物理／魔法攻擊、飛刃、重擊、暴擊傷害＝真的打一刀的倍率（含武器階級、劍款、獠牙飾、外觀）', () => {
+test('攻擊：物理／魔法攻擊、飛刃、重擊、暴擊傷害＝真的打一刀的攻擊力（含武器階級、劍款、獠牙飾、外觀）', () => {
   every((p, tag) => {
     const c = p.cards(), r = p.rows(), BIG = 1e6, no = f => p.rnd(.999999, f)
-    const hit = (code) => p.dealt(m => p.hitMob(m, { A: {}, code, dmg: BIG, k: 0 }, 0, 1)) / BIG
+    const hit = (code) => p.dealt(m => p.hitMob(m, { A: {}, code, pow: BIG, k: 0 }, 0, 1)) / BIG
     const skill = (kind) => p.dealt(m => { p.CB.cast = { id: kind }; p.skillHit(m, BIG, { kind }) }) / BIG
-    assert.equal(c.物理攻擊, String(Math.round(100 * no(() => hit(0)) + 1e-9)), tag + ' 物理攻擊')
-    assert.equal(c.魔法攻擊, String(Math.round(100 * no(() => skill('fire')) + 1e-9)), tag + ' 魔法攻擊')
-    close(r['近戰傷害（含裝備）'].v, no(() => hit(0)), tag + ' 近戰', 1e-5)
-    close(r['重擊傷害（含裝備）'].v, no(() => hit(8)), tag + ' 重擊', 1e-5)
-    close(r['法術傷害（含裝備）'].v, no(() => skill('fire')), tag + ' 法術', 1e-5)
-    close(r['飛刃傷害（含裝備）'].v, no(() => skill('blade')), tag + ' 飛刃', 1e-5)
+    assert.equal(c.物理攻擊, String(Math.round(100 * no(() => hit(0))) / 100), tag + ' 物理攻擊')
+    assert.equal(c.魔法攻擊, String(Math.round(100 * no(() => skill('fire'))) / 100), tag + ' 魔法攻擊')
+    close(r['物理攻擊（含裝備）'].v, no(() => hit(0)), tag + ' 物理', 1e-5)
+    close(r['重擊倍率（含獸飾）'].v / V.MOVES.heavy[1], no(() => hit(8)) / no(() => hit(0)), tag + ' 重擊', 1e-5)
+    close(r['魔法攻擊（含裝備）'].v, no(() => skill('fire')), tag + ' 魔法', 1e-5)
+    close(r['物理攻擊（含裝備）'].v, no(() => skill('blade')), tag + ' 飛刃', 1e-5)
     // 暴擊率：亂數在面板數字兩側各試一次（失手歸零，只驗暴擊）
     const miss = p.D.miss, crit = r['暴擊率（含裝備）'].v
     p.D.miss = 0
@@ -192,7 +192,7 @@ test('受傷：被攻勢 8 的同級野獸打一下＝面板受傷比例（含�
 
 test('戰鬥用的派生欄位都由 growApply 從同一份 derive 抄過去；速度、魔力回復、掉落用的正是面板那一欄', () => {
   const apply = line('function growApply()') + '\n' + line(' D.maxHp=d.maxHp')
-  for (const k of ['maxHp', 'maxSt', 'maxMp', 'crit', 'cooldownCut', 'dmgMul', 'defMul', 'spellMul', 'throwMul', 'speedMul', 'atkSpeed', 'stCost', 'miss']) assert.ok(apply.includes('D.' + k + '=d.' + k), k)
+  for (const k of ['maxHp', 'maxSt', 'maxMp', 'crit', 'cooldownCut', 'patk', 'matk', 'defMul', 'speedMul', 'atkSpeed', 'stCost', 'miss']) assert.ok(apply.includes('D.' + k + '=d.' + k), k)
   assert.equal(MANA.full, 75)
   assert.ok(SRC.includes('CB.mp+D.maxMp/75*dt'))
   assert.ok(SRC.includes('a.t+=dt*(D.atkSpeed||1)'))
@@ -202,10 +202,10 @@ test('戰鬥用的派生欄位都由 growApply 從同一份 derive 抄過去；�
 
 test('技能預估平均傷害＝真的 skillHit（含裝備、外觀耐力、暴擊上限）', () => {
   every((p, tag) => {
-    for (const [k, S] of [['cleave', 54], ['fire', 40], ['quake', 46], ['blade', 27]]) {
+    for (const [k, S] of [['cleave', 54 / 12], ['fire', 40 / 12], ['quake', 46 / 12], ['blade', 27 / 12]]) {
       const real = x => p.rnd(x, () => p.dealt(m => { m.cb.armor = V.V2.preview.def; p.CB.cast = { id: k }; p.skillHit(m, S, { kind: k === 'fire' || k === 'blade' ? k : undefined, crit2: k === 'blade' }) }))
       const q = p.v2CritP((p.D.crit + p.gear.crit) * (k === 'blade' ? 2 : 1))
-      close(V.expected(k, { dmg: S }, p.D, p.eff.end, p.gear), q * real(q - 1e-9) + (1 - q) * real(q + 1e-9), tag + ' ' + k, 1e-6)
+      close(V.expected(k, { pow: S }, p.D, p.eff.end, p.gear), q * real(q - 1e-9) + (1 - q) * real(q + 1e-9), tag + ' ' + k, 1e-6)
     }
   })
 })

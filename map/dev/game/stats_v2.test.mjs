@@ -16,11 +16,11 @@ const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' ≠ '
 const st = patch => ({ ...base.baseStats(), ...patch })
 const der = (patch, lv = 5) => V.derive(st(patch), lv)
 
-test('六項能力：百分比從第 6 點起算，生命、體力、魔力、耗體懲罰沿用原公式', () => {
+test('六項能力：加成從第 6 點起算，生命、體力、魔力、耗體懲罰沿用原公式', () => {
   const d = der({ str: 25, agi: 35, acc: 25, int: 25, luk: 25, end: 15 })
-  close(d.dmgMul, 1.2) // 力量 +1%／點
-  close(d.spellMul, 1.2) // 智力 +1%／點
-  close(d.throwMul, 1.2) // 命中：遠程 +1%／點
+  close(d.patk, V.attackOf(25)) // 力量只加物理攻擊
+  close(d.matk, V.attackOf(25)) // 智力只加魔法攻擊
+  assert.equal(d.dmgMul, undefined) // 舊傷害倍率已拿掉
   close(d.crit, 0.07) // 命中：暴擊率 5%＋0.1%／點
   close(d.armorPen, 0.02) // 命中：破甲 0.1%／點
   close(d.critDmg, 1.6) // 幸運：暴擊傷害 1.5 倍＋0.5%／點
@@ -34,7 +34,8 @@ test('六項能力：百分比從第 6 點起算，生命、體力、魔力、�
   assert.equal(d.v2.share, undefined) // 舊配點比例 share 不足以還原 P、T，已移除
   assert.equal(d.luckCrit, 0) // 舊制幸運加暴擊率取消
   const o = old.derive(st({ str: 25, agi: 35, acc: 25, int: 25, luk: 25, end: 15 }), 5)
-  for (const k of ['maxHp', 'maxSt', 'maxMp', 'mpRegen', 'stCost', 'speedMul', 'atkSpeed', 'castMul', 'aimMul'])
+  assert.equal(d.maxHp, o.maxHp * V.ATTACK.scale)
+  for (const k of ['maxSt', 'maxMp', 'mpRegen', 'stCost', 'speedMul', 'atkSpeed', 'castMul', 'aimMul'])
     assert.equal(d[k], o[k], k)
   // 力量超過耐力支撐的多耗體力懲罰保留
   assert.ok(der({ str: 25, end: 5 }).stCost > 1)
@@ -60,18 +61,16 @@ test('上下限：暴擊率 75%、暴擊傷害 2.5 倍、冷卻 20%、失手 30%
   close(der({ acc: 3000 }).armorPen, 1)
 })
 
-test('防禦公式：B÷(B＋防禦×(1−破甲))，B＝50＋2×屬性，最少 10%，不跟等級算', () => {
+test('防禦公式：怪物打玩家 B÷(B＋防禦)，B＝50＋2×攻勢；玩家打怪 B 固定 60；最少 10%，不跟等級算', () => {
   close(V.remain(5, 25), 60 / 85)
   close(V.remain(10, 10), 70 / 80)
   close(V.remain(5, 25, 0.2), 60 / 80)
   close(V.remain(0, 10000), 0.1)
   close(V.remain(5, 0), 1)
   const v = der({ str: 15, int: 25, acc: 35 }).v2
-  close(V.dealRatio({ armor: 30 }, v, 'phys'), 80 / (80 + 30 * 0.97))
-  close(V.dealRatio({ armor: 30 }, v, 'magic'), 100 / (100 + 30 * 0.97))
-  close(V.dealRatio({ armor: 30 }, v, 'ranged'), 120 / (120 + 30 * 0.97))
+  close(V.dealRatio({ armor: 30 }, v), 60 / (60 + 30 * 0.97)) // 玩家打怪：分母固定 60，跟力量、智力無關
   assert.equal(V.kindOf('missile'), 'magic')
-  assert.equal(V.kindOf('blade'), 'ranged')
+  assert.equal(V.kindOf('blade'), 'phys')
   assert.equal(V.kindOf('cleave'), 'phys')
   assert.equal(V.kindOf(undefined), 'phys')
   // 怪物打玩家：攻勢代入同一式，玩家防禦＝耐力總值；等級不影響
@@ -162,8 +161,8 @@ test('能力面板預覽：以防禦 10 的目標、新暴擊倍率估算', () =
   const d = der({}, 5)
   const k = 60 / 70
   const hit = (raw, p = 0.05) => Math.round(raw) * (1 - p) + Math.round(raw * 1.5) * p
-  close(V.expected('cleave', { dmg: 54 }, d, 5, { dmg: 1, crit: 0 }), hit(54 * k))
-  close(V.expected('dash', { dmg: 40 }, d, 5, { dmg: 1, crit: 0 }), Math.round(40 * k * 1.5))
+  close(V.expected('cleave', { pow: 4.5 }, d, 5, { dmg: 1, crit: 0 }), hit(54 * k))
+  close(V.expected('dash', { pow: 40 / 12 }, d, 5, { dmg: 1, crit: 0 }), Math.round(40 * k * 1.5))
   assert.equal(V.expected('heal', { heal: 40 }, d, 5, { dmg: 1, crit: 0 }), 40)
 })
 
@@ -233,7 +232,7 @@ test('戰鬥掛鉤：SV2 為 null 時每個函式都回傳原本的值，不改�
   assert.equal(H.SV2, null)
   const c = { def: 1.25, pz: { v: 9, max: 10, stun: 0.5 } }
   assert.equal(H.v2Def(c), 0.8)
-  assert.equal(H.v2Def({ def: 1 }, 'missile'), 1)
+  assert.equal(H.v2Def({ def: 1 }), 1)
   assert.equal(H.v2CritK(), 1.6)
   assert.equal(H.v2CritP(0.9), 0.9)
   assert.equal(H.v2Stun(c), false)
@@ -265,8 +264,8 @@ test('戰鬥掛鉤：掛鉤區以外每個 SV2 用法都先檢查 SV2，原式�
     'if(SV2)v2Bar(c,dt)',
     'CB.dodgeI=G.iframe+v2Dodge();',
     'dmg*v2Hurt(m)*(1-GEAR.dr)',
-    'growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1',
-    'growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id),boost=counter?PERFECT.mul:1',
+    'const power=atkOf()*a.pow*(a.code===8||a.code===10||a.code===11?GEAR.heavy:1)*growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1',
+    'const power=atkOf(o.kind||CB.cast?.id)*pow*growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1',
     'Math.round(power*(crit?v2CritK():1)*boost*war)',
     'crit=counter||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(A.crit||1))',
     'crit=counter||!!o.critSure||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1))',
@@ -294,8 +293,7 @@ test('戰鬥掛鉤：SV2 開啟時接上新公式（Lv2 全投力量打野豬：
   }
   const H = runInNewContext(combat.slice(start, end) + '\nSV2=__mod;\n({v2Def,v2CritK,v2CritP,v2Stun,v2Hurt,v2Dodge,v2Poise,v2Orbs})', ctx)
   const c = { def: 1, armor: 25, offense: 9, hp: 100, st: 'chase', t: 0, immune: 0 }, m = { sp: 'boar', cb: c }
-  close(H.v2Def(c), 80 / 105)
-  close(H.v2Def(c, 'missile'), 60 / 85)
+  close(H.v2Def(c), 60 / 85) // 分母固定，不再看力量
   assert.equal(H.v2CritK(), 1.5)
   close(H.v2CritP(2), 0.75)
   close(H.v2Hurt(m), 68 / 73)

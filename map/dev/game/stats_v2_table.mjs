@@ -10,13 +10,51 @@ export const V2_RELEASE = true
 // 12-22 提案、等製作人決定：主角被沼背獸打倒後，牠剩下的血保留到下次再戰（夜鉤猞本來就會保留）。預設關閉＝回來是滿血。
 export const MARSH_KEEP_HP = false
 
+// ===== 攻擊力與招式倍率（製作人 12-22 22:40 定架構：能力值只影響攻擊力，招式再用攻擊力乘倍率） =====
+//   一、物理攻擊＝武器基礎＋力量×per；魔法攻擊＝武器基礎＋智力×per。裝備的攻擊加成直接加在攻擊力上。
+//   二、傷害＝攻擊力×招式倍率，再過防禦、暴擊。所有招式共用這一條，只差倍率。
+//   start＝能力 5 點時的攻擊力（一刀輕擊的基準）；武器基礎＝start−5×per，所以改 per 不會動到剛創角的傷害。
+//   scale＝整體數值放大倍數：生命、傷害、治療一起乘，勝負不變，只是數字變大、每一點都看得到。
+//   per 與 scale 尚待製作人定案；要調只改這裡。
+export const ATTACK = {
+  start: 12, per: 0.5, scale: 1,
+  def: 60, // 防禦：剩餘傷害＝60÷(60＋野獸防禦×(1−破甲))。原本分母還會跟著力量、智力變大，等於能力算兩次，已拿掉
+}
+// 能力值 → 攻擊力
+export const attackOf = (stat) => (ATTACK.start + (stat - 5) * ATTACK.per) * ATTACK.scale
+// 裝備的攻擊加成（赤銅 1.18）換成攻擊力，直接加上去；物理、魔法加一樣多
+export const gearAttack = (mul) => ATTACK.start * ((mul || 1) - 1) * ATTACK.scale
+const x = (n) => n / 12 // 由改版前「能力 5 點」的傷害換算，一刀輕擊＝1 倍
+export const MOVES = {
+  light: [x(12), x(12), x(22)], // 輕三連 100%、100%、183%
+  heavy: [x(22), x(46)], // 蓄力重劈 183%～383%（依蓄力）
+  kick: x(9), // 踢擊 75%
+  spin: x(27), // 迴旋斬 225%
+  leap: x(24), // 躍斬 200%
+  turn: x(15), // 翻身斬 125%
+  lunge: x(20), // 突進刺、反擊 167%
+}
+// 技能：第二、三段照舊再乘 1.15、1.30。type 只有物理、魔法兩種
+export const SKILL_POWER = {
+  cleave: x(54), // 重斬 450%
+  dash: x(40), // 突進斬 333%
+  quake: x(46), // 震地踏 383%
+  flurry: x(12), // 連斬每刀 100%，最後一刀 160%
+  pierce: x(32), // 穿刺 267%
+  kick: x(8), // 破勢踢 67%
+  judge: x(60), // 審判之劍 500%
+  reap: x(38), // 收割揮擊 317%
+  blade: x(27), // 飛刃 225%
+  fire: x(34), // 火球術 283%（魔法）
+  missile: x(12), // 魔法飛彈每枚 100%（魔法）
+  crane: x(28 * 1.05), // 千羽迴信每隻紙鶴 245%（物理、魔法取高的）
+}
+
 export const V2 = {
   // 六項能力：百分比加成從第 6 點起算（起始 5 點不算）；防禦分母、怪物攻勢、掉落用總點數（README「六項能力怎麼算」）。
   // 僵直條改照第一幕規範 G／IU：數值在 stagger.mjs（照 dev/docs/stagger/stagger.json），這張表不再放僵直值、配點比例與招式僵直力。
   per: {
-    str: 0.01, // 力量：物理攻擊 +1%／點
-    int: 0.01, // 智力：魔法攻擊 +1%／點
-    ranged: 0.01, // 命中：遠程與弓術傷害 +1%／點
+    // 力量、智力加多少攻擊力在上面的 ATTACK.per
     crit: 0.001, // 命中：暴擊率 +0.1%／點
     pen: 0.001, // 命中：破甲 +0.1%／點
     critDmg: 0.005, // 幸運：暴擊傷害 +0.5%／點（+0.005 倍）
@@ -27,7 +65,7 @@ export const V2 = {
   miss: { slope: 0.005, cap: 0.3 }, // 敏捷缺命中支撐：每缺 1 點普攻失手 +0.5%，上限 30%（技能不擲失手）
   dodge: { every: 10, add: 0.01 }, // 敏捷：每 10 點（第 6 點起算）完美閃避判定 +0.01 秒
   // 防禦：剩餘傷害比例＝max(floor, B ÷ (B＋折後防禦))，B＝base＋k×攻擊方屬性，折後防禦＝防禦×(1−破甲率)。不跟等級算。
-  // 玩家打怪：物理看力量、魔法看智力、純遠程看命中（README 建議）。怪物打玩家：屬性換成怪物「攻勢」，玩家防禦＝耐力總值。
+  // 這一條只用在怪物打玩家：屬性＝怪物「攻勢」，玩家防禦＝耐力總值。玩家打怪的分母固定，在上面的 ATTACK.def。
   def: { base: 50, k: 2, floor: 0.1 },
   // 幸運掉落倍率＝min(cap, 1＋幸運總值×per)。12-21 製作人定案：每點 +0.1%，最多 1.5 倍
   luck: { per: 0.001, cap: 1.5 },
@@ -65,6 +103,14 @@ export const V2 = {
 }
 
 // 正式倍率結算後、建立第一隻野獸前套一次（index.html 戰鬥區塊之後；V2_RELEASE 為 true 才套）
+// 整體數值放大（ATTACK.scale）：野獸的生命與攻擊一起乘。每張怪物表只能呼叫一次
+export function scaleMobs(mobs, n = ATTACK.scale) {
+  for (const sp in mobs) {
+    mobs[sp].hp = Math.round(mobs[sp].hp * n)
+    mobs[sp].dmg = Math.round(mobs[sp].dmg * n)
+  }
+  return mobs
+}
 export function applyMobs(mobs, table = V2.mobs) {
   for (const sp in table) {
     const t = table[sp], C = mobs[sp]

@@ -407,10 +407,9 @@ test('第 10 項：外觀加成用有效能力——派生、天賦球幸運都�
   assert.equal(luckArg, V.luckMul(5 + wear.luk))
   // 派生：力量、暴擊傷害用有效值；P、T 只看 GROW.st
   const d = V.derive(eff, 3, p.GROW.st), d0 = V.derive(p.GROW.st, 3)
-  assert.ok(d.dmgMul > d0.dmgMul && d.critDmg > d0.critDmg)
+  assert.ok(d.patk > d0.patk && d.critDmg > d0.critDmg)
   assert.deepEqual([d.v2.P, d.v2.T], [d0.v2.P, d0.v2.T])
   assert.ok(SRC.includes('C.derive(growStats(),GROW.lv,GROW.st)'))
-  assert.ok(SRC.includes('GROW.core.skillPower(o.kind||CB.cast?.id,D,(GROW.st.end+(wearBonus.end??0)))'))
 })
 
 // ---------------------------------------------------------------- 第 11 項

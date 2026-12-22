@@ -38,7 +38,7 @@ function load({ fx = 'astra', learned = ['enFire', 'enIce'], maxMp = 100, mp = 1
     document: { createElement: () => ({}), head: { appendChild() {} } },
     dispatchEvent: e => T.events.push(e.detail), CustomEvent: class { constructor(n, o) { this.detail = { name: n, ...o.detail } } },
     trySkill: id => (T.baseTry.push(id), true),
-    hitMob: (m, a) => { if (!a.miss) CB.stats.hits++; T.hits.push(a.dmg) },
+    hitMob: (m, a) => { if (!a.miss) CB.stats.hits++; T.hits.push(a.pow) },
     skillHit: (m, d, o) => T.skillHits.push(d),
     stepBuffs: () => {}, stepSkBar: () => {}, skwRender: () => { T.rendered++ }, skwDesc: k => 'base:' + k,
     console,
@@ -228,9 +228,9 @@ test('重新登入預設關閉：區塊不寫存檔，新開的遊戲一律關�
 test('火：普攻與劍技（破勢踢、法術、飛刃除外）傷害 ×1.15，關閉時不變', () => {
   const g = load()
   const m = { cb: { st: 'roam' } }
-  g.hitMob(m, { dmg: 20, A: {} })
+  g.hitMob(m, { pow: 20, A: {} })
   g.trySkill('enFire')
-  g.hitMob(m, { dmg: 20, A: {} })
+  g.hitMob(m, { pow: 20, A: {} })
   g.CB.cast = { id: 'cleave' }
   g.skillHit(m, 54, {})
   g.skillHit(m, 34, { kind: 'fire', magic: {} })
@@ -246,7 +246,7 @@ test('冰：普攻命中疊霜，4 秒內累積 4 層凍結 1 秒；之後 8 秒
   const g = load()
   g.trySkill('enIce')
   const m = { id: 'boar', g: { position: new V3() }, cb: { st: 'roam' } }
-  const hit = (miss = false) => g.hitMob(m, { dmg: 10, A: {}, miss })
+  const hit = (miss = false) => g.hitMob(m, { pow: 10, A: {}, miss })
   hit(); hit(); hit(true); hit()
   assert.deepEqual(g.T.stag, [])
   assert.equal(m.cb.enchFrost.n, 3)
@@ -272,14 +272,14 @@ test('冰：菁英凍結 0.5 秒；別人主控的野獸改送 freeze 事件，�
   const g = load()
   g.trySkill('enIce')
   const boss = { id: 'lynx', g: { position: new V3() }, cb: { st: 'roam', elite: 1 } }
-  for (let i = 0; i < 4; i++) g.hitMob(boss, { dmg: 10, A: {} })
+  for (let i = 0; i < 4; i++) g.hitMob(boss, { pow: 10, A: {} })
   assert.deepEqual(g.T.stag, [['lynx', 0.5]])
   const wolf = { id: 'w', g: { position: new V3() }, cb: { st: 'roam' }, net: { follow: true, freeze: s => g.T.netFreeze.push(s) } }
-  for (let i = 0; i < 4; i++) g.hitMob(wolf, { dmg: 10, A: {} })
+  for (let i = 0; i < 4; i++) g.hitMob(wolf, { pow: 10, A: {} })
   assert.deepEqual(g.T.netFreeze, [1])
   assert.equal(g.T.stag.length, 1)
   const dead = { id: 'd', g: { position: new V3() }, cb: { st: 'dead' } }
-  for (let i = 0; i < 4; i++) g.hitMob(dead, { dmg: 10, A: {} })
+  for (let i = 0; i < 4; i++) g.hitMob(dead, { pow: 10, A: {} })
   assert.equal(g.T.stag.length, 1)
 })
 

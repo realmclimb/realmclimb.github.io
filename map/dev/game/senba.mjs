@@ -12,8 +12,8 @@
 // 私有目標在施放端結算，仍把命中位置交給主控處理波及的共享野獸。護身只影響自己。
 // 尚待其他工作處理：遠端環繞與飛行特效、共享野獸的爆裂僵直同步。
 // 學會跟著角色存檔（rc_grow 的 sk）；冷卻和一般技能一樣只在當頁有效（CB.skCd 不存檔，重新整理就歸零）。
-import { V2 } from './stats_v2_table.mjs'
-import { remain } from './stats_v2.mjs'
+import { V2, ATTACK, SKILL_POWER } from './stats_v2_table.mjs'
+import { dealRatio } from './stats_v2.mjs'
 
 export const SENBA_ID = 'thousand_cranes'
 export const SENBA_ORB = 'orb_thousand_cranes'
@@ -26,18 +26,17 @@ export const SENBA_SKILL = {
   senba: 1, noTier: 1, orbItem: SENBA_ORB,
   desc:
     '全服唯一。' + C.cranes + ' 隻紙鶴環繞 ' + C.dur + ' 秒，每 ' + C.every + ' 秒飛向 ' + C.range + ' m 內一個敵人（鎖定目標優先），' +
-    '必中、無視 ' + C.ignoreDef * 100 + '% 防禦，每隻 ' + C.dmg + '×（1＋力量或智力較高者×1%）。同一隻被打中 ' + C.burstEvery +
-    ' 隻就爆裂：' + C.burstR + ' m 內 ' + C.burstDmg + ' 傷害、僵直條 +' + C.burstPoise * 100 + '%（最多 ' + C.burstMax + ' 次）。' +
+    '必中、無視 ' + C.ignoreDef * 100 + '% 防禦，每隻造成攻擊力 ' + Math.round(SKILL_POWER.crane * 100) + '% 的傷害（物理、魔法攻擊取高的）。同一隻被打中 ' + C.burstEvery +
+    ' 隻就爆裂：' + C.burstR + ' m 內 ' + C.burstDmg * ATTACK.scale + ' 傷害、僵直條 +' + C.burstPoise * 100 + '%（最多 ' + C.burstMax + ' 次）。' +
     '環繞期間受到的傷害 −' + C.guard * 100 + '%。不能升階。',
 }
 
 // 每隻紙鶴的傷害：v＝derive 的 v2 欄位，mob＝野獸 cb（armor＝v2 防禦），lvK＝等差倍率
 export function craneDamage(v, mob, lvK = 1) {
-  const attr = Math.max(v.str, v.int)
-  const raw = C.dmg * (1 + attr * 0.01) * lvK
-  return Math.max(1, Math.round(raw * remain(attr, ((mob && mob.armor) || 0) * (1 - C.ignoreDef), v.armorPen)))
+  const raw = Math.max(v.patk, v.matk) * SKILL_POWER.crane * lvK
+  return Math.max(1, Math.round(raw * dealRatio({ armor: ((mob && mob.armor) || 0) * (1 - C.ignoreDef) }, v)))
 }
-export const burstDamage = () => C.burstDmg
+export const burstDamage = () => C.burstDmg * ATTACK.scale
 
 // 選目標：鎖定目標還活著、在射程內就打牠；否則射程內最近的一隻。dist(m)＝距離（公尺）
 export function pickTarget(enemies, lock, dist, alive) {

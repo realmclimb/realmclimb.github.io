@@ -5,15 +5,17 @@
 //   MON.wolf 與 MOVES.wolf_*（撲咬／啃咬／飛撲）、AI（出招間隔、狼群輪流）。動作片段名也用遊戲的名字。
 //   製作紀錄：專案文件「戰鬥手感製作紀錄（12-13）」
 // 鍵盤與滑鼠在 dev/game/input.mjs 綁定。跳躍與閃避各自獨立。
-const at=(name,clip,dur,hit,dmg,range,arc,step,cost,fx,o)=>Object.assign({name,clip,dur,hit,dmg,range,arc,step,cost,fx},o);
+const at=(name,clip,dur,hit,pow,range,arc,step,cost,fx,o)=>Object.assign({name,clip,dur,hit,pow,range,arc,step,cost,fx},o);
+// 傷害欄填的是招式倍率（×攻擊力），集中在 stats_v2_table.mjs 的 MOVES、SKILL_POWER
+const MOVEX=rcRules.MOVES,SKP=rcRules.SKILL_POWER;
 const M1H={
- light:[at('斜斬','1H_Melee_Attack_Slice_Diagonal',.38,.15,12,3.0,1.15,2.4,0,'l'),at('橫斬','1H_Melee_Attack_Slice_Horizontal',.38,.15,12,3.0,1.15,2.4,3,'r'),at('直劈','1H_Melee_Attack_Chop',.52,.22,22,3.5,1.05,5.5,7,'h')],   /* 12-18 製作人：輕三連體力 7/7/11 → 0/3/7 */
- heavy:at('蓄力重劈','1H_Melee_Attack_Chop',.56,.22,[22,46],3.8,1.1,6,[6,10],'h',{heavy:1,full:.9}),   /* 12-18 體力 12～20 → 6～10 */
- a2:at('踢擊','Unarmed_Melee_Attack_Kick',.46,.2,9,2.8,.9,3,4,'p',{stag:8,push:9}),   /* 12-18 體力 9→4 */
- b:at('迴旋斬','1H_Melee_Attack_Slice_Horizontal',.6,.26,27,3.6,3.2,1.5,7,'s',{spin:-1,heavy:1}),   /* 12-18 體力 14→7 */
- sprint:at('躍斬','1H_Melee_Attack_Chop',.62,.32,24,3.6,1.05,0,6,'h',{lunge:5,hop:.9,heavy:1}),   /* 12-18 體力 12→6 */
- dodge:at('翻身斬','1H_Melee_Attack_Slice_Horizontal',.34,.12,15,3.3,1.35,3,4,'r',{crit:2.5}),   /* 12-18 體力 8→4 */
- back:at('突進刺','1H_Melee_Attack_Stab',.5,.24,20,3.9,.6,0,5,'t',{lunge:5.5})};   /* 12-18 體力 10→5 */
+ light:[at('斜斬','1H_Melee_Attack_Slice_Diagonal',.38,.15,MOVEX.light[0],3.0,1.15,2.4,0,'l'),at('橫斬','1H_Melee_Attack_Slice_Horizontal',.38,.15,MOVEX.light[1],3.0,1.15,2.4,3,'r'),at('直劈','1H_Melee_Attack_Chop',.52,.22,MOVEX.light[2],3.5,1.05,5.5,7,'h')],   /* 12-18 製作人：輕三連體力 7/7/11 → 0/3/7 */
+ heavy:at('蓄力重劈','1H_Melee_Attack_Chop',.56,.22,MOVEX.heavy,3.8,1.1,6,[6,10],'h',{heavy:1,full:.9}),   /* 12-18 體力 12～20 → 6～10 */
+ a2:at('踢擊','Unarmed_Melee_Attack_Kick',.46,.2,MOVEX.kick,2.8,.9,3,4,'p',{stag:8,push:9}),   /* 12-18 體力 9→4 */
+ b:at('迴旋斬','1H_Melee_Attack_Slice_Horizontal',.6,.26,MOVEX.spin,3.6,3.2,1.5,7,'s',{spin:-1,heavy:1}),   /* 12-18 體力 14→7 */
+ sprint:at('躍斬','1H_Melee_Attack_Chop',.62,.32,MOVEX.leap,3.6,1.05,0,6,'h',{lunge:5,hop:.9,heavy:1}),   /* 12-18 體力 12→6 */
+ dodge:at('翻身斬','1H_Melee_Attack_Slice_Horizontal',.34,.12,MOVEX.turn,3.3,1.35,3,4,'r',{crit:2.5}),   /* 12-18 體力 8→4 */
+ back:at('突進刺','1H_Melee_Attack_Stab',.5,.24,MOVEX.lunge,3.9,.6,0,5,'t',{lunge:5.5})};   /* 12-18 體力 10→5 */
 // 12-14 主角 Meshy 動作（共同決議 2、5）：輕三連、蓄力重劈、踢擊改用 Meshy 片段（c/hero_meshy.json）。只在創角男性身體載到片段時生效，?oldmh 關閉。
 //   三連擊候選：?hc=A（預設，三連擊原片切三段）、B（武器連擊2切三段）、C（右斬＋左斬＋蓄力上斬），給製作人在遊戲裡比較。
 //   時間（命中／可接下一招／結束）照共同決議第 5 條：斜斬 0.22／0.39／0.44、橫斬 0.20／0.38／0.42、直劈 0.30／—／0.64、蓄力重劈放開後 0.24／—／0.66。
@@ -80,7 +82,7 @@ function growSave(w){if(!growWrite())return false;growEvent(w);return true}
 let wearBonus={str:0,agi:0,end:0,int:0,luk:0,acc:0};
 function growStats(){return GROW.core?GROW.core.effective(GROW.st,wearBonus):{...GROW.st}}
 function growApply(){const C=GROW.core;if(!C)return;const d=C.derive(growStats(),GROW.lv,GROW.st);const k=CB.hp/(D.maxHp||1);
- D.maxHp=d.maxHp;D.maxSt=d.maxSt;D.maxMp=d.maxMp;D.crit=d.crit;D.cooldownCut=d.cooldownCut;D.dmgMul=d.dmgMul;D.defMul=d.defMul;D.spellMul=d.spellMul;D.throwMul=d.throwMul;D.speedMul=d.speedMul;D.atkSpeed=d.atkSpeed;D.stCost=d.stCost;D.miss=d.miss;D.castMul=d.castMul;if(d.v2)D.v2=d.v2;CB.hp=Math.min(D.maxHp,Math.max(1,k*D.maxHp));CB.mp=Math.min(CB.mp,D.maxMp);growHud()}
+ D.maxHp=d.maxHp;D.maxSt=d.maxSt;D.maxMp=d.maxMp;D.crit=d.crit;D.cooldownCut=d.cooldownCut;D.patk=d.patk;D.matk=d.matk;D.defMul=d.defMul;D.speedMul=d.speedMul;D.atkSpeed=d.atkSpeed;D.stCost=d.stCost;D.miss=d.miss;D.castMul=d.castMul;if(d.v2)D.v2=d.v2;CB.hp=Math.min(D.maxHp,Math.max(1,k*D.maxHp));CB.mp=Math.min(CB.mp,D.maxMp);growHud()}
 /* 12-16 製作人：升等經驗需求與怪物數值調成 1.5～2 倍 → 試玩版取 1.75 倍（本體 core.js 不動，地圖這邊乘） */
 /* 12-18 製作人：升級所需經驗再 ×1.5 → 1.75×1.5＝2.625；擊殺經驗 ×1.25（DEMO_KILL_K，同隊分享也一樣） */
 const DEMO_EXP_K=2.625,DEMO_KILL_K=1.25,needOf=lv=>Math.round(GROW.core.expNeed(lv)*DEMO_EXP_K);
@@ -139,7 +141,8 @@ CB.hp=D.maxHp;CB.mp=D.maxMp;CB.st=D.maxSt}).catch(e=>console.log('core.js 載入
 /* ===== 12-21 新數值系統 v2 掛鉤（0.17 起正式規則；公式與數值在 dev/game/stats_v2.mjs、stats_v2_table.mjs） =====
    SV2 在 stats_v2.mjs 載入後才有值。SV2 為 null 時（模組還沒載好或 V2_RELEASE 關掉），下面每個函式都回傳舊制寫死的值（mobDef、1.6 倍暴擊、D.defMul、閃避時間不加）。 */
 let SV2=null;
-const v2Def=(c,id)=>SV2?SV2.dealRatio(c,D.v2,SV2.kindOf(id)):mobDef(c);   // 怪物防禦：剩餘傷害比例
+const atkOf=id=>SV2?SV2.attack(D,id,GEAR.dmg):rcRules.ATTACK.start*GEAR.dmg;   // 含裝備的攻擊力：傷害＝攻擊力×招式倍率，全部招式共用（能力模組還沒載好時照 5 點算）
+const v2Def=c=>SV2?SV2.dealRatio(c,D.v2):mobDef(c);   // 怪物防禦：剩餘傷害比例
 const v2CritK=()=>SV2?D.v2.critDmg:1.6;   // 暴擊傷害倍率
 const v2CritP=p=>SV2?SV2.critChance(p):p;   // 暴擊率上限 75%（含裝備與招式倍率）
 const v2Stun=c=>!!(SV2&&c.pz&&c.pz.stun>0);   // 僵直條破綻 D 秒內（規範 G／IU）可暴擊的命中必暴；普通打斷不開這個窗口
@@ -229,7 +232,7 @@ function v2SenbaHit(m,d,big){const c=m.cb;if(m.net||!c||c.st==='dead')return;c.h
 // 共享野獸只在收到主控確認後顯示傷害。私有夜鉤猞仍由施放端判定波及。
 function v2SenbaRing(x,y){ringFx(E(x,y,gridH(x,y)+.1),3,0xf3e7b0,true);CB.shake=Math.max(CB.shake,.3*.12);sfx('slam',.6)}
 function v2SenbaBurst(x,y){const C=SV2.V2.senba;v2SenbaRing(x,y);
- for(const v of cbEnemies())if(!v.net&&Math.hypot(v.X-x,v.Y-y)<=C.burstR)v2SenbaHit(v,C.burstDmg,true)}
+ for(const v of cbEnemies())if(!v.net&&Math.hypot(v.X-x,v.Y-y)<=C.burstR)v2SenbaHit(v,SV2.burstDamage(),true)}
 function markPlate(m){CB.plateHit=m;CB.plateGen=m.net?.gen||0;CB.plateT=3}
 function v2SenbaFx(m,d,big){const c=m.cb;markPlate(m);CB.engagedT=6;if(!c.timid)CB.fightT=2.5;if(!lockOk(CB.target))CB.target=m;
  const dx=m.X-P.X,dy=m.Y-P.Y,hp=hitPoint(m,dx,dy);burst(hp,big?14:5,0xf3e7b0,big?5:3,big?.35:.22);dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),big?'hv':'');if(!big)sfx('hit',.45);}
@@ -1031,7 +1034,7 @@ function startAttack(A,code,k=1){const cost=val(A.cost,k)*(D.stCost||1)*GEAR.act
  if(L0&&tg){const dd=Math.hypot(tg.X-P.X,tg.Y-P.Y);if(dd<L0+A.range+2)lunge=CL(tgSurf(tg,dd)-Math.min(2.1,A.range*.58),.3,L0)}
  // 12-13 製作人選 A：目標在判定距離內、但劍其實碰不到時，出招到命中之間自動往前貼近（最多 1.3 m），畫面上真的砍到；判定距離不變
  else if(!L0&&tg){const dd=Math.hypot(tg.X-P.X,tg.Y-P.Y),b=bodyR(tg),sf=tgSurf(tg,dd),reach=A.fx==='p'?.95:1.25;if(dd<=A.range+b&&sf>reach)lunge=Math.min(MAGNET,sf-reach)}
- CB.atk={A,code,k,t:0,dur:A.dur,hit:A.hit,dmg:val(A.dmg,k),done:false,lunge,lx:Math.sin(P.head),ly:Math.cos(P.head)};
+ CB.atk={A,code,k,t:0,dur:A.dur,hit:A.hit,pow:val(A.pow,k),done:false,lunge,lx:Math.sin(P.head),ly:Math.cos(P.head)};
  if(code<3||A===M1H.heavy)startSkillFX(CB.atk);
  CB.queued=null;CB.st-=cost;if(cost>0)CB.stDelay=.7;CB.sprintT=0;CB.guard=false;CB.charge=null;
  CB.kx+=Math.sin(P.head)*A.step;CB.ky+=Math.cos(P.head)*A.step;CB.engagedT=6;CB.swingSnd=false;if(A.lunge)sfx('dodge',.6);
@@ -1178,7 +1181,7 @@ const _hp=new THREE.Vector3();
 function hitPoint(m,dx,dy){const l=Math.hypot(dx,dy)||1,c=m.cb;return _hp.set(m.g.position.x-dx/l*bodyR(m)*.6,m.g.position.y+(c.h||.6),m.g.position.z+dy/l*bodyR(m)*.6).clone()}
 // 跟隨端送出原招與必暴兩個候選值，主控才知道本刀是否落在破綻。命中特效立即播放，跳字等主控確認。
 function hitMob(m,a,dx,dy){const A=a.A,c=m.cb;if(Math.random()<(D.miss||0)){dmgNum(hitPoint(m,dx,dy),'失手','warn');return}const counter=CB.counter>0,crit=counter||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(A.crit||1));
- const acting=c.st==='wind'||c.st==='strike';const power=a.dmg*(D.dmgMul||1)*GEAR.dmg*(a.code===8||a.code===10||a.code===11?GEAR.heavy:1)*growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
+ const acting=c.st==='wind'||c.st==='strike';const power=atkOf()*a.pow*(a.code===8||a.code===10||a.code===11?GEAR.heavy:1)*growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
  const dmg=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));const big=!!A.heavy||a.code===8||dmg>=c.max*AI.big;
  if(!m.net?.follow){c.hp-=dmg;c.agg=true}CB.engagedT=6;if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);CB.stats.hits++;let G=FEEL.light,res='hit';
  if(c.hp<=0){G=big||crit?FEEL.crush:FEEL.heavy;res='kill'}
@@ -2599,19 +2602,19 @@ function cbSpawnWolves(n=3,sp='wolf'){const W=MOBS.filter(m=>m.sp===sp);if(!W.le
 // ---------- 技能（照遊戲 SKILLS 的近戰六招：範圍、時間、傷害、魔力、冷卻都用遊戲的數字） ----------
 // 技能三段（1 樸素／2 加技能顏色的能量／3 再加衝擊環、餘燼、畫面閃光），用相同天賦球升段，畫面和數值一起升（見 tiered）
 const SK={
- cleave:{name:'重斬',col:0xe2725f,mp:14,cd:6,cast:.56,at:.26,dmg:54,len:8,w:2.8,clip:'1H_Melee_Attack_Chop'},
- dash:{name:'突進斬',col:0x8fd08a,mp:12,cd:5,cast:.34,at:.3,dmg:40,len:9,w:2.4,clip:'1H_Melee_Attack_Stab'},   /* 12-16 晚 測試回饋「疾步斬沒有好處」→ 製作人選突進斬：衝到目標面前停下，第一刀必暴擊、打斷預備動作 */
- quake:{name:'震地踏',col:0xc79a5a,mp:20,cd:9,cast:.6,at:.34,dmg:46,r:5.6,clip:'Jump_Full_Short',span:1.0},
- flurry:{name:'連斬',col:0xe88a6a,mp:12,cd:6,cast:.68,at:.1,dmg:12,n:4,gap:.14,range:3.6,arc:1.15},
- pierce:{name:'穿刺',col:0xd9a45f,mp:8,cd:4,cast:.46,at:.22,dmg:32,len:6.2,w:1.9,lunge:2.6,clip:'1H_Melee_Attack_Stab'},
- kick:{name:'破勢踢',col:0xc9b072,mp:6,cd:6,cast:.46,at:.2,dmg:8,range:2.9,arc:1.0,clip:'Unarmed_Melee_Attack_Kick'}};
+ cleave:{name:'重斬',col:0xe2725f,mp:14,cd:6,cast:.56,at:.26,pow:SKP.cleave,len:8,w:2.8,clip:'1H_Melee_Attack_Chop'},
+ dash:{name:'突進斬',col:0x8fd08a,mp:12,cd:5,cast:.34,at:.3,pow:SKP.dash,len:9,w:2.4,clip:'1H_Melee_Attack_Stab'},   /* 12-16 晚 測試回饋「疾步斬沒有好處」→ 製作人選突進斬：衝到目標面前停下，第一刀必暴擊、打斷預備動作 */
+ quake:{name:'震地踏',col:0xc79a5a,mp:20,cd:9,cast:.6,at:.34,pow:SKP.quake,r:5.6,clip:'Jump_Full_Short',span:1.0},
+ flurry:{name:'連斬',col:0xe88a6a,mp:12,cd:6,cast:.68,at:.1,pow:SKP.flurry,n:4,gap:.14,range:3.6,arc:1.15},
+ pierce:{name:'穿刺',col:0xd9a45f,mp:8,cd:4,cast:.46,at:.22,pow:SKP.pierce,len:6.2,w:1.9,lunge:2.6,clip:'1H_Melee_Attack_Stab'},
+ kick:{name:'破勢踢',col:0xc9b072,mp:6,cd:6,cast:.46,at:.2,pow:SKP.kick,range:2.9,arc:1.0,clip:'Unarmed_Melee_Attack_Kick'}};
 const SK_KEYS=['cleave','dash','quake','flurry','pierce','kick','judge','reap'];
 // 12-15 製作人新增兩招（數值照 Claude 12-15 提案表，製作人核可）：動作暫用現有段落（審判之劍＝躍斬 MH_JUMP、收割揮擊＝迴旋斬 MH_SPIN），Astra T31 切完整原片後換；
 //   特效先用現有零件拼（光柱、金環、裂地、新月刃光），T29 特效工作台第二階段做正式版（天上落下的金色光劍＋落地光柱、大範圍新月刃光）
 //   遊戲本體 js/core.js 的 SKILLS 還沒加（不在 map/ 推送範圍），地圖接回本體時照這裡的數值補：judge 稀有天賦球（菁英掉落）、reap 一般天賦球
 Object.assign(SK,{
- judge:{name:'審判之劍',glyph:'審',col:0xf2d36b,mp:18,cd:10,cast:1.0,at:.45,dmg:60,leap:6,r:3.5,clip:'MH_JUDGE',fb:'Jump_Full_Short',req:{str:22,end:14},rare:1},
- reap:{name:'收割揮擊',glyph:'割',col:0xbfe0ea,mp:14,cd:7,cast:.9,at:.35,dmg:38,range:4,arc:2.356,clip:'MH_REAP',fb:'1H_Melee_Attack_Slice_Horizontal',req:{str:16,agi:10}}});
+ judge:{name:'審判之劍',glyph:'審',col:0xf2d36b,mp:18,cd:10,cast:1.0,at:.45,pow:SKP.judge,leap:6,r:3.5,clip:'MH_JUDGE',fb:'Jump_Full_Short',req:{str:22,end:14},rare:1},
+ reap:{name:'收割揮擊',glyph:'割',col:0xbfe0ea,mp:14,cd:7,cast:.9,at:.35,pow:SKP.reap,range:4,arc:2.356,clip:'MH_REAP',fb:'1H_Melee_Attack_Slice_Horizontal',req:{str:16,agi:10}}});
 // 技能圖示合成一張（ui/skills.png，15 格；網頁成品檔案數有上限）
 // 12-21 製作人核准的 12 張新圖示接在後面（第 16～27 格）。弓四招、冰槍、雷擊、烈焰斬、雷光突刺、守護之光還不是遊戲裡的技能（SK 沒有），先佔格不顯示；代號等技能做好時沿用
 const SK_ICONS=['cleave','dash','quake','flurry','pierce','kick','wall','blade','fire','heal','warcry','blink','missile','judge','reap',
@@ -2624,7 +2627,7 @@ CB.skCd={};CB.gcd=0;CB.cast=null;
 // 12-13 製作人決定：學會後再用「相同的天賦球」升段（第 2、3 段），畫面和數值一起升（基礎技能等級到就會，第 1 顆同名球升到第 2 段）
 //   數值提案（可再調）：傷害／治療 ×1.15、×1.30；鐵壁減傷 70→75→80%、時間 4→4.5→5 秒；戰吼 ×1.25→1.30→1.35、8→9→10 秒；影步必暴擊 3→3.5→4 秒；第 3 段冷卻 ×0.9。範圍、時間點不變
 CB.skTier={};const tierOf=id=>SK[id]?.noTier?1:CB.skTier[id]||1;   /* noTier：〈千羽迴信〉不能升階 */
-function tiered(S,T){if(T<=1)return S;const k=T===2?.15:.30,o=Object.assign({},S);if(o.dmg)o.dmg=o.dmg*(1+k);if(o.heal)o.heal=Math.round(o.heal*(1+k));
+function tiered(S,T){if(T<=1)return S;const k=T===2?.15:.30,o=Object.assign({},S);if(o.pow)o.pow=o.pow*(1+k);if(o.heal)o.heal=Math.round(o.heal*(1+k));
  if(S===SK.wall){o.cut=S.cut+.05*(T-1);o.dur=S.dur+.5*(T-1)}if(S===SK.warcry){o.mul=S.mul+.05*(T-1);o.dur=S.dur+(T-1)}if(S===SK.blink)o.dur=S.dur+.5*(T-1);if(T>=3)o.cd=S.cd*.9;return o}
 // 共用特效：碎石（一個 InstancedMesh）、塵土（貼圖看板）、地面裂痕（貼地條帶）、新月刀光
 const ROCKN=72;const rockM=new THREE.InstancedMesh(new THREE.DodecahedronGeometry(.11,0),new THREE.MeshLambertMaterial({color:0x8a7f70}),ROCKN);rockM.frustumCulled=false;rockM.castShadow=true;scene.add(rockM);
@@ -2776,7 +2779,7 @@ function stepCast(dt){const c=CB.cast,S=c.S,id=c.id;c.t+=dt;const t=c.t,T=c.T;co
   if(!c.done&&t>=S.at){c.done=true;const x=P.X+Math.sin(P.head)*.9,y=P.Y+Math.cos(P.head)*.9;if(!c.fx){crack(x,y,P.head,S.len,T>=2?1.5:1.0,T>=2?col:0xffb070,1.2);const hd=P.head;
    for(let i=0;i<=8;i++){const s=i/8*S.len;const X=x+Math.sin(hd)*s,Y=y+Math.cos(hd)*s;later(i/8*.16,()=>{rocks(X,Y,T>=3?5:T>=2?3:2,2.2,5+3*(1-i/8),.4);dust(E(X,Y,gridH(X,Y)+.2),1,.5,1.8+T*.3,.9);if(T>=2&&i%2===0)burst(E(X,Y,gridH(X,Y)+.15),4,col,3,.3,2)})}
    if(T>=3){ringFx(E(x,y,gridH(x,y)+.1),3,col,true);screenFlash(.5)}}
-   let any=0;for(const m of cbEnemies())if(inLane(m,x-Math.sin(P.head)*.9,y-Math.cos(P.head)*.9,P.head,S.len,S.w)){skillHit(m,S.dmg,{fx:c.fx,strong:1,G:FEEL.heavy});any=1}if(!any&&c.fx)c.fx.miss();
+   let any=0;for(const m of cbEnemies())if(inLane(m,x-Math.sin(P.head)*.9,y-Math.cos(P.head)*.9,P.head,S.len,S.w)){skillHit(m,S.pow,{fx:c.fx,strong:1,G:FEEL.heavy});any=1}if(!any&&c.fx)c.fx.miss();
    CB.shake=Math.max(CB.shake,.5*.12);if(any)CB.hs=Math.max(CB.hs,.1);sfx('slam',.55)}}
  else if(id==='dash'){pose(S.clip,S.at*.35);if(!c.ws){c.ws=1;rca('dashWhoosh')||sfx('swingH',1)}   /* 12-17 製作人選的破風聲：起步就響 */
  const u0=Math.min(1,(t-dt)/S.at),u1=Math.min(1,t/S.at),e=u=>u<.5?2*u*u:1-2*(1-u)*(1-u),s=(e(u1)-e(u0))*(c.L??S.len*.94);
@@ -2784,7 +2787,7 @@ function stepCast(dt){const c=CB.cast,S=c.S,id=c.id;c.t+=dt;const t=c.t,T=c.T;co
    if(!c.fx&&T>=1){const p=hero.position.clone().add(new THREE.Vector3(0,.9,0));burst(p,T>=3?6:3,T>=2?col:0xe8f0ff,2,.3,.2)}
    if(!c.fx&&Math.random()<.6)dust(E(P.X,P.Y,gridH(P.X,P.Y)+.15),1,.3,1.2,.5,0xc8b898,1)}
   CB.trailOn=t<S.at+.04;
-  if(!c.done&&t>=S.at){c.done=true;const x0=c.x0,y0=c.y0,len=Math.hypot(P.X-x0,P.Y-y0);let any=0;for(const m of cbEnemies())if(dashHitTest(c,m,len)){any=1;skillHit(m,S.dmg,{fx:c.fx,strong:1,G:FEEL.heavy,ownSound:true,critSure:m===c.tg});
+  if(!c.done&&t>=S.at){c.done=true;const x0=c.x0,y0=c.y0,len=Math.hypot(P.X-x0,P.Y-y0);let any=0;for(const m of cbEnemies())if(dashHitTest(c,m,len)){any=1;skillHit(m,S.pow,{fx:c.fx,strong:1,G:FEEL.heavy,ownSound:true,critSure:m===c.tg});
      if(!c.fx)cresc(m.X,m.Y,gridH(m.X,m.Y)+.7,c.dir+Math.PI/2,.35,1.6,T>=2?col:0xffffff,.22)}
    if(!c.fx)crack(x0,y0,c.dir,Math.hypot(P.X-x0,P.Y-y0),.25,T>=2?col:0xffffff,.5);if(any)rca('dashHit')||sfx('hitH',.9)}}   /* 砍中才有斬擊聲（兩版隨機） */
  else if(id==='quake'){const span=S.span,cd=heroActs[S.clip]?heroActs[S.clip].getClip().duration:1;const land=.62*cd*span;hHold(S.clip,t<=S.at?t/S.at*land:land+Math.min(1,(t-S.at)/(S.cast-S.at))*(cd*span-land));
@@ -2793,18 +2796,18 @@ function stepCast(dt){const c=CB.cast,S=c.S,id=c.id;c.t+=dt;const t=c.t,T=c.T;co
    for(let k=0;k<(T>=2?7:5);k++){const a=k/(T>=2?7:5)*6.283+Math.random()*.4;crack(P.X+Math.sin(a)*.4,P.Y+Math.cos(a)*.4,a,S.r*(.55+Math.random()*.35),.55,T>=2?col:0xffb070,1)}
    rocks(P.X,P.Y,T>=3?40:T>=2?28:18,5.5,4.5,1.2);for(let k=0;k<(T>=2?12:8);k++){const a=k/(T>=2?12:8)*6.283;const X=P.X+Math.sin(a)*2.2,Y=P.Y+Math.cos(a)*2.2;dust(E(X,Y,gridH(X,Y)+.2),1,.6,2.4,1.1,0xb8a888,3)}
    if(T>=3){screenFlash(.6);burst(hero.position.clone().add(new THREE.Vector3(0,.3,0)),30,col,9,.5,2)}}
-   let any=0;for(const m of cbEnemies())if(Math.hypot(m.X-P.X,m.Y-P.Y)<S.r+bodyR(m)){skillHit(m,S.dmg,{fx:c.fx,strong:1,G:FEEL.brk,up:1});any=1}if(!any&&c.fx)c.fx.miss();
+   let any=0;for(const m of cbEnemies())if(Math.hypot(m.X-P.X,m.Y-P.Y)<S.r+bodyR(m)){skillHit(m,S.pow,{fx:c.fx,strong:1,G:FEEL.brk,up:1});any=1}if(!any&&c.fx)c.fx.miss();
    CB.shake=Math.max(CB.shake,.6*.12);CB.hs=Math.max(CB.hs,any?.12:.06);sfx('slam',.8)}}
  else if(id==='flurry'){const k=Math.min(S.n-1,Math.floor(Math.max(0,t-S.at+S.gap*.5)/S.gap));const clip=k%2?'1H_Melee_Attack_Slice_Horizontal':'1H_Melee_Attack_Slice_Diagonal';
   const tk=t-(S.at+k*S.gap),seg=S.gap;const imp=HCLIP[clip];hHold(clip,CL(imp+tk/seg*.12*(k===S.n-1?1:.8),0,1),.03);CB.trailOn=true;
   while(c.hitN<S.n&&t>=S.at+c.hitN*S.gap){const i=c.hitN++,last=i===S.n-1;let any=0;
-   for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy),b=bodyR(m);if(d<=S.range+b&&(d<=1+b||Math.abs(ang(P.head-Math.atan2(dx,dy)))<=S.arc)){skillHit(m,S.dmg*(last?1.6:1),{fx:c.fx,strong:last,G:last?FEEL.heavy:FEEL.light});any=1}}
+   for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy),b=bodyR(m);if(d<=S.range+b&&(d<=1+b||Math.abs(ang(P.head-Math.atan2(dx,dy)))<=S.arc)){skillHit(m,S.pow*(last?1.6:1),{fx:c.fx,strong:last,G:last?FEEL.heavy:FEEL.light});any=1}}
    if(!c.fx){const fx=Math.sin(P.head),fy=Math.cos(P.head);cresc(P.X+fx*.6,P.Y+fy*.6,P.y+1.0,P.head,(i%2?-1:1)*(.4+.2*i),last?2.6:2.0,T>=2?col:0xf0f4ff,last?.24:.16);
    if(T>=3&&last){ringFx(E(P.X+fx*1.6,P.Y+fy*1.6,P.y+1),3,col)}}sfx(last?'swingH':'swing',1)}}
  else if(id==='pierce'){pose(S.clip,S.at);if(t<S.at){const u0=Math.max(0,(t-dt)/S.at),u1=Math.min(1,t/S.at),e=u=>1-(1-u)*(1-u);tryMoveSwept(P.X+Math.sin(c.dir)*(e(u1)-e(u0))*S.lunge,P.Y+Math.cos(c.dir)*(e(u1)-e(u0))*S.lunge)}
-  if(!c.done&&t>=S.at){c.done=true;const x=P.X,y=P.Y;let any=0;for(const m of cbEnemies())if(inLane(m,x,y,c.dir,S.len,S.w)){skillHit(m,S.dmg,{fx:c.fx,strong:1,G:FEEL.heavy});any=1}
+  if(!c.done&&t>=S.at){c.done=true;const x=P.X,y=P.Y;let any=0;for(const m of cbEnemies())if(inLane(m,x,y,c.dir,S.len,S.w)){skillHit(m,S.pow,{fx:c.fx,strong:1,G:FEEL.heavy});any=1}
    if(!c.fx)spear(x,y,P.y+1.0,c.dir,S.len,T>=2?col:0xf4f0e8,T);if(any)CB.hs=Math.max(CB.hs,.06);CB.shake=Math.max(CB.shake,.3*.12);sfx('swingH',1)}}
- else if(id==='kick'){pose(S.clip,S.at);if(!c.done&&t>=S.at){c.done=true;let any=0;for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy),b=bodyR(m);if(d<=S.range+b&&(d<=1+b||Math.abs(ang(P.head-Math.atan2(dx,dy)))<=S.arc)){skillHit(m,S.dmg,{fx:c.fx,kick:1,G:FEEL.brk});any=1}}
+ else if(id==='kick'){pose(S.clip,S.at);if(!c.done&&t>=S.at){c.done=true;let any=0;for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy),b=bodyR(m);if(d<=S.range+b&&(d<=1+b||Math.abs(ang(P.head-Math.atan2(dx,dy)))<=S.arc)){skillHit(m,S.pow,{fx:c.fx,kick:1,G:FEEL.brk});any=1}}
    if(!c.fx){const fx=Math.sin(P.head),fy=Math.cos(P.head);dust(E(P.X+fx*1.2,P.Y+fy*1.2,P.y+.6),T>=2?4:2,.3,1.3,.5,0xe8e0d0,2,.5);}if(any)CB.hs=Math.max(CB.hs,.07);if(!any)sfx('dodge',1)}}
  else if(id==='judge'){pose(heroActs[S.clip]?S.clip:S.fb,S.at);
   if(t<S.at){const e=u=>u*u*(3-2*u),u0=Math.max(0,(t-dt)/S.at),u1=Math.min(1,t/S.at),st=(e(u1)-e(u0))*c.L;if(st>0)tryMoveSwept(P.X+Math.sin(c.dir)*st,P.Y+Math.cos(c.dir)*st);CB.trailOn=t>S.at*.55}
@@ -2812,10 +2815,10 @@ function stepCast(dt){const c=CB.cast,S=c.S,id=c.id;c.t+=dt;const t=c.t,T=c.T;co
   if(!c.done&&t>=S.at){c.done=true;if(!c.fx){const g=gridH(P.X,P.Y),gc=T>=2?col:0xffe6a0;pillar(P.X,P.Y,g,gc,T);ringFx(E(P.X,P.Y,g+.08),3,gc,true);if(T>=2)setTimeout(()=>ringFx(E(P.X,P.Y,g+.1),3,0xfff4d0,true),70);
    for(let k=0;k<6;k++){const a=k/6*6.283+Math.random()*.5;crack(P.X+Math.sin(a)*.3,P.Y+Math.cos(a)*.3,a,S.r*(.6+Math.random()*.4),.5,gc,1)}
    rocks(P.X,P.Y,T>=3?30:20,4.5,4,1);burst(E(P.X,P.Y,g+.6),T>=2?26:16,gc,7,.4,1.5);flash(E(P.X,P.Y,g+1.2),2.2,0xfff0c0,.22);if(T>=3)screenFlash(.55);}
-   let any=0;for(const m of cbEnemies())if(Math.hypot(m.X-P.X,m.Y-P.Y)<S.r+bodyR(m)){skillHit(m,S.dmg,{fx:c.fx,strong:1,G:FEEL.brk,up:1});any=1}if(!any&&c.fx)c.fx.miss();
+   let any=0;for(const m of cbEnemies())if(Math.hypot(m.X-P.X,m.Y-P.Y)<S.r+bodyR(m)){skillHit(m,S.pow,{fx:c.fx,strong:1,G:FEEL.brk,up:1});any=1}if(!any&&c.fx)c.fx.miss();
    CB.shake=Math.max(CB.shake,.7*.12);CB.hs=Math.max(CB.hs,any?.12:.06);sfx('slam',.8)}}
  else if(id==='reap'){pose(heroActs[S.clip]?S.clip:S.fb,S.at);CB.trailOn=t>S.at*.5&&t<S.at+.12;
-  if(!c.done&&t>=S.at){c.done=true;let any=0;for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy),b=bodyR(m);if(d<=S.range+b&&(d<=1+b||Math.abs(ang(P.head-Math.atan2(dx,dy)))<=S.arc)){skillHit(m,S.dmg,{fx:c.fx,strong:1,kick:1,G:FEEL.heavy});any=1}}if(!any&&c.fx)c.fx.miss();
+  if(!c.done&&t>=S.at){c.done=true;let any=0;for(const m of cbEnemies()){const dx=m.X-P.X,dy=m.Y-P.Y,d=Math.hypot(dx,dy),b=bodyR(m);if(d<=S.range+b&&(d<=1+b||Math.abs(ang(P.head-Math.atan2(dx,dy)))<=S.arc)){skillHit(m,S.pow,{fx:c.fx,strong:1,kick:1,G:FEEL.heavy});any=1}}if(!any&&c.fx)c.fx.miss();
    if(!c.fx){const rc=T>=2?col:0xf2f8ff;for(let k=0;k<3;k++)later(k*.035,()=>cresc(P.X,P.Y,P.y+.95-k*.12,P.head+(k-1)*.9,.15,4.2-k*.4,rc,.26));
    if(T>=3)ringFx(E(P.X,P.Y,P.y+.95),3,col);for(let k=0;k<8;k++){const a=P.head+(k/7-.5)*S.arc*2,X=P.X+Math.sin(a)*2.6,Y=P.Y+Math.cos(a)*2.6;dust(E(X,Y,gridH(X,Y)+.15),1,.35,1.4,.6,0xd8d0c0,1)}}
    if(any)CB.hs=Math.max(CB.hs,.08);CB.shake=Math.max(CB.shake,.35*.12);sfx('swingH',1.1)}}
@@ -2835,7 +2838,7 @@ function stepPillars(dt){for(let i=PILLARS.length-1;i>=0;i--){const q=PILLARS[i]
 function stepSpears(dt){stepPillars(dt);for(let i=SPEARS.length-1;i>=0;i--){const s=SPEARS[i];s.t+=dt;const u=s.t/s.L;if(u>=1){scene.remove(s.m);s.m.material.dispose();SPEARS.splice(i,1);continue}
  s.m.scale.set(1+u*.6,1+u*.6,s.len*Math.min(1,u*4));s.m.material.opacity=(1-u)*.75;s.m.rotation.z+=dt*(s.T>=2?18:0)}}
 // 技能命中（遊戲 hitMon 的 skill 版：strong＝能打斷預備）
-function skillHit(m,dmg,o){const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1));const mk=GROW.core?GROW.core.skillPower(o.kind||CB.cast?.id,D,(GROW.st.end+(wearBonus.end??0))):(D.dmgMul||1);const power=dmg*mk*GEAR.dmg*growLvDeal(c)*v2Def(c,o.kind||CB.cast?.id),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
+function skillHit(m,pow,o){const c=m.cb;const counter=CB.counter>0,crit=counter||!!o.critSure||(!m.net?.follow&&v2Stun(c))||Math.random()<v2CritP((D.crit+GEAR.crit)*(o.crit2?2:1));const power=atkOf(o.kind||CB.cast?.id)*pow*growLvDeal(c)*v2Def(c),boost=counter?PERFECT.mul:1,war=CB.buff&&CB.buff.warcry>0?(CB.buff.wcMul||SK.warcry.mul):1;
  const d=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));
  const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
@@ -2920,12 +2923,12 @@ function stepSkBar(){
 // ---------- 其餘技能（照遊戲 SKILLS；主角拿單手劍能用的七招：鐵壁、飛刃、火球術、治癒之光、戰吼、影步、魔法飛彈） ----------
 Object.assign(SK,{
  wall:{name:'鐵壁',col:0xe8c25c,mp:18,cd:14,cast:.3,at:.1,dur:4,cut:.7,r:10,clip:'Sword_Block'},
- blade:{name:'飛刃',col:0x9fc4e0,mp:10,cd:3,cast:.44,at:.24,dmg:27,range:18,speed:26,clip:'Throw'},
- fire:{name:'火球術',col:0xf2a24a,mp:16,cd:2.5,cast:.5,at:.3,dmg:34,range:22,speed:20,r:3.2,clip:'Spellcast_Shoot'},
- heal:{name:'治癒之光',col:0x7fd6c4,mp:30,cd:16,cast:.7,at:.45,heal:40,r:8,clip:'Spellcast_Raise'},
+ blade:{name:'飛刃',col:0x9fc4e0,mp:10,cd:3,cast:.44,at:.24,pow:SKP.blade,range:18,speed:26,clip:'Throw'},
+ fire:{name:'火球術',col:0xf2a24a,mp:16,cd:2.5,cast:.5,at:.3,pow:SKP.fire,range:22,speed:20,r:3.2,clip:'Spellcast_Shoot'},
+ heal:{name:'治癒之光',col:0x7fd6c4,mp:30,cd:16,cast:.7,at:.45,heal:40*rcRules.ATTACK.scale,r:8,clip:'Spellcast_Raise'},
  warcry:{name:'戰吼',col:0xff8a5c,mp:22,cd:20,cast:.5,at:.2,dur:8,mul:1.25,r:10,clip:'Cheer'},
  blink:{name:'影步',col:0xa58bd6,mp:14,cd:8,cast:.2,at:.08,range:13,dur:3,clip:'Dodge_Forward'},
- missile:{name:'魔法飛彈',col:0x8f8be8,mp:9,cd:4,cast:.56,at:.2,dmg:12,n:3,gap:.11,range:21,speed:16,clip:'Spellcast_Shoot'}});
+ missile:{name:'魔法飛彈',col:0x8f8be8,mp:9,cd:4,cast:.56,at:.2,pow:SKP.missile,n:3,gap:.11,range:21,speed:16,clip:'Spellcast_Shoot'}});
 Object.assign(HCLIP,{Throw:.5,Spellcast_Shoot:.38,Spellcast_Raise:.7,Cheer:.4});
 const SK_B=['wall','blade','fire','heal','warcry','blink','missile'];const TIER_TX=['','Ⅰ','Ⅱ','Ⅲ'];CB.buff={wall:0,warcry:0};CB.skPage=0;
 // 飛行物：飛刃（迴旋氣刃、貫穿）、火球（命中爆炸）、魔法飛彈（追蹤）
@@ -2941,15 +2944,15 @@ function stepProj(dt){for(let i=PROJ.length-1;i>=0;i--){const q=PROJ[i],S=q.S;q.
  if(Math.random()<.9)burst(p,q.kind==='fire'?2:1,S.col,1,q.kind==='fire'?.35:.22,.3);if(q.kind==='fire'&&Math.random()<.5)dust(p.clone(),1,.25,.7,.5,0x553322,.4,.35);}
  let done=q.d>=S.range;
  for(const m of cbEnemies()){if(done)break;if(q.hit.has(m))continue;const dd=Math.hypot(m.X-q.x,m.Y-q.y);if(dd<bodyR(m)+.35){q.hit.add(m);
-   if(q.kind==='blade'){skillHit(m,S.dmg,{magic:q.magic,kind:q.kind,G:FEEL.light,crit2:1})}
-   else if(q.kind==='missile'){skillHit(m,S.dmg,{magic:q.magic,kind:q.kind,G:FEEL.light});done=true}
+   if(q.kind==='blade'){skillHit(m,S.pow,{magic:q.magic,kind:q.kind,G:FEEL.light,crit2:1})}
+   else if(q.kind==='missile'){skillHit(m,S.pow,{magic:q.magic,kind:q.kind,G:FEEL.light});done=true}
    else if(q.kind==='fire'){done=true}}}
  if(done){if(q.kind==='fire')explode(q.x,q.y,q.h,S,q.T,q.magic);else if(!q.magic&&q.kind==='missile')burst(p,10,S.col,4,.3);
   if(q.sp){scene.remove(q.sp);q.sp.material.dispose()}if(q.mesh){scene.remove(q.mesh);q.mesh.material.dispose()}PROJ.splice(i,1)}}}
 function explode(x,y,h,S,T=1,magic=null){
  if(magic)magic.cast('fire',x-600,gridH(x,y),550-y,S.r);else{const p=E(x,y,h);flash(p,1.6+.3*T,0xffc070,.2);burst(p,T>=2?36:20,0xffa040,9,.45,2);ringFx(E(x,y,gridH(x,y)+.08),3,0xff9040,true);
  for(let k=0;k<(T>=2?6:3);k++)dust(p.clone(),1,.5,2.2,.9,0x3a2a20,2.5,.55);if(T>=3){rocks(x,y,10,4,4,.6);screenFlash(.3)}crack(x,y,Math.random()*6.28,.01,2.6,0xff8030,.6);}
- for(const m of cbEnemies())if(Math.hypot(m.X-x,m.Y-y)<S.r+bodyR(m))skillHit(m,S.dmg,{magic,kind:'fire',strong:1,G:FEEL.heavy});CB.shake=Math.max(CB.shake,.35*.12);sfx('fireBoom',.75)}   /* 火球爆炸仍用原本的爆裂聲（重斬類換新後不適合火焰） */
+ for(const m of cbEnemies())if(Math.hypot(m.X-x,m.Y-y)<S.r+bodyR(m))skillHit(m,S.pow,{magic,kind:'fire',strong:1,G:FEEL.heavy});CB.shake=Math.max(CB.shake,.35*.12);sfx('fireBoom',.75)}   /* 火球爆炸仍用原本的爆裂聲（重斬類換新後不適合火焰） */
 // 鐵壁的護盾、戰吼的氣焰
 const shieldM=new THREE.Mesh(new THREE.IcosahedronGeometry(1.15,2),new THREE.ShaderMaterial({transparent:true,depthWrite:false,blending:THREE.AdditiveBlending,uniforms:{uO:{value:0},uC:{value:new THREE.Color(0xe8c25c)},uT:{value:0}},
  vertexShader:'varying vec3 vn,vp;void main(){vn=normalize(normalMatrix*normal);vec4 mv=modelViewMatrix*vec4(position,1.);vp=-mv.xyz;gl_Position=projectionMatrix*mv;}',
@@ -3120,10 +3123,11 @@ window.addEventListener('rc:cosmetics',refreshLearning);
 if(SKW2)window.addEventListener('rc:grow',e=>{if(e.detail?.why==='alloc')refreshLearning()});
 function skwToggle(open){const o=open??skw.hidden;if(o===!skw.hidden)return;if(o&&window.RC_MODAL)return;skw.hidden=!o;panelSound(o);window.RC_MODAL=o;if(gameInput)gameInput.reset();if(!o){hbCancel();hbPick=null}skwRender()}
 /* 12-17 T119 A8：學之前就看得到效果（數值取技能資料，Ⅰ 階基礎值） */
+const skPct=v=>Math.round(v*100)+'%';
 const SK_FX={
  cleave:S=>'朝前方 '+S.len+' m 直線重斬，路上的敵人都會被砍到。',
- quake:S=>'跳起踏地，周圍 '+S.r+' m 內的敵人受到傷害。耐力越高，傷害越高。',
- flurry:S=>'向前連砍 '+S.n+' 刀，每刀基礎傷害 '+S.dmg+'，最後一刀的傷害為 1.6 倍。',
+ quake:S=>'跳起踏地，周圍 '+S.r+' m 內的敵人受到傷害。',
+ flurry:S=>'向前連砍 '+S.n+' 刀，每刀造成物理攻擊 '+skPct(S.pow)+' 的傷害，最後一刀 '+skPct(S.pow*1.6)+'。',
  pierce:S=>'向前突刺 '+S.lunge+' m，刺穿前方 '+S.len+' m 內的敵人。',
  kick:S=>'近身一腳破勢，打斷敵人正在預備的攻擊。',
  judge:S=>'向前躍進最多 '+S.leap+' m，落下光劍，落點周圍 '+S.r+' m 受到重擊。',
@@ -3135,7 +3139,7 @@ const SK_FX={
  warcry:S=>S.dur+' 秒內造成的傷害 ×'+S.mul+'。',
  blink:S=>'瞬間移到 '+S.range+' m 內目標的背後（沒有目標就往前 6 m），之後 '+S.dur+' 秒內的下一擊必定暴擊。',
  missile:S=>'連發 '+S.n+' 枚追蹤魔彈，射程 '+S.range+' m。'};
-function skwDesc(k){const S=tiered(SK[k],tierOf(k));const a=[];const fx=SK_FX[k];if(S.dmg&&k!=='flurry')a.push('基礎傷害 '+Math.round(S.dmg*(S.n||1)));if(S.heal&&!fx)a.push('治療 '+S.heal);a.push('魔力 '+S.mp,'冷卻 '+chNum(GROW.core?GROW.core.cooldown(S,D.cooldownCut):S.cd)+' 秒');return (fx?fx(S):'')+a.join('　')}
+function skwDesc(k){const S=tiered(SK[k],tierOf(k));const a=[];const fx=SK_FX[k];if(S.pow&&k!=='flurry')a.push((SPELLS_ID.has(k)?'魔法攻擊 ':'物理攻擊 ')+skPct(S.pow)+(S.n>1?' ×'+S.n:''));if(S.heal&&!fx)a.push('治療 '+S.heal);a.push('魔力 '+S.mp,'冷卻 '+chNum(GROW.core?GROW.core.cooldown(S,D.cooldownCut):S.cd)+' 秒');return (fx?fx(S):'')+a.join('　')}
 function learnAndPlace(k){if(!learnSkill(k))return;rca('talent');   /* 12-17 T119 A2：自動放進空格時直接說第幾格、按哪個鍵，格子閃一下；快捷列滿了才教拖曳替換 */
   const had=HB.findIndex(q=>q&&q.t==='sk'&&q.id===k),e=had>=0?had:HB.indexOf(null);if(had<0&&e>=0)hbSet(e,{t:'sk',id:k});else hbRender();skwRender();
   if(e>=0){const key=gameInput?gameInput.label('skill'+(e+1)):String(e+1);toast('學會「'+SK[k].name+'」：已放在'+hbWhere(e)+(key==='—'?'，請先設定這格的按鍵':'，按 '+key+' 施放'));hbFlash(e)}
@@ -3222,9 +3226,9 @@ function enchFreeze(m,sec){const c=m.cb;if(!c||c.st==='dead'||!(sec>0))return;dm
 const enchBlade=o=>!o?.magic&&!o?.kind&&!!CB.cast&&SK_KEYS.includes(CB.cast.id)&&CB.cast.id!=='kick';
 {const base=trySkill;trySkill=function(id){return SK[id]?.toggle?enchTry(id):base(id)}}
 {const base=hitMob;hitMob=function(m,a,dx,dy){if(!EN.on||!m.cb)return base(m,a,dx,dy);
- const n0=CB.stats.hits;base(m,EN.on==='fire'?Object.assign({},a,{dmg:a.dmg*(1+ENCH.fire.dmg)}):a,dx,dy);
+ const n0=CB.stats.hits;base(m,EN.on==='fire'?Object.assign({},a,{pow:a.pow*(1+ENCH.fire.dmg)}):a,dx,dy);
  if(EN.on==='ice'&&CB.stats.hits!==n0){const s=enchFrost(m,true);if(s)enchFreeze(m,s)}}}   // 失手不算命中，不疊霜
-{const base=skillHit;skillHit=function(m,dmg,o){return base(m,EN.on==='fire'&&enchBlade(o)?dmg*(1+ENCH.fire.dmg):dmg,o)}}
+{const base=skillHit;skillHit=function(m,pow,o){return base(m,EN.on==='fire'&&enchBlade(o)?pow*(1+ENCH.fire.dmg):pow,o)}}
 {const base=stepBuffs;stepBuffs=function(dt){base(dt);enchStep(dt)}}
 {const base=stepSkBar;stepSkBar=function(){base();for(const s of skEls){const el=SK[s.k]?.toggle;if(!el)continue;const on=EN.on===el;
  if(s.enchOn!==on){s.enchOn=on;s.el.classList.toggle('ench-on',on);s.el.dataset.ench=el}s.el.classList.toggle('nomp',!on&&CB.mp<enchDrain(el))}}}
@@ -3289,8 +3293,9 @@ function chPreview(C,before,after,st){
  return html+'</dl></section>'
 }
 // 詳細數據：每一列都是戰鬥真的用的倍率，會受裝備影響的已乘上裝備（stats_panel.test.mjs 逐列和實際出招比對）：[名稱, 取值, 顯示, 1＝越大越好／-1＝越小越好]
+const chAtk=(d,id)=>SV2?SV2.attack(d,id,GEAR.dmg):0;   // 面板與出招用同一個攻擊力函式
 const CH_D=[['生命上限',d=>d.maxHp,v=>v,1],['體力上限',d=>d.maxSt,v=>v,1],['魔力上限',d=>d.maxMp,v=>v,1],['魔力回復',d=>d.mpRegen,v=>v.toFixed(1)+' /秒',1],
- ['法術傷害（含裝備）',d=>d.spellMul*GEAR.dmg,chPct,1],['近戰傷害（含裝備）',d=>d.dmgMul*GEAR.dmg,chPct,1],['重擊傷害（含裝備）',d=>d.dmgMul*GEAR.dmg*GEAR.heavy,chPct,1],['飛刃傷害（含裝備）',d=>d.throwMul*GEAR.dmg,chPct,1],
+ ['物理攻擊（含裝備）',d=>chAtk(d),chNum,1],['魔法攻擊（含裝備）',d=>chAtk(d,'fire'),chNum,1],['重擊倍率（含獸飾）',()=>MOVEX.heavy[1]*GEAR.heavy,chPct,1],
  ['攻擊速度',d=>d.atkSpeed,chPct,1],
  ['移動速度',d=>d.speedMul,chPct,1],['暴擊率（含裝備）',d=>v2CritP(d.crit+GEAR.crit),chPct,1],['普攻失手率',d=>d.miss,chPct,-1],['攻擊與閃避耗體（含裝備）',actCost,chPct,-1],['奔跑耗體',d=>d.stCost||1,chPct,-1],
  ['受到的傷害（含裝備減傷）',d=>d.defMul*(1-(GEAR.dr||0)),chPct,-1],['掉寶與金幣',d=>d.luck,chPct,1]];
@@ -3298,22 +3303,23 @@ const CH_D=[['生命上限',d=>d.maxHp,v=>v,1],['體力上限',d=>d.maxSt,v=>v,1
 const CH_NOSIDE={acc:1};
 const CH_V2=[['暴擊傷害',d=>d.critDmg,chPct,1],['破甲',d=>d.armorPen,chPct,1],['完美閃避加時',d=>d.dodgeAdd,v=>chNum(v)+' 秒',1]];   // 12-21 新數值 v2 才顯示
 // 12-22 製作人：拿掉右欄配點預覽；戰鬥數值區只列主要數值（兩兩一組），詳細數值、技能預估與規則收進「詳細數據」。
-// 數值沿用現行公式，不改戰鬥：物理／魔法攻擊＝100×近戰／法術倍率×裝備傷害；物理防禦＝耐力總值（受傷公式的防禦），受傷比例＝防禦倍率×(1−裝備減傷)，同 hurtHero；魔法防禦＝智力總值。
+// 數值沿用現行公式，不改戰鬥：物理／魔法攻擊＝出招真正用的攻擊力（含裝備）；物理防禦＝耐力總值（受傷公式的防禦），受傷比例＝防禦倍率×(1−裝備減傷)，同 hurtHero；魔法防禦＝智力總值。
 // 魔法防禦目前只顯示並標「尚未生效」（Astra 12-22：不寫減傷比例，免得玩家以為智力已能減傷）；之後屬性怪接上時，受傷公式依攻擊種類改用智力。物理防禦的「受到傷害」以攻勢 8 估算並標明。
 let chDetail=false;
 const chInt=v=>String(Math.round(v+1e-9));
 function chKey(d,st){
- const g=GEAR.dmg||1;
- return {hp:d.maxHp,st:d.maxSt,mp:d.maxMp,patk:100*d.dmgMul*g,matk:100*d.spellMul*g,pdef:st.end,mdef:st.int,
+ return {hp:d.maxHp,st:d.maxSt,mp:d.maxMp,patk:chAtk(d),matk:chAtk(d,'fire'),pdef:st.end,mdef:st.int,
   pin:d.defMul*(1-(GEAR.dr||0)),stc:actCost(d),crit:v2CritP(d.crit+GEAR.crit),cdmg:d.critDmg||1.5,aspd:d.atkSpeed,mspd:d.speedMul}
 }
 function chMain(D1,D2,s1,s2){
  const a=chKey(D1,s1),b=chKey(D2,s2);
  const card=(k,n,fmt,cls,sub)=>'<div class="kv'+(cls?' '+cls:'')+'"><span>'+n+'</span><b>'+chChange(a[k],b[k],fmt)+'</b>'+(sub?'<small>'+sub+'</small>':'')+'</div>';
+  // 加點預覽：直接寫會多多少
+ const gain=k=>b[k]-a[k]>1e-9?'<i class="up">+'+chNum(b[k]-a[k])+'</i>':'';
  // 小字列：配點讓它變好或變壞時上色。出招消耗放在體力格，力量加太快、耐力跟不上時當場看得到代價。
  const tag=(k,n)=>n+(chPct(a[k])===chPct(b[k])?chPct(b[k]):'<i class="'+(b[k]<a[k]?'up':'dn')+'">'+chPct(b[k])+'</i>');
  return '<section class="cv"><div class="res">'+card('hp','生命',chInt,'hp')+card('st','體力',chInt,'stm',tag('stc','出招消耗 '))+card('mp','魔力',chInt,'mp')+'</div><div class="pair">'+
-  card('patk','物理攻擊',chInt)+card('matk','魔法攻擊',chInt)+
+  card('patk','物理攻擊',chNum,'',gain('patk'))+card('matk','魔法攻擊',chNum,'',gain('matk'))+
   card('pdef','物理防禦',chInt,'',tag('pin','受傷 ')+'（攻勢 8）')+card('mdef','魔法防禦',chInt,'off','尚未生效')+
   card('crit','暴擊率',chPct)+card('cdmg','暴擊傷害',chPct)+card('aspd','攻擊速度',chPct)+card('mspd','移動速度',chPct)+'</div></section>'
 }
@@ -3339,7 +3345,7 @@ function chRender(){chDispose();chP.dataset.page=chTab;const g=window.__grow.get
    `<small class="note${bad?' bad':''}">${note}</small></div>`}
  h+=`</div><div class="ca">${used?`<small>暫存 ${used} 點，按「確認配點」才生效</small>`:''}<button data-r ${used?'':'disabled'}>重設</button><button class="go" data-ok ${used?'':'disabled'}>確認配點</button></div><h3 class="cvh"><span>${chDetail?'詳細數據':'主要數值'}</span><button data-detail aria-pressed="${chDetail}">${chDetail?'‹ 返回主要數值':'詳細數據 ›'}</button></h3>`;
  if(chDetail){
-  h+='<section class="cdw"><p class="dnote">物理／魔法攻擊是攻擊指數：100＝基準威力（不是每刀的傷害）。力量、智力每點讓倍率 +1%，再乘武器與裝備倍率；有加成時，每點可能超過 1。附魔的額外傷害另計。出招消耗用在攻擊與閃避，已含獸飾；奔跑不受獸飾影響。物理防禦＝耐力總值，受到傷害以同等級、攻勢 8 的野獸估算，已含披肩等裝備減傷；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
+  h+='<section class="cdw"><p class="dnote">傷害＝攻擊力×招式倍率，再扣掉野獸的防禦。'+(C.ATTACK?'力量每點物理攻擊 +'+chNum(C.ATTACK.per*C.ATTACK.scale)+'，智力每點魔法攻擊 +'+chNum(C.ATTACK.per*C.ATTACK.scale)+'，':'')+'裝備的攻擊加成直接加在攻擊力上。附魔的額外傷害另計。出招消耗用在攻擊與閃避，已含獸飾；奔跑不受獸飾影響。物理防禦＝耐力總值，受到傷害以同等級、攻勢 8 的野獸估算，已含披肩等裝備減傷；魔法防禦＝智力總值，等有魔法攻擊的野獸登場才生效。</p><dl class="cd">';
   for(const [n,f,fmt,dir] of C.PANEL?CH_D.concat(CH_V2):CH_D)h+='<div><dt>'+n+'</dt><dd>'+chChange(f(D1),f(D2),fmt,dir)+'</dd></div>';
   h+='</dl>'+chPreview(C,D1,D2,st2)+
    '<div class="rules">'+(C.PANEL?C.PANEL.rules:'支撐缺口＝能力值的一半減去支撐值，最低 0。每點加成從第 6 點起算。命中與幸運合計的基礎暴擊率最高 50%，裝備與招式另計。<br>技能先套用段數再縮短冷卻，最短 1.5 秒，持續增益至少為效果時間加 1 秒。共用冷卻仍為 1 秒，進行中的冷卻不變。')+'</div></section>'

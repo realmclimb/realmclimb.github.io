@@ -434,7 +434,7 @@ test('野鹿倍率 0.8：滿蓄接五刀，浮點尾差不漏快滿或破條', (
   assert.equal(V.barLook(s), V.BAR.BREAK)
 })
 
-test('實際 growApply 穿脫外觀，留十點仍是 10/10，物傷才吃外觀力量', async () => {
+test('實際 growApply 穿脫外觀，留十點仍是 10/10，物理攻擊才吃外觀力量', async () => {
   const { bonuses } = await import('./cosmetics.mjs')
   const ctx = { GROW: { st: allStr(10), lv: 3, core: V }, CB: {hp: 10, mp: 10}, D: {}, growHud(){} }
   const wear = runInNewContext(combat.slice(combat.indexOf('let wearBonus='),combat.indexOf('/* 12-16 製作人：升等')) +
@@ -444,7 +444,7 @@ test('實際 growApply 穿脫外觀，留十點仍是 10/10，物傷才吃外觀
     wear(b)
     const { P, T } = ctx.D.v2
     assert.deepEqual([P,T],[10,10])
-    close(ctx.D.dmgMul, 1.1 + b.str * .01)
+    close(ctx.D.patk, V.attackOf(15 + b.str))
     close(V.staggerMul('wolf',P,T), 1.619)
     close(V.staggerMul('boar',P,T), .969)
   }

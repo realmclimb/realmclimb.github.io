@@ -17,7 +17,7 @@ const hooks = [
   block('const DEMO_EXP_K=', '\n'),
   block('function growCalc(', 'function growFx('),
   block('function growExp(', '\n'),
-  block('const v2Def=', '// ---- 僵直條畫面'),
+  block('const atkOf=', '// ---- 僵直條畫面'),
   block('function hitMob(', 'function impact('),
   block('function skillHit(', '// 技能列（畫面下方）'),
   block('function mobStagger(', '\n'),
@@ -88,7 +88,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync) {
       SKW_TABS: [],
       cbEnemies: () => MOBS.filter((m) => m.cb.st !== 'dead'),
       bodyR: () => 0,
-      D: { v2: V.derive(V.baseStats(), 3).v2 },
+      D: (({ patk, matk, v2 }) => ({ patk, matk, v2 }))(V.derive(V.baseStats(), 3)),
       growLvDeal: () => 1,
       mobVoice: nop,
       lastFoe: () => false,
@@ -128,14 +128,18 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync) {
     p.build = (points, total = points) => {
       GROW.st = { ...V.baseStats(), str: 5 + points, end: 5 + total - points }
       ctx.D = V.derive(GROW.st, 3)
+      // 這裡驗的是多人入帳與破綻，不驗力量給多少傷害：攻擊力固定成 0.18 的值，改 ATTACK.per 不必重算下面的血量
+      const B = 60 + 2 * points
+      ctx.D.patk = 12 * (1 + points * 0.01) * (B / (B + 25)) / (60 / 85)
+      ctx.D.v2.patk = ctx.D.patk
     }
     p.build(0)
     p.fire = () => {
       game.EN.on = 'fire'
       p.light()
     }
-    p.skill = (kind = 'quake') => game.skillHit(MOBS[0], 10, { kind, strong: 1 })
-    p.light = (code = 0) => game.hitMob(MOBS[0], { code, A: {}, k: 1, dmg: 10 }, 1, 0)
+    p.skill = (kind = 'quake') => game.skillHit(MOBS[0], 10 / 12, { kind, strong: 1 })
+    p.light = (code = 0) => game.hitMob(MOBS[0], { code, A: {}, k: 1, pow: 10 / 12 }, 1, 0)
     const world = { ...game, MOBS, CB, P, statsV2, hitPoint: ctx.hitPoint, burst: nop, dmgNum: ctx.dmgNum,
       strikeNumber: (m, d) => log.push(d), freePack: nop, adopt: nop, hideTel: nop, mobAnim: nop }
     window.document = {

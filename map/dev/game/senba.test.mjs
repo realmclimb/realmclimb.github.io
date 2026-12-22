@@ -106,16 +106,17 @@ test('必中：追蹤命中、不擲骰；目標在飛行途中死掉就消失�
   assert.equal(S.craneDamage(v, { armor: 30 }, 0.9), S.craneDamage(v, { armor: 30 }, 0.9))
 })
 
-test('傷害＝28×（1＋力量或智力較高者×1%）×等差，走新防禦公式並無視 30% 防禦', () => {
-  // 25 力打防禦 30：B＝100，折後防禦 21
-  close(S.craneDamage(v2({ str: 25 }), { armor: 30 }, 0.9), Math.round(28 * 1.25 * 0.9 * 100 / 121))
-  // 智力較高時改看智力（B 也用智力）
-  close(S.craneDamage(v2({ str: 10, int: 35 }), { armor: 30 }, 1), Math.round(28 * 1.35 * 120 / 141))
+test('傷害＝物理、魔法攻擊較高者×245%×等差，走固定分母的防禦公式並無視 30% 防禦', () => {
+  const A = V.ATTACK, k = (s) => 2.45 * V.attackOf(s)
+  // 打防禦 30：分母固定 60，折後防禦 21
+  close(S.craneDamage(v2({ str: 25 }), { armor: 30 }, 0.9), Math.round(k(25) * 0.9 * A.def / (A.def + 21)))
+  // 智力較高時改看魔法攻擊
+  close(S.craneDamage(v2({ str: 10, int: 35 }), { armor: 30 }, 1), Math.round(k(35) * A.def / (A.def + 21)))
   // 沒防禦就是原值；命中破甲再相乘
-  assert.equal(S.craneDamage(v2({ str: 5 }), { armor: 0 }), Math.round(28 * 1.05))
-  close(S.craneDamage(v2({ str: 5, acc: 105 }), { armor: 100 }), Math.round(29.4 * 60 / (60 + 100 * 0.7 * 0.9)))
+  assert.equal(S.craneDamage(v2({ str: 5 }), { armor: 0 }), Math.round(k(5)))
+  close(S.craneDamage(v2({ str: 5, acc: 105 }), { armor: 100 }), Math.round(k(5) * 60 / (60 + 100 * 0.7 * 0.9)))
   // 沒有無視防禦會比較低
-  assert.ok(S.craneDamage(v2({ str: 25 }), { armor: 30 }) > Math.round(28 * 1.25 * 100 / 130))
+  assert.ok(S.craneDamage(v2({ str: 25 }), { armor: 30 }) > Math.round(k(25) * 60 / 90))
 })
 
 test('同一隻被 4 隻打中就爆裂：4 m 內每隻 80、第 3 隻還不爆', () => {
