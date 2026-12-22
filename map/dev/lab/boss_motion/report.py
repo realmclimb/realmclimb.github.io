@@ -2,6 +2,9 @@
 
 from geometry import *
 
+release = "--release" in sys.argv
+if release:
+    sys.argv.remove("--release")
 name, run, stress, folder = sys.argv[1:5]
 actor = "夜鉤猞" if name == "lynx" else "沼背獸"
 labels = {
@@ -82,7 +85,12 @@ def fmt(x, i):
     return ("%.0f" if i in (0, 3, 4) else "%.2f") % x
 
 
-with open(Path(folder) / (name + ".md"), "w") as w:
+baseline = (
+    ("正式站 229604cf" if name == "lynx" else "v0.19 候選 10413e0e")
+    if release
+    else "c29280f1"
+)
+with open(Path(folder) / (name + ("-release.md" if release else ".md")), "w") as w:
 
     def emit(line=""):
         print(line, file=w)
@@ -90,7 +98,7 @@ with open(Path(folder) / (name + ".md"), "w") as w:
     emit("# " + actor + "逐格複驗")
     emit()
     emit(
-        "每欄均為 c29280f1 → 本輪修後。起算格為 0，銜接處歸入新片段。表內的破折號表示沒有足夠樣本。"
+        f"每欄均為 {baseline} → 本輪修後。起算格為 0，銜接處歸入新片段。表內的破折號表示沒有足夠樣本。"
     )
     emit()
     emit(
@@ -100,9 +108,19 @@ with open(Path(folder) / (name + ".md"), "w") as w:
         before = {"C": "Cr", "L": "Lr", "X": "Ld", "B": "B8", "M": "M6", "D": "D6"}[
             after[0]
         ]
-        assert (
-            Path(before + ".logic").read_bytes() == Path(after + ".logic").read_bytes()
-        )
+        side = False
+        if release:
+            before = after[0] + "P"
+        left, right = [json.load(open(n + ".logic")) for n in (before, after)]
+        assert len(left) == len(right)
+        for frame, (l, r) in enumerate(zip(left, right)):
+            if l == r:
+                continue
+            # 不把不同朝向的倒下片段當同一姿勢。其他欄位和所有活體幀仍需完全相等。
+            assert release and name == "marsh" and k < 2
+            assert l[:4] == r[:4] and l[5:] == r[5:] and l[6] == "dead"
+            assert {l[4], r[4]} == {"boar_deathL", "boar_deathR"}
+            side = True
         old, new = stats(before), stats(after)
         tags = np.array([r[0] for r in json.load(open(before + ".jsn"))])
         headings = [
@@ -113,6 +131,11 @@ with open(Path(folder) / (name + ".md"), "w") as w:
         emit()
         emit("## " + headings[k] + "（%d 格）" % len(tags))
         emit()
+        if side:
+            emit(
+                "候選版和試作版抽到不同方向的倒下片段，倒下、倒地及含兩者的全段峰值不可直接歸因於這次修正。影片未使用這些格。"
+            )
+            emit()
         if k < 2 or name == "lynx":
             logic = json.load(open(before + ".logic"))
             emit(

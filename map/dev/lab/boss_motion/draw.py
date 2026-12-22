@@ -140,8 +140,20 @@ class View(Motion):
                 [[j, j + nx, j + 1, j + 1, j + nx, j + nx + 1] for j in cells],
                 dtype=np.int32,
             ).reshape(-1, 3)
-            col = np.array([[117, 130, 106]], dtype=np.uint8)
-            uv = np.zeros((len(xyz), 2), "f")
+            # 每格 25 cm 的地面參考線固定在真實三角地表。
+            size = 200
+            col = np.empty(
+                ((a.shape[0] - 1) * size, (nx - 1) * size, 3), dtype=np.uint8
+            )
+            col[:] = [117, 130, 106]
+            col[::20] = [89, 107, 95]
+            col[:, ::20] = [89, 107, 95]
+            uv = np.ascontiguousarray(
+                np.stack(
+                    [xb.flatten() / (nx - 1), zb.flatten() / (a.shape[0] - 1)], axis=1
+                ),
+                "f",
+            )
             xyz2 = np.ascontiguousarray(
                 (xyz - focus) @ rot * scale + [w / 2, h / 2, 0], "f"
             )
@@ -156,8 +168,8 @@ class View(Motion):
                 ptr(xyz2),
                 ptr(shade),
                 ptr(uv),
-                1,
-                1,
+                col.shape[1],
+                col.shape[0],
                 ptr(col),
                 ptr(bg),
                 ptr(dep),

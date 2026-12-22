@@ -375,6 +375,8 @@ if cat:
     payload["retreat"] = retreat
 if not cat:
     payload["shore"] = shore
+    exec(Path(__file__).with_name("shallows.py").read_text())
+    payload["shallow"] = shallow
 Path(output).write_text(
     "// Blender 4.3，dev/lab/boss_motion/bake.py 匯出。\nexport default "
     + json.dumps(payload, separators=(",", ":"))

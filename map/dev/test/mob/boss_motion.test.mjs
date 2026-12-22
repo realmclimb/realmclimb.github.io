@@ -159,3 +159,36 @@ test('急退為左右對角換步，保持骨長，撤回後不留髖偏移', as
   }
   assert.ok(left >= 7 && right >= 7, JSON.stringify({ left, right }))
 })
+
+test('低潮分步只改內部取樣，切回中潮與高潮不殘留後足鍵', () => {
+  const names = ['rearFootR', 'frontLwrL', 'rearHorselinkR', 'tail1']
+  function build() {
+    const tracks = names.map(
+      (n) =>
+        new T.QuaternionKeyframeTrack(n + '.quaternion', [0, 1, 2], [0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1]),
+    )
+    const clip = new T.AnimationClip('marsh_emerge', 2, tracks)
+    return { tracks, marsh: { acts: { emerge: { getClip: () => clip } } } }
+  }
+  const changed = build()
+  for (const tide of ['low', 'mid', 'low', 'high', 'low']) {
+    const clean = build()
+    prepareShore(T, clean, tide)
+    prepareShore(T, changed, tide)
+    for (const [i, t] of changed.tracks.entries()) {
+      assert.deepEqual(t.times, clean.tracks[i].times)
+      assert.deepEqual(t.values, clean.tracks[i].values)
+      if (tide === 'low') {
+        assert.equal(t.times.length, 121)
+        for (let k = 0; k <= 120; k++)
+          assert.ok(Math.abs(new T.Quaternion().fromArray(t.values, k * 4).length() - 1) < 1e-5)
+      }
+    }
+    const ankle = changed.tracks[0]
+    if (tide === 'low') {
+      assert.deepEqual([...ankle.values.slice(0, 4)], [0, 0, 0, 1])
+      assert.deepEqual([...ankle.values.slice(-4)], [0, 0, 0, 1])
+      assert.ok(ankle.values.some((x, k) => k % 4 === 0 && Math.abs(x) > 0.02))
+    } else assert.equal(ankle.times.length, 3)
+  }
+})

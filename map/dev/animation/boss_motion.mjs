@@ -148,26 +148,29 @@ export function bossMotion(T, m, skin) {
     base.setFromRotationMatrix(tmpMatrix.extractRotation(lower.matrixWorld))
     end.quaternion.copy(base.invert().multiply(restoreEnd))
   }
-  function stick(reset, dead, dt, floor) {
+  function stick(reset, dead, dt, floor, brace) {
     let changed = false
     for (let i = 0; i < 4; i++) {
       const f = feet[i]
-      if (dt <= 0 || reset || dead || f.id < 0 || (retreat !== 1 && f.h > 0.036)) continue
+      if (dt <= 0 || reset || dead || f.id < 0 || (!(brace && i < 2) && retreat !== 1 && f.h > 0.036))
+        continue
       const old = f.next,
         target = f.anchor
       const dx = target.x - old.x,
         dz = target.z - old.z
       const dist = Math.hypot(dx, dz)
       const w =
-        retreat === 1
-          ? sat((0.32 - dist) / 0.084) * sat((0.525 - Math.abs(Math.sin(2 * Math.PI * phase))) / 0.065)
-          : sat((0.036 - f.h) / 0.016) *
-            sat((0.042 - (old.y - floor(old.x, old.z))) / 0.022) *
-            sat((dt * (cat ? 28 : 9) - dist) / (dt * (cat ? 15 : 5)))
+        brace && i < 2
+          ? brace * sat((0.062 - dist) / 0.025)
+          : retreat === 1
+            ? sat((0.32 - dist) / 0.084) * sat((0.525 - Math.abs(Math.sin(2 * Math.PI * phase))) / 0.065)
+            : sat((0.036 - f.h) / 0.016) *
+              sat((0.042 - (old.y - floor(old.x, old.z))) / 0.022) *
+              sat((dt * (cat ? 28 : 9) - dist) / (dt * (cat ? 15 : 5)))
       if (w === 0 || dist < (cat ? 0.00015 : 0.002)) continue
       const b = f.upper
       pivot.setFromMatrixPosition(b.matrixWorld)
-      if (retreat === 1) {
+      if (retreat === 1 || (brace && i < 2)) {
         plant(f, pivot, dx * w, dz * w)
         changed = true
         continue
@@ -380,7 +383,22 @@ export function bossMotion(T, m, skin) {
       bodyY = y
       velocity = 0
     }
-    if (stick(reset, dead || (land && !retreat) || (retreat > 0 && retreat < 1) || tuck > 0.05, dt, floor))
+    // 僅後蹬的前掌承重。後腳回落前逐漸放開，避免收招突然切回原片。
+    const support =
+      !cat && attack && c.mv === 'boar_kick' && c.st !== 'wind'
+        ? c.st === 'strike'
+          ? 1
+          : sat(1 - c.t / 0.095)
+        : 0
+    if (
+      stick(
+        reset,
+        dead || (land && !retreat) || (retreat > 0 && retreat < 1) || tuck > 0.05,
+        dt,
+        floor,
+        support,
+      )
+    )
       h = clearance(floor, 2)
     const air = sat((gap - 0.005) / 0.12)
     const err = y - bodyY
@@ -438,7 +456,14 @@ export function prepareShore(T, m, tide = 'mid') {
     const name = t.name.slice(0, -11)
     const a = marsh.clips.emerge[name],
       pose = bank[name]
-    if (!a && !pose) continue
+    const shallow = tide === 'low' && marsh.shallow[name]
+    if (!a && !pose && !shallow) {
+      if (old && marsh.shallow[name]) {
+        t.times = tracks[index].times
+        t.values = tracks[index].values
+      }
+      continue
+    }
     // 先以原插值器取樣。對新增 IK 的局部增量做五點低通，保持總時長，最後半秒把重量交給坡面上的四肢。
     const sample = tracks[index].createInterpolant(),
       times = new Float32Array(121),
@@ -474,6 +499,10 @@ export function prepareShore(T, m, tide = 'mid') {
         base
           .multiply(r.identity().slerp(q.fromArray(pose).normalize(), amount * amount * (3 - 2 * amount)))
           .normalize()
+      }
+      if (shallow && i > 0 && i < 120) {
+        const half = shallow[i] * 0.5
+        base.multiply(q.set(Math.sin(half), 0, 0, Math.cos(half))).normalize()
       }
       base.toArray(values, 4 * i)
     }

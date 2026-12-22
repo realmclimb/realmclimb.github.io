@@ -1,74 +1,103 @@
-# 首領動作複驗
+# 首領動作第二版
 
-本輪修前為 `c29280f1`。用 `claude/tonight@d88b9658` 的 index、戰鬥模組、測試舞台與原模型，替換顯示層進行成對回放。額外保留本分支舊舞台的急退壓測，這一組會重現最新舞台不再持續出現的強推。修後保留原招式播放器，依蓄力、出手、收招的實際時間取樣 Blender 相對骨架。支撐點由真實蒙皮的最低點集合取得。下一幀先撤回顯示層，碰撞和戰鬥系統繼續讀原骨架。沒有改 AI、傷害、位移或命中時鐘。
+影片、圖片左側使用指定版本的原動作模組，右側使用本分支。夜鉤猞用正式站 `229604cf`，沼背獸用已上真模型的 v0.19 候選 `10413e0e`。每隻各有兩份報表，版本對照與上一輪工程對照分開計算。滑移是每格的水平距離，分母為足掌接觸筆數。重心高度以所有蒙皮頂點的平均高度近似。
 
-影片用 Three.js 戰鬥舞台逐格輸出的骨架、原網格、UV、貼圖與變形權重，以離線正交鏡頭重繪。兩側共用鏡位、速度和地面參考線，沒有各自縮放。非地圖實景，也沒有用影片插幀。只有片段之間剪接。實機仍需用正式地形、陰影及完整戰鬥特效複驗。戰鬥舞台記錄命中回呼，不執行玩家扣血，沒有以此代替傷害測試。
+兩側都在同一個 Three.js 測試舞台使用相同的模型、遊戲時鐘與攝影機。主舞台取自 `claude/tonight@d88b9658`，補跑舊場景的持續強推。已核對模型與貼圖雜湊。畫面由每秒 60 格的骨架、網格、UV、材質貼圖和變形權重離線正交重繪，非正式站錄屏。坡面採用遊戲地形與水位，格線固定在地面。所有入鏡幀的邏輯座標、朝向、動作、時間、血量與命中紀錄一致。兩者都沒有執行玩家扣血。候選版與試作版抽到不同側的沼背獸倒下片段，沒有拿來作影片對照。
 
 ## 夜鉤猞
 
-[並排影片](lynx.mp4) · [同機位對照](lynx.jpg) · [逐段與近身擠壓數字](lynx.md)
+[並排影片](lynx.mp4) · [同機位對照](lynx.jpg) · [正式站動作對照](lynx-release.md) · [上一輪工程對照](lynx.md)
+
+**與正式站 229604cf 比較**
+
+一般飛撲收招滑移 P95 為 0.34 → 0.34 mm，近身飛撲為 250.00 → 0.59 mm。轉爪出手肩背最長邊為 3.19 → 2.03 倍。持續急退的兩段正式站足掌均沒有連續兩格合格的接觸點，不能算成零滑移，也不能直接比較 P95。試作版兩段各有 20、18 筆支撐，P95 均為 6.29 mm。
+
+**與上一輪 c29280f1 比較**
 
 - 在 Blender 用站姿與原骨長重做交錯後跳，支撐窗讓肩肘與膝踝分擔最後的轉向誤差。只在實際後退時進入，沒有改移速。舊場景持續以約 15.7 m/s 擠退時，兩段足掌滑移 P95 從 440.06、567.78 降至 6.29、6.29 mm。有效接觸筆數由 9、7 增至 20、18。第 366–368 格右前左後接重，第 375–377 格換邊。
 - 飛撲在落地前交還原片接觸姿勢，被推時才補步。最新舞台收招 P95 在一般與近身分別由 39.98、317.58 降至 0.34、0.59 mm。轉爪用更多出手姿勢重刷 3,429 個頂點的權重，減少肩胛反扭。一般攻擊出手最長邊由 2.83 降至 2.03 倍，P99 由 1.59 降至 1.36 倍。
 - 自評：一般落掌不再拖地，急退可見兩組腳掌輪流著地。強推仍像快速倒跳，急退角速度突跳從 2,024、1,900 變成 2,598 °/s。一般飛撲收招的高度二階差分由 33.52 增至 81.43 mm。轉爪仍有局部兩倍伸長，轉爪滑移沒有改善。頭肩交接的極短邊需要再修網格權重。這些風險保留給實機審，沒有把整套列為通過。
 - 需要再試素材時，可用 `A heavy lynx absorbs a sudden backwards impact with two rapid alternating diagonal recovery bounds, flexing elbows, paws lifted clear between plants, hips low, then settles into a crouch. In place, no sliding.` 轉爪可試 `A lynx coils through its rib cage, leads with the shoulder blade, swipes across with the right forepaw, then brakes on the opposite foreleg. No twisting through the armpit.`
 
+## 沼背獸
+
+[並排影片](marsh.mp4) · [同機位對照](marsh.jpg) · [候選版動作對照](marsh-release.md) · [上一輪工程對照](marsh.md)
+
+在 Blender 將上岸分成抓坡、換掌和後腳推進。從實際掌墊、地表斜率與連續格前移量求局部關節角，前掌離地後才往前換位。只對低潮加這段補步。後蹬改由前肘接重、收腿後 95 ms 內放開，保留後腿蹬出與回收時刻。原模型在上輪壓頭時受鼻端最低點牽動，導致整個軀幹頂高。
+
+| 60 Hz 量測 | 候選 10413e0e | 上一輪 c29280f1 | 本輪 |
+|---|---:|---:|---:|
+| 低潮滑移中位 / P95（mm） | 14.12 / 36.73 | 10.94 / 42.31 | 2.96 / 16.64 |
+| 低潮足掌樣本 | 61 | 95 | 81 |
+| 低潮高度二階差分峰值（mm） | 25.95 | 37.80 | 31.84 |
+| 低潮局部角速突跳峰值（°/s） | 152 | 152 | 293 |
+| 低潮肩背最大邊長倍數 | 2.78 | 3.00 | 3.26 |
+| 後蹬出手單格高度變化峰值（mm） | 17.92 | 46.16 | 17.15 |
+| 後蹬出手高度二階差分峰值（mm） | 10.12 | 15.40 | 6.85 |
+| 後蹬出手滑移 P95（mm） | 4.92 | 1.79 | 1.77 |
+| 三水位上岸末格最大離坡誤差（mm） | 159.24 | 0.81 | 0.81 |
+
+自評：後蹬可見前肘承重，低潮前掌換位清楚，仍有未解的坡面接觸。低潮第 93–97 格前後腿交接最急，局部拉伸與角速較高。後蹬收招滑移 P95 為 6.05 mm，較候選版 5.52 mm 高。若要求更慢、更有分量的爬坡，可試 `Heavy low-slung marsh quadruped climbs a steep muddy bank, left forepaw grips, right forepaw reaches and plants, opposite hind leg pushes uphill, weight rolls through the rib cage, tail trails in the water. Two deliberate steps, no skating, finish square on all four feet.` 後蹬可試 `A stocky quadruped braces on both forelegs, folds its elbows, kicks both hind legs backward, lowers its hindquarters under control and plants the rear feet one after the other. Keep the muzzle off the ground.`
+
+## 整合提醒
+
+在今晚的 `a2Rise` 裡保留有鏡頭的版本，於確認怪物載入成功後、`A2B.riseActor()` 複製骨架前執行 `motion?.wildlife.prepareShore(m,tide)`。本分支已含此呼叫。測試舞台同樣在複製前呼叫。沒有改今晚整合分支、戰鬥數值或 AI。
+
 ## 重現方法
 
-在有完整資產與測試依賴的工作樹執行，M 指向 d88b9658 的 map 目錄。Blender 4.3.2、NumPy、SciPy、Pillow、g++、ffmpeg 與 Noto Sans CJK。0 代表原片來源，r 代表上輪，o 代表本輪。遊戲時鐘與骨架均逐格取樣。影片每格只渲染一次，無補幀。
+在本分支根目錄準備完整遊戲資產與測試依賴，M 指向 d88b9658 的 map 絕對路徑。使用 Bash、Node、Blender 4.3.2、Python、NumPy、SciPy、Pillow、g++、ffmpeg 與 Noto Sans CJK。以下只將重建產物寫進暫存區。
 
 ```bash
+set -e
 export OPENBLAS_NUM_THREADS=1
 root=$PWD
 work=$(mktemp -d)
 lab=$root/map/dev/lab/boss_motion
-mkdir "$work/base" "$work/prev"
-git archive 01ed308be map/dev/animation | tar x -C "$work/base"
-git archive c29280f1 map/dev/animation | tar x -C "$work/prev"
-BOSS_BASE=$work/base node "$lab/capture.mjs" "$work/L0" lynx "$M"
-BOSS_BASE=$work/base PACE=1 node "$lab/capture.mjs" "$work/C0" lynx "$M"
-BOSS_BASE=$work/prev node "$lab/capture.mjs" "$work/Lr" lynx "$M"
-BOSS_BASE=$work/prev PACE=1 node "$lab/capture.mjs" "$work/Cr" lynx "$M"
-BOSS_BASE=$work/prev node "$lab/capture.mjs" "$work/Ld" lynx
-node "$lab/capture.mjs" "$work/Lo" lynx "$M"
-PACE=1 node "$lab/capture.mjs" "$work/Co" lynx "$M"
-node "$lab/capture.mjs" "$work/Xo" lynx
+for v in 01ed308be c29280f1 229604cf 10413e0e; do
+  mkdir "$work/$v"
+  git archive "$v" map/dev/animation | tar x -C "$work/$v"
+done
+cp "$M/dev/test/perf/marsh_ground.json" "$work/"
+capture(){
+  local v=$1 catset=$2 marshset=$3
+  export BOSS_BASE=""
+  if [[ $v != live ]];then export BOSS_BASE="$work/$v";fi
+  if [[ -n $catset ]];then
+    read -r c l x <<< "$catset"
+    PACE=1 node "$lab/capture.mjs" "$work/$c" lynx "$M"
+    node "$lab/capture.mjs" "$work/$l" lynx "$M"
+    node "$lab/capture.mjs" "$work/$x" lynx
+  fi
+  if [[ -n $marshset ]];then
+    read -r d m b <<< "$marshset"
+    PACE=1 node "$lab/capture.mjs" "$work/$d" marsh "$M"
+    node "$lab/capture.mjs" "$work/$m" marsh "$M"
+    BANK=1 node "$lab/capture.mjs" "$work/$b" marsh "$M"
+  fi
+}
+capture 01ed308be "C0 L0 X0" "D0 M0 B0"
+capture c29280f1 "Cr Lr Ld" "D6 M6 B8"
+capture 229604cf "CP LP XP" ""
+capture 10413e0e "" "DP MP BP"
+capture live "Co Lo Xo" "Du Mu Bz"
 cd "$work"
-node --input-type=module -e "import d from '$work/prev/map/dev/animation/lynx_sculpt.mjs'; console.log(JSON.stringify(d.pads))" > L0.pads
-blender -b --factory-startup -t 2 --python-exit-code 1 -P "$lab/bake.py" -- L0 lynx_sculpt.mjs
-for n in Lr Lo Ld Xo; do python3 "$lab/geometry.py" "$n" L0; done
-for n in Cr Co; do python3 "$lab/geometry.py" "$n" C0; done
-python3 "$lab/report.py" lynx Co Lo . Xo
+for pair in "L0 lynx" "M0 marsh"; do
+  read -r src name <<< "$pair"
+  node --input-type=module -e "import d from '$work/c29280f1/map/dev/animation/${name}_sculpt.mjs'; console.log(JSON.stringify(d.pads))" > "$src.pads"
+  blender -b --factory-startup -t 2 --python-exit-code 1 -P "$lab/bake.py" -- "$src" "${name}_sculpt.mjs"
+done
+for n in Cr Co CP Lr Lo LP Xo XP Ld D6 Du DP M6 Mu MP B8 Bz BP;do
+  ref=${n:0:1}0
+  if [[ $n == Ld ]];then ref=X0;fi
+  python3 "$lab/geometry.py" "$n" "$ref"
+done
+for mode in "" --release;do
+  python3 "$lab/report.py" lynx Co Lo . Xo $mode
+  python3 "$lab/report.py" marsh Du Mu . Bz $mode
+done
 g++ -O3 -shared -fPIC "$lab/draw.cpp" -o draw.so
 blender -b --factory-startup -t 2 --python-exit-code 1 -P "$lab/check_blender.py" -- Xo Xo-blender.npz 366 367 369 373 376 402
 python3 "$lab/five.py" Xo
-python3 "$lab/film.py" Cr Co . Lr Lo Ld Xo
-```
-
-## 沼背獸
-
-[並排影片](marsh.mp4) · [同機位對照](marsh.jpg) · [戰鬥、近身擠壓、三潮位逐段表](marsh.md)
-
-**整合注意**　指定的兩個基底只有野豬替身。這個分支不含正式沼背獸模型和任務程式。沼背獸對照採用 `claude/tonight` 的 `767eade7` 測試舞台、真實 `g/marsh.json`、`g/marsh_moves.json`、`dev/game/marsh_*.mjs`，兩側只切換本分支的動作模組。整合進含真模型的分支時，請保留有運鏡版的 `a2Rise`，在建立 `A2B.riseActor()` 之前保留本次的 `motion?.wildlife.prepareShore(m,tide)`。保留傳入 `wildlife.show` 的第六個參數 `bossStage`。實際攝影機與水面著色未納入本次複驗。
-
-- 以 Blender 重建 67 骨的蒙皮，修 1,652 個頂點的影響權重。衝撞收腿時以兩節 IK 保持掌面角度，實際前進停止就卸力。甩尾先轉尾根，尾梢延後，頸部反向平衡。後蹬時兩後腿錯開出力。上岸左右前掌輪流抓坡，再依低、中、高水位的真實三角坡面，解出四掌接地的最後姿勢。上岸表只計同一次上岸的相鄰格，不計不同潮位之間的重設。
-- 三潮位末格最大足底誤差由 159.24 降至 0.81 mm。低水位滑移 P95、上岸皮膚局部伸長仍升高。衝撞出手滑移 P95 由 328.55 降至 15.06 mm，部分原因是跨步時足掌已離地，支撐樣本從 91 降至 31。收腿的局部角速突跳提高，後蹬的單格高度變化也較大。要再改善可試 Meshy 的「低伏短衝接雙前掌煞停」「前爪抓陡坡，後足輪流蹬岸」與「雙前肢承重後蹬」，需保留現有出手拍與根位移。
-
-從上述工作樹根，將含正式模型和測試舞台的 map 絕對路徑指定為 `M`，沿用上方的 `work`、`lab`。
-
-```bash
-cd "$root"
-cp "$M/dev/test/perf/marsh_ground.json" "$work/"
-BOSS_BASE=$work/base node "$lab/capture.mjs" "$work/M0" marsh "$M"
-BOSS_BASE=$work/base PACE=1 node "$lab/capture.mjs" "$work/D0" marsh "$M"
-BOSS_BASE=$work/base BANK=1 node "$lab/capture.mjs" "$work/B0" marsh "$M"
-node "$lab/capture.mjs" "$work/M6" marsh "$M"
-PACE=1 node "$lab/capture.mjs" "$work/D6" marsh "$M"
-BANK=1 node "$lab/capture.mjs" "$work/B8" marsh "$M"
-cd "$work"
-python3 "$lab/pads.py" M0
-blender -b --factory-startup -t 2 --python-exit-code 1 -P "$lab/bake.py" -- M0 marsh_sculpt.mjs
-for n in M0 M6 D0 D6 B0 B8; do python3 "$lab/geometry.py" "$n" "${n:0:1}0"; done
-python3 "$lab/report.py" marsh D6 M6 . B8
-python3 "$lab/film.py" D0 D6 . B8
+python3 "$lab/film.py" CP Co . LP Lo XP Xo
+python3 "$lab/film.py" DP Du . BP Bz
 ```

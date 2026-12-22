@@ -7,6 +7,10 @@ from functools import lru_cache
 
 base, after, directory = sys.argv[1:4]
 cat = base.startswith("C")
+production = base == ("CP" if cat else "DP")
+if not production:
+    raise ValueError("請使用正式站 CP 或 v0.19 候選 DP")
+title = "修前　正式站 229604cf" if cat else "修前　v0.19 候選 10413e0e"
 views = [View(base), View(after)]
 v = views[0]
 tag = "lynx" if cat else "marsh"
@@ -35,7 +39,12 @@ def section(pair, a, b, label, yaw, scale, frames):
     centers = v.world[a:b, :, :3, 3][:, [1, v.names.index("chest")]].mean(1)
     centers = gaussian_filter1d(centers, 3, axis=0, mode="nearest")
     centers[:, 1] = gaussian_filter1d(centers[:, 1], 6)
-    centers[:, 1] = np.maximum(centers[:, 1] - 0.11, 1.36 if cat else 0.82)
+    if not cat and b <= 121:
+        if scale > 140:
+            centers[:, 0] += 0.53
+        centers[:, 1] -= 0.08
+    else:
+        centers[:, 1] = np.maximum(centers[:, 1] - 0.11, 1.36 if cat else 0.82)
     for f, c in zip(indices, centers):
         yield int(f), label, yaw, scale, c, pair, f in frames
 
@@ -58,10 +67,15 @@ else:
     shore = compare(*sys.argv[4:6])
     segments = [
         (shore, 18, 121, "低水位上岸　看前掌換步、後腳蹬岸", 0.035, 121, [92]),
-        (views, 1167, 1251, "後蹬　看前肘接重，鼻子不再撐地", 1.31, 139, [1204]),
+        (shore, 66, 121, "近看換掌　坡面參考格每格二十五公分", -0.53, 182, [87]),
+        (views, 1167, 1251, "後蹬　看前肘接重與鼻端離地", 1.31, 139, [1204]),
         (views, 1177, 1246, "後蹬側面　看背脊起伏與回落", 4.46, 136, [1209]),
-        (views, 1251, 1305, "回到對峙姿勢", 1.31, 134, []),
     ]
+# 影片的每一格都要在同一位置、同一招式拍點。沼背獸死亡時的左右抽選不入鏡。
+for pair, a, b, *_ in segments:
+    if pair is views:
+        left, right = [json.load(open(n + ".logic")) for n in (base, after)]
+        assert left[a:b] == right[a:b]
 shots = [x for seq in segments for x in section(*seq)]
 w, h = 640, 368
 
@@ -75,13 +89,20 @@ def frame(f, label, yaw, scale, c, pair, still):
             w * 3 // 2,
             h * 3 // 2,
             yaw,
-            0.38 if bankshot else (0.47 if not cat and 1066 <= f < 1151 else 0.215),
+            (0.19 if scale > 140 else 0.38)
+            if bankshot
+            else (0.47 if not cat and 1066 <= f < 1151 else 0.215),
             scale * 1.5,
             c,
         ).resize((w - 2, h), Image.Resampling.LANCZOS)
         row.paste(a, (w * j + 1, 44))
         caption(
-            row, w * j + 24, 21, "修後" if j else "修前", gold if j else "#ffffff", 24
+            row,
+            w * j + 24,
+            21,
+            "修後　首領動作第二版" if j else title,
+            gold if j else "#ffffff",
+            24,
         )
         caption(row, w * j + w - 24, 21, name, "#c6d6dc", 19, "rm")
     caption(row, 24, h + 64, label, gold, 21)
