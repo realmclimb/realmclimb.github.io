@@ -196,7 +196,6 @@ def stamped(text):
         return m[1] + '?v=' + h(p) if p.is_file() else m[0]
     return re.sub(r"([\w./-]+\.\w+)\?v=[a-f0-9]{10}\b", one, text)
 s2 = stamped(s2)
-# 這一頁的版本（rc-build、version.json）不在這裡產生：每條分支各蓋一次，合併時必定衝突。正式建置才由 release.py 統一產生。
 # 戰鬥區塊的來源檔也要同步（注入後兩邊才一致）
 CB = MAP / 'dev/combat/combat.js'; cb = CB.read_text(encoding='utf-8'); cb2 = stamped(re.sub(r"fetch\((?:rcVersioned\()?'(\./dev/[^'?]+?\.json)(?:\?v=[0-9a-f]+)?'", jv, cb))
 if '--check' in sys.argv:
