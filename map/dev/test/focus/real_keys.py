@@ -36,7 +36,7 @@ def main():
             '--no-sandbox', '--enable-unsafe-swiftshader', '--window-position=0,0', '--window-size=1280,800', '--no-first-run',
             '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1'])
         p = b.new_context(no_viewport=True).new_page()
-        p.set_default_timeout(20000)
+        p.set_default_timeout(60000)
         errors = []
         p.on('pageerror', lambda e: 'acquireProgram' in (e.stack or '') or errors.append((e.stack or str(e))[:600]))   # 虛擬螢幕沒有顯示卡，著色器編譯失敗不算
         get = p.evaluate
@@ -48,17 +48,19 @@ def main():
         try: p.wait_for_function("()=>!document.getElementById('load')&&window.__quest&&window.__inv?.SHOP&&window.__tut&&window.__ui?.char", timeout=300000, polling=500)
         except Exception:
             print('沒進到遊戲', get("[!!document.getElementById('load'),!!window.__quest,!!window.__inv,!!window.__tut,document.querySelector('#lstats')?.innerText,document.querySelector('#accountStatus')?.innerText]"), errors); p.screenshot(path=str(out / '沒進遊戲.png')); return 1
-        p.wait_for_timeout(1500)
+        # 這裡只驗按鍵與介面：停掉 3D 迴圈，機器很忙時也不會因為畫面算不完而誤判
+        p.wait_for_function("!document.body.classList.contains('rc-cine')", timeout=60000)
+        get('__dbg.manual(true)'); p.wait_for_timeout(1500)
         origin = get('[screenX+(outerWidth-innerWidth),screenY+(outerHeight-innerHeight)]')
         def spot(sel):
             r = get('s=>{const r=document.querySelector(s).getBoundingClientRect();return [r.left+r.width/2,r.top+r.height/2]}', sel)
             full = get('!!document.fullscreenElement')
             return [r[0] + (0 if full else origin[0]), r[1] + (0 if full else origin[1])]
-        def until(js, ms=5000):
+        def until(js, ms=15000):
             try:
                 p.wait_for_function(js, timeout=ms, polling=50); return True
             except Exception: return False
-        def ok(name, js, ms=5000):
+        def ok(name, js, ms=15000):
             good = until(js, ms) if isinstance(js, str) else bool(js)
             print(('通過 ' if good else '不過 ') + name, flush=True)
             if not good:
