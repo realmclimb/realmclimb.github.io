@@ -40,8 +40,8 @@ TURN_TO = {'掃右': -35, '掃左': -25, '劈': -30, '刺': -40, '施法': -40, 
 
 def setup(kit):
     if getattr(kit, 'ready', 0): return
-    kit.ready = 1; kit.flesh = Flesh(kit, .03); W = kit.clips.frames('Idle', 2, False, True)[0]; c = W['Spine2'][:3, 3]; d = nz(V3(-.62, .78, -.06)); kit.stow['trial-staff'] = np.linalg.inv(W['Spine2']) @ mat(around(V3(0, 0, 1), d), c + V3(*SLUNG[kit.sex]))
-SLUNG = {'m': (-.13, .04, -.195), 'f': (-.13, .03, -.19)}
+    kit.ready = 1; kit.flesh = Flesh(kit, .03, True); W = kit.clips.frames('Idle', 2, False, True)[0]; c = W['Spine2'][:3, 3]; d = nz(V3(-.62, .78, -.06)); kit.stow['trial-staff'] = np.linalg.inv(W['Spine2']) @ mat(around(V3(0, 0, 1), d), c + V3(*SLUNG[kit.sex]))
+SLUNG = {'m': (-.13, .04, -.215), 'f': (-.13, .03, -.212)}
 
 
 def pose(kit, key, spec, F, base):
@@ -59,7 +59,7 @@ def both(H): B = H @ G; return B[:3, 3] + B[:3, 2] * GAP, B[:3, 2]
 
 def shy(kit, F, R_, loop=False, times=2, keep=.05):
     """右手讓開：杖不碰身體、頭、腿，杖尾不進地面"""
-    skin = [kit.flesh.at(W, 'trunk', 'leg', 'head') for W in F]; return nudge(kit, F, 'R', R_, lambda i, g, H: g.tube(POLE, close_to(skin[i], POLE, H, .1), 8, .012).above(ENDS, 6, .035), WRIST, loop=loop, wrist=WRIST, times=times, keep=keep)
+    skin = [kit.flesh.at(W, 'trunk', 'leg', 'head', 'cloak') for W in F]; return nudge(kit, F, 'R', R_, lambda i, g, H: g.tube(POLE, close_to(skin[i], POLE, H, .1), 8, .012).above(ENDS, 6, .035), WRIST, loop=loop, wrist=WRIST, times=times, keep=keep)
 
 
 NEAR, FAR, ARM_ = .13, .28, .385      # 左手可沿杖身滑動的範圍；左臂搆得到的距離

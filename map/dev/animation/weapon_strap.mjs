@@ -4,8 +4,8 @@ export const GRIP = Object.freeze({ gap: 0.108, back: 0.1, radius: 0.0155 })
 export const FOLD = 0.12 // 背在背上時皮件壓平
 export function straps(T) {
   const { gap, back, radius } = GRIP
-  const leather = new T.MeshStandardMaterial({ color: 0x572e19, roughness: 0.82 })
-  const brass = new T.MeshStandardMaterial({ color: 0xb88e5b, metalness: 0.5, roughness: 0.42 })
+  const leather = new T.MeshStandardMaterial({ color: new T.Color(0x572e19).convertSRGBToLinear(), roughness: 0.82 })
+  const brass = new T.MeshStandardMaterial({ color: new T.Color(0xb88e5b).convertSRGBToLinear(), metalness: 0.5, roughness: 0.42 })
   const group = new T.Group()
   group.name = 'shieldStrap'
   const add = (geometry, material, x = 0, y = 0, z = 0, turn = 0) => {

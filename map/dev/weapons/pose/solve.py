@@ -14,7 +14,10 @@ def spins(Ws, b):
 
 def hits(p):
     """每個零件 × 身體部位、武器 × 武器的相交對數。正常的接觸（握柄的手、箍在皮帶裡的前臂）不列"""
-    T = chk.body_trees(); out = {}; ok = getattr(kit.plan, 'TOUCH', {}); mesh = []
+    T = chk.body_trees(); out = {}
+    for o in rig.objs:      # 披肩（CLOAK=1）
+        if 'cloak' in o.name.lower(): m = o.evaluated_get(bpy.context.evaluated_depsgraph_get()).to_mesh(); T['披肩'] = BVHTree.FromPolygons([tuple(v.co) for v in m.vertices], [tuple(p.vertices) for p in m.polygons])
+    ok = getattr(kit.plan, 'TOUCH', {}); mesh = []
     for n, l in rig.parts.items():
         if not n.startswith('trial') or p.gear.get(n) is None: continue
         if n == 'trial-arrow' and not getattr(p, 'show', 1): continue

@@ -40,9 +40,9 @@ export function stringer(T, group) {
 // 箭：原點在箭尾，+Z 朝箭頭
 export function arrow(T) {
   const group = new T.Group(),
-    wood = new T.MeshStandardMaterial({ color: 0x9a7446, roughness: 0.8 }),
-    steel = new T.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.35 }),
-    feather = new T.MeshStandardMaterial({ color: 0xb9b2a2, roughness: 0.9, side: T.DoubleSide })
+    wood = new T.MeshStandardMaterial({ color: new T.Color(0x9a7446).convertSRGBToLinear(), roughness: 0.8 }),
+    steel = new T.MeshStandardMaterial({ color: new T.Color(0x9aa3ad).convertSRGBToLinear(), metalness: 0.6, roughness: 0.35 }),
+    feather = new T.MeshStandardMaterial({ color: new T.Color(0xb9b2a2).convertSRGBToLinear(), roughness: 0.9, side: T.DoubleSide })
   const add = (g, m, z) => {
     const o = new T.Mesh(g, m)
     o.name = 'arrow'

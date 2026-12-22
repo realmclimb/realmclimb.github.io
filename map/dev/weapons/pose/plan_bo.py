@@ -65,11 +65,11 @@ def pose(kit, key, spec, F, base):
 
 def setup(kit):
     if getattr(kit, 'ready', 0): return
-    kit.ready = 1; kit.flesh = Flesh(kit, .03); W = kit.clips.frames('Idle', 2, False, True)[0]; S = np.linalg.inv(W['Spine2']); c = W['Spine2'][:3, 3]
+    kit.ready = 1; kit.flesh = Flesh(kit, .03, True); W = kit.clips.frames('Idle', 2, False, True)[0]; S = np.linalg.inv(W['Spine2']); c = W['Spine2'][:3, 3]
     kit.stow['trial-bag'] = S @ mat(around(V3(-.86, .5, -.12), V3(0, .15, 1)), c + V3(*QUIVER[kit.sex]))
     kit.stow['trial-bow'] = S @ mat(around(V3(-.62, .78, 0), V3(.12, .0, -1)), c + V3(*SLUNG[kit.sex])); b = W['Spine2'] @ kit.stow['trial-bag']; kit.stow['trial-arrow'] = S @ mat(b[:3, :3] @ rx(90), b[:3, 3] + b[:3, 1] * .27)      # 箭放在箭袋裡（箭頭朝下，看不見）
-QUIVER = {'m': (-.03, -.045, -.222), 'f': (-.03, -.055, -.215)}
-SLUNG = {'m': (.19, -.18, -.335), 'f': (.19, -.19, -.335)}
+QUIVER = {'m': (-.03, -.045, -.245), 'f': (-.03, -.055, -.24)}
+SLUNG = {'m': (.19, -.18, -.35), 'f': (.19, -.19, -.36)}
 
 
 def calm(kit, clip, F, base):
@@ -79,7 +79,7 @@ def calm(kit, clip, F, base):
 
 
 def nudge_left(kit, F, L_, loop, ground=True, times=2, **kw):
-    skin = [kit.flesh.at(W, 'trunk', 'leg', 'head') for W in F]; tips = np.array([(0, y, z) for y, z in ((.576, -.2), (-.576, -.2), (.4, -.1), (-.4, -.1))]) @ G[:3, :3].T + G[:3, 3]
+    skin = [kit.flesh.at(W, 'trunk', 'leg', 'head', 'cloak') for W in F]; tips = np.array([(0, y, z) for y, z in ((.576, -.2), (-.576, -.2), (.4, -.1), (-.4, -.1))]) @ G[:3, :3].T + G[:3, 3]
     return nudge(kit, F, 'L', L_, lambda i, g, H: g.tube(WOOD, close_to(skin[i], WOOD, H, .1), 7, .012).tube(CORD, close_to(skin[i], CORD, H, .06), 6, .012).above(tips, 5, .03), WRIST, loop=loop, wrist=WRIST, times=times, **{'keep': .05, **kw})
 
 

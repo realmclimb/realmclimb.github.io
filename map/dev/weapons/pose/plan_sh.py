@@ -12,7 +12,7 @@ ACT = {'Sword_Idle': 12, 'MH_A1': 24, 'MH_A2': 24, 'MH_A3': 30, 'MH_HV': 40, 'MH
 STATES = {'dn:' + n: dict(clip=n, n=c) for n, c in (('Idle', 12), ('MH_WALK', 20), ('MH_RUN', 16))} | {'up:' + n: dict(clip=n, n=c) for n, c in (MOVE | ACT).items()} | {'draw': dict(clip='Idle', n=30)}
 TOUCH = {'shieldStrap': ('armL', 'handL')}      # 前臂本來就箍在皮帶裡
 STOW = {'trial-sword': (-.01, .07, 0)}      # 劍夾在背與盾之間
-BACKED = {'m': ((0, 0, -.235, -5), (0, .07, -.29, -15)), 'f': ((0, -.05, -.265, -5), (0, .04, -.325, -21))}      # 盾背在背上：相對胸骨的位置與傾角（站走、跑）。跑步時腳跟踢得高，盾往上提、下緣往內收
+BACKED = {'m': ((0, 0, -.25, -5), (0, .07, -.305, -15)), 'f': ((0, -.05, -.28, -5), (0, .04, -.34, -21))}      # 盾背在背上：相對胸骨的位置與傾角（站走、跑）。跑步時腳跟踢得高，盾往上提、下緣往內收
 
 # ---------- 握法 ----------
 GAP, BACK = .108, .10      # 把手離盾背、離盾心多遠（公尺）。與 weapon_strap.mjs、dress_sh.py 同一組數字
@@ -36,8 +36,8 @@ FORE = [[0, -.15, 0, .02, .05, -.01, .06], [.046, .06, -.017, .046, .1, -.017, .
 
 
 # ---------- 站、走、跑 ----------
-SIDE_ARM = {'Idle': dict(φ=-24, a=22, r=2, b=12, p=-32, d=20, e=0), 'MH_WALK': dict(φ=(-24, .4), a=27, r=2, b=(13, .2), p=-26, d=20, e=0), 'MH_RUN': dict(φ=(-32, .3), a=38, r=0, b=(16, .1), p=-24, d=20, e=0)}
-SHIELD_ARM = {'Idle': dict(φ=-4, a=14, r=20, b=66, p=-12, d=0, e=0), 'MH_WALK': dict(φ=(-4, .3), a=19, r=24, b=76, p=-10, d=0, e=0), 'MH_RUN': dict(φ=(6, .12), a=17, r=42, b=96, p=-10, d=0, e=0)}
+SIDE_ARM = {'Idle': dict(φ=-24, a=22, r=2, b=12, p=-32, d=20, e=0), 'MH_WALK': dict(φ=(-24, .4), a=27, r=2, b=(13, .2), p=-26, d=20, e=0), 'MH_RUN': dict(φ=(-32, .3), a=41, r=0, b=(16, .1), p=-24, d=20, e=0)}
+SHIELD_ARM = {'Idle': dict(φ=-4, a=17, r=20, b=68, p=-12, d=0, e=0), 'MH_WALK': dict(φ=(-4, .3), a=22, r=24, b=76, p=-10, d=0, e=0), 'MH_RUN': dict(φ=(6, .12), a=17, r=42, b=96, p=-10, d=0, e=0)}
 
 
 def crossing(F, turn):
@@ -98,11 +98,11 @@ def backed(kit, run=0):
 
 def pose(kit, key, spec, F, base):
     kit.stow['trial-shield'] = backed(kit)
-    if not getattr(kit, 'laid', 0): kit.laid = 1; W = kit.clips.frames('Idle', 2, False, True)[0]; g = kit.hang(W, 'trial-sword'); kit.stow['trial-sword'] = np.linalg.inv(W['Spine2']) @ mat(rx(-6.5) @ g[:3, :3], g[:3, 3])      # 劍尖往背貼 6.5 度，不頂穿盾
+    if not getattr(kit, 'laid', 0): kit.laid = 1; W = kit.clips.frames('Idle', 2, False, True)[0]; g = kit.hang(W, 'trial-sword'); g[2, 3] -= .018; kit.stow['trial-sword'] = np.linalg.inv(W['Spine2']) @ mat(rx(-6.5) @ g[:3, :3], g[:3, 3])      # 劍尖往背貼 6.5 度，不頂穿盾
     clip = spec['clip']; n = spec['n']; loop = clip in LOOP
     if key == 'draw': return draw(kit, F, base)
     if key.startswith('dn:'): return stowed(kit, F, base, clip == 'MH_RUN')
-    m = mean_of(base); err = []; kit.flesh = getattr(kit, 'flesh', None) or Flesh(kit, .05)
+    m = mean_of(base); err = []; kit.flesh = getattr(kit, 'flesh', None) or Flesh(kit, .04, True)
     if clip in MOVE:
         name = clip if clip in SIDE_ARM else 'MH_WALK'; R_ = [carry(b, m, 'R', SIDE_ARM[name]) for b in base]; L_ = [carry(b, m, 'L', SHIELD_ARM[name]) for b in base]
     with Frame(clip) as turn:
@@ -111,7 +111,7 @@ def pose(kit, key, spec, F, base):
         elif clip not in MOVE:
             pts = HILT @ HOLD(clip)[:3, :3].T + HOLD(clip)[:3, 3]; R_, off = straight(kit, F, base, 'R', clip, pts, .01, loop=loop, **CUT.get(clip, {}), path=route(F, 'R', *OWN[clip]) if clip in OWN else None); R_ = flat(F, R_, 'R', kit.sex, 1, loop, WRIST); print(key, '劍的求解誤差', max(off))
         # 右手讓開身體 → 解盾 → 盾讓開身體、劍、右手
-        skin = [kit.flesh.at(W, 'trunk', 'leg', 'head') for W in F]; tip = np.array([(0, 0, z) for z in (.3, .5, .74)]) @ HOLD(clip)[:3, :3].T + HOLD(clip)[:3, 3]
+        skin = [kit.flesh.at(W, 'trunk', 'leg', 'head', 'cloak') for W in F]; tip = np.array([(0, 0, z) for z in (.3, .5, .74)]) @ HOLD(clip)[:3, :3].T + HOLD(clip)[:3, 3]
         blade = STEEL(clip); R_ = nudge(kit, F, 'R', R_, lambda i, g, H: g.tube(blade, close_to(skin[i], blade, H), 9, .012).above(tip, 4, .03), WRIST, loop=loop, wrist=WRIST, times=2, keep=.05)
         H = [put(W, {'L': ZERO, 'R': r}, kit.sex) for W, r in zip(F, R_)]; S = [sword(kit, h, clip) for h in H]; edge = [steel_points(kit, W, r, x) for W, r, x in zip(F, R_, S)]
         if clip not in MOVE:
@@ -175,7 +175,7 @@ def draw(kit, F, base):
         q = {'L': at_time(L_, u), 'R': at_time(R_, u) if u <= OPEN else blendarm(W, at_time(R_, OPEN), end.q['R'], ease((u - OPEN) / (.97 - OPEN)), 'R', kit.sex)} if got else reach_back(base[0], {'L': L_[0][1], 'R': R_[0][1]}, u / GRAB); Q.append(blendq(q, end.q, ease((u - .9) / .1))); Q[-1]['R']['a'] += 16 * bump(u, .7, .88, .92, 1)
     g0 = int(np.ceil(GRAB * n - 1e-6))      # 握住之前、之後各自抹平，握住那一格不動
     for s in 'LR': part = [q[s] for q in Q]; part = flat(F[:g0 + 1], part[:g0 + 1], s, kit.sex, 3)[:-1] + flat(F[g0:], part[g0:], s, kit.sex, 6 if s == 'R' else 2); [q.update({s: p}) for q, p in zip(Q, part)]
-    late = int(OPEN * n); skin = kit.flesh.at(W, 'trunk', 'leg'); r_ = nudge(kit, F[late:], 'R', [q['R'] for q in Q[late:]], lambda i, g, H: g.tube(STEEL(), close_to(skin, STEEL(), H), 9 * ease((i - 1) / 3), .012), WRIST, keep=.05); r_ = flat(F[late:], r_, 'R', kit.sex, 2); [q.update(R=x) for q, x in zip(Q[late:], r_)]
+    late = int(OPEN * n); skin = kit.flesh.at(W, 'trunk', 'leg', 'cloak'); r_ = nudge(kit, F[late:], 'R', [q['R'] for q in Q[late:]], lambda i, g, H: g.tube(STEEL(), close_to(skin, STEEL(), H), 9 * ease((i - 1) / 3), .012), WRIST, keep=.05); r_ = flat(F[late:], r_, 'R', kit.sex, 2); [q.update(R=x) for q, x in zip(Q[late:], r_)]
     for i, q in enumerate(Q):
         u = i / n; got = u >= GRAB - 1e-6; w = put(W, q, kit.sex); c = max(.25, ease((u - GRAB + .1) / .1))
         f = ease((u - .9) / .1); S = disc(u); A = shield(w['LeftHand']); S = mix({'a': S}, {'a': A}, f)['a']
