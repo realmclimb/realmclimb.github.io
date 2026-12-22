@@ -1,4 +1,5 @@
 import { bindCoat } from './coat.mjs'
+import { smoothClip } from './curve.mjs'
 import { wolf } from './species.mjs'
 import { wolfPads } from './contacts.mjs'
 // 同一份 JSON 按是否固定腿骨分開解析，僅共用片段，混合與播放狀態仍屬於各自的 mixer。
@@ -27,7 +28,7 @@ export function wolfRig(THREE, root, clips, model = root, species = wolf) {
           for (let i = 2; i < t.values.length; i += 3) t.values[i] += species.align.z
         }
       }
-      cache.set(c, clip)
+      cache.set(c, smoothClip(THREE, clip))
     }
     const a = mixer.clipAction(clip)
     a.paused = true

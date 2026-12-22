@@ -13,8 +13,8 @@ export function turnSteps(boar) {
   }
   reset()
   function advance(h, dt, eligible, spin = false) {
-    // 整圈旋身每秒轉二十弧度。一步至少踏 0.066 秒、跨大半步，才看得出四蹄在換步，不會每格抖腳
-    const least = spin ? 0.066 : 0,
+    // 整圈旋身每秒轉二十弧度。一步至少踏 0.085 秒、跨大半步，才看得出四蹄在換步，不會每格抖腳
+    const least = spin ? 0.085 : 0,
       reach = spin ? 0.7 : limit
     // 歐拉角可能在 ±π 換號。累積有號短弧，忽略不到約 3° 的來回抖動。
     const delta = last === undefined ? 0 : Math.atan2(Math.sin(h - last), Math.cos(h - last))

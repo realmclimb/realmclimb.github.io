@@ -57,11 +57,11 @@ export function mountVersionWatch() {
       return !!window.__inFight?.() || ['rc-fight', 'rc-cine', 'rc-modal', 'ccm', 'mmbig'].some(k => c.contains(k)) || !!window.RC_MODAL || !!document.querySelector('dialog[open]') ||
         !!(load?.classList.contains('ing') && !load.classList.contains('out'))
     },
-    /* 關閉多人或只存本機時，進度本來就寫在這台電腦，沒有雲端要等 */
+    /* 關閉多人、或帳號還沒接上時，進度本來就寫在這台電腦，沒有雲端要等 */
     save: () => {
       if (window.__saveLocal?.() === false) return false   // 本機寫不進去（空間不足、唯讀）：重載會掉進度
       const m = window.RCMP
-      if (!m || m.off || window.RC_ACCOUNT?.mode === 'local') return true
+      if (!m || m.off || window.RC_ENTRY) return true
       return Promise.race([m.save(), new Promise(ok => setTimeout(ok, 10000))])
     },
     reload: () => location.reload(),

@@ -1,6 +1,8 @@
 import { ease } from './timing.mjs'
 // 追擊時若承重腳在一格跨越大半步，以短弧接回新落點。只轉肩髖和肘膝，保持掌朝向。
-export function replant(T, skin, speed, group) {
+// straight＝腿幾乎伸直的動物（野鹿、岩羊）。伸直時蹄子只要近一公分，膝蓋就得折二十度，一格一格抖；
+// 靠近伸直就漸進地縮、伸，差的那幾公釐讓蹄子讓一點，肉眼看不到
+export function replant(T, skin, speed, group, straight = false) {
   const legs = []
   for (const end of skin.skeleton.bones) {
     if (!/Horselink[LR]$/.test(end.name)) continue
@@ -78,7 +80,7 @@ export function replant(T, skin, speed, group) {
     }
     pivot?.(legs)
   }
-  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0, pace = 0) {
+  function step(dt, moving, fade, paw = 0, forward = 0, flight = 0, kick = 0, pounce = 0, pace = 0, upright = true) {
     if (!moving && !anchored) {
       valid = false
       for (let j = 0; j < legs.length; j++) legs[j].lag = false
@@ -93,8 +95,9 @@ export function replant(T, skin, speed, group) {
         dv = anchor.z - t.z,
         d = Math.hypot(du, dv)
       // 停頓內保留五公分容差。傳送或超出可信步幅的位移直接重設。
-      // 奔跑時擺腿本來就比身體快一倍多。上限不跟著跑速放寬，每次擺腿都會被當成瞬移，拖住又墊高 6 公分
-      const max = Math.max(0.05, dt * Math.max(speed, pace * 2.6))
+      // 奔跑時擺腿本來就比身體快一倍多。上限不跟著跑速放寬，每次擺腿都會被當成瞬移，拖住又墊高 6 公分。
+      // 小跑擺腿是身體速度的四倍（承重佔半圈，腳要在另外半圈走完一整步）
+      const max = Math.max(0.05, dt * Math.max(speed, pace * 2.6, Math.min(12, pace * 4.2)))
       // 追擊時拖在後面的腳，換成出招的那一格也要繼續追完，不能直接彈到新位置
       const replant = (moving || f.lag) && valid && d > max
       f.lag = replant
@@ -139,12 +142,29 @@ export function replant(T, skin, speed, group) {
             dir.lerp(v, amount * (1 - fade))
           }
         }
-        const len = Math.max(Math.abs(l - m) + 0.0001, Math.min(l + m - 0.0001, dir.length()))
+        let want = dir.length()
+        if (straight) {
+          const now = Math.min(l + m - 0.0002, c.distanceTo(a)), soft = 0.022 * (l + m) * ease((now / (l + m) - 0.93) / 0.05)
+          const d = now - want, room = Math.max(0.0005, 0.99 * (l + m) - now) // 拉不到全直，留一點彎，收回來時膝蓋才不會一格折四十度
+          if (soft > 0) want = d > 0 ? now - (d * d) / (d + soft) : now + room * (1 - Math.exp(d / room))
+        }
+        const len = Math.max(Math.abs(l - m) + 0.0001, Math.min(l + m - 0.0001, want))
         dir.normalize()
         pole.subVectors(b, a)
         v.subVectors(c, a).normalize()
         pole.addScaledVector(v, -pole.dot(v))
         pole.addScaledVector(dir, -pole.dot(dir))
+        if (!upright) f.side = null
+        else if (straight) {
+          // 腿快伸直時「膝蓋往哪邊彎」只剩幾公釐，一格就可能翻面，整條腿轉一百多度。記住這條腿平常的彎向（身體座標），彎得越明顯才改得越快
+          const bent = Math.min(1, pole.length() / (0.12 * l))
+          rotation.copy(group.quaternion).invert()
+          v.copy(pole).applyQuaternion(rotation).normalize()
+          if (!f.side) f.side = v.clone()
+          else if (bent > 0.02) f.side.lerp(v, Math.min(1, dt * 14 * bent * bent)).normalize()
+          pole.copy(f.side).applyQuaternion(group.quaternion)
+          pole.addScaledVector(dir, -pole.dot(dir))
+        }
         if (pole.lengthSq() < 1e-10) continue
         const x = (l * l - m * m + len * len) / (2 * len)
         pole.setLength(Math.sqrt(Math.max(0, l * l - x * x))).addScaledVector(dir, x)

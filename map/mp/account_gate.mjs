@@ -1,29 +1,6 @@
-/* 標題畫面的放行規則（純函式，不碰畫面、不連網；account.mjs 使用，account_gate.test.mjs 逐格測試）。
-   兩條底線：一、甲的進度不能寫到乙；二、訪客的登入憑證只有這台有，不確定時一律留著，不能換成新訪客。
-
-   查身分的結果 \ 本機      換帳號途中   沒有擁有者     擁有者＝這份憑證       擁有者≠這份憑證
-   查到身分                 讀雲端切換   進（*1）       進                     讀雲端切換
-   狀態不明（看不懂的 4xx）  同「連不上」，但說明不同：不能說成作廢，也不能說成斷網
-   連不上（逾時、斷線、故障） 擋           擋             有角色→離線玩；否則擋  擋（登入做到一半）
-   憑證作廢或不見了          重新登入     進（新訪客）   （*2）                  （*2）
-   待確認（憑證已被用掉）    先等另一個分頁寫入新憑證（account.mjs）。等不到也不是作廢：同「連不上」，先玩本機進度，新憑證來了自動接上
-   其他錯誤                 擋           擋             擋                     擋
-   *1 沒有擁有者但已綁 Google＝第一次在這台登入，先讀雲端。
-   *2 Google 帳號→重新登入；訪客或不確定→問要不要只存本機（問過就直接進）；連角色都沒有→當新訪客重新開始。 */
-
-export function gate(s) {
-  if (s.outcome === 'user')
-    return s.switching || (s.owner ? s.owner !== s.user : s.linked) ? 'activate' : 'play'
-  const unsure = ['down', 'unknown', 'used'].includes(s.outcome)
-  if (!unsure && s.outcome !== 'gone') return 'blocked'
-  if (s.switching) return unsure ? 'blocked' : 'login'
-  if (unsure)
-    return s.owner && s.stored === s.owner && s.character ? 'offline' : 'blocked'
-  if (!s.owner) return 'play'
-  if (s.kind === 'google') return 'login'
-  if (!s.character) return 'fresh'
-  return s.accepted === s.owner ? 'local' : 'choose'
-}
+/* 登入憑證出問題時怎麼分辨原因（純函式，不碰畫面、不連網；account.mjs 使用，account_gate.test.mjs 逐格測試）。
+   能不能進遊戲、先玩哪一份由 index.html 的 accountStart 與 account.mjs 決定，這裡只管「憑證現在是什麼情況」。
+   底線：訪客的登入憑證只有這台有，不確定時一律留著，不能換成新訪客。 */
 
 const DEAD = new Set(['refresh_token_not_found', 'session_not_found',
   'session_expired', 'user_not_found', 'user_banned'])

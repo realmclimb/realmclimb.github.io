@@ -71,7 +71,7 @@ export function support(T, skin, human) {
     dx = dz = lift = 0
   }
   // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
-  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp) {
+  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18) {
     if (!samples.length) return
     group.updateMatrixWorld(true)
     frame.multiplyMatrices(skin.matrixWorld, skin.bindMatrixInverse)
@@ -111,7 +111,7 @@ export function support(T, skin, human) {
       }
     }
     // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
-    lift = Math.min(ramp ? 0.55 : human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : 18)), 0.002 - low))
+    lift = Math.min(ramp ? 0.55 : human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : fall)), 0.002 - low))
     let x = 0,
       z = 0,
       weight = 0

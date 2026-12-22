@@ -85,7 +85,7 @@ export function animal(T, m, skin) {
     tail = find('tail1') || find('tail2') || find('tail_02'),
     tip = find('tail4')
   const ears = (wolf || boar) && !earL ? pinnae(T, skin, wolf) : null
-  const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g),
+  const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g, !cat),
     feet = support(T, skin, false)
   const gait = deer ? deerGait(T, m, skin) : null
   const pivot = deer || goat ? pivotSteps(T, 4, m.spec?.len || 1.7, skin, g.scale.x * model.scale.x) : null
@@ -124,9 +124,12 @@ export function animal(T, m, skin) {
     rock = 0,
     recoil = 0,
     toss = 0,
-    whirl = 0
+    whirl = 0,
+    drop = 0,
+    reachDip = 0
+  const legA = new T.Vector3(), legB = new T.Vector3(), legC = new T.Vector3()
   const lunge = { key: '', since: 0, now: 0, size: 0, dir: new T.Vector3(), v: new T.Vector3() }
-  const slew = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  const slew = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
   let slack = 1
   let baseHeading = 0,
     previousState
@@ -248,15 +251,17 @@ export function animal(T, m, skin) {
     const sink = (claw ? 0.3 : 1) * loading + 0.6 * plant + 0.61 * feint
     const arch = ramp(5, wave(st === 'wind' ? c.t / c.wind : 0, 0.03, 0.94))
     const scanning = Math.sin(1.85 * t) * wait
-    const flex = (0.019 * trot + 0.044 * fast) * phase
-    const shift = (0.035 * scanning + 0.029 * trot * phase - 0.084 * bend) * weight
+    // 走跑的起伏與前後擺原片本來就有。再疊一份、蹄子又釘在原地，野鹿、岩羊幾乎伸直的腿每格都在抖（身體差一公分，膝蓋就折二十度）
+    const sway = cat ? 1 : 0
+    const flex = (0.019 * trot + 0.044 * fast) * phase * sway
+    const shift = (0.035 * scanning + 0.029 * trot * phase * sway - 0.084 * bend * (deer || goat ? 0.4 : 1)) * weight
     // 切段頭幾格用上一姿勢制動。受擊不鎖死四肢，預備到出手沿用同一段時間。
     for (let i = 0; i < bones.length; i++) {
       const j = bones[i]
       j.q.copy(j.b.quaternion)
       j.p.copy(j.b.position)
     }
-    if (gait && calm && !fresh && speed > 0.05) gait(speed, dist)
+    if (gait && calm && !fresh && speed > 0.05) gait(speed, dist, dt)
     const blend = (1 - ease(age / (boar ? 0.18 : 0.145))) * weight
     for (let i = 0; i < bones.length; i++) {
       const j = bones[i],
@@ -311,6 +316,15 @@ export function animal(T, m, skin) {
         }
         slew[9] = fresh ? low : slew[9] + clamp(low - slew[9], dt * 0.9)
         pivot.step(dt, g.rotation.y, v, feet, g.position.x, land, g.position.z, calm && !c.lift && !(st === 'roam' && m.graze && m.restFor), st === 'stag' || st === 'dead')
+        // 落點搆不到就由身體蹲一點去就牠，不是把腿拉到全直：拉直的那一格膝蓋會轉六、七十度，停轉時最明顯
+        let far = 0
+        if (pivot.active || pivot.leaving) for (const f of feet) {
+          f.hip.getWorldPosition(legA)
+          f.knee.getWorldPosition(legB)
+          const full = legA.distanceTo(legB) + legB.distanceTo(f.end.getWorldPosition(legC))
+          far = Math.max(far, legA.distanceTo(f.origin) - 0.955 * full)
+        }
+        reachDip += clamp(Math.min(0.07 * (m.spec?.len || 1.7) / 1.7, 1.1 * far) - reachDip, dt * (far > reachDip ? 1.1 : 0.35))
       }
     }
     // 12-23 畫面朝向（yaw）比遊戲朝向慢半拍，步態層卻是照遊戲朝向把腳釘在地上。直接記的話，釘住的四隻腳會跟著身體一起被轉走，
@@ -326,6 +340,7 @@ export function animal(T, m, skin) {
       }
     }
     limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0) || lunge.now > 0, dt, fresh, lunge.now > 0 ? lunge.v : null, hop, unlag)
+    if (pivot && !leveled) reachDip *= Math.exp(-dt * 8)
     if (pivot && !leveled) slew[9] += clamp(-slew[9], dt * 0.9)
     const stampFoot = st === 'wind' && M.shape === 'line' ? Math.sin((4 * Math.PI * c.t) / c.wind) * arch : 0
     // 飛撲不是直立跳。起飛先抬肩，空中沿前進方向探爪，接近地面時壓回前掌。
@@ -335,20 +350,23 @@ export function animal(T, m, skin) {
     const dip = pivot ? (slew[8] = fresh ? 0 : slew[8] + clamp((pivot.active ? 1 : 0) - slew[8], dt * 8)) * (goat ? 0.075 : 0.03) : 0
     const height =
       scale *
-      (-dip + (pivot ? 0.9 * slew[9] : 0) / scale - gather - 0.071 * recoil + 0.032 * wait * breath + flex - 0.034 * Math.abs(bend) + 0.09 * flight)
+      (-dip - reachDip / scale + (pivot ? 0.9 * slew[9] : 0) / scale - gather - 0.071 * recoil + (deer || goat ? 0.008 : 0.032) * wait * breath + flex - (deer || goat ? 0 : 0.034) * Math.abs(bend) + 0.09 * flight)
     const surge =
       scale *
-      (-0.2 * loading + (claw ? 0.06 : 0.195) * launch - 0.14 * recoil + 0.21 * feint + 0.032 * wait * Math.cos(t * 2.3))
+      (-0.2 * loading + (claw ? 0.06 : 0.195) * launch - 0.14 * recoil + 0.21 * feint + (deer || goat ? 0.008 : 0.032) * wait * Math.cos(t * 2.3))
     offset.set(shift, height * weight, surge * weight).divide(g.scale)
     model.position.add(offset)
     if (lunge.now > 0) model.position.add(offset.copy(lunge.v).applyQuaternion(inv.copy(g.quaternion).invert()).divide(g.scale))
     const lean = clamp(bend * (0.18 + 0.3 * moving), 0.24)
-    const pulse = 0.048 * breath * wait + 0.052 * trot * phase + 0.11 * fast * Math.sin(cycle - 0.7)
+    const pulse = 0.048 * breath * wait * (deer || goat ? 0.4 : 1) + (0.052 * trot * phase + 0.11 * fast * Math.sin(cycle - 0.7)) * sway
+    // 野鹿吃草：頸子不夠長，胸口再低一點嘴才搆得到地，前腿跟著彎
+    const bow = deer && m.graze && m.restFor && st === 'roam' ? 1 - m.t / m.restFor : 0
+    slew[10] = fresh ? 0 : follow(slew[10], bow > 0.08 && bow < 0.84 ? 0.13 : 0, 7, dt)
     rotate(
       hip,
-      weight * (0.07 * loading - 0.065 * plant),
+      weight * (0.07 * loading - 0.065 * plant + slew[10]),
       weight * (0.21 * drag),
-      weight * (0.06 * scanning - 0.25 * lean),
+      weight * (0.06 * scanning - (deer || goat ? 0 : 0.25) * lean), // 鹿、羊骨盆一側傾，內側後蹄就貼著地往前刮
     )
     rotate(
       back,
@@ -440,12 +458,20 @@ export function animal(T, m, skin) {
       flight,
       kick ? launch : 0,
       dive ? u : 0,
-      boar || cat ? speed + 0.8 * whirl : 0, // 轉身時腳劃得更快，不能被當成瞬移拖住
+      speed + 0.8 * whirl, // 轉身時腳劃得更快，不能被當成瞬移拖住
+      st !== 'dead',
     )
     const steady = c.show || c.mv === 'boar_spin' && action || calm && age > 0.25
-    slack = fresh ? 1 : slack + clamp((pivot?.active && calm ? 6 : pivot?.leaving ? 1.5 : steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * (pivot?.active ? 400 : 8))
-    legs(dt, fresh, g, m.X - 600, m.y, 550 - m.Y, g.rotation.y, slack)
+    slack = fresh ? 1 : slack + clamp((pivot?.active && calm ? (dt < 0.02 ? 2.2 : 150 * dt) : pivot?.leaving ? 1.5 : steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * (pivot?.active ? 400 : 8))
+    legs(dt, fresh, g, m.X - 600, m.y, 550 - m.Y, g.rotation.y, slack, wolf && action && st !== 'wind' && m.rig?.mode === 'pn' ? m.rig.floor || plane : null)
     const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
+    // 撲咬、飛撲落地：腳還在追上落點的那幾格，整隻會飄在離地十公分的地方，像又彈了一下。照最低的那隻腳把身體放回地面
+    if (wolf && st === 'recover' && m.rig?.mode === 'pn' && !fresh) {
+      g.updateMatrixWorld(true)
+      const over = gap(m.rig.floor || surface || plane) - 0.004
+      drop = Math.max(0, Math.min(over, drop + dt * 3, 0.2))
+      model.position.y -= drop / g.scale.y
+    } else drop = 0
     let low = Infinity
     const close = contact && c.agg && Math.hypot(P.X - m.X, P.Y - m.Y) < 12
     if (!close && (cat || action || st === 'stag' || age < 0.23 || sink > 0.1 || Math.abs(bend) > 0.21)) {
@@ -453,7 +479,7 @@ export function animal(T, m, skin) {
       const ground = m.rig?.floor || surface || plane
       low = gap(ground, ground === plane ? undefined : terrainPatch(floor, cell))
     }
-    feet.solve(g, model, dt, surface, m.y, planted && calm && recoil < 0.02, low)
+    feet.solve(g, model, dt, surface, m.y, planted && calm && recoil < 0.02, low, undefined, drop > 0 ? 70 : 18)
     if (close) {
       contact.measure(dt, m.rig?.floor || surface || plane)
       return contact
@@ -471,5 +497,5 @@ export function animal(T, m, skin) {
   function plane() {
     return m.y
   }
-  return { show, restore }
+  return { show, restore, get push() { return contact?.a } }
 }

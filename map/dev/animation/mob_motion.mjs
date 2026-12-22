@@ -329,6 +329,7 @@ export function mobMotion(T, r, model, species, trial = false) {
     const extension = (states[0].raw.z + states[1].raw.z - states[2].raw.z - states[3].raw.z) * 0.5
     const fold = run * limit((0.64 - extension) * 0.52, 0.32)
     const blow = kick ? ease((t - M.wind + 0.115) / 0.195) * ease((end + 0.25 - t) / 0.235) : 0
+    const fling = spin ? ease((t - 0.42 * M.wind) / 0.1) * (1 - ease((t - hit - 0.01) / 0.1)) : 0
     const swipeW = swipe ? pulse(t, 0.11, hit, end + 0.29) : 0
     const lift = flight ? 4 * u * (1 - u) * (jump ? 0.9 : 0.16) / ratio : 0
     const launch = flight ? Math.sin(Math.PI * u) : 0
@@ -341,7 +342,7 @@ export function mobMotion(T, r, model, species, trial = false) {
     const pitch = boneRoot.rotation.x + pelvis.rotation.x
     if (boar) {
       pelvis.rotation.x +=
-        limit((pitch - (M ? mix(0.12, heavy ? mean.pitch : 0.12, run) : mix(0.4, mean.pitch, run))) * 0.58, 0.18) - pitch + 0.04 + 0.2 * blow
+        limit((pitch - (M ? mix(0.12, heavy ? mean.pitch : 0.12, run) : mix(0.4, mean.pitch, run))) * 0.58, 0.18) - pitch + 0.04 + 0.2 * blow - 0.13 * fling
       pelvis.rotation.y -= yaw * 0.34
       boneRoot.rotation.y += yaw * 0.9
       spine.rotation.y *= 0.51
@@ -372,7 +373,7 @@ export function mobMotion(T, r, model, species, trial = false) {
       neck2.rotation.x = limit(nod * 0.16, 0.06)
     }
     const y = boar
-      ? 0.795 + limit((rawY - mix(0.17, mean.y, run)) * (0.6 - 0.2 * run), 0.082) + 0.14 * blow
+      ? 0.795 + limit((rawY - mix(0.17, mean.y, run)) * (0.6 - 0.2 * run), 0.082) + 0.14 * blow + 0.03 * fling
       : 0.575 +
         (M ? -0.035 * crouch - 0.03 * land - 0.075 * swipeW : limit(rawY - mix(0.148, 0.203, run), 0.05) * 0.58) +
         run * 0.061 * Math.cos((p - 0.255) * Math.PI * 2)
@@ -475,10 +476,20 @@ export function mobMotion(T, r, model, species, trial = false) {
         angle = boar ? 0.025 : 0
         lock = brake.foot(st, i, target, center, dx, dz, cs, sn, speed)
       }
-      if (st.hop > 0) lock = false
-      const held = st.locked && lock
-      lock = turn.foot(st, i, target, lock, dx, dz, cs, sn)
-      if (held && !lock && !turn.active && !M && moving) st.hop = 1
+      // 甩牙旋身最快的那一段（每秒二十弧度）重心坐在後腿上，兩隻前蹄收起離地跟著身體甩過去，轉到正前方再一起踩下。
+      // 原本四蹄輪流釘地換步，一步只有四格，前腿被身體帶著扭，每格都在抽
+      const sweep = f.front ? fling : 0
+      if (sweep > 0) {
+        target.y += (i ? 0.16 : 0.12) * sweep
+        target.z += 0.03 * sweep
+        angle += 0.5 * sweep
+        lock = false
+      } else {
+        if (st.hop > 0) lock = false
+        const held = st.locked && lock
+        lock = turn.foot(st, i, target, lock, dx, dz, cs, sn)
+        if (held && !lock && !turn.active && !M && moving) st.hop = 1
+      }
       if (ha && (turn.active || spin)) terrain.widen(target, side)
       // 換招、起跑時承重腳突然放開，錨點和新的擺腿起點可差到半公尺。差距在 0.16 秒內走完，不讓腳瞬移。
       if (lock) st.ease = 0

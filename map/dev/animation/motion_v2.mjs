@@ -411,6 +411,16 @@ function wildlife(T) {
         active.push(rig.body)
         if (wolf) wolves.push(wolf)
       }
+      // 身體被主角頂開的那段位移在死後慢慢放掉。原本 0.2 秒一到就歸零，屍體一格跳 35 公分
+      const push = rig.body.push
+      if (push && m.cb.st === 'dead' && m.cb.t > 0.2 && Math.abs(push.x) + Math.abs(push.z) > 0.002) {
+        const k = Math.exp(-dt * 5), model = m.g.children[0], from = model.position.clone(), h = m.g.rotation.y
+        push.x *= k
+        push.z *= k
+        model.position.x += (push.x * Math.cos(h) - push.z * Math.sin(h)) / m.g.scale.x
+        model.position.z += (push.x * Math.sin(h) + push.z * Math.cos(h)) / m.g.scale.z
+        active.push({ restore: () => model.position.copy(from) })
+      }
       rig.finish.show(dt, stamp, 1 - fade, floor)
       active.push(rig.finish)
     }
