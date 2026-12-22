@@ -1,4 +1,5 @@
-// 顯示層最後一道。只對頭頸、耳、尾擺姿；下一格原片、碰撞與落腳解算前還原。
+// 顯示層最後一道。頭頸、耳尾及放鬆姿勢；下一格原片、碰撞與落腳解算前還原。
+import { restPose } from './rest_pose.mjs'
 import library from './pose_clips.mjs'
 import { ease } from './timing.mjs'
 
@@ -22,12 +23,11 @@ export function poseFinish(T, m, skin) {
     target = new T.Vector3()
   const tail = rows.find((j) => j.b.name === 'tail2')?.b,
     tip = rows.find((j) => j.b.name === 'tail_07')?.b
-  const sniff = library[m.sp + '_sniff'],
-    hit = library[m.sp + '_hit']
-  let seen = -2,
-    weight = 0,
-    phase = 0
+  const hit = library[m.sp + '_hit']
+  let seen = -2
+  const body = restPose(T, m, clip, skin)
   function restore() {
+    body.restore()
     for (const j of rows) j.b.quaternion.copy(j.raw)
   }
   // Blender 在角色正面座標烘焙，不能直接繞 Meshy 的本地 X。
@@ -42,21 +42,19 @@ export function poseFinish(T, m, skin) {
     b.parent.getWorldQuaternion(parent).invert().multiply(m.g.quaternion)
     b.quaternion.premultiply(q.premultiply(parent).multiply(parent.invert())).normalize()
   }
-  function show(dt, frame, amount) {
+  function show(dt, frame, amount, floor) {
     const c = m.cb,
       dead = c.st === 'dead',
       fresh = seen !== frame - 1
     seen = frame
-    const active =
-      sniff && c.st === 'roam' && m.st === 'idle' && m.restFor && !m.graze && (pig || m.restSide > 0)
-    if (active) phase = 1 - m.t / m.restFor
-    weight = active ? 1 : fresh ? 0 : Math.max(0, weight - dt * 11)
-
     for (const j of rows) {
       const b = j.b
       j.raw.copy(b.quaternion)
-      if (weight) clip(b, sniff?.[b.name], phase, weight * amount)
       if (c.st === 'stag') clip(b, hit?.[b.name], c.t / Math.min(0.27, c.stagD || 0.27), amount)
+    }
+    body.show(dt, frame, amount, floor)
+    for (const j of rows) {
+      const b = j.b
       // 失衡 → 倒下仍有上個姿勢的角速度。角度上限依秒計，禁止把偏差寫回混合器。
       if (!fresh) {
         let speed = 0

@@ -1,3 +1,4 @@
+import { bindCoat } from './coat.mjs'
 import { wolf } from './species.mjs'
 import { wolfPads } from './contacts.mjs'
 // 同一份 JSON 按是否固定腿骨分開解析，僅共用片段，混合與播放狀態仍屬於各自的 mixer。
@@ -8,6 +9,7 @@ export function wolfRig(THREE, root, clips, model = root, species = wolf) {
   if (model !== root) model.position.y = 0
   root.updateMatrixWorld(true)
   const skin = model.getObjectByProperty('isSkinnedMesh', true)
+  bindCoat(skin,species===wolf?'wolf':species.clips?.idle?.startsWith('B_')?'boar':'')
   const mixer = new THREE.AnimationMixer(model),
     actions = {}
   for (const [name, c] of Object.entries(clips)) {
