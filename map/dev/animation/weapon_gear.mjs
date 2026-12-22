@@ -1,3 +1,4 @@
+import { STAFF, crown } from './weapon_staff.mjs'
 import { guardSpace, handle } from './weapon_grip.mjs'
 import { tracks } from './weapon_tracks.mjs'
 
@@ -104,10 +105,11 @@ async function make(T, kind) {
         socket.name = 'weaponFX'
         if (kind !== 'bo') socket.rotation.x = Math.PI / 2
         socket.userData.baseY = { gs: 0.21, sh: 0.15, tw: 0.07, st: 0.12, bo: 0.07 }[kind]
-        socket.userData.tipY = { gs: 1.4, sh: 0.76, tw: 0.5, st: 0.63, bo: 0.54 }[kind]
+        socket.userData.tipY = { gs: 1.4, sh: 0.76, tw: 0.5, st: STAFF.tip, bo: 0.54 }[kind]
         // 附魔特效也會讀第一個子網格的輪廓。掛同一份模型，不重畫第二把。
         group.add(socket)
         socket.attach(mesh)
+        if (id === 'ST1') crown(T, socket, mesh)
         group.remove(offset)
       }
       return group

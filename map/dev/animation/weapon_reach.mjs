@@ -1,3 +1,4 @@
+import { STAFF } from './weapon_staff.mjs'
 // 握點回解。演練台與遊戲的髖、腰、胸轉量不同，兩掌不能分別追各自的舊位置。
 // 用英雄朝向作共同座標。先取可達的劍柄，再從同一個柄解兩腕。
 export function reach(T, root, arms, kind, gear, grips, sex) {
@@ -187,7 +188,7 @@ export function reach(T, root, arms, kind, gear, grips, sex) {
               ? 0.77
               : kind === 'tw'
                 ? 0.51
-                : 0.64
+                : STAFF.foot
       if (kind === 'gs' && key === 'run') {
         // 以護手上方的劍身為支點，保持原來跟隨右肩的起伏。
         seat.copy(point).addScaledVector(a.copy(z).applyQuaternion(angle), 0.235)
@@ -262,7 +263,7 @@ export function reach(T, root, arms, kind, gear, grips, sex) {
         const axis = bow ? y : z
         dir.copy(axis).applyQuaternion(angle)
         const lo = Math.min(0, (0.045 - point.y) / len)
-        const hi = bow || k === 'staff' ? -lo : 1
+        const hi = k === 'staff' ? Math.max(0, (point.y - 0.045) / STAFF.tip) : bow ? -lo : 1
         if (dir.y < lo || dir.y > hi) {
           const yy = T.MathUtils.clamp(dir.y, lo, hi)
           a.set(dir.x, 0, dir.z)
