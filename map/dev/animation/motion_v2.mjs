@@ -1,3 +1,5 @@
+import { settling } from './hero_rework.mjs'
+import { baseAction } from './hero_action.mjs'
 import { living } from './hero_life.mjs'
 import { armRelease } from './hero_release.mjs'
 import { dashChest } from './hero_dash.mjs'
@@ -108,6 +110,9 @@ function contactArc(T, root, shoulder) {
 }
 
 function player(T, root, skin, floor) {
+  const brake = settling(T, root, skin)
+  let state, clipName, unoccupied
+  const action = baseAction(T, root, skin)
   const followArm = armRelease(T, root)
   const followDash = dashChest(T, root)
   const spine = root.getObjectByName('mixamorigSpine')
@@ -125,7 +130,7 @@ function player(T, root, skin, floor) {
   const swordArm = root.getObjectByName('mixamorigRightArm')
   const alignBlade = contactArc(T, root, swordArm)
   const pose = joints(T, skin, /Spine|Head$|Shoulder$|Arm$|Hand$|Hips$/)
-  const lower = joints(T, skin, /UpLeg$|Leg$|Foot$/)
+  const lower = joints(T, skin, /UpLeg$|Leg$|Foot$|ToeBase$/)
   const feet = support(T, skin, true)
   const rollGap = skinGap(T, skin)
   const base = new T.Vector3()
@@ -152,6 +157,11 @@ function player(T, root, skin, floor) {
   const plane = () => height
   function reset() {
     restore()
+    brake?.reset()
+    action?.reset()
+    clearGround()
+  }
+  function clearGround() {
     prev = x = undefined
     followArm(0, null)
     followDash(0, false)
@@ -161,6 +171,8 @@ function player(T, root, skin, floor) {
     feet.reset()
   }
   function restore() {
+    brake?.restore()
+    action?.restore()
     if (!applied) return
     deck.restore()
     if (aligned) {
@@ -175,13 +187,15 @@ function player(T, root, skin, floor) {
   }
   function sample(dt, P, c, name, v, enabled) {
     if (!enabled || c.dead || P.swim || P.climb || !P.onG || c.hop) {
-      reset()
+      if (applied || x !== undefined) clearGround()
+      brake?.reset()
+      action?.sample(dt, P, c, name, enabled)
       return
     }
     walking = name === 'MH_WALK' || name === 'Walking_Backwards'
     const fresh = x === undefined || Math.hypot(P.X - x, P.Y - y) > 2
     if (fresh) {
-      reset()
+      if (x !== undefined) reset()
       yaw = P.head
       speed = v
     }
@@ -199,7 +213,7 @@ function player(T, root, skin, floor) {
     age += dt
     const hit = atk ? atk.hit - atk.t : cast ? cast.S.at - cast.t : 1
     const recoil = c.hurt || c.stun > 0
-    const window = roll ? 0.08 : c.hurt || c.blkT > 0 ? 0.09 : 0.145
+    const window = roll ? 0.08 : c.hurt ? 0.17 : c.blkT > 0 ? 0.09 : 0.145
     const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
     // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
     const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
@@ -305,12 +319,17 @@ function player(T, root, skin, floor) {
       pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
     followArm(dt, c)
+    action?.sample(dt, P, c, name, enabled)
+    state=c
+    clipName=name
+    unoccupied=free
     rolling = roll
     carried = c.sword
     planted = !c.dodge && !atk && !cast && !c.hurt && !c.stun && !c.blkT
   }
   function orient(group, P) {
     if (applied) group.rotation.y += arc(P.head - yaw)
+    else if (P.climb) action?.face(group, P)
   }
   function ground(dt, group, P, terrain, ramp) {
     if (!applied) return
@@ -342,6 +361,7 @@ function player(T, root, skin, floor) {
       root.position.y = base.y
     }
     feet.solve(group, root, dt, surface, height, planted, low, ramp)
+    brake?.apply(dt,clipName,state,unoccupied)
     // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
     if (retreat) {
       const t = retreat.t / retreat.G.dur
