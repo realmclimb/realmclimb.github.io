@@ -46,7 +46,7 @@ def bake(src, name, check, only):
         rig = Rig(kit.d); chk = Check(rig)
         for k, l in kit.poses.items():
             for i, p in enumerate(l):
-                rig.pose(p.W, {n: g[1] for n, g in p.gear.items()}); own = {g[0] for g in p.gear.values() if g[0]}; h = {n: {a: c for a, c in v.items() if a not in {'hand' + s for s in own}} for n, v in chk.hits().items()}; h = {n: v for n, v in h.items() if v}
+                rig.pose(p.W, {n: g[1] for n, g in p.gear.items()}); own = {g[0] for g in p.gear.values() if g[0]} | set(getattr(P, 'ALSO', '') if min(p.close) > .9 else ''); h = {n: {a: c for a, c in v.items() if a not in {'hand' + s for s in own}} for n, v in chk.hits().items()}; h = {n: v for n, v in h.items() if v}
                 log.append((k, i, ' '.join(over(p.q, FREE if k == 'draw' else bound(P.STATES[k]['clip']))), json.dumps(h, ensure_ascii=False) if h else ''))
         with open(f'{src}/check_{name}.csv', 'w') as f: csv.writer(f).writerows(log)
         for k in kit.poses: L = [r for r in log if r[0] == k]; print(name, k, kit.clips.note.get(P.STATES[k]['clip'], ''), f"{len(L)} 格，超出 {sum(bool(r[2]) for r in L)}，武器碰到身體 {sum(bool(r[3]) for r in L)}", flush=True)

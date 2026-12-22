@@ -24,6 +24,7 @@ test('男女上肢資料與內容章相符，所有片段可達且沒有缺格',
         end += count + 1
       }
       assert.equal(buf.length, end * (34 + gear.length * 7) * 2)
+      if (tracks[k + s].pose === 2) continue // 新版資料依遊戲片段名取段，由 weapon_joints.test.mjs 檢查
       for (const p of [0, 0.36, 1])
         for (const clip of [
           'Idle',

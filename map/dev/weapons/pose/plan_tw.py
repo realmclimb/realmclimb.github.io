@@ -3,11 +3,14 @@
 from engine import *
 GEAR = ('right', 'left')
 HAND = {'trial-right': 'R', 'trial-left': 'L'}
+EDGE = {'R': -90, 'L': 90}      # 揮砍沿指尖方向走，刀刃（弧外側）要朝指尖
+HELD = lambda kit, W, n: kit.held(W, HAND[n], turn=rz(EDGE[HAND[n]]))
+ROLL = {'trial-right': 180, 'trial-left': 180}      # 收起時翻一面，抽出後不用在手裡轉大半圈
 UP = {'Idle': 12, 'Sword_Idle': 12, 'MH_WALK': 20, 'MH_RUN': 16, 'MH_A1': 24, 'MH_A2': 24, 'MH_A3': 30}
 STATES = {'up:' + n: dict(clip=n, n=c, up=1) for n, c in UP.items()}
 STATES |= {'dn:MH_WALK': dict(clip='MH_WALK', n=20), 'dn:MH_RUN': dict(clip='MH_RUN', n=16)}
 STATES['draw'] = dict(clip='Idle', n=30, up=0)
-STOW = {'trial-right': (0, .05, -.05), 'trial-left': (0, .05, -.045)}      # 往後移一點，跑步時才不會碰到大腿
+STOW = {'trial-right': (0, .1, -.055), 'trial-left': (0, .1, -.05)}      # 往後移一點，跑步時才不會碰到大腿
 HIT = {'MH_A1': .188, 'MH_A2': .26, 'MH_A3': .336}
 
 
@@ -33,22 +36,23 @@ def pose(kit, key, spec, F, base):
         return out
     mean = {s: {k: float(np.mean([b[s][k] for b in base[:-1]])) for k in KEYS} for s in 'LR'}
     done = []; left = mirror(kit, 'MH_A1', 'MH_A2', n) if clip == 'MH_A2' else mirror(kit, 'MH_A3', 'MH_A3', n) if clip == 'MH_A3' else None
+    wide = 5 if kit.sex == 'f' else 0      # 女角髖部較寬，刀往外一點
     for i, W in enumerate(F):
         q = {s: dict(base[i][s]) for s in 'LR'}; tilt = {'L': 0, 'R': 0}
         for s in 'LR':
             sw = lambda k, bias, gain: bias + gain * (base[i][s][k] - mean[s][k])
-            if clip == 'Idle': q[s].update({'φ': sw('φ', -9, 1), 'a': 21, 'r': 2, 'b': 20, 'p': -42, 'd': 32, 'e': 4}); tilt[s] = 26
-            if clip == 'MH_WALK': q[s].update({'φ': sw('φ', -15, .55), 'a': 23, 'r': 4, 'b': sw('b', 22, .35), 'p': -44, 'd': 32, 'e': 4}); tilt[s] = 26
+            if clip == 'Idle': q[s].update({'φ': sw('φ', -9, 1), 'a': 21 + wide, 'r': 2, 'b': 20, 'p': -42, 'd': 32, 'e': 4}); tilt[s] = 26
+            if clip == 'MH_WALK': q[s].update({'φ': sw('φ', -15, .55), 'a': 23 + wide, 'r': 4, 'b': sw('b', 22, .35), 'p': -44, 'd': 32, 'e': 4}); tilt[s] = 26
             if clip == 'MH_RUN': q[s].update({'φ': sw('φ', -45, .26), 'a': 29, 'r': 4, 'b': sw('b', 28, .25), 'p': -52, 'd': 33, 'e': 3}); tilt[s] = 28
         if clip == 'Sword_Idle': idle(q, base[i], mean, tilt)
         if left: q['L'] = left[i]
-        if clip == 'MH_A3':      # 雙刀一起劈下時左刀往外讓，不從臉前劃過
-            w = np.sin(np.pi * min(1, i / n / .8)); q['L']['p'] -= 34 * w; q['L']['r'] -= 16 * w
+        if clip == 'MH_A3':      # 舉刀時左手照原動作收在身前，劈下前才跟右手一起揮；左刀往外讓，不從臉前劃過
+            w = np.sin(np.pi * min(1, i / n / .8)); q['L']['p'] -= 34 * w; q['L']['r'] -= 16 * w; q['L'] = blendarm(W, base[i]['L'], q['L'], ease((i / n - .2) / .22), 'L', kit.sex)
         if clip in HIT: q = dodge(kit, W, q, 'L', .5)      # 右手照原動作，左手讓路
         done.append((W, q, tilt))
-    if clip in HIT: smooth([d[1] for d in done], 'L')
+    if clip in HIT: smooth(done, 'L', kit.sex)
     for W, q, tilt in done:
-        w = put(W, q, kit.sex); out.append(Pose(w, q, {'trial-right': ('R', kit.held(w, 'R', tilt['R'])), 'trial-left': ('L', kit.held(w, 'L', tilt['L']))}, (1, 1)))
+        w = put(W, q, kit.sex); out.append(Pose(w, q, {'trial-right': ('R', kit.held(w, 'R', tilt['R'], turn=rz(EDGE['R']))), 'trial-left': ('L', kit.held(w, 'L', tilt['L'], turn=rz(EDGE['L'])))}, (1, 1)))
     return out
 
 
@@ -71,13 +75,14 @@ def draw(kit, F, base):
             g = kit.hang(W, n); d = g[:3, 2]; at = g[:3, 3] - d * .3 * ease(f) + np.array((0, 0, .06)) * ease(f); start = prev[s] if prev else dict(φ=-25, a=25, r=50, b=45, p=40, d=0, e=0)
             r, e = solve(W, kit.sex, {s: start}, s, lambda H: np.concatenate(((palm(H[s], s) - at) * 5, (H[s][:3, 2] - d) * .7)), keep=.02, limit={'φ': (-70, 100), 'r': (-60, 95)}); q[s] = r[s]
         hold.append(q); prev = q
+    g0 = put(W, hold[0], kit.sex); roll = {s: kit.roll(g0, s, n) for s, n in side.items()}
     keys = [(0, q0), (GRAB, hold[0])] + [(GRAB + (OUT - GRAB) * i / 6, h) for i, h in enumerate(hold)][1:] + [(1, stand)]; out = []; n = len(F) - 1
     for i in range(n + 1):
         u = i / n; q = track([k for k in keys if k[0] <= GRAB] , u) if u <= GRAB else line(keys, u) if u <= OUT else blendq(hold[-1], stand, ease((u - OUT) / (1 - OUT)))
         if u > OUT:
-            for s in 'LR': x = np.sin(np.pi * (u - OUT) / (1 - OUT)); q[s]['a'] += 16 * x; q[s]['p'] -= 22 * x      # 轉到站姿時往外繞，刀不從腿上劃過
+            for s in 'LR': x = np.sin(np.pi * (u - OUT) / (1 - OUT)); q[s]['a'] += 28 * x; q[s]['p'] -= 46 * x      # 轉到站姿時往外繞，刀不從腿上劃過
         w = put(W, q, kit.sex); got = u >= GRAB - 1e-6; k = ease((u - GRAB) / .1) * .97 + .03; tilt = 26 * ease((u - OUT) / (1 - OUT)); c = ease((u - GRAB + .1) / .1)
-        g = {n: (s, kit.held(w, s, tilt)) if got else (None, kit.hang(w, n)) for s, n in side.items()}; out.append(Pose(w, q, g, (max(.25, c),) * 2))
+        g = {n: (s, kit.held(w, s, tilt, turn=rz(EDGE[s] + ((roll[s] - EDGE[s] + 180) % 360 - 180) * (1 - ease((u - GRAB) / .5))))) if got else (None, kit.hang(w, n)) for s, n in side.items()}; out.append(Pose(w, q, g, (max(.25, c),) * 2))
     return out
 
 

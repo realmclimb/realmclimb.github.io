@@ -22,6 +22,7 @@ def mix(A, B, f):
 
 
 def rx(deg): a = R(deg); return np.array(((1, 0, 0), (0, np.cos(a), -np.sin(a)), (0, np.sin(a), np.cos(a))))
+def rz(deg): a = R(deg); return np.array(((np.cos(a), -np.sin(a), 0), (np.sin(a), np.cos(a), 0), (0, 0, 1)))      # 繞劍軸轉，決定刀刃朝哪
 def mat(rot, pos): m = np.eye(4); m[:3, :3] = rot; m[:3, 3] = pos; return m
 
 
@@ -169,11 +170,15 @@ class Kit:
         f = self.d['frames'][0]; S = np.linalg.inv(unit(M4(f['now'][self.d['names'].index('Spine2')])))
         self.stow = {k: S @ unit(M4(v)) for k, v in f['gear'].items()}          # 收起時武器相對胸骨的位置
         for k, v in getattr(self.plan, 'STOW', {}).items(): self.stow[k] = mat(np.eye(3), v) @ self.stow[k]      # 收起位置的微調（胸骨座標，公尺）
+        for k, a in getattr(self.plan, 'ROLL', {}).items(): self.stow[k] = self.stow[k] @ mat(rz(a), np.zeros(3))      # 收起時刀面繞長軸轉幾度
         self.poses = {}
     def hang(self, W, name): return W['Spine2'] @ self.stow[name]
     def held(self, W, s, tilt=0, slide=0, turn=None):
         """握在 s 手的武器矩陣。tilt＝刀柄往指尖方向斜握幾度；slide＝沿長軸挪動；turn＝額外旋轉"""
         r = rx(-tilt); r = r if turn is None else r @ turn; m = mat(r, PALM * (SIDE[s][1], 1, 1)); m[:3, 3] += m[:3, 2] * slide; return W[SIDE[s][0] + 'Hand'] @ m
+    def roll(self, w, s, name):
+        """收起的武器相對這隻手，刀面轉了幾度。握住那一刻用它，抽出途中再轉到揮砍的方向，刀才不會在手裡瞬間翻面"""
+        l = np.linalg.inv(w[SIDE[s][0] + 'Hand']) @ self.hang(w, name); return float(D(np.arctan2(l[1, 0], l[0, 0])))
     def make(self, only=None):
         for key, spec in self.plan.STATES.items():
             if only and key not in only: continue
@@ -216,7 +221,7 @@ class Check:
 
 # 出招、翻滾、受擊：肩膀舉過頭時三個角度會互換，不能分開比，只查手肘與手腕。原動作的手腕最多到尺偏 45，留一點餘裕
 FREE = {k: (-181, 181) for k in ('φ', 'a', 'r', 'p')} | {'d': (-30, 48)}
-def bound(clip): return None if clip in LOOP and clip != 'Sword_Block' else FREE
+def bound(clip): return None if clip in LOOP - {'Sword_Block', 'MH_RUN'} else FREE      # 跑步的肩膀照原動作
 
 
 def over(q, limit=None):
@@ -237,11 +242,31 @@ def dodge(kit, W, q, s, reach, other=True, prev=None, free=None):
     r, e = solve(W, kit.sex, {s: q[s]}, s, goal, keep=.05, limit=free or {'φ': (-90, 175), 'a': (-90, 175), 'r': (-100, 110), 'p': (-120, 95)}); return {**q, s: r[s]}
 
 
-def smooth(Q, s, times=2):
-    """同一隻手的角度在時間上抹平（頭尾不動），讓位時才不會一格一格跳"""
-    A = np.degrees(np.unwrap(np.radians([[q[s][k] for k in KEYS] for q in Q]), axis=0))
-    for _ in range(times): B = A.copy(); B[1:-1] = (A[:-2] + 2 * A[1:-1] + A[2:]) / 4; A = B
-    for q, a in zip(Q, A): q[s] = dict(zip(KEYS, (float(x) for x in a)))
+def turn(W, q, s, sex):
+    """關節角度 → 三節骨頭的局部旋轉。混合與抹平在這裡做；直接混角度，肩膀舉過頭時會繞錯邊"""
+    n = SIDE[s][0]; A, F, H = limb(W, q, s, sex); un = lambda a, b: Matrix((np.linalg.inv(a) @ b)[:3, :3].tolist()).to_quaternion(); return [un(W[n + 'Shoulder'], A), un(A, F), un(F, H)]
+
+
+def unturn(W, Q, s, sex):
+    n, k = SIDE[s]; P = W[n + 'Shoulder']; M = []
+    for x, r in zip(('Arm', 'ForeArm', 'Hand'), Q):
+        up = {'Arm': 'Shoulder', 'ForeArm': 'Arm', 'Hand': 'ForeArm'}[x]; off = np.linalg.inv(W[n + up]) @ W[n + x]; P = P @ mat(np.array(r.to_matrix()), off[:3, 3]); M.append(P)
+    return read(*M, k, sex, yaw(W['Spine2']))
+
+
+def blendarm(W, a, b, f, s, sex): return unturn(W, [x.slerp(y, float(f)) for x, y in zip(turn(W, a, s, sex), turn(W, b, s, sex))], s, sex)
+
+
+def smooth(L, s, sex, times=2):
+    """L＝[(骨架, 角度組, …)…]：同一隻手在時間上抹平（頭尾不動），讓位時才不會一格一格跳"""
+    Q = [turn(l[0], l[1][s], s, sex) for l in L]
+    for _ in range(times): Q = [Q[0]] + [[b.slerp(a.slerp(c, .5), .5) for a, b, c in zip(Q[i - 1], Q[i], Q[i + 1])] for i in range(1, len(Q) - 1)] + [Q[-1]]
+    for l, q in zip(L, Q): l[1][s] = unturn(l[0], q, s, sex)
+
+
+def touch(pts, a, b, r):
+    """點離線段 a–b 不到 r 的深度"""
+    ab = b - a; t = np.clip(((pts - a) @ ab) / max(1e-9, ab @ ab), 0, 1)[:, None]; return np.maximum(0, r - np.linalg.norm(pts - a - ab * t, axis=1))
 
 
 def ease(x): x = float(np.clip(x, 0, 1)); return x * x * (3 - 2 * x)
