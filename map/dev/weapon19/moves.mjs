@@ -1,3 +1,4 @@
+import { shoulderTrial } from './shoulder.mjs'
 import { stride } from './stride.mjs'
 import { attacks, attackBody, attackGrip, attackTurn } from './strike.mjs'
 import { createGripRig, smooth, SHIELD } from './rig.mjs'
@@ -60,7 +61,7 @@ export const isAttack = (row) => attacks.includes(row)
 export function playTime(row, dual) {
   return row[3] * (dual || !attacks.includes(row) || row[0] === 'bash' ? 1 : 0.74)
 }
-export function createPlayer(T, model) {
+export function createPlayer(T, model, shoulder = false) {
   const { actions, bones, root, hero, mix, X } = model,
     rig = createGripRig(T, model)
   const contact = heroContacts(T, hero, root, model.sex, null)
@@ -97,9 +98,10 @@ export function createPlayer(T, model) {
     ...['Left', 'Right'].flatMap((side) => ['UpLeg', 'Leg', 'Foot', 'ToeBase'].map((n) => bones[side + n])),
   ].filter(Boolean)
   const sampled = changed.map((o) => o.quaternion.clone())
+  const trial = shoulder ? shoulderTrial(T, model, curve, smooth, p, play, moves, rig) : null
   let standing = false
   let prev = ''
-  function play(row, dual, t, dt = 1 / 60) {
+  function play(row, dual, t, dt = 1 / 60, stage = false) {
     const [id, , clip, duration, cycles] = row,
       strike = attacks.includes(row),
       u = Math.min(1, t / playTime(row, dual))
@@ -167,7 +169,7 @@ export function createPlayer(T, model) {
     for (const a of arms) a.original.copy(a.bone.quaternion)
     root.position.setScalar(0)
     for (let i = 0; i < changed.length; i++) sampled[i].copy(changed[i].quaternion)
-    if (plant) legs.apply(id, u)
+    if (plant) legs.apply(id, u, trial)
     if (strike && id !== 'bash') {
       // 攻擊片段的前臂原本隨單手刀扭轉，解肘前回到一致的骨軸，避免跨過反向時翻轉。
       const follow = smooth(0.01, 0.11, u) * (1 - smooth(0.86, 0.99, u))
@@ -222,6 +224,8 @@ export function createPlayer(T, model) {
     if (!plant) contact.update(dt, 'MH_' + clip, true, false)
     if (!cycles || id === 'idle') settle(plant ? 1 : down ? smooth(0.68, 0.76, u) : 0)
     root.position.y += 0.55 * flight
+    p.reachEase = 0
+    p.leftRoll = -0.78
     p.outward = 0
     p.cast = 0
     p.throw = 0
@@ -443,6 +447,8 @@ export function createPlayer(T, model) {
       axis.lerp(v.set(0.48, -0.585, 0.76), rest)
       p.twist -= 1.1 * rest
     }
+    if (trial && dual) trial.pose(id, u, h, p)
+    if (stage) return
     rig.update(p)
     // 單手放低劍尖。按掌心實際高度回算俯角，修正握位受臂長約束產生的高度差。
     if (dual && id === 'fire' && u > 0.36 && u < 0.72) {
@@ -459,7 +465,7 @@ export function createPlayer(T, model) {
     }
     return rig.metrics
   }
-  return { rig, play, p }
+  return { rig, play: trial ? trial.play : play, rows: trial?.rows ?? moves, p }
 }
 
 // 單次出招按身體底面防穿地；倒下後以衣背、頭部及腿的最低點貼地，不把騰空壓扁。

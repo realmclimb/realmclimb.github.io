@@ -87,8 +87,11 @@ export function createGripRig(T, model) {
       wrist.copy(palm).applyQuaternion(rot).negate().add(point)
       return wrist.distanceTo(shoulder) - (L + H - 0.002)
     }
-    function shorten(point) {
-      const extra = wrist.distanceTo(shoulder) - (L + H - 0.002)
+    // 首次求解預留屈肘空間，讓手腕接近臂長上限時逐漸減速。
+    function shorten(point, ease = 0) {
+      let extra = wrist.distanceTo(shoulder) - (L + H - 0.002) + ease * 0.009
+      const width = ease * 0.022
+      if (width > 0 && Math.abs(extra) < width) extra = (extra + width) ** 2 / (4 * width)
       if (extra > 0) point.addScaledVector(v.subVectors(shoulder, wrist).normalize(), extra)
     }
     function align(bone, child, end, weight) {
@@ -156,7 +159,7 @@ export function createGripRig(T, model) {
     normal.crossVectors(tangent, axis).normalize()
     tangent.crossVectors(axis, normal)
     frame.setFromRotationMatrix(mat.makeBasis(normal, tangent, axis))
-    leftQ.copy(frame).multiply(q.setFromAxisAngle(z, -0.78))
+    leftQ.copy(frame).multiply(q.setFromAxisAngle(z, p.leftRoll ?? -0.78))
     rightQ.copy(frame).multiply(q.setFromAxisAngle(z, 0.52 + p.twist))
     off.copy(axis).multiplyScalar(-gap)
     const reachBoth = dual && p.left > 0.01
@@ -167,7 +170,7 @@ export function createGripRig(T, model) {
         if (excess > 0) grip.addScaledVector(v.subVectors(L.shoulder, L.wrist).normalize(), excess * p.left)
       }
       excess = Math.max(excess, R.reach(grip, rightQ))
-      if (p.right > 0) R.shorten(grip)
+      if (p.right > 0) R.shorten(grip, i === 0 ? p.reachEase : 0)
       if (excess < 0.00001) break
     }
     R.reach(grip, rightQ)

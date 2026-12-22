@@ -12,7 +12,7 @@ const get = (id) => document.getElementById(id)
 const params = new URLSearchParams(location.search)
 const sex = params.get('sex') === 'f' ? 'f' : 'm'
 const model = await actor(T, renderer, sex)
-const player = createPlayer(T, model)
+const player = createPlayer(T, model, params.get('motion') === 'gs')
 const scene = new T.Scene(),
   camera = new T.OrthographicCamera(-1.35, 1.35, 1.5, -1.5, 0.1, 40)
 scene.add(model.hero)
@@ -261,7 +261,7 @@ window.ex = {
   renderer,
   output,
   player,
-  moves,
+  moves: player.rows,
   scene,
   camera,
   zoom: (f, y = 0.92) => {

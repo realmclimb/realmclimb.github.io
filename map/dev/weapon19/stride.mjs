@@ -133,11 +133,12 @@ export function stride(T, model, curve, S, measure) {
     left.lock(soles[0])
     right.lock(soles[1])
   }
-  function apply(id, u) {
+  function apply(id, u, trial) {
     const triple = id === 'chain',
       origin = triple ? -0.16 : -0.112
     curve(triple ? combo : cleave, u, buf)
-    const [advance, sink, weight, turn] = buf
+    const [advance, sink, weight, baseTurn] = buf
+    const turn = triple && trial ? trial.hip(u) : baseTurn
     hip.quaternion
       .copy(hip.parent.getWorldQuaternion(q).invert())
       .multiply(r.setFromAxisAngle(v.set(0, 1, 0), turn))
