@@ -3,7 +3,7 @@ import { enableMapPKCE, getClient, ensureSession, withTimeout, SESSION_KEY } fro
 
 import { progressOf, seedBase } from './progress.mjs'
 import { failure, storedUser, tokenOf, freshCredential, awaitFresh, standing, recheckCredential, settle, UNKNOWN, WAITING } from './account_gate.mjs'
-import { stash, weigh, resume, putAway, commit, finish, levelOf, kindOf, loginOf, ownKey, syncKeys } from './backup.mjs'
+import { stash, weigh, resume, putAway, commit, finish, levelOf, kindOf, loginOf, ownKey, syncKeys, SPARE } from './backup.mjs'
 
 const FLOW = 'realm.map.oauth'
 const OWNER = 'realm.map.owner'
@@ -78,7 +78,7 @@ export function activate(store, uid, row, pick = null) {
   next.mp_svo = uid   // 起點就是雲端那一份：之後在本機玩出的變動才算新進度
   next[OWNER] = uid
   const away = pick?.use || pick?.asked ? putAway(store,uid,pick,row) : {set:{},drop:[]}
-  try { commit(store,{...next,...away.set},away.drop) }
+  try { commit(store,{...next,...away.set},away.drop,null,away.drop.length ? SPARE : 0) }
   catch (e) { if (!away.drop.length) throw e; commit(store,next) }   // 放不下沒選的那幾份：留在原位，下次再問
   finish(store,ownKey)
 }
@@ -445,11 +445,10 @@ export async function startAccount(job = {}) {
       localStorage.setItem(KIND,(linked(s.user) ? 'google:' : 'guest:')+active)
     }
   })
-  // 玩到一半才確定憑證作廢：不在戰鬥中突然重開，由 mp.js 停下來說明；還在標題畫面就直接重查。憑證留一份，重新載入後還會再試
+  // 玩到一半才確定憑證作廢：不在戰鬥中突然重開，由 mp.js 在右上角說明、進度照樣存在這台電腦；還在標題畫面就直接重查。憑證留一份，重新載入後還會再試
   function lost() {
     keep()
     if (document.getElementById('load')) { stopSync(); location.reload(); return }
-    stopSync('lost')
     window.dispatchEvent(new CustomEvent('rc:account-lost'))
     renewed(0).then(restored)
   }
@@ -475,12 +474,16 @@ export async function startAccount(job = {}) {
   if (!local) seedBase(localStorage, owned())
   window.RC_ACCOUNT = { get waiting() { return waiting }, cool, get log() { return seen.slice() } }
   return {
-    linked: !!label, local, used: waiting ? tokenOf(raw) : '',
+    linked: !!label, local, why: local ? why === 'user' || why === 'left' ? 'gone' : why : '', used: waiting ? tokenOf(raw) : '',
     mount(dialog) {
       const button = dialog.querySelector('#linkGoogle')
       menu = dialog.querySelector('#accountMenu')
-      menu.textContent = local ? '登入已失效，進度先存在這台電腦。要登入請回標題畫面。' : label || '訪客限此瀏覽器。綁定後，可在其他裝置用同一個 Google 帳號登入。'
-      button.hidden = !!label || local
+      // note＝現在沒有存上雲端的說明（mp.js 的 cloudNote）；空的就是一切正常。每次打開選單都重畫
+      this.paint = note => {
+        menu.textContent = note || label || '訪客限此瀏覽器。綁定後，可在其他裝置用同一個 Google 帳號登入。'
+        button.hidden = !!label || local || !!note
+      }
+      this.paint(local ? '進度只存在這台電腦。' : '')
       button.onclick = () => begin('link')
       const out = dialog.querySelector('#unlinkGoogle')
       if (out) { out.hidden = !label; out.onclick = logout }

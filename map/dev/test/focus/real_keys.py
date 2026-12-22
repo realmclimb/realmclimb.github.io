@@ -45,6 +45,9 @@ def main():
         get('d=>{for(const k in d)localStorage[k]=d[k]}', {'rc_cid': 'ca', 'rc_name': '旅人', 'rc_look': 'e30=', 'realm.map.owner': A, 'mp_uid': A, 'mp_sv': '5', 'mp_svc': '5',
             'dengjie-sb-auth': json.dumps(dict(access_token='x.y.z', refresh_token='r', expires_at=1, expires_in=1, token_type='bearer', user=dict(id=A, is_anonymous=True, identities=[], app_metadata={}, user_metadata={})))})
         p.goto(root + 'index.html?go&mp=1&q=low&gt=12&wx=clear', wait_until='domcontentloaded')
+        # 連不上雲端時標題會停下來，讓人自己按「先玩」（網址的 ?go 不會替他按）
+        p.wait_for_function("!document.getElementById('load')||bStart.onclick&&!bStart.disabled", timeout=90000, polling=200)
+        if get("!!document.getElementById('load')&&!load.classList.contains('ing')"): p.click('#bStart')
         try: p.wait_for_function("()=>!document.getElementById('load')&&window.__quest&&window.__inv?.SHOP&&window.__tut&&window.__ui?.char", timeout=300000, polling=500)
         except Exception:
             print('沒進到遊戲', get("[!!document.getElementById('load'),!!window.__quest,!!window.__inv,!!window.__tut,document.querySelector('#lstats')?.innerText,document.querySelector('#accountStatus')?.innerText]"), errors); p.screenshot(path=str(out / '沒進遊戲.png')); return 1

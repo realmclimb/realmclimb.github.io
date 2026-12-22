@@ -8,9 +8,9 @@ const guest = id => ({ id, is_anonymous: true }), member = id => ({ id, is_anony
 const text = user => JSON.stringify({ refresh_token: 'r-' + user.id, user })
 /* now：現在登入的人。refresh：換憑證的結果（帳號代號，或 error 代碼）。cloud：讀不讀得到雲端 */
 function open(data, { now = null, refresh = 'refresh_token_not_found', cloud = 'ok', raw = null, leaving = false, used = '' } = {}) {
-  const m = new Map(Object.entries(data)), X = { m, now, refresh, cloud, asked: [], backs: 0, signups: 0 }
+  const m = new Map(Object.entries(data)), X = { m, now, refresh, cloud, asked: [], backs: 0, signups: 0, told: [] }
   X.ready = createEntry({
-    ls: { get: k => m.has(k) ? m.get(k) : null, set: (k, v) => v == null ? m.delete(k) : m.set(k, v) }, raw, leaving: () => leaving, used, back: () => { X.backs++ },
+    ls: { get: k => m.has(k) ? m.get(k) : null, set: (k, v) => v == null ? m.delete(k) : m.set(k, v) }, raw, leaving: () => leaving, used, back: () => { X.backs++ }, tell: w => X.told.push(w),
     client: async () => ({
       auth: {
         lastRefreshFailure: { old: 1 }, getSession: async () => ({ data: { session: X.now && { user: X.now } } }), signInAnonymously: async () => { X.signups++ },
@@ -75,4 +75,10 @@ test('用過的憑證還在原位：完全不碰登入元件；另一個分頁�
   for (let i = 0; i < 3; i++) assert.equal(await x.ready(), false)
   x.m.set(AUTH, JSON.stringify({ refresh_token: 'r-new', user: guest(A) }))
   assert.equal(await x.ready(), true); assert.equal(x.asked.length, 0)
+})
+test('為什麼還沒接上，說給右上角聽：憑證作廢、登入的是別的帳號、別的帳號的雲端恢復了', async () => {
+  let x = open({ 'realm.map.owner': A }, { raw: text(guest(A)), refresh: 'over_request_rate_limit' }); await x.ready(); assert.deepEqual(x.told, [])
+  x.refresh = 'refresh_token_not_found'; await x.ready(); assert.equal(x.told.at(-1), 'gone')
+  x = open({ 'realm.map.owner': A }, { now: member(B), cloud: '斷線', raw: text(member(B)) }); await x.ready(); assert.equal(x.told.at(-1), 'other')
+  x.cloud = 'ok'; await x.ready(); await x.ready(); assert.equal(x.told.at(-1), 'back')
 })
