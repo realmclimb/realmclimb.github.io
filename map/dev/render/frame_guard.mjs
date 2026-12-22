@@ -270,9 +270,18 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   document.getElementById('rcGpu').after(label)
 
   let q, dpr, plan, clock, index, skip, notified = false
-  const api = { tick, select, fit, current:null, status:()=>({ hz:probe.hz, enabled, active:!!clock, level:index, last:!!plan&&index===plan.length-1 }) }
+  const api = { tick, select, fit, current:null, status:()=>({ hz:probe.hz, enabled, active:!!clock, level:index, last:!!plan&&step(1)<0 }) }
+  // 這一級在目前視窗裡實際的樣子：倍率不超過總像素上限
+  const seen = k => ({ ...plan[k], ratio:Math.min(plan[k].ratio,scaleFor(tiers[q],Infinity,innerWidth,innerHeight)) })
+  const equal = (a,b) => Object.keys(a).every(k=>a[k]===b[k])
+  // 往某方向走到下一個看得出差別的級別；沒有就回傳 -1
+  function step(direction) {
+    const now = seen(index)
+    for (let k=index+direction; k>=0 && k<plan.length; k+=direction) if (!equal(now,seen(k))) return k
+    return -1
+  }
   function apply() {
-    const state = api.current = plan[index]
+    const state = api.current = seen(index)
     const s = sun.shadow
     if (s.mapSize.x!==state.shadow) {
       s.mapSize.set(state.shadow,state.shadow)
@@ -284,8 +293,8 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
     skip = true
   }
   function change(direction) {
-    const next = index + direction
-    if (next < 0 || next >= plan.length) return false
+    const next = step(direction)
+    if (next < 0) return false
     index = next
     apply()
     if (!notified && direction>0) {
@@ -309,19 +318,13 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
       document.getElementById('rcFrameNotice')?.remove()
       return
     }
-    plan = levels(q,tiers,dpr,innerWidth,innerHeight)
+    plan = levels(q,tiers,dpr)
     clock = meter(q==='extreme'?75:100,change,probe)
     apply()
   }
-  // 視窗大小變了：只重算像素倍率，已經退掉的效果維持不變，拖曳視窗時不會反覆升降。
+  // 視窗大小變了：退檔進度記在不受視窗影響的表上，這裡只重新夾像素上限；放大再縮回也不會跳回已退掉的倍率。
   function fit() {
     if (!plan) return false
-    const same = (a,b) => Object.keys(a).every(k=>k==='ratio'||a[k]===b[k])
-    const old = plan[index], step = index - plan.findIndex(x=>same(x,old))
-    dpr = devicePixelRatio
-    plan = levels(q,tiers,dpr,innerWidth,innerHeight)
-    const from = plan.findIndex(x=>same(x,old)), last = plan.findLastIndex(x=>same(x,old))
-    index = from<0 ? Math.min(index,plan.length-1) : Math.min(from+step,last)
     apply()
     return true
   }
@@ -332,7 +335,7 @@ export function frameGuard(renderer, sun, tiers, initial, probe) {
   }
   function tick(ms,active) {
     if (!clock) return
-    if (devicePixelRatio!==dpr) fit()
+    if (devicePixelRatio!==dpr) select(q)
     if (!enabled) return
     if (!active || menu.open) { if (!skip) pause(); return }
     if (display.tick(ms)) {
