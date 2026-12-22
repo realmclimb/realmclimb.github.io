@@ -314,3 +314,75 @@ test('奔跑：野豬不再整段飄著，野鹿、岩羊的蹄子踩得住', as
     assert.ok(r.slip < 1, sp + JSON.stringify(r))
   }
 })
+
+test('夜鉤猞登場：三秒內演完，踏地那格吼聲揚塵震動一次，咆哮時眼睛看前方，不傷人、不穿地', async () => {
+  const S = flat,
+    m = await S.spawn('lynx'),
+    p = probe(m),
+    c = m.cb
+  S.env.window.RC_SAFE = false
+  aim(S, m, 14)
+  // 照 __demo.lynx 的設定
+  Object.assign(c, { st: 'roam', agg: false, introT: 2.9, show: 'roar', showT: 0 })
+  S.falls.length = S.hits.length = 0
+  S.CB.shake = 0
+  const chin = p.bone('head'),
+    dir = new T.Vector3(),
+    q = new T.Quaternion()
+  // 靜止姿勢頭部的正前方，換到頭骨座標，之後每格轉回來看俯仰
+  const rest = await S.spawn('lynx')
+  rest.rig.skin.skeleton.pose()
+  rest.g.rotation.set(0, 0, 0)
+  rest.g.updateMatrixWorld(true)
+  const face = new T.Vector3(0, 0, 1).applyQuaternion(probe(rest).bone('head').getWorldQuaternion(q).invert())
+  S.MOBS.length = 0
+  S.MOBS.push(m)
+  let frames = 0
+  const pitch = [] // 待機 4～20 度；原片咆哮 50～60 度
+  while (c.introT > 0 && frames < 400) {
+    S.tick()
+    frames++
+    const r = p.read(1 / 60, true)
+    assert.ok(r.low > -0.03 && r.low < 0.08, `第 ${frames} 格離地 ${r.low}`)
+    if (frames / 60 > 0.95 && frames / 60 < 2.1) pitch.push((Math.asin(dir.copy(face).applyQuaternion(chin.getWorldQuaternion(q)).y) * 180) / Math.PI)
+  }
+  assert.ok(frames / 60 > 2 && frames / 60 <= 3, '總長 ' + frames / 60)
+  assert.equal(c.st, 'chase')
+  assert.equal(c.show, null)
+  assert.equal(S.hits.length, 0)
+  assert.equal(S.falls.length, 1)
+  assert.ok(S.CB.shake > 0)
+  pitch.sort((a, b) => a - b)
+  assert.ok(pitch[0] > 0 && pitch.at(-1) < 32, `咆哮時頭部俯仰 ${pitch[0].toFixed(0)}～${pitch.at(-1).toFixed(0)} 度`)
+})
+
+test('夜鉤猞重受擊：縮身撐住再站回來，硬直結束不瞬移；輕受擊維持原片', async () => {
+  const S = flat
+  for (const dur of [0.4, 0.6, 1.3]) {
+    const m = await S.spawn('lynx'),
+      p = probe(m),
+      c = m.cb
+    S.env.window.RC_SAFE = false
+    c.agg = true
+    c.st = 'chase'
+    for (let i = 0; i < 20; i++) ((c.cd = 99), aim(S, m, 5), S.tick())
+    const y = p.read().at.crown.y
+    S.mobStagger(m, dur)
+    let low = 9, last, jump = 0
+    for (let i = 0; i < dur * 60 + 6; i++) {
+      c.cd = 99
+      S.tick()
+      const now = p.local(p.read())
+      if (c.st === 'stag') {
+        assert.equal(m.rig.os.n, 'L_leopard_sesuo')
+        low = Math.min(low, now.crown[2])
+      } else for (const k in now) jump = Math.max(jump, Math.hypot(...now[k].map((v, j) => v - last[k][j])))
+      last = now
+    }
+    assert.ok(low < y - 0.7, `硬直 ${dur} 頭只低了 ${y - low}`)
+    assert.ok(jump < 0.3, `硬直 ${dur} 接回跳 ${jump}`)
+    S.mobStagger(m, 0.2)
+    S.tick()
+    assert.equal(m.rig.os.n, 'L_hitL')
+  }
+})

@@ -2618,14 +2618,14 @@ let WOLFMOD=null;const WOLF_NEAR=35;
 // 12-14 四足 Meshy 近景播放（Astra 模組）：灰狼、野豬（PR #32 T11），物種資料各自載入，失敗的物種退回舊播放。?oldwolf 全部關閉
 // 12-22 fall：近景死亡改用 Meshy 倒地原片（一挨刀就失衡，0.7 秒落地；原本的片段先站 0.8 秒）。鍵＝遊戲播的死亡片段名，n＝原片、side＝往哪邊倒，
 //   cut～：野豬原片末段頭腳懸空，從 cut 秒起花 mix 秒接到原本片段的 at 秒（側躺姿勢）。遠景仍播原片段，由 MOB_CLIP 的 fallOff 跳過站著的那段。
-const QSP={wolf:{ms:'c/wolf_meshy.json',sup:'c/wolf_support.json',idle:'M_wolf_idle',fall:{wolf_deathL:{n:'M_wolf_dead',side:1},wolf_deathR:{n:'M_wolf_dead',side:-1}}},boar:{ms:'c/boar_meshy.json',sup:'c/boar_support.json',base:'boarRig',fall:{boar_deathL:{n:'B_wolf_dead',side:1,cut:.42,mix:.26,at:1.24},boar_deathR:{n:'B_wolf_dead',side:-1,cut:.42,mix:.26,at:1.24}},alias:{boar_charge:'B_charge',boar_spin:'B_spin',boar_kick:'B_kick'}},lynx:{ms:'c/lynx_meshy.json',sup:'c/lynx_support.json',base:'lynxRig',alias:{tiger_swipe:'tiger_swipe'}}};   /* 12-15 Astra T15（#42）：爪擊走別名表，依戰鬥狀態對時 */   /* 夜鉤猞 PR #35（T12）：species 以 species.mjs 的 lynxRig 為底再合併校正檔 */
-async function wolfModInit(){if(/oldwolf/.test(location.search))return;try{const[R,L,Pn,S]=await Promise.all([import('./dev/animation/wolf_rig.mjs'),import('./dev/animation/locomotion.mjs'),import('./dev/animation/pounce.mjs'),import('./dev/animation/species.mjs')]);mobFloor=R.terrainHeight(G,NX,NY,R_STEP);WOLFMOD={R,L,Pn,S,sp:{}};try{[WOLFMOD.MM,WOLFMOD.HO,WOLFMOD.FC]=await Promise.all([import('./dev/animation/mob_motion.mjs'),import('./dev/animation/handoff.mjs'),import('./dev/animation/fall_clip.mjs')])}catch(e){console.log('mob motion fail',e.message)}   /* 12-15 Astra T19b：野豬、夜鉤猞近景 Meshy 全身律動＋逐腳修正 */
- await Promise.all(Object.entries(QSP).map(async([sp,q])=>{try{const[ms,sup]=await Promise.all([loadJSON(q.ms),loadJSON(q.sup)]);WOLFMOD.sp[sp]={ms,clips:sup.clips,species:sup.species?Object.assign({},q.base&&WOLFMOD.S[q.base]||{},sup.species):null,idle:sup.idle?sup.idle.name:(sup.species&&sup.species.clips&&sup.species.clips.idle)||q.idle,alias:q.alias||null,fall:q.fall||null}}catch(e){console.log('quad anim fail',sp,e.message)}}))}catch(e){console.log('wolf anim fail',e.message);WOLFMOD=null}}
+const QSP={wolf:{ms:'c/wolf_meshy.json',sup:'c/wolf_support.json',idle:'M_wolf_idle',fall:{wolf_deathL:{n:'M_wolf_dead',side:1},wolf_deathR:{n:'M_wolf_dead',side:-1}}},boar:{ms:'c/boar_meshy.json',sup:'c/boar_support.json',base:'boarRig',fall:{boar_deathL:{n:'B_wolf_dead',side:1,cut:.42,mix:.26,at:1.24},boar_deathR:{n:'B_wolf_dead',side:-1,cut:.42,mix:.26,at:1.24}},alias:{boar_charge:'B_charge',boar_spin:'B_spin',boar_kick:'B_kick'}},lynx:{ms:'c/lynx_meshy.json',sup:'c/lynx_support.json',base:'lynxRig',cower:'L_leopard_sesuo',alias:{tiger_swipe:'tiger_swipe'}}};   /* 12-15 Astra T15（#42）：爪擊走別名表，依戰鬥狀態對時 */   /* 夜鉤猞 PR #35（T12）：species 以 species.mjs 的 lynxRig 為底再合併校正檔 */
+async function wolfModInit(){if(/oldwolf/.test(location.search))return;try{const[R,L,Pn,S]=await Promise.all([import('./dev/animation/wolf_rig.mjs'),import('./dev/animation/locomotion.mjs'),import('./dev/animation/pounce.mjs'),import('./dev/animation/species.mjs')]);mobFloor=R.terrainHeight(G,NX,NY,R_STEP);WOLFMOD={R,L,Pn,S,sp:{}};try{[WOLFMOD.MM,WOLFMOD.HO,WOLFMOD.FC,WOLFMOD.SH]=await Promise.all([import('./dev/animation/mob_motion.mjs'),import('./dev/animation/handoff.mjs'),import('./dev/animation/fall_clip.mjs'),import('./dev/animation/show.mjs')])}catch(e){console.log('mob motion fail',e.message)}   /* 12-15 Astra T19b：野豬、夜鉤猞近景 Meshy 全身律動＋逐腳修正 */
+ await Promise.all(Object.entries(QSP).map(async([sp,q])=>{try{const[ms,sup]=await Promise.all([loadJSON(q.ms),loadJSON(q.sup)]);WOLFMOD.sp[sp]={ms,clips:sup.clips,species:sup.species?Object.assign({},q.base&&WOLFMOD.S[q.base]||{},sup.species):null,idle:sup.idle?sup.idle.name:(sup.species&&sup.species.clips&&sup.species.clips.idle)||q.idle,alias:q.alias||null,fall:q.fall||null,cower:q.cower||null}}catch(e){console.log('quad anim fail',sp,e.message)}}))}catch(e){console.log('wolf anim fail',e.message);WOLFMOD=null}}
 function wolfRigMake(g,cbx,sp){const Q=WOLFMOD.sp[sp];const model=g.children[0],off=model.position.y;
  if(Q.fall&&WOLFMOD.FC)for(const k in Q.fall){const f=Q.fall[k];f.clip=f.clip||f.n+(f.side<0?'_R':'_L');if(!Q.ms[f.clip])try{Q.ms[f.clip]=WOLFMOD.FC.fallClip(THREE,model,Q.ms[f.n],f.side)}catch(e){console.log('fall clip fail',sp,e.message);Q.fall=null;break}}   /* 同物種只整理一次 */
  const r=Q.species?WOLFMOD.R.wolfRig(THREE,g,Object.assign({},cbx||{},Q.ms),model,Q.species):WOLFMOD.R.wolfRig(THREE,g,Object.assign({},cbx||{},Q.ms),model);
  if(WOLFMOD.MM&&(sp==='boar'||sp==='lynx')&&!/oldmob/.test(location.search))try{r.mob=WOLFMOD.MM.mobMotion(THREE,r,model,sp,!!motion);if(!r.mob.corrected)r.mob=null}catch(e){console.log('mob motion init fail',sp,e.message);r.mob=null}   /* 要在 model.position.y=off 之前建（靜姿基準）；?oldmob 關掉 */
- r.gap=WOLFMOD.R.skinGap(THREE,r.skin);model.position.y=off;r.off=off;r.on=false;r.idleName=Q.idle;r.alias=Q.alias;r.fall=WOLFMOD.FC?Q.fall:null;r.hand=WOLFMOD.HO?WOLFMOD.HO.handoff(THREE,g,r.skin,g.getObjectByName('root')):null;
+ r.gap=WOLFMOD.R.skinGap(THREE,r.skin);model.position.y=off;r.off=off;r.on=false;r.idleName=Q.idle;r.alias=Q.alias;r.fall=WOLFMOD.FC?Q.fall:null;r.cower=WOLFMOD.SH&&Q.cower&&r.actions[Q.cower]?Q.cower:null;r.bow=WOLFMOD.SH?WOLFMOD.SH.bow(THREE,g):null;r.hand=WOLFMOD.HO?WOLFMOD.HO.handoff(THREE,g,r.skin,g.getObjectByName('root')):null;
  r.gait=motion&&sp==='wolf'?motion.wolfGait(THREE,r,Q.clips):WOLFMOD.L.gait(THREE,r,Q.clips);r.px_=null;r.prox={X:0,Y:0,head:0};r.pnClips=sp==='wolf'?PNCLIP:sp==='lynx'?LYNX_PN:null;r.pn=r.pnClips?(sp==='lynx'?WOLFMOD.Pn.pounce(THREE,r,r.prox,()=>{},WOLFMOD.Pn.lynxPounce):WOLFMOD.Pn.pounce(THREE,r,r.prox,()=>{})):null;r.mode=null;r.os=null;return r}   /* 撲擊模組：灰狼、夜鉤猞 */
 const PNCLIP={wolf_bite:1,wolf_leap:1},LYNX_PN={tiger_lunge:'line',tiger_pounce:'leap'};   /* 12-15 夜鉤猞低撲、飛撲走撲擊模組（Astra T14） */
 function wolfDrive(m,dt,dP){
@@ -2633,7 +2633,7 @@ function wolfDrive(m,dt,dP){
  // 延用倒地停留時間，退場時整體隱藏，避免讓軀體逐漸穿過坡面。
  model.visible=!(m.cb?.st==='dead'&&m.cb.sink>0)
  if(!model.visible)return
- r.hand?.restore()
+ r.hand?.restore();r.bow?.restore()
  wolfPose(m,dt,dP)
  if(!r.on)return
  const floor=r.floor||(r.floor=(x,z)=>r.nb.wk.length||r.nb.pl.length?r.ha(x,z):mobFloor(x,z))
@@ -2655,6 +2655,13 @@ function wolfPose(m,dt,dP){const r=m.rig;if(!r)return;const model=m.g.children[0
  r.my=m.y;const c=m.cb,NB=walkNear(m.X,m.Y,2.5,r.nb||(r.nb={pl:[],wk:[]})),ha=r.ha||(r.ha=(x,z)=>walkTop(x+600,550-z,r.my+.6,r.nb)),gy=m.y-(c&&c.sink||0);
  let dist=r.px_===null?0:Math.hypot(m.X-r.px_,m.Y-r.py_);r.px_=m.X;r.py_=m.Y;if(dist>3){dist=0;r.hand?.reset();r.gait.reset();if(r.mode==='mob'){r.mob.reset();r.mode=null}}   /* 跳位時新模組的鎖腳錨點也要清（Codex #52） */   /* 傳送、重生：不當成一格跑了好幾公尺 */
  const M=c&&c.mv&&c.moves[c.mv],atk=r.pn&&c&&M&&r.pnClips[c.mv]&&(c.st==='wind'||c.st==='strike'||c.st==='recover');
+ const sh=c&&c.show&&WOLFMOD.SH&&WOLFMOD.SH.SHOWS[c.show]
+ if(sh&&r.actions[sh.parts[0][0]]){   /* 演出（登場咆哮）：照演出計時取原片，貼地由 settle 以整張皮量 */
+  const a=WOLFMOD.SH.showAt(c.show,c.showT)
+  if(r.mode==='mob')r.mob.reset();if(r.mode==='pn'&&r.pn)r.pn.restore();if(r.mode!=='show')r.gait.reset();r.mode='show';r.os={key:'show'+a.part}
+  r.sample(a.clip,Math.min(a.time,r.duration(a.clip)-1e-3));m.g.position.y=0;m.g.updateMatrixWorld(true);m.g.position.y=gy-r.minY();m.g.updateMatrixWorld(true)
+  r.bow.apply(WOLFMOD.SH.bowAt(c.show,c.showT),m.g.rotation.y,WOLFMOD.SH.shakeAt(c.show,c.showT));r.pst=c.st;return}
+ if(r.mode==='show'){r.mode=null;r.os=null}
  if(r.mob&&mobDrive(m,r,model,c,M,dt,dist,gy,ha))return;
  if(atk){if(r.mode!=='pn'||(c.st==='wind'&&r.pst!=='wind')){r.gait.reset();r.pn.play(Object.assign({},M,{wind:c.wind}),M.shape==='leap'?Math.hypot(c.lx-m.X,c.ly-m.Y):M.dash);r.mode='pn';r.hit=false;r.fin=false}
   r.pn.step(dt);if(!r.hit&&c.hitDone&&!c.miss&&!c.dodged){r.hit=true;r.pn.contact()}if(!r.fin&&c.st==='recover'){r.fin=true;r.pn.finish()}
@@ -2663,6 +2670,7 @@ function wolfPose(m,dt,dP){const r=m.rig;if(!r)return;const model=m.g.children[0
  const la=m.la,fd=c&&c.st==='dead'&&la&&r.fall&&r.fall[la.n]||null,an=fd?fd.clip:la&&r.alias&&r.alias[la.n]&&r.actions[r.alias[la.n]]?r.alias[la.n]:null,one=c&&la&&la.once&&!(r.pnClips&&r.pnClips[la.n])&&(an||r.actions[la.n])&&c.st!=='chase'&&c.st!=='roam';
  if(one){if(!r.os||r.os.la!==la){r.os={n:an||la.n,al:!!an&&!fd,la,t:fd?0:la.off||0,from:r.last||r.idleName,ft:r.lt||0,a:r.hand?1:0,key:'os'+(r.osn=(r.osn||0)+1)};r.gait.reset()}const o=r.os;
   if(o.al&&M&&c.mv===la.n&&(c.st==='wind'||c.st==='strike'||c.st==='recover')){const o0=M.off||0,S=o0+M.wind;o.t=c.st==='wind'?o0+M.wind*CL(c.t/(c.wind||M.wind),0,1):c.st==='strike'?S+Math.min(c.t,M.strike):S+M.strike+M.recover*CL(c.t/(c.rec||M.recover),0,1);o.t=Math.min(o.t,r.duration(o.n)-1e-3)}   /* 12-14 Astra T13：近景新攻擊片段依戰鬥狀態直接取時間（狂暴縮短預備、收招也對得上） */
+  else if(r.cower&&c.st==='stag'&&c.stagD>=.35&&la.n===c.hitH){if(o.n!==r.cower){o.n=r.cower;o.key+='c'}o.t=WOLFMOD.SH.cower(c.t,c.stagD)}   /* 12-22 重受擊與僵直：縮身，撐到硬直結束前站回來 */
   else o.t=Math.min(o.t+dt*(la.ts||1),fd&&fd.cut?fd.cut+r.duration(la.n)-fd.at-1e-3:r.duration(o.n)-1e-3);o.a=Math.min(1,o.a+dt/.12);
   if(fd&&fd.cut&&o.t>fd.cut){r.sample(la.n,fd.at+o.t-fd.cut);if(!o.tail){o.tail=fd.mix;o.key+='b'}}   /* 兩段逐骨內插時後腿差近半圈，會中途換邊甩 1 公尺；改由接續層從定住的姿勢混過去 */
   else r.sample(o.from,o.ft,o.n,o.t,o.a);
@@ -4918,6 +4926,11 @@ function deerFlee(m,A,d,face,dt){
  }
  locoAnim(m);return true
 }
+// 12-22 夜鉤猞登場前掌重踏那一格：吼聲、揚塵、鏡頭震動一起來。只有畫面與聲音，不碰任何人的生命與操作。
+function showBeat(m){const c=m.cb;c.roared=true;mobCry(m,true);
+ const fx=Math.sin(m.head),fy=Math.cos(m.head),g=E(m.X+fx*1.9,m.Y+fy*1.9,gridH(m.X+fx*1.9,m.Y+fy*1.9)+.15);
+ dust(g,8,.7,2.4,.9,0xb0a080,2.6,.5);if(skillFX)skillFX.feedback('fall',_hp.copy(g));
+ const d=Math.hypot(P.X-m.X,P.Y-m.Y);if(d<26)CB.shake=Math.max(CB.shake,.05*(1-d/30))}
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
 function cbMob(m,dt){const c=m.cb;if(!c)return false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
@@ -4958,7 +4971,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
  if(!(c.lift>.3)&&c.capW){const g=capGap(m,m.X,m.Y);if(g<0){   /* 12-14 Codex #3：衝刺、撲咬中也不能疊在主角身上（騰空時例外，落地後再推開）；12-15 改膠囊，每格最多推 0.25 m 免得跳 */
   const fx=Math.sin(m.head),fy=Math.cos(m.head),al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy,push=Math.min(-g,.25),px=m.X+ux*push,py=m.Y+uy*push;
   if(mobFree(px,py,m)){m.X=px;m.Y=py}m.v1=Math.min(m.v1||0,1.2)}}
- if(c.introT>0){c.introT-=dt;const fa=Math.atan2(P.X-m.X,P.Y-m.Y);mobTurn(m,CL(ang(fa-m.head),-dt*4,dt*4));if(c.introT<=1e-6){c.introT=0;c.agg=true;c.st='chase';c.t=0;mobCry(m,true)}return true}   /* 12-16 菁英現身：先面對玩家對峙，時間到才進攻 */
+ if(c.show){const t=c.showT||0;c.showT=t+dt;const s=WOLFMOD?.SH?.SHOWS[c.show];if(!s||c.showT>=s.length||c.hp<=0)c.show=null;else if(t<s.beat&&c.showT>=s.beat)showBeat(m)}
+ if(c.introT>0){c.introT-=dt;const fa=Math.atan2(P.X-m.X,P.Y-m.Y);mobTurn(m,CL(ang(fa-m.head),-dt*4,dt*4));if(c.introT<=1e-6){c.introT=0;c.agg=true;c.st='chase';c.t=0;c.show=null;if(!c.roared)mobCry(m,true);c.roared=false}return true}   /* 12-16 菁英現身：先面對玩家對峙，時間到才進攻 */
  if(c.st==='roam'){
   c.waitT=0
   // 同群可能分散在出生圈兩端。超出脫戰線時不能留下 agg，否則會一直跳過遊走。
@@ -6197,7 +6211,7 @@ window.__demo=Object.assign(window.__demo||{},{lynx(on,X,Y){window.__lynxWant={o
    if(spare)[x,y]=spare}
   m.X=x;m.Y=y;m.y=mobSupport(x,y,m,gridH(x,y)+.05);m.hx=x;m.hy=y;m.head=Math.atan2(P.X-x,P.Y-y)
   m.v1=0;m.st='idle';m.t=2.4;m.bfOk=false;mobAnim(m,m.cb.idle,.3)}
- const c=m.cb;if(c){c.hp=c.max;c.st='roam';c.agg=false;c.introT=X!==undefined?2.4:0;if(!c.introT)c.agg=true;c.immune=0;c.noRespawn=1}}}});
+ const c=m.cb;if(c){c.hp=c.max;c.st='roam';c.agg=false;c.introT=X!==undefined?2.9:0;c.show=c.introT?'roar':null;c.showT=0;if(!c.introT)c.agg=true;c.immune=0;c.noRespawn=1}}}});
 // 一般遊走仍在出生地周圍挑點。碰壁後先試能轉過去、前方有路的方向，
 // 不再只試出生圓內的點（靠圓周遇牆時，能走的方向有時全部在圓外）。
 function roamTarget(m,land){

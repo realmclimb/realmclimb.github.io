@@ -2187,6 +2187,11 @@ function deerFlee(m,A,d,face,dt){
  }
  locoAnim(m);return true
 }
+// 12-22 夜鉤猞登場前掌重踏那一格：吼聲、揚塵、鏡頭震動一起來。只有畫面與聲音，不碰任何人的生命與操作。
+function showBeat(m){const c=m.cb;c.roared=true;mobCry(m,true);
+ const fx=Math.sin(m.head),fy=Math.cos(m.head),g=E(m.X+fx*1.9,m.Y+fy*1.9,gridH(m.X+fx*1.9,m.Y+fy*1.9)+.15);
+ dust(g,8,.7,2.4,.9,0xb0a080,2.6,.5);if(skillFX)skillFX.feedback('fall',_hp.copy(g));
+ const d=Math.hypot(P.X-m.X,P.Y-m.Y);if(d<26)CB.shake=Math.max(CB.shake,.05*(1-d/30))}
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
 function cbMob(m,dt){const c=m.cb;if(!c)return false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
@@ -2227,7 +2232,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
  if(!(c.lift>.3)&&c.capW){const g=capGap(m,m.X,m.Y);if(g<0){   /* 12-14 Codex #3：衝刺、撲咬中也不能疊在主角身上（騰空時例外，落地後再推開）；12-15 改膠囊，每格最多推 0.25 m 免得跳 */
   const fx=Math.sin(m.head),fy=Math.cos(m.head),al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy,push=Math.min(-g,.25),px=m.X+ux*push,py=m.Y+uy*push;
   if(mobFree(px,py,m)){m.X=px;m.Y=py}m.v1=Math.min(m.v1||0,1.2)}}
- if(c.introT>0){c.introT-=dt;const fa=Math.atan2(P.X-m.X,P.Y-m.Y);mobTurn(m,CL(ang(fa-m.head),-dt*4,dt*4));if(c.introT<=1e-6){c.introT=0;c.agg=true;c.st='chase';c.t=0;mobCry(m,true)}return true}   /* 12-16 菁英現身：先面對玩家對峙，時間到才進攻 */
+ if(c.show){const t=c.showT||0;c.showT=t+dt;const s=WOLFMOD?.SH?.SHOWS[c.show];if(!s||c.showT>=s.length||c.hp<=0)c.show=null;else if(t<s.beat&&c.showT>=s.beat)showBeat(m)}
+ if(c.introT>0){c.introT-=dt;const fa=Math.atan2(P.X-m.X,P.Y-m.Y);mobTurn(m,CL(ang(fa-m.head),-dt*4,dt*4));if(c.introT<=1e-6){c.introT=0;c.agg=true;c.st='chase';c.t=0;c.show=null;if(!c.roared)mobCry(m,true);c.roared=false}return true}   /* 12-16 菁英現身：先面對玩家對峙，時間到才進攻 */
  if(c.st==='roam'){
   c.waitT=0
   // 同群可能分散在出生圈兩端。超出脫戰線時不能留下 agg，否則會一直跳過遊走。
