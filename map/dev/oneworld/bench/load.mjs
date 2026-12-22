@@ -18,7 +18,7 @@ const mark = (id, x, y) => { let m = sentAt.get(id); if (!m) sentAt.set(id, (m =
 const got = (id, x, y, tier) => { const t = sentAt.get(id)?.get(x * 65536 + y); if (t !== undefined && measuring) { const d = performance.now() - t; (lat[tier] || lat.all).push(d); if (tier) lat.all.push(d) } }
 const pre = i => 'mjk3l0aaa-' + String(i).padStart(4, '0'), uid = i => '11111111-1111-4111-8111-' + String(i).padStart(12, '0')
 function client(i) {
-  const plaza = o.dist === 'plaza' || (o.dist === 'six' && i % 10 < 6), sample = i % Math.max(1, Math.floor(o.n / 8)) === 0 && i / Math.max(1, Math.floor(o.n / 8)) < 8
+  const plaza = o.dist === 'same' ? 'same' : o.dist === 'plaza' || (o.dist === 'six' && i % 10 < 6), sample = i % Math.max(1, Math.floor(o.n / 8)) === 0 && i / Math.max(1, Math.floor(o.n / 8)) < 8
   const c = { i, w: walker(i, plaza, o.always), hz: 10, tick: 0, slot: 0, ok: false, own: new Map(), next: 0, seq: 0, last: 0, hb: 0, frame: 0 }, ws = new WebSocket('ws://127.0.0.1:' + port, { perMessageDeflate: false }); c.ws = ws
   const meta = { g: 'm1', n: '玩家' + i, k: LOOK, style: 'plain', cloak: '', cosmetics: 0, lv: 5, mv: 7, tt: null, ci: null, enchant: null }
   ws.on('open', () => ws.send(JSON.stringify(o.mode === 'new' ? { t: 'hello', v: 2, peer: pre(i), uid: uid(i), d: meta } : { t: 'hello', v: 1, peer: pre(i), tab: pre(i), uid: uid(i), guest: false, kind: 'viewer' })))

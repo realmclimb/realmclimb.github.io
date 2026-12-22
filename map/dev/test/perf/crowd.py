@@ -18,7 +18,7 @@ KEEP = ('/SW', 'cloak', 'wolf_', 'index.json')
 
 
 @contextmanager
-def game(q='low', w=1280, h=640, light=True):
+def game(q='low', w=1120, h=560, light=True):
     http = ThreadingHTTPServer(('127.0.0.1', 0), partial(smoke.Local, directory=str(smoke.ROOT)))
     threading.Thread(target=http.serve_forever, daemon=True).start()
     files = smoke.scripts()
@@ -50,8 +50,9 @@ COST = """async()=>{const d=__dbg,C=d.crowd,T=window.__mpTick,ti=[];window.__mpT
 
 
 def shot(a, path, p, t, fov=45, frames=2):
+    if Path(path).exists(): return   # 已經拍好的不重拍（記憶體不足重來時接著拍）
     a.evaluate("([p,t,fov,n])=>{const d=__dbg;d.shot={p,t,fov};NR(0);d.frame(n,.033);NR(1)}", [p, t, fov, frames])
-    a.screenshot(path=str(path), type='jpeg', quality=88)
+    a.screenshot(path=str(path), type='jpeg', quality=88, timeout=180000)
 
 
 def enter(a, quality='high'):
