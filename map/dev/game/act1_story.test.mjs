@@ -92,3 +92,17 @@ test('第二幕證據鏈：每一樣證據都有來處，也都用得上', () =>
   // 拓片是玩家自己拓的，不再叫「真本」
   assert.doesNotMatch(JSON.stringify(act2) + HTML, /真本/)
 })
+
+test('第一幕結尾卡：查到什麼、下一步去哪，照選擇換句，不出現技術詞', async () => {
+  const { cardOf } = await import('./act_end.mjs')
+  const flat = (c) => [c.act, c.title, ...c.known, c.unknown, c.next, c.rest].join('')
+  const clear = flat(cardOf({ flags: { reply: 'clear' } })), partial = flat(cardOf({ flags: { reply: 'partial' } })), none = flat(cardOf())
+  assert.match(clear, /主爐要換零件。」/)
+  assert.match(partial, /只抄到半句/)
+  for (const t of [clear, partial, none]) {
+    assert.match(t, /薩洛坡頂/) // 主線 05 第一步的地點
+    assert.doesNotMatch(t, /[A-Za-z0-9]|主線|任務|存檔|載入|版本|系統|undefined/)
+  }
+  assert.match(act2.quests['05'].steps[0].text, /薩洛坡頂/)
+  assert.match(HTML, /id==='act1Complete'\)\{QLYNX=false;.*actEnd\(e\.flags\)/)
+})

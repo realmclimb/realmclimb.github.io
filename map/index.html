@@ -8921,7 +8921,7 @@ function qPlay(e){const id=e.id;
   toast('菁英「夜鉤猞」現身！');setTimeout(()=>{const h=window.__healAdvice?window.__healAdvice():[];toast('提示：地面出現預警時翻滾閃開；牠撲空後有破綻。'+(h.length?'生命不足時'+h.join('，或')+'。':(gameInput?.label('guard')==='—'?'':'按住 '+(gameInput?.label('guard')||'右鍵')+' 格擋，')+'生命不足時先拉開距離。'))},2500)   /* 12-17 T119 A1／A12：只提示真的能用的回復（按鍵列上的治癒之光、背包裡的藥水），舊的「切技能組」已移除 */   /* 12-16 Astra T84 P2：治療要 Lv.4 才學會，依等級提示 */}   /* T36 建議：打菁英前提示閃避與治療 */
  else if(id==='lumiTakesGavin')toast('露米扶著蓋文回城了。你先走北門，去藥草屋報信。')
  else if(id.startsWith('a2')||id==='act2Complete')a2Play(e)
- else if(id==='act1Complete'){QLYNX=false;window.RC_AUDIO?.story?.('ending');setTimeout(()=>toast('第一幕〈信落艾柏〉完成'),1500)}}   /* 12-17 第一幕結尾曲播一次 */
+ else if(id==='act1Complete'){QLYNX=false;window.RC_AUDIO?.story?.('ending');actEnd(e.flags)}}   /* 12-17 第一幕結尾曲播一次 */
 // 12-18 製作人：夜鉤猞依任務進度出現。還沒打到夜鉤猞：大地圖不標、野外不生成；任務中照劇情登場（QLYNX）；
 // 打倒之後（主線 04 擊倒步驟已過，或主線 04 已完成）常駐在原出生地遊走，死後照一般規則重生，大地圖也標出來。
 // 夜鉤猞不在多人野獸同步名單（mobsync 只同步狼、豬、鹿），每個玩家各自一隻，所以只看自己的進度就好。
@@ -9038,6 +9038,9 @@ function soloTick(){if(!A1C||!QST)return;const want=A1C.soloOf(QST.view());
   if(m.solo!==want||!m.hide)continue;
   const S=A1C.SOLO.find(q=>q.id===want),[X,Y]=mobSpot(S.x,S.y,5);m.X=X;m.Y=Y;m.y=mobSupport(X,Y,m,gridH(X,Y)+.05);m.hx=X;m.hy=Y;m.rad=2;m.head=Math.atan2(P.X-X,P.Y-Y)+1.2;
   m.v1=0;m.st='idle';m.t=2;m.bfOk=false;m.hide=false;m.g.visible=true;c.hp=c.max;c.st='roam';c.agg=false;c.pz=null;c.sink=0;c.t=0;c.introT=0;c.immune=0;c.noRespawn=1;mobAnim(m,c.idle,.3)}}
+// 12-22 第一幕結尾卡（dev/game/act_end.mjs）：查到什麼、下一步去哪。模組載不到就退回原本那一行提示
+let ACTEND=null;
+function actEnd(flags){import('./dev/game/act_end.mjs').then(m=>{ACTEND=ACTEND||m.mountActEnd({busy:()=>!!window.RC_MODAL||CB.dead||inCombat()||mmBig,onModal(open){panelSound(open);window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});window.__actEnd=ACTEND;ACTEND.show(m.cardOf({flags}))}).catch(e=>{console.log('act end fail',e.message);toast('第一幕〈信落艾柏〉完成')})}
 // 地上的信（暫代：一張白紙片，同第二幕 08 的紙屑；待建模信封）
 let A1LETTER=null;
 function letterTick(){const on=!!(qMk&&qMk.target==='letter');if(!on&&!A1LETTER)return;
