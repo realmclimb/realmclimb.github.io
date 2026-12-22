@@ -18,8 +18,8 @@ const der = (patch, lv = 5) => V.derive(st(patch), lv)
 
 test('六項能力：百分比從第 6 點起算，生命、體力、魔力、耗體懲罰沿用原公式', () => {
   const d = der({ str: 25, agi: 35, acc: 25, int: 25, luk: 25, end: 15 })
-  close(d.dmgMul, 1.2) // 力量 +1%／點
-  close(d.spellMul, 1.2) // 智力 +1%／點
+  close(d.dmgMul, 1.25) // 力量每點物理攻擊 +1.25（製作人 12-23）
+  close(d.spellMul, 1.25) // 智力每點魔法攻擊 +1.25
   close(d.throwMul, 1.2) // 命中：遠程 +1%／點
   close(d.crit, 0.07) // 命中：暴擊率 5%＋0.1%／點
   close(d.armorPen, 0.02) // 命中：破甲 0.1%／點
@@ -168,11 +168,14 @@ test('能力面板預覽：以防禦 10 的目標、新暴擊倍率估算', () =
 })
 
 test('模擬對照：逐刀法重現 README 三連表的「現行」與「建議」兩欄（±0.5%）', () => {
-  for (const r of README.combo) {
+  // README 的表是 12-21 用每點 +1 算的；製作人 12-23 改成 +1.25，對照公式時仍用當時的係數
+  const per = V2.per.str
+  V2.per.str = 0.01
+  try { for (const r of README.combo) {
     close(nowKill(r.sp, r.lv) / r.now, 1, 0.005)
     // README 的夜鉤猞是 12-21 的 3000 血；12-22 製作人改 2500，公式對照仍用當時的血量
     close(v2Kill(r.sp, r.lv, r.sp === 'lynx' ? 3000 : undefined) / r.plan, 1, 0.005)
-  }
+  } } finally { V2.per.str = per }
 })
 
 // ---------- 0.17：新數值是正式規則，由發行版本決定（不看網址參數） ----------

@@ -146,8 +146,8 @@ test('攻擊：物理／魔法攻擊、飛刃、重擊、暴擊傷害＝真的�
     const c = p.cards(), r = p.rows(), BIG = 1e6, no = f => p.rnd(.999999, f)
     const hit = (code) => p.dealt(m => p.hitMob(m, { A: {}, code, dmg: BIG, k: 0 }, 0, 1)) / BIG
     const skill = (kind) => p.dealt(m => { p.CB.cast = { id: kind }; p.skillHit(m, BIG, { kind }) }) / BIG
-    assert.equal(c.物理攻擊, String(Math.round(100 * no(() => hit(0)) + 1e-9)), tag + ' 物理攻擊')
-    assert.equal(c.魔法攻擊, String(Math.round(100 * no(() => skill('fire')) + 1e-9)), tag + ' 魔法攻擊')
+    assert.equal(c.物理攻擊, String(Math.round((100 * no(() => hit(0)) + 1e-9) * 100) / 100), tag + ' 物理攻擊')
+    assert.equal(c.魔法攻擊, String(Math.round((100 * no(() => skill('fire')) + 1e-9) * 100) / 100), tag + ' 魔法攻擊')
     close(r['近戰傷害（含裝備）'].v, no(() => hit(0)), tag + ' 近戰', 1e-5)
     close(r['重擊傷害（含裝備）'].v, no(() => hit(8)), tag + ' 重擊', 1e-5)
     close(r['法術傷害（含裝備）'].v, no(() => skill('fire')), tag + ' 法術', 1e-5)
