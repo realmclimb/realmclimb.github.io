@@ -54,3 +54,53 @@ for (const rich of [false, true])
     fx.tick(2)
     assert.equal(scene.children[0].visible, false)
   })
+
+import clips from '../../animation/boss_clips.mjs'
+import { motionV2 } from '../../animation/motion_v2.mjs'
+
+test('Blender 登場片段首尾回中，60 Hz 連續取樣，位移與判定不進片段', () => {
+  for (const clip of Object.values(clips)) {
+    for (const t of T.AnimationClip.parse(clip).tracks) {
+      assert.equal(t.ValueTypeName, 'quaternion')
+      const sample = t.createInterpolant(),
+        q = new T.Quaternion(),
+        last = new T.Quaternion()
+      for (let i = 0; i <= Math.round(60 * clip.duration); i++) {
+        q.fromArray(sample.evaluate(i / 60)).normalize()
+        assert.ok(q.angleTo(last) < 0.09, t.name + ' ' + i)
+        last.copy(q)
+      }
+      assert.ok(q.angleTo(new T.Quaternion()) < 0.0001)
+    }
+  }
+})
+
+test('實際夜鉤猞對峙、飛撲逐格開關演出，判定位置與命中時間不變', async () => {
+  const S = await stage(),
+    m = await S.spawn('lynx'),
+    c = m.cb
+  const scene = new T.Scene(),
+    env = { scene: () => scene, rich: () => true, surface: () => 'grass' }
+  const fx = motionV2(T).wildlife
+  S.P.X = m.X
+  S.P.Y = m.Y + 7
+  Object.assign(c, { introT: 2.9, show: 'roar', showT: 0, st: 'roam', agg: false })
+  const arm = m.g.getObjectByName('frontLegR_03')
+  let change = 0,
+    strike = -1
+  for (let i = 0; i < 300; i++) {
+    if (i === 174) S.start(m, 'tiger_pounce')
+    S.tick(1 / 60)
+    if (c.st === 'strike' && strike < 0) strike = i
+    const pos = m.g.position.clone(),
+      rot = arm.quaternion.clone(),
+      state = [m.X, m.Y, c.t, c.st, c.hp, c.hitDone]
+    fx.show([m], S.P, 1 / 60, S.ground, 8, env)
+    change = Math.max(change, rot.angleTo(arm.quaternion))
+    fx.restore()
+    assert.deepEqual([m.X, m.Y, c.t, c.st, c.hp, c.hitDone], state)
+    assert.ok(m.g.position.equals(pos) && rot.equals(arm.quaternion))
+  }
+  assert.ok(change > 0.25)
+  assert.equal(strike, 174 + Math.ceil(60 * c.moves.tiger_pounce.wind) - 1)
+})

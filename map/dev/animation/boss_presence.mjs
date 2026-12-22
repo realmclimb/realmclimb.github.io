@@ -1,3 +1,4 @@
+import clips from './boss_clips.mjs'
 // 只改本格顯示。下一格在 AI、骨架、地形之前還原，招式的相位與碰撞中心不跟著演出移動。
 const sat = (x) => Math.max(0, Math.min(1, x))
 const ease = (x) => sat(x) ** 2 * (3 - 2 * sat(x))
@@ -83,10 +84,17 @@ function pose(T, m) {
     jaw = find('jaw'),
     earL = find('earL'),
     earR = find('earR')
-  const shoulder = find('frontUprR'),
-    neck = find('neck_01', 'neck1'),
+  const neck = find('neck_01', 'neck1'),
     tail = find('tail1', 'tail_02')
-  const joints = [spine, chest, head, jaw, earL, earR, shoulder, neck, tail].filter(Boolean)
+  // Blender 蒙皮、前掌 IK 與身體曲線烘成相對姿勢。只取旋轉，不讓片段改動世界位移。
+  const delta = new T.Quaternion()
+  const intro = T.AnimationClip.parse(clips[m.sp]).tracks.flatMap((track) => {
+    const bone = find(track.name.split('.')[0])
+    return bone ? [{ bone, sample: track.createInterpolant() }] : []
+  })
+  const joints = [
+    ...new Set([spine, chest, head, jaw, earL, earR, neck, tail, ...intro.map((k) => k.bone)].filter(Boolean)),
+  ]
   const rotations = joints.map((b) => b.quaternion.clone())
   const feet = ['front', 'rear'].flatMap((n) =>
     ['L', 'R'].map((side) => find(n + 'Foot' + side, n + 'Horselink' + side)),
@@ -147,22 +155,17 @@ function pose(T, m) {
       // 沿用 roar 的 0.73 秒重踏與低吼，先飛越觀測台邊緣，再以右鉤刨地。
       const t = 2.9 - c.introT,
         u = sat(t / 0.73),
-        jump = 1 - ease(u),
-        drag = peak(t, 1.68, 2.14, 2.57)
+        jump = 1 - ease(u)
       const distance = jump * (rich ? 2.9 : 1.65)
       g.position.x -= Math.sin(m.head) * distance
       g.position.z += Math.cos(m.head) * distance
       g.position.y += (rich ? 2.65 : 1.7) * (1 - u * u) + 0.38 * Math.sin(Math.PI * u)
       g.rotateX(0.34 * peak(t, 0, 0.47, 0.75))
-      if (shoulder) shoulder.rotation.x += 0.34 * drag
-      if (chest) chest.rotation.z += 0.08 * drag
-      if (head) head.rotation.y -= 0.15 * drag
-    } else {
-      const t = 1.6 - c.introT,
-        shake = Math.sin(t * 17) * peak(t, 0.02, 0.44, 1.32)
-      if (chest) chest.rotation.z += 0.088 * shake
-      if (spine) spine.rotation.z += 0.06 * shake
-      if (head) head.rotation.y -= 0.24 * shake
+    }
+    const t = (m.sp === 'lynx' ? 2.9 : 1.6) - c.introT
+    for (let i = 0; i < intro.length; i++) {
+      const { bone, sample } = intro[i]
+      bone.quaternion.multiply(delta.fromArray(sample.evaluate(t)).normalize())
     }
   }
   const state = {
