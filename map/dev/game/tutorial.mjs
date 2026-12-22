@@ -4,12 +4,12 @@ const assetPath = globalThis.rcVersioned ?? (path => path)
 import { actions, input as gameInput } from './input.mjs'
 
 const key = 'rc_tut'
-const steps = ['move', 'camera', 'elaine', 'journal', 'combat', 'skills', 'risk', 'run', 'level', 'tide']
+const steps = ['move', 'camera', 'elaine', 'journal', 'combat', 'skills', 'risk', 'points', 'run', 'level', 'tide']
 const skillKeys = Array.from({ length: 8 }, (_, i) => 'skill' + (i + 1))
 const movement = ['forward', 'left', 'back', 'right']
 // 12-22：原本第一次交戰連跳三張（攻擊 8＋技能 12＋代價 12＝32 秒）。拆到用得上的時候各講一件事：
 //   打起來講攻擊、學第一招時講技能、打完第一場才講倒下的代價，每張最多 8 秒。
-const duration = { journal: 8, combat: 6, skills: 8, risk: 8, run: 8, level: 8, tide: 8 }
+const duration = { journal: 8, combat: 6, skills: 8, risk: 8, points: 8, run: 8, level: 8, tide: 8 }
 
 function copy(id) {
   if ('ontouchstart' in window) {
@@ -63,6 +63,9 @@ function copy(id) {
     // 12-22 不按 Shift 改成慢慢走：第一張卡一動就收掉，多半沒看到 Shift → 走了一段還沒跑過才再提醒一次
     case 'run':
       return ['路還長', '趕路時按住 ', { action: 'sprint' }, ' 就會跑起來，放開就慢慢走。']
+    // 12-22：打夜鉤猞前還有 5 點以上沒配 → 蓋文提醒一次，不擋劇情
+    case 'points':
+      return ['蓋文提醒你', '「先把能力值配一配再上去。」你還有 ' + (window.__grow?.get().pts ?? '幾') + ' 點能力值沒有配（按 ', { action: 'char' }, '）。']
     case 'level':
       return ['升級了', '按 ', { action: 'char' }, ' 開啟能力值面板，分配新獲得的能力點數。']
     case 'tide':
@@ -161,7 +164,7 @@ export function mountTutorial({
     // 遇敵須即時說明。其餘一次只顯示一張，已觸發的提示保留到輪到它。
     const next =
       steps.find((id) => !done.has(id) && ready.has(id) && ['combat', 'skills', 'risk'].includes(id)) ??
-      ['run', 'level', 'tide'].find((id) => ready.has(id)) ??
+      ['points', 'run', 'level', 'tide'].find((id) => ready.has(id)) ??
       ['move', 'camera', 'elaine'].find((id) => !done.has(id)) ??
       (ready.has('journal') ? 'journal' : undefined)
     if (active === next) return
@@ -283,7 +286,9 @@ export function mountTutorial({
     if (book?.open && book.classList.contains('rcq-book')) journal()
   })
   if (book) observer.observe(book, { attributes: true, attributeFilter: ['open', 'class'] })
+  listen(window, 'rc:pointsHint', () => unlock('points'))
   action(['char'], () => {
+    if (ready.has('points')) finish('points')
     if (ready.has('level')) finish('level')
   })
   listen(document.querySelector('#cbHud .xp'), 'pointerdown', () => {

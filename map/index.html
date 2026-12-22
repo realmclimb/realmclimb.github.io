@@ -9356,11 +9356,13 @@ function qEvent(e){setTimeout(lynxSync,0);try{
  else if(e.type==='playEvent')qPlay(e)}catch(err){console.log('quest event fail',err.message)}}
 // 第三閃的回光、撞台、受傷同幀送達。等鏡頭到位並回光後再撞台，快選也維持順序。
 let replyQueue=null;
+// 第三次點燈前還有 5 點以上能力值沒配：蓋文提醒一次（教學卡 points，看過就不再出現）
+function pointsHint(){if((GROW.pts||0)>=5)dispatchEvent(new CustomEvent('rc:pointsHint'))}
 function qPlay(e){const id=e.id;
  if(replyQueue&&(id==='lynxImpact'||id==='gavinInjured'||id==='lynxFight')){replyQueue.push(e);return}
  if(id==='mailKnocks'){if(!window.RC_AUDIO?.play('mailKnock'))for(let k=0;k<3;k++)setTimeout(()=>sfx('hitL',.5),k*450)}
- else if(id==='signalNorth'){if(SIGL){SIGL.set(.6);SIGL.flash(.45)}window.RC_AUDIO?.play('lampFlash',.55)}
- else if(id==='signalFlash'){
+ else if(id==='signalNorth'){pointsHint();if(SIGL){SIGL.set(.6);SIGL.flash(.45)}window.RC_AUDIO?.play('lampFlash',.55)}
+ else if(id==='signalFlash'){if(e.count<3)pointsHint();
   window.RC_AUDIO?.prepare?.('lampReply','obsBreak')
   const g=walkTop(585,352,999);if(SIGL){SIGL.set(.6);SIGL.flash(.75+.15*(e.count||1))}else{flash(E(585,352,g+6.5),2+e.count*.6,0xffe7a0,.45);beam(585,352,g+6.5,0,.9)}if(!window.RC_AUDIO?.play('lampFlash',.75+.1*(e.count||1)))sfx('perfect',.6);cine(585,352+40,g+8,1.6)}   /* 12-16 每次點亮：朝北打出一道光束，鏡頭跟著往北看 */
  else if(id==='firstLightReply'){
@@ -9375,7 +9377,7 @@ function qPlay(e){const id=e.id;
   },900)
  }
  else if(id==='lynxImpact'){if(window.__act1)__act1.obsBroken(true);CB.shake=Math.max(CB.shake,.4);if(!window.RC_AUDIO?.play('obsBreak'))sfx('down',1);toast('有東西撞上了觀測台！')}
- else if(id==='gavinInjured'){castTick();toast('蓋文被撞下觀測台，受了傷。')}   /* 抉擇對話開著時 questTick 停住，趁鏡頭還朝著對岸就讓他倒下、露米跑過去 */
+ else if(id==='gavinInjured'){castTick();toast('蓋文被撞倒受了傷，差一點就掉下去。')}   /* 抉擇對話開著時 questTick 停住，趁鏡頭還朝著對岸就讓他倒下、露米跑過去 */
  else if(id==='lynxFight'&&!e.after)branchStart(e.flags?.reply,()=>{if(QST?.view().marker?.target==='lynxArea')qPlay({...e,after:true})})
  else if(id==='lynxFight'){QLYNX=true;window.__demo.lynx(true,592,343);
   // 快速回應遠岸時，過場可能還剩三秒以上。沿原曲線淡出，讓玩家在對峙期間取回視角。
@@ -9501,8 +9503,8 @@ const keyW=on=>{keys.KeyW=on};
 function branchStart(reply,then){
  const w=WALKERS.find(q=>q.n==='gavin'),near=w&&w.tilt&&Math.hypot(w.X-P.X,w.Y-P.Y)<14,pull=reply==='partial'&&near;
  BRANCH={t:0,dur:2,pull:pull?w:null,then,n:0};
- if(pull){cine(w.X,w.Y,w.y+.7,2);cam.yaw=P.head=Math.atan2(w.X-P.X,w.Y-P.Y);toast('你鬆開燈柄，抓住蓋文的手臂，把他從斷木底下拖了出來。')}
- else if(reply==='partial')toast('你鬆開燈柄，把蓋文從斷木底下拖了出來。');
+ if(pull){cine(w.X,w.Y,w.y+.7,2);cam.yaw=P.head=Math.atan2(w.X-P.X,w.Y-P.Y);toast('你鬆開燈柄，抓住蓋文的手臂，把他從岬邊拖了回來。')}
+ else if(reply==='partial')toast('你鬆開燈柄，把蓋文從岬邊拖了回來。');
  else{const g=walkTop(702,352,999);cine(702,352,g+9,2);toast('你穩住燈柄。對岸又閃了三下，燈盤上的刻針跟著劃出三道痕。')}}
 function branchTick(dt){const b=BRANCH;if(!b)return;b.t+=dt;
  if(b.pull){const w=b.pull;keyW(b.t<1.2&&Math.hypot(w.X-P.X,w.Y-P.Y)>1.5);const k=SS(1,1.8,b.t);w.tilt.rotation.x=-1.45+(1.45-.32)*k;w.tilt.position.y=.28+(-.38-.28)*k}
