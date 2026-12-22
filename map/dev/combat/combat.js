@@ -659,7 +659,7 @@ const cr=(p0,p1,p2,p3,u,o)=>{const u2=u*u,u3=u2*u;return o.set(0,0,0).addScaledV
 const _b=new THREE.Vector3(),_t=new THREE.Vector3();
 const TRPOOL=[];
 function trailPush(on,col,gdt){for(const q of TRS)q.a+=gdt;while(TRS.length&&TRS[TRS.length-1].a>TRL)TRPOOL.push(TRS.pop());
- if(on&&CB.sword){const s=CB.sword;s.updateMatrixWorld(true);CB.swTip.set(0,s.userData.tipY+.03,0).applyMatrix4(s.matrixWorld);CB.swBase.set(0,s.userData.baseY+(s.userData.tipY-s.userData.baseY)*.42,0).applyMatrix4(s.matrixWorld);
+ if(on&&CB.sword){const s=CB.weaponFX||CB.sword;s.updateMatrixWorld(true);CB.swTip.set(0,s.userData.tipY+.03,0).applyMatrix4(s.matrixWorld);CB.swBase.set(0,s.userData.baseY+(s.userData.tipY-s.userData.baseY)*.42,0).applyMatrix4(s.matrixWorld);
   const q0=TRS[0];if(!q0||q0.t.distanceToSquared(CB.swTip)>1e-6){const q=TRPOOL.pop()||{b:new THREE.Vector3(),t:new THREE.Vector3(),a:0};q.b.copy(CB.swBase);q.t.copy(CB.swTip);q.a=0;TRS.unshift(q)}   /* 12-14 Codex #12：樣本物件重複使用，不每格新建 */trM.uniforms.uC.value.setHex(col||0xdff6ff)}
  const n=TRS.length;if(n<2){trail.visible=false;return}trail.visible=true;const p=trG.attributes.position.array,al=trG.attributes.a.array;let k=0;
  for(let i=0;i<n-1&&k<TRMAX;i++){const A=TRS[Math.max(0,i-1)],B=TRS[i],C=TRS[i+1],D=TRS[Math.min(n-1,i+2)];
@@ -1130,7 +1130,7 @@ function cbMove(dt){if(!heroMix)return null;
  if(CB.atk)return stepAtk(dt);
  if(CB.dodge)return stepDodge(dt);
  if(CB.charge){const c=CB.charge;c.t+=dt;c.k=Math.min(1,c.t/c.full);if(c.k>=1&&!c.ding){c.ding=true;sfx('ding');flash(headPos(1.2),.7,0xffe08a,.18);ringFx(hero.position.clone().add(new THREE.Vector3(0,.08,0)),2,0xffe08a,true)}
-  c.g=(c.g||0)+dt;if(c.g>.05&&CB.sword){c.g=0;CB.sword.updateMatrixWorld(true);const mid=new THREE.Vector3(0,.5,0).applyMatrix4(CB.sword.matrixWorld);gather(mid,c.k>=1?3:1+Math.round(c.k*2),c.k>=1?0xffe08a:0xfff4d8,.7+.3*c.k)}
+  c.g=(c.g||0)+dt;if(c.g>.05&&CB.sword){c.g=0;const src=CB.weaponFX||CB.sword;src.updateMatrixWorld(true);const mid=new THREE.Vector3(0,CB.weaponFX?src.userData.tipY*.62:.5,0).applyMatrix4(src.matrixWorld);gather(mid,c.k>=1?3:1+Math.round(c.k*2),c.k>=1?0xffe08a:0xfff4d8,.7+.3*c.k)}
   if(!c.held||c.t>=CHARGE.max){releaseHeavy();return{lock:true,anim:true}}
   splitPose('U_Chop',chargeT(c.k),.1);const tg=nearest(8);if(tg)P.head+=ang(Math.atan2(tg.X-P.X,tg.Y-P.Y)-P.head)*Math.min(1,dt*8);
   return{lock:false,anim:true,mul:CHARGE.move,face:!!tg}}
@@ -2698,8 +2698,9 @@ function stepSkillFX(gdt){
  const normal=!!c.A;
  if(CB.dead||((normal?CB.atk:CB.cast)!==c&&c.t<(normal?c.dur:c.S.cast)))skillFX.cancel();
  const blade=normal||c.id==='cleave'||c.id==='reap'||c.id==='flurry'||c.id==='pierce'||c.id==='dash';
- if(blade&&CB.sword&&c.t<(normal?c.dur:c.S.cast))CB.sword.updateWorldMatrix(true,false);
- skillFX.update(gdt,c.t,heroActs[heroCur]?.time||0,hero.position,hero.rotation.y,CB.sword,c.hitN);
+ const visual=CB.weaponFX||CB.sword;
+ if(blade&&visual&&c.t<(normal?c.dur:c.S.cast))visual.updateWorldMatrix(true,false);
+ skillFX.update(gdt,c.t,heroActs[heroCur]?.time||0,hero.position,hero.rotation.y,visual,c.hitN);
  if(!skillFX.active)fxCast=null;
 }
 /* 12-16 製作人：「技能框不要預設所有技能都掛好」→ 技能照等級學會（MMORPG 慣例），未學會的格子顯示鎖與解鎖等級，升級時提示學會新技能 */
