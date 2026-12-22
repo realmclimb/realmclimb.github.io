@@ -140,3 +140,28 @@ test('狼群嚎叫：主控把旗標塞進仇恨欄，跟隨端從頭演一次�
   assert.ok(sent.length, '主控沒有送出姿勢列')
   assert.equal(sent.at(-1)[0][18], 9)
 })
+
+test('狼群嚎叫演到一半被主控打斷：跟隨端當下就停、不再響嚎叫，下一次還能重新演', () => {
+  for (const [bit, name] of [[8, 'howl'], [16, 'low']]) {
+    const { wolf, sync, room } = setup({ hooks: { hideTel() {}, freePack() {}, mobAnim() {} } })
+    const presence = { g: 'm1', mv: room.mv, b72: [1, 1], s: [0, 0] }
+    room.peers = () => [{ peer: 'mate', presence }]
+    const frame = (bits) => {
+      const row = Array(26).fill(0)
+      Object.assign(row, { 0: wolf.net.id, 1: 1, 5: 100, 6: 1, 8: '', 18: bits, 24: [], 25: [] })
+      presence.w72 = [row]
+      sync.tick(1)
+    }
+    frame(1 | bit)
+    assert.equal(wolf.cb.show, name)
+    assert.equal(wolf.cb.showHp, 100)
+    // 嚎叫聲在 0.3 秒才響；0.1 秒時主控被打斷，旗標消失
+    wolf.cb.showT = 0.1
+    frame(1)
+    assert.equal(wolf.cb.show, null, name + ' 被打斷後還在演')
+    frame(1)
+    assert.equal(wolf.cb.show, null)
+    frame(1 | bit)
+    assert.deepEqual([wolf.cb.show, wolf.cb.showT], [name, 0])
+  }
+})
