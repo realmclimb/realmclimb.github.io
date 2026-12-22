@@ -25,12 +25,15 @@ const MOBS = Object.fromEntries(Object.entries(V.V2.mobs).map(([k, m]) => [k, { 
 const PLAIN = { 斜斬: [0, 12, V.MOVES.light[0]], 橫斬: [1, 12, V.MOVES.light[1]], 直劈: [2, 22, V.MOVES.light[2]], 輕放重劈: [8, 22, V.MOVES.heavy[0]], 蓄滿重劈: [8, 46, V.MOVES.heavy[1]], 踢擊: [10, 9, V.MOVES.kick], 迴旋斬: [11, 27, V.MOVES.spin], 躍斬: [12, 24, V.MOVES.leap], 翻身斬: [9, 15, V.MOVES.turn], 突進刺: [14, 20, V.MOVES.lunge] }
 const SKILL = { cleave: 54, dash: 40, quake: 46, flurry: 12, pierce: 32, kick: 8, judge: 60, reap: 38, blade: 27, fire: 34, missile: 12 }
 
-test('能力 5 點時，每一招打每一種野獸的傷害都和改版前逐一相同（含裝備、重擊加成、暴擊、等級差、技能段數）', () => {
+test('能力 5 點時，每一招打每一種野獸的傷害都和改版前逐一相同（含裝備、重擊加成、暴擊、等級差、技能段數）；放大後就是同一個數字乘上倍數', () => {
+  const N = V.ATTACK.scale
   let n = 0
+  for (const scale of new Set([1, N])) {
+  V.ATTACK.scale = scale
   for (const [sp, mob] of Object.entries(MOBS)) for (const gear of [1, 1.1, 1.18, 1.18 * 1.12]) for (const crit of [false, true]) for (const lvK of [1, 0.92, 1.05]) {
     const g = game(base, { gear, heavy: 1.12, crit, lvK })
     // 改版前：基礎傷害×(1＋1%×加點)×裝備×等級差×(60÷(60＋防禦))，暴擊 1.5 倍
-    const old = (dmg, hv = 1) => Math.max(1, Math.round(dmg * gear * hv * lvK * (60 / (60 + mob.armor)) * (crit ? 1.5 : 1)))
+    const old = (dmg, hv = 1) => Math.max(1, Math.round(scale * dmg * gear * hv * lvK * (60 / (60 + mob.armor)) * (crit ? 1.5 : 1)))
     for (const [name, [code, dmg, pow]] of Object.entries(PLAIN)) {
       assert.equal(g.hitMob({ cb: { ...mob } }, { A: {}, code, pow }, 1, 0), old(dmg, [8, 10, 11].includes(code) ? 1.12 : 1), [sp, name, gear, crit, lvK].join(' '))
       n++
@@ -43,7 +46,8 @@ test('能力 5 點時，每一招打每一種野獸的傷害都和改版前逐�
   assert.ok(n > 5000, String(n))
   // 〈千羽迴信〉每隻紙鶴
   const v = V.derive(base, 5).v2
-  for (const armor of [0, 5, 10, 25, 30]) assert.equal(V.craneDamage(v, { armor }), Math.max(1, Math.round(28 * 1.05 * 60 / (60 + armor * 0.7))))
+  for (const armor of [0, 5, 10, 25, 30]) assert.equal(V.craneDamage(v, { armor }), Math.max(1, Math.round(scale * 28 * 1.05 * 60 / (60 + armor * 0.7))))
+  }
 })
 
 test('倍率表就是遊戲真的用的：普攻、重擊、技能都從同一張表拿，程式裡沒有另外寫死的傷害', () => {

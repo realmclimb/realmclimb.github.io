@@ -35,6 +35,8 @@ function run(s, w, secs, dt = 1 / 30) {
   for (let t = 0; t < secs - 1e-9; t += dt) S.senbaStep(s, dt, w)
 }
 
+V.ATTACK.scale = 1 // 驗規則用未放大的數字
+
 test('魔力 40、冷卻 60 秒（智力冷卻縮減照常），不能升階，要〈千羽迴信〉天賦球才能學', () => {
   const K = S.SENBA_SKILL
   assert.equal(K.mp, 40)

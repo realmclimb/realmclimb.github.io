@@ -17,7 +17,7 @@ export const MARSH_KEEP_HP = true
 //   scale＝整體數值放大倍數：生命、傷害、治療一起乘，勝負不變，只是數字變大、每一點都看得到。
 //   per 與 scale 尚待製作人定案；要調只改這裡。
 export const ATTACK = {
-  start: 12, per: 0.5, scale: 1,
+  start: 12, per: 0.5, scale: 10,
   def: 60, // 防禦：剩餘傷害＝60÷(60＋野獸防禦×(1−破甲))。原本分母還會跟著力量、智力變大，等於能力算兩次，已拿掉
 }
 // 能力值 → 攻擊力

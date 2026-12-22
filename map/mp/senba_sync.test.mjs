@@ -11,6 +11,7 @@ import { rollKill, grant } from '../dev/game/loot.mjs'
 import { directRow } from './stagger_sync.mjs'
 import { createMobSync } from './mobsync.mjs'
 
+V.ATTACK.scale = 1 // 這裡驗入帳規則，用未放大的數字；放大不影響勝負見 attack_power.test.mjs
 const js = readFileSync(new URL('../dev/combat/combat.js', import.meta.url), 'utf8')
 const block = (a, b) => js.slice(js.indexOf(a), js.indexOf(b, js.indexOf(a)))
 const hooks = [
@@ -330,7 +331,7 @@ for (const versions of [
     const { a, b, tick, hp } = pair(t, [[192]], versions)
     for (const p of [a, b]) {
       assert.equal(p.sync.host, p.id)
-      assert.equal(p.presence.mv, p.sync.crane ? 9 : 7) // 岩羊 v7，新數值含逐擊與條快照 v9
+      assert.equal(p.presence.mv, p.sync.crane ? 10 : 7) // 岩羊 v7，逐擊與條快照 v9，攻擊力公式與數值放大 v10
       p.MOBS[0].cb.hp -= 11
       p.MOBS[0].net.hit(11, 1, 0, 0, 0, 0, true)
       p.sync.crane && p.shoot(0)
@@ -736,7 +737,7 @@ test('舊主控收到十欄逐擊，交棒到新版仍能帶回刀擊種類', t 
 })
 
 // 直接載入審查時的舊版選主與逐擊接收器。淺層檢出缺少舊提交時仍跑十欄封包斷言。
-async function oldV9(t) {
+async function oldV9(t, asNew) {
   const revision = 'f30742dce89c29c03ac810d051a4a7c9d3a94ad5'
   const opts = { cwd: new URL('.', import.meta.url), encoding: 'utf8' }
   if (spawnSync('git', ['cat-file', '-e', revision], opts).status !== 0) {
@@ -747,8 +748,13 @@ async function oldV9(t) {
   const source = name => execFileSync('git', ['show', revision + ':map/mp/' + name], opts)
   const url = code => 'data:text/javascript;base64,' + Buffer.from(code).toString('base64')
   const old = url(source('stagger_sync.mjs').replace('../dev/game/stagger.mjs', new URL('../dev/game/stagger.mjs', import.meta.url).href))
-  const code = source('mobsync.mjs').replace('./stagger_sync.mjs', old)
+  let code = source('mobsync.mjs').replace('./stagger_sync.mjs', old)
     .replaceAll(/from '(\.\/[^']+)'/g, (_, path) => "from '" + new URL(path, import.meta.url).href + "'")
+  // asNew：只把版本號改成 v10，單獨核對「封包格式沒變」；真正的 v9 不會和 v10 混在一起，見下一題
+  if (asNew) {
+    assert.ok(code.includes('MOB_VERSION + 2'))
+    code = code.replace('MOB_VERSION + 2', 'MOB_VERSION + 3')
+  }
   return (await import(url(code))).createMobSync
 }
 
@@ -767,8 +773,21 @@ function fireHandoff(t, receiver) {
   return { a, b, c, tick, hp }
 }
 
-test('原主控火焰普攻後立即切背景，舊 v9 接手就入帳，原主控直接離線也不漏扣', async t => {
-  const { a, tick, hp } = fireHandoff(t, await oldV9(t))
+test('舊 v9 與 v10 各管各的野獸：不互選主控，舊版血量與傷害不會進到新版', async t => {
+  const createOld = await oldV9(t)
+  if (createOld === createMobSync) return t.skip('缺少 f30742dc，沒有舊版可以對打')
+  const { a, b, tick } = pair(t, [[500]], [true, true], createOld)
+  tick(35)
+  assert.deepEqual([a.presence.mv, b.presence.mv], [10, 9])
+  assert.deepEqual([a.sync.host, b.sync.host], ['a', 'b'])
+  a.fire()
+  tick(6)
+  assert.equal(a.MOBS[0].cb.hp, 488)
+  assert.equal(b.MOBS[0].cb.hp, 500)
+})
+
+test('原主控火焰普攻後立即切背景，舊格式的接手者照樣入帳，原主控直接離線也不漏扣', async t => {
+  const { a, tick, hp } = fireHandoff(t, await oldV9(t, true))
   assert.equal(a.presence.d72[0][4][0].length, 10)
   a.online = false
   tick(10)

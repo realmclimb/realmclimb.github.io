@@ -11,6 +11,7 @@ import { createSenbaSync, PEER_TTL } from './senba_sync.mjs'
 const HEARTBEAT_TIMEOUT = 3500
 const MOB_VERSION = 7 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數值（v6）；12-21 加岩羊（v7）：新舊版本的野獸不同，不同版本不共用野獸快照
 // 新數值 v8 有千羽收據，v9 增加逐擊序號及僵直快照。兩者不可互選主控；舊數值維持 v7。
+// v10：攻擊力兩層公式、生命與傷害整體放大（ATTACK.scale），和舊版的血量、傷害不能混在同一隻野獸上。
 const round = (x) => Math.round((x || 0) * 100) / 100
 const states = ['roam', 'chase', 'wind', 'strike', 'recover', 'stag', 'dead']
 const valid = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max
@@ -21,7 +22,7 @@ const shared = (m) => !m.solo && (m.sp === 'wolf' || m.sp === 'boar' || m.sp ===
 // 組隊共享經驗的距離（公尺）：隊友擊倒野獸時，在這個距離內、自己沒出傷的隊員也分到全額經驗（掉落仍要自己出傷）
 export const SHARE_R = 40
 export function createMobSync(room, world) {
-  const version = world.statsV2 ? MOB_VERSION + 2 : MOB_VERSION
+  const version = world.statsV2 ? MOB_VERSION + 3 : MOB_VERSION
   const fx = createMobView(world)
   const { MOBS, P, CB } = world,
     me = room.peerId

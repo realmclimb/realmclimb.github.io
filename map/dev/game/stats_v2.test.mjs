@@ -16,6 +16,8 @@ const close = (a, b, eps = 1e-9) => assert.ok(Math.abs(a - b) < eps, a + ' ≠ '
 const st = patch => ({ ...base.baseStats(), ...patch })
 const der = (patch, lv = 5) => V.derive(st(patch), lv)
 
+V.ATTACK.scale = 1 // 驗公式用未放大的數字
+
 test('六項能力：加成從第 6 點起算，生命、體力、魔力、耗體懲罰沿用原公式', () => {
   const d = der({ str: 25, agi: 35, acc: 25, int: 25, luk: 25, end: 15 })
   close(d.patk, V.attackOf(25)) // 力量只加物理攻擊
