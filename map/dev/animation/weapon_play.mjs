@@ -3,6 +3,7 @@
 // 拿著武器的站姿與跑步前傾另有腰腿的差值，要在貼地之前套上（body），其餘在貼地之後（play）。
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
 import { FOLD } from './weapon_strap.mjs'
+import { HOOK, stringer } from './weapon_bow.mjs'
 const SAME = { MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 export const FADE = 0.1, SETTLE = 0.2 // 出招要快接；站走跑之間、出招收回待機慢一點，重的武器才不會瞬間換位
@@ -56,6 +57,26 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   const shown = arms.map(Q), from = arms.map(Q), r = Q(), inv = M(), mat = M(), axis = V()
   const gear = objects.map((o, i) => ({ o, side: clip.hand[i], grip: clip.grip[i], stow: clip.stow[i], on: '', p: V(), q: Q(), fromOn: '', fromP: V(), fromQ: Q(), strap: o.getObjectByName('shieldStrap'), fold: 0 }))
   const close = [0, 0], start = [0, 0]
+  // 弓專用：箭只在 show 的格數出現；nock 的格數裡箭尾跟著右手、箭身搭在弓把旁，弦也拉到箭尾
+  const shaft = clip.show && gear[clip.gear.indexOf('arrow')], bow = shaft && gear[0], cord = bow?.o.getObjectByName('bowString'), pull = cord ? stringer(T, cord) : () => {}, tail = V(), rest = V(), rest2 = V(), ahead = V().set(0, 0, 1)
+  const within = (list, key, row) => (list[key] || []).some(([a, b]) => row >= a && row <= b)
+  let seen = false
+  function archery(key, row, k, dt) {
+    const show = within(clip.show, key, row), hooked = show && within(clip.nock, key, row)
+    shaft.o.visible = show
+    if (hooked) {
+      inv.copy(chest.matrixWorld).invert()
+      tail.fromArray(HOOK.hand).applyMatrix4(hands.R.matrixWorld)
+      rest.set(HOOK.side, HOOK.lift, 0).applyMatrix4(bow.o.matrixWorld)
+      shaft.o.position.copy(rest2.copy(tail).applyMatrix4(inv))
+      shaft.o.quaternion.setFromUnitVectors(ahead, rest.applyMatrix4(inv).sub(shaft.o.position).normalize())
+      shaft.p.copy(shaft.o.position); shaft.q.copy(shaft.o.quaternion)
+      shaft.o.updateMatrixWorld(true)
+      tail.applyMatrix4(inv.copy(bow.o.matrixWorld).invert())
+    }
+    pull(hooked && k > 0.9 ? tail : null, dt)
+    seen = show
+  }
   let old = null, age = FADE, fade = FADE, first = true
   // 換到另一個掛點（手 ↔ 背）時，把舊位置換算到新掛點的座標，交接才不會跳
   const holder = (on) => hands[on] || chest
@@ -105,20 +126,21 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       if (a < 0) { const s = on ? g.grip : g.stow; g.p.fromArray(s); g.q.fromArray(s, 3) }
       else {
         // 拔收時握住的那一格前後座標不同，不能跨過去內插
-        const o = 34 + 7 * i, step = h && !on && row + 1 >= h[0] ? 0 : f, keep = f
+        const o = 34 + 7 * i, gone = g === shaft && within(clip.show, key, row) !== within(clip.show, key, row + 1), step = gone || (h && !on && row + 1 >= h[0]) ? 0 : f, keep = f
         f = step
         g.p.set(data[a + o] + (data[b + o] - data[a + o]) * f, data[a + o + 1] + (data[b + o + 1] - data[a + o + 1]) * f, data[a + o + 2] + (data[b + o + 2] - data[a + o + 2]) * f)
         quat(o + 3, g.q)
         f = keep
       }
       g.on = on
-      if (k < 1) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
+      if (k < 1 && (g !== shaft || seen)) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
       mat.compose(g.p, g.q, one)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
       mat.decompose(g.o.position, g.o.quaternion, V())
       if (g.strap) g.strap.scale.z = FOLD + (1 - FOLD) * (g.fold += ((on ? 1 : 0) - g.fold) * Math.min(1, dt * 16)) // 盾背皮件：掛著時壓平，握住時撐開
       g.o.updateMatrixWorld(true)
     })
+    if (shaft) archery(key, row, k, dt)
     for (let j = 0; j < 2; j++) {
       const held = gear.some((g) => g.side === 'LR'[j])
       const to = a < 0 ? (p && held ? 1 : 0.25) : data[a + 32 + j] + (data[b + 32 + j] - data[a + 32 + j]) * f

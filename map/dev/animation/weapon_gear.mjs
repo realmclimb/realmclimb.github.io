@@ -1,6 +1,7 @@
 import { shieldScale } from './weapon_dimensions.mjs'
 import { STAFF, crown } from './weapon_staff.mjs'
 import { straps } from './weapon_strap.mjs'
+import { arrow, bowstring } from './weapon_bow.mjs'
 import { guardSpace, handle } from './weapon_grip.mjs'
 import { BODY_WIDTH } from './weapon_play.mjs'
 import { tracks } from './weapon_tracks.mjs'
@@ -67,12 +68,7 @@ async function make(T, kind) {
       if (id === 'SW1') handle(T, group, 0.02, -0.098, 0.052) // 原柄半徑 3～3.9 公分，手指會陷進去
       if (id === 'BOW1') {
         handle(T, group, 0.02, -0.079, 0.088, true)
-        const line = new T.Mesh(
-          new T.CylinderGeometry(0.0015, 0.0015, 1.756 * scale, 6),
-          new T.MeshStandardMaterial({ color: 0xd9c5a0 }),
-        )
-        line.position.z = -0.322 * scale
-        group.add(line)
+        group.add(bowstring(T))
       }
       if (id === 'SH1') {
         // 盾背壓平，皮件與盾面共用一個局部座標。
@@ -107,6 +103,7 @@ async function make(T, kind) {
       return group
     }),
   )
+  if (kind === 'bo') templates.push(arrow(T))
   return templates
 }
 export function assets(T, kind, sex) {

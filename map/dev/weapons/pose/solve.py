@@ -17,6 +17,7 @@ def hits(p):
     T = chk.body_trees(); out = {}; ok = getattr(kit.plan, 'TOUCH', {}); mesh = []
     for n, l in rig.parts.items():
         if not n.startswith('trial') or p.gear.get(n) is None: continue
+        if n == 'trial-arrow' and not getattr(p, 'show', 1): continue
         s = p.gear[n][0]
         for part in l:
             name = part[0].name.rstrip('0123456789.')
@@ -34,7 +35,7 @@ def hits(p):
 for k in arg[3:] or kit.plan.STATES:
     t = time.time(); spec = kit.plan.STATES[k]; kit.make({k}); L = kit.poses[k]; b = FREE if k == 'draw' else bound(spec['clip'])
     F = kit.clips.frames(spec['clip'], len(L) - 1, not k.startswith('dn:') and k != 'draw', spec['clip'] in LOOP)
-    pickle.dump([dict(W=p.W, q=p.q, gear=p.gear, close=p.close, nock=getattr(p, 'nock', None), orig={s: W[n + 'Hand'] for s, (n, _) in SIDE.items()}) for p, W in zip(L, F)], open(f'{tmp}/{name}_{k.replace(":", "_")}', 'wb'))
+    pickle.dump([dict(W=p.W, q=p.q, gear=p.gear, close=p.close, nock=getattr(p, 'nock', None), show=getattr(p, 'show', None), orig={s: W[n + 'Hand'] for s, (n, _) in SIDE.items()}) for p, W in zip(L, F)], open(f'{tmp}/{name}_{k.replace(":", "_")}', 'wb'))
     r = lambda s, x: '%.0f~%.0f' % (min(p.q[s][x] for p in L), max(p.q[s][x] for p in L)); bad = sorted({x for p in L for x in over(p.q, b)})
     print(f'{name} {k} {kit.clips.note.get(spec["clip"], "")} {time.time() - t:.1f} 秒｜左 尺偏{r("L", "d")} 掌屈{r("L", "e")} 肘{r("L", "b")}｜右 尺偏{r("R", "d")} 掌屈{r("R", "e")} 肘{r("R", "b")}' + (f'｜超出 {bad}' if bad else ''), flush=True)
     fps = (len(L) - 1) / (.46 if k == 'draw' else kit.clips.dur(spec['clip'])); S = []

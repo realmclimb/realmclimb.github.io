@@ -6,6 +6,7 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tracks } from '../../animation/weapon_tracks.mjs'
 import { pick, playback, FADE } from '../../animation/weapon_play.mjs'
+import { bowstring } from '../../animation/weapon_bow.mjs'
 const T = createRequire(import.meta.url)('three'), V = (...a) => new T.Vector3(...a), deg = (r) => (r * 180) / Math.PI
 const sets = Object.entries(tracks).filter(([, t]) => t.pose === 2)
 const HINGE = { m: [0.8, 0, -0.6], f: [0.9314, 0, -0.364] }
@@ -20,7 +21,7 @@ function angles(d, row, sex, side) {
   const t = th.clone().addScaledVector(f, -th.dot(f)).normalize(), ny = f.clone().multiplyScalar(Math.cos(D)).addScaledVector(t, -Math.sin(D)), palm = th.clone().cross(ny).multiplyScalar(-side)
   return { 肘彎: deg(Math.atan2(y.dot(crease), y.y)), 尺偏: deg(D), 掌屈: deg(Math.atan2(y2.dot(palm), y2.dot(ny))) }
 }
-test('雙手劍、雙刀、劍盾已換成 Blender 重擺的資料，男女都有', () => { for (const n of ['gsm', 'gsf', 'twm', 'twf', 'shm', 'shf']) assert.equal(tracks[n].pose, 2, n) })
+test('雙手劍、雙刀、劍盾、弓已換成 Blender 重擺的資料，男女都有', () => { for (const n of ['gsm', 'gsf', 'twm', 'twf', 'shm', 'shf', 'bom', 'bof']) assert.equal(tracks[n].pose, 2, n) })
 for (const [name, t] of sets) {
   const d = read(name), width = 34 + 7 * t.gear.length, sex = name[2]
   test(name + ' 每一格的手肘、手腕都在人體範圍內（肘不反折、腕不脫臼）', () => {
@@ -74,4 +75,15 @@ for (const [name, t] of sets) test(name + ' 播放器：每格握著的武器都
 })
 test('段名對應：同一支片段的不同叫法找到同一段；沒有的回空字串，照原動作', () => {
   const r = { 'up:Sword_Idle': 1, 'dn:MH_WALK': 1 }; assert.deepEqual(pick(r, 1, 'MH_IDLE', 1, 2), ['up:Sword_Idle', 0.5]); assert.deepEqual(pick(r, 1, 'constructor', 1, 2), ['', 0.5]); assert.deepEqual(pick(r, 0.4, 'x', 1, 2), ['draw', 0.4]); assert.equal(pick(r, 0, 'MH_WALK', 0, 1)[0], 'dn:MH_WALK')
+})
+
+for (const name of ['bom', 'bof']) test(name + ' 弓弦：搭箭時弦的中點、箭尾、右手勾弦處在同一點；放箭後弦彈直、箭離弦飛出', () => {
+  const t = tracks[name], { root, bones } = rig(), objects = t.gear.map(() => new T.Group()); objects[0].add(bowstring(T)); objects.forEach((o) => bones.Spine2.add(o))
+  const play = playback(T, { data: read(name), width: 34 + 7 * t.gear.length, ...t }, bones, objects, [() => {}, () => {}]), cord = objects[0].getObjectByName('bowString'), hook = V(-0.046, 0.092, 0.004), hit = 0.188, dur = 0.5
+  for (let k = 0; k < 30; k++) play(1, 'Sword_Idle', act(0.5, 1.67), 1 / 60)
+  const mid = () => { root.updateMatrixWorld(true); const m = cord.children[0]; return V(0, -0.5, 0).applyMatrix4(m.matrixWorld) }, hand = () => hook.clone().applyMatrix4(bones.RightHand.matrixWorld)
+  assert.ok(objects[2].visible); assert.ok(mid().distanceTo(hand()) < 1e-3, '待機時弦在手上 ' + mid().distanceTo(hand())); assert.ok(objects[2].getWorldPosition(V()).distanceTo(hand()) < 1e-3, '箭尾在手上')
+  let far = 0, last = null; for (let s = 0; s < dur; s += 1 / 120) { play(1, 'MH_A1', act(s, dur), 1 / 120); if (s > hit - 0.02 && s < hit + 0.06 && objects[2].visible) far = Math.max(far, objects[2].getWorldPosition(V()).distanceTo(objects[0].getWorldPosition(V()))); if (s > hit + 0.05 && !last) last = objects[0].worldToLocal(mid()) }
+  assert.ok(far > 0.6, '箭飛離弓 ' + far); assert.ok(Math.abs(last.x) < 0.01 && Math.abs(last.z + 0.1945) < 0.03, '弦彈直')
+  play(1, 'MH_WALK', act(0.2, 1), 1 / 60); assert.equal(objects[2].visible, false)
 })

@@ -3,6 +3,7 @@ import { gunzipSync, gzipSync } from 'node:zlib'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { handle } from '../../animation/weapon_grip.mjs'
+import { arrow } from '../../animation/weapon_bow.mjs'
 import { straps } from '../../animation/weapon_strap.mjs'
 const T = createRequire(import.meta.url)('three'), [src, out, kind] = process.argv.slice(2), d = JSON.parse(gunzipSync(readFileSync(src)))
 export function flatten(root, parent) {
@@ -25,5 +26,6 @@ export function slim(name, ...range) {
 }
 if (kind === 'sh') { slim('SW1', 0.02, -0.098, 0.052)
   d.meshes = d.meshes.filter((m) => m.name !== 'trial-shield' && m.name !== 'shieldStrap'); const s = straps(T); d.meshes.push(...flatten(s, 'trial-shield')) }
+if (kind === 'bo') { d.meshes = d.meshes.filter((m) => m.name !== 'trial-bow' && m.name !== 'arrow'); d.meshes.push(...flatten(arrow(T), 'trial-arrow').map((m) => ({ ...m, name: 'arrow' }))) }
 writeFileSync(out, gzipSync(JSON.stringify(d), { level: 4 }))
 console.log(out, d.meshes.map((m) => m.name + '×' + m.pos.length / 3).join(' '))

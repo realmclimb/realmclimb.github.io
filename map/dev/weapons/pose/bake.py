@@ -1,7 +1,7 @@
 """匯出姿勢資料。用法（Blender 的 Python）：bake.py 錄影目錄 gs tw …（或 gsm 只做男生）[--check 多檢查穿插] [--only=up:MH_A1,draw 只重算這幾個，其餘沿用上次]
 輸出 ../<武器><體型>.bin 與 ../../animation/weapon_tracks.mjs；檢查結果寫在 錄影目錄/check_<武器體型>.csv。
 一列＝兩臂八根骨頭的局部旋轉、兩手握緊程度、每件武器 7 個數（位置＋旋轉）。武器握著時相對手骨，掛著時相對胸骨。整數 ÷16000。
-有改腰腿的狀態（Pose 給了 base）另接在檔尾：一列＝骨盆位移 3 個數、engine.BODY 每根骨頭相對原動作的局部旋轉差。"""
+弓另有 show／nock：箭看得見的格、箭搭在弦上的格（起迄）。有改腰腿的狀態（Pose 給了 base）另接在檔尾：一列＝骨盆位移 3 個數、engine.BODY 每根骨頭相對原動作的局部旋轉差。"""
 import csv, hashlib, struct
 from engine import *
 HERE = Path(__file__).resolve().parent; TRACKS = HERE.parents[1] / 'animation/weapon_tracks.mjs'
@@ -38,6 +38,15 @@ def torso(kit, key):
     a = np.array(a); a[:, 3:] *= np.repeat(np.where(a[:, 6::4] < 0, -1, 1), 4, axis=1); return a      # 差值都取小角度那一邊
 
 
+def spans(flags):
+    """[假,真,真,假…] → [[起格, 迄格]…]"""
+    out = []
+    for i, v in enumerate(flags):
+        if v and out and out[-1][1] == i - 1: out[-1][1] = i
+        elif v: out.append([i, i])
+    return out
+
+
 def grip_of(kit, names):
     """沒有專門擺的動作：手臂照遊戲原動作，武器就用這組握法／掛法"""
     W = kit.clips.frames('Idle', 2, True, True)[0]; held = getattr(kit.plan, 'HELD', None); out = []
@@ -50,7 +59,7 @@ def grip_of(kit, names):
 def bake(src, name, check, only):
     kit = Kit(src, name[:2], name[2]); P = kit.plan; names = ['trial-' + g for g in P.GEAR]; memo = Path(src) / f'bake_{name}.npz'; old = {}
     if only and memo.exists(): old = np.load(memo, allow_pickle=True)['data'].item()
-    kit.make(only or None); data = {k: v for k, v in old.items() if k in P.STATES}; data |= {k: (*rows(kit, k, names), torso(kit, k)) for k in kit.poses}
+    kit.make(only or None); data = {k: v for k, v in old.items() if k in P.STATES}; data |= {k: (*rows(kit, k, names), torso(kit, k), [spans([getattr(p, f, 0) for p in kit.poses[k]]) for f in ('show', 'nock')]) for k in kit.poses}
     miss = [k for k in P.STATES if k not in data]
     if miss: raise SystemExit(f'{name} 還缺 {miss}，先完整跑一次')
     np.savez(memo, data=np.array(data, dtype=object)); log = [('狀態', '格', '超出人體範圍', '相交')]
@@ -69,7 +78,7 @@ def bake(src, name, check, only):
         # 每件武器從第幾格起握在哪隻手：''＝整段掛著；整段握著＝[0,側]；拔收＝[格,側]
         hold[k] = [next(([i, x[g]] for i, x in enumerate(h) if x[g]), None) for g in range(len(names))]
     pay = b''.join(struct.pack(f'<{len(r)}h', *[int(np.clip(round(x * 16000), -32768, 32767)) for x in r]) for r in frames + legs); (HERE.parent / f'{name}.bin').write_bytes(pay)
-    return dict(pose=2, gear=list(P.GEAR), hand=[P.HAND[n] for n in names], grip=grip_of(kit, names), stow=[[round(float(x), 6) for x in (*kit.stow[n][:3, 3], *quat(kit.stow[n]))] for n in names], ranges=ranges, **({'body': trunk} if trunk else {}), hold=hold, v=hashlib.sha256(pay).hexdigest()[:10])
+    return dict(pose=2, gear=list(P.GEAR), hand=[P.HAND[n] for n in names], grip=grip_of(kit, names), stow=[[round(float(x), 6) for x in (*kit.stow[n][:3, 3], *quat(kit.stow[n]))] for n in names], ranges=ranges, **({'body': trunk} if trunk else {}), hold=hold, **({f: {k: d[3][i] for k, d in data.items() if len(d) > 3 and d[3][i]} for i, f in enumerate(('show', 'nock'))} if 'arrow' in P.GEAR else {}), v=hashlib.sha256(pay).hexdigest()[:10])
 
 
 if __name__ == '__main__':

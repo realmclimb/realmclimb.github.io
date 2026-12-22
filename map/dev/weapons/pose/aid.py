@@ -148,3 +148,15 @@ def nudge(kit, F, s, Q, clear, limit=None, keep=.1, times=1, loop=False, wrist=N
         Q = trail(kit, F, s, goal, [], prefer=lambda i: Q[i], keep=keep, limit={**SHO, **(limit or {})}, loop=loop, lam=.1)[0]
         if t < times: Q = flat(F, Q, s, kit.sex, 1, loop, wrist)
     return Q
+
+
+def chest(W): T = yaw(W['Spine2']); return float(D(np.arctan2(T[0, 2], T[2, 2])))      # 胸口朝向（度，正＝轉向角色左邊）
+def square(kit, W, want, hip=.5):
+    """把胸口轉到 want 度（負＝朝角色右邊，左肩在前）：骨盆分一半、腳掌留在原地、膝蓋對著腳尖，其餘由脊椎轉，頭看前方"""
+    d = want - chest(W); h = float(np.clip(d * hip, -42, 42)); s = float(np.clip(d - h, -55, 55)); W = dict(W); feet = {k: W[SIDE[k][0] + 'Foot'].copy() for k in 'LR'}; knee = {}
+    for k in 'LR':
+        P = lambda b: W[SIDE[k][0] + b][:3, 3]; line = P('Foot') - P('UpLeg'); v = P('Leg') - P('UpLeg'); v = v - line * (v @ line) / (line @ line); toe = nz((P('ToeBase') - P('Foot')) * (1, 0, 1)); knee[k] = v + toe * .06
+    bend(kit, W, 'Hips', ry(h))
+    for k in 'LR': leg(kit, W, k, feet[k][:3, 3], nz(ry(h * .3) @ knee[k]), feet[k][:3, :3])
+    for b, f in (('Spine', .4), ('Spine1', .35), ('Spine2', .25)): bend(kit, W, b, ry(s * f))
+    bend(kit, W, 'Neck', ry(-(h + s) * .4)); bend(kit, W, 'Head', ry(-(h + s) * .6)); return W
