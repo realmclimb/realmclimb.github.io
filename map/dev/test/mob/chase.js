@@ -254,11 +254,14 @@ window.runChase=async label=>{
   reset(6,Math.PI,c.max)
   const herd=all.filter(o=>o.sp==='deer'&&o!==deer).slice(0,2)
   herd.forEach((o,i)=>{
-   Object.assign(o,{X:base+(i?46:14),Y:base,hx:base,hy:base,net:null,hide:false,st:'idle',t:2})
+   // 已在休息的鹿要同步 restFor，否則 beginPause 會重抽停留時間，嗅聞可長達 2.6 秒。
+   Object.assign(o,{X:base+(i?46:14),Y:base,hx:base,hy:base,y:0,net:null,hide:false,uT:1,
+    st:'idle',t:2,restFor:2,graze:false})
    Object.assign(o.cb,{st:'roam',agg:false,returning:false})
   })
   MOBS.push(...herd);step()
-  if(!herd[0].cb.agg||herd[1].cb.agg||herd[1].t>=2)throw Error('同群受驚範圍或遊走異常')
+  if(!herd[0].cb.agg||herd[1].cb.agg||herd[1].t>=2||Math.abs(herd[1].t-(2-1/60))>1e-6)
+   throw Error('同群受驚範圍或遊走異常 '+[herd[0].cb.agg,herd[1].cb.agg,herd[1].t])
   MOBS.length=1
   reset(11,Math.PI,c.max);step()
   if(c.agg)throw Error('野鹿感知過遠')
