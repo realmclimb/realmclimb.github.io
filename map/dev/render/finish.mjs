@@ -183,6 +183,12 @@ void main(){
  vec3 shafts=beamTint*light.r*(.74+.13*extra)*smoothstep(7.,34.,z)*airWeight;
  scene+=(1.-scene)*(bloom+shafts);
  if(rain188>.001)scene=mix(scene,rainTint,light.b*smoothstep(8.,45.,z)*(.86+.14*extra));
+ // 夜裡最暗的一段稍微抬起來，樹蔭和牆角仍看得出形狀；加一點點抖動，避免抬亮後出現色階。
+ if(dark>.01){
+  float low=max(dot(scene,vec3(.2126,.7152,.0722)),.0008),raise=dark*geometry*.045*low/(low+.016)*(1.-smoothstep(.05,.26,low));
+  float grain=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))-.5;
+  scene=mix(scene*(1.+raise/low),vec3(low+raise)*vec3(.80,.98,1.24),.25*min(1.,raise/low*.2))+grain*dark*geometry*.006;
+ }
  gl_FragColor=vec4(clamp(scene,0.,1.),1.);
 }`
 // 主畫面的透明度欄位存「石板多像鏡子」。煙霧、光圈、粒子疊上去時只混顏色，不准改到這一欄，底下的倒影才不會忽明忽暗。
