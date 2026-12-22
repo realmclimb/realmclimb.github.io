@@ -82,6 +82,8 @@ def main():
         ok('鍵盤鎖定成功', 'window.__rcKbLock===true'); ok('進全螢幕有說明怎麼開選單', "rcFHint.hidden===false&&rcFHint.textContent.includes('長按 Esc')")
         ok('快捷列圖示變成離開全螢幕', get(icon) != before)
         p.screenshot(path=str(out / '1_全螢幕.png'))
+        ok('右上連線列不壓到時鐘', "(()=>{const a=mpHud.getBoundingClientRect(),c=[...document.querySelectorAll('#rcClock,[id*=lock]')].find(e=>e.getClientRects().length&&e.getBoundingClientRect().left>innerWidth/2);return !c||a.bottom<=c.getBoundingClientRect().top+1})()")
+        print('   連線列高度', get('mpHud.getBoundingClientRect().height'))
 
         # ---- 全螢幕時開關每一種面板
         panels = [('遊戲選單（Esc）', 'Escape', "document.querySelector('#rcSettings').open"), ('遊戲選單（U）', 'u', "document.querySelector('#rcSettings').open"), ('背包', 'i', "!rcPanel.hidden"),

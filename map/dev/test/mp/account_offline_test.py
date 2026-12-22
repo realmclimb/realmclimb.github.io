@@ -40,7 +40,7 @@ class Backend:
     """mode：up 正常、down 斷線、gone 憑證作廢、其他數字＝登入服務回那個狀態碼。rows 是每個 uid 的雲端存檔。"""
     def __init__(self, mode, rows=None):
         self.mode, self.rows = mode, rows or {}
-        self.signups, self.writes, self.errors = 0, [], []
+        self.signups, self.writes, self.errors, self.lose = 0, [], [], 0
         self.rest, self.after, self.tokens, self.build = None, None, [], ''   # rest：只有資料庫故障的狀態碼；after：429 附的等待秒數
 
     def route(self, r):
@@ -88,11 +88,18 @@ class Backend:
         if u.path.endswith('/rpc/player_save_v'):
             b = q.post_data_json
             cur = (row or {}).get('map1', {}).get('sv', 0)
-            if b.get('p_sv') and cur > b['p_base']:
-                return reply(dict(ok=False, sv=cur, dev='other', t=1))
+            dev = (row or {}).get('map1', {}).get('dev')
+            # 和 save_version.sql 相同：別台寫的較新才拒絕；同一台重送已收過的那一版，回 stale、不算衝突
+            if b.get('p_sv') and cur > b['p_base'] and dev != b['p_dev']:
+                return reply(dict(ok=False, sv=cur, dev=dev, t=1))
+            if b.get('p_sv') and cur >= b['p_sv']:
+                return reply(dict(ok=True, stale=True, sv=cur, pos=False))
             if b.get('p_sv'):
                 self.rows.setdefault(uid, {}).update(b['p_patch'])
                 self.writes.append((uid, b['p_sv'], b['p_base'], b['p_patch']['map1']['ls'].get('rc_grow')))
+                if self.lose:   # 伺服器收到了，回應在路上掉了
+                    self.lose -= 1
+                    return r.abort()
             return reply(dict(ok=True))
         self.errors.append(u.path)
         return reply({}, 400)
@@ -461,6 +468,16 @@ def recreate_outage(pick):
     return run
 
 
+def recreate_lost_reply(p, api):
+    """新角色存到了、回應卻掉了（慢電腦逾時也一樣）：重送時認得是自己寫的，不跳「雲端已經有一個角色」。"""
+    p.wait_for_function('window.up&&RCMP.dbg().sv.ready&&RCMP.saver.state==="synced"')
+    api.writes.clear()
+    api.lose = 1
+    p.evaluate(NEW)
+    p.wait_for_function('RCMP.saver.state==="synced"&&performance.getEntriesByName("rc-cc-cloud").length>0')
+    assert p.locator('#mpAsk').count() == 0 and len(api.writes) == 2 and api.rows[A]['map1']['cid'] == 'cb', api.writes
+
+
 def recreate_moved(p, api):
     """確認重創時雲端是第 5 版；寫入前別台又存到第 9 版：重新問，選了才寫。"""
     p.wait_for_function('window.up&&RCMP.dbg().sv.ready')
@@ -505,6 +522,7 @@ with sync_playwright() as pw:
     case(b, '重創看不到雲端', 'up', recreate_blocked, {A: cloud(5, '{"lv":8}')}, left=3000, rest=503, extra=old)
     for pick in ('new', 'cloud'):
         case(b, f'故障中重創選{pick}', 'up', recreate_outage(pick), {A: cloud(5, '{"lv":8}')}, left=3000, rest=503, extra=old, page='bare.html')
+    case(b, '重創後回應掉了', 'up', recreate_lost_reply, {A: cloud(5, '{"lv":8}')}, left=3000, extra=old, page='bare.html')
     case(b, '重創後雲端又變', 'up', recreate_moved, {A: cloud(5, '{"lv":8}')}, left=3000, extra=old, page='bare.html')
     case(b, '狀態不明', 'odd', unknown, {A: cloud(5, '{"lv":3}')})
     case(b, '重創直接進創角', 'up', direct_cc, {A: cloud(5, '{"lv":8}')}, left=3000, rest=503, extra=old, page='index.html?cc&')
