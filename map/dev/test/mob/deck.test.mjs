@@ -57,7 +57,8 @@ test('水門兩端從石墩斜走上板，腳下有實際木板，整段每半�
   CL:(x,a,b)=>Math.max(a,Math.min(b,x)),
   THREE:T,scene,WALK,top,PLAZA:[],CELL:8,COLS:new Map(),
   gridH:x=>x===700?10.576898193359376:x===604?11.716382751464844:8,
-  L:(a,b,t)=>a+(b-a)*t,E:(x,y,z)=>new T.Vector3(x-600,z,550-y)
+  L:(a,b,t)=>a+(b-a)*t,E:(x,y,z)=>new T.Vector3(x-600,z,550-y),
+  PILES:[],colCircle:()=>{},soleGround:x=>x>82?9.2:11.7
  })
  scene.updateMatrixWorld(true)
  const ray=new T.Raycaster()

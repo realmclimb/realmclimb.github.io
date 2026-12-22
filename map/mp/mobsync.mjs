@@ -14,6 +14,9 @@ const MOB_VERSION = 7 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數
 const round = (x) => Math.round((x || 0) * 100) / 100
 const states = ['roam', 'chase', 'wind', 'strike', 'recover', 'stag', 'dead']
 const valid = (v, max) => Number.isSafeInteger(v) && v >= 0 && v <= max
+// 快照沒有高度欄：腳離地面多高（0～40 公尺，低處較細）放在旗標欄的小數，舊版只讀整數部分，不受影響
+export const packFoot = (flags, up) => flags + (1 + Math.round(98 * Math.sqrt(Math.max(0, Math.min(40, up)) / 40))) / 100
+export const footOf = (v) => { const k = Math.round((v % 1) * 100); return k ? ((k - 1) / 98) ** 2 * 40 : undefined }
 const coord = (v) => Number.isFinite(v) && Math.abs(v) < 2000
 // 12-22 m.solo＝第一幕教學戰的任務野獸，只在自己畫面，不編號、不同步
 const shared = (m) => !m.solo && (m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m.sp === 'ibex')
@@ -423,6 +426,7 @@ export function createMobSync(room, world) {
   }
   // 每列依序為編號、重生代、姿勢、血量、狀態與計時、招式與出招序號、前搖、
   // 飛撲落點與高度、冷卻與硬直、仇恨、起點與已行距離、擊退、傷害帳本、各招冷卻。
+  const footed = (m, flags) => world.foot ? packFoot(flags, world.foot(m)) : flags
   function pack(m) {
     const n = m.net,
       c = m.cb
@@ -448,7 +452,7 @@ export function createMobSync(room, world) {
       // 原本的仇恨旗標高位只給鹿用，主控換手也不能重複角頂。4＝受驚逃開的岩羊（換主控後照樣逃，不會變成反擊）
       // 8＝狼群帶頭那隻正在嚎叫、16＝同伴壓低警戒、32＝超過追擊距離正跑回家、64＝在城門口折返的、
       // 128 以上＝還要停下來瞪多久（十分之一秒）。換主控時接著瞪完、跑完。舊版只讀低位，不受影響
-      +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0) | (c.show === 'howl' ? 8 : c.show === 'low' ? 16 : 0) | (c.leash ? 32 + (c.gated ? 64 : 0) + 128 * Math.max(0, Math.min(14, Math.ceil((c.warnT || 0) * 10 - 1e-6))) : 0),
+      footed(m, +!!c.agg | (c.timid && c.rammed ? 2 : 0) | (c.flee ? 4 : 0) | (c.show === 'howl' ? 8 : c.show === 'low' ? 16 : 0) | (c.leash ? 32 + (c.gated ? 64 : 0) + 128 * Math.max(0, Math.min(14, Math.ceil((c.warnT || 0) * 10 - 1e-6))) : 0)),
       // 死亡後不再使用衝刺起點，兩欄改放掉落基準點。
       n.deathX ?? round(c.sx),
       n.deathY ?? round(c.sy),
@@ -525,12 +529,13 @@ export function createMobSync(room, world) {
     n.goalY = r[3]
     n.goalF = r[4]
     n.left = snap ? 0 : 0.1
+    const up = footOf(r[18])
     if (snap) {
       m.X = r[2]
       m.Y = r[3]
       m.head = r[4]
-      world.land?.(m) // 可能正站在橋上，重新找站立高度
-    }
+      world.land?.(m, up) // 可能正站在橋上，重新找站立高度
+    } else if (up !== undefined && world.foot && Math.abs(world.foot(m) - up) > 1) world.land?.(m, up) // 中途走錯層（橋上走到橋下）
     const prev = c.st,
       fresh = n.attack !== r[9]
     if (fresh) {

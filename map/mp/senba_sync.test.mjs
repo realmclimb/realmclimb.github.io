@@ -65,7 +65,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync) {
     const ctx = {
       Math: Object.assign(Object.create(Math), { random: () => .99 }),
       AI: { big: .25 }, GEAR: { crit: 0, heavy: 1, dmg: 1 }, FEEL: {}, wearBonus: {},
-      impact: nop, flash: nop, skillFX: null, gait3: () => false, shy: () => false, mobFlash: nop, bodyFix: nop, CAPS: {},
+      impact: nop, flash: nop, skillFX: null, gait3: () => false, shy: () => false, mobFlash: nop, hopCheck: nop, noteWhiff: nop, outOfBush: nop, goodMove: (m, k) => k, bodyFix: nop, CAPS: {},
       window: win,
       performance,
       CustomEvent,

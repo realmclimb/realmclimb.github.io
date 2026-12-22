@@ -4,10 +4,23 @@ export function armRelease(T, root) {
     .map((k) => root.getObjectByName('mixamorig' + k))
     .filter(Boolean)
     .map((b) => ({ q: b.quaternion, prev: new T.Quaternion() }))
+  const wrist = root.getObjectByName('mixamorigRightHand')?.quaternion
+  const lastWrist = new T.Quaternion()
+  let slash
   let owner,
     parry,
     active = false
   return function follow(dt, c) {
+    // 第一刀確認命中後才把手腕的回正攤到後續格，不移動命中時的劍線。
+    const first = c?.atk?.code === 0 && c.atk.done ? c.atk : null
+    if (wrist && first) {
+      if (first === slash) {
+        const d = lastWrist.angleTo(wrist)
+        if (d > 19 * dt) wrist.slerp(lastWrist, 1 - (19 * dt) / d).normalize()
+      }
+      lastWrist.copy(wrist)
+    }
+    slash = first
     const third = c?.atk?.code === 2 && c.atk.done
     const guard = c && !c.atk && c.blkT > 0 && c.cwin > 0 && !c.cast
     if (!(third || guard) || c.hurt || c.dodge || c.stun > 0) {

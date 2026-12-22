@@ -20,6 +20,11 @@ export function createVista(T, { renderer, terrain, trees, boxes }) {
   }
   // 道具同數量換位置也要重建，連座標一起比。
   const mark = l => l.reduce((s, e) => (s * 31 + e.x * 7.3 + e.y * 3.1) % 1e9, l.length)
+  // 和近處的樹同一個傾斜姿態，影子落在樹幹上。
+  const stand = (e, k) => {
+    o.position.set(e.x - 600 + (e.lx || 0) * e.s * k, e.h + e.s * k, 550 - e.y + (e.lz || 0) * e.s * k)
+    if (e.q) o.quaternion.fromArray(e.q); else o.rotation.set(0, e.r, 0)
+  }
   function build() {
     const tree = trees(), solid = boxes(), a = mark(tree), b = mark(solid)
     if (a === planted && b === built) return
@@ -27,9 +32,9 @@ export function createVista(T, { renderer, terrain, trees, boxes }) {
     for (const m of made) { stage.remove(m); m.geometry.dispose(); m.dispose() }
     made = []
     const round = tree.filter(e => e.t === 'oak' || e.t === 'birch'), cone = tree.filter(e => e.t === 'fir' || e.t === 'pine')
-    put(new T.IcosahedronGeometry(1, 1), round, e => { o.position.set(e.x - 600, e.h + e.s * .66, 550 - e.y); o.rotation.set(0, e.r, 0); o.scale.set(e.s * .37, e.s * .22, e.s * .35) })
-    put(new T.CylinderGeometry(.06, .09, 1, 5), round, e => { o.position.set(e.x - 600, e.h + e.s * .25, 550 - e.y); o.rotation.set(0, 0, 0); o.scale.set(e.s * .8, e.s * .5, e.s * .8) })
-    put(new T.ConeGeometry(1, 1, 7), cone, e => { o.position.set(e.x - 600, e.h + e.s * .56, 550 - e.y); o.rotation.set(0, e.r, 0); o.scale.set(e.s * .15, e.s * .80, e.s * .15) })
+    put(new T.IcosahedronGeometry(1, 1), round, e => { stand(e, .66); o.scale.set(e.s * .37, e.s * .22, e.s * .35) })
+    put(new T.CylinderGeometry(.06, .09, 1, 5), round, e => { stand(e, .25); o.scale.set(e.s * .8, e.s * .5, e.s * .8) })
+    put(new T.ConeGeometry(1, 1, 7), cone, e => { stand(e, .56); o.scale.set(e.s * .15, e.s * .80, e.s * .15) })
     put(new T.BoxGeometry(1, 1, 1), solid, e => { o.position.set(e.x - 600, (e.lo + e.hi) / 2 - .8, 550 - e.y); o.rotation.set(0, e.a, 0); o.scale.set(Math.max(.4, e.w - 1.4), Math.max(.1, e.hi - e.lo - 1.6), Math.max(.4, e.d - 1.4)) })
   }
   const box = new T.Box3(), p = new T.Vector3()

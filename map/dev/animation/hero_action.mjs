@@ -1,0 +1,233 @@
+import { climbingHands } from './hero_grip.mjs'
+import { upm, upf, graspm, graspf } from './hero_getup_keys.mjs'
+import { times, stride } from './hero_stride_keys.mjs'
+import { parts, minem, minef, rollm, rollf } from './hero_action_keys.mjs'
+
+// 建立片段時用同一條烘焙曲線處理在地與遠端角色。保留 alignRoll 在收腳時加的提髖量。
+export function prepareBase(T, clip, sex) {
+  const roll = clip.name === 'MH_ROLL'
+  if (!roll) {
+    // prepareRun 的 121 鍵版把腳掌的相位和髖部分開拉快，右腳還在前擺就觸地。
+    // 用各自的反綁定重建雙腿，再將整身時間一起換算到播放端 v/5.4 的時基。
+    // 4.08 × 0.6333 公尺一周期。相位、遊戲座標和速度都由原控制器驅動。
+    if (
+      clip.name !== 'MH_RUN' ||
+      !stride[sex] ||
+      !clip.tracks.some((t) => t.name === 'mixamorigLeftLeg.quaternion' && t.times.length === 121)
+    )
+      return
+    const k = 4.08 / 5.4
+    for (const tr of clip.tracks) {
+      const keys = stride[sex][tr.name.slice(9, -11)]
+      if (keys && tr.name.endsWith('.quaternion')) tr.values = Float32Array.from(keys)
+      tr.times = Float32Array.from(keys ? times : tr.times, (t) => t * k)
+    }
+    clip.duration *= k
+    return
+  }
+  const track = clip.tracks.find((t) => t.name === 'mixamorigHips.position')
+  if (!track) return
+  const v = track.values,
+    rollY = sex === 'f' ? rollf : rollm
+  if (v.length !== 3 * rollY.length) return
+  const scale = v[1] / rollY[0]
+  for (let i = 1; i < 24; i++) v[i * 3 + 1] = rollY[i] * scale
+}
+
+// Blender 的局部四元數用預先配置的暫存向量解碼，播放期間不建立暫存物件。
+export function baseAction(T, root, skin) {
+  const hips = root.getObjectByName('mixamorigHips')
+  const hipIndex = skin.skeleton.bones.indexOf(hips)
+  if (!hips || hipIndex < 0) return null
+  // 兩套 CC 反綁定矩陣的髖高約 0.732、0.796；不讀目前姿勢或角色外觀。
+  const female = -skin.skeleton.boneInverses[hipIndex].elements[13] > 0.765
+  const mine = female ? minef : minem,
+    rope = female ? graspf : graspm,
+    rise = female ? upf : upm
+  const fingers = climbingHands(T, skin)
+  const lateral = new T.Vector3(0, 0, 1)
+  const armR = root.getObjectByName('mixamorigRightArm')
+  const armL = root.getObjectByName('mixamorigLeftArm')
+  function spread(arm, amount) {
+    if (!amount) return
+    a.copy(arm.parent.quaternion)
+    b.setFromAxisAngle(lateral, amount)
+    arm.quaternion.premultiply(b.multiply(a).premultiply(a.invert()))
+  }
+  let grip = 0,
+    wasDead = false,
+    getting = -1,
+    hitAge = 9
+  const nodes = parts.map((n) => root.getObjectByName('mixamorig' + n))
+  if (nodes.some((n) => !n)) return null
+  const legs = parts.map((name) => /Leg|Foot/.test(name))
+  const raw = nodes.map((o) => o.quaternion.clone()),
+    prev = nodes.map((o) => o.quaternion.clone())
+  const start = hips.position.clone(),
+    last = start.clone(),
+    v = start.clone(),
+    w = v.clone(),
+    a = new T.Quaternion(),
+    b = a.clone()
+  let active = false,
+    mode = '',
+    age = 0,
+    t = 0,
+    leaving = 0,
+    recorded = false,
+    catching = false
+  function restore() {
+    fingers.restore()
+    if (!active) return
+    for (let j = 0; j < nodes.length; j++) nodes[j].quaternion.copy(raw[j])
+    hips.position.copy(start)
+    active = false
+  }
+  function reset() {
+    restore()
+    mode = ''
+    getting = -1
+    grip = 0
+    leaving = 0
+    recorded = catching = false
+  }
+  function sample(dt, P, c, n, enabled) {
+    const climb = Number.isFinite(P.climb?.t) && P.climb.dur > 0 ? P.climb : null
+    const mining = n === '1H_Melee_Attack_Chop' && !c.atk && !c.cast && !c.hurt
+    const jump = n === 'MH_JUMP_START' || n === 'MH_JUMP_AIR' || n === 'MH_JUMP_LAND'
+    grip = 0
+    if (wasDead && !c.dead && n === 'MH_IDLE0' && P.onG) getting = 0
+    wasDead = !!c.dead
+    if (n !== 'MH_IDLE0' || climb || P.swim) getting = -1
+    hitAge = c.hurt ? 0 : hitAge + dt
+    const next = getting >= 0 ? 'rise' : climb ? 'rope' : mining ? 'mine' : jump ? 'jump' : ''
+    if (
+      !enabled ||
+      c.dead ||
+      P.swim ||
+      c.atk ||
+      c.cast ||
+      c.hurt ||
+      c.dodge ||
+      c.guard ||
+      c.charge ||
+      c.stun > 0 ||
+      c.hop
+    ) {
+      reset()
+      return
+    }
+    if (P.onG && !female && (n === 'MH_WALK' || n === 'MH_RUN')) spread(armR, -0.094)
+    if (P.onG && !female && hitAge < 0.22 && n === 'MH_IDLE0')
+      spread(armL, 0.17 * (1 - T.MathUtils.smoothstep(hitAge, 0, 0.22)))
+    if (next !== mode) {
+      leaving = !next && mode === 'mine' ? 0.36 : 0
+      mode = next
+      age = t = 0
+    }
+    age += dt
+    const writing = next || leaving > 0 || catching
+    catching = false
+    if (writing) {
+      active = true
+      start.copy(hips.position)
+      for (let j = 0; j < nodes.length; j++) raw[j].copy(nodes[j].quaternion)
+    }
+    if (next === 'rise') {
+      const at = Math.min(60, getting * 60),
+        i = at | 0
+      const l = rise[i],
+        r = rise[Math.min(60, i + 1)],
+        f = at - i
+      const weight = 1 - T.MathUtils.smoothstep(at, 44, 60)
+      hips.position.lerp(v.fromArray(l).lerp(w.fromArray(r), f).multiplyScalar(0.0001), weight)
+      for (let j = 0; j < nodes.length; j++) {
+        a.fromArray(l, 3 + 4 * j).normalize()
+        b.fromArray(r, 3 + 4 * j).normalize()
+        nodes[j].quaternion.slerp(a.slerp(b, f), weight)
+      }
+      if (!female) {
+        const lift = 0.157 * T.MathUtils.smoothstep(at, 32, 45) * (1 - T.MathUtils.smoothstep(at, 50, 60))
+        spread(armL, lift)
+        spread(armR, -lift)
+      }
+      getting = at >= 60 ? -1 : getting + dt
+    } else if (next === 'rope' || next === 'mine') {
+      const rows = climb ? rope : mine
+      const mn = globalThis.__mine?.MN
+      t = climb ? climb.t * (climb.up ? 1.45 : -1.6) : mn?.on ? mn.t : t + dt
+      const phase = (t - Math.floor(t)) * rows.length,
+        i = phase | 0,
+        f = phase - i
+      const l = rows[i],
+        r = rows[(i + 1) % rows.length]
+      const weight =
+        T.MathUtils.smoothstep(age, 0, climb ? 0.46 : 0.155) *
+        (climb ? T.MathUtils.smoothstep(climb.dur - climb.t, 0, 0.48) : 1)
+      hips.position.lerp(v.fromArray(l).lerp(w.fromArray(r), f).multiplyScalar(0.0001), weight)
+      if (climb) {
+        const run = Math.hypot(climb.ex - climb.sx, climb.ey - climb.sy)
+        const slope = run / (Math.abs(climb.eh - climb.sh) + 1)
+        const progress = T.MathUtils.clamp(climb.t / climb.dur, 0, 1)
+        const base = climb.up ? progress : 1 - progress
+
+        if (Number.isFinite(slope)) {
+          // 繩索上端在站立點上方一公尺，角色路徑本身仍沿兩個地面端點。
+          hips.position.x += 0.297 * weight
+          hips.position.z += (((female ? 1.075 : 1.011) - base) * slope - (female ? 0.311 : 0.342)) * weight
+        }
+        // 腳一離地便切換高度基準，轉肩較晚完成。新換底模或首次取樣時沒有前一格可依賴。
+        const hipY = (l[1] + (r[1] - l[1]) * f) * 0.0001
+        hips.position.y = T.MathUtils.lerp(
+          start.y,
+          hipY,
+          T.MathUtils.smoothstep(age, 0, 0.28) * T.MathUtils.smoothstep(climb.dur - climb.t, 0, 0.48),
+        )
+        if (recorded && Math.abs(hips.position.y - last.y) < 0.02)
+          hips.position.y = last.y + T.MathUtils.clamp(hips.position.y - last.y, -dt * 0.011, dt * 0.011)
+        grip = weight
+      }
+      for (let j = 0; j < nodes.length; j++) {
+        const offset = 3 + j * 4
+        a.fromArray(l, offset).normalize()
+        b.fromArray(r, offset).normalize()
+        nodes[j].quaternion.slerp(a.slerp(b, f), weight)
+      }
+    } else if (leaving > 0) {
+      leaving = Math.max(0, leaving - dt)
+      const k = leaving / (leaving + dt)
+      for (let j = 1; j < nodes.length; j++) if (!legs[j]) nodes[j].quaternion.slerp(prev[j], k)
+    }
+    if (climb) {
+      // 扶上繩與鬆手時兩肘繞開大腿，越靠近握點越收回。
+      const open = (1 - grip) * T.MathUtils.smoothstep(grip, 0, 0.12)
+      spread(armR, -0.36 * open)
+      spread(armL, 0.24 * open)
+    }
+    if (jump) spread(armR, 0.235)
+    if (recorded && writing && next !== 'rise') {
+      for (let j = 0; j < nodes.length; j++) {
+        if ((jump || leaving > 0) && legs[j]) continue
+        const q = nodes[j].quaternion,
+          d = q.angleTo(prev[j])
+        const limit = (jump ? 22 : climb ? 8 : leaving > 0 ? 11 : 16) * dt
+        if (d > limit) {
+          q.slerp(prev[j], 1 - limit / d)
+          catching = true
+        }
+      }
+    }
+    for (let j = 0; j < nodes.length; j++) prev[j].copy(nodes[j].quaternion)
+    last.copy(hips.position)
+    recorded = true
+  }
+  function face(group, P) {
+    const r = P.climb
+    if (mode !== 'rope' || !r || !Number.isFinite(r.ex - r.sx + r.ey - r.sy)) return
+    const dir = Math.atan2(r.ex - r.sx, r.ey - r.sy) + (r.up ? 0 : Math.PI)
+    const yaw = P.head - dir
+    const w = T.MathUtils.smoothstep(r.t, 0, 0.36) * T.MathUtils.smoothstep(r.dur - r.t, 0, 0.36)
+    group.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * w
+  }
+  return { sample, restore, reset, face, female, grip: () => fingers.apply(grip, t) }
+}
