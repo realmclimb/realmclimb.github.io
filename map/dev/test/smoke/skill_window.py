@@ -30,53 +30,54 @@ def check(name, good, info=''):
     if not good: fails.append(name)
 
 
-with sync_playwright() as pw:
-    b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1', '--js-flags=--max-old-space-size=1400'])
-    ctx = b.new_context(viewport=dict(width=1920, height=1080)); p = ctx.new_page(); p.set_default_timeout(120000)
-    errs = []; p.on('pageerror', lambda e: errs.append(str(e)[:200])); p.on('console', lambda m: errs.append(m.text[:200]) if '技能視窗載入失敗' in m.text else None)
-    for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
-    town = re.compile(r'/m/(SW\d|cloak|index\.json|[AH]\d{0,2}[A-Z]?\d*[f_.])')   # 記憶體有限：背景只留城裡房子
-    p.route('**/map/m/**', lambda r: r.continue_() if town.search(r.request.url) else r.abort())
-    ev = p.evaluate
+TOWN = re.compile(r'/m/(SW\d|cloak|index\.json|[AH]\d{0,2}[A-Z]?\d*[f_.])')   # 記憶體有限：背景只留城裡房子
+errs = []
 
-    def enter():
-        p.goto(base + 'index.html?go&q=low&mp=0&nopos&gt=11&wx=clear', wait_until='domcontentloaded')
+
+class Game:
+    """一種畫面大小開一個全新的瀏覽器，用完就關（同一頁一直換大小會吃光記憶體）。"""
+    def __init__(self, pw, w, h, on):
+        self.b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1', '--js-flags=--max-old-space-size=1400'])
+        self.p = p = self.b.new_context(viewport=dict(width=w, height=h)).new_page(); p.set_default_timeout(120000); self.size = f'{w}x{h}'
+        p.on('pageerror', lambda e: errs.append(str(e)[:200])); p.on('console', lambda m: errs.append(m.text[:200]) if '技能視窗載入失敗' in m.text else None)
+        for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
+        p.route('**/map/m/**', lambda r: r.continue_() if TOWN.search(r.request.url) else r.abort())
+        p.goto(base + 'privacy.html'); p.evaluate('d=>{for(const k in d)localStorage[k]=d[k]}', SAVE)
+        if on: p.add_init_script("window.RC_SK020='all'")
+        self.on = on; self.enter()
+
+    def enter(self):
+        p = self.p; p.goto(base + 'index.html?go&q=low&mp=0&nopos&gt=11&wx=clear', wait_until='domcontentloaded')
         p.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual||!d.heroActs?.MH_DRAW||!window.__inv||!window.__grow?.get().derived||document.querySelector('#load:not(.out)'))return false;d.manual(true);return true}", polling=500, timeout=560000)
+        if self.on: p.wait_for_function('window.__skw20')
+        p.evaluate("()=>{const d=__dbg;for(const m of d.MOBS){m.X=m.hx=1100;m.Y=m.hy=1000}d.teleport(512,220);d.cam.dist=4.6;d.cam.pitch=.12;d.frame(24,.033);dispatchEvent(new CustomEvent('rc:open-skills',{cancelable:true}))}"); p.wait_for_timeout(700)
 
-    def frame(n=3): ev('n=>{for(let i=0;i<n;i++)__dbg.frame(1,1/60)}', n)
-    grow = lambda: json.loads(ev("localStorage.rc_grow"))
-
-    # 開關沒開：原本的視窗
-    p.goto(base + 'privacy.html'); ev('d=>{for(const k in d)localStorage[k]=d[k]}', SAVE)
-    enter(); ev("dispatchEvent(new CustomEvent('rc:open-skills',{cancelable:true}))")
-    old = ev("()=>[skWin.classList.contains('v20'),skWin.querySelectorAll('.row').length,performance.getEntriesByType('resource').filter(r=>/skill_window|skill_rules|skills020/.test(r.name)).length]")
-    check('開關沒開：原本的視窗，也沒有多載檔案', old[0] is False and old[1] > 5 and old[2] == 0, old)
-
-    p.add_init_script("window.RC_SK020='all'")
-    enter(); p.wait_for_function('window.__skw20'); frame()
-    ev("()=>{const d=__dbg;for(const m of d.MOBS){m.X=m.hx=1100;m.Y=m.hy=1000}d.teleport(512,220);d.cam.dist=4.6;d.cam.pitch=.12;d.frame(20,.033)}")
-    ev("dispatchEvent(new CustomEvent('rc:open-skills',{cancelable:true}))"); p.wait_for_selector('#skWin.v20 .nd'); p.wait_for_timeout(800)
-    for w, h in ((1920, 1080), (1366, 768), (1280, 720)):
-        p.set_viewport_size(dict(width=w, height=h)); frame(); p.wait_for_timeout(300)
+    def look(self, save=()):
         for name, pick in (('單手劍', 'flurry'), ('雙手劍', 'gsLunge'), ('雙手劍_封印', 'gsWave'), ('雙刀', 'twCross'), ('弓', 'bowTriple'), ('法杖', 'iceSpear'), ('輔助', 'heal')):
-            ev('k=>__skw20.open(k)', pick); p.wait_for_timeout(150); q = ev(LAYOUT)
-            check(f'{w}×{h} {name}', not q, q)
-            if name in ('雙手劍', '雙手劍_封印', '法杖') or w == 1920: p.screenshot(path=str(shots / f'{w}x{h}_{name}.jpg'), type='jpeg', quality=90)
-    p.set_viewport_size(dict(width=1920, height=1080)); frame()
+            self.p.evaluate('k=>__skw20.open(k)', pick); self.p.wait_for_timeout(150); q = self.p.evaluate(LAYOUT); check(f'{self.size} {name}', not q, q)
+            if not save or name in save: self.p.screenshot(path=str(shots / f'{self.size}_{name}.jpg'), type='jpeg', quality=90)
 
-    ev("__skw20.open('gsLunge')"); p.click('[data-learn=gsLunge]'); g = grow(); check('新基礎技能：學會、不扣球', 'gsLunge' in g['sk'] and g['orb'] == 4, g)
-    ev("__skw20.open('gsGuard')"); p.click('[data-learn=gsGuard]'); p.click('[data-learn=gsGuard]'); g = grow()
-    check('稀有技能：學會再升一階，只扣自己的球', 'gsGuard' in g['sk'] and g['skT'].get('gsGuard') == 2 and 'orbS' not in g and g['orb'] == 4, g)
-    ev("__skw20.open('cleave')"); d1 = int(ev("+skWin.querySelector('.nums .dmg b').textContent")); p.click('[data-learn=cleave]'); d2 = int(ev("+skWin.querySelector('.nums .dmg b').textContent")); g = grow()
-    check('現有技能升階：扣 1 顆基礎球、傷害變高', g['skT'].get('cleave') == 2 and g['orb'] == 3 and d2 > d1, [g, d1, d2])
+
+with sync_playwright() as pw:
+    g = Game(pw, 1280, 720, False)
+    old = g.p.evaluate("()=>[skWin.classList.contains('v20'),skWin.querySelectorAll('.row').length,performance.getEntriesByType('resource').filter(r=>/skill_window|skill_rules|skills020/.test(r.name)).length]")
+    check('開關沒開：原本的視窗，也沒有多載檔案', old[0] is False and old[1] > 5 and old[2] == 0, old); g.b.close()
+
+    g = Game(pw, 1920, 1080, True); g.look(); g.b.close()
+    g = Game(pw, 1280, 720, True); g.look(('雙手劍', '雙手劍_封印', '法杖')); g.b.close()
+    g = Game(pw, 1366, 768, True); g.look(('雙手劍', '雙手劍_封印', '法杖')); p = g.p; ev = p.evaluate; grow = lambda: json.loads(ev('localStorage.rc_grow'))
+    ev("__skw20.open('gsLunge')"); p.click('[data-learn=gsLunge]'); q = grow(); check('新基礎技能：學會、不扣球', 'gsLunge' in q['sk'] and q['orb'] == 4, q)
+    ev("__skw20.open('gsGuard')"); p.click('[data-learn=gsGuard]'); p.click('[data-learn=gsGuard]'); q = grow()
+    check('稀有技能：學會再升一階，只扣自己的球', 'gsGuard' in q['sk'] and q['skT'].get('gsGuard') == 2 and 'orbS' not in q and q['orb'] == 4, q)
+    dmg = lambda: int(ev("+skWin.querySelector('.nums .dmg b').textContent"))
+    ev("__skw20.open('cleave')"); d1 = dmg(); p.click('[data-learn=cleave]'); d2 = dmg(); q = grow(); check('現有技能升階：扣 1 顆基礎球、傷害變高', q['skT'].get('cleave') == 2 and q['orb'] == 3 and d2 > d1, [q, d1, d2])
     ev("__skw20.open('heal')"); box = p.locator('.nd[data-k=heal] .fr').bounding_box(); to = p.locator('#skBar .sk[data-i="4"]').bounding_box()
     p.mouse.move(box['x'] + 30, box['y'] + 30); p.mouse.down(); p.mouse.move(box['x'] + 60, box['y'] + 80, steps=4); p.mouse.move(to['x'] + 15, to['y'] + 15, steps=6); p.mouse.up()
     bar = json.loads(ev('localStorage.rc_hotbar_sk')); check('拖到快捷列第 5 格', bar[4] == dict(t='sk', id='heal') and bar[0]['id'] == 'cleave', bar[:6])
     p.click('.nd[data-k=wall]'); check('只點一下是選取，不會亂放', ev("skWin.querySelector('.card h3').textContent") == '鐵壁' and json.loads(ev('localStorage.rc_hotbar_sk')) == bar)
     p.click('[data-put=wall]'); bar = json.loads(ev('localStorage.rc_hotbar_sk')); check('放上快捷列：放進第一個空格', bar[3] == dict(t='sk', id='wall'), bar[:6])
-    p.keyboard.press('Escape'); check('Esc 關閉、遊戲接回操作', ev("skWin.hidden&&!RC_MODAL"))
-    enter(); p.wait_for_function('window.__skw20'); ev("dispatchEvent(new CustomEvent('rc:open-skills',{cancelable:true}))"); ev("__skw20.open('cleave')")
-    check('重整後還在：重斬第 2 階、鐵壁迎擊第 2 階', ev("skWin.querySelector('.nd[data-k=cleave] .pips').querySelectorAll('.on').length") == 2 and grow()['skT'] == {'gsGuard': 2, 'cleave': 2})
-    check('沒有頁面錯誤', not errs, errs[:4])
-    b.close()
+    p.keyboard.press('Escape'); check('Esc 關閉、遊戲接回操作', ev('skWin.hidden&&!window.RC_MODAL'))
+    g.enter(); ev("__skw20.open('cleave')")
+    check('重整後還在：重斬第 2 階、鐵壁迎擊第 2 階', ev("skWin.querySelectorAll('.nd[data-k=cleave] .pips .on').length") == 2 and grow()['skT'] == {'gsGuard': 2, 'cleave': 2}, grow())
+    check('沒有頁面錯誤', not errs, errs[:4]); g.b.close()
 print('全部通過' if not fails else '不過：' + '、'.join(fails)); sys.exit(bool(fails))

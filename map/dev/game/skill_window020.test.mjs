@@ -42,6 +42,10 @@ test('還沒定案的規則，兩種都顯示得對：第一次學要不要球�
     assert.equal(W.card('fire', st()).tags[0], '法杖'); R.RULE.staffMagic = false; assert.deepEqual([W.card('fire', st()).tags[0], W.card('fire', st()).need], ['不限武器', ''])
   } finally { Object.assign(R.RULE, was) }
 })
+test('背襲同時寫正面與背後；鐵壁迎擊寫出加滿的上限；單手劍原有的稀有技放在稀有那層', () => {
+  assert.equal(W.card('twBack', st({ lv: 10 })).stats[0].sub, '正面 44，背後 66'); assert.equal(W.card('gsGuard', st({ lv: 8 })).stats[0].sub, '加上擋下的傷害，最多 80')
+  const c = W.card('judge', st({ lv: 7, orb: 5 })); assert.deepEqual([c.rare, c.state], [true, 'sealed']); assert.match(c.action.why, /審判|judge/)
+})
 test('拿錯武器、唯讀、還沒開放：各有說明，而且不能按', () => {
   assert.equal(W.card('twCross', st({ sk: ['twCross'] })).need, '需要雙刀'); assert.equal(W.card('heal', st({ sk: ['heal'] })).need, '')
   const s = [{ lv: 3 }, { str: 16 }]; assert.equal(W.card('gsSweep', st(...s, { readOnly: true })).action.kind, 'no')

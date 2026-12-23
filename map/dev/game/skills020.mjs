@@ -11,6 +11,7 @@ export const FREE = '' // 不限武器
 //   circle 自己周圍 r｜arc 前方 range、半角 arc｜lane 前方 len、寬 w｜path 突進走過的路、寬 w｜spot 前方最遠 dist、半徑 r
 //   shot 飛行物 range／speed／半徑 w，pierce 可再穿過幾隻（Infinity＝全穿），boom 命中後爆開半徑，homing 追蹤
 //   chain 射程 range，最多再跳 jumps 次、每次 hop 公尺內、傷害乘 fall
+// guard.cap：擋下的傷害最多加到自己這一刀的幾倍（不設上限的話，被一群野獸圍打時會無限累積）
 // force 僵直條的招式力（規範 G 的單位：輕擊 1、重斬 4，多人封包上限 6）｜brk 能打斷預備動作｜push 推開力道
 const T = 1.15 // 前方扇形的常用半角
 
@@ -33,9 +34,9 @@ export const NEW = {
   },
   gsGuard: {
     name: '鐵壁迎擊', wp: 'gs', rare: 1, col: 0xf0b45a, lv: 8, req: { str: 24, end: 18 }, x: 1.8, cd: 12, mp: 10, cast: 1.3, at: 0.95,
-    shape: { t: 'arc', range: 4, arc: 1.25 }, guard: { win: 0.8, arc: 1.25 }, force: 4, brk: 1, push: 4,
-    mine: ['mp', 'cast', 'at', 'range', 'arc', 'force', 'brk', 'push'],
-    desc: '橫劍格擋 {win} 秒，正面的攻擊完全擋下，接著反砍前方 {range} m；擋下的傷害會加進這一刀。',
+    shape: { t: 'arc', range: 4, arc: 1.25 }, guard: { win: 0.8, arc: 1.25, cap: 1 }, force: 4, brk: 1, push: 4,
+    mine: ['mp', 'cast', 'at', 'range', 'arc', 'force', 'brk', 'push', 'cap'],
+    desc: '橫劍格擋 {win} 秒，正面的攻擊完全擋下，接著反砍前方 {range} m；擋下的傷害會加進這一刀，最多加到和這一刀本身一樣多。',
   },
   gsSever: {
     name: '斷岳斬', wp: 'gs', rare: 1, col: 0x4fd6b0, lv: 9, req: { str: 30 }, x: 2.0, cd: 13, mp: 11, cast: 0.82, at: 0.42,
@@ -171,11 +172,11 @@ for (const id in NEW) {
 // 傷害、魔力、冷卻仍以 combat.js 的 SK 為準，這裡只記「歸哪一類、要拿什麼、怎麼學」，不抄第二份數字。
 // 學習條件照正式版：等級＋1 顆基礎天賦球，不看能力（任務 01 會教第一招）。wp 沒寫＝不限武器。
 export const KEEP = {
-  cleave: { wp: 'sw', lv: 1 }, dash: { wp: 'sw', lv: 2 }, quake: { wp: 'sw', lv: 3 }, flurry: { wp: 'sw', lv: 4 }, pierce: { wp: 'sw', lv: 5 },
-  blade: { wp: 'sw', lv: 5 }, kick: { wp: 'sw', lv: 6 }, judge: { wp: 'sw', lv: 7 }, reap: { wp: 'sw', lv: 8 },
-  fire: { wp: 'st', el: 'fire', lv: 6 }, missile: { wp: 'st', el: 'none', lv: 9 },
-  wall: { aid: 'guard', lv: 3 }, heal: { aid: 'heal', lv: 4 }, warcry: { aid: 'buff', lv: 7 }, blink: { aid: 'buff', lv: 8 },
-  enFire: { aid: 'ench', lv: 5, noTier: 1 }, enIce: { aid: 'ench', lv: 8, noTier: 1 },
+  cleave: { name: '重斬', wp: 'sw', lv: 1 }, dash: { name: '突進斬', wp: 'sw', lv: 2 }, quake: { name: '震地踏', wp: 'sw', lv: 3 }, flurry: { name: '連斬', wp: 'sw', lv: 4 }, pierce: { name: '穿刺', wp: 'sw', lv: 5 },
+  blade: { name: '飛刃', wp: 'sw', lv: 5 }, kick: { name: '破勢踢', wp: 'sw', lv: 6 }, judge: { name: '審判之劍', wp: 'sw', lv: 7 }, reap: { name: '收割揮擊', wp: 'sw', lv: 8 },
+  fire: { name: '火球術', wp: 'st', el: 'fire', lv: 6 }, missile: { name: '魔法飛彈', wp: 'st', el: 'none', lv: 9 },
+  wall: { name: '鐵壁', aid: 'guard', lv: 3 }, heal: { name: '治癒之光', aid: 'heal', lv: 4 }, warcry: { name: '戰吼', aid: 'buff', lv: 7 }, blink: { name: '影步', aid: 'buff', lv: 8 },
+  enFire: { name: '火焰附魔', aid: 'ench', lv: 5, noTier: 1 }, enIce: { name: '冰霜附魔', aid: 'ench', lv: 8, noTier: 1 },
 }
 
 // ---------------- 學習與升階 ----------------
@@ -186,9 +187,10 @@ export const TIER = {
   orb: [0, 0, 1, 1], // 基礎技能第 2、3 階各 1 顆基礎天賦球；第一次學要不要球看 RULE.firstOrb
   rareOrb: [0, 1, 1, 1], // 稀有技能：學會與升階各 1 顆「自己那一招」的稀有天賦球
 }
-// 等製作人決定的三件事。改這裡，規則、提示與技能視窗一起變；目前的值＝還沒決定前的現況
+// 等製作人決定的四件事。改這裡，規則、提示與技能視窗一起變；目前的值＝還沒決定前的現況
 //   firstOrb 基礎技能第一次學要幾顆球 [新技能, 現有技能]｜staffMagic 火球術、魔法飛彈要不要拿法杖｜missileLv 魔法飛彈幾級能學
-export const RULE = { firstOrb: [0, 1], staffMagic: true, missileLv: 9 }
+//   swordRare 單手劍原有的哪幾招算稀有：改吃自己的稀有天賦球（學會與升階），拿單手劍打怪也掉這幾招的球。已經學會的不受影響
+export const RULE = { firstOrb: [0, 1], staffMagic: true, missileLv: 9, swordRare: ['judge', 'reap', 'blade'] }
 // 稀有天賦球：[一般怪, 菁英]，再乘幸運倍率。每次擊倒只擲一次，中了才決定是哪一招
 export const RARE_DROP = [0.01, 0.03]
 
@@ -202,9 +204,11 @@ export const TABS = [
 export const WEAPON = { sw: '單手劍', gs: '雙手劍', tw: '雙刀', bo: '弓', st: '法杖' }
 export const STAT = { str: '力量', agi: '敏捷', acc: '命中', int: '智力', luk: '幸運', end: '耐力' }
 
+const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : null)
 export const IDS = Object.keys(NEW)
 export const RARE = IDS.filter(id => NEW[id].rare)
-const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : null)
+export const isRare = id => !!own(NEW, id)?.rare || RULE.swordRare.includes(id)
+export const rares = () => [...RARE, ...RULE.swordRare]
 // 任何技能的共同資料；不認得的（別的版本、獨門來源）回 null，畫面與規則都當作沒有這招
 export const infoOf = id => own(NEW, id) || own(KEEP, id)
 export const weaponOf = id => (!RULE.staffMagic && (id === 'fire' || id === 'missile') ? FREE : infoOf(id)?.wp || FREE)
@@ -218,7 +222,7 @@ export function pageOf(tab) {
   const all = [...Object.keys(KEEP), ...IDS].sort((a, b) => levelOf(a) - levelOf(b))
   return TABS[tab].subs.map(([sub, name]) => {
     const ids = all.filter(id => subOf(id) === sub)
-    return { sub, name, basic: ids.filter(id => !infoOf(id).rare), rare: ids.filter(id => infoOf(id).rare) }
+    return { sub, name, basic: ids.filter(id => !isRare(id)), rare: ids.filter(isRare) }
   })
 }
 // 這個欄位是不是代理提的初值（總表標「我提的」）

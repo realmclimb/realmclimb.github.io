@@ -51,15 +51,15 @@ export function card(id, s) {
   ].map(c => ({ ...c, ok: c.have >= c.need, short: Math.max(0, c.need - c.have) })) : []
   const live = s.live ? s.live(id) : true, need = R.lacks(id, s.hand)
   // 狀態：已學會｜條件都到了｜還差一些｜稀有技能連球都沒有（封印）
-  const state = tier ? 'got' : ck.ok ? 'ready' : info.rare && !(s.g.orbS[id] > 0) ? 'sealed' : 'short'
+  const state = tier ? 'got' : ck.ok ? 'ready' : R.isRare(id) && !(s.g.orbS[id] > 0) ? 'sealed' : 'short'
   const verb = tier ? '升到第 ' + ROMAN[step?.tier || 0] + ' 階' : '學會'
   const stats = []
-  if (now.all) stats.push({ k: 'dmg', name: '傷害', v: String(now.all), sub: now.n > 1 ? '每段 ' + now.one + '，共 ' + now.n + ' 段' : N?.hold ? '點放 ' + Math.round((now.all * N.min) / N.x) + '，拉滿最高' : N?.back ? '背後命中 ' + Math.round(now.all * (1 + N.back)) : N?.guard ? '再加上擋下的傷害' : '', next: next ? String(next.all) : '' })
+  if (now.all) stats.push({ k: 'dmg', name: '傷害', v: String(now.all), sub: now.n > 1 ? '每段 ' + now.one + '，共 ' + now.n + ' 段' : N?.hold ? '點放 ' + Math.round((now.all * N.min) / N.x) + '，拉滿最高' : N?.back ? '正面 ' + now.all + '，背後 ' + Math.round(now.all * (1 + N.back)) : N?.guard ? '加上擋下的傷害，最多 ' + 2 * now.all : '', next: next ? String(next.all) : '' })
   if (now.heal) stats.push({ k: 'heal', name: '治療', v: String(now.heal), sub: '', next: next ? String(next.heal) : '' })
   const cd = s.cooldown(now.cd, now.S), cd2 = next ? s.cooldown(next.cd, next.S) : cd
   stats.push({ k: 'cd', name: '冷卻', v: n1(cd), unit: '秒', next: n1(cd2) !== n1(cd) ? n1(cd2) : '' }, { k: 'mp', name: '魔力', v: String(now.mp), unit: info.aid === 'ench' ? '／秒' : '' })
   return {
-    id, name: now.name, tier, max: info.noTier ? 1 : R.TIER.max, rare: !!info.rare, state, need, live, conds, next, stats,
+    id, name: now.name, tier, max: info.noTier ? 1 : R.TIER.max, rare: R.isRare(id), state, need, live, conds, next, stats,
     desc: TIDY[id] ? TIDY[id](now.S) : now.desc,
     tags: [R.weaponOf(id) ? R.WEAPON[R.weaponOf(id)] : '不限武器', EL[info.el] ? EL[info.el] + '屬性' : '', N ? reach(N) : ''].filter(Boolean),
     // 三階各是多少：先看得到升上去值不值得
@@ -113,7 +113,7 @@ export function createSkillWindow(root, host) {
     const l = document.createElement('link')
     l.id = 'skw20css'
     l.rel = 'stylesheet'
-    l.href = new URL(assetPath('./skill_window.css?v=9e8913a2e7'), import.meta.url).href
+    l.href = new URL(assetPath('./skill_window.css?v=5a7aafbbf5'), import.meta.url).href
     document.head.append(l)
   }
   root.classList.add('v20')

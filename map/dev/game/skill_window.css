@@ -1,6 +1,7 @@
 /* v0.20 技能視窗：上半「基礎」是一條學習路，下半「稀有」是夜色星盤，右邊是翻開的技能卷。全部限定在 #skWin.v20，舊視窗不受影響。 */
 #skWin.v20 { --n:74px; --gold:var(--ui-accent,#ffd98a); --line:color-mix(in srgb,var(--gold) 34%,transparent);
-  width:min(1080px,95vw) !important; height:min(700px,100vh - 150px); max-height:none !important; top:calc(50vh - 60px) !important; overflow:hidden; color:var(--ui-text,#f6f1e6); font:15px/1.5 var(--pm-sans,system-ui) }
+  width:min(1080px,95vw) !important; --room:calc(100vh - var(--skbar-top,150px));   /* 快捷列上緣，遊戲量好的（hbMeasureTop） */
+  height:min(700px,var(--room) - 20px); max-height:none !important; top:calc(var(--room) / 2) !important; overflow:hidden; color:var(--ui-text,#f6f1e6); font:15px/1.5 var(--pm-sans,system-ui) }
 body[data-ui] #skWin.v20 { background:linear-gradient(125deg,#13243af2,#0d1522f5 62%) !important }
 #skWin.v20 :is(h3,h4,p,ul,dl,dd,dt,li) { margin:0; padding:0; list-style:none; font-weight:400 }
 #skWin.v20 button { all:unset; box-sizing:border-box; cursor:pointer; font-family:inherit }
@@ -144,8 +145,8 @@ body[data-ui] #skWin.v20 { background:linear-gradient(125deg,#13243af2,#0d1522f5
 #skWin.v20 .hand { flex:none; display:flex; justify-content:center; align-items:center; gap:16px; padding:7px 16px; font-size:13.5px; color:#d3dae5; border-top:1px solid var(--line); background:#0a111c99 }
 #skWin.v20 .hand b { color:var(--gold) } #skWin.v20 .hand button { padding:2px 12px; border:1px solid var(--line); border-radius:999px; color:#ffe9bf } #skWin.v20 .hand button:hover { border-color:var(--gold) }
 
-@media (max-height:900px) { #skWin.v20 .cols.few { --n:76px } #skWin.v20 { --n:62px; height:min(640px,100vh - 132px); top:calc(50vh - 54px) !important } #skWin.v20 .card { gap:7px; padding:12px 18px 10px } #skWin.v20 .card .top { --n:78px } }
-@media (max-height:760px) { #skWin.v20 .cols.few { --n:66px } #skWin.v20 { --n:54px } #skWin.v20 .sb { padding-top:6px } #skWin.v20 .shelf { padding-block:5px 8px } #skWin.v20 .tb button { padding:7px 0 } #skWin.v20 .desc { font-size:14.5px; line-height:1.5 }
+@media (max-height:900px) { #skWin.v20 .cols.few { --n:76px } #skWin.v20 { --n:62px } #skWin.v20 .card { gap:7px; padding:12px 18px 10px } #skWin.v20 .card .top { --n:78px } }
+@media (max-height:800px) { #skWin.v20 .cols.few { --n:66px } #skWin.v20 { --n:54px } #skWin.v20 .sb { padding-top:6px } #skWin.v20 .shelf { padding-block:5px 8px } #skWin.v20 .tb button { padding:7px 0 } #skWin.v20 .desc { font-size:14.5px; line-height:1.5 }
   #skWin.v20 .card { gap:7px; padding:10px 18px 10px } #skWin.v20 .card .top { --n:64px } #skWin.v20 .card .top .fr.rare { margin:8px } #skWin.v20 .card h3 { font-size:22px }
   #skWin.v20 .nums { padding:6px 0 } #skWin.v20 .nums dd b { font-size:22px } #skWin.v20 .nums :is(.dmg,.heal) dd b { font-size:26px } #skWin.v20 .conds { gap:3px } #skWin.v20 .lad li { padding:4px } #skWin.v20 .go { padding:7px } #skWin.v20 .act { gap:4px } #skWin.v20 .put { padding:5px } }
 @media (max-width:1100px) { #skWin.v20 .main { grid-template-columns:minmax(0,1fr) 316px } #skWin.v20 .nd { width:calc(var(--n) + 32px) } #skWin.v20 .shelf { padding-inline:12px } }
