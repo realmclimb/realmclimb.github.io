@@ -373,6 +373,19 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       arm.updateWorldMatrix(false, true)
     })
   }
+  // 雙手劍背在背上：照原位掛，跑步的前臂、踢起的腳跟、仰起的後腦都會掃到。偏移由 gs_back.py 用真正的身體表面找好（往後、往下、繞前後軸、繞左右軸），
+  // 站走跑共用一組，落地另一組；換狀態與拔劍時平順切過去，手握上去之前回到原位
+  const hung = clip.back ? { x: [0, 0, 0, 0], v: [0, 0, 0, 0] } : null, HANG = V().set(0, 0, 0.25)
+  function hang(m, n, p, dt, snap) {
+    const want = clip.back[n] || clip.back['*'] || [0, 0, 0, 0], k = 1 - T.MathUtils.smoothstep(p, 0, 0.22), w = 24, f = Math.exp(-w * dt)
+    hung.x.forEach((x, i) => { const e = x - want[i], c = (hung.v[i] + w * e) * dt; hung.v[i] = snap ? 0 : (hung.v[i] - w * c) * f; hung.x[i] = snap ? want[i] : want[i] + (e + c) * f })
+    const [back, down, roll, pitch] = hung.x.map((x) => x * k), root = V(), turn = Q(), g = Q()
+    m.decompose(root, g, V())
+    const pin = HANG.clone().applyQuaternion(g).add(root)
+    turn.setFromAxisAngle(axis.set(1, 0, 0), pitch).multiply(q1.setFromAxisAngle(axis.set(0, 0, 1), roll))
+    root.sub(pin).applyQuaternion(turn).add(pin); root.y -= down; root.z -= back
+    m.compose(root, g.premultiply(turn), one)
+  }
   // 挪動量不寫回 shown：它自己就是連續的，換動作時不必再交接一次
   function spare(dt, fresh) {
     const want = V(), g = gear[0], hand = arms[7]
@@ -529,6 +542,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       if (k < 1 && !touch?.jump(g)) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
       mat.compose(g.p, g.q, one)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
+      else if (hung) hang(mat, full(n), p, dt, fresh)
       mat.decompose(g.o.position, g.o.quaternion, V())
       g.o.updateMatrixWorld(true)
     })
