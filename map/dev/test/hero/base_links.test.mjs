@@ -254,3 +254,38 @@ test('反向跑的膝蓋不翻面，兩足高度與角色座標均不變，左�
     assert.equal(gait.turning, false)
   }
 })
+
+test('雙足步行修正同時達 42 mm，放鍵分格退回，鞋底與角色座標不變', () => {
+  const group = new T.Group(), root = new T.Group()
+  group.add(root)
+  const legs = ['Left', 'Right'].map((side) => {
+    const hip = new T.Bone(), shin = new T.Bone(), foot = new T.Bone()
+    foot.name = 'mixamorig' + side + 'Foot'
+    root.add(hip)
+    hip.add(shin)
+    shin.add(foot)
+    hip.position.set(side === 'Left' ? -.15 : .15, .80, 0)
+    shin.position.set(0, -.40, .13)
+    foot.position.set(0, -.40, -.13)
+    return {hip, shin, foot}
+  })
+  const gait = turningFeet(T, root), dt = 1 / 60
+  const step = new T.Vector3(0, 1, -.042)
+  group.updateMatrixWorld(true)
+  gait.apply(dt, group, [step, step], 0, true, false, true)
+  const prev = legs.map(({foot}) => foot.getWorldPosition(new T.Vector3()))
+  for (const p of prev) assert.ok(Math.abs(p.z - .042) < 1e-6)
+  for (let i = 0; i < 36; i++) {
+    for (const {hip, shin, foot} of legs) for (const b of [hip, shin, foot]) b.quaternion.identity()
+    group.updateMatrixWorld(true)
+    gait.settle(dt, group)
+    for (const [j, {foot}] of legs.entries()) {
+      const p = foot.getWorldPosition(new T.Vector3())
+      assert.ok(p.distanceTo(prev[j]) < .01)
+      assert.ok(Math.abs(p.y) < 1e-6)
+      prev[j].copy(p)
+    }
+  }
+  assert.ok(prev.every(p => Math.abs(p.z) < .0001))
+  assert.equal(group.position.lengthSq(), 0)
+})

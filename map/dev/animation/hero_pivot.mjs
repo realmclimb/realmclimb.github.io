@@ -86,6 +86,22 @@ export function turningFeet(T, root) {
     foot.quaternion.copy(inv).multiply(rot.setFromAxisAngle(up, angle)).multiply(facing).normalize()
     foot.updateWorldMatrix(true, false)
   }
+  // 步行最後一格的兩腿鎖點和重心殘差分開釋放，不改鞋底高度。
+  function settle(dt, group) {
+    if (!previousWalk) return reset()
+    const fade = Math.exp(-dt * 14)
+    let done = true
+    for (let j = 0; j < 2; j++) {
+      const shift = shifts[j].multiplyScalar(fade)
+      if (shift.lengthSq() < 1e-8) continue
+      feet[j].updateWorldMatrix(true, false)
+      place(feet[j], shift, 0)
+      done = false
+    }
+    coast.multiplyScalar(fade)
+    root.position.add(u.copy(coast).applyQuaternion(inv.copy(group.quaternion).invert()).divide(group.scale))
+    if (done && coast.lengthSq() < 1e-8) reset()
+  }
   function apply(dt, group, steps, turn, moving, reversing, walk = false) {
     // 切步後跑姿很快騰空，走姿則經過兩次雙腳承重。短暫將腿長以外的殘差分給重心。
     if (previousWalk !== undefined && previousWalk !== walk) transfer = walk ? 0.9 : 0.24
@@ -148,6 +164,7 @@ export function turningFeet(T, root) {
   }
   return {
     apply,
+    settle,
     reset,
     get turning() {
       return mix > 0

@@ -161,8 +161,50 @@ function player(T, root, skin, floor) {
     carried,
     height
   const plane = () => height
+  // 游泳時不跑地面支撐。兩側都在解算完後採世界髖高，只暫移顯示群組。
+  let shoreY, dampBank = false, spineOffset = 0, bankTime = 0, lastBankX, lastBankY
+  function shoreHeight(dt, group, P, depth) {
+    if (!hips) return
+    if (P.swim || depth > -0.85) bankTime = 0.85
+    else bankTime = Math.max(0, bankTime - dt)
+    // 支撐、片段切換都會改變世界高度。讓髖與腰椎同時落在本格可達範圍。
+    const waist = spine || hips
+    waist.updateWorldMatrix(true, false)
+    const raw = hips.matrixWorld.elements[13]
+    const offset = waist.matrixWorld.elements[13] - raw
+    const dx = P.X - lastBankX, dy = P.Y - lastBankY
+    lastBankX = P.X
+    lastBankY = P.Y
+    const change = offset - spineOffset
+    spineOffset = offset
+    const limit = dt * 1.79
+    if (bankTime) dampBank = true
+    if (!dampBank || P.climb || (!P.onG && P.vy > 0) || !Number.isFinite(shoreY) ||
+        dx * dx + dy * dy > 1 || (!bankTime && Math.abs(raw - shoreY) <= limit)) {
+      dampBank = false
+      shoreY = raw
+      return
+    }
+    // 上岸前下一步已踩上較高的岸坡，先將重量交給前腳。
+    // 僅預看半步，不讓持續爬坡的高度差全累積到跨出水面的那一格。
+    let target = raw
+    if (floor && !P.swim && walking && travel && depth > -0.85 && depth < 1.1) {
+      const rise = floor(P.X - 600 + 0.72 * Math.sin(yaw), 550 - P.Y - 0.72 * Math.cos(yaw)) - P.y
+      // 急坡上的下肢支撐會把髖關節壓低。以腳下地面作高度基準，避免再疊加支撐誤差。
+      const bank = T.MathUtils.smoothstep(rise, 0.35, 0.96)
+      target += bank * T.MathUtils.clamp(P.y + 1.15 - raw, 0, 0.56)
+    }
+    const lo = Math.max(-limit, -limit - change)
+    const hi = Math.min(limit, limit - change)
+    const step = lo <= hi ? T.MathUtils.clamp(target - shoreY, lo, hi) : clamp(-change / 2, limit)
+    shoreY += step
+    group.position.y += shoreY - raw
+  }
   function reset() {
     restore()
+    bankTime = 0
+    dampBank = false
+    shoreY = undefined
     brake?.reset()
     water.reset()
     shore = 0
@@ -358,9 +400,9 @@ function player(T, root, skin, floor) {
     if (applied) group.rotation.y += arc(P.head - yaw)
     else if (P.climb) action?.face(group, P)
   }
-  function ground(dt, group, P, terrain, ramp) {
+  function ground(dt, group, P, terrain, ramp, depth = -Infinity) {
     action?.grip(group, P)
-    if (!applied) return
+    if (!applied) return shoreHeight(dt, group, P, depth)
     height = P.y
     if (!ramp && (!terrain || walking)) {
       const host = globalThis.__mpHost
@@ -395,6 +437,8 @@ function player(T, root, skin, floor) {
     if (!mining) brake?.apply(dt, clipName, state, unoccupied)
     if (unoccupied && !ramp && !state.weaponFX && travel) {
       gait?.apply(dt, group, feet.steps, 0, travel, runningTurn > 0, clipName === 'MH_WALK')
+    } else if (unoccupied && !ramp && !state.weaponFX && /^(MH_IDLE0?|Idle)$/.test(clipName)) {
+      gait?.settle(dt, group)
     } else gait?.reset()
     // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
     if (retreat) {
@@ -403,6 +447,7 @@ function player(T, root, skin, floor) {
       root.position.z += .15 * push
       root.position.y += .07 * Math.sin(Math.PI * t)
     }
+    shoreHeight(dt, group, P, depth)
   }
   // 野獸在主角取樣後才判定命中。直接在同一格壓肩，下一格由受擊片段接手。
   function react(dt, c, P, incoming) {
@@ -417,7 +462,7 @@ function player(T, root, skin, floor) {
     pose.add(head, reaction * 0.45, 0, reaction * direction)
     reaction *= Math.exp(-dt * 13)
   }
-  return { root, sample, orient, ground, restore, reset, react }
+  return { root, sample, orient, ground, restore, reset, react, anchor: action?.anchor }
 }
 
 // 拔收劍共用握柄時刻。減緩起手與入鞘末端，在兩段內各自歸還時間。

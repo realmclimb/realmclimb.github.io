@@ -98,6 +98,7 @@ export function baseAction(T, root, skin) {
     recorded = false,
     catching = false
   function restore() {
+    lock.restore()
     fingers.restore()
     if (offsetHand) palm.quaternion.copy(held)
     offsetHand = false
@@ -319,8 +320,8 @@ export function baseAction(T, root, skin) {
   }
   function applyGrip(group, P) {
     const mount = wasSliding && age < 8 / 60
-    fingers.apply(mount ? atFrame(closeGrip, age) : grip, t, !P?.climb?.up)
-    if (grip) lock(group, P?.climb, t, grip)
+    fingers.apply(mount ? atFrame(closeGrip, age) : grip, t)
+    if (grip && !P?.climb?.cable) lock(group, P?.climb, t, grip)
     // 先解出抓點再從混合器的站姿接入，避免在兩個姿勢間重算肘向造成翻面。
     if (mount) {
       const remaining = 1 - atFrame(reach, age)
@@ -333,7 +334,7 @@ export function baseAction(T, root, skin) {
     }
     if (wasSliding) for (let j = 0; j < nodes.length; j++) prev[j].copy(nodes[j].quaternion)
   }
-  return { sample, restore, reset, face, female, grip: applyGrip }
+  return { sample, restore, reset, face, female, grip: applyGrip, anchor: (group, c, fade) => lock(group, c, t, fade) }
 }
 
 export function cablePhase(c) {

@@ -9384,22 +9384,6 @@ function cliffCable(rp){
   p.X=L(r.fromX,x+(along-y)/34,join);p.Y=L(r.fromY,along,join)
   p.y=join<1?gridH(p.X,p.Y):L(q.y-SS(26,29,along-y),f.y-1,weight)
  }
- // 以當下的掌心投影選擇繩上握點，屈肘解算保留原動作的肘向。
- const start=new V(),bend=new V(),palm=new V(),target=new V(),dir=new V(),pole=new V()
- const rot=new THREE.Quaternion(),parent=new THREE.Quaternion(),v=new V(),w=new V()
- const arms=[]
- function restore(){
-  for(const arm of arms){
-   arm.upper.quaternion.copy(arm.u)
-   arm.lower.quaternion.copy(arm.l)
-  }
- }
- function aim(bone,from,to){
-  bone.parent.getWorldQuaternion(parent).invert()
-  rot.setFromUnitVectors(from.normalize().applyQuaternion(parent),to.normalize().applyQuaternion(parent))
-  bone.quaternion.premultiply(rot)
-  bone.updateWorldMatrix(false,true)
- }
  function fit(group,r,fade=1){
   // 下樁在坡上，腳尖比站立中心更高。只墊高渲染骨架，角色座標仍到原端點。
   const high=550-group.position.z>y+17
@@ -9408,55 +9392,9 @@ function cliffCable(rp){
   group.rotation.y+=ang(Math.PI-Math.atan2(X-x,Y-y)-group.rotation.y)*fade
   group.position.y+=lift*fade
   group.updateMatrixWorld(true)
-  if(arms.length&&arms[0].group!==group)arms.length=0
-  if(!arms.length)for(const side of ['Right','Left']){
-   const hand=group.getObjectByName('mixamorig'+side+'Hand')
-   if(!hand)continue
-   const lower=hand.parent,upper=lower.parent
-   arms.push({group,hand,lower,upper,u:upper.quaternion.clone(),l:lower.quaternion.clone(),sign:side==='Right'?1:-1})
-  }
-  for(const arm of arms){
-   const {upper,lower,hand,sign}=arm
-   arm.u.copy(upper.quaternion);arm.l.copy(lower.quaternion)
-   start.setFromMatrixPosition(upper.matrixWorld)
-   bend.setFromMatrixPosition(lower.matrixWorld)
-   palm.set(0,.098,0).applyMatrix4(hand.matrixWorld)
-   let best=Infinity
-   for(const edge of line.curves){
-    const s=edge.v1,e=edge.v2
-    v.subVectors(e,s)
-    const t=CL(w.subVectors(palm,s).dot(v)/v.lengthSq(),0,1)
-    v.multiplyScalar(t).add(s)
-    const dd=palm.distanceToSquared(v)
-    if(dd<best){best=dd;target.copy(v)}
-   }
-   const mount=1-SS(.09,.34,Math.min(r.t,r.dur-r.t))
-   // 進出端點時掌心在腰側，把握點略往肩高移，避免手臂伸到極限。
-   if(mount>0){
-    const axis=!high?line.curves[0]:line.curves[line.curves.length-1]
-    v.subVectors(axis.v2,axis.v1).normalize()
-    const near=CL(w.subVectors(start,axis.v1).dot(v),0,axis.getLength())
-    target.lerp(v.multiplyScalar(near).add(axis.v1),mount)
-   }
-   v.subVectors(start,target).normalize().multiplyScalar(.064)
-   target.add(w.set(sign*.053,0,0).lerp(v,mount))
-   const a=start.distanceTo(bend),b=bend.distanceTo(palm)
-   dir.subVectors(target,start)
-   const dist=CL(dir.length(),Math.abs(a-b)+.002,a+b-.002)
-   dir.normalize()
-   pole.subVectors(bend,start)
-   pole.addScaledVector(dir,-dir.dot(pole)).normalize()
-   const proj=(a*a+dist*dist-b*b)/(2*dist)
-   pole.multiplyScalar(Math.sqrt(Math.max(0,a*a-proj*proj))).addScaledVector(dir,proj)
-   aim(upper,v.subVectors(bend,start),w.copy(pole))
-   palm.set(0,.098,0).applyMatrix4(hand.matrixWorld)
-   bend.setFromMatrixPosition(lower.matrixWorld)
-   aim(lower,v.subVectors(palm,bend),w.copy(dir).multiplyScalar(dist).sub(pole))
-   upper.quaternion.slerp(arm.u,1-fade)
-   lower.quaternion.slerp(arm.l,1-fade)
-  }
+  motion?.hero?.anchor?.(group,r,fade)
  }
- return {line,length,move,fit,restore}
+ return {line,length,move,fit}
 }
 function useRope(){if(!ropeNear||P.climb)return;const rp=ropeNear.rp,up=ropeNear.end==='a';const s=up?rp.a:rp.b,e=up?rp.b:rp.a;
  JMP=null;   /* 攀繩時 step() 走另一條分支，清不到跳躍狀態，在這裡清（Codex PR#34） */P.climb={cable:rp.cable,fromX:P.X,fromY:P.Y,distance:Math.hypot(P.X-s[0],P.Y-s[1]),sx:s[0],sy:s[1],sh:gridH(...s),ex:e[0],ey:e[1],eh:gridH(...e),t:0,up};P.climb.dur=Math.abs(P.climb.eh-P.climb.sh)/(up?4:6)+.6;toast(up?'攀繩上崖中…':'沿繩下崖中…')}
@@ -9684,15 +9622,14 @@ function coastStep(dt,free){
  const moved=Math.hypot(P.X-ox,P.Y-oy);if(moved<1e-4){c.v=0;return 0}
  return Math.min(c.v,moved/dt)
 }
-let lastCable=null,releaseCable=null,releaseTime=0
+let releaseCable=null,releaseTime=0
 function step(dt){
- if(lastCable){lastCable.restore();lastCable=null}
  if(P.onG&&!P.swim&&!P.climb&&!CB.dead&&!CCMODE&&!window.RC_MODAL)window.__mpBodies?.separate(dt,peerStep,PR*2,BODY)
  life?.restore();weaponTrial?.restore(CB);bladeState.rig?.restore();motion?.hero?.restore();
  let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;if(!window.RC_MODAL){f-=jv.y;r+=jv.x}
  const cbs=cbMove(dt);if(cbs&&cbs.lock){f=0;r=0}   // 12-13 戰鬥：出招、閃避、格擋、受擊時由戰鬥決定位置與動作
  const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired&&!(cbs&&cbs.mul);   /* 12-22 舉盾、蓄力時按著 Shift 也是走，原本會用走路的腿滑到 4 m/s 以上，還多耗奔跑體力 */
- let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
+ let v=0,mul=1,bankDepth=-Infinity;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
  if(!l||P.climb){jam.t=jam.glide=0;jam.side=1}
  if(!l||P.climb||P.swim)MV=P.climb?0:COAST.v;
  const turnGo=turnWalk(f,r,l,sprint);
@@ -9722,7 +9659,7 @@ function step(dt){
  // 12-11 游泳：水深超過 1.108 m 進入、低於 1.028 m 離開（中間不切換，避免在邊界來回跳）；根節點放在水面下 1.078 m
  const wasSw=P.swim;if(!P.swim&&dep2>SW_IN&&!P.climb)P.swim=true;else if(P.swim&&dep2<SW_OUT)P.swim=false;
  if(P.swim&&!wasSw)splash(P.X,P.Y,ws2,Math.min(1,.35+Math.max(0,-P.vy)/8));
- wadeFx(dt,P.swim,dep2,ws2,v);
+ bankDepth=dep2;wadeFx(dt,P.swim,dep2,ws2,v);
  if(P.swim){P.y=Math.max(g,L(P.y,ws2-SW_D,Math.min(1,dt*6)));P.vy=0;P.onG=true}
  else{P.vy-=24*dt;{const ny=P.y+P.vy*dt;if(P.vy>0&&(ny+BODY>deckCeiling(P.X,P.Y,P.y)||treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y)))P.vy=0;else P.y=ny}if(P.y<=g){const fall=P.onG?0:-P.vy;P.y=g;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.05&&P.vy<0&&P.y-g<.35&&P.onG){P.y=g;P.vy=0}else if(P.y>g+.35)P.onG=false;
   const onWalk=g>gridH(P.X,P.Y)+.05;if(P.onG&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){const e=1.5;const gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e);const gl=Math.hypot(gx,gy)||1;const nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5;if(!blocked(nx,ny,P.y)&&P.y+BODY<=deckCeiling(nx,ny,P.y)){P.X=nx;P.Y=ny}stTxt='太陡，滑下來'}}
@@ -9744,7 +9681,7 @@ function step(dt){
  weaponTrial?.body(dt,bladeState.p,trialN,trialAct,trialHide)   /* 拿著試用武器的站姿：先改腰腿，下面貼地才會算到 */
  const ramp=heroSoleAt(P),terrain=Math.abs(P.y-gridH(P.X,P.Y))<.01
  if(heroContact){hero.updateMatrixWorld(true);heroContact.update(dt,(heroActs[heroCur]&&heroActs[heroCur].getClip().name)||'',P.onG&&!P.swim&&!P.climb&&!CB.hop,terrain||!!ramp,stepFoot,ramp)}   /* 本格主角位置、朝向更新後才算貼腳（Codex #61）；12-17 落腳時播腳步聲 */
- motion?.hero?.ground(dt,hero,P,terrain,ramp)
+ motion?.hero?.ground(dt,hero,P,terrain,ramp,bankDepth)
  // 靠樁停穩時先扶住繩，出樁後平滑放手。戰鬥、跳躍與遠離繩端時不牽手。
  const post=ropeNear?.rp[ropeNear.end]
  const brace=post&&!v&&P.onG&&!P.swim&&!CB.dead&&!CB.atk&&!bladeState.p&&!bladeState.dir&&!CB.engagedT&&!window.__mine?.MN?.on&&!CB.hurt&&!CB.dodge&&!CB.cast&&!CB.guard&&Math.hypot(P.X-post[0],P.Y-post[1])<.28
