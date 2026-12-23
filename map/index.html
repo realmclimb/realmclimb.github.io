@@ -1809,7 +1809,7 @@ function buildObjects(){
   for(const o of[-1,1])colBox(652,592+o*2.72,0,30,.4,top+1.25,top-1.6)   /* 橋面到兩岸橋台，兩側石護欄一路接到底 */
   for(const side of[-1,1]){const R=gateRamp(side,top)
    for(let d=0;d<18;d+=1.5){const x=R.end+side*(d+.75);colBox(x,592,0,.75,3,R.at(d+1.5)-.4);for(const o of[-1,1])colBox(x,592+o*2.72,0,.75,.4,R.at(d)+1.25,R.at(d+1.5)-1.6)}   // 護欄頂比實際高 30 cm：跳起來跨不過去，也就不會落在欄身裡；坡面下的實心塊低於板底，野獸身體前傾不會頂到
-   FOOT.push({X:R.end+side*9,Y:592,rot:0,hx:9,hz:3,r:9.5,dx:0})}
+   const root=new THREE.Group();root.position.copy(E(R.end+side*9,592,R.base));FOOT.push({X:R.end+side*9,Y:592,rot:0,hx:9,hz:3,r:9.5,dx:0,base:R.base,h:.1,root})}
   A17PH.gate.push(...gateDeck(top));for(const m of A17PH.gate)m.userData.placeholder=true;
   A17PH.lh.push(box(617,603,gridH(617,603)-.2,6,6,5,mats.white));const r=gable(6,6,3,mats.roof);r.position.copy(E(617,603,gridH(617,603)+4.8));scene.add(r);A17PH.lh.push(r);A17PH.top=top;for(const o of A17PH.lh)o.userData.placeholder=true}   /* 不讓靜態合批焊死，模型載好才藏得起來 */
  // 諾德水道兩側石牆（牆頂＝SC4 縴道），入口兩端有階梯
