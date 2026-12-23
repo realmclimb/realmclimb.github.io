@@ -92,7 +92,10 @@ def sling(up, turn, n=36, A=(.40, .05), RIGHT=(.30, .53), LEFT=(.38, .73)):
     def at(rows, u): x = float(np.clip(u, 0, 1)) * (len(rows) - 1); k = min(len(rows) - 2, int(x)); return mixrow(rows[k], rows[k + 1], x - k, x - k)
     out = []
     for i in range(n + 1): f = i / n; g = ease(f / .62); h = ease((f - .26) / .74); out.append(mixrow(at(up, 1 - (1 - A[0]) * g), at(turn, A[1] + (1 - A[1]) * h), ease((f - RIGHT[0]) / (RIGHT[1] - RIGHT[0])), ease((f - LEFT[0]) / (LEFT[1] - LEFT[0]))))
-    a = np.array(out); a[:, 32] = [.35 + .65 * ease((i / n - .9) / .1) for i in range(n + 1)]
+    a = np.array(out)
+    for _ in range(5):      # 併線處會有折角，抹平（兩端不動）
+        a[1:-1] = [mixrow(b, mixrow(p, c, .5, .5), .5, .5) for p, b, c in zip(a, a[1:], a[2:])]
+    a[:, 32] = [.35 + .65 * ease((i / n - .9) / .1) for i in range(n + 1)]
     for c in [*range(0, 32, 4), 37]:
         for i in range(1, len(a)):
             if a[i, c:c + 4] @ a[i - 1, c:c + 4] < 0: a[i, c:c + 4] *= -1
@@ -180,5 +183,13 @@ elif __name__ == '__main__' and '--one' in sys.argv:
     for s in [a for a in sys.argv[2:] if a in 'mf'] or 'mf': one(sys.argv[1], s)      # gs_carry.py 錄影目錄 m f --one
 elif __name__ == '__main__' and any(a.startswith('--add=') for a in sys.argv):      # gs_carry.py 錄影目錄 m f --add=MH_JUMP,…
     for s in 'mf': extend(sys.argv[1], s, next(a[6:] for a in sys.argv if a.startswith('--add=')).split(','))
+elif __name__ == '__main__' and '--run' in sys.argv:      # gs_carry.py 錄影目錄 m f --run：遊戲的跑步片段換了步相時，只重烘跑步、換邊、扛肩↔拖劍，其餘不動
+    import bake, hashlib, gs_pair
+    for s in [a for a in sys.argv[2:] if a in 'mf'] or 'mf':
+        kit = Kit(sys.argv[1], 'gs', s); name = 'gs' + s; head, text = bake.TRACKS.read_text().split('export const tracks = '); T = json.loads(text); t = T[name]; f = bake.HERE.parent / f'{name}.bin'; old = np.frombuffer(f.read_bytes(), '<i2').copy(); row = lambda k: old[t['ranges'][k][0] * 41:(sum(t['ranges'][k]) + 1) * 41].reshape(-1, 41)
+        cyc = {'MH_RUN': gs_pair.steady_run(kit, kit.clips.frames('MH_RUN', 16, True, True)), 'Idle': gs_pair.cycle(kit, 'Idle', kit.clips.frames('Idle', 16, True, True))}; kit.poses = {'up:MH_RUN': cyc['MH_RUN'], 'up:Idle': cyc['Idle'], 'pivot': gs_pair.change_side(kit, cyc['Idle'][0], cyc['MH_RUN'][0])}; new = {k: bake.rows(kit, k, ['trial-sword'])[0] for k in kit.poses}; print(name, kit.clips.note.get('MH_RUN'), '身前姿勢與現有差', round(float(np.abs(np.abs(new['up:Idle'][0]) - np.abs(row('up:Idle')[0] / 16000)).max()), 3))
+        chk = contact(kit); print('  跑步、換邊碰到身體的格：', {k: [(i, h) for i, p in enumerate(kit.poses[k]) if (h := chk(p))] for k in ('up:MH_RUN', 'pivot')}, flush=True)
+        for k in ('up:MH_RUN', 'pivot'): row(k)[:] = np.rint(new[k] * 16000).clip(-32768, 32767)
+        x = sling(row('lift') / 16000, row('pivot') / 16000); row('sling')[:] = np.rint(x * 16000); f.write_bytes(old.tobytes()); t['torso'] = torso_of(kit, t['ranges']); t['v'] = hashlib.sha256(old.tobytes()).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
 elif __name__ == '__main__':
     for s in sys.argv[2:] or 'm': add(sys.argv[1], s)      # gs_carry.py 錄影目錄 m f

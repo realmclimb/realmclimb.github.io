@@ -57,6 +57,35 @@ def show(tmp, kinds, sex, out):
     http.shutdown()
 
 
+# 交接片（給製作人驗收）：走→跑→停→三連擊→跑，直式 720×1280，上半右前方、下半左後方；先正常速度，再接一次半速
+TURNS = START.replace("const plan=[[0", """const W1={KeyW:1},R1={KeyW:1,ShiftLeft:1};const plan=[[0,()=>F.go({})],[.5,()=>F.go(W1)],[2.1,()=>F.go(R1)],[3.9,()=>F.go({})],[4.9,()=>{F.chain=1;d.cbPress('atk')}],[6.6,()=>{F.chain=0;F.go(R1)}],[8.3,()=>F.go({})]];const old=[[0""").replace('W=540,H=540', 'W=720,H=640').replace('t.y=floor+.86', 't.y=floor+.8').replace('addScaledVector(f,5.1)', 'addScaledVector(f,4.5)').replace('F.step>3&&F.step<6', 'false')
+TURN_AT = [(0, '站'), (.5, '走'), (2.1, '跑'), (3.9, '停'), (4.9, '三連擊'), (6.6, '跑'), (8.3, '停')]; TURN_LEN = 8.8
+
+
+def turns(tmp, kinds, sex, out):
+    import io, shutil, time
+    from PIL import Image, ImageDraw, ImageFont
+    from shots import game, serve, sync_playwright, wear
+    http = serve(); F = lambda s: ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', s); who = {'gs': '雙手劍', 'tw': '雙刀'}; man = '男' if sex == 'm' else '女'
+    with sync_playwright() as pw:
+        b, a, errs = game(pw, http, sex)
+        for k in kinds:
+            wear(a, k); a.evaluate(TURNS); d = tmp / f'交接_{k}{sex}'; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True); n = round(TURN_LEN * 60); t = time.time()
+            for i in range(0, n, 10):
+                for j, r in enumerate(a.evaluate("([n,v])=>{const o=[];for(let i=0;i<n;i++){o.push(v.map(y=>FILM.shot(y)));FILM.act()}return o}", [min(10, n - i), [-.8, 2.45]])):
+                    s = Image.new('RGB', (720, 1280)); [s.paste(Image.open(io.BytesIO(base64.b64decode(x))).convert('RGB'), (0, 640 * y)) for y, x in enumerate(r)]; s.save(d / f'{i + j:04d}.jpg', quality=93)
+            json.dump(a.evaluate('()=>FILM.log'), open(tmp / f'交接_{k}{sex}.json', 'w')); f = Path(out) / f'{who[k]}_走跑停三連擊跑_{man}.mp4'
+            p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '720x1280', '-r', '30', '-i', '-', '-c:v', 'libx264', '-crf', '20', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', str(f)], stdin=subprocess.PIPE)
+            for slow in (0, 1):
+                for i in range(0, n, 1 if slow else 2):
+                    s = Image.open(d / f'{i:04d}.jpg').convert('RGB'); D = ImageDraw.Draw(s); now = [y for u, y in TURN_AT if i / 60 >= u - 1e-6][-1]; put = lambda xy, x, z, c='white', **o: D.text(xy, x, font=F(z), fill=c, stroke_width=5, stroke_fill=(20, 22, 28), **o)
+                    put((24, 16), f'{who[k]}・{man}', 44); put((696, 16), '慢速（一半）' if slow else '正常速度', 44, (255, 214, 120) if slow else (150, 230, 170), anchor='ra'); put((360, 1262), now, 76, anchor='mb'); put((24, 656), '另一側', 30); p.stdin.write(s.tobytes())
+            p.stdin.close(); p.wait(); print(k, sex, n, '格', round(time.time() - t), '秒', errs, f, flush=True)
+            if '--keep' not in sys.argv: shutil.rmtree(d)
+        b.close()
+    http.shutdown()
+
+
 def join(tmp, kind, sex, title, mp4, jpg):
     from PIL import Image, ImageDraw, ImageFont
     F = lambda s: ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', s); W, H, T = 540, 540, 44; n = len(list((tmp / f'{kind}{sex}_修後').glob('右前_*.jpg')))
@@ -76,5 +105,6 @@ def join(tmp, kind, sex, title, mp4, jpg):
 if __name__ == '__main__':
     m, tmp = sys.argv[1], Path(sys.argv[2])
     if m == '展示': show(tmp, sys.argv[3].split(','), sys.argv[4], sys.argv[5])      # film.py 展示 暫存目錄 gs,tw m 輸出目錄
+    elif m == '交接': turns(tmp, sys.argv[3].split(','), sys.argv[4], sys.argv[5])      # film.py 交接 暫存目錄 tw,gs m 輸出目錄 [--keep 留著逐格圖]
     elif m == '拍': shoot(tmp, sys.argv[3].split(','), sys.argv[4], sys.argv[5], next((a.split('=')[1] for a in sys.argv if a.startswith('--before=')), '73f8c54acf'))
     else: join(tmp, *sys.argv[3:8])

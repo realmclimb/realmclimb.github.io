@@ -133,6 +133,26 @@ def cycle(kit, name, F):
     return done + [done[0]]
 
 
+def steady_run(kit, F, share=0.7, keep=0.6):
+    """跑步拖劍。cycle 讓劍停在空間裡、手臂去補胸口的起伏，左臂一格要轉近 30 度，看起來在抖。
+    這裡先求整圈的中間姿勢，每格都從它出發求解；劍跟著胸口走三成，兩手握點照樣精準。"""
+    seqs = cycle(kit, "MH_RUN", F)
+    n = len(F) - 1
+    mid = {s: {k: float(np.median([p.q[s][k] for p in seqs[:-1]])) for k in KEYS} for s in "LR"}
+    Ws = [forward(lean(kit, w), (44, -24)) for w in F[:-1]]
+    goal = [target(w, "MH_RUN", i / n) for i, w in enumerate(Ws)]
+    spot = np.array([(np.linalg.inv(w["Spine2"]) @ np.append(a, 1))[:3] for w, (a, _) in zip(Ws, goal)])
+    aim_ = np.array([w["Spine2"][:3, :3].T @ d for w, (_, d) in zip(Ws, goal)])
+    p0, d0 = spot.mean(0), nz(aim_.mean(0))
+    done = []
+    for w, p, d in zip(Ws, spot, aim_):
+        M = w["Spine2"]
+        at = (M @ np.append(p0 + (p - p0) * share, 1))[:3]
+        q, _ = fit(w, mid, at, M[:3, :3] @ nz(d0 + (d - d0) * share), True, True, keep=keep, rounds=60)
+        done.append(paired(kit, w, q))
+    return done + [done[0]]
+
+
 # 橫掃以角色的正前方為零度，正角朝持劍側。時間點沿用原片的接觸格。
 CONTACT = {"MH_A1": 0.188, "MH_A2": 0.26, "MH_A3": 0.336, "MH_HV": 0.657}
 
@@ -276,7 +296,35 @@ def change_side(kit, rest, run):
         a, b, *p = path(t)
         q, _ = fit(W, q, np.array(p), direction(a, b), t, True, keep=0.23, weight=48, align=0.61)
         frames.append(paired(kit, W, q))
-    return frames[::-1]
+    # 逐格往前追會在中途換一次肘向，手腕一格折二十幾度。把整段抹平當起點再解，兩端不動。
+    # 有兩種解時抹平也可能卡在中間，所以幾種力道都試，留每格轉得最少的那一組
+    first = frames[::-1]
+    Ws = [mix(rest.W, run.W, i / 24) for i in range(25)]
+
+    def jerk(L):
+        Q = [[x for s in "LR" for x in turn(f.W, f.q[s], s, kit.sex)] for f in L]
+        step = [[D(a.rotation_difference(b).angle) for a, b in zip(p, q)] for p, q in zip(Q, Q[1:])]
+        return max(min(x, 360 - x) for r in step for x in r)
+
+    top, low = first, jerk(first)
+    for keep in (0.23, 0.35, 0.5):
+        for times in (2, 5):
+            now = first
+            for _ in range(4):
+                L = [(w, {k: dict(v) for k, v in f.q.items()}) for w, f in zip(Ws, now)]
+                for s in "LR":
+                    smooth(L, s, kit.sex, times)
+                now = [first[0]]
+                for i in range(1, 24):
+                    a, b, *p = path(i / 24)
+                    q, _ = fit(Ws[i], L[i][1], np.array(p), direction(a, b), i / 24, True, keep=keep, weight=48, align=0.61)
+                    now.append(paired(kit, Ws[i], q))
+                now.append(first[-1])
+                x = jerk(now)
+                if x < low - 0.1:
+                    top, low = now, x
+    print("換邊每格最大轉角", round(jerk(first)), "→", round(low), flush=True)
+    return top
 
 
 def draw_pair(kit, rest):

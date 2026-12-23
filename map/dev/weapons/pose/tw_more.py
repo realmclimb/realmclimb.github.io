@@ -4,6 +4,7 @@
 from aid import *
 import plan_tw as tw, plan_sh as sh
 HEAVY = {'MH_JUDGE', '1H_Melee_Attack_Chop', 'MH_REAP'}      # 兩刀一起劈
+WIDE = {'MH_JUDGE': 20}      # 兩刀一起劈時左手多外展幾度，兩把刀才不會在頭上交叉
 STRIKE = ('MH_HV', 'MH_THRUST', 'MH_JUDGE', 'MH_REAP', 'MH_SPIN', 'MH_TURN', 'MH_JUMP', 'MH_KICK', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Chop', '1H_Melee_Attack_Stab', 'Unarmed_Melee_Attack_Kick')
 FREE = ('Spellcast_Shoot', 'Spellcast_Raise', 'Throw', 'Cheer')      # 兩手都照原動作，只把手腕打直
 KEEP = {'Hit_Light': .35, 'Hit_Heavy': .35, 'Dodge_Forward': 0, 'Dodge_Left': .3, 'Dodge_Backward': .3, 'Walking_Backwards': .5, 'Running_Strafe_Left': .5, 'Running_Strafe_Right': .5, 'MH_JUMP_START': .4, 'MH_JUMP_AIR': .4, 'MH_JUMP_LAND': .3, 'Jump_Full_Short': .4, 'Death_A': .5}      # 保留原動作起伏的幾成
@@ -46,7 +47,7 @@ def make(kit, clip):
                 L = []
                 for i in range(n + 1):
                     k = bump(i / n, .02, .24, .62, .96); q = {j: w[j] * (1 - k) + off[j] * k for j in KEYS}
-                    if clip in HEAVY: r = near(Q['R'][max(0, i - 1)]); f = bump(i / n, .04, .22, .66, .92); q = blendarm(F[i], q, {**r, 'a': r['a'] + 8, 'd': min(r['d'], 19)}, f, 'L', kit.sex)
+                    if clip in HEAVY: r = near(Q['R'][max(0, i - 1)]); f = bump(i / n, .04, .22, .66, .92); q = blendarm(F[i], q, {**r, 'a': r['a'] + WIDE.get(clip, 8), 'd': min(r['d'], 19)}, f, 'L', kit.sex)
                     L.append(q)
                 Q['L'] = flat(F, L, 'L', kit.sex, 2, loop, WRIST)
         skin = [kit.flesh.at(W, 'trunk', 'leg', 'head', 'cloak') for W in F]
@@ -63,10 +64,16 @@ def add(src, sex, only=None):
     import bake, hashlib
     kit = Kit(src, 'tw', sex); name = 'tw' + sex; head, text = bake.TRACKS.read_text().split('export const tracks = '); T = json.loads(text); t = T[name]; f = bake.HERE.parent / f'{name}.bin'; W = 48 * 2
     size = max(sum(v) + 1 for v in t['ranges'].values()); raw = f.read_bytes(); legs = raw[size * W:]; old = [k for k in t['ranges'] if k not in t.get('extra', [])]; end = max(sum(t['ranges'][k]) + 1 for k in old); raw = bytearray(raw[:end * W]); new = {}; kit.poses = {}
-    if only:      # 只重算幾段：格數不變，直接換掉原來的列，其餘不動
-        import gs_carry; rows = bytearray(f.read_bytes())
-        for c in only: kit.poses['up:' + c], e = make(kit, c); a = bake.rows(kit, 'up:' + c, ['trial-right', 'trial-left'])[0]; at, n = t['ranges']['up:' + c]; assert len(a) == n + 1; rows[at * W:(at + n + 1) * W] = np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes(); print(name, c, '誤差', round(float(e), 3), flush=True)
-        f.write_bytes(rows); t['v'] = hashlib.sha256(rows).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); return
+    if only:      # 只重算幾段：格數不變，直接換掉原來的列，其餘不動。plan_tw.py 的段（站走跑、背著走跑、三連…）連腰腿一起換
+        rows = bytearray(f.read_bytes()); put_ = lambda at, a: rows.__setitem__(slice(at, at + a.size * 2), np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes())
+        for c in only:
+            key = c if ':' in c or c == 'draw' else 'up:' + c; e = 0
+            if key in tw.STATES: spec = tw.STATES[key]; F = kit.clips.frames(spec['clip'], spec['n'], not key.startswith('dn:') and key != 'draw', spec['clip'] in LOOP); kit.poses[key] = tw.pose(kit, key, spec, F, [angles(w, sex) for w in F])
+            else: kit.poses[key], e = make(kit, c)
+            a = bake.rows(kit, key, ['trial-right', 'trial-left'])[0]; at, n = t['ranges'][key]; assert len(a) == n + 1; put_(at * W, a); g = bake.torso(kit, key)
+            if g is not None: at, n = t['body'][key]; assert len(g) == n + 1; put_(size * W + at * g.shape[1] * 2, g)
+            print(name, key, kit.clips.note.get(key.split(':')[-1], ''), '誤差', round(float(e), 3), flush=True)
+        import gs_carry; t['torso'] = gs_carry.torso_of(kit, t['ranges']); f.write_bytes(rows); t['v'] = hashlib.sha256(rows).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); return
     for c in [*STRIKE, *FREE, *KEEP]:
         if c not in kit.clips.raw: print('沒有', c); continue
         kit.poses['up:' + c], e = make(kit, c); a, h = bake.rows(kit, 'up:' + c, ['trial-right', 'trial-left']); new['up:' + c] = [end, len(a) - 1]; end += len(a); raw += np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes(); print(name, c, '誤差', round(float(e), 3), flush=True)

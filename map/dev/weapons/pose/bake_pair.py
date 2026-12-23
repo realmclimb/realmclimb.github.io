@@ -43,6 +43,7 @@ def run(kit):
         k: g.cycle(kit, k, kit.clips.frames(k, 16, True, True))
         for k in ("MH_RUN", "Idle", "MH_WALK", "Sword_Idle")
     }
+    seqs["MH_RUN"] = g.steady_run(kit, kit.clips.frames("MH_RUN", 16, True, True))
     for k, n in [
         ("MH_A1", 24),
         ("MH_A2", 24),
