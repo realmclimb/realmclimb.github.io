@@ -341,6 +341,8 @@ function ground(sh, s, land) {
       // 石板面是磨亮的，不是砂紙：板面只留一成五細粒，粗糙留給石縫。
       float face96=path83*(1.-cracks83);
       close96*=1.-.85*face96;
+      // 細粒從正上方投影，斜坡上會被拉長，光影又是兩像素一組，看起來像織布。越陡收得越乾淨
+      close96*=mix(.10,1.,smoothstep(.70,.92,normalize(vWn).y));
       c*=1.-.43*.6*face96*grain83/max(1.+lit83*.65+grain83*.43,.3);
       if(close96>.01){
         fine96=(texture2D(tDi,mat2(.6,-.8,.8,.6)*q*1.9).r-.62)*.62+(texture2D(tG,q*3.1).r-.66)*.5;
