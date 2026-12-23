@@ -1432,7 +1432,6 @@ function buildWater(){
  flatWater(REED,.6,1);
  flatWater([[-1800,-2830],[4200,-2830],[4200,170],[-1800,170]],0,1);
  flatWater([[901,972],[949,972],[949,1085],[901,1085]],8.4,0);
- buildWaterfall()
 }
 let syncMailBoat=null;
 function setTide(t,quiet){
@@ -8860,7 +8859,7 @@ function step(dt){
  for(let k=0;k<6;k++){const cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=tz+dist*sp;if(cz>gridH(CL(cx,0,1200),CL(cy,0,1100))+.6||dist<2)break;dist*=.8}
   // 12-11 鏡頭碰撞：從頭部往鏡頭方向每 0.2 m 查一次碰撞資料（建築格子、道具），碰到就把鏡頭拉到牆前 0.45 m；拉近立刻、放遠每秒 4 m 慢慢回，不會一閃一閃
   if(cam.dist<80||CB.dead){const ux=-Math.sin(vyaw)*cp,uy=-Math.cos(vyaw)*cp;let hit=dist;for(let q=.6;q<dist;q+=.2){if(solidAt(tx+ux*q,ty+uy*q,tz+sp*q,1)){hit=Math.max(1,q-.45);break}}camEff=hit<camEff?hit:Math.min(hit,camEff+Math.max(4,(hit-camEff)*4)*dt);dist=camEff}else camEff=dist;
- let cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=Math.max(tz+dist*sp,gridH(CL(cx,0,1200),CL(cy,0,1100))+.6);
+ let cx=tx-Math.sin(vyaw)*dist*cp,cy=ty-Math.cos(vyaw)*dist*cp,cz=Math.max(tz+dist*sp,gridH(CL(cx,0,1200),CL(cy,0,1100))+.6,waterAt(cx,cy)+.38);   // 鏡頭也不能沉到水面下：從水底看，水面是透明的，會像站在乾地上
  camera.position.copy(E(cx,cy,cz));camera.lookAt(E(tx,ty,tz));sky.position.copy(camera.position)}
  talkCam(dt);
  // 12-18 拍片鏡頭：__dbg.shot={p:[X,Y,z],t:[X,Y,z],fov} 時鏡頭完全照設定走，不經過遊戲鏡頭的防穿牆與跟隨（宣傳片用，玩家不會觸發）
@@ -10678,7 +10677,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  const towerReady=import('./dev/render/dusk_tower.mjs').then(m=>{
   dusk=m.duskTower(THREE,scene,mdl,textureTier(),HORIZ,SUNDIR,towerFlames);dusk.beams(QN);return dusk.ready
  }).catch(e=>console.warn('熄燈之塔未就緒',e));
- msg('鋪水面、蓋城鎮與橋…');await wait();buildWater();buildObjects();buildLilies();
+ msg('鋪水面、蓋城鎮與橋…');await wait();buildWater();buildWaterfall();buildObjects();buildLilies();
  weatherFX?.ground(mats.wood);weatherFX?.ground(mats.stone);
  // 創角鏡頭右側看得到西門橋。提早排三層橋板，進場共用同一個工作。
  const previewBridge=firstTrip?bridgeModels():null;
@@ -10792,16 +10791,15 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
   Promise.allSettled([mail||bridgeModels(),dockModels(),canalModels(),boardModels(),pileModels(),gateModels(),...Object.keys(SWDEF).map(swLoad),
    scenery().then(()=>{
     entryModels=null;window.__dbg.sceneryReady=true;a17Models()
-    // 界門谷兩側高牆鋪上岩壁
-    import('./dev/render/cliff.mjs').then(async m=>{
-     window.__dbg.valley=await m.buildValley(THREE,scene,camera,{cliffY,gridH,solidAt,ropes:ROPES,bridges:BRSEG,falls:[]},async name=>s1Geo(await mdl(name),new THREE.Matrix4()))
-    }).catch(e=>console.warn('界門谷岩壁載入失敗',e.message))
-    if(new URLSearchParams(location.search).has('cliffdev')){
+    {
      const a=RIV[0].P[2],b=RIV[0].P[3]
-     import('./dev/render/cliff.mjs').then(m=>{
-      window.__dbg.cliffs=m.preview(THREE,scene,camera,{cliffY,gridH,solidAt,ropes:ROPES,bridges:BRSEG,
-       falls:[[a[0],a[1],b[0],b[1],Math.max(a[3],b[3])/2+3]]})
-     }).catch(e=>console.warn('惠斯崖預覽載入失敗',e.message))
+     import('./dev/render/cliff.mjs').then(async m=>{
+      const world={cliffY,gridH,solidAt,ropes:ROPES,bridges:BRSEG,
+       falls:[[a[0],a[1],b[0],b[1],10.5]]}
+      window.__dbg.cliffs=m.preview(THREE,scene,camera,world)||
+       await m.build(THREE,scene,camera,world,async name=>s1Geo(await mdl(name),new THREE.Matrix4()))
+      window.__dbg.valley=await m.buildValley(THREE,scene,camera,world,async name=>s1Geo(await mdl(name),new THREE.Matrix4()))   // 12-23 界門谷兩側高牆也鋪上同一種岩壁
+     }).catch(e=>console.warn('惠斯崖載入失敗',e.message))
     }
    }),
    loadNPCs(NPCS.filter(n=>!routeNPC(n))).then(()=>console.log('npc ok',NPCMIX.length)),
