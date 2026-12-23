@@ -139,3 +139,25 @@ test('驗收角色：五種武器都裝得上，買東西照原本規則；一�
     assert.equal(i.buyWeapon('bo'), false)
   } finally { delete globalThis.RC_QA }
 })
+test('出招間隔只算在出招那把：同一把要等一秒，換手或換到一半按另一把的技能不用等；每招自己的冷卻照算', () => {
+  const src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8')
+  const head = src.slice(src.indexOf('function trySkill('), src.indexOf(' CB.atk=null;', src.indexOf('function trySkill(')))
+  let next = 'sw'; const CB = { skCd: {}, gcd: 0.6, gcdHand: 'sw', mp: 99 }, went = []
+  const tryIt = Function('CB,SK,skLocked,canAct,WS,nextKind,dmgNum,headPos,waitBlade', head + '}\nreturn trySkill')(CB, { fire: { mp: 1 }, heal: { mp: 1 }, cleave: { mp: 1 } }, () => false, () => true, { lacks }, () => next, () => {}, () => 0, (id) => went.push(id))
+  assert.equal(tryIt('fire'), false); assert.deepEqual(went, [])
+  next = 'gs'; assert.equal(tryIt('fire'), true)                                 // 換到一半：照換完那把算
+  CB.skCd.heal = 3; assert.equal(tryIt('heal'), false); assert.equal(tryIt('cleave'), false); assert.deepEqual(went, ['fire'])
+  assert.match(src, /CB\.gcd=GCD;CB\.gcdHand=handKind\(\)/)
+})
+test('驗收存檔（weapon_save.json）：五種武器都有、裝了兩把、一般技能全學會，兩套快捷列只放學會的', () => {
+  const d = JSON.parse(readFileSync(new URL('../test/smoke/weapon_save.json', import.meta.url), 'utf8')), s = new Store(Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])))
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), all = [...html.match(/const SK_UNLOCK=\{([^}]+)\}/)[1].matchAll(/(\w+):/g)].map((m) => m[1]).filter((k) => k !== 'thousand_cranes')   // 〈千羽迴信〉全服唯一，不放
+  assert.deepEqual([...d.rc_grow.sk].sort(), [...all, 'enFire', 'enIce'].sort())
+  globalThis.RC_QA = true
+  try {
+    const i = createInventory({ store: s, key: 'rc_inv_qa' }), arms = createLoadout({ store: s, cid: 'qa', owns: (k) => i.ownsKind(k) })
+    assert.deepEqual(EXTRA.filter((k) => i.ownsKind(k)), EXTRA); assert.deepEqual(i.P.swords, ['steel', 'copper']); assert.deepEqual(arms.slot, ['sw', 'gs'])
+  } finally { delete globalThis.RC_QA }
+  for (const k of ['rc_hotbar_qa', 'rc_hotbar2_qa']) { assert.equal(d[k].length, 20); for (const q of d[k]) if (q?.t === 'sk') assert.ok(d.rc_grow.sk.includes(q.id), q.id) }
+  for (const q of d.rc_hotbar2_qa) if (q?.t === 'sk') assert.equal(lacks(q.id, 'gs'), '')
+})

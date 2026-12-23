@@ -3580,10 +3580,10 @@ function dashHitTest(c,m,len){
 }
 function trySkill(id){const S=SK[id];if(S&&skLocked(id)){dmgNum(headPos(),skLvOk(id)?'尚未學會（'+skillOpenHint()+'）':'Lv.'+SK_UNLOCK[id]+' 才能學','warn');return false}if(!S||!canAct()||CB.cast)return false;
  const lack=WS?.lacks(id,nextKind());if(lack){dmgNum(headPos(),lack,'warn');return false}
- if((CB.skCd[id]||0)>0){dmgNum(headPos(),'冷卻中','warn');return false}if(CB.gcd>0)return false;if(CB.mp<S.mp){dmgNum(headPos(),'魔力不足','warn');return false}
+ if((CB.skCd[id]||0)>0){dmgNum(headPos(),'冷卻中','warn');return false}if(CB.gcd>0&&CB.gcdHand===nextKind())return false;if(CB.mp<S.mp){dmgNum(headPos(),'魔力不足','warn');return false}
  if(waitBlade(id))return true;
  CB.atk=null;CB.dodge=null;CB.charge=null;CB.guard=false;CB.queued=null;CB.visYaw=0;CB.hop=0;const TT=tierOf(id);let S2=tiered(S,TT);{const k=SPELLS_ID.has(id)?(D.castMul||1):1/(D.atkSpeed||1);if(Math.abs(k-1)>1e-6){S2=Object.assign({},S2,{cast:S2.cast*k,at:S2.at*k});if(S2.gap)S2.gap*=k}}   /* 出手時間：法術 ×castMul、其餘 ÷atkSpeed（同 game.js fireSkill） */
- P.head=aimAt(S.len||S.range||5.5);CB.mp-=S.mp;CB.skCd[id]=castCooldown[id]=GROW.core?GROW.core.cooldown(S2,D.cooldownCut):S2.cd;   /* 成長模組還沒載好或載入失敗時照技能原冷卻，技能不會整個失效 */CB.gcd=GCD;CB.engagedT=6;
+ P.head=aimAt(S.len||S.range||5.5);CB.mp-=S.mp;CB.skCd[id]=castCooldown[id]=GROW.core?GROW.core.cooldown(S2,D.cooldownCut):S2.cd;   /* 成長模組還沒載好或載入失敗時照技能原冷卻，技能不會整個失效 */CB.gcd=GCD;CB.gcdHand=handKind();   /* 12-23 製作人：不同武器之間沒有共用冷卻。出招後的一秒間隔只算在出招那把，換手就能接另一把的技能 */CB.engagedT=6;
  CB.cast={id,S:S2,T:TT,t:0,x0:P.X,y0:P.Y,dir:P.head,hitN:0,done:false};if(id==='dash'){const tg=dashTarget(S.len+1);CB.cast.tg=tg;CB.cast.L=tg?CL(Math.hypot(tg.X-P.X,tg.Y-P.Y)-bodyR(tg)-.85,0,S.len):3;if(tg)CB.cast.dir=P.head=Math.atan2(tg.X-P.X,tg.Y-P.Y)}startSkillFX(CB.cast);showMove(S.name);
  {const ck=heroActs[S.clip]?S.clip:S.fb;if(ck)hHold(ck,0,.06)}   /* Codex：沒有 Meshy 片段的身體（?oldmh、舊測試身體、載入失敗）改用備援動作 */if(id==='dash'){CB.dodgeI=Math.max(CB.dodgeI,S.at+.05)}
  if(id==='quake')sfx('swingH',.6);

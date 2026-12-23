@@ -230,9 +230,18 @@ function attach(T, owner, root, sex, kind, clip) {
 // 不同角色可共用模型，手指幾何與過渡狀態不可共用。
 export function trial(T, local, notify) {
   const slots = new WeakMap(),
-    broken = new Set() // 這一頁載不到的：先用原本的劍，不要每格重試
+    broken = new Set(), // 這一頁載不到的：先用原本的劍，不要每格重試
+    ready = new Map() // 已經載好的：換手那一格就裝上。等下一格才裝，兩把都不是單手劍時會先閃出一格單手劍
   let choice = '',
     problem = ''
+  let tier = 0
+  function load(kind, sex) {
+    const at = tier
+    return assets(T, kind, sex).then((data) => {
+      if (at === tier) ready.set(kind + sex, data)
+      return data
+    })
+  }
   function drop(actor) {
     const s = slots.get(actor)
     slots.delete(actor)
@@ -249,14 +258,15 @@ export function trial(T, local, notify) {
     }
     if (!kind || !root || !actor.sword) return
     if (!s) {
-      s = { root, kind }
+      s = { root, kind, data: ready.get(kind + sex) }
       slots.set(actor, s)
-      assets(T, kind, sex).then(
-        (data) => {
-          s.data = data
-        },
-        (e) => fail(s, actor, e),
-      )
+      if (!s.data)
+        load(kind, sex).then(
+          (data) => {
+            s.data = data
+          },
+          (e) => fail(s, actor, e),
+        )
     }
     if (!s.data || s.failed) return
     try {
@@ -356,6 +366,8 @@ export function trial(T, local, notify) {
     // 換階就把手上這支拆掉，下一幀用新的模型重裝
     staff(n) {
       setStaff(n)
+      tier++
+      for (const k of ready.keys()) if (k.startsWith('st')) ready.delete(k)
       drop(local)
     },
     choose,
@@ -364,7 +376,7 @@ export function trial(T, local, notify) {
     use,
     // 裝上時就先載，戰鬥中換手不用等
     preload(k, sex) {
-      if (valid(k)) assets(T, k, sex).catch(() => {})
+      if (valid(k)) load(k, sex).catch(() => {})
     },
     get choice() {
       return choice
