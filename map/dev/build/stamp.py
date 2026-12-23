@@ -51,6 +51,7 @@ revise('dev/render/basis/worker.js',[
     tagged('./basis_transcoder.'+ext,'dev/render/basis/basis_transcoder.'+ext)
     for ext in ('js','wasm')])
 revise('dev/render/reeds.mjs',[tagged('./reed.bin','dev/render/reed.bin'),tagged('./reed.webp','dev/render/reed.webp')])
+revise('dev/render/flowers.mjs',[tagged('./flower.bin','dev/render/flower.bin'),tagged('./flower.webp','dev/render/flower.webp')])
 revise('dev/render/impostor.mjs',[tagged('./trees.png','dev/render/trees.png')])
 revise('dev/render/packed.mjs',[tagged('./basis/worker.js','dev/render/basis/worker.js')])
 revise('dev/game/settings_ui.mjs',[tagged('./settings.css','dev/game/settings.css')])
