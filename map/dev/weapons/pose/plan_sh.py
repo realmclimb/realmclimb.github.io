@@ -123,7 +123,7 @@ def pose(kit, key, spec, F, base):
         name = clip if clip in SIDE_ARM else 'MH_WALK'; R_ = [carry(b, m, 'R', SIDE_ARM[name]) for b in base]; L_ = [carry(b, m, 'L', SHIELD_ARM[name]) for b in base]
     with Frame(clip) as turn:
         if clip in FLIP: base = [angles(W, kit.sex) for W in F]
-        if clip == 'Sword_Block' or clip == 'Sword_BlockHit': R_ = [dict(φ=-10 + .3 * (b['R']['φ'] - m['R']['φ']), a=40, r=-8, b=88, p=-10, d=6, e=0) for b in base]
+        if clip == 'Sword_Block' or clip == 'Sword_BlockHit': R_ = [dict(φ=-10 + .3 * (b['R']['φ'] - m['R']['φ']), a=42 + 10 * (clip == 'Sword_BlockHit'), r=0, b=88, p=-32, d=6, e=0) for b in base]
         elif clip not in MOVE:
             pts = HILT @ HOLD(clip)[:3, :3].T + HOLD(clip)[:3, 3]; R_, off = straight(kit, F, base, 'R', clip, pts, .01, loop=loop, **CUT.get(clip, {}), path=route(F, 'R', *OWN[clip], spin=clip in FLIP) if clip in OWN else ends(F) if clip in ENDS else None); R_ = flat(F, R_, 'R', kit.sex, 1, loop, WRIST); print(key, '劍的求解誤差', max(off))
         # 右手讓開身體 → 解盾 → 盾讓開身體、劍、右手
