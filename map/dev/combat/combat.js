@@ -1655,7 +1655,8 @@ function mobUnstick(m,dry=false,spawn=false){
   if(mobFree(m.X,m.Y,m,m.head,z))return
   for(let k=1;k<16;k++){
    const h=m.head+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/8
-   if(mobFree(m.X,m.Y,m,h,z)){m.head=h;return}
+   // 已經在畫面上追人的照轉身速度轉過去（unH），不一格跳 22 度；剛生出來的直接擺好
+   if(mobFree(m.X,m.Y,m,h,z)){if(!spawn&&m.g?.visible&&chaser(m)&&m.cb.st==='chase')m.unH=h;else m.head=h;return}
   }
  }
  for(const r of UNR)for(let k=0;k<16;k++){
@@ -1809,7 +1810,7 @@ function goodMove(m,k,d,A){
  if(!k||c.force?.length||canHit(m,k,A))return k
  for(const q in c.moves){
   const M=c.moves[q]
-  if(q!==k&&!M.behind&&d>=M.min&&d<=M.max&&!(c.mcd[q]>0)&&canHit(m,q,A))return c.aimKey=q
+  if(q!==k&&(!M.behind||m.marsh)&&d>=M.min&&d<=M.max&&!(c.mcd[q]>0)&&canHit(m,q,A))return c.aimKey=q
  }
  c.aimKey=null
  return null
@@ -1819,7 +1820,7 @@ function noteWhiff(m,A,miss){
  const c=m.cb
  if(!miss||Math.hypot(A.X-c.whX,A.Y-c.whY)>1.5)c.whiff=0
  c.whX=A.X;c.whY=A.Y
- if(miss&&(c.whiff=(c.whiff||0)+1)>=2){c.whiff=0;c.shiftT=2.6;c.spot=false}
+ if(miss&&(c.whiff=(c.whiff||0)+1)>=2){c.whiff=0;c.shiftT=2.6;c.shiftTurn=.9;c.spot=false}
 }
 // 飛撲弧線最高能到多少：樁屋樓板、屋簷底下跳低一點，頭才不會頂穿
 function headroom(m,x,y){
@@ -1841,9 +1842,23 @@ function bodyShut(m,A,d){
 function rushMax(c){return c.rushMax??(c.rushMax=Math.max(0,...Object.values(c.moves).filter(M=>M.shape==='leap'||M.dash>2).map(M=>M.max)))}
 /* 12-23 首領出招要看得清楚（實機：夜鉤猞停在大灌木裡揮爪，胸口和前腳全被蓋住）。灌木、草叢照樣走得過去，但不停在裡面出招：
    離人還遠就繼續靠近，走出草叢才起手；已經到出招距離，就在旁邊找一塊看得到全身的空地站過去。兩次出招之間先站好，不拖慢出招。
-   玩家自己躲在草叢裡時，蓋住玩家的那幾叢不算（不然永遠打不到人）。挪了兩秒還找不到就照常出手。 */
+   玩家自己躲在草叢裡時，蓋住玩家的那幾叢只放過碰得到人的那一端（不然永遠打不到人）。挪了兩秒還找不到就放行一招，收招後重找。 */
 // 回傳身體（鼻尖到臀）有幾成落在灌木、草叢裡
 const BUSHES=[];
+// 夜鉤猱的中心不能藏在草裡，包含玩家自己躲的那叢。只擦到四肢仍走原本的脫困計時。
+function bushCenter(x,y,pad=0){return WOLFMOD.R.brushBlocked(CVG,CVS,x,y,0,0,0,pad)}
+// 貼身收招後盯著對手繞步。側路不通就換邊，兩側都堵住交回追擊找路。
+function marshPace(m,d,face,dt){
+ const c=m.cb,x=Math.sin(face),y=Math.cos(face),v=CL(d-2.5,-.6,.6)
+ mobFace(m,ang(face-m.head),4,dt)
+ m.v1=0
+ for(let i=0;i<2;i++){
+  const side=c.paceSide*.9
+  if(mobSweep(m,m.X+(x*v+y*side)*dt,m.Y+(y*v-x*side)*dt)>0)return true
+  c.paceSide=-c.paceSide
+ }
+ return false
+}
 function bushHit(m,x,y,h,A){
  const fx=Math.sin(h),fy=Math.cos(h),f=mobFront(m)+.2,b=mobRear(m),R=f+2
  const i1=Math.floor((x+R)/CVS),j1=Math.floor((y+R)/CVS)
@@ -1852,18 +1867,22 @@ function bushHit(m,x,y,h,A){
   const l=CVG.get(i*1000+j)
   if(l)for(const e of l){
    const dx=e.x-x,dy=e.y-y,t=CL(dx*fx+dy*fy,-b,f),r=e.s*(e.t==='sb'?.82:1.02)
-   if((dx-fx*t)**2+(dy-fy*t)**2<(r+.2)**2&&(e.x-A.X)**2+(e.y-A.Y)**2>(r+PR)**2)BUSHES.push(dx*fx+dy*fy,dx*fy-dy*fx,(r+.2)**2)
+   if((dx-fx*t)**2+(dy-fy*t)**2<(r+.2)**2)BUSHES.push(dx*fx+dy*fy,dx*fy-dy*fx,(r+.2)**2,(e.x-A.X)**2+(e.y-A.Y)**2<(r+PR)**2)
   }
  }
  if(!BUSHES.length)return 0
  let n=0
  for(let k=0;k<=8;k++){
   const t=-b+(f+b)*k/8
-  for(let q=0;q<BUSHES.length;q+=3)if((BUSHES[q]-t)**2+BUSHES[q+1]**2<BUSHES[q+2]){n++;break}
+  // 玩家自己躲的那叢只放過碰得到人的那一端，胸口以後照樣要露出來
+  const by=Math.hypot(x+fx*t-A.X,y+fy*t-A.Y)<1.3
+  for(let q=0;q<BUSHES.length;q+=4)if((BUSHES[q]-t)**2+BUSHES[q+1]**2<BUSHES[q+2]&&!(by&&BUSHES[q+3])){n++;break}
  }
  return n/9
 }
 // 玩家身邊看得到全身、又打得到人的站位。四面都是草叢時，挑露出最多的
+// 沼背獸近身是轉過去用尾巴打，兩個朝向都要露得出來
+const bushFor=(m,x,y,h,A,d)=>m.marsh&&d<5?Math.max(bushHit(m,x,y,h,A),bushHit(m,x,y,h+Math.PI,A)):bushHit(m,x,y,h,A)
 function openSpot(m,A,d,face,now,turn=0){
  const c=m.cb,M=shortMove(c.moves),lo=c.capF+c.capW+HERO_R+.15,hi=Math.max(lo+.4,(M.behind?5:M.max)-.35),mid=CL(d,lo,hi)
  let best=Infinity
@@ -1872,8 +1891,8 @@ function openSpot(m,A,d,face,now,turn=0){
   const a=face+Math.PI+(k%2?1:-1)*Math.ceil(k/2)*.22
   for(let q=0;q<3;q++){
    const r=q===0?mid:q===1?hi:lo,x=A.X+Math.sin(a)*r,y=A.Y+Math.cos(a)*r,h=a+Math.PI,go=Math.hypot(x-m.X,y-m.Y)
-   if(go>=best)continue
-   const hid=bushHit(m,x,y,h,A),cost=go+hid*9
+   if(go>=best||m.sp==='lynx'&&bushCenter(x,y))continue
+   const hid=bushFor(m,x,y,h,A,r),cost=go+hid*9
    if(cost>=best||!turn&&hid&&hid>now-.15||groundNo(m,x,y)||!mobFree(x,y,m,h)||!contactClear(m,x,y,A.X,A.Y,r))continue
    best=cost;c.spotX=x;c.spotY=y;c.spotH=hid
   }
@@ -1884,17 +1903,23 @@ function outOfBush(m,A,d,face,dt){
  const c=m.cb
  if(c.shiftT>0){
   c.shiftT-=dt
-  if(!c.spot||Math.hypot(A.X-c.spotA,A.Y-c.spotB)>1){c.spot=openSpot(m,A,d,face,1,.9);c.spotA=A.X;c.spotB=A.Y;c.route=null}
-  if(c.spot&&c.shiftT>0&&Math.hypot(c.spotX-m.X,c.spotY-m.Y)>.35)return toSpot(m,dt)
-  c.shiftT=0;c.spot=false;c.route=null
+  if(!c.spot||Math.hypot(A.X-c.spotA,A.Y-c.spotB)>1){c.spot=openSpot(m,A,d,face,1,c.shiftTurn);c.spotA=A.X;c.spotB=A.Y;c.route=null}
+  if(c.spot&&c.shiftT>0){
+   if(!(c.spotOn)&&Math.hypot(c.spotX-m.X,c.spotY-m.Y)>.35)return toSpot(m,dt)
+   // 站定位先面向人，轉好才起手；沒轉好就往前走，又會貼回去繞圈
+   const e=ang(face-m.head);c.spotOn=true
+   if(!m.marsh&&Math.abs(e)>.3){mobAccel(m,dt,0);if(mobFace(m,e,7,dt)){locoAnim(m);return true}}   // 轉不動就照原本的流程脫身
+  }
+  c.shiftT=0;c.spot=c.spotOn=false;c.route=null
  }
  c.spotT=(c.spotT||0)-dt
  if(!c.elite||c.bushOff>0){c.bushOff-=dt;return false}
  if((c.bushT=(c.bushT||0)-dt)<=0){
   c.bushT=.1
   const was=c.bush
-  c.bush=d<=rushMax(c)?bushHit(m,m.X,m.Y,d<6?face:m.head,A):0
-  if(c.bush<=(c.spot?c.spotH:0)+.01){if(was){c.spot=false;c.route=null}c.bush=c.bushN=0;return false}
+  c.bush=d<=rushMax(c)?bushFor(m,m.X,m.Y,d<6?face:m.head,A,d):0
+  // 只擦到一點葉子（九分之二以內）不算，不然貼著草叢的玩家會讓牠一直換位
+  if(c.bush<=Math.max(.23,c.spot?c.spotH+.01:0)){if(was){c.spot=false;c.route=null}c.bush=c.bushN=0;return false}
  }
  if(!c.bush)return false
  if((c.bushN=(c.bushN||0)+dt)>2.2){c.bushN=0;c.bushOff=2;c.bush=c.spot=false;c.route=null;return false}   // 找不到空地，照常出手
@@ -1929,8 +1954,10 @@ function detour(m,A,d,dt){
  // 輪到牠、又在人旁邊多久了（等同伴輪流的時間不算）
  c.readyT=short&&c.cd<=0&&d<short.max+.6?(c.readyT||0)+dt:0
  if(c.readyT<dt*2)c.shiftAt=0
+ // 身體側著貼在人旁邊，頭轉過去會撞到人，只能繞著人一直走（貼樹的灰狼繞了十八秒）：先走開到咬得到的距離再面向人
+ if(c.readyT>.6&&!c.shiftAt&&!m.marsh&&d<c.capF+c.capW+HERO_R-.15&&Math.cos(Math.atan2(A.X-x,A.Y-y)-m.head)<.8){c.shiftAt=2.4;c.shiftT=2;c.shiftTurn=0;c.spot=false}
  if(c.readyT>3.2&&!(c.vaultT>0))c.vaultT=1.2
- if(c.readyT>4&&!(c.shiftT>0)&&c.readyT>(c.shiftAt||0)){c.shiftAt=c.readyT+4;c.shiftT=2.6;c.spot=false}   // 貼太近轉不過來：換一個角度
+ if(c.readyT>1.8&&!(c.shiftT>0)&&c.readyT>(c.shiftAt||0)){c.shiftAt=c.readyT+3;c.shiftT=2.6;c.shiftTurn=.9;c.spot=false}   // 貼太近轉不過來：換一個角度
  // 找了好幾輪都進不去（人站在大石縫裡）：停下來盯著人，兩秒後再試，不一直前後蹭
  if(c.failures>=3&&c.searchT>2.5&&!c.force?.length&&!(c.watchT>0))c.watchT=2
  if(c.watchT>0){
@@ -1984,7 +2011,7 @@ function detour(m,A,d,dt){
   const M=c.moves,back=M.boar_kick&&Math.abs(ang(Math.atan2(A.X-x,A.Y-y)-m.head))>Math.PI/2
   let close=M.wolf_snap
   if(M.tiger_swipe)close=M.tiger_swipe
-  if(M.boar_spin)close=back?M.boar_kick:M.boar_spin.behind?null:M.boar_spin
+  if(M.boar_spin)close=back?M.boar_kick:M.boar_spin
   if(close&&d>=(close.min||0)&&d<=close.max&&contactClear(m,x,y,A.X,A.Y,d)){
    if(M.tiger_swipe&&d>=M.tiger_lunge.min&&(!chaseClear(m,x,y,A.X,A.Y)||bodyShut(m,A,d)))c.aimKey='tiger_swipe'
    if(M.boar_spin&&close===M.boar_spin&&d>=M.boar_charge.min&&bodyShut(m,A,d))c.aimKey='boar_spin'
@@ -2727,7 +2754,7 @@ const AIM_WALK=2.4,AIM_OK=.12;   // 原本一格 1/60 秒轉得到的角度（�
 function aimMove(m,M,face,dt){
  const delta=ang(face-(M.dir||0)-m.head)
  // 偏很多時邊走邊轉，不釘在原地旋轉；快對準了才煞停起手
- if(Math.abs(delta)>.6&&!M.dir&&!(m.cb.lockT>.3)&&laneFree(m,m.head,.8)>=.8&&(!capOn(m)||capGap(m,m.X+Math.sin(m.head)*.3,m.Y+Math.cos(m.head)*.3)>0)){
+ if(Math.abs(delta)>.6&&!M.dir&&!(m.cb.lockT>.3)&&laneFree(m,m.head,.8)>=.8&&(!capOn(m)||capGap(m,m.X+Math.sin(m.head)*.3,m.Y+Math.cos(m.head)*.3)>.7)){
   mobFace(m,delta,7,dt);mobAccel(m,dt,Math.min(AIM_WALK,Math.max(m.v1||0,AIM_WALK*.6)));locoAnim(m);return false
  }
  const turn=turnStep(m,delta,7,dt)
@@ -2768,11 +2795,20 @@ function chooseMove(m,d,A=P,probe=false){
  const c=m.cb
  if(c.force?.length)return c.force[0]
  const back=Math.abs(ang(Math.atan2(A.X-m.X,A.Y-m.Y)-m.head))>Math.PI/2
+ // 12-23 沼背獸的近招都打背後，人貼在正面時一招都選不到，只能呆站（最長四秒）→ 轉過身去甩尾。招式、傷害、判定都不變
+ const tail=m.marsh&&!back,held=tail&&c.moves[c.aimKey]
+ if(held?.behind&&d<=held.max&&!(c.mcd[c.aimKey]>0))return c.aimKey
  let n=0
  for(const k in c.moves){
   const M=c.moves[k]
   if(d<M.min||d>M.max||c.mcd[k]>0||M.behind&&!back||M.shape==='cone'&&!M.behind&&back&&c.moves.boar_kick)continue
   if(probe||k===c.aimKey)return k
+  moveOptions[n++]=k
+ }
+ if(!n&&tail)for(const k in c.moves){
+  const M=c.moves[k]
+  if(!M.behind||d<M.min||d>M.max||c.mcd[k]>0)continue
+  if(probe)return k
   moveOptions[n++]=k
  }
  if(probe)return null
@@ -2785,7 +2821,7 @@ function placeTel(m,k){const c=m.cb,M=c.moves[k],T=c.tel[k];T.visible=true;if(T.
 const FLEE_ANGLES=[0,.5,-.5,1,-1,1.6,-1.6,2.3,-2.3]
 function deerFlee(m,A,d,face,dt){
  const c=m.cb
- const kick=c.timid&&c.cd<=0&&d<2.9&&Math.abs(ang(face-m.head))>2&&contactClear(m,m.X,m.Y,A.X,A.Y,d)
+ const kick=c.timid&&c.cd<=0&&d<2.9&&Math.abs(ang(face-m.head))>Math.PI-.8&&contactClear(m,m.X,m.Y,A.X,A.Y,d)
  // 玩家在草叢裡時角頂沒有合法通道，照常轉身撤離、近距離後蹬，不能一直追著找角頂起點。
  const charge=c.timid&&!kick&&c.cd<=0&&!c.rammed&&d<8&&c.hp<c.max*.55&&!WOLFMOD.R.brushBlocked(CVG,CVS,A.X,A.Y,0,0,0,PR)
  if(kick||charge){
@@ -2884,9 +2920,14 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   const fx=Math.sin(m.head),fy=Math.cos(m.head),al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy,push=Math.min(-g,.25),px=m.X+ux*push,py=m.Y+uy*push;
   if(!groundNo(m,px,py)&&mobFree(px,py,m)){m.X=px;m.Y=py}m.v1=Math.min(m.v1||0,1.2)}}
  if(c.slip>0){if(c.st==='chase'||c.returning){slipOut(m,dt);locoAnim(m);return true}c.slip=0}
- if(c.st==='chase'&&d>5&&Math.hypot(m.X-c.pinX,m.Y-c.pinY)<(c.pinT>1?1:.6)&&(c.pinT>1||Math.cos(Math.atan2(dx,dy)-m.head)<.7)){c.pinT+=dt;if(c.pinT>1&&c.pinT-dt<=1)c.man=c.manNext=null}
+ if(m.unH!==undefined){
+  const e=ang(m.unH-m.head);m.head+=CL(e,-6*dt,6*dt);m.wv=0;c.man=c.manNext=null;mobAccel(m,dt,0)
+  if(Math.abs(e)<=6*dt||c.st!=='chase')m.unH=undefined
+  else{c.t+=dt;c.cd-=dt;locoAnim(m);return true}
+ }
+ if(c.st==='chase'&&d>5&&Math.hypot(m.X-c.pinX,m.Y-c.pinY)<(c.pinT>1?1:.6)&&(c.pinT>1||Math.cos(Math.atan2(dx,dy)-m.head)<.7)){c.pinT+=dt;if(c.pinT>1&&c.pinT-dt<=1)c.man=c.manNext=c.route=null}
  else{c.pinX=m.X;c.pinY=m.Y;c.pinT=0}
- if(c.man){if(c.st==='chase'||c.returning&&!(c.warnT>0)){c.t+=dt;c.cd-=dt;manStep(m,dt);locoAnim(m);return true}c.man=null}
+ if(c.man){if(c.st==='chase'||c.returning&&!(c.warnT>0)){c.t+=dt;c.cd-=dt;if(c.readyT>0&&c.cd<=0)c.readyT+=dt;manStep(m,dt);locoAnim(m);return true}c.man=null}
  if(c.introT>0){c.introT-=dt;const fa=Math.atan2(P.X-m.X,P.Y-m.Y);mobFace(m,ang(fa-m.head),4,dt);if(c.introT<=1e-6){c.introT=0;c.agg=true;c.st='chase';c.t=0;c.show=null;if(!c.roared)mobCry(m,true);c.roared=false}return true}   /* 12-16 菁英現身：先面對玩家對峙，時間到才進攻 */
  if(c.show==='howl'||c.show==='low'){
   if(c.hp<c.showHp||absent||d<3.2)c.show=null   // 被打、玩家衝到面前或離開就不演了
@@ -2955,12 +2996,18 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   if(paired&&!mine&&motion.pack.press(m,A,d,dt,face,mobMoveTo,mobFace,mobSweep,chaseClear)){locoAnim(m);return true}
   if((c.elite||c.shiftT>0)&&(mine||!PACK)&&!(c.watchT>0)&&!c.force?.length&&outOfBush(m,A,d,face,dt)){locoAnim(m);return true}
   if(mine&&detour(m,A,d,dt)){navMove(m,dt,c.speed*(d>AI.far?AI.rush:1));locoAnim(m);return true}
+  if(mine&&m.marsh&&c.paceSide&&c.cd>0&&d<5&&!c.force?.length&&marshPace(m,d,face,dt)){locoAnim(m);return true}
   if(mine&&c.cd<=0){const q=chooseMove(m,d,A),k=goodMove(m,q,d,A);
    if(q&&!k){const far=d>(shortMove(c.moves)?.max||3)+.5;navFollow(m,A.X,A.Y,dt,false,!far&&!c.route);navMove(m,dt,far?c.speed:c.speed*.6);locoAnim(m);return true}   // 這裡衝不到人：遠的照跑，近的換位置
    if(k){const M=c.moves[k];
     // 衝撞、飛撲會再往前七到十三公尺。落點超出追擊距離太多就不出手，直接放棄
     const go=M.shape==='leap'?leapLen(c,M,d):M.dash||0
     if(Math.hypot(m.X+Math.sin(face)*go-m.hx,m.Y+Math.cos(face)*go-m.hy)>leashR(m)+LEASH.over){leashHome(m);return true}
+    if(m.sp==='lynx'&&bushCenter(m.X,m.Y)){
+     if(openSpot(m,A,d,face,1))toSpot(m,dt)
+     else mobMoveTo(m,dt,A.X,A.Y,c.speed*.6)
+     locoAnim(m);return true
+    }
     const before=m.head
     if(!aimMove(m,M,face,dt)){
      if(PACK_NEXT===m&&m.head!==before){
@@ -2969,9 +3016,11 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
      }
      return true
     }
+    // 預備第一格還會煞車滑行，近草緣時別讓這一步滑回草內。
+    if(m.sp==='lynx'&&m.v1&&bushCenter(m.X,m.Y,Math.abs(m.v1)*dt))m.v1=0
     c.aimKey=null
     if(c.force?.length)c.force.shift()
-    c.searchT=0;c.lockT=0;c.jam=0;c.route=null;takePack(m,focus);if(m.net)m.net.attack++;c.atkN=++atkSeq;c.mv=k;c.st='wind';c.t=0;c.hitDone=false;mobAnim(m,M.clip,.1,true,enr?1/.72:1,M.off||0);mobAccel(m,dt,0,28);
+    c.searchT=0;c.lockT=0;c.jam=0;c.route=null;c.bushOff=c.bushN=0;takePack(m,focus);if(m.net)m.net.attack++;c.atkN=++atkSeq;c.mv=k;c.st='wind';c.t=0;c.hitDone=false;mobAnim(m,M.clip,.1,true,enr?1/.72:1,M.off||0);mobAccel(m,dt,0,28);
     c.wind=Math.max(.4,M.wind*(enr?.72:1));   /* 12-14 共同決議：敵人預備時間（含狂暴）下限 0.4 秒 */if(M.shape==='leap'){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}placeTel(m,k);c.tel[k].material.uniforms.uF.value=0;c.tel[k].material.uniforms.uA.value=0;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)mobWind(m);return true}}
   const mm=c.mmin!==undefined?c.mmin:(c.mmin=Math.min(...Object.values(c.moves).filter(M=>!M.behind).map(M=>M.min||0))+.3),want=Math.max(mm,c.capW?Math.min(2.2,c.capF+c.capW+HERO_R):2.2);   /* 12-15 小體型（夜鉤猞）追到身體快碰到才停，爪擊不會隔空 1.5 m 揮 */   /* 12-15 Codex PR#41：最近的招也要 2.8 m（夜鉤猞）時，太近就退開到出招距離，不會貼著主角永遠不出招 */
   // 12-23 沒有別隻在出手時（只是兩次出招之間的空檔）也守在出招距離盯著人。原本一收招就轉身往外圈跑、半秒後又掉頭回來，看起來猶豫不決
@@ -3031,7 +3080,15 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   if(c.t+(c.timid?1e-8:0)>=st){if(!c.timid)noteWhiff(m,A,c.miss||!c.hitDone);c.st='recover';c.t=0;c.lift=0;c.lp=0;m.v1=0;c.lstop=0;T.visible=false;const lunging=M.shape==='leap'||M.dash>=3;c.rec=M.recover*(enr?.7:1);if(!c.timid&&lunging&&(c.miss||!c.hitDone||c.dodged)){   // 遊戲：正在閃避的玩家不算碰到 → 一樣算撲空
    c.rec+=(M&&M.wrec!==undefined?M.wrec:WHIFF.rec);c.vx+=Math.sin(m.head)*WHIFF.skid*6;c.vy+=Math.cos(m.head)*WHIFF.skid*6}
    if(M.cd)c.mcd[c.mv]=M.cd;if(m.sp==='wolf'&&!c.timid)packHandoff(m)}return true}
- if(c.st==='recover'){if(c.t+(c.timid?1e-8:0)>=c.rec){c.st='chase';c.t=0;c.cd=(AI.cd[0]+Math.random()*AI.cd[1])/(c.pace||1);freePack(m)}return true}
+ if(c.st==='recover'){
+  if(c.t+(c.timid?1e-8:0)>=c.rec){
+   c.st='chase';c.t=0;c.cd=(AI.cd[0]+Math.random()*AI.cd[1])/(c.pace||1)
+   if(m.marsh&&d<5&&!c.force?.length){c.cd+=4.35;c.paceSide=-(c.paceSide||1)}
+   else if(m.marsh)c.paceSide=0
+   freePack(m)
+  }
+  return true
+ }
  return true}
 // 12-22 夜鉤猞登場前掌重踏那一格：吼聲、揚塵、鏡頭震動一起來。只有畫面與聲音，不碰任何人的生命與操作。
 function showBeat(m){const c=m.cb;if(c.show==='howl'){mobCry(m);return}
