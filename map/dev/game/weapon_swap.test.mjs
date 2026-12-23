@@ -1,0 +1,122 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { KINDS, EXTRA, NEED, PRICE, lacks, canBlock, barKey, seedBar, createLoadout, createSwap, recovering, SWAP, MID } from './weapon_swap.mjs'
+import { createInventory } from './inventory.mjs'
+import { accepts, collect, mergeProgress, progressOf } from '../../mp/progress.mjs'
+import { createInput } from './input.mjs'
+
+class Store {
+  constructor(o = {}) { this.m = new Map(Object.entries(o)) }
+  get length() { return this.m.size }
+  key(i) { return [...this.m.keys()][i] ?? null }
+  getItem(k) { return this.m.has(k) ? this.m.get(k) : null }
+  setItem(k, v) { if (this.full) throw Error('滿了'); this.m.set(k, String(v)) }
+  removeItem(k) { this.m.delete(k) }
+}
+const pair = (store, own = ['gs', 'tw'], more = {}) => createLoadout({ store, cid: 'a', owns: (k) => own.includes(k), ...more })
+const bar = (...a) => JSON.stringify(Array.from({ length: 20 }, (_, i) => a[i] || null))
+const SK = (id) => ({ t: 'sk', id }), IT = (id) => ({ t: 'it', id })
+
+test('舊存檔：劍在主武器、副武器空著，什麼都沒寫', () => {
+  const s = new Store({ rc_hotbar_a: bar(SK('cleave')) }), l = pair(s)
+  assert.deepEqual([l.slot, l.on, l.kind(), l.other()], [['sw', ''], 0, 'sw', '']); assert.equal(s.length, 1)
+  assert.equal(l.toggle(), false); assert.equal(l.on, 0)
+})
+test('兩格不能放同一把：放另一格那把就對調；沒有的、還沒做好的放不進去；主武器不能空', () => {
+  const s = new Store(), l = pair(s)
+  assert.ok(l.put(1, 'gs')); assert.deepEqual(l.slot, ['sw', 'gs'])
+  assert.ok(l.put(0, 'gs')); assert.deepEqual(l.slot, ['gs', 'sw'])
+  assert.equal(l.put(0, ''), false); assert.equal(l.put(1, 'bo'), false); assert.equal(l.put(1, '亂寫'), false)
+  assert.equal(pair(new Store(), []).put(1, 'gs'), false)
+  assert.equal(pair(new Store()).put(1, 'sw'), false)   // 只有一把，對調會變成主武器空著
+  assert.ok(l.put(1, 'tw')); assert.deepEqual(l.slot, ['gs', 'tw'])
+  assert.deepEqual(pair(s).slot, ['gs', 'tw'])
+})
+test('手上拿副武器時把它拿下，手上回到主武器', () => {
+  const l = pair(new Store()); l.put(1, 'gs'); l.toggle(); assert.equal(l.kind(), 'gs')
+  assert.ok(l.put(1, '')); assert.deepEqual([l.kind(), l.on], ['sw', 0])
+})
+test('壞掉、被改過的裝備紀錄：回到安全的組合，不會手上沒東西', () => {
+  for (const v of ['{', '[]', '{"slot":["gs","gs"],"on":1}', '{"slot":["bo","st"],"on":1}', '{"slot":["","gs"],"on":7}', '{"slot":[{},null]}', '{"slot":["constructor","__proto__"],"on":1}']) {
+    const l = pair(new Store({ rc_equip_a: v })); assert.ok(KINDS[l.kind()], v); assert.notEqual(l.slot[0], l.slot[1])
+  }
+  assert.deepEqual(pair(new Store({ rc_equip_a: '{"slot":["sw","gs"],"on":1}' }), []).slot, ['sw', ''])   // 沒有這把了
+})
+test('第二套快捷列：第一次只抄道具到同樣格子，主武器那套一個字都不動；之後兩套互不影響', () => {
+  const main = bar(SK('cleave'), IT('potion'), null, IT('qpot'), SK('fire')), s = new Store({ rc_hotbar_a: main }), l = pair(s)
+  l.put(1, 'gs')
+  assert.equal(s.getItem('rc_hotbar_a'), main); assert.equal(s.getItem('rc_hotbar2_a'), bar(null, IT('potion'), null, IT('qpot')))
+  s.setItem('rc_hotbar2_a', bar(SK('heal'))); l.put(1, 'tw'); l.put(1, ''); l.put(1, 'gs')
+  assert.equal(s.getItem('rc_hotbar2_a'), bar(SK('heal')))
+  assert.equal(barKey('a', 0), 'rc_hotbar_a'); assert.equal(barKey('a', 1), 'rc_hotbar2_a')
+  const odd = new Store({ rc_hotbar_a: '壞的' }); assert.ok(seedBar(odd, 'a')); assert.equal(odd.getItem('rc_hotbar2_a'), bar())
+})
+test('存不進去：裝備不變；戰鬥中換手照樣換', () => {
+  const s = new Store(), l = pair(s); l.put(1, 'gs'); s.full = true
+  assert.equal(l.put(1, 'tw'), false); assert.deepEqual(l.slot, ['sw', 'gs'])
+  assert.ok(l.toggle()); assert.equal(l.kind(), 'gs')
+})
+
+test('換手：中點才換、0.35 秒換完、連按不重來；武器收在背上時只換背上那把', () => {
+  let n = 0; const w = createSwap(() => n++)
+  assert.ok(w.start(true)); assert.equal(w.start(true), false)
+  let last = null, t = 0, lo = 1
+  while (w.on) { last = w.step(1 / 60); t += 1 / 60; lo = Math.min(lo, last.p); assert.equal(n, t >= MID - 1e-9 ? 1 : 0); if (w.on) assert.equal(w.start(true), false) }
+  assert.deepEqual([n, last.p, last.end], [1, 1, true]); assert.ok(lo < .15 && t < SWAP + .02)
+  w.start(false); while (w.on) assert.equal(w.step(1 / 30).p, 0); assert.equal(n, 2)
+})
+test('換到一半被打斷：武器一定完整在手上或背上，只算換了一次或沒換', () => {
+  for (const drawn of [true, false]) for (let stop = 0; stop <= SWAP; stop += .01) {
+    let n = 0; const w = createSwap(() => n++); w.start(drawn)
+    for (let t = 0; t < stop && w.on; t += .01) w.step(.01)
+    if (w.on) assert.equal(w.stop(), drawn ? 1 : 0)
+    assert.ok(n <= 1); assert.equal(w.on, false); assert.equal(w.stop(), null); assert.ok(w.start(drawn))
+  }
+  let n = 0; const w = createSwap(() => n++); w.start(true); assert.deepEqual(w.step(2), { p: 1, end: true }); assert.equal(n, 1)   // 卡住很久的一格
+})
+test('出招：命中前不能換，命中後過了收招一半才能換', () => {
+  const a = { hit: .2, dur: .6, done: false, t: .5 }
+  assert.equal(recovering(a), false); a.done = true; a.t = .3; assert.equal(recovering(a), false); a.t = .41; assert.equal(recovering(a), true); assert.equal(recovering(null), false)
+})
+
+test('劍技要單手劍，法術與防身不限；五種武器都能格擋', () => {
+  assert.equal(lacks('cleave', 'gs'), '需要單手劍'); assert.equal(lacks('cleave', 'sw'), ''); for (const id of ['fire', 'missile', 'heal', 'wall', 'warcry', 'blink', 'thousand_cranes']) assert.equal(lacks(id, 'gs'), '')
+  for (const k in KINDS) assert.ok(canBlock(k), k)
+  const src = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'); for (const id in NEED) assert.match(src, new RegExp('\\b' + id + ':\\{t:\'物理\''))
+})
+
+const inv = (store, hand = () => 'sw', o = {}) => createInventory({ store, key: 'rc_inv_a', hand, ...o })
+test('買武器：扣錢和拿到在同一次寫入；只能買一把、錢不夠或製作中不能買；重開還在', () => {
+  const s = new Store({ rc_inv_a: JSON.stringify({ v: 2, gold: PRICE * 2 + 5, inv: {} }) }); let writes = 0; const set = s.setItem.bind(s); s.setItem = (k, v) => { writes++; set(k, v) }
+  const i = inv(s); writes = 0
+  assert.ok(i.buyWeapon('gs')); assert.equal(writes, 1); assert.equal(i.P.gold, PRICE + 5); assert.ok(i.ownsKind('gs'))
+  assert.equal(i.buyWeapon('gs'), false); assert.equal(i.buyWeapon('bo'), false); assert.ok(i.buyWeapon('tw')); assert.equal(i.buyWeapon('st'), false); assert.equal(i.P.gold, 5)
+  const again = inv(s); assert.deepEqual(EXTRA.filter((k) => again.ownsKind(k)), ['gs', 'tw']); assert.deepEqual(again.P.swords, [])
+  assert.equal(inv(new Store({ rc_inv_a: JSON.stringify({ v: 2, gold: PRICE - 1, inv: {} }) })).buyWeapon('gs'), false)
+})
+test('傷害照手上那把：換手就換成那把的整備，換回來還在；劍的款式不變', () => {
+  let hand = 'sw'
+  const s = new Store({ rc_inv_a: JSON.stringify({ v: 2, gold: 9, inv: {}, swords: ['copper'], style: 'copper', h6: { w: [[0, 0, 0, 0, 0], [2, 2, 0, 0, 0], [8, 0, 0, 0, 0]], td: 0, ck: 0 } }) })
+  const i = inv(s, () => hand), sword = i.gear.dmg
+  assert.ok(sword > 1.18); hand = 'gs'; i.handChanged(); assert.equal(i.gear.dmg, 1); assert.equal(i.weapon().name, '雙手劍'); assert.equal(i.weapon('copper').t, 2)
+  hand = 'sw'; i.handChanged(); assert.equal(i.gear.dmg, sword); assert.equal(i.P.style, 'copper')
+})
+
+test('雲端存檔：兩個新鍵都跟著角色走，別的角色的不收；兩台各改各的照原規則', () => {
+  for (const k of ['rc_equip_a', 'rc_hotbar2_a']) { assert.ok(accepts(k, 'a')); assert.ok(!accepts(k, 'b')) }
+  const s = new Store({ rc_cid: 'a', rc_grow: '1', rc_hotbar_a: 'x', rc_hotbar2_a: 'y', rc_hotbar2_b: '別人的', rc_equip_a: 'z', rc_equip_b: '別人的' }), ls = collect(s)
+  assert.deepEqual(Object.keys(ls).filter((k) => /_(a|b)$/.test(k)).sort(), ['rc_equip_a', 'rc_hotbar2_a', 'rc_hotbar_a'])
+  assert.deepEqual(progressOf({ cid: 'a', ls: { ...ls, rc_hotbar2_b: '別人的' } }), ls)
+  const base = { ...ls, rc_inv_a: '背包' }
+  assert.deepEqual(mergeProgress(base, { ...base, rc_hotbar2_a: '新', rc_equip_a: '新' }, { ...base, rc_inv_a: '多十金' }), { ...base, rc_hotbar2_a: '新', rc_equip_a: '新', rc_inv_a: '多十金' })
+  assert.equal(mergeProgress(base, { ...base, rc_hotbar2_a: '甲' }, { ...base, rc_hotbar2_a: '乙' }), null)
+})
+test('切換鍵預設 X；已經把 X 給別的動作的玩家不受影響', () => {
+  const store = (v) => ({ getItem: () => v, setItem() {} })
+  assert.equal(createInput(store(null)).action('KeyX'), 'swap')
+  const first = createInput(store(null)), all = {}
+  for (const id of ['forward', 'back', 'left', 'right', 'sprint', 'jump', 'dodge', 'attack', 'heavy', 'guard', 'lock', 'nextTarget', 'interact', 'map', 'journal', 'char', 'bag', 'heal', 'skills', 'equip', 'party', 'view', 'menu']) all[id] = [first.code(id, 0), first.code(id, 1)]
+  all.heal = ['KeyX', null]; const mine = createInput(store(JSON.stringify({ ...all, u: 1 })))
+  assert.equal(mine.action('KeyX'), 'heal'); assert.equal(mine.code('swap', 0), null)
+})

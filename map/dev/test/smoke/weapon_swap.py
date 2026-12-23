@@ -1,0 +1,95 @@
+"""主武器、副武器與切換：真的遊戲頁面，買、裝、換、打斷、重開。在儲存庫根目錄執行 python3 map/dev/test/smoke/weapon_swap.py [截圖目錄]。
+每格用 __dbg.frame 走，按鍵送真的鍵盤事件。不連正式站。"""
+import json, sys, threading
+from functools import partial
+from http.server import ThreadingHTTPServer
+from pathlib import Path
+from shutil import which
+from smoke import ROOT, Local, sync_playwright
+
+shots = Path(sys.argv[1]) if len(sys.argv) > 1 else None
+if shots: shots.mkdir(parents=True, exist_ok=True)
+http = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT)))
+threading.Thread(target=http.serve_forever, daemon=True).start()
+url = f'http://127.0.0.1:{http.server_port}/map/'
+fails = []
+SK, IT = (lambda i: dict(t='sk', id=i)), (lambda i: dict(t='it', id=i))
+MAIN = [SK('cleave'), SK('fire'), IT('potion'), None, IT('qpot')] + [None] * 15
+OLD = {'rc_cid': 't1', 'rc_name': '測試', 'rc_hotbar_t1': json.dumps(MAIN), 'rc_inv_t1': json.dumps(dict(v=2, gold=400, inv=dict(potion=5, qpot=5), swords=[], style='plain')),
+       'rc_grow': json.dumps(dict(lv=10, exp=0, st=dict(str=20, agi=15, acc=5, int=20, luk=5, end=15), pts=40, kc={}, sk=['cleave', 'fire', 'heal'], orb=0)),
+       'rc_tut': json.dumps(dict(version=1, done=['move', 'camera', 'elaine', 'attack', 'risk'], ready=[]))}
+
+
+def check(name, good, *info):
+    print('通過' if good else '不過', name, *([] if good else info), flush=True)
+    if not good: fails.append(name)
+
+
+with sync_playwright() as pw:
+    b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1', '--js-flags=--max-old-space-size=1400'])
+    ctx = b.new_context(viewport=dict(width=1280, height=720)); p = ctx.new_page(); p.set_default_timeout(90000)
+    errs = []; p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    keep = ('/SW', 'cloak', 'index.json')
+    p.route('**/map/m/**', lambda r: r.continue_() if any(k in r.request.url for k in keep) else r.abort())
+    for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
+    p.add_init_script("Object.defineProperty(window,'__dbg',{configurable:true,set(d){Object.defineProperty(window,'__dbg',{value:d,writable:true,configurable:true});if(d?.renderer){d.renderer.render0=d.renderer.render.bind(d.renderer);d.renderer.render=()=>{}}}})")
+    p.goto(url + 'privacy.html'); p.evaluate('d=>{for(const k in d)localStorage[k]=d[k]}', OLD)
+    ev = p.evaluate
+
+    def enter():
+        p.goto(url + 'index.html?go&q=low&mp=0&nopos&gt=12&wx=clear', wait_until='domcontentloaded')
+        p.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual||!d.heroRoot||!d.heroActs?.MH_A1||!d.heroActs?.MH_DRAW||!window.__inv?.arms||!__mpHost.weaponTrial||document.getElementById('load'))return false;d.manual(true);return true}", polling=300, timeout=280000)
+        ev('''()=>{const d=__dbg;for(const m of d.MOBS){m.X=m.hx=1100;m.Y=m.hy=1000}d.teleport(512,220);d.CB.hp=200;
+          window.K=(t,code)=>document.body.dispatchEvent(new KeyboardEvent(t,{code,key:code.replace('Key',''),bubbles:true,cancelable:true}));
+          window.go=(n,see)=>{for(let i=0;i<n;i++){d.frame(1,1/60);see?.(i)}}
+          window.tap=c=>{K('keydown',c);K('keyup',c)}
+          window.st=()=>({hand:__inv.arms.kind(),on:__inv.arms.on,p:+d.CB.blade.p.toFixed(2),shown:__mpHost.weaponTrial.choice,bar:[...document.querySelectorAll('#skBar .hbMain .sk[data-i]')].map(e=>e.querySelector('span').textContent),need:document.querySelectorAll('#skBar .sk.need').length,chip:document.querySelector('#wpSwap').hidden?'':document.querySelector('#wpSwap').textContent,dmg:RC_GEAR.dmg})}''')
+        ev('go(20)')
+    st = lambda: ev('st()')
+    snap = lambda n: shots and (ev('__dbg.renderer.render0(__dbg.scene,__dbg.camera)'), p.screenshot(path=str(shots / f'{n}.jpg'), type='jpeg', quality=88))
+    enter(); s = st()
+    check('舊存檔：拿單手劍、沒有切換鈕、快捷列原樣', s['hand'] == 'sw' and not s['chip'] and s['bar'][0] != '空' and s['bar'][2:5] == ['治療藥水', '空', '速效藥水'], s)
+    ev("tap('KeyX');go(2)"); check('沒有副武器時按 X 會說，手上不變', '還沒裝備副武器' in ev('document.body.textContent') and st()['hand'] == 'sw')
+    # 買
+    ev("__inv.SHOP.talk('brock')"); p.click('[data-tab=purchase]'); snap('1_鐵匠鋪')
+    check('弓、法杖製作中不能買', p.locator('[data-a=buyArm][data-id=bo]').is_disabled() and p.inner_text('[data-a=buyArm][data-id=st]') == '製作中')
+    p.click('[data-a=buyArm][data-id=gs]'); p.click('[data-a=buyArm][data-id=tw]')
+    check('買兩把扣 360 金，不能再買', ev('__inv.INV.P.gold') == 40 and p.inner_text('[data-a=buyArm][data-id=gs]') == '已擁有')
+    p.keyboard.press('Escape'); p.wait_for_timeout(200); ev("window.dispatchEvent(new CustomEvent('rc:open-equip',{cancelable:true}))")
+    p.click('[data-a=putArm][data-i="1"][data-id=gs]'); snap('2_當前裝備')
+    text = p.inner_text('#rcPanel'); check('裝備頁有主、副兩格', '主武器（手上）' in text and '副武器' in text and '雙手劍' in text, text[:200])
+    p.keyboard.press('Escape'); p.wait_for_timeout(200)
+    check('主武器快捷列一個字都沒動；第二套只有道具', ev('localStorage.rc_hotbar_t1') == OLD['rc_hotbar_t1'] and [x and x['id'] for x in json.loads(ev('localStorage.rc_hotbar2_t1'))][:5] == [None, None, 'potion', None, 'qpot'])
+    p.wait_for_function("()=>{go(1);return performance.getEntriesByType('resource').some(r=>/gs[mf]\\.bin/.test(r.name))}", polling=200); p.wait_for_timeout(1500)
+    # 換手
+    ev('__dbg.CB.engagedT=60;go(60)')
+    snap('3_主武器在手')
+    r = ev("()=>{const P=__dbg.P,a=[];K('keydown','KeyW');go(30);const x=P.X,y=P.Y;let gap=0,wx=x,wy=y;tap('KeyX');for(let i=0;i<24;i++){if(i===3||i===8)tap('KeyX');go(1);a.push([st().hand,st().p]);gap+=Math.hypot(P.X-wx,P.Y-wy)<1e-4;wx=P.X;wy=P.Y}K('keyup','KeyW');go(20);return{a,gap,moved:Math.hypot(P.X-x,P.Y-y),s:st()}}")
+    n = next((i for i, x in enumerate(r['a']) if x[0] == 'gs'), 99)
+    check('走路中換手：中點換過去、0.35 秒拿好、移動沒停、連按不重來', 8 <= n <= 10 and r['a'][21][1] == 1 and not r['gap'] and r['moved'] > .5 and r['s']['hand'] == 'gs', r)
+    check('畫面上的武器、快捷列、切換鈕一起換', r['s']['shown'] == 'gs' and r['s']['bar'][:3] == ['空', '空', '治療藥水'] and r['s']['chip'].startswith('副'), r['s'])
+    ev('go(40)'); snap('4_副武器在手')
+    check('模型真的換了，原本的劍沒露出來', ev('!!__dbg.CB.weaponFX&&!__dbg.CB.sword.visible'))
+    ev("()=>{tap('KeyX');go(30);localStorage.setItem('rc_hotbar2_t1',JSON.stringify([{t:'sk',id:'cleave'},{t:'sk',id:'heal'},...Array(18).fill(null)]));tap('KeyX');go(30)}")
+    s = st(); check('劍技變灰寫需要單手劍，治癒之光照用', s['need'] == 1 and s['bar'][0] == '需要單手劍' and s['bar'][1] != '需要單手劍', s); snap('5_技能變灰')
+    r = ev("()=>{const C=__dbg.CB;C.mp=40;const m=C.mp;__dbg.trySkill('cleave');go(2);return[!!C.cast,C.mp>=m,C.skCd.cleave||0]}"); check('雙手劍按劍技：不出招、不扣魔、不進冷卻', r == [False, True, 0], r)
+    # 製作人 13:12：技能各算各的冷卻，同一招兩排都有放就是同一個冷卻，切武器不重置；道具兩邊共用
+    r = ev("()=>{const C=__dbg.CB,I=__inv.INV;C.skCd.cleave=9;C.skCd.heal=0;C.st=30;C.stDelay=9;C.hp=50;I.use('qpot',.3);const q=I.qLeft();const b=st().hand;tap('KeyX');go(24);return{b,cleave:C.skCd.cleave,heal:C.skCd.heal||0,st:C.st,hand:st().hand,q,q2:I.qLeft()}}")
+    check('換手不洗冷卻與體力；別招不受影響；藥水冷卻兩邊共用', 8.5 < r['cleave'] < 9 and not r['heal'] and abs(r['st'] - 30) < .5 and r['hand'] != r['b'] and r['q2'] > 8, r)
+    # 出招前段不能換，收招後段可以
+    r = ev("()=>{const C=__dbg.CB;C.st=100;C.skCd.cleave=0;C.hs=0;C.engagedT=60;if(st().hand!=='sw'){tap('KeyX')}go(60);__dbg.tryAttack();const log=[];for(let i=0;i<60;i++){if(i===4||i===22)tap('KeyX');const a=C.atk;go(1);log.push([!!a,a?+a.t.toFixed(3):-1,a?.done||false,a?a.hit:0,a?a.dur:0,st().hand])}return log}")
+    i = next((k for k, x in enumerate(r) if x[5] == 'gs'), 99); last = next((x for x in reversed(r[:min(i, 60)]) if x[0]), None)
+    check('命中前按的不算，收招後段才換得過去', i < 60 and last and last[2] and last[1] >= last[3] + (last[4] - last[3]) * .5 - .03 and all(x[5] == 'sw' for x in r[:20]), [i, last, r[:i + 1][-14:]])
+    # 換到一半翻滾、受擊
+    for name, act in (('翻滾', "K('keydown','KeyW');tap('Space')"), ('受擊', '__dbg.CB.hurt={t:0,lock:.3}')):
+        for wait in (4, 14):
+            r = ev("([a,w])=>{const C=__dbg.CB;C.st=100;C.engagedT=60;C.dodge=null;go(80);const h=st().hand;tap('KeyX');go(w);(0,eval)(a);go(2);const mid=st();K('keyup','KeyW');go(90);return[h,mid,st(),!!C.weaponFX]}", [act, wait])
+            check(f'換到第 {wait} 格被{name}打斷：武器完整在手上', r[1]['p'] == 1 and r[2]['p'] == 1 and r[2]['hand'] == r[1]['hand'] and (r[1]['hand'] == r[0]) == (wait < 9), r)
+    r = ev("()=>{const C=__dbg.CB;C.engagedT=60;C.st=100;go(60);if(st().hand!=='gs'){tap('KeyX');go(40)}K('keydown','KeyG');const c=!!C.charge;K('keyup','KeyG');go(80);C.guardHeld=true;go(6);const g=C.guard;C.guardHeld=false;go(20);return[c,g,st()]}"); check('雙手劍也能重擊、格擋', r[0] and r[1], r)
+    r = ev("()=>{const C=__dbg.CB;C.st=100;go(60);tap('KeyX');go(3);__dbg.tryAttack();go(3);const early=!!C.atk;let k=0;while(!C.atk&&k++<30)go(1);return[early,k]}"); check('換手中按攻擊：拿好才出手', not r[0] and r[1] < 25, r)
+    ev("()=>{go(80);if(st().hand!=='gs'){tap('KeyX');go(40)}}")
+    before = ev('localStorage.rc_equip_t1'); enter(); s = st(); check('重開：還是副武器那把、快捷列也對', json.loads(before) == dict(v=1, slot=['sw', 'gs'], on=1) and s['hand'] == 'gs' and s['bar'][1] != '空', [before, s])
+    check('沒有頁面錯誤', not errs, errs)
+    b.close()
+http.shutdown()
+sys.exit('沒過：' + '、'.join(fails) if fails else 0)

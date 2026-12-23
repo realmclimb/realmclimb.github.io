@@ -640,8 +640,31 @@ function bladeInit(root,sw){
  b.p=CB.engagedT>0||CB.atk||CB.guard||CB.cast||!heroActs.MH_DRAW?1:0;
  b.drawCue='';b.idle=b.dir=0;b.request='';b.rig?.pose(b.p,false)
 }
+/* 12-23 主武器、副武器：WS 是規則模組，LO 是裝了哪兩把（index.html 的 invInit 建好後放進來），SWP2 是換手的時間。沒載到就永遠是單手劍 */
+let WS=null,LO=null,SWP2=null,swapBuf=0;
+const handKind=()=>LO?LO.kind():'sw',swapping=()=>!!SWP2?.on,nextKind=()=>swapping()&&!SWP2.done?LO.other():handKind();   // nextKind：換到一半時按的技能，照換完那把判斷
+function weaponReady(ws,lo){WS=ws;LO=lo;SWP2=ws.createSwap(()=>LO.toggle());hbRender()}
+function handChange(){hbInv()?.handChanged();hbRender();swapPaint();window.__save?.now('hotbar')}
+// 出招只能在收招後段換。蓄力、施法、受擊、翻滾、倒下、攀繩、游泳、開著視窗都不行
+const canSwapNow=()=>canAct()&&!CB.charge&&!CB.dodge&&(!CB.atk||WS.recovering(CB.atk));
+function swapWeapon(){if(!LO||swapping()||CB.dead||window.RC_MODAL)return;
+ if(!LO.other()){dmgNum(headPos(),'還沒裝備副武器','warn');return}
+ if(!canSwapNow()){if(CB.atk)swapBuf=.35;return}   // 出招中早按了一點：到收招後段就換
+ swapBuf=0;CB.queued=null;if(CB.atk)endAttack();if(CB.guard){CB.guard=false;afterAction()}
+ const b=bladeState,inHand=b.p>=DRAW_GRIP||b.dir>0;b.request='';b.released=false;b.dir=0;b.idle=0;
+ if(SWP2.start(inHand)&&inHand)rca('swordSheathe')}
+function stepSwap(dt){
+ if(swapBuf>0){swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon()}
+ if(!swapping())return false;
+ const b=bladeState,bad=CB.dead||CB.hurt||CB.stun>0||CB.dodge||P.climb||P.swim;
+ if(bad){b.p=SWP2.stop();b.request='';return false}
+ const at=handKind(),s=SWP2.step(dt);b.p=s.p;if(b.p>0&&handKind()!==at)rca('swordDraw');
+ if(!s.end)return true;
+ if(b.p===1)bladeGo();   // 換的時候按過的攻擊或技能，現在出手。收在背上的走原本的拔武器
+ return b.p===1}
 function waitBlade(request){
  const b=bladeState;
+ if(swapping()){if(!b.request){b.request=request;b.released=false}return true}
  if(!b.rig||b.p===1||!heroActs.MH_DRAW)return false;
  if(window.RC_MODAL||P.climb||P.swim)return true;
  if(!b.request){b.request=request;b.released=false}
@@ -656,8 +679,15 @@ function bladeDrawSound(b){
  const cue=CB.sword?.userData.pick?'pickHandle':'swordDraw';
  if(b.drawCue!==cue){rca(cue);b.drawCue=cue}
 }
+function bladeGo(){const b=bladeState,cmd=b.request;b.request='';
+ if(!cmd||!b.p)return;
+ if(cmd==='atk')tryAttack();
+ else if(cmd==='heavy'){tryHeavy();if(b.released&&CB.charge)CB.charge.held=false}
+ else trySkill(cmd)
+}
 function stepBlade(dt){
  const b=bladeState;
+ if(LO&&stepSwap(dt))return;
  if(!b.rig||!heroActs.MH_DRAW)return;
  if(CB.dead||CB.hurt||CB.stun>0||CB.dodge){cancelBlade();return}
  if(window.RC_MODAL||P.climb||P.swim){cancelBlade();return}
@@ -671,11 +701,7 @@ function stepBlade(dt){
  b.p=CL(b.p+dt*b.dir/(b.dir>0?DRAW_TIME:SHEATHE_TIME),0,1);
  if(b.p>0&&b.p<1)return;
  b.drawCue='';b.dir=0;b.idle=0;
- const cmd=b.request;b.request='';
- if(!cmd||!b.p)return;
- if(cmd==='atk')tryAttack();
- else if(cmd==='heavy'){tryHeavy();if(b.released&&CB.charge)CB.charge.held=false}
- else trySkill(cmd)
+ bladeGo()
 }
 function cbHeroReady(root){mhApply();let h=null;root.traverse(o=>{if(o.isBone&&/RightHand$/.test(o.name)&&!h)h=o});if(!h){console.log('combat: no hand');return}
  if(CB.sword&&CB.sword.parent)CB.sword.parent.remove(CB.sword);   /* 12-14 Astra T9：切換外觀回到快取身體時舊劍還掛在手上，先拿掉再掛新的 */
@@ -1118,7 +1144,7 @@ function endAttack(){const a=CB.atk;CB.atk=null;CB.visYaw=0;CB.hop=0;
  if(a.code<3){CB.combo=a.code+1;CB.lightN++;CB.comboT=COMBO_WIN}else{CB.combo=0;CB.lightN=0;CB.comboT=0}
  const q=CB.queued;CB.queued=null;if(q==='L'){tryAttack();if(CB.atk)return}else if(q==='H'){tryHeavy();if(CB.atk||CB.charge)return}
  afterAction()}
-function afterAction(){if(CB.guardHeld&&canAct()){CB.guard=true;CB.guardT=0;splitPose('U_Block',undefined,.1);return}hPlay(CB.engagedT>0?'Sword_Idle':'Idle',.15,1,true)}
+function afterAction(){if(CB.guardHeld&&canAct()&&!swapping()&&(!WS||WS.canBlock(handKind()))){CB.guard=true;CB.guardT=0;splitPose('U_Block',undefined,.1);return}hPlay(CB.engagedT>0?'Sword_Idle':'Idle',.15,1,true)}
 function cbPress(k){if(CB.dead)return;acx();
  if(k==='atk')tryAttack();else if(k==='heavy')tryHeavy();else if(k==='heavyUp'){if(bladeState.request==='heavy')bladeState.released=true;if(CB.charge)CB.charge.held=false}
  else if(k==='dodge')tryDodge();else if(k==='block')CB.guardHeld=true;else if(k==='unblock')CB.guardHeld=false}
@@ -1144,6 +1170,7 @@ function bindCombatControls(input){
   if(CB.dodge&&pending){clearTimeout(pending);pending=0}
  })
  input.onPress('lock',()=>{if(inCombat())lockToggle()})
+ input.onPress('swap',swapWeapon)
  input.onPress('nextTarget',()=>{if(inCombat()&&CB.lock)lockNext()})
  // 12-16 晚 製作人：1～8 是「快捷列」，放什麼由玩家自己決定（技能、回復道具、傳送卷軸）
  for(let i=0;i<20;i++)input.onPress('skill'+(i+1),()=>hbUse(i))   // 12-20：上排 F1～F12 是 skill9～20（HB[8～19]）
@@ -1186,7 +1213,7 @@ function cbMove(dt){if(!heroMix)return null;
   splitPose('U_Chop',chargeT(c.k),.1);const tg=nearest(8);if(tg)P.head+=ang(Math.atan2(tg.X-P.X,tg.Y-P.Y)-P.head)*Math.min(1,dt*8);
   return{lock:false,anim:true,mul:CHARGE.move,face:!!tg}}
  updLock();
- if(CB.guardHeld&&canAct()){if(!CB.guard){CB.guard=true;CB.guardT=0}CB.guardT+=dt;
+ if(CB.guardHeld&&canAct()&&!swapping()&&(!WS||WS.canBlock(handKind()))){if(!CB.guard){CB.guard=true;CB.guardT=0}CB.guardT+=dt;
   if(CB.blkT<=0)splitPose('U_Block',undefined,.08);
   const tg=nearest(8);if(tg)P.head+=ang(Math.atan2(tg.X-P.X,tg.Y-P.Y)-P.head)*Math.min(1,dt*10);return{lock:false,anim:true,mul:GUARD.move,face:true}}
  else if(CB.guard){CB.guard=false;afterAction()}
@@ -3547,6 +3574,7 @@ function dashHitTest(c,m,len){
  return true
 }
 function trySkill(id){const S=SK[id];if(S&&skLocked(id)){dmgNum(headPos(),skLvOk(id)?'尚未學會（'+skillOpenHint()+'）':'Lv.'+SK_UNLOCK[id]+' 才能學','warn');return false}if(!S||!canAct()||CB.cast)return false;
+ const lack=WS?.lacks(id,nextKind());if(lack){dmgNum(headPos(),lack,'warn');return false}
  if((CB.skCd[id]||0)>0){dmgNum(headPos(),'冷卻中','warn');return false}if(CB.gcd>0)return false;if(CB.mp<S.mp){dmgNum(headPos(),'魔力不足','warn');return false}
  if(waitBlade(id))return true;
  CB.atk=null;CB.dodge=null;CB.charge=null;CB.guard=false;CB.queued=null;CB.visYaw=0;CB.hop=0;const TT=tierOf(id);let S2=tiered(S,TT);{const k=SPELLS_ID.has(id)?(D.castMul||1):1/(D.atkSpeed||1);if(Math.abs(k-1)>1e-6){S2=Object.assign({},S2,{cast:S2.cast*k,at:S2.at*k});if(S2.gap)S2.gap*=k}}   /* 出手時間：法術 ×castMul、其餘 ÷atkSpeed（同 game.js fireSkill） */
@@ -3775,8 +3803,9 @@ function castB(c,dt){const S=c.S,id=c.id,t=c.t,T=c.T;const imp=HCLIP[S.clip]||S.
 // ---------- 12-16 晚 製作人：技能列改成「快捷列」＋技能窗（K）＋天賦球學技能 ----------
 // 快捷列 8 格預設是空的；技能窗裡學會的技能、背包裡的回復道具與傳送卷軸都能拖上來（也可以先點一下再點格子）。
 // 格子內容存在 localStorage rc_hotbar_<角色編號>（雲端存檔會帶走 rc_ 開頭的鍵）。格子之間可拖曳交換，拖出快捷列或右鍵清掉。
-const HB=[],HB_N=20;const hbKey=()=>'rc_hotbar_'+(localStorage.getItem('rc_cid')||'0');let hbCid=null,hbPick=null,ITEMIC=null;
-import('./dev/game/item_icons.mjs').then(m=>{ITEMIC=m.itemIcon;hbRender()}).catch(()=>{});
+const HB=[],HB_N=20;const hbKey=()=>(LO?.on?'rc_hotbar2_':'rc_hotbar_')+(localStorage.getItem('rc_cid')||'0');   /* 12-23 手上是副武器時用第二套 */
+let hbCid=null,hbPick=null,ITEMIC=null;
+import('./dev/game/item_icons.mjs').then(m=>{ITEMIC=m.itemIcon;WICON=m.weaponIcon;hbRender()}).catch(()=>{});
 const hbInv=()=>window.__inv&&window.__inv.INV;
 
 function hbLoad(){hbCid=hbKey();HB.length=0;try{const j=JSON.parse(localStorage.getItem(hbCid)||'null');if(Array.isArray(j))for(const q of j.slice(0,HB_N))HB.push(q&&(q.t==='sk'||q.t==='it')&&typeof q.id==='string'?{t:q.t,id:q.id}:null)}catch(e){}while(HB.length<HB_N)HB.push(null)}   // 舊存檔只有 8 格：上排 12 格補空格，原本的配置不動
@@ -3823,12 +3852,12 @@ function undiscovered(k){
 }
 function hbVisible(q){return q?.t==='sk'&&undiscovered(q.id)?null:q}
 const hbSlot=(q,i)=>!hbVisible(q)?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&!SK[q.id]?`<div class="sk locked off" data-i="${i}" title="這個版本沒有這招，格子保留"><b></b><span>停用</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
-  `<div class="sk${q.t==='it'?' item':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${hbName(q)}</span></div>`
+  `<div class="sk${q.t==='it'?' item':WS?.lacks(q.id,handKind())?' need':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}${q.t==='sk'&&WS?.lacks(q.id,handKind())?'・'+WS.lacks(q.id,handKind()):''}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${q.t==='sk'&&WS?.lacks(q.id,handKind())||hbName(q)}</span></div>`
 function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
  skBar.innerHTML='<div class="hbTop">'+[0,1,2].map(g=>'<div class="grp">'+[0,1,2,3].map(j=>hbSlot(HB[8+g*4+j],8+g*4+j)).join('')+'</div>').join('')+(document.fullscreenEnabled?'<button class="hbFull" type="button" title="遊戲全螢幕：F1～F12 全部給遊戲用" aria-label="遊戲全螢幕"></button>':'')+'</div><div class="hbMain">'+HB.slice(0,8).map(hbSlot).join('')+
   (window.RC_DEV?`<div class="sk tier"><em>段數</em><strong>${TIER_TX[tierOf('cleave')]}</strong></div>`:'')+`<div class="sk pg" title="技能窗：學習技能、拖到快捷列"><em>技能</em><strong aria-hidden="true">◈</strong><small></small></div></div>`;
- refreshSkillKeys();skEls.length=hbCounts.length=0;hbTier=skBar.querySelector('.tier strong');
+ refreshSkillKeys();swapPaint();skEls.length=hbCounts.length=0;hbTier=skBar.querySelector('.tier strong');
  skBar.querySelectorAll('.sk[data-i]').forEach(e=>{const i=+e.dataset.i;
   if(e.dataset.k)skEls.push({el:e,k:e.dataset.k,u:e.querySelector('u'),mask:e.querySelector('i'),cd:-1,sec:'',t:0})
   if(e.classList.contains('item'))hbCounts.push({el:e,id:HB[i].id,em:e.querySelector('em.n'),mask:e.querySelector('i'),n:-1,cd:-1,sec:''})
@@ -3848,6 +3877,13 @@ function hbFullPaint(){const b=skBar.querySelector('.hbFull');if(!b)return;const
  b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'離開全螢幕':'遊戲全螢幕');b.title=t;
  b.innerHTML='<svg viewBox="0 0 24 24" width="62%" height="62%" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(on?'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5':'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')+'"/></svg>'}
 document.addEventListener('fullscreenchange',hbFullPaint);
+/* 12-23 快捷列左邊：手上是主武器還是副武器、另一把是什麼、按哪個鍵換。沒裝副武器就不顯示 */
+const swapEl=document.createElement('button');swapEl.id='wpSwap';swapEl.type='button';swapEl.hidden=true;let WICON=null;
+swapEl.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();swapWeapon()});
+function swapPaint(){const o=LO?.other();if(swapEl.parentNode!==skBar)skBar.append(swapEl);swapEl.hidden=!o;if(!o)return;
+ const K=WS.KINDS,k=handKind(),key=gameInput?.label('swap'),ic=x=>WICON?WICON(K[x].icon,'#dfe6ee'):K[x].mark;
+ swapEl.title='換成'+K[o].name;swapEl.setAttribute('aria-label',(LO.on?'副武器':'主武器')+K[k].name+'，換成'+K[o].name);
+ swapEl.innerHTML='<small>'+(LO.on?'副':'主')+'</small><s class="a">'+ic(k)+'</s><s class="o">'+ic(o)+'</s>'+(key&&key!=='—'?'<kbd>'+key+'</kbd>':'')}
 let hbDrag=null;const hbGhost=document.createElement('div');hbGhost.id='hbGhost';hbGhost.hidden=true;document.body.appendChild(hbGhost);
 function hbDragStart(ev,q,from){
  if(hbDrag||ev.button!==0)return

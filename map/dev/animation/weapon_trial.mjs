@@ -226,9 +226,11 @@ function attach(T, owner, root, sex, kind, clip) {
   }
 }
 
-// 外觀只存活於該次頁面。不同角色可共用模型，手指幾何與過渡狀態不可共用。
+// 12-23 手上拿哪一種由 use() 決定（主武器、副武器，見 dev/game/weapon_swap.mjs）。按鈕列只留給動作測試（網址加 weapontrial）。
+// 不同角色可共用模型，手指幾何與過渡狀態不可共用。
 export function trial(T, local, notify) {
-  const slots = new WeakMap()
+  const slots = new WeakMap(),
+    broken = new Set() // 這一頁載不到的：先用原本的劍，不要每格重試
   let choice = '',
     problem = ''
   function drop(actor) {
@@ -280,6 +282,7 @@ export function trial(T, local, notify) {
     s.rig = null
     s.failed = true
     if (actor === local) {
+      broken.add(s.kind)
       problem = '試用外觀載入失敗，已還原'
       notify(problem)
       choose('')
@@ -289,6 +292,10 @@ export function trial(T, local, notify) {
     choice = valid(k)
     paint()
     window.dispatchEvent(new Event('rc:trial-weapon'))
+  }
+  function use(k) {
+    k = broken.has(k) ? '' : valid(k)
+    if (k !== choice) choose(k)
   }
   const bar = document.createElement('div')
   bar.id = 'weaponTrial'
@@ -338,7 +345,8 @@ export function trial(T, local, notify) {
     render()
     return true
   }
-  if (!mount()) {
+  const manual = /[?&]weapontrial\b/.test(globalThis.location?.search || '')
+  if (manual && !mount()) {
     const observer = new MutationObserver(() => {
       if (mount()) observer.disconnect()
     })
@@ -347,6 +355,12 @@ export function trial(T, local, notify) {
   return {
     restore,
     drop,
+    manual,
+    use,
+    // 裝上時就先載，戰鬥中換手不用等
+    preload(k, sex) {
+      if (valid(k)) assets(T, k, sex).catch(() => {})
+    },
     get choice() {
       return choice
     },

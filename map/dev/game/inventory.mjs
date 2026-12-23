@@ -5,6 +5,7 @@
 import { ITEMS, POTION, MEAT, clamp } from '../../../js/core.js'
 import * as Ars from '../../../js/arsenal.js'
 import { ORIGINAL, SWORDS, ALL_SWORDS, swordStyle, MELT_MIN, MELT_MAX } from './sword_styles.mjs'
+import { KINDS, EXTRA } from './weapon_swap.mjs'
 import { pieces, readSlots, readOwned } from './cosmetics.mjs'
 import { DR_CAP } from '../../../js/data06.js'
 import { ledgerHas, ledgerPrep, ledgerConfirm, ledgerDrop, ledgerFix, keepReceipts, dueList, dueAdd, dueDone } from './ledger.mjs'
@@ -47,7 +48,7 @@ export const sellable = (P) => Object.keys(P.inv).filter((id) => ITEMS[id] && IT
 
 const num = (v, d) => (typeof v === 'number' && isFinite(v) ? v : d)
 
-export function createInventory({ store = globalThis.localStorage, key = KEY, ledger = '', now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onCosmetics = () => {}, cosmeticDemo = false, canGrantCosmetic = () => false, current = () => true, canWear = () => true, onStyle = () => {}, sfx = () => {} } = {}) {
+export function createInventory({ store = globalThis.localStorage, key = KEY, ledger = '', now = () => Date.now(), rand = Math.random, heal = null, inCombat = () => false, gear = null, onCosmetics = () => {}, cosmeticDemo = false, canGrantCosmetic = () => false, hand = () => 'sw', current = () => true, canWear = () => true, onStyle = () => {}, sfx = () => {} } = {}) {
   const P = { gold: 0, inv: {}, wps: {}, td: 0, cloak: '', lastDeath: 0, bag: null, potCd: 0, qCd: 0, rcpt: [] }
   const subs = new Set()
   const msgs = [] // 最近的訊息（toast／loot），介面拿去顯示
@@ -88,13 +89,17 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
     save: () => changed(),
     refresh: () => applyGear(),
     quest: () => {},
-    lookWp: () => swordStyle(P.style).wp,
+    lookWp: () => cur(),
     setWp: () => {},
     busy: (k, t, txt, fn) => fn(),
     applyLook: () => {},
   }
-  Ars.init(ctx, ALL_SWORDS.map(s => ({ name: s.wp ? WP_NAME + '・' + s.name : WP_NAME })), [0, 0])
-  const cur = () => swordStyle(P.style).wp
+  const racks = ALL_SWORDS.map(s => ({ name: s.wp ? WP_NAME + '・' + s.name : WP_NAME }))
+  for (const k of EXTRA) racks[KINDS[k].wp] = { name: KINDS[k].name }
+  // 手上那把：單手劍看款式，其他種類看 weapon_swap.mjs。整備、獸飾、傷害都照手上那把算
+  const held = () => KINDS[hand()]?.wp ? hand() : 'sw'
+  function cur() { const k = held(); return k === 'sw' ? swordStyle(P.style).wp : KINDS[k].wp }
+  Ars.init(ctx, racks, [0, 0])
   // 擁有的劍＝武器架上有的那幾格（原劍以外，背包顯示用）
   const syncSwords = () => { P.swords = SWORDS.filter(s => Ars.has(s.wp)).map(s => s.id) }
 
@@ -103,7 +108,7 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
   function applyGear() {
     const m = { hp: 0, st: 0, mp: 0, mpRegen: 0, stRegen: 0, dmg: 1, heavy: 0, act: 0, crit: 0, dr: 0, guard: 0, loot: 0, ooc: 0, steady: 0, enCost: 1 }
     Ars.mods(m)
-    G.dmg = m.dmg * (1 + swordStyle(P.style).base)
+    G.dmg = m.dmg * (1 + (held() === 'sw' ? swordStyle(P.style).base : KINDS[held()].base))
     G.heavy = 1 + m.heavy
     G.act = Math.max(0.5, 1 + m.act)
     G.crit = m.crit
@@ -420,6 +425,29 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
       say('sword', '單手劍・' + s.name + '已放入背包，可在「當前裝備」換上（新劍要重新整備）')
       return true
     },
+    // 12-23 單手劍以外的武器：扣錢和放上武器架在同一次寫入，寫不進去就還原
+    ownsKind: (k) => k === 'sw' || !!KINDS[k]?.wp && Ars.has(KINDS[k].wp),
+    buyWeapon(k) {
+      const w = KINDS[k]
+      if (!w?.wp || !w.ready || Ars.has(w.wp) || P.gold < w.price) return false
+      P.gold -= w.price
+      P.wps[w.wp] = { t: 0, c: '', hm: 0, d1: 0 }
+      if (!save()) {
+        P.gold += w.price
+        delete P.wps[w.wp]
+        say('toast', '存檔空間不足，沒有買成')
+        return false
+      }
+      sfx('buy')
+      for (const f of subs) f('change')
+      say('sword', w.name + '買好了，可在「當前裝備」裝上')
+      return true
+    },
+    // 換手之後：傷害與面板改照手上那把
+    handChanged() {
+      applyGear()
+      for (const f of subs) f('change')
+    },
     owns: (id) => swordStyle(id).id === id && Ars.has(swordStyle(id).wp),
     equipSword(id) {
       const s = swordStyle(id)
@@ -436,7 +464,11 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
     weaponTint: () => swordStyle(P.style).tint,
     weaponStyle: () => swordStyle(P.style),
     // 某一把劍的狀態（不給 id＝手上那把）。dmg＝整備階級加成；base＝劍本身；total＝兩者相乘後的總加成
-    weapon: (id = P.style) => {
+    weapon: (id = held() === 'sw' ? P.style : held()) => {
+      if (KINDS[id]?.wp) {
+        const w = KINDS[id], t = Ars.tierOf(w.wp), dmg = Ars.tierDmg(t)
+        return { wp: w.wp, id, kind: id, name: w.name, t, c: Ars.charmOf(w.wp), dmg, base: w.base, total: (1 + w.base) * (1 + dmg) - 1 }
+      }
       const s = swordStyle(id), t = Ars.tierOf(s.wp), dmg = Ars.tierDmg(t)
       return { wp: s.wp, id: s.id, name: s.wp ? WP_NAME + '・' + s.name : WP_NAME, t, c: Ars.charmOf(s.wp), dmg, base: s.base, total: (1 + s.base) * (1 + dmg) - 1 }
     },

@@ -74,7 +74,7 @@ function page(store, { search = '', writable = true, cosmeticDemo = false, core 
     hbName: (q) => (SK[q.id] ? SK[q.id].name : ''), hbIcon: () => '<s></s>', setTimeout: (f) => f(), console: { warn() {} },
   }
   const names = [...GROW_FNS, 'SK_UNLOCK', 'SKW2_META', 'chPend', 'hbSlot']
-  const api = new Function(...Object.keys(stubs), CODE + '\nlet SV2=null;\nreturn {setSV2:m=>{SV2=m},wear:b=>{wearBonus=b},' + names.join(',') + '}')(...Object.values(stubs))
+  const api = new Function(...Object.keys(stubs), 'let WS=null;const handKind=()=>"sw";\n' + CODE + '\nlet SV2=null;\nreturn {setSV2:m=>{SV2=m},wear:b=>{wearBonus=b},' + names.join(',') + '}')(...Object.values(stubs))
   api.setSV2(core === V ? V : null)
   if (wear) api.wear(wear)
   api.growLoad()
