@@ -10,16 +10,16 @@ rocks={
 'B':(.15,1.45,-.80,.95,-.50,.65),
 'C':(-1.60,-.50,-.80,.70,-.40,.60),
 'D':(-1.40,-.55,.55,1.,-.40,.30),
-'E':(.90,1.25,.80,1.10,-.30,.25),
+'E':(.415,1.16,.585,1.098,-.355,.25),
 'F':(-.95,-.30,-.30,.28,.45,.95),
-'G1':(.20,.65,-.20,.18,.55,.90),
-'G2':(1,1.50,-.22,.155,.55,.90),
-'G3':(-1.25,-.95,-.18,.12,.55,.90),
+'G1':(.20,.65,-.20,.18,.361,.90),
+'G2':(1,1.50,-.22,.155,.361,.90),
+'G3':(-1.25,-.95,-.18,.12,.361,.90),
 'H1':(-1.42,-.28,-.77,.86,-.93,-.08),
 'H2':(.24,1.36,-.78,.77,-.92,-.14),
 'H3':(-.67,.91,-.5,1.29,-.95,-.21),
 'I':(-1.12,1.02,-.8,1.14,-.41,.39)}
-sites=[(-1.05,-.57,.59,.81),(-.37,.25,.06,.55),(-.20,.20,.59,.78),(.23,.81,.86,1.26),(.81,1.,.99,1.17)]
+sites=[(-1.05,-.57,.59,.81),(-.432,.312,.011,.599),(-.20,.20,.59,.78),(.172,.868,.82,1.30),(.879,1.069,.947,1.127)]
 def unit(p):return p/np.maximum(1e-12,np.linalg.norm(p,axis=-1,keepdims=True))
 def limits(box):return np.array(box,float).reshape(3,2).T
 def fit(p,box):
@@ -76,8 +76,8 @@ def components():
     parts={}
     slopes=[.37,-.28,-.34,.32,-.15,.22,-.21,.17,-.22,.2,-.24,-.32,.05]
     for i,(name,box) in enumerate(rocks.items()):
-        n=[18,18,16,15,14,16,14,14,14,16,17,16,14][i]
-        r=[.036,.039,.036,.029,.022,.027,.021,.022,.020,.033,.032,.035,.026][i]
+        n=[15,14,14,15,14,16,14,14,14,16,17,16,14][i]
+        r=[.023,.024,.022,.029,.022,.027,.021,.022,.020,.033,.032,.035,.026][i]
         hi,mid,low=cut(box,n,dict(B=14,F=213,G3=130).get(name,56+i),slopes[i],r)
         parts[name]=[face_mesh(q) for q in [hi,mid,select(low,21 if i<6 else 20)]]
     return parts
@@ -94,61 +94,72 @@ def front(t,X,Y):
         elif c< -1e-8:lo=np.maximum(lo,z/c)
         else:hi=np.where(z<0,-100.,hi)
     return np.where(hi>=lo,hi,-10.)
+# Two unequal ten-point rims. A recessed corner fractures each silhouette.
+def chunk(box,i,n):
+    rng=np.random.default_rng(3402+i)
+    a=np.arange(n)*2*np.pi/n+rng.uniform(-.094,.094,n)
+    r=rng.uniform(.84,1.16,n)
+    r[[2,n-2]]=[.73,.79]
+    x,y=r*np.cos(a),r*np.sin(a)
+    x+=y*[-.32,-.39,.34,.39,-.25][i]
+    rim=np.c_[x,y,rng.uniform(.565,.925,n)]
+    back=rim*[.83,.86,0]+[.02,0,.07]
+    back[:,2]+=rng.uniform(-.07,.07,n)
+    p=fit(np.vstack([rim,back,[.08,.12,1],[0,0,-.12]]),box)
+    faces=[]
+    for j in range(n):
+        q=(j+1)%n
+        faces.extend([(j,q,2*n),(q,j,n+j),(q,n+j,n+q),(n+q,n+j,2*n+1)])
+    return p[faces]
+
+pits=[(-.62,.56,.23,.14),(-.21,.33,.245,.21),(.12,.49,.17,.13),(.025,.74,.21,.13),(.43,.89,.215,.17)]
+def heart(nx,ny):
+    # A single front grid with shared edges, clipped shoulders and five excavations.
+    verts=[];faces=[]
+    for j in range(ny+1):
+        for i in range(nx+1):
+            u,v=i/nx,j/ny
+            x=-.69+1.30*u;y=-.8+1.676*v-.235*v**3*abs(2*u-1)**2
+            z=.34-.265*(2*u-1)**4-.146*(2*v-1)**4
+            z-=sum(.109*max(0,1-((x-a)/w)**2-((y-b)/h)**2)**1.4 for a,b,w,h in pits)
+            z+=.008*np.sin(x*43+y*17)
+            verts.append([x,y,z])
+            if i and j:
+                q=len(verts)-1
+                faces.extend([(q-nx-2,q-nx-1,q),(q,q-1,q-nx-2)])
+    rim=[*range(nx),*[j*(nx+1)+nx for j in range(ny)],*range(len(verts)-1,ny*(nx+1),-1),*[j*(nx+1) for j in range(ny,0,-1)]]
+    m=len(verts)
+    verts.extend([[verts[q][0]*.84,verts[q][1]*.86,-.41] for q in rim])
+    verts.append([0,.1,-.41])
+    for i,q in enumerate(rim):
+        j=(i+1)%len(rim)
+        faces.extend([(q,m+i,m+j),(q,m+j,rim[j]),(m+j,m+i,len(verts)-1)])
+    return np.array(verts)[faces]
 def assemble():
-    parts=components()
-    # Each half-space intersection is a separate closed shell.
-    def stone(name,box,count,seed,tilt,mid,far):
-        p=cut(box,count,seed,tilt)[0]
-        parts[name]=[face_mesh(select(p,k)) for k in (len(p),mid,far)]
-    depths=[.413,.725,.533,.556,.361]
-    for i,((x,X,y,Y),z) in enumerate(zip(sites,depths)):
-        h=[.145,.310,.155,.175,.163][i]
-        tilt=[-.35,-.49,.42,.36,-.25][i]
-        stone('N'+str(i+1),(x,X,y,Y,z-h,z),[39,54,37,49,33][i],450+i,tilt,[33,48,32,43,25][i],[12,18,11,16,9][i])
-        lip=[.062,.082,.061,.064,.060][i]
-        stone('R'+str(i+1),(x-lip,X+lip,y-lip,Y+lip,z-h-.205,z-[.115,.14,.108,.124,.117][i]),19,91+i,tilt,18,6)
-    def path(a,b,n,w):
-        for j in range(n):
-            t=(j+.5)/n
+    p=components()
+    p['I']=[heart(31,28),heart(9,8),heart(3,2)]
+    def rock(k,box,count,seed,mid,far):
+        vertices=cut(box,count,seed,.25)[0]
+        p[k]=[face_mesh(select(vertices,j)) for j in (len(vertices),mid,far)]
+    for i,((x,X,y,Y),z) in enumerate(zip(sites,[.412,.74,.545,.557,.352])):
+        h=[.245,.46,.26,.39,.238][i]
+        p['N'+str(i+1)]=[chunk((x,X,y,Y,z-h,z),i,n) for n in [10,10,4 if i in (2,4) else 5]]
+        rock('R'+str(i+1),(x-.025,X+.025,y-.045,Y+.045,z-h-.18,z-h*.277),16,921+i,17,7)
+    # Interlocked vein crags across the four exposed channels.
+    paths=[((-.68,.67,.39),(-.245,.46,.68),6),((-.115,.505,.66),(.016,.647,.525),3),
+           ((.11,.709,.52),(.34,.96,.55),4),((.713,1.084,.51),(.955,1.034,.34),3)]
+    for j,(a,b,n) in enumerate(paths):
+        # A continuous tapered section replaces individual grains at distance.
+        a,b=np.array(a),np.array(b)
+        side=unit(np.cross(b-a,[0,0,1]))*.067
+        ridge=face_mesh(np.array([q+side*s+[0,0,z] for q in (a,b) for s in (-1,1) for z in (-.18,.008)]))
+        for i in range(n):
+            t=(i+.5)/n
             x,y,z=np.array(a)*(1-t)+np.array(b)*t
-            yield x,y,z,w*(.91+.14*np.sin(j*7.7))
-    for j,(a,b) in enumerate([((-.645,.647,.302),(-.28,.473,.574)),((-.076,.515,.53),(.021,.634,.345)),((.131,.717,.358),(.344,.921,.431)),((.73,1.038,.389),(.87,1.07,.279))]):
-        x,y,z=(np.array(a)+b)/2
-        w,h,d=abs(np.array(a)-b)/2
-        stone('T'+str(j),(x-w-.028,x+w+.028,y-h-.047,y+h+.047,z-d-.205,z+d-.041),15,723+j,[-.47,.29,.61,.12][j],10,6)
-        for i,(x,y,z,w) in enumerate(path(a,b,6,.043)):
-            x+=.02*np.sin(i*1.5+j);y+=.018*np.cos(i*3+j)
-            r=w/2
-            stone('P%d_%d'%(j,i),(x-r,x+r,y-r,y+r,z-.037,z+.008),9,720+i+j*15,0,5,4)
-        for i,(x,y,z,w) in enumerate(path(a,b,4,.12)):
-            r=.5*w
-            stone('S%d_%d'%(j,i),(x-r,x+r,y-r,y+r,z-.11,z-.009),11,244+j*6+i,.25,5,4)
-    # Fit the oxide beds around the pieces rather than across their faces.
-    # Each transform is affine, preserving convexity.
-    for name,lods in parts.items():
-        for t in lods:
-            x,y,z=t.transpose(2,0,1)
-            if name=='R2':z-=.46*(y-.21)+.028
-            if name=='R4':z-=.27*(x-.337)+.027
-            if name.startswith('T'):
-                z[:]=[.43,.40,.36,.287][int(name[1])]+(z-z.max())*.72
-                if name=='T0':z+=.70*(x+.455)
-                if name=='T1':z-=1.1*(y-.56)
-                if name=='T3':z-=.44*(x-.79)
-            if name[0] in 'PS':
-                if name[1]=='0':z-=.035
-                if name[1]=='1':z-=.044
-                if name[1]=='2':z-=.021
-                if name[1]=='3':z-=.076
-            if name=='T3':z-=.026
-            if name=='N4':z+=.011-(.080 if len(t)<35 else .055)*(.556-z)/.175
-            if name.startswith('N'):
-                lo,hi=sites[int(name[1])-1][:2]
-                x+=[-.33,-.51,.4,.36,-.18][int(name[1])-1]*(y-y.mean())
-                x[:]=lo+(x-x.min())/np.ptp(x)*(hi-lo)
-            t[:]=np.round(t,4)
-    parts['drop']=[face_mesh(cut((-.125,.125,-.082,.082,-.095,.095),23,95,.39,.006)[0])]*3
-    return parts
-if __name__=='__main__':
-    p=assemble()
-    print(np.sum([list(map(len,t)) for k,t in p.items() if k not in rocks and k!='drop'],axis=0))
+            y+=.018*np.sin(2.3*i+2*j)
+            r=.054+.005*np.cos(i*2+j)
+            rock('P%d_%d'%(j,i),(x-r,x+r,y-r,y+r,z-.19,z+.017),11,i+24*j+5,9,4)
+            if i==0:p['P%d_0'%j][2]=ridge
+            rock('S%d_%d'%(j,i),(x-.068,x+.068,y-.076,y+.076,z-.31,z-.05),10,i+98*j+31,7,4)
+    p['drop']=[face_mesh(cut((-.125,.125,-.082,.082,-.095,.095),23,95,.39,.006)[0])]*3
+    return p

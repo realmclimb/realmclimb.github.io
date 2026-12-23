@@ -1,112 +1,139 @@
 {
   "VN1": {
-    "body": 4876,
-    "ore": 2386,
+    "shoulder": [
+      0.1317,
+      0.2436
+    ],
+    "body": 6382,
+    "ore": 1418,
     "front": {
       "N1": {
-        "samples": 80596,
-        "hidden": 0,
+        "samples": 66279,
+        "hidden": 6393,
+        "buriedLowerBound": 0.6251,
         "relativeTo": "D",
-        "advance_mm": 113
+        "advance_mm": 112
       },
       "N2": {
-        "samples": 210577,
-        "hidden": 0,
+        "samples": 291464,
+        "hidden": 1176,
+        "buriedLowerBound": 0.6098,
         "relativeTo": "B",
-        "advance_mm": 75
+        "advance_mm": 90
       },
       "N3": {
-        "samples": 57613,
-        "hidden": 0,
+        "samples": 59615,
+        "hidden": 6109,
+        "buriedLowerBound": 0.5775,
         "relativeTo": "A",
-        "advance_mm": 83
+        "advance_mm": 95
       },
       "N4": {
-        "samples": 166356,
-        "hidden": 0,
+        "samples": 223715,
+        "hidden": 10525,
+        "buriedLowerBound": 0.6135,
         "relativeTo": "A",
-        "advance_mm": 117
+        "advance_mm": 107
       },
       "N5": {
-        "samples": 24877,
-        "hidden": 0,
+        "samples": 21653,
+        "hidden": 4907,
+        "buriedLowerBound": 0.6034,
         "relativeTo": "E",
-        "advance_mm": 111
+        "advance_mm": 102
       }
     }
   },
   "VN1m": {
-    "body": 2060,
-    "ore": 694,
+    "shoulder": [
+      0.1351,
+      0.2479
+    ],
+    "body": 2058,
+    "ore": 734,
     "front": {
       "N1": {
-        "samples": 78378,
-        "hidden": 0,
+        "samples": 66279,
+        "hidden": 5094,
+        "buriedLowerBound": 0.5942,
         "relativeTo": "D",
-        "advance_mm": 113
+        "advance_mm": 112
       },
       "N2": {
-        "samples": 208067,
-        "hidden": 0,
+        "samples": 291464,
+        "hidden": 1047,
+        "buriedLowerBound": 0.5935,
         "relativeTo": "B",
-        "advance_mm": 75
+        "advance_mm": 90
       },
       "N3": {
-        "samples": 56609,
-        "hidden": 0,
+        "samples": 59615,
+        "hidden": 5675,
+        "buriedLowerBound": 0.5394,
         "relativeTo": "A",
-        "advance_mm": 83
+        "advance_mm": 95
       },
       "N4": {
-        "samples": 164754,
-        "hidden": 0,
+        "samples": 223715,
+        "hidden": 9664,
+        "buriedLowerBound": 0.5985,
         "relativeTo": "A",
-        "advance_mm": 117
+        "advance_mm": 107
       },
       "N5": {
-        "samples": 23925,
-        "hidden": 0,
+        "samples": 21653,
+        "hidden": 3845,
+        "buriedLowerBound": 0.558,
         "relativeTo": "E",
-        "advance_mm": 111
+        "advance_mm": 102
       }
     }
   },
   "VN1f": {
-    "body": 480,
-    "ore": 184,
+    "shoulder": [
+      0.1236,
+      0.234
+    ],
+    "body": 486,
+    "ore": 190,
     "front": {
       "N1": {
-        "samples": 69423,
-        "hidden": 0,
+        "samples": 64415,
+        "hidden": 10380,
+        "buriedLowerBound": 0.384,
         "relativeTo": "D",
-        "advance_mm": 113
+        "advance_mm": 112
       },
       "N2": {
-        "samples": 191868,
-        "hidden": 0,
+        "samples": 265541,
+        "hidden": 13079,
+        "buriedLowerBound": 0.3798,
         "relativeTo": "B",
-        "advance_mm": 75
+        "advance_mm": 90
       },
       "N3": {
-        "samples": 50540,
-        "hidden": 0,
+        "samples": 38651,
+        "hidden": 9260,
+        "buriedLowerBound": 0.3998,
         "relativeTo": "A",
-        "advance_mm": 83
+        "advance_mm": 95
       },
       "N4": {
-        "samples": 155021,
-        "hidden": 0,
+        "samples": 190504,
+        "hidden": 19604,
+        "buriedLowerBound": 0.4855,
         "relativeTo": "A",
-        "advance_mm": 117
+        "advance_mm": 107
       },
       "N5": {
-        "samples": 18954,
-        "hidden": 0,
+        "samples": 16798,
+        "hidden": 5872,
+        "buriedLowerBound": 0.3425,
         "relativeTo": "E",
-        "advance_mm": 111
+        "advance_mm": 102
       }
     }
   },
   "VN1p": 574,
-  "jpgBytes": 805069
+  "jpgBytes": 757493
 }

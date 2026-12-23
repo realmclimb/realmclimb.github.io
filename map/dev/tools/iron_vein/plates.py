@@ -21,3 +21,4 @@ for key,study,box,title in [
     im.save(out/f'compare-{key}.jpg',quality=90,optimize=True)
 Image.open(cache/'night.jpg').save(out/'night.jpg',quality=94)
 Image.open(cache/'six.jpg').save(out/'six-metres.jpg',quality=95)
+Image.open(cache/'close.jpg').save(out/'close.jpg',quality=95)
