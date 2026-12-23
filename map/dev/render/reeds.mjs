@@ -40,7 +40,7 @@ export async function createReeds(T, scene, camera, points) {
   map.encoding = T.sRGBEncoding
   map.anisotropy = 4
   const uP = { value: new T.Vector3(1e6, 0, 0) }
-  const material = new T.MeshLambertMaterial({ map, alphaTest: 0.42, side: T.DoubleSide, color: 0xd2cfc9, emissive: 0x3a3a38, emissiveMap: map })
+  const material = new T.MeshLambertMaterial({ map, alphaTest: 0.42, side: T.DoubleSide, color: 0xa8a399, emissive: 0x141413, emissiveMap: map })
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uReedBy = uP
     // 主角走過時往兩旁倒；風由天氣模組統一加
