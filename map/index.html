@@ -10,7 +10,7 @@
  const q=new URLSearchParams(location.search),n=new URLSearchParams();for(const k of keep)if(q.has(k))n.set(k,q.get(k));
  const t=n.toString();history.replaceState(history.state,'',location.pathname+(t?'?'+t:'')+location.hash)
 }catch(e){}})()</script>
-<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=9d99f30e99","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=fe33e39aca","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=d72acdd5e6","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=01d5bcfc4b","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=5d1f8d8056","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=cae88abc31","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=63d5043fa2","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=fad5f5659d","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=e4f7d70098","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=14276e3ba4","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=54d56eb9d8","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=1474fea99f","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=4721795304","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=1220d5afb0","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=10ceed9d6f","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=65798ebf80","./mp/account.mjs":"./mp/account.mjs?v=a0edfcc4e6","../js/sb/client.js":"../js/sb/client.js?v=9e4d6a7563","../js/sb/config.js":"../js/sb/config.js?v=ecf692235e","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=aa4f9634cf","./mp/progress.mjs":"./mp/progress.mjs?v=f941a58a89","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=1460104685","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=22d010e5a0","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=d0fa9593d0","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=80b9f8b4b1","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=8a1e95269a","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=6a5ce6ef41","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=bf8d5696de","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=352028b4cc","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=f9142d6441","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=258546c476","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=690a3cf9bf","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=af917f37ef","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=d9f76a552e","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=2202a7c3fb","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=08794f5f48","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=c2555399ab","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=53407d4cf6","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=1e378aea05","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=bec3eb9ebe","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=6a1f12d327","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=122758b9cc","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=f4fd0ad3cf","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=08332a07f4","../js/core.js":"../js/core.js?v=ff43abdb8f","../js/places07.js":"../js/places07.js?v=2695f37416","../js/data08.js":"../js/data08.js?v=82ea8ed61a","../js/places08.js":"../js/places08.js?v=dc00b2dc85","../js/spawns08.js":"../js/spawns08.js?v=7716c7cd41","../js/land08.js":"../js/land08.js?v=55b950788b","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=cd62f9f174","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=278c436c9c","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=575230cc3d","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=14de5bf76f","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=fc802255a8","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=d083d8278b","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=c8dfc9b19d","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=635942ce43","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=d2c3cc6f3d","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=a537710b49","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=bf0c0aab41","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=643cd6cc7f","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=036f5e8347","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=d70284bf95","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=424f5ff5f6","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=ac6612474c","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=4fe0863a08","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=339c78f0bd","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=303021e422","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=8423c9975d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=41c76d6b79","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=dddf8958dc","./dev/game/input.mjs":"./dev/game/input.mjs?v=ddabb5d4a4","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=e67b3cb9e1","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=ac9067e66c","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=fd1c40ac83","../js/arsenal.js":"../js/arsenal.js?v=b4a64f34b5","../js/data06.js":"../js/data06.js?v=7472e11eb2","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=d9514b4de4","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=cdd6162917","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=24c927fec5","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=04217b58ec","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=d82cf4fcd8","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=265694d9c0","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=07d3bfcc42","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=92df87221a","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=5d35fada61","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=3eff19b141","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=3ea2dffcb5","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=d51f6146f8","./dev/game/lamp_chart.mjs":"./dev/game/lamp_chart.mjs?v=4f13756c76","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=996718229c","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=c522986eb3","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=15475068cc","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=25eb567c6f","./dev/game/practice.mjs":"./dev/game/practice.mjs?v=dca1477251","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=b3c28a7b72","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=17f98837cd","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=eef2863050","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=2ec9840d75","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=3e0daf0e6a","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=9fe3b7762b","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=24b5475882","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=4ff91d3cc9","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=9afef60bc1","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=18dee18b30","./dev/game/act1_cast.mjs":"./dev/game/act1_cast.mjs?v=2f4695d03d","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=5046ab0322","./dev/game/act_end.mjs":"./dev/game/act_end.mjs?v=38349ecb4e","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=487b71912b","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=ec69689326","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=9129154a87","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=2aef17cecb","./mp/mp.js":"./mp/mp.js?v=a17c22c85d","./mp/chat.mjs":"./mp/chat.mjs?v=f2f477b28b","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=789516dbcf","./mp/save.js":"./mp/save.js?v=02f7af4c6f","../js/sb/db.js":"../js/sb/db.js?v=460fb7615e","./mp/room.js":"./mp/room.js?v=a16c3fd628","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=df79008277","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=be363b5b9e","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=a414239d00","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=0b6dd002c5","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=95ed1b30bc","./mp/mobview.mjs":"./mp/mobview.mjs?v=e690337c4d","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=486820b198","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=dc8ab5700f","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=e94825d9f2","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=aaa60d07e3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=db80088d9a","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=bbd320df3b","./dev/render/look.mjs":"./dev/render/look.mjs?v=6b58c4111d","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=0d5d9eb010","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=2206c33a3f","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=9767544fd5","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=429d489167","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=ac34c82d9d","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=c6c88418e6","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=c0ba55d946","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=3db489d142","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=77d898e1ed","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=4c6e2a0bf8","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=1b34c8375c"}}</script></template>
+<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=9d99f30e99","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=fe33e39aca","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=d72acdd5e6","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=01d5bcfc4b","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=5d1f8d8056","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=cae88abc31","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=63d5043fa2","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=fad5f5659d","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=e4f7d70098","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=14276e3ba4","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=54d56eb9d8","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=1474fea99f","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=4721795304","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=1220d5afb0","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=10ceed9d6f","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=65798ebf80","./mp/account.mjs":"./mp/account.mjs?v=a0edfcc4e6","../js/sb/client.js":"../js/sb/client.js?v=9e4d6a7563","../js/sb/config.js":"../js/sb/config.js?v=ecf692235e","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=aa4f9634cf","./mp/progress.mjs":"./mp/progress.mjs?v=f941a58a89","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=1460104685","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=22d010e5a0","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=d0fa9593d0","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=80b9f8b4b1","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=8a1e95269a","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=6a5ce6ef41","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=bf8d5696de","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=352028b4cc","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=f9142d6441","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=258546c476","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=690a3cf9bf","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=af917f37ef","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=d9f76a552e","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=2202a7c3fb","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=08794f5f48","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=c2555399ab","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=53407d4cf6","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=1e378aea05","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=bec3eb9ebe","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=6a1f12d327","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=122758b9cc","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=f4fd0ad3cf","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=08332a07f4","../js/core.js":"../js/core.js?v=ff43abdb8f","../js/places07.js":"../js/places07.js?v=2695f37416","../js/data08.js":"../js/data08.js?v=82ea8ed61a","../js/places08.js":"../js/places08.js?v=dc00b2dc85","../js/spawns08.js":"../js/spawns08.js?v=7716c7cd41","../js/land08.js":"../js/land08.js?v=55b950788b","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=cd62f9f174","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=278c436c9c","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=575230cc3d","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=14de5bf76f","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=fc802255a8","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=d083d8278b","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=c8dfc9b19d","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=635942ce43","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=d2c3cc6f3d","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=a537710b49","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=bf0c0aab41","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=643cd6cc7f","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=036f5e8347","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=d70284bf95","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=424f5ff5f6","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=ac6612474c","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=4fe0863a08","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=339c78f0bd","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=303021e422","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=8423c9975d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=41c76d6b79","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=dddf8958dc","./dev/game/input.mjs":"./dev/game/input.mjs?v=ddabb5d4a4","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=e67b3cb9e1","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=ac9067e66c","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=fd1c40ac83","../js/arsenal.js":"../js/arsenal.js?v=b4a64f34b5","../js/data06.js":"../js/data06.js?v=7472e11eb2","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=d9514b4de4","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=cdd6162917","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=24c927fec5","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=04217b58ec","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=d82cf4fcd8","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=265694d9c0","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=07d3bfcc42","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=92df87221a","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=5d35fada61","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=3eff19b141","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=3ea2dffcb5","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=d51f6146f8","./dev/game/lamp_chart.mjs":"./dev/game/lamp_chart.mjs?v=83a4f8ed88","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=996718229c","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=c522986eb3","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=15475068cc","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=25eb567c6f","./dev/game/practice.mjs":"./dev/game/practice.mjs?v=dca1477251","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=b3c28a7b72","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=17f98837cd","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=eef2863050","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=2ec9840d75","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=3e0daf0e6a","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=9fe3b7762b","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=24b5475882","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=4ff91d3cc9","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=9afef60bc1","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=18dee18b30","./dev/game/act1_cast.mjs":"./dev/game/act1_cast.mjs?v=2f4695d03d","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=5046ab0322","./dev/game/act_end.mjs":"./dev/game/act_end.mjs?v=38349ecb4e","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=487b71912b","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=ec69689326","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=9129154a87","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=2aef17cecb","./mp/mp.js":"./mp/mp.js?v=a17c22c85d","./mp/chat.mjs":"./mp/chat.mjs?v=f2f477b28b","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=789516dbcf","./mp/save.js":"./mp/save.js?v=02f7af4c6f","../js/sb/db.js":"../js/sb/db.js?v=460fb7615e","./mp/room.js":"./mp/room.js?v=a16c3fd628","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=df79008277","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=be363b5b9e","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=a414239d00","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=0b6dd002c5","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=95ed1b30bc","./mp/mobview.mjs":"./mp/mobview.mjs?v=e690337c4d","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=486820b198","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=dc8ab5700f","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=e94825d9f2","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=aaa60d07e3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=db80088d9a","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=bbd320df3b","./dev/render/look.mjs":"./dev/render/look.mjs?v=6b58c4111d","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=0d5d9eb010","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=2206c33a3f","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=9767544fd5","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=429d489167","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=ac34c82d9d","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=c6c88418e6","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=c0ba55d946","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=3db489d142","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=77d898e1ed","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=4c6e2a0bf8","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=1b34c8375c"}}</script></template>
 <script>
 // 同一份發行包供兩站使用。保留檔案所屬目錄，模組內相對 import 和 import.meta.url 才能照舊解析。
 const rcPages=/(^|\.)realmclimb\.pages\.dev$/.test(location.hostname)   /* 正式站與預覽站（preview.realmclimb.pages.dev）都走版本快取路徑 */
@@ -3658,7 +3658,7 @@ const ang=a=>Math.atan2(Math.sin(a),Math.cos(a));
 const headPos=(h=2.1)=>hero.position.clone().add(new THREE.Vector3(0,h,0));
 // 自動驗收保留獨立的虛擬按鍵，實際操控只讀動作狀態。
 let gameInput=null
-const actionDown=id=>!window.RC_MODAL&&(gameInput?.isDown(id)||!!keys[id])   /* 12-15 任務對話開著時不移動、不出招 */
+const actionDown=id=>!window.RC_MODAL&&!window.__a1Hold&&(gameInput?.isDown(id)||!!keys[id])   /* 12-15 任務對話開著時不移動、不出招；__a1Hold＝主線 04 救人演出中 */
 function moveDir(){let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;f-=jv.y;r+=jv.x;
  const l=Math.hypot(f,r);if(l<.2)return null;f/=l;r/=l;const fx=Math.sin(cam.yaw),fy=Math.cos(cam.yaw),rx=Math.cos(cam.yaw),ry=-Math.sin(cam.yaw);return Math.atan2(fx*f+rx*r,fy*f+ry*r)}
 const RUN_ST=2,JUMP_ST=5,ST_REGEN=11;   /* 12-16 體力：奔跑／跳躍消耗、恢復速度（見 cbMove）。12-18 製作人：奔跑每秒 6→2、跳躍 10→5，恢復規則不變 */
@@ -3723,7 +3723,7 @@ function cbLog(entry){
 }
 function showMove(n){dmgNum(headPos(2.5),n,'mv')}
 // ---------- 玩家操作 ----------
-const canAct=()=>!window.RC_MODAL&&!CB.dead&&CB.stun<=0&&!CB.hurt&&!CB.cast&&!P.climb&&!P.swim&&DRINK.u<=0;
+const canAct=()=>!window.RC_MODAL&&!window.__a1Hold&&!CB.dead&&CB.stun<=0&&!CB.hurt&&!CB.cast&&!P.climb&&!P.swim&&DRINK.u<=0;
 function startAttack(A,code,k=1){const cost=val(A.cost,k)*(D.stCost||1)*GEAR.act;if(CB.st<cost){dmgNum(headPos(),'體力不足','warn');return false}
  const L0=A.lunge||0;P.head=aimAt(5.5+L0);let lunge=L0;const tg=CB.target&&CB.target.cb&&CB.target.cb.st!=='dead'?CB.target:null;
  if(L0&&tg){const dd=Math.hypot(tg.X-P.X,tg.Y-P.Y);if(dd<L0+A.range+2)lunge=CL(tgSurf(tg,dd)-Math.min(2.1,A.range*.58),.3,L0)}
@@ -3945,7 +3945,7 @@ function ringFx(p,grade,col,flat){const R=RINGS.find(q=>q.t>=q.L)||RINGS[0];R.t=
 function stepRings(dt){for(const R of RINGS){if(R.t>=R.L){R.m.visible=false;continue}R.t+=dt;const u=Math.min(1,R.t/R.L),s=R.r*(.2+.8*(1-(1-u)*(1-u)));R.m.scale.set(s,s,s);R.m.material.opacity=(1-u)*.8;
  if(R.flat)R.m.rotation.set(-Math.PI/2,0,0);else R.m.quaternion.copy(camera.quaternion)}}
 // ---------- 玩家被打（照遊戲 hurtMe） ----------
-function hurtHero(raw,m,heavy){if(CB.dead||window.RC_SAFE)return'none';CB.fightT=2.5;
+function hurtHero(raw,m,heavy){if(CB.dead||window.RC_SAFE||window.__a1Hold)return'none';CB.fightT=2.5;
  if(CB.dodgeI>0){perfectDodge(m);return'dodged'}
  if(CB.iframe>0)return'immune';
  let dmg=raw,kb=9,res='hit';const wall=CB.buff&&CB.buff.wall>0;const fa=Math.atan2(m.X-P.X,m.Y-P.Y);const bp=hero.position.clone().add(new THREE.Vector3(Math.sin(fa)*.55,1.1,-Math.cos(fa)*.55));
@@ -6146,7 +6146,9 @@ trial?.apply(MOBCB)
 
 // 12-15 試玩版：夜鉤猞平常不出現，任務 04 事件呼叫 __demo.lynx(true, X, Y) 才出場（撲向觀測台）；lynx(false) 收回
 window.__demo=Object.assign(window.__demo||{},{lynx(on,X,Y){window.__lynxWant={on,X,Y};for(const m of MOBS){if(m.sp!=='lynx')continue;m.hide=!on;if(!on)continue;m.claim=QLYNX?'boss:04':'';if(X!==undefined){let x=X,y=Y;   /* 12-16 製作人：出現太突然、從背後被打 → 玩家在附近時改成出現在鏡頭正前方 12～18 m，面向玩家 */
-  if(Math.hypot(P.X-X,P.Y-Y)<30){const v=camera.getWorldDirection(new THREE.Vector3()),l=Math.hypot(v.x,v.z)||1,fx=v.x/l,fy=-v.z/l;
+  if(Math.hypot(P.X-X,P.Y-Y)<30){const v=camera.getWorldDirection(new THREE.Vector3()),l=Math.hypot(v.x,v.z)||1;let fx=v.x/l,fy=-v.z/l;
+   // 露米正攙著蓋文往城裡走：從另一頭（觀測台那邊的草叢）出場，不會擋在他們回城的路上
+   const lv=RSC?.leaving&&walkerOf('gavin');if(lv){const a=P.X-lv.X,b=P.Y-lv.Y,q=Math.hypot(a,b)||1;fx=a/q;fy=b/q}
    // 使用落點的高度及面向檢查完整身長，不能拿上一個出生點的高度來判台階。
    // 12-18 製作人決定（第一幕改進清單 06 B）：從合法落點中優先挑「交回操作時看得到」的位置。
    // 從主角頭部和遊戲鏡頭的位置各拉一條視線到夜鉤猞胸口，每 0.5 m 查一次實心碰撞（觀測台、牆、樹幹）；都沒擋到才採用。
@@ -6915,7 +6917,7 @@ async function act1Models(){try{
  {const b=gridH(620,372);P('ST1',{X:620,Y:372,rot:face(612,345,620,372),h:3.2,y:b-.9,col:.7},25,80,200)}
  // 萊特岬觀測台＋信號柱（模型平台地板在全高 0.61）
  {const b=gridH(585,352),H=3.6;const ok=P('OT1',{X:585,Y:352,rot:0,h:H,col:.95},30,90,220),bk=P('OB1',{X:585,Y:352,rot:0,h:H,col:.95},30,90,220);
-  if(ok&&bk){bk.root.visible=false;ACT1.obs=ok;ACT1.obsB=bk;PH.obs.forEach(m=>m&&(m.visible=false));
+  if(ok&&bk){ACT1.obs=ok;ACT1.obsB=bk;__act1.obsBroken(!!window.__quest?.view().flags?.obsBroken);   /* 讀檔：一擺好就是斷的，不會先看到完整的再換 */PH.obs.forEach(m=>m&&(m.visible=false));
    /* Codex 審查 #3：舊佔位甲板的隱形可走平台（b+1、12×8 m）要一起拿掉，不然玩家會走在看不見的平台上；模型本身用碰撞盒擋住 */const wi=WALK.findIndex(w=>Math.abs(w.x-586)<.01&&Math.abs(w.y-352)<.01&&Math.abs(w.hl-6)<.01);if(wi>=0){WALK.splice(wi,1);walkCells.fill(undefined)}}
   const sp=PH.sig.find(q=>q.x===585&&q.y===352);if(sp&&ok){const top=ok.base+H*.61,h=2.4;if(P('SG1',{X:585,Y:352,rot:Math.PI,h,y:top},30,90,220)){sp.ms.forEach(m=>m.visible=false);sp.gl.forEach(o=>o.position.copy(E(585,352,top+h*.72)))}}}
  for(const q of PH.sig){if(q.x===585&&q.y===352)continue;const b=gridH(q.x,q.y),h=3.0;if(P('SG1',{X:q.x,Y:q.y,rot:Math.PI,h,col:.6},30,90,220)){q.ms.forEach(m=>m.visible=false);q.gl.forEach(o=>o.position.copy(E(q.x,q.y,b+h*.72)))}}
@@ -7524,7 +7526,7 @@ const NPC_ROUTES={lumi:{sp:1.0,pts:[[583.6,231.4,5],[577.6,234.2,0],[576.8,243.2
 const WALKERS=[];
 function nearRouteNPC(X,Y,m){for(const n in NPC_ROUTES){const P=NPC_ROUTES[n].pts;for(let i=0;i<P.length;i++){const a=P[i],b=P[(i+1)%P.length];const dx=b[0]-a[0],dy=b[1]-a[1],l2=dx*dx+dy*dy||1;let t=((X-a[0])*dx+(Y-a[1])*dy)/l2;t=t<0?0:t>1?1:t;if(Math.hypot(X-a[0]-t*dx,Y-a[1]-t*dy)<m)return true}}return false}
 function wPlay(w,n){if(w.cur===n)return;const a=w.acts[n];if(!a)return;const p=w.acts[w.cur];if(p)p.fadeOut(.35);a.reset().fadeIn(.35).play();w.cur=n}
-function stepWalkers(dt){for(const w of WALKERS){if(Math.hypot(w.X-P.X,w.Y-P.Y)>110)continue;const R=w.R;
+function stepWalkers(dt){for(const w of WALKERS){if(w.held||Math.hypot(w.X-P.X,w.Y-P.Y)>110)continue;const R=w.R;
   // 對話及淡出時保留路線與原朝向，交給對話鏡頭轉身。
   if(TALKC.t?.w===w){w.v=0;wPlay(w,'Idle');continue}
   if(w.st==='wait'){w.t-=dt;if(w.t<=0){w.i=(w.i+1)%R.pts.length;w.st='go'}}
@@ -7677,7 +7679,7 @@ if('ontouchstart' in window){
 document.getElementById('tJump').onclick=()=>jump();
 {const tb=(id,dn,up)=>{const b=document.getElementById(id);b.addEventListener('touchstart',e=>{e.preventDefault();dn()},{passive:false});if(up)for(const type of ['touchend','touchcancel'])b.addEventListener(type,e=>{e.preventDefault();up()},{passive:false})};
  tb('tAtk',()=>cbPress('atk'));tb('tLck',()=>lockToggle());tb('tHvy',()=>cbPress('heavy'),()=>cbPress('heavyUp'));tb('tDge',()=>cbPress('dodge'));tb('tBlk',()=>cbPress('block'),()=>cbPress('unblock'))}document.getElementById('tUse').onclick=()=>useE();
-function jump(){if(CB.atk||CB.cast||CB.dodge||CB.charge||CB.guard||CB.hurt||CB.stun>0||CB.dead)return;if(P.onG&&!P.climb&&!P.swim){const jc=JUMP_ST*(D.stCost||1);if(CB.st<jc){dmgNum(headPos(),'體力不足','warn');return}CB.st-=jc;if(CB.st<=0)CB.tired=true;CB.stDelay=Math.max(CB.stDelay,.8);   /* 12-16 製作人：跳躍要耗體力 */P.vy=JV0;P.onG=false;rca('heroJump');   /* 12-19 B1 起跳聲（原本沒有） */if(heroActs.MH_JUMP_START){JMP={st:'air',a:0,t:0};jumpPose(0)}else heroPlay('Jump_Full_Short',1.3)}}
+function jump(){if(window.__a1Hold||CB.atk||CB.cast||CB.dodge||CB.charge||CB.guard||CB.hurt||CB.stun>0||CB.dead)return;if(P.onG&&!P.climb&&!P.swim){const jc=JUMP_ST*(D.stCost||1);if(CB.st<jc){dmgNum(headPos(),'體力不足','warn');return}CB.st-=jc;if(CB.st<=0)CB.tired=true;CB.stDelay=Math.max(CB.stDelay,.8);   /* 12-16 製作人：跳躍要耗體力 */P.vy=JV0;P.onG=false;rca('heroJump');   /* 12-19 B1 起跳聲（原本沒有） */if(heroActs.MH_JUMP_START){JMP={st:'air',a:0,t:0};jumpPose(0)}else heroPlay('Jump_Full_Short',1.3)}}
 // 12-14 主角 Meshy 跳躍（Astra T10 map/dev/out/hero_jump_plan.json）：高度交給遊戲物理，片段時間由上升進度、預估剩餘滯空時間與落地計時決定（原片 30 fps 格號 F）
 const JV0=6.2,JG=24;let JMP=null;
 function jumpHold(n,F,f0){hHold(n,(F-f0)/30,.06)}
@@ -7703,8 +7705,15 @@ function stepBeams(dt){for(let i=BEAMS.length-1;i>=0;i--){const b=BEAMS[i];b.t+=
 // 12-16 鏡頭轉場：任務事件呼叫 cine(X,Y,高度,秒數)，鏡頭移到主角肩後看著目標，時間到再回來（和對話鏡頭共用 talkCam）
 /* 12-21 from＝[X,Y,高度]：指定鏡頭位置（支線 02 羊群演出從風口側面看）；沒給照舊在主角身後 */
 const CINE={X:0,Y:0,z:0,t:0,dur:0,from:null};function cine(X,Y,z,dur,from){Object.assign(CINE,{X,Y,z,t:0,dur,from:from||null,shot:null,start:performance.now()})}
+// 必選的抉擇（守燈或救人、要不要把圖給他、當面討或先躲）一載入就會開著，附近沒有按過互動鍵的人或東西可以對焦：
+// 由任務直接指定看誰，重新整理前後鏡頭才會一樣。04 看被壓住的蓋文和露米；第二幕看說話的那個人。
+function choiceTarget(){const m=qMk;if(m?.on!=='choice'||QST?.view().dialog?.required!==true)return null;
+ if(m.target==='L2')return RSC?{kind:'shot',...RSC.choiceView()}:null;
+ const a=A2ACT[{a2Caspar:'caspar',a2Ledger:'warden'}[m.target]];if(!a?.mix)return null;
+ return{kind:'npc',X:a.mix.X,Y:a.mix.Y,y:a.obj.g.position.y,h:1.5,m:a.mix,w:null,rot0:a.obj.g.rotation.y}}
 const TALKC={full:false,t:null,k:0,P:new THREE.Vector3(),L:new THREE.Vector3(),L0:new THREE.Vector3(),D:new THREE.Vector3()};
 function talkTarget(){
+ const ch=choiceTarget();if(ch)return ch;
  if(npcNear){let n=null,nd=1e9;for(const q of NPCS)if(q[0]===npcNear){const d=Math.hypot(q[1]-P.X,q[2]-P.Y);if(d<nd){nd=d;n=q}}if(!n)return null;let X=n[1],Y=n[2],w=null;   /* 12-17：同名 NPC 有兩位（魚販）時取離玩家最近的 */for(const q of WALKERS)if(q.n===npcNear){X=q.X;Y=q.Y;w=q;break}
   let m=null,bd=3;for(const q of NPCMIX){const d=Math.hypot(q.X-X,q.Y-Y);if(d<bd){bd=d;m=q}}
   // 12-17 製作人：在碼頭跟老錫德、奧倫對話時鏡頭拉近看的是碼頭地板。原本取地表高度（碼頭下方的河床／水面），站在棧板、平台上的 NPC 要用可站面高度（模型實際所在高度優先）
@@ -7719,6 +7728,8 @@ function talkCam(dt){stepBeams(dt);SIGFX?.update(dt,scene.fog?.density);document
   if(TALKC.t?.m)TALKC.t.m.g.rotation.y=TALKC.t.rot0;
   TALKC.t=talkTarget()||{kind:'none'}
  }
+ // 讀檔時對話比人物、模組先好：對象出現了再對過去
+ if(open&&TALKC.t.kind==='none'){const c=choiceTarget();if(c)TALKC.t=c}
  TALKC.open=open;
  TALKC.k=CL(TALKC.k+(open?dt:-dt)/.6,0,1);
  const T=TALKC.t;
@@ -7736,6 +7747,7 @@ function talkCam(dt){stepBeams(dt);SIGFX?.update(dt,scene.fog?.density);document
  if(!T||T.kind==='none'||TALKC.k<=0)return;
  const e=TALKC.k*TALKC.k*(3-2*TALKC.k),dx=T.X-P.X,dy=T.Y-P.Y,dl=Math.hypot(dx,dy)||1,ux=dx/dl,uy=dy/dl;
  if(open){const fh=Math.atan2(dx,dy);P.head+=CL(ang(fh-P.head),-dt*6,dt*6)}
+ if(T.kind==='shot'){TALKC.P.copy(E(...T.eye));TALKC.L.copy(E(...T.at));camera.getWorldDirection(TALKC.D);TALKC.L0.copy(camera.position).addScaledVector(TALKC.D,TALKC.P.distanceTo(TALKC.L));camera.position.lerp(TALKC.P,e);TALKC.L0.lerp(TALKC.L,e);camera.lookAt(TALKC.L0);return}
  // 肩後鏡頭：主角背後 2.4 m、右側 0.9 m、高 1.8 m（物件：稍遠、稍高），看 NPC 臉或物件上半
  // 12-16 晚 製作人：對話拉近後主角擋住 NPC → NPC 鏡頭改成側後方 1.7 m、偏側 1.75 m，主角落在畫面一側，NPC 正臉露出來。
  // 觸控特寫以 NPC 為基準，避免玩家退至互動範圍邊緣時鏡頭穿進市集棚柱。
@@ -7751,7 +7763,7 @@ function talkCam(dt){stepBeams(dt);SIGFX?.update(dt,scene.fog?.density);document
  camera.getWorldDirection(TALKC.D);TALKC.L0.copy(camera.position).addScaledVector(TALKC.D,Math.max(4,dl));
  camera.position.lerp(TALKC.P,e);TALKC.L0.lerp(TALKC.L,e);camera.lookAt(TALKC.L0)}
 function findNear(){npcNear=null;intNear=null;if(P.climb||CB.dead||window.__a1Branch)return;let bd=2.6;
- for(const n of NPCS){let X=n[1],Y=n[2];for(const w of WALKERS)if(w.n===n[0]){X=w.X;Y=w.Y;break}const d=Math.hypot(X-P.X,Y-P.Y);if(d<bd){bd=d;npcNear=n[0]}}
+ for(const n of NPCS){let X=n[1],Y=n[2];for(const w of WALKERS)if(w.n===n[0]){X=w.held?1e9:w.X;Y=w.Y;break}const d=Math.hypot(X-P.X,Y-P.Y);if(d<bd){bd=d;npcNear=n[0]}}   /* 04 演出中（被壓著、攙著走）的人不搭話 */
  /* 12-22：露米、蓋文到了任務現場時，站得靠近調查點也先調查 */if(npcNear&&(CASTAT[npcNear]?.at||'home')!=='home'&&qMk?.reg&&qMk.on==='interact'){const q=INTER.find(q=>q.id===qMk.reg);if(q&&Math.hypot(q.X-P.X,q.Y-P.Y)<q.r)npcNear=null}
  if(npcNear)return;bd=99;for(const q of INTER){const d=Math.hypot(q.X-P.X,q.Y-P.Y);if(d<q.r&&d<bd){bd=d;intNear=q}}}
 function useE(){if(npcNear){window.dispatchEvent(new CustomEvent('rc:talk',{detail:{id:npcNear}}));return}if(intNear){window.dispatchEvent(new CustomEvent('rc:interact',{detail:{id:intNear.id}}));return}useRope()}
@@ -7954,10 +7966,10 @@ function updatePrompt(){
 }
 function step(dt){
  if(P.onG&&!P.swim&&!P.climb&&!CB.dead&&!CCMODE&&!window.RC_MODAL)window.__mpBodies?.separate(dt,peerStep,PR*2,BODY)
- bladeState.rig?.restore();motion?.hero?.restore();
- let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;if(!window.RC_MODAL){f-=jv.y;r+=jv.x}
+ bladeState.rig?.restore();motion?.hero?.restore();RSC?.restore();
+ let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;if(!window.RC_MODAL&&!window.__a1Hold){f-=jv.y;r+=jv.x}if(RSCRUN)f=1;   /* 04 救人：鬆開燈柄衝過去 */
  const cbs=cbMove(dt);if(cbs&&cbs.lock){f=0;r=0}   // 12-13 戰鬥：出招、閃避、格擋、受擊時由戰鬥決定位置與動作
- const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired;let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
+ const l=Math.hypot(f,r),sprint=RSCRUN||actionDown('sprint')&&!CB.tired;let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
  if(!l||P.climb){jam.t=jam.glide=0;jam.side=1}
  if(P.climb){const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);P.X=L(c.sx,c.ex,SS(.7,1,u)*0+u);P.Y=L(c.sy,c.ey,u);P.y=L(c.sh,c.eh,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;P.vy=0;P.onG=true}}
  else{
@@ -7987,7 +7999,7 @@ function step(dt){
   const onWalk=g>gridH(P.X,P.Y)+.05;if(P.onG&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){const e=1.5;const gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e);const gl=Math.hypot(gx,gy)||1;const nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5;if(!blocked(nx,ny,P.y)&&P.y+BODY<=deckCeiling(nx,ny,P.y)){P.X=nx;P.Y=ny}stTxt='太陡，滑下來'}}
  if(first&&!TALKC.k&&!CB.lock&&!CB.atk&&!CB.cast&&!CB.dodge&&!P.climb&&!CB.dead)P.head=cam.yaw
  if(heroMix){if((cbs&&cbs.anim)||P.swim||P.climb)JMP=null;else if(JMP&&JMP.st==='land'&&(JMP.t>=.35||(v>.1&&JMP.t>.1)))JMP=null;   /* 落地 0.35 秒或 0.1 秒後開始移動就交回走跑待機 */
- if(cbs&&cbs.locked)lockMove(v);else if(cbs&&cbs.anim){}else if(branchPose()){}else if(minePose()){}else if(P.swim&&heroActs.Swim_Idle){if(v>.1)heroPlay('Swim_Forward',CL(v/1.4,.8,1.5));else heroPlay('Swim_Idle')}else if(JMP&&!P.climb&&!(P.onG&&v>.1&&JMP.st==='land'&&JMP.t>.1)&&jumpPose(dt)){}else if(!P.onG&&P.vy!==0&&heroCur==='Jump_Full_Short'){}else if(v>.1){
+ if(cbs&&cbs.locked)lockMove(v);else if(cbs&&cbs.anim){}else if(minePose()){}else if(P.swim&&heroActs.Swim_Idle){if(v>.1)heroPlay('Swim_Forward',CL(v/1.4,.8,1.5));else heroPlay('Swim_Idle')}else if(JMP&&!P.climb&&!(P.onG&&v>.1&&JMP.st==='land'&&JMP.t>.1)&&jumpPose(dt)){}else if(!P.onG&&P.vy!==0&&heroCur==='Jump_Full_Short'){}else if(v>.1){
   if(f<0&&heroActs.Walking_Backwards)heroPlay('Walking_Backwards',v/stepRate('Walking_Backwards',BACK_RATE))
   else if(!f&&r&&heroActs.Running_Strafe_Left)heroPlay(r<0?'Running_Strafe_Left':'Running_Strafe_Right',v/SIDE_RATE)
   else if(heroActs.MH_WALK&&heroActs.MH_RUN)heroPlay(sprint?'MH_RUN':'MH_WALK',v/(sprint?RUN_RATE:stepRate('MH_WALK',WALK_RATE)));
@@ -8975,10 +8987,12 @@ function lynxSync(){
   const c=m.cb;if(!c)continue;
   c.noRespawn=0;c.introT=0;
   // 還活著又離家很遠、玩家也不在附近時，直接放回出生地（重生本來就會回到出生地）
+  // 剛打倒牠就重新整理：和沒有重新整理時一樣，玩家離出生地 25 公尺內不重生（原本一載入就有一隻滿血的站在旁邊撲過來）
+  if(c.st!=='dead'&&!c.agg&&Math.hypot(P.X-m.hx,P.Y-m.hy)<=25){c.st='dead';c.hp=0;c.t=9;c.sink=1.2;m.g.visible=false}
   if(c.st!=='dead'&&Math.hypot(m.X-m.hx,m.Y-m.hy)>40&&Math.hypot(P.X-m.X,P.Y-m.Y)>60){m.X=m.hx;m.Y=m.hy;m.y=mobSupport(m.X,m.Y,m,gridH(m.X,m.Y)+.05);c.st='roam';c.agg=false;m.st='idle';m.t=1}}
 }
 // 讀檔還原：觀測台撞壞、任務菁英
-function qRestore(){sigSync(true);const v=QST.view();if(v.flags&&v.flags.obsBroken){const t=setInterval(()=>{if(window.__act1&&ACT1.obs){__act1.obsBroken(true);clearInterval(t)}},1000)}
+function qRestore(){sigSync(true);const v=QST.view();if(v.flags&&v.flags.obsBroken)__act1.obsBroken(true);
  const m=v.marker;if(m&&m.on==='kill'&&m.target==='lynxArea'){QLYNX=true;window.__demo.lynx(true,592,343)}lynxSync()}   /* 12-21：第二幕 09 的擊倒步驟是沼背獸，不叫出夜鉤猞 */
 // 12-21 第一幕支線與委託板（dev/game/side_game.mjs，規格 dev/docs/side/spec.md）：主線初始化完成後才掛上，存檔鍵 rc_side_<角色>、rc_bounty_<角色>。
 //   只在自己的畫面上（個人進度），不同步給其他玩家；掛鉤只有 rc:talk（主線之後、商店之前）與小地圖圖示（sideMm）
@@ -9037,123 +9051,72 @@ addEventListener('rc:kill',e=>{if(QST&&(e.detail.sp==='boar'||e.detail.sp==='wol
 //   只在玩家看不到的時候搬：離現在的位置和要去的位置都超過 45 m；要去的位置在畫面外、或已經等了 8 秒，也可以先到（傳送、直奔目的地時不會撲空）。
 let A1C=null;const CASTAT={lumi:{at:null,wait:0},gavin:{at:null,wait:0}};
 function castSeen(X,Y,y){v3.set(X-600,y+1.2,550-Y).project(camera);return Math.abs(v3.x)<=1.1&&Math.abs(v3.y)<=1.1&&Math.abs(v3.z)<=1}
+// 人現在站在哪，記在這個分頁裡：玩家還在他旁邊就重新整理時，人要留在原地，等玩家走開才換地方（和沒有重新整理時一樣）
+const castKey=()=>'rc_cast_'+(localStorage.getItem('rc_cid')||'');
+function castSave(){try{sessionStorage.setItem(castKey(),JSON.stringify({lumi:CASTAT.lumi.at,gavin:CASTAT.gavin.at}))}catch(e){}}
+let CASTWAS=null;   // 只讀一次：先擺好的那個人存檔時，不能蓋掉另一個人的紀錄
+function castWas(id,w){if(!CASTWAS)try{CASTWAS=JSON.parse(sessionStorage.getItem(castKey()))||{}}catch(e){CASTWAS={}}const k=CASTWAS[id];
+ const S=k==='home'?null:A1C.placeOf(id,k);if(k!=='home'&&!S)return;const[x,y]=S?S.spots[0]:w.R0.pts[0];
+ return Math.hypot(P.X-x,P.Y-y)<45?{S,key:k}:undefined}
 // force：演出要開始了，不管玩家在哪、鏡頭對著誰，現在就擺
-function castTick(v,force){if(!A1C||!QST)return;const want=A1C.castOf(v||QST.view());
- for(const id in CASTAT){const w=WALKERS.find(q=>q.n===id),C=CASTAT[id],S=want[id],key=S?S.key:'home';if(!w)continue;
+function castTick(v,force){if(!A1C||!QST)return;v=v||QST.view();const want=A1C.castOf(v);RSC?.sync(v);
+ // 攙著走的兩人一起收：畫面外又離玩家 25 公尺以上；走到北門裡之後，玩家離得夠遠或沒在看就收
+ let gone=false;if(CASTAT.gavin.at==='leave'){const w=WALKERS.find(q=>q.n==='gavin');if(w){const see=castSeen(w.X,w.Y,w.y),near=Math.hypot(P.X-w.X,P.Y-w.Y)<25;gone=RSC?.arrived?!(see&&near):!(see||near);if(gone||force)RSC?.release()}}
+ for(const id in CASTAT){const w=WALKERS.find(q=>q.n===id),C=CASTAT[id];let S=want[id],key=S?S.key:'home';if(!w)continue;
   if(!w.R0)w.R0=w.R;
-  // 演出中不搬；離場中的人走到北門裡、或在畫面外離玩家 25 公尺以上，才收到照護廊
-  if(BRANCH&&!force)continue;const away=C.at==='leave';
-  if(away){const e=w.R.pts.at(-1);if(Math.hypot(w.X-e[0],w.Y-e[1])>.6&&(castSeen(w.X,w.Y,w.y)||Math.hypot(P.X-w.X,P.Y-w.Y)<25))continue}
-  if(key===C.at)continue;const first=C.at===null;if(first&&key==='home'){C.at=key;continue}
-  if(!first&&!force&&TALKC.t?.w===w)continue;   /* 讀檔後第一次擺位不能被略過：抉擇對話一載入就開著，鏡頭正對著露米 */
-  const spot=S?S.spots.find(([x,y])=>!blocked(x,y,walkTop(x,y,999))):w.R0.pts[0];if(!spot)continue;
+  // 演出中不搬
+  if(RSC?.busy&&!force||C.at==='leave'&&!gone)continue;const away=C.at==='leave'||C.at==='away';
+  if(key===C.at)continue;const first=C.at===null;if(first&&!force&&!S?.fixed){const o=castWas(id,w);if(o){S=o.S;key=o.key}}if(first&&key==='home'){C.at=key;castSave();continue}
+  if(!first&&!force&&!away&&TALKC.t?.w===w)continue;   /* 讀檔後第一次擺位不能被略過：抉擇對話一載入就開著，鏡頭正對著露米 */
+  const spot=S?S.fixed?S.spots[0]:S.spots.find(([x,y])=>!blocked(x,y,walkTop(x,y,999))):w.R0.pts[0];if(!spot)continue;
   const[X,Y]=spot,far=(x,y)=>Math.hypot(P.X-x,P.Y-y)>=45;C.wait+=.25;
   // 撞台那一下鏡頭朝著對岸：人就在原地倒下，不必等玩家走遠
   const fall=(C.at==='cape'||C.at===null)&&(key==='fallen'||key==='help')||first||away||force;
   if(!fall&&!(far(w.X,w.Y)&&(far(X,Y)||!castSeen(X,Y,walkTop(X,Y,999))||C.wait>=8)))continue;
-  C.wait=0;C.at=key;
+  C.wait=0;C.at=key;castSave();
   if(S){w.R={sp:.9,pts:[[X,Y,1e9]]};w.rot=Math.atan2(S.face[0]-X,-(S.face[1]-Y))}else{w.R=w.R0;w.rot=id==='gavin'?-Math.PI/2:-Math.PI/2+.35}
   w.X=X;w.Y=Y;w.y=walkTop(X,Y,999);w.i=0;w.st='wait';w.t=S?1e9:3;w.v=0;wPlay(w,'Idle');castPose(w,S?.pose);
   w.g.position.copy(E(X,Y,w.y));w.g.rotation.y=w.rot;w.m.X=X;w.m.Y=Y;if(w.lab){w.lab.X=X;w.lab.Y=Y;w.lab.y=w.y+w.lift}}}   /* 模型、名牌、NPCMIX 座標一起搬（stepWalkers 只更新 110 m 內的，Codex PR#121） */
-// 受傷躺下（暫代：同第二幕博特，整個模型往後躺，待補受傷動作）
-// 04 二選一之後的演出，全部演完、露米和蓋文走遠了，夜鉤猞才出場（製作人 12-22 22:00）。
-// 救人：主角跑過去（平常的衝刺）→ 彎腰伸手抓住蓋文的雙手 → 往後使力把他拉起來。路被擋住就黑一下鏡頭直接接到他身邊；人沒到絕不會自己起來。
-// 守燈：看對岸再亮三下（2 秒）→ 鏡頭切回來，換露米把他拉起來。
-// 接著露米走前面、蓋文跛著跟在後面往城裡走；走出 12 公尺才放夜鉤猞。之後兩人走到看不見才收到照護廊（castTick）。
-let BRANCH=null;
+// 04 二選一的現場與演出（dev/game/act1_rescue.mjs；骨頭的動作在 dev/animation/rescue_motion.mjs）：
+//   抉擇那一步起蓋文被斷木壓著、露米跪著拉他的手（讀檔也一樣）→ 選完演完、兩人走遠，夜鉤猞才出場（製作人 12-22 22:00）。
 const CUT=document.createElement('div');CUT.style.cssText='position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity .16s;z-index:5';document.body.append(CUT);
-document.head.append(Object.assign(document.createElement('style'),{textContent:'body.a1-branch .rcq-track{visibility:hidden}'}));
-const LEAVE=[[577.4,340],[575.6,326],[575,306]];   // 萊特岬 → 北門裡面
-function branchRun(on){keys.KeyW=keys.ShiftLeft=on}
-const walkerOf=n=>WALKERS.find(q=>q.n===n),faceOf=w=>[Math.sin(w.rot),-Math.cos(w.rot)];
-function branchStart(reply,then){
- window.__a1Branch=true;document.body.classList.add('a1-branch');   /* 演出中不跳互動提示、不指著還沒出場的夜鉤猞 */
- BRANCH={t:0,pt:0,ph:'load',reply,w:null,who:null,then,n:0};
- // 換裝置、離線很久再回來時人可能在城外：接回信號柱旁再演
- if(Math.hypot(P.X-585,P.Y-348)>25){teleport(584,346.5);cam.yaw=P.head=Math.atan2(-5,3.3)}
- branchReady()}
-// 露米和蓋文都在現場才開演。讀檔後選得很快、模型還在載入時，補擺到位為止（最多等 12 秒），不會整段跳過
-function branchReady(){const b=BRANCH;castTick({quest:'04',step:3},true);const w=walkerOf('gavin');if(!w||!walkerOf('lumi')||CASTAT.gavin.at!=='fallen'||CASTAT.lumi.at!=='help')return;
- b.w=w;b.t=b.pt=0;rescuePose('down',0,null,w);   /* 對話點得很快時，站位表可能已經先把他擺成別的姿勢：一律從躺著開始 */
- if(b.reply==='partial'){toast('你鬆開燈柄衝過去，把蓋文從斷木底下拖了出來。');b.ph='run';b.who='hero';cine(w.X,w.Y,w.y+.7,3.4)}
- else{b.ph='lamp';const g=walkTop(702,352,999);cine(702,352,g+9,2.1);toast('你穩住燈柄。對岸又閃了三下，燈盤上的刻針跟著劃出三道痕。')}}
-function branchTick(dt){leaveTick();const b=BRANCH;if(!b)return;b.t+=dt;b.pt+=dt;const w=b.w,next=ph=>{b.ph=ph;b.pt=0};
- const end=()=>{branchRun(false);CUT.style.opacity=0;BRANCH=null;window.__a1Branch=false;document.body.classList.remove('a1-branch');qLab.suppressed=false;b.then()};
- // 演到一半倒下：兩人照樣離場，不留在戰場上
- if(CB.dead){if(w){rescuePose('stand',0,b.who,w);if(CASTAT.gavin.at==='fallen')leaveStart()}return end()}
- if(b.ph==='load'){if((b.lt=(b.lt||0)-dt)<=0){b.lt=.25;branchReady()}if(b.ph==='load'&&b.pt>=12)end();return}
- if(b.ph==='lamp'){if(b.n<3&&b.t>.35+b.n*.5){b.n++;FARL?.flash(1.1);SIGL?.flash(.5);window.RC_AUDIO?.play('lampFlash',.5)}
-  const lm=walkerOf('lumi');if(b.t<2)return;if(!w||!lm)return end();
-  // 鏡頭還看著對岸：黑一下，露米已經到蓋文腳邊
-  b.who='lumi';const[fx,fy]=faceOf(w);lm.X=w.X+fx*.45;lm.Y=w.Y+fy*.45;lm.R={sp:1.7,pts:[[lm.X,lm.Y,1e9]]};lm.i=0;lm.st='wait';lm.t=1e9;lm.v=0;lm.rot=Math.atan2(-fx,fy);
-  CUT.style.opacity=1;return next('cut')}
- const[fx,fy]=faceOf(w),tx=w.X+fx*.45,ty=w.Y+fy*.45;
- if(b.ph==='run'){const dx=tx-P.X,dy=ty-P.Y,D=Math.hypot(dx,dy);cam.yaw=Math.atan2(dx,dy);
-  if(D<=.8){branchRun(false);return next('touch')}
-  // 路被擋住（0.3 秒沒有更靠近）或跑太久就切鏡頭，不讓他對著柱子空跑
-  if(b.near==null||D<b.near-.1){b.near=D;b.nt=b.pt}
-  branchRun(true);if(b.pt>1.3||b.pt-b.nt>.3){branchRun(false);CUT.style.opacity=1;next('cut')}return}
- if(b.ph==='cut'){if(b.pt<.2)return;if(b.who==='hero')teleport(tx,ty);CUT.style.opacity=0;b.cut=1;return next('touch')}
- if(b.ph==='touch'||b.ph==='lift'){
-  if(b.ph==='touch'&&!b.side){b.side=1;branchSide(b,w,fx,fy)}
-  // 拉的人：先貼到他腳邊，使力時往後退半步
-  const back=.45+(b.ph==='lift'?.45*SS(.5,1.3,b.pt):0),gx=w.X+fx*back,gy=w.Y+fy*back,k=Math.min(1,dt*(b.ph==='touch'?12:20)),H=Math.atan2(-fx,-fy);
-  if(b.who==='hero'){P.X+=(gx-P.X)*k;P.Y+=(gy-P.Y)*k;P.head=H}
-  else{const lm=walkerOf('lumi');lm.X=gx;lm.Y=gy;lm.R.pts[0]=[gx,gy,1e9];lm.rot=Math.atan2(-fx,fy)}
-  if(b.ph==='touch'){rescuePose('reach',b.pt,b.who,w);if(b.pt>=RESCUE.reach)next('lift');return}
-  rescuePose('lift',b.pt,b.who,w);if(b.pt>=RESCUE.lift){rescuePose('stand',0,b.who,w);b.who=null;leaveStart();next('leave')}return}
- // leave：鏡頭先目送他們幾秒，再交還給玩家；走出 12 公尺（最多等 12 秒）夜鉤猞才現身
- if(CINE.t<CINE.dur){const lm=walkerOf('lumi')||w;CINE.X+=((w.X+lm.X)/2-CINE.X)*Math.min(1,dt*3);CINE.Y+=((w.Y+lm.Y)/2-CINE.Y)*Math.min(1,dt*3)}
- if(Math.hypot(w.X-LEAVE.from[0],w.Y-LEAVE.from[1])>=12||b.pt>=12)end();
- // 鏡頭還給玩家之後不能像沒事發生：任務欄馬上回來、露米回頭喊、草叢裡傳來低吼（牠還沒出場，只有聲音）
- else if(b.n<20&&b.pt>3.4){b.n=20;document.body.classList.remove('a1-branch');toast('露米回頭喊：「撞台子的那隻還沒走！你先把劍拔出來！」')}
- else if(b.n===20&&b.pt>6){b.n=21;window.RC_AUDIO?.play('growl/tiger',.55);CB.shake=Math.max(CB.shake,.06);toast('觀測台另一頭的草叢裡，傳來一聲低吼。')}}
-// 側面鏡頭：對準兩人中間，挑沒有東西擋住的那一側
-function branchSide(b,w,fx,fy){const to=Math.atan2(-fx,-fy),mx=w.X-fx*.1,my=w.Y-fy*.1,z=w.y;
- const eye=q=>[mx+Math.sin(to+q)*4.2,my+Math.cos(to+q)*4.2,z+1.6],clear=e=>{for(let k=.3;k<=1;k+=.1)if(solidAt(mx+(e[0]-mx)*k,my+(e[1]-my)*k,z+.7+.9*k))return false;return true};
- const e=[1.45,-1.45,1.05,-1.05,2,-2].map(eye).find(clear)||eye(1.45);cam.yaw=Math.atan2(mx-e[0],my-e[1]);cine(mx,my,z+.6,6.6,e);if(b.cut){CINE.t=.7;CINE.start-=700}}
-// 兩個人的手：在動作片段之後疊加彎腰，再用 IK 把四隻手拉到兩人肩膀中間握在一起
-const LV={a:new THREE.Vector3(),b:new THREE.Vector3(),g:new THREE.Vector3(),pv:new THREE.Vector3(),c:new THREE.Vector3(),t:new THREE.Vector3(),e:new THREE.Vector3(),ax:new THREE.Vector3(),q:new THREE.Quaternion(),jq:new THREE.Quaternion()};
-const BONES=new WeakMap();
-function bonesOf(root){let m=BONES.get(root);if(!m){m={};root.traverse(o=>{if(o.isBone){const n=o.name.replace(/^mixamorig:?/,'');m[n]??=o}});BONES.set(root,m)}return m}
-// 繞世界軸轉一根骨頭
-function boneTurn(o,q){if(!o)return;o.parent.getWorldQuaternion(LV.jq);const j=LV.jq.clone();o.quaternion.premultiply(j.clone().invert().multiply(q).multiply(j));o.updateWorldMatrix(false,true)}
-function armTo(B,side,goal,wt){const h=B[side+'Hand'],f=B[side+'ForeArm'],a=B[side+'Arm'];if(!h||!f||!a||wt<=0)return;const V=LV,a0=a.quaternion.clone(),f0=f.quaternion.clone();
- for(let i=0;i<10;i++){const j=i%2?a:f;h.getWorldPosition(V.e);j.getWorldPosition(V.pv);V.c.subVectors(V.e,V.pv).normalize();V.t.subVectors(goal,V.pv).normalize();V.q.setFromUnitVectors(V.c,V.t);boneTurn(j,V.q.clone())}
- if(wt<1){a.quaternion.copy(a0.slerp(a.quaternion,wt));f.quaternion.copy(f0.slerp(f.quaternion,wt));a.updateWorldMatrix(false,true)}}
-function bend(B,ax,rad){for(const[n,k]of[['Spine',.4],['Spine1',.35],['Spine2',.25]])if(B[n])boneTurn(B[n],LV.q.setFromAxisAngle(ax,rad*k).clone())}
-function rescueHands(by,w,T,pt){const L1=pt!=null,who=by==='hero'?heroRoot:walkerOf('lumi')?.g;if(!who)return;
- const A=bonesOf(who),G=bonesOf(w.g),[fx,fy]=faceOf(w),V=LV;(by==='hero'?hero:who).updateMatrixWorld(true);w.g.position.copy(E(w.X,w.Y,w.y));w.g.updateMatrixWorld(true);
- // 下蹲片段本身已經前傾：再彎 26 度伸手去抓、抬頭看著他 → 使力時往後仰 20 度 → 站直；蓋文同時撐起上半身
- const low=SS(0,.45,T),up=L1?SS(.35,1,pt):0,rest=L1?SS(1.1,1.55,pt):0;
- V.ax.set(fy,0,fx).normalize();const axW=V.ax.clone(),axG=axW.clone().negate();   // axW：拉的人往蓋文那邊彎；axG：蓋文往拉的人那邊起
- bend(A,axW,((by==='hero'?.45:.8)*low*(1-up)-.36*up)*(1-rest));if(A.Neck)boneTurn(A.Neck,V.q.setFromAxisAngle(axW,-.5*low*(1-up)).clone());bend(G,axG,.95*low*(1-up));
- const wt=SS(.2,.6,T)*(1-rest);
- for(const[s,o]of[['Right','Left'],['Left','Right']]){const x=A[s+'Arm'],y=G[o+'Arm'];if(!x||!y)continue;x.getWorldPosition(V.a);y.getWorldPosition(V.b);V.g.addVectors(V.a,V.b).multiplyScalar(.5);V.g.y-=.04;const goal=V.g.clone();armTo(A,s,goal,wt);armTo(G,o,goal,wt)}}
-// ★ 救人段所有動作的唯一入口。流程（branchTick）、鏡頭、站位、離場都不碰骨頭；要換成整套動作片段，只改這個函式和 RESCUE 的秒數、步速。
-//   'clip'  主角自己的動作片段（在主角每格更新裡呼叫，回傳 true＝這一格由這裡播）；t＝這一段的秒數
-//   'reach' 彎腰伸手（t：0～RESCUE.reach）　'lift' 使力拉起（t：0～RESCUE.lift）　'stand' 站好、清掉疊加　'down' 被壓住躺著（開演的姿勢）
-//   'walk'  兩人離場時蓋文的走姿（每格）
-const RESCUE={reach:.75,lift:1.6,walk:1.5,lead:1.65};
-function rescuePose(stage,t,by,w){
- // 暫代：下蹲借落地片段（0.13 秒最低）再起身，上半身彎腰、握手用 IK 疊加；沒有這個片段的身體維持站姿
- if(stage==='clip'){if(!heroActs.MH_JUMP_LAND)return false;hHold('MH_JUMP_LAND',by==='reach'?.133*SS(0,.4,t):.133+.95*SS(.3,1.05,t),.18);return true}
- if(stage==='reach')return rescueHands(by,w,t,null);
- if(stage==='lift'){// 頭 0.3 秒只繃著、微微抖，然後一口氣起來
-  const u=SS(.3,1.25,t)+(t<.45?.012*Math.sin(t*42):0);w.tilt.rotation.x=-1.45*(1-u);w.tilt.position.y=.28*(1-u);return rescueHands(by,w,RESCUE.reach,t)}
- if(stage==='stand')return castPose(w);
- if(stage==='down')return castPose(w,'down');
- // walk：身子往前壓、偏一邊，傷腳落地那半步沉一下；一手按著肚子
- const a=w.acts.Walking_A,on=Math.min(1,w.v/.6),ph=a?a.time/a.getClip().duration*Math.PI*2:0,sink=Math.max(0,Math.sin(ph));
- w.tilt.rotation.set(.13*on,0,(.05+.09*sink)*on);w.tilt.position.y=-.05*sink*on;
- const G=bonesOf(w.g);if(G.Spine1){w.g.updateMatrixWorld(true);const[fx,fy]=faceOf(w);G.Spine1.getWorldPosition(LV.g);LV.g.x+=fx*.24;LV.g.z-=fy*.24;armTo(G,'Left',LV.g.clone(),.9)}}
-function branchPose(){const b=BRANCH;return!!b&&b.who==='hero'&&(b.ph==='touch'||b.ph==='lift')&&rescuePose('clip',b.pt,b.ph==='touch'?'reach':'lift')}
-// 露米先走，蓋文慢半拍、跛著跟上
-function leaveStart(){const w=walkerOf('gavin'),l=walkerOf('lumi');if(!w)return;LEAVE.from=[w.X,w.Y];
- const go=(q,sp,pts,wait)=>{if(!q.R0)q.R0=q.R;q.R={sp,pts:[...pts.map(p=>[...p,0]).slice(0,-1),[...pts.at(-1),1e9]]};q.i=-1;q.st='wait';q.t=wait;q.v=0;CASTAT[q.n].at='leave'};
- go(w,RESCUE.walk,LEAVE,1);if(l)go(l,RESCUE.lead,[[w.X-1.1,w.Y-.9],...LEAVE.map(([x,y])=>[x-.3,y])],0);
- toast('露米：「我先帶他回城！你自己小心，那東西還在附近！」')}
-function leaveTick(){if(CASTAT.gavin.at!=='leave')return;const w=walkerOf('gavin');if(w?.tilt)rescuePose('walk',0,null,w)}
+document.head.append(Object.assign(document.createElement('style'),{textContent:'body.a1-branch .rcq-track{visibility:hidden}body.a1-hold #labels{opacity:0!important}'}));
+const walkerOf=n=>WALKERS.find(q=>q.n===n);
+let RSC=null,RSCRUN=false;
+// 腳踩的高度：草地照畫面上的三角形，鋪面、台階照可站的頂面
+const footY=(X,Y)=>{const g=soleGround(X-600,550-Y),t=walkTop(X,Y,g+.7);return t>gridH(X,Y)+.05?t:g};
+// 抉擇對話開著時，先從現場往四個方向各畫一格 64×64 的離屏圖（連同還沒現身的夜鉤猞）：
+//   等一下鏡頭會轉到的東西，著色器與貼圖都先備好，選下去才不會卡一格（製作人的顯示卡實測舊寫法卡 173～186 毫秒）。不更新陰影圖
+let WARMV=null;
+function warmView(k){
+ if(!WARMV)WARMV={c:new THREE.PerspectiveCamera(90,1,.1,500),t:new THREE.WebGLRenderTarget(64,64)};
+ const{c,t}=WARMV,x=582,y=347,s=renderer.shadowMap,draw=s.render,was=renderer.getRenderTarget(),show=MOBS.filter(m=>m.sp==='lynx'&&!m.g.visible);
+ c.position.copy(E(x,y,gridH(x,y)+1.7));c.rotation.set(0,k*Math.PI/2,0);c.updateMatrixWorld();t.texture.encoding=renderer.outputEncoding;
+ try{for(const m of show)m.g.visible=true;s.render=()=>{};renderer.setRenderTarget(t);renderer.render(scene,c)}
+ catch(e){console.warn('演出預備改由首次繪製',e.message)}
+ finally{for(const m of show)m.g.visible=false;s.render=draw;renderer.setRenderTarget(was)}
+ if(k===3){t.dispose();WARMV=null}}
+import('./dev/game/act1_rescue.mjs').then(m=>{RSC=window.__rescue=m.createRescue({T:THREE,E,P,CB,cam,CINE,cine,toast,teleport,ground:footY,walker:walkerOf,hero:()=>heroRoot,
+ play:(k,v)=>window.RC_AUDIO?.play(k,v),cut:o=>{CUT.style.opacity=o},run:on=>{RSCRUN=on},
+ load:()=>Promise.all([import('./dev/animation/rescue_motion.mjs'),import('./dev/animation/rescue_log.mjs')]).then(([a,b])=>({...a,logGeometry:b.logGeometry})),
+ // 斷木沿用觀測台的材質；觀測台還沒載好就先回傳空的，下一格再試
+ log(M){let mat=null;ACT1.obsB?.root.traverse(o=>{if(!mat&&o.isMesh&&o.material?.map)mat=o.material});if(!mat)return null;const o=new THREE.Mesh(M.logGeometry(THREE),mat);o.castShadow=o.receiveShadow=true;scene.add(o);return o},
+ // 野獸模型也到齊了才備，夜鉤猞現身那一格才不會另外卡
+ warm(k){if(!qLost&&!!window.__dbg?.creaturesReady){warmView(k);return true}return false},
+ // 演出中：主角不能動、不受傷；不跳互動提示，也不指著還沒出場的夜鉤猞
+ hold(on){window.__a1Hold=on;document.body.classList.toggle('a1-hold',on);if(on){RSCRUN=false;CB.guard=CB.guardHeld=false;CB.engagedT=0;if(bladeState.p>0)bladeState.dir=-1}},
+ busy(on){window.__a1Branch=on;document.body.classList.toggle('a1-branch',on);if(!on)qLab.suppressed=false},tracker:()=>document.body.classList.remove('a1-branch'),
+ guard(){CB.kx=CB.ky=0},
+ // 兩個人都在現場才開演。讀檔後選得很快、模型還在載入時，補擺到位為止
+ place(){if(CASTAT.gavin.at!=='fallen'||CASTAT.lumi.at!=='help')castTick({quest:'04',step:3},true);return CASTAT.gavin.at==='fallen'&&CASTAT.lumi.at==='help'},
+ leave(on){CASTAT.gavin.at=CASTAT.lumi.at=on?'leave':'away'},   /* away＝沒有走路的動作可演：下一格直接收到照護廊 */
+ heroAt(){hero.position.copy(E(P.X,P.Y,P.y=walkTop(P.X,P.Y,P.y+.6)));hero.rotation.y=Math.PI-P.head},
+ lampShot(){const g=walkTop(702,352,999);cine(702,352,g+9,2.3)},lampFlash(){FARL?.flash(1.1);SIGL?.flash(.5);window.RC_AUDIO?.play('lampFlash',.5)},
+ thud(X,Y){const y=footY(X,Y);window.RC_AUDIO?.play('beastDown',.7);CB.shake=Math.max(CB.shake,.09);burst(E(X,Y,y+.1),16,0x8a7a55,2.4,.55,.7)},
+ growl(){window.RC_AUDIO?.play('growl/tiger',.55);CB.shake=Math.max(CB.shake,.06)},seen:(X,Y)=>castSeen(X,Y,gridH(X,Y))||Math.hypot(P.X-X,P.Y-Y)<30});
+ if(QST)RSC.sync(QST.view())}).catch(e=>console.log('rescue fail',e.message));
+function branchStart(reply,then){if(RSC)RSC.start(reply,then);else{CASTAT.gavin.at=CASTAT.lumi.at='away';then()}}   /* 模組載不到：不演，直接往下走，不卡任務 */
+function branchTick(dt){RSC?.tick(dt)}
 function castPose(w,pose){if(!pose&&!w.tilt)return;if(!w.tilt){w.tilt=new THREE.Group();for(const c of w.g.children.slice())w.tilt.add(c);w.g.add(w.tilt)}
  if(pose==='down'){w.tilt.rotation.set(-1.45,0,0);w.tilt.position.set(0,.28,0)}else if(pose==='sit'){w.tilt.rotation.set(-.32,0,0);w.tilt.position.set(0,-.38,0)}else{w.tilt.rotation.set(0,0,0);w.tilt.position.set(0,0,0)}}
 // 任務野獸：走到那一步才在路上出現；打倒、換步之後收起來。被別的對話擋掉那次擊殺時，屍體消失後再放一隻，不會卡關。
@@ -9230,6 +9193,9 @@ function wayClear(a,b,c,d){const D=Math.hypot(c-a,d-b),n=Math.ceil(D/.7);for(let
 function qGuide(x,y,via,t){const k=qMk.target;if(QGO.k===k&&t-QGO.at<400&&QGO.p)return QGO.p===-1?[x,y]:QGO.p;QGO.k=k;QGO.at=t;
  QGO.p=-1;if(!wayClear(P.X,P.Y,x,y)){QGO.p=via[0];for(let i=via.length;i--;)if(Math.hypot(P.X-via[i][0],P.Y-via[i][1])<3||wayClear(P.X,P.Y,...via[i])){QGO.p=Math.hypot(P.X-via[i][0],P.Y-via[i][1])<3?via[i+1]||-1:via[i];break}}
  return QGO.p===-1?[x,y]:QGO.p}
+// 必選的抉擇一載入對話就開著、關不掉：人卻不在現場時（換裝置、位置沒存到、在別處倒下重生）直接接回現場，不會在城門口聽到岬上的對白
+const CHOICEAT={L2:[584,346.5,581,348],a2Caspar:[629.6,652.6,632,650],a2Ledger:[614.05,601.6,614.05,604]};
+function choiceHome(){const h=qMk?.on==='choice'&&!CB.dead&&CHOICEAT[qMk.target];if(!h||Math.hypot(P.X-h[0],P.Y-h[1])<25)return;teleport(h[0],h[1]);cam.yaw=P.head=Math.atan2(h[2]-h[0],h[3]-h[1]);TALKC.t=null;TALKC.open=false}
 function questTick(dt,t){
  tutGate(dt);branchTick(dt);if(QST)a2Tick(dt);
  if(!window.RC_DEV){qTT+=dt;if(qTT>1){qTT=0;const tn=tideNow();if(tn===tide)QST?.tide(tn);else setTide(tn);   /* 12-17 T119 A7：等潮的人到點提醒 */const tx=TIDE_NM[tide]+'　'+Math.ceil(tideLeft()/60)+' 分鐘內轉潮';if(tx!==qTideTx){qTideTx=tx;tideEl.textContent=tx}}}   /* 每秒檢查一次（不在每幀建字串） */
@@ -9241,7 +9207,7 @@ function questTick(dt,t){
    const pd=qPin.position.distanceTo(camera.position),ps=Math.min(1,pd*Math.tan(camera.fov*Math.PI/360)*.1/.84);qPin.scale.setScalar(ps);qPin.material.opacity=SS(1.4,3,Math.hypot(x-P.X,y-P.Y))}}
  qT+=dt;if(qT<.25)return;qT=0;
  // 讀檔時抉擇對話會馬上打開（04 守燈還是救人）：開著對話也要把還沒擺過的人擺好，模型還沒載入就每 0.25 秒再試
- if(window.RC_MODAL){if(CASTAT.lumi.at===null||CASTAT.gavin.at===null)castTick();return}
+ if(window.RC_MODAL){if(CASTAT.lumi.at===null||CASTAT.gavin.at===null)castTick();choiceHome();return}
  castTick();soloTick();letterTick();learnTick();wayTick();QST.enter(P.X,P.Y);const qi=qMk&&QINT[qMk.target];if(qMk?.target!=='lynxArea')QUI.update(P.X,P.Y,qi?qi[0]:qMX,qi?qi[1]:qMY);
  if(!qWasCb&&inCombat()){qWasCb=true;window.dispatchEvent(new CustomEvent('rc:combat'))}else if(qWasCb&&!inCombat())qWasCb=false}
 // ===================== 12-21 第二幕〈七燈舊渡〉主線 05～09（dev/game/act2.mjs、quests_act2.json；Astra T187 交接） =====================
@@ -9312,12 +9278,14 @@ function a2Retreat(a,dt){
  const yaw=facing+ang(final-facing)*SS(.78,.98,u);
  if(t>f)o.g.rotation.y+=CL(ang(yaw-o.g.rotation.y),-dt*5,dt*5)
 }
+// 說人走了的那一刻：畫面暗一下再亮，人在全暗時收走（0.25 秒後才讓 a2Sync 換場景）
+function a2Dim(){CUT.style.opacity=1;A2P.hold=Math.max(A2P.hold,.25);A2P.dim=.8}
 // 不再需要的暫代人物等玩家走遠（40 m 外）才收走，不在玩家眼前憑空消失
 let a2Leaving=false;
 function a2Actors(list,wick){const want=new Set(list.map(a=>a.id));a2Leaving=false;
  for(const id in A2ACT)if(!want.has(id)){const a=A2ACT[id];
-  // 06「先躲開」的對白已說巡守走遠，玩家仍在窗邊就要收走模型。
-  const left=id==='warden'&&wick==='quiet';
+  // 對白已說人走了（埃德蒙帶著巡守離開、先躲開等巡守走遠）：畫面暗一下的時候就收，不等玩家走遠
+  const left=id==='edmund'||id==='warden'&&wick==='quiet';
   if(a.obj&&!left&&Math.hypot(P.X-a.mix.X,P.Y-a.mix.Y)<40){a2Leaving=true;continue}
   if(a.obj){scene.remove(a.obj.g);const i=NPCMIX.indexOf(a.mix);if(i>=0)NPCMIX.splice(i,1)}delete A2ACT[id]}
  for(const s of list){let a=A2ACT[s.id];
@@ -9564,12 +9532,12 @@ function a2PillarAnim(dt){const a=A2P.anim,g=A2P.g;if(!a||!g)return;a.t+=dt;cons
  const bort=A2ACT.bort?.obj;if(bort)a2Pin(bort,SS(.54,1,u));
  if(u>=1){if(bort)A2ACT.bort.pose='pinned';A2P.anim=null;A2P.slack.visible=A2P.state==='fallen';CB.shake=Math.max(CB.shake,.35);const[X,Y]=A2P.fl.b;burst(E(X,Y,Math.max(waterAt(X,Y),gridH(X,Y))+.2),18,0xcfe6ff,6,.3,2);window.RC_AUDIO?.play('splash/fight',.9)}}
 function a2Tick(dt){
- focusTick(dt);
+ focusTick(dt);if(A2P.dim>0&&(A2P.dim-=dt)<=0)CUT.style.opacity=0;
  // 東岸快速讀檔、模型仍在排隊時保留起手姿勢。網路失敗仍可繼續任務，不能把玩家鎖在鏡頭裡。
  const waiting=A2P.cue&&A2P.hold<=1.5+dt&&(!A2P.g||!A2ACT.bort?.obj)&&A2P.wait<2;
  if(waiting)A2P.wait+=dt;
  else{
-  if(CINE.shot&&CINE.t<CINE.dur)a2Camera(dt);
+  if(CINE.shot&&CINE.shot!=='a1'&&CINE.t<CINE.dur)a2Camera(dt);
   if(A2P.hold>0)A2P.hold-=dt;
   a2PillarAnim(dt)
  }
@@ -9604,8 +9572,13 @@ let FOC=null;
 const FOCV=document.createElement('div');FOCV.style.cssText='position:fixed;inset:0;pointer-events:none;z-index:4;opacity:0';
 const FOCT=document.createElement('b');FOCT.style.cssText='position:absolute;transform:translate(-50%,-100%);padding:5px 14px;border:1px solid #e8c56b;border-radius:8px;background:#0b1926e0;color:#ffe9ad;font-size:19px;white-space:nowrap';FOCV.append(FOCT);document.body.append(FOCV);
 const FOCM=new THREE.Mesh(new THREE.CylinderGeometry(.55,1.1,30,24,1,true),new THREE.MeshBasicMaterial({color:0xffdf95,transparent:true,opacity:0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false}));FOCM.visible=false;scene.add(FOCM);
-function a2Focus(X,Y,z,label,dur,from,kind='lamp'){const[a,b,c]=from,D=Math.hypot(X-a,Y-b,z-c),n=Math.ceil(D/.5);
- for(let i=1;i<n;i++){const f=i/n;if(D*(1-f)<1.8)break;if(solidAt(a+(X-a)*f,b+(Y-b)*f,c+(z-c)*f))return false}
+function focusClear(X,Y,z,[a,b,c]){if(c<gridH(a,b)+1)return false;const D=Math.hypot(X-a,Y-b,z-c),n=Math.ceil(D/.5);
+ for(let i=0;i<n;i++){const f=i/n;if(D*(1-f)<1.8)break;if(solidAt(a+(X-a)*f,b+(Y-b)*f,c+(z-c)*f))return false}return true}
+function a2Focus(X,Y,z,label,dur,from,kind='lamp'){
+ // 指定的機位被山坡、樹擋住時，在目標周圍找一個看得到的：先找靠近主角這一側的
+ if(!focusClear(X,Y,z,from)){const R=Math.max(5.5,Math.hypot(X-from[0],Y-from[1])),a0=Math.atan2(P.X-X,P.Y-Y);let hit=null;
+  for(const h of[3.2,5.2,7.5]){for(let k=0;k<12&&!hit;k++){const q=a0+(k%2?1:-1)*Math.ceil(k/2)*Math.PI/6,e=[X+Math.sin(q)*R,Y+Math.cos(q)*R,z+h];if(focusClear(X,Y,z,e))hit=e}if(hit)break}
+  if(!hit)return false;from=hit}
  cine(X,Y,z,dur,from);FOC={X,Y,z,kind,t:0,ring:0};FOCT.textContent=label;return true}
 function focusTick(dt){const f=FOC;if(!f)return;f.t+=dt;const k=CINE.t<CINE.dur&&CINE.X===f.X?CL(Math.min((CINE.t-.45)/.35,(CINE.dur-CINE.t)/.45),0,1):0;
  if(!k&&f.t>.8){FOC=null;FOCV.style.opacity=0;FOCM.visible=false;return}
@@ -9621,11 +9594,11 @@ function a2Play(e){const id=e.id,f=e.flags||{},rc=(k,v=1)=>window.RC_AUDIO?.play
  else if(id==='a2Mark45')toast('七盞燈都對上了。第六、第七盞之間那一段，被人刮掉了。')
  else if(id==='a2Warning'){rc('quest/found',.9);toast('石板刻字：「非救急，不可入」')}
  else if(id==='a2ChartDecided')setTimeout(()=>toast(f.a2Chart==='full'?'卡斯帕收起航道圖：「很好。等第一條船靠岸，你會知道這張圖值多少。」':'卡斯帕合上貨運簿：「不交也行。路，我自己會找。」'),400)
- else if(id==='a2GateLocked'){rc('door',.8);toast('埃德蒙帶著巡守離開，燈房門上掛了新鎖。')}
+ else if(id==='a2GateLocked'){a2Dim();rc('door',.8);toast('埃德蒙帶著巡守離開，燈房門上掛了新鎖。')}
  else if(id==='a2ServiceOpen'){if(!rc('gate_open',.9))rc('door',.8);toast('維修道開了。沿著水門內側往上，可以走到橋面。')}
  else if(id==='a2Lamp6Check')toast('第六盞的燈罩裡沒有一點煙痕。')
  else if(id==='a2LedgerFound')rc('page',.8)
- else if(id==='a2WickDecided')toast(f.a2Wick==='confront'?'你推開門走了出去。巡守按住了腰間的鑰匙。':'你貼著牆退回維修道，等腳步聲走遠。')
+ else if(id==='a2WickDecided'){if(f.a2Wick!=='confront')a2Dim();toast(f.a2Wick==='confront'?'你推開門走了出去。巡守按住了腰間的鑰匙。':'你貼著牆退回維修道，等腳步聲走遠。')}
  else if(id==='a2WickTaken'){rc('quest/found',.9);toast('取得證物：第六盞的燈芯（未燃）')}
  else if(id==='a2RodLent')toast('借到老錫德的釣竿（任務用，不占背包，也不能交易）')
  else if(id==='a2Ripple'){a2Focus(615,725,waterAt(615,725)+.2,'打轉的水紋',2.8,[609.2,723.4,waterAt(615,725)+3.6],'ring');toast('水面上有一圈水紋，一直繞著同一點打轉。')}

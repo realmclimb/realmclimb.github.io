@@ -9,9 +9,10 @@ test('暫代人物只在該段出現', () => {
   assert.deepEqual(ids(scene(v('05', 3))), [])
   assert.deepEqual(ids(scene(v('05', 4))), ['caspar'])
   assert.deepEqual(ids(scene(v('05', 5))), ['caspar'])
-  assert.deepEqual(ids(scene(v('06', 0))), ['edmund'])
+  assert.deepEqual(ids(scene(v('06', 0))), ['caspar', 'edmund'])   // 卡斯帕留在岸邊，玩家走到水門說完話才收
   assert.deepEqual(ids(scene(v('06', 1))), [])
-  assert.deepEqual(ids(scene(v('07', 0))), ['sid'])
+  for (const s of [0, 1]) assert.deepEqual(ids(scene(v('07', s))), ['sid'])
+  assert.deepEqual(ids(scene(v('07', 2))), [])
   assert.deepEqual(ids(scene(v('09', 0))), ['bort'])
   assert.deepEqual(ids(scene(v('09', 1))), ['bort', 'lumi'])
   assert.deepEqual(ids(scene(v('09', 3))), ['bort:pinned', 'lumi'])

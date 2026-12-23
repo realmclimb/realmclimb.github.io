@@ -43,11 +43,12 @@ export function scene(v) {
     return out
   }
   const f = v.flags || {}
-  if (at(v, '05', 4, 5)) out.actors.push({ id: 'caspar', x: 632, y: 650, face: [628.5, 653.5] })
+  // 人留到哪一步都寫在進度裡：下一步的目標在 50 公尺外，走到那裡才換步、才收人，所以重新整理看到的和沒有重新整理時一樣
+  if (at(v, '05', 4, 5) || at(v, '06', 0)) out.actors.push({ id: 'caspar', x: 632, y: 650, face: [628.5, 653.5] })
   if (at(v, '06', 0)) out.actors.push({ id: 'edmund', x: 603, y: 588.5, face: [610, 586] })
-  // 06 瓦登會巡守（製作人 12-21 Meshy 建模 N19）：找到清單後「燈房外傳來腳步聲」，停在燈房東門前；選「當面要他開箱」才留到取燈芯，選「躲開」就走遠
-  if (at(v, '06', 4) || (at(v, '06', 5) && f.a2Wick === 'confront')) out.actors.push({ id: 'warden', ...WARDEN })
-  if (at(v, '07', 0)) out.actors.push({ id: 'sid', x: 624, y: 655, face: [628, 650] })
+  // 06 瓦登會巡守（製作人 12-21 Meshy 建模 N19）：找到清單後「燈房外傳來腳步聲」，停在燈房東門前；選「當面要他開箱」才留到取燈芯之後，選「躲開」就走遠
+  if (at(v, '06', 4) || ((at(v, '06', 5) || at(v, '07', 0)) && f.a2Wick === 'confront')) out.actors.push({ id: 'warden', ...WARDEN })
+  if (at(v, '07', 0, 1)) out.actors.push({ id: 'sid', x: 624, y: 655, face: [628, 650] })
   if (at(v, '07', 3)) out.line = 'taut'
   if (at(v, '08', 2)) out.scraps = true
   if (v.quest === '09') {
