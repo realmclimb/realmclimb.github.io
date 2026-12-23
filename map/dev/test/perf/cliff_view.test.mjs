@@ -7,7 +7,7 @@ const html=readFileSync(new URL('../../../index.html',import.meta.url),'utf8')
 const start=html.includes('function groundBackdrop(')?'function groundBackdrop(':'const groundView='
 const source=html.slice(html.indexOf(start),html.indexOf('let terrain,colNat'))
 const build=new Function('THREE','NX','NY','g','camera','Q','QN',`
-  const terrain={},FOG={},scene={fog:FOG},overSave=false
+  const terrain={},FOG={},scene={fog:FOG,userData:{}},overSave=false
   ${source}
   prepareGround(g)
   return {v:groundView,updateGround}

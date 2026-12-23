@@ -52,7 +52,7 @@ test('鏡頭不沉進水面下；水門石欄的碰撞包住模型內外面', ()
   const [inner, outer] = eval(page.match(/const GATE_RAIL=(\[.*?\])/)[1])
   // 模型實測：內面 1.49～1.6、外面 3.0 公尺（12-23 沿整座橋打光線量）
   assert.ok(inner >= 1.45 && inner <= 1.56 && outer >= 3 && outer <= 3.15)
-  assert.equal((page.match(/592\+o\*rail/g) || []).length, 2)
+  assert.equal((page.match(/592\+o\*rail/g) || []).length, 3)   // 碰撞、引道與備援護欄共用同一位置
 })
 
 test('河面跟潮位的比例沿河連續：查水和畫面同一份，瀑布腳下不乾、下游照舊', () => {

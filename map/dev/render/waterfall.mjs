@@ -138,7 +138,7 @@ void main(){
  float side=smoothstep(0.,1.5+1.3*vE.y,vE.x+rag-.35);
  float thick=mix(.86,uLay.w,speed);
  float alpha=side*mix(.72+.28*silk,smoothstep(1.-thick-.16,1.-thick+.34,d+.18),speed);
- alpha*=smoothstep(0.,.05,vE.y);
+ alpha*=smoothstep(0.,.05,vE.y)*smoothstep(0.,.55,vE.x);           // 每層左右邊緣都收淡，不留一刀切的直邊
  if(uLay.w<.4)alpha*=smoothstep(.3,3.2,vE.x)*.85;               // 最外層散絲兩側收淡，不要像撕破的紙邊
  vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
  vec3 bump=normalize(N+.55*vec3(n1.r-n2.r,0.,n2.r-.4));
