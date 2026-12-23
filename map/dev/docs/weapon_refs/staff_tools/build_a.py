@@ -71,6 +71,13 @@ def noise(P,sc,seed):
                 h=(i[:,0]+a)*374761393+(i[:,1]+b)*668265263+(i[:,2]+c)*2147483647+seed*9973;h=(h^(h>>13))*1274126177;h=((h^(h>>16))&0xffff)/65535.
                 o=o+h*np.abs(1-a-f[:,0])*np.abs(1-b-f[:,1])*np.abs(1-c-f[:,2])
     return o*2-1
+# 側面中央：順著木身弧長鋪一條直木紋（取自杖身下段），和正面投影漸混
+from skimage.graph import MCP_Geometric
+g=MCP_Geometric(np.where(wood,1.,1e6));yb,xb=np.argwhere(wood)[-1];gd,_=g.find_costs([(int(yb),int(xb))]);gd[~wood]=0
+ii=nd.distance_transform_edt(~wood,return_distances=False,return_indices=True);gd=nd.gaussian_filter(gd[ii[0],ii[1]],2)
+gv=bl(gd,P[:,0],P[:,1]);tw=np.abs((gv+40)%540-270);sy=648+tw;sx=np.interp(sy,np.arange(480,999),[rows[y][0] for y in range(480,999)])+np.clip(P[:,2]/np.maximum(Rr,4),-1,1)*11
+wt=woodtex.astype(np.float32);sc=np.stack([bl(wt[...,k],sx,sy) for k in range(3)],1);fr=np.stack([bl(cv2.GaussianBlur(wt[...,k],(0,0),14),P[:,0],P[:,1]) for k in range(3)],1);ref=np.stack([bl(cv2.GaussianBlur(wt[...,k],(0,0),14),sx,sy) for k in range(3)],1)
+sc=np.clip(sc*(.25+.75*fr/np.maximum(ref,1)),0,255);sw=np.clip((lat-.62)/.26,0,1);sw=sw*sw*(3-2*sw)
 hgt=bl(rel,U[:,0],U[:,1])*1.0*(1-.85*side)+side*(1.1*noise(P*[1,.28,1],7,1)+.5*noise(P*[1,.3,1],3.2,2))
 back=n[:,2]>0
 P=P+n*hgt[:,None]
@@ -79,5 +86,5 @@ def deform(x,y):
     t=np.clip((470-y)/440,0,1);w=2.4*np.sin(y/61)*np.clip(np.abs(y-562)/110-.7,0,1)*np.clip((930-y)/60,0,1)
     tip=np.clip((x-150)/95,0,1)*np.clip((215-y)/60,0,1);return w+10*np.sin(t*np.pi*1.15)*(y<470)-22*tip**1.4
 P[:,2]+=deform(P[:,0],P[:,1]);dz=float(deform(np.array(166.5),np.array(60.)))
-np.savez('/dev/shm/staff/woodA.npz',P=P,F=F,U=U,W=W,H=H,rows=np.array([rows[y] for y in range(480,999)]),rel=rel,dz=dz)
+np.savez('/dev/shm/staff/woodA.npz',P=P,F=F,U=U,W=W,H=H,rows=np.array([rows[y] for y in range(480,999)]),rel=rel,dz=dz,sc=sc[:,::-1].astype(np.uint8),sw=sw.astype(np.float32))
 print('木身',len(F))

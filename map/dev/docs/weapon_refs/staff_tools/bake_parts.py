@@ -4,7 +4,7 @@
 #  輸出：前綴_n.png  切線空間法線貼圖（含高模細溝槽，glTF 慣例）
 #        前綴_c.png  高模顏色（雙線性取樣，保留手繪髮絲線）
 #        前綴_d.jpg  明暗細節圖（亮度/中位數，中間值 0.8）
-import sys, io; sys.path.insert(0, '/home/claude/tools')
+import sys, io, os; sys.path.insert(0, '/home/claude/tools')
 import glbio, numpy as np, time
 from PIL import Image
 from scipy.spatial import cKDTree
@@ -103,6 +103,10 @@ x = (huv[:, 0] % 1) * TW - .5; y = (huv[:, 1] % 1) * TH - .5
 x0 = np.floor(x).astype(int); y0 = np.floor(y).astype(int); fx = (x - x0)[:, None]; fy = (y - y0)[:, None]
 g = lambda yy, xx: tex[np.clip(yy, 0, TH - 1), np.clip(xx, 0, TW - 1)]
 col = (g(y0, x0) * (1 - fx) * (1 - fy) + g(y0, x0 + 1) * fx * (1 - fy) + g(y0 + 1, x0) * (1 - fx) * fy + g(y0 + 1, x0 + 1) * fx * fy)
+if os.path.exists('/dev/shm/staff/side.npz') and 'highA' in hi:
+    z=np.load('/dev/shm/staff/side.npz');_,q=cKDTree(z['V']).query(P,k=1,distance_upper_bound=2e-3);okv=q<len(z['V']);q=np.where(okv,q,0)
+    vc=z['sc'][q].astype(np.float32);vw=np.where(okv,z['sw'][q],0);c2=(best_b[:,:,None]*vc[tri]).sum(1);w2=(best_b*vw[tri]).sum(1)[:,None]
+    wp=(HT[best_f]==np.argmax(np.bincount(HT)))[:,None];col=np.where(wp,col*(1-w2)+c2*w2,col)
 # 切線空間：照 three.js r128 perturbNormal2Arb 的算法（T、B 各自投影到法線平面、用同一個比例縮放，不各自單位化）
 # glTF 載入時 normalScale.y=-1 → 貼圖 y 對應 -dP/dv。解 [T B N]·c = 高模法線，c 單位化後存檔
 T3 = TU[F] - NQ * (TU[F] * NQ).sum(1, keepdims=True); B3 = -(TV[F] - NQ * (TV[F] * NQ).sum(1, keepdims=True))

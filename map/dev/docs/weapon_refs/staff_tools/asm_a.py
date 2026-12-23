@@ -17,6 +17,7 @@ def grid(nu,nv,wrapu=True):
     a=np.arange(nu*nv).reshape(nv,nu);b=np.roll(a,-1,1) if wrapu else a
     f=np.stack([a[:-1],b[:-1],b[1:],a[1:]],-1);f=f if wrapu else f[:,:-1];return f.reshape(-1,4)
 add(P,F,U,name='wood')
+np.savez('/dev/shm/staff/side.npz',V=np.c_[(P[:,0]-CX)*S,(CY-P[:,1])*S,-P[:,2]*S],sc=z['sc'],sw=z['sw'])
 def lathe(prof,relief=0,nu=96,pane=1,name='lathe'):
     """prof: [(y,半徑,中心x)]"""
     pr=np.array(prof,float);nv=len(pr);th=np.arange(nu)/nu*2*np.pi;Q=[];T=[]
