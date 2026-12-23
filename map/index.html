@@ -828,8 +828,12 @@ function waterAt(X,Y){let s=-1e9;const o=TIDE[tide];
 
 // ===================== 網格 =====================
 const R=2.5,NX=481,NY=441;const G=new Float32Array(NX*NY),RG=new Int8Array(NX*NY),AW=new Float32Array(NX*NY*4),AW2=new Float32Array(NX*NY*2),SL=new Float32Array(NX*NY);const SLV=new Float32Array(NX*NY);
+let bankPatch=null;
 function gridH(X,Y){const gx=CL(X/R,0,NX-1.001),gy=CL(Y/R,0,NY-1.001);const i=gx|0,j=gy|0,fx=gx-i,fy=gy-j;const k=j*NX+i;
- return L(L(G[k],G[k+1],fx),L(G[k+NX],G[k+NX+1],fx),fy)}
+ const h=L(L(G[k],G[k+1],fx),L(G[k+NX],G[k+NX+1],fx),fy),p=bankPatch;
+ if(!p||i<p.x||i>=p.x+p.w||j<p.y||j>=p.y+p.h)return h;
+ const extra=p.excess[(j-p.y)*p.w+i-p.x];
+ return extra?h-extra*Math.min(fx*fy,(1-fx)*(1-fy)):h}
 const gk=(X,Y)=>CL(Math.round(Y/R),0,NY-1)*NX+CL(Math.round(X/R),0,NX-1);
 function slopeAt(X,Y){return SL[gk(X,Y)]}
 function slopeV(X,Y){return SLV[gk(X,Y)]}   // 擺放植被、石頭用（見 buildTerrain）
@@ -966,9 +970,10 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='a2a27422b51f1d01'
+const TERRAIN_KEY='58a8b455797ac19a'
 let terrainStore, terrainBytes
 function buildTerrain(){
+ bankPatch=null;
  colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
  const layers=[G,RG,SL,AW,AW2,colNat,colZone]
  if(terrainStore&&terrainStore.tide!==tide)terrainStore=null
@@ -1267,8 +1272,9 @@ void main(){
  float F=.02+.98*pow(1.-max(dot(N,V),0.),5.); col*=1.-.28*uWc; col=mix(col,mix(vec3(.80,.89,.95),vec3(.52,.57,.6),uWc),F*.55);   // 12-18 天氣：陰天水面倒映灰天、水色變暗
  float hl=smoothstep(.62,.82,max(l1,l2))*(.05+.95*near); vec3 Rf=reflect(-uSun,N); float s=pow(max(dot(Rf,V),0.),20.);
  col+=hl*(.08+.85*s)*vec3(1.,.97,.9)*(1.-.85*uWc);
- // 太陽倒影的銳利亮點與碎光
- float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?(uQ>2.5?smoothstep(.64,.86,l1*.62+l2*.38)*(1.-smoothstep(11.,31.,cd)):step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453)))*pow(sd,24.)*1.2:0.));
+ // 太陽倒影的銳利亮點與碎光。只有中檔的隨機格點在入夜後隨近景收掉。
+ float gridFade=(uQ>.5 && uQ<1.5)?mix(1.,near,riverNight):1.;
+ float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?(uQ>2.5?smoothstep(.64,.86,l1*.62+l2*.38)*(1.-smoothstep(11.,31.,cd)):gridFade*step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453)))*pow(sd,24.)*1.2:0.));
  if(uQ>1.5){
   // 薄水保留底色。夜裡先壓低日光，再由實際光源加回反射。
   float thin=1.-smoothstep(.08,1.45,dep);
@@ -1331,11 +1337,24 @@ const waterBase=waterMat.fragmentShader;
 let waterPlus,mirrorShader,waterActivity,waterTide,waterfall=null;
 // 惠斯崖瀑布（12-23 製作人：遠看只是一片貼在崖上的薄片）。抓不到檔案就沿用原本的斜水面
 // 橋底換成製作人設定圖的石砌橋台與木排架；載不到時留著原本的簡單版
+let bridgeQuality=null,bridgeBatch=null;
+function releaseBridgeFallback(){
+ // boxG、木石材質與貼圖共用，只收回這一批獨有的圓柱、斜板和合批資源。
+ for(const o of bridgeOld){
+  scene.remove(o);
+  if(o.geometry!==boxG&&(o.geometry.isCylinderGeometry||o.geometry.type==='CylinderGeometry'||o.geometry.userData?.mergeOK))o.geometry.dispose()
+ }
+ bridgeOld.length=0;
+ if(bridgeBatch){
+  const {mesh,geometry,material}=bridgeBatch;bridgeBatch=null;
+  scene.remove(mesh);geometry.dispose();material.dispose()
+ }
+}
 function buildBridgeBases(){import('./dev/render/bridge_base.mjs').then(async m=>{
- const wet=(x,y)=>{const t=tide;tide='high';const w=waterAt(x,y);tide=t;return w>gridH(x,y)?w:-1e9};
- await m.createBridgeBases(THREE,scene,BRPLAN,{ground:gridH,wet,material:mPhong});
- for(const o of bridgeOld)scene.remove(o);   // 含攀繩點的簡單版
- const merged=scene.getObjectByName('bridgeBase');if(merged)merged.visible=false   // 模型比合批晚到時，簡單版已經併成一塊
+ const wet=(x,y)=>{const t=tide;tide='high';try{const w=waterAt(x,y);return w>gridH(x,y)?w:-1e9}finally{tide=t}};
+ const list=await m.createBridgeBases(THREE,scene,BRPLAN,{ground:gridH,wet,material:mPhong,quality:()=>QN});
+ bridgeQuality=()=>m.setBridgeQuality(list,QN);bridgeQuality();
+ releaseBridgeFallback()
 }).catch(e=>console.warn('橋底模型未載入，沿用簡單版',e&&e.message))}
 function buildWaterfall(){import('./dev/render/waterfall.mjs').then(async m=>{waterfall=await m.createWaterfall(THREE,scene,{ground:gridH,waterAt,uniforms:WU});WU.uFall.value=1}).catch(e=>console.warn('瀑布未載入，沿用原本水面',e&&e.message))}
 function updateWater(dt){
@@ -1346,7 +1365,7 @@ function updateWater(dt){
   for(const fx of FXR){fx.t=fx.life;fx.m.visible=false}
  }
  for(const w of waters)if(w.curtain)w.curtain.visible=!!Q.hq&&!WU.uFall.value;
- waterfall?.update(camera);
+ waterfall?.update(camera,QN==='low');
  const river=waterMat.uniforms;
  if(river.riverSun){
   const shadow=sun.shadow,live=QN==='extreme'&&renderer.shadowMap.enabled&&!qLost&&shadow?.map?.texture
@@ -1589,11 +1608,60 @@ function smoothBanks(x0,y0,x1,y1){
  const lines=[ROUTES.ring,ROUTES.fall,ROUTES.water].map(r=>r.P);
  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const n=(j-j0)*W+i-i0,X=i*R,Y=j*R,gx=mean(i+1,j)-mean(i-1,j),gy=mean(i,j+1)-mean(i,j-1),l=Math.hypot(gx,gy),steep=l/(2*R);
   let d=99;for(const P of lines)d=Math.min(d,near(P,X,Y).d);for(const[ax,ay,bx,by,w]of bridgePlans)d=Math.min(d,near([[ax,ay],[bx,by]],X,Y).d-w/2);
-  keep[n]=SS(.45,.75,steep)*SS(3,8,d)*SS(0,10,Math.min(X-x0,x1-X,Y-y0,y1-Y));dir[n*2]=-gy/(l||1);dir[n*2+1]=gx/(l||1)}
+  keep[n]=SS(.45,.75,steep)*SS(3,8,d)*SS(0,10,Math.min(X-x0,x1-X,Y-y0))*SS(0,1,y1-Y);dir[n*2]=-gy/(l||1);dir[n*2+1]=gx/(l||1)}
+ const original=G.slice();
+ bankPatch=null;
  for(let t=0;t<5;t++){
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const n=(j-j0)*W+i-i0,k=j*NX+i;if(!keep[n]){out[n]=G[k];continue}
    const u=dir[n*2]*R,v=dir[n*2+1]*R,X=i*R,Y=j*R,m=(2*G[k]+1.6*(gridH(X+u,Y+v)+gridH(X-u,Y-v))+gridH(X+2*u,Y+2*v)+gridH(X-2*u,Y-2*v))/7.2;out[n]=L(G[k],m,keep[n])}
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)G[j*NX+i]=out[(j-j0)*W+i-i0]}
+ // 沿等高線限制二階差分。南端斜切高岸，原先十公尺淡出會把最後三列鎖死，改在界內最後一公尺淡出。遇到已達位移上限的格點，將剩下的彎折分散到兩旁。
+ // 緩坡抬升限 25 cm，受陡岸牽動的鄰點可向下讓出最多 3 m。立壁削低最多 8 m、填高最多 4 m。保留道路和橋頭原本的保護範圍。
+ const offsets=new Int32Array(N),limits=new Float32Array(N),active=[];
+ for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+  const n=(j-j0)*W+i-i0,k=j*NX+i;
+  offsets[n]=k;
+  const s=Math.hypot(original[k+1]-original[k-1],original[k+NX]-original[k-NX])/(2*R);
+  limits[n]=Math.min(1,keep[n]*1.5)*(0.25+7.75*SS(.85,2.4,s));
+  G[k]=original[k]+CL(G[k]-original[k],-limits[n],Math.min(limits[n],4));
+  if(s<1.15||!keep[n]||i===i0||i===i1||j===j0||j===j1)continue;
+  const u=dir[2*n],v=dir[2*n+1],a=Math.abs(u),b=Math.abs(v),p=Math.sign(u),q=Math.sign(v)*W;
+  active.push([n,p,q,a*(1-b)*.5,b*(1-a)*.5,a*b*.5,a+b-a*b])
+ }
+ const velocity=new Float32Array(N);
+ // 先消除密集小褶，再提高大折角的權重。每輪都投影回原始高度的允許區間。
+ const touched=new Set();
+ for(const [n,p,q] of active)for(const m of [0,p,-p,q,-q,p+q,-p-q])touched.add(n+m);
+ const affected=Int32Array.from(touched);
+ for(let pass=0;pass<100;pass++){
+  out.fill(0);
+  for(const [n,p,q,a,b,c,d] of active){
+   const pair=m=>G[offsets[n+m]]+G[offsets[n-m]];
+   const diff=d*G[offsets[n]]-a*pair(p)-b*pair(q)-c*pair(p+q);
+   const t=Math.abs(diff);
+   const e=pass<20?CL(diff,-.9,.9)*.4:Math.sign(diff)*(0.09*Math.min(t,.65)+.29*CL(t-0.4,0,1.1)+0.75*CL(t-1.55,0,.45));
+   out[n]-=d*e;
+   out[n+p]+=a*e;out[n-p]+=a*e;
+   out[n+q]+=b*e;out[n-q]+=b*e;
+   out[n+p+q]+=c*e;out[n-p-q]+=c*e
+  }
+  for(const n of affected)if(out[n]){
+   const k=offsets[n];
+   const prev=G[k];
+   G[k]=original[k]+CL(G[k]+out[n]+(pass>=20?.68:0)*velocity[n]-original[k],-Math.max(limits[n],3*keep[n]),Math.min(limits[n],4));
+   velocity[n]=G[k]-prev
+  }
+ }
+ // 雙線性高度與兩個地形三角面的差是混合差分乘 min(u*v,(1-u)*(1-v))。
+ // 只扣掉平滑新增的誤差，格線上修正量為零。包括岸區邊界外共用頂點的格子。
+ const excess=new Float32Array((W+1)*(j1-j0+2));
+ bankPatch={x:i0-1,y:j0-1,w:W+1,h:j1-j0+2,excess};
+ const skew=(g,k)=>g[k]+g[k+NX+1]-g[k+1]-g[k+NX];
+ for(let j=j0-1;j<=j1;j++)for(let i=i0-1;i<=i1;i++){
+  const k=j*NX+i,d=skew(G,k),max=Math.abs(skew(original,k));
+  if(Math.abs(d)>max)excess[(j-j0+1)*(W+1)+i-i0+1]=d-Math.sign(d)*max
+ }
+
 }
 function gradeBanks(ax,ay,bx,by,width,ta,tb){
  const len=Math.hypot(bx-ax,by-ay),u=(bx-ax)/len,v=(by-ay)/len;
@@ -1921,11 +1989,18 @@ function buildObjects(){
    // 12-23 換成製作人建好的棚屋 HU1（門高約 2.4 m、牆寬 4.3 m，碰撞沿用同尺寸的盒子）；模型載不到就看得到原本的簡單版
    const g=house(X,Y,4.5,4,2.4,a,mats.roof2);PLACE.push({k:'HU1',X,Y,a,g,fb:()=>{}})}}
  // 法倫谷巨倒木（橫跨伯恩溪，12-23 換成照製作人定稿建的 LOG1）
- for(const g of LOGS){const S=LOG_S,top=u=>g.h+g.k*u,c=Math.cos(g.a),k=Math.sin(g.a);PLACE.push({k:'LOG1',X:g.x,Y:g.y,log:g,fb:()=>{const m=sh(new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.65,46*S,12),mats.wood));m.position.copy(E(g.x,g.y,g.h-1.6));m.rotation.set(0,g.a,Math.PI/2+Math.atan(g.k),'YZX');scene.add(m)}});
+ for(const g of LOGS){const S=LOG_S,top=u=>g.h+g.k*u,c=Math.cos(g.a),k=Math.sin(g.a);const stumps=[[-7.1,1.7,.33,-.5,.9],[-6.5,1.75,.28,.6,1.5],[-5.87,1.82,.25,1.2,2.12],[9.1,-1.7,.33,-.5,.7],[9.9,-1.82,.25,.4,1.45]];
+  const fallback=new THREE.Group();scene.add(fallback);
+  const part=(mesh,u,v,y)=>{const [X,Y]=logAt(g,u,v);mesh.position.copy(E(X,Y,top(u)+y));fallback.add(sh(mesh));return mesh};
+  part(new THREE.Mesh(new THREE.CylinderGeometry(1.42,1.68,44*S,12),mats.wood),0,0,-1.57).rotation.set(0,g.a,Math.atan(g.k)-Math.PI/2,'YZX');
+  part(new THREE.Mesh(new THREE.BoxGeometry(44*S,.22,2.64),mats.wood),0,0,-.11).rotation.set(0,g.a,Math.atan(g.k),'YXZ');
+  // 兩根枝樁沿碰撞分段，保留走道淨寬。
+  for(const[q,z,r,y0,y1]of stumps)part(new THREE.Mesh(new THREE.CylinderGeometry(.88*r*S,1.1*r*S,(y1-y0)*S,8),mats.wood),q*S,-z*S,(y0+y1)*S/2);
+  PLACE.push({k:'LOG1',X:g.x,Y:g.y,log:g,g:fallback,fb:()=>{fallback.visible=true}});
   // 樹幹每 2 m 一段，上下緣照模型量：走在谷底可以從下面穿過
   for(let q=-22;q<22;q+=2){const n=(q+22)/44,u=(q+1)*S,[X,Y]=logAt(g,u);colBox(X,Y,g.a,S+.03,L(1.86,1.56,n)*S,top(u)-.22,top(u)-L(3.8,3.15,n)*S,1)}
   // 兩根折斷的枝樁斜著長，分段擋人
-  for(const[q,z,rr,y0,y1]of[[-7.1,1.7,.33,-.5,.9],[-6.5,1.75,.28,.6,1.5],[-5.87,1.82,.25,1.2,2.12],[9.1,-1.7,.33,-.5,.7],[9.9,-1.82,.25,.4,1.45]]){const[X,Y]=logAt(g,q*S,-z*S);colCircle(X,Y,rr*S,top(q*S)+y1*S,top(q*S)+y0*S)}
+  for(const[q,z,rr,y0,y1]of stumps){const[X,Y]=logAt(g,q*S,-z*S);colCircle(X,Y,rr*S,top(q*S)+y1*S,top(q*S)+y0*S)}
   // 根盤的粗根（模型座標：前後、右側、上下），翹起的根擋人，主根那塊頂面和土臺接平
   for(const[x0,x1,z0,z1,y0,y1]of[[-26.8,-22,-.25,3,-1.5,2.3],[-26.7,-22,.3,4.8,-2.9,.5],[-26.8,-22,.1,4.2,-6.1,-1.9],[-26.9,-22,-1.5,2.1,-6.9,-2.3],[-26.7,-22,-4.6,-.5,-5.3,-2.2],[-26.8,-22,-4.6,-.8,-2.9,1],[-26.8,-22,-3.7,.2,-1.1,3.1],[-22.8,-18,-2.4,2.4,-5.3,-.34]]){
    const u=(x0+x1)/2*S,v=-(z0+z1)/2*S,[X,Y]=logAt(g,u,v);colBox(X,Y,g.a,(x1-x0)/2*S,(z1-z0)/2*S,top(u)+y1*S,top(u)+y0*S)}
@@ -1934,9 +2009,18 @@ function buildObjects(){
   let e=22*S+1.2;while(e<26&&gridH(...logAt(g,e))<top(22*S)-.1)e+=.2;
   const near=logAt(g,22*S-.9),far=logAt(g,e+.3);boardwalk(...far,...near,2.2,gridH(...far)+.06,top(22*S-.9)+.07)}
  // 沉船（12-23 換成製作人建好的 D95）：斷尾沉在貝洛池底，船頭翹出水面。中潮甲板剛好露出，低潮露半艘，高潮只剩船頭
- {const g=new THREE.Group(),b=gridH(618,742)-.25,a=.5,c=Math.cos(a),k=Math.sin(a);scene.add(g);PLACE.push({k:'D95',X:618,Y:742,a,b,g,fb:()=>{}});
+ {const g=new THREE.Group(),b=gridH(618,742)-.25,a=.5,c=Math.cos(a),k=Math.sin(a);scene.add(g);PLACE.push({k:'D95',X:618,Y:742,a,b,g,fb:()=>{g.visible=true}});
   // 沿船身分段：[離中心, 偏左右, 半長, 半寬, 頂]，由模型截面量出
-  for(const[u,v,hl,hw,h]of[[-7.42,.23,.33,.72,6.3],[-6.75,-.07,.35,1.34,6],[-6,-.15,.4,1.92,5.6],[-5.15,-.14,.45,2.42,5],[-3.95,-.13,.75,3,4.4],[.15,0,3.35,3.22,4.2],[4.55,.05,1.05,3.09,4.2],[6.25,.08,.65,2.95,4.2],[7.33,.06,.42,2.63,4.2]])colBox(618+u*c-v*k,742+u*k+v*c,a,hl,hw,b+h)}
+  const hull=[[-7.42,.23,.33,.72,6.3],[-6.75,-.07,.35,1.34,6],[-6,-.15,.4,1.92,5.6],[-5.15,-.14,.45,2.42,5],[-3.95,-.13,.75,3,4.4],[.15,0,3.35,3.22,4.2],[4.55,.05,1.05,3.09,4.2],[6.25,.08,.65,2.95,4.2],[7.33,.06,.42,2.63,4.2]];
+  g.position.copy(E(618,742,b));g.rotation.y=a;
+  for(const[u,v,hl,hw,h]of hull){
+   colBox(618+u*c-v*k,742+u*k+v*c,a,hl,hw,b+h);
+   const plank=sh(new THREE.Mesh(new THREE.BoxGeometry(hl*2, .2, hw*2),mats.wood));
+   plank.position.set(u,h-.1,-v);g.add(plank);
+   const keel=sh(new THREE.Mesh(new THREE.CylinderGeometry(1,.55,h-.2,4,1,false,Math.PI/4),mats.wood));
+   keel.scale.set(hl*Math.SQRT2,1,hw*Math.SQRT2);keel.position.set(u,(h-.2)/2,-v);g.add(keel)
+  }
+ }
  // 潮位柱、觀測台、白石拱、三柱杉、風車
  for(const[x,y]of[[632,224],[668,462],[760,600],[836,866]]){const ms=[cyl(x,y,gridH(x,y)-2,.45,7,mats.white)];for(let k=0;k<6;k++)ms.push(box(x,y,gridH(x,y)-1+k,.95,.95,.06,mats.dark));PH.tide.push({x,y,ms})}
  {const b=gridH(585,352);PH.obs.push(deck(580,352,592,352,8,b+1,b+1,mats.wood,true,.4));for(const[dx,dy]of[[-5,-3.5],[5,-3.5],[-5,3.5],[5,3.5]])PH.obs.push(cyl(585+dx,352+dy,b-1,.25,2.2,mats.pole))}
@@ -2301,6 +2385,7 @@ function applyModelLevels(lod,levels){
  }
 }
 function qualityRanges(){
+ bridgeQuality?.();
  mountainDetail();
  for(const r of rockLevels)r.im.geometry=Q.hq?r.high:r.low;
  if(groundView.full&&!groundView.low)prepareGround(groundView.full);
@@ -7274,7 +7359,16 @@ async function streamBuildings(progress,requireModel=()=>{},route=null){
   else later.push(s)
  }
  const install=async s=>{
-  try{s.tpl=await mdl(s.n);for(const swap of s.slots)swap()}
+  try{
+   for(let attempt=0;;attempt++){
+    try{s.tpl=await mdl(s.n);break}
+    catch(e){
+     if(!/^(LOG1|D95)f?$/.test(s.n)||attempt>=2)throw e;
+     await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)))
+    }
+   }
+   for(const swap of s.slots)swap()
+  }
   catch(e){console.log('model fail',s.n,e.message)}
   finally{s.slots=null;headers.delete(s.n)}
  };
@@ -7312,7 +7406,10 @@ function mdl(n){
  if(MREG[n])return MREG[n];
  const request=gate(async()=>{const t=await (headers.get(n)??modelText(n));mBytes+=t.length;
   return (await parseLevel('m/'+n+'.json',t)).scene},'m/'+n);
- return MREG[n]=request.then(sc=>toPhong(sc,n))
+ const job=request.then(sc=>toPhong(sc,n));
+ MREG[n]=job;
+ job.catch(()=>{if(MREG[n]===job)delete MREG[n]});
+ return job
 }
 // 地圖其他東西是 Lambert＋線性輸出，模型改成同一套光照（Phong 不反光，保留法線貼圖）
 function toPhong(root,n){root.traverse(o=>{if(!o.isMesh)return;const s=o.material;const m=new THREE.MeshPhongMaterial({map:s.map,specular:0x000000,shininess:0});if(s.alphaTest>0){m.alphaTest=s.alphaTest;m.side=THREE.DoubleSide}   // 蕨葉這類鏤空片
@@ -7349,10 +7446,25 @@ const PROPXY=[];   // 12-12 晚 每個放下的模型（位置＋大約半徑）
 function placeM(tpl,o){const bb=tpl.userData.bb,sz=bb.getSize(new THREE.Vector3());const k=o.s??o.h/sz.y;const ky=o.sy??k;if(o.feet)for(const[a,b,r]of o.feet)PROPXY.push([o.X+a,o.Y+b,r]);else if(o.X!==undefined&&o.Y!==undefined)PROPXY.push([o.X,o.Y,Math.max(sz.x,sz.z)*k*.5]);
  planSite(tpl,o);
  const farProp=o.lod&&o.lod[o.lod.length-1][0]===null?o.lod[o.lod.length-2][0]:null;
- const mk=t=>{const g=new THREE.Group();streamSlot(t,model=>{const c=model.clone();
+ // 近模先到也要填滿其餘空槽，否則鏡頭拉遠會消失。回收近模時只撤下借用的副本。
+ let obj;
+ const waiting=o.fallback?new Map():null;
+ const restore=()=>{if(waiting?.size){
+  for(const g of waiting.keys())g.clear();
+  o.fallback.visible=true
+ }};
+ const mk=t=>{const g=new THREE.Group();
+  if(waiting&&t.stream)waiting.set(g,true);
+  streamSlot(t,model=>{const c=model.clone();
   if(t===farProp&&(!t.stream||!t.stream.other||model===t.stream.tpl))c.traverse(o=>{if(o.isMesh)o.material.userData.farProp=true});
-  c.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);g.clear();g.add(c);detail?.changed(obj)});return g};
- let obj;if(o.lod){obj=new THREE.LOD();for(const[t,d]of o.lod){if(t&&t.lazy){const g=new THREE.Group();g.add(mk(t.mid));const z=LAZY[t.lazy]||(LAZY[t.lazy]={n:t.lazy,mid:t.mid,d:t.d,slots:[],st:0});z.slots.push({g,mk,mid:g.children[0],d:t.d,X:o.X,Y:o.Y,y:0});obj.addLevel(g,d)}else obj.addLevel(t?mk(t):new THREE.Group(),d)}modelLevels.push({lod:obj,levels:o.lod});applyModelLevels(obj,o.lod)}else obj=mk(tpl);
+  c.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);g.clear();g.add(c);
+  if(waiting){
+   waiting.delete(g);
+   if(!t.stream)for(const target of waiting.keys()){target.clear();target.add(c.clone())}
+   if(!waiting.size||!t.stream)o.fallback.visible=false
+  }
+  if(obj)detail?.changed(obj)});return g};
+ if(o.lod){obj=new THREE.LOD();for(const[t,d]of o.lod){if(t&&t.lazy){const g=new THREE.Group();g.add(mk(t.mid));const z=LAZY[t.lazy]||(LAZY[t.lazy]={n:t.lazy,mid:t.mid,d:t.d,slots:[],st:0});z.slots.push({g,mk,restore,mid:g.children[0],d:t.d,X:o.X,Y:o.Y,y:0});obj.addLevel(g,d)}else obj.addLevel(t?mk(t):new THREE.Group(),d)}modelLevels.push({lod:obj,levels:o.lod});applyModelLevels(obj,o.lod)}else obj=mk(tpl);
  if(o.house||o.landmark){
   if(o.landmark)LAZY[o.landmark+'n'].landmark=true
   houseSlots.push({lod:obj,name:o.house||o.landmark,landmark:!!o.landmark,mk,base:obj.levels[0].object,far:obj.levels[1].object})
@@ -7462,7 +7574,7 @@ function trimNear(){
   const z=lazyCold.values().next().value;
   lazyCold.delete(z);lazyBytes-=z.bytes;
   // 重用首次登記的中模節點。即使暫時脫離場景，streamSlot 仍會補齊遲到的中模。
-  for(const sl of z.slots){detail?.changed(sl.g.parent);sl.g.clear();sl.g.add(sl.mid)}
+  for(const sl of z.slots){detail?.changed(sl.g.parent);sl.g.clear();sl.g.add(sl.mid);sl.restore?.()}
   z.tpl.traverse(o=>{if(o.isMesh){textureLevels?.forget(o.material.map);textureLevels?.forget(o.material.normalMap);o.geometry.dispose();o.material.map?.dispose();o.material.normalMap?.dispose();o.material.dispose()}});
   z.warm=null;z.tpl=null;delete MREG[z.n];z.st=0
  }
@@ -7478,7 +7590,7 @@ function requestNear(z,spawn){
  }).finally(()=>{lazyBusy--});
  if(spawn)hqTrack(task);
  task.catch(e=>{
-  console.log('near fail',z.n,e.message);delete MREG[z.n];z.fails=(z.fails||0)+1;
+  console.log('near fail',z.n,e.message);z.fails=(z.fails||0)+1;
   z.st=z.fails>=3?-1:0;z.retry=performance.now()+30000*z.fails
  })
 }
@@ -7926,9 +8038,9 @@ async function placeModels(){
   else if(p.k==='L6G'&&got.L6G){placeM(got.L6G,{X:p.X,Y:p.Y,rot:0,h:39.9,lod:[[got.L6G,0],[got.L6Gf||got.L6G,170]],feet:[[-21,-3,8],[-21,3,8],[21,-3,8],[21,3,8]],drop:.6});p.g.visible=false
    // 首通前界門關著：兩扇石門 L6D、鏡像的 L6E（共用貼圖）左右對稱，中間留 0.7 m 的縫，後面的光從縫裡透出來（界門光縫）
    for(const[o,n]of[[-1,'L6D'],[1,'L6E']])if(got[n])placeM(got[n],{X:p.X+o*7.1,Y:p.Y,rot:0,s:13.85,sy:14.4,lod:[[got[n],0],[got[n+'f']||got[n],150]],feet:[[-4,0,2],[0,0,2],[4,0,2]],drop:.6})}
-  else if(p.k==='D95'&&got.D95){placeM(got.D95,{X:p.X,Y:p.Y,rot:p.a,h:6.32,y:p.b,lod:[[got.D95,0],[got.D95f||got.D95,70]]});p.g.visible=false}
+  else if(p.k==='D95'&&got.D95){placeM(got.D95,{fallback:p.g,X:p.X,Y:p.Y,rot:p.a,h:6.32,y:p.b,lod:[[got.D95,0],[got.D95f||got.D95,70]]})}
   else if(p.k==='LOG1'&&got.LOG1){const g=p.log,bb=got.LOG1.userData.bb,t=Math.atan(g.k),c=bb.getCenter(new THREE.Vector3()).setY(bb.min.y).multiplyScalar(LOG_S).applyEuler(new THREE.Euler(0,g.a,t,'YXZ'));
-   placeM(got.LOG1,{X:g.x+c.x,Y:g.y-c.z,rot:g.a,tilt:t,s:LOG_S,y:g.h+c.y,lod:LV('LOG1',38,110),feet:[[-22,0,3.4],[21.5,0,1.6]].map(([u,v,r])=>{const q=logAt(g,u,v);return[q[0]-g.x-c.x,q[1]-g.y+c.z,r]})})}
+   placeM(got.LOG1,{fallback:p.g,X:g.x+c.x,Y:g.y-c.z,rot:g.a,tilt:t,s:LOG_S,y:g.h+c.y,lod:LV('LOG1',38,110),feet:[[-22,0,3.4],[21.5,0,1.6]].map(([u,v,r])=>{const q=logAt(g,u,v);return[q[0]-g.x-c.x,q[1]-g.y+c.z,r]})})}
   else if(p.k==='L6P'&&got.L6P){placeM(got.L6P,{X:p.X,Y:p.Y,rot:(p.X*7+p.Y*3)%6.283,h:9.6,lod:[[got.L6P,0],[got.L6Pf||got.L6P,70]],drop:1});p.g.visible=false}
   else if(p.k==='FL5'&&got.FL5){placeM(got.FL5,{X:p.X,Y:p.Y,rot:Math.PI/2,h:14.6,lod:[[got.FL5,0],[got.FL5f||got.FL5,120]],feet:[[0,-8.5,3.1],[0,8.5,3.1]],drop:1.5});p.g.visible=false}
   else if(p.k==='W3'&&got.W3){const L=got.W3f?[[got.W3,0],[got.W3f,85]]:null;const rot=[0,Math.PI/2,Math.PI,-Math.PI/2][p.i%4];
@@ -8233,7 +8345,9 @@ function mergeStatic(C){const t0=performance.now(),G=new Map();let n=0;
    };
    mat.customProgramCacheKey=()=>'bridgeBase'
   }
-  const mm=new THREE.Mesh(mg,mat);mm.castShadow=L[0].castShadow;mm.receiveShadow=L[0].receiveShadow;mm.renderOrder=L[0].renderOrder;mm.name=tint?'bridgeBase':'merged';scene.add(mm);for(const o of L)scene.remove(o);n+=L.length}
+  const mm=new THREE.Mesh(mg,mat);mm.castShadow=L[0].castShadow;mm.receiveShadow=L[0].receiveShadow;mm.renderOrder=L[0].renderOrder;mm.name=tint?'bridgeBase':'merged';
+  if(tint)bridgeBatch={mesh:mm,geometry:mg,material:mat};
+  scene.add(mm);for(const o of L)scene.remove(o);n+=L.length}
  console.log('merged',n,'meshes into',[...G.values()].filter(L=>L.length>1).length,Math.round(performance.now()-t0)+'ms')}
 function fpsTick(t){if(fpsBox.style.display==='none'||document.hidden||!entered){fpsT=-1;fpsN=0;return}if(fpsT<0){fpsT=t;return}fpsN++;if(t-fpsT>1000){const i=renderer.info.render,rate=fpsN*1000/(t-fpsT);fpsBox.textContent=(rate<1?rate.toFixed(2):Math.round(rate))+' FPS　'+((t-fpsT)/fpsN).toFixed(1)+' ms　'+(i.triangles/1e6).toFixed(2)+'M 三角形　'+i.calls+' 次繪製　畫質'+({high:'高',mid:'中',low:'低'}[QN]||'')+(DRS.k<1?'　解析度 '+Math.round(DRS.k*100)+'%':'');fpsN=0;fpsT=t}}
 
