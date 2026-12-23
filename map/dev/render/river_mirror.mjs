@@ -269,13 +269,20 @@ export function flip(T, view, level, out, bias = 0.04) {
 }
 function planar(T, renderer, water, waters) {
   const u = water.uniforms, cam = new T.PerspectiveCamera(), half = new T.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), size = new T.Vector2(), hidden = []
-  let target = null
+  let target = null, lastView = null
+  function clearView() {
+    if (lastView) lastView.on = false
+    lastView = null
+    u.planeAt.value.y = 0
+  }
   // 水、貼片、草、雨霧光暈不進倒影：草一叢只有幾個像素，畫了只會閃
   const skip = (o) => o.isSprite || o.isPoints || o.userData.noMirror || /^樹影|^遠景草簇/.test(o.name) || (o.isMesh && (o.material?.alphaTest > 0 && o.isInstancedMesh && !/reed|樹|tree/i.test(o.name) || (o.material?.transparent && o.name !== 'sky')))
   function draw(scene, view) {
-    const level = water.userData.level?.(), seen = scene.userData.mirrorView
+    clearView()
+    const seen = scene.userData.mirrorView
     if (seen) seen.on = false
-    if (!(level > -50) || view.position.y < level + 0.05) { u.planeAt.value.y = 0; return }
+    const level = water.userData.level?.()
+    if (!(level > -50) || view.position.y < level + 0.05) return
     renderer.getDrawingBufferSize(size)
     const k = Math.min(0.45, 1100 / size.x), w = Math.max(2, Math.round(size.x * k)), h = Math.max(2, Math.round(size.y * k))
     if (!target || target.width !== w || target.height !== h) {
@@ -284,7 +291,7 @@ function planar(T, renderer, water, waters) {
       u.planeMap.value = target.texture
     }
     const full = flip(T, view, level, cam)
-    if (seen) { seen.fr.setFromProjectionMatrix(full); seen.on = true }
+    if (seen) seen.fr.setFromProjectionMatrix(full)
     u.planeVP.value.multiplyMatrices(half, full)
     const keep = {
       pre: scene.userData.pre, auto: scene.autoUpdate, shadow: renderer.shadowMap.autoUpdate, wants: renderer.shadowMap.needsUpdate, clear: renderer.autoClear,
@@ -302,7 +309,6 @@ function planar(T, renderer, water, waters) {
       renderer.autoClear = true
       renderer.setRenderTarget(target)
       renderer.render(scene, cam)
-      u.planeAt.value.set(level, 1)
     } finally {
       for (const o of hidden) o.visible = true
       scene.userData.pre = keep.pre
@@ -312,8 +318,11 @@ function planar(T, renderer, water, waters) {
       renderer.autoClear = keep.clear
       renderer.setRenderTarget(keep.target, keep.face, keep.mip)
     }
+    // 畫完且還原成功才讓主畫面使用這一幀的視錐與貼圖。
+    u.planeAt.value.set(level, 1)
+    if (seen) { lastView = seen; seen.on = true }
   }
-  return { draw, release() { target?.dispose(); target = null; u.planeMap.value = null; u.planeAt.value.y = 0 } }
+  return { draw, release() { clearView(); target?.dispose(); target = null; u.planeMap.value = null } }
 }
 
 export function riverMirror(T, renderer, water, waters) {
