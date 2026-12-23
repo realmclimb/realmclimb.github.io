@@ -51,6 +51,7 @@ const taken = new Set()
 scene.updateMatrixWorld(true)
 for (const f of w.FOOT) {
   root++
+  if (!f.root) continue   // 只登記佔地（水門引道），本體在別張表
   f.root.traverse(o => taken.add(o))
   const tpl = f.tpl.isObject3D ? f.tpl : await w.mdl(f.asset), bb = f.tpl.userData.bb
   const off = new T.Matrix4().makeTranslation(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2)
