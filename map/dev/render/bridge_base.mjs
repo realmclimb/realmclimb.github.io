@@ -176,7 +176,7 @@ function rope(S, path, r, steps) {
   for (let i = 0; i < steps; i++) for (let k = 0; k < sides; k++) { S.tri(rows[i][k], rows[i][k + 1], rows[i + 1][k]); S.tri(rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]) }
 }
 // 近看用的麻繩：三股真的絞在一起（截面三瓣、沿路旋轉），不是一根貼著繩紋的圓管。total＝長度（公尺）
-function cord(S, path, r, total, { pitch = 0.27, per = 7, sides = 12 } = {}) {
+function cord(S, path, r, total, { pitch = 0.27, per = 6, sides = 9 } = {}) {
   const steps = Math.max(6, Math.round((total / pitch) * per)), rows = [], R = TIMBER.rope
   let run = 0, last = null, keep = null
   for (let i = 0; i <= steps; i++) {
@@ -306,15 +306,15 @@ export function climb(S, stones, { low, high, ground, fine, seed }) {
   wrap(A, 0.42, 0.235); wrap(C, 0.32, 0.2)
   const a = [A[0] - d[0] * 0.22, A[1] - d[1] * 0.22, A[2] - 0.5], b = [C[0] + d[0] * 0.18, C[1] + d[1] * 0.18, C[2] - 0.4]
   // 繩子拉緊但會垂一點，貼到坡面就順著坡面走
-  const path = (t) => { const x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t), h = lerp(a[2], b[2], t) - Math.sin(t * Math.PI) * 0.6; return [x + d[1] * 0.05 * Math.sin(t * 19), y - d[0] * 0.05 * Math.sin(t * 19), Math.max(h, ground(x, y) + 0.09)] }
+  const path = (t) => { const x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t), h = lerp(a[2], b[2], t) - Math.sin(t * Math.PI) * 0.6; return [x + d[1] * 0.05 * Math.sin(t * 19), y - d[0] * 0.05 * Math.sin(t * 19), Math.max(h, ground(x, y) + 0.1 * Math.hypot(1, (ground(x + d[0] * 0.25, y + d[1] * 0.25) - ground(x - d[0] * 0.25, y - d[1] * 0.25)) * 2))] }   // 坡越陡，要抬得越高才貼著表面
   const total = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
   if (fine) cord(S, path, 0.046, total)
   else rope(S, path, 0.042, Math.max(8, Math.round(total * 0.4)))
   if (fine) for (let q = 1.6; q < total - 1; q += 1.5) {
     const P = path(q / total), N = path(Math.min(1, (q + 0.1) / total)), v = unit(sub(N, P)), [m, n] = frame(v)
     // 繩結：同一條粗繩繞兩圈半，頭尾收回繩身，再斜壓一道
-    cord(S, (t) => { const w = t * 15.7 + q, k = 0.03 + 0.042 * Math.min(1, Math.sin(t * Math.PI) * 2.6); return add(add(add(P, v, lerp(-0.075, 0.075, t)), m, Math.cos(w) * k), n, Math.sin(w) * k) }, 0.036, 1.05, { pitch: 0.2, per: 6, sides: 9 })
-    cord(S, (t) => { const w = t * 3.6 + q + 2, k = 0.05 + 0.052 * Math.sin(t * Math.PI); return add(add(add(P, v, lerp(0.085, -0.085, t)), m, Math.cos(w) * k), n, Math.sin(w) * k) }, 0.033, 0.34, { pitch: 0.2, per: 7, sides: 9 })
+    cord(S, (t) => { const w = t * 15.7 + q, k = 0.03 + 0.042 * Math.min(1, Math.sin(t * Math.PI) * 2.6); return add(add(add(P, v, lerp(-0.075, 0.075, t)), m, Math.cos(w) * k), n, Math.sin(w) * k) }, 0.036, 1.05, { pitch: 0.21, per: 5, sides: 9 })
+    cord(S, (t) => { const w = t * 3.6 + q + 2, k = 0.05 + 0.052 * Math.sin(t * Math.PI); return add(add(add(P, v, lerp(0.085, -0.085, t)), m, Math.cos(w) * k), n, Math.sin(w) * k) }, 0.033, 0.34, { pitch: 0.21, per: 6, sides: 9 })
   }
 }
 
