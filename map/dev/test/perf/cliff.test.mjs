@@ -44,9 +44,9 @@ test('CW1 分層、錯縫，整塊避開橋、繩與瀑布',()=>{
   assert.deepEqual(slots,wallPlan(world).slots)
   assert.deepEqual(new Set(slots.map(s=>s.row)),new Set([0,1,2,3,4]))
   for(const s of slots){
-    assert.ok(s.h>=13&&s.h<=15)
+    assert.ok(s.h>=15&&s.h<=19)
     assert.ok(Math.abs((s.x-282)/10.8-s.row%2*.5-Math.round((s.x-282)/10.8-s.row%2*.5))<1e-6)
-    assert.ok(1-10.8/s.w>=.08&&1-10.8/s.w<=.12)
+    assert.ok(1-10.8/s.w>=.28&&1-10.8/s.w<=.34)   // 左右疊三成，兩側參差的輪廓才不露底
     for(const [a,b,c,d,pad] of paths)for(let i=0;i<=1000;i++){
       const dx=Math.max(0,Math.abs(a+(c-a)*i/1000-s.x)-s.w/2-.85)
       const dy=Math.max(0,Math.abs(b+(d-b)*i/1000-s.y)-9)

@@ -236,7 +236,7 @@ export async function build(T,scene,camera,world,load){
     const center=new T.Vector3(s.x-600,s.z,550-s.y)
     s.bounds=new T.Sphere(center,17)
     s.matrix=new T.Matrix4().makeScale(s.w,s.h,s.depth).setPosition(center)
-    s.color=new T.Color(.8+s.tint*.08,.735+s.tint*.04,.69-s.tint*.04)
+    s.color=new T.Color(.73+s.tint*.08,.68+s.tint*.04,.65-s.tint*.04)
   }
   const frustum=new T.Frustum(),vp=new T.Matrix4(),stats={calls:0,triangles:0}
   const tick=(r,sc,c)=>{
