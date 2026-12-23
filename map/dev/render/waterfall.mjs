@@ -188,23 +188,30 @@ void main(){
   // 池面水霧從每條水流真正落水的地方冒出來
   const ends = core.lines.map((l, i) => [l[l.length - 1][0], ((i / core.L.cols) * 2 - 1) * core.L.half]), base = ends.reduce((a, e) => a + e[0], 0) / ends.length
   for (let i = 0; i < 34; i++) { const [s, o] = ends[Math.floor(rnd() * ends.length)], q = s - 0.6 + rnd() * 4, v = o + rnd() * 3 - 1.5; add(q, v, waterAt(...at(q, v)) + 0.25, 3 + rnd() * 3.5, 1.4 + rnd() * 2.4, 2.6 + rnd() * 2.6, 0.22 + rnd() * 0.2) }
+  // 低檔取隔一顆的前半，使高處與落水處都有霧。切檔只變更繪製數。
+  const ordered = puffs.filter((_, i) => i % 2 === 0).concat(puffs.filter((_, i) => i % 2))
+  const outer = group.children[2], fogFade = { value: 1 }, foamFade = { value: 1 }
+  const fade = (d, end, width) => {
+    const t = Math.max(0, Math.min(1, (end - d) / width))
+    return t * t * (3 - 2 * t)
+  }
   const quad = new T.InstancedBufferGeometry()
   quad.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3))
   quad.setIndex([0, 1, 2, 0, 2, 3])
-  quad.setAttribute('spot', new T.InstancedBufferAttribute(new Float32Array(puffs.flatMap((p) => p.slice(0, 4))), 4))
-  quad.setAttribute('move', new T.InstancedBufferAttribute(new Float32Array(puffs.flatMap((p) => p.slice(4))), 4))
+  quad.setAttribute('spot', new T.InstancedBufferAttribute(new Float32Array(ordered.flatMap((p) => p.slice(0, 4))), 4))
+  quad.setAttribute('move', new T.InstancedBufferAttribute(new Float32Array(ordered.flatMap((p) => p.slice(4))), 4))
   quad.instanceCount = puffs.length
-  const mist = new T.Mesh(quad, make({}, `attribute vec4 spot,move;uniform float uT;varying vec2 vUv;varying float vA;
+  const mist = new T.Mesh(quad, make({ uFallFade: fogFade }, `attribute vec4 spot,move;uniform float uT;varying vec2 vUv;varying float vA;
 #include <fog_pars_vertex>
 void main(){float t=fract(uT/move.y+move.w),n=floor(uT/move.y+move.w),r=fract(sin(n*12.9+move.w*78.2)*437.5);
  vec3 c=spot.xyz+vec3((r-.5)*2.4+t*1.1,move.x*t*(1.4-.5*t),(fract(r*7.1)-.5)*2.4);float size=spot.w*(.45+.85*t),an=(r-.5)*1.8+t*.5;
  vec2 p=mat2(cos(an),sin(an),-sin(an),cos(an))*position.xy*size;vUv=(position.xy*.49+.5+vec2(floor(r*2.),floor(fract(r*5.3)*4.)))*vec2(.5,.25);
  vA=move.z*smoothstep(0.,.14,t)*pow(1.-t,1.4);vec4 mvPosition=viewMatrix*vec4(c,1.);vA*=smoothstep(2.,15.,-mvPosition.z);mvPosition.xy+=p;gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
-}`.replace('attribute vec4 spot', 'attribute vec4 spot'), `${COMMON}varying vec2 vUv;varying float vA;
+}`.replace('attribute vec4 spot', 'attribute vec4 spot'), `${COMMON}uniform float uFallFade;varying vec2 vUv;varying float vA;
 #include <fog_pars_fragment>
 ${LIGHT}
-void main(){float d=texture2D(tFall,vUv).a;gl_FragColor=vec4(lit(.72+.28*d,.97),d*vA);
+void main(){float d=texture2D(tFall,vUv).a;gl_FragColor=vec4(lit(.72+.28*d,.97),d*vA*uFallFade);
 #include <fog_fragment>
 }`))
   mist.frustumCulled = false
@@ -213,11 +220,11 @@ void main(){float d=texture2D(tFall,vUv).a;gl_FragColor=vec4(lit(.72+.28*d,.97),
   // 水面白沫：落水處往外推的一圈圈碎沫。這段河面有坡度，每個點都貼著當地水面
   const foam = new T.PlaneGeometry(36, 30, 24, 20)
   foam.rotateX(-Math.PI / 2)
-  const pan = new T.Mesh(foam, make({}, `varying vec2 vUv;varying vec3 vW;
+  const pan = new T.Mesh(foam, make({ uFallFade: foamFade }, `varying vec2 vUv;varying vec3 vW;
 #include <fog_pars_vertex>
 void main(){vUv=position.xz;vW=(modelMatrix*vec4(position,1.)).xyz;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
-}`, `${COMMON}uniform sampler2D tH;uniform vec4 uHT;uniform float uOK;varying vec2 vUv;varying vec3 vW;
+}`, `${COMMON}uniform float uFallFade;uniform sampler2D tH;uniform vec4 uHT;uniform float uOK;varying vec2 vUv;varying vec3 vW;
 #include <fog_pars_fragment>
 ${LIGHT}
 void main(){
@@ -230,7 +237,7 @@ void main(){
  float a=smoothstep(1.02-near*.95,1.42-near*.75,d+near*.42)*smoothstep(0.,.35,near);
  a*=1.-smoothstep(13.,17.5,abs(vUv.x));a*=smoothstep(-15.,-13.,vUv.y)*smoothstep(.03,.16,dep);
  float close=smoothstep(3.,22.,length(cameraPosition-vW));
- gl_FragColor=vec4(lit(.50+.36*d,mix(.80,.96,close)),a*mix(.62,.86,close));
+ gl_FragColor=vec4(lit(.50+.36*d,mix(.80,.96,close)),a*mix(.62,.86,close)*uFallFade);
 #include <fog_fragment>
 }`))
   const [fx, fy] = at(base + 7, 0), turn = Math.atan2(DIR[0], -DIR[1])
@@ -256,7 +263,15 @@ void main(){
   return {
     group, hits, base, puffs: puffs.length,
     settle, // 換潮時白沫重新貼水面（水流落點在不跟潮位的河段，不必重算）
-    update(camera) { const d = Math.hypot(camera.position.x - pan.position.x, camera.position.z - pan.position.z); pan.visible = d < 260; mist.visible = d < 420 },
+    update(camera, low = false) {
+      const d = Math.hypot(camera.position.x - pan.position.x, camera.position.z - pan.position.z)
+      outer.visible = !low
+      quad.instanceCount = low ? Math.ceil(puffs.length / 2) : puffs.length
+      foamFade.value = fade(d, 260, 40)
+      fogFade.value = fade(d, 420, 60)
+      pan.visible = foamFade.value > 0
+      mist.visible = fogFade.value > 0
+    },
     dispose() { scene.remove(group); scene.userData.noMirror = scene.userData.noMirror.filter((o) => !extra.includes(o)); group.traverse((o) => o.geometry?.dispose()); materials.forEach((m) => m.dispose()); tex.dispose() },
   }
 }

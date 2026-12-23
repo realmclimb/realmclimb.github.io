@@ -47,6 +47,7 @@ export function abutment(stone, bump, { at, dir, len, half, top, ground, step })
       ids.push(row)
     }
     for (let j = 0; j + 1 < ids.length; j++) for (let i = 0; i < cols; i++) { const a = ids[j][i], b = ids[j][i + 1], c = ids[j + 1][i], d = ids[j + 1][i + 1]; S.tri(a, c, b); S.tri(b, c, d) }
+    return ids[0]
   }
   // 正面（朝河心）。頂端到樑座，兩端是大塊的轉角石
   const hTop = top(len), SEAT = (STONE.seat - 22) / px
@@ -66,12 +67,27 @@ export function abutment(stone, bump, { at, dir, len, half, top, ground, step })
       return { s: s0 + d * LEAN * (1 - t) + z * e, o: side * (half + d * LEAN + z - 0.06 * e * e), h: top(s0) - d, x, y }
     })
   }
-  // 頂面：橋板兩旁露出來的一圈平石
-  const n = Math.max(1, Math.round((len - back) / 1.2))
-  for (let i = 0; i < n; i++) {
-    const s0 = lerp(back, len, i / n), s1 = lerp(back, len, (i + 1) / n), q = []
-    for (const [s, o] of [[s0, -half], [s1, -half], [s1, half], [s0, half]]) { const [X, Y] = P(s, o); q.push(S.put(X, Y, top(s) - 0.02, U(bounce(260 + s * 90, ...STONE.mid)), V(lerp(150, 330, (o + half) / (2 * half))))) }
-    S.tri(q[0], q[1], q[2]); S.tri(q[0], q[2], q[3])
+  // 背面：引道比橋台窄，沒有這面牆會從兩旁的縫看穿到河面。左右緣和側牆最後一行同一條線
+  const run = len - back
+  const rear = face(2 * half, (t, down) => {
+    const y = rowAt(down, px), edge = bounce(edgeAt(y, 1) + run * px, ...STONE.mid), wide = half + down * LEAN + bump(edge, y), off = (1 - t * 2) * wide
+    const x = bounce(260 + (off + half) * px, ...STONE.mid)
+    return { s: back - bump(x, y) * Math.min(1, (wide - Math.abs(off)) / 0.2), o: off, h: top(back) - down, x, y }
+  })
+  // 背牆由右至左建，反向後就是頂面的岸側邊。直接沿用索引，連起伏與轉角一起接上。
+  const n = Math.max(1, Math.round(run / 1.2)), cols = rear.length - 1
+  let row = rear.reverse()
+  for (let i = 1; i <= n; i++) {
+    const s = lerp(back, len, i / n), next = []
+    for (let j = 0; j <= cols; j++) {
+      const [X, Y] = P(s, lerp(-half, half, j / cols))
+      next.push(S.put(X, Y, top(s) - 0.02, U(bounce(260 + s * 90, ...STONE.mid)), V(lerp(150, 330, j / cols))))
+    }
+    for (let j = 0; j < cols; j++) {
+      S.tri(row[j], next[j], next[j + 1])
+      S.tri(row[j], next[j + 1], row[j + 1])
+    }
+    row = next
   }
   return { hTop, seat: SEAT, px }
 }
@@ -242,7 +258,7 @@ export function rampway(S, bump, { at, dir, len, half, top, ground, step }) {
       const line = []
       let alive = false
       for (let i = 0; i <= cols; i++) {
-        const s = ((side < 0 ? i : cols - i) / cols) * len, d = j * step, y = rowAt(d + 0.9), x = bounce(260 + s * px, ...STONE.mid), z = j ? bump(x, y) : 0.02, [X, Y] = P(s, side * (half + d * 0.12 + z)), h = top(s) - d
+        const s = ((side < 0 ? i : cols - i) / cols) * len, d = j * step, y = rowAt(d + 0.9), x = bounce(260 + s * px, ...STONE.mid), z = j ? bump(x, y) : 0.02, [X, Y] = P(s, side * (half + d * 0.12 + z)), h = top(s) - d + (j === 0 ? 0.012 : 0)
         line.push(S.put(X, Y, h, U(x), V(y)))
         if (h > ground(X, Y) - 0.4) alive = true
       }
@@ -251,7 +267,7 @@ export function rampway(S, bump, { at, dir, len, half, top, ground, step }) {
     }
     for (let j = 0; j + 1 < ids.length; j++) for (let i = 0; i < cols; i++) { S.tri(ids[j][i], ids[j + 1][i], ids[j][i + 1]); S.tri(ids[j][i + 1], ids[j + 1][i], ids[j + 1][i + 1]) }
   }
-  const n = Math.max(1, Math.round(len / 1.2)), m = Math.max(1, Math.round(half * 2 / 1.2)), rows = []
+  const n = cols, m = Math.max(1, Math.round(half * 2 / 1.2)), rows = []
   for (let i = 0; i <= n; i++) rows.push(Array.from({ length: m + 1 }, (_, k) => { const s = (i / n) * len, o = lerp(-half - 0.02, half + 0.02, k / m), [X, Y] = P(s, o); return S.put(X, Y, top(s) + 0.012, U(bounce(260 + (o + half) * 88, ...STONE.mid)), V(bounce(150 + s * 88, ...STONE.band))) }))
   for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const a = rows[i][k], b = rows[i][k + 1], c = rows[i + 1][k], d = rows[i + 1][k + 1]; S.tri(a, c, b); S.tri(b, c, d) }
 }
@@ -292,37 +308,57 @@ export function assemble(plan, bump, { ground, wet, fine }) {
   return { stone, timber }
 }
 
-export async function createBridgeBases(T, scene, plans, { ground, wet, material }) {
+const reachByTier = { low: 24, mid: 40, high: 65, ultra: 95, extreme: 130 }
+export function setBridgeQuality(list, tier) {
+  for (const lod of list) {
+    const far = lod.levels[1]
+    far.distance = lod.bridgeReach + (reachByTier[tier] ?? reachByTier.high)
+  }
+}
+
+export async function createBridgeBases(T, scene, plans, { ground, wet, material, quality = () => "high" }) {
   const url = (f) => new URL('./' + f, import.meta.url).href, load = new T.TextureLoader()
   const [sc, sn, tc, tn, raw] = await Promise.all([...['bridge_stone.webp', 'bridge_stone_n.webp', 'bridge_timber.webp', 'bridge_timber_n.webp'].map((f) => load.loadAsync(url(f))), fetch(url('bridge_stone.bin')).then((r) => { if (!r.ok) throw new Error('bridge_stone.bin ' + r.status); return r.arrayBuffer() })])
-  const bump = relief(new Uint8Array(raw), 256, 130), stoneM = material({ map: sc, normalMap: sn }), timberM = material({ map: tc, normalMap: tn })
-  stoneM.color.setHex(0xe2ded8)
-  const list = []
-  for (const plan of plans) {
-    const lod = new T.LOD(), c = scene3(plan.at[0], plan.at[1], plan.at[2])
-    lod.position.set(...c)
-    lod.name = '橋底'
-    for (const fine of [true, false]) {
-      const g = new T.Group(), parts = assemble(plan, bump, { ground, wet, fine })
-      for (const [shape, m] of [[parts.stone, stoneM], [parts.timber, timberM]]) {
-        if (!shape.idx.length) continue
-        const geo = new T.BufferGeometry(), pos = new Float32Array(shape.pos)
-        for (let i = 0; i < pos.length; i += 3) { pos[i] -= c[0]; pos[i + 1] -= c[1]; pos[i + 2] -= c[2] }
-        geo.setAttribute('position', new T.BufferAttribute(pos, 3))
-        geo.setAttribute('uv', new T.BufferAttribute(new Float32Array(shape.uv), 2))
-        geo.setIndex(shape.n > 65535 ? new T.BufferAttribute(new Uint32Array(shape.idx), 1) : new T.BufferAttribute(new Uint16Array(shape.idx), 1))
-        geo.computeVertexNormals()
-        geo.computeBoundingSphere()
-        const mesh = new T.Mesh(geo, m)
-        mesh.castShadow = mesh.receiveShadow = true
-        g.add(mesh)
+  const resources = [sc, sn, tc, tn], list = []
+  try {
+    const bump = relief(new Uint8Array(raw), 256, 130), stoneM = material({ map: sc, normalMap: sn })
+    resources.push(stoneM)
+    const timberM = material({ map: tc, normalMap: tn })
+    resources.push(timberM)
+    stoneM.color.setHex(0xe2ded8)
+    for (const plan of plans) {
+      const lod = new T.LOD(), c = scene3(plan.at[0], plan.at[1], plan.at[2])
+      lod.bridgeReach = plan.reach
+      lod.position.set(...c)
+      lod.name = '橋底'
+      for (const fine of [true, false]) {
+        const g = new T.Group(), parts = assemble(plan, bump, { ground, wet, fine })
+        for (const [shape, m] of [[parts.stone, stoneM], [parts.timber, timberM]]) {
+          if (!shape.idx.length) continue
+          const geo = new T.BufferGeometry(), pos = new Float32Array(shape.pos)
+          for (let i = 0; i < pos.length; i += 3) { pos[i] -= c[0]; pos[i + 1] -= c[1]; pos[i + 2] -= c[2] }
+          resources.push(geo)
+          geo.setAttribute('position', new T.BufferAttribute(pos, 3))
+          geo.setAttribute('uv', new T.BufferAttribute(new Float32Array(shape.uv), 2))
+          geo.setIndex(shape.n > 65535 ? new T.BufferAttribute(new Uint32Array(shape.idx), 1) : new T.BufferAttribute(new Uint16Array(shape.idx), 1))
+          geo.computeVertexNormals()
+          geo.computeBoundingSphere()
+          const mesh = new T.Mesh(geo, m)
+          mesh.castShadow = mesh.receiveShadow = true
+          g.add(mesh)
+        }
+        lod.addLevel(g, fine ? 0 : plan.reach + reachByTier.high)
+        await new Promise((r) => setTimeout(r, 0)) // 一座一座蓋，不讓畫面停住
       }
-      lod.addLevel(g, fine ? 0 : plan.reach + 55)
-      await new Promise((r) => setTimeout(r, 0)) // 一座一座蓋，不讓畫面停住
+      list.push(lod)
     }
-    scene.add(lod)
-    list.push(lod)
+    setBridgeQuality(list, quality())
+    for (const lod of list) scene.add(lod)
+    return list
+  } catch (error) {
+    for (const lod of list) if (lod.parent === scene) scene.remove(lod)
+    for (const obj of resources) obj.dispose()
+    throw error
   }
-  return list
 }
 export { Shape }

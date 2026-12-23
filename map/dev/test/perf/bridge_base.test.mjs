@@ -62,3 +62,15 @@ test('石台、引道的面都朝外：頂面朝上、側牆朝橋外，從外�
     }
   }
 })
+test('石台背面有牆：引道比石台窄，從兩旁看不進石台裡面', () => {
+  for (const fine of [true, false]) {
+    const { stone: S } = assemble({ at: [600, 550, 10], reach: 30, seed: 3, piers: [], ramps: [], ends: [{ at: [600, 550], dir: [1, 0], len: 4, half: 2.85, top: () => 9.7 }] }, bump, { ground: () => 4, wet, fine })
+    const P = (j) => [S.pos[j * 3] + 600, 550 - S.pos[j * 3 + 2], S.pos[j * 3 + 1]], tris = []
+    for (let i = 0; i < S.idx.length; i += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => P(S.idx[i + k])), e = b.map((v, k) => v - a[k]), f = c.map((v, k) => v - a[k])
+      if (e[1] * f[2] - e[2] * f[1] < 0) tris.push([a, b, c]) // 朝橋外
+    }
+    const hit = (y, h) => tris.some(([a, b, c]) => { if (Math.max(a[0], b[0], c[0]) > 600) return false; const w = (p, q) => (q[1] - p[1]) * (h - p[2]) - (q[2] - p[2]) * (y - p[1]), A = w(a, b), B = w(b, c), C = w(c, a); return (A >= 0 && B >= 0 && C >= 0) || (A <= 0 && B <= 0 && C <= 0) })
+    for (let h = 4.2; h < 9.6; h += 0.37) for (const o of [-2.8, -2.4, -1, 0, 1.3, 2.4, 2.8]) assert.ok(hit(550 + o, h), `橫向 ${o} 高 ${h}`)
+  }
+})

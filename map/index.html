@@ -10,11 +10,11 @@
  const q=new URLSearchParams(location.search),n=new URLSearchParams();for(const k of keep)if(q.has(k))n.set(k,q.get(k));
  const t=n.toString();history.replaceState(history.state,'',location.pathname+(t?'?'+t:'')+location.hash)
 }catch(e){}})()</script>
-<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=15baf0408c","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=ace79f792b","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=fc5c0cf654","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=9546ece964","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=3860bd52ae","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=82c360fc3d","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=8a5f20f7e0","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=6d896ab2cb","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=24914fffad","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=cc2a6c4337","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=6c6c50ec4f","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=d426d8dc98","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=15ded3df98","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=6bc67942d3","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=b00b33c54c","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=020d199dfa","./mp/account.mjs":"./mp/account.mjs?v=861ba0fa47","../js/sb/client.js":"../js/sb/client.js?v=ac60506a07","../js/sb/config.js":"../js/sb/config.js?v=384cb02439","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=0b78310fbc","./mp/progress.mjs":"./mp/progress.mjs?v=3142817ec0","./mp/backup.mjs":"./mp/backup.mjs?v=cbf700ee2c","./dev/render/bridge_base.mjs":"./dev/render/bridge_base.mjs?v=7258e7be6c","./dev/render/waterfall.mjs":"./dev/render/waterfall.mjs?v=b8bdca85fc","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=2b325070eb","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=1a546c151f","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=c5c97f291c","./dev/render/ambient.mjs":"./dev/render/ambient.mjs?v=bc6c4ae918","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=19f73f5dba","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=dfef79ff5e","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=e6f235fe6c","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=ee36244eec","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=8d20f82a6c","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=4853a447ae","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=1d4a9d500b","./dev/render/meadow.mjs":"./dev/render/meadow.mjs?v=2cf2de1f6b","./dev/render/leaves.mjs":"./dev/render/leaves.mjs?v=57a0763d0c","./dev/render/vista.mjs":"./dev/render/vista.mjs?v=67541f7f17","./dev/render/airlife.mjs":"./dev/render/airlife.mjs?v=f411a8644c","./dev/render/ivy.mjs":"./dev/render/ivy.mjs?v=5f8e5a3963","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=a7c9799af1","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=9bdd28f681","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=c9226603bd","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=29656e8d9f","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=29379a9c36","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=25f48df2fb","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=212a43c98d","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=f7f84362c0","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=583e4a7438","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=2ad18d671f","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=e3ae2f4ef7","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=3140a339fd","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=3ae700099f","../js/core.js":"../js/core.js?v=1bc7248087","../js/places07.js":"../js/places07.js?v=41d72ba11a","../js/data08.js":"../js/data08.js?v=e55fcb8630","../js/places08.js":"../js/places08.js?v=c720c89ce5","../js/spawns08.js":"../js/spawns08.js?v=2cc1dedc8d","../js/land08.js":"../js/land08.js?v=042a4e04a6","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=22d5a12bd5","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=9fca192a71","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=886ef179f8","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=30350e68ba","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=80ba8936f3","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=53865ac7ac","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=63c29e3310","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=aeefb30ee8","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=32fceb85e6","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=d79f22ae80","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=e74c51c54d","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=6125812df5","./dev/render/enchant_rich.mjs":"./dev/render/enchant_rich.mjs?v=0c9e43797c","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=288bd4a838","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=86fb5c7905","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=21ccf011e9","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=340b66fbb5","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=d6673b60ee","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=1f9e8ed722","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=4d3aa9e9d9","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=1319bef85d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=75d46bf66d","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=5f1b0d85ca","./dev/game/input.mjs":"./dev/game/input.mjs?v=2c26d58143","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=84bfb00408","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=30c7b9bca0","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=5c1c55a589","../js/arsenal.js":"../js/arsenal.js?v=3c09ba99a4","../js/data06.js":"../js/data06.js?v=e27217ab8f","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=878e5ad07e","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=876a1cdf16","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=b058a7d36b","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=144c3caa90","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=ae5448fb19","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=0cc359bd1e","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=e69b3ced1d","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=4f0dc6a646","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=953829726d","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=fa5ed9edf1","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=8da00e00a1","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=fe6a558038","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=f307f9fea7","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=205abf5396","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=757afec47c","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=708f2f85df","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=257af7fbf8","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=97e2dfdf06","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=4e706e55c2","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=051ef49fd5","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=e7f4a487d6","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=0111b265f2","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=8e91704392","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=779e52ea0a","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=8753b2db66","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=5b46629fb3","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=0bc78df714","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=a3a23e68de","./dev/game/marsh_motion.mjs":"./dev/game/marsh_motion.mjs?v=49a40c3920","./dev/game/marsh_rig.mjs":"./dev/game/marsh_rig.mjs?v=76fbcb2aa0","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=a7fc71106e","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=5c600c2c46","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=25baf612f9","./mp/mp.js":"./mp/mp.js?v=da9d25b348","./mp/chat.mjs":"./mp/chat.mjs?v=292c4ac06d","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=d74e74703a","./mp/save.js":"./mp/save.js?v=8d3ecdc8f3","./mp/entry.mjs":"./mp/entry.mjs?v=0fee72c140","../js/sb/db.js":"../js/sb/db.js?v=97a45b31db","./mp/room.js":"./mp/room.js?v=336c79b27a","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=33353f4c8b","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=7c9c8a046b","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=62d9b1186f","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=d7a277e776","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=9455b5481f","./mp/mobview.mjs":"./mp/mobview.mjs?v=22619eb347","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=d40c6bc18c","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=3d8d580465","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=d358b34061","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=a80e990bb3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=0647bd3907","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=e9f5369b0c","./dev/render/look.mjs":"./dev/render/look.mjs?v=d0e46a0103","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=9cf09b5292","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=089813cd7b","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=ec3b7f59a7","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=e08ab4885c","./dev/render/character_look.mjs":"./dev/render/character_look.mjs?v=84da5d16ac","./dev/render/town_lights.mjs":"./dev/render/town_lights.mjs?v=a35e1ce093","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=a528d1fa54","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=891b60352e","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=1075815c17","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=a52e1f66ac","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=15ce73b116","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=83b86edfe2","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=f8c8a1af53"}}</script></template>
+<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=15baf0408c","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=ace79f792b","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=fc5c0cf654","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=9546ece964","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=3860bd52ae","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=82c360fc3d","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=8a5f20f7e0","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=6d896ab2cb","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=24914fffad","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=cc2a6c4337","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=6c6c50ec4f","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=d426d8dc98","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=15ded3df98","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=6bc67942d3","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=b00b33c54c","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=020d199dfa","./mp/account.mjs":"./mp/account.mjs?v=861ba0fa47","../js/sb/client.js":"../js/sb/client.js?v=ac60506a07","../js/sb/config.js":"../js/sb/config.js?v=384cb02439","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=0b78310fbc","./mp/progress.mjs":"./mp/progress.mjs?v=3142817ec0","./mp/backup.mjs":"./mp/backup.mjs?v=cbf700ee2c","./dev/render/bridge_base.mjs":"./dev/render/bridge_base.mjs?v=4dbe0ab70d","./dev/render/waterfall.mjs":"./dev/render/waterfall.mjs?v=b5052fede6","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=2b325070eb","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=1a546c151f","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=c5c97f291c","./dev/render/ambient.mjs":"./dev/render/ambient.mjs?v=bc6c4ae918","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=a45dbd6820","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=dfef79ff5e","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=e6f235fe6c","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=ee36244eec","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=8d20f82a6c","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=4853a447ae","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=1d4a9d500b","./dev/render/meadow.mjs":"./dev/render/meadow.mjs?v=2cf2de1f6b","./dev/render/leaves.mjs":"./dev/render/leaves.mjs?v=57a0763d0c","./dev/render/vista.mjs":"./dev/render/vista.mjs?v=67541f7f17","./dev/render/airlife.mjs":"./dev/render/airlife.mjs?v=f411a8644c","./dev/render/ivy.mjs":"./dev/render/ivy.mjs?v=5f8e5a3963","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=a7c9799af1","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=9bdd28f681","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=c9226603bd","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=29656e8d9f","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=29379a9c36","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=25f48df2fb","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=212a43c98d","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=f7f84362c0","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=583e4a7438","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=2ad18d671f","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=e3ae2f4ef7","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=3140a339fd","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=3ae700099f","../js/core.js":"../js/core.js?v=1bc7248087","../js/places07.js":"../js/places07.js?v=41d72ba11a","../js/data08.js":"../js/data08.js?v=e55fcb8630","../js/places08.js":"../js/places08.js?v=c720c89ce5","../js/spawns08.js":"../js/spawns08.js?v=2cc1dedc8d","../js/land08.js":"../js/land08.js?v=042a4e04a6","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=22d5a12bd5","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=9fca192a71","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=886ef179f8","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=30350e68ba","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=80ba8936f3","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=53865ac7ac","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=63c29e3310","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=aeefb30ee8","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=32fceb85e6","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=d79f22ae80","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=e74c51c54d","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=6125812df5","./dev/render/enchant_rich.mjs":"./dev/render/enchant_rich.mjs?v=0c9e43797c","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=288bd4a838","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=86fb5c7905","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=21ccf011e9","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=340b66fbb5","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=d6673b60ee","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=1f9e8ed722","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=4d3aa9e9d9","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=1319bef85d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=75d46bf66d","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=5f1b0d85ca","./dev/game/input.mjs":"./dev/game/input.mjs?v=2c26d58143","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=84bfb00408","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=30c7b9bca0","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=5c1c55a589","../js/arsenal.js":"../js/arsenal.js?v=3c09ba99a4","../js/data06.js":"../js/data06.js?v=e27217ab8f","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=878e5ad07e","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=876a1cdf16","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=b058a7d36b","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=144c3caa90","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=ae5448fb19","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=0cc359bd1e","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=e69b3ced1d","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=4f0dc6a646","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=953829726d","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=fa5ed9edf1","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=8da00e00a1","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=fe6a558038","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=f307f9fea7","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=205abf5396","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=757afec47c","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=708f2f85df","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=257af7fbf8","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=97e2dfdf06","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=4e706e55c2","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=051ef49fd5","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=e7f4a487d6","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=0111b265f2","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=8e91704392","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=779e52ea0a","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=8753b2db66","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=5b46629fb3","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=0bc78df714","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=a3a23e68de","./dev/game/marsh_motion.mjs":"./dev/game/marsh_motion.mjs?v=49a40c3920","./dev/game/marsh_rig.mjs":"./dev/game/marsh_rig.mjs?v=76fbcb2aa0","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=a7fc71106e","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=5c600c2c46","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=25baf612f9","./mp/mp.js":"./mp/mp.js?v=da9d25b348","./mp/chat.mjs":"./mp/chat.mjs?v=292c4ac06d","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=d74e74703a","./mp/save.js":"./mp/save.js?v=8d3ecdc8f3","./mp/entry.mjs":"./mp/entry.mjs?v=0fee72c140","../js/sb/db.js":"../js/sb/db.js?v=97a45b31db","./mp/room.js":"./mp/room.js?v=336c79b27a","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=33353f4c8b","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=7c9c8a046b","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=62d9b1186f","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=d7a277e776","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=9455b5481f","./mp/mobview.mjs":"./mp/mobview.mjs?v=22619eb347","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=d40c6bc18c","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=3d8d580465","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=d358b34061","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=a80e990bb3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=0647bd3907","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=e9f5369b0c","./dev/render/look.mjs":"./dev/render/look.mjs?v=d0e46a0103","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=9cf09b5292","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=089813cd7b","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=ec3b7f59a7","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=e08ab4885c","./dev/render/character_look.mjs":"./dev/render/character_look.mjs?v=84da5d16ac","./dev/render/town_lights.mjs":"./dev/render/town_lights.mjs?v=a35e1ce093","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=a528d1fa54","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=891b60352e","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=1075815c17","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=a52e1f66ac","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=15ce73b116","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=83b86edfe2","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=f8c8a1af53"}}</script></template>
 <script>
 // 同一份發行包供兩站使用。保留檔案所屬目錄，模組內相對 import 和 import.meta.url 才能照舊解析。
 const rcPages=/(^|\.)realmclimb\.pages\.dev$/.test(location.hostname)   /* 正式站與預覽站（preview.realmclimb.pages.dev）都走版本快取路徑 */
-const rcMusicVersions={"bgm/act2_east_misty_farmland_full.mp3":"780b3764249c6b1a","bgm/act2_ending_full.mp3":"952c7c13750f97f8","bgm/act2_sneak_lamp_tower_full.mp3":"207618758132f686","bgm/act2_storm_boss_full.mp3":"919dbcf36f3265e9","bgm/act2_water_gate_ancient_full.mp3":"8996c5b3a339c590","bgm/battle_fangs_in_the_grass_full.mp3":"5a94d08921816805","bgm/battle_steel_and_wildblood_full.mp3":"8340baa813cf0550","bgm/elite_night_hook_full.mp3":"50c9618abc230cea","bgm/ending_chapter_one_full.mp3":"480eb316da96b07e","bgm/laite_majestic_full.mp3":"3d2932bb8a64ad44","bgm/meadow_grassland_air_full.mp3":"9ac331f17366f248","bgm/salo_open_grassland_full.mp3":"73653aaac6fc40d1","bgm/title_theme_full.mp3":"39d674a532371680","bgm/town_ember_harbor_full.mp3":"d1a5d1af27b32f19"}
+const rcMusicVersions={"bgm/act2_east_misty_farmland_full.mp3":"780b3764249c6b1a","bgm/act2_ending_full.mp3":"952c7c13750f97f8","bgm/act2_sneak_lamp_tower_full.mp3":"207618758132f686","bgm/act2_storm_boss_full.mp3":"919dbcf36f3265e9","bgm/act2_water_gate_ancient_full.mp3":"8996c5b3a339c590","bgm/act3_reed_bay_full.mp3":"474309fabbea03c3","bgm/battle_fangs_in_the_grass_full.mp3":"5a94d08921816805","bgm/battle_steel_and_wildblood_full.mp3":"8340baa813cf0550","bgm/elite_night_hook_full.mp3":"50c9618abc230cea","bgm/ending_chapter_one_full.mp3":"480eb316da96b07e","bgm/highland_cliffs_full.mp3":"601301e9cde0ada2","bgm/laite_majestic_full.mp3":"3d2932bb8a64ad44","bgm/meadow_grassland_air_full.mp3":"9ac331f17366f248","bgm/mislin_misty_firs_full.mp3":"c6e95402f16fc0c7","bgm/salo_open_grassland_full.mp3":"73653aaac6fc40d1","bgm/title_theme_full.mp3":"39d674a532371680","bgm/town_ember_harbor_full.mp3":"d1a5d1af27b32f19","bgm/town_night_full.mp3":"6f1a9cda523c0344"}
 function rcVersioned(path){
  if(!rcPages)return path
  const hash=rcMusicVersions[path]
@@ -828,8 +828,12 @@ function waterAt(X,Y){let s=-1e9;const o=TIDE[tide];
 
 // ===================== 網格 =====================
 const R=2.5,NX=481,NY=441;const G=new Float32Array(NX*NY),RG=new Int8Array(NX*NY),AW=new Float32Array(NX*NY*4),AW2=new Float32Array(NX*NY*2),SL=new Float32Array(NX*NY);const SLV=new Float32Array(NX*NY);
+let bankPatch=null;
 function gridH(X,Y){const gx=CL(X/R,0,NX-1.001),gy=CL(Y/R,0,NY-1.001);const i=gx|0,j=gy|0,fx=gx-i,fy=gy-j;const k=j*NX+i;
- return L(L(G[k],G[k+1],fx),L(G[k+NX],G[k+NX+1],fx),fy)}
+ const h=L(L(G[k],G[k+1],fx),L(G[k+NX],G[k+NX+1],fx),fy),p=bankPatch;
+ if(!p||i<p.x||i>=p.x+p.w||j<p.y||j>=p.y+p.h)return h;
+ const extra=p.excess[(j-p.y)*p.w+i-p.x];
+ return extra?h-extra*Math.min(fx*fy,(1-fx)*(1-fy)):h}
 const gk=(X,Y)=>CL(Math.round(Y/R),0,NY-1)*NX+CL(Math.round(X/R),0,NX-1);
 function slopeAt(X,Y){return SL[gk(X,Y)]}
 function slopeV(X,Y){return SLV[gk(X,Y)]}   // 擺放植被、石頭用（見 buildTerrain）
@@ -966,9 +970,10 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='a2a27422b51f1d01'
+const TERRAIN_KEY='58a8b455797ac19a'
 let terrainStore, terrainBytes
 function buildTerrain(){
+ bankPatch=null;
  colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
  const layers=[G,RG,SL,AW,AW2,colNat,colZone]
  if(terrainStore&&terrainStore.tide!==tide)terrainStore=null
@@ -1267,8 +1272,9 @@ void main(){
  float F=.02+.98*pow(1.-max(dot(N,V),0.),5.); col*=1.-.28*uWc; col=mix(col,mix(vec3(.80,.89,.95),vec3(.52,.57,.6),uWc),F*.55);   // 12-18 天氣：陰天水面倒映灰天、水色變暗
  float hl=smoothstep(.62,.82,max(l1,l2))*(.05+.95*near); vec3 Rf=reflect(-uSun,N); float s=pow(max(dot(Rf,V),0.),20.);
  col+=hl*(.08+.85*s)*vec3(1.,.97,.9)*(1.-.85*uWc);
- // 太陽倒影的銳利亮點與碎光
- float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?(uQ>2.5?smoothstep(.64,.86,l1*.62+l2*.38)*(1.-smoothstep(11.,31.,cd)):step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453)))*pow(sd,24.)*1.2:0.));
+ // 太陽倒影的銳利亮點與碎光。只有中檔的隨機格點在入夜後隨近景收掉。
+ float gridFade=(uQ>.5 && uQ<1.5)?mix(1.,near,riverNight):1.;
+ float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?(uQ>2.5?smoothstep(.64,.86,l1*.62+l2*.38)*(1.-smoothstep(11.,31.,cd)):gridFade*step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453)))*pow(sd,24.)*1.2:0.));
  if(uQ>1.5){
   // 薄水保留底色。夜裡先壓低日光，再由實際光源加回反射。
   float thin=1.-smoothstep(.08,1.45,dep);
@@ -1276,6 +1282,10 @@ void main(){
   col*=mix(vec3(1.),vec3(.17,.23,.32),riverNight);
   // 岸景已吃過夜色。保留微弱天光，暗牆倒影不會再次乘暗到全黑。
   col+=vec3(.008,.016,.027)*riverNight*(.68+.29*F+.17*gsum.x);
+ }else{
+  // 中低畫質沒有實景倒影，日光碎亮和白天的水色也要跟著夜色收暗
+  col*=mix(vec3(1.),vec3(.2,.27,.37),riverNight);
+  col+=vec3(.006,.013,.023)*riverNight*(.7+.6*F);
  }
  float fm=texture2D(tF,p*.51+fd*uT*sp*.18).r, fm2=texture2D(tF,p*.23-fd*uT*sp*.10+vec2(.5,.3)).r;
  // look 與 surfaces 會在混色前疊加浪峰。所有畫質共用最後一道水側遮罩，浪峰也不能越界。
@@ -1302,10 +1312,15 @@ void main(){
 #include <fog_fragment>
 }`});
 // 倒影用哪一片水：看畫面裡哪個水位佔得最多。不能拿視線碰到的第一片水，那可能是瀑布腳下的陡坡段（12-23 Astra）
-const waterLook=new THREE.Vector3(),WATER_FAN=[-.62,-.31,0,.31,.62],WATER_FAR=[3,7,13,22,36,58,92,140],WATER_PICK={level:-1e9,wait:0,bins:[]};
+const waterLook=new THREE.Vector3(),WATER_FAN=[-.62,-.31,0,.31,.62],WATER_FAR=[3,7,13,22,36,58,92,140],WATER_PICK={level:-1e9,wait:0,bins:[],eye:new THREE.Vector3(),dir:new THREE.Vector3()};
+function resetWaterPick(){WATER_PICK.wait=0;WATER_PICK.level=-1e9}
 waterMat.userData.level=()=>{
- const W=WATER_PICK;if(W.wait-->0)return W.level;W.wait=5;
- const x=camera.position.x+600,y=550-camera.position.z,bins=W.bins;bins.length=0;camera.getWorldDirection(waterLook);
+ const W=WATER_PICK;camera.getWorldDirection(waterLook);
+ // 與上次取樣的鏡位比較，移動 3 公尺或轉過 20 度就重選，不沿用舊水位的優先權。
+ if(W.eye.distanceToSquared(camera.position)>=9||W.dir.dot(waterLook)<Math.cos(Math.PI/9))resetWaterPick();
+ if(W.wait>0){W.wait--;return W.level}
+ W.wait=5;W.eye.copy(camera.position);W.dir.copy(waterLook);
+ const x=camera.position.x+600,y=550-camera.position.z,bins=W.bins;bins.length=0;
  const yaw=Math.atan2(waterLook.x,-waterLook.z),wide=Math.atan(Math.tan(camera.fov*Math.PI/360)*camera.aspect)/.62;
  for(const f of WATER_FAN)for(const d of WATER_FAR){
   const X=x+Math.sin(yaw+f*wide)*d,Y=y+Math.cos(yaw+f*wide)*d,h=waterAt(X,Y);
@@ -1322,10 +1337,24 @@ const waterBase=waterMat.fragmentShader;
 let waterPlus,mirrorShader,waterActivity,waterTide,waterfall=null;
 // 惠斯崖瀑布（12-23 製作人：遠看只是一片貼在崖上的薄片）。抓不到檔案就沿用原本的斜水面
 // 橋底換成製作人設定圖的石砌橋台與木排架；載不到時留著原本的簡單版
+let bridgeQuality=null,bridgeBatch=null;
+function releaseBridgeFallback(){
+ // boxG、木石材質與貼圖共用，只收回這一批獨有的圓柱、斜板和合批資源。
+ for(const o of bridgeOld){
+  scene.remove(o);
+  if(o.geometry!==boxG&&(o.geometry.isCylinderGeometry||o.geometry.type==='CylinderGeometry'||o.geometry.userData?.mergeOK))o.geometry.dispose()
+ }
+ bridgeOld.length=0;
+ if(bridgeBatch){
+  const {mesh,geometry,material}=bridgeBatch;bridgeBatch=null;
+  scene.remove(mesh);geometry.dispose();material.dispose()
+ }
+}
 function buildBridgeBases(){import('./dev/render/bridge_base.mjs').then(async m=>{
- const wet=(x,y)=>{const t=tide;tide='high';const w=waterAt(x,y);tide=t;return w>gridH(x,y)?w:-1e9};
- await m.createBridgeBases(THREE,scene,BRPLAN,{ground:gridH,wet,material:mPhong});
- for(const o of bridgeOld)scene.remove(o);   // 含攀繩點的簡單版const o=scene.getObjectByName('bridgeBase');if(o)o.visible=false
+ const wet=(x,y)=>{const t=tide;tide='high';try{const w=waterAt(x,y);return w>gridH(x,y)?w:-1e9}finally{tide=t}};
+ const list=await m.createBridgeBases(THREE,scene,BRPLAN,{ground:gridH,wet,material:mPhong,quality:()=>QN});
+ bridgeQuality=()=>m.setBridgeQuality(list,QN);bridgeQuality();
+ releaseBridgeFallback()
 }).catch(e=>console.warn('橋底模型未載入，沿用簡單版',e&&e.message))}
 function buildWaterfall(){import('./dev/render/waterfall.mjs').then(async m=>{waterfall=await m.createWaterfall(THREE,scene,{ground:gridH,waterAt,uniforms:WU});WU.uFall.value=1}).catch(e=>console.warn('瀑布未載入，沿用原本水面',e&&e.message))}
 function updateWater(dt){
@@ -1336,7 +1365,7 @@ function updateWater(dt){
   for(const fx of FXR){fx.t=fx.life;fx.m.visible=false}
  }
  for(const w of waters)if(w.curtain)w.curtain.visible=!!Q.hq&&!WU.uFall.value;
- waterfall?.update(camera);
+ waterfall?.update(camera,QN==='low');
  const river=waterMat.uniforms;
  if(river.riverSun){
   const shadow=sun.shadow,live=QN==='extreme'&&renderer.shadowMap.enabled&&!qLost&&shadow?.map?.texture
@@ -1460,6 +1489,7 @@ function setTide(t,quiet){
  // 主線 03 可在非低潮拓印。轉潮前先記下狀態，因為 QST.tide 會立即解讀拓印。
  const stone=!quiet&&t==='low'&&tide!==t?QST?.view():null
  if(!quiet&&TIDE[t]>TIDE[tide])window.RC_AUDIO?.play('risingTide')
+ if(t!==tide)resetWaterPick();
  tide=t;syncMailBoat?.();towerLamps();const o=TIDE[t];
  // 自動轉潮與手動切潮共用同一處更新，讓互動提示與任務狀態同步。
  if(QST?.tide(t)&&qMk?.on==='interact')qMarker(qMk);
@@ -1582,11 +1612,60 @@ function smoothBanks(x0,y0,x1,y1){
  const lines=[ROUTES.ring,ROUTES.fall,ROUTES.water].map(r=>r.P);
  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const n=(j-j0)*W+i-i0,X=i*R,Y=j*R,gx=mean(i+1,j)-mean(i-1,j),gy=mean(i,j+1)-mean(i,j-1),l=Math.hypot(gx,gy),steep=l/(2*R);
   let d=99;for(const P of lines)d=Math.min(d,near(P,X,Y).d);for(const[ax,ay,bx,by,w]of bridgePlans)d=Math.min(d,near([[ax,ay],[bx,by]],X,Y).d-w/2);
-  keep[n]=SS(.45,.75,steep)*SS(3,8,d)*SS(0,10,Math.min(X-x0,x1-X,Y-y0,y1-Y));dir[n*2]=-gy/(l||1);dir[n*2+1]=gx/(l||1)}
+  keep[n]=SS(.45,.75,steep)*SS(3,8,d)*SS(0,10,Math.min(X-x0,x1-X,Y-y0))*SS(0,1,y1-Y);dir[n*2]=-gy/(l||1);dir[n*2+1]=gx/(l||1)}
+ const original=G.slice();
+ bankPatch=null;
  for(let t=0;t<5;t++){
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const n=(j-j0)*W+i-i0,k=j*NX+i;if(!keep[n]){out[n]=G[k];continue}
    const u=dir[n*2]*R,v=dir[n*2+1]*R,X=i*R,Y=j*R,m=(2*G[k]+1.6*(gridH(X+u,Y+v)+gridH(X-u,Y-v))+gridH(X+2*u,Y+2*v)+gridH(X-2*u,Y-2*v))/7.2;out[n]=L(G[k],m,keep[n])}
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)G[j*NX+i]=out[(j-j0)*W+i-i0]}
+ // 沿等高線限制二階差分。南端斜切高岸，原先十公尺淡出會把最後三列鎖死，改在界內最後一公尺淡出。遇到已達位移上限的格點，將剩下的彎折分散到兩旁。
+ // 緩坡抬升限 25 cm，受陡岸牽動的鄰點可向下讓出最多 3 m。立壁削低最多 8 m、填高最多 4 m。保留道路和橋頭原本的保護範圍。
+ const offsets=new Int32Array(N),limits=new Float32Array(N),active=[];
+ for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
+  const n=(j-j0)*W+i-i0,k=j*NX+i;
+  offsets[n]=k;
+  const s=Math.hypot(original[k+1]-original[k-1],original[k+NX]-original[k-NX])/(2*R);
+  limits[n]=Math.min(1,keep[n]*1.5)*(0.25+7.75*SS(.85,2.4,s));
+  G[k]=original[k]+CL(G[k]-original[k],-limits[n],Math.min(limits[n],4));
+  if(s<1.15||!keep[n]||i===i0||i===i1||j===j0||j===j1)continue;
+  const u=dir[2*n],v=dir[2*n+1],a=Math.abs(u),b=Math.abs(v),p=Math.sign(u),q=Math.sign(v)*W;
+  active.push([n,p,q,a*(1-b)*.5,b*(1-a)*.5,a*b*.5,a+b-a*b])
+ }
+ const velocity=new Float32Array(N);
+ // 先消除密集小褶，再提高大折角的權重。每輪都投影回原始高度的允許區間。
+ const touched=new Set();
+ for(const [n,p,q] of active)for(const m of [0,p,-p,q,-q,p+q,-p-q])touched.add(n+m);
+ const affected=Int32Array.from(touched);
+ for(let pass=0;pass<100;pass++){
+  out.fill(0);
+  for(const [n,p,q,a,b,c,d] of active){
+   const pair=m=>G[offsets[n+m]]+G[offsets[n-m]];
+   const diff=d*G[offsets[n]]-a*pair(p)-b*pair(q)-c*pair(p+q);
+   const t=Math.abs(diff);
+   const e=pass<20?CL(diff,-.9,.9)*.4:Math.sign(diff)*(0.09*Math.min(t,.65)+.29*CL(t-0.4,0,1.1)+0.75*CL(t-1.55,0,.45));
+   out[n]-=d*e;
+   out[n+p]+=a*e;out[n-p]+=a*e;
+   out[n+q]+=b*e;out[n-q]+=b*e;
+   out[n+p+q]+=c*e;out[n-p-q]+=c*e
+  }
+  for(const n of affected)if(out[n]){
+   const k=offsets[n];
+   const prev=G[k];
+   G[k]=original[k]+CL(G[k]+out[n]+(pass>=20?.68:0)*velocity[n]-original[k],-Math.max(limits[n],3*keep[n]),Math.min(limits[n],4));
+   velocity[n]=G[k]-prev
+  }
+ }
+ // 雙線性高度與兩個地形三角面的差是混合差分乘 min(u*v,(1-u)*(1-v))。
+ // 只扣掉平滑新增的誤差，格線上修正量為零。包括岸區邊界外共用頂點的格子。
+ const excess=new Float32Array((W+1)*(j1-j0+2));
+ bankPatch={x:i0-1,y:j0-1,w:W+1,h:j1-j0+2,excess};
+ const skew=(g,k)=>g[k]+g[k+NX+1]-g[k+1]-g[k+NX];
+ for(let j=j0-1;j<=j1;j++)for(let i=i0-1;i<=i1;i++){
+  const k=j*NX+i,d=skew(G,k),max=Math.abs(skew(original,k));
+  if(Math.abs(d)>max)excess[(j-j0+1)*(W+1)+i-i0+1]=d-Math.sign(d)*max
+ }
+
 }
 function gradeBanks(ax,ay,bx,by,width,ta,tb){
  const len=Math.hypot(bx-ax,by-ay),u=(bx-ax)/len,v=(by-ay)/len;
@@ -1908,11 +1987,18 @@ function buildObjects(){
    // 12-23 換成製作人建好的棚屋 HU1（門高約 2.4 m、牆寬 4.3 m，碰撞沿用同尺寸的盒子）；模型載不到就看得到原本的簡單版
    const g=house(X,Y,4.5,4,2.4,a,mats.roof2);PLACE.push({k:'HU1',X,Y,a,g,fb:()=>{}})}}
  // 法倫谷巨倒木（橫跨伯恩溪，12-23 換成照製作人定稿建的 LOG1）
- for(const g of LOGS){const S=LOG_S,top=u=>g.h+g.k*u,c=Math.cos(g.a),k=Math.sin(g.a);PLACE.push({k:'LOG1',X:g.x,Y:g.y,log:g,fb:()=>{const m=sh(new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.65,46*S,12),mats.wood));m.position.copy(E(g.x,g.y,g.h-1.6));m.rotation.set(0,g.a,Math.PI/2+Math.atan(g.k),'YZX');scene.add(m)}});
+ for(const g of LOGS){const S=LOG_S,top=u=>g.h+g.k*u,c=Math.cos(g.a),k=Math.sin(g.a);const stumps=[[-7.1,1.7,.33,-.5,.9],[-6.5,1.75,.28,.6,1.5],[-5.87,1.82,.25,1.2,2.12],[9.1,-1.7,.33,-.5,.7],[9.9,-1.82,.25,.4,1.45]];
+  const fallback=new THREE.Group();scene.add(fallback);
+  const part=(mesh,u,v,y)=>{const [X,Y]=logAt(g,u,v);mesh.position.copy(E(X,Y,top(u)+y));fallback.add(sh(mesh));return mesh};
+  part(new THREE.Mesh(new THREE.CylinderGeometry(1.42,1.68,44*S,12),mats.wood),0,0,-1.57).rotation.set(0,g.a,Math.atan(g.k)-Math.PI/2,'YZX');
+  part(new THREE.Mesh(new THREE.BoxGeometry(44*S,.22,2.64),mats.wood),0,0,-.11).rotation.set(0,g.a,Math.atan(g.k),'YXZ');
+  // 兩根枝樁沿碰撞分段，保留走道淨寬。
+  for(const[q,z,r,y0,y1]of stumps)part(new THREE.Mesh(new THREE.CylinderGeometry(.88*r*S,1.1*r*S,(y1-y0)*S,8),mats.wood),q*S,-z*S,(y0+y1)*S/2);
+  PLACE.push({k:'LOG1',X:g.x,Y:g.y,log:g,g:fallback,fb:()=>{fallback.visible=true}});
   // 樹幹每 2 m 一段，上下緣照模型量：走在谷底可以從下面穿過
   for(let q=-22;q<22;q+=2){const n=(q+22)/44,u=(q+1)*S,[X,Y]=logAt(g,u);colBox(X,Y,g.a,S+.03,L(1.86,1.56,n)*S,top(u)-.22,top(u)-L(3.8,3.15,n)*S,1)}
   // 兩根折斷的枝樁斜著長，分段擋人
-  for(const[q,z,rr,y0,y1]of[[-7.1,1.7,.33,-.5,.9],[-6.5,1.75,.28,.6,1.5],[-5.87,1.82,.25,1.2,2.12],[9.1,-1.7,.33,-.5,.7],[9.9,-1.82,.25,.4,1.45]]){const[X,Y]=logAt(g,q*S,-z*S);colCircle(X,Y,rr*S,top(q*S)+y1*S,top(q*S)+y0*S)}
+  for(const[q,z,rr,y0,y1]of stumps){const[X,Y]=logAt(g,q*S,-z*S);colCircle(X,Y,rr*S,top(q*S)+y1*S,top(q*S)+y0*S)}
   // 根盤的粗根（模型座標：前後、右側、上下），翹起的根擋人，主根那塊頂面和土臺接平
   for(const[x0,x1,z0,z1,y0,y1]of[[-26.8,-22,-.25,3,-1.5,2.3],[-26.7,-22,.3,4.8,-2.9,.5],[-26.8,-22,.1,4.2,-6.1,-1.9],[-26.9,-22,-1.5,2.1,-6.9,-2.3],[-26.7,-22,-4.6,-.5,-5.3,-2.2],[-26.8,-22,-4.6,-.8,-2.9,1],[-26.8,-22,-3.7,.2,-1.1,3.1],[-22.8,-18,-2.4,2.4,-5.3,-.34]]){
    const u=(x0+x1)/2*S,v=-(z0+z1)/2*S,[X,Y]=logAt(g,u,v);colBox(X,Y,g.a,(x1-x0)/2*S,(z1-z0)/2*S,top(u)+y1*S,top(u)+y0*S)}
@@ -1921,9 +2007,18 @@ function buildObjects(){
   let e=22*S+1.2;while(e<26&&gridH(...logAt(g,e))<top(22*S)-.1)e+=.2;
   const near=logAt(g,22*S-.9),far=logAt(g,e+.3);boardwalk(...far,...near,2.2,gridH(...far)+.06,top(22*S-.9)+.07)}
  // 沉船（12-23 換成製作人建好的 D95）：斷尾沉在貝洛池底，船頭翹出水面。中潮甲板剛好露出，低潮露半艘，高潮只剩船頭
- {const g=new THREE.Group(),b=gridH(618,742)-.25,a=.5,c=Math.cos(a),k=Math.sin(a);scene.add(g);PLACE.push({k:'D95',X:618,Y:742,a,b,g,fb:()=>{}});
+ {const g=new THREE.Group(),b=gridH(618,742)-.25,a=.5,c=Math.cos(a),k=Math.sin(a);scene.add(g);PLACE.push({k:'D95',X:618,Y:742,a,b,g,fb:()=>{g.visible=true}});
   // 沿船身分段：[離中心, 偏左右, 半長, 半寬, 頂]，由模型截面量出
-  for(const[u,v,hl,hw,h]of[[-7.42,.23,.33,.72,6.3],[-6.75,-.07,.35,1.34,6],[-6,-.15,.4,1.92,5.6],[-5.15,-.14,.45,2.42,5],[-3.95,-.13,.75,3,4.4],[.15,0,3.35,3.22,4.2],[4.55,.05,1.05,3.09,4.2],[6.25,.08,.65,2.95,4.2],[7.33,.06,.42,2.63,4.2]])colBox(618+u*c-v*k,742+u*k+v*c,a,hl,hw,b+h)}
+  const hull=[[-7.42,.23,.33,.72,6.3],[-6.75,-.07,.35,1.34,6],[-6,-.15,.4,1.92,5.6],[-5.15,-.14,.45,2.42,5],[-3.95,-.13,.75,3,4.4],[.15,0,3.35,3.22,4.2],[4.55,.05,1.05,3.09,4.2],[6.25,.08,.65,2.95,4.2],[7.33,.06,.42,2.63,4.2]];
+  g.position.copy(E(618,742,b));g.rotation.y=a;
+  for(const[u,v,hl,hw,h]of hull){
+   colBox(618+u*c-v*k,742+u*k+v*c,a,hl,hw,b+h);
+   const plank=sh(new THREE.Mesh(new THREE.BoxGeometry(hl*2, .2, hw*2),mats.wood));
+   plank.position.set(u,h-.1,-v);g.add(plank);
+   const keel=sh(new THREE.Mesh(new THREE.CylinderGeometry(1,.55,h-.2,4,1,false,Math.PI/4),mats.wood));
+   keel.scale.set(hl*Math.SQRT2,1,hw*Math.SQRT2);keel.position.set(u,(h-.2)/2,-v);g.add(keel)
+  }
+ }
  // 潮位柱、觀測台、白石拱、三柱杉、風車
  for(const[x,y]of[[632,224],[668,462],[760,600],[836,866]]){const ms=[cyl(x,y,gridH(x,y)-2,.45,7,mats.white)];for(let k=0;k<6;k++)ms.push(box(x,y,gridH(x,y)-1+k,.95,.95,.06,mats.dark));PH.tide.push({x,y,ms})}
  {const b=gridH(585,352);PH.obs.push(deck(580,352,592,352,8,b+1,b+1,mats.wood,true,.4));for(const[dx,dy]of[[-5,-3.5],[5,-3.5],[-5,3.5],[5,3.5]])PH.obs.push(cyl(585+dx,352+dy,b-1,.25,2.2,mats.pole))}
@@ -2287,6 +2382,7 @@ function applyModelLevels(lod,levels){
  }
 }
 function qualityRanges(){
+ bridgeQuality?.();
  mountainDetail();
  for(const r of rockLevels)r.im.geometry=Q.hq?r.high:r.low;
  if(groundView.full&&!groundView.low)prepareGround(groundView.full);
@@ -7260,7 +7356,16 @@ async function streamBuildings(progress,requireModel=()=>{},route=null){
   else later.push(s)
  }
  const install=async s=>{
-  try{s.tpl=await mdl(s.n);for(const swap of s.slots)swap()}
+  try{
+   for(let attempt=0;;attempt++){
+    try{s.tpl=await mdl(s.n);break}
+    catch(e){
+     if(!/^(LOG1|D95)f?$/.test(s.n)||attempt>=2)throw e;
+     await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)))
+    }
+   }
+   for(const swap of s.slots)swap()
+  }
   catch(e){console.log('model fail',s.n,e.message)}
   finally{s.slots=null;headers.delete(s.n)}
  };
@@ -7298,7 +7403,10 @@ function mdl(n){
  if(MREG[n])return MREG[n];
  const request=gate(async()=>{const t=await (headers.get(n)??modelText(n));mBytes+=t.length;
   return (await parseLevel('m/'+n+'.json',t)).scene},'m/'+n);
- return MREG[n]=request.then(sc=>toPhong(sc,n))
+ const job=request.then(sc=>toPhong(sc,n));
+ MREG[n]=job;
+ job.catch(()=>{if(MREG[n]===job)delete MREG[n]});
+ return job
 }
 // 地圖其他東西是 Lambert＋線性輸出，模型改成同一套光照（Phong 不反光，保留法線貼圖）
 function toPhong(root,n){root.traverse(o=>{if(!o.isMesh)return;const s=o.material;const m=new THREE.MeshPhongMaterial({map:s.map,specular:0x000000,shininess:0});if(s.alphaTest>0){m.alphaTest=s.alphaTest;m.side=THREE.DoubleSide}   // 蕨葉這類鏤空片
@@ -7335,10 +7443,25 @@ const PROPXY=[];   // 12-12 晚 每個放下的模型（位置＋大約半徑）
 function placeM(tpl,o){const bb=tpl.userData.bb,sz=bb.getSize(new THREE.Vector3());const k=o.s??o.h/sz.y;const ky=o.sy??k;if(o.feet)for(const[a,b,r]of o.feet)PROPXY.push([o.X+a,o.Y+b,r]);else if(o.X!==undefined&&o.Y!==undefined)PROPXY.push([o.X,o.Y,Math.max(sz.x,sz.z)*k*.5]);
  planSite(tpl,o);
  const farProp=o.lod&&o.lod[o.lod.length-1][0]===null?o.lod[o.lod.length-2][0]:null;
- const mk=t=>{const g=new THREE.Group();streamSlot(t,model=>{const c=model.clone();
+ // 近模先到也要填滿其餘空槽，否則鏡頭拉遠會消失。回收近模時只撤下借用的副本。
+ let obj;
+ const waiting=o.fallback?new Map():null;
+ const restore=()=>{if(waiting?.size){
+  for(const g of waiting.keys())g.clear();
+  o.fallback.visible=true
+ }};
+ const mk=t=>{const g=new THREE.Group();
+  if(waiting&&t.stream)waiting.set(g,true);
+  streamSlot(t,model=>{const c=model.clone();
   if(t===farProp&&(!t.stream||!t.stream.other||model===t.stream.tpl))c.traverse(o=>{if(o.isMesh)o.material.userData.farProp=true});
-  c.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);g.clear();g.add(c);detail?.changed(obj)});return g};
- let obj;if(o.lod){obj=new THREE.LOD();for(const[t,d]of o.lod){if(t&&t.lazy){const g=new THREE.Group();g.add(mk(t.mid));const z=LAZY[t.lazy]||(LAZY[t.lazy]={n:t.lazy,mid:t.mid,d:t.d,slots:[],st:0});z.slots.push({g,mk,mid:g.children[0],d:t.d,X:o.X,Y:o.Y,y:0});obj.addLevel(g,d)}else obj.addLevel(t?mk(t):new THREE.Group(),d)}modelLevels.push({lod:obj,levels:o.lod});applyModelLevels(obj,o.lod)}else obj=mk(tpl);
+  c.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);g.clear();g.add(c);
+  if(waiting){
+   waiting.delete(g);
+   if(!t.stream)for(const target of waiting.keys()){target.clear();target.add(c.clone())}
+   if(!waiting.size||!t.stream)o.fallback.visible=false
+  }
+  if(obj)detail?.changed(obj)});return g};
+ if(o.lod){obj=new THREE.LOD();for(const[t,d]of o.lod){if(t&&t.lazy){const g=new THREE.Group();g.add(mk(t.mid));const z=LAZY[t.lazy]||(LAZY[t.lazy]={n:t.lazy,mid:t.mid,d:t.d,slots:[],st:0});z.slots.push({g,mk,restore,mid:g.children[0],d:t.d,X:o.X,Y:o.Y,y:0});obj.addLevel(g,d)}else obj.addLevel(t?mk(t):new THREE.Group(),d)}modelLevels.push({lod:obj,levels:o.lod});applyModelLevels(obj,o.lod)}else obj=mk(tpl);
  if(o.house||o.landmark){
   if(o.landmark)LAZY[o.landmark+'n'].landmark=true
   houseSlots.push({lod:obj,name:o.house||o.landmark,landmark:!!o.landmark,mk,base:obj.levels[0].object,far:obj.levels[1].object})
@@ -7448,7 +7571,7 @@ function trimNear(){
   const z=lazyCold.values().next().value;
   lazyCold.delete(z);lazyBytes-=z.bytes;
   // 重用首次登記的中模節點。即使暫時脫離場景，streamSlot 仍會補齊遲到的中模。
-  for(const sl of z.slots){detail?.changed(sl.g.parent);sl.g.clear();sl.g.add(sl.mid)}
+  for(const sl of z.slots){detail?.changed(sl.g.parent);sl.g.clear();sl.g.add(sl.mid);sl.restore?.()}
   z.tpl.traverse(o=>{if(o.isMesh){textureLevels?.forget(o.material.map);textureLevels?.forget(o.material.normalMap);o.geometry.dispose();o.material.map?.dispose();o.material.normalMap?.dispose();o.material.dispose()}});
   z.warm=null;z.tpl=null;delete MREG[z.n];z.st=0
  }
@@ -7464,7 +7587,7 @@ function requestNear(z,spawn){
  }).finally(()=>{lazyBusy--});
  if(spawn)hqTrack(task);
  task.catch(e=>{
-  console.log('near fail',z.n,e.message);delete MREG[z.n];z.fails=(z.fails||0)+1;
+  console.log('near fail',z.n,e.message);z.fails=(z.fails||0)+1;
   z.st=z.fails>=3?-1:0;z.retry=performance.now()+30000*z.fails
  })
 }
@@ -7912,9 +8035,9 @@ async function placeModels(){
   else if(p.k==='L6G'&&got.L6G){placeM(got.L6G,{X:p.X,Y:p.Y,rot:0,h:39.9,lod:[[got.L6G,0],[got.L6Gf||got.L6G,170]],feet:[[-21,-3,8],[-21,3,8],[21,-3,8],[21,3,8]],drop:.6});p.g.visible=false
    // 首通前界門關著：兩扇石門 L6D、鏡像的 L6E（共用貼圖）左右對稱，中間留 0.7 m 的縫，後面的光從縫裡透出來（界門光縫）
    for(const[o,n]of[[-1,'L6D'],[1,'L6E']])if(got[n])placeM(got[n],{X:p.X+o*7.1,Y:p.Y,rot:0,s:13.85,sy:14.4,lod:[[got[n],0],[got[n+'f']||got[n],150]],feet:[[-4,0,2],[0,0,2],[4,0,2]],drop:.6})}
-  else if(p.k==='D95'&&got.D95){placeM(got.D95,{X:p.X,Y:p.Y,rot:p.a,h:6.32,y:p.b,lod:[[got.D95,0],[got.D95f||got.D95,70]]});p.g.visible=false}
+  else if(p.k==='D95'&&got.D95){placeM(got.D95,{fallback:p.g,X:p.X,Y:p.Y,rot:p.a,h:6.32,y:p.b,lod:[[got.D95,0],[got.D95f||got.D95,70]]})}
   else if(p.k==='LOG1'&&got.LOG1){const g=p.log,bb=got.LOG1.userData.bb,t=Math.atan(g.k),c=bb.getCenter(new THREE.Vector3()).setY(bb.min.y).multiplyScalar(LOG_S).applyEuler(new THREE.Euler(0,g.a,t,'YXZ'));
-   placeM(got.LOG1,{X:g.x+c.x,Y:g.y-c.z,rot:g.a,tilt:t,s:LOG_S,y:g.h+c.y,lod:LV('LOG1',38,110),feet:[[-22,0,3.4],[21.5,0,1.6]].map(([u,v,r])=>{const q=logAt(g,u,v);return[q[0]-g.x-c.x,q[1]-g.y+c.z,r]})})}
+   placeM(got.LOG1,{fallback:p.g,X:g.x+c.x,Y:g.y-c.z,rot:g.a,tilt:t,s:LOG_S,y:g.h+c.y,lod:LV('LOG1',38,110),feet:[[-22,0,3.4],[21.5,0,1.6]].map(([u,v,r])=>{const q=logAt(g,u,v);return[q[0]-g.x-c.x,q[1]-g.y+c.z,r]})})}
   else if(p.k==='L6P'&&got.L6P){placeM(got.L6P,{X:p.X,Y:p.Y,rot:(p.X*7+p.Y*3)%6.283,h:9.6,lod:[[got.L6P,0],[got.L6Pf||got.L6P,70]],drop:1});p.g.visible=false}
   else if(p.k==='FL5'&&got.FL5){placeM(got.FL5,{X:p.X,Y:p.Y,rot:Math.PI/2,h:14.6,lod:[[got.FL5,0],[got.FL5f||got.FL5,120]],feet:[[0,-8.5,3.1],[0,8.5,3.1]],drop:1.5});p.g.visible=false}
   else if(p.k==='W3'&&got.W3){const L=got.W3f?[[got.W3,0],[got.W3f,85]]:null;const rot=[0,Math.PI/2,Math.PI,-Math.PI/2][p.i%4];
@@ -8219,7 +8342,9 @@ function mergeStatic(C){const t0=performance.now(),G=new Map();let n=0;
    };
    mat.customProgramCacheKey=()=>'bridgeBase'
   }
-  const mm=new THREE.Mesh(mg,mat);mm.castShadow=L[0].castShadow;mm.receiveShadow=L[0].receiveShadow;mm.renderOrder=L[0].renderOrder;mm.name=tint?'bridgeBase':'merged';scene.add(mm);for(const o of L)scene.remove(o);n+=L.length}
+  const mm=new THREE.Mesh(mg,mat);mm.castShadow=L[0].castShadow;mm.receiveShadow=L[0].receiveShadow;mm.renderOrder=L[0].renderOrder;mm.name=tint?'bridgeBase':'merged';
+  if(tint)bridgeBatch={mesh:mm,geometry:mg,material:mat};
+  scene.add(mm);for(const o of L)scene.remove(o);n+=L.length}
  console.log('merged',n,'meshes into',[...G.values()].filter(L=>L.length>1).length,Math.round(performance.now()-t0)+'ms')}
 function fpsTick(t){if(fpsBox.style.display==='none'||document.hidden||!entered){fpsT=-1;fpsN=0;return}if(fpsT<0){fpsT=t;return}fpsN++;if(t-fpsT>1000){const i=renderer.info.render,rate=fpsN*1000/(t-fpsT);fpsBox.textContent=(rate<1?rate.toFixed(2):Math.round(rate))+' FPS　'+((t-fpsT)/fpsN).toFixed(1)+' ms　'+(i.triangles/1e6).toFixed(2)+'M 三角形　'+i.calls+' 次繪製　畫質'+({high:'高',mid:'中',low:'低'}[QN]||'')+(DRS.k<1?'　解析度 '+Math.round(DRS.k*100)+'%':'');fpsN=0;fpsT=t}}
 
@@ -9509,7 +9634,7 @@ function toggleMm(){
  document.getElementById('bMm').textContent=big?'縮小':'放大';
  document.getElementById('bLeg').hidden=!big
 }
-function teleport(X,Y){motion?.hero?.reset();jam.t=jam.glide=0;jam.side=1;if(heroContact)heroContact.reset();P.X=CL(X,5,1195);P.Y=CL(Y,5,1095);P.y=walkTop(P.X,P.Y,999);P.vy=0;P.onG=true;P.climb=null;
+function teleport(X,Y){resetWaterPick();motion?.hero?.reset();jam.t=jam.glide=0;jam.side=1;if(heroContact)heroContact.reset();P.X=CL(X,5,1195);P.Y=CL(Y,5,1095);P.y=walkTop(P.X,P.Y,999);P.vy=0;P.onG=true;P.climb=null;
  for(let k=0;k<40&&blocked(P.X,P.Y,P.y);k++){P.X+=Math.cos(k)*k*.5;P.Y+=Math.sin(k)*k*.5;P.y=walkTop(P.X,P.Y,999)}}
 
 // ===================== UI =====================
@@ -9710,8 +9835,22 @@ function veinBuild(v,i){const R=veinRnd(9173+i*7919),g=gridH(v.X,v.Y),f=v.face,e
   const m=new THREE.Mesh(new THREE.OctahedronGeometry(1,0),k%3===2?ORE_IRON:ORE_RUST);m.scale.set(s,s*(1.2+R()*.6),s*.8);
   m.position.set(d.x*(1.4+s*.4),d.y*(.88+s*.4),d.z*(1.1+s*.4));/* 露出岩面一半 */m.rotation.set(R()*3,R()*3,R()*3);m.castShadow=true;ore.add(m)}
  batchOre(ore);
- colBox(v.X,v.Y,0,.9,.9,g+.5);
- const o={v,root,ore,ready:true,grow:1,txt:'',near:false};VEINV.push(o);scene.add(root);return o}
+ // 12-23 換成照製作人定稿建的 VN1（岩體）＋VN1o（礦脈，採空就藏起來）；上面是載不到時的簡單版。礦面朝崖頂，玩家站的那側
+ const size=.86+R()*.1,turn=Math.PI-f+Math.PI+(R()-.5)*.35,lean=-Math.atan(drop)*.85,site=new THREE.Group();site.position.copy(E(v.X,v.Y,g-.05));site.rotation.order='YXZ';site.rotation.y=turn;site.rotation.x=lean;site.scale.setScalar(size);site.updateMatrixWorld(true);
+ const at=new THREE.Vector3(),lo=new THREE.Vector3();
+ for(const[x0,y0,z0,x1,y1,z1]of VEIN_BOX){at.set((x0+x1)/2,y1,(z0+z1)/2).applyMatrix4(site.matrixWorld);lo.set((x0+x1)/2,y0,(z0+z1)/2).applyMatrix4(site.matrixWorld);colBox(at.x+600,550-at.z,turn,(x1-x0)/2*size*.93,(z1-z0)/2*size*.93,at.y-.03,lo.y)}
+ const o={v,root,ore,site,ready:true,grow:1,txt:'',near:false};VEINV.push(o);scene.add(root);return o}
+// VN1 每顆大石頭一個盒子：左、下、後、右、上、前（公尺）
+const VEIN_BOX=[[-.63,.6,-.55,.75,1.55,.45],[.15,-.8,-.5,1.45,.95,.65],[-1.6,-.8,-.4,-.5,.7,.6],[-1.4,.55,-.4,-.55,1,.3],[.415,.585,-.355,1.16,1.1,.25],[-.95,-.3,.45,-.3,.28,.95],[-1.42,-.77,-.93,-.28,.86,-.08],[.24,-.78,-.92,1.36,.77,-.14],[-.69,-.8,-.95,.91,1.29,.39]];
+async function veinModels(n=0){try{
+ const parts=(await Promise.all(['VN1n','VN1','VN1f','VN1on','VN1o','VN1of'].map(k=>loadGLB('m/'+k+'.json')))).map(gl=>{let me=null;gl.scene.updateMatrixWorld(true);gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});return{g:me.geometry,mat:me.material,loc:me.matrixWorld.clone()}});
+ const {map,normalMap}=parts[0].mat;for(const t of[map,normalMap])if(t){t.encoding=THREE.LinearEncoding;t.needsUpdate=true}
+ const rock=new THREE.MeshPhongMaterial({map,normalMap,vertexColors:true,specular:0,shininess:0}),iron=new THREE.MeshPhongMaterial({map,normalMap,vertexColors:true,specular:0x59606a,shininess:26});rock.color.setRGB(1.3,1.22,1.1);iron.color.setRGB(1.12,1.12,1.15);weatherFX?.ground(rock);
+ const stack=(list,mat)=>{const L=new THREE.LOD();list.forEach((p,i)=>{const m=new THREE.Mesh(p.g,mat);m.matrixAutoUpdate=false;m.matrix.copy(p.loc);m.castShadow=i<2;m.receiveShadow=true;L.addLevel(m,[0,18,48][i])});return L};
+ for(const o of VEINV){o.site.add(stack(parts.slice(0,3),rock));
+  const seam=new THREE.Group(),set=stack(parts.slice(3),iron);seam.position.y=.65;set.position.y=-.65;seam.add(set);o.site.add(seam);   // 長回時從岩縫中間往外長
+  seam.visible=o.ore.visible;seam.scale.copy(o.ore.scale);scene.remove(o.root);o.root=o.site;o.ore=seam;scene.add(o.site)}
+ console.log('vein models ok')}catch(e){console.log('vein models fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>veinModels(n+1),5000)}}
 // 礦鎬（拿在手上時換掉劍模型；握點、方向和劍同一套：握把中心在原點、柄沿 +Y、鎬頭沿 ±Z＝揮砍方向）
 function pickMesh(){   // 第一個子物件要是有 emissive 的網格（cbHeroFx 會拿劍的 children[0].material 做蓄力發光）
  if(!PICKM)PICKM={wood:new THREE.MeshStandardMaterial({color:0x7b5534,roughness:.8,metalness:0}),iron:new THREE.MeshStandardMaterial({color:0x76716b,roughness:.42,metalness:.45}),band:new THREE.MeshStandardMaterial({color:0x3e342e,roughness:.6,metalness:.3})};
@@ -9745,7 +9884,7 @@ function mineStart(o){if(MN.on||!MINE||!INV)return;const v=o.v;
 function mineCombat(){return CB.atk||CB.charge||CB.cast||CB.guard||CB.guardHeld||CB.engagedT>0||CB.dead}
 function mineStop(msg){if(!MN.on)return;MN.on=false;MN.draw=false;MN.idle=0;if(mineCombat())mineHold(false);if(SHOP)SHOP.castBar('',null);if(msg)toast(msg)}
 // 礦粒：可敲時 1，敲空 0；長回時 0.5 秒長出來
-function veinShow(o,dt){const k=o.ready?Math.min(1,o.grow+dt*2):0;if(k===o.grow&&o.ore.visible===k>0)return;o.grow=k;o.ore.visible=k>0;if(k>0)o.ore.scale.setScalar(.2+.8*SS(0,1,k))}
+function veinShow(o,dt){const k=o.ready?Math.min(1,o.grow+dt*2):0;if(k===o.grow&&o.ore.visible===k>0)return;o.grow=k;o.ore.visible=k>0;if(k>0)o.ore.scale.setScalar((o.root===o.site?.7:.2)+(o.root===o.site?.3:.8)*SS(0,1,k))}
 function mineTick(dt){if(!MINE)return;
  mineT+=dt;if(mineT>=.25){const t0=mineT;mineT=0;const tool=INV&&INV.count(MINEM.TOOL)>0;
   for(const o of VEINV){const v=o.v,rd=MINE.ready(v.id),d=Math.hypot(v.X-P.X,v.Y-P.Y);
@@ -9788,7 +9927,7 @@ async function cloakInit(){try{const M=await import('./dev/game/cloak_wear.mjs')
  setInterval(()=>{syncWear();const S=CCH&&heroRoot&&heroRoot===CCH.root()&&CCH.api.S;if(!S)return;CLOAKW.apply(heroRoot,S.sex,window.__inv?.INV?.P.cloak==='cloak_wolf',CCH.api.C.hairId===14&&CCH.api.C.hairObj?.userData.sway?CCH.api.C.hairObj:null)},400)}catch(e){console.log('cloak init fail',e&&e.message)}}
 async function mineInit(cid){try{MINEM=await import('./dev/game/mining.mjs');BEASTL=null;MINE=MINEM.createMining({store:progressStore,key:MINEM.KEY+'_'+cid});MINEM.VEINS.forEach(veinBuild);
  for(const o of VEINV){o.ready=MINE.ready(o.v.id);o.grow=o.ready?1:0;o.ore.visible=o.ready}
- window.__mine={M:MINE,MN,VEINV,start:id=>{const o=veinOf(id);if(o)mineStart(o)}};console.log('mine ok')}catch(e){console.log('mine init fail',e&&e.message)}}
+ window.__mine={M:MINE,MN,VEINV,start:id=>{const o=veinOf(id);if(o)mineStart(o)}};veinModels();console.log('mine ok')}catch(e){console.log('mine init fail',e&&e.message)}}
 addEventListener('rc:interact',e=>{const id=String(e.detail&&e.detail.id||'');if(!id.startsWith('mine:'))return;const o=veinOf(id.slice(5));if(o)mineStart(o)});
 // 小地圖、大地圖的礦區圖示（礦區裡還有可敲的礦脈才上色，敲空了變灰）
 function mmOre(x0,y0,s,on){mx.save();mx.translate(x0,y0);mx.scale(s,s);mx.fillStyle=on?'#a0624a':'#8a8078';mx.strokeStyle='#3a2414';mx.lineWidth=1.3;mx.beginPath();mx.moveTo(0,-7);mx.lineTo(6.5,0);mx.lineTo(0,7);mx.lineTo(-6.5,0);mx.closePath();mx.fill();mx.stroke();
@@ -10591,8 +10730,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=7e05685f79')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=71700cff71'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=c99aabe3ec')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=87253af5ce'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
