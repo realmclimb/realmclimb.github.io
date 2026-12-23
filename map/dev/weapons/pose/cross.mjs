@@ -16,7 +16,7 @@ function actor() {
   const hero = new T.Group(), root = new T.Group(), B = {}; hero.add(root); names.forEach((n) => (B[n] = new T.Bone())); names.forEach((n, i) => (B[parent[i]] || root).add(B[n]))
   const objs = info.gear.map(() => new T.Group()); objs.forEach((o) => B.Spine2.add(o)); if (info.show) objs[0].add(bowstring(T))
   if (info.gear[1] === 'shield') { const s = new T.Group(); s.name = 'shieldStrap'; objs[1].add(s) }
-  const play = playback(T, { ...info, data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)] || 0)
+  const play = playback(T, { ...info, ...(process.env.NODETOUR ? { detour: null } : {}), data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)] || 0)
   let layers = []
   return (n, from) => {
     if (layers.at(-1)?.n !== n) { layers.forEach((l) => (l.out = true)); layers.push({ n, t: from * D.clips[clip(n)].dur, w: layers.length ? 0 : 1, fd: LOOP.test(n) && !/Block/.test(n) ? 0.13 : 0.08 }) }
@@ -30,7 +30,7 @@ function actor() {
     const act = { time: L.time, timeScale: RATE[n] || 1, getClip: () => ({ duration: D.clips[clip(n)].dur }) }
     hero.position.z += (GO[n] || 0) / 60      // 真的往前走，拄杖的杖尾才會釘在地上；輸出時再扣掉
     hero.updateMatrixWorld(true); play.body(1, n, act, 1 / 60, hero); play(1, n, act, 1 / 60); hero.updateMatrixWorld(true)
-    const z = hero.position.z, m = (o) => o.matrixWorld.toArray().map((v, i) => +(i === 14 ? v - z : v).toFixed(5)); return { W: names.map((b) => m(B[b])), G: objs.map((o) => (o.visible ? m(o) : null)) }
+    const z = hero.position.z, m = (o) => o.matrixWorld.toArray().map((v, i) => +(i === 14 ? v - z : v).toFixed(5)); return { W: names.map((b) => m(B[b])), G: objs.map((o) => (o.visible ? m(o) : null)), E: play.entry?.() }
   }
 }
 // 起點：做一段時間後切走。跑步取一圈的四個相位；急停＝跑完剛放開；收招＝出刀後半
