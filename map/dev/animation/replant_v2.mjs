@@ -24,6 +24,7 @@ export function replant(T, skin, speed, group, straight = false) {
       origin: new T.Vector3(),
       world: new T.Quaternion(),
       foot: new T.Vector3(),
+      side: new T.Vector3(),
       active: false,
     })
   }
@@ -65,6 +66,7 @@ export function replant(T, skin, speed, group, straight = false) {
   function capture(on, dt = 1, reset = false, move = null, hop = 0, pivot = null) {
     hold = reset ? (on ? 1 : 0) : Math.max(0, Math.min(1, hold + (on ? dt : -dt) * 10))
     anchored = hold > 0.001
+    if (reset) for (const f of legs) f.side.setScalar(0)
     if (!anchored) return
     for (let j = 0; j < legs.length; j++) {
       const f = legs[j]
@@ -154,13 +156,15 @@ export function replant(T, skin, speed, group, straight = false) {
         v.subVectors(c, a).normalize()
         pole.addScaledVector(v, -pole.dot(v))
         pole.addScaledVector(dir, -pole.dot(dir))
-        if (!upright) f.side = null
+        if (!upright) f.side.setScalar(0)
         else if (straight) {
           // 腿快伸直時「膝蓋往哪邊彎」只剩幾公釐，一格就可能翻面，整條腿轉一百多度。記住這條腿平常的彎向（身體座標），彎得越明顯才改得越快
           const bent = Math.min(1, pole.length() / (0.12 * l))
           rotation.copy(group.quaternion).invert()
           v.copy(pole).applyQuaternion(rotation).normalize()
-          if (!f.side) f.side = v.clone()
+          // 在同一半球內追蹤膝彎，不能穿過零向量再從另一面伸出。
+          if (v.dot(f.side) < 0) v.negate()
+          if (!f.side.lengthSq()) f.side.copy(v)
           else if (bent > 0.02) f.side.lerp(v, Math.min(1, dt * 14 * bent * bent)).normalize()
           pole.copy(f.side).applyQuaternion(group.quaternion)
           pole.addScaledVector(dir, -pole.dot(dir))

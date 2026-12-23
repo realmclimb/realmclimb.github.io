@@ -2,7 +2,7 @@ import { wolfContact, shell } from './contact_v2.mjs'
 import { replant } from './replant_v2.mjs'
 import { support, preparePads } from './support_v2.mjs'
 import { deerGait } from './gait_v2.mjs'
-import { settle } from './settle_v2.mjs'
+import { settle, footwork } from './settle_v2.mjs'
 import { pivotSteps } from './pivot_v2.mjs'
 import { ease } from './timing.mjs'
 import { skinGap } from './mob_surface.mjs'
@@ -100,6 +100,7 @@ export function animal(T, m, skin) {
     prev: new T.Vector3(),
     leg: /^(front|rear|clavicle)/.test(b.name),
   }))
+  const stance = cat ? null : footwork(T, m, skin)
   const legs = settle(T, skin.skeleton.bones.filter((b) => /^(front|rear|clavicle|tail)/.test(b.name)), m.spec?.len || 1.7)
   const offset = new T.Vector3(),
     axis = new T.Vector3(),
@@ -463,7 +464,7 @@ export function animal(T, m, skin) {
     )
     const steady = c.show || c.mv === 'boar_spin' && action || calm && age > 0.25
     slack = fresh ? 1 : slack + clamp((pivot?.active && calm ? (dt < 0.02 ? 2.2 : 150 * dt) : pivot?.leaving ? 1.5 : steady ? (deer || goat ? 2.4 : 1.4) : 1) - slack, dt * (pivot?.active ? 400 : 8))
-    legs(dt, fresh, g, m.X - 600, m.y, 550 - m.Y, g.rotation.y, slack, wolf && action && st !== 'wind' && m.rig?.mode === 'pn' ? m.rig.floor || plane : null)
+    legs(dt, fresh, g, m.X - 600, m.y, 550 - m.Y, g.rotation.y, slack, wolf && action && st !== 'wind' && m.rig?.mode === 'pn' ? m.rig.floor || plane : null, stance)
     const surface = Math.abs(m.y - floor(g.position.x, g.position.z)) < 0.04 ? floor : null
     // 撲咬、飛撲落地：腳還在追上落點的那幾格，整隻會飄在離地十公分的地方，像又彈了一下。照最低的那隻腳把身體放回地面
     if (wolf && st === 'recover' && m.rig?.mode === 'pn' && !fresh) {
@@ -497,5 +498,5 @@ export function animal(T, m, skin) {
   function plane() {
     return m.y
   }
-  return { show, restore, get push() { return contact?.a } }
+  return { show, restore, stance, pivot, get push() { return contact?.a } }
 }

@@ -194,59 +194,7 @@ function contacts(T, m, skin, pads) {
     const memory = [...joints.map((e) => e.b), c].map((b) => ({ b, q: Q() }))
     return { a, c, points, joints, memory, locked: false, anchor: V(), center: V() }
   })
-  // 每節以腳踝為槓桿解最小轉角。阻尼防止腿伸直時膝蓋反折。
-  const F = V(),
-    v = V(),
-    delta = V(),
-    tip = V(),
-    axis = V(),
-    pull = V(),
-    target = V()
-  const q = Q(),
-    endQ = Q(),
-    basis = Q()
-  const mat = new T.Matrix3(),
-    tmpMatrix = new T.Matrix4()
-  function adjust(f, passes) {
-    const { a, c, joints } = f
-    endQ.setFromRotationMatrix(tmpMatrix.extractRotation(c.matrixWorld))
-    target.setFromMatrixPosition(c.matrixWorld).add(delta)
-    for (let it = 0; it < passes; it++) {
-      tip.setFromMatrixPosition(c.matrixWorld)
-      let xx = 0.002,
-        yy = 0.002,
-        zz = 0.002,
-        xy = 0,
-        xz = 0,
-        yz = 0
-      for (let j = 0; j < joints.length; j++) {
-        const e = joints[j],
-          l = e.l.setFromMatrixPosition(e.b.matrixWorld).sub(tip).negate()
-        xx += l.y * l.y + l.z * l.z
-        yy += l.x * l.x + l.z * l.z
-        zz += l.x * l.x + l.y * l.y
-        xy -= l.x * l.y
-        xz -= l.x * l.z
-        yz -= l.y * l.z
-      }
-      mat.set(xx, xy, xz, xy, yy, yz, xz, yz, zz).invert()
-      pull.subVectors(target, tip).applyMatrix3(mat)
-      for (let j = 0; j < joints.length; j++) {
-        const e = joints[j],
-          b = e.b
-        basis.setFromRotationMatrix(tmpMatrix.extractRotation(b.parent.matrixWorld)).invert()
-        axis.crossVectors(e.l, pull).applyQuaternion(basis)
-        const n = axis.length()
-        if (n > 1e-6) b.quaternion.premultiply(q.setFromAxisAngle(axis.divideScalar(n), Math.min(0.16, n)))
-      }
-      a.updateMatrixWorld(true)
-      c.quaternion
-        .copy(basis.setFromRotationMatrix(tmpMatrix.extractRotation(c.parent.matrixWorld)).invert())
-        .multiply(endQ)
-      c.updateMatrixWorld(true)
-      if (tip.setFromMatrixPosition(c.matrixWorld).distanceToSquared(target) < 1e-7) break
-    }
-  }
+  const F = V(), v = V(), delta = V(), adjust = legSolver(T, delta)
   // 坡面上比較蹄緣各點的離地高度，避免前緣穿入上坡或後緣陷進下坡。
   let dx = 0,
     dz = 0
@@ -422,5 +370,59 @@ function contacts(T, m, skin, pads) {
     }
     time = at
     was = st
+  }
+}
+
+export function legSolver(T, delta) {
+  const V = () => new T.Vector3(), Q = () => new T.Quaternion()
+  // 每節以腳踝為槓桿解最小轉角。阻尼防止腿伸直時膝蓋反折。
+  const tip = V(),
+    axis = V(),
+    pull = V(),
+    target = V()
+  const q = Q(),
+    endQ = Q(),
+    basis = Q()
+  const mat = new T.Matrix3(),
+    tmpMatrix = new T.Matrix4()
+  return function adjust(f, passes) {
+    const { a, c, joints } = f
+    endQ.setFromRotationMatrix(tmpMatrix.extractRotation(c.matrixWorld))
+    target.setFromMatrixPosition(c.matrixWorld).add(delta)
+    for (let it = 0; it < passes; it++) {
+      tip.setFromMatrixPosition(c.matrixWorld)
+      let xx = 0.002,
+        yy = 0.002,
+        zz = 0.002,
+        xy = 0,
+        xz = 0,
+        yz = 0
+      for (let j = 0; j < joints.length; j++) {
+        const e = joints[j],
+          l = e.l.setFromMatrixPosition(e.b.matrixWorld).sub(tip).negate()
+        xx += l.y * l.y + l.z * l.z
+        yy += l.x * l.x + l.z * l.z
+        zz += l.x * l.x + l.y * l.y
+        xy -= l.x * l.y
+        xz -= l.x * l.z
+        yz -= l.y * l.z
+      }
+      mat.set(xx, xy, xz, xy, yy, yz, xz, yz, zz).invert()
+      pull.subVectors(target, tip).applyMatrix3(mat)
+      for (let j = 0; j < joints.length; j++) {
+        const e = joints[j],
+          b = e.b
+        basis.setFromRotationMatrix(tmpMatrix.extractRotation(b.parent.matrixWorld)).invert()
+        axis.crossVectors(e.l, pull).applyQuaternion(basis)
+        const n = axis.length()
+        if (n > 1e-6) b.quaternion.premultiply(q.setFromAxisAngle(axis.divideScalar(n), Math.min(0.16, n)))
+      }
+      a.updateMatrixWorld(true)
+      c.quaternion
+        .copy(basis.setFromRotationMatrix(tmpMatrix.extractRotation(c.parent.matrixWorld)).invert())
+        .multiply(endQ)
+      c.updateMatrixWorld(true)
+      if (tip.setFromMatrixPosition(c.matrixWorld).distanceToSquared(target) < 1e-7) break
+    }
   }
 }
