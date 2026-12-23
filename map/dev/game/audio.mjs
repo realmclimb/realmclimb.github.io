@@ -310,6 +310,8 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     // 12-19 11:58 第二幕結尾曲（製作人 Suno，218 秒，−19 LUFS）：鋼琴開頭、弦樂與法國號堆高，最後停在長和弦。
     // 主線 09 結束時播一次（同第一幕結尾曲，不循環、進戰鬥就取消）；第二幕任務還沒做，先登記不預抓
     act2_ending: { file: '~/bgm/act2_ending_full.mp3', gain: 1, title: 'When the Waters Settle', once: true },
+    // 12-23 23:55 第一層最終首領「回霧」的戰鬥曲（製作人 Suno，167 秒，−19 LUFS）。首領戰做好後由 bossTrack() 觸發，先登記不預抓
+    mist_boss: { file: '~/bgm/layer1_mist_boss_full.mp3', gain: 1, title: 'What the Mist Returns' },
   }
   // 12-17 23:10 製作人：「蠻多 BGM 的播放時機抓錯」。原本用關鍵字比對區名：
   //   「艾柏河」「艾柏環道」含「艾柏」→ 在河上、橋上、城外環道都播成城內曲；
@@ -472,10 +474,10 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     }
     param.linearRampToValueAtTime(target, at + duration)
   }
-  const battleMusic = id => isBattle(id) || id === 'elite' || id === 'storm_boss'
+  const battleMusic = id => isBattle(id) || id === 'elite' || id === 'storm_boss' || id === 'mist_boss'
   const fallback = {
     town_night: ['town'], reed: ['east'], highland: ['salo'], mislin: ['salo'],
-    storm_boss: ['elite', 'battle', 'battle2'], elite: ['battle', 'battle2'],
+    storm_boss: ['elite', 'battle', 'battle2'], mist_boss: ['elite', 'battle', 'battle2'], elite: ['battle', 'battle2'],
     battle: ['battle2'], battle2: ['battle'],
   }
   // 一般交叉淡化只保留一個淡出來源。先排音量、到靜音才 stop，折返才能沿用同一個播放位置。
@@ -928,7 +930,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     const boss = allowed && elite()
     // 12-21 第二幕：任務首領（主線 09 沼背獸）交戰時改播指定首領曲（storm_boss），延續與脫戰規則同菁英曲
     const bossName = (boss && bossTrack()) || 'elite'
-    const keepElite = cur?.name === 'elite' || cur?.name === 'storm_boss'
+    const keepElite = cur?.name === 'elite' || cur?.name === 'storm_boss' || cur?.name === 'mist_boss'
     // 只用追擊延續菁英戰，避免改變一般戰鬥曲的進場條件。
     const fight = allowed && (boss || combat() || (keepElite && pursued()))
     // 同場關開音樂時 cur 已清掉，仍沿用原本的戰曲。
@@ -945,7 +947,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
       // 取消舊的交接資格，折返同一區也要重新等跨區時間。解碼工作仍可共用。
       pending = null
       // 脫戰緩衝從停止交戰算，期間過橋、跨區只改目的曲。
-      if (!fromFight || fight || isBattle(want) || want === 'elite' || want === 'storm_boss') lastSwitch = now
+      if (!fromFight || fight || isBattle(want) || want === 'elite' || want === 'storm_boss' || want === 'mist_boss') lastSwitch = now
       want = t
       // 跨線就開始解碼，穩定進區才切。折返取消播放資格，快取與解碼中的工作可共用。
       if (cur && !fight && !fromFight && !story && MAP_TRACKS[t] && t !== cur.name && !cooling(MAP_TRACKS[t].file))
