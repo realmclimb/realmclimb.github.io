@@ -10737,16 +10737,27 @@ const walkerOf=n=>WALKERS.find(q=>q.n===n);
 let RSC=null,RSCRUN=false;
 // 腳踩的高度：草地照畫面上的三角形，鋪面、台階照可站的頂面
 const footY=(X,Y)=>{const g=soleGround(X-600,550-Y),t=walkTop(X,Y,g+.7);return t>gridH(X,Y)+.05?t:g};
-// 抉擇對話開著時，先從現場往四個方向各畫一格 64×64 的離屏圖（連同還沒現身的夜鉤猞）：
-//   等一下鏡頭會轉到的東西，著色器與貼圖都先備好，選下去才不會卡一格（製作人的顯示卡實測舊寫法卡 173～186 毫秒）。不更新陰影圖
+// 抉擇對話開著時，先從現場往四個方向各畫一格 64×64 的離屏圖，等一下鏡頭會轉到的東西，著色器與貼圖都先備好，
+//   選下去才不會卡一格（製作人的顯示卡實測舊寫法：鏡頭轉過去那一格編七支著色器，卡 173～186 毫秒）。不更新陰影圖。
+//   現在藏著、等一下才亮出來的也一起：夜鉤猞、信號燈閃光、任務菱形、煙塵、草屑和各種特效，每種只取一個，分四格備
 let WARMV=null;const BEAM={g:null,p:null};
+function warmHidden(){
+ const seen=new Set(),out=[SIGL,FARL].flatMap(l=>l?.root.children||[]);
+ for(const o of scene.children){
+  if(o.visible||!o.material||Array.isArray(o.material)||!(o.isSprite||o.isInstancedMesh||o.material.isShaderMaterial||o===qPin))continue;
+  const m=o.material,k=o.type+(o.isInstancedMesh?'i':'')+(m.isShaderMaterial?m.fragmentShader+m.vertexShader:m.type+!!m.map+m.fog+m.blending+m.alphaTest);
+  if(seen.has(k)||renderer.properties.get(m).currentProgram)continue;seen.add(k);
+  if(o.isInstancedMesh&&!o.instanceColor&&m.type==='MeshLambertMaterial'&&o.geometry.type==='OctahedronGeometry')o.setColorAt(0,new THREE.Color(1,1,1));   // 頭目進場的草屑、泥屑：上色後才是真正會用的那一支
+  out.push(o)}
+ return out.filter(o=>!o.visible)}
 function warmView(k){
- if(!WARMV)WARMV={c:new THREE.PerspectiveCamera(90,1,.1,500),t:new THREE.WebGLRenderTarget(64,64)};
- const{c,t}=WARMV,x=582,y=347,s=renderer.shadowMap,draw=s.render,was=renderer.getRenderTarget(),show=MOBS.filter(m=>m.sp==='lynx'&&!m.g.visible);
+ if(!WARMV)WARMV={c:new THREE.PerspectiveCamera(90,1,.1,500),t:new THREE.WebGLRenderTarget(64,64),h:warmHidden()};
+ const{c,t,h}=WARMV,x=582,y=347,s=renderer.shadowMap,draw=s.render,was=renderer.getRenderTarget();
+ const show=[...MOBS.filter(m=>m.sp==='lynx'&&!m.g.visible).map(m=>m.g),...h.filter((o,i)=>i%4===k&&!o.visible)],cull=show.map(o=>o.frustumCulled);
  c.position.copy(E(x,y,gridH(x,y)+1.7));c.rotation.set(0,k*Math.PI/2,0);c.updateMatrixWorld();t.texture.encoding=renderer.outputEncoding;
- try{for(const m of show)m.g.visible=true;s.render=()=>{};renderer.setRenderTarget(t);renderer.render(scene,c)}
+ try{for(const o of show){o.visible=true;o.frustumCulled=false}s.render=()=>{};renderer.setRenderTarget(t);renderer.render(scene,c)}
  catch(e){console.warn('演出預備改由首次繪製',e.message)}
- finally{for(const m of show)m.g.visible=false;s.render=draw;renderer.setRenderTarget(was)}
+ finally{show.forEach((o,i)=>{o.visible=false;o.frustumCulled=cull[i]});s.render=draw;renderer.setRenderTarget(was)}
  if(k===3){t.dispose();WARMV=null}}
 import('./dev/game/act1_rescue.mjs').then(m=>{RSC=window.__rescue=m.createRescue({T:THREE,E,P,CB,cam,CINE,cine,toast,teleport,ground:footY,walker:walkerOf,hero:()=>heroRoot,
  play:(k,v)=>window.RC_AUDIO?.play(k,v),cut:o=>{CUT.style.opacity=o},run:on=>{RSCRUN=on},
