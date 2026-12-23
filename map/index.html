@@ -7787,6 +7787,171 @@ function updPlants(){if(!PLANTS)return;const v=Math.hypot(P.X-561,P.Y-246)<260;f
 //   模型載好才把程式城牆藏起來；地面比模型底低的地方（河岸、坡地）每個模組下面補一段石砌基礎到地面以下。碰撞不變。
 //   相鄰兩段的基座、壓頂石兩端各凸出 4 cm 會疊在一起：奇數段抬高 1 cm，避免重疊面閃爍。
 const WSEG=[],TSEG=[];let WALLM=null,TOWERM=null;
+const QUAY_BASES=[];
+// 艾柏城兩條河在此段的潮汐係數都是 1。以高潮判定，與進場時間無關。
+function quayWet(x,y,h){return h<=waterAt(x,y)-TIDE[tide]+TIDE.high}
+function quayBase(mesh,wet,X,Y,top,bottom,length,a,tower=false){
+ if(!wet)return;
+ mesh.userData.quay=true; // 等待模型期間不得被 mergeStatic 併走
+ QUAY_BASES.push({mesh,X,Y,top,bottom,length,a,tower})
+}
+function quaySide(x,y,a){
+ let best=-Infinity,sign=1;
+ for(const side of [1,-1]){
+  let sum=0;
+  for(const d of [2,4,6,9,12])for(const u of [-1.5,0,1.5]){
+   const X=x+side*d*Math.sin(a)+u*Math.cos(a),Y=y-side*d*Math.cos(a)+u*Math.sin(a);
+   const depth=waterAt(X,Y)-TIDE[tide]+TIDE.high-gridH(X,Y);
+   sum+=Math.max(0,Math.min(4,depth))/d
+  }
+  if(sum>best){best=sum;sign=side}
+ }
+ return a+(sign<0?Math.PI:0)
+}
+function quayPlan(bases){
+ const towers=bases.filter(b=>b.tower),runs=[],out=[];
+ // 同一直線連續的 WL1 合成一跨，端頭埋進 TW1 石腳 23 cm，餘長平均分攤。
+ for(const b of bases){
+  if(b.tower)continue;
+  const u=Math.cos(b.a),v=Math.sin(b.a),x=b.X-u*b.length/2,y=b.Y-v*b.length/2,r=runs[runs.length-1];
+  if(r&&r.a===b.a&&Math.hypot(r.x+r.len*u-x,r.y+r.len*v-y)<.001){
+   r.len+=b.length;r.bottom=Math.min(r.bottom,b.bottom)
+  }else runs.push({x,y,u,v,a:b.a,len:b.length,top:b.top,bottom:b.bottom})
+ }
+ // 鹽漬線 y=-5.1；原生 9.25 m 高，整段埋入河床。
+ function base(key,X,Y,top,bed,length,a){
+  const tower=key==='QW2',sx=tower?1:length/5.5;
+  if(sx<.98||sx>1.03||top-9.25>bed+.001)throw Error('quay fit '+X+','+Y);
+  out.push({key,X,Y,top,bottom:top-9.25,length,a:tower?0:quaySide(X,Y,a),sx,sy:1})
+ }
+ for(const t of towers)base('QW2',t.X,t.Y,t.top,t.bottom,t.length,0);
+ for(const {x,y,u,v,len,top,bottom,a} of runs){
+  let lo=0,hi=len;
+  for(const t of towers){
+   if(Math.abs((t.X-x)*v-(t.Y-y)*u)>.01)continue;
+   const d=(t.X-x)*u+(t.Y-y)*v;
+   if(d<=4.25)lo=Math.max(lo,d+4.25);
+   else if(d>=len-4.25)hi=Math.min(hi,d-4.25)
+  }
+  if(hi<=lo)continue;
+  // 短跨把多餘長度藏進塔內；不可延伸到門洞或碼頭通道。
+  const n=Math.max(1,Math.ceil((hi-lo)/5.665-1e-8));
+  const spare=Math.max(0,n*5.5-(hi-lo));
+  const left=Math.min(lo,spare);
+  if(spare>=.3){lo-=left;hi+=Math.min(len-hi,spare-left)}
+  const length=(hi-lo)/n;
+  for(let i=0;i<n;i++){
+   const d=lo+(i+.5)*length,X=x+u*d,Y=y+v*d;
+   base(i%2?'QW1b':'QW1',X,Y,top,bottom,length,a);
+   // 東側 +Z 朝河。繫船環避開樁列，排水口高於甲板與潮位柱。
+   if(Math.abs(X-632)<.01&&Y>180&&Y<244){
+    const ring=Y>202&&Y<220&&Math.abs(Y-212)>2;
+    if(ring||Math.abs(Y-190)<2.8||Y>236&&Y<241){
+     out.push({key:ring?'QW3':'QW4',X:X+.07+(ring?1.625:1.565),Y,top:ring?2.85:3.65,a,sx:1,sy:1})
+    }
+   }
+  }
+ }
+ return out
+}
+// 近檔獨立解析，避免 textureLevels 保留已釋放的貼圖。共用的中遠檔不交給此路徑。
+function quayRead(gl,id){
+ let m;gl.scene.updateMatrixWorld(true);gl.scene.traverse(o=>{if(o.isMesh&&!m)m=o});
+ if(!m?.geometry||!m.material?.map||!m.material.normalMap)throw Error(id);
+ return {g:m.geometry,mat:m.material,loc:m.matrixWorld.clone()}
+}
+function quayFetch(k,W){
+ const file='m/'+k+'.json';
+ return gate(async()=>{
+  if(!W.want)return null; // 串流佇列輪到時鏡頭可能已離開
+  const r=await asset(file);if(!r.ok)throw Error(file);
+  return quayRead(await parseModel(await r.json(),'m/'),k)
+ },file)
+}
+function quayInstance(L,count,shadow){
+ const im=new THREE.InstancedMesh(L.g,L.mat,count);
+ im.count=0;im.frustumCulled=false;im.castShadow=shadow;im.receiveShadow=true;im.userData.loc=L.loc;
+ return im
+}
+function quayFree(L){
+ for(const t of new Set([L.mat.map,L.mat.normalMap]))t.dispose();
+ L.mat.dispose();L.g.dispose()
+}
+function quayLevel(W,s,d,q){
+ return s.close&&W.ims[0]?0:d<(q==='low'?55:110)?1:2
+}
+function quayStream(W,x,y,h,q,fetchNear=quayFetch){
+ const high=q==='high'||q==='ultra'||q==='extreme';
+ let want=false,keep=false;
+ for(const s of W.segs){
+  const d2=(s.X-x)**2+(s.Y-y)**2+(s.height-h)**2,close=high&&d2<=625;
+  if(s.close!==close){s.close=close;W.last=null}
+  if(close)want=true;
+  if(high&&d2<=3600)keep=true
+ }
+ W.want=want;
+ if(!keep&&W.ims[0]){
+  const im=W.ims[0];scene.remove(im);im.dispose?.();quayFree(W.detail);
+  W.detail=W.ims[0]=null;W.last=null
+ }
+ if(!want||W.ims[0]||W.pending||Date.now()<W.retry)return;
+ W.pending=fetchNear(W.quay,W).then(L=>{
+  if(!L)return;
+  if(!W.want){quayFree(L);return}
+  let im;
+  try{
+   im=quayInstance(L,W.segs.length,true);
+   scene.add(im);W.ims[0]=im;W.detail=L;W.last=null
+  }catch(e){if(im){scene.remove(im);im.dispose?.()}quayFree(L);throw e}
+ }).catch(e=>{W.retry=Date.now()+30000;console.warn('quay near',W.quay,e.message)})
+ .finally(()=>{W.pending=null});
+ return W.pending
+}
+async function quayModels(){
+ if(!WALLM||!TOWERM){
+  for(const b of QUAY_BASES)delete b.mesh.userData.quay;
+  QUAY_BASES.length=0;return
+ }
+ if(!QUAY_BASES.length)return;
+ const staged=[],added=[],released=[];let mark;
+ try{
+  const plan=quayPlan(QUAY_BASES),keys=[...new Set(plan.map(p=>p.key))];
+  const files=new Map();
+  for(const k of keys)for(const suffix of (k==='QW3'||k==='QW4'?['f']:['m','f'])){
+   const id=k+suffix;
+   files.set(id,loadGLB('m/'+id+'.json').then(gl=>quayRead(gl,id)))
+  }
+  await Promise.all(files.values());
+  const up=new THREE.Vector3(0,1,0);
+  for(const k of keys){
+   const segs=plan.filter(p=>p.key===k).map(({X,Y,top,a,sx,bottom})=>{
+    // 內收頂緣 z≈.95，讓出 7 cm 給 ±1 m 的芯牆，避免穿出。
+    const inset=k.startsWith('QW1') ? .07 : 0;
+    const pos=E(X+inset*Math.sin(a),Y-inset*Math.cos(a),top);
+    return {X,Y,height:bottom===undefined?top:(top+bottom)/2,
+     M:new THREE.Matrix4().compose(pos,new THREE.Quaternion().setFromAxisAngle(up,a),new THREE.Vector3(sx,1,1))}
+   });
+   const ims=[null];
+   for(const id of [files.has(k+'m')?k+'m':k+'f',k+'f']){
+    const im=quayInstance(await files.get(id),segs.length,ims.length===1);
+    ims.push(im);staged.push(im)
+   }
+   added.push({segs,ims,last:null,quay:k,retry:0})
+  }
+  for(const im of staged)scene.add(im);
+  mark=BRM.length;BRM.push(...added);wallLOD(true,true);
+  // boxG 與石材全場共用，只解掛與清參照。
+  for(const b of QUAY_BASES)if(b.tower){released.push(b.mesh);scene.remove(b.mesh)}
+  for(const b of QUAY_BASES)if(!b.tower){b.mesh.scale.z=2;delete b.mesh.userData.quay}
+  QUAY_BASES.length=0
+ }catch(e){
+  if(mark!==undefined)BRM.length=mark;
+  for(const im of staged){scene.remove(im);im.dispose?.()}
+  for(const mesh of released)scene.add(mesh);
+  for(const b of QUAY_BASES)delete b.mesh.userData.quay;
+  QUAY_BASES.length=0;console.warn('quay fallback',e.message)
+ }
+}
 // 12-13 城牆角塔模型 TW1（美術第三件）：12 座（4 城角＋4 城門兩側），放大 8.16 倍（塔身寬 8 m、全高 15.5 m），腰線剛好對齊城牆壓頂石（離地 6.4 m）。
 //   同樣三級各一個 InstancedMesh；地面比塔底低的地方補石砌基礎。模型載好才藏程式塔（方塊＋屋頂）。
 async function towerModels(){try{
@@ -7796,9 +7961,9 @@ async function towerModels(){try{
  for(const[x,y,wy,pr,mat]of TSEG){segs.push({X:x,Y:y,M:new THREE.Matrix4().compose(E(x,y,wy-.25+.951*S),q,new THREE.Vector3(S,S,S))});
   // TW1 近、中景最下層石腳半寬 4.49 m。基座沿整圈取到實際外緣，頂部咬入石腳。
   const half=4.48;
-  let mg=Infinity;
-  for(let u=-4;u<=4;u++)for(let v=-4;v<=4;v++)mg=Math.min(mg,gridH(x+u*half/4,y+v*half/4));
-  if(mg<wy-.3)box(x,y,mg-.6,2*half,2*half,wy-.08-(mg-.6),mat,0);
+  let mg=Infinity,wet=false;
+  for(let u=-4;u<=4;u++)for(let v=-4;v<=4;v++){const X=x+u*half/4,Y=y+v*half/4,h=gridH(X,Y);mg=Math.min(mg,h);wet=wet||quayWet(X,Y,h)}
+  if(mg<wy-.3)quayBase(box(x,y,mg-.6,2*half,2*half,wy-.08-(mg-.6),mat,0),wet,x,y,wy-.08,mg-.6,2*half,0,true);
   pr.forEach(m=>m.visible=false)}
  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(L.g,L.mat,segs.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});
  TOWERM={segs,ims,last:null};wallLOD(true)}catch(e){console.log('tower model fail',e.message)}}
@@ -7981,8 +8146,8 @@ async function wallModels(){try{
   const a0=Math.atan2(by-ay,bx-ax),ux=Math.cos(a0),uy=Math.sin(a0),Lm=l/n;
   for(let i=0;i<n;i++){const t=(i+.5)/n,X=ax+(bx-ax)*t,Y=ay+(by-ay)*t;const next=i<n-1,prev=i>0;segs.push({X,Y,side:(turn?prev:next)*1+(turn?next:prev)*2,M:new THREE.Matrix4().compose(E(X,Y,wy-.25+.951*S+(i%2?.01:0)),q,new THREE.Vector3(S*sx,S,S))});
    // 地面比模型底低（河岸、坡地）：補一段石砌基礎到地面以下，牆不會浮在半空／水上
-   let mg=1e9;for(let u=-.5;u<=.5;u+=.125)for(const w of[-1.4,0,1.4])mg=Math.min(mg,gridH(X+ux*u*Lm-uy*w,Y+uy*u*Lm+ux*w));
-   if(mg<wy-.3)box(X,Y,mg-.6,Lm+.06,2.9,wy-.09-(mg-.6),pr[0].material,a0)}
+   let mg=1e9,wet=false;for(let u=-.5;u<=.5;u+=.125)for(const w of[-1.4,0,1.4]){const x=X+ux*u*Lm-uy*w,y=Y+uy*u*Lm+ux*w,h=gridH(x,y);mg=Math.min(mg,h);wet=wet||quayWet(x,y,h)}
+   if(mg<wy-.3)quayBase(box(X,Y,mg-.6,Lm+.06,2.9,wy-.09-(mg-.6),pr[0].material,a0),wet,X,Y,wy-.09,mg-.6,Lm,a0)}
   pr.forEach(m=>m.visible=false)}
  const groups=[3,1,2,0].map(side=>{const own=segs.filter(s=>s.side===side);if(!own.length)return null;
   const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(seamNormals(L,side),L.mat,own.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});return{segs:own,ims,last:null}}).filter(Boolean);
@@ -7990,14 +8155,14 @@ async function wallModels(){try{
 /* 12-15 效能稽核（Astra T16 P0）：城牆、塔樓、橋、碼頭的實例原本不管鏡頭朝向全部送出（廣場 91 段城牆有 68 段在畫外）。
    現在每段只在「主鏡頭看得到」或「會投影到主角附近的陰影範圍」時才送；鏡頭轉向或移動才重排，避免每格重算。外觀不變。 */
 const WLD2=new THREE.Vector3(),WLF=new THREE.Frustum(),WLM=new THREE.Matrix4(),WLT=new THREE.Matrix4(),WLS=new THREE.Sphere(),WLD=new THREE.Vector3(),WLX=new THREE.Vector3(),WLY=new THREE.Vector3(),WLV=new THREE.Vector3(),WLUP=new THREE.Vector3(0,1,0),WLC=[0,0,0];
-function wallLOD(force){const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
- for(const W of[...(WALLM?WALLM.groups:[]),TOWERM,...BRM]){if(!W)continue;const L=W.last;if(!force&&L&&Math.hypot(CX-L[0],CY-L[1])<2&&WLD.x*L[2]+WLD.y*L[3]+WLD.z*L[4]>.9985&&Math.abs(sun.target.position.x-L[5])+Math.abs(sun.target.position.z-L[6])<2&&camera.projectionMatrix.elements[0]===L[7]&&camera.projectionMatrix.elements[5]===L[8])continue;   /* 視窗改大小、轉向手機時投影會變（Codex #49） */
+function wallLOD(force,installingQuay=false){const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
+ for(const W of[...(WALLM?WALLM.groups:[]),TOWERM,...BRM]){if(!W)continue;if(W.quay&&!installingQuay)quayStream(W,CX,CY,c.y,QN);const L=W.last;if(!force&&L&&Math.hypot(CX-L[0],CY-L[1])<2&&WLD.x*L[2]+WLD.y*L[3]+WLD.z*L[4]>.9985&&Math.abs(sun.target.position.x-L[5])+Math.abs(sun.target.position.z-L[6])<2&&camera.projectionMatrix.elements[0]===L[7]&&camera.projectionMatrix.elements[5]===L[8])continue;   /* 視窗改大小、轉向手機時投影會變（Codex #49） */
   if(!W.last)W.last=[0,0,0,0,0,0,0,0,0];W.last[7]=camera.projectionMatrix.elements[0];W.last[8]=camera.projectionMatrix.elements[5];W.last[0]=CX;W.last[1]=CY;W.last[2]=WLD.x;W.last[3]=WLD.y;W.last[4]=WLD.z;W.last[5]=sun.target.position.x;W.last[6]=sun.target.position.z;
   if(!fr){fr=true;camera.updateMatrixWorld();WLF.setFromProjectionMatrix(WLM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
    WLY.copy(SUNDIR).normalize();WLX.crossVectors(WLUP,WLY).normalize();WLV.crossVectors(WLY,WLX)}
-  const g0=W.ims[0].geometry;if(!g0.boundingSphere)g0.computeBoundingSphere();const sc=sun.shadow.camera,tp=sun.target.position;
-  WLC[0]=WLC[1]=WLC[2]=0;for(const s of W.segs){const d=Math.hypot(s.X-CX,s.Y-CY),k=d<(QN==='low'?17:35)?0:d<(QN==='low'?55:110)?1:2,im=W.ims[k];
-   if(s.r===undefined){WLT.multiplyMatrices(s.M,W.ims[0].userData.loc);WLS.copy(g0.boundingSphere).applyMatrix4(WLT);s.c=WLS.center.clone();s.r=WLS.radius*1.1+1.5}
+  const reference=W.ims[W.quay?1:0],g0=reference.geometry;if(!g0.boundingSphere)g0.computeBoundingSphere();const sc=sun.shadow.camera,tp=sun.target.position;
+  WLC[0]=WLC[1]=WLC[2]=0;for(const s of W.segs){const d=Math.hypot(s.X-CX,s.Y-CY),k=W.quay?quayLevel(W,s,d,QN):d<(QN==='low'?17:35)?0:d<(QN==='low'?55:110)?1:2,im=W.ims[k];
+   if(s.r===undefined){WLT.multiplyMatrices(s.M,reference.userData.loc);WLS.copy(g0.boundingSphere).applyMatrix4(WLT);s.c=WLS.center.clone();s.r=WLS.radius*1.1+1.5}
    const dc=c.distanceTo(s.c),rr=s.r+dc*.06+2.5;   /* 快取門檻內（轉 3°、移 2 m）新進畫面的段也要涵蓋：半徑加距離×tan(3.4°)＋2.5 m（Codex #49） */
    if(!force&&!WLF.intersectsSphere(WLS.set(s.c,rr))&&!mirrorSees(WLS)){if(!im.castShadow)continue;const dx=s.c.x-tp.x,dy=s.c.y-tp.y,dz=s.c.z-tp.z,lx=dx*WLX.x+dy*WLX.y+dz*WLX.z,ly=dx*WLV.x+dy*WLV.y+dz*WLV.z;
     if(lx+s.r<sc.left-4||lx-s.r>sc.right+4||ly+s.r<sc.bottom-4||ly-s.r>sc.top+4)continue;
@@ -8005,7 +8170,7 @@ function wallLOD(force){const c=camera.position,CX=c.x+600,CY=550-c.z;camera.get
     const L=2*s.r/Math.max(.2,SUNDIR.y),hx=-SUNDIR.x/Math.hypot(SUNDIR.x,SUNDIR.z),hz=-SUNDIR.z/Math.hypot(SUNDIR.x,SUNDIR.z);WLD2.set(s.c.x+hx*L*.5,s.c.y-s.r*.5,s.c.z+hz*L*.5);
     if(!WLF.intersectsSphere(WLS.set(WLD2,rr+L*.5+2)))continue}
    WLT.multiplyMatrices(s.M,im.userData.loc);im.setMatrixAt(WLC[k]++,WLT)}
-  for(let k=0;k<W.ims.length;k++){const im=W.ims[k];im.count=WLC[k];im.instanceMatrix.needsUpdate=true}}}
+  for(let k=0;k<W.ims.length;k++){const im=W.ims[k];if(!im)continue;im.count=WLC[k];im.instanceMatrix.needsUpdate=true}}}
 let A13R=null;
 const TOWN_MODELS=['A07','A08','A18','A18P','A35','A35P','P14','P26','W3','W3f','A21C','A21Cf','A21A','A21Af','A21B','A21Bf',
   'A09','A09f','A10','A10f','A14','A14f','A15','A15f','A16','P4','P4f','A30','A30f','A36','A36f','P1','P1f','P3','P3f','P7','P7f','A38L','A38Lf',
@@ -11044,7 +11209,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  weatherFX?.ground(mats.wood);weatherFX?.ground(mats.stone);
  // 創角鏡頭右側看得到西門橋。提早排三層橋板，進場共用同一個工作。
  const previewBridge=firstTrip?bridgeModels():null;
- msg('讀取建築尺寸與碰撞…');const fort=Promise.allSettled([wallModels(),towerModels()]);
+ msg('讀取建築尺寸與碰撞…');const fort=Promise.allSettled([wallModels(),towerModels()]).then(quayModels);
  // 保留橋板、棧道與木樁的佔位到換模完成，不讓靜態合批將它們焊死。
  for(const seg of BRSEG)for(const m of seg[7])if(m)m.userData.placeholder=true;
  for(const seg of DKSEG)if(seg[6])seg[6].userData.placeholder=true;
