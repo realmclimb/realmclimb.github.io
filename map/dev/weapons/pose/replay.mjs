@@ -65,5 +65,5 @@ function replayTour() {
   if (process.argv.includes('-v')) console.log(Object.entries(each).filter((x) => x[1] > 0.01).map(([k, v]) => k + ' ' + (v * 100).toFixed(1)).join('、'))
   console.log('與遊戲實錄最大差', (far * 100).toFixed(2), '公分@', at0)
 }
-const buf = new Float32Array(rows.length * per); rows.forEach((r, i) => buf.set(r, i * per)); writeFileSync(out + '.bin', Buffer.from(buf.buffer)); writeFileSync(out + '.json', JSON.stringify({ names, gear: t.gear, per, tags, both: t.both }))
+const buf = new Float32Array(rows.length * per); rows.forEach((r, i) => buf.set(r, i * per)); writeFileSync(out + '.bin', Buffer.from(buf.buffer)); writeFileSync(out + '.json', JSON.stringify({ names, gear: t.gear, per, tags, both: t.both, rows: Object.fromEntries(Object.entries(t.ranges).map(([k, v]) => [k, v[1]])) }))
 console.log(name, rows.length, '格', '動作', [...new Set(tags.map((x) => x[1]))].join(' '), cut)

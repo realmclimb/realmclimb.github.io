@@ -14,10 +14,10 @@ const local = (n) => memo[n] ??= D.clips[n].frames.map((f) => { const w = f.map(
 const raw = new Int16Array(new Uint8Array(readFileSync(new URL(`../${name}.bin`, import.meta.url))).buffer), width = 34 + 7 * info.gear.length, size = Math.max(...Object.values(info.ranges).map(([a, n]) => a + n + 1)), data = Float32Array.from(raw, (v) => v / 16000)
 const GO = { MH_WALK: 2.6, MH_RUN: 4.6 }, RATE = { MH_WALK: 1.68, MH_RUN: 1.91, Dodge_Forward: 1.7 }, LOOP = /Idle|WALK|RUN|Walking|Strafe|Block$/
 function actor() {
-  const hero = new T.Group(), root = new T.Group(), B = {}; hero.add(root); names.forEach((n) => (B[n] = new T.Bone())); names.forEach((n, i) => (B[parent[i]] || root).add(B[n]))
+  const grip = [1, 1], hero = new T.Group(), root = new T.Group(), B = {}; hero.add(root); names.forEach((n) => (B[n] = new T.Bone())); names.forEach((n, i) => (B[parent[i]] || root).add(B[n]))
   const objs = info.gear.map(() => new T.Group()); objs.forEach((o) => B.Spine2.add(o)); if (info.show) objs[0].add(bowstring(T))
   if (info.gear[1] === 'shield') { const s = new T.Group(); s.name = 'shieldStrap'; objs[1].add(s) }
-  const play = playback(T, { ...info, data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)] || 0)
+  const play = playback(T, { ...info, data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [(v) => (grip[0] = v), (v) => (grip[1] = v)], SLANT[name.slice(0, 2)] || 0)
   let layers = []
   return (n, from) => {
     if (layers.at(-1)?.n !== n) { layers.forEach((l) => (l.out = true)); layers.push({ n, t: from * D.clips[clip(n)].dur, w: layers.length ? 0 : 1, fd: LOOP.test(n) && !/Block/.test(n) ? 0.13 : 0.08 }) }
@@ -32,7 +32,7 @@ function actor() {
     hero.position.z += (GO[n] || 0) / 60      // 真的往前走，拄杖的杖尾才會釘在地上；輸出時再扣掉
     hero.updateMatrixWorld(true); play.body(1, n, act, 1 / 60, hero); play(1, n, act, 1 / 60); hero.updateMatrixWorld(true)
     const z = hero.position.z, m = (o) => o.matrixWorld.toArray().map((v, i) => +(i === 14 ? v - z : v).toFixed(5)); 
-    if (BIN) { const r = new Float32Array(PER); names.forEach((b, i) => r.set(m(B[b]), i * 16)); objs.forEach((o, i) => r.set(m(o), (names.length + i) * 16)); r[PER - 10] = r[PER - 9] = 1; r[PER - 2] = +!!objs[2]?.visible; return r }
+    if (BIN) { const r = new Float32Array(PER); names.forEach((b, i) => r.set(m(B[b]), i * 16)); objs.forEach((o, i) => r.set(m(o), (names.length + i) * 16)); r[PER - 10] = grip[0]; r[PER - 9] = grip[1]; r[PER - 2] = +!!objs[2]?.visible; return r }
     return { W: names.map((b) => m(B[b])), G: objs.map((o) => (o.visible ? m(o) : null)) }
   }
 }
@@ -53,6 +53,6 @@ for (const [from, steps] of S) for (const to of E) {
 if (!BIN) writeFileSync(out, JSON.stringify({ names, gear: info.gear, res }))
 else {
   const rows = res.flatMap((r) => r.F), tags = res.flatMap(({ from, to, F }) => F.map((_, i) => [(i ? '' : '~') + from + '→' + to, i ? to : from, i, 1]))
-  const buf = new Float32Array(rows.length * PER); rows.forEach((r, i) => buf.set(r, i * PER)); writeFileSync(out + '.bin', Buffer.from(buf.buffer)); writeFileSync(out + '.json', JSON.stringify({ names, gear: info.gear, per: PER, tags }))
+  const buf = new Float32Array(rows.length * PER); rows.forEach((r, i) => buf.set(r, i * PER)); writeFileSync(out + '.bin', Buffer.from(buf.buffer)); writeFileSync(out + '.json', JSON.stringify({ names, gear: info.gear, per: PER, tags, both: info.both, rows: Object.fromEntries(Object.entries(info.ranges).map(([k, v]) => [k, v[1]])) }))
 }
 console.log(name, carry === 'carry' ? '扛肩' : '', res.length, '組切換')
