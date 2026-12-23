@@ -463,7 +463,7 @@ function wildlife(T) {
     if (env && !bosses) bosses = bossPresence(T, env)
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
-      if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > (m.sp === 'boar' || m.sp === 'wolf' ? 3.5 : 0.5)) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
+      if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > (m.sp === 'boar' || m.sp === 'wolf' ? 3.5 : m.sp === 'deer' || m.sp === 'ibex' ? 1.5 : 0.5)) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
       // 剛死的 0.2 秒內把蹲伏、轉頭這些疊加量收掉，不在死亡第一格全部歸零。
       // 野鹿、岩羊逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
       const distance = Math.hypot(m.X - P.X, m.Y - P.Y)
@@ -492,10 +492,14 @@ function wildlife(T) {
         model.position.z += (push.x * Math.sin(h) + push.z * Math.cos(h)) / m.g.scale.z
         active.push({ restore: () => model.position.copy(from) })
       }
-      rig.finish.show(dt, stamp, 1 - fade, floor)
-      active.push(rig.finish)
+      const hoofed = m.sp === 'deer' || m.sp === 'ibex'
+      if (!hoofed || m.cb.st !== 'dead' || m.cb.t <= 0.5) {
+        rig.finish.show(dt, stamp, 1 - fade, floor)
+        active.push(rig.finish)
+      }
       if (rig.guard && fade < 1) {
-        rig.guard.show(dt, stamp, floor)
+        // 鹿羊倒下時守門做到 1.2 秒，再用 0.3 秒放掉；遠處跟著其他層一起淡出，走出邊界不會一格換姿勢
+        rig.guard.show(dt, stamp, floor, (1 - fade) * (hoofed && m.cb.st === 'dead' ? 1 - ease((m.cb.t - 1.2) / 0.3) : 1))
         active.push(rig.guard)
       }
     }
@@ -510,6 +514,8 @@ function wildlife(T) {
     let built = false
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
+      if (m.cb && (m.cb.hitN || 0) !== (m.cb.hitSeen || 0)) m.cb.hitAge = (m.cb.hitAge || 0) + real
+      else if (m.cb) m.cb.hitAge = 0
       if (!m.g.visible || !m.cb || m.hide || Math.hypot(m.X - P.X, m.Y - P.Y) >= 24) {
         m.jolt = undefined // 太遠：退回整隻輕輕一推
         continue

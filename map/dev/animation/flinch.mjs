@@ -2,7 +2,9 @@ import { limbFeet, limbReach } from './limb_reach.mjs'
 import { ease } from './timing.mjs'
 // 挨打的身體反應：軀幹往受力方向一頓、胸口跟著擰，頭頸慢半拍甩過去再彈回來，最後接回原動作。
 // 只改這一格的畫面：不碰位移、招式計時、判定與硬直。四隻腳先記住位置，身體動完再解回去，所以踩著的腳不會被推著滑。
-// 每次命中由戰鬥那邊累加 c.hitN（第幾下）、c.hitK（力道）、c.rcX／c.rcY（世界座標的受力方向）。
+// 每次命中由戰鬥那邊累加 c.hitN（第幾下）和 c.hitX／c.hitY（還沒畫出來的那幾下，力道乘方向的總和）；這裡畫過就記 c.hitSeen。
+// 合併規則：照向量相加，總量封頂 1.2。剛走進近景、骨架還沒建好就挨的第一下，0.12 秒內建好就補上（c.hitAge 由 motion_v2 計時）。
+const LATE = 0.12
 const BODY = { w: 21, z: 0.62 }, // 軀幹：約 0.05 秒頂到底、0.2 秒回正，回來時微微過頭一點
   HEAD = { w: 15, z: 0.42 } // 頭頸：慢半拍、甩得比較開
 const clamp = (x, a) => Math.max(-a, Math.min(a, x))
@@ -17,7 +19,7 @@ export function flinch(T, m, skin) {
   const reach = limbReach(T), model = m.g.children[0], base = V(), up = V().set(0, 1, 0), axis = V(), p = V(), q = Q(), inv = Q(), ahead = V(), a = V(), from = V(), to = V(), goal = V()
   // 受力方向上的位移、速度（世界 x、z），軀幹與頭頸各一組彈簧
   const body = { x: 0, z: 0, vx: 0, vz: 0 }, nod = { x: 0, z: 0, vx: 0, vz: 0 }
-  let seen, used = false, live = false, frame = -2
+  let used = false, live = false, frame = -2
   const long = m.spec?.len || 1.7, whip = m.sp === 'deer' || m.sp === 'ibex' ? 0.72 : 1 // 鹿羊脖子長，同樣角度頭會甩掉半公尺
   function spring(s, k, dt) {
     for (let n = Math.ceil(dt * 120), i = 0; i < n; i++) {
@@ -44,17 +46,19 @@ export function flinch(T, m, skin) {
     const c = m.cb, fresh = frame !== stamp - 1
     frame = stamp
     if (fresh) {
-      seen = c.hitN || 0
       live = false
       body.x = body.z = body.vx = body.vz = nod.x = nod.z = nod.vx = nod.vz = 0
-      return
+      // 站著沒事就挨打的那一下不能漏；太久以前的不補演
+      if ((c.hitN || 0) === (c.hitSeen || 0) || !(c.hitAge <= LATE)) return void (c.hitSeen = c.hitN || 0)
     }
     // 倒下的動作自己會帶身體，只把手上這一下的餘力放完，不一格歸零
-    if (c.st === 'dead') seen = c.hitN || 0
-    else if ((c.hitN || 0) !== seen) {
-      seen = c.hitN
+    if (c.st === 'dead') c.hitSeen = c.hitN || 0
+    else if ((c.hitN || 0) !== (c.hitSeen || 0)) {
+      c.hitSeen = c.hitN
+      // 量測腳本只給方向和力道，沒有總和
+      const hx = c.hitX ?? (c.rcX || 0) * (c.hitK || 0.45), hy = c.hitY ?? (c.rcY || 0) * (c.hitK || 0.45), power = Math.hypot(hx, hy)
       // 輕擊一格刀也要看得到；重擊大一截。硬直另有受擊片段，這裡只補方向，不疊滿
-      const k = (0.3 + 0.95 * Math.min(1.2, c.hitK || 0.45)) * (c.st === 'stag' ? 0.6 : 1), x = c.rcX || 0, z = -(c.rcY || 0)
+      const k = (0.3 + 0.95 * Math.min(1.2, power)) * (c.st === 'stag' ? 0.6 : 1) * Math.min(1, power / 0.1), x = hx / (power || 1), z = -hy / (power || 1)
       for (const [s, o] of [[body, BODY], [nod, HEAD]]) {
         s.vx += x * k * o.w * 2.1
         s.vz += z * k * o.w * 2.1

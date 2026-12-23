@@ -53,7 +53,7 @@ export function footGuard(T, m, skin) {
   }
   const a = V(), b = V(), c = V(), dir = V(), pole = V(), v = V(), w = V(), inv = Q(), spin = Q(), keep = Q()
   const hoof = m.sp === 'deer' || m.sp === 'ibex'
-  const at = V(), slide = V(), shift = V()
+  const at = V(), slide = V(), shift = V(), rest = V()
   let seen = -2, applied = false, slow = false, pace = 0, drop = 0, sink = 0, want = 0,
     whirl = false,
     land = () => 0
@@ -173,8 +173,7 @@ export function footGuard(T, m, skin) {
   function restore() {
     if (!applied) return
     for (const f of legs) for (const j of f.joints) j.b.quaternion.copy(j.raw)
-    m.g.children[0].position.y += drop / m.g.scale.y
-    m.g.children[0].position.sub(shift)
+    m.g.children[0].position.copy(rest)
     applied = false
   }
   // 整條腿用同一個比例往前追，不逐節各追各的：逐節會繞到地面下或甩出去
@@ -203,7 +202,9 @@ export function footGuard(T, m, skin) {
     f.on = false
     f.step = { u: 0, wx: e[12] + x, wz: e[14] + z, n: Math.max(slow && !hoof ? 10 : 7, Math.min(slow && !hoof ? 14 : 11, len / 0.01)), h: slow ? 0.085 : Math.min(0.065, 0.034 + len * 0.3) }
   }
-  function show(dt, frame, floor) {
+  // weight：1 全用守門的結果，0 照原動作。遠處和倒下之後慢慢放掉，只混畫面，解算狀態照常
+  function show(dt, frame, floor, weight = 1) {
+    rest.copy(m.g.children[0].position)
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
       // 致命一刀的頭 0.28 秒：從站姿混到倒地片段，腳一格換十公分位置，換的時候離地，不貼著地拖
       // 野鹿、岩羊側倒時撐到最後的那隻蹄跟著身體滑出去（0.3～0.5 秒，單格四公分），同樣離地
@@ -308,7 +309,7 @@ export function footGuard(T, m, skin) {
           }
           // 還是鑽地（腿原本拉得筆直，一格彎不回來）：從上一格的姿勢直直提起來，下一格再追
           // 收招馬上掉頭：姿勢一格換掉，剛離地兩公分就掃過去十幾公分，也先從原地提起來
-          if (read(f, ground, fresh) < -0.004 || (hoof && f.was < 0.02 && f.low < 0.04 && f.move > 0.05 * s)) rise(f, high, s, ground)
+          if (read(f, ground, fresh) < -0.004 || (hoof && f.was < 0.02 && f.low < 0.04 && f.move > Math.min(0.05 * s, 0.075))) rise(f, high, s, ground)
         }
       }
       // 倒下時前腿一格轉五十幾度，看起來像甩斷；照樣限三十五度。限完還貼著地掃的，從上一格的姿勢直直提起來，下一格在半空追
@@ -404,6 +405,11 @@ export function footGuard(T, m, skin) {
     // 踩著的腿伸直了還搆不到，也一起放低
     const low = Math.min(...legs.map((f) => f.low)), over = Math.max(0, ...legs.map((f) => (f.on && !f.down ? Math.min(0.04, f.over) : 0)))
     want = !quiet && pace < 3.5 && !m.cb.lift && m.cb.st !== 'strike' ? Math.max(0, Math.max(0, drop) + (low > 0.01 || over > 0.002 ? Math.max(low - 0.004, over) : -0.01)) : 0
+    if (weight < 1) {
+      for (const f of legs) for (const o of f.joints) o.b.quaternion.slerp(o.raw, 1 - weight)
+      m.g.children[0].position.lerp(rest, 1 - weight)
+      m.g.updateMatrixWorld(true)
+    }
   }
   // 從上一格的姿勢直直提起來
   function rise(f, high, s, ground) {

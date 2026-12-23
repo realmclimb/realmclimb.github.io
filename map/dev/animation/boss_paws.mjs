@@ -230,7 +230,8 @@ export function pawLock(T, m, skin, view) {
     floor = ground
     amount = skin.morphTargetInfluences?.[0] || 0
     limit = Math.min(cat ? 0.59 : 0.606, dt * (cat ? 35 : 36.3))
-    if (reset || bank) drift.setScalar(0)
+    if (reset) drift.setScalar(0)
+    else if (bank) drift.multiplyScalar(Math.exp(-dt * 14)) // 踏上岸坡那一格不把幾公分的補償一次歸零
     g.updateMatrixWorld(true)
     // 夜鉤猞硬直的原片整隻往上彈兩次，四腳離地十五公分又沒有往後退，看起來懸在半空：把身體放低到最近的腳踩著
     if (reset) sink = 0

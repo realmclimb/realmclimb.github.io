@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { loadMap, compile, build } from './world.mjs'
 import { play } from './run.mjs'
 import { objects, scene } from './survey.mjs'
+import { watch, faults } from './idle.mjs'
 
 const GROUPS = [['柵欄', /act1Models:8438/], ['牆', /^牆 主程式|seg:|placeM:|house:|buildObjects:|bridgeBase:15/], ['碼頭', /^橋、棧道|^樁屋 板上|piles:|deckPosts/]]
 export function sites(map, factory, n) {
@@ -23,22 +24,35 @@ export function sites(map, factory, n) {
   out.push(['水邊', water])
   return out
 }
-export function stand(map, factory, S, { hug = false, seconds = 30, sp = 'marsh' } = {}) {
-  let W, last = 0, gap = 0, n = 0, st = '', at, still = 0, calm = 0, hit = 0, spin = 0, h
-  const T = { ...S, path: [[S.px, S.py, 5, 999]] }
+// 不靠遊戲的尋路：半公尺格點一格一格走，看牠的身體到底進不進得了出手距離。回傳要走幾公尺（只找 limit 公尺內），圍欄圈住、隔著牆的場合回傳 Infinity
+export function reachable(map, factory, S, sp = 'marsh', limit = 14) {
+  const W = build(factory, map, { town: false }), [x0, y0, h, z] = S.mobs[0], m = W.spawn(sp, x0, y0, h), q = [[0, 0, 0]], seen = new Set(['0,0'])
+  if (z !== undefined) m.y = z
+  const near = Math.max(...Object.values(m.cb.moves).filter((M) => !(M.dash > 3)).map((M) => M.max || 0))
+  const turn = (x, y) => [0, 2, 4, 6].some((k) => W.mobFree(x, y, m, (k * Math.PI) / 8, m.y + 0.6))
+  for (let i = 0; i < q.length && i < 6000; i++) {
+    const [a, b, n] = q[i], x = x0 + a / 2, y = y0 + b / 2, d = Math.hypot(S.px - x, S.py - y)
+    if (d < near && (!W.contactClear || W.contactClear(m, x, y, S.px, S.py, d))) return n / 2
+    if (n >= limit * 2) continue
+    for (const [u, v] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const k = a + u + ',' + (b + v), X = x + u / 2, Y = y + v / 2
+      if (seen.has(k) || Math.hypot(X - S.px, Y - S.py) > 24) continue
+      seen.add(k)
+      if (W.slopeAt(X, Y) < 0.75 && W.waterAt(X, Y) - W.gridH(X, Y) < (m.wade || 0.5) && turn((x + X) / 2, (y + Y) / 2) && turn(X, Y)) q.push([a + u, b + v, n + 1])
+    }
+  }
+  return Infinity
+}
+export function stand(map, factory, S, { hug = false, seconds = 30, sp = 'marsh', see } = {}) {
+  let W, hit = 0
+  const T = { ...S, path: [[S.px, S.py, 5, 999]] }, w = watch()
   play(map, factory, T, {
-    seconds, steps: 600, world: (w) => (W = w),
+    seconds, steps: 600, world: (o) => (W = o),
     after(i, [m]) {
-      const c = m.cb, P = W.P
-      if (h !== undefined) spin = Math.max(spin, Math.abs(Math.atan2(Math.sin(m.head - h), Math.cos(m.head - h))) * 57.3)
-      h = m.head
-      if (c.st === 'wind' && st !== 'wind') n++, (gap = Math.max(gap, i / 60 - last)), (last = i / 60)
-      if (c.st !== 'chase') last = i / 60
-      st = c.st
+      const P = W.P
+      w.tick(m, P, W.contactClear(m, m.X, m.Y, P.X, P.Y, Math.hypot(P.X - m.X, P.Y - m.Y)))
       hit += W.log.length
-      still = at && c.st === 'chase' && Math.hypot(m.X - at[0], m.Y - at[1]) < 0.0025 && Math.abs(m.head - at[2]) < 0.005 ? still + 1 / 60 : 0
-      calm = Math.max(calm, still)
-      at = [m.X, m.Y, m.head]
+      see?.(i, m, W)
       if (!hug) return
       // 黏在正面兩公尺：照跑速追過去，走不過去就站著
       const x = m.X + 2.1 * Math.sin(m.head) - P.X, y = m.Y + 2.1 * Math.cos(m.head) - P.Y, d = Math.hypot(x, y), v = Math.min(5 / 60, d)
@@ -47,7 +61,7 @@ export function stand(map, factory, S, { hug = false, seconds = 30, sp = 'marsh'
       if (Math.abs(z - P.y) < 0.6 && !W.blocked(X, Y, z, true) && !W.mobBlockHero(X, Y, z) && W.waterAt(X, Y) - z < 0.45) Object.assign(P, { X, Y, y: z })
     },
   })
-  return { n, gap: Math.max(gap, seconds - last), calm, hit, spin }
+  return { ...w.done(), hit }
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [, , file, count = 6, sp = 'marsh'] = process.argv, k = process.argv.indexOf('--html')
@@ -60,10 +74,12 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       if (used >= +count) break
       const S = scene(build(f, map, { town: false }), o, sp, 1, used + 1)
       if (!S) continue
+      const far = reachable(map, f, S, sp)
+      if (far === Infinity) { console.log(name, `(${o.x.toFixed(1)}, ${o.y.toFixed(1)})`, '身體進不去，不算'); continue }
       used++
       for (const hug of [false, true]) {
         const r = stand(map, f, S, { hug, sp })
-        console.log(name, `(${o.x.toFixed(1)}, ${o.y.toFixed(1)})`, hug ? '黏正面' : '站著', `出手 ${r.n} 命中 ${r.hit} 最長空檔 ${r.gap.toFixed(1)} 秒 連續站著 ${r.calm.toFixed(1)} 秒 單格轉 ${r.spin.toFixed(0)} 度`, r.gap > 7.5 || r.calm > 1 ? '★' : '')
+console.log(name, `(${o.x.toFixed(1)}, ${o.y.toFixed(1)})`, hug ? '黏正面' : '站著', `出手 ${r.n} 命中 ${r.hit} 首次 ${r.first.toFixed(1)} 短歇後 ${r.short.toFixed(1)} 長歇後 ${r.long.toFixed(1)} 沒做事 ${r.calm.toFixed(1)} 秒`, faults(r, { detour: true }).join('；'))
       }
     }
     if (!used) console.log(name, '沒有可用的位置')

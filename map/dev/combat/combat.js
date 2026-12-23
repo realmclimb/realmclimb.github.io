@@ -1277,19 +1277,24 @@ function feelHit(m,G,ux,uy,armored,ks=1){
  // 在停頓首格立刻壓入，再用臨界阻尼回正。位移只加在顯示層。
  const k=G.rc*(armored?.4:1)/Math.sqrt(c.mass||1);
  c.rcP=Math.max(c.rcP,k*.76);c.rcV=k*9;c.rcX=ux;c.rcY=uy
- c.hitN=(c.hitN||0)+1;c.hitK=k   // 給畫面層的受力反應（dev/animation/flinch.mjs）認第幾下、多大力，不影響戰鬥
+ // 給畫面層的受力反應（dev/animation/flinch.mjs）認第幾下、多大力，不影響戰鬥。
+ // 還沒被畫出來的幾下照方向加總（同向更重、對向互相抵消），總量封頂在 flinch；畫過之後從零重算
+ if(c.hitSeen===c.hitN)c.hitX=c.hitY=0
+ const d=Math.hypot(ux,uy)||1   // 格擋那幾處給的是距離，不是單位方向
+ c.hitX=(c.hitX||0)+ux/d*k;c.hitY=(c.hitY||0)+uy/d*k;c.hitN=(c.hitN||0)+1;c.hitK=k
 }
 const recoilAxis=new THREE.Vector3(),recoilQ=new THREE.Quaternion();
 function recoilPose(m,c){
  const k=c.rcP,dx=c.rcX*k*.19,dy=c.rcY*k*.19;
- c.basePos.copy(m.g.position);c.posed=true;
+ // 位置和頸骨分開記：只還原這一格真的動過的。原本一律還原頸骨，近處沒動頸骨也被換回很久以前的姿勢
  // 近處由受力反應推軀幹、腳留在原地；整隻平移只留給遠處和沒有那一層的
  if(m.jolt===undefined&&mobFree(m.X+dx,m.Y+dy,m)){
+  c.basePos.copy(m.g.position);c.posed=true;
   m.g.position.x+=dx;m.g.position.z-=dy
  }
  // 將世界座標的衝擊軸轉到頸骨父節點，側擊與正擊的仰頭方向不同。
  const n=c.neck;if(!n||m.jolt!==undefined)return;
- c.baseQ.copy(n.quaternion);
+ c.baseQ.copy(n.quaternion);c.bent=true;
  n.parent.getWorldQuaternion(recoilQ).invert();
  recoilAxis.set(-c.rcY,0,-c.rcX).applyQuaternion(recoilQ);
  n.quaternion.premultiply(recoilQ.setFromAxisAngle(recoilAxis,k*.26))
@@ -1404,7 +1409,7 @@ function packReady(m,focus){
 // 12-22 只和片段對時有關、不影響戰鬥的數字。放在數值表外面，數值指紋測試才看得出戰鬥數值有沒有被動到。
 //   fall＝軀幹著地秒數（揚塵）、fallOff＝遠景倒地片段跳過站著的那段、hitHlen＝重受擊片段長度（預設 1.8）
 const MOB_CLIP={wolf:{fall:.52},boar:{fall:.52},deer:{fall:.52,hitH:'deer_cower',hitHlen:2},ibex:{fall:.52,hitH:'ibex_cower',hitHlen:2}};
-function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLIP[m.sp],st:'roam',t:0,hp:C.hp,max:C.hp,flash:0,ftone:0,vx:0,vy:0,cd:.5+Math.random()*.5,mcd:{},immune:0,neck:m.g.getObjectByName("neck_01")||m.g.getObjectByName("neck1"),baseQ:new THREE.Quaternion(),basePos:new THREE.Vector3(),posed:false,rcV:0,rcP:0,rcX:0,rcY:0};
+function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLIP[m.sp],st:'roam',t:0,hp:C.hp,max:C.hp,flash:0,ftone:0,vx:0,vy:0,cd:.5+Math.random()*.5,mcd:{},immune:0,neck:m.g.getObjectByName("neck_01")||m.g.getObjectByName("neck1"),baseQ:new THREE.Quaternion(),basePos:new THREE.Vector3(),posed:false,bent:false,rcV:0,rcP:0,rcX:0,rcY:0};
  if(C.timid){
   // Meshy 載入失敗時仍有舊片段，戰鬥與後續物種不受影響。
   for(const key of ['idle','walk','run'])if(!m.acts[C[key]])m.cb[key]=key==='run'?C.trot:'deer_'+key
@@ -1916,13 +1921,17 @@ function outOfBush(m,A,d,face,dt){
  if(c.shiftT>0){
   c.shiftT-=dt
   if(!c.spot||Math.hypot(A.X-c.spotA,A.Y-c.spotB)>1){c.spot=openSpot(m,A,d,face,1,c.shiftTurn);c.spotA=A.X;c.spotB=A.Y;c.route=null}
-  if(c.spot&&c.shiftT>0){
+  // 沼背獸挪去轉得開的地方：只差幾十公分，盯著人橫跨過去，不繞路也不轉身
+  if(c.spotTol&&c.spot&&c.shiftT>0){
+   const x=c.spotX-m.X,y=c.spotY-m.Y,l=Math.hypot(x,y),k=Math.min(1,1.3*dt/(l||1))
+   if(l>c.spotTol&&mobSweep(m,m.X+x*k,m.Y+y*k)>0){m.v1=0;c.pacing=true;locoAnim(m);return true}
+  }else if(c.spot&&c.shiftT>0){
    if(!(c.spotOn)&&Math.hypot(c.spotX-m.X,c.spotY-m.Y)>.35)return toSpot(m,dt)
    // 站定位先面向人，轉好才起手；沒轉好就往前走，又會貼回去繞圈
    const e=ang(face-m.head);c.spotOn=true
    if(!m.marsh&&Math.abs(e)>.3){mobAccel(m,dt,0);if(mobFace(m,e,7,dt)){locoAnim(m);return true}}   // 轉不動就照原本的流程脫身
   }
-  c.shiftT=0;c.spot=c.spotOn=false;c.route=null
+  c.shiftT=0;c.spot=c.spotOn=false;c.route=null;c.spotTol=c.swingT=0   // 挪完馬上重看轉不轉得過去
  }
  c.spotT=(c.spotT||0)-dt
  if(!c.elite||c.bushOff>0){c.bushOff-=dt;return false}
@@ -2763,8 +2772,44 @@ function tryAimTurn(m,h){
  return false
 }
 const AIM_WALK=2.4,AIM_OK=.12;   // 原本一格 1/60 秒轉得到的角度（每秒 7 弧度），固定下來就不受幀率影響
+// 沼背獸掉頭到 goal：甩尾掃整個後半圈，差四十度以內就算到。先試近的那一邊，回傳轉得過去的方向（1、-1），兩邊都被物件擋住回傳 0
+function swingWay(m,x,y,goal,from=m.head){
+ const e=ang(goal-from),near=Math.sign(e)||1
+ for(const s of[near,-near]){
+  const all=Math.max(0,(s===near?Math.abs(e):Math.PI*2-Math.abs(e))-.62),n=Math.ceil(all/.22)
+  let ok=true
+  for(let i=1;i<=n&&ok;i++)ok=mobFree(x,y,m,from+s*all*i/n)
+  if(ok)return s
+ }
+ return 0
+}
+// 這裡轉不過去：找旁邊一公尺內轉得開、又還打得到人的地方，交給換位置那一段走過去
+function swingSpot(m,face){
+ const c=m.cb,A=c.swingA;if(!A||(c.swingN||0)>1)return false   // 一輪最多挪兩次，還不行就照原本的流程換位置
+ for(const r of[.45,.8,1.2])for(let i=0;i<12;i++){
+  const a=face+Math.PI+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/6,x=m.X+Math.sin(a)*r,y=m.Y+Math.cos(a)*r,d=Math.hypot(A.X-x,A.Y-y)
+  if(d>shortMove(c.moves).max-.4||d<1.9||groundNo(m,x,y)||!mobFree(x,y,m,m.head)||!mobFree((x+m.X)/2,(y+m.Y)/2,m,m.head)||!swingWay(m,x,y,Math.atan2(A.X-x,A.Y-y)+Math.PI))continue
+  c.spot=true;c.spotX=x;c.spotY=y;c.spotH=0;c.spotOn=false;c.spotA=A.X;c.spotB=A.Y;c.shiftT=1.4;c.spotTol=.06;c.route=null;c.swingN=(c.swingN||0)+1
+  return true
+ }
+ // 人站在凹角：附近怎麼站，尾巴對準人時頭都會卡進物件。沿著人旁邊繞到另一側
+ const b=Math.atan2(m.X-A.X,m.Y-A.Y)
+ for(const far of[false,true])for(let i=1;i<=14;i++)for(const r of[2.2,2.6]){
+  const a=b+(i%2?1:-1)*Math.ceil(i/2)*.4,x=A.X+Math.sin(a)*r,y=A.Y+Math.cos(a)*r
+  if(groundNo(m,x,y)||!mobFree(x,y,m,a+Math.PI)||!swingWay(m,x,y,a,a+Math.PI)||!contactClear(m,x,y,A.X,A.Y,r)||far===navLine(m,m.X,m.Y,x,y,mobSupport(m.X,m.Y,m)))continue   // 先挑直線走得到的，沒有才繞
+  c.spot=true;c.spotX=x;c.spotY=y;c.spotH=0;c.spotOn=false;c.spotA=A.X;c.spotB=A.Y;c.shiftT=2.2;c.spotTol=0;c.route=null;c.swingN=(c.swingN||0)+1
+  return true
+ }
+ return false
+}
 function aimMove(m,M,face,dt){
- const delta=ang(face-(M.dir||0)-m.head)
+ let delta=ang(face-(M.dir||0)-m.head)
+ // 沼背獸甩尾、後蹬要先掉頭一百八十度，左轉右轉一樣遠。一邊被人或物件擋住就改轉另一邊，不頂在那裡
+ const c=m.cb,swing=m.marsh&&M.dir
+ if(swing&&Math.abs(delta)>.5){
+  if(!c.turnWay&&!(c.turnWay=swingWay(m,m.X,m.Y,m.head+delta))&&swingSpot(m,face)){locoAnim(m);return false}
+  if(c.turnWay&&Math.sign(delta)!==c.turnWay)delta+=c.turnWay*Math.PI*2
+ }
  // 偏很多時邊走邊轉，不釘在原地旋轉；快對準了才煞停起手
  if(Math.abs(delta)>.6&&!M.dir&&!(m.cb.lockT>.3)&&laneFree(m,m.head,.8)>=.8&&(!capOn(m)||capGap(m,m.X+Math.sin(m.head)*.3,m.Y+Math.cos(m.head)*.3)>.7)){
   mobFace(m,delta,7,dt);mobAccel(m,dt,Math.min(AIM_WALK,Math.max(m.v1||0,AIM_WALK*.6)));locoAnim(m);return false
@@ -2776,6 +2821,12 @@ function aimMove(m,M,face,dt){
   mobAccel(m,dt,0,28);locoAnim(m);return false
  }
  m.wv=0
+ // 轉到四十度內被擋住：甩尾照樣掃得到，直接出手
+ if(swing&&Math.abs(delta)<.7){
+  if(c.aimKey==='boar_spin'||c.mcd.boar_spin>0){m.v1=0;return M===c.moves.boar_spin}
+  c.aimKey='boar_spin';locoAnim(m);return false
+ }
+ if(swing&&(c.turnBad=(c.turnBad||0)+dt)>.1){c.turnWay=-Math.sign(delta);c.turnBad=0}
  // 原地旋身不需朝向。扇形轉不開但已對準中央一半時，就用當下朝向預警。
  // 一整步會碰到玩家時，先試轉到扇形中央一半內；仍須通過相同的身體檢查。
  if(M.shape==='cone'&&Math.abs(delta)>=M.arc*.5&&Math.abs(delta)-Math.abs(turn)<M.arc*.48&&
@@ -2809,7 +2860,7 @@ function chooseMove(m,d,A=P,probe=false){
  const back=Math.abs(ang(Math.atan2(A.X-m.X,A.Y-m.Y)-m.head))>Math.PI/2
  // 12-23 沼背獸的近招都打背後，人貼在正面時一招都選不到，只能呆站（最長四秒）→ 轉過身去甩尾。招式、傷害、判定都不變
  const tail=m.marsh&&!back,held=tail&&c.moves[c.aimKey]
- if(held?.behind&&d<=held.max&&!(c.mcd[c.aimKey]>0))return c.aimKey
+ if(held?.behind&&d<=held.max+(c.swingOK?.6:0)&&!(c.mcd[c.aimKey]>0))return c.aimKey
  let n=0
  for(const k in c.moves){
   const M=c.moves[k]
@@ -3009,8 +3060,17 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   if((c.elite||c.shiftT>0)&&(mine||!PACK)&&!(c.watchT>0)&&!c.force?.length&&outOfBush(m,A,d,face,dt)){locoAnim(m);return true}
   // 沼背獸喘息：先繞步；剩 1.2 秒改由繞路先挑好打得到人的位置，免得冷卻好了人還在燈座、草叢後面
   const pace=mine&&m.marsh&&c.paceSide&&c.cd>0&&d<5&&!c.force?.length
+  // 下一招要掉頭甩尾：歇息的最後兩秒先確認這裡轉得過去，轉不過去就趁現在挪，不等冷卻好了才發現
+  if(m.marsh)c.swingA=A
+  if(pace&&c.cd<2.2&&!(c.shiftT>0)&&(c.swingT=(c.swingT||0)-dt)<=0){c.swingT=.2;c.swingOK=d<=shortMove(c.moves).max+.4&&!!swingWay(m,m.X,m.Y,face+Math.PI);if(!c.swingOK&&swingSpot(m,face))c.swingGo=true}
+  // 挪好了、或冷卻只剩半秒多：先掉頭，把尾巴對準人等著，冷卻一到就出手。歇息時間已照這半秒加長，平均出手率不變
+  if(pace&&c.swingOK&&!(c.shiftT>0)&&c.cd<(c.swingGo?1.9:.65)&&d<=shortMove(c.moves).max+.4){
+   if(!c.moves[c.aimKey]?.behind)chooseMove(m,2.5,A)   // 先決定甩尾還是後蹬，掉頭途中人退開半步也不改成衝撞
+   if(aimMove(m,c.moves.boar_spin,face,dt)){if(c.swingGo)c.cd=Math.min(c.cd,.05);mobAccel(m,dt,0,28);locoAnim(m)}return true}
   if(pace&&c.cd>1.2&&marshPace(m,d,face,dt)){locoAnim(m);return true}
-  if(mine&&detour(m,A,d,dt)){navMove(m,dt,c.speed*(d>AI.far?AI.rush:1));locoAnim(m);return true}
+  // 已經掉好頭、中間沒東西擋著：直接出手，不再看要不要繞路
+  const ready=m.marsh&&c.swingOK&&c.cd<=0&&d<=shortMove(c.moves).max+.6&&Math.cos(ang(face+Math.PI-m.head))>.74&&contactClear(m,m.X,m.Y,A.X,A.Y,d)
+  if(mine&&!ready&&detour(m,A,d,dt)){navMove(m,dt,c.speed*(d>AI.far?AI.rush:1));locoAnim(m);return true}
   if(pace&&c.cd<=1.2&&marshPace(m,d,face,dt)){locoAnim(m);return true}
   if(pace&&!c.pacing&&!(c.shiftT>0)){c.shiftT=2;c.shiftTurn=2;c.spot=null}   // 四周都堵住：趁冷卻先挑一個露得出來的站位走過去，不等冷卻好才動
   if(mine&&c.cd<=0){const q=chooseMove(m,d,A),k=goodMove(m,q,d,A);
@@ -3034,7 +3094,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
     }
     // 預備第一格還會煞車滑行，近草緣時別讓這一步滑回草內。
     if(m.sp==='lynx'&&m.v1&&bushCenter(m.X,m.Y,Math.abs(m.v1)*dt))m.v1=0
-    c.aimKey=null
+    c.aimKey=null;c.turnWay=c.turnBad=c.swingN=0
     if(c.force?.length)c.force.shift()
     c.searchT=0;c.lockT=0;c.jam=0;c.route=null;c.bushOff=c.bushN=0;takePack(m,focus);if(m.net)m.net.attack++;c.atkN=++atkSeq;c.mv=k;c.st='wind';c.t=0;c.hitDone=false;mobAnim(m,M.clip,.1,true,enr?1/.72:1,M.off||0);mobAccel(m,dt,0,28);
     c.wind=Math.max(.4,M.wind*(enr?.72:1));   /* 12-14 共同決議：敵人預備時間（含狂暴）下限 0.4 秒 */if(M.shape==='leap'){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}placeTel(m,k);c.tel[k].material.uniforms.uF.value=0;c.tel[k].material.uniforms.uA.value=0;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)mobWind(m);return true}}
@@ -3099,8 +3159,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  if(c.st==='recover'){
   if(c.t+(c.timid?1e-8:0)>=c.rec){
    c.st='chase';c.t=0;c.cd=(AI.cd[0]+Math.random()*AI.cd[1])/(c.pace||1)
-   // 兩招一組：第一招後歇 3 秒、第二招後歇 5.7 秒，平均和每招都歇 4.35 秒一樣（血量、傷害、勝率不變），只是有急有緩
-   if(m.marsh&&d<5&&!c.force?.length){c.paceN=(c.paceN||0)+1;c.cd+=c.paceN%2?3:5.7;c.paceSide=-(c.paceSide||1)}
+   // 兩招一組：第一招後歇 3.6 秒、第二招後歇 6.3 秒（最後 0.6 秒在掉頭），平均和每招都歇 4.35 秒再掉頭一樣（血量、傷害、勝率不變），只是有急有緩
+   if(m.marsh&&d<5&&!c.force?.length){c.paceN=(c.paceN||0)+1;c.cd+=c.paceN%2?3.6:6.3;c.swingGo=c.swingOK=false;c.paceSide=-(c.paceSide||1)}
    else if(m.marsh)c.paceSide=0
    freePack(m)
   }
@@ -3372,8 +3432,8 @@ function cbTime(dt){
  beginYield()
  // 在動畫、碰撞、網路同步取樣之前還原上一格的視覺偏移。
  // 使用停格縮時前的實際幀間隔，火花和受擊僵直仍走原本的時鐘。
- for(const m of MOBS){const c=m.cb;if(m.marsh&&c?.flash>0)mobFlash(m,dt);if(!c?.posed)continue;
-  m.g.position.copy(c.basePos);if(c.neck)c.neck.quaternion.copy(c.baseQ);c.posed=false
+ for(const m of MOBS){const c=m.cb;if(m.marsh&&c?.flash>0)mobFlash(m,dt);if(!c)continue;
+  if(c.posed)m.g.position.copy(c.basePos);if(c.bent)c.neck.quaternion.copy(c.baseQ);c.posed=c.bent=false
  }
  const hold=Math.min(dt,Math.max(0,CB.hs));CB.hs-=hold;if(motion)motion.pack.prepare(dt-.94*hold,MOBS,P,CB.dead||window.RC_SAFE);return dt-.94*hold
 }

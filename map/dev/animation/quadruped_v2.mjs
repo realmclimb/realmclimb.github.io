@@ -187,6 +187,7 @@ export function animal(T, m, skin) {
     const dist = fresh ? 0 : Math.hypot(m.X - x, m.Y - y)
     const v = Math.min(12, dist / Math.max(0.001, dt))
     if (fresh) {
+      reachDip = dipRate = squat = 0
       time = cycle = age = bend = drag = look = rock = recoil = 0
       heading = yaw = m.head
       speed = m.va || 0

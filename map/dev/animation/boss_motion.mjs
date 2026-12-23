@@ -396,7 +396,8 @@ export function bossMotion(T, m, skin) {
   const incline = Q(),
     normal = V(),
     slope = V()
-  let shoreWeight = 0
+  let shoreWeight = 0,
+    onBank = false
   function show(dt, floor, discontinuous) {
     const c = m.cb,
       M = c.moves?.[c.mv],
@@ -504,7 +505,9 @@ export function bossMotion(T, m, skin) {
       shoreWeight += ((moving ? blend : 0) - shoreWeight) * (reset ? 1 : 1 - Math.exp(-dt * 15))
       incline.identity().slerp(q, shoreWeight)
     }
-    const bankWalk = !cat && moving && speedM < 3.2 && slope.y < 0.98
+    // 岸坡和平地兩套走法的交界留一段緩衝，站在坡腳不會一格一格來回切
+    onBank = !cat && moving && speedM < 3.2 && slope.y < (onBank && !reset ? 0.984 : 0.978)
+    const bankWalk = onBank
     if (!cat) shortSteps(dt, moving, reset, yaw, reverse, speedM, side)
     carry = null
     if (!cat && !reset && load && (across || Math.abs(strafe) > 0.05)) level(floor, 1, dt)
