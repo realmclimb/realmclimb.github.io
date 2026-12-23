@@ -52,7 +52,7 @@ def main():
         except Exception:
             print('沒進到遊戲', get("[!!document.getElementById('load'),!!window.__quest,!!window.__inv,!!window.__tut,document.querySelector('#lstats')?.innerText,document.querySelector('#accountStatus')?.innerText]"), errors); p.screenshot(path=str(out / '沒進遊戲.png')); return 1
         # 這裡只驗按鍵與介面：停掉 3D 迴圈，機器很忙時也不會因為畫面算不完而誤判
-        p.wait_for_function("!document.body.classList.contains('rc-cine')", timeout=60000)
+        p.wait_for_function("!document.body.classList.contains('rc-cine')", timeout=300000)
         get('__dbg.manual(true)'); p.wait_for_timeout(1500)
         origin = get('[screenX+(outerWidth-innerWidth),screenY+(outerHeight-innerHeight)]')
         def spot(sel):

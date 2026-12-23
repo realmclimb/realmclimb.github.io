@@ -1,3 +1,6 @@
+import { shorePose } from './hero_shore.mjs'
+import { turningFeet } from './hero_pivot.mjs'
+import { swordLinks, waterLinks } from './hero_links.mjs'
 import { settling } from './hero_rework.mjs'
 import { baseAction } from './hero_action.mjs'
 import { living } from './hero_life.mjs'
@@ -110,6 +113,10 @@ function contactArc(T, root, shoulder) {
 }
 
 function player(T, root, skin, floor) {
+  const sword = swordLinks(T, root), water = waterLinks(T, skin)
+  const gait = turningFeet(T, root)
+  let runningTurn = 0,
+    travel = false
   const brake = settling(T, root, skin)
   let state, clipName, unoccupied, shore = 0
   const action = baseAction(T, root, skin)
@@ -155,9 +162,13 @@ function player(T, root, skin, floor) {
     carried,
     height
   const plane = () => height
+  const bankPose = shorePose(T, skin, floor)
+  let canWade = false
   function reset() {
     restore()
+    bankPose?.reset()
     brake?.reset()
+    water.reset()
     shore = 0
     action?.reset()
     clearGround()
@@ -165,6 +176,9 @@ function player(T, root, skin, floor) {
   function clearGround() {
     prev = x = undefined
     followArm(0, null)
+    sword?.reset()
+    gait?.reset()
+    runningTurn = 0
     followDash(0, false)
     lastStrike = null
     reaction = lean = bank = speed = brace = load = headLag = 0
@@ -172,6 +186,8 @@ function player(T, root, skin, floor) {
     feet.reset()
   }
   function restore() {
+    bankPose?.restore()
+    water.restore()
     brake?.restore()
     action?.restore()
     if (!applied) return
@@ -187,11 +203,14 @@ function player(T, root, skin, floor) {
     applied = false
   }
   function sample(dt, P, c, name, v, enabled) {
+    canWade = enabled && !c.dead && !c.hop && !P.climb && P.onG
     shore = P.swim ? .36 : Math.max(0, shore - dt)
     if (!enabled || c.dead || P.swim || P.climb || !P.onG || c.hop) {
       if (applied || x !== undefined) clearGround()
       brake?.reset()
       action?.sample(dt, P, c, name, enabled)
+      if (enabled && P.swim && !c.dead) water.play(dt, true, name)
+      else water.reset()
       return
     }
     walking = name === 'MH_WALK' || name === 'Walking_Backwards'
@@ -215,7 +234,8 @@ function player(T, root, skin, floor) {
     age += dt
     const hit = atk ? atk.hit - atk.t : cast ? cast.S.at - cast.t : 1
     const recoil = c.hurt || c.stun > 0
-    const window = roll ? 0.08 : c.hurt ? 0.17 : c.blkT > 0 ? 0.09 : 0.145
+    const vault = atk?.code === 12 && name === 'MH_JUMP'
+    const window = vault ? 0.238 : roll ? 0.08 : c.hurt ? 0.17 : c.blkT > 0 ? 0.09 : 0.145
     const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
     // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
     const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
@@ -249,7 +269,13 @@ function player(T, root, skin, floor) {
     // 一般轉身走最短弧，先轉頭再帶動胸口。出刀時在命中前對準，翻滾直接依蹬地方向。
     const err = arc(P.head - yaw)
     const dash = roll && c.dodge.t < 0.085
-    const turn = clamp(err, dt * (dash ? 38 : atk || cast ? 26 : 11))
+    travel = !c.weaponFX && v > 0.1 && (name === 'MH_WALK' || name === 'MH_RUN')
+    // 急轉要在下一隻腳落地前完成大半換向。只改模型偏航，不改角色面向、移動或出招。
+    const yawRate = travel && name === 'MH_RUN'
+        ? 11 + 6 * T.MathUtils.smoothstep(Math.abs(err), 0.25, 1.25)
+        : 11
+    const turn = clamp(err, dt * (dash ? 38 : atk || cast ? 26 : yawRate))
+    runningTurn = travel && Math.abs(err) > 0.36 ? 0.32 : Math.max(0, runningTurn - dt)
     yaw += turn
     if ((roll && !dash) || c.hurt || guard || hit <= 0.065) yaw = P.head
     const lag = arc(P.head - yaw)
@@ -321,7 +347,10 @@ function player(T, root, skin, floor) {
       pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
     followArm(dt, c)
+    sword?.play(dt, c, name, hold)
     action?.sample(dt, P, c, name, enabled)
+    if (free) water.play(dt, false, name)
+    else water.reset()
     state = c
     clipName = name
     unoccupied = free
@@ -335,9 +364,10 @@ function player(T, root, skin, floor) {
     if (applied) group.rotation.y += arc(P.head - yaw)
     else if (P.climb) action?.face(group, P)
   }
-  function ground(dt, group, P, terrain, ramp) {
-    action?.grip()
-    if (!applied) return
+  function ground(dt, group, P, terrain, ramp, depth = -Infinity) {
+    const deckSurface = !!ramp
+    action?.grip(group, P)
+    if (!applied) return bankPose?.solve(dt, group, depth, canWade && P.swim)
     height = P.y
     if (!ramp && (!terrain || walking)) {
       const host = globalThis.__mpHost
@@ -370,6 +400,11 @@ function player(T, root, skin, floor) {
     if (mining) brake.apply(dt, clipName, state, unoccupied)
     feet.solve(group, root, dt, surface, height, planted, low, ramp, undefined, shore > 0 ? 1.5 : 2.8)
     if (!mining) brake?.apply(dt, clipName, state, unoccupied)
+    if (unoccupied && !ramp && !state.weaponFX && travel) {
+      gait?.apply(dt, group, feet.steps, 0, travel, runningTurn > 0, clipName === 'MH_WALK')
+    } else if (unoccupied && !ramp && !state.weaponFX && /^(MH_IDLE0?|Idle)$/.test(clipName)) {
+      gait?.settle(dt, group)
+    } else gait?.reset()
     // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
     if (retreat) {
       const t = retreat.t / retreat.G.dur
@@ -377,6 +412,7 @@ function player(T, root, skin, floor) {
       root.position.z += .15 * push
       root.position.y += .07 * Math.sin(Math.PI * t)
     }
+    bankPose?.solve(dt, group, depth, canWade && unoccupied && !deckSurface && Math.abs(P.y - floor(group.position.x, group.position.z)) < .56)
   }
   // 野獸在主角取樣後才判定命中。直接在同一格壓肩，下一格由受擊片段接手。
   function react(dt, c, P, incoming) {
@@ -391,7 +427,7 @@ function player(T, root, skin, floor) {
     pose.add(head, reaction * 0.45, 0, reaction * direction)
     reaction *= Math.exp(-dt * 13)
   }
-  return { root, sample, orient, ground, restore, reset, react }
+  return { root, sample, orient, ground, restore, reset, react, anchor: action?.anchor }
 }
 
 // 拔收劍共用握柄時刻。減緩起手與入鞘末端，在兩段內各自歸還時間。

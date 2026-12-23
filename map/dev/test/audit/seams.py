@@ -27,12 +27,15 @@ FLOAT, SEAM = 0.05, 0.05  # 超過 5 公分才列
 SPAN = {
     "BR1": "橋板，由走面與支撐檢查負責",
     "DK1": "碼頭板，由走面與支撐檢查負責",
+    "DK2": "棧道與坡道板，由走面與支撐檢查負責",
+    "P16": "浮在水面的小舢舨",
     "WG_ARCH": "水門拱身，拱腳壓在橋墩上，由水門測試負責",
     "P28": "地圖屋外牆的樓梯，釘在牆上",
     "A08L": "鐘樓潮燈，掛在塔身",
     "A47": "浮在水面的小船",
+    "TubeGeometry": "攀繩，兩頭綁在木樁上",
 }
-BURIED = {"rock": "散石半埋是正常擺法", "P26": "棧道木樁插進河床", "PL1": "碼頭木樁插進河床", "WL1": "城牆西南角順著山坡埋進去，牆頂同高"}
+BURIED = {"P30": "首領場燈台石座擺在坡上，坡高那側會埋進去", "CWC": "水道石牆是擋土牆，靠岸那面本來就埋進土裡", "P16": "小舢舨吃水，船底在水面下", "L6G": "界門門柱立在斜坡上，坡高那側腳會埋深一點", "WG_END": "水門兩岸端牆是擋土牆，背後一截本來就埋進河岸", "rock": "散石半埋是正常擺法", "P26": "棧道木樁插進河床", "PL1": "碼頭木樁插進河床", "WL1": "城牆西南角順著山坡埋進去，牆頂同高"}
 PILED = [("HB1", 192.7, 420.5, "第三捆乾草架在兩捆之間")]
 STAIRS = [(614, 206, 2, "歐黛河邊小屋門前階梯"), (513, 293, 6, "地圖屋外牆樓梯"),
           (394, 770, 3, "倒木圓背露出"), (426, 770, 3, "倒木圓背露出"), (396, 770, 3, "倒木圓背露出")]
@@ -284,7 +287,7 @@ def check_walks(z, meta, ground, info):
             px, py, w = x + u * co, y + u * si, hw + 0.2
             spots.append((px - w, py - w, px + w, py + w))
     S = Tris(*gather(z, meta, touching(spots)))
-    build = np.array([o["table"] in ("程式幾何", "分段模型") for o in meta["items"]])
+    build = np.array([o["table"] in ("程式幾何", "分段模型") or o["key"] == "WG_ARCH" for o in meta["items"]])
 
     def walk_top(x, y, cur):
         dx, dy = x - W[:, 0], y - W[:, 1]
@@ -306,6 +309,7 @@ def check_walks(z, meta, ground, info):
     for n, (x0, y0, co, si, hl, hw, ta, tb) in enumerate(W):
         for side in (-0.75, 0, 0.75):
             prev, run, v = None, [], side * max(0, hw - 0.2)
+            cobble = 0.1 if y0 == 592 and 600 < x0 < 706 else 0  # 水門路面是鵝卵石，石縫本來就凹 5～10 公分
             grade = abs(tb - ta) / max(0.1, 2 * hl) * 0.1
             for u in np.arange(-hl - 0.6, hl + 0.61, 0.1):
                 x, y = float(x0 + u * co - v * si), float(y0 + u * si + v * co)
@@ -314,7 +318,7 @@ def check_walks(z, meta, ground, info):
                 h = h[(h < walk + 0.05) & (h > walk - 3) | (h < walk + 0.35) & (h > walk) & build[o]]  # 擺在板上的貨箱不算
                 see = max(float(h.max()) if len(h) else -99, float(ground(x, y)))
                 on = abs(u) <= hl
-                if on and abs(see - walk) > SEAM + 0.012:
+                if on and abs(see - walk) > SEAM + 0.012 + cobble:
                     if run and (run[-1][0] > 0) != (see > walk):
                         close(run, n)
                         run = []

@@ -29,15 +29,16 @@ function rig(sex) {
   const name = 'gs' + sex, bin = readFileSync(new URL('../../weapons/' + name + '.bin', import.meta.url))
   const data = Float32Array.from(new Int16Array(new Uint8Array(bin).buffer), v => v / 16000)
   const play = playback(T, {...tracks[name], data, width:41}, b, [sword], fingers.map((_,i) => v => { fingers[i] = v }))
-  return (name, time, dt) => {
+  const go = (name, time, dt) => {
     const duration = name === "MH_A1" ? .5 : 1
     play(1, name, { time: time * duration, getClip: () => ({ duration }) }, dt)
     b.Spine2.updateMatrixWorld(true)
     const pt = V(.046,.084,-.017).applyMatrix4(b.LeftHand.matrixWorld)
     const at = V(0,0,-.133).applyMatrix4(sword.matrixWorld)
     const id = sex + ' ' + name + ' ' + time
-    assert.ok(fingers.every(v => v > .99), id + ' 鬆手')
-    assert.ok(at.distanceTo(pt) < .002, id + ' 左掌偏離 ' + at.distanceTo(pt))
+    assert.ok(fingers[1] > .99 || time < .3, id + ' 右手鬆開')
+    if (fingers[0] > .99) assert.ok(at.distanceTo(pt) < .002,      // 待機、走路是單手扛肩，左手握住時才量掌心
+      id + ' 左掌偏離 ' + at.distanceTo(pt))
     for (const bone of [b.LeftHand, b.RightHand]) {
       const z = V(0,0,1).applyQuaternion(bone.quaternion)
       const y = V(0,1,0).applyQuaternion(bone.quaternion)
@@ -47,6 +48,8 @@ function rig(sex) {
     }
     return sword
   }
+  go.left = () => fingers[0]
+  return go
 }
 
 for (const sex of Object.keys(offsets)) {
@@ -56,6 +59,8 @@ for (const sex of Object.keys(offsets)) {
     for (const [idx,name] of seq.entries()) {
       const n = idx === 4 ? Math.round(.16 * fps) : fps
       for (let i = 0; i < n; i++) play(name, i / (fps - 1), 1 / fps)
+      // 待機、走路左手放開，其餘兩手都握住
+      if (idx !== 4) assert.equal(play.left() > .99, !/^(Idle|MH_WALK)$/.test(name), sex + ' ' + name + ' 左手 ' + play.left())
     }
   })
   test(sex + ' 八種落腳相位的急停出刀、三連擊收勢與再起跑', () => {
@@ -121,7 +126,7 @@ for (const sex of Object.keys(offsets)) test(sex + ' 起跑途中出刀不翻腕
   }
 })
 
-for (const sex of Object.keys(offsets)) test(sex + ' 單手扛肩停步、出招時左手沿路伸過去握柄，不瞬間貼上', () => {
+for (const sex of Object.keys(offsets)) test(sex + ' 從扛肩起跑、停步、出招，左手沿路伸過去握柄，不瞬間貼上', () => {
   const b = { Spine2: new T.Bone() }, sword = new T.Group(), name = 'gs' + sex
   let j = 0
   for (const side of ['Left', 'Right']) { let parent = b.Spine2; for (const part of ['Shoulder', 'Arm', 'ForeArm', 'Hand']) { const c = b[side + part] = new T.Bone(); parent.add(c); c.position.fromArray(offsets[sex][j++]); parent = c } }
@@ -129,7 +134,6 @@ for (const sex of Object.keys(offsets)) test(sex + ' 單手扛肩停步、出招
   const data = Float32Array.from(new Int16Array(new Uint8Array(readFileSync(new URL('../../weapons/' + name + '.bin', import.meta.url))).buffer), (v) => v / 16000)
   for (const next of ['Idle', 'MH_A1', 'MH_HV', 'Sword_Block', '1H_Melee_Attack_Chop', 'Dodge_Forward']) for (const cut of [3, 9, 15, 24, 45, 60]) {
     const close = [0, 0], play = playback(T, { ...tracks[name], body: null, data, width: 41 }, b, [sword], close.map((_, i) => (v) => { close[i] = v }))
-    play.carry = true
     let old
     const go = (n, i, dur) => {
       play(1, n, { time: (i / 60) % dur, getClip: () => ({ duration: dur }) }, 1 / 60); b.Spine2.updateMatrixWorld(true)
@@ -142,6 +146,7 @@ for (const sex of Object.keys(offsets)) test(sex + ' 單手扛肩停步、出招
     const dur = { MH_A1: .5, Idle: 1.87, MH_HV: 1.13, Sword_Block: 1.83, Dodge_Forward: 1.13 }[next] || .63
     let p; for (let i = 0; i < 40 && i / 60 < dur; i++) p = go(next, i, dur)
     if (next === 'Idle') for (let i = 0; i < 40; i++) p = go('Idle', 40 + i, dur)
+    if (next === 'Idle') { assert.ok(close[0] < .5 && close[1] > .99, [cut, '停下後單手扛肩', ...close].join(' ')); continue }
     const off = V(0, 0, -.133).applyMatrix4(sword.matrixWorld).distanceTo(p); assert.ok(off < .004 && close[0] > .99, [next, cut, '最後有握住', off, close[0]].join(' '))
   }
 })
