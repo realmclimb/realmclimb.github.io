@@ -1,7 +1,7 @@
 """換武器逐格檢查：五種武器兩兩互換，每一格身上都剛好一套武器（不空手、不重疊、不閃出第三把），
 換到一半倒下、換區、開視窗、攀繩、游泳、暈眩、換外觀都停在完整的一把；出招間隔各算各的；男女、白天夜晚、遠中近拍圖。
 在儲存庫根目錄執行 python3 map/dev/test/smoke/weapon_frames.py 截圖目錄 [段落 ...] [舊版 weapon_trial.mjs]（先接上 map/m、assets）。
-段落：m 或 f（男、女），rule 或 pic（只查規則、只拍圖）；不寫就全跑。記憶體小的機器分段跑。
+段落：m 或 f（男、女），rule 或 pic（只查規則、只拍圖）；拍圖還可指定 sw-gs 這種組合或 far（遠中近）；不寫就全跑。記憶體小的機器分段跑。
 給舊版檔案時只拍雙手劍換雙刀那一段，做前後對照。存檔用同目錄的 weapon_save.json。不連正式站。"""
 import base64, io, json, sys, threading
 from functools import partial
@@ -15,6 +15,7 @@ shots = Path(sys.argv[1]); shots.mkdir(parents=True, exist_ok=True)
 args = sys.argv[2:]
 old = next((Path(a).read_text() for a in args if a.endswith('.mjs')), '')
 sexes = [x for x in 'mf' if x in args] or ['m', 'f']
+only = [a for a in args if '-' in a and not a.endswith('.mjs') or a == 'far']
 RULE, PIC = 'pic' not in args or 'rule' in args, 'rule' not in args or 'pic' in args
 http = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT)))
 threading.Thread(target=http.serve_forever, daemon=True).start()
@@ -82,6 +83,7 @@ def run(pw, sex, hour):
     if slow: print('換手那一格耗時（毫秒，最久、平常）', [(round(a, 1), round(m, 1), n) for a, m, n in slow[:5]], '中位', round(sorted(x[0] for x in slow)[len(slow) // 2], 1), flush=True)
     # 連續格圖：背後斜角，看得到背上也看得到手
     for x, y in ([('gs', 'tw')] if old else [('sw', 'gs'), ('gs', 'tw'), ('tw', 'bo'), ('bo', 'st'), ('st', 'sw')] if PIC else []):
+        if only and f'{x}-{y}' not in only: continue
         ev("([x,y])=>{wear(x,y);__dbg.teleport(512,220);go(70)}", [x, y]); view(3.2)
         cells = []; ev("tap('KeyX')")
         for i in range(24): ev('go(1)'); cells.append((pic((292, 112, 667, 487)).resize((250, 250)), ev('st()')))
@@ -90,7 +92,7 @@ def run(pw, sex, hour):
         sheet.save(shots / f'{"修前_" if old else ""}逐格_{tag}_{x}到{y}.jpg', quality=88)
     if old: b.close(); return
     # 遠中近
-    if PIC:
+    if PIC and (not only or 'far' in only):
         sheet = Image.new('RGB', (384 * 5, 300 * 3 * 2))
         for j, k in enumerate(steady):
             ev('k=>{wear(k,k==="sw"?"gs":"sw");go(80)}', k)
