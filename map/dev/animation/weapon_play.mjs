@@ -50,7 +50,7 @@ export function stance(T, clip, bones) {
   }
 }
 // 直接過去會從頭邊掃過的交接，中途先經過這個姿勢（劍盾、弓、法杖）
-const VIA = { 'swordup:Sword_Block>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_BlockHit>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_A1': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:1H_Melee_Attack_Chop': ['up:Sword_Idle', 0], 'swordup:MH_HV>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:Sword_Idle>up:MH_A2': ['up:MH_A1', 0.85], 'swordup:MH_HV>up:MH_A2': ['up:MH_A1', 0.85], 'staff>up:Dodge_Forward': ['up:MH_RUN', 0], 'bowup:MH_A1>up:MH_A3': ['up:Sword_Idle', 0], 'bowup:MH_A3>up:MH_A2': ['up:Sword_Idle', 0] }
+const VIA = { 'swordup:Sword_Block>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_BlockHit>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_A1': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:1H_Melee_Attack_Chop': ['up:Sword_Idle', 0], 'swordup:MH_HV>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:Sword_Idle>up:MH_A2': ['up:MH_A1', 0.85], 'swordup:MH_HV>up:MH_A2': ['up:MH_A1', 0.85], 'staff>up:Dodge_Forward': ['up:MH_RUN', 0], 'bowup:MH_A1>up:MH_A3': ['up:Sword_Idle', 0], 'bow>up:MH_SPIN': ['up:Sword_Block', 0], 'bowup:MH_A3>up:MH_A2': ['up:Sword_Idle', 0] }
 export function playback(T, clip, bones, objects, palms, slant = 0) {
   const arms = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((k) => bones[s + k]))
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
