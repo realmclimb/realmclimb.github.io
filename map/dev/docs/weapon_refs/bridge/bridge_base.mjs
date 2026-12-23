@@ -188,11 +188,13 @@ export function trestle(S, stones, { at, u, n, under, half, ground, wet, fine, s
   const C = [at[0], at[1], under - tall / 2 - 0.01], bottom = under - tall
   for (const k of [-1, 1]) {
     const o0 = k * (half - 0.42)
+    // 陡坡上柱腳一側會懸空：以柱腳周圍最低的地面為準往下埋
+    const under0 = (x, y) => Math.min(...[[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].map(([p, q]) => ground(x + p, y + q)))
     let g = 0, o = o0
-    for (let i = 0; i < 4; i++) { g = ground(at[0] + n[0] * o, at[1] + n[1] * o); o = o0 + k * LEAN * Math.max(0, bottom - g) }
+    for (let i = 0; i < 4; i++) { g = under0(at[0] + n[0] * o, at[1] + n[1] * o); o = o0 + k * LEAN * Math.max(0, bottom - g) }
     const drop = Math.max(0.3, bottom - g), water = wet(at[0] + n[0] * o, at[1] + n[1] * o), line = water > g + 0.05 ? water + 0.22 : g + Math.min(0.35, drop * 0.2)
     const spot = (h) => { const d = bottom - h, q = o0 + k * LEAN * d; return [at[0] + n[0] * q, at[1] + n[1] * q, h] }
-    log(S, spot(bottom + 0.02), spot(g - 0.6), 0.25, 0.25 + 0.007 * drop + 0.02, { sides, ring: fine ? 0.55 : 3, seed: seed + k * 3.7, wet: line, v: rand(seed + k) * 5 })
+    log(S, spot(bottom + 0.02), spot(g - 1.2), 0.25, 0.25 + 0.007 * drop + 0.02, { sides, ring: fine ? 0.55 : 3, seed: seed + k * 3.7, wet: line, v: rand(seed + k) * 5 })
     legs.push({ k, g, spot, o0, water: Math.max(water, g) })
     if (fine) {
       // 樑和柱頭之間的鐵圈
@@ -201,7 +203,7 @@ export function trestle(S, stones, { at, u, n, under, half, ground, wet, fine, s
       let r = 0
       for (let i = S.uv.length - 2 * 30; i < S.uv.length; i += 2) { const q = tex('iron', (r % 15) / 14, r < 15 ? 0.1 : 0.32); S.uv[i] = q[0]; S.uv[i + 1] = q[1]; r++ }
       const num = 3 + Math.floor(rand(seed + k * 9) * 3)
-      for (let i = 0; i < num; i++) { const w = rand(seed + i * 4.1 + k) * 6.28, R = 0.18 + 0.2 * rand(seed + i * 1.7 + k * 5), f = spot(g), x = f[0] + Math.cos(w) * (0.34 + R * 0.55), y = f[1] + Math.sin(w) * (0.34 + R * 0.55); rock(stones, x, y, ground(x, y) + R * 0.12, R, seed + i * 13 + k) }
+      for (let i = 0; i < num; i++) { const w = rand(seed + i * 4.1 + k) * 6.28, R = 0.18 + 0.2 * rand(seed + i * 1.7 + k * 5), f = spot(g), x = f[0] + Math.cos(w) * (0.34 + R * 0.55), y = f[1] + Math.sin(w) * (0.34 + R * 0.55); if (ground(x, y) - under0(x, y) < 0.35) rock(stones, x, y, Math.min(ground(x, y), under0(x, y) + 0.15) + R * 0.1, R, seed + i * 13 + k) }
     }
   }
   crossbeam(S, C, n, u, half + 0.35, tall, 0.46, [legs[0].o0, legs[1].o0], fine, seed)
