@@ -69,6 +69,7 @@ export function scene(v) {
     const lamp = f.a2Priority === 'lamp'
     // 斜著的柱子留到 09 交件：那時人在城裡，不會站在對岸看著它一格跳直
     out.pillar = s <= 2 ? null : s >= 5 && lamp ? 'held' : 'fallen'
+    if (s >= 5 && !lamp) out.tied = true   // 先救人：漁夫已經把倒柱捆在斷座上（和對白「接手拉住纜繩」一致）
     out.west = f.a2West ? 0.6 : 0
     out.east = f.a2East && out.pillar !== 'fallen' ? 0.6 : 0
     out.storm = !!f.a2East && !f.a2Defeated
@@ -214,6 +215,24 @@ export function shaftCols(line, seg = 1.1) {
     out.push({ x: ax + (bx - ax) * tm, y: ay + (by - ay) * tm, ang, hl: L / n / 2 + more / 2, hw: w, top: Math.max(ah + (bh - ah) * t0, ah + (bh - ah) * t1) + r * k })
   }
   return out
+}
+
+// 倒下柱身在 (X, Y) 對主角的作用（地圖的主角移動專用；方框 shaftCols 留給鏡頭與野獸）。圓木身照實際外形算，不是平頂的方框：
+//   top＝身體碰得到的這一段柱身最高處、floor＝腳踩得到的高度（腳寬約 0.18 m，先用腳側碰圓木；側面太斜、碰不到＝負無限大）、
+//   pen＝身體（半徑 0.35 m）陷進柱身側面多深（公尺，≤0＝沒碰到）、out＝往外的水平方向
+export const SHAFT_STEP = 0.45 // 比腳高出這麼多以內跨得上去，再高就是牆（留一點餘裕，大腿才不會碰到木頭）
+export function shaftAt(line, X, Y) {
+  const [ax, ay, ah] = line.a, [bx, by, bh] = line.b, dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L
+  const len = Math.hypot(L, bh - ah), k = len / L, over = (shaftR(0.99) * Math.abs(bh - ah)) / len
+  const u = (X - ax) * ux + (Y - ay) * uy, v = (Y - ay) * ux - (X - ax) * uy, c = Math.max(0, Math.min(L + over, u)), e = u - c
+  // 腳掌、身體前後都有長度：取附近最粗的那一段
+  const wide = (d, side) => { let r = 0; for (let q = -d; q <= d + 1e-9; q += 0.06) r = Math.max(r, shaftR(Math.max(0, Math.min(0.999, (c + q) / L)), side)); return r }
+  const d = Math.hypot(v, e), at = (q) => ah + (bh - ah) * Math.max(0, Math.min(1, q / L)), r = wide(0.06), w = wide(0.06, true), h = at(c), s = d - 0.18
+  // 身體前後 0.36 公尺內最高的那一點（柱身斜躺，往斷口方向越來越高）
+  let top = -Infinity
+  for (let q = -0.36; q <= 0.361; q += 0.06) top = Math.max(top, at(c + q) + shaftR(Math.max(0, Math.min(0.999, (c + q) / L))) * k + ((c + q) / L < 0.22 ? 0.35 : (c + q) / L > 0.9 ? 0.15 : 0)) // 斷口往上翹的半截鐵箍、頂端鐵蓋的稜角比剖面高（實測 LF1）
+  const floor = s <= 0 ? h + r * k : s < w ? h + r * k * Math.sqrt(1 - (s / w) ** 2) : -Infinity
+  return { top, floor: floor > top - SHAFT_STEP ? floor : -Infinity, pen: wide(0.36, true) + 0.33 - d, out: d > 1e-6 ? [(e * ux - v * uy) / d, (e * uy + v * ux) / d] : [-uy, ux] }
 }
 
 // ---- 07 老錫德的釣竿 RD1（製作人 12-21 Meshy 建模：誤建成兩把的檔案裁出上方那把；近 1.4 萬／遠 3500 面） ----

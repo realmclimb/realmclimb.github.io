@@ -255,8 +255,13 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
       emit('hint', { text: '目前無法存檔，請回到使用中的分頁再交件。' })
       return false
     }
+    // atomic 的步驟不一定有對話（09 東岸打燈）：唯讀分頁一樣先擋下，不演倒柱
+    if (step.atomic && globalThis.RCMP?.writable === false) {
+      emit('hint', { text: '目前無法存檔，請回到使用中的分頁再試。' })
+      return false
+    }
     const payload = { quest, step: s.step, target: step.target }
-    // 12-21 先保留整份前態。第二幕四個抉擇（atomic）與每一次交件（完成任務）都要確認寫入成功：
+    // 12-21 先保留整份前態。標了 atomic 的步驟（抉擇、會接大段演出的 09 東岸打燈）與每一次交件（完成任務）都要確認寫入成功：
     // 寫入失敗就整步復原、提示存檔失敗，經驗、補給、結尾曲與後續演出都不發；重試或重讀後再交只發一次（Astra 審 #321 P1）。
     const before = JSON.stringify(s)
     const count = ++s.count,
@@ -293,8 +298,9 @@ export function createQuestEngine(data, { key = 'realmclimb.act1.v1', nextKey = 
     if (!saved && (step.atomic || completed)) {
       s = JSON.parse(before)
       // 必選的抉擇重開原選項；一般交件回到交件前，玩家再對話或調查一次即可
-      if (step.on === 'choice' || step.atomic) show(step)
-      emit('hint', { text: completed ? '存檔失敗，這次交件沒有記錄，獎勵也還沒發。請確認儲存空間後再交一次。' : '存檔失敗，這次選擇沒有記錄。請確認儲存空間後再選一次。' })
+      // 沒有台詞的步驟（打燈）沒有對話可重開，回到還沒做的樣子，原地再做一次
+      if (step.on === 'choice' || (step.atomic && step.lines)) show(step)
+      emit('hint', { text: completed ? '存檔失敗，這次交件沒有記錄，獎勵也還沒發。請確認儲存空間後再交一次。' : step.choices ? '存檔失敗，這次選擇沒有記錄。請確認儲存空間後再選一次。' : '存檔失敗，剛才這一步沒有記錄。請確認儲存空間後再做一次。' })
       publish()
       return false
     }

@@ -403,7 +403,7 @@ test('倒柱連續轉身、原地落地，救出後抽腿到高地與起身都�
     const env = { THREE, A2P: pillar, A2M: { PIN }, A2ACT: { bort: a }, CB: { shake: 0 }, window: {},
       SS: (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t) },
       L: (a, b, t) => a + (b - a) * t, E: (x, y, z) => new THREE.Vector3(x - 600, z, 550 - y), CL: clamp, ang: r => Math.atan2(Math.sin(r), Math.cos(r)),
-      gridH: grounds.實測, walkTop: grounds.實測, waterAt: () => 0, burst() {} }
+      gridH: grounds.實測, walkTop: grounds.實測, waterAt: () => 0, burst() {}, a2Cols() {} }
     const [place, fall, move] = Function(...Object.keys(env), source + '\nreturn [a2Place,a2PillarAnim,a2Retreat]')(...Object.values(env))
     const at = step => scene(v('09', step)).actors.find(q => q.id === 'bort')
     place(a, at(2))
@@ -527,16 +527,16 @@ test('09 完成那一刻：倒柱模型、繩子、碰撞全部收掉，原燈�
   const LAMPS = html.match(/const LAMPS=(\[\[.*?\]\]);/)[1]
   for (const pick of ['bort', 'lamp']) {
     const obj = () => ({ visible: true, position: { copy() {} }, quaternion: { copy() {} } }), root = () => ({ root: { visible: false } }), gl = [{ visible: false }], lamps = eval(LAMPS)
-    const A2P = { g: obj(), stump: obj(), rope: obj(), slack: obj(), stake: obj(), fall: {}, held: {}, state: undefined, cols: { stump: { h: 4 }, stake: { h: 2 }, shaft: [{ h: 1 }, { h: 1 }] } }
+    const A2P = { g: obj(), stump: obj(), rope: obj(), slack: obj(), stake: obj(), tie: obj(), fall: {}, held: {}, state: undefined, cols: { stump: { h: 4 }, stake: { h: 2 }, shaft: [{ h: 1 }, { h: 1 }] } }
     let view = v('09', 8, { a2Priority: pick }, ALL9.slice(0, 8))
     const ACT1 = { lamps: lamps.map(() => ({ ok: root(), bk: root(), gl })) }, PH = { lamp: lamps.map(([x, y], i) => ({ x, y, gl: i === 6 ? gl : [{ visible: false }] })) }
-    const env = { A2P, ACT1, PH, LAMPS: lamps, A2M: A, QST: { view: () => view }, window: {}, a2Lamp7: () => 6, a2RopeTo() {}, burst() {} }
+    const env = { A2P, ACT1, PH, LAMPS: lamps, A2M: A, QST: { view: () => view }, A2S: null, window: {}, a2Lamp7: () => 6, a2RopeTo() {}, burst() {} }
     const pillar = Function(...Object.keys(env), source + '\nreturn a2Pillar')(...Object.values(env))
     pillar(A.scene(view).pillar)
     assert.ok(A2P.g.visible && A2P.cols.stump.top === 4 && !ACT1.lamps[6].ok.root.visible)
     view = v(null, 0, view.flags, ALL9)
     pillar(A.scene(view).pillar)
-    for (const k of ['g', 'stump', 'rope', 'slack', 'stake']) assert.equal(A2P[k].visible, false, k)
+    for (const k of ['g', 'stump', 'rope', 'slack', 'stake', 'tie']) assert.equal(A2P[k].visible, false, k)
     for (const c of [A2P.cols.stump, A2P.cols.stake, ...A2P.cols.shaft]) assert.ok(c.top < -1e8, '碰撞收掉')
     assert.ok(ACT1.lamps[6].ok.root.visible && gl[0].visible, pick + ' 原燈放回、亮著')
     assert.equal(PH.lamp[5].gl[0].visible, false, '第六盞照舊不亮')
@@ -619,4 +619,83 @@ test('倒下的柱身碰撞：每一段都包住木身左右與頂端鐵蓋的�
   const inside = (X, Y, pad) => C.some((c) => { const u = (X - c.x) * Math.cos(c.ang) + (Y - c.y) * Math.sin(c.ang), v = -(X - c.x) * Math.sin(c.ang) + (Y - c.y) * Math.cos(c.ang); return Math.abs(u) <= c.hl + pad && Math.abs(v) <= c.hw + pad })
   for (let t = 0.02; t < 1; t += 0.02) for (const k of [-1, 1]) { const w = shaftR(t, true) * k; assert.ok(inside(ax + (bx - ax) * t - ((by - ay) / L) * w, ay + (by - ay) * t + ((bx - ax) / L) * w, 0.02), `t=${t.toFixed(2)}`) }
   const e = (shaftR(0.99) * Math.abs(bh - ah)) / len; assert.ok(inside(bx + ((bx - ax) / L) * e, by + ((by - ay) / L) * e, 0.02), '頂端鐵蓋')
+})
+
+// 倒柱的整段流程，跑地圖真正的程式（載入、備援、倒下、拉起、碰撞、鎖操作），只有模型檔與畫面是假的
+async function pillarStage({ step = 2, pick, models }) {
+  const { createRequire } = await import('node:module'), THREE = createRequire(import.meta.url)(process.env.THREE || 'three'), M = await import('./act2.mjs')
+  const html = readFileSync(new URL('index.html', MAP), 'utf8'), cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i + 9); assert.ok(i > 0 && j > i, a); return html.slice(i, j) }
+  const src = cut('const A2ACT={}', '\n') + '\n' + cut('let A2L7=undefined;', '// ---- 07 釣線') + cut('function a2Pin(', '// 說人走了的那一刻') + cut('// ---- 每 0.25 秒依進度對一次場景', '// 互動前的小遊戲與高度檢查') + cut('function a2Play(e)', '// 結尾的話一句一句說')
+  let view = v('09', step, { a2West: true, ...(step >= 3 ? { a2East: true } : {}), ...(pick ? { a2Priority: pick } : {}) }, ALL9.slice(0, 8)), tries = 0
+  const win = { RC_AUDIO: { play() {} } }, cols = [], log = { toast: [], reset: 0 }, scene3 = new THREE.Scene(), CB = { dead: false, shake: 0 }, CINE = { t: 9, dur: 0, shot: null, from: [0, 0, 0] }, P = { X: 701.2, Y: 657.6, y: 8 }
+  const actor = () => { const mx = new THREE.AnimationMixer(new THREE.Group()), a = () => mx.clipAction(new THREE.AnimationClip('', 1, [])); return { g: new THREE.Group(), tilt: new THREE.Group(), mx, idle: a().play(), walk: a() } }
+  const lamp = { ok: { root: new THREE.Group(), base: 2.74, top: 10.74 }, bk: { root: new THREE.Group() }, gl: [] }; lamp.ok.root.position.set(97, 2.74, -105)
+  const env = {
+    THREE, A2M: M, QST: { view: () => view }, window: win, scene: scene3, CB, CINE, P, STEP: 0.6, NPCMIX: [], ACT1: { lamps: [lamp] }, A2E: [697, 655], A2W: [630, 660], CUT: { style: {} }, RSCRUN: false, jv: { x: 0, y: 0 }, gameInput: { reset() { log.reset++ } },
+    gridH: grounds.實測, walkTop: grounds.實測, waterAt: () => 0, slopeAt: () => 0, tryMove: () => true, E: (x, y, z = 0) => new THREE.Vector3(x - 600, z, 550 - y), L: (a, b, t) => a + (b - a) * t, CL: (x, a, b) => Math.min(b, Math.max(a, x)), SS: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, ang: (r) => Math.atan2(Math.sin(r), Math.cos(r)),
+    addCol: (c) => cols.push(c), mdl: async (n) => { if (n === 'LS1') tries++; await models(tries); const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, M.L7.h, 0.4), new THREE.MeshBasicMaterial())); g.name = '真'; return g },
+    cine: (x, y, z, d, from) => Object.assign(CINE, { t: 0, dur: d, shot: null, from: from || [0, 0, 0] }), toast: (t) => log.toast.push(t), focusTick() {}, a2T: 0, a2StormOn: false, setTimeout: (f) => f(), a2Actors(list) { for (const s of list) { const a = (scope.A2ACT ?? {})[s.id]; void a } }, A2B: { actor: null, m: null, shown: false }, A2S: null, LAMPV: false, lampsSync() {}, console: { log() {}, warn() {} },
+  }
+  const none = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : none), apply: () => none, construct: () => none, set: () => true })
+  const scope = new Proxy(env, { has: (_, k) => typeof k === 'string', get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : k in globalThis ? globalThis[k] : none), set: (t, k, x) => ((t[k] = x), true) })
+  const api = Function('scope', 'with(scope){return(function(){' + src.replaceAll('async function a2Npc', 'async function unused') + ';return{A2P,A2PL,A2ACT,a2Tick,a2Play,a2Floor,a2Pen,a2Pillar}})()}')(scope)
+  // 博特已在場：只要骨架，不載模型
+  const b = M.scene(view).actors.find((a) => a.id === 'bort'); if (b) api.A2ACT.bort = { obj: actor(), mix: {}, spec: null, want: b, pose: b.pose }
+  const on = () => { const C = api.A2P.cols; return C ? { 斷座: C.stump.top > 0, 柱身: C.shaft.some((c) => c.top > -1e8), 繩樁: C.stake.top > 0 } : null }
+  return { ...api, M, win, CB, CINE, P, log, on, scene3, get tries() { return tries }, set view(x) { view = x }, get view() { return view },
+    async run(sec, each) { for (let i = 0; i < Math.round(sec * 60); i++) { if (CINE.t < CINE.dur && !CINE.shot) CINE.t += 1 / 60; api.a2Tick(1 / 60); each?.(i / 60); for (let k = 0; k < 14; k++) await null } } }
+}
+const east = (g) => { g.view = v('09', 3, { a2West: true, a2East: true }, ALL9.slice(0, 8)); g.a2Play({ id: 'a2EastLit', flags: g.view.flags }); g.a2Play({ id: 'a2Storm', flags: g.view.flags }) }
+
+test('倒下：柱子立著、落下途中地上都沒有障礙，玩家不能動也不受傷；躺平那一刻才有碰撞、才放開', async () => {
+  const g = await pillarStage({ models: async () => {} }); await g.run(1); assert.ok(g.A2PL.real)
+  east(g); let end = 0, moving = 0
+  await g.run(5, (t) => {
+    if (g.A2P.anim) moving++
+    if (!g.A2P.anim && g.A2P.state === 'fallen' && !end) end = t
+    if (!end) { assert.equal(g.win.__a1Hold, true); assert.deepEqual(g.on(), { 斷座: false, 柱身: false, 繩樁: false }, t.toFixed(2)); assert.equal(g.a2Floor(693, 652.2), -Infinity) }
+  })
+  assert.ok(moving > 60 && end > 2.5 && end < 3.6, end); assert.deepEqual(g.on(), { 斷座: true, 柱身: true, 繩樁: true }); assert.equal(g.win.__a1Hold, false); assert.ok(g.a2Floor(693, 652.2) > 2)
+})
+test('拉起：演出中鎖住操作，結束才套斜柱的碰撞；選救人不拉、柱身捆在斷座上', async () => {
+  const g = await pillarStage({ step: 4, models: async () => {} }); await g.run(1); assert.deepEqual(g.on(), { 斷座: true, 柱身: true, 繩樁: true })
+  g.view = v('09', 5, { a2West: true, a2East: true, a2Priority: 'lamp' }, ALL9.slice(0, 8)); g.a2Play({ id: 'a2PriorityDecided', flags: g.view.flags })
+  let held = 0
+  await g.run(3, () => { if (g.A2P.anim) { held++; assert.equal(g.win.__a1Hold, true); assert.equal(g.on().柱身, true, '還在拉的時候不先撤掉'); assert.equal(g.a2Pen(693, 652.2, 0), 0, '不把人擠開') } })
+  assert.ok(held > 80); assert.deepEqual(g.on(), { 斷座: true, 柱身: false, 繩樁: true }); assert.equal(g.win.__a1Hold, false); assert.equal(g.A2P.tie.visible, false)
+  const b = await pillarStage({ step: 4, models: async () => {} }); await b.run(1); assert.equal(b.A2P.tie.visible, false)
+  b.view = v('09', 5, { a2West: true, a2East: true, a2Priority: 'bort' }, ALL9.slice(0, 8)); b.a2Play({ id: 'a2PriorityDecided', flags: b.view.flags }); await b.run(2)
+  assert.equal(b.A2P.tie.visible, true); assert.equal(b.A2P.state, 'fallen'); assert.notEqual(b.win.__a1Hold, true)
+})
+test('倒下途中倒下（死亡）、鏡頭被取消：都會放開操作，碰撞照樣在躺平後才套', async () => {
+  for (const what of ['死亡', '取消鏡頭']) for (const at of [0.5, 1.8, 2.6]) {
+    const g = await pillarStage({ models: async () => {} }); await g.run(1); east(g); await g.run(at)
+    if (what === '死亡') g.CB.dead = true; else Object.assign(g.CINE, { t: 0, dur: 0, shot: null })
+    await g.run(0.05); if (what === '死亡') assert.equal(g.win.__a1Hold, false, what + at)
+    await g.run(4); assert.equal(g.win.__a1Hold, false, what + at); assert.deepEqual(g.on(), { 斷座: true, 柱身: true, 繩樁: true }); assert.equal(g.A2P.anim, null)
+  }
+})
+test('模型載不到：失敗會重新下載，最多五次；柱子一定看得到倒下（簡化外形），不會只有博特躺著；真模型到了原地換上', async () => {
+  // 一直沒回應：等兩秒就用簡化外形倒下，操作八秒內一定還給玩家
+  let ok; const slow = await pillarStage({ models: () => new Promise((r) => (ok = r)) }); await slow.run(0.6); assert.equal(slow.A2P.g, null)
+  east(slow); let hold = 0; await slow.run(7, () => { if (slow.win.__a1Hold) hold += 1 / 60 })
+  assert.ok(slow.A2P.g.visible && slow.A2P.stump.visible); assert.equal(slow.A2P.state, 'fallen'); assert.ok(hold > 3 && hold < 6, hold); assert.deepEqual(slow.on(), { 斷座: true, 柱身: true, 繩樁: true })
+  // 失敗兩次、第三次成功：先有簡化外形，再換成真的，位置一樣、舊的收掉
+  const g = await pillarStage({ step: 3, models: async (n) => { if (n < 3) throw Error('斷線') } }); await g.run(2.6)
+  assert.ok(g.A2P.g?.visible && !g.A2PL.real, '兩秒多就有柱子'); const old = g.A2P.g, at = old.position.clone(), n0 = g.scene3.children.length
+  await g.run(12); assert.equal(g.tries, 3); assert.ok(g.A2PL.real && g.A2P.g !== old && g.A2P.g.visible && !g.scene3.children.includes(old)); assert.ok(g.A2P.g.position.distanceTo(at) < 1e-6); assert.equal(g.scene3.children.length, n0); assert.deepEqual(g.on(), { 斷座: true, 柱身: true, 繩樁: true })
+  // 一直失敗：只試五次就停
+  const bad = await pillarStage({ step: 6, pick: 'lamp', models: async () => { throw Error('404') } }); await bad.run(90); assert.equal(bad.tries, 5); assert.ok(bad.A2P.g.visible); assert.equal(bad.A2P.state, 'held')
+})
+test('倒柱對主角：照圓木身的實際高度踩（不會浮在方框頂上），站得到的地方身體不陷進去，太高就擋、擋的邊界在木身外 0.33 公尺', async () => {
+  const { shaftAt, SHAFT_STEP } = await import('./act2.mjs'), html = readFileSync(new URL('index.html', MAP), 'utf8'), f = fallenPose(grounds.實測), [ax, ay, ah] = f.a, [bx, by, bh] = f.b, L = Math.hypot(bx - ax, by - ay), k = Math.hypot(L, bh - ah) / L
+  assert.equal(html.split('P.onG?' + String(SHAFT_STEP).slice(1) + ':.25').length, 2, '走路判定用同一個跨步高度')
+  for (let t = 0.05; t <= 0.95; t += 0.05) for (const q of [-1.4, -0.8, -0.3, 0, 0.3, 0.8, 1.4]) {
+    const X = ax + (bx - ax) * t - ((by - ay) / L) * q, Y = ay + (by - ay) * t + ((bx - ax) / L) * q, s = shaftAt(f, X, Y), axis = ah + (bh - ah) * t
+    assert.ok(s.top >= axis + shaftR(t) * k - 1e-9 && s.top < axis + 1.4 * k, `${t} 頂面`)
+    if (Math.abs(q) < 0.1 && t < 0.18) assert.equal(s.floor, -Infinity, '斷口翹起的鐵箍那段站不上去')
+    if (Math.abs(q) < 0.1 && t > 0.3) { assert.ok(s.floor <= s.top && s.top - s.floor < 0.45 && Math.abs(s.floor - axis - shaftR(t) * k) < 0.26, `${t} 腳底 ${(s.floor - axis).toFixed(2)}`); assert.ok(s.pen > 0.3) }
+    if (Math.abs(q) > 1.3) { assert.equal(s.floor, -Infinity); assert.ok(s.pen < 0) }
+    if (s.pen > 0 && s.pen < 0.3) { const p = shaftAt(f, X + s.out[0] * s.pen, Y + s.out[1] * s.pen); assert.ok(p.pen < 0.12, '往外推就離開') }
+  }
 })

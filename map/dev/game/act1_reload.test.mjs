@@ -114,7 +114,7 @@ function open(disk, at, { late = 0, tab = new Map() } = {}) {   // tab＝這個�
         菱形: { 目標: mk.m?.target ?? null, 名牌: env.qLab.d.textContent, 顯示: env.qPin.visible, 位置: [mk.x, mk.y], 圖上: env.qPin.visible ? [env.qPin.position.x + 600, 550 - env.qPin.position.z] : null },
         互動: [...inter.keys()].filter((i) => i.startsWith('q:')).map((i) => i + ' ' + inter.get(i).join(' ')),
         對話: v.dialog ? [v.dialog.speaker, ...v.dialog.lines, ...v.dialog.choices] : null,
-        鏡頭: v.dialog ? { 對著: t?.kind === 'npc' ? [t.X, t.Y] : t?.kind === 'shot' ? t.at : '沒有對象', 位置: camera.position.toArray(), 方向: dir.toArray() } : api.cine().t < api.cine().dur ? '過場還沒結束' : '跟著主角',
+        鏡頭: v.dialog ? { 對著: t?.kind === 'npc' || t?.kind === 'obj' ? [t.X, t.Y] : t?.kind === 'shot' ? t.at : '沒有對象', 位置: camera.position.toArray(), 方向: dir.toArray() } : api.cine().t < api.cine().dur ? '過場還沒結束' : '跟著主角',
         鎖住操作: !!win.__a1Hold, 演出中: !!win.__a1Branch, 介面: [...doc.body.classList.s].filter((c) => c.startsWith('a1')).sort(),
       }
     } }
@@ -202,8 +202,8 @@ for (const [reply, pick] of [['救人', { '04.3': 1 }], ['守燈', { '04.3': 0, 
 
 test('抉擇對話開著、人卻不在現場（換裝置、位置沒存到）：直接接回現場，鏡頭看著要決定的事', async () => {
   const flags = { roadClear: true, letter: 'keep', mapNote: 'warning', obsBroken: true, injured: true, reply: 'partial', a2Warning: true, a2Chart: 'withhold', a2Service: true }
-  for (const [quest, step, home, eye] of [['04', 3, [584, 346.5]], ['05', 5, [629.6, 652.6]], ['06', 4, [614.05, 601.6]]]) {
-    const done = ['01', '02', '03', '04', '05'].filter((x) => x < quest), disk = new Map([[quest > '04' ? 'k2' : 'k1', JSON.stringify({ version: 1, quest, step, count: 0, flags, completed: done })]])
+  for (const [quest, step, home, eye] of [['04', 3, [584, 346.5]], ['05', 5, [629.6, 652.6]], ['06', 4, [614.05, 601.6]], ['09', 4, [699.2, 652.9]]]) {
+    const done = ['01', '02', '03', '04', '05', '06', '07', '08'].filter((x) => x < quest), disk = new Map([[quest > '04' ? 'k2' : 'k1', JSON.stringify({ version: 1, quest, step, count: 0, flags, completed: done })]])
     const g = open(disk, [470, 243], { late: 1 })
     await g.settle(5)
     assert.ok(near([g.P.X, g.P.Y], home, 0.1), quest + ' ' + g.P.X + ',' + g.P.Y)
