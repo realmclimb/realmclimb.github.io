@@ -4,7 +4,7 @@
 // 弓 nock＝箭在弦上的格數：右手先到弦的原位勾住，再一起往後拉；弦的中點、箭尾、指腹永遠是同一點。
 import { FOLD } from './weapon_strap.mjs'
 import { HOOK, STRING, stringer } from './weapon_bow.mjs'
-const SWING = 14, JOIN = 0.14, DRAG = 0.18, MEET = 0.7 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦；SWING＝搭箭時箭身每秒最多轉幾弧度
+const SLIP = 2.5, SWING = 14, JOIN = 0.14, DRAG = 0.18, MEET = 0.7 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦；SWING＝搭箭時箭身每秒最多轉幾弧度
 // 武器的取樣點（武器座標，公尺）：量它離大腿、小腿多遠用
 const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n))
 const LIMB = [[0, 0, 0.022], [0.05, 0, 0.026], [0.1, 0, 0.026], [0.15, -0.001, 0.026], [0.2, -0.008, 0.028], [0.25, -0.022, 0.03], [0.29, -0.035, 0.032], [0.33, -0.056, 0.035], [0.363, -0.076, 0.037], [0.4, -0.106, 0.038], [0.435, -0.135, 0.038], [0.47, -0.163, 0.032], [0.508, -0.187, 0.026], [0.545, -0.194, 0.02], [0.576, -0.196, 0.018]] // 弓臂的真實彎度：高度、前後、半徑
@@ -15,7 +15,7 @@ const SHAPE = {
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
   bow: [...LIMB.flatMap(([y, z, r]) => [[0, y, z, r], [0, -y, z, r]]), ...span(0, 0.38, 6, (z) => [0.038 + 0.1 * z, 0.076 + 0.05 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
-const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.23, SLEEVE = 0.055, BOOT = 0.112, BAG = 0.068, PELVIS = 0.115, CHEST = 0.135, FIST = 0.072, SOFT = 0.03, ASIDE = 0.45, HASTE = 24 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、每秒轉幾弧度
+const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.23, SLEEVE = 0.055, BOOT = 0.112, BAG = 0.068, PELVIS = 0.115, CHEST = 0.135, FIST = 0.072, SOFT = 0.03, ASIDE = 0.8, HASTE = 24, RELAX = 3 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、每秒轉幾弧度
 const TAIL = -0.566, GRASP = 0.23, PLANT = [0.25, 0.58] // 杖尾、拄杖時掌心在杖上的位置；走路時杖尾著地的時段（plan_st.py 的 planted）
 // 哪些東西要讓開哪個部位（用半徑認部位）
 const touches = (r, name) => (r === WAIST ? /arrow|staff|sword|shield/ : r === FIST ? /shield/ : r === PELVIS ? /sword|bow|staff|arrow/ : r === CHEST ? /staff|sword|arrow|shield/ : r === SKULL ? /staff|sword|bow|shield/ : r === SLEEVE ? /arrow|sword/ : r === BOOT ? /sword|bow|staff/ : /./).test(name)
@@ -96,7 +96,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
         if (want.angleTo(none) > ASIDE) want.slerp(none, 1 - ASIDE / want.angleTo(none))
       }
       if (fresh) aside[i].copy(want)
-      else aside[i].rotateTowards(want, (clip.gear[i] === 'sword' ? 0.6 : clip.gear[i] === 'bow' ? 1.3 : clip.gear[i] === 'arrow' ? 0.6 : 1) * HASTE * dt)
+      else aside[i].rotateTowards(want, aside[i].angleTo(none) - want.angleTo(none) > 0.8 * aside[i].angleTo(want) ? RELAX * dt : (clip.gear[i] === 'sword' ? 0.6 : clip.gear[i] === 'bow' ? 1.3 : clip.gear[i] === 'arrow' ? 0.6 : 1) * HASTE * dt) // 讓開要快、收回要慢，才不會一格讓一格放地抖
       if (!g.on || aside[i].angleTo(none) < 1e-4) return
       gear.forEach((o, j) => { if (o.on === g.on) rel[j].copy(wrist.matrixWorld).invert().multiply(o.o.matrixWorld) })
       arm.getWorldQuaternion(q).premultiply(aside[i]); arm.quaternion.copy(arm.parent.getWorldQuaternion(par).invert().multiply(q)); arm.updateWorldMatrix(false, true)
@@ -107,7 +107,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   }
   // 拄杖：杖尾著地的那段時間釘在世界座標的同一點，身體往前走、呼吸搖晃都不拖動它；離地後差距慢慢歸零
   const nail = V(), slip = V()
-  let nailed = false
+  let nailed = false, lean = 0, place = null
   function plant(key, u, dt, settled) {
     const staff = gear[0].o, size = staff.matrixWorld.getMaxScaleOnAxis()
     const down = settled && gear[0].on && (key === 'up:Idle' || (key === 'up:MH_WALK' && u > PLANT[0] && u < PLANT[1]))
@@ -128,7 +128,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   function twoHands(key, row, dt, close) {
     const want = within(clip.both, key, row) ? 1 : 0
     pinch = fresh ? want : T.MathUtils.clamp(pinch + (want ? dt : -dt) / JOIN, 0, 1)
-    if (!pinch) return false
+    if (!pinch) { place = null; lean = 0; return false }
     const w = pinch * pinch * (3 - 2 * pinch), staff = gear[0].o
     aim.set(0, 0, 1).transformDirection(staff.matrixWorld); rod.setFromMatrixPosition(staff.matrixWorld)
     hit.copy(palmL).applyMatrix4(arms[3].matrixWorld); S.setFromMatrixPosition(arms[1].matrixWorld)
@@ -137,12 +137,15 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     let t = T.MathUtils.clamp(hit.sub(rod).dot(aim), lo, hi)
     // 差一點搆不到：左肩往前送
     P.copy(rod).addScaledVector(aim, T.MathUtils.clamp(A.copy(S).sub(rod).dot(aim), lo, hi)); const short = P.distanceTo(S) - long * 0.985
-    if (short > 0) {
-      E.setFromMatrixPosition(arms[0].matrixWorld); A.copy(S).sub(E); const arm = A.length(); B.copy(P).sub(E).normalize(); A.normalize(); n.crossVectors(A, B)
-      if (n.lengthSq() > 1e-8) { arms[0].getWorldQuaternion(q).premultiply(turn.setFromAxisAngle(n.normalize(), Math.min(0.32, (1.5 * short) / arm) * w)); arms[0].quaternion.copy(arms[0].parent.getWorldQuaternion(par).invert().multiply(q)); arms[0].updateWorldMatrix(false, true); S.setFromMatrixPosition(arms[1].matrixWorld) }
+    lean += T.MathUtils.clamp((short > 0 ? Math.min(0.32, (1.5 * short) / Math.max(1e-6, S.distanceTo(E.setFromMatrixPosition(arms[0].matrixWorld)))) : 0) - lean, -2.4 * dt, 2.4 * dt) // 肩膀前送、收回都慢慢來
+    if (lean > 1e-4) {
+      E.setFromMatrixPosition(arms[0].matrixWorld); A.copy(S).sub(E); B.copy(P).sub(E).normalize(); A.normalize(); n.crossVectors(A, B)
+      if (n.lengthSq() > 1e-8) { arms[0].getWorldQuaternion(q).premultiply(turn.setFromAxisAngle(n.normalize(), lean * w)); arms[0].quaternion.copy(arms[0].parent.getWorldQuaternion(par).invert().multiply(q)); arms[0].updateWorldMatrix(false, true); S.setFromMatrixPosition(arms[1].matrixWorld) }
     }
     const ts = S.sub(rod).dot(aim), off = Math.sqrt(Math.max(0, S.lengthSq() - ts * ts)), span = Math.sqrt(Math.max(0, long * long - off * off))
     t = T.MathUtils.clamp(T.MathUtils.clamp(t, ts - span, ts + span), lo, hi)
+    if (place === null) place = t
+    t = place += T.MathUtils.clamp(t - place, -SLIP * dt * size, SLIP * dt * size) // 手沿杖身滑，不跳
     reach(0, palmL, hit.copy(rod).addScaledVector(aim, t), w, aim)
     const miss = P.copy(palmL).applyMatrix4(arms[3].matrixWorld).distanceTo(hit) / size
     close[0] = Math.min(close[0], 0.3 + 0.7 * w * w, 1 - T.MathUtils.clamp((miss - 0.02) / 0.05, 0, 0.6)) // 真的搆不到就鬆開手指，不假裝握著
