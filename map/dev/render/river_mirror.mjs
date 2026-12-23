@@ -386,12 +386,14 @@ export function riverMirror(T, renderer, water, waters) {
     asking = null
   }
   function waterSeen() {
-    tick++
+    let told = !pending.length
     while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
       const q = pending.shift()
-      if (gl.getQueryParameter(q, gl.QUERY_RESULT)) lastSeen = tick
+      told = true
+      if (gl.getQueryParameter(q, gl.QUERY_RESULT)) lastSeen = tick + 1
       spare.push(q)
     }
+    if (told) tick++ // 顯示卡還沒回答就維持原狀，慢的機器不會誤判成看不到水
     return !gl.beginQuery || tick - lastSeen < 12
   }
   const before = () => { resolve(); ask() }
