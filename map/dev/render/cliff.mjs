@@ -110,3 +110,157 @@ export function preview(T,scene,camera,world,search=location.search){
     for(const m of materials)m.dispose()
   }}
 }
+
+// CW1。每半公尺沿等高線反查崖面，讓同一份網格貼合不同坡度。
+// RG 儲存地圖 Y（1/512 m），B 是可突出的比例，A 限制崖頂高度。
+export async function contour({cliffY,gridH}) {
+  const width=1061,height=181,data=new Uint8Array(width*height*4)
+  // 分批讓出主執行緒，避免遊戲中背景模型到齊時整幀卡住。
+  let start=performance.now()
+  for(let i=0;i<width;i++){
+    if(!(i%8)&&performance.now()-start>2){
+      await new Promise(resolve=>setTimeout(resolve,0))
+      start=performance.now()
+    }
+    const x=270+i/2,cy=cliffY(x),lo=gridH(x,cy-4),hi=gridH(x,cy+6)
+    for(let j=0;j<height;j++){
+      const z=j/2
+      const p=4*(j*width+i)
+      let a=cy-4,b=cy+6
+      if(z<lo)b=a
+      else if(z>hi)a=b
+      else for(let k=0;k<11;k++){
+        const mid=(a+b)/2
+        if(gridH(x,mid)<z)a=mid
+        else b=mid
+      }
+      const y=(a+b)/2,n=Math.round((y-850)*512)
+      const slope=b===a?0:gridH(x,y+.5)-gridH(x,y-.5)
+      data[p]=n>>8
+      data[p+1]=n&255
+      data[p+2]=255*Math.max(0,Math.min(1,(z-lo)/2,(hi-z)/2,(slope-.9)/1.6))
+      data[p+3]=Math.min(255,Math.max(0,(hi-.65)*2))
+    }
+  }
+  return {data,width,height}
+}
+
+export function wallPlan({cliffY,gridH,ropes,bridges,falls}) {
+  const paths=ropes.map(({a,b})=>[...a,...b,3])
+  for(const [a,b,c,d,w] of bridges)paths.push([a,b,c,d,w/2+6])
+  paths.push(...falls)
+  const slots=[]
+  let seed=819
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  for(let row=0;row<5;row++){
+    for(let x=282+5.4*(row%2);x<=784;x+=10.8){
+      const y=cliffY(x),lo=gridH(x,y-4),h=gridH(x,y+6)-lo
+      const layers=Math.min(5,Math.max(2,Math.ceil(h/13.5)))
+      if(h<12||row>=layers)continue
+      // 岩塊兩側輪廓不齊，左右要疊三成，接縫才看不到底下的地形
+      const w=15.2+.8*rand()
+      // 包含整個採樣範圍、崖線彎折和最凸出的岩尖。
+      const rx=w/2+.85
+      if(paths.some(path=>{
+        const [a,,c,,pad]=path
+        return x+rx>=Math.min(a,c)-pad&&x-rx<=Math.max(a,c)+pad&&
+          reserved(x,y,Math.hypot(rx,9),[path])
+      }))continue
+      const z=lo+h*(row+.5)/layers+(rand()-.5)*.48
+      slots.push({x,y,z,row,w,h:Math.min(19,Math.max(15,h/layers*1.3)+.8*rand()),
+        depth:3.6+1.1*rand(),mirror:rand()<.5,tint:rand()-.5})
+    }
+  }
+  return {slots,paths}
+}
+
+function wallMaterial(source,field,near){
+  const material=source.clone()
+  material.customProgramCacheKey=()=>near?'cwNear':'cwFar'
+  material.onBeforeCompile=sh=>{
+    sh.uniforms.wallField={value:field}
+    sh.vertexShader='uniform sampler2D wallField; varying float wallDist;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 q=(instanceMatrix*vec4(transformed,1.)).xyz;
+      // 在世界空間扭曲岩層，相鄰兩塊的接縫也跟著走，保留重疊寬度。
+      vec2 shift=vec2(.55*sin(q.y*.27+q.x*.09)+.24*sin(q.y*.51-q.x*.22),
+        1.25*sin(q.x*.206+q.y*.115)+.65*sin(q.x*.411-q.y*.223)+.42*cos(q.x*.62));
+      transformed.xy+=shift/vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+      q.xy+=shift;
+      vec4 profile=texture2D(wallField,(vec2(q.x+330.,q.y)*2.+.5)/vec2(1061.,181.));
+      transformed.y+=min(0.,profile.a*127.5-q.y)/instanceMatrix[1].y;
+      float ground=-300.-dot(profile.rg,vec2(256.,1.))*(255./512.);
+      // 中段整片推到地形外面，凹槽也不露底；崖頂、崖腳才收進地形
+      float inset=mix(2.6,-1.05+.19*sin(q.x*.49-q.y*.28)+.21*cos(q.x*.32+q.y*.42),smoothstep(.0,.8,profile.b));
+      transformed.z+=(ground-inset-instanceMatrix[3].z)/instanceMatrix[2].z;
+      wallDist=distance(cameraPosition,instanceMatrix[3].xyz);
+    `)
+    // 兩級使用相同貼圖、互補像素遮罩，避免透明排序和換級時整片閃動。
+    sh.fragmentShader='varying float wallDist;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`
+      #include <clipping_planes_fragment>
+      float rankCW=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+      if(rankCW ${near?'<':'>='} smoothstep(28.,44.,wallDist) || rankCW< smoothstep(280.,340.,wallDist))discard;
+    `)
+  }
+  return material
+}
+
+export async function build(T,scene,camera,world,load){
+  const models=await Promise.all(['CW1','CW1f'].map(load))
+  const {slots,paths}=wallPlan(world),{data,width,height}=await contour(world)
+  const field=new T.DataTexture(data,width,height,T.RGBAFormat)
+  field.magFilter=field.minFilter=T.LinearFilter
+  field.needsUpdate=true
+  const batches=[]
+  for(const [level,{g}] of models.entries()){
+    const material=wallMaterial(models[0].m,field,level===0)
+    g.computeBoundingBox()
+    const size=g.boundingBox.getSize(new T.Vector3())
+    g.center().scale(1/size.x,1/size.y,1/size.z)
+    // 負實例縮放不會翻轉剔面，故鏡像網格獨立反轉三角形繞序。
+    const flip=g.clone().scale(-1,1,1),idx=flip.index.array
+    for(let j=0;j<idx.length;j+=3)[idx[j],idx[j+1]]=[idx[j+1],idx[j]]
+    for(const geo of [g,flip]){
+      const m=new T.InstancedMesh(geo,material,slots.length)
+      // r128 首次 setColorAt 按當下 count 配置，不能等裁切完才建。
+      m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(slots.length*3),3)
+      m.name=level?'CW1f':'CW1'
+      m.frustumCulled=false
+      m.visible=false
+      m.receiveShadow=true
+      batches.push(m)
+      scene.add(m)
+    }
+  }
+  for(const s of slots){
+    const center=new T.Vector3(s.x-600,s.z,550-s.y)
+    s.bounds=new T.Sphere(center,17)
+    s.matrix=new T.Matrix4().makeScale(s.w,s.h,s.depth).setPosition(center)
+    s.color=new T.Color(.73+s.tint*.08,.68+s.tint*.04,.65-s.tint*.04)
+  }
+  const frustum=new T.Frustum(),vp=new T.Matrix4(),stats={calls:0,triangles:0}
+  const tick=(r,sc,c)=>{
+    if(c!==camera)return
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
+    for(const m of batches)m.count=0
+    for(const s of slots){
+      const d=c.position.distanceTo(s.bounds.center)
+      if(d>=340||!frustum.intersectsSphere(s.bounds))continue
+      for(let k=d>=44?2:0;k<=(d<=28?0:2);k+=2){
+        const m=batches[k+Number(s.mirror)]
+        m.setMatrixAt(m.count,s.matrix)
+        m.setColorAt(m.count++,s.color)
+      }
+    }
+    stats.calls=stats.triangles=0
+    for(const m of batches){
+      m.visible=m.count>0
+      if(!m.visible)continue
+      m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true
+      stats.calls++
+      stats.triangles+=m.geometry.index.count/3*m.count
+    }
+  }
+  scene.userData.pre.push(tick)
+  return {slots,paths,batches,stats}
+}

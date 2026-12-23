@@ -231,6 +231,14 @@ export function createDayNight(T, { renderer, scene, camera, sun, hemi, fog, hor
     l.position.copy(spotAt)
     l.distance = 10
     l.color.setRGB(1, 0.86, 0.66)
+    // 沒有劇情提示時，這盞借給自己手上的附魔武器：夜裡照亮身體和地面，白天只留一點暖光或冷光
+    const blade = scene.userData.bladeLight
+    if (!l.intensity && blade?.power > 0) {
+      l.intensity = blade.power * (0.45 + 1.75 * power)
+      l.position.copy(blade.at)
+      l.distance = 6.5
+      l.color.copy(blade.color)
+    }
   }
 
   return {

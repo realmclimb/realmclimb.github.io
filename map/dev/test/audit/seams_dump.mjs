@@ -51,7 +51,7 @@ const taken = new Set()
 scene.updateMatrixWorld(true)
 for (const f of w.FOOT) {
   root++
-  if (!f.root) continue   // 只登記佔地、沒有模型的（水門引道）
+  if (!f.tpl) continue   // 只登記佔地（水門引道），本體在別張表
   f.root.traverse(o => taken.add(o))
   const tpl = f.tpl.isObject3D ? f.tpl : await w.mdl(f.asset), bb = f.tpl.userData.bb
   const off = new T.Matrix4().makeTranslation(-(bb.min.x + bb.max.x) / 2, -bb.min.y, -(bb.min.z + bb.max.z) / 2)
@@ -60,7 +60,7 @@ for (const f of w.FOOT) {
 }
 for (const W of [w.WALLM, w.TOWERM, ...w.BRM]) {
   if (!W) continue
-  const key = W === w.WALLM ? 'WL1' : W === w.TOWERM ? 'TW1' : W.key || (W.ims[1].geometry.attributes.position.array.length && W.ims[1].userData.loc.elements.every((e, i) => e === (i % 5 ? 0 : 1)) ? 'BR1' : 'DK1')
+  const key = W === w.WALLM ? 'WL1' : W === w.TOWERM ? 'TW1' : W.key || W.ims[1].name || (W.ims[1].geometry.attributes.position.array.length && W.ims[1].userData.loc.elements.every((e, i) => e === (i % 5 ? 0 : 1)) ? 'BR1' : 'DK1')
   for (const im of W.ims) taken.add(im)
   for (const s of W.segs) mesh(key, '分段模型', ++root, W.ims[1].geometry, M.multiplyMatrices(s.M, W.ims[1].userData.loc), s.X, s.Y)
 }
@@ -91,7 +91,7 @@ for (const x of [640.6, 652, 663.4]) for (let y = 584; y <= 600; y += .25) if (M
 for (const x of [646.3, 657.7]) if (!w.blocked(x, 592, -.6, true)) gate.pier.push(x)
 const join = (L, C) => { const o = new C(L.reduce((s, a) => s + a.length, 0)); let k = 0; for (const a of L) { o.set(a, k); k += a.length } return o }
 put('P', join(P, Float32Array)); put('IX', join(IX, Uint32Array))
-const meta = { gate, parts, plants, items, walk: w.WALK.map(a => [a.x, a.y, a.c, a.s, a.hl, a.hw, a.ta === undefined ? a.top : a.ta, a.tb === undefined ? a.top : a.tb, a.sf || '', a.pad || 0]), notes: w.notes.filter(s => /fail|skip|未就緒/.test(s)) }
+const meta = { gate, parts, plants, items, walk: w.WALK.map(a => [a.x, a.y, a.c, a.s, a.hl, a.y === 592 && a.x > 600 && a.x < 706 ? Math.min(a.hw, 2) : a.hw,   /* 水門兩側 0.7 公尺是護欄，人站不上去 */  a.ta === undefined ? a.top : a.ta, a.tb === undefined ? a.top : a.tb, a.sf || '', a.pad || 0]), notes: w.notes.filter(s => /fail|skip|未就緒/.test(s)) }
 const tail = Buffer.from(JSON.stringify(meta))
 writeSync(fd, tail); writeSync(fd, new Uint8Array(new Float64Array([at, tail.length]).buffer)); closeSync(fd)
 console.log('匯出', items.length, '件，三角形', t, '，植物', plants.map((k, i) => k + ' ' + parts['pm' + i][1] / 16).join('、'))
