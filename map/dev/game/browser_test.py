@@ -219,9 +219,15 @@ def check(p, url, dev=False):
     p.wait_for_function('!chPanel.hidden && !document.pointerLockElement')
     # 配點預覽不可先扣點或套用到已施放的技能。
     old_stats = get('[__grow.get(), d.CB.skCd.cleave, localStorage.rc_grow]')
-    click('#chPanel [data-k="int"][data-d="1"]', modifiers=['Shift'])
-    assert get("chPanel.querySelector('.predict').innerText.includes('6 → 5.7 秒')")
-    assert get('[__grow.get(), d.CB.skCd.cleave, localStorage.rc_grow]') == old_stats
+    click("#chPanel [data-detail]")
+    assert get("chPanel.querySelector('[data-detail]').ariaPressed==='true'")
+    # v2 每點智力減冷卻 0.5%。兩次 Shift 各加五點，逐步核對重斬和未提交狀態。
+    for pct, seconds in [('2.5', '5.85'), ('5', '5.7')]:
+        click('#chPanel [data-k="int"][data-d="1"]', modifiers=['Shift'])
+        assert f'0% → {pct}%' in p.locator('#chPanel .predict').inner_text()
+        cleave = p.locator('#chPanel .skills > div').filter(has_text='重斬')
+        assert cleave.locator('small').inner_text() == f'冷卻 6 → {seconds} 秒'
+        assert get('[__grow.get(), d.CB.skCd.cleave, localStorage.rc_grow]') == old_stats
     click('#chPanel [data-r]')
     click('#chPanel [data-k="str"][data-d="1"]')
     assert get("chPanel.querySelector('.skills i.up') !== null")

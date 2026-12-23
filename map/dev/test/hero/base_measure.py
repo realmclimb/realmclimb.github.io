@@ -40,7 +40,8 @@ def analyze(pre):
 
 import ctypes as c
 
-for pre in sys.argv[1:]:
+
+def measure(pre):
     a, m, K = read(pre)
     d, idx, dh = analyze(pre)
     nb = len(m["p"])
@@ -92,7 +93,12 @@ for pre in sys.argv[1:]:
             i, j = np.unravel_index(d[ix].argmax(), d[ix].shape)
             n = ix[i]
             z = out[ix, :2]
-            z = z[z >= 0] if key not in ["rope", "swim", "down", "revive"] else []
+            z = (
+                z[z >= 0]
+                if key
+                not in ["rope", "swim", "resume", "wade", "tread", "down", "revive"]
+                else []
+            )
             stat = [
                 round(float(v), 2)
                 for v in ([np.median(z), max(z), len(z)] if len(z) else [0, 0, 0])
@@ -102,3 +108,8 @@ for pre in sys.argv[1:]:
             result[str(armed) + ":" + key] = stat + [m["names"][idx[j]], K[n][2]]
     json.dump(result, open(pre + ".metrics", "w"))
     np.savez_compressed(pre + "-frame", d=d, h=dh, g=out)
+
+
+if __name__ == "__main__":
+    for prefix in sys.argv[1:]:
+        measure(prefix)

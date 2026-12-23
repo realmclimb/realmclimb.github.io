@@ -36,7 +36,8 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
     code = code.replace(a, () => b)
   }
   swap('async function parseLevel(file,input){', 'async function parseLevel(file,input){return __w.model(file,input);')
-  swap('FOOT.push({X:o.X', 'FOOT.push({asset:tpl.userData.asset,tpl,fixed:o.y!==undefined,X:o.X')
+  for (const at of ['FOOT.push({X:o.X+a', 'FOOT.push({X:o.X,'])
+    swap(at, at.replace('{X', '{asset:tpl.userData.asset,tpl,fixed:o.y!==undefined,X'))
   swap('function instM(tpl,list){', 'function instM(tpl,list){__w.batches.push({tpl,list});')
   swap('function toPhong(root,n){', 'function toPhong(root,n){root.userData.asset=n;')
   code = code.replace(/(?<![\w.])import\(/g, '__w.module(')
@@ -54,6 +55,7 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
   ...Object.keys(TREE_T).filter(t=>!S1T[t]).map(t=>loadGLB('g/'+TREE_T[t].f+'.json').then(gl=>{let geo=null;gl.scene.traverse(o=>{if(o.isMesh&&!geo)geo=o.geometry});setTreeGLB(t,geo)}))])
  await a17Models()
  if(typeof gateModels==='function')await gateModels()
+ if(typeof canalModels==='function')await Promise.all([canalModels(),boardModels()])
  return {THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},

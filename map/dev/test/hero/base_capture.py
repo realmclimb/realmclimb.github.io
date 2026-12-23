@@ -34,13 +34,13 @@ def main(out, prefix, sexes="mf"):
             a.on("pageerror", lambda x: print("錯誤", str(x)[:300]))
             source = (ROOT / "map/index.html").read_text()
             fixture = (here / "base_replay.js").read_text().replace("\n;(", "\n(").lstrip(";")
-            if prefix in ("up", "dn"):
-                fixture = fixture.replace("globalThis.heroTestCliff", json.dumps(prefix), 1)
-            # 僅覆寫本機回應，不寫入地圖。離地高度與接地查詢採同一平面。
-            assert "P.y-walkTop(P.X,P.Y,P.y)),w=P.vy-JG" in source
-            source = source.replace(
-                "P.y-walkTop(P.X,P.Y,P.y)),w=P.vy-JG", "P.y-0),w=P.vy-JG"
-            )
+            if prefix.endswith("T"):
+                fixture = fixture.replace("globalThis.heroTestTurns", "true", 1)
+            if prefix.endswith("X"):
+                fixture = fixture.replace("globalThis.heroTestLinks", "true", 1)
+            if prefix[:2] in ("up", "dn"):
+                fixture = fixture.replace("globalThis.heroTestCliff", json.dumps(prefix[:2]), 1)
+            # 保留遊戲本身的 walkTop 預判，另以固定平地控制根節點與貼地查詢。
             source = source.replace(
                 "window.__ok=true;window.__dbg=",
                 "window.baseReady=()=>!!heroContact&&!!motion?.hero;window.replayHero=()=>{return (\n"

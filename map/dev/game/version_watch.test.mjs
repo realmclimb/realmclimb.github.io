@@ -6,13 +6,13 @@ import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
-import { createVersionWatch, EVERY, CONFIRM, SNOOZE } from './version_watch.mjs'
+import { createVersionWatch, EVERY, CONFIRM } from './version_watch.mjs'
 
-const A = 'a'.repeat(12), B = 'b'.repeat(12)
+const A = 'a'.repeat(12), B = 'b'.repeat(12), C = 'c'.repeat(12)
 function setup(answer) {
-  const s = { t: 0, reads: 0, busy: false, shown: false, answer }
-  s.w = createVersionWatch({ build: A, now: () => s.t, busy: () => s.busy, show: on => { s.shown = on },
-    read: async () => { s.reads++; if (s.answer instanceof Error) throw s.answer; return s.answer } })
+  const s = { t: 0, reads: 0, busy: false, shown: false, pops: 0, offline: false, answer }
+  s.w = createVersionWatch({ build: A, now: () => s.t, busy: () => s.busy, offline: () => s.offline, show: on => { s.shown = on; if (on) s.pops++ },
+    read: async () => { s.reads++; if (s.offline) return null; if (s.answer instanceof Error) throw s.answer; return s.answer } })
   s.run = async ms => { for (const end = s.t + ms; s.t < end; s.t += 2000) await s.w.step() }
   return s
 }
@@ -21,7 +21,7 @@ test('每 10 分鐘只問一次，同版本不提示', async () => {
   await s.run(EVERY - 2000); assert.equal(s.reads, 0)
   await s.run(EVERY * 3); assert.equal(s.reads, 3); assert.equal(s.shown, false)
 })
-test('換版：再確認一次才提示；戰鬥中不跳，跳出後開打就收起，結束再出現；按稍後安靜 30 分鐘', async () => {
+test('換版：再確認一次才提示；戰鬥中不跳，跳出後開打就收起，結束再出現；按稍後就不再提這一版', async () => {
   const s = setup({ build: B })
   await s.run(EVERY + 4000); assert.equal(s.shown, false)
   s.busy = true
@@ -29,8 +29,39 @@ test('換版：再確認一次才提示；戰鬥中不跳，跳出後開打就�
   s.busy = false; await s.run(4000); assert.equal(s.shown, true)
   s.busy = true; await s.run(4000); assert.equal(s.shown, false)
   s.busy = false; await s.run(4000); assert.equal(s.shown, true)
-  s.w.later(); await s.run(SNOOZE - 4000); assert.equal(s.shown, false)
-  await s.run(8000); assert.equal(s.shown, true)
+  const pops = s.pops
+  s.w.later(); await s.run(EVERY * 12); assert.equal(s.shown, false); assert.equal(s.pops, pops)
+  s.answer = { build: A }; await s.run(EVERY + CONFIRM); s.answer = { build: B }; await s.run(EVERY * 2 + CONFIRM); assert.equal(s.pops, pops)   // 新舊伺服器輪流回答也不重跳
+  s.answer = { build: C }; await s.run(EVERY + CONFIRM + 4000); assert.equal(s.shown, true); assert.equal(s.pops, pops + 1)   // 之後真的又更新了才再提
+})
+test('三種情況都只跳一次：正常更新、這一頁混到舊檔、離線', async () => {
+  let s = setup({ build: B }); await s.run(EVERY * 6); assert.equal(s.pops, 1)   // 正常更新：一直沒按也只有一張
+  // 混到舊檔，伺服器同時已是新版：一張。按稍後之後查到的還是同一次更新
+  s = setup({ build: B }); s.w.stale(); await s.run(EVERY * 2); assert.equal(s.pops, 1)
+  s.w.later(); await s.run(EVERY * 6); assert.equal(s.pops, 1)
+  // 混到舊檔、當下離線：先不跳。連上後一張；按稍後再斷再連也不重跳
+  s = setup({ build: B }); s.offline = true; s.w.stale(); await s.run(EVERY); assert.equal(s.pops, 0)
+  s.offline = false; await s.run(EVERY * 2); assert.equal(s.pops, 1)
+  s.w.later(); s.offline = true; await s.run(EVERY * 2); s.offline = false; await s.run(EVERY * 3); assert.equal(s.pops, 1)
+  // 提醒開著時斷線：不收、不重跳
+  s = setup({ build: B }); await s.run(EVERY + CONFIRM + 8000); assert.equal(s.pops, 1)
+  s.offline = true; await s.run(EVERY * 2); assert.equal(s.shown, true); s.offline = false; await s.run(EVERY * 2); assert.equal(s.pops, 1)
+  // 先查到新版、之後才發現混到舊檔：同一張
+  s = setup({ build: B }); await s.run(EVERY + CONFIRM + 8000); s.w.later(); s.w.stale(); await s.run(EVERY * 4); assert.equal(s.pops, 1)
+  // 混到的就是目前這版（只是快取舊），按過稍後；很久以後真的又更新了，要再提醒
+  s = setup({ build: A }); s.w.stale(); await s.run(4000); assert.equal(s.pops, 1); s.w.later()
+  s.answer = { build: B }; await s.run(EVERY * 3); assert.equal(s.pops, 2)
+  // 開發用的頁面沒有版本碼：混到舊檔也要跳得出來
+  let shown = 0; const w = createVersionWatch({ build: 'dev', read: async () => null, busy: () => false, show: on => { shown += on } }); w.stale(); await w.step(); await w.step(); assert.equal(shown, 1)
+})
+test('離線時按更新：不存檔、不重載（重載會變成打不開的頁面），說明沒有網路', async () => {
+  const notes = []; let did = 0
+  const w = createVersionWatch({ build: A, read: async () => null, busy: () => false, offline: () => true, show() {}, note: t => notes.push(t), save: () => ++did, reload: () => ++did })
+  assert.equal(await w.update(), false); assert.equal(did, 0); assert.match(notes.at(-1), /沒有網路/)
+})
+test('主程式沒有另一套更新提醒', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8')
+  assert.doesNotMatch(html, /staleTip|遊戲剛更新完成/); assert.match(html, /dispatchEvent\(new CustomEvent\('rc:stale'\)\)/)
 })
 function setupGo(save) {
   const s = { busy: false, reloads: 0, notes: [], shown: true, saves: 0 }
