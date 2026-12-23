@@ -49,7 +49,7 @@ test('水門兩端從橋台走上引道，腳下有實際石板，整段每半�
  const {default:T}=await import('three')
  const top=12.07139591217041,scene=new T.Scene(),WALK=[]
  const code=part('function plankGeo(','const bridgeParts=')+
-  part('function gateDeck(','function rampUp(')+
+  part('function gateRamp(','function rampUp(')+
   part('function walkNear(','// ===================== 物件')+
   part('function heroSoleAt(','function heroContactMake(')+
   'mats.wood=new THREE.MeshBasicMaterial();mats.stone=new THREE.MeshBasicMaterial();gateDeck(top);({walkTop,heroSoleAt})'

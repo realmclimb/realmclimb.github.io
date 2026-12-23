@@ -11158,7 +11158,7 @@ function gateLayout(top){
  const arches=[-1,0,1].map(i=>({x:652+pitch*i,y:center,scale:[sx,sy,8.9],skew:0}))
  for(const side of[-1,1]){
   const R=gateRamp(side,top),m=(R.base-top)/18*side
-  arches.push({x:652+side*24.2,y:center-.004,scale:[11.7/1.9,sy,8.9],skew:0},{x:R.end+side*8.95,y:R.at(8.95)-.366*sy,scale:[18.1/1.9,sy,8.9],skew:m})
+  arches.push({x:652+side*24.2,y:center-.012,scale:[12.6/1.9,sy,8.86],skew:0},{x:R.end+side*8.75,y:R.at(8.75)-.366*sy-.024,scale:[18.5/1.9,sy,8.82],skew:m})   // 模型的護欄比底座短一點：各節多疊 40 cm、略窄略低，接縫不露缺口也不閃
   for(const s of[-1,1])ends.push({x:R.end+side*8.4,s,dy:2.49,y:R.at(8.4)-1-2.3,scale:[19.2/1.901,4.6/1.044,4],mirror:(side<0)!==(s<0),skew:m})
  }
  return {ends,arches,
