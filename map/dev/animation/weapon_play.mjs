@@ -6,6 +6,7 @@ import { TWIN } from './weapon_dimensions.mjs'
 import { SHAPE, holding } from './weapon_hold.mjs'
 const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
+const BACK = 0.2 // 見 past()：全補會讓後半趕路，兩成剛好
 const DASH = 11 / 60 // gs_dash.py 那一段有多長：到第一刀命中為止
 export const FADE = 0.1, SETTLE = 0.2, HEAVY = 0.17 // 出招要快接；站走跑之間慢一點；雙手劍舉起、放下格擋也慢一點，重的武器才不會瞬間換位
 export const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((k) => s + k))]
@@ -440,8 +441,10 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         }
         const du = move ?? (id === 'draw' ? 0 : (pace * dt) / (key === 'dash' ? DASH : span))
         arms.forEach((bone, j) => {
-          vec(q1.copy(shown[j]).multiply(aim(key, u - du, j, Q()).invert()), gap[j])
-          vec(q1.copy(last[j]).multiply(aim(key, u - 2 * du, j, Q()).invert()), vel)
+          // 跑攻從段首切入，段首之前沒有資料：照頭一格的走法往回推，不然會以為目標是靜止的，下一格就一次跳兩步
+          const past = (x) => { const e = aim(key, Math.max(0, x), j, Q()); if (key !== 'dash' || x >= 0) return e; return e.slerp(aim(key, 0, j, Q()).multiply(aim(key, -x, j, Q()).invert()).multiply(e), BACK) }
+          vec(q1.copy(shown[j]).multiply(past(u - du).invert()), gap[j])
+          vec(q1.copy(last[j]).multiply(past(u - 2 * du).invert()), vel)
           drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, twin && swing(id) && !/MH_A\d/.test(id) ? 6 : 22)
         })
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
@@ -496,7 +499,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     }
     if (closeGrip) {
       // 左手從放開到握住：先沿路伸過去，到了才扣上，不會瞬間貼到柄尾
-      const away = /^(alt|lift|sling)/.test(key) || !key || close[1] < 0.99 || (close[0] < 0.99 && !under && !(chase && (join > 0 || rush))), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : 1
+      const away = /^(alt|lift|sling)/.test(key) || !key || close[1] < 0.99 || (close[0] < 0.99 && !under && !rush && !(chase && join > 0)), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : 1
       join = fresh ? +!away : away ? 0 : Math.min(open, join + dt / (swing(id) ? 0.1 : 0.17))
       if (under || join < 1) close[0] = Math.min(close[0], 0.35 + 0.6 * join * join)
       if (join > 0) {
@@ -539,7 +542,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
 }
 // 在兩個握好的關鍵格之間，各關節分開球面插值，掌心不會沿同一路徑。
 // 以兩個鎖骨、兩個上臂的小轉角消掉掌距殘差。不平移骨頭，不再彎手腕。
-function gripClosure(T, arms) {
+export function gripClosure(T, arms) {
   const vec = () => new T.Vector3(), quat = () => new T.Quaternion()
   const error = vec(), axis = vec(), inverse = quat(), turn = quat(), jac = new T.Matrix3()
   const chain = [0, 4].map((offset, i) => {
@@ -588,10 +591,10 @@ function gripClosure(T, arms) {
 
 // 前臂局部座標，沿用 arm.py 的尺偏和掌屈定義。
 // 兩個合法四元數間的球面插值仍可能越界，特別是換邊時。
-function wristLimit(T) {
+export function wristLimit(T, most = 20) {
   const V = () => new T.Vector3()
   const axis = V().set(0, 1, 0), thumb = V(), y = V(), t = V(), neutral = V(), palm = V(), x = V()
-  const basis = new T.Matrix4(), limit = Math.PI / 9
+  const basis = new T.Matrix4(), limit = (most * Math.PI) / 180
   return (q, sign) => {
     thumb.set(0, 0, 1).applyQuaternion(q)
     y.copy(axis).applyQuaternion(q)

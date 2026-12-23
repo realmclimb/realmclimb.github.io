@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto'
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { createRequire } from 'node:module'
+import { gripClosure, wristLimit } from '../../animation/weapon_play.mjs'
 const T = createRequire(import.meta.url)('three'), [src, name, key, mid, half, by] = process.argv.slice(2), file = new URL(`../${name}.bin`, import.meta.url), book = new URL('../../animation/weapon_tracks.mjs', import.meta.url), WIDTH = 41
 const { tracks } = await import(book), D = JSON.parse(gunzipSync(readFileSync(`${src}/clips${name[2]}.json.gz`))), names = D.bones.map((b) => b.replace('mixamorig', '')), W = (b) => new T.Matrix4().fromArray(D.clips.Idle.frames[0][names.indexOf(b)])
 const link = (a, b) => new T.Vector3().setFromMatrixPosition(W(a).invert().multiply(W(b))), V = () => new T.Vector3(), Q = () => new T.Quaternion()
@@ -23,4 +24,7 @@ for (let i = 0; i <= n; i++) {
     out.forEach((v, k) => { const p = Q().fromArray(raw, a + 4 * k); if (v.dot(p) < 0) v.set(-v.x, -v.y, -v.z, -v.w); v.normalize().toArray().forEach((x, j) => (raw[a + 4 * k + j] = Math.round(x * 16000))) })
   }
 }
+// 平移之後手腕可能超過 20 度：收回範圍內，再把兩掌扣回同一根柄
+const B = ['Left', 'Right'].flatMap((s) => ['Spine2', s + 'Shoulder', s + 'Arm', s + 'ForeArm', s + 'Hand'].slice(1).map((b, k, a) => { const o = new T.Bone(); o.position.copy(link(k ? a[k - 1] : 'Spine2', b)); return o })), close = gripClosure(T, B), bend = wristLimit(T, 19.8)
+for (let i = 0; i <= n; i++) if (Math.abs(i / n - mid) < half) { const a = (at + i) * WIDTH; B.forEach((o, j) => o.quaternion.fromArray(raw, a + 4 * j).normalize()); for (let k = 0; k < 6; k++) { bend(B[3].quaternion, 1); bend(B[7].quaternion, -1); close() } B.forEach((o, j) => o.quaternion.toArray().forEach((x, k) => (raw[a + 4 * j + k] = Math.round(x * 16000)))) }
 const bin = Buffer.from(raw.buffer), old = tracks[name].v, v = createHash('sha256').update(bin).digest('hex').slice(0, 10); writeFileSync(file, bin); writeFileSync(book, readFileSync(book, 'utf8').replace(`"v":"${old}"`, `"v":"${v}"`)); console.log(name, key, old, '→', v)

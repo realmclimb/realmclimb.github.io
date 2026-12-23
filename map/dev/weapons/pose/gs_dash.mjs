@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { createRequire } from 'node:module'
-import { BODY_WIDTH, SLANT, playback } from '../../animation/weapon_play.mjs'
+import { BODY_WIDTH, SLANT, gripClosure, playback, wristLimit } from '../../animation/weapon_play.mjs'
 import { tracks } from '../../animation/weapon_tracks.mjs'
 import { bowstring } from '../../animation/weapon_bow.mjs'
 const T = createRequire(import.meta.url)('three'), [src, name, out, result, only] = process.argv.slice(2), sex = name[2], info = tracks[name]
@@ -60,4 +60,8 @@ let seed = +(process.env.SEED || 1); const rnd = () => { seed = (seed * 16807) %
 const end = Date.now() + 1000 * +(process.env.SEC || 200), starts = process.env.CANDS.split(',').map(Number); let champ = null
 const lay = (c, P) => { const base = C.subarray(c * per, c * per + per), q = new T.Quaternion(), e = new T.Quaternion(), v = new T.Vector3(); for (let i = 0; i < 12; i++) { const u = i / 11; for (let j = 0; j < 41; j++) data[at + i * 41 + j] = base[i * 41 + j]; if (!i || i === 11) continue; for (let j = 0; j < 8; j++) { v.set(0, 0, 0); for (let m = 0; m < 3; m++) { const w = Math.sin(Math.PI * (m + 1) * u); v.x += w * P[24 * m + 3 * j]; v.y += w * P[24 * m + 3 * j + 1]; v.z += w * P[24 * m + 3 * j + 2] } const l = v.length(); q.fromArray(base, i * 41 + 4 * j).normalize(); if (l > 1e-7) q.multiply(e.setFromAxisAngle(v.divideScalar(l), l)); q.toArray(data, at + i * 41 + 4 * j) } } }
 starts.forEach((c, n) => { const stop = Date.now() + (end - Date.now()) / (starts.length - n); let P = new Float64Array(72); lay(c, P); let best = score(), size = 0.18, fail = 0; const from = best; while (Date.now() < stop) { const N = P.slice(), k = 1 + Math.floor(rnd() * 4); for (let i = 0; i < k; i++) { const j = Math.floor(rnd() * 24) * 3; for (let x = 0; x < 3; x++) N[j + x] += gauss() * size } lay(c, N); const s = score(); if (s[0] < best[0]) { best = s; P = N; fail = 0 } else if (++fail > 60) { size = Math.max(0.03, size * 0.75); fail = 0 } } console.log(name, c, from.join(' '), '→', best.join(' ')); if (!champ || best[0] < champ[0][0]) champ = [best, c, P] })
-lay(champ[1], champ[2]); writeFileSync(result, Buffer.from(Int16Array.from(data.subarray(at, at + per), (v) => Math.round(v * 16000)).buffer))
+lay(champ[1], champ[2])
+// 存檔前先把兩掌扣到同一根柄上（播放器平常會補這一步）：左手還沒到位就出刀時播放器不扣柄，直接照資料走，資料本身就要是扣好的樣子，不然劍會多甩十幾度
+{ const F = D.clips.Idle.frames[0].map(M), B = [0, 1].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((b, k, a) => { const side = s ? 'Right' : 'Left', o = new T.Bone(); o.position.setFromMatrixPosition(F[I(k ? side + a[k - 1] : 'Spine2')].clone().invert().multiply(F[I(side + b)])); return o })), close = gripClosure(T, B), bend = wristLimit(T)
+  for (let i = 1; i < 11; i++) { B.forEach((o, j) => o.quaternion.fromArray(data, at + i * 41 + 4 * j).normalize()); for (let k = 0; k < 6; k++) { bend(B[3].quaternion, 1); bend(B[7].quaternion, -1); close() } B.forEach((o, j) => { const a = at + i * 41 + 4 * j; if (o.quaternion.dot(new T.Quaternion().fromArray(data, a - 41)) < 0) o.quaternion.set(-o.quaternion.x, -o.quaternion.y, -o.quaternion.z, -o.quaternion.w); o.quaternion.toArray(data, a) }) } }
+writeFileSync(result, Buffer.from(Int16Array.from(data.subarray(at, at + per), (v) => Math.round(v * 16000)).buffer))
