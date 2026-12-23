@@ -430,7 +430,7 @@ function wildlife(T) {
       if (!rig) {
         const skin = m.g.getObjectByProperty('isSkinnedMesh', true)
         if (!skin) continue
-        rig = { body: animal(T, m, skin), finish: poseFinish(T, m, skin) }
+        rig = { body: animal(T, m, skin), finish: poseFinish(T, m, skin), guard: null /* 12-23 守門會讓承重腳離地兩公分、整隻懸著滑（Astra 複審），改好鎖支撐腳之前先不用 */ }
         rigs.set(m, rig)
       }
       const fade = ease(1 + (distance - edge) / 4)
@@ -451,6 +451,10 @@ function wildlife(T) {
       }
       rig.finish.show(dt, stamp, 1 - fade, floor)
       active.push(rig.finish)
+      if (rig.guard && fade < 1) {
+        rig.guard.show(dt, stamp, floor)
+        active.push(rig.guard)
+      }
     }
     if (bosses) {
       for (let i = 0; i < mobs.length; i++) {

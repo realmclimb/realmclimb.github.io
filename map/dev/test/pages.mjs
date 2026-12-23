@@ -232,7 +232,15 @@ for (const key of ['ACT_MODELS', 'TOWN_MODELS']) {
       fail('/dev/render/entry_models.json', '進場描述不符 ' + path)
   }
 }
-for (const [, list] of html.matchAll(/(?:Promise.all\()\[([^\]]+)\](?=;|\.map\(k=>loadGLB)/g))
+// 限定直接交給 loadGLB 的模型清單。其他 Promise.all 內也可能有陣列（例如伺服器日期）。
+const batches = [...html.matchAll(/Promise\.all\(\s*\[([^\[\]]+)\]\s*\.map\(\s*k\s*=>\s*loadGLB\(/g)]
+for (const kind of ['TW1', 'BR1', 'DK1', 'WL1'])
+  if (!batches.some(([, list]) => strings(list).join() === [kind + 'n', kind, kind + 'f'].join()))
+    fail(home, '找不到完整的三段模型 ' + kind)
+for (const [, list] of batches)
+  for (const n of strings(list)) check(home, 'm/' + n + '.json')
+// 直接以 mdl 載入的字串常值清單也要走版本表檢查。
+for (const [, list] of html.matchAll(/Promise\.all\(\s*\[((?:\s*['"][\w-]+['"]\s*,?)+)\]\.map\(mdl\)/g))
   for (const n of strings(list)) check(home, 'm/' + n + '.json')
 for (const [, name] of html.matchAll(/\bmdl\('([\w]+)'\)/g)) check(home, 'm/' + name + '.json')
 for (const n of [

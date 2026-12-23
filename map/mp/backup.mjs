@@ -23,8 +23,11 @@ const num = v => Number.isFinite(+v) ? +v : 0
 const read = text => { try { const o = JSON.parse(text); return o && typeof o === 'object' && !Array.isArray(o) ? o : null } catch { return null } }
 const view = o => { const keys = Object.keys(o); return { length: keys.length, key: i => keys[i], getItem: k => k in o ? o[k] : null } }
 const keysOf = store => Array.from({ length: store.length }, (_, i) => store.key(i))
-// 寫了就讀回來確認。寫不進去會丟錯，由呼叫端停下來
-function put(store, key, text) { store.setItem(key, text); if (store.getItem(key) !== text) throw new Error('寫入後讀回不符') }
+// 寫了就讀回來確認。寫不進去會丟錯（code 是 full），由呼叫端停下來
+function put(store, key, text) {
+  try { store.setItem(key, text) } catch (e) { throw Object.assign(new Error('存檔空間不足', { cause: e }), { code: 'full' }) }
+  if (store.getItem(key) !== text) throw new Error('寫入後讀回不符')
+}
 
 export const levelOf = o => { if (typeof o?.rc_grow !== 'string') return 0; const lv = read(o?.rc_grow)?.lv; return Number.isInteger(lv) ? lv : 0 }
 // 認得的純設定與同步記號。備份裡只有這些才算「沒有角色」、可以換掉；多出任何不認得的東西就原樣留著
@@ -60,7 +63,7 @@ export function backups(store, who) {
 /* 備份目前的本機資料。只會換掉：同一段進度較早的備份、內容一樣的、或已經在雲端的。其餘一律另外放一份 */
 export function stash(store, who, prev) {
   if (!Object.keys(prev).length) return
-  if (!prev[LINE]) store.setItem(LINE, prev[LINE] = Math.random().toString(36).slice(2, 12))
+  if (!prev[LINE]) put(store, LINE, prev[LINE] = Math.random().toString(36).slice(2, 12))
   const list = backups(store, who), whole = list.filter(b => b.kind === 'whole'), now = contents(prev), rc = Object.keys(prev).filter(k => k.startsWith('rc_'))
   // 舊版清到一半關頁留下的殘骸：東西都在備份裡、只是比較少。備份它只會害到完整的那份
   if (whole.some(b => rc.length < Object.keys(b.copy).filter(k => k.startsWith('rc_')).length && rc.every(k => prev[k] === b.copy[k]))) return
@@ -95,22 +98,29 @@ export function resume(copy, uid, row) {
   return out
 }
 
+/* 歷史備份存成 [{raw 原字串, at 搬進來的時間（12-23 起才有）}]。讀不懂的整段當成一份，不丟 */
+function pastOf(text) {
+  if (!text) return []
+  try { const a = JSON.parse(text); if (Array.isArray(a)) return a } catch {}
+  return [{ raw: text }]
+}
 /* 用掉的、玩家沒選的備份，一律把原字串搬進 PAST，搬好了才清原位；一模一樣的不重複放，不刪舊的。
    玩家放棄雲端那份時，也照樣留一份。空間不夠搬就不清原位（activate），下次還看得到 */
 export function putAway(store, uid, { use, open, asked }, row) {
-  const lost = open.map(b => b.text), text = store.getItem(PAST + uid)
-  if (use && asked && row?.map1?.ls) lost.unshift(JSON.stringify({ ...row.map1.ls, mp_svc: String(num(row.map1.sv)), mp_sv: String(num(row.map1.sv)) }))
+  const lost = open.map(b => b.text)
+  if (use && asked && row?.map1?.ls) lost.unshift(JSON.stringify({ ...row.map1.ls, mp_svc: String(num(row.map1.sv)), mp_sv: String(num(row.map1.sv)), ...(num(row.map1.t) && { mp_svt: String(num(row.map1.t)) }) }))
   if (!lost.length) return { set: {}, drop: [] }
-  let past = []
-  if (text) try { past = JSON.parse(text); if (!Array.isArray(past)) throw 0 } catch { past = [{ raw: text }] }
+  const past = pastOf(store.getItem(PAST + uid)), at = Date.now()
   const fresh = lost.filter((raw, i) => lost.indexOf(raw) === i && !past.some(o => o?.raw === raw))
-  return { set: { [PAST + uid]: JSON.stringify([...fresh.map(raw => ({ raw })), ...past]) }, drop: open.map(b => b.key) }
+  return { set: { [PAST + uid]: JSON.stringify([...fresh.map(raw => ({ raw, at })), ...past]) }, drop: open.map(b => b.key) }
 }
 
 /* 步驟 2：記下待辦。next＝換完之後的完整內容，drop＝另外要刪的鍵，auth＝{key, login} 登出要清的憑證，只清那一次登入的。先確定空間夠把內容再寫一遍，免得清掉之後寫不回來 */
-export function commit(store, next, drop = [], auth = null) {
+// spare＝做完之後至少還要剩多少字元。存進歷史備份時用：留給之後的存檔，備份不能把空間佔光
+export const SPARE = 262144
+export function commit(store, next, drop = [], auth = null, spare = 0) {
   const text = JSON.stringify({ v: 1, next, drop, auth })
-  try { store.setItem(ROOM, 'x'.repeat(text.length)); put(store, MOVE, text) }
+  try { put(store, ROOM, 'x'.repeat(text.length + spare)); put(store, MOVE, text) }
   finally { store.removeItem(ROOM) }
 }
 // 憑證屬於哪一次登入（換新憑證時不變，重新登入才變）。讀不到就回空字串
@@ -129,4 +139,29 @@ export function finish(store, own) {
   for (const k of plan.drop) store.removeItem(k)
   store.removeItem(MOVE)
   return true
+}
+
+/* 清理歷史備份（設定選單、標題畫面）。程式自己從來不刪，只有玩家一份一份勾選才刪。
+   只列 PAST：換帳號時沒選的、已經接回用過的。realm.map.local.* 可能是還沒上雲的唯一一份，不列。 */
+export const LOW = 1048576   // 剩不到 1 MB（以字元計，瀏覽器一般給五百多萬）就在設定裡出現清理入口
+export const TIGHT = 65536   // 再存一次就可能滿：主動說一聲
+// 還放不放得下這麼多字。真的寫寫看最準（每種瀏覽器的上限不同），寫完立刻拿掉
+export function roomFor(store, chars) {
+  try { store.setItem(ROOM, 'x'.repeat(chars)); return true } catch { return false } finally { store.removeItem(ROOM) }
+}
+export function pastList(store) {
+  const mine = store.getItem('realm.map.owner') || store.getItem('mp_uid') || ''
+  return keysOf(store).filter(k => k?.startsWith(PAST)).flatMap(key => pastOf(store.getItem(key)).map(o => {
+    const raw = typeof o?.raw === 'string' ? o.raw : JSON.stringify(o), copy = read(raw), text = k => typeof copy?.[k] === 'string' ? copy[k] : ''
+    const t = [text('mp_svt'), text('mp_post'), text('mp_saveT'), o?.at].map(Number).find(v => v > 1e12) || 0
+    return { key, raw, name: text('rc_name'), lv: levelOf(copy), t, size: raw.length, other: key !== PAST + mine }
+  })).sort((a, b) => a.t - b.t)
+}
+/* picks＝pastList 給的那幾份。每次都重讀再寫：別的分頁可能剛放進新的一份 */
+export function pastDrop(store, picks) {
+  for (const key of new Set(picks.map(p => p.key))) {
+    const gone = picks.filter(p => p.key === key).map(p => p.raw)
+    const rest = pastOf(store.getItem(key)).filter(o => !gone.includes(typeof o?.raw === 'string' ? o.raw : JSON.stringify(o)))
+    if (rest.length) put(store, key, JSON.stringify(rest)); else store.removeItem(key)
+  }
 }
