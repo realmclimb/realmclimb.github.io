@@ -7874,9 +7874,18 @@ function quayPlan(bases){
 }
 // 近檔獨立解析，避免 textureLevels 保留已釋放的貼圖。共用的中遠檔不交給此路徑。
 function quayRead(gl,id){
- let m;gl.scene.updateMatrixWorld(true);gl.scene.traverse(o=>{if(o.isMesh&&!m)m=o});
+ let m,trail;
+ gl.scene.updateMatrixWorld(true);
+ gl.scene.traverse(o=>{
+  if(!o.isMesh)return;
+  if(/^QW4[mf]?$/.test(id)&&o.material?.transparent){trail=o;return}
+  if(!m)m=o
+ });
  if(!m?.geometry||!m.material?.map||!m.material.normalMap)throw Error(id);
- return {g:m.geometry,mat:m.material,loc:m.matrixWorld.clone()}
+ const L={g:m.geometry,mat:m.material,loc:m.matrixWorld.clone()};
+ if(trail?.geometry?.attributes?.position&&trail.material.map&&trail.matrixWorld)
+  L.moss={g:trail.geometry,mat:trail.material,loc:trail.matrixWorld.clone()};
+ return L
 }
 function quayFetch(k,W){
  const file='m/'+k+'.json';
@@ -7930,13 +7939,23 @@ function quayInstance(L,count,shadow,key){
   quayCut(im.material);
   im.customDepthMaterial=quayCut(new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking}))
  }else if(key==='QW4'){
+  if(L.moss){
+   const {g,mat,loc}=L.moss;
+   mat.transparent=true;mat.depthWrite=false;mat.alphaTest=0;
+   const moss=new THREE.InstancedMesh(g,mat,count);
+   moss.count=0;moss.frustumCulled=false;moss.castShadow=false;moss.receiveShadow=true;
+   moss.renderOrder=1; // 牆面不透明，河面為 2
+   moss.userData.loc=loc;moss.userData.quayMirror=true;moss.userData.quayMoss=true;
+   // 父物件只承載實例矩陣，不含單片的變換。串流卸載時一起離場。
+   im.add(moss);im.quayMoss=moss
+  }
   im.customDepthMaterial=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,map:L.mat.map,alphaTest:L.mat.alphaTest??.49,side:THREE.DoubleSide})
  }
  return im
 }
 function quayFree(L){
- for(const t of new Set([L.mat.map,L.mat.normalMap]))t.dispose();
- L.mat.dispose();L.g.dispose()
+ for(const t of new Set([L.mat.map,L.mat.normalMap,L.moss?.mat.map,L.moss?.mat.normalMap]))t?.dispose();
+ L.moss?.mat.dispose();L.moss?.g.dispose();L.mat.dispose();L.g.dispose()
 }
 function quayLevel(W,s,d,q){
  return s.close&&W.ims[0]?0:d<(q==='low'?55:110)?1:2
@@ -7952,7 +7971,7 @@ function quayStream(W,x,y,h,q,fetchNear=quayFetch){
  }
  W.want=want;
  if(!keep&&W.ims[0]){
-  const im=W.ims[0];scene.remove(im);im.customDepthMaterial?.dispose();im.dispose?.();quayFree(W.detail);
+  const im=W.ims[0];scene.remove(im);im.quayMoss?.dispose?.();im.customDepthMaterial?.dispose();im.dispose?.();quayFree(W.detail);
   W.detail=W.ims[0]=null;W.last=null
  }
  if(!want||W.ims[0]||W.pending||Date.now()<W.retry)return;
@@ -7963,7 +7982,7 @@ function quayStream(W,x,y,h,q,fetchNear=quayFetch){
   try{
    im=quayInstance(L,W.segs.length,true,W.quay);
    scene.add(im);W.ims[0]=im;W.detail=L;W.last=null
-  }catch(e){if(im){scene.remove(im);im.customDepthMaterial?.dispose();im.dispose?.()}quayFree(L);throw e}
+  }catch(e){if(im){scene.remove(im);im.quayMoss?.dispose?.();im.customDepthMaterial?.dispose();im.dispose?.()}quayFree(L);throw e}
  }).catch(e=>{W.retry=Date.now()+30000;console.warn('quay near',W.quay,e.message)})
  .finally(()=>{W.pending=null});
  return W.pending
@@ -8014,7 +8033,7 @@ async function quayModels(){
  }catch(e){
   for(const g of pockets.values())g.dispose();
   if(mark!==undefined)BRM.length=mark;
-  for(const im of staged){scene.remove(im);im.customDepthMaterial?.dispose();im.dispose?.()}
+  for(const im of staged){scene.remove(im);im.quayMoss?.dispose?.();im.customDepthMaterial?.dispose();im.dispose?.()}
   for(const mesh of released)scene.add(mesh);
   for(const b of QUAY_BASES)delete b.mesh.userData.quay;
   QUAY_BASES.length=0;console.warn('quay fallback',e.message)
@@ -8238,10 +8257,13 @@ function wallLOD(force,installingQuay=false){gateEndLOD();const c=camera.positio
     const L=2*s.r/Math.max(.2,SUNDIR.y),hx=-SUNDIR.x/Math.hypot(SUNDIR.x,SUNDIR.z),hz=-SUNDIR.z/Math.hypot(SUNDIR.x,SUNDIR.z);WLD2.set(s.c.x+hx*L*.5,s.c.y-s.r*.5,s.c.z+hz*L*.5);
     if(!WLF.intersectsSphere(WLS.set(WLD2,rr+L*.5+2)))continue}
    WLT.multiplyMatrices(s.M,im.userData.loc);const slot=WLC[k]++;im.setMatrixAt(slot,WLT);
+   if(im.quayMoss)im.quayMoss.setMatrixAt(slot,WLT.multiplyMatrices(s.M,im.quayMoss.userData.loc));
    // 視錐與分級會重新壓緊實例，洞位須跟著同一格矩陣重寫。
    const attr=im.userData.holes;
    if(attr){const h=s.hole;if(h)attr.setXYZW(slot,h.X-600,h.top,550-h.Y,h.radius);else attr.setXYZW(slot,0,0,0,0)}}
-  for(let k=0;k<W.ims.length;k++){const im=W.ims[k];if(!im)continue;im.count=WLC[k];im.instanceMatrix.needsUpdate=true;if(im.userData.holes)im.userData.holes.needsUpdate=true}}}
+  for(let k=0;k<W.ims.length;k++){const im=W.ims[k];if(!im)continue;im.count=WLC[k];im.instanceMatrix.needsUpdate=true;
+   if(im.quayMoss){im.quayMoss.count=im.count;im.quayMoss.instanceMatrix.needsUpdate=true}
+   if(im.userData.holes)im.userData.holes.needsUpdate=true}}}
 let A13R=null;
 const TOWN_MODELS=['A07','A08','A18','A18P','A35','A35P','P14','P26','W3','W3f','A21C','A21Cf','A21A','A21Af','A21B','A21Bf',
   'A09','A09f','A10','A10f','A14','A14f','A15','A15f','A16','P4','P4f','A30','A30f','A36','A36f','P1','P1f','P3','P3f','P7','P7f','A38L','A38Lf',
