@@ -49,6 +49,8 @@ export function stance(T, clip, bones) {
     return used
   }
 }
+// 直接過去會從頭邊掃過的交接，中途先經過這個姿勢（劍盾、弓、法杖）
+const VIA = { 'swordup:Sword_Block>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_BlockHit>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:MH_HV>up:MH_JUDGE': ['up:Sword_Idle', 0] }
 export function playback(T, clip, bones, objects, palms, slant = 0) {
   const arms = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((k) => bones[s + k]))
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
@@ -151,7 +153,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   }
   // 兩手握劍切換動作時，先試走幾條路：直接過去，或經過一個安全的姿勢。各關節走最短弧時，劍可能反而繞一大圈或穿過身體，
   // 所以實際算出劍在途中的位置，挑不碰頭、軀幹、手臂，而且劍轉得最少的那條
-  const WAYS = [null, ['up:Idle', 0.18], ['up:Sword_Idle', 0.1], ['up:MH_A2', 0.5], ['up:Sword_Block', 0], ['up:MH_HV', 0.12], ['pivot', 0.12], ['pivot', 0.3]]
+  const WAYS = [null, ['up:Idle', 0.18], ['up:Sword_Idle', 0.1], ['up:MH_A2', 0.5], ['up:Sword_Idle', 0], ['up:MH_HV', 0.12], ['pivot', 0.12], ['pivot', 0.3]]
   // 劍的輪廓：沿劍軸的位置、半寬、厚度（柄尾、柄、護手、劍身）
   const BLADE = [[-0.28, 0, 0.045], [-0.2, 0, 0.035], [0.17, 0.165, 0.03], ...[0.3, 0.42, 0.54, 0.66, 0.8, 0.95, 1.1, 1.25].map((z) => [z, 0.075, 0.03]), [1.38, 0, 0.03]]
   const seat = [new T.Vector3(0.046, 0.084, -0.017), new T.Vector3(-0.046, 0.084, -0.017)]
@@ -200,7 +202,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     arms.forEach((bone, j) => bone.quaternion.copy(save[j]))
     return { ...best, from: shown.map((q) => q.clone()), to: b }
   }
-  let was = 1 / 60, way = null, chase = false, done = 0, bridge = 0
+  let was = 1 / 60, detour = null, way = null, chase = false, done = 0, bridge = 0
   const play = (p, n, action, dt) => {
     if (pair && !ready) turn(p, n, action, dt)
     ready = false
@@ -218,6 +220,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         rush = chase && !spent && id === 'up:MH_A1' && /^(up:MH_RUN|pivot)$/.test(old) && before >= 0.75 ? before : 0
         bridge = chase && old === 'up:Sword_Idle' && id === 'pivot' ? 1 : 0
         way = null
+        detour = touch && VIA[clip.gear[0] + old + '>' + id]
         if (chase) {
           fade = rush ? 0.187 : spent && id === 'up:MH_A1' ? Math.max(0.05, 0.183 - spent) : catchUp(old, id)
           done = 0
@@ -275,7 +278,10 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
           q.multiply(q2)
         }
       } else if (chase) { if (t < 1) q.slerpQuaternions(last[j], r.copy(q), part) }
-      else if (k < 1) q.premultiply(turnBy(vel.copy(gap[j]).multiplyScalar(keep).addScaledVector(drift[j], run), q1))
+      else if (k < 1) {
+        if (detour) q.slerp(at(detour[0], detour[1], 4 * j, q2), Math.sin(Math.PI * t) ** 2)
+        q.premultiply(turnBy(vel.copy(gap[j]).multiplyScalar(keep).addScaledVector(drift[j], run), q1))
+      }
       if (wrist && key && j % 4 === 3) wrist(q, j === 3 ? 1 : -1)
       if (fresh) last[j].copy(q)
       bone.quaternion.copy(q)

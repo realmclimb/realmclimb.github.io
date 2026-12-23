@@ -123,12 +123,12 @@ def pose(kit, key, spec, F, base):
         name = clip if clip in SIDE_ARM else 'MH_WALK'; R_ = [carry(b, m, 'R', SIDE_ARM[name]) for b in base]; L_ = [carry(b, m, 'L', SHIELD_ARM[name]) for b in base]
     with Frame(clip) as turn:
         if clip in FLIP: base = [angles(W, kit.sex) for W in F]
-        if clip == 'Sword_Block' or clip == 'Sword_BlockHit': R_ = [dict(φ=-10 + .3 * (b['R']['φ'] - m['R']['φ']), a=42 + 10 * (clip == 'Sword_BlockHit'), r=0, b=88, p=-32, d=6, e=0) for b in base]
+        if clip == 'Sword_Block' or clip == 'Sword_BlockHit': R_ = [dict(φ=-10 + .3 * (b['R']['φ'] - m['R']['φ']), a=42 + 22 * (clip == 'Sword_BlockHit'), r=0, b=88 - 8 * (clip == 'Sword_BlockHit'), p=-32, d=6, e=0) for b in base]
         elif clip not in MOVE:
             pts = HILT @ HOLD(clip)[:3, :3].T + HOLD(clip)[:3, 3]; R_, off = straight(kit, F, base, 'R', clip, pts, .01, loop=loop, **CUT.get(clip, {}), path=route(F, 'R', *OWN[clip], spin=clip in FLIP) if clip in OWN else ends(F) if clip in ENDS else None); R_ = flat(F, R_, 'R', kit.sex, 1, loop, WRIST); print(key, '劍的求解誤差', max(off))
         # 右手讓開身體 → 解盾 → 盾讓開身體、劍、右手
         skin = [kit.flesh.at(W, 'trunk', 'leg', 'head', 'cloak') for W in F]; tip = np.array([(0, 0, z) for z in (.3, .5, .74)]) @ HOLD(clip)[:3, :3].T + HOLD(clip)[:3, 3]
-        blade = STEEL(clip); R_ = nudge(kit, F, 'R', R_, lambda i, g, H: g.tube(blade, close_to(skin[i], blade, H), 9, .012).above(tip, 4, .03), WRIST, loop=loop, wrist=WRIST, times=2, keep=.05)
+        blade = STEEL(clip); R_ = nudge(kit, F, 'R', R_, lambda i, g, H: g.tube(blade, close_to(skin[i], blade, H, .25), 9, .05 if clip == 'Sword_BlockHit' else .012).above(tip, 4, .03), WRIST, loop=loop, wrist=WRIST, times=2, keep=.05)
         H = [put(W, {'L': ZERO, 'R': r}, kit.sex) for W, r in zip(F, R_)]; S = [sword(kit, h, clip) for h in H]; edge = [steel_points(kit, W, r, x) for W, r, x in zip(F, R_, S)]
         if clip not in MOVE:
             cr = crossing(H, turn); L_, err = trail(kit, F, 'L', lambda i: brace(kit, F[i], R_[i], S[i], *where(clip, F[i], turn(F[i]['Spine2']), i / n, cr[i])), STARTS, loop=loop, **ARM); L_ = flat(F, L_, 'L', kit.sex, 5, loop, LOCK)
