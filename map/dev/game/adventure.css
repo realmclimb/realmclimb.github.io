@@ -483,7 +483,7 @@ body[data-ui]:has(> #cbTgt[style*="display: block"]) .rcq-toast { top:134px }
   body[data-ui] { --hud-cell:clamp(48px,4.25vw,60px) }
   body[data-ui] #skBar { --cell:var(--hud-cell) }
   /* 九格技能列的一半加上間距、邊框與聊天區左側留白。 */
-  body[data-ui] #rcChat { max-width:calc(50vw - 4.5 * var(--hud-cell) - 56px) }
+  body[data-ui] #rcChat { max-width:calc(var(--skbar-left, 50vw - 4.5 * var(--hud-cell) - 32px) - 24px) }
   body[data-ui] #rcChat .log p { box-sizing:border-box; overflow-wrap:anywhere; background:#101318d9 }
   body[data-ui] #skBar .sk span { font-size:clamp(11.5px,1.02vw,14px) }
   body[data-ui] #skBar .sk b:not(:empty),body[data-ui] #skBar .sk.pg small { font-size:13px }
@@ -617,7 +617,7 @@ body:has(#skBar.on) #rcPanel.bag { max-height:calc(100vh - 66px - var(--skbar-to
 #hbGhost .ic.it { background:#151a24; display:flex; align-items:center; justify-content:center }
 #hbGhost .ic.it svg { width:80%; height:80% }
 /* 技能窗須讓出整排落點，且關閉鍵不能被任務卡遮住。 */
-#skWin { position:fixed; left:50%; top:calc(50vh - 56px); transform:translate(-50%,-50%); z-index:81; width:min(560px,94vw); max-height:min(640px,100vh - 128px);
+#skWin { position:fixed; left:50%; top:calc((100vh - var(--skbar-top,110px)) / 2); transform:translate(-50%,-50%); z-index:81; width:min(560px,94vw); max-height:min(640px,100vh - var(--skbar-top,110px) - 16px);
   display:flex; flex-direction:column; color:#eef2f8; background:linear-gradient(#141a28f5,#0b0f18f7); border:1px solid var(--rim,#ffffff33);
   border-radius:14px; box-shadow:0 18px 50px #000a; backdrop-filter:blur(10px); font:14px/1.45 var(--pm-sans,system-ui) }
 #skWin[hidden] { display:none }
@@ -629,6 +629,9 @@ body:has(#skBar.on) #rcPanel.bag { max-height:calc(100vh - 66px - var(--skbar-to
 #skWin button { cursor:pointer; color:inherit; background:#ffffff14; border:1px solid #ffffff2e; border-radius:7px; padding:5px 12px; font:inherit }
 #skWin button.on, #skWin button:hover:not(:disabled) { background:#f2c25a33; border-color:#f2c25a }
 #skWin button:disabled { opacity:.45; cursor:default }
+#skWin .hand { display:flex; align-items:center; justify-content:space-between; gap:10px; margin:0 16px 8px; padding:6px 10px; border-radius:8px; background:#f2c25a14; border:1px solid #f2c25a44; font-size:13px }
+#skWin .hand b { color:var(--ui-accent,#f2c25a) }
+#skWin .row em.lack { margin-left:8px; font-style:normal; color:#ffcf9a }
 #skWin .body { overflow:auto; padding:4px 12px 6px; display:grid; gap:6px }
 #skWin .row { position:relative; display:grid; grid-template-columns:48px 1fr auto; align-items:center; gap:10px; padding:6px 8px; border-radius:9px; background:#ffffff0c; border:1px solid transparent }
 #skWin .row .ic { position:relative; display:block; width:48px; height:48px; border-radius:8px; background:url(../../ui/skills.png?v=9c6a1c542e) no-repeat; background-size:2700% 100% }
@@ -1037,7 +1040,7 @@ body.rc-grace:has(#cbHud.v2) .rc-tut { top: 230px !important }
 body:not(.rc-touch) #rcChat .new { top: 2px; bottom: auto; left: 50%; transform: translateX(-50%); white-space: nowrap }
 /* 拾取最多連出四筆，對話期間讓出下方中央，避免被原生對話框截斷。 */
 body:not(.rc-touch):has(#rcQuest .rcq-modal[open]:not(.rcq-book)) #rcFeed { top: 80px !important; bottom: auto }
-body:not(.rc-touch) #rcChat:not(.folded) { width: clamp(150px, 50vw - 4.5 * var(--hud-cell, 58px) - 56px, 400px) }
+body:not(.rc-touch) #rcChat:not(.folded) { width: clamp(150px, var(--skbar-left, 50vw - 4.5 * var(--hud-cell, 58px) - 32px) - 24px, 400px) }
 
 /* 體力外圈：原本亮黃粗線很搶眼、廉價 → 細一點、偏金褐、底軌更暗，配液體球 */
 #cbHud.v2.liquid .ring circle { stroke-width: 3.2 }

@@ -4,7 +4,7 @@
 
 /* wp：武器架的編號（0～2 是三種單手劍，8 以後給別種武器）。ready：動作做好、可以買。base：武器本身的傷害加成。block：能不能用它格擋。
    雙手劍、雙刀目前借用單手劍的招式時間與判定，加成先一樣，免得買了就純粹變強。 */
-export const PRICE = 40   // 12-23 製作人：基礎武器不該比青鋼（60）、赤銅（120）貴
+export const PRICE = 60   // 12-23 製作人定案：和青鋼劍同價，讓玩家自己選要升級單手劍還是添一把別種武器
 export const KINDS = {
   sw: { name: '單手劍', mark: '劍', icon: 'sword', block: true, ready: true },
   gs: { name: '雙手劍', mark: '重', icon: 'great', wp: 8, price: PRICE, base: 0, block: true, ready: true, note: '雙手握持的長劍。' },
@@ -15,6 +15,8 @@ export const KINDS = {
 export const EXTRA = Object.keys(KINDS).filter((k) => KINDS[k].wp)
 export const isKind = (k) => typeof k === 'string' && Object.hasOwn(KINDS, k)
 export const canBlock = (k) => !!KINDS[k]?.block
+/* 盾還沒開賣。開賣時照這條：只有手上是單手劍才拿得了盾，換到別種武器盾就收起來 */
+export const canShield = (k) => k === 'sw'
 
 /* 技能要拿哪一種武器才能用。沒列的不限（法術、治療、防身、位移照原本規則）。新武器的技能做好後加在這裡 */
 export const NEED = Object.fromEntries(['cleave', 'dash', 'pierce', 'flurry', 'kick', 'blade', 'quake', 'judge', 'reap'].map((id) => [id, 'sw']))
@@ -85,11 +87,12 @@ export const SWAP = 0.35, MID = 0.16
 /* 出招命中之後過了收招的一半，就可以換 */
 export const recovering = (a) => !!a?.done && a.t >= a.hit + (a.dur - a.hit) * 0.5
 export function createSwap(commit) {
-  let t = -1, drawn = false, done = false
+  let t = -1, drawn = false, done = false, from = 1
   return {
     get on() { return t >= 0 },
     get done() { return done },
-    start(inHand) { if (t >= 0) return false; t = 0; drawn = !!inHand; done = false; return true },
+    /* p：起手時武器拿出來多少。拔到一半、收到一半時接著收，不會先彈回手上 */
+    start(inHand, p = 1) { if (t >= 0) return false; t = 0; drawn = !!inHand; from = p > 0 && p < 1 ? p : 1; done = false; return true },
     /* 被打、翻滾、倒下：過了中點算換好，還沒過就是原來那把。武器一定停在完整拿著或完整收著 */
     stop() { if (t < 0) return null; t = -1; return drawn ? 1 : 0 },
     /* 回傳 { p 武器拿出來多少（0 收在背上、1 在手上）, end 這一格剛換完 } */
@@ -98,7 +101,7 @@ export function createSwap(commit) {
       t += dt
       if (!done && t >= MID) { done = true; commit() }
       const end = t >= SWAP
-      const p = !drawn ? 0 : end ? 1 : t < MID ? 1 - t / MID : (t - MID) / (SWAP - MID)
+      const p = !drawn ? 0 : end ? 1 : t < MID ? from * (1 - t / MID) : (t - MID) / (SWAP - MID)
       if (end) t = -1
       return { p, end }
     },

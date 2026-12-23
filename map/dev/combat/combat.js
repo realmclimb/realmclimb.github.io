@@ -643,22 +643,27 @@ function bladeInit(root,sw){
 /* 12-23 主武器、副武器：WS 是規則模組，LO 是裝了哪兩把（index.html 的 invInit 建好後放進來），SWP2 是換手的時間。沒載到就永遠是單手劍 */
 let WS=null,LO=null,SWP2=null,swapBuf=0;
 const handKind=()=>LO?LO.kind():'sw',swapping=()=>!!SWP2?.on,nextKind=()=>swapping()&&!SWP2.done?LO.other():handKind();   // nextKind：換到一半時按的技能，照換完那把判斷
-function weaponReady(ws,lo){WS=ws;LO=lo;SWP2=ws.createSwap(()=>LO.toggle());hbRender()}
+function weaponReady(ws,lo){WS=ws;LO=lo;SWP2=ws.createSwap(()=>{mineHold(false);LO.toggle()});hbRender()}   // 剛敲完礦、鎬還在手上：收下去的是鎬，拿出來的是武器
 function handChange(){hbInv()?.handChanged();hbRender();swapPaint();window.__save?.now('hotbar')}
-// 出招只能在收招後段換。蓄力、施法、受擊、翻滾、倒下、攀繩、游泳、開著視窗都不行
-const canSwapNow=()=>canAct()&&!CB.charge&&!CB.dodge&&(!CB.atk||WS.recovering(CB.atk));
+// 出招只能在收招後段換。蓄力、施法、受擊、翻滾、倒下、攀繩、游泳、敲礦、對話、過場、開著視窗都不行
+const canSwapNow=()=>canAct()&&!CB.charge&&!CB.dodge&&(!CB.atk||WS.recovering(CB.atk))&&!window.__mine?.MN?.on&&!QUI?.busy&&!(CINE.t<CINE.dur);
 function swapWeapon(){if(!LO||swapping()||CB.dead||window.RC_MODAL)return;
  if(!LO.other()){dmgNum(headPos(),'還沒裝備副武器','warn');return}
- if(!canSwapNow()){if(CB.atk)swapBuf=.35;return}   // 出招中早按了一點：到收招後段就換
+ if(window.__mine?.MN?.on){dmgNum(headPos(),'敲礦中不能換武器','warn');return}
+ if(!canSwapNow()){if(CB.atk||CB.cast||CB.dodge)swapBuf=.35;return}   // 出招、施法、翻滾中早按了一點：一結束就換
  swapBuf=0;CB.queued=null;if(CB.atk)endAttack();if(CB.guard){CB.guard=false;afterAction()}
  const b=bladeState,inHand=b.p>=DRAW_GRIP||b.dir>0;b.request='';b.released=false;b.dir=0;b.idle=0;
- if(SWP2.start(inHand)&&inHand)rca('swordSheathe')}
+ if(SWP2.start(inHand,b.p)&&inHand)rca('swordSheathe')}
+/* 開著技能窗或背包就是在排快捷列：不用關掉，直接翻到另一套來設定 */
+const barEditing=()=>!!window.RC_MODAL&&(!skw.hidden||!!document.querySelector('#rcPanel.bag:not([hidden])'));
+function swapEdit(){if(!LO?.other()||swapping())return;if(inCombat())return toast('脫離交戰後才能設定另一套');LO.toggle();rca('swordSheathe');skwRender()}
+const handTag=()=>(LO.on?'副武器・':'主武器・')+WS.KINDS[handKind()].name;
 function stepSwap(dt){
  if(swapBuf>0){swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon()}
  if(!swapping())return false;
  const b=bladeState,bad=CB.dead||CB.hurt||CB.stun>0||CB.dodge||P.climb||P.swim;
  if(bad){b.p=SWP2.stop();b.request='';return false}
- const at=handKind(),s=SWP2.step(dt);b.p=s.p;if(b.p>0&&handKind()!==at)rca('swordDraw');
+ const at=handKind(),s=SWP2.step(dt);b.p=s.p;if(handKind()!==at)rca(b.p>0?'swordDraw':'swordSheathe');
  if(!s.end)return true;
  if(b.p===1)bladeGo();   // 換的時候按過的攻擊或技能，現在出手。收在背上的走原本的拔武器
  return b.p===1}
@@ -3694,13 +3699,14 @@ const hbCounts=[]
 let hbTier=null,hbLv=0,hbN=0
 // 12-20 製作人：快捷列看得到冷卻。技能和道具都是黑色扇形＋剩餘秒數；冷卻結束時金框亮一下。
 // 治療藥水、獸肉等共用一組冷卻（背包 potLeft），速效藥水自己一組（qLeft）；新一輪冷卻開始時記下總長算扇形比例。
-let hbPotT=0,hbPotPrev=0,hbQT=0,hbQPrev=0,hbTopN=0,hbTopV=''
+let hbPotT=0,hbPotPrev=0,hbQT=0,hbQPrev=0,hbTopN=0,hbTopV='',hbLeftV=''
 // resize 事件在本幀繪製之前執行。即使遊戲迴圈沒跑，也要讓已開的角色頁立即讓位。
 function hbMeasureTop(){
  const r=skBar.getBoundingClientRect()
  if(!r.height)return
  const v=Math.round(innerHeight-r.top)+'px'
  if(v!==hbTopV){hbTopV=v;document.documentElement.style.setProperty('--skbar-top',v)}
+ const x=Math.round(r.left)+'px';if(x!==hbLeftV){hbLeftV=x;document.documentElement.style.setProperty('--skbar-left',x)}   // 聊天框靠它讓位：裝了副武器，快捷列會寬一格
 }
 addEventListener('resize',hbMeasureTop)
 function hbMask(slot,left,tot){
@@ -3877,14 +3883,14 @@ function hbFullPaint(){const b=skBar.querySelector('.hbFull');if(!b)return;const
  b.setAttribute('aria-pressed',on);b.setAttribute('aria-label',on?'離開全螢幕':'遊戲全螢幕');b.title=t;
  b.innerHTML='<svg viewBox="0 0 24 24" width="62%" height="62%" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(on?'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5':'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')+'"/></svg>'}
 document.addEventListener('fullscreenchange',hbFullPaint);
-/* 12-23 快捷列左邊：手上是主武器還是副武器、另一把是什麼、按哪個鍵換。沒裝副武器就不顯示 */
+/* 12-23 快捷列第一格左邊：手上是主武器還是副武器、另一把是什麼、按哪個鍵換。放在列內，任何解析度都不會壓到別的面板。沒裝副武器就不顯示 */
 var swapEl,WICON;   // var：開頁第一次畫快捷列時這行還沒跑到
 function swapPaint(){const o=LO?.other();
- if(!swapEl){swapEl=document.createElement('button');swapEl.id='wpSwap';swapEl.type='button';swapEl.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();swapWeapon()})}
- if(swapEl.parentNode!==skBar)skBar.append(swapEl);swapEl.hidden=!o;if(!o)return;
+ if(!swapEl){swapEl=document.createElement('button');swapEl.id='wpSwap';swapEl.type='button';swapEl.className='sk wp';swapEl.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(barEditing())swapEdit();else swapWeapon()})}
+ const row=skBar.querySelector('.hbMain');if(row&&row.firstChild!==swapEl)row.prepend(swapEl);swapEl.hidden=!o;if(!o)return;
  const K=WS.KINDS,k=handKind(),key=gameInput?.label('swap'),ic=x=>WICON?WICON(K[x].icon,'#dfe6ee'):K[x].mark;
  swapEl.title='換成'+K[o].name;swapEl.setAttribute('aria-label',(LO.on?'副武器':'主武器')+K[k].name+'，換成'+K[o].name);
- swapEl.innerHTML='<small>'+(LO.on?'副':'主')+'</small><s class="a">'+ic(k)+'</s><s class="o">'+ic(o)+'</s>'+(key&&key!=='—'?'<kbd>'+key+'</kbd>':'')}
+ swapEl.innerHTML='<b>'+(key&&key!=='—'?key:'')+'</b><s class="a">'+ic(k)+'</s><s class="o">'+ic(o)+'</s><em>'+(LO.on?'副':'主')+'</em><span>'+K[k].name+'</span>'}
 let hbDrag=null;const hbGhost=document.createElement('div');hbGhost.id='hbGhost';hbGhost.hidden=true;document.body.appendChild(hbGhost);
 function hbDragStart(ev,q,from){
  if(hbDrag||ev.button!==0)return
@@ -3985,12 +3991,13 @@ function skwRender(){if(skw.hidden)return;
   else if(SKW2)action=`<span class="st ok2">${m.rare?'有天賦球即可學':'條件已達'}</span>`;
   else action=`<button data-learn="${k}" ${GROW.orb>0&&GROW.core&&!skillReadOnly()?'':'disabled'}>學習（天賦球 ×1）</button>`;
   const dash=k==='dash'?'衝到目標面前，命中目標時必定暴擊，並打斷牠的預備動作。沒有目標時向前短衝 3 m。':'';
-  return `<div class="row${got?' got':''}${hbPick&&hbPick.id===k?' pick':''}" data-k="${k}">${skIc(k)}<div class="tx"><b>${SK[k].name}${skw2Tags(m.t,m.r,m.el,m.rare)}</b><small>${dash}${skwDesc(k)}</small>${skillConditions(req,stats)}</div>${action}</div>`;
+  return `<div class="row${got?' got':''}${hbPick&&hbPick.id===k?' pick':''}" data-k="${k}">${skIc(k)}<div class="tx"><b>${SK[k].name}${skw2Tags(m.t,m.r,m.el,m.rare)}</b><small>${dash}${skwDesc(k)}${WS?.lacks(k,handKind())?`<em class="lack">${WS.lacks(k,handKind())}</em>`:''}</small>${skillConditions(req,stats)}</div>${action}</div>`;
  }).join('')+(SKW2?SKW2_PLAN.filter(p=>p[0]===skwTab).map(([tab,name,t,r,el,lv,req,rare,desc])=>
   `<div class="row plan"><span class="sk2ph">${name[0]}</span><div class="tx"><b>${name}${skw2Tags(t,r,el,rare)}</b><small>${desc}</small>${skillConditions({lv,req,rare},stats)}</div><span class="st lock">提案中</span></div>`).join(''):'');
- skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div>${SKW2?'<p class="note sk2demo">示範版僅供檢視。灰色列為提案中的技能，無法學習或調整快捷列。</p>':''}<div class="body">${rows||'<p class="soon">之後開放</p>'}</div><p class="note">${SKW2?'能力條件包含外觀加成。':'每升一級可獲得 1 顆天賦球。已學會的技能可拖到快捷列，也可點選後再點格子。'}</p>`;
+ skw.innerHTML=`<div class="hd"><strong>技能</strong><span class="orb">天賦球 ×${GROW.orb}</span><button class="x" data-x>關閉</button></div><div class="tabs">${SKW_TABS.map((t,i)=>`<button data-tab="${i}" class="${i===skwTab?'on':''}">${t[0]}</button>`).join('')}</div>${LO?.other()?`<div class="hand"><span>快捷列跟著武器換，現在設定的是 <b>${handTag()}</b></span><button data-hand>改設定${LO.on?'主武器':'副武器'}・${WS.KINDS[LO.other()].name}</button></div>`:''}${SKW2?'<p class="note sk2demo">示範版僅供檢視。灰色列為提案中的技能，無法學習或調整快捷列。</p>':''}<div class="body">${rows||'<p class="soon">之後開放</p>'}</div><p class="note">${SKW2?'能力條件包含外觀加成。':'每升一級可獲得 1 顆天賦球。已學會的技能可拖到快捷列，也可點選後再點格子。'}</p>`;
  skw.querySelector('[data-x]').onclick=()=>skwToggle(false);
  skw.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{skwTab=+b.dataset.tab;skwRender()});
+ const hand=skw.querySelector('[data-hand]');if(hand)hand.onclick=swapEdit;
  if(SKW2)return;
  skw.querySelectorAll('[data-learn]').forEach(b=>b.onclick=ev=>{ev.stopPropagation();const k=b.dataset.learn;learnAndPlace(k)});
  skw.querySelectorAll('.row.got').forEach(r=>r.addEventListener('pointerdown',ev=>{if(ev.target.closest('button'))return;ev.preventDefault();const q={t:'sk',id:r.dataset.k};hbDragStart(ev,q,-1)}))}
@@ -3998,6 +4005,7 @@ addEventListener('rc:open-skills',e=>{e.preventDefault();skwToggle()});
 addEventListener('keydown',e=>{
  if(skw.hidden||e.repeat||!gameInput)return
  const key=gameInput.panelKey(e)
+ if(key&&gameInput.action(key)==='swap'){e.preventDefault();e.stopImmediatePropagation();swapEdit();return}
  if(!key||(key!=='Escape'&&gameInput.action(key)!=='skills'))return
  e.preventDefault();e.stopImmediatePropagation();skwToggle(false)
 },true);

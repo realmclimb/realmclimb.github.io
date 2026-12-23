@@ -1,10 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { KINDS, EXTRA, NEED, PRICE, lacks, canBlock, barKey, seedBar, createLoadout, createSwap, recovering, SWAP, MID } from './weapon_swap.mjs'
+import { KINDS, EXTRA, NEED, PRICE, lacks, canBlock, canShield, barKey, seedBar, createLoadout, createSwap, recovering, SWAP, MID } from './weapon_swap.mjs'
 import { createInventory } from './inventory.mjs'
 import { accepts, collect, mergeProgress, progressOf } from '../../mp/progress.mjs'
 import { createInput } from './input.mjs'
+import { swordStyle } from './sword_styles.mjs'
 
 class Store {
   constructor(o = {}) { this.m = new Map(Object.entries(o)) }
@@ -75,6 +76,9 @@ test('換到一半被打斷：武器一定完整在手上或背上，只算換�
   }
   let n = 0; const w = createSwap(() => n++); w.start(true); assert.deepEqual(w.step(2), { p: 1, end: true }); assert.equal(n, 1)   // 卡住很久的一格
 })
+test('拔到一半、收到一半時換手：從現在的位置接著收，不會先彈回手上', () => {
+  for (const p of [.05, .5, .9]) { const w = createSwap(() => {}); w.start(true, p); let was = p; while (w.on) { const s = w.step(1 / 120); if (w.done) break; assert.ok(s.p <= was + 1e-9, `${p} → ${s.p}`); was = s.p } while (w.on) was = w.step(1 / 120).p; assert.equal(was, 1) }
+})
 test('出招：命中前不能換，命中後過了收招一半才能換', () => {
   const a = { hit: .2, dur: .6, done: false, t: .5 }
   assert.equal(recovering(a), false); a.done = true; a.t = .3; assert.equal(recovering(a), false); a.t = .41; assert.equal(recovering(a), true); assert.equal(recovering(null), false)
@@ -83,10 +87,14 @@ test('出招：命中前不能換，命中後過了收招一半才能換', () =>
 test('劍技要單手劍，法術與防身不限；五種武器都能格擋', () => {
   assert.equal(lacks('cleave', 'gs'), '需要單手劍'); assert.equal(lacks('cleave', 'sw'), ''); for (const id of ['fire', 'missile', 'heal', 'wall', 'warcry', 'blink', 'thousand_cranes']) assert.equal(lacks(id, 'gs'), '')
   for (const k in KINDS) assert.ok(canBlock(k), k)
+  for (const k in KINDS) assert.equal(canShield(k), k === 'sw', k)   // 盾只能配單手劍
   const src = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'); for (const id in NEED) assert.match(src, new RegExp('\\b' + id + ':\\{t:\'物理\''))
 })
 
 const inv = (store, hand = () => 'sw', o = {}) => createInventory({ store, key: 'rc_inv_a', hand, ...o })
+test('四種基礎武器同一個價，和青鋼劍一樣；傷害加成是零', () => {
+  assert.equal(PRICE, 60); for (const k of EXTRA) { assert.equal(KINDS[k].price, swordStyle('steel').price); assert.equal(KINDS[k].base, 0) }
+})
 test('買武器：扣錢和拿到在同一次寫入；只能買一把、錢不夠或製作中不能買；重開還在', () => {
   const s = new Store({ rc_inv_a: JSON.stringify({ v: 2, gold: PRICE * 2 + 5, inv: {} }) }); let writes = 0; const set = s.setItem.bind(s); s.setItem = (k, v) => { writes++; set(k, v) }
   const i = inv(s); writes = 0

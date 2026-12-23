@@ -55,7 +55,7 @@ with sync_playwright() as pw:
     ev("__inv.SHOP.talk('brock')"); p.click('[data-tab=purchase]'); snap('1_鐵匠鋪')
     check('弓、法杖製作中不能買', p.locator('[data-a=buyArm][data-id=bo]').is_disabled() and p.inner_text('[data-a=buyArm][data-id=st]') == '製作中')
     p.click('[data-a=buyArm][data-id=gs]'); p.click('[data-a=buyArm][data-id=tw]')
-    check('買兩把扣 80 金，不能再買', ev('__inv.INV.P.gold') == 320 and p.inner_text('[data-a=buyArm][data-id=gs]') == '已擁有')
+    check('買兩把扣 120 金，不能再買', ev('__inv.INV.P.gold') == 280 and p.inner_text('[data-a=buyArm][data-id=gs]') == '已擁有')
     p.keyboard.press('Escape'); p.wait_for_timeout(200); ev("window.dispatchEvent(new CustomEvent('rc:open-equip',{cancelable:true}))")
     p.click('[data-a=putArm][data-i="1"][data-id=gs]'); snap('2_當前裝備')
     text = p.inner_text('#rcPanel'); check('裝備頁有主、副兩格', '主武器（手上）' in text and '副武器' in text and '雙手劍' in text, text[:200])
@@ -71,7 +71,7 @@ with sync_playwright() as pw:
     r = ev("()=>{const P=__dbg.P,a=[];K('keydown','KeyW');go(30);const x=P.X,y=P.Y;let gap=0,wx=x,wy=y;tap('KeyX');for(let i=0;i<24;i++){if(i===3||i===8)tap('KeyX');go(1);a.push([st().hand,st().p]);gap+=Math.hypot(P.X-wx,P.Y-wy)<1e-4;wx=P.X;wy=P.Y}K('keyup','KeyW');go(20);return{a,gap,moved:Math.hypot(P.X-x,P.Y-y),s:st()}}")
     n = next((i for i, x in enumerate(r['a']) if x[0] == 'gs'), 99)
     check('走路中換手：中點換過去、0.35 秒拿好、移動沒停、連按不重來', 8 <= n <= 10 and r['a'][21][1] == 1 and not r['gap'] and r['moved'] > .5 and r['s']['hand'] == 'gs', r)
-    check('畫面上的武器、快捷列、切換鈕一起換', r['s']['shown'] == 'gs' and r['s']['bar'][:3] == ['空', '空', '治療藥水'] and r['s']['chip'].startswith('副'), r['s'])
+    check('畫面上的武器、快捷列、切換鈕一起換', r['s']['shown'] == 'gs' and r['s']['bar'][:3] == ['空', '空', '治療藥水'] and '副雙手劍' in r['s']['chip'], r['s'])
     ev('go(40)'); snap('4_副武器在手')
     check('模型真的換了，原本的劍沒露出來', ev('!!__dbg.CB.weaponFX&&!__dbg.CB.sword.visible'))
     ev("()=>{tap('KeyX');go(30);localStorage.setItem('rc_hotbar2_t1',JSON.stringify([{t:'sk',id:'cleave'},{t:'sk',id:'heal'},...Array(18).fill(null)]));tap('KeyX');go(30)}")
@@ -91,6 +91,28 @@ with sync_playwright() as pw:
             check(f'換到第 {wait} 格被{name}打斷：武器完整在手上', r[1]['p'] == 1 and r[2]['p'] == 1 and r[2]['hand'] == r[1]['hand'] and (r[1]['hand'] == r[0]) == (wait < 9), r)
     r = ev("()=>{const C=__dbg.CB;C.engagedT=60;C.st=100;go(60);if(st().hand!=='gs'){tap('KeyX');go(40)}K('keydown','KeyG');const c=!!C.charge;K('keyup','KeyG');go(80);C.guardHeld=true;go(6);const g=C.guard;C.guardHeld=false;go(20);return[c,g,st()]}"); check('雙手劍也能重擊、格擋', r[0] and r[1], r)
     r = ev("()=>{const C=__dbg.CB;C.st=100;go(60);tap('KeyX');go(3);__dbg.tryAttack();go(3);const early=!!C.atk;let k=0;while(!C.atk&&k++<30)go(1);return[early,k]}"); check('換手中按攻擊：拿好才出手', not r[0] and r[1] < 25, r)
+    # 不能換的狀態：按下去那一刻是這個狀態，之後恢復，手上不該變
+    r = ev("""()=>{const d=__dbg,C=d.CB,P=d.P,M=__mine.MN,Q=__questUI,out={};
+      const at={攀繩:()=>{P.climb={};return()=>P.climb=null},游泳:()=>{P.swim=true;return()=>P.swim=false},倒下:()=>{C.dead=true;return()=>C.dead=false},
+        敲礦:()=>{M.on=true;return()=>M.on=false},對話:()=>{Object.defineProperty(Q,'busy',{value:true,configurable:true,writable:true});return()=>Q.busy=false},開著視窗:()=>{window.RC_MODAL=true;return()=>window.RC_MODAL=false},
+        受擊:()=>{C.hurt={t:0,lock:.3};return()=>C.hurt=null},暈眩:()=>{C.stun=1;return()=>C.stun=0},蓄力:()=>{C.charge={t:0,k:0,held:true};return()=>C.charge=null}};
+      for(const k in at){go(60);const h=st().hand,undo=at[k]();tap('KeyX');undo();go(30);out[k]=st().hand===h}
+      go(60);const h=st().hand;tap('KeyX');go(30);out['平常可以換']=st().hand!==h;return out}""")
+    check('攀繩、游泳、倒下、敲礦、對話、開視窗、受擊、暈眩、蓄力中都不能換', all(r.values()), r)
+    # 真的敲礦：敲到一半按切換沒有反應、礦照樣敲完；敲完鎬還在手上時換，拿出來的是武器
+    r = ev("""()=>{const d=__dbg,C=d.CB,I=__inv.INV,g=()=>!!C.sword.userData.pick;for(const m of d.MOBS){m.X=m.hx=1100;m.Y=m.hy=1000}if(st().hand!=='sw'){tap('KeyX');go(40)}
+      I.gain(0,[['pickaxe',1]]);const o=__mine.VEINV[0],v=o.v;C.engagedT=0;C.lock=null;d.teleport(v.X+Math.sin(v.face)*-1.6,v.Y-Math.cos(v.face)*1.6);go(30);C.engagedT=0;__mine.start(v.id);go(40);
+      const on=__mine.MN.on,pick=g(),n=I.count('ore_iron');tap('KeyX');go(6);const mid=[st().hand,g(),__mine.MN.on];let k=0;while(__mine.MN.on&&k++<400)go(1);const ore=I.count('ore_iron')-n,held=g();tap('KeyX');go(40);const s=st();
+      return{on,pick,mid,ore,held,hand:s.hand,shown:s.shown,left:g()}}""")
+    check('敲礦中換不了、礦照樣敲完；敲完再換，鎬收起來、拿出雙手劍', r['on'] and r['pick'] and r['mid'] == ['sw', True, True] and r['ore'] > 0 and r['hand'] == 'gs' and r['shown'] == 'gs' and not r['left'], r)
+    # 收劍收到一半時換：武器不會先彈回手上
+    r = ev("()=>{const C=__dbg.CB,b=C.blade;__dbg.teleport(512,220);C.engagedT=0;C.lock=null;C.mode=false;let k=0;go(30);while(!(b.dir<0&&b.p<.75&&b.p>.5)&&k++<600)go(1);const p=[b.p];tap('KeyX');for(let i=0;i<9;i++){go(1);p.push(b.p)}go(30);return p}")
+    check('收劍收到一半時換：接著往下收', all(y <= x + 1e-6 for x, y in zip(r, r[1:])) and r[0] < .75, r)
+    # 技能窗：不關窗就能翻到另一套排技能
+    ev("()=>{go(80);if(st().hand!=='gs'){tap('KeyX');go(40)};__dbg.CB.engagedT=0;go(10);window.dispatchEvent(new Event('rc:open-skills',{cancelable:true}))}")
+    text = p.inner_text('#skWin .hand'); p.click('#skWin [data-hand]'); a1 = st(); p.keyboard.press('x'); a2 = st(); p.locator('#wpSwap').dispatch_event('pointerdown'); a3 = st(); snap('6_技能窗')
+    check('技能窗寫明在設定哪一套，按鈕、切換鍵、切換鈕都能翻', '副武器・雙手劍' in text and [a1['hand'], a2['hand'], a3['hand']] == ['sw', 'gs', 'sw'] and a1['bar'][0] == '重斬', [text, a1, a2, a3])
+    p.keyboard.press('Escape'); p.wait_for_timeout(200)
     ev("()=>{go(80);if(st().hand!=='gs'){tap('KeyX');go(40)}}")
     before = ev('localStorage.rc_equip_t1'); enter(); s = st(); check('重開：還是副武器那把、快捷列也對', json.loads(before) == dict(v=1, slot=['sw', 'gs'], on=1) and s['hand'] == 'gs' and s['bar'][1] != '空', [before, s])
     check('沒有頁面錯誤', not errs, errs)
