@@ -6,7 +6,7 @@ const base='map/dev/docs/weapon_refs/quay_wall/',dir=new URL('../../docs/weapon_
 fs.mkdirSync(dir,{recursive:true})
 const cache={},log=console.log
 const read=(path,bin=false)=>{
- let b=cache[path]??execFileSync('git',['show','4a7fe64d7f70f13c1db4c9e7165179493ff8b564:'+base+path],{maxBuffer:8000000})
+ let b=cache[path]??execFileSync('git',['show','1ae79da95d870a6504e29c19b2ff9371f316de21:'+base+path],{maxBuffer:8000000})
  return bin?b:b.toString()
 }
 function write(path,x){cache[path]=typeof x==='string'?x:Buffer.from(x);fs.writeFileSync(new URL(path,dir),x)}
@@ -83,7 +83,10 @@ function exportMesh(name,faces,maps,limit,scale=.0001){
  if(i===3)raw.set(new Uint8Array(a.buffer,a.byteOffset,a.byteLength),off)
  else for(let j=0;j<count;j++){
  let t=ids[j]
- if(i===1){let n=unit(sums[j]);if(hypot(...n)<.9)n=unit(Array.from(a.slice(t*4,t*4+3)));raw.set(n.map(v=>round(127*v)),off+4*j)}
+ if(i===1){let n=unit(sums[j]);
+ if(name.startsWith('QW1')&&Math.abs(arrays[0][4*t])===13750&&faces[floor(t/3)].k.startsWith('row')){
+ let P=faces[floor(t/3)].n[t%3]; n=P
+ }if(hypot(...n)<.9)n=unit(Array.from(a.slice(t*4,t*4+3)));raw.set(n.map(v=>round(127*v)),off+4*j)}
  else if(i===4)raw.set(flat[j].map(c=>round(255*c/flat[j][3])),off+4*j)
  else raw.set(new Uint8Array(a.buffer,a.byteOffset+t*stride,stride),off+j*stride)
  }
@@ -174,7 +177,7 @@ function atlas(im,h,stem,budget,grades){
  dst.data[4*(y*m+x)+k]=round(s/(1<<(2*l)))
  }
  }
- let size,a,c,q=grades>1?(l===0?63:76):90
+ let size,a,c,q=grades>1?(l===0?52:72):90
  do{a=encode(p,q);c=encode(b,q-15);size=a.length+c.length;q-=6}while(size>budget/(1<<l)&&q>=30)
  if(size>budget/(1<<l))throw Error('texture budget')
  let prefix=stem+['','m','f'][l]
@@ -185,154 +188,183 @@ function atlas(im,h,stem,budget,grades){
 const ref=decode(read('ref.jpg',true)),brick=decode(read('brick.jpg',true))
 function wallMap(){
  let a=canvas(2048,2048),b=new Float32Array(2048**2)
- const median=[0,0,0];let seen=0
- for(let y=204;y<389;y++)for(let x=1255;x<1650;x++){
- let j=(y*brick.width+x)*4,[r,g,t]=brick.data.subarray(j,j+3)
- if(r>74&&r<186&&r>t+12&&g>t){median[0]+=r;median[1]+=g;median[2]+=t;seen++}
- }
- const avg=mul(median,1/seen);log({brick:avg})
- const swatch=(x,y)=>ref.data[4*((floor(y)*ref.width)+floor(x))+1]
+ const samp=(x,y)=>ref.data[4*(floor(y)*ref.width+floor(x))+1]
  for(let j=0;j<16;j++){
+ const crops=[[292,20,416,86],[426,21,598,85],[610,22,787,86],[352,99,500,166],[517,98,736,165],[424,184,647,254],[305,351,517,429],[536,350,788,428],[296,456,425,524],[440,457,671,524],[691,456,790,524],[189,468,281,531],[91,552,284,648],[306,550,543,647],[576,550,779,648],[551,1018,764,1126]]
+ let [x0,y0,x1,y1]=crops[j]
  let ox=j%4*512,oy=floor(j/4)*440
  for(let y=0;y<440;y++)for(let x=0;x<512;x++){
- const u=x/512,v=y/440,px=542+u*372,py=752+v*206
- let grain=swatch(px,py)-(swatch(px-6,py-8)+swatch(px+6,py+8)+swatch(px-6,py+8)+swatch(px+6,py-8))*.25
- const a2=(u*.78+(j%4)*.11+.05*sin(v*6+j)),b2=(v*.69+(j%3)*.12+.04*sin(u*5+j))
- let base=swatch(551+335*(.5+.5*cos(PI*a2)),757+185*(.5+.5*sin(PI*b2)))-117
- base=clamp(base,-26,26)*.76+sin(u*9+v*7+j)*4
- let fleck=(rand()-.5)*6
- let fiss=clamp((swatch(547+u*339,1029+v*80)-65)/38)
- let salt=j>=8&&j<12?clamp(1-abs(v-.131-.012*sin(u*21)-.008*sin(u*38+j)+grain*.00085)/.030):0
- let wet=j>=12?1:j>=8?clamp(.5+(v-.16)*16):0
- let algae=wet*clamp((j>=12?.36+.55*v:.31*v)+.18*sin(u*13+j)+.24*sin(u*6+v*4+j)+.1*fiss)
- let shade=(base*.83+grain*.52+fleck*.72)*.84
+ let u=(x-10)/492,v=(y-10)/420,px=541+((j&1)?1-u:u)*358,py=753+v*208
+ let q=samp(px,py),grain=q-(samp(px-5,py-7)+samp(px+5,py+7)+samp(px-5,py+7)+samp(px+5,py-7))*.25
+ let a2=u*.72+j*.18+.07*sin(6*v+j),b2=v*.86+j*.31+.028*sin(9*u+j)
+ let base=clamp(samp(555+339*(.5+.5*cos(PI*a2)),762+192*(.5+.5*sin(PI*b2)))-110,-36,36)
+ const fine=sin(55*u+32*v+j)+sin(92*u-122*v)+sin(160*v+37*u+j)
+ let noise=grain*.001+fine*.003
+ let d=min(v+noise,u*1.52+.018+.078*v+noise)
+ let rim=clamp(1-abs(d-.087)/(.027+.011*sin(u*37+j)))*clamp(.75+fine*.23+.35*sin(u*24+j))
+ let salt=j>=8&&j<12?clamp(1-abs(v-.143-.014*sin(u*21)-.008*sin(u*38+j)+noise)/.033):0
+ let wet=j>=12?1:j>=8?clamp(.5+(v-.16)*17):0
+ let stain=clamp((samp(543+u*328,1024+v*93)-71)/40)
+ let moss=clamp((.14-min(u,1-u,v,1-v)+noise)*10)*clamp((stain-.35)*2+.6*sin(17*u+5*v+j)-.15)
+ let algae=max(moss*.9,wet*clamp((j>=12?.43*v:.19*v)+.13*sin(u*15+j)+.2*sin(u*6+v*4+j)+.78*stain-.22))
+ let rock=samp(mix(x0,x1,u),mix(y0,y1,v))
+ let shade=base*.24+(q-109)*.21+grain*.37+fine+(rock-(j<8?108:j<12?69:68))*.9+v*13-5
  let i=(oy+y)*2048+ox+x
  for(let k=0;k<3;k++){
- let dry=avg[k]+[8,9,8][k]+shade
- let rgb=mix(mix(dry,dry*[.69,.75,.80][k],wet),[79,77,34][k]+shade+fiss*17,algae)
- a.data[i*4+k]=clamp(round(mix(rgb,[177,157,128][k]+grain*.35,salt*(.64+fiss*.32))),12,192)
+ let dry=[187,132,93][k]+shade
+ let rgb=mix(mix(dry,(j<12?[118,88,55]:[130,98,59])[k]+shade*.79,wet),[95,91,31][k]+grain*.7+stain*25,algae)
+ rgb=mix(rgb,[226,184,117][k]+grain*.7,rim*.94)
+ a.data[i*4+k]=clamp(round(mix(rgb,[218,198,164][k]+grain*.6,salt*.85)),12,226)
  }
- b[i]=grain*.18+base*.09+salt*4+algae*fiss*4
+ b[i]=grain*.105+base*.065+salt*3+algae*stain*5+rim*2
  }
  }
  for(let y=1760;y<2048;y++)for(let x=0;x<2048;x++){
  let i=y*2048+x,grit=rand()*13-6.5+sin(x*.11+y*.13)*3+sin(y*.021-x*.1)*3
  let c=x<512?[53,42,31]:x<1024?[76,82,36]:x<1536?[125,107,92]:[152,134,102]
  for(let k=0;k<3;k++)a.data[i*4+k]=clamp(c[k]+grit*(x<1024?1.72:1),0,195)
- b[i]=grit*.33
+ b[i]=grit*.14
  }
- return atlas(a,b,'QW',940000,3)
+ return atlas(a,b,'QW',720000,3)
 }
 const joint=tile(24,1780,350,240),green=tile(552,1790,350,222),iron=tile(1070,1790,375,228),shell=tile(1572,1795,373,224)
 const courses=[0,.73,1.52,2.34,3.075,3.86,4.87,6]
 const spin=(p,a)=>[p[0]*cos(a)+p[2]*sin(a),p[1],-p[0]*sin(a)+p[2]*cos(a)]
 function wall(name,l){
- faces=[];const master=name==='QW1'?474:name==='QW1b'?844:346
- const tower=name==='QW2',W=tower?8.96:5.5,D=tower?8.96:2.9
- let taper=(p)=>[p[0]*(tower?1-p[1]/(6*W):1),p[1],p[2]*(1-p[1]/(6*D))]
- box('core',[0,-3,0],[W-(tower?.16:0),6,D-.16],joint,1,taper)
- 
- if(!tower)for(const f of faces)if(Math.abs(unit(norm(f.p))[0])>.99)f.p=f.p.map(([x,y,z])=>[x*.9996,y,z])
- // Matching cut planes at straight joints and mitered corners on tower.
- for(let side=0;side<(tower?4:2);side++){
- let angle=tower?side*PI/2:side*PI
- const place=(x,y,z)=>{
- const end=Math.abs(x)>W/2-.00001
- const d=D/2-y/12
- return spin([tower?(end?Math.sign(x)*(d+z):x*(1-y/(6*W))):x,y,d+z],angle).map(q=>round(q*1e7)/1e7)
- }
- function ashlar(a,b,j,raised=false){
- const h=courses[j+1]-courses[j],bottom=-courses[j+1]+.013,top=-courses[j]-.013
- let endL=a===-W/2,endR=b===W/2
- let left=a+(endL?0:.015),right=b-(endR?0:.015)
- let protrusion=(raised?.264:0)+.051+.038*rand()
- const span=right-left
- const col=floor(rand()*4),row=j<5?floor(rand()*2):j===5?2:3
- const flip=rand()>.5
- function uv(x,y){
- let u=(x-left)/span
- return [col*512+12+488*(flip?1-u:u),row*440+10+(top-y)/(top-bottom)*420]
- }
- const k='row'+j
- function ring(offset,z,beveled){
- let x=left+(endL?0:offset),X=right-(endR?0:offset),y=bottom+offset,Y=top-offset
- const c=endL||endR?.063:.055+rand()*.057
- let points=beveled?[[x+(endL?0:c),y],[X-(endR?0:c),y],[X,y+c],[X,Y-c],[X-(endR?0:c),Y],[x+(endL?0:c),Y],[x,Y-c],[x,y+c]]:[[x,y],[X,y],[X,Y],[x,Y]]
- return points.map(([u,v],i)=>{
- let end=endL&&u===left||endR&&u===right
- const key=z<-.04?-.105:offset>=.05?.072:offset===0?.002:.052
- if(end&&z<-.04&&tower)return {p:place(u,v,-.11),uv:uv(u,v)}
- let depth=end?key:z+(rand()-.5)*.013
- return {p:place(u,v,depth),uv:uv(u,v)}
- })
- }
- const value=raised?.995:.77+rand()*.21
- let cap=ring(l===2?.012:.086,protrusion,l===0)
- let center=place((left+right)/2,(top+bottom)/2,protrusion+.004),ct=uv((left+right)/2,(top+bottom)/2)
- if(l===1||l===2)quad(k,...cap.map(q=>q.p),cap.map(q=>q.uv),value)
- else for(let i=0;i<cap.length;i++){
- let t=cap[i],q=cap[(i+1)%cap.length]
- tr(k,[center,t.p,q.p],[ct,t.uv,q.uv],[gray(value),gray(value*(l===2?.76:.96)),gray(value*(l===2?.76:.96))])
- }
- if(l===2){
- if(!tower)for(let i of [1,3]){let a=cap[i].p,b=cap[(i+1)%4].p
- const back=p=>{let q=spin(p,-angle);q[2]=D/2-q[1]/12-.097;return spin(q,angle)}
- quad(k,back(a),back(b),b,a,joint,.75)}
- return
- }
- const join=(outer,inner,low,high)=>{
- for(let i=0;i<outer.length;i++){
- const j=(i+1)%outer.length,pts=[outer[i],outer[j],inner[j],inner[i]]
- if(hypot(...norm(pts.slice(0,3).map(q=>q.p)))<.00000001)continue
- quad(k,...pts.map(q=>q.p),pts.map(q=>q.uv),[gray(low),gray(low),gray(high),gray(high)])
- }}
- let edge=ring(0,.008+(raised?.2:0),!l),rear=ring(0,-.109,!l)
- if(!l){
- let bevel=ring(.041,protrusion-.025,true)
- join(bevel,cap,1,value);join(edge,bevel,.31,.98)
- }else join(edge,cap,.4,1)
- join(rear,edge,.21,.49)
- // Flat inward closure using the recessed core as backing.
- if(!l)for(let i=0;i<rear.length;i++){
- let q=rear[i],t=rear[(i+1)%rear.length]
- tr(k,[place((left+right)/2,(top+bottom)/2,-.109),t.p,q.p],joint.slice(0,3),.45)
- }
- }
+ faces=[]
+ const tower=name==='QW2', W=tower?8.96:5.5, master=name==='QW1'?474:name==='QW1b'?844:346
+ const vec=(p,s)=>spin(p,s*PI/2).map(q=>round(q*1e7)/1e7)
  for(let j=0;j<7;j++){
- seed=master+j*3548+side*1524
- let n=tower?(j===6?5:6):(j===6?3:j===3?5:4)
- let points=[-W/2]
- for(let i=1;i<n;i++){
- let x=-W/2+(i+(j%2?.33:-.16)+.32*(rand()-.5))*W/n
- points.push(x)
+ const H=courses[j+1]-courses[j],top=-courses[j],bottom=-courses[j+1],r=j===6?.076:.061
+ const D=(tower?4.48:1.45)+[0,.021,.093,.154,.232,.348,.5][j]
+ const core=D-.057
+ box('core',[0,top-H/2,0],[tower?2*core:W,H,2*core],joint,.88)
+ for(let f of faces.slice(-12)){
+ if(!tower&&abs(unit(norm(f.p))[0])>.99)f.p=f.p.map(([x,y,z])=>[x*.9996,y,z])
+ if(j===0&&unit(norm(f.p))[1]>.99){f.uv=f.p.map(([x,y,z])=>[(256+431*x/W)/2048,(220+285*z/(2*D))/2048]); f.col=f.col.map(()=>gray(.54))}
  }
- points.push(W/2)
+ for(let s=0;s<4;s+=tower?1:2){
+ const place=(x,y,z)=>vec([x,y,z],s)
+ const L=j%2?1.04:1.91,R=j%2?1.91:1.04
+ const len=[1.57,1.52,1.47,1.67,1.51,1.56,2.39][j]
+ function stone(a,b,id,butt=false,corner=false){
+ const left=!tower&&a===-2.75,right=!tower&&b===2.75,cut=left||right
+ seed=cut?3100+j:master+s*45836+j*4313+id*251
+ const tex=floor(rand()*4)+4*(j<5?floor(rand()*2):j-3)
+ const warm=rand()-.5,t=butt?.995:.735+rand()*.255,shade=[t+.055*warm,t-.029*warm,t-.175*warm].map(k=>min(1,k))
+ const x0=a+(left?0:.012),x1=b-(right?0:.012),y0=bottom+.011,y1=top-.011
+ const width=x1-x0,h=y1-y0
+ const extra=butt?.101:corner?.05:0,bulge=.061+.018*rand()
+ const k='row'+j
+ const ridge=(t,n)=>[0,r*.54,r*1.18,...(n?[t*.335,t*.618]:[t*.5]),t-r*1.18,t-r*.54,t]
+ let xs=ridge(width,true),ys=ridge(h,false)
+ if(l===1){xs=[0,r,width*.49,width-r,width];ys=[0,r,h*.5,h-r,h]}
+ if(l===1&&tower){xs=[0,r,width-r,width];ys=[0,r,h-r,h]}
+ if(l===2){xs=[0,width];ys=[0,h]}
+ if(l===1&&name==="QW1"&&!cut&&butt)xs=[0,width*.5,width]
+ if(cut&&l!==2)xs=left?[0,width*.51,...xs.slice(-1-(l?1:2))]:[...xs.slice(0,l?2:3),width*.49,width]
+ if(l===1&&tower&&!corner){xs=[0,width*.5,width];ys=[0,r,h*.48,h-r,h]}
+ if(l===1&&corner)ys=[0,r,h*.5,h-r,h]
+ if(corner)xs=[...xs.filter(x=>abs(x+x0-D)>.33),...(l===2?[D-x0]:l?[D-x0]:[-.27,-.085,0,.085,.27].map(z=>D-x0+z))].sort((a,b)=>a-b)
+ let grid=ys.map((y,iy)=>xs.map((x,ix)=>{
+ let u=x/width,v=y/h,edge=(left&&!ix)||(right&&ix===xs.length-1)
+ let dx=min(left?9:x,right?9:width-x),dy=min(y,h-y),d=min(dx,dy)
+ let cornerInset=max(0,1-dx/(r*1.31))*max(0,1-dy/(r*1.31))*r*.91
+ let xx=x0+x+(edge?0:(u<.5?1:-1)*cornerInset+(rand()-.5)*.021)
+ let yy=y0+y+(butt?.006*sin(j*1.63):0)+(v<.5?1:-1)*cornerInset+(edge?0:(rand()-.5)*.017)
+ const texU=left?.5+u*.5:right?u*.5:u
+ const uv=[tex%4*512+10+492*texU,floor(tex/4)*440+10+420*(1-v)]
+ const z=clamp(d/(r*1.16)),profile=sin(PI*z*.5)
+ let dz=-.078+.091*profile+bulge*sin(PI*v)*sin(PI*texU)+(edge?0:(rand()-.5)*.032)
+ if(l===2)dz=.04
+ let depth=D+extra+dz
+ let p=place(xx,yy,depth)
+ if(corner){
+ let t=xx-D,m=abs(t)+(extra+dz)*clamp((abs(t)-.1)/.2)
+ const inset=m<.09?.03*(1-m/.09):0
+ p=t<=0?place(depth-m-inset,yy,depth-inset):place(depth-inset,yy,depth-m-inset)
+ }
+ let val=l===2?.87:.22+.78*profile*(.79+.21*sin(PI*v))*(edge?1:.945+.055*sin(ix*7.92+iy*4.73+id*6.91))
+ let N=place(0,dy<r?(v<.5?-.82:.82)*(1-z):0,sqrt(1-(dy<r?.82*(1-z):0)**2))
+ return {p,uv,c:mul(shade,val),N}
+ }))
+ function tri(a,b,c){
+ const vs=[a,b,c],p=vs.map(q=>q.p),n=unit(norm(p))
+ tr(k,p,vs.map(q=>q.uv),vs.map(q=>q.c))
+ faces.at(-1).n=vs.map(q=>abs(q.p[0])===2.75&&!tower?q.N:n)
+ }
+ for(let iy=1;iy<ys.length;iy++)for(let ix=1;ix<xs.length;ix++){
+ let a=grid[iy-1][ix-1],b=grid[iy-1][ix],c=grid[iy][ix],d=grid[iy][ix-1]
+ if((ix+iy)%2){tri(a,b,c);tri(a,c,d)}else{tri(a,b,d);tri(b,c,d)}
+ }
+ if(extra||l===2){
+ let loop=grid[0].concat(grid.slice(1).map(g=>g.at(-1)),grid.at(-1).slice(0,-1).reverse(),grid.slice(1,-1).reverse().map(g=>g[0]))
+ if(l===1&&!corner)loop=[grid[0][0],grid[0].at(-1),grid.at(-1).at(-1),grid.at(-1)[0]]
+ if(corner&&l===1)loop=[grid[0][0],grid[0][2],grid[0].at(-1),grid.at(-1).at(-1),grid.at(-1)[2],grid.at(-1)[0]]
+ for(let i=0;i<loop.length;i++){
+ let a=loop[i].p,b=loop[(i+1)%loop.length].p
+ if(!tower&&abs(a[0])===2.75&&abs(b[0])===2.75)continue
+ let back=p=>{let [x,y,z]=vec(p,-s);return corner?place(min(core-.025,x-.14),y,min(core-.025,z-.14)):place(x,y,core-.014)}
+ if(l===2&&!extra)continue
+ if(l===2&&corner&&i%3===0){
+ let c=loop[(i+2)%loop.length].p
+ tr('return',[c,b,a],joint.slice(0,3),.72);i++;continue
+ }
+  
+ quad('return',back(a),back(b),b,a,joint,.9)
+ }
+ }
+ if(cut){
+ let col=grid.map(row=>row[left?0:row.length-1].p)
+ for(let i=1;i<col.length;i++){
+ let a=col[i-1],b=col[i],back=p=>[p[0],p[1],(s?-1:1)*(core-.004)]
+ if(left)[a,b]=[b,a]
+ quad('end',back(a),back(b),b,a,tile(tex%4*512+245,floor(tex/4)*440+10+420*(1-ys[i]/h),36,420*(ys[i]-ys[i-1])/h),shade)
+ }
+ }
+ }
+ let start=tower?-D+L:-2.75+(name==='QW1b'?.82+.38*cos(j*2.74):len/2),stop=tower?D-R:2.75-(j===6?1.02:.85+.38*sin(j*2.46+master))
+ if(tower)stone(stop,D+L,99,false,true)
+ else{
+ stone(-2.75,start,0);stone(stop,2.75,1)
+ let m=s?1:-1
+ let n=j===6?2:j%2?3:2
+ for(let i=0;i<n;i++){
+ let x=-core+2*i*core/n,X=x+2*core/n
+ let P=(x,y)=>[m*2.75,y,-m*x]
+ quad('end',P(x+.009,bottom+.01),P(X-.009,bottom+.01),P(X-.009,top-.01),P(x+.009,top-.01),tile(((j+i)%4)*512+10,(j<5?j%2:j-3)*440+10,492,420),.92)
+ }
+ }
  const butt=name==='QW1'&&j<6
- if(butt)points=[-2.75,-1.92,-1.15,...points.slice(1,-1).filter(x=>x>-.65),2.75]
- if(!tower){
- const y=-courses[j]-.012,Y=-courses[j+1]+.012,endSign=side===0?1:-1
- const finish=(x,y)=>[endSign*W/2,y,-endSign*x*(1-y/(6*D))]
- for(let c=-1;c<=0;c++){
- let lo=c*1.36+.01,hi=(c+1)*1.36-.01
- quad('cut',finish(lo,Y),finish(hi,Y),finish(hi,y),finish(lo,y),tile(18+512*(j%4),10+440*(j<5?j%2:j-3),478,420),.93)
+ if(butt){let right=-1.13+.028*sin(j*7);let post=start
+ stone(post,right,21,true);start=right}
+ let n=tower?(j>=5?3:4):j===6?2:butt?j%2?3:2:3
+ let prev=start
+ for(let i=1;i<=n;i++){
+ let next=i===n?stop:mix(start,stop,(i+.31*sin(i*18.47+j*4.46+s+master))/n)
+ stone(prev,next,i+3);prev=next
+ }
+ if(l===0&&j>0){
+ for(let m=0;m<3;m++){
+ let center=(rand()-.5)*(W-(tower?4:1))
+ if(!tower&&name==='QW1'&&center< -1.12)continue
+ for(let e=0;e<6;e++){
+ let x=center+rand()*.19,dy=.013+.038*rand(),w=.019+.046*rand()
+ 
+ let a=place(x-w,top-.015,D-.008),b=place(x+w,top-.016,D-.009)
+ let c=place(x+.017,top+dy*.25,D+.021),d=place(x-.015,top-dy,D+.018)
+ tr('lichen',[a,b,c],green.slice(0,3),.85)
+ tr('lichen',[b,a,d],green.slice(0,3),.69)
  }
  }
- for(let i=1;i<points.length;i++)ashlar(points[i-1],points[i],j,butt&&i===2)
  }
- if(l===0){
- for(let j=1;j<7;j++)for(let i=0;i<(tower?5:4);i++){
- let x=(rand()-.5)*(W-.91),y=-courses[j],m=3+floor(rand()*3)
- for(let t=0;t<m;t++){
- let w=.055+rand()*.12,z=.014+rand()*.044,b=x+(t-m/2)*.078
- let pts=[[b-w/2,y-.01],[b,y-.032-rand()*.037],[b+w/2,y+.006],[b,y+.037]].map(([a,c])=>place(a,c,z))
- quad('moss',...pts,green,.81+rand()*.18)
- }
- }
+ if(l===0&&j===6){
  for(let g=0;g<(tower?1:3);g++){
- let x=(rand()-.5)*(W-.7),y=-5.32-rand()*.54
+ let x=(rand()-.5)*(W-1.31),y=-5.67-rand()*.18
  for(let i=0;i<3;i++){
- let r=.026+rand()*.044
- wheel('shell',place(x+.092*i,y+.08*rand(),.04),spin([0,0,1],angle),[[-.055,r],[.074,r*.59],[.085,r*.31],[.06,0]],5,shell,(j)=>j===3?.18:.87)
+ let radius=.028+rand()*.039
+ wheel('shell',place(x+.088*i,y+.08*rand(),D+.057),place(0,0,1),[[-.086,radius],[.045,radius*.59],[.053,radius*.31],[.037,0]],5,shell,(j)=>j===3?.18:.93)
+ }
  }
  }
  }
@@ -377,7 +409,7 @@ for(const k of ['QW1','QW1b','QW2','QW3','QW4']){
  for(let l=0;l<(tiny?2:3);l++){
  const name=k+(tiny?['','f']:['','m','f'])[l],suf=tiny?['','m'][l]:['','m','f'][l]
  let f=tiny?hardware(k,l):wall(k,l)
- report[name]=exportMesh(name,f,['QW'+suf+'_0.jpg','QW'+suf+'_n.jpg'],(tiny?[1200,400]:k==='QW2'?[12000,3500,700]:[9000,2600,500])[l],.0002)
+ report[name]=exportMesh(name,f,['QW'+suf+'_0.jpg','QW'+suf+'_n.jpg'],(tiny?[1200,400]:k==='QW2'?[16000,3500,700]:[9000,2600,500])[l],.0002)
  }
 }
 function edge(name,x){
@@ -390,7 +422,20 @@ for(let lod of ['','m','f']){
  report['end'+lod]=[cuts[0].split('|').length,new Set(cuts).size]
  if(new Set(cuts).size!==1)throw Error('cut mismatch '+lod)
 }
-log(report);write('counts.json',JSON.stringify(report,null,2))
+// Compare rendered row attributes after quantization, independent of cut caps.
+function border(name,x){
+ const points=new Set
+ for(let f of unpack(name))if(f.k.startsWith('row'))f.p.forEach((v,i)=>{
+ if(v[0]===x)points.add(JSON.stringify([v[1],v[2],f.uv[i],f.n[i],f.col[i]]))
+ })
+ return [...points].sort().join('|')
+}
+for(let lod of ['','m','f']){
+ const b=['QW1','QW1b'].flatMap(k=>[-2.75,2.75].map(x=>border(k+lod,x)))
+ report['surface'+lod]=[b[0].split('|').length,new Set(b).size]
+ if(new Set(b).size!==1)throw Error('shading mismatch '+lod)
+}
+write('counts.json',JSON.stringify(report,null,2))
 const tex=decode(read('QW_0.jpg',true))
 const A=unpack("QW1"),B=unpack("QW1b"),T=unpack("QW2")
 const shift=(ts,delta)=>ts.map(f=>({...f,p:f.p.map(z=>add(z,delta))}))
@@ -398,8 +443,27 @@ const triple=shift(A,[-5.5,0,0]).concat(B,shift(A,[5.5,0,0]))
 const rect=[60,7,755,656]
 function shot(file,t,eye,target,span,w,h,study,night=false){
  const im=render(t,tex,eye,target,span,w,h,night)
- write(file+'.jpg',encode(study?joined(ref,study,im):im,90))
+ let out=study?joined(ref,study,im):im
+ if(['front','side','tower'].includes(file)){
+ const old=decode(read(file+'.jpg',true))
+ out=canvas(old.width+w+6,h)
+ paste(out,old,[0,0,old.width,h],0,0,old.width,h)
+ paste(out,im,[0,0,w,h],old.width+6,0,w,h)
+ }
+ write(file+'.jpg',encode(out,93))
 }
+function regions(im,box){
+ return [[0,3.86],[3.86,4.87],[4.87,6]].map(([a,b])=>{
+ let c=[0,0,0],n=0
+ for(let y=round(box[1]+a*box[3]/6);y<round(box[1]+b*box[3]/6);y++)for(let x=box[0];x<box[0]+box[2];x++){
+ for(let k=0;k<3;k++)c[k]+=im.data[4*(im.width*y+x)+k]
+ n++
+ }
+ return c.map(v=>round(v/n*10)/10)
+ })
+}
+const rgb={ref:regions(ref,[85,22,708,631]),v2:regions(render(A,tex,[0,.006,1],[0,-3,0],6.45,820,840),[63,41,694,758])}
+log({rgb});write('rgb.json',JSON.stringify(rgb,null,2))
 shot('front',A,[0,.006,1],[0,-3,0],6.45,820,840,rect)
 shot('side',A,[1,.02,.14],[0,-3,0],5.86,705,840,[865,7,325,658])
 shot('triple',triple,[0,.084,1],[0,-2.95,0],17.4,1380,552,rect)
@@ -408,3 +472,10 @@ shot('five',shift(B,[-5.5,0,0]).concat(shift(A,[-11,0,0]),A,shift(B,[5.5,0,0]),s
 shot('night',triple.concat(shift(unpack('QW3'),[-1,-1.5,1.66]),shift(unpack('QW4'),[1.43,-2.72,1.76])),[-.24,.063,1],[.12,-3,1],13,1320,690,null,true)
 shot('ring',unpack('QW3'),[.22,.14,1],[0,0,0],.99,680,625,[1005,707,195,239])
 shot('drain',unpack('QW4'),[.21,.1,1],[0,0,0],1.29,680,625,[980,948,260,255])
+
+const center=[-.99,-3.76,1.76],distance=1.5
+const perspective=A.map(f=>({...f,p:f.p.map(p=>{
+ const [x,y,z]=sub(p,center),s=distance/(distance-z)
+ return [x*s,y*s,z]
+})}))
+shot('close',perspective,[0,0,1],[0,0,0],2.12,1080,810)
