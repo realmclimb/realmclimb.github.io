@@ -139,15 +139,78 @@ test('驗收角色：五種武器都裝得上，買東西照原本規則；一�
     assert.equal(i.buyWeapon('bo'), false)
   } finally { delete globalThis.RC_QA }
 })
-test('出招間隔只算在出招那把：同一把要等一秒，換手或換到一半按另一把的技能不用等；每招自己的冷卻照算', () => {
-  const src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8')
-  const head = src.slice(src.indexOf('function trySkill('), src.indexOf(' CB.atk=null;', src.indexOf('function trySkill(')))
-  let next = 'sw'; const CB = { skCd: {}, gcd: 0.6, gcdHand: 'sw', mp: 99 }, went = []
-  const tryIt = Function('CB,SK,skLocked,canAct,WS,nextKind,dmgNum,headPos,waitBlade', head + '}\nreturn trySkill')(CB, { fire: { mp: 1 }, heal: { mp: 1 }, cleave: { mp: 1 } }, () => false, () => true, { lacks }, () => next, () => {}, () => 0, (id) => went.push(id))
-  assert.equal(tryIt('fire'), false); assert.deepEqual(went, [])
-  next = 'gs'; assert.equal(tryIt('fire'), true)                                 // 換到一半：照換完那把算
-  CB.skCd.heal = 3; assert.equal(tryIt('heal'), false); assert.equal(tryIt('cleave'), false); assert.deepEqual(went, ['fire'])
-  assert.match(src, /CB\.gcd=GCD;CB\.gcdHand=handKind\(\)/)
+/* 真的戰鬥程式：換手、出招判斷、每格倒數三段接起來跑，畫面與動作換成假的 */
+function duel() {
+  const src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8'), part = (a, b) => { const i = src.indexOf(a); assert.ok(i >= 0, a); return src.slice(i, src.indexOf(b, i)) }
+  const said = [], cast = []; let kind = 0, wait = ''
+  const CB = { mp: 99, st: 99, engagedT: 9, stun: 0, skCd: {} }, slot = ['gs', 'tw']
+  const LO = { kind: () => slot[kind], other: () => slot[1 - kind], toggle: () => { kind = 1 - kind }, get on() { return kind } }
+  const f = Function('CB', 'WS', 'LOx', 'dmgNum', 'said', 'cast', 'weaponTrial', 'SK', `const window={},P={},DRINK={u:0},CINE={t:1,dur:0},QUI=null,DRAW_GRIP=.4,GCD=1,CL=Math.max;let bladeState={p:1,dir:0,request:''},LO=LOx,swapBuf=0,SWP2=WS.createSwap(()=>LO.toggle());
+    const headPos=()=>0,rca=()=>{},endAttack=()=>{CB.atk=null},afterAction=()=>{},skLocked=()=>false,waitBlade=()=>false,tryAttack=()=>{},tryHeavy=()=>{};
+    ${part('const handKind=', '// nextKind')}
+    ${part('CB.gcdOf={}', '\n')}
+    ${part('const canAct=', '\n')}
+    ${part('const canSwapNow=', '/* 開著技能窗')}
+    ${part('function stepSwap(', 'function waitBlade(')}
+    ${part('function bladeGo(', 'function stepBlade(')}
+    ${part('function trySkill(', ' CB.atk=null;')} cast.push(id);CB.gcdOf[handKind()]=GCD;return true}
+    return{press:()=>swapWeapon({}),skill:trySkill,hand:handKind,busy:swapping,buf:()=>swapBuf,step(n,dt=1/60){while(n-->0){stepSwap(dt);${part('for(const k in CB.gcdOf)', 'for(const k in CB.skCd)')}if(CB.hurt&&(CB.hurt.t+=dt)>=CB.hurt.lock)CB.hurt=null;if(CB.cast&&(CB.cast-=dt)<=0)CB.cast=null}}}`)(CB, { createSwap, recovering, lacks: () => '', KINDS }, LO, (a, t) => said.push(t), said, cast, { waits: (k) => k === wait }, { fire: { mp: 1 }, heal: { mp: 1 } })
+  return { ...f, CB, said, cast, slow: (k) => { wait = k } }
+}
+test('出招間隔每把武器各自倒數：甲→乙→甲，甲剩下的還在，乙出招不會蓋掉；同一把要等一秒', () => {
+  const g = duel(); assert.equal(g.skill('fire'), true); assert.equal(g.skill('heal'), false)          // 甲剛出招
+  g.step(6); g.press(); g.step(24); assert.equal(g.hand(), 'tw'); assert.equal(g.skill('heal'), true); assert.equal(g.skill('fire'), false)      // 0.5 秒，乙不受甲影響
+  g.press(); g.step(23); assert.equal(g.hand(), 'gs'); assert.ok(g.CB.gcd > 0 && g.CB.gcd < .2, '甲剩下的不能被乙蓋掉 ' + g.CB.gcd); assert.equal(g.skill('fire'), false)
+  g.step(10); assert.equal(g.skill('fire'), true); assert.deepEqual(g.cast, ['fire', 'heal', 'fire'])                                              // 甲滿一秒就能出，不用等乙
+  g.press(); g.step(23); assert.equal(g.hand(), 'tw'); g.CB.gcd = 0; assert.equal(g.skill('heal'), true)                                            // 設成 0＝全部清掉（測試工具用）
+  g.CB.skCd.fire = 3; g.CB.gcd = 0; assert.equal(g.skill('fire'), false); assert.equal(g.said.at(-1), '冷卻中')
+})
+test('施法中按換手再受擊：預約作廢，恢復後不會自己換；暈眩、倒下、游泳、攀繩也一樣；沒被打斷就一結束換過去', () => {
+  for (const hit of [(C) => { C.cast = null; C.hurt = { t: 0, lock: .3 } }, (C) => { C.cast = null; C.stun = .1 }, (C) => { C.cast = null; C.dead = true }]) {
+    const g = duel(); g.CB.cast = 1; g.press(); assert.ok(g.buf() > 0); g.step(2); hit(g.CB); g.step(1); g.CB.stun = 0; g.CB.dead = false; g.step(60)
+    assert.equal(g.hand(), 'gs'); assert.equal(g.buf(), 0)
+  }
+  const g = duel(); g.CB.cast = .2; g.press(); g.step(40); assert.equal(g.hand(), 'tw')
+})
+test('另一把還沒載好：手上那把不收下去，照常能出招，並說明載入中；0.35 秒內載好就接著換，載好之後再按就換', () => {
+  const g = duel(); g.slow('tw'); g.press(); assert.equal(g.busy(), false); assert.equal(g.said.at(-1), '雙刀載入中'); g.step(5); assert.equal(g.said.length, 1)
+  assert.equal(g.skill('fire'), true); g.step(60); assert.equal(g.hand(), 'gs'); assert.ok(g.buf() <= 0)
+  g.slow(''); g.step(30); assert.equal(g.hand(), 'gs'); g.press(); g.step(23); assert.equal(g.hand(), 'tw')
+  g.slow('gs'); g.press(); g.step(6); g.slow(''); g.step(24); assert.equal(g.hand(), 'gs')
+})
+/* 假的角色、模型與載入，跑真的 trial：每格照遊戲順序 restore → 戰鬥 → hold → body → tick，記下看得到的武器 */
+async function wardrobe(wait) {
+  globalThis.document ??= { createElement: () => ({ style: {}, dataset: {}, append() {}, setAttribute() {} }) }; globalThis.window ??= globalThis
+  if (!globalThis.dispatchEvent) globalThis.dispatchEvent = () => true
+  const { trial } = await import('../animation/weapon_trial.mjs'), jobs = {}, told = [], log = []
+  const actor = { sword: { visible: true, shown: true } }, mesh = { geometry: {} }, root = { getObjectByName: () => mesh }
+  const kit = {
+    assets: (T, k, sex, style) => new Promise((ok, no) => { (jobs[k + (style || '')] ??= []).push({ ok: () => ok({ k, style }), no: () => no(Error('x')) }) }),
+    attach: (T, a, r, sex, k) => { let on = false; return { restore() { if (on) { on = false; actor.sword.visible = true } }, dispose() { this.restore() }, body() { log.push('站姿' + k) }, step() { on = true; actor.sword.visible = false; log.push(k) } } },
+  }
+  const t = trial(null, actor, (m) => told.push(m), wait, kit), calm = () => new Promise((r) => setTimeout(r, 0))
+  const frame = (sex = 'm') => { log.length = 0; t.restore(actor); t.hold(root, sex); t.body(1 / 60, 1, 'Idle', null, false); t.tick(root, sex, 1 / 60, 1, 'Idle', null, false, false); const seen = log.filter((x) => !x.startsWith('站姿')); if (actor.sword.visible) seen.push('單手劍'); return seen.join('+') + (log.some((x) => x.startsWith('站姿') && x !== '站姿' + seen[0]) ? '（站姿不同把）' : '') }
+  const done = async (k) => { for (const j of jobs[k].splice(0)) j.ok(); await calm() }, lose = async (k) => { for (const j of jobs[k].splice(0)) j.no(); await calm() }
+  return { t, frame, done, lose, told, jobs, calm }
+}
+test('換手當格：站姿、手形、武器同一格換成新的；慢載 12 格都是原本那把，不會閃出單手劍；載好的那格直接換上', async () => {
+  const { t, frame, done, jobs } = await wardrobe()
+  t.preload('gs', 'm'); await done('gs'); t.use('gs'); assert.equal(frame(), 'gs')
+  t.preload('tw', 'm'); await done('tw'); t.use('tw'); assert.equal(frame(), 'tw')                       // 載好的：按下去那一格就是
+  t.use('bo'); for (let i = 0; i < 12; i++) assert.equal(frame(), 'tw'); assert.equal(jobs.bo.length, 1)      // 慢載：只要求一次
+  await done('bo'); assert.equal(frame(), 'bo'); t.use(''); assert.equal(frame(), '單手劍')
+  t.use('gs'); assert.equal(frame('m'), 'gs'); for (let i = 0; i < 3; i++) assert.equal(frame('f'), 'gs'); await done('gs'); assert.equal(frame('f'), 'gs')      // 換性別要重載，期間不空手
+  t.use('st', ''); await calmAll(done, 'st'); assert.equal(frame('f'), 'st'); t.staff(1); assert.equal(frame('f'), 'st'); await done('st'); assert.equal(frame('f'), 'st')      // 法杖換階
+  async function calmAll(d, k) { frame('f'); await d(k) }
+})
+test('載不到才用原本的劍頂著，並且說一聲；一直沒回應也算載不到，不會永遠換不了手；之後載好了還能用', async () => {
+  const { t, frame, done, lose, told, calm } = await wardrobe(20)
+  t.preload('gs', 'm'); await done('gs'); t.use('gs'); frame()
+  assert.equal(t.waits('tw'), true); assert.equal(t.waits('tw'), true); await lose('tw'); assert.equal(t.waits('tw'), false)
+  t.use('tw'); assert.equal(frame(), '單手劍'); assert.equal(told.length, 1); assert.equal(frame(), '單手劍')
+  t.use('gs'); assert.equal(frame(), 'gs')
+  assert.equal(t.waits('bo'), true); await new Promise((r) => setTimeout(r, 40)); assert.equal(t.waits('bo'), false)
+  await done('bo'); await calm(); t.use('bo'); assert.equal(frame(), 'bo')
 })
 test('驗收存檔（weapon_save.json）：五種武器都有、裝了兩把、一般技能全學會，兩套快捷列只放學會的', () => {
   const d = JSON.parse(readFileSync(new URL('../test/smoke/weapon_save.json', import.meta.url), 'utf8')), s = new Store(Object.fromEntries(Object.entries(d).map(([k, v]) => [k, typeof v === 'string' ? v : JSON.stringify(v)])))
@@ -161,8 +224,13 @@ test('驗收存檔（weapon_save.json）：五種武器都有、裝了兩把、�
   for (const k of ['rc_hotbar_qa', 'rc_hotbar2_qa']) { assert.equal(d[k].length, 20); for (const q of d[k]) if (q?.t === 'sk') assert.ok(d.rc_grow.sk.includes(q.id), q.id) }
   for (const q of d.rc_hotbar2_qa) if (q?.t === 'sk') assert.equal(lacks(q.id, 'gs'), '')
 })
+test('頁面接線：武器選擇在 cbMove（換手發生處）之後、站姿與武器姿勢之前，同一格就換上', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), body = html.slice(html.indexOf('\nfunction step(dt){'))
+  const at = ['weaponTrial?.restore(CB)', 'const cbs=cbMove(dt);', "weaponTrial.use(k==='sw'?'':k)", 'weaponTrial.hold(', 'heroMix.update(dt)', 'weaponTrial?.body(dt', 'weaponTrial.tick('].map((x) => body.indexOf(x))
+  assert.ok(at.every((x, i) => x > (at[i - 1] ?? 0)), at.join())
+})
 test('另一把武器先載好：換了武器或換了性別都要重載，換手那一格才不會先閃出單手劍', () => {
-  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), at = html.indexOf("const sx=CCH?.api.S?.sex==='f'"), line = html.slice(at, html.indexOf('}}', at) + 1)
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), at = html.indexOf("sx=CCH?.api.S?.sex==='f'"), line = 'const ' + html.slice(at, html.indexOf('}}', at) + 1)
   const S = { sex: 'm' }, got = [], step = Function('CCH', 'weaponTrial', 'let trialPre="";return o=>{' + line + '}')({ api: { S } }, { preload: (k, s) => got.push(k + s) })
   for (const [o, s] of [['gs', 'm'], ['gs', 'm'], ['gs', 'f'], ['sw', 'f'], ['tw', 'f'], ['', 'f']]) { S.sex = s; step(o) }
   assert.deepEqual(got, ['gsm', 'gsf', 'twf'])

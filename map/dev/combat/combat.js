@@ -647,10 +647,12 @@ function weaponReady(ws,lo){WS=ws;LO=lo;SWP2=ws.createSwap(()=>{mineHold(false);
 function handChange(){hbInv()?.handChanged();hbRender();swapPaint();window.__save?.now('hotbar')}
 // 出招只能在收招後段換。蓄力、施法、受擊、翻滾、倒下、攀繩、游泳、敲礦、對話、過場、開著視窗都不行
 const canSwapNow=()=>canAct()&&!CB.charge&&!CB.dodge&&(!CB.atk||WS.recovering(CB.atk))&&!window.__mine?.MN?.on&&!QUI?.busy&&!(CINE.t<CINE.dur);
-function swapWeapon(){if(!LO||swapping()||CB.dead||window.RC_MODAL)return;
+function swapWeapon(again){if(!LO||swapping()||CB.dead||window.RC_MODAL)return;
  if(!LO.other()){dmgNum(headPos(),'還沒裝備副武器','warn');return}
  if(window.__mine?.MN?.on){dmgNum(headPos(),'敲礦中不能換武器','warn');return}
  if(!canSwapNow()){if(CB.atk||CB.cast||CB.dodge)swapBuf=.35;return}   // 出招、施法、翻滾中早按了一點：一結束就換
+ // 另一把的模型還沒載好：先拿著原本這把，不收下去。剛好快載好就接著換，不然請玩家等一下再按
+ const o=LO.other();if(typeof weaponTrial!=='undefined'&&weaponTrial?.waits(o==='sw'?'':o)){if(again!==true){swapBuf=.35;dmgNum(headPos(),WS.KINDS[o].name+'載入中','warn')}return}
  swapBuf=0;CB.queued=null;if(CB.atk)endAttack();if(CB.guard){CB.guard=false;afterAction()}
  const b=bladeState,inHand=b.p>=DRAW_GRIP||b.dir>0;b.request='';b.released=false;b.dir=0;b.idle=0;
  if(SWP2.start(inHand,b.p)&&inHand)rca('swordSheathe')}
@@ -659,7 +661,8 @@ const barEditing=()=>!!window.RC_MODAL&&(!skw.hidden||!!document.querySelector('
 function swapEdit(){if(!LO?.other()||swapping())return;if(inCombat())return toast('脫離交戰後才能設定另一套');LO.toggle();rca('swordSheathe');skwRender()}
 const handTag=()=>(LO.on?'副武器・':'主武器・')+WS.KINDS[handKind()].name;
 function stepSwap(dt){
- if(swapBuf>0){swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon()}
+ if(swapBuf>0){if(CB.hurt||CB.stun>0||CB.dead||P.climb||P.swim)swapBuf=0;   // 預約的換手被打斷就作廢，不能恢復之後自己換
+  else{swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon(true)}}
  if(!swapping())return false;
  const b=bladeState,bad=CB.dead||CB.hurt||CB.stun>0||CB.dodge||P.climb||P.swim;
  if(bad){b.p=SWP2.stop();b.request='';return false}
@@ -1193,7 +1196,7 @@ function runStamina(dt,running){
  if(CB.tired&&CB.st>=D.maxSt*.3)CB.tired=false
 }
 function cbMove(dt){if(!heroMix)return null;
- for(const k of['iframe','dodgeI','comboT','dashWin','counter','stun','stDelay','cwin','blkT','gcd'])CB[k]=Math.max(0,(CB[k]||0)-dt);for(const k in CB.skCd)CB.skCd[k]=Math.max(0,CB.skCd[k]-dt);
+ for(const k of['iframe','dodgeI','comboT','dashWin','counter','stun','stDelay','cwin','blkT'])CB[k]=Math.max(0,(CB[k]||0)-dt);for(const k in CB.gcdOf)CB.gcdOf[k]=Math.max(0,CB.gcdOf[k]-dt);for(const k in CB.skCd)CB.skCd[k]=Math.max(0,CB.skCd[k]-dt);
  CB.engagedT=Math.max(0,CB.engagedT-dt);CB.fightT=Math.max(0,(CB.fightT||0)-dt);CB.flash=Math.max(0,(CB.flash||0)-dt*4);
  CB.mp=Math.min(D.maxMp,CB.mp+D.maxMp/75*dt);if(DRINK.u>0){if(CB.dead)drinkStop('');else{DRINK.t+=dt;if(DRINK.t>=DRINK.u){const f=DRINK.done;DRINK.u=0;DRINK.done=null;if(!f||f()!==false){HOT.r=D.maxHp*DRINK.frac/DRINK.dur;HOT.t=DRINK.dur;HOT.brk=DRINK.brk}}}}if(HOT.t>0){const u=Math.min(dt,HOT.t);HOT.t-=u;if(!CB.dead)CB.hp=Math.min(D.maxHp,CB.hp+HOT.r*u)}if(CB.engagedT<=0&&!CB.dead&&CB.hp<D.maxHp)CB.hp=Math.min(D.maxHp,CB.hp+6*dt);
  if(Math.abs(CB.kx)+Math.abs(CB.ky)>.02){tryMoveSwept(P.X+CB.kx*dt,P.Y+CB.ky*dt);const f=Math.exp(-9*dt);CB.kx*=f;CB.ky*=f}else CB.kx=CB.ky=0;
@@ -3442,7 +3445,9 @@ const SK_ICONS=['cleave','dash','quake','flurry','pierce','kick','wall','blade',
 const skIc=k=>SK_ICONS.indexOf(k)>=0?`<s class="ic" style="background-position:${SKICON(k)}% 0"></s>`:`<s class="ic" style="background:radial-gradient(circle at 35% 28%,rgba(255,255,255,.55),transparent 55%),#${SK[k].col.toString(16).padStart(6,'0')};display:flex;align-items:center;justify-content:center;font:900 22px serif;color:#3a2a10;text-decoration:none;text-shadow:0 1px 0 rgba(255,255,255,.5)">${SK[k].glyph||''}</s>`;const GCD=1;
 // 記下起手時的冷卻總長。升級或配點只影響下一次施放。
 const castCooldown=Object.create(null);
-CB.skCd={};CB.gcd=0;CB.cast=null;
+CB.skCd={};CB.cast=null;
+// 出招後的一秒間隔：每把武器各自倒數，換到另一把出招不會蓋掉原本那把剩下的。CB.gcd 是手上這把還剩多少（設成 0 就全部清掉）
+CB.gcdOf={};Object.defineProperty(CB,'gcd',{configurable:true,enumerable:true,get:()=>CB.gcdOf[handKind()]||0,set(v){if(v>0)CB.gcdOf[handKind()]=v;else CB.gcdOf={}}});
 // 12-13 製作人決定：學會後再用「相同的天賦球」升段（第 2、3 段），畫面和數值一起升（基礎技能等級到就會，第 1 顆同名球升到第 2 段）
 //   數值提案（可再調）：傷害／治療 ×1.15、×1.30；鐵壁減傷 70→75→80%、時間 4→4.5→5 秒；戰吼 ×1.25→1.30→1.35、8→9→10 秒；影步必暴擊 3→3.5→4 秒；第 3 段冷卻 ×0.9。範圍、時間點不變
 CB.skTier={};const tierOf=id=>SK[id]?.noTier?1:CB.skTier[id]||1;   /* noTier：〈千羽迴信〉不能升階 */
@@ -3580,10 +3585,10 @@ function dashHitTest(c,m,len){
 }
 function trySkill(id){const S=SK[id];if(S&&skLocked(id)){dmgNum(headPos(),skLvOk(id)?'尚未學會（'+skillOpenHint()+'）':'Lv.'+SK_UNLOCK[id]+' 才能學','warn');return false}if(!S||!canAct()||CB.cast)return false;
  const lack=WS?.lacks(id,nextKind());if(lack){dmgNum(headPos(),lack,'warn');return false}
- if((CB.skCd[id]||0)>0){dmgNum(headPos(),'冷卻中','warn');return false}if(CB.gcd>0&&CB.gcdHand===nextKind())return false;if(CB.mp<S.mp){dmgNum(headPos(),'魔力不足','warn');return false}
+ if((CB.skCd[id]||0)>0){dmgNum(headPos(),'冷卻中','warn');return false}if(CB.gcdOf[nextKind()]>0)return false;if(CB.mp<S.mp){dmgNum(headPos(),'魔力不足','warn');return false}
  if(waitBlade(id))return true;
  CB.atk=null;CB.dodge=null;CB.charge=null;CB.guard=false;CB.queued=null;CB.visYaw=0;CB.hop=0;const TT=tierOf(id);let S2=tiered(S,TT);{const k=SPELLS_ID.has(id)?(D.castMul||1):1/(D.atkSpeed||1);if(Math.abs(k-1)>1e-6){S2=Object.assign({},S2,{cast:S2.cast*k,at:S2.at*k});if(S2.gap)S2.gap*=k}}   /* 出手時間：法術 ×castMul、其餘 ÷atkSpeed（同 game.js fireSkill） */
- P.head=aimAt(S.len||S.range||5.5);CB.mp-=S.mp;CB.skCd[id]=castCooldown[id]=GROW.core?GROW.core.cooldown(S2,D.cooldownCut):S2.cd;   /* 成長模組還沒載好或載入失敗時照技能原冷卻，技能不會整個失效 */CB.gcd=GCD;CB.gcdHand=handKind();   /* 12-23 製作人：不同武器之間沒有共用冷卻。出招後的一秒間隔只算在出招那把，換手就能接另一把的技能 */CB.engagedT=6;
+ P.head=aimAt(S.len||S.range||5.5);CB.mp-=S.mp;CB.skCd[id]=castCooldown[id]=GROW.core?GROW.core.cooldown(S2,D.cooldownCut):S2.cd;   /* 成長模組還沒載好或載入失敗時照技能原冷卻，技能不會整個失效 */CB.gcdOf[handKind()]=GCD;   /* 12-23 製作人：不同武器之間沒有共用冷卻。出招後的一秒間隔只算在出招那把，換手就能接另一把的技能 */CB.engagedT=6;
  CB.cast={id,S:S2,T:TT,t:0,x0:P.X,y0:P.Y,dir:P.head,hitN:0,done:false};if(id==='dash'){const tg=dashTarget(S.len+1);CB.cast.tg=tg;CB.cast.L=tg?CL(Math.hypot(tg.X-P.X,tg.Y-P.Y)-bodyR(tg)-.85,0,S.len):3;if(tg)CB.cast.dir=P.head=Math.atan2(tg.X-P.X,tg.Y-P.Y)}startSkillFX(CB.cast);showMove(S.name);
  {const ck=heroActs[S.clip]?S.clip:S.fb;if(ck)hHold(ck,0,.06)}   /* Codex：沒有 Meshy 片段的身體（?oldmh、舊測試身體、載入失敗）改用備援動作 */if(id==='dash'){CB.dodgeI=Math.max(CB.dodgeI,S.at+.05)}
  if(id==='quake')sfx('swingH',.6);
