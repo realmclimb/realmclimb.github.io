@@ -97,7 +97,7 @@ export async function collect(w, { only, box = [0, 0, 1200, 1100], near: high = 
   for (const o of [...Object.values(w.treeFar), ...Object.values(w.treeNear)]) planted.add(o)
   const batch = new Map()
   for (const { tpl } of w.batches) tpl.traverse(o => { if (o.isMesh) batch.set(o.geometry.index, tpl.userData.asset) })
-  const src = new Map(w.scenerySets.map(s => [s.im, s.src])), rocks = new Set(w.rockLevels.map(r => r.im)), I = new T.Matrix4()
+  const src = new Map(w.scenerySets.map(s => [s.im, s.src])), rocks = new Map(w.rockLevels.map(r => [r.im, r.high])), I = new T.Matrix4()   // 散石照高畫質的外形量（低畫質少幾面，只會略小）   // 散石照高畫質的外形量（低畫質少幾面，只會略小）
   const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true }
   scene.traverse(o => {
     if (!o.isMesh || taken.has(o) || planted.has(o) || !seen(o)) return
@@ -106,7 +106,7 @@ export async function collect(w, { only, box = [0, 0, 1200, 1100], near: high = 
     if (o.isInstancedMesh) {
       const a = src.get(o) || o.instanceMatrix.array.slice(0, o.count * 16)
       if (g.attributes.position.count < 4 || a.length > 16 * 4000) return
-      for (let i = 0; i < a.length / 16; i++) { I.fromArray(a, i * 16); mesh(rocks.has(o) ? 'rock' : batch.get(g.index) || o.name || '實例', g, M.multiplyMatrices(o.matrixWorld, I)) }
+      for (let i = 0; i < a.length / 16; i++) { I.fromArray(a, i * 16); mesh(rocks.has(o) ? 'rock' : batch.get(g.index) || o.name || '實例', rocks.get(o) || g, M.multiplyMatrices(o.matrixWorld, I)) }
     } else if (/^(Box|Cylinder|Cone)/.test(g.type) || o.name) mesh(o.name || g.type, g, o.matrixWorld)
     else { let p = o; while (p && !p.userData.asset) p = p.parent; if (p || o.parent !== scene) mesh(p?.userData.asset || '群組', g, o.matrixWorld) }
   })
