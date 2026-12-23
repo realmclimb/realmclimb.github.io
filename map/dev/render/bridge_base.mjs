@@ -47,6 +47,7 @@ export function abutment(stone, bump, { at, dir, len, half, top, ground, step })
       ids.push(row)
     }
     for (let j = 0; j + 1 < ids.length; j++) for (let i = 0; i < cols; i++) { const a = ids[j][i], b = ids[j][i + 1], c = ids[j + 1][i], d = ids[j + 1][i + 1]; S.tri(a, c, b); S.tri(b, c, d) }
+    return ids[0]
   }
   // 正面（朝河心）。頂端到樑座，兩端是大塊的轉角石
   const hTop = top(len), SEAT = (STONE.seat - 22) / px
@@ -68,17 +69,25 @@ export function abutment(stone, bump, { at, dir, len, half, top, ground, step })
   }
   // 背面：引道比橋台窄，沒有這面牆會從兩旁的縫看穿到河面。左右緣和側牆最後一行同一條線
   const run = len - back
-  face(2 * half, (t, down) => {
+  const rear = face(2 * half, (t, down) => {
     const y = rowAt(down, px), edge = bounce(edgeAt(y, 1) + run * px, ...STONE.mid), wide = half + down * LEAN + bump(edge, y), off = (1 - t * 2) * wide
     const x = bounce(260 + (off + half) * px, ...STONE.mid)
     return { s: back - bump(x, y) * Math.min(1, (wide - Math.abs(off)) / 0.2), o: off, h: top(back) - down, x, y }
   })
-  // 頂面：橋板兩旁露出來的一圈平石
-  const n = Math.max(1, Math.round((len - back) / 1.2))
-  for (let i = 0; i < n; i++) {
-    const s0 = lerp(back, len, i / n), s1 = lerp(back, len, (i + 1) / n), q = []
-    for (const [s, o] of [[s0, -half], [s1, -half], [s1, half], [s0, half]]) { const [X, Y] = P(s, o); q.push(S.put(X, Y, top(s) - 0.02, U(bounce(260 + s * 90, ...STONE.mid)), V(lerp(150, 330, (o + half) / (2 * half))))) }
-    S.tri(q[0], q[1], q[2]); S.tri(q[0], q[2], q[3])
+  // 背牆由右至左建，反向後就是頂面的岸側邊。直接沿用索引，連起伏與轉角一起接上。
+  const n = Math.max(1, Math.round(run / 1.2)), cols = rear.length - 1
+  let row = rear.reverse()
+  for (let i = 1; i <= n; i++) {
+    const s = lerp(back, len, i / n), next = []
+    for (let j = 0; j <= cols; j++) {
+      const [X, Y] = P(s, lerp(-half, half, j / cols))
+      next.push(S.put(X, Y, top(s) - 0.02, U(bounce(260 + s * 90, ...STONE.mid)), V(lerp(150, 330, j / cols))))
+    }
+    for (let j = 0; j < cols; j++) {
+      S.tri(row[j], next[j], next[j + 1])
+      S.tri(row[j], next[j + 1], row[j + 1])
+    }
+    row = next
   }
   return { hTop, seat: SEAT, px }
 }
