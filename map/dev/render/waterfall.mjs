@@ -36,9 +36,10 @@ export function ledge(ground) {
   return (x, y) => {
     const h = ground(x, y), s = (x - FALL.lip[0]) * DIR[0] + (y - FALL.lip[1]) * DIR[1], o = (y - FALL.lip[1]) * DIR[0] - (x - FALL.lip[0]) * DIR[1]
     if (s < 6 || s > 24) return h
+    const calm = Math.min(1, Math.max(0, (9 - Math.abs(o)) / 2.5)) // 兩側收回原本的石面，水不會被墊到岸坡上
     const wave = Math.sin(o * 0.83 + 1.3) * 0.5 + Math.sin(o * 1.9 + 0.4) * 0.32 + Math.sin(o * 3.7) * 0.18
     const [bx, by] = at(s - 1.1 - wave * 1.1, o), far = ground(bx, by), base = far > h && far > 14 && far < 20 ? far : h
-    return base > 14 && base < 20 ? base + Math.max(0, 0.75 + wave * 1.5) * (1 - Math.min(1, Math.max(0, base - 18.5) / 1.5)) : base
+    return base > 14 && base < 20 ? base + calm * Math.max(0, 0.75 + wave * 1.5) * (1 - Math.min(1, Math.max(0, base - 18.5) / 1.5)) : base
   }
 }
 const lerp = (a, b, t) => a + (b - a) * t
@@ -94,7 +95,7 @@ const LIGHT = `
  vec3 lit(float white,float shade){
   vec3 deep=vec3(.10,.30,.34),body=vec3(.46,.68,.72),foam=vec3(.93,.97,.98);
   vec3 c=mix(mix(deep,body,smoothstep(0.,.45,white)),foam,smoothstep(.38,.95,white))*shade;
-  return c*mix(vec3(1.),vec3(.13,.19,.29),riverNight)*(1.-.30*uWc);
+  return c*mix(vec3(1.),vec3(.19,.27,.39),riverNight)*(1.-.30*uWc);
  }`
 
 export async function createWaterfall(T, scene, { ground: raw, waterAt, uniforms }) {
@@ -138,6 +139,7 @@ void main(){
  float thick=mix(.86,uLay.w,speed);
  float alpha=side*mix(.72+.28*silk,smoothstep(1.-thick-.16,1.-thick+.34,d+.18),speed);
  alpha*=smoothstep(0.,.05,vE.y);
+ if(uLay.w<.4)alpha*=smoothstep(.3,3.2,vE.x)*.85;               // 最外層散絲兩側收淡，不要像撕破的紙邊
  vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
  vec3 bump=normalize(N+.55*vec3(n1.r-n2.r,0.,n2.r-.4));
  float shade=.72+.34*max(0.,dot(bump,normalize(uSun)))*(1.-.6*uWc)-.13*(1.-clump);
@@ -197,7 +199,7 @@ void main(){
 void main(){float t=fract(uT/move.y+move.w),n=floor(uT/move.y+move.w),r=fract(sin(n*12.9+move.w*78.2)*437.5);
  vec3 c=spot.xyz+vec3((r-.5)*2.4+t*1.1,move.x*t*(1.4-.5*t),(fract(r*7.1)-.5)*2.4);float size=spot.w*(.45+.85*t),an=(r-.5)*1.8+t*.5;
  vec2 p=mat2(cos(an),sin(an),-sin(an),cos(an))*position.xy*size;vUv=(position.xy*.49+.5+vec2(floor(r*2.),floor(fract(r*5.3)*4.)))*vec2(.5,.25);
- vA=move.z*smoothstep(0.,.14,t)*pow(1.-t,1.4);vec4 mvPosition=viewMatrix*vec4(c,1.);vA*=smoothstep(1.5,7.,-mvPosition.z);mvPosition.xy+=p;gl_Position=projectionMatrix*mvPosition;
+ vA=move.z*smoothstep(0.,.14,t)*pow(1.-t,1.4);vec4 mvPosition=viewMatrix*vec4(c,1.);vA*=smoothstep(2.,15.,-mvPosition.z);mvPosition.xy+=p;gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
 }`.replace('attribute vec4 spot', 'attribute vec4 spot'), `${COMMON}varying vec2 vUv;varying float vA;
 #include <fog_pars_fragment>
@@ -227,7 +229,8 @@ void main(){
  float d=texture2D(tFall,q).g*.75+texture2D(tFall,q*vec2(2.,1.7)+.31).r*.55,near=1.-smoothstep(1.,17.,r+w*5.);
  float a=smoothstep(1.02-near*.95,1.42-near*.75,d+near*.42)*smoothstep(0.,.35,near);
  a*=1.-smoothstep(13.,17.5,abs(vUv.x));a*=smoothstep(-15.,-13.,vUv.y)*smoothstep(.03,.16,dep);
- gl_FragColor=vec4(lit(.66+.4*d,.96),a*.86);
+ float close=smoothstep(3.,22.,length(cameraPosition-vW));
+ gl_FragColor=vec4(lit(.50+.36*d,mix(.80,.96,close)),a*mix(.62,.86,close));
 #include <fog_fragment>
 }`))
   const [fx, fy] = at(base + 7, 0), turn = Math.atan2(DIR[0], -DIR[1])
