@@ -23,7 +23,7 @@ test('全圖物件著地、走面相接', { skip: ready ? false : '沒有模型�
     const { rows, plants, gate } = JSON.parse(readFileSync(path.join(dir, 'seams.json'), 'utf8'))
     // 先確定真的量到東西，免得匯出壞掉反而全過
     assert.ok(plants.oak.count > 800 && plants.fir.count > 1000 && plants.sb.count > 6000)
-    assert.deepEqual({ ...gate, step: gate.step < .2 }, { walk: [], side: [], under: [], pier: [], step: true }, '艾柏水門走不通或擋不住')
+    assert.deepEqual({ ...gate, step: gate.step < .2, room: gate.room.every(r => r >= 1.1) }, { walk: [], side: [], under: [], pier: [], stop: [], cross: [], room: true, step: true }, '艾柏水門走不通或擋不住')   // stop 走不到對面、cross 穿過護欄、room 中心能往兩側走幾公尺
     const known = r => KNOWN.some(k => k.kind === r.kind && k.key === r.key && Math.hypot(k.at[0] - r.pos[0], k.at[1] - r.pos[1]) < 2 && r.gap <= k.max)
     const bad = rows.filter(r => !known(r))
     assert.deepEqual(bad.map(r => `${r.kind} ${r.key} (${r.pos.map(v => v.toFixed(1))}) ${r.gap.toFixed(2)} 公尺`), [])
