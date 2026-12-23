@@ -390,20 +390,20 @@ export function bankPlan({gridH},{box:[x0,y0,x1,y1],free,seed=4177}) {
   const put=(p,k)=>{
     const nx=-p.u/p.steep,ny=-p.v/p.steep,h=(13.5+3.5*rand())*k,w=(12+4*rand())*k,depth=(4.2+1.6*rand())*k
     // 頂端不冒出平台、底部伸進水裡或土裡
-    const over=Math.max(0,p.z+h*.44-top(p,nx,ny,k)),z=p.z-over*.85,x=p.x-nx*.25*depth,y=p.y-ny*.25*depth
+    const over=Math.max(0,p.z+h*.44-top(p,nx,ny,k)),z=p.z-over*.85,x=p.x-nx*.10*depth,y=p.y-ny*.10*depth
     if(!free(x+nx*depth*.5,y+ny*depth*.5,z,w*.42)||!free(x,y,z,w*.42))return false
     let seen=0,loose=0
     const lean=Math.min(.62,Math.atan(1/p.steep)),yaw=Math.atan2(nx,-ny)
     for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
       const q=z+b*.2*h,o=depth*.45-b*.2*h*Math.tan(lean),m=o-depth*.95,px=x-ny*a*.2*w,py=y+nx*a*.2*w
-      if(gridH(px+nx*o,py+ny*o)<q)seen++
+      if(gridH(px+nx*o,py+ny*o)<q-.5)seen++
       if(gridH(px+nx*m,py+ny*m)<q-.6)loose++
     }
     // 岩塊底邊要伸進坡裡或水底，不然從下面會看到一片懸空的石板
     let foot=0
     for(let a=-2;a<=2;a++){const q=z-.46*h,o=depth*.35+.46*h*Math.tan(lean),px=x-ny*a*.2*w,py=y+nx*a*.2*w;if(gridH(px+nx*o,py+ny*o)>q-.2)foot++}
     if(foot<4)return false
-    if(seen<17||loose>9)return false   // 大半埋在坡裡只露幾片尖角的，看起來像浮在半空的碎石
+    if(seen<22||loose>9)return false   // 大半埋在坡裡只露幾片尖角的，看起來像浮在半空的碎石
     slots.push({side:0,row:k<1?9:0,x,y,z,w,h,depth,lean,yaw,turn:(rand()-.5)*.2,mirror:rand()<.5,tint:rand()-.5,size:k})
     return true
   }
