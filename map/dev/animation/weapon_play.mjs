@@ -54,7 +54,7 @@ const VIA = { 'swordup:Sword_Block>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Swo
 export function playback(T, clip, bones, objects, palms, slant = 0) {
   const arms = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((k) => bones[s + k]))
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
-  const { data, width, ranges, hold } = clip
+  const { data, width, ranges, hold, stow } = clip
   const Q = () => new T.Quaternion(), V = () => new T.Vector3(), M = () => new T.Matrix4(), one = V().set(1, 1, 1)
   // 換動作時的交接：記住舊姿勢和目標差多少、差距正在以多快變化，讓差距平順歸零（慣性式），手不會停一下再走
   const shown = arms.map(Q), last = arms.map(Q), gap = arms.map(() => new T.Vector3()), drift = arms.map(() => new T.Vector3()), r = Q(), q1 = Q(), q2 = Q(), inv = M(), mat = M(), axis = V()
@@ -396,6 +396,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     }
     was = dt
     age += dt
+    if (touch?.instant) age = fade // 只有 pose/tuck.mjs 用
     const t = Math.min(1, age / fade), k = first ? 1 : T.MathUtils.smoothstep(age, 0, fade)
     const lead = spent && way ? 0.6 : key === 'pivot' || key === 'up:MH_A1' ? (way && fade < 0.16 ? 0.85 : 0.48) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
     let part = chase && t < 1 ? (reach - done) / (1 - done) : 1
@@ -462,6 +463,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (pair) spare(dt, fresh)
     if (twin && LEGS.length && !fresh) spread(p === 1 && /^up:/.test(id) && !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id), dt)
     chest.updateWorldMatrix(true, true)
+    const lift = touch?.rack(gear, stow, p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0, 0.15) : 0)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
       const on = h && row >= h[0] ? h[1] : ''
@@ -477,6 +479,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       g.on = on
       if (k < 1 && !touch?.jump(g, id)) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
       mat.compose(g.p, g.q, one)
+      if (lift && !on) for (let e = 0; e < 3; e++) mat.elements[12 + e] += lift.getComponent(e)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
       mat.decompose(g.o.position, g.o.quaternion, V())
       g.o.updateMatrixWorld(true)
@@ -486,6 +489,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     return key
   }
   play.body = body
+  play.touch = touch
   return play
 }
 // 在兩個握好的關鍵格之間，各關節分開球面插值，掌心不會沿同一路徑。

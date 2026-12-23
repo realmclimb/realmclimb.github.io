@@ -68,7 +68,7 @@ def setup(kit):
     kit.ready = 1; kit.flesh = Flesh(kit, .03, True); W = kit.clips.frames('Idle', 2, False, True)[0]; S = np.linalg.inv(W['Spine2']); c = W['Spine2'][:3, 3]
     kit.stow['trial-bag'] = S @ mat(around(V3(-.86, .5, -.12), V3(0, .15, 1)), c + V3(*QUIVER[kit.sex]))
     kit.stow['trial-bow'] = S @ mat(around(V3(-.62, .78, 0), V3(.12, .0, -1)), c + V3(*SLUNG[kit.sex])); kit.stow['trial-bag'] = shift(kit.stow['trial-bag'], *LAY[kit.sex][0]); kit.stow['trial-bow'] = shift(kit.stow['trial-bow'], *LAY[kit.sex][1]); b = W['Spine2'] @ kit.stow['trial-bag']; kit.stow['trial-arrow'] = S @ mat(b[:3, :3] @ rx(90), b[:3, 3] + b[:3, 1] * .27)      # 箭放在箭袋裡（箭頭朝下，看不見）
-LAY = {'m': ((-.03, -.045, -.042, 6, 0), (0, 0, -.025)), 'f': ((-.06, -.06, -.052, 0, 0), (0, 0, -.06, -6, 0))}      # 箭袋、弓再挪一點：讓開披肩與女角的頭髮
+LAY = {'m': ((-.03, -.045, -.042, 6, 0), (0, 0, -.042)), 'f': ((-.06, -.06, -.052, 0, 0), (0, 0, -.06, -6, 0))}      # 箭袋、弓再挪一點：讓開披肩與女角的頭髮
 QUIVER = {'m': (-.1, .0, -.24), 'f': (-.1, -.01, -.235)}
 SLUNG = {'m': (.23, -.28, -.345), 'f': (.23, -.29, -.355)}
 
@@ -210,7 +210,7 @@ def clear_out(kit, F, L, bow):
 def pull_out(kit, F, base):
     """左手到背後腰側握住弓把（.36）→ 弓從左側繞出來 → 垂到身側。收起就是倒著播"""
     C = kit.clips.frames('Idle', 12, True, True); end = pose(kit, 'up:Idle', dict(clip='Idle', n=12), C, [angles(W, kit.sex) for W in C])[0].q; W = F[0]; n = len(F) - 1; hull = Body(W, -.01); c = W['Spine2'][:3, 3]; b0 = kit.hang(W, 'trial-bow'); E = put(W, end, kit.sex); b1 = E['LeftHand'] @ G; nodes = np.linspace(GRAB, 1, 18)
-    ASK = .09 if kit.sex == 'f' else .06      # 試算過多條路線，這條全程不碰頭髮、披肩、手臂、箭袋
+    ASK = .09 if kit.sex == 'f' else .08      # 試算過多條路線，這條全程不碰頭髮、披肩、手臂、箭袋
     OUT = .1 if kit.sex == 'f' else .08      # 女角頭髮較蓬，弓離身體遠一點繞出來
     path = settle(lambda u: mat(turnway([(GRAB, b0[:3, :3]), (.58, around(V3(.05 + OUT * 3 + (.12 if kit.sex == 'f' else 0), .97, -.12), V3(.4, -.05, -.9))), (1, b1[:3, :3])], u), way([(GRAB, b0[:3, 3]), (.5, c + V3(.36 + OUT + ASK, -.28, -.3)), (.62, c + V3(.44 + OUT + ASK, -.24, -.17)), (.78, c + V3(.44 + ASK * .5, -.2, -.0)), (1, b1[:3, 3])], u)), GRAB, 1)
     b = kit.hang(W, 'trial-bag'); box = [*(b[:3, 3] - b[:3, 1] * .3), *(b[:3, 3] + b[:3, 1] * .3), .062]

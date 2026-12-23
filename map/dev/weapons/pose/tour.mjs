@@ -42,14 +42,22 @@ export function tour(d, h, only) {
     跳躍: () => { home(); ready(); window.FILMJUMP(); rec('原地跳', 75); go(R_); run(50); window.FILMJUMP(); rec('跑跳', 90); go(); free() },
     變招: () => { home(); ready(); go(R_); run(60); press('atk'); rec('跑攻', 80); free(); for (const [k, c, n] of [['b', 10, '旋身'], ['a2', 8, '踢擊'], ['dodge', 9, '翻身斬'], ['back', 14, '後撤刺']]) { window.FILMATK(k, c); rec(n, 80); free() } go(R_); run(50); window.FILMATK('b', 10); rec('跑著旋身', 80); go(); free(); press('atk'); run(24); window.FILMATK('b', 10); rec('一刀接旋身', 80); free() },
     劍技: () => { home(); for (const k of ['cleave', 'dash', 'quake', 'flurry', 'pierce', 'kick', 'judge', 'reap', 'wall', 'blade', 'fire', 'heal', 'warcry', 'blink']) { ready(); window.FILMSK(k); rec('技' + k, 100); free(); home() } },
+    鎖定: () => { // 鎖住一隻野獸才有側移、側閃與後跳
+      const near = (o) => { free(); go(); if (!until(() => window.FILMLOCK(true), 300)) throw Error('沒有野獸可鎖'); run(20); window.FILMLOCK(true); if (o) go(o) }
+      ready(); for (const [k, n] of [['KeyS', '鎖定後退'], ['KeyA', '鎖定左移'], ['KeyD', '鎖定右移'], ['KeyW', '鎖定前進']]) { near({ [k]: 1 }); C.engagedT = 3; rec(n, 70) }
+      for (const [k, n] of [['KeyA', '左閃步'], ['KeyD', '右閃步'], ['KeyW', '前閃步'], ['', '後跳']]) { near(k && { [k]: 1 }); run(3); C.engagedT = 3; press('dodge'); go(); rec(n, 60) }
+      window.FILMLOCK(false); free(); home()
+    },
     收回: () => { ready(); go(); C.engagedT = 0; tag = '收回'; on = true; until(() => C.blade.p === 0, 1200); run(30); on = false; ready(); go(R_); C.engagedT = 0; tag = '跑著收'; on = true; until(() => C.blade.p === 0, 1200); run(30); on = false; go() },
   }
-  home(); fill()
-  for (const [k, f] of Object.entries(PLAN)) if (!only || only.includes(k)) { G = gear().map((o) => o.name.slice(6)); fill(); f() }
+  const bad = []; if (only !== 'list') { home(); fill() }
+  if (only === 'list') { W.tick = real; return Object.keys(PLAN) }
+  for (const [k, f] of Object.entries(PLAN)) if (only.includes(k)) { G = gear().map((o) => o.name.slice(6)); fill(); try { f() } catch (e) { bad.push(k + ' ' + e.message); on = false } }
   W.tick = real; void one; void names
+  if (!rows.length) return { bad, tags: [], bytes: 0 }
   const per = rows[0].length, buf = new Float32Array(per * rows.length); rows.forEach((r, i) => buf.set(r, i * per))
   const u8 = new Uint8Array(buf.buffer); window.TOUR = u8
-  return { bones: bones.map((b) => b.name), parents: bones.map((b) => b.parent.name), gear: G, per, tags, bytes: u8.length }
+  return { bones: bones.map((b) => b.name), parents: bones.map((b) => b.parent.name), gear: G, per, tags, bad, bytes: u8.length }
 }
 // 分段傳回，免得一次的字串太大
 export function chunk(at, n) { let s = ''; const u = window.TOUR.subarray(at, at + n); for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s) }
