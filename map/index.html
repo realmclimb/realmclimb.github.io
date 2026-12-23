@@ -970,7 +970,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='58a8b455797ac19a'
+const TERRAIN_KEY='80445c4431355628'
 let terrainStore, terrainBytes
 function buildTerrain(){
  bankPatch=null;
@@ -990,6 +990,12 @@ function buildTerrain(){
   const X=a[0]+(b[0]-a[0])*t,Y=a[1]+(b[1]-a[1])*t,l=Math.hypot(b[0]-a[0],b[1]-a[1]),ux=(b[0]-a[0])/l,uy=(b[1]-a[1])/l;XR.push([X,Y]);planBridge(X-ux*14,Y-uy*14,X+ux*14,Y+uy*14,6,L(c[2],d[2],u)+1.2)}}
  autoBridges(ROUTES.ring.P);autoBridges(ROUTES.fall.P);
  for(const b of bridgePlans)gradeBanks(...b);
+ // 水門兩端各整平跨過落地線的格點。高度、法線、碰撞與快取都走同一份地形。
+ for(const x of [604,700]){
+  const h=gridH(x,592)
+  for(let i=Math.floor(x/R);i<=Math.ceil(x/R);i++)
+   for(let j=Math.floor(590.5/R);j<=Math.ceil(593.5/R);j++)G[j*NX+i]=h
+ }
  smoothBanks(500,672,722,918);   // 貝洛池四周的陡岸
  for(const g of LOGS)logGround(g);
  // 出生點原在陡坡上。站位兩側共六個頂點取原站位高度，創角與進場共用可站立地面。
@@ -1737,8 +1743,8 @@ function endRamp(x,y,ux,uy,top,width){let far=2;while(far<10&&top-gridH(x+ux*far
 // 折線在第 i 點的轉角
 function turn(S,i){const a=S[i-1],b=S[i],c=S[i+1];if(!a||!c)return 0;const d=Math.atan2(c[1]-b[1],c[0]-b[0])-Math.atan2(b[1]-a[1],b[0]-a[0]);return Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))}
 // 石護欄的內外面離橋中線多遠（公尺）。模型的石塊往走道凸，內面實測 1.49～1.6；碰撞比模型薄，人就會站進石頭裡（12-23 製作人）
-const GATE_RAIL=[1.52,3.05]
-function gateRamp(side,top){const end=652+side*30,land=end+side*18,base=gridH(land,592)+.05;return {end,land,base,at:d=>L(top,base,d/18)}}
+const GATE_RAIL=[1.48,3.05]
+function gateRamp(side,top){const end=652+side*30,land=end+side*18,base=gridH(land,592);return {end,land,base,at:d=>L(top,base,d/18)}}
 function gateDeck(top){
  const faces=[deck(635,592,669,592,4.6,top,top,mats.stone)]
  for(const side of [-1,1]){
@@ -1935,7 +1941,7 @@ function buildObjects(){
   colBox(643.7,228.75,0,3.7,3.25,t+1.6,t+.9)
   colBox(629.5,225.45,0,4.5,.05,t+1.6,t+.9)
   for(const[x,y]of[[647.65,225.3],[650.35,225.3],[647.65,229],[650.35,229],[629,225.7],[633.8,225.7],[639.8,228.5],[639.8,220.5]])PLSEG.push([x,y,-2.5,t,cyl(x,y,-2.5,.25,t+2.5,mats.pole)])}
- // 艾柏水門（牆頂＝SC1 維修通道，兩端有階梯）
+ // 艾柏水門（牆頂＝SC1 維修通道，兩端有引道）
  {const top=Math.max(gridH(612,592),gridH(692,592),6)+.3,rail=(GATE_RAIL[0]+GATE_RAIL[1])/2,half=(GATE_RAIL[1]-GATE_RAIL[0])/2;for(const[a,b]of[[622.5,635.8],[668.2,681.5]]){   /* 兩岸橋台：整塊石牆身，整個牆頂都是走面，和橋面同高 */
    const g=footLow((a+b)/2,592,0,(b-a)/2,3)-1.5;A17PH.gate.push(deck(a,592,b,592,4.6,top,top,mats.stone,true,top-g));WALK[WALK.length-1].pad=0;colBox((a+b)/2,592,0,(b-a)/2,3,top)}
   // 中間三拱兩墩用 WG_ARCH、WG_PIER（見 gateModels）；模型載不到才看得到這五塊
@@ -1946,6 +1952,16 @@ function buildObjects(){
   for(const side of[-1,1]){const R=gateRamp(side,top)
    for(let d=0;d<18;d+=1.5){const x=R.end+side*(d+.75);colBox(x,592,0,.75,3,R.at(d+1.5)-.4);for(const o of[-1,1])colBox(x,592+o*rail,0,.75,half,R.at(d)+1.25,R.at(d+1.5)-1.6)}   // 護欄頂比實際高 30 cm：跳起來跨不過去，也就不會落在欄身裡；坡面下的實心塊低於板底，野獸身體前傾不會頂到
    const root=new THREE.Group();root.position.copy(E(R.end+side*9,592,R.base));FOOT.push({X:R.end+side*9,Y:592,rot:0,hx:9,hz:3,r:9.5,dx:0,base:R.base,h:.1,root})}
+  // 載入前與失敗時，簡化石護欄仍和碰撞內面對齊。以 false 關閉走面登記。
+  for(const o of [-1,1]){
+   const y=592+o*rail
+   const backup=(x1,x2,h1,h2)=>{
+    const m=deck(x1,y,x2,y,2*half,h1+.95,h2+.95,mats.stone,false,1.15)
+    m.name='WG_RAIL_BACKUP';A17PH.gate.push(m)
+   }
+   backup(622,682,top,top)
+   for(const side of [-1,1]){const r=gateRamp(side,top);backup(r.end,r.land,top,r.base)}
+  }
   A17PH.gate.push(...gateDeck(top));for(const m of A17PH.gate)m.userData.placeholder=true;
   A17PH.lh.push(box(617,603,gridH(617,603)-.2,6,6,5,mats.white));const r=gable(6,6,3,mats.roof);r.position.copy(E(617,603,gridH(617,603)+4.8));scene.add(r);A17PH.lh.push(r);A17PH.top=top;for(const o of A17PH.lh)o.userData.placeholder=true}   /* 不讓靜態合批焊死，模型載好才藏得起來 */
  // 諾德水道兩側石牆（牆頂＝SC4 縴道），入口兩端有階梯
@@ -7990,7 +8006,7 @@ async function wallModels(){try{
 /* 12-15 效能稽核（Astra T16 P0）：城牆、塔樓、橋、碼頭的實例原本不管鏡頭朝向全部送出（廣場 91 段城牆有 68 段在畫外）。
    現在每段只在「主鏡頭看得到」或「會投影到主角附近的陰影範圍」時才送；鏡頭轉向或移動才重排，避免每格重算。外觀不變。 */
 const WLD2=new THREE.Vector3(),WLF=new THREE.Frustum(),WLM=new THREE.Matrix4(),WLT=new THREE.Matrix4(),WLS=new THREE.Sphere(),WLD=new THREE.Vector3(),WLX=new THREE.Vector3(),WLY=new THREE.Vector3(),WLV=new THREE.Vector3(),WLUP=new THREE.Vector3(0,1,0),WLC=[0,0,0];
-function wallLOD(force){const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
+function wallLOD(force){gateEndLOD();const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
  for(const W of[...(WALLM?WALLM.groups:[]),TOWERM,...BRM]){if(!W)continue;const L=W.last;if(!force&&L&&Math.hypot(CX-L[0],CY-L[1])<2&&WLD.x*L[2]+WLD.y*L[3]+WLD.z*L[4]>.9985&&Math.abs(sun.target.position.x-L[5])+Math.abs(sun.target.position.z-L[6])<2&&camera.projectionMatrix.elements[0]===L[7]&&camera.projectionMatrix.elements[5]===L[8])continue;   /* 視窗改大小、轉向手機時投影會變（Codex #49） */
   if(!W.last)W.last=[0,0,0,0,0,0,0,0,0];W.last[7]=camera.projectionMatrix.elements[0];W.last[8]=camera.projectionMatrix.elements[5];W.last[0]=CX;W.last[1]=CY;W.last[2]=WLD.x;W.last[3]=WLD.y;W.last[4]=WLD.z;W.last[5]=sun.target.position.x;W.last[6]=sun.target.position.z;
   if(!fr){fr=true;camera.updateMatrixWorld();WLF.setFromProjectionMatrix(WLM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -10542,39 +10558,84 @@ function gateLayout(top){
  const arches=[-1,0,1].map(i=>({x:652+pitch*i,y:center,scale:[sx,sy,8.9],skew:0}))
  for(const side of[-1,1]){
   const R=gateRamp(side,top),m=(R.base-top)/18*side
-  arches.push({x:652+side*24.2,y:center-.012,scale:[12.6/1.9,sy,8.86],skew:0},{x:R.end+side*8.75,y:R.at(8.75)-.366*sy+(side<0?.012:-.024),scale:[18.5/1.9,sy,8.82],skew:m})   // 模型的護欄比底座短一點：各節多疊 40 cm、略窄略低，接縫不露缺口也不閃
+  arches.push({x:652+side*24.2,y:center-.008,scale:[12.6/1.9,sy,8.86],skew:0},{x:R.end+side*8.75,y:R.at(8.75)-.366*sy+(side<0?.006:-.005),scale:[18.9/1.9,sy,8.82],skew:m})   // 模型的護欄比底座短一點：各節多疊 40 cm、略窄略低，接縫不露缺口也不閃
   for(const s of[-1,1])ends.push({x:R.end+side*8.4,s,dy:2.49,y:R.at(8.4)-1-2.3,scale:[19.2/1.901,4.6/1.044,4],mirror:(side<0)!==(s<0),skew:m})
  }
  return {ends,arches,
   piers:[pier(652-pitch/2,5.8,7.65),pier(652+pitch/2,5.8,7.65),pier(634.2,5.7,8.4),pier(669.8,5.7,8.4)]}
 }
-async function gateModels(n=0){try{
- const[end,...src]=await Promise.all(['WG_END','WG_ARCH','WG_PIER'].map(mdl)),plan=gateLayout(A17PH.top)
- const q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),M=new THREE.Matrix4(),K=new THREE.Matrix4(),lean=e=>K.set(1,0,0,0, e.skew||0,1,0,-(e.skew||0)*(e.x-600), 0,0,1,0, 0,0,0,1)   // 順坡：離中心每 1 m 抬升 skew
- for(const[k,list]of[plan.arches,plan.piers].entries()){
-  const parts=[];src[k].updateMatrixWorld(true);src[k].traverse(o=>{if(o.isMesh)parts.push(o)})
-  for(const part of parts){
-   const im=new THREE.InstancedMesh(part.geometry.clone(),part.material,list.length),ball=new THREE.Box3()
-   part.geometry.computeBoundingBox()
-   list.forEach((e,i)=>{M.compose(E(e.x,592,e.y),q.setFromAxisAngle(up,k?Math.PI/2:0),new THREE.Vector3(...e.scale)).premultiply(lean(e)).multiply(part.matrixWorld);im.setMatrixAt(i,M);ball.union(part.geometry.boundingBox.clone().applyMatrix4(M))})
-   im.geometry.boundingBox=ball;im.geometry.boundingSphere=ball.getBoundingSphere(new THREE.Sphere())
-   im.name='WG_'+(k?'PIER':'ARCH');im.frustumCulled=im.castShadow=im.receiveShadow=true;scene.add(im)
+// 用到整段橋身的水平距離，避免人在端牆前就換成遠景。80～90 公尺保留上一級。
+let gateEnds=null
+function gateEndLOD(){
+ if(!gateEnds)return
+ const dx=Math.max(0,Math.abs(camera.position.x-52)-48),dz=camera.position.z+42
+ const far=dx*dx+dz*dz>(gateEnds.far?80*80:90*90)
+ if(far===gateEnds.far)return
+ gateEnds.far=far
+ for(let i=0;i<gateEnds.near.length;i++){gateEnds.near[i].visible=!far;gateEnds.low[i].visible=far}
+}
+async function gateModels(n=0){
+ const group=new THREE.Group(),owned=[],near=[],low=[]
+ group.name='WG_GATE'
+ const clone=g=>{const copy=g.clone();owned.push(copy);return copy}
+ try{
+  const[end,...src]=await Promise.all(['WG_END','WG_ARCH','WG_PIER'].map(mdl)),plan=gateLayout(A17PH.top)
+  const q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),M=new THREE.Matrix4(),K=new THREE.Matrix4(),lean=e=>K.set(1,0,0,0, e.skew||0,1,0,-(e.skew||0)*(e.x-600), 0,0,1,0, 0,0,0,1)   // 順坡：離中心每 1 m 抬升 skew
+  for(const[k,list]of[plan.arches,plan.piers].entries()){
+   const parts=[];src[k].updateMatrixWorld(true);src[k].traverse(o=>{if(o.isMesh)parts.push(o)})
+   for(const part of parts){
+    const im=new THREE.InstancedMesh(clone(part.geometry),part.material,list.length),ball=new THREE.Box3()
+    part.geometry.computeBoundingBox()
+    list.forEach((e,i)=>{M.compose(E(e.x,592,e.y),q.setFromAxisAngle(up,k?Math.PI/2:0),new THREE.Vector3(...e.scale)).premultiply(lean(e)).multiply(part.matrixWorld);im.setMatrixAt(i,M);ball.union(part.geometry.boundingBox.clone().applyMatrix4(M))})
+    im.geometry.boundingBox=ball;im.geometry.boundingSphere=ball.getBoundingSphere(new THREE.Sphere())
+    im.name='WG_'+(k?'PIER':'ARCH');im.frustumCulled=im.castShadow=im.receiveShadow=true;group.add(im)
+   }
   }
+
+  end.updateMatrixWorld(true)
+  for(const mir of[false,true]){
+   const list=plan.ends.filter(e=>e.mirror===mir)
+   end.traverse(part=>{if(!part.isMesh)return
+    part.geometry.computeBoundingBox()
+    const g=clone(part.geometry),ball=new THREE.Box3()
+    if(mir){const a=g.index.array;for(let i=0;i<a.length;i+=3){const t=a[i];a[i]=a[i+1];a[i+1]=t}}   // 鏡像後三角形要反過來，正面才朝外
+    const im=new THREE.InstancedMesh(g,part.material,list.length)
+    list.forEach((e,i)=>{M.compose(E(e.x,592+e.s*e.dy,e.y),q.setFromAxisAngle(up,e.s<0?0:Math.PI),new THREE.Vector3(mir?-e.scale[0]:e.scale[0],e.scale[1],e.scale[2])).premultiply(lean(e)).multiply(part.matrixWorld);im.setMatrixAt(i,M);ball.union(part.geometry.boundingBox.clone().applyMatrix4(M))})
+    g.boundingBox=ball;g.boundingSphere=ball.getBoundingSphere(new THREE.Sphere())
+    im.name='WG_END';im.userData.mirrored=mir;im.frustumCulled=im.castShadow=im.receiveShadow=true;group.add(im);near.push(im)})
+  }
+  scene.add(group)
+  for(const m of A17PH.gate)m.visible=false
+ }catch(e){
+  scene.remove(group)
+  for(const g of owned)g.dispose()
+  console.log('gate model fail',e.message)
+  if(n<2)setTimeout(()=>gateModels(n+1),5000)
+  return
  }
- for(const m of A17PH.gate)m.visible=false
- end.updateMatrixWorld(true)
- for(const mir of[false,true]){
-  const list=plan.ends.filter(e=>e.mirror===mir)
-  end.traverse(part=>{if(!part.isMesh)return
-   part.geometry.computeBoundingBox()
-   const g=part.geometry.clone(),ball=new THREE.Box3()
-   if(mir){const a=g.index.array;for(let i=0;i<a.length;i+=3){const t=a[i];a[i]=a[i+1];a[i+1]=t}}   // 鏡像後三角形要反過來，正面才朝外
-   const im=new THREE.InstancedMesh(g,part.material,list.length)
-   list.forEach((e,i)=>{M.compose(E(e.x,592+e.s*e.dy,e.y),q.setFromAxisAngle(up,e.s<0?0:Math.PI),new THREE.Vector3(mir?-e.scale[0]:e.scale[0],e.scale[1],e.scale[2])).premultiply(lean(e)).multiply(part.matrixWorld);im.setMatrixAt(i,M);ball.union(part.geometry.boundingBox.clone().applyMatrix4(M))})
-   g.boundingBox=ball;g.boundingSphere=ball.getBoundingSphere(new THREE.Sphere())
-   im.name='WG_END';im.frustumCulled=im.castShadow=im.receiveShadow=true;scene.add(im)})
+ // 遠景和近景有相同局部座標與 UV，沿用近景材質。遠景失敗不重建已完成的水門。
+ const farGroup=new THREE.Group(),start=owned.length
+ try{
+  const model=await mdl('WG_ENDf')
+  let geo
+  model.traverse(p=>{if(p.isMesh)geo=p.geometry})
+  for(const m of near){
+   const g=clone(geo)
+   if(m.userData.mirrored){const a=g.index.array;for(let i=0;i<a.length;i+=3){const t=a[i];a[i]=a[i+1];a[i+1]=t}}
+   const im=new THREE.InstancedMesh(g,m.material,m.count)
+   im.instanceMatrix.copy(m.instanceMatrix)
+   g.boundingBox=m.geometry.boundingBox.clone();g.boundingSphere=m.geometry.boundingSphere.clone()
+   im.name='WG_ENDf';im.visible=false;im.castShadow=im.receiveShadow=true
+   farGroup.add(im);low.push(im)
+  }
+  group.add(farGroup)
+  gateEnds={near,low,far:false}
+ }catch(e){
+  group.remove(farGroup)
+  for(let i=start;i<owned.length;i++)owned[i].dispose()
+  console.log('gate far fail',e.message)
  }
-}catch(e){console.log('gate model fail',e.message);if(n<2)setTimeout(()=>gateModels(n+1),5000)}}
+}
 async function a17Models(){try{const M=A2M||await import('./dev/game/act2.mjs');
  const lv=async n=>{const c=(await mdl(n)).clone(true);c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});return c};
  const lod=(near,far,k,c,d)=>{const l=new THREE.LOD();for(const[m,dd]of[[near,0],[far,d]]){const g=new THREE.Group();g.add(m);g.scale.setScalar(k);g.position.set(-c[0]*k,-c[1]*k,-c[2]*k);l.addLevel(g,dd)}return l};
@@ -10874,8 +10935,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=60d00f1bf8')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=a9cc34aff6'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=a6cb498a27')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=edb9c1ea95'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)

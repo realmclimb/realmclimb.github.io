@@ -19,7 +19,7 @@ export function walkGate(w) {
       w.walkSlide(dir * STEP * k, side * STEP * k, 1 / 60)
       const h = w.heroFloor(P.X, P.Y, P.y + 0.05)
       // 引道以外沒有護欄，斜著推本來就會走出去；只看橋面與引道
-      if (Math.abs(P.X - 652) < 47.5) { far = Math.max(far, Math.abs(P.Y - Y)); step = Math.max(step, Math.abs(h - P.y)) }
+      if (Math.abs(P.X - 652) <= 50) { far = Math.max(far, Math.abs(P.Y - Y)); step = Math.max(step, Math.abs(h - P.y)) }
       else if (side && Math.abs(P.X - 652) >= 47.5 && (P.X - 652) * dir > 0) return { ok: true, at: P.X, far, step }
       P.y = h
     }
