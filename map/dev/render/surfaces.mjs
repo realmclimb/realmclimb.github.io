@@ -346,11 +346,10 @@ function ground(sh, s, land) {
       // 細粒從正上方投影，斜坡上會被拉長，光影又是兩像素一組，看起來像織布。越陡收得越乾淨
       close96*=mix(.10,1.,level83);
       c*=1.-.43*.6*face96*grain83/max(1.+lit83*.65+grain83*.43,.3);
-      if(close96>.01){
-        fine96=(texture2D(tDi,mat2(.6,-.8,.8,.6)*q*1.9).r-.62)*.62+(texture2D(tG,q*3.1).r-.66)*.5;
-        float lit96=relief83(vWp,normalize(vWn),fine96*.034);
-        c*=1.+close96*(lit96*(.85+.25*rich96)+fine96*.42);
-      }
+      // 取樣和微分放在整體開關裡一起算，不放在逐像素的條件裡，邊界才不會閃
+      fine96=(texture2D(tDi,mat2(.6,-.8,.8,.6)*q*1.9).r-.62)*.62+(texture2D(tG,q*3.1).r-.66)*.5;
+      float lit96=relief83(vWp,normalize(vWn),fine96*.034);
+      c*=1.+close96*(lit96*(.85+.25*rich96)+fine96*.42);
       // 石板：縫凹下去、板面微凸，留給最後一步算反光。
       slab96=max(path83,.55*vAw.y);
       groove96=cracks83;
