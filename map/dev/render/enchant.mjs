@@ -1,5 +1,6 @@
 // 附魔只消費戰鬥狀態，不計算傷害、魔力或持有時間。每個武器掛點一個通道。
 import * as shader from './enchant_shaders.mjs'
+import * as rich from './enchant_rich.mjs'
 
 export function swordSocket(sword, base, tip) {
   if (!sword?.parent || !sword.visible || sword.userData.pick) return false
@@ -46,6 +47,11 @@ function ribbon(T, uniforms, quad) {
   }))
   m.visible=m.frustumCulled=false
   m.renderOrder=8
+  // 顏色已乘透明度：亮處的火保有自己的顏色，不會在白天的草地上洗成一片白
+  const plain=m.material,sheet=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms,vertexShader:shader.ribbonVertex,fragmentShader:rich.sheetFragment,
+    blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendEquation:T.AddEquation,
+  })
   const time=new Float32Array(count), last=new T.Vector3(),p=last.clone()
   // 取歷史軌跡外緣的位置長出火舌，揮刀停止後隨原弧一起消退。
   const tongues=new T.InstancedMesh(quad,new T.ShaderMaterial({
@@ -109,11 +115,11 @@ function ribbon(T, uniforms, quad) {
     points.needsUpdate=uv.needsUpdate=true
     g.setDrawRange(0,k*6)
   }
-  return {mesh:m,tongues,step,clear(){n=0;token=null;tongues.visible=m.visible=false}}
+  return {mesh:m,tongues,step,plain,sheet,rich(on){m.material=on?sheet:plain},clear(){n=0;token=null;tongues.visible=m.visible=false}}
 }
 
 // 僅高畫質本機火劍取樣 256² 的當前畫面，不另繪場景，不取樣上一幀。
-function heatPatch(T,blade,u) {
+function heatPatch(T,blade,u,full0) {
   const xy=new T.Vector2(),p=new T.Vector3()
   // 地圖 WebGL 畫布不帶 alpha，WebGL2 從 RGB 畫布拷貝到 RGBA 會報 INVALID_OPERATION。
   const patch=new T.DataTexture(null,256,256,T.RGBFormat)
@@ -124,7 +130,7 @@ function heatPatch(T,blade,u) {
   u.warp=uniform(0)
   blade.onBeforeRender=(renderer,scene,camera)=>{
     u.warp.value=0
-    if(u.ice.value || blade.material.defines.SIMPLE || renderer.getRenderTarget())return
+    if(u.ice.value || blade.material!==full0 || renderer.getRenderTarget())return
     const {width:w,height:h}=renderer.domElement
     if(w<256||h<256)return
     p.lerpVectors(u.base.value,u.tip.value,.5).project(camera)
@@ -343,12 +349,17 @@ export function createEnchantFX(T,scene,contact) {
   function slot(local){
     const base=new T.Vector3(),tip=base.clone()
     const u={clock:uniform(0),base:uniform(base),tip:uniform(tip),ice:uniform(0),
-      width:uniform(.032),level:uniform(0),pulse:uniform(0)}
+      width:uniform(.032),level:uniform(0),pulse:uniform(0),vBase:uniform(base.clone()),vTip:uniform(tip.clone())}
     const material=defines=>new T.ShaderMaterial({
       defines,uniforms:u,transparent:true,depthWrite:false,
       vertexShader:shader.bladeVertex,fragmentShader:shader.bladeFragment,
     })
     const full=material(local?{HEAT:1}:{}),simple=material({SIMPLE:1})
+    const volume=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,side:T.DoubleSide,
+      vertexShader:rich.volumeVertex,fragmentShader:rich.volumeFragment,
+      blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendEquation:T.AddEquation})
+    const frost=rich.crystals(T),lastBase=base.clone(),lastTip=tip.clone(),speed=tip.clone()
+    group.add(frost.mesh)
     const blade=new T.Mesh(quad,full)
     blade.frustumCulled=false
     blade.renderOrder=9
@@ -360,7 +371,7 @@ export function createEnchantFX(T,scene,contact) {
     steel.matrixAutoUpdate=false
     steel.frustumCulled=false
     steel.renderOrder=10
-    const patch=local?heatPatch(T,blade,u):null
+    const patch=local?heatPatch(T,blade,u,full):null
     const trail=ribbon(T,u,quad),light=surface(T,quad)
     group.add(blade,trail.mesh,light,steel,trail.tongues)
     const previous=tip.clone(),grip=base.clone(),tangent=tip.clone()
@@ -382,7 +393,7 @@ export function createEnchantFX(T,scene,contact) {
       return true
     }
     function hide(){
-      blade.visible=light.visible=steel.visible=positioned=false
+      blade.visible=light.visible=steel.visible=positioned=frost.mesh.visible=false
       steel.geometry=quad
       trail.clear()
     }
@@ -424,7 +435,19 @@ export function createEnchantFX(T,scene,contact) {
       }
       positioned=blade.visible=true
       steel.visible=steel.visible && tier===2
-      blade.material=tier===2?full:simple
+      // 超高、極限：自己與最近兩人用體積火焰、立體冰晶
+      const deep=tier===2 && scene.userData.fxTier>0
+      blade.material=deep?volume:tier===2?full:simple
+      trail.rich(deep)
+      if(deep){
+        const k=1-Math.exp(-dt*16)
+        if(dt>0 && lastTip.distanceToSquared(tip)<9){
+          u.vBase.value.lerp(speed.subVectors(base,lastBase).divideScalar(dt).clampLength(0,9),k)
+          u.vTip.value.lerp(speed.subVectors(tip,lastTip).divideScalar(dt).clampLength(0,14),k)
+        }
+        if(ice && last?.children[0])frost.step(last,level,clock);else frost.mesh.visible=false
+      }else frost.mesh.visible=false
+      lastBase.copy(base);lastTip.copy(tip)
       u.level.value=level
       u.pulse.value=1-Math.abs(level*2-1)
       u.clock.value=clock
@@ -441,9 +464,9 @@ export function createEnchantFX(T,scene,contact) {
       }
       if(tier===2 || local || (!low && s.distance<18)){
         if(opening && s.seed)trail.step(0,s.kind,s.token,grip,previous,false)
-        trail.step(dt,opening?s.kind:0,s.token,base,tip,tier===2,s.seed)
+        trail.step(dt,opening?s.kind:0,s.token,base,tip,tier===2 && !deep,s.seed)
         elapsed+=dt
-        const gap=s.kind?.022:ice?.086:.036
+        const gap=(s.kind?.022:ice?.086:.036)*(deep?.45:1)
         if(elapsed>gap && opening && level>.45){
           elapsed%=gap
           tmp.lerpVectors(base,tip,s.kind?.95: .18+.79*((clock*9.13)%1))
@@ -455,7 +478,8 @@ export function createEnchantFX(T,scene,contact) {
       group.remove(blade,light,trail.mesh,steel,trail.tongues)
       trail.tongues.dispose()
       trail.tongues.material.dispose()
-      for(const m of [full,simple,steel.material,trail.mesh.material,trail.mesh.geometry,light.material,patch])m?.dispose()
+      frost.dispose();group.remove(frost.mesh)
+      for(const m of [full,simple,volume,trail.plain,trail.sheet,steel.material,trail.mesh.material,trail.mesh.geometry,light.material,patch])m?.dispose()
     }
     const s={set,sample,step,dispose,local,base,clip:null,serial:null,action:0,tier:0,kind:0,token:null,distance:0,floor:0,ready:false,
       get active(){return !!element},get enabled(){return opening?element:null}}
