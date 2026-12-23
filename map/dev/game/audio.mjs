@@ -13,7 +13,7 @@ const BASE = new URL('../../../assets/audio/', import.meta.url).href
 const MAP = new URL('../../', import.meta.url).href
 const url = (file) => (file.startsWith('~/') ? MAP + (globalThis.rcVersioned?.(file.slice(2)) ?? file.slice(2)) : BASE + file)
 
-export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => false, pursued = () => false, spot = () => null, bossTrack = () => null, calm = () => false, pos = () => null, riverDist = () => Infinity, weather = () => null, shelter = () => 0 }) {
+export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => false, pursued = () => false, spot = () => null, night = () => false, bossTrack = () => null, calm = () => false, pos = () => null, riverDist = () => Infinity, weather = () => null, shelter = () => 0 }) {
   let idx = null
   const bufs = {}
   const last = {}
@@ -282,6 +282,10 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     gate: { file: '~/bgm/act2_water_gate_ancient_full.mp3', gain: 1, title: 'Echoes Beneath the Old Gate' },
     // 艾柏城（白天）＝Ember Harbor Market：比兩首原野曲明亮，響度對齊後再壓 1 dB 免得城裡聽起來比較吵
     town: { file: '~/bgm/town_ember_harbor_full.mp3', gain: 0.89, title: 'Lanterns and Market Voices' },
+    // 12-23 22:02 艾柏城（夜晚）：製作人 Suno，181 秒。遊戲時間入夜到黎明前，人在城裡時換成這首
+    town_night: { file: '~/bgm/town_night_full.mp3', gain: 0.89, title: 'Harbor Lamps After Dark' },
+    // 12-23 22:12 瑞德灣・霍姆洲（蘆葦濕地與河中小島，第三幕主場）：製作人 Suno，204 秒
+    reed: { file: '~/bgm/act3_reed_bay_full.mp3', gain: 1, title: 'Where the Reeds Remember' },
     // 戰鬥曲（一般野獸）＝Fangs in the Grass
     battle: { file: '~/bgm/battle_fangs_in_the_grass_full.mp3', gain: 1, title: 'Fangs in the Tall Grass' },
     // 12-17 21:00 第二首一般戰鬥曲 Steel and Wildblood（製作人 Suno，68 秒，第一秒就進入戰鬥節奏、起伏平穩、最後一記重擊收尾）
@@ -311,7 +315,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   const ZONE_MUSIC = {
     艾柏城: 'town',
     薩洛坡: 'salo', '葛雷高地・惠斯崖': 'salo', 邊界山: 'salo', 法倫谷: 'salo', 界門谷: 'salo', 迷斯林: 'salo',
-    梅朵原: 'meadow', 波默園: 'east', 克雷渡: 'east', '瑞德灣・霍姆洲': 'meadow',
+    梅朵原: 'meadow', 波默園: 'east', 克雷渡: 'east', '瑞德灣・霍姆洲': 'reed',
     諾德水道: 'meadow', 貝洛池: 'meadow', 河口: 'meadow', 艾柏環道: 'meadow',
     艾柏河: null,
   }
@@ -380,7 +384,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   async function prefetchMusic(first) {
     if (prefetching) return
     prefetching = true
-    const order = [first, 'battle', 'battle2', 'elite', 'town', 'meadow', 'east', 'salo', 'laite', 'gate', 'ending']
+    const order = [first, 'battle', 'battle2', 'elite', 'town', 'town_night', 'meadow', 'east', 'reed', 'salo', 'laite', 'gate', 'ending']
     for (const k of [...new Set(order)]) {
       const f = MAP_TRACKS[k]?.file
       if (!f) continue
@@ -790,7 +794,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     if (zr) lastRegion = zr
     const region = zr ?? lastRegion
     // 城內交任時可能還有交戰計時，禁戰曲依實際區域判斷。
-    const z = story || spot() || region
+    const z = story || spot() || (region === 'town' && night() ? 'town_night' : region)
     // 登場對峙結束後，夜鉤猞追來就算交戰，不必等玩家出招或受傷。
     const allowed = !(M.noCombatIn || []).includes(region)
     const boss = allowed && elite()
