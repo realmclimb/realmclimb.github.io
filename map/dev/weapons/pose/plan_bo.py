@@ -14,7 +14,7 @@ TOUCH = {'arrow': ('handR', 'handL'), 'trial-arrow': ('handR', 'handL')}
 
 # ---------- 弓的形狀 ----------
 TURN, BRACE, TIP = 12, .195, .531      # 弓面比前臂偏外 12 度，弦才不會刮到前臂；弦離握把；弓弦端點高度
-LIFT, SIDE_X = .062, .036      # 箭搭在拳頭上緣、弓把側面
+LIFT, SIDE_X = .076, .038      # 箭搭在拳頭上緣、弓把側面
 def ln(deg): a = R(deg); return np.column_stack(((-np.cos(a), -np.sin(a), 0), (0, 0, 1), (-np.sin(a), np.cos(a), 0)))
 G = mat(ln(TURN), PALM)      # 弓相對左手骨（弓：Y＝上弓臂，Z＝射出方向）
 HOOK = V3(-.046, .092, .004)      # 右手勾弦處（右手骨座標）：食指與中指之間
@@ -128,6 +128,7 @@ def shoot(kit, key, clip, F0, base):
     K = [ease((t - pullt) / max(.05, rel - .03 - pullt)) * (1 - ease((t - rel - .14) / .26)) for t in sec]; T = [aimed(W, k) for W, k in zip(F, K)]
     L_, e = trail(kit, F, 'L', lambda i: left_goal(F[i], T[i][2]), LARM, limit={**SHO, **WRIST}, keep=.015); L_ = flat(F, nudge_left(kit, F, flat(F, L_, 'L', kit.sex, 9, False, WRIST), False, times=1), 'L', kit.sex, 2, False, WRIST)
     # 右手路線
+    L_ = [{**q, 'b': max(q['b'], 4.)} for q in L_]      # 手肘不反折
     ir = next(i for i, t in enumerate(sec) if t >= rel); Nr, Ar = T[ir][0], T[ir][1]; grab, back = rel + .24, rel + .46; bag = lambda W: (lambda b: b[:3, 3] + b[:3, 1] * .42)(kit.hang(W, 'trial-bag'))
     def spot(i):
         t = sec[i]; N0, A, B = T[i]

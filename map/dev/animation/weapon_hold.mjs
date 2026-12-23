@@ -12,7 +12,7 @@ const SHAPE = {
   shield: [-0.1, 0.08].flatMap((x) => [-0.1, 0, 0.1].map((y) => [x, y, -0.105, 0.022])), // 盾背皮件；盾板另外算（見 plate）
   staff: [...span(-0.55, 0.5, 21, (z) => [0, 0, z, 0.024]), [0, 0, 0.6, 0.06], [0, 0, 0.7, 0.06]],
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
-  bow: [...span(-0.55, 0.55, 20, (y) => [0, y, -0.627 * y * y, 0.024]), ...span(0, 0.38, 6, (z) => [0.036 + 0.1 * z, 0.062 + 0.2 * z, z, 0.02])], // 弓臂、搭在弦上的箭
+  bow: [...span(-0.55, 0.55, 20, (y) => [0, y, -0.627 * y * y, 0.024]), ...span(0, 0.38, 6, (z) => [0.038 + 0.1 * z, 0.076 + 0.05 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
 const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.215, SLEEVE = 0.055, BOOT = 0.085, PELVIS = 0.115, CHEST = 0.12, ASIDE = 0.45, HASTE = 30 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、每秒轉幾弧度
 const TAIL = -0.566, GRASP = 0.23, PLANT = [0.25, 0.58] // 杖尾、拄杖時掌心在杖上的位置；走路時杖尾著地的時段（plan_st.py 的 planted）
@@ -155,7 +155,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     tug = !nock ? 0 : fresh ? 1 : Math.min(1, tug + dt / DRAG)
     fetch = nock && (tug < 1 || (fetch && k < 1))
     if (fetch) { // 往後拉的進度不超過換動作的進度：手還在身側時，箭不會從腰邊橫過
-      hit.copy(hook).applyMatrix4(arms[7].matrixWorld); rod.set(0, 0, -STRING.back).applyMatrix4(bow.o.matrixWorld)
+      hit.copy(hook).applyMatrix4(arms[7].matrixWorld); rod.set(0, HOOK.lift, -STRING.back).applyMatrix4(bow.o.matrixWorld)
       const s = tug < MEET ? tug / MEET : (tug - MEET) / (1 - MEET), w = s * s * (3 - 2 * s)
       if (tug < MEET) aim.lerpVectors(hit, rod, w)
       else aim.lerpVectors(rod, hit, Math.min(w, k * k))
