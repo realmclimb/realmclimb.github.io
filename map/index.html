@@ -1915,11 +1915,18 @@ function buildObjects(){
    // 12-23 換成製作人建好的棚屋 HU1（門高約 2.4 m、牆寬 4.3 m，碰撞沿用同尺寸的盒子）；模型載不到就看得到原本的簡單版
    const g=house(X,Y,4.5,4,2.4,a,mats.roof2);PLACE.push({k:'HU1',X,Y,a,g,fb:()=>{}})}}
  // 法倫谷巨倒木（橫跨伯恩溪，12-23 換成照製作人定稿建的 LOG1）
- for(const g of LOGS){const S=LOG_S,top=u=>g.h+g.k*u,c=Math.cos(g.a),k=Math.sin(g.a);PLACE.push({k:'LOG1',X:g.x,Y:g.y,log:g,fb:()=>{const m=sh(new THREE.Mesh(new THREE.CylinderGeometry(1.4,1.65,46*S,12),mats.wood));m.position.copy(E(g.x,g.y,g.h-1.6));m.rotation.set(0,g.a,Math.PI/2+Math.atan(g.k),'YZX');scene.add(m)}});
+ for(const g of LOGS){const S=LOG_S,top=u=>g.h+g.k*u,c=Math.cos(g.a),k=Math.sin(g.a);const stumps=[[-7.1,1.7,.33,-.5,.9],[-6.5,1.75,.28,.6,1.5],[-5.87,1.82,.25,1.2,2.12],[9.1,-1.7,.33,-.5,.7],[9.9,-1.82,.25,.4,1.45]];
+  const fallback=new THREE.Group();scene.add(fallback);
+  const part=(mesh,u,v,y)=>{const [X,Y]=logAt(g,u,v);mesh.position.copy(E(X,Y,top(u)+y));fallback.add(sh(mesh));return mesh};
+  part(new THREE.Mesh(new THREE.CylinderGeometry(1.42,1.68,44*S,12),mats.wood),0,0,-1.57).rotation.set(0,g.a,Math.atan(g.k)-Math.PI/2,'YZX');
+  part(new THREE.Mesh(new THREE.BoxGeometry(44*S,.22,2.64),mats.wood),0,0,-.11).rotation.set(0,g.a,Math.atan(g.k),'YXZ');
+  // 兩根枝樁沿碰撞分段，保留走道淨寬。
+  for(const[q,z,r,y0,y1]of stumps)part(new THREE.Mesh(new THREE.CylinderGeometry(.88*r*S,1.1*r*S,(y1-y0)*S,8),mats.wood),q*S,-z*S,(y0+y1)*S/2);
+  PLACE.push({k:'LOG1',X:g.x,Y:g.y,log:g,g:fallback,fb:()=>{fallback.visible=true}});
   // 樹幹每 2 m 一段，上下緣照模型量：走在谷底可以從下面穿過
   for(let q=-22;q<22;q+=2){const n=(q+22)/44,u=(q+1)*S,[X,Y]=logAt(g,u);colBox(X,Y,g.a,S+.03,L(1.86,1.56,n)*S,top(u)-.22,top(u)-L(3.8,3.15,n)*S,1)}
   // 兩根折斷的枝樁斜著長，分段擋人
-  for(const[q,z,rr,y0,y1]of[[-7.1,1.7,.33,-.5,.9],[-6.5,1.75,.28,.6,1.5],[-5.87,1.82,.25,1.2,2.12],[9.1,-1.7,.33,-.5,.7],[9.9,-1.82,.25,.4,1.45]]){const[X,Y]=logAt(g,q*S,-z*S);colCircle(X,Y,rr*S,top(q*S)+y1*S,top(q*S)+y0*S)}
+  for(const[q,z,rr,y0,y1]of stumps){const[X,Y]=logAt(g,q*S,-z*S);colCircle(X,Y,rr*S,top(q*S)+y1*S,top(q*S)+y0*S)}
   // 根盤的粗根（模型座標：前後、右側、上下），翹起的根擋人，主根那塊頂面和土臺接平
   for(const[x0,x1,z0,z1,y0,y1]of[[-26.8,-22,-.25,3,-1.5,2.3],[-26.7,-22,.3,4.8,-2.9,.5],[-26.8,-22,.1,4.2,-6.1,-1.9],[-26.9,-22,-1.5,2.1,-6.9,-2.3],[-26.7,-22,-4.6,-.5,-5.3,-2.2],[-26.8,-22,-4.6,-.8,-2.9,1],[-26.8,-22,-3.7,.2,-1.1,3.1],[-22.8,-18,-2.4,2.4,-5.3,-.34]]){
    const u=(x0+x1)/2*S,v=-(z0+z1)/2*S,[X,Y]=logAt(g,u,v);colBox(X,Y,g.a,(x1-x0)/2*S,(z1-z0)/2*S,top(u)+y1*S,top(u)+y0*S)}
@@ -1928,9 +1935,18 @@ function buildObjects(){
   let e=22*S+1.2;while(e<26&&gridH(...logAt(g,e))<top(22*S)-.1)e+=.2;
   const near=logAt(g,22*S-.9),far=logAt(g,e+.3);boardwalk(...far,...near,2.2,gridH(...far)+.06,top(22*S-.9)+.07)}
  // 沉船（12-23 換成製作人建好的 D95）：斷尾沉在貝洛池底，船頭翹出水面。中潮甲板剛好露出，低潮露半艘，高潮只剩船頭
- {const g=new THREE.Group(),b=gridH(618,742)-.25,a=.5,c=Math.cos(a),k=Math.sin(a);scene.add(g);PLACE.push({k:'D95',X:618,Y:742,a,b,g,fb:()=>{}});
+ {const g=new THREE.Group(),b=gridH(618,742)-.25,a=.5,c=Math.cos(a),k=Math.sin(a);scene.add(g);PLACE.push({k:'D95',X:618,Y:742,a,b,g,fb:()=>{g.visible=true}});
   // 沿船身分段：[離中心, 偏左右, 半長, 半寬, 頂]，由模型截面量出
-  for(const[u,v,hl,hw,h]of[[-7.42,.23,.33,.72,6.3],[-6.75,-.07,.35,1.34,6],[-6,-.15,.4,1.92,5.6],[-5.15,-.14,.45,2.42,5],[-3.95,-.13,.75,3,4.4],[.15,0,3.35,3.22,4.2],[4.55,.05,1.05,3.09,4.2],[6.25,.08,.65,2.95,4.2],[7.33,.06,.42,2.63,4.2]])colBox(618+u*c-v*k,742+u*k+v*c,a,hl,hw,b+h)}
+  const hull=[[-7.42,.23,.33,.72,6.3],[-6.75,-.07,.35,1.34,6],[-6,-.15,.4,1.92,5.6],[-5.15,-.14,.45,2.42,5],[-3.95,-.13,.75,3,4.4],[.15,0,3.35,3.22,4.2],[4.55,.05,1.05,3.09,4.2],[6.25,.08,.65,2.95,4.2],[7.33,.06,.42,2.63,4.2]];
+  g.position.copy(E(618,742,b));g.rotation.y=a;
+  for(const[u,v,hl,hw,h]of hull){
+   colBox(618+u*c-v*k,742+u*k+v*c,a,hl,hw,b+h);
+   const plank=sh(new THREE.Mesh(new THREE.BoxGeometry(hl*2, .2, hw*2),mats.wood));
+   plank.position.set(u,h-.1,-v);g.add(plank);
+   const keel=sh(new THREE.Mesh(new THREE.CylinderGeometry(1,.55,h-.2,4,1,false,Math.PI/4),mats.wood));
+   keel.scale.set(hl*Math.SQRT2,1,hw*Math.SQRT2);keel.position.set(u,(h-.2)/2,-v);g.add(keel)
+  }
+ }
  // 潮位柱、觀測台、白石拱、三柱杉、風車
  for(const[x,y]of[[632,224],[668,462],[760,600],[836,866]]){const ms=[cyl(x,y,gridH(x,y)-2,.45,7,mats.white)];for(let k=0;k<6;k++)ms.push(box(x,y,gridH(x,y)-1+k,.95,.95,.06,mats.dark));PH.tide.push({x,y,ms})}
  {const b=gridH(585,352);PH.obs.push(deck(580,352,592,352,8,b+1,b+1,mats.wood,true,.4));for(const[dx,dy]of[[-5,-3.5],[5,-3.5],[-5,3.5],[5,3.5]])PH.obs.push(cyl(585+dx,352+dy,b-1,.25,2.2,mats.pole))}
@@ -7268,7 +7284,16 @@ async function streamBuildings(progress,requireModel=()=>{},route=null){
   else later.push(s)
  }
  const install=async s=>{
-  try{s.tpl=await mdl(s.n);for(const swap of s.slots)swap()}
+  try{
+   for(let attempt=0;;attempt++){
+    try{s.tpl=await mdl(s.n);break}
+    catch(e){
+     if(!/^(LOG1|D95)f?$/.test(s.n)||attempt>=2)throw e;
+     await new Promise(resolve=>setTimeout(resolve,250*(attempt+1)))
+    }
+   }
+   for(const swap of s.slots)swap()
+  }
   catch(e){console.log('model fail',s.n,e.message)}
   finally{s.slots=null;headers.delete(s.n)}
  };
@@ -7306,7 +7331,10 @@ function mdl(n){
  if(MREG[n])return MREG[n];
  const request=gate(async()=>{const t=await (headers.get(n)??modelText(n));mBytes+=t.length;
   return (await parseLevel('m/'+n+'.json',t)).scene},'m/'+n);
- return MREG[n]=request.then(sc=>toPhong(sc,n))
+ const job=request.then(sc=>toPhong(sc,n));
+ MREG[n]=job;
+ job.catch(()=>{if(MREG[n]===job)delete MREG[n]});
+ return job
 }
 // 地圖其他東西是 Lambert＋線性輸出，模型改成同一套光照（Phong 不反光，保留法線貼圖）
 function toPhong(root,n){root.traverse(o=>{if(!o.isMesh)return;const s=o.material;const m=new THREE.MeshPhongMaterial({map:s.map,specular:0x000000,shininess:0});if(s.alphaTest>0){m.alphaTest=s.alphaTest;m.side=THREE.DoubleSide}   // 蕨葉這類鏤空片
@@ -7343,10 +7371,25 @@ const PROPXY=[];   // 12-12 晚 每個放下的模型（位置＋大約半徑）
 function placeM(tpl,o){const bb=tpl.userData.bb,sz=bb.getSize(new THREE.Vector3());const k=o.s??o.h/sz.y;const ky=o.sy??k;if(o.feet)for(const[a,b,r]of o.feet)PROPXY.push([o.X+a,o.Y+b,r]);else if(o.X!==undefined&&o.Y!==undefined)PROPXY.push([o.X,o.Y,Math.max(sz.x,sz.z)*k*.5]);
  planSite(tpl,o);
  const farProp=o.lod&&o.lod[o.lod.length-1][0]===null?o.lod[o.lod.length-2][0]:null;
- const mk=t=>{const g=new THREE.Group();streamSlot(t,model=>{const c=model.clone();
+ // 近模先到也要填滿其餘空槽，否則鏡頭拉遠會消失。回收近模時只撤下借用的副本。
+ let obj;
+ const waiting=o.fallback?new Map():null;
+ const restore=()=>{if(waiting?.size){
+  for(const g of waiting.keys())g.clear();
+  o.fallback.visible=true
+ }};
+ const mk=t=>{const g=new THREE.Group();
+  if(waiting&&t.stream)waiting.set(g,true);
+  streamSlot(t,model=>{const c=model.clone();
   if(t===farProp&&(!t.stream||!t.stream.other||model===t.stream.tpl))c.traverse(o=>{if(o.isMesh)o.material.userData.farProp=true});
-  c.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);g.clear();g.add(c);detail?.changed(obj)});return g};
- let obj;if(o.lod){obj=new THREE.LOD();for(const[t,d]of o.lod){if(t&&t.lazy){const g=new THREE.Group();g.add(mk(t.mid));const z=LAZY[t.lazy]||(LAZY[t.lazy]={n:t.lazy,mid:t.mid,d:t.d,slots:[],st:0});z.slots.push({g,mk,mid:g.children[0],d:t.d,X:o.X,Y:o.Y,y:0});obj.addLevel(g,d)}else obj.addLevel(t?mk(t):new THREE.Group(),d)}modelLevels.push({lod:obj,levels:o.lod});applyModelLevels(obj,o.lod)}else obj=mk(tpl);
+  c.position.set(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);g.clear();g.add(c);
+  if(waiting){
+   waiting.delete(g);
+   if(!t.stream)for(const target of waiting.keys()){target.clear();target.add(c.clone())}
+   if(!waiting.size||!t.stream)o.fallback.visible=false
+  }
+  if(obj)detail?.changed(obj)});return g};
+ if(o.lod){obj=new THREE.LOD();for(const[t,d]of o.lod){if(t&&t.lazy){const g=new THREE.Group();g.add(mk(t.mid));const z=LAZY[t.lazy]||(LAZY[t.lazy]={n:t.lazy,mid:t.mid,d:t.d,slots:[],st:0});z.slots.push({g,mk,restore,mid:g.children[0],d:t.d,X:o.X,Y:o.Y,y:0});obj.addLevel(g,d)}else obj.addLevel(t?mk(t):new THREE.Group(),d)}modelLevels.push({lod:obj,levels:o.lod});applyModelLevels(obj,o.lod)}else obj=mk(tpl);
  if(o.house||o.landmark){
   if(o.landmark)LAZY[o.landmark+'n'].landmark=true
   houseSlots.push({lod:obj,name:o.house||o.landmark,landmark:!!o.landmark,mk,base:obj.levels[0].object,far:obj.levels[1].object})
@@ -7456,7 +7499,7 @@ function trimNear(){
   const z=lazyCold.values().next().value;
   lazyCold.delete(z);lazyBytes-=z.bytes;
   // 重用首次登記的中模節點。即使暫時脫離場景，streamSlot 仍會補齊遲到的中模。
-  for(const sl of z.slots){detail?.changed(sl.g.parent);sl.g.clear();sl.g.add(sl.mid)}
+  for(const sl of z.slots){detail?.changed(sl.g.parent);sl.g.clear();sl.g.add(sl.mid);sl.restore?.()}
   z.tpl.traverse(o=>{if(o.isMesh){textureLevels?.forget(o.material.map);textureLevels?.forget(o.material.normalMap);o.geometry.dispose();o.material.map?.dispose();o.material.normalMap?.dispose();o.material.dispose()}});
   z.warm=null;z.tpl=null;delete MREG[z.n];z.st=0
  }
@@ -7472,7 +7515,7 @@ function requestNear(z,spawn){
  }).finally(()=>{lazyBusy--});
  if(spawn)hqTrack(task);
  task.catch(e=>{
-  console.log('near fail',z.n,e.message);delete MREG[z.n];z.fails=(z.fails||0)+1;
+  console.log('near fail',z.n,e.message);z.fails=(z.fails||0)+1;
   z.st=z.fails>=3?-1:0;z.retry=performance.now()+30000*z.fails
  })
 }
@@ -7920,9 +7963,9 @@ async function placeModels(){
   else if(p.k==='L6G'&&got.L6G){placeM(got.L6G,{X:p.X,Y:p.Y,rot:0,h:39.9,lod:[[got.L6G,0],[got.L6Gf||got.L6G,170]],feet:[[-21,-3,8],[-21,3,8],[21,-3,8],[21,3,8]],drop:.6});p.g.visible=false
    // 首通前界門關著：兩扇石門 L6D、鏡像的 L6E（共用貼圖）左右對稱，中間留 0.7 m 的縫，後面的光從縫裡透出來（界門光縫）
    for(const[o,n]of[[-1,'L6D'],[1,'L6E']])if(got[n])placeM(got[n],{X:p.X+o*7.1,Y:p.Y,rot:0,s:13.85,sy:14.4,lod:[[got[n],0],[got[n+'f']||got[n],150]],feet:[[-4,0,2],[0,0,2],[4,0,2]],drop:.6})}
-  else if(p.k==='D95'&&got.D95){placeM(got.D95,{X:p.X,Y:p.Y,rot:p.a,h:6.32,y:p.b,lod:[[got.D95,0],[got.D95f||got.D95,70]]});p.g.visible=false}
+  else if(p.k==='D95'&&got.D95){placeM(got.D95,{fallback:p.g,X:p.X,Y:p.Y,rot:p.a,h:6.32,y:p.b,lod:[[got.D95,0],[got.D95f||got.D95,70]]})}
   else if(p.k==='LOG1'&&got.LOG1){const g=p.log,bb=got.LOG1.userData.bb,t=Math.atan(g.k),c=bb.getCenter(new THREE.Vector3()).setY(bb.min.y).multiplyScalar(LOG_S).applyEuler(new THREE.Euler(0,g.a,t,'YXZ'));
-   placeM(got.LOG1,{X:g.x+c.x,Y:g.y-c.z,rot:g.a,tilt:t,s:LOG_S,y:g.h+c.y,lod:LV('LOG1',38,110),feet:[[-22,0,3.4],[21.5,0,1.6]].map(([u,v,r])=>{const q=logAt(g,u,v);return[q[0]-g.x-c.x,q[1]-g.y+c.z,r]})})}
+   placeM(got.LOG1,{fallback:p.g,X:g.x+c.x,Y:g.y-c.z,rot:g.a,tilt:t,s:LOG_S,y:g.h+c.y,lod:LV('LOG1',38,110),feet:[[-22,0,3.4],[21.5,0,1.6]].map(([u,v,r])=>{const q=logAt(g,u,v);return[q[0]-g.x-c.x,q[1]-g.y+c.z,r]})})}
   else if(p.k==='L6P'&&got.L6P){placeM(got.L6P,{X:p.X,Y:p.Y,rot:(p.X*7+p.Y*3)%6.283,h:9.6,lod:[[got.L6P,0],[got.L6Pf||got.L6P,70]],drop:1});p.g.visible=false}
   else if(p.k==='FL5'&&got.FL5){placeM(got.FL5,{X:p.X,Y:p.Y,rot:Math.PI/2,h:14.6,lod:[[got.FL5,0],[got.FL5f||got.FL5,120]],feet:[[0,-8.5,3.1],[0,8.5,3.1]],drop:1.5});p.g.visible=false}
   else if(p.k==='W3'&&got.W3){const L=got.W3f?[[got.W3,0],[got.W3f,85]]:null;const rot=[0,Math.PI/2,Math.PI,-Math.PI/2][p.i%4];
