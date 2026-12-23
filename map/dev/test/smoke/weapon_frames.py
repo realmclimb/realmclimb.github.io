@@ -27,7 +27,7 @@ KIT = '''()=>{const d=__dbg,C=d.CB;for(const m of d.MOBS){m.X=m.hx=1100;m.Y=m.hy
   window.tap=c=>{K('keydown',c);K('keyup',c)};window.go=n=>{for(let i=0;i<n;i++)d.frame(1,1/60)};
   // 這一格畫面上看得到的武器：原本的劍算 sw，其他照零件名字
   const up=o=>{for(;o;o=o.parent){if(!o.visible)return false;if(o===d.scene)return true}return false};
-  window.seen=()=>{const a=[];if(C.sword&&up(C.sword))a.push('sw');d.heroRoot.traverse(o=>{if(o.name.startsWith('trial-')&&up(o))a.push(o.name)});return a.sort().join('+')};
+  window.seen=()=>{const a=[];if(C.sword&&up(C.sword))a.push('sw');d.heroRoot.traverse(o=>{if(o.name.startsWith('trial-')&&up(o))a.push(o.name)});return a.filter(n=>n!=='trial-arrow'||!a.includes('trial-bow')).sort().join('+')};   // 弦上的箭跟著姿勢出現、收起，屬於弓；沒有弓卻露出箭照樣算不過
   window.wear=(a,b)=>{const L=__inv.arms;if(L.on)L.toggle();L.put(1,'');if(L.kind()!==a)L.put(0,a);if(b)L.put(1,b);C.engagedT=1e4;C.st=100};
   window.st=()=>({hand:__inv.arms.kind(),p:C.blade.p,seen:seen(),shown:__mpHost.weaponTrial.choice});go(20)}'''
 

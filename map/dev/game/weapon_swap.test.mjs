@@ -167,3 +167,22 @@ test('另一把武器先載好：換了武器或換了性別都要重載，換�
   for (const [o, s] of [['gs', 'm'], ['gs', 'm'], ['gs', 'f'], ['sw', 'f'], ['tw', 'f'], ['', 'f']]) { S.sex = s; step(o) }
   assert.deepEqual(got, ['gsm', 'gsf', 'twf'])
 })
+test('握拳手形同一把只解一次：換來換去不重解；先解另一把不動身上穿的；最多留兩把；身體換了就作廢', async () => {
+  const { gripStore } = await import('../animation/weapon_trial.mjs')
+  let live = 0, solved = []
+  const geo = () => ({ dispose() { this.gone = true; live-- } }), quat = () => ({ v: 0, clone() { return { v: this.v } }, copy(q) { this.v = q.v } })
+  const person = () => {
+    const bones = ['Spine2', 'RightHandIndex1'].map((n) => ({ isBone: true, name: 'mixamorig' + n, quaternion: quat() })), mesh = { name: 'Mesh_0', skeleton: {}, geometry: geo() }
+    return { mesh, bones, traverse: (f) => [mesh, ...bones].forEach(f), getObjectByName: () => mesh }
+  }
+  const g = gripStore((T, root, b, sex, kind, body) => { solved.push(kind); body.geometry = geo(); live++; b.RightHandIndex1.quaternion.v = 9; if (kind === 'bad') throw Error('x'); return kind })
+  const a = person(), base = a.mesh.geometry, use = (k) => { a.mesh.geometry = base; const m = g.get(null, a, 'm', k); assert.equal(a.mesh.geometry, base); a.mesh.geometry = m.geometry; return m }
+  const gs = use('gs'); g.warm(null, a, 'm', 'tw')
+  assert.equal(a.mesh.geometry, gs.geometry); assert.equal(a.bones[1].quaternion.v, 0)      // 手上那把照樣穿著，手指骨也還原
+  for (const k of ['tw', 'gs', 'tw', 'gs']) use(k)
+  assert.deepEqual(solved, ['gs', 'tw']); assert.equal(use('gs'), gs)
+  g.warm(null, a, 'm', 'st'); assert.deepEqual([g.has('gs'), g.has('tw'), g.has('st'), live, !!gs.geometry.gone], [true, false, true, 2, false])      // 正穿著的不會被清掉
+  a.mesh.geometry = base; assert.throws(() => g.get(null, a, 'm', 'bad')); assert.equal(a.mesh.geometry, base); assert.equal(live, 2)
+  const b = person(); g.get(null, b, 'f', 'gs'); assert.equal(live, 1); assert.equal(solved.at(-1), 'gs')
+  g.dispose(); assert.equal(live, 0)
+})

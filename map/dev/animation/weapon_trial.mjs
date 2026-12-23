@@ -117,7 +117,7 @@ function hairClearance(T, head, blade) {
   } }
 }
 
-function attach(T, owner, root, sex, kind, clip) {
+function skeleton(root) {
   const bones = {},
     changed = []
   root.traverse((o) => {
@@ -126,9 +126,61 @@ function attach(T, owner, root, sex, kind, clip) {
     bones[name] = o
     if (/^(Left|Right)(Shoulder|Arm|ForeArm|Hand)/.test(name)) changed.push([o, o.quaternion.clone()])
   })
-  const body = root.getObjectByName('Mesh_0'),
-    base = body?.geometry
-  if (!body?.skeleton || !bones.Spine2 || !bones.RightHandIndex1) throw Error('此角色沒有試用所需的手指骨')
+  return { bones, changed, body: root.getObjectByName('Mesh_0') }
+}
+
+// 握拳的手指形狀要解十幾萬次邊長，換手當格才算會頓一下。同一個身體、同一種武器只解一次，
+// 最多留兩種（主、副武器）。身體網格換掉就作廢；dispose 之後不可再用。
+export function gripStore(solve = hands) {
+  let body, base
+  const made = new Map()
+  const free = (kind) => {
+    made.get(kind)?.geometry.dispose()
+    made.delete(kind)
+  }
+  // 呼叫前身體要是原本的網格；做完也還是原本的網格
+  function get(T, root, sex, kind, worn = null) {
+    const { bones, changed, body: b } = skeleton(root)
+    if (!b?.skeleton || !bones.Spine2 || !bones.RightHandIndex1) throw Error('此角色沒有試用所需的手指骨')
+    if (b !== body || b.geometry !== base) dispose()
+    body = b
+    base = b.geometry
+    if (!made.has(kind)) {
+      try {
+        const palms = solve(T, root, bones, sex, kind, b)
+        made.set(kind, { palms, geometry: b.geometry })
+      } finally {
+        if (!made.has(kind) && b.geometry !== base) b.geometry.dispose()
+        b.geometry = base
+        for (const [o, q] of changed) o.quaternion.copy(q)
+      }
+      for (const k of [...made.keys()]) if (made.size > 2 && k !== kind && made.get(k).geometry !== worn) free(k)
+    }
+    return made.get(kind)
+  }
+  function dispose() {
+    for (const k of [...made.keys()]) free(k)
+    body = base = null
+  }
+  // 趁沒事先解好另一把的。手上那把正穿著它自己的網格，先換回原本的再解
+  function warm(T, root, sex, kind) {
+    if (made.has(kind)) return
+    const b = root.getObjectByName('Mesh_0'), worn = b?.geometry
+    const own = [...made.values()].some((m) => m.geometry === worn)
+    if (own) b.geometry = base
+    try {
+      get(T, root, sex, kind, worn)
+    } finally {
+      if (own) b.geometry = worn
+    }
+  }
+  return { get, warm, dispose, has: (k) => made.has(k) }
+}
+
+function attach(T, owner, root, sex, kind, clip, grips) {
+  const { bones, changed, body } = skeleton(root),
+    base = body?.geometry,
+    { palms, geometry: custom } = grips.get(T, root, sex, kind)
   const parts = clip.objects.map((g, i) => {
     const o = g.clone()
     o.name = 'trial-' + clip.gear[i]
@@ -158,17 +210,13 @@ function attach(T, owner, root, sex, kind, clip) {
     for (const [b, q] of changed) b.quaternion.copy(q)
     sw.visible = on
   }
-  let play, custom, bend
+  let play, bend
   try {
-    const palms = hands(T, root, bones, sex, kind, body)
-    custom = body.geometry
+    body.geometry = custom
     play = clip.pose === 2 ? playback(T, clip, bones, parts, palms, SLANT[kind]) : player(T, kind, clip, bones, parts, palms, root, sex)
     bend = play.body
   } catch (e) {
-    if (body.geometry !== base) {
-      body.geometry.dispose()
-      body.geometry = base
-    }
+    body.geometry = base
     throw e
   } finally {
     for (const [b, q] of changed) b.quaternion.copy(q)
@@ -190,7 +238,6 @@ function attach(T, owner, root, sex, kind, clip) {
     restore()
     for (const o of parts) o.parent?.remove(o)
     if (body.geometry === custom) body.geometry = base
-    custom.dispose()
     delete owner.weaponFX
   }
   return {
@@ -230,11 +277,13 @@ function attach(T, owner, root, sex, kind, clip) {
 // 不同角色可共用模型，手指幾何與過渡狀態不可共用。
 export function trial(T, local, notify) {
   const slots = new WeakMap(),
+    grips = new WeakMap(), // 每個角色解好的握拳手形
     broken = new Set(), // 這一頁載不到的：先用原本的劍，不要每格重試
     ready = new Map() // 已經載好的：換手那一格就裝上。等下一格才裝，兩把都不是單手劍時會先閃出一格單手劍
   let choice = '',
     problem = ''
-  let tier = 0
+  let tier = 0,
+    next = '' // 載好、還沒先解手形的另一把
   function load(kind, sex) {
     const at = tier
     return assets(T, kind, sex).then((data) => {
@@ -242,10 +291,17 @@ export function trial(T, local, notify) {
       return data
     })
   }
-  function drop(actor) {
+  const gripsOf = (actor) => (grips.has(actor) || grips.set(actor, gripStore()), grips.get(actor))
+  // 只換武器：手形留著，換回來不用重解
+  function stow(actor) {
     const s = slots.get(actor)
     slots.delete(actor)
     s?.rig?.dispose()
+  }
+  function drop(actor) {
+    stow(actor)
+    grips.get(actor)?.dispose()
+    grips.delete(actor)
   }
   function restore(actor) {
     slots.get(actor)?.rig?.restore()
@@ -253,7 +309,8 @@ export function trial(T, local, notify) {
   function update(actor, root, sex, kind, dt, p, n, act, charging, hide = false) {
     let s = slots.get(actor)
     if (s && (root !== s.root || s.kind !== kind)) {
-      drop(actor)
+      if (root !== s.root) drop(actor)
+      else stow(actor)
       s = null
     }
     if (!kind || !root || !actor.sword) return
@@ -270,7 +327,7 @@ export function trial(T, local, notify) {
     }
     if (!s.data || s.failed) return
     try {
-      s.rig ??= attach(T, actor, root, sex, kind, s.data)
+      s.rig ??= attach(T, actor, root, sex, kind, s.data, gripsOf(actor))
       s.rig.step(dt, p, n || '', act, charging, hide)
     } catch (e) {
       fail(s, actor, e)
@@ -376,7 +433,7 @@ export function trial(T, local, notify) {
     use,
     // 裝上時就先載，戰鬥中換手不用等
     preload(k, sex) {
-      if (valid(k)) load(k, sex).catch(() => {})
+      if (valid(k)) load(k, sex).then(() => (next = k)).catch(() => {})
     },
     get choice() {
       return choice
@@ -400,6 +457,16 @@ export function trial(T, local, notify) {
       )
     },
     tick(root, sex, dt, p, n, act, charging, hide) {
+      // 另一把載好了就先把手形解好。手上那把還在載的時候不搶
+      if (next && root && ready.has(next + sex) && (!choice || slots.get(local)?.rig)) {
+        const k = next
+        next = ''
+        try {
+          gripsOf(local).warm(T, root, sex, k)
+        } catch (e) {
+          console.warn('先解手形失敗，換手時再解', e)
+        }
+      }
       if (choice || slots.has(local)) update(local, root, sex, choice, dt, p, n, act, charging, hide)
     },
   }
