@@ -393,6 +393,7 @@ export function createEnchantFX(T,scene,contact) {
       return true
     }
     function hide(){
+      if(local && scene.userData.bladeLight)scene.userData.bladeLight.power=0
       blade.visible=light.visible=steel.visible=positioned=frost.mesh.visible=false
       steel.geometry=quad
       trail.clear()
@@ -448,6 +449,12 @@ export function createEnchantFX(T,scene,contact) {
         if(ice && last?.children[0])frost.step(last,level,clock);else frost.mesh.visible=false
       }else frost.mesh.visible=false
       lastBase.copy(base);lastTip.copy(tip)
+      if(local && deep){
+        const b=scene.userData.bladeLight||(scene.userData.bladeLight={power:0,at:new T.Vector3(),color:new T.Color()})
+        b.at.lerpVectors(base,tip,.6)
+        b.power=level*(ice?.8:.86+.10*Math.sin(clock*13.)+.08*Math.sin(clock*29.+1.))*(1+.7*u.pulse.value+(s.kind?.35:0))
+        b.color.setRGB(...(ice?[.46,.76,1]:[1,.47,.14]))
+      }
       u.level.value=level
       u.pulse.value=1-Math.abs(level*2-1)
       u.clock.value=clock

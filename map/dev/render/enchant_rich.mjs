@@ -55,9 +55,9 @@ void main(){
     v+=(vec3(n,m,noise(a.zxy+19.))-.5)*mix(.150,.105,ice)*smoothstep(-.02,.16,length(v));
     float h=dot(v,flow),side=length(v-flow*h);
     if(ice<.5){
-      float H=(.13+.40*n*n+.10*m)*(1.+.35*pulse+min(.7,speed*.10))*(.72+.28*smoothstep(0.,.25,s));
+      float H=(.17+.62*n*n+.13*m)*(1.+.35*pulse+min(.7,speed*.10))*(.72+.28*smoothstep(0.,.25,s));
       float k=clamp(h/H,0.,1.);
-      float body=1.-smoothstep(.25,1.,side/((r0+.030)*(1.-.80*k)+.006+.018*m));
+      float body=1.-smoothstep(.25,1.,side/((r0+.034)*(1.-.82*k)+.007+.020*m));
       float dens=body*smoothstep(-r0-.012,.0,h)*(1.-smoothstep(.62,1.,k))*(.55+.75*m)*on;
       float temp=dens*(1.12-.82*k)+.30*(1.-smoothstep(0.,r0*1.5,length(v)));
       // 火尖上方一點點黑煙，白天的亮背景前才看得出火的厚度
@@ -68,7 +68,7 @@ void main(){
     }else{
       float H=.20+.26*n;
       float k=clamp(h/H,0.,1.);
-      float dens=(1.-smoothstep(.1,1.,side/(r0+.035+.085*k)))*smoothstep(-.05,.02,h)*(1.-k)*smoothstep(.30,.74,n*.7+m*.45)*on;
+      float dens=1.5*(1.-smoothstep(.1,1.,side/(r0+.045+.11*k)))*smoothstep(-.05,.02,h)*(1.-k)*smoothstep(.30,.74,n*.7+m*.45)*on;
       float aa=1.-exp(-dens*11.*stepLen);
       col+=(1.-A)*aa*mix(vec3(.50,.78,.97),vec3(.95,.99,1.),.35+.65*m);
       A+=(1.-A)*aa;
@@ -112,8 +112,8 @@ void main(){
     float gone=smoothstep(t*1.25-.12,t*1.25+.05,hash(vec3(floor(s.x*40.),floor(t*9.),floor(u*3.4)))*.55+.45);
     float lip=(1.-smoothstep(0.,.05,abs(u-.90)))*(1.-t);
     float facet=.35+.65*fract(s.x*3.7+n);
-    vec3 c=mix(vec3(.16,.50,.86),vec3(.80,.95,1.),facet*.65+.35*u)+crack*.55+lip*.6;
-    float A=live*gone*body*(.30+.34*facet+.55*crack)+lip*live*.9;
+    vec3 c=mix(vec3(.08,.38,.80),vec3(.62,.88,1.),facet*.65+.35*u)+crack*.42+lip*.4;
+    float A=live*gone*body*(.42+.40*facet+.45*crack)+lip*live*.55;
     gl_FragColor=vec4(c*A,clamp(A,0.,1.)*.86);
   }
 }`
@@ -136,7 +136,7 @@ void main(){
   vec3 N=normalize(n),E=normalize(eye);
   float f=pow(1.-abs(dot(N,E)),2.2),sun=max(0.,dot(N,sunDir));
   float gloss=pow(max(0.,dot(reflect(-E,N),sunDir)),36.);
-  vec3 c=mix(vec3(.10,.36,.66),vec3(.60,.87,1.),clamp(tall*.75+.35*sun,0.,1.));
+  vec3 c=mix(vec3(.05,.27,.60),vec3(.46,.80,1.),clamp(tall*.70+.35*sun,0.,1.));
   c+=f*vec3(.52,.62,.66)+gloss*1.4+spark*smoothstep(.45,1.,tall)*1.2;
   gl_FragColor=vec4(c,1.);
 }`
@@ -174,7 +174,7 @@ export function crystals(T) {
       const at=.05+.92*(i+.6*rand(i,1))/count,face=i%5===4,s=i%2?1:-1
       const taper=1-.55*Math.max(0,at-.72)/.28
       const grown=Math.min(1,Math.max(0,(level*1.3-at)/.22)),ease=grown*grown*(3-2*grown)
-      const big=(.030+.062*rand(i,2)**2)*(face?.62:1)*taper*L/.62*ease*(.97+.03*Math.sin(clock*2.1+i))
+      const big=(.046+.088*rand(i,2)**2)*(face?.62:1)*taper*L/.62*ease*(.97+.03*Math.sin(clock*2.1+i))
       const off=(face?0:s*half*taper),lean=.55+.55*rand(i,4),skew=(rand(i,5)-.5)*.9
       const across=face?(rand(i,6)-.5)*half:off,out=face?(i%10<5?1:-1)*thick:0
       o.position.set(axis?out:across,baseY+L*at,axis?across:out)
