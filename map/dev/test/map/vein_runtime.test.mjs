@@ -29,11 +29,11 @@ function fixture(fault=-1){
  const asset=async file=>({ok:true,json:async()=>({images:[{uri:'VN1_0.jpg'},{uri:'VN1_n.jpg'}],textures:[{source:0},{source:1}],materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0}},normalTexture:{index:1}}]})})
  const parseModel=async(doc,path)=>{
   const [map,normalMap]=doc.images;files.push([map.uri,normalMap.uri])
-  const m=new Mesh({dispose(){}},{map,normalMap});return {scene:m}
+  const m=new Mesh({boundingBox:{getCenter(v){v.y=.375;return v}},computeBoundingBox(){},dispose(){}},{map,normalMap});return {scene:m}
  }
  const loadGLB=async file=>parseModel(await (await asset(file)).json(),'m/')
  const env={THREE,VEINV,scene,asset,parseModel,loadGLB,gate:f=>f(),weatherFX:null,console:{log(...a){events.push(a)}},camera:{position:new Vec()},SS:(a,b,x)=>x*x*(3-2*x)}
- const run=new Function(...Object.keys(env),modelSource+';return veinModels')(...Object.values(env))
+ const run=new Function(...Object.keys(env),modelSource+';return Object.assign(veinModels,{step:typeof veinView==="function"?veinView:null})')(...Object.values(env))
  return {run,VEINV,live,files,materials,events,Mesh,Node,env}
 }
 const f=fixture()
@@ -86,3 +86,20 @@ check(node.root===node.site&&Math.abs(node.ore.scale.x-first)<1e-6,'replacement 
 show(node,.125,true);check(Math.abs(node.ore.scale.x-.6)<1e-6,'half growth')
 show(node,.25,true);check(node.grow===1&&node.ore.scale.x===1,'full growth')
 show(node,0,false);check(node.grow===0&&!node.ore.visible,'harvest')
+
+const view=f.run.step,firstSite=f.VEINV[0]
+check(typeof view==='function'&&firstSite.view.center.y===.375,'rock center')
+const {rock,iron}=firstSite.view
+function frame(d,level,shadow){
+ f.env.camera.position.x=d;f.env.camera.position.y=.375
+ view(firstSite)
+ for(const meshes of [rock,iron]){
+  check(meshes.filter(m=>m.visible).length===1&&meshes[level].visible,'paired LOD '+d)
+  check(meshes[level].castShadow===shadow,'shadow '+d)
+ }
+}
+frame(18.5,0,true);frame(19.5,1,true);frame(17,1,true);frame(16.5,0,true)
+frame(40,1,true);frame(48,1,false);frame(51,1,false);frame(52,2,false)
+frame(45,2,false);frame(44,1,false);frame(38,1,true)
+frame(80,1,false);frame(80,2,false)
+frame(9,0,false);frame(9,0,true)

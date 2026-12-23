@@ -9891,11 +9891,45 @@ async function veinModels(n=0){try{
   if(i<3)weatherFX?.ground(mat);
   return {g:me.geometry,mat,loc:me.matrixWorld.clone()}
  },'m/'+k)));
- const stack=list=>{const L=new THREE.LOD();list.forEach((p,i)=>{const m=new THREE.Mesh(p.g,p.mat);m.matrixAutoUpdate=false;m.matrix.copy(p.loc);m.castShadow=i<2;m.receiveShadow=true;L.addLevel(m,[0,18,48][i])});return L};
- for(const o of VEINV){o.site.add(stack(parts.slice(0,3)));
-  const seam=new THREE.Group(),set=stack(parts.slice(3));seam.position.y=.65;set.position.y=-.65;seam.add(set);o.site.add(seam);   // 長回時從岩縫中間往外長
-  veinPaint(seam,o.grow);scene.remove(o.root);o.root=o.site;o.ore=seam;scene.add(o.site)}
+ for(const o of VEINV){
+  const {seam,view}=veinStack(o,parts);
+  o.view=view;scene.remove(o.root);o.root=o.site;o.ore=seam;scene.add(o.site)
+ }
  console.log('vein models ok')}catch(e){console.log('vein models fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>veinModels(n+1),5000)}}
+// r128 的兩個 LOD 各算一次會隨礦粒縮放改變距離；改由同一個岩體中心選兩份網格。
+function veinStack(o,parts){
+ const stack=(group,offset)=>parts.slice(offset,offset+3).map(p=>{
+  const m=new THREE.Mesh(p.g,p.mat);m.matrixAutoUpdate=false;m.matrix.copy(p.loc);
+  m.receiveShadow=true;group.add(m);return m
+ });
+ const seam=new THREE.Group(),set=new THREE.Group();
+ seam.position.y=.65;set.position.y=-.65;seam.add(set);o.site.add(seam);
+ const rock=stack(o.site,0),iron=stack(set,3);
+ const {g,loc}=parts[0];if(!g.boundingBox)g.computeBoundingBox();
+ const center=g.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(loc).applyMatrix4(o.site.matrixWorld);
+ const view={rock,iron,center,level:-1,shadow:false};
+ veinPaint(seam,o.grow);veinView({view});
+ return {seam,view}
+}
+function veinView(o){
+ const v=o.view;if(!v)return;
+ const d=camera.position.distanceTo(v.center),old=v.level;
+ let level=old<0?(d<18?0:d<48?1:2):old;
+ if(level===0&&d>18*1.08)level=1;
+ if(level===1&&d<18*.92)level=0;
+ if(level===1&&d>48*1.08)level=2;
+ if(level===2&&d<48*.92)level=d<18*.92?0:1;
+ // 先收影、再換遠模；瞬移越過兩線時也分兩幀完成。回程先換模型再開影。
+ let shadow=old<0?d<44:v.shadow?d<46:d<40;
+ if(level===2&&v.shadow)level=old;
+ if(old===2)shadow=false;
+ if(old===level&&shadow===v.shadow)return;
+ for(let i=0;i<3;i++){
+  v.rock[i].visible=v.iron[i].visible=i===level;
+  v.rock[i].castShadow=v.iron[i].castShadow=i===level&&shadow
+ }
+ v.level=level;v.shadow=shadow
+}
 // 礦鎬（拿在手上時換掉劍模型；握點、方向和劍同一套：握把中心在原點、柄沿 +Y、鎬頭沿 ±Z＝揮砍方向）
 function pickMesh(){   // 第一個子物件要是有 emissive 的網格（cbHeroFx 會拿劍的 children[0].material 做蓄力發光）
  if(!PICKM)PICKM={wood:new THREE.MeshStandardMaterial({color:0x7b5534,roughness:.8,metalness:0}),iron:new THREE.MeshStandardMaterial({color:0x76716b,roughness:.42,metalness:.45}),band:new THREE.MeshStandardMaterial({color:0x3e342e,roughness:.6,metalness:.3})};
@@ -9949,7 +9983,7 @@ function mineTick(dt){if(!MINE)return;
   const live=MINE.ready(o.v.id);
   if(live&&o.grow===0&&Math.hypot(o.v.X-P.X,o.v.Y-P.Y)<70)
    dust(E(o.v.X,o.v.Y,gridH(o.v.X,o.v.Y)+.3),6,.4,1.6,.8,0x9a8c7c,1.4,.45);
-  veinShow(o,dt,live);veinOreCollision(o,o.grow>0)
+  veinView(o);veinShow(o,dt,live);veinOreCollision(o,o.grow>0)
  }
  // 礦鎬收回背上（或要戰鬥了）就換回劍
  const g=CB.sword,b=CB.blade;
