@@ -14,6 +14,8 @@ export const KINDS = {
 }
 export const EXTRA = Object.keys(KINDS).filter((k) => KINDS[k].wp)
 export const isKind = (k) => typeof k === 'string' && Object.hasOwn(KINDS, k)
+/* 預覽站的驗收角色（window.RC_QA）可以先裝還沒開賣的，讓製作人在遊戲裡看。鐵匠鋪照樣寫製作中 */
+const wearable = (k) => KINDS[k].ready || globalThis.RC_QA === true
 export const canBlock = (k) => !!KINDS[k]?.block
 /* 盾還沒開賣。開賣時照這條：只有手上是單手劍才拿得了盾，換到別種武器盾就收起來 */
 export const canShield = (k) => k === 'sw'
@@ -38,7 +40,7 @@ export function seedBar(store, cid) {
 export function createLoadout({ store, cid, owns, current = () => true, onChange = () => {} }) {
   const key = 'rc_equip_' + cid
   let slot = ['sw', ''], on = 0
-  const good = (k) => isKind(k) && KINDS[k].ready && (k === 'sw' || owns(k))
+  const good = (k) => isKind(k) && wearable(k) && (k === 'sw' || owns(k))
   function load() {
     let d = null
     try { d = JSON.parse(store.getItem(key) || 'null') } catch {}

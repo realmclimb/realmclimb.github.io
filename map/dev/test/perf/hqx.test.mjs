@@ -169,7 +169,9 @@ test('多片水面同幀只解析一次，換檔後解除掛鉤及貼圖，無�
   const shader = mirrorShader(src)
   assert.ok(shader.includes('col=riverMirror('))
   assert.ok(shader.includes('if(o==1)bankWaves=gsum;'))
-  assert.ok(shader.includes('bankWaves=bankWaves.x*nd+bankWaves.y*fd;'))
+  // 倒影用的寬波也要在河道轉角一起壓平，不然交界會斷成一條線
+  assert.ok(shader.includes('bankWaves=(bankWaves.x*nd+bankWaves.y*fd)*calm;'))
+  assert.ok(shader.includes('gsum*=calm;') && shader.includes('caustic=mix(1.,caustic,calm);'))
 })
 
 test('單款失敗時保留高模，重新選檔只重試失敗工作，成功後不再排隊', async () => {

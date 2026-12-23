@@ -128,3 +128,14 @@ test('切換鍵預設 X；已經把 X 給別的動作的玩家不受影響', () 
   all.heal = ['KeyX', null]; const mine = createInput(store(JSON.stringify({ ...all, u: 1 })))
   assert.equal(mine.action('KeyX'), 'heal'); assert.equal(mine.code('swap', 0), null)
 })
+test('驗收角色：五種武器都裝得上，買東西照原本規則；一般玩家裝不了還沒開賣的', () => {
+  const save = () => new Store({ rc_inv_qa: JSON.stringify({ v: 2, gold: 999, inv: {}, swords: ['steel', 'copper'], style: 'steel', h6: { w: [0, 1, 2, 8, 9, 10, 11].map((n) => [n, 0, 0, 0, 0]), td: 0, ck: 0 } }), rc_equip_qa: JSON.stringify({ v: 1, slot: ['st', 'bo'], on: 0 }) })
+  const open = (s) => { const i = createInventory({ store: s, key: 'rc_inv_qa' }); return { i, arms: createLoadout({ store: s, cid: 'qa', owns: (k) => i.ownsKind(k) }) } }
+  const plain = open(save()); assert.deepEqual(plain.arms.slot, ['sw', '']); assert.equal(plain.arms.put(1, 'bo'), false)
+  globalThis.RC_QA = true
+  try {
+    const { i, arms } = open(save()); assert.deepEqual(EXTRA.filter((k) => i.ownsKind(k)), EXTRA); assert.deepEqual(arms.slot, ['st', 'bo'])
+    for (const k of ['gs', 'tw', 'bo', 'st', 'sw']) { assert.ok(arms.put(0, k)); assert.equal(arms.kind(), k) }
+    assert.equal(i.buyWeapon('bo'), false)
+  } finally { delete globalThis.RC_QA }
+})
