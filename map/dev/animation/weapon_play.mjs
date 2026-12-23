@@ -140,7 +140,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     under = !free && !midway && p > 0 && (spot.node === 'rest' || spot.edge === 'lift') ? 'lift' : ''
     underU = shoulder.x
     // 跑到一半切進格擋、劍技、翻滾、受擊：劍先沿換邊的弧線帶回身前，再接那個動作。直接抄近路會穿過手臂與身體
-    homing = !free && (spot.edge === 'pivot' || midway) && spot.x > (key === 'up:MH_A1' ? 0.3 : key === 'up:MH_TURN' ? 0.6 : 0.1) && Object.hasOwn(ranges, key) && !(key === 'up:MH_A1' && (before >= 0.75 || rush))
+    homing = !free && (spot.edge === 'pivot' || midway) && spot.x > (key === 'up:MH_A1' ? 0.3 : key === 'up:MH_TURN' ? 0.6 : key === 'up:Dodge_Forward' ? 0.42 : 0.1) && Object.hasOwn(ranges, key) && !(key === 'up:MH_A1' && (before >= 0.75 || rush))
     if (free) {
       if (spot.edge) { key = spot.edge; u = (spot.edge === 'pivot' ? route : spot.edge === 'sling' ? fling : (x) => x)(spot.x) }
       else if (spot.node === 'rest') key = 'alt:' + name
@@ -193,11 +193,21 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const vec = (q, v) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const w = Math.sqrt(Math.max(0, 1 - q.w * q.w)), k = w < 1e-6 ? 2 : (2 * Math.acos(Math.min(1, q.w))) / w; return v.set(q.x * k, q.y * k, q.z * k) }
   const turnBy = (v, q) => { const a = v.length(); return a < 1e-7 ? q.set(0, 0, 0, 1) : q.setFromAxisAngle(axis.copy(v).multiplyScalar(1 / a), a) }
   const at = (key, u, o, q) => { const [s, c] = ranges[key], x = c * Math.max(0, Math.min(1, u)), i = Math.min(c - 1, Math.floor(x)); return q.fromArray(data, (s + i) * width + o).normalize().slerp(r.fromArray(data, (s + i + 1) * width + o).normalize(), x - i) }
+  const arc = arms.map(() => 0)
   function aim(key, u, j, q) {
     if (!key) q.copy(arms[j].quaternion)
     else at(key, u, 4 * j, q)
     // 放下扛肩的劍接招：右手（握劍）晚一點併進去，左手一開始就伸過去
-    if (under) q.slerp(at(under, underU, 4 * j, q2), j < 4 ? T.MathUtils.smoothstep(underU, 0, 0.95) : T.MathUtils.smoothstep(underU, 0, 0.7))
+    // 兩個姿勢差近半圈時，目標一動「比較近的那一邊」就會換邊，手臂一格翻過去：一開始往哪邊走就一直走那邊
+    if (under) {
+      at(under, underU, 4 * j, q2)
+      const dot = q.dot(q2), f = j < 4 ? T.MathUtils.smoothstep(underU, 0, 0.95) : T.MathUtils.smoothstep(underU, 0, 0.7)
+      arc[j] ||= dot < 0 ? -1 : 1
+      const w = Math.acos(T.MathUtils.clamp(dot * arc[j], -1, 1)), n = Math.sin(w)
+      if (n < 1e-3) return q.slerp(q2, f)
+      const x = Math.sin((1 - f) * w) / n, y = (Math.sin(f * w) / n) * arc[j]
+      q.set(q.x * x + q2.x * y, q.y * x + q2.y * y, q.z * x + q2.z * y, q.w * x + q2.w * y).normalize()
+    } else arc[j] = 0
     return q
   }
   // 切換動作時，先試走幾條路（雙手劍、劍盾、弓、法杖）：直接過去，或經過一個安全的姿勢。各關節走最短弧時，劍可能反而繞一大圈或穿過身體，
