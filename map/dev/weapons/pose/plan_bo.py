@@ -68,7 +68,7 @@ def setup(kit):
     kit.ready = 1; kit.flesh = Flesh(kit, .03, True); W = kit.clips.frames('Idle', 2, False, True)[0]; S = np.linalg.inv(W['Spine2']); c = W['Spine2'][:3, 3]
     kit.stow['trial-bag'] = S @ mat(around(V3(-.86, .5, -.12), V3(0, .15, 1)), c + V3(*QUIVER[kit.sex]))
     kit.stow['trial-bow'] = S @ mat(around(V3(-.62, .78, 0), V3(.12, .0, -1)), c + V3(*SLUNG[kit.sex])); kit.stow['trial-bag'] = shift(kit.stow['trial-bag'], *LAY[kit.sex][0]); kit.stow['trial-bow'] = shift(kit.stow['trial-bow'], *LAY[kit.sex][1]); b = W['Spine2'] @ kit.stow['trial-bag']; kit.stow['trial-arrow'] = S @ mat(b[:3, :3] @ rx(90), b[:3, 3] + b[:3, 1] * .27)      # 箭放在箭袋裡（箭頭朝下，看不見）
-LAY = {'m': ((-.03, -.045, -.028, 6, 0), ()), 'f': ((-.06, -.06, -.052, 0, 0), (0, 0, -.06, -6, 0))}      # 箭袋、弓再挪一點：讓開披肩與女角的頭髮
+LAY = {'m': ((-.03, -.045, -.042, 6, 0), ()), 'f': ((-.06, -.06, -.052, 0, 0), (0, 0, -.06, -6, 0))}      # 箭袋、弓再挪一點：讓開披肩與女角的頭髮
 QUIVER = {'m': (-.1, .0, -.24), 'f': (-.1, -.01, -.235)}
 SLUNG = {'m': (.23, -.28, -.345), 'f': (.23, -.29, -.355)}
 
