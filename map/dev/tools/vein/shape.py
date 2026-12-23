@@ -4,6 +4,8 @@ L.add.argtypes=[fp,C.c_int,fp,C.c_float,C.c_int];L.render.argtypes=[C.c_int,C.c_
 L.grid.argtypes=[fp,C.c_float,C.c_int,C.c_int,C.c_int,C.c_int,C.c_int,fp];L.bake.argtypes=[C.c_int,fp,fp,C.c_int,fp,fp,fp,fp]
 f=lambda *a:np.array(a,np.float32)
 S=.00385;X=lambda x:(x-422)*S;Y=lambda y:(440-y)*S
+def cut(x,y,z,d):
+    l=(x*x+y*y+z*z)**.5;return [x/l,y/l,z/l,d]
 def rock(c,r,rot,n,seed,kind=0,k=.016,flat=(.74,1.0),extra=()):
     g=np.random.default_rng(seed);a=np.radians(rot);R=np.array([[np.cos(a),-np.sin(a),0],[np.sin(a),np.cos(a),0],[0,0,1]])
     i=np.arange(n)+.5;ph=np.arccos(1-2*i/n);th=np.pi*(1+5**.5)*i+g.uniform(0,6.28);d=np.stack([np.cos(th)*np.sin(ph),np.cos(ph),np.sin(th)*np.sin(ph)],1)+g.normal(0,.17,(n,3));d/=np.linalg.norm(d,axis=1)[:,None]
@@ -17,7 +19,7 @@ PL=[]
 def build():
     L.reset();PL.clear()
     # 岩石：照定稿正面排，z 為前後
-    rock((X(440),Y(158),-.10),(.68,.50,.52),-24,13,58,flat=(.70,1.0))          # A 上方大石
+    rock((X(440),Y(150),-.10),(.68,.56,.52),-24,13,58,flat=(.72,1.0),extra=[cut(-.50,.80,.10,.37),cut(-.62,.30,.72,.44),cut(.62,.76,.10,.50),cut(.18,-.05,.98,.44)])          # A 上方大石
     rock((X(515),Y(112),-.42),(.52,.42,.42),-10,11,5)           # B 後上方
     rock((X(628),Y(325),.02),(.66,.56,.62),-8,12,23)            # C 右大石
     rock((X(160),Y(352),.04),(.56,.40,.55),-6,12,31)            # D 左大石
@@ -29,8 +31,8 @@ def build():
     rock((X(150),Y(434),.50),(.13,.09,.12),0,11,83,k=.018)
     rock((X(792),Y(385),-.28),(.24,.34,.40),0,11,91)            # 右後
     rock((X(688),Y(175),-.20),(.15,.15,.22),0,12,95,k=.02)      # 右上小石
-    rock((X(330),Y(330),-.55),(.70,.62,.42),8,12,102)           # 背面三顆
-    rock((X(560),Y(330),-.62),(.62,.55,.40),-12,12,113)
+    rock((X(330),Y(335),-.55),(.86,.50,.42),24,11,102,extra=[cut(.55,.80,-.2,.36)])           # 背面三顆
+    rock((X(570),Y(318),-.60),(.54,.66,.46),-20,10,113,extra=[cut(-.35,.55,-.75,.38),cut(.70,.62,-.3,.46)])
     rock((X(430),Y(410),-.86),(.36,.26,.26),0,13,127,k=.025)
     rock((X(400),Y(330),-.12),(.78,.50,.30),0,16,140)           # 中間填實
     rock((X(415),-.34,-.12),(1.62,.36,.80),0,18,150)            # 地下的根，斜坡上不露空

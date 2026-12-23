@@ -36,7 +36,7 @@ float sdf(const float*p,int part,int detail,float*info){
   float rust,v=veinD(p,&rust);float w=v<rust?v:rust;int cell=0;float ce=1;
   if(detail&&best<.12f){float q[3]={p[0]+bi*7.3f,p[1]+bi*3.1f,p[2]-bi*5.7f};float a=chip(q,.46f,3,&cell,&ce);float a2=chip(q,.20f,4,0,0);float c2=chip(q,.085f,7,0,0);
    // 靠近大稜的地方缺角多，大面中間較平
-   float near=1-fminf(1,bg/.16f);best+=a*.085f+a2*(.018f+.10f*near)+c2*(.012f+.12f*near*near)+vnoise(q,.05f,5)*.0016f+vnoise(q,.018f,6)*.0008f;}
+   float near=1-fminf(1,bg/.16f);best+=a*.110f+a2*(.045f+.10f*near)+c2*(.004f+.12f*near*near)+vnoise(q,.05f,5)*.0010f+vnoise(q,.018f,6)*.0006f;}
   // 礦脈挖出來的凹槽，邊緣崩口
   float rim=w-.018f+(detail?chip(p,.09f,21,0,0)*.35f:0);float cav=-(rim);
   if(info){info[0]=bi;info[1]=bf;info[2]=bg;info[3]=w;info[4]=(float)(cell%9973);info[5]=ce;info[6]=cav>best?1:0;}
@@ -46,8 +46,8 @@ float sdf(const float*p,int part,int detail,float*info){
  float iron=1e9,rust=1e9;int ii=0,ff=0;float gg=0;
  for(int i=0;i<NR;i++){if(!R[i].kind)continue;{float b=lbd(&R[i],p);if(b>.12f){if(R[i].kind==1){if(b<iron)iron=b;}else if(b<rust)rust=b;continue;}}int f;float g;float d=poly(&R[i],p,&f,&g);if(R[i].kind==1){if(d<iron){iron=d;ii=i;ff=f;gg=g;}}else{float k=.05f,h=fmaxf(0,k-fabsf(rust-d))/k;rust=fminf(rust,d)-h*h*k*.25f;}}
  int cell=0;float ce=1;
- if(detail&&fminf(iron,rust)<.09f){float a=chip(p,.105f,11,&cell,&ce),b=chip(p,.045f,12,0,0);iron+=a*.15f+b*.10f+vnoise(p,.016f,14)*.0008f;
-  rust+=chip(p,.055f,15,0,0)*.30f+vnoise(p,.09f,16)*.012f+vnoise(p,.022f,17)*.006f;}
+ if(detail&&fminf(iron,rust)<.09f){float a=chip(p,.105f,11,&cell,&ce),b=chip(p,.045f,12,0,0);iron+=a*.16f+b*.05f+vnoise(p,.016f,14)*.0008f;
+  rust+=chip(p,.055f,15,0,0)*.24f+vnoise(p,.09f,16)*.012f+vnoise(p,.022f,17)*.006f;}
  if(info){info[0]=ii;info[1]=ff;info[2]=gg;info[3]=iron-rust;info[4]=(float)(cell%9973);info[5]=ce;info[6]=iron<rust?1:0;}
  return fminf(iron,rust);
 }

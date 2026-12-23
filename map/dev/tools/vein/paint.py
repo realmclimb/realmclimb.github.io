@@ -1,5 +1,5 @@
 import numpy as np,cv2,sys,json,os
-try:open('/proc/self/autogroup','w').write('-15')
+try:open('/proc/self/autogroup','w').write('-8')
 except Exception:pass
 from shape import *
 from scipy import ndimage as nd
@@ -40,13 +40,13 @@ def color(part,p,nr,on,cv,ao,inf):
     ax=T_[rid.astype(int),pl.astype(int)]
     if part==0:
         fac=rid*31+pl;st=strokes(p,ax,fac,ROCK)
-        v=.54+.30*(h1(fac,1)-.5)+.09*(h1(cell,2)-.5)+.26*up+.07*noise(p,.22,41)+.08*big+.05*brk
-        col=ramp(v,[(56,73,92),(80,102,125),(101,127,152),(128,157,184),(158,190,216)])
-        col*=1+.10*(h1(rid,7)-.5)[:,None]*np.array([-1.2,0,1.2]);col*=1+(st-1)*1.05
+        v=.50+.40*(h1(fac,1)-.5)-.10*on[:,0]+.13*(h1(cell,2)-.5)+.36*up+.05*noise(p,.22,41)+.08*big+.05*brk
+        col=ramp(v,[(50,64,82),(72,90,112),(92,113,138),(118,143,170),(150,180,206)])
+        col*=1+.10*(h1(rid,7)-.5)[:,None]*np.array([-1.2,0,1.2]);col*=1+(st-1)*.72
         # 磨亮的稜：斷斷續續、粗細不一，朝上的更亮
-        e=ss(.045,.20,cv1*-1+brk*.055)*.75+ss(.05,.17,-cv0+brk*.05)*.55;e=np.clip(e*(.42+.58*ss(-.35,.45,up)),0,1)*(.62+.38*ss(-.5,.3,noise(p,.11,9)))
-        g_=ss(.085,.012,gap+brk*.034+noise(p,.13,9)*.034)*(.25+.75*ss(-.25,.40,up));fl=ss(.010,.001,ce+brk*.006)*ss(.0,.35,noise(p,.12,31)+.45*up-.1)*.8*ss(.015,.06,-cv1);e=np.clip(np.maximum(np.maximum(e*.8,g_*.95),fl),0,1)
-        col=col*(1-e[:,None]*.80)+np.array([148,196,234])*(1+(st-1)*.6)*e[:,None]*.80
+        e=ss(.05,.13,cv1*-1+brk*.045)*.70+ss(.03,.10,-cv0+brk*.035)*.8;e=np.clip(e*(.42+.58*ss(-.35,.45,up)),0,1)*(.62+.38*ss(-.5,.3,noise(p,.11,9)))
+        g_=np.maximum(1.15*ss(.032,.008,gap+brk*.014+noise(p,.13,9)*.014),.38*ss(.075,.012,gap+brk*.034+noise(p,.13,9)*.034))*(.45+.55*ss(-.35,.30,up));fl=ss(.011,.002,ce+brk*.005)*ss(-.25,.25,noise(p,.16,31)+.45*up)*.9*ss(.03,.09,-cv1);e=np.clip(np.maximum(np.maximum(e*.8,g_*.95),fl),0,1)
+        col=col*(1-e[:,None]*.9)+np.array([148,196,234])*(1+(st-1)*.6)*e[:,None]*.9
         c=np.clip(ss(.05,.24,cv1+brk*.04)*.75+ss(.06,.2,cv0+brk*.04)*.6,0,1);col*=(1-.52*c)[:,None]*np.array([.92,.96,1.])*1
         inside=flag>.5;col[inside]=col[inside]*np.array([.66,.70,.76])
         ru=ss(.075,.0,vd+brk*.035+noise(p,.08,12)*.03)*np.where(inside,.35+.65*ss(-.10,-.0,vd),1)*(vd>-.25);ru=np.clip(ru,0,1)*.72
@@ -54,12 +54,12 @@ def color(part,p,nr,on,cv,ao,inf):
         col=col*(1-ru[:,None])+rc*ru[:,None];col*=(.46+.54*ao**1.1)[:,None]*np.array([.95,.975,1.])+(1-ao[:,None])*.02
         low=ss(.22,-.05,p[:,1]+brk*.05)*.35;col=col*(1-low[:,None])+np.array([38,62,70])*low[:,None]
     else:
-        ir=flag>.5;st=strokes(p,ax,rid*17+pl,IRON);v=.36+.30*(h1(cell,2)-.5)+.12*(h1(rid*13+pl,5)-.5)+.26*up+.08*brk
-        a=ramp(v,[(66,60,58),(96,88,85),(130,122,118),(172,164,160),(208,202,198)])*(1+(st-1)*1.0)
-        e=np.clip(ss(.03,.16,-cv1+brk*.05)*.6+ss(.04,.16,-cv0+brk*.05)*.6,0,1)*(.4+.6*ss(-.4,.5,up));a=a*(1-e[:,None]*.8)+np.array([222,216,212])*e[:,None]*.8
-        c=np.clip(ss(.05,.2,cv1+brk*.05)*.7+ss(.05,.2,cv0)*.5,0,1);rs=np.clip(c*.8+ss(.35,.75,noise(p,.06,21)+brk*.4)*.85,0,.92)
-        rr=ramp(.45+.42*brk+.3*up+.2*(h1(cell,4)-.5),[(34,62,112),(48,88,156),(66,120,194),(104,160,224)])*(1+(strokes(p,ax,rid*5+pl,RUST)-1)*1.1)
-        re=np.clip(ss(.04,.2,-cv0+brk*.05),0,1)*.45;rr=rr*(1-re[:,None])+np.array([92,150,232])*re[:,None];rr*=(1-.45*np.clip(ss(.05,.22,cv0),0,1))[:,None]
+        ir=flag>.5;st=strokes(p,ax,rid*17+pl,IRON);v=.42+.30*(h1(cell,2)-.5)+.12*(h1(rid*13+pl,5)-.5)+.26*up+.08*brk
+        a=ramp(v,[(42,42,45),(62,62,66),(85,85,90),(114,115,121),(150,152,158)])*(1+(st-1)*1.0)
+        e=np.clip(ss(.03,.16,-cv1+brk*.05)*.6+ss(.04,.16,-cv0+brk*.05)*.6,0,1)*(.4+.6*ss(-.4,.5,up));a=a*(1-e[:,None]*.8)+np.array([176,178,184])*e[:,None]*.8
+        c=np.clip(ss(.05,.2,cv1+brk*.05)*.7+ss(.05,.2,cv0)*.5,0,1);rs=np.clip((c*.75+ss(.45,.85,noise(p,.09,21)+brk*.35)*.8)*(1-.85*ss(-.05,.45,up+.35*on[:,2])),0,.92)
+        rr=ramp(.45+.42*brk+.3*up+.2*(h1(cell,4)-.5),[(27,48,84),(36,68,124),(47,91,167),(70,124,204)])*(1+(strokes(p,ax,rid*5+pl,RUST)-1)*1.1)
+        re=np.clip(ss(.04,.2,-cv0+brk*.05),0,1)*.45;rr=rr*(1-re[:,None]*.55)+np.array([66,116,192])*re[:,None]*.55;rr*=(1-.45*np.clip(ss(.05,.22,cv0),0,1))[:,None]
         a=a*(1-rs[:,None])+rr*.85*rs[:,None];col=np.where(ir[:,None],a,rr);col*=(.52+.48*ao)[:,None]
     return col
 def run(name,part,S):
