@@ -142,7 +142,7 @@ export function footGuard(T, m, skin) {
   // 起一步：從現在踩的地方抬、跨、落到原動作要的位置，並多跨一點，落地後才有餘地讓身體繼續走
   function start(f, len, s) {
     f.on = false
-    f.step = { u: 0, k: 1, n: Math.max(5, Math.min(10, len / 0.01)), x: f.x, z: f.z, y: f.up, h: Math.min(0.065, 0.034 + len * 0.3) }
+    f.step = { u: 0, k: 1, n: Math.max(7, Math.min(11, len / 0.01)), x: f.x, z: f.z, y: f.up, h: Math.min(0.065, 0.034 + len * 0.3) }
   }
   function show(dt, frame, floor) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
@@ -259,7 +259,7 @@ export function footGuard(T, m, skin) {
     }
     for (const f of legs) {
       f.was = f.low
-      f.age = f.on ? f.age + s : 0
+      f.age = f.on ? f.age + (f.low < 0.012 ? s : 0) : 0 // 真的踩到地才開始算
     }
     // 鹿羊衝刺踩著的蹄要一格轉三十八度才跟得上地面，限到三十五度後差的一兩公分由整隻水平補，不拖蹄
     if (own && !fresh) {
@@ -314,7 +314,7 @@ export function footGuard(T, m, skin) {
       // 跨得越快抬越高，不貼著地皮掃過去
       const clear = CLEAR + Math.min(0.02, drift * 0.12)
       if (f.step) {
-        const q = f.step, u = (q.u = Math.min(1, q.u + ((f.cut ? 0.6 : n < need ? 1.5 : 1) * s) / q.n)), k = 1 - ease(u), lag = q.k > 1e-3 ? k / q.k : 0
+        const q = f.step, u = (q.u = Math.min(1, q.u + ((f.cut ? 0.6 : n < need ? 1.3 : 1) * s) / q.n)), k = 1 - ease(u), lag = q.k > 1e-3 ? k / q.k : 0
         const lead = need && near ? Math.min(6, 0.05 / Math.max(1e-4, Math.hypot(f.sx, f.sz))) : 0
         q.k = k
         if (u >= 1 || (f.low > 0.05 && Math.hypot(f.x, f.z) < 0.01)) {
