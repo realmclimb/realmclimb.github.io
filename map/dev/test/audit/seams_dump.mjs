@@ -4,6 +4,7 @@ import { openSync, writeSync, closeSync, realpathSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadWorld } from './world.mjs'
+import { walkGate } from './gate_walk.mjs'
 
 const here = path.dirname(fileURLToPath(import.meta.url))
 const [out, map = path.join(here, '../../..'), models = path.join(map, 'm')] = process.argv.slice(2)
@@ -80,7 +81,9 @@ scene.traverse(o => {
 })
 // 水門實走：橋面全程走得過去、護欄擋得住、三個拱下游得過去、橋墩擋得住
 const gate = { walk: [], side: [], under: [], pier: [] }
-for (const y of [591.2, 592, 592.8]) {   // 石欄內面離中線 1.49 公尺、兩端石墩更窄，扣掉身體 0.35，人走得到中線兩側 0.8 公尺以上
+// 邊道跟著護欄內面走：人的中心最多到「內面減身體半徑」。寫死距離的話，護欄一改檢查點就跑進牆裡（12-23）
+const edge = w.GATE_RAIL[0] - w.PR - .02
+for (const y of [592 - edge, 592, 592 + edge]) {
   let h = w.walkTop(600, y, 99), low = 0
   for (let x = 600; x <= 704; x += .1) { const n = w.walkTop(x, y, h + .05); if (w.blocked(x, y, n, true)) gate.walk.push([x, y, n]); low = Math.max(low, Math.abs(n - h)); h = n }
   gate.step = Math.max(gate.step || 0, low)
@@ -89,6 +92,7 @@ const top = w.walkTop(652, 592, 99)
 for (let x = 636; x <= 668; x++) for (const s of [-1, 1]) if (![2, 2.4, 2.8].some(d => w.blocked(x, 592 + s * d, top, true))) gate.side.push([x, s])
 for (const x of [640.6, 652, 663.4]) for (let y = 584; y <= 600; y += .25) if (Math.hypot(x - 652, y - 600) > 3 && w.blocked(x, y, -.6, true)) gate.under.push([x, y])
 for (const x of [646.3, 657.7]) if (![584, 584.5, 585, 585.5, 586, 586.5, 587, 587.5].some(y => w.blocked(x, y, -.6, true)) || ![-3, 3].every(o => [0, .5, 1, 1.5, 2].some(q => w.blocked(x + o * (1 - q / 4), 592, -.6, true)))) gate.pier.push(x)   // 四面有牆就進不去，中間不必填實
+{ const r = walkGate(w); gate.stop = r.stop; gate.cross = r.cross; gate.room = r.width.map(q => Math.min(q[1], q[2])); gate.step = Math.max(gate.step, r.step) }   // 主角真的走一遍：三種潮位、來回、貼著護欄
 const join = (L, C) => { const o = new C(L.reduce((s, a) => s + a.length, 0)); let k = 0; for (const a of L) { o.set(a, k); k += a.length } return o }
 put('P', join(P, Float32Array)); put('IX', join(IX, Uint32Array))
 // 走面兩端外面 40 公分是不是擋著：擋著就走不下去，不算台階（倒木的根盤）

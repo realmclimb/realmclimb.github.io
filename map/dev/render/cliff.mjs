@@ -185,9 +185,39 @@ export function wallPlan({cliffY,gridH,ropes,bridges,falls}) {
   return {slots,paths}
 }
 
-function wallMaterial(source,field,near){
+// 將最低 4% 收到埋在山體內的線段。兩級共用，從完整寬度取最低點，
+// 不只看中央。離谷越遠代價越高，避免把山腳拉進另一側的步道。
+export function cliffFoot(s,{gridH,soleGround}){
+  const a=s.lean===undefined?0:(s.yaw??-s.side*Math.PI/2)+s.turn
+  const c=Math.cos(a),d=Math.sin(a),u=Math.cos(s.lean||0),v=Math.sin(s.lean||0)
+  const n=Math.ceil(s.w/.2),bottom=s.z-.5*(s.h*u+s.depth*Math.abs(v))-2.5
+  let best=Infinity,bed,back
+  for(const r of [0,1,2,3,4,5,6,8,10]){
+    if(r>=best)break
+    let low=bottom
+    for(let i=0;i<=n;i++){
+      const t=(i/n-.5)*s.w,x=s.x+c*t-d*r,y=s.y+d*t+c*r
+      low=Math.min(low,gridH(x,y)-.85)
+      if(soleGround)low=Math.min(low,soleGround(x-600,550-y)-.85)
+    }
+    // 谷西斜穿山徑。落點兩端也要讓出步道、肩高及斜面過渡的空間。
+    const close=s.trail?.some(([x,y,z])=>{
+      if(low>z+3)return false
+      const dx=x-s.x,dy=y-s.y
+      return Math.hypot(Math.max(0,Math.abs(dx*c+dy*d)-s.w/2),dx*d-dy*c+r)<5.5
+    })
+    const cost=Math.hypot(r,bottom-low)+(close?30:0)
+    if(cost<best){best=cost;bed=low;back=r}
+  }
+  // 逆轉實例的仰角與縮放，著色器在變形之後才混入。
+  const h=bed-s.z
+  return [(h*u+back*v)/s.h,(h*v-back*u)/s.depth,Math.hypot(s.w/2,h,back)+1]
+}
+
+function wallMaterial(source,field,near,rock){
   const material=source.clone()
-  material.customProgramCacheKey=()=>(field?'cw':'vw')+(near?'Near':'Far')
+  if(rock)material.extensions={...material.extensions,derivatives:true}
+  material.customProgramCacheKey=()=>(field?'cw':'vw')+(near?'Near':'Far')+(rock?'Bed':'')
   material.onBeforeCompile=sh=>{
     if(!field)sh.vertexShader='varying float wallDist;\n'+sh.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\nwallDist=distance(cameraPosition,instanceMatrix[3].xyz);')
@@ -214,6 +244,37 @@ function wallMaterial(source,field,near){
       transformed.z+=(ground-inset-instanceMatrix[3].z)/instanceMatrix[2].z;
       wallDist=distance(cameraPosition,instanceMatrix[3].xyz);
     `)
+    sh.vertexShader='attribute vec2 cwBed; varying vec4 cwRock;\n'+sh.vertexShader.replace('#include <project_vertex>',`
+      float anchorCW=1.-smoothstep(-.46,-.32,position.y);
+      transformed=mix(transformed,vec3(position.x,cwBed),anchorCW);
+      cwRock=vec4((instanceMatrix*vec4(transformed,1.)).xyz,
+        max(1.-smoothstep(-.32,-.19,position.y),1.-smoothstep(-.28,-.12,position.z)));
+      #include <project_vertex>
+    `)
+    if(rock){
+      sh.uniforms.cwStone={value:rock}
+      sh.fragmentShader='uniform sampler2D cwStone; varying vec4 cwRock;\n'+sh.fragmentShader
+        .replace('#include <map_fragment>',`
+          #include <map_fragment>
+          // 崖腳、背面與被等高線拉長的面，改用地形岩石的世界公尺比例。
+          vec3 dxCW=dFdx(cwRock.xyz),dyCW=dFdy(cwRock.xyz);
+          vec3 nCW=cross(dxCW,dyCW);
+          vec2 txCW=dFdx(vUv),tyCW=dFdy(vUv);
+          float areaCW=abs(txCW.x*tyCW.y-txCW.y*tyCW.x);
+          float patchCW=max(cwRock.w,smoothstep(2000.*areaCW,4800.*areaCW+1.e-10,length(nCW)));
+          vec3 wCW=abs(nCW)/max(length(nCW),1.e-10);
+          wCW*=wCW; wCW*=wCW;
+          wCW/=max(dot(wCW,vec3(1.)),.00001);
+          vec3 pCW=cwRock.xyz*.19;
+          vec4 stoneCW=texture2D(cwStone,pCW.zy)*wCW.x+texture2D(cwStone,${field?"pCW.xz":"pCW.zx"})*wCW.y+texture2D(cwStone,pCW.xy)*wCW.z;
+          diffuseColor.rgb=mix(diffuseColor.rgb,mapTexelToLinear(stoneCW).rgb,patchCW);
+        `)
+        .replace('#include <normal_fragment_maps>',`
+          #include <normal_fragment_maps>
+          vec3 rockCW=normalize((viewMatrix*vec4(nCW,0.)).xyz);
+          normal=normalize(mix(normal,rockCW,patchCW*.86));
+        `)
+    }
     // 兩級使用相同貼圖、互補像素遮罩，避免透明排序和換級時整片閃動。
     sh.fragmentShader='varying float wallDist;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`
       #include <clipping_planes_fragment>
@@ -236,14 +297,18 @@ export async function build(T,scene,camera,world,load){
     s.matrix=new T.Matrix4().makeScale(s.w,s.h,s.depth).setPosition(center)
     const m=macro(s.x,s.y,s.z);s.color=new T.Color((.66+s.tint*.12)*m,(.60+s.tint*.06)*m,(.56-s.tint*.05)*m)
   }
-  return {slots,paths,...draw(T,scene,camera,slots,models,field)}
+  return {slots,paths,...draw(T,scene,camera,slots,models,field,world)}
 }
 
 // 近遠兩級、左右鏡像共四批，每幀依視野與距離重排
-function draw(T,scene,camera,slots,models,field){
+function draw(T,scene,camera,slots,models,field,world){
+  for(const s of slots){
+    s.foot=cliffFoot(s,world)
+    s.bounds.radius=Math.max(s.bounds.radius,s.foot[2])
+  }
   const batches=[]
   for(const [level,{g}] of models.entries()){
-    const material=wallMaterial(models[0].m,field,level===0)
+    const material=wallMaterial(models[0].m,field,level===0,world.rock)
     g.computeBoundingBox()
     const size=g.boundingBox.getSize(new T.Vector3())
     g.center().scale(1/size.x,1/size.y,1/size.z)
@@ -251,6 +316,7 @@ function draw(T,scene,camera,slots,models,field){
     const flip=g.clone().scale(-1,1,1),idx=flip.index.array
     for(let j=0;j<idx.length;j+=3)[idx[j],idx[j+1]]=[idx[j+1],idx[j]]
     for(const geo of [g,flip]){
+      geo.setAttribute('cwBed',new T.InstancedBufferAttribute(new Float32Array(slots.length*2),2))
       const m=new T.InstancedMesh(geo,material,slots.length)
       // r128 首次 setColorAt 按當下 count 配置，不能等裁切完才建。
       m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(slots.length*3),3)
@@ -273,6 +339,7 @@ function draw(T,scene,camera,slots,models,field){
       if(d>=340||!frustum.intersectsSphere(s.bounds)&&!(mv?.on&&mv.fr.intersectsSphere(s.bounds)))continue
       for(let k=d>=44?2:0;k<=(d<=28?0:2);k+=2){
         const m=batches[k+Number(s.mirror)]
+        m.geometry.attributes.cwBed.setXY(m.count,s.foot[0],s.foot[1])
         m.setMatrixAt(m.count,s.matrix)
         m.setColorAt(m.count++,s.color)
       }
@@ -281,6 +348,7 @@ function draw(T,scene,camera,slots,models,field){
     for(const m of batches){
       m.visible=m.count>0
       if(!m.visible)continue
+      m.geometry.attributes.cwBed.needsUpdate=true
       m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true
       stats.calls++
       stats.triangles+=m.geometry.index.count/3*m.count
@@ -374,9 +442,10 @@ export function valleyPlan({gridH}) {
     for(const k of [1,.72,.5,.36,.25])if(put({side:0,row:9,x:p.x+nx*1.7*k,y:p.y+ny*1.7*k,z:p.z-over*.8*k,lean:Math.min(.6,Math.atan(1/p.steep)),
       yaw:Math.atan2(nx,-ny),w:(14.6+1.4*rand())*k,h:(15.4+1.6*rand())*k,depth:(4.2+1.2*rand())*k,turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5}))break
   }
+  for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
   return slots
 }
-function pose(T,scene,camera,slots,models,[r,g,b]){
+function pose(T,scene,camera,slots,models,[r,g,b],world){
   const q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ')
   for(const s of slots){
     const center=new T.Vector3(s.x-600,s.z,550-s.y),tone=macro(s.x,s.y,s.z)
@@ -385,7 +454,7 @@ function pose(T,scene,camera,slots,models,[r,g,b]){
     s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
     s.color=new T.Color((r+s.tint*.07)*tone,(g+s.tint*.04)*tone,(b-s.tint*.03)*tone)
   }
-  return {slots,...draw(T,scene,camera,slots,models,null)}
+  return {slots,...draw(T,scene,camera,slots,models,null,world)}
 }
 // 整片崖壁的明暗：三四十公尺一大片深淺，越靠近水越暗。同一種岩塊遠看才不會像壁紙
 export function macro(x,y,z){
@@ -402,5 +471,5 @@ export async function buildValley(T,scene,camera,world,load){
     s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
     s.color=new T.Color(.60+s.tint*.07,.53+s.tint*.04,.49-s.tint*.03)
   }
-  return {slots,...draw(T,scene,camera,slots,models,null)}
+  return {slots,...draw(T,scene,camera,slots,models,null,world)}
 }

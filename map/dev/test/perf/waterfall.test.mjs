@@ -49,9 +49,11 @@ test('倒影鏡頭看到的實物，和主鏡頭看對稱點是同一處；水�
 })
 test('鏡頭不沉進水面下；水門石欄的碰撞包住模型內外面', () => {
   assert.match(page, /waterAt\(cx,cy\)\+\.38/)
-  // 橋面腳高約 12.06，石欄內面實測離中線 1.49～1.6 公尺：人的中心要停在 0.9～1.3 公尺之間（表由 dev/tools/collide 產生）
-  const T = JSON.parse(page.match(/^const SOLID=(.*);$/m)[1]).WG, hit = (x, y, h) => { for (let i = 0; i < T.length; i += 7) { const a = T[i + 2] / 1000, c = Math.cos(a), k = Math.sin(a), dx = x - T[i] / 100, dy = y - T[i + 1] / 100; if (h < T[i + 5] / 100 - .3 && (T[i + 6] === null || h + 1.7 >= T[i + 6] / 100) && Math.abs(dx * c + dy * k) < T[i + 3] / 100 + .35 && Math.abs(dy * c - dx * k) < T[i + 4] / 100 + .35) return true } return false }
-  for (let x = 624; x <= 680; x += .25) for (const side of [-1, 1]) { let d = 0; while (d < 3 && !hit(x, 592 + side * d, 12.06)) d += .02; assert.ok(d > .9 && d < 1.3, `${x} ${side} ${d.toFixed(2)}`) }
+  // 模型實測：內面 1.49～1.6 公尺（12-23 沿整座橋打光線量）。內側是整條直的護欄，外側的輪廓在 SOLID.WG（dev/tools/collide 產生）
+  const [inner] = eval(page.match(/const GATE_RAIL=(\[.*?\])/)[1])
+  assert.ok(inner >= 1.45 && inner <= 1.56)
+  assert.equal((page.match(/592\+o\*lip/g) || []).length, 2)
+  assert.ok(JSON.parse(page.match(/^const SOLID=(.*);$/m)[1]).WG.length > 200)
 })
 
 test('河面跟潮位的比例沿河連續：查水和畫面同一份，瀑布腳下不乾、下游照舊', () => {

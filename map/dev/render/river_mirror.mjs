@@ -276,7 +276,7 @@ function planar(T, renderer, water, waters) {
     u.planeAt.value.y = 0
   }
   // 水、貼片、草、雨霧光暈不進倒影：草一叢只有幾個像素，畫了只會閃
-  const skip = (o) => o.isSprite || o.isPoints || o.userData.noMirror || /^樹影|^遠景草簇/.test(o.name) || (o.isMesh && (o.material?.alphaTest > 0 && o.isInstancedMesh && !/reed|樹|tree/i.test(o.name) || (o.material?.transparent && o.name !== 'sky')))
+  const skip = (o) => o.isSprite || o.isPoints || o.userData.noMirror || /^樹影|^遠景草簇/.test(o.name) || (o.isMesh && (o.material?.alphaTest > 0 && o.isInstancedMesh && !o.userData.quayMirror && !/reed|樹|tree/i.test(o.name) || (o.material?.transparent && o.name !== 'sky')))
   function draw(scene, view) {
     clearView()
     const seen = scene.userData.mirrorView

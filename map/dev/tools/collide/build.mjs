@@ -7,25 +7,25 @@ import { open, collect, Near, MAP } from './solid.mjs'
 import { reach } from './reach.mjs'
 import { field, boxes, outside, plugs, prune, without, insert } from './gen.mjs'
 
-// box＝範圍，key＝哪些模型，slab＝上下可能有另一層人走（盒子只擋自己這一層）
+// box＝範圍，key＝哪些模型，skip＝這些位置不算（水門走道兩側另有整條直的護欄），slab＝上下可能有另一層人走（盒子只擋自己這一層）
 export const SITES = {
   FL5: { box: [720, 445, 750, 485], key: k => k === 'FL5' },
   L6G: { box: [885, 1070, 965, 1099], key: k => /^L6[GDE]$/.test(k) },
-  WG: { box: [598, 580, 706, 604], key: k => /^WG/.test(k), opt: { slab: true } },
+  WG: { box: [598, 580, 706, 604], key: k => /^WG/.test(k), opt: { slab: true }, skip: (x, y, h) => h > 7 && Math.abs(y - 592) < 1.6 },
   VAL: { box: [762, 915, 1092, 1099], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
   CLF: { box: [262, 820, 520, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
   CLG: { box: [512, 820, 770, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
 }
 const HEAD = 'const SOLID='
 export function readTable(html) { const l = html.split('\n').find(q => q.startsWith(HEAD)); return JSON.parse(l.slice(HEAD.length).replace(/;?\s*$/, '')) }
-export const inside = (nodes, [x0, y0, x1, y1]) => { const o = []; for (let i = 0; i < nodes.length; i += 4) if (nodes[i] >= x0 && nodes[i] <= x1 && nodes[i + 1] >= y0 && nodes[i + 1] <= y1) o.push(nodes[i], nodes[i + 1], nodes[i + 2], nodes[i + 3]); return o }
+export const inside = (nodes, [x0, y0, x1, y1], skip = () => false) => { const o = []; for (let i = 0; i < nodes.length; i += 4) if (nodes[i] >= x0 && nodes[i] <= x1 && nodes[i + 1] >= y0 && nodes[i + 1] <= y1 && !skip(nodes[i], nodes[i + 1], nodes[i + 2])) o.push(nodes[i], nodes[i + 1], nodes[i + 2], nodes[i + 3]); return o }
 
 // 產生一件：回傳碰撞盒，並已放進 w 的碰撞格
 export async function make(w, name, all) {
   const S = SITES[name], B = S.box
   without(w, c => c.site === name)
   const soup = await collect(w, { box: [B[0] - 3, B[1] - 3, B[2] + 3, B[3] + 3], only: S.key }), near = new Near(soup)
-  const out = outside(near, inside(all, B), B), f = field(w, near, out, B), list = prune(w, boxes(f, near, S.opt))
+  const out = outside(near, S.skip ? inside(all, B, S.skip) : inside(all, B), B), f = field(w, near, out, B, undefined, undefined, S.skip), list = prune(w, boxes(f, near, S.opt))
   const add = l => { for (const q of l) insert(w, q.x, q.y, q.ang, q.hl, q.hw, q.top, q.bot).site = name }
   add(list)
   if (S.plug) for (let i = 0; i < 4; i++) { const p = plugs(w, out, B); console.log('  出不來的位置', p.n, '補', p.list.length); if (!p.n) break; add(p.list); list.push(...p.list) }
