@@ -129,13 +129,16 @@ export function footGuard(T, m, skin) {
     applied = false
   }
   // 整條腿用同一個比例往前追，不逐節各追各的：逐節會繞到地面下或甩出去
-  function limit(f, max) {
+  function limit(f, max, each = false) {
     // 一秒只畫二、三十格的電腦，一格的上限本來就有七、八十度，擋不到什麼，卻會把踩著的腳拖著滑，所以不限
     if (slow) return false
     let far = 0
     for (const j of f.joints) far = Math.max(far, j.b.quaternion.angleTo(j.last))
     if (far <= max) return false
-    for (const j of f.joints) j.b.quaternion.slerp(j.last, 1 - max / far)
+    for (const j of f.joints) {
+      const d = each ? j.b.quaternion.angleTo(j.last) : far
+      if (d > max) j.b.quaternion.slerp(j.last, 1 - max / d)
+    }
     f.joints[0].b.updateMatrixWorld(true)
     return true
   }
@@ -147,7 +150,7 @@ export function footGuard(T, m, skin) {
   function show(dt, frame, floor) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
       // 野鹿、岩羊出手時四蹄由 hoof_charge.mjs 逐格鎖地，這裡只看轉角
-      own = (m.sp === 'deer' || m.sp === 'ibex') && m.cb.st === 'strike'
+      own = (m.sp === 'deer' || m.sp === 'ibex') && (m.cb.st === 'strike' || (/^(wind|recover)$/.test(m.cb.st) && m.cb.moves[m.cb.mv]?.shape !== 'line'))
     seen = frame
     slow = s > 1.2
     const deck = Math.abs(m.y - floor(m.g.position.x, m.g.position.z)) > 0.04
@@ -190,16 +193,16 @@ export function footGuard(T, m, skin) {
       f.pz = f.end.matrixWorld.elements[14]
       if (!dead && !fresh) {
         // 鹿羊出手接過去時，踩著的蹄先留在原地，離地後才把搬開的那一點還回去
-        if (own) (f.low > NEAR && fade(f, 4 * s), (f.up -= Math.max(-0.04 * s, Math.min(0.04 * s, f.up))))
+        if (own) (f.low > NEAR && fade(f, 4 * s), (f.up -= Math.max(-0.04 * s, Math.min(0.04 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
         raise(f, f.up, f.x, f.z)
         pole.setFromMatrixPosition(f.end.matrixWorld)
-        const cut = limit(f, TURN * s), now = f.end.matrixWorld.elements
+        const cut = limit(f, TURN * s, own), now = f.end.matrixWorld.elements
         let short = Math.max(cut ? pole.distanceTo(c.setFromMatrixPosition(f.end.matrixWorld)) : 0, held && !own ? Math.hypot(now[12] - f.px - f.x, now[14] - f.pz - f.z) : 0)
         f.cut = cut
         if (own && cut)
           for (let k = 0; k < 3 && read(f, ground, fresh) < -0.004; k++) {
             raise(f, 0.003 - f.low)
-            limit(f, TURN * s)
+            limit(f, TURN * s, true)
           }
         // 掌自己的轉角被限住時踝沒動、掌緣卻可能插進地裡或掃過去
         if (!own && short <= (held ? 0.022 : 0.008)) {
@@ -264,8 +267,9 @@ export function footGuard(T, m, skin) {
     // 鹿羊衝刺踩著的蹄要一格轉三十八度才跟得上地面，限到三十五度後差的一兩公分由整隻水平補，不拖蹄
     if (own && !fresh) {
       let x = 0, z = 0, n = 0
-      for (const f of legs) if (f.low < 0.014 && f.was < 0.014) (x -= f.vx), (z -= f.vz), n++
-      const l = n ? Math.hypot(x, z) / n : 0, k = l > 0.004 ? Math.min(1, 0.025 / l) / n : 0
+      for (const f of legs)
+        for (const o of f.points) if (o.h < 0.02 && o.g < 0.02) (x += o.x), (z += o.z), n++
+      const l = n ? Math.hypot(x, z) / n : 0, k = l > 0.001 ? Math.min(1, 0.025 / l) / n : 0
       slide.set(x * k, 0, z * k)
     } else slide.multiplyScalar(fresh ? 0 : Math.max(0, 1 - 0.25 * s))
     if (slide.lengthSq() > 1e-8) {
@@ -300,7 +304,13 @@ export function footGuard(T, m, skin) {
     f.z = f.end.matrixWorld.elements[14] - f.pz
     read(f, ground, fresh)
     if (f.move) (f.sway = f.move), (f.vx = f.mx), (f.vz = f.mz)
-    for (const o of f.points) o.last.copy(o.now)
+    for (const o of f.points) {
+      o.x = o.last.x - o.now.x
+      o.z = o.last.z - o.now.z
+      o.g = o.was
+      o.was = o.h
+      o.last.copy(o.now)
+    }
   }
   // 先選支撐腳並鎖在原地，其他腳才准抬；抬起來的走完一步落穩了，下一隻才交接
   function plan(s, n) {
