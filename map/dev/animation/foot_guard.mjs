@@ -161,6 +161,7 @@ export function footGuard(T, m, skin) {
     const quiet = m.cb.st === 'stag' || (m.cb.st === 'roam' && m.st === 'idle')
     seen = frame
     slow = s > 1.2
+    const back = s * (m.cb.st === 'strike' ? 1 : 0.35)
     const scuff = slow ? 0.7 * dt : (pace < 0.5 && (m.sp === 'deer' || m.sp === 'ibex') ? 0.012 : 0.026) * s // 貼地的皮一格最多容許擦多少
     const deck = Math.abs(m.y - floor(m.g.position.x, m.g.position.z)) > 0.04
     const ground = m.rig?.floor || (deck ? () => m.y : floor)
@@ -188,7 +189,7 @@ export function footGuard(T, m, skin) {
       f.sx += (f.dx / s - f.sx) * Math.min(1, 0.3 * s)
       f.sz += (f.dz / s - f.sz) * Math.min(1, 0.3 * s)
       if (fresh || dead) f.x = f.z = f.up = 0
-      if (fresh || dead || own || quiet) (f.sx = f.sz = 0), (f.step = null), (f.down = false), (f.on = f.low < 0.012)
+      if (fresh || dead || own || quiet) (f.sx = f.sz = 0), (f.step = null), (f.down = false), (f.on = f.low < 0.012 || (own && f.was < 0.012 && f.up < -0.003 && f.low < 0.06))
       // 剛踩下不到七格就又被原動作提起來的，先撐滿
       if (f.on && !f.step && f.age < 7 && pace < 3.5 && f.low > NEAR && f.low < 0.07) f.down = true
       if (f.down && (f.low < NEAR || f.low > 0.11)) f.down = false
@@ -205,7 +206,7 @@ export function footGuard(T, m, skin) {
       if (!dead && !fresh) {
         // 鹿羊出手接過去時，踩著的蹄先留在原地，離地後才把搬開的那一點還回去
         if (own && m.cb.st !== 'strike' && f.on && f.was < 0.012 && Math.hypot(f.mx, f.mz) < 0.3) (f.x = -f.mx), (f.z = -f.mz)
-        if (own) (f.low > 0.03 && fade(f, 12 * s), (f.up -= Math.max(-0.04 * s, Math.min(0.04 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
+        if (own) (f.low > 0.03 && f.was > 0.014 && fade(f, 7 * back), (f.up -= Math.max(-0.04 * back, Math.min(0.04 * back, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
         if (quiet) (fade(f, 0.7 * s), (f.up -= Math.max(-0.012 * s, Math.min(0.012 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
         raise(f, f.up, f.x, f.z)
         pole.setFromMatrixPosition(f.end.matrixWorld)
@@ -363,7 +364,7 @@ export function footGuard(T, m, skin) {
       // 跨得越快抬越高，不貼著地皮掃過去
       const clear = CLEAR + (pace < 0.5 && (m.sp === 'deer' || m.sp === 'ibex') ? 0.021 : Math.min(0.02, drift * 0.12))
       if (f.step) {
-        const q = f.step, u = (q.u = Math.min(1, q.u + ((f.cut ? 0.6 : n < need ? 1.3 : 1) * s) / q.n)), k = 1 - ease(u), lag = q.k > 1e-3 ? k / q.k : 0
+        const q = f.step, u = (q.u = Math.min(1, q.u + ((f.cut ? 0.6 : n < need ? 1.3 : 1) * s) / q.n)), k = 1 - ease((u - 0.1) / 0.85), lag = q.k > 1e-3 ? k / q.k : 0
         const lead = need && near ? Math.min(6, 0.05 / Math.max(1e-4, Math.hypot(f.sx, f.sz))) : 0
         q.k = k
         if (u >= 1 || (f.low > 0.05 && Math.hypot(f.x, f.z) < 0.01)) {
@@ -375,8 +376,11 @@ export function footGuard(T, m, skin) {
           // 跨的全程都離地兩公分以上，到了定位才直直踩下
           f.x = f.x * lag + f.sx * lead * (1 - lag)
           f.z = f.z * lag + f.sz * lead * (1 - lag)
+          // 打直的腿縮短兩公分，膝蓋就要彎出去十公分：離地頭兩格先慢
+          q.t = (q.t || 0) + s
+          const lift = (slow ? 0.05 : Math.min(0.024, 0.003 + 0.007 * q.t)) * s
           // 從被按住的高度漸漸放回原動作的高度，不一格彈上去
-          f.up = Math.min(Math.max(f.up + (slow ? 0.05 : 0.02) * s, Math.min(0, CLEAR - f.low), Math.min(clear, f.was + 0.02 * s) - f.low), Math.max(0, Math.max(slow ? 0.062 : clear, q.h * Math.sin(Math.PI * u)) - f.low))
+          f.up = Math.min(Math.max(f.up + lift, Math.min(0, Math.min(clear, Math.max(CLEAR, f.was + 1.5 * lift)) - f.low), Math.min(clear, f.was + lift) - f.low), Math.max(0, Math.max(slow ? 0.062 : clear, q.h * Math.sin(Math.PI * u)) - f.low))
           continue
         }
         hold(f, s)
