@@ -191,7 +191,7 @@ export function mirrorShader(base) {
         'float hl=smoothstep(.62',
         `if(mirrorTier>.5){
         vec3 broad=normalize(vec3(-bankWaves.x*str,1.,-bankWaves.y*str));
-        col=riverMirror(col,V,mix(broad,N,.16),F,dep);
+        col=riverMirror(col,V,mix(broad,N,.42-.26*near),F,dep);
       }
       float hl=smoothstep(.62`,
       )

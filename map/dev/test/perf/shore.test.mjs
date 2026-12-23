@@ -106,6 +106,7 @@ test('塔腳取樣到外圈，河岸的塔基與牆基都伸入河床、接齊�
     let TOWERM, WALLM
     const TSEG=[[632,276,6.2,[],null]], WSEG=[[632,285,632,296,6.2,[{}]]]
     ${section('async function towerModels()', "console.log('tower model fail")}throw e}}
+    ${section('function seamNormals(', '\nasync function wallModels()')}
     ${section('async function wallModels()', "console.log('wall model fail")}throw e}}
     return Promise.all([towerModels(), wallModels()])
   `)
