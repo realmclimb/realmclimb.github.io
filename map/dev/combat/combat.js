@@ -1847,15 +1847,25 @@ function rushMax(c){return c.rushMax??(c.rushMax=Math.max(0,...Object.values(c.m
 const BUSHES=[];
 // 夜鉤猱的中心不能藏在草裡，包含玩家自己躲的那叢。只擦到四肢仍走原本的脫困計時。
 function bushCenter(x,y,pad=0){return WOLFMOD.R.brushBlocked(CVG,CVS,x,y,0,0,0,pad)}
-// 貼身收招後盯著對手繞步。側路不通就換邊，兩側都堵住交回追擊找路。
+// 貼身收招後盯著對手橫著繞步。起步、換邊都有加速，不一格到全速。
+// 走不動就往五個方向各探半公尺：同一側邊退邊繞、換邊、換邊邊退、直退，挑第一個通的走半秒，都不通才交回追擊找路
+const PACE_TRY=[[1,1],[-1,0],[-1,1],[0,1],[1,0]]
 function marshPace(m,d,face,dt){
- const c=m.cb,x=Math.sin(face),y=Math.cos(face),v=CL(d-2.5,-.6,.6)
+ const c=m.cb,x=Math.sin(face),y=Math.cos(face)
+ const go=(v,s,t)=>mobSweep(m,m.X+(x*v+y*s)*t,m.Y+(y*v-x*s)*t)
+ const fwd=()=>c.paceB>0?-.6:CL(d-2.5,-.6,.6),to=(k,v)=>CL(v,(c[k]||0)-3*dt,(c[k]||0)+3*dt)
+ const step=()=>{const v=to('paceF',fwd()),s=to('paceV',c.paceS0>0?0:c.paceSide*.9);if(!(go(v,s,dt)>0))return false;c.paceF=v;c.paceV=s;return c.pacing=true}
+ if(c.t<dt*1.5)c.paceV=c.paceF=c.paceB=c.paceS0=0
  mobFace(m,ang(face-m.head),4,dt)
  m.v1=0
- for(let i=0;i<2;i++){
-  const side=c.paceSide*.9
-  if(mobSweep(m,m.X+(x*v+y*side)*dt,m.Y+(y*v-x*side)*dt)>0)return true
-  c.paceSide=-c.paceSide
+ c.paceB=Math.max(0,(c.paceB||0)-dt);c.paceS0=Math.max(0,(c.paceS0||0)-dt)
+ if(step())return true
+ const X=m.X,Y=m.Y,side=c.paceSide
+ for(const[s,b]of PACE_TRY){
+  const w=go(b?-.6:0,s*side*.9,.5);m.X=X;m.Y=Y
+  if(w<.2)continue
+  c.paceSide=s?s*side:side;c.paceB=b||!s?.5:.01;c.paceS0=s?0:.5;c.paceV=c.paceF=0
+  return step()
  }
  return false
 }
@@ -2876,7 +2886,7 @@ function deerFlee(m,A,d,face,dt){
 function leashHome(m,gate){const c=m.cb,again=c.leash;c.flee=false;c.returning=c.leash=c.heal=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';c.townT=0;
  hideTel(m);freePack(m);m.st='idle';m.t=1;c.gated=c.gated||!!gate;c.warnT=again?0:gate?LEASH.gate:LEASH.warn;if(gate&&!again)mobCry(m,true)}
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
-function cbMob(m,dt){const c=m.cb;if(!c)return false;
+function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
  const dx=A.X-m.X,dy=A.Y-m.Y,d=Math.hypot(dx,dy);if(!m.marsh)mobFlash(m,dt);
  // 與野獸共用戰鬥時鐘及交戰者，介面只鎖操作。多人沒有有效目標時按最遠距離回穩。
@@ -2995,8 +3005,12 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   if(c.pinT>1&&c.pinT<4&&chaser(m)&&!c.force?.length){navFollow(m,A.X,A.Y,dt,false,!c.route);navMove(m,dt,c.speed);locoAnim(m);return true}
   if(paired&&!mine&&motion.pack.press(m,A,d,dt,face,mobMoveTo,mobFace,mobSweep,chaseClear)){locoAnim(m);return true}
   if((c.elite||c.shiftT>0)&&(mine||!PACK)&&!(c.watchT>0)&&!c.force?.length&&outOfBush(m,A,d,face,dt)){locoAnim(m);return true}
+  // 沼背獸喘息：先繞步；剩 1.2 秒改由繞路先挑好打得到人的位置，免得冷卻好了人還在燈座、草叢後面
+  const pace=mine&&m.marsh&&c.paceSide&&c.cd>0&&d<5&&!c.force?.length
+  if(pace&&c.cd>1.2&&marshPace(m,d,face,dt)){locoAnim(m);return true}
   if(mine&&detour(m,A,d,dt)){navMove(m,dt,c.speed*(d>AI.far?AI.rush:1));locoAnim(m);return true}
-  if(mine&&m.marsh&&c.paceSide&&c.cd>0&&d<5&&!c.force?.length&&marshPace(m,d,face,dt)){locoAnim(m);return true}
+  if(pace&&c.cd<=1.2&&marshPace(m,d,face,dt)){locoAnim(m);return true}
+  if(pace&&!c.pacing&&!(c.shiftT>0)){c.shiftT=2;c.shiftTurn=2;c.spot=null}   // 四周都堵住：趁冷卻先挑一個露得出來的站位走過去，不等冷卻好才動
   if(mine&&c.cd<=0){const q=chooseMove(m,d,A),k=goodMove(m,q,d,A);
    if(q&&!k){const far=d>(shortMove(c.moves)?.max||3)+.5;navFollow(m,A.X,A.Y,dt,false,!far&&!c.route);navMove(m,dt,far?c.speed:c.speed*.6);locoAnim(m);return true}   // 這裡衝不到人：遠的照跑，近的換位置
    if(k){const M=c.moves[k];
@@ -3083,7 +3097,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
  if(c.st==='recover'){
   if(c.t+(c.timid?1e-8:0)>=c.rec){
    c.st='chase';c.t=0;c.cd=(AI.cd[0]+Math.random()*AI.cd[1])/(c.pace||1)
-   if(m.marsh&&d<5&&!c.force?.length){c.cd+=4.35;c.paceSide=-(c.paceSide||1)}
+   // 兩招一組：第一招後歇 3 秒、第二招後歇 5.7 秒，平均和每招都歇 4.35 秒一樣（血量、傷害、勝率不變），只是有急有緩
+   if(m.marsh&&d<5&&!c.force?.length){c.paceN=(c.paceN||0)+1;c.cd+=c.paceN%2?3:5.7;c.paceSide=-(c.paceSide||1)}
    else if(m.marsh)c.paceSide=0
    freePack(m)
   }
