@@ -1801,6 +1801,7 @@ function buildObjects(){
   // 中間三拱兩墩用 WG_ARCH、WG_PIER（見 gateModels）；模型載不到才看得到這五塊
   for(let x=639;x<=665;x+=6.5){const b=gridH(x,592)-1.5,m=box(x,592,b,6.52,9,top-.02-b,mats.stone);m.userData.placeholder=true;A17PH.gate.push(m)}
   for(const q of gateLayout(top).piers)colBox(q.x,592,0,q.hx,q.hy,q.cap-.3)
+  for(const x of[629.15,674.85]){colBox(x,592,0,6.65,5.2,top-1.6);colBox(x,592,0,6.65,6.5,(top-3.05)/2)}   // 端牆往外斜的牆腳、下層退台
   for(const o of[-1,1])colBox(652,592+o*2.72,0,18.9,.4,top+.85,top-1.6)   /* 拱身兩側石護欄 */
   gateDeck(top);
   A17PH.lh.push(box(617,603,gridH(617,603)-.2,6,6,5,mats.white));const r=gable(6,6,3,mats.roof);r.position.copy(E(617,603,gridH(617,603)+4.8));scene.add(r);A17PH.lh.push(r);A17PH.top=top;for(const o of A17PH.lh)o.userData.placeholder=true}   /* 不讓靜態合批焊死，模型載好才藏得起來 */
@@ -11148,7 +11149,12 @@ function a2RodTick(dt){const R=A2M?.ROD;if(!R)return;const g=A2ROD.g,h=heroHandS
 function gateLayout(top){
  const pitch=11.35,sx=7.55,sy=6.8,center=top-.39*sy,cap=center-.507*sy+.28,base=-3.05,h=(cap-base)/1.045
  const pier=(x,a,b)=>({x,y:(cap+base)/2,scale:[a,h,b],hx:b*.32,hy:a*.94,cap})
- return {arches:[-1,0,1].map(i=>({x:652+pitch*i,y:center,scale:[sx,sy,8.9]})),
+ // 兩岸端牆 WG_END（製作人 12-22 建模）：每岸南北兩面各兩層，下層往外退台；圓墩一律靠河那側，所以有一半要左右鏡像。
+ // 長 13.3 m 同橋台，牆頂略低於走面；寬 1.901、高 1.044、厚 0.634，牆頂前緣 z＝0.08、牆腳前緣 z＝0.25。
+ const ends=[],k=13.5/1.901,eh=(top+3.05)/2/1.044
+ for(const x of[629.15,674.85])for(const s of[-1,1])for(const low of[0,1])
+  ends.push({x,s,dy:low?5.35:4.05,y:top-.05-(low?1.5:.5)*eh*1.044,scale:[k,eh,k],mirror:(x<652)===(s<0)})
+ return {ends,arches:[-1,0,1].map(i=>({x:652+pitch*i,y:center,scale:[sx,sy,8.9]})),
   piers:[pier(652-pitch/2,5.8,7.65),pier(652+pitch/2,5.8,7.65),pier(634.2,5.7,8.4),pier(669.8,5.7,8.4)]}
 }
 async function gateModels(n=0){try{
@@ -11165,6 +11171,18 @@ async function gateModels(n=0){try{
   }
  }
  for(const m of A17PH.gate)m.visible=false
+ const end=await mdl('WG_END');end.updateMatrixWorld(true)
+ for(const mir of[false,true]){
+  const list=plan.ends.filter(e=>e.mirror===mir)
+  end.traverse(part=>{if(!part.isMesh)return
+   part.geometry.computeBoundingBox()
+   const g=part.geometry.clone(),ball=new THREE.Box3()
+   if(mir){const a=g.index.array;for(let i=0;i<a.length;i+=3){const t=a[i];a[i]=a[i+1];a[i+1]=t}}   // 鏡像後三角形要反過來，正面才朝外
+   const im=new THREE.InstancedMesh(g,part.material,list.length)
+   list.forEach((e,i)=>{M.compose(E(e.x,592+e.s*e.dy,e.y),q.setFromAxisAngle(up,e.s<0?0:Math.PI),new THREE.Vector3(mir?-e.scale[0]:e.scale[0],e.scale[1],e.scale[2])).multiply(part.matrixWorld);im.setMatrixAt(i,M);ball.union(part.geometry.boundingBox.clone().applyMatrix4(M))})
+   g.boundingBox=ball;g.boundingSphere=ball.getBoundingSphere(new THREE.Sphere())
+   im.name='WG_END';im.frustumCulled=im.castShadow=im.receiveShadow=true;scene.add(im)})
+ }
 }catch(e){console.log('gate model fail',e.message);if(n<2)setTimeout(()=>gateModels(n+1),5000)}}
 async function a17Models(){try{const M=A2M||await import('./dev/game/act2.mjs');
  const lv=async n=>{const c=(await mdl(n)).clone(true);c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});return c};
@@ -11494,8 +11512,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=02df9504df')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=aec15111cb'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=ab5812d4a3')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=561b07c1b5'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
