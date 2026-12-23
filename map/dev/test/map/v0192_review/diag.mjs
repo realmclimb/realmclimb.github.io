@@ -1,0 +1,2 @@
+import fs from 'fs'
+export async function go(w){let a=[];for(let [id,x,y,h,ty,th,t] of [['day',594,830,17,896,33,'mid'],['night',594,830,17,896,33,'mid'],['foot',580,853,10,888,10,'mid'],['side',545,866,29,890,22,'mid'],['low',580,853,10,888,10,'low'],['high',580,853,10,888,10,'high']]){w.tideAt(t,x,y);let c=w.camera;c.position.set(x-600,h,550-y);c.lookAt(-39,th,550-ty);c.updateMatrixWorld();a.push([id,w.waterMat.userData.level()])}console.log(a);fs.writeFileSync('map/levels.json',JSON.stringify(Object.fromEntries(a)))}
