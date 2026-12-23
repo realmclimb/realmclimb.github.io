@@ -62,11 +62,23 @@ class TestIcons(unittest.TestCase):
         self.assertEqual(len(set(r["art"] for r in rows)), 64)
         self.assertEqual(len(set(r["key"] for r in rows)), len(rows))
         self.assertEqual(
-            {r["id"] for r in rows if r["phase"] == "二幕預告"},
+            {r["id"] for r in rows if r["phase"] == "三幕預告"},
             {"cloak_bear", "cloak_tiger"},
         )
         self.assertEqual(sum(r["phase"] == "可取得" for r in rows), 19)
         self.assertTrue(all(r["art"] < "B06" for r in rows if r["phase"] != "資料預留"))
+
+    def test_cloak_copy(self):
+        dev = pack.HERE.parents[1]
+        for name in ["docs/t189/items.md", "docs/t189/items.csv"]:
+            rows = (dev / name).read_text().splitlines()
+            for key in ["cloak_bear", "cloak_tiger"]:
+                match = [line for line in rows if key in line]
+                self.assertEqual(len(match), 1)
+                self.assertIn("三幕預告", match[0])
+        for name in ["docs/t189/README.md", "docs/t190/README.md"]:
+            self.assertIn("第三幕", (dev / name).read_text())
+        self.assertIn("三幕預告", (pack.HERE / "review.py").read_text())
 
     def test_rollback(self):
         # 初次匯入和覆寫兩種情況都應在末段驗證失敗時回到原狀。
