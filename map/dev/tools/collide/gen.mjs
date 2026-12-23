@@ -17,10 +17,10 @@ export function insert(w, x, y, ang, hl, hw, top = 99, bot) {
   return c
 }
 
-// 從離表面 3 公尺以上的空地往回連，連得到的才算外面。岩塊之間的空洞不必在裡面再圍一圈
-export function outside(near, nodes, level = LEVEL) {
+// 從範圍邊緣往裡連，離面夠遠、連得到的才算外面。模型肚子裡和岩塊之間的空洞不必再圍一圈
+export function outside(near, nodes, [x0, y0, x1, y1], level = LEVEL) {
   const at = new Map(), Q = [], ok = new Uint8Array(nodes.length / 4), k = (x, y) => Math.round(x * 2) * 5000 + Math.round(y * 2)
-  for (let n = 0; n < nodes.length; n += 4) { const q = k(nodes[n], nodes[n + 1]), m = at.get(q); if (m) m.push(n); else at.set(q, [n]); if (nodes[n + 3] < 2 && near.dist(nodes[n], nodes[n + 1], nodes[n + 2], 3) >= 3) { ok[n / 4] = 1; Q.push(n) } }
+  for (let n = 0; n < nodes.length; n += 4) { const q = k(nodes[n], nodes[n + 1]), m = at.get(q); if (m) m.push(n); else at.set(q, [n]); if (nodes[n + 3] < 2 && Math.min(nodes[n] - x0, x1 - nodes[n], nodes[n + 1] - y0, y1 - nodes[n + 1]) < 1 && near.dist(nodes[n], nodes[n + 1], nodes[n + 2], level, FOOT) >= level) { ok[n / 4] = 1; Q.push(n) } }
   for (let i = 0; i < Q.length; i++) { const n = Q[i]; for (const [a, b] of [[.5, 0], [-.5, 0], [0, .5], [0, -.5]]) for (const m of at.get(k(nodes[n] + a, nodes[n + 1] + b)) || []) if (!ok[m / 4] && Math.abs(nodes[m + 2] - nodes[n + 2]) < .8 && near.dist(nodes[m], nodes[m + 1], nodes[m + 2], level, FOOT) >= level) { ok[m / 4] = 1; Q.push(m) } }
   const out = []; for (const n of Q) out.push(nodes[n], nodes[n + 1], nodes[n + 2], nodes[n + 3]); return out
 }

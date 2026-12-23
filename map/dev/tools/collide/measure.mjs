@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { open, collect, Near, blockers } from './solid.mjs'
 import { reach, go, put } from './reach.mjs'
 
-export const LIMIT = { into: .08, gap: .40 }, R = .35, KNEE = .62
+export const LIMIT = { into: .08, gap: .40 }, R = .35, KNEE = .62, STEPS = .12
 const DIR = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)])
 
 
@@ -30,7 +30,10 @@ export function sweep(w, near, nodes, hit) {
       const by = blockers(w, P.X + a * .012, P.Y + b * .012, P.y).filter(c => !c.tree)
       const d = near.dist(P.X, P.Y, P.y, 4)
       if (d < R) hit.into(P.X, P.Y, P.y, R - d, near.hit)
-      else if (by.length) hit.gap(P.X, P.Y, P.y, d - R, near.hit, by, a, b)
+      else if (by.length) {
+        // 坡上再走一步腳就高（低）一截：石頭差幾公分才到腳底或頭頂的，也算就在旁邊
+        const e = d < R + .25 ? d : near.dist(P.X, P.Y, P.y, 4, -.45, 2.15); hit.gap(P.X, P.Y, P.y, Math.max(0, e - R), near.hit, by, a, b)
+      }
     }
   }
 }
@@ -47,7 +50,9 @@ export async function measure(w, { box = [0, 0, 1200, 1100], nodes, tile = 150, 
       // 膝蓋以下的（矮階、墩座）抬腳就上得去，另外算；其餘只看 0.62 公尺以上的身體
       into(x, y, h, v, i) {
         if (v <= .05) return
-        const u = R - near.dist(x, y, h, R, KNEE, 1.7), low = u <= .05, k = key(low ? i : near.hit)
+        const u = R - near.dist(x, y, h, R, KNEE, 1.7), low = u <= .05
+        if (low) { v = R - near.dist(x, y, h, R, STEPS, KNEE); if (v <= .05) return }   // 十二公分以下是石面起伏，踩得過去
+        const k = key(near.hit)
         into.push({ x, y, h, v: low ? v : u, key: k.key, mx: k.x, my: k.y, low })
       },
       gap(x, y, h, v, i, by, a, b) { if (v > .25) { const k = key(i); gap.push({ x, y, h, v, key: k?.key, mx: k?.x, my: k?.y, src: by.map(c => c.src), a, b, by: by.map(c => [c.x, c.y].map(q => +q.toFixed(2)).join()) }) } },
