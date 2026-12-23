@@ -81,7 +81,14 @@ for a,b,k in [(0,448,'bark'),(448,608,'trail'),(608,736,'moss'),(736,852,'cut'),
     patch(a,b,k)
 rgb[:,:768]=old[:,:768];h[:,:768]=z[:,:768]
 rgb[852:,654:768]*=.28
-Image.fromarray(np.uint8(rgb.clip(8,250))).save(out/'LOG1_0.jpg',quality=95,subsampling=0)
+# A warm ochre cap, rolled cream edge, shaded gills.
+y,x=np.indices((172,256))
+radii=np.hypot((x-128)/116,(y-146)/126)
+tone=10*np.sin(radii*26)+6*np.cos(43*radii)+r.standard_normal(x.shape)*4
+rgb[852:,768:]=[104,59,32]+tone[:,:,None]+np.clip((radii-.72)*6,0,1)[:,:,None]*[88,89,74]
+rgb[792:846]*=np.linspace(.30,1.02,1024)[None,:,None]
+rgb[741:792]*=np.linspace(.67,1.15,1024)[None,:,None]
+albedo=Image.fromarray(np.uint8(rgb.clip(8,250)))
 dy,dx=np.gradient(gaussian_filter(h,.83))
 n=np.stack([-dx,dy,0*dx+4],2)
 normal=Image.fromarray(np.uint8(127.5+127*n/np.linalg.norm(n,axis=2,keepdims=True))).convert('RGBA')
@@ -100,5 +107,25 @@ for a in [-1,1,-.69,.67,-.37,.34,.02]:
                 d.polygon([tuple(c),tuple(m+w*9*s),tuple(tip)],tuple(color+s*9)+(255,))
 
     d.line([tuple(stem(t)) for t in np.linspace(0,1,50)],(137,157,52,255),5)
-normal.paste(p.resize((512,144),Image.Resampling.LANCZOS),(0,874))
-normal.save(out/'LOG1_1.png')
+
+leaves=Image.new('RGBA',(512,512),(82,91,25,0))
+leaves.paste(p.resize((512,224),Image.Resampling.LANCZOS),(0,0))
+d=ImageDraw.Draw(leaves)
+for i in range(530):
+    x=r.uniform(6,506)
+    y=240+r.uniform(-2,32)
+    L=(62+141*np.exp(-((x-255)/124)**2)+27*np.cos(x/22))*r.uniform(.24,1)
+    bend=r.uniform(-14,14)
+    color=np.array([76,91,23])+int(r.uniform(-25,18))
+    for f in np.linspace(0,1,16):
+        a=x+bend*f+4*np.sin(f*6+x);b=y+f*L
+        w=(1-f)*4+1
+        d.ellipse((a-w,b-w*2,a+w,b+w*2),tuple(color+int(f*8))+(255,))
+leaves.save(out/'LOG1_1.png')
+from crown import tmp
+for k,(src,base,quality) in enumerate([('albedo',albedo,90),('normal',normal,84)]):
+    atlas=Image.new('RGB',(2048,2048))
+    atlas.paste(base,(0,0))
+    for i,pos in enumerate([(0,1024),(1024,1024),(1024,0)]):
+        atlas.paste(Image.open(tmp/f'{src}{i}.png'),pos)
+    atlas.save(out/('LOG1_0.jpg' if not k else 'LOG1_n.jpg'),quality=quality,optimize=True)

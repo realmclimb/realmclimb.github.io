@@ -41,163 +41,166 @@ def build(level):
         group='trail'
         face([A[0],B[0],B[-1],A[-1]],[uv(u,455),uv(v,455),uv(v,600),uv(u,600)],Y,2)
         group='wood'
-    # Return lip, recessed heartwood and closed blind hollow.
-    group='flare'
-    rim=profile(-22);o=point(-22,-1.9,0)
-    dirs=[unit(p-o) for p in rim]
-    rings=[rim]+[[o-X*(dx+.36*sin(3*i))+d*R*(1+.11*sin(7*i)) for i,d in enumerate(dirs)] for dx,R in [(1.1,3.19),(1.65,1.58),(-1.7,1.14)]]
-    for k,(A,B) in enumerate(zip(rings,rings[1:])):
-        band(A,B,22+302*k,324+302*k,12,435,lambda a,i:[dirs[i],-X,-dirs[i]][k])
-    def lid(A,c,d,size=75,offset=896):
-        for i,a in enumerate(A):
-            j=(i+1)%len(A)
-            face([a,A[j],c],[uv(offset+size*cos(t*tau/len(A)),960+size*.73*sin(t*tau/len(A))) for t in (i,i+1)]+[uv(offset,960)],d)
-    lid(rings[-1],o+X*2,-X,65)
-    # Move the heart of the hollow onto the shaded end of the grain strip.
-    for idx in range(len(parts)-33,len(parts)):
-        g,p,t,n=parts[idx]
-        parts[idx]=(g,p,[uv(711+(a.y+2)*22,937+a.z*34) for a in p],n)
     group='split'
-    rim=profile(22);c=point(22,-1.55,0)
-    inner=[c+(a-c)*(.57+.15*sin(i*5))+X*(.64+.81*cos(i*7)) for i,a in enumerate(rim)]
-    lid(inner,c-X*.94,X)
-    for i,a in enumerate(rim):
-        j=(i+1)%len(rim);b=rim[j];d=unit((a+b)*.5-c)
-        length=[1.77,2.89,1.11,2.08,3,1.29,2.74,1.66,2.52,.88,.57][i]
-        tip=a.lerp(b,.49+.44*sin(5*i))+X*length+d*(.14*cos(i*3)-.06)
-        if i in (1,3,4,6,8,9):
-            spur=tip-X*(.47+.21*cos(i))+(a-b)*.39-d*.14
-            base=[a,inner[i],(a+b)*.5-X*.32]
-            for j in range(3):
-                face([base[j],base[(j+1)%3],spur],[uv(40,751),uv(39,831),uv(597,788)],d)
-        loop=[a,b,inner[j],inner[i]]
-        for k,p in enumerate(loop):
-            face([p,loop[(k+1)%4],tip],[uv(26+i*16,743),uv(12+i*16,842),uv(491+i*44,789)],[d,b-a,-d,a-b][k])
-    def sweep(path,width,N,offset,cut=False):
-        P=[V(p) for p in path];rings=[]
-        e=Z if cut else Y
-        for i,(c,r) in enumerate(zip(P,width)):
-            t=unit(P[min(i+1,len(P)-1)]-P[max(0,i-1)])
-            f=unit(t.cross(e));e=f.cross(t)
-            if i==len(P)-1 and not cut:r=0
-            rings.append([c+r*(e*cos(a)+f*sin(a)) for a in [j*tau/N+i*.19 for j in range(N)]])
-        for i,(A,B) in enumerate(zip(rings,rings[1:])):
-            if i==len(P)-2 and not cut:
-                for j,a in enumerate(A):
-                    face([a,A[(j+1)%N],B[0]],[uv(453,42+j*41),uv(453,83+j*41),uv(657,63+j*41)],a-P[i])
-            elif not cut and offset%3==0:
-                band(A,B,522+i*24,546+i*24,863,1012,lambda a,j:a-P[i])
-            else:
-                band(A,B,10+offset*37+i*102,112+offset*37+i*102,40+offset*13,242+offset*13,lambda a,j:a-P[i])
-        if not cut and len(path)>3:
-            for j,a in enumerate(rings[0]):
-                face([a,rings[0][(j+1)%N],P[0]],[uv(66,45),uv(150,107),uv(123,129)],P[0]-P[1])
-        if cut:lid(rings[-1],P[-1]+t*.055,t,54)
-    for i in range(9):
-        group='root'+str(i)
-        a=i*tau/9+.12+.13*sin(4*i)
-        def root(dx,l,turn):return o-X*dx+l*radial(a+turn)
-        f=(-1)**i;L=4.36+.46*cos(i*2)
-        path=[root(-1.25 if i not in (0,8,1) else .78,1.51 if i not in (0,8,1) else 2.02,0),root(1.08,2.55,.18*f),root(1.82,3.22,.34*f),root(3.28,L-.32,.21*f),root(4.29,L,.035*f),root(4.94-.91*sin(i*4)**2,L-.41-.64*sin(i*7)**2,-.09*f)]
-        # Fillet the outer elbow of each main root in the shared silhouette.
-        path.insert(4,path[3].lerp(path[4],.52)+radial(a+.12*f)*.185)
-        sweep(path,[.41,.86,.82,.59,.47,.33,.025],5 if i%3 else 4,i)
-        if i in (0,2,8):
-            # moss riding the ridges of the root crown
-            A,B,C=path[1:4]
-            for a0,b0,r0,r1 in [(A,B,.87,.84),(B,C,.84,.61)]:
-
-                tangent=unit(b0-a0)
-                axis=unit(Y-tangent*tangent.dot(Y))
-                side=axis.cross(tangent)
-                def cap(q,r):
-                    return [q+axis*(r*.46)+side*r*.55,q+axis*(r*1.18),q+axis*(r*.46)-side*r*.55]
-                L=cap(a0,r0);R=cap(b0,r1)
-                for j in range(2):
-                    face([L[j],R[j],R[j+1],L[j+1]],[uv(53,618),uv(221,618),uv(221,721),uv(53,721)],axis)
-        if i in (1,3,7):
-            sweep([path[2],root(3.48,3.97,.48*f),root(4.54,3.29,.59*f)],[.43,.31,.018],4,i)
+    # recessed centre and irregular scales continuing the old bark
+    center=point(21.78,-1.6,0)
+    for i,a in enumerate(profile(22)):
+        b=profile(22)[(i+1)%11]
+        face([a,b,center],[uv(135,758),uv(98,828),uv(26,789)],X)
+        if i==10:
+            for j in range(10):
+                l=a.lerp(b,j/10);r=a.lerp(b,(j+1)/10)
+                tip=X*(.29+.54*sin(5*j)**2)-Y*(.033+.045*cos(7*j))
+                face([l,r,r+tip-X*.13,l+tip],[uv(1012,455+14.5*j),uv(1012,469.5+14.5*j),uv(982,469.5+14.5*j),uv(967,455+14.5*j)],Y)
+                if level:face([l+tip,r+tip-X*.13,l-Y*.25],[uv(453,804),uv(721,828),uv(69,801)],X)
+            continue
+        for j in range(3):
+            l=a.lerp(b,j/3);r=a.lerp(b,(j+1)/3)
+            m=l.lerp(r,.3+.18*sin(i+j))+X*(.31+1.03*sin(12*i+4*j)**2)
+            n=unit(l-center)
+            face([l,r,m-n*.1],[uv(726,32+i*34),uv(726,65+i*34),uv(894,42+i*34)],n)
+            if level:
+                face([l,m-n*.1,m-X*.22-n*.25,r],[uv(22,760),uv(338,801),uv(331,818),uv(39,830)],-n)
+    rng=np.random.default_rng(9801)
+    for k,(N,W,h) in enumerate([(9,1.39,-.28),(10,1.52,-1.18),(9,1.44,-1.93),(8,1.20,-2.68)]):
+        for j in range(N):
+            z=W*((j+.5)*2/N-1)
+            w=W/N*rng.uniform(1.05,1.4)
+            H=rng.uniform(.129,.231)
+            L=.79+1.84*(.5+.5*cos(j*.98+k*2.9))+rng.uniform(-.1,.28)
+            if k==3 and j==4:L=2.94
+            if k==0:L*=.77
+            c=point(21.89,h+.063*sin(4*j+k)+(.15 if h<-2 else -.15)*(z/W)**2,z)
+            t=c+point(L,.09*cos(2*j+k)-k*.049,z*.069+rng.uniform(-.05,.05))
+            bank=rng.uniform(-.51,.51)
+            u=Z*cos(bank)+Y*sin(bank);v=Y*cos(bank)-Z*sin(bank)
+            skew=rng.uniform(-.336,.336)
+            # two broad grain planes meet at a skew, with narrow broken flanks
+            A=[c-u*w+v*H,c+u*w+v*H,c+u*w-v*H,c-u*w-v*H]
+            left=t-u*w*.81-X*skew+v*.042
+            right=t+u*w*.82+X*skew-v*.021
+            shade=0 if k==0 else 1
+            for side,(a,b,l,r) in enumerate([(A[0],A[1],left,right),(A[3],A[2],left,right)]):
+                br=1 if side else shade
+                y=747+br*47
+                if level:
+                    m=l.lerp(r,.36)+X*(.07+.055*sin(k+5*j))
+                    for j0,j1,P,Q in [(0,.36,l,m),(.36,1,m,r)]:
+                        face([a.lerp(b,j0),a.lerp(b,j1),Q,P],[uv(21,y+38*j0),uv(21,y+38*j1),uv(960,y+38*j1),uv(960,y+38*j0)],v*(1-side*2))
+                else:
+                    face([a,b,r,l],[uv(21,y),uv(21,y+38),uv(960,y+38),uv(960,y)],v*(1-side*2))
+            for a,b,l in [(A[0],A[3],left),(A[1],A[2],right)]:
+                face([a,b,l],[uv(37,798),uv(41,836),uv(746,819)],a-c)
     group='stubs'
     for s,x,l in [(1,-7.4,2.36),(-1,8.8,1.69)]:
-        sweep([(x,-.83,s*1.64),(x+.25,.32,s*1.72),(x+l*.62,l-.43,s*1.82)],[.46,.32,.19],6,3,True)
+        N=9
+        axis=unit((.57,1,.15*s));cross=unit(axis.cross(Z))
+        rings=[]
+        for k,(c,r) in enumerate([(point(x,-.83,s*1.64),.42),(point(x+.25,.32,s*1.72),.34),(point(x+l*.62,l-.47,s*1.82),.213)]):
+            rings.append([c+(cross*cos(a)+Z*sin(a))*r+axis*((.30 if i%3==0 else -.11)+.115*sin(i*8))*(k==2) for i,a in enumerate(np.arange(N)*tau/N)])
+        for k in range(2):band(rings[k],rings[k+1],60+173*k,233+173*k,41,248,lambda p,i:p-sum(rings[k],V())/N)
+        for i,a in enumerate(rings[-1]):
+            face([a,rings[-1][(i+1)%N],c-axis*.25],[uv(657,743),uv(821,815),uv(55,782)],axis)
     group='moss'
+    cards=[]
+    # Lobes with rolled-under edges, locally exposed bark, drooping flanks.
     for s in [-1,1]:
-        def bank(x,dep):
-            r=radius(x)
-            return [point(x,y,s*z) for y,z in [(-.12,1.24),(.108,1.48),(-.305,r*.988+.105),(-dep,r*.88-.05)]]
-        knots=[-22,-19,-15,-10,-6,-3,2,6,10,14,18,22]
-        for i,(x,w) in enumerate(zip(knots,knots[1:])):
-            A=bank(x,.85+.22*cos(i*4+s));B=bank(w,.85+.22*cos((i+1)*4+s))
-            for k in range(3):
-                u,v=[20+(q+22)*22 for q in [x,w]]
-                l=615+37*k
-                face([A[k],B[k],B[k+1],A[k+1]],[uv(u,l),uv(v,l),uv(v,l+37),uv(u,l+37)],Y if k==0 else s*Z+Y*.21,2)
-            if i%2==0 or i==3:
-                m=(x+w)/2;r=radius(m)
-                ridge=point(m,-.56,s*(r+.165));tip=point(m+.38*sin(i*7+s),-1.32-.43*sin(i*5+s),s*(r-.02))
-                P=[bank(m-.75-.24*sin(i),.38)[2],bank(m+.75+.14*sin(i*5),.38)[2],tip]
-                for j in range(3):
-                    face([P[j],P[(j+1)%3],ridge],[uv(145,625),uv(212,722),uv(186,668)],s*Z)
+        for i,x in enumerate([-21,-19,-16.5,-14.6,-11.5,-9.6,-6.5,-4.3,-2.2,.7,4,6.2,8.4,11.8,14,16,18.3,20.9]):
+            x+=.32*sin(i*2+s)
+            span=1.33+.34*cos(i*3+s)
+            depth=.46+.56*(.5+.5*cos(i*2.2+s))**2
+            nx,ny=[(2,2),(6,4),(12,8)][level]
+            if level==1 and (s,i) in [(-1,5),(1,3),(1,4),(-1,6),(1,8),(1,9)]:nx,ny=12,8
+            if level==1 and (s,i)==(1,5):nx,ny=12,4
+            # Fade relief into the substrate along both edges.
+            P=[];U=[]
+            for j in range(nx+1):
+                f=2*j/nx-1;xx=min(22.13,max(-22.16,x+span*f))
+                r=radius(xx);shape=(1-f*f)**.56
+                D=depth*(.17+.83*shape)*(.93+.10*sin(xx*5+s)+.11*sin(11*xx))
+                row=[];T=[]
+                for m in range(ny+1):
+                    a=m/ny
+                    p=point(xx,0,0)
+                    if a<=.5:
+                        y=.017-.34*a
+                        z=1.329+(r*.947-1.329)*a*2
+                    else:
+                        y=-.153-(D-.153)*(a-.5)*2
+                        z=.947*r+(a-.5)*.073
+                    bump=(.06+.14*shape)*(.89+.11*sin(xx*9+a*4))*(.68+.32*sin(a*pi))
+                    y+=bump*max(0,1-a*1.17);z+=bump*min(1,a*1.75)
+                    if m==ny:z=1.29+(r*.887-1.3)*min(1,D/(.32*r))
+                    if m==0:y=-.12;z=1.31
+                    row.append(point(xx,y,s*z))
+                    T.append(uv(49+31*i+196*(f+1),617+111*a))
+                P.append(row);U.append(T)
+            for j in range(nx):
+                for m in range(ny):
+                    idx=[(j,m),(j+1,m),(j+1,m+1),(j,m+1)]
+                    face([P[a][b] for a,b in idx],[U[a][b] for a,b in idx],Y+s*Z)
+            rr=radius(x)
+            l=.54+.27*cos(i+2*s)
+            base=point(x,-.21,s*(rr*.96+.121))
+            cards.append(([base-X*l,base+X*l,base+X*(l+.06)-Y*(D+.74)+s*Z*.057,base-X*(l-.16)-Y*(D+.72)+s*Z*.09],s))
     group='fungi'
-    for x,s in [(-16.7,1),(15.2,1),(-11,-1),(3,-1)]:
-        for h in range(3 if s>0 else (1 if x>0 else 2)):
-            c=point(x+.54*(h%2),-.92-.32*h,s*(radius(x)-.045))
-            A=[c+X*cos(a)*.58+Z*s*sin(a)*.54 for a in [0,.76,1.56,2.4,pi]]
-            for j in range(4):
-                tex=[uv(896+112*cos(a),985-116*sin(a)) for a in [j*pi/4,(j+1)*pi/4]]+[uv(896,984)]
-                for b in [-1,1]:face([A[j],A[j+1],c+Y*b*.145],tex,Y*b)
+    for x,s in [(-16.7,1),(15.2,1),(-11,-1)]:
+        for h,(dx,dy,R) in enumerate([(0,0,.59),(.57,-.25,.415),(-.14,-.47,.475)]):
+            c=point(x+dx,-.96+dy,s*(radius(x)-.09))
+            N=[3,7,15][level]
+            profile2=[(.001,.24),(.76,.164),(1,.051),(.98,-.086),(.78,-.119),(.001,-.213)]
+            if not level:profile2=[(.001,.16),(1,.0),(.001,-.15)]
+            def cap(k,j):
+                u,y=profile2[k];a=(j/N)*pi
+                pt=c+X*cos(a)*R*u+s*Z*sin(a)*R*u+Y*(R*(y+.057*sin(3*a)*u))
+                v=(u if k<=len(profile2)/2 else .97-.18*u)
+                return pt,uv(896+112*v*cos(a),998-124*v*sin(a))
+            for k in range(len(profile2)-1):
+                for j in range(N):
+                    A,B,C,D=[cap(*idx) for idx in [(k,j),(k,j+1),(k+1,j+1),(k+1,j)]]
+                    row=[A,B,C,D] if k and k<len(profile2)-2 else ([A,C,D] if not k else [A,B,C])
+                    face([p for p,t in row],[t for p,t in row],Y*(1 if k<(len(profile2)-1)/2 else -1)+Z*s*.16)
     group='fern'
+    for pts,s in cards:
+        face(pts,[uv(4,470),uv(1020,470),uv(1020,1020),uv(4,1020)],Z*s)
     for x,s in [(-18,1),(-13,-1),(-4,1),(6,-1),(15,1),(18,-1)]:
         for f in [-1,1]:
-            c=point(x,-.135,s*1.6);e=unit(X+Z*f*.28)
-            face([c-e,c+e,c+e+Y*1.32+s*Z*.43,c-e+Y*1.32+s*Z*.43],[uv(1,1017),uv(511,1017),uv(511,875),uv(1,875)],Z)
+            c=point(x,-.37,s*1.57);e=unit(X+Z*f*.237)
+            face([c-e,c+e,c+e+Y*1.32+s*Z*.14,c-e+Y*1.32+s*Z*.14],[uv(1,447),uv(1023,447),uv(1023,1),uv(1,1)],Z)
     return parts
 def export(level,name):
     parts=build(level);verts={};faces=[];tex=[];groups=[]
     def add(p,g):
         x,y,z=p
-        if g.startswith('root') and g in ('root0','root1','root8'):
-            p=point(min(-22.12,x),y,z)
-        if g=='flare' and x<-22.01 and y>.01:
-            p=point(min(-22.14,x),y,z)
         amp=[0,.84,1][level]
         if g in ('trail','wood') and abs(y)<.0001 and abs(x)<21.999:
             p=p+Y*amp*.011*(sin(x*1.8+z)*.74+sin(x*4-z*9)*.42)
         if g=='wood' and y<-.001 and abs(x)<21.999:
             p=p+unit((0,y+radius(x),z))*amp*(.023*sin(17*y+8*z+x*.85)+.015*sin(z*18+x*3))*min(1,abs(y)*3)
-        if g=='moss':
-            p=p+unit((0,.8,1 if z>0 else -1))*amp*(.029*sin(7*x+8*y)+.021*sin(12*x+4*z))
         return verts.setdefault(tuple(round(f,5) for f in p),len(verts))
-    normals={}
-    for g,(a,b,c),_,_ in parts:
-        nrm=unit((b-a).cross(c-a))
-        for p in (a,b,c):
-            key=(g,tuple(p))
-            normals[key]=normals.get(key,V())+nrm
-    for normal in normals.values():normal.normalize()
     for g,(a,b,c),(u,v,w),detail in parts:
-        n=[1,2,5][level]
-        if g=='fern' or g.startswith('root') or g=='flare':n=1
-        elif detail==2:n=[1,5,10][level] if g!="moss" else [1,4,10][level]
-        if g in ("split","fungi"):n=[1,2,5][level]
-        if g=="split":n=1
-        if g=="stubs":
-            na,nb,nc=[normals[g,tuple(P)] for P in (a,b,c)]
+        n=[1,4,10][level] if detail==2 else 1
         def at(i,j):
             e=i/n;f=j/n
             p=a*(1-e-f)+b*e+c*f
-            if g=='stubs':
-                off=sum((N*((Q-p).dot(N)*weight) for N,Q,weight in ((na,a,1-e-f),(nb,b,e),(nc,c,f))),V())
-                p+=off*min(.45,.036/max(1e-8,off.length))
-            st=u*(1-e-f)+v*e+w*f
-            if g=='moss':
-                st.y+=.004*sin(p.x*7+p.z)
+            st=(u*(1-e-f)+v*e+w*f)*(1 if g=='fern' else .5)
             return add(p,g),st
         for i in range(n):
             for j in range(n-i):
                 A=at(i,j);B=at(i+1,j);C=at(i,j+1)
                 for tri in [(A,B,C)]+([(B,at(i+1,j+1),C)] if i+j<n-1 else []):
                     faces.append([k for k,t in tri]);tex.extend([tuple(t) for k,t in tri]);groups.append(g)
+    import os
+    root=np.load(Path(os.environ.get("LOGCACHE","/tmp/log-crown"))/f'root{level}.npz')
+    for P,T in zip(root['p'],(root['uv']+[(0,1),(1,1),(1,0)][level])/2):
+        faces.append([add(V(p),'root') for p in P])
+        tex.extend(T.tolist());groups.append('root')
+    # Quantization can collapse a small triangle at the seam of a moss lobe.
+    q=np.rint(np.array(list(verts))[faces]*32767/27.1)
+    valid=np.any(np.cross(q[:,1]-q[:,0],q[:,2]-q[:,0])!=0,axis=1)
+    groups=[g for g,v in zip(groups,valid) if v]
+    faces=np.array(faces)[valid].tolist()
+    tex=np.array(tex).reshape(-1,3,2)[valid].reshape(-1,2)
     mesh=bpy.data.meshes.new(name)
     mesh.from_pydata(list(verts),[],faces)
     obj=bpy.data.objects.new(name,mesh);bpy.context.scene.collection.objects.link(obj)
@@ -215,7 +218,7 @@ def export(level,name):
         if norm:b['normalized']=True
         views.append(v);acc.append(b);data.extend(a.tobytes())
         return len(acc)-1
-    assert len(faces)<=[1200,9000,40000][level]
+    assert len(faces)<=[2000,14000,60000][level]
     for i,key in enumerate(['Timber','Ferns']):
         keys={};indices=[];ranges={}
         for p,g in zip(mesh.polygons,groups):
@@ -234,7 +237,7 @@ def export(level,name):
         acc[k].update(min=pos.min(0).tolist(),max=pos.max(0).tolist())
         normal=addbuf(pad(a[:,1:4].astype('i1')),5120,'VEC3',True)
         assert a[:,4:].min()>=0 and a[:,4:].max()<=65535 and len(a)<65536
-        if not i:assert not np.any((a[:,4]<512*64)&(a[:,5]>874*64))
+
         texid=addbuf(a[:,4:].astype('<u2'),5123,'VEC2',True)
         idx=addbuf(np.array(indices,'<u2'),5123,'SCALAR')
         if not i:
@@ -246,7 +249,7 @@ def export(level,name):
         return dict(doubleSided=True,pbrMetallicRoughness=dict(baseColorTexture=dict(index=i),metallicFactor=0.,roughnessFactor=1.))
     obj=dict(asset=dict(version='2.0',generator='Blender / Astra'),extensionsUsed=['KHR_mesh_quantization'],extensionsRequired=['KHR_mesh_quantization'],
       scene=0,scenes=[dict(nodes=[0,1])],nodes=nodes,meshes=meshes,materials=[dict(mat(0),normalTexture=dict(index=1,scale=.75)),dict(mat(2),alphaMode='MASK',alphaCutoff=.37)],
-      accessors=acc,bufferViews=views,images=[dict(uri='LOG1_0.jpg'),dict(uri='LOG1_1.png')],samplers=[dict(wrapS=33071,wrapT=33071),dict(wrapS=33071,wrapT=33071,minFilter=9729)],textures=[dict(source=0,sampler=0),dict(source=1,sampler=0),dict(source=1,sampler=1)],buffers=[dict(byteLength=len(data),uri=name+'.bin')])
+      accessors=acc,bufferViews=views,images=[dict(uri='LOG1_0.jpg'),dict(uri='LOG1_n.jpg'),dict(uri='LOG1_1.png')],samplers=[dict(wrapS=33071,wrapT=33071),dict(wrapS=33071,wrapT=33071,minFilter=9729)],textures=[dict(source=0,sampler=0),dict(source=1,sampler=0),dict(source=2,sampler=1)],buffers=[dict(byteLength=len(data),uri=name+'.bin')])
     (out/(name+'.bin')).write_bytes(data)
     (out/(name+'.json')).write_text(json.dumps(obj,separators=(',',':')))
 for i,name in enumerate(['LOG1f','LOG1m','LOG1']):export(i,name)

@@ -20,12 +20,12 @@ let o={}
 for(let [id,eye,target,width,h] of [
  ['front',[-1,9,55],[-1,-1.65,0],55,540],
  ['back',[-1,10,-55],[-1,-1.65,0],55,540],
- ['roots',[-38,4,10],[-23,-1.9,0],21,1120],
- ['break',[33,2,9],[21,-1.6,0],11,1120],
+ ['roots',[-40,6,12],[-23,-1.9,0],15,1120],
+ ['break',[36,4,7],[21.6,-1.5,0],8.8,1120],
  ['path',[21.5,1.52,0],[11,-.57,0],0,1120],
  ['below',[-9,-10,3.7],[-14,-2,0],0,1120]
 ]){
- let w=2000,y=width*h/w/2
+ let w=['roots','break'].includes(id)?1410:2000,y=width*h/w/2
  let c=width?new T.OrthographicCamera(-width/2,width/2,y,-y,.05,120):new T.PerspectiveCamera(62,w/h,.05,120)
  c.position.set(...eye);c.lookAt(...target)
  r.setSize(w,h);r.render(s,c)
@@ -33,7 +33,7 @@ for(let [id,eye,target,width,h] of [
 }
 return o
 },model)
-for(let [id,b64] of Object.entries(shots))fs.writeFileSync(path.join(out,model+'-'+id+'.jpg'),Buffer.from(b64,'base64'))
+for(let [id,b64] of Object.entries(shots))fs.writeFileSync(path.join(model=="LOG1"?out:(process.env.LOGCACHE||"/tmp/log-crown"),model+'-'+id+'.jpg'),Buffer.from(b64,'base64'))
 }
 }finally{await b.close()}
 })()

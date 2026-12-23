@@ -12,7 +12,7 @@ void raster(double *xy, int n, int w,int h,unsigned char *output, double *uv, un
      if(u<-1e-9||v<-1e-9||u+v>1.000000001)continue;
      if(uv[0]>=0){
        int a=(int)(uv[0]*(1-u-v)+uv[2]*u+uv[4]*v),b=(int)(uv[1]*(1-u-v)+uv[3]*u+uv[5]*v);
-       if(alpha[b*1024+a]<95)continue;
+       if(alpha[b*512+a]<95)continue;
      }
      output[y*w+x]=1;
    }

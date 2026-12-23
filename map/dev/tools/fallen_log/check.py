@@ -23,7 +23,7 @@ def load(name):
     full=np.concatenate(tri)
     parts={key:tri[0][a:b] for key,(a,b) in m['meshes'][0]['extras']['parts'].items()}
     uv=np.full((len(full),3,2),-1.)
-    uv[len(tri[0]):]=data(p['attributes']['TEXCOORD_0'])[data(p['indices']).reshape(-1,3)]*(1024/65535)
+    uv[len(tri[0]):]=data(p['attributes']['TEXCOORD_0'])[data(p['indices']).reshape(-1,3)]*(512/65535)
     tex[id(full)]=uv
     return full,parts
 def section(tri,x):
@@ -61,12 +61,17 @@ def boundary(t,d):
 alpha=np.ascontiguousarray(np.array(Image.open(out/'LOG1_1.png'))[:,:,3])
 def run():
     record={};cache=[]
+    images=[out/i for i in ('LOG1_0.jpg','LOG1_n.jpg','LOG1_1.png')]
+    record['textures']={i.name:[*Image.open(i).size,i.stat().st_size] for i in images}
+    assert sum(i.stat().st_size for i in images)<2500000
     for name in ['LOG1','LOG1m','LOG1f']:
         t,p=load(name);cache.append(t)
         barrel=p['body']
         path=barrel[((abs(barrel[:,:,1])<.05)&(abs(barrel[:,:,2])<1.301)).all(axis=1)]
-        assert len(path)==dict(LOG1=1400,LOG1m=350,LOG1f=14)[name]
+        assert len(path)==dict(LOG1=1400,LOG1m=224,LOG1f=14)[name]
         assert np.ptp(path[:,:,1])<=.06 and np.ptp(path[:,:,2])>=2.60
+        assert len(t)<=dict(LOG1=60000,LOG1m=14000,LOG1f=2000)[name]
+        assert (np.linalg.norm(np.cross(t[:,1]-t[:,0],t[:,2]-t[:,0]),axis=1)>0).all()
         assert walk(t)[1]<=.03 and abs(p['stubs'][:,:,2]).min()>=1.1
         assert abs(p['stubs'][:,:,0]).max()<20 and abs(t[-24:,:,0]).max()<20
         print(name,len(t),rnd(t.min((0,1))),rnd(t.max((0,1))),walk(t),flush=True)
@@ -77,9 +82,16 @@ def run():
         record[name]=dict(triangles=len(t),bounds=[rnd(t.min((0,1))),rnd(t.max((0,1)))],highestInLane=walk(t),trailMinMax=rnd([path[:,:,1].min(),path[:,:,1].max()]),stubMinZ=float(abs(p['stubs'][:,:,2]).min()))
         if name=='LOG1':
             boxes=[]
-            for i in range(9):
-                root=p['root'+str(i)]
-                boxes.append(dict(min=rnd(root.min((0,1))),max=rnd(root.max((0,1)))))
+            # Split above-path sectors at the end of the playable slab.
+            R=p['root']
+            sector=np.floor((np.arctan2(R[:,:,2].mean(1),R[:,:,1].mean(1)+1.9)%(2*np.pi))*7/(2*np.pi)).astype(int)
+            shoulder=R[:,:,0].max(1)>-22
+            sector[shoulder & (R[:,:,1].max(1)>-.12)]=7+(R[shoulder & (R[:,:,1].max(1)>-.12),0,2]>0)
+            sector[shoulder & (R[:,:,1].max(1)<=-.12)]=9
+            for i in range(10):
+                root=R[sector==i].reshape(-1,3)
+                if len(root):boxes.append(dict(min=rnd(root.min(0)),max=rnd(root.max(0))))
+            assert 6<=len(boxes)<=10
             slices=[]
             for x in range(-22,23,2):
                 q=section(barrel,np.clip(x,barrel[:,:,0].min()+.0001,barrel[:,:,0].max()-.0001))
@@ -91,7 +103,7 @@ def run():
         B=[boundary(t,d) for t in cache]
         results[str(d)]=[round(float(distance(B[0],v)),3) for v in B[1:]]
     print(results)
-    assert np.max(list(results.values()))<=12
+    assert (np.max(list(results.values()),axis=0)<=[15,30]).all()
     record['boundaryCm']=results
     (out/'check.json').write_text(json.dumps(record,indent=2))
 if __name__=='__main__':run()

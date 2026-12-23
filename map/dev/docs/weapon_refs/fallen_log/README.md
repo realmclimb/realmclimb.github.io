@@ -1,36 +1,42 @@
-# LOG1 巨倒木
+# LOG1 巨倒木｜第二版
 
-[並排檢查](comparison.jpg) · [正面](LOG1-front.jpg) · [背面](LOG1-back.jpg) · [根盤](LOG1-roots.jpg) · [斷口](LOG1-break.jpg) · [走道](LOG1-path.jpg) · [底面](LOG1-below.jpg)
+[根盤放大對照](pair-roots.jpg) · [斷口放大對照](pair-break.jpg) · [合圖](comparison.jpg) · [原始設定](ref.jpg)
 
-由 claude/weapon-refs 的 abdcc6b3d 起，未接進遊戲。模型用公尺、Y 向上，走道中心為原點。樹幹從 X −22 到 +22，根端外伸 4.94 m，連根尖高 9.80 m、寬 9.53 m，斷口外伸 3.00 m。走道 Z ±1.30 m。兩根枝樁最小 |Z| 為 1.181 m，兩端各 2 m 內無枝樁與蕨。根腔有內壁與暗底，未貫通樹幹。
+[正面](LOG1-front.jpg) · [背面](LOG1-back.jpg) · [根盤](LOG1-roots.jpg) · [斷口](LOG1-break.jpg) · [走道](LOG1-path.jpg) · [底面](LOG1-below.jpg)
 
-|檔名|三角形，含蕨|走道峰谷差|相對近模的最大輪廓差|
+## 造形與自評
+
+保留第一版主幹、磨平走道與原有木紋。原本的彎管、端部環和錐刺已換成以下做法。
+
+* 根盤用 13 條主根及分叉、側根和跨過空腔的木筋，共 34 條曲線。每條 96 段，沿弧長收細。把根部幹材、根系和腔壁放進同一個 6 cm 體素場，沿曲線加入扭轉木筋與槽紋。根腔往幹內凹進，內壁有縱向木筋。高模 231,292 面，減面後逐階展 UV，從高模取樣法線、凹處遮蔭和木紋。
+* 斷口分四層，由上往下 9、10、9、8 片。木片兩側逐漸收窄，末端斜斷。外皮另有交錯的剝離尖片，走道外緣也沿木理裂開。
+* 兩側共 36 叢苔，厚度由 6 至 20 cm 的隆起量控制，邊緣收回樹皮並加透明垂絲。三組層菇各三片，有深色菌蓋、淺色邊唇與下緣。兩支枝樁改用不等高裂尖。
+* 第一次放大看，仍能一眼認出規律重複的根鉤和木片。後續重排粗根交叉順序，增加跨腔主筋、加深木片底部與側面色差、打散走道斷邊。最後並排看，接頭已不顯眼，根腔和斷層都有前後關係。與定稿相比，根部木紋仍較密、幾片斷木的末端較薄，遠模近看有稜角。對照視角由圖面估計，定稿無相機參數。
+
+## 量測
+
+|模型|三角形，含透明卡|走道峰谷差|對近模最大輪廓差|
 |---|---:|---:|---:|
-|LOG1|33,688|2.48 cm|基準|
-|LOG1m|7,396|2.15 cm|8.94 cm|
-|LOG1f|1,198|0 cm|6.00 cm|
+|LOG1|54,741|2.48 cm|基準|
+|LOG1m|13,995|2.15 cm|13.93 cm|
+|LOG1f|1,969|0 cm|29.16 cm|
 
-[量測原表](check.json) 來自重新解碼的 BIN。以走道矩形裁切三角形查突出物，走面取完整頂部網格。輪廓用 1 cm 正投影像素，方位每 30° 從 0° 到 150°，仰角 −30°、0°、30° 加頂視，含蕨透明裁切及根間孔洞。boundaryCm 每列依序為近中、近遠兩組邊界像素中心雙向最近距離的最大值。這 19 向為抽樣，未涵蓋任意透視與遊戲動態換級。
+[量測原表](check.json) 從交付的 BIN 重新解碼，含節點縮放、UV 與透明圖。走道檢查用 XZ 矩形裁切所有三角形。輪廓用每像素 1 cm 的正投影，方位每 30° 從 0° 到 150°，仰角 −30°、0°、30° 加頂視，共 19 向。含透明裁切和根間小洞。boundaryCm 依次為近對中、近對遠，取邊界像素中心雙向最近距離的最大值。限這 19 個抽樣方向，未涵蓋任意透視或遊戲內動態切換。
 
-[碰撞截面](collision.json) 取近模主幹，沿 X 每 2 m 切片，left / right 為 Z 最小與最大值，top / bottom 為 Y 極值。主幹界線含樹皮，不含裝飾。行走用 lane 配合 Y=0，不能把整個樹幹半徑當成路寬。rootAABB 為九組粗根的局部軸對齊包圍盒，min / max 順序為 XYZ，未加角色半徑。盒內含根間空隙，只宜做粗篩，若要讓人穿過根隙還要測實際三角形。
+[碰撞資料](collision.json) 用公尺，Y 向上，原點為走道中心。幹身 X −22 至 +22。Z ±1.30 m 是走道，兩支樁的最小 |Z| 1.227 m。近模根盤外伸 4.885 m，含尖端高 10.06 m、寬 9.47 m。斷口外伸 3.054 m。barrel 是每 2 m 一筆的主幹截面，left、right 為 Z 極值，top、bottom 為 Y 極值。rootAABB 將上方左右肩部分開，min、max 依 XYZ 排列，未加角色半徑。根盒只供粗篩，空腔及根隙內仍要查三角面。未接遊戲或實測角色通行。
 
-## 第一版並排後的三項修改
+## 資產與重建
 
-1. 等距根鉤太規則，根腔沒有深度。打散轉折與長短，補三條分叉、根背苔與暗色內壁，固定三階的根盤輪廓。
-2. 斷口像等長的齒列。錯開髓心和木刺起點，增加側裂、長短刺與內側陰影。
-3. 走道發白，缺乏縱向木理。壓低亮度，加入彎曲長裂、磨痕與邊緣暗色，增補兩側剝皮。
+三階共用兩張 2048² JPG 和一張 512² 透明 PNG，合計 1,931,381 bytes。LOG1_0.jpg 為 sRGB 顏色，LOG1_n.jpg 為線性切線空間法線，LOG1_1.png 為苔絲與蕨的透明圖。載入請依 JSON 的 images 與 textures 索引，保留雙面 MASK 和 KHR_mesh_quantization 節點縮放。主材質左上象限保留樹幹圖集，其他三區各給一階根系。
 
-近看根彎仍較定稿硬，垂苔尖端較規整，貼近走面時受共用圖集解析度限制。六張圖用 Three.js r128 載入交付模型，固定中性背景和燈光，未驗遊戲內碰撞、陰影或潮濕效果。
-
-## 載入與重建
-
-三階共用兩張 1024² 圖。LOG1_0.jpg 為 sRGB 顏色。為保留透明度，第二張 LOG1_1.png 用 RGBA，木材讀線性法線，蕨用獨立材質讀保留區的 sRGB 色彩與 alpha。兩個 texture 索引共用同一 image，取樣器不同。載入須依 JSON 的 images、textures 與材質索引，保留 MASK 雙面裁切和 KHR_mesh_quantization 的節點縮放。只讀兩個同名 JPG 或只取第一個 mesh 會漏掉蕨。
-
-在 map/dev/tools/fallen_log 執行以下命令。環境使用 Blender 4.3.2、Python 3、Pillow、NumPy、SciPy、cc、Node.js、three@0.128.0、Playwright 和 /usr/bin/chromium。並排圖含初版留影，重建只輸出定稿及其六視圖。
+在 map/dev/tools/fallen_log 依序執行。Python 3.12、NumPy 2.3.5、SciPy 1.17、Pillow 13、PyMCubes 0.1.6、fast-simplification 0.2.0、xatlas 0.0.11、cc、Blender 4.3.2、Node.js、three@0.128.0、Playwright、/usr/bin/chromium 與 DejaVu Sans。高模及中間圖預設放在 /tmp/log-crown，可用 LOGCACHE 指向其他暫存目錄。根系減面依版本而異，若更換工具版本請重驗根隙。
 
 ```sh
+python crown.py
+python bake.py
 python paint.py
 blender -b -t 4 --python-exit-code 1 -P build.py
 python check.py
-node views.cjs
+node views.cjs LOG1 LOG1m LOG1f
+python pair.py
 ```
