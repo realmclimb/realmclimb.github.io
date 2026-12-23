@@ -348,7 +348,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(join * join * (3 - 2 * join)), -1)
     if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
-  let was = 1 / 60, detour = null, way = null, chase = false, done = 0, bridge = 0
+  let before_ = 0, was = 1 / 60, detour = null, way = null, chase = false, done = 0, bridge = 0
   const play = (p, n, action, dt) => {
     if (pair && !ready) turn(p, n, action, dt)
     ready = false
@@ -463,7 +463,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (pair) spare(dt, fresh)
     if (twin && LEGS.length && !fresh) spread(p === 1 && /^up:/.test(id) && !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id), dt)
     chest.updateWorldMatrix(true, true)
-    const loose = p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0, lift = touch?.rack(gear, stow, loose, p <= 0)
+    const loose = p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0
     // 邊跑邊拔收：還沒握住的盾照跑步的背法（離身遠一點），不然會被往後踢的腳跟踢到
     const packed = touch && key === 'draw' && ranges['dn:' + n], at0 = packed && (packed[0] + Math.floor(packed[1] * Math.min(1, (action?.time || 0) / span))) * width
     gear.forEach((g, i) => {
@@ -485,13 +485,26 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         if (!on) g.p.addScaledVector(g.out, loose)
       }
       if (k < 1 && !touch?.jump(g, id)) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
+    })
+    const lift = touch?.rack(loose, p <= 0, dt, n === 'MH_RUN')
+    gear.forEach((g) => {
+      const on = g.on
       mat.compose(g.p, g.q, one)
       if (lift && !on) for (let e = 0; e < 3; e++) mat.elements[12 + e] += lift.getComponent(e)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
+      if (touch && g.was && !on && !fresh) { g.seat = 1; g.seatP = g.o.position.clone(); g.seatQ = g.o.quaternion.clone() } // 收回時剛放手：從手上實際的位置滑到背上，不跳
+      g.was = on
       mat.decompose(g.o.position, g.o.quaternion, V())
+      if (g.seat) {
+        if (g.seatP) { g.seatP.sub(g.o.position); g.dP = g.seatP; g.dQ = g.seatQ.multiply(q1.copy(g.o.quaternion).invert()); g.seatP = null }
+        g.seat = on ? 0 : Math.max(0, g.seat - dt / 0.2); const w = g.seat * g.seat * (3 - 2 * g.seat)
+        g.o.position.addScaledVector(g.dP, w); g.o.quaternion.premultiply(q1.identity().slerp(g.dQ, w))
+      }
       g.o.updateMatrixWorld(true)
     })
-    if (touch?.apply(key, row, dt, close, u, k)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
+    const away = p < before_
+    before_ = p
+    if (touch?.apply(key, row, dt, close, u, k, away)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }

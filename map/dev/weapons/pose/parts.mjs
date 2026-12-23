@@ -28,9 +28,17 @@ export function slim(name, ...range) {
 if (kind === 'sh') { slim('SW1', 0.02, -0.098, 0.052)
   d.meshes = d.meshes.filter((m) => m.name !== 'trial-shield' && m.name !== 'shieldStrap'); const s = straps(T); d.meshes.push(...flatten(s, 'trial-shield')) }
 if (kind === 'bo') { d.meshes = d.meshes.filter((m) => m.name !== 'trial-bow' && m.name !== 'arrow'); d.meshes.push(...flatten(arrow(T), 'trial-arrow').map((m) => ({ ...m, name: 'arrow' }))) }
+// 有的模型用 meshopt 壓縮（STA 就是）：先解開，照原本的位移排回同一塊
+async function unpack(g) {
+  const raw = Buffer.from(g.buffers[0].uri.split(',')[1], 'base64'), pack = 'EXT_meshopt_compression'
+  if (!g.bufferViews.some((v) => v.extensions?.[pack])) return raw
+  const D = createRequire(import.meta.url)('../../../cc/meshopt_decoder.js'), all = Buffer.alloc(Math.max(...g.bufferViews.map((v) => (v.byteOffset || 0) + v.byteLength))); await D.ready
+  for (const v of g.bufferViews) { const e = v.extensions[pack], o = new Uint8Array(e.count * e.byteStride); D.decodeGltfBuffer(o, e.count, e.byteStride, new Uint8Array(raw.subarray(e.byteOffset || 0, (e.byteOffset || 0) + e.byteLength)), e.mode, e.filter); all.set(o, v.byteOffset || 0) }
+  return all
+}
 // 讀 weapons/m 的量化 glTF，擺法與 weapon_gear.mjs 的 st 相同
-function staff(id) {
-  const g = JSON.parse(readFileSync(new URL('../m/' + id + '.json', import.meta.url))), bin = Buffer.from(g.buffers[0].uri.split(',')[1], 'base64'), root = new T.Group(), mid = new T.Group()
+async function staff(id) {
+  const g = JSON.parse(readFileSync(new URL('../m/' + id + '.json', import.meta.url))), bin = await unpack(g), root = new T.Group(), mid = new T.Group()
   const get = (n) => { const a = g.accessors[n], v = g.bufferViews[a.bufferView], C = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }[a.componentType], k = { SCALAR: 1, VEC3: 3 }[a.type], w = C.BYTES_PER_ELEMENT, step = v.byteStride || k * w, max = a.normalized ? { 1: 127, 2: 32767 }[w] : 1, out = []
     for (let i = 0; i < a.count; i++) for (let j = 0; j < k; j++) { const at = (v.byteOffset || 0) + (a.byteOffset || 0) + i * step + j * w; out.push(new C(bin.buffer.slice(bin.byteOffset + at, bin.byteOffset + at + w))[0] / max) }
     return out }
@@ -43,7 +51,7 @@ function staff(id) {
   return root
 }
 const id = process.argv[5]
-if (kind === 'st' && id) { d.meshes = d.meshes.filter((m) => m.parent !== 'trial-staff'); d.meshes.push(...flatten(staff(id), 'trial-staff')) }
+if (kind === 'st' && id) { d.meshes = d.meshes.filter((m) => m.parent !== 'trial-staff'); d.meshes.push(...flatten(await staff(id), 'trial-staff')) }
 else if (kind === 'st') slim('ST1', 0.02, -0.126, 0.36)
 writeFileSync(out, gzipSync(JSON.stringify(d), { level: 4 }))
 console.log(out, d.meshes.map((m) => m.name + '×' + m.pos.length / 3).join(' '))
