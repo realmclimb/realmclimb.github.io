@@ -4,22 +4,29 @@ const PARTS = [['a',0,688,0,2112],['b',688,1224,2112,3744],['c',1912,600,5856,18
 const VERTS = 3164
 export const RANGE = { low: [10, 34, 130], mid: [16, 52, 190], high: [24, 80, 260], ultra: [32, 105, 330], extreme: [38, 125, 360] }
 
-// 從候選點挑出成片的叢：間距夠、疏密照雜訊走，叢型固定由座標決定
-export function choose(points, noise) {
-  const cells = new Map(), out = []
-  for (const [x, y, h] of points) {
-    const n = noise(x, y)
-    if (n < 0.4) continue
-    const gap = n > 0.58 ? 1.25 : 2.1, cx = Math.floor(x / 2.2), cy = Math.floor(y / 2.2)
-    let ok = true
-    for (let i = -1; i <= 1 && ok; i++) for (let j = -1; j <= 1 && ok; j++) for (const p of cells.get((cx + i) * 4096 + cy + j) || []) if (Math.hypot(p[0] - x, p[1] - y) < gap) { ok = false; break }
-    if (!ok) continue
-    const r = Math.abs(Math.sin(x * 12.9898 + y * 78.233) * 43758.5453) % 1, q = (r * 97) % 1, t = (r * 1013) % 1
-    const p = [x, y, h, r < 0.56 ? 1 : r < 0.8 ? 0 : 2, 0.82 + 0.34 * q, t * Math.PI * 2]
-    const key = cx * 4096 + cy
+// 排成一片一片的蘆葦床：雜訊高的地方當中心，周圍再長三到六叢；其餘水面只留零星幾叢。
+// place(x,y) 回傳可以種的地面高度，不能種（棧道、碰撞、太深）回 null。叢型、大小、朝向由座標決定，每次都一樣
+export function choose(points, noise, place, max = 2600) {
+  const cells = new Map(), out = [], hash = (x, y, k) => Math.abs(Math.sin(x * 12.9898 + y * 78.233 + k * 37.719) * 43758.5453) % 1
+  const add = (x, y, h, gap, edge) => {
+    const cx = Math.floor(x / 2.6), cy = Math.floor(y / 2.6)
+    for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) for (const p of cells.get((cx + i) * 4096 + cy + j) || []) if (Math.hypot(p[0] - x, p[1] - y) < gap) return
+    const r = hash(x, y, 1)
+    const p = [x, y, h, edge ? (r < 0.5 ? 0 : r < 0.75 ? 2 : 1) : r < 0.72 ? 1 : r < 0.86 ? 0 : 2, (edge ? 0.74 : 0.9) + 0.3 * hash(x, y, 2), hash(x, y, 3) * Math.PI * 2], key = cx * 4096 + cy
     if (!cells.has(key)) cells.set(key, [])
     cells.get(key).push(p)
     out.push(p)
+  }
+  for (const [x, y, h] of points) {
+    if (out.length >= max) break
+    const n = noise(x, y)
+    if (n < 0.5) { if (hash(x, y, 4) < 0.05) add(x, y, h, 2.4, true); continue }
+    add(x, y, h, 0.8, n < 0.54)
+    const more = n > 0.6 ? 6 : n > 0.55 ? 4 : 2
+    for (let k = 0; k < more; k++) {
+      const a = (k + hash(x, y, 5 + k)) * 2.4, d = 0.9 + 1.3 * hash(x, y, 20 + k), X = x + Math.sin(a) * d, Y = y + Math.cos(a) * d, g = place(X, Y)
+      if (g !== null) add(X, Y, g, 0.8, k > 3)
+    }
   }
   return out
 }
@@ -33,7 +40,7 @@ export async function createReeds(T, scene, camera, points) {
   map.encoding = T.sRGBEncoding
   map.anisotropy = 4
   const uP = { value: new T.Vector3(1e6, 0, 0) }
-  const material = new T.MeshLambertMaterial({ map, alphaTest: 0.42, side: T.DoubleSide })
+  const material = new T.MeshLambertMaterial({ map, alphaTest: 0.42, side: T.DoubleSide, color: 0xd2cfc9, emissive: 0x3a3a38, emissiveMap: map })
   material.onBeforeCompile = (sh) => {
     sh.uniforms.uReedBy = uP
     // 主角走過時往兩旁倒；風由天氣模組統一加
