@@ -8135,7 +8135,10 @@ function mdl(n){
  if(MREG[n])return MREG[n];
  const request=gate(async()=>{const t=await (headers.get(n)??modelText(n));mBytes+=t.length;
   return (await parseLevel('m/'+n+'.json',t)).scene},'m/'+n);
- return MREG[n]=request.then(sc=>toPhong(sc,n))
+ const job=MREG[n]=request.then(sc=>toPhong(sc,n));
+ // 失敗的不留著：原本下一次要同一個模型，拿到的還是上次那個失敗，怎麼重試都不會真的再下載
+ job.catch(()=>{if(MREG[n]===job)delete MREG[n]});
+ return job
 }
 // 地圖其他東西是 Lambert＋線性輸出，模型改成同一套光照（Phong 不反光，保留法線貼圖）
 function toPhong(root,n){root.traverse(o=>{if(!o.isMesh)return;const s=o.material;const m=new THREE.MeshPhongMaterial({map:s.map,specular:0x000000,shininess:0});
