@@ -267,9 +267,10 @@ function draw(T,scene,camera,slots,models,field){
     if(c!==camera)return
     frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
     for(const m of batches)m.count=0
+    const mv=scene.userData.mirrorView
     for(const s of slots){
       const d=c.position.distanceTo(s.bounds.center)
-      if(d>=340||!frustum.intersectsSphere(s.bounds))continue
+      if(d>=340||!frustum.intersectsSphere(s.bounds)&&!(mv?.on&&mv.fr.intersectsSphere(s.bounds)))continue
       for(let k=d>=44?2:0;k<=(d<=28?0:2);k+=2){
         const m=batches[k+Number(s.mirror)]
         m.setMatrixAt(m.count,s.matrix)

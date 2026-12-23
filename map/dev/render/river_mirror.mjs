@@ -258,9 +258,12 @@ export function flip(T, view, level, out, bias = 0.04) {
   const full = new T.Matrix4().multiplyMatrices(out.projectionMatrix, out.matrixWorldInverse)
   const cut = new T.Plane(new T.Vector3(0, 1, 0), -(level - bias)).applyMatrix4(out.matrixWorldInverse), m = out.projectionMatrix.elements
   const c = new T.Vector4(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant)
-  const q = new T.Vector4((Math.sign(c.x) + m[8]) / m[0], (Math.sign(c.y) + m[9]) / m[5], -1, (1 + m[10]) / m[14])
-  c.multiplyScalar(2 / c.dot(q))
-  m[2] = c.x; m[6] = c.y; m[10] = c.z + 1; m[14] = c.w
+  const q = new T.Vector4((Math.sign(c.x) + m[8]) / m[0], (Math.sign(c.y) + m[9]) / m[5], -1, (1 + m[10]) / m[14]), along = c.dot(q)
+  // 仰頭時水面和視錐角幾乎平行，斜切會把深度放大到不能用；那時看不到水，保留原本的近平面就好
+  if (Math.abs(along) > 0.02) {
+    c.multiplyScalar(2 / along)
+    m[2] = c.x; m[6] = c.y; m[10] = c.z + 1; m[14] = c.w
+  }
   out.projectionMatrixInverse.copy(out.projectionMatrix).invert()
   return full
 }
@@ -268,39 +271,47 @@ function planar(T, renderer, water, waters) {
   const u = water.uniforms, cam = new T.PerspectiveCamera(), half = new T.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), size = new T.Vector2(), hidden = []
   let target = null
   // 水、貼片、草、雨霧光暈不進倒影：草一叢只有幾個像素，畫了只會閃
-  const skip = (o) => o.isSprite || o.isPoints || o.userData.noMirror || (o.isMesh && (o.material?.alphaTest > 0 && o.isInstancedMesh && !/reed|樹|tree/i.test(o.name) || (o.material?.transparent && o.name !== 'sky')))
+  const skip = (o) => o.isSprite || o.isPoints || o.userData.noMirror || /^樹影|^遠景草簇/.test(o.name) || (o.isMesh && (o.material?.alphaTest > 0 && o.isInstancedMesh && !/reed|樹|tree/i.test(o.name) || (o.material?.transparent && o.name !== 'sky')))
   function draw(scene, view) {
-    const level = water.userData.level?.()
+    const level = water.userData.level?.(), seen = scene.userData.mirrorView
+    if (seen) seen.on = false
     if (!(level > -50) || view.position.y < level + 0.05) { u.planeAt.value.y = 0; return }
     renderer.getDrawingBufferSize(size)
-    const k = Math.min(0.5, 1280 / size.x), w = Math.max(2, Math.round(size.x * k)), h = Math.max(2, Math.round(size.y * k))
+    const k = Math.min(0.45, 1100 / size.x), w = Math.max(2, Math.round(size.x * k)), h = Math.max(2, Math.round(size.y * k))
     if (!target || target.width !== w || target.height !== h) {
       target?.dispose()
       target = new T.WebGLRenderTarget(w, h, { encoding: renderer.outputEncoding })
       u.planeMap.value = target.texture
     }
-    u.planeVP.value.multiplyMatrices(half, flip(T, view, level, cam))
-    hidden.length = 0
-    for (const o of scene.children) if (o.visible && skip(o)) { o.visible = false; hidden.push(o) }
-    for (const x of waters) if (x.m.visible) { x.m.visible = false; hidden.push(x.m) }
-    const hooks = scene.userData.pre, shadow = renderer.shadowMap.autoUpdate, wants = renderer.shadowMap.needsUpdate, clear = renderer.autoClear
-    scene.userData.pre = []
-    // 位置沿用上一幀算好的，不必把上千個物件再更新一遍
-    const auto = scene.autoUpdate
-    scene.autoUpdate = false
-    renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false
-    renderer.autoClear = true
-    renderer.setRenderTarget(target)
-    try { renderer.render(scene, cam) } finally {
-      renderer.setRenderTarget(null)
-      renderer.shadowMap.autoUpdate = shadow
-      renderer.shadowMap.needsUpdate = wants
-      renderer.autoClear = clear
-      scene.autoUpdate = auto
-      scene.userData.pre = hooks
-      for (const o of hidden) o.visible = true
+    const full = flip(T, view, level, cam)
+    if (seen) { seen.fr.setFromProjectionMatrix(full); seen.on = true }
+    u.planeVP.value.multiplyMatrices(half, full)
+    const keep = {
+      pre: scene.userData.pre, auto: scene.autoUpdate, shadow: renderer.shadowMap.autoUpdate, wants: renderer.shadowMap.needsUpdate, clear: renderer.autoClear,
+      target: renderer.getRenderTarget(), face: renderer.getActiveCubeFace?.() ?? 0, mip: renderer.getActiveMipmapLevel?.() ?? 0,
     }
-    u.planeAt.value.set(level, 1)
+    hidden.length = 0
+    try {
+      for (const o of scene.children) if (o.visible && skip(o)) { o.visible = false; hidden.push(o) }
+      for (const o of scene.userData.noMirror || []) if (o.visible) { o.visible = false; hidden.push(o) }
+      for (const x of waters) if (x.m.visible) { x.m.visible = false; hidden.push(x.m) }
+      scene.userData.pre = []
+      // 位置沿用上一幀算好的，不必把上千個物件再更新一遍
+      scene.autoUpdate = false
+      renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false
+      renderer.autoClear = true
+      renderer.setRenderTarget(target)
+      renderer.render(scene, cam)
+      u.planeAt.value.set(level, 1)
+    } finally {
+      for (const o of hidden) o.visible = true
+      scene.userData.pre = keep.pre
+      scene.autoUpdate = keep.auto
+      renderer.shadowMap.autoUpdate = keep.shadow
+      renderer.shadowMap.needsUpdate = keep.wants
+      renderer.autoClear = keep.clear
+      renderer.setRenderTarget(keep.target, keep.face, keep.mip)
+    }
   }
   return { draw, release() { target?.dispose(); target = null; u.planeMap.value = null; u.planeAt.value.y = 0 } }
 }

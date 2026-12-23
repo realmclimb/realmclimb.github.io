@@ -5,11 +5,12 @@ const len = Math.hypot(FALL.foot[0] - FALL.lip[0], FALL.foot[1] - FALL.lip[1])
 export const DIR = [(FALL.foot[0] - FALL.lip[0]) / len, (FALL.foot[1] - FALL.lip[1]) / len]
 export const at = (s, o) => [FALL.lip[0] + DIR[0] * s - DIR[1] * o, FALL.lip[1] + DIR[1] * s + DIR[0] * o]
 
-// 一條水流：衝出崖口後自由落下，碰到岩石就順著石面走。回傳 [沿程 s, 高度, 經過時間]
-export function trace(ground, pool, o, speed, lift) {
+// 一條水流：衝出崖口後自由落下，碰到岩石就順著石面走，落到當地的水面為止。回傳 [沿程 s, 高度, 經過時間]
+// surface(x,y)＝當地水面高度；半腰以上不看水面（崖口上方的河面也會查到水）
+export function trace(ground, surface, o, speed, lift) {
   let s = -9, h = Math.max(FALL.top + 0.05, ground(...at(s, o)) + 0.1), v = speed, w = 0, t = 0
   const out = [[s, h, 0]], dt = 0.03
-  for (let i = 0; i < 900 && h > pool + 0.05; i++) {
+  for (let i = 0; i < 900; i++) {
     w -= 9.8 * dt
     s += v * dt
     t += dt
@@ -20,9 +21,11 @@ export function trace(ground, pool, o, speed, lift) {
       const slope = (ground(...at(s + 0.4, o)) - g) / 0.4
       h = top
       v = Math.min(9, Math.max(s < 0 ? speed : 3.2, v * 0.93 + Math.max(0, -slope) * 1.6 * dt * 9))
-      w = Math.min(0, slope * v)
+      // 前面突然變陡時不會瞬間加速：往下的速度最多維持原本的，之後靠重力慢慢加
+      w = Math.max(w, Math.min(0, slope * v))
     }
-    if (h < pool) h = pool
+    const water = s > 12 && h < 12 ? surface(...at(s, o)) : -1e9
+    if (h <= water + 0.02) { out.push([s, water, t]); break }
     out.push([s, h, t])
     if (s > 40) break
   }
@@ -30,12 +33,12 @@ export function trace(ground, pool, o, speed, lift) {
 }
 const lerp = (a, b, t) => a + (b - a) * t
 // 每條水流依長度平均取 rows 個點，左右再抹平一次，水幕才不會有一條條的摺角
-export function sheet(ground, pool, { half, cols, rows, speed, lift, seed }) {
+export function sheet(ground, surface, { half, cols, rows, speed, lift, seed }) {
   const lines = []
   for (let i = 0; i <= cols; i++) {
     const o = lerp(-half, half, i / cols)
     const jitter = Math.sin(o * 1.7 + seed) * 0.5 + Math.sin(o * 3.9 + seed * 2.3) * 0.3
-    const raw = trace(ground, pool, o, speed * (1 + jitter * 0.12), lift), acc = [0]
+    const raw = trace(ground, surface, o, speed * (1 + jitter * 0.12), lift), acc = [0]
     for (let k = 1; k < raw.length; k++) acc.push(acc[k - 1] + Math.hypot(raw[k][0] - raw[k - 1][0], raw[k][1] - raw[k - 1][1]))
     const line = []
     for (let j = 0, k = 1; j <= rows; j++) {
@@ -56,7 +59,7 @@ export function sheet(ground, pool, { half, cols, rows, speed, lift, seed }) {
     }
     s /= sum; h /= sum; t /= sum
     const [X, Y] = at(s, o)
-    h = Math.max(h, s < 0 && ground(X, Y) > FALL.top - 2.2 ? FALL.top + 0.05 : ground(X, Y) + lift * 0.6, pool)
+    h = Math.max(h, s < 0 && ground(X, Y) > FALL.top - 2.2 ? FALL.top + 0.05 : ground(X, Y) + lift * 0.6, s > 12 && h < 12 ? surface(X, Y) : -1e9)
     pos.push(X - 600, h, 550 - Y)
     uv.push(o, t)
     // 離左右邊多遠（公尺）、從頂到底的比例
@@ -84,7 +87,7 @@ const LIGHT = `
   return c*mix(vec3(1.),vec3(.13,.19,.29),riverNight)*(1.-.30*uWc);
  }`
 
-export async function createWaterfall(T, scene, { ground: raw, pool, uniforms }) {
+export async function createWaterfall(T, scene, { ground: raw, waterAt, uniforms }) {
   // 地形是一格格的三角形，取附近最高處，岩角才不會戳破水幕
   const ground = (x, y) => Math.max(raw(x, y), raw(x + 1.1, y), raw(x - 1.1, y), raw(x, y + 1.1), raw(x, y - 1.1))
   const tex = await new T.TextureLoader().loadAsync(new URL('./waterfall.webp', import.meta.url).href)
@@ -138,7 +141,7 @@ void main(){
   ]
   let core
   for (const L of LAYERS) {
-    const r = sheet(ground, pool(), L), g = new T.BufferGeometry()
+    const r = sheet(ground, waterAt, L), g = new T.BufferGeometry()
     g.setAttribute('position', new T.Float32BufferAttribute(r.pos, 3))
     g.setAttribute('uv', new T.Float32BufferAttribute(r.uv, 2))
     g.setAttribute('edge', new T.Float32BufferAttribute(r.data, 2))
@@ -150,13 +153,15 @@ void main(){
     core ??= { ...r, L, g }
   }
   // 後製靠深度描邊：水幕中間要寫進深度，後面的岩石稜線才不會透出來
+  let mask
   {
     const ix = [], { cols, rows } = core.L
     for (let j = 6; j < rows - 2; j++) for (let i = 7; i < cols - 7; i++) { const a = j * (cols + 1) + i, b = a + cols + 1; ix.push(a, b, a + 1, a + 1, b, b + 1) }
     const g = new T.BufferGeometry()
     g.setAttribute('position', core.g.attributes.position)
     g.setIndex(ix)
-    const m = new T.Mesh(g, new T.MeshBasicMaterial({ colorWrite: false, transparent: true, side: T.DoubleSide }))
+    const material = new T.MeshBasicMaterial({ colorWrite: false, transparent: true, side: T.DoubleSide }), m = (mask = new T.Mesh(g, material))
+    materials.push(material)
     m.renderOrder = 1.8
     group.add(m)
   }
@@ -164,11 +169,12 @@ void main(){
   const hits = impacts(core.lines), rnd = ((n) => () => (n = (n * 16807) % 2147483647) / 2147483647)(91)
   const puffs = [], add = (s, o, h, size, rise, life, dense) => { const [X, Y] = at(s, o); puffs.push([X - 600, h, 550 - Y, size, rise, life, dense, rnd()]) }
   hits.forEach(([s, h], i) => {
-    const o = (rnd() * 2 - 1) * FALL.half * 0.85, high = h > pool() + 5
+    const o = (rnd() * 2 - 1) * FALL.half * 0.85, high = h > 12
     for (let k = 0; k < (high ? 3 : 2); k++) add(s + rnd() * 3 - 0.8, o + rnd() * 3 - 1.5, h + 0.2, (high ? 3.2 : 2.6) + rnd() * 2.4, (high ? 3.4 : 2.2) + rnd() * 2.4, 2.2 + rnd() * 2, 0.34 + rnd() * 0.22)
   })
-  const base = Math.max(...core.lines.map((l) => l[l.length - 1][0]))
-  for (let i = 0; i < 34; i++) add(base - 1 + rnd() * 5, (rnd() * 2 - 1) * 10, pool() + 0.3, 3 + rnd() * 3.5, 1.4 + rnd() * 2.4, 2.6 + rnd() * 2.6, 0.22 + rnd() * 0.2)
+  // 池面水霧從每條水流真正落水的地方冒出來
+  const ends = core.lines.map((l, i) => [l[l.length - 1][0], ((i / core.L.cols) * 2 - 1) * core.L.half]), base = ends.reduce((a, e) => a + e[0], 0) / ends.length
+  for (let i = 0; i < 34; i++) { const [s, o] = ends[Math.floor(rnd() * ends.length)], q = s - 0.6 + rnd() * 4, v = o + rnd() * 3 - 1.5; add(q, v, waterAt(...at(q, v)) + 0.25, 3 + rnd() * 3.5, 1.4 + rnd() * 2.4, 2.6 + rnd() * 2.6, 0.22 + rnd() * 0.2) }
   const quad = new T.InstancedBufferGeometry()
   quad.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3))
   quad.setIndex([0, 1, 2, 0, 2, 3])
@@ -191,8 +197,8 @@ void main(){float d=texture2D(tFall,vUv).a;gl_FragColor=vec4(lit(.72+.28*d,.97),
   mist.frustumCulled = false
   mist.renderOrder = 3.2
   group.add(mist)
-  // 池面白沫：落水處往外推的一圈圈碎沫，跟著潮水升降
-  const foam = new T.PlaneGeometry(36, 30, 1, 1)
+  // 水面白沫：落水處往外推的一圈圈碎沫。這段河面有坡度，每個點都貼著當地水面
+  const foam = new T.PlaneGeometry(36, 30, 24, 20)
   foam.rotateX(-Math.PI / 2)
   const pan = new T.Mesh(foam, make({}, `varying vec2 vUv;varying vec3 vW;
 #include <fog_pars_vertex>
@@ -213,16 +219,30 @@ void main(){
  gl_FragColor=vec4(lit(.66+.4*d,.96),a*.86);
 #include <fog_fragment>
 }`))
-  const [fx, fy] = at(base + 7, 0)
-  pan.position.set(fx - 600, pool() + 0.06, 550 - fy)
-  pan.rotation.y = Math.atan2(DIR[0], -DIR[1])
+  const [fx, fy] = at(base + 7, 0), turn = Math.atan2(DIR[0], -DIR[1])
+  pan.position.set(fx - 600, 0, 550 - fy)
+  pan.rotation.y = turn
+  const spread = foam.attributes.position
+  function settle() {
+    for (let i = 0; i < spread.count; i++) {
+      const x = spread.getX(i), z = spread.getZ(i), X = pan.position.x + x * Math.cos(turn) + z * Math.sin(turn), Z = pan.position.z - x * Math.sin(turn) + z * Math.cos(turn)
+      const h = waterAt(X + 600, 550 - Z)
+      spread.setY(i, h > -100 ? h + 0.035 : 0)
+    }
+    spread.needsUpdate = true
+  }
+  settle()
+  foam.computeBoundingSphere()
   pan.renderOrder = 2.4
   group.add(pan)
   scene.add(group)
+  // 倒影裡只留兩層主水幕；水霧、白沫、散絲、遮罩不重畫
+  const extra = [mist, pan, mask, group.children[2]]
+  ;(scene.userData.noMirror ??= []).push(...extra)
   return {
     group, hits, base, puffs: puffs.length,
-    // 每幀只跟潮位；太遠整組收掉水霧與池面白沫
-    update(camera) { const d = camera.position.distanceTo(pan.position); pan.position.y = pool() + 0.06; pan.visible = d < 260; mist.visible = d < 420 },
-    dispose() { scene.remove(group); group.traverse((o) => o.geometry?.dispose()); materials.forEach((m) => m.dispose()); tex.dispose() },
+    settle, // 換潮時白沫重新貼水面（水流落點在不跟潮位的河段，不必重算）
+    update(camera) { const d = Math.hypot(camera.position.x - pan.position.x, camera.position.z - pan.position.z); pan.visible = d < 260; mist.visible = d < 420 },
+    dispose() { scene.remove(group); scene.userData.noMirror = scene.userData.noMirror.filter((o) => !extra.includes(o)); group.traverse((o) => o.geometry?.dispose()); materials.forEach((m) => m.dispose()); tex.dispose() },
   }
 }
