@@ -9832,7 +9832,7 @@ let releaseCable=null,releaseTime=0
 function step(dt){
  if(P.onG&&!P.swim&&!P.climb&&!CB.dead&&!CCMODE&&!window.RC_MODAL)window.__mpBodies?.separate(dt,peerStep,PR*2,BODY)
  life?.restore();weaponTrial?.restore(CB);bladeState.rig?.restore();motion?.hero?.restore();
- if(weaponTrial&&LO){const k=handKind(),o=LO.other();if(k!==trialHand){trialHand=k;weaponTrial.use(k==='sw'?'':k)}if(o&&o!=='sw'&&o!==trialPre){trialPre=o;weaponTrial.preload(o,CCH?.api.S?.sex==='f'?'f':'m')}}   /* 手上那把；另一把先載好，換手不用等 */
+ if(weaponTrial&&LO){const k=handKind(),o=LO.other();if(k!==trialHand){trialHand=k;weaponTrial.use(k==='sw'?'':k)}const sx=CCH?.api.S?.sex==='f'?'f':'m';if(o&&o!=='sw'&&o+sx!==trialPre){trialPre=o+sx;weaponTrial.preload(o,sx)}}   /* 手上那把；另一把先載好，換手不用等。換了性別要重載，男女的握法不同 */
  let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;if(!window.RC_MODAL){f-=jv.y;r+=jv.x}
  const cbs=cbMove(dt);if(cbs&&cbs.lock){f=0;r=0}   // 12-13 戰鬥：出招、閃避、格擋、受擊時由戰鬥決定位置與動作
  const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired&&!(cbs&&cbs.mul);   /* 12-22 舉盾、蓄力時按著 Shift 也是走，原本會用走路的腿滑到 4 m/s 以上，還多耗奔跑體力 */

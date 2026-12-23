@@ -161,3 +161,9 @@ test('驗收存檔（weapon_save.json）：五種武器都有、裝了兩把、�
   for (const k of ['rc_hotbar_qa', 'rc_hotbar2_qa']) { assert.equal(d[k].length, 20); for (const q of d[k]) if (q?.t === 'sk') assert.ok(d.rc_grow.sk.includes(q.id), q.id) }
   for (const q of d.rc_hotbar2_qa) if (q?.t === 'sk') assert.equal(lacks(q.id, 'gs'), '')
 })
+test('另一把武器先載好：換了武器或換了性別都要重載，換手那一格才不會先閃出單手劍', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), at = html.indexOf("const sx=CCH?.api.S?.sex==='f'"), line = html.slice(at, html.indexOf('}}', at) + 1)
+  const S = { sex: 'm' }, got = [], step = Function('CCH', 'weaponTrial', 'let trialPre="";return o=>{' + line + '}')({ api: { S } }, { preload: (k, s) => got.push(k + s) })
+  for (const [o, s] of [['gs', 'm'], ['gs', 'm'], ['gs', 'f'], ['sw', 'f'], ['tw', 'f'], ['', 'f']]) { S.sex = s; step(o) }
+  assert.deepEqual(got, ['gsm', 'gsf', 'twf'])
+})
