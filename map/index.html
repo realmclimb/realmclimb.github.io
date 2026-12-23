@@ -962,7 +962,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='2991bb3c3b646e07'
+const TERRAIN_KEY='544121433046aca6'
 let terrainStore, terrainBytes
 function buildTerrain(){
  colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
@@ -998,8 +998,6 @@ function buildTerrain(){
   // 地表混合：泥土路、岩、沙、石板
   let dirt=0;for(const r of rt){const n=near(r.P,X,Y);const hw=r.w/2;dirt=Math.max(dirt,SS(hw+2.5,hw-.5,n.d))}
   let rock=SS(.62,1.0,sl);if(ri===2)rock=Math.max(rock,SS(.55,.8,fbm(X*.02,Y*.02,64,3))*.7);if(h>86)rock=Math.max(rock,.55);else if(ri<0)rock=Math.max(rock,.3);if(ri===1&&h>12)rock=Math.max(rock,.8);
-  // 界門谷崖腳：平地和峭壁共用的那一排頂點看單側坡度，峭壁上才不會拉出一條條草綠色
-  if(Y>930&&Y<1100&&X>770&&X<1080&&i>0&&j>0&&i<NX-1&&j<NY-1)rock=Math.max(rock,SS(.9,1.8,Math.max(Math.abs(G[k+1]-h),Math.abs(G[k-1]-h),Math.abs(G[k+NX]-h),Math.abs(G[k-NX]-h))/R));
   let sand=0;{const ws=waterAt(X,Y);if(ws>h-.4)sand=1;else{for(const r of banksAt(X,Y)){const n=near(r.P,X,Y),a=r.P[n.i],b=r.P[n.i+1];const w=L(a[3],b[3],n.t);if(n.d<w/2+9&&h<L(a[2],b[2],n.t)+2.2)sand=Math.max(sand,SS(w/2+9,w/2+2,n.d))}
    if(Y<150&&h<1.6)sand=Math.max(sand,SS(1.6,.6,h));if(Math.hypot(X-BELO.x,Y-BELO.y)<66)sand=Math.max(sand,.7)}}
   let cob=0;if(ri===0){cob=Math.max(SS(6,3,Math.abs(Y-245)),SS(6,3,Math.abs(X-575)),SS(17,14,Math.hypot(X-558,Y-232)),SS(8,6,Math.hypot(X-565,Y-255)));dirt=Math.max(dirt,.55)}
@@ -1049,7 +1047,11 @@ function buildTerrain(){
     float sw=smoothstep(.25,.6,sp.b+nz*.2);if(sw>0.002)c=mix(c,tt(tMu,q,0.24,m)*MUK*0.58+vec3(.035,.018,0.0),sw);
     float rw=smoothstep(.3,.62,sp.r+nz*.32);if(rw>0.002)c=mix(c,texture2D(tCo,q*0.33+vec2(.37,.11)).rgb*0.84*tone,rw);}}
   // 岩：平的地方用岩地（俯視），陡的地方用崖壁（側投影，層理保持水平）
-  if(vAw.y>0.002){vec3 n=normalize(vWn);
+  // 界門谷的峭壁一格就升好幾公尺，頂點法線和地表權重會把崖腳的草色拉成一條條；這一區改看實際坡面
+  float rkW=vAw.y;vec3 rn=normalize(vWn);
+  if(vWp.x>170.0&&vWp.x<480.0&&vWp.z>-550.0&&vWp.z<-380.0){vec3 fn=normalize(cross(dFdx(vWp),dFdy(vWp)));fn*=sign(fn.y);
+   rkW=max(rkW,smoothstep(.76,.52,fn.y));rn=normalize(mix(rn,fn,.85*smoothstep(.80,.60,fn.y)));}
+  if(rkW>0.002){vec3 n=rn;
    vec3 top=texture2D(tRk,q*0.167).rgb*0.80;
    top=mix(top,li*0.76,vAw2.y);
    float sw=smoothstep(0.78,0.5,n.y);vec3 side=top;
@@ -1059,7 +1061,7 @@ function buildTerrain(){
     side=(sx*wx+sz*wz)/max(wx+wz,1e-3);side=(CLM+(side-CLM)*1.3)*0.82;
     side=mix(side,side*(LIM/CLM)*0.92,vAw2.y);}
    vec3 rk=mix(top,side,sw)*tone;
-   c=mix(c,rk,vAw.y);}
+   c=mix(c,rk,rkW);}
   diffuseColor.rgb=mix(c,vColor,uZone*0.8);`)};
  weatherFX?.ground(terrMat,true);groundView.full=g;terrain=new THREE.Mesh(g,terrMat);terrain.receiveShadow=true;scene.add(terrain);
  // 地圖外的山與海（只是背景）
@@ -10467,7 +10469,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=75834e43c3')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=b62f8f5f93')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=57667083ca'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
