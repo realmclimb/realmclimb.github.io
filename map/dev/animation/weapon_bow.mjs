@@ -1,7 +1,7 @@
 // 弓弦與箭。弓的局部座標：Y＝上弓臂、Z＝射出方向（公尺）。數字與 weapons/pose/plan_bo.py 一致。
 export const STRING = Object.freeze({ tip: 0.531, back: 0.1945, radius: 0.0015 })
 export const ARROW = 0.58
-export const HOOK = Object.freeze({ hand: [-0.046, 0.092, 0.004], lift: 0.062, side: 0.036 }) // 右手勾弦處（手骨座標）；箭搭在拳頭上緣、弓把側面
+export const HOOK = Object.freeze({ hand: [-0.046, 0.092, 0.004], lift: 0.076, side: 0.038 }) // 右手勾弦處（手骨座標）；箭搭在拳頭上緣、弓把側面
 export function bowstring(T) {
   const group = new T.Group(),
     mat = new T.MeshStandardMaterial({ color: 0xd9c5a0 }),

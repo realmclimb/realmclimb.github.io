@@ -185,7 +185,7 @@ async function wardrobe(wait) {
   const { trial } = await import('../animation/weapon_trial.mjs'), jobs = {}, told = [], log = []
   const actor = { sword: { visible: true, shown: true } }, mesh = { geometry: {} }, root = { getObjectByName: () => mesh }
   const kit = {
-    assets: (T, k, sex, style) => new Promise((ok, no) => { (jobs[k + (style || '')] ??= []).push({ ok: () => ok({ k, style }), no: () => no(Error('x')) }) }),
+    assets: (T, k, sex, style) => new Promise((ok, no) => { (jobs[k] ??= []).push({ ok: () => ok({ k, style }), no: () => no(Error('x')) }) }),
     attach: (T, a, r, sex, k) => { let on = false; return { restore() { if (on) { on = false; actor.sword.visible = true } }, dispose() { this.restore() }, body() { log.push('站姿' + k) }, step() { on = true; actor.sword.visible = false; log.push(k) } } },
   }
   const t = trial(null, actor, (m) => told.push(m), wait, kit), calm = () => new Promise((r) => setTimeout(r, 0))
@@ -200,7 +200,7 @@ test('換手當格：站姿、手形、武器同一格換成新的；慢載 12 �
   t.use('bo'); for (let i = 0; i < 12; i++) assert.equal(frame(), 'tw'); assert.equal(jobs.bo.length, 1)      // 慢載：只要求一次
   await done('bo'); assert.equal(frame(), 'bo'); t.use(''); assert.equal(frame(), '單手劍')
   t.use('gs'); assert.equal(frame('m'), 'gs'); for (let i = 0; i < 3; i++) assert.equal(frame('f'), 'gs'); await done('gs'); assert.equal(frame('f'), 'gs')      // 換性別要重載，期間不空手
-  t.use('st', ''); await calmAll(done, 'st'); assert.equal(frame('f'), 'st'); t.staff(1); assert.equal(frame('f'), 'st'); await done('st'); assert.equal(frame('f'), 'st')      // 法杖換階
+  t.use('st'); await calmAll(done, 'st'); assert.equal(frame('f'), 'st'); t.staff(1); assert.equal(frame('f'), 'st'); await done('st'); assert.equal(frame('f'), 'st')      // 法杖換階
   async function calmAll(d, k) { frame('f'); await d(k) }
 })
 test('載不到才用原本的劍頂著，並且說一聲；一直沒回應也算載不到，不會永遠換不了手；之後載好了還能用', async () => {

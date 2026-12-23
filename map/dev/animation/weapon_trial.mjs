@@ -1,4 +1,4 @@
-import { assets, setStaff } from './weapon_gear.mjs'
+import { assets, staffGrade } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
 import { BODY, playback } from './weapon_play.mjs'
@@ -12,6 +12,11 @@ const labels = new Map([
   ['tw', '雙刀'],
 ])
 export const valid = (x) => (labels.has(x) ? x : '')
+// 連線資料 → 種類與法杖款式。款式可以是另一欄的 0～2，也可以寫在一起（'st:2'）；缺欄位或不認得就是漂流木
+export function look(x, grade) {
+  const [kind, tail] = String(x ?? '').split(':')
+  return { kind: valid(kind), grade: valid(kind) === 'st' ? staffGrade(tail === undefined ? grade : tail === '' ? 0 : +tail) : 0 }
+}
 
 function hands(T, root, bones, sex, kind, body) {
   const make = fingers(T, { root, bones, sex })
@@ -212,7 +217,8 @@ function attach(T, owner, root, sex, kind, clip, grips) {
     for (const [b, q] of changed) b.quaternion.copy(q)
     sw.visible = on
   }
-  let play, bend
+  let play, bend, paused = true, played = 0
+  const still = { act: null, time: 0, timeScale: 1, getClip: () => still.act.getClip() } // 子步用的時間，不動到真正的動作
   try {
     body.geometry = custom
     play = clip.pose === 2 ? playback(T, clip, bones, parts, palms, SLANT[kind]) : player(T, kind, clip, bones, parts, palms, root, sex)
@@ -245,6 +251,8 @@ function attach(T, owner, root, sex, kind, clip, grips) {
   return {
     restore,
     dispose,
+    busy: () => !!play.busy?.(),
+    far(on) { if (play.touch) play.touch.cheap = on },
     // 站姿與前傾要在貼地之前套上，腳掌才會落在地面
     body(dt, p, n, act, hide) {
       if (!bend || !shown(hide)) return
@@ -254,6 +262,9 @@ function attach(T, owner, root, sex, kind, clip, grips) {
     },
     step(dt, p, n, act, charging, hide) {
       if (!shown(hide)) {
+        // 藏起來的期間身體可能換了地方、換了動作：釘地、讓開、交接的狀態都作廢，再出現時直接就位
+        if (!paused) play.reset?.()
+        paused = true
         for (const o of parts) o.visible = false
         clearance?.detach()
         delete owner.weaponFX
@@ -264,7 +275,23 @@ function attach(T, owner, root, sex, kind, clip, grips) {
       sw.visible = false
       active = true
       for (const o of parts) o.visible = true
-      play(p, n, act, dt, charging)
+      if (paused) played = p
+      paused = false
+      // 久久才更新一次的遠方角色：交接、讓開都照固定的小步走，最後的姿勢才會和每格更新的一樣
+      const count = play.touch ? Math.min(8, Math.max(1, Math.floor(dt * 45))) : 1
+      if (count <= 1) play(p, n, act, dt, charging)
+      else {
+        const span = act?.getClip().duration || 1, rate = act?.timeScale ?? 1, loops = act?.loop !== 2200 // 2200＝只播一次
+        still.act = act
+        still.timeScale = rate
+        for (let i = 1; i <= count; i++) {
+          if (i > 1) for (const [b, q] of changed) b.quaternion.copy(q)
+          const t = (act?.time || 0) - ((count - i) * dt * rate) / count
+          still.time = t >= 0 ? t : loops ? ((t % span) + span) % span : 0
+          play(played + ((p - played) * i) / count, n, act ? still : act, dt / count, charging)
+        }
+      }
+      played = p
       clearance?.update()
       for (const material of shine) {
         const src = sw.children[0]?.material?.emissive
@@ -286,17 +313,17 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     bad = new Set(), // 載入失敗或太久沒回應的，才用原本的劍頂著
     asked = new Set()
   let choice = '',
-    look = '', // 手上那把的款式（法杖三階這類），規則見 mp/arm_look.mjs
+    rank = 0, // 自己拿的法杖款式
     problem = '',
     who = 'm',
-    tier = 0,
     next = '' // 載好、還沒先解手形的另一把
-  const id = (kind, sex, style) => kind + sex + '/' + (style || '') + (kind === 'st' ? tier : '')
-  function load(kind, sex, style = '') {
-    const key = id(kind, sex, style)
+  const mine = (k) => (k === 'st' ? rank : 0),
+    id = (kind, sex, grade) => kind + sex + grade
+  function load(kind, sex, grade) {
+    const key = id(kind, sex, grade)
     asked.add(key)
     const late = setTimeout(() => bad.add(key), wait) // 一直沒回應也算載不到，不能讓人永遠換不了手
-    return kit.assets(T, kind, sex, style).then(
+    return kit.assets(T, kind, sex, grade).then(
       (data) => {
         ready.set(key, data)
         bad.delete(key)
@@ -327,16 +354,16 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
   }
   // 決定這一格身上是哪一把。要在算站姿、手臂之前呼叫，換手當格的站姿、手形、武器才會是同一把。
   // 新的那把還沒載好就繼續拿原本那把；載入失敗才用原本的劍頂著，不會中間閃出第三把
-  function seat(actor, root, sex, kind, style = '') {
+  function seat(actor, root, sex, kind, grade = 0) {
     let s = slots.get(actor)
     if (s && root !== s.root) {
       drop(actor)
       s = null
     }
-    if (s && (s.kind !== kind || kind && (s.style !== style || s.sex !== sex || kind === 'st' && s.tier !== tier))) {
-      const key = kind && id(kind, sex, style)
+    if (s && (s.kind !== kind || kind && (s.grade !== grade || s.sex !== sex))) {
+      const key = kind && id(kind, sex, grade)
       if (kind && root && s.rig && !ready.has(key) && !bad.has(key)) {
-        if (!asked.has(key)) load(kind, sex, style).catch(() => {})
+        if (!asked.has(key)) load(kind, sex, grade).catch(() => {})
         return s
       }
       stow(actor)
@@ -344,13 +371,13 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     }
     if (!kind || !root || !actor.sword) return null
     if (!s) {
-      const key = id(kind, sex, style)
-      s = { root, kind, sex, style, tier, data: ready.get(key) }
+      const key = id(kind, sex, grade)
+      s = { root, kind, sex, grade, n: '', data: ready.get(key) }
       slots.set(actor, s)
       if (!s.data)
         if (bad.has(key)) fail(s, actor, Error('載不到 ' + kind))
         else
-          load(kind, sex, style).then(
+          load(kind, sex, grade).then(
             (data) => {
               s.data = data
             },
@@ -365,11 +392,12 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
       }
     return s
   }
-  function update(actor, root, sex, kind, style, dt, p, n, act, charging, hide = false) {
-    const s = seat(actor, root, sex, kind, style)
+  function update(actor, root, sex, kind, grade, dt, p, n, act, charging, hide = false) {
+    const s = seat(actor, root, sex, kind, grade)
     if (!s?.rig) return
     try {
       s.rig.step(dt, p, n || '', act, charging, hide)
+      s.n = n || ''
     } catch (e) {
       fail(s, actor, e)
     }
@@ -396,15 +424,14 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
       choose('')
     }
   }
-  function choose(k, style = '') {
+  function choose(k) {
     choice = valid(k)
-    look = choice ? style : ''
     paint()
     window.dispatchEvent(new Event('rc:trial-weapon'))
   }
-  function use(k, style = '') {
+  function use(k) {
     k = broken.has(k) ? '' : valid(k)
-    if (k !== choice || k && style !== look) choose(k, style)
+    if (k !== choice) choose(k)
   }
   const bar = document.createElement('div')
   bar.id = 'weaponTrial'
@@ -462,10 +489,17 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     observer.observe(document.body, { subtree: true, childList: true })
   }
   return {
-    // 換階：新的那支載好才換上，手上原本那支先留著
+    // 換款只影響自己：新的那支載好才換上，手上原本那支先留著
     staff(n) {
-      setStaff(n)
-      tier = n
+      rank = staffGrade(n)
+    },
+    get grade() {
+      return mine(choice)
+    },
+    // 正在拔收、出招交接或剛換動作：遠方角色這段時間要更新得密一點（mp.js）
+    hot(r) {
+      const s = slots.get(r)
+      return !!s?.rig && (s.n !== (r.anim.n || '') || s.rig.busy())
     },
     choose,
     restore,
@@ -474,51 +508,47 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     // 換手當格、算姿勢之前呼叫：先換上這一格該拿的那把
     hold(root, sex) {
       who = sex === 'f' ? 'f' : 'm'
-      if (choice || slots.has(local)) seat(local, root, who, choice, look)
+      if (choice || slots.has(local)) seat(local, root, who, choice, mine(choice))
     },
     // 另一把載好了沒。還沒就順便去載；載不到的不等（會用原本的劍頂著）
-    waits(k, style = '') {
+    waits(k) {
       if (!valid(k) || broken.has(k)) return false
-      const key = id(k, who, style)
+      const key = id(k, who, mine(k))
       if (ready.has(key) || bad.has(key)) return false
-      if (!asked.has(key)) load(k, who, style).catch(() => {})
+      if (!asked.has(key)) load(k, who, mine(k)).catch(() => {})
       return true
     },
     // 裝上時就先載，戰鬥中換手不用等
-    preload(k, sex, style = '') {
-      if (valid(k)) load(k, sex, style).then(() => (next = k + '/' + style)).catch(() => {})
+    preload(k, sex) {
+      if (valid(k)) load(k, sex, mine(k)).then(() => (next = k)).catch(() => {})
     },
     get choice() {
       return choice
     },
-    get style() {
-      return look
-    },
     body(dt, p, n, act, hide) {
       body(local, dt, p, n || '', act, hide)
     },
-    // 旁觀端：種類與款式由 mp.js 跟著動作取樣一起換（r.trialWeapon、r.armStyle）
+    // 旁觀端：r.trialWeapon（種類:款式）由 mp.js 跟著動作取樣一起換
     remote(r, p, dt) {
-      const kind = valid(r.trialWeapon),
-        style = r.armStyle || ''
-      seat(r, r.root, r.sex, kind, style)
+      const { kind, grade } = look(r.trialWeapon, r.trialStaff)
+      seat(r, r.root, r.sex, kind, grade)?.rig?.far?.(r.size < 512)
       body(r, dt, p, r.anim.n || '', r.cur, r.mining)
-      update(r, r.root, r.sex, kind, style, dt, p, r.anim.n, r.cur, !r.anim.once && r.anim.n === 'MH_HV', r.mining)
+      update(r, r.root, r.sex, kind, grade, dt, p, r.anim.n, r.cur, !r.anim.once && r.anim.n === 'MH_HV', r.mining)
     },
     tick(root, sex, dt, p, n, act, charging, hide) {
       who = sex === 'f' ? 'f' : 'm'
       // 另一把載好了就先把手形解好。手上那把還在載的時候不搶
       if (next && root && (!choice || slots.get(local)?.rig)) {
-        const [k, style] = next.split('/')
+        const k = next
         next = ''
-        if (ready.has(id(k, who, style)))
+        if (ready.has(id(k, who, mine(k))))
           try {
             gripsOf(local).warm(T, root, who, k)
           } catch (e) {
             console.warn('先解手形失敗，換手時再解', e)
           }
       }
-      if (choice || slots.has(local)) update(local, root, who, choice, look, dt, p, n, act, charging, hide)
+      if (choice || slots.has(local)) update(local, root, who, choice, mine(choice), dt, p, n, act, charging, hide)
     },
   }
 }

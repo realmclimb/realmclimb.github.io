@@ -1,21 +1,16 @@
-// 別人畫面上你手裡那把長什麼樣：presence.arm＝{ k: 種類, s: 款式 }。要加新的外觀（例如左手的盾），在 READ 加一個字母就好，舊版會略過不認得的字母。
-// k：'' 單手劍、gs 雙手劍、tw 雙刀、bo 弓、st 法杖。單手劍的款式仍走原本的 presence.style。
-// s：模型代號，'' 是基礎款。收到的值只當成查表的鑰匙，不在表裡就當基礎款，不能拿去組網址。
-const KINDS = ['gs', 'sh', 'tw', 'bo', 'st']   // 和 weapon_trial.mjs 的代號一致（測試會核對）。不直接載那個檔：它載不到時多人連線還要能用
-export const STYLES = { st: ['STA', 'ST2', 'ST3'] }   // 每種武器可以有哪些款式，第一個是基礎款
-export const styleOf = (k, s) => (typeof s === 'string' && Object.hasOwn(STYLES, k) && STYLES[k].indexOf(s) > 0 ? s : '')
-const READ = {
-  k: (v) => (KINDS.includes(v.k) ? v.k : ''),
-  s: (v) => styleOf(v.k, v.s),
+// 手上那把的外觀在連線裡只佔一個欄位：presence.trialWeapon＝「種類:款式」。
+// 種類：'' 單手劍、gs 雙手劍、tw 雙刀、bo 弓、st 法杖、sh 劍盾。款式：0 基礎、1 進階、2 高階，0 就省略不寫，舊版也看得懂。
+// 例：'gs'、'st'（基礎法杖）、'st:2'（高階法杖）。單手劍的款式仍走原本的 presence.style。
+// 種類與款式同一個字串，跟著同一筆動作取樣排隊，不會先換一半。畫的時候由 weapon_trial.mjs 的 look() 拆開。
+const KINDS = ['gs', 'sh', 'tw', 'bo', 'st']   // 和 weapon_trial.mjs 一致（測試會核對）。不直接載那個檔：它載不到時多人連線還要能用
+const GRADES = { st: 3 }   // 有款式的武器與款數，以後別種武器有款式就加在這裡
+export function packArm(kind, grade = 0) {
+  if (!KINDS.includes(kind)) return ''
+  return Number.isInteger(grade) && grade > 0 && grade < (GRADES[kind] || 0) ? kind + ':' + grade : kind
 }
-export const BARE = Object.freeze({ k: '', s: '' })
-// 任何收到或要送的東西 → 一定合法的外觀
+// 任何收到的東西 → 一定合法；款式缺了（舊版）或不認得就是 0
 export function readArm(v) {
-  if (!v || typeof v !== 'object' || Array.isArray(v)) return BARE
-  const out = {}
-  for (const key in READ) out[key] = READ[key](v)
-  return out
+  if (typeof v !== 'string') return ''
+  const [kind, tail] = v.split(':')
+  return packArm(kind, /^\d$/.test(tail) ? +tail : 0)
 }
-// 對方是舊版（只有 trialWeapon 種類）也讀得懂
-export const peerArm = (pr) => readArm(pr.arm ?? { k: pr.trialWeapon })
-export const sameArm = (a, b) => { for (const key in READ) if (a[key] !== b[key]) return false; return true }

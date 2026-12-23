@@ -1,6 +1,6 @@
-import { slantOf } from './weapon_slant.mjs'
 // 兩種身體的 CC 骨架各有五條指鏈。只改試用身體的複本，避免改到換裝快取。
 // 以腕骨的綁定座標操作。+Y 指尖，+Z 食指側，左右掌心的 X 符號相反。
+import { slantOf } from './weapon_slant.mjs'
 const ease = (a, b, v) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)))
   return t * t * (3 - 2 * t)

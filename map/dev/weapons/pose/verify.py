@@ -9,7 +9,7 @@ def runs(L, fmt=lambda v: f'{v:.0f}'):
     by = collections.OrderedDict()
     for i, v in L: by.setdefault((tags[i][0], tags[i][1]), []).append((i, v))
     return '；'.join(f'{a}/{b} {len(v)} 格（{v[0][0]}～{v[-1][0]}）最多 {fmt(max(x[1] for x in v))}@{max(v, key=lambda x: x[1])[0]}' for (a, b), v in by.items()) or '無'
-new = {i for i in range(1, n) if tags[i][0] != tags[i - 1][0]}      # 錄影接點，身體本來就不連續
+new = {i for i in range(1, n) if (tags[i][0] == '~~' if tags[0][0] == '~~' else tags[i][0] != tags[i - 1][0])}      # 錄影接點，身體本來就不連續
 ang = lambda A, B: np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', A[:, :3, :3], B[:, :3, :3]) - 1) / 2, -1, 1)))
 loc = lambda X: np.linalg.inv(C) @ X
 print('==', name, n, '格')
@@ -60,6 +60,7 @@ def sink(P, whole):
         if h[0] is not None and h[3] > r and h[3] > .003 and inside(q, whole): r = max(r, h[3])
     return r * 100
 for i in range(0, n, step):
+    if tags[i][0][0] == '~': continue      # 熱身格，不算
     W = M[i]; b = bend_(S0, W); T = {k: BVHTree.FromPolygons(b.tolist(), t) for k, t in chk.tri.items()}
     for v, t in head: T['head'] = BVHTree.FromPolygons((v @ W[idx['Head']].T)[:, :3].tolist(), t)
     if S1: T['披肩'] = BVHTree.FromPolygons(bend_(S1, W).tolist(), S1[5])
