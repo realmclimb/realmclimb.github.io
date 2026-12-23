@@ -48,7 +48,7 @@ def walk(t):
         heights+=loop
     p=np.array(heights)
     return rnd(p[p[:,1].argmax()])
-def boundary(t,d):
+def boundary(t,d,label=False):
     a,b=np.deg2rad(d)
     axes=np.array([[np.cos(a),0,-np.sin(a)],[-np.sin(a)*np.sin(b),np.cos(b),-np.cos(a)*np.sin(b)]])
     v=t@axes.T*100+3000
@@ -57,30 +57,40 @@ def boundary(t,d):
     M=np.zeros(tuple((hi-lo)[::-1]),np.uint8)
     coords=np.ascontiguousarray(v-lo)
     draw(ptr(coords),len(v),M.shape[1],M.shape[0],ptr(M),ptr(tex[id(t)]),ptr(alpha))
-    return np.argwhere(M&~binary_erosion(M))[:,::-1]+lo
+    ij=np.argwhere(M&~binary_erosion(M))
+    points=ij[:,::-1]+lo
+    if not label:return points
+    # Only pixels covered by the terminal 2.5 m or its spurs qualify.
+    end=(t[:,:,0].min(1)>=19.49)
+    q=np.ascontiguousarray(coords[end]);uv=np.ascontiguousarray(tex[id(t)][end])
+    mask=np.zeros_like(M)
+    draw(ptr(q),len(q),M.shape[1],M.shape[0],ptr(mask),ptr(uv),ptr(alpha))
+    return points,mask[tuple(ij.T)].astype(bool)
 alpha=np.ascontiguousarray(np.array(Image.open(out/'LOG1_1.png'))[:,:,3])
-def split_metrics(tri,name):
-    # Cross section fan, six trail boards, fifteen shards, returned bark.
-    fan,cuts={'LOG1':(29,11),'LOG1m':(17,3),'LOG1f':(13,1)}[name]
-    pieces=tri[fan:-50].reshape(21,6*cuts+4,3,3)
-    lengths=np.ptp(pieces[:,:,:,0],axis=(1,2))
-    assert .3 <= np.ptp(lengths[:6]) <= .9
-    assert lengths[6:].min()>=1.2 and lengths[6:].max()<=3.001
-    assert np.argmax(lengths)>=16
-    sizes=[]; intervals=[]
-    for p in pieces[6:]:
-        vertices=p.reshape(-1,3)
-        heel=vertices[vertices[:,0]==vertices[:,0].min()]
-        width=np.ptp(heel[:,2])
-        H=np.ptp(heel[heel[:,2]==heel[:,2].min(),1])
-        assert .45<=width<=.70 and .12<=H<=.20
-        sizes.append((width,H))
-        intervals.append((heel[:,1].min(),heel[:,1].max()))
-    I=np.array(intervals)
-    gaps=I[:-5,0]-I[5:,1]
-    assert gaps.min()>=.25 and gaps.max()<=.4
-    return dict(boardLengths=rnd(lengths[:6]),shardLengths=rnd(lengths[6:].reshape(3,5)),widthThickness=rnd(sizes),heelClearance=rnd(gaps))
-
+def split_metrics(parts):
+    # Ray along +X through the centre of the bore, in decoded metres.
+    tri=parts['fracture']
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    vertices,ids=np.unique(tri.reshape(-1,3),axis=0,return_inverse=True)
+    f=ids.reshape(-1,3)
+    edges=coo_matrix((np.ones(f.size),(f.ravel(),np.roll(f,1,axis=1).ravel())),shape=(len(vertices),)*2)
+    count=connected_components(edges,directed=False,return_labels=False)
+    assert count==1
+    a,b,c=tri.transpose(1,0,2)
+    d=b-a;e=c-a
+    det=d[:,1]*e[:,2]-d[:,2]*e[:,1]
+    m=abs(det)>1e-10
+    samples=[]
+    for y in np.arange(-1.74,-1.35,.02):
+        for z in np.arange(-.2,.201,.02):
+            u=((y-a[m,1])*e[m,2]-(z-a[m,2])*e[m,1])/det[m]
+            v=((z-a[m,2])*d[m,1]-(y-a[m,1])*d[m,2])/det[m]
+            hit=(u>=0)&(v>=0)&(u+v<=1)
+            if hit.any():samples.append(22-(a[m,0]+u*d[m,0]+v*e[m,0])[hit].max())
+    assert len(samples)>400 and np.median(samples)>=1.5
+    return dict(components=int(count),triangles=len(tri),depthMedian=round(float(np.median(samples)),4),
+                rayCount=len(samples),length=round(float(tri[:,:,0].max()-22),4))
 def run():
     record={};cache=[]
     images=[out/i for i in ('LOG1_0.jpg','LOG1_n.jpg','LOG1_1.png')]
@@ -102,7 +112,7 @@ def run():
                 try:print(k,walk(v))
                 except (IndexError,ValueError):pass
         record[name]=dict(triangles=len(t),bounds=[rnd(t.min((0,1))),rnd(t.max((0,1)))],highestInLane=walk(t),trailMinMax=rnd([path[:,:,1].min(),path[:,:,1].max()]),stubMinZ=float(abs(p['stubs'][:,:,2]).min()))
-        record[name]['split']=split_metrics(p['split'],name)
+        record[name]['split']=split_metrics(p)
         r=p['root'].reshape(-1,3)
         extension=float(r[:,0].max()+22)
         assert 5<=extension<=8
@@ -129,13 +139,15 @@ def run():
                 q=section(barrel,np.clip(x,barrel[:,:,0].min()+.0001,barrel[:,:,0].max()-.0001))
                 slices.append(dict(x=x,left=round(q[:,2].min(),4),right=round(q[:,2].max(),4),top=round(section(path,np.clip(x,path[:,:,0].min()+.0001,path[:,:,0].max()-.0001))[:,1].max(),4),rimTop=round(q[:,1].max(),4),bottom=round(q[:,1].min(),4)))
             (out/'collision.json').write_text(json.dumps(dict(unit='m',axis='X',up='Y',leftAxis='-Z',lane=[-1.3,1.3],barrel=slices,rootAABB=boxes),indent=2))
-    def distance(a,b):return max(cKDTree(a).query(b)[0].max(),cKDTree(b).query(a)[0].max())
+    def distance(a,b):
+        delta=cKDTree(b[0]).query(a[0])[0]
+        return [delta[~a[1]].max(initial=0),delta[a[1]].max(initial=0)]
     results={}
     for d in [(a,b) for a in range(0,180,30) for b in (0,30,-30)]+[(0,90)]:
-        B=[boundary(t,d) for t in cache]
-        results[str(d)]=[round(float(distance(B[0],v)),3) for v in B[1:]]
-    print(results)
-    assert (np.max(list(results.values()),axis=0)<=[15,30]).all()
+        B=[boundary(t,d,True) for t in cache]
+        results[str(d)]=np.round([np.maximum(distance(B[0],v),distance(v,B[0])) for v in B[1:]],3).tolist()
+        print(d,results[str(d)],flush=True)
+    assert (np.max(list(results.values()),axis=0)<=[[15,20],[30,40]]).all()
     record['boundaryCm']=results
     (out/'check.json').write_text(json.dumps(record,indent=2))
 if __name__=='__main__':run()

@@ -49,19 +49,8 @@ for k,(src,base,quality) in enumerate([('albedo',rgb,87),('normal',normal,80)]):
         part=Image.open(tmp/f'{src}{i}.png')
         if i<2:part=part.resize((512,512),Image.Resampling.LANCZOS)
         atlas.paste(part,pos)
-    # Ambient occlusion inside the three slots. The exposed grain retains
-    # the original albedo. Keep lighting out of the normal texture.
-    ribbons=np.empty((1024,512,3),np.uint8)
-    for j in range(16):
-        x=(j*377)%790
-        y=741+(j*23)%113
-        crop=base[y:y+77,x:x+574]
-        ribbons[j*64:j*64+64]=fit(crop,512,64)
-    if not k:
-        f=np.arange(512)/512
-        for j,lip in enumerate([.32,.575,.545]):
-            a=np.clip((f-lip+.24)/.30,0,1)
-            zone=ribbons[j*320:(j+1)*320]
-            zone[:]=zone*(.23+.77*a*a*(3-2*a))[None,:,None]
-    atlas.paste(Image.fromarray(ribbons),(1536,1024))
+    for i,pos in enumerate([(1792,1536),(1536,1536),(1536,1024)]):
+        part=Image.open(tmp/f'fracture{src}{i}.png')
+        size=[256,256,512][i]
+        atlas.paste(part.resize((size,size),Image.Resampling.LANCZOS),pos)
     atlas.save(out/('LOG1_0.jpg' if not k else 'LOG1_n.jpg'),quality=quality,optimize=True,subsampling=2)

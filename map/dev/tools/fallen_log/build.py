@@ -32,6 +32,12 @@ def distant_fold(pt,sign):
     return pt+Y*(.083+.032*sin(1.53*pt.x+.7*sign+.71*sin(3.3*pt.x+sign)))+sign*Z*.085
 
 def uv(x,y):return V((x/1024,y/1024))
+def rim(p):
+    if p.y>=-.001:return p
+    a=atan2(p.z,p.y+1.55)
+    peel=.20+.263*sin(5*a+.4)+.09*sin(13*a-1)
+    flare=.055+.105*max(0,cos(7*a+.2))**3
+    return p+X*peel+unit((0,p.y+1.55,p.z))*flare
 def build(level):
     parts=[];group='wood'
     def face(pts,tex,direction,n=1):
@@ -67,83 +73,44 @@ def build(level):
         face([A[0],B[0],B[-1],A[-1]],[uv(u,455),uv(v,455),uv(v,600),uv(u,600)],Y,2)
         group='wood'
     group='split'
-    # Use one planar UV projection, including the return under each raised lip.
-    center=point(22,-1.6,0)
-    for i,a in enumerate(profile(22)):
-        b=profile(22)[(i+1)%11]
-        # One contiguous shadowed end-grain patch across the entire cross section.
-        def enduv(p):return uv(711+p.z*26,937+(p.y+1.55)*42)
-        if i in (0,9):
-            start,finish=(a,b) if i==0 else (b,a)
-            rim=[start]
-            if level:
-                n=[1,4,10][level]
-                for k in range(1,n):
-                    rim.append(raised(start.lerp(finish,k/n)))
-            else:rim.append(distant_fold(start,1 if i==0 else -1))
-            rim.append(finish)
-            for l,r in zip(rim,rim[1:]):face([l,r,center],[enduv(l),enduv(r),enduv(center)],X)
-        else:face([a,b,center],[enduv(a),enduv(b),enduv(center)],X)
-    # Six extensions of the trail and three recessed tiers of heartwood.
-    # The broken edge is a thickness-bearing strip, including its notches.
-    def shard(k,j,z0,z1,L,y,H,skew):
-        plank=k<0
-        n=[1,3,11][level]
-        fall=.006 if plank else (.105,.52,1.03)[k]+.061*cos(j*4)
-        def vertex(f,tip,under):
-            offset=skew*(f-(1 if skew>0 else 0))
-            notch=0
-            if level==2 and round(f*n) in (2+j%2,7+j%3,5 if j%2 else -1):
-                notch=.056+.056*sin(f*7+j)**2
-            dx=(L+offset-notch)*tip
-            width=(1 if plank else 1-tip*(.177+.088*cos(j*3+k)))
-            z=(z0+z1)*.5+(f-.5)*(z1-z0)*width
-            h=y-fall*dx/L+(.0 if plank else .026*cos(j+4*k)*(2*f-1))
-            thick=H*(1-(.22 if plank else .57)*tip)
-            return point(22+dx,h-thick*under,z)
-        def tex(p,under):
-            if plank and not under:return uv(1012+(p.x-22)*10,455+(1.30-p.z)*145/2.6)
-            if under:return uv(22+(p.x-22)*170,962+(p.z-z0)*64)
-            return uv(777+(p.x-22)/L*235,1031+(k*5+j)*64+(p.z-z0)*74)
-        for m in range(n):
-            a,b=m/n,(m+1)/n
-            for under in (0,1):
-                row=[vertex(f,t,under) for f,t in [(a,0),(b,0),(b,1),(a,1)]]
-                face(row,[tex(p,under) for p in row],Y*(1-2*under))
-            face([vertex(f,1,h) for f,h in [(a,0),(b,0),(b,1),(a,1)]],
-                 [uv(790+190*f,751+h*53) for f,h in [(a,0),(b,0),(b,1),(a,1)]],X)
-        for f in (0,1):
-            face([vertex(f,t,h) for t,h in [(0,0),(1,0),(1,1),(0,1)]],
-                 [uv(22+556*t,958+46*h) for t,h in [(0,0),(1,0),(1,1),(0,1)]],Z*(2*f-1))
+    # Six unsawn run-outs. The top face continues the original grain.
     edges=[-1.30,-.88,-.37,.02,.38,.93,1.30]
-    for j,L in enumerate([.39,.66,.91,.45,.76,.32]):
-        shard(-1,j,edges[j],edges[j+1],L,0,.19,[.06,-.14,.22,-.10,-.12,.08][j])
-    for k,(edges,lengths) in enumerate([
-        ([-1.32,-.83,-.25,.31,.84,1.32],[1.29,1.73,1.48,1.88,1.37]),
-        ([-1.43,-.89,-.31,.24,.91,1.43],[1.99,1.81,2.28,2.14,1.72]),
-        ([-1.48,-.90,-.24,.38,.94,1.48],[2.34,2.86,2.53,3.,2.49])]):
-        for j,L in enumerate(lengths):
-            shard(k,j,edges[j]+.008,edges[j+1]-.008,L,-.207-.503*k,.17+.024*sin(2*j+k),
-                  (-1)**(k+j)*(.25+.19*sin(3*j+k)**2))
-    # Continuous returned shell, ending on a different split at each ridge.
-    shell=profile(22)
-    end=[]
-    for i,d in enumerate([0,.36,.72,1.47,1.26,1.91,1.66,1.04,.86,.48,0]):
-        a=shell[i]
-        p=a+X*d
-        p.y+=.27*max(0,-a.y-1.68)
-        p.z*=.95
-        end.append(p)
-    for i in range(1,9):
-        a,b=shell[i:i+2];c,d=end[i:i+2]
-        n=(a+b)*.5-point(22,-1.55,0)
-        def inside(p):return p-(p-point(p.x,-1.55,0))*.082
-        C,D=inside(c),inside(d)
-        face([a,b,d,c],[uv(827+(p.x-22)*24,10+42*j) for p,j in [(a,i),(b,i+1),(d,i+1),(c,i)]],n)
-        face([a,b,D,C],[uv(660,920),uv(660,964),uv(752,964),uv(752,920)],-n)
-        face([c,d,D,C],[uv(20,958),uv(219,958),uv(219,1009),uv(20,1009)],X)
-        if i==1:face([a,c,C],[uv(22,958),uv(210,958),uv(210,994)],Y)
-        if i==8:face([b,d,D],[uv(22,958),uv(210,958),uv(210,994)],Y)
+    for j,(L,slope) in enumerate(zip([.39,.66,.91,.45,.76,.32],[.18,-.31,.35,-.25,.34,-.16])):
+        def plank(f,h,t):
+            x=22+t*(L+slope*(f-(1 if slope>0 else 0)))
+            return point(x,-.006*t-(.19-.05*t)*h,edges[j+f])
+        for h in [0,1]:
+            pts=[plank(f,h,t) for f,t in [(0,0),(1,0),(1,1),(0,1)]]
+            face(pts,[uv(1012+(p.x-22)*10,455+(1.3-p.z)*145/2.6) if not h else uv(32+(p.x-22)*220,981+14*p.z) for p in pts],Y*(1-2*h))
+        face([plank(f,h,1) for f,h in [(0,0),(1,0),(1,1),(0,1)]],
+             [uv(793+153*f,749+52*h) for f,h in [(0,0),(1,0),(1,1),(0,1)]],X)
+        for f in (0,1):
+            if level==0 and j+f not in (0,6):continue
+            face([plank(f,h,t) for t,h in [(0,0),(1,0),(1,1),(0,1)]],
+                 [uv(21+255*t,961+44*h) for t,h in [(0,0),(1,0),(1,1),(0,1)]],Z*(2*f-1))
+    # Roll the broken bark into the solid wood, leaving no open shell.
+    A=profile(22)
+    ring=[]
+    n=[1,4,10][level]
+    for i in range(10):
+        for j in range(n):
+            p=A[i].lerp(A[i+1],j/n)
+            if not level and i==1:ring.append(distant_fold(A[0],1))
+            if -.32*radius(22)<p.y<-.001:p=raised(p,p.y)
+            ring.append(rim(p))
+        if not level and i==9:ring.append(distant_fold(A[-1],-1))
+    ring.append(A[-1])
+    A=ring
+    C=[point(21.81,-1.55,0)+unit((0,p.y+1.55,p.z))*1.24 for p in A]
+    for inner,outer in zip(C,A):
+        if outer.y>-.2:inner.x=22.035
+    for i in range(len(A)-1):
+        b=420/(len(A)-1)
+        k=i-i%4 if level==2 else i
+        face([A[i],A[i+1],C[k]],[uv(1012,10+b*i),uv(1012,10+b*(i+1)),uv(994,10+b*k)],X)
+        if level!=2 or i%4==3:
+            face([A[i+1],C[i+1],C[k]],[uv(1012,10+b*(i+1)),uv(994,10+b*(i+1)),uv(994,10+b*k)],X)
+    face([A[0],C[0],C[-1],A[-1]],[uv(20,959),uv(20,1007),uv(590,1007),uv(590,959)],X)
     group='stubs'
     for s,x,l in [(1,-7.4,2.36),(-1,8.8,1.69)]:
         N=9
@@ -291,6 +258,8 @@ def export(level,name):
             # The inner edge remains shared with the untouched trail.
             if y>-.32*radius(x):
                 p=raised(p,y)
+        if g=='wood' and x>21.999 and y<-.001:
+            p=rim(p)
         return verts.setdefault(tuple(round(f,5) for f in p),len(verts))
     for g,(a,b,c),(u,v,w),detail in parts:
         n=[1,4,10][level] if detail==2 else 1
@@ -306,6 +275,10 @@ def export(level,name):
                 for tri in [(A,B,C)]+([(B,at(i+1,j+1),C)] if i+j<n-1 else []):
                     faces.append([k for k,t in tri]);tex.extend([tuple(t) for k,t in tri]);groups.append(g)
     import os
+    end=np.load(Path(os.environ.get("LOGCACHE","/tmp/log-crown"))/f'fracture{level}.npz')
+    for P,T in zip(end['p'],end['uv']*[.125,.125,.25][level]+[(.875,.75),(.75,.75),(.75,.5)][level]):
+        faces.append([add(V(p),'fracture') for p in P])
+        tex.extend(T.tolist());groups.append('fracture')
     root=np.load(Path(os.environ.get("LOGCACHE","/tmp/log-crown"))/f'root{level}.npz')
     for P,T in zip(shape(root['p']),root['uv']*[.25,.25,.5][level]+[(.5,.75),(.5,.5),(0,.5)][level]):
         faces.append([add(V(p),'root') for p in P])
