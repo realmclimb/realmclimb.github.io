@@ -236,7 +236,9 @@ export function animal(T, m, skin) {
     previousState = st
     // 12-22 實戰逐格量：招式被打斷、受擊的那一格，蹲伏與後縮的疊加量從 1 直接歸零或跳滿，頭會單格甩 1.5 公尺。
     // 每個疊加量限制變化速度（約三格走完），第一格就看得到反應，但不會斷開。
-    recoil += clamp(Math.max(hurt ? 1 : 0, Math.min(1, c.rcP || 0), recoil * Math.exp(-dt * 9)) - recoil, fresh ? 1 : dt * (deer || goat ? 14 : cat ? 9 : 11))
+    // 近處挨刀的方向由 flinch.mjs 疊上去；這裡一律往後縮，從背後打會變成迎著刀退，所以只留給硬直和遠處
+    const jab = Math.min(1, c.rcP || 0)
+    recoil += clamp(Math.max(hurt ? 1 : 0, m.jolt === undefined ? jab : 0, recoil * Math.exp(-dt * 9)) - recoil, fresh ? 1 : dt * (deer || goat ? 14 : cat ? 9 : 11))
     if ((wolf || boar || cat) && st === 'stag') recoil = Math.max(recoil, .38 * wave(age, 0, .145))
     const ramp = (k, v) => (slew[k] = fresh ? v : slew[k] + clamp(v - slew[k], dt * 20))
     // 假動作的節拍在硬直時照樣走，回到追擊那格可能已經踏到一半
@@ -421,9 +423,9 @@ export function animal(T, m, skin) {
     rotate(jaw, weight * (0.13 + 0.08 * breath + 0.26 * loading + 0.19 * launch), 0, 0)
     const twitch = Math.max(0, Math.sin(3.43 * t)) ** 8
     if (ears) {
-      ears[0] = weight * Math.min(1, 0.57 * loading + 0.76 * twitch + 0.35 * recoil)
+      ears[0] = weight * Math.min(1, 0.57 * loading + 0.76 * twitch + 0.35 * Math.max(recoil, jab))
       ears[1] =
-        weight * Math.min(1, 0.67 * loading + 0.68 * Math.max(0, Math.sin(t * 4.2)) ** 8 + 0.25 * recoil)
+        weight * Math.min(1, 0.67 * loading + 0.68 * Math.max(0, Math.sin(t * 4.2)) ** 8 + 0.25 * Math.max(recoil, jab))
     }
     rotate(earL, weight * (-0.47 * loading + 0.37 * twitch), 0.12 * look * weight, 0.23 * twitch * weight)
     rotate(

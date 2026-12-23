@@ -80,13 +80,26 @@ export async function lynxIntro({ rich = true, after = 60, side = 0, hz = 60, se
     return rows
   } finally { Math.random = random }
 }
-export async function marshShore(tide, see) {
-  const S = await stage(), api = await import(new URL('dev/game/marsh_motion.mjs', root)), html = text('index.html'), at = html.indexOf('MOBCB.marsh=Object.assign'), motion = motionV2(T)
+// 照正式接法建一隻沼背獸。live：放進舞台的野獸清單，照常追人、出招
+export async function marshMob(S, live = false) {
+  const api = await import(new URL('dev/game/marsh_motion.mjs', root)), html = text('index.html'), at = html.indexOf('MOBCB.marsh=Object.assign')
   new Function('MOBCB', html.slice(at, html.indexOf('});', at) + 3))(S.MOBCB)
   const raw = JSON.parse(text('g/marsh.json'))
   delete raw.images; delete raw.textures; raw.materials = [{}]
   const ctx = { THREE: T, scene: new T.Scene(), SPEC: S.SPEC, MOBCB: S.MOBCB, prepModel: S.prepModel, gridH: () => 0, waterAt: () => -100, loadGLB: () => new Promise((ok, no) => new T.GLTFLoader().parse(JSON.stringify(raw), '', ok, no)), loadJSON: async (p) => JSON.parse(text(p)) }
-  const marsh = await api.marshModel(ctx), m = { ...marsh, marsh, sp: 'marsh' }
+  const marsh = await api.marshModel(ctx)
+  if (!live) return { m: { ...marsh, marsh, sp: 'marsh' }, api, ctx }
+  const { g, k, mix, acts, spec } = marsh
+  S.MOBCB.marsh.moves = marsh.combat.moves
+  const m = { g, mix, acts, spec, marsh, sp: 'marsh', X: 600, Y: 550, y: 0, hx: 600, hy: 550, rad: 8, head: 0, st: 'idle', t: 1, v: spec.v * k, r: Math.max(0.4, spec.len * 0.3), o: true, rig: null, hide: false }
+  S.MOBS.push(m)
+  S.mobInit(m)
+  m.cb.noRespawn = 1
+  S.mobAnim(m, m.cb.idle, 0.3)
+  return { m, api, ctx }
+}
+export async function marshShore(tide, see) {
+  const S = await stage(), motion = motionV2(T), { m, api, ctx } = await marshMob(S)
   const { banks: a, site } = JSON.parse(text('dev/test/perf/marsh_ground.json'))
   // 擺放照遊戲用雙線性高度，量測照畫面上的三角地表
   const cell = (x, y) => { const i = (x - 665) / 2.5, j = (y - 662.5) / 2.5, u = Math.floor(i), v = Math.floor(j); return [u, v, i - u, j - v] }

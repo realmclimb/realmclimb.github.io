@@ -4718,16 +4718,18 @@ function feelHit(m,G,ux,uy,armored,ks=1){
  // 在停頓首格立刻壓入，再用臨界阻尼回正。位移只加在顯示層。
  const k=G.rc*(armored?.4:1)/Math.sqrt(c.mass||1);
  c.rcP=Math.max(c.rcP,k*.76);c.rcV=k*9;c.rcX=ux;c.rcY=uy
+ c.hitN=(c.hitN||0)+1;c.hitK=k   // 給畫面層的受力反應（dev/animation/flinch.mjs）認第幾下、多大力，不影響戰鬥
 }
 const recoilAxis=new THREE.Vector3(),recoilQ=new THREE.Quaternion();
 function recoilPose(m,c){
  const k=c.rcP,dx=c.rcX*k*.19,dy=c.rcY*k*.19;
  c.basePos.copy(m.g.position);c.posed=true;
- if(mobFree(m.X+dx,m.Y+dy,m)){
+ // 近處由受力反應推軀幹、腳留在原地；整隻平移只留給遠處和沒有那一層的
+ if(m.jolt===undefined&&mobFree(m.X+dx,m.Y+dy,m)){
   m.g.position.x+=dx;m.g.position.z-=dy
  }
  // 將世界座標的衝擊軸轉到頸骨父節點，側擊與正擊的仰頭方向不同。
- const n=c.neck;if(!n)return;
+ const n=c.neck;if(!n||m.jolt!==undefined)return;
  c.baseQ.copy(n.quaternion);
  n.parent.getWorldQuaternion(recoilQ).invert();
  recoilAxis.set(-c.rcY,0,-c.rcX).applyQuaternion(recoilQ);
@@ -11946,7 +11948,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
  window.__mpHost={actorLife,remoteLife,get ambientId(){return life?.id||0},get ambientPacket(){return P.climb?7:life?.packet||0},get weaponTrial(){return weaponTrial},setEnchantFX,removeEnchantFX,hitEnchantFX,swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,blocked,teleport,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,prepareRun,localStride,LOWER,WALK_RATE,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get heavyClip(){return M1H.heavy.clip},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
  let last=performance.now();const clock=()=>{};
  let MANUAL=false;
- function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);ccmTick(dt,MANUAL);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);bossPrint.value.w=Math.max(0,bossPrint.value.w-gdt*1.7);motion?.wildlife.show(MOBS,P,gdt,soleGround,R,bossStage);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;
+ function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);ccmTick(dt,MANUAL);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);bossPrint.value.w=Math.max(0,bossPrint.value.w-gdt*1.7);motion?.wildlife.show(MOBS,P,gdt,soleGround,R,bossStage,dt);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;
   if(window.RC_DEV)for(const p of PINS)p.position.y=p.userData.bob+Math.sin(t/500)*.2,p.rotation.y=t/800;questTick(dt,t);tpTick(dt);mineTick(dt);if(LOOT)LOOT.tick(dt,P.X,P.Y,CB.dead);
   WU.uT.value=t/1000;WU.uQ.value=Q.waves||(QN==='low'?0:QN==='mid'?1:2);
   {const k=scene.fog?Math.min(.9,.42+.48*SS(60,600,cam.dist)):0;for(const m of ringMats)m.uniforms.fogK.value=k*(m.k??1)}   // 霧開著時鏡頭拉越遠，遠山越淡（不能比前景清楚）

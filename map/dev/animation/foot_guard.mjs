@@ -120,7 +120,7 @@ export function footGuard(T, m, skin) {
     return hinge(b, dir) / b.length()
   }
   // 掌的朝向不變，髖、膝縮短把掌提高
-  function raise(f, up, ox = 0, oz = 0) {
+  function raise(f, up, ox = 0, oz = 0, free = false) {
     a.setFromMatrixPosition(f.hip.matrixWorld)
     b.setFromMatrixPosition(f.knee.matrixWorld)
     c.setFromMatrixPosition(f.end.matrixWorld)
@@ -134,14 +134,15 @@ export function footGuard(T, m, skin) {
     w.copy(pole).normalize().applyQuaternion(inv)
     if (!f.side) f.side = w.clone()
     let wrong = w.dot(f.side) < 0 // 膝蓋彎到另一邊去了
-    const hand = facing(f)
+    const hand = free ? 0 : facing(f)
+    if (free) wrong = false // 倒地片段自己會把腿收到另一面，照它的
     if (hand) {
       wrong = hinge(pole, dir) * hand < -0.02 * l // 幾乎伸直時本來就會往後反一點點，那不算
       w.copy(pole).normalize().applyQuaternion(inv)
     }
     if (!wrong) f.side.lerp(w, 0.3 * bent * bent).normalize()
     if (Math.abs(up) + Math.abs(ox) + Math.abs(oz) < 3e-4 && !wrong) return
-    if (wrong || bent < 0.5) {
+    if (!free && (wrong || bent < 0.5)) {
       const size = pole.length()
       if (hand && wrong) pole.crossVectors(dir, v.set(1, 0, 0).applyQuaternion(m.g.quaternion)).normalize().multiplyScalar(hand * Math.max(size, 0.02 * l))
       else pole.copy(f.side).applyQuaternion(m.g.quaternion).multiplyScalar(Math.max(size, 0.02 * l))
@@ -204,10 +205,12 @@ export function footGuard(T, m, skin) {
   }
   function show(dt, frame, floor) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
+      // 致命一刀的頭 0.28 秒：從站姿混到倒地片段，腳一格換十公分位置，換的時候離地，不貼著地拖
+      giving = dead && m.cb.t < 0.28,
       // 野鹿、岩羊出手時四蹄由 hoof_charge.mjs 逐格鎖地，這裡只看轉角
       own = hoof && (m.cb.st === 'strike' || (/^(wind|recover)$/.test(m.cb.st) && m.cb.moves[m.cb.mv]?.shape !== 'line'))
     // 閒晃站著、挨刀踉蹌：原動作自己換重心，不另外踏步，之前搬開的慢慢還
-    const quiet = m.cb.st === 'stag' || (m.cb.st === 'roam' && m.st === 'idle')
+    const quiet = (m.cb.st === 'roam' && m.st === 'idle')
     seen = frame
     slow = s > 1.2
     // 野豬甩牙旋身一格轉二十度：腳釘著不放，兩三格就被甩到肚子底下。改成兩隻後腳輪流短短踩一下
@@ -243,7 +246,7 @@ export function footGuard(T, m, skin) {
       const calm = Math.min(1, (hoof && Math.hypot(f.dx, f.dz) / s < 0.5 * Math.hypot(f.sx, f.sz) ? 0.7 : 0.3) * s)
       f.sx += (f.dx / s - f.sx) * calm
       f.sz += (f.dz / s - f.sz) * calm
-      if (fresh || dead) f.x = f.z = f.up = 0
+      if (fresh || dead) (f.x = f.z = 0), giving || (f.up = 0)
       if (fresh || dead || own || quiet) (f.sx = f.sz = 0), (f.step = null), (f.down = false), (f.on = f.low < 0.012 || (own && f.was < 0.012 && f.up < -0.003 && f.low < 0.06))
       // 剛踩下不到七格就又被原動作提起來的，先撐滿
       if (f.on && !f.step && f.age < 7 && pace < 3.5 && f.low > NEAR && f.low < 0.07) f.down = true
@@ -254,10 +257,17 @@ export function footGuard(T, m, skin) {
     // 原動作要提起來、可是還沒有別隻接手的那隻，先繼續撐
     if (pace < 3.5 && !own && !quiet) for (const f of legs) if (f.on && !f.step && !f.down && f.low > NEAR && f.low < 0.1 && n < 2) (f.down = true), n++
     if (!dead && !own && !quiet && !fresh) plan(s, n)
+    if (giving && !fresh)
+      for (const f of legs) {
+        f.on = false
+        const want = m.cb.t < 0.15 && f.low < CLEAR && Math.hypot(f.mx, f.mz) > 0.02 * s ? CLEAR + 0.008 - f.low : 0
+        f.up = Math.max(Math.min(want, f.up + 0.012 * s), f.up - 0.006 * s, -f.low)
+      }
     for (const f of legs) {
       const held = f.on
       f.px = f.end.matrixWorld.elements[12]
       f.pz = f.end.matrixWorld.elements[14]
+      if (giving && !fresh && f.up > 3e-4) raise(f, f.up, 0, 0, true)
       if (!dead && !fresh) {
         // 鹿羊出手接過去時，踩著的蹄先留在原地，離地後才把搬開的那一點還回去
         if (own && m.cb.st !== 'strike' && f.on && f.was < 0.012 && Math.hypot(f.mx, f.mz) < 0.3) (f.x = -f.mx), (f.z = -f.mz)
@@ -435,8 +445,11 @@ export function footGuard(T, m, skin) {
           // 跨的全程都離地兩公分以上，到了定位才直直踩下
           // 從離地那一點在世界上跨到落點；頭幾格只往上，不跟著身體平移
           const e = f.end.matrixWorld.elements
-          f.x = (q.wx - e[12]) * k + f.sx * lead * (1 - k)
-          f.z = (q.wz - e[14]) * k + f.sz * lead * (1 - k)
+          const gx = (q.wx - e[12]) * k + f.sx * lead * (1 - k) - f.x, gz = (q.wz - e[14]) * k + f.sz * lead * (1 - k) - f.z
+          // 急轉時原動作的蹄一格就跨十幾公分，落後的那段要是在最後一格補完，蹄會瞬移三十公分
+          const share = hoof && pace < 0.6 ? Math.min(1, (0.09 * s) / Math.max(1e-6, Math.hypot(gx, gz))) : 1
+          f.x += gx * share
+          f.z += gz * share
           // 打直的腿縮短兩公分，膝蓋就要彎出去十公分：離地頭兩格先慢
           q.t = (q.t || 0) + s
           const lift = (slow ? 0.05 : Math.min(0.024, 0.003 + 0.007 * q.t)) * s

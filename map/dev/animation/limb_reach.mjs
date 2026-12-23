@@ -47,6 +47,7 @@ export function limbFeet(T, skin, size) {
     for (let j = n + 1; j < 4 * v + 4; j++) if (skinWeight.array[j] > skinWeight.array[n]) n = j
     return skinIndex.array[n]
   }
+  const owner = Uint16Array.from({ length: position.count }, (_, v) => main(v)) // 四隻腳共用，不各掃一遍
   return ['frontHorselinkL', 'frontHorselinkR', 'rearHorselinkL', 'rearHorselinkR'].map((name, i) => {
     const k = bones.findIndex((b) => b.name === name), end = bones[k], knee = bones.indexOf(end.parent), upper = bones.indexOf(end.parent.parent), own = new Set(), toes = [], cells = new Map()
     end.traverse((b) => {
@@ -54,7 +55,7 @@ export function limbFeet(T, skin, size) {
       if (b !== end && b.isBone) toes.push({ b, q: turn(bones.indexOf(b.parent)).invert().multiply(turn(bones.indexOf(b))) })
     })
     for (let v = 0; v < position.count; v++) {
-      const n = main(v)
+      const n = owner[v]
       if (!own.has(n)) continue
       one.fromBufferAttribute(position, v).applyMatrix4(skin.bindMatrix)
       if (one.y - ground > 0.09) continue

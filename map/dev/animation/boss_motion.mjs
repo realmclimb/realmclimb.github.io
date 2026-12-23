@@ -326,7 +326,8 @@ export function bossMotion(T, m, skin) {
     backSpeed += (retreatSpeed - backSpeed) * blend
     angular += (turn - angular) * blend
     load = sat(load + (active ? (across ? 5 : 9) : -6) * dt)
-    const period = across || Math.abs(strafe) > 0.15 ? Math.max(0.42, Math.min(0.62, 0.5 / Math.max(0.1, pace))) : Math.max(0.24, Math.min(0.48, 0.38 / Math.max(0.1, pace)))
+    // 一秒轉三百多度時步子要密，不然一步跨不到，四腳懸著等身體轉過去、只剩一隻在地上拖
+    const period = across || Math.abs(strafe) > 0.15 ? Math.max(0.42, Math.min(0.62, 0.5 / Math.max(0.1, pace))) : Math.max(0.16, Math.min(0.48, 0.38 / Math.max(0.1, pace)))
     stridePhase = (stridePhase + dt / period) % 1
     // 橫著繞起步慢慢接過去，不一格把四條腿擺回中立
     const weight = across ? load * load * (3 - 2 * load) : active && retreatSpeed < 0.2 ? 1 : Math.min(1, load * 2)
@@ -367,8 +368,11 @@ export function bossMotion(T, m, skin) {
       y = hips.matrixWorld.elements[13] * 0.4 + chest.matrixWorld.elements[13] * 0.43 + neck.matrixWorld.elements[13] * 0.17
     const want = y + 0.002 - h - bodyY,
       step = 0.0022 * (dt * 60) ** 2
-    const move = Math.max(lastRate * dt - step, Math.min(lastRate * dt + step, want * 0.35))
-    carry = bodyY + move - y
+    // 速度一格只能改這麼多，離目標近時就要先煞得住，不然會衝過頭越盪越高（橫著繞時整隻飄上天一公尺）
+    const pace = Math.sign(want) * Math.min(Math.abs(want) * 0.35, 0.9 * Math.sqrt(2 * step * Math.abs(want)))
+    const move = Math.max(lastRate * dt - step, Math.min(lastRate * dt + step, pace))
+    // 掌最多伸長十二公分去踩地，身體再高就踩不到了
+    carry = Math.min(bodyY + move - y, 0.06 - h)
     // 尾巴、肚子不准插進地裡
     carry = Math.max(carry, -h - 0.008)
     for (const f of feet) {
@@ -502,7 +506,7 @@ export function bossMotion(T, m, skin) {
     carry = null
     if (!cat && !reset && load && (across || Math.abs(strafe) > 0.05)) level(floor, 1, dt)
     if (!cat && (load || bankWalk) && !reset) {
-      const limit = dt * (bankWalk ? 2.1 : Math.abs(strafe) > 0.05 ? 13 : backSpeed > 0.2 ? 8 : 8.4)
+      const limit = dt * (bankWalk ? 2.1 : Math.abs(strafe) > 0.05 ? 13 : backSpeed > 0.2 ? 8 : 8.4 + 10 * sat((Math.abs(angular) - 2) / 3))
       for (const j of joints)
         if (j.leg) {
           const turn = j.shown.angleTo(j.b.quaternion)

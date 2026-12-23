@@ -1277,16 +1277,18 @@ function feelHit(m,G,ux,uy,armored,ks=1){
  // 在停頓首格立刻壓入，再用臨界阻尼回正。位移只加在顯示層。
  const k=G.rc*(armored?.4:1)/Math.sqrt(c.mass||1);
  c.rcP=Math.max(c.rcP,k*.76);c.rcV=k*9;c.rcX=ux;c.rcY=uy
+ c.hitN=(c.hitN||0)+1;c.hitK=k   // 給畫面層的受力反應（dev/animation/flinch.mjs）認第幾下、多大力，不影響戰鬥
 }
 const recoilAxis=new THREE.Vector3(),recoilQ=new THREE.Quaternion();
 function recoilPose(m,c){
  const k=c.rcP,dx=c.rcX*k*.19,dy=c.rcY*k*.19;
  c.basePos.copy(m.g.position);c.posed=true;
- if(mobFree(m.X+dx,m.Y+dy,m)){
+ // 近處由受力反應推軀幹、腳留在原地；整隻平移只留給遠處和沒有那一層的
+ if(m.jolt===undefined&&mobFree(m.X+dx,m.Y+dy,m)){
   m.g.position.x+=dx;m.g.position.z-=dy
  }
  // 將世界座標的衝擊軸轉到頸骨父節點，側擊與正擊的仰頭方向不同。
- const n=c.neck;if(!n)return;
+ const n=c.neck;if(!n||m.jolt!==undefined)return;
  c.baseQ.copy(n.quaternion);
  n.parent.getWorldQuaternion(recoilQ).invert();
  recoilAxis.set(-c.rcY,0,-c.rcX).applyQuaternion(recoilQ);

@@ -8,6 +8,7 @@ import { armRelease } from './hero_release.mjs'
 import { dashChest } from './hero_dash.mjs'
 import { poseFinish } from './pose_finish.mjs'
 import { footGuard } from './foot_guard.mjs'
+import { flinch } from './flinch.mjs'
 import {prepareShore} from './boss_motion.mjs'
 import {bossPresence} from './boss_presence.mjs'
 import { contacts } from './contact_v2.mjs'
@@ -443,17 +444,22 @@ function blade(p, grip) {
 function wildlife(T) {
   let bosses
   const rigs = new WeakMap(),
+    jolts = new WeakMap(),
     active = [],
     wolves = [],
+    late = [],
     solve = contacts()
   let stamp = 0
   function restore() {
+    for (const j of late) j.restore()
+    late.length = 0
     bosses?.restore()
     for (let i = active.length - 1; i >= 0; i--) active[i].restore()
     active.length = wolves.length = 0
     stamp++
   }
-  function show(mobs, P, dt, floor, cell, env) {
+  // real：真實經過的時間（命中停頓時 dt 只剩一點點，受力反應照真實時間走）
+  function show(mobs, P, dt, floor, cell, env, real = dt) {
     if (env && !bosses) bosses = bossPresence(T, env)
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
@@ -499,6 +505,26 @@ function wildlife(T) {
         if (m.sp === 'lynx' || m.sp === 'marsh') bosses.show(m, P, dt, floor)
       }
       bosses.tick(dt)
+    }
+    // 受力反應疊在最後：步態、守門、首領演出都定案之後，只動軀幹頭頸，腳留在原地
+    let built = false
+    for (let i = 0; i < mobs.length; i++) {
+      const m = mobs[i]
+      if (!m.g.visible || !m.cb || m.hide || Math.hypot(m.X - P.X, m.Y - P.Y) >= 24) {
+        m.jolt = undefined // 太遠：退回整隻輕輕一推
+        continue
+      }
+      let j = jolts.get(m)
+      if (j === undefined) {
+        if (built) continue // 一格只建一隻，整群走近時不會一起卡
+        built = true
+        const skin = m.g.getObjectByProperty('isSkinnedMesh', true)
+        jolts.set(m, (j = (skin && flinch(T, m, skin)) || null))
+      }
+      if (!j) continue
+      m.jolt = stamp
+      j.show(real, stamp, floor)
+      if (j.used) late.push(j)
     }
   }
   return {

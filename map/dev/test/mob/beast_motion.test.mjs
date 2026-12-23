@@ -595,6 +595,8 @@ test('連續打一場：選招、瞄準、出招、挨刀打斷都走正式流�
           const big = n % 6 === 0
           next = i + (n % 3 ? 26 : 85)
           c.rcP = Math.max(c.rcP, big ? 0.6 : 0.25)
+          c.hitN = (c.hitN || 0) + 1 // 和 feelHit 一樣記第幾下、多大力，受力反應才會動
+          c.hitK = big ? 0.79 : 0.33
           c.rcX = ux
           c.rcY = uy
           if (c.immune <= 0) S.mobStagger(m, big ? 0.4 : 0.18)
