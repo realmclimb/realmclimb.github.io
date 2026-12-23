@@ -3000,8 +3000,9 @@ function gate(fn,lab){
    bounded(p,lab).then(ok,no).finally(()=>{LN--;LFLY.delete(lab);pumpModels()})
   }
   // 野獸依物種循序解析，近景每款有多個相依檔。別讓每一步都排到遠景之後。
+  // 壓住蓋文的斷木 BM1 是眼前這段劇情的主角，也插隊，不等遠景。
   // 中檔仍使用三款近景民居，清單回來時植被已入列，民居應先於那些背景工作。
-  if(/^m\/hq\//.test(lab)&&QN==='mid'||/SW\d|hero|^g\/(boar|wolf|lynx|deer|croc)\.|^m\/hqx\//.test(lab||''))LQ.unshift(run);else LQ.push(run)
+  if(/^m\/hq\//.test(lab)&&QN==='mid'||/SW\d|hero|^m\/BM1$|^g\/(boar|wolf|lynx|deer|croc)\.|^m\/hqx\//.test(lab||''))LQ.unshift(run);else LQ.push(run)
   pumpModels()
  })
 }
@@ -11598,7 +11599,9 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
    if((lockT-=dt)<=0){lockT=.5;quest()}
    /* 12-22 主線 04 固定黃昏：只換自己看到的光線與時鐘球（V），規則用的共用時刻（S）不變。?gt= 指定時刻時照指定的 */
    const story=fixed==null&&A1C&&QST?A1C.storyHour(QST.view(),P.X,P.Y):null,goal=story??S.hour;
-   if(V.hour==null||story==null&&!V.moving)V.hour=goal;else{V.hour=A1C.towardHour(V.hour,goal,dt);V.moving=story!=null||Math.abs(V.hour-goal)>.01}
+   // 進遊戲時已經在黃昏那幾步：直接就是黃昏，不從黑夜滑過去（任務資料比天色晚載好，所以記住第一次問到的時候）
+  const enter=!V.asked&&fixed==null&&A1C&&QST;if(enter)V.asked=true;
+  if(V.hour==null||enter||story==null&&!V.moving){V.hour=goal;V.moving=story!=null}else{V.hour=A1C.towardHour(V.hour,goal,dt);V.moving=story!=null||Math.abs(V.hour-goal)>.01}
    if(story!=null)V.moving=true;V.phase=G.phaseOfHour(V.hour);
    locked=lock();
    DAYN.tick(V.hour,dt,locked>0,locked===2);
