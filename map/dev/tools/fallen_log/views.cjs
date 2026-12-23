@@ -1,0 +1,39 @@
+const fs=require('fs'),path=require('path'),out=path.resolve(__dirname,'../../docs/weapon_refs/fallen_log')
+;(async()=>{
+let b=await require('playwright').chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--enable-unsafe-swiftshader']})
+try{
+let p=await b.newPage()
+p.on('pageerror',console.error)
+await p.route('http://model.local/**',r=>{let f=new URL(r.request().url()).pathname;return f=='/'?r.fulfill({contentType:'text/html',body:'<html></html>'}):r.fulfill({path:path.join(out,path.basename(f))})})
+await p.goto('http://model.local/')
+for(let f of ['build/three.min.js','examples/js/loaders/GLTFLoader.js'])await p.addScriptTag({path:require.resolve('three/'+f)})
+for(let model of process.argv.slice(2).length?process.argv.slice(2):['LOG1']){
+let shots=await p.evaluate(async model=>{
+let T=THREE,r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}),s=new T.Scene(),g=await new T.GLTFLoader().loadAsync('/'+model+'.json')
+s.add(g.scene);s.background=new T.Color(0xd9d8d4)
+r.outputEncoding=T.sRGBEncoding
+s.add(new T.HemisphereLight(0xfffcf5,0xe4c7b0,.81))
+for(let [x,y,z,a] of [[3,9,5,1.27],[-6,4,-6,.75],[0,-6,-1,.42]]){
+ let l=new T.DirectionalLight(0xfff5e8,a);l.position.set(x,y,z);s.add(l)
+}
+let o={}
+for(let [id,eye,target,width,h] of [
+ ['front',[-1,9,55],[-1,-1.65,0],55,540],
+ ['back',[-1,10,-55],[-1,-1.65,0],55,540],
+ ['roots',[-38,4,10],[-23,-1.9,0],21,1120],
+ ['break',[33,2,9],[21,-1.6,0],11,1120],
+ ['path',[21.5,1.52,0],[11,-.57,0],0,1120],
+ ['below',[-9,-10,3.7],[-14,-2,0],0,1120]
+]){
+ let w=2000,y=width*h/w/2
+ let c=width?new T.OrthographicCamera(-width/2,width/2,y,-y,.05,120):new T.PerspectiveCamera(62,w/h,.05,120)
+ c.position.set(...eye);c.lookAt(...target)
+ r.setSize(w,h);r.render(s,c)
+ o[id]=r.domElement.toDataURL('image/jpeg',.95).split(',')[1]
+}
+return o
+},model)
+for(let [id,b64] of Object.entries(shots))fs.writeFileSync(path.join(out,model+'-'+id+'.jpg'),Buffer.from(b64,'base64'))
+}
+}finally{await b.close()}
+})()
