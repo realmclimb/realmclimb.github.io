@@ -12,7 +12,7 @@ const st = (g = {}, stats = {}, o = {}) => { const s = { ...five, ...stats }, v 
 
 test('傷害是自己攻擊力算出來的實際數字；配點、裝備、升階都會跟著變；畫面不出現倍率', () => {
   const v = (g, s, o) => W.card('gsSweep', st(g, s, o)).stats.find(q => q.k === 'dmg').v
-  assert.deepEqual([v(), v({}, { str: 45 }), v({}, {}, { gear: { dmg: 1.2 } }), v({ sk: ['gsSweep'], skT: { gsSweep: 3 } })], ['33', '50', '40', '43'])
+  assert.deepEqual([v(), v({}, { str: 45 }), v({}, {}, { gear: { dmg: 1.2 } }), v({ sk: ['gsSweep'], skT: { gsSweep: 3 } })], ['42', '63', '50', '54'])
   for (const id of R.IDS) { const c = W.card(id, st({ lv: 10 }, { str: 50, acc: 40 })); assert.doesNotMatch(JSON.stringify([c.desc, c.stats, c.tags]), /倍|undefined|NaN|×/, id); assert.ok(c.stats[0].v > 0) }
   for (const id of ['flurry', 'warcry']) assert.doesNotMatch(W.card(id, st()).desc, /倍|×/)
 })
@@ -30,7 +30,7 @@ test('稀有技能：沒有球是封印；有球但條件不夠是還差；都�
 })
 test('升階：顯示升上去的傷害與冷卻；到頂寫已達最高階；附魔沒有升階', () => {
   const c = W.card('gsWave', st({ lv: 10, sk: ['gsWave'], skT: { gsWave: 2 }, orbS: { gsWave: 1 } }, { str: 30 }))
-  assert.equal(c.action.text, '升到第 Ⅲ 階'); assert.equal(c.stats.find(q => q.k === 'cd').next, '14.4'); assert.ok(+c.stats[0].next > +c.stats[0].v); assert.deepEqual(c.ladder.map(q => q.on), [true, true, false])
+  assert.equal(c.action.text, '升到第 Ⅲ 階'); assert.equal(c.stats.find(q => q.k === 'cd').next, '12.6'); assert.ok(+c.stats[0].next > +c.stats[0].v); assert.deepEqual(c.ladder.map(q => q.on), [true, true, false])
   assert.equal(W.card('gsSweep', st({ sk: ['gsSweep'], skT: { gsSweep: 3 } })).action.text, '已達最高階')
   const e = W.card('enFire', st({ sk: ['enFire'] })); assert.deepEqual([e.max, e.action.text, e.ladder.length], [1, '已學會', 0])
 })
@@ -43,7 +43,7 @@ test('還沒定案的規則，兩種都顯示得對：第一次學要不要球�
   } finally { Object.assign(R.RULE, was) }
 })
 test('背襲同時寫正面與背後；鐵壁迎擊寫出加滿的上限；單手劍原有的稀有技放在稀有那層', () => {
-  assert.equal(W.card('twBack', st({ lv: 10 })).stats[0].sub, '正面 44，背後 66'); assert.equal(W.card('gsGuard', st({ lv: 8 })).stats[0].sub, '加上擋下的傷害，最多 80')
+  assert.equal(W.card('twBack', st({ lv: 10 })).stats[0].sub, '正面 40，背後 59'); assert.deepEqual([[], ['gsGuard']].map(sk => W.card('gsGuard', st({ lv: 8, sk, skT: { gsGuard: 3 } })).stats[0].sub), ['擋下的傷害另加，最多 32', '擋下的傷害另加，最多 42'])
   const c = W.card('judge', st({ lv: 7, orb: 5 })); assert.deepEqual([c.rare, c.state], [true, 'sealed']); assert.match(c.action.why, /審判|judge/)
 })
 test('拿錯武器、唯讀、還沒開放：各有說明，而且不能按', () => {
@@ -70,4 +70,11 @@ test('遊戲接線：學會、升階寫進 rc_grow；存檔失敗時球、技能
   assert.ok(R.advance(grow(), stats, 'cleave', commit).ok); assert.ok(R.advance(grow(), stats, 'gsWave', commit).ok)
   assert.deepEqual([GROW.sk, GROW.orb, GROW.xtra, CB.skTier], [['cleave', 'gsWave'], 1, { 未來: 1, skT: { cleave: 2 } }, { cleave: 2 }])
   ok = false; const was = JSON.stringify(GROW); assert.equal(R.advance(grow(), stats, 'cleave', commit).failed, true); assert.equal(JSON.stringify(GROW), was); assert.deepEqual(CB.skTier, { cleave: 2 })
+})
+test('火球術 8 級起耗魔增加：之前先提醒，到了 8 級直接顯示新的數字', () => {
+  R.RULE.tune = true
+  try {
+    const mp = lv => W.card('fire', st({ lv }, {}, { old: (id, t) => { const S = R.tuned(id, { mp: 16 }, lv); return { ...old(id, t), mp: S.mp, S } } })).stats.find(q => q.k === 'mp')
+    assert.deepEqual([mp(6).v, mp(6).sub, mp(8).v, mp(8).sub], ['16', 'Lv 8 起 22', '22', ''])
+  } finally { R.RULE.tune = false }
 })

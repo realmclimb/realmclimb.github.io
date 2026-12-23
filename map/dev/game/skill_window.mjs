@@ -41,7 +41,7 @@ export function card(id, s) {
   const at = t => {
     if (!N) return s.old(id, t)
     const v = R.shown(id, t, s.d, s.gear)
-    return { name: N.name, one: v.one, n: v.n, all: v.all, mp: N.mp, cd: R.cdOf(id, t), desc: R.describe(id) }
+    return { name: N.name, ...v, mp: N.mp, cd: R.cdOf(id, t), desc: R.describe(id) }
   }
   const now = at(show), next = tier && step ? at(step.tier) : null
   const conds = step && !(tier && !step.orb) ? [
@@ -54,10 +54,10 @@ export function card(id, s) {
   const state = tier ? 'got' : ck.ok ? 'ready' : R.isRare(id) && !(s.g.orbS[id] > 0) ? 'sealed' : 'short'
   const verb = tier ? '升到第 ' + ROMAN[step?.tier || 0] + ' 階' : '學會'
   const stats = []
-  if (now.all) stats.push({ k: 'dmg', name: '傷害', v: String(now.all), sub: now.n > 1 ? '每段 ' + now.one + '，共 ' + now.n + ' 段' : N?.hold ? '點放 ' + Math.round((now.all * N.min) / N.x) + '，拉滿最高' : N?.back ? '正面 ' + now.all + '，背後 ' + Math.round(now.all * (1 + N.back)) : N?.guard ? '加上擋下的傷害，最多 ' + 2 * now.all : '', next: next ? String(next.all) : '' })
+  if (now.all) stats.push({ k: 'dmg', name: '傷害', v: String(now.all), sub: now.n > 1 ? '每段 ' + now.one + '，共 ' + now.n + ' 段' : N?.hold ? '點放 ' + now.min + '，拉滿最高' : N?.back ? '正面 ' + now.all + '，背後 ' + now.back : N?.guard ? '擋下的傷害另加，最多 ' + N.guard.cap[show] : '', next: next ? String(next.all) : '' })
   if (now.heal) stats.push({ k: 'heal', name: '治療', v: String(now.heal), sub: '', next: next ? String(next.heal) : '' })
   const cd = s.cooldown(now.cd, now.S), cd2 = next ? s.cooldown(next.cd, next.S) : cd
-  stats.push({ k: 'cd', name: '冷卻', v: n1(cd), unit: '秒', next: n1(cd2) !== n1(cd) ? n1(cd2) : '' }, { k: 'mp', name: '魔力', v: String(now.mp), unit: info.aid === 'ench' ? '／秒' : '' })
+  stats.push({ k: 'cd', name: '冷卻', v: n1(cd), unit: '秒', next: n1(cd2) !== n1(cd) ? n1(cd2) : '' }, { k: 'mp', name: '魔力', v: String(now.mp), unit: info.aid === 'ench' ? '／秒' : '', sub: now.S?.mpUp && s.g.lv < now.S.mpUp.lv ? 'Lv ' + now.S.mpUp.lv + ' 起 ' + now.S.mpUp.mp : '' })
   return {
     id, name: now.name, tier, max: info.noTier ? 1 : R.TIER.max, rare: R.isRare(id), state, need, live, conds, next, stats,
     desc: TIDY[id] ? TIDY[id](now.S) : now.desc,

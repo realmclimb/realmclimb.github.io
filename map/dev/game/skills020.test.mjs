@@ -20,9 +20,9 @@ function world(mobs, o = {}) {
     enemies: () => mobs.filter(m => m.cb.st !== 'dead'),
     hit(m, hit) {
       const r = R.resolve(hit, m, { d: o.d || D(), gear, now: W.t, rand: () => 0.99, lvDeal: 1 })
-      m.cb.hp -= r.value
+      m.cb.hp -= r.value; if (r.fx) r.fx.gen = 1
       W.log.push({ m, t: W.t, ...hit, ...r })
-      if (m.cb.hp <= 0) { m.cb.st = 'dead'; R.clearFx(m.cb) } else R.fxRead(m.cb, r.fx, W.t)
+      if (m.cb.hp <= 0) { m.cb.st = 'dead'; R.clearFx(m.cb) } else if (r.fx) R.fxHit(m.cb, 1, r.fx, W.t)
     },
     move(ds, dir) { W.me.X += Math.sin(dir) * ds; W.me.Y += Math.cos(dir) * ds },
     place(x, y) { if (o.noPlace) return false; W.me.X = x; W.me.Y = y; return true },
@@ -36,8 +36,9 @@ function step(c, W, dt) {
   W.shots = W.shots.filter(q => R.stepShot(q, dt, W))
   W.zones = W.zones.filter(z => R.stepZone(z, dt, W))
 }
+let serial = 0
 function run(id, mobs, o = {}) {
-  const W = world(mobs, o), c = R.startCast(id, { tier: o.tier, d: o.d || D(), me: W.me, target: o.target ?? mobs[0] })
+  const W = world(mobs, o), c = R.startCast(id, { tier: o.tier, d: o.d || D(), me: W.me, target: o.target ?? mobs[0], by: 'amy', cast: ++serial })
   if (o.hold == null) R.release(c)
   for (let n = 0; W.t < (o.sec || 6); n++) {
     if (o.hold != null && W.t >= o.hold) R.release(c)
@@ -57,8 +58,8 @@ test('二十七招齊全：製作人分的一般、稀有一個都不少', () =>
   assert.deepEqual(by('st', false), want('冰槍、雷擊、震退波')); assert.deepEqual(by('st', true), want('霜華綻放、連鎖閃電、隕火'))   // 火球術、魔法飛彈是現有技能
   assert.equal(R.IDS.length, 27); assert.equal(R.weaponOf('fire'), 'st'); assert.equal(R.weaponOf('missile'), 'st')
 })
-test('製作人定案的數字逐項比對，而且沒有被標成「我提的」', () => {
-  const pick = (id, ...ks) => ks.map(k => { const S = R.NEW[id]; assert.ok(!R.proposed(id, k), id + '.' + k); return S[k] ?? S.shape[k] ?? S.move?.[k] })
+test('製作人定案的數字逐項比對；第三輪改過的，was 要留著他原定的值', () => {
+  const pick = (id, ...ks) => ks.map(k => { const S = R.NEW[id]; assert.ok(!R.proposed(id, k), id + '.' + k); return S.was?.[k] ?? S[k] ?? S.shape[k] ?? S.move?.[k] })
   assert.deepEqual(pick('gsSweep', 'lv', 'req', 'r', 'x', 'cd'), [3, { str: 16 }, 3.2, 1.5, 6])
   assert.deepEqual(pick('gsCrag', 'lv', 'req', 'len', 'x', 'cd'), [6, { str: 22, end: 14 }, 5, 2.4, 9])
   assert.deepEqual(pick('gsLunge', 'dist', 'x', 'cd', 'brk'), [7, 1.7, 8, 1])
@@ -73,6 +74,24 @@ test('製作人定案的數字逐項比對，而且沒有被標成「我提的�
   assert.deepEqual(pick('twBack', 'lv', 'req', 'x', 'back', 'cd'), [10, { agi: 32, acc: 18 }, 2, 0.5, 14])
   assert.deepEqual(R.RARE_DROP, [0.01, 0.03]); assert.equal(R.UNIT, 22)
   for (const id of R.IDS) if (id !== 'gsCrag') assert.ok(R.NEW[id].force < R.NEW.gsCrag.force, '崩山斬僵直最多：' + id)
+})
+test('第三輪定案值逐招比對（astra/skills-round3 的實作總表）：學習等級、倍率、段數、冷卻、魔力', () => {
+  const T = { gsSweep: [3, 1.9, 1, 5, 9], gsCrag: [6, 2.4, 1, 9, 13], gsLunge: [5, 1.7, 1, 8, 10], gsGuard: [8, 2, 1, 11, 10], gsSever: [9, 2.7, 1, 11, 11], gsWave: [10, 3, 1, 14, 16], gsSky: [10, 2.9, 1, 16, 14],
+    twCross: [3, 0.8, 2, 4, 7], twFlow: [5, 1.5, 1, 7, 7], twWhirl: [6, 0.55, 4, 9, 11], twSunder: [7, 2.2, 1, 10, 7], twFlurry: [8, 0.42, 6, 11, 13], twBack: [10, 1.8, 1, 14, 13],
+    bowQuick: [2, 0.6, 2, 4, 7], bowCharge: [3, 2.5, 1, 8, 12], bowPierce: [6, 1.7, 1, 8, 12], bowHop: [4, 1.4, 1, 7, 10], bowRain: [9, 0.5, 6, 16, 22], bowTriple: [6, 1, 3, 16, 12], bowBind: [8, 2.2, 1, 15, 9], bowEagle: [10, 3, 1, 16, 18],
+    iceSpear: [4, 1.5, 1, 5, 10], thunder: [7, 1.9, 1, 8, 15], nova: [5, 1.2, 1, 8, 14], frostBloom: [8, 2.3, 1, 14, 22], chainBolt: [9, 2.25, 1, 10, 18], meteor: [10, 2.35, 1, 18, 23] }
+  assert.deepEqual(Object.keys(T).sort(), [...R.IDS].sort()); for (const id in T) { const S = R.NEW[id]; assert.deepEqual([S.lv, S.x, S.n, S.cd, S.mp], T[id], id) }
+  assert.deepEqual([R.NEW.gsGuard.shape.arc, R.NEW.gsGuard.guard.arc, R.NEW.twFlurry.shape.arc], [2.15, 1.25, 2.15]); assert.deepEqual([0, 3, 7].map(c => R.lightCost('tw', c)), [0, 1.5, 3.5]); assert.equal(R.lightCost('bo', 7), 7)
+})
+test('既有招的調整預設不生效；打開後回傳新物件，不改正式版共用的資料；火球從 8 級起變貴；法術成長在 44 點轉折', () => {
+  const S = { mp: 16, dmg: 34 }; assert.equal(R.RULE.tune, false); assert.equal(R.tuned('fire', S, 10), S)
+  const hit = int => R.strike({ id: 'iceSpear' }, {}, { d: D({ int }), rand: () => 0.99 }).normal; assert.equal(hit(64), Math.round(33 * 1.7375))
+  R.RULE.tune = true
+  try {
+    assert.deepEqual([7, 8].map(lv => R.tuned('fire', S, lv).mp), [16, 22]); assert.deepEqual(S, { mp: 16, dmg: 34 }); assert.equal(R.tuned('missile', { dmg: 12, n: 3 }, 9).dmg, 10); assert.equal(R.tuned('reap', { arc: 2.356 }, 9).arc, 1.92); assert.equal(R.tuned('cleave', S, 9), S)
+    for (const [v, k] of [[5, 1], [38, 1.4125], [43, 1.475], [44, 1.4875], [45, 1.4885], [51, 1.4945], [64, 1.5075]]) near(R.spellGrowth(v), k)
+    assert.equal(hit(64), Math.round(33 * 1.5075)); assert.equal(R.strike({ id: 'gsSweep' }, {}, { d: D({ int: 64 }), rand: () => 0.99 }).normal, 42)
+  } finally { R.RULE.tune = false }
 })
 test('每一招的欄位完整、時間合理、能力門檻在學習等級配得出來', () => {
   const allow = { gs: ['str', 'agi', 'end'], tw: ['agi', 'str', 'acc'], bo: ['acc', 'agi'], st: ['int'] }
@@ -185,10 +204,10 @@ test('稀有球掉落：一般 1%、菁英 3%，乘幸運；只給手上武器�
 // ============================== 傷害 ==============================
 test('1 倍＝22：物理攻擊 100 打沒有防禦的目標；力量、智力、命中各走自己的攻擊力', () => {
   const c = { hp: 1, armor: 0 }, hit = (id, st) => R.strike({ id }, c, { d: D(st), gear, rand: () => 0.99 }).normal
-  assert.equal(hit('gsSweep'), 33); assert.equal(hit('gsWave'), 66); assert.equal(hit('gsSweep', { str: 45 }), 50)   // 物理攻擊 150
+  assert.equal(hit('gsCrag'), 53); assert.equal(hit('gsWave'), 66); assert.equal(hit('gsWave', { str: 45 }), 99)   // 物理攻擊 150
   assert.equal(hit('iceSpear', { int: 45 }), 50); assert.equal(hit('iceSpear', { str: 45 }), 33)
   assert.equal(hit('bowPierce', { str: 45, acc: 45 }), Math.round(1.7 * 22 * 1.5 * 1.4))
-  assert.deepEqual(R.shown('twFlurry', 1, D()), { one: 10, n: 6, all: 60 })
+  assert.deepEqual(R.shown('twFlurry', 1, D()), { one: 9, n: 6, all: 54, back: 9, min: 9 })
 })
 test('和正式版技能走同一條算式：同樣的基礎傷害，算出來一模一樣', () => {
   const code = section('function skillHit(m,dmg,o){', '\n const acting=') + '\n return {d,forced:Math.max(1,Math.round(power*v2CritK()*boost*war)),crit}}\nreturn skillHit'
@@ -202,13 +221,13 @@ test('和正式版技能走同一條算式：同樣的基礎傷害，算出來�
 })
 test('升階：傷害 ×1.15、×1.3，第 3 階冷卻 ×0.9', () => {
   const v = t => R.strike({ id: 'gsWave', tier: t }, {}, { d: D(), rand: () => 0.99 }).normal
-  assert.deepEqual([v(1), v(2), v(3)], [66, 76, 86]); near(R.cdOf('gsWave', 3), 14.4); assert.equal(R.cdOf('gsWave', 2), 16)
+  assert.deepEqual([v(1), v(2), v(3)], [66, 76, 86]); near(R.cdOf('gsWave', 3), 12.6); assert.equal(R.cdOf('gsWave', 2), 14)
 })
 test('無視防禦：斷岳斬 40%、穿甲箭 50%，和破甲、命中的破甲率相乘，不會變成負的', () => {
   const d = D({ str: 25, acc: 25 }), c = { armor: 100 }, o = { d, gear, now: 0, rand: () => 0.99 }
   const want = (attr, x, k, mul) => Math.round(x * 22 * mul * (50 + 2 * attr) / (50 + 2 * attr + 100 * k * (1 - d.armorPen)))
-  assert.equal(R.strike({ id: 'gsSever' }, c, o).normal, want(25, 2, 0.6, d.dmgMul)); assert.equal(R.strike({ id: 'bowPierce' }, c, o).normal, want(25, 1.7, 0.5, d.dmgMul * d.throwMul))
-  R.applyFx(c, 'sunder', 'twSunder', 0.5, 5, 0); assert.equal(R.strike({ id: 'gsSever' }, c, o).normal, want(25, 2, 0.3, d.dmgMul))
+  assert.equal(R.strike({ id: 'gsSever' }, c, o).normal, want(25, 2.7, 0.6, d.dmgMul)); assert.equal(R.strike({ id: 'bowPierce' }, c, o).normal, want(25, 1.7, 0.5, d.dmgMul * d.throwMul))
+  R.fxSolo(c, 'twSunder', 0); assert.equal(R.strike({ id: 'gsSever' }, c, o).normal, want(25, 2.7, 0.3, d.dmgMul))
 })
 
 // ============================== 施放流程與範圍 ==============================
@@ -240,18 +259,19 @@ test('貫虹突 7 公尺、流影步 4 公尺：打到沿途每一隻一次；�
   assert.equal(pass('twFlow'), true); assert.equal(pass('gsLunge'), false)
   assert.ok(R.canPass(mob(0, 0, { mass: 1.2 }))); assert.ok(!R.canPass(mob(0, 0, { mass: 2.2 }))); assert.ok(!R.canPass(mob(0, 0, { mass: 1, elite: 1 })))
 })
-test('鐵壁迎擊：只擋正面、只擋 0.8 秒；擋下的傷害加進反砍，背後照樣受傷並中斷', () => {
+test('鐵壁迎擊：只擋正面、只擋 0.8 秒；擋下的傷害加進反砍一次；背後照樣受傷，中斷就清掉', () => {
   const plain = run('gsGuard', [mob(0, 2)]).log[0].value
-  const { log, c } = run('gsGuard', [mob(0, 2)], { each(c, W, n) { if (n === 10) assert.ok(R.guardHit(c, 20, 0, 0)); if (n === 20) assert.ok(R.guardHit(c, 10, 1.2, 0)); if (n === 24) assert.ok(!R.guardHit(c, 99, Math.PI, 0)); if (n === 50) assert.ok(!R.guardHit(c, 99, 0, 0)) } })
-  assert.equal(plain, Math.round(1.8 * 22)); assert.equal(log.length, 1); assert.equal(log[0].value, Math.round(1.8 * 22 + 30)); assert.equal(c.stored, 30); assert.ok(log[0].t >= 0.95)
-  const cut = run('gsGuard', [mob(0, 2)], { each(c, W, n) { if (n === 10) R.guardHit(c, 40, 0, 0); if (n === 20) assert.equal(R.interrupt(c), true) } })
-  assert.equal(cut.log.length, 0); assert.ok(!R.guarding(cut.c))
+  const { log, c } = run('gsGuard', [mob(0, 2)], { each(c, W, n) { if (n === 10) assert.ok(R.guardHit(c, 20, 0, 0, 1)); if (n === 20) assert.ok(R.guardHit(c, 10, 1.2, 0, 2)); if (n === 24) assert.ok(!R.guardHit(c, 99, Math.PI, 0, 3)); if (n === 25) assert.ok(!R.guardHit(c, 99, 1.3, 0, 4)); if (n === 50) assert.ok(!R.guardHit(c, 99, 0, 0, 5)) } })
+  assert.equal(plain, 44); assert.equal(log.length, 1); assert.equal(log[0].value, 74); assert.equal(c.stored, 0, '反砍後清掉'); assert.ok(log[0].t >= 0.9)
+  const cut = run('gsGuard', [mob(0, 2)], { each(c, W, n) { if (n === 10) R.guardHit(c, 30, 0, 0, 1); if (n === 20) { assert.equal(R.interrupt(c), true); assert.equal(c.stored, 0) } } })
+  assert.equal(cut.log.length, 0); assert.ok(!R.guarding(cut.c)); assert.equal(run('gsGuard', [mob(0, 2)]).log[0].value, plain, '下一次施放從零開始')
 })
-test('鐵壁迎擊：擋下的傷害最多加到和這一刀一樣多；被一群圍著打也不會無限累積，升階與攻擊力提高時上限跟著變', () => {
-  const v = (hits, dmg, o = {}) => run('gsGuard', [mob(0, 2), mob(1.5, 1.5), mob(-1.5, 1.5)], { ...o, each(c, W, n) { if (n >= 6 && n < 6 + hits) R.guardHit(c, dmg, 0, 0) } }).log.map(q => q.value)
-  const top = Math.round(2 * 1.8 * 22)
-  assert.deepEqual(v(1, 20), [60, 60, 60]); assert.deepEqual(v(1, 56), [top, top, top]); assert.deepEqual(v(2, 56), v(1, 56)); assert.deepEqual(v(40, 56), v(1, 56))   // 三隻圍打 40 下還是同一個上限
-  assert.deepEqual(v(9, 99, { tier: 3 }), Array(3).fill(Math.round(2 * 1.8 * 22 * 1.3))); assert.deepEqual(v(9, 99, { d: D({ str: 45 }) }), Array(3).fill(Math.round(2 * 1.8 * 22 * 1.5)))
+test('鐵壁迎擊累積：三階上限 32／37／42，是加在自己攻擊力之後的固定值；同一下攻擊只算一次；滿了照樣擋；反砍掃到側後方', () => {
+  const v = (list, o = {}) => run('gsGuard', [mob(0, 2)], { ...o, each(c, W, n) { const q = list[n - 6]; if (q) assert.ok(R.guardHit(c, q[0], 0, 0, q[1])) } }).log[0].value, own = t => 44 * R.tierK(t), tiers = f => [1, 2, 3].map(t => f({ tier: t }))
+  assert.deepEqual(tiers(o => v([[20, 1], [20, 2]], o)), [32, 37, 40].map((a, i) => Math.round(own(i + 1) + a))); assert.deepEqual(tiers(o => v([[30, 1], [30, 2]], o)), [32, 37, 42].map((a, i) => Math.round(own(i + 1) + a)))
+  assert.equal(v([[20, 7], [20, 7], [20, 7]]), 64); assert.equal(v(Array.from({ length: 40 }, (_, i) => [56, i])), 76); assert.equal(v([[56, 1]], { d: D({ str: 45 }) }), Math.round(66 + 32))
+  const ms = [mob(0, 2), mob(2 * Math.sin(2.1), 2 * Math.cos(2.1)), mob(-2 * Math.sin(2.1), 2 * Math.cos(2.1)), mob(0, -2.4)], { log } = run('gsGuard', ms, { each(c, W, n) { if (n >= 6 && n < 15) R.guardHit(c, 25, 0, 0, n) } })
+  assert.deepEqual(ms.map(m => log.filter(q => q.m === m).map(q => q.value)), [[76], [76], [76], []])   // 被三隻圍打：一刀反砍三隻，每隻都是同一個上限
 })
 test('旋刃：在空中時地面攻擊打不到，飛撲打得到；起跳前、落地後照樣會中', () => {
   const live = Function(section('const MOBCB=', 'const MOB_K_SKIP').replace(/const MOB_K=[^\n]*/, '') + '\nreturn MOBCB')()
@@ -264,27 +284,47 @@ test('後躍射擊：往後 5 公尺、躍起時無敵、射中前方目標', ()
   let safe = 0; const { W, log } = run('bowHop', [mob(0, 6)], { each(c) { if (R.untouchable(c)) safe++ } })
   near(W.me.Y, -5, 1e-6); assert.ok(safe >= 17 && safe <= 19); assert.equal(log.length, 1); assert.ok(log[0].brk)
 })
-test('裂甲：防禦減半 5 秒；再中只重新計時，不會疊成 75%；到期恢復；倒下清掉', () => {
-  const m = mob(0, 2, { armor: 30 }), now = 10, sunder = t => assert.ok(R.fxRead(m.cb, 'twSunder', t))
-  sunder(now); assert.equal(R.armorNow(m.cb, now), 15); sunder(now + 3); assert.equal(R.armorNow(m.cb, now + 3), 15)
-  assert.equal(R.armorNow(m.cb, now + 7.9), 15); assert.equal(R.armorNow(m.cb, now + 8), 30)
-  sunder(30); R.clearFx(m.cb); assert.equal(R.armorNow(m.cb, 30), 30)
-  const two = run('twSunder', [mob(0, 2, { armor: 60 })]), first = two.log[0].value
-  assert.equal(first, R.strike({ id: 'twSunder' }, { armor: 60 }, { d: D(), rand: () => 0.99 }).normal)   // 自己這一刀先照原防禦算
-  R.applyFx(m.cb, 'sunder', 'twSunder', 0.5, 5, 40); R.applyFx(m.cb, 'sunder', 'twSunder', 0.5, 1, 41); assert.equal(R.armorNow(m.cb, 44.9), 15)   // 較短的不會縮短
+const ev = (by, cast, o = {}) => ({ id: 'twSunder', by, cast, i: 0, gen: 1, ...o })
+test('裂甲多人：防禦 25。甲、乙同時命中仍是 12.5；4.9 秒有效刷新到 9.9；5.1 秒重送不延長；9.9 秒恢復；甲乙換序結果一樣', () => {
+  for (const [a, b] of [['amy', 'bob'], ['bob', 'amy']]) {
+    const c = { armor: 25, st: 'chase' }, at = t => R.armorNow(c, t)
+    assert.ok(R.fxHit(c, 1, ev(a, 1), 0)); assert.equal(at(0), 12.5); assert.ok(R.fxHit(c, 1, ev(b, 1), 0)); assert.equal(at(0), 12.5); assert.equal(at(4.99), 12.5); assert.equal(R.sunderBy(c, 1), b); assert.equal(at(5), 25)
+    const d = { armor: 25, st: 'chase' }; R.fxHit(d, 1, ev(a, 1), 0); const row = R.fxHit(d, 1, ev(b, 1), 4.9); assert.deepEqual(row, ['twSunder', b, 1, 2])
+    assert.equal(R.fxHit(d, 1, ev(b, 1), 5.1), null); assert.equal(R.armorNow(d, 9.89), 12.5); assert.equal(R.armorNow(d, 9.9), 25); assert.equal(R.sunderBy(d, 9.8), b); assert.equal(R.sunderBy(d, 9.9), '')
+  }
 })
-test('減速與定身：時間到恢復，菁英減半；不認得的招式、亂寫的事件不收', () => {
+test('裂甲多人：其他人照廣播套用，亂序、重送的舊號碼不能覆寫；路上的時間要扣掉；兩邊同一刻恢復', () => {
+  const host = { armor: 25 }, amy = { armor: 25 }, late = { armor: 25 }, r1 = R.fxHit(host, 1, ev('amy', 1), 0), r2 = R.fxHit(host, 1, ev('bob', 1), 4.9), wire = JSON.parse(JSON.stringify([r1, r2]))
+  assert.ok(R.fxSync(amy, 1, wire[0], 100.1, 0.1)); assert.ok(R.fxSync(amy, 1, wire[1], 105.1, 0.2)); for (const t of [0, 3, 4.95, 9.89, 9.9]) assert.equal(R.armorNow(amy, 100 + t), R.armorNow(host, t), t)
+  assert.ok(R.fxSync(late, 1, wire[1], 5)); assert.equal(R.fxSync(late, 1, wire[0], 8), false); assert.equal(R.armorNow(late, 9.99), 12.5); assert.equal(R.armorNow(late, 10), 25)
+  assert.equal(R.fxSync(amy, 1, wire[1], 109), false); assert.equal(R.armorNow(amy, 110), 25)
+  assert.ok(R.fxSync({ armor: 25 }, 1, wire[0], 60, 9) && true); const old = { armor: 25 }; R.fxSync(old, 1, wire[0], 60, 9); assert.equal(R.armorNow(old, 60), 25)   // 到的時候早就過期
+})
+test('裂甲多人：倒下、重生、回家回滿血都清掉，舊事件不能又掛回來；換人掌管只帶剩餘秒數，也記得收過哪些', () => {
+  const c = { armor: 25, st: 'chase' }; R.fxHit(c, 1, ev('amy', 1), 0); R.clearFx(c); assert.equal(R.armorNow(c, 1), 25); assert.equal(R.fxHit(c, 1, ev('amy', 1), 1), null)
+  assert.equal(R.fxHit(c, 2, ev('amy', 2), 1), null, '上一代的'); assert.ok(R.fxHit(c, 2, ev('amy', 2, { gen: 2 }), 1)); c.st = 'dead'; assert.equal(R.fxHit(c, 2, ev('amy', 3, { gen: 2 }), 2), null)
+  const a = { armor: 25 }; R.fxHit(a, 1, ev('amy', 7), 10); const b = { armor: 25 }, pack = JSON.parse(JSON.stringify(R.fxPack(a, 12))); assert.ok(R.fxRestore(b, pack, 500)); assert.equal(R.armorNow(b, 502.9), 12.5); assert.equal(R.armorNow(b, 503), 25)
+  assert.equal(R.fxHit(b, 1, ev('amy', 7), 501), null); assert.equal(R.fxHit(b, 1, ev('bob', 1), 501)[3], 2); assert.equal(R.sunderBy(b, 501), 'bob')
+  for (const bad of [null, 'x', [1], [-1, [], []], [1, [['gsCrag', 'a', 3]], []], [1, [['twSunder', 'a', 9999]], []]]) { const q = { armor: 25 }; R.fxRestore(q, bad, 0); assert.equal(R.armorNow(q, 5), 25) }   // 亂寫的秒數最多就是表上的 5 秒
+})
+test('命中事件：不認得的招式、沒有效果的招式、缺欄位、別代、太舊的施放都不收；同一招的不同段各算一次', () => {
+  for (const bad of [null, {}, 'x', ev('', 1), ev('amy', -1), ev('amy', 1.5), ev('amy', 1, { i: 99 }), ev('amy', 1, { gen: 9 }), ev('amy', 1, { id: 'gsCrag' }), ev('amy', 1, { id: 'cleave' }), ev('amy', 1, { id: '__proto__' }), ev('amy', 1, { id: ['twSunder'] })]) { const c = { armor: 10 }; assert.equal(R.fxHit(c, 1, bad, 0), null); assert.equal(R.armorNow(c, 0), 10) }
+  const c = { armor: 10 }; assert.ok(R.fxHit(c, 1, ev('amy', 40), 0)); assert.equal(R.fxHit(c, 1, ev('amy', 3), 1), null); assert.ok(R.fxHit(c, 1, ev('amy', 39), 1)); assert.ok(R.fxHit(c, 1, ev('amy', 40, { i: 1 }), 1))
+})
+test('破甲先照原防禦算自己這一刀；還沒到期時補刀，吃得到已經掛著的破甲', () => {
+  const m = mob(0, 2, { armor: 60 }), first = run('twSunder', [m]).log[0].value, o = { d: D(), rand: () => 0.99 }
+  assert.equal(first, R.strike({ id: 'twSunder' }, { armor: 60 }, o).normal); const c = { armor: 60 }; R.fxSolo(c, 'twSunder', 0); assert.ok(R.strike({ id: 'twSunder' }, c, { ...o, now: 3 }).normal > first)
+})
+test('減速與定身：時間到恢復，菁英減半', () => {
   const m = mob(0, 2), e = mob(0, 2, { elite: 1 })
-  for (const [q, dur] of [[m, 2], [e, 1]]) { assert.ok(R.fxRead(q.cb, 'bowBind', 0)); assert.equal(R.moveMul(q.cb, dur - 0.01), 0); assert.equal(R.moveMul(q.cb, dur), 1) }
-  for (const bad of [null, 'x', '__proto__', 'constructor', ['twSunder'], 3, 'gsCrag', 'cleave']) { const c = { armor: 10 }; assert.equal(R.fxRead(c, bad, 0), false); assert.equal(c.skillFx, undefined) }
+  for (const [q, dur] of [[m, 2], [e, 1]]) { assert.ok(R.fxSolo(q.cb, 'bowBind', 0)); assert.equal(R.moveMul(q.cb, dur - 0.01), 0); assert.equal(R.moveMul(q.cb, dur), 1) }
 })
-test('兩種減速疊在一起：生效的是比較強的那個；強的先結束，還沒到期的弱的接手；不會把強度和時間各取最大', () => {
-  const at = (first, second, gap) => { const c = {}; R.fxRead(c, first, 0); R.fxRead(c, second, gap); return t => +R.moveMul(c, t).toFixed(2) }
+test('霜華綻放的緩速不會被冰槍的弱緩速蓋掉；強的先結束，還沒到期的弱的接手；不會把強度和時間各取最大', () => {
+  const at = (first, second, gap) => { const c = {}; R.fxHit(c, 1, ev('amy', 1, { id: first }), 0); R.fxHit(c, 1, ev('bob', 1, { id: second }), gap); return t => +R.moveMul(c, t).toFixed(2) }
   let v = at('frostBloom', 'iceSpear', 2)   // 霜華 50%、0～4 秒；冰槍 30%、2～5 秒
   assert.deepEqual([v(2.5), v(3.9), v(4.1), v(4.9), v(5.1)], [0.5, 0.5, 0.7, 0.7, 1])
   v = at('iceSpear', 'frostBloom', 1); assert.deepEqual([v(1.1), v(4.9), v(5.1)], [0.5, 0.5, 1])
   v = at('frostBloom', 'iceSpear', 0.5); assert.deepEqual([v(3.9), v(4.1)], [0.5, 1])
-  const c = {}; R.fxRead(c, 'iceSpear', 0); R.fxRead(c, 'iceSpear', 2); assert.equal(R.moveMul(c, 4.9), 0.7); assert.equal(R.moveMul(c, 5), 1)
 })
 test('破空巨刃：蓄滿 1 秒才出手，9 公尺內全部貫穿，一隻只中一次；蓄力時被打中就沒有', () => {
   const ms = [mob(0, 2), mob(0.5, 5), mob(0, 9.8), mob(0, 12), mob(4, 5)], { log } = run('gsWave', ms)
@@ -309,13 +349,13 @@ test('裂天劍、隕火、箭雨：落在目標腳下；沒目標就落在前�
   assert.equal(run('bowRain', [mob(0, 9)]).log.length, 6); const m = run('meteor', [mob(0, 9)]).log; assert.equal(m.length, 1); near(m[0].t, 1.4, 0.05)
 })
 test('背襲：閃到背後、背擊 +50%；背後站不了人就正面砍，沒有加成', () => {
-  const m = mob(0, 5), a = run('twBack', [m]); assert.ok(a.W.me.Y > 5); assert.equal(a.log[0].back, true); assert.equal(a.log[0].value, Math.round(2 * 22 * 1.5))
-  const b = run('twBack', [mob(0, 2)], { noPlace: true }).log[0]; assert.equal(b.back, false); assert.equal(b.value, 44)
+  const m = mob(0, 5), a = run('twBack', [m]); assert.ok(a.W.me.Y > 5); assert.equal(a.log[0].back, true); assert.equal(a.log[0].value, Math.round(1.8 * 22 * 1.5))
+  const b = run('twBack', [mob(0, 2)], { noPlace: true }).log[0]; assert.equal(b.back, false); assert.equal(b.value, 40)
   assert.ok(R.isBehind({ X: 0, Y: 0, head: 0 }, 0, -2)); assert.ok(!R.isBehind({ X: 0, Y: 0, head: 0 }, 2, 0)); assert.ok(!R.isBehind({ X: 0, Y: 0, head: 0 }, 0, 2))
 })
 test('連鎖閃電：最多再跳 3 隻、每跳一次 ×0.75、不回頭、死掉的不接、太遠就斷', () => {
   const line = [mob(0, 5), mob(0, 9), mob(0, 13), mob(0, 17), mob(0, 21)], { log } = run('chainBolt', line)
-  assert.deepEqual(log.map(q => line.indexOf(q.m)), [0, 1, 2, 3]); log.forEach((q, i) => near(q.x, 2 * 0.75 ** i))
+  assert.deepEqual(log.map(q => line.indexOf(q.m)), [0, 1, 2, 3]); log.forEach((q, i) => near(q.x, 2.25 * 0.75 ** i))
   const gap = [mob(0, 5), mob(0, 9, { st: 'dead' }), mob(0, 14)]; assert.equal(run('chainBolt', gap).log.length, 1)
 })
 test('目標中途死亡：多段技能不打屍體、改打旁邊還活著的；單體法術換最近的；都沒有就揮空，不出錯', () => {
@@ -345,14 +385,6 @@ test('多人：出手端算好的兩個值送給主控，扣血、每個人的�
   }
   assert.ok(sharedPoise && G.species.wolf)
 })
-test('多人：裂甲的效果經事件傳到別人那邊，之後每個人算同一隻的防禦都一樣', () => {
-  const mine = { armor: 30 }, other = { armor: 30 }, wire = JSON.parse(JSON.stringify(R.resolve({ id: 'twSunder' }, { cb: { armor: 30 } }, { d: D(), rand: () => 0 }).fx))
-  assert.equal(wire, 'twSunder'); assert.equal(R.resolve({ id: 'gsCrag' }, { cb: {} }, { d: D(), rand: () => 0 }).fx, '')
-  R.fxRead(mine, wire, 100); R.fxRead(other, wire, 7)   // 兩台的時鐘不同，傳的是招式代號
-  const v = (c, now) => R.strike({ id: 'gsCrag' }, c, { d: D(), gear, now, rand: () => 0.99 }).normal
-  assert.equal(v(mine, 102), v(other, 9)); assert.ok(v(mine, 102) > v({ armor: 30 }, 0)); assert.equal(v(mine, 106), v({ armor: 30 }, 0))
-})
-
 // ============================== 武器、快捷列、冷卻 ==============================
 test('拿錯武器：每一招都只認自己那把，說明寫清楚要哪一把；輔助不限', () => {
   for (const id of R.IDS) for (const hand in R.WEAPON) assert.equal(R.lacks(id, hand), hand === R.NEW[id].wp ? '' : '需要' + R.WEAPON[R.NEW[id].wp])

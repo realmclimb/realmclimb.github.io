@@ -7535,7 +7535,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   if(q.bar<0)return'裝上'+R.WEAPON[R.weaponOf(id)]+'後就能放上快捷列';if(q.i<0)return'快捷列已滿，把它拖到要替換的格子上';
   if(q.bar===on){if(!slot(id))hbSet(q.i,{t:'sk',id});hbFlash(q.i);const k=gameInput?.label('skill'+(q.i+1));return'已放在'+hbWhere(q.i)+(k&&k!=='—'?'，按 '+k+' 施放':'')}
   other[q.i]={t:'sk',id};localStorage.setItem(key(q.bar),JSON.stringify(other));window.__save?.now('hotbar');return'已放進'+(q.bar?'副武器':'主武器')+'的'+hbWhere(q.i)}
- function old(id,t){const S=t>1?tiered(SK[id],t):SK[id],k=S.dmg&&GROW.core?GROW.core.skillPower(id,D,GROW.st.end+(wearBonus.end??0))*GEAR.dmg:0,one=Math.round((S.dmg||0)*k),n=S.n||1;
+ function old(id,t){const S=R.tuned(id,t>1?tiered(SK[id],t):SK[id],GROW.lv),k=S.dmg&&GROW.core?GROW.core.skillPower(id,D,GROW.st.end+(wearBonus.end??0))*GEAR.dmg:0,one=Math.round((S.dmg||0)*k),n=S.n||1;
   return{name:S.name,one,n,all:id==='flurry'?one*(n-1)+Math.round(S.dmg*1.6*k):one*n,heal:S.heal,mp:S.mp,cd:S.cd,S,desc:SK_FX[id]?SK_FX[id](S):skwDesc(id).replace(/　每秒魔力.*$/,'。')}}
  // 不在表上的招式，已經擁有才出現
  const extra=()=>GROW.sk.filter(id=>!R.infoOf(id)&&SK[id]).map(id=>{const q=old(id,1);return{id,name:q.name,tier:1,max:1,rare:true,state:'got',need:'',live:true,conds:[],next:null,desc:q.desc,tags:['獨門'],slot:slot(id),on:false,
