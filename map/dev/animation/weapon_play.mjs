@@ -212,7 +212,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         age = 0
         fade = calm(id) && (touch ? old !== 'draw' : calm(old)) ? SETTLE : pair && p === 1 && !swing(id) ? HEAVY : FADE
         if (key === 'draw') fade = FADE
-        else if (touch && id === 'up:MH_A1') fade = 0.15 // 起手離命中還有 0.19 秒，多給一點時間，跑步中出招手不會甩過去
+        else if (touch && !calm(id)) fade = /A1$|Slice/.test(id) ? 0.15 : /Block/.test(id) ? 0.22 : 0.2 // 第一刀、橫斜斬離命中不到 0.19 秒，其餘 0.21 秒以上：多給一點時間，切進來時手不會甩過去
         // 兩手都握著的交接：從上一格實際的姿勢直接追向正在動的目標，不會選到相反的轉向；刀刃接觸前追完
         chase = pair && !under && !!key && key !== 'draw' && old !== 'draw' && !/^(alt|lift)/.test(key + old) && close.every((v) => v > 0.99)
         rush = chase && !spent && id === 'up:MH_A1' && /^(up:MH_RUN|pivot)$/.test(old) && before >= 0.75 ? before : 0
@@ -318,7 +318,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       mat.decompose(g.o.position, g.o.quaternion, V())
       g.o.updateMatrixWorld(true)
     })
-    if (touch?.apply(key, row, dt, close, u, k >= 1)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
+    if (touch?.apply(key, row, dt, close, u, k)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }

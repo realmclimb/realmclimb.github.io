@@ -4,17 +4,17 @@
 // 弓 nock＝箭在弦上的格數：右手先到弦的原位勾住，再一起往後拉；弦的中點、箭尾、指腹永遠是同一點。
 import { FOLD } from './weapon_strap.mjs'
 import { HOOK, STRING, stringer } from './weapon_bow.mjs'
-const JOIN = 0.14, DRAG = 0.18, MEET = 0.5 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦
+const SWING = 14, JOIN = 0.14, DRAG = 0.18, MEET = 0.5 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦；SWING＝搭箭時箭身每秒最多轉幾弧度
 // 武器的取樣點（武器座標，公尺）：量它離大腿、小腿多遠用
 const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n))
 const SHAPE = {
   sword: span(0.1, 0.75, 13, (z) => [0, 0, z, 0.026]),
-  shield: [...span(0, 330, 11, (d) => [0.285 * Math.cos((d * Math.PI) / 180), 0.285 * Math.sin((d * Math.PI) / 180), 0.02, 0.025]), ...span(0, 300, 5, (d) => [0.16 * Math.cos((d * Math.PI) / 180), 0.16 * Math.sin((d * Math.PI) / 180), 0.02, 0.05]), ...[-0.1, 0.08].flatMap((x) => [-0.1, 0, 0.1].map((y) => [x, y, -0.105, 0.022]))],
+  shield: [-0.1, 0.08].flatMap((x) => [-0.1, 0, 0.1].map((y) => [x, y, -0.105, 0.022])), // 盾背皮件；盾板另外算（見 plate）
   staff: [...span(-0.55, 0.5, 21, (z) => [0, 0, z, 0.024]), [0, 0, 0.6, 0.06], [0, 0, 0.7, 0.06]],
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
-  bow: span(-0.55, 0.55, 20, (y) => [0, y, -0.627 * y * y, 0.024]),
+  bow: [...span(-0.55, 0.55, 20, (y) => [0, y, -0.627 * y * y, 0.024]), ...span(0, 0.38, 6, (z) => [0.036 + 0.1 * z, 0.062 + 0.2 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
-const THIGH = 0.098, CALF = 0.09, ASIDE = 0.45, HASTE = 16 // 腿的半徑（公尺）、最多轉開幾弧度、每秒轉幾弧度
+const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.215, SLEEVE = 0.055, ASIDE = 0.45, HASTE = 30 // 大腿、小腿、腰的半徑（公尺）、頭、最多轉開幾弧度、每秒轉幾弧度
 const TAIL = -0.566, GRASP = 0.23, PLANT = [0.25, 0.58] // 杖尾、拄杖時掌心在杖上的位置；走路時杖尾著地的時段（plan_st.py 的 planted）
 const within = (list, key, row) => (list?.[key] || []).some(([a, b]) => row >= a && row <= b)
 export function holding(T, clip, arms, chest, gear, bones = {}) {
@@ -24,7 +24,8 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const shaft = clip.show && gear[clip.gear.indexOf('arrow')], bow = shaft && gear[0], cord = bow?.o.getObjectByName('bowString'), pull = cord ? stringer(T, cord) : () => {}
   const S = V(), E = V(), H = V(), P = V(), n = V(), e = V(), A = V(), B = V(), W = V(), hit = V(), aim = V(), rod = V(), q = Q(), qh = Q(), turn = Q(), par = Q(), inv = M(), mat = M()
   const fold = gear.map(() => 0), palmL = V().set(0.046, 0.084, -0.017), hook = V().fromArray(HOOK.hand), thumb = V().set(0, 0, 1), ahead = V().set(0, 0, 1)
-  let pinch = 0, tug = 0, seen = false, fresh = true
+  const point = V()
+  let fetch = false, was = false, drawn = false, pinch = 0, tug = 0, seen = false, fresh = true
   // 一條手臂：手上的 grip 點移到 to，手肘留在原本那一側。dir＝順便把拇指方向轉到世界方向
   function reach(i, grip, to, w, dir) {
     const [, arm, fore, hand] = arms.slice(i, i + 4)
@@ -47,7 +48,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     hand.quaternion.copy(fore.getWorldQuaternion(par).invert().multiply(qh)); hand.updateWorldMatrix(false, true)
   }
   // 手上的武器讓開兩腿：整條手臂連武器一起繞肩膀轉開一點，手肘、手腕、握法都不變
-  const legs = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], THIGH], [bones[s + 'Leg'], bones[s + 'Foot'], CALF]]).filter((l) => l[0] && l[1]).map(([a, b, r]) => ({ a, b, r, A: V(), D: V(), dd: 1 }))
+  const legs = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], THIGH], [bones[s + 'Leg'], bones[s + 'Foot'], CALF]]).concat([[bones.Hips, bones.Spine1, WAIST], [bones.Head, bones.Head, SKULL], [bones.LeftForeArm, bones.LeftHand, SLEEVE]]).filter((l) => l[0] && l[1]).map(([a, b, r]) => ({ a, b, r, leg: r === THIGH || r === CALF, skip: gear.map((_, i) => !(r === WAIST ? /arrow|staff/ : r === SKULL ? /staff|sword|bow/ : r === SLEEVE ? /arrow/ : /./).test(clip.gear[i])), A: V(), D: V(), dd: 1 }))
   const solid = gear.map((g, i) => (SHAPE[clip.gear[i]] || []).map(([x, y, z, r]) => ({ at: V().set(x, y, z), w: V(), r }))), aside = gear.map(Q), want = Q(), step = V(), rel = gear.map(M), none = Q()
   function clear(dt) {
     let moved = false, ready = false
@@ -56,17 +57,27 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       want.identity()
       const hand = g.on === 'L' ? 0 : 4, arm = arms[hand + 1], wrist = arms[hand + 3], size = g.o.matrixWorld.getMaxScaleOnAxis()
       if (g.on) {
-        if (!ready) for (const l of legs) { l.A.setFromMatrixPosition(l.a.matrixWorld); l.D.setFromMatrixPosition(l.b.matrixWorld).sub(l.A); l.dd = l.D.lengthSq(); ready = true }
+        if (!ready) for (const l of legs) { if (l.a === l.b) { l.A.set(0, 0.13, 0.02).applyMatrix4(l.a.matrixWorld); l.D.set(0, 0.26, 0).applyMatrix4(l.a.matrixWorld).sub(l.A) } else { l.A.setFromMatrixPosition(l.a.matrixWorld); l.D.setFromMatrixPosition(l.b.matrixWorld).sub(l.A) } l.dd = l.D.lengthSq(); ready = true }
         S.setFromMatrixPosition(arm.matrixWorld)
         for (const p of solid[i]) p.w.copy(p.at).applyMatrix4(g.o.matrixWorld).sub(S)
-        for (let k = 0; k < 6; k++) { // 每次把插得最深的一點推到腿外
+        for (let k = 0; k < 32; k++) { // 每次把插得最深的一點推到腿外
           let deep = 0.001 * size
           for (const p of solid[i]) {
             P.copy(p.w).applyQuaternion(want)
             for (const l of legs) {
+              if (l.skip[i]) continue
               A.copy(P).add(S); B.copy(A).sub(l.A); W.copy(l.A).addScaledVector(l.D, T.MathUtils.clamp(B.dot(l.D) / l.dd, 0, 1)); A.sub(W)
               const d = A.length(), over = (l.r + p.r) * size - d
               if (over > deep && d > 1e-5) { deep = over; step.copy(A).multiplyScalar(over / d); n.copy(P) }
+            }
+          }
+          if (clip.gear[i] === 'shield') { // 盾板：腿一定要在盾的背面，插到前面多少就沿盾面往外推多少（逐點往外推會被推到腿的另一邊）
+            aim.set(0, 0, 1).transformDirection(g.o.matrixWorld).applyQuaternion(want); rod.setFromMatrixPosition(g.o.matrixWorld).sub(S).applyQuaternion(want)
+            for (const l of legs) if (l.leg) for (let m = 0; m <= 6; m++) {
+              A.copy(l.A).addScaledVector(l.D, m / 6).sub(S); B.copy(A).sub(rod); const s = B.dot(aim), out = Math.sqrt(Math.max(0, B.lengthSq() - s * s)), r = l.r * size
+              if (s > 0.24 * size) continue
+              const over = (s + r + 0.012 * size) * T.MathUtils.clamp((0.3 * size + 0.6 * r - out) / (0.05 * size), 0, 1)
+              if (over > deep) { deep = over; step.copy(aim).multiplyScalar(over); n.copy(A) }
             }
           }
           if (deep <= 0.001 * size) break
@@ -128,29 +139,43 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     close[0] = Math.min(close[0], 0.3 + 0.7 * w * w, 1 - T.MathUtils.clamp((miss - 0.02) / 0.05, 0, 0.6)) // 真的搆不到就鬆開手指，不假裝握著
     return true
   }
+  // 勾弦的手太靠近腰腹時往外移，箭尾才不會埋進身體
+  function outside(p) {
+    const l = legs.find((x) => x.r === WAIST), size = bow.o.matrixWorld.getMaxScaleOnAxis()
+    if (!l) return p
+    l.A.setFromMatrixPosition(l.a.matrixWorld); l.D.setFromMatrixPosition(l.b.matrixWorld).sub(l.A)
+    const t = T.MathUtils.clamp(B.copy(p).sub(l.A).dot(l.D) / Math.max(1e-9, l.D.lengthSq()), 0, 1); W.copy(l.A).addScaledVector(l.D, t); B.copy(p).sub(W)
+    const d = B.length(), r = (WAIST + 0.03) * size
+    return d < r && d > 1e-5 ? p.copy(W).addScaledVector(B, r / d) : p
+  }
   // 右手勾弦、箭、弦
-  function archery(key, row, dt) {
+  function archery(key, row, dt, k) {
     const show = within(clip.show, key, row), nock = show && within(clip.nock, key, row)
     let moved = false
     tug = !nock ? 0 : fresh ? 1 : Math.min(1, tug + dt / DRAG)
-    if (nock && tug < 1) {
+    fetch = nock && (tug < 1 || (fetch && k < 1))
+    if (fetch) { // 往後拉的進度不超過換動作的進度：手還在身側時，箭不會從腰邊橫過
       hit.copy(hook).applyMatrix4(arms[7].matrixWorld); rod.set(0, 0, -STRING.back).applyMatrix4(bow.o.matrixWorld)
       const s = tug < MEET ? tug / MEET : (tug - MEET) / (1 - MEET), w = s * s * (3 - 2 * s)
       if (tug < MEET) aim.lerpVectors(hit, rod, w)
-      else aim.lerpVectors(rod, hit, w)
-      reach(4, hook, aim, 1); moved = true
+      else aim.lerpVectors(rod, hit, Math.min(w, k * k))
+      reach(4, hook, outside(aim), 1); moved = true
     }
     const on = nock && tug >= MEET
-    shaft.o.visible = show && (!nock || tug > 0.25)
+    shaft.o.visible = show && (!nock || tug >= MEET || drawn) // 手上本來沒箭：手到了弦上箭才出現，不會橫著掃過腰
+    drawn = shaft.o.visible
     if (nock) {
       inv.copy(chest.matrixWorld).invert()
       hit.copy(hook).applyMatrix4(arms[7].matrixWorld); shaft.o.position.copy(hit).applyMatrix4(inv)
       aim.set(HOOK.side, HOOK.lift, 0).applyMatrix4(bow.o.matrixWorld).applyMatrix4(inv).sub(shaft.o.position).normalize()
+      if (tug < 1 && was) { const a = point.angleTo(aim); if (a > SWING * dt) aim.copy(point.lerp(aim, (SWING * dt) / a).normalize()) } // 手上拿著箭要搭上弦：箭頭慢慢轉過去，不橫掃過身體
       shaft.o.quaternion.setFromUnitVectors(ahead, aim)
       shaft.o.updateMatrixWorld(true)
       shaft.on = ''; shaft.p.copy(shaft.o.position); shaft.q.copy(shaft.o.quaternion)
       hit.applyMatrix4(mat.copy(bow.o.matrixWorld).invert())
     }
+    was = shaft.o.visible
+    if (was) point.copy(ahead).applyQuaternion(shaft.o.quaternion)
     pull(on ? hit : null, dt)
     seen = show
     return moved
@@ -160,11 +185,11 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     jump: (g) => g === shaft && !seen,
     cut: (g, key, row) => g === shaft && within(clip.show, key, row) !== within(clip.show, key, row + 1),
     // 回傳是否動了手臂
-    apply(key, row, dt, close, u = 0, settled = true) {
+    apply(key, row, dt, close, u = 0, k = 1) {
       gear.forEach((g, i) => { if (strap[i]) strap[i].scale.z = FOLD + (1 - FOLD) * (fold[i] += ((g.on ? 1 : 0) - fold[i]) * Math.min(1, dt * 16)) }) // 盾背皮件：掛著時壓平，握住時撐開
       const off = legs.length && clear(dt)
-      if (clip.both) plant(key, u, dt, settled)
-      const held = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt) : false, moved = off || held
+      if (clip.both) plant(key, u, dt, k >= 1)
+      const held = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || held
       fresh = false
       return moved
     },

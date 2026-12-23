@@ -116,9 +116,9 @@ def finish(kit, F, L_, R_, loop=False, key='', close=.86, base=None):
 
 
 DOWN = (-.35, -.86, .3)
-def swing(a, b, k):
-    """箭從箭袋轉到弦上：先抽出來垂在右手外側，再往前指，箭身不掃過背和肩"""
-    c = nz(V3(*DOWN)); return arc(a, c, ease(k / .42)) if k < .42 else arc(c, b, ease((k - .42) / .5))
+def swing(b, k):
+    """箭抽出箭袋後先垂在右手外側，再往前指到弦上，箭身不掃過背和肩"""
+    c = nz(V3(*DOWN)); return arc(c, b, ease((k - .32) / .6))
 
 
 def shoot(kit, key, clip, F0, base):
@@ -137,16 +137,16 @@ def shoot(kit, key, clip, F0, base):
         p, A, up, w, e_ = spot(i); g = hand_goal(F[i], p, A, up, e_, max(.05, w))
         if sec[i] > rel: b = kit.hang(F[i], 'trial-bag'); g.caps = arr(np.vstack((g.caps, [[*(b[:3, 3] - b[:3, 1] * .28), *(b[:3, 3] + b[:3, 1] * .24), .075]]))); g.fore(6, .045, 7)      # 前臂不穿過箭袋
         return g
-    R_, f = trail(kit, F, 'R', right, RARM, limit={**SHO, **WRIST}, keep=.015); R_ = flat(F, R_, 'R', kit.sex, 3, False, WRIST); print(key, '左手誤差', max(e), '右手誤差', max(f), '拉距', round(float(np.linalg.norm(T[ir][2][:3, 3] - Nr)), 2)); out = []
+    R_, f = trail(kit, F, 'R', right, RARM, limit={**SHO, **WRIST}, keep=.015); R_ = flat(F, R_, 'R', kit.sex, 9, False, WRIST); print(key, '左手誤差', max(e), '右手誤差', max(f), '拉距', round(float(np.linalg.norm(T[ir][2][:3, 3] - Nr)), 2)); out = []
     fly = None
     for i, W in enumerate(F):
         t = sec[i]; q = {'L': L_[i], 'R': R_[i]}; w = put(W, q, kit.sex); a = None; on = False; c = .86
         if t < rel - 1e-6: a = nocked(w); on = True; fly = a
         elif (t - rel) * 24 < 2.4: a = fly.copy(); a[:3, 3] += a[:3, 2] * (.12 + (t - rel) * 24); c = .86 - .6 * ease((t - rel) / .05)
-        elif t >= grab - 1e-6:
-            H = w['RightHand']; tail = H[:3, :3] @ HOOK + H[:3, 3]; b = kit.hang(w, 'trial-bag'); B = w['LeftHand'] @ G; k = ease((t - grab) / (back - grab)); goal = nocked(w); a = mat(around(B[:3, 1], swing(-b[:3, 1], goal[:3, 2], k)), tail); on = t >= back - 1e-6
+        elif t >= grab + .16 * (back - grab):      # 手離開箭袋口才看得到箭
+            H = w['RightHand']; tail = H[:3, :3] @ HOOK + H[:3, 3]; b = kit.hang(w, 'trial-bag'); B = w['LeftHand'] @ G; k = ease((t - grab) / (back - grab)); goal = nocked(w); a = mat(around(B[:3, 1], swing(goal[:3, 2], k)), tail); on = t >= back - 1e-6
         if t > rel + .05: c = .26 + .6 * ease((t - grab + .1) / .1)
-        out.append(done(kit, w, q, (1, c), a, on, F0[i], t >= grab - 1e-6))
+        out.append(done(kit, w, q, (1, c), a, on, F0[i], a is not None and t >= grab - 1e-6))
     return out
 
 
