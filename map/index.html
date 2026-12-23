@@ -11155,12 +11155,14 @@ function gateLayout(top){
  for(const x of[629.15,674.85])for(const s of[-1,1])for(const low of[0,1])
   ends.push({x,s,dy:low?5.35:4.05,y:top-.05-(low?1.5:.5)*eh*1.044,scale:[k,eh,k],mirror:(x<652)===(s<0)})
  return {ends,arches:[-1,0,1].map(i=>({x:652+pitch*i,y:center,scale:[sx,sy,8.9]})),
-  piers:[pier(652-pitch/2,5.8,7.65),pier(652+pitch/2,5.8,7.65),pier(634.2,5.7,8.4),pier(669.8,5.7,8.4)]}
+  piers:[pier(652-pitch/2,5.8,7.65),pier(652+pitch/2,5.8,7.65),pier(634.2,5.7,8.4),pier(669.8,5.7,8.4)],
+  // 半墩上面再疊一層較小的，把橋台靠河那面的素面石塊遮到走面；碰撞用原本的橋台
+  caps:[634.1,669.9].map(x=>({x,y:(cap-.35+top-.05)/2,scale:[5.05,(top-.05-cap+.35)/1.045,7.6]}))}
 }
 async function gateModels(n=0){try{
  const src=await Promise.all(['WG_ARCH','WG_PIER'].map(mdl)),plan=gateLayout(A17PH.top)
  const q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),M=new THREE.Matrix4()
- for(const[k,list]of[plan.arches,plan.piers].entries()){
+ for(const[k,list]of[plan.arches,[...plan.piers,...plan.caps]].entries()){
   const parts=[];src[k].updateMatrixWorld(true);src[k].traverse(o=>{if(o.isMesh)parts.push(o)})
   for(const part of parts){
    const im=new THREE.InstancedMesh(part.geometry.clone(),part.material,list.length),ball=new THREE.Box3()
