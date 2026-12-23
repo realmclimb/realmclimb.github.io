@@ -2553,7 +2553,7 @@ async function loadS1Model(K){try{const[n,m,f]=await Promise.all([K+'n',K,K+'f']
 // 不做碰撞，玩家直接穿過：身體半徑 0.5 m 內的枝葉不畫、周圍枝葉稍微往外彎；平常隨風擺（只動畫面，影子不動）；只畫鏡頭周圍 Q.cover 內，成片擺放（低頻雜訊＋林緣加權）
 // 模型：Meshy 高模 784 萬面 → 貼近 2 萬（<4 m）、近 5850（<8 m）、中 1400 外殼（<22 m）、遠 500 外殼（<50 m）；距離照畫質縮；Meshy 把深度做扁了（深/寬 0.52，美術圖 0.88），擺放時深度 ×1.35
 const COVER=[],coverEye=new Float64Array(3),CVG=new Map(),CVS=16,cvM={},CVP={value:new THREE.Vector3(0,0,-9999)};let lastCover=null;
-function cvMat(m,base){m.onBeforeCompile=(sh,rd)=>{sh.uniforms.uT=UVT;sh.uniforms.cvBand=cvBand;sh.uniforms.uP=CVP;
+function cvMat(m,base,sb=false){m.onBeforeCompile=(sh,rd)=>{sh.uniforms.uT=UVT;sh.uniforms.cvBand=cvBand;sh.uniforms.uP=CVP;
  sh.fragmentShader='uniform vec2 cvBand;uniform vec3 uP;varying vec3 vCw;varying float cvDepth;\n'+sh.fragmentShader;sh.vertexShader='uniform float uT;uniform vec3 uP;varying vec3 vCw;varying float cvDepth;\n'+sh.vertexShader.replace('#include <project_vertex>',`vec4 mvPosition=vec4(transformed,1.0);
 #ifdef USE_INSTANCING
 mvPosition=instanceMatrix*mvPosition;vec3 io=(modelMatrix*instanceMatrix*vec4(0.,0.,0.,1.)).xyz;
@@ -2575,12 +2575,27 @@ if(cvDepth<3.5){
 vCw=wq.xyz;
 mvPosition=viewMatrix*wq;gl_Position=projectionMatrix*mvPosition;`);
  sh.fragmentShader=sh.fragmentShader.replace('#include <clipping_planes_fragment>','#include <clipping_planes_fragment>\nif(cvDepth>cvBand.x&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<smoothstep(cvBand.x,cvBand.y,cvDepth))discard;if(length(vCw.xz-uP.xy)<.5&&vCw.y<uP.z+1.9)discard;')
+  // SB 的近葉沿用樹葉的綠色遮罩。主光從葉背照來時只補少量透射，正面高光跟著受光量。
+  // 中低畫質也會經過這段。保留高畫質既有的表面反光，遠處逐漸交回原本光照。
+  if(sb)sh.fragmentShader=sh.fragmentShader.replace('#include <lights_fragment_end>',`#include <lights_fragment_end>
+#if NUM_DIR_LIGHTS > 0
+ {
+  float blade=smoothstep(.008,.085,diffuseColor.g-diffuseColor.r*.86)*(1.-smoothstep(7.,19.,cvDepth));
+  vec3 eye=normalize(vViewPosition),sunDir=directionalLights[0].direction;
+  float back=clamp(dot(eye,-sunDir),0.,1.);
+  float thin=back*back*max(0.,-dot(normal,sunDir));
+  vec3 through=diffuseColor.rgb*vec3(.13,.14,.06)*directionalLights[0].color*thin;
+  float spot=pow(max(0.,dot(reflect(-sunDir,normal),eye)),12.);
+  vec3 gloss=reflectedLight.directDiffuse*vec3(.125,.105,.08)*spot;
+  reflectedLight.directSpecular+=blade*min(through+gloss,vec3(.047));
+ }
+#endif`);
   /* 12-15 石楠矮灌：Meshy 貼圖整叢同一個紫色，美術圖底部一圈墨綠枝葉沒做出來（重試兩次都一樣）→ 製作人同意：最底下約 20% 高度漸漸過渡到暗橄欖綠（草會蓋掉一部分）
      顏色常數依輸出色彩管線給（光影 C 是線性空間、原版 A 是顯示色），兩邊看起來一樣 */
   if(base){const lin=rd&&rd.outputEncoding===THREE.sRGBEncoding,ol=lin?'vec3(.075,.085,.028)':'vec3(.31,.33,.18)';
    sh.vertexShader=sh.vertexShader.replace('varying vec3 vCw;','varying vec3 vCw;varying float vHy;').replace('vec4 wq=modelMatrix*mvPosition;','vHy=transformed.y;vec4 wq=modelMatrix*mvPosition;');
    sh.fragmentShader=sh.fragmentShader.replace('varying vec3 vCw;','varying vec3 vCw;varying float vHy;').replace('#include <map_fragment>','#include <map_fragment>\ndiffuseColor.rgb=mix('+ol+',diffuseColor.rgb,smoothstep(.03,.24,vHy));')}};
- if(base)m.customProgramCacheKey=()=>'cvBase';weatherFX?.plant(m,'cover');m.needsUpdate=true}
+ if(sb)m.customProgramCacheKey=()=>'cvSBLeaf';else if(base)m.customProgramCacheKey=()=>'cvBase';weatherFX?.plant(m,'cover');m.needsUpdate=true}
 // 12-15 出生點 (470,243) 周圍 9 m 不長地被、草矮一點：創角與進遊戲第一眼，鏡頭就在主角東側 3～7 m，原本 3.5 m 處一叢石楠擋住半個畫面
 const HOME0=[470,243];
 const TREE_CELL=new Map();
@@ -2643,7 +2658,7 @@ function placeCover(){let sd=4242;const rr=()=>{sd=(sd*16807)%2147483647;return 
  for(const e of COVER){const k=Math.floor(e.x/CVS)*1000+Math.floor(e.y/CVS);let a=CVG.get(k);if(!a)CVG.set(k,a=[]);a.push(e)}
  console.log('cover',COVER.length,Math.round(performance.now()-t0)+'ms')}
 function loadCover(){return Promise.all([loadCoverKind('sb','SB',false),loadCoverKind('ht','HT',true),loadCoverKind('fe','FE',false)])}
-async function loadCoverKind(T,K,base){try{const[c,n,m,f]=await Promise.all([K+'c',K+'n',K,K+'f'].map(mdl));const N=s1Geo(n),C=s1Geo(c,N.X),M2=s1Geo(m,N.X),F=s1Geo(f,N.X);[C,N,M2,F].forEach(o=>{cvMat(o.m,base);detailAPI?.dissolve(o.m,true)});const NT=COVER.filter(e=>e.t===T).length;
+async function loadCoverKind(T,K,base){try{const[c,n,m,f]=await Promise.all([K+'c',K+'n',K,K+'f'].map(mdl));const N=s1Geo(n),C=s1Geo(c,N.X),M2=s1Geo(m,N.X),F=s1Geo(f,N.X);[C,N,M2,F].forEach(o=>{cvMat(o.m,base,T==='sb'&&(o===C||o===N));detailAPI?.dissolve(o.m,true)});const NT=COVER.filter(e=>e.t===T).length;
  const cap={c:750,n:1800,m:3000,f:7000},mk=(o,L,sh)=>{const k=Math.min(cap[L],NT)||1;const im=detailAPI?detailAPI.plantMesh(THREE,o,k):new THREE.InstancedMesh(o.g,o.m,k);im.userData.cap=k;im.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(k*3),3);im.count=0;im.castShadow=sh;im.receiveShadow=true;im.frustumCulled=false;scene.add(im);return im};
  cvM[T]={c:mk(C,'c',true),n:mk(N,'n',!!Q.cvSh),m:mk(M2,'m',false),f:mk(F,'f',false)};plantBase[K]={X:N.X,type:T,mk};attachPlant(K);lastCover=null;console.log('cover ok',T)}catch(e){console.log('cover fail',T,e&&e.message)}}
 const CVK=['sb','ht','fe'],CVC={sb:{c:0,n:0,m:0,f:0},ht:{c:0,n:0,m:0,f:0},fe:{c:0,n:0,m:0,f:0}};   // 12-15 兩種地被（灌木叢、石楠）；計數物件重複使用
@@ -2729,13 +2744,31 @@ function underTrees(dt){
   shadeWant=SS(.5,2.4,n)}
  return shadeEye+=(shadeWant-shadeEye)*Math.min(1,dt*.9)
 }
+// 中低畫質只調 SB。用全周密度平滑收束，原地轉鏡不改名次，保留 6 公尺的中檔近葉。
+function sbCrowd(x,y){
+ if(QN!=='mid'&&QN!=='low')return 0;
+ let weight=0;
+ const i1=Math.floor((x+24)/CVS),j1=Math.floor((y+24)/CVS);
+ for(let i=Math.floor((x-24)/CVS);i<=i1;i++)for(let j=Math.floor((y-24)/CVS);j<=j1;j++){
+  const cell=CVG.get(i*1000+j);if(!cell)continue;
+  for(const e of cell)if(e.t==='sb'){
+   const dx=e.x-x,dy=e.y-y;
+   weight+=1-SS(144,576,dx*dx+dy*dy);
+   if(weight>=44)return 1
+  }
+ }
+ return SS(22,44,weight)
+}
 function updCover(){if(!cvM.sb&&!cvM.ht&&!cvM.fe)return;CVP.value.set(P.X-600,550-P.Y,P.y);
  const CX=camera.position.x+600,CY=550-camera.position.z,CZ=camera.position.y;if(lastCover&&Math.hypot(CX-lastCover[0],CY-lastCover[1],CZ-lastCover[2])<(QN==='low'?3:.15)&&(QN==='low'||camDir.dot(plantDir)>.9998&&coverProj===camera.projectionMatrix.elements[0]))return;coverProj=camera.projectionMatrix.elements[0];plantDir.copy(camDir);lastCover=coverEye;coverEye[0]=CX;coverEye[1]=CY;coverEye[2]=CZ;
  for(const T of CVK){const S=cvM[T];if(S){S.n.castShadow=!!Q.cvSh;S.c.castShadow=true;const C=CVC[T];C.h=C.c=C.n=C.m=C.f=0}}const R=Q.cover,d0=Q.cv[0]*coverScale,d1=Q.cv[1]*coverScale,d2=Q.cv[2]*coverScale;const i0=Math.floor((CX-R)/CVS),i1=Math.floor((CX+R)/CVS),j0=Math.floor((CY-R)/CVS),j1=Math.floor((CY+R)/CVS);bushGate(CX,CY,CZ,d0,d1);const dh=bushCut[0],dc=bushCut[1];
+ const crowd=sbCrowd(CX,CY),lowSB=QN==='low',nearSB=cvM.sb?.h?dc:d1;
+ const sb1=lowSB?nearSB*(1-.05*crowd):QN==='mid'?Math.min(nearSB,11-4*crowd):nearSB;
+ const sb2=d2*(1-(lowSB ? .35 : .07)*crowd);
  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const a=CVG.get(i*1000+j);if(!a)continue;for(const e of a){const d=Math.hypot(e.x-CX,e.y-CY,Math.max(0,CZ-e.h-e.s));if(d>R)continue;
   const S=cvM[e.t];if(!S)continue;const cnt=CVC[e.t];if(QN!=='low'&&d>9&&!inPlantView(e,1.7*e.s+.6+d*.022))continue;const v=e.r*3.17%1,k=e.s;
   o3.position.set(e.x-600,e.h-.05*k,550-e.y);o3.quaternion.fromArray(e.q);coverSize(e,o3.scale);o3.updateMatrix();
-  const b=.9+.2*e.u,hh=(v-.5)*.1;tc.setRGB(b*(1+hh),b,b*(1-hh*.5));putPlant(S,cnt,d,S.h?dh:d0,S.h?dc:d1,d2)}}
+  const b=.9+.2*e.u,hh=(v-.5)*.1;tc.setRGB(b*(1+hh),b,b*(1-hh*.5));putPlant(S,cnt,d,S.h?dh:d0,e.t==='sb'?sb1:S.h?dc:d1,e.t==='sb'?sb2:d2)}}
  for(const T of CVK){const S=cvM[T];if(!S)continue;const cnt=CVC[T];for(const L in cnt){const im=S[L];if(im)plantUpload(im,cnt[L])}}}
 const o3=new THREE.Object3D();
 // 12-12 晚 樹的遠近分級改以「鏡頭」位置算（原本以玩家算：鏡頭拉遠時，鏡頭旁的樹反而是遠景低模）
@@ -3237,7 +3270,7 @@ function attachPlant(K){
   if(!raw[level]||b.installed.has(level))continue;
   b.installed.add(level);
   const o=s1Geo(raw[level],b.X);detailAPI.fillMissingNormals(THREE,o.g);
-  if(b.type)cvMat(o.m,b.type!=='sb');
+  if(b.type)cvMat(o.m,b.type!=='sb',b.type==='sb');
   // 只替共用 TA 的兩種闊葉樹保留原高模。獨立交疊屬性，共用原始頂點與貼圖。
   if(K==='TA'&&level==='h'){
    const mid={g:o.g,m:o.m.clone()};detailAPI.dissolve(mid.m,true,true);
