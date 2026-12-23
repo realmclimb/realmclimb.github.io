@@ -146,7 +146,7 @@ export async function contour({cliffY,gridH}) {
 }
 
 export function wallPlan({cliffY,gridH,ropes,bridges,falls}) {
-  const paths=ropes.map(({a,b})=>[...a,...b,5])
+  const paths=ropes.map(({a,b})=>[...a,...b,3])
   for(const [a,b,c,d,w] of bridges)paths.push([a,b,c,d,w/2+6])
   paths.push(...falls)
   const slots=[]
@@ -157,7 +157,8 @@ export function wallPlan({cliffY,gridH,ropes,bridges,falls}) {
       const y=cliffY(x),lo=gridH(x,y-4),h=gridH(x,y+6)-lo
       const layers=Math.min(5,Math.max(2,Math.ceil(h/13.5)))
       if(h<12||row>=layers)continue
-      const w=11.8+.45*rand()
+      // 岩塊兩側輪廓不齊，左右要疊三成，接縫才看不到底下的地形
+      const w=15.2+.8*rand()
       // 包含整個採樣範圍、崖線彎折和最凸出的岩尖。
       const rx=w/2+.85
       if(paths.some(path=>{
@@ -166,8 +167,8 @@ export function wallPlan({cliffY,gridH,ropes,bridges,falls}) {
           reserved(x,y,Math.hypot(rx,9),[path])
       }))continue
       const z=lo+h*(row+.5)/layers+(rand()-.5)*.48
-      slots.push({x,y,z,row,w,h:Math.min(15,Math.max(13,h/layers+1.1)+.55*rand()),
-        depth:2.6+.75*rand(),mirror:rand()<.5,tint:rand()-.5})
+      slots.push({x,y,z,row,w,h:Math.min(19,Math.max(15,h/layers*1.3)+.8*rand()),
+        depth:3.6+1.1*rand(),mirror:rand()<.5,tint:rand()-.5})
     }
   }
   return {slots,paths}
@@ -189,7 +190,8 @@ function wallMaterial(source,field,near){
       vec4 profile=texture2D(wallField,(vec2(q.x+330.,q.y)*2.+.5)/vec2(1061.,181.));
       transformed.y+=min(0.,profile.a*127.5-q.y)/instanceMatrix[1].y;
       float ground=-300.-dot(profile.rg,vec2(256.,1.))*(255./512.);
-      float inset=mix(2.25,.16+.19*sin(q.x*.49-q.y*.28)+.21*cos(q.x*.32+q.y*.42),smoothstep(.0,1.,profile.b));
+      // 中段整片推到地形外面，凹槽也不露底；崖頂、崖腳才收進地形
+      float inset=mix(2.6,-1.05+.19*sin(q.x*.49-q.y*.28)+.21*cos(q.x*.32+q.y*.42),smoothstep(.0,.8,profile.b));
       transformed.z+=(ground-inset-instanceMatrix[3].z)/instanceMatrix[2].z;
       wallDist=distance(cameraPosition,instanceMatrix[3].xyz);
     `)
@@ -234,7 +236,7 @@ export async function build(T,scene,camera,world,load){
     const center=new T.Vector3(s.x-600,s.z,550-s.y)
     s.bounds=new T.Sphere(center,17)
     s.matrix=new T.Matrix4().makeScale(s.w,s.h,s.depth).setPosition(center)
-    s.color=new T.Color(1+s.tint*.1,.97+s.tint*.04,.94-s.tint*.05)
+    s.color=new T.Color(.8+s.tint*.08,.735+s.tint*.04,.69-s.tint*.04)
   }
   const frustum=new T.Frustum(),vp=new T.Matrix4(),stats={calls:0,triangles:0}
   const tick=(r,sc,c)=>{
