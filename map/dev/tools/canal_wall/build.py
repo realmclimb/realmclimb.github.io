@@ -77,9 +77,9 @@ cm=[38,96,205,333,470,604,737]
 ya,yb=-D/2-O,D/2+O;w=(yb-ya)/3;TOP=[]
 for i in range(6):
     for tag,(p,q),(y0,y1) in (('f',(fx(cf[i]),fx(cf[i+1])),(ya,ya+w*.98)),('m',(fx(cm[i]),fx(cm[i+1])),(ya+w,yb-w)),('b',(bx(cb[i]),bx(cb[i+1])),(yb-w*.98,yb))):
-        lo,hi=min(p,q)+.016,max(p,q)-.016;dz=rnd(.005)
+        lo,hi=min(p,q)+.016,max(p,q)-.016;dz=rnd(.003)
         o=paver(lo,hi,y0+(.016 if tag!='f' else 0),y1-(.016 if tag!='b' else 0),CZ0+.01,CZ1+dz,{'f':-1,'m':0,'b':1}[tag]);TOP.append((lo,hi,y0,y1,tag))
-stone(cx0+.012,cx1-.012,ya+.09,yb-.09,CZ0+.03,CZ1-.026,b=.004,j=0)   # 縫底的苔泥，也是兩段相接處的承托層
+stone(cx0+.012,cx1-.012,ya+.09,yb-.09,CZ0+.03,CZ1-.021,b=.004,j=0)   # 縫底的苔泥，也是兩段相接處的承托層
 # 中央渦卷頂到蓋頂石：把蓋頂石前緣挖一個圓弧
 bpy.ops.mesh.primitive_cylinder_add(radius=39*S,depth=.36,location=(fx(378),ya,fz(145)),rotation=(math.pi/2,0,0),vertices=64)
 cut=bpy.context.object
@@ -176,7 +176,7 @@ def crack(a,b,back=False,w=1.5,dp=.075):
     p=pv;ab=np.subtract(b,a).astype(float);t=np.clip(((p-a)@ab)/(ab@ab),0,1);d=np.linalg.norm(p-(np.array(a)+t[:,None]*ab),axis=1)
     side=(N[:,1]>.5) if back else (N[:,1]<-.5);h=h-side*dp*np.clip(1.25-d/w/1.6,0,1)
 crack((444,330),(470,303));crack((470,303),(523,264));crack((1077,185),(1092,216),1);crack((1092,216),(1112,251),1);crack((947,363),(985,354),1);crack((985,354),(1014,333),1)
-tp=(N[:,2]>.6)&(V[:,2]>CZ1-.06);h=np.where(tp,np.clip(.0035*r+.003*noise(V,.30,1)+.002*noise(V,.11,2),-.006,.006)+(V[:,2]<CZ1-.014)*(.005+.006*noise(V,.05,5)),h)
+tp=(N[:,2]>.6)&(V[:,2]>CZ1-.06);h=np.where(tp,np.clip(.0025*r+.002*noise(V,.30,1)+.0015*noise(V,.11,2),-.004,.004)+(V[:,2]<CZ1-.014)*(.005+.006*noise(V,.05,5)),h)
 # 渦卷本身已經是實體，圖上的明暗不要再疊一次起伏
 q=np.c_[V[:,0]/S+CX,BY-V[:,2]/S];dm=np.full(len(V),99.);fr=(V[:,1]<-D/2+.05)&(V[:,2]>2)
 for P in RIB:
