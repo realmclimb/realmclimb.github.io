@@ -1,4 +1,4 @@
-"""穿插檢查（快）：重播檔每一格的武器與真實身體、頭髮、披肩、另一件武器的網格相交，量插進去幾公分。系統 Python＋gcc，不需要 Blender，一格約 0.05 秒。
+"""穿插檢查（快）：重播檔每一格的武器與真實身體、頭髮、披肩、另一件武器的網格相交，量插進去幾公分。系統 Python＋gcc，不需要 Blender，一格約 0.03 秒。
 用法：touch.py 蒙皮錄影目錄 重播前綴 shm [--step=1] [--from=格 --to=格] [--at=340-346,560-580 只看這幾段] [--min=0.5] [--json=檔] [--all 不到 --min 的也列]。
 插進身體、頭髮、披肩、另一件武器超過 --min 公分（預設 0.5）就算不合格，有不合格時結束碼是 1。
 手只豁免「真的握著」的掌心區（見 palm_zone）：掌心要在握柄軸線上、手指有握緊，而且只免掌心前後 7.5 公分，其餘照算。"""
@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent; O = lambda k, d=None: next((a.split('=',
 so = Path(tempfile.gettempdir()) / f'touch_{os.getuid()}_{int((HERE / "touch.c").stat().st_mtime)}.so'
 if not so.exists(): t = f'{so}.{os.getpid()}'; subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-shared', '-fPIC', str(HERE / 'touch.c'), '-o', t, '-lm'], check=True); os.replace(t, so)
 LIB = ctypes.CDLL(str(so)); f32 = lambda a: np.ascontiguousarray(a, np.float32); i32 = lambda a: np.ascontiguousarray(a, np.int32); ptr = lambda a: a.ctypes.data_as(ctypes.c_void_p)
-FOLD = 0.12; PARTS = ['trunk', 'armL', 'armR', 'handL', 'handR', 'leg']
+FOLD = 0.12; move = lambda v, M: (lambda v, A, o: (LIB.move(len(v), ptr(v), ptr(A), ptr(o)), o)[1])(f32(v), f32(M[:3]), np.empty((len(v), 3), np.float32)); PARTS = ['trunk', 'armL', 'armR', 'handL', 'handR', 'leg']
 def hit(V, T, G, ng, gun, skip=()):
     c = np.zeros(ng, np.int32); d = np.zeros(ng, np.float32); tip = np.zeros((ng, 3), np.float32); P, Q, S = gun; sk = i32([k in skip for k in range(ng)]); V = f32(V); LIB.touch(len(V), ptr(V), len(T), ptr(T), ptr(G), ng, len(P), ptr(P), len(Q), ptr(Q), len(S), ptr(S), ptr(c), ptr(d), ptr(tip), ptr(sk)); return c, d, tip
 class Flesh:
@@ -21,12 +21,12 @@ class Flesh:
         for m in d['meshes'] + d['cloak']:
             if 'si' not in m: continue
             b = M4(m['bind']); v = np.array(m['pos'], float).reshape(-1, 3) @ b[:3, :3].T + b[:3, 3]; w = np.array(m['sw'], float).reshape(-1, 4); w /= np.maximum(1e-9, w.sum(1, keepdims=True)); si = np.array(m['si']).reshape(-1, 4)
-            e = (np.c_[v, np.ones(len(v))].astype(np.float32), si, w.astype(np.float32), [ix[N(x)] for x in m['bones']], np.array([np.linalg.inv(unit(np.linalg.inv(M4(i)))) for i in m['inv']]), i32(np.array(m['idx']).reshape(-1, 3)))
+            e = (np.c_[v, np.ones(len(v))].astype(np.float32), i32(si), w.astype(np.float32), [ix[N(x)] for x in m['bones']], np.array([np.linalg.inv(unit(np.linalg.inv(M4(i)))) for i in m['inv']]), i32(np.array(m['idx']).reshape(-1, 3)))
             if m['name'] == 'Mesh_0':
                 nm = [N(x) for x in m['bones']]; top = [nm[k] for k in si[np.arange(len(si)), w.argmax(1)]]; tag = np.array([PARTS.index('hand' + n[0] if 'Hand' in n else 'arm' + n[0] if n.endswith('Arm') else 'leg' if any(x in n for x in ('Leg', 'Foot', 'Toe')) else 'trunk') for n in top]); t = tag[e[5]]
                 s.tag = i32(np.where(t[:, 1] == t[:, 2], t[:, 1], t[:, 0])); s.body = e
             else: s.soft.append(('披肩', e))
-        part = lambda m: ((np.c_[np.array(m['pos'], float).reshape(-1, 3), np.ones(len(m['pos']) // 3)] @ M4(m['local']).T)[:, :3], np.array(m['idx']).reshape(-1, 3)); s.head = [part(m) for m in d['meshes'] if 'Head' in (m.get('parent') or '')]; s.gun = {}
+        part = lambda m: ((np.c_[np.array(m['pos'], float).reshape(-1, 3), np.ones(len(m['pos']) // 3)] @ M4(m['local']).T)[:, :3], i32(np.array(m['idx']).reshape(-1, 3))); s.head = [part(m) for m in d['meshes'] if 'Head' in (m.get('parent') or '')]; s.gun = {}
         for m in d['meshes']:
             if (m.get('parent') or '').startswith('trial-'): v, t = part(m); k = (m['parent'][6:], m['name']); a = s.gun.setdefault(k, [np.zeros((0, 3)), np.zeros((0, 3), int)]); s.gun[k] = [np.r_[a[0], v], np.r_[a[1], t + len(a[0])]]
         for k, (v, t) in s.gun.items():      # 表面取樣點：頂點＋長邊每 2 公分一點，8 毫米一格去重
@@ -34,7 +34,7 @@ class Flesh:
             for (a, b), l in zip(e[L > .02], L[L > .02]): u = np.linspace(0, 1, int(l // .02) + 2)[1:-1, None]; out.append(v[a] * (1 - u) + v[b] * u)
             p = np.concatenate(out); _, i = np.unique((p / .008).round().astype(int), axis=0, return_index=True); s.gun[k] = (f32(v), i32(t), f32(p[i]))
         g = s.gun.get(('shield', 'shieldStrap')); s.flat = g and (f32(g[0] * [1, 1, FOLD]), g[1], f32(g[2] * [1, 1, FOLD]))
-    def bend(s, e, W): A = (W[e[3]] @ e[4])[:, :3].astype(np.float32).reshape(-1, 12); m = sum(A[e[1][:, k]] * e[2][:, k:k + 1] for k in range(4)); v = e[0]; return np.stack([m[:, 4 * r] * v[:, 0] + m[:, 4 * r + 1] * v[:, 1] + m[:, 4 * r + 2] * v[:, 2] + m[:, 4 * r + 3] for r in range(3)], 1)
+    def bend(s, e, W): A = f32((W[e[3]] @ e[4])[:, :3].reshape(-1, 12)); o = np.empty((len(e[0]), 3), np.float32); LIB.skin(len(o), ptr(e[0]), ptr(e[1]), ptr(e[2]), ptr(A), ptr(o)); return o
 OK = {'shieldStrap': {'armL', 'handL'}}      # 前臂本來就穿過盾帶
 PALM = np.array([.046, .084, -.017]); AXIS = {'bow': 1}; REACH = .075; THICK = .062
 def palm_zone(i, g, nm, m, W, S, grab):
@@ -57,12 +57,12 @@ SAME = {'U_Block': 'Sword_Block', 'MH_IDLE': 'Sword_Idle', 'MH_IDLE0': 'Idle', '
 key = lambda i: 'draw' if 0 < tags[i][3] < 1 else ('up:' if tags[i][3] else 'dn:') + SAME.get(tags[i][1], tags[i][1])
 row = lambda i: int((info.get('rows') or {}).get(key(i), 0) * (tags[i][3] if key(i) == 'draw' else min(1, tags[i][2])))
 def frame(i):
-    W = R[i, :nb * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); K = R[i, nb * 16:(nb + ng) * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); vis = R[i, -2]; up = tags[i][3]; out = []; B = F.bend(F.body, W); soft = [('頭', v @ W[H][:3, :3].T + W[H][:3, 3], i32(t)) for v, t in F.head] + [(k, F.bend(e, W), e[5]) for k, e in F.soft]
+    W = R[i, :nb * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); K = R[i, nb * 16:(nb + ng) * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); vis = R[i, -2]; up = tags[i][3]; out = []; B = F.bend(F.body, W); soft = [('頭', move(v, W[H]), t) for v, t in F.head] + [(k, F.bend(e, W), e[5]) for k, e in F.soft]
     for (g, nm), gun in F.gun.items():
         if nm == 'shieldStrap' and up < 1: gun = F.flat      # 掛著、拔收時皮件壓平（weapon_strap.mjs 的 FOLD）
         j = gear.index(g); m = K[j]; grab = hand[j] and 0 < up < 1 and abs(up - 11 / 30) < .12; zone = palm_zone(i, g, nm, m, W, gun[2], grab); inv = np.linalg.inv(m)
         if g == 'arrow' and not vis: continue
-        loc = lambda v: v @ inv[:3, :3].T + inv[:3, 3]; held = hand[j]
+        loc = lambda v: move(v, inv); held = hand[j]
         body = loc(B); c, d, tip = hit(body, F.body[5], F.tag, 6, gun, [p in OK.get(nm, ()) for p in PARTS])
         for k, p in enumerate(PARTS):
             if p in OK.get(nm, ()) or not c[k]: continue
@@ -78,7 +78,7 @@ def frame(i):
         for (g2, n2), (v, t, _) in F.gun.items():
             if n2 == 'shieldStrap' and up < 1: v = F.flat[0]
             if g2 == g or (g2, n2) < (g, nm) or (g2 == 'arrow' and not vis) or {g, g2} in ({'arrow', 'bag'}, {'arrow', 'bow'}): continue
-            q = K[gear.index(g2)]; c, d, _ = hit(loc(v @ q[:3, :3].T + q[:3, 3]), t, i32(np.zeros(len(t))), 1, gun)
+            q = K[gear.index(g2)]; c, d, _ = hit(move(v, inv @ q), t, i32(np.zeros(len(t))), 1, gun)
             if c[0] and (d[0] * 100 >= MIN or ALL): out.append((i, f'{nm}×{n2}', round(float(d[0]) * 100, 1), int(c[0])))
     return out
 def batch(t): return [x for i in t for x in frame(i)]

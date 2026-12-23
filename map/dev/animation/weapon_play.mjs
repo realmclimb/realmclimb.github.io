@@ -72,7 +72,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
   const fling = pair ? pivotArc(T, data, width, ranges.sling) : null
-  const reachBack = touch && ranges.draw ? drawArc(T, data, width, ranges.draw, hold.draw) : null
+  const reachBack = touch && ranges.draw ? drawArc(T, data, width, ranges.draw, hold.draw, clip.gear[0] === 'staff' ? 0.04 : 0.01) : null
   let entering = false, homing = false, spent = 0, pause = 0, rush = 0, before = 0, join = 1, open = 0, ready = false, now = '', under = '', underU = 0
   const side = { x: 0, v: 0 }, shoulder = { x: 0, v: 0 }
   // 有加速度的推進：起步慢、停得柔，中途反向也不會折返
@@ -595,13 +595,14 @@ function wristLimit(T) {
 
 // 拔收：伸手去抓、抓到之後揮出來，各自依兩隻手（相對胸口）實際轉過的角度平均分配時間。抓握那一刻不變，
 // 不然手會在頭幾格就轉完大半（每格四十多度），後面又慢下來
-function drawArc(T, data, width, [start, count], hold) {
+function drawArc(T, data, width, [start, count], hold, slack) {
   const grab = Math.min(count - 1, Math.max(1, hold.find(Boolean)?.[0] || Math.round(count / 3))), length = [0], q = new T.Quaternion()
   const hand = (i, j) => { const h = new T.Quaternion(); for (let k = 0; k < 4; k++) h.multiply(q.fromArray(data, (start + i) * width + 4 * (j + k)).normalize()); return h }
+  const late = grab + slack * count // 法杖伸到背後的路最長，多給一格（1/60 秒）才摸到握柄
   let was = [hand(0, 0), hand(0, 4)]
   for (let i = 1; i <= count; i++) { const now = [hand(i, 0), hand(i, 4)]; length.push(length[i - 1] + 0.06 + Math.max(now[0].angleTo(was[0]), now[1].angleTo(was[1]))); was = now }
   return (u) => {
-    const x = Math.max(0, Math.min(1, u)) * count, [a, b] = x < grab ? [0, grab] : [grab, count], d = length[a] + ((x - a) / (b - a)) * (length[b] - length[a])
+    const x = Math.max(0, Math.min(1, u)) * count, near = x < late, [a, b] = near ? [0, grab] : [grab, count], d = length[a] + (near ? x / late : (x - late) / (count - late)) * (length[b] - length[a])
     let i = a + 1
     while (i < b && length[i] < d) i++
     return (i - 1 + (d - length[i - 1]) / (length[i] - length[i - 1])) / count
