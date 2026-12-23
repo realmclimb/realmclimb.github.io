@@ -125,7 +125,8 @@ export function fingers(T, model) {
       }
     const delta = new V(),
       closest = new V()
-    function relax(radius) {
+    // end＝握柄在小指側到哪裡為止（公尺，掌心為 0）。斜握時柄尾以外沒有東西，手腕不能再被推開
+    function relax(radius, end = -9) {
       for (let pass = 0; pass < 22; pass++)
         for (const { a, b, len } of edges) {
           const A = a.goal,
@@ -141,7 +142,7 @@ export function fingers(T, model) {
           closest.subVectors(A, palm).setZ(0)
           const f = Math.max(0, Math.min(1, -delta.dot(closest) / Math.max(1e-10, delta.lengthSq())))
           closest.addScaledVector(delta, f)
-          const gap = radius + 0.0012 - closest.length()
+          const gap = (radius + 0.0012 - closest.length()) * ease(end - 0.018, end, A.z + (B.z - A.z) * f - palm.z)
           if (gap > 0) {
             closest.setLength(gap)
             A.addScaledVector(closest, 1 - f)
@@ -288,7 +289,7 @@ export function fingers(T, model) {
           const t = 1 - ease(.022, .085, e.y)
           e.goal.sub(palm).applyAxisAngle(axis, angle * t).add(palm)
         }
-        relax(radius)
+        relax(radius, angle ? -0.078 : -9)
         if (angle) for (const e of points)
           e.goal.sub(palm).applyAxisAngle(axis, -angle).add(palm)
       }
