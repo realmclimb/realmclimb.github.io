@@ -14,6 +14,9 @@ export async function open({ map = MAP, models = MODELS } = {}) {
   const w = await loadWorld({ map, models })
   w.lib = await import(path.join(map, 'dev/render/cliff.mjs'))
   w.models = models
+  w.plans = await w.cliffPlans(w.lib)
+  const base = await import(path.join(map, 'dev/render/bridge_base.mjs'))
+  w.base = { ...base, bump: base.relief(new Uint8Array(readFileSync(path.join(map, 'dev/render/bridge_stone.bin'))), 256, 130) }
   return w
 }
 
@@ -61,7 +64,7 @@ export async function collect(w, { only, box = [0, 0, 1200, 1100], near: high = 
   const geo = g => { let s = cache.get(g); if (!s) cache.set(g, s = [coords(g), index(g)]); return s }
   const mesh = (key, g, m, x, y, bend) => add(key, ...geo(g), m, x ?? m.elements[12] + 600, y ?? 550 - m.elements[14], bend)
   scene.updateMatrixWorld(true)
-  const taken = new Set(), got = new Map()
+  const taken = new Set(w.bridgeOld), got = new Map()
   // 高模讀完就丟，不進頁面的模型快取
   const fine = async n => {
     if (!got.has(n)) { const f = path.join(w.models, n + '.json'); if (existsSync(f)) { const r = (await globalThis.__w.model('m/' + n + '.json', readFileSync(f, 'utf8'))).scene; r.updateMatrixWorld(true); if (got.size > 6) got.clear(); got.set(n, r) } else got.set(n, null) }
@@ -107,12 +110,26 @@ export async function collect(w, { only, box = [0, 0, 1200, 1100], near: high = 
     else { let p = o; while (p && !p.userData.asset) p = p.parent; if (p || o.parent !== scene) mesh(p?.userData.asset || '群組', g, o.matrixWorld) }
   })
   await cliffs(w, mesh)
+  bases(w, mesh, box)
   return { items, V: buf.subarray(0, n * 9), who: who.subarray(0, n), n }
 }
 
-// 惠斯崖（著色器會把岩塊貼到崖面上，照同一條式子算）、界門谷、貝洛池岸
+// 橋底的石砌橋台、引道與木排架：和頁面用同一個產生程式
+function bases(w, mesh, box) {
+  const T = w.THREE, C = new T.Matrix4().makeTranslation(0, 0, 0), wet = (x, y) => { const t = w.tide; w.setTide('high', true); const a = w.waterAt(x, y); w.setTide(t, true); return a > w.gridH(x, y) ? a : -1e9 }
+  for (const p of w.BRPLAN) {
+    if (p.at[0] + p.reach + 25 < box[0] || p.at[0] - p.reach - 25 > box[2] || p.at[1] + p.reach + 25 < box[1] || p.at[1] - p.reach - 25 > box[3]) continue
+    p.made ??= w.base.assemble(p, w.base.bump, { ground: w.gridH, wet, fine: true })
+    for (const [k, s] of [['橋底石牆', p.made.stone], ['橋底木架', p.made.timber]]) if (s.idx.length) {
+      p[k] ??= (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(new Float32Array(s.pos), 3)); g.setIndex(new T.BufferAttribute(new Uint32Array(s.idx), 1)); return g })()
+      mesh(k, p[k], C, p.at[0], p.at[1])
+    }
+  }
+}
+
+// 惠斯崖（著色器會把岩塊貼到崖面上，照同一條式子算）、界門谷
 async function cliffs(w, mesh) {
-  const T = w.THREE, plans = w.plans ??= await w.cliffPlans(w.lib), sc = await w.mdl('CW1')
+  const T = w.THREE, plans = w.plans, sc = await w.mdl('CW1')
   let me; sc.updateMatrixWorld(true); sc.traverse(o => { if (o.isMesh && !me) me = o })
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(coords(me.geometry), 3)); g.setIndex(me.geometry.index); g.applyMatrix4(me.matrixWorld)
   g.computeBoundingBox(); const size = g.boundingBox.getSize(new T.Vector3()); g.center().scale(1 / size.x, 1 / size.y, 1 / size.z)
@@ -136,17 +153,17 @@ async function cliffs(w, mesh) {
       p.z += ground - inset - (550 - s.y)
     })
   }
-  for (const [key, slots] of [['界門谷岩壁', plans.valley.slots], ['貝洛池岸岩塊', plans.banks.slots]]) for (const s of slots) {
+  for (const s of plans.valley.slots) {
     e.set(-s.lean, (s.yaw ?? -s.side * Math.PI / 2) + s.turn, 0)
     M.compose(new T.Vector3(s.x - 600, s.z, 550 - s.y), q.setFromEuler(e), new T.Vector3(s.w * (s.mirror ? -1 : 1), s.h, s.depth))
-    mesh(key, g, M, s.x, s.y)
+    mesh('界門谷岩壁', g, M, s.x, s.y)
   }
 }
 
-// 空間索引：半公尺一格
+// 空間索引：25 公分一格
 export class Near {
   constructor({ V, who, n, items }) {
-    this.V = V; this.who = who; this.items = items; this.C = .5; this.NX = 2440; this.NY = 2240
+    this.V = V; this.who = who; this.items = items; this.C = .25; this.NX = 4880; this.NY = 4480
     const { C, NX, NY } = this, count = new Uint32Array(NX * NY + 1), box = t => { const i = t * 9, k = a => Math.min(V[i + a], V[i + a + 3], V[i + a + 6]), m = a => Math.max(V[i + a], V[i + a + 3], V[i + a + 6]); return [Math.max(0, Math.floor(k(0) / C)), Math.min(NX - 1, Math.floor(m(0) / C)), Math.max(0, Math.floor(k(1) / C)), Math.min(NY - 1, Math.floor(m(1) / C))] }
     for (let t = 0; t < n; t++) { const [a, b, c, d] = box(t); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) count[j * NX + i + 1]++ }
     for (let k = 1; k < count.length; k++) count[k] += count[k - 1]
@@ -164,6 +181,10 @@ export class Near {
         const t = list[k]; if (mark[t] === st) continue; mark[t] = st
         const o = t * 9, a = V[o + 2], b = V[o + 5], c = V[o + 8]
         if (a < z0 && b < z0 && c < z0 || a > z1 && b > z1 && c > z1) continue
+        // 外框就比目前最近的還遠，不必細算
+        const x0 = V[o], x1 = V[o + 3], x2 = V[o + 6], y0 = V[o + 1], y1 = V[o + 4], y2 = V[o + 7]
+        const ex = Math.max(Math.min(x0, x1, x2) - x, x - Math.max(x0, x1, x2), 0), ey = Math.max(Math.min(y0, y1, y2) - y, y - Math.max(y0, y1, y2), 0)
+        if (ex * ex + ey * ey >= best * best) continue
         const d = this.clip(o, x, y, z0, z1)
         if (d < best) { best = d; hit = t; if (!d) { this.hit = who[t]; this.top = Math.max(a, b, c); return 0 } }
       }

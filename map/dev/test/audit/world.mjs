@@ -42,7 +42,7 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
   swap('function toPhong(root,n){', 'function toPhong(root,n){root.userData.asset=n;')
   swap('function addCol(c){', 'function addCol(c){c.src=__w.line();')   // 記下是哪一行登記的，量測報告才指得出位置
   code = code.replace(/(?<![\w.])import\(/g, '__w.module(')
-  // 岩壁、池岸的擺放條件寫在啟動段落裡，整段搬過來，只把「建模型」換成「交出擺放表」
+  // 岩壁的擺放條件寫在啟動段落裡，整段搬過來，只把「建模型」換成「交出擺放表」
   const c0 = html.indexOf('const a=RIV[0].P[2]', boot), c1 = html.indexOf("}).catch(e=>console.warn('惠斯崖載入失敗'", c0)
   if (c0 < 0 || c1 < c0) throw Error('岩壁的接點已變更，world.mjs 要跟著改')
   const cliffs = html.slice(c0, c1).replace("import('./dev/render/cliff.mjs').then(", 'return (').replace(/window\.__dbg/g, 'out') + '})(m)'
@@ -50,8 +50,7 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
 async function cliffPlans(lib){
  const out={},m={preview:()=>null,
   build:async(T,s,c,world)=>({...lib.wallPlan(world),field:await lib.contour(world)}),
-  buildValley:async(T,s,c,world)=>({slots:lib.valleyPlan(world)}),
-  buildBanks:async(T,s,c,world,plan)=>({slots:lib.bankPlan(world,plan)})}
+  buildValley:async(T,s,c,world)=>({slots:lib.valleyPlan(world)})}
  await(async()=>{${cliffs}})()
  return out}
 ;return (async()=>{
@@ -70,7 +69,7 @@ async function cliffPlans(lib){
  if(typeof canalModels==='function')await Promise.all([canalModels(),boardModels()])
  return {THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,CWSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
-  P,PR,CELL,ROPES,tryMove,heroFloor,landingFloor,slopeAt,setTide,cliffPlans,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
+  get tide(){return tide},onBridgeEntry,P,PR,CELL,ROPES,tryMove,heroFloor,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},
   get LEN(){return {walk:WALK.length}}}
 })()}`

@@ -1,9 +1,9 @@
 // 從三角面產生碰撞盒：在拿掉舊盒子的地圖上，沿模型表面一圈算「身體離面多遠」，取離面固定距離的等距線，折線每一段放一個盒子。
 import { collect, Near } from './solid.mjs'
-import { put, go, settle } from './reach.mjs'
+import { put, go, settle, steep, SLIDE } from './reach.mjs'
 
 const PR = .35, C = .1, NEAR = 1.3   // 身體半徑、格距、只展開離表面這麼近的地方
-export const LEVEL = .45, TOL = .09  // 人停在離面 45 公分（空 10 公分）；折線容許誤差
+export const LEVEL = .45, TOL = .11  // 人停在離面 45 公分（空 10 公分）；折線容許誤差
 
 export function without(w, pred) {   // 拿掉舊碰撞，回傳拿掉了哪些
   const gone = new Set()
@@ -16,21 +16,29 @@ export function insert(w, x, y, ang, hl, hw, top = 99, bot) {
   return c
 }
 
+// 從離表面 3 公尺以上的空地往回連，連得到的才算外面。岩塊之間的空洞不必在裡面再圍一圈
+export function outside(near, nodes, level = LEVEL) {
+  const at = new Map(), Q = [], ok = new Uint8Array(nodes.length / 4), k = (x, y) => Math.round(x * 2) * 5000 + Math.round(y * 2)
+  for (let n = 0; n < nodes.length; n += 4) { const q = k(nodes[n], nodes[n + 1]), m = at.get(q); if (m) m.push(n); else at.set(q, [n]); if (nodes[n + 3] < 2 && near.dist(nodes[n], nodes[n + 1], nodes[n + 2], 3) >= 3) { ok[n / 4] = 1; Q.push(n) } }
+  for (let i = 0; i < Q.length; i++) { const n = Q[i]; for (const [a, b] of [[.5, 0], [-.5, 0], [0, .5], [0, -.5]]) for (const m of at.get(k(nodes[n] + a, nodes[n + 1] + b)) || []) if (!ok[m / 4] && Math.abs(nodes[m + 2] - nodes[n + 2]) < .8 && near.dist(nodes[m], nodes[m + 1], nodes[m + 2], level) >= level) { ok[m / 4] = 1; Q.push(m) } }
+  const out = []; for (const n of Q) out.push(nodes[n], nodes[n + 1], nodes[n + 2], nodes[n + 3]); return out
+}
+
 // 走得到的地方，記每一格的腳高與離面距離。同一格上下兩層分開記
 export function field(w, near, seeds, box, level = LEVEL, stop = () => false) {
   const P = w.P, at = new Map(), E = [], pack = (i, j) => i * 20000 + j
   const find = (i, j, h, t = .8) => at.get(pack(i, j))?.find(e => Math.abs(e.h - h) < t)
-  const add = (i, j, h, swim, open) => { const e = { i, j, h, swim, open, d: near.dist(i * C, j * C, h, NEAR + .2), id: E.length }, k = pack(i, j), m = at.get(k); if (m) m.push(e); else at.set(k, [e]); E.push(e); return e }
+  const add = (i, j, h, swim, open, slip = 0) => { const e = { i, j, h, swim, open, slip: steep(w, i * C, j * C, h, swim) ? slip + 1 : 0, d: near.dist(i * C, j * C, h, NEAR + .2), id: E.length }, k = pack(i, j), m = at.get(k); if (m) m.push(e); else at.set(k, [e]); E.push(e); return e }
   const D = [[1, 0], [-1, 0], [0, 1], [0, -1]]
   for (let n = 0; n < seeds.length; n += 4) {
     const i = Math.round(seeds[n] / C), j = Math.round(seeds[n + 1] / C), h = seeds[n + 2]
-    if (find(i, j, h)) continue
+    if (find(i, j, h) || seeds[n + 3] > 1) continue
     const d = near.dist(i * C, j * C, h, NEAR + .2); if (d < level || d > NEAR || stop(i * C, j * C, h)) continue
     put(w, i * C, j * C, h, seeds[n + 3]); if (w.blocked(P.X, P.Y, h, true)) continue
     add(i, j, h, P.swim, true)
   }
   for (let n = 0; n < E.length; n++) {
-    const e = E[n]; if (!e.open || e.d < level || e.d > NEAR) continue
+    const e = E[n]; if (!e.open || e.d < level || e.d > NEAR || e.slip * C > SLIDE + 1.2) continue
     for (const [a, b] of D) {
       const i = e.i + a, j = e.j + b, x = i * C, y = j * C
       if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) continue
@@ -40,7 +48,7 @@ export function field(w, near, seeds, box, level = LEVEL, stop = () => false) {
       if (!ok) { P.X = x; P.Y = y; P.swim = e.swim; settle(w, e.h) }   // 走不過去的格子也量，等距線才接得到底
       const old = find(i, j, P.y)
       if (old) { if (ok && !old.open) { old.open = true; if (old.id <= n) E.push(old) } continue }
-      if (Math.abs(P.y - e.h) < .9 || ok) add(i, j, P.y, P.swim, ok)
+      if (Math.abs(P.y - e.h) < .9 || ok) add(i, j, P.y, P.swim, ok, e.slip)
     }
   }
   // 等距線走方格，走得到的格子旁邊八格都要有值，缺的補量
@@ -84,7 +92,7 @@ function simplify(p, tol, tall) {   // Douglas–Peucker
   return p.map((q, i) => i).filter(i => keep[i])
 }
 
-export function boxes(f, near, { level = LEVEL, tol = TOL, min = .12, deep = 1.6, top: limit = 99, slab = false, tall = .1 } = {}) {
+export function boxes(f, near, { level = LEVEL, tol = TOL, min = .4, deep = 1.6, top: limit = 99, slab = false, tall = .1 } = {}) {
   const out = []
   for (let line of contours(f, level)) {
     let len = 0; for (let i = 1; i < line.length; i++) len += Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y)
