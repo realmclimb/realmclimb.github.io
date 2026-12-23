@@ -21,8 +21,8 @@ function fixture() {
   const draw = () => mirror.plane(scene, camera)
   draw()
   assert.equal(seen.on, true)
-  assert.equal(water.uniforms.planeAt.value.y, 1)
-  return { draw, seen, water, waters, renderer, mirror }
+  assert.ok(water.uniforms.planeAt.value.y > 0)
+  return { draw, seen, water, waters, renderer, mirror, camera }
 }
 
 test('整面倒影解除後關閉鏡頭視錐，再開仍可繪製', () => {
@@ -36,15 +36,40 @@ test('整面倒影解除後關閉鏡頭視錐，再開仍可繪製', () => {
 })
 
 for (const stage of ['render', 'level']) test('整面倒影失敗清掉舊視錐和取樣旗標 ' + stage, () => {
-  const { draw, seen, renderer, water, waters, mirror } = fixture()
+  const { draw, seen, renderer, water, waters, mirror, camera } = fixture()
   const fail = () => { throw new Error('probe') }
   if (stage === 'render') renderer.render = fail
   else water.userData.level = fail
+  camera.position.x += 1 // 鏡頭動了才會重畫
   assert.throws(draw, /probe/)
   assert.equal(seen.on, false)
   assert.equal(water.uniforms.planeAt.value.y, 0)
   assert.equal(waters[0].m.visible, true)
   assert.equal(renderer.shadowMap.autoUpdate, true)
+  mirror.release()
+})
+
+test('鏡頭不動時隔幀沿用，轉動或走遠就重畫；水面被擋住十幾幀後停畫，露出來再淡入', () => {
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(60, 1, .1, 200), seen = scene.userData.mirrorView = { on: false, fr: new T.Frustum() }
+  camera.position.set(0, 8, 0); camera.updateMatrixWorld()
+  let drawn = 0, shown = true, made = 0, main = false
+  const gl = { ANY_SAMPLES_PASSED_CONSERVATIVE: 1, QUERY_RESULT_AVAILABLE: 2, QUERY_RESULT: 3, createQuery: () => ({ id: ++made }), beginQuery() {}, endQuery() {}, getQueryParameter: (q, k) => k === 2 ? true : shown }
+  const renderer = { getContext: () => gl, getDrawingBufferSize: s => s.set(640, 480), shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() { drawn++ } }
+  const water = { uniforms: { tW: { value: null } }, userData: { level: () => 2 } }, m = { visible: true }, mirror = riverMirror(T, renderer, water, [{ m }]), view = new T.PerspectiveCamera()
+  const frame = () => { mirror.plane(scene, camera); mirror.begin({ texture: {}, depthTexture: null }, view, 1); m.onBeforeRender(); m.onAfterRender() }
+  for (let i = 0; i < 20; i++) frame()
+  assert.equal(drawn, 10)
+  assert.equal(water.uniforms.planeAt.value.y, 1)
+  for (let i = 0; i < 6; i++) { camera.rotation.y += .05; frame() }
+  assert.equal(drawn, 16)
+  shown = false
+  for (let i = 0; i < 14; i++) frame()
+  const stop = drawn
+  for (let i = 0; i < 30; i++) frame()
+  assert.equal(drawn, stop); assert.equal(seen.on, false); assert.equal(water.uniforms.planeAt.value.y, 0)
+  shown = true; frame(); frame()
+  assert.ok(drawn > stop && water.uniforms.planeAt.value.y < .5 && seen.on)
+  assert.ok(made < 14)
   mirror.release()
 })
 

@@ -78,7 +78,7 @@ test('倒影畫完把所有狀態放回去，連離屏目標、面與層級都�
   const view = new T.PerspectiveCamera(55, 16 / 9, 0.1, 500); view.position.set(0, 8, 0); view.lookAt(10, 4, -30); view.updateMatrixWorld(true); view.matrixWorldInverse.copy(view.matrixWorld).invert()
   const mirror = riverMirror(T, renderer, water, [{ m: sheetMesh }])
   for (const fail of [false, true]) {
-    renderer.fail = fail
+    renderer.fail = fail; view.position.x += 1
     if (fail) assert.throws(() => mirror.plane(scene, view)); else mirror.plane(scene, view)
     assert.deepEqual(now, [old, 3, 2])
     assert.ok(scene.userData.pre === hooks && scene.autoUpdate && renderer.shadowMap.autoUpdate && renderer.shadowMap.needsUpdate && !renderer.autoClear)

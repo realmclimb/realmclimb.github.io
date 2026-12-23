@@ -124,7 +124,7 @@ async function run(error){
   check(attr.needsUpdate&&Math.abs(attr.array[3]-.42)<1e-6&&attr.array[7]===0,'packed hole')
   W.segs=[plain,port];draw()
   check(attr.array[3]===0&&Math.abs(attr.array[7]-.42)<1e-6,'repacked after culling')
-  const skip=Function(mirror.slice(mirror.indexOf('const skip = (o)'),mirror.indexOf('function draw(scene, view)'))+';return skip')()
+  const skip=Function(mirror.slice(mirror.indexOf('const skip = (o)'),mirror.indexOf('function draw(scene, view'))+';return skip')()
   for(const w of BRM)for(const im of w.ims.slice(1)){
    check(!skip({...im,isMesh:true,isInstancedMesh:true,material:{alphaTest:.49}}),'mirror '+w.quay)
   }

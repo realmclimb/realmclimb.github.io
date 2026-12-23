@@ -116,5 +116,6 @@ test('降負擔的寫法還在：超取樣檔位兩次取樣、遠影提早收�
   const at = p => readFileSync(new URL(p, import.meta.url), 'utf8')
   assert.match(at('../../render/finish.mjs'), /samples = q === 'high' \? 4 : 2/)
   assert.match(at('../../render/finish.mjs'), /if\(i==3&&\(hit<\.5\|\|hit>2\.5\)\)/)
-  assert.match(at('../../../index.html'), /S\.h\?dh:d0,S\.h\?dc:d1,d2/)
+  assert.match(at('../../../index.html'), /S\.h\?dh:d0,e\.t==='sb'\?sb1:S\.h\?dc:d1,e\.t==='sb'\?sb2:d2/)
+  assert.match(at('../../../index.html'), /nearSB=cvM\.sb\?\.h\?dc:d1/)
 })
