@@ -91,7 +91,7 @@ async function run(error){
   check(BRM.every(g=>g.segs.every(s=>s.M.s.y===1)),'vertical stretch')
   const raw=section('function wallLOD(force','let A13R=')
   const draw=Function('BRM','quayLevel',`
-   const WLD={},sun={target:{position:{}},shadow:{}},WALLM=null,TOWERM=null,QN='high',WLC=[]
+   const gateEndLOD=()=>{},WLD={},sun={target:{position:{}},shadow:{}},WALLM=null,TOWERM=null,QN='high',WLC=[]
    const camera={position:{x:32,z:378,distanceTo:()=>1},getWorldDirection(){},projectionMatrix:{elements:[]},updateMatrixWorld(){}}
    const WLF={setFromProjectionMatrix(){}},WLM={multiplyMatrices(){}},WLT=WLM
    const WLY={copy(){return this},normalize(){},crossVectors(){return this}},WLX=WLY,WLV=WLY,SUNDIR={},WLUP={}

@@ -250,7 +250,7 @@ void main(){
     for (let i = 0; i < spread.count; i++) {
       const x = spread.getX(i), z = spread.getZ(i), X = pan.position.x + x * Math.cos(turn) + z * Math.sin(turn), Z = pan.position.z - x * Math.sin(turn) + z * Math.cos(turn)
       const h = waterAt(X + 600, 550 - Z)
-      spread.setY(i, h > -100 ? Math.min(h, pool > -100 ? pool + 0.7 : h) + 0.035 : 0)
+      spread.setY(i, h > -100 ? Math.min(h, pool > -100 ? pool + 0.7 : h) + 0.035 : (pool > -100 ? pool : 0) + 0.035) // 查不到水的角落也停在池面，不往下垂
     }
     spread.needsUpdate = true
   }
