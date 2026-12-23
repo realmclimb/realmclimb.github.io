@@ -10120,9 +10120,9 @@ function batchOre(ore){
  }
 }
 // VN1 每顆大石頭一個盒子：左、下、後、右、上、前（公尺）
-const VEIN_BOX=[[-.52,-.4,-.55,.65,1.54,.34],[-.02,-.4,-.87,.78,1.68,-.02],[.3,-.4,-.34,1.37,1.07,.6],[-1.49,-.4,-.44,-.55,.78,.55],[-1.42,-.4,-.44,-.85,1.1,.04],[-.88,-.4,-.51,-.56,1.09,.01],[-.81,-.4,.29,-.36,.28,.71],[.2,-.4,.39,.61,.16,.69],[1.02,-.4,.21,1.43,.31,.6],[-1.15,-.4,.36,-.88,.13,.6],[1.22,-.4,-.64,1.71,.59,.08],[.84,-.4,-.37,1.18,1.17,-.02],[-1.05,-.4,-1.05,.06,.96,-.19],[-.01,-.4,-1.11,1.06,.95,-.22],[-.29,-.4,-1.09,.23,.35,-.9]];
+const VEIN_BOX=[[-.53,-.4,-.56,.57,1.53,.34],[-.03,-.4,-.87,.79,1.68,-.03],[.3,-.4,-.34,1.37,1.1,.6],[-1.47,-.4,-.44,-.57,.76,.57],[-1.41,-.4,-.44,-.85,1.1,.05],[-.88,-.4,-.51,-.55,1.09,.02],[-.81,-.4,.3,-.36,.29,.7],[.2,-.4,.39,.61,.14,.69],[1.02,-.4,.22,1.42,.31,.61],[-1.15,-.4,.37,-.88,.13,.6],[1.22,-.4,-.64,1.72,.59,.06],[.84,-.4,-.36,1.19,1.18,-.02],[-1.04,-.4,-1.05,.11,.95,-.19],[.02,-.4,-1.1,1.07,.95,-.25],[-.26,-.4,-1.09,.23,.36,-.9]];
 // 暫用現行 VN1o 的五顆礦塊 N1～N5，每列順序同上。
-const ORE_BOX=[[-.36,.05,.1,.24,.63,.54],[.26,.9,.2,.79,1.35,.53],[-1,.57,.1,-.55,.86,.33],[-.09,.6,.24,.22,.84,.48],[.76,1.03,.4,.98,1.23,.62],[-.58,.46,0,-.36,.68,.18],[.14,.82,.31,.31,.96,.45],[.24,.1,.48,.45,.3,.64]];
+const ORE_BOX=[[-.37,.09,.33,.23,.62,.55],[.28,.94,.35,.75,1.31,.54],[-1.01,.6,.2,-.54,.84,.34],[-.11,.61,.33,.23,.85,.47],[.75,1.04,.48,.98,1.23,.63],[-.52,.48,.06,-.37,.66,.19],[.14,.81,.29,.28,.92,.4],[.23,.1,.54,.45,.3,.64]];
 function veinBounds(site,turn,boxes){
  const m=site.matrixWorld.elements,c=Math.cos(turn),s=Math.sin(turn),out=[];
  for(const [x0,y0,z0,x1,y1,z1] of boxes){
@@ -11231,8 +11231,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=6ad96dd1a9')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=3076481520'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=d5d2933a0e')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=ae4923e4ea'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
