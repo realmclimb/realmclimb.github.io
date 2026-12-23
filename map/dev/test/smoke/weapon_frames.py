@@ -1,6 +1,7 @@
 """換武器逐格檢查：五種武器兩兩互換，每一格身上都剛好一套武器（不空手、不重疊、不閃出第三把），
 換到一半倒下、換區、開視窗、攀繩、游泳、暈眩、換外觀都停在完整的一把；出招間隔各算各的；男女、白天夜晚、遠中近拍圖。
-在儲存庫根目錄執行 python3 map/dev/test/smoke/weapon_frames.py 截圖目錄 [舊版 weapon_trial.mjs]（先接上 map/m、assets）。
+在儲存庫根目錄執行 python3 map/dev/test/smoke/weapon_frames.py 截圖目錄 [段落 ...] [舊版 weapon_trial.mjs]（先接上 map/m、assets）。
+段落：m 或 f（男、女），rule 或 pic（只查規則、只拍圖）；不寫就全跑。記憶體小的機器分段跑。
 給舊版檔案時只拍雙手劍換雙刀那一段，做前後對照。存檔用同目錄的 weapon_save.json。不連正式站。"""
 import base64, io, json, sys, threading
 from functools import partial
@@ -11,7 +12,10 @@ from PIL import Image, ImageDraw
 from smoke import ROOT, Local, sync_playwright
 
 shots = Path(sys.argv[1]); shots.mkdir(parents=True, exist_ok=True)
-old = Path(sys.argv[2]).read_text() if len(sys.argv) > 2 else ''
+args = sys.argv[2:]
+old = next((Path(a).read_text() for a in args if a.endswith('.mjs')), '')
+sexes = [x for x in 'mf' if x in args] or ['m', 'f']
+RULE, PIC = 'pic' not in args or 'rule' in args, 'rule' not in args or 'pic' in args
 http = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT)))
 threading.Thread(target=http.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{http.server_port}/map/'
@@ -35,12 +39,12 @@ def check(name, good, info=''):
 
 def run(pw, sex, hour):
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1', '--js-flags=--max-old-space-size=1400'])
-    p = b.new_context(viewport=dict(width=1280, height=720)).new_page(); p.set_default_timeout(90000); ev = p.evaluate
+    p = b.new_context(viewport=dict(width=960, height=540)).new_page(); p.set_default_timeout(90000); ev = p.evaluate
     errs = []; p.on('pageerror', lambda e: errs.append(str(e)[:200])); p.on('console', lambda m: '試用裝備' in m.text and errs.append(m.text[:300]))
     p.route('**/map/m/**', lambda r: r.continue_() if any(k in r.request.url for k in ('/SW', 'cloak', 'index.json')) else r.abort())
     for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
     if old: p.route('**/animation/weapon_trial.mjs*', lambda r: r.fulfill(body=old, content_type='text/javascript'))
-    p.add_init_script("window.RC_QA=true;Object.defineProperty(window,'__dbg',{configurable:true,set(d){Object.defineProperty(window,'__dbg',{value:d,writable:true,configurable:true});if(d?.renderer){d.renderer.render0=d.renderer.render.bind(d.renderer);d.renderer.render=()=>{}}}})")
+    p.add_init_script("window.RC_QA=true;Object.defineProperty(window,'__dbg',{configurable:true,set(d){Object.defineProperty(window,'__dbg',{value:d,writable:true,configurable:true});if(d?.renderer){d.renderer.render0=d.renderer.render.bind(d.renderer);d.renderer.render=()=>{};d.renderer.shadowMap.enabled=false}}})")
     look = {} if sex == 'm' else {'rc_look': base64.b64encode(json.dumps(dict(sex='f', hair=2, hairColor=7)).encode()).decode()}
     p.goto(url + 'privacy.html'); ev('d=>{for(const k in d)localStorage[k]=d[k]}', {**SAVE, **look})
     p.goto(url + f'index.html?go&q=low&mp=0&nopos&gt={hour}&wx=clear', wait_until='domcontentloaded')
@@ -63,7 +67,7 @@ def run(pw, sex, hour):
             p.wait_for_timeout(250)
         steady[k] = ev('st()')['seen']
     check(f'{tag}：五種武器各有自己的模型', len(set(steady.values())) == 5 and all(steady.values()), steady)
-    pairs = [('gs', 'tw')] if old else [(x, y) for x in steady for y in steady if x != y]
+    pairs = [('gs', 'tw')] if old else [(x, y) for x in steady for y in steady if x != y] if RULE else []
     slow = []
     for x, y in pairs:
         for run_, stowed in ((0, 0), (1, 0), (0, 1)):
@@ -73,25 +77,28 @@ def run(pw, sex, hour):
             good = at < 14 and all(q == steady[y] for q in seq[at:]) and r['a'][-1][2] == y and r['a'][-1][1] == (0 if stowed else 1)
             slow.append((max(r['ms']), sorted(r['ms'])[15], x + y))
             if not good or old: check(f'{tag}：{x}→{y}{"跑步" if run_ else "收著" if stowed else ""} 每格剛好一套', good, r['a'])
-    if not old: check(f'{tag}：五種武器兩兩互換 {len(pairs)} 組 × 站著、跑步、收在背上，每一格都剛好一套武器', not any('每格' in f and f.startswith(tag) for f in fails))
-    slow.sort(reverse=True); print('換手那一格耗時（毫秒，最久、平常）', [(round(a, 1), round(m, 1), n) for a, m, n in slow[:5]], '中位', round(sorted(x[0] for x in slow)[len(slow) // 2], 1), flush=True)
+    if RULE and not old: check(f'{tag}：五種武器兩兩互換 {len(pairs)} 組 × 站著、跑步、收在背上，每一格都剛好一套武器', not any('每格' in f and f.startswith(tag) for f in fails))
+    slow.sort(reverse=True)
+    if slow: print('換手那一格耗時（毫秒，最久、平常）', [(round(a, 1), round(m, 1), n) for a, m, n in slow[:5]], '中位', round(sorted(x[0] for x in slow)[len(slow) // 2], 1), flush=True)
     # 連續格圖：背後斜角，看得到背上也看得到手
-    for x, y in ([('gs', 'tw')] if old else [('sw', 'gs'), ('gs', 'tw'), ('tw', 'bo'), ('bo', 'st'), ('st', 'sw')]):
+    for x, y in ([('gs', 'tw')] if old else [('sw', 'gs'), ('gs', 'tw'), ('tw', 'bo'), ('bo', 'st'), ('st', 'sw')] if PIC else []):
         ev("([x,y])=>{wear(x,y);__dbg.teleport(512,220);go(70)}", [x, y]); view(3.2)
         cells = []; ev("tap('KeyX')")
-        for i in range(24): ev('go(1)'); cells.append((pic((390, 150, 890, 650)).resize((250, 250)), ev('st()')))
+        for i in range(24): ev('go(1)'); cells.append((pic((292, 112, 667, 487)).resize((250, 250)), ev('st()')))
         sheet = Image.new('RGB', (250 * 8, 250 * 3)); dr = ImageDraw.Draw(sheet)
         for i, (im, s) in enumerate(cells): sheet.paste(im, (i % 8 * 250, i // 8 * 250)); dr.text((i % 8 * 250 + 4, i // 8 * 250 + 3), f"{i + 1} {s['seen'].replace('trial-', '')} {s['p']:.2f}", fill='yellow', stroke_width=2, stroke_fill='black')
         sheet.save(shots / f'{"修前_" if old else ""}逐格_{tag}_{x}到{y}.jpg', quality=88)
     if old: b.close(); return
     # 遠中近
-    sheet = Image.new('RGB', (384 * 5, 300 * 3 * 2))
-    for j, k in enumerate(steady):
-        ev('k=>{wear(k,k==="sw"?"gs":"sw");go(80)}', k)
-        for back in (0, 1):
-            if back: ev("()=>{const C=__dbg.CB;C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;go(30)}")
-            for i, d in enumerate((2.6, 5, 12)): view(d); sheet.paste(pic((256, 60, 1024, 660)).resize((384, 300)), (j * 384, (i + back * 3) * 300))
-    sheet.save(shots / f'遠中近_{tag}.jpg', quality=88)
+    if PIC:
+        sheet = Image.new('RGB', (384 * 5, 300 * 3 * 2))
+        for j, k in enumerate(steady):
+            ev('k=>{wear(k,k==="sw"?"gs":"sw");go(80)}', k)
+            for back in (0, 1):
+                if back: ev("()=>{const C=__dbg.CB;C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;go(30)}")
+                for i, d in enumerate((2.6, 5, 12)): view(d); sheet.paste(pic((192, 45, 768, 495)).resize((384, 300)), (j * 384, (i + back * 3) * 300))
+        sheet.save(shots / f'遠中近_{tag}.jpg', quality=88)
+    if not RULE: check(f'{tag}：沒有頁面錯誤', not errs, errs); b.close(); return
     # 換到一半被打斷：第 4 格還沒過中點、第 14 格已經過了
     acts = {'倒下': ("__dbg.heroDie()", "()=>{const C=__dbg.CB;document.querySelectorAll('dialog[open]').forEach(d=>d.close());C.dead=false;C.hp=200;RC_MODAL=false;C.modalAtDeath=false}"),
             '換區': ("__dbg.teleport(560,240)", ''), '開視窗': ("window.dispatchEvent(new CustomEvent('rc:open-equip',{cancelable:true}))", "()=>K('keydown','Escape')"),
@@ -116,7 +123,6 @@ def run(pw, sex, hour):
 
 
 with sync_playwright() as pw:
-    run(pw, 'm', 12)
-    if not old: run(pw, 'f', 22)
+    for x in sexes[:1] if old else sexes: run(pw, x, 12 if x == 'm' else 22)
 http.shutdown()
 sys.exit('沒過：' + '、'.join(fails) if fails else 0)
