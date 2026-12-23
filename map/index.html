@@ -966,7 +966,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='2f069fda2e70148b'
+const TERRAIN_KEY='a2a27422b51f1d01'
 let terrainStore, terrainBytes
 function buildTerrain(){
  colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
@@ -1568,7 +1568,7 @@ function planBridge(ax,ay,bx,by,width,minTop){
 const LOGS=[{x:433,y:710,a:-.175,h:19.58,k:.0359},{x:441,y:765,a:Math.PI,h:19.39,k:.0256}],LOG_S=.92;
 const logAt=(g,u,v=0)=>[g.x+Math.cos(g.a)*u-Math.sin(g.a)*v,g.y+Math.sin(g.a)*u+Math.cos(g.a)*v];
 // 樹倒下時根盤翹起一塊土：左側堆出土臺，從山坡走得上樹幹；根盤後方留下凹坑，根才露得出來
-function logGround(g){for(const[u,v,d,r,f]of[[-18.6,4.4,-.2,2.8,4.6],[-24.8,-1.2,-1.7,3.1,4.4]]){const[X,Y]=logAt(g,u,v),t=g.h+g.k*u+d,m=Math.ceil((r+f)/R)+1,ci=Math.round(X/R),cj=Math.round(Y/R);
+function logGround(g){for(const[u,v,d,r,f]of[[-18.6,3.9,-.05,2.8,4.6],[-24.8,-1.2,-1.7,3.1,4.4]]){const[X,Y]=logAt(g,u,v),t=g.h+g.k*u+d,m=Math.ceil((r+f)/R)+1,ci=Math.round(X/R),cj=Math.round(Y/R);
  for(let j=cj-m;j<=cj+m;j++)for(let i=ci-m;i<=ci+m;i++){const w=1-SS(r,r+f,Math.hypot(i*R-X,j*R-Y)),n=j*NX+i;if(w>0)G[n]=L(G[n],t,w)}}}
 // 陡岸斜著穿過 2.5 m 的格子，一格高一格低，看起來像一道道窗簾褶。沿著等高線方向取平均，坡度不變、褶子抹平。
 // 道路、橋頭附近不動，走路高度照舊；畫面、碰撞、擺放共用同一份格點
@@ -7305,9 +7305,18 @@ function mdl(n){
 function toPhong(root,n){root.traverse(o=>{if(!o.isMesh)return;const s=o.material;const m=new THREE.MeshPhongMaterial({map:s.map,specular:0x000000,shininess:0});if(s.alphaTest>0){m.alphaTest=s.alphaTest;m.side=THREE.DoubleSide}   // 蕨葉這類鏤空片
   if(s.normalMap){m.normalMap=s.normalMap;m.normalScale.set(1,1);o.geometry.deleteAttribute('tangent')}   // r128 的 Phong 不吃頂點切線：用畫面導數算切線（glTF 慣例下 y 不翻）
   for(const t of[m.map,m.normalMap])if(t){t.encoding=THREE.LinearEncoding;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy())}
-  if(/^A35/.test(n)&&!/P/.test(n))lampGlass(m);else if(/^A08L/.test(n))tideGlass(m);o.material=m;o.castShadow=o.receiveShadow=true});
+  if(/^A35/.test(n)&&!/P/.test(n))lampGlass(m);else if(/^A08L/.test(n))tideGlass(m);else if(n==='LOG1n'&&!s.alphaTest)barkDetail(m);o.material=m;o.castShadow=o.receiveShadow=true});
  root.updateMatrixWorld(true);root.userData.bb=new THREE.Box3().setFromObject(root);return root}
 // 燈頭玻璃是淺粉紅底色（給程式換色）→ 換成暖黃並微微發光
+// 巨倒木 48 公尺長只有一張貼圖，貼近看會糊。近處用同一張圖裡的樹皮、木板再細鋪一層明暗（鏡像接續，沒有接縫）
+function barkDetail(m){m.onBeforeCompile=sh=>{sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nvarying vec3 vLog;').replace('#include <begin_vertex>','#include <begin_vertex>\nvLog=transformed*.00082705;');
+ sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\nvarying vec3 vLog;').replace('#include <map_fragment>',`#include <map_fragment>
+ {float bark=1.-step(.215,vUv.y),root=step(.5,vUv.y)*step(vUv.x,.745),plank=step(.222,vUv.y)*step(vUv.y,.294),on=max(max(bark,root),plank);
+ float around=mix(atan(vLog.z,-vLog.y-1.7)*1.7/.9,vLog.z/.32,plank);
+ vec2 tile=abs(fract(vec2(vLog.x*.24,around)*.5)*2.-1.);
+ vec3 fine=texture2D(map,mix(vec2(.01+.98*tile.x,.01+.195*tile.y),vec2(.01+.98*tile.x,.226+.062*tile.y),plank)).rgb;
+ float shade=clamp(dot(fine,vec3(.3333))/mix(0.298,0.384,plank),.42,1.75);
+ diffuseColor.rgb*=mix(1.,shade,on*mix(.8,.55,plank)*(1.-smoothstep(6.,20.,length(vViewPosition))));}`)}}
 function lampGlass(m){m.onBeforeCompile=sh=>{sh.fragmentShader=sh.fragmentShader.replace('#include <map_fragment>','#include <map_fragment>\nfloat pk=smoothstep(.04,.12,texelColor.b-texelColor.g)*smoothstep(.55,.72,texelColor.r);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(1.,.84,.52),pk);')
   .replace('#include <emissivemap_fragment>','#include <emissivemap_fragment>\ntotalEmissiveRadiance+=pk*vec3(.75,.55,.25);')}}
 // 12-16 A08L 潮燈（鐘樓正面三盞）：粉紅玻璃換色。三盞共用材質，用物件世界高度分上中下；
