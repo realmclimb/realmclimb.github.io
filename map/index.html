@@ -1226,7 +1226,7 @@ void main(){
  }
  vec2 q1=vec2(dot(p,nd),dot(p,fd)); vec2 r2=vec2(dot(p,vec2(.906*nd.x+.423*fd.x,.906*nd.y+.423*fd.y)),dot(p,vec2(-.423*nd.x+.906*fd.x,-.423*nd.y+.906*fd.y)));
  vec3 w1=texture2D(tW,q1*.06-vec2(0.,uT*sp*.06)).rgb, w2=texture2D(tW,r2*.091+vec2(.37,.11)-vec2(0.,uT*sp*.052)).rgb;
- if(calm<1.){vec3 flat1=texture2D(tW,vec2(.5),12.).rgb;w1=mix(flat1,w1,calm);w2=mix(flat1,w2,calm);}
+ w1=mix(vec3(0.1131,0.6235,0.6242),w1,calm);w2=mix(vec3(0.1131,0.6235,0.6242),w2,calm);   // 交界用水紋圖 tex/water.jpg 的平均色
  float l1=lum(w1),l2=lum(w2); vec3 d=(w1+w2)*.5;
  float k=min(smoothstep(.05,2.4,dep),smoothstep(0.,5.,dist));
  // 12-17 製作人：水像一片藍色板子 → 水色改成依實際水深吸光：淺處綠松、深處深藍綠，手繪水紋只留兩成筆觸
