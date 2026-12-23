@@ -50,7 +50,7 @@ export function meter(ground) {
     return out
   }
 }
-export async function lynxIntro({ rich = true, after = 60 } = {}) {
+export async function lynxIntro({ rich = true, after = 60, side = 0, see } = {}) {
   let seed = 44
   const random = Math.random
   Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -64,7 +64,8 @@ export async function lynxIntro({ rich = true, after = 60 } = {}) {
     m.restFor = m.t = 999
     let old = null
     for (let i = 0; i < 174 + after; i++) {
-      S.P.X = m.X + Math.sin(m.head) * 9; S.P.Y = m.Y + Math.cos(m.head) * 9
+      const face = side ? side : m.head // side：玩家站在側面，登場時身體會轉過去
+      S.P.X = m.X + Math.sin(face) * 9; S.P.Y = m.Y + Math.cos(face) * 9
       if (i >= 174) c.cd = 99
       S.tick(1 / 60)
       m.g.updateMatrixWorld(true)
@@ -74,11 +75,12 @@ export async function lynxIntro({ rich = true, after = 60 } = {}) {
       old = q
       const pt = new T.Vector3().setFromMatrixPosition(m.g.getObjectByName('chest').matrixWorld)
       rows.push({ i, intro: c.introT, feet, turn, who, y: pt.y * 1000, root: m.g.position.toArray() })
+      see?.(skin, rows.at(-1))
     }
     return rows
   } finally { Math.random = random }
 }
-export async function marshShore(tide) {
+export async function marshShore(tide, see) {
   const S = await stage(), api = await import(new URL('dev/game/marsh_motion.mjs', root)), html = text('index.html'), at = html.indexOf('MOBCB.marsh=Object.assign'), motion = motionV2(T)
   new Function('MOBCB', html.slice(at, html.indexOf('});', at) + 3))(S.MOBCB)
   const raw = JSON.parse(text('g/marsh.json'))
@@ -104,12 +106,13 @@ export async function marshShore(tide) {
     if (old) q.forEach((v, k) => (turn = Math.max(turn, v.angleTo(old[k]) * 57.3)))
     old = q
     rows.push({ i, feet, turn, y: g.position.y * 1000, root: g.position.toArray() })
+    see?.(skin, rows.at(-1))
   }
   return rows
 }
 export const worst = (rows) => Math.max(0, ...rows.flatMap((r) => r.feet.map((f) => f.mm || 0)))
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const all = { 夜鉤猞登場: () => lynxIntro(), 夜鉤猞登場_低畫質: () => lynxIntro({ rich: false }), 沼背獸上岸_低潮: () => marshShore('low'), 沼背獸上岸_中潮: () => marshShore('mid'), 沼背獸上岸_高潮: () => marshShore('high') }
+  const all = { 夜鉤猞登場: () => lynxIntro(), 夜鉤猞登場_低畫質: () => lynxIntro({ rich: false }), 夜鉤猞登場_玩家在側面: () => lynxIntro({ side: 1 }), 沼背獸上岸_低潮: () => marshShore('low'), 沼背獸上岸_中潮: () => marshShore('mid'), 沼背獸上岸_高潮: () => marshShore('high') }
   for (const [k, f] of Object.entries(all)) {
     if (process.argv[2] && !process.argv[2].startsWith('--') && !k.includes(process.argv[2])) continue
     const rows = await f(), l = rows.flatMap((r) => r.feet.map((f) => f.mm).filter((v) => v !== null))

@@ -162,7 +162,9 @@ function pose(T, m) {
       const distance = jump * (rich ? 2.9 : 1.65)
       g.position.x -= Math.sin(m.head) * distance
       g.position.z += Math.cos(m.head) * distance
-      g.position.y += (rich ? 2.65 : 1.7) * (1 - u * u) + 0.38 * Math.sin(Math.PI * u)
+      const high = (rich ? 2.65 : 1.7) * (1 - u * u) + 0.38 * Math.sin(Math.PI * u)
+      g.position.y += high
+      if (sculpt) sculpt.air = high
       g.rotateX(0.34 * peak(t, 0, 0.47, 0.75))
     }
     const t = (m.sp === 'lynx' ? 2.9 : 1.6) - c.introT

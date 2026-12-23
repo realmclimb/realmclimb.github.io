@@ -377,6 +377,9 @@ export function bossMotion(T, m, skin) {
       plant(f, pivot, 0, 0, Math.max(-0.12, Math.min(0.12, gap)) * w)
     }
   }
+  // 夜鉤猞登場：原片落地後只有一隻腳碰地，另外三隻懸在半空一到五十公分，右鉤刨地時整隻還跟著滑。
+  // 落點排成一步一步：落地那一拍四腳一起踩住；右鉤舉起、貼著地皮往回刨、踩下；左後、左前各收一步，隨時至少兩隻腳撐著。
+  const entry = cat ? entrance(T, bones, skin) : null
   function restore() {
     if (cat) hips.position.copy(localHip)
     skin.geometry = original
@@ -590,10 +593,12 @@ export function bossMotion(T, m, skin) {
       f.anchor.copy(f.pending)
       f.anchor.y += dy
     }
+    entry?.(m, dt, floor, reset, api.air)
     lock(dt, floor, reset, load > 0 && !bankWalk && speedM < 1.9, bankWalk)
     fresh = false
   }
-  return { show, restore }
+  const api = { show, restore, air: 0 } // air：登場那一跳現在離地多高，由 boss_presence 給
+  return api
 }
 
 // 出水是另一個模型，複製端只讀 acts.emerge.getClip()。在複製前合入局部曲線。
@@ -617,6 +622,178 @@ export function prepareShore(T, m, tide = 'mid', clone) {
     return clone()
   } finally {
     mesh.geometry = geo
+  }
+}
+
+// 登場四隻腳的落點：腕（踝）在身體座標的 [左右, 前後]（公尺，前方是負），之後每一步是 [起, 到, 左右, 前後, 抬多高]，時間從現身起算（秒）
+const ENTRY = [
+  { at: [-0.94, -2.2], move: [2.52, 2.86, -0.43, -1.29, 0.2] },
+  { at: [0.77, -2.2], move: [1.84, 2.5, 0.42, -0.86, 0.05], rake: true },
+  { at: [-0.48, -0.39], move: [2.1, 2.46, -0.45, 1.2, 0.26] },
+  { at: [0.436, 0.42], move: [2.6, 2.88, 0.43, 0.96, 0.16] },
+]
+const TOUCH = 0.73, // 重踏落地
+  AIR = 0.45, // 還在半空就開始把四隻腳擺到落點
+  LIMP = 0.3 // 登場演完，腳交還給追擊動作的時間
+function entrance(T, bones, skin) {
+  const V = () => new T.Vector3(),
+    Q = () => new T.Quaternion(),
+    ease = (x) => ((x = sat(x)), x * x * (3 - 2 * x))
+  const rest = bones.map((b, i) => new T.Matrix4().copy(skin.skeleton.boneInverses[i]).invert()),
+    one = V(),
+    at = V(),
+    hip = V(),
+    turn = Q(),
+    inv = Q(),
+    pitch = Q(),
+    side = V().set(1, 0, 0),
+    axis = V().set(0, 1, 0),
+    m4 = new T.Matrix4()
+  const { position } = skin.geometry.attributes,
+    size = skin.getWorldScale(V()).x
+  let ground = Infinity
+  for (let i = 0; i < position.count; i++) ground = Math.min(ground, one.fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix).y)
+  // 靜止姿勢的腳是平的：腕的朝向、趾骨的彎度都從那裡拿，踩著時才整掌貼地
+  const local = (b) => {
+    const q = Q(), i = bones.indexOf(b), up = bones.indexOf(b.parent)
+    return q.setFromRotationMatrix(m4.extractRotation(rest[up])).invert().multiply(Q().setFromRotationMatrix(m4.extractRotation(rest[i])))
+  }
+  const feet = ENTRY.map((e, i) => {
+    const end = bones.find((b) => b.name === (i < 2 ? 'front' : 'rear') + 'Horselink' + (i % 2 ? 'R' : 'L')),
+      k = bones.indexOf(end),
+      toes = [],
+      pos = V().setFromMatrixPosition(rest[k])
+    end.traverse((b) => b !== end && b.isBone && toes.push({ b, q: local(b) }))
+    const knee = V().setFromMatrixPosition(rest[bones.indexOf(end.parent)]),
+      top = V().setFromMatrixPosition(rest[bones.indexOf(end.parent.parent)])
+    // 掌、爪外皮按小格取樣，量真正最低的地方：爪尖比掌墊低
+    const { skinIndex, skinWeight } = skin.geometry.attributes, own = new Set(), cells = new Map()
+    end.traverse((b) => own.add(bones.indexOf(b)))
+    for (let v = 0; v < position.count; v++) {
+      let n = 4 * v
+      for (let j = n + 1; j < 4 * v + 4; j++) if (skinWeight.array[j] > skinWeight.array[n]) n = j
+      if (!own.has(skinIndex.array[n])) continue
+      one.fromBufferAttribute(position, v).applyMatrix4(skin.bindMatrix)
+      if (one.y - ground > 0.09) continue
+      const key = [Math.round(one.x * 40), Math.round(one.z * 40)].join(), had = cells.get(key)
+      if (!had || one.y < had.y) cells.set(key, { y: one.y, b: bones[skinIndex.array[n]], p: one.clone().applyMatrix4(skin.skeleton.boneInverses[skinIndex.array[n]]) })
+    }
+    return {
+      ...e, end, front: i < 2, skin: [...cells.values()], upper: end.parent.parent, toes, flat: Q().setFromRotationMatrix(m4.extractRotation(rest[k])),
+      high: (pos.y - ground) * size, len: (pos.distanceTo(knee) + knee.distanceTo(top)) * size, want: V(), from: V(), to: V(), y: 0, bend: 0, yaw: 0, turn: 0, face: 0, set: false,
+    }
+  })
+  const a = V(), b = V(), d = V(), pole = V(), hint = V(), from = V(), to = V(), keep = Q()
+  function aim(o, x, y) {
+    o.parent.getWorldQuaternion(inv).invert()
+    o.quaternion.premultiply(pitch.setFromUnitVectors(x.applyQuaternion(inv).normalize(), y.applyQuaternion(inv).normalize()))
+    o.updateMatrixWorld(true)
+  }
+  // 兩節腿解到目標，腕的朝向不變。原片的腿常常拉得筆直，彎向要給提示：肘往後、膝往前
+  function reach(f, dx, dy, dz, w) {
+    const knee = f.end.parent
+    a.setFromMatrixPosition(f.upper.matrixWorld)
+    b.setFromMatrixPosition(knee.matrixWorld)
+    d.setFromMatrixPosition(f.end.matrixWorld)
+    f.end.getWorldQuaternion(keep)
+    const l = a.distanceTo(b), n = b.distanceTo(d)
+    pole.subVectors(b, a)
+    d.x += dx
+    d.y += dy
+    d.z += dz
+    d.sub(a)
+    const len = Math.max(Math.abs(l - n) + 0.002, Math.min(l + n - 0.002, d.length()))
+    d.normalize()
+    hint.set(0, 0, f.front ? -1 : 1).applyQuaternion(turn)
+    pole.addScaledVector(d, -pole.dot(d))
+    pole.multiplyScalar(1 - 0.85 * w).addScaledVector(hint.addScaledVector(d, -hint.dot(d)).normalize(), l * w)
+    const k = (l * l - n * n + len * len) / (2 * len)
+    pole.setLength(Math.sqrt(Math.max(0, l * l - k * k))).addScaledVector(d, k)
+    aim(f.upper, from.subVectors(b, a), to.copy(pole))
+    b.setFromMatrixPosition(knee.matrixWorld)
+    aim(knee, from.setFromMatrixPosition(f.end.matrixWorld).sub(b), to.copy(d).multiplyScalar(len).sub(pole))
+    f.end.quaternion.copy(knee.getWorldQuaternion(inv).invert()).multiply(keep)
+    f.end.updateMatrixWorld(true)
+  }
+  const lowest = (f, floor) => {
+    let low = Infinity
+    for (const o of f.skin) low = Math.min(low, one.copy(o.p).applyMatrix4(o.b.matrixWorld).y - floor(one.x, one.z))
+    return low
+  }
+  // 身體座標的落點轉到世界
+  const place = (out, [x, z], cx, cz, head) => out.set(cx + x * Math.cos(head) - z * Math.sin(head), 0, cz + x * Math.sin(head) + z * Math.cos(head))
+  let sag = 0, sink = 0, left = 0
+  return function step(m, dt, floor, reset, lift) {
+    const c = m.cb, g = m.g, on = c.introT > 0
+    if (reset || c.st === 'dead') {
+      left = sag = sink = 0
+      for (const f of feet) f.set = false
+    }
+    const t = 2.9 - (c.introT || 0)
+    if (on) left = LIMP
+    else left = Math.max(0, left - dt)
+    if ((on && t < TOUCH - AIR) || !left) {
+      sag = sink = 0
+      if (!on) for (const f of feet) f.set = false
+      return
+    }
+    // 交還時先直直提起來、再往原動作的位置移，不貼著地拖
+    const u = 1 - left / LIMP, w = on ? ease((t - TOUCH + AIR) / (AIR - 0.03)) : 1 - ease(u / 0.7), slide = on ? w : 1 - ease((u - 0.25) / 0.75)
+    g.updateMatrixWorld(true)
+    let far = 0
+    for (const f of feet) {
+      if (on) {
+        // 登場時身體還會轉向玩家：踩下的那一刻就把落點、掌的方向釘在地上，要跨到下一步才跟著身體轉
+        const air = t < TOUCH
+        if (air || !f.set) {
+          place(f.from, f.at, air ? g.position.x : m.X - 600, air ? g.position.z : 550 - m.Y, m.head)
+          f.yaw = m.head
+          f.set = true
+        }
+        f.y = air ? lift * 0.94 : 0 // 還在半空：腳跟著身體一起落下來，不先踩在地上等身體撞下去
+        f.bend = 0
+        f.want.copy(f.from)
+        f.face = f.yaw
+        const [a, b, dx, dz, up] = f.move, k = (t - a) / (b - a)
+        if (k > 0) {
+          if (k < 0.6) {
+            place(f.to, [dx, dz], m.X - 600, 550 - m.Y, m.head)
+            f.turn = m.head
+          }
+          const s = ease(f.rake ? (k - 0.42) / 0.5 : (k - 0.17) / 0.66)
+          f.want.lerp(f.to, s)
+          f.face += Math.atan2(Math.sin(f.turn - f.yaw), Math.cos(f.turn - f.yaw)) * s
+          if (k < 1) {
+            // 右鉤：先舉高，往下壓到離地幾公分，爪尖朝下往回刨
+            f.y = f.rake ? up + 0.26 * ease(k / 0.2) * (1 - ease((k - 0.24) / 0.18)) - up * (1 - ease(k / 0.08)) - up * ease((k - 0.9) / 0.1) : up * Math.sin(Math.PI * k) ** 1.2
+            f.bend = f.rake ? 0.5 * ease(k / 0.3) * (1 - ease((k - 0.8) / 0.2)) : 0.35 * Math.sin(Math.PI * sat((k - 0.18) / 0.62)) // 離地了才屈腕，不在地上搓
+          }
+        }
+      }
+      hip.setFromMatrixPosition(f.upper.matrixWorld)
+      const y = floor(f.want.x, f.want.z) + f.high + f.y, room = 0.985 * f.len, flat = Math.hypot(f.want.x - hip.x, f.want.z - hip.z)
+      if (on && f.y < 0.02) far = Math.max(far, hip.y - y - Math.sqrt(Math.max(0, room * room - flat * flat)))
+      f.goal = y
+    }
+    // 搆不到地就把身體放低一點，慢慢下、慢慢回
+    const pull = (Math.min(0.4, far) * w - sag) * 160 - sink * 25
+    sink += pull * dt
+    sag = Math.max(0, sag + sink * dt)
+    g.position.y -= sag
+    g.updateMatrixWorld(true)
+    for (const f of feet) {
+      hip.setFromMatrixPosition(f.upper.matrixWorld)
+      at.setFromMatrixPosition(f.end.matrixWorld)
+      f.end.parent.getWorldQuaternion(inv).invert()
+      turn.setFromAxisAngle(axis, Math.PI - f.face)
+      f.end.quaternion.slerp(inv.multiply(turn).multiply(pitch.setFromAxisAngle(side, f.bend)).multiply(f.flat), w)
+      for (const o of f.toes) o.b.quaternion.slerp(o.q, w * (1 - 0.8 * f.bend))
+      f.end.updateMatrixWorld(true)
+      reach(f, (f.want.x - at.x) * slide, (f.goal - at.y) * w, (f.want.z - at.z) * slide, w)
+      // 趾爪彎著的時候真正最低的是爪尖：照量到的高度補一次，不插進地裡
+      const low = lowest(f, floor), miss = on ? (f.y + 0.002 - low) * w : Math.max(0, 0.002 - low)
+      if (Math.abs(miss) > 0.001) reach(f, 0, miss, 0, w)
+    }
   }
 }
 
