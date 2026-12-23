@@ -79,7 +79,7 @@ for i in range(6):
     for tag,(p,q),(y0,y1) in (('f',(fx(cf[i]),fx(cf[i+1])),(ya,ya+w*.98)),('m',(fx(cm[i]),fx(cm[i+1])),(ya+w,yb-w)),('b',(bx(cb[i]),bx(cb[i+1])),(yb-w*.98,yb))):
         lo,hi=min(p,q)+.016,max(p,q)-.016;dz=rnd(.003)
         o=paver(lo,hi,y0+(.016 if tag!='f' else 0),y1-(.016 if tag!='b' else 0),CZ0+.01,CZ1+dz,{'f':-1,'m':0,'b':1}[tag]);TOP.append((lo,hi,y0,y1,tag))
-stone(cx0+.012,cx1-.012,ya+.09,yb-.09,CZ0+.03,CZ1-.021,b=.004,j=0)   # 縫底的苔泥，也是兩段相接處的承托層
+stone(cx0-.006,cx1+.006,ya+.06,yb-.06,CZ0+.03,CZ1-.021,b=.004,j=0)   # 縫底的苔泥，也是兩段相接處的承托層
 # 中央渦卷頂到蓋頂石：把蓋頂石前緣挖一個圓弧
 bpy.ops.mesh.primitive_cylinder_add(radius=39*S,depth=.36,location=(fx(378),ya,fz(145)),rotation=(math.pi/2,0,0),vertices=64)
 cut=bpy.context.object
