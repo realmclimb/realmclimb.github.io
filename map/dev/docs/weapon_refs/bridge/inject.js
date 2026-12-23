@@ -3,7 +3,7 @@ let t=await(await fetch(U+'bridge_base.mjs')).text();t=t.replace(/export \{ Shap
 const tl=new T.TextureLoader();tl.setCrossOrigin('anonymous');const [c,n,w]=await Promise.all(['bridge_stone.webp','bridge_stone_n.webp','bridge_timber.webp'].map(f=>tl.loadAsync(U+f)));c.anisotropy=n.anisotropy=w.anisotropy=4;
 const bump=B.relief(new Uint8Array(await(await fetch(U+'bridge_stone.bin')).arrayBuffer()),256,130);
 window.__AB?.forEach(m=>d.scene.remove(m));window.__AB=[];
-const sm=new T.MeshPhongMaterial({map:c,normalMap:n,color:0xdedad4,specular:0,shininess:0,side:T.DoubleSide}),wm=new T.MeshPhongMaterial({map:w,color:0xd9d2cc,specular:0,shininess:0,side:T.DoubleSide});
+const sm=new T.MeshPhongMaterial({map:c,normalMap:n,color:0xdedad4,specular:0,shininess:0,side:T.DoubleSide}),wm=new T.MeshPhongMaterial({map:w,specular:0,shininess:0,side:T.DoubleSide});
 const mesh=(S,m)=>{const g=new T.BufferGeometry();g.setAttribute('position',new T.Float32BufferAttribute(S.pos,3));g.setAttribute('uv',new T.Float32BufferAttribute(S.uv,2));g.setIndex(S.idx);g.computeVertexNormals();const o=new T.Mesh(g,m);o.castShadow=o.receiveShadow=true;d.scene.add(o);__AB.push(o)};
 const info=[];for(const [ax,ay,bx,by,wd,min] of list){const l=Math.hypot(bx-ax,by-ay),ux=(bx-ax)/l,uy=(by-ay)/l,nx=-uy,ny=ux,ta=Math.max(d.gridH(ax,ay),min)+.25,tb=Math.max(d.gridH(bx,by),min)+.25,top=q=>ta+(tb-ta)*Math.min(1,Math.max(0,q/l)),S=new B.Shape(),W=new B.Shape(),ext=[0,0];
  const gu=q=>Math.max(...[-1,-.5,0,.5,1].map(k=>d.gridH(ax+ux*q+nx*k*wd/2,ay+uy*q+ny*k*wd/2)));

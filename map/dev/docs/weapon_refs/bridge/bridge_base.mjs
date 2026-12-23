@@ -96,10 +96,10 @@ function log(S, A, B, r0, r1, { sides, ring, seed, wet = -1e9, v = 0, cap = fals
   const row = (t, name) => {
     const ids = [], jag = split && t === cut
     for (let i = 0; i <= sides; i++) {
-      const w = (i / sides) * 6.28318, q = i % sides, lump = 1 + 0.05 * Math.sin(w * 2 + seed + t * 5) + 0.045 * (rand(seed + q * 3.1 + Math.round(t * 97) * 0.77) - 0.5) + 0.03 * Math.sin(t * len * 2.3 + seed)
+      const w = (i / sides) * 6.28318 + spin, q = i % sides, lump = 1 + 0.05 * Math.sin(w * 2 + seed + t * 5) + 0.045 * (rand(seed + q * 3.1 + Math.round(t * 97) * 0.77) - 0.5) + 0.03 * Math.sin(t * len * 2.3 + seed)
       const r = lerp(r0, r1, t) * lump, off = jag ? (rand(seed + q * 7.7) - 0.5) * 0.24 : 0
       const p = add(add(add(A, axis, len * t + off), a, Math.cos(w) * r), b, Math.sin(w) * r)
-      ids.push(S.put(p[0], p[1], p[2], ...tex(name, bounce(i / sides + spin / 6.28318, 0, 1), v + len * t + off)))
+      ids.push(S.put(p[0], p[1], p[2], ...tex(name, i / sides, name === 'wet' && split ? len * (t - cut) + off + 0.02 : v + len * t + off)))
     }
     return ids
   }
