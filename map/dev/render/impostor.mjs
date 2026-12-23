@@ -114,7 +114,7 @@ function transition(material, band) {
   }
 }
 
-export async function createTreeCards(T, scene, capacity, url = new URL('./trees.png', import.meta.url).href) {
+export async function createTreeCards(T, scene, capacity, url = new URL('./trees.png?v=96c33782e6', import.meta.url).href) {
   const texture = await new T.TextureLoader().loadAsync(url)
   if (texture.image.width !== 1024 || texture.image.height !== 1024) {
     texture.dispose()
