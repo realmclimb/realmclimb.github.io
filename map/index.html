@@ -9655,7 +9655,7 @@ function heroFloor(x,y,h,near){
   if(Math.abs(dx*c.c+dy*c.s)<c.hl+PR&&Math.abs(dy*c.c-dx*c.s)<c.hw+PR)g=c.top
  }
  // 自己劇情裡躺著的木頭（主線 04 斷木、09 倒柱）：照實際外形踩，只有主角自己問得到，野獸與其他玩家不受影響
- const log=Math.max(window.__rescue?.floor?.(x,y)??-Infinity,window.__act2?.floor(x,y)??-Infinity)
+ const log=Math.max(globalThis.__rescue?.floor?.(x,y)??-Infinity,globalThis.__act2?.floor(x,y)??-Infinity)
  if(log>g&&log<=h+STEP)g=log
  return g
 }
@@ -9723,8 +9723,8 @@ function tryMove(nx,ny,near){
   if(!P.onG&&g>P.y+.25)return false
  }else if(g-P.y>1.3)return false
  // 倒柱比腳高出一階以上就是牆，照圓木身實際的粗細擋。從柱身上走下來、或載入晚到而已經在裡面：准往外、准沿著走，不准更深（a2Push 會一直往外推，不會停在裡面）
- const reach=P.y+(P.onG?.45:.25),deep=window.__act2?.pen(nx,ny,reach)
- if(deep>0){const was=window.__act2.pen(P.X,P.Y,reach);if(!(deep<was-1e-5||was>.03&&deep<Math.max(was+.004,.22)))return false}
+ const reach=P.y+(P.onG?.45:.25),deep=globalThis.__act2?.pen(nx,ny,reach)
+ if(deep>0){const was=globalThis.__act2.pen(P.X,P.Y,reach);if(!(deep<was-1e-5||was>.03&&deep<Math.max(was+.004,.22)))return false}
  const foot=!P.swim&&(P.onG||P.vy<=0&&P.y-g<1.2)?g:P.y
  const headBase=P.swim?Math.max(g,foot,waterAt(nx,ny)-SW_D):foot
  if(headBase+BODY>deckCeiling(nx,ny,headBase))return false
