@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { scene, spot, codeHint, checkCode, castHook, CODE, GATED, L7, PIN, LAT, shaftLen, stumpH, shaftR, fallenPose, heldPose, shaftCols, postPose, slackPath, bortPin, deckEdge, ROD, rodHeld, rodWithSid, rodLocal, rodPitch, hookFly, HOUSE, MILL, houseBase, houseWindow, houseToMap, millHub, millWindow, millBase, bladeLen } from './act2.mjs'
+import { scene, lampOn, spot, codeHint, checkCode, castHook, CODE, GATED, L7, PIN, LAT, shaftLen, stumpH, shaftR, fallenPose, heldPose, shaftCols, postPose, slackPath, bortPin, deckEdge, ROD, rodHeld, rodWithSid, rodLocal, rodPitch, hookFly, HOUSE, MILL, houseBase, houseWindow, houseToMap, millHub, millWindow, millBase, bladeLen } from './act2.mjs'
 const v = (quest, step, flags = {}, completed = []) => ({ quest, step, flags, completed })
 const ids = (s) => s.actors.map((a) => a.id + (a.pose ? ':' + a.pose : ''))
 test('暫代人物只在該段出現', () => {
@@ -509,7 +509,6 @@ test('06 先躲開會移除門前已載入的巡守和動畫，當面開箱保�
 // 12-23 製作人：任務結束後所有人都看到燈柱修好亮著，先救人或先穩燈的差別只留在博特的態度
 const ALL9 = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
 test('09 完成後：兩種選擇（含舊存檔）燈柱都立回原位、第七盞都亮；第六盞不亮，旗標不補寫；進行中照舊', async () => {
-  const { lampOn } = await import('./act2.mjs')
   for (const pick of ['bort', 'lamp', undefined]) {
     const flags = Object.freeze({ a2Priority: pick, a2West: true, a2East: true, a2Defeated: true, ...(pick === 'lamp' ? { lamp7: true } : {}) }), end = v(null, 0, flags, ALL9)
     assert.equal(scene(end).pillar, null); assert.deepEqual(scene(end).actors, [])
@@ -542,5 +541,31 @@ test('09 完成那一刻：倒柱模型、繩子、碰撞全部收掉，原燈�
     assert.ok(ACT1.lamps[6].ok.root.visible && gl[0].visible, pick + ' 原燈放回、亮著')
     assert.equal(PH.lamp[5].gl[0].visible, false, '第六盞照舊不亮')
   }
-  assert.match(html, /if\(f\.a2Priority==='bort'\)toast\('瓦登會的人連夜把第七盞的燈柱立了回去，燈又亮了。'\)/)
+})
+
+test('09 結尾的話：先救人多一句「連夜立了回去」，每一句都等前一句收掉才出來', () => {
+  const html = readFileSync(new URL('index.html', MAP), 'utf8'), tell = html.match(/a2Tell\((\[.*?！'\])\)\}\}\n/)[1]
+  const lines = (p) => Function('f', 'return ' + tell)({ a2Priority: p })
+  assert.deepEqual(lines('bort'), ['瓦登會的人連夜把第七盞的燈柱立了回去，燈又亮了。', '第二幕〈七燈舊渡〉完成，感謝試玩！'])
+  assert.deepEqual(lines('lamp'), ['第二幕〈七燈舊渡〉完成，感謝試玩！'])
+  const source = html.match(/function a2Tell\(.*\n/)[0], said = []
+  let tick, stopped = false
+  const env = { window: { RC_MODAL: true }, document: { hidden: false }, toast: (t) => said.push(t), setInterval: (f) => ((tick = f), 1), clearInterval: () => (stopped = true) }
+  const box = Function(...Object.keys(env), 'let toastNow="任務完成",toastQ=[];' + source + 'return{tell:a2Tell,show:(t)=>{toastNow=t}}')(...Object.values(env))
+  box.tell(lines('bort'))
+  tick(); box.show(''); tick(); assert.equal(said.length, 0, '提示還在、對話還開著：先不說')
+  env.window.RC_MODAL = false; tick(); box.show(said[0]); tick(); assert.equal(said.length, 1, '第一句還在畫面上')
+  box.show(''); tick(); assert.equal(said.length, 2); assert.ok(stopped)
+})
+
+test('重新整理：進度和模組晚到，第七盞直接亮、不響點燈聲；任務中點亮才響', () => {
+  const html = readFileSync(new URL('index.html', MAP), 'utf8'), source = html.slice(html.indexOf('const LAMPON=[];'), html.indexOf('function sigSync('))
+  const lamps = eval(html.match(/const LAMPS=(\[\[.*?\]\]);/)[1]), PH = { lamp: lamps.map(([x, y]) => ({ x, y, gl: [{ visible: false }] })) }
+  let rings = 0
+  const env = { LAMPS: lamps, PH, window: { RC_AUDIO: { play: () => rings++ } } }
+  const box = Function(...Object.keys(env), 'let A2M=null;' + source + 'return{sync:lampsSync,load:(m)=>{A2M=m}}')(...Object.values(env))
+  const old = v(null, 0, { a2Priority: 'bort', lamp2: true }, ALL9)
+  box.sync(undefined); box.sync(old); box.load({ lampOn }); box.sync(old)
+  assert.ok(PH.lamp[6].gl[0].visible && PH.lamp[1].gl[0].visible); assert.equal(rings, 0)
+  box.sync(v(null, 0, { ...old.flags, lamp3: true }, ALL9)); assert.equal(rings, 1)
 })
