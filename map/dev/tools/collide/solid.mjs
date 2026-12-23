@@ -65,7 +65,7 @@ export async function collect(w, { only, box = [0, 0, 1200, 1100], near: high = 
   const geo = g => { let s = cache.get(g); if (!s) cache.set(g, s = [coords(g), index(g)]); return s }
   const mesh = (key, g, m, x, y, bend) => add(key, ...geo(g), m, x ?? m.elements[12] + 600, y ?? 550 - m.elements[14], bend)
   scene.updateMatrixWorld(true)
-  const taken = new Set(w.bridgeOld), got = new Map()
+  const taken = new Set([...w.bridgeOld, ...w.rockLevels.map(r => r.near)]), got = new Map()
   // 高模讀完就丟，不進頁面的模型快取
   const fine = async n => {
     if (!got.has(n)) { const f = path.join(w.models, n + '.json'); if (existsSync(f)) { const r = (await globalThis.__w.model('m/' + n + '.json', readFileSync(f, 'utf8'))).scene; r.updateMatrixWorld(true); if (got.size > 6) got.clear(); got.set(n, r) } else got.set(n, null) }
@@ -97,7 +97,7 @@ export async function collect(w, { only, box = [0, 0, 1200, 1100], near: high = 
   for (const o of [...Object.values(w.treeFar), ...Object.values(w.treeNear)]) planted.add(o)
   const batch = new Map()
   for (const { tpl } of w.batches) tpl.traverse(o => { if (o.isMesh) batch.set(o.geometry.index, tpl.userData.asset) })
-  const src = new Map(w.scenerySets.map(s => [s.im, s.src])), rocks = new Map(w.rockLevels.map(r => [r.im, r.high])), I = new T.Matrix4()   // 散石照高畫質的外形量（低畫質少幾面，只會略小）   // 散石照高畫質的外形量（低畫質少幾面，只會略小）
+  const src = new Map(w.scenerySets.map(s => [s.im, s.src])), rocks = new Map(w.rockLevels.map(r => [r.im, r.near?.geometry || r.high])), I = new T.Matrix4()   // 散石照近看的 RK1～3 量   // 散石照近看的 RK1～3 量
   const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true }
   scene.traverse(o => {
     if (!o.isMesh || taken.has(o) || planted.has(o) || !seen(o)) return

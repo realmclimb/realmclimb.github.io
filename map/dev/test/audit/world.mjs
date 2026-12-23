@@ -70,6 +70,7 @@ async function cliffPlans(lib){
    await gateModels()
  }
  if(typeof canalModels==='function')await Promise.all([canalModels(),boardModels()])
+ if(typeof rockModels==='function')await rockModels()
  // 遊戲裡遠近模型都到齊才收掉簡單版；離線不串流，模型已放上的就當作到齊
  for(const p of PLACE)if(p.g&&FOOT.some(f=>f.asset===p.k))p.g.visible=false
  return {THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,CWSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
