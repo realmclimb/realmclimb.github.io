@@ -110,7 +110,7 @@ export const sheetVertex = `
 varying vec2 v;varying float y;
 void main(){v=uv;y=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`
 export const sheetFragment = field + `
-uniform float clock,ice,ground;
+uniform float clock,ice,ground,born;
 varying vec2 v;varying float y;
 // 回傳：離碎片邊界多近、這一片自己的亂數
 vec2 shard(vec2 p){
@@ -127,7 +127,7 @@ vec2 shard(vec2 p){
 void main(){
   float u=v.x,t=v.y,foot=smoothstep(ground+.01,ground+.24,y);   // 掃到地面那一段漸漸散掉，不會切出一條直線
   float n=fbm(vec3(t*7.-clock*1.6,u*3.2-clock*2.4,clock*1.3)),m=fbm(vec3(t*17.-clock*3.,u*7.+n*2.,clock*2.1));
-  float live=(1.-smoothstep(.18+.55*n,.62+.38*n,t))*foot;
+  float live=(1.-smoothstep(.18+.55*n,.62+.38*n,t))*foot*(1.-smoothstep(born*.45+.25*(n-.5),born*.97,t));   // 刀剛揮出來的那一端也要慢慢淡，不留直邊
   if(ice<.5){
     float edge=.70+.26*n;
     float body=smoothstep(.10+.5*t,.62,u+.32*(m-.5))*(1.-smoothstep(edge,edge+.10,u));

@@ -828,8 +828,8 @@ export function createContact(T,scene,low) {
         s.flow.x+=roll()*1.5-.75
         s.flow.y+=roll()*2
         s.flow.z+=roll()*1.5-.75
-        s.len=(ice?.085:.11)*(.45+1.1*roll())
-        s.width=s.len*(ice?.20:.075)
+        s.len=(ice?.075:.11)*(.35+1.25*roll())
+        s.width=s.len*(ice?.13:.075)
         s.life=.23+.19*roll()
       }
       if(phase==='drip'){

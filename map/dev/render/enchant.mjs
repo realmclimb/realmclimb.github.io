@@ -81,6 +81,7 @@ function ribbon(T, uniforms, quad) {
       points.needsUpdate=true
     }
     m.visible=n>1
+    if(uniforms.born)uniforms.born.value=n>1?Math.min(1,time[n-1]/length):1
     tongues.visible=m.visible && full && !uniforms.ice.value
     if(!m.visible)return
     if(tongues.visible){
@@ -349,7 +350,7 @@ export function createEnchantFX(T,scene,contact) {
   function slot(local){
     const base=new T.Vector3(),tip=base.clone()
     const u={clock:uniform(0),base:uniform(base),tip:uniform(tip),ice:uniform(0),
-      width:uniform(.032),level:uniform(0),pulse:uniform(0),vBase:uniform(base.clone()),vTip:uniform(tip.clone()),ground:uniform(-99)}
+      width:uniform(.032),level:uniform(0),pulse:uniform(0),vBase:uniform(base.clone()),vTip:uniform(tip.clone()),ground:uniform(-99),born:uniform(1)}
     const material=defines=>new T.ShaderMaterial({
       defines,uniforms:u,transparent:true,depthWrite:false,
       vertexShader:shader.bladeVertex,fragmentShader:shader.bladeFragment,
