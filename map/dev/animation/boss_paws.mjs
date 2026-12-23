@@ -1,0 +1,339 @@
+// 只處理最後一層蒙皮。量相同掌墊頂點的世界位移，用肩肘及腕骨的轉動吸收滑步。
+export function pawLock(T, m, skin, view) {
+  const { bones, boneInverses } = skin.skeleton
+  const { position, skinIndex, skinWeight } = view.attributes
+  const V = () => new T.Vector3(),
+    Q = () => new T.Quaternion()
+  const v = V(),
+    tmp = V(),
+    q = Q(),
+    inverse = Q(),
+    cross = V(),
+    force = V(),
+    mat = new T.Matrix3()
+  const g = m.g,
+    cat = m.sp === 'lynx'
+  const feet = [],
+    links = new Map()
+  for (const b of bones) {
+    if (!/Horselink[LR]$/.test(b.name)) continue
+    const f = {
+      root: b.parent.parent,
+      points: [],
+      edge: [],
+      joints: [],
+      now: V(),
+      target: V(),
+      end: b,
+      ori: Q(),
+      ankle: V(),
+      raw: V(),
+    }
+    for (let k = b; k !== f.root.parent; k = k.parent)
+      f.joints.push({ b: k, arm: V(), prev: Q(), weight: k === b ? 0.4 : 1 })
+    f.root.traverse((k) => {
+      if (/^(front|rear)(Foot|Toe|Horselink)/.test(k.name)) links.set(k, f)
+    })
+    links.set(b.parent, f)
+    feet.push(f)
+  }
+  const idx = skinIndex.array,
+    w = skinWeight.array,
+    morph = view.morphAttributes.position?.[0]
+  for (let i = 0; i < position.count; i++) {
+    let k = i * 4
+    for (let j = i * 4 + 1; j < i * 4 + 4; j++) if (w[j] > w[k]) k = j
+    const f = links.get(bones[idx[k]])
+    if (!f) continue
+    const parts = []
+    for (let j = i * 4; j < i * 4 + 4; j++)
+      if (w[j]) {
+        const inv = boneInverses[idx[j]],
+          x = V().fromBufferAttribute(position, i)
+        const y = morph ? V().fromBufferAttribute(morph, i).add(x).applyMatrix4(inv) : V()
+        x.applyMatrix4(inv)
+        if (morph) y.sub(x)
+        parts.push({ b: bones[idx[j]], x, y, w: w[j] })
+      }
+    const group = bones[idx[k]] === f.end.parent ? f.edge : f.points
+    group.push({ parts, at: V(), old: V(), was: false })
+  }
+  let floor, amount, limit
+  function project(s) {
+    const a = s.at.setScalar(0)
+    for (let j = 0; j < s.parts.length; j++) {
+      const r = s.parts[j]
+      a.addScaledVector(tmp.copy(r.x).addScaledVector(r.y, amount).applyMatrix4(r.b.matrixWorld), r.w)
+    }
+    return a.y - floor(a.x, a.z)
+  }
+  // 在原片已離地時，限角後可能讓腕部或小臂繞過地面。只用肢骨旋轉找回原有間隙。
+  function release(f) {
+    const height = Math.min(f.height, 0.032)
+    for (let pass = 0; pass < 16; pass++) {
+      let low = f.low,
+        point = f.bottom
+      for (const sample of f.edge) {
+        const y = project(sample)
+        if (y < low) {
+          low = y
+          point = sample.at
+        }
+      }
+      if (low >= height - 0.0003) break
+      const j = f.joints[cat ? 2 : 2 - (pass % 3)],
+        b = j.b
+      v.setFromMatrixPosition(b.matrixWorld).sub(point)
+      cross.set(v.z, 0, -v.x)
+      const d = cross.length()
+      if (d < 0.01) continue
+      b.parent.getWorldQuaternion(inverse).invert()
+      cross.divideScalar(d).applyQuaternion(inverse)
+      b.quaternion.premultiply(q.setFromAxisAngle(cross, Math.min(0.14, (height - low) / d)))
+      const turn = b.quaternion.angleTo(j.prev)
+      if (turn > limit) b.quaternion.slerp(j.prev, 1 - limit / turn)
+      b.updateMatrixWorld(true)
+      read(f, false)
+    }
+  }
+  // 掌墊仍著地時，小臂若碰地，就繞肩到支點的連線轉肘，保留支點。
+  function elbow(f) {
+    const b = f.root,
+      j = f.joints[2]
+    for (let pass = 0; pass < 5; pass++) {
+      let low = 0,
+        point
+      for (const sample of f.edge) {
+        const y = project(sample)
+        if (y < low) {
+          point = sample.at
+          low = y
+        }
+      }
+      if (!point) break
+      force.setFromMatrixPosition(b.matrixWorld)
+      v.subVectors(f.now, force).normalize()
+      cross.subVectors(point, force)
+      const gain = v.z * cross.x - v.x * cross.z
+      if (Math.abs(gain) < 0.015) break
+      b.parent.getWorldQuaternion(inverse).invert()
+      b.quaternion.premultiply(
+        q.setFromAxisAngle(v.applyQuaternion(inverse), Math.max(-0.05, Math.min(0.05, (0.002 - low) / gain))),
+      )
+      const turn = b.quaternion.angleTo(j.prev)
+      if (turn > limit) b.quaternion.slerp(j.prev, 1 - limit / turn)
+      b.updateMatrixWorld(true)
+      read(f, false)
+    }
+  }
+  function read(f, initial, bank) {
+    f.now.setScalar(0)
+    f.target.setScalar(0)
+    let count = 0,
+      low = Infinity
+    for (let i = 0; i < f.points.length; i++) {
+      const s = f.points[i],
+        a = s.at
+      const y = project(s)
+      if (y < low) f.bottom = a
+      low = Math.min(low, y)
+      s.on = Math.abs(y) < 0.0252
+      if (initial) {
+        s.fix = (s.was || (!bank && s.prior)) && s.on
+        s.ref = s.prior && s.on
+        s.prior = s.on
+      }
+      if (s.fix) {
+        f.now.add(a)
+        f.target.add(s.old)
+        count++
+      }
+    }
+    if (count) {
+      f.now.divideScalar(count)
+      f.target.divideScalar(count)
+    }
+    f.n = count
+    f.low = low
+    if (initial) f.height = low
+  }
+  // 阻尼最小平方法。解三階 JJᵀ，再以各骨到接觸中心的力臂還原局部旋轉。
+  function solve(f, keep) {
+    f.ankle.setFromMatrixPosition(f.end.matrixWorld).lerp(f.now, 1 - keep)
+    let xx = 0.003,
+      yy = 0.003,
+      zz = 0.003,
+      xy = 0,
+      xz = 0,
+      yz = 0
+    for (let i = 0; i < 3; i++) {
+      const j = f.joints[i],
+        r = j.arm.setFromMatrixPosition(j.b.matrixWorld).sub(f.ankle).negate()
+      const { x, y, z } = r,
+        k = j.weight
+      xx += k * (y * y + z * z)
+      yy += k * (x * x + z * z)
+      zz += k * (x * x + y * y)
+      xy -= k * x * y
+      xz -= k * x * z
+      yz -= k * y * z
+    }
+    mat.set(xx, xy, xz, xy, yy, yz, xz, yz, zz).invert()
+    force.copy(v).applyMatrix3(mat)
+    for (let i = 0; i < 3; i++) {
+      const j = f.joints[i],
+        b = j.b
+      b.parent.getWorldQuaternion(inverse).invert()
+      cross.crossVectors(j.arm, force).applyQuaternion(inverse)
+      const size = cross.length()
+      if (size > 1e-7)
+        b.quaternion.premultiply(
+          q.setFromAxisAngle(cross.divideScalar(size), Math.min(0.15, size * j.weight)),
+        )
+      const d = b.quaternion.angleTo(j.prev)
+      if (d > limit) b.quaternion.slerp(j.prev, 1 - limit / d)
+    }
+    if (keep) {
+      f.end.parent.getWorldQuaternion(inverse).invert().multiply(f.ori)
+      f.end.quaternion.slerp(inverse, keep)
+      const d = f.end.quaternion.angleTo(f.joints[0].prev)
+      if (d > limit) f.end.quaternion.slerp(f.joints[0].prev, 1 - limit / d)
+    }
+    f.root.updateMatrixWorld(true)
+    read(f, false)
+  }
+  const slack = cat ? 0.024 : 0.013
+  const drift = V(),
+    carry = V()
+  return function step(dt, ground, reset, turning, bank) {
+    const keep = cat || bank ? 0 : 0.29
+    floor = ground
+    amount = skin.morphTargetInfluences?.[0] || 0
+    limit = Math.min(cat ? 0.59 : 0.606, dt * (cat ? 35 : 36.3))
+    if (reset || turning || bank) drift.setScalar(0)
+    g.updateMatrixWorld(true)
+    carry.copy(drift).clampLength(0, dt * 2.4)
+    drift.sub(carry)
+    for (let i = 0; i < feet.length; i++) {
+      const f = feet[i]
+      if (keep) f.end.getWorldQuaternion(f.ori)
+      read(f, true, bank)
+      let changed = false
+      for (const j of f.joints) {
+        const b = j.b.quaternion,
+          d = b.angleTo(j.prev)
+        if (!reset && d > limit) {
+          b.slerp(j.prev, 1 - limit / d)
+          changed = true
+        }
+      }
+      if (changed) {
+        f.root.updateMatrixWorld(true)
+        read(f, false)
+        if (f.n < 3 && f.height > 0.0252 && !bank && !turning) release(f)
+      }
+      if (reset || turning || m.cb.introT > 0) f.n = 0
+    }
+    carry.setScalar(0)
+    let loaded = 0
+    for (const f of feet)
+      if (f.n >= 3 && f.now.distanceToSquared(f.target) > 0.00032) {
+        carry.add(f.target).sub(f.now)
+        loaded++
+      }
+    if (loaded && !bank) {
+      carry.y = 0
+      carry.divideScalar(loaded).sub(drift)
+      drift
+        .addScaledVector(carry, loaded === 1 && cat && m.cb.st === 'strike' ? 1 : 0.6)
+        .clampLength(0, cat ? 0.3 : 0.27)
+    }
+    const roll = !cat && m.cb.st === 'chase' ? (bank ? 0.014 : 0.02) : 0.012
+    // 固定本格接觸集合，不讓中間迭代因個別趾尖離地就放掉整掌。
+    for (let iter = 0; iter < (bank ? 7 : 9); iter++) {
+      let n = 0
+      carry.setScalar(0)
+      for (let i = 0; i < feet.length; i++) {
+        const f = feet[i]
+        if (f.n < 3) continue
+        v.subVectors(f.target, f.now).sub(drift)
+        v.y = 0
+        const d = v.length()
+        if (d < roll + 0.002 && Math.abs(f.height - f.low) < 0.0003) continue
+        if (d > roll) v.multiplyScalar(1 - roll / d)
+        else v.setScalar(0)
+        v.y = f.height - f.low
+        if (v.lengthSq() < 1e-6) continue
+        solve(f, keep)
+        v.subVectors(f.target, f.now).sub(drift)
+        v.y = 0
+        if (v.length() > roll + 0.004) {
+          carry.add(v)
+          n++
+        }
+      }
+      if (n && !bank) drift.addScaledVector(carry, 0.8 / n).clampLength(0, cat ? 0.33 : 0.32)
+    }
+    if (cat) for (const f of feet) if (f.n >= 3 && f.end.name.startsWith('front')) elbow(f)
+    // 沼背獸腕部保留原片角度後，只補償垂直誤差，回到原始掌底高度。
+    for (const f of feet)
+      if (keep && f.n >= 3) {
+        for (let i = 0; i < 4 && Math.abs(f.height - f.low) > 0.00015; i++) {
+          v.set(0, f.height - f.low, 0)
+          solve(f, 0)
+        }
+      }
+    // 用原片與實際接觸兩組相同頂點估算殘差。只移顯示根，下一格由 presence 還原。
+    if (!bank && !reset && !turning && !m.cb.introT) {
+      for (const f of feet) {
+        f.saved = 0
+        f.raw.setScalar(0)
+        f.now.setScalar(0)
+        f.target.setScalar(0)
+        f.n = 0
+        for (let k = 0; k < f.points.length; k++) {
+          const s = f.points[k]
+          if (s.ref) {
+            f.raw.add(s.old).sub(s.at)
+            f.saved++
+          }
+          if (s.on && s.was) {
+            f.now.add(s.at)
+            f.target.add(s.old)
+            f.n++
+          }
+        }
+        if (f.n) {
+          f.now.divideScalar(f.n)
+          f.target.divideScalar(f.n)
+        }
+        if (f.saved) f.raw.divideScalar(f.saved)
+      }
+      for (let i = 0; i < 4; i++) {
+        for (const f of feet)
+          if (f.n >= 3 || (keep && f.saved >= 3)) {
+            v.subVectors(f.target, f.now)
+            if (keep && f.saved >= 3) v.lerp(f.raw, f.n >= 3 ? 0.56 : 1)
+            v.sub(drift)
+            v.y = 0
+            const d = v.length()
+            if (d > slack) drift.addScaledVector(v, 1 - slack / d).clampLength(0, cat ? 0.37 : 0.39)
+          }
+      }
+    }
+    const x = g.position.x,
+      z = g.position.z
+
+    g.position.y += floor(x + drift.x, z + drift.z) - floor(x, z)
+    g.position.add(drift)
+    for (let i = 0; i < feet.length; i++) {
+      const f = feet[i]
+      for (const j of f.joints) j.prev.copy(j.b.quaternion)
+      for (let k = 0; k < f.points.length; k++) {
+        const s = f.points[k]
+        s.was = s.on
+        s.old.copy(s.at).add(drift)
+      }
+    }
+  }
+}

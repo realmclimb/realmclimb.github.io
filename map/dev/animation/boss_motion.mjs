@@ -1,3 +1,4 @@
+import { pawLock } from './boss_paws.mjs'
 import reactions from './boss_reactions.mjs'
 import shoreStep from './shore_step.mjs'
 // 只在首領顯示層使用。幀首先退回原骨架與原始權重，碰撞及膠囊量測看不到此層。
@@ -49,6 +50,7 @@ export function bossMotion(T, m, skin) {
   if (bones.length !== data.names.length || bones.some((b, i) => b.name !== data.names[i])) return null
   const original = skin.geometry,
     view = surface(T, original, data)
+  const lock = pawLock(T, m, skin, view)
   const Q = () => new T.Quaternion(),
     V = () => new T.Vector3()
   const q = Q(),
@@ -351,6 +353,10 @@ export function bossMotion(T, m, skin) {
     skin.geometry = original
     for (let i = 0; i < joints.length; i++) joints[i].b.quaternion.copy(joints[i].raw)
   }
+  const incline = Q(),
+    normal = V(),
+    slope = V()
+  let shoreWeight = 0
   function show(dt, floor, discontinuous) {
     const c = m.cb,
       M = c.moves?.[c.mv],
@@ -441,18 +447,36 @@ export function bossMotion(T, m, skin) {
       j.end.slerp(j.a, Math.min(b + (1 - b) * preserve, (dt * (j.leg ? 24 : 18)) / Math.max(1e-5, d)))
       rot.copy(j.end)
     }
+    // 以四肢跨度量岸坡法線。改變受力方向時保留上一格的傾角，避免水陸標籤切換造成跳動。
+    if (!cat) {
+      const x = g.position.x,
+        z = g.position.z
+      normal
+        .set(floor(x - 0.9, z) - floor(x + 0.9, z), 0, floor(x, z - 0.9) - floor(x, z + 0.9))
+        .clampLength(0, 1.65)
+      normal.y = 1.7
+      normal.normalize()
+      slope.lerp(normal, reset ? 1 : 1 - Math.exp(-dt * 10)).normalize()
+      tmp.copy(vertical).applyQuaternion(g.quaternion)
+      q.setFromUnitVectors(tmp, slope)
+      const blend = sat((0.9999 - slope.y) * 50) * sat((3.2 - speedM) * 0.8)
+      shoreWeight += ((moving ? blend : 0) - shoreWeight) * (reset ? 1 : 1 - Math.exp(-dt * 15))
+      incline.identity().slerp(q, shoreWeight)
+    }
+    const bankWalk = !cat && moving && speedM < 3.2 && slope.y < 0.98
     if (!cat) shortSteps(dt, moving, reset, yaw, reverse, speedM)
-    if (!cat && load) {
-      const limit = dt * (backSpeed > 0.2 ? 8 : 8.4)
+    if (!cat && (load || bankWalk) && !reset) {
+      const limit = dt * (bankWalk ? 2.1 : backSpeed > 0.2 ? 8 : 8.4)
       for (const j of joints)
         if (j.leg) {
           const turn = j.shown.angleTo(j.b.quaternion)
           if (turn > limit) j.b.quaternion.slerp(j.shown, 1 - limit / turn)
         }
     }
+    if (!cat) g.quaternion.premultiply(incline)
     let h = clearance(floor, 1)
     // 轉向首格若仍踩著舊掌墊，先消去超出承重範圍的橫向速度，再按新的接觸面交接。
-    if (!cat && load) {
+    if (!cat && load && !bankWalk) {
       let shifted = false
       for (const f of feet) {
         if (f.id < 0 || f.h - h > 0.03) continue
@@ -489,7 +513,7 @@ export function bossMotion(T, m, skin) {
     if (
       stick(
         reset,
-        dead || (land && !retreat) || (retreat > 0 && retreat < 1) || tuck > 0.05,
+        bankWalk || dead || (land && !retreat) || (retreat > 0 && retreat < 1) || tuck > 0.05,
         dt,
         floor,
         support,
@@ -522,7 +546,7 @@ export function bossMotion(T, m, skin) {
       dy += 0.049 * Math.sin(retreat * Math.PI)
     }
     if (!cat) {
-      if (load) dy = 0.002 - h
+      if (load || bankWalk) dy = 0.002 - h
       for (const j of joints) if (j.leg) j.shown.copy(j.b.quaternion)
     }
     g.position.y += dy
@@ -533,6 +557,7 @@ export function bossMotion(T, m, skin) {
       f.anchor.copy(f.pending)
       f.anchor.y += dy
     }
+    lock(dt, floor, reset, load > 0 && !bankWalk && speedM < 1.9, bankWalk)
     fresh = false
   }
   return { show, restore }
