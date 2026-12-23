@@ -39,6 +39,7 @@ export function createRescue(env) {
 
   function load() {
     if (M || failed) return
+    env.log()   // 斷木跟著先載，撞台那一刻才不會空著
     loading ??= env.load().then((m) => { M = m }).catch((e) => { failed = true; console.log('rescue load fail', e.message) })
   }
   const walker = (n) => env.walker(n)
@@ -136,9 +137,9 @@ export function createRescue(env) {
     const u = cut ? 1 : Math.min(1, dt * 4)
     CINE.X += (mx - CINE.X) * u; CINE.Y += (my - CINE.Y) * u; CINE.z += (g.y + 0.95 - CINE.z) * u
     CINE.from[0] += (e[0] - CINE.from[0]) * u; CINE.from[1] += (e[1] - CINE.from[1]) * u; CINE.from[2] = z
-    // 交還給玩家的跟隨鏡頭也看得到他們：往左偏半弧度，鏡頭才不會退到觀測台裡
+    // 交還給玩家的跟隨鏡頭也看得到他們：往左偏 40 度，鏡頭才不會退到觀測台旁邊、被柱子擋住半個畫面
     P.head = Math.atan2(ux, uy)
-    cam.yaw = P.head - 0.5
+    cam.yaw = P.head - 0.7
   }
   function hold(on) { env.hold(on) }
 

@@ -259,3 +259,27 @@ test('對圖的紙不管視窗多大都放得下：左邊或上方挑放得大�
       assert.ok(l.h >= 300, '字看得清楚 ' + at)
     }
 })
+
+const AT43 = () => new Map([['k1', JSON.stringify({ version: 1, quest: '04', step: 3, count: 0, flags: { obsBroken: true }, completed: ['01', '02', '03'] })]])
+for (const [reply, pick] of [['救人', 1], ['守燈', 0]])
+  test(`${reply}：演到任何一刻重新整理，都直接接到打夜鉤猞——不重演、不鎖操作、兩人在照護廊、斷木躺在地上`, async () => {
+    const shot = async (sec) => {
+      const g = open(AT43(), [584, 346.5]); await g.settle(1)
+      for (let i = 0; g.q.view().step === 3 && i < 9; i++) g.q.confirm(g.q.view().dialog.choices.length ? pick : undefined)
+      await g.run(sec)
+      const b = open(new Map(g.disk), [g.P.X, g.P.Y], { late: sec % 2 ? 2 : 0, tab: new Map(g.tab) }); await b.settle(5)
+      const s = b.see(); assert.equal(b.api.rsc().st.then, null); return s
+    }
+    const want = await shot(0.1)
+    assert.ok(want.任務.startsWith('04.4') && want.露米.在哪 === 'ward' && want.蓋文.在哪 === 'ward' && want.斷木 === '躺在地上' && want.夜鉤猞 === '任務中' && !want.鎖住操作 && !want.演出中 && want.鏡頭 === '跟著主角', JSON.stringify(want))
+    for (const sec of [0.5, 1, 2, 3, 4.5, 6, 9, 13]) { const s = await shot(sec); for (const k of ['任務', '觀測台', '斷木', '夜鉤猞', '鎖住操作', '演出中', '鏡頭', '介面', '露米', '蓋文']) assert.deepEqual(s[k], want[k], `演到 ${sec} 秒 ${k}`) }
+  })
+
+test('模型還在載入就再按一次重新整理：最後看到的一樣', async () => {
+  for (const cutAt of [0.1, 0.6, 1.5, 2.1]) {
+    const disk = AT43(), tab = new Map(), once = open(new Map(disk), [584, 346.5]); await once.settle(6)
+    const half = open(disk, [584, 346.5], { late: 2, tab }); await half.settle(cutAt)
+    const g = open(disk, [584, 346.5], { late: 2, tab }); await g.settle(8)
+    same(once.see(), g.see(), '載入 ' + cutAt + ' 秒時重新整理')
+  }
+})
