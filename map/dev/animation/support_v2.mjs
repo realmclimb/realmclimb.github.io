@@ -17,6 +17,7 @@ function pads(T, skin, human) {
     if (!sum) continue
     samples.push({
       k,
+      side: name.includes('Right') ? 1 : 0,
       sum,
       rest: new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix),
     })
@@ -43,7 +44,7 @@ export function support(T, skin, human) {
     inv = new T.Quaternion()
   const frame = new T.Matrix4()
   const source = wolfPads.get(position) || pads(T, skin, human)
-  for (const { k, sum, rest } of source) {
+  for (const { k, sum, rest, side } of source) {
     for (let j = k; j < k + 4; j++) {
       const b = idx[j]
       if (w[j] && !mats[b]) {
@@ -53,6 +54,7 @@ export function support(T, skin, human) {
     }
     samples.push({
       k,
+      side,
       sum,
       rest,
       p: new T.Vector3(),
@@ -62,6 +64,8 @@ export function support(T, skin, human) {
     })
   }
 
+  // 人物換步時分腳追蹤同一批足底頂點，原本的整體補高與坡面判斷不變。
+  const steps = human ? [new T.Vector3(), new T.Vector3()] : null
   let dx = 0,
     dz = 0,
     lift = 0,
@@ -72,6 +76,10 @@ export function support(T, skin, human) {
   }
   // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
   function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18, correctionRate = 2.8) {
+    if (steps) {
+      steps[0].set(0, 0, 0)
+      steps[1].set(0, 0, 0)
+    }
     if (!samples.length) return
     group.updateMatrixWorld(true)
     frame.multiplyMatrices(skin.matrixWorld, skin.bindMatrixInverse)
@@ -125,6 +133,12 @@ export function support(T, skin, human) {
         z += (p.z - s.z) * a
         weight += a
       }
+      if (steps && valid && plant && gap <= 0.02 && s.gap <= 0.02) {
+        const b = steps[s.side]
+        b.x += p.x - s.x
+        b.z += p.z - s.z
+        b.y++
+      }
       s.x = p.x
       s.z = p.z
       s.gap = gap
@@ -151,6 +165,10 @@ export function support(T, skin, human) {
     }
     offset.set(dx, lift + rise, dz).applyQuaternion(inv.copy(group.quaternion).invert()).divide(group.scale)
     model.position.add(offset)
+    if (steps) for (const b of steps) {
+      if (b.y < 4) b.set(0, 0, 0)
+      else b.set(b.x / b.y + dx - oldX, 1, b.z / b.y + dz - oldZ)
+    }
   }
-  return { reset, solve }
+  return { reset, solve, steps }
 }

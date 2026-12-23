@@ -84,3 +84,41 @@ for (const sex of ['m', 'f']) {
     }
   })
 }
+
+for (const sex of ['m', 'f']) {
+  test(sex + ' 一般跳躍抬膝相位突進時，八格內追上原姿勢並保留原軌', () => {
+    const { act, bones } = rig(sex)
+    const left = bones[parts.indexOf('LeftUpLeg')]
+    const prev = left.quaternion.clone(),
+      src = prev.clone()
+    const p = { head: 0, onG: false }
+    for (let i = 0; i < 31; i++) {
+      act.restore()
+      const angle = i < 15 ? 0 : 77.75
+      src.setFromAxisAngle(new T.Vector3(1, 0, 0), T.MathUtils.degToRad(angle))
+      left.quaternion.copy(src)
+      act.sample(1 / 60, p, {}, 'MH_JUMP_AIR', true)
+      assert.ok(prev.angleTo(left.quaternion) < T.MathUtils.degToRad(35))
+      if (i >= 22) assert.ok(src.angleTo(left.quaternion) < 1e-6)
+      prev.copy(left.quaternion)
+    }
+    act.restore()
+    assert.ok(src.angleTo(left.quaternion) < 1e-6)
+  })
+  test(sex + ' 倒下時只在右手持一般劍且有擦碰的身體調腕，下一格還原', () => {
+    for (const draw of [false, true]) {
+      const { act, bones } = rig(sex)
+      const palm = bones[parts.indexOf('RightHand')],
+        orig = palm.quaternion.clone()
+      const c = { dead: true, sword: { parent: draw ? palm : null } }
+      for (let i = 0; i <= 20; i++) {
+        act.sample(1 / 60, { onG: true }, c, 'Death_A', true)
+        const angle = palm.quaternion.angleTo(orig)
+        if (!draw || sex === 'm' || i >= 16) assert.ok(angle < 1e-6)
+        else if (i === 7 || i === 8) assert.ok(Math.abs(angle - 0.15) < 1e-6)
+        act.restore()
+        assert.ok(orig.angleTo(palm.quaternion) < 1e-6)
+      }
+    }
+  })
+}
