@@ -21,65 +21,78 @@
   motion.bind(heroRoot, flat)
   const links = globalThis.heroTestLinks
   // 固定攻擊時鐘，直接取控制器的出招、命中和反擊資料。保留前一段尾格作為下一段的起始。
-  const plan = links
+  const turns = globalThis.heroTestTurns
+  const plan = turns
     ? {
-        idle: 48,
-        run: 40,
-        vault: 38,
-        release: 21,
-        one: 24,
-        two: 23,
-        three: 39,
-        charge: 34,
-        heavy: 40,
-        restart: 24,
-        guard: 24,
-        counter: 31,
-        lower: 22,
-        interrupted: 10,
-        hurt: 18,
-        retry: 24,
-        settle: 30,
-        swim: 58,
-        tread: 68,
-        resume: 48,
-        shore: 55,
-        wade: 45,
-        beach: 52,
-      }
-    : {
         idle: 60,
-        start: 16,
-        walk: 88,
-        run: 80,
-        sprint: 72,
-        curve: 64,
-        stop: 42,
-        pivot: 48,
-        jump: 63,
-        rest: 28,
-        roll: 34,
-        recover: 40,
-        guard: 40,
-        lower: 32,
-        one: 24,
-        two: 23,
-        three: 39,
-        release: 35,
-        charge: 60,
-        heavy: 40,
-        settle: 32,
-        hurt: 18,
-        rebound: 43,
-        down: 172,
-        revive: 63,
-        swim: 96,
-        shore: 54,
-        rope: 180,
-        exit: 38,
-        gather: 112,
-        end: 32,
+        left: 48,
+        right: 48,
+        walk: 72,
+        run: 65,
+        reverse: 55,
+        jog: 50,
+        again: 52,
+        halt: 45,
       }
+    : links
+      ? {
+          idle: 48,
+          run: 40,
+          vault: 38,
+          release: 21,
+          one: 24,
+          two: 23,
+          three: 39,
+          charge: 34,
+          heavy: 40,
+          restart: 24,
+          guard: 24,
+          counter: 31,
+          lower: 22,
+          interrupted: 10,
+          hurt: 18,
+          retry: 24,
+          settle: 30,
+          swim: 58,
+          tread: 68,
+          resume: 48,
+          shore: 55,
+          wade: 45,
+          beach: 52,
+        }
+      : {
+          idle: 60,
+          start: 16,
+          walk: 88,
+          run: 80,
+          sprint: 72,
+          curve: 64,
+          stop: 42,
+          pivot: 48,
+          jump: 63,
+          rest: 28,
+          roll: 34,
+          recover: 40,
+          guard: 40,
+          lower: 32,
+          one: 24,
+          two: 23,
+          three: 39,
+          release: 35,
+          charge: 60,
+          heavy: 40,
+          settle: 32,
+          hurt: 18,
+          rebound: 43,
+          down: 172,
+          revive: 63,
+          swim: 96,
+          shore: 54,
+          rope: 180,
+          exit: 38,
+          gather: 112,
+          end: 32,
+        }
   // 額外重播惠斯崖原路徑，不縮短三版共同的 180 格短繩測試。
   const line = globalThis.heroTestCliff
   const route = line ? ROPES[0] : null
@@ -126,9 +139,9 @@
           if (key === 'vault') v = 0
         }
         const want =
-          key === 'walk' || key === 'start'
+          key === 'walk' || key === 'start' || key === 'jog'
             ? 3.05
-            : key === 'run'
+            : key === 'run' || key === 'again' || key === 'reverse'
               ? 5.4
               : key === 'sprint' || key === 'curve'
                 ? 10.52
@@ -136,8 +149,15 @@
         v = want > v ? Math.min(want, v + 30 * dt) : Math.max(want, v - 38 * dt)
         if (key === 'pivot') P.head += (Math.min(1, Math.max(0, 24 - i)) * Math.PI) / 24
         if (key === 'curve') P.head += Math.PI / 64
-        P.X += Math.sin(P.head) * v * dt
-        P.Y += Math.cos(P.head) * (v + kick) * dt
+        // 轉身重播保留即時移動方向，面向才逐格追上。轉身前後均使用同一組座標。
+        const dir = turns
+          ? key === 'left' || ['reverse', 'jog', 'again', 'halt'].includes(key)
+            ? Math.PI
+            : 0
+          : P.head
+        if (turns) P.head += Math.atan2(Math.sin(dir - P.head), Math.cos(dir - P.head)) * Math.min(1, dt * 16)
+        P.X += Math.sin(dir) * v * dt
+        P.Y += Math.cos(dir) * (v + kick) * dt
         kick *= Math.exp(-9 * dt)
         if (v > 0.1) {
           const run = want > 4 || (!want && v > 4.6)

@@ -1,3 +1,4 @@
+import { turningFeet } from './hero_pivot.mjs'
 import { swordLinks, waterLinks } from './hero_links.mjs'
 import { settling } from './hero_rework.mjs'
 import { baseAction } from './hero_action.mjs'
@@ -112,6 +113,10 @@ function contactArc(T, root, shoulder) {
 
 function player(T, root, skin, floor) {
   const sword = swordLinks(T, root), water = waterLinks(T, skin)
+  const gait = turningFeet(T, root)
+  let runningTurn = 0,
+    footTurn = 0,
+    travel = false
   const brake = settling(T, root, skin)
   let state, clipName, unoccupied, shore = 0
   const action = baseAction(T, root, skin)
@@ -169,6 +174,8 @@ function player(T, root, skin, floor) {
     prev = x = undefined
     followArm(0, null)
     sword?.reset()
+    gait?.reset()
+    runningTurn = footTurn = 0
     followDash(0, false)
     lastStrike = null
     reaction = lean = bank = speed = brace = load = headLag = 0
@@ -257,7 +264,19 @@ function player(T, root, skin, floor) {
     // 一般轉身走最短弧，先轉頭再帶動胸口。出刀時在命中前對準，翻滾直接依蹬地方向。
     const err = arc(P.head - yaw)
     const dash = roll && c.dodge.t < 0.085
-    const turn = clamp(err, dt * (dash ? 38 : atk || cast ? 26 : 11))
+    const still =
+      !c.weaponFX && !guard && !atk && !cast && !roll && !recoil && v < 0.1 &&
+      (name === 'MH_IDLE0' || name === 'MH_IDLE' || name === 'Idle' || name === 'Sword_Idle')
+    travel = !c.weaponFX && v > 0.1 && (name === 'MH_WALK' || name === 'MH_RUN')
+    // 急轉要在下一隻腳落地前完成大半換向。只改模型偏航，不改角色面向、移動或出招。
+    const yawRate = still
+      ? 5.2
+      : travel && name === 'MH_RUN'
+        ? 11 + 6 * T.MathUtils.smoothstep(Math.abs(err), 0.25, 1.25)
+        : 11
+    const turn = clamp(err, dt * (dash ? 38 : atk || cast ? 26 : yawRate))
+    footTurn = still ? turn : 0
+    runningTurn = travel && Math.abs(err) > 0.36 ? 0.32 : Math.max(0, runningTurn - dt)
     yaw += turn
     if ((roll && !dash) || c.hurt || guard || hit <= 0.065) yaw = P.head
     const lag = arc(P.head - yaw)
@@ -381,6 +400,9 @@ function player(T, root, skin, floor) {
     if (mining) brake.apply(dt, clipName, state, unoccupied)
     feet.solve(group, root, dt, surface, height, planted, low, ramp, undefined, shore > 0 ? 1.5 : 2.8)
     if (!mining) brake?.apply(dt, clipName, state, unoccupied)
+    if (unoccupied && !ramp && !state.weaponFX && (travel || footTurn || gait?.turning)) {
+      gait?.apply(dt, group, feet.steps, footTurn, travel, runningTurn > 0, clipName === 'MH_WALK')
+    } else gait?.reset()
     // 後撤的碰撞位移首格最快。蹬地時上身略滯後，落地前收回。方向與距離由原本閃避決定。
     if (retreat) {
       const t = retreat.t / retreat.G.dur

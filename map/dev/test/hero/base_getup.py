@@ -113,7 +113,7 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
     )
 
     # 懸繩軸沿向上與向前的合成方向，掌心對握。換手時張開並繞外側。
-    def climb(i):
+    def climb(i, descending=False):
         t = i * math.tau / 80
         W = {"Hips": idle["Hips"].copy()}
         W["Hips"] = rot(0.002, 0, 0.29) @ W["Hips"]
@@ -146,6 +146,17 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
                     1 - b * b * (1.5 - 0.5 * b)
                 )
             pull = -math.copysign(1.94 * reach_y, u)
+            if descending:
+                # 下降採交疊制動。兩掌貼住同一繩，在交替握緊後才讓卸力手繞到外側。
+                # 大部分時間引繩滑降，中間 0.30 m 真正鎖住繩上的點。
+                a = min(1.0, max(0.0, (v - 0.05) / 0.012))
+                b = min(1.0, max(0.0, (v - 0.062) / 0.438))
+                pull = -math.copysign(
+                    3 * min(v, 0.05) + 0.036 * (a - 0.5 * a * a), u
+                ) * (1 - b * b * (3 - 2 * b))
+                release = min(1.0, max(0.0, (v - 0.28) / 0.22))
+                free = 0.52 * release * release * (3 - 2 * release)
+                p *= 0.48
             reach(
                 W,
                 s,
@@ -153,9 +164,11 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
                 (0.64 * sign, 0, 1),
                 True,
             )
-            y = (1.04 if sex == "f" else 0.99) + pull * math.cos(pitch)
+            y = (
+                (1.04 if sex == "f" else 0.99) + (-0.036 if descending else 0)
+            ) + pull * math.cos(pitch)
             z = (0.301 if sex == "f" else 0.318) + (
-                y - (1.04 if sex == "f" else 0.99)
+                y - ((1.04 if sex == "f" else 0.99) + (-0.036 if descending else 0))
             ) * math.tan(pitch)
             pad = (
                 (0.1076 if sign > 0 else 0.1006)
@@ -237,6 +250,8 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
             rows.append([round(x * 10000) for x in row])
         return rows
 
+    if out.name == "hero_descent_keys.mjs":
+        return None, record([(i, climb(i, True)) for i in range(80)], 80)
     return record(
         [
             (0, down),
@@ -255,5 +270,8 @@ with out.open("w") as f:
     f.write("// Blender 4.3，base_getup.py 生成，髖位置與關節旋轉以萬分之一為單位。\n")
     for sex in "mf":
         up, rope = build(sex, edit)
-        export(f, "up" + sex, up)
-        export(f, "grasp" + sex, rope)
+        if up is not None:
+            export(f, "up" + sex, up)
+            export(f, "grasp" + sex, rope)
+        else:
+            export(f, "brake" + sex, rope)

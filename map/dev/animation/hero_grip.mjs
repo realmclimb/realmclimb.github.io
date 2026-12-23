@@ -1,6 +1,21 @@
 // 握繩在 gripTick 之後，下一格混合前完整還原。使用各手自己的靜止骨架。
-// 左右手相差半週，握指完全閉合的區間必須與鎖點一致。
+// 左右手相差半週，上行定點抓握，下行在換手間保留制動手。
+export function cableHeight(female, up) {
+  return (female ? 1.04 : 0.99) - (up ? 0 : 0.036)
+}
 export const cableStride = 1.94
+export const descentStride = 3
+// 下降沿繩制動。兩手交接有 6% 週期的重疊，扣住和停止沿繩移動是兩件事。
+export const brakeHalf = 0.28
+export function brakeDistance(x) {
+  const v = Math.abs(x)
+  const a = Math.min(1, Math.max(0, (v - 0.05) / 0.012))
+  const b = Math.min(1, Math.max(0, (v - 0.062) / 0.438))
+  return (
+    Math.sign(x) * (descentStride * Math.min(v, 0.05) + 0.036 * (a - 0.5 * a * a)) * (1 - b * b * (3 - 2 * b))
+  )
+}
+const brakeClosed = Math.cos(brakeHalf * 2 * Math.PI)
 const hold = 0.076
 const closed = Math.cos(hold * 2 * Math.PI)
 export function climbingHands(T, skin) {
@@ -31,14 +46,16 @@ export function climbingHands(T, skin) {
     for (let i = 0; i < fingers.length; i++) fingers[i].bone.quaternion.copy(fingers[i].save)
     active = false
   }
-  function apply(weight, t) {
+  function apply(weight, t, descent = false) {
     if (weight <= 0) return
     active = true
     const swing = Math.sin(t * Math.PI * 2)
     for (let i = 0; i < fingers.length; i++) {
       const { bone, sign, rest, axis, rad, thumb, save } = fingers[i]
       save.copy(bone.quaternion)
-      const open = 1 - T.MathUtils.smoothstep(sign * swing, 0.15, closed)
+      const open = descent
+        ? 1 - T.MathUtils.smoothstep(sign * swing, -0.97, brakeClosed)
+        : 1 - T.MathUtils.smoothstep(sign * swing, 0.15, closed)
       tmp.setFromAxisAngle(axis, rad * (1 - (thumb ? 0.17 : 0.73) * open * open)).premultiply(rest)
       bone.quaternion.slerp(tmp, weight)
     }
@@ -71,10 +88,18 @@ export function ropeLock(T, root, female) {
     q.setFromUnitVectors(from.applyQuaternion(r).normalize(), to.applyQuaternion(r).normalize())
     node.quaternion.premultiply(q).normalize()
   }
-  function place(hand, amount) {
+  const palm = q.clone(),
+    frame = new T.Matrix4(),
+    outer = V()
+  function place(hand, amount, descending) {
     const fore = hand.parent,
       arm = fore.parent
     hand.getWorldQuaternion(keep)
+    if (descending) {
+      // 由斜繩建立掌心座標，進出繩時也不讓待機混合改掉腕向。
+      frame.makeBasis(outer.copy(across).negate(), forward, up)
+      keep.slerp(palm.setFromRotationMatrix(frame), amount)
+    }
     a.setFromMatrixPosition(arm.matrixWorld)
     b.setFromMatrixPosition(fore.matrixWorld)
     c.setFromMatrixPosition(hand.matrixWorld)
@@ -115,18 +140,21 @@ export function ropeLock(T, root, female) {
     for (let j = 0; j < 2; j++) {
       const u = phase - (0.25 + 0.5 * j)
       const offset = u - Math.round(u)
-      const blend =
-        (1 - T.MathUtils.smoothstep(Math.abs(offset), hold, 0.155)) * T.MathUtils.smoothstep(weight, 0.95, 1)
+      let blend =
+        (1 - T.MathUtils.smoothstep(Math.abs(offset), climb.up ? hold : brakeHalf, climb.up ? 0.155 : 0.45)) *
+        T.MathUtils.smoothstep(weight, 0.95, 1)
+      if (!climb.up && j === 0) blend *= T.MathUtils.smoothstep(climb.t, 0, 0.16)
       if (!blend) continue
       const pad = female ? (j ? -0.1055 : 0.1105) : j ? -0.1006 : 0.1076
       goal.setFromMatrixPosition(group.matrixWorld)
       goal.y += base
       goal.addScaledVector(
         up,
-        ((female ? 1.04 : 0.99) - base) / up.y - cableStride * T.MathUtils.clamp(offset, -hold, hold),
+        (cableHeight(female, climb.up) - base) / up.y -
+          (climb.up ? cableStride * T.MathUtils.clamp(offset, -hold, hold) : brakeDistance(offset)),
       )
       goal.addScaledVector(across, pad).addScaledVector(forward, -0.098)
-      place(hands[j], blend)
+      place(hands[j], blend, !climb.up)
     }
   }
 }

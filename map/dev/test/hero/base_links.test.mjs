@@ -8,6 +8,8 @@ import * as T from 'three'
 import { cablePhase, baseAction } from '../../animation/hero_action.mjs'
 import { graspm, graspf } from '../../animation/hero_getup_keys.mjs'
 import { waterLinks, swordLinks } from '../../animation/hero_links.mjs'
+import { turningFeet } from '../../animation/hero_pivot.mjs'
+import { brakeHalf, brakeDistance, descentStride } from '../../animation/hero_grip.mjs'
 
 test('斜繩的抓點按沿繩有效距離排列，變速與上下繩不改間距', () => {
   const r = { sx: 2, sy: -3, ex: 3, ey: 31, sh: 15, eh: 75 }
@@ -15,8 +17,8 @@ test('斜繩的抓點按沿繩有效距離排列，變速與上下繩不改間�
   for (const up of [true, false]) {
     for (const dur of [10.6, 15.6, 23]) {
       const phase = (t) => cablePhase({ ...r, up, dur, t })
-      assert.ok(Math.abs(phase(dur) * 1.94 - (up ? path : -path)) < 1e-8)
-      assert.ok(Math.abs(Math.abs(phase(1 + (0.97 * dur) / path) - phase(1)) - 0.5) < 1e-8)
+      assert.ok(Math.abs(phase(dur) * (up ? 1.94 : 3) - (up ? path : -path)) < 1e-8)
+      assert.ok(Math.abs(Math.abs(phase(1 + ((up ? 0.97 : 1.5) * dur) / path) - phase(1)) - 0.5) < 1e-8)
     }
   }
   assert.equal(cablePhase({ ...r, dur: 0, t: 1 }), 0)
@@ -107,7 +109,7 @@ test('單手劍只調整顯示，命中格重用原軌，停頓不追格，試�
 
 // 用兩套實際 glTF 骨架驗世界座標，避免只驗相位或局部動畫。
 for (const sex of ['m', 'f']) {
-  test(sex + ' 惠斯崖上下繩，整段扣指期間相鄰掌心不漂移', () => {
+  test(sex + ' 惠斯崖上下繩，定點抓繩不漂移，下行逐格至少一手扣繩', () => {
     const path = new URL('../../../cc/base_' + sex + '.json', import.meta.url)
     const { nodes, skins } = JSON.parse(readFileSync(path))
     const hero = new T.Group(),
@@ -171,9 +173,20 @@ for (const sex of ['m', 'f']) {
         hero.updateMatrixWorld(true)
         action.grip(hero, p)
         hero.updateMatrixWorld(true)
+        let held = 0
         for (const [j, b] of hands.entries()) {
           const f = cablePhase(c) - 0.25 - j * 0.5
-          const closed = Math.abs(f - Math.round(f)) <= 0.076 && c.t > 0.55 && dur - c.t > 0.55
+          const dist = Math.abs(f - Math.round(f))
+          // 比較沿繩的實際位移，下降 300 mm，不能短於舊抓點 294.88 mm。
+          const closed = up ? dist <= 0.076 && c.t > 0.55 && dur - c.t > 0.55 : dist <= 0.05
+          if (!up && dist <= 0.28) {
+            const pt = b.localToWorld(new T.Vector3(0, 0.098, 0))
+            const axis = new T.Vector3(1, h + 1, -34).normalize()
+            pt.sub(new T.Vector3(u, (h + 1) * u, -34 * u))
+            const radius = pt.addScaledVector(axis, -pt.dot(axis)).length()
+            const target = sex === 'f' ? [0.1105, 0.1055] : [0.1076, 0.1006]
+            if (Math.abs(radius - target[j]) < 0.003) held++
+          }
           const loc = closed ? b.localToWorld(new T.Vector3(0, 0.098, 0)) : null
           if (loc && prev[j]) {
             count++
@@ -181,9 +194,59 @@ for (const sex of ['m', 'f']) {
           }
           prev[j] = loc
         }
+        if (!up) assert.ok(held, sex + ' 下行鬆手 ' + i)
       }
-      assert.ok(count > 100)
+      assert.ok(count >= (up ? 100 : 80), String(count))
       assert.ok(peak < 0.0005, [sex, up, peak].join(' '))
     }
   })
 }
+
+test('下繩連續相位重疊，定點段保留舊版完整里程', () => {
+  assert.ok(brakeHalf > 0.25)
+  const limit = (0.076 * 1.94) / descentStride
+  for (let i = -5000; i <= 5000; i++) {
+    const phase = i / 10000
+    assert.ok(Math.min(Math.abs(phase), 0.5 - Math.abs(phase)) < brakeHalf)
+    if (Math.abs(phase) <= limit) assert.ok(Math.abs(brakeDistance(phase) - phase * descentStride) < 1e-10)
+    if (i > -5000) assert.ok(Math.abs(brakeDistance(phase) - brakeDistance(phase - 0.0001)) < 0.00031)
+  }
+})
+
+test('反向跑的膝蓋不翻面，兩足高度與角色座標均不變，左右鏡像', () => {
+  for (const sign of [1, -1]) {
+    const group = new T.Group(),
+      root = new T.Group()
+    group.add(root)
+    group.position.set(23, 1.2, -19)
+    group.rotation.y = sign * 0.7
+    const origin = group.position.clone()
+    const legs = ['Left', 'Right'].map((side, index) => {
+      const hip = new T.Bone(),
+        knee = new T.Bone(),
+        ankle = new T.Bone()
+      ankle.name = 'mixamorig' + side + 'Foot'
+      root.add(hip)
+      hip.add(knee)
+      knee.add(ankle)
+      hip.position.set(0.18 * (index ? 1 : -1), 0.8, 0)
+      knee.position.set(0, -0.4, 0.04)
+      ankle.position.set(0, -0.4, -0.04)
+      return { hip, knee, ankle }
+    })
+    const gait = turningFeet(T, root)
+    const step = new T.Vector3(0, 1, -0.16 * sign).applyQuaternion(group.quaternion)
+    gait.apply(1 / 60, group, [step, new T.Vector3()], 0, true, true)
+    group.updateMatrixWorld(true)
+    assert.deepEqual(group.position, origin)
+    assert.ok(Math.abs(root.position.y) < 1e-10)
+    for (const { hip, knee, ankle } of legs) {
+      const point = (b) => group.worldToLocal(b.getWorldPosition(new T.Vector3()))
+      const mid = point(hip).lerp(point(ankle), 0.5)
+      assert.ok(point(knee).z > mid.z)
+      assert.ok(Math.abs(point(ankle).y) < 1e-7)
+    }
+    gait.reset()
+    assert.equal(gait.turning, false)
+  }
+})
