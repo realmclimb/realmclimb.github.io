@@ -9713,8 +9713,22 @@ function veinBuild(v,i){const R=veinRnd(9173+i*7919),g=gridH(v.X,v.Y),f=v.face,e
   const m=new THREE.Mesh(new THREE.OctahedronGeometry(1,0),k%3===2?ORE_IRON:ORE_RUST);m.scale.set(s,s*(1.2+R()*.6),s*.8);
   m.position.set(d.x*(1.4+s*.4),d.y*(.88+s*.4),d.z*(1.1+s*.4));/* 露出岩面一半 */m.rotation.set(R()*3,R()*3,R()*3);m.castShadow=true;ore.add(m)}
  batchOre(ore);
- colBox(v.X,v.Y,0,.9,.9,g+.5);
- const o={v,root,ore,ready:true,grow:1,txt:'',near:false};VEINV.push(o);scene.add(root);return o}
+ // 12-23 換成照製作人定稿建的 VN1（岩體）＋VN1o（礦脈，採空就藏起來）；上面是載不到時的簡單版。礦面朝崖頂，玩家站的那側
+ const size=.86+R()*.1,turn=Math.PI-f+Math.PI+(R()-.5)*.35,lean=-Math.atan(drop)*.85,site=new THREE.Group();site.position.copy(E(v.X,v.Y,g-.05));site.rotation.order='YXZ';site.rotation.y=turn;site.rotation.x=lean;site.scale.setScalar(size);site.updateMatrixWorld(true);
+ const at=new THREE.Vector3(),lo=new THREE.Vector3();
+ for(const[x0,y0,z0,x1,y1,z1]of VEIN_BOX){at.set((x0+x1)/2,y1,(z0+z1)/2).applyMatrix4(site.matrixWorld);lo.set((x0+x1)/2,y0,(z0+z1)/2).applyMatrix4(site.matrixWorld);colBox(at.x+600,550-at.z,turn,(x1-x0)/2*size*.93,(z1-z0)/2*size*.93,at.y-.03,lo.y)}
+ const o={v,root,ore,site,ready:true,grow:1,txt:'',near:false};VEINV.push(o);scene.add(root);return o}
+// VN1 每顆大石頭一個盒子：左、下、後、右、上、前（公尺）
+const VEIN_BOX=[[-.63,.6,-.55,.75,1.55,.45],[.15,-.8,-.5,1.45,.95,.65],[-1.6,-.8,-.4,-.5,.7,.6],[-1.4,.55,-.4,-.55,1,.3],[.415,.585,-.355,1.16,1.1,.25],[-.95,-.3,.45,-.3,.28,.95],[-1.42,-.77,-.93,-.28,.86,-.08],[.24,-.78,-.92,1.36,.77,-.14],[-.69,-.8,-.95,.91,1.29,.39]];
+async function veinModels(n=0){try{
+ const parts=(await Promise.all(['VN1n','VN1','VN1f','VN1on','VN1o','VN1of'].map(k=>loadGLB('m/'+k+'.json')))).map(gl=>{let me=null;gl.scene.updateMatrixWorld(true);gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});return{g:me.geometry,mat:me.material,loc:me.matrixWorld.clone()}});
+ const {map,normalMap}=parts[0].mat;for(const t of[map,normalMap])if(t){t.encoding=THREE.LinearEncoding;t.needsUpdate=true}
+ const rock=new THREE.MeshPhongMaterial({map,normalMap,vertexColors:true,specular:0,shininess:0}),iron=new THREE.MeshPhongMaterial({map,normalMap,vertexColors:true,specular:0x59606a,shininess:26});weatherFX?.ground(rock);
+ const stack=(list,mat)=>{const L=new THREE.LOD();list.forEach((p,i)=>{const m=new THREE.Mesh(p.g,mat);m.matrixAutoUpdate=false;m.matrix.copy(p.loc);m.castShadow=i<2;m.receiveShadow=true;L.addLevel(m,[0,18,48][i])});return L};
+ for(const o of VEINV){o.site.add(stack(parts.slice(0,3),rock));
+  const seam=new THREE.Group(),set=stack(parts.slice(3),iron);seam.position.y=.65;set.position.y=-.65;seam.add(set);o.site.add(seam);   // 長回時從岩縫中間往外長
+  seam.visible=o.ore.visible;seam.scale.copy(o.ore.scale);scene.remove(o.root);o.root=o.site;o.ore=seam;scene.add(o.site)}
+ console.log('vein models ok')}catch(e){console.log('vein models fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>veinModels(n+1),5000)}}
 // 礦鎬（拿在手上時換掉劍模型；握點、方向和劍同一套：握把中心在原點、柄沿 +Y、鎬頭沿 ±Z＝揮砍方向）
 function pickMesh(){   // 第一個子物件要是有 emissive 的網格（cbHeroFx 會拿劍的 children[0].material 做蓄力發光）
  if(!PICKM)PICKM={wood:new THREE.MeshStandardMaterial({color:0x7b5534,roughness:.8,metalness:0}),iron:new THREE.MeshStandardMaterial({color:0x76716b,roughness:.42,metalness:.45}),band:new THREE.MeshStandardMaterial({color:0x3e342e,roughness:.6,metalness:.3})};
@@ -9748,7 +9762,7 @@ function mineStart(o){if(MN.on||!MINE||!INV)return;const v=o.v;
 function mineCombat(){return CB.atk||CB.charge||CB.cast||CB.guard||CB.guardHeld||CB.engagedT>0||CB.dead}
 function mineStop(msg){if(!MN.on)return;MN.on=false;MN.draw=false;MN.idle=0;if(mineCombat())mineHold(false);if(SHOP)SHOP.castBar('',null);if(msg)toast(msg)}
 // 礦粒：可敲時 1，敲空 0；長回時 0.5 秒長出來
-function veinShow(o,dt){const k=o.ready?Math.min(1,o.grow+dt*2):0;if(k===o.grow&&o.ore.visible===k>0)return;o.grow=k;o.ore.visible=k>0;if(k>0)o.ore.scale.setScalar(.2+.8*SS(0,1,k))}
+function veinShow(o,dt){const k=o.ready?Math.min(1,o.grow+dt*2):0;if(k===o.grow&&o.ore.visible===k>0)return;o.grow=k;o.ore.visible=k>0;if(k>0)o.ore.scale.setScalar((o.root===o.site?.7:.2)+(o.root===o.site?.3:.8)*SS(0,1,k))}
 function mineTick(dt){if(!MINE)return;
  mineT+=dt;if(mineT>=.25){const t0=mineT;mineT=0;const tool=INV&&INV.count(MINEM.TOOL)>0;
   for(const o of VEINV){const v=o.v,rd=MINE.ready(v.id),d=Math.hypot(v.X-P.X,v.Y-P.Y);
@@ -9791,7 +9805,7 @@ async function cloakInit(){try{const M=await import('./dev/game/cloak_wear.mjs')
  setInterval(()=>{syncWear();const S=CCH&&heroRoot&&heroRoot===CCH.root()&&CCH.api.S;if(!S)return;CLOAKW.apply(heroRoot,S.sex,window.__inv?.INV?.P.cloak==='cloak_wolf',CCH.api.C.hairId===14&&CCH.api.C.hairObj?.userData.sway?CCH.api.C.hairObj:null)},400)}catch(e){console.log('cloak init fail',e&&e.message)}}
 async function mineInit(cid){try{MINEM=await import('./dev/game/mining.mjs');BEASTL=null;MINE=MINEM.createMining({store:progressStore,key:MINEM.KEY+'_'+cid});MINEM.VEINS.forEach(veinBuild);
  for(const o of VEINV){o.ready=MINE.ready(o.v.id);o.grow=o.ready?1:0;o.ore.visible=o.ready}
- window.__mine={M:MINE,MN,VEINV,start:id=>{const o=veinOf(id);if(o)mineStart(o)}};console.log('mine ok')}catch(e){console.log('mine init fail',e&&e.message)}}
+ window.__mine={M:MINE,MN,VEINV,start:id=>{const o=veinOf(id);if(o)mineStart(o)}};veinModels();console.log('mine ok')}catch(e){console.log('mine init fail',e&&e.message)}}
 addEventListener('rc:interact',e=>{const id=String(e.detail&&e.detail.id||'');if(!id.startsWith('mine:'))return;const o=veinOf(id.slice(5));if(o)mineStart(o)});
 // 小地圖、大地圖的礦區圖示（礦區裡還有可敲的礦脈才上色，敲空了變灰）
 function mmOre(x0,y0,s,on){mx.save();mx.translate(x0,y0);mx.scale(s,s);mx.fillStyle=on?'#a0624a':'#8a8078';mx.strokeStyle='#3a2414';mx.lineWidth=1.3;mx.beginPath();mx.moveTo(0,-7);mx.lineTo(6.5,0);mx.lineTo(0,7);mx.lineTo(-6.5,0);mx.closePath();mx.fill();mx.stroke();
@@ -10594,8 +10608,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=7e05685f79')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=71700cff71'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=c99aabe3ec')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=87253af5ce'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
