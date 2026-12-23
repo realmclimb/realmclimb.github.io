@@ -40,7 +40,7 @@ export function footGuard(T, m, skin) {
         parts.push({ b: bones[skinIndex.array[j]], w, p: p.clone().applyMatrix4(boneInverses[skinIndex.array[j]]) })
       }
       for (const o of parts) o.w /= sum
-      points.push({ parts, now: V(), last: V() })
+      points.push({ parts, now: V(), last: V(), prev: V() })
     }
     const chain = []
     for (let b = end; b && /^(front|rear|clavicle)/.test(b.name); b = b.parent) chain.unshift(b)
@@ -159,6 +159,7 @@ export function footGuard(T, m, skin) {
     const quiet = m.cb.st === 'stag' || (m.cb.st === 'roam' && m.st === 'idle')
     seen = frame
     slow = s > 1.2
+    const scuff = slow ? 0.7 * dt : 0.026 * s // 貼地的皮一格最多容許擦多少
     const deck = Math.abs(m.y - floor(m.g.position.x, m.g.position.z)) > 0.04
     const ground = m.rig?.floor || (deck ? () => m.y : floor)
     // 該撐著卻四腳都離地：把身體放低讓最近的腳踩到，像彈簧一樣慢慢下、慢慢回，不一格頂上頂下
@@ -200,7 +201,7 @@ export function footGuard(T, m, skin) {
       f.pz = f.end.matrixWorld.elements[14]
       if (!dead && !fresh) {
         // 鹿羊出手接過去時，踩著的蹄先留在原地，離地後才把搬開的那一點還回去
-        if (own) (f.low > NEAR && fade(f, 4 * s), (f.up -= Math.max(-0.04 * s, Math.min(0.04 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
+        if (own) (f.low > 0.045 && fade(f, 4 * s), (f.up -= Math.max(-0.04 * s, Math.min(0.04 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
         if (quiet) (fade(f, 0.7 * s), (f.up -= Math.max(-0.012 * s, Math.min(0.012 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
         raise(f, f.up, f.x, f.z)
         pole.setFromMatrixPosition(f.end.matrixWorld)
@@ -215,7 +216,7 @@ export function footGuard(T, m, skin) {
         // 掌自己的轉角被限住時踝沒動、掌緣卻可能插進地裡或掃過去
         if (!own && short <= (held ? 0.022 : 0.008)) {
           read(f, ground, fresh)
-          if ((cut && f.low < -0.006) || f.rub > 0.026 * s) short = 0.03
+          if ((cut && f.low < -0.006) || f.rub > scuff) short = 0.03
         }
         if (short > (held ? 0.022 : 0.008) && !own && !(held && quiet)) {
           // 身體轉太快、踩著的腳也跟不上：當作離地重踩
@@ -245,10 +246,16 @@ export function footGuard(T, m, skin) {
       const order = legs.filter((f) => f.low < 0.14 ).sort((a, b) => cost(a) - cost(b))
       for (const f of order) {
         for (const j of f.joints) j.held.copy(j.b.quaternion)
-        let low = f.low
-        for (let k = 0; k < 3 && Math.abs(low - 0.004) > 0.004; k++) {
+        // 這一格要重新擺，拿上一格真正畫出來的位置來比
+        for (const o of f.points) {
+          o.last.copy(o.prev)
+          o.was = o.g
+        }
+        let low = read(f, ground, false)
+        const stay = f.was < 0.012
+        for (let k = 0; k < 4 && (Math.abs(low - 0.004) > 0.004 || (stay && f.rub > scuff * 0.6)); k++) {
           // 上一格還踩著的，就在原地多撐一下
-          raise(f, 0.004 - low, k || f.was > 0.012 ? 0 : -f.vx, k || f.was > 0.012 ? 0 : -f.vz)
+          raise(f, 0.004 - low, stay ? -f.mx : 0, stay ? -f.mz : 0)
           if (!slow)
             for (const j of f.joints) {
               const d = j.b.quaternion.angleTo(j.before)
@@ -257,13 +264,16 @@ export function footGuard(T, m, skin) {
           f.joints[0].b.updateMatrixWorld(true)
           low = read(f, ground, false)
         }
-        const good = low < 0.011 && low > -0.006 && f.rub < 0.026 * s
+        const good = low < 0.011 && low > -0.006 && f.rub < scuff
         if (good) {
           f.on = true
           f.step = null
           f.down = f.top > NEAR
           f.up = Math.min(f.up, 0.004 - f.top)
-        } else for (const j of f.joints) j.b.quaternion.copy(j.held)
+        } else {
+          for (const j of f.joints) j.b.quaternion.copy(j.held)
+          f.joints[0].b.updateMatrixWorld(true)
+        }
         keepLast(f, ground, fresh)
         if (good) break
       }
@@ -317,6 +327,7 @@ export function footGuard(T, m, skin) {
       o.z = o.last.z - o.now.z
       o.g = o.was
       o.was = o.h
+      o.prev.copy(o.last)
       o.last.copy(o.now)
     }
   }
@@ -371,7 +382,7 @@ export function footGuard(T, m, skin) {
       }
     }
     // 撐著的不夠：把懸在半空、離地最近又沒在跨的那隻放下來踩
-    if (n < need || (ask.length && n - 1 < need)) {
+    if (need && (n < 1 || (ask.length && n < 2))) {
       let best = null
       for (const f of legs) if (!f.on && !f.step && f.low < 0.09 && Math.hypot(f.dx, f.dz) < (n < 1 || (n < 2 && ask.some((o) => o[0] > 0.12)) ? 0.065 : 0.03) * s && (!best || f.low < best.low)) best = f
       if (best) {
