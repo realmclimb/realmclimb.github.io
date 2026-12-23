@@ -8489,9 +8489,9 @@ async function sigFxInit(){try{const M=await import('./dev/render/fx_signal.mjs'
  window.__sigfx={get s(){return SIGL},get f(){return FARL},play:(id,count=1)=>qPlay({id,count})};   /* 驗收腳本用 */
  sigSync(true);setInterval(()=>sigSync(false),2000)}catch(e){console.log('signal fx fail',e.message)}}
 // 12-17 18:36 製作人：其他六盞燈也改成暗的，之後任務點亮時要有音效，點亮過的玩家依存檔一直亮著。
-//   第二～七盞看任務旗標 lamp2～lamp7（第二幕任務設這些旗標即可）；由暗轉亮時播點燈音效。第一盞由 FARL 特效負責。
+//   第二～七盞看任務旗標 lamp2～lamp7（第二幕任務設這些旗標即可；第七盞在 09 完成後一律亮，見 act2.mjs 的 lampOn）；由暗轉亮時播點燈音效。第一盞由 FARL 特效負責。
 const LAMPON=[];
-function lampsSync(v){for(let i=1;i<LAMPS.length;i++){const q=PH.lamp.find(o=>o.x===LAMPS[i][0]&&o.y===LAMPS[i][1]);if(!q)continue;const on=!!v?.flags?.['lamp'+(i+1)];
+function lampsSync(v){for(let i=1;i<LAMPS.length;i++){const q=PH.lamp.find(o=>o.x===LAMPS[i][0]&&o.y===LAMPS[i][1]);if(!q)continue;const on=!!v?.flags?.['lamp'+(i+1)]||!!A2M?.lampOn(v,i+1);
  if(LAMPON[i]===false&&on)window.RC_AUDIO?.play('lampFlash',.8);LAMPON[i]=on;q.gl.forEach(o=>o.visible=on)}}
 function sigSync(now){const v=window.__quest?.view?.();lampsSync(v);if(!v)return;const done=(v.completed||[]).includes('04'),q4=v.quest==='04';
  SIGL?.set(done||q4&&v.step>=2?.6:0,now);if(performance.now()>FARHOLD)FARL?.set(done||q4&&v.step>=3?1:0,now)}
@@ -11345,7 +11345,7 @@ function a2Play(e){const id=e.id,f=e.flags||{},rc=(k,v=1)=>window.RC_AUDIO?.play
  else if(id==='a2MarshRise')a2Rise()
  else if(id==='a2MarshDown'){window.__wx?.story(false);a2StormOn=false;toast('沼背獸拖著傷退回河裡了。雨勢開始變小。')}
  else if(id==='a2ReplySeen'){rc('lampReply',1);const h=gridH(640,700)+60;flash(E(640,760,h),14,0xffe2a0,1.6);toast('第二層的答覆：「我們真的看見下面的光了。」')}
- else if(id==='act2Complete'){window.RC_AUDIO?.story?.('act2_ending');setTimeout(()=>toast('第二幕〈七燈舊渡〉完成，感謝試玩！'),1500)}}
+ else if(id==='act2Complete'){window.RC_AUDIO?.story?.('act2_ending');if(f.a2Priority==='bort')toast('瓦登會的人連夜把第七盞的燈柱立了回去，燈又亮了。');setTimeout(()=>toast('第二幕〈七燈舊渡〉完成，感謝試玩！'),1500)}}
 // ===================== 12-15 地圖內創角 =====================
 // 地圖載完後主角站在出生點（艾柏城西門外），面向城門、背對梅朵原；鏡頭在主角前方看著他，背景就是出城第一眼。
 // 按「進入遊戲」：外觀存 rc_look、名字存 rc_name、新角色編號 rc_cid（清掉 rc_grow），發出 rc:player 事件 {name,look,cid}；鏡頭 1.2 秒轉成遊戲鏡頭，主角與鏡頭轉向第一個任務目標（伊蓮，YAWQ），HUD 淡入。

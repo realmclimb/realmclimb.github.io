@@ -24,10 +24,14 @@ export function pick(npcId, state = {}) {
     [5, 1, 0],
     [6, 5, 0],
   ]
-  const pool = pools[phase]
+  // 第二幕結束後的博特：先救他＝熱絡，之後再接回日常；先穩燈＝話少、帶著刺，只說那三句（12-23 製作人）
+  const kept = phase === 6 && npc.after?.[state.flags?.a2Priority]
+  const lines = kept ? (state.flags.a2Priority === 'bort' ? [...kept, npc.lines[6], npc.lines[0]] : kept) : npc.lines
+  const pool = kept ? lines.map((_, k) => k) : pools[phase]
   const last = turns.get(npcId)
-  let i = last?.phase === phase ? (last.i + 1) % pool.length : 0
-  if (last?.line === pool[i]) i = (i + 1) % pool.length
-  turns.set(npcId, { phase, i, line: pool[i] })
-  return npc.lines[pool[i]]
+  const stage = kept ? '6' + state.flags.a2Priority : phase
+  let i = last?.phase === stage ? (last.i + 1) % pool.length : 0
+  if (last?.text === lines[pool[i]]) i = (i + 1) % pool.length
+  turns.set(npcId, { phase: stage, i, text: lines[pool[i]] })
+  return lines[pool[i]]
 }

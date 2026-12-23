@@ -36,7 +36,7 @@ test('第七盞燈柱、暴雨、首領依 09 進度與抉擇重建', () => {
   assert.equal(scene(v('09', 7, { ...east, a2Defeated: true })).storm, false)
   assert.equal(scene(v('09', 9, { ...east, a2Priority: 'lamp', a2Defeated: true })).pillar, null, '先穩燈：柱子修好立回原位')
   const done = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
-  assert.equal(scene(v(null, 0, { a2Priority: 'bort' }, done)).pillar, 'fallen', '先救人：燈柱留待修復')
+  assert.equal(scene(v(null, 0, { a2Priority: 'bort' }, done)).pillar, null, '結束後都看到燈柱修好')
   assert.equal(scene(v(null, 0, { a2Priority: 'lamp' }, done)).pillar, null)
   assert.equal(scene(v(null, 0, {}, done)).storm, false)
   assert.equal(scene(v('04', 3, {}, [])).pillar, null, '第一幕不受影響')
@@ -504,4 +504,43 @@ test('06 先躲開會移除門前已載入的巡守和動畫，當面開箱保�
     sync(true)
     assert.ok(g.parent === null && !NPCMIX.includes(mix))
   }
+})
+
+// 12-23 製作人：任務結束後所有人都看到燈柱修好亮著，先救人或先穩燈的差別只留在博特的態度
+const ALL9 = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
+test('09 完成後：兩種選擇（含舊存檔）燈柱都立回原位、第七盞都亮；第六盞不亮，旗標不補寫；進行中照舊', async () => {
+  const { lampOn } = await import('./act2.mjs')
+  for (const pick of ['bort', 'lamp', undefined]) {
+    const flags = Object.freeze({ a2Priority: pick, a2West: true, a2East: true, a2Defeated: true, ...(pick === 'lamp' ? { lamp7: true } : {}) }), end = v(null, 0, flags, ALL9)
+    assert.equal(scene(end).pillar, null); assert.deepEqual(scene(end).actors, [])
+    assert.equal(lampOn(end, 7), true); assert.equal(lampOn(end, 6), false)
+  }
+  for (let s = 0; s <= 8; s++) {
+    const now = (p) => v('09', s, { a2Priority: p }, ALL9.slice(0, 8))
+    assert.equal(scene(now('bort')).pillar, s <= 2 ? null : 'fallen'); assert.equal(scene(now('lamp')).pillar, s <= 2 ? null : s <= 4 ? 'fallen' : 'held')
+    assert.equal(lampOn(now('bort'), 7), false)
+  }
+})
+
+test('09 完成那一刻：倒柱模型、繩子、碰撞全部收掉，原燈放回來而且亮著（跑地圖真正的函式）', async () => {
+  const A = await import('./act2.mjs'), html = readFileSync(new URL('index.html', MAP), 'utf8'), cut = (a, b) => html.slice(html.indexOf(a), html.indexOf(b, html.indexOf(a)))
+  const source = cut('const LAMPON=[];', 'function sigSync(') + cut('function a2Hide(', '// 拉起時纜繩從柱身上段')
+  const LAMPS = html.match(/const LAMPS=(\[\[.*?\]\]);/)[1]
+  for (const pick of ['bort', 'lamp']) {
+    const obj = () => ({ visible: true, position: { copy() {} }, quaternion: { copy() {} } }), root = () => ({ root: { visible: false } }), gl = [{ visible: false }], lamps = eval(LAMPS)
+    const A2P = { g: obj(), stump: obj(), rope: obj(), slack: obj(), stake: obj(), fall: {}, held: {}, state: undefined, cols: { stump: { h: 4 }, stake: { h: 2 }, shaft: [{ h: 1 }, { h: 1 }] } }
+    let view = v('09', 8, { a2Priority: pick }, ALL9.slice(0, 8))
+    const ACT1 = { lamps: lamps.map(() => ({ ok: root(), bk: root(), gl })) }, PH = { lamp: lamps.map(([x, y], i) => ({ x, y, gl: i === 6 ? gl : [{ visible: false }] })) }
+    const env = { A2P, ACT1, PH, LAMPS: lamps, A2M: A, QST: { view: () => view }, window: {}, a2Lamp7: () => 6, a2RopeTo() {}, burst() {} }
+    const pillar = Function(...Object.keys(env), source + '\nreturn a2Pillar')(...Object.values(env))
+    pillar(A.scene(view).pillar)
+    assert.ok(A2P.g.visible && A2P.cols.stump.top === 4 && !ACT1.lamps[6].ok.root.visible)
+    view = v(null, 0, view.flags, ALL9)
+    pillar(A.scene(view).pillar)
+    for (const k of ['g', 'stump', 'rope', 'slack', 'stake']) assert.equal(A2P[k].visible, false, k)
+    for (const c of [A2P.cols.stump, A2P.cols.stake, ...A2P.cols.shaft]) assert.ok(c.top < -1e8, '碰撞收掉')
+    assert.ok(ACT1.lamps[6].ok.root.visible && gl[0].visible, pick + ' 原燈放回、亮著')
+    assert.equal(PH.lamp[5].gl[0].visible, false, '第六盞照舊不亮')
+  }
+  assert.match(html, /if\(f\.a2Priority==='bort'\)toast\('瓦登會的人連夜把第七盞的燈柱立了回去，燈又亮了。'\)/)
 })
