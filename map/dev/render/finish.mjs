@@ -292,7 +292,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     uniforms.extra.value = q === 'extreme' && trim !== 'light' ? 1 : 0
     uniforms.glowEnabled.value = guard?.glow===false || q === 'high' || trim === 'light' ? 0 : 1
     if (trim === 'water' || trim === 'single' || q === 'high' || guard?.mirror===false) mirror.release()
-    else mirror.begin(target, view, q === 'extreme' ? 1 : 0)
+    else { mirror.plane(scene, view); mirror.begin(target, view, q === 'extreme' ? 1 : 0) }
     const reset = renderer.info.autoReset
     renderer.setRenderTarget(target)
     mask.keep(true)

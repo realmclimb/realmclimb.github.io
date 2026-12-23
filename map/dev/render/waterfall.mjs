@@ -84,7 +84,9 @@ const LIGHT = `
   return c*mix(vec3(1.),vec3(.13,.19,.29),riverNight)*(1.-.30*uWc);
  }`
 
-export async function createWaterfall(T, scene, { ground, pool, uniforms, sun }) {
+export async function createWaterfall(T, scene, { ground: raw, pool, uniforms }) {
+  // 地形是一格格的三角形，取附近最高處，岩角才不會戳破水幕
+  const ground = (x, y) => Math.max(raw(x, y), raw(x + 1.1, y), raw(x - 1.1, y), raw(x, y + 1.1), raw(x, y - 1.1))
   const tex = await new T.TextureLoader().loadAsync(new URL('./waterfall.webp', import.meta.url).href)
   tex.wrapS = tex.wrapT = T.RepeatWrapping
   tex.anisotropy = 8
@@ -125,7 +127,7 @@ void main(){
  vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
  vec3 bump=normalize(N+.55*vec3(n1.r-n2.r,0.,n2.r-.4));
  float shade=.72+.34*max(0.,dot(bump,normalize(uSun)))*(1.-.6*uWc)-.13*(1.-clump);
- float white=mix(.16+.5*silk,.20+.95*d,speed)+.12*low;
+ float white=mix(.16+.5*silk,.04+1.08*d*(.62+.6*clump),speed)+.14*low;
  gl_FragColor=vec4(lit(white,shade),alpha*.97);
 #include <fog_fragment>
 }`
@@ -192,20 +194,22 @@ void main(){float d=texture2D(tFall,vUv).a;gl_FragColor=vec4(lit(.72+.28*d,.97),
   // 池面白沫：落水處往外推的一圈圈碎沫，跟著潮水升降
   const foam = new T.PlaneGeometry(36, 30, 1, 1)
   foam.rotateX(-Math.PI / 2)
-  const pan = new T.Mesh(foam, make({}, `varying vec2 vUv;
+  const pan = new T.Mesh(foam, make({}, `varying vec2 vUv;varying vec3 vW;
 #include <fog_pars_vertex>
-void main(){vUv=position.xz;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
+void main(){vUv=position.xz;vW=(modelMatrix*vec4(position,1.)).xyz;vec4 mvPosition=modelViewMatrix*vec4(position,1.);gl_Position=projectionMatrix*mvPosition;
 #include <fog_vertex>
-}`, `${COMMON}varying vec2 vUv;
+}`, `${COMMON}uniform sampler2D tH;uniform vec4 uHT;uniform float uOK;varying vec2 vUv;varying vec3 vW;
 #include <fog_pars_fragment>
 ${LIGHT}
 void main(){
+ float dep=1.;if(uOK>.5){vec2 D=vec2(vW.x+600.,550.-vW.z);dep=vW.y-texture2D(tH,vec2((D.x/uHT.x+.5)/uHT.y,(D.y/uHT.x+.5)/uHT.z)).r;}
+ if(dep<.03)discard;
  vec2 p=vec2(vUv.x,vUv.y+9.);float r=length(p*vec2(.62,1.)),an=atan(p.x,p.y+3.);
  float w=texture2D(tFall,p*.045+vec2(0.,-uT*.05)).b-.5;
  vec2 q=vec2(an*1.6+w*.12,(r+w*2.2)*.10-uT*.16);
  float d=texture2D(tFall,q).g*.75+texture2D(tFall,q*vec2(2.,1.7)+.31).r*.55,near=1.-smoothstep(1.,17.,r+w*5.);
  float a=smoothstep(1.02-near*.95,1.42-near*.75,d+near*.42)*smoothstep(0.,.35,near);
- a*=1.-smoothstep(13.,17.5,abs(vUv.x));a*=smoothstep(-15.,-13.,vUv.y);
+ a*=1.-smoothstep(13.,17.5,abs(vUv.x));a*=smoothstep(-15.,-13.,vUv.y)*smoothstep(.03,.16,dep);
  gl_FragColor=vec4(lit(.66+.4*d,.96),a*.86);
 #include <fog_fragment>
 }`))

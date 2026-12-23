@@ -8,6 +8,7 @@ uniform float mirrorTier,mirrorGamma,riverSun;
 uniform sampler2D riverDepth,rippleMap;
 uniform mat4 riverVP;
 uniform vec4 riverPiers[6],riverLights[4];
+uniform sampler2D planeMap;uniform mat4 planeVP;uniform vec2 planeAt;
 // 偏移量只在柱邊作用，流向座標原點保持不動，避免流場在轉角跳相。
 vec2 current(vec2 p,vec2 along,vec2 across,inout float foam){
  vec2 offset=vec2(0.);
@@ -59,6 +60,23 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
    if(mirrorGamma>.5)bed=sRGBToLinear(vec4(bed,1.)).rgb;
    float pass=vis*(1.-smoothstep(.2,3.6,dep))*(1.-smoothstep(23.,38.,-origin.z));
    water=mix(water,bed*vec3(.19,.55,.53),.48*pass*(1.-F));
+  }
+ }
+ // 整面倒影：從水面下方的對稱鏡頭另畫一張。畫面邊緣、被擋住的岸和遠山都照得到，不會左右兩側突然變回藍水
+ if(planeAt.y>.5){
+  float same=1.-smoothstep(.25,1.1,abs(vW.y-planeAt.x));
+  if(same>0.){
+   float d=length(cameraPosition-vW),slant=1.-max(0.,normalize(cameraPosition-vW).y);
+   vec4 q=planeVP*vec4(vW.x,planeAt.x,vW.z,1.);
+   vec2 at=q.xy/q.w+N.xz*vec2(.045,.10)*(.35+.65*smoothstep(1.,14.,d));
+   vec3 c=texture2D(planeMap,clamp(at,.002,.998)).rgb;
+   // 遠處的波紋一格像素蓋好幾道，上下拉開多取兩點，倒影自然變長變柔
+   vec2 soft=vec2(0.,.0016+.010*smoothstep(20.,120.,d));
+   c=c*.5+.25*(texture2D(planeMap,clamp(at+soft,.002,.998)).rgb+texture2D(planeMap,clamp(at-soft,.002,.998)).rgb);
+   if(mirrorGamma>.5)c=sRGBToLinear(vec4(c,1.)).rgb;
+   float w=(.10+.80*pow(slant,2.4))*smoothstep(.02,.55,dep)*same;
+   water=mix(water,c*vec3(.80,.92,.97),w);
+   if(same>.98)return water;
   }
  }
  vec3 ray=mat3(viewMatrix)*reflect(-V,normalize(mix(vec3(0.,1.,0.),N,mirrorTier>1.5?.105:.19)));
@@ -225,6 +243,64 @@ function rippleField(T) {
   return t
 }
 
+// 對稱鏡頭：和主鏡頭以水面為界上下相反，水面以下用斜切的近平面切掉
+export function flip(T, view, level, out, bias = 0.04) {
+  const eye = new T.Vector3().setFromMatrixPosition(view.matrixWorld), rot = new T.Matrix4().extractRotation(view.matrixWorld)
+  const aim = new T.Vector3(0, 0, -1).applyMatrix4(rot), up = new T.Vector3(0, 1, 0).applyMatrix4(rot)
+  out.position.set(eye.x, 2 * level - eye.y, eye.z)
+  out.up.set(up.x, -up.y, up.z)
+  out.lookAt(eye.x + aim.x, 2 * level - eye.y - aim.y, eye.z + aim.z)
+  out.near = view.near
+  out.far = view.far
+  out.updateMatrixWorld(true)
+  out.matrixWorldInverse.copy(out.matrixWorld).invert()
+  out.projectionMatrix.copy(view.projectionMatrix)
+  const full = new T.Matrix4().multiplyMatrices(out.projectionMatrix, out.matrixWorldInverse)
+  const cut = new T.Plane(new T.Vector3(0, 1, 0), -(level - bias)).applyMatrix4(out.matrixWorldInverse), m = out.projectionMatrix.elements
+  const c = new T.Vector4(cut.normal.x, cut.normal.y, cut.normal.z, cut.constant)
+  const q = new T.Vector4((Math.sign(c.x) + m[8]) / m[0], (Math.sign(c.y) + m[9]) / m[5], -1, (1 + m[10]) / m[14])
+  c.multiplyScalar(2 / c.dot(q))
+  m[2] = c.x; m[6] = c.y; m[10] = c.z + 1; m[14] = c.w
+  out.projectionMatrixInverse.copy(out.projectionMatrix).invert()
+  return full
+}
+function planar(T, renderer, water, waters) {
+  const u = water.uniforms, cam = new T.PerspectiveCamera(), half = new T.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), size = new T.Vector2(), hidden = []
+  let target = null
+  // 水、貼片、草、雨霧光暈不進倒影：草一叢只有幾個像素，畫了只會閃
+  const skip = (o) => o.isSprite || o.isPoints || o.userData.noMirror || (o.isMesh && (o.material?.alphaTest > 0 && o.isInstancedMesh && !/reed|樹|tree/i.test(o.name) || (o.material?.transparent && o.name !== 'sky')))
+  function draw(scene, view) {
+    const level = water.userData.level?.()
+    if (!(level > -50) || view.position.y < level + 0.05) { u.planeAt.value.y = 0; return }
+    renderer.getDrawingBufferSize(size)
+    const k = Math.min(0.5, 1280 / size.x), w = Math.max(2, Math.round(size.x * k)), h = Math.max(2, Math.round(size.y * k))
+    if (!target || target.width !== w || target.height !== h) {
+      target?.dispose()
+      target = new T.WebGLRenderTarget(w, h, { encoding: renderer.outputEncoding })
+      u.planeMap.value = target.texture
+    }
+    u.planeVP.value.multiplyMatrices(half, flip(T, view, level, cam))
+    hidden.length = 0
+    for (const o of scene.children) if (o.visible && skip(o)) { o.visible = false; hidden.push(o) }
+    for (const x of waters) if (x.m.visible) { x.m.visible = false; hidden.push(x.m) }
+    const hooks = scene.userData.pre, shadow = renderer.shadowMap.autoUpdate, wants = renderer.shadowMap.needsUpdate, clear = renderer.autoClear
+    scene.userData.pre = []
+    renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false
+    renderer.autoClear = true
+    renderer.setRenderTarget(target)
+    try { renderer.render(scene, cam) } finally {
+      renderer.setRenderTarget(null)
+      renderer.shadowMap.autoUpdate = shadow
+      renderer.shadowMap.needsUpdate = wants
+      renderer.autoClear = clear
+      scene.userData.pre = hooks
+      for (const o of hidden) o.visible = true
+    }
+    u.planeAt.value.set(level, 1)
+  }
+  return { draw, release() { target?.dispose(); target = null; u.planeMap.value = null; u.planeAt.value.y = 0 } }
+}
+
 export function riverMirror(T, renderer, water, waters) {
   const gl = renderer.getContext()
   const u = water.uniforms
@@ -239,7 +315,11 @@ export function riverMirror(T, renderer, water, waters) {
     riverVP: { value: u.tW ? new T.Matrix4() : null },
     rippleMap: { value: u.tW ? rippleField(T) : null },
     riverSun: { value: 0 },
+    planeMap: { value: null },
+    planeVP: { value: u.tW ? new T.Matrix4() : null },
+    planeAt: { value: new T.Vector2() },
   })
+  let plane = null
   let active = null,
     tier = 0,
     installed = 0
@@ -266,6 +346,8 @@ export function riverMirror(T, renderer, water, waters) {
     u.mirrorTier.value = tier
   }
   return {
+    // 主畫面之前先畫倒影；附近沒有水就不畫
+    plane(scene, view) { if (water.userData?.level) (plane ??= planar(T, renderer, water, waters)).draw(scene, view) },
     begin(target, view, extra) {
       while (installed < waters.length) waters[installed++].m.onBeforeRender = resolve
       active = target
@@ -279,6 +361,7 @@ export function riverMirror(T, renderer, water, waters) {
       u.nearFar.value.set(view.near, view.far)
     },
     release() {
+      plane?.release()
       active = u.bankScene.value = u.bankZ.value = null
       u.mirrorTier.value = 0
       while (installed) waters[--installed].m.onBeforeRender = T.Object3D.prototype.onBeforeRender
