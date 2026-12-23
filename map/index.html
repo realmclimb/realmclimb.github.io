@@ -950,7 +950,7 @@ function updateGround(){
  const fogged=scene.fog===FOG&&!overSave&&camera.far>depth
  let dirty=false;
  for(let i=0;i<v.tiles.length;i++){
-  const tile=v.tiles[i],on=v.fr.intersectsBox(tile.box)
+  const tile=v.tiles[i],on=v.fr.intersectsBox(tile.box)||MIRROR_VIEW.on&&MIRROR_VIEW.fr.intersectsBox(tile.box)   // 水面倒影照得到的地塊也要畫，否則倒影裡破一塊方方的天空
   // 第三人稱轉鏡也會移動相機，進出兩個切換點相隔 24 m，避免在門檻上反覆換級。
   const distant=on&&fogged&&tile.far!==tile.idx&&tile.box.distanceToPoint(camera.position)>depth+tile.margin
   if(on)tile.margin=distant?-12:12

@@ -7,10 +7,10 @@ const html=readFileSync(new URL('../../../index.html',import.meta.url),'utf8')
 const start=html.includes('function groundBackdrop(')?'function groundBackdrop(':'const groundView='
 const source=html.slice(html.indexOf(start),html.indexOf('let terrain,colNat'))
 const build=new Function('THREE','NX','NY','g','camera','Q','QN',`
-  const terrain={},FOG={},scene={fog:FOG},overSave=false
+  const terrain={},FOG={},scene={fog:FOG,userData:{}},overSave=false
   ${source}
   prepareGround(g)
-  return {v:groundView,updateGround}
+  return {v:groundView,updateGround,mirror:scene.userData.mirrorView}
 `)
 const nx=481,ny=441
 const g=new T.BufferGeometry(),pos=new Float32Array(nx*ny*3),idx=new Uint32Array((nx-1)*(ny-1)*6)
@@ -99,4 +99,17 @@ test('相機繞角色移動，遠景門檻附近不反覆換級',()=>{
  assert.equal(approach(595),tile.far)
  for(const d of [579,581,570,581])assert.equal(approach(d),tile.far)
  assert.equal(approach(565),tile.idx)
+})
+
+test('主鏡頭看不到、倒影照得到的地塊仍要畫', () => {
+  const camera = new T.PerspectiveCamera(50, 16/9, .2, 2000)
+  const { v, updateGround, mirror } = build(T, nx, ny, g, camera, {}, 'mid'), fr = mirror.fr
+  const look = (y) => { camera.position.set(0, 12, 0); camera.lookAt(0, y, -100); camera.updateMatrixWorld(); camera.matrixWorldInverse.copy(camera.matrixWorld).invert() }
+  look(10); fr.setFromProjectionMatrix(new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+  look(-160); updateGround()
+  const alone = v.tiles.filter((t) => t.on).length
+  mirror.on = true; updateGround()
+  const wanted = v.tiles.filter((t) => fr.intersectsBox(t.box))
+  assert.ok(wanted.length && wanted.every((t) => t.on))
+  assert.ok(v.tiles.filter((t) => t.on).length > alone)
 })
