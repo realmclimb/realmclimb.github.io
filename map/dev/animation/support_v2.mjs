@@ -71,7 +71,7 @@ export function support(T, skin, human) {
     dx = dz = lift = 0
   }
   // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
-  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18) {
+  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18, correctionRate = 2.8) {
     if (!samples.length) return
     group.updateMatrixWorld(true)
     frame.multiplyMatrices(skin.matrixWorld, skin.bindMatrixInverse)
@@ -131,7 +131,7 @@ export function support(T, skin, human) {
     }
     valid = plant
     if (weight > 0) {
-      const gain = Math.min(1 / weight, (dt * 2.8) / (Math.hypot(x, z) || 1))
+      const gain = Math.min(1 / weight, (dt * correctionRate) / (Math.hypot(x, z) || 1))
       dx -= x * gain
       dz -= z * gain
       const limit = Math.min(1, (human ? 0.052 : 0.045) / (Math.hypot(dx, dz) || 1))

@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as sb from '../../js/sb/client.js'
 import { startAccount } from './account.mjs'
-import { contents, kindOf } from './backup.mjs'
+import { contents, kindOf, pastList, pastDrop, roomFor, SPARE, stash } from './backup.mjs'
 import { fnv } from './progress.mjs'
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -443,4 +443,60 @@ test('在標題按登出，每一步關頁：四級都在；沒完成的登出�
 test('備份寫不進去：不登出、不換帳號，角色照舊能玩', async t => {
   const g = open(t, { ...ofA, 'realm.map.signout': A }), put = g.store.setItem.bind(g.store); g.store.setItem = (k, v) => { if (k.startsWith(LOCALS)) throw Error('滿了'); put(k, v) }
   await g.wait(1000); assert.equal(level(g.store), 4); assert.equal(g.store.getItem('realm.map.signout'), null); assert.ok(g.can())
+})
+
+/* 12-23 歷史備份的清理：從不自動刪、只由玩家一份一份選；空間不夠時存檔優先 */
+const PASTS = 'realm.map.past.'
+class Small extends Store {   // 有上限的儲存空間（鍵＋值的字元數），超過就丟錯，跟瀏覽器一樣
+  constructor(init, cap) { super(init); this.cap = cap }
+  get used() { return [...this.m].reduce((n, [k, v]) => n + k.length + v.length, 0) }
+  setItem(k, v) { v = String(v); if (this.used - (this.m.has(k) ? k.length + this.m.get(k).length : 0) + k.length + v.length > this.cap) throw Object.assign(Error('滿了'), { name: 'QuotaExceededError' }); super.setItem(k, v) }
+}
+test('清理清單：逐份有時間、名字、等級；讀不懂的也列得出來；可能還沒上雲的那份不列', () => {
+  const T = 1766400000000, s = new Store({ 'realm.map.owner': A, [LOCALS + A]: JSON.stringify(played(5, 3, 9)), rc_grow: '{"lv":3}',
+    [PASTS + A]: JSON.stringify([{ raw: JSON.stringify({ ...save(6), mp_svt: String(T) }) }, { raw: '{"rc_name":', at: T + 5 }]), [PASTS + B]: '壞掉的歷史' })
+  const list = pastList(s)
+  assert.deepEqual(list.map(b => [b.name, b.lv, b.t, b.other]), [['', 0, 0, true], ['甲ca', 6, T, false], ['', 0, T + 5, false]])
+  assert.ok(!list.some(b => b.lv === 9)); assert.ok(list.every(b => b.size === b.raw.length))
+})
+test('只刪玩家選的那一份：其他的、目前的角色、還沒上雲的備份一個字都不動；選了之後別的分頁又放進新的也不會弄丟', () => {
+  const raws = [4, 5, 6].map(n => JSON.stringify(save(n))), s = new Store({ ...HERO, [LOCALS + A]: 'x', [PASTS + A]: JSON.stringify(raws.map(raw => ({ raw }))) })
+  const picks = pastList(s).filter(b => b.lv === 5), rest = () => JSON.parse(s.getItem(PASTS + A)).map(o => o.raw)
+  s.setItem(PASTS + A, JSON.stringify([{ raw: '剛放進來的' }, ...raws.map(raw => ({ raw }))]))
+  pastDrop(s, picks); assert.deepEqual(rest(), ['剛放進來的', raws[0], raws[2]])
+  pastDrop(s, pastList(s)); assert.equal(s.getItem(PASTS + A), null)
+  assert.deepEqual(Object.fromEntries(s.m), { ...HERO, [LOCALS + A]: 'x' })
+})
+test('量剩餘空間：量完不留東西，量不下也不動到別的', () => {
+  const s = new Small({ ...HERO }, 5000)
+  assert.equal(roomFor(s, 4000), true); assert.equal(roomFor(s, 6000), false); assert.deepEqual(Object.fromEntries(s.m), HERO)
+})
+test('歷史備份放進去之後剩太少：寧可留在原位，把空間留給存檔；切回來的四級照樣接上', async t => {
+  const local = { ...save(3), 'realm.map.owner': B, mp_uid: B, [LOCALS + A]: JSON.stringify(played(5, 3, 4)) }
+  for (const [extra, moved] of [[SPARE + 40000, true], [SPARE / 2, false]]) {
+    const g = open(t, { ...local, [AUTH]: auth(member(A)) }, { row: cloudOf(5, 3) }), cap = [...g.store.m].reduce((n, [k, v]) => n + k.length + v.length, 0) + extra
+    const small = new Small({}, cap); small.m = g.store.m; g.store.setItem = (k, v) => small.setItem(k, v)
+    await g.wait(1000)
+    assert.equal(level(g.store), 4); assert.equal(g.store.getItem(PASTS + A) !== null, moved); assert.equal(g.store.getItem(LOCALS + A) === null, moved)
+    assert.ok(roomFor(small, moved ? SPARE : 20000))   // 做完還有空間給之後的存檔
+  }
+})
+test('空間滿了、換帳號前的備份放不下：不換、目前的角色一個字不動，說清楚是空間滿了；清完自動換過去', async t => {
+  const g = open(t, { ...HERO, ...SYNC, 'realm.map.owner': A, mp_uid: A, [AUTH]: auth(member(B)) }), before = Object.fromEntries(g.store.m)
+  const small = new Small({}, [...g.store.m].reduce((n, [k, v]) => n + k.length + v.length, 0) + 60); small.m = g.store.m; g.store.setItem = (k, v) => small.setItem(k, v)
+  await g.wait(1000)
+  const now = Object.fromEntries(g.store.m); delete now.mp_line; assert.deepEqual(now, before)
+  assert.match(g.text(), /空間滿了.*先玩這台電腦原本的角色.*清理舊備份/); assert.ok(g.can())
+  small.cap = 1e6; await g.wait(10000); assert.equal(g.store.getItem('rc_name'), '雲端'); assert.equal(copies(g).length, 1)
+})
+test('空間滿了先玩：右上角的原因是空間滿了；憑證作廢、連不上、登入別的帳號各有自己的原因', async t => {
+  const mine = { ...HERO, ...SYNC, 'realm.map.owner': A, mp_uid: A }
+  for (const [data, server, why] of [
+    [{ [AUTH]: auth(guest(A), true) }, { token: 'refresh_token_not_found' }, 'gone'], [{ [AUTH]: auth(guest(A), true) }, { token: 'refresh_token_already_used' }, 'used'],
+    [{ [AUTH]: auth(guest(A)) }, { account: 404 }, 'down'], [{ [AUTH]: auth(member(B)) }, { get: 'cut' }, 'other'], [{ [AUTH]: auth(member(B)) }, { cap: 60 }, 'full'], [{}, {}, 'gone'] ]) {
+    const g = open(t, { ...mine, ...data }, server)
+    if (server.cap) { const small = new Small({}, [...g.store.m].reduce((n, [k, v]) => n + k.length + v.length, 0) + server.cap); small.m = g.store.m; g.store.setItem = (k, v) => small.setItem(k, v) }
+    await g.wait(1000); await new Promise(r => timeout(r, 40)); await g.wait(9000); if (!g.account) { g.el('bStart').onclick(); await g.wait() }
+    assert.equal(window.RC_ENTRY?.why, why)
+  }
 })

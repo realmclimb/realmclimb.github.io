@@ -1,7 +1,8 @@
 import { ease } from './timing.mjs'
-// 四腳獸最後一道：前面各層（步態、換步、撲擊、蹄步、收尾）各自解完腿之後，統一守兩條規則。
-//   1 會動的腳不貼地：掌底離地不到兩公分、又在往旁邊或前後移的那隻腳，屈膝抬起兩公分跨過去。真的踩著（沒在移）的腳完全不動。
-//   2 任何一節腿骨，一格（六十分之一秒）最多轉 35 度（鹿羊衝刺也一樣），膝蓋彎的方向用身體座標記住，伸直再彎回來不會翻面。
+// 四腳獸最後一道：前面各層（步態、換步、撲擊、蹄步、收尾）各自解完腿之後，統一管腳和地面。
+//   1 先選支撐腳並鎖在上一格畫面踩的地方，其他腳才准抬；抬起來的走完抬、跨、落一步，踩穩了下一隻才交接。
+//   2 除了奔跑、騰空、直線衝刺，任何時候至少一隻腳真的踩著；剛踩下的先撐滿七格，不急點地。
+//   3 任何一節腿骨一格（六十分之一秒）最多轉 35 度，整條腿同比例追；膝蓋彎的方向用身體座標記住，不翻面。
 // 只改這一格的畫面，下一格取樣前整組還原；不碰位移、命中與判定。
 const CLEAR = 0.022,
   NEAR = 0.026,
@@ -29,15 +30,18 @@ export function footGuard(T, m, skin) {
       const key = ['x', 'y', 'z'].map((k) => Math.floor(o[1][k] / size)).join(), had = cells.get(key)
       if (!had || o[1].distanceToSquared(mid) > had[1].distanceToSquared(mid)) cells.set(key, o)
     }
+    // 小腿上半截碰不到地，只留靠近掌底的那一半
+    const ys = list.map((o) => o[1].y), foot = Math.min(...ys), reach = foot + (Math.max(...ys) - foot) * 0.55
     const points = []
     for (const [i, p] of cells.values()) {
+      if (p.y > reach) continue
       const parts = []
       let sum = 0
       for (let j = 4 * i; j < 4 * i + 4; j++) {
         const w = skinWeight.array[j]
         if (w < 0.06) continue // 影響不到幾毫米的骨頭不算，省一半計算
         sum += w
-        parts.push({ b: bones[skinIndex.array[j]], w, p: p.clone().applyMatrix4(boneInverses[skinIndex.array[j]]) })
+        parts.push({ e: bones[skinIndex.array[j]].matrixWorld.elements, w, p: p.clone().applyMatrix4(boneInverses[skinIndex.array[j]]) })
       }
       for (const o of parts) o.w /= sum
       points.push({ parts, now: V(), last: V(), prev: V() })
@@ -45,17 +49,30 @@ export function footGuard(T, m, skin) {
     const chain = []
     for (let b = end; b && /^(front|rear|clavicle)/.test(b.name); b = b.parent) chain.unshift(b)
     end.traverse((o) => o !== end && o.isBone && /^(front|rear)/.test(o.name) && chain.push(o))
-    legs.push({ hip, knee, end, points, up: 0, top: 0, sway: 0, vx: 0, vz: 0, age: 0, low: 0, x: 0, z: 0, sx: 0, sz: 0, on: false, down: false, over: 0, step: null, side: null, joints: chain.map((b) => ({ b, raw: Q(), last: Q(), before: Q(), held: Q() })) })
+    legs.push({ hip, knee, end, points, up: 0, top: 0, sway: 0, age: 0, low: 0, x: 0, z: 0, sx: 0, sz: 0, on: false, down: false, over: 0, step: null, side: null, joints: chain.map((b) => ({ b, raw: Q(), last: Q(), before: Q(), held: Q() })) })
   }
   const a = V(), b = V(), c = V(), dir = V(), pole = V(), v = V(), w = V(), inv = Q(), spin = Q(), keep = Q()
+  const hoof = m.sp === 'deer' || m.sp === 'ibex'
   const at = V(), slide = V(), shift = V()
   let seen = -2, applied = false, slow = false, pace = 0, drop = 0, sink = 0, want = 0,
     land = () => 0
   function read(f, ground, seed) {
+    // 骨頭沒再動過、比較的對象也沒換，就不用整圈重算
+    if (f.read) return f.low
+    f.read = true
     let low = Infinity, n = 0
     for (const o of f.points) {
-      const p = o.now.set(0, 0, 0)
-      for (const k of o.parts) p.addScaledVector(v.copy(k.p).applyMatrix4(k.b.matrixWorld), k.w)
+      const p = o.now
+      let x = 0, y = 0, z = 0
+      for (let i = 0; i < o.parts.length; i++) {
+        const k = o.parts[i], q = k.p, e = k.e, t = k.w
+        x += t * (e[0] * q.x + e[4] * q.y + e[8] * q.z + e[12])
+        y += t * (e[1] * q.x + e[5] * q.y + e[9] * q.z + e[13])
+        z += t * (e[2] * q.x + e[6] * q.y + e[10] * q.z + e[14])
+      }
+      p.x = x
+      p.y = y
+      p.z = z
       o.h = p.y - ground(p.x, p.z)
       low = Math.min(low, o.h)
     }
@@ -121,6 +138,7 @@ export function footGuard(T, m, skin) {
     if (pole.lengthSq() < 1e-10) return
     const x = (l * l - n * n + len * len) / (2 * len)
     pole.setLength(Math.sqrt(Math.max(0, l * l - x * x))).addScaledVector(dir, x)
+    f.read = false
     aim(f.hip, v.subVectors(b, a), w.copy(pole))
     b.setFromMatrixPosition(f.knee.matrixWorld)
     aim(f.knee, v.setFromMatrixPosition(f.end.matrixWorld).sub(b), w.copy(dir).multiplyScalar(len).sub(pole))
@@ -141,6 +159,7 @@ export function footGuard(T, m, skin) {
     let far = 0
     for (const j of f.joints) far = Math.max(far, j.b.quaternion.angleTo(j.last))
     if (far <= max) return false
+    f.read = false
     for (const j of f.joints) {
       const d = each ? j.b.quaternion.angleTo(j.last) : far
       if (d > max) j.b.quaternion.slerp(j.last, 1 - max / d)
@@ -157,13 +176,13 @@ export function footGuard(T, m, skin) {
   function show(dt, frame, floor) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
       // 野鹿、岩羊出手時四蹄由 hoof_charge.mjs 逐格鎖地，這裡只看轉角
-      own = (m.sp === 'deer' || m.sp === 'ibex') && (m.cb.st === 'strike' || (/^(wind|recover)$/.test(m.cb.st) && m.cb.moves[m.cb.mv]?.shape !== 'line'))
+      own = hoof && (m.cb.st === 'strike' || (/^(wind|recover)$/.test(m.cb.st) && m.cb.moves[m.cb.mv]?.shape !== 'line'))
     // 閒晃站著、挨刀踉蹌：原動作自己換重心，不另外踏步，之前搬開的慢慢還
     const quiet = m.cb.st === 'stag' || (m.cb.st === 'roam' && m.st === 'idle')
     seen = frame
     slow = s > 1.2
     const back = s * (m.cb.st === 'strike' ? 1 : 0.35)
-    const scuff = slow ? 0.7 * dt : (pace < 0.5 && (m.sp === 'deer' || m.sp === 'ibex') ? 0.012 : 0.026) * s // 貼地的皮一格最多容許擦多少
+    const scuff = slow ? 0.7 * dt : (pace < 1.5 && hoof ? 0.012 : 0.026) * s // 貼地的皮一格最多容許擦多少
     const deck = Math.abs(m.y - floor(m.g.position.x, m.g.position.z)) > 0.04
     const ground = m.rig?.floor || (deck ? () => m.y : floor)
     // 該撐著卻四腳都離地：把身體放低讓最近的腳踩到，像彈簧一樣慢慢下、慢慢回，不一格頂上頂下
@@ -181,6 +200,7 @@ export function footGuard(T, m, skin) {
     at.copy(g)
     let n = 0
     for (const f of legs) {
+      f.read = false
       for (const j of f.joints) j.raw.copy(j.b.quaternion), j.before.copy(j.last)
       read(f, ground, fresh)
       f.top = f.low
@@ -262,7 +282,7 @@ export function footGuard(T, m, skin) {
           if (!slow)
             for (const j of f.joints) {
               const d = j.b.quaternion.angleTo(j.before)
-              if (d > TURN * s) j.b.quaternion.slerp(j.before, 1 - (TURN * s) / d)
+              if (d > TURN * s) (j.b.quaternion.slerp(j.before, 1 - (TURN * s) / d), (f.read = false))
             }
           f.joints[0].b.updateMatrixWorld(true)
           low = read(f, ground, false)
@@ -275,6 +295,7 @@ export function footGuard(T, m, skin) {
           f.up = Math.min(f.up, 0.004 - f.top)
         } else {
           for (const j of f.joints) j.b.quaternion.copy(j.held)
+          f.read = false
           f.joints[0].b.updateMatrixWorld(true)
         }
         keepLast(f, ground, fresh)
@@ -330,6 +351,7 @@ export function footGuard(T, m, skin) {
   }
   // 從上一格的姿勢直直提起來
   function rise(f, high, s, ground) {
+    f.read = false
     for (const j of f.joints) j.b.quaternion.copy(j.last)
     f.joints[0].b.updateMatrixWorld(true)
     raise(f, high - read(f, ground, false))
@@ -343,7 +365,8 @@ export function footGuard(T, m, skin) {
     f.x = f.end.matrixWorld.elements[12] - f.px
     f.z = f.end.matrixWorld.elements[14] - f.pz
     read(f, ground, fresh)
-    if (f.move) (f.sway = f.move), (f.vx = f.mx), (f.vz = f.mz)
+    f.read = false // 接著「上一格」要換成這一格
+    if (f.move) f.sway = f.move
     for (const o of f.points) {
       o.x = o.last.x - o.now.x
       o.z = o.last.z - o.now.z
@@ -363,9 +386,10 @@ export function footGuard(T, m, skin) {
     for (const f of legs) {
       const drift = Math.hypot(f.dx, f.dz) / s, near = f.low < NEAR || f.down
       // 跨得越快抬越高，不貼著地皮掃過去
-      const clear = CLEAR + (pace < 0.5 && (m.sp === 'deer' || m.sp === 'ibex') ? 0.021 : Math.min(0.02, drift * 0.12))
+      const clear = CLEAR + (pace < 0.5 && hoof ? 0.021 : Math.min(0.02, drift * 0.12))
       if (f.step) {
-        const q = f.step, u = (q.u = Math.min(1, q.u + ((f.cut ? 0.6 : n < need ? 1.3 : 1) * s) / q.n)), k = 1 - ease((u - 0.1) / 0.85)
+        // 還沒真的離地就先別往前跨
+        const q = f.step, u = (q.u = Math.min(1, q.u + ((f.was < 0.02 && q.u > 0.05 && q.u < 0.4 && !slow && !hoof ? 0.3 : f.cut ? 0.6 : n < need ? 1.3 : 1) * s) / q.n)), k = 1 - ease((u - 0.1) / 0.85)
         const lead = need && near ? Math.min(6, 0.05 / Math.max(1e-4, Math.hypot(f.sx, f.sz))) : 0
         if (u >= 1 || (f.low > 0.05 && Math.hypot(f.x, f.z) < 0.01)) {
           f.step = null
@@ -429,7 +453,8 @@ export function footGuard(T, m, skin) {
     f.x = -f.mx
     f.z = -f.mz
     const to = f.low > 0.007 ? 0.006 - f.low : Math.max(0, -f.low)
-    f.up = Math.max(f.up - 0.018 * s, to)
+    // 已經踩著的，原動作再怎麼提都跟著壓住；還在半空的才慢慢放下
+    f.up = f.was < 0.012 ? to : Math.max(f.up - 0.018 * s, to)
   }
   function fade(f, s) {
     const l = Math.hypot(f.x, f.z), k = l > 1e-5 ? Math.max(0, 1 - (0.012 * s) / l) : 0

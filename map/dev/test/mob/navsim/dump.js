@@ -11,6 +11,9 @@ window.navDump=async()=>{
   caps[sp]={...CAPS[sp]}
  }
  MOBS.length=0;MOBS.push(...all)
+ // 每個碰撞體是什麼東西：模型名稱、或登記它的那一行程式
+ const cgName=new Map();for(const n in CGREG){const g=await CGREG[n];if(g)cgName.set(g,n)}
+ for(const l of COLS.values())for(const c of l){if(c.g)c.name=cgName.get(c.g)||'?';delete c.g0}
  const objs=[],ids=new Map(),b64=a=>{const u=new Uint8Array(a.buffer,a.byteOffset,a.byteLength);let s='';for(let i=0;i<u.length;i+=32768)s+=String.fromCharCode.apply(null,u.subarray(i,i+32768));return btoa(s)}
  const pk=v=>{
   if(typeof v==='number')return Number.isFinite(v)?v:{$n:String(v)}

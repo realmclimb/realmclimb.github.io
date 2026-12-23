@@ -15,7 +15,7 @@ const {MOBCB,detour,aimMove,chooseMove,chaseClear,contactClear}=runInNewContext(
   gridH:()=>0,blocked:()=>false,slopeAt:()=>0,waterAt:()=>0,
   WOLFMOD:{R:{brushBlocked}},rockGrid:rocks,CVG:grid,CVS:16,
   wildCover:(...args)=>brushBlocked(grid,16,...args)||brushBlocked(rocks,16,...args),
-  mobFree:()=>false,mobSweep:()=>0,locoAnim:()=>{},mobHalf:()=>1,mobWidth:()=>.42,mobSupport:()=>0,townPad:()=>3,townGap:()=>99,STEP:.6,HERO_R:.36,capOn:()=>false,mobAccel(){},mobAccel(){},
+  mobFree:()=>false,mobSweep:()=>0,locoAnim:()=>{},mobHalf:()=>1,mobFront:()=>1,bodyHit:()=>false,hopCheck(){},bodyShut:()=>false,mobWidth:()=>.42,mobSupport:()=>0,townPad:()=>3,townGap:()=>99,STEP:.6,HERO_R:.36,capOn:()=>false,mobAccel(){},mobAccel(){},
 })
 for (const [sp,dist,move,behind] of [
   ['wolf',2.2,'wolf_snap'],['wolf',2.5,'wolf_snap'],['boar',2.6,'boar_spin'],

@@ -91,6 +91,7 @@ export function settling(T, root, skin) {
     a = new T.Quaternion(),
     b = a.clone()
   let clean = true,
+    working = false,
     moving = false,
     time = -1,
     first = 0
@@ -123,7 +124,8 @@ export function settling(T, root, skin) {
       }
       return
     }
-    if (free && (name === 'MH_WALK' || name === 'MH_RUN')) {
+    if (free && (name === 'MH_WALK' || name === 'MH_RUN' || name === '1H_Melee_Attack_Chop')) {
+      working = name === '1H_Melee_Attack_Chop'
       moving = true
       time = -1
       pos.copy(root.position)
@@ -152,11 +154,11 @@ export function settling(T, root, skin) {
     // 急停先收騰空腳，再換支撐。腳跟的目標在世界座標，不跟隨骨盆回正。
     nodes[3].updateWorldMatrix(true, false)
     nodes[6].updateWorldMatrix(true, false)
-    const early = Math.min(1, time / 0.2),
-      late = Math.max(0, (time - 0.16) / 0.2)
+    const early = Math.min(1, time / (working ? 0.245 : 0.2)),
+      late = Math.max(0, (time - (working ? 0.115 : 0.16)) / (working ? 0.245 : 0.2))
     left.plan(first ? late : early)
     right.plan(first ? early : late)
-    const keep = 1 - ease(time, 0.08, 0.29)
+    const keep = 1 - ease(time, working ? 0.02 : 0.08, working ? 0.35 : 0.29)
     backup.copy(hips.position)
     clean = false
     root.position.lerp(pos, keep)
@@ -167,5 +169,12 @@ export function settling(T, root, skin) {
     left.place()
     right.place()
   }
-  return { restore, reset, apply }
+  return {
+    restore,
+    reset,
+    apply,
+    get harvesting() {
+      return working && (moving || time >= 0)
+    },
+  }
 }

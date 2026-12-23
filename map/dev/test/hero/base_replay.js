@@ -52,7 +52,16 @@
     gather: 112,
     end: 32,
   }
-  for (const armed of [0, 1]) {
+  // 額外重播惠斯崖原路徑，不縮短三版共同的 180 格短繩測試。
+  const line = globalThis.heroTestCliff
+  const route = line ? ROPES[0] : null
+  const from = line === 'up' ? route.a : route?.b
+  const to = line === 'up' ? route.b : route?.a
+  const startHeight = line ? gridH(...from) : 0
+  const endHeight = line ? gridH(...to) : 0
+  const duration = Math.abs(endHeight - startHeight) / (line === 'up' ? 4 : 6) + 0.6
+  if (line) plan.rope = Math.floor(duration * 60)
+  for (const armed of line ? [0] : [0, 1]) {
     bladeState.rig?.restore()
     motion.hero.restore()
     heroMix.stopAllAction()
@@ -172,10 +181,29 @@
           P.Y += dt * 1.8
           heroPlay('Swim_Forward', 1.8 / 1.4)
         } else if (key === 'rope') {
-          if (!i) P.climb = { sx: 0, sy: 0, ex: 0, ey: 7.2, sh: 0, eh: 9.6, up: true, t: 0, dur: 3 }
+          if (!i)
+            P.climb = line
+              ? {
+                  sx: from[0],
+                  sy: from[1],
+                  ex: to[0],
+                  ey: to[1],
+                  sh: startHeight,
+                  eh: endHeight,
+                  up: line === 'up',
+                  t: 0,
+                  dur: duration,
+                }
+              : { sx: 0, sy: 0, ex: 0, ey: 7.2, sh: 0, eh: 9.6, up: true, t: 0, dur: 3 }
           P.climb.t = t
-          P.y = t * 3.2
-          P.Y += dt * 2.4
+          if (line) {
+            P.y = L(startHeight, endHeight, t / duration)
+            P.X = L(from[0], to[0], t / duration)
+            P.Y = L(from[1], to[1], t / duration)
+          } else {
+            P.y = t * 3.2
+            P.Y += dt * 2.4
+          }
           heroPlay('Idle')
         } else if (key === 'gather') {
           const n = '1H_Melee_Attack_Chop',
