@@ -309,7 +309,6 @@ def check_walks(z, meta, ground, info):
     for n, (x0, y0, co, si, hl, hw, ta, tb) in enumerate(W):
         for side in (-0.75, 0, 0.75):
             prev, run, v = None, [], side * max(0, hw - 0.2)
-            cobble = 0.1 if y0 == 592 and 600 < x0 < 706 else 0  # 水門路面是鵝卵石，石縫本來就凹 5～10 公分
             grade = abs(tb - ta) / max(0.1, 2 * hl) * 0.1
             for u in np.arange(-hl - 0.6, hl + 0.61, 0.1):
                 x, y = float(x0 + u * co - v * si), float(y0 + u * si + v * co)
@@ -318,7 +317,7 @@ def check_walks(z, meta, ground, info):
                 h = h[(h < walk + 0.05) & (h > walk - 3) | (h < walk + 0.35) & (h > walk) & build[o]]  # 擺在板上的貨箱不算
                 see = max(float(h.max()) if len(h) else -99, float(ground(x, y)))
                 on = abs(u) <= hl
-                if on and abs(see - walk) > SEAM + 0.012 + cobble:
+                if on and abs(see - walk) > SEAM + 0.012:
                     if run and (run[-1][0] > 0) != (see > walk):
                         close(run, n)
                         run = []

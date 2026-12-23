@@ -26,7 +26,7 @@ const shell = () => {
   return p
 }
 
-export async function loadWorld({ map, models = path.join(map, 'm'), quiet = true } = {}) {
+export async function loadWorld({ map, models = path.join(map, 'm'), quiet = true, gateProbe = null } = {}) {
   const html = readFileSync(path.join(map, 'index.html'), 'utf8')
   const from = html.indexOf('function startRealm(trial,motion,rcRules){'), boot = html.indexOf('\n(async()=>{\n const overlay=')
   if (from < 0 || boot < from) throw Error('index.html 的啟動段落已變更，world.mjs 要跟著改')
@@ -54,10 +54,15 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
  await Promise.all([bridgeModels(),dockModels(),pileModels(),loadCover(),loadS1Trees(),
   ...Object.keys(TREE_T).filter(t=>!S1T[t]).map(t=>loadGLB('g/'+TREE_T[t].f+'.json').then(gl=>{let geo=null;gl.scene.traverse(o=>{if(o.isMesh&&!geo)geo=o.geometry});setTreeGLB(t,geo)}))])
  await a17Models()
- if(typeof gateModels==='function')await gateModels()
+ if(typeof gateModels==='function'){
+   if(__w.gateProbe)await __w.gateProbe({scene,A17PH,gateModels,THREE})
+   await gateModels()
+ }
  if(typeof canalModels==='function')await Promise.all([canalModels(),boardModels()])
  return {THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,CWSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
+  P,PR,A17PH,gateView:()=>{if(typeof gateEndLOD==="function")gateEndLOD()},
+   gateTurn(R,m,h){const old=WOLFMOD;try{WOLFMOD={R};return navTurnClear(m,m.X,m.Y,m.head,h,m.y,0,0,true)}finally{WOLFMOD=old}},tryMove,walkSlide,heroFloor,GATE_RAIL:typeof GATE_RAIL==='undefined'?null:GATE_RAIL,tideTo(t){tide=t},   // 主角真的移動函式與潮位：實走檢查用
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},
   get LEN(){return {walk:WALK.length}}}
 })()}`
@@ -72,7 +77,7 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
   const NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }
   // 只解位置、法線和索引；量化座標還原成公尺，材質用空殼
   const w = {
-    batches: [], notes: [], note(k, e) { w.notes.push(k + ' ' + e.message) },
+    gateProbe, batches: [], notes: [], note(k, e) { w.notes.push(k + ' ' + e.message) },
     module: url => /act2\.mjs/.test(url) ? import(path.join(map, 'dev/game/act2.mjs')) : Promise.reject(Error('離線量測不載入 ' + url)),
     model(file, input) {
       const j = typeof input === 'string' ? JSON.parse(input) : input, views = []
