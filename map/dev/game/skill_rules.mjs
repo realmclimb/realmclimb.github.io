@@ -1,0 +1,368 @@
+// v0.20 技能規則：學習與升階、傷害、範圍、施放流程、特殊效果、快捷列與冷卻。數值在 skills020.mjs。
+// 純邏輯：不碰畫面、存檔、網路，全部由呼叫端傳進來（combat.js 接線時只做轉接）。座標沿用戰鬥的 X、Y 與面向（0 朝 +Y、順時針）。
+import { UNIT, NEW, RARE, TIER, RARE_DROP, WEAPON, STAT, infoOf, weaponOf } from './skills020.mjs'
+import { remain, critChance } from './stats_v2.mjs'
+
+export * from './skills020.mjs'
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v))
+const turn = a => Math.atan2(Math.sin(a), Math.cos(a))
+const EPS = 1e-9
+const alive = m => !!m?.cb && m.cb.st !== 'dead' && m.cb.hp > 0
+const bodyR = m => m.cb.body ?? 0.6
+
+// ============================== 學習與升階 ==============================
+// 存檔都在 rc_grow：sk 已學會的（原欄位）、orb 基礎天賦球（原欄位）、skT { 招式: 2 或 3 }、orbS { 招式: 稀有天賦球數 }。
+// 同一個鍵一次寫入，扣球和學會不會只成功一半。舊存檔沒有後兩欄；舊版程式不認得時會原樣保留（GROW.xtra）。
+const whole = v => (Number.isSafeInteger(v) && v > 0 ? v : 0)
+const table = (o, ok) => Object.fromEntries(Object.entries(o && typeof o === 'object' && !Array.isArray(o) ? o : {}).filter(([, v]) => ok(v)))
+export function growView(j) {
+  return {
+    lv: Math.max(1, whole(j?.lv)),
+    sk: Array.isArray(j?.sk) ? [...new Set(j.sk.filter(k => typeof k === 'string'))] : [],
+    orb: whole(j?.orb),
+    skT: table(j?.skT, v => v === 2 || v === 3),
+    orbS: table(j?.orbS, v => whole(v) > 0),
+  }
+}
+// 寫回時其他欄位原樣帶著；沒用到的新欄位不寫，舊存檔不會無故變動
+export function growPatch(j, g) {
+  const out = { ...j, sk: g.sk, orb: g.orb }
+  for (const k of ['skT', 'orbS']) {
+    if (Object.keys(g[k]).length) out[k] = g[k]
+    else delete out[k]
+  }
+  return out
+}
+export const tierOf = (g, id) => (!g.sk.includes(id) ? 0 : infoOf(id)?.noTier ? 1 : g.skT[id] || 1)
+
+// 下一步要什麼：{ tier, lv, req, orb: 'basic'｜'rare'｜'', n }；已到頂或不認得回 null
+export function nextStep(g, id) {
+  const S = infoOf(id), tier = tierOf(g, id) + 1
+  if (!S || tier > (S.noTier ? 1 : TIER.max)) return null
+  const n = (S.rare ? TIER.rareOrb : NEW[id] ? TIER.orb : TIER.keepOrb)[tier]
+  return { tier, lv: S.lv, req: S.req || {}, orb: !n ? '' : S.rare ? 'rare' : 'basic', n }
+}
+const held = (g, id, orb) => (orb === 'rare' ? g.orbS[id] || 0 : g.orb)
+// stats＝有效能力（含外觀加成，和現行技能視窗相同）。lack 逐項列出還缺什麼，介面直接照著寫
+export function check(g, stats, id) {
+  const step = nextStep(g, id)
+  if (!step) return { ok: false, step: null, lack: [] }
+  const lack = []
+  if (g.lv < step.lv) lack.push({ k: 'lv', need: step.lv, have: g.lv, text: '等級 ' + step.lv })
+  for (const [k, n] of Object.entries(step.req)) if (!(stats[k] >= n)) lack.push({ k, need: n, have: stats[k] ?? 0, text: STAT[k] + ' ' + n })
+  if (step.n && held(g, id, step.orb) < step.n)
+    lack.push({ k: 'orb', need: step.n, have: held(g, id, step.orb), text: orbName(id, step.orb) + ' ×' + step.n })
+  return { ok: !lack.length, step, lack }
+}
+export const orbName = (id, orb) => (orb === 'rare' ? '稀有天賦球「' + NEW[id].name + '」' : '基礎天賦球')
+
+// 學會或升一階。save(next) 要真的寫進存檔並回 true；失敗就當沒發生，球不會不見
+export function advance(g, stats, id, save) {
+  const c = check(g, stats, id)
+  if (!c.ok) return { ok: false, lack: c.lack, g }
+  const { step } = c, next = { ...g, sk: [...g.sk], skT: { ...g.skT }, orbS: { ...g.orbS } }
+  if (step.orb === 'rare') {
+    if (!(next.orbS[id] -= step.n)) delete next.orbS[id]
+  } else if (step.orb) next.orb -= step.n
+  if (step.tier === 1) next.sk.push(id)
+  else next.skT[id] = step.tier
+  if (save(next) !== true) return { ok: false, lack: [], failed: true, g }
+  return { ok: true, tier: step.tier, g: next }
+}
+
+// 擊倒掉稀有天賦球：先擲一次有沒有掉，中了再挑哪一招。優先挑手上武器還用得到的，沒有才挑別把的，都滿了就從手上武器挑
+export function rollRare(elite, luck, hand, g, rand = Math.random) {
+  if (!(rand() < Math.min(1, RARE_DROP[elite ? 1 : 0] * luck))) return ''
+  const wants = id => TIER.max - tierOf(g, id) > (g.orbS[id] || 0), mine = RARE.filter(id => NEW[id].wp === hand)
+  const pool = [mine.filter(wants), RARE.filter(wants), mine, RARE].find(a => a.length)
+  return pool[Math.min(pool.length - 1, Math.floor(rand() * pool.length))]
+}
+
+// ============================== 數值 ==============================
+const spec = id => NEW[id]
+export const tierK = tier => TIER.mul[tier] || 1
+export const cdOf = (id, tier = 1) => spec(id).cd * (TIER.cd[tier] || 1)
+// 出手時間：法術看 castMul，其餘看攻速（和現行技能相同）。格擋的 0.8 秒、蓄力的 1 秒是規則，不會被攻速縮短
+export function timing(id, d) {
+  const S = spec(id), k = S.kind === 'magic' ? d.castMul || 1 : 1 / (d.atkSpeed || 1), fixed = S.guard?.win ?? S.charge ?? 0
+  return { k, at: fixed + (S.at - fixed) * k, cast: fixed + (S.cast - fixed) * k, gap: (S.gap || 0) * (S.stay ? 1 : k) }
+}
+// 攻擊力倍率：物理攻擊、魔法攻擊；弓是物理攻擊再乘命中的遠程加成（能力表原有的「命中：遠程 +1%／點」）
+export const attackMul = (kind, d) => (kind === 'magic' ? d.spellMul : kind === 'ranged' ? d.dmgMul * d.throwMul : d.dmgMul)
+const attr = (kind, v) => (kind === 'magic' ? v.int : kind === 'ranged' ? v.acc : v.str)
+
+// 一擊的傷害。hit＝{ id, tier, x, sure 必暴, back 背擊, add 加進這一刀的固定傷害 }
+// c＝野獸的 cb；o＝{ d 角色派生值, gear, lvDeal 等差, boost 反擊倍率, war 戰吼倍率, ench 火附魔倍率, now 戰鬥時鐘, rand }
+// 回傳兩個取整後的值：一般與暴擊。出手端算一次就送出去，主控只在兩個之間選，所以每個人看到的數字相同。
+export function strike(hit, c, o) {
+  const S = spec(hit.id), { d } = o, v = d.v2, gear = o.gear || { dmg: 1, crit: 0 }
+  const base = (hit.x ?? S.x) * UNIT * tierK(hit.tier) * (hit.back ? 1 + S.back : 1) * (o.ench || 1)
+  const def = remain(attr(S.kind, v), armorNow(c, o.now) * (1 - (S.ignore || 0)), v.armorPen)
+  const power = (base * attackMul(S.kind, d) * gear.dmg + (hit.add || 0)) * (o.lvDeal ?? 1) * def
+  const boost = (o.boost || 1) * (o.war || 1)
+  const rolled = !!hit.sure || (o.rand || Math.random)() < critChance(d.crit + gear.crit)
+  const normal = Math.max(1, Math.round(power * boost)), forced = Math.max(1, Math.round(power * d.critDmg * boost))
+  return { normal, forced, rolled, value: rolled ? forced : normal }
+}
+// 一擊的完整結果：傷害、僵直招式力、打斷、推力、要掛的效果（fxPack 格式，本機與多人事件用同一份）。先扣血，目標沒死才用 fxRead 掛上
+export function resolve(hit, m, o) {
+  const S = spec(hit.id)
+  return { ...strike(hit, m.cb, o), force: S.force, brk: !!S.brk, push: S.push || 0, stag: S.stag || 0, fx: fxPack(fxOf(hit.id, !!m.cb.elite)) }
+}
+// 介面顯示的傷害：自己的攻擊力算進去、還沒扣目標防禦；多段回傳每段與合計
+export function shown(id, tier, d, gear = { dmg: 1 }) {
+  const S = spec(id), one = Math.round(S.x * UNIT * tierK(tier) * attackMul(S.kind, d) * gear.dmg)
+  return { one, n: S.n, all: one * S.n }
+}
+// 說明文字：把 {欄位} 換成數字
+export function describe(id) {
+  const S = spec(id), p = v => Math.round(v * 100)
+  const m = {
+    ...S, ...S.shape, ...S.guard, dist: Math.abs(S.move?.dist ?? S.shape.dist ?? 0), ignore: p(S.ignore || 0), back: p(S.back || 0), blink: S.blink?.range,
+    sunder: p(S.sunder?.k || 0), sdur: S.sunder?.dur, slow: p(S.slow?.k || 0), sldur: S.slow?.dur, root: S.root?.dur, rootE: S.root?.elite, fall: p(1 - (S.shape.fall ?? 1)),
+  }
+  return S.desc.replace(/\{(\w+)\}/g, (_, k) => m[k])
+}
+
+// ============================== 掛在野獸身上的效果 ==============================
+// 存在 cb.skillFx；時間用戰鬥時鐘（秒）。同一種效果只把結束時間往後延，不疊加。
+const FX = { sunder: 'b', slow: 's', root: 'r' }
+export function applyFx(c, kind, k, dur, now) {
+  const all = c.skillFx || (c.skillFx = {}), old = all[kind]
+  all[kind] = { k, until: old && old.until > now ? Math.max(old.until, now + dur) : now + dur }
+}
+const fxK = (c, kind, now) => {
+  const e = c.skillFx?.[kind]
+  return e && e.until > now + EPS ? e.k : 0
+}
+export const armorNow = (c, now = 0) => (c.armor || 0) * (1 - fxK(c, 'sunder', now))
+export const moveMul = (c, now) => (fxK(c, 'root', now) ? 0 : 1 - fxK(c, 'slow', now))
+export const clearFx = c => { delete c.skillFx }   // 倒下、重生、回家回滿血時呼叫
+// 這一招命中後要掛上的效果：[[種類, 強度, 秒數]]。菁英的減速與定身照表縮短，破甲不縮
+export function fxOf(id, elite) {
+  const S = spec(id)
+  return Object.keys(FX).filter(k => S[k]).map(k => [k, k === 'root' ? 1 : S[k].k, elite && S[k].elite != null ? S[k].elite : S[k].dur])
+}
+// 多人：命中後另送一筆事件給主控與其他人，[代碼, 強度百分比, 十分之一秒]。範圍不合就整筆不收
+export const fxPack = list => list.map(([k, v, dur]) => [FX[k], Math.round(v * 100), Math.round(dur * 10)])
+export function fxRead(c, rows, now) {
+  if (!Array.isArray(rows) || rows.length > 3) return false
+  const good = rows.map(r => Array.isArray(r) && r.length === 3 && Object.keys(FX).find(k => FX[k] === r[0]))
+  if (!good.every((k, i) => k && Number.isInteger(rows[i][1]) && rows[i][1] > 0 && rows[i][1] <= 100 && Number.isInteger(rows[i][2]) && rows[i][2] > 0 && rows[i][2] <= 100)) return false
+  rows.forEach((r, i) => applyFx(c, good[i], r[1] / 100, r[2] / 10, now))
+  return true
+}
+
+// ============================== 範圍 ==============================
+const arcHit = (m, x, y, dir, range, arc) => {
+  const dx = m.X - x, dy = m.Y - y, dd = Math.hypot(dx, dy), b = bodyR(m)
+  return dd <= range + b && (dd <= 1 + b || Math.abs(turn(dir - Math.atan2(dx, dy))) <= arc)
+}
+const laneHit = (m, x, y, dir, len, w) => {
+  const dx = m.X - x, dy = m.Y - y, fx = Math.sin(dir), fy = Math.cos(dir), al = dx * fx + dy * fy, sd = Math.abs(dx * fy - dy * fx), b = bodyR(m)
+  return al > -b && al < len + b && sd < w / 2 + b
+}
+const ringHit = (m, x, y, r) => Math.hypot(m.X - x, m.Y - y) < r + bodyR(m)
+// 站在背後：和野獸面向夾角超過 120°
+export const isBehind = (m, x, y) => Math.abs(turn(Math.atan2(x - m.X, y - m.Y) - (m.head || 0))) > Math.PI * 2 / 3
+// 可以穿過去的小型野獸：菁英、首領和重量超過野豬的不行
+export const canPass = m => !m.cb.elite && (m.cb.mass ?? 1) <= 1.2
+// 連鎖：從第一隻開始，每次跳到最近一隻還沒中過的
+export function chainFrom(first, enemies, S) {
+  const out = [[first, S.x]], { jumps, hop, fall } = S.shape
+  for (let i = 0; i < jumps; i++) {
+    const from = out.at(-1)[0]
+    let best = null, near = hop
+    for (const m of enemies) {
+      const dd = Math.hypot(m.X - from.X, m.Y - from.Y) - bodyR(m)
+      if (alive(m) && dd <= near && !out.some(q => q[0] === m)) { best = m; near = dd }
+    }
+    if (!best) break
+    out.push([best, out.at(-1)[1] * fall])
+  }
+  return out
+}
+
+// ============================== 施放流程 ==============================
+// W（呼叫端給的世界）：
+//   me { X, Y, head }｜enemies() 還活著、打得到的｜hit(m, hit) 結算一擊｜move(公尺, 方向, 能不能穿過小型野獸) 走一小段，自己擋牆
+//   place(x, y) 瞬移，去得了才回 true｜wall(x, y) 飛行物會不會撞牆（可省略）
+export function startCast(id, { tier = 1, d, me, target = null }) {
+  const S = spec(id)
+  return { id, S, tier, time: timing(id, d), t: 0, x0: me.X, y0: me.Y, dir: me.head, target, hits: 0, over: false, held: 0, loose: !S.hold, x: S.x, stored: 0, blinked: false }
+}
+export const holding = c => !c.over && !c.loose
+export const release = c => { c.loose = true }   // 蓄力射放開
+// 正在格擋、正在空中、正在無敵
+export const guarding = c => !!c?.S.guard && !c.over && c.t < c.S.guard.win - EPS
+const within = (c, r) => !!r && !c.over && c.loose && c.t >= r[0] * c.time.k - EPS && c.t < r[1] * c.time.k - EPS
+export const flying = c => !!c && within(c, c.S.air)
+export const untouchable = c => !!c && within(c, c.S.safe)
+// 野獸這一招打不打得到空中的人：飛撲會跳起來，其他都貼著地面
+export const reachesAir = M => M.shape === 'leap' || !!M.air
+export const evades = (c, M) => untouchable(c) || (flying(c) && !reachesAir(M))
+
+// 鐵壁迎擊：dmg＝這一下原本會扣的生命（防禦、減傷都算完）。正面擋下回 true，並記進反砍；背後打來的照常受傷
+export function guardHit(c, dmg, fromAngle, head) {
+  if (!guarding(c) || Math.abs(turn(fromAngle - head)) > c.S.guard.arc) return false
+  c.stored += Math.max(0, dmg)
+  return true
+}
+// 被打中、暈眩、倒下。命中前被打斷就沒有傷害；已經放出去的箭、箭雨、隕石照樣落下（它們不在 c 裡）
+export function interrupt(c) {
+  if (!c || c.over) return false
+  c.over = true
+  return c.hits === 0
+}
+export const canCancel = (c, how) => !c || c.over || c.S.cancel === how
+
+const spot = (c, W, dist) => {
+  const { me } = W, m = c.target
+  if (alive(m) && Math.hypot(m.X - me.X, m.Y - me.Y) - bodyR(m) <= dist) return [m.X, m.Y]
+  return [me.X + Math.sin(me.head) * dist, me.Y + Math.cos(me.head) * dist]
+}
+const nearest = (W, range, arc = 1.15) => {
+  let best = null, score = Infinity
+  for (const m of W.enemies()) {
+    const dx = m.X - W.me.X, dy = m.Y - W.me.Y, dd = Math.hypot(dx, dy) - bodyR(m), a = Math.abs(turn(Math.atan2(dx, dy) - W.me.head))
+    if (dd <= range && a <= arc && dd < score) { best = m; score = dd }
+  }
+  return best
+}
+const aim = (c, W, range) => {
+  const m = c.target
+  return alive(m) && Math.hypot(m.X - W.me.X, m.Y - W.me.Y) - bodyR(m) <= range ? m : nearest(W, range)
+}
+function fire(c, W, i) {
+  const { S } = c, G = S.shape, { me } = W, hit = { id: c.id, tier: c.tier, x: c.x, i, sure: !!(S.last?.crit && i === S.n - 1) }
+  if (S.guard) hit.add = c.stored
+  if (G.t === 'shot') return W.shots.push(newShot(c, me, hit))
+  if (G.t === 'spot') {
+    const [x, y] = spot(c, W, G.dist)
+    return W.zones.push({ id: c.id, x, y, r: G.r, n: S.n, i: 0, gap: c.time.gap, t: -(S.delay || 0), hit })
+  }
+  if (G.t === 'chain') {
+    const m = aim(c, W, G.range)
+    if (m) for (const [q, x] of chainFrom(m, W.enemies(), S)) W.hit(q, { ...hit, x })
+    return
+  }
+  const len = Math.hypot(me.X - c.x0, me.Y - c.y0)
+  for (const m of W.enemies()) {
+    if (!alive(m)) continue
+    const ok = G.t === 'circle' ? ringHit(m, me.X, me.Y, G.r) : G.t === 'arc' ? arcHit(m, me.X, me.Y, me.head, G.range, G.arc)
+      : G.t === 'lane' ? laneHit(m, me.X, me.Y, me.head, G.len, G.w) : laneHit(m, c.x0, c.y0, c.dir, len + REACH, G.w)
+    if (ok) W.hit(m, S.back ? { ...hit, back: isBehind(m, me.X, me.Y) } : hit)
+  }
+}
+const REACH = 1.2   // 突進停在大型野獸身前時，刀尖還搆得到牠
+const ease = u => u * u * (3 - 2 * u)
+// 推進一格。一格很長（卡頓）時，中間該發生的事照順序補做，不會少一刀
+export function stepCast(c, dt, W) {
+  if (!c || c.over) return false
+  const { S } = c
+  if (!c.loose) {
+    c.held += dt
+    if (c.held >= S.hold.max) c.loose = true
+    if (!c.loose) return true
+  }
+  if (S.hold && c.t === 0) {
+    if (c.held < S.hold.min) { c.held = Math.min(S.hold.min, c.held + dt); return true }   // 點一下也要拉到最短的弓
+    c.x = S.min + (S.x - S.min) * clamp((c.held - S.hold.min) / (S.hold.full - S.hold.min), 0, 1)
+  }
+  const { at, cast, gap, k } = c.time, was = c.t
+  c.t += dt
+  if (S.blink && !c.blinked && c.t >= S.blink.at * k) {
+    c.blinked = true
+    const m = aim(c, W, S.blink.range)
+    if (m) {
+      const back = bodyR(m) + S.blink.gap, a = m.head || 0
+      W.place(m.X - Math.sin(a) * back, m.Y - Math.cos(a) * back)
+      W.me.head = Math.atan2(m.X - W.me.X, m.Y - W.me.Y)   // 背後站不了人就留在原地，面向牠照樣出刀
+      c.target = m
+    }
+  }
+  if (S.move) {
+    const end = (S.move.until ?? S.at) * k, u = ease(clamp(c.t / end, 0, 1)) - ease(clamp(was / end, 0, 1)), ds = u * S.move.dist
+    if (Math.abs(ds) > EPS) W.move(Math.abs(ds), ds > 0 ? c.dir : c.dir + Math.PI, S.move.pass === 'small')
+  }
+  const total = S.shape.t === 'spot' ? 1 : S.n
+  while (c.hits < total && c.t >= at + c.hits * gap - EPS) fire(c, W, c.hits++)
+  if (c.t >= cast - EPS && c.hits >= total) c.over = true
+  return !c.over
+}
+
+// ---------- 飛行物與落點 ----------
+function newShot(c, me, hit) {
+  const G = c.S.shape
+  return { id: c.id, x: me.X, y: me.Y, dir: me.head, d: 0, left: G.pierce, seen: new Set(), hit, over: false }
+}
+// 沿路每 0.25 公尺檢查一次，速度快也不會跳過；同一隻只中一次；目標先死了就繼續往前飛
+export function stepShot(q, dt, W) {
+  if (q.over) return false
+  const G = spec(q.id).shape, fx = Math.sin(q.dir), fy = Math.cos(q.dir)
+  let go = Math.min(G.speed * dt, G.range - q.d)
+  while (go > EPS && !q.over) {
+    const ds = Math.min(0.25, go)
+    go -= ds
+    q.d += ds
+    q.x += fx * ds
+    q.y += fy * ds
+    if (W.wall?.(q.x, q.y)) { q.over = true; break }
+    const near = W.enemies().filter(m => alive(m) && !q.seen.has(m) && ringHit(m, q.x, q.y, G.w)).sort((a, b) => Math.hypot(a.X - q.x, a.Y - q.y) - Math.hypot(b.X - q.x, b.Y - q.y))
+    for (const m of near) {
+      q.seen.add(m)
+      W.hit(m, q.hit)
+      if (q.left-- <= 0) { q.over = true; break }
+    }
+  }
+  if (q.d >= G.range - EPS) q.over = true
+  return !q.over
+}
+export function stepZone(z, dt, W) {
+  z.t += dt
+  while (z.i < z.n && z.t >= z.i * z.gap - EPS) {
+    const i = z.i++
+    for (const m of W.enemies()) if (alive(m) && ringHit(m, z.x, z.y, z.r)) W.hit(m, { ...z.hit, i })
+  }
+  return z.i < z.n
+}
+
+// ============================== 武器、快捷列、冷卻 ==============================
+// 和 weapon_swap.mjs 的 lacks 同樣用法、同樣文字；換武器併入後，NEED 改成讀這裡
+export const lacks = (id, hand) => {
+  const w = weaponOf(id)
+  return w && w !== hand ? '需要' + WEAPON[w] : ''
+}
+// 兩把武器各一套快捷列（主 rc_hotbar_、副 rc_hotbar2_）。學會後放到「裝著那把武器」的那一套第一個空格；不限武器的放手上那套。
+// kinds＝[主, 副]。回傳 { bar 第幾套, i 第幾格 }；沒裝那把武器回 bar −1，那套滿了回 i −1，已經在列上就回原位
+export function placeFor(bars, kinds, on, id) {
+  const w = weaponOf(id), bar = w ? kinds.indexOf(w) : on
+  if (bar < 0) return { bar: -1, i: -1 }
+  const list = bars[bar], had = list.findIndex(q => q?.t === 'sk' && q.id === id)
+  return { bar, i: had >= 0 ? had : list.indexOf(null) }
+}
+// 冷卻：每招自己算；出招後的 1 秒間隔（GCD）每把武器各算各的，換手不用等
+export const GCD = 1
+export function createCooldowns() {
+  const left = new Map(), total = new Map(), gap = new Map()
+  return {
+    use(id, hand, sec) { left.set(id, sec); total.set(id, sec); gap.set(hand, GCD) },
+    step(dt) { for (const m of [left, gap]) for (const [k, v] of m) v - dt > EPS ? m.set(k, v - dt) : m.delete(k) },
+    left: id => left.get(id) || 0,
+    total: id => total.get(id) || 0,
+    gap: hand => gap.get(hand) || 0,
+  }
+}
+// 能不能放：回傳不能放的原因，可以就回 ''。文字和現行相同；共用間隔中不跳字，回 'gap'
+export function blockedBy(id, { g, hand, cds, mp, cost = NEW[id]?.mp || 0 }) {
+  const S = infoOf(id)
+  if (!S) return '這個版本沒有這招'
+  if (!g.sk.includes(id)) return '尚未學會'
+  const need = lacks(id, hand)
+  if (need) return need
+  if (cds.left(id) > 0) return '冷卻中'
+  if (cds.gap(hand) > 0) return 'gap'
+  if (mp < cost) return '魔力不足'
+  return ''
+}
