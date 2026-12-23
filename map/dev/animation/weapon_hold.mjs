@@ -61,6 +61,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const bag = gear[clip.gear.indexOf('bag')], elbow = bag && arms[6] && { on: '', o: arms[6] }, movers = elbow ? [...gear, elbow] : gear, kinds = [...clip.gear, 'elbow'] // elbow：換動作途中右前臂讓開箭袋
   if (elbow) { legs.push({ a: bag.o, b: bag.o, r: BAG, bag: true, A: V(), D: V(), dd: 1, ...look(gear.length) }); solid.push(span(0, 1, 6, (t) => ({ at: V().copy(arms[7].position).multiplyScalar(t), w: V(), f: V(), o: V(), r: 0.045 }))); aside.push(Q()); pace.push(V()) }
   if (clip.gear[1] === 'shield') legs.push({ a: gear[0].o, b: gear[0].o, r: EDGE, blade: true, A: V(), D: V(), dd: 1, ...look(gear.length) }) // 盾讓開自己手上的劍身
+  const used = movers.map(Q), before = movers.map(Q) // 這一格、上一格手臂實際讓開多少（胸口座標）
   legs.forEach((l) => { l.skip = kinds.map((n) => (l.blade ? n !== 'shield' : (n === 'elbow') !== !!l.bag || !(l.bag || touches(l.r, n)))) })
   let apart = false // 弓：右手沒有要碰弓的動作，右拳也要讓開
   function clear(dt, k, grab = -1, u = 1) {
@@ -68,6 +69,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     if (elbow) elbow.on = k < 1 ? 'R' : ''
     chest.getWorldQuaternion(cq)
     movers.forEach((g, i) => {
+      before[i].copy(used[i]); used[i].identity()
       if (!solid[i].length) return
       if (api.instant) api.seed(g.on, want)
       else want.copy(aside[i]).slerp(none, g.on ? 0.5 : 1).premultiply(cq).multiply(par.copy(cq).invert()) // 從上一格讓開的那一側接著算，不會忽左忽右。讓開量記在胸口座標，轉身時跟著轉
@@ -131,6 +133,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       gear.forEach((o, j) => { if (o.on === by) rel[j].copy(wrist.matrixWorld).invert().multiply(o.o.matrixWorld) })
       want.copy(aside[i]).premultiply(cq).multiply(par.copy(cq).invert())
       if (grab >= 0) want.slerp(none, 1 - T.MathUtils.smoothstep(u, grab, grab + 0.12)) // 收刀：放手前先回到原路，離手那一格才不會跳
+      used[i].copy(cq).invert().multiply(want).multiply(cq)
       arm.getWorldQuaternion(q).premultiply(want); arm.quaternion.copy(arm.parent.getWorldQuaternion(par).invert().multiply(q)); arm.updateWorldMatrix(false, true)
       gear.forEach((o, j) => { if (o.on === by) { mat.copy(chest.matrixWorld).invert().multiply(wrist.matrixWorld).multiply(rel[j]).decompose(o.o.position, o.o.quaternion, step); o.o.updateMatrixWorld(true) } })
       moved = true
@@ -201,7 +204,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   function archery(key, row, dt, k) {
     const show = within(clip.show, key, row), nock = show && within(clip.nock, key, row)
     let moved = false
-    tug = !nock ? 0 : fresh ? 1 : Math.min(1, tug + dt / DRAG)
+    tug = !nock ? 0 : fresh ? 1 : Math.min(1, tug + (dt / DRAG) * (/Idle$|Block$|Hit_|Dodge/.test(key) ? (tug < MEET ? 0.7 : 0.4) : 1)) // 收招回架勢不趕：伸手、拉弦都慢一點，手不會兩三格就彈回去
     const coming = fetch
     fetch = nock && (tug < 1 || (fetch && k < 1))
     if (fetch) { // 往後拉的進度不超過換動作的進度：手還在身側時，箭不會從腰邊橫過
@@ -268,8 +271,14 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const api = {
     rack,
     instant: false, probe: null, seed: null, // 給 pose/tuck.mjs 用：不交接、不限速，直接給出這一格該讓多少
-    // 換動作：上一格顯示的手臂已經含讓開量，會跟著差距一起交接；這裡歸零，否則同一份讓開量疊兩次，武器一格彈十幾公分
-    handover() { for (const v of aside) v.identity(); for (const v of pace) v.set(0, 0, 0) },
+    // 換動作：上一格顯示的手臂已經含讓開量。交接的差距要先扣掉它，讓開量自己接著延續；不扣會疊兩次，武器一格彈十幾公分
+    handover(shown, last) {
+      movers.forEach((g, i) => {
+        const by = g.on || g.gone; if (!by || (g === elbow && fetch)) return
+        const o = by === 'L' ? 0 : 4
+        for (const [list, u] of [[shown, used[i]], [last, before[i]]]) list[o + 1].premultiply(q.copy(list[o]).invert().multiply(par.copy(u).invert()).multiply(list[o])).normalize()
+      })
+    },
     // 箭：上一格沒出現的話直接就位，不從箭袋滑過去；飛出、取箭的前後兩格也不內插
     jump(g, id) {
       if (id !== clipId) { clipId = id; leap = !drawn }

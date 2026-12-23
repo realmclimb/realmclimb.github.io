@@ -383,13 +383,13 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
           const span2 = Math.max(fade, swing(id) ? 0.14 : 0.18), plan = survey(key, u + (calm(id) ? 0 : ((action?.timeScale ?? 1) * span2) / span), span2)
           if (plan?.mid) { way = plan; fade = span2 }
         }
+        touch?.handover(shown, last)
         const du = move ?? (id === 'draw' ? 0 : ((action?.timeScale ?? 1) * dt) / span)
         arms.forEach((bone, j) => {
           vec(q1.copy(shown[j]).multiply(aim(key, u - du, j, Q()).invert()), gap[j])
           vec(q1.copy(last[j]).multiply(aim(key, u - 2 * du, j, Q()).invert()), vel)
           drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, touch ? 9 : 22)
         })
-        touch?.handover()
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
         start[0] = close[0]; start[1] = close[1]
       }
