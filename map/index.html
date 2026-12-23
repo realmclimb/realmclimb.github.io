@@ -4919,7 +4919,7 @@ function installMobRim(c){
 function mobFlash(m,dt){
  const c=m.cb,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0]
  c.flash=Math.max(0,c.flash-dt*7)
- if(!m.marsh){const k=c.flash*.085;for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k,o.g+tone[1]*k*.8,o.b+tone[2]*k*.6)}}
+ if(!m.marsh){const k=c.flash*.028;for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k,o.g+tone[1]*k*.8,o.b+tone[2]*k*.6)}}
  c.rim.set(...tone).multiplyScalar((m.marsh?.48:1.15)*c.flash)
 }
 // ---------- 野獸碰撞（12-14 依 Codex 審查 #1 #4 #5 重做） ----------
