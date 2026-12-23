@@ -34,7 +34,7 @@ test('第七盞燈柱、暴雨、首領依 09 進度與抉擇重建', () => {
   assert.equal(scene(v('09', 5, east)).boss, null)
   assert.equal(scene(v('09', 7, { ...east, a2Defeated: true })).boss, null)
   assert.equal(scene(v('09', 7, { ...east, a2Defeated: true })).storm, false)
-  assert.equal(scene(v('09', 9, { ...east, a2Priority: 'lamp', a2Defeated: true })).pillar, null, '先穩燈：柱子修好立回原位')
+  for (const p of ['bort', 'lamp']) assert.equal(scene(v('09', 9, { ...east, a2Priority: p, a2Defeated: true, lamp7: p === 'lamp' })).pillar, p === 'lamp' ? 'held' : 'fallen', '交件前玩家還在西岸看得到，柱子不能憑空跳直')
   const done = ['01', '02', '03', '04', '05', '06', '07', '08', '09']
   assert.equal(scene(v(null, 0, { a2Priority: 'bort' }, done)).pillar, null, '結束後都看到燈柱修好')
   assert.equal(scene(v(null, 0, { a2Priority: 'lamp' }, done)).pillar, null)
@@ -514,10 +514,10 @@ test('09 完成後：兩種選擇（含舊存檔）燈柱都立回原位、第�
     assert.equal(scene(end).pillar, null); assert.deepEqual(scene(end).actors, [])
     assert.equal(lampOn(end, 7), true); assert.equal(lampOn(end, 6), false)
   }
-  for (let s = 0; s <= 8; s++) {
-    const now = (p) => v('09', s, { a2Priority: p }, ALL9.slice(0, 8))
+  for (let s = 0; s <= 9; s++) {
+    const now = (p) => v('09', s, { a2Priority: p, ...(s === 9 && p === 'lamp' ? { lamp7: true } : {}) }, ALL9.slice(0, 8))
     assert.equal(scene(now('bort')).pillar, s <= 2 ? null : 'fallen'); assert.equal(scene(now('lamp')).pillar, s <= 2 ? null : s <= 4 ? 'fallen' : 'held')
-    assert.equal(lampOn(now('bort'), 7), false)
+    for (const p of ['bort', 'lamp']) assert.equal(lampOn(now(p), 7), false, '交件前第七盞不亮')
   }
 })
 
@@ -543,16 +543,15 @@ test('09 完成那一刻：倒柱模型、繩子、碰撞全部收掉，原燈�
   }
 })
 
-test('09 結尾的話：先救人多一句「連夜立了回去」，每一句都等前一句收掉才出來', () => {
+test('09 結尾的話：兩條線都說「連夜立了回去」，每一句都等前一句收掉才出來', () => {
   const html = readFileSync(new URL('index.html', MAP), 'utf8'), tell = html.match(/a2Tell\((\[.*?！'\])\)\}\}\n/)[1]
-  const lines = (p) => Function('f', 'return ' + tell)({ a2Priority: p })
-  assert.deepEqual(lines('bort'), ['瓦登會的人連夜把第七盞的燈柱立了回去，燈又亮了。', '第二幕〈七燈舊渡〉完成，感謝試玩！'])
-  assert.deepEqual(lines('lamp'), ['第二幕〈七燈舊渡〉完成，感謝試玩！'])
+  const lines = () => Function('return ' + tell)()   // 不看選了哪一條
+  assert.deepEqual(lines(), ['瓦登會的人連夜把第七盞的燈柱立了回去，燈又亮了。', '第二幕〈七燈舊渡〉完成，感謝試玩！'])
   const source = html.match(/function a2Tell\(.*\n/)[0], said = []
   let tick, stopped = false
   const env = { window: { RC_MODAL: true }, document: { hidden: false }, toast: (t) => said.push(t), setInterval: (f) => ((tick = f), 1), clearInterval: () => (stopped = true) }
   const box = Function(...Object.keys(env), 'let toastNow="任務完成",toastQ=[];' + source + 'return{tell:a2Tell,show:(t)=>{toastNow=t}}')(...Object.values(env))
-  box.tell(lines('bort'))
+  box.tell(lines())
   tick(); box.show(''); tick(); assert.equal(said.length, 0, '提示還在、對話還開著：先不說')
   env.window.RC_MODAL = false; tick(); box.show(said[0]); tick(); assert.equal(said.length, 1, '第一句還在畫面上')
   box.show(''); tick(); assert.equal(said.length, 2); assert.ok(stopped)
@@ -568,4 +567,41 @@ test('重新整理：進度和模組晚到，第七盞直接亮、不響點燈�
   box.sync(undefined); box.sync(old); box.load({ lampOn }); box.sync(old)
   assert.ok(PH.lamp[6].gl[0].visible && PH.lamp[1].gl[0].visible); assert.equal(rings, 0)
   box.sync(v(null, 0, { ...old.flags, lamp3: true }, ALL9)); assert.equal(rings, 1)
+})
+
+// 09 從頭走到完：兩條線、兩個人各走各的，每一步（含對話講到一半）都丟掉重開
+test('09 走完兩條線：每一步、每一句對話中途重開都接得上；兩人選不同互不影響；柱子不憑空跳直；博特的態度照選擇', async () => {
+  const { createQuestEngine, linkActs } = await import('./quest.mjs'), { pick } = await import('./npc_talk.mjs')
+  const json = (f) => JSON.parse(readFileSync(new URL(f, import.meta.url))), data = linkActs(json('./quests_act1.json'), json('./quests_act2.json')), after = json('./npc_talk.json').bort?.after ?? Object.values(json('./npc_talk.json')).find((x) => x?.bort)?.bort.after
+  const player = (choice) => {
+    const m = new Map([['b', JSON.stringify({ version: 1, quest: '09', step: 0, count: 0, flags: { reply: 'partial', a2Record: 'publish' }, completed: ALL9.slice(0, 8) })]])
+    const boot = () => createQuestEngine(data, { key: 'a', nextKey: 'b', storage: { getItem: (k) => m.get(k) ?? null, setItem: (k, x) => m.set(k, x) }, onEvent: (e) => log.push(e) })
+    const log = [], seen = []
+    let q = boot()
+    const start = () => { const st = data.quests['09'].steps[q.view().step], t = data.targets[st.target]; return st.on === 'choice' || (st.on === 'enter' ? q.enter(t.x, t.y) : q[st.on](st.id ?? st.target)) }
+    return { log, seen, get view() { return q.view() }, step() {
+      const n = q.view().step, steps = data.quests['09'].steps
+      seen.push(scene(q.view()).pillar)
+      // 對話講到第 k 句就斷線：回到同一步、同一個場景，重講一次
+      for (let k = 0; k < 6; k++) {
+        const save = m.get('b'), look = JSON.stringify(scene(q.view()))
+        assert.ok(start(), '09.' + n)
+        let i = 0
+        for (; i < k && q.view().dialog && !q.view().dialog.choices.length && q.view().step === n; i++) q.confirm()
+        if (q.view().step !== n || q.view().quest !== '09') break
+        if (q.view().dialog?.choices.length) { q = boot(); assert.equal(q.view().step, n); assert.ok(q.view().dialog.required); assert.ok(q.confirm(choice)); break }
+        assert.equal(m.get('b'), save, '沒講完不存檔'); q = boot(); assert.equal(JSON.stringify(scene(q.view())), look)
+      }
+      assert.ok(q.view().quest === null || q.view().step === n + 1, '09.' + n + ' 沒有前進')
+      const v0 = JSON.stringify(scene(q.view())); q = boot(); assert.equal(q.view().error, null); assert.equal(JSON.stringify(scene(q.view())), v0); void steps
+    } }
+  }
+  const A = player(0), B = player(1)
+  for (let i = 0; i < 10; i++) { const b = JSON.stringify(B.view); A.step(); assert.equal(JSON.stringify(B.view), b); B.step() }
+  assert.deepEqual(A.seen, [null, null, null, ...Array(7).fill('fallen')]); assert.deepEqual(B.seen, [null, null, null, 'fallen', 'fallen', ...Array(5).fill('held')])
+  for (const [p, k] of [[A, 'bort'], [B, 'lamp']]) {
+    assert.equal(p.view.quest, null); assert.equal(p.view.flags.a2Priority, k); assert.equal(scene(p.view).pillar, null); assert.equal(lampOn(p.view, 7), true)
+    assert.equal(p.log.filter((e) => e.type === 'giveXP').length, 1)
+    assert.deepEqual(Array.from({ length: 3 }, () => pick('bort', p.view)), after[k])
+  }
 })

@@ -31,8 +31,8 @@ export function checkCode(side, input) {
 const at = (v, q, a, b = a) => v.quest === q && v.step >= a && v.step <= b
 // 依任務進度回傳場景：actors 暫代人物、pillar 第七盞燈柱（null＝原樣立著／'fallen'＝倒向河面／'held'＝纜繩拉住斜立）、storm 個人暴雨、
 // boss（null／'wait'＝待登場／'fight'＝重建一隻任務獸）、scraps 紙屑引路、line 釣線、west／east 兩岸信號燈亮度。
-// 第 n 盞燈（2～7）亮不亮：看任務旗標；第七盞在 09 完成後一律亮。第六盞仍留給主線 21
-export const lampOn = (v, n) => !!v?.flags?.['lamp' + n] || (n === 7 && !!v?.completed?.includes('09'))
+// 第 n 盞燈（2～7）亮不亮：看任務旗標；第七盞只看 09 完成了沒（柱子修好才亮，lamp7 旗標只記當時先穩住燈柱）。第六盞仍留給主線 21
+export const lampOn = (v, n) => (n === 7 ? !!v?.completed?.includes('09') : !!v?.flags?.['lamp' + n])
 
 export function scene(v) {
   const out = { actors: [], pillar: null, storm: false, boss: null, scraps: false, line: null, west: 0, east: 0 }
@@ -67,7 +67,8 @@ export function scene(v) {
     // 露米到西岸信號柱掌燈（城裡的露米照常，個人進度只改這裡看得到的人）
     if (s >= 1 && s <= 8) out.actors.push({ id: 'lumi', x: 625, y: 653.5, face: [640, 660] })
     const lamp = f.a2Priority === 'lamp'
-    out.pillar = s <= 2 ? null : s <= 4 ? 'fallen' : s <= 8 ? (lamp ? 'held' : 'fallen') : lamp ? null : 'fallen'
+    // 斜著的柱子留到 09 交件：那時人在城裡，不會站在對岸看著它一格跳直
+    out.pillar = s <= 2 ? null : s >= 5 && lamp ? 'held' : 'fallen'
     out.west = f.a2West ? 0.6 : 0
     out.east = f.a2East && out.pillar !== 'fallen' ? 0.6 : 0
     out.storm = !!f.a2East && !f.a2Defeated
