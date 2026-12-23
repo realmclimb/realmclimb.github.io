@@ -10745,9 +10745,10 @@ function warmHidden(){
  const seen=new Set(),out=[SIGL,FARL].flatMap(l=>l?.root.children||[]);
  for(const o of scene.children){
   if(o.visible||!o.material||Array.isArray(o.material)||!(o.isSprite||o.isInstancedMesh||o.material.isShaderMaterial||o===qPin))continue;
-  const m=o.material,k=o.type+(o.isInstancedMesh?'i':'')+(m.isShaderMaterial?m.fragmentShader+m.vertexShader:m.type+!!m.map+m.fog+m.blending+m.alphaTest);
-  if(seen.has(k)||renderer.properties.get(m).currentProgram)continue;seen.add(k);
+  const m=o.material;
   if(o.isInstancedMesh&&!o.instanceColor&&m.type==='MeshLambertMaterial'&&o.geometry.type==='OctahedronGeometry')o.setColorAt(0,new THREE.Color(1,1,1));   // 頭目進場的草屑、泥屑：上色後才是真正會用的那一支
+  const k=[o.type,!!o.isInstancedMesh,!!o.instanceColor,o.geometry.type,m.type,!!m.map,m.fog,m.blending,m.alphaTest,m.vertexColors,JSON.stringify(m.defines||0),m.isShaderMaterial?m.fragmentShader+m.vertexShader:''].join('|');
+  if(seen.has(k)||renderer.properties.get(m).currentProgram)continue;seen.add(k);
   out.push(o)}
  return out.filter(o=>!o.visible)}
 function warmView(k){
