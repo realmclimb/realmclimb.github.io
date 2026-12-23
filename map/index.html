@@ -11494,8 +11494,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=29f3740a31')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=4ace36c297'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=02df9504df')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=aec15111cb'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
@@ -11546,7 +11546,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   heroReady=focused.then(loadHero)
   groundReady=focused.then(loadGroundTex)
   // 描述包不占模型佇列。慢網、舊版或離線失敗仍走逐檔快取。
-  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=c684562fdf'),{signal:AbortSignal.timeout?.(3000)})
+  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=a1bfaca283'),{signal:AbortSignal.timeout?.(3000)})
    .then(r=>r.ok?r.json():null).catch(()=>null)
  });
  // 下載與建圖並行，模組本身仍由各階段初始化與處理失敗。
