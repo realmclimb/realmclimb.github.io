@@ -176,10 +176,11 @@ export function wallPlan({cliffY,gridH,ropes,bridges,falls}) {
 
 function wallMaterial(source,field,near){
   const material=source.clone()
-  material.customProgramCacheKey=()=>near?'cwNear':'cwFar'
+  material.customProgramCacheKey=()=>(field?'cw':'vw')+(near?'Near':'Far')
   material.onBeforeCompile=sh=>{
-    sh.uniforms.wallField={value:field}
-    sh.vertexShader='uniform sampler2D wallField; varying float wallDist;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+    if(!field)sh.vertexShader='varying float wallDist;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nwallDist=distance(cameraPosition,instanceMatrix[3].xyz);')
+    else sh.uniforms.wallField={value:field},sh.vertexShader='uniform sampler2D wallField; varying float wallDist;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
       #include <begin_vertex>
       vec3 q=(instanceMatrix*vec4(transformed,1.)).xyz;
       // 在世界空間扭曲岩層，相鄰兩塊的接縫也跟著走，保留重疊寬度。
@@ -211,6 +212,17 @@ export async function build(T,scene,camera,world,load){
   const field=new T.DataTexture(data,width,height,T.RGBAFormat)
   field.magFilter=field.minFilter=T.LinearFilter
   field.needsUpdate=true
+  for(const s of slots){
+    const center=new T.Vector3(s.x-600,s.z,550-s.y)
+    s.bounds=new T.Sphere(center,17)
+    s.matrix=new T.Matrix4().makeScale(s.w,s.h,s.depth).setPosition(center)
+    s.color=new T.Color(.73+s.tint*.08,.68+s.tint*.04,.65-s.tint*.04)
+  }
+  return {slots,paths,...draw(T,scene,camera,slots,models,field)}
+}
+
+// 近遠兩級、左右鏡像共四批，每幀依視野與距離重排
+function draw(T,scene,camera,slots,models,field){
   const batches=[]
   for(const [level,{g}] of models.entries()){
     const material=wallMaterial(models[0].m,field,level===0)
@@ -231,12 +243,6 @@ export async function build(T,scene,camera,world,load){
       batches.push(m)
       scene.add(m)
     }
-  }
-  for(const s of slots){
-    const center=new T.Vector3(s.x-600,s.z,550-s.y)
-    s.bounds=new T.Sphere(center,17)
-    s.matrix=new T.Matrix4().makeScale(s.w,s.h,s.depth).setPosition(center)
-    s.color=new T.Color(.73+s.tint*.08,.68+s.tint*.04,.65-s.tint*.04)
   }
   const frustum=new T.Frustum(),vp=new T.Matrix4(),stats={calls:0,triangles:0}
   const tick=(r,sc,c)=>{
@@ -262,5 +268,52 @@ export async function build(T,scene,camera,world,load){
     }
   }
   scene.userData.pre.push(tick)
-  return {slots,paths,batches,stats}
+  return {batches,stats}
+}
+
+// 界門谷兩側的高牆：由下往上逐層找出山壁的位置與斜度，岩塊跟著往後仰，一塊疊一塊鋪滿
+export function valleyPlan({gridH}) {
+  const slots=[];let seed=2571
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  for(const side of [-1,1])for(let row=0;row<7;row++)for(let y=976+5.6*(row%2);y<=1098;y+=10.6){
+    // 從谷中央往外走，記下爬到這一層高度的位置
+    const at=h=>{for(let x=925+side*50;Math.abs(x-925)<112;x+=side*.25)if(gridH(x,y)>=h)return x;return null}
+    const foot=at(12.5),z=12+row*11.2
+    if(foot===null)continue
+    const rim=gridH(foot+side*30,y)
+    const lo=at(Math.max(10,z-5)),hi=at(z+5)
+    if(z+3>rim||lo===null||hi===null||Math.abs(hi-lo)>16)continue
+    const lean=Math.atan2(Math.abs(hi-lo),10),x=(lo+hi)/2
+    slots.push({side,row,x:x-side*(.35+.5*rand()),y:y+(rand()-.5)*1.6,z:Math.min(z,rim-6.6)+(rand()-.5)*1.2,lean,
+      w:14.6+1.4*rand(),h:15.4+1.6*rand(),depth:4.2+1.2*rand(),turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5})
+  }
+  // 谷口兩肩：崖面彎來彎去，改成在陡坡上撒點，每塊照當地的坡向和斜度貼上去
+  const grade=(x,y)=>[(gridH(x+3,y)-gridH(x-3,y))/6,(gridH(x,y+3)-gridH(x,y-3))/6]
+  const spots=[]
+  for(let y=932;y<=1014;y+=1.5)for(let x=770;x<=1082;x+=1.5)if(Math.abs(x-925)>45){
+    const [u,v]=grade(x,y),steep=Math.hypot(u,v),z=gridH(x,y)
+    if(steep>1.35&&z>11)spots.push({x,y,z,u,v,steep,key:rand()})
+  }
+  spots.sort((a,b)=>a.key-b.key)
+  for(const p of spots){
+    if(slots.some(s=>Math.hypot(s.x-p.x,s.y-p.y,(s.z-p.z)*.95)<7.5))continue
+    const nx=-p.u/p.steep,ny=-p.v/p.steep
+    // 崖頂那一圈壓低，岩塊不冒出平台
+    const over=Math.max(0,p.z+6.6-Math.max(gridH(p.x-nx*9,p.y-ny*9),p.z))
+    slots.push({side:0,row:0,x:p.x+nx*.6,y:p.y+ny*.6,z:p.z-over*.8,lean:Math.min(.6,Math.atan(1/p.steep)),
+      yaw:Math.atan2(nx,-ny),w:14.6+1.4*rand(),h:15.4+1.6*rand(),depth:4.2+1.2*rand(),turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5})
+  }
+  return slots
+}
+export async function buildValley(T,scene,camera,world,load){
+  const models=await Promise.all(['CW1','CW1f'].map(load)),slots=valleyPlan(world),q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ')
+  for(const s of slots){
+    const center=new T.Vector3(s.x-600,s.z,550-s.y)
+    s.bounds=new T.Sphere(center,17)
+    // 正面 +Z 轉向谷內，再往後仰
+    e.set(-s.lean,(s.yaw??-s.side*Math.PI/2)+s.turn,0)
+    s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
+    s.color=new T.Color(.60+s.tint*.07,.53+s.tint*.04,.49-s.tint*.03)
+  }
+  return {slots,...draw(T,scene,camera,slots,models,null)}
 }

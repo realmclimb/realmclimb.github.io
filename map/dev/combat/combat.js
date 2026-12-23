@@ -1411,7 +1411,7 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLI
  }
  if(C.herd){m.cb.anim=m.cb.idle;m.cb.flee=false;m.cb.hpSeen=C.hp;m.cover=!!WOLFMOD}
  const mats=new Set();m.g.traverse(o=>{if(o.isMesh){o.material=Array.isArray(o.material)?o.material.map(x=>x.clone()):o.material.clone();(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>mats.add(x))}});
- m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());if(m.marsh){installMobRim(m.cb);m.cover=!!WOLFMOD}   /* 12-23 沼背獸沒有 rig，岩石檢查整段被跳過，會直接走進石頭 */
+ m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());installMobRim(m.cb);if(m.marsh)m.cover=!!WOLFMOD   /* 12-23 沼背獸沒有 rig，岩石檢查整段被跳過，會直接走進石頭 */
  if(!OLD_FX){
   const e=document.createElement('div');e.className='danger';e.innerHTML='<b>!</b>';e.hidden=true;
   dmgLayer.appendChild(e);m.cb.alert=e

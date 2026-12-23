@@ -395,8 +395,9 @@ export function createEnchantFX(T,scene,contact) {
       pending=true
       return true
     }
+    function dim(){if(local && scene.userData.bladeLight)scene.userData.bladeLight.power=0}
     function hide(){
-      if(local && scene.userData.bladeLight)scene.userData.bladeLight.power=0
+      dim()
       blade.visible=light.visible=steel.visible=positioned=frost.mesh.visible=false
       steel.geometry=quad
       trail.clear()
@@ -450,7 +451,7 @@ export function createEnchantFX(T,scene,contact) {
           u.vTip.value.lerp(speed.subVectors(tip,lastTip).divideScalar(dt).clampLength(0,14),k)
         }
         if(ice && last?.children[0])frost.step(last,level,clock);else frost.mesh.visible=false
-      }else frost.mesh.visible=false
+      }else{frost.mesh.visible=false;dim()}
       lastBase.copy(base);lastTip.copy(tip)
       if(local && deep){
         const b=scene.userData.bladeLight||(scene.userData.bladeLight={power:0,at:new T.Vector3(),color:new T.Color()})
@@ -460,7 +461,7 @@ export function createEnchantFX(T,scene,contact) {
       }
       u.level.value=level
       u.pulse.value=1-Math.abs(level*2-1)
-      u.clock.value=clock
+      u.clock.value=clock%3600   // 長時間累積會讓低精度的顯示卡算壞雜訊
       light.visible=tier===2 || local
       light.position.lerpVectors(base,tip,.55)
       light.position.y=s.floor+.025
@@ -485,6 +486,7 @@ export function createEnchantFX(T,scene,contact) {
       }else trail.clear()
     }
     function dispose(){
+      dim()
       group.remove(blade,light,trail.mesh,steel,trail.tongues)
       trail.tongues.dispose()
       trail.tongues.material.dispose()

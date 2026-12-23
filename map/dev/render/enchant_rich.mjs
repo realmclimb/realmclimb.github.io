@@ -19,7 +19,7 @@ uniform vec3 base,tip;
 varying vec3 wp;
 void main(){
   vec3 mid=.5*(base+tip),eye=normalize(cameraPosition-mid),ab=tip-base;
-  vec3 side=cross(ab,eye);
+  vec3 side=cross(length(ab)<.01?vec3(0,.01,0):ab,eye);
   side=length(side)<.02?normalize(cross(vec3(0,1,0),eye)):normalize(side);
   vec3 along=normalize(cross(eye,side));
   float half0=.5*abs(dot(ab,along))+.52;
@@ -32,7 +32,7 @@ uniform float clock,ice,level,pulse,width;
 varying vec3 wp;
 void main(){
   vec3 ro=cameraPosition,rd=wp-ro;float reach=length(rd);rd/=reach;
-  vec3 ab=tip-base;float L2=dot(ab,ab);
+  vec3 ab=tip-base;float L2=max(1e-5,dot(ab,ab));
   // 先用射線到刀身的最近距離剔除，大部分像素在這裡結束
   vec3 w0=ro-base;float b=dot(rd,ab),e=dot(ab,w0),d=dot(rd,w0),q=L2-b*b;
   float sc=clamp((q>1e-5?(e-b*d)/q:0.),0.,1.);
@@ -41,15 +41,15 @@ void main(){
   if(near0>reach0)discard;
   // 只走離刀身最近處前後各 27 公分，每步約 2 公分；起點每格、每個像素都錯開，看不出一層一層
   const int N=26;
-  float stepLen=.54/float(N),t=sc*b-d-.27+stepLen*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+clock*37.7);
+  float stepLen=.54/float(N),start=sc*b-d-.27+stepLen*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+clock*37.7);
   vec3 col=vec3(0.);float A=0.;
-  for(int i=0;i<N;i++,t+=stepLen){
-    vec3 p=ro+rd*t;
+  for(int i=0;i<N;i++){
+    vec3 p=ro+rd*(start+float(i)*stepLen);
     float s=clamp(dot(p-base,ab)/L2,0.,1.);
     float on=1.-smoothstep(level*1.24-.2,level*1.24,s);
     if(on<=0.)continue;
     vec3 v=p-(base+ab*s),drag=mix(vBase,vTip,s);
-    vec3 flow=normalize(mix(vec3(0,1,0),vec3(0,-1,0),ice)-drag*mix(.42,.30,ice));
+    vec3 flow=mix(vec3(0,1,0),vec3(0,-1,0),ice)-drag*mix(.42,.30,ice);flow/=max(.05,length(flow));
     float speed=length(drag),r0=width*(1.12-.35*s);
     vec3 a=p*mix(6.2,4.6,ice)-flow*clock*mix(2.9,.75,ice);
     float n=fbm(a),m=noise(p*13.-flow*clock*mix(6.4,1.7,ice)+n*2.4),lick=noise(p*31.-flow*clock*mix(11.,2.6,ice)+m*2.);
@@ -77,7 +77,7 @@ void main(){
     if(A>.97)break;
   }
   float halo=exp(-near0*mix(11.,13.,ice))*level*(.30+.55*pulse);
-  col+=halo*mix(vec3(1.,.30,.05),vec3(.26,.62,1.),ice)*(1.-.75*A)*smoothstep(reach0,.25,near0);
+  col+=halo*mix(vec3(1.,.30,.05),vec3(.26,.62,1.),ice)*(1.-.75*A)*(1.-smoothstep(.25,reach0,near0));
   gl_FragColor=vec4(col,A);
 }`
 
@@ -121,13 +121,13 @@ vec2 shard(vec2 p){
   float e=9.;
   for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){
     vec2 o=vec2(float(i),float(j)),r=o+.15+.7*vec2(hash(vec3(g+o,1.)),hash(vec3(g+o,2.)))-f,q=r-near0;
-    if(dot(q,q)>.0001)e=min(e,dot(.5*(r+near0),normalize(q)));}
+    if(dot(q,q)>.0001)e=min(e,dot(.5*(r+near0),q/max(1e-3,length(q))));}
   return vec2(e,hash(vec3(who,5.)));
 }
 void main(){
   float u=v.x,t=v.y,foot=smoothstep(ground+.01,ground+.24,y);   // 掃到地面那一段漸漸散掉，不會切出一條直線
   float n=fbm(vec3(t*7.-clock*1.6,u*3.2-clock*2.4,clock*1.3)),m=fbm(vec3(t*17.-clock*3.,u*7.+n*2.,clock*2.1));
-  float live=(1.-smoothstep(.18+.55*n,.62+.38*n,t))*foot*(1.-smoothstep(born*.45+.25*(n-.5),born*.97,t));   // 刀剛揮出來的那一端也要慢慢淡，不留直邊
+  float live=(1.-smoothstep(.18+.55*n,.62+.38*n,t))*foot*(1.-smoothstep(born*.45+.25*(n-.5)*born,born*.97+.001,t));   // 刀剛揮出來的那一端也要慢慢淡，不留直邊
   if(ice<.5){
     float edge=.70+.26*n;
     float body=smoothstep(.10+.5*t,.62,u+.32*(m-.5))*(1.-smoothstep(edge,edge+.10,u));
@@ -144,7 +144,7 @@ void main(){
     vec2 s=shard(vec2(t*7.+u*1.2,u*4.2));
     float fall=smoothstep(.12,.75,t),keep=1.-smoothstep(s.y*.55+.25,s.y*.55+.45,t+.12*n);
     float gap=smoothstep(.012,.05,s.x-.10*fall),rim=(1.-smoothstep(.0,.045,abs(s.x-.10*fall-.03)))*smoothstep(.06,.3,t);
-    float lip=(1.-smoothstep(0.,.045,abs(u-.925)))*pow(1.-t,1.6);
+    float lip=(1.-smoothstep(0.,.045,abs(u-.925)))*pow(max(1e-4,1.-t),1.6);
     float dust=smoothstep(.66,.84,noise(vec3(u*58.,t*70.,clock*2.)))*smoothstep(.15,.5,t)*body;
     float shade=.30+.55*smoothstep(.25,.75,silk)+.22*(s.y-.5)*fall;
     vec3 c=mix(vec3(.05,.25,.62),vec3(.58,.86,1.),clamp(shade+.25*u,0.,1.))+rim*vec3(.30,.36,.38)+lip*vec3(.75,.85,.9);
@@ -161,7 +161,7 @@ void main(){
   vec4 w=modelMatrix*instanceMatrix*vec4(position,1.);
   n=normalize(mat3(modelMatrix)*mat3(instanceMatrix)*normal);
   eye=normalize(cameraPosition-w.xyz);tall=position.y;
-  spark=pow(max(0.,sin(clock*(1.3+seed.x*2.1)+seed.y*6.28)),26.);
+  spark=pow(max(1e-4,sin(clock*(1.3+seed.x*2.1)+seed.y*6.28)),26.);
   gl_Position=projectionMatrix*viewMatrix*w;
 }`
 const crystalFragment = `
@@ -169,8 +169,8 @@ varying vec3 n,eye;varying float tall;varying float spark;
 uniform vec3 sunDir;
 void main(){
   vec3 N=normalize(n),E=normalize(eye);
-  float f=pow(1.-abs(dot(N,E)),2.2),sun=max(0.,dot(N,sunDir));
-  float gloss=pow(max(0.,dot(reflect(-E,N),sunDir)),36.);
+  float f=pow(clamp(1.-abs(dot(N,E)),1e-4,1.),2.2),sun=max(0.,dot(N,sunDir));
+  float gloss=pow(max(1e-4,dot(reflect(-E,N),sunDir)),36.);
   vec3 c=mix(vec3(.05,.27,.60),vec3(.46,.80,1.),clamp(tall*.70+.35*sun,0.,1.));
   c+=f*vec3(.52,.62,.66)+gloss*1.4+spark*smoothstep(.45,1.,tall)*1.2;
   gl_FragColor=vec4(c,1.);
