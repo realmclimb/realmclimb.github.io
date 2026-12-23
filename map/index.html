@@ -10042,7 +10042,28 @@ async function cloakInit(){try{const M=await import('./dev/game/cloak_wear.mjs')
  CLOAKW=M.createCloakWear(THREE,rcVersioned('m/cloak_wolf.glb?v=d89e035b92'),fit);window.__cloak=CLOAKW;
  if(fit&&!scene.userData.pre.includes(CLOAKW.render))scene.userData.pre.push(CLOAKW.render);
  setInterval(()=>{syncWear();const S=CCH&&heroRoot&&heroRoot===CCH.root()&&CCH.api.S;if(!S)return;CLOAKW.apply(heroRoot,S.sex,window.__inv?.INV?.P.cloak==='cloak_wolf',CCH.api.C.hairId===14&&CCH.api.C.hairObj?.userData.sway?CCH.api.C.hairObj:null)},400)}catch(e){console.log('cloak init fail',e&&e.message)}}
-async function mineInit(cid){try{MINEM=await import('./dev/game/mining.mjs');BEASTL=null;MINE=MINEM.createMining({store:progressStore,key:MINEM.KEY+'_'+cid});MINEM.VEINS.forEach(veinBuild);
+// createMining.save 會吞掉儲存例外。先在副本結算，讀回確認後才更新現場與發獎。
+function mineSession(api,store,key){
+ let snapshot;
+ const live=api.createMining({key,store:{getItem:k=>snapshot??store.getItem(k),setItem:(k,v)=>store.setItem(k,v)}});
+ function adopt(text){snapshot=text;try{live.load()}finally{snapshot=undefined}}
+ return {...live,take(id){
+  if(!live.ready(id))return 0;
+  try{
+   const before=store.getItem(key);
+   if(before!=null)JSON.parse(before);
+   let pending;
+   const trial=api.createMining({key,store:{getItem:()=>before,setItem:(_,v)=>{pending=v}}});
+   const n=trial.take(id);
+   if(!n){adopt(before);return 0}
+   if(!pending)throw Error('missing mine save');
+   store.setItem(key,pending);
+   if(store.getItem(key)!==pending)throw Error('mine save not committed');
+   adopt(pending);return n
+  }catch(e){toast('礦點存檔失敗，請再試一次。');return 0}
+ }}
+}
+async function mineInit(cid){try{MINEM=await import('./dev/game/mining.mjs');BEASTL=null;MINE=mineSession(MINEM,progressStore,MINEM.KEY+'_'+cid);MINEM.VEINS.forEach(veinBuild);
  for(const o of VEINV){o.grow=MINE.ready(o.v.id)?1:0;veinPaint(o.ore,o.grow);veinOreCollision(o,o.grow>0)}
  window.__mine={M:MINE,MN,VEINV,start:id=>{const o=veinOf(id);if(o)mineStart(o)}};veinModels();console.log('mine ok')}catch(e){console.log('mine init fail',e&&e.message)}}
 addEventListener('rc:interact',e=>{const id=String(e.detail&&e.detail.id||'');if(!id.startsWith('mine:'))return;const o=veinOf(id.slice(5));if(o)mineStart(o)});

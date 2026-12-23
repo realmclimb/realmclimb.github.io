@@ -1,3 +1,4 @@
+import * as mining from '../../game/mining.mjs'
 import {readFileSync} from 'node:fs'
 const html=readFileSync(new URL('../../../index.html',import.meta.url),'utf8')
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
@@ -114,4 +115,24 @@ for(const index of [-2,0,3,6]){
  check(partial.live.size===7&&original.every(o=>partial.live.has(o)),'partial scene '+index)
  check(partial.VEINV.every((o,i)=>o.root===original[i]&&!o.view&&!o.site.children.length),'rollback '+index)
  check(!partial.events.some(e=>typeof e==='string'),'fallback geometry released')
+}
+
+// 使用正式採礦規則，模擬容量不足和唯讀分頁靜默略過寫入。
+const init=cut('async function mineInit(', 'MINEM.VEINS.forEach').split('MINE=').at(-1)
+const makeSession=new Function('MINEM','progressStore','cid','toast',
+ (html.includes('function mineSession(')?cut('function mineSession(', 'async function mineInit('):'')+'return '+init)
+const finish=new Function('MINE','o','INV','toast',`
+ const v=o.v,MINEM={ORE:'ore_iron'},mineStop=()=>{},SHOP=null,dmgNum=()=>{},rca=()=>true,gridH=()=>0,E=()=>{},veinOreCollision=(o,b)=>o.active=b,veinShow=o=>o.ore.visible=false
+ `+cut("mineStop('');const n=MINE.take", '// 敲礦動作：').trim().slice(0,-1))
+for(const mode of ['throw','silent']){
+ let fail=true,value=JSON.stringify({H1:Date.now()+80000}),awards=0
+ const notices=[],toast=t=>notices.push(t)
+ const store={getItem:()=>value,setItem(k,x){if(!fail)value=x;else if(mode==='throw')throw Error('quota')}}
+ const M=makeSession(mining,store,'hero',toast)
+ const o={v:{id:'L1'},ore:{visible:true},active:true},inv={gain(){awards++;return []}}
+ finish(M,o,inv,toast)
+ check(M.ready('L1')&&!M.ready('H1')&&o.active&&o.ore.visible&&!awards&&notices.length===1,'failed write '+mode)
+ fail=false;finish(M,o,inv,toast)
+ check(!M.ready('L1')&&!M.ready('H1')&&!o.active&&!o.ore.visible&&awards===1&&JSON.parse(value).L1,'retry')
+ finish(M,o,inv,toast);check(awards===1,'duplicate ore')
 }
