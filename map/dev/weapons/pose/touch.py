@@ -9,7 +9,7 @@ HERE = Path(__file__).resolve().parent; O = lambda k, d=None: next((a.split('=',
 so = Path(tempfile.gettempdir()) / f'touch_{os.getuid()}_{int((HERE / "touch.c").stat().st_mtime)}.so'
 if not so.exists(): t = f'{so}.{os.getpid()}'; subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-shared', '-fPIC', str(HERE / 'touch.c'), '-o', t, '-lm'], check=True); os.replace(t, so)
 LIB = ctypes.CDLL(str(so)); f32 = lambda a: np.ascontiguousarray(a, np.float32); i32 = lambda a: np.ascontiguousarray(a, np.int32); ptr = lambda a: a.ctypes.data_as(ctypes.c_void_p)
-PARTS = ['trunk', 'armL', 'armR', 'handL', 'handR', 'leg']
+FOLD = 0.12; PARTS = ['trunk', 'armL', 'armR', 'handL', 'handR', 'leg']
 def hit(V, T, G, ng, gun, skip=()):
     c = np.zeros(ng, np.int32); d = np.zeros(ng, np.float32); tip = np.zeros((ng, 3), np.float32); P, Q, S = gun; sk = i32([k in skip for k in range(ng)]); V = f32(V); LIB.touch(len(V), ptr(V), len(T), ptr(T), ptr(G), ng, len(P), ptr(P), len(Q), ptr(Q), len(S), ptr(S), ptr(c), ptr(d), ptr(tip), ptr(sk)); return c, d, tip
 class Flesh:
@@ -30,11 +30,13 @@ class Flesh:
             e = np.unique(np.sort(np.r_[t[:, :2], t[:, 1:], t[:, ::2]], 1), axis=0); out = [v]; L = np.linalg.norm(v[e[:, 0]] - v[e[:, 1]], axis=1)
             for (a, b), l in zip(e[L > .02], L[L > .02]): u = np.linspace(0, 1, int(l // .02) + 2)[1:-1, None]; out.append(v[a] * (1 - u) + v[b] * u)
             p = np.concatenate(out); _, i = np.unique((p / .008).round().astype(int), axis=0, return_index=True); s.gun[k] = (f32(v), i32(t), f32(p[i]))
+        g = s.gun.get(('shield', 'shieldStrap')); s.flat = g and (f32(g[0] * [1, 1, FOLD]), g[1], f32(g[2] * [1, 1, FOLD]))
     def bend(s, e, W): A = (W[e[3]] @ e[4])[:, :3].astype(np.float32).reshape(-1, 12); m = sum(A[e[1][:, k]] * e[2][:, k:k + 1] for k in range(4)); v = e[0]; return np.stack([m[:, 4 * r] * v[:, 0] + m[:, 4 * r + 1] * v[:, 1] + m[:, 4 * r + 2] * v[:, 2] + m[:, 4 * r + 3] for r in range(3)], 1)
 OK = {'shieldStrap': {'armL', 'handL'}, 'arrow': {'handR', 'handL'}, 'ST1': {'handL'}}
 def frame(i):
     W = R[i, :nb * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); K = R[i, nb * 16:(nb + ng) * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); vis = R[i, -2]; up = tags[i][3]; out = []; B = F.bend(F.body, W); soft = [('頭', v @ W[H][:3, :3].T + W[H][:3, 3], i32(t)) for v, t in F.head] + [(k, F.bend(e, W), e[5]) for k, e in F.soft]
     for (g, nm), gun in F.gun.items():
+        if nm == 'shieldStrap' and up < 1: gun = F.flat      # 掛著、拔收時皮件壓平（weapon_strap.mjs 的 FOLD）
         j = gear.index(g); m = K[j]; inv = np.linalg.inv(m)
         if g == 'arrow' and not vis: continue
         loc = lambda v: v @ inv[:3, :3].T + inv[:3, 3]; held = hand[j]
@@ -48,6 +50,7 @@ def frame(i):
             c, d, _ = hit(loc(v), t, i32(np.zeros(len(t))), 1, gun)
             if c[0]: out.append((i, f'{nm}×{k}', round(float(d[0]) * 100, 1), int(c[0])))
         for (g2, n2), (v, t, _) in F.gun.items():
+            if n2 == 'shieldStrap' and up < 1: v = F.flat[0]
             if g2 == g or (g2, n2) < (g, nm) or (g2 == 'arrow' and not vis) or {g, g2} in ({'arrow', 'bag'}, {'arrow', 'bow'}): continue
             q = K[gear.index(g2)]; c, d, _ = hit(loc(v @ q[:3, :3].T + q[:3, 3]), t, i32(np.zeros(len(t))), 1, gun)
             if c[0]: out.append((i, f'{nm}×{n2}', round(float(d[0]) * 100, 1), int(c[0])))

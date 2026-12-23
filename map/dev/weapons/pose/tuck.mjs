@@ -13,6 +13,7 @@ const D = JSON.parse(readFileSync(`${src}/${name}.tour.json`)), all = new Float3
 const raw = new Int16Array(new Uint8Array(readFileSync(file)).buffer), data = Float32Array.from(raw, (v) => v / 16000), width = 34 + 7 * t.gear.length, size = Math.max(...Object.values(t.ranges).map(([a, n]) => a + n + 1))
 const hero = new T.Group(), B = {}, parent = Object.fromEntries(D.bones.map((b, i) => [short(b), short(D.parents[i])])); names.forEach((n) => (B[n] = new T.Bone())); names.forEach((n) => (B[parent[n]] || hero).add(B[n]))
 const objs = t.gear.map(() => new T.Group()); objs.forEach((o) => B.Spine2.add(o)); if (t.show) objs[0].add(bowstring(T))
+if (t.gear[1] === 'shield') { const s = new T.Group(); s.name = 'shieldStrap'; objs[1].add(s) }
 const snap = [], m = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(), W = {}, SAME = { MH_IDLE0: 'Idle', MH_IDLE: 'Sword_Idle', Dodge_Right: 'Dodge_Left' }, ROUNDS = 20, side = { L: 0, R: 1 }
 const LOOP = /Idle$|WALK$|RUN$|Walking|Strafe|Sword_Block$/, vec = (q) => { const k = q.w < 0 ? -1 : 1, l = Math.hypot(q.x, q.y, q.z); return l < 1e-7 ? [0, 0, 0] : [q.x, q.y, q.z].map((v) => (v / l) * k * 2 * Math.atan2(l, Math.abs(q.w))) }, quat = (d, o) => { const l = Math.hypot(...d); return l < 1e-7 ? o.set(0, 0, 0, 1) : o.setFromAxisAngle(new T.Vector3(...d).divideScalar(l), l) }
 const play = playback(T, { data, width, ...t, body: t.body && { at: size * width, ranges: t.body } }, B, objs, [() => {}, () => {}], 0), path = {}
@@ -24,7 +25,7 @@ play.touch.seed = (on, want) => { if (!on) return want.set(0, 0, 0, 1); const up
 const frames = []; { let last = '', since = 0
   for (let i = 0; i < D.tags.length; i++) {
     const o = i * D.per + nb * 32 + D.gear.length * 16 + 16, [dt, prog, time, dur, rate] = all.subarray(o, o + 5), n = D.tags[i][1], k = prog <= 0 ? '' : prog < 1 ? 'draw' : 'up:' + (SAME[n] || n); since = k === last ? since + dt : 0; last = k
-    if (!k || !t.ranges[k] || (k !== 'draw' && since < (LOOP.test(k) ? 0.35 : /Slice|JUMP_/.test(k) ? 0 : 0.08))) continue
+    if (!k || !t.ranges[k] || (k !== 'draw' && since < (LOOP.test(k) ? 0.35 : /Slice|JUMP_|TURN/.test(k) ? 0 : 0.08))) continue
     const count = t.ranges[k][1]; path[k] ??= [0, 1].map(() => Array.from({ length: count + 1 }, () => [0, 0, 0])); frames.push({ i, n, k, act: { time, timeScale: rate, getClip: () => ({ duration: dur }) }, prog, row: Math.round(count * (k === 'draw' ? prog : Math.min(1, time / dur))) })
   } }
 const busy = {}, bell = (w) => { const g = [-3, -2, -1, 0, 1, 2, 3].map((x) => Math.exp((-x * x) / w)), s = g.reduce((a, b) => a + b); return g.map((v) => v / s) }

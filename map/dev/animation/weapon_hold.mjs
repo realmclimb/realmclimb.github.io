@@ -17,7 +17,7 @@ export const SHAPE = {
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
   bow: [...LIMB.flatMap(([y, z, r]) => [[0, y, z, r], [0, -y, z, r], [0, y, z, r + 0.03, 2], [0, -y, z, r + 0.03, 2]]), ...span(0, 0.38, 6, (z) => [0.038 + 0.1 * z, 0.076 + 0.05 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
-const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.23, SLEEVE = 0.055, BOOT = 0.112, BAG = 0.068, PELVIS = 0.115, CHEST = 0.135, FIST = 0.072, SOFT = 0.03, NAPE = 0.235, ASIDE = 0.8, HASTE = 12, RELAX = 3, PUSH = 260, GAIN = 24, AHEAD = 0.05, NUDGE = 4 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、讓開與收回每秒最多幾弧度、加速度、追趕快慢
+const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.23, SLEEVE = 0.055, BOOT = 0.112, BAG = 0.068, EDGE = 0.02, PELVIS = 0.115, CHEST = 0.135, FIST = 0.072, SOFT = 0.03, NAPE = 0.235, CROWN = 0.29, ASIDE = 0.8, HASTE = 12, RELAX = 3, PUSH = 260, GAIN = 24, AHEAD = 0.05, NUDGE = 4 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、讓開與收回每秒最多幾弧度、加速度、追趕快慢
 const TAIL = -0.566, GRASP = 0.23, PLANT = [0.25, 0.58] // 杖尾、拄杖時掌心在杖上的位置；走路時杖尾著地的時段（plan_st.py 的 planted）
 // 哪些東西要讓開哪個部位（用半徑認部位）
 const touches = (r, name) => (r === WAIST ? /arrow|staff|sword|shield/ : r === FIST ? /shield|bow/ : r === PELVIS ? /sword|bow|staff|arrow/ : r === CHEST ? /staff|sword|arrow|shield/ : r === SKULL ? /staff|sword|bow|shield/ : r === SLEEVE ? /arrow|sword/ : r === BOOT ? /sword|bow|staff/ : /./).test(name)
@@ -56,11 +56,12 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   }
   // 手上的武器讓開兩腿：整條手臂連武器一起繞肩膀轉開一點，手肘、手腕、握法都不變
   const cq = Q(), last = [], look = (n) => ({ fa: V(), fd: V(), oa: Array.from({ length: n + 1 }, V), ob: Array.from({ length: n + 1 }, V) }) // f＝往前看的位置，o＝上一格（胸口座標）
-  const legs = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], THIGH], [bones[s + 'Leg'], bones[s + 'Foot'], CALF], [bones[s + 'Foot'], bones[s + 'ToeBase'], BOOT]]).concat([[bones.Hips, bones.Spine1, WAIST], [bones.Head, bones.Head, SKULL], [bones.LeftArm, bones.LeftForeArm, SLEEVE], [bones.LeftForeArm, bones.LeftHand, SLEEVE], [bones.RightForeArm, bones.RightHandMiddle1 || bones.RightHand, FIST], [bones.LeftUpLeg, bones.RightUpLeg, PELVIS], [bones.Spine1, bones.Neck, CHEST]]).filter((l) => l[0] && l[1]).map(([a, b, r]) => ({ a, b, r, leg: r === THIGH || r === CALF, A: V(), D: V(), dd: 1, ...look(gear.length) }))
+  const legs = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], THIGH], [bones[s + 'Leg'], bones[s + 'Foot'], CALF], [bones[s + 'Foot'], bones[s + 'ToeBase'], BOOT]]).concat([[bones.Hips, bones.Spine1, WAIST], [bones.Head, bones.Head, SKULL], [bones.LeftArm, bones.LeftForeArm, SLEEVE], [bones.LeftForeArm, bones.LeftHand, SLEEVE], [bones.RightForeArm, bones.RightHandMiddle1 || bones.RightHand, FIST], [bones.LeftUpLeg, bones.RightUpLeg, PELVIS], [bones.Spine1, bones.Neck, CHEST]]).filter((l) => l[0] && l[1]).map(([a, b, r]) => ({ a, b, r, leg: r === THIGH || r === CALF || r === BOOT, A: V(), D: V(), dd: 1, ...look(gear.length) }))
   const solid = gear.map((g, i) => (SHAPE[clip.gear[i]] || []).map(([x, y, z, r, rim]) => ({ at: V().set(x, y, z), w: V(), f: V(), o: V(), r, rim }))), aside = gear.map(Q), pace = gear.map(V), want = Q(), step = V(), rel = gear.map(M), none = Q()
   const bag = gear[clip.gear.indexOf('bag')], elbow = bag && arms[6] && { on: '', o: arms[6] }, movers = elbow ? [...gear, elbow] : gear, kinds = [...clip.gear, 'elbow'] // elbow：換動作途中右前臂讓開箭袋
   if (elbow) { legs.push({ a: bag.o, b: bag.o, r: BAG, bag: true, A: V(), D: V(), dd: 1, ...look(gear.length) }); solid.push(span(0, 1, 6, (t) => ({ at: V().copy(arms[7].position).multiplyScalar(t), w: V(), f: V(), o: V(), r: 0.045 }))); aside.push(Q()); pace.push(V()) }
-  legs.forEach((l) => { l.skip = kinds.map((n) => (n === 'elbow') !== !!l.bag || !(l.bag || touches(l.r, n))) })
+  if (clip.gear[1] === 'shield') legs.push({ a: gear[0].o, b: gear[0].o, r: EDGE, blade: true, A: V(), D: V(), dd: 1, ...look(gear.length) }) // 盾讓開自己手上的劍身
+  legs.forEach((l) => { l.skip = kinds.map((n) => (l.blade ? n !== 'shield' : (n === 'elbow') !== !!l.bag || !(l.bag || touches(l.r, n)))) })
   let apart = false // 弓：右手沒有要碰弓的動作，右拳也要讓開
   function clear(dt, k, grab = -1, u = 1) {
     let moved = false, ready = false
@@ -72,7 +73,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       else want.copy(aside[i]).slerp(none, g.on ? 0.5 : 1).premultiply(cq).multiply(par.copy(cq).invert()) // 從上一格讓開的那一側接著算，不會忽左忽右。讓開量記在胸口座標，轉身時跟著轉
       const hand = g.on === 'L' ? 0 : 4, arm = arms[hand + 1], wrist = arms[hand + 3], size = g.o.matrixWorld.getMaxScaleOnAxis()
       if (g.on) {
-        if (!ready) for (const l of legs) { if (l.bag) { l.A.set(0, -0.28, 0).applyMatrix4(l.a.matrixWorld); l.D.set(0, 0.28, 0).applyMatrix4(l.a.matrixWorld).sub(l.A) } else if (l.a === l.b) { l.A.set(0, 0.13, 0.02).applyMatrix4(l.a.matrixWorld); l.D.set(0, 0.26, 0).applyMatrix4(l.a.matrixWorld).sub(l.A) } else { l.A.setFromMatrixPosition(l.a.matrixWorld); l.D.setFromMatrixPosition(l.b.matrixWorld).sub(l.A) } l.dd = l.D.lengthSq(); ready = true }
+        if (!ready || clip.gear[i] === 'shield') for (const l of legs) { if (l.bag) { l.A.set(0, -0.28, 0).applyMatrix4(l.a.matrixWorld); l.D.set(0, 0.28, 0).applyMatrix4(l.a.matrixWorld).sub(l.A) } else if (l.blade) { l.A.set(0, 0, 0.1).applyMatrix4(l.a.matrixWorld); l.D.set(0, 0, 0.75).applyMatrix4(l.a.matrixWorld).sub(l.A) } else if (l.a === l.b) { l.A.set(0, 0.13, 0.02).applyMatrix4(l.a.matrixWorld); l.D.set(0, 0.26, 0).applyMatrix4(l.a.matrixWorld).sub(l.A) } else { l.A.setFromMatrixPosition(l.a.matrixWorld); l.D.setFromMatrixPosition(l.b.matrixWorld).sub(l.A) } l.dd = l.D.lengthSq(); ready = true }
         S.setFromMatrixPosition(arm.matrixWorld)
         for (const p of solid[i]) p.w.copy(p.at).applyMatrix4(g.o.matrixWorld).sub(S)
         // 往前看 0.05 秒：照現在的相對速度，腿和武器會到哪裡。讓開的速度有上限，要早幾格開始動
@@ -87,7 +88,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
           for (let f = 0; f <= +seen; f++) for (const p of solid[i]) {
             P.copy(f ? p.f : p.w).applyQuaternion(want)
             for (const l of legs) {
-              if (l.skip[i] || (l.r === FIST && shaft && !apart) || (p.rim && l.r !== SKULL && (p.rim > 1 || (l.r !== FIST && l.r !== CHEST)))) continue
+              if (l.skip[i] || (l.r === FIST && shaft && !apart) || (p.rim && l.r !== SKULL && (p.rim > 1 || (l.r !== FIST && l.r !== CHEST && !l.blade)))) continue
               const la = f ? l.fa : l.A, ld = f ? l.fd : l.D
               A.copy(P).add(S); B.copy(A).sub(la); W.copy(la).addScaledVector(ld, T.MathUtils.clamp(B.dot(ld) / l.dd, 0, 1)); A.sub(W)
               const d = A.length(), over = soft((l.r + p.r) * size - d, SOFT * size)
@@ -224,16 +225,21 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     seen = show
     return moved
   }
-  // 背著的武器讓開後腦：跳起、落地時頭往後仰或轉開，頭髮會壓到背上的武器，整組往外挪開幾公分（胸口座標）。平時站走跑本來就碰不到
-  const slung = V(), back = []
+  // 背著的武器讓開後腦與踢起來的腳：跳起、落地時頭往後仰或轉開，頭髮會壓到背上的武器；跑步時鞋跟會踢到盾緣。整組往外挪開幾公分（胸口座標）
+  const slung = V(), back = [], kick = []
   function rack(list, stow, k) {
     slung.set(0, 0, 0)
     if (!k || !bones.Head) return null
-    if (!back.length) list.forEach((g, i) => { if (clip.gear[i] !== 'bag' && clip.gear[i] !== 'arrow') { q.fromArray(stow[i], 3); for (const [x, y, z, r, rim] of SHAPE[clip.gear[i]] || []) if (rim !== 2) back.push([V().set(x, y, z).applyQuaternion(q).add(P.fromArray(stow[i])), r]) } })
-    S.set(0, 0.17, -0.03).applyMatrix4(mat.copy(chest.matrixWorld).invert().multiply(bones.Head.matrixWorld)); B.set(0, 0, 0)
-    for (let n = 0; n < 4; n++) {
+    if (!back.length) list.forEach((g, i) => { if (clip.gear[i] !== 'bag' && clip.gear[i] !== 'arrow') { q.fromArray(stow[i], 3); for (const [x, y, z, r, rim] of SHAPE[clip.gear[i]] || []) if (rim !== 2) back.push([V().set(x, y, z).applyQuaternion(q).add(P.fromArray(stow[i])), r]); if (clip.gear[i] === 'shield') back.push([V().set(0, 0, 0.03).applyQuaternion(q).add(P.fromArray(stow[i])), 0.06]) } })
+    // 後腦一顆球、兩隻往後踢的小腿與靴子各一根膠囊，都換到胸口座標
+    mat.copy(chest.matrixWorld).invert(); let m = 0
+    const put = (a, b, r) => { const o = (kick[m++] ??= { a: V(), d: V(), r }); o.a.copy(a).applyMatrix4(mat); o.d.copy(b).applyMatrix4(mat).sub(o.a) }
+    P.set(0, 0.17, -0.03).applyMatrix4(bones.Head.matrixWorld); put(P, P, NAPE); P.set(0, 0.3, -0.02).applyMatrix4(bones.Head.matrixWorld); put(P, P, CROWN)
+    for (const s of ['Left', 'Right']) if (bones[s + 'ToeBase']) { E.setFromMatrixPosition(bones[s + 'Leg'].matrixWorld); H.setFromMatrixPosition(bones[s + 'Foot'].matrixWorld); put(E, H, 0.09); P.setFromMatrixPosition(bones[s + 'ToeBase'].matrixWorld); put(H, P.addScaledVector(W.subVectors(P, H), 0.35), 0.1) }
+    B.set(0, 0, 0)
+    for (let n = 0; n < 14; n++) {
       let deep = 0
-      for (const [p, r] of back) { A.copy(p).add(B).sub(S); const d = A.length(), over = soft(NAPE + r - d, 0.01); if (over > deep) { deep = over; W.copy(A).multiplyScalar(over / d) } }
+      for (const [p, r] of back) for (const o of kick) { A.copy(p).add(B); S.copy(o.a).addScaledVector(o.d, T.MathUtils.clamp(E.copy(A).sub(o.a).dot(o.d) / Math.max(1e-9, o.d.lengthSq()), 0, 1)); A.sub(S); const d = A.length(), over = soft(o.r + r - d, 0.01); if (over > deep) { deep = over; W.copy(A).multiplyScalar(over / d) } }
       if (deep < 0.001) break
       B.add(W)
     }
