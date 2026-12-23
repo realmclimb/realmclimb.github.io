@@ -78,3 +78,14 @@ test('火球術 8 級起耗魔增加：之前先提醒，到了 8 級直接顯�
     assert.deepEqual([mp(6).v, mp(6).sub, mp(8).v, mp(8).sub], ['16', 'Lv 8 起 22', '22', ''])
   } finally { R.RULE.tune = false }
 })
+test('既有招調整的開關接到真的施放：關著一模一樣；開了只有那一次施放用新數字，共用的 SK 沒被改；火球 8 級起實扣 22', () => {
+  const i = src.indexOf(' function tuneGrow()'), body = src.slice(i, src.indexOf('\n {const base=hbIcon', i)), fire = { mp: 16 }, reap = { mp: 14, arc: 2.356 }, SK = { fire, reap }, CB = { mp: 20 }, GROW = { lv: 8 }, D = { spellMul: 1.7375, v2: { int: 64 } }, seen = [], el = { classList: { toggle: (k, on) => seen.push(on) } }
+  const api = Function('R', 'SK', 'CB', 'GROW', 'D', 'skEls', 'let trySkill=id=>{const S=SK[id];if(CB.mp<S.mp)return false;CB.mp-=S.mp;return S},stepSkBar=()=>{};' + body + ';return{cast:id=>trySkill(id),bar:()=>stepSkBar(),tuneGrow}')(R, SK, CB, GROW, D, [{ k: 'fire', el }])
+  api.tuneGrow(); api.bar(); assert.equal(api.cast('fire'), fire); assert.deepEqual([CB.mp, D.spellMul, seen], [4, 1.7375, []])
+  R.RULE.tune = true
+  try {
+    CB.mp = 21; api.bar(); assert.deepEqual(seen, [true]); assert.equal(api.cast('fire'), false); assert.equal(CB.mp, 21); CB.mp = 30; assert.equal(api.cast('fire').mp, 22); assert.equal(CB.mp, 8)
+    GROW.lv = 7; CB.mp = 30; assert.equal(api.cast('fire').mp, 16); assert.equal(api.cast('reap').arc, 1.92); api.tuneGrow(); assert.equal(D.spellMul.toFixed(4), '1.5075')
+    assert.equal(SK.fire, fire); assert.equal(SK.reap, reap); assert.deepEqual([fire, reap], [{ mp: 16 }, { mp: 14, arc: 2.356 }])
+  } finally { R.RULE.tune = false }
+})

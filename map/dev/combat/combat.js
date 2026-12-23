@@ -4073,9 +4073,13 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    cooldown:(cd,S)=>S?.toggle||!GROW.core?cd:GROW.core.cooldown({dur:S?.dur,cd},D.cooldownCut),bar:L?.other()?{now:(on?'副武器・':'主武器・')+R.WEAPON[L.kind()],to:R.WEAPON[L.other()]}:null}}});
  {const base=skwToggle;skwToggle=function(open){const shut=skw.hidden;base(open);if(shut&&!skw.hidden)SW.open()}}
  skwRender=function(){if(!skw.hidden)SW.render()};
- {const base=growApply;growApply=function(){base();sync()}}
+ {const base=growApply;growApply=function(){base();sync();tuneGrow()}}
+ // 既有招的第三輪調整：只有 R.RULE.tune 打開才動。施放時換成調過的那份（新物件），施放中的招式帶著它走，共用的 SK 內容不改
+ function tuneGrow(){if(R.RULE.tune&&D.v2)D.spellMul=R.spellGrowth(D.v2.int)}
+ {const base=trySkill;trySkill=function(id){const S=SK[id],T=S&&R.tuned(id,S,GROW.lv);if(!S||T===S)return base(id);SK[id]=T;try{return base(id)}finally{SK[id]=S}}}
+ {const base=stepSkBar;stepSkBar=function(){base();if(R.RULE.tune)for(const s of skEls){const S=SK[s.k],T=S&&R.tuned(s.k,S,GROW.lv);if(T!==S)s.el.classList.toggle('nomp',CB.mp<T.mp)}}}
  {const base=hbIcon;hbIcon=function(q){const a=q?.t==='sk'?W.iconOf(q.id):null;return a?.cls==='a2'?`<s class="ic a2" style="background-position:${a.pos}"></s>`:base(q)}}
- sync();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));
+ sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));
 hbLoad();skPageSet(0);
 // ---------- 畫面上的條：生命／體力／魔力、目標生命 ----------
 // 12-15 晚 製作人：下方三條太細太小看不清楚 → 每條都標名稱與數字（粗細、寬度在 theme_parchment.css）

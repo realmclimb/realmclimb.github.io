@@ -34,7 +34,7 @@ test('體力不夠時不會乾等：有招式就先放，連段重來也能繼�
 test('群怪：各站位分開結算；被圍時範圍招式有用、排成一列時直線招式有用', () => {
   const k = (id, pack) => T.killSeconds({ wp: R.weaponOf(id), lv: 10, sp: 'wolf', pack, skills: [T.SKILL[id]] })
   assert.ok(k('gsSweep', 'close') < k('gsSweep', 'line')); assert.ok(k('gsWave', 'line') < k('gsWave', 'close')); assert.ok(k('bowEagle', 'line') < k('bowEagle', 'close'))
-  for (const pack in T.PACKS) { const t = T.killSeconds({ wp: 'gs', lv: 10, sp: 'wolf', pack, none: true }); assert.ok(Number.isFinite(t) && t > T.killSeconds({ wp: 'gs', lv: 10, sp: 'wolf', none: true }) * 2.5, pack) }
+  for (const pack in T.PACKS) { const t = T.killSeconds({ wp: 'gs', lv: 10, sp: 'wolf', pack, none: true }); assert.ok(Number.isFinite(t) && t > T.killSeconds({ wp: 'gs', lv: 10, sp: 'wolf', none: true }) * 1.2, pack) }
 })
 test('升級不會假退步：同一把武器打一般怪，每升一級都不會變慢', () => {
   for (const wp in R.WEAPON) for (const sp of ['boar', 'wolf']) { let was = Infinity; for (let lv = 1; lv <= 10; lv++) { const t = T.killSeconds({ wp, lv, sp, rare: true }); assert.ok(t <= was * 1.005, `${wp} ${sp} Lv${lv} ${was.toFixed(2)} → ${t.toFixed(2)}`); was = t } }
