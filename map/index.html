@@ -970,7 +970,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='5159d0e68d756d91'
+const TERRAIN_KEY='58a8b455797ac19a'
 let terrainStore, terrainBytes
 function buildTerrain(){
  bankPatch=null;
@@ -1590,39 +1590,48 @@ function smoothBanks(x0,y0,x1,y1){
  const lines=[ROUTES.ring,ROUTES.fall,ROUTES.water].map(r=>r.P);
  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const n=(j-j0)*W+i-i0,X=i*R,Y=j*R,gx=mean(i+1,j)-mean(i-1,j),gy=mean(i,j+1)-mean(i,j-1),l=Math.hypot(gx,gy),steep=l/(2*R);
   let d=99;for(const P of lines)d=Math.min(d,near(P,X,Y).d);for(const[ax,ay,bx,by,w]of bridgePlans)d=Math.min(d,near([[ax,ay],[bx,by]],X,Y).d-w/2);
-  keep[n]=SS(.45,.75,steep)*SS(3,8,d)*SS(0,10,Math.min(X-x0,x1-X,Y-y0,y1-Y));dir[n*2]=-gy/(l||1);dir[n*2+1]=gx/(l||1)}
+  keep[n]=SS(.45,.75,steep)*SS(3,8,d)*SS(0,10,Math.min(X-x0,x1-X,Y-y0))*SS(0,1,y1-Y);dir[n*2]=-gy/(l||1);dir[n*2+1]=gx/(l||1)}
  const original=G.slice();
  bankPatch=null;
  for(let t=0;t<5;t++){
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){const n=(j-j0)*W+i-i0,k=j*NX+i;if(!keep[n]){out[n]=G[k];continue}
    const u=dir[n*2]*R,v=dir[n*2+1]*R,X=i*R,Y=j*R,m=(2*G[k]+1.6*(gridH(X+u,Y+v)+gridH(X-u,Y-v))+gridH(X+2*u,Y+2*v)+gridH(X-2*u,Y-2*v))/7.2;out[n]=L(G[k],m,keep[n])}
   for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++)G[j*NX+i]=out[(j-j0)*W+i-i0]}
- // 沿等高線限制二階差分，單次殘差截到 1.15 m，避免峭壁把相鄰地面帶走。遇到已達位移上限的格點，將剩下的彎折分散到兩旁。
- // 緩坡限 25 cm，立壁削低最多 8 m、填高最多 4 m。保留道路和橋頭原本的保護範圍。
+ // 沿等高線限制二階差分。南端斜切高岸，原先十公尺淡出會把最後三列鎖死，改在界內最後一公尺淡出。遇到已達位移上限的格點，將剩下的彎折分散到兩旁。
+ // 緩坡抬升限 25 cm，受陡岸牽動的鄰點可向下讓出最多 3 m。立壁削低最多 8 m、填高最多 4 m。保留道路和橋頭原本的保護範圍。
  const offsets=new Int32Array(N),limits=new Float32Array(N),active=[];
  for(let j=j0;j<=j1;j++)for(let i=i0;i<=i1;i++){
   const n=(j-j0)*W+i-i0,k=j*NX+i;
   offsets[n]=k;
   const s=Math.hypot(original[k+1]-original[k-1],original[k+NX]-original[k-NX])/(2*R);
-  limits[n]=Math.min(1,keep[n]*1.5)*(.25+7.75*SS(.85,2.4,s));
+  limits[n]=Math.min(1,keep[n]*1.5)*(0.25+7.75*SS(.85,2.4,s));
   G[k]=original[k]+CL(G[k]-original[k],-limits[n],Math.min(limits[n],4));
   if(s<1.15||!keep[n]||i===i0||i===i1||j===j0||j===j1)continue;
   const u=dir[2*n],v=dir[2*n+1],a=Math.abs(u),b=Math.abs(v),p=Math.sign(u),q=Math.sign(v)*W;
   active.push([n,p,q,a*(1-b)*.5,b*(1-a)*.5,a*b*.5,a+b-a*b])
  }
- for(let pass=0;pass<24;pass++){
+ const velocity=new Float32Array(N);
+ // 先消除密集小褶，再提高大折角的權重。每輪都投影回原始高度的允許區間。
+ const touched=new Set();
+ for(const [n,p,q] of active)for(const m of [0,p,-p,q,-q,p+q,-p-q])touched.add(n+m);
+ const affected=Int32Array.from(touched);
+ for(let pass=0;pass<100;pass++){
   out.fill(0);
   for(const [n,p,q,a,b,c,d] of active){
    const pair=m=>G[offsets[n+m]]+G[offsets[n-m]];
-   const e=CL(d*G[offsets[n]]-a*pair(p)-b*pair(q)-c*pair(p+q),-1.15,1.15)*.40;
+   const diff=d*G[offsets[n]]-a*pair(p)-b*pair(q)-c*pair(p+q);
+   const t=Math.abs(diff);
+   const e=pass<20?CL(diff,-.9,.9)*.4:Math.sign(diff)*(0.09*Math.min(t,.65)+.29*CL(t-0.4,0,1.1)+0.75*CL(t-1.55,0,.45));
    out[n]-=d*e;
    out[n+p]+=a*e;out[n-p]+=a*e;
    out[n+q]+=b*e;out[n-q]+=b*e;
    out[n+p+q]+=c*e;out[n-p-q]+=c*e
   }
-  for(let n=0;n<N;n++)if(out[n]){
+  for(const n of affected)if(out[n]){
    const k=offsets[n];
-   G[k]=original[k]+CL(G[k]+out[n]-original[k],-limits[n],Math.min(limits[n],4))
+   const prev=G[k];
+   G[k]=original[k]+CL(G[k]+out[n]+(pass>=20?.68:0)*velocity[n]-original[k],-Math.max(limits[n],3*keep[n]),Math.min(limits[n],4));
+   velocity[n]=G[k]-prev
   }
  }
  // 雙線性高度與兩個地形三角面的差是混合差分乘 min(u*v,(1-u)*(1-v))。

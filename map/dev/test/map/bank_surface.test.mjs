@@ -21,7 +21,7 @@ const slope=(g,k)=>Math.hypot(g[k+1]-g[k-1],g[k+NX]-g[k-NX])/(2*R)
 const err=(g,k)=>Math.abs(g[k]+g[k+NX+1]-g[k+1]-g[k+NX])/4
 const stats=a=>{a.sort((a,b)=>a-b);return [a.length,a.reduce((u,v)=>u+v,0)/a.length,...[.5,.95,.99,1].map(t=>a[Math.floor((a.length-1)*t)])].map(x=>+x.toFixed(5))}
 const before=[],after=[],delta=[],rough=[[],[]],points=[]
-let worse=0,added=0;const contour=[[],[]];let subWorse=0,samples=0
+const corners=[];let worse=0,added=0;const contour=[[],[]];let subWorse=0,samples=0
 for(let j=Math.floor(672/R);j<Math.ceil(918/R);j++)for(let i=500/R;i<Math.ceil(722/R);i++){
  const k=j*NX+i
  // 中心和四分點，依遊戲的最近格點取坡度。前後任一可走都必須守住。
@@ -55,13 +55,17 @@ for(let j=270;j<367;j++)for(let i=200;i<289;i++){
  x-=Math.floor(x);y-=Math.floor(y)
  return (1-y)*((1-x)*g[k0]+x*g[k0+1])+y*((1-x)*g[k0+NX]+x*g[k0+NX+1])}
  ;[raw,G].forEach((g,t)=>contour[t].push(Math.abs(.5*(at(g,u,v)+at(g,-u,-v))-g[k])))
+ if((i===216&&(j===360||j===361))||(i===208&&j===362))corners.push([i*R,j*R,contour[1].at(-1)])
 }
-console.log({samples,subWorse,added,contour:contour.map(stats),before:stats(before),after:stats(after),delta:stats(delta),rough:rough.map(stats),points,worse})
+console.log({corners,samples,subWorse,added,contour:contour.map(stats),before:stats(before),after:stats(after),delta:stats(delta),rough:rough.map(stats),points,worse})
 
 check(before.length===8177,'walkable population')
 check(!worse&&!added&&!subWorse,'walkable surface regression')
 check(points[0][4]<=4.00001&&Math.max(...delta)<=8.00001,'bank displacement')
 check(stats(contour[1])[1]<.31824&&stats(contour[1])[3]<1.1051,'contour folds')
+check(stats(contour[1])[4]<=1.9,'bank P99')
+check(corners.length===3&&corners.every(([,y,d])=>d<({900:6.912,902.5:5.088,905:4.089})[y]),'sharp bends')
+for(let k=0;k<G.length;k++)check(G[k]-raw[k]<=4.00001,'fill limit')
 const saved=G.slice()
 G.set(raw)
 smoothBanks(500,672,722,918)
