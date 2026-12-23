@@ -55,6 +55,7 @@ export function footGuard(T, m, skin) {
   const hoof = m.sp === 'deer' || m.sp === 'ibex'
   const at = V(), slide = V(), shift = V()
   let seen = -2, applied = false, slow = false, pace = 0, drop = 0, sink = 0, want = 0,
+    whirl = false,
     land = () => 0
   function read(f, ground, seed) {
     // 骨頭沒再動過、比較的對象也沒換，就不用整圈重算
@@ -181,6 +182,8 @@ export function footGuard(T, m, skin) {
     const quiet = m.cb.st === 'stag' || (m.cb.st === 'roam' && m.st === 'idle')
     seen = frame
     slow = s > 1.2
+    // 野豬甩牙旋身一格轉二十度：腳釘著不放，兩三格就被甩到肚子底下。改成兩隻後腳輪流短短踩一下
+    whirl = m.cb.mv === 'boar_spin' && (m.cb.st === 'wind' || m.cb.st === 'strike')
     const back = s * (m.cb.st === 'strike' ? 1 : 0.35)
     const scuff = slow ? 0.7 * dt : (pace < 1.5 && hoof ? 0.012 : 0.026) * s // 貼地的皮一格最多容許擦多少
     const deck = Math.abs(m.y - floor(m.g.position.x, m.g.position.z)) > 0.04
@@ -287,7 +290,7 @@ export function footGuard(T, m, skin) {
           f.joints[0].b.updateMatrixWorld(true)
           low = read(f, ground, false)
         }
-        const good = low < 0.011 && low > -0.006 && f.rub < scuff
+        const good = !(stay && Math.hypot(f.x, f.z) > (whirl ? 0.2 : hoof ? 1 : 0.35)) && low < 0.011 && low > -0.006 && f.rub < scuff
         if (good) {
           f.on = true
           f.step = null
@@ -379,9 +382,9 @@ export function footGuard(T, m, skin) {
   // 先選支撐腳並鎖在原地，其他腳才准抬；抬起來的走完一步落穩了，下一隻才交接
   function plan(s, n) {
     // 慢走、停轉至少留兩隻腳撐著，小跑一隻；奔跑與撲擊本來就有騰空，不留
-    const need = m.cb.st === 'strike' || legs.every((f) => f.low > 0.15) ? 0 : pace < 2 ? 2 : pace < 3.5 ? 1 : 0
+    const need = whirl || m.cb.st === 'strike' || legs.every((f) => f.low > 0.15) ? 0 : pace < 2 ? 2 : pace < 3.5 ? 1 : 0
     // 原動作那隻腳一格移多少以內算是在踩（跑得越快，踩著的腳本來就滑得越多），超過多少算是在跨
-    const still = 0.012 + (0.35 * pace) / 60, swing = 0.035 + (0.7 * pace) / 60, far = 0.05 + 0.02 * Math.min(6, Math.max(0, pace - 2))
+    const still = whirl ? 0.05 : 0.012 + (0.35 * pace) / 60, swing = 0.035 + (0.7 * pace) / 60, far = 0.05 + 0.02 * Math.min(6, Math.max(0, pace - 2))
     const ask = []
     for (const f of legs) {
       const drift = Math.hypot(f.dx, f.dz) / s, near = f.low < NEAR || f.down
@@ -412,7 +415,14 @@ export function footGuard(T, m, skin) {
         hold(f, s)
       } else if (f.on && near) {
         const len = Math.hypot(f.mx, f.mz)
+        if (whirl && len > 0.13 * s) {
+          f.on = f.down = false
+          fade(f, 4 * s)
+          f.up = Math.max(0, clear - f.low)
+          continue
+        }
         hold(f, s)
+        if (whirl) continue
         // 剛踩下的先撐滿七格再換，不急點地
         if (f.age > 7 ? len > far || (f.over > 0.004 && len > 0.02) || drift > swing : len > 0.22 || f.over > 0.03) ask.push([len + Math.max(0, f.over) * 3, f])
       } else if (near) {
