@@ -16,6 +16,15 @@ export const SITES = {
   CLF: { box: [262, 820, 520, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
   CLG: { box: [512, 820, 770, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
 }
+// 巨倒木：a 同 index.html 的 LOGS。站在樹幹上的人不能被側面的盒子擋住，頂面壓在走面下
+const log = (g, y0, y1) => {
+  const c = Math.cos(g.a), s = Math.sin(g.a), top = (x, y) => g.h + g.k * Math.max(-20.2, Math.min(20.2, (x - g.x) * c + (y - g.y) * s))
+  return { box: [g.x - 27, y0, g.x + 27, y1], key: (k, x, y) => k === 'LOG1' && Math.abs(y - g.y) < 9, opt: { slab: true, deep: 1.2 }, fix: q => { const t = top(q.x, q.y); if (q.h0 < t - .9) q.top = Math.min(q.top, t - .22) } }
+}
+SITES.LOGA = log({ x: 433, y: 710, a: -.175, h: 19.58, k: .0359 }, 700, 721)
+SITES.LOGB = log({ x: 441, y: 765, a: Math.PI, h: 19.39, k: .0256 }, 757, 773)
+// 沉船：只圍水裡的船身，甲板和船舷在 index.html
+SITES.D95 = { box: [605, 730, 631, 754], key: k => k === 'D95', opt: { slab: true, deep: 1.2 }, skip: (x, y, h) => h > 2.99, fix: q => { const u = (q.x - 618) * Math.cos(.5) + (q.y - 742) * Math.sin(.5); q.top = Math.min(q.top, .06 + (u > -2.2 ? 3.4 : 3.4 + (-2.2 - u) * .3)) } }
 const HEAD = 'const SOLID='
 export function readTable(html) { const l = html.split('\n').find(q => q.startsWith(HEAD)); return JSON.parse(l.slice(HEAD.length).replace(/;?\s*$/, '')) }
 export const inside = (nodes, [x0, y0, x1, y1], skip = () => false) => { const o = []; for (let i = 0; i < nodes.length; i += 4) if (nodes[i] >= x0 && nodes[i] <= x1 && nodes[i + 1] >= y0 && nodes[i + 1] <= y1 && !skip(nodes[i], nodes[i + 1], nodes[i + 2])) o.push(nodes[i], nodes[i + 1], nodes[i + 2], nodes[i + 3]); return o }
@@ -26,6 +35,7 @@ export async function make(w, name, all) {
   without(w, c => c.site === name)
   const soup = await collect(w, { box: [B[0] - 3, B[1] - 3, B[2] + 3, B[3] + 3], only: S.key }), near = new Near(soup)
   const out = outside(near, S.skip ? inside(all, B, S.skip) : inside(all, B), B), f = field(w, near, out, B, undefined, undefined, S.skip), list = prune(w, boxes(f, near, S.opt))
+  if (S.fix) list.forEach(S.fix)
   const add = l => { for (const q of l) insert(w, q.x, q.y, q.ang, q.hl, q.hw, q.top, q.bot).site = name }
   add(list)
   if (S.plug) for (let i = 0; i < 4; i++) { const p = plugs(w, out, B); console.log('  出不來的位置', p.n, '補', p.list.length); if (!p.n) break; add(p.list); list.push(...p.list) }
