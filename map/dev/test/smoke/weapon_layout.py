@@ -33,7 +33,7 @@ HUD = '''()=>{const s=['#skBar','#rcChat','#mm','#rcGold','.rcq-track','#rcClock
   const row=[...document.querySelectorAll('#skBar .hbMain>*')].filter(e=>!e.hidden).map(e=>e.getBoundingClientRect()),bar=document.querySelector('#skBar').getBoundingClientRect();
   for(let i=1;i<row.length;i++)if(row[i].left<row[i-1].right-.5)bad.push('快捷列格子相疊 '+i);
   if(row[0].left<bar.left||row.at(-1).right>bar.right)bad.push('格子超出快捷列');
-  for(const e of document.querySelectorAll('#skBar .hbMain .sk>span'))if(e.scrollWidth>e.clientWidth+1)bad.push('字被切：'+e.textContent);
+  for(const e of document.querySelectorAll('#skBar .hbMain .sk>span')){if(e.scrollWidth>e.clientWidth+1)bad.push('字被切：'+e.textContent);const g=document.createRange();g.selectNodeContents(e);if(g.getBoundingClientRect().height>26)bad.push('名字折成兩行：'+e.textContent)}
   return{bad,seen:box.map(b=>b[0]),bar:[bar.left,bar.right].map(Math.round),chat:Math.round(document.querySelector('#rcChat')?.getBoundingClientRect().right||0)}}'''
 
 

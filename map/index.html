@@ -7297,7 +7297,7 @@ function undiscovered(k){
 }
 function hbVisible(q){return q?.t==='sk'&&undiscovered(q.id)?null:q}
 const hbSlot=(q,i)=>!hbVisible(q)?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&!SK[q.id]?`<div class="sk locked off" data-i="${i}" title="這個版本沒有這招，格子保留"><b></b><span>停用</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
-  `<div class="sk${q.t==='it'?' item':WS?.lacks(q.id,handKind())?' need':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}${q.t==='sk'&&WS?.lacks(q.id,handKind())?'・'+WS.lacks(q.id,handKind()):''}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${q.t==='sk'&&WS?.lacks(q.id,handKind())||hbName(q)}</span></div>`
+  `<div class="sk${q.t==='it'?' item':WS?.lacks(q.id,handKind())?' need':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}${q.t==='sk'&&WS?.lacks(q.id,handKind())?'・'+WS.lacks(q.id,handKind()):''}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${q.t==='sk'&&WS?.lacks(q.id,handKind()).replace('需要','需')||hbName(q)}</span></div>`
 function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
  skBar.innerHTML='<div class="hbTop">'+[0,1,2].map(g=>'<div class="grp">'+[0,1,2,3].map(j=>hbSlot(HB[8+g*4+j],8+g*4+j)).join('')+'</div>').join('')+(document.fullscreenEnabled?'<button class="hbFull" type="button" title="遊戲全螢幕：F1～F12 全部給遊戲用" aria-label="遊戲全螢幕"></button>':'')+'</div><div class="hbMain">'+HB.slice(0,8).map(hbSlot).join('')+

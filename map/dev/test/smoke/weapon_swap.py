@@ -75,7 +75,7 @@ with sync_playwright() as pw:
     ev('go(40)'); snap('4_副武器在手')
     check('模型真的換了，原本的劍沒露出來', ev('!!__dbg.CB.weaponFX&&!__dbg.CB.sword.visible'))
     ev("()=>{tap('KeyX');go(30);localStorage.setItem('rc_hotbar2_t1',JSON.stringify([{t:'sk',id:'cleave'},{t:'sk',id:'heal'},...Array(18).fill(null)]));tap('KeyX');go(30)}")
-    s = st(); check('劍技變灰寫需要單手劍，治癒之光照用', s['need'] == 1 and s['bar'][0] == '需要單手劍' and s['bar'][1] != '需要單手劍', s); snap('5_技能變灰')
+    s = st(); check('劍技變灰寫需要單手劍，治癒之光照用', s['need'] == 1 and s['bar'][0] == '需單手劍' and s['bar'][1] != '需單手劍', s); snap('5_技能變灰')
     r = ev("()=>{const C=__dbg.CB;C.mp=40;const m=C.mp;__dbg.trySkill('cleave');go(2);return[!!C.cast,C.mp>=m,C.skCd.cleave||0]}"); check('雙手劍按劍技：不出招、不扣魔、不進冷卻', r == [False, True, 0], r)
     # 製作人 13:12：技能各算各的冷卻，同一招兩排都有放就是同一個冷卻，切武器不重置；道具兩邊共用
     r = ev("()=>{const C=__dbg.CB,I=__inv.INV;C.skCd.cleave=9;C.skCd.heal=0;C.st=30;C.stDelay=9;C.hp=50;I.use('qpot',.3);const q=I.qLeft();const b=st().hand;tap('KeyX');go(24);return{b,cleave:C.skCd.cleave,heal:C.skCd.heal||0,st:C.st,hand:st().hand,q,q2:I.qLeft()}}")
