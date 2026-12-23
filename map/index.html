@@ -1331,13 +1331,24 @@ const waterBase=waterMat.fragmentShader;
 let waterPlus,mirrorShader,waterActivity,waterTide,waterfall=null;
 // 惠斯崖瀑布（12-23 製作人：遠看只是一片貼在崖上的薄片）。抓不到檔案就沿用原本的斜水面
 // 橋底換成製作人設定圖的石砌橋台與木排架；載不到時留著原本的簡單版
-let bridgeQuality=null;
+let bridgeQuality=null,bridgeBatch=null;
+function releaseBridgeFallback(){
+ // boxG、木石材質與貼圖共用，只收回這一批獨有的圓柱、斜板和合批資源。
+ for(const o of bridgeOld){
+  scene.remove(o);
+  if(o.geometry!==boxG&&(o.geometry.isCylinderGeometry||o.geometry.type==='CylinderGeometry'||o.geometry.userData?.mergeOK))o.geometry.dispose()
+ }
+ bridgeOld.length=0;
+ if(bridgeBatch){
+  const {mesh,geometry,material}=bridgeBatch;bridgeBatch=null;
+  scene.remove(mesh);geometry.dispose();material.dispose()
+ }
+}
 function buildBridgeBases(){import('./dev/render/bridge_base.mjs').then(async m=>{
  const wet=(x,y)=>{const t=tide;tide='high';try{const w=waterAt(x,y);return w>gridH(x,y)?w:-1e9}finally{tide=t}};
  const list=await m.createBridgeBases(THREE,scene,BRPLAN,{ground:gridH,wet,material:mPhong,quality:()=>QN});
  bridgeQuality=()=>m.setBridgeQuality(list,QN);bridgeQuality();
- for(const o of bridgeOld)scene.remove(o);   // 含攀繩點的簡單版
- const merged=scene.getObjectByName('bridgeBase');if(merged)merged.visible=false   // 模型比合批晚到時，簡單版已經併成一塊
+ releaseBridgeFallback()
 }).catch(e=>console.warn('橋底模型未載入，沿用簡單版',e&&e.message))}
 function buildWaterfall(){import('./dev/render/waterfall.mjs').then(async m=>{waterfall=await m.createWaterfall(THREE,scene,{ground:gridH,waterAt,uniforms:WU});WU.uFall.value=1}).catch(e=>console.warn('瀑布未載入，沿用原本水面',e&&e.message))}
 function updateWater(dt){
@@ -8327,7 +8338,9 @@ function mergeStatic(C){const t0=performance.now(),G=new Map();let n=0;
    };
    mat.customProgramCacheKey=()=>'bridgeBase'
   }
-  const mm=new THREE.Mesh(mg,mat);mm.castShadow=L[0].castShadow;mm.receiveShadow=L[0].receiveShadow;mm.renderOrder=L[0].renderOrder;mm.name=tint?'bridgeBase':'merged';scene.add(mm);for(const o of L)scene.remove(o);n+=L.length}
+  const mm=new THREE.Mesh(mg,mat);mm.castShadow=L[0].castShadow;mm.receiveShadow=L[0].receiveShadow;mm.renderOrder=L[0].renderOrder;mm.name=tint?'bridgeBase':'merged';
+  if(tint)bridgeBatch={mesh:mm,geometry:mg,material:mat};
+  scene.add(mm);for(const o of L)scene.remove(o);n+=L.length}
  console.log('merged',n,'meshes into',[...G.values()].filter(L=>L.length>1).length,Math.round(performance.now()-t0)+'ms')}
 function fpsTick(t){if(fpsBox.style.display==='none'||document.hidden||!entered){fpsT=-1;fpsN=0;return}if(fpsT<0){fpsT=t;return}fpsN++;if(t-fpsT>1000){const i=renderer.info.render,rate=fpsN*1000/(t-fpsT);fpsBox.textContent=(rate<1?rate.toFixed(2):Math.round(rate))+' FPS　'+((t-fpsT)/fpsN).toFixed(1)+' ms　'+(i.triangles/1e6).toFixed(2)+'M 三角形　'+i.calls+' 次繪製　畫質'+({high:'高',mid:'中',low:'低'}[QN]||'')+(DRS.k<1?'　解析度 '+Math.round(DRS.k*100)+'%':'');fpsN=0;fpsT=t}}
 
