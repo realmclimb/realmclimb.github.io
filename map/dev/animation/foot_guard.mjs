@@ -149,9 +149,10 @@ export function footGuard(T, m, skin) {
     return true
   }
   // 起一步：從現在踩的地方抬、跨、落到原動作要的位置，並多跨一點，落地後才有餘地讓身體繼續走
-  function start(f, len, s) {
+  function start(f, len, s, x = f.x, z = f.z) {
+    const e = f.end.matrixWorld.elements
     f.on = false
-    f.step = { u: 0, k: 1, n: Math.max(7, Math.min(11, len / 0.01)), x: f.x, z: f.z, y: f.up, h: slow ? 0.085 : Math.min(0.065, 0.034 + len * 0.3) }
+    f.step = { u: 0, wx: e[12] + x, wz: e[14] + z, n: Math.max(7, Math.min(11, len / 0.01)), h: slow ? 0.085 : Math.min(0.065, 0.034 + len * 0.3) }
   }
   function show(dt, frame, floor) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
@@ -227,7 +228,7 @@ export function footGuard(T, m, skin) {
         }
         if (short > (held ? 0.022 : 0.008) && !own && !(held && quiet)) {
           // 身體轉太快、踩著的腳也跟不上：當作離地重踩
-          if (held && !quiet) (start(f, short, s), (f.down = false))
+          if (held && !quiet) (start(f, short, s, 0, 0), (f.down = false))
           // 半空的腳角度追不上：再懸空一格，下一格才踩，不在半路貼地拖過去；離落點越遠抬越高
           const high = Math.min(0.055, CLEAR + short * 0.6), low = read(f, ground, fresh)
           // 幾節各追一半，掌可能繞到地面下：抬、限速反覆幾次，讓髖和膝一起把掌提上來
@@ -364,9 +365,8 @@ export function footGuard(T, m, skin) {
       // 跨得越快抬越高，不貼著地皮掃過去
       const clear = CLEAR + (pace < 0.5 && (m.sp === 'deer' || m.sp === 'ibex') ? 0.021 : Math.min(0.02, drift * 0.12))
       if (f.step) {
-        const q = f.step, u = (q.u = Math.min(1, q.u + ((f.cut ? 0.6 : n < need ? 1.3 : 1) * s) / q.n)), k = 1 - ease((u - 0.1) / 0.85), lag = q.k > 1e-3 ? k / q.k : 0
+        const q = f.step, u = (q.u = Math.min(1, q.u + ((f.cut ? 0.6 : n < need ? 1.3 : 1) * s) / q.n)), k = 1 - ease((u - 0.1) / 0.85)
         const lead = need && near ? Math.min(6, 0.05 / Math.max(1e-4, Math.hypot(f.sx, f.sz))) : 0
-        q.k = k
         if (u >= 1 || (f.low > 0.05 && Math.hypot(f.x, f.z) < 0.01)) {
           f.step = null
           f.on = near && (drift < swing || n < need)
@@ -374,8 +374,10 @@ export function footGuard(T, m, skin) {
         }
         if (!f.on) {
           // 跨的全程都離地兩公分以上，到了定位才直直踩下
-          f.x = f.x * lag + f.sx * lead * (1 - lag)
-          f.z = f.z * lag + f.sz * lead * (1 - lag)
+          // 從離地那一點在世界上跨到落點；頭幾格只往上，不跟著身體平移
+          const e = f.end.matrixWorld.elements
+          f.x = (q.wx - e[12]) * k + f.sx * lead * (1 - k)
+          f.z = (q.wz - e[14]) * k + f.sz * lead * (1 - k)
           // 打直的腿縮短兩公分，膝蓋就要彎出去十公分：離地頭兩格先慢
           q.t = (q.t || 0) + s
           const lift = (slow ? 0.05 : Math.min(0.024, 0.003 + 0.007 * q.t)) * s
