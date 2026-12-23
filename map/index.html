@@ -1870,9 +1870,15 @@ function buildObjects(){
  // 攀繩點：繩子與木樁
  for(const rp of ROPES){
   rp.cable=cliffCable(rp)
-  const m=new THREE.Mesh(new THREE.TubeGeometry(rp.cable.line,384,.06,8,false),M(0xc9a66b))
-  scene.add(m)
-  cyl(rp.b[0],rp.b[1],gridH(...rp.b)-.5,.25,1.6,mats.pole);cyl(rp.a[0],rp.a[1],gridH(...rp.a)-.5,.25,1.2,mats.pole)}
+  // 12-23 麻繩有絞股紋；兩端木樁往外退 0.9 公尺，人攀到底是站在樁前面，不再插進樁裡
+  const len=rp.cable.line.getLength(),[ax,ay]=rp.a,[bx,by]=rp.b,d=Math.hypot(bx-ax,by-ay),ux=(bx-ax)/d,uy=(by-ay)/d
+  const rope=(curve,n,l)=>{const m=sh(new THREE.Mesh(new THREE.TubeGeometry(curve,n,.05,10,false),ropeMat(l)));scene.add(m)}
+  rope(rp.cable.line,384,len)
+  for(const[x,y,k,t,top]of[[ax,ay,-1,0,.95],[bx,by,1,1,1.45]]){
+   const X=x+ux*.9*k,Y=y+uy*.9*k,g=gridH(X,Y),end=rp.cable.line.getPoint(t),tie=E(X,Y,g+top-.42),mid=end.clone().lerp(tie,.5);mid.y-=.05
+   rope(new THREE.QuadraticBezierCurve3(end,mid,tie),10,.9)
+   PILES.push([X,Y,g-.7,g+top,.95]);colCircle(X,Y,.24,g+top)
+  }}
  recordingStructures=false
 }
 
@@ -9463,6 +9469,20 @@ function findNear(){npcNear=null;intNear=null;if(P.climb||CB.dead||window.__a1Br
  if(npcNear)return;bd=99;for(const q of INTER){const d=Math.hypot(q.X-P.X,q.Y-P.Y);if(d<q.r&&d<bd){bd=d;intNear=q}}}
 function useE(){if(npcNear){window.dispatchEvent(new CustomEvent('rc:talk',{detail:{id:npcNear}}));return}if(intNear){window.dispatchEvent(new CustomEvent('rc:interact',{detail:{id:intNear.id}}));return}useRope()}
 window.__demo.useE=useE;
+// 三股麻繩：斜向的股紋加細纖維，貼圖沿繩長重複
+let ropeTex=null
+function ropeMat(length){
+ if(!ropeTex){
+  const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d'),im=g.createImageData(128,128)
+  for(let y=0;y<128;y++)for(let x=0;x<128;x++){
+   const strand=((x+y)/128*3)%1,round=Math.sin(Math.PI*strand),fibre=.5+.5*Math.sin((x*2.6-y*.9)*.9+Math.sin(x*.7+y*.3)*1.7),grain=hash2(x,y)
+   const v=(.38+.62*Math.pow(round,.55))*(.84+.12*fibre+.10*(grain-.5)),i=(y*128+x)*4
+   im.data[i]=206*v;im.data[i+1]=172*v;im.data[i+2]=118*v;im.data[i+3]=255
+  }
+  g.putImageData(im,0,0);ropeTex=new THREE.CanvasTexture(c);ropeTex.wrapS=ropeTex.wrapT=THREE.RepeatWrapping;ropeTex.anisotropy=4;ropeTex.encoding=THREE.sRGBEncoding
+ }
+ const t=ropeTex.clone();t.needsUpdate=true;t.repeat.set(Math.round(length/.3),1);return new THREE.MeshLambertMaterial({map:t})
+}
 function cliffCable(rp){
  const [x,y]=rp.a,[X,Y]=rp.b,lo=gridH(x,y),hi=gridH(X,Y),V=THREE.Vector3
  // 以繩底為原點。直線離開下坡，貝茲彎段越過崖唇，最後一段接回上樁。
