@@ -339,13 +339,13 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     const size = chest.matrixWorld.getMaxScaleOnAxis(), face = chest.getWorldQuaternion(Q()), home = face.clone().invert(), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.03 + TWIN.half - 0.018, true] })
     const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), top = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), low = bones.Spine.getWorldPosition(V())
     if (busy !== true) for (const s of ['Left', 'Right']) if (bones[s + 'ToeBase']) { const lo = bones[s + 'Foot'].getWorldPosition(V()); L.push([lo, bones[s + 'ToeBase'].getWorldPosition(V()).sub(lo).multiplyScalar(1.4), 0.09 + TWIN.half, true]) }      // 跑步中拔收：往後踢起的靴子
-    L.push([top, up.multiplyScalar(0.24 * size), clip.head], [low, bones.Neck.getWorldPosition(V()).sub(low), 0.15])
+    L.push([top, up.multiplyScalar(0.24 * size), clip.head + (/JUMP$/.test(old) ? 0.1 : 0), false, 0.05], [low, bones.Neck.getWorldPosition(V()).sub(low), 0.15])
     const reachOf = (pts, [lo, d]) => { const dd = d.lengthSq(); let deep = Infinity, at = null; for (const p of pts) { const x = V().copy(p).sub(lo), v = x.addScaledVector(d, -T.MathUtils.clamp(x.dot(d) / dd, 0, 1)), l = v.length(); if (l < deep) { deep = l; at = [p, v] } } return [deep / size, ...at] }
     gear.forEach((g) => {
       const i = g.side === 'L' ? 0 : 1, o = outer[i], side = i ? -1 : 1, arm = arms[4 * i + 1], want = V()
       if (busy && g.on === g.side) {
         const S = arm.getWorldPosition(V()), base = DAGGER.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hands[g.side].matrixWorld).sub(S)), way = V().set(0.75 * side, 0.3, 0.6).normalize().applyQuaternion(face), sum = Q(), world = L.map(([lo, d]) => [lo.clone().sub(S), d])
-        const need = L.map(([, , r], k) => { const [l] = reachOf(base, world[k]), x = (r - l) / EASY; return x < -5 ? 0 : l + EASY * Math.log1p(Math.exp(x)) })
+        const need = L.map(([, , r, , soft = EASY], k) => { const [l] = reachOf(base, world[k]), x = (r - l) / soft; return x < -5 ? 0 : l + soft * Math.log1p(Math.exp(x)) }) // 頭那根讓得早（4 公分）：舉刀過頭時刀每格走八公分，太晚讓會追不上
         for (let k = 0; k < 8; k++) {
           let moved = false
           for (let j = 0; j < L.length; j++) {
@@ -360,7 +360,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           }
           if (!moved) break
         }
-        vec(sum, want).clampLength(0, 0.7).multiplyScalar(+busy).applyQuaternion(home)      // 拔收時兩腿也在跑：握住刀之後才慢慢讓，放回鞘之前先收回來
+        vec(sum, want).clampLength(0, 0.9).multiplyScalar(+busy).applyQuaternion(home)      // 拔收時兩腿也在跑：握住刀之後才慢慢讓，放回鞘之前先收回來
       }
       // 臨界阻尼：出招時跟得快，平時慢慢收回
       const w = busy ? 75 : 16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
