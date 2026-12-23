@@ -21,8 +21,21 @@ def stone(x0,x1,y0,y1,z0,z1,b=.10,j=.014):
         v.co.x=(x0 if v.co.x<0 else x1)+random.uniform(-j,j)*.6;v.co.y=(y0 if v.co.y<0 else y1)+random.uniform(-j,j);v.co.z=(z0 if v.co.z<0 else z1)+random.uniform(-j,j)*.5
     b=min(b,.24*min(x1-x0,y1-y0,z1-z0));bmesh.ops.bevel(bm,geom=bm.edges[:]+bm.verts[:],offset=b,segments=3,profile=.55,affect='EDGES')
     me=bpy.data.meshes.new('stone');bm.to_mesh(me);bm.free();o=bpy.data.objects.new('stone',me);col.objects.link(o);OB.append(o);return o
+def paver(x0,x1,y0,y1,z0,z1,side):
+    """縴道石板：走面平、縫淺；朝牆外的那條上緣才有大倒角"""
+    bm=bmesh.new();bmesh.ops.create_cube(bm,size=1);j=.004
+    for v in bm.verts:
+        v.co.x=(x0 if v.co.x<0 else x1)+random.uniform(-j,j);v.co.y=(y0 if v.co.y<0 else y1)+random.uniform(-j,j);v.co.z=(z0 if v.co.z<0 else z1)+random.uniform(-j,j)*.6
+    if side:
+        ed=[e for e in bm.edges if all((v.co.y-(y0+y1)/2)*side>0 for v in e.verts) and abs(e.verts[0].co.x-e.verts[1].co.x)>.1]
+        bmesh.ops.bevel(bm,geom=ed,offset=.075,segments=3,profile=.55,affect='EDGES')
+    bm.normal_update();ed=[e for e in bm.edges if len(e.link_faces)==2 and e.calc_face_angle()>1.0]
+    bmesh.ops.bevel(bm,geom=ed,offset=.024,segments=2,profile=.6,affect='EDGES')
+    me=bpy.data.meshes.new('stone');bm.to_mesh(me);bm.free();o=bpy.data.objects.new('stone',me);col.objects.link(o);OB.append(o);return o
+RIB=[]
 def ribbon(P,y,depth=.095):
     """浮雕：變粗細的掃掠曲線，壓扁貼在牆面"""
+    RIB.append(np.array([(a,b,w) for a,b,w in P],float))
     c=bpy.data.curves.new('rib','CURVE');c.dimensions='3D';c.bevel_depth=1;c.bevel_resolution=4;c.use_fill_caps=True
     s=c.splines.new('NURBS');s.points.add(len(P)-1);s.use_endpoint_u=True;s.order_u=3;s.resolution_u=6
     for p,(x,z,w) in zip(s.points,P):p.co=(fx(x),0,fz(z),1);p.radius=max(.6,w)*S*1.02
@@ -64,9 +77,9 @@ cm=[38,96,205,333,470,604,737]
 ya,yb=-D/2-O,D/2+O;w=(yb-ya)/3;TOP=[]
 for i in range(6):
     for tag,(p,q),(y0,y1) in (('f',(fx(cf[i]),fx(cf[i+1])),(ya,ya+w*.98)),('m',(fx(cm[i]),fx(cm[i+1])),(ya+w,yb-w)),('b',(bx(cb[i]),bx(cb[i+1])),(yb-w*.98,yb))):
-        lo,hi=min(p,q)+.015,max(p,q)-.015;dz=rnd(.012)
-        o=stone(lo,hi,y0+.012,y1-.012,CZ0+.01,CZ1+dz,b=.085,j=.012);TOP.append((lo,hi,y0,y1,tag))
-stone(cx0+.09,cx1-.09,ya+.09,yb-.09,CZ0+.03,CZ1-.09,b=.02,j=0)
+        lo,hi=min(p,q)+.016,max(p,q)-.016;dz=rnd(.003)
+        o=paver(lo,hi,y0+(.016 if tag!='f' else 0),y1-(.016 if tag!='b' else 0),CZ0+.01,CZ1+dz,{'f':-1,'m':0,'b':1}[tag]);TOP.append((lo,hi,y0,y1,tag))
+stone(cx0+.012,cx1-.012,ya+.09,yb-.09,CZ0+.03,CZ1-.021,b=.004,j=0)   # 縫底的苔泥，也是兩段相接處的承托層
 # 中央渦卷頂到蓋頂石：把蓋頂石前緣挖一個圓弧
 bpy.ops.mesh.primitive_cylinder_add(radius=39*S,depth=.36,location=(fx(378),ya,fz(145)),rotation=(math.pi/2,0,0),vertices=64)
 cut=bpy.context.object
@@ -100,7 +113,7 @@ mp=np.load('maps.npz');rel=mp['rel'];moss=mp['moss'];H,W=rel.shape
 def clampx(x,y,tabs,rw):
     x=x.copy()
     for (a,b),R in zip(rw,tabs):
-        k=(y>=a-.8)&(y<b+.8);x[k]=np.clip(x[k],R[0][0]+2.2,R[-1][1]-2.2)
+        k=(y>=a-.8)&(y<b+.8);x[k]=np.clip(x[k],R[0][0]+6,R[-1][1]-6)
     return x
 SRC=[(300,466,193,259),(214,368,264,329),(801,947,183,254),(1122,1335,183,254),(1339,1496,192,254),(1057,1233,259,328),(1236,1376,259,329),(1380,1495,259,329),(870,986,130,182),(1069,1232,130,182)]
 TS=[]
@@ -108,11 +121,22 @@ for k,(lo,hi,y0,y1,tag) in enumerate(TOP):
     asp=(hi-lo)/(y1-y0);c=sorted(SRC,key=lambda s:abs(math.log((s[1]-s[0])/(s[3]-s[2])/asp))+random.uniform(0,.35));s=c[0]
     if TS and TS[-1][0]==s:s=c[1]
     TS.append((s,random.random()<.5,random.random()<.5))
+def seam(x,y):
+    """縴道石縫：填滿苔土，取圖上青苔最厚的一塊來回鋪"""
+    tri=lambda t,n:n-np.abs(np.mod(t,2*n)-n)
+    lush=np.c_[808+tri(x/S*.9+y*40,48),272+tri(y/S*.9+x*9,16)]      # 青苔最厚的一塊
+    damp=np.c_[330+tri(x/S*.9+y*40,120),424+tri(y/S*.9+x*9,18)]      # 牆腳濕暗的苔土
+    n=noise(np.c_[x,y,np.zeros(len(x))],.62,8)+.45*noise(np.c_[x,y,np.zeros(len(x))],.16,9)
+    return np.where((n>.42)[:,None],lush,damp)
 def proj(P,M):
     """點與法線 → 圖上的像素座標"""
     out=np.zeros((len(P),2),np.float32);x,y,z=P.T
     aw=np.abs(M)*np.array([1,1.0,.92]);d=aw.argmax(1);cap=z>CZ0-.02
     px=x/S+CX;py=BY-z/S;py=np.where(z<0,446+z*38,py)
+    # 浮雕的側壁：正面圖照不到側面，往圖案外緣挪著取色，貼圖才不會拉成一條
+    rib=(y<-D/2+.05)&(y>-D/2-.2)&(z<CZ0-.02)&(z>0)&(M[:,1]<.35);d=np.where(rib,1,d);dep=np.clip(y+D/2+.1,0,.12)*rib/S*.4
+    px=px+M[:,0]*dep;py=py-M[:,2]*dep
+    M=np.where(rib[:,None],np.array([0,-1.,0]),M)
     k=(d==1)&(M[:,1]<0);q=np.where(cap[k],np.clip(px[k],30.5,744.5),clampx(px[k],py[k],F,rows));out[k]=np.c_[q,np.clip(py[k],89.5,446.5)]
     k=(d==1)&(M[:,1]>=0);q=1149-x[k]/S;q=np.where(cap[k],np.clip(q,792.5,1505.5),clampx(q,py[k],B,Brows));out[k]=np.c_[q,np.clip(py[k],89.5,446.5)]
     ey=(py-88)*1.036+546
@@ -123,15 +147,15 @@ def proj(P,M):
     k=k[cap[k]];best=np.full(len(k),-1);bd=np.full(len(k),9.)
     for i,(lo,hi,y0,y1,_) in enumerate(TOP):
         dd=np.maximum(np.maximum(lo-x[k],x[k]-hi),np.maximum(y0-y[k],y[k]-y1));m=dd<bd;bd[m]=dd[m];best[m]=i
-    dk=z[k]<CZ1-.05
+    dk=z[k]<CZ1-.011
     for i,((lo,hi,y0,y1,_),(s,fxx,fyy)) in enumerate(zip(TOP,TS)):
         m=k[best==i];u=np.clip((x[m]-lo)/(hi-lo),.02,.98);v=np.clip((y[m]-y0)/(y1-y0),.045,.955)
         if fxx:u=1-u
         if fyy:v=1-v
-        q=np.c_[s[0]+u*(s[1]-s[0]),s[2]+v*(s[3]-s[2])];g=dk[best==i];q[g]=np.c_[300+(x[m][g]*37+y[m][g]*23)%160,np.full(g.sum(),190.6)];out[m]=q
+        q=np.c_[s[0]+u*(s[1]-s[0]),s[2]+v*(s[3]-s[2])];g=dk[best==i];q[g]=seam(x[m][g],y[m][g]);out[m]=q
     # 蓋頂石之間的縫壁：不看正面圖（會沾到最上緣的亮線），一律用石縫的深灰
     k=cap&(((d==1)&(np.abs(y)<yb-.2))|((d==0)&(np.abs(x-(cx0+cx1)/2)<(cx1-cx0)/2-.2)))
-    out[k]=np.c_[300+(x[k]*37+y[k]*23)%160,np.full(k.sum(),190.4)]
+    out[k]=seam(x[k],y[k])
     return out
 def samp(a,p):
     x=np.clip(p[:,0],0,W-1.01);y=np.clip(p[:,1],0,H-1.01);i=x.astype(int);j=y.astype(int);u=x-i;v=y-j
@@ -152,6 +176,13 @@ def crack(a,b,back=False,w=1.5,dp=.075):
     p=pv;ab=np.subtract(b,a).astype(float);t=np.clip(((p-a)@ab)/(ab@ab),0,1);d=np.linalg.norm(p-(np.array(a)+t[:,None]*ab),axis=1)
     side=(N[:,1]>.5) if back else (N[:,1]<-.5);h=h-side*dp*np.clip(1.25-d/w/1.6,0,1)
 crack((444,330),(470,303));crack((470,303),(523,264));crack((1077,185),(1092,216),1);crack((1092,216),(1112,251),1);crack((947,363),(985,354),1);crack((985,354),(1014,333),1)
+tp=(N[:,2]>.6)&(V[:,2]>CZ1-.06);h=np.where(tp,np.clip(.0025*r+.002*noise(V,.30,1)+.0015*noise(V,.11,2),-.004,.004)+(V[:,2]<CZ1-.014)*(.005+.006*noise(V,.05,5)),h)
+# 渦卷本身已經是實體，圖上的明暗不要再疊一次起伏
+q=np.c_[V[:,0]/S+CX,BY-V[:,2]/S];dm=np.full(len(V),99.);fr=(V[:,1]<-D/2+.05)&(V[:,2]>2)
+for P in RIB:
+    for a,b in zip(P[:-1],P[1:]):
+        ab=b[:2]-a[:2];t=np.clip(((q[fr]-a[:2])@ab)/(ab@ab),0,1);dm[fr]=np.minimum(dm[fr],np.linalg.norm(q[fr]-(a[:2]+t[:,None]*ab),axis=1)-(a[2]+(b[2]-a[2])*t))
+h=h*(.22+.78*np.clip(dm/3,0,1))
 V2=V+N*h[:,None].astype(np.float32);V2[:,2]=np.maximum(V2[:,2],Z5-.02)
 me.vertices.foreach_set('co',V2.ravel());me.update()
 # ---- 展到圖上的座標

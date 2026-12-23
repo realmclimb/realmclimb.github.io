@@ -292,11 +292,11 @@ export function valleyPlan({gridH}) {
   const spots=[]
   for(let y=932;y<=1014;y+=1.5)for(let x=770;x<=1082;x+=1.5)if(Math.abs(x-925)>45){
     const [u,v]=grade(x,y),steep=Math.hypot(u,v),z=gridH(x,y)
-    if(steep>1.7&&z>11)spots.push({x,y,z,u,v,steep,key:rand()})
+    if(steep>1.35&&z>11)spots.push({x,y,z,u,v,steep,key:rand()})
   }
   spots.sort((a,b)=>a.key-b.key)
   for(const p of spots){
-    if(slots.some(s=>Math.hypot(s.x-p.x,s.y-p.y,(s.z-p.z)*.95)<8.6))continue
+    if(slots.some(s=>Math.hypot(s.x-p.x,s.y-p.y,(s.z-p.z)*.95)<7.5))continue
     const nx=-p.u/p.steep,ny=-p.v/p.steep
     // 崖頂那一圈壓低，岩塊不冒出平台
     const over=Math.max(0,p.z+6.6-Math.max(gridH(p.x-nx*9,p.y-ny*9),p.z))
