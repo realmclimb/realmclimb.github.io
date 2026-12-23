@@ -58,8 +58,12 @@ try:
             p = ctx.new_page(); p.on('pageerror', lambda e: errs.append(str(e)[:300]))
             p.route('**/test/fake-supabase/client.js', lambda r: r.fulfill(path=str(HERE / 'fake_client.js'), content_type='application/javascript'))
             p.route('https://**', lambda r: r.abort())
+            # 軟體繪圖很慢：平常不畫，要截圖才畫；不相干的模型不載
+            p.add_init_script("Object.defineProperty(window,'__dbg',{configurable:true,set(d){Object.defineProperty(window,'__dbg',{value:d,writable:true,configurable:true});if(d?.renderer){d.renderer.render0=d.renderer.render.bind(d.renderer);d.renderer.render=()=>{}}}})")
+            p.route('**/map/m/**', lambda r: r.continue_() if any(k in r.request.url for k in ('/SW', 'cloak', 'index.json')) else r.abort())
             p.goto(f'http://127.0.0.1:{hs.server_port}/map/index.html?go&q=low&mp=1&nopos&wx=clear&gt=12&relay={ROOM}&sbfake=http://127.0.0.1:{PORT}', wait_until='domcontentloaded')
-            p.wait_for_function("()=>window.__dbg?.heroActs?.MH_DRAW&&window.__inv?.arms&&window.__mpHost?.weaponTrial&&window.RCMP?.connected&&!document.querySelector('#load:not(.out)')", polling=400, timeout=300000)
+            try: p.wait_for_function("()=>window.__dbg?.heroActs?.MH_DRAW&&window.__inv?.arms&&window.__mpHost?.weaponTrial&&window.RCMP?.connected&&!document.querySelector('#load:not(.out)')", polling=400, timeout=300000)
+            except Exception: print('進不了遊戲', errs[:4], p.evaluate("[!!window.__dbg?.heroActs?.MH_DRAW,!!window.__inv?.arms,!!window.__mpHost?.weaponTrial,window.RCMP?.connected,document.querySelector('#load')?.className]")); raise
             return p
         A = enter()
         A.evaluate("()=>{const d=__dbg;d.teleport(560,240);d.P.head=Math.PI/2;d.cam.yaw=Math.PI/2+.5;d.cam.dist=6;__inv.INV.buyWeapon('gs');__inv.INV.buyWeapon('tw');__inv.arms.put(1,'gs')}")
@@ -79,7 +83,7 @@ try:
             try: A.wait_for_function(see, arg=want, polling=200, timeout=40000); good = True
             except Exception: good = False
             check(good, f'B 換成{name}，A 畫面上的模型跟著換')
-            if k == 'tw': A.screenshot(path=str(OUT / 'b_twin.jpg'), type='jpeg')
+            if k == 'tw': A.evaluate('__dbg.renderer.render0(__dbg.scene,__dbg.camera)'); A.screenshot(path=str(OUT / 'b_twin.jpg'), type='jpeg')
         A.evaluate(press); check(B.wait('gs') is not None, 'A 再換成雙手劍'); A.wait_for_timeout(2500); A.close(); A = enter()
         check(A.evaluate('__inv.arms.kind()') == 'gs' and B.wait('gs', 20) is not None, 'A 重新整理後還是雙手劍，B 也看得到')
         check(not errs, '沒有頁面錯誤', errs[:4]); b.close()

@@ -1,6 +1,6 @@
 """武器相關畫面的排版：鐵匠鋪、當前裝備、背包、技能窗、快捷列，在 1920×1080 與 1366×768 都不重疊、不出框、字不被切。
 在儲存庫根目錄執行 python3 map/dev/test/smoke/weapon_layout.py 截圖目錄（先接上 map/m、assets）。不連正式站。"""
-import json, sys, threading
+import json, re, sys, threading
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -47,11 +47,14 @@ with sync_playwright() as pw:
     p = b.new_context(viewport=dict(width=1920, height=1080)).new_page(); p.set_default_timeout(120000)
     errs = []; p.on('pageerror', lambda e: errs.append(str(e)[:200]))
     for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
+    # 記憶體有限：背景只留城裡房子的一般版，近看用的細版（檔名帶 n）和其他模型不載
+    town = re.compile(r'/m/(SW\d|cloak|index\.json|[AH]\d{0,2}[A-Z]?\d*[f_.])')
+    p.route('**/map/m/**', lambda r: r.continue_() if town.search(r.request.url) else r.abort())
     p.add_init_script("Object.defineProperty(window,'__dbg',{configurable:true,set(d){Object.defineProperty(window,'__dbg',{value:d,writable:true,configurable:true});if(d?.renderer){d.renderer.render0=d.renderer.render.bind(d.renderer);d.renderer.render=()=>{}}}})")
     p.goto(f'http://127.0.0.1:{http.server_port}/map/privacy.html'); p.evaluate('d=>{for(const k in d)localStorage[k]=d[k]}', SAVE)
     p.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&q=low&mp=0&nopos&gt=10&wx=clear', wait_until='domcontentloaded')
-    p.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual||!d.sceneryReady||!d.heroActs?.MH_DRAW||!window.__inv?.arms||!__mpHost.weaponTrial||document.querySelector('#load:not(.out)'))return false;d.manual(true);return true}", polling=500, timeout=560000)
-    ev = p.evaluate
+    p.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual||!d.heroActs?.MH_DRAW||!window.__inv?.arms||!__mpHost.weaponTrial||document.querySelector('#load:not(.out)'))return false;d.manual(true);return true}", polling=500, timeout=560000)
+    ev = p.evaluate; p.wait_for_timeout(20000)   # 房子慢慢長出來
     ev('''()=>{const d=__dbg;for(const m of d.MOBS){m.X=m.hx=1100;m.Y=m.hy=1000}d.teleport(512,220);d.cam.dist=4.2;d.cam.pitch=.12;
       window.go=n=>{for(let i=0;i<n;i++)d.frame(1,1/60)};window.K=(t,c)=>document.body.dispatchEvent(new KeyboardEvent(t,{code:c,key:c.replace('Key',''),bubbles:true,cancelable:true}));window.tap=c=>{K('keydown',c);K('keyup',c)};go(60)}''')
 
