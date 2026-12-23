@@ -1,5 +1,5 @@
 import { shieldScale } from './weapon_dimensions.mjs'
-import { STAFF, crown } from './weapon_staff.mjs'
+import { STAFF } from './weapon_staff.mjs'
 import { straps } from './weapon_strap.mjs'
 import { arrow, bowstring } from './weapon_bow.mjs'
 import { guardSpace, handle } from './weapon_grip.mjs'
@@ -21,8 +21,13 @@ const models = {
     ['BOW1', 1.15 / 1.9, -0.148, 0, 0, 0],
     ['QV1', 0.6 / 1.9, 0, 0, 0, 0],
   ],
-  st: [['ST1', 1.2 / 1.9, -0.002, -0.054, -0.018, 1]],
+  // 全長 1.37 公尺，杖尾到握點 0.566 公尺，和動作資料用的 STAFF 同一組數字
+  st: [['STA', STAFF.length / 1.9, 0, STAFF.foot * (1.9 / STAFF.length) - 0.95, 0, 1]],
 }
+// 法杖三階：基礎漂流木、進階鐵燈籠、高階水晶矛尖。姿勢與握點共用，只換模型
+export const STAFFS = ['STA', 'ST2', 'ST3']
+let staff = 0
+export const setStaff = (n) => (staff = STAFFS[n] ? n : 0)
 const cache = new Map()
 function cached(key, load) {
   if (!cache.has(key))
@@ -47,11 +52,39 @@ async function model(T, id) {
   const gl = await new Promise((ok, fail) =>
     loader.parse(doc, new URL(dir, import.meta.url).href, ok, fail),
   )
-  return gl.scene.children[0]
+  return id === 'ST3' ? join(T, gl.scene) : gl.scene.children[0]
+}
+// 有布條、羽毛這類獨立零件的模型併成一個網格，一次畫完
+function join(T, root) {
+  const parts = []
+  root.updateMatrixWorld(true)
+  root.traverse((o) => o.isMesh && parts.push(o))
+  if (parts.length === 1) return parts[0]
+  let count = 0, faces = 0
+  for (const p of parts) { count += p.geometry.attributes.position.count; faces += p.geometry.index.count }
+  const pos = new Float32Array(count * 3), nor = new Float32Array(count * 3), uv = new Float32Array(count * 2), idx = new Uint32Array(faces), v = new T.Vector3(), m = new T.Matrix3()
+  let at = 0, i0 = 0
+  for (const p of parts) {
+    const g = p.geometry, { position: a, normal: b, uv: c } = g.attributes
+    m.getNormalMatrix(p.matrixWorld)
+    // 貼圖座標存成 0～65535 的整數，直接讀不會換回 0～1
+    const k = c.normalized ? (c.array instanceof Uint16Array ? 65535 : c.array instanceof Uint8Array ? 255 : 1) : 1
+    for (let i = 0; i < a.count; i++) {
+      v.fromBufferAttribute(a, i).applyMatrix4(p.matrixWorld).toArray(pos, (at + i) * 3)
+      v.fromBufferAttribute(b, i).applyMatrix3(m).normalize().toArray(nor, (at + i) * 3)
+      uv[(at + i) * 2] = c.getX(i) / k; uv[(at + i) * 2 + 1] = c.getY(i) / k
+    }
+    for (let i = 0; i < g.index.count; i++) idx[i0 + i] = g.index.getX(i) + at
+    at += a.count; i0 += g.index.count
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(new T.BufferAttribute(idx, 1))
+  return new T.Mesh(g, parts[0].material)
 }
 async function make(T, kind) {
   const templates = await Promise.all(
-    models[kind].map(async ([id, scale, x, y, z, turn], i) => {
+    models[kind].map(async ([base, scale, x, y, z, turn], i) => {
+      const id = kind === 'st' ? STAFFS[staff] : base
       const mesh = (await cached(id, () => model(T, id))).clone()
       const group = new T.Group(),
         offset = new T.Group()
@@ -64,7 +97,7 @@ async function make(T, kind) {
       group.add(offset)
       offset.add(mesh)
       if (id === 'GS1' || id === 'TW1') guardSpace(T, group, id === 'GS1')
-      if (id === 'ST1') handle(T, group, 0.02, -0.126, 0.36) // 雙手握時左手在上段
+      if (kind === 'st') handle(T, group, 0.02, -0.126, 0.36) // 雙手握時左手在上段
       if (id === 'SW1') handle(T, group, 0.02, -0.098, 0.052) // 原柄半徑 3～3.9 公分，手指會陷進去
       if (id === 'BOW1') {
         handle(T, group, 0.02, -0.079, 0.088, true)
@@ -97,7 +130,6 @@ async function make(T, kind) {
         // 附魔特效也會讀第一個子網格的輪廓。掛同一份模型，不重畫第二把。
         group.add(socket)
         socket.attach(mesh)
-        if (id === 'ST1') crown(T, socket, mesh)
         group.remove(offset)
       }
       return group
@@ -109,9 +141,9 @@ async function make(T, kind) {
 export function assets(T, kind, sex) {
   const name = kind + sex,
     info = tracks[name]
-  return cached(name, async () => {
+  return cached(name + (kind === 'st' ? staff : ''), async () => {
     const [objects, raw] = await Promise.all([
-      cached(kind, () => make(T, kind)),
+      cached(kind + (kind === 'st' ? staff : ''), () => make(T, kind)),
       read('../weapons/' + name + '.bin?v=' + info.v).then((r) => r.arrayBuffer()),
     ])
     const width = 34 + 7 * objects.length

@@ -30,14 +30,23 @@ test('六條河與四片水域沒有反向面或零面積三角形，水面邊�
     const g = m.geometry, { position, bank, flow } = g.attributes
     assert.equal(position.count, bank.count)
     assert.equal(position.count, flow.count)
-    const edges = new Map()
+    const edges = new Map(), seen = new Map(), turn = g.attributes.turn
     const point = i => new T.Vector3().fromBufferAttribute(position, i)
+    // 轉角那一排頂點放兩份（前後流向不同），位置與離岸距離必須完全重合，邊界照位置判斷
+    const same = Array.from({ length: position.count }, (_, i) => {
+      const k = point(i).toArray().join(',')
+      if (!seen.has(k)) seen.set(k, i)
+      const first = seen.get(k)
+      for (let j = 0; j < 3; j++) assert.equal(bank.array[i*3+j], bank.array[first*3+j])
+      return first
+    })
+    assert.equal(turn.count, position.count)
     for (let i = 0; i < g.index.count; i += 3) {
       const tri = g.index.array.slice(i, i+3)
       const [a,b,c] = Array.from(tri, point)
       assert.ok(b.sub(a).cross(c.sub(a)).y > 0, '折回或退化的水面 ' + tri)
       for (let j = 0; j < 3; j++) {
-        const pair = [tri[j], tri[(j+1)%3]].sort((x,y)=>x-y)
+        const pair = [same[tri[j]], same[tri[(j+1)%3]]].sort((x,y)=>x-y)
         const key = pair.join(',')
         if (edges.has(key)) edges.delete(key)
         else edges.set(key, pair)
@@ -49,6 +58,26 @@ test('六條河與四片水域沒有反向面或零面積三角形，水面邊�
       assert.ok([0,1,2].some(k => bank.array[i*3+k] === 0 && bank.array[j*3+k] === 0))
     }
   }
+})
+
+test('河道轉彎：同一片三角形裡流向固定，只在轉角那一排由前段換到後段', () => {
+  let bends = 0
+  for (const {m} of waters.slice(0, RIV.length)) {
+    const { flow, turn } = m.geometry.attributes, idx = m.geometry.index
+    for (let i = 0; i < idx.count; i += 3) {
+      const t = [0,1,2].map(k => idx.getX(i+k))
+      for (const k of t) {
+        assert.equal(flow.getX(k), flow.getX(t[0]))
+        assert.equal(flow.getY(k), flow.getY(t[0]))
+        if (t.some(q => turn.getZ(q) > 0)) {
+          assert.equal(turn.getX(k), turn.getX(t[0]))
+          assert.equal(turn.getY(k), turn.getY(t[0]))
+        }
+      }
+      if (t.some(q => turn.getZ(q) > 0)) bends++
+    }
+  }
+  assert.ok(bends > 30)
 })
 
 test('三種潮位來回切換，兩岸到河心都保持同一潮高，端點以外不挖空', () => {
@@ -128,4 +157,13 @@ test('各畫質疊完浪峰後仍受同一道斷續岸線限制，淺水的深�
   const alpha = shader.match(/F\*1\.1,foam\*shoreMask\*([\d.]+)/)
   assert.ok(color && alpha && Math.abs(Number(color[1])*Number(alpha[1])/.95-.5)<.02)
   assert.ok(shader.includes('a*=smoothstep(0.,.18,dep)*smoothstep(.15,1.85,rim)'))
+})
+
+test('地形著色器的斜率在判斷外面算，範圍交界不會畫出黑虛線',()=>{
+  const s=readFileSync(new URL('../../../index.html',import.meta.url),'utf8'),a=s.indexOf('#ifdef RC_SLOPE'),b=s.indexOf('#endif',a)
+  assert.ok(a>0&&b>a)
+  const code=s.slice(a,b).replace(/\/\/.*$/gm,'')
+  assert.equal((code.match(/dFd[xy]\(vWp\)/g)||[]).length,2)
+  assert.doesNotMatch(code,/\bif\s*\(/,'dFdx 不能放在依位置而定的判斷裡')
+  for(const e of['170.0,190.0,vWp.x','460.0,480.0,vWp.x','-550.0,-540.0,vWp.z','-400.0,-380.0,vWp.z'])assert.ok(code.includes(`smoothstep(${e})`),e)
 })
