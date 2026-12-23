@@ -10795,7 +10795,7 @@ function soloTick(){if(!A1C||!QST)return;const want=A1C.soloOf(QST.view());
 // 12-22 第一幕結尾卡（dev/game/act_end.mjs）：查到什麼、下一步去哪。模組載不到就退回原本那一行提示
 let ACTEND=null;
 function actEnd(flags){import('./dev/game/act_end.mjs').then(m=>{ACTEND=ACTEND||m.mountActEnd({busy:()=>!!window.RC_MODAL||CB.dead||inCombat()||mmBig,onModal(open){panelSound(open);window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}});window.__actEnd=ACTEND;ACTEND.show(m.cardOf({flags}))}).catch(e=>{console.log('act end fail',e.message);toast('第一幕〈信落艾柏〉完成')})}
-// 地上的信：照核可的正背面圖做成薄信封（圓角薄盒，正面封蠟朝上；tex/letter.jpg 左半正面、右半背面）
+// 地上的信：照核可的正背面圖做成薄信封（圓角薄盒，貼郵票的正面朝上、封蠟在背面；tex/letter.jpg 左半正面、右半背面）
 let A1LETTER=null;
 function letterMake(){
  const w=.3,h=.205,r=.024,x=w/2-.003,y=h/2-.003,s=new THREE.Shape();
