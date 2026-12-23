@@ -75,4 +75,159 @@ export function abutment(stone, bump, { at, dir, len, half, top, ground, step })
   }
   return { hTop, seat: SEAT, px }
 }
+
+// ───── 木排架 ─────
+// 木料圖集：每一塊 [左, 上, 寬, 高, 橫向公尺, 縱向公尺]
+export const TIMBER = { w: 1024, h: 1536, dry: [0, 0, 512, 1536, 1.9, 5.7], wet: [512, 0, 512, 768, 1.9, 2.85], beam: [512, 768, 512, 512, 1.9, 1.9], iron: [512, 1280, 256, 256, 0.9, 0.9], end: [768, 1280, 128, 128, 1, 1], rope: [768, 1408, 256, 64, 0.5, 0.125] }
+const add = (a, b, k = 1) => [a[0] + b[0] * k, a[1] + b[1] * k, a[2] + b[2] * k], sub = (a, b) => add(a, b, -1), size = (a) => Math.hypot(a[0], a[1], a[2]), unit = (a) => { const l = size(a) || 1; return [a[0] / l, a[1] / l, a[2] / l] }
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+const rand = (n) => { const v = Math.sin(n * 127.1 + 311.7) * 43758.5453; return v - Math.floor(v) }
+// 圖集座標：u 橫向 0～1、v 縱向（公尺，來回接續）；往內縮一點，遠看不會吸到隔壁那塊
+const tex = (name, u, v) => { const [x, y, w, h, , H] = TIMBER[name], q = bounce(v / H, 0, 1); return [(x + 3 + u * (w - 6)) / TIMBER.w, 1 - (y + 3 + q * (h - 6)) / TIMBER.h] }
+const frame = (axis) => { const n = Math.abs(axis[2]) > 0.8 ? [1, 0, 0] : [0, 0, 1], a = unit(cross(n, axis)); return [a, cross(axis, a)] }
+
+// 圓木：一節一節微微粗細不同，不是標準圓柱。wet 以下換成泡過水的木面，交界高低參差
+function log(S, A, B, r0, r1, { sides, ring, seed, wet = -1e9, v = 0, cap = false }) {
+  const D = sub(B, A), len = size(D), axis = unit(D), [a, b] = frame(axis), n = Math.max(1, Math.round(len / ring)), spin = rand(seed) * 6.28
+  const stops = Array.from({ length: n + 1 }, (_, i) => i / n), cut = D[2] < -0.01 ? (wet - A[2]) / D[2] : D[2] > 0.01 ? (wet - A[2]) / D[2] : -1
+  const split = cut > 0.02 && cut < 0.98
+  if (split) { stops.push(cut); stops.sort((p, q) => p - q) }
+  let prev = null
+  const row = (t, name) => {
+    const ids = [], jag = split && t === cut
+    for (let i = 0; i <= sides; i++) {
+      const w = (i / sides) * 6.28318, q = i % sides, lump = 1 + 0.05 * Math.sin(w * 2 + seed + t * 5) + 0.045 * (rand(seed + q * 3.1 + Math.round(t * 97) * 0.77) - 0.5) + 0.03 * Math.sin(t * len * 2.3 + seed)
+      const r = lerp(r0, r1, t) * lump, off = jag ? (rand(seed + q * 7.7) - 0.5) * 0.24 : 0
+      const p = add(add(add(A, axis, len * t + off), a, Math.cos(w) * r), b, Math.sin(w) * r)
+      ids.push(S.put(p[0], p[1], p[2], ...tex(name, bounce(i / sides + spin / 6.28318, 0, 1), v + len * t + off)))
+    }
+    return ids
+  }
+  const side = (t) => (wet > -1e8 && A[2] + D[2] * t < wet ? 'wet' : 'dry')
+  for (let i = 0; i + 1 < stops.length; i++) {
+    const name = side((stops[i] + stops[i + 1]) / 2), top = prev && prev.name === name ? prev.ids : row(stops[i], name), low = row(stops[i + 1], name)
+    for (let k = 0; k < sides; k++) { S.tri(top[k], top[k + 1], low[k]); S.tri(top[k + 1], low[k + 1], low[k]) }
+    prev = { name, ids: low }
+  }
+  if (cap) for (const [P, r, o] of [[A, r0, 1], [B, r1, -1]]) {
+    const c = S.put(...P, ...tex('end', 0.5, 0.5)), e = []
+    for (let i = 0; i <= sides; i++) { const w = (i / sides) * 6.28318, p = add(add(P, a, Math.cos(w) * r), b, Math.sin(w) * r); e.push(S.put(...p, ...tex('end', 0.5 + 0.48 * Math.cos(w), 0.5 + 0.48 * Math.sin(w)))) }
+    for (let i = 0; i < sides; i++) o > 0 ? S.tri(c, e[i + 1], e[i]) : S.tri(c, e[i], e[i + 1])
+  }
+}
+// 方料：四角削邊，兩端露年輪。up＝高的方向
+function plank(S, A, B, wide, tall, up, { name = 'beam', bevel = 0.04, v = 0, cuts = 1, rough = 0, seed = 1, ends = true }) {
+  const D = sub(B, A), len = size(D), axis = unit(D), a = unit(cross(up, axis)), b = cross(axis, a), x = wide / 2, y = tall / 2, c = Math.min(bevel, x * 0.6, y * 0.6)
+  const P = [[x, -y + c], [x, y - c], [x - c, y], [-x + c, y], [-x, y - c], [-x, -y + c], [-x + c, -y], [x - c, -y]], span = 2 * (wide + tall), M = TIMBER[name]
+  const rows = []
+  for (let j = 0; j <= cuts; j++) {
+    const t = j / cuts, line = []
+    let run = 0
+    for (let i = 0; i <= 8; i++) {
+      const q = P[i % 8]
+      if (i) run += Math.hypot(q[0] - P[i - 1][0], q[1] - P[i - 1][1])
+      const k = 1 + rough * (rand(seed + (i % 8) * 5.3 + j * 11.9) - 0.5), p = add(add(add(A, axis, len * t), a, q[0] * k), b, q[1] * k)
+      line.push([p, run / M[4], v + len * t])
+    }
+    rows.push(line)
+  }
+  // 每一面各自一組點，削邊的稜線才利
+  for (let i = 0; i < 8; i++) for (let j = 0; j < cuts; j++) {
+    const q = [rows[j][i], rows[j][i + 1], rows[j + 1][i], rows[j + 1][i + 1]].map(([p, u, w]) => S.put(...p, ...tex(name, bounce(u, 0, 1), w)))
+    S.tri(q[0], q[2], q[1]); S.tri(q[1], q[2], q[3])
+  }
+  if (ends) for (const [line, o] of [[rows[0], 1], [rows[cuts], -1]]) {
+    const e = P.map((q, i) => S.put(...line[i][0], ...tex(name === 'iron' ? 'iron' : 'end', 0.5 + q[0] / wide * 0.96, 0.5 + q[1] / tall * 0.96)))
+    for (let i = 1; i < 7; i++) o > 0 ? S.tri(e[0], e[i], e[i + 1]) : S.tri(e[0], e[i + 1], e[i])
+  }
+  return span
+}
+function rivet(S, at, out, r) {
+  const [a, b] = frame(out), rows = [0, 0.55, 0.9].map((k, j) => Array.from({ length: 7 }, (_, i) => { const w = (i / 6) * 6.28318, rr = r * Math.sqrt(1 - k * k), p = add(add(add(at, out, r * k * 0.8), a, Math.cos(w) * rr), b, Math.sin(w) * rr); return S.put(...p, ...tex('iron', 0.3 + 0.1 * Math.cos(w) * (1 - k * 0.6), 0.3 + 0.1 * Math.sin(w) * (1 - k * 0.6))) }))
+  const tip = S.put(...add(at, out, r * 0.8), ...tex('iron', 0.3, 0.3))
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 6; i++) { S.tri(rows[j][i], rows[j][i + 1], rows[j + 1][i]); S.tri(rows[j][i + 1], rows[j + 1][i + 1], rows[j + 1][i]) }
+  for (let i = 0; i < 6; i++) S.tri(rows[2][i], rows[2][i + 1], tip)
+}
+// 繩圈：繞著交叉處的橢圓一圈圈纏上去
+function rope(S, path, r, steps) {
+  const sides = 6, rows = []
+  let run = 0
+  for (let i = 0; i <= steps; i++) {
+    const p = path(i / steps), q = path((i + 0.5) / steps), dir = unit(sub(q, p)), [a, b] = frame(dir)
+    if (i) run += size(sub(p, path((i - 1) / steps)))
+    rows.push(Array.from({ length: sides + 1 }, (_, k) => { const w = (k / sides) * 6.28318, v = add(add(p, a, Math.cos(w) * r), b, Math.sin(w) * r), R = TIMBER.rope; return S.put(...v, (R[0] + 3 + bounce(run / 0.5, 0, 1) * (R[2] - 6)) / TIMBER.w, 1 - (R[1] + 3 + bounce((k / sides) * 2, 0, 1) * (R[3] - 6)) / TIMBER.h) }))
+  }
+  for (let i = 0; i < steps; i++) for (let k = 0; k < sides; k++) { S.tri(rows[i][k], rows[i][k + 1], rows[i + 1][k]); S.tri(rows[i][k + 1], rows[i + 1][k + 1], rows[i + 1][k]) }
+}
+// 腳邊的卵石：取設定圖裡同一塊石頭的石面
+function rock(S, X, Y, h, r, seed) {
+  const R = 5, C = 8, ids = [], cx = 250, cy = 335
+  for (let j = 0; j <= R; j++) for (let i = 0; i <= C; i++) {
+    const v = (j / R) * Math.PI, u = (i / C) * 6.28318, q = i % C, k = 1 + 0.32 * (rand(seed + (j % R ? q : 0) * 2.3 + j * 7.1) - 0.5), a = [Math.sin(v) * Math.cos(u) * k, Math.sin(v) * Math.sin(u) * (0.75 + 0.3 * rand(seed)) * k, Math.cos(v) * 0.68 * k]
+    ids.push(S.put(X + a[0] * r, Y + a[1] * r, h + a[2] * r, (cx + a[0] * 62 + a[2] * 12) / STONE.w, 1 - (cy + a[1] * 30 - a[2] * 18) / STONE.h))
+  }
+  for (let j = 0; j < R; j++) for (let i = 0; i < C; i++) { const a = ids[j * (C + 1) + i], b = ids[j * (C + 1) + i + 1], c = ids[(j + 1) * (C + 1) + i], d = ids[(j + 1) * (C + 1) + i + 1]; S.tri(a, c, b); S.tri(b, c, d) }
+}
+// 樑：橋台和排架共用。橫跨橋寬，兩頭各一道鐵箍
+export function crossbeam(S, C, n, u, reach, tall, deep, straps, fine, seed) {
+  const up = [0, 0, 1], L = [...n, 0], F = [...u, 0]
+  plank(S, add(C, L, -reach), add(C, L, reach), deep, tall, up, { cuts: fine ? 6 : 1, rough: fine ? 0.05 : 0, bevel: 0.05, seed, v: rand(seed) * 1.5 })
+  if (!fine) return
+  for (const o of straps) {
+    const P = add(C, L, o), t = 0.03, w = 0.26
+    for (const f of [-1, 1]) {
+      const m = add(P, F, f * (deep / 2 + t / 2 + 0.012))
+      plank(S, add(m, up, -tall / 2 - 0.02), add(m, up, tall / 2 + 0.012), w, t, F.map((q) => q * f), { name: 'iron', bevel: 0.012, v: rand(o + seed) })
+      for (const q of [-0.24, 0.24]) rivet(S, add(add(m, up, tall * q), F, f * t * 0.6), F.map((e) => e * f), 0.06)
+    }
+  }
+}
+// 一組排架。at＝中心 [X,Y]，u＝沿橋方向，n＝橫向，under＝橋面底高度，half＝半寬；wet(X,Y)＝高潮水面（沒有水回傳很低的值）
+export function trestle(S, stones, { at, u, n, under, half, ground, wet, fine, seed }) {
+  const up = [0, 0, 1], sides = fine ? 14 : 6, tall = 0.44, legs = [], LEAN = 0.04, F = [...u, 0]
+  const C = [at[0], at[1], under - tall / 2 - 0.01], bottom = under - tall
+  for (const k of [-1, 1]) {
+    const o0 = k * (half - 0.42)
+    let g = 0, o = o0
+    for (let i = 0; i < 4; i++) { g = ground(at[0] + n[0] * o, at[1] + n[1] * o); o = o0 + k * LEAN * Math.max(0, bottom - g) }
+    const drop = Math.max(0.3, bottom - g), water = wet(at[0] + n[0] * o, at[1] + n[1] * o), line = water > g + 0.05 ? water + 0.22 : g + Math.min(0.35, drop * 0.2)
+    const spot = (h) => { const d = bottom - h, q = o0 + k * LEAN * d; return [at[0] + n[0] * q, at[1] + n[1] * q, h] }
+    log(S, spot(bottom + 0.02), spot(g - 0.6), 0.25, 0.25 + 0.007 * drop + 0.02, { sides, ring: fine ? 0.55 : 3, seed: seed + k * 3.7, wet: line, v: rand(seed + k) * 5 })
+    legs.push({ k, g, spot, o0, water: Math.max(water, g) })
+    if (fine) {
+      // 樑和柱頭之間的鐵圈
+      const c = spot(bottom - 0.09)
+      log(S, add(c, up, 0.11), add(c, up, -0.07), 0.3, 0.3, { sides: 14, ring: 1, seed: 2, v: 0 })
+      let r = 0
+      for (let i = S.uv.length - 2 * 30; i < S.uv.length; i += 2) { const q = tex('iron', (r % 15) / 14, r < 15 ? 0.1 : 0.32); S.uv[i] = q[0]; S.uv[i + 1] = q[1]; r++ }
+      const num = 3 + Math.floor(rand(seed + k * 9) * 3)
+      for (let i = 0; i < num; i++) { const w = rand(seed + i * 4.1 + k) * 6.28, R = 0.18 + 0.2 * rand(seed + i * 1.7 + k * 5), f = spot(g), x = f[0] + Math.cos(w) * (0.34 + R * 0.55), y = f[1] + Math.sin(w) * (0.34 + R * 0.55); rock(stones, x, y, ground(x, y) + R * 0.12, R, seed + i * 13 + k) }
+    }
+  }
+  crossbeam(S, C, n, u, half + 0.35, tall, 0.46, [legs[0].o0, legs[1].o0], fine, seed)
+  const low = Math.max(legs[0].water, legs[1].water) + 0.75, room = bottom - low
+  const tie = (h) => { const a = legs[0].spot(h), b = legs[1].spot(h), d = unit(sub(b, a)); for (const f of fine ? [1] : [1]) { plank(S, add(add(a, d, -0.36), F, 0.29 * f), add(add(b, d, 0.36), F, 0.29 * f), 0.17, 0.3, up, { cuts: fine ? 4 : 1, rough: fine ? 0.06 : 0, seed: seed + h, v: rand(h) * 2 }); if (fine) for (const [q, s] of [[a, 1], [b, 1]]) { const p = add(q, F, 0.29 + 0.085 + 0.018); plank(S, add(p, up, -0.21), add(p, up, 0.21), 0.42, 0.036, F, { name: 'iron', bevel: 0.012, v: rand(h + s) }); rivet(S, add(p, F, 0.018), F, 0.085) } } }
+  if (room > 1.1) {
+    // 樑下兩支短斜撐
+    const reach = Math.min(1.05, room * 0.6)
+    for (const l of legs) { const a = l.spot(bottom - reach), o = l.o0 - l.k * reach, b = [at[0] + n[0] * o, at[1] + n[1] * o, bottom + 0.03]; plank(S, a, b, 0.17, 0.2, up, { cuts: fine ? 2 : 1, rough: fine ? 0.06 : 0, seed: seed + l.k, ends: false }) }
+  }
+  const head = Math.min(1.35, room), tiers = Math.floor((room - head) / 3.1)
+  if (room > 1.9) tie(bottom - head)
+  const each = tiers > 0 ? (room - head) / tiers : 0
+  for (let i = 0; i < tiers; i++) {
+    const h0 = bottom - head - each * i, h1 = h0 - each
+    tie(h1)
+    const a0 = legs[0].spot(h0 - 0.12), a1 = legs[1].spot(h1 + 0.12), b0 = legs[1].spot(h0 - 0.12), b1 = legs[0].spot(h1 + 0.12)
+    log(S, add(a0, F, 0.06), add(a1, F, 0.06), 0.145, 0.15, { sides: fine ? 10 : 5, ring: fine ? 0.9 : 9, seed: seed + i + 5, v: i * 1.3 })
+    log(S, add(b0, F, -0.2), add(b1, F, -0.2), 0.15, 0.145, { sides: fine ? 10 : 5, ring: fine ? 0.9 : 9, seed: seed + i + 8, v: i * 2.1 + 1 })
+    if (fine) {
+      // 兩根斜木並不等長，交叉點要算出來才綁得準
+      const d = sub(a1, a0), e = sub(b1, b0), ox = (p) => (p[0] - at[0]) * n[0] + (p[1] - at[1]) * n[1], dx = ox(a1) - ox(a0), ex = ox(b1) - ox(b0), t = ((ox(b0) - ox(a0)) * e[2] - (b0[2] - a0[2]) * ex) / (dx * e[2] - d[2] * ex), M = add(add(a0, d, t), F, -0.07), L = [...n, 0]
+      const slope = Math.abs(d[2] / dx), rx = 0.24 / Math.max(0.55, Math.min(1.4, slope)) + 0.05
+      const loop = (dh, tilt, grow) => rope(S, (q) => { const w = q * 6.28318, c = Math.cos(w), v = Math.sin(w); return add(add(add(M, L, c * (rx + grow)), F, v * (0.3 + grow * 0.6)), up, dh + c * tilt) }, 0.034, 16)
+      for (const [dh, tilt, grow] of [[-0.13, 0.012, 0.03], [-0.065, -0.01, 0.012], [0, 0.008, 0], [0.066, -0.014, 0.012], [0.132, 0.01, 0.03], [0.01, 0.2, 0.035], [0, -0.21, 0.04]]) loop(dh, tilt, grow)
+    }
+  }
+}
 export { Shape }
