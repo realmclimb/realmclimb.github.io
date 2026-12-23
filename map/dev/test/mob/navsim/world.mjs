@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { brushBlocked } from '../../../animation/mob_surface.mjs'
+import { marshMoves, sweepHits } from '../../../game/marsh_motion.mjs'
 import { createPack } from '../../../animation/pack_v2.mjs'
 
 const TYPES = { Float32Array, Uint8Array, Int8Array, Uint16Array, Int16Array, Float64Array, Uint32Array, Int32Array }
@@ -39,7 +40,7 @@ export function compile(html) {
     cut('const AI={cd', '\n'), cut('const WHIFF=', '// ---------- 小工具'), cut('const ang=a=>', '\n'),
     cut('MOBCB.marsh=Object', '// 0.17 新數值：沼背獸'),
     cut('let PACK=null,PACK_T', 'function mobHits('), cut('const SEGP=', 'function cbUpdate('), cut('function roamTarget(', 'function fade('),
-    'return{addCol,COLS,CVG,rockGrid,WALK,PLAZA,WALKERS,G,SL,MOBS,walkNear,MOBCB,CAPS,gridH,slopeAt,waterAt,walkTop,blocked,mobFree,laneFree:typeof laneFree==="undefined"?null:laneFree,mobLand:typeof mobLand==="undefined"?null:mobLand,mcolAt,treeHit,mobClipN,mobSupport,mobReach,bushHit:typeof bushHit==="undefined"?null:bushHit,canHit:typeof canHit==="undefined"?null:canHit,chaseClear,contactClear,capGap,mobHalf,heroGapAt,bodyGap,mobBlockHero,mobStagger,stepMobs,navTick,mobSep,packPick,wildCover,mobSweep,navQueue,LEASH:typeof LEASH==="undefined"?null:LEASH,townGap:typeof townGap==="undefined"?null:townGap,pack(dt){PACK_T-=dt;packPick()},reset(){PACK=null;PACK_T=0;PACK_NEXT=null;navQueue.length=0}}',
+    'return{addCol,COLS,CVG,rockGrid,WALK,PLAZA,WALKERS,G,SL,MOBS,walkNear,MOBCB,CAPS,gridH,slopeAt,waterAt,walkTop,blocked,mobFree,laneFree:typeof laneFree==="undefined"?null:laneFree,mobLand:typeof mobLand==="undefined"?null:mobLand,mcolAt,treeHit,mobClipN,mobSupport,mobReach,bushHit:typeof bushHit==="undefined"?null:bushHit,canHit:typeof canHit==="undefined"?null:canHit,chooseMove,mobUnstick,chaseClear,contactClear,capGap,mobHalf,heroGapAt,bodyGap,mobBlockHero,mobStagger,stepMobs,navTick,mobSep,packPick,wildCover,mobSweep,navQueue,LEASH:typeof LEASH==="undefined"?null:LEASH,townGap:typeof townGap==="undefined"?null:townGap,pack(dt){PACK_T-=dt;packPick()},reset(){PACK=null;PACK_T=0;PACK_NEXT=null;navQueue.length=0}}',
   ].join('\n')
   const head = `let atkSeq=0;const {P,CB,THREE,WOLFMOD,motion,performance,window,D,hits}=ENV,none=()=>{};
    const E=ENV.E||((x,y,z)=>({x,y,z})),dust=none,sfx=none,rca=none,mobCry=none,dmgNum=none,mobVoice=none,mobWind=none,sharedStrike=none,skillFX=null,SV2=null,GUARD={arc:1},OLD_FX=true,scene={add:none},fade=none,
@@ -77,6 +78,11 @@ export function build(factory, map, { town = true, steps, real } = {}) {
       rig: S.rig ? { on: true, actions: {} } : null, cover: S.cover || (sp === 'marsh' && factory.marshCover), mix: { update() {} }, g: { visible: true, position: new V(), rotation: {} }, bfOk: false, ...body,
     }
     m.cb = { ...C, st: 'chase', agg: true, t: 0, hp: 1e9, max: 1e9, cd: 0.5, mcd: {}, immune: 0, vx: 0, vy: 0, rcP: 0, rcV: 0, tel: {}, mats: [], em0: [], snap: {}, capW: cap.W, capF: cap.F - cap.W, capB: cap.B, capT: 1e9, route: null, jam: 0, aimKey: null }
+    // 沼背獸上場時換成自己的招式（甩尾、後蹬都要人在背後），命中也走自己的判定
+    if (sp === 'marsh') {
+      m.cb.moves = marshMoves(C.moves)
+      m.marsh = { combat: { resolveSweep(m, t, hit) { const c = m.cb, M = c.moves.boar_spin; if (c.mv !== 'boar_spin' || c.st !== 'strike' || c.hitDone || c.t < M.at) return; c.hitDone = true; if (sweepHits(m, t)) hit(m, M); else c.miss = true } }, advance() {} }
+    }
     G.CAPS[sp] = { ...cap }
     for (const k in C.moves) m.cb.tel[k] = mats()
     G.MOBS.push(m)
