@@ -37,9 +37,18 @@ JS = """()=>{const d=__dbg,C=d.CB,T=THREE,R=d.renderer,run=n=>{for(let i=0;i<n;i
  P.start=(name,k,sex)=>{const t=tracks[name];was=was||t.ranges['up:MH_RUN'];t.ranges['up:MH_RUN']=k?t.ranges['選'+k]:was;floor=null;go({});P.step(30);d.teleport(250,385);P.step(20);go({KeyW:1,ShiftLeft:1});P.step(90);P.phase(0)};
  P.stop=()=>{go({});P.step(60)};
  P.phase=t=>{const a=d.heroActs[d.heroCur],u=()=>a.time/a.getClip().duration;let p=u();for(let n=160;n--;){P.step();const q=u();if(q<p?(p<=t||q>=t):(p<=t&&q>=t))return u();p=q}};
- P.shot=(yaw,up,W,H,dist,bone,q=.92)=>{const cam=d.camera,o=cam.clone(),t=d.hero.position.clone();if(bone){d.heroRoot.traverse(b=>{if(b.isBone&&b.name.endsWith(bone))b.getWorldPosition(t)});t.addScaledVector(new T.Vector3(0,-1,0),.03)}else{floor=floor===null?t.y:floor+(t.y-floor)*.15;t.y=floor+.84}
+ P.shot=(yaw,up,W,H,dist,bone,q=.92)=>{const cam=d.camera,o=cam.clone(),t=d.hero.position.clone();if(bone){d.heroRoot.traverse(b=>{if(b.isBone&&b.name.endsWith(bone))b.getWorldPosition(t)});t.addScaledVector(new T.Vector3(0,-1,0),.03)}else{floor=floor==null?t.y:floor+(t.y-floor)*.15;t.y=floor+.84}
   const f=new T.Vector3(Math.sin(yaw),up,Math.cos(yaw)).applyAxisAngle(new T.Vector3(0,1,0),d.hero.rotation.y).normalize();cam.aspect=W/H;cam.fov=30;cam.near=.05;cam.updateProjectionMatrix();cam.position.copy(t).addScaledVector(f,dist);cam.lookAt(t);cam.updateMatrixWorld(true);d.scene.updateMatrixWorld(true);R.setPixelRatio(1);R.setSize(W,H,false);window.RR(d.scene,cam);c.width=W;c.height=H;x.drawImage(R.domElement,0,0,W,H);cam.copy(o);return c.toDataURL('image/jpeg',q).split(',')[1]}}"""
 VIEW = {'左側': (math.pi / 2, .06), '右側': (-math.pi / 2, .06), '背面': (math.pi, .1)}; FONT = '/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc'
+
+
+def pair(mate, out, who, label, pic):
+    from PIL import Image
+    s = Image.new('RGB', (460 * 4, 646 * 2), (24, 26, 32))
+    for r, (when, note) in enumerate((('舊', '修改前'), ('新', '放大後：刀身寬 1.45 倍、厚 1.5 倍、全長 1.12 倍，柄與護手一起加粗'))):
+        label(s, (14, r * 646 + 6), note, 26)
+        for i, q in enumerate(mate[when]): p = pic(q); label(p, (8, 4), ('正面', '側面', '跑步中', '握柄近看')[i], 20); s.paste(p, (i * 460, r * 646 + 46))
+    s.save(out / f'雙刀放大_新舊並排_{who}.jpg', quality=92)
 
 
 def shoot(name, tmp, out, old):
@@ -50,9 +59,12 @@ def shoot(name, tmp, out, old):
     def looks(a):      # 新舊並排：正面、側面、跑步中、握柄近看
         a.evaluate('()=>PICK.stop()'); r = [a.evaluate('()=>PICK.shot(0,.08,460,600,3.5)'), a.evaluate('()=>PICK.shot(Math.PI/2,.06,460,600,3.5)')]; a.evaluate('n=>PICK.start(n,"","")', name); a.evaluate('()=>PICK.phase(.12)'); r.append(a.evaluate('()=>PICK.shot(-.75,.1,460,600,3.5)')); a.evaluate('()=>PICK.stop()'); r.append(a.evaluate("()=>PICK.shot(-.9,.15,460,600,1.15,'RightHand')")); return r
     with sync_playwright() as pw:
-        for when in (['舊'] if old else []) + ['新']:
-            b, a, errs = game(pw, http, name[2], old if when == '舊' else None, route=None if when == '舊' else {'weapon_tracks.mjs': tmp / 'weapon_tracks.mjs', f'{name}.bin': tmp / f'{name}.bin'}); wear(a, 'tw'); a.evaluate(JS); a.evaluate('()=>PICK.ready()'); a.evaluate('()=>{PICK.draw()}'); mate[when] = looks(a); print(when, errs, flush=True)
+        done = tmp / 'mate_舊.json'
+        if old and done.exists(): mate['舊'] = json.loads(done.read_text())
+        for when in (['舊'] if old and '舊' not in mate else []) + ['新']:
+            b, a, errs = game(pw, http, name[2], old if when == '舊' else None, route=None if when == '舊' else {'weapon_tracks.mjs': tmp / 'weapon_tracks.mjs', f'{name}.bin': tmp / f'{name}.bin'}); wear(a, 'tw'); a.evaluate(JS); a.evaluate('()=>PICK.ready()'); a.evaluate('()=>{PICK.draw()}'); mate[when] = looks(a); (tmp / f'mate_{when}.json').write_text(json.dumps(mate[when])); print(when, errs, flush=True)
             if when == '舊': b.close()
+        if '--mate' in sys.argv: b.close(); http.shutdown(); return pair(mate, out, '男' if name[2] == 'm' else '女', label, pic)      # 只重拍新舊並排
         t0 = time.time(); w, h = 300, 390; grid = Image.new('RGB', (90 + w * 12 // 1, 0 + (h + 46) * 3), (24, 26, 32)); hands = Image.new('RGB', (420 * 4, 460 * 3), (24, 26, 32)); vids = {}
         for r, k in enumerate(NAMES):
             a.evaluate('([n,k])=>PICK.start(n,k,"")', [name, k]); y = r * (h + 46); g = info[k]; label(grid, (14, y + 6), f"{k}　{NAMES[k]}　　手腕側偏 {g['尺偏'][0]}～{g['尺偏'][1]} 度、掌屈 {g['掌屈']} 度；刀身離身體最近 {g['離身體']} 公分、離自己前臂最近 {g['離前臂']} 公分；碰到身體 {g['碰到']} 格", 25); label(grid, (22, y + 200), k, 50)
@@ -69,12 +81,7 @@ def shoot(name, tmp, out, old):
         b.close()
     http.shutdown(); who = '男' if name[2] == 'm' else '女'; grid.save(out / f'雙刀跑步_三種握法_{who}.jpg', quality=90); hands.save(out / f'雙刀跑步_三種握法_握柄近看_{who}.jpg', quality=90)
     inp = [x for k in NAMES for x in ('-framerate', '30', '-i', str(tmp / f'v{k}' / '%03d.jpg'))]; subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', *inp, '-filter_complex', '[0][1][2]hstack=3,zscale=min=170m:rin=full:m=709:r=limited,format=yuv420p', '-c:v', 'libx264', '-crf', '21', '-movflags', '+faststart', str(out / f'雙刀跑步_三種握法並排_{who}.mp4')], check=True)
-    if old:
-        s = Image.new('RGB', (460 * 4, 646 * 2), (24, 26, 32))
-        for r, (when, note) in enumerate((('舊', '修改前'), ('新', '放大後：刀身寬 1.45 倍、厚 1.5 倍、全長 1.12 倍，柄與護手一起加粗'))):
-            label(s, (14, r * 646 + 6), note, 26)
-            for i, q in enumerate(mate[when]): p = pic(q); label(p, (8, 4), ('正面', '側面', '跑步中', '握柄近看')[i], 20); s.paste(p, (i * 460, r * 646 + 46))
-        s.save(out / f'雙刀放大_新舊並排_{who}.jpg', quality=92)
+    if old: pair(mate, out, who, label, pic)
 
 
 if __name__ == '__main__':
