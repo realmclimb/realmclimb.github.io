@@ -67,7 +67,7 @@ def boundary(t,d,label=False):
     draw(ptr(q),len(q),M.shape[1],M.shape[0],ptr(mask),ptr(uv),ptr(alpha))
     return points,mask[tuple(ij.T)].astype(bool)
 alpha=np.ascontiguousarray(np.array(Image.open(out/'LOG1_1.png'))[:,:,3])
-def split_metrics(parts):
+def split_metrics(parts,name):
     # Ray along +X through the centre of the bore, in decoded metres.
     tri=parts['fracture']
     from scipy.sparse import coo_matrix
@@ -76,7 +76,7 @@ def split_metrics(parts):
     f=ids.reshape(-1,3)
     edges=coo_matrix((np.ones(f.size),(f.ravel(),np.roll(f,1,axis=1).ravel())),shape=(len(vertices),)*2)
     count=connected_components(edges,directed=False,return_labels=False)
-    assert count==1
+    assert count==dict(LOG1=12,LOG1m=3,LOG1f=3)[name]
     a,b,c=tri.transpose(1,0,2)
     d=b-a;e=c-a
     det=d[:,1]*e[:,2]-d[:,2]*e[:,1]
@@ -112,7 +112,7 @@ def run():
                 try:print(k,walk(v))
                 except (IndexError,ValueError):pass
         record[name]=dict(triangles=len(t),bounds=[rnd(t.min((0,1))),rnd(t.max((0,1)))],highestInLane=walk(t),trailMinMax=rnd([path[:,:,1].min(),path[:,:,1].max()]),stubMinZ=float(abs(p['stubs'][:,:,2]).min()))
-        record[name]['split']=split_metrics(p)
+        record[name]['split']=split_metrics(p,name)
         r=p['root'].reshape(-1,3)
         extension=float(r[:,0].max()+22)
         assert 5<=extension<=8

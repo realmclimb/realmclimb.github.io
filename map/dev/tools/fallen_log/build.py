@@ -75,10 +75,10 @@ def build(level):
     group='split'
     # Six unsawn run-outs. The top face continues the original grain.
     edges=[-1.30,-.88,-.37,.02,.38,.93,1.30]
-    for j,(L,slope) in enumerate(zip([.39,.66,.91,.45,.76,.32],[.18,-.31,.35,-.25,.34,-.16])):
+    for j,(L,slope) in enumerate(zip([.57,.82,.64,.93,.47,.69],[.34,.09,-.285,-.44,.13,-.23])):
         def plank(f,h,t):
             x=22+t*(L+slope*(f-(1 if slope>0 else 0)))
-            return point(x,-.006*t-(.19-.05*t)*h,edges[j+f])
+            return point(x,-.006*t-(.228+.312*(abs(edges[j+f])/1.30)**3)*h,edges[j+f])
         for h in [0,1]:
             pts=[plank(f,h,t) for f,t in [(0,0),(1,0),(1,1),(0,1)]]
             face(pts,[uv(1012+(p.x-22)*10,455+(1.3-p.z)*145/2.6) if not h else uv(32+(p.x-22)*220,981+14*p.z) for p in pts],Y*(1-2*h))
@@ -111,6 +111,84 @@ def build(level):
         if level!=2 or i%4==3:
             face([A[i+1],C[i+1],C[k]],[uv(1012,10+b*(i+1)),uv(994,10+b*(i+1)),uv(994,10+b*k)],X)
     face([A[0],C[0],C[-1],A[-1]],[uv(20,959),uv(20,1007),uv(590,1007),uv(590,959)],X)
+    group='fracture'
+    # Angular strips of the original shell. The fibres run parallel to X.
+    lengths=[1.23,1.77,1.17,2.18,1.66,2.60,1.90,2.51,1.49,2.21,1.24,1.75]
+    def ridge(a):return 1.395+.018*cos(5*a)
+    def pt(x,a,r):
+        u=abs((a+pi)%tau-pi)*6/pi
+        if u<=3 and r>.73:
+            k=min(int(u),2);t=u-k
+            row=[(0,1.405),(.65,1.372),(1.29,1.119),(1.405,0)]
+            z,y=[a0+(a1-a0)*t for a0,a1 in zip(row[k],row[k+1])]
+            return point(22+x,-1.55+r*y/1.405,copysign(z*r/1.405,sin(a)))
+        return point(22+x,-1.55+r*cos(a),r*sin(a))
+    def grain(x,v):
+        return uv(779+60*(x+1),v)
+    for layer,N in enumerate([12,6]):
+        da=tau/N
+        for i in range(N):
+            start=da*i+layer*pi/12
+            centre=start+da/2
+            L=lengths[i] if not layer else lengths[2*i+1]-.73
+            peak=[.27,.68,.33,.71,.39][i%5]
+
+            V0=1042+((i*117+layer*82)%521)
+            fractions=([0,1] if not level else [0,peak,1] if level==1 else
+                       [0,peak*.61,peak,peak+.24*(1-peak),.74+.26*peak,1])
+            begin=.46*min(L,lengths[(i-1)%12],lengths[(i+1)%12]) if not layer else .36
+            if not layer and i in (0,1,10,11):begin=min(.96,L*.74)
+            def vertex(f,j,h):
+                a=start+da*f
+                cut=L-(min(.78,L*.49)+.075*cos(2*i))*abs(f-peak)-(.06 if level==2 and abs(f-peak-.24*(1-peak))<.001 else 0)
+                if level==0:cut=L-.43*abs(f-peak)
+                x=[-1.1,begin,cut][j]
+                if j==2:
+                    a+=da*(.35*(peak-f)+.067*cos(i+f))
+                fold=.018*(1 if int(f*18)%2 else -1) if level==2 and 0<f<1 else 0
+                r=ridge(a)-.267*layer+fold-(.273 if j<2 else (.048 if level else 0))*h
+                return pt(x,a,r),grain(x,V0+89*f+8*h)
+            def panel(row,n):
+                face([v[0] for v in row],[v[1] for v in row],n)
+            for left,right in zip(fractions,fractions[1:]):
+                for h in [0,1]:
+                    for j in ([0,1] if level else [1]):
+                        row=[vertex(f,k,h) for f,k in [(left,j),(right,j),(right,j+1),(left,j+1)]]
+                        panel(row,radial(centre)*(1-2*h))
+                if level:
+                    panel([vertex(f,2,h) for f,h in [(left,0),(right,0),(right,1),(left,1)]],X)
+            for f in [0,1]:
+                row=[vertex(f,j,h) for j,h in [(1,0),(2,0),(2,1),(1,1)]]
+                panel(row,(2*f-1)*radial(start+da*f+pi/2))
+            if level==0:
+                for h in (0,1):
+                    if h and layer:continue
+                    panel([vertex(f,j,h) for f,j in [(0,0),(1,0),(1,1),(0,1)]],radial(centre)*(1-2*h))
+    # Split heartwood tapers into a recessed uneven bore, backed by wood grain.
+    n=[6,10,27][level]
+    def throat(i,j):
+        a=tau*i/n+pi/12
+        r=.492+.067*cos(3*a+.4)+.049*sin(5*a)
+        return pt([.42+.24*sin(5*a),-.17+.22*cos(4*a),-1.55][j],a,[.964,r,r*.84][j])
+    for i in range(n):
+        a,b,c,d=[throat(k,j) for k,j in [(i,0),(i+1,0),(i+1,1),(i,1)]]
+        e,g=throat(i,2),throat(i+1,2)
+        face([a,b,c,d],[uv(844,1752),uv(864,1836),uv(975,1836),uv(951,1752)],X)
+        face([d,c,g,e],[uv(1007,1941),uv(1007,2015),uv(786,2015),uv(786,1941)],-radial(i*tau/n))
+        face([e,g,pt(-1.55,0,0)],[uv(782,1942),uv(882,2012),uv(947,1963)],X)
+    # Brittle tongues of bark overlap the tear, on both flanks.
+    if level==2:
+        for i in range(2,11):
+            a=i*pi/6
+            base=pt(-.24,a,1.438)
+            for sign in (-1,1):
+                angle=a+.115*sign
+                ridge0=pt(.06,a,1.546)
+                tip=pt(.3+.49*sin(4*i)**2,a+.08*cos(i),1.496)
+                l=pt(-.26,angle,1.455)
+                r=pt(.17,angle,1.468)
+                face([base,l,r,ridge0],[uv(830,27*i),uv(830,27*i+19),uv(849,27*i+19),uv(849,27*i)],radial(a))
+                face([ridge0,r,tip],[uv(849,27*i),uv(849,27*i+19),uv(885,27*i+10)],radial(a))
     group='stubs'
     for s,x,l in [(1,-7.4,2.36),(-1,8.8,1.69)]:
         N=9
@@ -275,10 +353,6 @@ def export(level,name):
                 for tri in [(A,B,C)]+([(B,at(i+1,j+1),C)] if i+j<n-1 else []):
                     faces.append([k for k,t in tri]);tex.extend([tuple(t) for k,t in tri]);groups.append(g)
     import os
-    end=np.load(Path(os.environ.get("LOGCACHE","/tmp/log-crown"))/f'fracture{level}.npz')
-    for P,T in zip(end['p'],end['uv']*[.125,.125,.25][level]+[(.875,.75),(.75,.75),(.75,.5)][level]):
-        faces.append([add(V(p),'fracture') for p in P])
-        tex.extend(T.tolist());groups.append('fracture')
     root=np.load(Path(os.environ.get("LOGCACHE","/tmp/log-crown"))/f'root{level}.npz')
     for P,T in zip(shape(root['p']),root['uv']*[.25,.25,.5][level]+[(.5,.75),(.5,.5),(0,.5)][level]):
         faces.append([add(V(p),'root') for p in P])
@@ -294,7 +368,7 @@ def export(level,name):
     obj=bpy.data.objects.new(name,mesh);bpy.context.scene.collection.objects.link(obj)
     layer=mesh.uv_layers.new()
     layer.data.foreach_set('uv',np.array(tex,dtype='f').ravel())
-    for p,g in zip(mesh.polygons,groups):p.use_smooth=g not in ('split','trail','fern')
+    for p,g in zip(mesh.polygons,groups):p.use_smooth=g not in ('fracture','split','trail','fern')
     mesh.update()
     print(name,len(faces),len(verts),flush=True)
     views=[];acc=[];data=bytearray();nodes=[];meshes=[]

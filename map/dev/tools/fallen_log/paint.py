@@ -49,8 +49,12 @@ for k,(src,base,quality) in enumerate([('albedo',rgb,87),('normal',normal,80)]):
         part=Image.open(tmp/f'{src}{i}.png')
         if i<2:part=part.resize((512,512),Image.Resampling.LANCZOS)
         atlas.paste(part,pos)
-    for i,pos in enumerate([(1792,1536),(1536,1536),(1536,1024)]):
-        part=Image.open(tmp/f'fracture{src}{i}.png')
-        size=[256,256,512][i]
-        atlas.paste(part.resize((size,size),Image.Resampling.LANCZOS),pos)
+    field=quilt(split,512,1024,143,146,81)
+    if k:
+        n=np.dstack([gradients(field),np.ones(field.shape[:2])])
+        field=np.uint8(127.5+127*n/np.linalg.norm(n,axis=2,keepdims=True))
+    else:
+        field[682:882]=field[682:882]*[.64,.50,.42]
+        field[882:]=field[882:]*[.35,.24,.19]
+    atlas.paste(Image.fromarray(field),(1536,1024))
     atlas.save(out/('LOG1_0.jpg' if not k else 'LOG1_n.jpg'),quality=quality,optimize=True,subsampling=2)
