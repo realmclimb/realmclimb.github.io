@@ -39,6 +39,11 @@ export async function collect(w, { only, box = [0, 0, 1200, 1100], near: high = 
   }
   const add = (key, p, ix, m, x, y, bend) => {
     if (only && !only(key, x, y)) return
+    // 整件在範圍外就不展開頂點
+    let bb = p.box; if (!bb) { bb = p.box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < p.length; i++) { const k = i % 3; bb[k] = Math.min(bb[k], p[i]); bb[k + 3] = Math.max(bb[k + 3], p[i]) } }
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; const slack = bend ? 12 : 0
+    for (let k = 0; k < 8; k++) { v.set(bb[k & 1 ? 3 : 0], bb[k & 2 ? 4 : 1], bb[k & 4 ? 5 : 2]).applyMatrix4(m); x0 = Math.min(x0, v.x + 600); x1 = Math.max(x1, v.x + 600); y0 = Math.min(y0, 550 - v.z); y1 = Math.max(y1, 550 - v.z) }
+    if (x1 + slack < box[0] || y1 + slack < box[1] || x0 - slack > box[2] || y0 - slack > box[3]) return
     const id = items.length, o = new Float32Array(p.length), from = n
     for (let i = 0; i < p.length; i += 3) { v.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m); if (bend) bend(v); o[i] = v.x + 600; o[i + 1] = 550 - v.z; o[i + 2] = v.y }
     for (let t = 0; t < ix.length; t += 3) {

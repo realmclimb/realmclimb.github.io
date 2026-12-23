@@ -1,5 +1,5 @@
 // 碰撞與模型面的差距：從走得到的地方朝十六個方向走到被擋住，量角色身體（腳上 0.05～1.70 公尺、半徑 0.35）到三角面的距離。
-// 用法：MODELS=<模型資料夾> node map/dev/tools/collide/measure.mjs [--box x0,y0,x1,y1] [--reach 走遍結果.bin] [--tide low|mid|high] [--out 結果.json]
+// 用法：MODELS=<模型資料夾> node map/dev/tools/collide/measure.mjs [--box x0,y0,x1,y1（重走這一塊再量）| --range x0,y0,x1,y1（只量，照走遍結果）] [--reach 走遍結果.bin] [--tide low|mid|high] [--out 結果.json]
 // 穿入＝0.35 減去到面的距離；空隙＝被碰撞盒擋下時，到最近的面還差多少。合格：穿入 ≤0.08、空隙 ≤0.40
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
@@ -45,7 +45,7 @@ export async function measure(w, { box = [0, 0, 1200, 1100], nodes, tile = 150, 
       into(x, y, h, v, i) { if (v > .05) { const k = key(i); into.push({ x, y, h, v, key: k.key, mx: k.x, my: k.y, low: near.dist(x, y, h, R, .6, 1.7) > R - .05 }) } },
       gap(x, y, h, v, i, by, a, b) { if (v > .25) { const k = key(i); gap.push({ x, y, h, v, key: k?.key, mx: k?.x, my: k?.y, src: by.map(c => c.src), a, b, by: by.map(c => [c.x, c.y].map(q => +q.toFixed(2)).join()) }) } },
     })
-    log(x0, y0, mine.length / 4, soup.n)
+    log(x0, y0, mine.length / 4, soup.n, Math.round(process.memoryUsage().rss / 1e6) + 'MB')
   }
   return { into, gap }
 }
@@ -74,8 +74,8 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
     // 碰撞改過後，拿舊的走遍結果當起點，在範圍內重走一次
     if (box) { const s = []; for (let i = 0; i < nodes.length; i += 4) if (nodes[i] >= box[0] && nodes[i] <= box[2] && nodes[i + 1] >= box[1] && nodes[i + 1] <= box[3]) s.push(Array.from(nodes.subarray(i, i + 4))); nodes = reach(w, { seeds: s, box }) }
   } else { nodes = reach(w); if (file) writeFileSync(file, Buffer.from(nodes.buffer)) }
-  const r = await measure(w, { box, nodes, tile: +arg('tile') || 150, log: (...a) => process.stderr.write(a.join(' ') + '\n') })
+  const r = await measure(w, { box: box || arg('range')?.split(',').map(Number), nodes, tile: +arg('tile') || 150, log: (...a) => process.stderr.write(a.join(' ') + '\n') })
   for (const row of table(r)) console.log(row.join(' | '))
-  if (arg('out')) writeFileSync(arg('out'), JSON.stringify({ into: worst(r.into), gap: worst(r.gap) }))
+  if (arg('out')) writeFileSync(arg('out'), JSON.stringify({ into: worst(r.into, 1.5), gap: worst(r.gap, 1.5) }))
   process.exit()
 }

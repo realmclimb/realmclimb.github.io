@@ -1,0 +1,120 @@
+// 從三角面產生碰撞盒：在拿掉舊盒子的地圖上，沿模型表面一圈算「身體離面多遠」，取離面固定距離的等距線，折線每一段放一個盒子。
+import { collect, Near } from './solid.mjs'
+import { put, go, settle } from './reach.mjs'
+
+const PR = .35, C = .1, NEAR = 1.3   // 身體半徑、格距、只展開離表面這麼近的地方
+export const LEVEL = .45, TOL = .09  // 人停在離面 45 公分（空 10 公分）；折線容許誤差
+
+export function without(w, pred) {   // 拿掉舊碰撞，回傳拿掉了哪些
+  const gone = new Set()
+  for (const [k, list] of w.COLS) { const keep = list.filter(c => !pred(c) || (gone.add(c), false)); if (keep.length !== list.length) w.COLS.set(k, keep) }
+  return gone
+}
+export function insert(w, x, y, ang, hl, hw, top = 99, bot) {
+  const c = { x, y, c: Math.cos(ang), s: Math.sin(ang), hl, hw, top, bot, made: 1, src: 0 }, r = PR + Math.hypot(hl, hw), q = w.CELL
+  for (let i = Math.floor((x - r) / q); i <= Math.floor((x + r) / q); i++) for (let j = Math.floor((y - r) / q); j <= Math.floor((y + r) / q); j++) { const k = i * 1000 + j; if (!w.COLS.has(k)) w.COLS.set(k, []); w.COLS.get(k).push(c) }
+  return c
+}
+
+// 走得到的地方，記每一格的腳高與離面距離。同一格上下兩層分開記
+export function field(w, near, seeds, box, level = LEVEL, stop = () => false) {
+  const P = w.P, at = new Map(), E = [], pack = (i, j) => i * 20000 + j
+  const find = (i, j, h, t = .8) => at.get(pack(i, j))?.find(e => Math.abs(e.h - h) < t)
+  const add = (i, j, h, swim, open) => { const e = { i, j, h, swim, open, d: near.dist(i * C, j * C, h, NEAR + .2), id: E.length }, k = pack(i, j), m = at.get(k); if (m) m.push(e); else at.set(k, [e]); E.push(e); return e }
+  const D = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+  for (let n = 0; n < seeds.length; n += 4) {
+    const i = Math.round(seeds[n] / C), j = Math.round(seeds[n + 1] / C), h = seeds[n + 2]
+    if (find(i, j, h)) continue
+    const d = near.dist(i * C, j * C, h, NEAR + .2); if (d < level || d > NEAR || stop(i * C, j * C, h)) continue
+    put(w, i * C, j * C, h, seeds[n + 3]); if (w.blocked(P.X, P.Y, h, true)) continue
+    add(i, j, h, P.swim, true)
+  }
+  for (let n = 0; n < E.length; n++) {
+    const e = E[n]; if (!e.open || e.d < level || e.d > NEAR) continue
+    for (const [a, b] of D) {
+      const i = e.i + a, j = e.j + b, x = i * C, y = j * C
+      if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) continue
+      if (find(i, j, e.h)?.open) continue
+      put(w, e.i * C, e.j * C, e.h, e.swim)
+      const ok = go(w, a * C, b * C) && !stop(x, y, P.y)
+      if (!ok) { P.X = x; P.Y = y; P.swim = e.swim; settle(w, e.h) }   // 走不過去的格子也量，等距線才接得到底
+      const old = find(i, j, P.y)
+      if (old) { if (ok && !old.open) { old.open = true; if (old.id <= n) E.push(old) } continue }
+      if (Math.abs(P.y - e.h) < .9 || ok) add(i, j, P.y, P.swim, ok)
+    }
+  }
+  // 等距線走方格，走得到的格子旁邊八格都要有值，缺的補量
+  for (let n = 0, m = E.length; n < m; n++) {
+    const e = E[n]; if (!e.open || e.d < level || e.d > level + 3 * C) continue
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if ((a || b) && !find(e.i + a, e.j + b, e.h, .7)) {
+      P.X = (e.i + a) * C; P.Y = (e.j + b) * C; P.swim = e.swim; settle(w, e.h)
+      if (Math.abs(P.y - e.h) > .65) P.y = e.h
+      if (!find(e.i + a, e.j + b, P.y, .3)) add(e.i + a, e.j + b, P.y, P.swim, false)
+    }
+  }
+  return { E, at, find }
+}
+
+// 等距線（marching squares），接成折線。左手邊是走得到的一側
+export function contours({ E, find }, level = LEVEL) {
+  const seg = new Map(), start = [], seen = new Set(), pt = (p, q) => { const t = (level - p.d) / (q.d - p.d); return { x: (p.i + (q.i - p.i) * t) * C, y: (p.j + (q.j - p.j) * t) * C, h: p.h + (q.h - p.h) * t, open: p.open && p.d >= level || q.open && q.d >= level, k: p.id < q.id ? p.id + '_' + q.id : q.id + '_' + p.id } }
+  for (const a of E) {
+    const b = find(a.i + 1, a.j, a.h, .7), c = b && find(a.i + 1, a.j + 1, b.h, .7), d = c && find(a.i, a.j + 1, a.h, .7)
+    if (!d || seen.has(a.id)) continue
+    seen.add(a.id)
+    const q = [a, b, c, d], cut = []
+    for (let i = 0; i < 4; i++) { const u = q[i], v = q[(i + 1) % 4]; if (u.d >= level !== v.d >= level) cut.push({ ...pt(u, v), down: u.d >= level }) }   // 逆時針走，由外進到內的切點＝down
+    if (cut.length === 2) { const [s, e] = cut[0].down ? [cut[0], cut[1]] : [cut[1], cut[0]]; if (s.open || e.open) seg.set(s.k, [s, e]) }
+    else if (cut.length === 4) for (let i = 0; i < 4; i++) if (cut[i].down) { const e = cut[(i + 1) % 4]; if (cut[i].open || e.open) seg.set(cut[i].k, [cut[i], e]) }
+  }
+  const ends = new Set([...seg.values()].map(s => s[1].k)), out = []
+  const walk = k => { const line = []; let s; while (s = seg.get(k)) { seg.delete(k); if (!line.length) line.push(s[0]); line.push(s[1]); k = s[1].k } return line }
+  for (const k of [...seg.keys()]) if (!ends.has(k)) out.push(walk(k))
+  while (seg.size) { const l = walk(seg.keys().next().value); l.loop = true; out.push(l) }
+  return out
+}
+function simplify(p, tol, tall) {   // Douglas–Peucker
+  const keep = new Uint8Array(p.length); keep[0] = keep[p.length - 1] = 1
+  const st = [[0, p.length - 1]]
+  while (st.length) {
+    const [a, b] = st.pop(), A = p[a], B = p[b], dx = B.x - A.x, dy = B.y - A.y, l = dx * dx + dy * dy; let m = tol, k = -1
+    for (let i = a + 1; i < b; i++) { const t = l ? Math.max(0, Math.min(1, ((p[i].x - A.x) * dx + (p[i].y - A.y) * dy) / l)) : 0, d = Math.max(Math.hypot(p[i].x - A.x - dx * t, p[i].y - A.y - dy * t), Math.abs(p[i].h - A.h - (B.h - A.h) * t) * tall); if (d > m) { m = d; k = i } }
+    if (k > 0) { keep[k] = 1; st.push([a, k], [k, b]) }
+  }
+  return p.map((q, i) => i).filter(i => keep[i])
+}
+
+export function boxes(f, near, { level = LEVEL, tol = TOL, min = .12, deep = 1.6, top: limit = 99, slab = false, tall = .1 } = {}) {
+  const out = []
+  for (let line of contours(f, level)) {
+    let len = 0; for (let i = 1; i < line.length; i++) len += Math.hypot(line[i].x - line[i - 1].x, line[i].y - line[i - 1].y)
+    if (len < min) continue
+    if (line.loop) { let far = 0, k = 0; line.forEach((p, i) => { const d = Math.hypot(p.x - line[0].x, p.y - line[0].y); if (d > far) { far = d; k = i } }); line = [...line.slice(k, -1), ...line.slice(0, k + 1)]; line.loop = true }
+    const id = simplify(line, tol, tall), n = id.length - 1, dir = i => { const a = line[id[i]], b = line[id[i + 1]]; return Math.atan2(b.y - a.y, b.x - a.x) }
+    // 相鄰兩段的轉角：正＝往走得到的一側凹進去（房間內角），盒子可以往裡多伸；負＝外凸角，不能多伸
+    const turn = i => { if (i <= 0 || i >= n) { if (!line.loop) return null; const d = dir(0) - dir(n - 1); return Math.atan2(Math.sin(d), Math.cos(d)) } const d = dir(i) - dir(i - 1); return Math.atan2(Math.sin(d), Math.cos(d)) }
+    for (let i = 0; i < n; i++) {
+      const a = line[id[i]], b = line[id[i + 1]], L = Math.hypot(b.x - a.x, b.y - a.y), ang = dir(i), ux = Math.cos(ang), uy = Math.sin(ang)
+      const ext = t => t === null ? .3 : t > .05 ? .3 : .02, ea = ext(turn(i)), eb = ext(turn(i + 1))
+      let l0 = -ea, l1 = L + eb; const lack = .74 - (l1 - l0)
+      if (lack > 0) { const ta = turn(i) ?? 0, tb = turn(i + 1) ?? 0, wa = ta > -.05 ? 1 : .25 / (1 + 4 * Math.abs(ta)), wb = tb > -.05 ? 1 : .25 / (1 + 4 * Math.abs(tb)); l0 -= lack * wa / (wa + wb); l1 += lack * wb / (wa + wb) }
+      let h0 = 1e9, h1 = -1e9; for (let k = id[i]; k <= id[i + 1]; k++) { h0 = Math.min(h0, line[k].h); h1 = Math.max(h1, line[k].h) }
+      // 走得到的一側在左手邊，盒子往右手邊長。同一層的人站得到的地方不能蓋到；上面、下面那一層的人用頂和底讓開
+      const cover = T => {
+        let over = Infinity, under = -Infinity
+        for (let u = l0 + .03; u < l1; u += .08) for (let v = .1; v < T; v += .08) for (const e of f.at.get(Math.round((a.x + ux * u + uy * v) / C) * 20000 + Math.round((a.y + uy * u - ux * v) / C)) || []) {
+          if (!e.open || e.d < level + .06) continue
+          if (e.h > h1 + .75) over = Math.min(over, e.h); else if (e.h < h0 - 1.2) under = Math.max(under, e.h); else return null
+        }
+        return { over, under }
+      }
+      let T = deep, z = cover(T); while (!z && T > .74) z = cover(T = Math.max(.74, T - .15))
+      z ??= { over: Infinity, under: -Infinity }
+      const top = Math.min(limit, slab ? h1 + 2 : Infinity, z.over + .25), low = Math.max(slab ? h0 + .7 : -Infinity, z.under + 1.75), bot = low > -99 ? low : undefined
+      const m = (l0 + l1) / 2, x = a.x + ux * m + uy * T / 2, y = a.y + uy * m - ux * T / 2
+      out.push({ x, y, ang, hl: (l1 - l0) / 2 - PR, hw: T / 2 - PR, top, bot, h0, h1, a: [a.x, a.y], b: [b.x, b.y] })
+    }
+  }
+  return out
+}
+export { collect, Near }
