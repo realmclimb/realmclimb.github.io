@@ -52,7 +52,7 @@ def blade(kit, w, M):
     m = kit.held(w, 'R', slide=-.009); return mat(M[:3, :3], m[:3, 3])
 
 
-SET = {'MH_WALK': dict(fwd=2, twist=-2, n=20), 'MH_RUN': dict(fwd=12, twist=-2, n=16)}
+SET = {'Idle': dict(fwd=0, twist=0, n=24), 'MH_WALK': dict(fwd=2, twist=-2, n=20)}
 
 
 def carry(kit, clip, F, skin):
@@ -60,7 +60,7 @@ def carry(kit, clip, F, skin):
     W0 = Ws[0]; M = W0['Spine2'] @ L; q0, e = hand(kit, W0, Field(skin, W0), M[:3, 2], M[:3, 3], None); w0 = put(W0, q0 | {'L': angles(W0, kit.sex)['L']}, kit.sex); inv = np.linalg.inv(W0['Spine2']); print(clip, '右手誤差', round(e, 3), {k: round(v) for k, v in q0['R'].items()}, flush=True)
     base = [angles(W, kit.sex) for W in F[:-1]]; mean = {k: np.mean([b['L'][k] for b in base]) for k in KEYS}; out = []
     for i, W in enumerate(Ws):      # 右手、劍、胸口是一整塊；左手照原動作擺，幅度收小
-        l = dict(base[i]['L']); k = .62 if clip == 'MH_RUN' else .9; l['φ'] = mean['φ'] * k + (l['φ'] - mean['φ']) * k; l['a'] = min(32, max(14, mean['a'] * .6 + 6)); l['r'] = float(np.clip(l['r'], -20, 40)); l['b'] = float(np.clip(l['b'], 12, 95)); l['d'], l['e'] = float(np.clip(l['d'], -8, 10)), float(np.clip(l['e'], -8, 10))
+        l = dict(base[i]['L']); k = .9; l['φ'] = mean['φ'] * k + (l['φ'] - mean['φ']) * k; l['a'] = min(32, max(14, mean['a'] * .6 + 6)); l['r'] = float(np.clip(l['r'], -20, 40)); l['b'] = float(np.clip(l['b'], 12, 95)); l['d'], l['e'] = float(np.clip(l['d'], -8, 10)), float(np.clip(l['e'], -8, 10))
         w = put(W, {'L': l, 'R': base[i]['R']}, kit.sex)
         for b in w0:
             if b.startswith(('RightShoulder', 'RightArm', 'RightForeArm', 'RightHand')): w[b] = W['Spine2'] @ inv @ w0[b]
@@ -78,6 +78,25 @@ def route(x, A, B):
         d = arc(arc(A[:3, 2], mid, min(1, 2 * f)), arc(mid, B[:3, 2], max(0, 2 * f - 1)), f); h = np.sin(np.pi * f); p = A[:3, 3] * (1 - f) + B[:3, 3] * f + np.array(x[3:6]) * h + np.array(x[6:]) * h * h * f * 1.5; r = np.array(q0.slerp(q1, ease(f)).to_matrix())
         return mat(np.array(Vector(r[:, 2]).rotation_difference(Vector(d)).to_matrix()) @ r, p)
     return at
+
+
+def sling(up, turn, n=36, A=(.40, .05), RIGHT=(.30, .53), LEFT=(.38, .73)):
+    """從扛肩放到跑步的兩手拖劍：劍先離肩立起，還沒回到正前方就順勢往右後落下，左手中途伸過去握柄尾。倒著播就是扛回肩上。
+    右前臂轉不過去，不能從肩後直接往下放；所以把舉劍（倒播）與換邊兩段在中途併成一條弧線，不停在身前。up、turn＝那兩段匯出的列；A＝併線時各走到哪裡；RIGHT、LEFT＝兩手併線的時段"""
+    def slerp(a, b, f):
+        b = b if a @ b >= 0 else -b; w = np.arccos(np.clip(a @ b, -1, 1)); q = a * (1 - f) + b * f if w < 1e-4 else (a * np.sin((1 - f) * w) + b * np.sin(f * w)) / np.sin(w); return q / np.linalg.norm(q)
+    def mixrow(a, b, r, l):
+        o = a.copy()
+        for c in range(0, 32, 4): o[c:c + 4] = slerp(a[c:c + 4] / np.linalg.norm(a[c:c + 4]), b[c:c + 4] / np.linalg.norm(b[c:c + 4]), l if c < 16 else r)
+        o[32] = a[32] * (1 - l) + b[32] * l; o[33] = a[33] * (1 - r) + b[33] * r; o[34:37] = a[34:37] * (1 - r) + b[34:37] * r; o[37:41] = slerp(a[37:41] / np.linalg.norm(a[37:41]), b[37:41] / np.linalg.norm(b[37:41]), r); return o
+    def at(rows, u): x = float(np.clip(u, 0, 1)) * (len(rows) - 1); k = min(len(rows) - 2, int(x)); return mixrow(rows[k], rows[k + 1], x - k, x - k)
+    out = []
+    for i in range(n + 1): f = i / n; g = ease(f / .62); h = ease((f - .26) / .74); out.append(mixrow(at(up, 1 - (1 - A[0]) * g), at(turn, A[1] + (1 - A[1]) * h), ease((f - RIGHT[0]) / (RIGHT[1] - RIGHT[0])), ease((f - LEFT[0]) / (LEFT[1] - LEFT[0]))))
+    a = np.array(out); a[:, 32] = [.35 + .65 * ease((i / n - .9) / .1) for i in range(n + 1)]
+    for c in [*range(0, 32, 4), 37]:
+        for i in range(1, len(a)):
+            if a[i, c:c + 4] @ a[i - 1, c:c + 4] < 0: a[i, c:c + 4] *= -1
+    return a
 
 
 def lift(kit, idle, top, skin, n=24):
@@ -108,16 +127,45 @@ def add(src, sex):
     for k in new:
         a, h = bake.rows(kit, k, ['trial-sword']); t['ranges'][k] = [end, len(a) - 1]; t['hold'][k] = [[0, 'R']]; end += len(a); raw += np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes()
         if k.startswith('alt:'): b = bake.torso(kit, k); t['body'][k] = [len(legs), len(b) - 1]; legs += b.tolist()
-    raw += np.rint(np.array(legs) * 16000).astype('<i2').tobytes(); f.write_bytes(raw); t['torso'] = torso_of(kit, t['ranges']); t['v'] = hashlib.sha256(raw).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); print(name, '已加上扛肩與其餘招式', {k: t['ranges'][k] for k in new})
+    raw += np.rint(np.array(legs) * 16000).astype('<i2').tobytes(); f.write_bytes(raw); t['torso'] = torso_of(kit, t['ranges']); t['head'] = HEAD[sex]; t['v'] = hashlib.sha256(raw).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); print(name, '已加上扛肩與其餘招式', {k: t['ranges'][k] for k in new})
 
 
-def torso_of(kit, table):
+def one(src, sex):
+    """合成單一版本：站、走扛肩，跑兩手拖劍。拿掉兩手握的走路與扛肩的跑步，補上站姿扛肩與「扛肩 ↔ 拖劍」一段"""
+    import bake, hashlib, gs_pair
+    kit = Kit(src, 'gs', sex); skin = Skin(kit.d); name = 'gs' + sex; head, text = bake.TRACKS.read_text().split('export const tracks = '); T = json.loads(text); t = T[name]; f = bake.HERE.parent / f'{name}.bin'; old = np.frombuffer(f.read_bytes(), '<i2'); size = max(sum(v) + 1 for v in t['ranges'].values()); old = old[:size * 41].reshape(-1, 41)
+    P = {}; idle = gs_pair.cycle(kit, 'Idle', kit.clips.frames('Idle', 16, True, True))[0]
+    for c, v in SET.items(): P['alt:' + c] = carry(kit, c, kit.clips.frames(c, v['n'], True, True), skin)
+    P['lift'] = lift(kit, idle, P['alt:Idle'][0], skin); kit.poses = P; rows = []; legs = []; R_, H_ = {}, {}; t['body'] = {}
+    for k in [k for k in t['ranges'] if k not in P and k not in ('alt:MH_RUN', 'up:MH_WALK', 'sling')]: a, n = t['ranges'][k]; R_[k] = [len(rows), n]; H_[k] = t['hold'][k]; rows += old[a:a + n + 1].tolist()
+    for k in P:
+        a, h = bake.rows(kit, k, ['trial-sword']); R_[k] = [len(rows), len(a) - 1]; H_[k] = [[0, 'R']]; rows += np.rint(a * 16000).clip(-32768, 32767).astype(int).tolist()
+        if k.startswith('alt:'): b = bake.torso(kit, k); t['body'][k] = [len(legs), len(b) - 1]; legs += b.tolist()
+    seg = lambda k: np.array(rows[R_[k][0]:R_[k][0] + R_[k][1] + 1], float) / 16000; x = sling(seg('lift'), seg('pivot')); R_['sling'] = [len(rows), len(x) - 1]; H_['sling'] = [[0, 'R']]; rows += np.rint(x * 16000).astype(int).tolist()
+    raw = np.array(rows, '<i2').tobytes() + np.rint(np.array(legs) * 16000).astype('<i2').tobytes(); f.write_bytes(raw); t.update(ranges=R_, hold=H_, extra=[k for k in t['extra'] if k in R_ and k not in P and k != 'sling'] + [*P, 'sling'], torso=torso_of(kit, R_), head=HEAD[sex], v=hashlib.sha256(raw).hexdigest()[:10]); bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
+
+
+def extend(src, sex, clips):
+    """只補（或重烘）指定的招式，其餘的列原封不動"""
+    import bake, hashlib, gs_more
+    kit = Kit(src, 'gs', sex); name = 'gs' + sex; head, text = bake.TRACKS.read_text().split('export const tracks = '); T = json.loads(text); t = T[name]; f = bake.HERE.parent / f'{name}.bin'; W = 82; raw = f.read_bytes()
+    size = max(sum(v) + 1 for v in t['ranges'].values()); legs = raw[size * W:]; raw = bytearray(raw[:size * W]); kit.poses = gs_more.make(kit, clips)
+    for k in kit.poses:
+        a, _ = bake.rows(kit, k, ['trial-sword']); x = np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes()
+        if k in t['ranges']: at, n = t['ranges'][k]; assert len(a) == n + 1; raw[at * W:(at + n + 1) * W] = x
+        else: t['ranges'][k] = [len(raw) // W, len(a) - 1]; t['hold'][k] = [[0, 'R']]; t['extra'].append(k); raw += x
+    raw = bytes(raw) + legs; f.write_bytes(raw); t['torso'] = torso_of(kit, t['ranges']); t['head'] = HEAD[sex]; t['v'] = hashlib.sha256(raw).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
+
+
+HEAD = {'m': .3, 'f': .375}      # 頭（含頭髮）離頸椎軸多寬，扛肩時劍要離這麼遠
+def torso_of(kit, table, legs=True):
     """每個動作切入後約 0.13 秒時，骨盆、腰、頸、頭（兩點）在胸口座標的位置。播放器規劃交接路線時，用來避開轉到新位置的頭"""
     out = {}
     for k in table:
         if not k.startswith('up:'): continue
         c = k[3:]; W = kit.clips.frames(c, 24, True, c in LOOP)[min(23, round(24 * .13 / kit.clips.dur(c)))]; I = np.linalg.inv(W['Spine2']); up = W['Head'][:3, 1]; h = W['Head'][:3, 3]
         out[k] = [round(float(v), 3) for p in (W['Hips'][:3, 3], W['Spine1'][:3, 3], W['Neck'][:3, 3], h + up * .12, h + up * .26) for v in (I @ np.append(p, 1))[:3]]
+        if legs: out[k] += [round(float(v), 2) for b in ('LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot') for v in (I @ W[b][:, 3])[:3]]      # 兩腿在跨步後的位置，刀不從腿上掃過
     return out
 
 
@@ -125,8 +173,12 @@ NEW = ('alt:MH_WALK', 'alt:MH_RUN', 'lift')
 if __name__ == '__main__' and '--torso' in sys.argv:      # 只補軀幹位置，不重烘（雙手劍、劍盾、弓、法杖的路線試算都要用）
     import bake
     head, text = bake.TRACKS.read_text().split('export const tracks = '); T = json.loads(text)
-    for w in ('gs', 'sh', 'bo', 'st'):
-        for x in 'mf': T[w + x]['torso'] = torso_of(Kit(sys.argv[1], w, x), T[w + x]['ranges'])
+    for w in ('gs', 'tw', 'sh', 'bo', 'st'):
+        for x in 'mf': T[w + x]['torso'] = torso_of(Kit(sys.argv[1], w, x), T[w + x]['ranges'], w in ('gs', 'tw'))
     bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
+elif __name__ == '__main__' and '--one' in sys.argv:
+    for s in [a for a in sys.argv[2:] if a in 'mf'] or 'mf': one(sys.argv[1], s)      # gs_carry.py 錄影目錄 m f --one
+elif __name__ == '__main__' and any(a.startswith('--add=') for a in sys.argv):      # gs_carry.py 錄影目錄 m f --add=MH_JUMP,…
+    for s in 'mf': extend(sys.argv[1], s, next(a[6:] for a in sys.argv if a.startswith('--add=')).split(','))
 elif __name__ == '__main__':
     for s in sys.argv[2:] or 'm': add(sys.argv[1], s)      # gs_carry.py 錄影目錄 m f

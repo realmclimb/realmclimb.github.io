@@ -1,5 +1,5 @@
 """修前修後短影片：同一套操作、同一個鏡頭，待機→走→跑→急停→三連擊→收勢，每秒 30 張，正常速度。拍攝時按住「自動收刀」的計時，整段武器都在手上。
-拍：film.py 拍 暫存目錄 tw,gs,gsb 體型 修前|修後 [--before=提交]（gsb＝雙手劍扛肩；排隊 flock /tmp/rc_browser.lock）
+拍：film.py 拍 暫存目錄 tw,gs 體型 修前|修後 [--before=提交]（排隊 flock /tmp/rc_browser.lock）
 拼：film.py 拼 暫存目錄 tw m 標題 輸出.mp4 輸出圖.jpg（不需瀏覽器）"""
 import base64, json, subprocess, sys
 from pathlib import Path
@@ -11,6 +11,11 @@ START = """()=>{const d=__dbg,C=d.CB,T=THREE,F=window.FILM={i:0,t:0,step:0,chain
  const W=540,H=540,cam=d.camera,R=d.renderer,c=document.createElement('canvas'),x=c.getContext('2d');c.width=W;c.height=H;let floor=null;
  F.shot=(yaw)=>{const o=cam.clone(),t=d.hero.position.clone();floor=floor===null?t.y:floor+(t.y-floor)*.15;t.y=floor+.86;const f=new T.Vector3(Math.sin(yaw),.13,Math.cos(yaw)).applyAxisAngle(new T.Vector3(0,1,0),d.hero.rotation.y).normalize();cam.aspect=W/H;cam.fov=30;cam.updateProjectionMatrix();cam.position.copy(t).addScaledVector(f,5.1);cam.lookAt(t);cam.updateMatrixWorld(true);d.scene.updateMatrixWorld(true);R.setPixelRatio(1);R.setSize(W,H,false);window.RR(d.scene,cam);x.drawImage(R.domElement,0,0,W,H);cam.copy(o);return c.toDataURL('image/jpeg',.88).split(',')[1]}}"""
 LONG = 7.6
+# 展示用的長片（只拍現在的版本，單一鏡頭）：站→走→跑→走→停→三連擊→回待機→跑步直接攻擊→跑接格擋→跑接刺擊→停。片長內把「戰鬥狀態」提早結束，才看得到回待機
+SHOW = START.replace("const plan=[[0", """const W1={KeyW:1},R1={KeyW:1,ShiftLeft:1},U=()=>{F.chain=0;C.engagedT=0;C.skCd={};C.mp=99;C.st=100};
+ const plan=[[0,()=>F.go({})],[1,()=>F.go(W1)],[2.2,()=>F.go(R1)],[3.7,()=>F.go(W1)],[4.8,()=>F.go({})],[5.7,()=>{F.chain=1;d.cbPress('atk')}],[7.3,U],[9,()=>F.go(R1)],[10.2,()=>d.cbPress('atk')],[11.6,()=>{U();F.go(R1)}],[12.7,()=>d.cbPress('block')],[13.4,()=>{d.cbPress('unblock');U()}],[14.6,()=>d.trySkill('pierce')],[15.7,()=>{F.go({});U()}]];const old=[[0""")
+SPAN = 17
+TITLE = [(0, '待機'), (1, '走'), (2.2, '跑'), (3.7, '走'), (4.8, '停'), (5.7, '三連擊'), (7.3, '回待機'), (9, '跑'), (10.2, '跑步直接攻擊'), (11.6, '跑'), (12.7, '跑接格擋'), (13.4, '跑'), (14.6, '跑接刺擊'), (15.7, '停')]
 PICK = [('站', .8), ('走', 1.9), ('走', 2.35), ('跑', 3.6), ('跑', 3.9), ('急停', 4.75), ('連擊', 5.15), ('連擊', 5.6)]      # 對照圖用的時刻
 
 
@@ -21,12 +26,33 @@ def shoot(tmp, kinds, sex, when, before):
         b, a, errs = game(pw, http, sex, before if when == '修前' else None)
         for k in kinds:
             wear(a, k[:2]); d = tmp / f'{k}{sex}_{when}'; d.mkdir(parents=True, exist_ok=True)
-            if when == '修後' and k[:2] == 'gs': a.evaluate("on=>{const q=[...document.querySelectorAll('#weaponTrial button')].at(-1);if(q&&q.textContent.includes('扛肩')!==on)q.click()}", k == 'gsb')
             a.evaluate(START); t = time.time(); n = round(LONG * 30)
             for i in range(0, n, 10):
                 for j, r in enumerate(a.evaluate("([n,s,v,k])=>{const o=[];for(let i=0;i<n;i++){o.push(v.map((y,j)=>j&&!k.includes(s+i)?'':FILM.shot(y)));FILM.act();FILM.act()}return o}", [min(10, n - i), i, list(views.values()), [round(t * 30) for _, t in PICK]])):
                     for v, x in zip(views, r): x and (d / f'{v}_{i + j:03d}.jpg').write_bytes(base64.b64decode(x))
             json.dump(a.evaluate('()=>FILM.log'), open(d / 'log.json', 'w')); print(k, sex, when, n, '格', round(time.time() - t), '秒', errs, flush=True)
+        b.close()
+    http.shutdown()
+
+
+def show(tmp, kinds, sex, out):
+    """長片：直接出 mp4 與一張抽格圖。中間的圖片拼完就刪"""
+    import io, shutil, time
+    from PIL import Image, ImageDraw, ImageFont
+    from shots import game, serve, sync_playwright, wear
+    http = serve(); font = ImageFont.truetype('/usr/share/fonts/opentype/noto/NotoSansCJK-Bold.ttc', 24); who = {'gs': '雙手劍', 'tw': '雙刀'}; man = '男' if sex == 'm' else '女'
+    with sync_playwright() as pw:
+        b, a, errs = game(pw, http, sex, skills=('pierce',))
+        for k in kinds:
+            wear(a, k); a.evaluate(SHOW); d = tmp / f'長片_{k}{sex}'; shutil.rmtree(d, ignore_errors=True); d.mkdir(parents=True); n = SPAN * 30; t = time.time(); tags = []
+            for i in range(0, n, 10):
+                for j, (x, tag) in enumerate(a.evaluate("([n,v])=>{const o=[];for(let i=0;i<n;i++){o.push([FILM.shot(v),__dbg.heroCur]);FILM.act();FILM.act()}return o}", [min(10, n - i), -.85])):
+                    s = Image.open(io.BytesIO(base64.b64decode(x))).convert('RGB'); now = [y for u, y in TITLE if (i + j) / 30 >= u - 1e-6][-1]; ImageDraw.Draw(s).text((14, 10), f'{who[k]}・{man}　{now}', font=font, fill='white', stroke_width=3, stroke_fill=(20, 22, 28)); s.save(d / f'{i + j:04d}.jpg', quality=90); tags.append(tag)
+            f = Path(out) / f'武器_{who[k]}_{man}_動作.mp4'
+            subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-framerate', '30', '-i', str(d / '%04d.jpg'), '-vf', 'zscale=min=170m:rin=full:m=709:r=limited,format=yuv420p', '-c:v', 'libx264', '-crf', '23', '-movflags', '+faststart', str(f)], check=True)
+            g = Image.new('RGB', (270 * 8, 540))
+            for q, u in enumerate((.6, 1.8, 2.45, 3.4, 3.95, 5.4, 6, 8.6, 9.25, 10.45, 10.65, 12.9, 13.1, 14.8, 14.95, 16.5)): g.paste(Image.open(d / f'{round(u * 30):04d}.jpg').resize((270, 270)), (270 * (q % 8), 270 * (q // 8)))
+            g.save(f.with_suffix('.jpg'), quality=85); print(k, sex, n, '格', round(time.time() - t), '秒', errs, sorted(set(tags)), f, flush=True); shutil.rmtree(d)
         b.close()
     http.shutdown()
 
@@ -49,5 +75,6 @@ def join(tmp, kind, sex, title, mp4, jpg):
 
 if __name__ == '__main__':
     m, tmp = sys.argv[1], Path(sys.argv[2])
-    if m == '拍': shoot(tmp, sys.argv[3].split(','), sys.argv[4], sys.argv[5], next((a.split('=')[1] for a in sys.argv if a.startswith('--before=')), '73f8c54acf'))
+    if m == '展示': show(tmp, sys.argv[3].split(','), sys.argv[4], sys.argv[5])      # film.py 展示 暫存目錄 gs,tw m 輸出目錄
+    elif m == '拍': shoot(tmp, sys.argv[3].split(','), sys.argv[4], sys.argv[5], next((a.split('=')[1] for a in sys.argv if a.startswith('--before=')), '73f8c54acf'))
     else: join(tmp, *sys.argv[3:8])
