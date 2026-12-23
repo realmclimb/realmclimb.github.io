@@ -275,6 +275,41 @@ function draw(T,scene,camera,slots,models,field){
 export function valleyPlan({gridH}) {
   const slots=[];let seed=2571
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  // 谷西側有一條山徑從法倫谷切下來（ROUTES.fall），岩塊往崖裡推，讓開路面兩側各 2.6 公尺；推不開的才不放
+  const trail=[[876,1009.5],[842,984],[836,975],[831,967],[820,958]],marks=[]
+  for(let i=0;i<trail.length-1;i++)for(let k=0;k<12;k++){
+    const x=trail[i][0]+(trail[i+1][0]-trail[i][0])*k/12,y=trail[i][1]+(trail[i+1][1]-trail[i][1])*k/12
+    marks.push([x,y,gridH(x,y)])
+  }
+  const onPath=(s,x,y)=>{
+    const yaw=(s.yaw??-s.side*Math.PI/2)+s.turn,u=Math.sin(yaw),v=-Math.cos(yaw),tilt=Math.tan(s.lean)
+    return marks.some(([px,py,pz])=>{
+      if(s.z-s.h*.5>pz+6||s.z+s.h*.5<pz)return false
+      // 岩塊往後仰，越低的地方越往前伸；量路面到肩膀這一段
+      const dx=px-x,dy=py-y,across=Math.max(0,Math.abs(dx*v-dy*u)-s.w*.5),half=s.h*.5
+      return [0,1.2,2.4].some(z=>{
+        const out=Math.max(-half,Math.min(half,s.z-pz-z))*tilt
+        return Math.hypot(across,Math.max(0,Math.abs(dx*u+dy*v-out)-s.depth*.5))<3.1
+      })
+    })
+  }
+  const put=s=>{
+    const yaw=s.yaw??-s.side*Math.PI/2,u=Math.sin(yaw),v=-Math.cos(yaw)
+    for(let back=0;back<=3;back+=.25){
+      const x=s.x-u*back,y=s.y-v*back
+      if(onPath(s,x,y))continue
+      // 正面幾乎整塊埋在坡裡（只剩尖角穿出來）或背面大半懸空的不放，補洞時改試小一號
+      let seen=0,loose=0
+      for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+        const z=s.z+b*.2*s.h,o=s.depth*.45-b*.2*s.h*Math.tan(s.lean),r=o-s.depth*.9,px=x+v*a*.2*s.w,py=y-u*a*.2*s.w
+        if(gridH(px+u*o,py+v*o)<z)seen++
+        if(gridH(px+u*r,py+v*r)<z-.5)loose++
+      }
+      if(seen<4||loose>12)return false
+      s.x=x;s.y=y;slots.push(s);return true
+    }
+    return false
+  }
   for(const side of [-1,1])for(let row=0;row<7;row++)for(let y=976+5.6*(row%2);y<=1098;y+=10.6){
     // 從谷中央往外走，記下爬到這一層高度的位置
     const at=h=>{for(let x=925+side*50;Math.abs(x-925)<112;x+=side*.25)if(gridH(x,y)>=h)return x;return null}
@@ -284,7 +319,7 @@ export function valleyPlan({gridH}) {
     const lo=at(Math.max(10,z-5)),hi=at(z+5)
     if(z+3>rim||lo===null||hi===null||Math.abs(hi-lo)>16)continue
     const lean=Math.atan2(Math.abs(hi-lo),10),x=(lo+hi)/2
-    slots.push({side,row,x:x-side*(.35+.5*rand()),y:y+(rand()-.5)*1.6,z:Math.min(z,rim-6.6)+(rand()-.5)*1.2,lean,
+    put({side,row,x:x-side*(.35+.5*rand()),y:y+(rand()-.5)*1.6,z:Math.min(z,rim-6.6)+(rand()-.5)*1.2,lean,
       w:14.6+1.4*rand(),h:15.4+1.6*rand(),depth:4.2+1.2*rand(),turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5})
   }
   // 谷口兩肩：崖面彎來彎去，改成在陡坡上撒點，每塊照當地的坡向和斜度貼上去
@@ -300,8 +335,25 @@ export function valleyPlan({gridH}) {
     const nx=-p.u/p.steep,ny=-p.v/p.steep
     // 崖頂那一圈壓低，岩塊不冒出平台
     const over=Math.max(0,p.z+6.6-Math.max(gridH(p.x-nx*9,p.y-ny*9),p.z))
-    slots.push({side:0,row:0,x:p.x+nx*.6,y:p.y+ny*.6,z:p.z-over*.8,lean:Math.min(.6,Math.atan(1/p.steep)),
+    put({side:0,row:0,x:p.x+nx*.6,y:p.y+ny*.6,z:p.z-over*.8,lean:Math.min(.6,Math.atan(1/p.steep)),
       yaw:Math.atan2(nx,-ny),w:14.6+1.4*rand(),h:15.4+1.6*rand(),depth:4.2+1.2*rand(),turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5})
+  }
+  // 補洞：陡坡上每一點都要有岩塊擋在前面。由低往高掃，沒蓋到就在那裡再貼一塊，崖腳和轉角才不會露出草坡或岩塊底面
+  const hidden=(x,y,z)=>slots.some(s=>{
+    const yaw=s.yaw??-s.side*Math.PI/2,u=Math.sin(yaw),v=-Math.cos(yaw),dx=x-s.x,dy=y-s.y,dz=z-s.z,out=dx*u+dy*v+dz*Math.tan(s.lean)
+    return Math.abs(dx*v-dy*u)<s.w*.40&&Math.abs(dz)<s.h*.42&&out<s.depth*.14&&out>-9
+  })
+  const bare=[]
+  for(let y=938;y<=1097;y+=1.5)for(let x=780;x<=1070;x+=1)if(Math.abs(x-925)>45){
+    const [u,v]=grade(x,y),steep=Math.hypot(u,v),z=gridH(x,y)
+    if(steep>1.1&&z>10.8&&z<46&&z+3<gridH(x+u/steep*9,y+v/steep*9))bare.push({x,y,z,u,v,steep})
+  }
+  bare.sort((p,q)=>p.z-q.z)
+  for(const p of bare)if(!hidden(p.x,p.y,p.z)){
+    const nx=-p.u/p.steep,ny=-p.v/p.steep,over=Math.max(0,p.z+6.6-Math.max(gridH(p.x-nx*9,p.y-ny*9),p.z))
+    // 路邊放不下大塊就換小塊
+    for(const k of [1,.72,.5,.36,.25])if(put({side:0,row:9,x:p.x+nx*1.7*k,y:p.y+ny*1.7*k,z:p.z-over*.8*k,lean:Math.min(.6,Math.atan(1/p.steep)),
+      yaw:Math.atan2(nx,-ny),w:(14.6+1.4*rand())*k,h:(15.4+1.6*rand())*k,depth:(4.2+1.2*rand())*k,turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5}))break
   }
   return slots
 }

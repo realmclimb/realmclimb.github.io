@@ -1,4 +1,4 @@
-import { assets } from './weapon_gear.mjs'
+import { assets, setStaff } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
 import { BODY, SLANT, playback } from './weapon_play.mjs'
@@ -345,6 +345,12 @@ export function trial(T, local, notify) {
     observer.observe(document.body, { subtree: true, childList: true })
   }
   return {
+    // 換階就把手上這支拆掉，下一幀用新的模型重裝
+    staff(n) {
+      setStaff(n)
+      drop(local)
+    },
+    choose,
     restore,
     drop,
     get choice() {

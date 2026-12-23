@@ -20,7 +20,9 @@ varying vec3 wp;
 void main(){
   vec3 mid=.5*(base+tip),eye=normalize(cameraPosition-mid),ab=tip-base;
   vec3 side=cross(length(ab)<.01?vec3(0,.01,0):ab,eye);
-  side=length(side)<.02?normalize(cross(vec3(0,1,0),eye)):normalize(side);
+  // 從刀尖正對著看時刀身縮成一點，改挑一條和視線不平行的軸
+  if(length(side)<.02)side=cross(abs(eye.y)<.8?vec3(0,1,0):vec3(1,0,0),eye);
+  side=normalize(side);
   vec3 along=normalize(cross(eye,side));
   float half0=.5*abs(dot(ab,along))+.52;
   wp=mid+along*(uv.x*2.-1.)*half0+side*(uv.y*2.-1.)*.62+eye*.02;
@@ -28,10 +30,10 @@ void main(){
 }`
 export const volumeFragment = field + `
 uniform vec3 base,tip,vBase,vTip;
-uniform float clock,ice,level,pulse,width;
+uniform float clock,jitter,ice,level,pulse,width;
 varying vec3 wp;
 void main(){
-  vec3 ro=cameraPosition,rd=wp-ro;float reach=length(rd);rd/=reach;
+  vec3 ro=cameraPosition,rd=wp-ro;float reach=length(rd);rd/=max(reach,1e-4);
   vec3 ab=tip-base;float L2=max(1e-5,dot(ab,ab));
   // 先用射線到刀身的最近距離剔除，大部分像素在這裡結束
   vec3 w0=ro-base;float b=dot(rd,ab),e=dot(ab,w0),d=dot(rd,w0),q=L2-b*b;
@@ -41,7 +43,7 @@ void main(){
   if(near0>reach0)discard;
   // 只走離刀身最近處前後各 27 公分，每步約 2 公分；起點每格、每個像素都錯開，看不出一層一層
   const int N=26;
-  float stepLen=.54/float(N),start=sc*b-d-.27+stepLen*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+clock*37.7);
+  float stepLen=.54/float(N),start=sc*b-d-.27+stepLen*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+jitter);
   vec3 col=vec3(0.);float A=0.;
   for(int i=0;i<N;i++){
     vec3 p=ro+rd*(start+float(i)*stepLen);
@@ -202,7 +204,7 @@ export function crystals(T) {
       model.updateMatrix();box.setFromBufferAttribute(model.geometry.attributes.position).applyMatrix4(model.matrix).getSize(size)
       axis=size.x>=size.z?0:2;half=Math.min(.045,Math.max(size.x,size.z)*.5*.42);thick=Math.min(.02,Math.min(size.x,size.z)*.4)
     }
-    uniforms.clock.value=clock
+    uniforms.clock.value=clock%300
     mesh.matrix.copy(item.matrixWorld);mesh.matrixWorldNeedsUpdate=true
     const L=tipY-baseY
     for(let i=0;i<count;i++){
