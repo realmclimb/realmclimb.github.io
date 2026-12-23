@@ -20,7 +20,8 @@ export const SITES = {
 const log = (g, y0, y1) => {
   const c = Math.cos(g.a), s = Math.sin(g.a), top = (x, y) => g.h + g.k * Math.max(-20.2, Math.min(20.2, (x - g.x) * c + (y - g.y) * s))
   return { box: [g.x - 27, y0, g.x + 27, y1], key: (k, x, y) => k === 'LOG1' && Math.abs(y - g.y) < 9, opt: { slab: true, deep: 1.2 }, fix: q => { const t = top(q.x, q.y); if (q.h0 < t - .9) q.top = Math.min(q.top, t - .22) },
-    fill: w => { const o = []; for (let u = -20.5; u < 20; u++) for (const v of [-1.2, -.6, 0, .6, 1.2]) { const at = d => [g.x + (u + d) * c - v * s, g.y + (u + d) * s + v * c], [x, y] = at(0), t = top(x, y), under = t - (3.8 - (u + 20) / 40 * .65) * .92 + v * v * .35
+    fill: w => { const o = []; { const u = -21.6, x = g.x + u * c, y = g.y + u * s, t = top(x, y); o.push({ x, y, ang: g.a, hl: 1, hw: 2, top: t + 2, bot: t - .5, h0: t, h1: t }) }   // 翹起的根盤擋住樹幹盡頭
+      for (let u = -20.5; u < 20; u++) for (const v of [-1.2, -.6, 0, .6, 1.2]) { const at = d => [g.x + (u + d) * c - v * s, g.y + (u + d) * s + v * c], [x, y] = at(0), t = top(x, y), under = t - (3.8 - (u + 20) / 40 * .65) * .92 + v * v * .35
       if (under - Math.max(w.gridH(...at(-.4)), w.gridH(...at(.4))) < 1.8) o.push({ x, y, ang: g.a, hl: .5, hw: .3, top: t - .22, bot: Math.max(under - .3, w.gridH(x, y) + .5), h0: t - 3, h1: t - 3 }) } return o } }
 }
 SITES.LOGA = log({ x: 433, y: 710, a: -.175, h: 19.58, k: .0359 }, 700, 721)
