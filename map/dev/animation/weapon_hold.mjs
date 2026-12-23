@@ -15,10 +15,10 @@ const SHAPE = {
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
   bow: [...LIMB.flatMap(([y, z, r]) => [[0, y, z, r], [0, -y, z, r]]), ...span(0, 0.38, 6, (z) => [0.038 + 0.1 * z, 0.076 + 0.05 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
-const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.215, SLEEVE = 0.055, BOOT = 0.1, BAG = 0.068, PELVIS = 0.115, CHEST = 0.135, FIST = 0.06, SOFT = 0.03, ASIDE = 0.45, HASTE = 24 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、每秒轉幾弧度
+const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.23, SLEEVE = 0.055, BOOT = 0.112, BAG = 0.068, PELVIS = 0.115, CHEST = 0.135, FIST = 0.072, SOFT = 0.03, ASIDE = 0.45, HASTE = 24 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、每秒轉幾弧度
 const TAIL = -0.566, GRASP = 0.23, PLANT = [0.25, 0.58] // 杖尾、拄杖時掌心在杖上的位置；走路時杖尾著地的時段（plan_st.py 的 planted）
 // 哪些東西要讓開哪個部位（用半徑認部位）
-const touches = (r, name) => (r === WAIST ? /arrow|staff|sword|shield/ : r === FIST ? /shield/ : r === PELVIS ? /sword|bow|staff|arrow/ : r === CHEST ? /staff|sword|arrow/ : r === SKULL ? /staff|sword|bow|shield/ : r === SLEEVE ? /arrow|sword/ : r === BOOT ? /sword|bow|staff/ : /./).test(name)
+const touches = (r, name) => (r === WAIST ? /arrow|staff|sword|shield/ : r === FIST ? /shield/ : r === PELVIS ? /sword|bow|staff|arrow/ : r === CHEST ? /staff|sword|arrow|shield/ : r === SKULL ? /staff|sword|bow|shield/ : r === SLEEVE ? /arrow|sword/ : r === BOOT ? /sword|bow|staff/ : /./).test(name)
 const soft = (x, m) => (x >= m ? x : x <= -m ? 0 : ((x + m) * (x + m)) / (4 * m)) // 還沒碰到就先慢慢讓，不會到了才突然彈開
 const within = (list, key, row) => (list?.[key] || []).some(([a, b]) => row >= a && row <= b)
 export function holding(T, clip, arms, chest, gear, bones = {}) {
@@ -73,7 +73,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
           for (const p of solid[i]) {
             P.copy(p.w).applyQuaternion(want)
             for (const l of legs) {
-              if (l.skip[i] || (p.rim && l.r !== SKULL && l.r !== FIST)) continue
+              if (l.skip[i] || (p.rim && l.r !== SKULL && l.r !== FIST && l.r !== CHEST)) continue
               A.copy(P).add(S); B.copy(A).sub(l.A); W.copy(l.A).addScaledVector(l.D, T.MathUtils.clamp(B.dot(l.D) / l.dd, 0, 1)); A.sub(W)
               const d = A.length(), over = soft((l.r + p.r) * size - d, SOFT * size)
               if (over > deep && d > 1e-5) { deep = over; step.copy(A).multiplyScalar(over / d); n.copy(P) }
