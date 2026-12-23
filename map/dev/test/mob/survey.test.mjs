@@ -78,23 +78,34 @@ test('首領不停在灌木裡出招（實機：夜鉤猞胸口與前腳被大�
 })
 // 站著不動的玩家：從第一次追到人之後，兩次起手最長隔幾秒、單格最大轉幾度
 function idle(sp, at, secs = 30) {
-  let gap = 0, last = null, spin = 0, h, n = 0, st = ''
+  let gap = 0, last = null, spin = 0, h, n = 0, st = '', at0, still = 0, calm = 0
   play(map, make, at, { seconds: secs, steps: 600, after(i, [m]) {
     if (h !== undefined && m.cb.st === 'chase') spin = Math.max(spin, Math.abs(Math.atan2(Math.sin(m.head - h), Math.cos(m.head - h))) * 57.3)
+    // 連續站著不動（每秒位移不到 15 公分、轉不到 17 度）的格數
+    if (at0) still = m.cb.st === 'chase' && Math.hypot(m.X - at0[0], m.Y - at0[1]) < 0.0025 && Math.abs(m.head - h) < 0.005 ? still + 1 : 0
+    if (last !== null) calm = Math.max(calm, still / 60)
+    at0 = [m.X, m.Y]
     h = m.head
     if (m.cb.st !== 'chase') last = i; else if (last !== null) gap = Math.max(gap, (i - last) / 60)
     if (m.cb.st === 'wind' && st !== 'wind') n++; st = m.cb.st
   } })
-  return { gap, spin, n }
+  return { gap, spin, n, calm }
 }
-test('沼背獸：人貼在正面也有事做——轉身甩尾，不呆站（原本近招都要人在背後，最長停四秒）', () => {
+test('沼背獸：人貼在正面也有事做——轉身甩尾、收招後繞步，不呆站（原本近招都要人在背後，最長停四秒）', () => {
   const [, x, y] = pins.find((p) => p[3] === '灌木'), W = build(make, map, { town: false }), m = W.spawn('marsh', x, y, 0)
   assert.ok(m.cb.moves[W.chooseMove(m, 2, { X: x, Y: y + 2 })]?.behind, '正面兩公尺選不到招')
   assert.equal(W.chooseMove(m, 7, { X: x, Y: y + 7 }), 'boar_charge')
-  const s = scene(W, objects(map, 1).filter((K) => K.kind === '灌木').flatMap((K) => K.list).find((o) => Math.hypot(o.x - x, o.y - y) < 0.3), 'marsh', 1, 1)
-  s.path = [[s.px, s.py, 5, 99]]
-  const r = idle('marsh', s)
-  assert.ok(r.gap < 5 && r.n > 7, `最長 ${r.gap.toFixed(1)} 秒沒出手，共 ${r.n} 次`)
+  // 12-23 近身收招後改成繞步喘息：兩招一組，歇 3 秒、歇 5.7 秒。出手率由勝率表定死（每 6.6 秒一招，再快新手就打不贏），所以看兩件事：
+  // 一、不出手時一定在動，連續站著不超過 1 秒（12-23 之前在木箱、長凳、水岸、灌木旁會站 4 秒，燈座旁 2 秒）
+  // 二、最長不出手 7.5 秒＝長歇 5.7 ＋ 原本冷卻最多 0.85 ＋ 轉身對準 0.4 ＋ 讓開物件 0.5，超過就是卡住
+  for (const name of ['灌木', '大燈座', '木箱堆', '長凳']) {
+    const [k, x, y] = pins.find((p) => p[3] === name), o = objects(map, 1).filter((K) => K.kind.startsWith(k)).flatMap((K) => K.list).find((o) => Math.hypot(o.x - x, o.y - y) < 0.3)
+    const s = scene(build(make, map, { town: false }), o, 'marsh', 1, 1)
+    s.path = [[s.px, s.py, 5, 99]]
+    const r = idle('marsh', s)
+    assert.ok(r.calm <= 1, `${name}：連續 ${r.calm.toFixed(1)} 秒站著不動`)
+    assert.ok(r.gap < 7.5 && r.n >= 4, `${name}：最長 ${r.gap.toFixed(1)} 秒沒出手，共 ${r.n} 次`)
+  }
 })
 test('灰狼貼著樹不繞圈：玩家站著，五秒半內一定再起手（原本最長 18.5 秒）', () => {
   for (const name of ['杉樹', '風歪枯樹']) {

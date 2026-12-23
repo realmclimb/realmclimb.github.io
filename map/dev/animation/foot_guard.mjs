@@ -172,7 +172,7 @@ export function footGuard(T, m, skin) {
   function start(f, len, s, x = f.x, z = f.z) {
     const e = f.end.matrixWorld.elements
     f.on = false
-    f.step = { u: 0, wx: e[12] + x, wz: e[14] + z, n: Math.max(7, Math.min(11, len / 0.01)), h: slow ? 0.085 : Math.min(0.065, 0.034 + len * 0.3) }
+    f.step = { u: 0, wx: e[12] + x, wz: e[14] + z, n: Math.max(slow && !hoof ? 10 : 7, Math.min(slow && !hoof ? 14 : 11, len / 0.01)), h: slow ? 0.085 : Math.min(0.065, 0.034 + len * 0.3) }
   }
   function show(dt, frame, floor) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
