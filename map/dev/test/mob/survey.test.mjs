@@ -76,3 +76,44 @@ test('首領不停在灌木裡出招（實機：夜鉤猞胸口與前腳被大�
   assert.ok(W.bushHit(m, x, y, 0, { X: x, Y: y + 6 }) > 0.2)
   assert.ok(W.bushHit(m, x, y, 0, { X: x, Y: y }) < W.bushHit(m, x, y, 0, { X: x, Y: y + 6 }))
 })
+// 站著不動的玩家：從第一次追到人之後，兩次起手最長隔幾秒、單格最大轉幾度
+function idle(sp, at, secs = 30) {
+  let gap = 0, last = null, spin = 0, h, n = 0, st = ''
+  play(map, make, at, { seconds: secs, steps: 600, after(i, [m]) {
+    if (h !== undefined && m.cb.st === 'chase') spin = Math.max(spin, Math.abs(Math.atan2(Math.sin(m.head - h), Math.cos(m.head - h))) * 57.3)
+    h = m.head
+    if (m.cb.st !== 'chase') last = i; else if (last !== null) gap = Math.max(gap, (i - last) / 60)
+    if (m.cb.st === 'wind' && st !== 'wind') n++; st = m.cb.st
+  } })
+  return { gap, spin, n }
+}
+test('沼背獸：人貼在正面也有事做——轉身甩尾，不呆站（原本近招都要人在背後，最長停四秒）', () => {
+  const [, x, y] = pins.find((p) => p[3] === '灌木'), W = build(make, map, { town: false }), m = W.spawn('marsh', x, y, 0)
+  assert.ok(m.cb.moves[W.chooseMove(m, 2, { X: x, Y: y + 2 })]?.behind, '正面兩公尺選不到招')
+  assert.equal(W.chooseMove(m, 7, { X: x, Y: y + 7 }), 'boar_charge')
+  const s = scene(W, objects(map, 1).filter((K) => K.kind === '灌木').flatMap((K) => K.list).find((o) => Math.hypot(o.x - x, o.y - y) < 0.3), 'marsh', 1, 1)
+  s.path = [[s.px, s.py, 5, 99]]
+  const r = idle('marsh', s)
+  assert.ok(r.gap < 5 && r.n > 7, `最長 ${r.gap.toFixed(1)} 秒沒出手，共 ${r.n} 次`)
+})
+test('灰狼貼著樹不繞圈：玩家站著，五秒半內一定再起手（原本最長 18.5 秒）', () => {
+  for (const name of ['杉樹', '風歪枯樹']) {
+    const [k, x, y] = pins.find((p) => p[3] === name), o = objects(map, 1).filter((K) => K.kind.startsWith(k)).flatMap((K) => K.list).find((o) => Math.hypot(o.x - x, o.y - y) < 0.3)
+    for (const id of [1, 2, 3]) { const s = scene(build(make, map, { town: false }), o, 'wolf', 1, id); if (!s) continue; s.path = [[s.px, s.py, 5, 99]]; const r = idle('wolf', s, 20); assert.ok(r.gap < 5.5, `${name} ${id} 隔了 ${r.gap.toFixed(1)} 秒`); assert.ok(r.spin < 12, `單格轉 ${r.spin.toFixed(1)} 度`) }
+  }
+})
+test('解卡時照轉身速度轉過去，不一格跳 22.5 度；剛生出來的照舊直接擺好', () => {
+  const W = build(make, map, { town: false }), [, x, y] = pins.find((p) => p[3] === '大岩石')
+  let tried = 0
+  for (let a = 0; a < 6.28; a += 0.2) for (let r = 1.5; r < 6; r += 0.3) {
+    const X = x + r * Math.sin(a), Y = y + r * Math.cos(a), m = W.spawn('marsh', X, Y, a); W.MOBS.length = 0
+    const h = m.head; W.mobUnstick(m)
+    if (m.X !== X || m.unH === undefined) continue
+    tried++; assert.equal(m.head, h)
+  }
+  assert.ok(tried > 0)
+})
+test('野鹿後蹬：只在踢得到的角度起腳', () => {
+  const src = readFileSync(here('../../combat/combat.js'), 'utf8'), lim = src.match(/d<2\.9&&Math\.abs\(ang\(face-m\.head\)\)>Math\.PI-([\d.]+)/), arc = src.match(/deer_kick:\{[^}]*arc:([\d.]+)/)
+  assert.ok(+lim[1] <= +arc[1] + 0.12, `起腳容許 ${lim[1]}，判定只有 ${arc[1]}＋0.12`)
+})
