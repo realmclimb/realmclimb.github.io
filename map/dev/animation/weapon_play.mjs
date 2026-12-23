@@ -49,8 +49,8 @@ export function stance(T, clip, bones) {
     return used
   }
 }
-// 直接過去會從頭邊掃過的交接，中途先經過這個姿勢（劍盾、弓、法杖）
-const VIA = { 'swordup:Sword_Block>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_BlockHit>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_A1': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:1H_Melee_Attack_Chop': ['up:Sword_Idle', 0], 'swordup:MH_HV>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:Sword_Idle>up:MH_A2': ['up:MH_A1', 0.85], 'swordup:MH_HV>up:MH_A2': ['up:MH_A1', 0.85], 'staff>up:Dodge_Forward': ['up:MH_RUN', 0], 'bowup:MH_A1>up:MH_A3': ['up:Sword_Idle', 0], 'bow>up:MH_SPIN': ['up:Sword_Block', 0], 'bowup:MH_A3>up:MH_A2': ['up:Sword_Idle', 0] }
+// 直接過去會從頭邊掃過、或削過大腿的交接，中途先經過這個姿勢（劍盾、弓、法杖）
+const VIA = { 'swordup:Sword_Block>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_BlockHit>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_A1': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:1H_Melee_Attack_Chop': ['up:Sword_Idle', 0], 'swordup:MH_HV>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:Sword_Idle>up:MH_A2': ['up:MH_JUMP', 0.25], 'swordup:MH_RUN>up:MH_JUMP': ['up:MH_A2', 0.25], 'swordup:Sword_Idle>up:MH_TURN': ['up:MH_RUN', 0], 'swordup:MH_A1>up:Dodge_Forward': ['up:Sword_Idle', 0], 'swordup:MH_HV>up:MH_A2': ['up:MH_A1', 0.85], 'staff>up:Dodge_Forward': ['up:MH_RUN', 0], 'bowup:MH_A1>up:MH_A3': ['up:Sword_Idle', 0], 'bow>up:MH_SPIN': ['up:Sword_Block', 0], 'bowup:MH_A3>up:MH_A2': ['up:Sword_Idle', 0] }
 export function playback(T, clip, bones, objects, palms, slant = 0) {
   const arms = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((k) => bones[s + k]))
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
@@ -463,7 +463,9 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (pair) spare(dt, fresh)
     if (twin && LEGS.length && !fresh) spread(p === 1 && /^up:/.test(id) && !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id), dt)
     chest.updateWorldMatrix(true, true)
-    const lift = touch?.rack(gear, stow, p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0, p <= 0)
+    const loose = p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0, lift = touch?.rack(gear, stow, loose, p <= 0)
+    // 邊跑邊拔收：還沒握住的盾照跑步的背法（離身遠一點），不然會被往後踢的腳跟踢到
+    const packed = touch && key === 'draw' && ranges['dn:' + n], at0 = packed && (packed[0] + Math.floor(packed[1] * Math.min(1, (action?.time || 0) / span))) * width
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
       const on = h && row >= h[0] ? h[1] : ''
@@ -477,6 +479,11 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         f = keep
       }
       g.on = on
+      if (touch && key === 'draw') {
+        vel.set(0, 0, 0); if (packed) vel.fromArray(data, at0 + 34 + 7 * i).sub(axis.fromArray(data, ranges.draw[0] * width + 34 + 7 * i))
+        g.out ??= V(); g.out.lerp(vel, age <= dt ? 1 : Math.min(1, dt * 12))
+        if (!on) g.p.addScaledVector(g.out, loose)
+      }
       if (k < 1 && !touch?.jump(g, id)) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
       mat.compose(g.p, g.q, one)
       if (lift && !on) for (let e = 0; e < 3; e++) mat.elements[12 + e] += lift.getComponent(e)

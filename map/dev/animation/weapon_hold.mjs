@@ -13,7 +13,7 @@ export const SHAPE = {
   left: span(-0.07, 0.5, 10, (z) => [0, 0, z, 0.02]), // 雙刀，選路線用（見 weapon_play.mjs 的 survey）
   sword: [...span(0.12, 0.7, 10, (z) => [0.022, 0, z, 0.016]), ...span(0.12, 0.7, 10, (z) => [-0.022, 0, z, 0.016]), [0, 0, 0.76, 0.012], [0.1, 0, 0.1, 0.03], [-0.1, 0, 0.1, 0.03], [0, 0, -0.165, 0.045]], // 劍身兩刃、劍尖、護手、柄頭
   shield: [...[-0.1, 0.08].flatMap((x) => [-0.1, 0, 0.1].map((y) => [x, y, -0.105, 0.022])), ...span(0, 337.5, 15, (d) => [0.285 * Math.cos((d * Math.PI) / 180), 0.285 * Math.sin((d * Math.PI) / 180), 0.02, 0.02, 1]), ...span(0, 315, 7, (d) => [0.15 * Math.cos((d * Math.PI) / 180), 0.15 * Math.sin((d * Math.PI) / 180), 0.03, 0.03, 1])], // 盾背皮件；盾板另外算（見 plate）
-  staff: [...span(-0.55, 0.5, 21, (z) => [0, 0, z, 0.024]), [0, 0, 0.6, 0.06], [0, 0, 0.7, 0.06], [0, 0, 0.56, 0.095, 2], [0, 0, 0.64, 0.115, 2], [0, 0, 0.72, 0.115, 2], [0, 0, 0.78, 0.085, 2]],
+  staff: [...span(-0.55, 0.5, 21, (z) => [0, 0, z, 0.024]), [0, 0, 0.6, 0.06], [0, 0, 0.7, 0.06], [0, 0, 0.56, 0.095, 2], [0, 0, 0.64, 0.115, 2], [0, 0, 0.72, 0.115, 2], [0, 0, 0.78, 0.085, 2], ...[-0.11, 0.11].flatMap((x) => [0.58, 0.72].map((z) => [x, 0, z, 0.05, 2])), [0.05, -0.036, 0.29, 0.045, 2], [-0.045, -0.036, 0.27, 0.035, 2]], // 杖頭取三款裡最寬的：漂流木的彎鉤左右各 16 公分，高階那款的布條與羽毛
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
   bow: [...LIMB.flatMap(([y, z, r]) => [[0, y, z, r], [0, -y, z, r], [0, y, z, r + 0.03, 2], [0, -y, z, r + 0.03, 2]]), ...span(0, 0.38, 6, (z) => [0.038 + 0.1 * z, 0.076 + 0.05 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
@@ -149,6 +149,11 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       nail.y = Math.min(nail.y, P.y + slip.y * Math.exp(-dt / 0.05)) // 高度也釘住；剛觸地還差一點時往下落到底，之後不再浮起
       slip.subVectors(nail, P)
       if (slip.length() > 0.12 * size) { slip.setLength(0.12 * size); nail.copy(P).add(slip) }
+    }
+    // 杖尾釘著時腿從旁邊跨過去：太近就往外讓，不插進小腿、靴子
+    for (const l of legs) if (l.r === CALF || l.r === BOOT) {
+      A.setFromMatrixPosition(l.a.matrixWorld); n.setFromMatrixPosition(l.b.matrixWorld).sub(A); W.copy(P).add(slip); e.copy(A).addScaledVector(n, T.MathUtils.clamp(B.copy(W).sub(A).dot(n) / Math.max(1e-9, n.lengthSq()), 0, 1)); W.sub(e); W.y = 0
+      const d = W.length(), over = soft((l.r + 0.03) * size - d, SOFT * size); if (over > 0 && d > 1e-5) slip.addScaledVector(W, over / d)
     }
     P.add(slip); W.set(0, 0, GRASP).applyMatrix4(staff.matrixWorld); aim.set(0, 0, 1).transformDirection(staff.matrixWorld); B.subVectors(W, P).normalize() // 杖身仍穿過掌心
     mat.copy(chest.matrixWorld).invert(); chest.getWorldQuaternion(par).invert()

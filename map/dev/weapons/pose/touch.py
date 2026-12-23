@@ -32,7 +32,7 @@ class Flesh:
             p = np.concatenate(out); _, i = np.unique((p / .008).round().astype(int), axis=0, return_index=True); s.gun[k] = (f32(v), i32(t), f32(p[i]))
         g = s.gun.get(('shield', 'shieldStrap')); s.flat = g and (f32(g[0] * [1, 1, FOLD]), g[1], f32(g[2] * [1, 1, FOLD]))
     def bend(s, e, W): A = (W[e[3]] @ e[4])[:, :3].astype(np.float32).reshape(-1, 12); m = sum(A[e[1][:, k]] * e[2][:, k:k + 1] for k in range(4)); v = e[0]; return np.stack([m[:, 4 * r] * v[:, 0] + m[:, 4 * r + 1] * v[:, 1] + m[:, 4 * r + 2] * v[:, 2] + m[:, 4 * r + 3] for r in range(3)], 1)
-OK = {'shieldStrap': {'armL', 'handL'}, 'arrow': {'handR', 'handL'}, 'ST1': {'handL'}}
+OK = {'shieldStrap': {'armL', 'handL'}, 'arrow': {'handR', 'handL'}, **{k: {'handL'} for k in ('ST1', 'STA', 'ST2', 'ST3')}}
 def frame(i):
     W = R[i, :nb * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); K = R[i, nb * 16:(nb + ng) * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); vis = R[i, -2]; up = tags[i][3]; out = []; B = F.bend(F.body, W); soft = [('頭', v @ W[H][:3, :3].T + W[H][:3, 3], i32(t)) for v, t in F.head] + [(k, F.bend(e, W), e[5]) for k, e in F.soft]
     for (g, nm), gun in F.gun.items():

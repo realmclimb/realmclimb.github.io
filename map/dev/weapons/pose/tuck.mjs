@@ -1,6 +1,6 @@
 // 把「讓開」烘進姿勢：用遊戲實錄的身體（tour.py），在每一格把手臂擺到資料裡的姿勢，量武器要繞肩膀轉開多少，
 // 沿著動作時間抹平再量，來回幾輪，乘回 .bin 的上臂。動作播到一半不必臨時讓開，就不會一格彈一下；weapon_hold.mjs 的 clear() 只剩換動作的途中要管。
-// 用法：node tuck.mjs 錄影目錄 shm [--dry]。bake.py 重新匯出之後要再跑一次。
+// 用法：node tuck.mjs 錄影目錄 shm [--dry] [--only=up:MH_KICK,…]。bake.py 重新匯出之後要再跑一次。
 import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import { readFileSync, writeFileSync } from 'node:fs'
@@ -15,6 +15,7 @@ const hero = new T.Group(), B = {}, parent = Object.fromEntries(D.bones.map((b, 
 const objs = t.gear.map(() => new T.Group()); objs.forEach((o) => B.Spine2.add(o)); if (t.show) objs[0].add(bowstring(T))
 if (t.gear[1] === 'shield') { const s = new T.Group(); s.name = 'shieldStrap'; objs[1].add(s) }
 const snap = [], m = new T.Matrix4(), p = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(), W = {}, SAME = { MH_IDLE0: 'Idle', MH_IDLE: 'Sword_Idle', Dodge_Right: 'Dodge_Left' }, ROUNDS = 20, side = { L: 0, R: 1 }
+const ONLY = process.argv.find((a) => a.startsWith('--only='))?.slice(7).split(',') // 只重烘幾段：先把那幾段換回原始匯出
 const LOOP = /Idle$|WALK$|RUN$|Walking|Strafe|Sword_Block$/, vec = (q) => { const k = q.w < 0 ? -1 : 1, l = Math.hypot(q.x, q.y, q.z); return l < 1e-7 ? [0, 0, 0] : [q.x, q.y, q.z].map((v) => (v / l) * k * 2 * Math.atan2(l, Math.abs(q.w))) }, quat = (d, o) => { const l = Math.hypot(...d); return l < 1e-7 ? o.set(0, 0, 0, 1) : o.setFromAxisAngle(new T.Vector3(...d).divideScalar(l), l) }
 const play = playback(T, { data, width, ...t, body: t.body && { at: size * width, ranges: t.body } }, B, objs, [() => {}, () => {}], 0), path = {}
 let row = 0, key = ''
@@ -25,7 +26,7 @@ play.touch.seed = (on, want) => { if (!on) return want.set(0, 0, 0, 1); const up
 const frames = []; { let last = '', since = 0
   for (let i = 0; i < D.tags.length; i++) {
     const o = i * D.per + nb * 32 + D.gear.length * 16 + 16, [dt, prog, time, dur, rate] = all.subarray(o, o + 5), n = D.tags[i][1], k = prog <= 0 ? '' : prog < 1 ? 'draw' : 'up:' + (SAME[n] || n); since = k === last ? since + dt : 0; last = k
-    if (!k || !t.ranges[k] || (k !== 'draw' && since < (LOOP.test(k) ? 0.35 : /Slice|JUMP_|TURN/.test(k) ? 0 : 0.08))) continue
+    if (!k || !t.ranges[k] || (ONLY && !ONLY.includes(k)) || (k !== 'draw' && since < (LOOP.test(k) ? 0.35 : /Slice|JUMP_|TURN/.test(k) ? 0 : 0.08))) continue
     const count = t.ranges[k][1]; path[k] ??= [0, 1].map(() => Array.from({ length: count + 1 }, () => [0, 0, 0])); frames.push({ i, n, k, act: { time, timeScale: rate, getClip: () => ({ duration: dur }) }, prog, row: Math.round(count * (k === 'draw' ? prog : Math.min(1, time / dur))) })
   } }
 const busy = {}, bell = (w) => { const g = [-3, -2, -1, 0, 1, 2, 3].map((x) => Math.exp((-x * x) / w)), s = g.reduce((a, b) => a + b); return g.map((v) => v / s) }
@@ -60,7 +61,7 @@ for (const [k, both] of Object.entries(path)) both.forEach((l, j) => {
 })
 // 拔收途中握著的武器貼到自己的前臂：在手裡轉幾度讓開（剛握住那一格不動，接得上背後的位置）
 t.gear.forEach((g, gi) => {
-  const h = t.hold.draw[gi], pts = SHAPE[g]; if (!h || !pts || g === 'shield') return
+  const h = t.hold.draw[gi], pts = SHAPE[g]; if ((ONLY && !ONLY.includes('draw')) || !h || !pts || g === 'shield') return
   const [from, n] = t.ranges.draw, j = h[1] === 'L' ? 0 : 1, hand = B[(j ? 'Right' : 'Left') + 'Hand'], turn = [], len = hand.position.length()
   for (let i = 0; i <= n; i++) {
     const at = (from + i) * width, o = at + 34 + 7 * gi, end = hand.position.clone().multiplyScalar(-0.88).applyQuaternion(q.fromArray(data, at + 16 * j + 12).normalize().invert()), a = end.clone().multiplyScalar(0.25), d = end.clone().sub(a), w = new T.Quaternion(), hold = new T.Quaternion().fromArray(data, o + 3).normalize(), c = new T.Vector3().fromArray(data, o)
