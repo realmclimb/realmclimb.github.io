@@ -216,7 +216,7 @@ export async function build(T,scene,camera,world,load){
     const center=new T.Vector3(s.x-600,s.z,550-s.y)
     s.bounds=new T.Sphere(center,17)
     s.matrix=new T.Matrix4().makeScale(s.w,s.h,s.depth).setPosition(center)
-    s.color=new T.Color(.73+s.tint*.08,.68+s.tint*.04,.65-s.tint*.04)
+    const m=macro(s.x,s.y,s.z);s.color=new T.Color((.66+s.tint*.12)*m,(.60+s.tint*.06)*m,(.56-s.tint*.05)*m)
   }
   return {slots,paths,...draw(T,scene,camera,slots,models,field)}
 }
@@ -356,6 +356,62 @@ export function valleyPlan({gridH}) {
       yaw:Math.atan2(nx,-ny),w:(14.6+1.4*rand())*k,h:(15.4+1.6*rand())*k,depth:(4.2+1.2*rand())*k,turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5}))break
   }
   return slots
+}
+// 貝洛池四周：瀑布兩側的崖面、半腰石台與池岸陡坡。地形格子在這裡會露出一根根鋸齒，照坡向貼岩塊蓋住。
+// free(x,y,z,r) 回傳 false 的地方不放（水路、橋、步道）
+export function bankPlan({gridH},{box:[x0,y0,x1,y1],free,seed=4177}) {
+  const slots=[],rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  const grade=(x,y)=>[(gridH(x+2,y)-gridH(x-2,y))/4,(gridH(x,y+2)-gridH(x,y-2))/4]
+  const spots=[]
+  for(let y=y0;y<=y1;y+=1.5)for(let x=x0;x<=x1;x+=1.5){
+    const [u,v]=grade(x,y),steep=Math.hypot(u,v),z=gridH(x,y)
+    if(steep>1.05&&free(x,y,z,0))spots.push({x,y,z,u,v,steep,key:rand()})
+  }
+  const top=(p,nx,ny,k)=>Math.max(gridH(p.x-nx*9*k,p.y-ny*9*k),p.z)
+  const put=(p,k)=>{
+    const nx=-p.u/p.steep,ny=-p.v/p.steep,h=(13.5+3.5*rand())*k,w=(12+4*rand())*k,depth=(4.2+1.6*rand())*k
+    // 頂端不冒出平台、底部伸進水裡或土裡
+    const over=Math.max(0,p.z+h*.44-top(p,nx,ny,k)),z=p.z-over*.85,x=p.x-nx*.25*depth,y=p.y-ny*.25*depth
+    if(!free(x+nx*depth*.5,y+ny*depth*.5,z,w*.42)||!free(x,y,z,w*.42))return false
+    let seen=0,loose=0
+    const lean=Math.min(.62,Math.atan(1/p.steep)),yaw=Math.atan2(nx,-ny)
+    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
+      const q=z+b*.2*h,o=depth*.45-b*.2*h*Math.tan(lean),m=o-depth*.95,px=x-ny*a*.2*w,py=y+nx*a*.2*w
+      if(gridH(px+nx*o,py+ny*o)<q)seen++
+      if(gridH(px+nx*m,py+ny*m)<q-.6)loose++
+    }
+    if(seen<5||loose>11)return false
+    slots.push({side:0,row:k<1?9:0,x,y,z,w,h,depth,lean,yaw,turn:(rand()-.5)*.2,mirror:rand()<.5,tint:rand()-.5,size:k})
+    return true
+  }
+  spots.sort((a,b)=>a.key-b.key)
+  const near=(p,d)=>slots.some(s=>Math.hypot(s.x-p.x,s.y-p.y,(s.z-p.z)*.9)<d*Math.max(.35,s.size))
+  // 先放幾塊特別大的當骨架，再鋪一般大小，最後用小塊補縫
+  let big=0
+  for(const p of spots)if(big<16&&!near(p,17)&&put(p,1.45))big++
+  for(const p of spots)if(!near(p,7.6))put(p,1)
+  for(const k of [.62,.4,.27])for(const p of spots)if(!near(p,7.6*k+1.1))put(p,k)
+  return slots
+}
+export async function buildBanks(T,scene,camera,world,plan,load){
+  const slots=bankPlan(world,plan)
+  return pose(T,scene,camera,slots,await Promise.all(['CW1','CW1f'].map(load)),[.60,.53,.49])
+}
+function pose(T,scene,camera,slots,models,[r,g,b]){
+  const q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ')
+  for(const s of slots){
+    const center=new T.Vector3(s.x-600,s.z,550-s.y),tone=macro(s.x,s.y,s.z)
+    s.bounds=new T.Sphere(center,13*Math.max(1,s.size||1)+4)
+    e.set(-s.lean,(s.yaw??-s.side*Math.PI/2)+s.turn,0)
+    s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
+    s.color=new T.Color((r+s.tint*.07)*tone,(g+s.tint*.04)*tone,(b-s.tint*.03)*tone)
+  }
+  return {slots,...draw(T,scene,camera,slots,models,null)}
+}
+// 整片崖壁的明暗：三四十公尺一大片深淺，越靠近水越暗。同一種岩塊遠看才不會像壁紙
+export function macro(x,y,z){
+  const n=Math.sin(x*.093+z*.05+1.3)*.5+Math.sin(x*.041-z*.11+y*.03)*.35+Math.sin(x*.21+z*.17)*.15
+  return (1+.17*n)*(.84+.16*Math.min(1,Math.max(0,(z-3)/16)))
 }
 export async function buildValley(T,scene,camera,world,load){
   const models=await Promise.all(['CW1','CW1f'].map(load)),slots=valleyPlan(world),q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ')
