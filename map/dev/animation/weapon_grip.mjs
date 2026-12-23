@@ -380,3 +380,20 @@ export function guardSpace(T, obj, long) {
   }
   pos.needsUpdate = true
 }
+
+// 逐點改外形：fn 收到握持座標（掌心為原點、+Z 朝刀尖）的點，就地修改
+export function reshape(T, obj, fn) {
+  const mesh = obj.children[0].children[0]
+  mesh.geometry = mesh.geometry.clone()
+  mesh.updateWorldMatrix(true, false)
+  const mat = obj.matrixWorld.clone().invert().multiply(mesh.matrixWorld), inv = mat.clone().invert()
+  // 原檔的座標是壓縮過的整數，放大會超出範圍，改用浮點數存
+  const old = mesh.geometry.attributes.position, pos = new T.Float32BufferAttribute(new Float32Array(old.count * 3), 3), v = new T.Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    fn(v.fromBufferAttribute(old, i).applyMatrix4(mat)).applyMatrix4(inv)
+    pos.setXYZ(i, v.x, v.y, v.z)
+  }
+  mesh.geometry.setAttribute('position', pos)
+  mesh.geometry.computeBoundingBox()
+  mesh.geometry.computeBoundingSphere()
+}

@@ -35,13 +35,14 @@ def serve():
     h = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT))); threading.Thread(target=h.serve_forever, daemon=True).start(); return h
 
 
-def game(pw, http, sex='m', before=None, cloak=False, extra='', size=(640, 720), skills=()):
+def game(pw, http, sex='m', before=None, cloak=False, extra='', size=(640, 720), skills=(), route=None):
     """開一個停在手動逐格的遊戲。before＝用那個提交的武器程式與資料。回傳（瀏覽器, 頁面, 錯誤清單）"""
     git = lambda p: subprocess.check_output(['git', 'show', f'{before}:map/{p}'], cwd=ROOT); files = scripts(); name = lambda r: r.request.url.split('/')[-1].split('?')[0]
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--js-flags=--max-old-space-size=1500']); a = b.new_page(viewport={'width': size[0], 'height': size[1]}); errs = []
     a.on('pageerror', lambda x: errs.append(str(x)[:200])); a.on('console', lambda m: errs.append(m.text[:200]) if '試用' in m.text else None)
     for src in files: a.route(src, lambda r: r.fulfill(path=files[r.request.url], content_type='application/javascript'))
     a.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css')); a.route('**/map/m/**', lambda r: r.continue_() if any(k in r.request.url for k in KEEP) else r.abort())
+    for k, f in (route or {}).items(): a.route(f'**/{k}*', lambda r, f=f: r.fulfill(path=f, content_type='application/javascript' if f.suffix == '.mjs' else 'application/octet-stream'))      # 只換掉這幾個檔（預覽還沒定案的資料）
     if before:
         a.route('**/dev/animation/weapon_*.mjs*', lambda r: r.fulfill(body=git('dev/animation/' + name(r)), content_type='application/javascript')); a.route('**/dev/weapons/*.bin*', lambda r: r.fulfill(body=git('dev/weapons/' + name(r)), content_type='application/octet-stream')); a.route('**/map/index.html*', lambda r: r.fulfill(body=git('index.html'), content_type='text/html; charset=utf-8'))
     a.add_init_script(f"localStorage.rc_name='測試';localStorage.rc_cid='t1';localStorage.rc_look=btoa(JSON.stringify({{sex:'{sex}'}}))")

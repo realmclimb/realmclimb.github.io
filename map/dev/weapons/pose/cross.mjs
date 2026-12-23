@@ -16,7 +16,7 @@ function actor() {
   const hero = new T.Group(), root = new T.Group(), B = {}; hero.add(root); names.forEach((n) => (B[n] = new T.Bone())); names.forEach((n, i) => (B[parent[i]] || root).add(B[n]))
   const objs = info.gear.map(() => new T.Group()); objs.forEach((o) => B.Spine2.add(o)); if (info.show) objs[0].add(bowstring(T))
   if (info.gear[1] === 'shield') { const s = new T.Group(); s.name = 'shieldStrap'; objs[1].add(s) }
-  const play = playback(T, { ...info, ...(process.env.NODETOUR ? { detour: null } : {}), data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)] || 0)
+  const play = playback(T, { ...info, ...(process.env.NODETOUR ? { detour: null } : {}), data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)])
   let layers = []
   return (n, from) => {
     if (layers.at(-1)?.n !== n) { layers.forEach((l) => (l.out = true)); layers.push({ n, t: from * D.clips[clip(n)].dur, w: layers.length ? 0 : 1, fd: LOOP.test(n) && !/Block/.test(n) ? 0.13 : 0.08 }) }
@@ -34,7 +34,7 @@ function actor() {
   }
 }
 // 起點：做一段時間後切走。跑步取一圈的四個相位；急停＝跑完剛放開；收招＝出刀後半
-const S = [['站', [['Idle', 0.6]]], ['架勢', [['Sword_Idle', 0.6]]], ['走', [['Idle', 0.2], ['MH_WALK', 0.9]]], ...[0, 0.083, 0.166, 0.25].map((d, i) => ['跑' + (i + 1), [['Idle', 0.2], ['MH_RUN', 1.2 + d]]]), ['起跑', [['Idle', 0.2], ['MH_RUN', 0.2]]], ['架勢起跑', [['Sword_Idle', 0.3], ['MH_RUN', 0.2]]],
+const S = [['站', [['Idle', 0.6]]], ['架勢', [['Sword_Idle', 0.6]]], ['走', [['Idle', 0.2], ['MH_WALK', 0.9]]], ...(process.env.PHASES ? [0, 0.041, 0.083, 0.124, 0.166, 0.207, 0.25, 0.29] : [0, 0.083, 0.166, 0.25]).map((d, i) => ['跑' + (i + 1), [['Idle', 0.2], ['MH_RUN', 1.2 + d]]]), ['起跑', [['Idle', 0.2], ['MH_RUN', 0.2]]], ['架勢起跑', [['Sword_Idle', 0.3], ['MH_RUN', 0.2]]],
   ['急停', [['Idle', 0.2], ['MH_RUN', 1.2], ['Idle', 0.1]]], ['一刀收招', [['Sword_Idle', 0.3], ['MH_A1', 0.42]]], ['三刀收招', [['Sword_Idle', 0.3], ['MH_A3', 0.6]]], ['重擊收招', [['Sword_Idle', 0.3], ['MH_HV', 0.95]]], ['格擋中', [['Sword_Idle', 0.3], ['Sword_Block', 0.5]]]]
 // 走跑反覆切換：短按 Shift、半途反悔。每 0.05～0.4 秒換一次
 for (const d of process.env.TAPS ? [0.05, 0.1, 0.15, 0.2, 0.3, 0.4] : []) S.push([`連按${d}`, [['MH_WALK', 0.5], ...Array.from({ length: Math.round(1.6 / d) }, (_, i) => [i % 2 ? 'MH_WALK' : 'MH_RUN', d])]])

@@ -13,10 +13,10 @@ OWN = {**sh.OWN, 'MH_JUMP': ([(0, *sh.READY), (.2, (-.17, .16, .10), (-.12, .95,
 COUNT = {**sh.ACT, 'Walking_Backwards': 24, 'Running_Strafe_Left': 16, 'Running_Strafe_Right': 16}
 TUCK = tw.arm(-14, 62, -10, 48, -50, 10, 0)      # 翻滾時兩手張在身側，刀尖朝外，不捲進身體與頭之間
 def HOLD(s): m = mat(rx(-tw.TILT) @ rz(tw.EDGE[s]), PALM * (SIDE[s][1], 1, 1)); return m      # 刀相對手骨，同 plan_tw.HELD
-def steel(s): m = HOLD(s); return [seg_(m, (0, 0, .12), (.02 * SIDE[s][1] * -1, 0, .5), .03), seg_(m, (-.035, 0, .11), (.035, 0, .11), .022), seg_(m, (0, 0, -.07), (0, 0, -.02), .02)]
+def steel(s): m = HOLD(s); return [seg_(m, (0, 0, .13), (.03 * SIDE[s][1] * -1, 0, .565), .036), seg_(m, (-.046, 0, .118), (.046, 0, .118), .026), seg_(m, (0, 0, -.07), (0, 0, -.02), .023)]
 def seg_(M, a, b, r): p = np.array((a, b), float) @ M[:3, :3].T + M[:3, 3]; return [*p[0], *p[1], r]
-def edge(s): m = HOLD(s); return np.array([(0, 0, z) for z in (-.07, .1, .2, .3, .4, .5)]) @ m[:3, :3].T + m[:3, 3]
-def dots(H, s): m = H @ HOLD(s); return m[:3, 3] + np.linspace(-.07, .51, 16)[:, None] * m[:3, 2]
+def edge(s): m = HOLD(s); return np.array([(0, 0, z) for z in (-.07, .1, .2, .3, .4, .49, .57)]) @ m[:3, :3].T + m[:3, 3]
+def dots(H, s): m = H @ HOLD(s); return m[:3, 3] + np.linspace(-.07, .57, 18)[:, None] * m[:3, 2]
 
 
 def steady(kit, clip, F, base):

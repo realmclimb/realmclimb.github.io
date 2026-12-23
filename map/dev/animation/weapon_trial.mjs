@@ -17,7 +17,7 @@ function hands(T, root, bones, sex, kind, body) {
   return ['Left', 'Right'].map((side, j) => {
     const hand = make(side, j ? -1 : 1)
     const { position, normal, skinIndex } = body.geometry.attributes
-    const radius = kind === 'tw' || (!j && kind === 'sh') ? 0.016 : 0.02
+    const radius = !j && kind === 'sh' ? 0.016 : 0.02
     hand.curl(0)
     const idx = [],
       open = []
@@ -32,20 +32,20 @@ function hands(T, root, bones, sex, kind, body) {
     const take = () => idx.flatMap((i) => [position.array[i], normal.array[i]])
     const closed = take()
     // 斜握另解一份握拳形狀：握柄從食指根斜到掌根，手指照樣包住，不會被刀柄穿過
-    if (SLANT[kind]) hand.curl(radius, kind === 'gs' && !!j, SLANT[kind])
-    const slanted = SLANT[kind] ? take() : closed
+    const [slanted, steep] = (SLANT[kind] || [0, 0]).map((a) => (a ? (hand.curl(radius, false, a), take()) : closed))
     let last = NaN,
       tilt = NaN
     return (t, lean = 0) => {
       hand.articulate(t)
+      const more = Math.max(0, lean - 1), some = Math.min(1, lean), shape = (k) => closed[k] + some * (slanted[k] - closed[k]) + more * (steep[k] - slanted[k])
       if (Math.abs(last - t) < 1e-4 && Math.abs(tilt - lean) < 0.01) return
       last = t
       tilt = lean
       for (let j = 0; j < idx.length; j++) {
         const i = idx[j],
           k = 2 * j
-        position.array[i] = open[k] + t * (closed[k] + lean * (slanted[k] - closed[k]) - open[k])
-        normal.array[i] = open[k + 1] + t * (closed[k + 1] + lean * (slanted[k + 1] - closed[k + 1]) - open[k + 1])
+        position.array[i] = open[k] + t * (shape(k) - open[k])
+        normal.array[i] = open[k + 1] + t * (shape(k + 1) - open[k + 1])
       }
       position.needsUpdate = normal.needsUpdate = true
     }

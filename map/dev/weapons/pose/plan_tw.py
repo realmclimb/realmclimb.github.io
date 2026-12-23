@@ -54,15 +54,35 @@ def phases(F):
     return np.cos(t+a-.06)
 
 
-def gait(phase, run):
-    q = {}
+# 跑步三種握法（製作人 12-23 要看過再選）。每側兩組角度：手臂擺到最後面、最前面；中間照步相內插，side＝中途多外展幾度。
+# 甲＝反手貼前臂往後收；乙＝正手壓低拖在身後兩側；丙＝右刀在前、左刀在後，兩臂小幅交錯
+TRAIL = ((-52, 21, -20, 12, -66, 18, 2), (-44, 23, -26, 16, -74, 18, 2))      # 拖在身後的那隻手
+RUNS = {
+    '甲': dict(back=True, slant=36, L=((-40, 21, 4, 62, 2, 18, 2), (20, 18, 16, 88, 10, 18, 2)), side=6),
+    '乙': dict(slant=42, L=TRAIL, side=2),
+    '丙': dict(slant=(26, 42), R=((-4, 24, 22, 52, 2, 14, 2), (18, 18, 26, 64, 4, 12, 2)), L=TRAIL, side=3),
+}
+RUN = '現行'      # 還沒選定前，遊戲裡維持原本的跑步
+
+
+def gait(phase, style=None):
+    style = style or RUN; q = {}
+    if style == '現行':
+        for s, (_, k) in SIDE.items():
+            t = (1+k*phase)*.5      # 前擺折肘，後擺時先打開手肘，保留離腰空間讓護手通過
+            q[s] = arm(-59+69*t, 23+7*np.sin(np.pi*t)+2*t*t, -8-14*t, 15+76*t, -83+40*t, 18-5*t, 1)
+        return q
+    st = RUNS[style]
     for s, (_, k) in SIDE.items():
-        t = (1+k*phase)*.5
-        if run:
-            # 前擺折肘，後擺時先打開手肘，保留離腰空間讓護手通過。
-            q[s] = arm(-59+69*t, 23+7*np.sin(np.pi*t)+2*t*t, -8-14*t,
-                       15+76*t, -83+40*t, 18-5*t, 1)
+        t = (1+k*phase)*.5; a, b = [np.array(v, float) for v in st.get(s, st['L'])]
+        q[s] = arm(*(a+(b-a)*t)); q[s]['a'] += st['side']*np.sin(np.pi*t)
     return q
+
+
+def GRIP(kit, W, name):
+    """跑步的握法：slant＝握把斜過手掌幾度（可右左不同）；back＝反手，刀從小指側出來、刀背貼著前臂、刃朝外"""
+    side, st = HAND[name], RUNS[RUN]; a = st['slant']; a = a if np.isscalar(a) else a[side == 'L']
+    return kit.held(W, side, a, turn=rx(180) @ rz(-EDGE[side]) if st.get('back') else rz(EDGE[side]))
 
 
 def walk(u):
@@ -115,7 +135,7 @@ def pose(kit, key, spec, F, base):
             out.append(Pose(w,q,{n:(None,lift@kit.hang(w,n)) for n in HAND},(.25,.25)))
             continue
         if waves is not None:
-            q=gait(waves[i],True)
+            q=gait(waves[i])
         elif clip=='MH_WALK':
             q=walk(u)
         elif clip in HIT:
@@ -128,7 +148,8 @@ def pose(kit, key, spec, F, base):
         else:
             q=rest(u,clip=='Sword_Idle')
         w=put(W,q,kit.sex)
-        out.append(Pose(w,q,{n:(s,HELD(kit,w,n)) for n,s in HAND.items()},(1,1),base_[i] if F is not base_ else None))
+        grip = GRIP if waves is not None and RUN in RUNS else HELD
+        out.append(Pose(w,q,{n:(s,grip(kit,w,n)) for n,s in HAND.items()},(1,1),base_[i] if F is not base_ else None))
     return out
 
 

@@ -2,14 +2,15 @@
 // 法杖 both＝雙手握的格數：左手沿杖身滑到搆得到的位置，到了才握緊。
 // 手上的武器碰到腿時，整條手臂連武器往外轉開；換動作的混合途中也適用。
 // 弓 nock＝箭在弦上的格數：右手先到弦的原位勾住，再一起往後拉；弦的中點、箭尾、指腹永遠是同一點。
+import { TWIN } from './weapon_dimensions.mjs'
 import { FOLD } from './weapon_strap.mjs'
 import { HOOK, STRING, stringer } from './weapon_bow.mjs'
 const JOIN = 0.14, DRAG = 0.18, MEET = 0.5 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦
 // 武器的取樣點（武器座標，公尺）：量它離大腿、小腿多遠用
 const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n))
 export const SHAPE = {
-  right: span(-0.07, 0.5, 10, (z) => [0, 0, z, 0.02]),
-  left: span(-0.07, 0.5, 10, (z) => [0, 0, z, 0.02]),
+  right: span(-0.07, TWIN.tip, 11, (z) => [0, 0, z, TWIN.half]),
+  left: span(-0.07, TWIN.tip, 11, (z) => [0, 0, z, TWIN.half]),
   sword: span(0.1, 0.75, 13, (z) => [0, 0, z, 0.026]),
   shield: [...span(0, 330, 11, (d) => [0.285 * Math.cos((d * Math.PI) / 180), 0.285 * Math.sin((d * Math.PI) / 180), 0.02, 0.025]), ...span(0, 300, 5, (d) => [0.16 * Math.cos((d * Math.PI) / 180), 0.16 * Math.sin((d * Math.PI) / 180), 0.02, 0.05]), ...[-0.1, 0.08].flatMap((x) => [-0.1, 0, 0.1].map((y) => [x, y, -0.105, 0.022]))],
   staff: [...span(-0.55, 0.5, 21, (z) => [0, 0, z, 0.024]), [0, 0, 0.6, 0.06], [0, 0, 0.7, 0.06]],
