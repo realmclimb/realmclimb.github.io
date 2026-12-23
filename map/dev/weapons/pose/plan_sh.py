@@ -111,7 +111,7 @@ def side_on(kit, W, g):
 
 
 FACE = 1
-LAY = {'m': (), 'f': (0, -.12, -.03, -6, 8)}      # 女角頭髮蓬到肩膀外，劍背低一點、斜一點
+LAY = {'m': (0, 0, 0, 3, 5), 'f': (0, -.12, -.03, -6, 8)}      # 女角頭髮蓬到肩膀外，劍背低一點、斜一點
 def pose(kit, key, spec, F, base):
     kit.stow['trial-shield'] = backed(kit)
     if not getattr(kit, 'laid', 0): kit.laid = 1; W = kit.clips.frames('Idle', 2, False, True)[0]; g = kit.hang(W, 'trial-sword'); g[2, 3] -= .018; g = g if side_on(kit, W, g) else g @ mat(rz(180), np.zeros(3)); kit.stow['trial-sword'] = shift(np.linalg.inv(W['Spine2']) @ mat(rx(-6.5) @ g[:3, :3], g[:3, 3]), *LAY[kit.sex])      # 劍尖往背貼 6.5 度，不頂穿盾
