@@ -240,8 +240,8 @@ test('第一首立刻播；跨區滿 0.4 秒才切；艾柏河（河面、橋）
   await at(3400, '薩洛坡')
   // 過橋、走在河面上：不算換區
   for (let ms = 6500; ms <= 12000; ms += 500) await at(ms, '艾柏河')
-  // 迷斯林、葛雷高地等先用薩洛坡曲（同一首不重播）
-  for (let ms = 12500; ms <= 17000; ms += 500) await at(ms, ms < 15000 ? '迷斯林' : '葛雷高地・惠斯崖')
+  // 法倫谷、界門谷先用薩洛坡曲（同一首不重播）
+  for (let ms = 12500; ms <= 17000; ms += 500) await at(ms, ms < 15000 ? '法倫谷' : '界門谷')
   assert.equal(fades.length, 1)
   assert.deepEqual(starts.map(s => s.buffer.file.split('/').pop()), ['meadow_grassland_air_full.mp3', 'salo_open_grassland_full.mp3'])
   for (const s of starts) {
@@ -669,8 +669,11 @@ test('各區配樂逐區核對，反覆換區時解碼快取最多四首', async
   await at(0)
   let now = 0
   for (const [track, areas] of [
-    ['salo', ['薩洛坡', '葛雷高地・惠斯崖', '邊界山', '法倫谷', '界門谷', '迷斯林']],
-    ['meadow', ['梅朵原', '瑞德灣・霍姆洲', '諾德水道', '貝洛池', '河口', '艾柏環道']],
+    ['salo', ['薩洛坡', '邊界山', '法倫谷', '界門谷']],
+    ['meadow', ['梅朵原', '諾德水道', '貝洛池', '河口', '艾柏環道']],
+    ['act3_reed', ['瑞德灣・霍姆洲']],
+    ['mislin', ['迷斯林']],
+    ['highland', ['葛雷高地・惠斯崖']],
     ['act2_east', ['波默園', '克雷渡']],
   ]) {
     for (const name of areas) {
