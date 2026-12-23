@@ -12,13 +12,25 @@ let shots=await p.evaluate(async model=>{
 let T=THREE,r=new T.WebGLRenderer({antialias:true,preserveDrawingBuffer:true}),s=new T.Scene(),g=await new T.GLTFLoader().loadAsync('/'+model.split('_')[0]+'.json')
 s.add(g.scene);s.background=new T.Color(0xd9d8d4)
 r.outputEncoding=T.sRGBEncoding
-s.add(new T.HemisphereLight(0xfffcf5,0xe4c7b0,.81))
-for(let [x,y,z,a] of [[3,9,5,1.27],[-6,4,-6,.75],[0,-6,-1,.42]]){
+s.add(new T.HemisphereLight(0xfffcf5,0xe4c7b0,.44))
+for(let [x,y,z,a] of [[3,9,5,1.27],[-6,4,-6,.38],[0,-6,-1,.2]]){
  let l=new T.DirectionalLight(0xfff5e8,a);l.position.set(x,y,z);s.add(l)
 }
+r.shadowMap.enabled=true
+r.shadowMap.type=T.PCFSoftShadowMap
+s.traverse(v=>{
+ if(v.isMesh)v.castShadow=v.receiveShadow=true
+ if(v.isDirectionalLight&&v.intensity>1){
+   v.castShadow=true;v.position.multiplyScalar(4)
+   Object.assign(v.shadow.camera,{left:-29,right:29,top:29,bottom:-29,near:1,far:90})
+   v.shadow.camera.updateProjectionMatrix()
+   v.shadow.mapSize.set(4096,4096);v.shadow.bias=-.00009;v.shadow.normalBias=.019
+ }
+})
 let o={}
 const geometry=[
  ['shoulder',[-19,1.6,32],[-19,-1.72,0],13.5,890],
+ ['side',[.5,3.5,24],[.5,-1.25,0],14,820],
  ['lip',[3,9,15],[.5,-.20,0],10,820],
  ['end',[34,.4,5.3],[22.3,-1.52,0],6.5,1250]
 ]

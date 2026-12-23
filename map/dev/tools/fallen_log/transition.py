@@ -25,3 +25,13 @@ def strain(p):
     turn=.151*np.sin((X+22.32)*1.06+.86*np.sin(a*3))*f
     Y,Z=(Y+1.9)*np.cos(turn)+Z*np.sin(turn)-1.9,Z*np.cos(turn)-(Y+1.9)*np.sin(turn)
     return np.stack((X,Y,Z),axis=-1)
+
+def opening(p):
+    """Lift the upper rim and part the wood around the aperture only."""
+    x,y,z=np.moveaxis(p,-1,0)
+    q=-x-22
+    # Compact support keeps the playable interval and the extended roots fixed.
+    w=np.clip((q-.4)*1.1,0,1)*np.exp(-((q-2.55)/1.35)**2-((y+.62)/1.)**2-(z/1.84)**4)
+    return np.stack((x,y+.16*w,z+.13*w*np.tanh(2*z)),axis=-1)
+
+def shape(p):return opening(strain(p))

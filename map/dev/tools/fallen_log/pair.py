@@ -15,6 +15,14 @@ for key,box in [('roots',(0,410,512,950)),('break',(1048,414,1536,955))]:
         frame.paste(img,(x+(1050-img.width)//2 if x<100 else x,69))
     frame.save(out/f'pair-{key}.jpg',quality=94)
     panels.append(frame)
-sheet=Image.new('RGB',(1800,1690))
+side=Image.new('RGB',(2450,575),'#202425')
+draw=ImageDraw.Draw(side)
+for x,img,label in [(10,ref.crop((625,143,1013,302)),'REFERENCE'),
+                    (1230,Image.open(out/'LOG1_detail-side.jpg'),'LOG1    /    SIDE')]:
+    draw.text((x+16,17),label,font=ImageFont.truetype('DejaVuSans.ttf',29),fill='#e6e3db')
+    side.paste(img.resize((1208,495),Image.Resampling.LANCZOS),(x,69))
+side.save(out/'pair-side.jpg',quality=94)
+sheet=Image.new('RGB',(1800,2112))
+sheet.paste(side.resize((1800,422)),(0,1690))
 for i,frame in enumerate(panels):sheet.paste(frame.resize((1800,845)),(0,i*845))
 sheet.save(out/'comparison.jpg',quality=91)

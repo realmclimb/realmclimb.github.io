@@ -2,7 +2,7 @@
 import bpy, json, sys
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from transition import strain
+from transition import shape
 import numpy as np
 from math import *
 from mathutils import Vector as V
@@ -128,20 +128,24 @@ def build(level):
                     tear+=.026*sin(23*m+j*4.5)+(.036 if m==(3*j+2)%7+1 else -.019)
                 tip.append(left.lerp(right,f)+X*tear)
             for side,(a,b) in enumerate([(A[0],A[1]),(A[3],A[2])]):
-                y=747+47*side
+                # Independent strips, grain runs heel to tip along each splinter.
+                y=747+((j*67+k*43+side*71)%110)
+                u0=12+(139*j+192*k+side*251)%330
+                u1=u0+L*93
+                width=w*260
                 for m in range(cuts):
                     f=m/cuts;g=(m+1)/cuts
                     P=tip[m];Q=tip[m+1]
                     if cuts==8:
                         P=P+v*(1-2*side)*.019
                         Q=Q+v*(1-2*side)*.019
-                    face([a.lerp(b,f),a.lerp(b,g),Q,P],[uv(21,y+38*f),uv(21,y+38*g),uv(960,y+38*g),uv(960,y+38*f)],v*(1-2*side))
+                    face([a.lerp(b,f),a.lerp(b,g),Q,P],[uv(u0,y+width*f),uv(u0,y+width*g),uv(u1,y+width*g),uv(u1,y+width*f)],v*(1-2*side))
                     if not side and cuts==8:
                         face([P,Q,Q-v*.038,P-v*.038],[uv(790+157*f,745),uv(790+157*g,745),uv(790+157*g,765),uv(790+157*f,765)],X)
             for a,b,l in [(A[0],A[3],left),(A[1],A[2],right)]:
                 if cuts==8:
-                    face([a,b,l-v*.019,l+v*.019],[uv(37,798),uv(41,836),uv(746,819),uv(746,812)],a-c)
-                else:face([a,b,l],[uv(37,798),uv(41,836),uv(746,819)],a-c)
+                    face([a,b,l-v*.019,l+v*.019],[uv(26,966),uv(26,1002),uv(592,985),uv(592,980)],a-c)
+                else:face([a,b,l],[uv(26,966),uv(26,1002),uv(592,985)],a-c)
     group='stubs'
     for s,x,l in [(1,-7.4,2.36),(-1,8.8,1.69)]:
         N=9
@@ -151,7 +155,7 @@ def build(level):
             rings.append([c+(cross*cos(a)+Z*sin(a))*r+axis*((.30 if i%3==0 else -.11)+.115*sin(i*8))*(k==2) for i,a in enumerate(np.arange(N)*tau/N)])
         for k in range(2):band(rings[k],rings[k+1],60+173*k,233+173*k,41,248,lambda p,i:p-sum(rings[k],V())/N)
         for i,a in enumerate(rings[-1]):
-            face([a,rings[-1][(i+1)%N],c-axis*.25],[uv(657,743),uv(821,815),uv(55,782)],axis)
+            face([a,rings[-1][(i+1)%N],c-axis*.25],[uv(803,743),uv(931,815),uv(808,782)],axis)
     group='moss'
     cards=[]
     # Lobes with rolled-under edges, locally exposed bark, drooping flanks.
@@ -195,7 +199,7 @@ def build(level):
                     elif level and m==1 and (i+s)%4==0:
                         z=1.312;y=.014
                     row.append(point(xx,y,s*z))
-                    T.append(uv(49+31*i+196*(f+1),617+111*a))
+                    T.append(uv(36+(133*i+70*s)%735+58*span*(f+1),618+107*a+5*sin(xx*3+a)))
                 P.append(row);U.append(T)
             for j in range(nx):
                 for m in range(ny):
@@ -285,7 +289,8 @@ def export(level,name):
         def at(i,j):
             e=i/n;f=j/n
             p=a*(1-e-f)+b*e+c*f
-            st=(u*(1-e-f)+v*e+w*f)*(1 if g=='fern' else .5)
+            st=(u*(1-e-f)+v*e+w*f)
+            if g!='fern':st.y*=.5
             return add(p,g),st
         for i in range(n):
             for j in range(n-i):
@@ -294,7 +299,7 @@ def export(level,name):
                     faces.append([k for k,t in tri]);tex.extend([tuple(t) for k,t in tri]);groups.append(g)
     import os
     root=np.load(Path(os.environ.get("LOGCACHE","/tmp/log-crown"))/f'root{level}.npz')
-    for P,T in zip(strain(root['p']),(root['uv']+[(0,1),(1,1),(1,0)][level])/2):
+    for P,T in zip(shape(root['p']),root['uv']*[.25,.25,.5][level]+[(.5,.75),(.5,.5),(0,.5)][level]):
         faces.append([add(V(p),'root') for p in P])
         tex.extend(T.tolist());groups.append('root')
     # Quantization can collapse a small triangle at the seam of a moss lobe.
