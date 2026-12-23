@@ -966,7 +966,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='97ddd28cb865a013'
+const TERRAIN_KEY='2f069fda2e70148b'
 let terrainStore, terrainBytes
 function buildTerrain(){
  colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
@@ -1568,7 +1568,7 @@ function planBridge(ax,ay,bx,by,width,minTop){
 const LOGS=[{x:433,y:710,a:-.175,h:19.58,k:.0359},{x:441,y:765,a:Math.PI,h:19.39,k:.0256}],LOG_S=.92;
 const logAt=(g,u,v=0)=>[g.x+Math.cos(g.a)*u-Math.sin(g.a)*v,g.y+Math.sin(g.a)*u+Math.cos(g.a)*v];
 // 樹倒下時根盤翹起一塊土：左側堆出土臺，從山坡走得上樹幹；根盤後方留下凹坑，根才露得出來
-function logGround(g){for(const[u,v,d,r,f]of[[-18.6,4.4,-.3,2.6,4.6],[-24.8,-1.2,-1.7,3.1,4.4]]){const[X,Y]=logAt(g,u,v),t=g.h+g.k*u+d,m=Math.ceil((r+f)/R)+1,ci=Math.round(X/R),cj=Math.round(Y/R);
+function logGround(g){for(const[u,v,d,r,f]of[[-18.6,4.4,-.2,2.8,4.6],[-24.8,-1.2,-1.7,3.1,4.4]]){const[X,Y]=logAt(g,u,v),t=g.h+g.k*u+d,m=Math.ceil((r+f)/R)+1,ci=Math.round(X/R),cj=Math.round(Y/R);
  for(let j=cj-m;j<=cj+m;j++)for(let i=ci-m;i<=ci+m;i++){const w=1-SS(r,r+f,Math.hypot(i*R-X,j*R-Y)),n=j*NX+i;if(w>0)G[n]=L(G[n],t,w)}}}
 // 陡岸斜著穿過 2.5 m 的格子，一格高一格低，看起來像一道道窗簾褶。沿著等高線方向取平均，坡度不變、褶子抹平。
 // 道路、橋頭附近不動，走路高度照舊；畫面、碰撞、擺放共用同一份格點
@@ -1912,9 +1912,9 @@ function buildObjects(){
  // 法倫谷巨倒木（橫跨伯恩溪，12-23 換成照製作人定稿建的 LOG1）
  for(const g of LOGS){const S=LOG_S,top=u=>g.h+g.k*u,c=Math.cos(g.a),k=Math.sin(g.a);PLACE.push({k:'LOG1',X:g.x,Y:g.y,log:g,fb:()=>{}});
   // 樹幹每 2 m 一段，上下緣照模型量：走在谷底可以從下面穿過
-  for(let q=-22;q<22;q+=2){const n=(q+22)/44,u=(q+1)*S,[X,Y]=logAt(g,u);colBox(X,Y,g.a,S+.03,L(1.86,1.56,n)*S,top(u)-.04,top(u)-L(3.8,3.15,n)*S)}
+  for(let q=-22;q<22;q+=2){const n=(q+22)/44,u=(q+1)*S,[X,Y]=logAt(g,u);colBox(X,Y,g.a,S+.03,L(1.86,1.56,n)*S,top(u)-.22,top(u)-L(3.8,3.15,n)*S)}
   // 根盤的粗根（模型座標：前後、右側、上下），翹起的根擋人，主根那塊頂面和土臺接平
-  for(const[x0,x1,z0,z1,y0,y1]of[[-26.8,-22,-.25,3,-1.5,2.3],[-26.7,-22,.3,4.8,-2.9,.5],[-26.8,-22,.1,4.2,-6.1,-1.9],[-26.9,-22,-1.5,2.1,-6.9,-2.3],[-26.7,-22,-4.6,-.5,-5.3,-2.2],[-26.8,-22,-4.6,-.8,-2.9,1],[-26.8,-22,-3.7,.2,-1.1,3.1],[-22.8,-18,-2.4,2.4,-5.3,-.13]]){
+  for(const[x0,x1,z0,z1,y0,y1]of[[-26.8,-22,-.25,3,-1.5,2.3],[-26.7,-22,.3,4.8,-2.9,.5],[-26.8,-22,.1,4.2,-6.1,-1.9],[-26.9,-22,-1.5,2.1,-6.9,-2.3],[-26.7,-22,-4.6,-.5,-5.3,-2.2],[-26.8,-22,-4.6,-.8,-2.9,1],[-26.8,-22,-3.7,.2,-1.1,3.1],[-22.8,-18,-2.4,2.4,-5.3,-.34]]){
    const u=(x0+x1)/2*S,v=-(z0+z1)/2*S,[X,Y]=logAt(g,u,v);colBox(X,Y,g.a,(x1-x0)/2*S,(z1-z0)/2*S,top(u)+y1*S,top(u)+y0*S)}
   WALK.push({x:g.x,y:g.y,c,s:k,hl:22*S,hw:1.55,ta:top(-22*S),tb:top(22*S),sf:'plank'});
   // 斷口插進坡面：從木板末端平順接到草地
