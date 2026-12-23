@@ -1,5 +1,6 @@
 // 雙手劍基本段的局部讓位：某幾格劍柄或劍身沉進身體時，兩手一起平移一小段（方向、握法不變，手肘留在原側），前後用平滑的鐘形收放。
 // 比寫進避讓表好：每一種切入、每一種出招速度都一起修到，而且不會在兩三格內突然挪開。
+// 平移也可以給 @檔案.json（每列一組毫米，gs_puff.py 產生）。
 // 最後可加 tilt（度）：以右肩為支點、整條手臂帶著劍把劍尖往世界的上方抬，左手跟著柄走（跑步拖劍時劍尖插進地面用）。中心 1、半寬 1＝整段由 0 漸增到全量，半寬 1e9＝整段全量。
 // 用法：node gs_nudge.mjs 錄影目錄 gsf up:MH_A1 中心相位 半寬相位 x,y,z（胸口座標，毫米）。改完要更新 tracks 的 v（這裡一併做）
 import { createHash } from 'node:crypto'
@@ -10,10 +11,10 @@ import { gripClosure, wristLimit } from '../../animation/weapon_play.mjs'
 const T = createRequire(import.meta.url)('three'), [src, name, key, mid, half, by, tilt = 0] = process.argv.slice(2), file = new URL(`../${name}.bin`, import.meta.url), book = new URL('../../animation/weapon_tracks.mjs', import.meta.url), WIDTH = 41
 const { tracks } = await import(book), D = JSON.parse(gunzipSync(readFileSync(`${src}/clips${name[2]}.json.gz`))), names = D.bones.map((b) => b.replace('mixamorig', '')), W = (b) => new T.Matrix4().fromArray(D.clips.Idle.frames[0][names.indexOf(b)])
 const link = (a, b) => new T.Vector3().setFromMatrixPosition(W(a).invert().multiply(W(b))), V = () => new T.Vector3(), Q = () => new T.Quaternion()
-const raw = new Int16Array(new Uint8Array(readFileSync(file)).buffer), [at, n] = tracks[name].ranges[key], off = V().fromArray(by.split(',').map((v) => v / 1000))
+const raw = new Int16Array(new Uint8Array(readFileSync(file)).buffer), [at, n] = tracks[name].ranges[key], list = by[0] === '@' ? JSON.parse(readFileSync(by.slice(1))) : null, fixed = list ? V() : V().fromArray(by.split(',').map((v) => v / 1000))
 for (let i = 0; i <= n; i++) {
   const d = Math.abs(i / n - mid) / half; if (d >= 1) continue
-  const w = Math.cos((d * Math.PI) / 2) ** 2
+  const w = Math.cos((d * Math.PI) / 2) ** 2, off = list ? V().fromArray(list[i]).multiplyScalar(0.001) : fixed
   // 劍在胸口座標的方向
   const wield = [0, 4, 8, 12].reduce((q, k) => q.multiply(Q().fromArray(raw, (at + i) * WIDTH + 16 + k).normalize()), Q())
   const pin = link('Spine2', 'RightShoulder').add(link('RightShoulder', 'RightArm').applyQuaternion(Q().fromArray(raw, (at + i) * WIDTH + 16).normalize()))
