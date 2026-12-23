@@ -56,15 +56,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   for (const n of names) without(w, c => c.site === n)
   let all
   if (file && existsSync(file)) { const b = readFileSync(file); all = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) } else { all = reach(w); if (file) writeFileSync(file, Buffer.from(all.buffer)) }
-  // 散石 RK1～3 的外形點：分八層、每層二十個方向取最外面的一點（模型座標，百分之一）。index.html 的 rockCol 依每顆石頭的擺放切成碰撞盒
+  // 散石 RK1～3 的外形點：表面每 0.19（模型單位）取一點，百分之一。index.html 的 rockCol 依每顆石頭的擺放切成碰撞盒
   if (names[0] === 'ROCK') {
-    const pts = []
+    const pts = [], V = .19
     for (const n of ['RK1', 'RK2', 'RK3']) {
-      const m = await w.mdl(n), v = new w.THREE.Vector3(), best = new Map(); m.updateMatrixWorld(true)
-      let y0 = 9, y1 = -9; const all = []
-      m.traverse(o => { if (o.isMesh) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); all.push([v.x, v.y, v.z]); y0 = Math.min(y0, v.y); y1 = Math.max(y1, v.y) } } })
-      for (const q of all) { const k = Math.min(7, Math.floor((q[1] - y0) / (y1 - y0) * 8)) * 20 + Math.round((Math.atan2(q[2], q[0]) / Math.PI + 1) * 10) % 20, r = Math.hypot(q[0], q[2]); if (!(best.get(k)?.r > r)) best.set(k, { r, q }) }
-      pts.push([...best.entries()].sort((a, b) => a[0] - b[0]).flatMap(([, b]) => b.q.map(a => Math.round(a * 100)))); console.log(n, best.size + ' 點', [y0, y1].map(a => a.toFixed(2)).join('～'))
+      const m = await w.mdl(n), v = new w.THREE.Vector3(), cell = new Map(); m.updateMatrixWorld(true)
+      m.traverse(o => { if (o.isMesh) { const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); const k = [v.x, v.y, v.z].map(a => Math.round(a / V)).join(), r = v.length(); if (!(cell.get(k)?.r > r)) cell.set(k, { r, q: v.toArray() }) } } })
+      pts.push([...cell.values()].flatMap(b => b.q.map(a => Math.round(a * 100)))); console.log(n, cell.size + ' 點')
     }
     const f = path.join(MAP, 'index.html'), html = readFileSync(f, 'utf8')
     writeFileSync(f, html.split('\n').map(l => l.startsWith('const ROCK_PT=') ? 'const ROCK_PT=' + JSON.stringify(pts) + ';' : l).join('\n')); process.exit()
