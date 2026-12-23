@@ -25,7 +25,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const S = V(), E = V(), H = V(), P = V(), n = V(), e = V(), A = V(), B = V(), W = V(), hit = V(), aim = V(), rod = V(), q = Q(), qh = Q(), turn = Q(), par = Q(), inv = M(), mat = M()
   const fold = gear.map(() => 0), palmL = V().set(0.046, 0.084, -0.017), hook = V().fromArray(HOOK.hand), thumb = V().set(0, 0, 1), ahead = V().set(0, 0, 1)
   const point = V()
-  let fetch = false, was = false, drawn = false, pinch = 0, tug = 0, seen = false, fresh = true
+  let clipId = '', leap = true, fetch = false, was = false, drawn = false, pinch = 0, tug = 0, seen = false, fresh = true
   // 一條手臂：手上的 grip 點移到 to，手肘留在原本那一側。dir＝順便把拇指方向轉到世界方向
   function reach(i, grip, to, w, dir) {
     const [, arm, fore, hand] = arms.slice(i, i + 4)
@@ -182,7 +182,10 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   }
   return {
     // 箭：上一格沒出現的話直接就位，不從箭袋滑過去；飛出、取箭的前後兩格也不內插
-    jump: (g) => g === shaft && !seen,
+    jump(g, id) {
+      if (id !== clipId) { clipId = id; leap = !drawn }
+      return g === shaft && leap
+    },
     cut: (g, key, row) => g === shaft && within(clip.show, key, row) !== within(clip.show, key, row + 1),
     // 回傳是否動了手臂
     apply(key, row, dt, close, u = 0, k = 1) {

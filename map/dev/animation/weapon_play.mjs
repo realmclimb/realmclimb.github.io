@@ -312,7 +312,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         f = keep
       }
       g.on = on
-      if (k < 1 && !touch?.jump(g)) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
+      if (k < 1 && !touch?.jump(g, id)) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
       mat.compose(g.p, g.q, one)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
       mat.decompose(g.o.position, g.o.quaternion, V())
