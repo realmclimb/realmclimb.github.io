@@ -168,7 +168,7 @@ export function mirrorShader(base) {
         'gsum+=n.yz*amp*frq*fade;',
         'gsum+=n.yz*amp*frq*fade;if(o==1)bankWaves=gsum;if(o==2)caustic=n.x;if(o==3)caustic+=n.x*.48;',
       )
-      .replace('vec2 gw=gsum.x*nd+gsum.y*fd;', 'vec2 gw=gsum.x*nd+gsum.y*fd;bankWaves=bankWaves.x*nd+bankWaves.y*fd;')
+      .replace('vec2 gw=gsum.x*nd+gsum.y*fd;', 'vec2 gw=gsum.x*nd+gsum.y*fd;bankWaves=(bankWaves.x*nd+bankWaves.y*fd)*calm;caustic=mix(1.,caustic,calm);')
       .replace(
         'float hl=smoothstep(.62',
         `if(mirrorTier>.5){
