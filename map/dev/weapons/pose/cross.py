@@ -1,5 +1,5 @@
 """交叉切換測試（二）：每一組切換切入後 24 格（0.4 秒），逐格查武器與頭、軀幹、雙臂、腿、披肩的穿插，並列刀尖單格最大轉角。
-用法（Blender 的 Python）：cross.py 錄影目錄 gsm [carry] [--to=Sword_Block,…]（--to 可以指定任何片段；不寫就跑預設的十種）。頭、軀幹、手臂有穿插就回傳 1。腿會被遊戲的瞄準扭腰改變，這裡只列出供參考。"""
+用法（Blender 的 Python）：cross.py 錄影目錄 gsm [carry] [--to=Sword_Block,…]（--to 可以指定任何片段；FRAMES=60 看久一點；不寫就跑預設的十種）。頭、軀幹、手臂有穿插就回傳 1。腿會被遊戲的瞄準扭腰改變，這裡只列出供參考。"""
 import subprocess, tempfile
 from types import SimpleNamespace
 from engine import *
@@ -20,15 +20,20 @@ else:      # 其餘武器：用蒙皮資料直接算出每格的身體，再查�
                 c = len(g.overlap(x)) if own.get(n) != k else 0
                 if c: out[p] = out.get(p, 0) + c
         return out
-bad = 0; legs = []; turn = []
+bad = 0; legs = []; turn = []; loose = []; grip = np.array((0, 0, -.133, 1)); hand = np.array((*PALM, 1))
 for r in D_['res']:
-    seen = {}; q0 = None; top = 0
+    seen = {}; q0 = None; top = 0; off = 0; jump = 0; p0 = None
     for i, f in enumerate(r['F']):
         W = {k: unit(M4(m)) for k, m in zip(D_['names'], f['W'])}; G = {'trial-' + g: unit(M4(m)) for g, m in zip(D_['gear'], f['G']) if m and g != 'bag'}; q = [(np.linalg.inv(W['Spine2']) @ m)[:3, 2] for k, m in G.items() if k != 'trial-arrow']
         if q0: top = max(top, *(float(D(np.arccos(np.clip(a @ b, -1, 1)))) for a, b in zip(q, q0)))
         q0 = q
+        if name[0] == 'g':      # 左掌離柄多遠、相對胸口單格移動多少
+            p = W['LeftHand'] @ hand; off = max(off, float(np.linalg.norm((G['trial-sword'] @ grip - p)[:3])) if i > 11 else 0); p = np.linalg.inv(W['Spine2']) @ p; jump = max(jump, float(np.linalg.norm((p - p0)[:3])) if p0 is not None else 0); p0 = p
         for k, v in hit(W, G).items(): seen.setdefault(k, []).append((i, v))
+    loose.append((off, jump, r['from'], r['to']))
     turn.append((top, r['from'], r['to'])); core = {k: v for k, v in seen.items() if k in ('mixamorigHead', '身體', '手臂')}; bad += bool(core)
     if seen.get('腿'): legs.append(f"{r['from']}→{r['to']}（{len(seen['腿'])}）")
     if core or any('cloak' in k for k in seen): print(r['from'], '→', r['to'], {k: v if len(v) < 5 else [*v[:2], '…', v[-1], f'共 {len(v)} 格'] for k, v in seen.items() if k != '腿'}, flush=True)
-print(name, 'carry' if 'carry' in sys.argv else '', f'{len(turn)} 組切換，頭／軀幹／手臂有穿插 {bad} 組'); print('  碰腿（參考）：', '、'.join(legs) or '無'); print('  單格轉角最大：', '、'.join(f'{a}→{b} {t:.0f}°' for t, a, b in sorted(turn, reverse=True)[:6])); sys.exit(bad > 0)
+print(name, 'carry' if 'carry' in sys.argv else '', f'{len(turn)} 組切換，頭／軀幹／手臂有穿插 {bad} 組'); print('  碰腿（參考）：', '、'.join(legs) or '無'); print('  單格轉角最大：', '、'.join(f'{a}→{b} {t:.0f}°' for t, a, b in sorted(turn, reverse=True)[:6]))
+if name[0] == 'g': print(f'  左掌離柄（切入 0.2 秒後）最遠 {max(x[0] for x in loose) * 100:.1f} 公分', *max(loose)[2:], '；左掌單格最大：', '、'.join(f'{a}→{b} {j * 100:.0f} 公分' for o, j, a, b in sorted(loose, key=lambda x: -x[1])[:5]))
+sys.exit(bad > 0)

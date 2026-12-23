@@ -36,11 +36,11 @@ function actor() {
 // 起點：做一段時間後切走。跑步取一圈的四個相位；急停＝跑完剛放開；收招＝出刀後半
 const S = [['站', [['Idle', 0.6]]], ['架勢', [['Sword_Idle', 0.6]]], ['走', [['Idle', 0.2], ['MH_WALK', 0.9]]], ...[0, 0.083, 0.166, 0.25].map((d, i) => ['跑' + (i + 1), [['Idle', 0.2], ['MH_RUN', 1.2 + d]]]), ['起跑', [['Idle', 0.2], ['MH_RUN', 0.2]]], ['架勢起跑', [['Sword_Idle', 0.3], ['MH_RUN', 0.2]]],
   ['急停', [['Idle', 0.2], ['MH_RUN', 1.2], ['Idle', 0.1]]], ['一刀收招', [['Sword_Idle', 0.3], ['MH_A1', 0.42]]], ['三刀收招', [['Sword_Idle', 0.3], ['MH_A3', 0.6]]], ['重擊收招', [['Sword_Idle', 0.3], ['MH_HV', 0.95]]], ['格擋中', [['Sword_Idle', 0.3], ['Sword_Block', 0.5]]]]
-const E = only ? only.split(',') : ['Sword_Block', 'MH_A1', 'MH_HV', '1H_Melee_Attack_Chop', '1H_Melee_Attack_Stab', 'Dodge_Forward', 'Hit_Light', 'Idle', 'Sword_Idle', 'MH_RUN'], res = []
+const E = only ? only.split(',') : ['Sword_Block', 'MH_A1', 'MH_HV', '1H_Melee_Attack_Chop', '1H_Melee_Attack_Stab', 'Dodge_Forward', 'Hit_Light', 'Idle', 'Sword_Idle', 'MH_RUN', 'MH_JUMP', 'MH_SPIN', 'MH_TURN', 'MH_JUMP_START'], res = []
 for (const [from, steps] of S) for (const to of E) {
   if (steps.at(-1)[0] === to || (from === '急停' && to === 'Idle')) continue
   const go = actor(); let last
   for (const [n, sec] of steps) for (let i = 0; i < Math.round(sec * 60); i++) last = go(n, 0)
-  const F = [last]; for (let i = 0; i < 24; i++) F.push(go(to, 0)); res.push({ from, to, F })
+  const F = [last]; for (let i = 0; i < +(process.env.FRAMES || 24); i++) F.push(go(to, 0)); res.push({ from, to, F })
 }
 writeFileSync(out, JSON.stringify({ names, gear: info.gear, res })); console.log(name, carry === 'carry' ? '扛肩' : '', res.length, '組切換')
