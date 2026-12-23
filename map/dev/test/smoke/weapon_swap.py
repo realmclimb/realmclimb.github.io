@@ -55,7 +55,7 @@ with sync_playwright() as pw:
     ev("__inv.SHOP.talk('brock')"); p.click('[data-tab=purchase]'); snap('1_鐵匠鋪')
     check('弓、法杖製作中不能買', p.locator('[data-a=buyArm][data-id=bo]').is_disabled() and p.inner_text('[data-a=buyArm][data-id=st]') == '製作中')
     p.click('[data-a=buyArm][data-id=gs]'); p.click('[data-a=buyArm][data-id=tw]')
-    check('買兩把扣 360 金，不能再買', ev('__inv.INV.P.gold') == 40 and p.inner_text('[data-a=buyArm][data-id=gs]') == '已擁有')
+    check('買兩把扣 80 金，不能再買', ev('__inv.INV.P.gold') == 320 and p.inner_text('[data-a=buyArm][data-id=gs]') == '已擁有')
     p.keyboard.press('Escape'); p.wait_for_timeout(200); ev("window.dispatchEvent(new CustomEvent('rc:open-equip',{cancelable:true}))")
     p.click('[data-a=putArm][data-i="1"][data-id=gs]'); snap('2_當前裝備')
     text = p.inner_text('#rcPanel'); check('裝備頁有主、副兩格', '主武器（手上）' in text and '副武器' in text and '雙手劍' in text, text[:200])

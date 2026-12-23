@@ -4,7 +4,7 @@
 
 /* wp：武器架的編號（0～2 是三種單手劍，8 以後給別種武器）。ready：動作做好、可以買。base：武器本身的傷害加成。block：能不能用它格擋。
    雙手劍、雙刀目前借用單手劍的招式時間與判定，加成先一樣，免得買了就純粹變強。 */
-export const PRICE = 180
+export const PRICE = 40   // 12-23 製作人：基礎武器不該比青鋼（60）、赤銅（120）貴
 export const KINDS = {
   sw: { name: '單手劍', mark: '劍', icon: 'sword', block: true, ready: true },
   gs: { name: '雙手劍', mark: '重', icon: 'great', wp: 8, price: PRICE, base: 0, block: true, ready: true, note: '雙手握持的長劍。' },
