@@ -3,7 +3,7 @@ const html=readFileSync(new URL('../../../index.html',import.meta.url),'utf8')
 const check=(ok,msg)=>{if(!ok)throw Error(msg)}
 function cut(a,b){const i=html.indexOf(a),j=html.indexOf(b,i+1);check(i>=0&&j>i,a);return html.slice(i,j)}
 const names=['VN1n','VN1','VN1f','VN1on','VN1o','VN1of']
-const modelSource=cut('async function veinModels(', '// 礦鎬（')
+const modelSource=cut('async function veinModels(', '// 礦鎬（')+cut('function veinShow(', 'function mineTick(')
 function fixture(fault=-1){
  const materials=[],files=[],live=new Set(),events=[]
  class Node{
@@ -70,3 +70,19 @@ for(const angle of [-1.23,.68])for(const lean of [-.5,.4]){
  col.veinOreCollision(o,true);check([...grid.values()].every(a=>a.length===2),'regrow collision')
  col.veinOreCollision(o,false)
 }
+
+const show=new Function('SS',cut('function veinShow(', 'function mineTick(')+';return veinShow')(f.env.SS)
+const swap=fixture()
+const node=swap.VEINV[0]
+node.grow=0
+show(node,0,true)
+check(node.ore.visible&&Math.abs(node.ore.scale.x-.2)<1e-8,'20% at start')
+show(node,.125,true)
+const first=node.ore.scale.x
+check(Math.abs(first-.325)<1e-6,'quarter growth')
+node.ore.scale.x=.999
+await swap.run()
+check(node.root===node.site&&Math.abs(node.ore.scale.x-first)<1e-6,'replacement must use grow')
+show(node,.125,true);check(Math.abs(node.ore.scale.x-.6)<1e-6,'half growth')
+show(node,.25,true);check(node.grow===1&&node.ore.scale.x===1,'full growth')
+show(node,0,false);check(node.grow===0&&!node.ore.visible,'harvest')
