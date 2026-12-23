@@ -1,3 +1,5 @@
+import reactions from './boss_reactions.mjs'
+import shoreStep from './shore_step.mjs'
 // 只在首領顯示層使用。幀首先退回原骨架與原始權重，碰撞及膠囊量測看不到此層。
 import marsh from './marsh_sculpt.mjs'
 import lynx from './lynx_sculpt.mjs'
@@ -57,10 +59,12 @@ export function bossMotion(T, m, skin) {
     g = m.g
   const joints = bones
     .slice(1)
-    .map((b) => ({ b, raw: Q(), a: Q(), end: Q(), leg: /^front|^rear/.test(b.name) }))
+    .map((b) => ({ b, raw: Q(), a: Q(), end: Q(), shown: Q(), leg: /^front|^rear/.test(b.name) }))
   const tracks = {}
   for (const [name, take] of Object.entries(data.clips))
     tracks[name] = Object.entries(take).map(([n, a]) => [bones[data.names.indexOf(n)], a])
+  for (const [name, take] of Object.entries(reactions[m.sp]))
+    for (const [n, a] of Object.entries(take)) tracks[name].push([bones[data.names.indexOf(n)], a])
   let lastRate = 0,
     tuck = 0,
     rush = 0,
@@ -119,13 +123,15 @@ export function bossMotion(T, m, skin) {
     b.quaternion.premultiply(axis)
     b.updateWorldMatrix(false, false)
   }
-  function plant(f, pivot, dx, dz) {
+  function plant(f, pivot, dx, dz, dy = 0, yaw = 0) {
     const end = f.end,
       lower = end.parent
     arm.setFromMatrixPosition(lower.matrixWorld).sub(pivot)
     shin.setFromMatrixPosition(end.matrixWorld).sub(pivot).sub(arm)
     restoreEnd.setFromRotationMatrix(tmpMatrix.extractRotation(end.matrixWorld))
     dir.copy(arm).add(shin)
+    if (yaw) restoreEnd.premultiply(axis.setFromAxisAngle(vertical, yaw))
+    dir.y += dy
     dir.x += dx
     dir.z += dz
     const l = arm.length(),
@@ -279,6 +285,67 @@ export function bossMotion(T, m, skin) {
       bone.quaternion.slerp(q.normalize(), retreat)
     }
   }
+  // 後退與短轉共用對角步。用實際走過的距離、足掌繞身體的弧長驅動，不倒播前進片段。
+  const vertical = V().set(0, 1, 0),
+    target = V(),
+    tip = V(),
+    neutral = Q()
+  let offset = 0,
+    stridePhase = 0,
+    load = 0,
+    backSpeed = 0,
+    angular = 0
+  function shortSteps(dt, moving, reset, yaw, reverse, speed) {
+    if (reset || !moving || dt <= 0) {
+      offset = stridePhase = load = backSpeed = angular = 0
+      return
+    }
+    // 只攤開畫面瞬轉，世界朝向與判傷仍由戰鬥控制。
+    const request = Math.atan2(Math.sin(yaw - offset), Math.cos(yaw - offset))
+    // 連續大角度轉向時，視覺最多落後一次解卡的 22.5 度。
+    const limit = Math.max(dt * 1.52, Math.abs(request) - Math.PI / 8)
+    const arc = Math.max(-limit, Math.min(limit, request))
+    offset = arc - request
+    if (offset) g.rotateY(-offset)
+    const turn = speed < 1.9 ? arc / dt : 0
+    const retreatSpeed = Math.max(0, reverse)
+    const pace = Math.max(Math.abs(turn) * 0.85, retreatSpeed)
+    const active = pace > 0.25
+    if (!active && !load) return
+    const blend = Math.min(1, dt * (retreatSpeed > 0.2 ? 30 : 44))
+    backSpeed += (retreatSpeed - backSpeed) * blend
+    angular += (turn - angular) * blend
+    load = sat(load + (active ? 9 : -6) * dt)
+    const period = Math.max(0.24, Math.min(0.48, 0.38 / Math.max(0.1, pace)))
+    stridePhase = (stridePhase + dt / period) % 1
+    const weight = active && retreatSpeed < 0.2 ? 1 : Math.min(1, load * 2)
+    for (const j of joints) if (j.leg) j.b.quaternion.slerp(neutral, weight)
+    g.updateMatrixWorld(true)
+    const h = m.head + offset
+    for (let i = 0; i < 4; i++) {
+      const f = feet[i],
+        t = (stridePhase + (i === 1 || i === 2 ? 0.5 : 0)) % 1
+      const u = Math.max(0, 2 * t - 1)
+      const span = (0.25 - t + u * u * (3 - 2 * u)) * period * weight
+      const angle = -span * angular * load
+      // 沼背獸綁定姿勢的腕節到身體中心距離。支撐窗內抵消根位移，另一對足沿弧線換位。
+      target.set(i % 2 ? 0.486 : -0.496, 0, i < 2 ? -0.77 : 0.368)
+      target.z += span * backSpeed
+      target.applyAxisAngle(vertical, -h + angle).add(g.position)
+      pivot.setFromMatrixPosition(f.upper.matrixWorld)
+      tip.setFromMatrixPosition(f.end.matrixWorld)
+      const lift = Math.sin(Math.PI * u) ** 2 * 0.095
+      const height = tip.y + (g.position.y + (i < 2 ? 0.187 : 0.241) - tip.y) * sat(backSpeed) + lift
+      plant(
+        f,
+        pivot,
+        (target.x - tip.x) * weight,
+        (target.z - tip.z) * weight,
+        (height - tip.y) * weight,
+        angle,
+      )
+    }
+  }
   function restore() {
     if (cat) hips.position.copy(localHip)
     skin.geometry = original
@@ -374,7 +441,36 @@ export function bossMotion(T, m, skin) {
       j.end.slerp(j.a, Math.min(b + (1 - b) * preserve, (dt * (j.leg ? 24 : 18)) / Math.max(1e-5, d)))
       rot.copy(j.end)
     }
+    if (!cat) shortSteps(dt, moving, reset, yaw, reverse, speedM)
+    if (!cat && load) {
+      const limit = dt * (backSpeed > 0.2 ? 8 : 8.4)
+      for (const j of joints)
+        if (j.leg) {
+          const turn = j.shown.angleTo(j.b.quaternion)
+          if (turn > limit) j.b.quaternion.slerp(j.shown, 1 - limit / turn)
+        }
+    }
     let h = clearance(floor, 1)
+    // 轉向首格若仍踩著舊掌墊，先消去超出承重範圍的橫向速度，再按新的接觸面交接。
+    if (!cat && load) {
+      let shifted = false
+      for (const f of feet) {
+        if (f.id < 0 || f.h - h > 0.03) continue
+        const dx = f.anchor.x - f.next.x,
+          dz = f.anchor.z - f.next.z
+        const dist = Math.hypot(dx, dz)
+        if (dist < 0.023 || dist > 0.16 || f.next.y - floor(f.next.x, f.next.z) - h > 0.04) continue
+        pivot.setFromMatrixPosition(f.upper.matrixWorld)
+        from.copy(f.next).sub(pivot)
+        to.copy(from)
+        const k = 1 - 0.018 / dist
+        to.x += dx * k
+        to.z += dz * k
+        aimBone(f.upper, from, to)
+        shifted = true
+      }
+      if (shifted) h = clearance(floor, 1)
+    }
     const y =
       hips.matrixWorld.elements[13] * 0.4 +
       chest.matrixWorld.elements[13] * 0.43 +
@@ -424,6 +520,10 @@ export function bossMotion(T, m, skin) {
       dy += (0.002 + lift - h - dy) * retreat
       // 後跳初段先卸重，交接落地時再壓肩。
       dy += 0.049 * Math.sin(retreat * Math.PI)
+    }
+    if (!cat) {
+      if (load) dy = 0.002 - h
+      for (const j of joints) if (j.leg) j.shown.copy(j.b.quaternion)
     }
     g.position.y += dy
     bodyY = y + dy
@@ -478,8 +578,8 @@ function shoreKeys(T, m, tide) {
     const a = marsh.clips.emerge[name],
       pose = bank[name]
     const shallow = tide === 'low' && marsh.shallow[name]
-    if (!a && !pose && !shallow) {
-      if (old && marsh.shallow[name]) {
+    if (!a && !pose && !shallow && !(tide === 'low' && shoreStep[name])) {
+      if (old && (marsh.shallow[name] || shoreStep[name])) {
         t.times = tracks[index].times
         t.values = tracks[index].values
       }
@@ -548,6 +648,25 @@ function shoreKeys(T, m, tide) {
         if (!changed) break
       }
     }
+    // 低潮換掌補償，局部旋轉向量同時降低側滑與垂直衝擊，首尾保留原鍵。
+    const delta = tide === 'low' && shoreStep[name]
+    if (delta)
+      for (let i = 65; i < 120; i++) {
+        const k = (i - 65) * 3
+        const x = delta[k],
+          y = delta[k + 1],
+          z = delta[k + 2]
+        const angle = Math.hypot(x, y, z)
+        if (!angle) continue
+        const half = angle * 0.5,
+          gain = Math.sin(half) / angle
+        q.set(x * gain, y * gain, z * gain, Math.cos(half))
+        base
+          .fromArray(values, 4 * i)
+          .multiply(q)
+          .normalize()
+          .toArray(values, 4 * i)
+      }
     t.times = times
     t.values = values
   }
