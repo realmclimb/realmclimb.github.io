@@ -8,6 +8,8 @@ STRIKE = ('MH_HV', 'MH_THRUST', 'MH_JUDGE', 'MH_REAP', 'MH_SPIN', 'MH_TURN', 'MH
 FREE = ('Spellcast_Shoot', 'Spellcast_Raise', 'Throw', 'Cheer')      # 兩手都照原動作，只把手腕打直
 KEEP = {'Hit_Light': .35, 'Hit_Heavy': .35, 'Dodge_Forward': 0, 'Dodge_Left': .3, 'Dodge_Backward': .3, 'Walking_Backwards': .5, 'Running_Strafe_Left': .5, 'Running_Strafe_Right': .5, 'MH_JUMP_START': .4, 'MH_JUMP_AIR': .4, 'MH_JUMP_LAND': .3, 'Jump_Full_Short': .4, 'Death_A': .5}      # 保留原動作起伏的幾成
 WRIST = {'d': (-18, 19), 'e': (-17, 17)}; BEND = {'b': (10, 145)}      # 含格間內插的餘裕
+# 躍斬自己畫：原片段的右手先從兩腿之間往左下收刀，刀會掃過自己的腿。改成從右側直接舉過頭再劈下
+OWN = {**sh.OWN, 'MH_JUMP': ([(0, *sh.READY), (.2, (-.17, .16, .10), (-.12, .95, -.28)), (.33, (-.13, .12, .23), (-.02, .8, .6)), (.44, (-.08, -.15, .34), (.02, .12, 1)), (.54, (-.08, -.2, .34), (.02, -.02, 1)), (.8, (-.1, -.2, .33), (0, .06, 1)), (1, (-.18, -.2, .26), (-.12, .22, .95))], *sh.WHOLE)}
 COUNT = {**sh.ACT, 'Walking_Backwards': 24, 'Running_Strafe_Left': 16, 'Running_Strafe_Right': 16}
 TUCK = tw.arm(-14, 62, -10, 48, -50, 10, 0)      # 翻滾時兩手張在身側，刀尖朝外，不捲進身體與頭之間
 def HOLD(s): m = mat(rx(-tw.TILT) @ rz(tw.EDGE[s]), PALM * (SIDE[s][1], 1, 1)); return m      # 刀相對手骨，同 plan_tw.HELD
@@ -37,7 +39,7 @@ def make(kit, clip):
         else:
             Q = {}
             for s in 'LR' if clip in FREE else 'R':
-                Q[s], e = straight(kit, F, base, s, clip, edge(s), .01, loop=loop, **sh.CUT.get(clip, {}), path=route(F, s, *sh.OWN[clip]) if clip in sh.OWN else sh.ends(F) if clip in FREE and s == 'R' else None); err = max(err, *e)
+                Q[s], e = straight(kit, F, base, s, clip, edge(s), .01, loop=loop, **sh.CUT.get(clip, {}), path=route(F, s, *OWN[clip]) if clip in OWN else sh.ends(F) if clip in FREE and s == 'R' else None); err = max(err, *e)
                 Q[s] = flat(F, Q[s], s, kit.sex, 1, loop, WRIST)
             if 'L' not in Q:
                 w = tw.rest(0, True)['L']; off = tw.arm(-8, 72, -9, 56, -52, 16, 0) if clip == 'MH_JUMP' else tw.arm(-25, 52, -9, 28, -52, 16, 0)      # 躍斬落地蹲得低，左手抬高，柄尾才不碰小腿
@@ -61,10 +63,14 @@ def add(src, sex, only=None):
     import bake, hashlib
     kit = Kit(src, 'tw', sex); name = 'tw' + sex; head, text = bake.TRACKS.read_text().split('export const tracks = '); T = json.loads(text); t = T[name]; f = bake.HERE.parent / f'{name}.bin'; W = 48 * 2
     size = max(sum(v) + 1 for v in t['ranges'].values()); raw = f.read_bytes(); legs = raw[size * W:]; old = [k for k in t['ranges'] if k not in t.get('extra', [])]; end = max(sum(t['ranges'][k]) + 1 for k in old); raw = bytearray(raw[:end * W]); new = {}; kit.poses = {}
-    for c in only or [*STRIKE, *FREE, *KEEP]:
+    if only:      # 只重算幾段：格數不變，直接換掉原來的列，其餘不動
+        import gs_carry; rows = bytearray(f.read_bytes())
+        for c in only: kit.poses['up:' + c], e = make(kit, c); a = bake.rows(kit, 'up:' + c, ['trial-right', 'trial-left'])[0]; at, n = t['ranges']['up:' + c]; assert len(a) == n + 1; rows[at * W:(at + n + 1) * W] = np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes(); print(name, c, '誤差', round(float(e), 3), flush=True)
+        f.write_bytes(rows); t['v'] = hashlib.sha256(rows).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); return
+    for c in [*STRIKE, *FREE, *KEEP]:
         if c not in kit.clips.raw: print('沒有', c); continue
         kit.poses['up:' + c], e = make(kit, c); a, h = bake.rows(kit, 'up:' + c, ['trial-right', 'trial-left']); new['up:' + c] = [end, len(a) - 1]; end += len(a); raw += np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes(); print(name, c, '誤差', round(float(e), 3), flush=True)
-    t['ranges'] = {**{k: t['ranges'][k] for k in old}, **new}; t['hold'] = {**{k: t['hold'][k] for k in old}, **{k: [[0, 'R'], [0, 'L']] for k in new}}; t['extra'] = list(new); import gs_carry; t['torso'] = gs_carry.torso_of(kit, t['ranges']); raw = bytes(raw) + legs; f.write_bytes(raw); t['v'] = hashlib.sha256(raw).hexdigest()[:10]
+    t['ranges'] = {**{k: t['ranges'][k] for k in old}, **new}; t['hold'] = {**{k: t['hold'][k] for k in old}, **{k: [[0, 'R'], [0, 'L']] for k in new}}; t['extra'] = list(new); import gs_carry; t['torso'] = gs_carry.torso_of(kit, t['ranges']); t['head'] = {'m': .31, 'f': .35}[sex]; raw = bytes(raw) + legs; f.write_bytes(raw); t['v'] = hashlib.sha256(raw).hexdigest()[:10]
     bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
 
 

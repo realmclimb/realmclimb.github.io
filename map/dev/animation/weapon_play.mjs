@@ -306,15 +306,17 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   const outer = [V(), V()], DAGGER = [-0.07, 0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.5].map((z) => V().set(0, 0, z))
   function spread(busy, dt) {
     chest.updateWorldMatrix(true, true)
-    const size = chest.matrixWorld.getMaxScaleOnAxis(), turn = chest.getWorldQuaternion(Q()), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.012] })
+    const size = chest.matrixWorld.getMaxScaleOnAxis(), turn = chest.getWorldQuaternion(Q()), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.03, true] })
+    const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), top = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), low = bones.Spine.getWorldPosition(V())
+    L.push([top, up.multiplyScalar(0.24 * size), clip.head], [low, bones.Neck.getWorldPosition(V()).sub(low), 0.15])
     gear.forEach((g) => {
       const i = g.side === 'L' ? 0 : 1, hand = hands[g.side], want = V(), side = i ? -1 : 1
       if (busy && g.on === g.side) {
         const pts = DAGGER.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hand.matrixWorld)), way = V().set(0.75 * side, 0.3, 0.6).normalize().applyQuaternion(turn)
-        for (let k = 0; k < 6; k++) if (!L.map((l) => push(pts, want, ...l, size, way)).some(Boolean)) break
+        for (let k = 0; k < 6; k++) if (!L.map(([lo, d, r, leg]) => push(pts, want, lo, d, r, size, leg && way)).some(Boolean)) break
       }
       want.clampLength(0, 0.15 * size).applyQuaternion(turn.clone().invert())
-      const gap = want.sub(outer[i]), far = gap.length(), most = (busy ? 3.6 : 1) * size * dt
+      const gap = want.sub(outer[i]), far = gap.length(), most = (busy ? 5.5 : 1) * size * dt
       outer[i].addScaledVector(gap, far <= most ? 1 : most / far)
       if (outer[i].lengthSq() > 1e-8) shift(arms.slice(4 * i, 4 * i + 4), outer[i].clone().applyQuaternion(turn), i ? 1 : -1)
     })
@@ -383,7 +385,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         arms.forEach((bone, j) => {
           vec(q1.copy(shown[j]).multiply(aim(key, u - du, j, Q()).invert()), gap[j])
           vec(q1.copy(last[j]).multiply(aim(key, u - 2 * du, j, Q()).invert()), vel)
-          drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, 22)
+          drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, twin && swing(id) && !/MH_A\d/.test(id) ? 6 : 22)
         })
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
         start[0] = close[0]; start[1] = close[1]
@@ -453,7 +455,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       }
     }
     if (pair) spare(dt, fresh)
-    if (twin && LEGS.length && !fresh) spread(p === 1 && /^up:/.test(id) && !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id), dt)
+    if (twin && LEGS.length === 5 && bones.Head && !fresh) spread(p === 1 && /^up:/.test(id) && (still || !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id)), dt)
     chest.updateWorldMatrix(true, true)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
