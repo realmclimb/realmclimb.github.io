@@ -1,7 +1,7 @@
 from pathlib import Path
 import numpy as np,json
-from scipy.ndimage import binary_fill_holes
-from itertools import permutations
+from profile_test import raster
+from form import rocks,limits,sites,planes
 out=Path(__file__).resolve().parents[2]/'docs/weapon_refs/iron_vein'
 def load(name):
     doc=json.loads((out/(name+'.json')).read_text())
@@ -10,97 +10,82 @@ def load(name):
         b=doc['bufferViews'][i]
         return np.frombuffer(data,dt,b['byteLength']//np.dtype(dt).itemsize,b['byteOffset']).reshape(-1,n)
     tri=(buf(0,'<i2',4)[:,:3]*doc['nodes'][0]['scale'])[buf(3,'<u2',3)]
+    parts={k:tri[i:i+n] for k,(i,n) in doc['meshes'][0]['extras']['parts'].items()}
+    assert sum(map(len,parts.values()))==len(tri)
+    for k,t in parts.items():check(t)
+    return parts
+def check(tri):
     e=np.vstack([tri[:,[i,(i+1)%3]] for i in range(3)])
     directed,count=np.unique(e.reshape(-1,6),axis=0,return_counts=True)
     assert count.max()==1 and np.array_equal(directed,np.unique(e[:,::-1].reshape(-1,6),axis=0))
     a,b,c=tri.transpose(1,0,2)
     assert (np.linalg.norm(np.cross(b-a,c-a),axis=1)>1.e-10).all()
-    return tri
-# Triangle vs cell separating-axis test. Only intersected cells plus solid
-# interiors are covered. Each boundary cell has diagonal under 8 cm.
-lo=np.array([-1.60,-.80,-.95]);hi=np.array([1.6,1.55,.95])
-size=np.ceil((hi-lo)/.045).astype(int)
-step=(hi-lo)/size
-def voxels(tri):
-    M=np.zeros(size,bool)
-    for t in (tri-lo)/step:
-        a=np.maximum(0,np.floor(t.min(0)-1.e-8).astype(int))
-        b=np.minimum(size,np.ceil(t.max(0)+1.e-8).astype(int))
-        e=t-np.roll(t,1,0)
-        axes=np.vstack([np.cross(e[0],e[1]),np.cross(e[:,None],np.eye(3)).reshape(-1,3)])
-        span=t@axes.T
-        radius=.5*abs(axes).sum(1)+1.e-8
-        pos=np.indices(b-a).reshape(3,-1).T+a
-        q=(pos+.5)@axes.T
-        ok=((q>=span.min(0)-radius)&(q<=span.max(0)+radius)).all(1)
-        M[tuple(pos[ok].T)]=True
-    return binary_fill_holes(M)
-def boxes(M):
-    # Run-length encode then fuse matching spans across the other two axes.
-    def grow(order):
-        m=M.transpose(order)
-        merged=[];prev={}
-        for i,slab in enumerate(m):
-            rows=[];prior={}
-            for j,row in enumerate(slab):
-                edges=np.flatnonzero(np.diff(np.r_[False,row,False])).reshape(-1,2)
-                state={}
-                for k,l in edges:
-                    if (k,l) in prior:
-                        box=prior[k,l];box[4]+=1
-                    else:
-                        box=[i,j,k,i+1,j+1,l];rows.append(box)
-                    state[k,l]=box
-                prior=state
-            cur={}
-            for b in rows:
-                key=(*b[1:3],*b[4:])
-                if key in prev:b=prev[key];b[3]+=1
-                else:merged.append(b)
-                cur[key]=b
-            prev=cur
-        return np.array(merged).reshape(-1,2,3)[:,:,np.argsort(order)]
-    chosen=min((grow(p) for p in permutations(range(3))),key=len)
-    check=np.zeros_like(M)
-    for a,b in chosen:check[tuple(slice(u,v) for u,v in zip(a,b))]=1
-    assert np.array_equal(check,M)
-    return np.round(lo+step*chosen,5).reshape(-1,6).tolist()
-def ray(t,x,y):
-    a,b,c=t.transpose(1,0,2)
-    u=b-a;v=c-a;det=u[:,0]*v[:,1]-v[:,0]*u[:,1]
-    det[abs(det)<1e-10]=np.nan
-    s=((x-a[:,0])*v[:,1]-(y-a[:,1])*v[:,0])/det
-    q=((y-a[:,1])*u[:,0]-(x-a[:,0])*u[:,1])/det
-    return (a[:,2]+u[:,2]*s+v[:,2]*q)[(s>=0)&(q>=0)&(s+q<=1)].max(initial=-9)
-if __name__=='__main__':
-    info={}
-    for name,limit in zip(['VN1','VN1m','VN1f','VN1o','VN1om','VN1of','VN1p'],[7000,2200,500,2500,800,200,600]):
-        t=load(name);assert len(t)<=limit
-        info[name]=dict(triangles=len(t),min=t.min((0,1)).round(4).tolist(),max=t.max((0,1)).round(4).tolist())
-        print(name,len(t),flush=True)
-    t,u=load('VN1'),load('VN1o')
-    from form import cache,sites,datum
-    from profile_test import outline
-    for suffix in ('','m','f'):
-        a=np.load(cache/('scale'+suffix+'.npz'))
-        rock,ore=load('VN1'+suffix),load('VN1o'+suffix)
-        rays=[]
-        for U,V in sites:
-            x,y,z=np.array([(U-330)*3.2/630,(345-V)*1.55/329,datum(V)])*a['s']+a['offset']
-            depth=z-ray(rock,x,y);rise=ray(ore,x,y)-z
-            assert .15<=depth<=.25 and .06<=rise<=.12
-            rays.append(np.round([x,y,z,depth,rise],5).tolist())
-        info['VN1'+suffix]['samplesXYZDepthRise']=rays
-        widths=outline(rock,ore)
-        assert max(widths.values())==0
-        info['VN1'+suffix]['profileDelta']=widths
-        print(suffix,'profile OK',flush=True)
-    info['texturesBytes']=sum(p.stat().st_size for p in out.glob('VN1_*.jpg'))
-    assert info['texturesBytes']<=1200000
-    body=voxels(t);add=voxels(u)&~body
-    solid=boxes(body);iron=boxes(add)
-    print(len(solid),len(iron),np.linalg.norm(step))
-    assert np.linalg.norm(step)+.00002<.08
-    doc=dict(unit='m',format=['minX','minY','minZ','maxX','maxY','maxZ'],cell=step.tolist(),VN1=solid,VN1o=iron)
-    (out/'collision.json').write_text(json.dumps(doc,separators=(',',':')))
-    (out/'metrics.json').write_text(json.dumps(info,indent=2))
+from scipy.optimize import linprog
+def graph(p):
+ limits={k:(t.min((0,1)),t.max((0,1))) for k,t in p.items()}
+ eq={k:planes(t) for k,t in p.items()}
+ adj={k:set() for k in p}
+ for i,(k,(lo,hi)) in enumerate(limits.items()):
+    for j,(l,(a,b)) in enumerate(limits.items()):
+        if i<=j or (lo>b).any() or (hi<a).any():continue
+        e=np.vstack([eq[k],eq[l]])
+        if linprog([0]*3,A_ub=e[:,:3],b_ub=-e[:,3],bounds=(None,None)).success:
+            adj[k].add(l);adj[l].add(k)
+ return adj
+def connected(p):
+    a=graph(p)
+    s={'A'}
+    for _ in range(len(a)):s|=set.union(*(a[k] for k in s))
+    assert s==set(p),set(p)-s
+
+def audit(p):
+    report={}
+    for i,neighbor in enumerate('DBAAE'):
+        label='N'+str(i+1)
+        t=p[label]
+        x,y=t.min((0,1))[:2]
+        X,Y=t.max((0,1))[:2]
+        assert np.allclose([x,X,y,Y],sites[i])
+        extent=np.ceil([(X-x)*1000,(Y-y)*1000]).astype(int)+1
+        z=raster(t,x,y,.001,extent)
+        visible=z>-1
+        for k,T in p.items():
+            if k==label:continue
+            a=T.min((0,1));b=T.max((0,1))
+            if a[0]>=X or a[1]>=Y or b[0]<=x or b[1]<=y:continue
+            hide=(raster(T,x,y,.001,extent)>z)&visible
+            assert not hide.any(),(label,k,hide.sum())
+        delta=t[:,:,2].max()-p[neighbor][:,:,2].max()
+        assert .06<=delta<=.12
+        report[label]=dict(samples=int(visible.sum()),hidden=0,relativeTo=neighbor,advance_mm=round(delta*1000))
+    return report
+
+metrics={}
+for suffix,budget,cap in [('',7000,2500),('m',2200,800),('f',500,200)]:
+    body=load('VN1'+suffix)
+    ore=load('VN1o'+suffix)
+    connected(body)
+    connected({**body,**ore})
+    a,b=[sum(map(len,s.values())) for s in (body,ore)]
+    assert a<=budget and b<=cap
+    metrics['VN1'+suffix]=dict(body=a,ore=b,front=audit({**body,**ore}))
+    print(suffix,a,b,flush=True)
+metrics['VN1p']=sum(map(len,load('VN1p').values()))
+metrics['jpgBytes']=sum(f.stat().st_size for f in out.glob('VN1_*.jpg'))
+assert metrics['jpgBytes']<=1200000
+(out/'metrics.json').write_text(json.dumps(metrics,indent=2)+'\n')
+# The upper rear block also covers the otherwise exposed central core.
+boxes={k:limits(v).reshape(-1).tolist() for k,v in rocks.items() if k!='I'}
+boxes['H3'][1]=-.8
+boxes['H3'][5]=.39
+for suffix in ('','m','f'):
+    p=load('VN1'+suffix)
+    xyz=np.vstack(list(p.values())).reshape(-1,3)
+    covered=np.zeros(len(xyz),bool)
+    for row in boxes.values():
+        lo,hi=np.array(row).reshape(2,3)
+        covered|=((xyz>=lo-.00005)&(xyz<=hi+.00005)).all(1)
+    assert covered.all(),xyz[~covered][:3]
+collision=dict(unit='m',format=['minX','minY','minZ','maxX','maxY','maxZ'],
+               labels=list(boxes),VN1=list(boxes.values()))
+(out/'collision.json').write_text(json.dumps(collision,indent=2)+'\n')

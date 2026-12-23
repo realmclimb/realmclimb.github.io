@@ -12,7 +12,7 @@ for name in ('VN1','VN1m','VN1f','VN1o','VN1om','VN1of','VN1p'):
     mesh.update()
     normals=np.empty(len(mesh.polygons)*3,dtype='f')
     mesh.polygons.foreach_get('normal',normals)
-    n=np.repeat(normals.reshape(-1,3),3,axis=0)
+    n=a["norm"].reshape(-1,3)
     assert np.min(np.linalg.norm(n,axis=1))>.98
     data=bytearray();acc=[];views=[]
     def put(arr,typ,ct,unit=False):
@@ -29,6 +29,6 @@ for name in ('VN1','VN1m','VN1f','VN1o','VN1om','VN1of','VN1p'):
     put(np.rint(a['uv'].reshape(-1,2)*65535).astype('<u2'),'VEC2',5123,True)
     put(np.arange(len(pts),dtype='<u2'),'SCALAR',5123)
     mat=dict(pbrMetallicRoughness=dict(baseColorTexture=dict(index=0),metallicRoughnessTexture=dict(index=2)),normalTexture=dict(index=1,scale=.69))
-    doc=dict(asset=dict(version='2.0',generator='Blender / Astra'),extensionsUsed=['KHR_mesh_quantization'],extensionsRequired=['KHR_mesh_quantization'],scene=0,scenes=[dict(nodes=[0])],nodes=[dict(mesh=0,name=name,scale=[.0001]*3)],meshes=[dict(primitives=[dict(attributes=dict(POSITION=0,NORMAL=1,TEXCOORD_0=2),indices=3,material=0)])],buffers=[dict(byteLength=len(data),uri=name+'.bin')],bufferViews=views,accessors=acc,materials=[mat],images=[dict(uri='VN1_'+k+'.jpg') for k in ('0','n','mr')],textures=[dict(source=i) for i in range(3)])
+    doc=dict(asset=dict(version='2.0',generator='Blender / Astra'),extensionsUsed=['KHR_mesh_quantization'],extensionsRequired=['KHR_mesh_quantization'],scene=0,scenes=[dict(nodes=[0])],nodes=[dict(mesh=0,name=name,scale=[.0001]*3)],meshes=[dict(extras=dict(parts=json.loads(str(a["spans"]))),primitives=[dict(attributes=dict(POSITION=0,NORMAL=1,TEXCOORD_0=2),indices=3,material=0)])],buffers=[dict(byteLength=len(data),uri=name+'.bin')],bufferViews=views,accessors=acc,materials=[mat],images=[dict(uri='VN1_'+k+'.jpg') for k in ('0','n','mr')],textures=[dict(source=i) for i in range(3)])
     (out/(name+'.json')).write_text(json.dumps(doc,separators=(',',':')))
     (out/(name+'.bin')).write_bytes(data)

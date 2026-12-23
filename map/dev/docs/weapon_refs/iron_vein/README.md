@@ -1,26 +1,23 @@
-# VN1 鐵礦脈
+# VN1 鐵礦脈第二版
 
-[正面](compare-front.jpg) · [背面](compare-back.jpg) · [左側](compare-left.jpg) · [右側](compare-right.jpg) · [採空](compare-empty.jpg) · [夜間](night.jpg) · [掉落物](compare-pickup.jpg)
+單位公尺，+Y 朝上、+Z 朝正面。原點在地面中央，寬 3.2、深 1.9，Y 從 −0.8 到 1.55。VN1 和 VN1o 共用變換，採空只隱藏 VN1o。中、遠景分別加 m、f。VN1p 為 25 公分掉落物。各網格 extras.parts 的數值為起始三角形及數量。
 
-使用 [ref.jpg](ref.jpg) 的滿礦與採空圖描出分支、岩脊和局部取色，參照 [stone.jpg](stone.jpg) 補背面及側面。原畫沒有背面，背面並排圖左欄只作材質參考。左右兩側共用定稿唯一的側視圖。地面為檢查用遮板，沒有草或土坡網格。
+13 顆岩石各自封閉，近模以 14～18 個支撐面切出岩形，再做兩段倒角。色圖使用 ref.jpg 局部石紋、礦石與鏽土，去掉低頻照明後以方塊投影烘焙。一般岩面以 RGB 118、100、84 為底，再加磨邊、接觸陰影及約 4.5 公分的鏽染。銀灰切面高光已寫入色圖。三張 1024 貼圖共用，_0 為 sRGB，_n 為切線法線，_mr 綠通道為粗糙度、藍通道為金屬度。中景省略細粒，遠景另省略碎鏽土。
 
-* Y 朝上，正面 +Z。原點放在地表中心，岩體包圍盒從 (−1.6, −0.8, −0.95) 到 (1.6, 1.55, 0.95) m，包含埋入地下的 80 cm。
-* 同階兩件共用變換。近、中、遠分別載入 VN1／VN1o、VN1m／VN1om、VN1f／VN1of，採空只隱藏後者。VN1p 寬 25 cm，584 三角形。模型用外接 BIN 的 glTF JSON，讀取 KHR_mesh_quantization 及節點縮放。
-* 共用 1024² 的 VN1_0.jpg、VN1_n.jpg、VN1_mr.jpg，合計 579,234 bytes。顏色為 sRGB，法線及材質資料為線性。G 為粗糙度，B 為金屬度，沒有自發光。使用 Three.js GLTFLoader 的標準材質算圖，尚未接入遊戲。
-* [collision.json](collision.json) 單位 m，欄位為 minX、minY、minZ、maxX、maxY、maxZ。VN1 的 1,355 盒常駐，VN1o 的 198 盒與礦瘤一起停用。不含半徑。建議先以總包圍盒、分區或空間索引篩選。盒數多，尚未實測遊戲內耗時。
-* 碰撞依近模逐三角面與格子作分離軸檢查，封閉內部填實，合併後再驗格子聯集。每個邊界格與模型相交，格對角線 7.68 cm。這是近模實心占用的外擴上限，未保證小於格距的凹縫均能通行。中遠模用於顯示。
-* [量測](metrics.json) 從輸出 BIN 驗證封閉邊及面數。每階在九個礦瘤中心以 +Z 為正量測，相對未刻槽的斜面，記錄 X、Y、基準 Z、凹深和凸高，單位 m。斜面以原畫高度座標定義於 form.py 的 datum，經 mesh.py 的縮放與平移。三階合計深 18.00～22.14 cm，凸 6.26～11.35 cm。這是中心值，邊緣自然收回。profileDelta 是各主軸正投影每 1 mm 掃描的外緣增量，三階均為 0。斜視會看見礦瘤凸出，未驗所有透視機位。
-* 與定稿相比，兩側礦瘤被外側岩塊擋得較多，背面裂隙形狀來自自行補畫的走向。低模會捨去部分細稜。
+collision.json 的 VN1 是 12 個固定軸對齊盒。H3 的盒子延伸到心岩 I，其他外岩各一盒。檢查三階岩體頂點覆蓋，不含可採的礦瘤。斜面和轉角有保守外擴，未保證每一點都在 8 公分內。
+
+verify.py 讀回量化網格，驗證閉合、三角形、各部件凸包相交的連通性、三階正面每毫米取樣遮擋與前緣。前突是 N1～N5 最大 Z 分別減 D、B、A、A、E 最大 Z，並非逐點間距。詳見 metrics.json。
 
 ## 重建
 
-在 map/dev/tools/iron_vein 使用 Python、NumPy、SciPy、Pillow、fast-simplification、Blender 4.3.2、Node.js、three@0.128.0、Playwright、Chromium、DejaVu Sans。暫存資料寫入 /tmp/vn1。
+在 map/dev/tools/iron_vein 執行。使用 NumPy、SciPy、Pillow、Blender 4.3、Three.js r128、Playwright 和系統 Chromium。中間檔放在 /tmp/vn1。
 
 ```sh
-python mesh.py
-python bake_vein.py
+OPENBLAS_NUM_THREADS=1 python bake_vein.py
 blender -b -t 3 --python-exit-code 1 -P export.py
 python verify.py
 node views.cjs
 python plates.py
 ```
+
+預覽使用 Three.js 獨立場景。定稿無背面及左斜視圖，兩張並排都以正面供比對。six-metres.jpg 的相機設於 (0,1.6,6)，看向 (0,0.73,0)，垂直視角 24°。

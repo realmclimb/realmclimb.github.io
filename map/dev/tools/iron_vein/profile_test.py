@@ -1,27 +1,19 @@
-from verify import *
-def limits(t,a,b):
-    # Maximum projected extent per scanline, linear triangle edge intersections.
-    l=np.full(3401,-9.)
-    t=t*np.array([1,1,1])
-    for i in range(3):
-        p=t[:,i];q=t[:,(i+1)%3]
-        for x,y in zip(np.where((p[:,a]<q[:,a])[:,None],p,q),np.where((p[:,a]<q[:,a])[:,None],q,p)):
-            if x[a]==y[a]:continue
-            j=int(np.ceil(x[a]*1000))+1700;k=int(np.floor(y[a]*1000))+1701
-            h=x[b]+((np.arange(j,k)-1700)*.001-x[a])*(y[b]-x[b])/(y[a]-x[a])
-            l[j:k]=np.maximum(l[j:k],h)
-    return l
-def outline(t,u):
-    result={}
-    for a,b in [(0,1),(2,1),(1,2),(1,0),(0,2),(2,0)]:
-        for s in [-1,1]:
-            v=np.ones(3);v[b]=s
-            r=limits(t*v,a,b);m=limits(u*v,a,b)
-            gap=np.maximum(0,m-r)
-            if b==1 and s<0:continue
-            result[str((a,b,s))]=round(float(gap.max()),4)
-    return result
-if __name__=='__main__':
-    for s in ['','m','f']:
-        t=load('VN1'+s);u=load('VN1o'+s)
-        print(s,outline(t,u),flush=True)
+import numpy as np
+def raster(tri,x,y,px,extent):
+    X,Y=extent
+    G=np.full((Y,X),-10.)
+    t=tri.copy()
+    t[:,:,:2]=(t[:,:,:2]-[x,y])/px
+    for v in t:
+        a,b,c=v;u=b-a;w=c-a;det=u[0]*w[1]-u[1]*w[0]
+        if abs(det)<1e-9:continue
+        i,j=np.maximum(np.ceil(v[:,:2].min(0)).astype(int),0)
+        r,s=np.minimum(np.floor(v[:,:2].max(0)).astype(int),[X-1,Y-1])
+        if i>r or j>s:continue
+        q,p=np.ogrid[j:s+1,i:r+1]
+        e=((p-a[0])*w[1]-(q-a[1])*w[0])/det
+        f=((q-a[1])*u[0]-(p-a[0])*u[1])/det
+        m=(e>=-1e-9)&(f>=-1e-9)&(e+f<1.000000001)
+        cell=G[j:s+1,i:r+1];val=a[2]+e*u[2]+f*w[2]
+        cell[m]=np.maximum(cell[m],val[m])
+    return G
