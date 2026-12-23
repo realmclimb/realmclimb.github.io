@@ -1,9 +1,10 @@
 import { ease } from './timing.mjs'
 // 四腳獸最後一道：前面各層（步態、換步、撲擊、蹄步、收尾）各自解完腿之後，統一守兩條規則。
 //   1 會動的腳不貼地：掌底離地不到兩公分、又在往旁邊或前後移的那隻腳，屈膝抬起兩公分跨過去。真的踩著（沒在移）的腳完全不動。
-//   2 任何一節腿骨，一格（六十分之一秒）最多轉 35 度（衝刺踩著的蹄 40 度），膝蓋彎的方向用身體座標記住，伸直再彎回來不會翻面。
+//   2 任何一節腿骨，一格（六十分之一秒）最多轉 35 度（鹿羊衝刺也一樣），膝蓋彎的方向用身體座標記住，伸直再彎回來不會翻面。
 // 只改這一格的畫面，下一格取樣前整組還原；不碰位移、命中與判定。
 const CLEAR = 0.022,
+  NEAR = 0.026,
   TURN = (34.8 * Math.PI) / 180
 export function footGuard(T, m, skin) {
   const { bones, boneInverses } = skin.skeleton,
@@ -23,7 +24,7 @@ export function footGuard(T, m, skin) {
     }
     if (!list.length) continue
     // 掌、趾、爪的外皮按小格各取離中心最遠的一點。只取掌底的話，掌歪著時爪尖已經刮到地還以為離地五公分
-    const mid = list.reduce((q, o) => q.add(o[1]), V()).divideScalar(list.length), size = Math.max(...list.map((o) => o[1].distanceTo(mid))) * 0.2, cells = new Map()
+    const mid = list.reduce((q, o) => q.add(o[1]), V()).divideScalar(list.length), size = Math.max(...list.map((o) => o[1].distanceTo(mid))) * 0.12, cells = new Map()
     for (const o of list) {
       const key = ['x', 'y', 'z'].map((k) => Math.floor(o[1][k] / size)).join(), had = cells.get(key)
       if (!had || o[1].distanceToSquared(mid) > had[1].distanceToSquared(mid)) cells.set(key, o)
@@ -44,10 +45,11 @@ export function footGuard(T, m, skin) {
     const chain = []
     for (let b = end; b && /^(front|rear|clavicle)/.test(b.name); b = b.parent) chain.unshift(b)
     end.traverse((o) => o !== end && o.isBone && /^(front|rear)/.test(o.name) && chain.push(o))
-    legs.push({ hip, knee, end, points, up: 0, was: 0, side: null, joints: chain.map((b) => ({ b, raw: Q(), last: Q() })) })
+    legs.push({ hip, knee, end, points, up: 0, top: 0, sway: 0, vx: 0, vz: 0, age: 0, low: 0, x: 0, z: 0, sx: 0, sz: 0, on: false, down: false, over: 0, step: null, side: null, joints: chain.map((b) => ({ b, raw: Q(), last: Q(), before: Q(), held: Q() })) })
   }
   const a = V(), b = V(), c = V(), dir = V(), pole = V(), v = V(), w = V(), inv = Q(), spin = Q(), keep = Q()
-  let seen = -2, applied = false
+  const at = V(), slide = V(), shift = V()
+  let seen = -2, applied = false, slow = false, pace = 0, drop = 0, sink = 0, want = 0
   function read(f, ground, seed) {
     let low = Infinity, n = 0
     for (const o of f.points) {
@@ -57,15 +59,21 @@ export function footGuard(T, m, skin) {
       low = Math.min(low, o.h)
     }
     // 只看貼近地面的那一圈皮有沒有在橫移，掌背、踝轉動不算
-    f.move = 0
+    f.move = f.mx = f.mz = 0
     if (!seed)
       for (const o of f.points)
         if (o.h < low + 0.025) {
-          f.move += Math.hypot(o.now.x - o.last.x, o.now.z - o.last.z)
+          const x = o.now.x - o.last.x, z = o.now.z - o.last.z
+          f.move += Math.hypot(x, z)
+          f.mx += x
+          f.mz += z
           n++
         }
-    f.move /= Math.max(1, n)
-    return low
+    n = Math.max(1, n)
+    f.move /= n
+    f.mx /= n
+    f.mz /= n
+    return (f.low = low)
   }
   function aim(o, from, to) {
     o.parent.getWorldQuaternion(inv).invert()
@@ -74,7 +82,7 @@ export function footGuard(T, m, skin) {
     o.updateMatrixWorld(true)
   }
   // 掌的朝向不變，髖、膝縮短把掌提高
-  function raise(f, up) {
+  function raise(f, up, ox = 0, oz = 0) {
     a.setFromMatrixPosition(f.hip.matrixWorld)
     b.setFromMatrixPosition(f.knee.matrixWorld)
     c.setFromMatrixPosition(f.end.matrixWorld)
@@ -89,7 +97,7 @@ export function footGuard(T, m, skin) {
     if (!f.side) f.side = w.clone()
     const wrong = w.dot(f.side) < 0 // 膝蓋彎到另一邊去了
     if (!wrong) f.side.lerp(w, 0.3 * bent * bent).normalize()
-    if (up <= 0 && !wrong) return
+    if (Math.abs(up) + Math.abs(ox) + Math.abs(oz) < 3e-4 && !wrong) return
     if (wrong || bent < 0.5) {
       const size = pole.length()
       pole.copy(f.side).applyQuaternion(m.g.quaternion).multiplyScalar(Math.max(size, 0.02 * l))
@@ -97,7 +105,10 @@ export function footGuard(T, m, skin) {
       if (wrong) up = Math.max(up, 0.004)
     }
     c.y += up
+    c.x += ox
+    c.z += oz
     dir.subVectors(c, a)
+    f.over = dir.length() - (l + n) * 0.998 // 腿伸直了還差多少
     const len = Math.max(Math.abs(l - n) + 1e-4, Math.min(l + n - 1e-4, dir.length()))
     dir.normalize()
     pole.addScaledVector(dir, -pole.dot(dir))
@@ -113,9 +124,13 @@ export function footGuard(T, m, skin) {
   function restore() {
     if (!applied) return
     for (const f of legs) for (const j of f.joints) j.b.quaternion.copy(j.raw)
+    m.g.children[0].position.y += drop / m.g.scale.y
+    m.g.children[0].position.sub(shift)
     applied = false
   }
   function limit(f, max) {
+    // 一秒只畫二、三十格的電腦，一格的上限本來就有七、八十度，擋不到什麼，卻會把踩著的腳拖著滑，所以不限
+    if (slow) return false
     let cut = false
     for (const j of f.joints) {
       const d = j.b.quaternion.angleTo(j.last)
@@ -124,42 +139,240 @@ export function footGuard(T, m, skin) {
     if (cut) f.joints[0].b.updateMatrixWorld(true)
     return cut
   }
+  // 起一步：從現在踩的地方抬、跨、落到原動作要的位置，並多跨一點，落地後才有餘地讓身體繼續走
+  function start(f, len, s) {
+    f.on = false
+    f.step = { u: 0, k: 1, n: Math.max(5, Math.min(10, len / 0.01)), x: f.x, z: f.z, y: f.up, h: Math.min(0.05, 0.026 + len * 0.3) }
+  }
   function show(dt, frame, floor) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
-      // 野鹿、岩羊出招時四蹄由 hoof_charge.mjs 逐格鎖地，這裡只看轉角
-      own = (m.sp === 'deer' || m.sp === 'ibex') && (m.cb.st === 'wind' || m.cb.st === 'strike' || m.cb.st === 'recover')
+      // 野鹿、岩羊出手時四蹄由 hoof_charge.mjs 逐格鎖地，這裡只看轉角
+      own = (m.sp === 'deer' || m.sp === 'ibex') && m.cb.st === 'strike'
     seen = frame
+    slow = s > 1.2
     const deck = Math.abs(m.y - floor(m.g.position.x, m.g.position.z)) > 0.04
     const ground = m.rig?.floor || (deck ? () => m.y : floor)
+    // 該撐著卻四腳都離地：把身體放低讓最近的腳踩到，像彈簧一樣慢慢下、慢慢回，不一格頂上頂下
+    if (fresh || dead || own) want = 0
+    if (fresh) drop = sink = 0
+    const pull = (want - drop) * 0.3 - sink
+    sink += Math.max(-0.006, Math.min(0.006, pull)) * s
+    drop = Math.max(-0.05, Math.min(0.08, drop + sink * s))
+    m.g.children[0].position.y -= drop / m.g.scale.y
     m.g.updateMatrixWorld(true)
     applied = true
+    const g = m.g.position, v = fresh ? 0 : Math.hypot(g.x - at.x, g.z - at.z) / dt
+    pace = fresh ? v : pace + (v - pace) * Math.min(1, 0.25 * s)
+    at.copy(g)
+    let n = 0
     for (const f of legs) {
-      for (const j of f.joints) j.raw.copy(j.b.quaternion)
-      if (dead) f.up = 0
-      else if (own) {
-        f.up = 0
-        f.was = read(f, ground, fresh)
-        if (!fresh) limit(f, 1.15 * TURN * s)
-      } else {
-        // 先限一次轉角再看掌有沒有在貼地移動，不然抬起來的那兩公分又被限速吃回去
-        let low = read(f, ground, fresh)
-        // 踩穩了沒在移，或是剛從半空踩下來的那一格
-        const land = low < 0.012 && f.was > 0.03, held = land || (low < 0.012 && f.move / s < 0.011)
-        f.was = low
-        // 本來就踩得好好的腳不預先限，不然角度追不上、反而把它拖著走
-        if (!fresh && !held && limit(f, 0.72 * TURN * s)) low = read(f, ground, fresh)
-        // 一格移不到一公分半的當作踩著
-        const goal = !land && low < CLEAR ? CLEAR * ease((f.move / s - 0.011) / 0.011) - low : 0
-        f.up = fresh ? 0 : Math.max(0, goal, f.up - 0.011 * s)
-        raise(f, f.up > 5e-4 ? f.up : 0)
-        // 每秒十四公尺衝刺時踩著的那隻蹄，腿本來就要一格轉三十八度才跟得上地面；硬限會把蹄拖著滑六公分
-        if (!fresh) limit(f, (held && m.cb.st === 'strike' ? 1.15 : 1) * TURN * s)
-      }
-      for (const j of f.joints) j.last.copy(j.b.quaternion)
-      f.joints[0].b.updateMatrixWorld(true)
+      for (const j of f.joints) j.raw.copy(j.b.quaternion), j.before.copy(j.last)
       read(f, ground, fresh)
-      for (const o of f.points) o.last.copy(o.now)
+      f.top = f.low
+      // 原動作自己這一格移了多少（扣掉上一格我們加的位移）
+      f.dx = fresh ? 0 : f.mx + f.x
+      f.dz = fresh ? 0 : f.mz + f.z
+      f.sx += (f.dx / s - f.sx) * Math.min(1, 0.3 * s)
+      f.sz += (f.dz / s - f.sz) * Math.min(1, 0.3 * s)
+      if (fresh || dead) f.x = f.z = f.up = 0
+      if (fresh || dead || own) (f.sx = f.sz = 0), (f.step = null), (f.down = false), (f.on = f.low < 0.012)
+      // 剛踩下不到七格就又被原動作提起來的，先撐滿
+      if (f.on && !f.step && f.age < 7 && pace < 3.5 && f.low > NEAR && f.low < 0.07) f.down = true
+      if (f.down && (f.low < NEAR || f.low > 0.11)) f.down = false
+      if (f.on && !f.step && (f.low < NEAR || f.down)) n++
     }
+    if (!dead && !own && !fresh) plan(s, n)
+    for (const f of legs) {
+      const held = f.on
+      f.px = f.end.matrixWorld.elements[12]
+      f.pz = f.end.matrixWorld.elements[14]
+      if (!dead && !fresh) {
+        // 鹿羊出招接手的頭幾格，把原本搬開的一點點慢慢還回去，不一格彈回
+        if (own) (fade(f, s), (f.up -= Math.max(-0.012 * s, Math.min(0.012 * s, f.up))))
+        raise(f, f.up, f.x, f.z)
+        pole.setFromMatrixPosition(f.end.matrixWorld)
+        const cut = limit(f, TURN * s), now = f.end.matrixWorld.elements
+        let short = Math.max(cut ? pole.distanceTo(c.setFromMatrixPosition(f.end.matrixWorld)) : 0, held && !own ? Math.hypot(now[12] - f.px - f.x, now[14] - f.pz - f.z) : 0)
+        f.cut = cut
+        // 掌自己的轉角被限住時踝沒動、掌緣卻可能插進地裡或掃過去
+        if (cut && !own && short <= 0.022) {
+          read(f, ground, fresh)
+          if (f.low < -0.006 || (f.low < 0.014 && f.move > 0.028 * s)) short = 0.03
+        }
+        if (short > (held ? 0.022 : 0.008) && !own) {
+          // 身體轉太快、踩著的腳也跟不上：當作離地重踩
+          if (held) (start(f, short, s), (f.down = false))
+          // 半空的腳角度追不上：再懸空一格，下一格才踩，不在半路貼地拖過去；離落點越遠抬越高
+          const high = Math.min(0.055, CLEAR + short * 0.6), low = read(f, ground, fresh)
+          // 幾節各追一半，掌可能繞到地面下：抬、限速反覆幾次，讓髖和膝一起把掌提上來
+          for (let k = 0, h = low; k < 4 && h < high - 0.006; k++) {
+            raise(f, high - h)
+            limit(f, TURN * s)
+            h = read(f, ground, fresh)
+          }
+          // 還是鑽地（腿原本拉得筆直，一格彎不回來）：從上一格的姿勢直直提起來，下一格再追
+          if (read(f, ground, fresh) < -0.004) {
+            for (const j of f.joints) j.b.quaternion.copy(j.last)
+            f.joints[0].b.updateMatrixWorld(true)
+            raise(f, high - read(f, ground, fresh))
+            limit(f, TURN * s)
+          }
+        }
+      }
+      keepLast(f, ground, fresh)
+    }
+    // 四腳都沒真的踩到：挑最低、最沒在甩的那隻直直踩下，之後就由它撐著。奔跑、騰空、直線衝刺本來就會離地，不壓
+    const fly = m.cb.lift > 0 || v > 3.8 || (m.cb.st === 'strike' && m.cb.moves[m.cb.mv]?.shape === 'line')
+    if (!fly && !dead && !fresh && Math.min(...legs.map((f) => f.low)) > 0.01) {
+      const order = legs.filter((f) => f.low < 0.14 ).sort((a, b) => cost(a) - cost(b))
+      for (const f of order) {
+        for (const j of f.joints) j.held.copy(j.b.quaternion)
+        let low = f.low
+        for (let k = 0; k < 3 && Math.abs(low - 0.004) > 0.004; k++) {
+          // 上一格還踩著的，就在原地多撐一下
+          raise(f, 0.004 - low, k || f.was > 0.012 ? 0 : -f.vx, k || f.was > 0.012 ? 0 : -f.vz)
+          if (!slow)
+            for (const j of f.joints) {
+              const d = j.b.quaternion.angleTo(j.before)
+              if (d > TURN * s) j.b.quaternion.slerp(j.before, 1 - (TURN * s) / d)
+            }
+          f.joints[0].b.updateMatrixWorld(true)
+          low = read(f, ground, false)
+        }
+        const good = low < 0.011 && low > -0.006 && (f.was > 0.012 || f.move < 0.025 * s)
+        if (good) {
+          f.on = true
+          f.step = null
+          f.down = f.top > NEAR
+          f.up = Math.min(f.up, 0.004 - f.top)
+        } else for (const j of f.joints) j.b.quaternion.copy(j.held)
+        keepLast(f, ground, fresh)
+        if (good) break
+      }
+    }
+    for (const f of legs) {
+      f.was = f.low
+      f.age = f.on ? f.age + s : 0
+    }
+    // 鹿羊衝刺踩著的蹄要一格轉三十八度才跟得上地面，限到三十五度後差的一兩公分由整隻水平補，不拖蹄
+    if (own && !fresh) {
+      let x = 0, z = 0, n = 0
+      for (const f of legs) if (f.low < 0.014 && f.was < 0.014) (x -= f.vx), (z -= f.vz), n++
+      const l = n ? Math.hypot(x, z) / n : 0, k = l > 0.004 ? Math.min(1, 0.025 / l) / n : 0
+      slide.set(x * k, 0, z * k)
+    } else slide.multiplyScalar(fresh ? 0 : Math.max(0, 1 - 0.25 * s))
+    if (slide.lengthSq() > 1e-8) {
+      for (const f of legs) for (const o of f.points) o.last.add(slide)
+      shift.copy(slide).applyQuaternion(inv.copy(m.g.quaternion).invert()).divide(m.g.scale)
+      m.g.children[0].position.add(shift)
+      m.g.updateMatrixWorld(true)
+    } else shift.set(0, 0, 0)
+    // 衝出去的第一格，腿怎麼收都還鑽地：整隻抬高幾公分，之後照同一條彈簧慢慢回來
+    const deep = Math.min(...legs.map((f) => f.low))
+    if (deep < -0.015 && m.cb.st === 'strike' && !own && !fresh) {
+      const up = Math.min(0.05, 0.013 - deep)
+      drop -= up
+      sink = 0
+      m.g.children[0].position.y += up / m.g.scale.y
+      m.g.updateMatrixWorld(true)
+      for (const f of legs) {
+        f.low += up
+        for (const o of f.points) o.last.y += up
+      }
+    }
+    // 踩著的腿伸直了還搆不到，也一起放低
+    const low = Math.min(...legs.map((f) => f.low)), over = Math.max(0, ...legs.map((f) => (f.on && !f.down ? Math.min(0.04, f.over) : 0)))
+    want = pace < 3.5 && !m.cb.lift && m.cb.st !== 'strike' ? Math.max(0, Math.max(0, drop) + (low > 0.01 || over > 0.002 ? Math.max(low - 0.004, over) : -0.01)) : 0
+  }
+  const cost = (f) => f.low + f.sway * 0.4 - (f.was < 0.012 ? 0.06 : 0)
+  function keepLast(f, ground, fresh) {
+    for (const j of f.joints) j.last.copy(j.b.quaternion)
+    f.joints[0].b.updateMatrixWorld(true)
+    // 實際搬了多少（腿不夠長、轉角追不上時會比想要的少），下一格從這裡接
+    f.x = f.end.matrixWorld.elements[12] - f.px
+    f.z = f.end.matrixWorld.elements[14] - f.pz
+    read(f, ground, fresh)
+    if (f.move) (f.sway = f.move), (f.vx = f.mx), (f.vz = f.mz)
+    for (const o of f.points) o.last.copy(o.now)
+  }
+  // 先選支撐腳並鎖在原地，其他腳才准抬；抬起來的走完一步落穩了，下一隻才交接
+  function plan(s, n) {
+    // 慢走、停轉至少留兩隻腳撐著，小跑一隻；奔跑與撲擊本來就有騰空，不留
+    const need = m.cb.st === 'strike' || legs.every((f) => f.low > 0.15) ? 0 : pace < 2 ? 2 : pace < 3.5 ? 1 : 0
+    // 原動作那隻腳一格移多少以內算是在踩（跑得越快，踩著的腳本來就滑得越多），超過多少算是在跨
+    const still = 0.012 + (0.35 * pace) / 60, swing = 0.035 + (0.7 * pace) / 60, far = 0.05 + 0.02 * Math.min(6, Math.max(0, pace - 2))
+    const ask = []
+    for (const f of legs) {
+      const drift = Math.hypot(f.dx, f.dz) / s, near = f.low < NEAR || f.down
+      // 跨得越快抬越高，不貼著地皮掃過去
+      const clear = CLEAR + Math.min(0.02, drift * 0.12)
+      if (f.step) {
+        const q = f.step, u = (q.u = Math.min(1, q.u + ((f.cut ? 0.6 : n < need ? 1.5 : 1) * s) / q.n)), k = 1 - ease(u), lag = q.k > 1e-3 ? k / q.k : 0
+        const lead = need && near ? Math.min(6, 0.05 / Math.max(1e-4, Math.hypot(f.sx, f.sz))) : 0
+        q.k = k
+        if (u >= 1 || (f.low > 0.05 && Math.hypot(f.x, f.z) < 0.01)) {
+          f.step = null
+          f.on = near && (drift < swing || n < need)
+          if (f.on) n++
+        }
+        if (!f.on) {
+          // 跨的全程都離地兩公分以上，到了定位才直直踩下
+          f.x = f.x * lag + f.sx * lead * (1 - lag)
+          f.z = f.z * lag + f.sz * lead * (1 - lag)
+          f.up = Math.max(0, Math.max(clear, q.h * Math.sin(Math.PI * u)) - f.low)
+          continue
+        }
+        hold(f, s)
+      } else if (f.on && near) {
+        const len = Math.hypot(f.mx, f.mz)
+        hold(f, s)
+        // 剛踩下的先撐滿七格再換，不急點地
+        if (f.age > 7 ? len > far || f.over > 0.004 || drift > swing : len > 0.22 || f.over > 0.03) ask.push([len + Math.max(0, f.over) * 3, f])
+      } else if (near) {
+        // 正要落地：原動作已經踩穩就接手；還在移的，撐著的腳夠就懸著跨過去，不夠就當場踩下
+        if (drift < still || (n < need && drift < 0.06)) {
+          f.on = true
+          n++
+          hold(f, s)
+        } else {
+          fade(f, s)
+          f.up = Math.max(0, clear - f.low, f.up - 0.011 * s)
+        }
+      } else {
+        f.on = false
+        fade(f, s)
+        f.up = f.up < 0 ? Math.min(0, f.up + 0.02 * s) : Math.max(0, f.up - 0.011 * s)
+      }
+    }
+    // 撐著的不夠：把懸在半空、離地最近又沒在跨的那隻放下來踩
+    if (n < need || (ask.length && n - 1 < need)) {
+      let best = null
+      for (const f of legs) if (!f.on && !f.step && f.low < 0.09 && Math.hypot(f.dx, f.dz) < (n < 1 || (n < 2 && ask.some((o) => o[0] > 0.12)) ? 0.065 : 0.03) * s && (!best || f.low < best.low)) best = f
+      if (best) {
+        best.on = best.down = true
+        hold(best, s)
+      }
+    }
+    ask.sort((a, b) => b[0] - a[0])
+    for (const [len, f] of ask)
+      if (n > need || (len > 0.1 && n > 1) || len > 0.24 || !need) {
+        f.down = false
+        start(f, len, s)
+        f.up = Math.max(f.up, CLEAR - f.low)
+        n--
+      }
+  }
+  // 釘在上一格畫面踩的地方，掌底慢慢貼到地
+  function hold(f, s) {
+    f.x = -f.mx
+    f.z = -f.mz
+    const to = f.low > 0.007 ? 0.006 - f.low : Math.max(0, -f.low)
+    f.up = Math.max(f.up - 0.018 * s, to)
+  }
+  function fade(f, s) {
+    const l = Math.hypot(f.x, f.z), k = l > 1e-5 ? Math.max(0, 1 - (0.012 * s) / l) : 0
+    f.x *= k
+    f.z *= k
   }
   return { show, restore }
 }
