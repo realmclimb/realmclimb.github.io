@@ -436,8 +436,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     const path = clip.detour?.[entry], at = clock * 60, k = Math.floor(at), mm = (n, j) => (path?.[3 * n + j] ?? 0) / 1000, now = (j) => mm(k, j) + (mm(k + 1, j) - mm(k, j)) * (at - k)
     left.multiplyScalar(Math.max(0, 1 - dt / 0.12))
     veer.set(now(0), now(1), now(2)).add(left)
-    if (clip.flat?.includes(told)) swell = 0 // 這幾招柄尾在大腿外側，往前鼓反而推進腿裡（detour.py --puff 量出來的）
-    const w = swell > puff.x ? 70 : 30, e = puff.x - swell, c = (puff.v + w * e) * dt, fall = Math.exp(-w * dt)
+    const w = swell > puff.x ? 70 : 70, e = puff.x - swell, c = (puff.v + w * e) * dt, fall = Math.exp(-w * dt)
     puff.v = (puff.v - w * c) * fall; puff.x = fresh ? 0 : Math.max(0, swell + (e + c) * fall)
     veer.y += 0.45 * puff.x; veer.z += 0.89 * puff.x
     const sum = aside.clone().addScaledVector(veer, size)
