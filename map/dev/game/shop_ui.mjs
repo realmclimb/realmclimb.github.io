@@ -360,7 +360,7 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
     const wolf = `<div class="row">${glyph(id)}<div><b>${ITEMS[id].name}</b>　建議 Lv.${K.lv}<small>減傷 ${Math.round(K.dr * 100)}%・狼皮短肩披外觀</small>${mats}<small>${why || '訂做後自動穿上'}</small></div>
       <div class="bt"><button class="go" data-a="makeCloak" data-id="${id}" ${why ? 'disabled' : ''}>訂做　${K.fee} 金</button></div></div>`
     const later = ['cloak_bear', 'cloak_tiger'].map(k =>
-      `<div class="row">${glyph(k)}<div><b>${ITEMS[k].name}</b><small>${k === 'cloak_bear' ? '需要熊皮與狼皮' : '需要虎皮與熊皮'}（第二幕開放）</small></div><button disabled>未開放</button></div>`).join('')
+      `<div class="row">${glyph(k)}<div><b>${ITEMS[k].name}</b><small>${k === 'cloak_bear' ? '需要熊皮與狼皮' : '需要虎皮與熊皮'}（第三幕開放）</small></div><button disabled>未開放</button></div>`).join('')
     // 12-17 試玩版開放二階：鐵礦石在這裡買；也賣礦鎬（買一次就夠），帶著到伯恩溪谷崖邊的鐵礦脈自己敲（mining.mjs）
     const ore = (SHOPS.brock || []).map(oid => {
       const it = ITEMS[oid], own = inv.count(oid), full = inv.room(oid) < 1, poor = inv.P.gold < it.buy
