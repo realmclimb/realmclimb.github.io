@@ -40,8 +40,11 @@ test('正式頁不建立任何物件，開發頁按距離切換、回收、靜�
 
 import {build,wallPlan,contour} from '../../render/cliff.mjs'
 test('CW1 分層、錯縫，整塊避開橋、繩與瀑布',()=>{
-  const {slots,paths}=wallPlan(world)
-  assert.deepEqual(slots,wallPlan(world).slots)
+  const all=wallPlan(world),{paths}=all,slots=all.slots.filter(s=>!s.fill)
+  assert.deepEqual(all.slots,wallPlan(world).slots)
+  // 瀑布兩側的窄塊：貼著水邊補，不能蓋到水路中央
+  const [ax,,cx,,pad]=world.falls[0],mid=ax*.8+cx*.2,fill=all.slots.filter(s=>s.fill)
+  assert.ok(fill.length>=20&&fill.every(s=>Math.abs(s.x-mid)-s.w/2>pad-1.3))
   assert.deepEqual(new Set(slots.map(s=>s.row)),new Set([0,1,2,3,4]))
   for(const s of slots){
     assert.ok(s.h>=15&&s.h<=19)

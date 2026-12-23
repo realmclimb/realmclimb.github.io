@@ -1,0 +1,53 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import T from 'three'
+import { DIR, FALL, at, impacts, sheet, trace } from '../../render/waterfall.mjs'
+import { flip } from '../../render/river_mirror.mjs'
+
+const page = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
+// 惠斯崖剖面：崖頂 68、石台 17.5、池底 4
+const ground = (x, y) => {
+  const s = (x - FALL.lip[0]) * DIR[0] + (y - FALL.lip[1]) * DIR[1]
+  return s < 0 ? 68 : s < 8 ? 68 - (50.5 * s) / 8 : s < 17 ? 17.5 : s < 23 ? 17.5 - (13.5 * (s - 17)) / 6 : 4 - Math.min(1, (s - 23) / 8)
+}
+test('瀑布的起點終點和地圖上的河道一致', () => {
+  const [, , lip, foot] = eval(page.match(/n:'艾柏河',keep:[\d.]+,P:(\[\[.*?\]\])/)[1])
+  assert.deepEqual([lip[0], lip[1], lip[2]], [...FALL.lip, FALL.top])
+  assert.deepEqual([foot[0], foot[1]], FALL.foot)
+})
+test('水流一路往下走、不鑽進石頭、落到池面才停，落得越快花紋拉得越長', () => {
+  for (const o of [-8, -3, 0, 4, 8]) {
+    const line = trace(ground, 4.2, o, 2.6, 0.35)
+    for (let i = 1; i < line.length; i++) {
+      assert.ok(line[i][2] > line[i - 1][2] && line[i][0] >= line[i - 1][0] - 1e-9)
+      assert.ok(line[i][1] >= Math.max(4.2, ground(...at(line[i][0], o))) - 1e-6)
+    }
+    assert.ok(Math.abs(line.at(-1)[1] - 4.2) < 0.06)
+  }
+  const r = sheet(ground, 4.2, { half: 9, cols: 12, rows: 40, speed: 2.6, lift: 0.35, seed: 1 })
+  assert.ok(r.pos.every(Number.isFinite) && r.uv.every(Number.isFinite))
+  assert.ok(impacts(r.lines).some(([, h]) => h > 17 && h < 21), '石台上要有水花')
+  const drop = trace(ground, 4.2, 0, 2.6, 0.35), time = (a, b) => drop.find((p) => p[1] < b)[2] - drop.find((p) => p[1] < a)[2]
+  assert.ok(time(60, 50) > time(40, 30) * 1.3)
+})
+test('倒影鏡頭看到的實物，和主鏡頭看對稱點是同一處；水面以下全部切掉', () => {
+  const view = new T.PerspectiveCamera(55, 16 / 9, 0.1, 2000)
+  view.position.set(12, 9, -7); view.lookAt(40, 3, -60); view.updateMatrixWorld(true); view.matrixWorldInverse.copy(view.matrixWorld).invert()
+  const cam = new T.PerspectiveCamera(), full = flip(T, view, 4.2, cam), see = new T.Matrix4().multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse)
+  for (const [x, z] of [[30, -40], [55, -80], [20, -50]]) {
+    // 實物的倒影位置＝主鏡頭看對稱點的位置
+    const p = new T.Vector3(x, 11, z), mirrored = new T.Vector3(x, 2 * 4.2 - 11, z)
+    const a = p.clone().applyMatrix4(full), b = mirrored.applyMatrix4(see)
+    assert.ok(Math.abs(a.x + b.x) < 1e-6 && Math.abs(a.y - b.y) < 1e-6, '左右相反、上下相同，和取樣矩陣一致')
+    const cut = new T.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)
+    assert.ok(new T.Vector3(x, 5, z).applyMatrix4(cut).z > -1 && new T.Vector3(x, 3.4, z).applyMatrix4(cut).z < -1)
+  }
+})
+test('鏡頭不沉進水面下；水門石欄的碰撞包住模型內外面', () => {
+  assert.match(page, /waterAt\(cx,cy\)\+\.38/)
+  const [inner, outer] = eval(page.match(/const GATE_RAIL=(\[.*?\])/)[1])
+  // 模型實測：內面 1.49～1.6、外面 3.0 公尺（12-23 沿整座橋打光線量）
+  assert.ok(inner >= 1.45 && inner <= 1.56 && outer >= 3 && outer <= 3.15)
+  assert.equal((page.match(/592\+o\*rail/g) || []).length, 2)
+})

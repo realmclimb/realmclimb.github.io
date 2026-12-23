@@ -285,6 +285,9 @@ function planar(T, renderer, water, waters) {
     for (const x of waters) if (x.m.visible) { x.m.visible = false; hidden.push(x.m) }
     const hooks = scene.userData.pre, shadow = renderer.shadowMap.autoUpdate, wants = renderer.shadowMap.needsUpdate, clear = renderer.autoClear
     scene.userData.pre = []
+    // 位置沿用上一幀算好的，不必把上千個物件再更新一遍
+    const auto = scene.autoUpdate
+    scene.autoUpdate = false
     renderer.shadowMap.autoUpdate = renderer.shadowMap.needsUpdate = false
     renderer.autoClear = true
     renderer.setRenderTarget(target)
@@ -293,6 +296,7 @@ function planar(T, renderer, water, waters) {
       renderer.shadowMap.autoUpdate = shadow
       renderer.shadowMap.needsUpdate = wants
       renderer.autoClear = clear
+      scene.autoUpdate = auto
       scene.userData.pre = hooks
       for (const o of hidden) o.visible = true
     }

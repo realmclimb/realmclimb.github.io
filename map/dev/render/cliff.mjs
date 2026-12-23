@@ -177,9 +177,9 @@ export function wallPlan({cliffY,gridH,ropes,bridges,falls}) {
     for(const side of [-1,1])for(let row=0;row<6;row++){
       const w=6.4+3.6*rand(),x=mid+side*(pad-1.2+w*.5+2.2*rand()),y=cliffY(x),lo=gridH(x,y-4),h=gridH(x,y+6)-lo
       const z=lo+h*(row+.5)/6+(rand()-.5)*2
-      slots.push({x,y,z,row,w,h:11+4*rand(),depth:3.4+1.6*rand(),mirror:rand()<.5,tint:rand()-.5})
+      slots.push({fill:true,x,y,z,row,w,h:11+4*rand(),depth:3.4+1.6*rand(),mirror:rand()<.5,tint:rand()-.5})
       const x2=x+side*(w*.5+3.2),y2=cliffY(x2)
-      slots.push({x:x2,y:y2,z:z+(rand()-.5)*5,row,w:7+3*rand(),h:12+4*rand(),depth:3.4+1.6*rand(),mirror:rand()<.5,tint:rand()-.5})
+      slots.push({fill:true,x:x2,y:y2,z:z+(rand()-.5)*5,row,w:7+3*rand(),h:12+4*rand(),depth:3.4+1.6*rand(),mirror:rand()<.5,tint:rand()-.5})
     }
   }
   return {slots,paths}
@@ -398,7 +398,7 @@ export function bankPlan({gridH},{box:[x0,y0,x1,y1],free,seed=4177}) {
       if(gridH(px+nx*o,py+ny*o)<q)seen++
       if(gridH(px+nx*m,py+ny*m)<q-.6)loose++
     }
-    if(seen<5||loose>11)return false
+    if(seen<17||loose>9)return false   // 大半埋在坡裡只露幾片尖角的，看起來像浮在半空的碎石
     slots.push({side:0,row:k<1?9:0,x,y,z,w,h,depth,lean,yaw,turn:(rand()-.5)*.2,mirror:rand()<.5,tint:rand()-.5,size:k})
     return true
   }
