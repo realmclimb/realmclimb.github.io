@@ -346,6 +346,7 @@ export function trial(T, local, notify) {
   }
   return {
     staff: setStaff,
+    choose,
     restore,
     drop,
     get choice() {
