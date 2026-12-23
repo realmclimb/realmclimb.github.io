@@ -74,7 +74,7 @@ async function cliffPlans(lib){
  for(const p of PLACE)if(p.g&&FOOT.some(f=>f.asset===p.k))p.g.visible=false
  return {THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,CWSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
-  get tide(){return tide},onBridgeEntry,P,PR,CELL,ROPES,WALK,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,bridgeBars,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
+  get tide(){return tide},onBridgeEntry,MCOFF,P,PR,CELL,ROPES,WALK,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,bridgeBars,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
   A17PH,gateView:()=>{if(typeof gateEndLOD==="function")gateEndLOD()},
    gateTurn(R,m,h){const old=WOLFMOD;try{WOLFMOD={R};return navTurnClear(m,m.X,m.Y,m.head,h,m.y,0,0,true)}finally{WOLFMOD=old}},tryMove,walkSlide,heroFloor,GATE_RAIL:typeof GATE_RAIL==='undefined'?null:GATE_RAIL,tideTo(t){tide=t},   // 主角真的移動函式與潮位：實走檢查用
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},
@@ -90,8 +90,9 @@ async function cliffPlans(lib){
   const SIZE = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }
   const NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }
   // 只解位置、法線和索引；量化座標還原成公尺，材質用空殼
+  const first = html.slice(0, html.indexOf('function mcolAt(')).split('\n').length   // 登記碰撞的小函式都在這行以前
   const w = {
-    gateProbe, batches: [], notes: [], line: () => { const a = (Error().stack.match(/index\.html:\d+/g) || []).map(q => +q.slice(11)); return a.find(q => q > 1500) || a[1] || 0 }, note(k, e) { w.notes.push(k + ' ' + e.message) },
+    gateProbe, batches: [], notes: [], line: () => { const a = (Error().stack.match(/index\.html:\d+/g) || []).map(q => +q.slice(11)); return a.find(q => q > first) || a[1] || 0 }, note(k, e) { w.notes.push(k + ' ' + e.message) },
     module: url => /act2\.mjs/.test(url) ? import(path.join(map, 'dev/game/act2.mjs')) : Promise.reject(Error('離線量測不載入 ' + url)),
     model(file, input) {
       const j = typeof input === 'string' ? JSON.parse(input) : input, views = []
