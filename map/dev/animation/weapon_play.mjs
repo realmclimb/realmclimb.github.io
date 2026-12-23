@@ -3,12 +3,13 @@
 // 拿著武器的站姿與跑步前傾另有腰腿的差值，要在貼地之前套上（body），其餘在貼地之後（play）。
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
 import { SHAPE, holding } from './weapon_hold.mjs'
+import { leanOf, slantOf } from './weapon_slant.mjs'
 const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 export const FADE = 0.1, SETTLE = 0.2, HEAVY = 0.17 // 出招要快接；站走跑之間慢一點；雙手劍舉起、放下格擋也慢一點，重的武器才不會瞬間換位
 export const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((k) => s + k))]
 export const BODY_WIDTH = 3 + 4 * BODY.length
-export const SLANT = { tw: 26 } // 手指可以跟著斜握的最大角度
+export { SLANT } from './weapon_slant.mjs' // 舊的匯入位置仍可用
 const calm = (id) => /^((up|dn|alt):?(Idle|Sword_Idle|MH_WALK|MH_RUN)|pivot|lift|sling)$/.test(id)
 const swing = (id) => /^up:(MH_(A\d|HV|JUDGE|REAP|SPIN|KICK|TURN|THRUST|JUMP$)|1H_)/.test(id)
 const full = (n) => SAME[n] || n
@@ -49,7 +50,8 @@ export function stance(T, clip, bones) {
     return used
   }
 }
-export function playback(T, clip, bones, objects, palms, slant = 0) {
+export function playback(T, clip, bones, objects, palms, slant = null) {
+  slant = slantOf(slant)
   const arms = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((k) => bones[s + k]))
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
   const { data, width, ranges, hold } = clip
@@ -161,7 +163,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     const g = gear.find((g) => g.on === side) || (gear.length === 1 && gear[0].on ? gear[0] : null)
     if (!g || !slant) return 0
     axis.set(0, 0, 1).transformDirection(g.o.matrixWorld).transformDirection(inv.copy(hands[side].matrixWorld).invert())
-    return Math.max(0, Math.min(1.1, (Math.atan2(axis.y, axis.z) * 180) / Math.PI / slant))
+    return leanOf(slant, (Math.atan2(axis.y, axis.z) * 180) / Math.PI)
   }
   const bend = stance(T, clip, bones)
   function body(p, n, action, dt, hero) {

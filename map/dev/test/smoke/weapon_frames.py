@@ -1,7 +1,7 @@
 """換武器逐格檢查：五種武器兩兩互換，每一格身上都剛好一套武器（不空手、不重疊、不閃出第三把），
 換到一半倒下、換區、開視窗、攀繩、游泳、暈眩、換外觀都停在完整的一把；出招間隔各算各的；男女、白天夜晚、遠中近拍圖。
 在儲存庫根目錄執行 python3 map/dev/test/smoke/weapon_frames.py 截圖目錄 [段落 ...] [舊版 weapon_trial.mjs]（先接上 map/m、assets）。
-段落：m 或 f（男、女），rule 或 pic（只查規則、只拍圖）；拍圖還可指定 sw-gs 這種組合或 far（遠中近）；deep 只量武器穿進身體多深（不拍圖）；不寫就全跑。記憶體小的機器分段跑。
+段落：m 或 f（男、女），rule 或 pic（只查規則、只拍圖）；拍圖還可指定 sw-gs 這種組合或 far（遠中近）；cost 只量先解手形、換手當格花多久與占多少記憶體；deep 只量武器穿進身體多深（不拍圖）；不寫就全跑。記憶體小的機器分段跑。
 給舊版檔案時只拍雙手劍換雙刀那一段，做前後對照。存檔用同目錄的 weapon_save.json。不連正式站。"""
 import base64, io, json, sys, threading, time
 from functools import partial
@@ -17,7 +17,8 @@ old = next((Path(a).read_text() for a in args if a.endswith('.mjs')), '')
 DEEP = 'deep' in args
 sexes = [x for x in 'mf' if x in args] or ['m', 'f']
 only = [a for a in args if '-' in a and not a.endswith('.mjs') or a == 'far']
-RULE, PIC = not DEEP and ('pic' not in args or 'rule' in args), not DEEP and ('rule' not in args or 'pic' in args)
+COST = 'cost' in args
+RULE, PIC = not DEEP and not COST and ('pic' not in args or 'rule' in args), not DEEP and not COST and ('rule' not in args or 'pic' in args)
 http = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT)))
 threading.Thread(target=http.serve_forever, daemon=True).start()
 url = f'http://127.0.0.1:{http.server_port}/map/'
@@ -88,6 +89,20 @@ def run(pw, sex, hour):
             p.wait_for_timeout(250)
         steady[k] = ev('st()')['seen']
     check(f'{tag}：五種武器各有自己的模型', len(set(steady.values())) == 5 and all(steady.values()), steady)
+    if COST:
+        # 手形只解一次：直接呼叫同一份程式量它本身的時間；再量換性別（身體換掉）後第一次拔、收、換手各一格最久多久
+        r = ev('''async()=>{const G=await import(new URL('./dev/animation/weapon_trial.mjs',document.baseURI).href),d=__dbg,T=__mpHost.THREE,out={};wear('sw','gs');go(60);
+          for(const k of['gs','tw','bo','st']){const g=G.gripStore(),t=[];for(let i=0;i<5;i++){g.dispose();const a=performance.now();g.get(T,d.heroRoot,d.CCH.api.S.sex,k);t.push(performance.now()-a)}t.sort((a,b)=>a-b);const q=g.get(T,d.heroRoot,d.CCH.api.S.sex,k).geometry;
+            let own=0;const base=d.heroRoot.getObjectByName('Mesh_0').geometry;for(const n in q.attributes)if(q.attributes[n]!==base.attributes[n])own+=q.attributes[n].array.byteLength;if(q.index&&q.index!==base.index)own+=q.index.array.byteLength;out[k]={中位毫秒:+t[2].toFixed(1),最久毫秒:+t[4].toFixed(1),網格KB:Math.round(own/1024)};g.dispose()}return out}''')
+        print(f'{tag}：解一次握拳手形', r, flush=True)
+        for x, y in (('gs', 'tw'), ('sw', 'gs'), ('bo', 'st')):
+            ev('([a,b])=>{wear(a,b);go(70)}', [x, y]); p.wait_for_timeout(1500); w = []
+            for i in range(20): w.append(ev('()=>{const t=performance.now();go(1);return performance.now()-t}'))
+            r = ev('''()=>{const a=[];tap('KeyX');for(let i=0;i<30;i++){const t=performance.now();go(1);a.push([performance.now()-t,st().hand])}return a}'''); at = next(i for i, q in enumerate(r) if q[1] == y); rest = sorted(q[0] for i, q in enumerate(r) if i != at)
+            print(f'{tag}：{x}→{y} 先載好後：換手當格 {r[at][0]:.1f} 毫秒，其他格中位 {rest[14]:.1f}、最久 {rest[-1]:.1f}；裝上後 20 格內最久 {max(w):.1f}', flush=True)
+        r = ev('''()=>{wear('gs','tw');go(70);__dbg.heroSet(__dbg.heroRoot);const a=[];for(let i=0;i<6;i++){const t=performance.now();go(1);a.push(+(performance.now()-t).toFixed(1))}
+          const C=__dbg.CB;C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;go(5);const b=[];C.engagedT=1e4;__dbg.tryAttack();for(let i=0;i<40;i++){const t=performance.now();go(1);b.push(performance.now()-t)}return{換身體後六格:a,第一次拔武器最久:+Math.max(...b).toFixed(1),看得到:seen(),拔好:C.blade.p,記憶體MB:Math.round((performance.memory?.usedJSHeapSize||0)/1048576)}}''')
+        print(f'{tag}：換身體後', r, flush=True); check(f'{tag}：換身體後第一次拔武器，手上完整一把', r['看得到'] == steady['gs'] and r['拔好'] == 1, r); check(f'{tag}：沒有頁面錯誤', not errs, errs); b.close(); return
     if DEEP:
         print(f'{tag}：身體', ev(DEPTH), flush=True); rows = []; t0 = time.time()
         for k in steady:   # 不換手時本來就有多深，當比較的底
@@ -107,8 +122,8 @@ def run(pw, sex, hour):
         for run_, stowed in ((0, 0), (1, 0), (0, 1)):
             r = ev('''([x,y,run,stowed])=>{const C=__dbg.CB;wear(x,y);__dbg.teleport(512,220);if(stowed){C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;C.blade.idle=0}go(stowed?20:70);if(run)K('keydown','KeyW');go(run?25:1);const a=[st()],ms=[];tap('KeyX');
               for(let i=0;i<30;i++){const t=performance.now();go(1);ms.push(performance.now()-t);a.push(st())}K('keyup','KeyW');go(5);return{a:a.map(q=>[q.seen,+q.p.toFixed(2),q.hand]),ms}}''', [x, y, run_, stowed])
-            seq = [q[0] for q in r['a']]; at = next((i for i, q in enumerate(seq) if q != steady[x]), 99)
-            good = at < 14 and all(q == steady[y] for q in seq[at:]) and r['a'][-1][2] == y and r['a'][-1][1] == (0 if stowed else 1)
+            seq = [q[0] for q in r['a']]; hands = [q[2] for q in r['a']]; at = hands.index(y) if y in hands else 99      # 程式換成哪一把，那一格畫面就要是哪一把
+            good = at < 14 and all(q == steady[k] for q, k in zip(seq, hands)) and r['a'][-1][2] == y and r['a'][-1][1] == (0 if stowed else 1)
             slow.append((max(r['ms']), sorted(r['ms'])[15], x + y))
             if not good or old: check(f'{tag}：{x}→{y}{"跑步" if run_ else "收著" if stowed else ""} 每格剛好一套', good, r['a'])
     if RULE and not old: check(f'{tag}：五種武器兩兩互換 {len(pairs)} 組 × 站著、跑步、收在背上，每一格都剛好一套武器', not any('每格' in f and f.startswith(tag) for f in fails))
