@@ -345,7 +345,11 @@ export function trial(T, local, notify) {
     observer.observe(document.body, { subtree: true, childList: true })
   }
   return {
-    staff: setStaff,
+    // 換階就把手上這支拆掉，下一幀用新的模型重裝
+    staff(n) {
+      setStaff(n)
+      drop(local)
+    },
     choose,
     restore,
     drop,
