@@ -1,5 +1,5 @@
 """換武器的多人同步：真遊戲一頁（玩家 A）＋假玩家 bot.mjs（B、C），本機假中繼。
-驗：A 按切換鍵，B 收到換過去、換回來的武器；晚進房的 C 一進來就看到 A 手上那把；B 換武器時 A 畫面上的人真的換模型，
+驗：廣播格式「種類:款式」；A 按切換鍵，B 收到換過去、換回來的武器；晚進房的 C 一進來就看到 A 手上那把；B 換武器時 A 畫面上的人真的換模型，
     換回單手劍、送來不認得的值都回到單手劍；A 重新整理後照樣廣播手上那把。
 用法（儲存庫根目錄，先接上 map/m、assets）：WS_PATH=<ws 套件目錄> python3 map/dev/test/mp/weapon_mp.py [輸出資料夾]。外層用 flock /tmp/rc_browser.lock 排隊。"""
 import json, os, queue, subprocess, sys, threading, time
@@ -78,12 +78,24 @@ try:
         A.wait_for_timeout(1500); A.evaluate(press); t = B.wait(''); check(t is not None, f'A 換回單手劍，B 也收到（{t} 秒）')
         # B 換武器，A 的畫面
         see = "k=>{const r=[...RCMP.remotes.values()].find(r=>r.name==='小美測試');return k?!!r?.weaponFX&&!r.sword.visible:!!r&&!r.weaponFX&&r.sword.visible}"
-        for k, name in (('gs', '雙手劍'), ('tw', '雙刀'), ('', '單手劍'), ('gs', '雙手劍'), ('亂寫', '單手劍（不認得的值）')):
-            B.send({'trialWeapon': k}); want = k if k in ('gs', 'tw') else ''
+        now = "()=>[...RCMP.remotes.values()].find(r=>r.name==='小美測試').trialWeapon"
+        for k, name, want in (('gs', '雙手劍', 'gs'), ('tw', '雙刀', 'tw'), ('', '單手劍', ''), ('st', '基礎法杖（舊版沒有款式）', 'st'), ('st:2', '高階法杖', 'st:2'), ('st:7', '法杖（款式超出範圍當基礎款）', 'st'), ('gs', '雙手劍', 'gs'), ('亂寫', '單手劍（不認得的值）', '')):
+            B.send({'trialWeapon': k})
             try: A.wait_for_function(see, arg=want, polling=200, timeout=40000); good = True
             except Exception: good = False
-            check(good, f'B 換成{name}，A 畫面上的模型跟著換')
+            check(good and A.evaluate(now) == want, f'B 換成{name}，A 畫面上的模型跟著換', A.evaluate(now))
             if k == 'tw': A.evaluate('__dbg.renderer.render0(__dbg.scene,__dbg.camera)'); A.screenshot(path=str(OUT / 'b_twin.jpg'), type='jpeg')
+        # B 像真的玩家那樣送：收劍、換過去、拔出來，每 0.1 秒一則。A 每格記下畫的是哪一把、拔出多少
+        A.evaluate('''()=>{const r=[...RCMP.remotes.values()].find(r=>r.name==='小美測試'),W=__mpHost.weaponTrial,f=W.remote;window.seen=[];W.remote=(q,p,dt)=>{f(q,p,dt);if(q===r){const n=[];r.root.traverse(o=>{if(o.name.startsWith('trial-')&&o.visible&&o.parent)n.push(o.name.slice(6))});seen.push([r.trialWeapon,+p.toFixed(2),n.sort().join('+')||(r.sword.visible?'單手劍':'空手')])}}}''')
+        for _ in range(2):
+            for a, z in (('gs', 'tw'), ('tw', 'gs')):
+                for k, bl in ((a, 1000), (a, 690), (a, -380), (a, -60), (z, 300), (z, 650), (z, 1000), (z, 1000)):
+                    B.send({'s': [563, 240, round(h, 2), -1.57, 'Sword_Idle', 0, 1, 0, 0, bl], 'trialWeapon': k}); time.sleep(.1)
+                time.sleep(.6)
+        A.wait_for_timeout(1500); seen = A.evaluate('seen'); body = {'gs': 'sword', 'tw': 'left+right', '': '單手劍'}
+        turns = [(p, q) for p, q in zip(seen, seen[1:]) if p[0] != q[0]]
+        good = len(turns) >= 4 and all(body.get(q[0]) == q[2] for q in seen[1:]) and all(min(p[1], q[1]) < .45 for p, q in turns if '' not in (p[0], q[0]))
+        check(good, f'B 連續換手 4 次，A 每格的模型都和廣播的種類一致、沒有第三把（{len(seen)} 格，換模型時拔出 {[(p[1], q[1]) for p, q in turns]}）', [q for q in seen if body.get(q[0]) != q[2]][:8])
         A.evaluate(press); check(B.wait('gs') is not None, 'A 再換成雙手劍'); A.wait_for_timeout(2500); A.close(); A = enter()
         check(A.evaluate('__inv.arms.kind()') == 'gs' and B.wait('gs', 20) is not None, 'A 重新整理後還是雙手劍，B 也看得到')
         check(not errs, '沒有頁面錯誤', errs[:4]); b.close()
