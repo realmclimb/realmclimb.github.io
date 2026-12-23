@@ -1,5 +1,5 @@
 """穿插檢查（快）：重播檔每一格的武器與真實身體、頭髮、披肩、另一件武器的網格相交，量插進去幾公分。系統 Python＋gcc，不需要 Blender，一格約 0.05 秒。
-用法：touch.py 蒙皮錄影目錄 重播前綴 shm [--step=1] [--from=格 --to=格] [--min=0.5] [--json=檔]。身體不到 --min 公分不列；頭髮、披肩、武器互碰只要相交就列（附深度）。"""
+用法：touch.py 蒙皮錄影目錄 重播前綴 shm [--step=1] [--from=格 --to=格] [--at=340-346,560-580 只看這幾段] [--min=0.5] [--json=檔]。身體不到 --min 公分不列；頭髮、披肩、武器互碰只要相交就列（附深度）。"""
 import os; os.environ['OPENBLAS_NUM_THREADS'] = '1'
 import collections, ctypes, gzip, json, os, subprocess, sys, tempfile
 from multiprocessing import Pool
@@ -57,7 +57,7 @@ def frame(i):
     return out
 if __name__ == '__main__':
     src, pre, name = sys.argv[1:4]; MIN = float(O('min', .5)); info = json.load(open(pre + '.json')); names, gear, tags = info['names'], info['gear'], info['tags']; nb, ng = len(names), len(gear); H = names.index('Head'); hand = {'sh': ['R', 'L'], 'st': ['R'], 'bo': ['L', None, 'R'], 'tw': ['R', 'L'], 'gs': ['R']}[name[:2]]
-    R = np.memmap(pre + '.bin', np.float32, 'r').reshape(-1, info['per']); F = Flesh(src, name, names); L = [i for i in range(int(O('from', 0)), min(len(R), int(O('to', 1e9)) + 1), int(O('step', 1))) if tags[i][0][0] != '~']
+    R = np.memmap(pre + '.bin', np.float32, 'r').reshape(-1, info['per']); F = Flesh(src, name, names); L = [i for i in range(int(O('from', 0)), min(len(R), int(O('to', 1e9)) + 1), int(O('step', 1))) if tags[i][0][0] != '~' and (not O('at') or any(int(r.split('-')[0]) <= i <= int(r.split('-')[-1]) for r in O('at').split(',')))]
     with Pool(2) as p: res = [x for l in p.imap(frame, L, 16) for x in l]
     by = collections.OrderedDict(); [by.setdefault((tags[i][0], tags[i][1], k), []).append((i, d, c)) for i, k, d, c in res]
     print('==', name, '查', len(L), '格｜有穿插', len({x[0] for x in res}), '格（身體', len({x[0] for x in res if x[1].split('×')[1] in PARTS}), '、頭髮', len({x[0] for x in res if x[1].endswith('頭')}), '、披肩', len({x[0] for x in res if x[1].endswith('披肩')}), '、武器互碰', len({x[0] for x in res if x[1].split('×')[1] not in PARTS + ['頭', '披肩']}), '）')

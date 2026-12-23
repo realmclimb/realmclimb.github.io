@@ -463,7 +463,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (pair) spare(dt, fresh)
     if (twin && LEGS.length && !fresh) spread(p === 1 && /^up:/.test(id) && !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id), dt)
     chest.updateWorldMatrix(true, true)
-    const lift = touch?.rack(gear, stow, p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0)
+    const lift = touch?.rack(gear, stow, p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0, p <= 0)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
       const on = h && row >= h[0] ? h[1] : ''

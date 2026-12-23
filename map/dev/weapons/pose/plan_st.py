@@ -160,7 +160,7 @@ def other(kit, key, clip, F, base):
     print(key, '右手誤差', max(e), '左掌離杖', round(miss * 100, 1), '公分'); return out
 
 
-LAY = {'m': (), 'f': (0, -.04, 0, 0, 8)}      # 女角頭髮較蓬，杖背低一點、斜一點
+LAY = {'m': (0, 0, -.01), 'f': (0, -.04, 0, 0, 8)}      # 女角頭髮較蓬，杖背低一點、斜一點
 
 
 def stowed(kit, F, base):
