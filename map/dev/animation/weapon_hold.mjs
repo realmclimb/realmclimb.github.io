@@ -4,7 +4,7 @@
 // 弓 nock＝箭在弦上的格數：右手先到弦的原位勾住，再一起往後拉；弦的中點、箭尾、指腹永遠是同一點。
 import { FOLD } from './weapon_strap.mjs'
 import { HOOK, STRING, stringer } from './weapon_bow.mjs'
-const SLIP = 2.5, SWING = 14, JOIN = 0.14, DRAG = 0.18, MEET = 0.7 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦；SWING＝搭箭時箭身每秒最多轉幾弧度
+const REACH = 8, SLIP = 2.5, SWING = 14, JOIN = 0.14, DRAG = 0.18, MEET = 0.7 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦；SWING＝搭箭時箭身每秒最多轉幾弧度
 // 武器的取樣點（武器座標，公尺）：量它離大腿、小腿多遠用
 const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n))
 const LIMB = [[0, 0, 0.022], [0.05, 0, 0.026], [0.1, 0, 0.026], [0.15, -0.001, 0.026], [0.2, -0.008, 0.028], [0.25, -0.022, 0.03], [0.29, -0.035, 0.032], [0.33, -0.056, 0.035], [0.363, -0.076, 0.037], [0.4, -0.106, 0.038], [0.435, -0.135, 0.038], [0.47, -0.163, 0.032], [0.508, -0.187, 0.026], [0.545, -0.194, 0.02], [0.576, -0.196, 0.018]] // 弓臂的真實彎度：高度、前後、半徑
@@ -28,7 +28,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const shaft = clip.show && gear[clip.gear.indexOf('arrow')], bow = shaft && gear[0], cord = bow?.o.getObjectByName('bowString'), pull = cord ? stringer(T, cord) : () => {}
   const S = V(), E = V(), H = V(), P = V(), n = V(), e = V(), A = V(), B = V(), W = V(), hit = V(), aim = V(), rod = V(), q = Q(), qh = Q(), turn = Q(), par = Q(), inv = M(), mat = M()
   const fold = gear.map(() => 0), palmL = V().set(0.046, 0.084, -0.017), hook = V().fromArray(HOOK.hand), thumb = V().set(0, 0, 1), ahead = V().set(0, 0, 1)
-  const point = V()
+  const point = V(), near = V()
   let clipId = '', leap = true, fetch = false, was = false, drawn = false, pinch = 0, tug = 0, seen = false, fresh = true
   // 一條手臂：手上的 grip 點移到 to，手肘留在原本那一側。dir＝順便把拇指方向轉到世界方向
   function reach(i, grip, to, w, dir) {
@@ -165,13 +165,18 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     const show = within(clip.show, key, row), nock = show && within(clip.nock, key, row)
     let moved = false
     tug = !nock ? 0 : fresh ? 1 : Math.min(1, tug + dt / DRAG)
+    const coming = fetch
     fetch = nock && (tug < 1 || (fetch && k < 1))
     if (fetch) { // 往後拉的進度不超過換動作的進度：手還在身側時，箭不會從腰邊橫過
       hit.copy(hook).applyMatrix4(arms[7].matrixWorld); rod.set(0, HOOK.lift, -STRING.back).applyMatrix4(bow.o.matrixWorld)
       const s = tug < MEET ? tug / MEET : (tug - MEET) / (1 - MEET), w = s * s * (3 - 2 * s)
       if (tug < MEET) aim.lerpVectors(hit, rod, w)
       else aim.lerpVectors(rod, hit, Math.min(w, k * k))
-      reach(4, hook, outside(aim), 1); moved = true
+      outside(aim)
+      const size = bow.o.matrixWorld.getMaxScaleOnAxis(); step.copy(near).applyMatrix4(chest.matrixWorld)
+      if (coming && aim.distanceTo(step) > REACH * dt * size) aim.copy(step.lerp(aim, (REACH * dt * size) / aim.distanceTo(step))) // 手伸向弦有上限速度
+      near.copy(aim).applyMatrix4(mat.copy(chest.matrixWorld).invert())
+      reach(4, hook, aim, 1); moved = true
     }
     const on = nock && tug >= MEET
     shaft.o.visible = show && (drawn || (nock ? tug >= MEET : k > 0.97)) // 手上本來沒箭：手到了弦上箭才出現，不會橫著掃過腰
