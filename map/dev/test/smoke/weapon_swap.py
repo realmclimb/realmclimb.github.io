@@ -28,7 +28,7 @@ def check(name, good, *info):
 with sync_playwright() as pw:
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1', '--js-flags=--max-old-space-size=1400'])
     ctx = b.new_context(viewport=dict(width=1280, height=720)); p = ctx.new_page(); p.set_default_timeout(90000)
-    errs = []; p.on('pageerror', lambda e: errs.append(str(e)[:200]))
+    errs = []; p.on('pageerror', lambda e: errs.append(str(e)[:200])); got = []; p.on('requestfinished', lambda r: '/weapons/' in r.url and got.append(r.url)); logs = []; p.on('console', lambda m: logs.append(m.text[:200]))
     keep = ('/SW', 'cloak', 'index.json')
     p.route('**/map/m/**', lambda r: r.continue_() if any(k in r.request.url for k in keep) else r.abort())
     for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
@@ -38,7 +38,8 @@ with sync_playwright() as pw:
 
     def enter():
         p.goto(url + 'index.html?go&q=low&mp=0&nopos&gt=12&wx=clear', wait_until='domcontentloaded')
-        p.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual||!d.heroRoot||!d.heroActs?.MH_A1||!d.heroActs?.MH_DRAW||!window.__inv?.arms||!__mpHost.weaponTrial||document.getElementById('load'))return false;d.manual(true);return true}", polling=300, timeout=280000)
+        try: p.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual||!d.heroRoot||!d.heroActs?.MH_A1||!d.heroActs?.MH_DRAW||!window.__inv?.arms||!__mpHost.weaponTrial||document.getElementById('load'))return false;d.manual(true);return true}", polling=300, timeout=280000)
+        except Exception: print('進不了遊戲', errs[:5], [x for x in logs if 'fail' in x or '失敗' in x][-12:], ev("[!!window.__inv?.arms,!!window.__mpHost?.weaponTrial,!!document.getElementById('load'),!!window.__dbg]")); raise
         ev('''()=>{const d=__dbg;for(const m of d.MOBS){m.X=m.hx=1100;m.Y=m.hy=1000}d.teleport(512,220);d.CB.hp=200;
           window.K=(t,code)=>document.body.dispatchEvent(new KeyboardEvent(t,{code,key:code.replace('Key',''),bubbles:true,cancelable:true}));
           window.go=(n,see)=>{for(let i=0;i<n;i++){d.frame(1,1/60);see?.(i)}}
@@ -60,7 +61,10 @@ with sync_playwright() as pw:
     text = p.inner_text('#rcPanel'); check('裝備頁有主、副兩格', '主武器（手上）' in text and '副武器' in text and '雙手劍' in text, text[:200])
     p.keyboard.press('Escape'); p.wait_for_timeout(200)
     check('主武器快捷列一個字都沒動；第二套只有道具', ev('localStorage.rc_hotbar_t1') == OLD['rc_hotbar_t1'] and [x and x['id'] for x in json.loads(ev('localStorage.rc_hotbar2_t1'))][:5] == [None, None, 'potion', None, 'qpot'])
-    p.wait_for_function("()=>{go(1);return performance.getEntriesByType('resource').some(r=>/gs[mf]\\.bin/.test(r.name))}", polling=200); p.wait_for_timeout(1500)
+    for _ in range(120):   # 裝上副武器就先載好，換手不用等
+        ev('go(1)'); p.wait_for_timeout(500)
+        if any('/gs' in u and '.bin' in u for u in got): break
+    p.wait_for_timeout(2500); check('裝上副武器就先把模型與動作載好', any('/gs' in u and '.bin' in u for u in got) and any('GS1' in u for u in got), got[-5:])
     # 換手
     ev('__dbg.CB.engagedT=60;go(60)')
     snap('3_主武器在手')

@@ -226,7 +226,7 @@ function attach(T, owner, root, sex, kind, clip) {
   }
 }
 
-// 12-23 手上拿哪一種由 use() 決定（主武器、副武器，見 dev/game/weapon_swap.mjs）。按鈕列只留給動作測試（網址加 weapontrial）。
+// 12-23 手上拿哪一種由 use() 決定（主武器、副武器，見 dev/game/weapon_swap.mjs）。按鈕列只留給動作測試（網址加 ?weapons=1）。
 // 不同角色可共用模型，手指幾何與過渡狀態不可共用。
 export function trial(T, local, notify) {
   const slots = new WeakMap(),
@@ -345,7 +345,7 @@ export function trial(T, local, notify) {
     render()
     return true
   }
-  const manual = /[?&]weapontrial\b/.test(globalThis.location?.search || '')
+  const manual = /[?&]weapons=1\b/.test(globalThis.location?.search || '')
   if (manual && !mount()) {
     const observer = new MutationObserver(() => {
       if (mount()) observer.disconnect()
@@ -355,7 +355,6 @@ export function trial(T, local, notify) {
   return {
     restore,
     drop,
-    manual,
     use,
     // 裝上時就先載，戰鬥中換手不用等
     preload(k, sex) {

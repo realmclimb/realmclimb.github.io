@@ -39,7 +39,7 @@ def check(browser, base, sex, trial, output):
         if trial:
             page.locator('[data-trial="'+kind+'"]').click()
         else:
-            assert not page.evaluate("!!__mpHost.weaponTrial || !!document.querySelector('#weaponTrial')")
+            assert not page.evaluate("!!document.querySelector('#weaponTrial')")
         page.evaluate('()=>__inv.SHOP.close()')
         page.wait_for_function("""k=>{__dbg.frame(1,1/60)
           return (__mpHost.weaponTrial?.choice||'')===k && !!__dbg.CB.weaponFX===!!k}""",

@@ -237,7 +237,7 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
           .map(([id]) => k(id))
           .join('　'),
       k('interact') + '　互動／攀繩　　' + k('map') + '　大地圖　　' + k('journal') + '　任務日誌',
-      k('char') + '　能力值　　' + k('skills') + '　技能窗　　' + k('equip') + '　當前裝備',
+      k('char') + '　能力值　　' + k('skills') + '　技能窗　　' + k('equip') + '　當前裝備　　' + k('swap') + '　切換主、副武器',
       k('bag') + '　背包　　' + k('heal') + '　使用回復道具　　' + k('view') + '　切換人稱',
       k('menu') + '　遊戲選單（全螢幕時長按 Esc 才會離開全螢幕）',
       k('party') + '　隊伍／攻略團　　對準玩家，按住中鍵再按右鍵邀請組隊',

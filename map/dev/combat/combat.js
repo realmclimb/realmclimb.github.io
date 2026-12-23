@@ -3878,9 +3878,10 @@ function hbFullPaint(){const b=skBar.querySelector('.hbFull');if(!b)return;const
  b.innerHTML='<svg viewBox="0 0 24 24" width="62%" height="62%" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+(on?'M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5':'M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5')+'"/></svg>'}
 document.addEventListener('fullscreenchange',hbFullPaint);
 /* 12-23 快捷列左邊：手上是主武器還是副武器、另一把是什麼、按哪個鍵換。沒裝副武器就不顯示 */
-const swapEl=document.createElement('button');swapEl.id='wpSwap';swapEl.type='button';swapEl.hidden=true;let WICON=null;
-swapEl.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();swapWeapon()});
-function swapPaint(){const o=LO?.other();if(swapEl.parentNode!==skBar)skBar.append(swapEl);swapEl.hidden=!o;if(!o)return;
+var swapEl,WICON;   // var：開頁第一次畫快捷列時這行還沒跑到
+function swapPaint(){const o=LO?.other();
+ if(!swapEl){swapEl=document.createElement('button');swapEl.id='wpSwap';swapEl.type='button';swapEl.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();swapWeapon()})}
+ if(swapEl.parentNode!==skBar)skBar.append(swapEl);swapEl.hidden=!o;if(!o)return;
  const K=WS.KINDS,k=handKind(),key=gameInput?.label('swap'),ic=x=>WICON?WICON(K[x].icon,'#dfe6ee'):K[x].mark;
  swapEl.title='換成'+K[o].name;swapEl.setAttribute('aria-label',(LO.on?'副武器':'主武器')+K[k].name+'，換成'+K[o].name);
  swapEl.innerHTML='<small>'+(LO.on?'副':'主')+'</small><s class="a">'+ic(k)+'</s><s class="o">'+ic(o)+'</s>'+(key&&key!=='—'?'<kbd>'+key+'</kbd>':'')}
