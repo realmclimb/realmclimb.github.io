@@ -64,8 +64,8 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
  }
  // 整面倒影：從水面下方的對稱鏡頭另畫一張。畫面邊緣、被擋住的岸和遠山都照得到，不會左右兩側突然變回藍水
  float rest=1.;   // 兩種倒影的交接：整面倒影淡出多少，下面的逐點倒影才補多少，水位略高的那一段不會整塊變深
- if(planeAt.y>.5){
-  float same=1.-smoothstep(.25,1.1,abs(vW.y-planeAt.x));
+ if(planeAt.y>.01){
+  float same=(1.-smoothstep(.25,1.1,abs(vW.y-planeAt.x)))*planeAt.y;
   if(same>0.){
    float d=length(cameraPosition-vW),slant=1.-max(0.,normalize(cameraPosition-vW).y);
    vec4 q=planeVP*vec4(vW.x,planeAt.x,vW.z,1.);
@@ -273,7 +273,8 @@ export function flip(T, view, level, out, bias = 0.04) {
 }
 function planar(T, renderer, water, waters) {
   const u = water.uniforms, cam = new T.PerspectiveCamera(), half = new T.Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1), size = new T.Vector2(), hidden = []
-  let target = null, lastView = null
+  let target = null, lastView = null, ease = 0, held = 0
+  const eye = new T.Vector3(), turn = new T.Quaternion(), was = { level: NaN, w: 0, h: 0, p0: 0, p5: 0 }
   function clearView() {
     if (lastView) lastView.on = false
     lastView = null
@@ -281,14 +282,33 @@ function planar(T, renderer, water, waters) {
   }
   // 水、貼片、草、雨霧光暈不進倒影：草一叢只有幾個像素，畫了只會閃
   const skip = (o) => o.isSprite || o.isPoints || o.userData.noMirror || /^樹影|^遠景草簇/.test(o.name) || (o.isMesh && (o.material?.alphaTest > 0 && o.isInstancedMesh && !o.userData.quayMirror && !/reed|樹|tree/i.test(o.name) || (o.material?.transparent && !o.userData.quayMoss && o.name !== 'sky')))
-  function draw(scene, view) {
-    clearView()
+  function draw(scene, view, visible = true) {
     const seen = scene.userData.mirrorView
-    if (seen) seen.on = false
-    const level = water.userData.level?.()
-    if (!(level > -50) || view.position.y < level + 0.05) return
+    let level = NaN
+    try { level = water.userData.level?.() } catch (e) { clearView(); if (seen) seen.on = false; throw e }
+    // 水面整片被牆、山坡擋住時不必畫倒影；重新看到水時約八幀淡入
+    if (!visible || !(level > -50) || view.position.y < level + 0.05) {
+      clearView()
+      if (seen) seen.on = false
+      ease = held = 0
+      was.level = NaN
+      return
+    }
     renderer.getDrawingBufferSize(size)
-    const k = Math.min(0.45, 1100 / size.x), w = Math.max(2, Math.round(size.x * k)), h = Math.max(2, Math.round(size.y * k))
+    const k = Math.min(0.45, 1100 / size.x), w = Math.max(2, Math.round(size.x * k)), h = Math.max(2, Math.round(size.y * k)), e = view.projectionMatrix.elements
+    ease = Math.min(1, ease + 0.13)
+    // 鏡頭幾乎沒動就沿用上一張（查表用的是那一張自己的視角，位置仍然對得上），每兩幀重畫一次
+    if (lastView === (seen ?? lastView) && u.planeAt.value.y > 0 && held < 1 && was.level === level && was.w === w && was.h === h && was.p0 === e[0] && was.p5 === e[5] && eye.distanceTo(view.position) < 0.2 && turn.angleTo(view.quaternion) < 0.0175) {
+      held++
+      u.planeAt.value.y = ease
+      return
+    }
+    clearView()
+    if (seen) seen.on = false
+    held = 0
+    eye.copy(view.position)
+    turn.copy(view.quaternion)
+    Object.assign(was, { level, w, h, p0: e[0], p5: e[5] })
     if (!target || target.width !== w || target.height !== h) {
       target?.dispose()
       target = new T.WebGLRenderTarget(w, h, { encoding: renderer.outputEncoding })
@@ -323,10 +343,10 @@ function planar(T, renderer, water, waters) {
       renderer.setRenderTarget(keep.target, keep.face, keep.mip)
     }
     // 畫完且還原成功才讓主畫面使用這一幀的視錐與貼圖。
-    u.planeAt.value.set(level, 1)
+    u.planeAt.value.set(level, ease)
     if (seen) { lastView = seen; seen.on = true }
   }
-  return { draw, release() { clearView(); target?.dispose(); target = null; u.planeMap.value = null } }
+  return { draw, release() { clearView(); ease = held = 0; was.level = NaN; target?.dispose(); target = null; u.planeMap.value = null } }
 }
 
 export function riverMirror(T, renderer, water, waters) {
@@ -351,6 +371,30 @@ export function riverMirror(T, renderer, water, waters) {
   let active = null,
     tier = 0,
     installed = 0
+  // 問顯示卡「水面有沒有任何一點真的露出來」。結果晚一兩幀才回來，連續幾幀都沒有才停畫倒影
+  const pending = [], spare = []
+  let tick = 0, lastSeen = 0, asking = null
+  function ask() {
+    if (!gl.beginQuery || asking || pending.length > 11) return
+    asking = spare.pop() || gl.createQuery()
+    if (asking) gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, asking)
+  }
+  function answer() {
+    if (!asking) return
+    gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE)
+    pending.push(asking)
+    asking = null
+  }
+  function waterSeen() {
+    tick++
+    while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
+      const q = pending.shift()
+      if (gl.getQueryParameter(q, gl.QUERY_RESULT)) lastSeen = tick
+      spare.push(q)
+    }
+    return !gl.beginQuery || tick - lastSeen < 12
+  }
+  const before = () => { resolve(); ask() }
   function resolve() {
     const target = active
     if (!target || renderer.getRenderTarget() !== target) return
@@ -375,9 +419,9 @@ export function riverMirror(T, renderer, water, waters) {
   }
   return {
     // 主畫面之前先畫倒影；附近沒有水就不畫
-    plane(scene, view) { if (water.userData?.level) (plane ??= planar(T, renderer, water, waters)).draw(scene, view) },
+    plane(scene, view) { if (water.userData?.level) (plane ??= planar(T, renderer, water, waters)).draw(scene, view, waterSeen()) },
     begin(target, view, extra) {
-      while (installed < waters.length) waters[installed++].m.onBeforeRender = resolve
+      while (installed < waters.length) { const m = waters[installed++].m; m.onBeforeRender = before; m.onAfterRender = answer }
       active = target
       tier = 1 + extra
       u.mirrorTier.value = 0
@@ -392,7 +436,9 @@ export function riverMirror(T, renderer, water, waters) {
       plane?.release()
       active = u.bankScene.value = u.bankZ.value = null
       u.mirrorTier.value = 0
-      while (installed) waters[--installed].m.onBeforeRender = T.Object3D.prototype.onBeforeRender
+      while (installed) { const m = waters[--installed].m; m.onBeforeRender = T.Object3D.prototype.onBeforeRender; m.onAfterRender = T.Object3D.prototype.onAfterRender }
+      while (pending.length) spare.push(pending.shift())
+      lastSeen = tick
     },
   }
 }
