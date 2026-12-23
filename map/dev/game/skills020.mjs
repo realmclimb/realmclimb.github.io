@@ -183,10 +183,12 @@ export const TIER = {
   max: 3,
   mul: [0, 1, 1.15, 1.3], // 傷害、治療（12-13 製作人定的三段）
   cd: [0, 1, 1, 0.9], // 冷卻
-  orb: [0, 0, 1, 1], // 基礎技能學會不用球，第 2、3 階各 1 顆基礎天賦球
-  keepOrb: [0, 1, 1, 1], // 現有技能照正式版：學會也要 1 顆
+  orb: [0, 0, 1, 1], // 基礎技能第 2、3 階各 1 顆基礎天賦球；第一次學要不要球看 RULE.firstOrb
   rareOrb: [0, 1, 1, 1], // 稀有技能：學會與升階各 1 顆「自己那一招」的稀有天賦球
 }
+// 等製作人決定的三件事。改這裡，規則、提示與技能視窗一起變；目前的值＝還沒決定前的現況
+//   firstOrb 基礎技能第一次學要幾顆球 [新技能, 現有技能]｜staffMagic 火球術、魔法飛彈要不要拿法杖｜missileLv 魔法飛彈幾級能學
+export const RULE = { firstOrb: [0, 1], staffMagic: true, missileLv: 9 }
 // 稀有天賦球：[一般怪, 菁英]，再乘幸運倍率。每次擊倒只擲一次，中了才決定是哪一招
 export const RARE_DROP = [0.01, 0.03]
 
@@ -205,14 +207,15 @@ export const RARE = IDS.filter(id => NEW[id].rare)
 const own = (o, k) => (Object.hasOwn(o, k) ? o[k] : null)
 // 任何技能的共同資料；不認得的（別的版本、獨門來源）回 null，畫面與規則都當作沒有這招
 export const infoOf = id => own(NEW, id) || own(KEEP, id)
-export const weaponOf = id => infoOf(id)?.wp || FREE
+export const weaponOf = id => (!RULE.staffMagic && (id === 'fire' || id === 'missile') ? FREE : infoOf(id)?.wp || FREE)
+export const levelOf = id => (id === 'missile' ? RULE.missileLv : infoOf(id)?.lv)
 export const subOf = id => {
   const S = infoOf(id)
   return !S ? '' : S.aid || (S.wp === 'st' ? S.el : S.wp)
 }
 // 一頁的內容：[{ sub, name, basic: [id], rare: [id] }]，照學習等級排
 export function pageOf(tab) {
-  const all = [...Object.keys(KEEP), ...IDS].sort((a, b) => infoOf(a).lv - infoOf(b).lv)
+  const all = [...Object.keys(KEEP), ...IDS].sort((a, b) => levelOf(a) - levelOf(b))
   return TABS[tab].subs.map(([sub, name]) => {
     const ids = all.filter(id => subOf(id) === sub)
     return { sub, name, basic: ids.filter(id => !infoOf(id).rare), rare: ids.filter(id => infoOf(id).rare) }

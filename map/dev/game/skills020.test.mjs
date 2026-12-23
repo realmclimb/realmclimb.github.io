@@ -113,6 +113,7 @@ test('一般技能：等級和能力夠就能學，不用球；第 2、3 階各�
   r = R.advance(r.g, rich, 'gsSweep', ok); assert.deepEqual([r.tier, r.g.orb, r.g.skT], [3, 0, { gsSweep: 3 }])
   assert.equal(R.nextStep(r.g, 'gsSweep'), null); assert.equal(R.advance({ ...r.g, orb: 9 }, rich, 'gsSweep', ok).ok, false)
 })
+test('升階只要天賦球：學會之後能力降低（例如換下外觀）也能升', () => assert.ok(R.advance(G0({ lv: 1, sk: ['gsCrag'], orb: 1 }), five, 'gsCrag', ok).ok))
 test('等級或能力不夠：逐項列出缺什麼，不能學', () => {
   const c = R.check(G0({ lv: 5 }), { ...five, str: 22, end: 13 }, 'gsCrag')
   assert.equal(c.ok, false); assert.deepEqual(c.lack.map(q => [q.text, q.have]), [['等級 6', 5], ['耐力 14', 13]])
@@ -129,6 +130,15 @@ test('現有技能照正式版：學會要 1 顆基礎球、不看能力；附�
   assert.equal(R.advance(G0({ lv: 1 }), five, 'cleave', ok).ok, false)
   const r = R.advance(G0({ lv: 1, orb: 1 }), five, 'cleave', ok); assert.ok(r.ok); assert.equal(r.g.orb, 0)
   assert.equal(R.nextStep(G0({ sk: ['enFire'], orb: 9 }), 'enFire'), null)
+})
+test('還沒定案的三件事：改 RULE 一個地方，學習條件、拿錯武器、分類排序一起變', () => {
+  const was = { ...R.RULE, firstOrb: [...R.RULE.firstOrb] }
+  try {
+    R.RULE.firstOrb = [1, 1]; assert.equal(R.check(G0(), rich, 'gsSweep').ok, false); assert.equal(R.check(G0({ orb: 1 }), rich, 'gsSweep').step.n, 1); assert.equal(R.nextStep(G0(), 'gsWave').orb, 'rare')
+    R.RULE.firstOrb = [0, 0]; assert.ok(R.check(G0(), rich, 'cleave').ok)
+    R.RULE.staffMagic = false; assert.equal(R.lacks('fire', 'sw'), ''); assert.equal(R.subOf('fire'), 'fire'); R.RULE.staffMagic = true; assert.equal(R.lacks('missile', 'sw'), '需要法杖')
+    R.RULE.missileLv = 2; assert.equal(R.nextStep(G0(), 'missile').lv, 2); assert.equal(R.pageOf(2)[3].basic[0], 'missile')
+  } finally { Object.assign(R.RULE, was) }
 })
 test('存檔寫不進去：沒學會、球還在、原本的資料一個欄位都沒動', () => {
   const g = G0({ orb: 1, sk: ['gsSweep'], orbS: { gsWave: 1 } }), before = JSON.stringify(g)

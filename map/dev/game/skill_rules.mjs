@@ -1,6 +1,6 @@
 // v0.20 技能規則：學習與升階、傷害、範圍、施放流程、特殊效果、快捷列與冷卻。數值在 skills020.mjs。
 // 純邏輯：不碰畫面、存檔、網路，全部由呼叫端傳進來（combat.js 接線時只做轉接）。座標沿用戰鬥的 X、Y 與面向（0 朝 +Y、順時針）。
-import { UNIT, NEW, RARE, TIER, RARE_DROP, WEAPON, STAT, infoOf, weaponOf } from './skills020.mjs'
+import { UNIT, NEW, RARE, TIER, RULE, RARE_DROP, WEAPON, STAT, infoOf, weaponOf, levelOf } from './skills020.mjs'
 import { remain, critChance } from './stats_v2.mjs'
 
 export * from './skills020.mjs'
@@ -40,8 +40,9 @@ export const tierOf = (g, id) => (!g.sk.includes(id) ? 0 : infoOf(id)?.noTier ? 
 export function nextStep(g, id) {
   const S = infoOf(id), tier = tierOf(g, id) + 1
   if (!S || tier > (S.noTier ? 1 : TIER.max)) return null
-  const n = (S.rare ? TIER.rareOrb : NEW[id] ? TIER.orb : TIER.keepOrb)[tier]
-  return { tier, lv: S.lv, req: S.req || {}, orb: !n ? '' : S.rare ? 'rare' : 'basic', n }
+  const n = S.rare ? TIER.rareOrb[tier] : tier === 1 ? RULE.firstOrb[NEW[id] ? 0 : 1] : TIER.orb[tier]
+  // 等級與能力只在第一次學時看；升階只要天賦球（換下加能力的外觀，不會讓已學會的招式升不了）
+  return { tier, lv: tier === 1 ? levelOf(id) : 1, req: (tier === 1 && S.req) || {}, orb: !n ? '' : S.rare ? 'rare' : 'basic', n }
 }
 const held = (g, id, orb) => (orb === 'rare' ? g.orbS[id] || 0 : g.orb)
 // stats＝有效能力（含外觀加成，和現行技能視窗相同）。lack 逐項列出還缺什麼，介面直接照著寫

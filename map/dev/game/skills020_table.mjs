@@ -33,7 +33,7 @@ for (const id in R.KEEP) {
   if (!S) continue // 附魔不是一次性傷害，不列進比較
   const n = S.n || 1
   SKILL[id] = {
-    id, name: S.name, wp: R.weaponOf(id), lv: R.KEEP[id].lv, req: {}, mp: S.mp, cd: S.cd, cast: S.cast, at: S.at, gap: S.gap || 0, n, kind: kindOf(id), live: S,
+    id, name: S.name, wp: R.weaponOf(id), lv: R.levelOf(id), req: {}, mp: S.mp, cd: S.cd, cast: S.cast, at: S.at, gap: S.gap || 0, n, kind: kindOf(id), live: S,
     base: S.dmg ? Array.from({ length: n }, (_, i) => S.dmg * (id === 'flurry' && i === n - 1 ? 1.6 : 1)) : [], mul: (d, end) => skillPower(id, d, end),
     sure: () => id === 'dash', critK: id === 'blade' ? 2 : 1, many: LIVE_MANY[id] || 1,
   }
@@ -60,7 +60,11 @@ export function build(wp, lv) {
   st[Object.keys(P)[0]] += total - used
   return st
 }
-export const learned = (wp, lv, st, rare) => Object.values(SKILL).filter(S => S.wp === wp && S.base.length && S.lv <= lv && (rare || !S.rare) && Object.entries(S.req).every(([k, n]) => st[k] >= n))
+// early＝試算用的學習條件 { 招式: [等級, 能力門檻] }，沒寫的照資料表
+export const learned = (wp, lv, st, rare, early = {}) => Object.values(SKILL).filter(S => {
+  const [need, req] = early[S.id] || [S.lv, S.req]
+  return S.wp === wp && S.base.length && need <= lv && (rare || !S.rare) && Object.entries(req).every(([k, n]) => st[k] >= n)
+})
 
 // ============================== 模擬 ==============================
 export const FOES = {
@@ -112,9 +116,9 @@ function plan({ d, end, st, skills, hp, ld, foe, tier, group, light }) {
   return hits.sort((a, b) => a.t - b.t)
 }
 // 期望擊殺秒數。group＝三隻一起（生命合計，範圍技按大約打到幾隻計，只算平均值）
-function oneKill({ wp, lv, sp, rare = false, none = false, tier = 1, group = false, without = '', st = build(wp, lv), kind = BASIC_KIND[wp], skills, light = 1, over = {} }) {
+function oneKill({ wp, lv, sp, rare = false, none = false, tier = 1, group = false, without = '', st = build(wp, lv), kind = BASIC_KIND[wp], skills, light = 1, over = {}, early }) {
   const d = derive(st, lv), foe = FOES[sp], hp = foe.hp * (group ? 3 : 1), ld = lvDeal(foe.lv - lv)
-  const use = skills || (none ? [] : learned(wp, lv, st, rare).filter(S => S.id !== without)).map(S => (over[S.id] ? { ...S, base: S.base.map(b => (b * over[S.id]) / S.isNew.x) } : S))
+  const use = skills || (none ? [] : learned(wp, lv, st, rare, early).filter(S => S.id !== without)).map(S => (over[S.id] ? { ...S, base: S.base.map(b => (b * over[S.id]) / S.isNew.x) } : S))
   const mean = hits => { // 只用平均值估一次，拿來比哪種打法快
     const c = { armor: foe.def }
     let got = 0
@@ -167,7 +171,7 @@ const sum = a => a.reduce((x, y) => x + y, 0)
 const total = (S, d, end, tier) => sum(S.base.map(b => Math.max(1, Math.round(b * R.tierK(tier) * S.mul(d, end)))))
 const need = S => ['Lv' + S.lv, ...Object.entries(S.req).map(([k, n]) => R.STAT[k] + n)].join(' ')
 // 改了哪些資料就要重跑模擬
-export const fingerprint = () => createHash('sha1').update(JSON.stringify([SKILL, V2, PLAN, COMBO, FOES, SUGGEST, R.TIER], (k, v) => (v === Infinity ? 'inf' : v))).digest('hex').slice(0, 12)
+export const fingerprint = () => createHash('sha1').update(JSON.stringify([SKILL, V2, PLAN, COMBO, FOES, SUGGEST, EARLY, R.TIER], (k, v) => (v === Infinity ? 'inf' : v))).digest('hex').slice(0, 12)
 
 export function docTable() {
   const out = ['# v0.20 技能數值總表', '', '由 `dev/game/skills020_table.mjs` 從資料表自動產生，請勿手改。', '',
@@ -199,14 +203,20 @@ export function docTable() {
   return out.join('\n')
 }
 function orbText(S, t) {
-  if (S.isNew) return S.rare ? '自己的稀有球 ×1' : R.TIER.orb[t] ? '基礎球 ×1' : '不用'
-  return '基礎球 ×' + R.TIER.keepOrb[t]
+  const n = S.rare ? R.TIER.rareOrb[t] : t === 1 ? R.RULE.firstOrb[S.isNew ? 0 : 1] : R.TIER.orb[t]
+  return !n ? '不用' : (S.rare ? '自己的稀有球 ×' : '基礎球 ×') + n
 }
 
 // 建議值：只在模擬裡試，不改資料表。light＝普攻體力倍率
 export const SUGGEST = {
   gs: { over: { gsSweep: 1.9, gsCrag: 2.9, gsLunge: 2.1, gsGuard: 2.5, gsSever: 2.6, gsWave: 3.8, gsSky: 3.3 }, light: 1 },
   tw: { over: { twFlow: 1.5 }, light: 0.5 },
+}
+// 前期差距的另一組解法：只動「幾級學得到、門檻多少」，傷害一個都不動。單手劍把第二、三、四招往後排，其他武器第一招提前到 Lv2、第二招到 Lv3
+export const EARLY = {
+  dash: [3, {}], pierce: [4, {}], quake: [5, {}], flurry: [6, {}], kick: [7, {}], judge: [8, {}], reap: [9, {}],
+  gsSweep: [2, { str: 11 }], gsLunge: [3, { str: 16 }], gsCrag: [5, { str: 22, end: 14 }], twCross: [2, { agi: 9 }], twFlow: [3, { agi: 14 }], twWhirl: [4, { agi: 18 }],
+  bowQuick: [2, { acc: 8, agi: 6 }], bowCharge: [3, { acc: 14 }], bowHop: [3, { acc: 14, agi: 9 }], bowPierce: [4, { acc: 18 }], missile: [2, {}], iceSpear: [3, { int: 16 }], nova: [4, { int: 18 }],
 }
 export function docSim() {
   const out = ['# v0.20 擊殺時間模擬（Lv1～10）', '', '資料指紋 ' + fingerprint() + '。由 `dev/game/skills020_table.mjs` 自動產生，請勿手改。', '', '## 前提', '',
@@ -238,6 +248,16 @@ export function docSim() {
     out.push('**' + R.WEAPON[w] + '**：' + [...Object.entries(G.over).map(([id, x]) => SKILL[id].name + ' ' + R.NEW[id].x + ' → ' + x + ' 倍'), ...(G.light !== 1 ? ['普攻體力 ×' + G.light] : [])].join('、') + '。', '')
   }
   out.push('套用後和單手劍相比：', '', table(['武器', ...head], Object.keys(SUGGEST).map(w => [R.WEAPON[w], ...spots.map(([lv, sp]) => mark(gap(w, lv, sp, SUGGEST[w])))])))
+  // 前期解法
+  const when = id => 'Lv' + EARLY[id][0] + Object.entries(EARLY[id][1]).map(([k, n]) => ' ' + R.STAT[k] + n).join(''), low = [[2, 'wolf'], [3, 'boar'], [4, 'wolf'], [4, 'lynx'], [5, 'wolf'], [5, 'lynx'], [6, 'wolf'], [7, 'wolf'], [10, 'wolf'], [10, 'lynx']]
+  const lowHead = low.map(([lv, sp]) => 'Lv' + lv + ' ' + FOES[sp].name), both = w => ({ ...(SUGGEST[w] || {}), early: EARLY })
+  const vs = (w, lv, sp, mine, sword) => cell(w, lv, sp, { rare: true, ...mine }) / cell('sw', lv, sp, { rare: true, ...sword }) - 1
+  const rows = (mine, sword) => ['gs', 'tw', 'bo', 'st'].map(w => [R.WEAPON[w], ...low.map(([lv, sp]) => mark(vs(w, lv, sp, mine(w), sword)))])
+  out.push('## 前期差距的另一組解法（只放模擬，還沒套用）', '', '只動學習等級和門檻，不動任何傷害。單手劍 Lv1 仍有重斬，任務 01 的教學不受影響；已經學會的玩家不會失去招式。', '',
+    table(['招式', '現在', '試算'], Object.keys(EARLY).map(id => [SKILL[id].name + '（' + R.WEAPON[SKILL[id].wp] + '）', need(SKILL[id]), when(id)])),
+    '和單手劍相比，現在：', '', table(['武器', ...lowHead], rows(() => ({}), {})), '只套用這組學習條件：', '', table(['武器', ...lowHead], rows(() => ({ early: EARLY }), { early: EARLY })),
+    '這組學習條件＋上面的建議值：', '', table(['武器', ...lowHead], rows(both, { early: EARLY })),
+    '單手劍自己會變慢多少：', '', table(['', ...lowHead], [['單手劍', ...low.map(([lv, sp]) => mark(cell('sw', lv, sp, { rare: true, early: EARLY }) / cell('sw', lv, sp, { rare: true }) - 1))]]))
   return out.join('\n')
 }
 export { build as buildOf, even, v2Kill, NOW }

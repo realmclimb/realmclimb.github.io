@@ -1411,7 +1411,7 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLI
  }
  if(C.herd){m.cb.anim=m.cb.idle;m.cb.flee=false;m.cb.hpSeen=C.hp;m.cover=!!WOLFMOD}
  const mats=new Set();m.g.traverse(o=>{if(o.isMesh){o.material=Array.isArray(o.material)?o.material.map(x=>x.clone()):o.material.clone();(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>mats.add(x))}});
- m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());if(m.marsh){installMobRim(m.cb);m.cover=!!WOLFMOD}   /* 12-23 沼背獸沒有 rig，岩石檢查整段被跳過，會直接走進石頭 */
+ m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());installMobRim(m.cb);if(m.marsh)m.cover=!!WOLFMOD   /* 12-23 沼背獸沒有 rig，岩石檢查整段被跳過，會直接走進石頭 */
  if(!OLD_FX){
   const e=document.createElement('div');e.className='danger';e.innerHTML='<b>!</b>';e.hidden=true;
   dmgLayer.appendChild(e);m.cb.alert=e
@@ -1478,12 +1478,12 @@ function installMobRim(c){
   }
  }
 }
-// 沼背獸只亮迎擊側的輪廓；其他野獸維持原本整隻閃一下的做法和計時。
+// 12-23 所有野獸都只亮迎擊側的輪廓，身上再帶一點點暖色。原本整隻刷成白色，像剪影，看不出毛色和受力（社群負評影片 0:08）。
 function mobFlash(m,dt){
  const c=m.cb,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0]
  c.flash=Math.max(0,c.flash-dt*7)
- if(!m.marsh){const k=c.flash;for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k*.7,o.g+tone[1]*k*.7,o.b+tone[2]*k*.7)}return}
- c.rim.set(...tone).multiplyScalar(.48*c.flash)
+ if(!m.marsh){const k=c.flash*.028;for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k,o.g+tone[1]*k*.8,o.b+tone[2]*k*.6)}}
+ c.rim.set(...tone).multiplyScalar((m.marsh?.48:1.15)*c.flash)
 }
 // ---------- 野獸碰撞（12-14 依 Codex 審查 #1 #4 #5 重做） ----------
 // 野獸的身體是沿頭尾方向的長條：用身體中線上 5 個點檢查（中心、前後各兩點），每點再由 blocked 自帶的 PR 0.35 m 膨脹，等於一條粗 0.7 m 的膠囊。
@@ -4040,6 +4040,42 @@ const enchBlade=o=>!o?.magic&&!o?.kind&&!!CB.cast&&SK_KEYS.includes(CB.cast.id)&
  document.head.appendChild(st)}
 window.__enchant={get on(){return EN.on},ENCH,EN,drain:enchDrain,toggle:id=>trySkill(id)};
 // ===== ENCHANT END =====
+// ---------- v0.20 技能視窗（畫面在 dev/game/skill_window.mjs、規則在 skill_rules.mjs） ----------
+// 開關 window.RC_SK020 沒開就完全是原本的視窗，連檔案都不載。升階與稀有天賦球存在 rc_grow 的 skT、orbS（GROW.xtra 本來就會原樣寫回）。
+// 新招式要等動作與施放接好、登記進 SK 才算開放（live）；在那之前視窗看得到、不能學。
+// 換武器（weapon_swap）併入後，這兩個接點改成 arms:()=>LO、swapBar:swapEdit，視窗就會認得手上的武器和兩套快捷列
+const SW20={arms:()=>null,swapBar(){}};
+if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),import('./dev/game/skill_rules.mjs')]).then(([W,R])=>{
+ const grow=()=>R.growView({lv:GROW.lv,sk:GROW.sk,orb:GROW.orb,skT:GROW.xtra?.skT,orbS:GROW.xtra?.orbS});
+ const sync=()=>{CB.skTier=grow().skT};
+ // 學會、扣球、升階一次寫入；寫不進去就整筆還原
+ const commit=n=>{const was=[GROW.sk,GROW.orb,GROW.xtra];GROW.sk=n.sk;GROW.orb=n.orb;GROW.xtra=R.growPatch(GROW.xtra||{},n);delete GROW.xtra.sk;delete GROW.xtra.orb;
+  if(growSave('learn')){sync();return true}[GROW.sk,GROW.orb,GROW.xtra]=was;return false};
+ const live=id=>!R.NEW[id]||!!SK[id]||window.RC_SK020==='all';
+ const swap=()=>SW20.arms(),slot=id=>{const i=HB.findIndex(q=>q?.t==='sk'&&q.id===id);return i<0?'':hbWhere(i)};
+ // 放進「裝著那把武器」的那一套；另一套沒開著，直接改它的存檔
+ function put(id){const L=swap(),on=L?.on||0,key=i=>(i?'rc_hotbar2_':'rc_hotbar_')+(localStorage.getItem('rc_cid')||'0');let other=[];
+  if(L)try{other=JSON.parse(localStorage.getItem(key(1-on))||'[]')||[]}catch(e){}
+  while(other.length<HB_N)other.push(null);
+  const bars=on?[other,HB]:[HB,other],q=R.placeFor(bars,L?L.slot:['sw'],on,id);
+  if(q.bar<0)return'裝上'+R.WEAPON[R.weaponOf(id)]+'後就能放上快捷列';if(q.i<0)return'快捷列已滿，把它拖到要替換的格子上';
+  if(q.bar===on){if(!slot(id))hbSet(q.i,{t:'sk',id});hbFlash(q.i);const k=gameInput?.label('skill'+(q.i+1));return'已放在'+hbWhere(q.i)+(k&&k!=='—'?'，按 '+k+' 施放':'')}
+  other[q.i]={t:'sk',id};localStorage.setItem(key(q.bar),JSON.stringify(other));window.__save?.now('hotbar');return'已放進'+(q.bar?'副武器':'主武器')+'的'+hbWhere(q.i)}
+ function old(id,t){const S=t>1?tiered(SK[id],t):SK[id],k=S.dmg&&GROW.core?GROW.core.skillPower(id,D,GROW.st.end+(wearBonus.end??0))*GEAR.dmg:0,one=Math.round((S.dmg||0)*k),n=S.n||1;
+  return{name:S.name,one,n,all:id==='flurry'?one*(n-1)+Math.round(S.dmg*1.6*k):one*n,heal:S.heal,mp:S.mp,cd:S.cd,S,desc:SK_FX[id]?SK_FX[id](S):skwDesc(id).replace(/　每秒魔力.*$/,'。')}}
+ // 不在表上的招式，已經擁有才出現
+ const extra=()=>GROW.sk.filter(id=>!R.infoOf(id)&&SK[id]).map(id=>{const q=old(id,1);return{id,name:q.name,tier:1,max:1,rare:true,state:'got',need:'',live:true,conds:[],next:null,desc:q.desc,tags:['獨門'],slot:slot(id),on:false,
+  stats:[{k:'cd',name:'冷卻',v:String(q.cd),unit:'秒'},{k:'mp',name:'魔力',v:String(q.mp)}],action:{kind:'max',text:'已學會'}}});
+ const SW=W.createSkillWindow(skw,{close:()=>skwToggle(false),drag:(ev,id)=>{ev.preventDefault();hbDragStart(ev,{t:'sk',id},-2)},put:id=>toast(put(id)),swapBar:()=>SW20.swapBar(),
+  learn(id){if(skillReadOnly()||!GROW.core||GROW.bad||GROW.lrn||!live(id))return;const r=R.advance(grow(),growStats(),id,commit);
+   if(r.failed)return toast('存檔失敗，請稍後再試（天賦球沒有扣）');if(!r.ok)return;rca('talent');toast(r.tier>1?'「'+(R.NEW[id]||SK[id]).name+'」升到第 '+r.tier+' 階':'學會「'+(R.NEW[id]||SK[id]).name+'」'+(SK[id]?'：'+put(id):''));hbRender()},
+  state(){const L=swap(),on=L?.on||0;return{g:grow(),stats:growStats(),d:D,gear:GEAR,hand:L?L.kind():'sw',old,slot,live,on:EN.on?ENCH[EN.on].id:'',extra:extra(),readOnly:skillReadOnly()||!GROW.core,
+   cooldown:(cd,S)=>S?.toggle||!GROW.core?cd:GROW.core.cooldown({dur:S?.dur,cd},D.cooldownCut),bar:L?.other()?{now:(on?'副武器・':'主武器・')+R.WEAPON[L.kind()],to:R.WEAPON[L.other()]}:null}}});
+ {const base=skwToggle;skwToggle=function(open){const shut=skw.hidden;base(open);if(shut&&!skw.hidden)SW.open()}}
+ skwRender=function(){if(!skw.hidden)SW.render()};
+ {const base=growApply;growApply=function(){base();sync()}}
+ {const base=hbIcon;hbIcon=function(q){const a=q?.t==='sk'?W.iconOf(q.id):null;return a?.cls==='a2'?`<s class="ic a2" style="background-position:${a.pos}"></s>`:base(q)}}
+ sync();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));
 hbLoad();skPageSet(0);
 // ---------- 畫面上的條：生命／體力／魔力、目標生命 ----------
 // 12-15 晚 製作人：下方三條太細太小看不清楚 → 每條都標名稱與數字（粗細、寬度在 theme_parchment.css）
