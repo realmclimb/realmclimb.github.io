@@ -337,7 +337,7 @@ export function valleyPlan({gridH}) {
   // 補洞：陡坡上每一點都要有岩塊擋在前面。由低往高掃，沒蓋到就在那裡再貼一塊，崖腳和轉角才不會露出草坡或岩塊底面
   const hidden=(x,y,z)=>slots.some(s=>{
     const yaw=s.yaw??-s.side*Math.PI/2,u=Math.sin(yaw),v=-Math.cos(yaw),dx=x-s.x,dy=y-s.y,dz=z-s.z,out=dx*u+dy*v+dz*Math.tan(s.lean)
-    return Math.abs(dx*v-dy*u)<s.w*.40&&Math.abs(dz)<s.h*.42&&out<2.5&&out>-9
+    return Math.abs(dx*v-dy*u)<s.w*.40&&Math.abs(dz)<s.h*.42&&out<s.depth*.32&&out>-9
   })
   const bare=[]
   for(let y=938;y<=1097;y+=1.5)for(let x=780;x<=1070;x+=1)if(Math.abs(x-925)>45){
@@ -348,7 +348,7 @@ export function valleyPlan({gridH}) {
   for(const p of bare)if(!hidden(p.x,p.y,p.z)){
     const nx=-p.u/p.steep,ny=-p.v/p.steep,over=Math.max(0,p.z+6.6-Math.max(gridH(p.x-nx*9,p.y-ny*9),p.z))
     // 路邊放不下大塊就換小塊
-    for(const k of [1,.5,.3])if(put({side:0,row:9,x:p.x+nx*.3,y:p.y+ny*.3,z:p.z-over*.8*k,lean:Math.min(.6,Math.atan(1/p.steep)),
+    for(const k of [1,.72,.5,.36,.25])if(put({side:0,row:9,x:p.x+nx*.3,y:p.y+ny*.3,z:p.z-over*.8*k,lean:Math.min(.6,Math.atan(1/p.steep)),
       yaw:Math.atan2(nx,-ny),w:(14.6+1.4*rand())*k,h:(15.4+1.6*rand())*k,depth:(4.2+1.2*rand())*k,turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5}))break
   }
   return slots
