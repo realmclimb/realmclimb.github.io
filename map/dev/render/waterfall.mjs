@@ -138,7 +138,7 @@ void main(){
  float side=smoothstep(0.,1.5+1.3*vE.y,vE.x+rag-.35);
  float thick=mix(.86,uLay.w,speed);
  float alpha=side*mix(.72+.28*silk,smoothstep(1.-thick-.16,1.-thick+.34,d+.18),speed);
- alpha*=smoothstep(0.,.05,vE.y)*smoothstep(0.,.55,vE.x);           // 每層左右邊緣都收淡，不留一刀切的直邊
+ alpha*=smoothstep(0.,.05,vE.y)*smoothstep(0.,1.8,vE.x);           // 每層左右邊緣都收淡，不留一刀切的直邊
  if(uLay.w<.4)alpha*=smoothstep(.3,3.2,vE.x)*.85;               // 最外層散絲兩側收淡，不要像撕破的紙邊
  vec3 N=normalize(vN);if(!gl_FrontFacing)N=-N;
  vec3 bump=normalize(N+.55*vec3(n1.r-n2.r,0.,n2.r-.4));
@@ -148,9 +148,9 @@ void main(){
 #include <fog_fragment>
 }`
   const LAYERS = [
-    { half: 9.0, cols: 36, rows: 96, speed: 2.6, lift: 0.35, seed: 1, lay: [9, 0.13, 0.42, 0.93], order: 1.5 },
-    { half: 8.0, cols: 32, rows: 96, speed: 3.7, lift: 0.8, seed: 4, lay: [6.2, 0.57, 0.37, 0.56], order: 1.6 },
-    { half: 9.9, cols: 36, rows: 84, speed: 4.5, lift: 1.25, seed: 8, lay: [11, 0.81, 0.33, 0.33], order: 1.7 },
+    { half: 8.0, cols: 36, rows: 96, speed: 2.6, lift: 0.35, seed: 1, lay: [9, 0.13, 0.42, 0.93], order: 1.5 },
+    { half: 7.0, cols: 32, rows: 96, speed: 3.7, lift: 0.8, seed: 4, lay: [6.2, 0.57, 0.37, 0.56], order: 1.6 },
+    { half: 8.6, cols: 36, rows: 84, speed: 4.5, lift: 1.25, seed: 8, lay: [11, 0.81, 0.33, 0.33], order: 1.7 },
   ]
   let core
   for (const L of LAYERS) {
