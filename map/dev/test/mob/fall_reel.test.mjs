@@ -48,3 +48,27 @@ test('夜鉤猞硬直：有腳踩著，不整隻懸在半空（被打的頭 0.13
     if (r.st === 'stag' && r.t > 0.13) assert.ok(low < 20, `第 ${i} 格最低的掌離地 ${low.toFixed(0)} 毫米`)
     assert.ok(low > -15, `第 ${i} 格掌插進地裡 ${low.toFixed(0)} 毫米`)
   }))
+for (const [sp, name] of [['deer', '野鹿'], ['ibex', '岩羊']])
+  test(`${name}側移：身體不趴低（修腳滑時一度蹲滿，岩羊矮 17 公分、野鹿矮 10 公分）`, async () => {
+    const mean = {}
+    for (const [k, f, r] of [['走', 1.1, 0], ['側移', 0.1, 1.2]]) {
+      let hips, n = 0, sum = 0
+      await play(sp, (S, m) => {
+        hips = m.g.getObjectByProperty('isSkinnedMesh', true).skeleton.bones[0]
+        const v = [0, 0]
+        m.net = { seen: true, follow: true, solo: () => false, view(o) {
+          const h = o.head, dt = 1 / 60
+          v[0] += Math.max(-0.2, Math.min(0.2, f - v[0]))
+          v[1] += Math.max(-0.2, Math.min(0.2, r - v[1]))
+          o.X += (Math.sin(h) * v[0] + Math.cos(h) * v[1]) * dt
+          o.Y += (Math.cos(h) * v[0] - Math.sin(h) * v[1]) * dt
+          o.v1 = Math.hypot(...v)
+          S.locoAnim(o)
+        } }
+      }, 90, (_, i) => i > 25 && (n++, (sum += hips.matrixWorld.elements[13] * 100)))
+      mean[k] = sum / n
+    }
+    assert.ok(mean.走 - mean.側移 < 7, `側移 ${mean.側移.toFixed(1)}，走路 ${mean.走.toFixed(1)} 公分`)
+  })
+test('夜鉤猞站著：腳踩在地上（原片整隻離地 2.5 公分）', () =>
+  play('lynx', (S, m) => (m.net = { seen: true, follow: true, solo: () => false, view(o) { o.v1 = 0; S.locoAnim(o) } }), 90, (r, i) => i > 15 && assert.ok(Math.min(...r.feet.map((f) => f.low)) < 13, `第 ${i} 格離地 ${Math.min(...r.feet.map((f) => f.low)).toFixed(0)} 毫米`)))

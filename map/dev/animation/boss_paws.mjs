@@ -221,7 +221,10 @@ export function pawLock(T, m, skin, view) {
     REACH = 0.05 // 畫面最多離碰撞位置幾公尺
   const drift = V(),
     carry = V()
-  let sink = 0
+  let sink = 0,
+    seenX = 0,
+    seenY = 0,
+    rest = 0
   return function step(dt, ground, reset, turning, bank) {
     const keep = cat || bank ? 0 : 0.29
     floor = ground
@@ -231,14 +234,21 @@ export function pawLock(T, m, skin, view) {
     g.updateMatrixWorld(true)
     // 夜鉤猞硬直的原片整隻往上彈兩次，四腳離地十五公分又沒有往後退，看起來懸在半空：把身體放低到最近的腳踩著
     if (reset) sink = 0
-    const reel = cat && m.cb.st === 'stag'
+    // 站著、原地轉也一樣：牠沒有要跳，原片卻離地兩三公分。爪擊不壓：身體往前撲的那一下壓低反而頓
+    const c = m.cb,
+      calm = c.st === 'chase' && Math.hypot(m.X - seenX, m.Y - seenY) < 0.8 * dt
+    rest = calm ? rest + dt : 0
+    const still = rest > 0.2 // 剛收招、剛回神的那幾格骨架還在換，先不壓
+    seenX = m.X
+    seenY = m.Y
+    const reel = cat && !c.lift && !(c.introT > 0) && (c.st === 'stag' || still)
     if (reel || sink > 0) {
       let low = Infinity
       for (const f of feet) {
         read(f, false)
         low = Math.min(low, f.low)
       }
-      sink = Math.max(0, Math.min(low - 0.004, sink + (reel ? 2.4 : -1.2) * dt))
+      sink = Math.max(0, Math.min(low - 0.004, sink + (reel ? (still ? 0.6 : 2.4) : -1.2) * dt))
       g.position.y -= sink
       g.updateMatrixWorld(true)
     }
