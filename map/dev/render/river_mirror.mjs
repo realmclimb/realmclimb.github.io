@@ -63,6 +63,7 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
   }
  }
  // 整面倒影：從水面下方的對稱鏡頭另畫一張。畫面邊緣、被擋住的岸和遠山都照得到，不會左右兩側突然變回藍水
+ float rest=1.;   // 兩種倒影的交接：整面倒影淡出多少，下面的逐點倒影才補多少，水位略高的那一段不會整塊變深
  if(planeAt.y>.5){
   float same=1.-smoothstep(.25,1.1,abs(vW.y-planeAt.x));
   if(same>0.){
@@ -79,6 +80,7 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
    float w=(.10+.80*pow(slant,2.4))*smoothstep(.02,.55,dep)*same;
    water=mix(water,c*vec3(.80,.92,.97),w);
    if(same>.98)return water;
+   rest=1.-same;
   }
  }
  vec3 ray=mat3(viewMatrix)*reflect(-V,normalize(mix(vec3(0.,1.,0.),N,mirrorTier>1.5?.105:.19)));
@@ -110,7 +112,7 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
  if(lo>145.)weight=smoothstep(145.,250.,-gapBank(ray));
  float edge=max(abs(uv.x-.5),abs(uv.y-.5));
  weight*=(1.-smoothstep(.43,.5,edge))*(1.-smoothstep(85.,125.,-origin.z));
- weight*=smoothstep(.0,.65,dep)*min(.84,.13+.22*mirrorTier+.32*F);
+ weight*=rest*smoothstep(.0,.65,dep)*min(.84,.13+.22*mirrorTier+.32*F);
  vec3 c=texture2D(bankScene,uv).rgb;
  // 極致保留實際岸景，波紋在水平面散開高光，降低斷續的單像素反射。
  if(mirrorTier>1.5&&weight>.001){
