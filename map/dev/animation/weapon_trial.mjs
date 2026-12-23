@@ -1,7 +1,8 @@
 import { assets, setStaff } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
-import { BODY, SLANT, playback } from './weapon_play.mjs'
+import { BODY, playback } from './weapon_play.mjs'
+import { SLANT, blend, slantOf } from './weapon_slant.mjs'
 const labels = new Map([
   ['', '原本裝備'],
   ['gs', '雙手劍'],
@@ -32,12 +33,13 @@ function hands(T, root, bones, sex, kind, body) {
     const take = () => idx.flatMap((i) => [position.array[i], normal.array[i]])
     const closed = take()
     // 斜握另解一份握拳形狀：握柄從食指根斜到掌根，手指照樣包住，不會被刀柄穿過
-    const [slanted, steep] = (SLANT[kind] || [0, 0]).map((a) => (a ? (hand.curl(radius, false, a), take()) : closed))
+    const angles = slantOf(SLANT[kind]), solve = (a) => (hand.curl(radius, kind === 'gs' && !!j, a), take())
+    const slanted = angles ? solve(angles[0]) : closed, steep = angles && angles[1] > angles[0] ? solve(angles[1]) : slanted
     let last = NaN,
       tilt = NaN
     return (t, lean = 0) => {
       hand.articulate(t)
-      const more = Math.max(0, lean - 1), some = Math.min(1, lean), shape = (k) => closed[k] + some * (slanted[k] - closed[k]) + more * (steep[k] - slanted[k])
+      const shape = (k) => blend(closed[k], slanted[k], steep[k], lean)
       if (Math.abs(last - t) < 1e-4 && Math.abs(tilt - lean) < 0.01) return
       last = t
       tilt = lean

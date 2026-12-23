@@ -1,5 +1,6 @@
 // 兩種身體的 CC 骨架各有五條指鏈。只改試用身體的複本，避免改到換裝快取。
 // 以腕骨的綁定座標操作。+Y 指尖，+Z 食指側，左右掌心的 X 符號相反。
+import { slantOf } from './weapon_slant.mjs'
 const ease = (a, b, v) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)))
   return t * t * (3 - 2 * t)
@@ -284,7 +285,7 @@ export function fingers(T, model) {
         // 雙刀斜握時先把指腹帶入刀柄的局部座標，再用原本的圓柱約束。
         // 近腕維持原形，食指端高於小指端，虎口跟握把軸一致。
         const axis = new V(1, 0, 0)
-        const angle = tilt * Math.PI / 180
+        const angle = ((slantOf(tilt) || [0])[0] * Math.PI) / 180 // 舊呼叫端傳整組進來也不會變 NaN
         if (angle) for (const e of points) {
           const t = 1 - ease(.022, .085, e.y)
           e.goal.sub(palm).applyAxisAngle(axis, angle * t).add(palm)

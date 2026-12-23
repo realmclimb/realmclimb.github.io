@@ -4,6 +4,7 @@
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
 import { TWIN } from './weapon_dimensions.mjs'
 import { SHAPE, holding } from './weapon_hold.mjs'
+import { leanOf, slantOf } from './weapon_slant.mjs'
 const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 const BACK = 0.2 // 見 past()：全補會讓後半趕路，兩成剛好
@@ -11,7 +12,7 @@ const DASH = 11 / 60 // gs_dash.py 那一段有多長：到第一刀命中為止
 export const FADE = 0.1, SETTLE = 0.2, HEAVY = 0.17 // 出招要快接；站走跑之間慢一點；雙手劍舉起、放下格擋也慢一點，重的武器才不會瞬間換位
 export const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((k) => s + k))]
 export const BODY_WIDTH = 3 + 4 * BODY.length
-export const SLANT = { tw: [26, 42] } // 手指跟著斜握時解好的兩個角度：平常、刀拖在身後或反手時斜得更多
+export { SLANT } from './weapon_slant.mjs' // 舊的匯入位置仍可用
 const calm = (id) => /^((up|dn|alt):?(Idle|Sword_Idle|MH_WALK|MH_RUN)|pivot|lift|sling)$/.test(id)
 const swing = (id) => /^up:(MH_(A\d|HV|JUDGE|REAP|SPIN|KICK|TURN|THRUST|JUMP$)|1H_)/.test(id)
 const full = (n) => SAME[n] || n
@@ -53,6 +54,7 @@ export function stance(T, clip, bones) {
   }
 }
 export function playback(T, clip, bones, objects, palms, slant = null) {
+  slant = slantOf(slant)
   const arms = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((k) => bones[s + k]))
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
   const { data, width, ranges, hold } = clip
@@ -178,8 +180,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (!g || !slant) return 0
     axis.set(0, 0, 1).transformDirection(g.o.matrixWorld).transformDirection(inv.copy(hands[side].matrixWorld).invert())
     if (axis.z < 0) axis.negate()
-    const [a, b] = slant, x = (Math.atan2(axis.y, axis.z) * 180) / Math.PI
-    return Math.max(0, Math.min(2, x < a ? x / a : 1 + (x - a) / (b - a)))
+    return leanOf(slant, (Math.atan2(axis.y, axis.z) * 180) / Math.PI)
   }
   const bend = stance(T, clip, bones)
   function body(p, n, action, dt, hero) {
@@ -260,7 +261,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       arms.forEach((bone, j) => bone.quaternion.copy(shown[j]))
       const zero = pose()
       const travel = Math.max(...arms.map((_, j) => (w ? shown[j].angleTo(c[j]) + c[j].angleTo(b[j]) : shown[j].angleTo(b[j]))))
-      let last = zero.d, hit = 0, whirl = 0, turned = zero.J
+      let last = zero.d, hit = 0, whirl = 0, turned = zero.J, slip = 0
       const len = [0, 0]
       for (let leg = w ? 0 : 1; leg < 2; leg++) for (let i = 1; i <= 9; i++) {
         if (!touch && w) arms.forEach((bone, j) => curve(shown[j], c[j], b[j], (leg + i / 9) / 2, bone.quaternion))
@@ -268,6 +269,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         const { d, p, J } = pose()
         const spin = Math.max(...held.map((o) => turned[o].q.angleTo(J[o].q)))      // 兩手都拿著武器時，看轉得多的那隻
         whirl += spin
+        if (pair && join > 0.5) slip += Math.max(0, V().set(0, 0, 1).applyQuaternion(J[0].q).angleTo(d) - 0.75) // 左掌橫過來就等於沒握住，柄尾還會戳到前臂與大腿
         len[leg] += pair ? last.angleTo(d) : spin
         last = d; turned = J
         const body = solid(w ? (leg + i / 9) / 2 : i / 9), wide = V().set(0, 1, 0).applyQuaternion(J[1].q)
@@ -285,7 +287,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           if (z > 0.12) for (const { l } of J) hit += near(x, l[1], l[2], 0.045 + thick) + near(x, l[2], l[3], 0.035 + thick)
         }
       }
-      const cost = hit * 90 + ((len[0] + len[1]) * 0.17) / time + (w ? 0.25 : 0) + 4 * (Math.max(0, travel - (w ? 3.5 : 2)) + 4 * Math.max(0, whirl - 9 * time * 1.7))      // 時間越短，越不能繞遠路；手臂翻得太多、每格轉太快也要扣分
+      const cost = hit * 90 + (calm(key) && key !== 'up:Sword_Idle' ? 0 : 1.5 * slip) + ((len[0] + len[1]) * 0.17) / time + (w ? 0.25 : 0) + 4 * (Math.max(0, travel - (w ? 3.5 : 2)) + 4 * Math.max(0, whirl - 9 * time * 1.7))      // 時間越短，越不能繞遠路；手臂翻得太多、每格轉太快也要扣分
       if (cost < low) { low = cost; best = { mid: w && c.map((q) => q.clone()), at: w ? 0.5 : 0 } }
     }
     // 選定之後再細量一次，分配每格的轉角才準
