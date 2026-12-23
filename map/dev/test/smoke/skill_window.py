@@ -1,5 +1,5 @@
 """v0.20 技能視窗進遊戲實測：三種畫面大小截圖、排版不出框不重疊、學會／升階／拖上快捷列／重整後還在、開關沒開時是原本的視窗。
-在儲存庫根目錄執行 python3 map/dev/test/smoke/skill_window.py 截圖目錄（先接上 map/m、assets，並排 /tmp/rc_browser.lock）。不連正式站。"""
+在儲存庫根目錄執行 python3 map/dev/test/smoke/skill_window.py 截圖目錄 [off 1920 1280 1366]（不寫就四段全跑，記憶體緊時一次跑一段；先接上 map/m、assets，並排 /tmp/rc_browser.lock）。不連正式站。"""
 import json, re, sys, threading
 from functools import partial
 from http.server import ThreadingHTTPServer
@@ -7,6 +7,7 @@ from pathlib import Path
 from shutil import which
 from smoke import ROOT, Local, sync_playwright
 
+PART = sys.argv[2:] or ['off', '1920', '1280', '1366']
 shots = Path(sys.argv[1]); shots.mkdir(parents=True, exist_ok=True)
 http = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT)))
 threading.Thread(target=http.serve_forever, daemon=True).start()
@@ -30,7 +31,7 @@ def check(name, good, info=''):
     if not good: fails.append(name)
 
 
-TOWN = re.compile(r'/m/(SW\d|cloak|index\.json|[AH]\d{0,2}[A-Z]?\d*[f_.])')   # 記憶體有限：背景只留城裡房子
+TOWN = re.compile(r'/m/(SW\d|cloak|index\.json)')   # 只看視窗：建築、樹木都不載，省記憶體
 errs = []
 
 
@@ -59,12 +60,16 @@ class Game:
 
 
 with sync_playwright() as pw:
+  if 'off' in PART:
     g = Game(pw, 1280, 720, False)
     old = g.p.evaluate("()=>[skWin.classList.contains('v20'),skWin.querySelectorAll('.row').length,performance.getEntriesByType('resource').filter(r=>/skill_window|skill_rules|skills020/.test(r.name)).length]")
     check('開關沒開：原本的視窗，也沒有多載檔案', old[0] is False and old[1] > 5 and old[2] == 0, old); g.b.close()
 
+  if '1920' in PART:
     g = Game(pw, 1920, 1080, True); g.look(); g.b.close()
+  if '1280' in PART:
     g = Game(pw, 1280, 720, True); g.look(('雙手劍', '雙手劍_封印', '法杖')); g.b.close()
+  if '1366' in PART:
     g = Game(pw, 1366, 768, True); g.look(('雙手劍', '雙手劍_封印', '法杖')); p = g.p; ev = p.evaluate; grow = lambda: json.loads(ev('localStorage.rc_grow'))
     ev("__skw20.open('gsLunge')"); p.click('[data-learn=gsLunge]'); q = grow(); check('新基礎技能：學會、不扣球', 'gsLunge' in q['sk'] and q['orb'] == 4, q)
     ev("__skw20.open('gsGuard')"); p.click('[data-learn=gsGuard]'); p.click('[data-learn=gsGuard]'); q = grow()
@@ -79,5 +84,6 @@ with sync_playwright() as pw:
     p.keyboard.press('Escape'); check('Esc 關閉、遊戲接回操作', ev('skWin.hidden&&!window.RC_MODAL'))
     g.enter(); ev("__skw20.open('cleave')")
     check('重整後還在：重斬第 2 階、鐵壁迎擊第 2 階', ev("skWin.querySelectorAll('.nd[data-k=cleave] .pips .on').length") == 2 and grow()['skT'] == {'gsGuard': 2, 'cleave': 2}, grow())
-    check('沒有頁面錯誤', not errs, errs[:4]); g.b.close()
+    g.b.close()
+  check('沒有頁面錯誤', not errs, errs[:4])
 print('全部通過' if not fails else '不過：' + '、'.join(fails)); sys.exit(bool(fails))
