@@ -268,6 +268,8 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const api = {
     rack,
     instant: false, probe: null, seed: null, // 給 pose/tuck.mjs 用：不交接、不限速，直接給出這一格該讓多少
+    // 換動作：上一格顯示的手臂已經含讓開量，會跟著差距一起交接；這裡歸零，否則同一份讓開量疊兩次，武器一格彈十幾公分
+    handover() { for (const v of aside) v.identity(); for (const v of pace) v.set(0, 0, 0) },
     // 箭：上一格沒出現的話直接就位，不從箭袋滑過去；飛出、取箭的前後兩格也不內插
     jump(g, id) {
       if (id !== clipId) { clipId = id; leap = !drawn }

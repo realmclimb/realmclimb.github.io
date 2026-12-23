@@ -389,6 +389,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
           vec(q1.copy(last[j]).multiply(aim(key, u - 2 * du, j, Q()).invert()), vel)
           drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, touch ? 9 : 22)
         })
+        touch?.handover()
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
         start[0] = close[0]; start[1] = close[1]
       }
