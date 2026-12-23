@@ -17,72 +17,72 @@ const T = 1.15 // 前方扇形的常用半角
 export const NEW = {
   // ---------------- 雙手劍 ----------------
   gsSweep: {
-    name: '迴身橫掃', wp: 'gs', col: 0x5b8df2, lv: 3, req: { str: 16 }, x: 1.5, cd: 6, mp: 12, cast: 0.85, at: 0.38,
+    name: '迴身橫掃', wp: 'gs', col: 0x5b8df2, lv: 3, req: { str: 16 }, x: 1.5, cd: 6, mp: 9, cast: 0.75, at: 0.36,
     shape: { t: 'circle', r: 3.2 }, force: 2, brk: 1, push: 3, mine: ['mp', 'cast', 'at', 'force', 'brk', 'push'],
     desc: '轉身橫掃一圈，周圍 {r} m 內的敵人都會受傷並被推開。',
   },
   gsCrag: {
-    name: '崩山斬', wp: 'gs', col: 0xe9a94c, lv: 6, req: { str: 22, end: 14 }, x: 2.4, cd: 9, mp: 16, cast: 1.05, at: 0.55,
+    name: '崩山斬', wp: 'gs', col: 0xe9a94c, lv: 6, req: { str: 22, end: 14 }, x: 2.4, cd: 9, mp: 13, cast: 0.95, at: 0.52,
     shape: { t: 'lane', len: 5, w: 2.6 }, force: 6, brk: 1, push: 2, mine: ['mp', 'cast', 'at', 'w', 'force', 'brk', 'push'],
     desc: '高舉重劈，震裂前方 {len} m。累積的僵直是所有技能中最多的。',
   },
   gsLunge: {
-    name: '貫虹突', wp: 'gs', col: 0x5fe0a0, lv: 5, req: { str: 20 }, x: 1.7, cd: 8, mp: 12, cast: 0.75, at: 0.36,
+    name: '貫虹突', wp: 'gs', col: 0x5fe0a0, lv: 5, req: { str: 20 }, x: 1.7, cd: 8, mp: 10, cast: 0.65, at: 0.34,
     shape: { t: 'path', w: 2.2 }, move: { dist: 7 }, force: 3, brk: 1, mine: ['lv', 'req', 'mp', 'cast', 'at', 'w', 'force'],
     desc: '挺劍突進 {dist} m，貫穿沿途的敵人，並打斷牠們的預備動作。',
   },
   gsGuard: {
-    name: '鐵壁迎擊', wp: 'gs', rare: 1, col: 0xf0b45a, lv: 8, req: { str: 24, end: 18 }, x: 1.8, cd: 12, mp: 16, cast: 1.45, at: 0.98,
+    name: '鐵壁迎擊', wp: 'gs', rare: 1, col: 0xf0b45a, lv: 8, req: { str: 24, end: 18 }, x: 1.8, cd: 12, mp: 10, cast: 1.3, at: 0.95,
     shape: { t: 'arc', range: 4, arc: 1.25 }, guard: { win: 0.8, arc: 1.25 }, force: 4, brk: 1, push: 4,
     mine: ['mp', 'cast', 'at', 'range', 'arc', 'force', 'brk', 'push'],
     desc: '橫劍格擋 {win} 秒，正面的攻擊完全擋下，接著反砍前方 {range} m；擋下的傷害會加進這一刀。',
   },
   gsSever: {
-    name: '斷岳斬', wp: 'gs', rare: 1, col: 0x4fd6b0, lv: 9, req: { str: 28, agi: 12 }, x: 2.0, cd: 13, mp: 16, cast: 0.95, at: 0.46,
+    name: '斷岳斬', wp: 'gs', rare: 1, col: 0x4fd6b0, lv: 9, req: { str: 30 }, x: 2.0, cd: 13, mp: 11, cast: 0.82, at: 0.42,
     shape: { t: 'arc', range: 6, arc: 1.2 }, ignore: 0.4, force: 4, brk: 1, mine: ['lv', 'req', 'mp', 'cast', 'at', 'arc', 'force', 'brk'],
     desc: '水平斬開前方 {range} m，無視目標 {ignore}% 防禦。',
   },
   gsWave: {
-    name: '破空巨刃', wp: 'gs', rare: 1, col: 0x69e6c8, lv: 10, req: { str: 30 }, x: 3.0, cd: 16, mp: 22, cast: 1.6, at: 1.12,
+    name: '破空巨刃', wp: 'gs', rare: 1, col: 0x69e6c8, lv: 10, req: { str: 30 }, x: 3.0, cd: 16, mp: 16, cast: 1.45, at: 1.1,
     charge: 1, shape: { t: 'shot', range: 9, speed: 24, w: 1.3, pierce: Infinity }, force: 4, brk: 1,
     mine: ['mp', 'cast', 'at', 'speed', 'w', 'force', 'brk'],
     desc: '蓄力 {charge} 秒，揮出巨大的劍氣，貫穿前方 {range} m 的所有敵人。蓄力時被打中會中斷。',
   },
   gsSky: {
-    name: '裂天劍', wp: 'gs', rare: 1, col: 0x7ce9c4, lv: 10, req: { str: 32, end: 16 }, x: 2.6, cd: 18, mp: 20, cast: 1.35, at: 0.8,
+    name: '裂天劍', wp: 'gs', rare: 1, col: 0x7ce9c4, lv: 10, req: { str: 32, end: 16 }, x: 2.6, cd: 18, mp: 14, cast: 1.15, at: 0.7,
     shape: { t: 'spot', dist: 10, r: 4 }, force: 4, brk: 1, mine: ['lv', 'req', 'mp', 'cast', 'at', 'force', 'brk'],
     desc: '召下光劍，劈在前方 {dist} m 內的目標上，周圍 {r} m 一起受傷。',
   },
   // ---------------- 雙刀 ----------------
   twCross: {
-    name: '交叉斬', wp: 'tw', col: 0xf0416a, lv: 3, req: { agi: 14 }, x: 0.8, n: 2, gap: 0.14, cd: 4, mp: 8, cast: 0.6, at: 0.2,
+    name: '交叉斬', wp: 'tw', col: 0xf0416a, lv: 3, req: { agi: 14 }, x: 0.8, n: 2, gap: 0.14, cd: 4, mp: 7, cast: 0.5, at: 0.18,
     shape: { t: 'arc', range: 3.2, arc: T }, force: 1, mine: ['mp', 'cast', 'at', 'gap', 'range', 'arc', 'force'],
     desc: '雙刀交叉連斬 {n} 刀，掃過前方 {range} m。',
   },
   twFlow: {
-    name: '流影步', wp: 'tw', col: 0x46d8ec, lv: 5, req: { agi: 20 }, x: 1.3, cd: 7, mp: 9, cast: 0.5, at: 0.3,
+    name: '流影步', wp: 'tw', col: 0x46d8ec, lv: 5, req: { agi: 20 }, x: 1.3, cd: 7, mp: 7, cast: 0.42, at: 0.28,
     shape: { t: 'path', w: 2.0 }, move: { dist: 4, pass: 'small' }, force: 2, mine: ['mp', 'cast', 'at', 'w', 'force'],
     desc: '貼地滑行 {dist} m 並斬過沿途的敵人，可以穿過小型野獸。',
   },
   twWhirl: {
-    name: '旋刃', wp: 'tw', col: 0xc06af0, lv: 6, req: { agi: 22 }, x: 0.55, n: 4, gap: 0.17, cd: 9, mp: 14, cast: 1.15, at: 0.3,
-    shape: { t: 'circle', r: 3 }, air: [0.18, 0.92], force: 1, mine: ['lv', 'req', 'x', 'n', 'gap', 'cd', 'mp', 'cast', 'at', 'r', 'air', 'force'],
+    name: '旋刃', wp: 'tw', col: 0xc06af0, lv: 6, req: { agi: 22 }, x: 0.55, n: 4, gap: 0.17, cd: 9, mp: 11, cast: 1.0, at: 0.26,
+    shape: { t: 'circle', r: 3 }, air: [0.15, 0.85], force: 1, mine: ['lv', 'req', 'x', 'n', 'gap', 'cd', 'mp', 'cast', 'at', 'r', 'air', 'force'],
     desc: '升空旋轉，連斬周圍 {r} m {n} 次。在空中時，地面的攻擊打不到你。',
   },
   twSunder: {
-    name: '裂甲', wp: 'tw', rare: 1, col: 0xd98a3a, lv: 7, req: { agi: 24, str: 10 }, x: 1.2, cd: 10, mp: 10, cast: 0.6, at: 0.28,
+    name: '裂甲', wp: 'tw', rare: 1, col: 0xd98a3a, lv: 7, req: { agi: 24, str: 10 }, x: 1.5, cd: 10, mp: 7, cast: 0.5, at: 0.24,
     shape: { t: 'arc', range: 3.2, arc: 0.9 }, sunder: { k: 0.5, dur: 5 }, force: 3, brk: 1,
     mine: ['lv', 'req', 'x', 'cd', 'mp', 'cast', 'at', 'range', 'arc', 'force', 'brk'],
     desc: '撕開護甲，目標防禦降低 {sunder}%，持續 {sdur} 秒。重複命中只會重新計時，不會疊加。',
   },
   twFlurry: {
-    name: '亂舞', wp: 'tw', rare: 1, col: 0xb25cf0, lv: 8, req: { agi: 26, acc: 14 }, x: 0.45, n: 6, gap: 0.16, last: { crit: 1 }, cd: 11, mp: 16,
-    cast: 1.3, at: 0.16, shape: { t: 'arc', range: 3.3, arc: 1.3 }, cancel: 'dodge', force: 0.5,
+    name: '亂舞', wp: 'tw', rare: 1, col: 0xb25cf0, lv: 8, req: { agi: 26, acc: 14 }, x: 0.45, n: 6, gap: 0.16, last: { crit: 1 }, cd: 11, mp: 13,
+    cast: 1.12, at: 0.14, shape: { t: 'arc', range: 3.3, arc: 1.3 }, cancel: 'dodge', force: 0.5,
     mine: ['mp', 'cast', 'at', 'gap', 'range', 'arc', 'force'],
     desc: '連斬 {n} 刀，最後一刀必定暴擊。途中可以翻滾取消。',
   },
   twBack: {
-    name: '背襲', wp: 'tw', rare: 1, col: 0x9d5cf2, lv: 10, req: { agi: 32, acc: 18 }, x: 2.0, back: 0.5, cd: 14, mp: 14, cast: 0.6, at: 0.3,
+    name: '背襲', wp: 'tw', rare: 1, col: 0x9d5cf2, lv: 10, req: { agi: 32, acc: 18 }, x: 2.0, back: 0.5, cd: 14, mp: 13, cast: 0.55, at: 0.28,
     shape: { t: 'arc', range: 3, arc: 0.9 }, blink: { range: 10, at: 0.12, gap: 0.9 }, force: 3, brk: 1,
     mine: ['mp', 'cast', 'at', 'range', 'arc', 'blink', 'force', 'brk'],
     desc: '閃到 {blink} m 內目標的背後刺出一擊；從背後命中時傷害提高 {back}%。',

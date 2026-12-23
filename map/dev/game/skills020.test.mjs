@@ -207,7 +207,7 @@ test('命中時間：交叉斬兩刀、亂舞六刀，最後一刀才必暴；�
     assert.equal(a.length, 2, 'dt ' + dt); assert.deepEqual(b.map(q => q.rolled), [false, false, false, false, false, true])
     assert.equal(b[5].value, b[5].forced)
   }
-  const t = run('twCross', [mob(0, 2)], { dt: 1 / 240 }).log.map(q => q.t); near(t[0], 0.2, 0.005); near(t[1] - t[0], 0.14, 0.005)
+  const t = run('twCross', [mob(0, 2)], { dt: 1 / 240 }).log.map(q => q.t); near(t[0], R.NEW.twCross.at, 0.005); near(t[1] - t[0], 0.14, 0.005)
 })
 test('攻速只縮短揮擊：格擋的 0.8 秒、蓄力的 1 秒不變；法術不看攻速', () => {
   const quick = D({ agi: 55 }, 10), slow = D()
