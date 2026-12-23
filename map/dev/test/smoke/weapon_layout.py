@@ -81,6 +81,7 @@ with sync_playwright() as pw:
 
     def hud(size):
         r = ev(HUD); check(f'平常畫面 {size} 不重疊', not r['bad'], r); print(r, flush=True)
+    check('切換格畫的是身上那款單手劍（青鋼）', ev("""async()=>{const m=await import('./dev/game/item_icons.mjs'),v=k=>m.weaponIcon(k).match(/viewBox="([^"]+)/)[1];return document.querySelector('#wpSwap .a svg').getAttribute('viewBox')===v('sword_steel')}"""))
     both('4_主武器快捷列', hud)
     ev("()=>{tap('KeyX');go(60)}"); check('換成雙手劍', ev('__inv.arms.kind()') == 'gs'); both('5_副武器快捷列', hud)
     ev("()=>{__dbg.CB.engagedT=0;__dbg.CB.lock=null;go(10);window.dispatchEvent(new Event('rc:open-skills',{cancelable:true}))}")

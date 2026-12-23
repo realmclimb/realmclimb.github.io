@@ -7331,7 +7331,8 @@ var swapEl,WICON;   // var：開頁第一次畫快捷列時這行還沒跑到
 function swapPaint(){const o=LO?.other();
  if(!swapEl){swapEl=document.createElement('button');swapEl.id='wpSwap';swapEl.type='button';swapEl.className='sk wp';swapEl.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(barEditing())swapEdit();else swapWeapon()})}
  const row=skBar.querySelector('.hbMain');if(row&&row.firstChild!==swapEl)row.prepend(swapEl);swapEl.hidden=!o;if(!o)return;
- const K=WS.KINDS,k=handKind(),key=gameInput?.label('swap'),ic=x=>WICON?WICON(K[x].icon,'#dfe6ee'):K[x].mark;
+ const K=WS.KINDS,k=handKind(),key=gameInput?.label('swap'),ic=x=>WICON?WICON(x==='sw'&&swStyle().icon||K[x].icon,'#dfe6ee'):K[x].mark;   // 單手劍照身上那款畫（青鋼、赤銅）
+
  swapEl.title='換成'+K[o].name;swapEl.setAttribute('aria-label',(LO.on?'副武器':'主武器')+K[k].name+'，換成'+K[o].name);
  swapEl.innerHTML='<b>'+(key&&key!=='—'?key:'')+'</b><s class="a">'+ic(k)+'</s><s class="o">'+ic(o)+'</s><em>'+(LO.on?'副':'主')+'</em><span>'+K[k].name+'</span>'}
 let hbDrag=null;const hbGhost=document.createElement('div');hbGhost.id='hbGhost';hbGhost.hidden=true;document.body.appendChild(hbGhost);
@@ -10559,7 +10560,7 @@ async function invInit(){let cid=localStorage.getItem('rc_cid');if(!cid){cid=Mat
   if(GROW.core){const hp=CB.hp;growApply();if(hp<=0)CB.hp=hp;CB.st=Math.min(CB.st,D.maxSt)}
   // 載入時先等 INV 設定完成，再掛到骨架並通知同房玩家。
   queueMicrotask(()=>{syncWear();window.dispatchEvent(new Event('rc:cosmetics'))})
- },onStyle:(_,style)=>{if(CB.sword?.parent&&!CB.sword.userData.pick)sw1Apply(CB.sword,style)},heal:(f,d,b,u,done)=>window.__heal?window.__heal(f,d,b,u,done):false,inCombat:()=>inCombat(),gear:window.RC_GEAR,sfx:k=>{
+ },onStyle:(_,style)=>{if(CB.sword?.parent&&!CB.sword.userData.pick)sw1Apply(CB.sword,style);queueMicrotask(swapPaint)},heal:(f,d,b,u,done)=>window.__heal?window.__heal(f,d,b,u,done):false,inCombat:()=>inCombat(),gear:window.RC_GEAR,sfx:k=>{
   const ev={deny:'deny',buy:'loot',sell:'loot',heal:'heal'}[k]
   if(ev){if(!rca(ev,.85)&&k==='deny')sfx('hitL',.3)}
   else if(k==='potion'||k==='qpot'||k==='bagReturn'||k==='forge')rca(k)   /* 傳送卷軸的聲音改由讀條播（tpCast、tpGo） */

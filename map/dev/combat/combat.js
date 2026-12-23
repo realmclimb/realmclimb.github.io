@@ -3888,7 +3888,8 @@ var swapEl,WICON;   // var：開頁第一次畫快捷列時這行還沒跑到
 function swapPaint(){const o=LO?.other();
  if(!swapEl){swapEl=document.createElement('button');swapEl.id='wpSwap';swapEl.type='button';swapEl.className='sk wp';swapEl.addEventListener('pointerdown',e=>{e.preventDefault();e.stopPropagation();if(barEditing())swapEdit();else swapWeapon()})}
  const row=skBar.querySelector('.hbMain');if(row&&row.firstChild!==swapEl)row.prepend(swapEl);swapEl.hidden=!o;if(!o)return;
- const K=WS.KINDS,k=handKind(),key=gameInput?.label('swap'),ic=x=>WICON?WICON(K[x].icon,'#dfe6ee'):K[x].mark;
+ const K=WS.KINDS,k=handKind(),key=gameInput?.label('swap'),ic=x=>WICON?WICON(x==='sw'&&swStyle().icon||K[x].icon,'#dfe6ee'):K[x].mark;   // 單手劍照身上那款畫（青鋼、赤銅）
+
  swapEl.title='換成'+K[o].name;swapEl.setAttribute('aria-label',(LO.on?'副武器':'主武器')+K[k].name+'，換成'+K[o].name);
  swapEl.innerHTML='<b>'+(key&&key!=='—'?key:'')+'</b><s class="a">'+ic(k)+'</s><s class="o">'+ic(o)+'</s><em>'+(LO.on?'副':'主')+'</em><span>'+K[k].name+'</span>'}
 let hbDrag=null;const hbGhost=document.createElement('div');hbGhost.id='hbGhost';hbGhost.hidden=true;document.body.appendChild(hbGhost);
