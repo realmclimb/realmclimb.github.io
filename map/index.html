@@ -14,7 +14,7 @@
 <script>
 // 同一份發行包供兩站使用。保留檔案所屬目錄，模組內相對 import 和 import.meta.url 才能照舊解析。
 const rcPages=/(^|\.)realmclimb\.pages\.dev$/.test(location.hostname)   /* 正式站與預覽站（preview.realmclimb.pages.dev）都走版本快取路徑 */
-const rcMusicVersions={"bgm/act2_east_misty_farmland_full.mp3":"780b3764249c6b1a","bgm/act2_ending_full.mp3":"952c7c13750f97f8","bgm/act2_sneak_lamp_tower_full.mp3":"207618758132f686","bgm/act2_storm_boss_full.mp3":"919dbcf36f3265e9","bgm/act2_water_gate_ancient_full.mp3":"8996c5b3a339c590","bgm/act3_reed_bay_full.mp3":"474309fabbea03c3","bgm/battle_fangs_in_the_grass_full.mp3":"5a94d08921816805","bgm/battle_steel_and_wildblood_full.mp3":"8340baa813cf0550","bgm/elite_night_hook_full.mp3":"50c9618abc230cea","bgm/ending_chapter_one_full.mp3":"480eb316da96b07e","bgm/highland_cliffs_full.mp3":"601301e9cde0ada2","bgm/laite_majestic_full.mp3":"3d2932bb8a64ad44","bgm/meadow_grassland_air_full.mp3":"9ac331f17366f248","bgm/mislin_misty_firs_full.mp3":"c6e95402f16fc0c7","bgm/salo_open_grassland_full.mp3":"73653aaac6fc40d1","bgm/title_theme_full.mp3":"39d674a532371680","bgm/town_ember_harbor_full.mp3":"d1a5d1af27b32f19","bgm/town_night_full.mp3":"6f1a9cda523c0344"}
+const rcMusicVersions={"bgm/act2_east_misty_farmland_full.mp3":"780b3764249c6b1a","bgm/act2_ending_full.mp3":"952c7c13750f97f8","bgm/act2_sneak_lamp_tower_full.mp3":"207618758132f686","bgm/act2_storm_boss_full.mp3":"919dbcf36f3265e9","bgm/act2_water_gate_ancient_full.mp3":"8996c5b3a339c590","bgm/act3_reed_bay_full.mp3":"474309fabbea03c3","bgm/battle_fangs_in_the_grass_full.mp3":"5a94d08921816805","bgm/battle_steel_and_wildblood_full.mp3":"8340baa813cf0550","bgm/elite_night_hook_full.mp3":"50c9618abc230cea","bgm/ending_chapter_one_full.mp3":"480eb316da96b07e","bgm/highland_cliffs_full.mp3":"601301e9cde0ada2","bgm/laite_majestic_full.mp3":"3d2932bb8a64ad44","bgm/layer1_mist_boss_full.mp3":"6450a0296b706190","bgm/meadow_grassland_air_full.mp3":"9ac331f17366f248","bgm/mislin_misty_firs_full.mp3":"c6e95402f16fc0c7","bgm/salo_open_grassland_full.mp3":"73653aaac6fc40d1","bgm/title_theme_full.mp3":"39d674a532371680","bgm/town_ember_harbor_full.mp3":"d1a5d1af27b32f19","bgm/town_night_full.mp3":"6f1a9cda523c0344"}
 function rcVersioned(path){
  if(!rcPages)return path
  const hash=rcMusicVersions[path]
@@ -7848,7 +7848,7 @@ function quayPlan(bases){
     const ring=Y>202&&Y<220&&Math.abs(Y-212)>2;
     if(ring||Math.abs(Y-190)<2.8||Y>236&&Y<241){
      const wall=out[out.length-1];
-     out.push({key:ring?'QW3':'QW4',X:X+.07+(ring?1.625:1.565),Y,top:ring?2.85:3.65,a,sx:1,sy:1});
+     out.push({key:ring?'QW3':'QW4',X:X+.07+(ring?1.71:1.65),Y,top:ring?2.85:3.65,a,sx:1,sy:1});
      if(!ring){const d=out[out.length-1];wall.hole={X:d.X,Y:d.Y,top:d.top,radius:.42}}
     }
    }
@@ -10048,9 +10048,9 @@ function batchOre(ore){
  }
 }
 // VN1 每顆大石頭一個盒子：左、下、後、右、上、前（公尺）
-const VEIN_BOX=[[-.56,-.4,-.57,.63,1.63,.4],[-.03,-.4,-.86,.77,1.68,.03],[.31,-.4,-.4,1.36,1.11,.6],[-1.47,-.4,-.48,-.57,.81,.58],[-1.42,-.4,-.42,-.82,1.11,.03],[-.84,-.4,-.49,-.56,1.11,-.01],[-.79,-.4,.33,-.37,.29,.71],[1.05,-.4,.24,1.4,.32,.58],[1.24,-.4,-.63,1.69,.62,.07],[.87,-.4,-.34,1.17,1.18,-.03],[-1,-.4,-.96,.12,1.09,-.22],[.13,-.4,-1.06,1.07,.92,-.32],[-.26,-.4,-1.06,.3,.37,-.91],[-.68,-.4,-.22,.24,.8,.16]];
+const VEIN_BOX=[[-.52,-.4,-.55,.65,1.54,.34],[-.02,-.4,-.87,.78,1.68,-.02],[.3,-.4,-.34,1.37,1.07,.6],[-1.49,-.4,-.44,-.55,.78,.55],[-1.42,-.4,-.44,-.85,1.1,.04],[-.88,-.4,-.51,-.56,1.09,.01],[-.81,-.4,.29,-.36,.28,.71],[.2,-.4,.39,.61,.16,.69],[1.02,-.4,.21,1.43,.31,.6],[-1.15,-.4,.36,-.88,.13,.6],[1.22,-.4,-.64,1.71,.59,.08],[.84,-.4,-.37,1.18,1.17,-.02],[-1.05,-.4,-1.05,.06,.96,-.19],[-.01,-.4,-1.11,1.06,.95,-.22],[-.29,-.4,-1.09,.23,.35,-.9]];
 // 暫用現行 VN1o 的五顆礦塊 N1～N5，每列順序同上。
-const ORE_BOX=[[-.37,.01,-.02,.25,.64,.52],[.24,.86,.13,.81,1.39,.54],[-.99,.53,.03,-.55,.88,.32],[-.1,.58,.24,.24,.84,.48],[.77,1.01,.35,.99,1.24,.6],[-.61,.44,-.04,-.34,.7,.16],[.16,.81,.31,.33,.98,.51],[.23,.1,.48,.45,.29,.63],[-.44,.39,.12,-.3,.6,.28]];
+const ORE_BOX=[[-.36,.05,.1,.24,.63,.54],[.26,.9,.2,.79,1.35,.53],[-1,.57,.1,-.55,.86,.33],[-.09,.6,.24,.22,.84,.48],[.76,1.03,.4,.98,1.23,.62],[-.58,.46,0,-.36,.68,.18],[.14,.82,.31,.31,.96,.45],[.24,.1,.48,.45,.3,.64]];
 function veinBounds(site,turn,boxes){
  const m=site.matrixWorld.elements,c=Math.cos(turn),s=Math.sin(turn),out=[];
  for(const [x0,y0,z0,x1,y1,z1] of boxes){
@@ -11094,8 +11094,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=faa9fe99b3')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2f50d23f50'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=6c6f27ca75')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=c8a27bec62'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
