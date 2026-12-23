@@ -110,3 +110,210 @@ export function preview(T,scene,camera,world,search=location.search){
     for(const m of materials)m.dispose()
   }}
 }
+
+// CW1。每半公尺沿等高線反查崖面，讓同一份網格貼合不同坡度。
+// RG 儲存地圖 Y（1/512 m），B 是可突出的比例，A 限制崖頂高度。
+export async function contour({cliffY,gridH}) {
+  const width=1061,height=181,data=new Uint8Array(width*height*4)
+  // 分批讓出主執行緒，避免遊戲中背景模型到齊時整幀卡住。
+  let start=performance.now()
+  for(let i=0;i<width;i++){
+    if(!(i%8)&&performance.now()-start>2){
+      await new Promise(resolve=>setTimeout(resolve,0))
+      start=performance.now()
+    }
+    const x=270+i/2,cy=cliffY(x),lo=gridH(x,cy-4),hi=gridH(x,cy+6)
+    for(let j=0;j<height;j++){
+      const z=j/2
+      const p=4*(j*width+i)
+      let a=cy-4,b=cy+6
+      if(z<lo)b=a
+      else if(z>hi)a=b
+      else for(let k=0;k<11;k++){
+        const mid=(a+b)/2
+        if(gridH(x,mid)<z)a=mid
+        else b=mid
+      }
+      const y=(a+b)/2,n=Math.round((y-850)*512)
+      const slope=b===a?0:gridH(x,y+.5)-gridH(x,y-.5)
+      data[p]=n>>8
+      data[p+1]=n&255
+      data[p+2]=255*Math.max(0,Math.min(1,(z-lo)/2,(hi-z)/2,(slope-.9)/1.6))
+      data[p+3]=Math.min(255,Math.max(0,(hi-.65)*2))
+    }
+  }
+  return {data,width,height}
+}
+
+export function wallPlan({cliffY,gridH,ropes,bridges,falls}) {
+  const paths=ropes.map(({a,b})=>[...a,...b,3])
+  for(const [a,b,c,d,w] of bridges)paths.push([a,b,c,d,w/2+6])
+  paths.push(...falls)
+  const slots=[]
+  let seed=819
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  for(let row=0;row<5;row++){
+    for(let x=282+5.4*(row%2);x<=784;x+=10.8){
+      const y=cliffY(x),lo=gridH(x,y-4),h=gridH(x,y+6)-lo
+      const layers=Math.min(5,Math.max(2,Math.ceil(h/13.5)))
+      if(h<12||row>=layers)continue
+      // 岩塊兩側輪廓不齊，左右要疊三成，接縫才看不到底下的地形
+      const w=15.2+.8*rand()
+      // 包含整個採樣範圍、崖線彎折和最凸出的岩尖。
+      const rx=w/2+.85
+      if(paths.some(path=>{
+        const [a,,c,,pad]=path
+        return x+rx>=Math.min(a,c)-pad&&x-rx<=Math.max(a,c)+pad&&
+          reserved(x,y,Math.hypot(rx,9),[path])
+      }))continue
+      const z=lo+h*(row+.5)/layers+(rand()-.5)*.48
+      slots.push({x,y,z,row,w,h:Math.min(19,Math.max(15,h/layers*1.3)+.8*rand()),
+        depth:3.6+1.1*rand(),mirror:rand()<.5,tint:rand()-.5})
+    }
+  }
+  return {slots,paths}
+}
+
+function wallMaterial(source,field,near){
+  const material=source.clone()
+  material.customProgramCacheKey=()=>(field?'cw':'vw')+(near?'Near':'Far')
+  material.onBeforeCompile=sh=>{
+    if(!field)sh.vertexShader='varying float wallDist;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\nwallDist=distance(cameraPosition,instanceMatrix[3].xyz);')
+    else sh.uniforms.wallField={value:field},sh.vertexShader='uniform sampler2D wallField; varying float wallDist;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 q=(instanceMatrix*vec4(transformed,1.)).xyz;
+      // 在世界空間扭曲岩層，相鄰兩塊的接縫也跟著走，保留重疊寬度。
+      vec2 shift=vec2(.55*sin(q.y*.27+q.x*.09)+.24*sin(q.y*.51-q.x*.22),
+        1.25*sin(q.x*.206+q.y*.115)+.65*sin(q.x*.411-q.y*.223)+.42*cos(q.x*.62));
+      transformed.xy+=shift/vec2(instanceMatrix[0].x,instanceMatrix[1].y);
+      q.xy+=shift;
+      vec4 profile=texture2D(wallField,(vec2(q.x+330.,q.y)*2.+.5)/vec2(1061.,181.));
+      transformed.y+=min(0.,profile.a*127.5-q.y)/instanceMatrix[1].y;
+      float ground=-300.-dot(profile.rg,vec2(256.,1.))*(255./512.);
+      // 中段整片推到地形外面，凹槽也不露底；崖頂、崖腳才收進地形
+      float inset=mix(2.6,-1.05+.19*sin(q.x*.49-q.y*.28)+.21*cos(q.x*.32+q.y*.42),smoothstep(.0,.8,profile.b));
+      transformed.z+=(ground-inset-instanceMatrix[3].z)/instanceMatrix[2].z;
+      wallDist=distance(cameraPosition,instanceMatrix[3].xyz);
+    `)
+    // 兩級使用相同貼圖、互補像素遮罩，避免透明排序和換級時整片閃動。
+    sh.fragmentShader='varying float wallDist;\n'+sh.fragmentShader.replace('#include <clipping_planes_fragment>',`
+      #include <clipping_planes_fragment>
+      float rankCW=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));
+      if(rankCW ${near?'<':'>='} smoothstep(28.,44.,wallDist) || rankCW< smoothstep(280.,340.,wallDist))discard;
+    `)
+  }
+  return material
+}
+
+export async function build(T,scene,camera,world,load){
+  const models=await Promise.all(['CW1','CW1f'].map(load))
+  const {slots,paths}=wallPlan(world),{data,width,height}=await contour(world)
+  const field=new T.DataTexture(data,width,height,T.RGBAFormat)
+  field.magFilter=field.minFilter=T.LinearFilter
+  field.needsUpdate=true
+  for(const s of slots){
+    const center=new T.Vector3(s.x-600,s.z,550-s.y)
+    s.bounds=new T.Sphere(center,17)
+    s.matrix=new T.Matrix4().makeScale(s.w,s.h,s.depth).setPosition(center)
+    s.color=new T.Color(.73+s.tint*.08,.68+s.tint*.04,.65-s.tint*.04)
+  }
+  return {slots,paths,...draw(T,scene,camera,slots,models,field)}
+}
+
+// 近遠兩級、左右鏡像共四批，每幀依視野與距離重排
+function draw(T,scene,camera,slots,models,field){
+  const batches=[]
+  for(const [level,{g}] of models.entries()){
+    const material=wallMaterial(models[0].m,field,level===0)
+    g.computeBoundingBox()
+    const size=g.boundingBox.getSize(new T.Vector3())
+    g.center().scale(1/size.x,1/size.y,1/size.z)
+    // 負實例縮放不會翻轉剔面，故鏡像網格獨立反轉三角形繞序。
+    const flip=g.clone().scale(-1,1,1),idx=flip.index.array
+    for(let j=0;j<idx.length;j+=3)[idx[j],idx[j+1]]=[idx[j+1],idx[j]]
+    for(const geo of [g,flip]){
+      const m=new T.InstancedMesh(geo,material,slots.length)
+      // r128 首次 setColorAt 按當下 count 配置，不能等裁切完才建。
+      m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(slots.length*3),3)
+      m.name=level?'CW1f':'CW1'
+      m.frustumCulled=false
+      m.visible=false
+      m.receiveShadow=true
+      batches.push(m)
+      scene.add(m)
+    }
+  }
+  const frustum=new T.Frustum(),vp=new T.Matrix4(),stats={calls:0,triangles:0}
+  const tick=(r,sc,c)=>{
+    if(c!==camera)return
+    frustum.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
+    for(const m of batches)m.count=0
+    for(const s of slots){
+      const d=c.position.distanceTo(s.bounds.center)
+      if(d>=340||!frustum.intersectsSphere(s.bounds))continue
+      for(let k=d>=44?2:0;k<=(d<=28?0:2);k+=2){
+        const m=batches[k+Number(s.mirror)]
+        m.setMatrixAt(m.count,s.matrix)
+        m.setColorAt(m.count++,s.color)
+      }
+    }
+    stats.calls=stats.triangles=0
+    for(const m of batches){
+      m.visible=m.count>0
+      if(!m.visible)continue
+      m.instanceMatrix.needsUpdate=m.instanceColor.needsUpdate=true
+      stats.calls++
+      stats.triangles+=m.geometry.index.count/3*m.count
+    }
+  }
+  scene.userData.pre.push(tick)
+  return {batches,stats}
+}
+
+// 界門谷兩側的高牆：由下往上逐層找出山壁的位置與斜度，岩塊跟著往後仰，一塊疊一塊鋪滿
+export function valleyPlan({gridH}) {
+  const slots=[];let seed=2571
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+  for(const side of [-1,1])for(let row=0;row<7;row++)for(let y=976+5.6*(row%2);y<=1098;y+=10.6){
+    // 從谷中央往外走，記下爬到這一層高度的位置
+    const at=h=>{for(let x=925+side*50;Math.abs(x-925)<112;x+=side*.25)if(gridH(x,y)>=h)return x;return null}
+    const foot=at(12.5),z=12+row*11.2
+    if(foot===null)continue
+    const rim=gridH(foot+side*30,y)
+    const lo=at(Math.max(10,z-5)),hi=at(z+5)
+    if(z+3>rim||lo===null||hi===null||Math.abs(hi-lo)>16)continue
+    const lean=Math.atan2(Math.abs(hi-lo),10),x=(lo+hi)/2
+    slots.push({side,row,x:x-side*(.35+.5*rand()),y:y+(rand()-.5)*1.6,z:Math.min(z,rim-6.6)+(rand()-.5)*1.2,lean,
+      w:14.6+1.4*rand(),h:15.4+1.6*rand(),depth:4.2+1.2*rand(),turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5})
+  }
+  // 谷口兩肩：崖面彎來彎去，改成在陡坡上撒點，每塊照當地的坡向和斜度貼上去
+  const grade=(x,y)=>[(gridH(x+3,y)-gridH(x-3,y))/6,(gridH(x,y+3)-gridH(x,y-3))/6]
+  const spots=[]
+  for(let y=932;y<=1014;y+=1.5)for(let x=770;x<=1082;x+=1.5)if(Math.abs(x-925)>45){
+    const [u,v]=grade(x,y),steep=Math.hypot(u,v),z=gridH(x,y)
+    if(steep>1.35&&z>11)spots.push({x,y,z,u,v,steep,key:rand()})
+  }
+  spots.sort((a,b)=>a.key-b.key)
+  for(const p of spots){
+    if(slots.some(s=>Math.hypot(s.x-p.x,s.y-p.y,(s.z-p.z)*.95)<7.5))continue
+    const nx=-p.u/p.steep,ny=-p.v/p.steep
+    // 崖頂那一圈壓低，岩塊不冒出平台
+    const over=Math.max(0,p.z+6.6-Math.max(gridH(p.x-nx*9,p.y-ny*9),p.z))
+    slots.push({side:0,row:0,x:p.x+nx*.6,y:p.y+ny*.6,z:p.z-over*.8,lean:Math.min(.6,Math.atan(1/p.steep)),
+      yaw:Math.atan2(nx,-ny),w:14.6+1.4*rand(),h:15.4+1.6*rand(),depth:4.2+1.2*rand(),turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5})
+  }
+  return slots
+}
+export async function buildValley(T,scene,camera,world,load){
+  const models=await Promise.all(['CW1','CW1f'].map(load)),slots=valleyPlan(world),q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ')
+  for(const s of slots){
+    const center=new T.Vector3(s.x-600,s.z,550-s.y)
+    s.bounds=new T.Sphere(center,17)
+    // 正面 +Z 轉向谷內，再往後仰
+    e.set(-s.lean,(s.yaw??-s.side*Math.PI/2)+s.turn,0)
+    s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
+    s.color=new T.Color(.60+s.tint*.07,.53+s.tint*.04,.49-s.tint*.03)
+  }
+  return {slots,...draw(T,scene,camera,slots,models,null)}
+}

@@ -19,39 +19,80 @@
   heroContact.reset()
   heroContact = HCM.heroContacts(THREE, hero, heroRoot, sex, flat)
   motion.bind(heroRoot, flat)
-  const plan = {
-    idle: 60,
-    start: 16,
-    walk: 88,
-    run: 80,
-    sprint: 72,
-    curve: 64,
-    stop: 42,
-    pivot: 48,
-    jump: 63,
-    rest: 28,
-    roll: 34,
-    recover: 40,
-    guard: 40,
-    lower: 32,
-    one: 24,
-    two: 23,
-    three: 39,
-    release: 35,
-    charge: 60,
-    heavy: 40,
-    settle: 32,
-    hurt: 18,
-    rebound: 43,
-    down: 172,
-    revive: 63,
-    swim: 96,
-    shore: 54,
-    rope: 180,
-    exit: 38,
-    gather: 112,
-    end: 32,
-  }
+  const links = globalThis.heroTestLinks
+  // 固定攻擊時鐘，直接取控制器的出招、命中和反擊資料。保留前一段尾格作為下一段的起始。
+  const turns = globalThis.heroTestTurns
+  const plan = turns
+    ? {
+        idle: 60,
+        left: 48,
+        right: 48,
+        walk: 72,
+        run: 65,
+        reverse: 55,
+        jog: 50,
+        again: 52,
+        halt: 45,
+      }
+    : links
+      ? {
+          idle: 48,
+          run: 40,
+          vault: 38,
+          release: 21,
+          one: 24,
+          two: 23,
+          three: 39,
+          charge: 34,
+          heavy: 40,
+          restart: 24,
+          guard: 24,
+          counter: 31,
+          lower: 22,
+          interrupted: 10,
+          hurt: 18,
+          retry: 24,
+          settle: 30,
+          swim: 58,
+          tread: 68,
+          resume: 48,
+          shore: 55,
+          wade: 45,
+          beach: 52,
+        }
+      : {
+          idle: 60,
+          start: 16,
+          walk: 88,
+          run: 80,
+          sprint: 72,
+          curve: 64,
+          stop: 42,
+          pivot: 48,
+          jump: 63,
+          rest: 28,
+          roll: 34,
+          recover: 40,
+          guard: 40,
+          lower: 32,
+          one: 24,
+          two: 23,
+          three: 39,
+          release: 35,
+          charge: 60,
+          heavy: 40,
+          settle: 32,
+          hurt: 18,
+          rebound: 43,
+          down: 172,
+          revive: 63,
+          swim: 96,
+          shore: 54,
+          rope: 180,
+          exit: 38,
+          gather: 112,
+          end: 32,
+        }
   // 額外重播惠斯崖原路徑，不縮短三版共同的 180 格短繩測試。
   const line = globalThis.heroTestCliff
   const route = line ? ROPES[0] : null
@@ -61,7 +102,7 @@
   const endHeight = line ? gridH(...to) : 0
   const duration = Math.abs(endHeight - startHeight) / (line === 'up' ? 4 : 6) + 0.6
   if (line) plan.rope = Math.floor(duration * 60)
-  for (const armed of line ? [0] : [0, 1]) {
+  for (const armed of links ? [1] : line ? [0] : [0, 1]) {
     bladeState.rig?.restore()
     motion.hero.restore()
     heroMix.stopAllAction()
@@ -91,10 +132,16 @@
         motion.hero.restore()
         bladeState.rig?.restore()
         const t = (i + 1) * dt
+        if (links && !i) {
+          CB.guard = false
+          CB.atk = CB.hurt = null
+          P.swim = false
+          if (key === 'vault') v = 0
+        }
         const want =
-          key === 'walk' || key === 'start'
+          key === 'walk' || key === 'start' || key === 'jog'
             ? 3.05
-            : key === 'run'
+            : key === 'run' || key === 'again' || key === 'reverse'
               ? 5.4
               : key === 'sprint' || key === 'curve'
                 ? 10.52
@@ -102,8 +149,15 @@
         v = want > v ? Math.min(want, v + 30 * dt) : Math.max(want, v - 38 * dt)
         if (key === 'pivot') P.head += (Math.min(1, Math.max(0, 24 - i)) * Math.PI) / 24
         if (key === 'curve') P.head += Math.PI / 64
-        P.X += Math.sin(P.head) * v * dt
-        P.Y += Math.cos(P.head) * (v + kick) * dt
+        // 轉身重播保留即時移動方向，面向才逐格追上。轉身前後均使用同一組座標。
+        const dir = turns
+          ? key === 'left' || ['reverse', 'jog', 'again', 'halt'].includes(key)
+            ? Math.PI
+            : 0
+          : P.head
+        if (turns) P.head += Math.atan2(Math.sin(dir - P.head), Math.cos(dir - P.head)) * Math.min(1, dt * 16)
+        P.X += Math.sin(dir) * v * dt
+        P.Y += Math.cos(dir) * (v + kick) * dt
         kick *= Math.exp(-9 * dt)
         if (v > 0.1) {
           const run = want > 4 || (!want && v > 4.6)
@@ -138,9 +192,20 @@
           CB.charge.t = t
           CB.charge.k = Math.min(1, t / M1H.heavy.full)
           splitPose('U_Chop', power(CB.charge.k), 0.1)
-        } else if (['one', 'two', 'three', 'heavy'].includes(key)) {
-          const code = key === 'heavy' ? 8 : ['one', 'two', 'three'].indexOf(key),
-            A = code === 8 ? M1H.heavy : M1H.light[code]
+        } else if (
+          ['one', 'two', 'three', 'heavy', 'vault', 'restart', 'retry', 'interrupted', 'counter'].includes(
+            key,
+          )
+        ) {
+          const code =
+              key === 'vault'
+                ? 12
+                : key === 'counter'
+                  ? 14
+                  : key === 'heavy'
+                    ? 8
+                    : Math.max(0, ['one', 'two', 'three'].indexOf(key)),
+            A = code === 12 ? M1H.sprint : code === 14 ? CMOVE : code === 8 ? M1H.heavy : M1H.light[code]
           if (!i) {
             let c0 = CB.charge ? power(CB.charge.k) : 0
             CB.charge = null
@@ -176,7 +241,10 @@
             heroContact.reset()
             hPlay('Idle', 0.2, 1, true)
           }
-        } else if (key === 'swim') {
+        } else if (key === 'tread' || key === 'wade') {
+          P.swim = true
+          heroPlay('Swim_Idle')
+        } else if (key === 'swim' || key === 'resume') {
           P.swim = true
           P.Y += dt * 1.8
           heroPlay('Swim_Forward', 1.8 / 1.4)
@@ -227,7 +295,7 @@
             P.climb = null
             if (['recover', 'lower', 'release', 'settle', 'rebound'].includes(key)) hPlay(idle, 0.15, 1, true)
           }
-          heroPlay(key === 'exit' || key === 'shore' ? 'Idle' : idle)
+          heroPlay(key === 'exit' || key === 'shore' || key === 'beach' ? 'Idle' : idle)
         }
         heroMix.update(dt)
         const name = heroActs[heroCur]?.getClip().name || ''

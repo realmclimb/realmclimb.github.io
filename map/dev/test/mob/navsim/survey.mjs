@@ -56,7 +56,7 @@ export function scene(W, o, sp, n, id) {
   if (o.up !== undefined) return above(W, o, sp, n, id)
   const { P } = W, R = Math.min(o.r, 9), ok = (x, y) => { const g = W.gridH(x, y), t = W.walkTop(x, y, g + 0.6); return !W.blocked(x, y, t, true) && (t > g + 0.3 || (W.slopeAt(x, y) < 0.6 && W.waterAt(x, y) - g < 0.3)) }
   const ring = []
-  for (let k = 0; k < 24; k++) { const a = (k * Math.PI) / 12; for (let r = R * 0.4 + 0.5; r < R + 3; r += 0.2) if (ok(o.x + r * Math.sin(a), o.y + r * Math.cos(a))) { ring.push([a, r, o.x + (r + 0.1) * Math.sin(a), o.y + (r + 0.1) * Math.cos(a)]); break } }
+  for (let k = 0; k < 24; k++) { const a = (k * Math.PI) / 12; for (let r = R * 0.4 + 0.5; r < R + 3; r += 0.2) if (ok(o.x + r * Math.sin(a), o.y + r * Math.cos(a)) && ok(o.x + (r + 0.1) * Math.sin(a), o.y + (r + 0.1) * Math.cos(a))) { ring.push([a, r, o.x + (r + 0.1) * Math.sin(a), o.y + (r + 0.1) * Math.cos(a)]); break } }
   if (ring.length < 5) return null
   const at = (a) => ring.reduce((p, q) => (Math.abs(Math.atan2(Math.sin(p[0] - a), Math.cos(p[0] - a))) < Math.abs(Math.atan2(Math.sin(q[0] - a), Math.cos(q[0] - a))) ? p : q))
   for (let t = 0; t < 24; t++) {
