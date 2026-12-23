@@ -59,7 +59,7 @@ export function abutment(stone, bump, { at, dir, len, half, top, ground, step })
   for (const side of [-1, 1]) {
     const long = len - back
     face(long, (t0, down) => {
-      const t = side > 0 ? t0 : 1 - t0, run = t * long, s0 = len - run, d = down, y = Math.max(rowAt(d, px), STONE.notch + 4), x0 = edgeAt(y, 1)
+      const t = side > 0 ? t0 : 1 - t0, run = t * long, s0 = len - run, d = down, row = rowAt(d, px), y = run * px < 175 ? Math.max(row, STONE.notch + 4) : row, x0 = edgeAt(y, 1)   // 轉角石上面沒有圖，中段一路砌到頂
       let x = x0 + (run + d * LEAN * (1 - t)) * px
       if (x > STONE.mid[1]) x = bounce(x, ...STONE.mid)
       const z = bump(x, y), e = Math.max(0, 1 - run / 0.18)

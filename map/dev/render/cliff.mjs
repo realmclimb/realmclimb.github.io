@@ -376,49 +376,6 @@ export function valleyPlan({gridH}) {
   }
   return slots
 }
-// 貝洛池四周：瀑布兩側的崖面、半腰石台與池岸陡坡。地形格子在這裡會露出一根根鋸齒，照坡向貼岩塊蓋住。
-// free(x,y,z,r) 回傳 false 的地方不放（水路、橋、步道）
-export function bankPlan({gridH},{box:[x0,y0,x1,y1],free,seed=4177}) {
-  const slots=[],rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
-  const grade=(x,y)=>[(gridH(x+2,y)-gridH(x-2,y))/4,(gridH(x,y+2)-gridH(x,y-2))/4]
-  const spots=[]
-  for(let y=y0;y<=y1;y+=1.5)for(let x=x0;x<=x1;x+=1.5){
-    const [u,v]=grade(x,y),steep=Math.hypot(u,v),z=gridH(x,y)
-    if(steep>1.05&&free(x,y,z,0))spots.push({x,y,z,u,v,steep,key:rand()})
-  }
-  const top=(p,nx,ny,k)=>Math.max(gridH(p.x-nx*9*k,p.y-ny*9*k),p.z)
-  const put=(p,k)=>{
-    const nx=-p.u/p.steep,ny=-p.v/p.steep,h=(13.5+3.5*rand())*k,w=(12+4*rand())*k,depth=(4.2+1.6*rand())*k
-    // 頂端不冒出平台、底部伸進水裡或土裡
-    const over=Math.max(0,p.z+h*.44-top(p,nx,ny,k)),z=p.z-over*.85,x=p.x-nx*.10*depth,y=p.y-ny*.10*depth
-    if(!free(x+nx*depth*.5,y+ny*depth*.5,z,w*.42)||!free(x,y,z,w*.42))return false
-    let seen=0,loose=0
-    const lean=Math.min(.62,Math.atan(1/p.steep)),yaw=Math.atan2(nx,-ny)
-    for(let a=-2;a<=2;a++)for(let b=-2;b<=2;b++){
-      const q=z+b*.2*h,o=depth*.45-b*.2*h*Math.tan(lean),m=o-depth*.95,px=x-ny*a*.2*w,py=y+nx*a*.2*w
-      if(gridH(px+nx*o,py+ny*o)<q-.5)seen++
-      if(gridH(px+nx*m,py+ny*m)<q-.6)loose++
-    }
-    // 岩塊底邊要伸進坡裡或水底，不然從下面會看到一片懸空的石板
-    let foot=0
-    for(let a=-2;a<=2;a++){const q=z-.46*h,o=depth*.35+.46*h*Math.tan(lean),px=x-ny*a*.2*w,py=y+nx*a*.2*w;if(gridH(px+nx*o,py+ny*o)>q-.2)foot++}
-    if(foot<4)return false
-    if(seen<22||loose>9)return false   // 大半埋在坡裡只露幾片尖角的，看起來像浮在半空的碎石
-    slots.push({side:0,row:k<1?9:0,x,y,z,w,h,depth,lean,yaw,turn:(rand()-.5)*.2,mirror:rand()<.5,tint:rand()-.5,size:k})
-    return true
-  }
-  spots.sort((a,b)=>a.key-b.key)
-  const near=(p,d)=>slots.some(s=>Math.hypot(s.x-p.x,s.y-p.y,(s.z-p.z)*.9)<d*Math.max(.35,s.size))
-  // 只放少數大塊當露頭：鋪滿小塊遠看是一片碎屑，近看也亂
-  let big=0
-  for(const p of spots)if(big<18&&!near(p,16)&&put(p,1.45))big++
-  for(const p of spots)if(!near(p,13.5))put(p,1)
-  return slots
-}
-export async function buildBanks(T,scene,camera,world,plan,load){
-  const slots=bankPlan(world,plan)
-  return pose(T,scene,camera,slots,await Promise.all(['CW1','CW1f'].map(load)),[.56,.52,.48])
-}
 function pose(T,scene,camera,slots,models,[r,g,b]){
   const q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ')
   for(const s of slots){
