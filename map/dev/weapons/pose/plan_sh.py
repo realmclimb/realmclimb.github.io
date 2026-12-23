@@ -138,6 +138,7 @@ def pose(kit, key, spec, F, base):
             a_ = np.arange(12) * np.pi / 6; plate = np.array([(r_ * np.cos(t), r_ * np.sin(t), z) for t in a_ for r_, z in ((.3, .02), (.2, .06), (.2, -.02), (.1, -.05), (.1, -.1))]) @ G[:3, :3].T + G[:3, 3]; fist = PALM + .05 * np.array([(np.cos(t) * np.cos(f), np.sin(t) * np.cos(f), np.sin(f)) for t in a_[::2] for f in (-.9, 0, .9)])
             own_ = [(lambda H: np.vstack((plate, fist)) @ H[:3, :3].T + H[:3, 3])(limb(W, l, 'L', kit.sex)[2]) for W, l in zip(F, L_)]
             R_ = flat(F, nudge(kit, F, 'R', R_, lambda i, g, H: g.tube(blade, close_to(np.vstack((skin[i], own_[i])), blade, H), 10, .014).above(tip, 4, .03), WRIST, loop=loop, wrist=WRIST, times=1, keep=.05), 'R', kit.sex, 1, loop, WRIST)
+        if clip == 'MH_JUDGE' and kit.sex == 'm': L_ = flat(F, L_, 'L', kit.sex, 4, loop, LOCK)      # 空中翻身時盾臂不甩動
         out = []
         for W, l, r in zip(F, L_, R_): q = {'L': l, 'R': r}; w = put(W, q, kit.sex); out.append(Pose(w, q, {'trial-sword': ('R', sword(kit, w, clip)), 'trial-shield': ('L', shield(w['LeftHand']))}, (1, 1)))
     if len(err): print(key, '盾的求解誤差', max(err))

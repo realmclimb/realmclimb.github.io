@@ -38,7 +38,7 @@ def sink(P, tree):
         h = tree.find_nearest(q, .12)
         if h[0] is not None and h[3] > max(r, .004) and inside(q, tree): r = h[3]
     return r * 100
-every = body[5]; bad = collections.OrderedDict(); soft = collections.OrderedDict(); spin = []; frames = 0; n_all = 0
+every = body[5]; bad = collections.OrderedDict(); soft = collections.OrderedDict(); fine = collections.OrderedDict(); spin = []; frames = 0; n_all = 0
 for r in D_['res']:
     if to and r['to'] not in to.split(',') or fr and r['from'] not in fr.split(','): continue
     n_all += 1; last = None
@@ -55,6 +55,9 @@ for r in D_['res']:
             for k, x in T.items():
                 if k in own[g] or not any(t.overlap(x) for t in trees): continue
                 whole = whole or BVHTree.FromPolygons(b, every); s = sink(dots[g, nm] @ m.T, whole)
+                if s > .5 and nm == 'QV1' and k == 'handR':      # 伸手取箭：碰到的點全在袋口（箭袋座標 y > 0.24）才算正常
+                    P = dots[g, nm]; hit = [p[1] for p in P if (lambda q: (lambda h: h[0] is not None and h[3] > .004 and inside(q, whole))(whole.find_nearest(q, .12)))((m @ p)[:3].tolist())]
+                    if hit and min(hit) > .24: fine.setdefault((r['from'], r['to']), []).append((i, '右手在箭袋口', s)); continue
                 if s > .5: bad.setdefault((r['from'], r['to']), []).append((i, f'{nm}×{k}', round(s, 1)))
             for k, x in thin:
                 c = sum(len(t.overlap(x)) for t in trees)
@@ -64,4 +67,5 @@ def show(D__, unit_):
         by = collections.OrderedDict(); [by.setdefault(k, []).append((i, v)) for i, k, v in l]; print(f'  {a}→{b}', '；'.join(f'{k} {len(v)} 格（{v[0][0]}～{v[-1][0]}）最多 {max(x for _, x in v)}{unit_}' for k, v in by.items()))
 print('==', name, n_all, '組', frames, '格｜穿身體超過 0.5 公分：', sum(len({i for i, *_ in l}) for l in bad.values()), '格', len(bad), '組'); show(bad, ' 公分'); print(' 頭髮、披肩相交', sum(len({i for i, *_ in l}) for l in soft.values()), '格', len(soft), '組')
 if '-v' in sys.argv: show(soft, ' 對')
+if fine: print(' 正常接觸（右手伸進箭袋口取箭）', sum(len(l) for l in fine.values()), '格', len(fine), '組', '最多', max(round(x[2], 1) for l in fine.values() for x in l), '公分，例：', *list(fine)[0], list(fine.values())[0][0][0])
 over_ = [s for s in spin if s[0] > 35]; print(' 手單格超過 35 度', len(over_), '格：', '、'.join(f'{a}→{b}@{i}{s}手{v:.0f}' for v, a, b, i, s in sorted(over_, reverse=True)[:14]) or '無')

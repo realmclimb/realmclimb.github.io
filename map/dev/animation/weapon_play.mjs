@@ -212,7 +212,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         age = 0
         fade = calm(id) && (touch ? old !== 'draw' : calm(old)) ? SETTLE : pair && p === 1 && !swing(id) ? HEAVY : FADE
         if (key === 'draw') fade = FADE
-        else if (touch && !calm(id)) fade = /A1$|Slice/.test(id) ? 0.15 : /JUMP|JUDGE/.test(id) ? 0.22 : /A2$|Block/.test(id) ? 0.23 : 0.2 // 第一刀、橫斜斬離命中不到 0.19 秒，其餘 0.21 秒以上：多給一點時間，切進來時手不會甩過去
+        else if (touch && !calm(id)) fade = /A1$|Slice/.test(id) ? 0.15 : /JUMP|JUDGE/.test(id) ? 0.29 : /A2$|Block/.test(id) ? 0.25 : 0.2 // 第一刀、橫斜斬離命中不到 0.19 秒，其餘 0.21 秒以上：多給一點時間，切進來時手不會甩過去
         // 兩手都握著的交接：從上一格實際的姿勢直接追向正在動的目標，不會選到相反的轉向；刀刃接觸前追完
         chase = pair && !under && !!key && key !== 'draw' && old !== 'draw' && !/^(alt|lift)/.test(key + old) && close.every((v) => v > 0.99)
         rush = chase && !spent && id === 'up:MH_A1' && /^(up:MH_RUN|pivot)$/.test(old) && before >= 0.75 ? before : 0
