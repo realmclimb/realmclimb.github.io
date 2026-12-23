@@ -1591,25 +1591,22 @@ function bridgeBase(ax,ay,bx,by,width,ta,tb){const l=Math.hypot(bx-ax,by-ay);if(
  for(let i=1;i<=nb;i++){const d=ext[0]+span*i/(nb+1),bt=top(d)-TH;if(bt-gUnder(d,1)<.8)continue;const X=ax+ux*d,Y=ay+uy*d;
   bridgeParts.add(box(X,Y,bt-.35,.5,width+.5,.35,mats.dark,ang));
   for(const k of[-1,1]){const px=X+nx*k*(hw-.1),py=Y+ny*k*(hw-.1),g=gridH(px,py)-1;bridgeParts.add(cyl(px,py,g,.2,bt-g,mats.pole,.17,8));colCircle(px,py,.32,bt-.3)}}}
-// 水門兩端的石踏台和頭兩組木板同寬。從寬石墩斜走時，先踩實接頭再收窄到 4 m。
+// 水門整條走面同寬：中央橋面、兩岸橋台、兩端引道。看得到的都是 WG_ARCH、WG_END（見 gateModels），這裡的素面石板只在模型載不到時露出來。
 // 斜板頂點按水平里程抬升，兩端切面保持垂直，頂面與 walkTop 的線性插值一致。
 // 走面盡頭往外接一段坡道落地，長度依實際落差
 function endRamp(x,y,ux,uy,top,width){let far=2;while(far<10&&top-gridH(x+ux*far,y+uy*far)>far*.24)far+=.5;rampUp(x+ux*far,y+uy*far,x,y,top,width)}
 // 折線在第 i 點的轉角
 function turn(S,i){const a=S[i-1],b=S[i],c=S[i+1];if(!a||!c)return 0;const d=Math.atan2(c[1]-b[1],c[0]-b[0])-Math.atan2(b[1]-a[1],b[0]-a[0]);return Math.abs(Math.atan2(Math.sin(d),Math.cos(d)))}
+function gateRamp(side,top){const end=652+side*30,land=end+side*18,base=gridH(land,592)+.05;return {end,land,base,at:d=>L(top,base,d/18)}}
 function gateDeck(top){
- deck(635,592,669,592,4.5,top,top,mats.stone)
+ const faces=[deck(635,592,669,592,4.6,top,top,mats.stone)]
  for(const side of [-1,1]){
-  const end=652+side*30,land=end+side*18,base=gridH(land,592)+.05
+  const {end,land,base,at}=gateRamp(side,top)
   const sole=x=>L(top,base,CL((x+600-end)*side/18,0,1))
-  deck(end-side,592,end,592,5.2,top,top,mats.stone)
-  deckPosts(end+side*3.7,592,land,592,4,L(top,base,3.7/18),base)
-  for(const [a,b,width] of [[0,3.6,5.2],[3.6,18,4]]){
-   const ta=L(top,base,a/18),tb=L(top,base,b/18)
-   deck(end+side*a,592,end+side*b,592,width,ta,tb,mats.wood)
-   WALK[WALK.length-1].sole=sole
-  }
+  faces.push(deck(end-side,592,end,592,4.6,top,top,mats.stone),deck(end,592,land,592,4.6,top,base,mats.stone,true,3))
+  WALK[WALK.length-1].sole=sole;WALK[WALK.length-1].th=.5
  }
+ return faces
 }
 // 東西擺在地上，底要低於佔地裡每一處畫面上的地面。o.rot 同 placeM，hx、hz 為半長、半寬。
 function footLow(X,Y,rot,hx,hz){
@@ -1797,13 +1794,16 @@ function buildObjects(){
   for(const[x,y]of[[647.65,225.3],[650.35,225.3],[647.65,229],[650.35,229],[629,225.7],[633.8,225.7],[639.8,228.5],[639.8,220.5]])PLSEG.push([x,y,-2.5,t,cyl(x,y,-2.5,.25,t+2.5,mats.pole)])}
  // 艾柏水門（牆頂＝SC1 維修通道，兩端有階梯）
  {const top=Math.max(gridH(612,592),gridH(692,592),6)+.3;for(const[a,b]of[[622.5,635.8],[668.2,681.5]]){   /* 兩岸橋台：整塊石牆身，整個牆頂都是走面，和橋面同高 */
-   const g=footLow((a+b)/2,592,0,(b-a)/2,4.5)-1.5;deck(a,592,b,592,9,top,top,mats.stone,true,top-g);WALK[WALK.length-1].pad=0;WALK[WALK.length-1].hw=4.5;colBox((a+b)/2,592,0,(b-a)/2,4.5,top)}
+   const g=footLow((a+b)/2,592,0,(b-a)/2,3)-1.5;A17PH.gate.push(deck(a,592,b,592,4.6,top,top,mats.stone,true,top-g));WALK[WALK.length-1].pad=0;colBox((a+b)/2,592,0,(b-a)/2,3,top)}
   // 中間三拱兩墩用 WG_ARCH、WG_PIER（見 gateModels）；模型載不到才看得到這五塊
-  for(let x=639;x<=665;x+=6.5){const b=gridH(x,592)-1.5,m=box(x,592,b,6.52,9,top-.02-b,mats.stone);m.userData.placeholder=true;A17PH.gate.push(m)}
+  for(let x=639;x<=665;x+=6.5){const b=gridH(x,592)-1.5,m=box(x,592,b,6.52,9,top-.02-b,mats.stone);A17PH.gate.push(m)}
   for(const q of gateLayout(top).piers)colBox(q.x,592,0,q.hx,q.hy,q.cap-.3)
-  for(const x of[629.15,674.85]){colBox(x,592,0,6.65,5.2,top-1.6);colBox(x,592,0,6.65,6.5,(top-3.05)/2)}   // 端牆往外斜的牆腳、下層退台
-  for(const o of[-1,1])colBox(652,592+o*2.72,0,18.9,.4,top+.85,top-1.6)   /* 拱身兩側石護欄 */
-  gateDeck(top);
+  for(const x of[629.15,674.85]){colBox(x,592,0,6.65,3.5,top-1);colBox(x,592,0,6.65,4.6,(top-4.05)/2)}   // 端牆往外斜的牆腳、下層退台
+  for(const o of[-1,1])colBox(652,592+o*2.72,0,30,.4,top+.85,top-1.6)   /* 橋面到兩岸橋台，兩側石護欄一路接到底 */
+  for(const side of[-1,1]){const R=gateRamp(side,top)
+   for(let d=0;d<18;d+=1.5){const x=R.end+side*(d+.75);colBox(x,592,0,.75,3,R.at(d+1.5));for(const o of[-1,1])colBox(x,592+o*2.72,0,.75,.4,R.at(d+.75)+.85,R.at(d+1.5)-1.6)}
+   FOOT.push({X:R.end+side*9,Y:592,rot:0,hx:9,hz:3,r:9.5,dx:0})}
+  A17PH.gate.push(...gateDeck(top));for(const m of A17PH.gate)m.userData.placeholder=true;
   A17PH.lh.push(box(617,603,gridH(617,603)-.2,6,6,5,mats.white));const r=gable(6,6,3,mats.roof);r.position.copy(E(617,603,gridH(617,603)+4.8));scene.add(r);A17PH.lh.push(r);A17PH.top=top;for(const o of A17PH.lh)o.userData.placeholder=true}   /* 不讓靜態合批焊死，模型載好才藏得起來 */
  // 諾德水道兩側石牆（牆頂＝SC4 縴道），入口兩端有階梯
  {const S=resample(RIV[2].P,6);for(let k=0;k<S.length-1;k++){const p=S[k],q=S[k+1];const nx=-p[p.length-1],ny=p[p.length-2];if(XR.some(x=>Math.hypot(x[0]-(p[0]+q[0])/2,x[1]-(p[1]+q[1])/2)<11))continue;
@@ -11146,28 +11146,33 @@ function a2RodTick(dt){const R=A2M?.ROD;if(!R)return;const g=A2ROD.g,h=heroHandS
 //   近遠兩級；模型載好前、或載入失敗時留著原本的程式暫代（白方塊＋紅屋頂、白圓柱＋圓錐頂）。
 // 12-22 艾柏水門：製作人建好的拱門 WG_ARCH、橋墩 WG_PIER。尺寸沿用擺放審查的乙案（拱腳壓在墩冠上，兩岸各嵌一座半墩）。
 // 三拱中心相距 11.35 m，中央跨距 32.45 m。橋面高度、走面不變，拱身蓋在橋面板外側。
+// 12-23 製作人：引道原本是橘色木板、橋台是素面程式石塊，和橋不搭 → 橋台與引道改用同一座橋的模型接下去，走面、護欄同寬連續。
 function gateLayout(top){
- const pitch=11.35,sx=7.55,sy=6.8,center=top-.39*sy,cap=center-.507*sy+.28,base=-3.05,h=(cap-base)/1.045
+ const pitch=11.35,sx=7.55,sy=6.8,center=top-.366*sy,cap=center-.507*sy+.28,base=-3.05,h=(cap-base)/1.045
  const pier=(x,a,b)=>({x,y:(cap+base)/2,scale:[a,h,b],hx:b*.32,hy:a*.94,cap})
- // 兩岸端牆 WG_END（製作人 12-22 建模）：每岸南北兩面各兩層，下層往外退台；圓墩一律靠河那側，所以有一半要左右鏡像。
- // 長 13.3 m 同橋台，牆頂略低於走面；寬 1.901、高 1.044、厚 0.634，牆頂前緣 z＝0.08、牆腳前緣 z＝0.25。
- const ends=[],k=13.5/1.901,eh=(top+3.05)/2/1.044
+ // 端牆 WG_END：長 1.901、高 1.044，牆頂前緣 z＝0.08、牆腳前緣 z＝0.17、圓墩 z＝0.29。牆頂收在橋身腰線底下（走面下 1 m），圓墩靠岸，正好擋住橋台轉角。
+ const ends=[],k=13.5/1.901,eh=(top-1+3.05)/2/1.044
  for(const x of[629.15,674.85])for(const s of[-1,1])for(const low of[0,1])
-  ends.push({x,s,dy:low?5.35:4.05,y:top-.05-(low?1.5:.5)*eh*1.044,scale:[k,eh,k],mirror:(x<652)===(s<0)})
- return {ends,arches:[-1,0,1].map(i=>({x:652+pitch*i,y:center,scale:[sx,sy,8.9]})),
-  piers:[pier(652-pitch/2,5.8,7.65),pier(652+pitch/2,5.8,7.65),pier(634.2,5.7,8.4),pier(669.8,5.7,8.4)],
-  // 半墩上面再疊一層較小的，把橋台靠河那面的素面石塊遮到走面；碰撞用原本的橋台
-  caps:[634.1,669.9].map(x=>({x,y:(cap-.35+top-.05)/2,scale:[5.05,(top-.05-cap+.35)/1.045,7.6]}))}
+  ends.push({x,s,dy:low?3.3:2.24,y:top-1-(low?1.5:.5)*eh*1.044,scale:[k,eh,k],mirror:(x<652)!==(s<0),skew:0})
+ // 橋台用一節平的橋身；引道用一節順坡平移的橋身（只斜，不轉，兩端切面保持垂直），兩側各一片同樣斜的端牆
+ const arches=[-1,0,1].map(i=>({x:652+pitch*i,y:center,scale:[sx,sy,8.9],skew:0}))
+ for(const side of[-1,1]){
+  const R=gateRamp(side,top),m=(R.base-top)/18*side
+  arches.push({x:652+side*24.2,y:center-.004,scale:[11.7/1.9,sy,8.9],skew:0},{x:R.end+side*8.95,y:R.at(8.95)-.366*sy,scale:[18.1/1.9,sy,8.9],skew:m})
+  for(const s of[-1,1])ends.push({x:R.end+side*8.4,s,dy:2.49,y:R.at(8.4)-1-2.3,scale:[19.2/1.901,4.6/1.044,4],mirror:(side<0)!==(s<0),skew:m})
+ }
+ return {ends,arches,
+  piers:[pier(652-pitch/2,5.8,7.65),pier(652+pitch/2,5.8,7.65),pier(634.2,5.7,8.4),pier(669.8,5.7,8.4)]}
 }
 async function gateModels(n=0){try{
  const src=await Promise.all(['WG_ARCH','WG_PIER'].map(mdl)),plan=gateLayout(A17PH.top)
- const q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),M=new THREE.Matrix4()
- for(const[k,list]of[plan.arches,[...plan.piers,...plan.caps]].entries()){
+ const q=new THREE.Quaternion(),up=new THREE.Vector3(0,1,0),M=new THREE.Matrix4(),K=new THREE.Matrix4(),lean=e=>K.set(1,0,0,0, e.skew||0,1,0,-(e.skew||0)*(e.x-600), 0,0,1,0, 0,0,0,1)   // 順坡：離中心每 1 m 抬升 skew
+ for(const[k,list]of[plan.arches,plan.piers].entries()){
   const parts=[];src[k].updateMatrixWorld(true);src[k].traverse(o=>{if(o.isMesh)parts.push(o)})
   for(const part of parts){
    const im=new THREE.InstancedMesh(part.geometry.clone(),part.material,list.length),ball=new THREE.Box3()
    part.geometry.computeBoundingBox()
-   list.forEach((e,i)=>{M.compose(E(e.x,592,e.y),q.setFromAxisAngle(up,k?Math.PI/2:0),new THREE.Vector3(...e.scale)).multiply(part.matrixWorld);im.setMatrixAt(i,M);ball.union(part.geometry.boundingBox.clone().applyMatrix4(M))})
+   list.forEach((e,i)=>{M.compose(E(e.x,592,e.y),q.setFromAxisAngle(up,k?Math.PI/2:0),new THREE.Vector3(...e.scale)).premultiply(lean(e)).multiply(part.matrixWorld);im.setMatrixAt(i,M);ball.union(part.geometry.boundingBox.clone().applyMatrix4(M))})
    im.geometry.boundingBox=ball;im.geometry.boundingSphere=ball.getBoundingSphere(new THREE.Sphere())
    im.name='WG_'+(k?'PIER':'ARCH');im.frustumCulled=im.castShadow=im.receiveShadow=true;scene.add(im)
   }
@@ -11181,7 +11186,7 @@ async function gateModels(n=0){try{
    const g=part.geometry.clone(),ball=new THREE.Box3()
    if(mir){const a=g.index.array;for(let i=0;i<a.length;i+=3){const t=a[i];a[i]=a[i+1];a[i+1]=t}}   // 鏡像後三角形要反過來，正面才朝外
    const im=new THREE.InstancedMesh(g,part.material,list.length)
-   list.forEach((e,i)=>{M.compose(E(e.x,592+e.s*e.dy,e.y),q.setFromAxisAngle(up,e.s<0?0:Math.PI),new THREE.Vector3(mir?-e.scale[0]:e.scale[0],e.scale[1],e.scale[2])).multiply(part.matrixWorld);im.setMatrixAt(i,M);ball.union(part.geometry.boundingBox.clone().applyMatrix4(M))})
+   list.forEach((e,i)=>{M.compose(E(e.x,592+e.s*e.dy,e.y),q.setFromAxisAngle(up,e.s<0?0:Math.PI),new THREE.Vector3(mir?-e.scale[0]:e.scale[0],e.scale[1],e.scale[2])).premultiply(lean(e)).multiply(part.matrixWorld);im.setMatrixAt(i,M);ball.union(part.geometry.boundingBox.clone().applyMatrix4(M))})
    g.boundingBox=ball;g.boundingSphere=ball.getBoundingSphere(new THREE.Sphere())
    im.name='WG_END';im.frustumCulled=im.castShadow=im.receiveShadow=true;scene.add(im)})
  }
@@ -11514,8 +11519,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=ab5812d4a3')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=561b07c1b5'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=f888144a5d')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=cd896928cc'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
