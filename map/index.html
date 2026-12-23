@@ -1514,7 +1514,7 @@ const WALK=[];const PLAZA=[];const COLS=new Map();const CELL=8;
 /* 12-23 登記範圍要加上角色半徑。原本只有樹有加，貼著 8 公尺格線的牆、柱、箱子從隔壁格走過去完全不擋，人和野獸都會插進去 */
 function addCol(c){const r=PR+(c.r??Math.hypot(c.hl,c.hw));const i0=Math.floor((c.x-r)/CELL),i1=Math.floor((c.x+r)/CELL),j0=Math.floor((c.y-r)/CELL),j1=Math.floor((c.y+r)/CELL);
  for(let i=i0;i<=i1;i++)for(let j=j0;j<=j1;j++){const k=i*1000+j;if(!COLS.has(k))COLS.set(k,[]);COLS.get(k).push(c)}}
-function colCircle(x,y,r,top,bot){addCol({x,y,r,top,bot,circle:1})}
+function colCircle(x,y,r,top,bot,soft){addCol({x,y,r,top,bot,soft,circle:1})}
 function colBox(x,y,ang,hl,hw,top,bot,soft){addCol({x,y,c:Math.cos(ang),s:Math.sin(ang),hl,hw,top,bot,soft})}   // soft：只擋身體，不能當落腳處（圓木側面）
 // 大型石造物的碰撞，由 dev/tools/collide/build.mjs 從模型三角面產生：人停在離石面約 10 公分的地方。改了模型或擺放要重跑，不要手改
 // 每七個數一個盒子：中心 X、Y、轉角（千分之一弧度）、半長、半寬、頂、底，其餘單位公分；底是 null 表示一路到地面
@@ -1794,7 +1794,7 @@ function deckPosts(ax,ay,bx,by,width,ta,tb){
   for(const s of[-1,1]){
    const o=s*(width/2+.14),x=ax+(bx-ax)*t+nx*o,y=ay+(by-ay)*t+ny*o,g=soleGround(x-600,550-y)
    if(top-.5-g<.6)continue
-   PILES.push([x,y,g-.8,top+.45,.8]);colCircle(x,y,.25,top-.4)
+   PILES.push([x,y,g-.8,top+.45,.8]);colCircle(x,y,.25,top-.4,undefined,1)
   }
  }
 }
@@ -1998,7 +1998,7 @@ function buildObjects(){
    // 轉彎：外側的牆離河心遠，要多伸到兩段牆線的交點，內側縮短；再加半個牆寬蓋住缺角
    const bend=i=>{const a=S[i-1],b=S[i],c=S[i+1];if(!a||!c)return[0,.05];const w=turn(S,i)/2,z=Math.sign((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]));const t=Math.tan(Math.min(.6,w));return[-sg*z*o*t,1.3*t+.05]}
    const [ea,oa]=bend(k),[fb,ob]=bend(k+1),e=ea+oa,f=fb+ob,d=(jb-ja)/(l+ea+fb),ta=ja+d*ea,tb=jb-d*fb;   // 坡度從交點算到交點
-   const ph=deck(ax-ux*e,ay-uy*e,bx+ux*f,by+uy*f,2.6,ta-d*e,tb+d*f,mats.stone,true,Math.max(ta,tb)-lo);ph.userData.placeholder=true;CWSEG.push({X:(ax+bx+ux*(f-e))/2,Y:(ay+by+uy*(f-e))/2,ang,l:l+e+f,d,top:(ta+tb+d*(f-e))/2,lo,face:sg>0!==(k%2===1),ph});const w=WALK[WALK.length-1];w.hw=1.35;w.pad=.05;colBox((ax+bx+ux*(f-e))/2,(ay+by+uy*(f-e))/2,ang,(l+e+f)/2,1.34,Math.min(ta,tb));colBox((ax+bx+ux*(f-e))/2,(ay+by+uy*(f-e))/2,ang,(l+e+f)/2,1.44,Math.min(ta,tb),Math.min(ta,tb)-.9,1)}}   // 牆頂的帽石比牆身突出 14 公分
+   const ph=deck(ax-ux*e,ay-uy*e,bx+ux*f,by+uy*f,2.6,ta-d*e,tb+d*f,mats.stone,true,Math.max(ta,tb)-lo);ph.userData.placeholder=true;CWSEG.push({X:(ax+bx+ux*(f-e))/2,Y:(ay+by+uy*(f-e))/2,ang,l:l+e+f,d,top:(ta+tb+d*(f-e))/2,lo,face:sg>0!==(k%2===1),ph});const w=WALK[WALK.length-1];w.hw=1.35;w.pad=.05;colBox((ax+bx+ux*(f-e))/2,(ay+by+uy*(f-e))/2,ang,(l+e+f)/2,1.34,Math.min(ta,tb),undefined,1);colBox((ax+bx+ux*(f-e))/2,(ay+by+uy*(f-e))/2,ang,(l+e+f)/2,1.44,Math.min(ta,tb),Math.min(ta,tb)-.9,1)}}   // 牆頂的帽石比牆身突出 14 公分
   const s0=resample(RIV[2].P,6);for(const k of[0,s0.length-2]){const p=s0[k];const nx=-p[p.length-1],ny=p[p.length-2];const top=p[2]+3.4;const o=p[3]/2+1.4;
    for(const sg of[-1,1]){const x=p[0]+nx*o*sg,y=p[1]+ny*o*sg;rampUp(x+nx*sg*12,y+ny*sg*12,x+nx*sg*1.3,y+ny*sg*1.3,Math.max(top,gridH(x,y)+.4),2.4)}}
   for(const t of[.25,.55,.8]){const i=Math.floor(t*(s0.length-1)),p=s0[i];const nx=-p[p.length-1],ny=p[p.length-2];const o=p[3]/2+1.4;const top=p[2]+3.4;for(const sg of[-1,1]){const x=p[0]+nx*o*sg,y=p[1]+ny*o*sg;rampUp(x+nx*sg*12,y+ny*sg*12,x+nx*sg*1.3,y+ny*sg*1.3,Math.max(top,gridH(x,y)+.4),2.4)}}}
@@ -2012,7 +2012,7 @@ function buildObjects(){
  // 棧道（SC2、SC3、哈頓），兩端有坡道
  const piles=(P,top0,w)=>{const S=resample(P,8);const T=S.map(p=>Math.max(top0,gridH(p[0],p[1])+.5));const top=top0;for(let k=0;k<S.length-1;k++){const l0=Math.hypot(S[k+1][0]-S[k][0],S[k+1][1]-S[k][1]),ux0=(S[k+1][0]-S[k][0])/l0,uy0=(S[k+1][1]-S[k][1])/l0,ea=w/2*Math.tan(turn(S,k)/2),eb=w/2*Math.tan(turn(S,k+1)/2),dh=(T[k+1]-T[k])/l0;   /* 轉角外側多伸一點，補滿缺角 */
   boardwalk(S[k][0]-ux0*ea,S[k][1]-uy0*ea,S[k+1][0]+ux0*eb,S[k+1][1]+uy0*eb,w,T[k]-dh*ea+(k&1)*.01,T[k+1]+dh*eb+(k&1)*.01);   /* 12-15 T28：轉角兩段木板同高重疊會閃爍（哈頓棧道 (830,560)），相鄰段錯開 2 cm */
-  PILES.push([S[k][0],S[k][1],-2,T[k]-.2]);colCircle(S[k][0],S[k][1],.25,T[k]-.4);
+  PILES.push([S[k][0],S[k][1],-2,T[k]-.2]);colCircle(S[k][0],S[k][1],.25,T[k]-.4,undefined,1);
    const ang=Math.atan2(S[k+1][1]-S[k][1],S[k+1][0]-S[k][0]),l=Math.hypot(S[k+1][1]-S[k][1],S[k+1][0]-S[k][0]),nx=-Math.sin(ang),ny=Math.cos(ang);
    for(const sg of[-1,1])colBox((S[k][0]+S[k+1][0])/2+nx*sg*(w/2+.1),(S[k][1]+S[k+1][1])/2+ny*sg*(w/2+.1),ang,Math.max(.5,l/2-1.6),.1,-99)}
   for(const[i,j,te]of[[0,1,T[0]],[P.length-1,P.length-2,T[T.length-1]]]){const a=P[i],b=P[j];const l=Math.hypot(a[0]-b[0],a[1]-b[1]);const ux=(a[0]-b[0])/l,uy=(a[1]-b[1])/l;endRamp(a[0],a[1],ux,uy,te,w)}};
@@ -8578,7 +8578,7 @@ async function placeModels(){
    const r=PM('A47',{X,Y,rot:0,s:K,y:fl(),cg:null,col:null},25,70,170);
    if(r){
     // 船不能登上。碰撞頂面高於甲板起跳最高點，避免跳進甲板與船舷之間的水縫。
-    for(const[u0,u1,hw]of[[-2.99,-2.6,.5],[-2.6,-2.2,.82],[-2.2,-1.5,1.08],[-1.5,1.9,1.39],[1.9,2.5,1.18],[2.5,2.99,.68]])colBox(X+(u0+u1)/2,Y,0,(u1-u0)/2,hw,DKSEG[1][5]+1.6);
+    for(const[u0,u1,hw]of[[-2.99,-2.6,.5],[-2.6,-2.2,.82],[-2.2,-1.5,1.08],[-1.5,1.9,1.39],[1.9,2.3,1.16],[2.3,2.65,.95],[2.65,2.99,.62]])colBox(X+(u0+u1)/2,Y,0,(u1-u0)/2,hw,DKSEG[1][5]+1.6);
     const foot=FOOT.find(o=>o.root===r.root),slot=LAZY.A47n?.slots.find(o=>o.X===X&&o.Y===Y);
     syncMailBoat=()=>{const h=fl();r.root.position.y=h;if(foot)foot.base=h;if(slot)slot.y=h}
    }}
