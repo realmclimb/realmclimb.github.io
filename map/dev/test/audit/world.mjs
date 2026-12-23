@@ -69,7 +69,7 @@ async function cliffPlans(lib){
  if(typeof canalModels==='function')await Promise.all([canalModels(),boardModels()])
  return {THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,CWSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
-  get tide(){return tide},onBridgeEntry,P,PR,CELL,ROPES,tryMove,heroFloor,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
+  get tide(){return tide},onBridgeEntry,P,PR,CELL,ROPES,WALK,tryMove,heroFloor,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,bridgeBars,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},
   get LEN(){return {walk:WALK.length}}}
 })()}`

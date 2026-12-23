@@ -17,6 +17,7 @@ export async function open({ map = MAP, models = MODELS } = {}) {
   w.plans = await w.cliffPlans(w.lib)
   const base = await import(path.join(map, 'dev/render/bridge_base.mjs'))
   w.base = { ...base, bump: base.relief(new Uint8Array(readFileSync(path.join(map, 'dev/render/bridge_stone.bin'))), 256, 130) }
+  w.bridgeBars(base)
   return w
 }
 

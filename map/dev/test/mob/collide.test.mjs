@@ -14,7 +14,7 @@ const PLACES = [
   ['界門谷東側岩壁', [966, 1010, 995, 1050], [968, 1030], k => k === '界門谷岩壁'],
 ]
 test('大型石造物：身體陷進模型不超過 8 公分，被擋下時離模型不超過 40 公分', { skip: !existsSync(path.join(map, 'm')) && '沒有模型資料夾' }, async () => {
-  const { open } = await import('../../tools/collide/solid.mjs'), { reach } = await import('../../tools/collide/reach.mjs'), { measure, LIMIT, worst } = await import('../../tools/collide/measure.mjs')
+  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { reach } = await import('../../tools/collide/reach.mjs'), { measure, LIMIT, worst } = await import('../../tools/collide/measure.mjs')
   const w = await open({ map, models: path.join(map, 'm') })
   w.WALKERS.length = 0
   for (const [name, b, [x, y], only] of PLACES) {
@@ -30,6 +30,19 @@ test('大型石造物：身體陷進模型不超過 8 公分，被擋下時離�
     for (let i = 0; i < n.length; i += 4) if (Math.hypot(n[i] - b[0], n[i + 1] - b[1]) < .8) ok = true
     assert.ok(ok, a + ' 走不到 ' + b)
   }
+  // 排架橫木：站在橋下往橫木走，腰不能穿過去；橋下其他地方照樣能走
+  {
+    const near = new Near(await collect(w, { box: [555, 845, 600, 860], only: k => k === '橋底木架' }))
+    for (const [x, y] of [[561.958, 852], [593.03, 852]]) for (const s of [-1, 1]) {
+      const seeds = [[x + s * 1.5, y, null]], n = reach(w, { box: [x - 2, y - 1.6, x + 2, y + 1.6], seeds })
+      for (let i = 0; i < n.length; i += 4) assert.ok(near.dist(n[i], n[i + 1], n[i + 2], .35, .62, 1.7) > .27, `橫木穿過身體 (${n[i]},${n[i + 1]})`)
+    }
+    assert.ok(w.BRPLAN.some(p => p.piers.length > 1))
+  }
+  // 倒木斷口的棧板多寬，走面就多寬
+  for (const [x, y] of [[454.052, 705.008], [419.4, 763.75]]) assert.ok(w.walkTop(x, y, 99) - w.gridH(x, y) < .05, '棧板外緣有看不見的走面')
+  // 沉船船尾：從上面落下來，站的高度和船舷一樣高
+  { w.P.vy = 0; w.P.swim = false; assert.ok(Math.abs(w.landingFloor(624.494, 745.548, 8, w.heroFloor(624.494, 745.548, 8)) - 3.96) < .1, '沉船船尾浮站') }
   const q = JSON.parse((await import('node:fs')).readFileSync(path.join(map, 'dev/game/quests_act2.json'), 'utf8')), S = JSON.stringify(q).match(/"a2Service":\{"name":"[^"]+","x":([\d.]+),"y":([\d.]+)/)
   assert.ok(!w.blocked(+S[1], +S[2], w.walkTop(+S[1], +S[2], 99), true), '維修通道入口落在石欄裡')
 })
