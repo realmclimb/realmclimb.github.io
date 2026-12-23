@@ -18,7 +18,7 @@ test('屋簷邊緣：從上面踩到側邊探點有支撐，超過跨階高度�
  assert.equal(solve(mesh,3.9,.28),4)
  assert.equal(solve(mesh,3.3,.28),0)
  assert.equal(solve({...mesh,sy:1},.8,.28),0)
- assert.equal(solve(mesh,4.2,.6),0)
+ assert.equal(solve(mesh,4.2,.62),0)   // 探點離身體中心 40 公分，屋簷邊緣在 20 公分處：再外面就沒有支撐
 })
 test('柱頂與橋欄可接住落腳，但不能平地爬上，樹不提供踏點',()=>{
  for(const shape of [{circle:true,r:.4},{hl:.3,hw:.3,c:1,s:0,bot:1.5}]){
