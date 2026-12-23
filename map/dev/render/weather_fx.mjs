@@ -401,7 +401,7 @@ export function createWeatherFX(T, scene, env) {
           `
      #ifdef USE_INSTANCING
      vec3 wxUp=instanceMatrix[1].xyz;
-     float wxH=${type === 'tree' ? '.037*length(wxUp)*smoothstep(.24,1.,transformed.y)' : '.29*max(0.,transformed.y)*length(wxUp)'};
+     float wxH=${type === 'tree' ? '.037*length(wxUp)*smoothstep(.24,1.,transformed.y)' : type === 'reed' ? '.085*transformed.y*max(0.,transformed.y)*length(wxUp)' : '.29*max(0.,transformed.y)*length(wxUp)'};
      vec2 wxDelta=wxBend(instanceMatrix[3].xz,wxH);
      vec2 wxX=instanceMatrix[0].xz,wxZ=instanceMatrix[2].xz;
      transformed.xz+=vec2(dot(wxDelta,wxX),dot(wxDelta,wxZ))/max(vec2(.0001),vec2(dot(wxX,wxX),dot(wxZ,wxZ)));
