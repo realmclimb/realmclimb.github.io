@@ -6,7 +6,7 @@ import { loadMap, compile, build } from './world.mjs'
 import { play } from './run.mjs'
 import { objects, scene } from './survey.mjs'
 
-const GROUPS = [['柵欄', /act1Models:8438/], ['牆', /seg:|placeM:|house:|buildObjects:|bridgeBase:15/], ['碼頭', /^橋、棧道|^樁屋 板上|piles:|deckPosts/]]
+const GROUPS = [['柵欄', /act1Models:8438/], ['牆', /^牆 主程式|seg:|placeM:|house:|buildObjects:|bridgeBase:15/], ['碼頭', /^橋、棧道|^樁屋 板上|piles:|deckPosts/]]
 export function sites(map, factory, n) {
   const W = build(factory, map, { town: false }), all = objects(map, n), out = []
   for (const [name, re] of GROUPS) {
@@ -51,7 +51,9 @@ export function stand(map, factory, S, { hug = false, seconds = 30, sp = 'marsh'
 }
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const [, , file, count = 6, sp = 'marsh'] = process.argv, k = process.argv.indexOf('--html')
-  const map = loadMap(file), f = compile(readFileSync(k > 0 ? process.argv[k + 1] : fileURLToPath(new URL('../../../../index.html', import.meta.url)), 'utf8'))
+  const map = loadMap(file), base = loadMap(fileURLToPath(new URL('pins.json.gz', import.meta.url))), f = compile(readFileSync(k > 0 ? process.argv[k + 1] : fileURLToPath(new URL('../../../../index.html', import.meta.url)), 'utf8'))
+  // 只倒了地形的檔沒有野獸尺寸：用回歸測試那份的
+  if (!map.caps?.marsh) (map.caps = base.caps), (map.MOBS = base.MOBS)
   for (const [name, list] of sites(map, f, +count)) {
     let used = 0
     for (const o of list) {

@@ -107,6 +107,28 @@ test('沼背獸：人貼在正面也有事做——轉身甩尾、收招後繞�
     assert.ok(r.gap < 7.5 && r.n >= 4, `${name}：最長 ${r.gap.toFixed(1)} 秒沒出手，共 ${r.n} 次`)
   }
 })
+test('沼背獸巢穴旁的棧道、石牆、小溪：人站對岸或貼著牆，三十秒內一定出招（原本過不了八十公分深的溪，站在岸邊一招都不出）', async () => {
+  const { sites, stand } = await import('./navsim/boss_idle.mjs'), lair = loadMap(here('navsim/lair.json.gz'))
+  Object.assign(lair, { caps: map.caps, MOBS: map.MOBS })
+  const flat = build(make, lair, { town: false })
+  lair.floorAt = flat.gridH
+  let runs = 0
+  for (const [name, list] of sites(lair, make, 3)) {
+    let n = 0
+    for (const o of list) {
+      const S = n < 3 && scene(build(make, lair, { town: false }), o, 'marsh', 1, n + 1)
+      // 牠在棧道上、人在棧道底下：隔著樓板，照規則不出招，不算
+      if (!S || Math.abs(S.mobs[0][3] - lair.floorAt(S.px, S.py)) > 0.8) continue
+      n++
+      for (const hug of [false, true]) {
+        const r = stand(lair, make, S, { hug })
+        runs++
+        assert.ok(r.n >= 3 && r.gap < 12.5 && r.calm <= 1, `${name} (${o.x.toFixed(1)}, ${o.y.toFixed(1)}) ${hug ? '黏在正面' : '站著'}：出手 ${r.n} 次、最長 ${r.gap.toFixed(1)} 秒沒出手、站著 ${r.calm.toFixed(1)} 秒`)
+      }
+    }
+  }
+  assert.ok(runs >= 14, `只跑了 ${runs} 場`)
+})
 test('灰狼貼著樹不繞圈：玩家站著，五秒半內一定再起手（原本最長 18.5 秒）', () => {
   for (const name of ['杉樹', '風歪枯樹']) {
     const [k, x, y] = pins.find((p) => p[3] === name), o = objects(map, 1).filter((K) => K.kind.startsWith(k)).flatMap((K) => K.list).find((o) => Math.hypot(o.x - x, o.y - y) < 0.3)

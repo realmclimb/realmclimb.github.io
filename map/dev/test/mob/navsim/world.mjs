@@ -81,6 +81,7 @@ export function build(factory, map, { town = true, steps, real } = {}) {
     // 沼背獸上場時換成自己的招式（甩尾、後蹬都要人在背後），命中也走自己的判定
     if (sp === 'marsh') {
       m.cb.moves = marshMoves(C.moves)
+      m.wade = 0.95
       m.marsh = { combat: { resolveSweep(m, t, hit) { const c = m.cb, M = c.moves.boar_spin; if (c.mv !== 'boar_spin' || c.st !== 'strike' || c.hitDone || c.t < M.at) return; c.hitDone = true; if (sweepHits(m, t)) hit(m, M); else c.miss = true } }, advance() {} }
     }
     G.CAPS[sp] = { ...cap }

@@ -1411,7 +1411,7 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLI
  }
  if(C.herd){m.cb.anim=m.cb.idle;m.cb.flee=false;m.cb.hpSeen=C.hp;m.cover=!!WOLFMOD}
  const mats=new Set();m.g.traverse(o=>{if(o.isMesh){o.material=Array.isArray(o.material)?o.material.map(x=>x.clone()):o.material.clone();(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>mats.add(x))}});
- m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());installMobRim(m.cb);if(m.marsh)m.cover=!!WOLFMOD   /* 12-23 沼背獸沒有 rig，岩石檢查整段被跳過，會直接走進石頭 */
+ m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());installMobRim(m.cb);if(m.marsh){m.cover=!!WOLFMOD;m.wade=.95}   /* 12-23 沼背獸沒有 rig，岩石檢查整段被跳過，會直接走進石頭。wade＝走得進多深的水：牠是水裡來的，棧道下的小溪最深八十公分，跟別的野獸一樣只准五十公分，人站到對岸牠就只能乾瞪眼 */
  if(!OLD_FX){
   const e=document.createElement('div');e.className='danger';e.innerHTML='<b>!</b>';e.hidden=true;
   dmgLayer.appendChild(e);m.cb.alert=e
@@ -1740,12 +1740,12 @@ function chaseClear(m,x,y,tx,ty,swipe=false,contact=false){
   const X=L(x,tx,i/n),Y=L(y,ty,i/n),g=gridH(X,Y)
   let top=g
   if(deck){top=mobSupport(X,Y,m,z+.05);if(top-z>STEP||z-top>.9)return false;z=top}
-  if((!contact&&(m.rig||m.cover)&&wildCover(X,Y,0,0,0,swipe?PR:m.sp==='lynx'?.78:.52))||blocked(X,Y,top,true)||top-g<=.3&&(slopeAt(X,Y)>.75||waterAt(X,Y)-g>.5))return false
+  if((!contact&&(m.rig||m.cover)&&wildCover(X,Y,0,0,0,swipe?PR:m.sp==='lynx'?.78:.52))||blocked(X,Y,top,true)||top-g<=.3&&(slopeAt(X,Y)>.75||waterAt(X,Y)-g>(m.wade||.5)))return false
  }
  return !(deck&&Math.abs(z-goal)>1.7)
 }
 // 12-22 撲擊、擊退原本可以停在坡度 .75～.8、水深 .5～.6 的地方，走路與尋路卻不准踏進去 → 撲上去就再也走不下來。改成同一個標準；已經在外面的只准往更緩、更淺的地方走
-const badGround=(x,y)=>Math.max(slopeAt(x,y)-.75,waterAt(x,y)-gridH(x,y)-.5)
+const badGround=(x,y,m)=>Math.max(slopeAt(x,y)-.75,waterAt(x,y)-gridH(x,y)-(m.wade||.5))
 // 12-23 站在橋、棧道、碼頭上：板下的河和陡岸不算。原本一律看地形，野獸追到橋頭就停在岸邊，永遠過不了橋
 const decked=(m,x,y,z=m.y)=>z-gridH(x,y)>.3
 // 多人：第一次看到、或整隻跳位時，舊的高度不能用。牠站不住的地方（深水、陡岸）或水面上方有板子，就是在橋、棧道上
@@ -1757,9 +1757,9 @@ function mobLand(m,up){const x=m.X,y=m.Y,g=gridH(x,y);
   m.y=Math.abs(z-g-up)<.6?z:g+up;return
  }
  m.y=walkTop(x,y,waterAt(x,y)-g>.1||slopeAt(x,y)>=.6?99:g+.55)}
-function steepOut(m,x,y){const a=badGround(m.X,m.Y);return a>=0&&!decked(m,m.X,m.Y)&&badGround(x,y)<=a}
+function steepOut(m,x,y){const a=badGround(m.X,m.Y,m);return a>=0&&!decked(m,m.X,m.Y)&&badGround(x,y,m)<=a}
 function groundNo(m,x,y,cur,near){
- if(slopeAt(x,y)<.75&&waterAt(x,y)-gridH(x,y)<.5)return false
+ if(slopeAt(x,y)<.75&&waterAt(x,y)-gridH(x,y)<(m.wade||.5))return false
  return !decked(m,x,y,mobSupport(x,y,m,cur,near))&&!steepOut(m,x,y)
 }
 function shortMove(M){return M&&(M.wolf_snap||M.boar_spin||M.tiger_swipe||M.deer_kick||M.ibex_butt)}   /* 12-21 岩羊：近身招＝連頂、遠招＝下坡衝撞（navFlank 用；漏掉會在繞路搜尋時讀不到 max 而整格出錯） */
@@ -2122,7 +2122,7 @@ function* navFlank(m,r){
    const arc=(M.wolf_snap||M.tiger_swipe)?.arc||0
    const end=h+Math.sign(ang(face-h))*Math.max(0,Math.abs(ang(face-h))-arc*.48)
    if((i!==start||step>.001)&&capDistance(m,tx-u,ty-v,h)>=0&&
-      slopeAt(u,v)<.75&&waterAt(u,v)-gridH(u,v)<.5&&
+      slopeAt(u,v)<.75&&waterAt(u,v)-gridH(u,v)<(m.wade||.5)&&
       mobFree(u,v,m,h,navFloor[i]+.05)&&contactClear(m,u,v,tx,ty,d-step)&&
       (M.boar_spin||navTurnClear(m,u,v,h,end,navFloor[i],tx,ty,false))){
     if(step>0)r.points.push(v,u)
@@ -2176,14 +2176,14 @@ function* navFlank(m,r){
     }
    }
    // 不只對角線。貼著弧形灌木橫移時，兩端都能站，半格處仍可能被實際掃掠擋回。
-   if(slopeAt(X,Y)>=.75||waterAt(X,Y)-gridH(X,Y)>=.5||!mobFree(X,Y,m,h,z+.05))continue
+   if(slopeAt(X,Y)>=.75||waterAt(X,Y)-gridH(X,Y)>=(m.wade||.5)||!mobFree(X,Y,m,h,z+.05))continue
    // 陡坡格的角落和橋墩可能只佔一小段，岸邊提高取樣密度。
    // 回巢時貼著灌木退開，第一小步可能被擋，不能只驗半格與終點。
    const steps=r.orbit&&m.cb.returning&&i===start?8:r.bank||pivot?4:2
    for(let t=1;t<steps;t++){
     const mx=L(x,X,t/steps),my=L(y,Y,t/steps)
     if((!r.orbit&&capDistance(m,tx-mx,ty-my,h)<Math.min(0,gap))||slopeAt(mx,my)>=.75||
-       waterAt(mx,my)-gridH(mx,my)>=.5||!mobFree(mx,my,m,h,z+.05))continue edge
+       waterAt(mx,my)-gridH(mx,my)>=(m.wade||.5)||!mobFree(mx,my,m,h,z+.05))continue edge
    }
    const floor=mobSupport(X,Y,m,z+.05)
    if(floor-z>STEP)continue
@@ -2203,7 +2203,7 @@ function* navFlank(m,r){
    if(i%8===0)yield
    const x=sx-u*i*.05-v*e*i,y=sy-v*i*.05+u*e*i,d=Math.hypot(tx-x,ty-y)
    const g=capDistance(m,tx-x,ty-y,head)
-   if(g<Math.min(0,gap)||d>reach||slopeAt(x,y)>=.75||waterAt(x,y)-gridH(x,y)>=.5||!mobFree(x,y,m,head,z+.05))break
+   if(g<Math.min(0,gap)||d>reach||slopeAt(x,y)>=.75||waterAt(x,y)-gridH(x,y)>=(m.wade||.5)||!mobFree(x,y,m,head,z+.05))break
    const floor=mobSupport(x,y,m,z+.05)
    if(floor-z>STEP)break
    z=floor;gap=g
@@ -2219,7 +2219,7 @@ function* navFlank(m,r){
   for(let i=1;i<=60;i++){
    if(i%8===0)yield
    const x=sx+sign*u*i*.05,y=sy+sign*v*i*.05,d=Math.hypot(tx-x,ty-y)
-   if(d>=best||slopeAt(x,y)>=.75||waterAt(x,y)-gridH(x,y)>=.5||!mobFree(x,y,m,head,z+.05))break
+   if(d>=best||slopeAt(x,y)>=.75||waterAt(x,y)-gridH(x,y)>=(m.wade||.5)||!mobFree(x,y,m,head,z+.05))break
    const floor=mobSupport(x,y,m,z+.05)
    if(floor-z>STEP)break
    z=floor;best=d;r.points[0]=x;r.points[1]=y

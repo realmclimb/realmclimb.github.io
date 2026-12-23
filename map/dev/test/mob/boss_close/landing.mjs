@@ -50,7 +50,7 @@ export function meter(ground) {
     return out
   }
 }
-export async function lynxIntro({ rich = true, after = 60, side = 0, see } = {}) {
+export async function lynxIntro({ rich = true, after = 60, side = 0, hz = 60, see } = {}) {
   let seed = 44
   const random = Math.random
   Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -63,11 +63,11 @@ export async function lynxIntro({ rich = true, after = 60, side = 0, see } = {})
     Object.assign(c, { noRespawn: true, introT: 2.9, show: 'roar', showT: 0, cd: 99 })
     m.restFor = m.t = 999
     let old = null
-    for (let i = 0; i < 174 + after; i++) {
+    for (let i = 0; i < ((174 + after) * hz) / 60; i++) {
       const face = side ? side : m.head // side：玩家站在側面，登場時身體會轉過去
       S.P.X = m.X + Math.sin(face) * 9; S.P.Y = m.Y + Math.cos(face) * 9
-      if (i >= 174) c.cd = 99
-      S.tick(1 / 60)
+      if (i >= 2.9 * hz) c.cd = 99
+      S.tick(1 / hz)
       m.g.updateMatrixWorld(true)
       const feet = read(skin), q = skin.skeleton.bones.slice(1).map((b) => b.quaternion.clone())
       let turn = 0, who = ''
@@ -92,14 +92,11 @@ export async function marshShore(tide, see) {
   const cell = (x, y) => { const i = (x - 665) / 2.5, j = (y - 662.5) / 2.5, u = Math.floor(i), v = Math.floor(j); return [u, v, i - u, j - v] }
   const gridH = (x, y) => { const [u, v, s, t] = cell(x, y); return (1 - t) * ((1 - s) * a[v][u] + s * a[v][u + 1]) + t * ((1 - s) * a[v + 1][u] + s * a[v + 1][u + 1]) }
   const seen = (x, y) => { const [u, v, s, t] = cell(x, y); return s + t <= 1 ? (1 - s - t) * a[v][u] + s * a[v][u + 1] + t * a[v + 1][u] : (s + t - 1) * a[v + 1][u + 1] + (1 - t) * a[v][u + 1] + (1 - s) * a[v + 1][u] }
-  const [x, w] = site[['low', 'mid', 'high'].indexOf(tide)], g = motion.wildlife.prepareShore(m, tide, () => T.SkeletonUtils.clone(m.g))
-  const mix = new T.AnimationMixer(g.children[0]), act = mix.clipAction(m.acts.emerge.getClip()), read = meter((x, z) => seen(x + 600, 550 - z)), rows = []
-  act.setLoop(T.LoopOnce, 1); act.clampWhenFinished = true; act.play()
-  const skin = g.getObjectByProperty('isSkinnedMesh', true)
+  const [, w] = site[['low', 'mid', 'high'].indexOf(tide)], actor = motion.wildlife.prepareShore(m, tide, () => api.riseActor({ THREE: T, scene: ctx.scene, gridH, waterAt: () => w }, m))
+  const g = actor.g, read = meter((x, z) => seen(x + 600, 550 - z)), rows = [], skin = g.getObjectByProperty('isSkinnedMesh', true)
   let old = null
   for (let i = 0; i <= 120; i++) {
-    mix.setTime(i / 60)
-    api.emergePose(g, { x, w, y: 668 }, i / 60, gridH)
+    actor.sample(i / 60)
     g.updateMatrixWorld(true)
     const feet = read(skin), q = skin.skeleton.bones.slice(1).map((b) => b.quaternion.clone())
     let turn = 0
