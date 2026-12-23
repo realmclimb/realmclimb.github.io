@@ -108,7 +108,7 @@ def add(src, sex):
     for k in new:
         a, h = bake.rows(kit, k, ['trial-sword']); t['ranges'][k] = [end, len(a) - 1]; t['hold'][k] = [[0, 'R']]; end += len(a); raw += np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes()
         if k.startswith('alt:'): b = bake.torso(kit, k); t['body'][k] = [len(legs), len(b) - 1]; legs += b.tolist()
-    raw += np.rint(np.array(legs) * 16000).astype('<i2').tobytes(); f.write_bytes(raw); t['torso'] = torso_of(kit, t['ranges']); t['v'] = hashlib.sha256(raw).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); print(name, '已加上扛肩與其餘招式', {k: t['ranges'][k] for k in new})
+    raw += np.rint(np.array(legs) * 16000).astype('<i2').tobytes(); f.write_bytes(raw); t['torso'] = torso_of(kit, t['ranges']); t['head'] = HEAD[sex]; t['v'] = hashlib.sha256(raw).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n'); print(name, '已加上扛肩與其餘招式', {k: t['ranges'][k] for k in new})
 
 
 def extend(src, sex, clips):
@@ -120,9 +120,10 @@ def extend(src, sex, clips):
         a, _ = bake.rows(kit, k, ['trial-sword']); x = np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes()
         if k in t['ranges']: at, n = t['ranges'][k]; assert len(a) == n + 1; raw[at * W:(at + n + 1) * W] = x
         else: t['ranges'][k] = [len(raw) // W, len(a) - 1]; t['hold'][k] = [[0, 'R']]; t['extra'].append(k); raw += x
-    raw = bytes(raw) + legs; f.write_bytes(raw); t['torso'] = torso_of(kit, t['ranges']); t['v'] = hashlib.sha256(raw).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
+    raw = bytes(raw) + legs; f.write_bytes(raw); t['torso'] = torso_of(kit, t['ranges']); t['head'] = HEAD[sex]; t['v'] = hashlib.sha256(raw).hexdigest()[:10]; bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
 
 
+HEAD = {'m': .3, 'f': .375}      # 頭（含頭髮）離頸椎軸多寬，扛肩時劍要離這麼遠
 def torso_of(kit, table):
     """每個動作切入後約 0.13 秒時，骨盆、腰、頸、頭（兩點）在胸口座標的位置。播放器規劃交接路線時，用來避開轉到新位置的頭"""
     out = {}
