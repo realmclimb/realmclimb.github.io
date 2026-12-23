@@ -531,7 +531,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         if (join < 1) arms.forEach((bone, j) => last[j].copy(bone.quaternion))
         closeGrip()
         const w = join * join * (3 - 2 * join)
-        if (join < 1) arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(last[j], q1.copy(bone.quaternion), w))
+        if (join < 1) { arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(last[j], q1.copy(bone.quaternion), w)); wrist(arms[3].quaternion, 1); wrist(arms[7].quaternion, -1) }
         arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
       }
     }
@@ -600,7 +600,30 @@ export function gripClosure(T, arms) {
     e[0]+=k*(y*y+z*z); e[4]+=k*(x*x+z*z); e[8]+=k*(x*x+y*y)
     e[1]-=k*x*y; e[2]-=k*x*z; e[5]-=k*y*z
   }
-  return () => {
+  // 左掌的方向：兩臂各關節各走最短弧時，左前臂的自轉可能繞錯邊，手腕還貼著柄、掌心卻橫過來。
+  // 掌軸離劍柄超過 35 度的部分用前臂自轉（旋前旋後）帶回來，手腕只補它範圍內的
+  const [collar, upper, fore, hand] = arms, lead = arms.slice(4), limb = quat(), world = quat(), grasp = quat(), blade = vec(), palm = vec(), bone = vec(), limit = wristLimit(T, 19.8), SLIP = (35 * Math.PI) / 180
+  function straighten() {
+    grasp.identity(); for (const b of lead) grasp.multiply(b.quaternion)
+    blade.set(0,0,1).applyQuaternion(grasp)
+    limb.copy(collar.quaternion).multiply(upper.quaternion).multiply(fore.quaternion)
+    world.copy(limb).multiply(hand.quaternion)
+    palm.set(0,0,1).applyQuaternion(world)
+    const off = palm.angleTo(blade) - SLIP
+    if (off <= 0) return false
+    axis.crossVectors(palm, blade)
+    if (axis.lengthSq() < 1e-8) return false
+    turn.setFromAxisAngle(axis.normalize(), off)
+    world.premultiply(turn)
+    bone.set(0,1,0).applyQuaternion(limb)
+    const spin = 2 * Math.atan2(turn.x*bone.x + turn.y*bone.y + turn.z*bone.z, turn.w)
+    fore.quaternion.multiply(turn.setFromAxisAngle(axis.set(0,1,0), spin))
+    limb.multiply(turn)
+    hand.quaternion.copy(limb.invert().multiply(world))
+    limit(hand.quaternion, 1)
+    return true
+  }
+  const shut = () => {
     for (let j=0;j<14;j++) {
       error.set(0,0,0)
       chain[0].sample(); chain[1].sample()
@@ -612,6 +635,10 @@ export function gripClosure(T, arms) {
       error.applyMatrix3(jac.invert())
       chain[0].apply(); chain[1].apply()
     }
+  }
+  return () => {
+    shut()
+    for (let k = 0; k < 3 && straighten(); k++) shut()
   }
 }
 
