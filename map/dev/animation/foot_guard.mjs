@@ -49,7 +49,8 @@ export function footGuard(T, m, skin) {
   }
   const a = V(), b = V(), c = V(), dir = V(), pole = V(), v = V(), w = V(), inv = Q(), spin = Q(), keep = Q()
   const at = V(), slide = V(), shift = V()
-  let seen = -2, applied = false, slow = false, pace = 0, drop = 0, sink = 0, want = 0
+  let seen = -2, applied = false, slow = false, pace = 0, drop = 0, sink = 0, want = 0,
+    land = () => 0
   function read(f, ground, seed) {
     let low = Infinity, n = 0
     for (const o of f.points) {
@@ -108,7 +109,8 @@ export function footGuard(T, m, skin) {
       // 往原來那一側只彎一點點，等腿真的彎起來再跟
       if (wrong) up = Math.max(up, 0.004)
     }
-    c.y += up
+    // 坡地上橫著搬，腳下的地也跟著高低
+    c.y += up + (ox || oz ? land(c.x + ox, c.z + oz) - land(c.x, c.z) : 0)
     c.x += ox
     c.z += oz
     dir.subVectors(c, a)
@@ -169,6 +171,7 @@ export function footGuard(T, m, skin) {
     sink += Math.max(-0.004, Math.min(0.004, pull)) * s
     drop = Math.max(-0.05, Math.min(0.08, drop + sink * s))
     m.g.children[0].position.y -= drop / m.g.scale.y
+    land = ground
     m.g.updateMatrixWorld(true)
     applied = true
     const g = m.g.position, v = fresh ? 0 : Math.hypot(g.x - at.x, g.z - at.z) / dt
@@ -202,7 +205,7 @@ export function footGuard(T, m, skin) {
       if (!dead && !fresh) {
         // 鹿羊出手接過去時，踩著的蹄先留在原地，離地後才把搬開的那一點還回去
         if (own && m.cb.st !== 'strike' && f.on && f.was < 0.012 && Math.hypot(f.mx, f.mz) < 0.3) (f.x = -f.mx), (f.z = -f.mz)
-        if (own) (f.low > 0.045 && fade(f, 4 * s), (f.up -= Math.max(-0.04 * s, Math.min(0.04 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
+        if (own) (f.low > 0.03 && fade(f, 12 * s), (f.up -= Math.max(-0.04 * s, Math.min(0.04 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
         if (quiet) (fade(f, 0.7 * s), (f.up -= Math.max(-0.012 * s, Math.min(0.012 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
         raise(f, f.up, f.x, f.z)
         pole.setFromMatrixPosition(f.end.matrixWorld)
@@ -278,7 +281,7 @@ export function footGuard(T, m, skin) {
       // 每一隻都差一點點搆不到：身體放低一兩公分，之後照彈簧慢慢回
       const low = Math.min(...legs.map((f) => f.low))
       if (low > 0.011 && low < 0.07) {
-        const down = Math.min(0.025, low - 0.008)
+        const down = Math.min(0.035, low - 0.008)
         drop += down
         m.g.children[0].position.y -= down / m.g.scale.y
         m.g.updateMatrixWorld(true)
@@ -373,7 +376,7 @@ export function footGuard(T, m, skin) {
           f.x = f.x * lag + f.sx * lead * (1 - lag)
           f.z = f.z * lag + f.sz * lead * (1 - lag)
           // 從被按住的高度漸漸放回原動作的高度，不一格彈上去
-          f.up = Math.min(Math.max(f.up + (slow ? 0.05 : 0.02) * s, Math.min(0, CLEAR - f.low)), Math.max(0, Math.max(slow ? 0.062 : clear, q.h * Math.sin(Math.PI * u)) - f.low))
+          f.up = Math.min(Math.max(f.up + (slow ? 0.05 : 0.02) * s, Math.min(0, CLEAR - f.low), Math.min(clear, f.was + 0.02 * s) - f.low), Math.max(0, Math.max(slow ? 0.062 : clear, q.h * Math.sin(Math.PI * u)) - f.low))
           continue
         }
         hold(f, s)
