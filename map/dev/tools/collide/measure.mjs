@@ -55,7 +55,7 @@ export async function measure(w, { box = [0, 0, 1200, 1100], nodes, tile = 150, 
         const k = key(near.hit)
         into.push({ x, y, h, v: low ? v : u, key: k.key, mx: k.x, my: k.y, low })
       },
-      gap(x, y, h, v, i, by, a, b) { if (v > .25) { const k = key(i); gap.push({ x, y, h, v, key: k?.key, mx: k?.x, my: k?.y, src: by.map(c => c.src), a, b, by: by.map(c => [c.x, c.y].map(q => +q.toFixed(2)).join()) }) } },
+      gap(x, y, h, v, i, by, a, b) { if (v > .25) { const k = key(i); gap.push({ x, y, h, v, key: k?.key, mx: k?.x, my: k?.y, src: by.map(c => c.site ?? c.src), a, b, by: by.map(c => [c.x, c.y].map(q => +q.toFixed(2)).join()) }) } },
     })
     log(x0, y0, mine.length / 4, soup.n, Math.round(process.memoryUsage().rss / 1e6) + 'MB')
   }
@@ -72,8 +72,8 @@ export function table({ into, gap }) {
   const T = {}, at = p => `(${p.x.toFixed(3)},${p.y.toFixed(3)})`
   for (const p of into) if (!p.low) { const t = T[p.key] ??= {}; if (!(t.into?.v > p.v)) t.into = p }
   for (const p of into) if (p.low) { const t = T[p.key] ??= {}; if (!(t.low?.v > p.v)) t.low = p }
-  for (const p of gap) { const t = T[p.key ?? '第' + p.src[0] + '行'] ??= {}; if (!(t.gap?.v > p.v)) t.gap = p }
-  return Object.entries(T).map(([k, t]) => [k, t.into ? (t.into.v * 100).toFixed(1) + ' ' + at(t.into) : '<5', t.low ? (t.low.v * 100).toFixed(1) + ' ' + at(t.low) : '<5', t.gap ? (t.gap.v * 100).toFixed(1) + ' ' + at(t.gap) + ' 第' + t.gap.src.join('、') + '行' : '<25'])
+  for (const p of gap) { const t = T[p.key ?? '看不見的 ' + p.src[0]] ??= {}; if (!(t.gap?.v > p.v)) t.gap = p }
+  return Object.entries(T).map(([k, t]) => [k, t.into ? (t.into.v * 100).toFixed(1) + ' ' + at(t.into) : '<5', t.low ? (t.low.v * 100).toFixed(1) + ' ' + at(t.low) : '<5', t.gap ? (t.gap.v * 100).toFixed(1) + ' ' + at(t.gap) + ' 擋住的是 ' + t.gap.src.join('、') : '<25'])
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {

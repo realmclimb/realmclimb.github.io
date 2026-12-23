@@ -123,13 +123,31 @@ export function boxes(f, near, { level = LEVEL, tol = OUT, min = .4, deep = 1.6,
       }
       let T = deep, z = cover(T); while (!z && T > .74) z = cover(T = Math.max(.74, T - .15))
       z ??= { over: Infinity, under: -Infinity }
-      const top = Math.min(limit, slab ? h1 + 2 : Infinity, z.over + .25), low = Math.max(slab ? h0 + .6 : -Infinity, z.under + 1.75), bot = low > -99 ? low : undefined
+      const top = Math.min(limit, slab ? h1 + 2 : Infinity, z.over + .25), low = Math.max(slab ? h0 + (line.ground ? 1 : .6) : -Infinity, z.under + 1.75), bot = low > -99 ? low : undefined
       const m = (l0 + l1) / 2, x = a.x + ux * m + uy * T / 2, y = a.y + uy * m - ux * T / 2
       out.push({ x, y, ang, hl: (l1 - l0) / 2 - PR, hw: T / 2 - PR, top, bot, h0, h1, a: [a.x, a.y], b: [b.x, b.y] })
     }
   }
   return out
 }
+// 鄰居已經擋住整段的盒子拿掉：盒子少，也不會在轉角多凸出一塊。放進地圖之後再做
+export function prune(w, list) {
+  const has = (q, x, y, h) => h < q.top - .3 && (q.bot === undefined || h + 1.7 >= q.bot) && Math.abs((x - q.x) * Math.cos(q.ang) + (y - q.y) * Math.sin(q.ang)) < q.hl + PR && Math.abs((y - q.y) * Math.cos(q.ang) - (x - q.x) * Math.sin(q.ang)) < q.hw + PR
+  const grid = new Map(), cell = (x, y) => Math.floor(x / 3) * 4096 + Math.floor(y / 3), kept = new Set(list)
+  for (const q of list) for (const a of [-3, 0, 3]) for (const b of [-3, 0, 3]) { const k = cell(q.x + a, q.y + b); if (!grid.has(k)) grid.set(k, []); grid.get(k).push(q) }
+  for (const q of [...list].sort((a, b) => a.hl - b.hl)) {
+    if (!q.a) continue
+    const c = Math.cos(q.ang), s = Math.sin(q.ang), l = q.hl + PR, v0 = q.hw + PR; let need = false
+    for (let u = -l + .02; u <= l && !need; u += .06) for (const v of [.07, .3, .7]) for (const h of [q.h0, (q.h0 + q.h1) / 2, q.h1]) {
+      const x = q.x + c * u - s * (v0 - v), y = q.y + s * u + c * (v0 - v)
+      if (Math.abs(u) > Math.hypot(q.b[0] - q.a[0], q.b[1] - q.a[1]) / 2 + .1) continue
+      if (!(grid.get(cell(x, y)) || []).some(o => o !== q && kept.has(o) && has(o, x, y, h))) { need = true; break }
+    }
+    if (!need) kept.delete(q)
+  }
+  return list.filter(q => kept.has(q))
+}
+
 // 從崖頂跳下來會落在岩面後面，被圍在裡頭出不來。找出這些口袋，墊高到能走出去：回傳補的盒子
 export function plugs(w, out, box) {
   const S = .5, key = (x, y, h) => Math.round(x / S) * 1e6 + Math.round(y / S) * 100 + Math.round(h / 1.2), P = w.P, open = new Set()
