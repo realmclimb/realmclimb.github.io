@@ -128,21 +128,21 @@ export function footGuard(T, m, skin) {
     m.g.children[0].position.sub(shift)
     applied = false
   }
+  // 整條腿用同一個比例往前追，不逐節各追各的：逐節會繞到地面下或甩出去
   function limit(f, max) {
     // 一秒只畫二、三十格的電腦，一格的上限本來就有七、八十度，擋不到什麼，卻會把踩著的腳拖著滑，所以不限
     if (slow) return false
-    let cut = false
-    for (const j of f.joints) {
-      const d = j.b.quaternion.angleTo(j.last)
-      if (d > max) (j.b.quaternion.slerp(j.last, 1 - max / d), (cut = true))
-    }
-    if (cut) f.joints[0].b.updateMatrixWorld(true)
-    return cut
+    let far = 0
+    for (const j of f.joints) far = Math.max(far, j.b.quaternion.angleTo(j.last))
+    if (far <= max) return false
+    for (const j of f.joints) j.b.quaternion.slerp(j.last, 1 - max / far)
+    f.joints[0].b.updateMatrixWorld(true)
+    return true
   }
   // 起一步：從現在踩的地方抬、跨、落到原動作要的位置，並多跨一點，落地後才有餘地讓身體繼續走
   function start(f, len, s) {
     f.on = false
-    f.step = { u: 0, k: 1, n: Math.max(5, Math.min(10, len / 0.01)), x: f.x, z: f.z, y: f.up, h: Math.min(0.05, 0.026 + len * 0.3) }
+    f.step = { u: 0, k: 1, n: Math.max(5, Math.min(10, len / 0.01)), x: f.x, z: f.z, y: f.up, h: Math.min(0.065, 0.034 + len * 0.3) }
   }
   function show(dt, frame, floor) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
@@ -326,7 +326,8 @@ export function footGuard(T, m, skin) {
           // 跨的全程都離地兩公分以上，到了定位才直直踩下
           f.x = f.x * lag + f.sx * lead * (1 - lag)
           f.z = f.z * lag + f.sz * lead * (1 - lag)
-          f.up = Math.max(0, Math.max(clear, q.h * Math.sin(Math.PI * u)) - f.low)
+          // 從被按住的高度漸漸放回原動作的高度，不一格彈上去
+          f.up = Math.min(Math.max(f.up + 0.02 * s, Math.min(0, CLEAR - f.low)), Math.max(0, Math.max(clear, q.h * Math.sin(Math.PI * u)) - f.low))
           continue
         }
         hold(f, s)
@@ -334,7 +335,7 @@ export function footGuard(T, m, skin) {
         const len = Math.hypot(f.mx, f.mz)
         hold(f, s)
         // 剛踩下的先撐滿七格再換，不急點地
-        if (f.age > 7 ? len > far || f.over > 0.004 || drift > swing : len > 0.22 || f.over > 0.03) ask.push([len + Math.max(0, f.over) * 3, f])
+        if (f.age > 7 ? len > far || (f.over > 0.004 && len > 0.02) || drift > swing : len > 0.22 || f.over > 0.03) ask.push([len + Math.max(0, f.over) * 3, f])
       } else if (near) {
         // 正要落地：原動作已經踩穩就接手；還在移的，撐著的腳夠就懸著跨過去，不夠就當場踩下
         if (drift < still || (n < need && drift < 0.06)) {
@@ -348,7 +349,7 @@ export function footGuard(T, m, skin) {
       } else {
         f.on = false
         fade(f, s)
-        f.up = f.up < 0 ? Math.min(0, f.up + 0.02 * s) : Math.max(0, f.up - 0.011 * s)
+        f.up = f.up < 0 ? Math.min(0, Math.max(f.up + 0.02 * s, CLEAR - f.low)) : Math.max(0, f.up - 0.011 * s)
       }
     }
     // 撐著的不夠：把懸在半空、離地最近又沒在跨的那隻放下來踩
@@ -365,7 +366,6 @@ export function footGuard(T, m, skin) {
       if (n > need || (len > 0.1 && n > 1) || len > 0.24 || !need) {
         f.down = false
         start(f, len, s)
-        f.up = Math.max(f.up, CLEAR - f.low)
         n--
       }
   }
