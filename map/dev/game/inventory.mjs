@@ -540,7 +540,7 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
     matRows: (m) => Ars.matRows(m),
     // 只開放第一幕的配方。由本體統一扣款、扣素材、發放並穿上。
     // 訂做包含自動穿戴，必須在扣款、扣料前確認可以換裝。
-    cloakCheck: (id) => id === 'cloak_wolf' ? Ars.cloakCheck(id) || (inCombat() ? '脫離戰鬥才能換披肩' : '') : '第二幕開放',
+    cloakCheck: (id) => id === 'cloak_wolf' ? Ars.cloakCheck(id) || (inCombat() ? '脫離戰鬥才能換披肩' : '') : '第三幕開放',
     makeCloak(id) {
       const why = api.cloakCheck(id)
       if (why) {
