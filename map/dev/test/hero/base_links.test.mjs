@@ -109,7 +109,7 @@ test('單手劍只調整顯示，命中格重用原軌，停頓不追格，試�
 
 // 用兩套實際 glTF 骨架驗世界座標，避免只驗相位或局部動畫。
 for (const sex of ['m', 'f']) {
-  test(sex + ' 惠斯崖上下繩，定點抓繩不漂移，下行逐格至少一手扣繩', () => {
+  test(sex + ' 惠斯崖上下繩，定點抓繩不漂移，下行伸手後逐格至少一手扣繩', () => {
     const path = new URL('../../../cc/base_' + sex + '.json', import.meta.url)
     const { nodes, skins } = JSON.parse(readFileSync(path))
     const hero = new T.Group(),
@@ -167,18 +167,22 @@ for (const sex of ['m', 'f']) {
         const u = up ? c.t / dur : 1 - c.t / dur
         action.restore()
         mixer.update(1 / 60)
+        const forearms = hands.map((b) => b.parent.quaternion.clone())
         action.sample(1 / 60, p, {}, 'Idle', true)
         hero.rotation.y = Math.PI - p.head
         hero.position.set(u, h * u, -34 * u)
         hero.updateMatrixWorld(true)
         action.grip(hero, p)
         hero.updateMatrixWorld(true)
+        if (!up && i === 1) {
+          for (const [j, b] of hands.entries()) assert.ok(b.parent.quaternion.angleTo(forearms[j]) < 0.2)
+        }
         let held = 0
         for (const [j, b] of hands.entries()) {
           const f = cablePhase(c) - 0.25 - j * 0.5
           const dist = Math.abs(f - Math.round(f))
           // 比較沿繩的實際位移，下降 300 mm，不能短於舊抓點 294.88 mm。
-          const closed = up ? dist <= 0.076 && c.t > 0.55 && dur - c.t > 0.55 : dist <= 0.05
+          const closed = up ? dist <= 0.076 && c.t > 0.55 && dur - c.t > 0.55 : i >= 8 && dist <= 0.05
           if (!up && dist <= 0.28) {
             const pt = b.localToWorld(new T.Vector3(0, 0.098, 0))
             const axis = new T.Vector3(1, h + 1, -34).normalize()
@@ -194,7 +198,7 @@ for (const sex of ['m', 'f']) {
           }
           prev[j] = loc
         }
-        if (!up) assert.ok(held, sex + ' 下行鬆手 ' + i)
+        if (!up && i >= 8) assert.ok(held, sex + ' 下行鬆手 ' + i)
       }
       assert.ok(count >= (up ? 100 : 80), String(count))
       assert.ok(peak < 0.0005, [sex, up, peak].join(' '))

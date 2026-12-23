@@ -23,11 +23,15 @@ export function turningFeet(T, root) {
     coast = V(),
     goal = V(),
     wanted = V()
+  let previousWalk,
+    transfer = 0
   let step = 0,
     mix = 0,
     last = 0
   function reset() {
     step = mix = last = 0
+    previousWalk = undefined
+    transfer = 0
     coast.set(0, 0, 0)
     for (const d of shifts) d.set(0, 0, 0)
   }
@@ -83,6 +87,10 @@ export function turningFeet(T, root) {
     foot.updateWorldMatrix(true, false)
   }
   function apply(dt, group, steps, turn, moving, reversing, walk = false) {
+    // 切步後跑姿很快騰空，走姿則經過兩次雙腳承重。短暫將腿長以外的殘差分給重心。
+    if (previousWalk !== undefined && previousWalk !== walk) transfer = walk ? 0.9 : 0.24
+    else transfer = Math.max(0, transfer - dt)
+    previousWalk = walk
     const rate = Math.abs(turn)
     if (moving) step = mix = last = 0
     else if (rate > 0.0005) {
@@ -107,12 +115,12 @@ export function turningFeet(T, root) {
           shift.x -= delta.x
           shift.z -= delta.z
           wanted.copy(shift)
-          shift.clampLength(0, reversing ? 0.125 : 0.042)
+          shift.clampLength(0, reversing ? 0.125 : transfer > 0 ? 0.063 : 0.042)
         } else shift.multiplyScalar(Math.exp(-dt * 20))
         if (shift.lengthSq() < 1e-8) continue
         // 走路承重時保留膝彎，不讓鎖腳在伸直極限上停住再突然屈膝。
         place(foot, shift, 0, walk && !reversing ? 0.015 : 0.001)
-        if (delta.y && reversing) {
+        if (delta.y && (reversing || transfer > 0)) {
           goal.add(wanted.sub(shift))
           contacts++
         }
@@ -127,8 +135,12 @@ export function turningFeet(T, root) {
         shift.set(0, 0, 0)
       }
     }
-    if (contacts) coast.addScaledVector(goal.clampLength(0, dt * 3.6), 1 / contacts).clampLength(0, 0.088)
-    else coast.multiplyScalar(Math.exp(-dt * 19))
+    if (contacts) {
+      if (!reversing) coast.multiplyScalar(Math.exp(-dt * (walk ? 9 : 3)))
+      coast
+        .addScaledVector(goal.clampLength(0, dt * 3.6), 1 / contacts)
+        .clampLength(0, reversing ? 0.088 : 0.12)
+    } else coast.multiplyScalar(Math.exp(-dt * 19))
     if (coast.lengthSq() > 1e-9)
       root.position.add(
         u.copy(coast).applyQuaternion(inv.copy(group.quaternion).invert()).divide(group.scale),

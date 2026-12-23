@@ -1,3 +1,9 @@
+import { approach, reach, closeGrip, stopArm } from './hero_mount_keys.mjs'
+function atFrame(keys, time) {
+  const t = Math.min(keys.length - 1, time * 60)
+  const i = Math.floor(t)
+  return keys[i] + (keys[Math.min(i + 1, keys.length - 1)] - keys[i]) * (t - i)
+}
 import { brakef, brakem } from './hero_descent_keys.mjs'
 import { apex, unwind } from './hero_four_keys.mjs'
 import { cableHeight, descentStride, cableStride, climbingHands, ropeLock } from './hero_grip.mjs'
@@ -49,16 +55,18 @@ export function baseAction(T, root, skin) {
   const brake = female ? brakef : brakem
   const lock = ropeLock(T, root, female)
   const fingers = climbingHands(T, skin)
+  const vertical = new T.Vector3(0, 1, 0)
   const lateral = new T.Vector3(0, 0, 1)
   const armR = root.getObjectByName('mixamorigRightArm')
   const armL = root.getObjectByName('mixamorigLeftArm')
-  function spread(arm, amount) {
+  function spread(arm, amount, axis = lateral) {
     if (!amount) return
     a.copy(arm.parent.quaternion)
-    b.setFromAxisAngle(lateral, amount)
+    b.setFromAxisAngle(axis, amount)
     arm.quaternion.premultiply(b.multiply(a).premultiply(a.invert()))
   }
-  let grip = 0,
+  let stopping = 1,
+    grip = 0,
     wasDead = false,
     getting = -1,
     hitAge = 9
@@ -101,6 +109,7 @@ export function baseAction(T, root, skin) {
   function reset() {
     restore()
     mode = ''
+    stopping = 1
     stepOff = 0
     wasSliding = false
     apexTime = -1
@@ -155,6 +164,14 @@ export function baseAction(T, root, skin) {
     if (P.onG && !female && (n === 'MH_WALK' || n === 'MH_RUN')) spread(armR, -0.094)
     if (P.onG && !female && hitAge < 0.22 && n === 'MH_IDLE0')
       spread(armL, 0.17 * (1 - T.MathUtils.smoothstep(hitAge, 0, 0.22)))
+    // 跑停混到空手待機時，兩臂沿大腿外側收回。
+    if (n === 'MH_WALK' || n === 'MH_RUN') stopping = 0
+    else if (n === 'MH_IDLE0' && !female && !c.weaponFX && c.sword?.parent !== palm && stopping < 16 / 60) {
+      stopping += dt
+      const space = atFrame(stopArm, stopping)
+      spread(armL, space)
+      spread(armR, -space)
+    } else stopping = 1
     if (wasSliding && !next) stepOff = 0.24
     if (next) stepOff = 0
     wasSliding = !!climb && !climb.up
@@ -301,8 +318,19 @@ export function baseAction(T, root, skin) {
     group.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * w
   }
   function applyGrip(group, P) {
-    fingers.apply(grip, t, !P?.climb?.up)
+    const mount = wasSliding && age < 8 / 60
+    fingers.apply(mount ? atFrame(closeGrip, age) : grip, t, !P?.climb?.up)
     if (grip) lock(group, P?.climb, t, grip)
+    // 先解出抓點再從混合器的站姿接入，避免在兩個姿勢間重算肘向造成翻面。
+    if (mount) {
+      const remaining = 1 - atFrame(reach, age)
+      for (let j = 0; j < nodes.length; j++) {
+        if (!legs[j]) nodes[j].quaternion.slerp(raw[j], remaining)
+      }
+      hips.position.lerp(start, remaining)
+      // 右掌從繩外側繞入，在閉指前留出拇指空間。
+      spread(armR, atFrame(approach, age), vertical)
+    }
     if (wasSliding) for (let j = 0; j < nodes.length; j++) prev[j].copy(nodes[j].quaternion)
   }
   return { sample, restore, reset, face, female, grip: applyGrip }
