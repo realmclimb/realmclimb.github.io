@@ -498,8 +498,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       close[j] = start[j] + (to - start[j]) * k
     }
     if (closeGrip) {
-      // 左手從放開到握住：先沿路伸過去，到了才扣上，不會瞬間貼到柄尾
-      const away = /^(alt|lift|sling)/.test(key) || !key || close[1] < 0.99 || (close[0] < 0.99 && !under && !rush && !(chase && join > 0)), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : 1
+      // 左手從放開到握住：先沿路伸過去，到了才扣上，不會瞬間貼到柄尾。從肩上直接收劍時左手沒有握劍，全程不扣
+      const away = /^(alt|lift|sling)/.test(key) || !key || (key === 'draw' && !!under) || close[1] < 0.99 || (close[0] < 0.99 && !under && !rush && !(chase && join > 0)), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : 1
       join = fresh ? +!away : away ? 0 : Math.min(open, join + dt / (swing(id) ? 0.1 : 0.17))
       if (under || join < 1) close[0] = Math.min(close[0], 0.35 + 0.6 * join * join)
       if (join > 0) {

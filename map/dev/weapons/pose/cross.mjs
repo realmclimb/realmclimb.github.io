@@ -37,6 +37,7 @@ function actor() {
     const z = hero.position.z, m = (o) => o.matrixWorld.toArray().map((v, i) => +(i === 14 ? v - z : v).toFixed(5)); return { W: names.map((b) => m(B[b])), G: objs.map((o) => (o.visible ? m(o) : null)), E: play.entry?.(), U: +(L.time / D.clips[clip(n)].dur).toFixed(4) }
   }
 }
+// STOW=1：武器全程背在背上（掛腰間），看走、跑、跳、翻滾、受擊時手臂與頭髮會不會掃到。
 // 起點：做一段時間後切走（FROM=架勢,站 只測這幾種）。跑步取一圈的四個相位；急停＝跑完剛放開；收招＝出刀後半
 const S = [['站', [['Idle', 0.6]]], ['架勢', [['Sword_Idle', 0.6]]], ['走', [['Idle', 0.2], ['MH_WALK', 0.9]]], ...(process.env.PHASES ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 2, 4, 6]).map((k) => (k / 8) * (D.clips[clip('MH_RUN')].dur / RATE.MH_RUN)).map((d, i) => ['跑' + (i + 1), [['Idle', 0.2], ['MH_RUN', 1.2 + d]]]), ['起跑', [['Idle', 0.2], ['MH_RUN', 0.2]]], ['架勢起跑', [['Sword_Idle', 0.3], ['MH_RUN', 0.2]]],
   ['急停', [['Idle', 0.2], ['MH_RUN', 1.2], ['Idle', 0.1]]], ['一刀收招', [['Sword_Idle', 0.3], ['MH_A1', 0.39]]], ['二刀收招', [['Sword_Idle', 0.3], ['MH_A1', 0.39], ['MH_A2', 0.38]]], ['三刀收招', [['Sword_Idle', 0.3], ['MH_A3', 0.63]]], ['重擊收招', [['Sword_Idle', 0.3], ['MH_HV', 1.55]]], ['剛拔出', [['Idle', 0.1, 0, 0], ['Idle', 0.45, 0, 1]]], ['格擋中', [['Sword_Idle', 0.3], ['Sword_Block', 0.5]]]]
@@ -53,7 +54,7 @@ if (process.env.FLOW) for (const [from, steps] of Object.entries(FLOW)) {
 else for (const [from, steps] of S) for (const to of E) {
   if (process.env.FROM && !process.env.FROM.split(',').includes(from)) continue
   if (steps.at(-1)[0] === to || (from === '急停' && to === 'Idle')) continue
-  const go = actor(), F = []; for (const [n, sec, a = 1, b = 1] of steps) { const c = Math.round(sec * 60); for (let i = 1; i <= c; i++) F.push(go(n, 0, a + ((b - a) * i) / c)) }
-  if (!process.env.TAPS) F.splice(0, F.length - +(process.env.LEAD || 1)); for (let i = 0; i < +(process.env.FRAMES || 24); i++) F.push(go(to, 0)); res.push({ from, to, F })
+  const go = actor(), F = []; for (const [n, sec, a = 1, b = 1] of steps) { const c = Math.round(sec * 60); for (let i = 1; i <= c; i++) F.push(go(n, 0, process.env.STOW ? 0 : a + ((b - a) * i) / c)) }
+  if (!process.env.TAPS) F.splice(0, F.length - +(process.env.LEAD || 1)); for (let i = 0; i < +(process.env.FRAMES || 24); i++) F.push(go(to, 0, process.env.STOW ? 0 : 1)); res.push({ from, to, F })
 }
 writeFileSync(out, JSON.stringify({ names, gear: info.gear, res })); console.log(name, carry === 'carry' ? '扛肩' : '', res.length, '組切換')
