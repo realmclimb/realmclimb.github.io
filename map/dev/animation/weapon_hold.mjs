@@ -9,13 +9,14 @@ const SWING = 14, JOIN = 0.14, DRAG = 0.18, MEET = 0.7 // 左手握上杖、右�
 const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n))
 const SHAPE = {
   sword: [...span(0.12, 0.7, 10, (z) => [0.022, 0, z, 0.016]), ...span(0.12, 0.7, 10, (z) => [-0.022, 0, z, 0.016]), [0, 0, 0.76, 0.012], [0.1, 0, 0.1, 0.03], [-0.1, 0, 0.1, 0.03], [0, 0, -0.165, 0.045]], // 劍身兩刃、劍尖、護手、柄頭
-  shield: [-0.1, 0.08].flatMap((x) => [-0.1, 0, 0.1].map((y) => [x, y, -0.105, 0.022])), // 盾背皮件；盾板另外算（見 plate）
+  shield: [...[-0.1, 0.08].flatMap((x) => [-0.1, 0, 0.1].map((y) => [x, y, -0.105, 0.022])), ...span(0, 337.5, 15, (d) => [0.285 * Math.cos((d * Math.PI) / 180), 0.285 * Math.sin((d * Math.PI) / 180), 0.02, 0.02, 1])], // 盾背皮件；盾板另外算（見 plate）
   staff: [...span(-0.55, 0.5, 21, (z) => [0, 0, z, 0.024]), [0, 0, 0.6, 0.06], [0, 0, 0.7, 0.06]],
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
   bow: [...span(-0.55, 0.55, 20, (y) => [0, y, -0.627 * y * y, 0.024]), ...span(0, 0.38, 6, (z) => [0.038 + 0.1 * z, 0.076 + 0.05 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
-const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.215, SLEEVE = 0.055, BOOT = 0.085, PELVIS = 0.115, CHEST = 0.12, ASIDE = 0.45, HASTE = 30 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、每秒轉幾弧度
+const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.215, SLEEVE = 0.055, BOOT = 0.085, PELVIS = 0.115, CHEST = 0.12, SOFT = 0.03, ASIDE = 0.45, HASTE = 24 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、每秒轉幾弧度
 const TAIL = -0.566, GRASP = 0.23, PLANT = [0.25, 0.58] // 杖尾、拄杖時掌心在杖上的位置；走路時杖尾著地的時段（plan_st.py 的 planted）
+const soft = (x, m) => (x >= m ? x : x <= -m ? 0 : ((x + m) * (x + m)) / (4 * m)) // 還沒碰到就先慢慢讓，不會到了才突然彈開
 const within = (list, key, row) => (list?.[key] || []).some(([a, b]) => row >= a && row <= b)
 export function holding(T, clip, arms, chest, gear, bones = {}) {
   const strap = gear.map((g) => g.o.getObjectByName('shieldStrap'))
@@ -48,8 +49,8 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     hand.quaternion.copy(fore.getWorldQuaternion(par).invert().multiply(qh)); hand.updateWorldMatrix(false, true)
   }
   // 手上的武器讓開兩腿：整條手臂連武器一起繞肩膀轉開一點，手肘、手腕、握法都不變
-  const legs = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], THIGH], [bones[s + 'Leg'], bones[s + 'Foot'], CALF], [bones[s + 'Foot'], bones[s + 'ToeBase'], BOOT]]).concat([[bones.Hips, bones.Spine1, WAIST], [bones.Head, bones.Head, SKULL], [bones.LeftForeArm, bones.LeftHand, SLEEVE], [bones.LeftUpLeg, bones.RightUpLeg, PELVIS], [bones.Spine1, bones.Neck, CHEST]]).filter((l) => l[0] && l[1]).map(([a, b, r]) => ({ a, b, r, leg: r === THIGH || r === CALF, skip: gear.map((_, i) => !(r === WAIST ? /arrow|staff|sword|shield/ : r === PELVIS ? /sword|bow|staff|arrow/ : r === CHEST ? /staff|sword|arrow/ : r === SKULL ? /staff|sword|bow/ : r === SLEEVE ? /arrow/ : r === BOOT ? /sword|bow|staff/ : /./).test(clip.gear[i])), A: V(), D: V(), dd: 1 }))
-  const solid = gear.map((g, i) => (SHAPE[clip.gear[i]] || []).map(([x, y, z, r]) => ({ at: V().set(x, y, z), w: V(), r }))), aside = gear.map(Q), want = Q(), step = V(), rel = gear.map(M), none = Q()
+  const legs = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], THIGH], [bones[s + 'Leg'], bones[s + 'Foot'], CALF], [bones[s + 'Foot'], bones[s + 'ToeBase'], BOOT]]).concat([[bones.Hips, bones.Spine1, WAIST], [bones.Head, bones.Head, SKULL], [bones.LeftForeArm, bones.LeftHand, SLEEVE], [bones.LeftUpLeg, bones.RightUpLeg, PELVIS], [bones.Spine1, bones.Neck, CHEST]]).filter((l) => l[0] && l[1]).map(([a, b, r]) => ({ a, b, r, leg: r === THIGH || r === CALF, skip: gear.map((_, i) => !(r === WAIST ? /arrow|staff|sword|shield/ : r === PELVIS ? /sword|bow|staff|arrow/ : r === CHEST ? /staff|sword|arrow/ : r === SKULL ? /staff|sword|bow|shield/ : r === SLEEVE ? /arrow/ : r === BOOT ? /sword|bow|staff/ : /./).test(clip.gear[i])), A: V(), D: V(), dd: 1 }))
+  const solid = gear.map((g, i) => (SHAPE[clip.gear[i]] || []).map(([x, y, z, r, rim]) => ({ at: V().set(x, y, z), w: V(), r, rim }))), aside = gear.map(Q), want = Q(), step = V(), rel = gear.map(M), none = Q()
   function clear(dt) {
     let moved = false, ready = false
     gear.forEach((g, i) => {
@@ -65,9 +66,9 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
           for (const p of solid[i]) {
             P.copy(p.w).applyQuaternion(want)
             for (const l of legs) {
-              if (l.skip[i]) continue
+              if (l.skip[i] || (p.rim && l.r !== SKULL)) continue
               A.copy(P).add(S); B.copy(A).sub(l.A); W.copy(l.A).addScaledVector(l.D, T.MathUtils.clamp(B.dot(l.D) / l.dd, 0, 1)); A.sub(W)
-              const d = A.length(), over = (l.r + p.r) * size - d
+              const d = A.length(), over = soft((l.r + p.r) * size - d, SOFT * size)
               if (over > deep && d > 1e-5) { deep = over; step.copy(A).multiplyScalar(over / d); n.copy(P) }
             }
           }
@@ -88,7 +89,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
         if (want.angleTo(none) > ASIDE) want.slerp(none, 1 - ASIDE / want.angleTo(none))
       }
       if (fresh) aside[i].copy(want)
-      else aside[i].rotateTowards(want, HASTE * dt)
+      else aside[i].rotateTowards(want, (clip.gear[i] === 'sword' ? 0.6 : 1) * HASTE * dt)
       if (!g.on || aside[i].angleTo(none) < 1e-4) return
       gear.forEach((o, j) => { if (o.on === g.on) rel[j].copy(wrist.matrixWorld).invert().multiply(o.o.matrixWorld) })
       arm.getWorldQuaternion(q).premultiply(aside[i]); arm.quaternion.copy(arm.parent.getWorldQuaternion(par).invert().multiply(q)); arm.updateWorldMatrix(false, true)
