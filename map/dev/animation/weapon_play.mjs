@@ -424,7 +424,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           fade = rush ? DASH : spent && id === 'up:MH_A1' ? Math.max(0.05, 0.183 - spent) : spent && swing(id) ? T.MathUtils.clamp(budget(id) - spent, 0.06, 0.22) : spent ? (/Dodge/.test(id) ? 0.11 : 0.24) : catchUp(old, id)      // 翻滾要趕在身體捲起來之前收好
           done = 0
           if (id === 'pivot' && !homing && !soft && calm(old)) fade = 0.16
-          if (rush) { chase = false; key = 'dash'; u = 0 } else if (!homing) way = survey(key, u + (id === 'pivot' ? 0.1 : calm(id) ? 0 : ((pace * fade) / span)), fade)
+          if (rush) { chase = false; key = 'dash'; u = Math.min(1, (u * span) / DASH) } // 切入那一格就要走，停一格的話下一格會一次走兩步
+          else if (!homing) way = survey(key, u + (id === 'pivot' ? 0.1 : calm(id) ? 0 : ((pace * fade) / span)), fade)
         }
         else if (touch && /Dodge/.test(old) && calm(id)) fade = 0.3 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
@@ -437,7 +438,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           const span2 = Math.max(fade, swing(id) ? 0.14 : 0.18), plan = survey(key, u + (calm(id) ? 0 : (pace * span2) / span), span2)
           if (plan?.mid) { way = plan; fade = span2 }
         }
-        const du = move ?? (id === 'draw' ? 0 : (pace * dt) / span)
+        const du = move ?? (id === 'draw' ? 0 : (pace * dt) / (key === 'dash' ? DASH : span))
         arms.forEach((bone, j) => {
           vec(q1.copy(shown[j]).multiply(aim(key, u - du, j, Q()).invert()), gap[j])
           vec(q1.copy(last[j]).multiply(aim(key, u - 2 * du, j, Q()).invert()), vel)
@@ -455,7 +456,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     let part = chase && t < 1 ? (reach - done) / (1 - done) : 1
     done = reach
     // 全速跑出第一刀：走專門擺的一段（gs_dash.py），從持劍側掃到身前，剛好接上命中那一格；其餘照 survey 選的路走
-    if (rush && id === 'up:MH_A1' && u * span < DASH) { key = 'dash'; u = (u * span) / DASH } // 依片段時間走，接回第一刀那一格完全相同
+    if (rush && key !== 'dash' && id === 'up:MH_A1' && u * span < DASH) { key = 'dash'; u = (u * span) / DASH } // 依片段時間走，接回第一刀那一格完全相同
     const keep = first ? 0 : 1 - 3 * t * t + 2 * t * t * t, run = first ? 0 : fade * t * (1 - t) * (1 - t)
     const fresh = first
     first = false
