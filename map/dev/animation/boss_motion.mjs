@@ -197,7 +197,9 @@ export function bossMotion(T, m, skin) {
     }
     return changed
   }
+  let trunk = 0 // 肚子、尾巴離地多高（不含四掌）
   function clearance(floor, mode) {
+    trunk = Infinity
     if (mode) for (let j = 0; j < 4; j++) feet[j].h = Infinity
     let paw = 0,
       limit = data.pads[0].length
@@ -224,6 +226,7 @@ export function bossMotion(T, m, skin) {
           f.pending.copy(sum)
         }
       }
+      if (paw > 3) trunk = Math.min(trunk, h)
       min = Math.min(min, h)
     }
     return min
@@ -561,7 +564,8 @@ export function bossMotion(T, m, skin) {
     )
       h = clearance(floor, 2)
     const air = sat((gap - 0.005) / 0.12)
-    const err = y - bodyY
+    const err = y - bodyY,
+      climb = lastRate * dt
     const k = 1 - Math.exp(-dt * 38)
     velocity += (err / Math.max(0.001, dt) - velocity) * k
     const smooth = Math.max(-0.05, Math.min(0.05, (velocity * dt - err) * 0.46)) * air
@@ -587,7 +591,20 @@ export function bossMotion(T, m, skin) {
     }
     if (!cat) {
       if (load || bankWalk) dy = carry === null || bankWalk ? 0.002 - h : Math.max(carry, -h - 0.008)
-      if (carry !== null) lastRate = (err + dy) / Math.max(0.001, dt)
+      // 起步、急轉時有一隻掌插進地裡，原本整隻一格往上跳四到六公分。改成身體慢慢加速、一秒最多升一公尺，插進去的掌自己縮腿
+      const over = load && !bankWalk && !reset ? Math.min(err + dy - Math.min(Math.max(0, climb) + 0.6 * dt, dt), dy + trunk + 0.008) : 0
+      if (over > 0.001) {
+        dy -= over
+        for (const f of feet) {
+          const gap = 0.002 - dy - f.h
+          if (gap < 0.002) continue
+          pivot.setFromMatrixPosition(f.upper.matrixWorld)
+          plant(f, pivot, 0, 0, Math.min(0.12, gap))
+        }
+        h = clearance(floor, 2)
+        dy = Math.max(dy, -h - 0.008)
+      }
+      if (carry !== null || over > 0.001) lastRate = (err + dy) / Math.max(0.001, dt)
       for (const j of joints) if (j.leg) j.shown.copy(j.b.quaternion)
     }
     g.position.y += dy

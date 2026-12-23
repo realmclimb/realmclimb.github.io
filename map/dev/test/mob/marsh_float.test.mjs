@@ -60,3 +60,28 @@ test('玩家繞到背後：原地急轉，貼地的掌一格拖過三公分的�
     assert.ok(n > 900 && bad <= n * 0.01, `${bad}／${n}`)
   })
 })
+test('起步側移、換邊、急轉：身體上下變速單格不超過 3 公分（修前側步起步 4.0、急轉 6.4，看起來一格往上跳）', async () => {
+  for (const list of [[[0, 0, 0], [1.2, 0.1, 0], [-1.2, 0.1, 0]], [[0, 0, 0], [0, 0, 3], [0, 0, 0], [0, 0, -3]]])
+    await boss(async (S, m, step) => {
+      const v = [0, 0, 0], hips = m.g.getObjectByProperty('isSkinnedMesh', true).skeleton.bones[1], y = []
+      let want = list[0]
+      m.net = { seen: true, follow: true, solo: () => false, view(o) {
+        const dt = 1 / 60, h = o.head
+        for (const k of [0, 1]) v[k] += Math.max(-13 * dt, Math.min(13 * dt, want[k] - v[k]))
+        v[2] += Math.max(-0.75, Math.min(0.75, want[2] - v[2]))
+        o.X += (Math.sin(h) * v[1] + Math.cos(h) * v[0]) * dt
+        o.Y += (Math.cos(h) * v[1] - Math.sin(h) * v[0]) * dt
+        o.head += v[2] * dt
+        o.v1 = 0
+        o.cb.pacing = Math.abs(want[0]) > 0.3
+        S.locoAnim(o)
+      } }
+      for (want of list)
+        for (let i = 0; i < 45; i++) {
+          step(m.X + Math.sin(m.head) * 6, m.Y + Math.cos(m.head) * 6)
+          y.push(hips.matrixWorld.elements[13] * 100)
+          const [a, b, c] = y.slice(-3), jolt = y.length > 4 ? Math.abs(c - 2 * b + a) : 0
+          assert.ok(jolt < 3, `${want} 第 ${i} 格上下變速 ${jolt.toFixed(1)} 公分`)
+        }
+    })
+})

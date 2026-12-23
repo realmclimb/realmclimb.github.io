@@ -60,11 +60,26 @@ export function pawLock(T, m, skin, view) {
   }
   let floor, amount, limit
   function project(s) {
-    const a = s.at.setScalar(0)
-    for (let j = 0; j < s.parts.length; j++) {
-      const r = s.parts[j]
-      a.addScaledVector(tmp.copy(r.x).addScaledVector(r.y, amount).applyMatrix4(r.b.matrixWorld), r.w)
+    // 一格要算上萬次，直接寫開，不經過向量物件
+    const a = s.at,
+      l = s.parts
+    let X = 0,
+      Y = 0,
+      Z = 0
+    for (let j = 0; j < l.length; j++) {
+      const r = l[j],
+        e = r.b.matrixWorld.elements,
+        k = r.w,
+        x = r.x.x + r.y.x * amount,
+        y = r.x.y + r.y.y * amount,
+        z = r.x.z + r.y.z * amount
+      X += k * (e[0] * x + e[4] * y + e[8] * z + e[12])
+      Y += k * (e[1] * x + e[5] * y + e[9] * z + e[13])
+      Z += k * (e[2] * x + e[6] * y + e[10] * z + e[14])
     }
+    a.x = X
+    a.y = Y
+    a.z = Z
     return a.y - floor(a.x, a.z)
   }
   // 在原片已離地時，限角後可能讓腕部或小臂繞過地面。只用肢骨旋轉找回原有間隙。
