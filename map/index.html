@@ -1532,7 +1532,7 @@ function deck(ax,ay,bx,by,width,ta,tb,mat,walk=true,th=.5){const l=Math.hypot(bx
  if(dh){m.geometry=mat&&mat!==mats.wood?Object.assign(boxG.clone(),{userData:{mergeOK:1}}):m.geometry;m.geometry.applyMatrix4(new THREE.Matrix4().set(1,0,0,0, dh/th,1,0,0, 0,0,1,0, 0,0,0,1))}
  m.scale.set(l,th,width);m.position.copy(E((ax+bx)/2,(ay+by)/2,(ta+tb)/2-th/2));m.rotation.y=ang;scene.add(m);
  if(walk)WALK.push({x:(ax+bx)/2,y:(ay+by)/2,c:Math.cos(ang),s:Math.sin(ang),hl:l/2,hw:width/2+.2,pad:.2,ta,tb,th,sf:!mat||mat===mats.wood?'plank':'stone'});return m}
-const bridgeParts=new WeakSet(),BRSEG=[];let BRM=[];const PH={tide:[],obs:[],lamp:[],sig:[]};   // 12-14 第一幕物件的程式佔位，模型載好後藏起來
+const bridgeParts=new WeakSet(),BRSEG=[];let BRM=[];const PH={tide:[],obs:[],lamp:[],sig:[],ped:[]};   // 12-14 第一幕物件的程式佔位，模型載好後藏起來
 const bridgePlans=[],XR=[];
 function planBridge(ax,ay,bx,by,width,minTop){
  bridgePlans.push([ax,ay,bx,by,width,Math.max(gridH(ax,ay),minTop)+.25,Math.max(gridH(bx,by),minTop)+.25])
@@ -1860,10 +1860,11 @@ function buildObjects(){
  const lampPost=(x,y,c,hgt,kind)=>{const b=gridH(x,y);const ms=[box(x,y,b-.6,2,2,1.4,mats.stone),cyl(x,y,b+.8,.22,hgt,mats.pole,.18),box(x,y,b+.8+hgt,1.1,1.1,1.2,mats.dark)];const gl=glow(x,y,b+1.4+hgt,hgt>6?9:6,c);colCircle(x,y,1.1,b+.8);PH[kind].push({x,y,ms,gl})};
  LAMPS.forEach(([x,y])=>lampPost(x,y,0xffd27a,7,'lamp'));SIG.forEach(([x,y])=>lampPost(x,y,0xff9a4a,5,'sig'));
  // 界門谷 Boss 場
- for(let k=0;k<8;k++){const y=980+14*k;for(const x of[872,978]){const b=footLow(x,y,0,1.2,1.2)+.25;box(x,y,b-.3,2.4,2.4,2.2,mats.stone);glow(x,y,b+2.6,4,0xffb04a);colBox(x,y,0,1.2,1.2,b+1.9)}}
- for(const[x,y]of[[912,995],[938,995],[905,1030],[945,1030],[912,1065],[938,1065]]){const g=new THREE.Group();g.add(cyl(x,y,gridH(x,y)-1,2.2,9,mats.stone,1.8));scene.add(g);PLACE.push({k:'L6P',X:x,Y:y,g,fb:()=>{}});colCircle(x,y,3.05,gridH(x,y)+8.4)}   // 12-23 換成製作人建好的岩柱 L6P（回霧衝撞會撞到的柱子）
+ for(let k=0;k<8;k++){const y=980+14*k;for(const x of[872,978]){const b=footLow(x,y,0,1.2,1.2)+.25;const m=box(x,y,b-.3,2.4,2.4,2.2,mats.stone);m.userData.placeholder=true;const gl=glow(x,y,b+2.6,4,0xffb04a);colCircle(x,y,1.45,b+1.9);PH.ped.push({x,y,m,gl})}}
+ for(const[x,y]of[[904,995],[938,995],[905,1030],[945,1030],[912,1065],[938,1065]]){const g=new THREE.Group();g.add(cyl(x,y,gridH(x,y)-1,2.2,9,mats.stone,1.8));scene.add(g);PLACE.push({k:'L6P',X:x,Y:y,g,fb:()=>{}});colCircle(x,y,3.25,gridH(x,y)+8.4)}   // 12-23 換成製作人建好的岩柱 L6P（回霧衝撞會撞到的柱子）；第一根往西讓 8 m，不堵住縴道
  // 12-23 界門門框換成製作人建好的 L6G：寬 58 m、門洞淨寬 25.8 m；碰撞照兩根門柱
- {const b=gridH(925,1090),g=new THREE.Group();g.add(box(898,1090,b-1,4,4,34,mats.stone),box(952,1090,b-1,4,4,34,mats.stone),box(925,1090,b+31,58,4,4,mats.stone));scene.add(g);PLACE.push({k:'L6G',X:925,Y:1090,g,fb:()=>{}});for(const o of[-1,1])colBox(925+o*20.95,1090,0,8.05,7.4,99);colBox(925,1090,0,13,1.2,99)}
+ {const b=gridH(925,1090),g=new THREE.Group();g.add(box(898,1090,b-1,4,4,34,mats.stone),box(952,1090,b-1,4,4,34,mats.stone),box(925,1090,b+31,58,4,4,mats.stone));scene.add(g);PLACE.push({k:'L6G',X:925,Y:1090,g,fb:()=>{}});for(const o of[-1,1])for(const[x,hl,hw]of[[12.95,.35,2.9],[13.6,.5,4.4],[14.6,.6,5.7],[15.7,.6,6.4],[17.1,.9,7.1],[21.5,3.6,7.4],[25.7,.8,7.1],[27.2,.8,6.6],[28.3,.6,5.8]])colBox(925+o*x,1090,0,hl,hw,99);   // 門柱兩端往內收，碰撞跟著石頭的輪廓分段
+  colBox(925,1090,0,13,1.2,99)}
  // 攀繩點：繩子與木樁
  for(const rp of ROPES){
   rp.cable=cliffCable(rp)
@@ -8500,7 +8501,7 @@ async function pileModels(){try{if(!PLSEG.length)return;const gl=await loadGLB('
 //   梅朵原西側空地做成牧場：木柵欄 FN1 圍一圈（東側留門）、乾草捆 HB1、稻草人 SC1
 const ACT1={obs:null,obsB:null,lamps:[]};
 window.__act1={obsBroken:b=>{if(ACT1.obs){ACT1.obs.root.visible=!b;ACT1.obsB.root.visible=!!b}},lampBroken:(i,b)=>{const L=ACT1.lamps[i];if(L){L.ok.root.visible=!b;L.bk.root.visible=!!b;L.gl.forEach(o=>o.visible=!b)}}};
-const ACT_MODELS=['TP1','TP1f','ST1','ST1f','SG1','SG1f','OT1','OT1f','OB1','OB1f','LP1','LP1f','LB1','LB1f','FN1','FN1f','HB1','HB1f','HS1','MB1','MB1f','SC1','SC1f','SHD','SHDf','P17','P17f','A18','A38L','P5'];
+const ACT_MODELS=['TP1','TP1f','ST1','ST1f','SG1','SG1f','P30','P30f','OT1','OT1f','OB1','OB1f','LP1','LP1f','LB1','LB1f','FN1','FN1f','HB1','HB1f','HS1','MB1','MB1f','SC1','SC1f','SHD','SHDf','P17','P17f','A18','A38L','P5'];
 async function act1Models(){try{
  const g={};await Promise.all(ACT_MODELS.map(n=>planModel(n).then(t=>g[n]=t).catch(e=>console.log('act1 load fail',n,e.message))));
  const LZ=(n,d1,d2,d3)=>g[n]?[[{lazy:n+'n',mid:g[n],d:d1},0],[g[n],d1],...(g[n+'f']?[[g[n+'f'],d2]]:[]),...(d3?[[null,d3]]:[])]:null;
@@ -8515,6 +8516,9 @@ async function act1Models(){try{
   if(ok&&bk){bk.root.visible=false;ACT1.obs=ok;ACT1.obsB=bk;PH.obs.forEach(m=>m&&(m.visible=false));
    /* Codex 審查 #3：舊佔位甲板的隱形可走平台（b+1、12×8 m）要一起拿掉，不然玩家會走在看不見的平台上；模型本身用碰撞盒擋住 */const wi=WALK.findIndex(w=>Math.abs(w.x-586)<.01&&Math.abs(w.y-352)<.01&&Math.abs(w.hl-6)<.01);if(wi>=0){WALK.splice(wi,1);walkCells.fill(undefined)}}
   const sp=PH.sig.find(q=>q.x===585&&q.y===352);if(sp&&ok){const top=ok.base+H*.61,h=2.4;if(P('SG1',{X:585,Y:352,rot:Math.PI,h,y:top},30,90,220)){sp.ms.forEach(m=>m.visible=false);sp.gl.forEach(o=>o.position.copy(E(585,352,top+h*.72)))}}}
+ // 12-23 界門谷首領場 16 座燈台石座換成製作人建好的 P30（三層圓石座，直徑 3 m），上面放信號柱燈
+ for(const q of PH.ped){const r=g.P30&&P('P30',{X:q.x,Y:q.y,rot:((q.x+q.y)%6)*Math.PI/3,h:1.23,drop:.06,lod:[[g.P30,0],...(g.P30f?[[g.P30f,45]]:[]),[null,260]]});if(!r)continue;q.m.visible=false
+  const h=2.5,t=r.top-.04;if(P('SG1',{X:q.x,Y:q.y,rot:Math.PI,h,y:t},25,80,220))q.gl.forEach(o=>o.position.copy(E(q.x,q.y,t+h*.72)))}
  for(const q of PH.sig){if(q.x===585&&q.y===352)continue;const b=gridH(q.x,q.y),h=3.0;if(P('SG1',{X:q.x,Y:q.y,rot:Math.PI,h,col:.6},30,90,220)){q.ms.forEach(m=>m.visible=false);q.gl.forEach(o=>o.position.copy(E(q.x,q.y,b+h*.72)))}}
  // 七盞燈：L1 修復後（殘破版同位置先藏著）
  for(const q of PH.lamp){const h=8;const ok=P('LP1',{X:q.x,Y:q.y,rot:face(565,255,q.x,q.y),h},30,100,260),bk=P('LB1',{X:q.x,Y:q.y,rot:face(565,255,q.x,q.y),h},30,100,260);
@@ -11710,8 +11714,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=f8b876f8e2')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=099536f966'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=7d211e8cfb')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=9ac6175d9d'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
@@ -11762,7 +11766,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   heroReady=focused.then(loadHero)
   groundReady=focused.then(loadGroundTex)
   // 描述包不占模型佇列。慢網、舊版或離線失敗仍走逐檔快取。
-  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=ed0a28f020'),{signal:AbortSignal.timeout?.(3000)})
+  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=0174dcb7dd'),{signal:AbortSignal.timeout?.(3000)})
    .then(r=>r.ok?r.json():null).catch(()=>null)
  });
  // 下載與建圖並行，模組本身仍由各階段初始化與處理失敗。
