@@ -1699,7 +1699,7 @@ function house(X,Y,w,d,h,ang,roofMat){const y=gridH(X,Y)-.6;const grp=new THREE.
  structures.put(X,Y,w/2+.4,d/2+.4,ang);scene.add(grp);colBox(X,Y,ang,w/2,d/2,y+h+rh);return grp}
 const windmills=[];const A17PH={lh:[],top:0,mills:[],gate:[]};   /* v0.17 燈房、風車塔的程式暫代（模型載好後藏起來，見 a17Models） */
 // 12-10：有 Meshy 模型的東西先登記在 PLACE，建完地圖後載入模型再放；模型載不到就蓋回簡單版（fb）
-const PLACE=[],PILES=[];
+const PLACE=[],PILES=[],CWSEG=[];
 const hash2=(a,b)=>{let h=Math.imul(a*73856093^b*19349663,2654435761)>>>0;return(h%1000)/1000};
 // v6：街區民居全部換成 Meshy 三款（A21A 兩坡木屋、A21B 兩層窄屋、A21C 石基矮屋）輪流用；門口朝最近的主街
 // 12-13 民居放在陡坡上（城牆邊、河岸）：模型照最低角放，上坡那邊會整片埋進地裡（原本 6 棟埋 3～6 m）。
@@ -1813,12 +1813,12 @@ function buildObjects(){
   A17PH.gate.push(...gateDeck(top));for(const m of A17PH.gate)m.userData.placeholder=true;
   A17PH.lh.push(box(617,603,gridH(617,603)-.2,6,6,5,mats.white));const r=gable(6,6,3,mats.roof);r.position.copy(E(617,603,gridH(617,603)+4.8));scene.add(r);A17PH.lh.push(r);A17PH.top=top;for(const o of A17PH.lh)o.userData.placeholder=true}   /* 不讓靜態合批焊死，模型載好才藏得起來 */
  // 諾德水道兩側石牆（牆頂＝SC4 縴道），入口兩端有階梯
- {const S=resample(RIV[2].P,6);for(let k=0;k<S.length-1;k++){const p=S[k],q=S[k+1];const nx=-p[p.length-1],ny=p[p.length-2];if(XR.some(x=>Math.hypot(x[0]-(p[0]+q[0])/2,x[1]-(p[1]+q[1])/2)<11))continue;
+ {const S=resample(RIV[2].P,8.2);for(let k=0;k<S.length-1;k++){const p=S[k],q=S[k+1];const nx=-p[p.length-1],ny=p[p.length-2];if(XR.some(x=>Math.hypot(x[0]-(p[0]+q[0])/2,x[1]-(p[1]+q[1])/2)<11))continue;
   for(const sg of[-1,1]){const o=p[3]/2+1.4;const ax=p[0]+nx*o*sg,ay=p[1]+ny*o*sg,bx=q[0]+nx*o*sg,by=q[1]+ny*o*sg;const ta=Math.max(p[2]+3.4,gridH(ax,ay)+.4),tb=Math.max(q[2]+3.4,gridH(bx,by)+.4),lo=Math.min(gridH(ax,ay),gridH(bx,by),p[2]-1.5)-.5;
    const l=Math.hypot(bx-ax,by-ay),ang=Math.atan2(by-ay,bx-ax),ux=(bx-ax)/l,uy=(by-ay)/l,d=(tb-ta)/l;
    // 轉彎外側要多伸一點才蓋住缺角
    const e=1.3*Math.tan(Math.min(.6,turn(S,k)/2))+.05,f=1.3*Math.tan(Math.min(.6,turn(S,k+1)/2))+.05;
-   deck(ax-ux*e,ay-uy*e,bx+ux*f,by+uy*f,2.6,ta-d*e,tb+d*f,mats.stone,true,Math.max(ta,tb)-lo);const w=WALK[WALK.length-1];w.hw=1.35;w.pad=.05;colBox((ax+bx)/2,(ay+by)/2,ang,l/2,1.3,Math.min(ta,tb))}}
+   const ph=deck(ax-ux*e,ay-uy*e,bx+ux*f,by+uy*f,2.6,ta-d*e,tb+d*f,mats.stone,true,Math.max(ta,tb)-lo);ph.userData.placeholder=true;CWSEG.push({X:(ax+bx+ux*(f-e))/2,Y:(ay+by+uy*(f-e))/2,ang,l:l+e+f,d,top:(ta+tb+d*(f-e))/2,lo,face:sg>0!==(k%2===1),ph});const w=WALK[WALK.length-1];w.hw=1.35;w.pad=.05;colBox((ax+bx)/2,(ay+by)/2,ang,l/2,1.3,Math.min(ta,tb))}}
   const s0=resample(RIV[2].P,6);for(const k of[0,s0.length-2]){const p=s0[k];const nx=-p[p.length-1],ny=p[p.length-2];const top=p[2]+3.4;const o=p[3]/2+1.4;
    for(const sg of[-1,1]){const x=p[0]+nx*o*sg,y=p[1]+ny*o*sg;rampUp(x+nx*sg*12,y+ny*sg*12,x+nx*sg*1.3,y+ny*sg*1.3,Math.max(top,gridH(x,y)+.4),2.4)}}
   for(const t of[.25,.55,.8]){const i=Math.floor(t*(s0.length-1)),p=s0[i];const nx=-p[p.length-1],ny=p[p.length-2];const o=p[3]/2+1.4;const top=p[2]+3.4;for(const sg of[-1,1]){const x=p[0]+nx*o*sg,y=p[1]+ny*o*sg;rampUp(x+nx*sg*12,y+ny*sg*12,x+nx*sg*1.3,y+ny*sg*1.3,Math.max(top,gridH(x,y)+.4),2.4)}}}
@@ -8464,6 +8464,19 @@ async function bridgeModels(n=0){try{if(!BRSEG.length)return;
 //   碼頭沿長邊切成約 2.6 m 的正方形格子鋪滿（木板橫向、縱梁沿碼頭伸出方向），高度壓成 0.65 倍（美術圖木板太厚）。
 //   三級 InstancedMesh、跟城牆共用遠近切換。模型載好才藏程式橋面；走路不變。木樁（4b）之後換。
 const DKSEG=[];
+// 12-23 諾德水道石牆段 CWC（製作人的四面圖，Blender 逐塊疊石建模）：牆身長 9.387、頂面 y 4.86、底 −1.55，浮雕面朝 +Z。
+//   沿岸每段一塊，浮雕面與素面輪流朝向水道；順坡用平行推移。模型載好才藏程式石塊；走面與碰撞不變。
+async function canalModels(n=0){try{if(!CWSEG.length)return
+ const lv=(await Promise.all(['CWC','CWCf','CWCf'].map(k=>loadGLB('m/'+k+'.json')))).map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:mPhong(me.material),loc:me.matrixWorld.clone()}})
+ const up=new THREE.Vector3(0,1,0),q=new THREE.Quaternion(),TOP=4.86
+ const segs=CWSEG.map(c=>{const ux=Math.cos(c.ang),uz=-Math.sin(c.ang),sy=Math.max(.87,(c.top+Math.abs(c.d)*c.l/2-c.lo)/6.4)
+  const M=new THREE.Matrix4().compose(new THREE.Vector3(0,-TOP*sy,0),q.setFromAxisAngle(up,c.ang+(c.face?0:Math.PI)),new THREE.Vector3(c.l/9.33,sy,.93))
+  M.premultiply(new THREE.Matrix4().set(1,0,0,0, c.d*ux,1,c.d*uz,0, 0,0,1,0, 0,0,0,1)).premultiply(new THREE.Matrix4().setPosition(E(c.X,c.Y,c.top)))
+  return{X:c.X,Y:c.Y,M}})
+ const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(L.g,L.mat,segs.length);im.name='CWC';im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im})
+ for(const c of CWSEG)c.ph.visible=false
+ BRM.push({segs,ims,last:null});wallLOD(true);console.log('canal wall ok',segs.length)
+}catch(e){console.log('canal wall fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>canalModels(n+1),5000)}}
 async function dockModels(n=0){try{if(!DKSEG.length)return;
  const gls=await Promise.all(['DK1n','DK1','DK1f'].map(k=>loadGLB('m/'+k+'.json')));
  const lv=gls.map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:mPhong(me.material),loc:me.matrixWorld.clone()}});
@@ -11714,8 +11727,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=7d211e8cfb')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=9ac6175d9d'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=cc9f1832d5')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=03c4abbb93'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
@@ -11996,7 +12009,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
    // 為動態降檔保留全景備援，不與首屏體積雲爭流量。
    CLOUDB?.requestPanorama?.()
   }
-  Promise.allSettled([mail||bridgeModels(),dockModels(),pileModels(),gateModels(),...Object.keys(SWDEF).map(swLoad),
+  Promise.allSettled([mail||bridgeModels(),dockModels(),canalModels(),pileModels(),gateModels(),...Object.keys(SWDEF).map(swLoad),
    scenery().then(()=>{
     entryModels=null;window.__dbg.sceneryReady=true;a17Models()
     {
