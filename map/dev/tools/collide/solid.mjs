@@ -49,7 +49,7 @@ export async function collect(w, { only, box = [0, 0, 1200, 1100], near: high = 
     for (let k = 0; k < 8; k++) { v.set(bb[k & 1 ? 3 : 0], bb[k & 2 ? 4 : 1], bb[k & 4 ? 5 : 2]).applyMatrix4(m); x0 = Math.min(x0, v.x + 600); x1 = Math.max(x1, v.x + 600); y0 = Math.min(y0, 550 - v.z); y1 = Math.max(y1, 550 - v.z) }
     if (x1 + slack < box[0] || y1 + slack < box[1] || x0 - slack > box[2] || y0 - slack > box[3]) return
     const id = items.length, o = new Float32Array(p.length), from = n
-    for (let i = 0; i < p.length; i += 3) { v.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m); if (bend) bend(v); o[i] = v.x + 600; o[i + 1] = 550 - v.z; o[i + 2] = v.y }
+    for (let i = 0; i < p.length; i += 3) { v.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m); if (bend) bend(v, p[i], p[i + 1], p[i + 2]); o[i] = v.x + 600; o[i + 1] = 550 - v.z; o[i + 2] = v.y }
     for (let t = 0; t < ix.length; t += 3) {
       const a = ix[t] * 3, b = ix[t + 1] * 3, c = ix[t + 2] * 3, lo = Math.min(o[a + 2], o[b + 2], o[c + 2]), top = Math.max(o[a + 2], o[b + 2], o[c + 2])
       const x0 = Math.min(o[a], o[b], o[c]), x1 = Math.max(o[a], o[b], o[c]), y0 = Math.min(o[a + 1], o[b + 1], o[c + 1]), y1 = Math.max(o[a + 1], o[b + 1], o[c + 1])
@@ -140,9 +140,12 @@ async function cliffs(w, mesh) {
     const fx = Math.max(0, Math.min(F.width - 1.001, (px + 330) * 2)), fy = Math.max(0, Math.min(F.height - 1.001, py * 2)), i = fx | 0, j = fy | 0, a = fx - i, b = fy - j, at = (u, v, c) => F.data[((j + v) * F.width + i + u) * 4 + c]
     return [0, 1, 2, 3].map(c => mix(mix(at(0, 0, c), at(1, 0, c), a), mix(at(0, 1, c), at(1, 1, c), a), b) / 255)
   }
+  // 崖腳：每塊最低 4% 收進山體裡（cliffFoot），往上漸漸回到原位
+  const anchor = y => 1 - ss(-.46, -.32, y), feet = s => s.foot ??= w.lib.cliffFoot(s, w), I = new T.Matrix4(), t = new T.Vector3()
+  const foot = (s, p, m, x, y) => { const k = anchor(y); if (!k) return; t.copy(p).applyMatrix4(I.copy(m).invert()); const f = feet(s); t.set(mix(t.x, x, k), mix(t.y, f[0], k), mix(t.z, f[1], k)); p.copy(t).applyMatrix4(m) }
   for (const s of plans.cliffs.slots) {
     M.makeScale(s.w * (s.mirror ? -1 : 1), s.h, s.depth).setPosition(s.x - 600, s.z, 550 - s.y)
-    mesh('惠斯崖', g, M, s.x, s.y, p => {
+    mesh('惠斯崖', g, M, s.x, s.y, (p, lx, ly) => {
       const x = p.x, y = p.y
       p.x += .55 * Math.sin(y * .27 + x * .09) + .24 * Math.sin(y * .51 - x * .22); p.y += 1.25 * Math.sin(x * .206 + y * .115) + .65 * Math.sin(x * .411 - y * .223) + .42 * Math.cos(x * .62)
       const f = field(p.x, p.y), qx = p.x, qy = p.y
@@ -152,12 +155,13 @@ async function cliffs(w, mesh) {
       const rise = ss(20, 36, qy), wa = qx * .113 + Math.sin(qy * .055 + qx * .021) * 1.4, wb = qx * .047 + 1.7 + qy * .018
       inset -= (2.3 * (.5 + .5 * Math.sin(wa)) + 3.1 * (.5 + .5 * Math.sin(wb))) * rise
       p.z += ground - inset - (550 - s.y)
+      foot(s, p, M, lx, ly)
     })
   }
   for (const s of plans.valley.slots) {
     e.set(-s.lean, (s.yaw ?? -s.side * Math.PI / 2) + s.turn, 0)
     M.compose(new T.Vector3(s.x - 600, s.z, 550 - s.y), q.setFromEuler(e), new T.Vector3(s.w * (s.mirror ? -1 : 1), s.h, s.depth))
-    mesh('界門谷岩壁', g, M, s.x, s.y)
+    mesh('界門谷岩壁', g, M, s.x, s.y, (p, lx, ly) => foot(s, p, M, lx, ly))
   }
 }
 
