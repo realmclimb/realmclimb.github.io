@@ -3,7 +3,7 @@
 每格兩把刀先讓開身體，再互相讓開。用法：tw_more.py 錄影目錄 m f（接在已烘好的雙刀後面，可以重跑）"""
 from aid import *
 import plan_tw as tw, plan_sh as sh
-HEAVY = {'MH_JUDGE', 'MH_JUMP', '1H_Melee_Attack_Chop', 'MH_REAP'}      # 兩刀一起劈
+HEAVY = {'MH_JUDGE', '1H_Melee_Attack_Chop', 'MH_REAP'}      # 兩刀一起劈
 STRIKE = ('MH_HV', 'MH_THRUST', 'MH_JUDGE', 'MH_REAP', 'MH_SPIN', 'MH_TURN', 'MH_JUMP', 'MH_KICK', '1H_Melee_Attack_Slice_Diagonal', '1H_Melee_Attack_Slice_Horizontal', '1H_Melee_Attack_Chop', '1H_Melee_Attack_Stab', 'Unarmed_Melee_Attack_Kick')
 FREE = ('Spellcast_Shoot', 'Spellcast_Raise', 'Throw', 'Cheer')      # 兩手都照原動作，只把手腕打直
 KEEP = {'Hit_Light': .35, 'Hit_Heavy': .35, 'Dodge_Forward': 0, 'Dodge_Left': .3, 'Dodge_Backward': .3, 'Walking_Backwards': .5, 'Running_Strafe_Left': .5, 'Running_Strafe_Right': .5, 'MH_JUMP_START': .4, 'MH_JUMP_AIR': .4, 'MH_JUMP_LAND': .3, 'Jump_Full_Short': .4, 'Death_A': .5}      # 保留原動作起伏的幾成
@@ -40,7 +40,8 @@ def make(kit, clip):
                 Q[s], e = straight(kit, F, base, s, clip, edge(s), .01, loop=loop, **sh.CUT.get(clip, {}), path=route(F, s, *sh.OWN[clip]) if clip in sh.OWN else sh.ends(F) if clip in FREE and s == 'R' else None); err = max(err, *e)
                 Q[s] = flat(F, Q[s], s, kit.sex, 1, loop, WRIST)
             if 'L' not in Q:
-                w = tw.rest(0, True)['L']; off = tw.arm(-25, 52, -9, 28, -52, 16, 0); L = []
+                w = tw.rest(0, True)['L']; off = tw.arm(-8, 72, -9, 56, -52, 16, 0) if clip == 'MH_JUMP' else tw.arm(-25, 52, -9, 28, -52, 16, 0)      # 躍斬落地蹲得低，左手抬高，柄尾才不碰小腿
+                L = []
                 for i in range(n + 1):
                     k = bump(i / n, .02, .24, .62, .96); q = {j: w[j] * (1 - k) + off[j] * k for j in KEYS}
                     if clip in HEAVY: r = near(Q['R'][max(0, i - 1)]); f = bump(i / n, .04, .22, .66, .92); q = blendarm(F[i], q, {**r, 'a': r['a'] + 8, 'd': min(r['d'], 19)}, f, 'L', kit.sex)
@@ -63,7 +64,7 @@ def add(src, sex, only=None):
     for c in only or [*STRIKE, *FREE, *KEEP]:
         if c not in kit.clips.raw: print('沒有', c); continue
         kit.poses['up:' + c], e = make(kit, c); a, h = bake.rows(kit, 'up:' + c, ['trial-right', 'trial-left']); new['up:' + c] = [end, len(a) - 1]; end += len(a); raw += np.rint(a * 16000).clip(-32768, 32767).astype('<i2').tobytes(); print(name, c, '誤差', round(float(e), 3), flush=True)
-    t['ranges'] = {**{k: t['ranges'][k] for k in old}, **new}; t['hold'] = {**{k: t['hold'][k] for k in old}, **{k: [[0, 'R'], [0, 'L']] for k in new}}; t['extra'] = list(new); raw = bytes(raw) + legs; f.write_bytes(raw); t['v'] = hashlib.sha256(raw).hexdigest()[:10]
+    t['ranges'] = {**{k: t['ranges'][k] for k in old}, **new}; t['hold'] = {**{k: t['hold'][k] for k in old}, **{k: [[0, 'R'], [0, 'L']] for k in new}}; t['extra'] = list(new); import gs_carry; t['torso'] = gs_carry.torso_of(kit, t['ranges']); raw = bytes(raw) + legs; f.write_bytes(raw); t['v'] = hashlib.sha256(raw).hexdigest()[:10]
     bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
 
 

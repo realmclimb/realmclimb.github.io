@@ -2,7 +2,7 @@
 用法：shots.py 輸出目錄 gs,tw m,f [--only=站,走,跑] [--after 只拍修後] [--cloak 穿披肩] [--before=提交]
 動作：背負站 背負走 背負跑 拔出 第一刀 第二刀 第三刀 戰鬥待機 站（離開戰鬥、武器還在手上）走 跑 跑圈（一圈 8 格，側面）轉身 格擋 翻滾。
 修前＝用指定提交的姿勢資料與播放程式。圖檔名：武器體型_動作_角度_修前／修後.jpg。共用機器：flock /tmp/rc_browser.lock 排隊再跑。"""
-import base64, subprocess, sys, threading
+import base64, json, subprocess, sys, threading
 from functools import partial
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -35,7 +35,7 @@ def serve():
     h = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT))); threading.Thread(target=h.serve_forever, daemon=True).start(); return h
 
 
-def game(pw, http, sex='m', before=None, cloak=False, extra='', size=(640, 720)):
+def game(pw, http, sex='m', before=None, cloak=False, extra='', size=(640, 720), skills=()):
     """開一個停在手動逐格的遊戲。before＝用那個提交的武器程式與資料。回傳（瀏覽器, 頁面, 錯誤清單）"""
     git = lambda p: subprocess.check_output(['git', 'show', f'{before}:map/{p}'], cwd=ROOT); files = scripts(); name = lambda r: r.request.url.split('/')[-1].split('?')[0]
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--js-flags=--max-old-space-size=1500']); a = b.new_page(viewport={'width': size[0], 'height': size[1]}); errs = []
@@ -45,6 +45,7 @@ def game(pw, http, sex='m', before=None, cloak=False, extra='', size=(640, 720))
     if before:
         a.route('**/dev/animation/weapon_*.mjs*', lambda r: r.fulfill(body=git('dev/animation/' + name(r)), content_type='application/javascript')); a.route('**/dev/weapons/*.bin*', lambda r: r.fulfill(body=git('dev/weapons/' + name(r)), content_type='application/octet-stream')); a.route('**/map/index.html*', lambda r: r.fulfill(body=git('index.html'), content_type='text/html; charset=utf-8'))
     a.add_init_script(f"localStorage.rc_name='測試';localStorage.rc_cid='t1';localStorage.rc_look=btoa(JSON.stringify({{sex:'{sex}'}}))")
+    if skills: a.add_init_script("localStorage.rc_grow=" + json.dumps(json.dumps(dict(lv=6, exp=0, pts=50, st=dict.fromkeys(('str', 'agi', 'acc', 'int', 'luk', 'end'), 5), kc={}, sk=list(skills), orb=0))))      # 只在這個測試瀏覽器裡先學會
     a.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&q=low&mp=0&nopos&gt=12&wx=clear&weapons=1{extra}', wait_until='domcontentloaded'); a.wait_for_function(READY, polling=400, timeout=400000)
     if cloak: a.evaluate("()=>{__inv.INV.P.cloak='cloak_wolf'}"); a.wait_for_function("()=>{__dbg.frame(1,1/60);return !!__dbg.heroRoot.userData.cloak}", polling=200, timeout=30000)
     return b, a, errs

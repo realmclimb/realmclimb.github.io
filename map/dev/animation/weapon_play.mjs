@@ -62,6 +62,8 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   let old = null, age = FADE, fade = FADE, first = true
   // 雙手劍（有 pivot 段的武器）
   const pair = !!ranges.pivot
+  const twin = !pair && !touch && gear.length > 1
+  const LEG = twin ? 1 : 0.4 // 雙刀握得低，路線先看腿
   const wrist = pair ? wristLimit(T) : null
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
@@ -116,7 +118,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     pause = free && goal !== 'front' ? Math.max(0, pause - dt) : 0
     if (spot.node === 'front') entering = goal === 'drag' && old && !/^(up:Idle|draw|pivot)$/.test(old)      // 從戰鬥架勢、收招中起跑，收劍要久一點
     const quick = swing('up:' + name)
-    travel(pause ? 'front' : goal, free ? { pivot: entering ? [1.9, 60] : [3, 16], lift: [2.4, 12], sling: [2.9, 15] } : { pivot: [quick ? 8.5 : 6.5, 600], lift: quick ? [/Slice/.test(name) ? 9 : 7, 200] : [4.5, 60], sling: [9, 600] }, dt)
+    travel(pause ? 'front' : goal, free ? { pivot: entering ? [1.9, 60] : [3, 16], lift: [2.4, 12], sling: [2.9, 15] } : { pivot: [quick ? 8.5 : 6.5, 600], lift: quick ? [/Slice/.test(name) ? 9 : /JUDGE|REAP|SPIN|JUMP|THRUST/.test(name) ? 5.5 : 7, 200] : [4.5, 60], sling: [9, 600] }, dt)
     // 扛著劍出招：劍沿舉劍的路線放回身前，同時併進出招，不會從身體裡抄近路
     if (spot.edge !== 'lift') midway = false
     under = !free && !midway && p > 0 && (spot.node === 'rest' || spot.edge === 'lift') ? 'lift' : ''
@@ -196,13 +198,16 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       const here = [local(bones.Hips), local(bones.Spine1), local(bones.Neck), head.clone().addScaledVector(up, 0.12), head.clone().addScaledVector(up, 0.26)]
       // 頭與腰會轉到新動作的位置（烘焙時量好的），途中取兩者之間
       const there = here.map((p, k) => (clip.torso?.[key] ? V().fromArray(clip.torso[key], 3 * k) : p)), mix = (k, f) => V().lerpVectors(here[k], there[k], f)
-      const legs = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], 0.085], [bones[s + 'Leg'], bones[s + 'Foot'], 0.07]]).filter((l) => l[0] && l[1]).map(([m, n, r]) => [local(m), local(n), r, true])
-      solid = (f) => [[mix(0, f), mix(1, f), 0.125], [mix(1, f), mix(2, f), 0.12], [mix(3, f), mix(4, f), 0.235], ...legs]
+      const legs = ['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((b) => bones[s + b])).every(Boolean) ? ['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((b) => local(bones[s + b]))) : null
+      const after = legs?.map((p, k) => (clip.torso?.[key]?.length > 15 ? V().fromArray(clip.torso[key], 15 + 3 * k) : p)), leg = (k, f) => V().lerpVectors(legs[k], after[k], f)
+      const limbs = (f) => (legs ? [[0, 1, 0.085], [1, 2, 0.07], [3, 4, 0.085], [4, 5, 0.07]].map(([m, n, r]) => [leg(m, f), leg(n, f), r, true]) : [])
+      solid = (f) => [[mix(0, f), mix(1, f), 0.125], [mix(1, f), mix(2, f), 0.12], [mix(3, f), mix(4, f), twin ? 0.31 : 0.235], ...limbs(f)]
     }
     arms.forEach((_, j) => at(key, Math.min(1, u), 4 * j, b[j]))
     // 劍盾、弓、法杖：每一件拿在手上的武器各自跟著自己的手，途中從現在的握法轉到新動作的握法
     const row = data.subarray(ranges[key][0] * width), carried = pair ? [] : gear.flatMap((g, i) => (g.side && g.on === g.side && hold[key][i] ? [{ o: g.side === 'L' ? 0 : 1, pts: SHAPE[clip.gear[i]] || [], p: g.p.clone(), q: g.q.clone(), p1: V().fromArray(row, 34 + 7 * i), q1: Q().fromArray(row, 37 + 7 * i).normalize() }] : []))
     if (!pair && !carried.length) return null
+    const held = carried.length ? [...new Set(carried.map((c) => c.o))] : [1]
     const near = (p, m, n, r) => { const d = V().subVectors(n, m), t = T.MathUtils.clamp(V().subVectors(p, m).dot(d) / Math.max(1e-9, d.lengthSq()), 0, 1); return Math.max(0, r - p.distanceTo(V().copy(m).addScaledVector(d, t))) }
     function pose() { // 兩手扣好後，劍軸與各關節在胸口座標的位置
       wrist?.(arms[3].quaternion, 1)
@@ -218,28 +223,27 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       arms.forEach((bone, j) => bone.quaternion.copy(shown[j]))
       const zero = pose()
       const travel = Math.max(...arms.map((_, j) => (w ? shown[j].angleTo(c[j]) + c[j].angleTo(b[j]) : shown[j].angleTo(b[j]))))
-      let last = zero.d, hit = 0, whirl = 0, turned = zero.J[carried[0]?.o ?? 1].q
+      let last = zero.d, hit = 0, whirl = 0, turned = zero.J
       const len = [0, 0]
       for (let leg = w ? 0 : 1; leg < 2; leg++) for (let i = 1; i <= 9; i++) {
         arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(leg && w ? c[j] : shown[j], r.copy(leg ? b[j] : c[j]), i / 9))
         const { d, p, J } = pose()
-        const hand = J[carried[0]?.o ?? 1].q
-        const spin = turned.angleTo(hand)
+        const spin = Math.max(...held.map((o) => turned[o].q.angleTo(J[o].q)))      // 兩手都拿著武器時，看轉得多的那隻
         whirl += spin
         len[leg] += pair ? last.angleTo(d) : spin
-        last = d; turned = hand
+        last = d; turned = J
         const body = solid(w ? (leg + i / 9) / 2 : i / 9), wide = V().set(0, 1, 0).applyQuaternion(J[1].q)
         for (const c of carried) {
           const g = J[c.o], arm = J[1 - c.o].l, m = c.p.clone().lerp(c.p1, i / 9), n = c.q.clone().slerp(c.q1, i / 9)
           for (const [px, py, pz, thick] of c.pts) {
             const x = V().set(px, py, pz).applyQuaternion(n).add(m).applyQuaternion(g.q).add(g.l[3])
-            for (const [m, n, rad, leg] of body) hit += leg ? 0.4 * near(x, m, n, rad + thick) : near(x, m, n, rad + thick) + 0.12 * near(x, m, n, rad + thick + 0.05)
+            for (const [m, n, rad, leg] of body) hit += leg ? LEG * near(x, m, n, rad + thick) : near(x, m, n, rad + thick) + 0.12 * near(x, m, n, rad + thick + 0.05)
             hit += near(x, arm[1], arm[2], 0.045 + thick) + near(x, arm[2], V().lerpVectors(arm[2], arm[3], 0.75), 0.035 + thick)
           }
         }
         if (pair) for (const [z, half, thick] of BLADE) for (const h of half ? [-half, half] : [0]) {
           const x = V().copy(p).addScaledVector(d, z).addScaledVector(wide, h)
-          for (const [m, n, rad, leg] of body) hit += leg ? 0.4 * near(x, m, n, rad + thick) : near(x, m, n, rad + thick) + 0.12 * near(x, m, n, rad + thick + 0.05)      // 留點空隙：頭會隨動作轉
+          for (const [m, n, rad, leg] of body) hit += leg ? LEG * near(x, m, n, rad + thick) : near(x, m, n, rad + thick) + 0.12 * near(x, m, n, rad + thick + 0.05)      // 留點空隙：頭會隨動作轉
           if (z > 0.12) for (const { l } of J) hit += near(x, l[1], l[2], 0.045 + thick) + near(x, l[2], l[3], 0.035 + thick)
         }
       }
@@ -252,9 +256,9 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     for (let i = 0; i <= fine; i++) {
       const f = i / fine, half = best.at && f < best.at
       arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(best.at && !half ? best.mid[j] : shown[j], r.copy(half ? best.mid[j] : b[j]), best.at ? (half ? f / best.at : (f - best.at) / (1 - best.at)) : f))
-      const hand = pose().J[carried[0]?.o ?? 1].q
-      if (turned) tick.push(tick[i - 1] + Math.max(0.005, turned.angleTo(hand)))
-      turned = hand
+      const { J } = pose()
+      if (turned) tick.push(tick[i - 1] + Math.max(0.005, ...held.map((o) => turned[o].q.angleTo(J[o].q))))
+      turned = J
     }
     best.tick = tick
     arms.forEach((bone, j) => bone.quaternion.copy(save[j]))
@@ -268,17 +272,19 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     return (j - 1 + (d - tick[j - 1]) / (tick[j] - tick[j - 1])) / (tick.length - 1)
   }
   // 扛肩、舉劍、放下的途中：頭會跟著身體轉過來，劍身離頭太近就把握劍的手往外挪；放下的頭幾格先把劍往外側讓開三公分再往身前帶。劍的方向不變，手肘留在原本那一側
-  const REACH_ = 0.09, RUSH_ = 2.4, HEAD = clip.head || 0.3, LOFT = 0.03, aside = V(), blade = [0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1.1].flatMap((z) => [V().set(0, 0.075, z), V().set(0, -0.075, z)]).concat([V().set(0, 0.165, 0.16), V().set(0, -0.165, 0.16)])
+  const REACH_ = 0.14, RUSH_ = 3.8, HEAD = clip.head || 0.3, LOFT = 0.03, aside = V(), blade = [0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1.1].flatMap((z) => [V().set(0, 0.075, z), V().set(0, -0.075, z)]).concat([V().set(0, 0.165, 0.16), V().set(0, -0.165, 0.16)])
   let loft = 0
   const SHAFT = [-0.27, -0.2, -0.1, 0, 0.1, 0.2, 0.32, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2].flatMap((z) => (z < 0.15 ? [V().set(0, 0, z)] : [V().set(0, 0.07, z), V().set(0, -0.07, z)])).concat([V().set(0, 0.16, 0.16), V().set(0, -0.16, 0.16)])
-  const LEGS = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], 0.1], [bones[s + 'Leg'], bones[s + 'Foot'], 0.09]]).filter((l) => l[0] && l[1])
+  const LEGS = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], 0.1], [bones[s + 'Leg'], bones[s + 'Foot'], 0.09]]).concat([[bones.LeftUpLeg, bones.RightUpLeg, 0.13]]).filter((l) => l[0] && l[1])
   // 把 pts（世界座標）推出一根膠囊（起點 lo、向量 d、半徑 r）要移動多少，加進 want
-  function push(pts, want, lo, d, r, size) {
+  function push(pts, want, lo, d, r, size, way) {
     let deep = 0.0005 * size, step = null
     for (const p of pts) {
       const x = p.clone().add(want), v = x.clone().sub(V().copy(lo).addScaledVector(d, T.MathUtils.clamp(x.sub(lo).dot(d) / d.lengthSq(), 0, 1))), l = v.length(), over = r * size - l
       if (over > deep && l > 1e-5) { deep = over; step = v.multiplyScalar(over / l) }
     }
+    // 腿：柄尾可能已經過了大腿中線，順著最近的方向會被推到腿後面，所以固定往身前上方讓
+    if (step && way) step = way.clone().multiplyScalar(Math.min(0.04 * size, deep / Math.max(0.35, step.normalize().dot(way))))
     if (step) want.add(step)
     return !!step
   }
@@ -293,8 +299,25 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     const E2 = fore.getWorldPosition(V())
     aimAt(fore, hand.getWorldPosition(V()).sub(E2), S.clone().addScaledVector(n, d).sub(E2))
     hand.quaternion.copy(fore.getWorldQuaternion(q1).invert().multiply(keep))
-    wrist(hand.quaternion, sign)
+    wrist?.(hand.quaternion, sign)
     hand.updateWorldMatrix(false, true)
+  }
+  // 雙刀出招、翻滾時兩腿會跨到刀的路上：各自往外側讓開，每隻手分開算
+  const outer = [V(), V()], DAGGER = [-0.07, 0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.5].map((z) => V().set(0, 0, z))
+  function spread(busy, dt) {
+    chest.updateWorldMatrix(true, true)
+    const size = chest.matrixWorld.getMaxScaleOnAxis(), turn = chest.getWorldQuaternion(Q()), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.012] })
+    gear.forEach((g) => {
+      const i = g.side === 'L' ? 0 : 1, hand = hands[g.side], want = V(), side = i ? -1 : 1
+      if (busy && g.on === g.side) {
+        const pts = DAGGER.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hand.matrixWorld)), way = V().set(0.75 * side, 0.3, 0.6).normalize().applyQuaternion(turn)
+        for (let k = 0; k < 6; k++) if (!L.map((l) => push(pts, want, ...l, size, way)).some(Boolean)) break
+      }
+      want.clampLength(0, 0.15 * size).applyQuaternion(turn.clone().invert())
+      const gap = want.sub(outer[i]), far = gap.length(), most = (busy ? 3.6 : 1) * size * dt
+      outer[i].addScaledVector(gap, far <= most ? 1 : most / far)
+      if (outer[i].lengthSq() > 1e-8) shift(arms.slice(4 * i, 4 * i + 4), outer[i].clone().applyQuaternion(turn), i ? 1 : -1)
+    })
   }
   // 挪動量不寫回 shown：它自己就是連續的，換動作時不必再交接一次
   function spare(dt, fresh) {
@@ -307,9 +330,10 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), lo = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), d = up.multiplyScalar(0.24 * size), pts = set(blade)
       for (let k = 0; k < 4 && push(pts, want, lo, d, HEAD, size); k++);
       want.multiplyScalar(T.MathUtils.smoothstep(shoulder.x, 0.05, 0.4))
-    } else if (LEGS.length) {
+    } else if (LEGS.length && !/MH_RUN|sling/.test(now[0]) && !(now[0] === 'up:Dodge_Forward' && now[1] > 0.3)) {      // 跑步與翻滾捲起來的那段本來就擺好了
       const pts = set(SHAFT), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.02] })
-      for (let k = 0; k < 5; k++) if (!L.map((l) => push(pts, want, ...l, size)).some(Boolean)) break
+      const ahead = V().set(0, 0.6, 0.8).transformDirection(chest.matrixWorld)
+      for (let k = 0; k < 6; k++) if (!L.map((l) => push(pts, want, ...l, size, ahead)).some(Boolean)) break
     }
     want.clampLength(0, REACH_ * size).addScaledVector(V().set(-1, 0, 0).transformDirection(chest.matrixWorld), LOFT * size * loft * loft * (3 - 2 * loft))
     // 記在胸口座標，轉身時不會留在原地
@@ -320,6 +344,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     const by = aside.clone().applyQuaternion(chest.getWorldQuaternion(q1))
     shift(arms.slice(4), by, 1)
     if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(join * join * (3 - 2 * join)), -1)
+    if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
   let was = 1 / 60, way = null, chase = false, done = 0, bridge = 0
   const play = (p, n, action, dt) => {
@@ -347,8 +372,10 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         }
         else if (touch && /Dodge/.test(old) && calm(id)) fade = 0.3 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
-        // 劍盾、弓、法杖：直接過去最好就照舊（慣性式）；會掃到頭、軀幹或另一隻手臂時才繞路，並多給一點時間
-        if (touch && /^up:/.test(key) && /^up:/.test(old)) {
+        // 雙刀：起手到命中有餘裕的招式多給一點時間，手才不會在兩三格內翻過去。三連擊不變
+        if (twin && p === 1 && old !== 'draw') fade = Math.max(fade, /JUMP$/.test(id) ? 0.26 : /JUDGE|REAP|SPIN|THRUST/.test(id) ? 0.19 : /HV/.test(id) ? 0.18 : /1H_|KICK|TURN/.test(id) ? 0.15 : /:(Hit|Dodge|Sword_Block)/.test(id) ? 0.13 : 0)
+        // 劍盾、弓、法杖、雙刀：直接過去最好就照舊（慣性式）；會掃到頭、軀幹或另一隻手臂時才繞路，並多給一點時間
+        if ((touch || (twin && !/^up:(MH_A\d|Sword_Block|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id))) && /^up:/.test(key) && /^up:/.test(old)) {
           const span2 = Math.max(fade, swing(id) ? 0.14 : 0.18), plan = survey(key, u + (calm(id) ? 0 : ((action?.timeScale ?? 1) * span2) / span), span2)
           if (plan?.mid) { way = plan; fade = span2 }
         }
@@ -395,7 +422,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         if (t < 1) {
           q1.copy(way.to[j]).invert().multiply(q)
           if (q1.w < 0) q1.set(-q1.x, -q1.y, -q1.z, -q1.w)
-          q2.identity().slerp(q1, T.MathUtils.smoothstep(reach, swing(id) ? 0.82 : 0.75, 1))
+          q2.identity().slerp(q1, T.MathUtils.smoothstep(reach, 0.75, 1))
           const f = along(way.tick, reach)
           if (f < way.at) q.slerpQuaternions(way.from[j], r.copy(way.mid[j]), f / way.at)
           else q.slerpQuaternions(way.mid ? way.mid[j] : way.from[j], r.copy(way.to[j]), (f - way.at) / (1 - way.at))
@@ -426,6 +453,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       }
     }
     if (pair) spare(dt, fresh)
+    if (twin && LEGS.length && !fresh) spread(p === 1 && /^up:/.test(id) && !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id), dt)
     chest.updateWorldMatrix(true, true)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null

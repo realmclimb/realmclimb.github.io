@@ -8,6 +8,8 @@ const JOIN = 0.14, DRAG = 0.18, MEET = 0.5 // 左手握上杖、右手從伸手�
 // 武器的取樣點（武器座標，公尺）：量它離大腿、小腿多遠用
 const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n))
 export const SHAPE = {
+  right: span(-0.07, 0.5, 10, (z) => [0, 0, z, 0.02]),
+  left: span(-0.07, 0.5, 10, (z) => [0, 0, z, 0.02]),
   sword: span(0.1, 0.75, 13, (z) => [0, 0, z, 0.026]),
   shield: [...span(0, 330, 11, (d) => [0.285 * Math.cos((d * Math.PI) / 180), 0.285 * Math.sin((d * Math.PI) / 180), 0.02, 0.025]), ...span(0, 300, 5, (d) => [0.16 * Math.cos((d * Math.PI) / 180), 0.16 * Math.sin((d * Math.PI) / 180), 0.02, 0.05])],
   staff: [...span(-0.55, 0.5, 21, (z) => [0, 0, z, 0.024]), [0, 0, 0.6, 0.06], [0, 0, 0.7, 0.06]],

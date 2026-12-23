@@ -158,13 +158,14 @@ def extend(src, sex, clips):
 
 
 HEAD = {'m': .3, 'f': .375}      # 頭（含頭髮）離頸椎軸多寬，扛肩時劍要離這麼遠
-def torso_of(kit, table):
+def torso_of(kit, table, legs=True):
     """每個動作切入後約 0.13 秒時，骨盆、腰、頸、頭（兩點）在胸口座標的位置。播放器規劃交接路線時，用來避開轉到新位置的頭"""
     out = {}
     for k in table:
         if not k.startswith('up:'): continue
         c = k[3:]; W = kit.clips.frames(c, 24, True, c in LOOP)[min(23, round(24 * .13 / kit.clips.dur(c)))]; I = np.linalg.inv(W['Spine2']); up = W['Head'][:3, 1]; h = W['Head'][:3, 3]
         out[k] = [round(float(v), 3) for p in (W['Hips'][:3, 3], W['Spine1'][:3, 3], W['Neck'][:3, 3], h + up * .12, h + up * .26) for v in (I @ np.append(p, 1))[:3]]
+        if legs: out[k] += [round(float(v), 2) for b in ('LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot') for v in (I @ W[b][:, 3])[:3]]      # 兩腿在跨步後的位置，刀不從腿上掃過
     return out
 
 
@@ -172,8 +173,8 @@ NEW = ('alt:MH_WALK', 'alt:MH_RUN', 'lift')
 if __name__ == '__main__' and '--torso' in sys.argv:      # 只補軀幹位置，不重烘（雙手劍、劍盾、弓、法杖的路線試算都要用）
     import bake
     head, text = bake.TRACKS.read_text().split('export const tracks = '); T = json.loads(text)
-    for w in ('gs', 'sh', 'bo', 'st'):
-        for x in 'mf': T[w + x]['torso'] = torso_of(Kit(sys.argv[1], w, x), T[w + x]['ranges'])
+    for w in ('gs', 'tw', 'sh', 'bo', 'st'):
+        for x in 'mf': T[w + x]['torso'] = torso_of(Kit(sys.argv[1], w, x), T[w + x]['ranges'], w in ('gs', 'tw'))
     bake.TRACKS.write_text(head + 'export const tracks = ' + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
 elif __name__ == '__main__' and '--one' in sys.argv:
     for s in [a for a in sys.argv[2:] if a in 'mf'] or 'mf': one(sys.argv[1], s)      # gs_carry.py 錄影目錄 m f --one

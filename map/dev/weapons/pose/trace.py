@@ -1,5 +1,5 @@
 """軌跡量測：在遊戲裡以 60 Hz 跑一段固定操作，記下每格兩手、刀尖、腳底的位置（角色座標），列出突跳。
-用法：trace.py '輸出_*.json' gs,gsb,tw 體型 [--full 連整副骨架與武器一起存，給碰撞檢查用] [--before=提交]。不繪圖，載入約 3～5 分鐘。
+用法：trace.py '輸出_*.json' gs,tw 體型 [--full 連整副骨架與武器一起存，給碰撞檢查用] [--before=提交]。不繪圖，載入約 3～5 分鐘。
 突跳＝刀尖或手的速度在一格內變化過大（加速度尖峰），正常揮砍的加速是連續好幾格的。"""
 import json, sys
 import numpy as np
@@ -37,8 +37,8 @@ if __name__ == '__main__':
         http = serve()
         with sync_playwright() as pw: 
             b, a, errs = game(pw, http, sys.argv[3], OPT('before'), False, OPT('extra', ''))
-            for kind in sys.argv[2].split(','):      # gsb＝雙手劍單手扛肩
-                wear(a, kind[:2]); kind[:2] == 'gs' and a.evaluate("on=>{const q=[...document.querySelectorAll('#weaponTrial button')].at(-1);if(q&&q.textContent.includes('扛肩')!==on)q.click()}", kind == 'gsb')
+            for kind in sys.argv[2].split(','):
+                wear(a, kind[:2])
                 r = a.evaluate(JS, '--full' in sys.argv); json.dump(r, open(sys.argv[1].replace('*', kind), 'w')); print('==', kind, len(r), '格', errs, flush=True); report(r)
             b.close()
         http.shutdown()
