@@ -450,6 +450,8 @@ function wildlife(T) {
         active.push({ restore: () => model.position.copy(from) })
       }
       rig.finish.show(dt, stamp, 1 - fade, floor)
+      // 角頂與休息片段也會改腿骨，完成混合後才把重量交給下一隻腳。
+      if (m.cb.st !== 'dead') rig.body.stance?.step(dt, stamp, fade, floor, rig.body.pivot?.active)
       active.push(rig.finish)
       if (rig.guard && fade < 1) {
         rig.guard.show(dt, stamp, floor)
