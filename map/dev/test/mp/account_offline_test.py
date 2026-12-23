@@ -213,6 +213,13 @@ def google_gone(p, api):
     """Google 帳號的憑證作廢：可以先玩這台的進度，也看得到重新登入；不另建身分。"""
     p.wait_for_function("accountStatus.textContent.includes('登入已失效')")
     assert '重新登入就會接回雲端' in status(p) and p.locator('#googleLogin').is_visible() and p.inner_text('#bStart') == '繼續冒險' and not api.signups
+    ready(p)
+    if p.evaluate("!!document.querySelector('#load')"):
+        p.click('#bStart')
+        p.wait_for_function('window.entered')
+    text = open_note(p)
+    assert '原本的 Google 帳號登入' in text, text
+    snap(p, '登入失效_重開後先玩')
 
 
 def fresh_down(p, api):
@@ -229,6 +236,8 @@ def dead_midway(p, api):
     p.wait_for_timeout(6000)
     p.evaluate("""()=>{localStorage.rc_grow='{"lv":4}';dispatchEvent(new CustomEvent('rc:level'))}""")
     assert not api.signups and not api.writes and kept(p) and p.evaluate('!!window.RC_ENTRY&&RCMP.writable&&!window.RC_MODAL') and p.evaluate('localStorage.rc_name') == '旅人'
+    text = open_note(p)
+    assert '訪客登入已經失效' in text and '不要清除' in text, text
 
 
 def other_tab(p, after):
@@ -269,6 +278,58 @@ def used_late(p, api):
     assert not api.signups
 
 
+note = lambda p: p.evaluate('RCMP.cloudNote?.title||""')
+
+
+def open_note(p):
+    """右上角一句話，點下去才看到說明；沒有彈窗、沒有停下遊戲。"""
+    p.evaluate("document.querySelector('#load')?.remove()")   # 標題還在時右上角不顯示
+    assert p.inner_text('#mpHud .sv') == '進度只存在這台電腦' and p.locator('#mpHud .why').is_hidden(), p.inner_text('#mpHud')
+    p.click('#mpHud .sv')
+    assert p.evaluate('!window.RC_MODAL&&!document.querySelector("#mpAsk")')
+    return p.inner_text('#mpHud .why')
+
+
+def snap(p, name):
+    if shots:
+        shots.mkdir(parents=True, exist_ok=True)
+        p.screenshot(path=str(shots / f'{name}.jpg'), type='jpeg', quality=88)
+
+
+def lost_playing(google):
+    def run(p, api):
+        """遊戲中憑證作廢：不彈窗、進度照記；沒有登入身分時一次都不往雲端送。點得到怎麼接回；登入回來後補送這段進度。"""
+        p.wait_for_function('window.up&&RCMP.dbg().sv.ready&&RCMP.saver.state==="synced"')
+        p.evaluate("()=>{document.querySelector('#load')?.remove();window.same=1}")
+        api.mode, n = 'gone', len(api.writes)
+        p.evaluate("()=>{const s=JSON.parse(localStorage['dengjie-sb-auth']);s.expires_at=1;localStorage['dengjie-sb-auth']=JSON.stringify(s)}")
+        p.evaluate("import('../js/sb/client.js').then(m=>m.getClient()).then(c=>c.auth.getSession())")
+        p.wait_for_function('!!RCMP.cloudNote')
+        text = open_note(p)
+        snap(p, '登入失效_遊戲中_' + ('綁過Google' if google else '訪客'))
+        if google:
+            assert '原本的 Google 帳號登入' in text and '回標題重新登入' in text, text
+        else:
+            assert '重新登入' not in text and '不要清除' in text and p.locator('#mpHud .do').is_hidden(), text
+        p.click('#mpHud .alt')
+        assert p.locator('#mpHud .why').is_hidden() and p.inner_text('#mpHud .rt').startswith('怎麼接回雲端')
+        p.evaluate("""()=>{localStorage.rc_grow='{"lv":4}';dispatchEvent(new CustomEvent('rc:level'))}""")
+        p.wait_for_timeout(5000)
+        assert len(api.writes) == n and not api.signups and kept(p) and p.evaluate('RCMP.writable&&+localStorage.mp_sv>+localStorage.mp_svc&&window.same===1')
+        api.mode = 'up'
+        if google:   # 回標題：看得到登入；登入同一個帳號（憑證換新）就接上
+            p.click('#mpHud .rt')
+            with p.expect_navigation():
+                p.click('#mpHud .do')
+            p.wait_for_function('window.up')
+        else:
+            other_tab(p, .2)
+        p.wait_for_function('!RCMP.cloudNote&&RCMP.saver.state==="synced"')
+        assert api.writes[-1][3] == '{"lv":4}' and not api.signups, api.writes
+        assert p.inner_text('#mpHud .sv') == '已同步' and p.locator('#mpHud .why').is_hidden()
+    return run
+
+
 def used_playing(p, api):
     """遊戲中：換新時被另一頁搶先，先不打斷；太久沒消息才說明；新憑證一到就收起來接著存檔。"""
     p.wait_for_function('window.up&&RCMP.dbg().sv.ready')
@@ -277,19 +338,76 @@ def used_playing(p, api):
     old = p.evaluate("()=>{const s=JSON.parse(localStorage['dengjie-sb-auth']);s.expires_at=1;localStorage['dengjie-sb-auth']=JSON.stringify(s)}")
     p.evaluate("import('../js/sb/client.js').then(m=>m.getClient()).then(c=>c.auth.getSession())")
     p.wait_for_timeout(2500)
-    assert p.locator('#mpAsk').count() == 0, '太早說失效'
-    p.wait_for_selector('#mpAsk')
-    text = p.inner_text('#mpAsk')
-    assert '失效' not in text and '另一個分頁可能正在更新登入狀態，進度已保留在本機。請稍候或重新登入。' in text and '繼續玩' in text, text
-    if shots:
-        shots.mkdir(parents=True, exist_ok=True)
-        p.screenshot(path=str(shots / '等另一個分頁_遊戲中.jpg'), type='jpeg', quality=88)
+    assert not note(p), '太早說失效'
+    p.wait_for_function('!!RCMP.cloudNote')
+    text = open_note(p)
+    assert '失效' not in text and '另一個分頁可能正在更新登入狀態' in text and '自動接上' in text, text
+    assert p.locator('#mpAsk').count() == 0 and p.evaluate('RCMP.writable&&!window.RC_MODAL')
+    snap(p, '等另一個分頁_遊戲中')
     api.mode = 'up'
     other_tab(p, .2)
-    p.wait_for_selector('#mpAsk', state='detached')
+    p.wait_for_function("!RCMP.cloudNote&&document.querySelector('#mpHud .why').hidden")
     p.evaluate("""()=>{localStorage.rc_grow='{"lv":4}';dispatchEvent(new CustomEvent('rc:level'))}""")
     p.wait_for_function('RCMP.writable&&!window.RC_MODAL&&RCMP.saver.state==="synced"')
     assert api.writes[-1][3] == '{"lv":4}' and not api.signups, api.writes
+
+
+# 把這台的存檔空間塞到只剩 left 個字元（真的瀏覽器上限）
+FILL = """left=>{delete localStorage.filler;let lo=0,hi=8e6;while(hi-lo>64){const m=(lo+hi)>>1;try{localStorage.filler='x'.repeat(m);lo=m}catch{hi=m}delete localStorage.filler}
+  localStorage.filler='x'.repeat(lo-left)}"""
+OLD = lambda lv, t, pad=40000: json.dumps(dict(rc_cid='ca', rc_name='旅人', rc_look='e30=', rc_grow='{"lv":%d}' % lv, mp_svt=str(t), rc_inv_ca='x' * pad))
+
+
+def clean_menu(p, api):
+    """設定選單的清理：空間夠時不出現；快滿才出現，逐份列時間與等級，勾選後按兩次才刪，只刪選的；快滿時主動說一聲、只說一次。"""
+    p.wait_for_function('window.up&&RCMP.dbg().sv.ready')
+    p.evaluate("""async()=>{
+      document.body.insertAdjacentHTML('beforeend','<audio id="bgmA"></audio><i id="bMus"></i><i id="bSfx"></i>');window.said=[]
+      const {settingsUI}=await import('./dev/game/settings_ui.mjs');window.menu=settingsUI({account:null,refresh(){},clearDrag(){},quality:()=>'low',notify:t=>said.push(t)})}""")
+    p.evaluate('menu.home()')
+    assert p.locator('#rcCleanup').is_hidden(), '空間還夠就出現了'
+    p.evaluate('rcSettings.close()')
+    p.evaluate(FILL, 600000)
+    p.evaluate('menu.home()')
+    assert p.locator('#rcCleanup').is_visible() and p.evaluate("localStorage['realm.map.room']==null")
+    p.click('#rcCleanup')
+    rows = p.locator('#rcBackups li')
+    text = rows.all_inner_texts()
+    assert len(text) == 3 and all(f'\u3000{n} 級' in t and '2026' in t for n, t in zip((4, 6, 8), text)), text
+    snap(p, '清理舊備份')
+    rows.nth(1).click()
+    p.click('#rcBackups button')
+    assert '確定刪除這 1 份' in p.inner_text('#rcBackups button') and rows.count() == 3
+    snap(p, '清理舊備份_再按一次才刪')
+    p.click('#rcBackups button')
+    left = [json.loads(json.loads(x['raw'])['rc_grow'])['lv'] for x in json.loads(p.evaluate("id=>localStorage['realm.map.past.'+id]", A))]
+    assert left == [8, 4] and rows.count() == 2 and p.evaluate('localStorage.rc_grow') == '{"lv":3}', left
+    p.click('#rcBack')
+    assert p.inner_text('#rcHeading') == '遊戲選單'
+    p.evaluate('rcSettings.close()')
+    p.evaluate(FILL, 30000)
+    p.wait_for_function('said.length===1', timeout=30000)
+    assert '清理舊備份' in p.evaluate('said[0]')
+
+
+def title_full(p, api):
+    """換帳號時這台放不下原本角色的備份：不換、說清楚；在標題清掉舊備份就自動換過去，原本的角色有備份。"""
+    p.goto(url.replace('index.html', 'privacy.html'))
+    p.evaluate(FILL, 20000)
+    p.goto(url, wait_until='domcontentloaded')
+    p.wait_for_function("accountStatus.textContent.includes('空間滿了')", timeout=40000)
+    assert not api.writes and p.evaluate('localStorage["realm.map.owner"]') == A and p.evaluate('localStorage.rc_grow') == '{"lv":3}'
+    snap(p, '標題_空間滿了')
+    p.click('button:has-text("清理舊備份")')
+    p.locator('#titleBackups li').nth(0).click()
+    p.locator('#titleBackups li').nth(1).click()
+    snap(p, '標題_清理舊備份')
+    p.click('#titleBackups .rcBk button')
+    p.click('#titleBackups .rcBk button')
+    p.click('#titleBackups > button')
+    p.wait_for_function("localStorage.rc_grow==='{\"lv\":7}'&&window.RCMP", timeout=40000)
+    assert json.loads(json.loads(p.evaluate("id=>localStorage['realm.map.local.'+id]", A))['rc_grow'])['lv'] == 3
+    assert p.locator('button:has-text("清理舊備份")').count() == 0
 
 
 def recover(kind, limit, after=None):
@@ -516,6 +634,11 @@ with sync_playwright() as pw:
     case(b, '雙分頁1.2秒後寫入', 'used', used_soon, {A: cloud(5, '{"lv":3}')})
     case(b, '雙分頁很晚才寫入', 'used', used_late, {A: cloud(5, '{"lv":3}')})
     case(b, '遊戲中雙分頁', 'up', used_playing, {A: cloud(5, '{"lv":3}')}, left=3000, page='bare.html')
+    for google in (True, False):
+        case(b, '遊戲中登入失效' + ('綁過Google' if google else '訪客'), 'up', lost_playing(google), {A: cloud(5, '{"lv":3}')}, left=3000, linked=google, page='bare.html')
+    pasts = lambda who: {'realm.map.past.' + who: json.dumps([dict(raw=OLD(lv, t)) for lv, t in ((8, 1782000000000), (4, 1780000000000), (6, 1781000000000))])}
+    case(b, '清理舊備份', 'up', clean_menu, {A: cloud(5, '{"lv":3}')}, left=3000, extra=pasts(A), page='bare.html')
+    case(b, '換帳號時空間滿了', 'up', title_full, {B: cloud(9, '{"lv":7}', 'other', 'cb')}, left=3000, linked=True, uid=B, extra={**pasts(B), 'rc_inv_ca': 'y' * 30000})
     for code in (402, 429, 540, 503):
         case(b, f'自動恢復{code}', code, recover('', 45), {A: cloud(5, '{"lv":3}')})
     for kind in ('online', 'front', 'button'):

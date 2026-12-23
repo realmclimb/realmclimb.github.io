@@ -2464,7 +2464,7 @@ function navFollow(m,tx,ty,dt,orbit=false,escape=false){
  let r=c.route
  if(c.flipT>0)c.flipT-=dt
  // 12-23 草叢擋得住撲擊、擋不住走路。整隻身體一路走得過去就直接朝人跑，不照格子路線一節一節修方向
- if(chaser(m)&&!escape&&!r?.flank&&Math.hypot(tx-x,ty-y)>NAV_NEAR){
+ if(chaser(m)&&!escape&&!r?.flank&&!(c.pinT>1)&&Math.hypot(tx-x,ty-y)>NAV_NEAR){
   if((c.openT=(c.openT||0)-dt)<=0){c.openT=.15;mateless=true;c.open=navLine(m,x,y,tx,ty,mobSupport(x,y,m));mateless=false}
   if(c.open){c.route=null;c.vx1=tx;c.vy1=ty;return true}
  }else c.open=false
@@ -2884,6 +2884,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   const fx=Math.sin(m.head),fy=Math.cos(m.head),al=CL(dx*fx+dy*fy,-c.capB,c.capF),qx=dx-fx*al,qy=dy-fy*al,qd=Math.hypot(qx,qy),ux=qd>1e-3?-qx/qd:-fx,uy=qd>1e-3?-qy/qd:-fy,push=Math.min(-g,.25),px=m.X+ux*push,py=m.Y+uy*push;
   if(!groundNo(m,px,py)&&mobFree(px,py,m)){m.X=px;m.Y=py}m.v1=Math.min(m.v1||0,1.2)}}
  if(c.slip>0){if(c.st==='chase'||c.returning){slipOut(m,dt);locoAnim(m);return true}c.slip=0}
+ if(c.st==='chase'&&d>5&&Math.hypot(m.X-c.pinX,m.Y-c.pinY)<(c.pinT>1?1:.6)&&(c.pinT>1||Math.cos(Math.atan2(dx,dy)-m.head)<.7)){c.pinT+=dt;if(c.pinT>1&&c.pinT-dt<=1)c.man=c.manNext=null}
+ else{c.pinX=m.X;c.pinY=m.Y;c.pinT=0}
  if(c.man){if(c.st==='chase'||c.returning&&!(c.warnT>0)){c.t+=dt;c.cd-=dt;manStep(m,dt);locoAnim(m);return true}c.man=null}
  if(c.introT>0){c.introT-=dt;const fa=Math.atan2(P.X-m.X,P.Y-m.Y);mobFace(m,ang(fa-m.head),4,dt);if(c.introT<=1e-6){c.introT=0;c.agg=true;c.st='chase';c.t=0;c.show=null;if(!c.roared)mobCry(m,true);c.roared=false}return true}   /* 12-16 菁英現身：先面對玩家對峙，時間到才進攻 */
  if(c.show==='howl'||c.show==='low'){
@@ -2948,6 +2950,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;
   const mine=paired?motion.pack.ready(m):packReady(m,focus)
   c.waitT=focus?.remote?0:(c.waitT||0)+dt
   if(!mine){c.searchT=0;c.guard=false;c.jam=0;c.aimKey=null}
+  // 夾在攤位、箱子中間要回頭，前後挪了一秒還轉不過去：找一條先退出來的路，走出一公尺才恢復直追
+  if(c.pinT>1&&c.pinT<4&&chaser(m)&&!c.force?.length){navFollow(m,A.X,A.Y,dt,false,!c.route);navMove(m,dt,c.speed);locoAnim(m);return true}
   if(paired&&!mine&&motion.pack.press(m,A,d,dt,face,mobMoveTo,mobFace,mobSweep,chaseClear)){locoAnim(m);return true}
   if((c.elite||c.shiftT>0)&&(mine||!PACK)&&!(c.watchT>0)&&!c.force?.length&&outOfBush(m,A,d,face,dt)){locoAnim(m);return true}
   if(mine&&detour(m,A,d,dt)){navMove(m,dt,c.speed*(d>AI.far?AI.rush:1));locoAnim(m);return true}

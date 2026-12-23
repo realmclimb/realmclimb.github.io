@@ -5,8 +5,9 @@ const SESSION = 'dengjie-sb-auth', KEPT = 'realm.map.auth'   // KEPT：登入元
 const read = text => { try { return JSON.parse(text) || {} } catch { return {} } }
 
 /* ls：本機資料。raw：開頁當下的憑證。leaving()：正要去 Google 登入。client()：登入元件。back()：登入的是別的帳號，而且它的雲端讀得到了。
+   tell(why)：為什麼還沒接上（cloud_note.mjs 的代號），給右上角的說明用。
    used：另一個分頁已經用掉的憑證。還沒換成新的之前不能再送，重複使用會讓伺服器連新的那份一起撤銷 */
-export function createEntry({ ls, raw, leaving = () => false, client, back = () => {}, used = '' }) {
+export function createEntry({ ls, raw, leaving = () => false, client, back = () => {}, tell = () => {}, used = '' }) {
   let dead = '', told = false
   const owner = () => ls.get('realm.map.owner') || ls.get('mp_uid') || ''
   const moving = () => !!(ls.get('realm.map.switch') || ls.get('realm.map.signout') || leaving())
@@ -24,12 +25,14 @@ export function createEntry({ ls, raw, leaving = () => false, client, back = () 
         user = r.data?.session?.user
         // 伺服器明確說這份不能用了：這一頁不再問，留著下次開遊戲再試
         if (!user && /not_found|expired|already_used|banned/.test(r.error?.code || '')) dead = kept.refresh_token
+        if (dead) tell('gone')
       }
     }
     if (moving() || owner() !== own) return false   // 等回應的時候，另一個分頁換了帳號或登出
     if (!user) return !own && !raw
     if (own ? user.id === own : user.is_anonymous === true) { ls.set(KEPT, null); return true }
-    if (!told && !(await c.rpc('player_get', {})).error) { told = true; back() }
+    tell(told ? 'back' : 'other')
+    if (!told && !(await c.rpc('player_get', {})).error) { told = true; tell('back'); back() }
     return false
   }
 }
