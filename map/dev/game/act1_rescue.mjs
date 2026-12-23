@@ -138,8 +138,8 @@ export function createRescue(env) {
     CINE.X += (mx - CINE.X) * u; CINE.Y += (my - CINE.Y) * u; CINE.z += (g.y + 0.95 - CINE.z) * u
     CINE.from[0] += (e[0] - CINE.from[0]) * u; CINE.from[1] += (e[1] - CINE.from[1]) * u; CINE.from[2] = z
     // 交還給玩家的跟隨鏡頭也看得到他們：往左偏 40 度，鏡頭才不會退到觀測台旁邊、被柱子擋住半個畫面
-    P.head = Math.atan2(ux, uy)
-    cam.yaw = P.head - 0.7
+    if (st.watch !== 'free') P.head = Math.atan2(ux, uy)
+    st.yaw = cam.yaw = Math.atan2(ux, uy) - 0.7
   }
   function hold(on) { env.hold(on) }
 
@@ -175,7 +175,7 @@ export function createRescue(env) {
   function finish() {
     hold(false)
     env.cut(0)
-    if (CINE.shot === 'a1') { CINE.shot = null; CINE.t = CINE.dur = 0 }
+    if (CINE.shot === 'a1') { if (st.mode === 'leave' && !CB.dead) { CINE.t = Math.max(CINE.t, CINE.dur - 0.7); st.fade = true } else { CINE.shot = null; CINE.t = CINE.dur = 0 } }
     env.busy(false)
     const f = st.then, y0 = cam.yaw
     st.then = null
@@ -204,6 +204,8 @@ export function createRescue(env) {
   }
 
   function tick(dt) {
+    // 送行鏡頭用 0.7 秒滑回跟隨鏡頭
+    if (st.fade && ((CINE.t += dt) >= CINE.dur || CINE.shot !== 'a1' || CB.dead)) { st.fade = false; if (CINE.shot === 'a1') { CINE.shot = null; CINE.t = CINE.dur = 0 } }
     if (st.turn) {
       const d = st.turn.to - cam.yaw
       cam.yaw += Math.atan2(Math.sin(d), Math.cos(d)) * Math.min(1, dt * 9)
@@ -288,11 +290,13 @@ export function createRescue(env) {
     drawWalk(dt)
     logShow(0)
     if (!st.then) return
-    if (st.watch) {
+    if (st.watch === true) {
       if (CINE.shot === 'a1') { CINE.t += dt; farewell(dt) }
-      // 鏡頭開始往回拉時，操作就還給玩家
-      if (CINE.shot !== 'a1' || CINE.t >= CINE.dur - 0.7) { st.watch = false; hold(false); }
-    } else if (CINE.shot === 'a1') { CINE.t += dt; if (CINE.t >= CINE.dur) CINE.shot = null }
+      if (CINE.shot !== 'a1' || CINE.t >= CINE.dur - 0.7) { st.watch = CINE.shot === 'a1' ? 'free' : false; st.px = P.X; st.py = P.Y; hold(false) }
+    } else if (st.watch === 'free') {
+      // 操作已經還給玩家。鏡頭先留在送行的取景（主角緊貼觀測台，跟隨鏡頭會被台子擋掉半邊），玩家一走動、一轉視角就滑回去
+      if (CINE.shot !== 'a1' || Math.hypot(P.X - st.px, P.Y - st.py) > 0.12 || Math.abs(cam.yaw - st.yaw) > 0.004) { st.watch = false; st.fade = CINE.shot === 'a1' } else farewell(dt)
+    }
     if (st.s >= AWAY.dist || st.join >= AWAY.wait) return finish()
     // 鏡頭還給玩家之後不能像沒事發生：露米回頭喊、草叢裡傳來低吼（牠還沒出場，只有聲音）
     if (st.n < 20 && st.join > 4) { st.n = 20; env.tracker(); toast('露米回頭喊：「撞台子的那隻還沒走！你先把劍拔出來！」') }
@@ -306,6 +310,8 @@ export function createRescue(env) {
     // 兩人已經走到北門裡、或畫面外：收進照護廊之前先放手
     release() { if (st.mode === 'leave') st.mode = 'off'; letGo() },
     get busy() { return busy() },
+    // 送行鏡頭還留著、但操作已經是玩家的：轉視角要收得到
+    get free() { return st.watch === 'free' || !!st.fade },
     get leaving() { return st.mode === 'leave' },
     get arrived() { return st.mode === 'leave' && !!path && st.s >= path.length - 0.5 },
     get pinned() { return st.mode === 'pinned' && !!M },

@@ -275,6 +275,22 @@ for (const when of ['load', 'run', 'lift', 'lamp', 'pull', 'leave'])
     if (when !== 'load') { assert.ok(c.R.leaving); assert.equal(c.leave, true) } else assert.equal(c.leave, false)
   })
 
+test('操作還給玩家之後：不動時鏡頭留在送行的取景；一走動或一轉視角就滑回跟隨鏡頭；夜鉤猞出場時也滑回去', async () => {
+  for (const how of ['不動', '走動', '轉視角']) {
+    const c = await ready({ reply: 'partial' }); c.choose()
+    while (c.log.hold.at(-1) !== false) c.step()
+    for (let i = 0; i < 60; i++) c.step()
+    assert.ok(c.R.free, '轉視角收得到'); assert.ok(c.CINE.shot === 'a1' && c.CINE.t <= c.CINE.dur - 0.69 + 0.02, how + ' 還在送行的取景')
+    if (how === '走動') c.P.X += 0.3; if (how === '轉視角') c.cam.yaw += 0.1
+    const yaw = c.cam.yaw, x = c.P.X
+    if (how === '不動') while (!c.log.lynx) c.step()
+    for (let i = 0; i < 30; i++) c.step()
+    if (how !== '不動') { assert.equal(c.cam.yaw, yaw, '不搶玩家的視角'); assert.equal(c.P.X, x) }
+    for (let i = 0; i < 20; i++) c.step()
+    assert.notEqual(c.CINE.shot, 'a1', how + ' 鏡頭還給玩家')
+  }
+})
+
 test('抉擇對話開著時先備好四個方向的畫面，各一次；野獸模型晚到就等到齊，選完之後不再備', async () => {
   for (const late of [0, 1]) {
     const c = await ready({ reply: 'partial', late })
