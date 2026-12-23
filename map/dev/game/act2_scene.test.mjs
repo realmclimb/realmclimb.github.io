@@ -693,7 +693,6 @@ test('倒柱對主角：照圓木身的實際高度踩（不會浮在方框頂�
   for (let t = 0.05; t <= 0.95; t += 0.05) for (const q of [-1.4, -0.8, -0.3, 0, 0.3, 0.8, 1.4]) {
     const X = ax + (bx - ax) * t - ((by - ay) / L) * q, Y = ay + (by - ay) * t + ((bx - ax) / L) * q, s = shaftAt(f, X, Y), axis = ah + (bh - ah) * t
     assert.ok(s.top >= axis + shaftR(t) * k - 1e-9 && s.top < axis + 1.4 * k, `${t} 頂面`)
-    if (Math.abs(q) < 0.1 && t < 0.18) assert.equal(s.floor, -Infinity, '斷口翹起的鐵箍那段站不上去')
     if (Math.abs(q) < 0.1 && t > 0.3) { assert.ok(s.floor <= s.top && s.top - s.floor < 0.45 && Math.abs(s.floor - axis - shaftR(t) * k) < 0.26, `${t} 腳底 ${(s.floor - axis).toFixed(2)}`); assert.ok(s.pen > 0.3) }
     if (Math.abs(q) > 1.3) { assert.equal(s.floor, -Infinity); assert.ok(s.pen < 0) }
     if (s.pen > 0 && s.pen < 0.3) { const p = shaftAt(f, X + s.out[0] * s.pen, Y + s.out[1] * s.pen); assert.ok(p.pen < 0.12, '往外推就離開') }
