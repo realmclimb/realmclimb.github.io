@@ -1,5 +1,5 @@
 // 雙手劍 dash 段的修整：gs_dash.py 找到的路線當起點，用真的播放器（含兩手扣柄）重播，隨機微調各關節，
-// 讓劍與手臂每格轉得少、離頭、軀幹、腿、兩臂都有空隙，手肘不超過 140 度。正常與 1.25 倍的出招速度各量一次。
+// 讓劍與手臂每格轉得少、離頭、軀幹、腿、兩臂都有空隙，左掌順著劍柄，手肘不超過 140 度。正常與 1.25 倍的出招速度各量一次。
 // 用法：SEED=9 SEC=240 CANDS=0,1,2 node gs_dash.mjs 錄影目錄 gsm 候選.bin 結果.bin（候選＝gs_dash.py 寫出的 float32 列，每條 12×41）
 import { readFileSync, writeFileSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
@@ -43,18 +43,19 @@ const E = only ? only.split(',') : ['Sword_Block', 'MH_A1', 'MH_HV', '1H_Melee_A
 
 const C = new Float32Array(new Uint8Array(readFileSync(out)).buffer), per = 12 * 41, at = info.ranges.dash[0] * 41, R = [], V = (m, x = 0, y = 0, z = 0) => new T.Vector3(x, y, z).applyMatrix4(new T.Matrix4().fromArray(m)), I = (b) => names.indexOf(b)
 const sep = (p, a, b) => { const d = b.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(d) / d.lengthSq())); return p.distanceTo(d.multiplyScalar(t).add(a)) }
-const use = S.filter(([k]) => /^(跑[13])$/.test(k)), Q4 = (m) => { const q = new T.Quaternion(); new T.Matrix4().fromArray(m).decompose(new T.Vector3(), q, new T.Vector3()); return q }
+const use = S.filter(([k]) => /^(跑[1-4])$/.test(k)), Q4 = (m) => { const q = new T.Quaternion(); new T.Matrix4().fromArray(m).decompose(new T.Vector3(), q, new T.Vector3()); return q }
 const HINGE = { m: [0.8, 0, -0.6], f: [0.9314, 0, -0.364] }[sex]
 function elbows() { let bad = 0; for (let i = 1; i < 11; i++) for (const side of [1, -1]) { const h = new T.Vector3(...HINGE); h.z *= side; const y = new T.Vector3(0, 1, 0).applyQuaternion(new T.Quaternion().fromArray(data, at + i * 41 + (side < 0 ? 24 : 8)).normalize()), b = Math.atan2(y.dot(h.normalize().cross(new T.Vector3(0, 1, 0))), y.y) * 57.3; bad += Math.max(0, b - 140) + Math.max(0, 2 - b) } return bad }
-function score() { let deep = 0, top = 0, jump = 0, joint = 0
+function score() { let deep = 0, top = 0, jump = 0, joint = 0, palm = 0      // palm＝左手掌軸與劍柄的夾角：手腕位置貼著柄、掌心卻橫過來，看起來就是沒握住，柄尾還會戳進前臂
   for (const [from, steps] of use) { RATE.MH_A1 = from === '跑3' ? 1.25 : 1; const go = actor(); let last; for (const [n, sec] of steps) for (let i = 0; i < Math.round(sec * 60); i++) last = go(n, 0); let p = null, h0 = null, J0 = null
     const F = [last]; for (let i = 0; i < 16; i++) F.push(go('MH_A1', 0))
     F.forEach((f, i) => { const W = f.W, G = f.G[0], seg = [['LeftUpLeg', 'LeftLeg', 0.105], ['RightUpLeg', 'RightLeg', 0.105], ['LeftLeg', 'LeftFoot', 0.085], ['RightLeg', 'RightFoot', 0.085], ['LeftUpLeg', 'RightUpLeg', 0.13], ['Hips', 'Neck', 0.15], ['Neck', 'Head', 0.09]].map(([a, b, q]) => [V(W[I(a)]), V(W[I(b)]), q, 0]); seg.push([V(W[I('Head')]), V(W[I('Head')], 0, 0.22), 0.235, 0]); for (const s of ['Left', 'Right']) seg.push([V(W[I(s + 'Arm')]), V(W[I(s + 'ForeArm')]), 0.07, 1], [V(W[I(s + 'ForeArm')]), V(W[I(s + 'Hand')]), 0.055, 1])
       const x3 = new T.Vector3(1, 0, 0).transformDirection(new T.Matrix4().fromArray(G)), y3 = new T.Vector3(0, 1, 0).transformDirection(new T.Matrix4().fromArray(G))
-      for (let z = -0.28; z < 1.36; z += 0.07) for (const s of [-0.07, 0.07]) { if (i < 1) continue; const x = V(G, 0, 0, z).addScaledVector(y3, z > 0.12 ? s : 0); for (const [a, b, q, arm] of seg) if (!arm || z > 0.2) deep += Math.max(0, q + 0.02 - sep(x, a, b)) }
+      for (let z = -0.28; z < 1.36; z += 0.07) for (const s of [-0.07, 0.07]) { if (i < 1) continue; const x = V(G, 0, 0, z).addScaledVector(y3, z > 0.12 ? s : 0); for (const [a, b, q, arm] of seg) if (!arm || z > 0.2 || z < -0.19) deep += Math.max(0, q + 0.02 - sep(x, a, b)) }
+      if (i) palm = Math.max(palm, V(W[I('LeftHand')], 0, 0, 1).sub(V(W[I('LeftHand')])).angleTo(V(G, 0, 0, 1).sub(V(G))) * 57.3)
       const inv = new T.Matrix4().fromArray(W[I('Spine2')]).invert(), q = Q4(inv.clone().multiply(new T.Matrix4().fromArray(G)).elements), h = V(W[I('LeftHand')]).applyMatrix4(inv), J = ['LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand'].map((b) => { const P = parent[I(b)]; return Q4(new T.Matrix4().fromArray(W[I(P)]).invert().multiply(new T.Matrix4().fromArray(W[I(b)])).elements) })
       if (p) { top = Math.max(top, p.angleTo(q) * 57.3); jump = Math.max(jump, h.distanceTo(h0)); joint = Math.max(joint, ...J.map((a, k) => a.angleTo(J0[k]) * 57.3)) } p = q; h0 = h; J0 = J }) }
- return [deep * 40 + top * 2 + joint * 1.2 + 4 * elbows(), +deep.toFixed(2), +top.toFixed(0), +joint.toFixed(0), +(jump * 100).toFixed(0)] }
+ return [deep * 40 + top * 2 + joint * 1.2 + 4 * elbows() + 3 * Math.max(0, palm - 22), +palm.toFixed(0), +deep.toFixed(2), +top.toFixed(0), +joint.toFixed(0), +(jump * 100).toFixed(0)] }
 let seed = +(process.env.SEED || 1); const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }, gauss = () => Math.sqrt(-2 * Math.log(rnd())) * Math.cos(6.2832 * rnd())
 const end = Date.now() + 1000 * +(process.env.SEC || 200), starts = process.env.CANDS.split(',').map(Number); let champ = null
 const lay = (c, P) => { const base = C.subarray(c * per, c * per + per), q = new T.Quaternion(), e = new T.Quaternion(), v = new T.Vector3(); for (let i = 0; i < 12; i++) { const u = i / 11; for (let j = 0; j < 41; j++) data[at + i * 41 + j] = base[i * 41 + j]; if (!i || i === 11) continue; for (let j = 0; j < 8; j++) { v.set(0, 0, 0); for (let m = 0; m < 3; m++) { const w = Math.sin(Math.PI * (m + 1) * u); v.x += w * P[24 * m + 3 * j]; v.y += w * P[24 * m + 3 * j + 1]; v.z += w * P[24 * m + 3 * j + 2] } const l = v.length(); q.fromArray(base, i * 41 + 4 * j).normalize(); if (l > 1e-7) q.multiply(e.setFromAxisAngle(v.divideScalar(l), l)); q.toArray(data, at + i * 41 + 4 * j) } } }
