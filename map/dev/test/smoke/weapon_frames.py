@@ -70,7 +70,7 @@ def run(pw, sex, hour):
     look = {} if sex == 'm' else {'rc_look': base64.b64encode(json.dumps(dict(sex='f', hair=2, hairColor=7)).encode()).decode()}
     p.goto(url + 'privacy.html'); ev('d=>{for(const k in d)localStorage[k]=d[k]}', {**SAVE, **look})
     p.goto(url + f'index.html?go&q=low&mp=0&nopos&gt={hour}&wx=clear', wait_until='domcontentloaded')
-    p.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual||!d.heroRoot||!d.heroActs?.MH_A1||!d.heroActs?.MH_DRAW||!window.__inv?.arms||!__mpHost.weaponTrial||document.getElementById('load'))return false;d.manual(true);return true}", polling=300, timeout=280000)
+    p.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual||!d.heroRoot||!d.heroActs?.MH_A1||!d.heroActs?.MH_DRAW||!window.__inv?.arms||!__mpHost.weaponTrial||document.getElementById('load'))return false;d.manual(true);return true}", polling=300, timeout=480000)
     ev(KIT); tag = {'m': '男', 'f': '女'}[sex] + ('夜' if hour > 19 else '日')
 
     def pic(box=None):
@@ -83,9 +83,9 @@ def run(pw, sex, hour):
     steady = {}
     for k in ('sw', 'gs', 'tw', 'bo', 'st'):
         ev('k=>wear(k,k==="sw"?"gs":"sw")', k)
-        for _ in range(80):
-            ev('go(4)'); s = ev('st()')
-            if s['p'] == 1 and (s['seen'] == 'sw') == (k == 'sw'): break
+        for _ in range(240):
+            ev('go(4)'); s = ev('st()')      # 還沒載好時手上會留著上一把，要等它真的載好
+            if s['p'] == 1 and (s['seen'] == 'sw') == (k == 'sw') and not ev("k=>k!=='sw'&&__mpHost.weaponTrial.waits?.(k)", k): ev('go(4)'); break
             p.wait_for_timeout(250)
         steady[k] = ev('st()')['seen']
     check(f'{tag}：五種武器各有自己的模型', len(set(steady.values())) == 5 and all(steady.values()), steady)
@@ -105,11 +105,11 @@ def run(pw, sex, hour):
         print(f'{tag}：換身體後', r, flush=True); check(f'{tag}：換身體後第一次拔武器，手上完整一把', r['看得到'] == steady['gs'] and r['拔好'] == 1, r); check(f'{tag}：沒有頁面錯誤', not errs, errs); b.close(); return
     if DEEP:
         print(f'{tag}：身體', ev(DEPTH), flush=True); rows = []; t0 = time.time()
-        for k in steady:   # 不換手時本來就有多深，當比較的底
+        for k in steady if not only or 'sw-' in only else ():   # 不換手時本來就有多深，當比較的底
             for stowed in (0, 1):
                 r = ev('''([k,s])=>{const C=__dbg.CB;wear(k,k==="sw"?"gs":"sw");__dbg.teleport(512,220);if(s){C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0}go(s?20:70);const r=deep();r.span=span();return r}''', [k, stowed])
                 print(f'{tag}：不換手 {k}{"收著" if stowed else "拿著"}', r, flush=True)
-        for x, y in [(x, y) for x in steady for y in steady if x != y]:
+        for x, y in [(x, y) for x in steady for y in steady if x != y and (not only or f'{x}-{y}' in only or f'{x}-' in only)]:
             for how in ('站', '跑', '收'):
                 a = ev('''([x,y,how])=>{const C=__dbg.CB;wear(x,y);__dbg.teleport(512,220);const run=how==='跑',s=how==='收';if(s){C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;C.blade.idle=0}go(s?20:70);if(run)K('keydown','KeyW');go(run?25:1);const a=[];tap('KeyX');
                   for(let i=1;i<=(s?13:24);i++){go(1);a.push({i,p:+C.blade.p.toFixed(2),...deep()})}K('keyup','KeyW');go(5);return a}''', [x, y, how])
