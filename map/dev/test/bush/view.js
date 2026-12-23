@@ -28,16 +28,50 @@ async ([field, base]) => {
     b = 0.9 + 0.2 * e.u,
     hh = (((e.r * 3.17) % 1) - 0.5) * 0.1
   C.setRGB(b * (1 + hh), b, b * (1 - hh * 0.5))
+  const quality = field.tier,
+    hq = quality === 'high' || quality === 'extreme',
+    standard = quality === 'high'
+  const { surfaces } = await import('./dev/render/surfaces.mjs')
   const assets = [],
-    names = ['hqx/SBc_x', 'SBc', 'SBn', 'SB', 'SBf']
+    names = [standard ? 'hq/SBc' : 'hqx/SBc_x', 'SBc', 'SBn', 'SB', 'SBf']
   await MeshoptDecoder.ready
   let X
+  // 高檔讀遊戲自己的 KTX2 轉碼器，低檔依清單選半尺寸。
+  const worker = hq ? new Worker('./dev/render/basis/worker.js') : null
+  if (hq && !r.extensions.has('WEBGL_compressed_texture_s3tc'))
+    throw Error('缺少 S3TC')
+  let serial = 0
+  async function readTexture(path, uri) {
+    const code = hq && field.packed[path + uri]
+    if (!code) return new T.TextureLoader().loadAsync(base + '/' + path + uri)
+    const buffer = await (await fetch('ktx/' + code + '.ktx2')).arrayBuffer()
+    const id = ++serial
+    const { mips, width, height } = await new Promise((ok, no) => {
+      function done({ data }) {
+        if (data.id === id) {
+          worker.removeEventListener('message', done)
+          data.error ? no(Error(data.error)) : ok(data)
+        }
+      }
+      worker.addEventListener('message', done)
+      worker.postMessage({ id, buffer, target: 2 }, [buffer])
+      setTimeout(() => no(Error('KTX2 等待逾時')), 15000)
+    })
+    const t = new T.CompressedTexture(
+      mips,
+      width,
+      height,
+      T.RGB_S3TC_DXT1_Format,
+    )
+    t.needsUpdate = true
+    return t
+  }
   for (const i of [2, 3, 4, 1, 0]) {
+    if (quality && !hq && i === 0) continue
     const file = names[i],
-      dir = i === 0 ? 'new/hqx/' : base + '/',
-      d = await (
-        await fetch((i === 0 ? 'new' : base) + '/' + file + '.json')
-      ).json(),
+      folder = i === 0 ? (standard ? 'hq/' : 'hqx/') : '',
+      dir = base + '/' + folder,
+      d = await (await fetch(base + '/' + file + '.json')).json(),
       bin = new Uint8Array(
         await (await fetch(dir + d.buffers[0].uri)).arrayBuffer(),
       ),
@@ -91,8 +125,15 @@ async ([field, base]) => {
       g.setAttribute(v, attr(prim.attributes[k]))
     g.setIndex(attr(prim.indices))
     const [map, normalMap] = await Promise.all(
-      d.images.map(async (im) => {
-        const t = await new T.TextureLoader().loadAsync(dir + im.uri)
+      d.images.map(async (im, j) => {
+        const half = quality === 'low' && field.half['m/' + file + '.json']?.[j]
+        const t = await readTexture(folder, half || im.uri)
+        if (
+          base === 'new' &&
+          (i === 1 || i === 2) &&
+          t.image.width !== (quality === 'low' ? 1024 : 2048)
+        )
+          throw Error(file + ' 貼圖尺寸不符')
         t.flipY = false
         t.anisotropy = 4
         return t
@@ -109,9 +150,71 @@ async ([field, base]) => {
     sc.position.fromArray(node.translation)
     sc.scale.fromArray(node.scale)
     const o = s1Geo(sc, X)
+    // SBn 與各級共用原始根部。量化解碼後檢查新增頂點兩側的三角形確實折起。
+    if (base === 'new' && quality && i === 2) {
+      const m = o.g,
+        pos = m.attributes.position,
+        index = m.index.array,
+        bends = new Map()
+      const pt = (j) => new T.Vector3().fromBufferAttribute(pos, j)
+      for (let j = 0; j < index.length; j += 3) {
+        const ids = index.subarray(j, j + 3),
+          mid = ids.find((v) => v >= 8864)
+        if (mid === undefined) continue
+        const normal = T.Triangle.getNormal(
+          pt(ids[0]),
+          pt(ids[1]),
+          pt(ids[2]),
+          new T.Vector3(),
+        )
+        if (!bends.has(mid)) bends.set(mid, [])
+        bends.get(mid).push(normal)
+      }
+      if (bends.size !== 550) throw Error('折面頂點數量不符')
+      for (const pair of bends.values())
+        if (pair.length !== 2 || pair[0].angleTo(pair[1]) < Math.PI / 30)
+          throw Error('新增折面小於六度')
+    }
+    if (base === 'new' && quality && i < 2) {
+      const m = o.g,
+        ix = m.index.array
+      const sum = (attr, D, scale) => {
+        const pt = (j) => new D().fromBufferAttribute(attr, j).multiply(scale)
+        let area = 0
+        for (let j = 0; j < ix.length; j += 3) {
+          const origin = pt(ix[j]),
+            x = pt(ix[j + 1]).sub(origin),
+            y = pt(ix[j + 2]).sub(origin)
+          area += x.isVector3 ? x.cross(y).length() : Math.abs(x.cross(y))
+        }
+        return area / 2
+      }
+      const density =
+        map.image.width *
+        Math.sqrt(
+          sum(m.attributes.uv, T.Vector2, new T.Vector2(1, 1)) /
+            sum(m.attributes.position, T.Vector3, a.scale),
+        )
+      if (quality !== 'low' && !(density >= 280))
+        throw Error('貼圖密度不足 ' + density)
+    }
     X = o.X
     if (!i) fillMissingNormals(T, o.g)
-    cvMat(m, false)
+    cvMat(m, false, base === 'new' && field.leaf_on !== false && i <= 2)
+    if (hq) {
+      const hook = m.onBeforeCompile
+      m.onBeforeCompile = function (sh, rd) {
+        hook.call(this, sh, rd)
+        sh.fragmentShader = surfaces(
+          sh,
+          sh.fragmentShader,
+          light,
+          'object',
+          { rich: { value: standard ? 0 : 2 } },
+          m,
+        )
+      }
+    }
     dissolve(m, true)
     const im = plantMesh(T, o, 1)
     im.setColorAt(0, C)
@@ -120,6 +223,7 @@ async ([field, base]) => {
     assets[i] = im
     scene.add(im)
   }
+  worker?.terminate()
   const band = { value: new T.Vector4(99, 121, 310, 360) },
     hedge = shrubs(T, { cover: [e], scene }, band)
   await new Promise((resolve, reject) => {
@@ -132,7 +236,9 @@ async ([field, base]) => {
     setTimeout(() => reject(Error('地被圖集未就緒')), 10000)
   })
   // 一般鏡頭含正式遠景看板，放大檢查單獨比較網格。
-  window.shot = (list, d, ang, zoom, w, h, el) => {
+  window.shot = (list, d, ang, zoom, w, h, el, back = false) => {
+    if (back) light.position.set(0, 2, -7)
+    else light.position.set(-4, 7, 4)
     hedge.visible = zoom === 1
     r.setSize(w, h)
     camera.aspect = w / h
@@ -152,7 +258,7 @@ async ([field, base]) => {
         ),
       )
     camera.lookAt(a.position.x, a.position.y + e.s * 0.5, a.position.z)
-    for (const im of assets) im.visible = false
+    for (const im of assets) if (im) im.visible = false
     for (const [i, k] of list) {
       const im = assets[i]
       im.visible = true

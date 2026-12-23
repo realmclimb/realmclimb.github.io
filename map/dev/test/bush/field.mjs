@@ -88,12 +88,12 @@ const faces = (key) => {
   return doc.accessors[doc.meshes[0].primitives[0].indices].count / 3
 }
 const actual = ['hqx/SBc_x', 'SBc', 'SBn', 'SB', 'SBf'].map(faces)
-assert.deepEqual(actual.slice(0, 3), [176618, 19612, 5850])
-assert(actual[3] <= 2600 && actual[4] <= 700)
+assert.deepEqual(actual.slice(0, 2), [176618, 19612])
+assert(actual[2] <= 9000 && actual[3] <= 2600 && actual[4] <= 700)
 const sum = (r, arr) => arr.reduce((a, t, i) => a + r['hcnmf'[i]] * t, 0)
 const costs = runs.map(
   ([, , , , r]) =>
-    sum(r, actual) / sum(r, [...actual.slice(0, 3), 1398, 498]) - 1,
+    sum(r, actual) / sum(r, [176618, 19612, 5850, 1398, 498]) - 1,
 )
 assert.equal(costs.length, 600)
 assert(e.count >= 90 && w.COVER.length > 17000)
