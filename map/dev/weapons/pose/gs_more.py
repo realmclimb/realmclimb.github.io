@@ -14,7 +14,7 @@ WALK = {'Walking_Backwards': 24, 'Running_Strafe_Left': 16, 'Running_Strafe_Righ
 
 
 # 自己畫的路線（時間、劍右轉幾度、上仰幾度、右掌相對胸口）：原動作的右手繞到身後，兩手握不住。命中在 MH_JUMP .44、MH_TURN .38
-OWN = {'MH_JUMP': [(0, 12, 45, (-.10, -.08, .36)), (.2, 8, 78, (-.08, .08, .36)), (.35, 4, 62, (-.06, .04, .40)), (.44, 0, 2, (-.06, -.10, .42)), (.53, 26, 0, (-.14, -.04, .40)), (.8, 28, 4, (-.14, -.04, .40)), (1, 28, 5, (-.14, -.04, .40))],
+OWN = {'MH_JUMP': [(0, 12, 42, (-.10, -.08, .36)), (.2, 12, 62, (-.09, .03, .37)), (.33, 8, 54, (-.08, .02, .40)), (.44, 0, 2, (-.06, -.10, .42)), (.53, 26, 0, (-.14, -.04, .40)), (.8, 28, 4, (-.14, -.04, .40)), (1, 28, 5, (-.14, -.04, .40))],
        'MH_TURN': [(0, 18, 30, (-.11, -.15, .33)), (.2, 72, 14, (-.15, -.14, .30)), (.38, 0, 2, (-.06, -.13, .41)), (.54, -55, 4, (.03, -.14, .36)), (.75, -42, 16, (.0, -.15, .35)), (1, 12, 28, (-.10, -.15, .35))]}
 
 
@@ -51,12 +51,13 @@ def rigid(kit, clip, F):
     return out, e
 
 
+WIND = {'m': .75, 'f': .6}
 def swing(kit, clip, F):
     F0 = F[0]; F = [g.forward(w, (32, 32)) for w in F]; prev = None; L = []; err = 0
     for i, W in enumerate(F):
         T = yaw(W['Spine2']); C = W['Spine2'][:3, 3]; d = T.T @ W['RightHand'][:3, 2]; p = palm(W['RightHand'], 'R'); back = max(0., -d[2])
-        d[2] = d[2] if d[2] > -.15 else -.15 + .25 * (d[2] + .15); d[0] = min(d[0], .75) if d[2] < .2 else d[0]; d[1] = max(d[1], 1.6 * back - .5); d = T @ nz(d)      # 劍不往背後收太深，不掃到自己的手臂與披肩
-        k = .74 - .2 * back; p = p * (1 - k) + (C + T @ np.array((-.10, -.08 + .17 * (kit.sex == 'f' and clip.endswith('Chop')), .42 if clip.endswith('Stab') else .38))) * k; p, d = (C + T @ own(clip, i / (len(F) - 1))[1], T @ own(clip, i / (len(F) - 1))[0]) if clip in OWN else (p, d); prev = prev or bring(kit, F0, p, d); prev, e = g.fit(W, prev, p, d, free=True, keep=.21, weight=42, align=.58, aim_weight=2.4); err = max(err, e); L.append((W, {s: dict(prev[s]) for s in 'LR'}))
+        d[2] = d[2] if d[2] > -.15 else -.15 + .25 * (d[2] + .15); d[0] = min(d[0], .75) if d[2] < .2 else d[0]; d[1] = max(d[1], 1.6 * back - .5); d = nz(d); az = np.arctan2(-d[0], d[2]); d = nz((np.array((-np.sin(az * WIND[kit.sex]), 0, np.cos(az * WIND[kit.sex]))) * np.hypot(d[0], d[2]) + (0, d[1], 0))) if clip.endswith('Horizontal') and az < 0 else d; d = T @ d      # 橫斬往左收刀少收一點，出手才不會甩太快；劍不往背後收太深，不掃到自己的手臂與披肩
+        k = .74 - .2 * back; p = p * (1 - k) + (C + T @ np.array((-.10, -.08 + .22 * (kit.sex == 'f' and clip.endswith('Chop')), .42 if clip.endswith('Stab') else .38))) * k; p, d = (C + T @ own(clip, i / (len(F) - 1))[1], T @ own(clip, i / (len(F) - 1))[0]) if clip in OWN else (p, d); prev = prev or bring(kit, F0, p, d); prev, e = g.fit(W, prev, p, d, free=True, keep=.21, weight=42, align=.58, aim_weight=2.4); err = max(err, e); L.append((W, {s: dict(prev[s]) for s in 'LR'}))
     for s in 'LR': smooth(L, s, kit.sex, 2)
     for i, (W, q) in enumerate(L):      # 抹平後兩手再貼回同一根柄
         h = put(W, q, kit.sex)['RightHand']; r, e = g.fit(W, q, palm(h, 'R'), h[:3, 2], free=True, keep=.1, weight=60, align=.8, aim_weight=2.); L[i] = W, r

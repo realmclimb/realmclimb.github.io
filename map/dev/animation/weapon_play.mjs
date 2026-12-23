@@ -9,7 +9,7 @@ export const FADE = 0.1, SETTLE = 0.2, HEAVY = 0.17 // 出招要快接；站走�
 export const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((k) => s + k))]
 export const BODY_WIDTH = 3 + 4 * BODY.length
 export const SLANT = { tw: 26 } // 手指可以跟著斜握的最大角度
-const calm = (id) => /^((up|dn|alt):?(Idle|Sword_Idle|MH_WALK|MH_RUN)|pivot|lift)$/.test(id)
+const calm = (id) => /^((up|dn|alt):?(Idle|Sword_Idle|MH_WALK|MH_RUN)|pivot|lift|sling)$/.test(id)
 const swing = (id) => /^up:(MH_(A\d|HV|JUDGE|REAP|SPIN|KICK|TURN|THRUST|JUMP$)|1H_)/.test(id)
 const full = (n) => SAME[n] || n
 // 片段名＋拔收進度 → 資料段名與段內時間。沒有對應的段回傳空字串
@@ -60,11 +60,12 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   const close = [0, 0], start = [0, 0]
   const touch = holding(T, clip, arms, chest, gear, bones) // 劍盾、弓、法杖的接觸，見 weapon_hold.mjs
   let old = null, age = FADE, fade = FADE, first = true
-  // 雙手劍：站（劍在身前）和跑（劍拖在右後）之間有一段專門擺的換邊動作，side 是走到哪裡；中途反向就沿原路退回。
+  // 雙手劍（有 pivot 段的武器）
   const pair = !!ranges.pivot
   const wrist = pair ? wristLimit(T) : null
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
+  const fling = pair ? pivotArc(T, data, width, ranges.sling) : null
   let entering = false, homing = false, spent = 0, pause = 0, rush = 0, before = 0, join = 1, open = 0, ready = false, now = '', under = '', underU = 0
   const side = { x: 0, v: 0 }, shoulder = { x: 0, v: 0 }
   // 有加速度的推進：起步慢、停得柔，中途反向也不會折返
@@ -76,30 +77,60 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if ((want - s.x) * gap <= 0 && Math.abs(s.v) <= 2 * acc * dt) { s.x = want; s.v = 0 }
     s.x = T.MathUtils.clamp(s.x, 0, 1)
   }
+  // 三個停得住的位置：身前兩手握（出招、格擋、戰鬥架勢）、單手扛在右肩（待機、走路）、兩手拖在右後（跑步）。兩兩之間各有一段專門擺的路，
+  // 中途改變主意就沿原路退回，或走到最近的一頭再換路
+  const EDGE = { lift: ['front', 'rest'], pivot: ['front', 'drag'], sling: ['rest', 'drag'] }
+  const spot = { node: 'front', edge: '', x: 0, v: 0 }
+  let midway = false // 剛離肩、還在半路上就出招
+  function travel(goal, rates, dt) {
+    if (first) { spot.node = goal; spot.edge = ''; spot.v = 0 }
+    if (!spot.edge && spot.node !== goal) {
+      spot.edge = Object.keys(EDGE).find((k) => EDGE[k].includes(goal) && EDGE[k].includes(spot.node))
+      spot.x = EDGE[spot.edge].indexOf(spot.node); spot.v = 0
+    }
+    // 三段路中途是相通的（sling 就是由另外兩段併成的，數字見 gs_carry.py 的 sling）：改變主意時直接換到能走到目標的那一段，不必先走到頭
+    const hop = (edge, x) => { spot.edge = edge; spot.x = T.MathUtils.clamp(x, 0, 1); spot.v = 0 }, ease = (x) => T.MathUtils.smoothstep(x, 0, 1), back = (f, y) => { let a = 0, b = 1; for (let i = 0; i < 20; i++) { const m = (a + b) / 2; if (f(m) < y) a = m; else b = m } return (a + b) / 2 }
+    if (spot.edge === 'sling' && goal === 'front') {
+      const f = fling(spot.x)
+      if (f < 0.42) { hop('lift', 1 - 0.6 * ease(f / 0.62)); midway = spot.x < 0.9 }
+      else hop('pivot', back(route, 0.05 + 0.95 * ease((f - 0.26) / 0.74)))
+    } else if (spot.edge === 'lift' && goal === 'drag' && spot.x > 0.6) hop('sling', back(fling, 0.62 * back(ease, (1 - spot.x) / 0.6)))
+    else if (spot.edge === 'pivot' && goal === 'rest') { const f = 0.26 + 0.74 * back(ease, (route(spot.x) - 0.05) / 0.95); if (f > 0.55) hop('sling', back(fling, f)) }
+    if (spot.edge) {
+      const ends = EDGE[spot.edge], want = ends.includes(goal) ? ends.indexOf(goal) : ends.indexOf('front')
+      glide(spot, want, ...rates[spot.edge], dt)
+      if (spot.x === want && !spot.v) { spot.node = ends[want]; spot.edge = '' } else spot.node = ''
+    }
+    const at = (edge) => (spot.edge === edge ? spot.x : 0), way = (edge) => (spot.edge === edge ? spot.v : 0)
+    side.x = spot.node === 'drag' ? 1 : at('pivot') + at('sling'); side.v = way('pivot') + way('sling')
+    shoulder.x = spot.node === 'rest' ? 1 : at('lift') + (spot.edge === 'sling' ? 1 - spot.x : 0); shoulder.v = way('lift') - way('sling')
+  }
   function turn(p, n, action, dt) {
     let [key, u] = pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1)
-    const free = /^up:(Idle|MH_WALK|MH_RUN|Sword_Idle)$/.test(key), stand = +(key === 'up:Idle'), carry = play.carry && ranges.lift
+    const name = full(n), goal = p < 1 ? 'front' : name === 'MH_RUN' ? 'drag' : /^(Idle|MH_WALK)$/.test(name) ? 'rest' : 'front', free = p >= 1 && /^(Idle|MH_WALK|MH_RUN|Sword_Idle)$/.test(name), stand = +(p >= 1 && name === 'Idle')
     open = first ? stand : open + T.MathUtils.clamp(stand - open, -7 * dt, 7 * dt)
-    // 換邊跑（甲）與扛上肩（乙）。出招、格擋時很快歸位
     before = side.x
-    if (key === 'up:MH_RUN' && !carry && swing(old || '') && side.x === 0) pause = 0.18      // 收招中起跑：先把劍帶回身前，再甩到身後
-    pause = key === 'up:MH_RUN' ? Math.max(0, pause - dt) : 0
-    if (key === 'up:MH_RUN' && side.x === 0) entering = old && !/^(up:(Idle|MH_WALK)|draw|pivot)$/.test(old)      // 從戰鬥架勢、收招中起跑，收劍要久一點
-    const slow = entering && key === 'up:MH_RUN'
-    glide(side, +(key === 'up:MH_RUN' && !carry && !pause), free ? (slow ? 1.9 : 3) : 8.5, free ? (slow ? 60 : 16) : 600, dt)
-    glide(shoulder, +(!!carry && /^up:MH_(WALK|RUN)$/.test(key)), free ? 2.4 : swing(key) ? 7 : 4.5, free ? 12 : swing(key) ? 200 : 60, dt)
-    if (free && shoulder.x === 1 && Object.hasOwn(ranges, 'alt:' + key.slice(3))) key = 'alt:' + key.slice(3)
-    else if (free && shoulder.x > 0) { key = 'lift'; u = shoulder.x }
-    else if (free && pause) key = 'up:Idle'
-    else if (free && side.x > 0 && side.x < 1) { key = 'pivot'; u = route(side.x) }
+    if (!p) { spot.node = 'front'; spot.edge = ''; spot.v = 0 }
+    // 收招後先把劍帶回身前，再甩到身後（跑）或扛上肩（站、走）
+    if (free && goal !== 'front' && swing(old || '') && spot.node === 'front') pause = goal === 'drag' ? 0.18 : 0.25
+    pause = free && goal !== 'front' ? Math.max(0, pause - dt) : 0
+    if (spot.node === 'front') entering = goal === 'drag' && old && !/^(up:Idle|draw|pivot)$/.test(old)      // 從戰鬥架勢、收招中起跑，收劍要久一點
+    const quick = swing('up:' + name)
+    travel(pause ? 'front' : goal, free ? { pivot: entering ? [1.9, 60] : [3, 16], lift: [2.4, 12], sling: [2.9, 15] } : { pivot: [quick ? 8.5 : 6.5, 600], lift: quick ? [/Slice/.test(name) ? 9 : 7, 200] : [4.5, 60], sling: [9, 600] }, dt)
     // 扛著劍出招：劍沿舉劍的路線放回身前，同時併進出招，不會從身體裡抄近路
-    under = !free && shoulder.x > 0 ? 'lift' : ''
+    if (spot.edge !== 'lift') midway = false
+    under = !free && !midway && p > 0 && (spot.node === 'rest' || spot.edge === 'lift') ? 'lift' : ''
     underU = shoulder.x
     // 跑到一半切進格擋、劍技、翻滾、受擊：劍先沿換邊的弧線帶回身前，再接那個動作。直接抄近路會穿過手臂與身體
-    const sudden = !free && side.x > 0.1 && Object.hasOwn(ranges, key) && !(key === 'up:MH_A1' && before >= 0.75)
-    homing = sudden && !(key === 'up:MH_A1' && rush)
-    if (homing) { key = 'pivot'; u = route(side.x); spent += dt } else if (free) spent = 0
-    now = [key, u, key === 'pivot' ? u - route(T.MathUtils.clamp(side.x - side.v * dt, 0, 1)) : key === 'lift' ? shoulder.v * dt : null]
+    homing = !free && (spot.edge === 'pivot' || midway) && spot.x > (key === 'up:MH_A1' ? 0.3 : 0.1) && Object.hasOwn(ranges, key) && !(key === 'up:MH_A1' && (before >= 0.75 || rush))
+    if (free) {
+      if (spot.edge) { key = spot.edge; u = (spot.edge === 'pivot' ? route : spot.edge === 'sling' ? fling : (x) => x)(spot.x) }
+      else if (spot.node === 'rest') key = 'alt:' + name
+      else if (spot.node === 'front' && goal !== 'front') key = 'up:Idle'
+    }
+    if (homing) { key = spot.edge; u = midway ? spot.x : route(spot.x); spent += dt } else if (free) spent = 0
+    const last = T.MathUtils.clamp(spot.x - spot.v * dt, 0, 1)
+    now = [key, u, key === 'pivot' ? u - route(last) : key === 'sling' ? u - fling(last) : key === 'lift' ? spot.v * dt : null]
   }
   // 雙手劍的前傾與張腿。要在貼地之前套，腳掌才會落在地面
   function posture() {
@@ -135,7 +166,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (!pair) return bend?.(p, n, action, dt, hero)
     turn(p, n, action, dt)
     ready = true
-    bend?.(p, n, action, dt, hero, now[0] === 'lift' ? 'alt:' + full(n) : now[0])
+    bend?.(p, n, action, dt, hero, /^(lift|sling)$/.test(now[0]) ? 'alt:' + full(n) : now[0])
     posture()
     return true
   }
@@ -146,12 +177,12 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (!key) q.copy(arms[j].quaternion)
     else at(key, u, 4 * j, q)
     // 放下扛肩的劍接招：右手（握劍）晚一點併進去，左手一開始就伸過去
-    if (under) q.slerp(at(under, underU, 4 * j, q2), j < 4 ? T.MathUtils.smoothstep(underU, 0, 0.95) : T.MathUtils.smoothstep(underU, 0.05, 0.42))
+    if (under) q.slerp(at(under, underU, 4 * j, q2), j < 4 ? T.MathUtils.smoothstep(underU, 0, 0.95) : T.MathUtils.smoothstep(underU, 0, 0.7))
     return q
   }
   // 切換動作時，先試走幾條路（雙手劍、劍盾、弓、法杖）：直接過去，或經過一個安全的姿勢。各關節走最短弧時，劍可能反而繞一大圈或穿過身體，
   // 所以實際算出劍在途中的位置，挑不碰頭、軀幹、手臂，而且劍轉得最少的那條
-  const WAYS = [null, ['up:Idle', 0.18], ['up:Sword_Idle', 0.1], ['up:MH_A2', 0.5], ['up:Sword_Block', 0], ['up:MH_HV', 0.12], ['pivot', 0.12], ['pivot', 0.3]]
+  const WAYS = [null, ['up:Idle', 0.18], ['up:Sword_Idle', 0.1], ['up:MH_A2', 0.5], ['up:Sword_Block', 0], ['up:MH_HV', 0.12], ['pivot', 0.12], ['pivot', 0.3], ['up:MH_A1', 0.1], ['up:MH_TURN', 0.1], ['up:Hit_Light', 0]]
   // 劍的輪廓：沿劍軸的位置、半寬、厚度（柄尾、柄、護手、劍身）
   const BLADE = [[-0.28, 0, 0.045], [-0.2, 0, 0.035], [0.17, 0.165, 0.03], ...[0.3, 0.42, 0.54, 0.66, 0.8, 0.95, 1.1, 1.25].map((z) => [z, 0.075, 0.03]), [1.38, 0, 0.03]]
   const seat = [new T.Vector3(0.046, 0.084, -0.017), new T.Vector3(-0.046, 0.084, -0.017)]
@@ -176,23 +207,25 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     function pose() { // 兩手扣好後，劍軸與各關節在胸口座標的位置
       wrist?.(arms[3].quaternion, 1)
       wrist?.(arms[7].quaternion, -1)
-      closeGrip?.()
+      if (join > 0.5) closeGrip?.()      // 左手還沒握到柄的時候，右手不會被牽動
       const J = [0, 4].map((o) => { const q = Q(), p = V(), l = []; for (let k = 0; k < 4; k++) { p.add(V().copy(arms[o + k].position).applyQuaternion(q)); q.multiply(arms[o + k].quaternion); l.push(p.clone()) } return { l, q } })
       return { d: V().set(0, 0, 1).applyQuaternion(J[1].q), p: V().copy(seat[1]).applyQuaternion(J[1].q).add(J[1].l[3]), J }
     }
     let best = null, low = Infinity
-    for (const w of WAYS) {
+    for (const w of [...WAYS, ...(pair && swing(key) ? [[key, 0.02], [key, 0.14]] : [])]) {
       if (w && !Object.hasOwn(ranges, w[0])) continue
       if (w) arms.forEach((_, j) => at(w[0], w[1], 4 * j, c[j]))
       arms.forEach((bone, j) => bone.quaternion.copy(shown[j]))
       const zero = pose()
-      let last = zero.d, hit = 0, turned = zero.J[carried[0]?.o ?? 1].q
+      const travel = Math.max(...arms.map((_, j) => (w ? shown[j].angleTo(c[j]) + c[j].angleTo(b[j]) : shown[j].angleTo(b[j]))))
+      let last = zero.d, hit = 0, whirl = 0, turned = zero.J[carried[0]?.o ?? 1].q
       const len = [0, 0]
       for (let leg = w ? 0 : 1; leg < 2; leg++) for (let i = 1; i <= 9; i++) {
         arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(leg && w ? c[j] : shown[j], r.copy(leg ? b[j] : c[j]), i / 9))
         const { d, p, J } = pose()
         const hand = J[carried[0]?.o ?? 1].q
-        const spin = turned.angleTo(hand)      // 連同繞劍軸的翻轉
+        const spin = turned.angleTo(hand)
+        whirl += spin
         len[leg] += pair ? last.angleTo(d) : spin
         last = d; turned = hand
         const body = solid(w ? (leg + i / 9) / 2 : i / 9), wide = V().set(0, 1, 0).applyQuaternion(J[1].q)
@@ -210,7 +243,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
           if (z > 0.12) for (const { l } of J) hit += near(x, l[1], l[2], 0.045 + thick) + near(x, l[2], l[3], 0.035 + thick)
         }
       }
-      const cost = hit * 90 + ((len[0] + len[1]) * 0.17) / time + (w ? 0.25 : 0)      // 時間越短，越不能繞遠路
+      const cost = hit * 90 + ((len[0] + len[1]) * 0.17) / time + (w ? 0.25 : 0) + 4 * (Math.max(0, travel - (w ? 3.5 : 2)) + 4 * Math.max(0, whirl - 9 * time * 1.7))      // 時間越短，越不能繞遠路；手臂翻得太多、每格轉太快也要扣分
       if (cost < low) { low = cost; best = { mid: w && c.map((q) => q.clone()), at: w ? 0.5 : 0 } }
     }
     // 選定之後再細量一次，分配每格的轉角才準
@@ -235,35 +268,24 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     return (j - 1 + (d - tick[j - 1]) / (tick[j] - tick[j - 1])) / (tick.length - 1)
   }
   // 扛肩、舉劍、放下的途中：頭會跟著身體轉過來，劍身離頭太近就把握劍的手往外挪；放下的頭幾格先把劍往外側讓開三公分再往身前帶。劍的方向不變，手肘留在原本那一側
-  const HEAD = clip.head || 0.3, LOFT = 0.03, aside = V(), blade = [0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1.1].flatMap((z) => [V().set(0, 0.075, z), V().set(0, -0.075, z)]).concat([V().set(0, 0.165, 0.16), V().set(0, -0.165, 0.16)])
+  const REACH_ = 0.09, RUSH_ = 2.4, HEAD = clip.head || 0.3, LOFT = 0.03, aside = V(), blade = [0.2, 0.35, 0.5, 0.65, 0.8, 0.95, 1.1].flatMap((z) => [V().set(0, 0.075, z), V().set(0, -0.075, z)]).concat([V().set(0, 0.165, 0.16), V().set(0, -0.165, 0.16)])
   let loft = 0
-  function spare(dt, fresh) {
-    const want = V(), g = gear[0], [, arm, fore, hand] = arms.slice(4)
-    loft = T.MathUtils.clamp(loft + (shoulder.v < 0 && shoulder.x > 0.5 ? dt / 0.045 : -dt / 0.12), 0, 1)
-    if (shoulder.x <= 0.05 && aside.lengthSq() < 1e-8) return void aside.set(0, 0, 0)
-    chest.updateWorldMatrix(true, true)
-    const size = hand.matrixWorld.getMaxScaleOnAxis()
-    if (shoulder.x > 0.05 && g.on === 'R' && bones.Head) {
-      const h = bones.Head.getWorldPosition(V()), up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), lo = h.addScaledVector(up, 0.02 * size), d = up.multiplyScalar(0.24 * size)
-      const pts = blade.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hand.matrixWorld))
-      for (let k = 0; k < 4; k++) {
-        let deep = 0.0005 * size, step = null
-        for (const p of pts) {
-          const x = p.clone().add(want), v = x.clone().sub(V().copy(lo).addScaledVector(d, T.MathUtils.clamp(x.sub(lo).dot(d) / d.lengthSq(), 0, 1))), l = v.length(), over = HEAD * size - l
-          if (over > deep && l > 1e-5) { deep = over; step = v.multiplyScalar(over / l) }
-        }
-        if (!step) break
-        want.add(step)
-      }
-      want.clampLength(0, 0.07 * size).multiplyScalar(T.MathUtils.smoothstep(shoulder.x, 0.05, 0.4)).addScaledVector(V().set(-1, 0, 0).transformDirection(chest.matrixWorld), LOFT * size * loft * loft * (3 - 2 * loft))
+  const SHAFT = [-0.27, -0.2, -0.1, 0, 0.1, 0.2, 0.32, 0.45, 0.6, 0.75, 0.9, 1.05, 1.2].flatMap((z) => (z < 0.15 ? [V().set(0, 0, z)] : [V().set(0, 0.07, z), V().set(0, -0.07, z)])).concat([V().set(0, 0.16, 0.16), V().set(0, -0.16, 0.16)])
+  const LEGS = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], 0.1], [bones[s + 'Leg'], bones[s + 'Foot'], 0.09]]).filter((l) => l[0] && l[1])
+  // 把 pts（世界座標）推出一根膠囊（起點 lo、向量 d、半徑 r）要移動多少，加進 want
+  function push(pts, want, lo, d, r, size) {
+    let deep = 0.0005 * size, step = null
+    for (const p of pts) {
+      const x = p.clone().add(want), v = x.clone().sub(V().copy(lo).addScaledVector(d, T.MathUtils.clamp(x.sub(lo).dot(d) / d.lengthSq(), 0, 1))), l = v.length(), over = r * size - l
+      if (over > deep && l > 1e-5) { deep = over; step = v.multiplyScalar(over / l) }
     }
-    // 記在胸口座標，轉身時不會留在原地
-    want.applyQuaternion(chest.getWorldQuaternion(q1).invert())
-    const gap = want.sub(aside), far = gap.length(), most = 0.9 * size * dt
-    aside.addScaledVector(gap, fresh || far <= most ? 1 : most / far)
-    if (aside.lengthSq() < 1e-10) return
+    if (step) want.add(step)
+    return !!step
+  }
+  // 一條手臂：手平移 by，方向不變，手肘留在原本那一側
+  function shift([, arm, fore, hand], by, sign) {
     const S = arm.getWorldPosition(V()), E = fore.getWorldPosition(V()), H = hand.getWorldPosition(V()), keep = hand.getWorldQuaternion(Q()), a = S.distanceTo(E), b = E.distanceTo(H)
-    const n = H.clone().add(aside.clone().applyQuaternion(chest.getWorldQuaternion(q1))).sub(S), d = T.MathUtils.clamp(n.length(), Math.abs(a - b) + 1e-4, (a + b) * 0.9995), e = E.clone().sub(S)
+    const n = H.clone().add(by).sub(S), d = T.MathUtils.clamp(n.length(), Math.abs(a - b) + 1e-4, (a + b) * 0.9995), e = E.clone().sub(S)
     e.addScaledVector(n.normalize(), -e.dot(n)).normalize()
     const c = T.MathUtils.clamp((a * a + d * d - b * b) / (2 * a * d), -1, 1), F = S.clone().addScaledVector(n, a * c).addScaledVector(e, a * Math.sqrt(1 - c * c))
     const aimAt = (bone, from, to) => { bone.getWorldQuaternion(q1).premultiply(q2.setFromUnitVectors(from.normalize(), to.normalize())); bone.quaternion.copy(bone.parent.getWorldQuaternion(q2).invert().multiply(q1)); bone.updateWorldMatrix(false, true) }
@@ -271,8 +293,33 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     const E2 = fore.getWorldPosition(V())
     aimAt(fore, hand.getWorldPosition(V()).sub(E2), S.clone().addScaledVector(n, d).sub(E2))
     hand.quaternion.copy(fore.getWorldQuaternion(q1).invert().multiply(keep))
-    wrist(hand.quaternion, 1)
-    for (const k of [5, 6, 7]) shown[k].copy(arms[k].quaternion)
+    wrist(hand.quaternion, sign)
+    hand.updateWorldMatrix(false, true)
+  }
+  // 挪動量不寫回 shown：它自己就是連續的，換動作時不必再交接一次
+  function spare(dt, fresh) {
+    const want = V(), g = gear[0], hand = arms[7]
+    loft = T.MathUtils.clamp(loft + (shoulder.v < 0 && shoulder.x > 0.5 ? dt / 0.045 : -dt / 0.12), 0, 1)
+    if (g.on !== 'R') return void aside.set(0, 0, 0)
+    chest.updateWorldMatrix(true, true)
+    const size = hand.matrixWorld.getMaxScaleOnAxis(), near = shoulder.x > 0.05 && bones.Head, set = (l) => l.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hand.matrixWorld))
+    if (near) {
+      const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), lo = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), d = up.multiplyScalar(0.24 * size), pts = set(blade)
+      for (let k = 0; k < 4 && push(pts, want, lo, d, HEAD, size); k++);
+      want.multiplyScalar(T.MathUtils.smoothstep(shoulder.x, 0.05, 0.4))
+    } else if (LEGS.length) {
+      const pts = set(SHAFT), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.02] })
+      for (let k = 0; k < 5; k++) if (!L.map((l) => push(pts, want, ...l, size)).some(Boolean)) break
+    }
+    want.clampLength(0, REACH_ * size).addScaledVector(V().set(-1, 0, 0).transformDirection(chest.matrixWorld), LOFT * size * loft * loft * (3 - 2 * loft))
+    // 記在胸口座標，轉身時不會留在原地
+    want.applyQuaternion(chest.getWorldQuaternion(q1).invert())
+    const gap = want.sub(aside), far = gap.length(), most = (near ? 0.9 : RUSH_) * size * dt
+    aside.addScaledVector(gap, fresh || far <= most ? 1 : most / far)
+    if (aside.lengthSq() < 1e-10) return
+    const by = aside.clone().applyQuaternion(chest.getWorldQuaternion(q1))
+    shift(arms.slice(4), by, 1)
+    if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(join * join * (3 - 2 * join)), -1)
   }
   let was = 1 / 60, way = null, chase = false, done = 0, bridge = 0
   const play = (p, n, action, dt) => {
@@ -288,12 +335,12 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         if (key === 'draw') fade = FADE
         else if (touch && id === 'up:MH_A1') fade = 0.15 // 起手離命中還有 0.19 秒，多給一點時間，跑步中出招手不會甩過去
         // 兩手都握著的交接：從上一格實際的姿勢直接追向正在動的目標，不會選到相反的轉向；刀刃接觸前追完
-        chase = pair && !under && !!key && key !== 'draw' && old !== 'draw' && !/^(alt|lift)/.test(key + old) && close.every((v) => v > 0.99)
-        rush = chase && !spent && id === 'up:MH_A1' && /^(up:MH_RUN|pivot)$/.test(old) && before >= 0.75 ? before : 0
+        chase = pair && !(homing && calm(old)) && !under && !!key && key !== 'draw' && old !== 'draw' && !/^(alt|lift|sling)/.test(key) && (spent > 0 || !/^(alt|lift)/.test(old)) && (spent > 0 || spot.edge === 'pivot' || old === 'sling' || close.every((v) => v > 0.99))
+        rush = chase && !spent && id === 'up:MH_A1' && /^(up:MH_RUN|pivot|sling)$/.test(old) && before >= 0.75 ? before : 0
         bridge = chase && old === 'up:Sword_Idle' && id === 'pivot' ? 1 : 0
         way = null
         if (chase) {
-          fade = rush ? 0.187 : spent && id === 'up:MH_A1' ? Math.max(0.05, 0.183 - spent) : spent && swing(id) ? Math.max(0.08, catchUp(old, id) + 0.035 - spent) : catchUp(old, id)
+          fade = rush ? 0.187 : spent && id === 'up:MH_A1' ? Math.max(0.05, 0.183 - spent) : spent && swing(id) ? T.MathUtils.clamp(budget(id) - spent, 0.06, 0.22) : spent ? 0.24 : catchUp(old, id)
           done = 0
           if (id === 'pivot' && !homing && !bridge && calm(old)) fade = 0.16
           if (!rush && !bridge && !homing) way = survey(key, u + (id === 'pivot' ? 0.1 : calm(id) ? 0 : (((action?.timeScale ?? 1) * fade) / span)), fade)
@@ -319,7 +366,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     was = dt
     age += dt
     const t = Math.min(1, age / fade), k = first ? 1 : T.MathUtils.smoothstep(age, 0, fade)
-    const lead = key === 'pivot' || key === 'up:MH_A1' ? (way && fade < 0.16 ? 0.85 : 0.48) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
+    const lead = spent && way ? 0.6 : key === 'pivot' || key === 'up:MH_A1' ? (way && fade < 0.16 ? 0.85 : 0.48) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
     let part = chase && t < 1 ? (reach - done) / (1 - done) : 1
     done = reach
     // 全速跑急停出第一刀：沿換邊的弧線把劍帶回身側，再追上起手（Astra eb1e7f17）；從架勢起跑經過身側，不掃披肩；其餘照 survey 選的路走
@@ -360,7 +407,6 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       if (fresh) last[j].copy(q)
       bone.quaternion.copy(q)
     })
-    if (ranges.lift && play.carry) spare(dt, fresh)
     for (let j = 0; j < 2; j++) {
       const held = gear.some((g) => g.side === 'LR'[j])
       const to = a < 0 ? (p && held ? 1 : 0.25) : data[a + 32 + j] + (data[b + 32 + j] - data[a + 32 + j]) * f
@@ -368,9 +414,9 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     }
     if (closeGrip) {
       // 左手從放開到握住：先沿路伸過去，到了才扣上，不會瞬間貼到柄尾
-      const away = /^(alt|lift)/.test(key) || !key || close[1] < 0.99 || (close[0] < 0.99 && !under), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : 1
+      const away = /^(alt|lift|sling)/.test(key) || !key || close[1] < 0.99 || (close[0] < 0.99 && !under && !(chase && (join > 0 || rush))), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : 1
       join = fresh ? +!away : away ? 0 : Math.min(open, join + dt / (swing(id) ? 0.1 : 0.17))
-      if (under || join < 1) close[0] = Math.min(close[0], 0.35 + 0.65 * join * join)
+      if (under || join < 1) close[0] = Math.min(close[0], 0.35 + 0.6 * join * join)
       if (join > 0) {
         if (join < 1) arms.forEach((bone, j) => last[j].copy(bone.quaternion))
         closeGrip()
@@ -379,6 +425,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
       }
     }
+    if (pair) spare(dt, fresh)
     chest.updateWorldMatrix(true, true)
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
@@ -404,7 +451,6 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     return key
   }
   play.body = body
-  play.carry = false // 預覽開關：走、跑改成單手扛肩
   return play
 }
 // 在兩個握好的關鍵格之間，各關節分開球面插值，掌心不會沿同一路徑。
@@ -480,14 +526,13 @@ function wristLimit(T) {
   }
 }
 
-const SPREAD = 1
 // 依換邊時最忙的關節重新分配取樣時間。保持起訖點，正放、倒放和中途反向使用同一條曲線。
 function pivotArc(T, data, width, [start, count]) {
   const length = [0], a = new T.Quaternion(), b = new T.Quaternion()
   for (let i = 0; i < count; i++) {
     let turn = .055
     const hand = [a, b].map((_, k) => { const q = new T.Quaternion(), c = new T.Quaternion(); for (let j = 4; j < 8; j++) q.multiply(c.fromArray(data, (start + i + k) * width + 4 * j).normalize()); return q })
-    turn = Math.max(turn, SPREAD * hand[0].angleTo(hand[1]))      // 劍實際轉過的角度也要平均，不在中途突然甩快
+    turn = Math.max(.055, turn * .5, hand[0].angleTo(hand[1]) * .7, Math.acos(Math.min(1, new T.Vector3(0, 0, 1).applyQuaternion(hand[0]).dot(new T.Vector3(0, 0, 1).applyQuaternion(hand[1])))))      // 劍實際轉過的角度也要平均，不在中途突然甩快
     for (let j = 0; j < 8; j++) {
       const at = (start + i) * width + 4 * j
       turn = Math.max(turn, a.fromArray(data, at).normalize().angleTo(b.fromArray(data, at + width).normalize()))
@@ -500,6 +545,12 @@ function pivotArc(T, data, width, [start, count]) {
     while (j < count && length[j] < d) j++
     return (j - 1 + (d - length[j - 1]) / (length[j] - length[j - 1])) / count
   }
+}
+
+// 出招後最晚幾秒要追上動作：不超過刀刃接觸的時刻（直劈、刺擊多給 0.02 秒，那時劍還在往前送）
+function budget(id) {
+  const [, s] = [[/1H_/, 0.235], [/JUMP/, 0.32], [/JUDGE/, 0.3], [/SPIN|REAP/, 0.32], [/THRUST/, 0.26], [/HV/, 0.3], [/TURN/, 0.19]].find(([k]) => k.test(id)) || [0, 0.18]
+  return s
 }
 
 // 雙手劍各種交接的長度。從戰鬥架勢收劍起跑要久一點；接第一刀必須在刀刃接觸前追完。
