@@ -171,6 +171,17 @@ export function wallPlan({cliffY,gridH,ropes,bridges,falls}) {
         depth:3.6+1.1*rand(),mirror:rand()<.5,tint:rand()-.5})
     }
   }
+  // 瀑布兩側放不下整塊的空隙，用窄塊補到水邊，邊緣高低錯開
+  for(const [ax,,cx,,pad] of falls){
+    const mid=(ax*.8+cx*.2)
+    for(const side of [-1,1])for(let row=0;row<6;row++){
+      const w=6.4+3.6*rand(),x=mid+side*(pad-1.2+w*.5+2.2*rand()),y=cliffY(x),lo=gridH(x,y-4),h=gridH(x,y+6)-lo
+      const z=lo+h*(row+.5)/6+(rand()-.5)*2
+      slots.push({x,y,z,row,w,h:11+4*rand(),depth:3.4+1.6*rand(),mirror:rand()<.5,tint:rand()-.5})
+      const x2=x+side*(w*.5+3.2),y2=cliffY(x2)
+      slots.push({x:x2,y:y2,z:z+(rand()-.5)*5,row,w:7+3*rand(),h:12+4*rand(),depth:3.4+1.6*rand(),mirror:rand()<.5,tint:rand()-.5})
+    }
+  }
   return {slots,paths}
 }
 
@@ -193,6 +204,13 @@ function wallMaterial(source,field,near){
       float ground=-300.-dot(profile.rg,vec2(256.,1.))*(255./512.);
       // 中段整片推到地形外面，凹槽也不露底；崖頂、崖腳才收進地形
       float inset=mix(2.6,-1.05+.19*sin(q.x*.49-q.y*.28)+.21*cos(q.x*.32+q.y*.42),smoothstep(.0,.8,profile.b));
+      // 十幾公尺一道的大起伏：遠看有凸有凹、有明有暗，不會像一張壁紙。崖腳不動，才不會推到路上
+      float rise=smoothstep(20.,36.,q.y),wa=q.x*.113+sin(q.y*.055+q.x*.021)*1.4,wb=q.x*.047+1.7+q.y*.018;
+      float fold=(2.3*(.5+.5*sin(wa))+3.1*(.5+.5*sin(wb)))*rise,dfold=(2.3*.5*cos(wa)*.13+3.1*.5*cos(wb)*.047)*rise;
+      inset-=fold;
+      #ifndef FLAT_SHADED
+      vNormal=normalize(vNormal+(viewMatrix*vec4(-dfold*3.2,0.,0.,0.)).xyz);
+      #endif
       transformed.z+=(ground-inset-instanceMatrix[3].z)/instanceMatrix[2].z;
       wallDist=distance(cameraPosition,instanceMatrix[3].xyz);
     `)
@@ -386,16 +404,15 @@ export function bankPlan({gridH},{box:[x0,y0,x1,y1],free,seed=4177}) {
   }
   spots.sort((a,b)=>a.key-b.key)
   const near=(p,d)=>slots.some(s=>Math.hypot(s.x-p.x,s.y-p.y,(s.z-p.z)*.9)<d*Math.max(.35,s.size))
-  // 先放幾塊特別大的當骨架，再鋪一般大小，最後用小塊補縫
+  // 只放少數大塊當露頭：鋪滿小塊遠看是一片碎屑，近看也亂
   let big=0
-  for(const p of spots)if(big<16&&!near(p,17)&&put(p,1.45))big++
-  for(const p of spots)if(!near(p,7.6))put(p,1)
-  for(const k of [.62,.4,.27])for(const p of spots)if(!near(p,7.6*k+1.1))put(p,k)
+  for(const p of spots)if(big<18&&!near(p,16)&&put(p,1.45))big++
+  for(const p of spots)if(!near(p,13.5))put(p,1)
   return slots
 }
 export async function buildBanks(T,scene,camera,world,plan,load){
   const slots=bankPlan(world,plan)
-  return pose(T,scene,camera,slots,await Promise.all(['CW1','CW1f'].map(load)),[.60,.53,.49])
+  return pose(T,scene,camera,slots,await Promise.all(['CW1','CW1f'].map(load)),[.56,.52,.48])
 }
 function pose(T,scene,camera,slots,models,[r,g,b]){
   const q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ')
