@@ -80,6 +80,15 @@ def run():
                 try:print(k,walk(v))
                 except (IndexError,ValueError):pass
         record[name]=dict(triangles=len(t),bounds=[rnd(t.min((0,1))),rnd(t.max((0,1)))],highestInLane=walk(t),trailMinMax=rnd([path[:,:,1].min(),path[:,:,1].max()]),stubMinZ=float(abs(p['stubs'][:,:,2]).min()))
+        r=p['root'].reshape(-1,3)
+        extension=float(r[:,0].max()+22)
+        assert 5<=extension<=8
+        lip=barrel.reshape(-1,3)
+        lip=lip[(np.abs(lip[:,2])>1.303)&(lip[:,1]>.03)]
+        peaks=[lip[lip[:,0]==x,1].max() for x in np.unique(lip[:,0])]
+        assert max(peaks)<=.121
+        if name=='LOG1':assert min(peaks)>=.049
+        record[name].update(rootExtentFromEnd=round(extension,4),rimPeakRange=rnd([min(peaks),max(peaks)]),splitLaneMax=walk(p['split']))
         if name=='LOG1':
             boxes=[]
             # Split above-path sectors at the end of the playable slab.
@@ -95,7 +104,7 @@ def run():
             slices=[]
             for x in range(-22,23,2):
                 q=section(barrel,np.clip(x,barrel[:,:,0].min()+.0001,barrel[:,:,0].max()-.0001))
-                slices.append(dict(x=x,left=round(q[:,2].min(),4),right=round(q[:,2].max(),4),top=round(q[:,1].max(),4),bottom=round(q[:,1].min(),4)))
+                slices.append(dict(x=x,left=round(q[:,2].min(),4),right=round(q[:,2].max(),4),top=round(section(path,np.clip(x,path[:,:,0].min()+.0001,path[:,:,0].max()-.0001))[:,1].max(),4),rimTop=round(q[:,1].max(),4),bottom=round(q[:,1].min(),4)))
             (out/'collision.json').write_text(json.dumps(dict(unit='m',axis='X',up='Y',leftAxis='-Z',lane=[-1.3,1.3],barrel=slices,rootAABB=boxes),indent=2))
     def distance(a,b):return max(cKDTree(a).query(b)[0].max(),cKDTree(b).query(a)[0].max())
     results={}

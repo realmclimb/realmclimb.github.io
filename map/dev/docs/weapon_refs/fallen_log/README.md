@@ -1,10 +1,18 @@
-# LOG1 巨倒木｜第二版
+# LOG1 巨倒木｜第三輪外形稿
+
+[第二版與本輪同機位對照](geometry.jpg) · [根幹交界](LOG1_detail-shoulder.jpg) · [走道側邊](LOG1_detail-lip.jpg) · [斷面](LOG1_detail-end.jpg)
+
+沿用 a40ebcdfb 的三張貼圖。本次只處理外形。橘棕根色、密集木紋、亮稜與斷木材質留待製作人表面圖到位後一起換，舊法線亦尚未配合新根筋重烘。
+
+* 在三階共用的根系原始座標上，按方向與距離延伸根筋、收窄肩部，再扭向樹皮。從 X = −22 向幹身內量，近、中、遠模的根系網格分別延伸 7.314、7.284、7.184 m，含收進幹身內的末端。
+* 保持 2.6 m 寬的磨平走面。近模兩側翻起的樹皮稜線高 5.29～11.99 cm，苔與薄樹皮局部覆上邊緣。原走面峰谷差 2.48 cm，計入邊緣覆蓋物後最高點為 +1.57 cm。碰撞表的 top 是走面，另記 rimTop 為同截面含外緣的主幹最高點。
+* 木條基部厚度增加 30%，切口增設撕裂和端面，內側封口採平面投影，避免放射紋。上層木條根部收低，伸進走道範圍的部分最高為 −3.47 cm。
 
 [根盤放大對照](pair-roots.jpg) · [斷口放大對照](pair-break.jpg) · [合圖](comparison.jpg) · [原始設定](ref.jpg)
 
 [正面](LOG1-front.jpg) · [背面](LOG1-back.jpg) · [根盤](LOG1-roots.jpg) · [斷口](LOG1-break.jpg) · [走道](LOG1-path.jpg) · [底面](LOG1-below.jpg)
 
-## 造形與自評
+## 第二版基礎造形與自評
 
 保留第一版主幹、磨平走道與原有木紋。原本的彎管、端部環和錐刺已換成以下做法。
 
@@ -17,9 +25,9 @@
 
 |模型|三角形，含透明卡|走道峰谷差|對近模最大輪廓差|
 |---|---:|---:|---:|
-|LOG1|54,741|2.48 cm|基準|
-|LOG1m|13,995|2.15 cm|13.93 cm|
-|LOG1f|1,969|0 cm|29.16 cm|
+|LOG1|57,229|2.48 cm|基準|
+|LOG1m|13,994|2.15 cm|14.04 cm|
+|LOG1f|1,999|0 cm|26.48 cm|
 
 [量測原表](check.json) 從交付的 BIN 重新解碼，含節點縮放、UV 與透明圖。走道檢查用 XZ 矩形裁切所有三角形。輪廓用每像素 1 cm 的正投影，方位每 30° 從 0° 到 150°，仰角 −30°、0°、30° 加頂視，共 19 向。含透明裁切和根間小洞。boundaryCm 依次為近對中、近對遠，取邊界像素中心雙向最近距離的最大值。限這 19 個抽樣方向，未涵蓋任意透視或遊戲內動態切換。
 
@@ -37,6 +45,8 @@ python bake.py
 python paint.py
 blender -b -t 4 --python-exit-code 1 -P build.py
 python check.py
-node views.cjs LOG1 LOG1m LOG1f
+node views.cjs LOG1 LOG1m LOG1f LOG1_detail
 python pair.py
 ```
+
+要重建外形對照，可將 a40ebcdfb 的 LOG1.json、LOG1.bin 及三張圖集另放於暫存目錄，以 LOGASSET 指向該處執行 `node views.cjs LOG1_detail`。然後在目前版本執行 `python compare_geometry.py 舊版暫存目錄`。此對照的三組視角固定，未調整兩版燈光。
