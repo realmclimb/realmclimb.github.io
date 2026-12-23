@@ -188,9 +188,16 @@ export function chainFrom(first, enemies, S) {
 // W（呼叫端給的世界）：
 //   me { X, Y, head }｜enemies() 還活著、打得到的｜hit(m, hit) 結算一擊｜move(公尺, 方向, 能不能穿過小型野獸) 走一小段，自己擋牆
 //   place(x, y) 瞬移，去得了才回 true｜wall(x, y) 飛行物會不會撞牆（可省略）
+//   cue(名稱, 來源, 資料) 給動作、特效、音效的提示點（可省略，清單見 skill_motion.mjs 的 CUES）；規則本身不看它的結果
+const cue = (W, name, from, data) => W.cue?.(name, from, data)
 export function startCast(id, { tier = 1, d, me, target = null }) {
   const S = spec(id)
   return { id, S, tier, time: timing(id, d), t: 0, x0: me.X, y0: me.Y, dir: me.head, target, hits: 0, over: false, held: 0, loose: !S.hold, x: S.x, stored: 0, blinked: false }
+}
+// 動作檔照攻速 1 製作：回傳現在該播到第幾秒。格擋、蓄力那段不隨攻速變快，其餘跟著縮短
+export function clipTime(c) {
+  const fixed = c.S.guard?.win ?? c.S.charge ?? 0
+  return c.t <= fixed ? c.t : Math.min(c.S.cast, fixed + (c.t - fixed) / c.time.k)
 }
 export const holding = c => !c.over && !c.loose
 export const release = c => { c.loose = true }   // 蓄力射放開
@@ -235,16 +242,25 @@ const aim = (c, W, range) => {
   return alive(m) && Math.hypot(m.X - W.me.X, m.Y - W.me.Y) - bodyR(m) <= range ? m : nearest(W, range)
 }
 function fire(c, W, i) {
+  cue(W, 'swing', c, i)
   const { S } = c, G = S.shape, { me } = W, hit = { id: c.id, tier: c.tier, x: c.x, i, sure: !!(S.last?.crit && i === S.n - 1) }
   if (S.guard) hit.add = c.stored
-  if (G.t === 'shot') return W.shots.push(newShot(c, me, hit))
+  if (G.t === 'shot') {
+    const q = newShot(c, me, hit)
+    W.shots.push(q)
+    return cue(W, 'shot', c, q)
+  }
   if (G.t === 'spot') {
     const [x, y] = spot(c, W, G.dist)
-    return W.zones.push({ id: c.id, x, y, r: G.r, n: S.n, i: 0, gap: c.time.gap, t: -(S.delay || 0), hit })
+    const z = { id: c.id, x, y, r: G.r, n: S.n, i: 0, gap: c.time.gap, t: -(S.delay || 0), hit }
+    W.zones.push(z)
+    return cue(W, 'mark', c, z)
   }
   if (G.t === 'chain') {
     const m = aim(c, W, G.range)
-    if (m) for (const [q, x] of chainFrom(m, W.enemies(), S)) W.hit(q, { ...hit, x })
+    const path = m ? chainFrom(m, W.enemies(), S) : []
+    if (m) cue(W, 'chain', c, path.map(q => q[0]))
+    for (const [q, x] of path) W.hit(q, { ...hit, x })
     return
   }
   const len = Math.hypot(me.X - c.x0, me.Y - c.y0)
@@ -262,7 +278,9 @@ export function stepCast(c, dt, W) {
   if (!c || c.over) return false
   const { S } = c
   if (!c.loose) {
+    const before = c.held
     c.held += dt
+    if (before < S.hold.full && c.held >= S.hold.full) cue(W, 'full', c)
     if (c.held >= S.hold.max) c.loose = true
     if (!c.loose) return true
   }
@@ -272,14 +290,20 @@ export function stepCast(c, dt, W) {
   }
   const { at, cast, gap, k } = c.time, was = c.t
   c.t += dt
+  const cross = (t, name, data) => { if (was < t - EPS && c.t >= t - EPS) cue(W, name, c, data) }
+  if (was === 0) cue(W, 'start', c)
+  if (S.guard) cross(S.guard.win, 'counter', c.stored)
+  if (S.charge) cross(S.charge, 'full')
+  if (S.air) { cross(S.air[0] * k, 'up'); cross(S.air[1] * k, 'down') }
   if (S.blink && !c.blinked && c.t >= S.blink.at * k) {
     c.blinked = true
-    const m = aim(c, W, S.blink.range)
+    const from = [W.me.X, W.me.Y], m = aim(c, W, S.blink.range)
     if (m) {
       const back = bodyR(m) + S.blink.gap, a = m.head || 0
       W.place(m.X - Math.sin(a) * back, m.Y - Math.cos(a) * back)
       W.me.head = Math.atan2(m.X - W.me.X, m.Y - W.me.Y)   // 背後站不了人就留在原地，面向牠照樣出刀
       c.target = m
+      cue(W, 'blink', c, from)
     }
   }
   if (S.move) {
@@ -288,7 +312,7 @@ export function stepCast(c, dt, W) {
   }
   const total = S.shape.t === 'spot' ? 1 : S.n
   while (c.hits < total && c.t >= at + c.hits * gap - EPS) fire(c, W, c.hits++)
-  if (c.t >= cast - EPS && c.hits >= total) c.over = true
+  if (c.t >= cast - EPS && c.hits >= total) { c.over = true; cue(W, 'end', c) }
   return !c.over
 }
 
@@ -323,6 +347,7 @@ export function stepZone(z, dt, W) {
   z.t += dt
   while (z.i < z.n && z.t >= z.i * z.gap - EPS) {
     const i = z.i++
+    cue(W, 'land', z, i)
     for (const m of W.enemies()) if (alive(m) && ringHit(m, z.x, z.y, z.r)) W.hit(m, { ...z.hit, i })
   }
   return z.i < z.n
