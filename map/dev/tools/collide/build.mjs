@@ -19,7 +19,9 @@ export const SITES = {
 // 巨倒木：a 同 index.html 的 LOGS。站在樹幹上的人不能被側面的盒子擋住，頂面壓在走面下
 const log = (g, y0, y1) => {
   const c = Math.cos(g.a), s = Math.sin(g.a), top = (x, y) => g.h + g.k * Math.max(-20.2, Math.min(20.2, (x - g.x) * c + (y - g.y) * s))
-  return { box: [g.x - 27, y0, g.x + 27, y1], key: (k, x, y) => k === 'LOG1' && Math.abs(y - g.y) < 9, opt: { slab: true, deep: 1.2 }, fix: q => { const t = top(q.x, q.y); if (q.h0 < t - .9) q.top = Math.min(q.top, t - .22) } }
+  return { box: [g.x - 27, y0, g.x + 27, y1], key: (k, x, y) => k === 'LOG1' && Math.abs(y - g.y) < 9, opt: { slab: true, deep: 1.2 }, fix: q => { const t = top(q.x, q.y); if (q.h0 < t - .9) q.top = Math.min(q.top, t - .22) },
+    fill: w => { const o = []; for (let u = -20.5; u < 20; u++) { const at = v => [g.x + u * c - v * s, g.y + u * s + v * c], t = top(...at(0)), under = t - (3.8 - (u + 20) / 40 * .65) * .92
+      if ([-1.5, -.7, 0, .7, 1.5].some(v => under - w.gridH(...at(v)) < 1.8)) { const [x, y] = at(0); o.push({ x, y, ang: g.a, hl: .5, hw: 1.5, top: t - .22, h0: t - 3, h1: t - 3 }) } } return o } }
 }
 SITES.LOGA = log({ x: 433, y: 710, a: -.175, h: 19.58, k: .0359 }, 700, 721)
 SITES.LOGB = log({ x: 441, y: 765, a: Math.PI, h: 19.39, k: .0256 }, 757, 773)
@@ -33,9 +35,13 @@ export const inside = (nodes, [x0, y0, x1, y1], skip = () => false) => { const o
 export async function make(w, name, all) {
   const S = SITES[name], B = S.box
   without(w, c => c.site === name)
+  // 人鑽不進去的矮縫（倒木兩頭貼著地面那幾公尺）先填實
+  const extra = S.fill ? S.fill(w) : []
+  for (const q of extra) insert(w, q.x, q.y, q.ang, q.hl, q.hw, q.top, q.bot).site = name
   const soup = await collect(w, { box: [B[0] - 3, B[1] - 3, B[2] + 3, B[3] + 3], only: S.key }), near = new Near(soup)
   const out = outside(near, S.skip ? inside(all, B, S.skip) : inside(all, B), B), f = field(w, near, out, B, undefined, undefined, S.skip), list = prune(w, boxes(f, near, S.opt))
   if (S.fix) list.forEach(S.fix)
+  list.push(...extra)
   const add = l => { for (const q of l) insert(w, q.x, q.y, q.ang, q.hl, q.hw, q.top, q.bot).site = name }
   add(list)
   if (S.plug) for (let i = 0; i < 4; i++) { const p = plugs(w, out, B); console.log('  出不來的位置', p.n, '補', p.list.length); if (!p.n) break; add(p.list); list.push(...p.list) }

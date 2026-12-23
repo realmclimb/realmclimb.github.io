@@ -256,7 +256,7 @@ export function bars(p, { ground, wet }) {
     put(add(L[0].spot(h0 - 0.12), F, 0.06), add(L[1].spot(h1 + 0.12), F, 0.06), 0.3, 0.3)
     put(add(L[1].spot(h0 - 0.12), F, -0.2), add(L[0].spot(h1 + 0.12), F, -0.2), 0.3, 0.3)
   }
-  return out.map(({ a, b, lo, hi, thick }) => ({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), hl: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, hw: thick / 2, top: hi, bot: lo }))
+  return out.map(({ a, b, lo, hi, thick }) => ({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), hl: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, hw: thick / 2 + .05, top: hi, bot: lo }))
 }
 export function trestle(S, stones, { at, u, n, under, half, ground, wet, fine, seed }) {
   const up = [0, 0, 1], sides = fine ? 14 : 6, tall = 0.44, F = [...u, 0], f4 = frame4({ at, n, under, half, ground, wet }), legs = f4.legs

@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { open, collect, Near, blockers } from './solid.mjs'
-import { reach, go, put } from './reach.mjs'
+import { reach, go, put, steep } from './reach.mjs'
 
 export const LIMIT = { into: .08, gap: .40 }, R = .35, KNEE = .62, STEPS = .12
 const DIR = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)])
@@ -49,7 +49,7 @@ export async function measure(w, { box = [0, 0, 1200, 1100], nodes, tile = 150, 
     sweep(w, near, mine, {
       // 膝蓋以下的（矮階、墩座）抬腳就上得去，另外算；其餘只看 0.62 公尺以上的身體
       into(x, y, h, v, i) {
-        if (v <= .05) return
+        if (v <= .05 || steep(w, x, y, h, w.P.swim)) return   // 正在往下滑的陡坡上站不住，一瞬間就過去
         const u = R - near.dist(x, y, h, R, KNEE, 1.7), low = u <= .05
         if (low) { v = R - near.dist(x, y, h, R, STEPS, KNEE); if (v <= .05) return }   // 十二公分以下是石面起伏，踩得過去
         const k = key(near.hit)
