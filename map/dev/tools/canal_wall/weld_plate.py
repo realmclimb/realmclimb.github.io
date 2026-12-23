@@ -14,7 +14,7 @@ N/=np.linalg.norm(N,axis=1,keepdims=True)+1e-12
 Fo,er=fastsimp.simplify(V,Fw,tg,None,N,wn=0.5)
 Fo,(Vc,Nc)=fastsimp.compact(Fo,V,N)
 # 縫底墊一片固定高度的薄板：減面後端部、外緣再怎麼凹，也不會低於走面 3 公分
-S=9.4/700;x0,x1,y,z=(38-387.5)*S-.004,(737-387.5)*S+.004,(449-88)*S-.0245,1.372
+S=9.4/700;x0,x1,y,z=(38-387.5)*S-.004,(737-387.5)*S+.004,(449-88)*S-.0297,1.372
 n=len(Vc);Vc=np.vstack([Vc,[[x0,y,-z],[x0,y,z],[x1,y,z],[x1,y,-z]]]);Nc=np.vstack([Nc,[[0,1,0]]*4]);Fo=np.vstack([Fo,[[n,n+1,n+2],[n,n+2,n+3]]])
 print('焊接頂點',len(V),'減面',len(Fw),'->',len(Fo),'誤差',round(er,4))
 vm,idx,uv=xatlas.parametrize(Vc.astype(np.float32),Fo.astype(np.uint32))
