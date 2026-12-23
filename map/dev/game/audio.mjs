@@ -288,6 +288,8 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     reed: { file: '~/bgm/act3_reed_bay_full.mp3', gain: 1, title: 'Where the Reeds Remember' },
     // 12-23 22:21 迷斯林（終年起霧的深杉林）：製作人 Suno
     mislin: { file: '~/bgm/mislin_misty_firs_full.mp3', gain: 1, title: 'Footfalls in the Fir Mist' },
+    // 12-23 22:33 葛雷高地・惠斯崖（大風高地與瀑布斷崖）：製作人 Suno
+    highland: { file: '~/bgm/highland_cliffs_full.mp3', gain: 1, title: 'Above the Roaring Cliffs' },
     // 戰鬥曲（一般野獸）＝Fangs in the Grass
     battle: { file: '~/bgm/battle_fangs_in_the_grass_full.mp3', gain: 1, title: 'Fangs in the Tall Grass' },
     // 12-17 21:00 第二首一般戰鬥曲 Steel and Wildblood（製作人 Suno，68 秒，第一秒就進入戰鬥節奏、起伏平穩、最後一記重擊收尾）
@@ -316,7 +318,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   // 艾柏河（河面、橋）回傳 null＝沿用目前的區域曲，過橋不會切歌。
   const ZONE_MUSIC = {
     艾柏城: 'town',
-    薩洛坡: 'salo', '葛雷高地・惠斯崖': 'salo', 邊界山: 'salo', 法倫谷: 'salo', 界門谷: 'salo', 迷斯林: 'mislin',
+    薩洛坡: 'salo', '葛雷高地・惠斯崖': 'highland', 邊界山: 'salo', 法倫谷: 'salo', 界門谷: 'salo', 迷斯林: 'mislin',
     梅朵原: 'meadow', 波默園: 'east', 克雷渡: 'east', '瑞德灣・霍姆洲': 'reed',
     諾德水道: 'meadow', 貝洛池: 'meadow', 河口: 'meadow', 艾柏環道: 'meadow',
     艾柏河: null,
@@ -386,7 +388,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   async function prefetchMusic(first) {
     if (prefetching) return
     prefetching = true
-    const order = [first, 'battle', 'battle2', 'elite', 'town', 'town_night', 'meadow', 'east', 'reed', 'mislin', 'salo', 'laite', 'gate', 'ending']
+    const order = [first, 'battle', 'battle2', 'elite', 'town', 'town_night', 'meadow', 'east', 'reed', 'mislin', 'highland', 'salo', 'laite', 'gate', 'ending']
     for (const k of [...new Set(order)]) {
       const f = MAP_TRACKS[k]?.file
       if (!f) continue
