@@ -5,14 +5,16 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { open, collect, Near, MAP } from './solid.mjs'
 import { reach } from './reach.mjs'
-import { field, boxes, outside, without, insert } from './gen.mjs'
+import { field, boxes, outside, plugs, without, insert } from './gen.mjs'
 
 // box＝範圍，key＝哪些模型，slab＝上下可能有另一層人走（盒子只擋自己這一層）
 export const SITES = {
   FL5: { box: [720, 445, 750, 485], key: k => k === 'FL5' },
   L6G: { box: [885, 1070, 965, 1099], key: k => /^L6[GDE]$/.test(k) },
   WG: { box: [598, 580, 706, 604], key: k => /^WG/.test(k), opt: { slab: true } },
-  VAL: { box: [762, 915, 1092, 1099], key: k => k === '界門谷岩壁', opt: { slab: true } },
+  VAL: { box: [762, 915, 1092, 1099], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
+  CLF: { box: [262, 820, 520, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
+  CLG: { box: [512, 820, 770, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
 }
 const HEAD = 'const SOLID='
 export function readTable(html) { const l = html.split('\n').find(q => q.startsWith(HEAD)); return JSON.parse(l.slice(HEAD.length).replace(/;?\s*$/, '')) }
@@ -24,7 +26,9 @@ export async function make(w, name, all) {
   without(w, c => c.site === name)
   const soup = await collect(w, { box: [B[0] - 3, B[1] - 3, B[2] + 3, B[3] + 3], only: S.key }), near = new Near(soup)
   const out = outside(near, inside(all, B), B), f = field(w, near, out, B), list = boxes(f, near, S.opt)
-  for (const q of list) insert(w, q.x, q.y, q.ang, q.hl, q.hw, q.top, q.bot).site = name
+  const add = l => { for (const q of l) insert(w, q.x, q.y, q.ang, q.hl, q.hw, q.top, q.bot).site = name }
+  add(list)
+  if (S.plug) for (let i = 0; i < 4; i++) { const p = plugs(w, out, B); console.log('  出不來的位置', p.n, '補', p.list.length); if (!p.n) break; add(p.list); list.push(...p.list) }
   return { list, field: f, near, seeds: out, soup }
 }
 // 公分整數；底沒有限制時寫 null

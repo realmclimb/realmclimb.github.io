@@ -1,6 +1,6 @@
 // 從三角面產生碰撞盒：在拿掉舊盒子的地圖上，沿模型表面一圈算「身體離面多遠」，取離面固定距離的等距線，折線每一段放一個盒子。
 import { collect, Near } from './solid.mjs'
-import { put, go, settle, steep, SLIDE } from './reach.mjs'
+import { put, go, settle, steep, SLIDE, reach } from './reach.mjs'
 
 const FOOT = .22   // 腳踝以下的凹凸直接走過去
 const PR = .35, C = .1, NEAR = 1.3   // 身體半徑、格距、只展開離表面這麼近的地方
@@ -129,5 +129,34 @@ export function boxes(f, near, { level = LEVEL, tol = OUT, min = .4, deep = 1.6,
     }
   }
   return out
+}
+// 從崖頂跳下來會落在岩面後面，被圍在裡頭出不來。找出這些口袋，墊高到能走出去：回傳補的盒子
+export function plugs(w, out, box) {
+  const S = .5, key = (x, y, h) => Math.round(x / S) * 1e6 + Math.round(y / S) * 100 + Math.round(h / 1.2), P = w.P, open = new Set()
+  for (let i = 0; i < out.length; i += 4) for (const d of [-1, 0, 1]) open.add(key(out[i], out[i + 1], out[i + 2] + d * 1.2))
+  const seeds = []; for (let i = 0; i < out.length; i += 4) seeds.push([out[i], out[i + 1], out[i + 2], out[i + 3] & 1])
+  const all = reach(w, { box, seeds }), id = new Map(), N = [], back = []
+  for (let i = 0; i < all.length; i += 4) { const k = key(all[i], all[i + 1], all[i + 2]); if (!open.has(k) && !id.has(k)) { id.set(k, N.length); N.push([all[i], all[i + 1], all[i + 2], all[i + 3] & 1]); back.push([]) } }
+  const ok = new Uint8Array(N.length), Q = []
+  N.forEach(([x, y, h, s], n) => {
+    for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      put(w, x, y, h, s); if (!go(w, a * S / 2, b * S / 2) || !go(w, a * S / 2, b * S / 2)) continue
+      const k = key(P.X, P.Y, P.y), at = [0, -1, 1].map(d => id.get(k + d)).find(v => v !== undefined)
+      if (open.has(k) || P.X <= box[0] + 1 || P.X >= box[2] - 1 || P.Y <= box[1] + 1 || P.Y >= box[3] - 1) { if (!ok[n]) { ok[n] = 1; Q.push(n) } } else if (at !== undefined) back[at].push(n)
+    }
+  })
+  while (Q.length) for (const m of back[Q.pop()]) if (!ok[m]) { ok[m] = 1; Q.push(m) }
+  const stuck = new Map(); N.forEach((q, n) => { if (!ok[n]) stuck.set(Math.round(q[0] / S) * 1e4 + Math.round(q[1] / S), q[2]) })
+  const list = [], n = stuck.size, at = (i, j) => stuck.get(i * 1e4 + j)
+  for (const k of [...stuck.keys()].sort((a, b) => a - b)) {
+    if (!stuck.has(k)) continue
+    const i = Math.floor(k / 1e4), j = k % 1e4; let lo = at(i, j), hi = lo, a = i, b = j
+    const fits = (i0, i1, j0, j1) => { let l = lo, h = hi; for (let u = i0; u <= i1; u++) for (let v = j0; v <= j1; v++) { const z = at(u, v); if (z === undefined) return false; l = Math.min(l, z); h = Math.max(h, z) } if (h - l > 1.2) return false; lo = l; hi = h; return true }
+    while (fits(i, a, b + 1, b + 1)) b++
+    while (fits(a + 1, a + 1, j, b)) a++
+    for (let u = i; u <= a; u++) for (let v = j; v <= b; v++) stuck.delete(u * 1e4 + v)
+    list.push({ x: (i + a) / 2 * S, y: (j + b) / 2 * S, ang: 0, hl: Math.max(.02, ((a - i + 1) * S) / 2 - .33), hw: Math.max(.02, ((b - j + 1) * S) / 2 - .33), top: hi + 2 })
+  }
+  return { list, n }
 }
 export { collect, Near }

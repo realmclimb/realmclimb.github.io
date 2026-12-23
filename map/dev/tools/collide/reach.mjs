@@ -5,14 +5,14 @@ export const steep = (w, x, y, h, swim) => !swim && h <= w.gridH(x, y) + .05 && 
 const S = .5, NX = 2400, NY = 2200, SWIM = 1.078
 
 export function settle(w, y) {   // 移動後落腳（和 step 的貼地、游泳同一套條件）
-  const P = w.P, g = w.heroFloor(P.X, P.Y, y + .05), ws = w.waterAt(P.X, P.Y)
+  w.P.vy = 0; const P = w.P, g = w.landingFloor(P.X, P.Y, y, w.heroFloor(P.X, P.Y, y + .05)), ws = w.waterAt(P.X, P.Y)
   P.swim = ws - g > (P.swim ? 1.028 : 1.108); P.y = P.swim ? Math.max(g, ws - SWIM) : g; P.onG = true; P.vy = 0
 }
 export function put(w, x, y, h, swim) { const P = w.P; P.X = x; P.Y = y; P.y = h; P.swim = !!swim; P.onG = true; P.vy = 0 }
 export function go(w, dx, dy) { const P = w.P, y = P.y; if (!w.tryMove(P.X + dx, P.Y + dy)) return false; settle(w, y); return true }
 
-// box：只走這個範圍；seeds：起點 [x,y,腳高]。回傳 Float32Array 平鋪的 x,y,腳高,旗標（1 游泳、2 陡坡深處，只是滑落途中經過，不量）
-export function reach(w, { seeds = [[470, 243, null]], box = [0, 0, 1200, 1100] } = {}) {
+// fall＝false：不算從陡坡上面滑下來才到得了的地方。box：只走這個範圍；seeds：起點 [x,y,腳高]。回傳 Float32Array 平鋪的 x,y,腳高,旗標（1 游泳、2 陡坡深處，只是滑落途中經過，不量）
+export function reach(w, { seeds = [[470, 243, null]], box = [0, 0, 1200, 1100], fall = true } = {}) {
   const first = new Int16Array(NX * NY).fill(-32768), more = new Map(), P = w.P
   let out = new Float32Array(4 << 16), far = new Uint8Array(1 << 16), len = 0, slip = 0
   const add = (i, j, y, swim) => {
@@ -33,7 +33,7 @@ export function reach(w, { seeds = [[470, 243, null]], box = [0, 0, 1200, 1100] 
       const k = Math.round(Y / S) * NX + Math.round(X / S), q = h * 5   // 隔壁同一層已經到過就不重走
       if (Math.abs(first[k] - q) < 4 || more.get(k)?.some(v => Math.abs(v - q) < 4)) continue
       put(w, x, y, h, s)
-      if (go(w, a * S / 2, b * S / 2) && go(w, a * S / 2, b * S / 2) && (slip * S <= SLIDE || P.y < h)) add(Math.round(X / S), Math.round(Y / S), P.y, P.swim)
+      if (go(w, a * S / 2, b * S / 2) && go(w, a * S / 2, b * S / 2) && (slip * S <= SLIDE || fall && P.y < h)) add(Math.round(X / S), Math.round(Y / S), P.y, P.swim)
     }
   }
   return out.slice(0, len)
