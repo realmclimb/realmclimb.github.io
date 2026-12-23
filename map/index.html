@@ -8483,7 +8483,7 @@ async function boardModels(n=0){try{if(!BWSEG.length)return
 }catch(e){console.log('boardwalk fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>boardModels(n+1),5000)}}
 async function canalModels(n=0){try{if(!CWSEG.length)return
  const lv=(await Promise.all(['CWC','CWCf','CWCf'].map(k=>loadGLB('m/'+k+'.json')))).map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:mPhong(me.material),loc:me.matrixWorld.clone()}})
- const up=new THREE.Vector3(0,1,0),q=new THREE.Quaternion(),TOP=4.86
+ const up=new THREE.Vector3(0,1,0),q=new THREE.Quaternion(),TOP=4.84
  const segs=CWSEG.map(c=>{const ux=Math.cos(c.ang),uz=-Math.sin(c.ang),sy=Math.max(.87,(c.top+Math.abs(c.d)*c.l/2-c.lo)/6.4)
   const M=new THREE.Matrix4().compose(new THREE.Vector3(0,-TOP*sy,0),q.setFromAxisAngle(up,c.ang+(c.face?0:Math.PI)),new THREE.Vector3(c.l/9.33,sy,.93))
   M.premultiply(new THREE.Matrix4().set(1,0,0,0, c.d*ux,1,c.d*uz,0, 0,0,1,0, 0,0,0,1)).premultiply(new THREE.Matrix4().setPosition(E(c.X,c.Y,c.top)))
@@ -11381,7 +11381,7 @@ function gateLayout(top){
  const arches=[-1,0,1].map(i=>({x:652+pitch*i,y:center,scale:[sx,sy,8.9],skew:0}))
  for(const side of[-1,1]){
   const R=gateRamp(side,top),m=(R.base-top)/18*side
-  arches.push({x:652+side*24.2,y:center-.012,scale:[12.6/1.9,sy,8.86],skew:0},{x:R.end+side*8.75,y:R.at(8.75)-.366*sy-.024,scale:[18.5/1.9,sy,8.82],skew:m})   // 模型的護欄比底座短一點：各節多疊 40 cm、略窄略低，接縫不露缺口也不閃
+  arches.push({x:652+side*24.2,y:center-.012,scale:[12.6/1.9,sy,8.86],skew:0},{x:R.end+side*8.75,y:R.at(8.75)-.366*sy+(side<0?.012:-.024),scale:[18.5/1.9,sy,8.82],skew:m})   // 模型的護欄比底座短一點：各節多疊 40 cm、略窄略低，接縫不露缺口也不閃
   for(const s of[-1,1])ends.push({x:R.end+side*8.4,s,dy:2.49,y:R.at(8.4)-1-2.3,scale:[19.2/1.901,4.6/1.044,4],mirror:(side<0)!==(s<0),skew:m})
  }
  return {ends,arches,
