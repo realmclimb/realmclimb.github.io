@@ -9828,9 +9828,9 @@ function batchOre(ore){
  }
 }
 // VN1 每顆大石頭一個盒子：左、下、後、右、上、前（公尺）
-const VEIN_BOX=[[-.63,.6,-.55,.75,1.55,.45],[.15,-.8,-.5,1.45,.95,.65],[-1.6,-.8,-.4,-.5,.7,.6],[-1.4,.55,-.4,-.55,1,.3],[.415,.585,-.355,1.16,1.1,.25],[-.95,-.3,.45,-.3,.28,.95],[-1.42,-.77,-.93,-.28,.86,-.08],[.24,-.78,-.92,1.36,.77,-.14],[-.69,-.8,-.95,.91,1.29,.39]];
+const VEIN_BOX=[[-.56,-.4,-.57,.63,1.63,.4],[-.03,-.4,-.86,.77,1.68,.03],[.31,-.4,-.4,1.36,1.11,.6],[-1.47,-.4,-.48,-.57,.81,.58],[-1.42,-.4,-.42,-.82,1.11,.03],[-.84,-.4,-.49,-.56,1.11,-.01],[-.79,-.4,.33,-.37,.29,.71],[1.05,-.4,.24,1.4,.32,.58],[1.24,-.4,-.63,1.69,.62,.07],[.87,-.4,-.34,1.17,1.18,-.03],[-1,-.4,-.96,.12,1.09,-.22],[.13,-.4,-1.06,1.07,.92,-.32],[-.26,-.4,-1.06,.3,.37,-.91],[-.68,-.4,-.22,.24,.8,.16]];
 // 暫用現行 VN1o 的五顆礦塊 N1～N5，每列順序同上。
-const ORE_BOX=[[-1.05,0.59,0.167,-0.57,0.81,0.412],[-0.3895,0.011,0.28,0.3033,0.599,0.74],[-0.2,0.59,0.285,0.2,0.78,0.545],[0.172,0.82,0.167,0.868,1.3,0.557],[0.8794,0.947,0.114,1.069,1.127,0.352]];
+const ORE_BOX=[[-.37,.01,-.02,.25,.64,.52],[.24,.86,.13,.81,1.39,.54],[-.99,.53,.03,-.55,.88,.32],[-.1,.58,.24,.24,.84,.48],[.77,1.01,.35,.99,1.24,.6],[-.61,.44,-.04,-.34,.7,.16],[.16,.81,.31,.33,.98,.51],[.23,.1,.48,.45,.29,.63],[-.44,.39,.12,-.3,.6,.28]];
 function veinBounds(site,turn,boxes){
  const m=site.matrixWorld.elements,c=Math.cos(turn),s=Math.sin(turn),out=[];
  for(const [x0,y0,z0,x1,y1,z1] of boxes){
@@ -9896,7 +9896,7 @@ async function veinModels(n=0){
   const {map,normalMap}=me.material;
   if(!map||!normalMap)throw Error(k+' 缺貼圖');
   for(const t of [map,normalMap]){t.encoding=THREE.LinearEncoding;t.needsUpdate=true}
-  const mat=new THREE.MeshPhongMaterial({map,normalMap,specular:i<3?0:0x59606a,shininess:i<3?0:26});
+  const mat=new THREE.MeshPhongMaterial({map,normalMap,specular:i<3?0:0x26292e,shininess:i<3?0:34});
   owned.add(mat);mat.normalScale.set(1,1);
   if(i<3)weatherFX?.ground(mat);
   return {g:me.geometry,mat,loc:me.matrixWorld.clone()}
@@ -10874,8 +10874,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=c99aabe3ec')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=87253af5ce'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=60d00f1bf8')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=a9cc34aff6'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
