@@ -25,6 +25,13 @@ test('模型檔大小與零件表一致，三級距離由近到遠', async () =>
   assert.equal(raw.length, verts * 20 + (last[3] + last[4]) * 2)
   const idx = new Uint16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length), verts * 20)
   for (const [n, , vn, i0, c] of parts) for (let i = i0; i < i0 + c; i++) assert.ok(idx[i] < vn, n)
+  assert.doesNotMatch(src, /cameraPosition(?!、|。| )[,)]/, 'MeshLambert 拿不到 cameraPosition')
+  const xyz = new Float32Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + verts * 12))
+  for (const [n, v0, vn] of parts.slice(0, 6)) {
+    let far = 0
+    for (let i = v0; i < v0 + vn; i++) far = Math.max(far, Math.hypot(xyz[i * 3], xyz[i * 3 + 2]))
+    assert.ok(far <= REACH['abc'.indexOf(n[0])], n + ' 外伸 ' + far)
+  }
   for (const r of Object.values(RANGE)) assert.ok(r[0] < r[1] && r[1] < r[2])
 })
 
@@ -45,6 +52,15 @@ test('關霧時眼前仍是近景模型；全圖俯瞰只排一次遠景，離�
   look(0, 8, 0, -100)
   fx.update(null, false, true)
   assert.ok(level(fx, 0) > 0 && level(fx, 1) > 0 && level(fx, 2) > 0)
+  const far = level(fx, 2)
+  fx.update(null, false, false)
+  fx.update(null, false, true)
+  assert.equal(level(fx, 2), far)
+  fx.quality('low'); fx.update(null, false, false)
+  const near = level(fx, 2)
+  fx.update(null, false, true)
+  assert.ok(level(fx, 2) > near, '鏡頭不動時切換霧效也要重算')
+  fx.quality('high')
   let calls = 0
   for (const m of fx.batches) { const f = m.setMatrixAt; m.setMatrixAt = function (...a) { calls++; return f.apply(this, a) } }
   fx.update(null, true, true)

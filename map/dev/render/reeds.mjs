@@ -2,8 +2,8 @@
 // 點位由 index.html 的 buildReeds 給；抓不到檔案時地圖保留原本的簡單蘆葦。
 const PARTS = [['a',0,736,0,2352],['b',736,1524,2352,4734],['c',2260,696,7086,2208],['af',2956,208,9294,504],['bf',3164,548,9798,1314],['cf',3712,264,11112,630],['ac',3976,8,11742,12],['bc',3984,8,11754,12],['cc',3992,8,11766,12]]
 const VERTS = 4000
-// 三種叢型在柱子高度內莖葉往外伸的距離（公尺，還沒乘大小）
-export const REACH = [0.62, 0.95, 0.85]
+// 三種叢型莖葉往外伸最遠的距離（公尺，還沒乘大小）；測試會和 reed.bin 核對
+export const REACH = [0.89, 1.41, 1.09]
 export const RANGE = { low: [10, 34, 130], mid: [16, 52, 190], high: [24, 80, 260], ultra: [32, 105, 330], extreme: [38, 125, 360] }
 
 // 排成一片一片的蘆葦床：雜訊高的地方當中心，周圍再長三到六叢；其餘水面只留零星幾叢。
@@ -54,11 +54,11 @@ export async function createReeds(T, scene, camera, points) {
     material.onBeforeCompile = (sh) => {
       sh.uniforms.uReedBy = uP
       sh.uniforms.uReedFade = fade
-      // 主角走過時往兩旁倒；風由天氣模組統一加
+      // 主角走過時往兩旁倒；風由天氣模組統一加。距離用相機空間算：這版 three 不會替這種材質更新 cameraPosition
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nuniform vec3 uReedBy;varying float vReedD;').replace('#include <begin_vertex>', `#include <begin_vertex>
       vReedD=0.;
       #ifdef USE_INSTANCING
-      {vec3 c=instanceMatrix[3].xyz;vReedD=distance(cameraPosition,c+vec3(0.,1.,0.));vec2 w=(instanceMatrix*vec4(transformed,1.)).xz-uReedBy.xz;float d=length(w),k=(1.-smoothstep(.25,1.15,d))*step(abs(c.y-uReedBy.y),3.);
+      {vec3 c=instanceMatrix[3].xyz;vReedD=length((viewMatrix*vec4(c+vec3(0.,1.,0.),1.)).xyz);vec2 w=(instanceMatrix*vec4(transformed,1.)).xz-uReedBy.xz;float d=length(w),k=(1.-smoothstep(.25,1.15,d))*step(abs(c.y-uReedBy.y),3.);
        vec2 o=w/max(d,.05)*k*.55*smoothstep(.1,1.2,transformed.y),X=instanceMatrix[0].xz,Z=instanceMatrix[2].xz;
        transformed.xz+=vec2(dot(o,X),dot(o,Z))/max(vec2(1e-4),vec2(dot(X,X),dot(Z,Z)));}
       #endif`)
@@ -94,7 +94,7 @@ export async function createReeds(T, scene, camera, points) {
   const box = new T.Sphere()
   if (items.length) new T.Box3().setFromPoints(items.map((i) => i.sphere.center)).getBoundingSphere(box)
   const fr = new T.Frustum(), vp = new T.Matrix4(), last = new T.Vector3(1e9, 0, 0), dir = new T.Vector3(), look = new T.Vector3()
-  let tier = '', stale = true, over = false, aspect = 0, scale = 0
+  let tier = '', stale = true, over = false, open = false, aspect = 0, scale = 0
   const put = (i, it) => batches[i].setMatrixAt(batches[i].count++, it.matrix)
   function send() { for (const m of batches) { m.visible = m.count > 0; if (m.visible) m.instanceMatrix.needsUpdate = true } }
   // 換級前後各多留 half 公尺兩級都畫；鏡頭每移動 2 公尺才重排，所以再多留 2 公尺
@@ -107,6 +107,7 @@ export async function createReeds(T, scene, camera, points) {
   // whole＝全圖俯瞰：進去時全部排成遠景一次，之後不再動；far＝不限遠近（關霧時），仍依距離分級
   function update(hero, whole = false, unlimited = false) {
     if (hero) uP.value.copy(hero)
+    if (unlimited !== open) { open = unlimited; stale = true }
     if (whole !== over) { over = whole; stale = true; fades() }
     if (over) {
       if (!stale) return
