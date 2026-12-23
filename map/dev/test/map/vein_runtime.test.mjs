@@ -47,3 +47,26 @@ for(const [i,k] of names.entries()){
  for(const o of f.VEINV)o.site.traverse(n=>{if(n.material===m)uses++})
  check(uses===7,'share '+k)
 }
+// 驗證每節八角在傾斜、旋轉和非整數縮放後仍被盒子包含。
+const collision=cut('// VN1 每顆大石頭','async function veinModels(')
+const grid=new Map()
+const col=new Function('COLS','CELL','PR',cut('function addCol(c)','function colCircle(')+collision+
+ ';return {veinBounds,veinOreCollision,VEIN_BOX,ORE_BOX}')(grid,8,.35)
+check(col.VEIN_BOX.length===9&&col.ORE_BOX.length,'box table')
+for(const angle of [-1.23,.68])for(const lean of [-.5,.4]){
+ const c=Math.cos(angle),s=Math.sin(angle),a=Math.cos(lean),b=Math.sin(lean)
+ const transform=(x,y,z)=>[8+.92*(c*x+s*(z*a+y*b)),16+.92*(s*x-c*(z*a+y*b)),4+.92*(a*y-b*z)]
+ const site={matrixWorld:{elements:[.92*c,0,-.92*s,0,.92*s*b,.92*a,.92*c*b,0,.92*s*a,-.92*b,.92*c*a,0,8-600,4,550-16,1]}}
+ const boxes=col.veinBounds(site,angle,[[-1,-1,-.7,1,1,.7]])
+ check(boxes.length===2,'tall split')
+ for(const [i,box] of boxes.entries())for(const x of [-1,1])for(const y of [i-1,i])for(const z of [-.7,.7]){
+  const [X,Y,h]=transform(x,y,z),dx=X-box.x,dy=Y-box.y
+  check(Math.abs(dx*c+dy*s)<=box.hl+1e-6&&Math.abs(dy*c-dx*s)<=box.hw+1e-6&&h>=box.bot-1e-6&&h<=box.top+1e-6,'corner escaped')
+ }
+ const o={oreBoxes:boxes}
+ col.veinOreCollision(o,true);col.veinOreCollision(o,true)
+ check(grid.size===4&&[...grid.values()].every(a=>a.length===2),'registered once')
+ col.veinOreCollision(o,false);check([...grid.values()].every(a=>!a.length),'empty collision')
+ col.veinOreCollision(o,true);check([...grid.values()].every(a=>a.length===2),'regrow collision')
+ col.veinOreCollision(o,false)
+}

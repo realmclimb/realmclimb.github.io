@@ -9821,6 +9821,43 @@ function batchOre(ore){
   const mesh=new THREE.Mesh(g,mat);mesh.castShadow=true;ore.add(mesh)
  }
 }
+// VN1 每顆大石頭一個盒子：左、下、後、右、上、前（公尺）
+const VEIN_BOX=[[-.63,.6,-.55,.75,1.55,.45],[.15,-.8,-.5,1.45,.95,.65],[-1.6,-.8,-.4,-.5,.7,.6],[-1.4,.55,-.4,-.55,1,.3],[.415,.585,-.355,1.16,1.1,.25],[-.95,-.3,.45,-.3,.28,.95],[-1.42,-.77,-.93,-.28,.86,-.08],[.24,-.78,-.92,1.36,.77,-.14],[-.69,-.8,-.95,.91,1.29,.39]];
+// 暫用現行 VN1o 的五顆礦塊 N1～N5，每列順序同上。
+const ORE_BOX=[[-1.05,0.59,0.167,-0.57,0.81,0.412],[-0.3895,0.011,0.28,0.3033,0.599,0.74],[-0.2,0.59,0.285,0.2,0.78,0.545],[0.172,0.82,0.167,0.868,1.3,0.557],[0.8794,0.947,0.114,1.069,1.127,0.352]];
+function veinBounds(site,turn,boxes){
+ const m=site.matrixWorld.elements,c=Math.cos(turn),s=Math.sin(turn),out=[];
+ for(const [x0,y0,z0,x1,y1,z1] of boxes){
+  const count=y1-y0>1?2:1;
+  for(let j=0;j<count;j++){
+   let left=Infinity,right=-Infinity,back=Infinity,front=-Infinity,bot=Infinity,top=-Infinity;
+   for(let i=0;i<8;i++){
+    const x=i&1?x1:x0,y=y0+(y1-y0)*(j+((i>>1)&1))/count,z=i&4?z1:z0;
+    const dx=m[0]*x+m[4]*y+m[8]*z,dy=-(m[2]*x+m[6]*y+m[10]*z),h=m[13]+m[1]*x+m[5]*y+m[9]*z;
+    const u=dx*c+dy*s,w=dy*c-dx*s;
+    left=Math.min(left,u);right=Math.max(right,u);back=Math.min(back,w);front=Math.max(front,w);
+    bot=Math.min(bot,h);top=Math.max(top,h)
+   }
+   const u=(left+right)/2,w=(back+front)/2;
+   out.push({x:600+m[12]+u*c-w*s,y:550-m[14]+u*s+w*c,c,s,hl:(right-left)/2,hw:(front-back)/2,bot,top})
+  }
+ }
+ return out
+}
+function veinOreCollision(o,on){
+ if(o.oreActive===on)return;
+ o.oreActive=on;
+ for(const box of o.oreBoxes){
+  if(on){addCol(box);continue}
+  // 只從 addCol 登記的格子移除同一物件，保留岩體與共用格內的其他障礙。
+  const r=PR+Math.hypot(box.hl,box.hw);
+  for(let i=Math.floor((box.x-r)/CELL);i<=Math.floor((box.x+r)/CELL);i++)
+   for(let j=Math.floor((box.y-r)/CELL);j<=Math.floor((box.y+r)/CELL);j++){
+    const list=COLS.get(i*1000+j),at=list?.indexOf(box);
+    if(at>=0)list.splice(at,1)
+   }
+ }
+}
 function veinBuild(v,i){const R=veinRnd(9173+i*7919),g=gridH(v.X,v.Y),f=v.face,e=1.2;
  const drop=(gridH(v.X-Math.sin(f)*e,v.Y-Math.cos(f)*e)-gridH(v.X+Math.sin(f)*e,v.Y+Math.cos(f)*e))/(2*e);   // 朝溪心方向每公尺降多少
  const root=new THREE.Group();root.position.copy(E(v.X,v.Y,g-.22));root.rotation.y=Math.PI-f;
@@ -9834,11 +9871,8 @@ function veinBuild(v,i){const R=veinRnd(9173+i*7919),g=gridH(v.X,v.Y),f=v.face,e
  batchOre(ore);
  // 12-23 換成照製作人定稿建的 VN1（岩體）＋VN1o（礦脈，採空就藏起來）；上面是載不到時的簡單版。礦面朝崖頂，玩家站的那側
  const size=.86+R()*.1,turn=Math.PI-f+Math.PI+(R()-.5)*.35,lean=-Math.atan(drop)*.85,site=new THREE.Group();site.position.copy(E(v.X,v.Y,g-.05));site.rotation.order='YXZ';site.rotation.y=turn;site.rotation.x=lean;site.scale.setScalar(size);site.updateMatrixWorld(true);
- const at=new THREE.Vector3(),lo=new THREE.Vector3();
- for(const[x0,y0,z0,x1,y1,z1]of VEIN_BOX){at.set((x0+x1)/2,y1,(z0+z1)/2).applyMatrix4(site.matrixWorld);lo.set((x0+x1)/2,y0,(z0+z1)/2).applyMatrix4(site.matrixWorld);colBox(at.x+600,550-at.z,turn,(x1-x0)/2*size*.93,(z1-z0)/2*size*.93,at.y-.03,lo.y)}
- const o={v,root,ore,site,ready:true,grow:1,txt:'',near:false};VEINV.push(o);scene.add(root);return o}
-// VN1 每顆大石頭一個盒子：左、下、後、右、上、前（公尺）
-const VEIN_BOX=[[-.63,.6,-.55,.75,1.55,.45],[.15,-.8,-.5,1.45,.95,.65],[-1.6,-.8,-.4,-.5,.7,.6],[-1.4,.55,-.4,-.55,1,.3],[.415,.585,-.355,1.16,1.1,.25],[-.95,-.3,.45,-.3,.28,.95],[-1.42,-.77,-.93,-.28,.86,-.08],[.24,-.78,-.92,1.36,.77,-.14],[-.69,-.8,-.95,.91,1.29,.39]];
+ for(const box of veinBounds(site,turn,VEIN_BOX))addCol(box);
+ const o={v,root,ore,site,oreBoxes:veinBounds(site,turn,ORE_BOX),ready:true,grow:1,txt:'',near:false};VEINV.push(o);scene.add(root);return o}
 async function veinModels(n=0){try{
  const parts=await Promise.all(['VN1n','VN1','VN1f','VN1on','VN1o','VN1of'].map((k,i)=>gate(async()=>{
   const file='m/'+k+'.json',res=await asset(file);
@@ -9900,7 +9934,7 @@ function mineTick(dt){if(!MINE)return;
  mineT+=dt;if(mineT>=.25){const t0=mineT;mineT=0;const tool=INV&&INV.count(MINEM.TOOL)>0;
   for(const o of VEINV){const v=o.v,rd=MINE.ready(v.id),d=Math.hypot(v.X-P.X,v.Y-P.Y);
    if(rd&&!o.ready&&d<70){dust(E(v.X,v.Y,gridH(v.X,v.Y)+.3),6,.4,1.6,.8,0x9a8c7c,1.4,.45);o.grow=0}
-   o.ready=rd;const near=d<14;
+   veinOreCollision(o,rd);o.ready=rd;const near=d<14;
    if(near){const t=MINEM.promptText({hasTool:tool,left:MINE.left(v.id)});if(t!==o.txt||!o.near){o.txt=t;window.__demo.addInteract('mine:'+v.id,v.X,v.Y,t,MINEM.REACH)}}
    else if(o.near)window.__demo.removeInteract('mine:'+v.id);o.near=near}
   ORE_RUST.emissiveIntensity=ORE_IRON.emissiveIntensity=.38+.18*Math.sin(performance.now()/420)}   // 礦粒微微發亮，遠遠看得出來
@@ -9922,7 +9956,7 @@ function mineTick(dt){if(!MINE)return;
   if(!rca('mine/hit',.95,.94+Math.random()*.12))sfx('armor',.45,1.3)}
  if(SHOP)SHOP.castBar('敲礦　'+Math.max(0,MINEM.MINE_T-MN.t).toFixed(1)+' 秒',Math.min(1,MN.t/MINEM.MINE_T));
  if(MN.t<MINEM.MINE_T)return;
- mineStop('');const n=MINE.take(v.id);if(!n)return;const got=INV.gain(0,[[MINEM.ORE,n]]),k=got.length?got[0][1]:0;o.ready=false;o.grow=0;o.ore.visible=false;
+ mineStop('');const n=MINE.take(v.id);if(!n)return;const got=INV.gain(0,[[MINEM.ORE,n]]),k=got.length?got[0][1]:0;veinOreCollision(o,false);o.ready=false;o.grow=0;o.ore.visible=false;
  const nm='鐵礦石';dmgNum(E(v.X,v.Y,gridH(v.X,v.Y)+1.5),'＋'+nm+(k>1?'×'+k:'')+(n>1?'（大塊）':''),'loot');if(SHOP)SHOP.feed(nm+' ×'+k+(n>1?'（敲到大塊）':''));
  if(!rca('mine',1))sfx('perfect',.3)}
 // 敲礦動作：直劈片段，每下 1 秒（0～0.45 舉起、劈下，0.45 劈中，0.45～0.7 收勢，0.7～1 倒回去舉起）
@@ -9937,7 +9971,7 @@ async function cloakInit(){try{const M=await import('./dev/game/cloak_wear.mjs')
  if(fit&&!scene.userData.pre.includes(CLOAKW.render))scene.userData.pre.push(CLOAKW.render);
  setInterval(()=>{syncWear();const S=CCH&&heroRoot&&heroRoot===CCH.root()&&CCH.api.S;if(!S)return;CLOAKW.apply(heroRoot,S.sex,window.__inv?.INV?.P.cloak==='cloak_wolf',CCH.api.C.hairId===14&&CCH.api.C.hairObj?.userData.sway?CCH.api.C.hairObj:null)},400)}catch(e){console.log('cloak init fail',e&&e.message)}}
 async function mineInit(cid){try{MINEM=await import('./dev/game/mining.mjs');BEASTL=null;MINE=MINEM.createMining({store:progressStore,key:MINEM.KEY+'_'+cid});MINEM.VEINS.forEach(veinBuild);
- for(const o of VEINV){o.ready=MINE.ready(o.v.id);o.grow=o.ready?1:0;o.ore.visible=o.ready}
+ for(const o of VEINV){o.ready=MINE.ready(o.v.id);o.grow=o.ready?1:0;o.ore.visible=o.ready;veinOreCollision(o,o.ready)}
  window.__mine={M:MINE,MN,VEINV,start:id=>{const o=veinOf(id);if(o)mineStart(o)}};veinModels();console.log('mine ok')}catch(e){console.log('mine init fail',e&&e.message)}}
 addEventListener('rc:interact',e=>{const id=String(e.detail&&e.detail.id||'');if(!id.startsWith('mine:'))return;const o=veinOf(id.slice(5));if(o)mineStart(o)});
 // 小地圖、大地圖的礦區圖示（礦區裡還有可敲的礦脈才上色，敲空了變灰）
