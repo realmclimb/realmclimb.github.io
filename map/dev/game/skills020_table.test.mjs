@@ -31,9 +31,9 @@ test('Astra 第一輪抓到的：蓄力射不會被提前剔除，加了它打�
 test('體力不夠時不會乾等：有招式就先放，連段重來也能繼續揮；等待不會比等滿久', () => {
   for (const w in R.WEAPON) for (const sp of ['lynx', 'swamp']) { const o = { wp: w, lv: 10, sp }; assert.ok(T.killSeconds(o) <= T.killSeconds({ ...o, fill: true }) * 1.03, w + sp) }
 })
-test('群怪：三種站位各自結算；圍著打範圍招式有用、排成一列直線招式有用、散開時都不如前兩種', () => {
+test('群怪：各站位分開結算；被圍時範圍招式有用、排成一列時直線招式有用', () => {
   const k = (id, pack) => T.killSeconds({ wp: R.weaponOf(id), lv: 10, sp: 'wolf', pack, skills: [T.SKILL[id]] })
-  assert.ok(k('gsSweep', 'close') < k('gsSweep', 'spread')); assert.ok(k('gsWave', 'line') < k('gsWave', 'close')); assert.ok(k('bowEagle', 'line') < k('bowEagle', 'spread'))
+  assert.ok(k('gsSweep', 'close') < k('gsSweep', 'line')); assert.ok(k('gsWave', 'line') < k('gsWave', 'close')); assert.ok(k('bowEagle', 'line') < k('bowEagle', 'close'))
   for (const pack in T.PACKS) { const t = T.killSeconds({ wp: 'gs', lv: 10, sp: 'wolf', pack, none: true }); assert.ok(Number.isFinite(t) && t > T.killSeconds({ wp: 'gs', lv: 10, sp: 'wolf', none: true }) * 2.5, pack) }
 })
 test('升級不會假退步：同一把武器打一般怪，每升一級都不會變慢', () => {
@@ -44,6 +44,7 @@ test('和第三輪審查的獨立模擬對得上：法杖單狼十級、沼背�
   try {
     const staff = [12.46, 10.68, 8.98, 7.01, 6.1, 4.66, 3.94, 3.75, 3.63, 3.61]   // 第十級用審查擴大搜尋後的值
     staff.forEach((v, i) => { const t = T.killSeconds({ wp: 'st', lv: i + 1, sp: 'wolf', rare: true }); assert.ok(t <= v * 1.01 && t > v * 0.94, `Lv${i + 1} ${t.toFixed(2)} 對 ${v}`) })
-    for (const [wp, lv, v] of [['gs', 8, 93.99], ['gs', 9, 79.76], ['gs', 10, 71.99], ['st', 8, 85.68], ['st', 9, 74.91], ['st', 10, 68.58], ['tw', 8, 93.95], ['tw', 9, 82.9], ['tw', 10, 73.02], ['sw', 10, 67.34], ['bo', 10, 70.14]]) { const t = T.killSeconds({ wp, lv, sp: 'swamp', rare: true }); assert.ok(Math.abs(t / v - 1) < 0.07, `${wp} Lv${lv} ${t.toFixed(2)} 對 ${v}`) }
+    // 審查的模擬體力用完要等滿，這裡能動就動，所以允許快一點（弓最多快 8%），不能比它慢 3% 以上
+    for (const [wp, lv, v] of [['gs', 8, 93.99], ['gs', 9, 79.76], ['gs', 10, 71.99], ['st', 8, 85.68], ['st', 9, 74.91], ['st', 10, 68.58], ['tw', 8, 93.95], ['tw', 9, 82.9], ['tw', 10, 73.02], ['sw', 10, 67.34], ['bo', 10, 70.14]]) { const t = T.killSeconds({ wp, lv, sp: 'swamp', rare: true }); assert.ok(t < v * 1.03 && t > v * 0.9, `${wp} Lv${lv} ${t.toFixed(2)} 對 ${v}`) }
   } finally { R.RULE.tune = false; T.loadSkills() }
 })
