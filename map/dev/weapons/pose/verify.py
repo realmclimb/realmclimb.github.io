@@ -17,9 +17,10 @@ def tell(what, limit, unit, v, use):
     print(f'{what}：最大 {k:.1f} {unit}（上限 {limit}）', '合格' if not by else '超標 ' + '；'.join(f'{a}/{b} {len(l)} 格，最大 {max(l)[0]}@{max(l)[1]}' for (a, b), l in by.items()))
     if by: bad.append(what)
 rot = lambda X: X[:, :3, :3] / np.linalg.norm(X[:, :3, :3], axis=1, keepdims=True); C = rot(M[:, ix['Spine2']]).transpose(0, 2, 1); print('==', name, n, '格')
-use = ~warm & ~join & (dt > .012)
+use = ~warm & ~join & (dt > .012); prog = np.array([t[3] for t in tags])
 for k, X in [('左手', M[:, ix['LeftHand']]), ('右手', M[:, ix['RightHand']])] + [({'sword': '劍', 'shield': '盾', 'staff': '法杖', 'bow': '弓', 'bag': '箭袋'}.get(g, g), M[:, nb + i]) for i, g in enumerate(gear) if g != 'arrow']:
-    L = C @ rot(X); a = np.zeros(n); a[1:] = np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', L[1:], L[:-1]) - 1) / 2, -1, 1))); tell(k + '單格轉角', TURN, '度', a / np.maximum(1, dt * 60), use)
+    L = C @ rot(X); held = use if k not in ('左手', '右手') else use & (prog > 0); a = np.zeros(n); a[1:] = np.degrees(np.arccos(np.clip((np.einsum('nij,nij->n', L[1:], L[:-1]) - 1) / 2, -1, 1))); tell(k + '單格轉角', TURN, '度', a / np.maximum(1, dt * 60), held)
+    if k in ('左手', '右手') and (a * (use & (prog == 0))).max() > TURN: print(f'  （武器收著、手空著時是主角原動作，另列不計：{k}最大 {(a * (use & (prog == 0))).max():.1f} 度）')
 grip = rest[:, :2]
 if name[:2] == 'st':
     S = M[:, nb]; H = M[:, ix['LeftHand']]; p = H[:, :3, 3] + rot(H) @ PALM; off = np.linalg.norm(np.cross(p - S[:, :3, 3], S[:, :3, 2]), axis=1) * 100; tell('左手握緊時掌心離杖軸', OFF, '公分', off, ~warm & (grip[:, 0] > .9))
