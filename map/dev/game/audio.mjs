@@ -284,6 +284,8 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     town: { file: '~/bgm/town_ember_harbor_full.mp3', gain: 0.89, title: 'Lanterns and Market Voices' },
     // 12-23 22:02 艾柏城（夜晚）：製作人 Suno，181 秒。遊戲時間入夜到黎明前，人在城裡時換成這首
     town_night: { file: '~/bgm/town_night_full.mp3', gain: 0.89, title: 'Harbor Lamps After Dark' },
+    // 12-23 22:12 瑞德灣・霍姆洲（蘆葦濕地與河中小島，第三幕主場）：製作人 Suno，204 秒
+    reed: { file: '~/bgm/act3_reed_bay_full.mp3', gain: 1, title: 'Where the Reeds Remember' },
     // 戰鬥曲（一般野獸）＝Fangs in the Grass
     battle: { file: '~/bgm/battle_fangs_in_the_grass_full.mp3', gain: 1, title: 'Fangs in the Tall Grass' },
     // 12-17 21:00 第二首一般戰鬥曲 Steel and Wildblood（製作人 Suno，68 秒，第一秒就進入戰鬥節奏、起伏平穩、最後一記重擊收尾）
@@ -313,7 +315,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   const ZONE_MUSIC = {
     艾柏城: 'town',
     薩洛坡: 'salo', '葛雷高地・惠斯崖': 'salo', 邊界山: 'salo', 法倫谷: 'salo', 界門谷: 'salo', 迷斯林: 'salo',
-    梅朵原: 'meadow', 波默園: 'east', 克雷渡: 'east', '瑞德灣・霍姆洲': 'meadow',
+    梅朵原: 'meadow', 波默園: 'east', 克雷渡: 'east', '瑞德灣・霍姆洲': 'reed',
     諾德水道: 'meadow', 貝洛池: 'meadow', 河口: 'meadow', 艾柏環道: 'meadow',
     艾柏河: null,
   }
@@ -382,7 +384,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   async function prefetchMusic(first) {
     if (prefetching) return
     prefetching = true
-    const order = [first, 'battle', 'battle2', 'elite', 'town', 'town_night', 'meadow', 'east', 'salo', 'laite', 'gate', 'ending']
+    const order = [first, 'battle', 'battle2', 'elite', 'town', 'town_night', 'meadow', 'east', 'reed', 'salo', 'laite', 'gate', 'ending']
     for (const k of [...new Set(order)]) {
       const f = MAP_TRACKS[k]?.file
       if (!f) continue
