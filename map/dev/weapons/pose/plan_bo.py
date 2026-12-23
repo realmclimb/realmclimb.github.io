@@ -159,7 +159,7 @@ RECOIL = [(u, (x, -.1 - (x - .04) * .3, z), (-.75, .64, .06), (.05, 0, 1)) for u
 GUARD = [(0, (.04, -.09, .41), (-.75, .64, .06), (.05, 0, 1)), (1, (.04, -.09, .41), (-.75, .64, .06), (.05, 0, 1))]
 HOLD_ = [(0, (.27, -.28, .16), (-.1, .72, .68), (.15, -.65, .72)), (1, (.27, -.28, .16), (-.1, .72, .68), (.15, -.65, .72))]
 HURT = [(u, (.35, -.27, .2), (.45, .56, .7), (.1, -.7, .7)) for u in (0, 1)]      # 受擊彎腰時弓離身體遠一點
-TUCK = [HOLD_[0], (.13, (.16, .1, .33), (-.82, -.41, .41), (.53, -.23, .82)), (1, (.16, .1, .33), (-.82, -.41, .41), (.53, -.23, .82))]      # 起身時腿還彎著，弓留在身前，等接到下一個動作才放下。翻滾：弓橫抱在臉前，整圈不碰地、不碰膝蓋
+TUCK = [HOLD_[0], (.13, (.16, .1, .33), (-.95, .0, .3), (.3, -.15, .94)), (.72, (.16, .1, .33), (-.95, .05, .3), (.3, -.15, .94)), (1, (.13, .02, .36), (-.91, .36, .2), (.17, -.12, .98))]      # 起身時腿還彎著，弓留在身前，等接到下一個動作才放下。翻滾：弓橫抱在臉前，整圈不碰地、不碰膝蓋
 
 
 def other(kit, key, clip, F, base):
@@ -168,11 +168,12 @@ def other(kit, key, clip, F, base):
         base = [angles(W, kit.sex) for W in F]
         def frame(i):
             W = F[i]; u = i / n; T = np.eye(3) if 'Block' in clip else turn(W['Spine2']); c = (W['LeftArm'][:3, 3] + W['RightArm'][:3, 3]) / 2; f = lambda j: way([(k[0], k[j]) for k in keys], u); return mat(T @ around(f(2), f(3)), c + T @ f(1))
-        B = [frame(i) for i in range(n + 1)]
-        L_, e = trail(kit, F, 'L', lambda i: Goal(body(F[i], .02).c).at(PALM, B[i][:3, 3], 2.5).aim(G[:3, 1], B[i][:3, 1], .5).aim(G[:3, 2], B[i][:3, 2], .25).fore(4), LARM, limit={**SHO, **WRIST}, keep=.02, loop=loop); L_ = nudge_left(kit, F, flat(F, L_, 'L', kit.sex, 3, loop, WRIST), loop); L_ = flat(F, L_, 'L', kit.sex, 4, False, WRIST) if clip in SWAT else L_
+        B = [frame(i) for i in range(n + 1)]; LOW = {'a': (-45, 80), 'p': (-15, 95)} if clip == 'Dodge_Forward' else {}      # 翻滾時手肘朝下，和待機同一種擺法，起身時弓不會繞一大圈
+        L_, e = trail(kit, F, 'L', lambda i: Goal(body(F[i], .02).c).at(PALM, B[i][:3, 3], 2.5).aim(G[:3, 1], B[i][:3, 1], .5).aim(G[:3, 2], B[i][:3, 2], .25).fore(4), LARM, limit={**SHO, **WRIST, **LOW}, keep=.02, loop=loop); L_ = nudge_left(kit, F, flat(F, L_, 'L', kit.sex, 3, loop, WRIST), loop); L_ = flat(F, L_, 'L', kit.sex, 4, False, WRIST) if clip in SWAT else L_
         near_side = clip in SWAT or clip in ('Sword_Block', 'Sword_BlockHit')
-        if near_side:      # 右手握著一枝箭收在右肋旁
-            def rest(i): W = F[i]; T = np.eye(3) if 'Block' in clip else turn(W['Spine2']); c = (W['LeftArm'][:3, 3] + W['RightArm'][:3, 3]) / 2; return Goal(body(W, .03).c).at(HOOK, c + T @ (V3(-.12, -.22, .2) if 'Block' in clip else V3(-.22, -.2, .14)), 2.5).aim((0, 1, 0), T @ nz(V3(.4, .12, .9)), .3).aim((0, 0, 1), T @ nz(V3(-.2, .9, .3)), .2).fore(4)
+        fold = clip == 'Dodge_Forward'      # 翻滾：右手也收在右肋前，不和弓打結
+        if near_side or fold:      # 右手握著一枝箭收在右肋旁
+            def rest(i): W = F[i]; T = np.eye(3) if 'Block' in clip else turn(W['Spine2']); c = (W['LeftArm'][:3, 3] + W['RightArm'][:3, 3]) / 2; return Goal(body(W, .03).c).at(HOOK, c + T @ (V3(-.12, -.22, .2) if 'Block' in clip else V3(-.13, -.2, .17) if fold else V3(-.22, -.2, .14)), 2.5).aim((0, 1, 0), T @ nz(V3(.4, .12, .9)), .3).aim((0, 0, 1), T @ nz(V3(-.2, .9, .3)), .2).fore(4)
             R_, f = trail(kit, F, 'R', rest, RARM, limit={**SHO, **WRIST}, keep=.02, loop=loop); R_ = flat(F, R_, 'R', kit.sex, 2, loop, WRIST)
         else:
             lim = {**SHO, **WRIST}; R_ = flat(F, mind_bag(kit, F, straight(kit, F, base, 'R', clip, keep=.03)[0], loop), 'R', kit.sex, 1, loop, WRIST)

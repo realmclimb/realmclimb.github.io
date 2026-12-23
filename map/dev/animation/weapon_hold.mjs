@@ -96,7 +96,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
         if (want.angleTo(none) > ASIDE) want.slerp(none, 1 - ASIDE / want.angleTo(none))
       }
       if (fresh) aside[i].copy(want)
-      else aside[i].rotateTowards(want, aside[i].angleTo(none) - want.angleTo(none) > 0.8 * aside[i].angleTo(want) ? RELAX * dt : (clip.gear[i] === 'sword' ? 0.6 : clip.gear[i] === 'bow' ? 1.3 : clip.gear[i] === 'arrow' ? 0.6 : 1) * HASTE * dt) // 讓開要快、收回要慢，才不會一格讓一格放地抖
+      else aside[i].rotateTowards(want, aside[i].angleTo(none) - want.angleTo(none) > 0.8 * aside[i].angleTo(want) ? RELAX * dt : (clip.gear[i] === 'sword' ? 0.6 : clip.gear[i] === 'bow' ? 1.3 : clip.gear[i] === 'arrow' ? 0.6 : clip.gear[i] === 'shield' ? 0.8 : 1) * HASTE * dt) // 讓開要快、收回要慢，才不會一格讓一格放地抖
       if (!g.on || aside[i].angleTo(none) < 1e-4) return
       gear.forEach((o, j) => { if (o.on === g.on) rel[j].copy(wrist.matrixWorld).invert().multiply(o.o.matrixWorld) })
       arm.getWorldQuaternion(q).premultiply(aside[i]); arm.quaternion.copy(arm.parent.getWorldQuaternion(par).invert().multiply(q)); arm.updateWorldMatrix(false, true)

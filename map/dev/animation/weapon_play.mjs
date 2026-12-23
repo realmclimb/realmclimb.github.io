@@ -214,7 +214,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         age = 0
         fade = calm(id) && (touch ? old !== 'draw' : calm(old)) ? SETTLE : pair && p === 1 && !swing(id) ? HEAVY : FADE
         if (key === 'draw') fade = FADE
-        else if (touch && !calm(id)) fade = /A1$|Slice/.test(id) ? 0.15 : /HV|JUMP|JUDGE/.test(id) ? 0.29 : /A[23]$|Block/.test(id) ? 0.25 : 0.2 // 第一刀、橫斜斬離命中不到 0.19 秒，其餘 0.21 秒以上：多給一點時間，切進來時手不會甩過去
+        else if (touch && !calm(id)) fade = /A1$|Slice/.test(id) ? 0.15 : /HV|JUMP|JUDGE/.test(id) ? 0.29 : /A[23]$|Block/.test(id) ? 0.25 : 0.225 // 第一刀、橫斜斬離命中不到 0.19 秒，其餘 0.21 秒以上：多給一點時間，切進來時手不會甩過去
         // 兩手都握著的交接：從上一格實際的姿勢直接追向正在動的目標，不會選到相反的轉向；刀刃接觸前追完
         chase = pair && !under && !!key && key !== 'draw' && old !== 'draw' && !/^(alt|lift)/.test(key + old) && close.every((v) => v > 0.99)
         rush = chase && !spent && id === 'up:MH_A1' && /^(up:MH_RUN|pivot)$/.test(old) && before >= 0.75 ? before : 0
@@ -227,6 +227,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
           if (id === 'pivot' && !homing && !bridge && calm(old)) fade = 0.16
           if (!rush && !bridge && !homing) way = survey(key, u + (id === 'pivot' ? 0.1 : calm(id) ? 0 : (((action?.timeScale ?? 1) * fade) / span)))
         }
+        else if (touch && swing(old || '') && calm(id)) fade = 0.26 // 收招回架勢、起步：手從箭袋或揮到底的位置回來，不急
         else if (touch && /Dodge/.test(old) && calm(id)) fade = 0.3 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
         const du = move ?? (id === 'draw' ? 0 : ((action?.timeScale ?? 1) * dt) / span)
