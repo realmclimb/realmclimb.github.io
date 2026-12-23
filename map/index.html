@@ -8827,7 +8827,7 @@ async function placeModels(){
     syncMailBoat=()=>{const h=fl();r.root.position.y=h;if(foot)foot.base=h;if(slot)slot.y=h}
    }}
   // 12-23 小舢舨 P16（製作人 Meshy 建模，全長 4.2 m、吃水 0.3 m）：城碼頭外側、克雷渡、第七盞燈西岸、蘆葦渡棧道旁。漲退潮跟著水面，水淺就擱在岸灘上
-  {const boats=[[645.4,205.6,.04],[694.6,448.5,1.35],[640.6,651.6,1.5],[834.2,652.4,.12]].map(([X,Y,rot])=>{const fl=()=>Math.max(waterAt(X,Y)-.3,gridH(X,Y)-.05),r=PM('P16',{X,Y,rot,s:4.2/1.9,y:fl(),cg:null,col:null},15,60,140);if(!r)return null;
+  {const boats=[[645.4,205.6,.04],[694.6,448.5,1.35],[640.6,651.6,1.5],[834.2,652.4,.12]].map(([X,Y,rot])=>{const fl=()=>Math.max(waterAt(X,Y)-.3,gridH(X,Y)-.05),r=PM('P16',{X,Y,rot,s:4.2/1.9,y:fl(),cg:null,col:null,lod:got.P16&&[[got.P16,0],[got.P16f||got.P16,45],[null,160]]});if(!r)return null;
     addCol({x:X,y:Y,c:Math.cos(rot),s:Math.sin(rot),hl:1.95,hw:.7,top:Math.max(waterAt(X,Y),gridH(X,Y))+2.4});const foot=FOOT.find(o=>o.root===r.root);return()=>{const h=fl();r.root.position.y=h;if(foot)foot.base=h}}).filter(Boolean),mail=syncMailBoat;
    syncMailBoat=()=>{mail?.();for(const f of boats)f()}}
   // 12-11 A13 外牆樓梯：P28 樓梯段 8 段，沿西牆往北爬到西北角平台，轉向沿背牆往東爬到頂平台，再走木板跨過屋簷進欄杆缺口
