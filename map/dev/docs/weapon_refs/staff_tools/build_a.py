@@ -7,7 +7,7 @@ img=cv2.imread('/dev/shm/staff/L.png');img=cv2.bilateralFilter(img,7,16,2.2);m0=
 m0=nd.binary_opening(m0,iterations=1)
 H,W=m0.shape
 lab,n=nd.label(m0);m0=lab==np.argmax(np.bincount(lab.ravel())[1:])+1
-wood=m0.copy();wood[79:226,132:198]=0;wood=nd.binary_fill_holes(wood);wood[953:]=0
+cry=np.zeros_like(m0);cry[79:130,150:184]=1;cry[130:206,134:194]=1;cry[206:226,150:177]=1;wood=m0&~cry;lb,_n=nd.label(wood);wood=lb==np.argmax(np.bincount(lb.ravel())[1:])+1;wood=nd.binary_fill_holes(wood);wood[953:]=0
 yy=np.arange(H);rows={}
 def span(y):
     x=np.where(m0[y])[0];return (x[0]+x[-1]+1)/2,(x[-1]-x[0]+1)/2
@@ -21,7 +21,7 @@ def fill(tex,ok):
     i=nd.distance_transform_edt(~ok,return_distances=False,return_indices=True);return tex[i[0],i[1]]
 inner=nd.binary_erosion(wood,iterations=3);inner[485:640]=0
 woodtex=fill(img,inner);woodtex=np.where(inner[...,None],img,cv2.GaussianBlur(woodtex,(0,0),1.2))
-metal=m0.copy();metal[:486]=0;metal[79:226,132:198]=m0[79:226,132:198]
+metal=m0.copy();metal[:486]=0;metal|=m0&cry
 lab,n=nd.label(m0[79:226,132:198]);
 mi=nd.binary_erosion(metal,iterations=2);metaltex=fill(img,mi);metaltex=np.where(mi[...,None],img,cv2.GaussianBlur(metaltex,(0,0),1.))
 atlas=np.hstack([woodtex,metaltex]).astype(np.uint8);atlas=cv2.resize(atlas,None,fx=3,fy=3,interpolation=cv2.INTER_LANCZOS4)

@@ -47,8 +47,8 @@ Q=[];Fc=[];T=[]
 for a,b_ in zip(ring[:-1],ring[1:]):
     for i in range(nf):
         k=len(Q);q=[a[i],b_[i],b_[(i+1)%nf],a[(i+1)%nf]];Q+=q;Fc.append([k,k+1,k+2,k+3])
-        up=[(152,162,146,170),(161,171,150,176),(173,184,152,172)][(i+(a is ring[0]))%3] if a is not ring[1] and a is not ring[2] else [(150,161,183,205),(163,172,184,206),(141,151,181,193)][i%3]
-        if a is ring[1]:up=[(152,161,148,171),(172,183,153,172),(145,151,158,174)][i%3]
+        up=[(153,161,156,170),(161,171,156,175),(173,182,158,172)][(i+(a is ring[0]))%3] if a is not ring[1] and a is not ring[2] else [(150,161,183,205),(163,172,184,206),(141,151,181,193)][i%3]
+        if a is ring[1]:up=[(153,161,156,171),(172,181,158,172),(146,151,163,174)][i%3]
         T+=[(up[0]+1,up[2]),(up[0],up[3]),(up[1],up[3]),(up[1]-1,up[2])]
 Q=[(p[0],p[1],p[2]+dz) for p in Q];add(Q,Fc,T,False,1,'crystal')
 def tube(C,r,closed=False,ns=12,uvc=None,name='tube'):
