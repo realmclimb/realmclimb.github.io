@@ -1,5 +1,7 @@
 # 預覽網址：把指定分支（例如畫質大改 astra-t188）部署到 https://preview.realmclimb.pages.dev/，正式網址不受影響。
-# 用法：Actions → Deploy preview (Cloudflare Pages) → Run workflow，ref 填分支名稱。
+# 用法：Actions → Deploy preview (Cloudflare Pages) → Run workflow，ref 填分支名稱，site 選放哪裡：
+#   preview＝給製作人驗收的 https://preview.realmclimb.pages.dev/（兩輪審查都過才放）
+#   check＝內部檢查用的 https://check.realmclimb.pages.dev/
 # 只讀 CLOUDFLARE_PAGES_TOKEN（只有 Cloudflare Pages 編輯權限）與 CLOUDFLARE_ACCOUNT_ID。
 name: Deploy preview (Cloudflare Pages)
 
@@ -10,12 +12,17 @@ on:
         description: '要預覽的分支'
         required: true
         default: 'astra-t188'
+      site:
+        description: '放到哪個網址'
+        type: choice
+        options: [preview, check]
+        default: preview
 
 permissions:
   contents: read
 
 concurrency:
-  group: cloudflare-preview
+  group: cloudflare-preview-${{ inputs.site }}
   cancel-in-progress: true
 
 jobs:
@@ -23,6 +30,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
+      - name: 只准放預覽或內部檢查
+        env:
+          SITE: ${{ inputs.site }}
+        run: '[ "$SITE" = preview ] || [ "$SITE" = check ]'
+
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
@@ -46,4 +58,4 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_PAGES_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           wranglerVersion: '4'
-          command: pages deploy _site --project-name=realmclimb --branch=preview --commit-dirty=true
+          command: pages deploy _site --project-name=realmclimb --branch=${{ inputs.site }} --commit-dirty=true
