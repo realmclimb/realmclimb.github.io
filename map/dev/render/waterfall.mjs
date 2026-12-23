@@ -31,6 +31,16 @@ export function trace(ground, surface, o, speed, lift) {
   }
   return out
 }
+// 半腰的石台本來是一條平線，水落上去像被橫切一刀。台面加高低不一的石塊、台口前後參差，水才會一股一股翻下去
+export function ledge(ground) {
+  return (x, y) => {
+    const h = ground(x, y), s = (x - FALL.lip[0]) * DIR[0] + (y - FALL.lip[1]) * DIR[1], o = (y - FALL.lip[1]) * DIR[0] - (x - FALL.lip[0]) * DIR[1]
+    if (s < 6 || s > 24) return h
+    const wave = Math.sin(o * 0.83 + 1.3) * 0.5 + Math.sin(o * 1.9 + 0.4) * 0.32 + Math.sin(o * 3.7) * 0.18
+    const [bx, by] = at(s - 1.1 - wave * 1.1, o), far = ground(bx, by), base = far > h && far > 14 && far < 20 ? far : h
+    return base > 14 && base < 20 ? base + Math.max(0, 0.75 + wave * 1.5) * (1 - Math.min(1, Math.max(0, base - 18.5) / 1.5)) : base
+  }
+}
 const lerp = (a, b, t) => a + (b - a) * t
 // 每條水流依長度平均取 rows 個點，左右再抹平一次，水幕才不會有一條條的摺角
 export function sheet(ground, surface, { half, cols, rows, speed, lift, seed }) {
@@ -89,7 +99,8 @@ const LIGHT = `
 
 export async function createWaterfall(T, scene, { ground: raw, waterAt, uniforms }) {
   // 地形是一格格的三角形，取附近最高處，岩角才不會戳破水幕
-  const ground = (x, y) => Math.max(raw(x, y), raw(x + 1.1, y), raw(x - 1.1, y), raw(x, y + 1.1), raw(x, y - 1.1))
+  const near = (x, y) => Math.max(raw(x, y), raw(x + 1.1, y), raw(x - 1.1, y), raw(x, y + 1.1), raw(x, y - 1.1))
+  const ground = ledge(near)
   const tex = await new T.TextureLoader().loadAsync(new URL('./waterfall.webp', import.meta.url).href)
   tex.wrapS = tex.wrapT = T.RepeatWrapping
   tex.anisotropy = 8
@@ -170,7 +181,7 @@ void main(){
   const puffs = [], add = (s, o, h, size, rise, life, dense) => { const [X, Y] = at(s, o); puffs.push([X - 600, h, 550 - Y, size, rise, life, dense, rnd()]) }
   hits.forEach(([s, h], i) => {
     const o = (rnd() * 2 - 1) * FALL.half * 0.85, high = h > 12
-    for (let k = 0; k < (high ? 3 : 2); k++) add(s + rnd() * 3 - 0.8, o + rnd() * 3 - 1.5, h + 0.2, (high ? 3.2 : 2.6) + rnd() * 2.4, (high ? 3.4 : 2.2) + rnd() * 2.4, 2.2 + rnd() * 2, 0.34 + rnd() * 0.22)
+    for (let k = 0; k < (high ? 5 : 2); k++) add(s + rnd() * 3 - 0.8, o + rnd() * 3 - 1.5, h + 0.2, (high ? 3.2 : 2.6) + rnd() * 2.4, (high ? 3.4 : 2.2) + rnd() * 2.4, 2.2 + rnd() * 2, 0.34 + rnd() * 0.22)
   })
   // 池面水霧從每條水流真正落水的地方冒出來
   const ends = core.lines.map((l, i) => [l[l.length - 1][0], ((i / core.L.cols) * 2 - 1) * core.L.half]), base = ends.reduce((a, e) => a + e[0], 0) / ends.length
