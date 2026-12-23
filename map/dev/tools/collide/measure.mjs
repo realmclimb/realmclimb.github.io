@@ -15,7 +15,7 @@ export function sweep(w, near, nodes, hit) {
   for (let n = 0; n < nodes.length; n += 4) {
     const x = nodes[n], y = nodes[n + 1], h = nodes[n + 2], s = nodes[n + 3]
     if (s > 1) continue
-    const clear = near.dist(x, y, h, 1.4)   // 走了 u 公尺，離面至少還有 clear−u，不必每一步都查
+    const clear = near.dist(x, y, h, 1.4, -.8, 2.5)   // 走了 u 公尺，離面至少還有 clear−u，不必每一步都查
     if (clear >= .98 && !nearBlock(w, x, y, h)) continue
     for (const [a, b] of DIR) {
       put(w, x, y, h, s)
@@ -24,7 +24,7 @@ export function sweep(w, near, nodes, hit) {
         const X = P.X, Y = P.Y, H = P.y, S = P.swim
         if (!go(w, a * step, b * step)) { put(w, X, Y, H, S); if (step < .008) { stop = true; break } step /= 2; continue }
         u += step
-        if (step === .05 && clear - Math.hypot(P.X - x, P.Y - y, (P.y - h) * 2) < R - .05) { const d = near.dist(P.X, P.Y, P.y, R); if (d < R) hit.into(P.X, P.Y, P.y, R - d, near.hit) }
+        if (step === .05 && (clear - Math.hypot(P.X - x, P.Y - y) < R - .05 || Math.abs(P.y - h) > .75)) { const d = near.dist(P.X, P.Y, P.y, R); if (d < R) hit.into(P.X, P.Y, P.y, R - d, near.hit) }
       }
       if (!stop) continue
       const by = blockers(w, P.X + a * .012, P.Y + b * .012, P.y).filter(c => !c.tree)
