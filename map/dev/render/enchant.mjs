@@ -49,7 +49,7 @@ function ribbon(T, uniforms, quad) {
   m.renderOrder=8
   // 顏色已乘透明度：亮處的火保有自己的顏色，不會在白天的草地上洗成一片白
   const plain=m.material,sheet=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms,vertexShader:shader.ribbonVertex,fragmentShader:rich.sheetFragment,
+    transparent:true,depthWrite:false,side:T.DoubleSide,uniforms,vertexShader:rich.sheetVertex,fragmentShader:rich.sheetFragment,
     blending:T.CustomBlending,blendSrc:T.OneFactor,blendDst:T.OneMinusSrcAlphaFactor,blendEquation:T.AddEquation,
   })
   const time=new Float32Array(count), last=new T.Vector3(),p=last.clone()
@@ -349,7 +349,7 @@ export function createEnchantFX(T,scene,contact) {
   function slot(local){
     const base=new T.Vector3(),tip=base.clone()
     const u={clock:uniform(0),base:uniform(base),tip:uniform(tip),ice:uniform(0),
-      width:uniform(.032),level:uniform(0),pulse:uniform(0),vBase:uniform(base.clone()),vTip:uniform(tip.clone())}
+      width:uniform(.032),level:uniform(0),pulse:uniform(0),vBase:uniform(base.clone()),vTip:uniform(tip.clone()),ground:uniform(-99)}
     const material=defines=>new T.ShaderMaterial({
       defines,uniforms:u,transparent:true,depthWrite:false,
       vertexShader:shader.bladeVertex,fragmentShader:shader.bladeFragment,
@@ -368,6 +368,8 @@ export function createEnchantFX(T,scene,contact) {
       uniforms:u,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
       vertexShader:shader.steelVertex,fragmentShader:shader.steelFragment,
     }))
+    const thin=steel.material,molten=new T.ShaderMaterial({uniforms:u,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1,
+      vertexShader:shader.steelVertex,fragmentShader:rich.steelFragment})
     steel.matrixAutoUpdate=false
     steel.frustumCulled=false
     steel.renderOrder=10
@@ -439,7 +441,7 @@ export function createEnchantFX(T,scene,contact) {
       // 超高、極限：自己與最近兩人用體積火焰、立體冰晶
       const deep=tier===2 && scene.userData.fxTier>0
       blade.material=deep?volume:tier===2?full:simple
-      trail.rich(deep)
+      trail.rich(deep);steel.material=deep?molten:thin;u.ground.value=s.floor
       if(deep){
         const k=1-Math.exp(-dt*16)
         if(dt>0 && lastTip.distanceToSquared(tip)<9){
@@ -486,7 +488,7 @@ export function createEnchantFX(T,scene,contact) {
       trail.tongues.dispose()
       trail.tongues.material.dispose()
       frost.dispose();group.remove(frost.mesh)
-      for(const m of [full,simple,volume,trail.plain,trail.sheet,steel.material,trail.mesh.material,trail.mesh.geometry,light.material,patch])m?.dispose()
+      for(const m of [full,simple,volume,trail.plain,trail.sheet,thin,molten,trail.mesh.material,trail.mesh.geometry,light.material,patch])m?.dispose()
     }
     const s={set,sample,step,dispose,local,base,clip:null,serial:null,action:0,tier:0,kind:0,token:null,distance:0,floor:0,ready:false,
       get active(){return !!element},get enabled(){return opening?element:null}}

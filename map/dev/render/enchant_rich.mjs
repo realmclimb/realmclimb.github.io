@@ -1,4 +1,4 @@
-// 超高、極限畫質的附魔。火焰與冷霧是沿著刀身的一段體積，逐像素往裡走 18 步，
+// 超高、極限畫質的附魔。火焰與冷霧是沿著刀身的一段體積，逐像素往裡走 26 步，
 // 有前後遮擋、會被揮刀的速度往後拖；冰霜另外長出一排立體冰晶。
 const field = `
 float hash(vec3 p){p=fract(p*vec3(.1031,.1030,.0973));p+=dot(p,p.yxz+33.33);return fract((p.x+p.y)*p.z);}
@@ -39,8 +39,9 @@ void main(){
   float near0=length(w0+rd*(sc*b-d)-ab*sc);
   float reach0=.56;
   if(near0>reach0)discard;
-  const int N=18;
-  float stepLen=.72/float(N),t=reach-.36+stepLen*fract(52.98*fract(dot(gl_FragCoord.xy,vec2(.0671,.00584)))+clock*7.);
+  // 只走離刀身最近處前後各 27 公分，每步約 2 公分；起點每格、每個像素都錯開，看不出一層一層
+  const int N=26;
+  float stepLen=.54/float(N),t=sc*b-d-.27+stepLen*fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+clock*37.7);
   vec3 col=vec3(0.);float A=0.;
   for(int i=0;i<N;i++,t+=stepLen){
     vec3 p=ro+rd*t;
@@ -51,15 +52,15 @@ void main(){
     vec3 flow=normalize(mix(vec3(0,1,0),vec3(0,-1,0),ice)-drag*mix(.42,.30,ice));
     float speed=length(drag),r0=width*(1.12-.35*s);
     vec3 a=p*mix(6.2,4.6,ice)-flow*clock*mix(2.9,.75,ice);
-    float n=fbm(a),m=noise(p*13.-flow*clock*mix(6.4,1.7,ice)+n*2.4);
+    float n=fbm(a),m=noise(p*13.-flow*clock*mix(6.4,1.7,ice)+n*2.4),lick=noise(p*31.-flow*clock*mix(11.,2.6,ice)+m*2.);
     v+=(vec3(n,m,noise(a.zxy+19.))-.5)*mix(.150,.105,ice)*smoothstep(-.02,.16,length(v));
     float h=dot(v,flow),side=length(v-flow*h);
     if(ice<.5){
       float H=(.17+.62*n*n+.13*m)*(1.+.35*pulse+min(.7,speed*.10))*(.72+.28*smoothstep(0.,.25,s));
       float k=clamp(h/H,0.,1.);
       float body=1.-smoothstep(.25,1.,side/((r0+.034)*(1.-.82*k)+.007+.020*m));
-      float dens=body*smoothstep(-r0-.012,.0,h)*(1.-smoothstep(.62,1.,k))*(.55+.75*m)*on;
-      float temp=dens*(1.12-.82*k)+.30*(1.-smoothstep(0.,r0*1.5,length(v)));
+      float dens=body*smoothstep(-r0-.012,.0,h)*(1.-smoothstep(.62,1.,k))*(.42+.62*m+.42*lick)*smoothstep(.10+.5*k,.34+.5*k,.62*m+.5*lick+.25*(1.-k))*on;
+      float temp=dens*(1.05-.80*k)+.30*(1.-smoothstep(0.,r0*1.5,length(v)));
       // 火尖上方一點點黑煙，白天的亮背景前才看得出火的厚度
       float soot=.16*on*smoothstep(.55,.95,h/H)*(1.-smoothstep(1.,1.7,h/H))*(1.-smoothstep(.02,.075,side))*n;
       float aa=1.-exp(-(dens*34.+soot*9.)*stepLen);
@@ -80,22 +81,53 @@ void main(){
   gl_FragColor=vec4(col,A);
 }`
 
+// 刀身：火是鋼條從刃口往裡燒紅，中間還看得到原本的鋼；冰是一層帶裂紋的薄霜
+export const steelFragment = field + `
+varying vec2 bladeCoord;
+uniform float clock,ice,level,width;
+float vein(vec2 p){float a=noise(vec3(p,3.)),b=noise(vec3(p*2.1+a*1.7,8.));return 1.-smoothstep(.0,.075,abs(a*.6+b*.4-.5));}
+void main(){
+  float x=bladeCoord.x;
+  if(x<0.||x>1.)discard;
+  float r=clamp(bladeCoord.y/(width*max(.15,1.-smoothstep(.81,1.,x))),0.,1.6);
+  float sweep=1.-smoothstep(1.15*level-.15,1.15*level,x);
+  vec2 p=vec2(x*15.,r*1.6);
+  float bevel=smoothstep(.30,1.15,r);
+  if(ice<.5){
+    float flow=fbm(vec3(x*9.-clock*.9,r*1.7,clock*.55)),crack=vein(p*vec2(1.,1.3)+vec2(-clock*.12,0.));
+    float t=clamp(.22+.62*bevel+.55*(flow-.45)+.35*crack*(1.-bevel*.5)+.12*sin(clock*5.+x*7.),0.,1.);
+    vec3 c=heat(t)*(1.05+.9*t*t);
+    gl_FragColor=vec4(c,sweep*clamp(.16+1.05*t,0.,.97));
+  }else{
+    float crack=vein(p*1.35),frost=fbm(vec3(p*3.1,2.)),glint=1.-smoothstep(0.,.10,abs(x-fract(clock*.5)*2.+.4+r*.04));
+    vec3 c=mix(vec3(.12,.34,.58),vec3(.60,.86,1.),clamp(.25+.6*bevel+.5*(frost-.4),0.,1.))+crack*vec3(.34,.42,.44)+glint*.7;
+    gl_FragColor=vec4(c,sweep*clamp(.36+.42*bevel+.35*crack+.25*frost,0.,.94));
+  }
+}`
+
 // 刀光：外緣最熱，往後拉成破碎的火舌；冰的那邊是一片碎裂的薄冰
+export const sheetVertex = `
+varying vec2 v;varying float y;
+void main(){v=uv;y=position.y;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`
 export const sheetFragment = field + `
-uniform float clock,ice;
-varying vec2 v;
+uniform float clock,ice,ground;
+varying vec2 v;varying float y;
+// 回傳：離碎片邊界多近、這一片自己的亂數
 vec2 shard(vec2 p){
-  vec2 g=floor(p),f=fract(p);float a=9.,b=9.;
-  for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){
-    vec2 o=vec2(x,y);vec2 r=o+vec2(hash(vec3(g+o,1.)),hash(vec3(g+o,2.)))-f;
-    float d=dot(r,r);if(d<a){b=a;a=d;}else if(d<b)b=d;}
-  return vec2(sqrt(a),sqrt(b)-sqrt(a));
+  vec2 g=floor(p),f=fract(p),best=vec2(9.),who=vec2(0.),near0=vec2(0.);float a=9.;
+  for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+    vec2 o=vec2(float(i),float(j)),r=o+.15+.7*vec2(hash(vec3(g+o,1.)),hash(vec3(g+o,2.)))-f;
+    float d=dot(r,r);if(d<a){a=d;near0=r;who=g+o;}}
+  float e=9.;
+  for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){
+    vec2 o=vec2(float(i),float(j)),r=o+.15+.7*vec2(hash(vec3(g+o,1.)),hash(vec3(g+o,2.)))-f,q=r-near0;
+    if(dot(q,q)>.0001)e=min(e,dot(.5*(r+near0),normalize(q)));}
+  return vec2(e,hash(vec3(who,5.)));
 }
 void main(){
-  float u=v.x,t=v.y;
-  vec3 a=vec3(t*7.-clock*1.6,u*3.2-clock*2.4,clock*1.3);
-  float n=fbm(a),m=fbm(vec3(t*17.-clock*3.,u*7.+n*2.,clock*2.1));
-  float live=1.-smoothstep(.18+.55*n,.62+.38*n,t);
+  float u=v.x,t=v.y,foot=smoothstep(ground+.01,ground+.24,y);   // 掃到地面那一段漸漸散掉，不會切出一條直線
+  float n=fbm(vec3(t*7.-clock*1.6,u*3.2-clock*2.4,clock*1.3)),m=fbm(vec3(t*17.-clock*3.,u*7.+n*2.,clock*2.1));
+  float live=(1.-smoothstep(.18+.55*n,.62+.38*n,t))*foot;
   if(ice<.5){
     float edge=.70+.26*n;
     float body=smoothstep(.10+.5*t,.62,u+.32*(m-.5))*(1.-smoothstep(edge,edge+.10,u));
@@ -106,15 +138,18 @@ void main(){
     vec3 c=heat(temp)*(1.+.6*temp);
     gl_FragColor=vec4(c*A+vec3(1.,.28,.04)*.22*body*live*(1.-t),A*.9);
   }else{
-    vec2 s=shard(vec2(t*9.,u*3.4));
-    float body=smoothstep(.16+.4*t,.60,u+.22*(n-.5))*(1.-smoothstep(.90,.985,u));
-    float crack=1.-smoothstep(.015,.085+.10*t,s.y);
-    float gone=smoothstep(t*1.25-.12,t*1.25+.05,hash(vec3(floor(s.x*40.),floor(t*9.),floor(u*3.4)))*.55+.45);
-    float lip=(1.-smoothstep(0.,.05,abs(u-.90)))*(1.-t);
-    float facet=.35+.65*fract(s.x*3.7+n);
-    vec3 c=mix(vec3(.08,.38,.80),vec3(.62,.88,1.),facet*.65+.35*u)+crack*.42+lip*.4;
-    float A=live*gone*body*(.42+.40*facet+.45*crack)+lip*live*.55;
-    gl_FragColor=vec4(c*A,clamp(A,0.,1.)*.86);
+    // 一片極薄的冰弧：順著刀走的拉絲、外緣一道亮刃，往後裂成一片片再化成霜粉
+    float silk=.5*noise(vec3(u*46.,t*2.3,1.))+.3*noise(vec3(u*110.,t*4.,2.))+.2*n;
+    float body=smoothstep(.12+.55*t,.80,u+.20*(n-.5))*(1.-smoothstep(.93,.99,u));
+    vec2 s=shard(vec2(t*7.+u*1.2,u*4.2));
+    float fall=smoothstep(.12,.75,t),keep=1.-smoothstep(s.y*.55+.25,s.y*.55+.45,t+.12*n);
+    float gap=smoothstep(.012,.05,s.x-.10*fall),rim=(1.-smoothstep(.0,.045,abs(s.x-.10*fall-.03)))*smoothstep(.06,.3,t);
+    float lip=(1.-smoothstep(0.,.045,abs(u-.925)))*pow(1.-t,1.6);
+    float dust=smoothstep(.66,.84,noise(vec3(u*58.,t*70.,clock*2.)))*smoothstep(.15,.5,t)*body;
+    float shade=.30+.55*smoothstep(.25,.75,silk)+.22*(s.y-.5)*fall;
+    vec3 c=mix(vec3(.05,.25,.62),vec3(.58,.86,1.),clamp(shade+.25*u,0.,1.))+rim*vec3(.30,.36,.38)+lip*vec3(.75,.85,.9);
+    float A=live*body*keep*gap*(.26+.50*smoothstep(.3,.8,silk)+.4*rim)+live*(lip*.95+dust*.55*(1.-t));
+    gl_FragColor=vec4((c+dust*.4)*A,clamp(A,0.,1.)*.84);
   }
 }`
 
