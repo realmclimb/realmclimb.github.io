@@ -1272,8 +1272,9 @@ void main(){
  float F=.02+.98*pow(1.-max(dot(N,V),0.),5.); col*=1.-.28*uWc; col=mix(col,mix(vec3(.80,.89,.95),vec3(.52,.57,.6),uWc),F*.55);   // 12-18 天氣：陰天水面倒映灰天、水色變暗
  float hl=smoothstep(.62,.82,max(l1,l2))*(.05+.95*near); vec3 Rf=reflect(-uSun,N); float s=pow(max(dot(Rf,V),0.),20.);
  col+=hl*(.08+.85*s)*vec3(1.,.97,.9)*(1.-.85*uWc);
- // 太陽倒影的銳利亮點與碎光
- float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?(uQ>2.5?smoothstep(.64,.86,l1*.62+l2*.38)*(1.-smoothstep(11.,31.,cd)):step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453)))*pow(sd,24.)*1.2:0.));
+ // 太陽倒影的銳利亮點與碎光。只有中檔的隨機格點在入夜後隨近景收掉。
+ float gridFade=(uQ>.5 && uQ<1.5)?mix(1.,near,riverNight):1.;
+ float sd=max(dot(Rf,V),0.); col+=(1.-uWc)*vec3(1.,.96,.86)*(pow(sd,700.)*6.+pow(sd,90.)*.45+(uQ>.5?(uQ>2.5?smoothstep(.64,.86,l1*.62+l2*.38)*(1.-smoothstep(11.,31.,cd)):gridFade*step(.985,fract(sin(dot(floor(p*6.+fd*uT*3.),vec2(12.9898,78.233)))*43758.5453)))*pow(sd,24.)*1.2:0.));
  if(uQ>1.5){
   // 薄水保留底色。夜裡先壓低日光，再由實際光源加回反射。
   float thin=1.-smoothstep(.08,1.45,dep);
