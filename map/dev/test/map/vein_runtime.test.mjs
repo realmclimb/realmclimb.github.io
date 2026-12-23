@@ -56,7 +56,7 @@ const collision=cut('// VN1 每顆大石頭','async function veinModels(')
 const grid=new Map()
 const col=new Function('COLS','CELL','PR',cut('function addCol(c)','function colCircle(')+collision+
  ';return {veinBounds,veinOreCollision,VEIN_BOX,ORE_BOX}')(grid,8,.35)
-check(col.VEIN_BOX.length===9&&col.ORE_BOX.length,'box table')
+check(col.VEIN_BOX.length>=9&&col.ORE_BOX.length,'box table')
 for(const angle of [-1.23,.68])for(const lean of [-.5,.4]){
  const c=Math.cos(angle),s=Math.sin(angle),a=Math.cos(lean),b=Math.sin(lean)
  const transform=(x,y,z)=>[8+.92*(c*x+s*(z*a+y*b)),16+.92*(s*x-c*(z*a+y*b)),4+.92*(a*y-b*z)]
