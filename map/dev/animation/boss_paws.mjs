@@ -206,6 +206,7 @@ export function pawLock(T, m, skin, view) {
     REACH = 0.05 // 畫面最多離碰撞位置幾公尺
   const drift = V(),
     carry = V()
+  let sink = 0
   return function step(dt, ground, reset, turning, bank) {
     const keep = cat || bank ? 0 : 0.29
     floor = ground
@@ -213,6 +214,19 @@ export function pawLock(T, m, skin, view) {
     limit = Math.min(cat ? 0.59 : 0.606, dt * (cat ? 35 : 36.3))
     if (reset || bank) drift.setScalar(0)
     g.updateMatrixWorld(true)
+    // 夜鉤猞硬直的原片整隻往上彈兩次，四腳離地十五公分又沒有往後退，看起來懸在半空：把身體放低到最近的腳踩著
+    if (reset) sink = 0
+    const reel = cat && m.cb.st === 'stag'
+    if (reel || sink > 0) {
+      let low = Infinity
+      for (const f of feet) {
+        read(f, false)
+        low = Math.min(low, f.low)
+      }
+      sink = Math.max(0, Math.min(low - 0.004, sink + (reel ? 2.4 : -1.2) * dt))
+      g.position.y -= sink
+      g.updateMatrixWorld(true)
+    }
     // 有掌踩著的時候補償只能慢慢還，不然整隻每格被拖一公分多、踩著的掌一直滑
     carry.copy(drift).clampLength(0, dt * (turning || feet.some((f) => f.n >= 3) ? 0.15 : 2.4))
     drift.sub(carry)

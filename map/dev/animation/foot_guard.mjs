@@ -206,7 +206,8 @@ export function footGuard(T, m, skin) {
   function show(dt, frame, floor) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
       // 致命一刀的頭 0.28 秒：從站姿混到倒地片段，腳一格換十公分位置，換的時候離地，不貼著地拖
-      giving = dead && m.cb.t < 0.28,
+      // 野鹿、岩羊側倒時撐到最後的那隻蹄跟著身體滑出去（0.3～0.5 秒，單格四公分），同樣離地
+      giving = dead && m.cb.t < (hoof ? 0.56 : 0.28),
       // 野鹿、岩羊出手時四蹄由 hoof_charge.mjs 逐格鎖地，這裡只看轉角
       own = hoof && (m.cb.st === 'strike' || (/^(wind|recover)$/.test(m.cb.st) && m.cb.moves[m.cb.mv]?.shape !== 'line'))
     // 閒晃站著、挨刀踉蹌：原動作自己換重心，不另外踏步，之前搬開的慢慢還
@@ -246,7 +247,7 @@ export function footGuard(T, m, skin) {
       const calm = Math.min(1, (hoof && Math.hypot(f.dx, f.dz) / s < 0.5 * Math.hypot(f.sx, f.sz) ? 0.7 : 0.3) * s)
       f.sx += (f.dx / s - f.sx) * calm
       f.sz += (f.dz / s - f.sz) * calm
-      if (fresh || dead) (f.x = f.z = 0), giving || (f.up = 0)
+      if (fresh || (dead && !giving)) f.x = f.z = f.up = 0
       if (fresh || dead || own || quiet) (f.sx = f.sz = 0), (f.step = null), (f.down = false), (f.on = f.low < 0.012 || (own && f.was < 0.012 && f.up < -0.003 && f.low < 0.06))
       // 剛踩下不到七格就又被原動作提起來的，先撐滿
       if (f.on && !f.step && f.age < 7 && pace < 3.5 && f.low > NEAR && f.low < 0.07) f.down = true
@@ -260,14 +261,18 @@ export function footGuard(T, m, skin) {
     if (giving && !fresh)
       for (const f of legs) {
         f.on = false
-        const want = m.cb.t < 0.15 && f.low < CLEAR && Math.hypot(f.mx, f.mz) > 0.02 * s ? CLEAR + 0.008 - f.low : 0
+        // 斷氣那一格腳還停在守門搬過的位置：先原地提起來，離地後才慢慢還，不一格掃回去
+        const away = Math.hypot(f.x, f.z)
+        if (away > 0.004 && f.was < 0.016) (f.x = -f.mx), (f.z = -f.mz)
+        else fade(f, 2.5 * s)
+        const want = away > 0.004 ? CLEAR - f.low : m.cb.t < (hoof ? 0.48 : 0.15) && f.low < CLEAR && Math.hypot(f.mx, f.mz) > 0.02 * s ? CLEAR + 0.008 - f.low : 0
         f.up = Math.max(Math.min(want, f.up + 0.012 * s), f.up - 0.006 * s, -f.low)
       }
     for (const f of legs) {
       const held = f.on
       f.px = f.end.matrixWorld.elements[12]
       f.pz = f.end.matrixWorld.elements[14]
-      if (giving && !fresh && f.up > 3e-4) raise(f, f.up, 0, 0, true)
+      if (giving && !fresh && f.up + Math.abs(f.x) + Math.abs(f.z) > 3e-4) raise(f, f.up, f.x, f.z, true)
       if (!dead && !fresh) {
         // 鹿羊出手接過去時，踩著的蹄先留在原地，離地後才把搬開的那一點還回去
         if (own && m.cb.st !== 'strike' && f.on && f.was < 0.012 && Math.hypot(f.mx, f.mz) < 0.3) (f.x = -f.mx), (f.z = -f.mz)
@@ -304,6 +309,12 @@ export function footGuard(T, m, skin) {
           // 還是鑽地（腿原本拉得筆直，一格彎不回來）：從上一格的姿勢直直提起來，下一格再追
           if (read(f, ground, fresh) < -0.004) rise(f, high, s, ground)
         }
+      }
+      // 倒下時前腿一格轉五十幾度，看起來像甩斷；照樣限三十五度。限完還貼著地掃的，從上一格的姿勢直直提起來，下一格在半空追
+      if (hoof && dead && !fresh && m.cb.t < 1.2 && limit(f, TURN * s, true)) {
+        const low = read(f, ground, fresh)
+        if (giving && low < 0.02 && f.rub + (f.was < 0.02 ? f.move : 0) > 0.02 * s) rise(f, Math.min(0.06, Math.max(0, f.was) + 0.02 * s), s, ground)
+        else if (low < -0.006) (raise(f, -low, 0, 0, true), limit(f, TURN * s, true))
       }
       keepLast(f, ground, fresh)
     }
