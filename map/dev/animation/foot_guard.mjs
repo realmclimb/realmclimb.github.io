@@ -73,6 +73,10 @@ export function footGuard(T, m, skin) {
     f.move /= n
     f.mx /= n
     f.mz /= n
+    // 上一格和這一格都貼著地的那幾塊皮，平均擦了多少
+    let rub = 0, k = 0
+    if (!seed) for (const o of f.points) if (o.h < 0.013 && o.was < 0.013) (rub += Math.hypot(o.now.x - o.last.x, o.now.z - o.last.z)), k++
+    f.rub = k ? rub / k : 0
     return (f.low = low)
   }
   function aim(o, from, to) {
@@ -210,11 +214,11 @@ export function footGuard(T, m, skin) {
         // 掌自己的轉角被限住時踝沒動、掌緣卻可能插進地裡或掃過去
         if (!own && short <= (held ? 0.022 : 0.008)) {
           read(f, ground, fresh)
-          if ((cut && f.low < -0.006) || (f.low < 0.014 && f.was < 0.014 && f.move > 0.026 * s)) short = 0.03
+          if ((cut && f.low < -0.006) || f.rub > 0.026 * s) short = 0.03
         }
-        if (short > (held ? 0.022 : 0.008) && !own) {
+        if (short > (held ? 0.022 : 0.008) && !own && !(held && quiet)) {
           // 身體轉太快、踩著的腳也跟不上：當作離地重踩
-          if (held) (start(f, short, s), (f.down = false))
+          if (held && !quiet) (start(f, short, s), (f.down = false))
           // 半空的腳角度追不上：再懸空一格，下一格才踩，不在半路貼地拖過去；離落點越遠抬越高
           const high = Math.min(0.055, CLEAR + short * 0.6), low = read(f, ground, fresh)
           // 幾節各追一半，掌可能繞到地面下：抬、限速反覆幾次，讓髖和膝一起把掌提上來
@@ -252,7 +256,7 @@ export function footGuard(T, m, skin) {
           f.joints[0].b.updateMatrixWorld(true)
           low = read(f, ground, false)
         }
-        const good = low < 0.011 && low > -0.006 && (f.was > 0.012 || f.move < 0.025 * s)
+        const good = low < 0.011 && low > -0.006 && f.rub < 0.026 * s
         if (good) {
           f.on = true
           f.step = null
