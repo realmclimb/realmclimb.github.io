@@ -6,7 +6,7 @@ import { pathToFileURL } from 'node:url'
 import { open, collect, Near, blockers } from './solid.mjs'
 import { reach, go, put } from './reach.mjs'
 
-export const LIMIT = { into: .08, gap: .40 }, R = .35
+export const LIMIT = { into: .08, gap: .40 }, R = .35, KNEE = .62
 const DIR = Array.from({ length: 16 }, (_, i) => [Math.cos(i * Math.PI / 8), Math.sin(i * Math.PI / 8)])
 
 
@@ -44,7 +44,12 @@ export async function measure(w, { box = [0, 0, 1200, 1100], nodes, tile = 150, 
     if (!mine.length) continue
     const soup = await collect(w, { box: [x0 - 6, y0 - 6, x1 + 6, y1 + 6], only }), near = new Near(soup), key = i => i < 0 ? null : soup.items[i]
     sweep(w, near, mine, {
-      into(x, y, h, v, i) { if (v > .05) { const k = key(i); into.push({ x, y, h, v, key: k.key, mx: k.x, my: k.y, low: near.dist(x, y, h, R, .6, 1.7) > R - .05 }) } },
+      // 膝蓋以下的（矮階、墩座）抬腳就上得去，另外算；其餘只看 0.62 公尺以上的身體
+      into(x, y, h, v, i) {
+        if (v <= .05) return
+        const u = R - near.dist(x, y, h, R, KNEE, 1.7), low = u <= .05, k = key(low ? i : near.hit)
+        into.push({ x, y, h, v: low ? v : u, key: k.key, mx: k.x, my: k.y, low })
+      },
       gap(x, y, h, v, i, by, a, b) { if (v > .25) { const k = key(i); gap.push({ x, y, h, v, key: k?.key, mx: k?.x, my: k?.y, src: by.map(c => c.src), a, b, by: by.map(c => [c.x, c.y].map(q => +q.toFixed(2)).join()) }) } },
     })
     log(x0, y0, mine.length / 4, soup.n, Math.round(process.memoryUsage().rss / 1e6) + 'MB')

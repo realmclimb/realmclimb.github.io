@@ -25,7 +25,7 @@ export function outside(near, nodes, level = LEVEL) {
 }
 
 // 走得到的地方，記每一格的腳高與離面距離。同一格上下兩層分開記
-export function field(w, near, seeds, box, level = LEVEL, stop = () => false) {
+export function field(w, near, seeds, box, level = LEVEL, climb = 8, stop = () => false) {   // climb：衝刺比下滑快，陡坡上還衝得上去幾公尺，盒子要跟著往上圍
   const P = w.P, at = new Map(), E = [], pack = (i, j) => i * 20000 + j
   const find = (i, j, h, t = .8) => at.get(pack(i, j))?.find(e => Math.abs(e.h - h) < t)
   const add = (i, j, h, swim, open, slip = 0) => { const e = { i, j, h, swim, open, slip: steep(w, i * C, j * C, h, swim) ? slip + 1 : 0, d: near.dist(i * C, j * C, h, NEAR + .2), id: E.length }, k = pack(i, j), m = at.get(k); if (m) m.push(e); else at.set(k, [e]); E.push(e); return e }
@@ -38,7 +38,7 @@ export function field(w, near, seeds, box, level = LEVEL, stop = () => false) {
     add(i, j, h, P.swim, true)
   }
   for (let n = 0; n < E.length; n++) {
-    const e = E[n]; if (!e.open || e.d < level || e.d > NEAR || e.slip * C > SLIDE + 1.2) continue
+    const e = E[n]; if (!e.open || e.d < level || e.d > NEAR || e.slip * C > climb) continue
     for (const [a, b] of D) {
       const i = e.i + a, j = e.j + b, x = i * C, y = j * C
       if (x < box[0] || y < box[1] || x > box[2] || y > box[3]) continue
