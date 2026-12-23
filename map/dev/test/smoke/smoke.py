@@ -23,6 +23,7 @@ class Local(SimpleHTTPRequestHandler):
 
 
 def scripts():
+    """12-22 起正式頁改用站上的 map/vendor/three-0.128.0，這裡只給還沒改的舊頁面與比對工具用。"""
     folder = os.getenv('THREE')
     if not folder:
         folder = next((p / 'node_modules/three' for p in (ROOT, *ROOT.parents)
@@ -339,8 +340,13 @@ TEST = r"""({old, female}) => {
           if (active(r.actions.M_leopard_skill_feipu)) played.add('wolf_bite')
           modes.pn++
           moves.add(m.cb.mv)
+        } else if (r.mode === 'show') {
+          // 警戒姿勢和長嚎共用原片，演出狀態只在 os 存段號，沒有單次動作的 n。
+          const a = r.actions.M_wolf_idle1
+          check(['howl','low'].includes(m.cb.show) && r.os?.key === 'show0' &&
+                active(a) && Number.isFinite(a.time), '灰狼警戒演出未播放 '+[m.cb.show,r.os?.key,a?.time])
         } else if (r.os) {
-          check(r.actions[r.os.n]?.isScheduled(), '灰狼單次動作未播放')
+          check(r.actions[r.os.n]?.isScheduled(), '灰狼單次動作未播放 '+[r.mode,r.os.key,r.os.n,m.cb.st])
           if (active(r.actions[r.os.n])) played.add(r.os.n)
           modes.once++
           moves.add(r.os.n)

@@ -7,7 +7,7 @@ import * as Ars from '../../../js/arsenal.js'
 import { ORIGINAL, SWORDS, ALL_SWORDS, swordStyle, MELT_MIN, MELT_MAX } from './sword_styles.mjs'
 import { pieces, readSlots, readOwned } from './cosmetics.mjs'
 import { DR_CAP } from '../../../js/data06.js'
-import { ledgerHas, ledgerPrep, ledgerConfirm, ledgerDrop, ledgerFix } from './ledger.mjs'
+import { ledgerHas, ledgerPrep, ledgerConfirm, ledgerDrop, ledgerFix, keepReceipts, dueList, dueAdd, dueDone } from './ledger.mjs'
 
 export const KEY = 'rc_inv'
 export const WP = 0 // 原劍：本體 WEAPONS[0]（單手劍；新地圖沒有盾，顯示名用「單手劍」）。青鋼、赤銅各占武器架一格（sword_styles.mjs wp）
@@ -137,7 +137,7 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
       P.gold = Math.max(0, num(d.gold, 0) | 0)
       if (d.inv && typeof d.inv === 'object') for (const id in d.inv) if (ITEMS[id]) { const n = Math.max(0, num(d.inv[id], 0) | 0); if (n) P.inv[id] = Math.min(n, (ITEMS[id].max) || 9999) }
       P.lastDeath = Math.max(0, num(d.ld, 0))
-      P.rcpt = Array.isArray(d.rcpt) ? d.rcpt.filter((r) => typeof r === 'string').slice(-20) : []
+      P.rcpt = Array.isArray(d.rcpt) ? keepReceipts(d.rcpt.filter((r) => typeof r === 'string'), 20) : [] // 任務首領的收據永久保留
       // 帳本「準備中」但背包存檔已有收據（中斷在背包寫入與帳本確認之間）→ 改成已確認
       if (ledger) ledgerFix(store, ledger, 'inv', P.rcpt)
       const b = d.bag
@@ -207,6 +207,11 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
       if (ledger) ledgerFix(store, ledger, 'inv', P.rcpt)
       return P.rcpt.includes(receipt) || ledgerHas(store, ledger, 'inv', receipt)
     },
+    // 12-22 任務首領待領的戰利品（見 ledger.mjs 的 due）。mine()＝這個背包還是目前角色的
+    mine: () => current() !== false,
+    dues: () => (ledger ? dueList(store, ledger, 'inv') : {}),
+    dueAdd: (rc, q) => dueAdd(store, ledger, 'inv', rc, q),
+    dueDone: (rc) => dueDone(store, ledger, 'inv', rc),
     // 12-21 委託交件（Astra 複審 #318）：扣料＋發獎合成「一次」存檔，存檔成功才算數，失敗就把金幣與道具還原。
     // receipt＝收據編號：已經入帳過的收據直接回 { ok, already }（重開補領不會重複發）。其他呼叫者照舊用原本的 save()。
     // P1 二：收據另外記在獨立帳本 ledger（rc_ledger_<角色>，正式站舊版不碰），每張分「準備中」與「已確認」（見 ledger.mjs）。
@@ -235,7 +240,7 @@ export function createInventory({ store = globalThis.localStorage, key = KEY, le
         got.push([id, k])
       }
       P.gold += Math.max(0, gold | 0)
-      if (receipt) P.rcpt = [...P.rcpt, receipt].slice(-20)
+      if (receipt) P.rcpt = keepReceipts([...P.rcpt, receipt], 20)
       if (receipt && ledger && !ledgerPrep(store, ledger, 'inv', receipt)) {
         undo()
         return { ok: false, why: 'save' }

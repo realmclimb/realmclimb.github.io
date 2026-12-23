@@ -19,7 +19,7 @@ function scene() {
     P, HERO_R: .36, PR: .35, CL: (x, a, b) => Math.min(b, Math.max(a, x)),
     ang: a => Math.atan2(Math.sin(a), Math.cos(a)), L: (a,b,t) => a+(b-a)*t,
     wildCover: () => true, WOLFMOD: {R:{brushBlocked:()=>false}}, rockGrid:{}, CVS:16,
-    blocked: () => false, mobFree: () => true, mobSupport: () => 0, capOn: () => true,
+    blocked: () => false, mobFree: () => true, mobHalf: () => 1.4, mobSupport: () => 0, capOn: () => true,
     gridH: () => 0, slopeAt: () => 0, waterAt: () => 0, locoAnim() {},
   }
   const api = runInNewContext(logic+';({MOBCB,detour,aimMove,chooseMove,capGap,mobSweep,navFlank})',world)

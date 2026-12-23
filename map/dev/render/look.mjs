@@ -220,12 +220,14 @@ function finish(sh, m, land, level, style, hero, world, sun, kind) {
       level !== 2 ? 'vec3(.165,.255,.34)' : u.tGr ? 'ridge91(vWp,normalize(vWn),nLo,value83,relief188,fogDensity)' : `mix(vec3(.23,.36,.47),
           mix(vec3(.34,.46,.57),vec3(.095,.20,.315)+vec3(.15,.15,.135)*slope188.y,
               smoothstep(12.,115.,slope188.x)),relief188)`
+    // 遠山與海面的霧色是照白天調的固定值；入夜後跟著天色一起暗，海平線才不會剩一條發白的亮帶。
+    const nightHaze = 'min(1.,pow(dot(sRGBToLinear(vec4(fogColor,1.)).rgb,vec3(.2126,.7152,.0722))*3.33,1.1))'
     s = s.replace(
       'sRGBToLinear(vec4(fogColor,1.)).rgb,',
-      `mix(sRGBToLinear(vec4(fogColor,1.)).rgb,${ridge},${level === 2 ? '(.86+.105*relief188)*smoothstep(4.,82.-35.*relief188,' : '.8*smoothstep(5.,65.,'}${height})),`,
+      `mix(sRGBToLinear(vec4(fogColor,1.)).rgb,${ridge}*${nightHaze},${level === 2 ? '(.86+.105*relief188)*smoothstep(4.,82.-35.*relief188,' : '.8*smoothstep(5.,65.,'}${height})),`,
     )
   }
-  if (level === 2) s = surfaces(sh, s, sun, kind, land)
+  if (level === 2) s = surfaces(sh, s, sun, kind, land, m)
   applyColor(sh, s, style)
 }
 
@@ -350,10 +352,13 @@ export function createLook(
       hemi.color.setHex(!level ? 0xcaddff : soft ? 0xd8eaff : 0xbfdcff)
       hemi.groundColor.setHex(level ? 0x997961 : 0x777688)
       hemi.intensity = !level ? 0.76 : soft ? 0.83 : 0.68
-      sun.intensity = !level ? 0.78 : soft ? 0.73 : rich ? 1.08 : 1.02
+      // 12-22 超高、極限日光更強、天光更收，陰影裡改由環境光反彈補亮，明暗層次才拉得開。
+      const drama = tier === 'extreme' ? 1.17 : tier === 'ultra' ? 1.08 : 1
+      sun.intensity = (!level ? 0.78 : soft ? 0.73 : rich ? 1.08 : 1.02) * drama
       renderer.toneMappingExposure = !level ? 0.89 : soft ? 0.9 : 0.93
     }
     if (!level) return
+    land.toSun.value.subVectors(sun.position, sun.target.position).normalize()
     if (level === 2) {
       // 八分鐘內從柔暖過渡到晴朗再回來，方向維持原值，保留陰影穩定性。
       const warm = 0.5 + 0.5 * Math.cos(land.seconds.value * (Math.PI / 240))
@@ -361,7 +366,7 @@ export function createLook(
       sun.color.copy(orig.daylight)
       sun.color.g *= 1 - 0.085 * warm
       sun.color.b *= 1 - 0.18 * warm
-      hemi.intensity = (style === 'b' ? 0.83 : 0.68) * (1 - 0.08 * warm)
+      hemi.intensity = (style === 'b' ? 0.83 : 0.68) * (1 - 0.08 * warm) * (tier === 'extreme' ? .90 : tier === 'ultra' ? .95 : 1)
       const center = sun.target.position,
         shadow = sun.shadow
       const step = (shadow.camera.right - shadow.camera.left) / shadow.mapSize.x

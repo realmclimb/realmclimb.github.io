@@ -1,4 +1,4 @@
-import { panelKey } from './input.mjs'
+import { paintPrompts, panelKey } from './input.mjs'
 
 // 12-17 製作人：組隊功能（P 鍵）。
 //   介面比照任務日誌；可直接輸入玩家名稱邀請；受邀玩家畫面上會跳出隊伍邀請；也可以指著玩家按滾輪＋右鍵邀請。
@@ -131,7 +131,8 @@ export function mountParty({ toast = () => {}, onModal = () => {}, keyLabel = ()
     const key = list.map((v) => v.peer).join()
     if (inv.dataset.k === key) return
     inv.dataset.k = key
-    inv.innerHTML = list.map((v) => `<div class="card" data-p="${esc(v.peer)}"><i class="seal"></i><div><b>${esc(v.name)}</b> 邀請你加入隊伍<small>${v.size > 1 ? '目前 ' + v.size + ' 人' : '新隊伍'}・60 秒內回覆</small></div><button data-acc>接受</button><button data-dec>婉拒</button></div>`).join('')
+    inv.innerHTML = list.map((v, i) => `<div class="card" data-p="${esc(v.peer)}"><i class="seal"></i><div><b>${esc(v.name)}</b> 邀請你加入隊伍<small>${v.size > 1 ? '目前 ' + v.size + ' 人' : '新隊伍'}・60 秒內回覆</small></div><button data-acc${i ? '' : ' data-rckey="yes"'}>接受</button><button data-dec${i ? '' : ' data-rckey="no"'}>婉拒</button></div>`).join('')
+    paintPrompts()
   }
   function rangeHint(m) {
     if (m.me || touch) return ''
@@ -162,7 +163,7 @@ export function mountParty({ toast = () => {}, onModal = () => {}, keyLabel = ()
     if (!b || !c) return
     if (b.hasAttribute('data-acc')) P()?.accept(c.dataset.p)
     else P()?.decline(c.dataset.p)
-    inv.dataset.k = ''
+    delete inv.dataset.k   // 不能設成空字串：那剛好等於「沒有邀請」，最後一張回覆後會留在畫面上
     render()
   })
   for (const t of ['pointerdown', 'mousedown', 'click', 'wheel']) {

@@ -1,10 +1,12 @@
 // 非正式站和離線測試保留原本的查詢版本章。
 const assetPath = globalThis.rcVersioned ?? (path => path)
 import { setupReport } from './problem_report.mjs'
+import { mountBackups } from '../../mp/backup_ui.mjs'
+import { LOW, TIGHT, pastList, roomFor } from '../../mp/backup.mjs'
 import { mouse, saveMouse } from './mouse_view.mjs'
 import { actions, input, keyName, toggleGameFullscreen, touchControls, valid } from './input.mjs'
 
-export function settingsUI({ reportData, account, quality, setQuality, refresh, clearDrag, onPanel = () => {}, qualityInfo = null, modelStatus, retryModels }) {
+export function settingsUI({ reportData, account, quality, setQuality, refresh, clearDrag, onPanel = () => {}, qualityInfo = null, modelStatus, retryModels, notify = () => {} }) {
   const sheet = document.createElement('link')
   sheet.rel = 'stylesheet'
   sheet.href = new URL(assetPath('./settings.css?v=bfda4decee'), import.meta.url).href
@@ -20,6 +22,7 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
  <button id="linkGoogle" hidden>綁定 Google（保留目前角色）</button>
  <button id="unlinkGoogle" hidden>登出 Google 帳號</button>
  <small id="accountMenu" role="status"></small>
+ <button id="rcCleanup" hidden>清理舊備份（這台電腦的存檔空間快滿了） <span>›</span></button>
  <button id="rcKeys">按鍵設定 <span>›</span></button>
  <div class="rcRow"><span>畫質</span><div class="rcQual" role="group" aria-label="畫質" aria-describedby="rcGpu"><button data-quality="auto">自動</button><button data-quality="low">低</button><button data-quality="mid">中</button><button data-quality="high">高</button><button data-quality="ultra" aria-describedby="rcGpu">超高</button><button data-quality="extreme" aria-describedby="rcGpu">極限</button></div></div>
  <small id="rcGpu">超高建議 RTX 3060 12 GB，極限建議 RTX 4080 16 GB 或同級顯卡。首次載入較久。</small>
@@ -46,12 +49,25 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
  <button class="primary" id="rcCopy">複製回報內容</button>
  <p>複製後，請貼到 LINE 或 Discord 給製作人。</p>
  </section>
+ <section id="rcBackups" hidden></section>
  <section id="rcGuide" hidden></section>
  <div id="rcCapture" hidden><article><strong></strong><p></p><div class="rcRow"><button id="rcCancel">取消</button><button id="rcClear">清除鍵位</button><button id="rcSwap" class="primary">交換</button></div></article></div>
  <div id="rcNotice" role="status"></div>`
   document.body.append(dialog)
   account?.mount(dialog)
   const $ = (id) => dialog.querySelector('#rc' + id)
+  // 換帳號留下的舊備份從不自動刪。快滿了才出現清理入口，由玩家自己選。有舊備份可以清才需要量空間
+  const pasts = () => { try { return pastList(localStorage).length > 0 } catch { return false } }
+  const short = (chars) => { try { return pasts() && !roomFor(localStorage, chars) } catch { return false } }
+  const old = mountBackups($('Backups'))
+  let told = false
+  function warnFull() {
+    if (told || dialog.open || !short(TIGHT)) return
+    told = true
+    notify('這台電腦的存檔空間快滿了。請打開遊戲選單，用「清理舊備份」空出位置。')
+  }
+  setTimeout(warnFull, 20000)
+  setInterval(warnFull, 300000)
   const report = setupReport($, reportData)
   new MutationObserver(() => {
     if (!dialog.open) report.reset()
@@ -107,7 +123,7 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
     sound.click()
     audio()
   }
-  // 12-20 製作人：遊戲全螢幕。Chrome／Edge 會再用鍵盤鎖定把 F1～F12 交給遊戲（F11 也不會退出全螢幕，按 Esc 退出）；
+  // 12-20 製作人：遊戲全螢幕。Chrome／Edge 會再用鍵盤鎖定把 F1～F12 交給遊戲（F11 也不會退出全螢幕，長按 Esc 退出）；
   // 不支援或被拒絕時照樣全螢幕，F 鍵仍由一般攔截處理
   const paintFull = () => {
     $('Full').textContent = document.fullscreenElement ? '結束全螢幕' : '遊戲全螢幕'
@@ -223,10 +239,11 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
       k('interact') + '　互動／攀繩　　' + k('map') + '　大地圖　　' + k('journal') + '　任務日誌',
       k('char') + '　能力值　　' + k('skills') + '　技能窗　　' + k('equip') + '　當前裝備',
       k('bag') + '　背包　　' + k('heal') + '　使用回復道具　　' + k('view') + '　切換人稱',
+      k('menu') + '　遊戲選單（全螢幕時長按 Esc 才會離開全螢幕）',
       k('party') + '　隊伍／攻略團　　對準玩家，按住中鍵再按右鍵邀請組隊',
       '點一下場景後，移動滑鼠轉動視角。按住中鍵再按住左鍵可環視角色。第三人稱可用滾輪調整距離。' +
         (['AltLeft', 'AltRight'].some((code) => input.action(code) === 'jump')
-          ? '單獨按住 Alt 時，放開才會跳躍。'
+          ? '短按 Alt 跳躍，按住 Alt 會暫時放出滑鼠，可以點畫面上的提示框，放開就回到轉視角。'
           : ''),
     ].join('\n')
     launcher.title = '遊戲選單　' + k('menu')
@@ -269,7 +286,7 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
     page = name
     cancel()
     const skills = page === 'Skills'
-    for (const key of ['Home', 'Bindings', 'Guide', 'Report']) $(key).hidden = key !== (skills ? 'Bindings' : page)
+    for (const key of ['Home', 'Bindings', 'Guide', 'Report', 'Backups']) $(key).hidden = key !== (skills ? 'Bindings' : page)
     for (const row of $('List').children) row.hidden = skills && row.dataset.skill !== '1'
     $('Defaults').hidden = skills
     $('List').scrollTop = 0
@@ -279,11 +296,18 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
       Skills: '快捷列設定',
       Guide: '操作說明',
       Report: '回報問題',
+      Backups: '清理舊備份',
     }[page]
     $('Back').textContent = page === 'Home' || skills ? '關閉' : '返回'
     $('Notice').textContent = ''
     $('Equip').hidden = !touchControls()
-    if (page === 'Home') paintQuality()
+    if (page === 'Home') {
+      paintQuality()
+      const note = window.RCMP?.cloudNote
+      account?.paint?.(note ? note.title + '。' + note.why + note.how : '')
+      $('Cleanup').hidden = !short(LOW)
+    }
+    if (page === 'Backups') old.paint()
     if (!dialog.open) {
       report.capture()
       input.reset()
@@ -305,6 +329,7 @@ export function settingsUI({ reportData, account, quality, setQuality, refresh, 
   }
   dialog.oncontextmenu = (e) => e.preventDefault()
   $('Keys').onclick = () => show('Bindings')
+  $('Cleanup').onclick = () => show('Backups')
   $('Problem').onclick = () => show('Report')
   $('Help').onclick = () => show('Guide')
   $('Back').onclick = back

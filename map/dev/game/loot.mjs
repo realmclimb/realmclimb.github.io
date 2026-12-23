@@ -135,32 +135,50 @@ export function mountLoot({ THREE, scene, ground, world, inv, luck = () => 1, on
       onPick('背包已滿：' + describe(0, left) + '留在地上（整理背包後回來撿）', 0, null, 'warn')
     }
   }
-  // 12-22 Astra B18-1：任務首領的戰利品每場遭遇只給一次。收據跟金幣素材一起寫進背包存檔；
-  // 寫不進去不算領過，同一份戰利品每 5 秒再試，不重擲。放不下的素材照舊掉在旁邊。
-  const claiming = new Set()
+  // 12-22 Astra B18-1、第七串：任務首領的戰利品每場遭遇只給一次。
+  // 擊倒當下擲一次，先把內容寫進帳本「待領」，再放進背包；收據、金幣、素材同一筆存檔，確認後才清掉待領。
+  // 寫不進去每 5 秒再試（不重擲）；重新整理、換角色回來時，開頁自動補。背包已經不是目前角色的就停，留給原角色。
+  // d.paid＝舊存檔已經領過、只是沒有收據（combat.js claimDue）。放不下的素材照舊掉在旁邊。
+  const mem = {} // 帳本和備援都寫不進去時，至少這次開頁還會補
+  let timer = 0
+  const dues = () => ({ ...mem, ...inv.dues() })
   function claim(d) {
-    if (claiming.has(d.claim) || inv.hasReceipt(d.claim)) return
-    const r = rollKill(d.sp, d.lv, d.elite, luck())
-    if (!r) return
-    claiming.add(d.claim)
-    const pay = (n) => {
+    if (d.paid || inv.hasReceipt(d.claim)) return
+    if (!dues()[d.claim]) {
+      const r = rollKill(d.sp, d.lv, d.elite, luck())
+      if (!r) return
+      const q = { gold: r.gold, items: r.items, x: Math.round(d.x * 10) / 10, y: Math.round(d.y * 10) / 10 }
+      if (!inv.dueAdd(d.claim, q)) mem[d.claim] = q
+    }
+    settle()
+  }
+  function settle() {
+    clearTimeout(timer)
+    let wait = false
+    for (const [rc, q] of Object.entries(dues())) {
+      if (!inv.mine()) return
+      const items = (Array.isArray(q.items) ? q.items : []).filter((a) => Array.isArray(a) && ITEMS[a[0]] && a[1] > 0)
       const fit = [], left = []
-      for (const [id, k] of r.items) {
+      for (const [id, k] of items) {
         const a = Math.min(k, inv.room(id))
         if (a > 0) fit.push([id, a])
         if (a < k) left.push([id, k - a])
       }
-      const t = inv.trade({ gold: r.gold, items: fit, receipt: d.claim })
-      if (!t.ok && n > 0) return void setTimeout(() => pay(n - 1), 5000)
-      claiming.delete(d.claim)
-      if (!t.ok || t.already) return
-      onPick('獲得：' + describe(r.gold, fit), r.gold, fit, '', { x: d.x, y: d.y, gold: r.gold, items: fit.map(([id, k]) => [ITEMS[id].name, k]) })
-      if (!left.length) return
-      const p = add(d.x + 0.4, d.y + 0.4, 0, left, true)
+      const t = inv.trade({ gold: q.gold, items: fit, receipt: rc })
+      if (!t.ok) {
+        wait = true
+        continue
+      }
+      delete mem[rc]
+      inv.dueDone(rc)
+      if (t.already) continue
+      onPick('獲得：' + describe(q.gold, fit), q.gold, fit, '', { x: q.x, y: q.y, gold: q.gold, items: fit.map(([id, k]) => [ITEMS[id].name, k]) })
+      if (!left.length) continue
+      const p = add(q.x + 0.4, q.y + 0.4, 0, left, true)
       if (p) p.wait = true
       onPick('背包已滿：' + describe(0, left) + '留在地上（整理背包後回來撿）', 0, null, 'warn')
     }
-    pay(60)
+    if (wait) timer = setTimeout(settle, 5000)
   }
   function onDeath(e) {
     const d = e.detail || {}
@@ -183,6 +201,7 @@ export function mountLoot({ THREE, scene, ground, world, inv, luck = () => 1, on
   addEventListener('rc:death', onDeath)
   restore()
   syncBag()
+  if (Object.keys(dues()).length) timer = setTimeout(settle, 3000) // 上次沒入帳完的任務首領戰利品：等畫面好了再補
 
   // 每幀：上下浮動、走近自動撿（不建立新物件）
   // dead＝主角倒地中：不自動撿（不然倒下當格就把自己的錢袋撿回去）
@@ -235,6 +254,7 @@ export function mountLoot({ THREE, scene, ground, world, inv, luck = () => 1, on
       persist()
     },
     dispose() {
+      clearTimeout(timer)
       removeEventListener('rc:kill', onKill)
       removeEventListener('rc:death', onDeath)
       while (piles.length) drop(0)

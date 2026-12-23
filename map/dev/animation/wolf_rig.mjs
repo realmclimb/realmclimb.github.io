@@ -1,3 +1,5 @@
+import { bindCoat } from './coat.mjs'
+import { smoothClip } from './curve.mjs'
 import { wolf } from './species.mjs'
 import { wolfPads } from './contacts.mjs'
 // 同一份 JSON 按是否固定腿骨分開解析，僅共用片段，混合與播放狀態仍屬於各自的 mixer。
@@ -8,6 +10,7 @@ export function wolfRig(THREE, root, clips, model = root, species = wolf) {
   if (model !== root) model.position.y = 0
   root.updateMatrixWorld(true)
   const skin = model.getObjectByProperty('isSkinnedMesh', true)
+  bindCoat(skin,species===wolf?'wolf':species.clips?.idle?.startsWith('B_')?'boar':'')
   const mixer = new THREE.AnimationMixer(model),
     actions = {}
   for (const [name, c] of Object.entries(clips)) {
@@ -19,7 +22,13 @@ export function wolfRig(THREE, root, clips, model = root, species = wolf) {
       if (species.fixedLegs) {
         clip.tracks = clip.tracks.filter(t => !/^(front|rear|clavicle).*\.(position|scale)$/.test(t.name))
       }
-      cache.set(c, clip)
+      if (species.align?.clips.test(name)) {
+        for (const t of clip.tracks) if (t.name === 'root.position') {
+          t.values = t.values.slice()
+          for (let i = 2; i < t.values.length; i += 3) t.values[i] += species.align.z
+        }
+      }
+      cache.set(c, smoothClip(THREE, clip))
     }
     const a = mixer.clipAction(clip)
     a.paused = true
@@ -52,8 +61,11 @@ export function wolfRig(THREE, root, clips, model = root, species = wolf) {
     }
     root.updateMatrixWorld(true)
   }
+  // 片段裡四隻腳的站位比靜姿往前多少公尺
+  const ahead = species.align ? species.align.z * root.getObjectByName('root').parent.getWorldScale(new THREE.Vector3()).z : 0
   return {
     species,
+    ahead,
     root,
     skin,
     feet,

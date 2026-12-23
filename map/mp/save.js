@@ -26,14 +26,19 @@ const REASON = {
 export const classOf = r => CLS[REASON[r] || 'normal'];
 export const POS = { minMs: 3000, everyMs: 10000, far: 50, moved: 0.5 };
 
-/* FNV-1a 32 位元雜湊（比對進度內容有沒有變；40 KB 字串約 0.1 毫秒） */
-export function fnv(s) { let h = 0x811c9dc5; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(36); }
+import { fnv } from './progress.mjs';
+export { fnv };
 
 /* 讀回時的決定（純函式）：
    L：{ sv 本機版本, base 最後看到的雲端版本, t 本機最後變更時間, dev 本裝置, cid 本機角色, legacyT 舊版已同步時間 }
+   L.unproven：這台沒有可靠的起點，證明不了進度沒變動過 → 任何「直接讀回雲端」都改成讓玩家選
    C：雲端 map1（可能是 null、或舊版 v1 沒有 sv）
    回傳 'restore'（雲端較新：讀回）｜'push'（本機較新：上傳）｜'same'｜'diverge'（兩邊各有對方沒有的進度：讓玩家選，不自動覆蓋） */
 export function decide(L, C) {
+  const way = compare(L, C);
+  return way === 'restore' && L.unproven ? 'diverge' : way;
+}
+function compare(L, C) {
   if (!C || typeof C !== 'object' || !C.ls || typeof C.ls !== 'object') return 'push';
   const pend = L.sv > L.base;   /* 本機有還沒上傳的進度 */
   /* 不同角色：本機沒有未上傳的進度＝這台只是舊角色，讀回雲端（另一台新創的角色）；本機也有（例如這台剛重新創角）→ 讓玩家選 */
@@ -187,7 +192,7 @@ export function createSaver(E) {
       if (p) { if (r && r.pos === false) S.lastPosAt = now(); else { S.lastX = p.X; S.lastY = p.Y; S.lastPosAt = now(); } }
     } catch (e) {
       S.fail++; S.err = (e && (e.code || e.message)) || 'error';
-      const back = Math.min(60000, 1000 * Math.pow(2, S.fail - 1)) * (0.85 + 0.3 * Math.random());
+      const back = E.retryIn ? E.retryIn(e, S.fail) : Math.min(60000, 1000 * Math.pow(2, S.fail - 1)) * (0.85 + 0.3 * Math.random());   /* 地圖依錯誤性質安排（cloud_retry.mjs） */
       S.retryAt = now() + back;
       if (sn) S.due = Math.min(S.due, now());   /* 進度沒送到：留著（版本號仍大於已確認版本），退避後重送最新版 */
       if (p) S.posDue = Math.min(S.posDue, now());
@@ -267,6 +272,9 @@ export function createSaver(E) {
     /* 只在 mp.js 讀回雲端後呼叫：把本機版本、雜湊對齊雲端（讀回不算本機變更） */
     /* 讀回比較用的本機狀態（開頁後、雲端比較前若有進度，視為版本 +1、時間＝現在） */
     peek() { commit(); cache = null; return S.pre ? { sv: ver() + 1, t: now() } : { sv: ver(), t: num(K.t) }; },
+    /* 剛換完帳號就連不上雲端：這份進度來自雲端（base＞0），卻還沒記過內容雜湊，之後玩出來的進度會看不出來，
+       恢復時若別台較新就被整份換掉。連不上的當下記一次起點，之後的變更才算「這台有新進度」 */
+    baseline() { if (S.ready || S.paused || !base() || E.ls.get(K.hash)) return; commit(); cache = null; E.ls.set(K.hash, S.hash); },
     /* 讀回雲端位置後：當成已看過、已送過（不會被當成新的移動再上傳） */
     notePos(p, t) { S.seenX = S.lastX = p.X; S.seenY = S.lastY = p.Y; S.moveT = t || S.moveT; S.lastPosAt = now(); },
     moveT: () => S.moveT,
@@ -276,7 +284,7 @@ export function createSaver(E) {
     pause(why) { S.paused = why || true; if (S.timer) { cT(S.timer); S.timer = 0; S.armedAt = Infinity; } upd(); },
     resume() { S.paused = false; arm(); },
     /* 網路恢復：取消退避，立刻補送 */
-    online() { S.retryAt = 0; if (S.fail) S.fail = Math.min(S.fail, 1); if (pending()) S.due = Math.min(S.due, now()); arm(); },
+    online() { S.retryAt = E.held?.() || 0;   /* 伺服器指定了等待時間：回前景、網路回來、按重試都不提早 */ if (S.fail) S.fail = Math.min(S.fail, 1); if (pending()) S.due = Math.min(S.due, now()); arm(); },
     now(reason) { request(reason || 'force'); },
     get state() { return stateNow(); },
   };

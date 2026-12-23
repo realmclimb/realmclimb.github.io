@@ -1,0 +1,18 @@
+warn 0 nose 0.197 tail 0.003 ground -0.002
+warn 0.4 nose 0.069 tail -0.186 ground -0.002
+warn 0.5 nose 0.071 tail -0.149 ground -0.002
+warn 0.64 nose 0.076 tail -0.054 ground -0.002
+tailswipe 0 nose 0.197 tail 0.003 ground -0.002
+tailswipe 0.4 nose 0.232 tail 0.511 ground -0.007
+tailswipe 0.53 nose 0.238 tail -0.597 ground -0.006
+tailswipe 0.75 nose 0.24 tail -0.884 ground -0.006
+emerge 0 nose 0.165 tail 0.003 ground -0.003
+emerge 0.65 nose 0.452 tail -0.024 ground -0.004
+emerge 1.36 nose 0.216 tail -0.089 ground -0.009
+emerge 1.92 nose 0.192 tail -0.0 ground -0.035
+lunge 0 nose 0.197 tail 0.003 ground -0.002
+lunge 0.9 nose 0.089 tail -0.506 ground 0.004
+lunge 1.25 nose 0.29 tail 0.076 ground 0.028
+
+controller [[[0, 615, True, True, 1.2785523750835637e-09], [1, 611.6, True, True, 3.0761376650443047e-06], [2, 608.6, True, True, 1.8703751611924185e-06], [3, 605, False, False, 7.4413271638559215e-06]], True, True]
+riseactor [[{'x': 671.5499999999959, 'y': 668, 'w': 0.4047500000000277}, True], [{'x': 672.3999999999951, 'y': 668, 'w': 1.3990344827586538}, True], [{'x': 672.3999999999951, 'y': 668, 'w': 2.1990344827586537}, True]]

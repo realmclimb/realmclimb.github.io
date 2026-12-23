@@ -1,3 +1,4 @@
+import { receivePose } from '../dev/animation/hero_life.mjs'
 // 0.17 v9（12-21，claude-verify）：別人畫面上的限定稱號、限定外觀要伺服器核對通過才畫（./peer_verify.mjs＋mp.js 的 onPeers）。
 // 用 mp.js 原始碼裡真正的 onPeers／showLimited／verifyAll／addRemote／ingest（跟 scrub.test.mjs 一樣切出來在 vm 裡跑），
 // 核對介面用 dev/game/hidden_server.mjs 真正的 createTitleVerifier／createCosmeticVerifier（查詢換成假的）。
@@ -81,6 +82,7 @@ function harness({ T, C, search = '', host = 'realmclimb.pages.dev' } = {}) {
     styleSword() {},
     syncCloak: (r) => cloaks.push([r.peer, r.cosmetics]),
     receiveChat() {},
+    receivePose,
     showChat() {},
     hudUpd() {},
     partyPeers() {},

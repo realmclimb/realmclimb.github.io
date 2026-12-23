@@ -57,7 +57,7 @@ def light(ctx, port, tag):
     wait(p, "()=>window.RCMP&&RCMP.saver&&RCMP.saver.S.ready&&RCMP.saver.state==='synced'", 20)
     return p
 def st(p):
-    return p.evaluate("()=>({...RCMP.dbg().sv,hud:document.getElementById('mpHud').textContent,ask:!!document.getElementById('mpAsk'),grow:localStorage.getItem('rc_grow'),uid:JSON.parse(localStorage.getItem('fake-sb-session')||'{}').user?.id})")
+    return p.evaluate("()=>({...RCMP.dbg().sv,hud:document.getElementById('mpHud').innerText,ask:!!document.getElementById('mpAsk'),grow:localStorage.getItem('rc_grow'),uid:JSON.parse(localStorage.getItem('fake-sb-session')||'{}').user?.id})")
 def lv_event(p, lv, why='level', exp=0):
     p.evaluate(f"()=>{{localStorage.setItem('rc_grow',JSON.stringify({{lv:{lv},exp:{exp},st:{{}},pts:0,kc:{{}}}}));window.dispatchEvent(new CustomEvent('rc:grow',{{detail:{{why:'{why}',lv:{lv}}}}}))}}")
 def cloud_lv(uid):
@@ -74,7 +74,8 @@ try:
         X = b.new_context(viewport={'width': 640, 'height': 360})
         X.add_init_script("if(!localStorage.getItem('rc_name'))localStorage.setItem('rc_name','測試甲');if(!localStorage.getItem('rc_cid'))localStorage.setItem('rc_cid','cA1')")
         p = light(X, port, 'X1'); s = st(p); uid = s['uid']
-        check(s['hud'].endswith('已同步'), f'開頁後右上顯示「已同步」：{s["hud"]}')
+        check(s['hud'].endswith('已同步') and p.locator('#mpHud .sv').is_visible() and
+              p.locator('#mpHud .sv').inner_text() == '已同步' and not p.locator('#mpHud .rt').is_visible(), f'開頁後右上顯示「已同步」：{s["hud"]}')
         # 1. 升級後 0.5 秒關頁面
         lv_event(p, 2); time.sleep(0.5); p.close(run_before_unload=True); time.sleep(1.0)
         check(cloud_lv(uid) == 2, f'升級後 0.5 秒關頁：雲端是 Lv.2（{cloud_lv(uid)}）')
@@ -240,6 +241,7 @@ try:
             v1 = A.evaluate("()=>{const v=__quest.view();return {q:v.quest,s:v.step,c:v.count}}")
             A.reload(wait_until='domcontentloaded')
             A.wait_for_function("()=>window.__quest&&window.RCMP&&RCMP.saver.S.ready", polling=300, timeout=240000)
+            A.evaluate("()=>{const R=window.__dbg.renderer;R.__r0=R.render;R.render=()=>{}}")
             v2 = A.evaluate("()=>{const v=__quest.view();return {q:v.quest,s:v.step,c:v.count}}")
             cq = cloud_of(guid)['map1']['ls']; cid = A.evaluate("()=>localStorage.getItem('rc_cid')")
             check('cleave' in json.loads(cq['rc_grow'])['sk'] and

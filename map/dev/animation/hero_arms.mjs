@@ -1,6 +1,8 @@
+import { prepareBase } from './hero_action.mjs'
 // 只在建立空手片段時烘焙。待機同格對齊，走跑錯開半個週期，保留前後擺臂。
 // 鎖骨在角色空間鏡射，避免軀幹的偏轉被加到兩臂上。其餘關節用各自的局部軸。
 export function balanceArms(T, root, clip, sex) {
+  prepareBase(T, clip, sex)
   const idle = clip.name === 'MH_IDLE0'
   if (!idle && clip.name !== 'MH_WALK' && clip.name !== 'MH_RUN') return
   const track = (name) => clip.tracks.find((t) => t.name === 'mixamorig' + name + '.quaternion')
@@ -52,7 +54,7 @@ export function balanceArms(T, root, clip, sex) {
   const armL = new Float32Array(times.length * 3),
     armR = new Float32Array(times.length * 3)
   // 男身待機上臂靠近衣側。兩邊各外展半度，留出呼吸時的空間。
-  const spread = idle && sex === 'm' ? new Q().setFromAxisAngle(new T.Vector3(0, 0, 1), Math.PI / 360) : null
+  const spread = idle && sex === 'm' ? new Q().setFromAxisAngle(new T.Vector3(0, 0, 1), Math.PI / 60) : null
   const mirror = (q) => q.set(q.x, -q.y, -q.z, q.w)
   for (const [left, right] of pairs) {
     const L = sample(left),

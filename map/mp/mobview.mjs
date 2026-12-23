@@ -32,7 +32,7 @@ export function createMobView(game) {
     const c = m.cb,
       M = c.moves[c.mv]
     if (c.st === 'dead') {
-      const fall = c.fall || (m.sp === 'wolf' ? 1.37 : c.timid ? 1.43 : 1.19) // 12-21 岩羊倒地片段約 0.9 秒著地（MOBCB.ibex.fall）
+      const fall = c.fall || 1.19 // 各物種軀幹著地的秒數在 combat.js MOB_CLIP 的 fall，與主控端 cbMob 相同
       if (game.skillFX && m.g.visible && c.t >= fall && c.t < fall + 0.25 && !m.net.dust) {
         m.net.dust = true
         game.skillFX.feedback('fall', _hp.set(m.X - 600, m.y, 550 - m.Y))

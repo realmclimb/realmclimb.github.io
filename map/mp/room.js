@@ -82,9 +82,17 @@ export function createRoom(opts = {}) {
     timerAt = now() + delay; timer = st(() => { timer = null; flush(); }, delay);
   }
 
+  let lastAmbient = 0;
   function rawSend(event, payload, recipients) {
     if (!transport || !connected) return false;
-    const msg = JSON.stringify(payload); if (!transport.send(event, payload)) return false; stats.sent++; stats.billed += 1 + recipients; stats.sentBytes += msg.length; tickWin(1, 0);
+    // 到了原本要送出的時刻才附帶待機編號。絕不因這個欄位排程、喚醒或加發。
+    let pose = lastAmbient;
+    if (opts.ambientId && (event === 'p' || event === 'f')) {
+      pose = opts.ambientId();
+      if (event === 'f' || pose !== lastAmbient) (payload.d ||= {}).ambientId = pose;
+    }
+    const msg = JSON.stringify(payload); if (!transport.send(event, payload)) return false;
+    lastAmbient = pose; stats.sent++; stats.billed += 1 + recipients; stats.sentBytes += msg.length; tickWin(1, 0);
     if (event === 'p') stats.sentP++; else if (event === 'f') stats.sentF++; else if (event === 'q') stats.sentQ++; else stats.sentB++;
     return true;
   }

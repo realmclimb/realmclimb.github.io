@@ -33,7 +33,7 @@ function fn(name) {
 const line = (start) => { const i = SRC.indexOf('\n' + start) + 1; assert.ok(i > 0, start); return SRC.slice(i, SRC.indexOf('\n', i)) }
 const between = (a, b) => { const i = SRC.indexOf(a), j = SRC.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return SRC.slice(i, j) }
 
-const GROW_FNS = ['growWrite', 'growEvent', 'growSave', 'growCheck', 'growLoad', 'growAlloc', 'growStats', 'ledgerKey', 'ledgerRead', 'ledgerWrite', 'ledgerPrep', 'ledgerConfirm', 'ledgerDrop', 'ledgerFix',
+const GROW_FNS = ['growWrite', 'growEvent', 'growSave', 'growCheck', 'growCid', 'growLoad', 'growAlloc', 'growStats', 'ledgerKey', 'rcptKeep', 'ledgerDue', 'ledgerRead', 'ledgerWrite', 'ledgerPrep', 'ledgerConfirm', 'ledgerDrop', 'ledgerFix',
   'v2Learn', 'v2LearnFix', 'canLearnOrb', 'v2Orbs', 'learnSkill', 'skillReadOnly', 'skillRequirement', 'chCommit', 'chSum', 'chClear']
 const CODE = [
   line('let wearBonus='), line('const GROW_KEYS='), line('const SK_UNLOCK='), line('const skLocked='), line('const SKW2='),
@@ -275,7 +275,7 @@ test('第 8 項：沼背獸（marsh）讀表裡 swamp 那一列：攻勢 8、防
 })
 
 test('12-22 首領攻擊真的打在主角身上：傷害從 cb.dmg 算', () => {
-  assert.match(HTML, /function mobHits\(m,M\)\{[^\n]*hurtHero\(Math\.round\(m\.cb\.dmg\*M\.dmg\*/)
+  assert.match(HTML, /function mobHits\(m,M\)\{(?:[^\n]*\n){0,4}?[^\n]*hurtHero\(Math\.round\(m\.cb\.dmg\*M\.dmg\*/)
 })
 
 // 把正式程式的收起、登場、每 0.25 秒檢查三個函式抽出來跑

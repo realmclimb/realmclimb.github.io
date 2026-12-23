@@ -3,7 +3,7 @@
 //
 // 規則：手動施放（魔力 40、冷卻 60 秒，智力冷卻縮減照常），12 隻紙鶴環繞自己 8 秒。
 //   每 0.6 秒檢查一次：15 公尺內有敵人就飛出一隻（鎖定目標優先，否則最近的），追蹤必中，飛行 fly 秒後命中。
-//   命中傷害＝28×（1＋力量、智力較高者（總點數）×1%）× 等差，走新防禦公式，無視 30% 防禦（與命中破甲相乘）。不擲暴擊、不打斷、不停頓。
+//   命中傷害＝28×（1＋力量、智力較高者（總點數）×1.25%）× 等差，走新防禦公式，無視 30% 防禦（與命中破甲相乘）。不擲暴擊、不打斷、不停頓。
 //   同一隻被打中 4 隻就爆裂：牠周圍 4 公尺內每隻 80 傷害（固定值，照 Astra 主試算；不算防禦與等差），牠的僵直條 +40%（不乘配點倍率，僵直中不加、僵直後 8 秒減半照舊）。
 //   每次施放最多爆 3 次。環繞 8 秒內受到的傷害 −20%（與其他減傷相乘）。8 秒到就結束，還沒飛出去的紙鶴消失。不能升階。
 //   學習：要持有〈千羽迴信〉天賦球（隱藏任務獎勵，道具代號 orb_thousand_cranes），學會時用掉。
@@ -26,7 +26,7 @@ export const SENBA_SKILL = {
   senba: 1, noTier: 1, orbItem: SENBA_ORB,
   desc:
     '全服唯一。' + C.cranes + ' 隻紙鶴環繞 ' + C.dur + ' 秒，每 ' + C.every + ' 秒飛向 ' + C.range + ' m 內一個敵人（鎖定目標優先），' +
-    '必中、無視 ' + C.ignoreDef * 100 + '% 防禦，每隻 ' + C.dmg + '×（1＋力量或智力較高者×1%）。同一隻被打中 ' + C.burstEvery +
+    '必中、無視 ' + C.ignoreDef * 100 + '% 防禦，每隻 ' + C.dmg + '×（1＋力量或智力較高者×' + +(V2.per.str * 100).toFixed(2) + '%）。同一隻被打中 ' + C.burstEvery +
     ' 隻就爆裂：' + C.burstR + ' m 內 ' + C.burstDmg + ' 傷害、僵直條 +' + C.burstPoise * 100 + '%（最多 ' + C.burstMax + ' 次）。' +
     '環繞期間受到的傷害 −' + C.guard * 100 + '%。不能升階。',
 }
@@ -34,7 +34,7 @@ export const SENBA_SKILL = {
 // 每隻紙鶴的傷害：v＝derive 的 v2 欄位，mob＝野獸 cb（armor＝v2 防禦），lvK＝等差倍率
 export function craneDamage(v, mob, lvK = 1) {
   const attr = Math.max(v.str, v.int)
-  const raw = C.dmg * (1 + attr * 0.01) * lvK
+  const raw = C.dmg * (1 + attr * V2.per.str) * lvK
   return Math.max(1, Math.round(raw * remain(attr, ((mob && mob.armor) || 0) * (1 - C.ignoreDef), v.armorPen)))
 }
 export const burstDamage = () => C.burstDmg

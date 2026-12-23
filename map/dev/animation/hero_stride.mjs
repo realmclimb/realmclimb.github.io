@@ -46,7 +46,8 @@ export function bakeStride(T, root, clip) {
   const { bones, boneInverses } = body.skeleton
   const { position, skinIndex, skinWeight } = body.geometry.attributes
   const back = clip.name === 'Walking_Backwards'
-  const cycles = back ? 2 : 1,
+  const lateral = clip.name === 'Running_Strafe_Left' ? 1 : clip.name === 'Running_Strafe_Right' ? -1 : 0
+  const cycles = back || lateral ? 2 : 1,
     N = 96 * cycles
   const track = (name) => clip.tracks.find((t) => t.name === 'mixamorig' + name)
   const bind = (name) =>
@@ -54,7 +55,7 @@ export function bakeStride(T, root, clip) {
   const hip = bind('Hips'),
     height = hip.elements[13]
   // 兩身體大腿加小腿長約 56 cm。選擇雙腳交接時仍能屈膝的步幅，播放倍率另外乘身高。
-  const stride = back ? 1.42 : 1.84
+  const stride = lateral ? 0.9 : back ? 1.42 : 1.84
   const hp = track('Hips.position'),
     rot = track('Hips.quaternion').createInterpolant()
   const times = Float32Array.from({ length: N + 1 }, (_, i) => (clip.duration * i) / N)
@@ -104,6 +105,23 @@ export function bakeStride(T, root, clip) {
       end = new V()
     let anklePitch = 0
     function place(i, pelvis, center) {
+      if (lateral) {
+        // 世界右方是角色的局部 −X。領腳先跨，後腳收攏，不交換左右腳。
+        const phase = lateral === (f ? -1 : 1) ? 0.22 : 0.72
+        let u = i / N * cycles - phase
+        u -= Math.floor(u + .14)
+        const swing = clamp((u - .14) / .72)
+        // 保留 6% 的橫移餘量，換腳時避免兩靴相撞。
+        const travel = .94 * (u - ease(swing))
+        const sign = f ? -1 : 1
+        const dx = sign * lateral * stride * travel
+        const lift = .126 * Math.sin(Math.PI * swing) ** 2
+        start.copy(base).applyQuaternion(pelvis).add(center)
+        end.set(sign * (.233 - dx + .008 * ease(clamp((dx - .125) / .035))), y[36] + .002 + lift, -.025 + sign * lateral * .042)
+        anklePitch = 0
+        const span = (l + r - .021) ** 2 - (start.x - end.x) ** 2 - (start.z - end.z) ** 2
+        return end.y + Math.sqrt(Math.max(0, span)) - start.y
+      }
       const phase = back ? (f ? 0.79 : 0.29) : f ? 0.03 : 0.53
       let u = (i / N) * cycles - phase
       if (back) u = -u
@@ -170,6 +188,7 @@ export function bakeStride(T, root, clip) {
   for (let i = 0; i < N; i++) {
     pelvis.fromArray(rot.evaluate(times[i])).normalize()
     center.fromArray(pos.evaluate(times[i]))
+    if (lateral) center.x = 0
     center.y = 0
     center.z = 0
     const h = Math.min(
@@ -187,7 +206,27 @@ export function bakeStride(T, root, clip) {
     tr.times = times
     tr.values = values
   }
-  if (!back) smoothRest(T, clip)
+  if (!back && !lateral) smoothRest(T, clip)
+  if (lateral) {
+    // 整身側步原本將刀刃帶到鼻梁前。手肘外旋與腕部伸展分擔轉角，
+    // 只烘在側步原片；格擋與蓄力的上半身來自各自的片段。
+    const hand = track('RightHand.quaternion')
+    const forearm = track('RightForeArm.quaternion')
+    if (hand && forearm) {
+      const turn = new Q(-.39, .33, -.04, .855).normalize()
+      const twist = new Q().setFromAxisAngle(new V(0, 1, 0), .37)
+      const undo = twist.clone().invert()
+      const q = new Q()
+      for (let i = 0; i < forearm.values.length; i += 4)
+        q.fromArray(forearm.values, i).multiply(twist).toArray(forearm.values, i)
+      for (let i = 0; i < hand.values.length; i += 4)
+        q.fromArray(hand.values, i).premultiply(undo).multiply(turn).toArray(hand.values, i)
+    }
+    // 以既有 SIDE_RATE 換算整段時間，鎖定、分身上下半身及遠端共用。
+    const duration = stride * cycles * root.scale.y / 4
+    for (const tr of clip.tracks) tr.times = tr.times.map(t => t * duration / clip.duration)
+    clip.duration = duration
+  }
   clip.stepRate = (stride * cycles) / clip.duration
   return true
 }

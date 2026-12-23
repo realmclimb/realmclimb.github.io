@@ -1,3 +1,4 @@
+import { smoothClip } from './curve.mjs'
 // 12-21 岩羊動作：烤片段（dev/animation/ibex_bake.mjs）與測試（dev/test/mob/ibex.test.mjs）共用的量測工具。
 // 遊戲不載入這支（片段已在離線烤好、貼好地，遊戲只照名字播放）。
 //
@@ -13,6 +14,7 @@ export const MESHY_SRC = [
   '/home/claude/x/a/岩羊_ibex_多動畫.glb', // 原檔（fawn_idle02、fawn_walk01、fawn_run01、fawn_run02）
 ]
 export const LAB_SRC = '/home/claude/gtest/assets/meshy/ibex_clips.json'
+export const JSON_SRC = '/home/claude/fixwork/beast/ibex_new2.json' // 12-22 製作人補的嗅聞（已修成低到腿前就停）與豹畏縮
 
 // 貼地方式：
 //   stand＝四蹄一直有支撐（站、走、受擊、頂角）：每一格都把最低點放回地面
@@ -27,7 +29,9 @@ export const BAKE = {
   I_horse_Sprint: { src: 'horse_Sprint', ground: 'gait', out: 'ibex', loop: 1 },
   I_cattle_alert: { src: 'cattle_alert', ground: 'stand', out: 'ibex' },
   I_cattle_dead: { src: 'cattle_dead', ground: 'lie', out: 'ibex' },
+  ibex_graze: { by: 'deer_bake', ground: 'stand', out: 'ibex' }, // 前蹄要另外踩回地面，由 deer_bake.mjs 烤
   ibex_hit1: { lab: 'hit1', ground: 'stand', out: 'ibex_combat' },
+  ibex_cower: { json: 'I_leopard_sesuo', ground: 'stand', out: 'ibex_combat' },
   ibex_butt1: { lab: 'butt1', ground: 'stand', out: 'ibex_combat' },
   ibex_ram: { lab: 'ram', ground: 'gait', out: 'ibex_combat', seg: 'ibex_ram' },
   ibex_deathL: { lab: 'deathL', ground: 'lie', out: 'ibex_combat' },
@@ -196,7 +200,8 @@ export function prepFeet(model) {
   return own
 }
 export function measure(THREE, model, clipJSON, step = null) {
-  const clip = THREE.AnimationClip.parse(clipJSON)
+  // 量遊戲真正播的樣子：載入時會改成平滑曲線（curve.mjs）
+  const clip = smoothClip(THREE, THREE.AnimationClip.parse(clipJSON))
   // 每條軌道都要綁得上骨頭，不然量到的是靜止姿勢
   for (const t of clip.tracks) if (!model.scene.getObjectByName(t.name.slice(0, t.name.lastIndexOf('.')))) throw new Error(clip.name + ' 綁不上 ' + t.name)
   model.reset()

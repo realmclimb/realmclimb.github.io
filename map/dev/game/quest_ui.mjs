@@ -242,9 +242,12 @@ export function mountQuestUI(
       const quests = Object.entries(q.data.quests)
       const list = make('div', 'rcq-route')
       const detail = make('div', 'rcq-brief')
-      const total = quests.length
-      const finished = quests.filter(([id]) => v.completed.includes(id)).length
-      list.append(make('h3', '', '第一幕　信落艾柏'), make('small', '', '已完成　' + finished + ' / ' + total))
+      // 進度一幕一幕分開算，第一幕全破不會顯示成 5 / 9
+      const tally = (n) => {
+        const own = quests.filter(([, x]) => (x.act ?? 1) === n)
+        return make('small', '', '已完成　' + own.filter(([id]) => v.completed.includes(id)).length + ' / ' + own.length)
+      }
+      list.append(make('h3', '', '第一幕　信落艾柏'), tally(1))
       let act = 1
       detail.setAttribute('aria-live', 'polite')
       const selected = review ?? v.quest ?? v.completed.at(-1)
@@ -252,7 +255,7 @@ export function mountQuestUI(
         // 12-21 第二幕任務接在第一幕後面，另起一個標題
         if ((quest.act ?? 1) !== act) {
           act = quest.act
-          list.append(make('h3', '', ACTS[act] ?? '第' + act + '幕'))
+          list.append(make('h3', '', ACTS[act] ?? '第' + act + '幕'), tally(act))
         }
         const done = v.completed.includes(id)
         const here = v.quest === id
