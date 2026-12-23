@@ -202,15 +202,16 @@ export function slackPath(line, knot) {
 }
 // 棧道 SC2 西段北緣（Y）：柱身、倒下動畫都要在這條線以北
 export const deckEdge = (X) => L7.deck.y0 + (X - 686) * L7.deck.k
-// 倒下柱身的碰撞：沿軸切成約 1.6 m 一段的長方框（半寬＝該段最寬的左右半寬），頂＝該段最高的柱身頂面
-export function shaftCols(line, seg = 1.6) {
+// 倒下柱身的碰撞：沿軸切成約 1.1 m 一段的長方框（半寬＝該段最寬的左右半寬），頂＝該段最高的柱身頂面。
+// 柱身斜躺，頂端鐵蓋的下緣會比軸心多伸出去 r×sin（仰俯角），最後一段跟著加長，人的手腳才不會陷進鐵蓋
+export function shaftCols(line, seg = 1.1) {
   const [ax, ay, ah] = line.a, [bx, by, bh] = line.b, L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / seg))
-  const ang = Math.atan2(by - ay, bx - ax), k = Math.hypot(L, bh - ah) / L, out = [] // k＝1／cos（仰俯角）：斜躺時頂面比軸心高 r／cos
+  const ang = Math.atan2(by - ay, bx - ax), len = Math.hypot(L, bh - ah), k = len / L, over = (shaftR(0.99) * Math.abs(bh - ah)) / len, out = [] // k＝1／cos（仰俯角）：斜躺時頂面比軸心高 r／cos
   for (let i = 0; i < n; i++) {
-    const t0 = i / n, t1 = (i + 1) / n, tm = (t0 + t1) / 2
+    const t0 = i / n, t1 = (i + 1) / n, more = i === n - 1 ? over : 0, tm = (t0 + t1) / 2 + more / 2 / L
     let r = 0, w = 0
     for (let t = t0; t <= t1 + 1e-9; t += 0.02) r = Math.max(r, shaftR(Math.min(t, 0.999))), w = Math.max(w, shaftR(Math.min(t, 0.999), true))
-    out.push({ x: ax + (bx - ax) * tm, y: ay + (by - ay) * tm, ang, hl: L / n / 2, hw: w * 0.9, top: Math.max(ah + (bh - ah) * t0, ah + (bh - ah) * t1) + r * k })
+    out.push({ x: ax + (bx - ax) * tm, y: ay + (by - ay) * tm, ang, hl: L / n / 2 + more / 2, hw: w, top: Math.max(ah + (bh - ah) * t0, ah + (bh - ah) * t1) + r * k })
   }
   return out
 }

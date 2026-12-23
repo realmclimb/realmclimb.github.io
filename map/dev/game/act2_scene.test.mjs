@@ -605,3 +605,18 @@ test('09 走完兩條線：每一步、每一句對話中途重開都接得上�
     assert.deepEqual(Array.from({ length: 3 }, () => pick('bort', p.view)), after[k])
   }
 })
+
+test('帶博特退到高處：用正式的地形函式算，救人處到高地一路都不陡到會滑（坡度 ≤ 1.05），燈座與高地不動', () => {
+  const html = readFileSync(new URL('index.html', MAP), 'utf8'), cut = (a, b) => { const i = html.indexOf(a); return html.slice(i, html.indexOf(b, i)) }
+  const H = Function(cut('const SS=(a,b,x)', 'const E=(X,Y,h') + cut('const CLIFF=', 'const RIV=[') + cut('const RIV=[', '\nconst STELE=') + cut('\nconst STELE=', 'const tf=s=>') + 'const banksAt=()=>RIV;return H')(), R = 2.5, node = (i, j) => H(i * R, j * R)
+  const slope = (X, Y) => { const i = Math.round(X / R), j = Math.round(Y / R); return Math.hypot(node(i + 1, j) - node(i - 1, j), node(i, j + 1) - node(i, j - 1)) / (2 * R) }
+  for (const X of [700.5, 702.5, 705]) for (let Y = 650; Y <= 670; Y += 1.25) assert.ok(slope(X, Y) <= 1.05, `${X},${Y} 坡 ${slope(X, Y).toFixed(2)}`)
+  H.old = true; const was = [[697.5, 655], [697.5, 657.5], [695, 652.5], [692.5, 650], [705, 667.5], [707.5, 670], [702.5, 647.5]].map(([x, y]) => H(x, y)); H.old = false
+  assert.deepEqual([[697.5, 655], [697.5, 657.5], [695, 652.5], [692.5, 650], [705, 667.5], [707.5, 670], [702.5, 647.5]].map(([x, y]) => H(x, y)), was)
+})
+test('倒下的柱身碰撞：每一段都包住木身左右與頂端鐵蓋的下緣，人不會陷進去', () => {
+  const f = fallenPose(grounds.實測), C = shaftCols(f), [ax, ay, ah] = f.a, [bx, by, bh] = f.b, L = Math.hypot(bx - ax, by - ay), len = Math.hypot(L, bh - ah)
+  const inside = (X, Y, pad) => C.some((c) => { const u = (X - c.x) * Math.cos(c.ang) + (Y - c.y) * Math.sin(c.ang), v = -(X - c.x) * Math.sin(c.ang) + (Y - c.y) * Math.cos(c.ang); return Math.abs(u) <= c.hl + pad && Math.abs(v) <= c.hw + pad })
+  for (let t = 0.02; t < 1; t += 0.02) for (const k of [-1, 1]) { const w = shaftR(t, true) * k; assert.ok(inside(ax + (bx - ax) * t - ((by - ay) / L) * w, ay + (by - ay) * t + ((bx - ax) / L) * w, 0.02), `t=${t.toFixed(2)}`) }
+  const e = (shaftR(0.99) * Math.abs(bh - ah)) / len; assert.ok(inside(bx + ((bx - ax) / L) * e, by + ((by - ay) / L) * e, 0.02), '頂端鐵蓋')
+})

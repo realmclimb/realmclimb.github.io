@@ -338,4 +338,45 @@ test('讀檔：第 4～6 步斷木躺在地上、不會再演；第二幕不在'
     assert.equal(c.R.st.mode, s === 3 && q === '04' ? 'pinned' : 'off'); assert.equal(c.log.lynx, 0); assert.equal(c.log.hold.length, 0)
   }
 })
+test('躺平的斷木踩得上去：從哪個方向走都不卡、不陷進木頭、站得上去、貼邊走不懸空；演完、讀檔都一樣；夜鉤猞用的落腳函式不看它', async () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i + 9); assert.ok(i > 0 && j > i, a); return html.slice(i, j) }
+  const src = cut('function heroFloor(', '\n// ') + '\n' + cut('function tryMove(', '\n// ')
+  const no = () => false, G0 = ground(SITE.x, SITE.y)
+  const game = (c) => {
+    const P = Object.assign(c.P, { swim: false, onG: true, vy: 0 }), low = (x, y, a, b) => b, env = { P, window: { __rescue: c.R }, COLS: new Map(), CELL: 8, PR: 0.35, STEP: 0.6, BODY: 1.55, MAXRISE: 1, SW_D: 1.078, gridH: ground, walkTop: ground, waterAt: () => -9, landingFloor: (x, y, f, g) => g, treeBlocked: no, blocked: no, deckCeiling: () => 1e9, stuckPen: () => 0, mobBlockHero: no }
+    void low
+    const f = Function(...Object.keys(env), src + ';return{heroFloor,tryMove}')(...Object.values(env))
+    return { ...f, P, go(a, b) { if (!f.tryMove(P.X + a, P.Y + b)) return false; P.y = f.heroFloor(P.X, P.Y, P.y + 0.05); return true } }
+  }
+  const check = (c, name) => {
+    const g = game(c), { x0, x1, r } = M.LOG; let top = 0, last
+    const at = (x, z) => { [g.P.X, g.P.Y] = toWorld(x, z); g.P.y = g.heroFloor(g.P.X, g.P.Y, ground(g.P.X, g.P.Y) + 0.05) }
+    for (const u of [x0 - 0.2, x0, 0.4, 1, 1.8, x1, x1 + 0.2]) for (let k = 0; k < 16; k++) {
+      const a = Math.sin((k * Math.PI) / 8), b = Math.cos((k * Math.PI) / 8); at(u - a * 1.5, -b * 1.5); last = g.P.y
+      const [ex, ey] = toWorld(u + a * 1.5, b * 1.5), n = 60, dx = (ex - g.P.X) / n, dy = (ey - g.P.Y) / n
+      for (let i = 0; i < n; i++) {
+        assert.ok(g.go(dx, dy), `${name} 卡在斷木 ${u} ${k}`)
+        const [x, z] = toStage(g.P.X, g.P.Y), h = g.P.y - ground(g.P.X, g.P.Y), d = Math.hypot(Math.max(0, x0 - x, x - x1), z)
+        // 腳側（離身體中心 0.18 公尺）碰到圓木的地方，腳底不低於木頭表面
+        const q = Math.max(0, d - 0.18), wood = q < r ? r + Math.sqrt(r * r - q * q) : 0
+        assert.ok(h > wood - 0.02, `${name} 腳陷進木頭 ${(wood - h).toFixed(3)}`)
+        if (d > 0.5) assert.ok(Math.abs(h) < 0.02, `${name} 離木頭 ${d.toFixed(2)} 公尺還懸空 ${h.toFixed(2)}`)
+        assert.ok(Math.abs(g.P.y - last) < 0.2, `${name} 一步跳高 ${(g.P.y - last).toFixed(2)}`); last = g.P.y; top = Math.max(top, h)
+      }
+    }
+    assert.ok(top > 0.35 && top < 0.43, `${name} 站在木頭上 ${top.toFixed(2)}`)
+    // 站在上面，八個方向都走得下來
+    for (let k = 0; k < 8; k++) { at(1, 0); assert.ok(g.P.y - ground(g.P.X, g.P.Y) > 0.31); for (let i = 0; i < 80; i++) assert.ok(g.go(Math.sin((k * Math.PI) / 4) * 0.05, Math.cos((k * Math.PI) / 4) * 0.05)); assert.ok(Math.abs(g.P.y - ground(g.P.X, g.P.Y)) < 0.02) }
+  }
+  // 壓著人、正在演的時候不算：主角的位置由演出決定
+  const c = await ready({ reply: 'partial' }); assert.equal(c.R.floor(...toWorld(1, 0)), -Infinity)
+  c.choose(); while (c.R.st.mode !== 'leave') { c.step(); if (c.R.st.mode !== 'leave') assert.equal(c.R.floor(...toWorld(1, 0)), -Infinity) }
+  // 演完站的地方就在木頭旁邊：不會突然被頂高，往外走得開
+  { const g = game(c), h = g.heroFloor(c.P.X, c.P.Y, ground(c.P.X, c.P.Y) + 0.05) - ground(c.P.X, c.P.Y); assert.ok(Math.abs(h) < 0.03, '交還操作那一刻被頂高 ' + h.toFixed(2)); c.P.y = ground(c.P.X, c.P.Y); for (let i = 0; i < 30; i++) assert.ok(g.go(0.05, -0.05)) }
+  check(c, '演完')
+  const d = await ready({}); d.R.sync({ quest: '04', step: 4 }); for (let i = 0; i < 20; i++) d.step(); check(d, '讀檔')
+  d.seen.on = false; d.R.sync({ quest: '05', step: 0 }); for (let i = 0; i < 5; i++) d.step(); assert.equal(d.R.floor(...toWorld(1, 0)), -Infinity, '收走後不留看不見的木頭')
+  // 只在主角的落腳函式裡問；共用碰撞、野獸的落腳與找路都沒有它
+  assert.equal(html.split('__rescue?.floor').length, 2); assert.ok(cut('function heroFloor(', '\n// ').includes('__rescue?.floor')); void G0
+})
 void SITE

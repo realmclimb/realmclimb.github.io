@@ -16,6 +16,8 @@ export const toStage = (X, Y) => { const u = X - SITE.x, v = Y - SITE.y; return 
 export const ROUTE = [[577.4, 340], [575.6, 326], [575, 306]]
 // 夜鉤猞出場的時機：兩人走出這麼遠，或最多等這麼久
 export const AWAY = { dist: 9, wait: 12 }
+// 斷木上比木身高出來的地方（實測 BM1）：沿木頭的起、迄、高出多少。圓帽、中段鐵箍、另一端圓帽
+const BANDS = [[-0.58, -0.38, 0.025], [1.8, 1.98, 0.05], [2.24, 2.42, 0.055]]
 // 鏡頭（演出座標：眼睛、看哪裡）。choice＝抉擇對話開著時（人要落在畫面上半，下半是對話框）
 const LOOK = 3.4   // 送行鏡頭的秒數
 export const VIEWS = Object.freeze({
@@ -33,7 +35,7 @@ export function createRescue(env) {
   const o0 = env.E(0, 0, 0)   // three 座標與遊戲座標的平移
   const Gs = (x, z) => { const [X, Y] = toWorld(x, z); return env.ground(X, Y) }
   const Gw = (x, z) => env.ground(x - o0.x, o0.z - z)
-  let M = null, log = null, hp = null, gp = null, lp = null, path = null, loading = null, failed = false
+  let M = null, log = null, beam = null, hp = null, gp = null, lp = null, path = null, loading = null, failed = false
   const smooth = (a, b, x) => { const u = Math.max(0, Math.min(1, (x - a) / (b - a))); return u * u * (3 - 2 * u) }
   const face = (yaw) => Math.PI - yaw   // three 的朝向 → 主角的 head（北為 0、順時針）
 
@@ -71,6 +73,7 @@ export function createRescue(env) {
     log.position.y = y
     log.rotation.set(0, SITE.yaw, -Math.atan(tan + lie), 'YXZ')
     log.visible = true
+    beam = { y: y - M.LOG.r, lie }
   }
   // ---- 人的位置（名牌、碰撞、對話都看 w.X／w.Y） ----
   const v = new T.Vector3()
@@ -305,6 +308,19 @@ export function createRescue(env) {
 
   return {
     st, tick, sync, start, load,
+    // 躺平的斷木踩得上去：主角在 (X, Y) 該踩多高（沒碰到回傳負無限大）。腳寬約 0.18 m，先用腳側去碰圓木，再往外 0.15 m 緩緩降到地面，不會一下子跳高
+    floor(X, Y) {
+      if (st.log !== 'flat' || !log?.visible || !beam) return -Infinity
+      const { x0, x1, r } = M.LOG, dx = X - SITE.x, dy = Y - SITE.y
+      if (dx * dx + dy * dy > 16) return -Infinity
+      const [x, z] = toStage(X, Y), s = Math.hypot(Math.max(0, x0 - x, x - x1), z) - 0.18
+      if (s >= r + 0.15) return -Infinity
+      const u = Math.max(x0, Math.min(x1, x)), k = s <= 0 ? 1 : s < r ? (1 + Math.sqrt(1 - (s * s) / (r * r))) / 2 : (r + 0.15 - s) / 0.3
+      let top = 2 * r
+      // 腳掌前後約 0.12 公尺，走到鐵箍前就先抬
+      for (const [a, b, up] of BANDS) top += up * (1 - Math.max(0, Math.min(1, (Math.max(a - u, u - b) - 0.1) / 0.1)))
+      return beam.y + (x1 - u) * beam.lie + top * k
+    },
     // 每格更新動畫之前：把骨頭還給原本的動作
     restore() { hp?.restore(); gp?.restore(); lp?.restore() },
     // 兩人已經走到北門裡、或畫面外：收進照護廊之前先放手
