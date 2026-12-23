@@ -349,7 +349,7 @@ export function createEnchantFX(T,scene,contact) {
   const tmp=new T.Vector3()
   function slot(local){
     const base=new T.Vector3(),tip=base.clone()
-    const u={clock:uniform(0),base:uniform(base),tip:uniform(tip),ice:uniform(0),
+    const u={clock:uniform(0),jitter:uniform(0),base:uniform(base),tip:uniform(tip),ice:uniform(0),
       width:uniform(.032),level:uniform(0),pulse:uniform(0),vBase:uniform(base.clone()),vTip:uniform(tip.clone()),ground:uniform(-99),born:uniform(1)}
     const material=defines=>new T.ShaderMaterial({
       defines,uniforms:u,transparent:true,depthWrite:false,
@@ -461,7 +461,7 @@ export function createEnchantFX(T,scene,contact) {
       }
       u.level.value=level
       u.pulse.value=1-Math.abs(level*2-1)
-      u.clock.value=clock%3600   // 長時間累積會讓低精度的顯示卡算壞雜訊
+      u.clock.value=clock%300;u.jitter.value=clock*37.7%1   // 低精度的顯示卡最大只到六萬多，乘上倍率前先收在小範圍
       light.visible=tier===2 || local
       light.position.lerpVectors(base,tip,.55)
       light.position.y=s.floor+.025
