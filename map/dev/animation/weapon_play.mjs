@@ -118,7 +118,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     pause = free && goal !== 'front' ? Math.max(0, pause - dt) : 0
     if (spot.node === 'front') entering = goal === 'drag' && old && !/^(up:Idle|draw|pivot)$/.test(old)      // 從戰鬥架勢、收招中起跑，收劍要久一點
     const quick = swing('up:' + name)
-    travel(pause ? 'front' : goal, free ? { pivot: entering ? [1.9, 60] : [3, 16], lift: [2.4, 12], sling: [2.9, 15] } : { pivot: [quick ? 8.5 : 6.5, 600], lift: quick ? [/Slice/.test(name) ? 9 : /JUDGE|REAP|SPIN|JUMP|THRUST/.test(name) ? 5.5 : 7, 200] : [4.5, 60], sling: [9, 600] }, dt)
+    travel(pause ? 'front' : goal, free ? { pivot: entering ? [1.9, 60] : [3, 16], lift: [2.4, 12], sling: [2.9, 15] } : { pivot: [quick || /Dodge/.test(name) ? 8.5 : 6.5, 600], lift: quick ? [/Slice/.test(name) ? 9 : /JUDGE|REAP|SPIN|JUMP|THRUST/.test(name) ? 5.5 : 7, 200] : [4.5, 60], sling: [9, 600] }, dt)
     // 扛著劍出招：劍沿舉劍的路線放回身前，同時併進出招，不會從身體裡抄近路
     if (spot.edge !== 'lift') midway = false
     under = !free && !midway && p > 0 && (spot.node === 'rest' || spot.edge === 'lift') ? 'lift' : ''
@@ -330,8 +330,8 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), lo = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), d = up.multiplyScalar(0.24 * size), pts = set(blade)
       for (let k = 0; k < 4 && push(pts, want, lo, d, HEAD, size); k++);
       want.multiplyScalar(T.MathUtils.smoothstep(shoulder.x, 0.05, 0.4))
-    } else if (LEGS.length && !/MH_RUN|sling/.test(now[0]) && !(now[0] === 'up:Dodge_Forward' && now[1] > 0.3)) {      // 跑步與翻滾捲起來的那段本來就擺好了
-      const pts = set(SHAFT), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.02] })
+    } else if (LEGS.length && !/MH_RUN|sling|Attack_Stab/.test(now[0]) && !(now[0] === 'up:Dodge_Forward' && now[1] > 0.3)) {      // 跑步與翻滾捲起來的那段本來就擺好了；刺擊手臂伸直，沒有餘地再讓
+      const pts = set(SHAFT), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.035] })
       const ahead = V().set(0, 0.6, 0.8).transformDirection(chest.matrixWorld)
       for (let k = 0; k < 6; k++) if (!L.map((l) => push(pts, want, ...l, size, ahead)).some(Boolean)) break
     }
@@ -365,7 +365,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         bridge = chase && old === 'up:Sword_Idle' && id === 'pivot' ? 1 : 0
         way = null
         if (chase) {
-          fade = rush ? 0.187 : spent && id === 'up:MH_A1' ? Math.max(0.05, 0.183 - spent) : spent && swing(id) ? T.MathUtils.clamp(budget(id) - spent, 0.06, 0.22) : spent ? 0.24 : catchUp(old, id)
+          fade = rush ? 0.187 : spent && id === 'up:MH_A1' ? Math.max(0.05, 0.183 - spent) : spent && swing(id) ? T.MathUtils.clamp(budget(id) - spent, 0.06, 0.22) : spent ? (/Dodge/.test(id) ? 0.11 : 0.24) : catchUp(old, id)      // 翻滾要趕在身體捲起來之前收好
           done = 0
           if (id === 'pivot' && !homing && !bridge && calm(old)) fade = 0.16
           if (!rush && !bridge && !homing) way = survey(key, u + (id === 'pivot' ? 0.1 : calm(id) ? 0 : (((action?.timeScale ?? 1) * fade) / span)), fade)
@@ -577,7 +577,7 @@ function pivotArc(T, data, width, [start, count]) {
 
 // 出招後最晚幾秒要追上動作：不超過刀刃接觸的時刻（直劈、刺擊多給 0.02 秒，那時劍還在往前送）
 function budget(id) {
-  const [, s] = [[/1H_/, 0.235], [/JUMP/, 0.32], [/JUDGE/, 0.3], [/SPIN|REAP/, 0.32], [/THRUST/, 0.26], [/HV/, 0.3], [/TURN/, 0.19]].find(([k]) => k.test(id)) || [0, 0.18]
+  const [, s] = [[/1H_/, 0.235], [/JUMP/, 0.32], [/JUDGE/, 0.27], [/SPIN|REAP/, 0.32], [/THRUST/, 0.26], [/HV/, 0.3], [/TURN/, 0.19]].find(([k]) => k.test(id)) || [0, 0.18]
   return s
 }
 
@@ -586,6 +586,7 @@ function catchUp(from, to) {
   if (to === 'pivot') return from === 'up:Sword_Idle' ? 0.29 : from === 'up:MH_RUN' ? 0.09 : calm(from) ? 0.115 : 0.17
   if (to === 'up:MH_A1') return 0.168
   if (/Block$/.test(from) && calm(to)) return 0.28
+  if (/Slice/.test(to)) return 0.15
   if (/^up:(1H_|MH_(JUDGE|REAP|SPIN|THRUST|JUMP))/.test(to)) return 0.165      // 這幾招命中在 0.2 秒以後，不必趕
   return /^up:(MH_|1H_)/.test(to) && swing(to) ? 0.115 : 0.17
 }

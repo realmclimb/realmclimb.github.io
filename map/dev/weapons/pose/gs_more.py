@@ -51,13 +51,14 @@ def rigid(kit, clip, F):
     return out, e
 
 
+SPIN_UP = {'m': .13, 'f': .16}      # 迴旋時劍拿高一點，柄尾不碰腿
 WIND = {'m': .75, 'f': .6}
 def swing(kit, clip, F):
     F0 = F[0]; F = [g.forward(w, (32, 32)) for w in F]; prev = None; L = []; err = 0
     for i, W in enumerate(F):
         T = yaw(W['Spine2']); C = W['Spine2'][:3, 3]; d = T.T @ W['RightHand'][:3, 2]; p = palm(W['RightHand'], 'R'); back = max(0., -d[2])
         d[2] = d[2] if d[2] > -.15 else -.15 + .25 * (d[2] + .15); d[0] = min(d[0], .75) if d[2] < .2 else d[0]; d[1] = max(d[1], 1.6 * back - .5); d = nz(d); az = np.arctan2(-d[0], d[2]); d = nz((np.array((-np.sin(az * WIND[kit.sex]), 0, np.cos(az * WIND[kit.sex]))) * np.hypot(d[0], d[2]) + (0, d[1], 0))) if clip.endswith('Horizontal') and az < 0 else d; d = T @ d      # 橫斬往左收刀少收一點，出手才不會甩太快；劍不往背後收太深，不掃到自己的手臂與披肩
-        k = .74 - .2 * back; p = p * (1 - k) + (C + T @ np.array((-.10, -.08 + .22 * (kit.sex == 'f' and clip.endswith('Chop')), .42 if clip.endswith('Stab') else .38))) * k; p, d = (C + T @ own(clip, i / (len(F) - 1))[1], T @ own(clip, i / (len(F) - 1))[0]) if clip in OWN else (p, d); prev = prev or bring(kit, F0, p, d); prev, e = g.fit(W, prev, p, d, free=True, keep=.21, weight=42, align=.58, aim_weight=2.4); err = max(err, e); L.append((W, {s: dict(prev[s]) for s in 'LR'}))
+        k = .74 - .2 * back; p = p * (1 - k) + (C + T @ np.array((-.10, -.08 + .23 * (kit.sex == 'f' and clip.endswith('Chop')) + SPIN_UP[kit.sex] * (clip == 'MH_SPIN'), .42 if clip.endswith('Stab') else .38))) * k; p, d = (C + T @ own(clip, i / (len(F) - 1))[1], T @ own(clip, i / (len(F) - 1))[0]) if clip in OWN else (p, d); prev = prev or bring(kit, F0, p, d); prev, e = g.fit(W, prev, p, d, free=True, keep=.21, weight=42, align=.58, aim_weight=2.4); err = max(err, e); L.append((W, {s: dict(prev[s]) for s in 'LR'}))
     for s in 'LR': smooth(L, s, kit.sex, 2)
     for i, (W, q) in enumerate(L):      # 抹平後兩手再貼回同一根柄
         h = put(W, q, kit.sex)['RightHand']; r, e = g.fit(W, q, palm(h, 'R'), h[:3, 2], free=True, keep=.1, weight=60, align=.8, aim_weight=2.); L[i] = W, r
