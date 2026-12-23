@@ -966,7 +966,7 @@ function updateGround(){
 }
 let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
-const TERRAIN_KEY='b494b30fcc9ec631'
+const TERRAIN_KEY='97ddd28cb865a013'
 let terrainStore, terrainBytes
 function buildTerrain(){
  colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
@@ -1568,7 +1568,7 @@ function planBridge(ax,ay,bx,by,width,minTop){
 const LOGS=[{x:433,y:710,a:-.175,h:19.58,k:.0359},{x:441,y:765,a:Math.PI,h:19.39,k:.0256}],LOG_S=.92;
 const logAt=(g,u,v=0)=>[g.x+Math.cos(g.a)*u-Math.sin(g.a)*v,g.y+Math.sin(g.a)*u+Math.cos(g.a)*v];
 // 樹倒下時根盤翹起一塊土：左側堆出土臺，從山坡走得上樹幹；根盤後方留下凹坑，根才露得出來
-function logGround(g){for(const[u,v,d,r,f]of[[-18.6,4.4,-.3,2.6,4.6],[-24.4,-1.6,.5,2.4,3.8]]){const[X,Y]=logAt(g,u,v),t=g.h+g.k*u+d,m=Math.ceil((r+f)/R)+1,ci=Math.round(X/R),cj=Math.round(Y/R);
+function logGround(g){for(const[u,v,d,r,f]of[[-18.6,4.4,-.3,2.6,4.6],[-24.8,-1.2,-1.7,3.1,4.4]]){const[X,Y]=logAt(g,u,v),t=g.h+g.k*u+d,m=Math.ceil((r+f)/R)+1,ci=Math.round(X/R),cj=Math.round(Y/R);
  for(let j=cj-m;j<=cj+m;j++)for(let i=ci-m;i<=ci+m;i++){const w=1-SS(r,r+f,Math.hypot(i*R-X,j*R-Y)),n=j*NX+i;if(w>0)G[n]=L(G[n],t,w)}}}
 // 陡岸斜著穿過 2.5 m 的格子，一格高一格低，看起來像一道道窗簾褶。沿著等高線方向取平均，坡度不變、褶子抹平。
 // 道路、橋頭附近不動，走路高度照舊；畫面、碰撞、擺放共用同一份格點
@@ -7302,7 +7302,7 @@ function mdl(n){
  return MREG[n]=request.then(sc=>toPhong(sc,n))
 }
 // 地圖其他東西是 Lambert＋線性輸出，模型改成同一套光照（Phong 不反光，保留法線貼圖）
-function toPhong(root,n){root.traverse(o=>{if(!o.isMesh)return;const s=o.material;const m=new THREE.MeshPhongMaterial({map:s.map,specular:0x000000,shininess:0});
+function toPhong(root,n){root.traverse(o=>{if(!o.isMesh)return;const s=o.material;const m=new THREE.MeshPhongMaterial({map:s.map,specular:0x000000,shininess:0});if(s.alphaTest>0){m.alphaTest=s.alphaTest;m.side=THREE.DoubleSide}   // 蕨葉這類鏤空片
   if(s.normalMap){m.normalMap=s.normalMap;m.normalScale.set(1,1);o.geometry.deleteAttribute('tangent')}   // r128 的 Phong 不吃頂點切線：用畫面導數算切線（glTF 慣例下 y 不翻）
   for(const t of[m.map,m.normalMap])if(t){t.encoding=THREE.LinearEncoding;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy())}
   if(/^A35/.test(n)&&!/P/.test(n))lampGlass(m);else if(/^A08L/.test(n))tideGlass(m);o.material=m;o.castShadow=o.receiveShadow=true});
@@ -10582,8 +10582,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=20a25a7dab')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=6d31955e12'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=7e05685f79')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=71700cff71'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
