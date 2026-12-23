@@ -10,13 +10,16 @@ function shrubs(T, w, band) {
   const n = w.cover.length
   const roots = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)
   const shape = new T.InstancedBufferAttribute(new Float32Array(n * 4), 4)
+  const lean = new T.InstancedBufferAttribute(new Float32Array(n * 2), 2) // 順坡傾斜，和近處網格同一份
   for (let i = 0; i < n; i++) {
     const e = w.cover[i],
       k = e.t === 'sb' ? 0 : e.t === 'ht' ? 1 : 2
     const h = e.s * (k ? 0.88 + 0.24 * e.u : 0.9 + 0.2 * e.u)
     roots.setXYZW(i, e.x - 600, e.h - 0.05 * e.s, 550 - e.y, h)
     shape.setXYZW(i, e.r, k, e.s * (k ? 2.7 : 1.69), 0.9 + 0.2 * e.u)
+    lean.setXY(i, e.lx || 0, e.lz || 0)
   }
+  g.setAttribute('lean', lean)
   g.setAttribute('root', roots)
   g.setAttribute('shape', shape)
   g.instanceCount = n
@@ -39,6 +42,7 @@ function shrubs(T, w, band) {
     vertexShader: `
       #include <fog_pars_vertex>
       attribute vec4 root,shape;
+      attribute vec2 lean;
       uniform vec4 band;
       uniform vec3 missing;
       varying vec4 st;
@@ -54,7 +58,8 @@ function shrubs(T, w, band) {
         float width=shape.z*mix(mix(.95,1.35,side*side),1.,step(.5,shape.y));
         vec3 right=normalize(vec3(eye.z+.0001,0.,-eye.x));
         vec3 p=root.xyz+right*position.x*width;
-        p.y+=(.5+position.y*1.35)*root.w;
+        float up=(.5+position.y*1.35)*root.w;
+        p+=vec3(lean.x*up,up,lean.y*up);
         vec4 mvPosition=viewMatrix*vec4(p,1.);
         gl_Position=projectionMatrix*mvPosition;
         ${fogVertex}

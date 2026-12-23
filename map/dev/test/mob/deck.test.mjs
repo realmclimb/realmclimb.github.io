@@ -45,11 +45,11 @@ test('游泳貼岸可上原本可登的碼頭，頭頂有低板時不可鑽入',
  }
 })
 
-test('水門兩端從石墩斜走上板，腳下有實際木板，整段每半公尺對照網格',async()=>{
+test('水門兩端從橋台走上引道，腳下有實際石板，整段每半公尺對照網格',async()=>{
  const {default:T}=await import('three')
  const top=12.07139591217041,scene=new T.Scene(),WALK=[]
  const code=part('function plankGeo(','const bridgeParts=')+
-  part('function gateDeck(','function rampUp(')+
+  part('function gateRamp(','function rampUp(')+
   part('function walkNear(','// ===================== 物件')+
   part('function heroSoleAt(','function heroContactMake(')+
   'mats.wood=new THREE.MeshBasicMaterial();mats.stone=new THREE.MeshBasicMaterial();gateDeck(top);({walkTop,heroSoleAt})'
@@ -57,7 +57,8 @@ test('水門兩端從石墩斜走上板，腳下有實際木板，整段每半�
   CL:(x,a,b)=>Math.max(a,Math.min(b,x)),
   THREE:T,scene,WALK,top,PLAZA:[],CELL:8,COLS:new Map(),
   gridH:x=>x===700?10.576898193359376:x===604?11.716382751464844:8,
-  L:(a,b,t)=>a+(b-a)*t,E:(x,y,z)=>new T.Vector3(x-600,z,550-y)
+  L:(a,b,t)=>a+(b-a)*t,E:(x,y,z)=>new T.Vector3(x-600,z,550-y),
+  PILES:[],colCircle:()=>{},soleGround:x=>x>82?9.2:11.7
  })
  scene.updateMatrixWorld(true)
  const ray=new T.Raycaster()
@@ -65,7 +66,7 @@ test('水門兩端從石墩斜走上板，腳下有實際木板，整段每半�
   const start=652+side*30
   let h=top
   for(let i=-10;i<=180;i++){
-   const s=i/10,x=start+side*s,y=592+edge*Math.max(.57,2.6-(s+1)*2.03/12.63)
+   const s=i/10,x=start+side*s,y=592+edge*Math.max(.57,2.25-(s+1)*1.68/12.63)
    const next=walkTop(x,y,h+.05)
    assert.ok(Math.abs(next-h)<.02,'水門接縫失去支撐 '+[x,y,h,next])
    h=next
@@ -73,7 +74,7 @@ test('水門兩端從石墩斜走上板，腳下有實際木板，整段每半�
     const p={X:x,Y:y,y:h,onG:true}
     const foot=heroSoleAt(p)
     for(const dx of [-.23,.23])assert.ok(Math.abs(foot(x+dx-600,550-y)-walkTop(x+dx,y,h))<1e-6)
-    assert.equal(heroSoleAt({...p,y:8}),undefined,'板下不能被吸上木坡')
+    assert.equal(heroSoleAt({...p,y:8}),undefined,'板下不能被吸上坡')
     assert.equal(heroSoleAt({...p,onG:false}),undefined,'跳躍不鎖腳')
    }
    if(i%5||i<0)continue
