@@ -35,7 +35,7 @@ export function footGuard(T, m, skin) {
       let sum = 0
       for (let j = 4 * i; j < 4 * i + 4; j++) {
         const w = skinWeight.array[j]
-        if (!w) continue
+        if (w < 0.06) continue // 影響不到幾毫米的骨頭不算，省一半計算
         sum += w
         parts.push({ b: bones[skinIndex.array[j]], w, p: p.clone().applyMatrix4(boneInverses[skinIndex.array[j]]) })
       }
@@ -76,7 +76,7 @@ export function footGuard(T, m, skin) {
     // 上一格和這一格都貼著地的那幾塊皮，平均擦了多少
     let rub = 0, k = 0
     if (!seed) for (const o of f.points) if (o.h < 0.013 && o.was < 0.013) (rub += Math.hypot(o.now.x - o.last.x, o.now.z - o.last.z)), k++
-    f.rub = k ? rub / k : 0
+    f.rub = k ? rub / k : f.was < 0.012 && low < 0.012 ? f.move : 0
     return (f.low = low)
   }
   function aim(o, from, to) {
@@ -188,7 +188,8 @@ export function footGuard(T, m, skin) {
       // 剛踩下不到七格就又被原動作提起來的，先撐滿
       if (f.on && !f.step && f.age < 7 && pace < 3.5 && f.low > NEAR && f.low < 0.07) f.down = true
       if (f.down && (f.low < NEAR || f.low > 0.11)) f.down = false
-      if (f.on && !f.step && (f.low < NEAR || f.down)) n++
+      // 上一格真的踩在地上的才算一隻支撐
+      if (f.on && !f.step && f.was < 0.014 && (f.low < NEAR || f.down)) n++
     }
     // 原動作要提起來、可是還沒有別隻接手的那隻，先繼續撐
     if (pace < 3.5 && !own && !quiet) for (const f of legs) if (f.on && !f.step && !f.down && f.low > NEAR && f.low < 0.1 && n < 2) (f.down = true), n++
