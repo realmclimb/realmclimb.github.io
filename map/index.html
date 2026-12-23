@@ -1859,8 +1859,10 @@ function buildObjects(){
  for(const[x,y]of[[912,995],[938,995],[905,1030],[945,1030],[912,1065],[938,1065]]){cyl(x,y,gridH(x,y)-1,2.2,9,mats.stone,1.8);colCircle(x,y,2.2,99)}
  {const b=gridH(925,1090);box(898,1090,b-1,4,4,34,mats.stone);box(952,1090,b-1,4,4,34,mats.stone);box(925,1090,b+31,58,4,4,mats.stone);colBox(898,1090,0,2,2,99);colBox(952,1090,0,2,2,99)}
  // 攀繩點：繩子與木樁
- for(const rp of ROPES){const a=E(rp.a[0],rp.a[1],gridH(...rp.a)),b=E(rp.b[0],rp.b[1],gridH(...rp.b)+1);const l=a.distanceTo(b);
-  const m=new THREE.Mesh(new THREE.CylinderGeometry(.06,.06,l,6),M(0xc9a66b));m.position.copy(a).add(b).multiplyScalar(.5);m.lookAt(b);m.rotateX(Math.PI/2);scene.add(m);
+ for(const rp of ROPES){
+  rp.cable=cliffCable(rp)
+  const m=new THREE.Mesh(new THREE.TubeGeometry(rp.cable.line,384,.06,8,false),M(0xc9a66b))
+  scene.add(m)
   cyl(rp.b[0],rp.b[1],gridH(...rp.b)-.5,.25,1.6,mats.pole);cyl(rp.a[0],rp.a[1],gridH(...rp.a)-.5,.25,1.2,mats.pole)}
  recordingStructures=false
 }
@@ -9355,8 +9357,109 @@ function findNear(){npcNear=null;intNear=null;if(P.climb||CB.dead||window.__a1Br
  if(npcNear)return;bd=99;for(const q of INTER){const d=Math.hypot(q.X-P.X,q.Y-P.Y);if(d<q.r&&d<bd){bd=d;intNear=q}}}
 function useE(){if(npcNear){window.dispatchEvent(new CustomEvent('rc:talk',{detail:{id:npcNear}}));return}if(intNear){window.dispatchEvent(new CustomEvent('rc:interact',{detail:{id:intNear.id}}));return}useRope()}
 window.__demo.useE=useE;
+function cliffCable(rp){
+ const [x,y]=rp.a,[X,Y]=rp.b,lo=gridH(x,y),hi=gridH(X,Y),V=THREE.Vector3
+ // 以繩底為原點。直線離開下坡，貝茲彎段越過崖唇，最後一段接回上樁。
+ const at=(s,h)=>E(L(x,X,s/34),L(y,Y,s/34),h)
+ const path=new THREE.CurvePath(),a=at(0,lo),b=at(24.3,hi-3.6),c=at(29.7,hi+.77),d=at(34,hi+1)
+ path.add(new THREE.LineCurve3(a,b))
+ path.add(new THREE.CubicBezierCurve3(b,at(25.95,hi+.2),at(27.3,hi+.64),c))
+ path.add(new THREE.LineCurve3(c,d))
+ const points=path.getPoints(96),line=new THREE.CurvePath()
+ for(let i=1;i<points.length;i++)line.add(new THREE.LineCurve3(points[i-1],points[i]))
+ const length=line.getLength()
+ function move(p,r,u){
+  // 互動半徑內按鍵時，從原位置連續靠樁，不把人瞬移到樁上。
+  const approach=Math.min(.9,r.distance/4)
+  const join=approach?SS(0,approach,r.t):1
+  const elapsed=Math.max(0,r.t-approach),duration=r.dur-approach
+  // 對時間做對稱加減速，仍在原本那格抵達。
+  const ease=.18
+  const ramp=s=>s<ease?s*s/(2*ease):s-ease/2
+  const progress=u>=1?1:elapsed<duration/2?ramp(elapsed)/(duration-ease):1-ramp(duration-elapsed)/(duration-ease)
+  const t=r.up?progress:1-progress,q=line.getPoint(t),f=line.getPoint(Math.min(1,t+1.12/length))
+  const weight=SS(0,.36,Math.min(elapsed,r.dur-r.t))
+  const offset=.54-.56*t
+  const along=L(550-q.z,550-f.z-offset,weight*(1-SS(28,34,550-q.z-y)))
+  p.X=L(r.fromX,x+(along-y)/34,join);p.Y=L(r.fromY,along,join)
+  p.y=join<1?gridH(p.X,p.Y):L(q.y-SS(26,29,along-y),f.y-1,weight)
+ }
+ // 以當下的掌心投影選擇繩上握點，屈肘解算保留原動作的肘向。
+ const start=new V(),bend=new V(),palm=new V(),target=new V(),dir=new V(),pole=new V()
+ const rot=new THREE.Quaternion(),parent=new THREE.Quaternion(),v=new V(),w=new V()
+ const arms=[]
+ function restore(){
+  for(const arm of arms){
+   arm.upper.quaternion.copy(arm.u)
+   arm.lower.quaternion.copy(arm.l)
+  }
+ }
+ function aim(bone,from,to){
+  bone.parent.getWorldQuaternion(parent).invert()
+  rot.setFromUnitVectors(from.normalize().applyQuaternion(parent),to.normalize().applyQuaternion(parent))
+  bone.quaternion.premultiply(rot)
+  bone.updateWorldMatrix(false,true)
+ }
+ function fit(group,r,fade=1){
+  // 下樁在坡上，腳尖比站立中心更高。只墊高渲染骨架，角色座標仍到原端點。
+  const high=550-group.position.z>y+17
+  const lift=(high ? .055 : .125)*(1-SS(0,high ? .36 : .42,group.position.y-gridH(group.position.x+600,550-group.position.z)))
+  // 不讓鏡頭轉向把下坡側的腳轉進坡裡。上下繩都面向崖壁。
+  group.rotation.y+=ang(Math.PI-Math.atan2(X-x,Y-y)-group.rotation.y)*fade
+  group.position.y+=lift*fade
+  group.updateMatrixWorld(true)
+  if(arms.length&&arms[0].group!==group)arms.length=0
+  if(!arms.length)for(const side of ['Right','Left']){
+   const hand=group.getObjectByName('mixamorig'+side+'Hand')
+   if(!hand)continue
+   const lower=hand.parent,upper=lower.parent
+   arms.push({group,hand,lower,upper,u:upper.quaternion.clone(),l:lower.quaternion.clone(),sign:side==='Right'?1:-1})
+  }
+  for(const arm of arms){
+   const {upper,lower,hand,sign}=arm
+   arm.u.copy(upper.quaternion);arm.l.copy(lower.quaternion)
+   start.setFromMatrixPosition(upper.matrixWorld)
+   bend.setFromMatrixPosition(lower.matrixWorld)
+   palm.set(0,.098,0).applyMatrix4(hand.matrixWorld)
+   let best=Infinity
+   for(const edge of line.curves){
+    const s=edge.v1,e=edge.v2
+    v.subVectors(e,s)
+    const t=CL(w.subVectors(palm,s).dot(v)/v.lengthSq(),0,1)
+    v.multiplyScalar(t).add(s)
+    const dd=palm.distanceToSquared(v)
+    if(dd<best){best=dd;target.copy(v)}
+   }
+   const mount=1-SS(.09,.34,Math.min(r.t,r.dur-r.t))
+   // 進出端點時掌心在腰側，把握點略往肩高移，避免手臂伸到極限。
+   if(mount>0){
+    const axis=!high?line.curves[0]:line.curves[line.curves.length-1]
+    v.subVectors(axis.v2,axis.v1).normalize()
+    const near=CL(w.subVectors(start,axis.v1).dot(v),0,axis.getLength())
+    target.lerp(v.multiplyScalar(near).add(axis.v1),mount)
+   }
+   v.subVectors(start,target).normalize().multiplyScalar(.064)
+   target.add(w.set(sign*.053,0,0).lerp(v,mount))
+   const a=start.distanceTo(bend),b=bend.distanceTo(palm)
+   dir.subVectors(target,start)
+   const dist=CL(dir.length(),Math.abs(a-b)+.002,a+b-.002)
+   dir.normalize()
+   pole.subVectors(bend,start)
+   pole.addScaledVector(dir,-dir.dot(pole)).normalize()
+   const proj=(a*a+dist*dist-b*b)/(2*dist)
+   pole.multiplyScalar(Math.sqrt(Math.max(0,a*a-proj*proj))).addScaledVector(dir,proj)
+   aim(upper,v.subVectors(bend,start),w.copy(pole))
+   palm.set(0,.098,0).applyMatrix4(hand.matrixWorld)
+   bend.setFromMatrixPosition(lower.matrixWorld)
+   aim(lower,v.subVectors(palm,bend),w.copy(dir).multiplyScalar(dist).sub(pole))
+   upper.quaternion.slerp(arm.u,1-fade)
+   lower.quaternion.slerp(arm.l,1-fade)
+  }
+ }
+ return {line,length,move,fit,restore}
+}
 function useRope(){if(!ropeNear||P.climb)return;const rp=ropeNear.rp,up=ropeNear.end==='a';const s=up?rp.a:rp.b,e=up?rp.b:rp.a;
- JMP=null;   /* 攀繩時 step() 走另一條分支，清不到跳躍狀態，在這裡清（Codex PR#34） */P.climb={sx:s[0],sy:s[1],sh:gridH(...s),ex:e[0],ey:e[1],eh:gridH(...e),t:0,up};P.climb.dur=Math.abs(P.climb.eh-P.climb.sh)/(up?4:6)+.6;toast(up?'攀繩上崖中…':'沿繩下崖中…')}
+ JMP=null;   /* 攀繩時 step() 走另一條分支，清不到跳躍狀態，在這裡清（Codex PR#34） */P.climb={cable:rp.cable,fromX:P.X,fromY:P.Y,distance:Math.hypot(P.X-s[0],P.Y-s[1]),sx:s[0],sy:s[1],sh:gridH(...s),ex:e[0],ey:e[1],eh:gridH(...e),t:0,up};P.climb.dur=Math.abs(P.climb.eh-P.climb.sh)/(up?4:6)+.6;toast(up?'攀繩上崖中…':'沿繩下崖中…')}
 const MAXRISE=1.0;// 坡度上限 45°
 // 12-11 游泳：深度與門檻照游泳片段量出的數值（work/swim/swim_meta.json）；游泳速度 1.8 m/s（衝刺 ×1.38），蛙式片段設計速度 1.4 m/s
 const SW_D=1.078,SW_IN=1.108,SW_OUT=1.028,SWV=1.8;
@@ -9581,7 +9684,9 @@ function coastStep(dt,free){
  const moved=Math.hypot(P.X-ox,P.Y-oy);if(moved<1e-4){c.v=0;return 0}
  return Math.min(c.v,moved/dt)
 }
+let lastCable=null,releaseCable=null,releaseTime=0
 function step(dt){
+ if(lastCable){lastCable.restore();lastCable=null}
  if(P.onG&&!P.swim&&!P.climb&&!CB.dead&&!CCMODE&&!window.RC_MODAL)window.__mpBodies?.separate(dt,peerStep,PR*2,BODY)
  life?.restore();weaponTrial?.restore(CB);bladeState.rig?.restore();motion?.hero?.restore();
  let f=0,r=0;if(actionDown('forward'))f+=1;if(actionDown('back'))f-=1;if(actionDown('right'))r+=1;if(actionDown('left'))r-=1;if(!window.RC_MODAL){f-=jv.y;r+=jv.x}
@@ -9591,7 +9696,7 @@ function step(dt){
  if(!l||P.climb){jam.t=jam.glide=0;jam.side=1}
  if(!l||P.climb||P.swim)MV=P.climb?0:COAST.v;
  const turnGo=turnWalk(f,r,l,sprint);
- if(P.climb){COAST.v=0;const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);P.X=L(c.sx,c.ex,SS(.7,1,u)*0+u);P.Y=L(c.sy,c.ey,u);P.y=L(c.sh,c.eh,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;P.vy=0;P.onG=true}}
+ if(P.climb){COAST.v=0;const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);c.cable.move(P,c,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;P.vy=0;P.onG=true}}
  else{
  const g0=heroFloor(P.X,P.Y,P.y),ws=waterAt(P.X,P.Y),dep=ws-g0;
  if(P.swim){mul=SWV/speed;stTxt=l>0?'游泳（蛙式）':'游泳（踩水）'}else if(dep>.3){mul=.7;stTxt='涉水（減速 30%）'}else stTxt=dep>0?'淺水':'陸地';
@@ -9640,6 +9745,19 @@ function step(dt){
  const ramp=heroSoleAt(P),terrain=Math.abs(P.y-gridH(P.X,P.Y))<.01
  if(heroContact){hero.updateMatrixWorld(true);heroContact.update(dt,(heroActs[heroCur]&&heroActs[heroCur].getClip().name)||'',P.onG&&!P.swim&&!P.climb&&!CB.hop,terrain||!!ramp,stepFoot,ramp)}   /* 本格主角位置、朝向更新後才算貼腳（Codex #61）；12-17 落腳時播腳步聲 */
  motion?.hero?.ground(dt,hero,P,terrain,ramp)
+ // 靠樁停穩時先扶住繩，出樁後平滑放手。戰鬥、跳躍與遠離繩端時不牽手。
+ const post=ropeNear?.rp[ropeNear.end]
+ const brace=post&&!v&&P.onG&&!P.swim&&!CB.dead&&!CB.atk&&!bladeState.p&&!bladeState.dir&&!CB.engagedT&&!window.__mine?.MN?.on&&!CB.hurt&&!CB.dodge&&!CB.cast&&!CB.guard&&Math.hypot(P.X-post[0],P.Y-post[1])<.28
+ if(P.climb){releaseCable=P.climb;releaseTime=.32}
+ else if(brace){
+  if(releaseCable?.cable!==ropeNear.rp.cable||releaseCable.t!==0)releaseCable={cable:ropeNear.rp.cable,t:0,dur:1}
+  releaseTime=Math.min(.32,releaseTime+dt)
+ }
+ if(releaseCable){
+  lastCable=releaseCable.cable
+  lastCable.fit(hero,releaseCable,SS(0,.32,releaseTime))
+  if(!P.climb&&!brace){releaseTime-=dt;if(releaseTime<=0)releaseCable=null}
+ }
  if(weaponTrial&&window.__mpHost){
   weaponTrial.tick(CCH&&heroRoot===CCH.root()?heroRoot:null,CCH?.api.S?.sex,dt,bladeState.p,trialN,trialAct,!!CB.charge,trialHide)
  }
