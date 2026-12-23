@@ -151,12 +151,14 @@ export function footGuard(T, m, skin) {
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
       // 野鹿、岩羊出手時四蹄由 hoof_charge.mjs 逐格鎖地，這裡只看轉角
       own = (m.sp === 'deer' || m.sp === 'ibex') && (m.cb.st === 'strike' || (/^(wind|recover)$/.test(m.cb.st) && m.cb.moves[m.cb.mv]?.shape !== 'line'))
+    // 閒晃站著、挨刀踉蹌：原動作自己換重心，不另外踏步，之前搬開的慢慢還
+    const quiet = m.cb.st === 'stag' || (m.cb.st === 'roam' && m.st === 'idle')
     seen = frame
     slow = s > 1.2
     const deck = Math.abs(m.y - floor(m.g.position.x, m.g.position.z)) > 0.04
     const ground = m.rig?.floor || (deck ? () => m.y : floor)
     // 該撐著卻四腳都離地：把身體放低讓最近的腳踩到，像彈簧一樣慢慢下、慢慢回，不一格頂上頂下
-    if (fresh || dead || own) want = 0
+    if (fresh || dead || own || quiet) want = 0
     if (fresh) drop = sink = 0
     const pull = (want - drop) * 0.3 - sink
     sink += Math.max(-0.004, Math.min(0.004, pull)) * s
@@ -178,15 +180,15 @@ export function footGuard(T, m, skin) {
       f.sx += (f.dx / s - f.sx) * Math.min(1, 0.3 * s)
       f.sz += (f.dz / s - f.sz) * Math.min(1, 0.3 * s)
       if (fresh || dead) f.x = f.z = f.up = 0
-      if (fresh || dead || own) (f.sx = f.sz = 0), (f.step = null), (f.down = false), (f.on = f.low < 0.012)
+      if (fresh || dead || own || quiet) (f.sx = f.sz = 0), (f.step = null), (f.down = false), (f.on = f.low < 0.012)
       // 剛踩下不到七格就又被原動作提起來的，先撐滿
       if (f.on && !f.step && f.age < 7 && pace < 3.5 && f.low > NEAR && f.low < 0.07) f.down = true
       if (f.down && (f.low < NEAR || f.low > 0.11)) f.down = false
       if (f.on && !f.step && (f.low < NEAR || f.down)) n++
     }
     // 原動作要提起來、可是還沒有別隻接手的那隻，先繼續撐
-    if (pace < 3.5) for (const f of legs) if (f.on && !f.step && !f.down && f.low > NEAR && f.low < 0.1 && n < 2) (f.down = true), n++
-    if (!dead && !own && !fresh) plan(s, n)
+    if (pace < 3.5 && !own && !quiet) for (const f of legs) if (f.on && !f.step && !f.down && f.low > NEAR && f.low < 0.1 && n < 2) (f.down = true), n++
+    if (!dead && !own && !quiet && !fresh) plan(s, n)
     for (const f of legs) {
       const held = f.on
       f.px = f.end.matrixWorld.elements[12]
@@ -194,6 +196,7 @@ export function footGuard(T, m, skin) {
       if (!dead && !fresh) {
         // 鹿羊出手接過去時，踩著的蹄先留在原地，離地後才把搬開的那一點還回去
         if (own) (f.low > NEAR && fade(f, 4 * s), (f.up -= Math.max(-0.04 * s, Math.min(0.04 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
+        if (quiet) (fade(f, 0.7 * s), (f.up -= Math.max(-0.012 * s, Math.min(0.012 * s, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))
         raise(f, f.up, f.x, f.z)
         pole.setFromMatrixPosition(f.end.matrixWorld)
         const cut = limit(f, TURN * s, own), now = f.end.matrixWorld.elements
@@ -233,7 +236,7 @@ export function footGuard(T, m, skin) {
     }
     // 四腳都沒真的踩到：挑最低、最沒在甩的那隻直直踩下，之後就由它撐著。奔跑、騰空、直線衝刺本來就會離地，不壓
     const fly = m.cb.lift > 0 || v > 3.8 || (m.cb.st === 'strike' && m.cb.moves[m.cb.mv]?.shape === 'line')
-    if (!fly && !dead && !fresh && Math.min(...legs.map((f) => f.low)) > 0.01) {
+    if (!fly && !quiet && !dead && !fresh && Math.min(...legs.map((f) => f.low)) > 0.01) {
       const order = legs.filter((f) => f.low < 0.14 ).sort((a, b) => cost(a) - cost(b))
       for (const f of order) {
         for (const j of f.joints) j.held.copy(j.b.quaternion)
@@ -293,7 +296,7 @@ export function footGuard(T, m, skin) {
     }
     // 踩著的腿伸直了還搆不到，也一起放低
     const low = Math.min(...legs.map((f) => f.low)), over = Math.max(0, ...legs.map((f) => (f.on && !f.down ? Math.min(0.04, f.over) : 0)))
-    want = pace < 3.5 && !m.cb.lift && m.cb.st !== 'strike' ? Math.max(0, Math.max(0, drop) + (low > 0.01 || over > 0.002 ? Math.max(low - 0.004, over) : -0.01)) : 0
+    want = !quiet && pace < 3.5 && !m.cb.lift && m.cb.st !== 'strike' ? Math.max(0, Math.max(0, drop) + (low > 0.01 || over > 0.002 ? Math.max(low - 0.004, over) : -0.01)) : 0
   }
   const cost = (f) => f.low + f.sway * 0.4 + (f.was > 0.012 ? 0 : f.over > 0.004 ? 0.03 : -0.06)
   function keepLast(f, ground, fresh) {
