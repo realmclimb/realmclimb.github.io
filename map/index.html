@@ -1692,7 +1692,7 @@ function house(X,Y,w,d,h,ang,roofMat){const y=gridH(X,Y)-.6;const grp=new THREE.
  const door=new THREE.Mesh(boxG,mats.dark);door.scale.set(1.3,2.2,.15);door.position.set(0,1.7,d/2+.05);grp.add(door);
  for(const sx of[-1,1])if(w>6){const wi=new THREE.Mesh(boxG,mats.win);wi.scale.set(.9,1,.12);wi.position.set(sx*w*.3,h*.6+.6,d/2+.05);grp.add(wi)}
  if(rnd()<.5){const ch=sh(new THREE.Mesh(boxG,mats.stone));ch.scale.set(.8,2.2,.8);ch.position.set(w*.25,h+.6+rh*.6,0);grp.add(ch)}
- structures.put(X,Y,w/2+.4,d/2+.4,ang);scene.add(grp);colBox(X,Y,-ang,w/2,d/2,y+h+rh)}
+ structures.put(X,Y,w/2+.4,d/2+.4,ang);scene.add(grp);colBox(X,Y,-ang,w/2,d/2,y+h+rh);return grp}
 const windmills=[];const A17PH={lh:[],top:0,mills:[],gate:[]};   /* v0.17 燈房、風車塔的程式暫代（模型載好後藏起來，見 a17Models） */
 // 12-10：有 Meshy 模型的東西先登記在 PLACE，建完地圖後載入模型再放；模型載不到就蓋回簡單版（fb）
 const PLACE=[],PILES=[];
@@ -1833,7 +1833,9 @@ function buildObjects(){
  /* 12-22 蘆葦渡七間小屋原本隨機落點，互相重疊，還把棧道盡頭堵死 → 先找彼此隔開、不壓棧道、地面夠平的位置。亂數用量不變 */
  seed=31;{const spots=[];for(let t=0;t<900&&spots.length<7;t++){const x=826+hash(t,3.7)*42,y=640+hash(t,11.3)*40;
    if(near([[695,648],[845,658],[858,659]],x,y).d<6||spots.some(q=>Math.hypot(q[0]-x,q[1]-y)<8)||gridH(x,y)<waterAt(x,y)+.5||gridH(x,y)-footLow(x,y,0,3,3)>.55)continue;spots.push([x,y])}
-  for(let i=0;i<7;i++){const x=835+rnd()*20,y=652+rnd()*14,a=rnd()*3,[X,Y]=spots[i]||[x,y];house(X,Y,4.5,4,2.4,a,mats.roof2)}}
+  for(let i=0;i<7;i++){const x=835+rnd()*20,y=652+rnd()*14,a=rnd()*3,[X,Y]=spots[i]||[x,y];
+   // 12-23 換成製作人建好的棚屋 HU1（門高約 2.4 m、牆寬 4.3 m，碰撞沿用同尺寸的盒子）；模型載不到就看得到原本的簡單版
+   const g=house(X,Y,4.5,4,2.4,a,mats.roof2);PLACE.push({k:'HU1',X,Y,a,g,fb:()=>{}})}}
  // 法倫谷巨倒木（橫跨伯恩溪）
  for(const[x,y]of[[420,700],[410,770]]){const ta=gridH(x-16,y)+.8,tb=gridH(x+16,y)+.8;const l=Math.hypot(32,tb-ta);
   const m=sh(new THREE.Mesh(new THREE.CylinderGeometry(1.5,1.9,l+14,12),mats.wood));m.position.copy(E(x,y,(ta+tb)/2-1.87));m.rotation.set(0,0,Math.PI/2+Math.atan2(tb-ta-.27,32),'YZX');scene.add(m);deck(x-16,y,x+16,y,2.4,ta,tb,mats.wood,true,.05);endRamp(x-16,y,-1,0,ta,2.4);endRamp(x+16,y,1,0,tb,2.4)}
@@ -8528,7 +8530,7 @@ function wallLOD(force){const c=camera.position,CX=c.x+600,CY=550-c.z;camera.get
 let A13R=null;
 const TOWN_MODELS=['A07','A08','A18','A18P','A35','A35P','P14','P26','W3','W3f','A21C','A21Cf','A21A','A21Af','A21B','A21Bf',
   'A09','A09f','A10','A10f','A14','A14f','A15','A15f','A16','P4','P4f','A30','A30f','A36','A36f','P1','P1f','P3','P3f','P7','P7f','A38L','A38Lf',
-  'P2','P2f','P5','P5f','P6','P6f','P8','P8f','P15','P15f','P32','P32f','P33','P33f','P34','P34f','P35','P35f','S1W','S1Wf','P11','P11f','P9','P9f','P19','P19f','A08B','A08Bf','A08L','A08Lf','MB1','MB1f','A24a','A24af','A24b','A24bf','A24c','A24cf','S5','S5f','P20','P20f','P36','P36f','A47','A47f','A13','A13f','A17','A17f','A23','A23f','P28','P28f','P25a','P25af','P25b','P25bf','A38S','A38Sf','A31','A31f','P13','P13f'];
+  'P2','P2f','P5','P5f','P6','P6f','P8','P8f','P15','P15f','P32','P32f','P33','P33f','P34','P34f','P35','P35f','S1W','S1Wf','P11','P11f','P9','P9f','P19','P19f','A08B','A08Bf','A08L','A08Lf','MB1','MB1f','A24a','A24af','A24b','A24bf','A24c','A24cf','S5','S5f','P20','P20f','P36','P36f','A47','A47f','A13','A13f','A17','A17f','A23','A23f','P28','P28f','P25a','P25af','P25b','P25bf','A38S','A38Sf','A31','A31f','P13','P13f','HU1','HU1f'];
 async function placeModels(){
  const got={};await Promise.all(TOWN_MODELS.map(n=>planModel(n).then(t=>got[n]=t).catch(e=>console.log('model fail',n,e.message))));
  const CG={};await Promise.all(['A07','A08','A18','A21C','A21A','A21B','W3','A18P','A09','A10','A13','A14','A15','A16','A17','A23','P4','A30','A36','P1','P3','P7','A38L','P2','P5','P6','P8','A24a','A24b','A24c','P25a','P25b'].map(n=>cgrid(n).then(g=>CG[n]=g)));
@@ -8553,6 +8555,7 @@ async function placeModels(){
   else if(p.k==='A-15'&&got.A15){const b=p.b;lab(b,placeM(got.A15,{X:b.x,Y:b.y,rot:Math.PI,h:8.9,lod:LV('A15',35,110),cg:CG.A15,col:.85,door:1,shop:1}))}   // 門朝北（營火、長桌那側）
   else if(p.k==='A-16'&&got.A16){const b=p.b;lab(b,placeM(got.A16,{X:b.x,Y:b.y-0.27,rot:Math.PI,h:7.25,lod:LV('A16',30,100),cg:CG.A16,col:.85,door:1,shop:1,herb:1}))}   // 12-11：門朝北（大街側）；門高 2.3 m→全高 7.25 m
   else if(p.k==='A-21'&&got[p.v]){const s={A21A:4.26,A21B:4.9,A21C:3.7}[p.v];placeM(got[p.v],{X:p.X,Y:p.Y,rot:p.ang,s,house:p.v,lod:[[got[p.v],0],[got[p.v+'f']||got[p.v],90]],cg:CG[p.v],col:.86,door:1})}
+  else if(p.k==='HU1'&&got.HU1){placeM(got.HU1,{X:p.X,Y:p.Y,rot:p.a,h:4.68,lod:[[got.HU1,0],[got.HU1f||got.HU1,60]],door:1});p.g.visible=false}
   else if(p.k==='W3'&&got.W3){const L=got.W3f?[[got.W3,0],[got.W3f,85]]:null;const rot=[0,Math.PI/2,Math.PI,-Math.PI/2][p.i%4];
     const r=placeM(got.W3,{X:p.X,Y:p.Y,rot,h:5.0,y:2.8,lod:L,cg:CG.W3,col:.8,bot:2.6});for(const[a,b]of[[-1,-1],[1,-1],[-1,1],[1,1]])PILES.push([p.X+a*2,p.Y+b*2,-1.5,2.85,.9])}
   else p.fb()}catch(e){console.log('place fail',p.k,e.message);p.fb()}}
@@ -11486,8 +11489,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=ffbe3c9dbd')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=19d21717fe'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=4732c0579e')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=642d9a48e1'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
@@ -11538,7 +11541,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
   heroReady=focused.then(loadHero)
   groundReady=focused.then(loadGroundTex)
   // 描述包不占模型佇列。慢網、舊版或離線失敗仍走逐檔快取。
-  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=3c1f240234'),{signal:AbortSignal.timeout?.(3000)})
+  entriesReady=fetch(rcVersioned('./dev/render/entry_models.json?v=409ebb6fab'),{signal:AbortSignal.timeout?.(3000)})
    .then(r=>r.ok?r.json():null).catch(()=>null)
  });
  // 下載與建圖並行，模組本身仍由各階段初始化與處理失敗。
