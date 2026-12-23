@@ -1633,10 +1633,12 @@ function deckPosts(ax,ay,bx,by,width,ta,tb){
   }
  }
 }
+// 舊棧道的板面：先鋪程式木板（走路、碰撞用），DK2 模型載好再藏
+function boardwalk(ax,ay,bx,by,width,ta,tb){const ph=deck(ax,ay,bx,by,width,ta,tb,mats.wood);ph.userData.placeholder=true;BWSEG.push({ax,ay,bx,by,width,ta,tb,ph})}
 function rampUp(x0,y0,x1,y1,top,width){
  const l=Math.hypot(x1-x0,y1-y0),nx=-(y1-y0)/l*width/2,ny=(x1-x0)/l*width/2,mid=gridH(x0,y0)
  // 地面左右不平時，板頭放低一半，兩側都不會翹太高
- const base=(mid+Math.min(mid,gridH(x0+nx,y0+ny),gridH(x0-nx,y0-ny)))/2+.05;deck(x0,y0,x1,y1,width,base,top,mats.wood);deckPosts(x0,y0,x1,y1,width,base,top)}
+ const base=(mid+Math.min(mid,gridH(x0+nx,y0+ny),gridH(x0-nx,y0-ny)))/2+.05;boardwalk(x0,y0,x1,y1,width,base,top);deckPosts(x0,y0,x1,y1,width,base,top)}
 // 12-15 同一段路連續跨兩條很近的水道（伯恩溪口 332,566 一帶）時，原本會蓋兩座重疊、高度不同的橋（橋面互相穿插）。
 //   改成先收集同一段路上的所有跨河區間，重疊的合併成一座（橋面最低高度取兩者較高者）再蓋。
 function autoBridges(P){for(let i=0;i<P.length-1;i++){const a=P[i],b=P[i+1],SP=[];
@@ -1699,7 +1701,7 @@ function house(X,Y,w,d,h,ang,roofMat){const y=gridH(X,Y)-.6;const grp=new THREE.
  structures.put(X,Y,w/2+.4,d/2+.4,ang);scene.add(grp);colBox(X,Y,ang,w/2,d/2,y+h+rh);return grp}
 const windmills=[];const A17PH={lh:[],top:0,mills:[],gate:[]};   /* v0.17 燈房、風車塔的程式暫代（模型載好後藏起來，見 a17Models） */
 // 12-10：有 Meshy 模型的東西先登記在 PLACE，建完地圖後載入模型再放；模型載不到就蓋回簡單版（fb）
-const PLACE=[],PILES=[],CWSEG=[];
+const PLACE=[],PILES=[],CWSEG=[],BWSEG=[];
 const hash2=(a,b)=>{let h=Math.imul(a*73856093^b*19349663,2654435761)>>>0;return(h%1000)/1000};
 // v6：街區民居全部換成 Meshy 三款（A21A 兩坡木屋、A21B 兩層窄屋、A21C 石基矮屋）輪流用；門口朝最近的主街
 // 12-13 民居放在陡坡上（城牆邊、河岸）：模型照最低角放，上坡那邊會整片埋進地裡（原本 6 棟埋 3～6 m）。
@@ -1827,7 +1829,7 @@ function buildObjects(){
   const s0=sc[0],q=1.4*7.4/(.8*(s0[0]-C[0][0])-.6*(s0[1]-C[0][1]));rampUp(s0[0]+8,s0[1]-6,s0[0]+.8*q,s0[1]-.6*q,walkTop(s0[0],s0[1],999),2.6)}
  // 棧道（SC2、SC3、哈頓），兩端有坡道
  const piles=(P,top0,w)=>{const S=resample(P,8);const T=S.map(p=>Math.max(top0,gridH(p[0],p[1])+.5));const top=top0;for(let k=0;k<S.length-1;k++){const l0=Math.hypot(S[k+1][0]-S[k][0],S[k+1][1]-S[k][1]),ux0=(S[k+1][0]-S[k][0])/l0,uy0=(S[k+1][1]-S[k][1])/l0,ea=w/2*Math.tan(turn(S,k)/2),eb=w/2*Math.tan(turn(S,k+1)/2),dh=(T[k+1]-T[k])/l0;   /* 轉角外側多伸一點，補滿缺角 */
-  deck(S[k][0]-ux0*ea,S[k][1]-uy0*ea,S[k+1][0]+ux0*eb,S[k+1][1]+uy0*eb,w,T[k]-dh*ea+(k&1)*.01,T[k+1]+dh*eb+(k&1)*.01);   /* 12-15 T28：轉角兩段木板同高重疊會閃爍（哈頓棧道 (830,560)），相鄰段錯開 2 cm */
+  boardwalk(S[k][0]-ux0*ea,S[k][1]-uy0*ea,S[k+1][0]+ux0*eb,S[k+1][1]+uy0*eb,w,T[k]-dh*ea+(k&1)*.01,T[k+1]+dh*eb+(k&1)*.01);   /* 12-15 T28：轉角兩段木板同高重疊會閃爍（哈頓棧道 (830,560)），相鄰段錯開 2 cm */
   PILES.push([S[k][0],S[k][1],-2,T[k]-.2]);
    const ang=Math.atan2(S[k+1][1]-S[k][1],S[k+1][0]-S[k][0]),l=Math.hypot(S[k+1][1]-S[k][1],S[k+1][0]-S[k][0]),nx=-Math.sin(ang),ny=Math.cos(ang);
    for(const sg of[-1,1])colBox((S[k][0]+S[k+1][0])/2+nx*sg*(w/2+.1),(S[k][1]+S[k+1][1])/2+ny*sg*(w/2+.1),ang,Math.max(.5,l/2-1.6),.1,-99)}
@@ -8466,6 +8468,19 @@ async function bridgeModels(n=0){try{if(!BRSEG.length)return;
 const DKSEG=[];
 // 12-23 諾德水道石牆段 CWC（製作人的四面圖，Blender 逐塊疊石建模）：牆身長 9.387、頂面 y 4.86、底 −1.55，浮雕面朝 +Z。
 //   沿岸每段一塊，浮雕面與素面輪流朝向水道；順坡用平行推移。模型載好才藏程式石塊；走面與碰撞不變。
+// 12-23 舊棧道段 DK2（製作人的四面圖，Blender 逐片疊板建模）：長 4、寬 2.43、頂面 y 0、厚 0.53。棧道與坡道依長度分段鋪，隔段轉半圈打散重複。
+async function boardModels(n=0){try{if(!BWSEG.length)return
+ const lv=(await Promise.all(['DK2','DK2f','DK2f'].map(k=>loadGLB('m/'+k+'.json')))).map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:mPhong(me.material),loc:me.matrixWorld.clone()}})
+ const up=new THREE.Vector3(0,1,0),q=new THREE.Quaternion(),segs=[]
+ for(const b of BWSEG){const l=Math.hypot(b.bx-b.ax,b.by-b.ay),ux=(b.bx-b.ax)/l,uy=(b.by-b.ay)/l,kz=b.width/2.43,c=Math.max(1,Math.round(l/(4*kz))),d=(b.tb-b.ta)/l,ang=Math.atan2(uy,ux)
+  for(let i=0;i<c;i++){const t=(i+.5)/c,X=b.ax+(b.bx-b.ax)*t,Y=b.ay+(b.by-b.ay)*t
+   const M=new THREE.Matrix4().compose(new THREE.Vector3(),q.setFromAxisAngle(up,ang+(i%2?Math.PI:0)),new THREE.Vector3(l/c/4,.95,kz))
+   M.premultiply(new THREE.Matrix4().set(1,0,0,0, d*ux,1,-d*uy,0, 0,0,1,0, 0,0,0,1)).premultiply(new THREE.Matrix4().setPosition(E(X,Y,b.ta+(b.tb-b.ta)*t)))
+   segs.push({X,Y,M})}}
+ const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(L.g,L.mat,segs.length);im.name='DK2';im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im})
+ for(const b of BWSEG)b.ph.visible=false
+ BRM.push({segs,ims,last:null});wallLOD(true);console.log('boardwalk ok',segs.length)
+}catch(e){console.log('boardwalk fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>boardModels(n+1),5000)}}
 async function canalModels(n=0){try{if(!CWSEG.length)return
  const lv=(await Promise.all(['CWC','CWCf','CWCf'].map(k=>loadGLB('m/'+k+'.json')))).map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:mPhong(me.material),loc:me.matrixWorld.clone()}})
  const up=new THREE.Vector3(0,1,0),q=new THREE.Quaternion(),TOP=4.86
@@ -11727,8 +11742,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=cc9f1832d5')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=03c4abbb93'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=255387dabd')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=465059e9da'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
@@ -12009,7 +12024,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
    // 為動態降檔保留全景備援，不與首屏體積雲爭流量。
    CLOUDB?.requestPanorama?.()
   }
-  Promise.allSettled([mail||bridgeModels(),dockModels(),canalModels(),pileModels(),gateModels(),...Object.keys(SWDEF).map(swLoad),
+  Promise.allSettled([mail||bridgeModels(),dockModels(),canalModels(),boardModels(),pileModels(),gateModels(),...Object.keys(SWDEF).map(swLoad),
    scenery().then(()=>{
     entryModels=null;window.__dbg.sceneryReady=true;a17Models()
     {
