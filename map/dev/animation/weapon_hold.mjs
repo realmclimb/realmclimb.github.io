@@ -152,7 +152,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       if (!nailed) { nail.copy(P).add(slip); nailed = true }
       nail.y = Math.min(nail.y, P.y + slip.y * Math.exp(-dt / 0.05)) // 高度也釘住；剛觸地還差一點時往下落到底，之後不再浮起
       slip.subVectors(nail, P)
-      if (slip.length() > 0.12 * size) { slip.setLength(0.12 * size); nail.copy(P).add(slip) }
+      if (slip.length() > 0.16 * size) { slip.setLength(0.16 * size); nail.copy(P).add(slip) }
     }
     // 杖尾釘著時腿從旁邊跨過去：太近就往外讓，不插進小腿、靴子
     for (const l of legs) if (l.r === CALF || l.r === BOOT) {

@@ -21,7 +21,7 @@ for name in [a for a in sys.argv[1:] if a[0] != '-']:
         for side in (0, 4):
             Q = [R.from_quat(rows[:, 4 * j:4 * j + 4] / 16000.) for j in range(side, side + 4)]; was = [pops(q, loop) for q in Q]
             if not any(was): continue
-            if not loop and any(m == 1 for l in was for m, *_ in l): Q = [R.concatenate([q[1] * (q[1].inv() * q[2]).inv(), q[1:]]) for q in Q]
+            if not loop and any(m == 1 for l in was for m, *_ in l): Q = [R.concatenate([q[1] * (q[1].inv() * q[2]).inv() if j < 3 else q[1], q[1:]]) for j, q in enumerate(Q)]      # 手腕不往回推，會折過頭
             for _ in range(8):
                 hot = {m for q in Q for m, *_ in pops(q, loop)}
                 if not hot: break
