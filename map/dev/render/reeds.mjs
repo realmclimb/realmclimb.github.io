@@ -37,9 +37,12 @@ export function choose(points, noise, place, max = 2600, room = () => true) {
   return out
 }
 
-export async function createReeds(T, scene, camera, points) {
-  const [res, map] = await Promise.all([fetch(new URL('./reed.bin?v=5c3e37c5dc', import.meta.url).href), new T.TextureLoader().loadAsync(new URL('./reed.webp?v=52411c80c2', import.meta.url).href)])
-  if (!res.ok) throw Error('reed.bin ' + res.status)
+export const createReeds = (T, scene, camera, points) => createClumps(T, scene, camera, points, { bin: new URL('./reed.bin?v=5c3e37c5dc', import.meta.url).href, image: new URL('./reed.webp?v=52411c80c2', import.meta.url).href, parts: PARTS, verts: VERTS, range: RANGE, name: 'reed', color: 0xa8a399, emissive: 0x141413, tall: 2.35 })
+
+// 三種叢型、三級的植物叢：蘆葦、花叢共用（檔案格式同 dev/tools/reeds）
+export async function createClumps(T, scene, camera, points, { bin, image, parts: PARTS, verts: VERTS, range: RANGE, name, color, emissive, tall }) {
+  const [res, map] = await Promise.all([fetch(bin), new T.TextureLoader().loadAsync(image)])
+  if (!res.ok) throw Error(name + '.bin ' + res.status)
   const raw = await res.arrayBuffer()
   const pos = new Float32Array(raw, 0, VERTS * 3), nor = new Int8Array(raw, VERTS * 12, VERTS * 4), uv = new Uint16Array(raw, VERTS * 16, VERTS * 2), idx = new Uint16Array(raw, VERTS * 20)
   map.flipY = false
@@ -48,9 +51,9 @@ export async function createReeds(T, scene, camera, points) {
   const uP = { value: new T.Vector3(1e6, 0, 0) }
   // 三級各一份材質，只差淡入淡出的距離：換級的一小段兩級同時畫，像素交錯著換，看不出一叢一叢跳
   const materials = [0, 1, 2].map((level) => {
-    const material = new T.MeshLambertMaterial({ map, alphaTest: 0.42, side: T.DoubleSide, color: 0xa8a399, emissive: 0x141413, emissiveMap: map })
+    const material = new T.MeshLambertMaterial({ map, alphaTest: 0.42, side: T.DoubleSide, color, emissive, emissiveMap: map })
     const fade = (material.userData.fade = { value: new T.Vector4(-2, -1, 1e6, 1e6 + 1) })
-    material.name = 'reed' + level
+    material.name = name + level
     material.onBeforeCompile = (sh) => {
       sh.uniforms.uReedBy = uP
       sh.uniforms.uReedFade = fade
@@ -79,7 +82,7 @@ export async function createReeds(T, scene, camera, points) {
   })
   const batches = geos.map((g, i) => {
     const m = new T.InstancedMesh(g, materials[(i / 3) | 0], points.length)
-    m.name = 'reed-' + PARTS[i][0]
+    m.name = name + '-' + PARTS[i][0]
     m.frustumCulled = false
     m.receiveShadow = i < 6
     m.count = 0
