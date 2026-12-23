@@ -67,10 +67,12 @@ function join(T, root) {
   for (const p of parts) {
     const g = p.geometry, { position: a, normal: b, uv: c } = g.attributes
     m.getNormalMatrix(p.matrixWorld)
+    // 貼圖座標存成 0～65535 的整數，直接讀不會換回 0～1
+    const k = c.normalized ? (c.array instanceof Uint16Array ? 65535 : c.array instanceof Uint8Array ? 255 : 1) : 1
     for (let i = 0; i < a.count; i++) {
       v.fromBufferAttribute(a, i).applyMatrix4(p.matrixWorld).toArray(pos, (at + i) * 3)
       v.fromBufferAttribute(b, i).applyMatrix3(m).normalize().toArray(nor, (at + i) * 3)
-      uv[(at + i) * 2] = c.getX(i); uv[(at + i) * 2 + 1] = c.getY(i)
+      uv[(at + i) * 2] = c.getX(i) / k; uv[(at + i) * 2 + 1] = c.getY(i) / k
     }
     for (let i = 0; i < g.index.count; i++) idx[i0 + i] = g.index.getX(i) + at
     at += a.count; i0 += g.index.count
