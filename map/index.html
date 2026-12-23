@@ -1082,8 +1082,10 @@ function buildTerrain(){
   // 界門谷的峭壁一格就升好幾公尺，頂點法線和地表權重會把崖腳的草色拉成一條條；這一區改看實際坡面
   float rkW=vAw.y,vz=0.0;vec3 rn=normalize(vWn);
   #ifdef RC_SLOPE
-  if(vWp.x>170.0&&vWp.x<480.0&&vWp.z>-550.0&&vWp.z<-380.0){vz=smoothstep(170.0,190.0,vWp.x)*(1.-smoothstep(460.0,480.0,vWp.x))*(1.-smoothstep(-400.0,-380.0,vWp.z));vec3 fn=normalize(cross(dFdx(vWp),dFdy(vWp)));fn*=sign(fn.y);
-   rkW=max(rkW,1.-smoothstep(.52,.76,fn.y));rn=normalize(mix(rn,fn,.85*(1.-smoothstep(.60,.80,fn.y))));}
+  // 斜率要在判斷外面算：寫在範圍判斷裡，交界那排像素的 dFdx 沒有定義，會畫成一條黑虛線
+  vec3 fn=cross(dFdx(vWp),dFdy(vWp));fn=normalize(fn+vec3(0.,1e-9,0.));fn*=fn.y<0.?-1.:1.;
+  vz=smoothstep(170.0,190.0,vWp.x)*(1.-smoothstep(460.0,480.0,vWp.x))*smoothstep(-550.0,-540.0,vWp.z)*(1.-smoothstep(-400.0,-380.0,vWp.z));
+  rkW=max(rkW,vz*(1.-smoothstep(.52,.76,fn.y)));rn=normalize(mix(rn,fn,.85*vz*(1.-smoothstep(.60,.80,fn.y))));
   #endif
   if(rkW>0.002){vec3 n=rn;
    vec3 top=texture2D(tRk,q*0.167).rgb*0.80;
@@ -2716,7 +2718,7 @@ function registerScenery(im,list,range){
 function updateScenery(){
  const x=camera.position.x,z=camera.position.z,cull=scene.fog===FOG&&!overSave;
  if(reeds)reeds.visible=!cull||Math.hypot(x-250,z+110)<420;
- if(reedFX){reedFX.quality(QN);reedFX.update(E(P.X,P.Y,P.y),!cull)}
+ if(reedFX){reedFX.quality(QN);reedFX.update(E(P.X,P.Y,P.y),!!overSave,!cull)}
  if(!cull&&lastX===Infinity)return;
  const proj=camera.projectionMatrix.elements;
  camera.getWorldDirection(viewDir);
@@ -2739,10 +2741,10 @@ function updateScenery(){
 // 蘆葉
 function buildReeds(){seed=9;const l=[];for(let i=0;i<9000&&l.length<3500;i++){const x=690+rnd()*320,y=520+rnd()*280;if(!inPoly(REED,x,y))continue;const h=gridH(x,y);if(h>1.4||Math.hypot((x-845)/32,(y-660)/22)<1.05||near(ROUTES.water.P,x,y).d<3)continue;l.push([x,y,h])}
  const g=new THREE.ConeGeometry(.06,2.4,3);g.translate(0,1.2,0);const im=new THREE.InstancedMesh(g,M(0xb8a85c),l.length*3);let k=0;
- l.forEach(p=>{for(let j=0;j<3;j++){o3.position.copy(E(p[0]+rnd()*.8,p[1]+rnd()*.8,p[2]-.2));o3.rotation.set(rnd()*.25-.12,0,rnd()*.25-.12);o3.scale.set(1,.7+rnd()*.6,1);o3.updateMatrix();im.setMatrixAt(k++,o3.matrix)}});scene.add(im);reeds=im;
+ l.forEach(p=>{for(let j=0;j<3;j++){o3.position.copy(E(p[0]+rnd()*.8,p[1]+rnd()*.8,p[2]-.2));o3.rotation.set(rnd()*.25-.12,0,rnd()*.25-.12);o3.scale.set(1,.7+rnd()*.6,1);o3.updateMatrix();const X=o3.position.x+600,Y=550-o3.position.z;if(!onWalkway(X,Y,.5)&&!blocked(X,Y,p[2])&&near(ROUTES.water.P,X,Y).d>=3)im.setMatrixAt(k++,o3.matrix)}});im.count=k;scene.add(im);reeds=im;
  // 12-23 蘆葦叢模型（製作人設定圖）：載好才換掉上面的簡單蘆葦
- import('./dev/render/reeds.mjs').then(async m=>{const place=(x,y)=>{const h=gridH(x,y);return inPoly(REED,x,y)&&h<=1.4&&near(ROUTES.water.P,x,y).d>=3&&!onWalkway(x,y,1.1)&&!blocked(x,y,h)?h:null},at=m.choose(l.filter(p=>place(p[0],p[1])!==null),(x,y)=>fbm(x*.045+31,y*.045+7,999,3),place);
-  reedFX=await m.createReeds(THREE,scene,camera,at);weatherFX?.plant(reedFX.material,'reed');scene.remove(im);im.geometry.dispose();reeds=null}).catch(e=>console.warn('蘆葦未載入，沿用簡單版',e&&e.message))}
+ import('./dev/render/reeds.mjs').then(async m=>{const place=(x,y)=>{const h=gridH(x,y);return inPoly(REED,x,y)&&h<=1.4&&near(ROUTES.water.P,x,y).d>=3&&!onWalkway(x,y,1.1)&&!blocked(x,y,h)?h:null},at=m.choose(l.filter(p=>place(p[0],p[1])!==null),(x,y)=>fbm(x*.045+31,y*.045+7,999,3),place,2600,(x,y,r)=>!PILES.some(q=>q[3]>gridH(x,y)&&Math.hypot(q[0]-x,q[1]-y)<r+.22*(q[4]||1)));
+  reedFX=await m.createReeds(THREE,scene,camera,at);reedFX.materials.forEach(t=>weatherFX?.plant(t,'reed'));scene.remove(im);im.geometry.dispose();reeds=null}).catch(e=>console.warn('蘆葦未載入，沿用簡單版',e&&e.message))}
 // 草叢（跟著玩家）
 const bossStage={
     scene:()=>scene,rich:()=>QN==='ultra'||QN==='extreme',

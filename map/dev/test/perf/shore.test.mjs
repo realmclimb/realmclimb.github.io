@@ -158,3 +158,12 @@ test('各畫質疊完浪峰後仍受同一道斷續岸線限制，淺水的深�
   assert.ok(color && alpha && Math.abs(Number(color[1])*Number(alpha[1])/.95-.5)<.02)
   assert.ok(shader.includes('a*=smoothstep(0.,.18,dep)*smoothstep(.15,1.85,rim)'))
 })
+
+test('地形著色器的斜率在判斷外面算，範圍交界不會畫出黑虛線',()=>{
+  const s=readFileSync(new URL('../../../index.html',import.meta.url),'utf8'),a=s.indexOf('#ifdef RC_SLOPE'),b=s.indexOf('#endif',a)
+  assert.ok(a>0&&b>a)
+  const code=s.slice(a,b).replace(/\/\/.*$/gm,'')
+  assert.equal((code.match(/dFd[xy]\(vWp\)/g)||[]).length,2)
+  assert.doesNotMatch(code,/\bif\s*\(/,'dFdx 不能放在依位置而定的判斷裡')
+  for(const e of['170.0,190.0,vWp.x','460.0,480.0,vWp.x','-550.0,-540.0,vWp.z','-400.0,-380.0,vWp.z'])assert.ok(code.includes(`smoothstep(${e})`),e)
+})
