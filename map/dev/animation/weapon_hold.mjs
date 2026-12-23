@@ -239,35 +239,46 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     seen = show
     return moved
   }
-  // 背著的武器讓開後腦與踢起來的腳：跳起、落地時頭往後仰或轉開，頭髮會壓到背上的武器；跑步時鞋跟會踢到盾緣。整組往外挪開幾公分（胸口座標）
+  // 背著的武器讓開後腦與踢起來的腳：跳起、落地時頭往後仰或轉開，頭髮會壓到背上的武器；跑步時鞋跟會踢到盾緣。
+  // 像真的背帶一樣傾斜：讓頭時繞下端轉（上端離開、下端仍貼背），讓腳與手時繞上端轉。不整組平移，否則武器會飄離身體
   // 從目前的掛法量起（跑步另有掛法），所以平常不必動；要讓的時候像彈簧一樣平順讓開、慢慢放回，不會一格彈五公分
-  const LEAD = 0.05, BACK = 1, n_ = V(), slung = V(), sway = V(), rush = V(), back = [], kick = []
+  const LEAD = 0.05, BACK = 1, n_ = V(), LOW = V().set(0, -0.3, -0.2), HIGH = V().set(0, 0.12, -0.2), tilt = [0, 1].map((h) => ({ pivot: h ? HIGH : LOW, q: Q(), now: V(), v: V() })), slung = M(), near_ = V(), ONE = V().set(1, 1, 1), back = [], kick = []
   let calm = true // 背上的武器還沒動過：第一格直接就位
   function rack(k, idle, dt, steady) { // steady：跑步的掛法已經照整圈的頭髮與腳跟量好，不必再臨時讓
-    if (!k || !bones.Head) { slung.set(0, 0, 0); sway.set(0, 0, 0); rush.set(0, 0, 0); calm = true; return null }
+    if (!k || !bones.Head) { calm = true; return null }
     if (!back.length) gear.forEach((g, i) => { if (clip.gear[i] === 'bag' || clip.gear[i] === 'arrow') return; for (const [x, y, z, r, rim] of SHAPE[clip.gear[i]] || []) if (rim !== 2) back.push([g, V().set(x, y, z), r, V()]); if (clip.gear[i] === 'shield') back.push([g, V().set(0, 0, 0.03), 0.06, V()]) })
     for (const [g, at, , p] of back) p.copy(at).applyQuaternion(g.q).add(g.p)
     // 後腦兩顆球、兩隻往後踢的小腿與靴子各一根膠囊，都換到胸口座標
     mat.copy(chest.matrixWorld).invert(); let m = 0
     // 每個部位量兩次：現在的位置，和照目前速度 LEAD 秒後會到的位置（彈簧才來得及先讓開）
-    const put = (a, b, r) => { const o = (kick[m] ??= { a: V(), d: V(), o: V() }), f = (kick[m + 1] ??= { a: V(), d: V() }); m += 2; o.r = f.r = r; o.a.copy(a).applyMatrix4(mat); o.d.copy(b).applyMatrix4(mat).sub(o.a); f.a.copy(o.a); f.d.copy(o.d); if (!calm && dt > 0.004) f.a.add(n.subVectors(o.a, o.o).multiplyScalar(LEAD / dt).clampLength(0, 0.16)); o.o.copy(o.a) }
+    const put = (a, b, r) => { const o = (kick[m] ??= { a: V(), d: V(), o: V() }), f = (kick[m + 1] ??= { a: V(), d: V() }); m += 2; o.r = f.r = r; o.head = f.head = m <= 4; o.a.copy(a).applyMatrix4(mat); o.d.copy(b).applyMatrix4(mat).sub(o.a); f.a.copy(o.a); f.d.copy(o.d); if (!calm && dt > 0.004) f.a.add(n.subVectors(o.a, o.o).multiplyScalar(LEAD / dt).clampLength(0, 0.16)); o.o.copy(o.a) }
     P.set(0, 0.17, -0.03).applyMatrix4(bones.Head.matrixWorld); put(P, P, NAPE); P.set(0, 0.3, -0.02).applyMatrix4(bones.Head.matrixWorld); put(P, P, CROWN)
     for (const s of ['Left', 'Right']) if (bones[s + 'ToeBase']) { E.setFromMatrixPosition(bones[s + 'Leg'].matrixWorld); H.setFromMatrixPosition(bones[s + 'Foot'].matrixWorld); put(E, H, 0.09); P.setFromMatrixPosition(bones[s + 'ToeBase'].matrixWorld); put(H, P.addScaledVector(W.subVectors(P, H), 0.35), 0.1) }
     for (const [side, j] of [['Left', 3], ['Right', 7]]) { E.setFromMatrixPosition((bones[side + 'HandMiddle1'] || arms[j]).matrixWorld); H.setFromMatrixPosition(arms[j].matrixWorld); put(H, P.copy(E).addScaledVector(W.subVectors(E, H), 0.7), idle ? 0.05 : -1) } // 空著的兩手往後甩也不碰到；拔收時手本來就要去握，不算
-    B.set(0, 0, 0)
-    for (let n = steady ? 14 : 0; n < 14; n++) {
-      let deep = 0
-      for (const [g, , r, p] of back) if (!g.on) for (const o of kick) { A.copy(p).add(B); S.copy(o.a).addScaledVector(o.d, T.MathUtils.clamp(E.copy(A).sub(o.a).dot(o.d) / Math.max(1e-9, o.d.lengthSq()), 0, 1)); A.sub(S); const d = A.length(), over = soft(o.r + r - d, 0.01); if (over > deep) { deep = over; W.copy(A).divideScalar(d); n_.copy(W).add(E.set(0, 0, -BACK)).normalize(); W.copy(n_).multiplyScalar(over / Math.max(0.4, n_.dot(W))) } } // 偏向正後方讓：兩隻腳一左一右踢上來時，才不會左右推來推去
+    for (const t of tilt) t.q.identity()
+    for (let n = steady ? 24 : 0; n < 24; n++) {
+      let deep = 0, by = null
+      for (const [g, , r, p] of back) if (!g.on) {
+        A.copy(p); for (const t of tilt) A.sub(t.pivot).applyQuaternion(t.q).add(t.pivot)
+        for (const o of kick) { S.copy(o.a).addScaledVector(o.d, T.MathUtils.clamp(E.copy(A).sub(o.a).dot(o.d) / Math.max(1e-9, o.d.lengthSq()), 0, 1)); H.subVectors(A, S); const d = H.length(), over = soft(o.r + r - d, 0.01); if (over > deep) { deep = over; by = tilt[o.head ? 0 : 1]; W.copy(H).divideScalar(d); n_.copy(W).add(E.set(0, 0, -BACK)).normalize(); W.copy(n_).multiplyScalar(over / Math.max(0.4, n_.dot(W))); near_.copy(A) } } // 偏向正後方讓：兩隻腳一左一右踢上來時，才不會左右推來推去
+      }
       if (deep < 0.001) break
-      B.add(W)
+      near_.sub(by.pivot); const l = Math.max(0.2, near_.length()); n_.crossVectors(near_, W); if (n_.lengthSq() < 1e-10) break
+      by.q.premultiply(q.setFromAxisAngle(n_.normalize(), Math.min(0.2, W.length() / l)))
     }
-    B.clampLength(0, 0.16)
-    if (calm) { sway.copy(B); rush.set(0, 0, 0); calm = false }
-    else { // 臨界阻尼彈簧：往外快、放回慢
-      const w = B.lengthSq() > sway.lengthSq() ? 60 : 9, e = Math.exp(-w * dt); A.subVectors(sway, B); E.copy(rush).addScaledVector(A, w).multiplyScalar(dt)
-      sway.copy(B).addScaledVector(A.add(E), e); rush.addScaledVector(E, -w).multiplyScalar(e)
+    slung.identity()
+    for (const t of tilt) {
+      vec(t.q, B).clampLength(0, 0.6)
+      if (calm) { t.now.copy(B); t.v.set(0, 0, 0) }
+      else { // 臨界阻尼彈簧：往外快、放回慢
+        const w = B.lengthSq() > t.now.lengthSq() ? 60 : 9, e = Math.exp(-w * dt); A.subVectors(t.now, B); E.copy(t.v).addScaledVector(A, w).multiplyScalar(dt)
+        t.now.copy(B).addScaledVector(A.add(E), e); t.v.addScaledVector(E, -w).multiplyScalar(e)
+      }
+      const a = t.now.length() * k; if (a < 1e-5) continue
+      turn.setFromAxisAngle(n_.copy(t.now).normalize(), a); P.copy(t.pivot).sub(H.copy(t.pivot).applyQuaternion(turn)); slung.premultiply(mat.compose(P, turn, ONE))
     }
-    return slung.copy(sway).multiplyScalar(k)
+    calm = false
+    return slung
   }
   const first = clip.hold?.draw?.find(Boolean), grabbed = first ? first[0] / clip.ranges.draw[1] : 0
   const api = {

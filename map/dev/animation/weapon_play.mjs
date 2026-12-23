@@ -491,7 +491,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     gear.forEach((g) => {
       const on = g.on
       mat.compose(g.p, g.q, one)
-      if (lift && !on) for (let e = 0; e < 3; e++) mat.elements[12 + e] += lift.getComponent(e)
+      if (lift && !on) mat.premultiply(lift)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
       if (touch && g.was && !on && !fresh) { g.seat = 1; g.seatP = g.o.position.clone(); g.seatQ = g.o.quaternion.clone() } // 收回時剛放手：從手上實際的位置滑到背上，不跳
       g.was = on
