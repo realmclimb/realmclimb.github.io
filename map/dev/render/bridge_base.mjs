@@ -256,6 +256,29 @@ export function rampway(S, bump, { at, dir, len, half, top, ground, step }) {
   for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const a = rows[i][k], b = rows[i][k + 1], c = rows[i + 1][k], d = rows[i + 1][k + 1]; S.tri(a, b, c); S.tri(b, d, c) }
 }
 
+// 攀繩點：上下各一根打進地裡的木樁，粗繩沿著坡面垂下來，每隔一段打一個結讓人踩
+export function climb(S, stones, { low, high, ground, fine, seed }) {
+  const D = [high[0] - low[0], high[1] - low[1]], len = Math.hypot(...D), d = [D[0] / len, D[1] / len], sides = fine ? 12 : 6
+  const post = (P, tall, r, tilt) => {
+    const g = ground(...P), A = [P[0] + d[0] * tilt, P[1] + d[1] * tilt, g + tall], B = [P[0], P[1], g - 0.7]
+    log(S, A, B, r, r * 1.08, { sides, ring: fine ? 0.4 : 3, seed: seed + tall, v: tall * 1.7, cap: true })
+    if (fine) for (let i = 0; i < 5; i++) { const w = seed + i * 1.35, R = 0.16 + 0.14 * rand(seed + i * 3), x = P[0] + Math.cos(w) * (r + R * 0.6), y = P[1] + Math.sin(w) * (r + R * 0.6); rock(stones, x, y, ground(x, y) + R * 0.1, R, seed + i * 7 + tall) }
+    return [A, B]
+  }
+  const [A] = post(high, 1.45, 0.2, 0.18), [C] = post(low, 1.1, 0.17, -0.12)
+  const wrap = (P, h, r) => { if (fine) for (let i = 0; i < 5; i++) rope(S, (q) => { const w = q * 6.28318; return [P[0] + Math.cos(w) * r, P[1] + Math.sin(w) * r, P[2] - h - i * 0.062 + Math.sin(w + i) * 0.012] }, 0.034, 14) }
+  wrap(A, 0.42, 0.235); wrap(C, 0.32, 0.2)
+  const a = [A[0] - d[0] * 0.22, A[1] - d[1] * 0.22, A[2] - 0.5], b = [C[0] + d[0] * 0.18, C[1] + d[1] * 0.18, C[2] - 0.4]
+  // 繩子拉緊但會垂一點，貼到坡面就順著坡面走
+  const path = (t) => { const x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t), h = lerp(a[2], b[2], t) - Math.sin(t * Math.PI) * 0.6; return [x + d[1] * 0.05 * Math.sin(t * 19), y - d[0] * 0.05 * Math.sin(t * 19), Math.max(h, ground(x, y) + 0.09)] }
+  const total = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+  rope(S, path, 0.042, Math.max(8, Math.round(total * (fine ? 2.4 : 0.4))))
+  if (fine) for (let q = 1.6; q < total - 1; q += 1.5) {
+    const P = path(q / total), N = path(Math.min(1, (q + 0.1) / total)), v = unit(sub(N, P)), [m, n] = frame(v)
+    for (const [o, k] of [[-0.035, 0.075], [0.035, 0.08]]) rope(S, (t) => { const w = t * 6.28318; return add(add(add(P, v, o + Math.sin(w) * 0.02), m, Math.cos(w) * k * 0.62), n, Math.sin(w) * k * 0.62) }, 0.04, 8)
+  }
+}
+
 // 一整座橋的橋底：石材一份、木料一份。plan 由 index.html 的 bridgeBase 算好（橋台、引道、排架的位置）
 export function assemble(plan, bump, { ground, wet, fine }) {
   const stone = new Shape(), timber = new Shape(), step = fine ? 0.16 : 0.6
@@ -264,6 +287,7 @@ export function assemble(plan, bump, { ground, wet, fine }) {
     crossbeam(timber, C, n, e.dir, e.half - 0.32, tall, 0.6, [-e.half * 0.62, e.half * 0.62], fine, plan.seed + s)
   }
   for (const e of plan.ramps) rampway(stone, bump, { ...e, ground, step })
+  for (const e of plan.climbs || []) climb(timber, stone, { ...e, ground, fine, seed: plan.seed })
   plan.piers.forEach((p, i) => trestle(timber, stone, { ...p, ground, wet, fine, seed: plan.seed + i * 3.3 }))
   return { stone, timber }
 }

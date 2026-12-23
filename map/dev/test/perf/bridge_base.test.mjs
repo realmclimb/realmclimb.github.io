@@ -37,3 +37,10 @@ test('石面取樣上下左右都接得起來', () => {
   for (let d = 0; d < 12; d += 0.01) assert.ok(Math.abs(rowAt(d + 0.01) - rowAt(d)) < 2 || d < 2.7)
   for (let x = 0; x < 3000; x += 7) { const q = bounce(x, ...STONE.mid); assert.ok(q >= STONE.mid[0] && q <= STONE.mid[1]) }
 })
+test('攀繩貼著坡面不穿進地裡，兩端都有木樁', () => {
+  const slope = (x, y) => 20 + (y - 884) * 1.4 + Math.sin(y * 0.7) * 1.5
+  const p = assemble({ at: [454, 900, 40], reach: 30, seed: 2, ends: [], ramps: [], piers: [], climbs: [{ low: [454, 884], high: [455, 918] }] }, bump, { ground: slope, wet, fine: true })
+  let near = 0
+  for (let i = 0; i < p.timber.pos.length; i += 3) { const X = p.timber.pos[i] + 600, Y = 550 - p.timber.pos[i + 2], h = p.timber.pos[i + 1]; if (Y > 886 && Y < 916) { assert.ok(h > slope(X, Y) - 0.15); near++ } }
+  assert.ok(near > 500)
+})
