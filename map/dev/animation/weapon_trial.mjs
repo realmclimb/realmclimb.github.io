@@ -1,7 +1,8 @@
-import { assets, setStaff } from './weapon_gear.mjs'
+import { assets, staffGrade } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
-import { BODY, SLANT, playback } from './weapon_play.mjs'
+import { BODY, playback } from './weapon_play.mjs'
+import { SLANT, blend, slantOf } from './weapon_slant.mjs'
 const labels = new Map([
   ['', '原本裝備'],
   ['gs', '雙手劍'],
@@ -11,13 +12,18 @@ const labels = new Map([
   ['tw', '雙刀'],
 ])
 export const valid = (x) => (labels.has(x) ? x : '')
+// 連線資料 → 種類與法杖款式。款式可以是另一欄的 0～2，也可以寫在一起（'st:2'）；缺欄位或不認得就是漂流木
+export function look(x, grade) {
+  const [kind, tail] = String(x ?? '').split(':')
+  return { kind: valid(kind), grade: valid(kind) === 'st' ? staffGrade(tail === undefined ? grade : tail === '' ? 0 : +tail) : 0 }
+}
 
 function hands(T, root, bones, sex, kind, body) {
   const make = fingers(T, { root, bones, sex })
   return ['Left', 'Right'].map((side, j) => {
     const hand = make(side, j ? -1 : 1)
     const { position, normal, skinIndex } = body.geometry.attributes
-    const radius = kind === 'tw' || (!j && kind === 'sh') ? 0.016 : 0.02
+    const radius = !j && kind === 'sh' ? 0.016 : 0.02
     hand.curl(0)
     const idx = [],
       open = []
@@ -32,20 +38,21 @@ function hands(T, root, bones, sex, kind, body) {
     const take = () => idx.flatMap((i) => [position.array[i], normal.array[i]])
     const closed = take()
     // 斜握另解一份握拳形狀：握柄從食指根斜到掌根，手指照樣包住，不會被刀柄穿過
-    if (SLANT[kind]) hand.curl(radius, kind === 'gs' && !!j, SLANT[kind])
-    const slanted = SLANT[kind] ? take() : closed
+    const angles = slantOf(SLANT[kind]), solve = (a) => (hand.curl(radius, kind === 'gs' && !!j, a), take())
+    const slanted = angles ? solve(angles[0]) : closed, steep = angles && angles[1] > angles[0] ? solve(angles[1]) : slanted
     let last = NaN,
       tilt = NaN
     return (t, lean = 0) => {
       hand.articulate(t)
+      const shape = (k) => blend(closed[k], slanted[k], steep[k], lean)
       if (Math.abs(last - t) < 1e-4 && Math.abs(tilt - lean) < 0.01) return
       last = t
       tilt = lean
       for (let j = 0; j < idx.length; j++) {
         const i = idx[j],
           k = 2 * j
-        position.array[i] = open[k] + t * (closed[k] + lean * (slanted[k] - closed[k]) - open[k])
-        normal.array[i] = open[k + 1] + t * (closed[k + 1] + lean * (slanted[k + 1] - closed[k + 1]) - open[k + 1])
+        position.array[i] = open[k] + t * (shape(k) - open[k])
+        normal.array[i] = open[k + 1] + t * (shape(k + 1) - open[k + 1])
       }
       position.needsUpdate = normal.needsUpdate = true
     }
@@ -158,7 +165,8 @@ function attach(T, owner, root, sex, kind, clip) {
     for (const [b, q] of changed) b.quaternion.copy(q)
     sw.visible = on
   }
-  let play, custom, bend
+  let play, custom, bend, paused = true, played = 0
+  const still = { act: null, time: 0, timeScale: 1, getClip: () => still.act.getClip() } // 子步用的時間，不動到真正的動作
   try {
     const palms = hands(T, root, bones, sex, kind, body)
     custom = body.geometry
@@ -196,6 +204,8 @@ function attach(T, owner, root, sex, kind, clip) {
   return {
     restore,
     dispose,
+    busy: () => !!play.busy?.(),
+    far(on) { if (play.touch) play.touch.cheap = on },
     // 站姿與前傾要在貼地之前套上，腳掌才會落在地面
     body(dt, p, n, act, hide) {
       if (!bend || !shown(hide)) return
@@ -205,6 +215,9 @@ function attach(T, owner, root, sex, kind, clip) {
     },
     step(dt, p, n, act, charging, hide) {
       if (!shown(hide)) {
+        // 藏起來的期間身體可能換了地方、換了動作：釘地、讓開、交接的狀態都作廢，再出現時直接就位
+        if (!paused) play.reset?.()
+        paused = true
         for (const o of parts) o.visible = false
         clearance?.detach()
         delete owner.weaponFX
@@ -215,7 +228,23 @@ function attach(T, owner, root, sex, kind, clip) {
       sw.visible = false
       active = true
       for (const o of parts) o.visible = true
-      play(p, n, act, dt, charging)
+      if (paused) played = p
+      paused = false
+      // 久久才更新一次的遠方角色：交接、讓開都照固定的小步走，最後的姿勢才會和每格更新的一樣
+      const count = play.touch ? Math.min(8, Math.max(1, Math.floor(dt * 45))) : 1
+      if (count <= 1) play(p, n, act, dt, charging)
+      else {
+        const span = act?.getClip().duration || 1, rate = act?.timeScale ?? 1, loops = act?.loop !== 2200 // 2200＝只播一次
+        still.act = act
+        still.timeScale = rate
+        for (let i = 1; i <= count; i++) {
+          if (i > 1) for (const [b, q] of changed) b.quaternion.copy(q)
+          const t = (act?.time || 0) - ((count - i) * dt * rate) / count
+          still.time = t >= 0 ? t : loops ? ((t % span) + span) % span : 0
+          play(played + ((p - played) * i) / count, n, act ? still : act, dt / count, charging)
+        }
+      }
+      played = p
       clearance?.update()
       for (const material of shine) {
         const src = sw.children[0]?.material?.emissive
@@ -229,7 +258,8 @@ function attach(T, owner, root, sex, kind, clip) {
 // 外觀只存活於該次頁面。不同角色可共用模型，手指幾何與過渡狀態不可共用。
 export function trial(T, local, notify) {
   const slots = new WeakMap()
-  let choice = '',
+  let rank = 0, // 自己拿的法杖款式
+    choice = '',
     problem = ''
   function drop(actor) {
     const s = slots.get(actor)
@@ -239,17 +269,17 @@ export function trial(T, local, notify) {
   function restore(actor) {
     slots.get(actor)?.rig?.restore()
   }
-  function update(actor, root, sex, kind, dt, p, n, act, charging, hide = false) {
+  function update(actor, root, sex, kind, grade, dt, p, n, act, charging, hide = false) {
     let s = slots.get(actor)
-    if (s && (root !== s.root || s.kind !== kind)) {
+    if (s && (root !== s.root || s.kind !== kind || s.grade !== grade)) {
       drop(actor)
       s = null
     }
     if (!kind || !root || !actor.sword) return
     if (!s) {
-      s = { root, kind }
+      s = { root, kind, grade, n: '' }
       slots.set(actor, s)
-      assets(T, kind, sex).then(
+      assets(T, kind, sex, grade).then(
         (data) => {
           s.data = data
         },
@@ -260,6 +290,7 @@ export function trial(T, local, notify) {
     try {
       s.rig ??= attach(T, actor, root, sex, kind, s.data)
       s.rig.step(dt, p, n || '', act, charging, hide)
+      s.n = n || ''
     } catch (e) {
       fail(s, actor, e)
     }
@@ -345,10 +376,18 @@ export function trial(T, local, notify) {
     observer.observe(document.body, { subtree: true, childList: true })
   }
   return {
-    // 換階就把手上這支拆掉，下一幀用新的模型重裝
+    // 換款只影響自己：下一幀發現款式不同，會把手上這支拆掉重裝
     staff(n) {
-      setStaff(n)
-      drop(local)
+      rank = staffGrade(n)
+      window.dispatchEvent(new Event('rc:trial-weapon'))
+    },
+    get grade() {
+      return choice === 'st' ? rank : 0
+    },
+    // 正在拔收、出招交接或剛換動作：遠方角色這段時間要更新得密一點（mp.js）
+    hot(r) {
+      const s = slots.get(r)
+      return !!s?.rig && (s.n !== (r.anim.n || '') || s.rig.busy())
     },
     choose,
     restore,
@@ -361,11 +400,14 @@ export function trial(T, local, notify) {
     },
     remote(r, p, dt) {
       body(r, dt, p, r.anim.n || '', r.cur, r.mining)
+      const { kind, grade } = look(r.trialWeapon, r.trialStaff)
+      slots.get(r)?.rig?.far(r.size < 512)
       update(
         r,
         r.root,
         r.sex,
-        valid(r.trialWeapon),
+        kind,
+        grade,
         dt,
         p,
         r.anim.n,
@@ -375,7 +417,7 @@ export function trial(T, local, notify) {
       )
     },
     tick(root, sex, dt, p, n, act, charging, hide) {
-      if (choice || slots.has(local)) update(local, root, sex, choice, dt, p, n, act, charging, hide)
+      if (choice || slots.has(local)) update(local, root, sex, choice, choice === 'st' ? rank : 0, dt, p, n, act, charging, hide)
     },
   }
 }

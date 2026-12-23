@@ -26,8 +26,8 @@ const models = {
 }
 // 法杖三階：基礎漂流木、進階鐵燈籠、高階水晶矛尖。姿勢與握點共用，只換模型
 export const STAFFS = ['STA', 'ST2', 'ST3']
-let staff = 0
-export const setStaff = (n) => (staff = STAFFS[n] ? n : 0)
+// 款式由每個角色自己帶著（weapon_trial.mjs 的 grade），這裡不留全域狀態。不認得的一律當漂流木
+export const staffGrade = (n) => (Number.isInteger(n) && STAFFS[n] ? n : 0)
 const cache = new Map()
 function cached(key, load) {
   if (!cache.has(key))
@@ -81,10 +81,10 @@ function join(T, root) {
   g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('normal', new T.BufferAttribute(nor, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(new T.BufferAttribute(idx, 1))
   return new T.Mesh(g, parts[0].material)
 }
-async function make(T, kind) {
+async function make(T, kind, grade) {
   const templates = await Promise.all(
     models[kind].map(async ([base, scale, x, y, z, turn], i) => {
-      const id = kind === 'st' ? STAFFS[staff] : base
+      const id = kind === 'st' ? STAFFS[grade] : base
       const mesh = (await cached(id, () => model(T, id))).clone()
       const group = new T.Group(),
         offset = new T.Group()
@@ -138,16 +138,15 @@ async function make(T, kind) {
   if (kind === 'bo') templates.push(arrow(T))
   return templates
 }
-export function assets(T, kind, sex) {
+// 姿勢三款法杖共用：依類別、體型、版本只解一次
+const poses = (name, v) => cached('pose:' + name + ':' + v, async () => Float32Array.from(new Int16Array(await (await read('../weapons/' + name + '.bin?v=' + v)).arrayBuffer()), (x) => x / 16000))
+export function assets(T, kind, sex, style = 0) {
   const name = kind + sex,
-    info = tracks[name]
-  return cached(name + (kind === 'st' ? staff : ''), async () => {
-    const [objects, raw] = await Promise.all([
-      cached(kind + (kind === 'st' ? staff : ''), () => make(T, kind)),
-      read('../weapons/' + name + '.bin?v=' + info.v).then((r) => r.arrayBuffer()),
-    ])
+    info = tracks[name],
+    grade = kind === 'st' ? staffGrade(style) : ''
+  return cached(name + grade, async () => {
+    const [objects, data] = await Promise.all([cached(kind + grade, () => make(T, kind, grade)), poses(name, info.v)])
     const width = 34 + 7 * objects.length
-    const data = Float32Array.from(new Int16Array(raw), (v) => v / 16000)
     const size = Math.max(...Object.values(info.ranges).map(([from, n]) => from + n + 1))
     // 手臂與武器的資料後面接著腰腿的資料（只有站姿與跑步前傾有）
     const tail = info.body ? Math.max(...Object.values(info.body).map(([from, n]) => from + n + 1)) * BODY_WIDTH : 0

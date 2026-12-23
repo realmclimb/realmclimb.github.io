@@ -61,6 +61,8 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const bag = gear[clip.gear.indexOf('bag')], elbow = bag && arms[6] && { on: '', o: arms[6] }, movers = elbow ? [...gear, elbow] : gear, kinds = [...clip.gear, 'elbow'] // elbow：換動作途中右前臂讓開箭袋
   if (elbow) { legs.push({ a: bag.o, b: bag.o, r: BAG, bag: true, A: V(), D: V(), dd: 1, ...look(gear.length) }); solid.push(span(0, 1, 6, (t) => ({ at: V().copy(arms[7].position).multiplyScalar(t), w: V(), f: V(), o: V(), r: 0.045 }))); aside.push(Q()); pace.push(V()) }
   if (clip.gear[1] === 'shield') legs.push({ a: gear[0].o, b: gear[0].o, r: EDGE, blade: true, A: V(), D: V(), dd: 1, ...look(gear.length) }) // 盾讓開自己手上的劍身
+  // 粗略包圍：每件武器一顆球（武器座標的中心、半徑）。離得遠的部位整格不比
+  const ball = solid.map((list) => { const c = V(); for (const p of list) c.addScaledVector(p.at, 1 / list.length); return { c, r: Math.max(0, ...list.map((p) => p.at.distanceTo(c) + p.r)), w: V() } }), close_ = [], quiet = movers.map(() => 0)
   const SPURT = 0.055, stride = [], start_ = Q(), used = movers.map(Q), before = movers.map(Q) // 這一格、上一格手臂實際讓開多少（胸口座標）
   legs.forEach((l) => { l.skip = kinds.map((n) => (l.blade ? n !== 'shield' : (n === 'elbow') !== !!l.bag || !(l.bag || touches(l.r, n)))) })
   let apart = false // 弓：右手沒有要碰弓的動作，右拳也要讓開
@@ -88,13 +90,25 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
         for (const p of solid[i]) ahead(p.w, p.o, p.f)
         const swing = fast / dt / size // 武器自己揮得多快（公尺／秒）：揮得快時多讓一點也看不出跳
         hurry[i] = seen ? swing * 0.6 : 0
-        for (const l of legs) { ahead(W.subVectors(l.A, S), l.oa[i], l.fa); ahead(W.add(l.D), l.ob[i], l.fd).sub(l.fa); l.fa.add(S) }
-        for (let k = 0; k < 32; k++) { // 每次把插得最深的一點推到腿外
+        const lean_ = want.angleTo(none)
+        n.copy(ball[i].c).applyMatrix4(g.o.matrixWorld)
+        close_.length = 0
+        for (const l of legs) {
+          ahead(W.subVectors(l.A, S), l.oa[i], l.fa); ahead(W.add(l.D), l.ob[i], l.fd).sub(l.fa); l.fa.add(S)
+          if (l.skip[i]) continue
+          B.subVectors(n, l.A); W.copy(l.A).addScaledVector(l.D, T.MathUtils.clamp(B.dot(l.D) / l.dd, 0, 1))
+          if (W.distanceTo(n) < (ball[i].r + l.r + SOFT + 0.02) * size + lean_ * n.distanceTo(S) + (seen ? 0.3 * size : 0)) close_.push(l)
+        }
+        // 站著不動、上一格也不用再讓：沿用上一格的讓開量
+        quiet[i] = seen && fast < 0.0006 * size ? quiet[i] + 1 : 0
+        const rest = quiet[i] > 3 && (stride[i] || 0) < 1e-4
+        if (rest) want.copy(aside[i]).premultiply(cq).multiply(par.copy(cq).invert())
+        for (let k = rest || (!close_.length && clip.gear[i] !== 'shield') ? 32 : api.cheap ? 22 : 0; k < 32; k++) { // 每次把插得最深的一點推到腿外
           let deep = 0.001 * size
           for (let f = 0; f <= +seen; f++) for (const p of solid[i]) {
             P.copy(f ? p.f : p.w).applyQuaternion(want)
-            for (const l of legs) {
-              if (l.skip[i] || (l.r === FIST && shaft && !apart) || (p.rim && l.r !== SKULL && (p.rim > 1 || (l.r !== FIST && l.r !== CHEST && !l.blade)))) continue
+            for (const l of close_) {
+              if ((l.r === FIST && shaft && !apart) || (p.rim && l.r !== SKULL && (p.rim > 1 || (l.r !== FIST && l.r !== CHEST && !l.blade)))) continue
               const la = f ? l.fa : l.A, ld = f ? l.fd : l.D
               A.copy(P).add(S); B.copy(A).sub(la); W.copy(la).addScaledVector(ld, T.MathUtils.clamp(B.dot(ld) / l.dd, 0, 1)); A.sub(W)
               const d = A.length(), over = soft((l.r + p.r) * size - d, SOFT * size)
@@ -283,6 +297,9 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const first = clip.hold?.draw?.find(Boolean), grabbed = first ? first[0] / clip.ranges.draw[1] : 0
   const api = {
     rack,
+    // 隱藏後再出現：釘住的杖尾、讓開量、拉弦進度都重來
+    reset() { fresh = true; calm = true; nailed = false; slip.set(0, 0, 0); pinch = lean = tug = 0; place = null; was = seen = drawn = fetch = false; last.length = hurry.length = stride.length = 0; for (const v of [...aside, ...used, ...before]) v.identity(); for (const v of pace) v.set(0, 0, 0); for (const g of movers) g.gone = '' },
+    cheap: false, // 遠方的角色：少算幾次就好
     instant: false, probe: null, seed: null, // 給 pose/tuck.mjs 用：不交接、不限速，直接給出這一格該讓多少
     // 換動作：上一格顯示的手臂已經含讓開量。交接的差距要先扣掉它，讓開量自己接著延續；不扣會疊兩次，武器一格彈十幾公分
     handover(shown, last) {

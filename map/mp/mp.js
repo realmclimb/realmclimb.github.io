@@ -1267,7 +1267,9 @@ function tick(dt) {
       r.acc += dt;
       // 中距離的混合器會跳格，進入受擊等片段時必須當格交回骨架。
       const stop = r.ambientActive && (r.ambientBlocked || !r.ambientActor?.allows(r.anim.n, r.anim.blade) || d >= MID);
-      if (stop || d < NEAR || ++r.skip >= (d < MID ? 3 : 6)) {
+      // 拔收武器、出招交接的那一小段更新得密一點，不然遠處看起來手會一格轉四、五十度
+      const every = H.weaponTrial?.hot?.(r) ? (d < MID ? 1 : 2) : d < MID ? 3 : 6;
+      if (stop || d < NEAR || ++r.skip >= every) {
         r.skip = 0; r.ambientActor?.restore(); H.weaponTrial?.restore(r); r.bladeRig?.restore(); r.mix.update(r.acc);
         remoteBlade(r, now);
         r.ambientActive = d < MID && !r.ambientBlocked && r.ambientActor?.allows(r.anim.n, r.anim.blade);
