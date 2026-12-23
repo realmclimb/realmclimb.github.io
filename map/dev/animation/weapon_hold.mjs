@@ -61,7 +61,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const bag = gear[clip.gear.indexOf('bag')], elbow = bag && arms[6] && { on: '', o: arms[6] }, movers = elbow ? [...gear, elbow] : gear, kinds = [...clip.gear, 'elbow'] // elbow：換動作途中右前臂讓開箭袋
   if (elbow) { legs.push({ a: bag.o, b: bag.o, r: BAG, bag: true, A: V(), D: V(), dd: 1, ...look(gear.length) }); solid.push(span(0, 1, 6, (t) => ({ at: V().copy(arms[7].position).multiplyScalar(t), w: V(), f: V(), o: V(), r: 0.045 }))); aside.push(Q()); pace.push(V()) }
   if (clip.gear[1] === 'shield') legs.push({ a: gear[0].o, b: gear[0].o, r: EDGE, blade: true, A: V(), D: V(), dd: 1, ...look(gear.length) }) // 盾讓開自己手上的劍身
-  const used = movers.map(Q), before = movers.map(Q) // 這一格、上一格手臂實際讓開多少（胸口座標）
+  const SPURT = 0.055, stride = [], start_ = Q(), used = movers.map(Q), before = movers.map(Q) // 這一格、上一格手臂實際讓開多少（胸口座標）
   legs.forEach((l) => { l.skip = kinds.map((n) => (l.blade ? n !== 'shield' : (n === 'elbow') !== !!l.bag || !(l.bag || touches(l.r, n)))) })
   let apart = false // 弓：右手沒有要碰弓的動作，右拳也要讓開
   function clear(dt, k, grab = -1, u = 1) {
@@ -121,13 +121,15 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       want.premultiply(par.copy(cq).invert()).multiply(cq)
       if (fresh || api.instant) { aside[i].copy(want); pace[i].set(0, 0, 0) }
       else {
-        vec(q.copy(want).multiply(par.copy(aside[i]).invert()), step)
+        vec(q.copy(want).multiply(par.copy(aside[i]).invert()), step); start_.copy(aside[i])
         const back = aside[i].angleTo(none) - want.angleTo(none) > 0.8 * aside[i].angleTo(want)
         step.multiplyScalar(GAIN).clampLength(0, back ? RELAX : HASTE)
         A.subVectors(step, pace[i]).clampLength(0, PUSH * dt); pace[i].add(A)
         const w = pace[i].length() * dt
         if (w > 1e-6) aside[i].premultiply(q.setFromAxisAngle(A.copy(pace[i]).normalize(), w)).normalize()
         if (!back) aside[i].rotateTowards(want, (NUDGE + (hurry[i] || 0)) * dt) // 還差一點點就直接補上，每格幾公分看不出跳
+        const most = (stride[i] || 0) + SPURT * dt * 60, far = aside[i].angleTo(start_); if (far > most) aside[i].copy(start_.slerp(aside[i], most / far))
+        stride[i] = Math.min(far, most) // 起步也要漸進：每格轉的角度最多比上一格多 SPURT
       }
       if (!by || aside[i].angleTo(none) < 1e-4) return
       gear.forEach((o, j) => { if (o.on === by) rel[j].copy(wrist.matrixWorld).invert().multiply(o.o.matrixWorld) })
