@@ -80,7 +80,7 @@ scene.traverse(o => {
 })
 // 水門實走：橋面全程走得過去、護欄擋得住、三個拱下游得過去、橋墩擋得住
 const gate = { walk: [], side: [], under: [], pier: [] }
-for (const y of [590.6, 592, 593.4]) {
+for (const y of [591.2, 592, 592.8]) {   // 石欄內面離中線 1.49 公尺、兩端石墩更窄，扣掉身體 0.35，人走得到中線兩側 0.8 公尺以上
   let h = w.walkTop(600, y, 99), low = 0
   for (let x = 600; x <= 704; x += .1) { const n = w.walkTop(x, y, h + .05); if (w.blocked(x, y, n, true)) gate.walk.push([x, y, n]); low = Math.max(low, Math.abs(n - h)); h = n }
   gate.step = Math.max(gate.step || 0, low)
@@ -88,10 +88,10 @@ for (const y of [590.6, 592, 593.4]) {
 const top = w.walkTop(652, 592, 99)
 for (let x = 636; x <= 668; x++) for (const s of [-1, 1]) if (![2, 2.4, 2.8].some(d => w.blocked(x, 592 + s * d, top, true))) gate.side.push([x, s])
 for (const x of [640.6, 652, 663.4]) for (let y = 584; y <= 600; y += .25) if (Math.hypot(x - 652, y - 600) > 3 && w.blocked(x, y, -.6, true)) gate.under.push([x, y])
-for (const x of [646.3, 657.7]) if (!w.blocked(x, 592, -.6, true)) gate.pier.push(x)
+for (const x of [646.3, 657.7]) if (![584, 584.5, 585, 585.5, 586, 586.5, 587, 587.5].some(y => w.blocked(x, y, -.6, true)) || ![-3, 3].every(o => [0, .5, 1, 1.5, 2].some(q => w.blocked(x + o * (1 - q / 4), 592, -.6, true)))) gate.pier.push(x)   // 四面有牆就進不去，中間不必填實
 const join = (L, C) => { const o = new C(L.reduce((s, a) => s + a.length, 0)); let k = 0; for (const a of L) { o.set(a, k); k += a.length } return o }
 put('P', join(P, Float32Array)); put('IX', join(IX, Uint32Array))
-const meta = { gate, parts, plants, items, walk: w.WALK.map(a => [a.x, a.y, a.c, a.s, a.hl, a.y === 592 && a.x > 600 && a.x < 706 ? Math.min(a.hw, 2) : a.hw,   /* 水門兩側 0.7 公尺是護欄，人站不上去 */  a.ta === undefined ? a.top : a.ta, a.tb === undefined ? a.top : a.tb, a.sf || '', a.pad || 0]), notes: w.notes.filter(s => /fail|skip|未就緒/.test(s)) }
+const meta = { gate, parts, plants, items, walk: w.WALK.filter(a => !a.own).map(a => [a.x, a.y, a.c, a.s, a.hl, a.y === 592 && a.x > 600 && a.x < 706 ? Math.min(a.hw, 2) : a.hw,   /* 水門兩側 0.7 公尺是護欄，人站不上去 */  a.ta === undefined ? a.top : a.ta, a.tb === undefined ? a.top : a.tb, a.sf || '', a.pad || 0]), notes: w.notes.filter(s => /fail|skip|未就緒/.test(s)) }
 const tail = Buffer.from(JSON.stringify(meta))
 writeSync(fd, tail); writeSync(fd, new Uint8Array(new Float64Array([at, tail.length]).buffer)); closeSync(fd)
 console.log('匯出', items.length, '件，三角形', t, '，植物', plants.map((k, i) => k + ' ' + parts['pm' + i][1] / 16).join('、'))
