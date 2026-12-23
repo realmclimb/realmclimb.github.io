@@ -253,7 +253,7 @@ export function rampway(S, bump, { at, dir, len, half, top, ground, step }) {
   }
   const n = Math.max(1, Math.round(len / 1.2)), m = Math.max(1, Math.round(half * 2 / 1.2)), rows = []
   for (let i = 0; i <= n; i++) rows.push(Array.from({ length: m + 1 }, (_, k) => { const s = (i / n) * len, o = lerp(-half - 0.02, half + 0.02, k / m), [X, Y] = P(s, o); return S.put(X, Y, top(s) + 0.012, U(bounce(260 + (o + half) * 88, ...STONE.mid)), V(bounce(150 + s * 88, ...STONE.band))) }))
-  for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const a = rows[i][k], b = rows[i][k + 1], c = rows[i + 1][k], d = rows[i + 1][k + 1]; S.tri(a, b, c); S.tri(b, d, c) }
+  for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) { const a = rows[i][k], b = rows[i][k + 1], c = rows[i + 1][k], d = rows[i + 1][k + 1]; S.tri(a, c, b); S.tri(b, c, d) }
 }
 
 // 攀繩點：上下各一根打進地裡的木樁，粗繩沿著坡面垂下來，每隔一段打一個結讓人踩

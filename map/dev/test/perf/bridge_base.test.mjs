@@ -44,3 +44,21 @@ test('攀繩貼著坡面不穿進地裡，兩端都有木樁', () => {
   for (let i = 0; i < p.timber.pos.length; i += 3) { const X = p.timber.pos[i] + 600, Y = 550 - p.timber.pos[i + 2], h = p.timber.pos[i + 1]; if (Y > 886 && Y < 916) { assert.ok(h > slope(X, Y) - 0.15); near++ } }
   assert.ok(near > 500)
 })
+test('石台、引道的面都朝外：頂面朝上、側牆朝橋外，從外面不會看穿', () => {
+  for (const turn of [0, 0.7, 2.4, -1.9]) {
+    const u = [Math.cos(turn), Math.sin(turn)], n = [-u[1], u[0]], at = (s) => [600 + u[0] * s, 550 + u[1] * s]
+    for (const only of [{ ends: [{ at: at(0), dir: u, len: 4, half: 2.85, top: () => 9.7 }], ramps: [] }, { ends: [], ramps: [{ at: at(0), dir: u, len: 5, half: 2.5, top: (s) => 10.2 - s * 0.3 }] }]) {
+      const { stone: S } = assemble({ at: [600, 550, 10], reach: 30, seed: 3, piers: [], ...only }, bump, { ground: () => 4, wet, fine: true })
+      let up = 0, down = 0, out = 0, back = 0
+      for (let i = 0; i < S.idx.length; i += 3) {
+        const [a, b, c] = [0, 1, 2].map((k) => { const j = S.idx[i + k] * 3; return [S.pos[j] + 600, 550 - S.pos[j + 2], S.pos[j + 1]] })
+        const e = b.map((v, k) => v - a[k]), f = c.map((v, k) => v - a[k]), m = [e[1] * f[2] - e[2] * f[1], e[2] * f[0] - e[0] * f[2], e[0] * f[1] - e[1] * f[0]], l = Math.hypot(...m) || 1
+        const o = (a[0] - 600) * n[0] + (a[1] - 550) * n[1], side = (m[0] * n[0] + m[1] * n[1]) / l
+        if (Math.abs(m[2] / l) > 0.9) m[2] > 0 ? up++ : down++
+        else if (Math.abs(side) > 0.8 && Math.abs(o) > 2) side * o > 0 ? out++ : back++
+      }
+      assert.ok(up > 0 && down === 0, `頂面朝上 ${up}、朝下 ${down}`)
+      assert.ok(out > 50 && back < out * 0.03, `側牆朝外 ${out}、朝內 ${back}`)
+    }
+  }
+})
