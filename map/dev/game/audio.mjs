@@ -337,12 +337,27 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
   const bytes = {}
   const mbufs = new Map()
   const MBUF_KEEP = 4
+  const cached = new Set(), failures = new Map()
+  const backoff = [2000, 5000, 15000, 30000]
+  function cooling(file) {
+    return performance.now() < (failures.get(file)?.until ?? 0)
+  }
+  function failed(file) {
+    const step = failures.get(file)?.next ?? 0
+    failures.set(file, { until: performance.now() + backoff[step], next: Math.min(step + 1, backoff.length - 1) })
+    cached.delete(file)
+    delete bytes[file]
+  }
   function fetchBytes(file) {
     if (!bytes[file]) {
-      bytes[file] = fetch(url(file)).then(r => {
+      if (cooling(file)) return Promise.reject(new Error('BGM retry pending'))
+      bytes[file] = fetch(url(file), failures.has(file) ? { cache: 'reload' } : undefined).then(r => {
         if (!r.ok) throw new Error(file + ' ' + r.status)
         return r.arrayBuffer()
-      }).catch(err => { delete bytes[file]; throw err })
+      }).then(data => {
+        cached.add(file)
+        return data
+      }).catch(err => { failed(file); throw err })
     }
     return bytes[file]
   }
@@ -364,7 +379,12 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     if (mbufs.has(file)) return Promise.resolve(remember(file, mbufs.get(file)))
     if (decoding.has(file)) return decoding.get(file)
     // 解碼會移交 ArrayBuffer 的所有權，保留壓縮原檔供下次使用。
-    const p = fetchBytes(file).then(ab => ctx().decodeAudioData(ab.slice(0))).then(b => {
+    const p = fetchBytes(file).then(async ab => {
+      // 下載錯誤由 fetchBytes 計一次；只有解碼失敗才在這裡清掉壞檔。
+      try { return await ctx().decodeAudioData(ab.slice(0)) }
+      catch (err) { failed(file); throw err }
+    }).then(b => {
+      failures.delete(file)
       if (loopAt) smoothLoop(b, loopAt)
       return remember(file, b)
     }).finally(() => decoding.delete(file))
@@ -426,11 +446,27 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     param.linearRampToValueAtTime(target, at + duration)
   }
   const battleMusic = id => isBattle(id) || id === 'elite' || id === 'storm_boss'
+  function cachedAlternative(track) {
+    const region = lastRegion === 'town' && night() ? 'town_night' : lastRegion
+    const otherTown = lastRegion === 'town' ? (region === 'town' ? 'town_night' : 'town') : null
+    for (const id of [region, otherTown, 'meadow']) {
+      const file = MAP_TRACKS[id]?.file
+      if (id !== track && file && (cached.has(file) || mbufs.has(file))) return id
+    }
+    return null
+  }
   async function switchTo(track) {
     if (!idx || !idx.music) return
     const a = ctx()
     if (!a) return
     const M = idx.music
+    const requested = track
+    if (cooling((MAP_TRACKS[track] || M.tracks[track])?.file)) {
+      // 墊播不改 want，原曲一旦能重試仍走正常的交接與淡入淡出。
+      if (cur) return
+      track = cachedAlternative(requested)
+      if (!track) return
+    }
     const T = MAP_TRACKS[track] || M.tracks[track]
     if (!T) return
     if (cur && cur.name === track) return
@@ -454,7 +490,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     }
     if (pending !== request) return
     pending = null
-    if (!musicOn() || want !== track) return
+    if (!musicOn() || want !== requested || hidden) return
     const old = cur
     const mine = cur = { name: track, file: T.file, src: null, gain: null }
     const s = a.createBufferSource()
@@ -464,7 +500,12 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
     s.onended = () => {
       s.disconnect()
       g.disconnect()
-      if (T.once && cur === mine && story === track) { story = null; mine.finished = true; tick() }
+      if (T.once && cur === mine) {
+        if (story === track) story = null
+        cur = null
+        nowPlaying('')
+        tick()
+      }
     }
     s.loopStart = 0
     s.loopEnd = T.loopAt || b.duration
@@ -825,7 +866,7 @@ export function createAudio({ ctx, sfxOn, musicOn, combat, zone, elite = () => f
       if (!fromFight || fight || isBattle(want) || want === 'elite' || want === 'storm_boss') lastSwitch = now
       want = t
       // 跨線就開始解碼，穩定進區才切。折返取消播放資格，快取與解碼中的工作可共用。
-      if (cur && !fight && !fromFight && !story && MAP_TRACKS[t] && t !== cur.name)
+      if (cur && !fight && !fromFight && !story && MAP_TRACKS[t] && t !== cur.name && !cooling(MAP_TRACKS[t].file))
         mbuf(MAP_TRACKS[t].file, MAP_TRACKS[t].loopAt).catch(() => {})
     }
     // 區域切換先等一下（zoneHold），避免在邊界來回切；進入戰鬥較快（combatIn）
