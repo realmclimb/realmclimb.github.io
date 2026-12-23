@@ -258,7 +258,7 @@ export function rampway(S, bump, { at, dir, len, half, top, ground, step }) {
 
 // 一整座橋的橋底：石材一份、木料一份。plan 由 index.html 的 bridgeBase 算好（橋台、引道、排架的位置）
 export function assemble(plan, bump, { ground, wet, fine }) {
-  const stone = new Shape(), timber = new Shape(), step = fine ? 0.13 : 0.6
+  const stone = new Shape(), timber = new Shape(), step = fine ? 0.16 : 0.6
   for (const e of plan.ends) {
     const r = abutment(stone, bump, { ...e, ground, step }), n = [-e.dir[1], e.dir[0]], tall = r.seat * 0.94, s = e.len - 0.24, C = [e.at[0] + e.dir[0] * s, e.at[1] + e.dir[1] * s, e.top(s) - 0.012 - tall / 2]
     crossbeam(timber, C, n, e.dir, e.half - 0.32, tall, 0.6, [-e.half * 0.62, e.half * 0.62], fine, plan.seed + s)

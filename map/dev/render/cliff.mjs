@@ -399,6 +399,10 @@ export function bankPlan({gridH},{box:[x0,y0,x1,y1],free,seed=4177}) {
       if(gridH(px+nx*o,py+ny*o)<q)seen++
       if(gridH(px+nx*m,py+ny*m)<q-.6)loose++
     }
+    // 岩塊底邊要伸進坡裡或水底，不然從下面會看到一片懸空的石板
+    let foot=0
+    for(let a=-2;a<=2;a++){const q=z-.46*h,o=depth*.35+.46*h*Math.tan(lean),px=x-ny*a*.2*w,py=y+nx*a*.2*w;if(gridH(px+nx*o,py+ny*o)>q-.2)foot++}
+    if(foot<4)return false
     if(seen<17||loose>9)return false   // 大半埋在坡裡只露幾片尖角的，看起來像浮在半空的碎石
     slots.push({side:0,row:k<1?9:0,x,y,z,w,h,depth,lean,yaw,turn:(rand()-.5)*.2,mirror:rand()<.5,tint:rand()-.5,size:k})
     return true
