@@ -282,11 +282,15 @@ export function valleyPlan({gridH}) {
     marks.push([x,y,gridH(x,y)])
   }
   const onPath=(s,x,y)=>{
-    const yaw=s.yaw??-s.side*Math.PI/2,u=Math.sin(yaw),v=-Math.cos(yaw)
+    const yaw=(s.yaw??-s.side*Math.PI/2)+s.turn,u=Math.sin(yaw),v=-Math.cos(yaw),tilt=Math.tan(s.lean)
     return marks.some(([px,py,pz])=>{
-      if(s.z-s.h*.5>pz+8||s.z+s.h*.5<pz)return false
-      const dx=px-x,dy=py-y
-      return Math.hypot(Math.max(0,Math.abs(dx*v-dy*u)-s.w*.48),Math.max(0,Math.abs(dx*u+dy*v)-s.depth*.55))<2.6
+      if(s.z-s.h*.5>pz+6||s.z+s.h*.5<pz)return false
+      // 岩塊往後仰，越低的地方越往前伸；量路面到肩膀這一段
+      const dx=px-x,dy=py-y,across=Math.max(0,Math.abs(dx*v-dy*u)-s.w*.5),half=s.h*.5
+      return [0,1.2,2.4].some(z=>{
+        const out=Math.max(-half,Math.min(half,s.z-pz-z))*tilt
+        return Math.hypot(across,Math.max(0,Math.abs(dx*u+dy*v-out)-s.depth*.5))<3.1
+      })
     })
   }
   const put=s=>{
