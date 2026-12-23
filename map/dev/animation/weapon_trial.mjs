@@ -14,7 +14,7 @@ const labels = new Map([
 export const valid = (x) => (labels.has(x) ? x : '')
 // 連線資料 → 種類與法杖款式。款式可以是另一欄的 0～2，也可以寫在一起（'st:2'）；缺欄位或不認得就是漂流木
 export function look(x, grade) {
-  const [kind, tail] = String(x ?? '').split(':')
+  const [kind, tail] = typeof x === 'string' ? x.split(':') : ['']
   return { kind: valid(kind), grade: valid(kind) === 'st' ? staffGrade(tail === undefined ? grade : tail === '' ? 0 : +tail) : 0 }
 }
 
@@ -124,6 +124,32 @@ function hairClearance(T, head, blade) {
   } }
 }
 
+// 久久才更新一次的角色（遠方、掉格）：交接、讓開都照固定的小步走，最後的姿勢才會和每格更新的一樣。
+// back＝把手臂骨頭還原成動作片段的姿勢；每一小步都從那裡重新疊
+export function steady(play, back) {
+  const still = { act: null, time: 0, timeScale: 1, getClip: () => still.act.getClip() } // 小步用的時間，不動到真正的動作
+  let last = 0, was = ''
+  return (p, n, act, dt, charging, restart) => {
+    if (restart) last = p
+    // 交接、拔收中照每秒 60 格切；平常放寬，遠方一群人站著走著不必多算
+    const hot = n !== was || play.busy?.(), count = play.touch ? Math.min(8, Math.max(1, hot && dt > 0.028 ? Math.round(dt * 60) : Math.floor(dt * 30))) : 1
+    was = n
+    if (count <= 1 || !act) play(p, n, act, dt, charging)
+    else {
+      const span = act.getClip().duration || 1, rate = act.timeScale ?? 1, loops = act.loop !== 2200 // 2200＝只播一次
+      still.act = act
+      still.timeScale = rate
+      for (let i = 1; i <= count; i++) {
+        if (i > 1) back()
+        const t = act.time - ((count - i) * dt * rate) / count
+        still.time = t >= 0 ? t : loops ? ((t % span) + span) % span : 0
+        play(last + ((p - last) * i) / count, n, still, dt / count, charging)
+      }
+    }
+    last = p
+  }
+}
+
 function attach(T, owner, root, sex, kind, clip) {
   const bones = {},
     changed = []
@@ -165,13 +191,13 @@ function attach(T, owner, root, sex, kind, clip) {
     for (const [b, q] of changed) b.quaternion.copy(q)
     sw.visible = on
   }
-  let play, custom, bend, paused = true, played = 0
-  const still = { act: null, time: 0, timeScale: 1, getClip: () => still.act.getClip() } // 子步用的時間，不動到真正的動作
+  let play, custom, bend, paused = true, advance
   try {
     const palms = hands(T, root, bones, sex, kind, body)
     custom = body.geometry
     play = clip.pose === 2 ? playback(T, clip, bones, parts, palms, SLANT[kind]) : player(T, kind, clip, bones, parts, palms, root, sex)
     bend = play.body
+    advance = steady(play, () => { for (const [b, q] of changed) b.quaternion.copy(q) })
   } catch (e) {
     if (body.geometry !== base) {
       body.geometry.dispose()
@@ -228,23 +254,8 @@ function attach(T, owner, root, sex, kind, clip) {
       sw.visible = false
       active = true
       for (const o of parts) o.visible = true
-      if (paused) played = p
+      advance(p, n, act, dt, charging, paused)
       paused = false
-      // 久久才更新一次的遠方角色：交接、讓開都照固定的小步走，最後的姿勢才會和每格更新的一樣
-      const count = play.touch ? Math.min(8, Math.max(1, Math.floor(dt * 45))) : 1
-      if (count <= 1) play(p, n, act, dt, charging)
-      else {
-        const span = act?.getClip().duration || 1, rate = act?.timeScale ?? 1, loops = act?.loop !== 2200 // 2200＝只播一次
-        still.act = act
-        still.timeScale = rate
-        for (let i = 1; i <= count; i++) {
-          if (i > 1) for (const [b, q] of changed) b.quaternion.copy(q)
-          const t = (act?.time || 0) - ((count - i) * dt * rate) / count
-          still.time = t >= 0 ? t : loops ? ((t % span) + span) % span : 0
-          play(played + ((p - played) * i) / count, n, act ? still : act, dt / count, charging)
-        }
-      }
-      played = p
       clearance?.update()
       for (const material of shine) {
         const src = sw.children[0]?.material?.emissive
@@ -256,7 +267,8 @@ function attach(T, owner, root, sex, kind, clip) {
 }
 
 // 外觀只存活於該次頁面。不同角色可共用模型，手指幾何與過渡狀態不可共用。
-export function trial(T, local, notify) {
+// kit 只給測試換假模型用
+export function trial(T, local, notify, _wait, kit = { assets, attach }) {
   const slots = new WeakMap()
   let rank = 0, // 自己拿的法杖款式
     choice = '',
@@ -279,7 +291,7 @@ export function trial(T, local, notify) {
     if (!s) {
       s = { root, kind, grade, n: '' }
       slots.set(actor, s)
-      assets(T, kind, sex, grade).then(
+      kit.assets(T, kind, sex, grade).then(
         (data) => {
           s.data = data
         },
@@ -288,7 +300,7 @@ export function trial(T, local, notify) {
     }
     if (!s.data || s.failed) return
     try {
-      s.rig ??= attach(T, actor, root, sex, kind, s.data)
+      s.rig ??= kit.attach(T, actor, root, sex, kind, s.data)
       s.rig.step(dt, p, n || '', act, charging, hide)
       s.n = n || ''
     } catch (e) {
@@ -387,7 +399,7 @@ export function trial(T, local, notify) {
     // 正在拔收、出招交接或剛換動作：遠方角色這段時間要更新得密一點（mp.js）
     hot(r) {
       const s = slots.get(r)
-      return !!s?.rig && (s.n !== (r.anim.n || '') || s.rig.busy())
+      return !!(s?.rig && (s.n !== (r.anim.n || '') || s.rig.busy()))
     },
     choose,
     restore,

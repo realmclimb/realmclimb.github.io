@@ -4,7 +4,8 @@
 手只豁免「真的握著」的掌心區（見 palm_zone）：掌心要在握柄軸線上、手指有握緊，而且只免掌心前後 7.5 公分，其餘照算。"""
 import os; os.environ['OPENBLAS_NUM_THREADS'] = '1'
 import collections, ctypes, gzip, json, os, subprocess, sys, tempfile
-from multiprocessing import Pool
+from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures.process import BrokenProcessPool
 from pathlib import Path
 import numpy as np
 HERE = Path(__file__).resolve().parent; O = lambda k, d=None: next((a.split('=', 1)[1] for a in sys.argv if a.startswith(f'--{k}=')), d); M4 = lambda m: np.array(m, float).reshape(4, 4).T; N = lambda b: b.replace('mixamorig', ''); unit = lambda m: m / np.r_[np.linalg.norm(m[:3, :3], axis=0), 1]
@@ -80,10 +81,17 @@ def frame(i):
             q = K[gear.index(g2)]; c, d, _ = hit(loc(v @ q[:3, :3].T + q[:3, 3]), t, i32(np.zeros(len(t))), 1, gun)
             if c[0] and (d[0] * 100 >= MIN or ALL): out.append((i, f'{nm}×{n2}', round(float(d[0]) * 100, 1), int(c[0])))
     return out
+def batch(t): return [x for i in t for x in frame(i)]
 if __name__ == '__main__':
     src, pre, name = sys.argv[1:4]; MIN = float(O('min', .5)); ALL = '--all' in sys.argv; info = json.load(open(pre + '.json')); names, gear, tags = info['names'], info['gear'], info['tags']; nb, ng = len(names), len(gear); H = names.index('Head'); hand = {'sh': ['R', 'L'], 'st': ['R'], 'bo': ['L', None, 'R'], 'tw': ['R', 'L'], 'gs': ['R']}[name[:2]]
     R = np.memmap(pre + '.bin', np.float32, 'r').reshape(-1, info['per']); F = Flesh(src, name, names); L = [i for i in range(int(O('from', 0)), min(len(R), int(O('to', 1e9)) + 1), int(O('step', 1))) if tags[i][0][0] != '~' and (not O('at') or any(int(r.split('-')[0]) <= i <= int(r.split('-')[-1]) for r in O('at').split(',')))]
-    with Pool(2) as p: res = [x for l in p.imap(frame, L, 16) for x in l]
+    # 子程序被系統殺掉（記憶體不足）時 Pool 會永遠等下去，改用會回報的執行器；沒算完的由自己補算
+    todo = [L[k:k + 16] for k in range(0, len(L), 16)]; got = {}
+    try:
+        with ProcessPoolExecutor(int(os.environ.get('JOBS', 2))) as p:
+            for k, r in enumerate(p.map(batch, todo)): got[k] = r
+    except BrokenProcessPool: print('子程序被中斷，剩下的改用單一程序算', file=sys.stderr)
+    res = [x for k, t in enumerate(todo) for x in (got[k] if k in got else batch(t))]
     by = collections.OrderedDict(); [by.setdefault((tags[i][0], tags[i][1], k), []).append((i, d, c)) for i, k, d, c in res]
     print('==', name, '查', len(L), '格｜有穿插', len({x[0] for x in res}), '格（身體', len({x[0] for x in res if x[1].split('×')[1] in PARTS}), '、頭髮', len({x[0] for x in res if x[1].endswith('頭')}), '、披肩', len({x[0] for x in res if x[1].endswith('披肩')}), '、武器互碰', len({x[0] for x in res if x[1].split('×')[1] not in PARTS + ['頭', '披肩']}), '）')
     for (a, b, k), l in by.items():
