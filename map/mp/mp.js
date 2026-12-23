@@ -85,7 +85,7 @@ const hudN = hud.children[1], hudSv = hud.children[2], hudRt = hud.children[3], 
 /* 伺服器要求等的時候，按了也不能提早：說還要多久，不要讓人以為按鈕壞了 */
 hudRt.onclick = () => {
   hudRt.blur();
-  if (away) return openWhy(true);
+  if (away) { openWhy(true); if (awayNote()?.do === 'retry') hudWhy.querySelector('.do').click(); return; }   /* 只要重試就好的，按一下就先試，不用再按第二下 */
   const left = (HEARD?.until || 0) - Date.now();
   if (left > 0) return waitNote(left);
   cloudKick();
