@@ -333,7 +333,9 @@ function ground(sh, s, land) {
     float cracks83=1.-smoothstep(.22,.48,value83);
     float land83=clamp(1.-dot(vAw,vec4(1.)),0.,1.)*(1.-path83);
     float height83=(value83-.44)*.087+grain83*.019-path83*cracks83*.022;
-    float lit83=relief83(vWp,normalize(vWn),height83);
+    // 凹凸的明暗以兩像素一組計算，陡坡斜著看會變成整片規則小點
+    float level83=smoothstep(.70,.92,normalize(vWn).y),far83=smoothstep(8.,24.,distance(eye91,vWp));
+    float lit83=relief83(vWp,normalize(vWn),height83)*mix(mix(.45,.06,far83),1.,level83);
     c*=1.+lit83*.65+grain83*.43;
     // 超高起，路面、岩地、裸土近看再多一層細顆粒與凹凸，貼近也不糊。
     if(rich96>.5){
@@ -342,7 +344,7 @@ function ground(sh, s, land) {
       float face96=path83*(1.-cracks83);
       close96*=1.-.85*face96;
       // 細粒從正上方投影，斜坡上會被拉長，光影又是兩像素一組，看起來像織布。越陡收得越乾淨
-      close96*=mix(.10,1.,smoothstep(.70,.92,normalize(vWn).y));
+      close96*=mix(.10,1.,level83);
       c*=1.-.43*.6*face96*grain83/max(1.+lit83*.65+grain83*.43,.3);
       if(close96>.01){
         fine96=(texture2D(tDi,mat2(.6,-.8,.8,.6)*q*1.9).r-.62)*.62+(texture2D(tG,q*3.1).r-.66)*.5;
