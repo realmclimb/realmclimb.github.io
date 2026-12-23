@@ -66,6 +66,13 @@ export function abutment(stone, bump, { at, dir, len, half, top, ground, step })
       return { s: s0 + d * LEAN * (1 - t) + z * e, o: side * (half + d * LEAN + z - 0.06 * e * e), h: top(s0) - d, x, y }
     })
   }
+  // 背面：引道比橋台窄，沒有這面牆會從兩旁的縫看穿到河面。左右緣和側牆最後一行同一條線
+  const run = len - back
+  face(2 * half, (t, down) => {
+    const y = rowAt(down, px), edge = bounce(edgeAt(y, 1) + run * px, ...STONE.mid), wide = half + down * LEAN + bump(edge, y), off = (1 - t * 2) * wide
+    const x = bounce(260 + (off + half) * px, ...STONE.mid)
+    return { s: back - bump(x, y) * Math.min(1, (wide - Math.abs(off)) / 0.2), o: off, h: top(back) - down, x, y }
+  })
   // 頂面：橋板兩旁露出來的一圈平石
   const n = Math.max(1, Math.round((len - back) / 1.2))
   for (let i = 0; i < n; i++) {
