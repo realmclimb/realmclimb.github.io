@@ -40,8 +40,19 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
     swap(at, at.replace('{X', '{asset:tpl.userData.asset,tpl,fixed:o.y!==undefined,X'))
   swap('function instM(tpl,list){', 'function instM(tpl,list){__w.batches.push({tpl,list});')
   swap('function toPhong(root,n){', 'function toPhong(root,n){root.userData.asset=n;')
+  swap('function addCol(c){', 'function addCol(c){c.src=__w.line();')   // 記下是哪一行登記的，量測報告才指得出位置
   code = code.replace(/(?<![\w.])import\(/g, '__w.module(')
+  // 岩壁的擺放條件寫在啟動段落裡，整段搬過來，只把「建模型」換成「交出擺放表」
+  const c0 = html.indexOf('const a=RIV[0].P[2]', boot), c1 = html.indexOf("}).catch(e=>console.warn('惠斯崖載入失敗'", c0)
+  if (c0 < 0 || c1 < c0) throw Error('岩壁的接點已變更，world.mjs 要跟著改')
+  const cliffs = html.slice(c0, c1).replace("import('./dev/render/cliff.mjs').then(", 'return (').replace(/window\.__dbg/g, 'out') + '})(m)'
   code += `
+async function cliffPlans(lib){
+ const out={},m={preview:()=>null,
+  build:async(T,s,c,world)=>({...lib.wallPlan(world),field:await lib.contour(world)}),
+  buildValley:async(T,s,c,world)=>({slots:lib.valleyPlan(world)})}
+ await(async()=>{${cliffs}})()
+ return out}
 ;return (async()=>{
  buildTextures();buildTerrain();terrainStore=null
  try{buildWater()}catch(e){__w.note('水面',e)}
@@ -59,9 +70,12 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
    await gateModels()
  }
  if(typeof canalModels==='function')await Promise.all([canalModels(),boardModels()])
+ // 遊戲裡遠近模型都到齊才收掉簡單版；離線不串流，模型已放上的就當作到齊
+ for(const p of PLACE)if(p.g&&FOOT.some(f=>f.asset===p.k))p.g.visible=false
  return {THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,CWSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
-  P,PR,A17PH,gateView:()=>{if(typeof gateEndLOD==="function")gateEndLOD()},
+  get tide(){return tide},onBridgeEntry,P,PR,CELL,ROPES,WALK,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,bridgeBars,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
+  A17PH,gateView:()=>{if(typeof gateEndLOD==="function")gateEndLOD()},
    gateTurn(R,m,h){const old=WOLFMOD;try{WOLFMOD={R};return navTurnClear(m,m.X,m.Y,m.head,h,m.y,0,0,true)}finally{WOLFMOD=old}},tryMove,walkSlide,heroFloor,GATE_RAIL:typeof GATE_RAIL==='undefined'?null:GATE_RAIL,tideTo(t){tide=t},   // 主角真的移動函式與潮位：實走檢查用
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},
   get LEN(){return {walk:WALK.length}}}
@@ -77,7 +91,7 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
   const NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }
   // 只解位置、法線和索引；量化座標還原成公尺，材質用空殼
   const w = {
-    gateProbe, batches: [], notes: [], note(k, e) { w.notes.push(k + ' ' + e.message) },
+    gateProbe, batches: [], notes: [], line: () => { const a = (Error().stack.match(/index\.html:\d+/g) || []).map(q => +q.slice(11)); return a.find(q => q > 1500) || a[1] || 0 }, note(k, e) { w.notes.push(k + ' ' + e.message) },
     module: url => /act2\.mjs/.test(url) ? import(path.join(map, 'dev/game/act2.mjs')) : Promise.reject(Error('離線量測不載入 ' + url)),
     model(file, input) {
       const j = typeof input === 'string' ? JSON.parse(input) : input, views = []

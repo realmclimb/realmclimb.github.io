@@ -218,20 +218,52 @@ export function crossbeam(S, C, n, u, reach, tall, deep, straps, fine, seed) {
     }
   }
 }
+// 一組排架的骨架：柱腳、橫撐高度。畫木頭和登記碰撞用同一份。
 // 一組排架。at＝中心 [X,Y]，u＝沿橋方向，n＝橫向，under＝橋面底高度，half＝半寬；wet(X,Y)＝高潮水面（沒有水回傳很低的值）
-export function trestle(S, stones, { at, u, n, under, half, ground, wet, fine, seed }) {
-  const up = [0, 0, 1], sides = fine ? 14 : 6, tall = 0.44, legs = [], LEAN = 0.04, F = [...u, 0]
-  const C = [at[0], at[1], under - tall / 2 - 0.01], bottom = under - tall
-  for (const k of [-1, 1]) {
+export function frame4({ at, n, under, half, ground, wet }) {
+  const LEAN = 0.04, bottom = under - 0.44, legs = [-1, 1].map((k) => {
     const o0 = k * (half - 0.42)
     // 陡坡上柱腳一側會懸空：以柱腳周圍最低的地面為準往下埋
     const under0 = (x, y) => Math.min(...[[0, 0], [0.45, 0], [-0.45, 0], [0, 0.45], [0, -0.45]].map(([p, q]) => ground(x + p, y + q)))
     let g = 0, o = o0
     for (let i = 0; i < 4; i++) { g = under0(at[0] + n[0] * o, at[1] + n[1] * o); o = o0 + k * LEAN * Math.max(0, bottom - g) }
-    const drop = Math.max(0.3, bottom - g), water = wet(at[0] + n[0] * o, at[1] + n[1] * o), line = water > g + 0.05 ? water + 0.22 : g + Math.min(0.35, drop * 0.2)
-    const spot = (h) => { const d = bottom - h, q = o0 + k * LEAN * d; return [at[0] + n[0] * q, at[1] + n[1] * q, h] }
+    const water = wet(at[0] + n[0] * o, at[1] + n[1] * o), spot = (h) => { const d = bottom - h, q = o0 + k * LEAN * d; return [at[0] + n[0] * q, at[1] + n[1] * q, h] }
+    return { k, g, spot, o0, under0, wetAt: water, water: Math.max(water, g) }
+  })
+  const low = Math.max(legs[0].water, legs[1].water) + 0.75, room = bottom - low, head = Math.min(1.35, room), tiers = Math.floor((room - head) / 3.1), each = tiers > 0 ? (room - head) / tiers : 0
+  return { legs, bottom, room, ties: room > 1.9 ? [bottom - head, ...Array.from({ length: Math.max(0, tiers) }, (_, i) => bottom - head - each * (i + 1))] : [], reach: room > 1.1 ? Math.min(1.05, room * 0.6) : 0, top: bottom - head, tiers, each }
+}
+// 排架上會碰到人的橫木：樑、橫撐、交叉斜木、短斜撐。只留低到身體高度的那幾段，回傳有上下界的細長盒子，橋下其餘地方照樣走得過去
+export function bars(p, { ground, wet }) {
+  const { at, u, n, half, under } = p, f = frame4({ ...p, ground, wet }), F = [...u, 0], out = [], L = f.legs, up = [0, 0, 1]
+  const put = (A, B, thick, tall) => {
+    const D = sub(B, A), run = Math.hypot(D[0], D[1]), rise = Math.abs(D[2] / (run || 1)), m = Math.max(1, Math.ceil(run / (rise > 0.2 ? 0.35 : 0.9)))
+    let last = null
+    for (let i = 0; i < m; i++) {
+      const a = add(A, D, i / m), b = add(A, D, (i + 1) / m), lo = Math.min(a[2], b[2]) - tall / 2, hi = Math.max(a[2], b[2]) + tall / 2
+      let need = false
+      for (const t of [0, 0.5, 1]) for (const s of [-0.6, 0, 0.6]) { const x = lerp(a[0], b[0], t) + u[0] * s, y = lerp(a[1], b[1], t) + u[1] * s; if (lo < Math.max(ground(x, y), wet(x, y) - 1.078) + 1.75) need = true }
+      if (!need) { last = null; continue }
+      if (last && rise < 0.2) { last.b = b; last.lo = Math.min(last.lo, lo); last.hi = Math.max(last.hi, hi) } else out.push(last = { a, b, lo, hi, thick })
+    }
+  }
+  const C = [at[0], at[1], under - 0.23], N = [...n, 0]
+  put(add(C, N, -half - 0.35), add(C, N, half + 0.35), 0.46, 0.44)
+  for (const h of f.ties) { const a = L[0].spot(h), b = L[1].spot(h), d = unit(sub(b, a)); put(add(add(a, d, -0.36), F, 0.29), add(add(b, d, 0.36), F, 0.29), 0.17, 0.3) }
+  if (f.reach) for (const l of L) { const o = l.o0 - l.k * f.reach; put(l.spot(f.bottom - f.reach), [at[0] + n[0] * o, at[1] + n[1] * o, f.bottom], 0.17, 0.2) }
+  for (let i = 0; i < f.tiers; i++) {
+    const h0 = f.top - f.each * i, h1 = h0 - f.each
+    put(add(L[0].spot(h0 - 0.12), F, 0.06), add(L[1].spot(h1 + 0.12), F, 0.06), 0.3, 0.3)
+    put(add(L[1].spot(h0 - 0.12), F, -0.2), add(L[0].spot(h1 + 0.12), F, -0.2), 0.3, 0.3)
+  }
+  return out.map(({ a, b, lo, hi, thick }) => ({ x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, ang: Math.atan2(b[1] - a[1], b[0] - a[0]), hl: Math.hypot(b[0] - a[0], b[1] - a[1]) / 2, hw: thick / 2, top: hi, bot: lo }))
+}
+export function trestle(S, stones, { at, u, n, under, half, ground, wet, fine, seed }) {
+  const up = [0, 0, 1], sides = fine ? 14 : 6, tall = 0.44, F = [...u, 0], f4 = frame4({ at, n, under, half, ground, wet }), legs = f4.legs
+  const C = [at[0], at[1], under - tall / 2 - 0.01], bottom = f4.bottom
+  for (const { k, g, spot, under0, wetAt: water } of legs) {
+    const drop = Math.max(0.3, bottom - g), line = water > g + 0.05 ? water + 0.22 : g + Math.min(0.35, drop * 0.2)
     log(S, spot(bottom + 0.02), spot(g - 1.2), 0.25, 0.25 + 0.007 * drop + 0.02, { sides, ring: fine ? 0.55 : 3, seed: seed + k * 3.7, wet: line, v: rand(seed + k) * 5 })
-    legs.push({ k, g, spot, o0, water: Math.max(water, g) })
     if (fine) {
       // 樑和柱頭之間的鐵圈
       const c = spot(bottom - 0.09)
@@ -243,16 +275,15 @@ export function trestle(S, stones, { at, u, n, under, half, ground, wet, fine, s
     }
   }
   crossbeam(S, C, n, u, half + 0.35, tall, 0.46, [legs[0].o0, legs[1].o0], fine, seed)
-  const low = Math.max(legs[0].water, legs[1].water) + 0.75, room = bottom - low
+  const room = f4.room
   const tie = (h) => { const a = legs[0].spot(h), b = legs[1].spot(h), d = unit(sub(b, a)); for (const f of fine ? [1] : [1]) { plank(S, add(add(a, d, -0.36), F, 0.29 * f), add(add(b, d, 0.36), F, 0.29 * f), 0.17, 0.3, up, { cuts: fine ? 4 : 1, rough: fine ? 0.06 : 0, seed: seed + h, v: rand(h) * 2 }); if (fine) for (const [q, s] of [[a, 1], [b, 1]]) { const p = add(q, F, 0.29 + 0.085 + 0.018); plank(S, add(p, up, -0.21), add(p, up, 0.21), 0.42, 0.036, F, { name: 'iron', bevel: 0.012, v: rand(h + s) }); rivet(S, add(p, F, 0.018), F, 0.085) } } }
   if (room > 1.1) {
     // 樑下兩支短斜撐
-    const reach = Math.min(1.05, room * 0.6)
+    const reach = f4.reach
     for (const l of legs) { const a = l.spot(bottom - reach), o = l.o0 - l.k * reach, b = [at[0] + n[0] * o, at[1] + n[1] * o, bottom + 0.03]; plank(S, a, b, 0.17, 0.2, up, { cuts: fine ? 2 : 1, rough: fine ? 0.06 : 0, seed: seed + l.k, ends: false }) }
   }
-  const head = Math.min(1.35, room), tiers = Math.floor((room - head) / 3.1)
+  const { tiers, each } = f4, head = Math.min(1.35, room)
   if (room > 1.9) tie(bottom - head)
-  const each = tiers > 0 ? (room - head) / tiers : 0
   for (let i = 0; i < tiers; i++) {
     const h0 = bottom - head - each * i, h1 = h0 - each
     tie(h1)
@@ -293,7 +324,7 @@ export function rampway(S, bump, { at, dir, len, half, top, ground, step }) {
 }
 
 // 攀繩點：上下各一根打進地裡的木樁，粗繩沿著坡面垂下來，每隔一段打一個結讓人踩
-export function climb(S, stones, { low, high, ground, fine, seed }) {
+export function climb(S, stones, { low, high, line, ground, fine, seed }) {   // line(t)＝人攀爬時跟著走的那條繩（index.html 的 cliffCable），木樁退到兩端後面 0.9 公尺
   const D = [high[0] - low[0], high[1] - low[1]], len = Math.hypot(...D), d = [D[0] / len, D[1] / len], sides = fine ? 12 : 6
   const post = (P, tall, r, tilt) => {
     const g = ground(...P), A = [P[0] + d[0] * tilt, P[1] + d[1] * tilt, g + tall], B = [P[0], P[1], g - 0.7]
@@ -301,13 +332,22 @@ export function climb(S, stones, { low, high, ground, fine, seed }) {
     if (fine) for (let i = 0; i < 5; i++) { const w = seed + i * 1.35, R = 0.16 + 0.14 * rand(seed + i * 3), x = P[0] + Math.cos(w) * (r + R * 0.6), y = P[1] + Math.sin(w) * (r + R * 0.6); rock(stones, x, y, ground(x, y) + R * 0.1, R, seed + i * 7 + tall) }
     return [A, B]
   }
-  const [A] = post(high, 1.45, 0.2, 0.18), [C] = post(low, 1.1, 0.17, -0.12)
+  const back = line ? 0.9 : 0, [A] = post([high[0] + d[0] * back, high[1] + d[1] * back], 1.45, 0.2, 0.18), [C] = post([low[0] - d[0] * back, low[1] - d[1] * back], 1.1, 0.17, -0.12)
   const wrap = (P, h, r) => { if (fine) for (let i = 0; i < 5; i++) cord(S, (q) => { const w = q * 6.28318 + i; return [P[0] + Math.cos(w) * r, P[1] + Math.sin(w) * r, P[2] - h - i * 0.066 + Math.sin(w + i) * 0.012] }, 0.036, r * 6.28318, { pitch: 0.2, per: 6, sides: 9 }) }
   wrap(A, 0.42, 0.235); wrap(C, 0.32, 0.2)
   const a = [A[0] - d[0] * 0.22, A[1] - d[1] * 0.22, A[2] - 0.5], b = [C[0] + d[0] * 0.18, C[1] + d[1] * 0.18, C[2] - 0.4]
   // 繩子拉緊但會垂一點，貼到坡面就順著坡面走
-  const path = (t) => { const x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t), h = lerp(a[2], b[2], t) - Math.sin(t * Math.PI) * 0.6; return [x + d[1] * 0.05 * Math.sin(t * 19), y - d[0] * 0.05 * Math.sin(t * 19), Math.max(h, ground(x, y) + 0.1 * Math.hypot(1, (ground(x + d[0] * 0.25, y + d[1] * 0.25) - ground(x - d[0] * 0.25, y - d[1] * 0.25)) * 2))] }   // 坡越陡，要抬得越高才貼著表面
-  const total = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
+  const free = (t) => { const x = lerp(a[0], b[0], t), y = lerp(a[1], b[1], t), h = lerp(a[2], b[2], t) - Math.sin(t * Math.PI) * 0.6; return [x + d[1] * 0.05 * Math.sin(t * 19), y - d[0] * 0.05 * Math.sin(t * 19), Math.max(h, ground(x, y) + 0.1 * Math.hypot(1, (ground(x + d[0] * 0.25, y + d[1] * 0.25) - ground(x - d[0] * 0.25, y - d[1] * 0.25)) * 2))] }
+  // 有共用的繩路時，兩頭各接一小段到木樁上（a 在上、b 在下）
+  let total = Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), path = free
+  if (line) {
+    const pts = [[...a.slice(0, 2), A[2] - 0.45]]
+    for (let i = 0; i <= 160; i++) pts.push(line(1 - i / 160))
+    pts.push([C[0] + d[0] * 0.18, C[1] + d[1] * 0.18, C[2] - 0.4])
+    const run = [0]; for (let i = 1; i < pts.length; i++) run.push(run[i - 1] + size(sub(pts[i], pts[i - 1])))
+    total = run[run.length - 1]
+    path = (t) => { const q = clamp(t, 0, 1) * total; let i = 1; while (i < run.length - 1 && run[i] < q) i++; return add(pts[i - 1], sub(pts[i], pts[i - 1]), (q - run[i - 1]) / (run[i] - run[i - 1] || 1)) }
+  }
   if (fine) cord(S, path, 0.046, total)
   else rope(S, path, 0.042, Math.max(8, Math.round(total * 0.4)))
   if (fine) for (let q = 1.6; q < total - 1; q += 1.5) {
