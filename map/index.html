@@ -1844,7 +1844,7 @@ function buildObjects(){
  for(const[x,y]of[[632,224],[668,462],[760,600],[836,866]]){const ms=[cyl(x,y,gridH(x,y)-2,.45,7,mats.white)];for(let k=0;k<6;k++)ms.push(box(x,y,gridH(x,y)-1+k,.95,.95,.06,mats.dark));PH.tide.push({x,y,ms})}
  {const b=gridH(585,352);PH.obs.push(deck(580,352,592,352,8,b+1,b+1,mats.wood,true,.4));for(const[dx,dy]of[[-5,-3.5],[5,-3.5],[-5,3.5],[5,3.5]])PH.obs.push(cyl(585+dx,352+dy,b-1,.25,2.2,mats.pole))}
  {const m=sh(new THREE.Mesh(new THREE.TorusGeometry(10,1.6,10,28,Math.PI),mats.white));m.position.copy(E(735,465,gridH(735,465)-1));m.rotation.y=Math.PI/2;scene.add(m);
-  // 12-23 換成製作人建好的白石拱 FL5（寬 23 m、拱下淨寬 11 m）；碰撞照新模型的兩根腳，拱下可以走
+  // 12-23 換成製作人建好的白石拱 FL5（寬 23 m、拱下淨寬 11 m；這裡是草地，腳下的水漬帶埋進土裡）；碰撞照新模型的兩根腳，拱下可以走
   PLACE.push({k:'FL5',X:735,Y:465,g:m,fb:()=>{}});colCircle(735,456.5,3.1,99);colCircle(735,473.5,3.1,99)}
  for(const[x,y]of[[900,330],[820,240]]){const b=gridH(x,y),tw=cyl(x,y,b-.5,3.2,13,mats.white,2.3,12);const r=sh(new THREE.Mesh(new THREE.ConeGeometry(3,3.5,12),mats.roof));r.position.copy(E(x,y,b+14.2));scene.add(r);colCircle(x,y,3.6,99);
   const hub=new THREE.Group();hub.position.copy(E(x,y,b+11));hub.position.z+=3;for(let i=0;i<4;i++){const bl=new THREE.Mesh(boxG,mats.wood);bl.scale.set(1.4,10,.15);bl.position.y=5;const a=new THREE.Group();a.rotation.z=i*Math.PI/2;a.add(bl);hub.add(a)}scene.add(hub);windmills.push(hub);tw.userData.placeholder=r.userData.placeholder=true;A17PH.mills.push({x,y,hub,ph:[tw,r]})}
@@ -8042,6 +8042,7 @@ function placeM(tpl,o){const bb=tpl.userData.bb,sz=bb.getSize(new THREE.Vector3(
    base=1e9;for(let i=-4;i<=4;i++)base=Math.min(base,end(hx*i/4)-Math.tan(pitch)*hx*i/4);base-=.04
   }else if(!walkNear(o.X,o.Y,0).wk.some(w=>Math.abs((w.ta??w.top)-base)<.3))base=Math.min(base,footLow(o.X,o.Y,o.rot||0,hx,hz)-.03)
  }
+ if(o.drop)base-=o.drop
  root.position.copy(E(o.X,o.Y,base));if(pitch){root.rotation.order='YXZ';root.rotation.z=pitch}
  if(o.lod&&detail)detail.addSource(root,obj);else scene.add(root);
  if(o.lod)for(const z of Object.values(LAZY))for(const sl of z.slots)if(sl.X===o.X&&sl.Y===o.Y)sl.y=base;
@@ -8559,7 +8560,7 @@ async function placeModels(){
   else if(p.k==='A-16'&&got.A16){const b=p.b;lab(b,placeM(got.A16,{X:b.x,Y:b.y-0.27,rot:Math.PI,h:7.25,lod:LV('A16',30,100),cg:CG.A16,col:.85,door:1,shop:1,herb:1}))}   // 12-11：門朝北（大街側）；門高 2.3 m→全高 7.25 m
   else if(p.k==='A-21'&&got[p.v]){const s={A21A:4.26,A21B:4.9,A21C:3.7}[p.v];placeM(got[p.v],{X:p.X,Y:p.Y,rot:p.ang,s,house:p.v,lod:[[got[p.v],0],[got[p.v+'f']||got[p.v],90]],cg:CG[p.v],col:.86,door:1})}
   else if(p.k==='HU1'&&got.HU1){placeM(got.HU1,{X:p.X,Y:p.Y,rot:p.a,h:4.68,lod:[[got.HU1,0],[got.HU1f||got.HU1,60]],door:1});p.g.visible=false}
-  else if(p.k==='FL5'&&got.FL5){placeM(got.FL5,{X:p.X,Y:p.Y,rot:Math.PI/2,h:14.6,lod:[[got.FL5,0],[got.FL5f||got.FL5,120]],feet:[[0,-8.5,3.1],[0,8.5,3.1]]});p.g.visible=false}
+  else if(p.k==='FL5'&&got.FL5){placeM(got.FL5,{X:p.X,Y:p.Y,rot:Math.PI/2,h:14.6,lod:[[got.FL5,0],[got.FL5f||got.FL5,120]],feet:[[0,-8.5,3.1],[0,8.5,3.1]],drop:1.5});p.g.visible=false}
   else if(p.k==='W3'&&got.W3){const L=got.W3f?[[got.W3,0],[got.W3f,85]]:null;const rot=[0,Math.PI/2,Math.PI,-Math.PI/2][p.i%4];
     const r=placeM(got.W3,{X:p.X,Y:p.Y,rot,h:5.0,y:2.8,lod:L,cg:CG.W3,col:.8,bot:2.6});for(const[a,b]of[[-1,-1],[1,-1],[-1,1],[1,1]])PILES.push([p.X+a*2,p.Y+b*2,-1.5,2.85,.9])}
   else p.fb()}catch(e){console.log('place fail',p.k,e.message);p.fb()}}
