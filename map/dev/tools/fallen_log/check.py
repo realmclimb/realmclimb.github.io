@@ -59,6 +59,28 @@ def boundary(t,d):
     draw(ptr(coords),len(v),M.shape[1],M.shape[0],ptr(M),ptr(tex[id(t)]),ptr(alpha))
     return np.argwhere(M&~binary_erosion(M))[:,::-1]+lo
 alpha=np.ascontiguousarray(np.array(Image.open(out/'LOG1_1.png'))[:,:,3])
+def split_metrics(tri,name):
+    # Cross section fan, six trail boards, fifteen shards, returned bark.
+    fan,cuts={'LOG1':(29,11),'LOG1m':(17,3),'LOG1f':(13,1)}[name]
+    pieces=tri[fan:-50].reshape(21,6*cuts+4,3,3)
+    lengths=np.ptp(pieces[:,:,:,0],axis=(1,2))
+    assert .3 <= np.ptp(lengths[:6]) <= .9
+    assert lengths[6:].min()>=1.2 and lengths[6:].max()<=3.001
+    assert np.argmax(lengths)>=16
+    sizes=[]; intervals=[]
+    for p in pieces[6:]:
+        vertices=p.reshape(-1,3)
+        heel=vertices[vertices[:,0]==vertices[:,0].min()]
+        width=np.ptp(heel[:,2])
+        H=np.ptp(heel[heel[:,2]==heel[:,2].min(),1])
+        assert .45<=width<=.70 and .12<=H<=.20
+        sizes.append((width,H))
+        intervals.append((heel[:,1].min(),heel[:,1].max()))
+    I=np.array(intervals)
+    gaps=I[:-5,0]-I[5:,1]
+    assert gaps.min()>=.25 and gaps.max()<=.4
+    return dict(boardLengths=rnd(lengths[:6]),shardLengths=rnd(lengths[6:].reshape(3,5)),widthThickness=rnd(sizes),heelClearance=rnd(gaps))
+
 def run():
     record={};cache=[]
     images=[out/i for i in ('LOG1_0.jpg','LOG1_n.jpg','LOG1_1.png')]
@@ -80,6 +102,7 @@ def run():
                 try:print(k,walk(v))
                 except (IndexError,ValueError):pass
         record[name]=dict(triangles=len(t),bounds=[rnd(t.min((0,1))),rnd(t.max((0,1)))],highestInLane=walk(t),trailMinMax=rnd([path[:,:,1].min(),path[:,:,1].max()]),stubMinZ=float(abs(p['stubs'][:,:,2]).min()))
+        record[name]['split']=split_metrics(p['split'],name)
         r=p['root'].reshape(-1,3)
         extension=float(r[:,0].max()+22)
         assert 5<=extension<=8
@@ -88,7 +111,7 @@ def run():
         peaks=[lip[lip[:,0]==x,1].max() for x in np.unique(lip[:,0])]
         assert max(peaks)<=.121
         if name=='LOG1':assert min(peaks)>=.049
-        record[name].update(rootExtentFromEnd=round(extension,4),rimPeakRange=rnd([min(peaks),max(peaks)]),splitLaneMax=walk(p['split']))
+        record[name].update(rootExtentFromEnd=round(extension,4),rimPeakRange=rnd([min(peaks),max(peaks)]),splitLaneMax=None if p['split'][:,:,0].min()>22 else walk(p['split']))
         if name=='LOG1':
             boxes=[]
             # Split above-path sectors at the end of the playable slab.

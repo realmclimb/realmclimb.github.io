@@ -29,12 +29,15 @@ s.traverse(v=>{
 })
 let o={}
 const geometry=[
+ ['terminus',[30,7,6],[22.1,-.45,0],6.4,1400],
+ ['cavity',[-36,1.2,5],[-23,-1.65,0],10,1650],
  ['shoulder',[-19,1.6,32],[-19,-1.72,0],13.5,890],
  ['side',[.5,3.5,24],[.5,-1.25,0],14,820],
  ['lip',[3,9,15],[.5,-.20,0],10,820],
  ['end',[34,.4,5.3],[22.3,-1.52,0],6.5,1250]
 ]
 for(let [id,eye,target,width,h] of model.endsWith('_detail')?geometry:[
+ ['level25',[-1,1.6,25],[-1,1.6,0],-1,740],
  ['front',[-1,9,55],[-1,-1.65,0],55,540],
  ['back',[-1,10,-55],[-1,-1.65,0],55,540],
  ['roots',[-40,6,12],[-23,-1.9,0],15,1120],
@@ -43,7 +46,7 @@ for(let [id,eye,target,width,h] of model.endsWith('_detail')?geometry:[
  ['below',[-9,-10,3.7],[-14,-2,0],0,1120]
 ]){
  let w=['roots','break'].includes(id)?1410:2000,y=width*h/w/2
- let c=width?new T.OrthographicCamera(-width/2,width/2,y,-y,.05,120):new T.PerspectiveCamera(62,w/h,.05,120)
+ let c=width>0?new T.OrthographicCamera(-width/2,width/2,y,-y,.05,120):new T.PerspectiveCamera(width<0?51:62,w/h,.05,120)
  c.position.set(...eye);c.lookAt(...target)
  r.setSize(w,h);r.render(s,c)
  o[id]=r.domElement.toDataURL('image/jpeg',.95).split(',')[1]

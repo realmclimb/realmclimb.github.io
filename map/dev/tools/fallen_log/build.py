@@ -84,68 +84,66 @@ def build(level):
             rim.append(finish)
             for l,r in zip(rim,rim[1:]):face([l,r,center],[enduv(l),enduv(r),enduv(center)],X)
         else:face([a,b,center],[enduv(a),enduv(b),enduv(center)],X)
-        if i==10:
-            for j in range(10):
-                l=a.lerp(b,j/10);r=a.lerp(b,(j+1)/10)
-                tip=X*(.29+.54*sin(5*j)**2)-Y*(.033+.045*cos(7*j))
-                face([l,r,r+tip-X*.13,l+tip],[uv(1012,455+14.5*j),uv(1012,469.5+14.5*j),uv(982,469.5+14.5*j),uv(967,455+14.5*j)],Y)
-                if level:face([l+tip,r+tip-X*.13,l-Y*.25],[uv(453,804),uv(721,828),uv(69,801)],X)
-            continue
-        for j in range(3):
-            l=a.lerp(b,j/3);r=a.lerp(b,(j+1)/3)
-            m=l.lerp(r,.3+.18*sin(i+j))+X*(.31+1.03*sin(12*i+4*j)**2)
-            n=unit(l-center)
-            face([l,r,m-n*.1],[uv(726,32+i*34),uv(726,65+i*34),uv(894,42+i*34)],n)
-            if level or i==3:
-                face([l,m-n*.1,m-X*.22-n*.25,r],[uv(22,760),uv(338,801),uv(331,818),uv(39,830)],-n)
-    rng=np.random.default_rng(9801)
-    for k,(N,W,h) in enumerate([(9,1.39,-.28),(10,1.52,-1.18),(9,1.44,-1.93),(8,1.20,-2.68)]):
-        for j in range(N):
-            z=W*((j+.5)*2/N-1)
-            w=W/N*rng.uniform(1.05,1.4)
-            H=1.30*rng.uniform(.129,.231)
-            L=.79+1.84*(.5+.5*cos(j*.98+k*2.9))+rng.uniform(-.1,.28)
-            if k==3 and j==4:L=2.94
-            if k==0:L*=.77
-            c=point(21.89,h-(.092 if k==0 else 0)+.063*sin(4*j+k)+(.15 if h<-2 else -.15)*(z/W)**2,z)
-            t=c+point(L,.09*cos(2*j+k)-k*.049,z*.069+rng.uniform(-.05,.05))
-            bank=rng.uniform(-.51,.51)
-            u=Z*cos(bank)+Y*sin(bank);v=Y*cos(bank)-Z*sin(bank)
-            skew=rng.uniform(-.336,.336)
-            # two broad grain planes meet at a skew, with narrow broken flanks
-            A=[c-u*w+v*H,c+u*w+v*H,c+u*w-v*H,c-u*w-v*H]
-            left=t-u*w*.81-X*skew+v*.042
-            right=t+u*w*.82+X*skew-v*.021
-            # Tear the two long faces together at a thin, angled end.
-            # The UV's first axis follows the fibre from buried heel to tip.
-            cuts=[1,2,8][level]
-            if level==1 and (k,j) in ((2,0),(3,4),(3,3)):cuts=8
-            tip=[]
-            for m in range(cuts+1):
-                f=m/cuts
-                tear=(.053+.034*sin(k+5*j))*sin(pi*f)
-                if 0<m<cuts and cuts==8:
-                    tear+=.026*sin(23*m+j*4.5)+(.036 if m==(3*j+2)%7+1 else -.019)
-                tip.append(left.lerp(right,f)+X*tear)
-            for side,(a,b) in enumerate([(A[0],A[1]),(A[3],A[2])]):
-                # Independent strips, grain runs heel to tip along each splinter.
-                y=747+((j*67+k*43+side*71)%110)
-                u0=12+(139*j+192*k+side*251)%330
-                u1=u0+L*93
-                width=w*260
-                for m in range(cuts):
-                    f=m/cuts;g=(m+1)/cuts
-                    P=tip[m];Q=tip[m+1]
-                    if cuts==8:
-                        P=P+v*(1-2*side)*.019
-                        Q=Q+v*(1-2*side)*.019
-                    face([a.lerp(b,f),a.lerp(b,g),Q,P],[uv(u0,y+width*f),uv(u0,y+width*g),uv(u1,y+width*g),uv(u1,y+width*f)],v*(1-2*side))
-                    if not side and cuts==8:
-                        face([P,Q,Q-v*.038,P-v*.038],[uv(790+157*f,745),uv(790+157*g,745),uv(790+157*g,765),uv(790+157*f,765)],X)
-            for a,b,l in [(A[0],A[3],left),(A[1],A[2],right)]:
-                if cuts==8:
-                    face([a,b,l-v*.019,l+v*.019],[uv(26,966),uv(26,1002),uv(592,985),uv(592,980)],a-c)
-                else:face([a,b,l],[uv(26,966),uv(26,1002),uv(592,985)],a-c)
+    # Six extensions of the trail and three recessed tiers of heartwood.
+    # The broken edge is a thickness-bearing strip, including its notches.
+    def shard(k,j,z0,z1,L,y,H,skew):
+        plank=k<0
+        n=[1,3,11][level]
+        fall=.006 if plank else (.105,.52,1.03)[k]+.061*cos(j*4)
+        def vertex(f,tip,under):
+            offset=skew*(f-(1 if skew>0 else 0))
+            notch=0
+            if level==2 and round(f*n) in (2+j%2,7+j%3,5 if j%2 else -1):
+                notch=.056+.056*sin(f*7+j)**2
+            dx=(L+offset-notch)*tip
+            width=(1 if plank else 1-tip*(.177+.088*cos(j*3+k)))
+            z=(z0+z1)*.5+(f-.5)*(z1-z0)*width
+            h=y-fall*dx/L+(.0 if plank else .026*cos(j+4*k)*(2*f-1))
+            thick=H*(1-(.22 if plank else .57)*tip)
+            return point(22+dx,h-thick*under,z)
+        def tex(p,under):
+            if plank and not under:return uv(1012+(p.x-22)*10,455+(1.30-p.z)*145/2.6)
+            if under:return uv(22+(p.x-22)*170,962+(p.z-z0)*64)
+            return uv(777+(p.x-22)/L*235,1031+(k*5+j)*64+(p.z-z0)*74)
+        for m in range(n):
+            a,b=m/n,(m+1)/n
+            for under in (0,1):
+                row=[vertex(f,t,under) for f,t in [(a,0),(b,0),(b,1),(a,1)]]
+                face(row,[tex(p,under) for p in row],Y*(1-2*under))
+            face([vertex(f,1,h) for f,h in [(a,0),(b,0),(b,1),(a,1)]],
+                 [uv(790+190*f,751+h*53) for f,h in [(a,0),(b,0),(b,1),(a,1)]],X)
+        for f in (0,1):
+            face([vertex(f,t,h) for t,h in [(0,0),(1,0),(1,1),(0,1)]],
+                 [uv(22+556*t,958+46*h) for t,h in [(0,0),(1,0),(1,1),(0,1)]],Z*(2*f-1))
+    edges=[-1.30,-.88,-.37,.02,.38,.93,1.30]
+    for j,L in enumerate([.39,.66,.91,.45,.76,.32]):
+        shard(-1,j,edges[j],edges[j+1],L,0,.19,[.06,-.14,.22,-.10,-.12,.08][j])
+    for k,(edges,lengths) in enumerate([
+        ([-1.32,-.83,-.25,.31,.84,1.32],[1.29,1.73,1.48,1.88,1.37]),
+        ([-1.43,-.89,-.31,.24,.91,1.43],[1.99,1.81,2.28,2.14,1.72]),
+        ([-1.48,-.90,-.24,.38,.94,1.48],[2.34,2.86,2.53,3.,2.49])]):
+        for j,L in enumerate(lengths):
+            shard(k,j,edges[j]+.008,edges[j+1]-.008,L,-.207-.503*k,.17+.024*sin(2*j+k),
+                  (-1)**(k+j)*(.25+.19*sin(3*j+k)**2))
+    # Continuous returned shell, ending on a different split at each ridge.
+    shell=profile(22)
+    end=[]
+    for i,d in enumerate([0,.36,.72,1.47,1.26,1.91,1.66,1.04,.86,.48,0]):
+        a=shell[i]
+        p=a+X*d
+        p.y+=.27*max(0,-a.y-1.68)
+        p.z*=.95
+        end.append(p)
+    for i in range(1,9):
+        a,b=shell[i:i+2];c,d=end[i:i+2]
+        n=(a+b)*.5-point(22,-1.55,0)
+        def inside(p):return p-(p-point(p.x,-1.55,0))*.082
+        C,D=inside(c),inside(d)
+        face([a,b,d,c],[uv(827+(p.x-22)*24,10+42*j) for p,j in [(a,i),(b,i+1),(d,i+1),(c,i)]],n)
+        face([a,b,D,C],[uv(660,920),uv(660,964),uv(752,964),uv(752,920)],-n)
+        face([c,d,D,C],[uv(20,958),uv(219,958),uv(219,1009),uv(20,1009)],X)
+        if i==1:face([a,c,C],[uv(22,958),uv(210,958),uv(210,994)],Y)
+        if i==8:face([b,d,D],[uv(22,958),uv(210,958),uv(210,994)],Y)
     group='stubs'
     for s,x,l in [(1,-7.4,2.36),(-1,8.8,1.69)]:
         N=9
@@ -198,7 +196,13 @@ def build(level):
                             y=.012
                     elif level and m==1 and (i+s)%4==0:
                         z=1.312;y=.014
-                    row.append(point(xx,y,s*z))
+                    # Thin feathered shoulders, scalloped sides and hanging corners.
+                    ripple=sin(5*xx+i)+.55*sin(13*xx-3*a)
+                    if m:
+                        y-=.075*(1-a)**2
+                        y+=.019*ripple*sin(pi*a)+.033*sin(8*xx+s)*a*a
+                        z=max(1.312,z+.021*ripple*sin(pi*a))
+                    row.append(point(xx+.061*sin(6*a+i)*abs(f),y,s*z))
                     T.append(uv(36+(133*i+70*s)%735+58*span*(f+1),618+107*a+5*sin(xx*3+a)))
                 P.append(row);U.append(T)
             for j in range(nx):
@@ -272,6 +276,10 @@ def export(level,name):
         if g=='wood' and y<-.001 and abs(x)<21.999:
             p=p+unit((0,y+radius(x),z))*amp*(.023*sin(17*y+8*z+x*.85)+.015*sin(z*18+x*3))*min(1,abs(y)*3)
         if g=='wood' and y<-.001:
+            if x< -20 and y<-.65:
+                # Return the heel under the buttress rather than leaving
+                # the lower edge of the trunk poking through its outer skin.
+                p-=unit((0,y+radius(x),z))*.25*min(1,(-x-20)/2)*min(1,-y-.65)
             # Carry the buttress ridges into the unpeeled wood. Both sides and
             # the underside use the same angular coordinate as the crown.
             t=x+22

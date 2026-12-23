@@ -56,7 +56,13 @@ def wood(points,normals):
     color=color*(1-fade)+bark*fade
     growth=np.clip((y+.46)*.83+.32*np.cos(3.7*x+z)+.22*np.sin(z*5)-.25,0,1)*np.clip(normals[:,1]*1.5,0,1)
     leafy=read(fit(moss,259,259),x*100,z*100,True)
-    return color*(1-growth[:,None])+leafy*growth[:,None]
+    # Tangent projection at the ends of the skeletal curves can leave a
+    # rectangular streak in the recess. Wrap that wall around the bore.
+    radius=np.hypot(y+1.9,z)
+    cavity=np.clip((2.06-radius)/.84,0,1)*np.clip((x+25.62)/1.44,0,1)*np.clip((-x-17)/2,0,1)
+    wall=read(cambium(),(x+28)*139,372+np.arctan2(z,y+1.9)*103,True)
+    color+=cavity[:,None]*(wall-color)
+    return (color*(1-growth[:,None])+leafy*growth[:,None])*(1-.69*cavity[:,None])
 
 # Transform the high-poly normal field with the inverse transpose of the
 # deformation. Large ridges are retained, no baked lighting in the albedo.

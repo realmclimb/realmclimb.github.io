@@ -14,6 +14,7 @@ def block(col,row):
 bark,root,split,moss=[block(*p) for p in [(0,0),(1,0),(0,1),(1,1)]]
 # The wood runs vertically in the source.
 bark,root,split=[np.rot90(im,1) for im in (bark,root,split)]
+moss=np.clip(np.rint(moss*1.25),0,255).astype(np.uint8)
 def read(im,x,y,wrap=False):
     return np.stack([map_coordinates(c,[y,x],order=1,mode='grid-wrap' if wrap else 'nearest') for c in im.transpose(2,0,1)],-1)
 def fit(im,w,h):
@@ -48,7 +49,7 @@ def quilt(im,W,H,sx,sy,seed):
         x=0
         while x<W:
             w=round(rng.uniform(2.2,2.6)*sx)
-            patch=np.roll(swatch,rng.integers(0,len(swatch),2),axis=(0,1))
+            patch=np.roll(swatch,rng.integers(0,swatch.shape[:2]),axis=(0,1))
             t=fit(patch,w,h).copy()
             if x:t[:,:ox]=seam(canvas[y:y+h,x:x+ox],t[:,:ox])
             if y:t[:oy]=seam(canvas[y:y+oy,x:x+w].transpose(1,0,2),t[:oy].transpose(1,0,2)).transpose(1,0,2)
@@ -57,7 +58,24 @@ def quilt(im,W,H,sx,sy,seed):
         y+=h-oy
     return canvas[:H,:W]
 @lru_cache(None)
-def skin():return quilt(bark,2048,448,2000/44,420/10.7,177)
+def skin():
+    # Clean scales from below the scar, then reintroduce seven irregular
+    # exfoliated islands from the original grey patch with feathered edges.
+    clean=bark[237:].copy()
+    clean[185:,:196]=bark[237:430,190:386]
+    clean[185:225,:196]=seam(bark[422:462,:196].transpose(1,0,2),clean[185:225,:196].transpose(1,0,2)).transpose(1,0,2)
+    clean[185:,152:196]=seam(clean[185:,152:196],bark[422:,152:196])
+    base=quilt(clean,2048,448,2000/44*1.69,420/10.7*2.71,177)
+    scar=bark[:236,270:]
+    yy,xx=np.indices(scar.shape[:2])
+    alpha=np.clip((height(scar)-66)/29,0,1)*np.clip((49-(scar[:,:,0].astype(float)-scar[:,:,1]))/10,0,1)
+    alpha=gaussian_filter(alpha,3)*np.clip(np.minimum.reduce([xx,344-xx,yy,235-yy])/23,0,1)
+    for x,y,w in [(183,39,142),(376,330,82),(728,65,109),(972,332,172),(1170,202,118),(1520,32,74),(1750,359,127)]:
+        h=round(w*.55)
+        a=fit(np.uint8(255*alpha),w,h)[:,:,None]/255
+        patch=base[y:y+h,x:x+w]
+        patch[:]=patch*(1-a)+fit(scar,w,h)*a
+    return base
 @lru_cache(None)
 def cambium():return quilt(root,1536,768,134,134,62)
 def height(rgb):
