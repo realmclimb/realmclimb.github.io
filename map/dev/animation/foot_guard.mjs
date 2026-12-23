@@ -156,7 +156,7 @@ export function footGuard(T, m, skin) {
     if (fresh || dead || own) want = 0
     if (fresh) drop = sink = 0
     const pull = (want - drop) * 0.3 - sink
-    sink += Math.max(-0.006, Math.min(0.006, pull)) * s
+    sink += Math.max(-0.004, Math.min(0.004, pull)) * s
     drop = Math.max(-0.05, Math.min(0.08, drop + sink * s))
     m.g.children[0].position.y -= drop / m.g.scale.y
     m.g.updateMatrixWorld(true)
@@ -181,23 +181,30 @@ export function footGuard(T, m, skin) {
       if (f.down && (f.low < NEAR || f.low > 0.11)) f.down = false
       if (f.on && !f.step && (f.low < NEAR || f.down)) n++
     }
+    // 原動作要提起來、可是還沒有別隻接手的那隻，先繼續撐
+    if (pace < 3.5) for (const f of legs) if (f.on && !f.step && !f.down && f.low > NEAR && f.low < 0.1 && n < 2) (f.down = true), n++
     if (!dead && !own && !fresh) plan(s, n)
     for (const f of legs) {
       const held = f.on
       f.px = f.end.matrixWorld.elements[12]
       f.pz = f.end.matrixWorld.elements[14]
       if (!dead && !fresh) {
-        // 鹿羊出招接手的頭幾格，把原本搬開的一點點慢慢還回去，不一格彈回
-        if (own) (fade(f, s), (f.up -= Math.max(-0.012 * s, Math.min(0.012 * s, f.up))))
+        // 鹿羊出手接過去時，踩著的蹄先留在原地，離地後才把搬開的那一點還回去
+        if (own) (f.low > NEAR && fade(f, 4 * s), (f.up -= Math.max(-0.04 * s, Math.min(0.04 * s, f.up))))
         raise(f, f.up, f.x, f.z)
         pole.setFromMatrixPosition(f.end.matrixWorld)
         const cut = limit(f, TURN * s), now = f.end.matrixWorld.elements
         let short = Math.max(cut ? pole.distanceTo(c.setFromMatrixPosition(f.end.matrixWorld)) : 0, held && !own ? Math.hypot(now[12] - f.px - f.x, now[14] - f.pz - f.z) : 0)
         f.cut = cut
+        if (own && cut)
+          for (let k = 0; k < 3 && read(f, ground, fresh) < -0.004; k++) {
+            raise(f, 0.003 - f.low)
+            limit(f, TURN * s)
+          }
         // 掌自己的轉角被限住時踝沒動、掌緣卻可能插進地裡或掃過去
-        if (cut && !own && short <= 0.022) {
+        if (!own && short <= (held ? 0.022 : 0.008)) {
           read(f, ground, fresh)
-          if (f.low < -0.006 || (f.low < 0.014 && f.move > 0.028 * s)) short = 0.03
+          if ((cut && f.low < -0.006) || (f.low < 0.014 && f.was < 0.014 && f.move > 0.026 * s)) short = 0.03
         }
         if (short > (held ? 0.022 : 0.008) && !own) {
           // 身體轉太快、踩著的腳也跟不上：當作離地重踩
@@ -284,7 +291,7 @@ export function footGuard(T, m, skin) {
     const low = Math.min(...legs.map((f) => f.low)), over = Math.max(0, ...legs.map((f) => (f.on && !f.down ? Math.min(0.04, f.over) : 0)))
     want = pace < 3.5 && !m.cb.lift && m.cb.st !== 'strike' ? Math.max(0, Math.max(0, drop) + (low > 0.01 || over > 0.002 ? Math.max(low - 0.004, over) : -0.01)) : 0
   }
-  const cost = (f) => f.low + f.sway * 0.4 - (f.was < 0.012 ? 0.06 : 0)
+  const cost = (f) => f.low + f.sway * 0.4 + (f.was > 0.012 ? 0 : f.over > 0.004 ? 0.03 : -0.06)
   function keepLast(f, ground, fresh) {
     for (const j of f.joints) j.last.copy(j.b.quaternion)
     f.joints[0].b.updateMatrixWorld(true)
