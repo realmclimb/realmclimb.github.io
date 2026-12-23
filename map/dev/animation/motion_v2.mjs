@@ -1,3 +1,4 @@
+import { swordLinks, waterLinks } from './hero_links.mjs'
 import { settling } from './hero_rework.mjs'
 import { baseAction } from './hero_action.mjs'
 import { living } from './hero_life.mjs'
@@ -110,6 +111,7 @@ function contactArc(T, root, shoulder) {
 }
 
 function player(T, root, skin, floor) {
+  const sword = swordLinks(T, root), water = waterLinks(T, skin)
   const brake = settling(T, root, skin)
   let state, clipName, unoccupied, shore = 0
   const action = baseAction(T, root, skin)
@@ -158,6 +160,7 @@ function player(T, root, skin, floor) {
   function reset() {
     restore()
     brake?.reset()
+    water.reset()
     shore = 0
     action?.reset()
     clearGround()
@@ -165,6 +168,7 @@ function player(T, root, skin, floor) {
   function clearGround() {
     prev = x = undefined
     followArm(0, null)
+    sword?.reset()
     followDash(0, false)
     lastStrike = null
     reaction = lean = bank = speed = brace = load = headLag = 0
@@ -172,6 +176,7 @@ function player(T, root, skin, floor) {
     feet.reset()
   }
   function restore() {
+    water.restore()
     brake?.restore()
     action?.restore()
     if (!applied) return
@@ -192,6 +197,8 @@ function player(T, root, skin, floor) {
       if (applied || x !== undefined) clearGround()
       brake?.reset()
       action?.sample(dt, P, c, name, enabled)
+      if (enabled && P.swim && !c.dead) water.play(dt, true, name)
+      else water.reset()
       return
     }
     walking = name === 'MH_WALK' || name === 'Walking_Backwards'
@@ -215,7 +222,8 @@ function player(T, root, skin, floor) {
     age += dt
     const hit = atk ? atk.hit - atk.t : cast ? cast.S.at - cast.t : 1
     const recoil = c.hurt || c.stun > 0
-    const window = roll ? 0.08 : c.hurt ? 0.17 : c.blkT > 0 ? 0.09 : 0.145
+    const vault = atk?.code === 12 && name === 'MH_JUMP'
+    const window = vault ? 0.238 : roll ? 0.08 : c.hurt ? 0.17 : c.blkT > 0 ? 0.09 : 0.145
     const weight = (1 - ease((age / window - 0.71) / 0.29)) * (atk || cast ? ease(hit / 0.065) : 1)
     // 命中當格採原片段，停頓內鎖住上身。放開後回到遊戲時鐘，絕不補算位移。
     const hold = !!(atk && atk.done && c.hs > 0 && lastStrike === atk)
@@ -321,7 +329,10 @@ function player(T, root, skin, floor) {
       pose.add(head, -0.16 * rise, 0.33 * shoulder, -0.16 * shoulder)
     }
     followArm(dt, c)
+    sword?.play(dt, c, name, hold)
     action?.sample(dt, P, c, name, enabled)
+    if (free) water.play(dt, false, name)
+    else water.reset()
     state = c
     clipName = name
     unoccupied = free
@@ -336,7 +347,7 @@ function player(T, root, skin, floor) {
     else if (P.climb) action?.face(group, P)
   }
   function ground(dt, group, P, terrain, ramp) {
-    action?.grip()
+    action?.grip(group, P)
     if (!applied) return
     height = P.y
     if (!ramp && (!terrain || walking)) {

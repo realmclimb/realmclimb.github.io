@@ -34,8 +34,10 @@ def main(out, prefix, sexes="mf"):
             a.on("pageerror", lambda x: print("錯誤", str(x)[:300]))
             source = (ROOT / "map/index.html").read_text()
             fixture = (here / "base_replay.js").read_text().replace("\n;(", "\n(").lstrip(";")
-            if prefix in ("up", "dn"):
-                fixture = fixture.replace("globalThis.heroTestCliff", json.dumps(prefix), 1)
+            if prefix.endswith("X"):
+                fixture = fixture.replace("globalThis.heroTestLinks", "true", 1)
+            if prefix[:2] in ("up", "dn"):
+                fixture = fixture.replace("globalThis.heroTestCliff", json.dumps(prefix[:2]), 1)
             # 僅覆寫本機回應，不寫入地圖。離地高度與接地查詢採同一平面。
             assert "P.y-walkTop(P.X,P.Y,P.y)),w=P.vy-JG" in source
             source = source.replace(

@@ -1,4 +1,4 @@
-import { climbingHands } from './hero_grip.mjs'
+import { cableStride, climbingHands, ropeLock } from './hero_grip.mjs'
 import { upm, upf, graspm, graspf } from './hero_getup_keys.mjs'
 import { times, stride } from './hero_stride_keys.mjs'
 import { parts, minem, minef, rollm, rollf } from './hero_action_keys.mjs'
@@ -44,6 +44,7 @@ export function baseAction(T, root, skin) {
   const mine = female ? minef : minem,
     rope = female ? graspf : graspm,
     rise = female ? upf : upm
+  const lock = ropeLock(T, root, female)
   const fingers = climbingHands(T, skin)
   const lateral = new T.Vector3(0, 0, 1)
   const armR = root.getObjectByName('mixamorigRightArm')
@@ -155,7 +156,8 @@ export function baseAction(T, root, skin) {
     } else if (next === 'rope' || next === 'mine') {
       const rows = climb ? rope : mine
       const mn = globalThis.__mine?.MN
-      t = climb ? climb.t * (climb.up ? 1.45 : -1.6) : mn?.on ? mn.t : t + dt
+      // 攀繩的高度路徑比繩子短一公尺。相位取手掌沿實際斜繩的行程。
+      t = climb ? cablePhase(climb) : mn?.on ? mn.t : t + dt
       const phase = (t - Math.floor(t)) * rows.length,
         i = phase | 0,
         f = phase - i
@@ -173,8 +175,8 @@ export function baseAction(T, root, skin) {
 
         if (Number.isFinite(slope)) {
           // 繩索上端在站立點上方一公尺，角色路徑本身仍沿兩個地面端點。
-          hips.position.x += 0.297 * weight
-          hips.position.z += (((female ? 1.075 : 1.011) - base) * slope - (female ? 0.311 : 0.342)) * weight
+          hips.position.x += 0.209 * weight
+          hips.position.z += (((female ? 1.04 : 0.99) - base) * slope - (female ? 0.301 : 0.318)) * weight
         }
         // 腳一離地便切換高度基準，轉肩較晚完成。新換底模或首次取樣時沒有前一格可依賴。
         const hipY = (l[1] + (r[1] - l[1]) * f) * 0.0001
@@ -204,13 +206,16 @@ export function baseAction(T, root, skin) {
       spread(armR, -0.36 * open)
       spread(armL, 0.24 * open)
     }
-    if (jump) spread(armR, 0.235)
+    if (jump) {
+      const armed = !c.weaponFX && c.sword?.parent?.name === 'mixamorigRightHand'
+      spread(armR, armed && n !== 'MH_JUMP_START' ? .12 : .235)
+    }
     if (recorded && writing && next !== 'rise') {
       for (let j = 0; j < nodes.length; j++) {
         if ((jump || leaving > 0) && legs[j]) continue
         const q = nodes[j].quaternion,
           d = q.angleTo(prev[j])
-        const limit = (jump ? 22 : climb ? 8 : leaving > 0 ? 11 : 16) * dt
+        const limit = (jump ? 22 : climb ? (grip > 0.98 ? 60 : 14) : leaving > 0 ? 11 : 16) * dt
         if (d > limit) {
           q.slerp(prev[j], 1 - limit / d)
           catching = true
@@ -229,5 +234,15 @@ export function baseAction(T, root, skin) {
     const w = T.MathUtils.smoothstep(r.t, 0, 0.36) * T.MathUtils.smoothstep(r.dur - r.t, 0, 0.36)
     group.rotation.y += Math.atan2(Math.sin(yaw), Math.cos(yaw)) * w
   }
-  return { sample, restore, reset, face, female, grip: () => fingers.apply(grip, t) }
+  function applyGrip(group, P) {
+    fingers.apply(grip, t)
+    if (grip) lock(group, P?.climb, t, grip)
+  }
+  return { sample, restore, reset, face, female, grip: applyGrip }
+}
+
+export function cablePhase(c) {
+  const rise = Math.abs(c.eh - c.sh)
+  const path = Math.hypot(c.ex - c.sx, c.ey - c.sy, rise + 1) * rise / (rise + 1)
+  return Number.isFinite(path) && c.dur > 0 ? (c.up ? 1 : -1) * path * c.t / (cableStride * c.dur) : 0
 }

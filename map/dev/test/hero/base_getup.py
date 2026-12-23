@@ -27,11 +27,14 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
     down = frame("down", 170)
 
     def rot(x=0, y=0, z=0):
-        return (Q((0, 1, 0), y) @ Q((1, 0, 0), x) @ Q((0, 0, 1), z)).to_matrix().to_4x4()
+        return (
+            (Q((0, 1, 0), y) @ Q((1, 0, 0), x) @ Q((0, 0, 1), z)).to_matrix().to_4x4()
+        )
 
     def reach(W, s, goal, pole, foot, orientation=None):
         a, b, c = [
-            s + n for n in (("UpLeg", "Leg", "Foot") if foot else ("Arm", "ForeArm", "Hand"))
+            s + n
+            for n in (("UpLeg", "Leg", "Foot") if foot else ("Arm", "ForeArm", "Hand"))
         ]
         solve(W, a, b, c, goal, pole)
         x = W[c].translation.copy()
@@ -111,7 +114,7 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
 
     # 懸繩軸沿向上與向前的合成方向，掌心對握。換手時張開並繞外側。
     def climb(i):
-        t = i * math.tau / 32
+        t = i * math.tau / 80
         W = {"Hips": idle["Hips"].copy()}
         W["Hips"] = rot(0.002, 0, 0.29) @ W["Hips"]
         W["Hips"].translation = V((0, idle["Hips"].translation.y, 0))
@@ -127,7 +130,22 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
         pitch = math.atan2(34.015, 60.612)
         for s, sign in [("Left", 1), ("Right", -1)]:
             p = sign * math.cos(t)
-            free = max(0, -sign * math.sin(t)) ** 2
+            # 握住時沿繩等速反向拉，交接時從外側繞回。每週沿繩移動 1.94 m。
+            u = (i / 80 - (0.25 if sign > 0 else 0.75) + 0.5) % 1 - 0.5
+            v = abs(u)
+            hold = 0.069
+            loose = min(1.0, max(0.0, (v - hold) / 0.14))
+            free = loose * loose * (3 - 2 * loose)
+            if v <= hold:
+                reach_y = v
+            else:
+                # 脫手後延續切線，先卸力，往回探時手腕保持順勢。
+                a = min(1.0, (v - hold) / 0.033)
+                b = max(0.0, (v - hold - 0.033) / (0.5 - hold - 0.033))
+                reach_y = (hold + 0.033 * (a - 0.5 * a * a)) * (
+                    1 - b * b * (1.5 - 0.5 * b)
+                )
+            pull = -math.copysign(1.94 * reach_y, u)
             reach(
                 W,
                 s,
@@ -135,14 +153,25 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
                 (0.64 * sign, 0, 1),
                 True,
             )
-            y = (1.075 if sex == "f" else 1.011) + 0.068 * p
-            z = (0.311 if sex == "f" else 0.342) + (
-                y - (1.075 if sex == "f" else 1.011)
+            y = (1.04 if sex == "f" else 0.99) + pull * math.cos(pitch)
+            z = (0.301 if sex == "f" else 0.318) + (
+                y - (1.04 if sex == "f" else 0.99)
             ) * math.tan(pitch)
             pad = (
-                (0.1076 if sign > 0 else 0.1006) if sex == "m" else (0.1105 if sign > 0 else 0.1055)
+                (0.1076 if sign > 0 else 0.1006)
+                if sex == "m"
+                else (0.1105 if sign > 0 else 0.1055)
             )
-            center = V((-0.297 + sign * (pad + 0.032 * free), y, z - 0.035 * free))
+            # 放開的手先離胸，再繞到高握點。限制出繩後的最高伸程，避免手肘突然打直。
+            low = max(0.0, min(1.0, (0.02 - pull) / 0.16))
+            back = low * low * (3 - 2 * low)
+            center = V(
+                (
+                    -0.209 + sign * (pad + 0.10 * free),
+                    y,
+                    z + 0.088 * back * free - 0.055 * free * (1 - back),
+                )
+            )
             forward = V((0, -math.sin(pitch), math.cos(pitch)))
             axis = V((0, math.cos(pitch), math.sin(pitch)))
             grip = M((forward.cross(axis), forward, axis)).transposed().to_4x4()
@@ -156,7 +185,29 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
                 W[b if n == a else c].translation = old + V(
                     (0, 0, relative(idle, b if n == a else c).translation.length)
                 )
-            reach(W, s, center - forward * 0.098, (sign * 0.66, -1, -0.32), False, grip)
+            wrist = center - forward * 0.098
+            # 前探時鎖骨也要上旋與前送，避免肘關節鎖死。只旋轉，不加長骨頭。
+            sh = W[s + "Shoulder"]
+            pivot = sh.translation.copy()
+            old = W[a].translation - pivot
+            front = wrist - pivot
+            swing = old.rotation_difference(front)
+            factor = 0.5 + 0.49 * math.cos(math.tau * (u + 0.192))
+            swing = Q().slerp(swing, 0.72 * factor * factor * (3 - 2 * factor))
+            for n in (s + "Shoulder", a, b, c):
+                m = W[n]
+                q = swing.to_matrix().to_4x4() @ m
+                q.translation = pivot + swing @ (m.translation - pivot)
+                W[n] = q
+            reach(W, s, wrist, (sign * 0.66, -1, -0.32), False, grip)
+            if (W[c].translation - wrist).length > 0.0001:
+                print(
+                    "reach",
+                    sex,
+                    s,
+                    i,
+                    round((W[c].translation - wrist).length * 1000, 2),
+                )
         return W
 
     def record(frames, length):
@@ -187,8 +238,17 @@ def edit(sex, mesh, names, obj, skin, scene, rest, relative, solve, idle):
         return rows
 
     return record(
-        [(0, down), (16, sit), (27, kneel), (34, press), (45, rise), (52, ready), (60, idle)], 61
-    ), record([(i, climb(i)) for i in range(32)], 32)
+        [
+            (0, down),
+            (16, sit),
+            (27, kneel),
+            (34, press),
+            (45, rise),
+            (52, ready),
+            (60, idle),
+        ],
+        61,
+    ), record([(i, climb(i)) for i in range(80)], 80)
 
 
 with out.open("w") as f:
