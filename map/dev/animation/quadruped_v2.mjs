@@ -330,7 +330,7 @@ export function animal(T, m, skin) {
           far = Math.max(far, legA.distanceTo(f.origin) - 0.955 * full)
         }
         // 橫著走、往後退時一直保持微蹲，不然每跨一步身體就一沉一浮。只能蹲一點點：蹲滿時岩羊矮 17 公分，像趴著走
-        const want = Math.min((pivot.strafe ? 0.03 : goat ? 0.085 : 0.07) * (m.spec?.len || 1.7) / 1.7, Math.max(1.1 * far, pivot.strafe ? Math.max(0.005, Math.min(reachDip, 0.03)) : goat && pivot.active ? 0.03 : 0))
+        const want = Math.min((pivot.glide ? 0.03 : goat ? 0.085 : 0.07) * (m.spec?.len || 1.7) / 1.7, Math.max(1.1 * far, pivot.glide ? Math.max(0.005, Math.min(reachDip, 0.03)) : pivot.strafe ? Math.max(0.03, reachDip) : goat && pivot.active ? 0.03 : 0))
         // 沉下去、浮上來的速度本身也慢慢變，身體才不會一格頓一下
         dipRate += clamp(clamp((want - reachDip) * 14, 1.1) - dipRate, dt * 24)
         if (reachDip < want === dipRate < 0 && Math.abs(want - reachDip) < 0.004) dipRate *= 0.5
@@ -359,7 +359,7 @@ export function animal(T, m, skin) {
     // 換步時身體略蹲。站姿的前腿幾乎伸直，不蹲的話釘住的前蹄搆不到地
     // 換一輪步子時 active 會斷一格，多留半步才站起來
     squat = pivot?.active ? 0.07 : squat - dt
-    const dip = pivot ? (slew[8] = fresh ? 0 : slew[8] + clamp((squat > 0 ? (goat && pivot.strafe ? 0.2 : 1) : 0) - slew[8], dt * 8)) * (goat ? 0.075 : 0.03) : 0
+    const dip = pivot ? (slew[8] = fresh ? 0 : slew[8] + clamp((squat > 0 ? (goat && pivot.glide ? 0.2 : 1) : 0) - slew[8], dt * 8)) * (goat ? 0.075 : 0.03) : 0
     const height =
       scale *
       (-dip - reachDip / scale + (pivot ? 0.9 * slew[9] : 0) / scale - gather - 0.071 * recoil + (deer || goat ? 0.008 : 0.032) * wait * breath + flex - (deer || goat ? 0 : 0.034) * Math.abs(bend) + 0.09 * flight)

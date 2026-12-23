@@ -60,6 +60,10 @@ export function pivotSteps(T, count, length, skin) {
     get strafe() {
       return on && strafe
     },
+    // 只是橫著走、沒有同時轉身：腳搆得到，不必蹲低
+    get glide() {
+      return on && strafe && Math.abs(rate) < 1.2
+    },
     get leaving() {
       return on && leaving > 0
     },

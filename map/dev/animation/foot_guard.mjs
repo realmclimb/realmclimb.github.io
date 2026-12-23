@@ -307,7 +307,8 @@ export function footGuard(T, m, skin) {
             h = read(f, ground, fresh)
           }
           // 還是鑽地（腿原本拉得筆直，一格彎不回來）：從上一格的姿勢直直提起來，下一格再追
-          if (read(f, ground, fresh) < -0.004) rise(f, high, s, ground)
+          // 收招馬上掉頭：姿勢一格換掉，剛離地兩公分就掃過去十幾公分，也先從原地提起來
+          if (read(f, ground, fresh) < -0.004 || (hoof && f.was < 0.02 && f.low < 0.04 && f.move > 0.05 * s)) rise(f, high, s, ground)
         }
       }
       // 倒下時前腿一格轉五十幾度，看起來像甩斷；照樣限三十五度。限完還貼著地掃的，從上一格的姿勢直直提起來，下一格在半空追
