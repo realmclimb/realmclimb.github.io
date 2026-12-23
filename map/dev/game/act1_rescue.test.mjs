@@ -5,7 +5,6 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import * as T from 'three'
 import * as M from '../animation/rescue_motion.mjs'
-import { logGeometry } from '../animation/rescue_log.mjs'
 import { createRescue, toWorld, toStage, SITE, ROUTE, AWAY, VIEWS } from './act1_rescue.mjs'
 import { castOf } from './act1_cast.mjs'
 
@@ -104,6 +103,19 @@ for (const [name, G] of Object.entries(GROUNDS))
     assert.ok(still > 200)
   })
 
+test('鞋尖、鞋跟、手、膝蓋都不穿地，額頭不碰斷木：男女主角抬木、拖出來、拉起身、攙著走', () => {
+  // 鞋底最前、最後一點（四個身體的網格實測，腳踝往前 0.2、往後 0.09 公尺）
+  const v = new T.Vector3(), sole = (p, G, at) => { for (const s of ['Left', 'Right']) for (const z of [0.2, -0.09]) { v.set(0, -p.rest[s + 'Foot'].p.y * p.scale, z * p.scale).applyQuaternion(p.D[s + 'Foot']).add(p.pos(s + 'Foot')); assert.ok(v.y - G(v.x, v.z) > -0.02, `${at} ${s} ${z > 0 ? '鞋尖' : '鞋跟'} ${(v.y * 100).toFixed(1)}`) } }
+  for (const n of ['m', 'f']) for (let p = body(n), t = 0; t <= M.TIME.cut; t += 1 / 30) {
+    M.heroPose(p, t, flat); p.apply(HERE); p.root.updateMatrixWorld(true); sole(p, flat, n + ' ' + t.toFixed(2))
+    const h = p.world('Head', new T.Vector3()), tan = M.logTan(t)
+    if (t > 0.6 && t < M.TIME.drop) assert.ok(Math.hypot(h.y + 0.12 - M.logY(h.x, tan), h.z) - M.LOG.r > 0.2, `${n} 頭離斷木 ${t.toFixed(2)}`)
+  }
+  const g = body('gavin'), l = body('lumi'), path = M.walkPath(T, [[0, 0], [1.8, 5], [0.6, 12]], 0.1)
+  for (let t = 0; t <= M.TIME.cut; t += 1 / 30) { M.pairPose(g, l, t, flat, 3 + t); sole(g, flat, '蓋文 ' + t.toFixed(2)); sole(l, flat, '露米 ' + t.toFixed(2)) }
+  for (let s = 0; s < 4; s += 0.03) { M.supportPose(g, l, s, path, flat); sole(g, flat, '蓋文走 ' + s); sole(l, flat, '露米走 ' + s) }
+})
+
 test('每格不跳：抬、拖、拉起、走、停下來，任何一節每 1/60 秒轉不到 22 度，髖不超過 5 公分', () => {
   const run = (list, frames) => {
     const prev = new Map(), hip = new Map()
@@ -131,13 +143,12 @@ test('放手時骨頭還原成原本動畫的樣子，一根都不殘留', () =>
   assert.deepEqual(snap(g), a); assert.deepEqual(snap(l), b)
 })
 
-test('斷木：長度、粗細和演出用的一致，貼圖座標都在圖內', () => {
-  const g = logGeometry(T); g.computeBoundingBox()
-  const { min, max } = g.boundingBox
-  assert.ok(Math.abs(min.x - (M.LOG.x0 - M.LOG.x1)) < 0.05 && Math.abs(max.x) < 0.05, `${min.x} ${max.x}`)
-  assert.ok(max.y < 0.2 && max.y > M.LOG.r * 0.9 && min.z > -0.2)
-  assert.ok([...g.attributes.uv.array].every((v) => v >= 0 && v <= 1))
-  assert.ok(g.index.count / 3 < 1500)
+test('斷木 BM1：長 3 公尺、直徑 0.33 公尺，和演出用的尺寸一致；手握的那一段沒有鐵箍和圓帽', () => {
+  const file = new URL('../../m/BM1.json', import.meta.url)
+  const j = JSON.parse(readFileSync(file)), k = j.nodes[0].scale[1], { min, max } = j.accessors[0], len = (max[1] - min[1]) * k
+  assert.ok(Math.abs(len - 3) < 0.01 && Math.abs(max[1] * k) < 0.01, '長 ' + len)
+  assert.ok(Math.abs(M.LOG.x1 - M.LOG.x0 - len) < 0.01 && M.LOG.r === 0.165)
+  assert.ok(M.LOG.x0 + 0.29 < -0.27, '圓帽在手的外側')
 })
 
 // ---- 流程 ----
@@ -300,8 +311,8 @@ test('玩家擋在前面：兩人停下來等，不穿過去也不凍在半空�
   assert.ok(Math.hypot(c.W.gavin.X - at[0], c.W.gavin.Y - at[1]) > 1.5, '繼續走')
 })
 
-test('讀檔：第 4、5 步斷木躺在地上、不會再演；第 6 步以後和第二幕都不在', async () => {
-  for (const [q, s, log] of [['04', 2, 'none'], ['04', 3, 'rest'], ['04', 4, 'flat'], ['04', 5, 'flat'], ['04', 6, 'none'], ['05', 0, 'none'], ['06', 4, 'none']]) {
+test('讀檔：第 4～6 步斷木躺在地上、不會再演；第二幕不在', async () => {
+  for (const [q, s, log] of [['04', 2, 'none'], ['04', 3, 'rest'], ['04', 4, 'flat'], ['04', 5, 'flat'], ['04', 6, 'flat'], ['05', 0, 'none'], ['06', 4, 'none']]) {
     const c = await ready({})
     c.seen.on = false
     c.R.sync({ quest: q, step: s })

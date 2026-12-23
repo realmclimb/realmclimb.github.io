@@ -145,12 +145,12 @@ export function createRescue(env) {
   // ---- 進度 → 現場。讀檔、重新整理、切換分頁都走這裡 ----
   function sync(q) {
     const on4 = q?.quest === '04', s = q?.step ?? 0
-    if (on4 && s <= 5) load()
+    if (on4) load()
     if (busy()) return
     if (on4 && s === 3) { if (st.mode !== 'pinned') { st.mode = 'pinned'; st.wait = 0 } st.log = 'rest'; return }
     if (st.mode === 'pinned') { st.mode = 'off'; letGo() }
-    // 斷木留到玩家離開現場：進城報信（第 6 步）以後就不在了（對白說它後來整個滑下山坡）
-    st.log = on4 && (s === 4 || s === 5) ? 'flat' : 'none'
+    // 斷木留到進城報信說完話（對白才說它後來整個滑下山坡），那時玩家在藥草屋，看不到它收走
+    st.log = on4 && s >= 4 ? 'flat' : 'none'
   }
   const busy = () => !['off', 'pinned', 'leave'].includes(st.mode)
   // 抉擇：then＝兩人走遠、夜鉤猞可以出場

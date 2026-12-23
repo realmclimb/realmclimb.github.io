@@ -51,13 +51,13 @@ function open(disk, at, { late = 0, tab = new Map() } = {}) {   // tab＝這個�
   const WALKERS = [], person = (n) => { const g = new T.Group(); g.add(rig('g/npc_' + n + '.json')); const [X, Y] = HOME[n][0]; g.position.copy(E(X, Y)); return { n, g, X, Y, y: 0, rot: 0, i: 0, st: 'wait', t: 3, v: 0, cur: 'Idle', acts: { Walking_A: { timeScale: 1 } }, m: {}, lift: 2.4, R: { sp: 1, pts: HOME[n] } } }
   const A2ACT = {}, CUT = { style: { opacity: 0 } }
   const env = {
-    THREE: T, E, P, CB, cam, camera, CINE: null, WALKERS, NPCS: Object.keys(HOME).map((n) => [n, ...(Array.isArray(HOME[n][0]) ? HOME[n][0] : HOME[n]), 0, n]), NPCMIX: [], MOBS: [mob('q-boar', 'boar'), mob('q-wolf', 'wolf'), { ...mob('', 'lynx'), X: 585, Y: 362, hx: 585, hy: 362, rad: 6 }], SPAWN: [['lynx', 585, 362, 1, 6]], ACT1, A2ACT, CUT, A2M: act2, A2P: { hold: 0 }, A2ROD: {}, A2HOOK: {}, a2Npc: async () => ({ g: new T.Group(), tilt: new T.Group(), mx: {} }), hero, heroRoot, LAMPS,
+    THREE: { ...T, TextureLoader: class { load() { return new T.Texture() } } }, E, P, CB, cam, camera, CINE: null, WALKERS, NPCS: Object.keys(HOME).map((n) => [n, ...(Array.isArray(HOME[n][0]) ? HOME[n][0] : HOME[n]), 0, n]), NPCMIX: [], MOBS: [mob('q-boar', 'boar'), mob('q-wolf', 'wolf'), { ...mob('', 'lynx'), X: 585, Y: 362, hx: 585, hy: 362, rad: 6 }], SPAWN: [['lynx', 585, 362, 1, 6]], ACT1, A2ACT, CUT, mdl: async () => new T.Group(), A2M: act2, A2P: { hold: 0 }, A2ROD: {}, A2HOOK: {}, a2Npc: async () => ({ g: new T.Group(), tilt: new T.Group(), mx: {} }), hero, heroRoot, LAMPS,
     PH: { lamp: LAMPS.map(([x, y]) => ({ x, y, gl: [{ visible: false }] })), sig: [] }, SIGL: light(), FARL: light(), FARHOLD: 0, SIGFX: null, qPin: { visible: false, position: new T.Vector3(), rotation: {}, scale: new T.Vector3(), material: {} }, qLab: { d: node(), suppressed: false }, scene: new T.Scene(),
     window: win, document: doc, location: { search: '' }, localStorage: store, progressStore: store, sessionStorage: { getItem: (k) => tab.get(k) ?? null, setItem: (k, v) => tab.set(k, String(v)) }, performance: { now: () => now }, setTimeout: (f, ms = 0) => { timers.push([now + ms, f]) }, setInterval() {}, clearTimeout() {}, addEventListener() {}, dispatchEvent() {}, console,
     CL: (x, a, b) => Math.min(b, Math.max(a, x)), L: (a, b, t) => a + (b - a) * t, SS: (a, b, x) => { const u = Math.min(1, Math.max(0, (x - a) / (b - a))); return u * u * (3 - 2 * u) }, ang: (a) => Math.atan2(Math.sin(a), Math.cos(a)),
     walkTop: () => 0, gridH: () => 0, soleGround: () => 0, waterAt: () => -9, blocked: () => false, solidAt: () => false, mobSpot: (x, y) => [x, y], mobSupport: () => 0, inCombat: () => false, slopeAt: () => 0,
     toast: (t) => log.toast.push(t), teleport: (x, y) => { P.X = x; P.Y = y }, GROW: { pts: 0, sk: [], core: true }, firstSkillReady: () => true, skillReadOnly: () => false, CCMODE: false, SMALL: null, tide: 'mid', first: false, SHOP: null, BEAMS: [], trial: null, FREE: { on: false, yaw: 0, pitch: 0 }, bladeState: { p: 0, dir: 0 },
-    wPlay: (w, n) => { w.cur = n }, imp: (p) => (/act1_rescue/.test(p) ? Promise.resolve({ createRescue }) : /rescue_motion/.test(p) ? Promise.resolve(RM) : /rescue_log/.test(p) ? Promise.resolve({ logGeometry: () => new T.BufferGeometry() }) : new Promise(() => {})),
+    wPlay: (w, n) => { w.cur = n }, imp: (p) => (/act1_rescue/.test(p) ? Promise.resolve({ createRescue }) : /rescue_motion/.test(p) ? Promise.resolve(RM) : new Promise(() => {})),
     sideInit() {}, rcVersioned: (s) => s, vclamp: 0,
   }
   // 沒有列出來的名字一律給「什麼都不做」的替身：以後那幾段多用到別的東西，這份測試不必跟著改
@@ -192,7 +192,7 @@ for (const [reply, pick] of [['救人', { '04.3': 1 }], ['守燈', { '04.3': 0, 
       const o = s.see, [q, n] = [s.at.slice(0, 2), s.at[3]]
       assert.equal(o.觀測台, q > '04' || (q === '04' && +n >= 3) ? '斷了' : '完好', s.at)
       assert.equal(o.信號燈, q > '04' || (q === '04' && +n >= 2), s.at); assert.equal(o.第一盞, q > '04' || (q === '04' && +n >= 3), s.at); assert.equal(o.其他燈, 0, s.at)
-      assert.equal(o.斷木, q === '04' && +n === 3 ? '壓著人' : q === '04' && (+n === 4 || +n === 5) ? '躺在地上' : '沒有', s.at)
+      assert.equal(o.斷木, q === '04' && +n === 3 ? '壓著人' : q === '04' && +n >= 4 ? '躺在地上' : '沒有', s.at)
       assert.equal(o.蓋文.姿勢, s.at === '04.3' ? '趴著' : '站著', s.at); assert.equal(o.露米.姿勢, s.at === '04.3' ? '跪著' : '站著', s.at)
       assert.equal(o.地上的信, s.at === '01.0', s.at)
       assert.deepEqual(o.野獸, s.at === '01.1' ? ['q-boar'] : ['02.1', '02.2'].includes(s.at) ? ['q-wolf'] : [], s.at)

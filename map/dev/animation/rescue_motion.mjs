@@ -5,12 +5,14 @@
 // 這裡只算骨頭。流程、鏡頭、字幕、碰撞、任務都在 index.html 的 branchTick。純計算，可在 node 測試。
 //
 // 演出座標（公尺）：原點在主角雙手握住斷木處的地面；+z＝蓋文頭朝的方向（主角在 -z 側、面向 +z），+x＝主角的左手邊，y 往上。
-//   斷木沿 x 躺著：右端（x＝LOG.x1）撐在地上，另一頭壓在蓋文左小腿上；主角抬的是翹起來的這一頭，露米在蓋文頭的那一側拉他的左手。
+//   斷木沿 x 躺著：裂口那端（x＝LOG.x1）撐在地上，另一頭壓在蓋文左小腿上；主角抬的是翹起來的這一頭，露米在蓋文頭的那一側拉他的左手。
 
 // 演出時間（秒，從主角煞停開始算）。cut＝鏡頭切到背影、兩人已經並肩；walk＝起步
 export const TIME = Object.freeze({ grasp: 0.95, try1: 1.05, slip: 1.4, heave: 1.6, up: 2.3, clear: 3.6, drop: 3.75, thud: 4.1, kneel: 3.5, pull: 4.15, stood: 4.9, cut: 5.05, walk: 0.75 })
-// 斷木：x0～x1 是兩端，r 半徑；rest＝壓在腿上、high＝抬起來的斜度（正切）
-export const LOG = Object.freeze({ x0: -0.42, x1: 2.3, r: 0.13, rest: 0.122, high: 0.3 })
+// 斷木（BM1，長 3 公尺、直徑 0.33 公尺）：x0＝圓帽那一頭、x1＝裂口撐地那一頭，r 半徑；rest＝壓在腿上、high＝抬起來的斜度（正切）
+export const LOG = Object.freeze({ x0: -0.58, x1: 2.42, r: 0.165, rest: 0.122, high: 0.285 })
+// 鞋尖、鞋跟離腳踝的水平距離（四個身體的網格實測 0.19～0.22、0.08～0.12）。踮腳、落地都繞著這兩點轉，鞋子才不會插進地裡
+const TOE = 0.215, HEEL = -0.1
 // 攙扶步態：週期（秒）、步長（公尺，一個週期走的距離）、兩人間距
 export const GAIT = Object.freeze({ cycle: 0.8, stride: 0.88, gap: 0.5 })
 
@@ -176,9 +178,9 @@ export class Puppet {
     this.has[j] = true
     return d - (l + h)
   }
-  // 腳：(x, z)＝腳踝正下方的地面、g＝那裡的高度、yaw 朝向、pitch>0 腳跟離地（繞前掌）、<0 腳尖翹起（繞腳跟）
+  // 腳：(x, z)＝腳踝正下方的地面、g＝那裡的高度、yaw 朝向、pitch>0 腳跟離地（繞鞋尖）、<0 腳尖翹起（繞鞋跟）
   foot(side, x, g, z, yaw = 0, pitch = 0, lift = 0, knee = null) {
-    const S = this.scale, h = this.rest[side + 'Foot'].p.y * S, arm = (pitch >= 0 ? 0.12 : -0.05) * S
+    const S = this.scale, h = this.rest[side + 'Foot'].p.y * S, arm = (pitch >= 0 ? TOE : HEEL) * S
     const c = Math.cos(pitch), s = Math.sin(pitch), back = -arm * c + h * s, up = arm * s + h * c
     const o = this.v[8].set(x + Math.sin(yaw) * (arm + back), g + up + lift, z + Math.cos(yaw) * (arm + back))
     const pole = this.v[9]
@@ -198,7 +200,7 @@ export class Puppet {
       const f = feet[side], j = this.pos(side + 'UpLeg'), S = this.scale, h = this.rest[side + 'Foot'].p.y * S
       const R = (this.off[side + 'Leg'].length() + this.off[side + 'Foot'].length()) * S * (1 - SOFT - 0.004)
       // 腳跟離地時腳踝跟著往前、往上
-      const s = Math.sin(f.pitch), c = Math.cos(f.pitch), arm = (f.pitch >= 0 ? 0.12 : -0.05) * S, back = arm - arm * c + h * s
+      const s = Math.sin(f.pitch), c = Math.cos(f.pitch), arm = (f.pitch >= 0 ? TOE : HEEL) * S, back = arm - arm * c + h * s
       const x = f.x + Math.sin(f.yaw) * back - j.x, z = f.z + Math.cos(f.yaw) * back - j.z, y = j.y - (f.g + (f.up || 0) + arm * s + h * c)
       const d = x * x + z * z
       drop = Math.max(drop, y - Math.sqrt(Math.max(0.01, R * R - d)))
@@ -222,8 +224,11 @@ export class Puppet {
     return this
   }
   // 腳踝直接給位置（趴著、跪著用）：pitch 腳掌往下壓的角度
-  ankle(side, p, pitch, yaw, knee) {
-    this.solve(side + 'UpLeg', side + 'Leg', side + 'Foot', p, knee)
+  // g＝腳下的地面：腳踝抬到鞋尖、鞋跟都不會進到地裡
+  ankle(side, p, pitch, yaw, knee, g = -Infinity) {
+    const S = this.scale, h = this.rest[side + 'Foot'].p.y * S, s = Math.sin(pitch), c = Math.cos(pitch)
+    p.y = Math.max(p.y, g + 0.01 + (h - (c < 0 ? 0.075 * S : 0)) * c + Math.max(TOE * S * s, HEEL * S * s))   // 腳背朝下時算鞋面
+    this.solve(side + 'UpLeg', side + 'Leg', side + 'Foot', p, knee, 160)
     this.eu.set(pitch, yaw, 0, 'YXZ')
     this.D[side + 'Foot'].setFromEuler(this.eu)
     this.has[side + 'Foot'] = true
@@ -334,12 +339,12 @@ export function heroPose(p, t, G) {
   const strain = ease(1.05, 1.2, t) * (1 - ease(slip - 0.1, slip + 0.05, t)) + ease(heave - 0.05, heave + 0.15, t) * (1 - ease(up, up + 0.3, t))
   const hold = ease(up - 0.1, up + 0.1, t) * (1 - ease(drop, drop + 0.15, t))
   const shake = (strain * 0.6 + hold) * Math.sin(t * 25)
-  const z = curve(t, [[0, -1.45], [0.45, -0.82], [grasp, -0.64], [heave, -0.65], [up, -0.5], [drop, -0.5], [drop + 0.5, -0.66], [5, -0.74]])
+  const z = curve(t, [[0, -1.45], [0.45, -0.82], [grasp, -0.77], [heave, -0.78], [up, -0.55], [drop, -0.54], [drop + 0.5, -0.66], [5, -0.74]])
   const y = k * curve(t, [[0, 0.95], [0.32, 0.93], [grasp, 0.55], [1.12, 0.56], [slip, 0.52], [heave, 0.51], [up, 0.87], [drop, 0.86], [drop + 0.3, 0.84], [drop + 0.8, 0.985], [5, 0.985]])
   p.begin(0.012 * shake, G(0, z) + y + 0.004 * shake, z)
   // 背：蹲下時前傾、抬頭看蓋文；使力時挺胸
   const bend = curve(t, [[0, 0.16], [0.4, 0.5], [grasp, 1.1], [slip, 1.06], [heave, 1.12], [up, 0.32], [drop, 0.3], [drop + 0.25, 0.5], [drop + 0.8, 0.06], [5, 0.04]])
-  p.spine([bend * 0.45, bend * 0.7, bend * 0.9, bend, bend * 0.55, bend * 0.18 + 0.12 * low - 0.2 * strain], 0.02 * shake, 0, 0.35 * ease(up, up + 0.4, t))
+  p.spine([bend * 0.45, bend * 0.7, bend * 0.9, bend, bend * 0.55, bend * 0.18 - 0.3 * low - 0.15 * strain], 0.02 * shake, 0, 0.35 * ease(up, up + 0.4, t))
   // 手：掌心朝上托住斷木下緣，手指繞到前面；放手後自然垂下
   const grip = ease(0.4, grasp - 0.03, t) * (1 - ease(drop - 0.02, drop + 0.34, t)), tan = logTan(t), near = -LOG.r * 0.72, base = G(LOG.x1, 0)
   const H = p.H || (p.H = { Left: { w: new T.Vector3(), f: new T.Vector3(), n: new T.Vector3() }, Right: { w: new T.Vector3(), f: new T.Vector3(), n: new T.Vector3() } }), e = p.v[6], reach = p.reach || (p.reach = {})
@@ -348,7 +353,7 @@ export function heroPose(p, t, G) {
     const x = sg * 0.2, { w, f, n } = H[side]
     f.set(-sg * 0.12, 0.34, 0.93).normalize()
     n.set(0, 0.93, -0.34).normalize()
-    w.set(x, base + logY(x, tan) - LOG.r * 0.8, near).addScaledVector(f, -0.1 * p.scale).addScaledVector(n, -0.058 * p.scale)
+    w.set(x, base + logY(x, tan) - LOG.r * 0.8, near).addScaledVector(f, -0.1 * p.scale).addScaledVector(n, -0.068 * p.scale)
     reach[side] = w
   }
   if (grip > 0.02) { const h = p.v[5].copy(p.at.Hips); p.lean(reach, 0.2); p.at.Hips.lerp(h, 1 - grip) }
@@ -413,7 +418,7 @@ export function pairPose(g, l, t, G, wait = 0) {
       pitch = mix(pitch, 0.42, u)
       k.lerp(e.set(0.25, -0.1, 1), kn)
     } else k.lerp(e.set(-0.25, 0.2, 1), kn)
-    g.ankle(side, a, pitch, side === 'Left' ? 0.1 * up : -0.12 * kn, k)
+    g.ankle(side, a, pitch, side === 'Left' ? 0.1 * up : -0.12 * kn, k, G(a.x, a.z))
   }
   // ---- 露米：單膝跪在他頭前面、兩手握著他的手 → 蹲穩 → 往後仰著拖兩把 → 站直把他拉起來 ----
   const face = Math.PI + 0.08, lz = curve(t, [[1.5, 1.72], [2.12, 1.86], [2.45, 2.08], [2.78, 2.2], [3.0, 2.22], [3.3, 2.44], [3.62, 2.56], [4.1, 2.44], [pull, 2.42], [4.55, 2.52], [stood, 2.47]])
@@ -454,7 +459,7 @@ export function pairPose(g, l, t, G, wait = 0) {
       const o = l.foot(side, F.x, gr, F.z, F.yaw, 0.2, 0)
       a.lerp(o, crouch)
       k.lerp(e.set(-0.25, 0.1, -1), crouch)
-      l.ankle(side, a, mix(1.35, 0.2, crouch), F.yaw, k)
+      l.ankle(side, a, mix(1.35, 0.2, crouch), F.yaw, k, G(a.x, a.z))
     } else l.foot(side, F.x, gr, F.z, F.yaw, Math.max(F.pitch, 0), F.lift, k.set(sg * -0.28, 0, -1))
   }
   l.hand('Right', wr, rd, n.set(-0.25, 0.95, 0), e.set(0.8, -0.6, 0.35), 0.6)
@@ -462,7 +467,7 @@ export function pairPose(g, l, t, G, wait = 0) {
   l.curl.Left = l.curl.Right = 0.9
   // 蓋文右手：撐著地、往前扒 → 按在右膝上 → 垂在身側按著肚子
   const plant = step(t, GHAND, O, 0.09)
-  a.set(plant.x, G(plant.x, plant.z) + 0.07 + plant.lift, plant.z)
+  a.set(plant.x, G(plant.x, plant.z) + 0.1 + plant.lift, plant.z)
   f.set(-0.18, -0.1, 1).normalize()
   n.set(0, -1, -0.1)
   const knee = g.pos('RightLeg').clone().add(e.set(-0.02, 0.12, 0.02)), sR = g.pos('RightArm')
