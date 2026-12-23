@@ -69,13 +69,14 @@ export function support(T, skin, human) {
   let dx = 0,
     dz = 0,
     lift = 0,
+    rate = 0,
     valid = false
   function reset() {
     valid = false
-    dx = dz = lift = 0
+    dx = dz = lift = rate = 0
   }
   // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
-  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18, correctionRate = 2.8) {
+  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18, correctionRate = 2.8, soft = false) {
     if (steps) {
       steps[0].set(0, 0, 0)
       steps[1].set(0, 0, 0)
@@ -119,7 +120,13 @@ export function support(T, skin, human) {
       }
     }
     // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
+    const was = lift
     lift = Math.min(ramp ? 0.55 : human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : fall)), 0.002 - low))
+    // soft：後面還有守門層會把陷地的那隻腳自己屈起來，整隻就不用一格頂上去，升降的速度慢慢變
+    if (soft && dt > 0) {
+      rate += Math.max(-dt * 20, Math.min(dt * 20, ((lift - was) * 0.4) / dt - rate))
+      lift = Math.max(0, was + rate * dt)
+    } else rate = dt > 0 ? (lift - was) / dt : 0
     let x = 0,
       z = 0,
       weight = 0

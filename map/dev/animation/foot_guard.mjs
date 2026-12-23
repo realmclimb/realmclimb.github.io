@@ -49,7 +49,7 @@ export function footGuard(T, m, skin) {
     const chain = []
     for (let b = end; b && /^(front|rear|clavicle)/.test(b.name); b = b.parent) chain.unshift(b)
     end.traverse((o) => o !== end && o.isBone && /^(front|rear)/.test(o.name) && chain.push(o))
-    legs.push({ hip, knee, end, points, up: 0, top: 0, sway: 0, age: 0, low: 0, x: 0, z: 0, sx: 0, sz: 0, on: false, down: false, over: 0, step: null, side: null, joints: chain.map((b) => ({ b, raw: Q(), last: Q(), before: Q(), held: Q() })) })
+    legs.push({ hip, knee, end, points, up: 0, top: 0, bend: 0, sway: 0, age: 0, low: 0, x: 0, z: 0, sx: 0, sz: 0, on: false, down: false, over: 0, step: null, side: null, joints: chain.map((b) => ({ b, raw: Q(), last: Q(), before: Q(), held: Q() })) })
   }
   const a = V(), b = V(), c = V(), dir = V(), pole = V(), v = V(), w = V(), inv = Q(), spin = Q(), keep = Q()
   const hoof = m.sp === 'deer' || m.sp === 'ibex'
@@ -104,6 +104,21 @@ export function footGuard(T, m, skin) {
     o.quaternion.premultiply(spin)
     o.updateMatrixWorld(true)
   }
+  // 膝蓋往哪一面彎：繞身體橫軸算，腿甩到身後快要水平時也分得清（只比膝蓋的朝向會認錯面）
+  function hinge(upper, leg) {
+    v.set(1, 0, 0).applyQuaternion(m.g.quaternion)
+    return w.crossVectors(upper, leg).dot(v)
+  }
+  // 上一格彎得明顯，這一格就得在同一面，要先伸直才能換面。岩羊四條腿在步態裡都往同一面；野鹿站姿有一隻前腿往後反，不能寫死
+  function facing(f) {
+    return hoof ? (Math.abs(f.bend) > 0.1 ? Math.sign(f.bend) : m.sp === 'ibex' ? 1 : 0) : 0
+  }
+  function knee(f) {
+    a.setFromMatrixPosition(f.hip.matrixWorld)
+    b.setFromMatrixPosition(f.knee.matrixWorld).sub(a)
+    dir.setFromMatrixPosition(f.end.matrixWorld).sub(a).normalize()
+    return hinge(b, dir) / b.length()
+  }
   // 掌的朝向不變，髖、膝縮短把掌提高
   function raise(f, up, ox = 0, oz = 0) {
     a.setFromMatrixPosition(f.hip.matrixWorld)
@@ -118,12 +133,18 @@ export function footGuard(T, m, skin) {
     const bent = Math.min(1, pole.length() / (0.12 * l))
     w.copy(pole).normalize().applyQuaternion(inv)
     if (!f.side) f.side = w.clone()
-    const wrong = w.dot(f.side) < 0 // 膝蓋彎到另一邊去了
+    let wrong = w.dot(f.side) < 0 // 膝蓋彎到另一邊去了
+    const hand = facing(f)
+    if (hand) {
+      wrong = hinge(pole, dir) * hand < -0.02 * l // 幾乎伸直時本來就會往後反一點點，那不算
+      w.copy(pole).normalize().applyQuaternion(inv)
+    }
     if (!wrong) f.side.lerp(w, 0.3 * bent * bent).normalize()
     if (Math.abs(up) + Math.abs(ox) + Math.abs(oz) < 3e-4 && !wrong) return
     if (wrong || bent < 0.5) {
       const size = pole.length()
-      pole.copy(f.side).applyQuaternion(m.g.quaternion).multiplyScalar(Math.max(size, 0.02 * l))
+      if (hand && wrong) pole.crossVectors(dir, v.set(1, 0, 0).applyQuaternion(m.g.quaternion)).normalize().multiplyScalar(hand * Math.max(size, 0.02 * l))
+      else pole.copy(f.side).applyQuaternion(m.g.quaternion).multiplyScalar(Math.max(size, 0.02 * l))
       // 往原來那一側只彎一點點，等腿真的彎起來再跟
       if (wrong) up = Math.max(up, 0.004)
     }
@@ -136,6 +157,8 @@ export function footGuard(T, m, skin) {
     const len = Math.max(Math.abs(l - n) + 1e-4, Math.min(l + n - 1e-4, dir.length()))
     dir.normalize()
     pole.addScaledVector(dir, -pole.dot(dir))
+    // 腳搬得很遠時腿的方向整個變了，換到新方向後再認一次面
+    if (hand && hinge(pole, dir) * hand < 0) pole.crossVectors(dir, v.set(1, 0, 0).applyQuaternion(m.g.quaternion)).multiplyScalar(hand)
     if (pole.lengthSq() < 1e-10) return
     const x = (l * l - n * n + len * len) / (2 * len)
     pole.setLength(Math.sqrt(Math.max(0, l * l - x * x))).addScaledVector(dir, x)
@@ -166,6 +189,11 @@ export function footGuard(T, m, skin) {
       if (d > max) j.b.quaternion.slerp(j.last, 1 - max / d)
     }
     f.joints[0].b.updateMatrixWorld(true)
+    // 各節照比例追，伸直的腿追到一半膝蓋可能翻到另一面：翻了就在原來那一面重解，腳的位置不變
+    if (hoof && !each && knee(f) * facing(f) < -0.02) {
+      raise(f, 0)
+      limit(f, max, true)
+    }
     return true
   }
   // 起一步：從現在踩的地方抬、跨、落到原動作要的位置，並多跨一點，落地後才有餘地讓身體繼續走
@@ -192,7 +220,8 @@ export function footGuard(T, m, skin) {
     if (fresh || dead || own || quiet) want = 0
     if (fresh) drop = sink = 0
     const pull = (want - drop) * 0.3 - sink
-    sink += Math.max(-0.004, Math.min(0.004, pull)) * s
+    const ease4 = m.sp === 'ibex' ? 0.002 : 0.004
+    sink += Math.max(-ease4, Math.min(ease4, pull)) * s
     drop = Math.max(-0.05, Math.min(0.08, drop + sink * s))
     m.g.children[0].position.y -= drop / m.g.scale.y
     land = ground
@@ -210,8 +239,10 @@ export function footGuard(T, m, skin) {
       // 原動作自己這一格移了多少（扣掉上一格我們加的位移）
       f.dx = fresh ? 0 : f.mx + f.x
       f.dz = fresh ? 0 : f.mz + f.z
-      f.sx += (f.dx / s - f.sx) * Math.min(1, 0.3 * s)
-      f.sz += (f.dz / s - f.sz) * Math.min(1, 0.3 * s)
+      // 原動作的腳一停下來，落點就別再往前多跨，不然踩在搆不到的地方
+      const calm = Math.min(1, (hoof && Math.hypot(f.dx, f.dz) / s < 0.5 * Math.hypot(f.sx, f.sz) ? 0.7 : 0.3) * s)
+      f.sx += (f.dx / s - f.sx) * calm
+      f.sz += (f.dz / s - f.sz) * calm
       if (fresh || dead) f.x = f.z = f.up = 0
       if (fresh || dead || own || quiet) (f.sx = f.sz = 0), (f.step = null), (f.down = false), (f.on = f.low < 0.012 || (own && f.was < 0.012 && f.up < -0.003 && f.low < 0.06))
       // 剛踩下不到七格就又被原動作提起來的，先撐滿
@@ -364,6 +395,7 @@ export function footGuard(T, m, skin) {
   function keepLast(f, ground, fresh) {
     for (const j of f.joints) j.last.copy(j.b.quaternion)
     f.joints[0].b.updateMatrixWorld(true)
+    if (hoof) f.bend = knee(f)
     // 實際搬了多少（腿不夠長、轉角追不上時會比想要的少），下一格從這裡接
     f.x = f.end.matrixWorld.elements[12] - f.px
     f.z = f.end.matrixWorld.elements[14] - f.pz

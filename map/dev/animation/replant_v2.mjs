@@ -1,6 +1,6 @@
 import { ease } from './timing.mjs'
 // 追擊時若承重腳在一格跨越大半步，以短弧接回新落點。只轉肩髖和肘膝，保持掌朝向。
-// straight＝腿幾乎伸直的動物（野鹿、岩羊）。伸直時蹄子只要近一公分，膝蓋就得折二十度，一格一格抖；
+// straight＝腿幾乎伸直的動物；2＝野鹿、岩羊。伸直時蹄子只要近一公分，膝蓋就得折二十度，一格一格抖；
 // 靠近伸直就漸進地縮、伸，差的那幾公釐讓蹄子讓一點，肉眼看不到
 export function replant(T, skin, speed, group, straight = false) {
   const legs = []
@@ -146,7 +146,8 @@ export function replant(T, skin, speed, group, straight = false) {
         if (straight) {
           const now = Math.min(l + m - 0.0002, c.distanceTo(a)), soft = 0.022 * (l + m) * ease((now / (l + m) - 0.93) / 0.05)
           const d = now - want, room = Math.max(0.0005, 0.99 * (l + m) - now) // 拉不到全直，留一點彎，收回來時膝蓋才不會一格折四十度
-          if (soft > 0) want = d > 0 ? now - (d * d) / (d + soft) : now + room * (1 - Math.exp(d / room))
+          // 身體蹲得深、腿本來就要彎很多時不讓：那時已經遠離伸直，再讓蹄子就會插進地裡三、四公分，把整隻頂高
+          if (soft > 0) want = d > 0 ? now - (d * d) / (d + soft * (straight === 2 ? Math.exp(-((d / 0.035) ** 2)) : 1)) : now + room * (1 - Math.exp(d / room))
         }
         const len = Math.max(Math.abs(l - m) + 0.0001, Math.min(l + m - 0.0001, want))
         dir.normalize()

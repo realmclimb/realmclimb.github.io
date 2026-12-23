@@ -85,10 +85,10 @@ export function animal(T, m, skin) {
     tail = find('tail1') || find('tail2') || find('tail_02'),
     tip = find('tail4')
   const ears = (wolf || boar) && !earL ? pinnae(T, skin, wolf) : null
-  const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g, !cat),
+  const limb = replant(T, skin, wolf ? 7 : cat ? 11 : 6.5, g, cat ? 0 : deer || goat ? 2 : 1),
     feet = support(T, skin, false)
   const gait = deer ? deerGait(T, m, skin) : null
-  const pivot = deer || goat ? pivotSteps(T, 4, m.spec?.len || 1.7, skin, g.scale.x * model.scale.x) : null
+  const pivot = deer || goat ? pivotSteps(T, 4, m.spec?.len || 1.7, skin) : null
   let pivotOn = null, leveled = false
   const contact = wolf && head && chest ? wolfContact(T, m, skin, model, head, jaw, chest) : null
   const gap = m.rig?.gap || skinGap(T, skin)
@@ -126,7 +126,10 @@ export function animal(T, m, skin) {
     toss = 0,
     whirl = 0,
     drop = 0,
-    reachDip = 0
+    reachDip = 0,
+    dipRate = 0,
+    squat = 0,
+    hipRate = 0
   const legA = new T.Vector3(), legB = new T.Vector3(), legC = new T.Vector3()
   const lunge = { key: '', since: 0, now: 0, size: 0, dir: new T.Vector3(), v: new T.Vector3() }
   const slew = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
@@ -324,7 +327,12 @@ export function animal(T, m, skin) {
           const full = legA.distanceTo(legB) + legB.distanceTo(f.end.getWorldPosition(legC))
           far = Math.max(far, legA.distanceTo(f.origin) - 0.955 * full)
         }
-        reachDip += clamp(Math.min(0.07 * (m.spec?.len || 1.7) / 1.7, 1.1 * far) - reachDip, dt * (far > reachDip ? 1.1 : 0.35))
+        // 橫著走、往後退時一直保持微蹲，不然每跨一步身體就一沉一浮
+        const want = Math.min((goat ? 0.085 : 0.07) * (m.spec?.len || 1.7) / 1.7, Math.max(1.1 * far, pivot.strafe ? Math.max(0.03, reachDip) : goat && pivot.active ? 0.03 : 0))
+        // 沉下去、浮上來的速度本身也慢慢變，身體才不會一格頓一下
+        dipRate += clamp(clamp((want - reachDip) * 14, 1.1) - dipRate, dt * 24)
+        if (reachDip < want === dipRate < 0 && Math.abs(want - reachDip) < 0.004) dipRate *= 0.5
+        reachDip = Math.max(0, reachDip + dipRate * dt)
       }
     }
     // 12-23 畫面朝向（yaw）比遊戲朝向慢半拍，步態層卻是照遊戲朝向把腳釘在地上。直接記的話，釘住的四隻腳會跟著身體一起被轉走，
@@ -340,14 +348,16 @@ export function animal(T, m, skin) {
       }
     }
     limb.capture(planted || flight > 0 || loading > 0.001 || (kick && launch > 0) || lunge.now > 0, dt, fresh, lunge.now > 0 ? lunge.v : null, hop, unlag)
-    if (pivot && !leveled) reachDip *= Math.exp(-dt * 8)
+    if (pivot && !leveled) (reachDip *= Math.exp(-dt * 8)), (dipRate = 0)
     if (pivot && !leveled) slew[9] += clamp(-slew[9], dt * 0.9)
     const stampFoot = st === 'wind' && M.shape === 'line' ? Math.sin((4 * Math.PI * c.t) / c.wind) * arch : 0
     // 飛撲不是直立跳。起飛先抬肩，空中沿前進方向探爪，接近地面時壓回前掌。
     const dive = cat && flight ? ease(u / 0.28) * (1 - ease((u - 0.69) / 0.31)) : 0
     const gather = (cat ? 0.185 : boar ? 0.12 : deer || goat ? 0.112 : 0.137) * sink
     // 換步時身體略蹲。站姿的前腿幾乎伸直，不蹲的話釘住的前蹄搆不到地
-    const dip = pivot ? (slew[8] = fresh ? 0 : slew[8] + clamp((pivot.active ? 1 : 0) - slew[8], dt * 8)) * (goat ? 0.075 : 0.03) : 0
+    // 換一輪步子時 active 會斷一格，多留半步才站起來
+    squat = pivot?.active ? 0.07 : squat - dt
+    const dip = pivot ? (slew[8] = fresh ? 0 : slew[8] + clamp((squat > 0 ? 1 : 0) - slew[8], dt * 8)) * (goat ? 0.075 : 0.03) : 0
     const height =
       scale *
       (-dip - reachDip / scale + (pivot ? 0.9 * slew[9] : 0) / scale - gather - 0.071 * recoil + (deer || goat ? 0.008 : 0.032) * wait * breath + flex - (deer || goat ? 0 : 0.034) * Math.abs(bend) + 0.09 * flight)
@@ -445,7 +455,14 @@ export function animal(T, m, skin) {
       offset.x -= clamp(offset.x, max)
       offset.z -= clamp(offset.z, max)
       offset.y -= clamp(offset.y, c.lift ? dt * 12 : max)
+      // 換片段時胸髖會一格沉兩三公分，野豬換檔最明顯。升降的速度一格最多變 8 公釐（起手時 16），腿這時還沒解，腳不受影響
+      const move = hipAt.y + offset.y - lastHip.y
+      if (!cat && !wolf && (calm || st === 'wind') && !fresh && !c.lift) {
+        const most = (calm ? (deer || goat ? 0.007 : 0.008) : 0.016) * (dt * 60) ** 2, keep = hipRate * dt
+        offset.y += Math.max(keep - most, Math.min(keep + most, move)) - move
+      }
       offset.multiplyScalar(weight)
+      hipRate = fresh ? 0 : (hipAt.y + offset.y - lastHip.y) / dt
       lastHip.copy(hipAt).add(offset)
       model.position.add(offset.applyQuaternion(inv.copy(g.quaternion).invert()).divide(g.scale))
     }
@@ -479,7 +496,7 @@ export function animal(T, m, skin) {
       const ground = m.rig?.floor || surface || plane
       low = gap(ground, ground === plane ? undefined : terrainPatch(floor, cell))
     }
-    feet.solve(g, model, dt, surface, m.y, planted && calm && recoil < 0.02, low, undefined, drop > 0 ? 70 : 18)
+    feet.solve(g, model, dt, surface, m.y, planted && calm && recoil < 0.02, low, undefined, drop > 0 ? 70 : 18, undefined, !cat && (calm || (st === 'wind' && (wolf || boar))) && !fresh && !c.lift && fade <= 0)
     if (close) {
       contact.measure(dt, m.rig?.floor || surface || plane)
       return contact
