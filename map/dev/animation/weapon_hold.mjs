@@ -108,7 +108,8 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     if (!down) { nailed = false; slip.multiplyScalar(Math.exp(-dt / 0.07)); if (slip.lengthSq() < 1e-8) return void slip.set(0, 0, 0) }
     else {
       if (!nailed) { nail.copy(P).add(slip); nailed = true }
-      slip.subVectors(nail, P).setY(0)
+      nail.y = Math.min(nail.y, P.y + slip.y * Math.exp(-dt / 0.05)) // 高度也釘住；剛觸地還差一點時往下落到底，之後不再浮起
+      slip.subVectors(nail, P)
       if (slip.length() > 0.12 * size) { slip.setLength(0.12 * size); nail.copy(P).add(slip) }
     }
     P.add(slip); W.set(0, 0, GRASP).applyMatrix4(staff.matrixWorld); aim.set(0, 0, 1).transformDirection(staff.matrixWorld); B.subVectors(W, P).normalize() // 杖身仍穿過掌心
