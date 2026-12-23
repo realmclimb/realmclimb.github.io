@@ -187,3 +187,9 @@ for(const entry of ['low','mid','high']){
   if(o.X===632)check(o.Y+o.length/2<=220.00001||o.Y-o.length/2>=235.99999,'dock gap')
  }
 }
+
+for(const file of ['model_versions','arrival_sizes']){
+ const bytes=readFileSync(new URL('../../render/'+file+'.json',import.meta.url))
+ const {createHash}=await import('node:crypto')
+ check(html.includes(file+'.json?v='+createHash('sha256').update(bytes).digest('hex').slice(0,10)),file+' stale manifest')
+}
