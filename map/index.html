@@ -14,7 +14,7 @@
 <script>
 // 同一份發行包供兩站使用。保留檔案所屬目錄，模組內相對 import 和 import.meta.url 才能照舊解析。
 const rcPages=/(^|\.)realmclimb\.pages\.dev$/.test(location.hostname)   /* 正式站與預覽站（preview.realmclimb.pages.dev）都走版本快取路徑 */
-const rcMusicVersions={"bgm/act2_east_misty_farmland_full.mp3":"780b3764249c6b1a","bgm/act2_ending_full.mp3":"952c7c13750f97f8","bgm/act2_sneak_lamp_tower_full.mp3":"207618758132f686","bgm/act2_storm_boss_full.mp3":"919dbcf36f3265e9","bgm/act2_water_gate_ancient_full.mp3":"8996c5b3a339c590","bgm/battle_fangs_in_the_grass_full.mp3":"5a94d08921816805","bgm/battle_steel_and_wildblood_full.mp3":"8340baa813cf0550","bgm/elite_night_hook_full.mp3":"50c9618abc230cea","bgm/ending_chapter_one_full.mp3":"480eb316da96b07e","bgm/laite_majestic_full.mp3":"3d2932bb8a64ad44","bgm/meadow_grassland_air_full.mp3":"9ac331f17366f248","bgm/salo_open_grassland_full.mp3":"73653aaac6fc40d1","bgm/title_theme_full.mp3":"39d674a532371680","bgm/town_ember_harbor_full.mp3":"d1a5d1af27b32f19"}
+const rcMusicVersions={"bgm/act2_east_misty_farmland_full.mp3":"780b3764249c6b1a","bgm/act2_ending_full.mp3":"952c7c13750f97f8","bgm/act2_sneak_lamp_tower_full.mp3":"207618758132f686","bgm/act2_storm_boss_full.mp3":"919dbcf36f3265e9","bgm/act2_water_gate_ancient_full.mp3":"8996c5b3a339c590","bgm/battle_fangs_in_the_grass_full.mp3":"5a94d08921816805","bgm/battle_steel_and_wildblood_full.mp3":"8340baa813cf0550","bgm/elite_night_hook_full.mp3":"50c9618abc230cea","bgm/ending_chapter_one_full.mp3":"480eb316da96b07e","bgm/laite_majestic_full.mp3":"3d2932bb8a64ad44","bgm/meadow_grassland_air_full.mp3":"9ac331f17366f248","bgm/salo_open_grassland_full.mp3":"73653aaac6fc40d1","bgm/title_theme_full.mp3":"39d674a532371680","bgm/town_ember_harbor_full.mp3":"d1a5d1af27b32f19","bgm/town_night_full.mp3":"6f1a9cda523c0344"}
 function rcVersioned(path){
  if(!rcPages)return path
  const hash=rcMusicVersions[path]
@@ -9728,7 +9728,7 @@ const VEIN_BOX=[[-.63,.6,-.55,.75,1.55,.45],[.15,-.8,-.5,1.45,.95,.65],[-1.6,-.8
 async function veinModels(n=0){try{
  const parts=(await Promise.all(['VN1n','VN1','VN1f','VN1on','VN1o','VN1of'].map(k=>loadGLB('m/'+k+'.json')))).map(gl=>{let me=null;gl.scene.updateMatrixWorld(true);gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});return{g:me.geometry,mat:me.material,loc:me.matrixWorld.clone()}});
  const {map,normalMap}=parts[0].mat;for(const t of[map,normalMap])if(t){t.encoding=THREE.LinearEncoding;t.needsUpdate=true}
- const rock=new THREE.MeshPhongMaterial({map,normalMap,vertexColors:true,specular:0,shininess:0}),iron=new THREE.MeshPhongMaterial({map,normalMap,vertexColors:true,specular:0x59606a,shininess:26});weatherFX?.ground(rock);
+ const rock=new THREE.MeshPhongMaterial({map,normalMap,vertexColors:true,specular:0,shininess:0}),iron=new THREE.MeshPhongMaterial({map,normalMap,vertexColors:true,specular:0x59606a,shininess:26});rock.color.setRGB(1.3,1.22,1.1);iron.color.setRGB(1.12,1.12,1.15);weatherFX?.ground(rock);
  const stack=(list,mat)=>{const L=new THREE.LOD();list.forEach((p,i)=>{const m=new THREE.Mesh(p.g,mat);m.matrixAutoUpdate=false;m.matrix.copy(p.loc);m.castShadow=i<2;m.receiveShadow=true;L.addLevel(m,[0,18,48][i])});return L};
  for(const o of VEINV){o.site.add(stack(parts.slice(0,3),rock));
   const seam=new THREE.Group(),set=stack(parts.slice(3),iron);seam.position.y=.65;set.position.y=-.65;seam.add(set);o.site.add(seam);   // 長回時從岩縫中間往外長
