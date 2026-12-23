@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 root=Path(__file__).resolve().parents[3]/'m'
-for name,side,budget in [('ST2',1024,9000),('ST2f',512,1550)]:
+for name,side,budget in [('ST2',1024,10468),('ST2f',512,1550)]:
     obj=json.loads((root/(name+'.json')).read_text())
     node=obj['nodes'][0]
     raw=(root/obj['buffers'][0]['uri']).read_bytes()

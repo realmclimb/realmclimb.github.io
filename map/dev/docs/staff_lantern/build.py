@@ -9,10 +9,13 @@ tau=2*pi
 S=1.9/976
 def make(name):
     far=name.endswith('f')
-    verts=[];faces=[];uvs=[];smooth=[]
+    verts=[];faces=[];uvs=[];smooth=[];rails=set()
     def skin(key,rings,vs,flat=False):
         # Cross sections proceed down the staff. Duplicate UV corners only.
         n=len(rings[0]);start=len(verts)
+        if key.startswith('rib'):
+            # Preserve the bevel boundaries but smooth the tangent down each rail.
+            rails.update((i,i+n) for i in range(start,start+n*(len(rings)-1)))
         for row in rings:verts.extend(row)
         x,y,X,Y=boxes[key]
         def uv(u,v):return ((x+(X-x)*u)/1024,1-(y+(Y-y)*v)/1024)
@@ -31,9 +34,9 @@ def make(name):
                 a=start+j*n+i;b=start+j*n+(i+1)%n
                 faces.append((mid,b,a) if j else (mid,a,b))
                 for k in (mid,*faces[-1][1:]):
-                    f=0 if k==mid else .12
+                    f=0 if k==mid else (.026 if key=="stud" else .12)
                     u=tau*(k-start)/n
-                    uvs.append(uv(.5+f*sin(u),(.13 if not j else .87)+f*cos(u)))
+                    uvs.append(uv(.5+f*sin(u),(.13 if not j else (.97 if key=="stud" else .87))+f*cos(u)))
                 smooth.append(False)
     def lathe(key,prof,n=24,m=8,keep=None,flat=False,phase=0,warp=None,transform=None):
         if far and keep:prof=[prof[i] for i in keep]
@@ -45,6 +48,13 @@ def make(name):
                 a=tau*i/n+phase
                 R=r+(warp(a,y) if warp else 0)
                 p=(R*sin(a),510-y,R*cos(a))
+                if key=='wood':
+                    # Shallow bends taper to zero at the collars, grip and ferrule.
+                    upper=y<500.1
+                    f=(y-298)/202 if upper else (y-627)/325
+                    dx=sin(pi*f)*(1.45*sin(tau*f-.9) if upper else 1.88*sin(tau*f+.7))
+                    dz=sin(pi*f)*1.3*cos(tau*f-.4)
+                    p=(p[0]+dx,p[1],p[2]+dz)
                 row.append(transform(*p) if transform else p)
             rings.append(row)
         v=[(y-prof[0][0])/(prof[-1][0]-prof[0][0]) for y,r in prof]
@@ -53,7 +63,9 @@ def make(name):
         skin(key,rings,v,flat)
     # Carved ash, slight longitudinal fluting without moving the grip axis.
     def flute(a,y):
-        return .47*sin(5*a+.019*y)+.28*cos(8*a-.01*y)+.19*sin(3*a+.08*y)
+        swell=sum(1.7*math.exp(-((y-at)/22)**2-((1-cos(a-tau*knot))/.14))
+                  for knot,at in [(.11,385),(.914,745),(.47,863)])
+        return swell+.47*sin(5*a+.019*y)+.28*cos(8*a-.01*y)+.19*sin(3*a+.08*y)
     for ys,rs,steps in [([298,355,423,500],[20.7,18.5,18.2,17.6],8),([627,725,831,952],[17.1,17.6,16.7,17.9],12)]:
         lathe('wood',[(y,np.interp(y,ys,rs)) for y in np.linspace(ys[0],ys[-1],3 if far else steps)],warp=flute)
     def grip(a,y):
@@ -67,27 +79,31 @@ def make(name):
     lathe('iron',[(280,22),(282,25),(284,26),(286,25.4),(296,25.4),(298,25.9),(301,24),(302,21)],keep=[0,2,5,7])
     lathe('neck',[(243,39),(249,39),(254,34),(260,29.8),(266,26.9),(274,24.4),(283,23)],28,8,[0,2,4,6])
     lathe('iron',[(222,43),(223,48),(225,50),(227,50),(229,49),(243,48.5),(245,49.5),(247,49),(249,46),(250,38)],32,12,[0,2,6,9])
-    lathe('brass',[(213,30),(214,34),(216,35),(220,35),(223.6,33)],24,10,[0,2,4])
+    lathe('socket',[(213,30),(214,34),(216,35),(220,35),(223.6,33)],24,10,[0,2,4])
     # Hammered bronze rivets with a dark flange.
     for k in range(8):
         a=k*tau/8
         def bolt(x,y,z):
             r=48-y
             return (x*cos(a)+r*sin(a),510-235.5+z,r*cos(a)-x*sin(a))
-        lathe('stud',[(508,6.5),(510,6.7),(511,6.3),(512,5.5),(513.5,4.7),(514.5,2.7)],8,5,[0,2,5],transform=bolt)
+        lathe('stud',[(508,6.5),(510,6.7),(511,6.3),(512,5.5),(513.5,4.3),(514.8,1.2)],12,5,[0,2,5],transform=bolt)
     for k in range(8 if not far else 0):
         a=k*tau/8
         def pin(x,y,z):
             r=25-y
             return (x*cos(a)+r*sin(a),219.5+z,r*cos(a)-x*sin(a))
-        lathe('stud',[(509,3.1),(510.6,3.3),(512,2.5),(513,1.4)],8,5,transform=pin)
+        lathe('stud',[(509,3.1),(510.6,3.3),(512,2.3),(513,.7)],10,5,transform=pin)
     # Prism facets stay hard around the hexagon and across the crown.
     lathe('gem',[(114,.65),(143,24.5),(211,24.5),(216,22)],6,6,flat=True,phase=-pi/2)
     # Cubic Bezier centreline with transverse bevels on all four corners.
     controls=[[(9,63),(15,90),(73,101),(73,154)],[(73,154),(73,186),(47,193),(42,227)]]
     curve=[]
     for seg,cp in enumerate(controls):
-        for t in np.linspace(0,1,(6-seg) if far else 13)[int(seg>0):]:
+        times=np.linspace(0,1,(6-seg) if far else (19-2*seg))
+        if not far:
+            # Concentrate sections on either side of the widest point.
+            times+=.18*times*(1-times)*(1 if not seg else -1)
+        for t in times[int(seg>0):]:
             A,B,C,D=np.array(cp);q=1-t
             R,y=q**3*A+3*t*q*q*B+3*t*t*q*C+t**3*D
             dr,dy=q*q*(B-A)+2*q*t*(C-B)+t*t*(D-C)
@@ -103,7 +119,7 @@ def make(name):
                 r=R+dz*f*cos(b);x=dx*f
                 row.append((r*sin(a)+x*cos(a),510-y+dz*f*sin(b),r*cos(a)-x*sin(a)))
             rings.append(row)
-        skin('rib' if k%2 else 'rib2',rings,[(y-63)/164 for R,y,b in curve],flat=True)
+        skin('rib' if k%2 else 'rib2',rings,[(y-63)/164 for R,y,b in curve],flat=False)
     lathe('iron',[(55,11),(58,13),(61,13),(62,14.7),(65,15),(67,13)],16,8,[0,3,5])
     lathe('tip',[(22,.8),(48,18),(51,18.7),(54,15.6),(58,12.3)],8,8,[0,2,4],True)
     mesh=bpy.data.meshes.new(name)
@@ -111,6 +127,9 @@ def make(name):
     mesh.update()
     assert not mesh.validate()
     mesh.polygons.foreach_set('use_smooth',np.array(smooth,bool))
+    for e in mesh.edges:
+        if tuple(sorted(e.vertices)) in rails:e.use_edge_sharp=True
+    mesh.update()
     layer=mesh.uv_layers.new()
     layer.data.foreach_set('uv',np.asarray(uvs,'f').ravel())
     print(name,len(verts),len(faces),flush=True)
@@ -131,7 +150,7 @@ def pack(name,mesh):
     center=np.zeros(3)
     scale=np.ptp(pos,axis=0).max()/65534
     pos=np.rint((pos-center)/scale).astype('<i2')
-    assert len(mesh.polygons)<=(1550 if name.endswith('f') else 9000)
+    assert len(mesh.polygons)<=(1550 if name.endswith('f') else 10468)
     pad=lambda x:np.pad(x,((0,0),(0,1)))
     data=bytearray();views=[];acc=[]
     def add(buf,ctype,typ,norm=False):

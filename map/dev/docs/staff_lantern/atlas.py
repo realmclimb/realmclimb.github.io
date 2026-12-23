@@ -8,7 +8,7 @@ out=Path(__file__).resolve().parents[3]/'m'
 boxes=dict(wood=(12,12,228,1012),iron=(250,12,1012,104),neck=(250,124,1012,204),
  gold=(250,224,1012,294),brass=(250,314,1012,370),wrap=(250,390,556,674),
  gem=(250,696,556,1012),rib=(580,390,730,1012),tip=(752,390,1012,534),
- stud=(752,558,1012,636),rib2=(752,660,900,1012))
+ stud=(752,558,1012,636),rib2=(752,660,900,1012),socket=(922,660,1012,784))
 if __name__=='__main__':
     src=np.asarray(Image.open(sys.argv[1]).convert('RGB'),float)
     tex=np.full((1024,1024,3),95.)
@@ -44,6 +44,12 @@ if __name__=='__main__':
             ridges=noise(1.5,22)*6+noise(.6,8)*4+grain*1.7
             col+=rgb(ridges+4*brush-24*(bump(v/.024)+bump((v-1)/.018)))
             col=col*.89+rgb(4*noise(.7,18))
+            # Elliptical knots at the two local swells in the turned timber.
+            for knot,at in [(.11,.389*87/202),(.914,.415+.585*118/325),(.47,.415+.585*236/325)]:
+                du=(u-knot+.5)%1-.5
+                dv=v-at
+                rr=np.hypot((du+.19*dv)/.05,dv/.026)
+                col+=rgb(12*bump((rr-1.35)/.18)-22*bump((rr-1)/.135)-43*bump(rr/.53))
             rel=(col.mean(2)-gaussian_filter(col.mean(2),4))*.022
         elif name=='gem':
             # Map the six facets individually, including their point, without importing the ink border.
@@ -71,49 +77,84 @@ if __name__=='__main__':
             col=rgb(.92+.12*np.cos(t*2+v*12))*gaussian_filter(base,(3,3,0))
             col+=rgb(3*grain+2*fleck+4*brush-32*(1-fold)+10*bump((p-.085)/.045)+8*bump((q-.08)/.047))
             rel=fold*1.7+.084*grain+.055*fleck
-        elif name.startswith('rib'):
-            y=71+150*v
-            r=np.interp(y,[71,82,95,110,125,140,155,170,185,200,214,221],[11,20,36,54,65,71,73,71,64,53,46,44])
-            # Interior of a forged bow. Keep the longitudinal marks, clear the contour.
-            x=769.5-r+2.35*np.sin(t)
-            base=pick(x,y)
-            ok=(base.mean(2)>42)&(base.mean(2)<173)
-            col=np.where(rgb(ok),base,[89,82,76])
-            col=gaussian_filter(col,(1.4,1,0))
-            light=12*np.cos(2*t)+8*np.cos(t+.6)+3*brush+4*grain+2*fleck
-            col=.5*col+.5*np.array([93,86,82])+rgb(light+16*bump((v-.31)/.23))
-            col+=rgb(np.maximum(0,-np.cos(t))**3*bump((v-.70)/.27))*[49,24,3]
-            # Forge bevels. Long, interrupted glints sit along the rolled edges.
-            edge=np.minimum.reduce([abs(u-z) for z in [.02,.11,.38,.62,.87,.98]])
-            col=col*.77+rgb(52*bump(edge/.023)*(1+.13*brush)+6*brush-19*bump((v-.95)/.06))
-            rel=grain*.065+brush*.1
         else:
-            # Reference strips chosen inside the painted face of each material.
-            x,y,dx,dy=dict(iron=(751,235,8,6),neck=(761,266,4,9),gold=(767,502,13,5),
-                brass=(771,973,16,8),stud=(769,234,3,3),tip=(769,44,8,3))[name]
-            a=t*(5 if name!='tip' else 4)+.35*np.sin(3*t)+v*.42
-            col=pick(x+dx*np.sin(a),y+(v*2-1)*dy)
-            col=.54*col+.46*col.mean((0,1))
-            shine=6*brush+4*grain+3*fleck+10*np.cos(t*4+v*.55)
-            if name=='neck':
-                col*=.91
-                motif=np.abs((u*10+.5)%1-.5)*4+abs(v-.61)*5
-                col+=rgb(bump(motif**2)*.68)*[118,79,38]
-            if name=='stud':col*=.89
-            if name in ('iron','tip'):col*=.71
-            if name=='tip':col+=rgb(32*bump(np.sin(4*t)/.16))
-            if name=='iron':
-                col+=rgb(40*bump((v-.824)/.041)-23*bump((v-.255)/.048)-16*bump((v-.71)/.03))
-            if name=='stud':col+=rgb(34*bump((v-.72)/.22)-31*bump((v-.35)/.09))
-            if name in ('brass','gold'):
-                col=.23*col+.77*col.mean((0,1))
-                shine+=17*np.sin(t*2+np.sin(t*3)+.6*v)-10*np.cos(t*4+v*.55)
-                shine+=12*noise(9,4)-23*bump((v-.84)/.065)
-                if name=='brass':shine+=19*bump((v-.34)/.055)-28*bump((v-.24)/.035)
-                else:shine+=27*bump((v-.19)/.08)
-            shine+=30*bump((v-.12)/.066)-24*bump((v-.94)/.094)
-            col+=rgb(shine)
-            rel=grain*.09+brush*.17+fleck*.038
+            # Sample broad regions only. No paint from the dark contour or neighboring parts.
+            def swatch(x,y):
+                return np.median(src[y-1:y+2,x-1:x+2],axis=(0,1))
+            def palette(coords,light):
+                table=np.array([swatch(*xy) for xy in coords])
+                return np.stack([np.interp(light,np.linspace(0,1,len(c)),c) for c in table.T],-1)
+            def band(f,width):return np.clip(1-abs(f)/width,0,1)
+            def spot(a,width):
+                return bump(2*np.sin((t-a)/2)/width)
+            rel=0*u
+            if name in ('brass','gold','socket','stud'):
+                gold=[(782,985),(782,954),(758,502),(770,502),(770,968)]
+                # Broad sky reflection, a warm return from below and a soft horizon.
+                lit=.21+.18*np.cos(2*t+.68)+.28*spot(-.31,.53)+.19*spot(2.7,.58)
+                if name=='brass':
+                    level=.21+.43*lit+.15*np.cos(t-.14)
+                    level+=.46*spot(-.16,.58)*bump((v-.436+.048*np.sin(t))/.175)
+                    level+=.30*spot(2.9,.72)*bump((v-.49)/.18)
+                    level-=.26*np.clip((v-.52-.047*np.cos(4*t))/.19,0,1)
+                    level+=.28*bump((v-.84)/.073)*spot(1.08,.49)
+                    level=np.where(v<.27,lit+.16,level)
+                    shine=62*band(v-.075,.026)+59*band(v-.323,.035)-47*bump((v-.253)/.036)
+                    shine+=43*spot(-.14,.30)*band(v-.442+.043*np.sin(t),.095)
+                elif name=='stud':
+                    level=.065+.36*v+.17*np.cos(t-.83)
+                    shine=55*spot(.86,.71)*bump((v-.76)/.15)-54*bump((v-.34)/.15)
+                else:
+                    level=lit+.13+.12*np.cos(v*3.1)
+                    level+=.14*spot(-.25,.3)*np.clip((.7-v)*5,0,1)
+                    shine=59*band(v-.158,.062)+35*band(v-.825,.048)-24*bump((v-.95)/.059)
+                    if name=='socket':
+                        level*=.78
+                        shine+=20*bump((v-.18)/.13)
+                col=palette(gold,level)+rgb(shine)
+                # Only a few short hairline nicks on each piece.
+                for a,b in [(.94,.39),(.18,.59),(.6,.32),(.43,.68)]:
+                    mark=band((u-a)*5+.4*(v-b),.009)*band(v-b,.078)
+                    col-=rgb(34*mark);rel-=.2*mark
+            else:
+                iron=[(786,265),(782,265),(758,265),(752,235),(758,235)]
+                if name.startswith('rib'):
+                    # Eight faces around the chamfered section. The two maps differ
+                    # in the position of reflected light along the bow, not in the edges.
+                    q=u*8
+                    face=q.astype(int)
+                    f=q-face
+                    bright=bump((v-(.33 if name=='rib' else .39))/.23)
+                    level=np.array([.48,.76,.23,.32,.26,.48,.42,.74])[face]
+                    level+=.22*bright-.19*v+.06*(f-.5)
+                    shine=45*band(np.minimum(f,1-f),.085)*(.45+.55*bright)
+                    shine+=27*band(f-.51,.41)*np.isin(face,[1,7])*bright
+                    # Long tapered strokes along the ridge catch the rim light.
+                    stripe=band(f-.22-.35*v,.057)
+                    shine+=stripe*(58*band(v-.32,.20)+35*band(v-.63,.095))
+                    shine+=10*band(f-.66+.29*v,.14)*band(v-.52,.42)
+                    shine-=30*(bump(v/.08)+bump((v-1)/.056))
+                    col=palette(iron,level)+rgb(shine)
+                    col+=rgb((face==4)*bump((v-.68)/.23))*[47,22,4]
+                else:
+                    level=.32+.18*np.cos(2*t+.95)+.27*spot(-.35,.36)+.19*spot(2.9,.52)
+                    if name=='iron':
+                        shine=55*band(v-.14,.07)+43*band(v-.84,.04)
+                        shine-=21*band(v-.23,.053)+25*band(v-.93,.062)
+                        level+=.06*np.cos(v*np.pi)
+                    elif name=='neck':
+                        level=.76*level+.15*v
+                        shine=-36*bump((v-.17)/.18)-13*bump((v-.98)/.09)
+                        motif=np.abs((u*10+.5)%1-.5)*6+abs(v-.61)*6
+                        shine+=48*np.clip((1-motif)*3,0,1)
+                    else:
+                        level+=.15*np.cos(t*8)-.26*(v>.77)
+                        shine=49*band(np.sin(4*t),.12)+38*band(v-.76,.032)
+                    col=palette(iron,level)+rgb(shine)
+                    if name=='iron':
+                        col+=rgb(33*band(v-.21,.017)*spot(-.29,.83)+19*band(v-.77,.023)*spot(2.63,.65))
+                    if name=='neck':
+                        col+=rgb(np.clip((1-motif)*3,0,1))*[33,15,0]
         gy,gx=np.gradient(rel);gx[:,0]=gx[:,-1]=(gx[:,0]+gx[:,-1])/2
         n=np.stack([-gx,gy,np.ones_like(gx)],-1)
         n=127.5+127.5*n/np.linalg.norm(n,axis=-1,keepdims=True)
