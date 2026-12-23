@@ -62,10 +62,10 @@ export async function measure(w, { box = [0, 0, 1200, 1100], nodes, tile = 150, 
   return { into, gap }
 }
 
-// 同一件東西、三公尺內的算同一處，只留最糟的一點
+// 同一件東西、附近的算同一處，只留最糟的一點；膝下和腰上分開算
 export function worst(list, r = 3) {
   const out = []
-  for (const p of list.sort((a, b) => b.v - a.v)) if (!out.some(q => q.key === p.key && Math.hypot(q.x - p.x, q.y - p.y) < r)) out.push(p)
+  for (const p of list.sort((a, b) => b.v - a.v)) if (!out.some(q => q.key === p.key && !q.low === !p.low && Math.hypot(q.x - p.x, q.y - p.y) < r)) out.push(p)
   return out
 }
 export function table({ into, gap }) {
