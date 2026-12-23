@@ -137,7 +137,8 @@ def shoot(kit, key, clip, F0, base):
         p, A, up, w, e_ = spot(i); g = hand_goal(F[i], p, A, up, e_, max(.05, w))
         if sec[i] > rel: b = kit.hang(F[i], 'trial-bag'); g.caps = arr(np.vstack((g.caps, [[*(b[:3, 3] - b[:3, 1] * .28), *(b[:3, 3] + b[:3, 1] * .24), .075]]))); g.fore(6, .045, 7)      # 前臂不穿過箭袋
         return g
-    R_, f = trail(kit, F, 'R', right, RARM, limit={**SHO, **WRIST}, keep=.015); R_ = flat(F, R_, 'R', kit.sex, 9, False, WRIST); print(key, '左手誤差', max(e), '右手誤差', max(f), '拉距', round(float(np.linalg.norm(T[ir][2][:3, 3] - Nr)), 2)); out = []
+    R_, f = trail(kit, F, 'R', right, RARM, limit={**SHO, **WRIST}, keep=.015); R_ = flat(F, R_, 'R', kit.sex, 9, False, WRIST); free = [bump(t, rel + .04, rel + .12, back - .08, back) for t in sec]; M_ = mind_bag(kit, F, R_); R_ = flat(F, [blendarm(W, a_, b_, f_, 'R', kit.sex) if f_ > 0 else a_ for W, a_, b_, f_ in zip(F, R_, M_, free)], 'R', kit.sex, 2, False, WRIST)      # 前臂再讓開箭袋一次
+    print(key, '左手誤差', max(e), '右手誤差', max(f), '拉距', round(float(np.linalg.norm(T[ir][2][:3, 3] - Nr)), 2)); out = []
     fly = None
     for i, W in enumerate(F):
         t = sec[i]; q = {'L': L_[i], 'R': R_[i]}; w = put(W, q, kit.sex); a = None; on = False; c = .86
@@ -155,11 +156,12 @@ HIT_AT = {k: HIT[k] for k in SWAT}
 SWAT_KEYS = lambda h: [(0, (.06, -.2, .3), (-.3, .75, .55), (.3, -.2, 1)), (h * .55, (-.1, -.12, .3), (-.75, .35, .5), (.6, 0, .8)), (h, (.16, -.1, .4), (.1, .35, .93), (1, 0, -.1)), (min(.97, h + .25), (.36, -.12, .22), (.75, .45, .45), (.6, -.1, -.7)), (1, (.35, -.08, .2), (.7, .6, .4), (.6, -.1, -.7))]
 GUARD = [(0, (.04, -.09, .41), (-.75, .64, .06), (.05, 0, 1)), (1, (.04, -.09, .41), (-.75, .64, .06), (.05, 0, 1))]
 HOLD_ = [(0, (.27, -.28, .16), (-.1, .72, .68), (.15, -.65, .72)), (1, (.27, -.28, .16), (-.1, .72, .68), (.15, -.65, .72))]
+HURT = [(u, (.33, -.25, .19), (.12, .7, .7), (.2, -.62, .75)) for u in (0, 1)]      # 受擊彎腰時弓離身體遠一點
 TUCK = [HOLD_[0], (.13, (.16, .1, .33), (-.82, -.41, .41), (.53, -.23, .82)), (1, (.16, .1, .33), (-.82, -.41, .41), (.53, -.23, .82))]      # 起身時腿還彎著，弓留在身前，等接到下一個動作才放下。翻滾：弓橫抱在臉前，整圈不碰地、不碰膝蓋
 
 
 def other(kit, key, clip, F, base):
-    n = len(F) - 1; loop = clip in LOOP; h = HIT.get(clip, 0) / kit.clips.dur(clip); keys = SWAT_KEYS(h) if clip in SWAT else GUARD if 'Block' in clip else TUCK if clip == 'Dodge_Forward' else HOLD_
+    n = len(F) - 1; loop = clip in LOOP; h = HIT.get(clip, 0) / kit.clips.dur(clip); keys = SWAT_KEYS(h) if clip in SWAT else GUARD if 'Block' in clip else TUCK if clip == 'Dodge_Forward' else HURT if 'Hit' in clip else HOLD_
     with Frame(clip) as turn:
         base = [angles(W, kit.sex) for W in F]
         def frame(i):

@@ -8,13 +8,13 @@ const SWING = 14, JOIN = 0.14, DRAG = 0.18, MEET = 0.5 // 左手握上杖、右�
 // 武器的取樣點（武器座標，公尺）：量它離大腿、小腿多遠用
 const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n))
 const SHAPE = {
-  sword: span(0.1, 0.75, 13, (z) => [0, 0, z, 0.026]),
+  sword: [...span(0.12, 0.7, 10, (z) => [0.022, 0, z, 0.016]), ...span(0.12, 0.7, 10, (z) => [-0.022, 0, z, 0.016]), [0, 0, 0.76, 0.012], [0.1, 0, 0.1, 0.03], [-0.1, 0, 0.1, 0.03]],
   shield: [-0.1, 0.08].flatMap((x) => [-0.1, 0, 0.1].map((y) => [x, y, -0.105, 0.022])), // 盾背皮件；盾板另外算（見 plate）
   staff: [...span(-0.55, 0.5, 21, (z) => [0, 0, z, 0.024]), [0, 0, 0.6, 0.06], [0, 0, 0.7, 0.06]],
   arrow: span(0, 0.56, 10, (z) => [0, 0, z, 0.01]),
   bow: [...span(-0.55, 0.55, 20, (y) => [0, y, -0.627 * y * y, 0.024]), ...span(0, 0.38, 6, (z) => [0.036 + 0.1 * z, 0.062 + 0.2 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
-const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.215, SLEEVE = 0.055, ASIDE = 0.45, HASTE = 30 // 大腿、小腿、腰的半徑（公尺）、頭、最多轉開幾弧度、每秒轉幾弧度
+const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.215, SLEEVE = 0.055, BOOT = 0.085, PELVIS = 0.115, CHEST = 0.12, ASIDE = 0.45, HASTE = 30 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、每秒轉幾弧度
 const TAIL = -0.566, GRASP = 0.23, PLANT = [0.25, 0.58] // 杖尾、拄杖時掌心在杖上的位置；走路時杖尾著地的時段（plan_st.py 的 planted）
 const within = (list, key, row) => (list?.[key] || []).some(([a, b]) => row >= a && row <= b)
 export function holding(T, clip, arms, chest, gear, bones = {}) {
@@ -48,7 +48,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     hand.quaternion.copy(fore.getWorldQuaternion(par).invert().multiply(qh)); hand.updateWorldMatrix(false, true)
   }
   // 手上的武器讓開兩腿：整條手臂連武器一起繞肩膀轉開一點，手肘、手腕、握法都不變
-  const legs = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], THIGH], [bones[s + 'Leg'], bones[s + 'Foot'], CALF]]).concat([[bones.Hips, bones.Spine1, WAIST], [bones.Head, bones.Head, SKULL], [bones.LeftForeArm, bones.LeftHand, SLEEVE]]).filter((l) => l[0] && l[1]).map(([a, b, r]) => ({ a, b, r, leg: r === THIGH || r === CALF, skip: gear.map((_, i) => !(r === WAIST ? /arrow|staff/ : r === SKULL ? /staff|sword|bow/ : r === SLEEVE ? /arrow/ : /./).test(clip.gear[i])), A: V(), D: V(), dd: 1 }))
+  const legs = ['Left', 'Right'].flatMap((s) => [[bones[s + 'UpLeg'], bones[s + 'Leg'], THIGH], [bones[s + 'Leg'], bones[s + 'Foot'], CALF], [bones[s + 'Foot'], bones[s + 'ToeBase'], BOOT]]).concat([[bones.Hips, bones.Spine1, WAIST], [bones.Head, bones.Head, SKULL], [bones.LeftForeArm, bones.LeftHand, SLEEVE], [bones.LeftUpLeg, bones.RightUpLeg, PELVIS], [bones.Spine1, bones.Neck, CHEST]]).filter((l) => l[0] && l[1]).map(([a, b, r]) => ({ a, b, r, leg: r === THIGH || r === CALF, skip: gear.map((_, i) => !(r === WAIST ? /arrow|staff|sword|shield/ : r === PELVIS ? /sword|bow|staff|arrow/ : r === CHEST ? /staff|sword|arrow/ : r === SKULL ? /staff|sword|bow/ : r === SLEEVE ? /arrow/ : r === BOOT ? /sword|bow|staff/ : /./).test(clip.gear[i])), A: V(), D: V(), dd: 1 }))
   const solid = gear.map((g, i) => (SHAPE[clip.gear[i]] || []).map(([x, y, z, r]) => ({ at: V().set(x, y, z), w: V(), r }))), aside = gear.map(Q), want = Q(), step = V(), rel = gear.map(M), none = Q()
   function clear(dt) {
     let moved = false, ready = false
@@ -162,7 +162,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       reach(4, hook, outside(aim), 1); moved = true
     }
     const on = nock && tug >= MEET
-    shaft.o.visible = show && (!nock || tug >= MEET || drawn) // 手上本來沒箭：手到了弦上箭才出現，不會橫著掃過腰
+    shaft.o.visible = show && (drawn || (nock ? tug >= 0.72 : k > 0.7)) // 手上本來沒箭：手到了弦上箭才出現，不會橫著掃過腰
     drawn = shaft.o.visible
     if (nock) {
       inv.copy(chest.matrixWorld).invert()
