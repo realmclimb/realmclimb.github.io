@@ -24,11 +24,14 @@ function fixture(fault=-1){
  const scene={add(o){live.add(o);if(o.index===fault)throw Error('attach')},remove(o){live.delete(o)}}
  const VEINV=Array.from({length:7},(_,i)=>{
   const site=new Node(),ore=new Node(),root=new Node();root.add(ore);live.add(root);site.index=i
+  const fallback=new Mesh({dispose(){events.push('geo'+i)}},{dispose(){events.push('shared')}})
+  root.add(fallback);ore.add(new Mesh(fallback.geometry,fallback.material))
   return {v:{id:i},root,ore,site,grow:1,ready:true}
  })
  const asset=async file=>({ok:true,json:async()=>({images:[{uri:'VN1_0.jpg'},{uri:'VN1_n.jpg'}],textures:[{source:0},{source:1}],materials:[{pbrMetallicRoughness:{baseColorTexture:{index:0}},normalTexture:{index:1}}]})})
  const parseModel=async(doc,path)=>{
-  const [map,normalMap]=doc.images;files.push([map.uri,normalMap.uri])
+  const [map,normalMap]=doc.images;
+  if(fault===-2&&map.uri==='VN1of_0.jpg')throw Error('bin missing');files.push([map.uri,normalMap.uri])
   const m=new Mesh({boundingBox:{getCenter(v){v.y=.375;return v}},computeBoundingBox(){},dispose(){}},{map,normalMap});return {scene:m}
  }
  const loadGLB=async file=>parseModel(await (await asset(file)).json(),'m/')
@@ -103,3 +106,12 @@ frame(40,1,true);frame(48,1,false);frame(51,1,false);frame(52,2,false)
 frame(45,2,false);frame(44,1,false);frame(38,1,true)
 frame(80,1,false);frame(80,2,false)
 frame(9,0,false);frame(9,0,true)
+
+check(f.events.filter(e=>typeof e==='string').length===7&&!f.events.includes('shared'),'release unique geometry only')
+for(const index of [-2,0,3,6]){
+ const partial=fixture(index),original=[...partial.live]
+ await partial.run()
+ check(partial.live.size===7&&original.every(o=>partial.live.has(o)),'partial scene '+index)
+ check(partial.VEINV.every((o,i)=>o.root===original[i]&&!o.view&&!o.site.children.length),'rollback '+index)
+ check(!partial.events.some(e=>typeof e==='string'),'fallback geometry released')
+}

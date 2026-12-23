@@ -9873,8 +9873,11 @@ function veinBuild(v,i){const R=veinRnd(9173+i*7919),g=gridH(v.X,v.Y),f=v.face,e
  const size=.86+R()*.1,turn=Math.PI-f+Math.PI+(R()-.5)*.35,lean=-Math.atan(drop)*.85,site=new THREE.Group();site.position.copy(E(v.X,v.Y,g-.05));site.rotation.order='YXZ';site.rotation.y=turn;site.rotation.x=lean;site.scale.setScalar(size);site.updateMatrixWorld(true);
  for(const box of veinBounds(site,turn,VEIN_BOX))addCol(box);
  const o={v,root,ore,site,oreBoxes:veinBounds(site,turn,ORE_BOX),grow:1,txt:'',near:false};VEINV.push(o);scene.add(root);return o}
-async function veinModels(n=0){try{
- const parts=await Promise.all(['VN1n','VN1','VN1f','VN1on','VN1o','VN1of'].map((k,i)=>gate(async()=>{
+async function veinModels(n=0){
+ if(VEINV.length!==7||VEINV.some(o=>o.view))return;
+ const owned=new Set();
+ try{
+ const loaded=await Promise.allSettled(['VN1n','VN1','VN1f','VN1on','VN1o','VN1of'].map((k,i)=>gate(async()=>{
   const file='m/'+k+'.json',res=await asset(file);
   if(!res.ok)throw Error(file+' '+res.status);
   const doc=await res.json(),src=doc.materials[0];
@@ -9883,33 +9886,56 @@ async function veinModels(n=0){try{
   doc.images[doc.textures[src.normalTexture.index].source].uri=k+'_n.jpg';
   const gl=await parseModel(doc,'m/');gl.scene.updateMatrixWorld(true);
   let me;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});
+  owned.add(me.geometry);
   const {map,normalMap}=me.material;
   if(!map||!normalMap)throw Error(k+' 缺貼圖');
   for(const t of [map,normalMap]){t.encoding=THREE.LinearEncoding;t.needsUpdate=true}
   const mat=new THREE.MeshPhongMaterial({map,normalMap,specular:i<3?0:0x59606a,shininess:i<3?0:26});
-  mat.normalScale.set(1,1);
+  owned.add(mat);mat.normalScale.set(1,1);
   if(i<3)weatherFX?.ground(mat);
   return {g:me.geometry,mat,loc:me.matrixWorld.clone()}
  },'m/'+k)));
- for(const o of VEINV){
-  const {seam,view}=veinStack(o,parts);
-  o.view=view;scene.remove(o.root);o.root=o.site;o.ore=seam;scene.add(o.site)
+ const failure=loaded.find(r=>r.status==='rejected');
+ if(failure)throw failure.reason;
+ if(VEINV.length!==7||VEINV.some(o=>o.view))throw Error('礦點已更新');
+ const parts=loaded.map(r=>r.value),simple=new Set();
+ for(const o of VEINV)o.root.traverse(m=>{if(m.isMesh)simple.add(m.geometry)});
+ // 先在場景外組好七座，直到全部加入成功才改採礦狀態持有的參照。
+ const staged=VEINV.map(o=>({o,...veinStack(o,parts)}));
+ try{
+  for(const {o,group} of staged){o.site.add(group);scene.add(o.site)}
+  for(const {o} of staged)scene.remove(o.root)
+ }catch(e){
+  for(const {o,group} of staged){
+   scene.remove(o.site);o.site.remove(group);
+   if(o.root.parent!==scene)scene.add(o.root)
+  }
+  throw e
  }
- console.log('vein models ok')}catch(e){console.log('vein models fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>veinModels(n+1),5000)}}
+ for(const {o,seam,view} of staged){o.root=o.site;o.ore=seam;o.view=view}
+ owned.clear();
+ for(const g of simple)g.dispose();
+ console.log('vein models ok')
+ }catch(e){
+  for(const resource of owned)resource.dispose();
+  console.log('vein models fail',e.message);
+  if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>veinModels(n+1),5000)
+ }
+}
 // r128 的兩個 LOD 各算一次會隨礦粒縮放改變距離；改由同一個岩體中心選兩份網格。
 function veinStack(o,parts){
  const stack=(group,offset)=>parts.slice(offset,offset+3).map(p=>{
   const m=new THREE.Mesh(p.g,p.mat);m.matrixAutoUpdate=false;m.matrix.copy(p.loc);
   m.receiveShadow=true;group.add(m);return m
  });
- const seam=new THREE.Group(),set=new THREE.Group();
- seam.position.y=.65;set.position.y=-.65;seam.add(set);o.site.add(seam);
- const rock=stack(o.site,0),iron=stack(set,3);
+ const group=new THREE.Group(),seam=new THREE.Group(),set=new THREE.Group();
+ seam.position.y=.65;set.position.y=-.65;seam.add(set);group.add(seam);
+ const rock=stack(group,0),iron=stack(set,3);
  const {g,loc}=parts[0];if(!g.boundingBox)g.computeBoundingBox();
  const center=g.boundingBox.getCenter(new THREE.Vector3()).applyMatrix4(loc).applyMatrix4(o.site.matrixWorld);
  const view={rock,iron,center,level:-1,shadow:false};
  veinPaint(seam,o.grow);veinView({view});
- return {seam,view}
+ return {group,seam,view}
 }
 function veinView(o){
  const v=o.view;if(!v)return;
