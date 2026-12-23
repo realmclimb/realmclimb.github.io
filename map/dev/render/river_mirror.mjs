@@ -68,7 +68,9 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
   if(same>0.){
    float d=length(cameraPosition-vW),slant=1.-max(0.,normalize(cameraPosition-vW).y);
    vec4 q=planeVP*vec4(vW.x,planeAt.x,vW.z,1.);
-   vec2 at=q.xy/q.w+N.xz*vec2(.045,.10)*(.35+.65*smoothstep(1.,14.,d));
+   vec2 at=q.xy/q.w,room=min(at,1.-at);
+   // 靠近倒影圖邊緣時不再推移，否則取到圖外，畫面下緣會拉出一條條直紋
+   at+=N.xz*vec2(.045,.10)*(.35+.65*smoothstep(1.,14.,d))*smoothstep(0.,.09,min(room.x,room.y));
    vec3 c=texture2D(planeMap,clamp(at,.002,.998)).rgb;
    // 遠處的波紋一格像素蓋好幾道，上下拉開多取兩點，倒影自然變長變柔
    vec2 soft=vec2(0.,.0016+.010*smoothstep(20.,120.,d));

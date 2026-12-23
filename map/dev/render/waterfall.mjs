@@ -245,10 +245,12 @@ void main(){
   pan.rotation.y = turn
   const spread = foam.attributes.position
   function settle() {
+    // 白沫只鋪在池面：瀑布那一段的水面是陡的，跟著貼上去會變成一片片白斑黏在兩旁岩壁
+    const pool = waterAt(pan.position.x + 2 * Math.sin(turn) + 600, 550 - (pan.position.z + 2 * Math.cos(turn)))
     for (let i = 0; i < spread.count; i++) {
       const x = spread.getX(i), z = spread.getZ(i), X = pan.position.x + x * Math.cos(turn) + z * Math.sin(turn), Z = pan.position.z - x * Math.sin(turn) + z * Math.cos(turn)
       const h = waterAt(X + 600, 550 - Z)
-      spread.setY(i, h > -100 ? h + 0.035 : 0)
+      spread.setY(i, h > -100 ? Math.min(h, pool > -100 ? pool + 0.7 : h) + 0.035 : 0)
     }
     spread.needsUpdate = true
   }
