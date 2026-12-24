@@ -110,3 +110,56 @@ test('石基三級沿用 WL1 標準材質，保留獨立色圖、頂點色與原
  assert.equal(wall.map.name,'WL1f_0.jpg')
  assert.equal(wall.vertexColors,undefined)
 })
+
+const towerGround=JSON.parse(read('dev/tools/dry_base/tower_ground.json'))
+const towerCode=html.slice(html.indexOf('const dryTowerSites='),html.indexOf('async function towerModels()'))
+test('塔基位置對應地表樣本，九個網格皆在碰撞內，頂端嵌塔、底部埋地',()=>{
+ const doc=JSON.parse(asset('m/DryTower.json'))
+ const bytes=asset('m/DryTower.bin')
+ assert.equal(bytes.length,doc.buffers[0].byteLength)
+ const sites=Function(towerCode+';return dryTowerSites')()
+ assert.deepEqual(sites,[[490,257],[490,233],[552,172]])
+ assert.deepEqual(sites,towerGround.map(([x,y])=>[x,y]))
+ for(const [i,[,,...sides]] of towerGround.entries()){
+  let last=Infinity
+  for(let k=0;k<3;k++){
+   const n=doc.nodes.find(o=>o.name==='Tower'+i+'L'+k)
+   const p=doc.meshes[n.mesh].primitives[0]
+   const a=doc.accessors[p.attributes.POSITION]
+   for(const attr of ['NORMAL','TEXCOORD_0','COLOR_0'])assert.equal(doc.accessors[p.attributes[attr]].count,a.count)
+   for(const axis of [0,2]){
+    assert.ok(a.max[axis]<=4.42&&a.min[axis]>=-4.42)
+    assert.ok(a.max[axis]>4.2&&a.min[axis]<-4.2)
+   }
+   assert.ok(a.max[1]>.12&&a.min[1]+6.11<Math.min(...sides.flat())-.5)
+   const tris=doc.accessors[p.indices].count/3
+   assert.ok(tris>0&&tris<last)
+   last=tris
+  }
+ }
+})
+
+test('塔基與旱牆共用材質，缺材質或缺一級都保留原盒',async()=>{
+ for(const missing of ['material','Tower0L2','']){
+  const mat={},base={},dry=new Map([[0,base]]),events=[]
+  const THREE={
+   LOD:class{
+    position={copy:v=>this.xyz=v}
+    levels=[]
+    addLevel(m,d){this.levels.push([m.material,d])}
+    update(){}
+   },
+   Mesh:class{constructor(g,m){this.material=m}}
+  }
+  const ctx={THREE,TOWERM:{dry},WALLM:{dryReady:Promise.resolve(missing==='material'?null:mat)},
+   camera:{},E:(...v)=>v,scene:{add:m=>events.push(m),remove:m=>events.push(m)},console:{warn(){}},
+   loadGLB:async()=>({scene:{getObjectByName:n=>n===missing?null:{geometry:{attributes:{uv:{},color:{}}}}}})}
+  await Function(...Object.keys(ctx),towerCode+';return dryTowerModels')(...Object.values(ctx))()
+  assert.equal(events.length,missing?0:2)
+  if(!missing){
+   assert.equal(events[1],base)
+   assert.deepEqual(events[0].xyz,[490,257,6.11])
+   assert.deepEqual(events[0].levels.map(([m,d])=>m===mat&&d),[0,40,115])
+  }
+ }
+})

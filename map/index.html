@@ -8155,19 +8155,45 @@ async function quayModels(){
 }
 // 12-13 城牆角塔模型 TW1（美術第三件）：12 座（4 城角＋4 城門兩側），放大 8.16 倍（塔身寬 8 m、全高 15.5 m），腰線剛好對齊城牆壓頂石（離地 6.4 m）。
 //   同樣三級各一個 InstancedMesh；地面比塔底低的地方補石砌基礎。模型載好才藏程式塔（方塊＋屋頂）。
+const dryTowerSites=[[490,257],[490,233],[552,172]];
+async function dryTowerModels(){
+ const parts=TOWERM?.dry;
+ if(!parts?.size)return;
+ try{
+  const mat=await WALLM?.dryReady;
+  if(!mat)return;
+  const {scene:root}=await loadGLB('m/DryTower.json');
+  for(const [i,base] of parts){
+   const [x,y]=dryTowerSites[i];
+   const lod=new THREE.LOD();lod.name='DryTower'+i;lod.position.copy(E(x,y,6.11));
+   for(const [k,d] of [0,40,115].entries()){
+    const g=root.getObjectByName('Tower'+i+'L'+k)?.geometry;
+    if(!g?.attributes.color||!g.attributes.uv)throw Error('缺少塔基分級');
+    const m=new THREE.Mesh(g,mat);m.castShadow=k<2;m.receiveShadow=true;lod.addLevel(m,d)
+   }
+   lod.update(camera);scene.add(lod);scene.remove(base)
+  }
+ }catch(e){console.warn('保留未替換的旱側塔基',e.message)}
+ finally{parts.clear()}
+}
 async function towerModels(){try{
  const gls=await Promise.all(['TW1n','TW1','TW1f'].map(k=>loadGLB('m/'+k+'.json')));
  const lv=gls.map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:me.material,loc:me.matrixWorld.clone()}});
- const S=8.16,segs=[],q=new THREE.Quaternion();
+ const S=8.16,segs=[],dry=new Map(),q=new THREE.Quaternion();
  for(const[x,y,wy,pr,mat]of TSEG){segs.push({X:x,Y:y,M:new THREE.Matrix4().compose(E(x,y,wy-.25+.951*S),q,new THREE.Vector3(S,S,S))});
   // TW1 近、中景最下層石腳半寬 4.49 m。基座沿整圈取到實際外緣，頂部咬入石腳。
   const half=4.48;
   let mg=Infinity,wet=false;
   for(let u=-4;u<=4;u++)for(let v=-4;v<=4;v++){const X=x+u*half/4,Y=y+v*half/4,h=gridH(X,Y);mg=Math.min(mg,h);wet=wet||quayWet(X,Y,h)}
-  if(mg<wy-.3)quayBase(box(x,y,mg-.6,2*half,2*half,wy-.08-(mg-.6),mat,0),wet,x,y,wy-.08,mg-.6,2*half,0,true);
+  if(mg<wy-.3){
+   const base=box(x,y,mg-.6,2*half,2*half,wy-.08-(mg-.6),mat,0);
+   quayBase(base,wet,x,y,wy-.08,mg-.6,2*half,0,true);
+   const i=dryTowerSites.findIndex(([X,Y])=>x===X&&y===Y);
+   if(!wet&&i>=0){base.userData.placeholder=true;dry.set(i,base)}
+  }
   pr.forEach(m=>m.visible=false)}
  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(L.g,L.mat,segs.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});
- TOWERM={segs,ims,last:null};wallLOD(true)}catch(e){console.log('tower model fail',e.message)}}
+ TOWERM={segs,ims,dry,last:null};wallLOD(true)}catch(e){console.log('tower model fail',e.message)}}
 
 // 12-13 木橋段模型 BR1（美術第四件）：模型長 1.902、寬 1.194（z ±0.597）、橋面頂 y −0.185，放大 2 倍（一段約 3.8 m、扶手離橋面約 1.2 m）。
 //   橋寬不同：只拉寬橋面中段（|z|<0.28，只有木板），兩側扶手、柱子、縱梁維持原尺寸往外平移，木板沿長邊拉長不會變形。
@@ -8407,6 +8433,7 @@ async function dryModels(parts,wallMat){
    }
   }catch(e){console.warn('保留旱側牆基',wall,e.message)}
  }))
+ return mat
 }
 async function wallModels(){try{
  const dry=new Map();
@@ -11449,7 +11476,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=ae64c87993')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=c5b244b4a2')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
@@ -11619,7 +11646,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  weatherFX?.ground(mats.wood);weatherFX?.ground(mats.stone);
  // 創角鏡頭右側看得到西門橋。提早排三層橋板，進場共用同一個工作。
  const previewBridge=firstTrip?bridgeModels():null;
- msg('讀取建築尺寸與碰撞…');const fort=Promise.allSettled([wallModels(),towerModels()]).then(quayModels);
+ msg('讀取建築尺寸與碰撞…');const fort=Promise.allSettled([wallModels(),towerModels()]).then(()=>{dryTowerModels();return quayModels()});
  // 保留橋板、棧道與木樁的佔位到換模完成，不讓靜態合批將它們焊死。
  for(const seg of BRSEG)for(const m of seg[7])if(m)m.userData.placeholder=true;
  for(const seg of DKSEG)if(seg[6])seg[6].userData.placeholder=true;
