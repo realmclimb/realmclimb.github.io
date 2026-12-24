@@ -1,12 +1,13 @@
 // 細點碰撞：從走得到的位置往十六向走，身體（膝上到頭頂）陷進三角面 7.8 公分以上，就在最近的那一點放一個細點（中心 29 公分內擋住，兩點之間隔二十公分也漏不進去），馬上生效再繼續走。
 // 擺在地面上、沒有前後傾斜的模型存模型座標，全圖同款共用；其他存地圖座標。
-// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--mask（只重做崖壁覆蓋圖）｜--carve（最後讓路）] [--slide｜--flood｜--ring｜--space] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 dev/game/solid.bin；--fresh 從空的開始）
+// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--mask（只重做崖壁覆蓋圖）｜--carve（最後讓路）] [--slide｜--flood｜--ring｜--space｜--play（補掃）] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 dev/game/solid.bin；--fresh 從空的開始）
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { open, collect, Near, MAP } from './solid.mjs'
 import { readTable, writeTable, packRock } from './solidbin.mjs'
 import { reach, steep, put, settle, go } from './reach.mjs'
 import { sweep, KNEE } from './measure.mjs'
+import { spawn, jump, tick, WALK, RUN } from './play.mjs'
 
 const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? undefined : process.argv[i + 1] }
 if (arg('write')) {
@@ -97,6 +98,21 @@ function flood(w, near, start, hit) {
     add(x, y, h, sw ? 1 : 0, slip)
   }
 }
+// 照正式一格實際玩：每一公尺取一個起點，十八向走、跑、跳跑。站定（或騰空超過 0.2 秒）還陷入 7.8 公分以上就補
+function play(w, near, nodes, hit) {
+  const P = w.P, got = new Set()
+  for (const n of nodes) {
+    const key = Math.floor(n[0]) + ',' + Math.floor(n[1]) + ',' + Math.round(n[2]); if (got.has(key) || near.dist(n[0], n[1], n[2], 1.1, .2, 2.6) >= 1.1 || w.blocked(n[0], n[1], n[2], true) || steep(w, n[0], n[1], n[2], n[3] & 1)) continue
+    got.add(key); const odd = got.size % 2
+    for (const [v, hop] of [[odd ? WALK : RUN, 0], [RUN, 1]]) for (let a = odd ? 0 : 10; a < 360; a += 20) {
+      const u = Math.cos(a * Math.PI / 180), k = Math.sin(a * Math.PI / 180); spawn(w, n[0], n[1], n[2], n[3] & 1); if (hop) jump(w); let air = 0, still = 0
+      for (let i = 0; i < 44 && still < 9; i++) {
+        const X = P.X, Y = P.Y, H = P.y; tick(w, u, k, v); air = P.onG ? 0 : air + 1; still = Math.hypot(P.X - X, P.Y - Y) + Math.abs(P.y - H) < .003 ? still + 1 : 0
+        if ((P.onG || air > 12) && near.dist(P.X, P.Y, P.y, .3, KNEE, 1.7) < .272) hit.into(P.X, P.Y, P.y)
+      }
+    }
+  }
+}
 const w = await open(), walkBy = process.argv.includes('--slide') ? glide : (w, near, n, hit) => sweep(w, near, n, hit), LIM = w.PINR; w.WALKERS.length = 0
 // 沒有存細點、又直立擺著的模型，才能全圖共用一份
 const byAsset = {}, flat = f => Math.abs(f.root.rotation.z) < 1e-6 && Math.abs(f.root.rotation.x) < 1e-6 && Math.abs(f.root.position.x + 600 - f.X) < .01 && Math.abs(550 - f.root.position.z - f.Y) < .01
@@ -162,6 +178,7 @@ for (let y0 = box[1]; y0 < box[3]; y0 += tile) for (let x0 = box[0]; x0 < box[2]
   for (let round = 0; round < 6; round++) {
     const fresh = []
     if (process.argv.includes('--space')) { from = null; space(w, near, seedsOf(x0, y0, x1, y1), [x0, y0, x1, y1], { into(x, y, h) { const b = touch(near, x, y, h, LIM); if (!b) return; const z = Math.min(h + 1.68, Math.max(h + .64, b[3])); if (b[0] < .02) put1({ key: '_' }, x, y, h + 1.1); else put1(soup.items[b[4]], b[1], b[2], z); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
+    else if (process.argv.includes('--play')) { from = null; if (round > 1) break; play(w, near, mine.map(i => nodes.subarray(i, i + 4)), { into(x, y, h) { if (w.pinHit(x, y, h) > 0) return; const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return; if (b[0] < .02) put1({ key: '_' }, x, y, h + 1.1); else put1(soup.items[b[4]], b[1], b[2], Math.min(h + 1.68, Math.max(h + .64, b[3]))); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
     else if (process.argv.includes('--ring')) { from = null; ringWalk(w, near, todo.map(i => nodes.subarray(i, i + 4)).filter(n => !n[3] && !w.blocked(n[0], n[1], n[2], true)), { deep(x, y, h) { const b = touch(near, x, y, h, .3); if (!b) return; put1({ key: '_' }, b[1], b[2], Math.max(b[3], h + 1)); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
     else if (process.argv.includes('--flood')) { from = null; flood(w, near, todo.map(i => nodes.subarray(i, i + 4)).filter(n => !w.blocked(n[0], n[1], n[2], true)), { early(x, y, h) { const b = touch(near, x, y, h, LIM, EARLY); if (!b) return; const k = Math.floor(b[1] / .1) + ',' + Math.floor(b[2] / .1) + ',' + Math.floor(b[3] / .1); if (early.has(k)) return; early.add(k); put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]) }, into(x, y, h) { if (w.pinHit(x, y, h) > 0) return; const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return; put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
     else for (const i of todo) {
