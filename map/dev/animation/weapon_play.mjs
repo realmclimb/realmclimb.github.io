@@ -261,6 +261,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (pair) return plan(key, time, { a, b, c, pose, solid, near, clear, bell, fine, save })
     let best = null, low = Infinity
     for (const w of WAYS) {
+      if (!w && twin && /TURN/.test(key)) continue // 小轉身直接過去，右臂會從胸口穿過
       if (w && !Object.hasOwn(ranges, w[0])) continue
       if (w) arms.forEach((_, j) => at(w[0], w[1], 4 * j, c[j]))
       arms.forEach((bone, j) => bone.quaternion.copy(shown[j]))
@@ -400,7 +401,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     const size = chest.matrixWorld.getMaxScaleOnAxis(), face = chest.getWorldQuaternion(Q()), home = face.clone().invert(), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.03 + TWIN.half - 0.018 + (/TURN|Stab/.test(old) ? 0.05 : 0), true, /TURN|Stab/.test(old) ? 0.04 : EASY] })
     const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), top = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), low = bones.Spine.getWorldPosition(V())
     if (busy !== true) for (const s of ['Left', 'Right']) if (bones[s + 'ToeBase']) { const lo = bones[s + 'Foot'].getWorldPosition(V()); L.push([lo, bones[s + 'ToeBase'].getWorldPosition(V()).sub(lo).multiplyScalar(1.4), 0.09 + TWIN.half, true]) }      // 跑步中拔收：往後踢起的靴子
-    L.push([top, up.multiplyScalar(0.24 * size), clip.head + (/JUMP$/.test(old) ? 0.1 : 0), false, 0.05], [low, bones.Neck.getWorldPosition(V()).sub(low), 0.15])
+    L.push([top, up.multiplyScalar(0.24 * size), clip.head + (/JUMP$/.test(old) ? 0.1 : /TW_|Slice_Diagonal/.test(old) ? 0.06 : 0), false, 0.05], [low, bones.Neck.getWorldPosition(V()).sub(low), 0.15])
     const reachOf = (pts, [lo, d]) => { const dd = d.lengthSq(); let deep = Infinity, at = null; for (const p of pts) { const x = V().copy(p).sub(lo), v = x.addScaledVector(d, -T.MathUtils.clamp(x.dot(d) / dd, 0, 1)), l = v.length(); if (l < deep) { deep = l; at = [p, v] } } return [deep / size, ...at] }
     gear.forEach((g) => {
       const i = g.side === 'L' ? 0 : 1, o = outer[i], side = i ? -1 : 1, arm = arms[4 * i + 1], want = V()
@@ -478,6 +479,9 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(join * join * (3 - 2 * join)), -1)
     if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
+  const TWIN_SPIN = (31 * Math.PI) / 180
+  let lag = false
+  const out4 = [Q(), Q(), Q(), Q()] // 左臂上一格的樣子
   let was = 1 / 60, way = null, chase = false, done = 0, soft = false
   const play = (p, n, action, dt) => {
     if (pair && !ready) turn(p, n, action, dt)
@@ -574,6 +578,16 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       if (fresh) last[j].copy(q)
       bone.quaternion.copy(q)
     })
+    // 雙刀接招：交接走最短弧，起手與目標反向時第三格會一次甩過四十幾度。每格（1/60 秒）最多轉 TWIN_SPIN，差的在後面幾格追上，命中前早已追完
+    if (twin && !fresh && (still || lag) && swing(id)) {
+      lag = false
+      for (const o of [0, 4]) {
+        const whole = (list) => { const q = Q(); for (let k = 0; k < 4; k++) q.multiply(list[o + k]); return q }, spin = whole(shown).angleTo(whole(last)), most = TWIN_SPIN * (/TURN/.test(id) ? 0.8 : 1) * dt * 60
+        if (spin <= most) continue
+        lag = true
+        for (let j = o; j < o + 4; j++) { shown[j].slerpQuaternions(last[j], r.copy(shown[j]), most / spin); arms[j].quaternion.copy(shown[j]) }
+      }
+    }
     for (let j = 0; j < 2; j++) {
       const held = gear.some((g) => g.side === 'LR'[j])
       const to = a < 0 ? (p && held ? 1 : 0.25) : data[a + 32 + j] + (data[b + 32 + j] - data[a + 32 + j]) * f
@@ -594,6 +608,11 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       }
     }
     if (pair) spare(dt, fresh)
+    if (pair) { // 左手還在伸向劍柄、還沒扣上時，一格不能甩過太多；扣上以後一定跟著柄走，不限
+      const whole = (list) => { const q = Q(); for (let i = 0; i < 4; i++) q.multiply(list[i]); return q }, now4 = arms.slice(0, 4).map((b) => b.quaternion), spin = whole(out4).angleTo(whole(now4)), most = TWIN_SPIN * 1.08 * dt * 60
+      if (!fresh && join < 1 && (swing(id) || /Dodge/.test(id)) && spin > most) for (let i = 0; i < 4; i++) { now4[i].slerpQuaternions(out4[i], r.copy(now4[i]), most / spin); shown[i].copy(now4[i]) }
+      for (let i = 0; i < 4; i++) out4[i].copy(now4[i])
+    }
     if (twin && LEGS.length === 5 && bones.Head && !fresh) spread(id === 'draw' ? T.MathUtils.smoothstep(p, 0.36, 0.42) : p === 1 && /^up:/.test(id) && (still || !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN|TW_\w+)$/.test(id)), dt)
     chest.updateWorldMatrix(true, true)
     gear.forEach((g, i) => {

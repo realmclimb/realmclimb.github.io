@@ -49,6 +49,8 @@ const S = [['站', [['Idle', 0.6]]], ['架勢', [['Sword_Idle', 0.6]]], ['走', 
 if (process.env.PHASES) for (const [k, l] of Object.entries({ 起跑: [0.08, 0.14, 0.26, 0.32, 0.4], 架勢起跑: [0.08, 0.14, 0.28, 0.35, 0.45], 急停: [0.04, 0.16, 0.24, 0.32, 0.4] })) for (const t of l) S.push([k + t, k === '急停' ? [['Idle', 0.2], ['MH_RUN', 1.2], ['Idle', t]] : [[k === '起跑' ? 'Idle' : 'Sword_Idle', 0.3], ['MH_RUN', t]]])
 // 走跑反覆切換：短按 Shift、半途反悔。每 0.05～0.4 秒換一次
 for (const d of process.env.TAPS ? [0.05, 0.1, 0.15, 0.2, 0.3, 0.4] : []) S.push([`連按${d}`, [['MH_WALK', 0.5], ...Array.from({ length: Math.round(1.6 / d) }, (_, i) => [i % 2 ? 'MH_WALK' : 'MH_RUN', d])]])
+// SOLO=1：不經切換，從第 0 格直接播那一招（arm_clear.mjs 量招式本身用）
+if (process.env.SOLO) S.splice(0, S.length, ['單獨', []])
 const E = only ? only.split(',') : ['Sword_Block', 'MH_A1', 'MH_HV', '1H_Melee_Attack_Chop', '1H_Melee_Attack_Stab', 'Dodge_Forward', 'Hit_Light', 'Idle', 'MH_WALK', 'Sword_Idle', 'MH_RUN', 'MH_JUMP', 'MH_SPIN', 'MH_TURN', 'MH_JUMP_START'], res = []
 // FLOW=1（或流程名稱）：整套流程連著走（不是只看切入的 0.4 秒），每一步列成一組。[動作, 秒數, 拔收進度起, 訖]
 const FLOW = { 平時: [['Idle', 1.5], ['MH_WALK', 1.3], ['MH_RUN', 1.4], ['Idle', 1.6], ['MH_RUN', 1], ['MH_WALK', 1.2], ['Idle', 0.8]], 出招: [['Idle', 0.1, 0, 0], ['Idle', 0.46, 0, 1], ['MH_A1', 0.39], ['MH_A2', 0.38], ['MH_A3', 0.64], ['Sword_Idle', 1.2], ['MH_HV', 1.56], ['Sword_Idle', 0.8], ['MH_RUN', 1], ['MH_A1', 0.44], ['Sword_Idle', 0.6], ['Idle', 1], ['Idle', 0.7, 1, 0]], 移動出招: [['Idle', 0.3], ['MH_WALK', 0.8], ['MH_A1', 0.39], ['MH_A2', 0.38], ['MH_A3', 0.64], ['Sword_Idle', 0.017], ['MH_WALK', 1], ['MH_RUN', 0.8], ['MH_JUMP', 0.62], ['Sword_Idle', 0.017], ['MH_RUN', 1], ['MH_HV', 1.56], ['Sword_Idle', 0.3], ['Dodge_Forward', 0.56], ['Sword_Idle', 0.5], ['MH_RUN', 0.6], ['Dodge_Forward', 0.56], ['Sword_Idle', 0.017], ['MH_RUN', 0.5]], 跑步拔收: [['Idle', 0.3], ['MH_RUN', 0.6], ['MH_RUN', 0.7, 1, 0], ['MH_RUN', 0.3, 0, 0], ['MH_RUN', 0.46, 0, 1], ['MH_A1', 0.44], ['Sword_Idle', 0.017], ['Idle', 0.5], ['MH_WALK', 0.7, 1, 0], ['MH_WALK', 0.3, 0, 0], ['MH_WALK', 0.46, 0, 1], ['MH_A1', 0.44]] }
@@ -59,7 +61,7 @@ if (process.env.FLOW) for (const [from, steps] of Object.entries(FLOW)) {
 }
 else for (const [from, steps] of S) for (const to of E) {
   if (process.env.FROM && !process.env.FROM.split(',').includes(from)) continue
-  if (steps.at(-1)[0] === to || (/^急停/.test(from) && to === 'Idle')) continue
+  if (steps.at(-1)?.[0] === to || (/^急停/.test(from) && to === 'Idle')) continue
   const go = actor(), F = []; for (const [n, sec, a = 1, b = 1] of steps) { const c = Math.round(sec * 60); for (let i = 1; i <= c; i++) F.push(go(n, 0, process.env.STOW ? 0 : a + ((b - a) * i) / c)) }
   if (!process.env.TAPS) F.splice(0, F.length - +(process.env.LEAD || 1)); for (let i = 0; i < +(process.env.FRAMES || 24); i++) F.push(go(to, 0, process.env.STOW ? 0 : 1)); res.push({ from, to, F })
 }
