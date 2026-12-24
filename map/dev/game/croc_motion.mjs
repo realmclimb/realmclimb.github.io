@@ -8,20 +8,71 @@ const ease = x => (x = clamp(x), x*x*(3-2*x))
 const pulse = (t,a,b,c) => ease((t-a)/(b-a))*ease((c-t)/(c-b))
 const angle = x => Math.atan2(Math.sin(x),Math.cos(x))
 
+// 封閉的吻端有三角面橫跨上下顎。沿唇線切出兩道唇緣和口腔底，
+// 同步內插 UV、法線與最多四個骨權重，避免張口時貼圖被拉成一道牆。
+function lips(T,geo){
+  const attr=geo.attributes
+  const data=Object.fromEntries(Object.entries(attr).map(([k,v])=>[k,Array.from(v.array)]))
+  const {position:p,skinIndex:idx,skinWeight:wt}=data
+  const z=i=>p[3*i+2], seam=i=>p[3*i+1]+.101+.15*(Math.min(.86,z(i))-.83)
+  let faces=geo.index.array
+  for(const level of [-.005,0,.005]){
+    const next=[],cache=new Map()
+    function cut(a,b){
+      if(seam(a)>seam(b))return cut(b,a)
+      const key=a*65536+b
+      if(cache.has(key))return cache.get(key)
+      const j=p.length/3,f=(level-seam(a))/(seam(b)-seam(a))
+      cache.set(key,j)
+      const weights=new Map()
+      for(const [i,u] of [[a,1-f],[b,f]])for(let l=i*4;l<i*4+4;l++)
+        weights.set(idx[l],(weights.get(idx[l])||0)+wt[l]*u)
+      const top=[...weights].sort((a,b)=>b[1]-a[1]).slice(0,4)
+      const sum=top.reduce((s,b)=>s+b[1],0)
+      for(let n=0;n<4;n++){idx.push(top[n]?.[0]??0);wt.push((top[n]?.[1]??0)/sum)}
+      for(const [name,v] of Object.entries(data)){
+        if(v===wt||v===idx)continue
+        const size=attr[name].itemSize
+        for(let n=0;n<size;n++)v.push(v[a*size+n]*(1-f)+v[b*size+n]*f)
+      }
+      return j
+    }
+    for(let i=0;i<faces.length;i+=3){
+      const a=faces[i],b=faces[i+1],c=faces[i+2]
+      if(Math.max(z(a),z(b),z(c))<.60){next.push(a,b,c);continue}
+      const tri=[a,b,c],flag=tri.map(j=>seam(j)>level)
+      const lone=flag.findIndex((v,j)=>v!==flag[(j+1)%3]&&v!==flag[(j+2)%3])
+      if(lone<0){next.push(a,b,c);continue}
+      const x=tri[lone],y=tri[(lone+1)%3],w=tri[(lone+2)%3]
+      const u=cut(x,y),v=cut(x,w)
+      next.push(x,u,v,u,y,w,u,w,v)
+    }
+    faces=next
+  }
+  for(const [key,v] of Object.entries(data)){
+    const a=attr[key]
+    geo.setAttribute(key,new T.BufferAttribute(new a.array.constructor(v),a.itemSize,a.normalized))
+  }
+  geo.setIndex(faces)
+  return seam
+}
+
 // 原網格只有吻骨，沒有下顎。以唇線兩側的相對形變張嘴，保留原骨架、法線、貼圖及 UV。
 function mouth(T, skin) {
   const geo = skin.geometry = skin.geometry.clone()
-  const { position:p, skinWeight:w } = geo.attributes
+  const { skinWeight:w } = geo.attributes
   if(w.normalized) geo.setAttribute('skinWeight',new T.Float32BufferAttribute(Float32Array.from(w.array,x=>x/255),4))
+  const seam=lips(T,geo),p=geo.attributes.position
   const delta=[], colors=[]
   for(let i=0;i<p.count;i++){
     const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
-    const lip=y+.09+.032*(z-.8), open=ease((z-.668)/.09)
-    const crease=open*Math.exp(-((lip/.008)**2))
-    const a=open*(.48*ease((.008-lip)/.016)-.19)
+    const lip=seam(i), open=ease((z-.668)/.09)
+    const crease=open*clamp(1-Math.abs(lip)/.005)
+    const a=open*(.48*ease((.005-lip)/.010)-.19)
     const dz=z-.673, dy=y+.09
-    delta.push(-.38*x*crease,dy*(Math.cos(a)-1)-dz*Math.sin(a),dy*Math.sin(a)+dz*(Math.cos(a)-1)-.46*crease*dz)
-    colors.push(1-.68*crease,1-.95*crease,1-.94*crease)
+    delta.push(-.75*x*crease,dy*(Math.cos(a)-1)-dz*Math.sin(a),dy*Math.sin(a)+dz*(Math.cos(a)-1)-.89*crease*dz)
+    const inner=open*ease((.0055-Math.abs(lip))/.002)
+    colors.push(1-.82*inner,1-.985*inner,1-.98*inner)
   }
   geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   geo.morphTargetsRelative=true
