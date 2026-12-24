@@ -1,8 +1,13 @@
 """Blender 4.3。三座旱側塔腳，沿用 DryStone 圖集與 WL1 石基的排高。"""
-import bpy, math, random, json
+import bpy, math, random, json, sys
 from pathlib import Path
 
 here=Path(__file__).resolve().parent
+hd=sys.argv[-1]=='TowerHD'
+if hd:
+    sys.dont_write_bytecode=True
+    sys.path.insert(0,str(here))
+    import west_detail as stone_hd
 sites=json.loads((here/'tower_ground.json').read_text())
 bpy.ops.wm.read_factory_settings(use_empty=True)
 # 以西南角為起點，沿四邊逆時針繞一圈，角磚的 UV 與網格不在角上切斷。
@@ -85,38 +90,96 @@ def stone(a,b,row,seed,tile):
         if old:strip(old,line)
         old=line
 
+def shell(s,d,h):
+    # 將整塊高模轉過塔角，含同一張圖的圓筆與連續裂紋。
+    t=s/span%4
+    side=int(t)
+    a=(2*(t-side)-1)*d
+    cut=.19+.021*math.sin(13*h+site)
+    wear=max(0,abs(a)-d+cut)*.5
+    u,v=a-math.copysign(wear,a),-d+wear
+    for _ in range(side):u,v=-v,u
+    return u,v
+
+def emit(s,d,z,uv,rgb):
+    u,v=shell(s,min(4.419,3.065-d),z+6.11)
+    verts.append((u,v,z))
+    tex.append(uv)
+    colors.append((*rgb,1))
+    return len(verts)-1
+
+def tint(s,z,_,value):
+    gap=z+6.11-ground(s)+.032*math.sin(12*s+7*z)+.021*math.cos(24*s)
+    moss=max(0,min(1,(.39-gap)*2.65))
+    earth=max(0,min(1,(.19-gap)*6))
+    v=value*(1-.34*moss)*(1-.34*earth)
+    return (v*(1-.35*moss+.16*earth),v*(1-.09*earth),v*(1-.65*moss))
+
+def skirts():
+    # 僅在露地的塔邊放矮苔與碎石。遠離牆身交界，底圈逐點取樣。
+    for edge in range(4):
+        def xy(a,d):
+            u,v=a,-(4.36+(d-1.35)*.21)
+            for _ in range(edge):u,v=-v,u
+            return u,v
+        def surface(a,d):
+            u,v=xy(a,d)
+            return stone_hd.terrain(x+u,y+v)
+        def add(a,d,z,uv,rgb):
+            u,v=xy(a,-d)
+            verts.append((u,v,z))
+            tex.append(uv)
+            colors.append((*rgb,1))
+            return len(verts)-1
+        def hidden(a):
+            if abs(a)<1.78 and edge%2==(site==2):return True
+            return surface(a,1.45)>-.22
+        stone_hd.foot(add,faces.append,stone_hd.uv,surface,0,7.95,1,True,hidden,123+site*4+edge)
+
 for site,(x,y,*sides) in enumerate(sites):
     low=min(map(min,sides))
-    for level in range(3):
+    for job in (['Strip','Base','Detail'] if hd else range(3)):
+        level=0 if hd else job
         verts,faces,tex,colors=[],[],[],[]
-        # 灰縫背襯深入地表，封住 TW1 底下。
-        path=[i*span+j for i in range(4) for j in [0,.25,span-.25]]
-        rings=[[point(s,h,4.30,.22,.06,.52,1) for s in path] for h in [low-.62,5.85,6.25]]
-        for a,b in zip(rings,rings[1:]):strip(a+a[:1],b+b[:1])
-        faces.extend([rings[0][::-1],rings[-1]])
-        for row in range(2):
-            for side in range(4):
-                rng=random.Random(301*site+row*17+side)
-                start=span*side
-                l,r=(.61,1.06) if (side+row)%2 else (1.06,.61)
-                cuts=[start-l,start+r]+[start+r+(span-2*r)*i/5+rng.uniform(-.068,.068) for i in range(1,5)]+[start+span-r]
-                for k,(a,b) in enumerate(zip(cuts,cuts[1:])):
-                    if min(ground(a+(b-a)*i/12) for i in range(13))>6.23-.59*row:continue
-                    stone(a,b,row,rng.randrange(1000000),(site*3+side*7+row*9+k*5)%16)
+        if not hd or job=='Strip':
+            # 灰縫背襯深入地表，封住 TW1 底下。
+            path=[i*span+j for i in range(4) for j in [0,.25,span-.25]]
+            rings=[[point(s,h,4.30,.22,.06,.52,1) for s in path] for h in [low-.62,5.85,6.25]]
+            for a,b in zip(rings,rings[1:]):strip(a+a[:1],b+b[:1])
+            faces.extend([rings[0][::-1],rings[-1]])
+        if job!='Strip':
+            for row in range(2):
+                for side in range(4):
+                    rng=random.Random(301*site+row*17+side)
+                    start=span*side
+                    l,r=(.61,1.06) if (side+row)%2 else (1.06,.61)
+                    cuts=[start-l,start+r]+[start+r+(span-2*r)*i/5+rng.uniform(-.068,.068) for i in range(1,5)]+[start+span-r]
+                    for k,(a,b) in enumerate(zip(cuts,cuts[1:])):
+                        if min(ground(a+(b-a)*i/12) for i in range(13))>6.23-.59*row:continue
+                        seed=rng.randrange(1000000)
+                        tile=(site*3+side*7+row*9+k*5)%16
+                        if job=='Detail':
+                            stone_hd.block(k+side*6+24*row,a,b,.092-.59*row,seed,tile,
+                                emit,faces.append,lambda s,_:ground(s)-6.11,tint,
+                                site+side,span,4,True)
+                        else:stone(a,b,row,seed,tile)
+        if job=='Detail':skirts()
         name=f'Tower{site}L{level}'
+        if hd:name=f'Strip{site}L0' if job=='Strip' else job+str(site)
         mesh=bpy.data.meshes.new(name)
         mesh.from_pydata(verts,[],faces)
         assert not mesh.validate()
         layer=mesh.uv_layers.new()
         for loop in mesh.loops:layer.data[loop.index].uv=tex[loop.vertex_index]
+        if job=='Detail':stone_hd.rock_uv(mesh,layer,tex)
         color=mesh.color_attributes.new(name='Color',type='FLOAT_COLOR',domain='POINT')
         for v,c in zip(color.data,colors):v.color=c
-        for poly in mesh.polygons:poly.use_smooth=poly.index>=26
+        for poly in mesh.polygons:poly.use_smooth=job in ('Base','Detail') or poly.index>=26
         mesh.update()
         obj=bpy.data.objects.new(name,mesh)
         bpy.context.collection.objects.link(obj)
         mesh.calc_loop_triangles()
         print(name,len(mesh.loop_triangles))
-path=here.parents[2]/'m/DryTower.gltf'
+path=here.parents[2]/('m/DryTowerHD.gltf' if hd else 'm/DryTower.gltf')
 bpy.ops.export_scene.gltf(filepath=str(path),export_format='GLTF_SEPARATE',export_vertex_color='ACTIVE',export_all_vertex_colors=True)
 path.replace(path.with_suffix('.json'))

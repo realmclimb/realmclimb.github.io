@@ -146,17 +146,18 @@ test('塔基與旱牆共用材質，缺材質或缺一級都保留原盒',async(
    LOD:class{
     position={copy:v=>this.xyz=v}
     levels=[]
-    addLevel(m,d){this.levels.push([m.material,d])}
+    addLevel(m,d){this.levels.push(Object.assign([m.material,d],{object:m}))}
     update(){}
    },
    Mesh:class{constructor(g,m){this.material=m}}
   }
-  const ctx={THREE,TOWERM:{dry},WALLM:{dryReady:Promise.resolve(missing==='material'?null:mat)},
+  const ctx={THREE,dryUpdates:[],dryDetail:(_,file,args,i,k)=>[file,args,k],TOWERM:{dry},WALLM:{dryReady:Promise.resolve(missing==='material'?null:mat)},
    camera:{},E:(...v)=>v,scene:{add:m=>events.push(m),remove:m=>events.push(m)},console:{warn(){}},
    loadGLB:async()=>({scene:{getObjectByName:n=>n===missing?null:{geometry:{attributes:{uv:{},color:{}}}}}})}
   await Function(...Object.keys(ctx),towerCode+';return dryTowerModels')(...Object.values(ctx))()
   assert.equal(events.length,missing?0:2)
   if(!missing){
+   assert.deepEqual(ctx.dryUpdates,[['Tower',[490,257,1,0],0]])
    assert.equal(events[1],base)
    assert.deepEqual(events[0].xyz,[490,257,6.11])
    assert.deepEqual(events[0].levels.map(([m,d])=>m===mat&&d),[0,40,115])
@@ -275,4 +276,77 @@ test('已鋪設的旱牆每段內外都具備完整磚面，近模拆分不加�
   }
   assert.equal(faces,count(original,core))
  }
+})
+
+test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超過十五萬面',async()=>{
+ const code=html.slice(html.indexOf('const dryHD='),html.indexOf('async function dryModels('))
+ let now=0,loads=0,peak=0,total=0
+ const THREE={
+  Mesh:class{constructor(g,m){Object.assign(this,{geometry:g,material:m,position:{},scale:{}})}},
+  TextureLoader:class{async loadAsync(url){loads++;return {url}}}
+ }
+ const renderer={capabilities:{getMaxAnisotropy:()=>8}}
+ const geometry=new Map()
+ async function loadGLB(path){
+  return {scene:{getObjectByName:name=>geometry.get(path).get(name)}}
+ }
+ function models(key){
+  const path='m/Dry'+key+'.json'
+  const doc=JSON.parse(asset(path))
+  assert.equal(asset('m/Dry'+key+'.bin').length,doc.buffers[0].byteLength)
+  const nodes=new Map()
+  for(const mesh of doc.meshes){
+   const p=mesh.primitives[0],count=doc.accessors[p.indices].count
+   if(key==='TowerHD'&&mesh.name.startsWith('Detail')){
+    const box=doc.accessors[p.attributes.POSITION]
+    for(const a of [0,2])assert.ok(box.min[a]>=-4.48&&box.max[a]<=4.48)
+   }
+   nodes.set(mesh.name,{geometry:{attributes:{color:true,uv:true},index:{count}}})
+  }
+  geometry.set(path,nodes)
+  return nodes
+ }
+ const {dryHD,dryDetail,faces}=Function('THREE','renderer','loadGLB','performance',code+';return {dryHD,dryDetail,faces:()=>detailFaces}')(THREE,renderer,loadGLB,{now:()=>now})
+ const items=[],path=[]
+ function register(file,wall,i,args,vertical){
+  const tower=wall==='Tower',modelsHD=models(file+'HD'),[x,y,n,l]=args
+  const count=(m,key)=>m.get(key).geometry.index.count/3
+  const orig=models(wall).get((tower?'Tower':'Strip')+i+'L0').geometry
+  if(tower)assert.equal(count(modelsHD,'Base'+i)+count(modelsHD,'Strip'+i+'L0'),orig.index.count/3)
+  total+=orig.index.count/3
+  const near={geometry:orig,children:[],material:{map:{},normalScale:{set(){}},clone(){return {...this}}},add(...ms){this.children.push(...ms)}}
+  items.push({tick:dryDetail(near,file,args,vertical,i),near,orig})
+  for(let j=0;j<n;j++){
+   const a=l*(j-(n-1)/2)
+   for(const b of [-6,6])path.push({x:x-600+(vertical?b:a),z:550-y-(vertical?a:b),y:5})
+  }
+ }
+ for(const [wall,runs] of Object.entries(dryRuns))runs.forEach((args,i)=>register(dryHD[wall+i],wall,i,args,['West','East'].includes(wall)))
+ towerGround.forEach(([x,y],i)=>register('Tower','Tower',i,[x,y,1,0],false))
+ assert.ok(total<=50000)
+ function tick(c,q='extreme',dt=16){
+  now+=dt
+  let count=0
+  for(const {tick,near} of items){
+   tick(q,c)
+   for(const m of [near,...near.children])if(m===near||m.visible)count+=m.geometry.index.count/3
+  }
+  assert.equal(count,total+faces())
+  assert.ok(count<=150000)
+  peak=Math.max(peak,count)
+ }
+ for(const c of path)tick(c)
+ await new Promise(resolve=>setImmediate(resolve))
+ assert.equal(loads,2)
+ assert.equal(items.reduce((n,o)=>n+o.near.children.length,0),80)
+ const seen=new Set()
+ for(const c of [...path,...path.slice().reverse()]){
+  for(let step=0;step<23;step++)tick(c)
+  for(const {near} of items)for(const m of near.children)if(m.visible&&m.name.includes('Detail'))seen.add(m.name)
+ }
+ assert.equal(seen.size,40)
+ tick(path[0],'high')
+ assert.equal(faces(),0)
+ for(const {near,orig} of items)assert.equal(near.geometry,orig)
+ console.log('旱側全圖原近模',total,'往返峰值',peak)
 })

@@ -8171,7 +8171,8 @@ async function dryTowerModels(){
     if(!g?.attributes.color||!g.attributes.uv)throw Error('缺少塔基分級');
     const m=new THREE.Mesh(g,mat);m.castShadow=k<2;m.receiveShadow=true;lod.addLevel(m,d)
    }
-   lod.update(camera);scene.add(lod);scene.remove(base)
+   lod.update(camera);scene.add(lod);scene.remove(base);
+   dryUpdates.push(dryDetail(lod.levels[0].object,'Tower',[x,y,1,0],false,i))
   }
  }catch(e){console.warn('保留未替換的旱側塔基',e.message)}
  finally{parts.clear()}
@@ -8427,7 +8428,7 @@ function stoneAtlas(){
 }
 function dryDetail(near,file,[x,y,n,length],vertical,group){
  const original=near.geometry,axis=vertical?'x':'z',sign=vertical?1:-1;
- const limit=file==='West'?15:12;
+ const tower=file==='Tower',limit=tower?17:file==='West'?15:12;
  let parts,core,pending=false,retry=0,last=0;
  async function load(){
   pending=true;
@@ -8440,7 +8441,8 @@ function dryDetail(near,file,[x,y,n,length],vertical,group){
    }
    core=geometry('Strip'+group+'L0');
    tex.encoding=near.material.map.encoding;
-   const ready=Array.from({length:2*n},(_,i)=>{
+   const ready=Array.from({length:tower?1:2*n},(_,slot)=>{
+    const i=tower?group:slot;
     if(file==='South1'&&i===2)return null; // 此處內坡高於牆基，原模型無磚面
     const base=new THREE.Mesh(geometry('Base'+i),near.material);
     const mat=near.material.clone();
@@ -8471,8 +8473,8 @@ function dryDetail(near,file,[x,y,n,length],vertical,group){
   const step=Math.min(1,(now-last)/300);last=now;
   let active=false;
   for(const {base,detail,faces,side,along:offset} of parts){
-   const dist=Math.hypot(cross-side*1.35,along-offset,c.y-5);
-   const target=smooth((limit-dist)/5)*smooth((side*cross-.15)/1.05);
+   const dist=tower?Math.hypot(dx,dy,c.y-5):Math.hypot(cross-side*1.35,along-offset,c.y-5);
+   const target=smooth((limit-dist)/5)*(tower?1:smooth((side*cross-.15)/1.05));
    const old=detail.material.opacity;
    let t=enabled?Math.max(old-step,Math.min(old+step,target)):0;
    // 所有牆與塔的原近模另預留五萬面。只在零權重時排隊，不截斷已可見的面。
@@ -8480,7 +8482,8 @@ function dryDetail(near,file,[x,y,n,length],vertical,group){
    if(!!old!==!!t)detailFaces+=t?faces:-faces;
    detail.material.opacity=t;
    detail.visible=t>0;
-   base.position[axis]=-sign*side*.17*t;
+   if(tower)base.scale.x=base.scale.z=1-.04*t;
+   else base.position[axis]=-sign*side*.17*t;
    active||=detail.visible
   }
   near.geometry=active?core:original;
@@ -11559,7 +11562,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=154ce7b7b9')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=e97d18eb63')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
