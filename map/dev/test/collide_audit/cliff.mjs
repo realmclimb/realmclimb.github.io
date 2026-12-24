@@ -14,7 +14,9 @@ if (retry) {
 }
 let count = 0, affected = 0, total = 0
 console.log('start_x,start_y,start_h,degrees,frame,hit_x,hit_y,feet_h,depth_cm')
-for (const [x, y, h] of starts) {
+const [part, parts] = (process.argv[process.argv.indexOf('--part') + 1] || '').split('/').map(Number)   // --part 3/16：只跑第 3 份（從 0 起），給 accept.mjs 分工
+for (const [index, [x, y, h]] of starts.entries()) {
+  if (parts && index % parts !== part) continue
   let failed = false
   for (let degrees = 10; degrees < 360; degrees += 20) {
     if (retry && !previous.has(key(x, y, h, degrees))) continue
@@ -36,5 +38,5 @@ for (const [x, y, h] of starts) {
   }
   if (failed) affected++
 }
-if (retry && total !== previous.size) throw Error('基準方向與起點不符')
+if (retry && !parts && total !== previous.size) throw Error('基準方向與起點不符')
 console.error({ 起點: retry ? new Set([...previous].map(k => k.slice(0, k.lastIndexOf(',')))).size : starts.length, 方向總數: total, 超標起點: affected, 超標方向: count })

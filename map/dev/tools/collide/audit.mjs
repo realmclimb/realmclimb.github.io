@@ -29,9 +29,10 @@ export function leaves(w, need = 1) {
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? undefined : process.argv[i + 1] }, N = +arg('n') || 6, box = arg('range')?.split(',').map(Number) || [0, 0, 1200, 1100]
   const w = await open(); w.WALKERS.length = 0
-  const b = readFileSync(arg('reach')), nodes = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), T = {}, bad = []; let s = +arg('seed') || 11, starts = 0; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647
+  const b = readFileSync(arg('reach')), nodes = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), T = {}, bad = []; let s = +arg('seed') || 11, starts = 0, cell = 0; const seed = s, [part, parts] = (arg('part') || '').split('/').map(Number), rnd = () => (s = s * 16807 % 2147483647) / 2147483647
   for (const m in MODES) T[m] = { n: 0, over: 0, late: 0, stuck: 0, max: 0, sunk: 0 }
   for (let x0 = box[0]; x0 < box[2]; x0 += 40) for (let y0 = box[1]; y0 < box[3]; y0 += 40) {
+    if (parts && cell++ % parts !== part) continue; if (parts) s = (seed + x0 * 1201 + y0) % 2147483646 + 1   // 每塊自己的亂數，分幾份跑起點都一樣
     const mine = []; for (let i = 0; i < nodes.length; i += 4) if (nodes[i + 3] === 0 && nodes[i] >= x0 && nodes[i] < x0 + 40 && nodes[i + 1] >= y0 && nodes[i + 1] < y0 + 40) mine.push(i)
     if (!mine.length) continue
     const near = new Near(await collect(w, { box: [x0 - 12, y0 - 12, x0 + 52, y0 + 52] })), ok = mine.filter(i => { const [x, y, h] = nodes.subarray(i, i + 3); return near.dist(x, y, h, 1.5, .3, 1.7) < 1.5 && !w.blocked(x, y, h, true) && !steep(w, x, y, h, false) })
@@ -46,5 +47,5 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   }
   console.log('起點', starts, '次', Object.values(T).reduce((a, t) => a + t.n, 0)); for (const m in T) console.log(m, T[m].n + ' 次', '超過 8 公分', T[m].over, m[0] === '跳' ? '0.25 秒內沒回來' : '不合格', T[m].late, '卡住', T[m].stuck, '掉到地面下', T[m].sunk, '最深', T[m].max.toFixed(1))
   const C = {}; for (const q of bad) { const k = q.key || '（卡住）'; (C[k] ??= []).push(q) } for (const [k, v] of Object.entries(C).sort((a, b) => b[1].length - a[1].length)) console.log(k, v.length, v.sort((a, b) => b.stuck - a.stuck || b.peak - a.peak).slice(0, 4).map(q => `${q.m}${q.a}度(${q.S})→(${q.at}) ${q.peak}公分${q.stuck ? '卡住' : ''}第${q.frame}格${q.late}`).join('；'))
-  if (arg('out')) writeFileSync(arg('out'), JSON.stringify(bad)); process.exit()
+  if (arg('out')) writeFileSync(arg('out'), JSON.stringify(parts ? { starts, T, bad } : bad)); process.exit()
 }

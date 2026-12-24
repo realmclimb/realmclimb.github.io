@@ -50,3 +50,15 @@ node map/dev/tools/collide/pins.mjs --carve
 | `--range 800,840,840,880`（棧道） | `5a4c57d9bdcefbb50b4285e63e2ee78f63846eaebe2e2aa186785400bdd99d4d` |
 
 雲端 Linux、Node 22.23.5 算的。
+
+## 全圖驗收
+
+先把 `pins.json` 寫進 `solid.bin`（見「合併」）或取已含最終 `solid.bin` 的提交，再執行：
+
+```
+node map/dev/tools/collide/accept.mjs --reach fill_out/reach.bin --dir accept_out --jobs 16
+```
+
+跑四件事：Astra 崖緣完整 186,192 次，陸地重力與正式水陸切換各一輪；全圖沒看過的起點走、跑、翻滾、跳走、跳跑；全圖邊緣走下來會不會穿過地面（每秒 60、30、20 格）。可以中斷，再執行一次會接著跑。
+
+交回 `accept_out/result.txt` 和 `accept_out/bad.json`。最後一行是「全部通過」才算過；有任何一項不是 0 都不能放寬門檻。
