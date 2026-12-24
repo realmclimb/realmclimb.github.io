@@ -2,38 +2,51 @@ import { ease } from './timing.mjs'
 // 野鹿、岩羊的原地轉身換步。牠們走跑播的是片段，站著轉身時片段沒有腳步，四蹄跟著身體在地上橫掃
 // （第九串 12-22：角頂後轉身逃跑，右後蹄貼地每格橫移 15 公分）。
 // 對角兩蹄釘在地上、另外兩蹄提起來跨到轉過去之後的位置，落地再換邊。只改畫面用的蹄子目標，不碰朝向與位移。
-// 每隻蹄取十四個方向最外側的皮，記成相對腕骨的位置。蹄子不管折成什麼角度，都知道最低點在趾骨下面多少公尺
-function soles(T, skin, scale) {
+// 每隻蹄取十四個方向最外側的皮。站姿片段的蹄尖自己也會彎，所以每格照骨頭現在的姿勢算最低點在趾骨下面多少公尺，
+// 不能拿靜止姿勢的蹄子套上去（岩羊右後蹄因此差三公分，整隻被墊高）
+function soles(T, skin) {
   const { bones, boneInverses } = skin.skeleton,
     { position, skinIndex, skinWeight } = skin.geometry.attributes,
-    p = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(), at = new T.Vector3()
+    p = new T.Vector3(), at = new T.Vector3()
   const dirs = []
   for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (Math.abs(x) + Math.abs(y) + Math.abs(z) !== 2 && (x || y || z)) dirs.push(new T.Vector3(x, y, z))
-  const bind = (b) => new T.Matrix4().copy(boneInverses[bones.indexOf(b)]).invert()
   return (toe, end) => {
     const own = new Set()
     end.traverse((o) => own.add(bones.indexOf(o)))
-    bind(end).decompose(p, q, s)
-    q.invert()
-    at.setFromMatrixPosition(bind(toe))
-    const best = dirs.map(() => -Infinity), points = dirs.map(() => new T.Vector3())
+    const best = dirs.map(() => -Infinity), ids = dirs.map(() => 0)
     for (let i = 0; i < position.count; i++) {
       let k = 4 * i
       for (let j = k + 1; j < 4 * i + 4; j++) if (skinWeight.array[j] > skinWeight.array[k]) k = j
       if (!own.has(skinIndex.array[k])) continue
-      p.fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix).sub(at).applyQuaternion(q).multiplyScalar(scale)
-      dirs.forEach((d, n) => p.dot(d) > best[n] && ((best[n] = p.dot(d)), points[n].copy(p)))
+      p.fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix)
+      dirs.forEach((d, n) => p.dot(d) > best[n] && ((best[n] = p.dot(d)), (ids[n] = i)))
     }
-    return points
+    const points = [...new Set(ids)].map((i) => {
+      const parts = []
+      let sum = 0
+      for (let j = 4 * i; j < 4 * i + 4; j++) if (skinWeight.array[j]) (sum += skinWeight.array[j]), parts.push({ b: bones[skinIndex.array[j]], w: skinWeight.array[j], p: new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix).applyMatrix4(boneInverses[skinIndex.array[j]]) })
+      for (const o of parts) o.w /= sum
+      return parts
+    })
+    return () => {
+      let low = 0
+      const y = at.setFromMatrixPosition(toe.matrixWorld).y
+      for (let i = 0; i < points.length; i++) {
+        let h = 0
+        for (let j = 0; j < points[i].length; j++) { const o = points[i][j], e = o.b.matrixWorld.elements; h += o.w * (e[1] * o.p.x + e[5] * o.p.y + e[9] * o.p.z + e[13]) }
+        low = Math.min(low, h - y)
+      }
+      return low
+    }
   }
 }
-export function pivotSteps(T, count, length, skin, scale) {
-  const sole = soles(T, skin, scale)
+export function pivotSteps(T, count, length, skin) {
+  const sole = soles(T, skin)
   const feet = Array.from({ length: count }, () => ({ at: new T.Vector3(), from: new T.Vector3(), now: new T.Vector3(), goal: new T.Vector3(), off: new T.Vector3(), gone: 0, aim: 0, shown: 0, turn: 0, start: 0, hold: 0, free: false, y: 0, sole: null }))
-  const v = new T.Vector3(), p = new T.Vector3(),
+  const v = new T.Vector3(),
     up = new T.Vector3(0, 1, 0),
     q = new T.Quaternion()
-  let on = false, leaving = 0, pair = 0, t = 0, time = 0.1, rest = 0, last, rate = 0, sum = 0, wait = false, lx, lz, vx = 0, vz = 0
+  let on = false, leaving = 0, pair = 0, t = 0, time = 0.1, rest = 0, last, rate = 0, sum = 0, wait = false, strafe = false, lx, lz, vx = 0, vz = 0
   const home = (f, x, z, turn, out) => {
     const c = Math.cos(turn), s = Math.sin(turn), a = f.x - x, b = f.z - z
     return out.set(x + a * c + b * s, f.y, z - a * s + b * c)
@@ -43,11 +56,19 @@ export function pivotSteps(T, count, length, skin, scale) {
     get active() {
       return on && !leaving
     },
+    // 正在橫著走或往後退
+    get strafe() {
+      return on && strafe
+    },
+    // 只是橫著走、沒有同時轉身：腳搆得到，不必蹲低
+    get glide() {
+      return on && strafe && Math.abs(rate) < 1.2
+    },
     get leaving() {
       return on && leaving > 0
     },
     reset() {
-      on = false
+      on = strafe = false
       last = undefined
       rate = sum = 0
     },
@@ -68,11 +89,14 @@ export function pivotSteps(T, count, length, skin, scale) {
       rate = d / Math.max(dt, 1e-3)
       // 一開始轉就把四蹄釘住（第一格也不能橫滑），同一個方向累積轉了十七度以上才算轉身、開始提蹄；對峙時微調方向不換步
       sum = d * sum < 0 ? d : sum * Math.exp(-dt * 3) + d
-      const turning = allow && speed < 2.2 && Math.abs(rate) > (on ? 1.2 : 1.5), commit = Math.abs(sum) > 0.3 || Math.abs(rate) > 4.6
+      // 橫著走、往後退也一樣：片段只有往前走的步子，蹄子會整路貼地橫拖，要自己一對一對跨
+      const ahead = vx * Math.sin(h) + vz * Math.cos(h), aside = Math.hypot(vx * Math.cos(h) - vz * Math.sin(h), Math.min(0, ahead))
+      strafe = allow && speed < 2.3 && aside > (strafe ? 0.15 : 0.3) && aside > 0.6 * ahead
+      const turning = strafe || (allow && speed < 2.2 && Math.abs(rate) > (on ? 1.2 : 1.5)), commit = strafe || Math.abs(sum) > 0.3 || Math.abs(rate) > 4.6
       if (!on && !turning) return false
       if (!on || (leaving && turning && speed < 1)) {
-        // 正轉先提左前、右後；第一步短一點
-        pair = rate > 0 ? 0 : 1
+        // 正轉先提左前、右後；第一步短一點。還沒交還完又要動的，半空那一對接著跨；剛踩下的不能馬上又提
+        pair = !on ? (rate > 0 ? 0 : 1) : t < time ? pair : 1 - pair
         wait = !on && !commit
         t = rest = leaving = 0
         time = 0.12
@@ -133,7 +157,7 @@ export function pivotSteps(T, count, length, skin, scale) {
       }
       const u = Math.min(1, t / time)
       // 跑起來、出招就交還片段；停下來則等兩對蹄都踩回原位
-      if (!leaving && !(allow && speed < (turning ? 1.6 : 0.6) && rest < 3)) leaving = 1e-6
+      if (!leaving && !(allow && speed < (strafe ? 2.4 : turning ? 1.6 : 0.6) && rest < 3)) leaving = 1e-6
       if (leaving) leaving += dt
       const lead = Math.max(-0.5, Math.min(0.5, rate * time * (1 - u) + rate * time * 0.5)) * (turning ? 1 : 0)
       for (let i = 0; i < legs.length; i++) {
@@ -143,13 +167,12 @@ export function pivotSteps(T, count, length, skin, scale) {
         let turn = o.turn
         v.copy(o.at)
         // 站姿片段常有一隻前腳半抬著。換步時每隻蹄都要真的踩到地上，原本懸著的慢慢放下
-        let deep = 0
-        for (let j = 0; j < o.sole.length; j++) deep = Math.min(deep, p.copy(o.sole[j]).applyQuaternion(f.world).y)
+        const deep = o.sole()
         o.y += Math.max(-dt * 0.9 * length, Math.min(dt * 0.9 * length, -deep - o.y))
         if (swing) {
           const w = ease((u - 0.04) / 0.84) // 起落兩端留一點直上直下，不貼著地掃
-          // 交還之後不再追新的落點，把這一步踩完
-          if (!leaving) {
+          // 交還之後不再追新的落點，把這一步踩完；快落地時也不改，不然貼著地皮掃六公分
+          if (!leaving && u < 0.72) {
             home(f.foot, x, z, lead, o.goal)
             const go = turning ? Math.min(time * (1.5 - u), 0.26) : 0
             o.goal.x += vx * go

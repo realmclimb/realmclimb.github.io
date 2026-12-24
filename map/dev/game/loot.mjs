@@ -10,12 +10,14 @@
 import { MON, ITEMS } from '../../../js/core.js'
 
 // 地圖物種 → 本體 MON 種類（同 combat.js 的 GMON）
-export const SPECIES = { deer: 'deer', wolf: 'wolf', boar: 'boar', lynx: 'tiger', ibex: 'ibex', marsh: 'croc' }
+export const SPECIES = { deer: 'deer', wolf: 'wolf', boar: 'boar', lynx: 'tiger', ibex: 'ibex', croc: 'croc', marsh: 'croc' }
 // 12-21 岩羊：本體 MON.ibex 是北境 Lv16 的金幣與掉落，試玩版另用這張（數值分支 claude-stats-req monster_table.md 建議值；岩羊角照 data08.js DROPS08.ibex）
 // 12-22 沼背獸：鱷魚變體，金幣照 MON.croc、掉落照 MON.croc＋data08.js DROPS08.croc（鱷魚皮），金幣再走菁英 6 倍
+const crocLoot = { gold: [5, 12], drops: [['meat', 0.3], ['pelt_croc', 0.5]] }
 export const LOOT = {
   ibex: { gold: [2, 4], drops: [['meat', 0.7], ['horn_ibex', 0.3]] },
-  marsh: { gold: [5, 12], drops: [['meat', 0.3], ['pelt_croc', 0.5]] },
+  croc: crocLoot,
+  marsh: crocLoot,
 }
 const ELITE = { lynx: true, marsh: true } // 夜鉤猞、沼背獸一定是菁英（combat.js GMON）
 export const PICK_R = 1.8

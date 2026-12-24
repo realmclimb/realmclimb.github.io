@@ -192,11 +192,13 @@ test('09 泥草只在後蹬命中格從左右後掌各噴一次，兩側向外�
   api.dispose()
   assert.equal(ctx.scene.children.length,0)
 })
-test('其他野獸受擊仍是整隻閃一下，不裝亮邊',()=>{
+test('12-23 所有野獸受擊都只亮迎擊側的輪廓，身上只帶一點點暖色，不再整隻變白',()=>{
   const src=readFileSync(new URL('../../combat/combat.js',import.meta.url),'utf8')
   const code=src.slice(src.indexOf('const FTONE='),src.indexOf('// ---------- 野獸碰撞'))
   const mat=new T.MeshStandardMaterial({emissive:0x211111}),base=mat.emissive.clone(),cb={flash:.75,mats:[mat],em0:[base],ftone:2}
-  const flash=Function('THREE',code+';return mobFlash')(T)
-  flash({cb},0);assert.ok(mat.emissive.r>base.r&&!cb.rim)
-  flash({cb},1);assert.ok(base.equals(mat.emissive))
+  const [flash,rim]=Function('THREE',code+';return [mobFlash,installMobRim]')(T)
+  rim(cb);flash({cb},0)
+  assert.ok(cb.rim.x>.5,'輪廓要亮')
+  assert.ok(mat.emissive.r>base.r&&mat.emissive.r-base.r<.04,'身上只能亮一點點')
+  flash({cb},1);assert.ok(base.equals(mat.emissive)&&cb.rim.length()===0)
 })

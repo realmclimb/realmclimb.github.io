@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs'
 import { loadMap, compile, build } from './navsim/world.mjs'
 import { survey, objects, scene } from './navsim/survey.mjs'
 import { play } from './navsim/run.mjs'
+import { watch, faults } from './navsim/idle.mjs'
 import { packFoot, footOf } from '../../../mp/mobsync.mjs'
 
 const here = (f) => new URL(f, import.meta.url)
@@ -76,25 +77,73 @@ test('首領不停在灌木裡出招（實機：夜鉤猞胸口與前腳被大�
   assert.ok(W.bushHit(m, x, y, 0, { X: x, Y: y + 6 }) > 0.2)
   assert.ok(W.bushHit(m, x, y, 0, { X: x, Y: y }) < W.bushHit(m, x, y, 0, { X: x, Y: y + 6 }))
 })
-// 站著不動的玩家：從第一次追到人之後，兩次起手最長隔幾秒、單格最大轉幾度
+// 站著不動的玩家。沒在做事、首次起手、短歇長歇的算法都在 navsim/idle.mjs
 function idle(sp, at, secs = 30) {
-  let gap = 0, last = null, spin = 0, h, n = 0, st = ''
-  play(map, make, at, { seconds: secs, steps: 600, after(i, [m]) {
-    if (h !== undefined && m.cb.st === 'chase') spin = Math.max(spin, Math.abs(Math.atan2(Math.sin(m.head - h), Math.cos(m.head - h))) * 57.3)
-    h = m.head
-    if (m.cb.st !== 'chase') last = i; else if (last !== null) gap = Math.max(gap, (i - last) / 60)
-    if (m.cb.st === 'wind' && st !== 'wind') n++; st = m.cb.st
-  } })
-  return { gap, spin, n }
+  let W
+  const w = watch()
+  play(map, make, at, { seconds: secs, steps: 600, world: (o) => (W = o), after: (i, [m]) => w.tick(m, W.P, W.contactClear(m, m.X, m.Y, W.P.X, W.P.Y, Math.hypot(W.P.X - m.X, W.P.Y - m.Y))) })
+  const r = w.done()
+  return { ...r, gap: Math.max(0, ...r.gaps.map((g) => g.s)) }
 }
-test('沼背獸：人貼在正面也有事做——轉身甩尾，不呆站（原本近招都要人在背後，最長停四秒）', () => {
+test('不呆站的算法抓得到：前十二秒都不出手、原地左右抖、原地打轉、朝向跨過正負一百八十度站著', () => {
+  const run = (f, secs = 30) => { const w = watch(); for (let i = 0; i < secs * 60; i++) w.tick(...f(i)); return faults(w.done()) }
+  const P = { X: 0, Y: 2 }, beat = (t) => { const u = t % 5; return u < 0.5 ? 'wind' : u < 0.8 ? 'strike' : u < 1.4 ? 'recover' : 'chase' }
+  const walk = (i, st) => ({ X: Math.sin(i / 60), Y: 0, head: Math.atan2(-Math.sin(i / 60), 2), cb: { st, paceN: 1 } })
+  assert.deepEqual(run((i) => [walk(i, beat(i / 60)), P]), [], '正常的打法要過')
+  assert.match(run((i) => [walk(i, i < 720 ? 'chase' : beat(i / 60)), P]).join(), /才第一次起手/)
+  for (const turn of [(i) => 0.006 * (i % 2), (i) => 0.006 * i, (i) => Math.PI + 0.001 * (i % 2 ? 1 : -1)])
+    assert.match(run((i) => [{ X: 0, Y: 0, head: turn(i), cb: { st: beat(i / 60), paceN: 1 } }, P]).join(), /沒在做事/)
+})
+test('沼背獸：人貼在正面也有事做——轉身甩尾、收招後繞步，不呆站（原本近招都要人在背後，最長停四秒）', () => {
   const [, x, y] = pins.find((p) => p[3] === '灌木'), W = build(make, map, { town: false }), m = W.spawn('marsh', x, y, 0)
   assert.ok(m.cb.moves[W.chooseMove(m, 2, { X: x, Y: y + 2 })]?.behind, '正面兩公尺選不到招')
   assert.equal(W.chooseMove(m, 7, { X: x, Y: y + 7 }), 'boar_charge')
-  const s = scene(W, objects(map, 1).filter((K) => K.kind === '灌木').flatMap((K) => K.list).find((o) => Math.hypot(o.x - x, o.y - y) < 0.3), 'marsh', 1, 1)
-  s.path = [[s.px, s.py, 5, 99]]
-  const r = idle('marsh', s)
-  assert.ok(r.gap < 5 && r.n > 7, `最長 ${r.gap.toFixed(1)} 秒沒出手，共 ${r.n} 次`)
+  // 12-23 近身收招後改成繞步喘息：兩招一組，歇 3 秒、歇 5.7 秒，再加 0.6 秒掉頭。出手率由勝率表定死（每 6.6 秒一招，再快新手就打不贏），所以看兩件事：
+  // 一、不出手時一定在動，連續站著不超過 1 秒（12-23 之前在木箱、長凳、水岸、灌木旁會站 4 秒，燈座旁 2 秒）
+  // 二、最長不出手 7.5 秒＝長歇 5.7 ＋ 原本冷卻最多 0.85 ＋ 轉身對準 0.4 ＋ 讓開物件 0.5，超過就是卡住
+  for (const name of ['灌木', '大燈座', '木箱堆', '長凳']) {
+    const [k, x, y] = pins.find((p) => p[3] === name), o = objects(map, 1).filter((K) => K.kind.startsWith(k)).flatMap((K) => K.list).find((o) => Math.hypot(o.x - x, o.y - y) < 0.3)
+    // 每種三個站位。灌木第二個站位在凹角，牠的尾巴要對準人就得先繞到另一側，那一場准許繞路
+    for (const id of [1, 2, 3]) {
+      const s = scene(build(make, map, { town: false }), o, 'marsh', 1, id)
+      assert.ok(s, name + ' 沒有擺出場景')
+      s.path = [[s.px, s.py, 5, 99]]
+      assert.deepEqual(faults(idle('marsh', s), { detour: name === '灌木' && id === 2 }), [], name + id)
+    }
+  }
+})
+test('沼背獸巢穴旁的棧道、石牆、小溪：人站對岸或貼著牆，三十秒內一定出招（原本過不了八十公分深的溪，站在岸邊一招都不出）', async () => {
+  const { sites, stand, reachable } = await import('./navsim/boss_idle.mjs'), lair = loadMap(here('navsim/lair.json.gz'))
+  Object.assign(lair, { caps: map.caps, MOBS: map.MOBS })
+  const flat = build(make, lair, { town: false })
+  lair.floorAt = flat.gridH
+  map.floorAt = build(make, map, { town: false }).gridH
+  let runs = 0
+  const made = {}
+  // 巢穴旁沒有柵欄，柵欄那一類用全圖的
+  const fence = sites(map, make, 3).filter(([name]) => name === '柵欄').map((g) => [...g, map])
+  for (const [name, list, L = lair] of [...sites(lair, make, 3).filter(([name]) => name !== '柵欄'), ...fence]) {
+    let n = 0
+    made[name] = 0
+    for (const o of list) {
+      const S = n < 3 && scene(build(make, L, { town: false }), o, 'marsh', 1, n + 1)
+      // 牠在棧道上、人在棧道底下：隔著樓板，照規則不出招，不算
+      if (!S || Math.abs(S.mobs[0][3] - L.floorAt(S.px, S.py)) > 0.8) continue
+      // 人在圍欄另一側、要繞八公尺以上才碰得到的不算貼身（那是尋路，不是呆站）
+      if (reachable(L, make, S, 'marsh', 8) === Infinity) continue
+      n++
+      made[name]++
+      for (const hug of [false, true]) {
+        const r = stand(L, make, S, { hug })
+        runs++
+        // 超過短歇、長歇上限的時間，必須真的花在繞路（有路線、身體在走），最多到十二秒半
+        const bad = faults(r, { detour: true })
+        assert.equal(bad.length, 0, `${name} (${o.x.toFixed(1)}, ${o.y.toFixed(1)}) ${hug ? '黏在正面' : '站著'}：${bad.join('；')}`)
+      }
+    }
+  }
+  for (const [name, k] of Object.entries(made)) assert.ok(k > 0, name + ' 一場都沒擺出來')
+  assert.ok(runs >= 14, `只跑了 ${runs} 場`)
 })
 test('灰狼貼著樹不繞圈：玩家站著，五秒半內一定再起手（原本最長 18.5 秒）', () => {
   for (const name of ['杉樹', '風歪枯樹']) {

@@ -1,4 +1,5 @@
-import {MARSH_STEP,pivotFeet,calibratedClip,fitMarsh,seatMarsh} from './marsh_rig.mjs'
+import {MARSH_STEP,pivotFeet,calibratedClip,fitMarsh,seatMarsh,marshFloor} from './marsh_rig.mjs'
+import {limbReach,limbFeet} from '../animation/limb_reach.mjs'
 // 沼背獸沿用既有首領 AI 與動作鍵。只重排片段，不動預警、命中、位移或收招的計時。
 function remap(T,source,keys,name){
   const time=t=>{
@@ -104,21 +105,106 @@ export function riseSite(gridH,waterAt){
   return {x:x-.05,y,w:waterAt(x-.05,y)}
 }
 
-export function emergePose(g,site,seconds,gridH){
-  const t=Math.max(0,Math.min(2,seconds))
-  const t1=Math.min(t/.85,1),t2=Math.max(0,Math.min(1,(t-.45)/1.55))
-  const rise=t1*t1*(3-2*t1),step=t2*t2*(3-2*t2)
+function bankOf(site,gridH){
   // The water mask can end before the slope rises above high tide.
   // Carry the forepaws onto dry terrain and release buoyancy as they land.
   let bank=site.x
   while(bank<site.x+2&&gridH(bank,site.y)<site.w+.16)bank+=.05
+  return bank
+}
+export function emergePose(g,site,seconds,gridH){
+  const t=Math.max(0,Math.min(2,seconds))
+  const t1=Math.min(t/.85,1),t2=Math.max(0,Math.min(1,(t-.45)/1.55))
+  const rise=t1*t1*(3-2*t1),step=t2*t2*(3-2*t2)
+  const bank=bankOf(site,gridH)
   const x=site.x-2.35+(bank-site.x+2.35)*step
-  const z=site.w-1.42+rise*.94-step*step*1.05
+  // lift：演出途中換潮，還浮著的時候跟著現在的水面，踩上岸後交還給坡面
+  const z=site.w+(site.lift||0)*(1-step)-1.42+rise*.94-step*step*1.05
   g.position.set(x-600,z,550-site.y)
   const along=(gridH(x+.95,site.y)-gridH(x-.95,site.y))/1.9
   const across=(gridH(x,site.y+.7)-gridH(x,site.y-.7))/1.4
   g.rotation.set(-Math.atan(along)+.015*step**3,Math.PI/2,Math.atan(across/Math.hypot(1,along)),'YXZ')
   seatMarsh(g,gridH,z)
+}
+
+// 上岸的四隻腳。原片只有身體在坡上滑，腳的姿勢幾乎不變：照身體走過的距離一對一對往前跨，踩著的腳釘在坡面上不動。
+// 每半步身體走三十六公分上下，走完剛好一對收在身體底下；還浮在水裡、腳搆不到河床時照原片划水。
+export function shoreSteps(T,g){
+  const skin=g.getObjectByProperty('isSkinnedMesh',true)
+  if(!skin)return{step(){},restore(){}}
+  g.updateMatrixWorld(true)
+  const reach=limbReach(T),feet=limbFeet(T,skin,skin.getWorldScale(new T.Vector3()).x),home=new T.Vector3()
+  const joints=skin.skeleton.bones.map(b=>[b,new T.Quaternion()]),at=new T.Vector3(),hip=new T.Vector3(),ahead=new T.Vector3(),inv=new T.Quaternion(),flat=new T.Quaternion()
+  const sat=x=>Math.max(0,Math.min(1,x)),ease=x=>(x=sat(x),x*x*(3-2*x))
+  let used=false,last=-1,grip=0,sag=0,sink=0,bump=0
+  function restore(){if(used)for(const[b,q]of joints)b.quaternion.copy(q);used=false}
+  function step(site,seconds,gridH){
+    let dt=0
+    if(seconds<last)grip=sag=sink=bump=0
+    const start=site.x-2.35-600,total=bankOf(site,gridH)-site.x+2.35,half=Math.max(4,Math.round(total/.36)),h=total/half,gone=sat((g.position.x-start)/total)*half,j=Math.min(half-1,Math.floor(gone)),u=gone-j
+    const floor=(x,z)=>marshFloor(gridH,x,z)   // 踩在畫面上看得到的三角坡面，不是雙線性高度，斜岸兩者差到六公分
+    for(const o of joints)o[1].copy(o[0].quaternion)
+    used=true
+    for(const f of feet){
+      const swing=(f.front===(f===feet[0]||f===feet[2]))===(j%2===0)
+      // 這一對踩著：釘在半步中間；跨著：從上一個落點走到下一個，頭尾直上直下
+      const from=(swing?j-.5:j+.5),to=Math.min(half,swing?j+1.5:j+.5),k=swing?ease((u-.14)/.66):0
+      home.set(f.home[0],0,f.home[1]*(f.front?.7:1)).applyQuaternion(g.quaternion)   // 坡很陡，前後腳的水平距離跟著縮短
+      const x=start+h*(from+(to-from)*k)+home.x,z=550-site.y+home.z
+      f.x=x;f.z=z;f.y=swing?.1*Math.sin(Math.PI*u)**1.2:0
+    }
+    // 一次跳很遠（重看、跳段）就直接擺好，不從上一次的狀態接
+    const cut=last<0||seconds<last||seconds-last>.12
+    dt=cut?1:seconds-last;last=seconds
+    g.updateMatrixWorld(true)
+    let need=0,near=0
+    for(const f of feet){
+      hip.setFromMatrixPosition(f.upper.matrixWorld)
+      const flatness=Math.hypot(f.x-hip.x,f.z-hip.z),room=.95*f.len
+      f.goal=floor(f.x,f.z)+f.high+f.y
+      const low=hip.y-f.goal-Math.sqrt(Math.max(0,room*room-Math.min(room*.9,flatness)**2))
+      if(!f.y)need=Math.max(need,low)
+      if(low<.8)near++
+    }
+    // 至少兩隻腳快碰到河床才開始站：之前浮在水裡。身體跟著放低一點，不是把腿拉直去搆
+    if(near<2&&!grip){for(const f of feet)if(f.last)for(const o of f.last)o.q.copy(o.b.quaternion);return}
+    grip=cut?1:Math.min(1,grip+dt*9)
+    const to=Math.max(0,Math.min(.2,need))
+    if(cut){sag=to;sink=0}else for(let n=Math.ceil(dt*90),k=0;k<n;k++){sink+=((to-sag)*420-sink*40)*(dt/n);sag=Math.max(0,sag+sink*dt/n)}
+    if(cut)bump=0;else bump*=Math.exp(-dt*11)
+    g.position.y+=bump-sag*ease(grip)
+    g.updateMatrixWorld(true)
+    const w=ease(grip)
+    for(const f of feet){
+      at.setFromMatrixPosition(f.end.matrixWorld)
+      f.end.parent.getWorldQuaternion(inv).invert()
+      f.end.quaternion.slerp(inv.multiply(flat.copy(g.quaternion).multiply(f.flat)),w)
+      for(const o of f.toes)o.b.quaternion.slerp(o.q,w)
+      f.end.updateMatrixWorld(true)
+      ahead.set(0,0,f.front?-1:1).applyQuaternion(g.quaternion)
+      reach(f,(f.x-at.x)*w,(f.goal-at.y)*w,(f.z-at.z)*w,ahead,w)
+      const miss=(f.y+.002-f.lowest(floor))*w
+      if(Math.abs(miss)>.001)reach(f,0,miss,0,ahead,w)
+      // 每節一格最多轉三十三度（六十分之一秒），換步再快也不甩腿
+      f.last??=[f.upper,f.end.parent,f.end].map(b=>({b,q:new T.Quaternion()}))
+      let late=false
+      for(const o of f.last){
+        const a=o.b.quaternion.angleTo(o.q),most=.576*Math.max(1,dt*60)
+        if(!cut&&a>most)o.b.quaternion.slerp(o.q,1-most/a)
+        if(!cut&&a>most)late=true
+      }
+      f.upper.updateMatrixWorld(true)
+      // 被限住、還沒追到落點的腳先提著，不准半路擦到坡面
+      at.setFromMatrixPosition(f.end.matrixWorld)
+      const low=f.lowest(floor)
+      if(late&&low<.034&&Math.hypot(at.x-f.x,at.z-f.z)>.012)reach(f,0,.034-low,0,ahead,w)
+      for(const o of f.last)o.q.copy(o.b.quaternion)
+    }
+    // 身體落到坡上那一兩格，腿來不及屈：由身體頂高一點再慢慢沉下去，腳不插進坡裡
+    const deep=-Math.min(0,...feet.map(f=>f.lowest(floor)))*w
+    if(deep>.001){bump+=deep;g.position.y+=deep;g.updateMatrixWorld(true)}
+  }
+  return{step,restore}
 }
 
 // 獨立的演出分身只共用網格與材質。即使正式首領在 1.4 秒時生成，也不會搶走出水骨架。
@@ -131,6 +217,7 @@ export function riseActor({THREE:T,scene,gridH,waterAt},boss){
   act.setLoop(T.LoopOnce,1)
   act.clampWhenFinished=true
   act.play()
+  const paws=shoreSteps(T,g)
   let done=false,last=-1
   function dispose(){
     if(done)return
@@ -145,15 +232,20 @@ export function riseActor({THREE:T,scene,gridH,waterAt},boss){
     const next=Math.max(0,Math.min(2,t))
     // r128 setTime 會先清零；LoopOnce 已暫停時重設會卡回首格。
     if(next===last)return
+    paws.restore()
     if(next<last)act.reset().play()
+    // 換潮時水面一格就升降一公尺，身體慢慢跟上，不一格跳過去，也不留在原本的水位半沉半浮
+    const gap=waterAt(site.x,site.y)-site.w-(site.lift||0),dt=next>last&&last>=0?next-last:0
+    site.lift=(site.lift||0)+Math.max(-1.6*dt,Math.min(1.6*dt,gap*(1-Math.exp(-dt*7))))
     mix.setTime(next)
     emergePose(g,site,next,gridH)
+    paws.step(site,next,gridH)
     last=next
   }
   g.visible=true
   scene.add(g)
   sample(0)
-  return {site,sample,dispose}
+  return {site,sample,dispose,g}
 }
 
 // 只給個人首領。地圖共用扇形判定會外加 0.12 rad，並保留近身全向命中。

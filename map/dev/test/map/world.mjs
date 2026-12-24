@@ -36,10 +36,10 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
     code = code.replace(a, () => b)
   }
   swap('async function parseLevel(file,input){', 'async function parseLevel(file,input){return __w.model(file,input);')
-  swap('FOOT.push({X:o.X', 'FOOT.push({asset:tpl.userData.asset,tpl,fixed:o.y!==undefined,X:o.X')
+  swap('FOOT.push({X:o.X,', 'FOOT.push({asset:tpl.userData.asset,tpl,fixed:o.y!==undefined,X:o.X,')
   swap('function instM(tpl,list){', 'function instM(tpl,list){__w.batches.push({tpl,list});')
   swap('function toPhong(root,n){', 'function toPhong(root,n){root.userData.asset=n;')
-  swap('scene.add(grp);colBox(X,Y,-ang,w/2,d/2,y+h+rh)',"grp.userData.hut=true;scene.add(grp);colBox(X,Y,-ang,w/2,d/2,y+h+rh)")
+  swap('scene.add(grp);colBox(X,Y,ang,w/2,d/2,y+h+rh)',"grp.userData.hut=true;scene.add(grp);colBox(X,Y,ang,w/2,d/2,y+h+rh)")
   const grass=code.split('function updGrass(){')[1].split('o3.position.set(x-600,h-.03')[0].split('const hx=hash(i,j),hy=')[1]
   if(!grass?.includes('underDeck')) throw Error('草叢取樣接點改變')
   code = code.replace(/(?<![\w.])import\(/g, '__w.module(')

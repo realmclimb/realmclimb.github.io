@@ -6,7 +6,8 @@ function pads(T, skin, human) {
   const { position, skinIndex, skinWeight } = skin.geometry.attributes
   const idx = skinIndex.array,
     w = skinWeight.array
-  const samples = []
+  const samples = [],
+    same = new Map()
   for (let i = 0; i < position.count; i++) {
     const k = i * 4
     let best = k
@@ -15,12 +16,22 @@ function pads(T, skin, human) {
     if (!(human ? /Foot|Toe/ : /Toe|Foot|Horselink/).test(name)) continue
     const sum = w[k] + w[k + 1] + w[k + 2] + w[k + 3]
     if (!sum) continue
-    samples.push({
+    // 野獸的貼圖接縫把同一點拆成好幾個頂點：合成一點、記住份數，加權照原本的算
+    const key = human ? i : [position.getX(i), position.getY(i), position.getZ(i), idx.slice(k, k + 4), w.slice(k, k + 4)].join()
+    const twin = same.get(key)
+    if (twin) {
+      twin.n++
+      continue
+    }
+    const pad = {
       k,
+      n: 1,
       side: name.includes('Right') ? 1 : 0,
       sum,
       rest: new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix),
-    })
+    }
+    same.set(key, pad)
+    samples.push(pad)
   }
   return samples
 }
@@ -44,7 +55,7 @@ export function support(T, skin, human) {
     inv = new T.Quaternion()
   const frame = new T.Matrix4()
   const source = wolfPads.get(position) || pads(T, skin, human)
-  for (const { k, sum, rest, side } of source) {
+  for (const { k, n, sum, rest, side } of source) {
     for (let j = k; j < k + 4; j++) {
       const b = idx[j]
       if (w[j] && !mats[b]) {
@@ -54,6 +65,7 @@ export function support(T, skin, human) {
     }
     samples.push({
       k,
+      n,
       side,
       sum,
       rest,
@@ -69,13 +81,14 @@ export function support(T, skin, human) {
   let dx = 0,
     dz = 0,
     lift = 0,
+    rate = 0,
     valid = false
   function reset() {
     valid = false
-    dx = dz = lift = 0
+    dx = dz = lift = rate = 0
   }
   // 每格從未施加本層修正的骨架開始。原有 IK 與步頻仍是主要支撐來源。
-  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18, correctionRate = 2.8) {
+  function solve(group, model, dt, floor, height, plant, minGap = Infinity, ramp, fall = 18, correctionRate = 2.8, soft = false) {
     if (steps) {
       steps[0].set(0, 0, 0)
       steps[1].set(0, 0, 0)
@@ -119,7 +132,13 @@ export function support(T, skin, human) {
       }
     }
     // 立即消除陷地，離地時慢放補高。不可把飛撲、翻身或跑步的騰空段吸回地面。
+    const was = lift
     lift = Math.min(ramp ? 0.55 : human ? 0.115 : 0.58, Math.max(lift * Math.exp(-dt * (human ? 32 : fall)), 0.002 - low))
+    // soft：後面還有守門層會把陷地的那隻腳自己屈起來，整隻就不用一格頂上去，升降的速度慢慢變
+    if (soft && dt > 0) {
+      rate += Math.max(-dt * 20, Math.min(dt * 20, ((lift - was) * 0.4) / dt - rate))
+      lift = Math.max(0, was + rate * dt)
+    } else rate = dt > 0 ? (lift - was) / dt : 0
     let x = 0,
       z = 0,
       weight = 0
@@ -127,7 +146,7 @@ export function support(T, skin, human) {
       const s = samples[i],
         p = s.p
       const gap = p.y + lift
-      const a = 1 - Math.max(gap, s.gap, 0) / 0.024
+      const a = (1 - Math.max(gap, s.gap, 0) / 0.024) * s.n
       if (valid && plant && a > 0) {
         x += (p.x - s.x) * a
         z += (p.z - s.z) * a

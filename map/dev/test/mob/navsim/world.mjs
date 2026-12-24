@@ -59,7 +59,7 @@ export function clock(steps = 120) {
 // real：配真正的骨架（rig.mjs）時，換成舞台的玩家、動作模組與 three
 export function build(factory, map, { town = true, steps, real } = {}) {
   const P = real?.P || { X: 0, Y: 0, y: 0, head: 0 }, CB = real?.CB || { mode: true, hp: 1e9, dead: false, shake: 0, stats: {}, iframe: 0 }, pack = real?.motion.pack || createPack(), log = []
-  class V { constructor() { this.x = this.y = this.z = 0 } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this } copy(o) { return this.set(o.x, o.y, o.z) } setScalar() { return this } }
+  class V { constructor() { this.x = this.y = this.z = 0 } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this } copy(o) { return this.set(o.x, o.y, o.z) } setScalar() { return this } multiplyScalar() { return this } }
   const G = factory({
     P, CB, THREE: { Vector3: V, Matrix4: V, Quaternion: V, Color: V }, WOLFMOD: { R: { brushBlocked } }, motion: { pack }, performance: clock(steps), window: {}, D: {},
     hits: (m, M) => log.push([m, M]), ...real,
@@ -77,10 +77,11 @@ export function build(factory, map, { town = true, steps, real } = {}) {
       sp, X, Y, hx: X, hy: Y, y: G.gridH(X, Y), rad: 18, head, v: S.v, r: S.r, st: 'idle', t: 2, spec: { len: S.len, clips: [] }, o: true, acts: {}, uT: 1, px: X, py: Y, va: 0, v1: 0,
       rig: S.rig ? { on: true, actions: {} } : null, cover: S.cover || (sp === 'marsh' && factory.marshCover), mix: { update() {} }, g: { visible: true, position: new V(), rotation: {} }, bfOk: false, ...body,
     }
-    m.cb = { ...C, st: 'chase', agg: true, t: 0, hp: 1e9, max: 1e9, cd: 0.5, mcd: {}, immune: 0, vx: 0, vy: 0, rcP: 0, rcV: 0, tel: {}, mats: [], em0: [], snap: {}, capW: cap.W, capF: cap.F - cap.W, capB: cap.B, capT: 1e9, route: null, jam: 0, aimKey: null }
+    m.cb = { ...C, st: 'chase', agg: true, t: 0, hp: 1e9, max: 1e9, cd: 0.5, mcd: {}, immune: 0, vx: 0, vy: 0, rcP: 0, rcV: 0, tel: {}, mats: [], em0: [], snap: {}, capW: cap.W, capF: cap.F - cap.W, capB: cap.B, capT: 1e9, route: null, jam: 0, aimKey: null, rim: new V(), rimSide: new V() }
     // 沼背獸上場時換成自己的招式（甩尾、後蹬都要人在背後），命中也走自己的判定
     if (sp === 'marsh') {
       m.cb.moves = marshMoves(C.moves)
+      m.wade = 0.95
       m.marsh = { combat: { resolveSweep(m, t, hit) { const c = m.cb, M = c.moves.boar_spin; if (c.mv !== 'boar_spin' || c.st !== 'strike' || c.hitDone || c.t < M.at) return; c.hitDone = true; if (sweepHits(m, t)) hit(m, M); else c.miss = true } }, advance() {} }
     }
     G.CAPS[sp] = { ...cap }

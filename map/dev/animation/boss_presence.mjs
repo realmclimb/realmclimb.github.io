@@ -162,7 +162,9 @@ function pose(T, m) {
       const distance = jump * (rich ? 2.9 : 1.65)
       g.position.x -= Math.sin(m.head) * distance
       g.position.z += Math.cos(m.head) * distance
-      g.position.y += (rich ? 2.65 : 1.7) * (1 - u * u) + 0.38 * Math.sin(Math.PI * u)
+      const high = (rich ? 2.65 : 1.7) * (1 - u * u) + 0.38 * Math.sin(Math.PI * u)
+      g.position.y += high
+      if (sculpt) sculpt.air = high
       g.rotateX(0.34 * peak(t, 0, 0.47, 0.75))
     }
     const t = (m.sp === 'lynx' ? 2.9 : 1.6) - c.introT
@@ -224,11 +226,25 @@ export function bossPresence(T, env) {
     s.save()
     active.push(s)
     s.stage(dt, rich)
-    s.sculpt?.show(dt, floor, s.lastFrame !== frame - 1)
+    const cut = s.lastFrame !== frame - 1
+    // 掌墊鎖地最花時間：高畫質做到 32 公尺、低畫質做到 18 公尺，最後四公尺淡掉
+    s.sculpt?.show(dt, floor, cut, 1 - ease((Math.hypot(m.X - P.X, m.Y - P.Y) - (rich ? 28 : 14)) / 4))
     s.lastFrame = frame
     const strike = c.st === 'strike',
       dead = c.st === 'dead',
       M = c.moves?.[c.mv]
+    // 走出 55 公尺再回來（或剛出現）：先照現在的狀態對齊，中間錯過的爪擊、落地、倒地不補噴泥
+    if (cut) {
+      s.hit = !!c.hitDone || c.st === 'recover'
+      s.down = dead && c.t >= (c.fall || 1.19)
+      s.oldState = c.st
+      s.move = c.mv
+      s.oldIntro = intro
+      s.x = m.X
+      s.y = m.Y
+      s.step = 0
+      return
+    }
     if (c.st === 'wind' || s.move !== c.mv) s.hit = false
     if (!dead) s.down = false
     const hit =

@@ -77,6 +77,8 @@ export async function battle(id, seed = 11, seconds = 16) {
           c.hp -= 0.5
           c.agg = true
           c.rcP = Math.max(c.rcP, big ? 0.6 : 0.25)
+          c.hitN = (c.hitN || 0) + 1 // 和 feelHit 一樣記第幾下、多大力，受力反應才會動
+          c.hitK = big ? 0.79 : 0.33
           c.rcX = ux
           c.rcY = uy
           if (c.immune <= 0) S.mobStagger(m, big ? 0.6 : 0.18)

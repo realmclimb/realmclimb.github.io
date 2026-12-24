@@ -32,7 +32,12 @@ export function hoofCharge(T, m, skin) {
     key = '',
     distance = 0,
     brake = 0,
-    ending = -1
+    ending = -1,
+    leave = 0
+  const heldRoot = Q(),
+    heldOffset = V(),
+    lastRoot = Q(),
+    lastOffset = V()
   // 衝刺從後蹄推離、前蹄將要接地的步相開始。
   const running = 0.8,
     saved = group.map(Q),
@@ -82,10 +87,26 @@ export function hoofCharge(T, m, skin) {
         : c.mv === 'ibex_ram' || c.mv === 'ibex_butt') &&
       (st === 'wind' || st === 'strike' || st === 'recover')
     if (!action || !amount) {
+      // 出招到一半被打斷、打死：這裡一放手，底下的片段還帶著整段前移，身體會往前瞬移七十公分再退回來。用 0.22 秒慢慢放
+      if (prev && !reset && (st === 'stag' || st === 'dead')) {
+        leave = 1
+        lastRoot.copy(heldRoot)
+        lastOffset.copy(heldOffset)
+      }
+      if (leave > 0 && amount && !reset) {
+        leave = Math.max(0, leave - dt / 0.22)
+        const k = ease(leave) * amount
+        root.parent.getWorldQuaternion(inv).invert()
+        root.quaternion.slerp(q.copy(g.quaternion).multiply(lastRoot).premultiply(inv), k)
+        s.copy(lastOffset).applyQuaternion(g.quaternion).add(g.position)
+        root.position.lerp(root.parent.worldToLocal(s), k)
+        g.updateMatrixWorld(true)
+      } else leave = 0
       if (amount) remember()
       prev = ''
       return
     }
+    leave = 0
     const speed = reset ? 0 : gap / Math.max(0.001, dt)
     const start = prev === '' || key !== c.mv || (st === 'wind' && prev !== 'wind')
     if (start) {
@@ -146,6 +167,8 @@ export function hoofCharge(T, m, skin) {
     root.parent.worldToLocal(s)
     root.position.lerp(s, w)
     for (let i = 0; i < group.length; i++) group[i].quaternion.slerp(target[i], w)
+    heldRoot.copy(rootQ)
+    heldOffset.copy(offset)
     chest.getWorldQuaternion(u).invert().multiply(upper)
     t.identity().slerp(u, 0.8)
     neck.quaternion.premultiply(t)
