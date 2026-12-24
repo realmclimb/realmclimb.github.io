@@ -359,41 +359,68 @@ export function climb(S, stones, { low, high, line, ground, fine, seed }) {   //
 }
 
 // 一整座橋的橋底：石材一份、木料一份。plan 由 index.html 的 bridgeBase 算好（橋台、引道、排架的位置）
-export function assemble(plan, bump, { ground, wet, fine, landing = false }) {
+export function assemble(plan, bump, { ground, wet, fine, landing = null }) {
   const stone = new Shape(), timber = new Shape(), step = fine ? 0.16 : 0.6
   for (const e of plan.ends) {
-    const r = landing && west(e) ? { seat: seatHeight(e) } : abutment(stone, bump, { ...e, ground, step }), n = [-e.dir[1], e.dir[0]], tall = r.seat * 0.94, s = e.len - 0.24, C = [e.at[0] + e.dir[0] * s, e.at[1] + e.dir[1] * s, e.top(s) - 0.012 - tall / 2]
+    const r = landing?.has(e) ? { seat: seatHeight(e) } : abutment(stone, bump, { ...e, ground, step }), n = [-e.dir[1], e.dir[0]], tall = r.seat * 0.94, s = e.len - 0.24, C = [e.at[0] + e.dir[0] * s, e.at[1] + e.dir[1] * s, e.top(s) - 0.012 - tall / 2]
     crossbeam(timber, C, n, e.dir, e.half - 0.32, tall, 0.6, [-e.half * 0.62, e.half * 0.62], fine, plan.seed + s)
   }
-  for (const e of plan.ramps) if (!landing || !west(e)) rampway(stone, bump, { ...e, ground, step })
+  for (const e of plan.ramps) if (!landing?.has(e)) rampway(stone, bump, { ...e, ground, step })
   for (const e of plan.climbs || []) climb(timber, stone, { ...e, ground, fine, seed: plan.seed })
   plan.piers.forEach((p, i) => trestle(timber, stone, { ...p, ground, wet, fine, seed: plan.seed + i * 3.3 }))
   return { stone, timber }
 }
 
-// 626 西端樣品。地形或橋寬改動時沿用即時橋底，不套用過時的烘焙尺寸。
-const west = e => e.at[0] === 626 && e.at[1] === 262
 const seatHeight = e => (STONE.seat - 22) * (2 * e.half) / (STONE.ppm * 5.44)
-const datum = 4.563540229797352
-function matches(plan) {
-  const a = plan.ends.find(west), b = plan.ramps.find(west)
-  return a && b && a.dir[0] === 1 && a.len === 3 && a.half === 3.85 &&
-    b.len === 2 && b.half === 3.5 && Math.abs(b.top(2) - datum) < .001 &&
-    Math.abs(b.top(0) - datum) < .001 && Math.abs(a.top(a.len) - 4.18358) < .001
+// at, direction, seat length & half-width, heights, ramp length & heights, file.
+const landings = [
+  [626,262,1,0,3,3.85,4.083540229797352,4.183579816818226,2,4.563540229797352,4.563540229797352,"Abut626.bin?v=b14fc6f9d7"],
+  [692,262,-1,-0.0,14,3.85,6.284411144256591,5.817559738159177,2,6.7644111442565915,6.424909763336185,"AbutBank1.bin?v=a3b8e0163d"]
+]
+function findBank(e,r) {
+  if (!r) return
+  const input = [...e.at,...e.dir,e.len,e.half,e.top(0),e.top(e.len),r.len,r.top(0),r.top(r.len)]
+  return landings.find(row=>input.every((v,i)=>Math.abs(v-row[i])<.001))
 }
 
-// 14 bytes per vertex: signed 0.2 mm positions, 1/32 atlas pixel UVs, RGB, pad.
-export function landingGeometry(T, bytes, resources) {
+// WebGLObjects uploads all attributes before clipping. Use a single triangle
+// per geometry so the index buffer is uploaded too, even for distant LODs.
+export function uploadBanks(T,renderer,banks) {
+  if (!renderer || !banks.length) return
+  const scene = new T.Scene(), camera = new T.OrthographicCamera(-1,1,1,-1,.1,2)
+  const mat = new T.MeshBasicMaterial(), target = new T.WebGLRenderTarget(1,1)
+  const old = renderer.getRenderTarget()
+  try {
+    for (const bank of banks) for (const {object} of bank.levels) {
+      const proxy = new T.Mesh(object.geometry,mat)
+      proxy.frustumCulled=false
+      proxy.geometry.setDrawRange(0,3)
+      scene.add(proxy)
+    }
+    renderer.setRenderTarget(target)
+    renderer.render(scene,camera)
+  } finally {
+    renderer.setRenderTarget(old)
+    for (const o of scene.children) o.geometry.setDrawRange(0,Infinity)
+    mat.dispose()
+    target.dispose()
+  }
+}
+
+// 14 bytes per vertex: signed 0.2 or 0.5 mm positions, 1/32 atlas pixel UVs, RGB, pad.
+export function landingGeometry(T, bytes, resources, scale = 5000) {
   const view = new DataView(bytes), levels = []
   let k = 0
   for (const distance of [0, 6, 13]) {
     const n = view.getUint32(k,true), count = view.getUint32(k+4,true)
     k += 8
-    if (!n || n>65535 || !count || count%3 || k+n*14+count*2>view.byteLength) throw Error('Abut626')
+    const Index = n>65535 ? Uint32Array : Uint16Array
+    const size = count*Index.BYTES_PER_ELEMENT
+    if (!n || !count || count%3 || k+n*14+size>view.byteLength) throw Error('invalid bank')
     const pos = new Float32Array(n*3), uv = new Float32Array(n*2), color = new Float32Array(n*3)
     for (let i=0;i<n;i++,k+=14) {
       for (let c=0;c<3;c++) {
-        pos[i*3+c] = view.getInt16(k+c*2,true)/5000
+        pos[i*3+c] = view.getInt16(k+c*2,true)/scale
         color[i*3+c] = view.getUint8(k+10+c)/150
       }
       uv[i*2] = view.getUint16(k+6,true)/65536
@@ -404,8 +431,8 @@ export function landingGeometry(T, bytes, resources) {
     g.setAttribute('position',new T.BufferAttribute(pos,3))
     g.setAttribute('uv',new T.BufferAttribute(uv,2))
     g.setAttribute('color',new T.BufferAttribute(color,3))
-    g.setIndex(new T.BufferAttribute(new Uint16Array(bytes,k,count),1))
-    k += count*2
+    g.setIndex(new T.BufferAttribute(new Index(bytes,k,count),1))
+    k += size
     g.computeVertexNormals()
     g.computeBoundingSphere()
     levels.push({g,distance})
@@ -421,63 +448,81 @@ export function setBridgeQuality(list, tier) {
   }
 }
 
-export async function createBridgeBases(T, scene, plans, { ground, wet, material, quality = () => "high" }) {
+export async function createBridgeBases(T, scene, plans, { ground, wet, material, renderer, quality = () => "high" }) {
   const url = (f) => new URL('./' + f, import.meta.url).href, load = new T.TextureLoader()
   const [sc, sn, tc, tn, raw] = await Promise.all([...['bridge_stone.webp', 'bridge_stone_n.webp', 'bridge_timber.webp', 'bridge_timber_n.webp'].map((f) => load.loadAsync(url(f))), fetch(url('bridge_stone.bin')).then((r) => { if (!r.ok) throw new Error('bridge_stone.bin ' + r.status); return r.arrayBuffer() })])
-  const resources = [sc, sn, tc, tn], list = []
+  const resources = [sc, sn, tc, tn], list = [], banks = []
   try {
     const bump = relief(new Uint8Array(raw), 256, 130), stoneM = material({ map: sc, normalMap: sn })
     resources.push(stoneM)
     const timberM = material({ map: tc, normalMap: tn })
     resources.push(timberM)
     stoneM.color.setHex(0xe2ded8)
-    let sample
-    if (plans.some(matches)) {
-      try {
-        const r = await fetch(url('../../m/Abut626.bin?v=b14fc6f9d7'))
-        if (!r.ok) throw Error(r.status)
-        const levels = landingGeometry(T,await r.arrayBuffer(),resources)
-        const mat = material({ map: sc, normalMap: sn })
-        resources.push(mat)
-        mat.color.setHex(0xe2ded8)
-        mat.vertexColors = true
-        sample = new T.LOD()
-        sample.name = '西橋台與引道'
-        sample.position.set(...scene3(627,262,datum))
-        for (const {g,distance} of levels) {
-          const mesh = new T.Mesh(g,mat)
-          mesh.position.x = -1
-          mesh.castShadow = mesh.receiveShadow = true
-          sample.addLevel(mesh,distance)
+    const landing = new Set(), jobs = []
+    let mat
+    for (const plan of plans) for (const e of plan.ends) {
+      const ramp = plan.ramps.find(r=>r.at[0]===e.at[0] && r.at[1]===e.at[1])
+      const spec = findBank(e,ramp)
+      if (spec) jobs.push({e,ramp,file:spec[11]})
+    }
+    // Four requests at a time. Isolate bad/missing assets to their own end.
+    async function loadBank() {
+      while (jobs.length) {
+        const {e,ramp,file} = jobs.shift(), local = []
+        try {
+          const r = await fetch(url('../../m/'+file))
+          if (!r.ok) throw Error(r.status)
+          const west = file.startsWith('Abut626.')
+          const levels = landingGeometry(T,await r.arrayBuffer(),local,west ? 5000 : 2000)
+          if (!mat) {
+            mat = material({ map: sc, normalMap: sn })
+            resources.push(mat)
+            mat.color.setHex(0xe2ded8)
+            mat.vertexColors = true
+          }
+          const bank = new T.LOD(), [u,v] = e.dir
+          bank.name = west ? '西橋台與引道' : '橋台與引道 '+file.split('.')[0]
+          bank.position.set(...scene3(e.at[0]+u,e.at[1]+v,ramp.top(0)))
+          for (const {g,distance} of levels) {
+            const mesh = new T.Mesh(g,mat)
+            mesh.position.set(-u,0,v)
+            mesh.rotation.y = Math.atan2(v,u)
+            mesh.castShadow = mesh.receiveShadow = true
+            bank.addLevel(mesh,distance)
+          }
+          const far = new Shape()
+          abutment(far,bump,{ ...e, ground, step: .6 })
+          rampway(far,bump,{ ...ramp, ground, step: .6 })
+          const g = new T.BufferGeometry()
+          local.push(g)
+          g.setAttribute('position',new T.BufferAttribute(new Float32Array(far.pos),3))
+          g.setAttribute('uv',new T.BufferAttribute(new Float32Array(far.uv),2))
+          g.setIndex(far.idx)
+          g.computeVertexNormals()
+          g.translate(-bank.position.x,-bank.position.y,-bank.position.z)
+          g.computeBoundingSphere()
+          const distant = new T.Mesh(g,stoneM)
+          distant.castShadow = distant.receiveShadow = true
+          bank.addLevel(distant,48)
+          resources.push(...local)
+          banks.push(bank)
+          landing.add(e)
+          landing.add(ramp)
+        } catch (err) {
+          for (const g of local) g.dispose()
+          console.warn('橋台沿用原版',file,err)
         }
-        // Keep the original coarse surface for the skyline. It is built once,
-        // with the other levels, and does not include the timber or far bank.
-        const plan = plans.find(matches), far = new Shape()
-        abutment(far,bump,{ ...plan.ends.find(west), ground, step: .6 })
-        rampway(far,bump,{ ...plan.ramps.find(west), ground, step: .6 })
-        const g = new T.BufferGeometry()
-        resources.push(g)
-        g.setAttribute('position',new T.BufferAttribute(new Float32Array(far.pos),3))
-        g.setAttribute('uv',new T.BufferAttribute(new Float32Array(far.uv),2))
-        g.setIndex(far.idx)
-        g.computeVertexNormals()
-        g.translate(-sample.position.x,-sample.position.y,-sample.position.z)
-        g.computeBoundingSphere()
-        const distant = new T.Mesh(g,stoneM)
-        distant.castShadow = distant.receiveShadow = true
-        sample.addLevel(distant,48)
-      } catch (e) {
-        sample = null
-        console.warn('西橋台沿用原版',e)
       }
     }
+    await Promise.all(Array.from({length:4},loadBank))
+    uploadBanks(T,renderer,banks)
     for (const plan of plans) {
       const lod = new T.LOD(), c = scene3(plan.at[0], plan.at[1], plan.at[2])
       lod.bridgeReach = plan.reach
       lod.position.set(...c)
       lod.name = '橋底'
       for (const fine of [true, false]) {
-        const g = new T.Group(), parts = assemble(plan, bump, { ground, wet, fine, landing: sample && matches(plan) })
+        const g = new T.Group(), parts = assemble(plan, bump, { ground, wet, fine, landing })
         for (const [shape, m] of [[parts.stone, stoneM], [parts.timber, timberM]]) {
           if (!shape.idx.length) continue
           const geo = new T.BufferGeometry(), pos = new Float32Array(shape.pos)
@@ -499,10 +544,10 @@ export async function createBridgeBases(T, scene, plans, { ground, wet, material
     }
     setBridgeQuality(list, quality())
     for (const lod of list) scene.add(lod)
-    if (sample) scene.add(sample)
+    for (const bank of banks) scene.add(bank)
     return list
   } catch (error) {
-    for (const lod of list) if (lod.parent === scene) scene.remove(lod)
+    for (const lod of [...list,...banks]) if (lod.parent === scene) scene.remove(lod)
     for (const obj of resources) obj.dispose()
     throw error
   }

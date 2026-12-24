@@ -5,8 +5,19 @@ the battered faces. Coordinates in the Blender mesh are east, north, up.
 import bpy,json,random,struct,math
 from mathutils import Vector
 from pathlib import Path
-grids=json.loads(Path('/tmp/abut.json').read_text())
-cap=[grids[3][0][::-1]]+[q[0] for q in grids[4:7]]
+import sys
+if '--' in sys.argv:
+    ident,spec,grids=json.loads(Path(sys.argv[-1]).read_text())
+    cap=grids[4]
+    length,width,run=spec[2]+.6,2*spec[3],spec[6]
+    seed=626+ident*179
+    scale=2000
+    target=f'm/AbutBank{ident}.bin'
+else:
+    grids=json.loads(Path('/tmp/abut.json').read_text())
+    cap=[grids[3][0][::-1]]+[q[0] for q in grids[4:7]]
+    length,width,run=3.6,7.7,2
+    seed,scale,target=626,5000,'m/Abut626.bin'
 # Centres and half extents of individual hand painted stone faces in the atlas.
 chips=[(846,401,112,46),(1218,320,121,43),(1469,420,82,46),
  (1136,475,75,32),(539,562,73,59),(953,626,124,65),
@@ -35,10 +46,10 @@ def panel(grid,w,h,normal,rows,size,kind):
         x,y,z=xyz
         moss=0 if flat else max(0,min(1,(-z-1.9+.3*math.sin(x*5+y*2))*.72))
         rgb=[light*(1-.36*moss),light*(1-.14*moss),light*(1-.58*moss)]
-        key=(*[round(t*5000) for t in xyz],round(u*32),round(v*32),*[min(255,round(t*150)) for t in rgb])
+        key=(*[round(t*scale) for t in xyz],round(u*32),round(v*32),*[min(255,round(t*150)) for t in rgb])
         if key not in ids:
             ids[key]=len(verts)
-            verts.append(tuple(x/5000 for x in key[:3]))
+            verts.append(tuple(x/scale for x in key[:3]))
             attrib.append(key[3:])
         return ids[key]
     def face(poly):
@@ -118,21 +129,23 @@ def panel(grid,w,h,normal,rows,size,kind):
         for j in range(24):
             block(rng.uniform(.09,w-.09),h-.23+rng.uniform(-.1,.13),rng.uniform(.04,.11),rng.uniform(.035,.08),True)
 
-with open('m/Abut626.bin','wb') as out:
+with open(target,'wb') as out:
  for level in range(3):
-    rng=random.Random(626)
+    rng=random.Random(seed)
     verts,faces,attrib,ids=[],[],[],{}
-    for k,normal,width,size in [(0,(1,0,0),7.7,1.15),(1,(0,-1,0),3.6,1.08),(2,(0,1,0),3.6,1.08),(3,(-1,0,0),7.7,1.06),(7,(0,1,0),2,.76),(8,(0,-1,0),2,.76)]:
+    for k,normal,width,size in [(0,(1,0,0),width,1.15),(1,(0,-1,0),length,1.08),(2,(0,1,0),length,1.08),(3,(-1,0,0),width,1.06),(-3,(0,1,0),run,.76),(-2,(0,-1,0),run,.76)]:
         grid=grids[k]
         height=(len(grid)-1)*.16
         panel(grid,width,height,normal,max(1,round(height/.57)),size,'wall')
-    panel(cap,7.7,3.6,(0,0,1),6,1.2,'cap')
-    panel(grids[9],7.04,2,(0,0,1),4,.85,'path')
-    mesh=bpy.data.meshes.new('WestLanding'+str(level))
+    panel(cap,width,length,(0,0,1),round(length/.6),1.2,'cap')
+    panel(grids[-1],width-.66,run,(0,0,1),round(run/.5),.85,'path')
+    if len(verts)>65535 and len(verts)%2:
+        verts.append(verts[-1]);attrib.append(attrib[-1])
+    mesh=bpy.data.meshes.new('Landing' +str(level))
     mesh.from_pydata(verts,[],faces)
     mesh.update()
     print(level,len(verts),len(faces))
     out.write(struct.pack('<II',len(verts),len(faces)*3))
     for p,(u,v,r,g,b) in zip(mesh.vertices,attrib):
-        out.write(struct.pack('<hhhHHBBBx',*[round(t*5000) for t in (p.co.x,p.co.z,-p.co.y)],u,v,r,g,b))
-    for f in mesh.polygons:out.write(struct.pack('<HHH',*f.vertices))
+        out.write(struct.pack('<hhhHHBBBx',*[round(t*scale) for t in (p.co.x,p.co.z,-p.co.y)],u,v,r,g,b))
+    for f in mesh.polygons:out.write(struct.pack('<HHH' if len(verts)<=65535 else '<III',*f.vertices))
