@@ -359,16 +359,58 @@ export function climb(S, stones, { low, high, line, ground, fine, seed }) {   //
 }
 
 // 一整座橋的橋底：石材一份、木料一份。plan 由 index.html 的 bridgeBase 算好（橋台、引道、排架的位置）
-export function assemble(plan, bump, { ground, wet, fine }) {
+export function assemble(plan, bump, { ground, wet, fine, landing = false }) {
   const stone = new Shape(), timber = new Shape(), step = fine ? 0.16 : 0.6
   for (const e of plan.ends) {
-    const r = abutment(stone, bump, { ...e, ground, step }), n = [-e.dir[1], e.dir[0]], tall = r.seat * 0.94, s = e.len - 0.24, C = [e.at[0] + e.dir[0] * s, e.at[1] + e.dir[1] * s, e.top(s) - 0.012 - tall / 2]
+    const r = landing && west(e) ? { seat: seatHeight(e) } : abutment(stone, bump, { ...e, ground, step }), n = [-e.dir[1], e.dir[0]], tall = r.seat * 0.94, s = e.len - 0.24, C = [e.at[0] + e.dir[0] * s, e.at[1] + e.dir[1] * s, e.top(s) - 0.012 - tall / 2]
     crossbeam(timber, C, n, e.dir, e.half - 0.32, tall, 0.6, [-e.half * 0.62, e.half * 0.62], fine, plan.seed + s)
   }
-  for (const e of plan.ramps) rampway(stone, bump, { ...e, ground, step })
+  for (const e of plan.ramps) if (!landing || !west(e)) rampway(stone, bump, { ...e, ground, step })
   for (const e of plan.climbs || []) climb(timber, stone, { ...e, ground, fine, seed: plan.seed })
   plan.piers.forEach((p, i) => trestle(timber, stone, { ...p, ground, wet, fine, seed: plan.seed + i * 3.3 }))
   return { stone, timber }
+}
+
+// 626 西端樣品。地形或橋寬改動時沿用即時橋底，不套用過時的烘焙尺寸。
+const west = e => e.at[0] === 626 && e.at[1] === 262
+const seatHeight = e => (STONE.seat - 22) * (2 * e.half) / (STONE.ppm * 5.44)
+const datum = 4.563540229797352
+function matches(plan) {
+  const a = plan.ends.find(west), b = plan.ramps.find(west)
+  return a && b && a.dir[0] === 1 && a.len === 3 && a.half === 3.85 &&
+    b.len === 2 && b.half === 3.5 && Math.abs(b.top(2) - datum) < .001 &&
+    Math.abs(b.top(0) - datum) < .001 && Math.abs(a.top(a.len) - 4.18358) < .001
+}
+
+// 14 bytes per vertex: signed 0.2 mm positions, 1/32 atlas pixel UVs, RGB, pad.
+export function landingGeometry(T, bytes, resources) {
+  const view = new DataView(bytes), levels = []
+  let k = 0
+  for (const distance of [0, 6, 13]) {
+    const n = view.getUint32(k,true), count = view.getUint32(k+4,true)
+    k += 8
+    if (!n || n>65535 || !count || count%3 || k+n*14+count*2>view.byteLength) throw Error('Abut626')
+    const pos = new Float32Array(n*3), uv = new Float32Array(n*2), color = new Float32Array(n*3)
+    for (let i=0;i<n;i++,k+=14) {
+      for (let c=0;c<3;c++) {
+        pos[i*3+c] = view.getInt16(k+c*2,true)/5000
+        color[i*3+c] = view.getUint8(k+10+c)/150
+      }
+      uv[i*2] = view.getUint16(k+6,true)/65536
+      uv[i*2+1] = 1-view.getUint16(k+8,true)/32768
+    }
+    const g = new T.BufferGeometry()
+    resources.push(g)
+    g.setAttribute('position',new T.BufferAttribute(pos,3))
+    g.setAttribute('uv',new T.BufferAttribute(uv,2))
+    g.setAttribute('color',new T.BufferAttribute(color,3))
+    g.setIndex(new T.BufferAttribute(new Uint16Array(bytes,k,count),1))
+    k += count*2
+    g.computeVertexNormals()
+    g.computeBoundingSphere()
+    levels.push({g,distance})
+  }
+  return levels
 }
 
 const reachByTier = { low: 24, mid: 40, high: 65, ultra: 95, extreme: 130 }
@@ -389,13 +431,53 @@ export async function createBridgeBases(T, scene, plans, { ground, wet, material
     const timberM = material({ map: tc, normalMap: tn })
     resources.push(timberM)
     stoneM.color.setHex(0xe2ded8)
+    let sample
+    if (plans.some(matches)) {
+      try {
+        const r = await fetch(url('../../m/Abut626.bin?v=b14fc6f9d7'))
+        if (!r.ok) throw Error(r.status)
+        const levels = landingGeometry(T,await r.arrayBuffer(),resources)
+        const mat = material({ map: sc, normalMap: sn })
+        resources.push(mat)
+        mat.color.setHex(0xe2ded8)
+        mat.vertexColors = true
+        sample = new T.LOD()
+        sample.name = '西橋台與引道'
+        sample.position.set(...scene3(627,262,datum))
+        for (const {g,distance} of levels) {
+          const mesh = new T.Mesh(g,mat)
+          mesh.position.x = -1
+          mesh.castShadow = mesh.receiveShadow = true
+          sample.addLevel(mesh,distance)
+        }
+        // Keep the original coarse surface for the skyline. It is built once,
+        // with the other levels, and does not include the timber or far bank.
+        const plan = plans.find(matches), far = new Shape()
+        abutment(far,bump,{ ...plan.ends.find(west), ground, step: .6 })
+        rampway(far,bump,{ ...plan.ramps.find(west), ground, step: .6 })
+        const g = new T.BufferGeometry()
+        resources.push(g)
+        g.setAttribute('position',new T.BufferAttribute(new Float32Array(far.pos),3))
+        g.setAttribute('uv',new T.BufferAttribute(new Float32Array(far.uv),2))
+        g.setIndex(far.idx)
+        g.computeVertexNormals()
+        g.translate(-sample.position.x,-sample.position.y,-sample.position.z)
+        g.computeBoundingSphere()
+        const distant = new T.Mesh(g,stoneM)
+        distant.castShadow = distant.receiveShadow = true
+        sample.addLevel(distant,48)
+      } catch (e) {
+        sample = null
+        console.warn('西橋台沿用原版',e)
+      }
+    }
     for (const plan of plans) {
       const lod = new T.LOD(), c = scene3(plan.at[0], plan.at[1], plan.at[2])
       lod.bridgeReach = plan.reach
       lod.position.set(...c)
       lod.name = '橋底'
       for (const fine of [true, false]) {
-        const g = new T.Group(), parts = assemble(plan, bump, { ground, wet, fine })
+        const g = new T.Group(), parts = assemble(plan, bump, { ground, wet, fine, landing: sample && matches(plan) })
         for (const [shape, m] of [[parts.stone, stoneM], [parts.timber, timberM]]) {
           if (!shape.idx.length) continue
           const geo = new T.BufferGeometry(), pos = new Float32Array(shape.pos)
@@ -417,6 +499,7 @@ export async function createBridgeBases(T, scene, plans, { ground, wet, material
     }
     setBridgeQuality(list, quality())
     for (const lod of list) scene.add(lod)
+    if (sample) scene.add(sample)
     return list
   } catch (error) {
     for (const lod of list) if (lod.parent === scene) scene.remove(lod)
