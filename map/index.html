@@ -3444,6 +3444,7 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
   // 普通鱷魚沿用遊走速度。動作模組載不到時仍可播放原片。
   const crocCore=sp==='croc'?(GROW.core||await import('../js/core.js')):null
   const crocMod=sp==='croc'?await import('./dev/game/croc_motion.mjs').catch(e=>{console.warn('鱷魚動作退回原片',e);return null}):null
+  const capyMod=sp==='capy'?await import('./dev/game/capy_motion.mjs').catch(e=>{console.warn('水豚退回原模',e);return null}):null
   for(const c of spec.all?Object.keys(clipJ):spec.clips)if(clipJ[c])clips[c]=fine(THREE.AnimationClip.parse(clipJ[c]))
   // 同物種共用只讀片段，每隻仍有獨立骨架與播放器。只在完整個體之間交還控制，
   // 維持 MOBS 的出生與同步編號順序，不讓 AI 讀到初始化一半的個體。
@@ -3468,6 +3469,7 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
    const headBone=g.getObjectByName('head')
    const look=headBone?{head:headBone,base:new THREE.Quaternion(),rot:new THREE.Quaternion(),parent:new THREE.Quaternion(),euler:new THREE.Euler()}:null
    MOBS.push({g,mix,acts,spec,sp,extraId,look,X,Y,y:gridH(X,Y),hx:s[1],hy:s[2],rad:s[4],head:Math.random()*6.28,st:'idle',t:.5+Math.random()*2.5,v:spec.v*k,r:Math.max(.4,(spec.len||1)*.3),o:true,rig,solo:s[6]||'',hide:sp==='lynx'&&!window.RC_DEV||!!s[6]});
+   if(capyMod)capyMod.capySurface(THREE,g)
    if(crocCore)MOBS[MOBS.length-1].crocStats={lv:s[7],...crocCore.monStats('croc',s[7],false)}
    if(crocMod){
     const m=MOBS[MOBS.length-1]

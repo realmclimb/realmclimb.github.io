@@ -74,7 +74,7 @@ async function main() {
       scene.add(pool)
       const loader = new T.GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
       let rest
-      const { capyRest } = await import('/dev/game/capy_motion.mjs')
+      const { capyRest, capySurface } = await import('/dev/game/capy_motion.mjs')
       const reeds = new T.Group()
       scene.add(reeds)
       for (let i = 0; i < 100; i++) {
@@ -103,6 +103,7 @@ async function main() {
         model.position.y = -bb.min.y
         g.add(model)
         scene.add(g)
+        if (id === 'capy') capySurface(T, g)
         if (id === 'croc') {
           const clips = Object.fromEntries(
             Object.entries(data).map(([k, v]) => [k, T.AnimationClip.parse(v)]),

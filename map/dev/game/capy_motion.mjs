@@ -20,3 +20,21 @@ export function capyRest(T, g, idle) {
     head.rotateX(down * (0.03 + 0.055 * Math.sin(12 * t)))
   }
 }
+
+// 只修此版左前腿的 UV 島尖端。只讓背光面寫入陰影圖，避免雙面材質在背甲上自遮蔽。
+export function capySurface(T, g) {
+  g.traverse((o) => {
+    if (!o.isSkinnedMesh) return
+    o.material.shadowSide = T.BackSide
+    const uv = o.geometry.attributes.uv
+    if (
+      uv.count === 11662 &&
+      Math.round(uv.getX(4071) * 1024) === 86 &&
+      Math.round(uv.getY(4071) * 1024) === 851
+    ) {
+      uv.setX(4071, 60 / 1024)
+      uv.setX(4109, 52 / 1024)
+      uv.needsUpdate = true
+    }
+  })
+}
