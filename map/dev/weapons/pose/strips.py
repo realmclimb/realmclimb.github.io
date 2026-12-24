@@ -9,7 +9,7 @@ JS = """()=>{const d=__dbg,C=d.CB,T=THREE,run=n=>{for(let i=0;i<n;i++){C.blade.i
  const calm=()=>{go({});d.cbPress('unblock');until(()=>!C.atk&&!C.cast&&!C.dodge&&!C.gcd);C.engagedT=0;C.skCd={};C.mp=99;C.st=100;C.comboT=0;C.combo=0;C.lightN=0;run(70)},hit=()=>d.cbPress('atk'),skill=k=>()=>d.trySkill(k);
  const S=window.STRIP={run,list:{
   '走':[()=>{go(W1);run(80)},()=>{},4],'跑':[()=>{go(R1);run(80)},()=>{},3],'跑→第一刀':[()=>{go(R1);run(75)},hit],'跑→重擊刺擊':[()=>{go(R1);run(80)},skill('pierce')],'跑→格擋':[()=>{go(R1);run(75)},()=>d.cbPress('block')],'跑→翻滾':[()=>{go(R1);run(75)},()=>d.cbPress('dodge')],
-  '站→第一刀':[()=>{},hit],'站→審判之劍':[()=>{},skill('judge')],'站→收割揮擊':[()=>{},skill('reap')],'跑→審判之劍':[()=>{go(R1);run(75)},skill('judge')],'跑→收割揮擊':[()=>{go(R1);run(75)},skill('reap')],'停步→第一刀':[()=>{go(R1);run(75);go({});run(7)},hit],'站→跑':[()=>{},()=>go(R1),4],'跑→停':[()=>{go(R1);run(75)},()=>go({}),4],'三連擊收招→跑':[()=>{for(let i=0;i<3;i++){hit();until(()=>C.atk?.code===i,60);until(()=>!C.atk||C.atk.t>.2,60)}until(()=>!C.atk)},()=>go(R1),3]}};
+  '站→第一刀':[()=>{},hit],'站→審判之劍':[()=>{},skill('judge')],'站→收割揮擊':[()=>{},skill('reap')],'跑→審判之劍':[()=>{go(R1);run(75)},skill('judge')],'跑→收割揮擊':[()=>{go(R1);run(75)},skill('reap')],'停步→第一刀':[()=>{go(R1);run(75);go({});run(7)},hit],'站→跑':[()=>{},()=>go(R1),4],'跑→停':[()=>{go(R1);run(75)},()=>go({}),4],'第二刀':[()=>{hit();until(()=>C.atk?.t>.2,60)},hit],'第三刀':[()=>{hit();until(()=>C.atk?.t>.2,60);hit();until(()=>C.atk?.code===1&&C.atk.t>.2,60)},hit],'拔刀':[()=>{for(let i=0;i<2400&&(C.blade.p||C.atk);i++)d.frame(1,1/60);run(20)},hit,3],'三連擊收招→跑':[()=>{for(let i=0;i<3;i++){hit();until(()=>C.atk?.code===i,60);until(()=>!C.atk||C.atk.t>.2,60)}until(()=>!C.atk)},()=>go(R1),3]}};
  d.teleport(250,385);go({});run(30);hit();until(()=>C.atk);until(()=>!C.atk);calm();
  S.start=k=>{calm();const s=S.list[k];s[0]();S.i=0;S.k=k};
  const cam=d.camera,R=d.renderer,W=420,H=480,c=document.createElement('canvas'),x=c.getContext('2d');c.width=W;c.height=H;let floor;
@@ -40,7 +40,8 @@ def film(tmp, kind, sex, when):
     with sync_playwright() as pw:
         b, a, errs = game(pw, http, sex, O('before', '7804c179') if when == '修前' else None, skills=('pierce', 'judge', 'reap'), q=O('q', 'extreme'), gt=O('gt', 12)); wear(a, kind); a.evaluate(JS.replace('W=420,H=480', 'W=640,H=720').replace('f,5.3', 'f,4.9')); a.evaluate(FILM, kind); t = time.time()
         for i in range(round(LEN * 60)):
-            x = a.evaluate('w=>STRIP.step(w)', i % 2 == 0 or any(p <= i / 60 < q for p, q in SLOW[kind]))
+            want = (i % 2 == 0 or any(p <= i / 60 < q for p, q in SLOW[kind])) and not (d / f'{i:04d}.jpg').exists()      # 已拍過的跳過，崩潰後可續錄
+            x = a.evaluate('w=>STRIP.step(w)', want)
             if x: (d / f'{i:04d}.jpg').write_bytes(base64.b64decode(x))
         print('片', kind, sex, when, round(time.time() - t), '秒', errs[-2:], flush=True); b.close()
     http.shutdown()

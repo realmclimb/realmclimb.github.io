@@ -1,6 +1,6 @@
 """手臂自然度重解（雙手劍、雙刀，左右臂共用）：上臂翻到反面、肘往外翻、前臂折短的段，讓手繞握柄滾、肘換位置，把上臂扭、肩轉、肘向收回原生 Meshy 揮劍片段的範圍（test/hero/arm_natural.mjs 量的 1～99%）。
 MODE：keep＝武器完全不動（只改肘；雙手劍左手可繞柄滾）；swing＝攻擊段，武器方向與握點幾乎不動，可小幅滾刃；move＝換邊、拔收、翻滾，刃可以滾、握點可移幾公分，頭尾兩格不動（move> 只釘尾、move< 只釘頭、move- 都不釘）。
-用法：arm_fix.py 錄影目錄 gsm 原生標準目錄 段:L|R:模式[,…] [--dry]。原生標準目錄先跑 node dev/test/hero/arm_natural.mjs dump 目錄。右臂改過的雙手劍段，左臂要接著再解一次（握點跟著右手走）。"""
+用法：arm_fix.py 錄影目錄 gsm 原生標準目錄 段:L|R:模式[,…] [--dry]。原生標準目錄先跑 node dev/test/hero/arm_natural.mjs dump 目錄。模式後面加 @>段 或 @<段：這段的尾或頭要接上那一段的第一列。右臂改過的雙手劍段，左臂要接著再解一次（握點跟著右手走）。"""
 import fcntl, gzip, hashlib, json, os, re, sys
 from pathlib import Path
 import numpy as np
@@ -14,7 +14,7 @@ def frame(clip, u): c = C['clips'][clip]; F = C['clips'][c.get('same', clip)]['f
 with gzip.open(f'{src}/{name}.json.gz') as f: skin = next(m for m in json.load(f)['meshes'] if m['name'] == 'Mesh_0')
 W0 = frame('Idle', 0); link = lambda a, b: (np.linalg.inv(W0[IX[a]]) @ W0[IX[b]])[:3, 3]; bn = [N(b) for b in skin['bones']]; bind = lambda b: np.linalg.inv(np.array(skin['inv'][bn.index(b)]).reshape(4, 4).T)
 def rot(m): return m[:3, :3] / np.linalg.norm(m[:3, :3], axis=0)
-REST = rot(bind('LeftShoulder')).T @ rot(bind('LeftArm')); S = np.diag((-1., 1, 1)); PALM = np.array([.046, .084, -.017]); HOLD = np.array([-.046, .084, -.159])
+REST = rot(bind('LeftShoulder')).T @ rot(bind('LeftArm')); REST_F = rot(bind('LeftArm')).T @ rot(bind('LeftForeArm')); REST_H = rot(bind('LeftForeArm')).T @ rot(bind('LeftHand')); S = np.diag((-1., 1, 1)); PALM = np.array([.046, .084, -.017]); HOLD = np.array([-.046, .084, -.159])
 LK = {s: [link('Spine2', s + 'Shoulder'), link(s + 'Shoulder', s + 'Arm'), link(s + 'Arm', s + 'ForeArm'), link(s + 'ForeArm', s + 'Hand')] for s in ('Left', 'Right')}; LK['Right'] = [v * (-1, 1, 1) for v in LK['Right']]      # 右臂全部鏡射成左臂來算
 def R(q): return Rotation.from_quat(np.asarray(q).reshape(-1, 4)).as_matrix().reshape(np.shape(q)[:-1] + (3, 3))
 Qof = lambda m: Rotation.from_matrix(m).as_quat(); nz = lambda v: v / np.maximum(1e-9, np.linalg.norm(v, axis=-1, keepdims=True)); dot = lambda a, b: (a * b).sum(-1); wrap = lambda a: (a + np.pi) % (2 * np.pi) - np.pi
@@ -27,12 +27,17 @@ def qtwist(rel):      # 四元數的 y 扭轉（和 arm_natural.mjs 同一個定
     return 2 * np.arctan2(rel[..., 0, 2] - rel[..., 2, 0], 1 + rel[..., 0, 0] + rel[..., 1, 1] + rel[..., 2, 2])
 def wrist(fore, hand):
     h = np.swapaxes(fore, -1, -2) @ hand; th = h[..., :, 2]; y = h[..., :, 1]; d = np.arcsin(np.clip(th[..., 1], -1, 1)); t = nz(np.stack((th[..., 0], 0 * d, th[..., 2]), -1)); ne = np.stack((0 * d, np.cos(d), 0 * d), -1) - t * np.sin(d)[..., None]; p = -np.cross(th, ne); return d, np.arctan2(dot(y, p), dot(y, ne))
+def curb(fore, hand, most=19.6 * D2):
+    """手腕超出一點點時收回上限（和播放器的 wristLimit 相同）"""
+    d, e = wrist(fore, hand); bad = np.maximum(np.abs(d), np.abs(e)) > most; h = np.swapaxes(fore, -1, -2) @ hand; th = h[..., :, 2]; t = nz(np.stack((th[..., 0], 0 * d, th[..., 2]), -1)); Y = np.array((0, 1., 0)); d, e = np.clip(d, -most, most)[..., None], np.clip(e, -most, most)[..., None]; th = t * np.cos(d) + Y * np.sin(d); ne = Y * np.cos(d) - t * np.sin(d); p = -np.cross(th, ne); y = ne * np.cos(e) + p * np.sin(e); return np.where(bad[..., None, None], fore @ np.stack((np.cross(y, th), y, th), -1), hand)
 def hinge():
     out = []
     for c in ('Idle', 'MH_RUN', 'MH_WALK', 'MH_A1', 'MH_A2', 'MH_A3'):
         for u in np.linspace(0, 1, 9): W = frame(c, u); U = W[IX['LeftArm']][:3, :3]; y = U.T @ (W[IX['LeftHand']][:3, 3] - W[IX['LeftForeArm']][:3, 3]); v = np.array((y[0], 0, y[2])); np.linalg.norm(v) > .06 and out.append(v / np.linalg.norm(v))
     v = nz(np.mean(out, 0)); return np.stack((np.cross((0, 1, 0), v), (0, 1, 0), v), -1)
 BEND = hinge(); LIM = {k: (v['low'], v['high']) for k, v in NAT['range'].items()}
+# 前臂加手腕合計擰幾度：雙手劍用原生雙手片段的範圍（左、右手不同），雙刀用單手範圍
+TWO = {'L': (-68, 59), 'R': (-148, 19)} if name[0] == 'g' else None
 # 每個變數的重量：肘角、滾、傾斜兩個、握點三個（公尺）
 FREE = {'keep': (0, 40, 40, 40, 900, 900, 900), 'hold': (0, 0, .4, .4, 900, 900, 900), 'swing': (0, .9, 3, 3, 14, 14, 14), 'move': (0, .12, .8, .8, 7, 7, 7)}
 
@@ -54,6 +59,7 @@ class Limb:
         many = x.ndim == 3; f = (lambda m: m[:, None]) if many else (lambda m: m); hand, H, E, w, far, up, fore, p = s.pose(x); d, e = wrist(fore, hand); lim = 18.3 * D2; over = lambda v, lo, hi: np.maximum(0, v - hi) - np.maximum(0, lo - v); rel = REST.T @ (np.swapaxes(f(s.col), -1, -2) @ up); ut = wrap(qtwist(rel)); sh = np.arccos(np.clip((np.trace(rel, axis1=-2, axis2=-1) - 1) / 2, -.99999, .99999)); al = np.linalg.norm(H - E, axis=-1) * 0 + s.a + s.b; hp = (H - f(s.S)) / al[..., None]; far_ = far
         flat = lambda v: v.reshape(-1, 3); near = np.linalg.norm(flat(hp)[:, None] - NL[None, :, :3], axis=-1) if not many else None
         G = [over(d, -lim, lim) * 45, over(e, -lim, lim) * 45, over(ut, (LIM['上臂扭'][0] + 4) * D2, (LIM['上臂扭'][1] - 3) * D2) * 3, np.maximum(0, sh - (LIM['肩轉'][1] - 3) * D2) * 3, np.maximum(0, dot(w, f(s.up)) + .05) * float(os.environ.get('UPW', 2.4 if s.mode == 'hold' else .7)), np.maximum(0, far_) * 60, np.maximum(0, 2 * np.cos(69 * D2) - np.linalg.norm(nz(H - E) + nz(E - f(s.S)), axis=-1)) * 60]
+        if TWO: tt = wrap(qtwist(REST_F.T @ (np.swapaxes(up, -1, -2) @ fore)) + qtwist(REST_H.T @ (np.swapaxes(fore, -1, -2) @ hand))); lo_, hi_ = TWO[s.side]; m_ = (lo_ + hi_) / 2 * D2; G.append(np.maximum(0, np.abs(wrap(tt - m_)) - (hi_ - lo_ - 8) / 2 * D2) * float(os.environ.get('TWW', 1.6)))
         if not many: ang = np.arccos(np.clip(flat(w) @ NL[:, 3:6].T, -1, 1)) + np.maximum(0, near - .13) * 12; G.append(np.maximum(0, ang.min(-1) - 48 * D2) * 3)
         else: G.append(0 * d)
         for (m, n, r) in s.caps:
@@ -75,7 +81,7 @@ def solve(A, key, n, pin):
     for i in range(0, n, 8): sub = [getattr(A, k) for k in ('B', 'p', 'S', 'col', 'up', 'caps', 'legs')]; A.B, A.p, A.S, A.col, A.up = (v[i:i + 8] for v in sub[:5]); A.caps, A.legs = ([(a[i:i + 8], b[i:i + 8], r) for a, b, r in v] for v in sub[5:]); c[i:i + 8] = (A.cost(np.broadcast_to(grid, (len(A.B),) + grid.shape)) ** 2).sum(-1); [setattr(A, k, v) for k, v in zip(('B', 'p', 'S', 'col', 'up', 'caps', 'legs'), sub)]
     n_ = nz(A.oldH - A.S); down = np.array((.45, -.85, -.35)); u_ = nz(down - n_ * dot(down, n_)[:, None]); v_ = np.cross(n_, u_); e_ = A.oldE - A.S; psi = np.arctan2(dot(e_, v_), dot(e_, u_)); old = np.column_stack((psi, A.x0)); 
     for i in pin: c[i] = 400 * (wrap(grid[:, :2] - old[i]) ** 2).sum(-1)
-    move = 1.5 * (wrap(grid[:, None, :2] - grid[None, :, :2]) ** 2).sum(-1); E = c[0]; back = []
+    move = float(os.environ.get('MV', 1.5)) * (wrap(grid[:, None, :2] - grid[None, :, :2]) ** 2).sum(-1); E = c[0]; back = []
     for i in range(1, n): t = E[:, None] + move; back.append(t.argmin(0)); E = t.min(0) + c[i]
     k = int(E.argmin()); path = [k]
     for b in back[::-1]: k = b[k]; path.append(k)
@@ -104,7 +110,7 @@ def stats(A, up, E, H, col):
 if __name__ == '__main__':
     gs = name[0] == 'g'
     for job in jobs.split(','):
-        key, side, mode = job.rsplit('/', 2); ends = mode[4:]; mode = mode if mode in FREE else mode[:4]; at, n = T['ranges'][key]; rows = raw[at * WIDE:(at + n + 1) * WIDE].reshape(-1, WIDE).copy(); A = Limb(rows / 16000, side, mode, gs); N_ = n + 1; pin = [] if mode != 'move' else ([] if ends in ('>', '-') else [0, 1]) + ([] if ends in ('<', '-') else [n - 1, n])
+        job, _, joint = job.partition('@'); key, side, mode = job.rsplit('/', 2); ends = mode[4:]; mode = mode if mode in FREE else mode[:4]; at, n = T['ranges'][key]; rows = raw[at * WIDE:(at + n + 1) * WIDE].reshape(-1, WIDE).copy(); A = Limb(rows / 16000, side, mode, gs); N_ = n + 1; pin = [] if mode != 'move' else ([] if ends in ('>', '-') else [0, 1]) + ([] if ends in ('<', '-') else [n - 1, n])
         if key == 'draw': h = next(v[0] for v in T['hold']['draw'] if v and v[1] == (side if not gs else 'R')); pin = sorted({0, 1, n - 1, n} | ({h - 1, h, h + 1, h + 2} if mode == 'move' else set()))
         on = np.ones(N_, bool)
         if mode == 'hold':
@@ -116,7 +122,9 @@ if __name__ == '__main__':
                 if b - a < 4: print(name, job, '握著的格太少'); continue
             A = Limb(rows[a:b] / 16000, side, mode, gs); pin = []
         else: a, b = 0, N_
-        A.up = np.array([np.linalg.inv(frame({'pivot': 'Idle', 'dash': 'MH_A1', 'draw': 'Idle', 'lift': 'Idle', 'sling': 'Idle'}.get(key, re.sub('^..:|alt:', '', key)), 0 if key[:3] != 'up:' else (a + i) / n)[IX['Spine2']])[:3, :3] @ np.array((0, 1, 0)) for i in range(b - a)]) * ((-1, 1, 1) if side == 'R' else (1, 1, 1)); old_ = stats(A, A.col @ A.M[:, 1], A.oldE, A.oldH, A.col); x = solve(A, key, b - a, pin); hand, H, E, w, far, up, fore, p = A.pose(x); new = stats(A, up, E, H, A.col); d, e = wrist(fore, hand); q = [np.swapaxes(A.col, -1, -2) @ up, np.swapaxes(up, -1, -2) @ fore, np.swapaxes(fore, -1, -2) @ hand]; q = [S @ m @ S if side == 'R' else m for m in q]; qs = np.stack([Qof(m) for m in q], 1); o = 0 if side == 'L' else 16; full = rows.copy(); axisnew, axisold = (hand @ A.G)[:, :, 2], A.B[:, :, 2]
+        if joint:      # 接頭改過（例如跑步姿勢）：這一端的手和武器改成接上那一段的第一列，其餘列漸漸帶過去
+            head = joint[0] == '<'; k0 = joint.lstrip('<>'); r0 = raw[T['ranges'][k0][0] * WIDE:][:WIDE][None] / 16000; Z = Limb(r0, side, mode, gs); e_ = 0 if head else -1; m_ = b - a; t_ = np.arange(m_) / (m_ - 1); t_ = 1 - t_ if head else t_; t_ = np.clip(t_ * m_ / (m_ - 1.), 0, 1); w_ = t_ * t_ * (3 - 2 * t_); turn_ = Rotation.from_matrix(A.B[e_].T @ Z.B[0]).as_rotvec(); dp = Z.p[0] - A.p[e_]; A.B = A.B @ Rotation.from_rotvec(turn_ * w_[:, None]).as_matrix(); A.p = A.p + dp * w_[:, None]; ii = [0] if head else [-2, -1]; pin = [i for i in pin if not (head and i == 1)]; A.oldE[ii] = Z.oldE[0]; A.oldH[ii] = Z.oldH[0]; A.B[ii] = Z.B[0]; A.p[ii] = Z.p[0]
+        A.up = np.array([np.linalg.inv(frame({'pivot': 'Idle', 'dash': 'MH_A1', 'draw': 'Idle', 'lift': 'Idle', 'sling': 'Idle'}.get(key, re.sub('^..:|alt:', '', key)), 0 if key[:3] != 'up:' else (a + i) / n)[IX['Spine2']])[:3, :3] @ np.array((0, 1, 0)) for i in range(b - a)]) * ((-1, 1, 1) if side == 'R' else (1, 1, 1)); old_ = stats(A, A.col @ A.M[:, 1], A.oldE, A.oldH, A.col); x = solve(A, key, b - a, pin); hand, H, E, w, far, up, fore, p = A.pose(x); hand = curb(fore, hand); new = stats(A, up, E, H, A.col); d, e = wrist(fore, hand); q = [np.swapaxes(A.col, -1, -2) @ up, np.swapaxes(up, -1, -2) @ fore, np.swapaxes(fore, -1, -2) @ hand]; q = [S @ m @ S if side == 'R' else m for m in q]; qs = np.stack([Qof(m) for m in q], 1); o = 0 if side == 'L' else 16; full = rows.copy(); axisnew, axisold = (hand @ A.G)[:, :, 2], A.B[:, :, 2]
         print(name, job, f'{a}-{b - 1}', old_[0], '→', new[0], f'｜腕角 {np.degrees(np.abs(d)).max():.0f}/{np.degrees(np.abs(e)).max():.0f} 劍向改 {np.degrees(np.arccos(np.clip(dot(axisnew, axisold), -1, 1))).max():.0f}° 滾 {np.degrees(np.abs(x[:, 1])).max():.0f}° 握點 {np.linalg.norm(x[:, 4:], axis=1).max() * 100:.1f} 公分', flush=True)
         if sum(new[1]) >= sum(old_[1]) and '--force' not in sys.argv: print('   沒變好，不改'); continue
         for j in range(3):

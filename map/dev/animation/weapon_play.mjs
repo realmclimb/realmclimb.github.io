@@ -537,7 +537,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     age += dt
     const t = Math.min(1, age / fade), k = first ? 1 : T.MathUtils.smoothstep(age, 0, fade)
     // 要轉得多就用接近等速的走法（起步快一點），每格才不會超過三十幾度；轉得少就柔柔地起步
-    const lead = soft ? 0.3 : way?.total ? T.MathUtils.clamp((way.total / (fade * 60) - 0.12) / 0.2, key === 'pivot' || key === 'up:MH_A1' ? 0.48 : 0, 0.85) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
+    const lead = soft ? 0.55 : way?.total ? T.MathUtils.clamp((way.total / (fade * 60) - 0.12) / 0.2, key === 'pivot' || key === 'up:MH_A1' ? 0.48 : 0, 0.85) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
     let part = chase && t < 1 ? (reach - done) / (1 - done) : 1
     done = reach
     // 全速跑出第一刀：走專門擺的一段（gs_dash.py），從持劍側掃到身前，剛好接上命中那一格；其餘照 survey 選的路走
@@ -757,7 +757,7 @@ function budget(id) {
 
 // 雙手劍各種交接的長度。從戰鬥架勢收劍起跑要久一點；接第一刀必須在刀刃接觸前追完。
 function catchUp(from, to) {
-  if (to === 'pivot') return from === 'up:Sword_Idle' ? 0.2 : from === 'up:MH_RUN' ? 0.09 : calm(from) ? 0.115 : 0.17
+  if (to === 'pivot') return from === 'up:Sword_Idle' ? 0.24 : from === 'up:MH_RUN' ? 0.09 : calm(from) ? 0.115 : 0.17
   if (to === 'up:MH_A1') return 0.168
   if (/Block$/.test(from) && calm(to)) return 0.28
   if (swing(from) && calm(to)) return 0.24 // 收招不急
