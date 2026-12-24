@@ -164,10 +164,10 @@ const dir = arg('dir'), alive = p => { try { process.kill(p, 0); return true } c
 if (dir) for (const f of readdirSync(dir).filter(f => /^base\d+\.json$/.test(f)).sort()) { const o = JSON.parse(readFileSync(path.join(dir, f))); for (const k in o) for (let i = 0; i < o[k].length; i += 3) place(k, o[k].slice(i, i + 3)) }
 const before = new Map([...w.PINC].map(([k, a]) => [k, a.length])), undo = () => { for (const [k, a] of w.PINC) a.length = before.get(k) || 0 }
 function claim(n) { if (existsSync(path.join(dir, n + '.json'))) return false; const l = path.join(dir, n + '.lock'); try { if (existsSync(l) && !alive(+readFileSync(l, 'utf8'))) unlinkSync(l); writeFileSync(l, String(process.pid), { flag: 'wx' }); return true } catch { return false } }
-// 補點：驗收清單（audit.mjs 的 --out）裡停下時還超標、而那裡沒有任何點的，在接觸處補一個，存進 fix.json；全圖重算後和 pins.json 一起 --write
+// 補點：驗收清單（audit.mjs 的 --out）裡停下時還超標、而那裡沒有任何點的，在接觸處補一個，存進 fix.json（--brief：跳撞的瞬間也補）；全圖重算後和 pins.json 一起 --write
 if (arg('fix')) {
   const { trial } = await import('./audit.mjs'), f = path.join(MAP, 'dev/tools/collide/fix.json'), had = existsSync(f) ? JSON.parse(readFileSync(f)) : {}; for (const k in had) for (let i = 0; i < had[k].length; i += 3) place(k, had[k].slice(i, i + 3))
-  for (const q of JSON.parse(readFileSync(arg('fix')))) { const soup = await collect(w, { box: [q.S[0] - 14, q.S[1] - 14, q.S[0] + 14, q.S[1] + 14] }), near = new Near(soup); for (let n = 0; n < 6; n++) { const r = trial(w, near, q.S, q.m, q.a * Math.PI / 180); if (!r.at || q.m[0] === '跳' && r.late < 6 || w.pinHit(...r.at) > 0 || w.inRock(...r.at)) break; const b = touch(near, ...r.at, LIM); if (!b) break; put1(soup.items[b[4]], b[1], b[2], Math.min(r.at[2] + 1.68, Math.max(r.at[2] + .67, b[3]))) } }
+  for (const q of JSON.parse(readFileSync(arg('fix')))) { const soup = await collect(w, { box: [q.S[0] - 14, q.S[1] - 14, q.S[0] + 14, q.S[1] + 14] }), near = new Near(soup); for (let n = 0; n < 6; n++) { const r = trial(w, near, q.S, q.m, q.a * Math.PI / 180); if (!r.at || q.m[0] === '跳' && r.late < 6 && !process.argv.includes('--brief') || w.pinHit(...r.at) > 0 || w.inRock(...r.at)) break; const b = touch(near, ...r.at, LIM); if (!b) break; put1(soup.items[b[4]], b[1], b[2], Math.min(r.at[2] + 1.68, Math.max(r.at[2] + .67, b[3]))) } }
   for (const k in out) (had[k] ??= []).push(...out[k]); writeFileSync(f, JSON.stringify(had) + '\n'); console.log('補點', Object.entries(out).map(([k, v]) => k + ' ' + v.length / 3).join('、') || '無'); process.exit()
 }
 // 讓路：walks.json 裡走得通的每一段重走一次，被細點或岩面圖擋住的，把擋到的那幾個拿掉，直到走得通

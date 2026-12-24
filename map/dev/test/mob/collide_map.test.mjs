@@ -125,3 +125,38 @@ test('從任何邊上走下來、跳下來都不會穿過地面往下掉（含�
   const all = edges(w), list = all.filter((_, i) => i % 400 === 7); assert.ok(list.length > 500, '邊太少，抽樣方式要檢查')
   assert.deepEqual(check(w, list).bad, [])
 })
+
+// 12-25：按住前進頂著牆角，不能一直被推出來又走進去。試過一兩次就站住；放手、轉向、跳起馬上又能走
+const spots = () => readFileSync(new URL('./holds.txt', import.meta.url), 'utf8').trim().split('\n').map(l => { const [n, ...v] = l.split('|'); return [n, ...v.map(Number)] })
+test('按住前進頂著牆角：最後會站住，不會自己來回走（15、30、60 幀）', { skip, timeout: 900000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; let n = 0; w.WALKERS.length = 0
+  for (const [name, x, y, u0, v0, h] of spots()) for (const fps of [15, 30, 60]) for (const ox of [-.2, 0, .2]) for (const oy of [-.2, .2]) for (const da of [-15, 0, 8, 15]) for (const sp of [5.04, 9.94]) {
+    const A = Math.atan2(v0, u0) + da * Math.PI / 180, u = Math.cos(A), v = Math.sin(A); spawn(w, x + ox, y + oy, h || w.walkTop(x + ox, y + oy, w.gridH(x + ox, y + oy) + 1.5)); let s = 0, X, Y; n++
+    for (let i = 0; i < fps * 20; i++) { if (i === fps * 16) { X = P.X; Y = P.Y } const a = P.X, b = P.Y; tick(w, u, v, sp, 1 / fps); if (i >= fps * 16) s += Math.hypot(P.X - a, P.Y - b) }
+    if (s > 1 && Math.hypot(P.X - X, P.Y - Y) < s * .4) fail.push(`${name} ${fps} 幀 偏 ${ox},${oy} ${da} 度 速 ${sp}：16 秒後還來回走 ${s.toFixed(1)} 公尺`)
+  }
+  assert.ok(n >= 700); assert.deepEqual(fail, [])
+})
+test('站住的規則不誤判：貼牆斜走、樓梯、上坡、窄橋、貼牆跳、被人擠，都和沒有這條規則時走得一樣遠（15、30、60 幀）', { skip, timeout: 900000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = [], C = []; let n = 0; w.WALKERS.length = 0
+  // 道路、棧道、橋、樓梯、山徑、任務路線：每 23 段取一段，直走和左右斜 35 度（斜著就會貼到欄杆、牆、崖壁）
+  const keep = JSON.parse(readFileSync(new URL('./walks.json', import.meta.url))).keep; let i = 0
+  for (const [k, L] of Object.entries(keep)) for (const [x, y, h, a, b] of L) if (i++ % 23 === 0 || k.startsWith('門廊') && i % 5 === 0) for (const da of [0, 35, -35]) C.push([k, x, y, h, Math.atan2(b - y, a - x) + da * Math.PI / 180])
+  for (const [name, x, y, u, v, h] of spots()) for (const da of [40, 60, 75, -40, -60, -75]) C.push([name + ' 斜貼', x, y, h || w.walkTop(x, y, w.gridH(x, y) + 1.5), Math.atan2(v, u) + da * Math.PI / 180])
+  const go = (c, fps, mode, off) => { const u = Math.cos(c[4]), v = Math.sin(c[4]); let far = 0; spawn(w, c[1], c[2], c[3])
+    for (let i = 0; i < fps * 3; i++) { if (off) w.FREE.rep = 0; if (mode === '跳' && i % Math.round(fps * .8) === 0) jump(w); tick(w, u, v, mode === '跑' ? 9.94 : 5.04, 1 / fps); if (mode === '擠' && i % 3 === 0) { const q = i % 2 ? .03 : -.03; w.tryMove(P.X - v * q, P.Y + u * q) } far = Math.max(far, (P.X - c[1]) * u + (P.Y - c[2]) * v) } return far }
+  C.forEach((c, j) => { const fps = [15, 30, 60][j % 3], mode = ['走', '跑', '跳', '擠'][(j / 3 | 0) % 4], a = go(c, fps, mode, true), b = go(c, fps, mode, false); n++; if (b < a - .3) fail.push(`${c[0]} (${c[1]},${c[2]}) ${mode} ${fps} 幀：少走 ${(a - b).toFixed(2)} 公尺`) })
+  assert.ok(n > 1500, `只測到 ${n}`); assert.deepEqual(fail, [])
+})
+test('站住以後：放手再按、轉向、跳起，下一格就解除', { skip, timeout: 600000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE, fail = []; let n = 0; w.WALKERS.length = 0
+  for (const [name, x, y, u0, v0, h] of spots()) for (const ox of [-.2, 0, .2]) for (const oy of [-.2, 0, .2]) for (const da of [-15, -8, 0, 8, 15]) for (const how of ['放手', '轉向', '跳起']) {
+    const A = Math.atan2(v0, u0) + da * Math.PI / 180, u = Math.cos(A), v = Math.sin(A); spawn(w, x + ox, y + oy, h || w.walkTop(x + ox, y + oy, w.gridH(x + ox, y + oy) + 1.5)); let still = 0
+    for (let i = 0; i < 960 && still < 30; i++) { const a = P.X, b = P.Y; tick(w, u, v, 5.04); still = F.rep > 1 && F.rt > 1.5 && !F.go && Math.hypot(P.X - a, P.Y - b) < 1e-6 ? still + 1 : 0 }
+    if (still < 30) continue; n++
+    if (how === '放手') { tick(w, 0, 0, 0); if (F.rep) fail.push(`${name} 放手一格後沒解除`) }
+    else if (how === '轉向') { const a = P.X, b = P.Y; tick(w, -u, -v, 5.04); if (F.rep) fail.push(`${name} 轉身沒解除`); for (let i = 0; i < 29; i++) tick(w, -u, -v, 5.04); if (Math.hypot(P.X - a, P.Y - b) < .3) fail.push(`${name} (${P.X.toFixed(2)},${P.Y.toFixed(2)}) ${da} 度 轉身半秒只走 ${Math.hypot(P.X - a, P.Y - b).toFixed(2)} 公尺 坡 ${w.slopeAt(a, b).toFixed(1)} 帶 ${F.guard.toFixed(2)}`) }
+    else { const on = P.onG; jump(w); tick(w, u, v, 5.04); if (on && F.rep > 1) fail.push(`${name} 跳起沒解除 ${P.vy.toFixed(1)}`) }
+  }
+  assert.ok(n > 20, `只遇到 ${n} 次站住`); assert.deepEqual(fail, [])
+})
