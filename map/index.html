@@ -7620,16 +7620,19 @@ function placeM(tpl,o){const bb=tpl.userData.bb,sz=bb.getSize(new THREE.Vector3(
  else FOOT.push({X:o.X,Y:o.Y,rot:o.rot||0,hx,hz,r:Math.hypot(hx,hz),door:!!o.door,shop:!!o.shop,herb:!!o.herb,dx:o.dx||0,base,root,h:sz.y*ky});
  return{root,base,top:base+sz.y*ky,hx,hz}}
 // 同一模型大量重複（木樁、街燈）：InstancedMesh，一個模型一次畫完
-function instM(tpl,list){const bb=tpl.userData.bb;const meshes=[];tpl.traverse(o=>{if(o.isMesh)meshes.push(o)});
+function instM(tpl,list,prepare){const bb=tpl.userData.bb;const meshes=[];tpl.traverse(o=>{if(o.isMesh)meshes.push(o)});
  const off=new THREE.Matrix4().makeTranslation(-(bb.min.x+bb.max.x)/2,-bb.min.y,-(bb.min.z+bb.max.z)/2);
  /* 12-15 效能稽核（Astra T16）：原本全部實例一整包、不裁切，廣場 100 根木樁全在畫外仍每格送 25 萬面（主畫面＋陰影各一次）。
     改成按 80 m 方格分包（48 m 時繪製次數多 50 次，改大一點），每包算自己的外框球（幾何資料共用，不多佔顯存），主畫面與陰影都能裁掉畫外的包。外觀不變。 */
  const cells=new Map();for(const p of list){const k=Math.floor(p.X/80)+','+Math.floor(p.Y/80);let c=cells.get(k);if(!c)cells.set(k,c=[]);c.push(p)}
  const M4=new THREE.Matrix4(),q=new THREE.Quaternion(),S=new THREE.Vector3(),Pp=new THREE.Vector3(),UP=new THREE.Vector3(0,1,0),sp=new THREE.Sphere(),bs=new THREE.Box3();
  for(const me of meshes){if(!me.geometry.boundingSphere)me.geometry.computeBoundingSphere();
-  for(const c of cells.values()){const g=new THREE.BufferGeometry();g.index=me.geometry.index;g.attributes=me.geometry.attributes;g.groups=me.geometry.groups;g.drawRange=me.geometry.drawRange;
+  for(const c of cells.values()){const g=new THREE.BufferGeometry();g.index=me.geometry.index;g.attributes={...me.geometry.attributes};g.groups=me.geometry.groups;g.drawRange=me.geometry.drawRange;
+   if(prepare)prepare(g);
    const im=new THREE.InstancedMesh(g,me.material,c.length);im.castShadow=im.receiveShadow=true;im.frustumCulled=true;bs.makeEmpty();   /* r128 的 InstancedMesh 建構時預設不裁切，要明確打開（Codex #49） */
-   c.forEach((p,i)=>{q.setFromAxisAngle(UP,p.rot||0);S.set(p.s,p.sy??p.s,p.s);Pp.copy(E(p.X,p.Y,p.y));M4.compose(Pp,q,S).multiply(off).multiply(me.matrixWorld);im.setMatrixAt(i,M4);
+   c.forEach((p,i)=>{q.setFromAxisAngle(UP,p.rot||0);
+    if(p.tilt)q.multiply(p.tilt); // 外梯橫托，轉向前先把樁放平
+    S.set(p.s,p.sy??p.s,p.sz??p.s);Pp.copy(E(p.X,p.Y,p.y));M4.compose(Pp,q,S).multiply(off).multiply(me.matrixWorld);im.setMatrixAt(i,M4);
     sp.copy(me.geometry.boundingSphere).applyMatrix4(M4);bs.expandByPoint(sp.center.clone().addScalar(sp.radius));bs.expandByPoint(sp.center.addScalar(-sp.radius))});
    g.boundingSphere=bs.getBoundingSphere(new THREE.Sphere());g.boundingBox=bs.clone();scene.add(im);registerScenery(im,c,120)}}}
 // v6：近景模型（名稱後面 n，建築 12 萬面、民居 6 萬、道具 2.5～4 萬）走近才載入、走遠就釋放；中景、遠景一開始就載（省記憶體、省耗能）
@@ -8229,8 +8232,8 @@ async function dockModels(n=0){try{if(!DKSEG.length)return;
  const gls=await Promise.all(['DK1n','DK1','DK1f'].map(k=>loadGLB('m/'+k+'.json')));
  const lv=gls.map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:mPhong(me.material),loc:me.matrixWorld.clone()}});
  const MX=1.821,MZ=1.904,TOP=.183,T=2.6,UP=new THREE.Vector3(0,1,0),segs=[];
- for(const[ax,ay,bx,by,wid,t,pm]of DKSEG){const len=Math.hypot(bx-ax,by-ay),a=Math.atan2(by-ay,bx-ax),nL=Math.max(1,Math.round(len/T)),nW=Math.max(1,Math.round(wid/T));
-  const sl=len/nL,sw=wid/nW,kz=sl/MZ*1.012,kx=sw/MX*1.012,ky=(kz+kx)/2*.65,q=new THREE.Quaternion().setFromAxisAngle(UP,Math.PI/2+a),ux=Math.cos(a),uy=Math.sin(a);
+ for(const[ax,ay,bx,by,wid,t,pm,th]of DKSEG){const len=Math.hypot(bx-ax,by-ay),a=Math.atan2(by-ay,bx-ax),nL=Math.max(1,Math.round(len/T)),nW=Math.max(1,Math.round(wid/T));
+  const sl=len/nL,sw=wid/nW,kz=sl/MZ*1.012,kx=sw/MX*1.012,ky=th?th/.359:(kz+kx)/2*.65,q=new THREE.Quaternion().setFromAxisAngle(UP,Math.PI/2+a),ux=Math.cos(a),uy=Math.sin(a);
   for(let i=0;i<nL;i++)for(let j=0;j<nW;j++){const u=-len/2+(i+.5)*sl,v=-wid/2+(j+.5)*sw,X=(ax+bx)/2+ux*u-uy*v,Y=(ay+by)/2+uy*u+ux*v;
    segs.push({X,Y,M:new THREE.Matrix4().compose(E(X,Y,t-TOP*ky),q,new THREE.Vector3(kx,ky,kz))})}
   if(pm)pm.visible=false}
@@ -8622,23 +8625,45 @@ async function placeModels(){
    const g0=gridH(Xw-OFF-.6,Yb+OFF-6.2),H=deckY-g0,r=H/50,s28=r/0.1986,Lm=1.40*s28,SW=1.096*s28,h28=1.903*s28,b28=0.34*s28;
    const Xc=Xw-OFF-SW/2,Ys=Yb+OFF-4*Lm,Yc=Yb+OFF+SW/2,Xs=Xw-OFF,Xe=Xs+4*Lm;
    const mod=(X,Y,rot,firstTread)=>{const o=PM('P28',{X,Y,rot,h:h28,y:firstTread-b28,col:0},20,60,240);if(o)o.root.scale.z*=-1;return o};
-   const PW=M(0x8a5530);   // 支柱、托架：跟 P28 同色系的暖褐木
-   const post=(X,Y,top)=>{const gb=gridH(X,Y)-.1;if(top>gb+.2){box(X,Y,gb,.24,.24,top-gb,PW);colCircle(X,Y,.15,top)}};
-   const beam=(ax,ay,bx,by,y)=>{if(y<gridH(ax,ay)+2.3)return;const l=Math.hypot(bx-ax,by-ay);box((ax+bx)/2,(ay+by)/2,y-.18,l,.18,.18,PW,Math.atan2(by-ay,bx-ax))};
+   // P26 原點在樁底。立柱和橫托共用一批，橫托從靠梯端朝牆伸。
+   const timber=[],size=got.P26?.userData.bb.getSize(new THREE.Vector3());
+   const tilt=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,0,1),-Math.PI/2);
+   const support=(X,Y,y,w,h,rot,side)=>{
+    if(size)timber.push({X,Y,y,s:w/size.x,sy:h/size.y,sz:w/size.z,rot,tilt:side&&tilt});
+    else if(side)box(X+Math.cos(rot)*h/2,Y+Math.sin(rot)*h/2,y-w/2,h,w,w,M(0x8a5530),rot);
+    else box(X,Y,y,w,w,h,M(0x8a5530))
+   };
+   // 交給碼頭 DK1 三級批次，沿用 deck 登記的走面和載入失敗時的木板。
+   const landing=(ax,ay,bx,by,w,y,th)=>{
+    const slab=deck(ax,ay,bx,by,w,y,y,mats.wood,true,th);
+    slab.userData.placeholder=true;DKSEG.push([ax,ay,bx,by,w,y,slab,th])
+   };
+   const post=(X,Y,top)=>{const gb=gridH(X,Y)-.1;if(top>gb+.2){support(X,Y,gb,.24,top-gb,0,false);colCircle(X,Y,.15,top)}};
+   const beam=(ax,ay,bx,by,y)=>{if(y<gridH(ax,ay)+2.3)return;const l=Math.hypot(bx-ax,by-ay);support(ax,ay,y-.09,.18,l,Math.atan2(by-ay,bx-ax),true)};
    // 西段：往北爬（底在南端）
    for(let i=0;i<4;i++){const ft=g0+(6*i+1)*r;mod(Xc,Ys+(i+.5)*Lm,-Math.PI/2,ft);
     if(i>0){post(Xc-SW/2+.12,Ys+i*Lm,ft-b28);beam(Xc+SW/2,Ys+i*Lm,Xw-.02,Ys+i*Lm,ft-b28)}}
    // 西北角平台（第 25 級）
-   const yL=g0+25*r;deck(Xc,Yb+OFF,Xc,Yb+OFF+SW,SW,yL,yL,mats.wood,true,.16);
+   const yL=g0+25*r;landing(Xc,Yb+OFF,Xc,Yb+OFF+SW,SW,yL,.16);
    post(Xc-SW/2+.12,Yb+OFF+.12,yL-.16);post(Xc-SW/2+.12,Yb+OFF+SW-.12,yL-.16);post(Xc+SW/2-.12,Yb+OFF+SW-.12,yL-.16);beam(Xc+SW/2,Yb+OFF+.07,Xw-.02,Yb+OFF+.07,yL-.16);
    // 背段：往東爬（底在西端）
    for(let j=0;j<4;j++){const ft=g0+(26+6*j)*r;mod(Xs+(j+.5)*Lm,Yc,Math.PI,ft);
     post(Xs+j*Lm+(j?0:.12),Yc+SW/2-.12,ft-b28);beam(Xs+j*Lm+(j?0:.12),Yb+OFF,Xs+j*Lm+(j?0:.12),Yb+.02,ft-b28)}
    // 頂平台＋跨屋簷木板（第 50 級＝觀景台地板高）
    const Xb0=Math.max(Xe,Xg0+.08),Xb1=Math.min(Xe+1.15,Xg1-.06);
-   deck(Xe,Yc,Xe+1.15,Yc,SW,deckY,deckY,mats.wood,true,.16);
-   deck((Xb0+Xb1)/2,Yb+OFF,(Xb0+Xb1)/2,Yrail+.01,Xb1-Xb0,deckY,deckY,mats.wood,true,.12);
+   landing(Xe,Yc,Xe+1.15,Yc,SW,deckY,.16);
+   landing((Xb0+Xb1)/2,Yb+OFF,(Xb0+Xb1)/2,Yrail+.01,Xb1-Xb0,deckY,.12);
    post(Xe+1.15-.12,Yc+SW/2-.12,deckY-.16);post(Xe+1.15-.12,Yc-SW/2+.12,deckY-.16);post(Xe+.12,Yc+SW/2-.12,deckY-.16);
+   if(timber.length)instM(got.P26,timber,g=>{
+    // P26 下方 47% 是入水苔痕。只在外梯副本壓到柱腳，拉長中段乾木，保留兩端高度。
+    const src=g.attributes.position,p=src.clone(),bounds=new THREE.Box3().setFromBufferAttribute(src);
+    const lo=bounds.min.y,h=bounds.max.y-lo;
+    for(let i=0;i<p.count;i++){
+     const u=(src.getY(i)-lo)/h,t=u<.47?u*.1:u<.6?.047+(u-.47)*5.1:.71+(u-.6)*.725;
+     p.setY(i,lo+t*h)
+    }
+    g.setAttribute('position',p)
+   });
    // 看不見的斜坡（可走）＋兩側擋邊（擋住從側面穿過樓梯，也不會從樓梯邊掉下去）
    WALK.push({x:Xc,y:Ys+2*Lm,c:0,s:1,hl:2*Lm,hw:SW/2-.05,ta:g0+.5*r,tb:g0+24.5*r,sf:'plank'});
    WALK.push({x:Xs+2*Lm,y:Yc,c:1,s:0,hl:2*Lm,hw:SW/2-.05,ta:g0+25.5*r,tb:g0+49.5*r,sf:'plank'});
