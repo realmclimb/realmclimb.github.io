@@ -15,8 +15,8 @@ def main():
     B = json.load(open(f'{ref}/bow_{sex}.json')); nat = json.load(open(f'{ref}/native_{sex}.json')); BO = [c for c in B if 'mage' not in c]; rg = {}
     for q, r in nat['range'].items(): v = np.concatenate([B[c]['q'][h][q] for c in BO for h in ('Left', 'Right')]) if q != '肘速' else np.zeros(1); lo, hi = np.percentile(v, [1, 99]); rg[q] = dict(low=min(lo, r['low']) if r['low'] is not None else -1e9, high=max(hi, r['high']) if r['high'] is not None else 1e9)
     bones = json.load(open(HERE / 'bones.json')); S = Side(sex, 1, bones[sex + 'L'], {b: R.from_quat(bones['rest_' + sex + 'L'][b]) for b in PARTS[1:]}, dict(range=rg, elbow=nat['elbow'], list=nat['list'] + [x for c in BO for h in 'LR' for x in B[c][h]]))
-    # 新的背掛：方向定義同 stow2
-    x = np.array(g['x']); th = np.radians(x[11] + g.get('flip', 0)); y_ = np.array([-np.sin(th), np.cos(th), 0]); z_ = np.array([0, 0, g['zf']]); Q0 = R.from_rotvec(np.radians([x[12], x[13], 0])) * R.from_matrix(np.stack((np.cross(y_, z_), y_, z_), -1)); P0 = x[8:11]; gq = [R.from_quat(q) for q in g['q']]
+    # 背掛：照資料裡站著的掛法（先用 stow4、near4 定好）
+    P0 = rows[0, 34:37] / 16000.; Q0 = R.from_quat(rows[0, 37:41] / 16000.); gq = [R.from_quat(q) for q in g['q']]
     # 身體：站姿實錄（胸口座標）
     J = json.load(open(f'{rec}/{name}.tour.json')); Z = np.load(f'{rec}/{name}.npz'); nm = [b.replace('mixamorig', '') for b in J['bones']]; I = [i for i, q in enumerate(J['tags']) if q[0] in ('背著站', '收回') and q[1] == 'Idle'][::25]
     def M(i, b): j = nm.index(b); m = np.eye(4); m[:3, :3] = (Z['q'][i][j] * Z['k']).T; m[:3, :3] /= np.linalg.norm(m[:3, :3], axis=0); m[:3, 3] = Z['t'][i][j]; return m
@@ -46,7 +46,5 @@ def main():
     Q, m = res(best.x, True); f = lambda k, c=100: np.round(m[k] * c, 1 if c == 100 else 0).tolist(); print(name, 'draw 成本', round(best.cost, 1)); [print('  ', k, f(k)) for k in ('頭', '袋', '身', '腿', '胯', '臂', '低')]; [print('  ', k, np.round(m[k]).astype(int).tolist()) for k in ('tw', 'sh', 'tot', 'off', 'el')]; print('   肘速最大', m['es'].max().round(3))
     if '--dry' in sys.argv: return
     q = np.stack([v.as_quat() for v in Q], 1)[::2]; rpos, rel = rpos[::2], rel[::2]; q *= np.where((q * old.reshape(-1, 4, 4)).sum(-1, keepdims=True) < 0, -1, 1); rows[:, :16] = np.round(q.reshape(N, 16) * 16000); sw = np.r_[P0, Q0.as_quat()]; rows[:gi, 34:41] = np.round(sw * 16000); rows[gi:, 34:37] = np.round(rpos[gi:] * 16000); rows[gi:, 37:41] = np.round(rel[gi:].as_quat() * 16000)
-    for k, (b0, c0) in t['ranges'].items():
-        if k[:3] == 'dn:': raw[b0 * 55:(b0 + c0 + 1) * 55].reshape(-1, 55)[:, 34:41] = np.round(sw * 16000)
-    raw.tofile(F); body = text[at:].replace(t['v'], hashlib.sha256(raw.tobytes()).hexdigest()[:10], 1); k0 = body.index('"stow":') + 7; _, e = json.JSONDecoder().raw_decode(body[k0:]); st = t['stow']; st[0] = [round(float(v), 6) for v in sw]; TR.write_text(text[:at] + body[:k0] + json.dumps(st, separators=(',', ':')) + body[k0 + e:])
+    raw.tofile(F); TR.write_text(text[:at] + text[at:].replace(t['v'], hashlib.sha256(raw.tobytes()).hexdigest()[:10], 1))
 if __name__ == '__main__': main()
