@@ -5323,28 +5323,60 @@ function bushCenter(x,y,pad=0){return WOLFMOD.R.brushBlocked(CVG,CVS,x,y,0,0,0,p
 const PACE_TRY=[[1,1],[-1,0],[-1,1],[0,1],[1,0]]
 function marshPace(m,d,face,dt){
  const c=m.cb,x=Math.sin(face),y=Math.cos(face)
- const go=(v,s,t)=>mobSweep(m,m.X+(x*v+y*s)*t,m.Y+(y*v-x*s)*t)
- const fwd=()=>c.paceB>0?-.6:CL(d-2.5,-.6,d>3.2?.95:.6),to=(k,v)=>CL(v,(c[k]||0)-3*dt,(c[k]||0)+3*dt)
- const step=()=>{const v=to('paceF',fwd()),s=to('paceV',c.paceS0>0?0:c.paceSide*.9);if(!(go(v,s,dt)>0))return false;c.paceF=v;c.paceV=s;return c.pacing=true}
- if(c.t<dt*1.5)c.paceV=c.paceF=c.paceB=c.paceS0=0
- mobFace(m,ang(face-m.head),4,dt)
+ const near=(X,Y)=>{const r=c.keep?Math.hypot(X-c.keepX,Y-c.keepY):0;return r>.8&&r>Math.hypot(m.X-c.keepX,m.Y-c.keepY)?0:mobSweep(m,X,Y)}
+ const go=(v,s,t)=>near(m.X+(x*v+y*s)*t,m.Y+(y*v-x*s)*t)
+ const fwd=()=>c.paceB>0?-.6:c.paceF0>0?0:CL(d-2.5,-.6,d>3.2?.95:.6),to=(k,v)=>CL(v,(c[k]||0)-3*dt,(c[k]||0)+3*dt)
+ const step=()=>{const v=to('paceF',fwd()),s=to('paceV',c.paceS0>0?0:c.paceSide*.9),k=c.paceK=Math.min(1,(c.paceK??1)+3.5*dt);if(!(go(v*k,s*k,dt)>Math.hypot(v,s)*k*dt*.3))return false;   // 貼著人磨出來的零點幾公釐不算走得動
+  c.paceF=v;c.paceV=s;return c.pacing=true}
+ if(c.t<dt*1.5)c.paceV=c.paceF=c.paceB=c.paceS0=c.paceF0=c.paceQ=0,c.paceK=1,c.sway=-9,c.backT=0
  m.v1=0
- c.paceB=Math.max(0,(c.paceB||0)-dt);c.paceS0=Math.max(0,(c.paceS0||0)-dt)
+ if(c.sway>0){
+  const w=turnStep(m,c.swayS,1.3,dt,8);c.sway-=dt
+  if(poseFree(m,m.X,m.Y,m.head+w)){m.head+=w;return true}
+  m.wv=c.sway=0
+ }
+ mobFace(m,ang(face-m.head),c.sway>-.6?1.3:4,dt)
+ c.paceB=Math.max(0,(c.paceB||0)-dt);c.paceS0=Math.max(0,(c.paceS0||0)-dt);c.paceF0=Math.max(0,(c.paceF0||0)-dt)
  // 前面半步是掉不了頭的夾縫、這裡還可以：換邊繞，不把自己走進去
  if((c.paceT=(c.paceT||0)-dt)<=0){
   c.paceT=.2
   const s=c.paceSide*.55,back=face+Math.PI
   if(!swingWay(m,m.X+y*s,m.Y-x*s,back)&&swingWay(m,m.X,m.Y,back)&&swingWay(m,m.X-y*s,m.Y+x*s,back)){c.paceSide=-c.paceSide;c.paceT=.8}
  }
- if(step())return true
+ // 繞進死角：照原路倒退將近一秒，再換另一邊繞
+ if(c.backT>0){c.backT-=dt;if(tailStepBack(m,dt))return c.pacing=true;c.backT=0}
+ // 夾縫裡挑到的那個方向走完再說
+ const slip=()=>{
+  const x=Math.sin(c.paceA),y=Math.cos(c.paceA),k=(c.paceQV=Math.min(.7,(c.paceQV||0)+3*dt))*dt
+  if(near(m.X+x*k,m.Y+y*k)>k*.3)return c.pacing=true
+  // 身上擦著一點邊：眼前這幾公釐動不了，但再二十公分就全空了，照樣挪出去
+  if(mobFree(m.X,m.Y,m,m.head)||!poseFree(m,m.X+x*.2,m.Y+y*.2,m.head))return false
+  m.X+=x*k;m.Y+=y*k;return c.pacing=true
+ }
+ if(c.paceQ>0){c.paceQ-=dt;if(slip())return true;c.paceQ=0}
+ if(step()){if(c.paceK>.6)c.sway=-9;return true}
  const X=m.X,Y=m.Y,side=c.paceSide
  for(const[s,b]of PACE_TRY){
   const w=go(b?-.6:0,s*side*.9,.5);m.X=X;m.Y=Y
   if(w<.2)continue
-  c.paceSide=s?s*side:side;c.paceB=b||!s?.5:.01;c.paceS0=s?0:.5;c.paceV=c.paceF=0
-  return step()
+  c.paceSide=s?s*side:side;c.paceB=b||!s?.5:0;c.paceF0=b||!s?0:.5;c.paceS0=s?0:.5;c.paceF=b?-.6:0;c.paceV=s*side*.9;c.paceK=0   // 照試過的方向起步，只有快慢從零加上去；兩個方向各自加速會先走成斜的，又撞上
+  if(step())return true
  }
- return false
+ // 前後左右照人的方向都走不動：身體夾在物件中間，換成自己身體的八個方向，前後挪一小段，不站著發呆
+ for(let i=0;i<8;i++){
+  const a=m.head+((c.paceN2||0)+i*3)*Math.PI/4,w=near(X+Math.sin(a)*.4,Y+Math.cos(a)*.4);m.X=X;m.Y=Y
+  if(w<.12)continue
+  c.paceN2=((c.paceN2||0)+i*3+4)%8;c.paceA=a;c.paceQ=w/.6;c.sway=-9;c.paceQV=c.paceV=c.paceF=0   // 下次從反方向開始試，來回踱步
+  if(slip())return true
+ }
+ // 挪不動但轉得開：原地左右擺身，一來一回，還是盯著人。連轉都轉不開才照原路退
+ if((c.sway=(c.sway||0)-dt)<=-.55){
+  const open=a=>poseFree(m,X,Y,m.head+a*.5)&&poseFree(m,X,Y,m.head+a),s=open(.35*side)?side:open(-.35*side)?-side:0
+  c.paceSide=-side
+  if(s){c.sway=.45;c.swayS=s}
+  else{c.sway=-9;if(!tailStepBack(m,dt))return false;c.backT=.9;c.paceQ=0;return c.pacing=true}
+ }
+ return true
 }
 function bushHit(m,x,y,h,A){
  const fx=Math.sin(h),fy=Math.cos(h),f=mobFront(m)+.2,b=mobRear(m),R=f+2
@@ -5391,17 +5423,13 @@ function outOfBush(m,A,d,face,dt){
  if(c.shiftT>0){
   c.shiftT-=dt
   if(!c.spot||Math.hypot(A.X-c.spotA,A.Y-c.spotB)>1){c.spot=openSpot(m,A,d,face,1,c.shiftTurn);c.spotA=A.X;c.spotB=A.Y;c.route=null}
-  // 沼背獸挪去轉得開的地方：只差幾十公分，盯著人橫跨過去，不繞路也不轉身
-  if(c.spotTol&&c.spot&&c.shiftT>0){
-   const x=c.spotX-m.X,y=c.spotY-m.Y,l=Math.hypot(x,y),k=Math.min(1,1.3*dt/(l||1))
-   if(l>c.spotTol&&mobSweep(m,m.X+x*k,m.Y+y*k)>0){m.v1=0;c.pacing=true;locoAnim(m);return true}
-  }else if(c.spot&&c.shiftT>0){
+  if(c.spot&&c.shiftT>0){
    if(!(c.spotOn)&&Math.hypot(c.spotX-m.X,c.spotY-m.Y)>.35)return toSpot(m,dt)
    // 站定位先面向人，轉好才起手；沒轉好就往前走，又會貼回去繞圈
    const e=ang(face-m.head);c.spotOn=true
    if(!m.marsh&&Math.abs(e)>.3){mobAccel(m,dt,0);if(mobFace(m,e,7,dt)){locoAnim(m);return true}}   // 轉不動就照原本的流程脫身
   }
-  c.shiftT=0;c.spot=c.spotOn=false;c.route=null;c.spotTol=c.swingT=0   // 挪完馬上重看轉不轉得過去
+  c.shiftT=0;c.spot=c.spotOn=false;c.route=null
  }
  c.spotT=(c.spotT||0)-dt
  if(!c.elite||c.bushOff>0){c.bushOff-=dt;return false}
@@ -6253,33 +6281,195 @@ function swingWay(m,x,y,goal,from=m.head){
  }
  return 0
 }
-// 這裡轉不過去：找旁邊一公尺內轉得開、又還打得到人的地方，交給換位置那一段走過去
-function swingSpot(m,face){
- const c=m.cb,A=c.swingA;if(!A||(c.swingN||0)>1)return false   // 一輪最多挪兩次，還不行就照原本的流程換位置
- for(const r of[.45,.8,1.2])for(let i=0;i<12;i++){
-  const a=face+Math.PI+(i%2?1:-1)*Math.ceil(i/2)*Math.PI/6,x=m.X+Math.sin(a)*r,y=m.Y+Math.cos(a)*r,d=Math.hypot(A.X-x,A.Y-y)
-  if(d>shortMove(c.moves).max-.4||d<1.9||groundNo(m,x,y)||!mobFree(x,y,m,m.head)||!mobFree((x+m.X)/2,(y+m.Y)/2,m,m.head)||!swingWay(m,x,y,Math.atan2(A.X-x,A.Y-y)+Math.PI))continue
-  c.spot=true;c.spotX=x;c.spotY=y;c.spotH=0;c.spotOn=false;c.spotA=A.X;c.spotB=A.Y;c.shiftT=1.4;c.spotTol=.06;c.route=null;c.swingN=(c.swingN||0)+1
-  return true
+/* 沼背獸近身都用尾巴打。身體三公尺長，在木箱、長凳、草叢之間不是原地轉一圈就好，像在走道裡替長桌子掉頭：
+   先把整套想好（橫移幾步、往哪邊轉），冷卻快到時照著做完，尾巴剛好對準人。邊做邊改會一下往左、一下往右，兜十幾秒打不出一招。
+   一步四十公分或 22.5 度，找最省時間的走法；一格只看 n 個姿勢，沒看完下一格接著看。 */
+const TAIL={s:.4,a:Math.PI/8,go:1.5,w:5,max:1400,far:9}
+const TAIL_DIR=[[1,0],[-1,0],[0,1],[0,-1],[1,1],[1,-1],[-1,1],[-1,-1]]
+function tailJob(m,A){
+ const J={x:m.X,y:m.Y,h:m.head,ax:A.X,ay:A.Y,heap:[],seen:new Map(),n:0,path:null,t:0,i:0,fail:false}
+ tailPush(J,m,0,0,0,0,null,0)
+ return J
+}
+function tailPush(J,m,i,j,k,g,from,extra){
+ const key=((i+20)*41+j+20)*32+k+16
+ if(!extra){if(J.seen.get(key)<=g+1e-6)return;J.seen.set(key,g)}   // 已經有更省時間的走法
+ const fx=Math.sin(J.h),fy=Math.cos(J.h),x=J.x+(i*fx+j*fy)*TAIL.s,y=J.y+(i*fy-j*fx)*TAIL.s,h=J.h+k*TAIL.a
+ const dx=J.ax-x,dy=J.ay-y,d=Math.hypot(dx,dy),e=Math.abs(ang(Math.atan2(dx,dy)+Math.PI-h)),hi=shortMove(m.cb.moves).max-.15
+ const N={i,j,k,g,from,x,y,h,d,e,extra,f:g+extra+Math.max(0,e-.6)/TAIL.w+Math.max(0,d-hi)/TAIL.go},H=J.heap
+ let q=H.length
+ for(;q;){const p=(q-1)>>1;if(H[p].f<=N.f)break;H[q]=H[p];q=p}
+ H[q]=N
+}
+function tailPop(H){
+ const top=H[0],N=H.pop(),n=H.length
+ if(n){let q=0;for(;;){let a=2*q+1;if(a>=n)break;if(a+1<n&&H[a+1].f<H[a].f)a++;if(H[a].f>=N.f)break;H[q]=H[a];q=a}H[q]=N}
+ return top
+}
+// 這一步中間會不會掃到東西。轉身時頭尾一步就掃七十公分，要多看幾格
+function tailStep(m,F,N){
+ for(let q=N.k===F.k?2:4,i=q;i>0;i--){const u=i/q;if(!poseFree(m,F.x+(N.x-F.x)*u,F.y+(N.y-F.y)*u,F.h+(N.h-F.h)*u))return false}
+ return true
+}
+// 想 n 步。找到就排出 path（同方向的併成一段），想完都沒有就記 fail
+function tailThink(m,A,J,n){
+ const hi=shortMove(m.cb.moves).max-.15
+ while(n-->0){
+  if(!J.heap.length||J.n>TAIL.max){J.fail=true;J.heap.length=0;return}
+  const N=tailPop(J.heap)
+  if(!N.extra&&J.seen.get(((N.i+20)*41+N.j+20)*32+N.k+16)<N.g-1e-6)continue
+  if(!N.extra){
+   J.n++
+   const F=N.from
+   if(F&&!tailStep(m,F,N))continue
+  }
+  if(N.e<=.6&&N.d<=hi&&contactClear(m,N.x,N.y,J.ax,J.ay,N.d)){
+   // 整隻埋在草叢裡看不清楚：多想一下有沒有露得出來的
+   if(!N.extra&&bushHit(m,N.x,N.y,N.h,A)>.23)tailPush(J,m,N.i,N.j,N.k,N.g,N.from,.8)
+   else{
+    const l=[];for(let q=N;q;q=q.from)l.unshift(q)
+    J.path=[];J.heap.length=0
+    for(let q=1;q<l.length;q++){
+     const a=l[q-1],b=l[q],w=(b.i-a.i)+','+(b.j-a.j)+','+(b.k-a.k),z=J.path[J.path.length-1]
+     if(z&&z.w===w){z.x=b.x;z.y=b.y;z.h=b.h}else J.path.push({x:b.x,y:b.y,h:b.h,w,turn:b.k!==a.k})
+    }
+    // 最後那段轉身直接對準人，不先停在格子的角度上
+    if(J.path.length&&J.path[J.path.length-1].turn){J.way=Math.sign(+J.path[J.path.length-1].w.split(',')[2]);J.path.pop()}
+    J.t=.1+N.g+N.e/TAIL.w+J.path.length*.12   // 每換一段要煞停再起步
+    return
+   }
+  }
+  if(N.extra)continue
+  for(const s of[1,-1])if(Math.abs(N.k+s)<=12)tailPush(J,m,N.i,N.j,N.k+s,N.g+TAIL.a/TAIL.w,N,0)
+  for(const[a,b]of TAIL_DIR)if(Math.abs(N.i+a)<=TAIL.far&&Math.abs(N.j+b)<=TAIL.far)tailPush(J,m,N.i+a,N.j+b,N.k,N.g+TAIL.s*Math.hypot(a,b)/TAIL.go,N,0)
  }
- // 人站在凹角：附近怎麼站，尾巴對準人時頭都會卡進物件。沿著人旁邊繞到另一側
- const b=Math.atan2(m.X-A.X,m.Y-A.Y)
- for(const far of[false,true])for(let i=1;i<=14;i++)for(const r of[2.2,2.6]){
-  const a=b+(i%2?1:-1)*Math.ceil(i/2)*.4,x=A.X+Math.sin(a)*r,y=A.Y+Math.cos(a)*r
-  if(groundNo(m,x,y)||!mobFree(x,y,m,a+Math.PI)||!swingWay(m,x,y,a,a+Math.PI)||!contactClear(m,x,y,A.X,A.Y,r)||far===navLine(m,m.X,m.Y,x,y,mobSupport(m.X,m.Y,m)))continue   // 先挑直線走得到的，沒有才繞
-  c.spot=true;c.spotX=x;c.spotY=y;c.spotH=0;c.spotOn=false;c.spotA=A.X;c.spotB=A.Y;c.shiftT=2.2;c.spotTol=0;c.route=null;c.swingN=(c.swingN||0)+1
-  return true
+}
+// 一路記下從上次出手的站位走過來的每一步。想不出怎麼掉頭時照原路退回去，那裡一定打得到人
+function tailMark(m,A){
+ const c=m.cb,l=c.trail;if(!l)return
+ if(Math.hypot(A.X-c.trailX,A.Y-c.trailY)>.4){c.trail=null;c.keep=false;return}
+ const p=l[l.length-1]
+ if(Math.hypot(m.X-p.x,m.Y-p.y)<.15&&Math.abs(ang(m.head-p.h))<.2)return
+ for(let i=0;i<l.length;i++)if(Math.hypot(m.X-l[i].x,m.Y-l[i].y)<.12&&Math.abs(ang(m.head-l[i].h))<.15){l.length=i+1;return}   // 繞回舊位置：中間那圈不用退
+ if(!mobFree(m.X,m.Y,m,m.head))return   // 擦到邊的姿勢不記，回程才不會卡在自己記的點上
+ if(l.length>=90)c.trail=null
+ else l.push({x:m.X,y:m.Y,h:m.head,both:true})
+}
+// 往 S 那個姿勢挪一格：位置和朝向一起到。擋住回傳 false
+function tailTo(m,S,dt){
+ const l=Math.hypot(S.x-m.X,S.y-m.Y),e=ang(S.h-m.head),T=Math.max(l/1.3,Math.abs(e)/3.5),k=Math.min(1,dt/(T||dt)),x=m.X+(S.x-m.X)*k,y=m.Y+(S.y-m.Y)*k,h=m.head+e*k
+ // 剛剛真的站過的姿勢，中間這十幾公分是直線補的，差一兩公分不算擋住
+ if(!poseFree(m,x,y,h)&&!(l<.35&&Math.abs(e)<.5&&!mobBodyBlock(m,S.x,S.y,S.h)))return false
+ m.X=x;m.Y=y;m.head=h;m.wv=0;return true
+}
+function tailStepBack(m,dt){
+ const l=m.cb.trail;if(!l)return false
+ let S=l[l.length-1]
+ if(Math.hypot(S.x-m.X,S.y-m.Y)<.04&&Math.abs(ang(S.h-m.head))<.06)S=l[l.length-2]
+ return !!S&&tailTo(m,S,dt)
+}
+function tailBack(m,A){
+ const l=m.cb.trail;if(!l)return null
+ const J=tailJob(m,A);J.heap.length=0;J.path=l.slice().reverse();J.t=.3;J.n=99
+ for(let i=0,q=J;i<J.path.length;i++){const p=J.path[i];J.t+=Math.max(Math.hypot(p.x-q.x,p.y-q.y)/1.3,Math.abs(ang(p.h-q.h))/3.5);q=p}
+ return J
+}
+// 照想好的做。回傳 1＝還在做、2＝尾巴對準了、0＝卡住，要重想
+function tailGo(m,A,J,dt){
+ const c=m.cb,S=J.path[J.i],to=(k,v)=>CL(v,(c[k]||0)-5*dt,(c[k]||0)+5*dt)
+ m.v1=0
+ if(!S){
+  let e=ang(Math.atan2(A.X-m.X,A.Y-m.Y)+Math.PI-m.head)
+  const near=Math.abs(e)<.7
+  if(!near&&J.way&&Math.sign(e)!==J.way&&Math.abs(e)>1.2)e+=J.way*Math.PI*2
+  const t=turnStep(m,e,7,dt)
+  if(Math.abs(e)<=AIM_OK||!t)return 2
+  if(poseFree(m,m.X,m.Y,m.head+t)){m.head+=t;J.bad=0;return Math.abs(e-t)<=AIM_OK?2:1}
+  m.wv=0
+  return near?2:(J.bad=(J.bad||0)+dt)>.12?0:1
  }
- return false
+ if(S.both){
+  if(Math.hypot(S.x-m.X,S.y-m.Y)<.02&&Math.abs(ang(S.h-m.head))<.03){J.i++;return 1}
+  c.pacing=true
+  if(tailTo(m,S,dt)){J.bad=0;return 1}
+ }else if(S.turn){
+  const e=S.h-J.hh,t=turnStep(m,e,7,dt)
+  if(Math.abs(e)<.004){J.i++;return 1}
+  if(poseFree(m,m.X,m.Y,m.head+t)){m.head+=t;J.hh+=t;J.bad=0;return 1}
+  m.wv=0
+ }else{
+  const x=S.x-m.X,y=S.y-m.Y,l=Math.hypot(x,y)
+  if(l<.006){J.i++;if(!J.path[J.i]||J.path[J.i].turn)c.tailV=0;return 1}
+  let rest=l
+  for(let i=J.i+1,a=S;J.path[i]&&!J.path[i].turn;i++){rest+=Math.hypot(J.path[i].x-a.x,J.path[i].y-a.y);a=J.path[i]}   // 接著還是橫移就不煞停
+  c.tailV=Math.min(to('tailV',1.9),Math.sqrt(10*rest)+.1)
+  const k=Math.min(1,c.tailV*dt/l)
+  c.pacing=true
+  if(mobSweep(m,m.X+x*k,m.Y+y*k)>l*k*.5){J.bad=0;return 1}
+ }
+ return(J.bad=(J.bad||0)+dt)>.12?0:1
+}
+// 還沒走到人旁邊、或身邊三公尺怎麼挪都打不到：繞著人找一個轉得開的站位，照平常的走法跑過去，到了再想怎麼掉頭。
+// 要比 limit 秒還快才值得
+function tailFar(m,A,limit=Infinity){
+ const c=m.cb,hi=shortMove(c.moves).max-.3,b=Math.atan2(m.X-A.X,m.Y-A.Y),z=mobSupport(m.X,m.Y,m)
+ if(Math.hypot(A.X-c.tailAX,A.Y-c.tailAY)>.5)c.tailTry=0
+ c.tailAX=A.X;c.tailAY=A.Y
+ let skip=limit<Infinity?0:c.tailTry||0,best=limit,found=false
+ for(let i=0;i<=16;i++)for(const r of[2.2,2.7,hi]){
+  const a=b+(i%2?1:-1)*Math.ceil(i/2)*.39,x=A.X+Math.sin(a)*r,y=A.Y+Math.cos(a)*r,go=Math.hypot(x-m.X,y-m.Y),off=Math.abs(ang(Math.atan2(x-m.X,y-m.Y)-m.head)),cost=go/4+.7+off/3
+  if(go<.6||limit<Infinity&&off>1||cost>=best||!poseFree(m,x,y,a)||!contactClear(m,x,y,A.X,A.Y,r))continue
+  const all=cost+(swingWay(m,x,y,a,a+Math.PI)?0:.8)+(navLine(m,m.X,m.Y,x,y,z)?0:3)
+  if(all>=best||skip-->0)continue
+  best=all;found=true
+  c.spot=true;c.spotX=x;c.spotY=y;c.spotH=0;c.spotOn=false;c.spotA=A.X;c.spotB=A.Y;c.shiftT=3;c.route=null
+ }
+ if(limit===Infinity)c.tailTry=found?(c.tailTry||0)+1:0   // 走不到的話，下次換下一個
+ return found
+}
+// 近身的下一招：0＝照原本的流程、1＝這一格已經在走位、2＝尾巴對準了可以出手
+function tailWork(m,A,d,dt){
+ const c=m.cb,near=shortMove(c.moves).max
+ c.tailT=(c.tailT||0)-dt
+ let J=c.tail
+ if(J&&(Math.hypot(A.X-J.ax,A.Y-J.ay)>.5&&!(J.on&&J.i>=J.path.length&&d<near+.3)||d>6||!J.on&&Math.hypot(m.X-J.x,m.Y-J.y)>1))J=c.tail=null,c.tailHold=false
+ if(d>(J?6:near+(c.cd>0?.6:.1))||c.cd>3){c.tail=c.tailNew=null;c.tailHold=false;return 0}
+ if(!J?.on){
+  // 已經可以出手才開始想，或繞步繞到現在要動手了：停下來把這個站位想完，不邊走邊過期
+  const now=c.cd<=0||c.tailHold
+  if(!c.tailNew&&(c.tailT<=0||c.tailT<.8&&c.shiftT>0&&c.spot&&Math.hypot(m.X-c.spotX,m.Y-c.spotY)<.6)){c.tailT=.2;if(!J||Math.hypot(m.X-J.x,m.Y-J.y)>.08)c.tailNew=tailJob(m,A)}
+  const Q=c.tailNew
+  if(Q){
+   tailThink(m,A,Q,now?160:40)
+   if(Q.path){
+    // 再繞下去會愈來愈難掉頭：往回繞
+    if(J&&Q.t>J.t+.3&&!now&&c.cd>0){c.paceSide=-c.paceSide;c.tailT=.5}
+    J=c.tail=Q;c.tailNew=null
+   }
+   else if(Q.fail){
+    c.tailNew=null
+    const B=c.tailHold?null:tailBack(m,A)
+    if(B)J=c.tail=B
+    else if(!c.tailHold){c.tailT=1;if(c.cd>0)c.paceSide=-c.paceSide;tailFar(m,A)}
+   }else if(now){mobAccel(m,dt,0,28);return 1}
+  }
+  if(!J)return 0
+  // 冷卻一到剛好做完。轉得開的地方不用趕；要挪好幾步的早一點開始
+  if(c.cd>J.t+.15&&!(J.t>1.1&&c.cd<1.9))return 0
+  if(!J.path[0]?.both&&!c.tailHold&&(Math.hypot(m.X-J.x,m.Y-J.y)>.01||Math.abs(ang(m.head-J.h))>.01)){c.tailHold=true;c.tailNew=tailJob(m,A);mobAccel(m,dt,0,28);return 1}
+  c.tailHold=false
+  // 剛追到人、還要東挪西轉很久：旁邊有好轉身的地方就直接跑過去
+  if(c.cd<=0&&J.t>1.2&&!c.tailRun){c.tailRun=true;if(tailFar(m,A,J.t)){c.tail=null;c.tailT=1;return 0}}
+  J.on=true;J.tight=J.t>1.1;c.tailTight=J.n>16||c.tailTight||J.tight;J.i=0;J.hh=J.h+ang(m.head-J.h);c.man=c.manNext=c.route=null;c.tailV=0
+  if(!J.path[0]?.both&&Math.hypot(m.X-J.x,m.Y-J.y)>.01){if(J.path.length&&!J.path[0].turn)J.path.unshift({h:J.h,turn:true});J.path.unshift({x:J.x,y:J.y,turn:false})}
+ }
+ const r=tailGo(m,A,J,dt)
+ if(!r){c.tail=null;c.tailT=(c.tailBad=(c.tailBad||0)+1)%3?0:1.2;return 1}   // 連三次做到一半卡住，先照原本的流程換位置
+ if(r===2&&J.tight)c.cd=Math.min(c.cd,.05)
+ return r===2&&c.cd<=0&&d<=near+.2?2:1
 }
 function aimMove(m,M,face,dt){
- let delta=ang(face-(M.dir||0)-m.head)
- // 沼背獸甩尾、後蹬要先掉頭一百八十度，左轉右轉一樣遠。一邊被人或物件擋住就改轉另一邊，不頂在那裡
- const c=m.cb,swing=m.marsh&&M.dir
- if(swing&&Math.abs(delta)>.5){
-  if(!c.turnWay&&!(c.turnWay=swingWay(m,m.X,m.Y,m.head+delta))&&swingSpot(m,face)){locoAnim(m);return false}
-  if(c.turnWay&&Math.sign(delta)!==c.turnWay)delta+=c.turnWay*Math.PI*2
- }
+ const delta=ang(face-(M.dir||0)-m.head)
  // 偏很多時邊走邊轉，不釘在原地旋轉；快對準了才煞停起手
  if(Math.abs(delta)>.6&&!M.dir&&!(m.cb.lockT>.3)&&laneFree(m,m.head,.8)>=.8&&(!capOn(m)||capGap(m,m.X+Math.sin(m.head)*.3,m.Y+Math.cos(m.head)*.3)>.7)){
   mobFace(m,delta,7,dt);mobAccel(m,dt,Math.min(AIM_WALK,Math.max(m.v1||0,AIM_WALK*.6)));locoAnim(m);return false
@@ -6291,12 +6481,6 @@ function aimMove(m,M,face,dt){
   mobAccel(m,dt,0,28);locoAnim(m);return false
  }
  m.wv=0
- // 轉到四十度內被擋住：甩尾照樣掃得到，直接出手
- if(swing&&Math.abs(delta)<.7){
-  if(c.aimKey==='boar_spin'||c.mcd.boar_spin>0){m.v1=0;return M===c.moves.boar_spin}
-  c.aimKey='boar_spin';locoAnim(m);return false
- }
- if(swing&&(c.turnBad=(c.turnBad||0)+dt)>.1){c.turnWay=-Math.sign(delta);c.turnBad=0}
  // 原地旋身不需朝向。扇形轉不開但已對準中央一半時，就用當下朝向預警。
  // 一整步會碰到玩家時，先試轉到扇形中央一半內；仍須通過相同的身體檢查。
  if(M.shape==='cone'&&Math.abs(delta)>=M.arc*.5&&Math.abs(delta)-Math.abs(turn)<M.arc*.48&&
@@ -6330,7 +6514,7 @@ function chooseMove(m,d,A=P,probe=false){
  const back=Math.abs(ang(Math.atan2(A.X-m.X,A.Y-m.Y)-m.head))>Math.PI/2
  // 12-23 沼背獸的近招都打背後，人貼在正面時一招都選不到，只能呆站（最長四秒）→ 轉過身去甩尾。招式、傷害、判定都不變
  const tail=m.marsh&&!back,held=tail&&c.moves[c.aimKey]
- if(held?.behind&&d<=held.max+(c.swingOK?.6:0)&&!(c.mcd[c.aimKey]>0))return c.aimKey
+ if(held?.behind&&d<=held.max&&!(c.mcd[c.aimKey]>0))return c.aimKey
  let n=0
  for(const k in c.moves){
   const M=c.moves[k]
@@ -6455,7 +6639,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  if(c.slip>0){if(c.st==='chase'||c.returning){slipOut(m,dt);locoAnim(m);return true}c.slip=0}
  if(m.unH!==undefined){
   const e=ang(m.unH-m.head);m.head+=CL(e,-6*dt,6*dt);m.wv=0;c.man=c.manNext=null;mobAccel(m,dt,0)
-  if(Math.abs(e)<=6*dt||c.st!=='chase')m.unH=undefined
+  // 轉半圈也只要半秒；被人的身體頂住、每格轉過去又被推回來的，不能一直等
+  if(Math.abs(e)<=6*dt||c.st!=='chase'||(m.unT=(m.unT||0)+dt)>.8){m.unH=undefined;m.unT=0}
   else{c.t+=dt;c.cd-=dt;locoAnim(m);return true}
  }
  if(c.st==='chase'&&d>5&&Math.hypot(m.X-c.pinX,m.Y-c.pinY)<(c.pinT>1?1:.6)&&(c.pinT>1||Math.cos(Math.atan2(dx,dy)-m.head)<.7)){c.pinT+=dt;if(c.pinT>1&&c.pinT-dt<=1)c.man=c.manNext=c.route=null}
@@ -6527,23 +6712,20 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   // 夾在攤位、箱子中間要回頭，前後挪了一秒還轉不過去：找一條先退出來的路，走出一公尺才恢復直追
   if(c.pinT>1&&c.pinT<4&&chaser(m)&&!c.force?.length){navFollow(m,A.X,A.Y,dt,false,!c.route);navMove(m,dt,c.speed);locoAnim(m);return true}
   if(paired&&!mine&&motion.pack.press(m,A,d,dt,face,mobMoveTo,mobFace,mobSweep,chaseClear)){locoAnim(m);return true}
-  if((c.elite||c.shiftT>0)&&(mine||!PACK)&&!(c.watchT>0)&&!c.force?.length&&outOfBush(m,A,d,face,dt)){locoAnim(m);return true}
+  if(m.marsh)tailMark(m,A)
+  const tail=m.marsh&&mine&&!c.force?.length?tailWork(m,A,d,dt):0
+  if(tail===1){locoAnim(m);return true}
+  // 想好怎麼掉頭了就照著等，不再換位置、繞路
+  const planned=tail===2||!!c.tail
+  const pace=mine&&m.marsh&&c.paceSide&&c.cd>0&&d<(c.keep?6:5)&&!c.force?.length
+  if(!planned&&!pace&&(c.elite||c.shiftT>0)&&(mine||!PACK)&&!(c.watchT>0)&&!c.force?.length&&outOfBush(m,A,d,face,dt)){locoAnim(m);return true}
   // 沼背獸喘息：先繞步；剩 1.2 秒改由繞路先挑好打得到人的位置，免得冷卻好了人還在燈座、草叢後面
-  const pace=mine&&m.marsh&&c.paceSide&&c.cd>0&&d<5&&!c.force?.length
-  // 下一招要掉頭甩尾：歇息的最後兩秒先確認這裡轉得過去，轉不過去就趁現在挪，不等冷卻好了才發現
-  if(m.marsh)c.swingA=A
-  if(pace&&c.cd<2.2&&!(c.shiftT>0)&&(c.swingT=(c.swingT||0)-dt)<=0){c.swingT=.2;c.swingOK=d<=shortMove(c.moves).max+.4&&!!swingWay(m,m.X,m.Y,face+Math.PI);if(!c.swingOK&&swingSpot(m,face))c.swingGo=true}
-  // 挪好了、或冷卻只剩半秒多：先掉頭，把尾巴對準人等著，冷卻一到就出手。歇息時間已照這半秒加長，平均出手率不變
-  if(pace&&c.swingOK&&!(c.shiftT>0)&&c.cd<(c.swingGo?1.9:.65)&&d<=shortMove(c.moves).max+.4){
-   if(!c.moves[c.aimKey]?.behind)chooseMove(m,2.5,A)   // 先決定甩尾還是後蹬，掉頭途中人退開半步也不改成衝撞
-   if(aimMove(m,c.moves.boar_spin,face,dt)){if(c.swingGo)c.cd=Math.min(c.cd,.05);mobAccel(m,dt,0,28);locoAnim(m)}return true}
-  if(pace&&c.cd>1.2&&marshPace(m,d,face,dt)){locoAnim(m);return true}
-  // 已經掉好頭、中間沒東西擋著：直接出手，不再看要不要繞路
-  const ready=m.marsh&&c.swingOK&&c.cd<=0&&d<=shortMove(c.moves).max+.6&&Math.cos(ang(face+Math.PI-m.head))>.74&&contactClear(m,m.X,m.Y,A.X,A.Y,d)
-  if(mine&&!ready&&detour(m,A,d,dt)){navMove(m,dt,c.speed*(d>AI.far?AI.rush:1));locoAnim(m);return true}
+  // 夾在物件中間（keep）：人沒走開就不去找路，走遠了反而鑽進出不來的縫
+  if(pace&&(c.cd>1.2||planned||c.keep)&&(marshPace(m,d,face,dt)||c.keep)){locoAnim(m);return true}
+  if(mine&&!planned&&detour(m,A,d,dt)){navMove(m,dt,c.speed*(d>AI.far?AI.rush:1));locoAnim(m);return true}
   if(pace&&c.cd<=1.2&&marshPace(m,d,face,dt)){locoAnim(m);return true}
-  if(pace&&!c.pacing&&!(c.shiftT>0)){c.shiftT=2;c.shiftTurn=2;c.spot=null}   // 四周都堵住：趁冷卻先挑一個露得出來的站位走過去，不等冷卻好才動
-  if(mine&&c.cd<=0){const q=chooseMove(m,d,A),k=goodMove(m,q,d,A);
+
+  if(mine&&c.cd<=0){const q=chooseMove(m,tail===2?Math.min(d,2.95):d,A),k=tail===2?q:goodMove(m,q,d,A);
    if(q&&!k){const far=d>(shortMove(c.moves)?.max||3)+.5;navFollow(m,A.X,A.Y,dt,false,!far&&!c.route);navMove(m,dt,far?c.speed:c.speed*.6);locoAnim(m);return true}   // 這裡衝不到人：遠的照跑，近的換位置
    if(k){const M=c.moves[k];
     // 衝撞、飛撲會再往前七到十三公尺。落點超出追擊距離太多就不出手，直接放棄
@@ -6555,7 +6737,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
      locoAnim(m);return true
     }
     const before=m.head
-    if(!aimMove(m,M,face,dt)){
+    if(tail!==2&&!aimMove(m,M,face,dt)){
      if(PACK_NEXT===m&&m.head!==before){
       c.aimTime=(c.aimTime||0)+dt
       c.aiming=c.aimTime<Math.PI/7
@@ -6564,7 +6746,12 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
     }
     // 預備第一格還會煞車滑行，近草緣時別讓這一步滑回草內。
     if(m.sp==='lynx'&&m.v1&&bushCenter(m.X,m.Y,Math.abs(m.v1)*dt))m.v1=0
-    c.aimKey=null;c.turnWay=c.turnBad=c.swingN=0
+    c.aimKey=null
+    if(m.marsh){
+     // 夾在物件中間才擠出這個站位：歇息時就在附近踱步，不走遠了再擠回來
+     c.keep=!!c.tailTight||c.cd<-1.5;c.tailTight=c.tailRun=false;c.keepX=m.X;c.keepY=m.Y;c.tail=c.tailNew=null;c.tailBad=c.tailTry=0
+     c.trail=[{x:m.X,y:m.Y,h:m.head,both:true}];c.trailX=A.X;c.trailY=A.Y
+    }
     if(c.force?.length)c.force.shift()
     c.searchT=0;c.lockT=0;c.jam=0;c.route=null;c.bushOff=c.bushN=0;takePack(m,focus);if(m.net)m.net.attack++;c.atkN=++atkSeq;c.mv=k;c.st='wind';c.t=0;c.hitDone=false;mobAnim(m,M.clip,.1,true,enr?1/.72:1,M.off||0);mobAccel(m,dt,0,28);
     c.wind=Math.max(.4,M.wind*(enr?.72:1));   /* 12-14 共同決議：敵人預備時間（含狂暴）下限 0.4 秒 */if(M.shape==='leap'){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}placeTel(m,k);c.tel[k].material.uniforms.uF.value=0;c.tel[k].material.uniforms.uA.value=0;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)mobWind(m);return true}}
@@ -6630,7 +6817,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   if(c.t+(c.timid?1e-8:0)>=c.rec){
    c.st='chase';c.t=0;c.cd=(AI.cd[0]+Math.random()*AI.cd[1])/(c.pace||1)
    // 兩招一組：第一招後歇 3.6 秒、第二招後歇 6.3 秒（最後 0.6 秒在掉頭），平均和每招都歇 4.35 秒再掉頭一樣（血量、傷害、勝率不變），只是有急有緩
-   if(m.marsh&&d<5&&!c.force?.length){c.paceN=(c.paceN||0)+1;c.cd+=c.paceN%2?3.6:6.3;c.swingGo=c.swingOK=false;c.paceSide=-(c.paceSide||1)}
+   if(m.marsh&&d<5&&!c.force?.length){c.paceN=(c.paceN||0)+1;c.cd+=c.paceN%2?3.6:6.3;c.paceSide=-(c.paceSide||1)}
    else if(m.marsh)c.paceSide=0
    freePack(m)
   }
