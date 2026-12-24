@@ -73,8 +73,10 @@ async function main() {
       pool.rotation.x = -Math.PI / 2
       scene.add(pool)
       const loader = new T.GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-      let rig,guard,frameIndex=0
-      const {stretchGuard}=await import("/dev/test/capy/stretch.mjs")
+      let rig,
+        guard,
+        frameIndex = 0
+      const { stretchGuard } = await import('/dev/test/capy/stretch.mjs')
       const { capyMotion, capySurface } = await import('/dev/game/capy_motion.mjs')
       const reeds = new T.Group()
       scene.add(reeds)
@@ -117,7 +119,7 @@ async function main() {
           if (film && id === 'capy') {
             mix.stopAllAction()
             rig = capyMotion(T, g, { capy_idle: T.AnimationClip.parse(data.capy_idle) })
-            guard=stretchGuard(T,g.getObjectByProperty('isSkinnedMesh',true),g.scale.x)
+            guard = stretchGuard(T, g.getObjectByProperty('isSkinnedMesh', true), g.scale.x)
           }
         }
         g.traverse((o) => {
@@ -160,8 +162,8 @@ async function main() {
         if (rig) {
           rig.update(dt, undefined, reeds.visible)
           guard.sample(frameIndex++)
-          if(guard.max>1.6)throw Error('錄影拉伸超標 '+guard.max+' '+guard.where)
-          window.stretch=guard.max
+          if (guard.max > 1.6) throw Error('錄影拉伸超標 ' + guard.max + ' ' + guard.where)
+          window.stretch = guard.max
         }
         if (!render) return
         const y = capy.position.y,
@@ -243,7 +245,7 @@ async function main() {
           })
         }
       }
-      console.log("錄影最大拉伸",await p.evaluate(()=>window.stretch))
+      console.log('錄影最大拉伸', await p.evaluate(() => window.stretch))
       return
     }
     for (const night of [false, true]) {

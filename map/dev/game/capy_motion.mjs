@@ -15,11 +15,11 @@ function upperBody(T, g, idle) {
     const down = graze ? graze * ease((t - 0.4) / 0.9) * ease((4.3 - t) / 0.8) : 0
     for (const { bone, sample } of tracks)
       bone.quaternion.fromArray(sample.evaluate(t % idle.duration)).slerp(rest, down * 0.85)
-    neck.rotateX(0.42 * down - .033*(1-down))
+    neck.rotateX(0.42 * down - 0.033 * (1 - down))
     nape.rotateX(0.32 * down)
-    head.rotateX(-.06*(1-down)+down * (0.03 + 0.055 * Math.sin(12 * t)))
-    neck.rotateY(bend*.10)
-    head.rotateY(bend*.12)
+    head.rotateX(-0.06 * (1 - down) + down * (0.03 + 0.055 * Math.sin(12 * t)))
+    neck.rotateY(bend * 0.1)
+    head.rotateY(bend * 0.12)
     return down
   }
 }
@@ -66,34 +66,18 @@ function limb(T, skin, front, left, k, size) {
   const aq = a.getWorldQuaternion(Q()),
     bq = b.getWorldQuaternion(Q()),
     cq = c.getWorldQuaternion(Q())
-  const { position, skinWeight, skinIndex } = skin.geometry.attributes
+  const { position } = skin.geometry.attributes
   // 足底固定在同一節骨上，足背漸變回原權重。
-  const pad = []
   let sole = Infinity
   for (let i = 0; i < position.count; i++) {
     const y = (position.getY(i) + skin.parent.position.y) * k
     if (y > 0.065 * size || position.getX(i) > 0 !== left || position.getZ(i) > 0 !== front) continue
-    pad.push(i)
     sole = Math.min(sole, y)
   }
-  const id = bones.indexOf(c)
-  for (const i of pad) {
-    const w = ease((0.058 * size + sole - (position.getY(i) + skin.parent.position.y) * k) / (0.026 * size))
-    let j = i * 4
-    for (let h = i * 4; h < i * 4 + 4; h++) {
-      if (skinIndex.array[h] === id) {
-        j = h
-        break
-      }
-      if (skinWeight.array[h] < skinWeight.array[j]) j = h
-    }
-    let sum = 0
-    for (let h = i * 4; h < i * 4 + 4; h++) if (h !== j) sum += skinWeight.array[h] *= 1 - w
-    skinIndex.array[j] = id
-    skinWeight.array[j] = (skinWeight.normalized ? 255 : 1) - sum
-  }
   rest.y -= sole
-  const yawQ=Q(),local=V(),inv = Q(),
+  const yawQ = Q(),
+    local = V(),
+    inv = Q(),
     rot = Q(),
     axis = new T.Vector3(0, 1, 0),
     dir = V(),
@@ -113,9 +97,21 @@ function limb(T, skin, front, left, k, size) {
       .setLength(Math.sqrt(Math.max(0, A * A - along * along)))
       .addScaledVector(dir, along)
     dir.multiplyScalar(d).sub(knee)
-    yawQ.setFromAxisAngle(axis,heading)
-    set(a, rot.setFromUnitVectors(local.copy(u).applyQuaternion(yawQ), knee.normalize()).multiply(yawQ).multiply(aq))
-    set(b, rot.setFromUnitVectors(local.copy(v).applyQuaternion(yawQ), dir.normalize()).multiply(yawQ).multiply(bq))
+    yawQ.setFromAxisAngle(axis, heading)
+    set(
+      a,
+      rot
+        .setFromUnitVectors(local.copy(u).applyQuaternion(yawQ), knee.normalize())
+        .multiply(yawQ)
+        .multiply(aq),
+    )
+    set(
+      b,
+      rot
+        .setFromUnitVectors(local.copy(v).applyQuaternion(yawQ), dir.normalize())
+        .multiply(yawQ)
+        .multiply(bq),
+    )
     set(c, rot.setFromAxisAngle(axis, yaw).multiply(cq).premultiply(tilt))
   }
   return { solve, rest, front, left, anchor: V(), target: V(), foot: V(), rotation: 0 }
@@ -132,8 +128,8 @@ export function capyMotion(T, g, clips) {
         new T.Box3().setFromBufferAttribute(skin.geometry.attributes.position).getSize(new T.Vector3()).z) /
       1.15
   const legs = [true, false].flatMap((f) => [true, false].map((l) => limb(T, skin, f, l, k, size)))
-  rebind(T,skin,k/size)
-  const settle=coat(T,skin,k/size)
+  rebind(T, skin, k / size)
+  const settle = coat(T, skin, k / size)
   const upper = upperBody(T, g, clips.capy_idle),
     root = g.getObjectByName('root'),
     base = root.position.clone(),
@@ -179,19 +175,19 @@ export function capyMotion(T, g, clips) {
     const speed = travel / dt,
       run = ease((speed - 1.1) / 0.9),
       trot = ease((speed - 0.48) / 0.48)
-    const gallop=ease((Math.hypot(dx,dz)/size/dt-2)/1.25)
-    const stride = 0.29 + 0.1 * trot + 0.17 * run+.42*gallop,
-      stance = 0.58 - 0.07 * trot - 0.2 * run-.10*gallop
+    const gallop = ease((Math.hypot(dx, dz) / size / dt - 2) / 1.25)
+    const stride = 0.29 + 0.1 * trot + 0.17 * run + 0.42 * gallop,
+      stance = 0.58 - 0.07 * trot - 0.2 * run - 0.1 * gallop
     const advance = travel / stride
     cycle += advance
     time += dt
     weight += ((speed > 0.01 ? 1 : 0) - weight) * (1 - Math.exp(-16 * dt))
-    const wave=Math.cos(2*Math.PI*(cycle-.08))
-    const beat = Math.cos(4 * Math.PI * (cycle-.09*gallop))
+    const wave = Math.cos(2 * Math.PI * (cycle - 0.08))
+    const beat = Math.cos(4 * Math.PI * (cycle - 0.09 * gallop))
     turnRate += (dh / dt - turnRate) * (1 - Math.exp(-22 * dt))
     grazeWeight += T.MathUtils.clamp((graze && speed < 0.01 ? 1 : 0) - grazeWeight, -dt * 2, dt * 2)
-    const bend=T.MathUtils.clamp(turnRate/3,-1,1)*weight
-    const down = upper(time % 5, grazeWeight,bend)
+    const bend = T.MathUtils.clamp(turnRate / 3, -1, 1) * weight
+    const down = upper(time % 5, grazeWeight, bend)
     // 軀幹跟著腳下坡度，足底則各自貼齊落點的切平面。
     slope(floor, p.x, p.z, 0.24 * size)
     localTilt.setFromAxisAngle(axis, h)
@@ -199,12 +195,24 @@ export function capyMotion(T, g, clips) {
     root.position.copy(base)
     root.position.y += base.z * (-2 * root.quaternion.x * root.quaternion.w)
     root.position.y -=
-      (size / k) * (0.012 + 0.036 * down + weight * (0.031 + 0.012 * run-.003*gallop + (0.006 + 0.01 * run-.005*gallop) * beat+.006*gallop*wave))
-    back.rotation.x = 0.305 * down + 0.025 * weight * beat+.055*gallop*wave
-    back.rotation.y=.065*bend
+      (size / k) *
+      (0.012 +
+        0.036 * down +
+        weight *
+          (0.031 +
+            0.012 * run -
+            0.003 * gallop +
+            (0.006 + 0.01 * run - 0.005 * gallop) * beat +
+            0.006 * gallop * wave))
+    back.rotation.x = 0.305 * down + 0.025 * weight * beat + 0.055 * gallop * wave
+    back.rotation.y = 0.065 * bend
     for (const leg of legs) {
       const phase =
-        (cycle + (leg.left === leg.front ? 0 : 0.5) + (!leg.front ? 0.14 * (1 - trot) * weight : 0) + (leg.left?0:leg.front?-.43:.43)*gallop) % 1
+        (cycle +
+          (leg.left === leg.front ? 0 : 0.5) +
+          (!leg.front ? 0.14 * (1 - trot) * weight : 0) +
+          (leg.left ? 0 : leg.front ? -0.43 : 0.43) * gallop) %
+        1
       const swing = Math.max(0, (phase - stance) / (1 - stance))
       const { anchor, target, rest, foot } = leg
       if (fresh) {
@@ -214,12 +222,12 @@ export function capyMotion(T, g, clips) {
       }
       // 跨過落地格或中途停步，用最後顯示的世界位置，避免倒退到上一步的錨點。
       if (!fresh && (speed < 0.01 || (leg.swing > 0 && swing === 0)) && !leg.done) {
-        anchor.copy(leg.swing>.75 && gallop>.6 && speed>.01?target:foot)
+        anchor.copy(leg.swing > 0.75 && gallop > 0.6 && speed > 0.01 ? target : foot)
         leg.rotation = leg.angle
       }
       leg.swing = swing
       if (swing < 0.1) leg.done = false
-      if (speed >= 0.01 && swing > 0.1*(1-gallop) && !leg.done) {
+      if (speed >= 0.01 && swing > 0.1 * (1 - gallop) && !leg.done) {
         // 落點預留半個支撐期的路程。先離地再前送，落地前鎖定腳掌方向。
         const lead = advance > 0 ? (1 - phase + stance / 2) / advance : 0
         const turn = turnRate * dt * lead
@@ -229,11 +237,15 @@ export function capyMotion(T, g, clips) {
           .add(p)
         target.x += dx * lead
         target.z += dz * lead
-        const w = ease((swing - 0.12) / 0.76)*(1-gallop)+gallop*(T.MathUtils.clamp((swing-.065)/.87,0,1)-Math.sin(2*Math.PI*T.MathUtils.clamp((swing-.065)/.87,0,1))*.038)
+        const w =
+          ease((swing - 0.12) / 0.76) * (1 - gallop) +
+          gallop *
+            (T.MathUtils.clamp((swing - 0.065) / 0.87, 0, 1) -
+              Math.sin(2 * Math.PI * T.MathUtils.clamp((swing - 0.065) / 0.87, 0, 1)) * 0.038)
         const diff = h + turn - leg.rotation
         const rot = leg.rotation + w * Math.atan2(Math.sin(diff), Math.cos(diff))
         foot.lerpVectors(anchor, target, w)
-        if (swing >= 0.88+.10*gallop) {
+        if (swing >= 0.88 + 0.1 * gallop) {
           anchor.copy(foot)
           leg.rotation = rot
           leg.done = true
@@ -246,7 +258,10 @@ export function capyMotion(T, g, clips) {
       foot.y =
         floor(foot.x, foot.z) +
         rest.y +
-        size * weight * (0.05 + 0.01 * trot + 0.005 * run-.003*gallop) * Math.pow(Math.sin(Math.PI * swing), 0.76)
+        size *
+          weight *
+          (0.05 + 0.01 * trot + 0.005 * run - 0.003 * gallop) *
+          Math.pow(Math.sin(Math.PI * swing), 0.76)
       const ground = slope(floor, foot.x, foot.z, 0.05 * size)
       leg.solve(foot, leg.angle, h, ground)
     }
@@ -258,91 +273,188 @@ export function capyMotion(T, g, clips) {
 }
 
 // 用靜姿座標重配，UV 島兩岸與不同法線的重複點取得相同權重。
-function rebind(T,skin,k){
- const {position:p,skinIndex:si}=skin.geometry.attributes
- const sw=new T.Float32BufferAttribute(new Float32Array(4*p.count),4)
- skin.geometry.setAttribute('skinWeight',sw)
- const ids=Object.fromEntries(skin.skeleton.bones.map((o,i)=>[o.name,i]))
- const ramp=(x,a,b)=>Math.max(0,Math.min(1,(x-a)/(b-a)))
- for(let i=0;i<p.count;i++){
-  const x=p.getX(i)*k,y=(p.getY(i)+skin.parent.position.y)*k,z=p.getZ(i)*k
-  const front=z>0,side=x>0?'L':'R',leg=(front?'front':'rear')
-  const foot=ids[leg+(front?'Horselink':'Foot')+side],lower=ids[leg+'Lwr'+side],upper=ids[leg+'Upr'+side]
-  const trunk=ramp(z,-.29,.08)
-  const mask=ramp(Math.abs(x),.014,.1)*ramp(front?z:-z,front?.04:.16,front?.16:.28)*ramp(z,.39,.29)
-  const a=1-ramp(y,.048,.30), b=ramp(y,.05,.26)*(1-ramp(y,.26,.43))*.48
-  const legMask=ramp(y,.14,.21)*mask+(1-ramp(y,.14,.21))
-  const neck=ramp(z,.17,.48)
-  const bodyW=1-(a+b)*legMask
-  const influences=[[foot,a*legMask],[upper,b*legMask],[ids.root,bodyW*(1-trunk)],[ids.spine2,bodyW*trunk*(1-neck)],[ids.head,bodyW*neck]]
-  influences.sort((a,b)=>b[1]-a[1])
-  for(let j=0;j<4;j++){si.array[i*4+j]=influences[j][0];sw.array[i*4+j]=influences[j][1]}
- }
+function rebind(T, skin, k) {
+  const { position: p, skinIndex: si } = skin.geometry.attributes
+  const sw = new T.Float32BufferAttribute(new Float32Array(4 * p.count), 4)
+  skin.geometry.setAttribute('skinWeight', sw)
+  const ids = Object.fromEntries(skin.skeleton.bones.map((o, i) => [o.name, i]))
+  const ramp = (x, a, b) => Math.max(0, Math.min(1, (x - a) / (b - a)))
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) * k,
+      y = (p.getY(i) + skin.parent.position.y) * k,
+      z = p.getZ(i) * k
+    const front = z > 0,
+      side = x > 0 ? 'L' : 'R',
+      leg = front ? 'front' : 'rear'
+    const foot = ids[leg + (front ? 'Horselink' : 'Foot') + side],
+      upper = ids[leg + 'Upr' + side]
+    const trunk = ramp(z, -0.29, 0.08)
+    const mask =
+      ramp(Math.abs(x), 0.014, 0.1) *
+      ramp(front ? z : -z, front ? 0.04 : 0.16, front ? 0.16 : 0.28) *
+      ramp(z, 0.39, 0.29)
+    const a = 1 - ramp(y, 0.048, 0.3),
+      b = ramp(y, 0.05, 0.26) * (1 - ramp(y, 0.26, 0.43)) * 0.48
+    const legMask = ramp(y, 0.14, 0.21) * mask + (1 - ramp(y, 0.14, 0.21))
+    const neck = ramp(z, 0.17, 0.48)
+    const bodyW = 1 - (a + b) * legMask
+    const influences = [
+      [foot, a * legMask],
+      [upper, b * legMask],
+      [ids.root, bodyW * (1 - trunk)],
+      [ids.spine2, bodyW * trunk * (1 - neck)],
+      [ids.head, bodyW * neck],
+    ]
+    influences.sort((a, b) => b[1] - a[1])
+    for (let j = 0; j < 4; j++) {
+      si.array[i * 4 + j] = influences[j][0]
+      sw.array[i * 4 + j] = influences[j][1]
+    }
+  }
 }
 
 // 以靜姿共點縫合 UV 與硬邊，僅在局部張力過大時調整綁定點。
-function coat(T,skin,k){
- const {index,attributes:{position:p,skinIndex:si,skinWeight:sw}}=skin.geometry
- const {bones,boneInverses}=skin.skeleton
- const mats=bones.map(()=>new T.Matrix4()),map=new Map(),nodes=[],ids=[]
- for(let i=0;i<p.count;i++){
-  const rest=new T.Vector3().fromBufferAttribute(p,i),key=rest.toArray().join()
-  if(!map.has(key)){
-   map.set(key,nodes.length)
-   nodes.push({i,rest,pt:rest.clone(),mix:new T.Matrix4(),copies:[],pin:(rest.y+skin.parent.position.y)*k<.04})
+function coat(T, skin, k) {
+  const {
+    index,
+    attributes: { position: p, skinIndex: si, skinWeight: sw },
+  } = skin.geometry
+  const { bones, boneInverses } = skin.skeleton
+  const mats = bones.map(() => new T.Matrix4()),
+    map = new Map(),
+    nodes = [],
+    ids = []
+  for (let i = 0; i < p.count; i++) {
+    const rest = new T.Vector3().fromBufferAttribute(p, i),
+      key = rest.toArray().join()
+    if (!map.has(key)) {
+      map.set(key, nodes.length)
+      nodes.push({ i, rest, copies: [], pin: (rest.y + skin.parent.position.y) * k < 0.04 })
+    }
+    const j = map.get(key)
+    ids.push(j)
+    nodes[j].copies.push(i)
   }
-  const j=map.get(key);ids.push(j);nodes[j].copies.push(i)
- }
- const edges=[],seen=new Set()
- for(let i=0;i<index.count;i++){
-  const a=ids[index.getX(i)],b=ids[index.getX(i%3===2?i-2:i+1)]
-  const key=Math.min(a,b)*nodes.length+Math.max(a,b)
-  if(seen.has(key))continue
-  seen.add(key)
-  const A=nodes[a],B=nodes[b]
-  if(!A.pin||!B.pin){const edge={A,B,max:A.rest.distanceToSquared(B.rest)*1.34**2};edges.push(edge);(A.edges??=[]).push(edge);(B.edges??=[]).push(edge)}
- }
- edges.sort((a,b)=>b.max-a.max)
- const diff=new T.Vector3()
- let round=0
- return function(){
-  for(let j=0;j<mats.length;j++)mats[j].multiplyMatrices(bones[j].matrixWorld,boneInverses[j]).premultiply(skin.bindMatrixInverse)
-  for(const a of nodes){
-   const e=a.mix.elements
-   e.fill(0)
-   for(let j=4*a.i;j<4*a.i+4;j++){
-    const w=sw.array[j]
-    if(!w)continue
-    const m=mats[si.array[j]].elements
-    for(let z=0;z<16;z++)e[z]+=w*m[z]
-   }
-   a.pt.copy(a.rest).applyMatrix4(a.mix)
-   a.dirty=false
+  // 建立共點邊表與鄰邊索引。第一輪先看長邊，之後只重算有端點移動的鄰邊。
+  const edges = [],
+    seen = new Set(),
+    adj = nodes.map(() => [])
+  for (let i = 0; i < index.count; i++) {
+    const a = ids[index.getX(i)],
+      b = ids[index.getX(i % 3 === 2 ? i - 2 : i + 1)]
+    const key = Math.min(a, b) * nodes.length + Math.max(a, b)
+    if (seen.has(key)) continue
+    seen.add(key)
+    if (nodes[a].pin && nodes[b].pin) continue
+    const j = edges.length
+    edges.push({ a, b, max: nodes[a].rest.distanceToSquared(nodes[b].rest) * 1.34 ** 2 })
+    adj[a].push(j)
+    adj[b].push(j)
   }
-  let active=edges,other=[],later=[]
-  for(let i=0;i<120;i++){
-   let peak=1
-   round++
-   for(const {A,B,max} of active){
-    const d=A.pt.distanceToSquared(B.pt)
-    if(d<=max)continue
-    peak=Math.max(peak,d/max)
-    diff.subVectors(A.pt,B.pt).multiplyScalar((1-Math.sqrt(max/d))*(A.pin||B.pin?1:.5))
-    for(const item of A.edges)if(item.round!==round){item.round=round;other.push(item)}
-    for(const item of B.edges)if(item.round!==round){item.round=round;other.push(item)}
-    if(!A.pin){A.pt.sub(diff);A.dirty=true}
-    if(!B.pin){B.pt.add(diff);B.dirty=true}
-   }
-   if(peak<1.13)break
-   if(i>0)active.length=0
-   later=i?active:later;active=other;other=later
+  const n = nodes.length,
+    pos = new Float64Array(3 * n),
+    pin = Uint8Array.from(nodes, (a) => +a.pin)
+  const dirty = new Uint8Array(n),
+    changed = new Uint8Array(n)
+  const from = Uint32Array.from(edges, (e) => e.a),
+    to = Uint32Array.from(edges, (e) => e.b),
+    max = Float64Array.from(edges, (e) => e.max)
+  const order = Uint32Array.from(edges.keys()).sort((i, j) => max[j] - max[i])
+  const mark = new Uint32Array(edges.length),
+    list = new Uint32Array(edges.length),
+    temp = list.slice()
+  const offset = new Uint32Array(n + 1),
+    near = new Uint32Array(edges.length * 2)
+  for (let i = 0; i < n; i++) {
+    near.set(adj[i], offset[i])
+    offset[i + 1] = offset[i] + adj[i].length
   }
-  for(const a of nodes){
-   if(!a.dirty&&!a.changed)continue
-   const v=a.dirty?a.pt.applyMatrix4(a.mix.invert()):a.rest
-   for(const i of a.copies)p.setXYZ(i,v.x,v.y,v.z)
-   a.changed=a.dirty
+  let round = 0
+  const mix = new T.Matrix4(),
+    v = new T.Vector3()
+  // 蒙皮矩陣的反算只需對超出限制的點做。
+  return function () {
+    for (let j = 0; j < mats.length; j++)
+      mats[j].multiplyMatrices(bones[j].matrixWorld, boneInverses[j]).premultiply(skin.bindMatrixInverse)
+    dirty.fill(0)
+    for (let i = 0; i < n; i++) {
+      const a = nodes[i],
+        { x, y, z } = a.rest
+      let X = 0,
+        Y = 0,
+        Z = 0,
+        total = 0
+      for (let j = 4 * a.i; j < 4 * a.i + 4; j++) {
+        const w = sw.array[j]
+        if (!w) break
+        const m = mats[si.array[j]].elements
+        X += w * (m[0] * x + m[4] * y + m[8] * z + m[12])
+        Y += w * (m[1] * x + m[5] * y + m[9] * z + m[13])
+        Z += w * (m[2] * x + m[6] * y + m[10] * z + m[14])
+        total += w
+      }
+      pos[3 * i] = X / total
+      pos[3 * i + 1] = Y / total
+      pos[3 * i + 2] = Z / total
+    }
+    let active = order,
+      count = order.length
+    for (let pass = 0; pass < 120; pass++) {
+      let peak = 1,
+        written = 0
+      const next = pass % 2 ? temp : list
+      round++
+      for (let j = 0; j < count; j++) {
+        const id = active[j],
+          a = from[id],
+          b = to[id],
+          u = 3 * a,
+          t = 3 * b
+        const dx = pos[u] - pos[t],
+          dy = pos[u + 1] - pos[t + 1],
+          dz = pos[u + 2] - pos[t + 2]
+        const d = dx * dx + dy * dy + dz * dz
+        if (d <= max[id]) continue
+        peak = Math.max(peak, d / max[id])
+        const delta = (1 - Math.sqrt(max[id] / d)) * (pin[a] || pin[b] ? 1 : 0.5)
+        for (let end = 0; end < 2; end++) {
+          const i = end ? b : a,
+            step = end ? delta : -delta
+          if (pin[i]) continue
+          for (let h = offset[i]; h < offset[i + 1]; h++) {
+            const e = near[h]
+            if (mark[e] !== round) {
+              mark[e] = round
+              next[written++] = e
+            }
+          }
+          pos[i * 3] += dx * step
+          pos[i * 3 + 1] += dy * step
+          pos[i * 3 + 2] += dz * step
+          dirty[i] = 1
+        }
+      }
+      if (peak < 1.13) break
+      active = next
+      count = written
+    }
+    for (let i = 0; i < n; i++) {
+      if (!dirty[i] && !changed[i]) continue
+      const a = nodes[i]
+      if (dirty[i]) {
+        const e = mix.elements
+        e.fill(0)
+        for (let j = 4 * a.i; j < 4 * a.i + 4; j++) {
+          const w = sw.array[j]
+          if (!w) break
+          const m = mats[si.array[j]].elements
+          for (let z = 0; z < 16; z++) e[z] += w * m[z]
+        }
+        v.fromArray(pos, 3 * i).applyMatrix4(mix.invert())
+      } else v.copy(a.rest)
+      for (const j of a.copies) p.setXYZ(j, v.x, v.y, v.z)
+      changed[i] = dirty[i]
+    }
+    p.needsUpdate = true
   }
-  p.needsUpdate=true
- }
 }
