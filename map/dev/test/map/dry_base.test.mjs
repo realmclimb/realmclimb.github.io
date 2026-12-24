@@ -56,3 +56,40 @@ test('每列三級皆有材質、顏色、頂排搭接與足夠埋深',()=>{
   }
  }
 })
+
+test('磚面分布跨過舊段界，各列至少四種石紋',()=>{
+ for(const [wall,runs] of Object.entries(dryRuns)){
+  const data=asset('m/Dry'+wall+'.bin')
+  const doc=JSON.parse(asset('m/Dry'+wall+'.json'))
+  function values(id,dims){
+   const a=doc.accessors[id],v=doc.bufferViews[a.bufferView]
+   const offset=(v.byteOffset||0)+(a.byteOffset||0)
+   return Array.from({length:a.count},(_,j)=>Array.from({length:dims},(_,q)=>{
+    const b=offset+j*(v.byteStride||dims*(a.componentType===5123?2:4))
+    return a.componentType===5123?data.readUInt16LE(b):a.componentType===5125?data.readUInt32LE(b):data.readFloatLE(b+4*q)
+   }))
+  }
+  runs.forEach(([, ,n,len],i)=>{
+   const p=doc.meshes[doc.nodes.find(o=>o.name==='Strip'+i+'L0').mesh].primitives[0]
+   const uv=values(p.attributes.TEXCOORD_0,2)
+   const tiles=new Set(uv.map(([x,y])=>Math.floor(4*x)+4*Math.floor(4*y)))
+   assert.ok(tiles.size>=4)
+   const pos=values(p.attributes.POSITION,3)
+   const ids=values(p.indices,1).flat()
+   const axis=wall==='East'||wall==='West'?2:0
+   for(let k=1;k<n;k++){
+    const seam=(k-n/2)*len
+    let cross=false
+    for(let j=0;j<ids.length&&!cross;j+=3){
+     const tri=ids.slice(j,j+3).map(t=>pos[t])
+     // 頂排退入上牆，排除固定深度 1.217 m 的灰縫芯。
+     if(tri.some(v=>Math.abs(Math.abs(v[2-axis])-1.217)>.0001)&&tri.every(v=>Math.abs(v[2-axis])>1.0)){
+      const d=tri.map(v=>v[axis]-seam)
+      cross=Math.min(...d)<-.001&&Math.max(...d)>.001
+     }
+    }
+    assert.ok(cross,wall+' '+i+' / '+k)
+   }
+  })
+ }
+})
