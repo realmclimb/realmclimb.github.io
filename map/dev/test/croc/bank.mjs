@@ -72,7 +72,9 @@ function world(s) {
   })
   const env = {
     ...terrain,
-    get tide(){return terrain.tide},
+    get tide() {
+      return terrain.tide
+    },
     scene: new THREE.Scene(),
     THREE,
     P,
@@ -297,7 +299,8 @@ for (const lv of [8, 9]) {
   const { m, c, fitWarning, crocBiteHit, crocBank } = world(banks[0])
   crocBank(m, m.X, m.Y)
   m.head = 0
-  const M = c.moves.croc_snap, T = c.tel.croc_snap
+  const M = c.moves.croc_snap,
+    T = c.tel.croc_snap
   for (const level of ['mid', 'low', 'high']) {
     terrain.depth(m.X, m.Y, level)
     fitWarning(m, T, M)
@@ -305,8 +308,9 @@ for (const lv of [8, 9]) {
     const pos = T.geometry.attributes.position
     for (let i = 0; i < pos.count; i++) {
       const p = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(T.matrixWorld)
-      const x = p.x + 600, y = 550 - p.z
-      assert(p.y >= Math.max(gridH(x,y),waterAt(x,y)) + .0649)
+      const x = p.x + 600,
+        y = 550 - p.z
+      assert(p.y >= Math.max(gridH(x, y), waterAt(x, y)) + 0.0649)
     }
   }
   const u = T.material.uniforms
@@ -315,37 +319,42 @@ for (const lv of [8, 9]) {
     m.head = h
     fitWarning(m, T, M)
     T.updateMatrixWorld()
-    for (let i = -40; i <= 40; i++) for (let j = -10; j < 45; j++) {
-      const dx = i / 10, dy = j / 10
-      const p = T.worldToLocal(new THREE.Vector3(m.X + dx - 600, 0, 550 - m.Y - dy))
-      const inside = Math.hypot(p.x,p.z) < u.radius.value && Math.atan2(Math.abs(p.x),p.z) < u.arc.value
-      assert.equal(crocBiteHit(m,M,dx,dy), inside)
-    }
+    for (let i = -40; i <= 40; i++)
+      for (let j = -10; j < 45; j++) {
+        const dx = i / 10,
+          dy = j / 10
+        const p = T.worldToLocal(new THREE.Vector3(m.X + dx - 600, 0, 550 - m.Y - dy))
+        const inside = Math.hypot(p.x, p.z) < u.radius.value && Math.atan2(Math.abs(p.x), p.z) < u.arc.value
+        assert.equal(crocBiteHit(m, M, dx, dy), inside)
+      }
   }
 }
 // 高潮玩家在深水、滯後區仍游泳、預備途中入水、遠端命中回放。
 for (const s of banks) {
   const { m, c, P, run, hits, mobFree, sharedStrike } = world(s)
   const side = s[5] === 168 ? 1 : -1
-  P.X = m.X; P.Y = m.Y + side * 2.6
+  P.X = m.X
+  P.Y = m.Y + side * 2.6
   assert(terrain.depth(P.X, P.Y, 'high') > 1.108)
   assert(!mobFree(P.X, P.Y, m))
   run(120)
   assert(!c.agg && !hits.length)
-  P.X = m.X + 2.5; P.Y = m.Y
+  P.X = m.X + 2.5
+  P.Y = m.Y
   m.head = Math.PI / 2
   P.swim = true
   run(60)
   assert(!c.agg)
   P.swim = false
-  for(let f=0;f<120 && c.st!=="wind";f++)run(1)
+  for (let f = 0; f < 120 && c.st !== 'wind'; f++) run(1)
   assert.equal(c.st, 'wind')
-  P.X = m.X; P.Y = m.Y + side * 2.6
+  P.X = m.X
+  P.Y = m.Y + side * 2.6
   run(1)
   assert(!c.agg && !c.tel.croc_snap.visible)
   m.net = { tested: 0, attack: 1 }
   m.head = side > 0 ? 0 : Math.PI
-  c.t = .12
+  c.t = 0.12
   sharedStrike(m, c.moves.croc_snap, m.X, m.Y, true)
   assert.equal(hits.length, 0)
   assert.equal(m.net.tested, 1)
