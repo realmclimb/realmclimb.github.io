@@ -67,6 +67,10 @@ function open(disk, at, { late = 0, tab = new Map() } = {}) {   // tab＝這個�
     var QST=null,QUI={update(){},chat(){return false}},qMk=null,qT=0,qTT=0,QLYNX=false,qMX=NaN,qMY=NaN,qWasCb=false,TUT=null,QCARD=null,camTZ=1.35,npcNear=null,intNear=null
     const qIsNpc=id=>NPCS.some(n=>n[0]===id),qNpcPos=id=>{const w=WALKERS.find(q=>q.n===id);if(w)return[w.X,w.Y];const n=NPCS.find(q=>q[0]===id);return n?[n[1],n[2]]:null}
     ${TALK.replace('function talkCam(dt){stepBeams(dt);SIGFX?.update(dt,scene.fog?.density);', 'function talkCam(dt){').replace(/function beam\(X[\s\S]*?\n(?=\/\/ 12-16 鏡頭轉場)/, '')}
+    // 06 菱形依水門實際橋軸、護欄和坡腳選引導點。
+    const ROUTES={${cut('sc1:{n:', '\n')}}
+    ${cut('const PR=', '\n')}
+    ${cut('const GATE_RAIL=', 'function gateDeck(')}
     ${WALK}
     ${LIGHT}
     ${QUEST.replaceAll('import(', 'imp(')}
