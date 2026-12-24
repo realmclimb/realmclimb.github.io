@@ -109,6 +109,22 @@ def arm_path(A, Ws, goals, anchors, limit=None, jump=.9, seeds=()):
     return [c[k][0] for c, k in zip(cand, reversed(path))]
 
 
+def anchor_ends(A, Ws, Q, dt, lead=.10, tail=.16):
+    """頭尾幾格漸漸併回戰鬥站姿的手臂，接站姿時手腕不會先轉一下"""
+    n = len(Q) - 1; ease = lambda x: float(np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1))); arms = ('Shoulder', 'Arm', 'ForeArm', 'Hand'); out = []
+    for i, (W, q) in enumerate(zip(Ws, Q)):
+        k = ease(i * dt / lead) * ease((n - i) * dt / tail)
+        if k > .999: out.append(q); continue
+        F = E.put(W, q, A.sex); w = dict(W); r = {}
+        for s in 'LR':
+            m = E.SIDE[s][0]
+            for a, b in zip(arms, arms[1:]):
+                x, y = [Rotation.from_matrix(X[m + a][:3, :3].T @ X[m + b][:3, :3]) for X in (A.W0, F)]; off = np.linalg.inv(W[m + a]) @ W[m + b]; w[m + b] = w[m + a] @ E.mat((x * Rotation.from_rotvec((x.inv() * y).as_rotvec() * k)).as_matrix(), off[:3, 3])
+            r[s] = unread(w, s, A.sex)
+        out.append(r)
+    return out
+
+
 def unread(W, s, sex):
     n, k = E.SIDE[s]; return read(W[n + 'Arm'], W[n + 'ForeArm'], W[n + 'Hand'], k, sex, yaw(W['Spine2']))
 
@@ -125,7 +141,7 @@ def settle_arms(A, Ws, goals, Q, sigma=.9, keep=.10):
             n = E.SIDE[s][0]
             for a, b in zip(arms, arms[1:]): off = np.linalg.inv(W[n + a]) @ W[n + b]; w[n + b] = w[n + a] @ E.mat(Rotation.from_quat(M[n + b][i]).as_matrix(), off[:3, 3])
             q0[s] = unread(w, s, A.sex)
-        out[i] = E.solve(W, A.sex, q0, 'LR', goals[i], keep=keep, limit={**FREE, 'φ': (-181, 181), 'a': (-181, 181), 'r': (-181, 181), 'p': (-181, 181)}, rounds=12)[0]
+        out[i] = E.solve(W, A.sex, q0, 'LR', goals[i], keep=keep, limit={**FREE, 'φ': (-181, 181), 'a': (-181, 181), 'r': (-181, 181), 'p': (-108, 108)}, rounds=12)[0]
     return out
 
 
@@ -206,13 +222,14 @@ def facing(A):
     y, x, z = Rotation.from_matrix(A.W0['Head'][:3, :3]).as_euler('YXZ', degrees=True); return np.array((y, -x, z))
 
 
-def export(src, out):
+def export(src, out, *only):
     """男女兩招 → map/c/skill020.json：每 1/60 秒一格的局部旋轉（萬分之一）與骨盆位置。骨盆存成「比戰鬥站姿的骨盆多多少公尺」，遊戲裡再依身體換算"""
     import skill_gs, skill_tw
     parts = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [s + b for s in ('Left', 'Right') for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot')]
-    data = {'fps': FPS, 'parts': parts, 'clips': {}}
+    data = json.loads(Path(out).read_text()) if only else {'fps': FPS, 'parts': parts, 'clips': {}}      # only＝只重算這幾段（例 TW_CROSS:m），其餘留著
     for sex in 'mf':
         for name, kind, plan, run in (('GS_CRAG', 'gs', skill_gs.crag, skill_gs.solve_gs), ('TW_CROSS', 'tw', skill_tw.cross, skill_tw.solve_tw)):
+            if only and f'{name}:{sex}' not in only: continue
             A = Actor(src, kind, sex)
             if kind == 'tw': skill_tw.edges(A)
             P = plan(A); F, Q, err = run(A, P); rows = [local(A, W) for W in F]; q = {b: smooth_quats([r[0][b] for r in rows], 0) for b in parts}; hips = np.array([W['Hips'][:3, 3] for W in F])
@@ -222,4 +239,4 @@ def export(src, out):
     Path(out).write_text(json.dumps(data, separators=(',', ':')))
 
 
-if __name__ == '__main__': export(*sys.argv[1:3])
+if __name__ == '__main__': export(*sys.argv[1:])
