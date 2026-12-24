@@ -33,13 +33,22 @@ function solidFor(g, o) {
 
 // r128。不透明層共用螢幕點陣，按門檻分配互補像素。1 表示全畫。
 // 一般交接帶用兩層，闊葉樹的兩道交接帶重疊時最多用三層。
-export function dissolve(m, plant, band=false) {
+export function dissolve(m, plant, band=false, T=null) {
   m.rcSolidFor = solidFor
   const hook = m.onBeforeCompile,
     key = m.customProgramCacheKey()
   m.customProgramCacheKey = () => key + (band ? '|樹冠中段' : plant ? '|植被過渡' : '|建物過渡')
   m.onBeforeCompile = function (sh, r) {
     hook.call(this, sh, r)
+    // r128 的 PCFSoft 對九格深度各做硬切，斜照門框時會沿牆留下三角齒。
+    // 日光深度範圍 1～600 m，僅在遮擋交界前後各 4 cm 漸變，保留原有投影位置及取樣數。
+    if (!plant && T) {
+      const shadow = T.ShaderChunk.shadowmap_pars_fragment.replace(
+        'return step( compare, unpackRGBAToDepth',
+        'return smoothstep( compare-0.000067, compare+0.000067, unpackRGBAToDepth',
+      )
+      sh.fragmentShader = sh.fragmentShader.replace('#include <shadowmap_pars_fragment>', shadow)
+    }
     if (this.rcFull !== undefined) {
       // 建物的 instanceColor 只有交接門檻，原著色器固定乘白色。樹木則保留每株色差和風擺。
       if (!plant) sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>', '')
@@ -196,7 +205,7 @@ export function createDetail(T, scene, items) {
     }
     const m = src.material.clone()
     m.onBeforeCompile = src.material.onBeforeCompile
-    dissolve(m, false)
+    dissolve(m, false, false, T)
     b = { src, m, flip, shadow: null, view: null, cap: 0 }
     pool.set(src.material, b)
     list.push(b)

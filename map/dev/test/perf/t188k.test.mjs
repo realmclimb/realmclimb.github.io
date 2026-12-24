@@ -101,3 +101,16 @@ test('整批無交接才省略 discard。建物門檻不染色、樹冠保留色
     assert.equal(disposed,2)
   }
 })
+
+test('門框斜照的深度過渡只套用建物，不改樹冠或共用陰影程式',()=>{
+  const chunk=T.ShaderChunk.shadowmap_pars_fragment
+  for(const plant of [false,true]){
+    const m=new T.MeshPhongMaterial()
+    dissolve(m,plant,false,T)
+    const sh={...T.ShaderLib.phong}
+    m.onBeforeCompile(sh)
+    assert.equal(sh.fragmentShader.includes('smoothstep( compare-0.000067, compare+0.000067'),!plant)
+    assert.equal(sh.fragmentShader.includes('#include <shadowmap_pars_fragment>'),plant)
+  }
+  assert.equal(T.ShaderChunk.shadowmap_pars_fragment,chunk)
+})
