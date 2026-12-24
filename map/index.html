@@ -2038,6 +2038,8 @@ function plazaFinish(m,kind,outer){
   sh.vertexShader=common+(tile?'attribute vec3 _ink;\n':'')+sh.vertexShader
    .replace('#include <beginnormal_vertex>',`#include <beginnormal_vertex>
     ${tile&&!small?`float strength=pMix*(1.-smoothstep(pBand.x,pBand.y,length((viewMatrix*vec4(position,1.)).xyz)));
+    // 扇區暫時切過完整石面時，切口法線也要和筆色同步淡出。
+    strength*=smoothstep(0.,.45,position.z-295.-abs(position.x+35.));
     objectNormal=normalize(mix(vec3(0.,1.,0.),objectNormal,.84*strength));`:''}`)
    .replace('#include <begin_vertex>',`#include <begin_vertex>
     pWorld=position;
