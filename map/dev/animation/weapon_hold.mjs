@@ -4,7 +4,7 @@
 // 弓 nock＝箭在弦上的格數：右手先到弦的原位勾住，再一起往後拉；弦的中點、箭尾、指腹永遠是同一點。
 import { FOLD } from './weapon_strap.mjs'
 import { HOOK, STRING, stringer } from './weapon_bow.mjs'
-const REACH = 8, SLIP = 2.5, SWING = 14, JOIN = 0.24, STAND = 0.07, NIP = 0.017, DRAG = 0.18, MEET = 0.7 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦；SWING＝搭箭時箭身每秒最多轉幾弧度
+const REACH = 8, SLIP = 2.5, SWING = 14, JOIN = 0.24, SOON = 0.3, STAND = 0.07, NIP = 0.017, DRAG = 0.18, MEET = 0.7 // 左手握上杖、右手從伸手到拉定的秒數；MEET＝第幾成碰到弦；SWING＝搭箭時箭身每秒最多轉幾弧度
 // 武器的取樣點（武器座標，公尺）：量它離大腿、小腿多遠用
 const span = (a, b, n, f) => Array.from({ length: n + 1 }, (_, i) => f(a + ((b - a) * i) / n))
 const LIMB = [[0, 0, 0.022], [0.05, 0, 0.026], [0.1, 0, 0.026], [0.15, -0.001, 0.026], [0.2, -0.008, 0.028], [0.25, -0.022, 0.03], [0.29, -0.035, 0.032], [0.33, -0.056, 0.035], [0.363, -0.076, 0.037], [0.4, -0.106, 0.038], [0.435, -0.135, 0.038], [0.47, -0.163, 0.032], [0.508, -0.187, 0.026], [0.545, -0.194, 0.02], [0.576, -0.196, 0.018]] // 弓臂的真實彎度：高度、前後、半徑
@@ -212,7 +212,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     // 還搆不到就先跟到杖身前面等，搆得到了才貼上去；握著時搆不到就照鬆手的路退開。不讓手停在杖身裡（lack：上一格手臂還差幾公尺）
     held = want && (fresh ? short <= most * bone : pinch > 0.4 && lack < (held ? 0.012 : 0.001))
     const goal = held ? 1 : want ? 0.42 : 0
-    const pace_ = dt / JOIN * (pinch < 0.42 ? T.MathUtils.clamp(0.35 / span_, 0.35, 1) : 1) // 離得遠就飛慢一點
+    const pace_ = dt / JOIN * (drew < 0.1 ? SOON : 1) * (pinch < 0.42 ? T.MathUtils.clamp(0.35 / span_, 0.35, 1) : 1) // 離得遠就飛慢一點
     pinch = fresh ? goal : pinch + T.MathUtils.clamp(goal - pinch, -pace_, pace_)
     lean = fresh ? most : lean + T.MathUtils.clamp(most - lean, -3.6 * dt, (lack > -0.01 ? 8 : 3.6) * dt) // 肩膀前送、收回都慢慢來
     if (!pinch) { place = side_ = null; span_ = 1; return false }
@@ -339,6 +339,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     spin.identity().slerp(dq, w).premultiply(cq).multiply(par.copy(cq).invert()); hand.getWorldQuaternion(q).premultiply(spin)
     hand.quaternion.copy(hand.parent.getWorldQuaternion(par).invert().multiply(q)); hand.updateWorldMatrix(false, true); reach(i, pt.set(0, 0, 0), hit, 1)
   }
+  let drew = 9
   const first = clip.hold?.draw?.find(Boolean), grabbed = first ? first[0] / clip.ranges.draw[1] : 0
   const api = {
     rack, carry, tilted: () => tilt.some((t) => t.now.length() > 0.03), // 背著的武器正外傾讓頭髮
@@ -361,19 +362,20 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     },
     cut: (g, key, row) => g === shaft && within(clip.show, key, row) !== within(clip.show, key, row + 1),
     // 回傳是否動了手臂
-    apply(key, row, dt, close, u = 0, k = 1, away = false) { // away＝正在收回：不必先回到原路，放手時 weapon_play.mjs 會把差距慢慢歸零
+    apply(key, row, dt, close, u = 0, k = 1, away = false) {
+      drew = key === 'draw' ? 0 : drew + dt // 剛拔好就出招：左手慢一點搭上杖，手肘不會一格甩過去 // away＝正在收回：不必先回到原路，放手時 weapon_play.mjs 會把差距慢慢歸零
       gear.forEach((g, i) => { if (strap[i]) strap[i].scale.z = FOLD + (1 - FOLD) * (fold[i] += ((g.on ? 1 : 0) - fold[i]) * Math.min(1, dt * 16)) }) // 盾背皮件：掛著時壓平，握住時撐開
       apart = /Cheer|Raise|MH_SPIN|BlockHit/.test(key)
       api.probe?.(arms, 0)
       const off = legs.length && clear(dt, k, key === 'draw' && !away ? grabbed : -1, u)
       api.probe?.(arms, 1)
-      // 拔收：靠近、離開握柄時手往手背那側讓開，手指從外面包上去，不會從柄裡掃過（弓的路線由 pose/bowdraw.py 整段解好，自己會繞開，不再加）
+      // 拔收：靠近、離開握柄時手往手背那側讓開，手指從外面包上去，不會從柄裡掃過（弓、法杖的路線由 pose/bowdraw.py 整段解好，自己會繞開，不再加）
       const near1 = key === 'draw' ? T.MathUtils.smoothstep(u, 0.12, 0.24) : 0, part = near1 * (1 - T.MathUtils.smoothstep(u, ...AWAY[clip.both ? 1 : 0]))
-      if (near1 && u < 0.366 && !clip.show) for (const [i, side] of [[0, 1], [4, -1]]) if (clip.hand.includes(side > 0 ? 'L' : 'R')) { // 手還張著時柄在指根前方，越握緊越滑進虎口（和左手握杖同一條路）
+      if (near1 && u < 0.366 && clip.gear[0] === 'sword') for (const [i, side] of [[0, 1], [4, -1]]) if (clip.hand.includes(side > 0 ? 'L' : 'R')) { // 手還張著時柄在指根前方，越握緊越滑進虎口（和左手握杖同一條路）
         pt.set(side * 0.046, 0.084, -0.017); hit.copy(pt).add(E.set(-side * (clip.both ? STEER : LEAVE) * (side > 0 && !clip.show ? 0.5 : 1) * part, side < 0 ? -slot(Math.max(0.3, close[1])) * near1 : 0, 0)).applyMatrix4(arms[i + 3].matrixWorld); reach(i, pt, hit, 1)
       }
       if (clip.both) plant(key, u, dt, k >= 1)
-      const by = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || by || (near1 > 0 && !clip.show)
+      const by = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || by || (near1 > 0 && clip.gear[0] === 'sword')
       fresh = false
       return moved
     },
