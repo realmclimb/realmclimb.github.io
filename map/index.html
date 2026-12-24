@@ -4118,7 +4118,7 @@ function bladeInit(root,sw){
  b.drawCue='';b.idle=b.dir=0;b.request='';b.rig?.pose(b.p,false)
 }
 /* 12-23 主武器、副武器：WS 是規則模組，LO 是裝了哪兩把（index.html 的 invInit 建好後放進來），SWP2 是換手的時間。沒載到就永遠是單手劍 */
-let WS=null,LO=null,SWP2=null,swapBuf=0,swapWant='';   // swapWant：玩家按過、但模型還沒備妥的那一把
+let WS=null,LO=null,SWP2=null,swapBuf=0,swapWant='',swapAt='';   // 預約的換手兩種：swapBuf＝出招、施法中先按了，剩幾秒；swapWant＝模型還沒備妥的那一把。swapAt＝按下時裝的兩把
 const handKind=()=>LO?LO.kind():'sw',swapping=()=>!!SWP2?.on,nextKind=()=>swapping()&&!SWP2.done?LO.other():handKind();   // nextKind：換到一半時按的技能，照換完那把判斷
 function weaponReady(ws,lo){WS=ws;LO=lo;SWP2=ws.createSwap(()=>{mineHold(false);LO.toggle()});hbRender()}   // 剛敲完礦、鎬還在手上：收下去的是鎬，拿出來的是武器
 function handChange(){hbInv()?.handChanged();hbRender();swapPaint();window.__save?.now('hotbar')}
@@ -4127,12 +4127,18 @@ const canSwapNow=()=>canAct()&&!CB.charge&&!CB.dodge&&(!CB.atk||WS.recovering(CB
 const armWaits=k=>typeof weaponTrial!=='undefined'&&!!weaponTrial?.waits(k==='sw'?'':k,true);
 // 記住了、還在等：切換鈕的圖示閃，不出文字（12-24 製作人定案）
 const swapMark=()=>swapEl?.classList.toggle('wait',!!swapWant);
+// 預約的換手一起作廢。開任何視窗的當下就取消（畫面卡的時候，開了又關可能在同一格裡，等每格檢查會漏掉）
+function swapDrop(){swapBuf=0;swapWant='';swapMark()}
+{let v=window.RC_MODAL;Object.defineProperty(window,'RC_MODAL',{configurable:true,enumerable:true,get:()=>v,set(x){v=x;if(x)swapDrop()}})}
+const swapPair=()=>LO.kind()+'/'+LO.other();
+// 被打斷、離開原本的狀況、改了裝備：不能過一陣子自己換
+const swapLost=()=>CB.hurt||CB.stun>0||CB.dead||P.climb||P.swim||window.RC_MODAL||QUI?.busy||CINE.t<CINE.dur||window.__mine?.MN?.on||swapPair()!==swapAt;
 function swapWeapon(){if(!LO||swapping()||CB.dead||window.RC_MODAL)return;
  if(!LO.other()){dmgNum(headPos(),'還沒裝備副武器','warn');return}
  if(window.__mine?.MN?.on){dmgNum(headPos(),'敲礦中不能換武器','warn');return}
- if(!canSwapNow()){if(CB.atk||CB.cast||CB.dodge)swapBuf=.35;return}   // 出招、施法、翻滾中早按了一點：一結束就換
+ if(!canSwapNow()){if(CB.atk||CB.cast||CB.dodge){swapBuf=.35;swapAt=swapPair()}return}   // 出招、施法、翻滾中早按了一點：一結束就換
  // 另一把的模型還沒備妥：先拿著原本這把，不收下去；記住這次按鍵，備妥立刻換，不必再按一次
- const o=LO.other();if(armWaits(o)){swapWant=o;swapBuf=0;swapMark();return}
+ const o=LO.other();if(armWaits(o)){swapWant=o;swapAt=swapPair();swapBuf=0;swapMark();return}
  swapBuf=0;swapWant='';CB.queued=null;if(CB.atk)endAttack();if(CB.guard){CB.guard=false;afterAction()}
  const b=bladeState,inHand=b.p>=DRAW_GRIP||b.dir>0;b.request='';b.released=false;b.dir=0;b.idle=0;
  if(SWP2.start(inHand,b.p)&&inHand)rca('swordSheathe')}
@@ -4141,12 +4147,10 @@ const barEditing=()=>!!window.RC_MODAL&&(!skw.hidden||!!document.querySelector('
 function swapEdit(){if(!LO?.other()||swapping())return;if(inCombat())return toast('脫離交戰後才能設定另一套');LO.toggle();rca('swordSheathe');skwRender()}
 const handTag=()=>(LO.on?'副武器・':'主武器・')+WS.KINDS[handKind()].name;
 function stepSwap(dt){
- // 記住的換手：受擊、開視窗、改裝備就作廢，不會過一陣子自己換
- if(swapWant&&(CB.hurt||CB.stun>0||CB.dead||P.climb||P.swim||window.RC_MODAL||LO.other()!==swapWant))swapWant='';
+ if((swapBuf>0||swapWant)&&swapLost())swapDrop();
  if(swapWant&&!swapping()&&!armWaits(swapWant)&&canSwapNow())swapWeapon();
  swapMark();
- if(swapBuf>0){if(CB.hurt||CB.stun>0||CB.dead||P.climb||P.swim)swapBuf=0;   // 預約的換手被打斷就作廢，不能恢復之後自己換
-  else{swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon()}}
+ if(swapBuf>0){swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon()}
  if(!swapping())return false;
  const b=bladeState,bad=CB.dead||CB.hurt||CB.stun>0||CB.dodge||P.climb||P.swim;
  if(bad){b.p=SWP2.stop();b.show=null;b.request='';return false}
@@ -7289,8 +7293,8 @@ function castB(c,dt){const S=c.S,id=c.id,t=c.t,T=c.T;const imp=HCLIP[S.clip]||S.
   CB.shake=Math.max(CB.shake,.3*.12);punch(2);rca('heroWarcry')||(sfx('growl',1.2),sfx('down',.6))}   /* 12-19 D4：戰吼換新音效（原本借野獸低吼＋擊殺提示音） */
  else if(id==='blink'){const tg=CB.target&&CB.target.cb&&CB.target.cb.st!=='dead'&&Math.hypot(CB.target.X-P.X,CB.target.Y-P.Y)<S.range?CB.target:nearest(S.range);
   const ox=P.X,oy=P.Y,oh=P.y;if(!magic){dust(E(ox,oy,gridH(ox,oy)+.6),T>=2?6:3,.4,1.6,.6,0x4a3a6a,1.5,.7);burst(E(ox,oy,gridH(ox,oy)+.9),14,S.col,3,.35);}
-  if(tg){const a=tg.head,bx=tg.X-Math.sin(a)*(bodyR(tg)+.9),by=tg.Y-Math.cos(a)*(bodyR(tg)+.9);teleport(bx,by);P.head=Math.atan2(tg.X-P.X,tg.Y-P.Y);CB.target=tg}
-  else{teleport(P.X+fx*6,P.Y+fy*6)}CB.counter=Math.max(CB.counter,S.dur);CB.kx=CB.ky=0;
+  if(tg){const a=tg.head,bx=tg.X-Math.sin(a)*(bodyR(tg)+.9),by=tg.Y-Math.cos(a)*(bodyR(tg)+.9);teleport(bx,by,1);P.head=Math.atan2(tg.X-P.X,tg.Y-P.Y);CB.target=tg}
+  else{teleport(P.X+fx*6,P.Y+fy*6,1)}CB.counter=Math.max(CB.counter,S.dur);CB.kx=CB.ky=0;
   if(magic){if(fxCast){skillFX.cancel();fxCast.fxX=P.X;fxCast.fxY=P.Y}
    magic.blink(ox-600,oh,550-oy,P.X-600,P.y,550-P.Y)
   }else{crack(ox,oy,Math.atan2(P.X-ox,P.Y-oy),Math.hypot(P.X-ox,P.Y-oy),.3,S.col,.35);
@@ -10531,7 +10535,7 @@ function toggleMm(){
  document.getElementById('bMm').textContent=big?'縮小':'放大';
  document.getElementById('bLeg').hidden=!big
 }
-function teleport(X,Y){motion?.hero?.reset();jam.t=jam.glide=0;jam.side=1;if(heroContact)heroContact.reset();P.X=CL(X,5,1195);P.Y=CL(Y,5,1095);P.y=walkTop(P.X,P.Y,999);P.vy=0;P.onG=true;P.climb=null;
+function teleport(X,Y,same){if(!same)swapDrop();/* 瞬身、原地重算不算離開，預約的換手留著 */motion?.hero?.reset();jam.t=jam.glide=0;jam.side=1;if(heroContact)heroContact.reset();P.X=CL(X,5,1195);P.Y=CL(Y,5,1095);P.y=walkTop(P.X,P.Y,999);P.vy=0;P.onG=true;P.climb=null;
  for(let k=0;k<40&&blocked(P.X,P.Y,P.y);k++){P.X+=Math.cos(k)*k*.5;P.Y+=Math.sin(k)*k*.5;P.y=walkTop(P.X,P.Y,999)}}
 
 // ===================== UI =====================
@@ -12010,7 +12014,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 背景第二批要等解鎖才開跑，沿用同一份首批結果。
  const scenery=early?()=>buildings.then(next=>next()):await buildings;
  await towerReady;
- qualityRanges();teleport(P.X,P.Y);
+ qualityRanges();teleport(P.X,P.Y,1);
  if(QN!=='low')startHigh()
  else hqLoad.ready=true
  updLazy(1,true,firstTrip);lazyT=0;

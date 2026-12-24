@@ -24,11 +24,12 @@ export async function ready(a = 'sw', b = 'tw', { hour = 12, x = 512, y = 220, y
   await until(() => C.blade.p === 1 && __mpHost.weaponTrial.choice === (a === 'sw' ? '' : a) && !__mpHost.weaponTrial.waits(b === 'sw' ? '' : b), 60, '武器備妥')
   await nap(0.5)
 }
+// 等待上限給得很寬：沒有顯示卡的機器一秒只跑幾格。
 // 按一次切換鍵。畫面 0.35 秒換完；回傳換到哪一把
 export async function swap() {
   const was = hand()
   for (const t of ['keydown', 'keyup']) document.body.dispatchEvent(new KeyboardEvent(t, { code: 'KeyX', key: 'x', bubbles: true, cancelable: true }))
-  await until(() => hand() !== was, 30, '換手'); await until(() => __dbg.CB.blade.p === 1, 3, '拿好')
+  await until(() => hand() !== was, 30, '換手'); await until(() => __dbg.CB.blade.p === 1, 60, '拿好')
   return hand()
 }
 // 切換鈕圖示閃：假裝另一把還要 sec 秒才備妥，按一次切換鍵，備妥後自己換過去
@@ -38,8 +39,8 @@ export async function blink(sec = 1.2) {
   try { return await swap() } finally { W.waits = real }
 }
 // 收到背後、從背後拔出（平常的動作，收 0.69 秒、拔 0.46 秒）
-export async function stow() { const C = __dbg.CB; C.engagedT = 0; C.lock = null; C.blade.idle = 0; C.blade.dir = -1; await until(() => C.blade.p === 0, 5, '收好') }
-export async function draw() { __dbg.CB.engagedT = 1e4; await until(() => __dbg.CB.blade.p === 1, 5, '拔好') }
+export async function stow() { const C = __dbg.CB; C.engagedT = 0; C.lock = null; C.blade.idle = 0; C.blade.dir = -1; await until(() => C.blade.p === 0, 60, '收好') }
+export async function draw() { __dbg.CB.engagedT = 1e4; await until(() => __dbg.CB.blade.p === 1, 60, '拔好') }
 // 劍盾還沒接進換手（盾沒開賣），只能直接換成那個樣子看收和拔
 export async function shield() { __mpHost.weaponTrial.choose('sh'); await until(() => !!__dbg.CB.weaponFX, 30, '劍盾載入'); await nap(0.5) }
 export const quality = (q) => document.querySelector(`#qSel button[data-q=${q}]`).onclick() // low mid high ultra extreme

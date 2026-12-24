@@ -145,7 +145,7 @@ function duel() {
   const said = [], cast = []; let kind = 0, wait = ''
   const CB = { mp: 99, st: 99, engagedT: 9, stun: 0, skCd: {} }, slot = ['gs', 'tw']
   const LO = { kind: () => slot[kind], other: () => slot[1 - kind], toggle: () => { kind = 1 - kind }, get on() { return kind } }
-  const f = Function('CB', 'WS', 'LOx', 'dmgNum', 'said', 'cast', 'weaponTrial', 'SK', `const window={},P={},DRINK={u:0},CINE={t:1,dur:0},QUI=null,DRAW_GRIP=.4,GCD=1,CL=Math.max;let bladeState={p:1,dir:0,request:''},LO=LOx,swapBuf=0,swapWant='',swapEl={classList:{toggle:(k,v)=>{lit=v}}},lit=false,SWP2=WS.createSwap(()=>LO.toggle());
+  const f = Function('CB', 'WS', 'LOx', 'dmgNum', 'said', 'cast', 'weaponTrial', 'SK', `const window={},P={},DRINK={u:0},CINE={t:1,dur:0},QUI={busy:false},DRAW_GRIP=.4,GCD=1,CL=Math.max;let bladeState={p:1,dir:0,request:''},LO=LOx,swapBuf=0,swapWant='',swapEl={classList:{toggle:(k,v)=>{lit=v}}},lit=false,SWP2=WS.createSwap(()=>LO.toggle());
     const headPos=()=>0,rca=()=>{},endAttack=()=>{CB.atk=null},afterAction=()=>{},skLocked=()=>false,waitBlade=()=>false,tryAttack=()=>{},tryHeavy=()=>{};
     ${part('const handKind=', '// nextKind')}
     ${part('CB.gcdOf={}', '\n')}
@@ -154,7 +154,7 @@ function duel() {
     ${part('function stepSwap(', 'function waitBlade(')}
     ${part('function bladeGo(', 'function stepBlade(')}
     ${part('function trySkill(', ' CB.atk=null;')} cast.push(id);CB.gcdOf[handKind()]=GCD;return true}
-    return{lit:()=>lit,modal:v=>{window.RC_MODAL=v},press:()=>swapWeapon({}),skill:trySkill,hand:handKind,busy:swapping,buf:()=>swapBuf,step(n,dt=1/60){while(n-->0){stepSwap(dt);${part('for(const k in CB.gcdOf)', 'for(const k in CB.skCd)')}if(CB.hurt&&(CB.hurt.t+=dt)>=CB.hurt.lock)CB.hurt=null;if(CB.cast&&(CB.cast-=dt)<=0)CB.cast=null}}}`)(CB, { createSwap, recovering, lacks: () => '', KINDS }, LO, (a, t) => said.push(t), said, cast, { waits: (k) => k === wait }, { fire: { mp: 1 }, heal: { mp: 1 } })
+    return{env:{window,P,CINE,QUI},lit:()=>lit,modal:v=>{window.RC_MODAL=v},press:()=>swapWeapon({}),skill:trySkill,hand:handKind,busy:swapping,buf:()=>swapBuf,step(n,dt=1/60){while(n-->0){stepSwap(dt);${part('for(const k in CB.gcdOf)', 'for(const k in CB.skCd)')}if(CB.hurt&&(CB.hurt.t+=dt)>=CB.hurt.lock)CB.hurt=null;if(CB.cast&&(CB.cast-=dt)<=0)CB.cast=null}}}`)(CB, { createSwap, recovering, lacks: () => '', KINDS }, LO, (a, t) => said.push(t), said, cast, { waits: (k) => k === wait }, { fire: { mp: 1 }, heal: { mp: 1 } })
   return { ...f, CB, said, cast, slow: (k) => { wait = k }, other: (k) => { slot[1 - kind] = k } }
 }
 test('出招間隔每把武器各自倒數：甲→乙→甲，甲剩下的還在，乙出招不會蓋掉；同一把要等一秒', () => {
@@ -171,6 +171,25 @@ test('施法中按換手再受擊：預約作廢，恢復後不會自己換；�
     assert.equal(g.hand(), 'gs'); assert.equal(g.buf(), 0)
   }
   const g = duel(); g.CB.cast = .2; g.press(); g.step(40); assert.equal(g.hand(), 'tw')
+})
+test('收招前先按的換手：開視窗、改裝備、對話、過場、敲礦、游泳、攀繩、倒下都作廢，關掉後不會自己換；沒發生這些就照常收完自動換', () => {
+  const env = {
+    開視窗: (g) => g.modal(true), 改另一把: (g) => g.other('bo'), 對話: (g) => { g.env.QUI.busy = true }, 過場: (g) => { g.env.CINE.dur = 9 },
+    敲礦: (g) => { g.env.window.__mine = { MN: { on: true } } }, 游泳: (g) => { g.env.P.swim = true }, 攀繩: (g) => { g.env.P.climb = {} }, 倒下: (g) => { g.CB.dead = true } }
+  const back = (g) => { g.modal(false); g.other('tw'); g.env.QUI.busy = false; g.env.CINE.dur = 0; g.env.window.__mine = null; g.env.P.swim = false; g.env.P.climb = null; g.CB.dead = false }
+  for (const kind of ['出招', '施法']) {
+    const start = () => { const g = duel(); if (kind === '施法') g.CB.cast = .2; else g.CB.atk = { t: .1, hit: .2, dur: .6, done: false }; g.press(); assert.ok(g.buf() > 0); return g }
+    const over = (g) => { g.CB.cast = null; g.CB.atk = null }
+    for (const name in env) { const g = start(); g.step(1); env[name](g); g.step(3); back(g); over(g); g.step(60); assert.equal(g.hand(), 'gs', kind + '：' + name + '之後自己換了') }
+    const blink = start(); blink.modal(true); blink.modal(false); over(blink); blink.step(60); assert.equal(blink.hand(), 'gs', kind + '：同一格裡開了又關')
+    const calm = start(); calm.step(3); over(calm); calm.step(30); assert.equal(calm.hand(), 'tw', kind + '：正常收完要自己換')
+  }
+  const g = duel(); g.slow('tw'); g.press(); g.modal(true); g.modal(false); g.slow(''); g.step(60); assert.equal(g.hand(), 'gs'); assert.equal(g.lit(), false)      // 等模型的那種也一樣
+})
+test('傳送會取消預約的換手；瞬身是招式，收完照樣換', () => {
+  const html = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8')
+  const f = Function('let gone=0;const swapDrop=()=>{gone++};' + html.match(/function teleport\(X,Y[^{]*\{(?:if\([^)]*\)swapDrop\(\);)?/)[0] + '}teleport(1,2);const a=gone;teleport(1,2,1);return[a,gone]')
+  assert.deepEqual(f(), [1, 1]); const at = src.indexOf("id==='blink'){const tg="), cast = src.slice(at, at + 1200); assert.ok(at > 0); assert.match(cast, /teleport\(bx,by,1\)/); assert.match(cast, /teleport\(P\.X\+fx\*6,P\.Y\+fy\*6,1\)/)
 })
 test('另一把還沒備妥：手上那把不收下去，照常能出招；按一次就記住，備妥立刻換；受擊、開視窗、改裝備就作廢', () => {
   const g = duel(); g.slow('tw'); g.press(); assert.equal(g.busy(), false); assert.equal(g.lit(), true); g.press(); g.step(5); assert.equal(g.lit(), true); assert.deepEqual(g.said, [])      // 按下當格就閃，不出文字

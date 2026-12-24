@@ -118,6 +118,10 @@ with sync_playwright() as pw:
     p.keyboard.press('Escape'); p.wait_for_timeout(200)
     ev("()=>{go(80);if(st().hand!=='gs'){tap('KeyX');go(40)}}")
     before = ev('localStorage.rc_equip_t1'); enter(); s = st(); check('重開：還是副武器那把、快捷列也對', json.loads(before) == dict(v=1, slot=['sw', 'gs'], on=1) and s['hand'] == 'gs' and s['bar'][1] != '空', [before, s])
+    # 收招前按切換，馬上開技能窗、0.1 秒後關掉：不能自己換（Astra 12-24 重現）；不開視窗就照常收完自動換
+    r = ev('''async()=>{const C=__dbg.CB,o=[];for(const open of[1,0]){C.stun=0;C.hp=200;C.engagedT=60;C.st=100;C.mp=100;C.skCd={};C.gcd=0;go(90);const h=st().hand;__dbg.tryAttack();go(3);const atk=!!C.atk;tap('KeyX');const same=st().hand===h;
+      if(open){window.dispatchEvent(new Event('rc:open-skills',{cancelable:true}));o.push(!!window.RC_MODAL);go(6);K('keydown','Escape');await new Promise(r=>setTimeout(r,60));o.push(!window.RC_MODAL)}go(90);o.push(atk,same,st().hand===h)}return o}''')
+    check('收招前按切換再開技能窗、關掉：不自己換；沒開視窗：收完自動換', r == [True, True, True, True, True, True, True, False], r)
     # 給拍攝用的函式（weapon_shoot.mjs）：每一個都真的跑一次；順便驗等待提示只有圖示閃、沒有文字
     p.goto(url + 'privacy.html'); refuse = ev("async()=>{try{await(await import('/map/dev/test/smoke/weapon_shoot.mjs')).seed();return false}catch{return localStorage.rc_cid}}"); check('拍攝存檔：已有別的角色就拒絕，不蓋掉', refuse == 't1', refuse)
     ev("async()=>{localStorage.clear();await(await import('/map/dev/test/smoke/weapon_shoot.mjs')).seed()}"); enter()
