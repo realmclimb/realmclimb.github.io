@@ -7103,15 +7103,15 @@ function skillHit(m,dmg,o){if(townBlock(m,o.town))return;const c=m.cb;const coun
  const d=Math.max(1,Math.round(power*(crit?v2CritK():1)*boost*war));
  const acting=c.st==='wind'||c.st==='strike';if(!m.net?.follow){c.hp-=d;c.agg=true}if(!c.timid)CB.fightT=2.5;CB.target=m;markPlate(m);let G=o.G||FEEL.light,res='hit';
  if(c.hp<=0)res='kill';else if(acting){if(c.st==='wind'&&(o.strong||o.kick)){res='brk';G=FEEL.brk}else{res='armor';G=FEEL.armor}}
- const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound,o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1);
+ const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound,o.blade??(o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1));
  if(!m.net?.follow&&o.kick&&res!=='armor'){c.vx+=dx/l*5.5;c.vy+=dy/l*5.5}if(!m.net?.follow&&o.up&&res!=='armor'){c.vx+=dx/l*3;c.vy+=dy/l*3}
  const hp=hitPoint(m,dx,dy),grade=res==='armor'?0:crit||res==='brk'?3:o.strong?2:1;
  if(o.magic)o.magic.impact(o.kind,hp,grade,res==='armor');else if(o.fx)o.fx.hit(m,hp,grade,res==='armor');else{burst(hp,[6,12,20,28][grade],[0xb8c8d8,0xfff0d0,0xffd27a,0xffc14a][grade],[4,6,8,10][grade],[.2,.26,.32,.38][grade]);flash(hp,[.45,.75,1.0,1.3][grade],[0xd8e8ff,0xfff6e8,0xffe0a0,0xffd070][grade],[.08,.1,.13,.16][grade]);}
  if(!(SV2&&m.net?.follow))dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
  if(counter&&res!=='armor')CB.counter=0;   // 反擊／影步的必定暴擊只算下一擊
  if(m.net?.hit(d,grade,res==='armor'?0:res==='brk'?-(o.kick?.5:.6):o.strong||o.kick?.4:.18,res==='armor'?0:o.kick?5.5:o.up?3:0,dx/l,dy/l,crit,enchVisual(o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1),
-  SV2?SV2.skillForce(o.kind||CB.cast?.id,m.sp):undefined,D.v2?.P,D.v2?.T,Math.max(1,Math.round(power*v2CritK()*boost*war))))return;
- if(SV2&&v2Poise(m,SV2.skillForce(o.kind||CB.cast?.id,m.sp),res))return;
+  SV2?o.force??SV2.skillForce(o.kind||CB.cast?.id,m.sp):undefined,D.v2?.P,D.v2?.T,Math.max(1,Math.round(power*v2CritK()*boost*war))))return;
+ if(SV2&&v2Poise(m,o.force??SV2.skillForce(o.kind||CB.cast?.id,m.sp),res))return;
  if(res==='kill'){mobDie(m,Math.atan2(dx,dy));return}if(res==='brk'){mobStagger(m,o.kick?.5:.6);dmgNum(hp.clone().add(new THREE.Vector3(0,1,0)),'打斷','stag');return}if(res==='armor')return;
  if(c.immune<=0&&!(c.timid&&c.st==='chase'&&!o.strong&&!o.kick))mobStagger(m,o.strong||o.kick?.4:.18)}
 // 技能列（畫面下方）
@@ -7518,7 +7518,28 @@ window.__enchant={get on(){return EN.on},ENCH,EN,drain:enchDrain,toggle:id=>tryS
 // 開關 window.RC_SK020 沒開就完全是原本的視窗，連檔案都不載。升階與稀有天賦球存在 rc_grow 的 skT、orbS（GROW.xtra 本來就會原樣寫回）。
 // 新招式要等動作與施放接好、登記進 SK 才算開放（live）；在那之前視窗看得到、不能學。
 // 換武器（weapon_swap）併入後，這兩個接點改成 arms:()=>LO、swapBar:swapEdit，視窗就會認得手上的武器和兩套快捷列
-const SW20={arms:()=>null,swapBar(){}};
+const SW20={arms:()=>null,swapBar(){},late:null};
+// 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
+// 其他玩家的畫面還沒接（mobSync.skill 不認得新代號，所以不送），命中與傷害走原本的逐擊結算
+async function castInit(R){
+ const [M,data]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json')]);
+ const hemi=()=>scene.children.find(o=>o.isHemisphereLight),lit={dir:new THREE.Vector3(),sun:new THREE.Color(),ambient:new THREE.Color()};
+ // Meshy 石塊：解壓、置中、縮到最長邊 1 公尺
+ const stone=async n=>{const g0=(await loadGLB('m/'+n+'.json')).scene;let mesh=null;g0.updateMatrixWorld(true);g0.traverse(o=>{if(o.isMesh&&!mesh)mesh=o});const src=mesh.geometry,g=new THREE.BufferGeometry(),p=new THREE.Vector3();
+  for(const k of['position','normal','uv']){const at=src.attributes[k];if(!at)continue;const d=at.isInterleavedBufferAttribute?at.data.array:at.array,z=at.normalized?1/({Int8Array:127,Uint8Array:255,Int16Array:32767,Uint16Array:65535}[d.constructor.name]||1):1,n=at.itemSize,out=new Float32Array(at.count*n);for(let i=0;i<at.count;i++){out[i*n]=at.getX(i)*z;out[i*n+1]=at.getY(i)*z;if(n>2)out[i*n+2]=at.getZ(i)*z}g.setAttribute(k,new THREE.BufferAttribute(out,n))}
+  g.setIndex(src.index);g.applyMatrix4(mesh.matrixWorld);g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(p),k=1/Math.max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z);g.translate(-c.x,-c.y,-c.z);g.scale(k,k,k);return{geometry:g,material:mesh.material}};
+ const ST=M.createCaster({T:THREE,scene,P,CB,hero:()=>hero,root:()=>heroRoot,sex:()=>CCH?.api?.S?.sex||'m',mixer:()=>heroMix,acts:()=>heroActs,D:()=>D,
+  hand:()=>SW20.arms()?.kind()||window.__mpHost?.weaponTrial?.choice||'sw',tier:id=>window.RC_SK020==='all'?Math.max(1,R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id)):R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id),
+  aim:aimAt,enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:s=>GROW.core?GROW.core.cooldown({cd:s},D.cooldownCut):s,
+  hit:(m,dmg,S,h)=>skillHit(m,dmg,{kind:'cleave',blade:S.force>=4?2:1,force:S.force,strong:!!S.brk,up:S.push>=2,critSure:h.sure,G:S.force>=4?FEEL.crush:FEEL.skill}),
+  hold:(n,t)=>hHold(n,t,.05),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
+  height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(['RK1','RK2','RK3'].map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,low:QN==='low',
+  light(){const h=hemi();lit.dir.copy(sun.position).sub(sun.target.position);lit.sun.copy(sun.color).multiplyScalar(sun.intensity*.62);lit.ambient.copy(h.color).lerp(h.groundColor,.35).multiplyScalar(h.intensity*.8);return lit}},data);
+ {const base=trySkill;trySkill=function(id){return ST.ready(id)?ST.cast(id):base(id)}}
+ {const base=stepCast;stepCast=function(dt){return CB.cast?.r20?ST.step(dt):base(dt)}}
+ {const base=stepSkillFX;stepSkillFX=function(gdt){ST.tick(gdt);base(gdt)}}
+ SW20.late=ST.late;window.__cast20=ST;
+}
 if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),import('./dev/game/skill_rules.mjs')]).then(([W,R])=>{
  const grow=()=>R.growView({lv:GROW.lv,sk:GROW.sk,orb:GROW.orb,skT:GROW.xtra?.skT,orbS:GROW.xtra?.orbS});
  const sync=()=>{CB.skTier=grow().skT};
@@ -7553,7 +7574,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  {const base=trySkill;trySkill=function(id){const S=SK[id],T=S&&R.tuned(id,S,GROW.lv);if(!S||T===S)return base(id);SK[id]=T;try{return base(id)}finally{SK[id]=S}}}
  {const base=stepSkBar;stepSkBar=function(){base();if(R.RULE.tune)for(const s of skEls){const S=SK[s.k],T=S&&R.tuned(s.k,S,GROW.lv);if(T!==S)s.el.classList.toggle('nomp',CB.mp<T.mp)}}}
  {const base=hbIcon;hbIcon=function(q){const a=q?.t==='sk'?W.iconOf(q.id):null;return a?.cls==='a2'?`<s class="ic a2" style="background-position:${a.pos}"></s>`:base(q)}}
- sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));
+ sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));
 hbLoad();skPageSet(0);
 // ---------- 畫面上的條：生命／體力／魔力、目標生命 ----------
 // 12-15 晚 製作人：下方三條太細太小看不清楚 → 每條都標名稱與數字（粗細、寬度在 theme_parchment.css）
@@ -9906,6 +9927,7 @@ function step(dt){
  if(weaponTrial&&window.__mpHost){
   weaponTrial.tick(CCH&&heroRoot===CCH.root()?heroRoot:null,CCH?.api.S?.sex,dt,bladeState.p,trialN,trialAct,!!CB.charge,trialHide)
  }
+ SW20.late?.()   /* 武器跟著手擺好之後才取刀光（dev/game/skill_cast020.mjs；開關沒開就是空的） */
  if(life){
   const enabled=life.allows(heroCur,bladeState.p)&&!bladeState.dir&&!CB.atk&&!CB.cast&&!CB.guard&&!CB.charge&&!first&&!CCMODE&&P.onG&&!P.swim&&!P.climb&&!CB.dead&&!CB.hop&&!CB.dodge&&!CB.hurt&&!CB.stun&&!window.__mine?.MN?.on&&!window.RC_MODAL&&!(CINE.t<CINE.dur);
   const free=enabled&&!CB.lock&&CB.engagedT<=0&&CB.fightT<=0;

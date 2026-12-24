@@ -1,0 +1,91 @@
+// v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
+// 目前開放兩招樣板：崩山斬、交叉斬。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+import * as R from './skill_rules.mjs'
+import { createSkill020 } from '../render/fx_skill020.mjs'
+
+export const READY = { gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+// 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
+export const SOUNDS = {
+  raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]],
+}
+
+// 匯出的片段（角色座標）→ 這個身體的片段。骨盆的上一層有自己的縮放與方向，在這裡換算一次
+export function clipsOf(T, data, root, hero, sex) {
+  const bones = {}, out = []
+  root.traverse((o) => { if (o.isBone) bones[o.name.replace(/^mixamorig/, '')] = o })
+  if (data.parts.some((b) => !bones[b])) return out
+  hero.updateMatrixWorld(true)
+  const up = new T.Matrix4().copy(hero.matrixWorld).invert().multiply(bones.Hips.parent.matrixWorld), inv = up.clone().invert(), turn = new T.Quaternion(), q = new T.Quaternion(), v = new T.Vector3()
+  up.decompose(v, turn, new T.Vector3()); turn.invert()
+  for (const [name, all] of Object.entries(data.clips)) {
+    const C = all[sex] || all.m, n = C.hips.length / 3, times = Float32Array.from({ length: n }, (_, i) => i / data.fps), tracks = [], hip = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) v.fromArray(C.hips, 3 * i).multiplyScalar(1e-4).applyMatrix4(inv).toArray(hip, 3 * i)
+    tracks.push(new T.VectorKeyframeTrack(bones.Hips.name + '.position', times, hip))
+    data.parts.forEach((b, k) => {
+      const a = Float32Array.from(C.rot[k], (x) => x * 1e-4)
+      for (let i = 0; i < n; i++) { q.fromArray(a, 4 * i).normalize(); if (b === 'Hips') q.premultiply(turn); q.toArray(a, 4 * i) }
+      tracks.push(new T.QuaternionKeyframeTrack(bones[b].name + '.quaternion', times, a))
+    })
+    out.push(new T.AnimationClip(name, C.dur, tracks))
+  }
+  return out
+}
+
+/* host：
+   T、scene、hero()、root()、sex()、mixer()、acts() 片段表｜P 位置與面向、CB 戰鬥狀態、D() 派生值
+   hand() 手上的武器代號｜tier(id) 已學階級（0＝沒學）｜aim(公尺) 自動瞄準後的面向｜enemies() 打得到的｜hit(m, 傷害, 招式資料, 這一擊) 結算
+   can() 現在能不能動作｜draw(id) 刀還沒拔出來就先拔（回 true＝等拔好再放）｜cooldown(秒)｜hold(片段, 秒)｜done() 收招｜say(字) 頭上跳字｜name(招名)
+   shake、stop、sfx、rocks、light、height、camera、low：特效用，見 fx_skill020.mjs */
+export function createCaster(host, data) {
+  const { T, P, CB } = host
+  const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
+  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, low: host.low, camera: host.camera, sound, shake: host.shake })
+  let fx = make(createSkill020)
+  let serial = 0, live = null, gear = [], owner = null, gdt = 0
+  const W = {
+    me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
+    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; host.hit(m, h.x * R.UNIT * R.tierK(h.tier), R.NEW[h.id], h) }, move() {}, place: () => false,
+    cue(name, c, d) { fx.cue(name, c, d, host.hero().position, host.hero().rotation.y); if (name === 'swing') host.stop(c.id === 'gsCrag' ? 0.07 : 0) },
+  }
+  const ready = (id) => !!READY[id]
+  function clip(id) {
+    const acts = host.acts(), name = READY[id].clip
+    if (!acts[name]) for (const c of clipsOf(T, data, host.root(), host.hero(), host.sex())) { const a = host.mixer().clipAction(c); a.setLoop(T.LoopOnce); a.clampWhenFinished = true; acts[c.name] = a }
+    return acts[name] ? name : ''
+  }
+  function cast(id) {
+    const S = R.NEW[id], tier = host.tier(id)
+    if (!host.can() || CB.cast) return false
+    if (!tier) return host.say('尚未學會'), false
+    const need = R.lacks(id, host.hand()); if (need) return host.say(need), false
+    if ((CB.skCd[id] || 0) > 0) return host.say('冷卻中'), false
+    if (CB.gcd > 0) return false
+    if (CB.mp < S.mp) return host.say('魔力不足'), false
+    if (host.draw(id)) return true
+    const name = clip(id); if (!name) return false
+    Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
+    P.head = host.aim(S.shape.len || S.shape.range || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
+    const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
+    CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
+    gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
+    owner = host.root(); host.name(S.name); host.hold(name, 0); return true
+  }
+  // 戰鬥那一步：推進規則、把片段停在該播的秒數
+  function step(dt) {
+    const Q = CB.cast, c = Q.r20; R.stepCast(c, dt, W); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c))
+    if (c.over) { CB.cast = null; live = null; host.done() }
+    return { lock: true, anim: true }
+  }
+  // 畫面那一步：武器已經跟著手擺好之後才取樣，刀光才會貼在刀上
+  const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
+  function late() {
+    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { R.interrupt(live); fx.interrupt(); live = null }
+    if (!fx.live) return
+    const G = live && READY[live.id]
+    gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
+    fx.update(gdt, blades); gdt = 0
+  }
+  return { ready, cast, step, late, clip, get fx() { return fx },
+    refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
+    tick(dt) { gdt = dt }, get live() { return live } }
+}

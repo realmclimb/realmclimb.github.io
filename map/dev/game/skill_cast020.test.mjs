@@ -1,0 +1,92 @@
+// 崩山斬、交叉斬的施放接線與動作片段。執行：cd map && node --test dev/game/skill_cast020.test.mjs
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
+import * as R from './skill_rules.mjs'
+import { MOTION, timesOf } from './skill_motion.mjs'
+import { READY, SOUNDS, clipsOf, createCaster } from './skill_cast020.mjs'
+
+const T = createRequire(import.meta.url)('three')
+const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
+const base = Object.fromEntries(['m', 'f'].map((s) => [s, JSON.parse(readFileSync(new URL(`../../cc/base_${s}.json`, import.meta.url)))]))
+
+// 只要骨頭：從創角底模的描述檔取骨架
+function skeleton(sex) {
+  const J = base[sex], nodes = J.nodes.map((n, i) => { const o = new T.Bone(); o.name = (n.name || 'n' + i).replace(':', ''); o.isBone = /^mixamorig/.test(o.name); if (n.translation) o.position.fromArray(n.translation); if (n.rotation) o.quaternion.fromArray(n.rotation); if (n.scale) o.scale.fromArray(n.scale); if (n.matrix) new T.Matrix4().fromArray(n.matrix).decompose(o.position, o.quaternion, o.scale); return o })
+  J.nodes.forEach((n, i) => (n.children || []).forEach((c) => nodes[i].add(nodes[c])))
+  const hero = new T.Group(), root = new T.Group(); hero.add(root)
+  nodes.filter((o) => !o.parent).forEach((o) => root.add(o))
+  return { hero, root, get: (n) => root.getObjectByName('mixamorig' + n) }
+}
+// 逐格擺出來，回傳每格各骨頭的世界座標與朝向
+function play(name, sex) {
+  const S = skeleton(sex), clip = clipsOf(T, data, S.root, S.hero, sex).find((c) => c.name === name), mix = new T.AnimationMixer(S.root), a = mix.clipAction(clip); a.play(); a.setLoop(T.LoopOnce); a.clampWhenFinished = true
+  const frames = [], n = Math.round(clip.duration * 60)
+  for (let i = 0; i <= n; i++) { a.time = Math.min(clip.duration - 1e-4, i / 60); mix.update(0); S.hero.updateMatrixWorld(true); frames.push(Object.fromEntries(data.parts.map((b) => { const o = S.get(b), p = new T.Vector3(), q = new T.Quaternion(), s = new T.Vector3(); o.matrixWorld.decompose(p, q, s); return [b, { p, q }] }))) }
+  return { clip, frames }
+}
+const axis = (f, b, x = 0, y = 0, z = 1) => new T.Vector3(x, y, z).applyQuaternion(f[b].q)
+
+test('兩招男女都有片段，長度蓋過出招時間，名稱和接點清單相同', () => {
+  for (const [id, G] of Object.entries(READY)) {
+    assert.equal(G.clip, MOTION[id].clip)
+    for (const sex of 'mf') { const C = data.clips[G.clip][sex]; assert.ok(C.dur >= R.NEW[id].cast + 0.15); assert.equal(C.hips.length / 3, Math.round(C.dur * 60) + 1); assert.equal(C.rot.length, data.parts.length); for (const r of C.rot) assert.equal(r.length / 4, C.hips.length / 3) }
+  }
+})
+test('崩山斬：命中那一格劍已經劈到前下方，之前舉過頭，最快的一格不超過 50 度', () => {
+  for (const sex of 'mf') {
+    const { frames } = play('GS_CRAG', sex), hit = Math.round(timesOf('gsCrag').hits[0] * 60), el = (i) => (Math.asin(axis(frames[i], 'RightHand').y) * 180) / Math.PI
+    assert.ok(el(hit) < -6 && el(hit) > -30, `${sex} 命中時劍的仰角 ${el(hit).toFixed(1)}`)
+    assert.ok(el(24) > 35 && axis(frames[24], 'RightHand').z < 0, `${sex} 舉劍時指向後上方`)
+    let most = 0; for (let i = 1; i < frames.length; i++) most = Math.max(most, (frames[i].RightHand.q.angleTo(frames[i - 1].RightHand.q) * 180) / Math.PI)
+    assert.ok(most <= 50, `${sex} 單格 ${most.toFixed(1)} 度`)
+  }
+})
+test('崩山斬：左掌全程握在柄上（離柄不超過 1.5 公分）', () => {
+  for (const sex of 'mf') for (const [i, f] of play('GS_CRAG', sex).frames.entries()) {
+    const palm = (s, k) => new T.Vector3(0.046 * k, 0.084, -0.017).applyQuaternion(f[s + 'Hand'].q).add(f[s + 'Hand'].p), want = palm('Right', -1).addScaledVector(axis(f, 'RightHand'), -0.142)
+    assert.ok(palm('Left', 1).distanceTo(want) < 0.015, `${sex} 第 ${i} 格差 ${(palm('Left', 1).distanceTo(want) * 1000).toFixed(0)} mm`)
+  }
+})
+test('交叉斬：第一刀右手、第二刀左手，命中格刀都掃過正前方，一左一右交叉', () => {
+  for (const sex of 'mf') {
+    const { frames } = play('TW_CROSS', sex), [a, b] = timesOf('twCross').hits.map((t) => Math.round(t * 60)), side = (i, s) => frames[i][s + 'Hand'].p.x
+    assert.ok(frames[a].RightHand.p.z > 0.25 && frames[b].LeftHand.p.z > 0.25, sex + ' 命中時手在身前')
+    assert.ok(side(a - 4, 'Right') < side(a, 'Right') && side(a, 'Right') < side(a + 3, 'Right'), sex + ' 右刀由右往左')
+    assert.ok(side(b - 4, 'Left') > side(b, 'Left') && side(b, 'Left') > side(b + 3, 'Left'), sex + ' 左刀由左往右')
+  }
+})
+test('腳：踩住的時候不滑（腳踝水平位移每格 6 毫米內），離地才換位置', () => {
+  for (const name of ['GS_CRAG', 'TW_CROSS']) for (const sex of 'mf') {
+    const { frames } = play(name, sex), low = { L: Infinity, R: Infinity }
+    for (const f of frames) for (const [s, b] of [['L', 'LeftFoot'], ['R', 'RightFoot']]) low[s] = Math.min(low[s], f[b].p.y)
+    for (let i = 1; i < frames.length; i++) for (const [s, b] of [['L', 'LeftFoot'], ['R', 'RightFoot']]) { const p = frames[i - 1][b].p, q = frames[i][b].p; if (p.y - low[s] < 0.004 && q.y - low[s] < 0.004) assert.ok(Math.hypot(q.x - p.x, q.z - p.z) < 0.006, `${name} ${sex} ${b} 第 ${i} 格滑 ${(Math.hypot(q.x - p.x, q.z - p.z) * 1000).toFixed(1)} mm`) }
+  }
+})
+
+// ---------- 接線 ----------
+function world(hand = 'gs', extra = {}) {
+  const S = skeleton('m'), log = [], acts = {}, CB = { skCd: {}, gcd: 0, mp: 100, target: null, cast: null, engagedT: 0 }, foe = { X: 0, Y: 2, head: 0, cb: { hp: 1e4, body: 0.5, st: 'chase' } }
+  const host = { T, scene: new T.Scene(), P: { X: 0, Y: 0, head: 0 }, CB, hero: () => S.hero, root: () => S.root, sex: () => 'm', mixer: () => (S.mix ||= new T.AnimationMixer(S.root)), acts: () => acts, D: () => ({ atkSpeed: 1 }), hand: () => hand, tier: () => 1, aim: () => 0, enemies: () => [foe], can: () => true, draw: () => false, cooldown: (s) => s,
+    hit: (m, dmg, N, h) => log.push(['hit', +CB.cast?.t.toFixed(3), +dmg.toFixed(2), h.i]), hold: (n, t) => log.push(['hold', n, t]), done: () => log.push(['done']), say: (t) => log.push(['say', t]), name() {}, stop() {}, shake() {}, sfx: (k) => log.push(['sfx', k]), height: () => 0, rocks: null, light: null, low: true, ...extra }
+  return { host, log, CB, acts, foe, C: createCaster(host, data) }
+}
+const run = (w, sec) => { for (let i = 0; i < sec * 60; i++) { w.C.tick(1 / 60); if (w.CB.cast) w.C.step(1 / 60); w.C.late() } }
+test('施放：扣魔、進冷卻，命中時刻與傷害照資料表，收招交還操作', () => {
+  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw']]) {
+    const w = world(hand), S = R.NEW[id]; assert.equal(w.C.cast(id), true); assert.equal(w.CB.mp, 100 - S.mp); assert.equal(w.CB.skCd[id], S.cd); run(w, 1.2)
+    const hits = w.log.filter((x) => x[0] === 'hit'); assert.deepEqual(hits.map((x) => x[3]), timesOf(id).hits.map((_, i) => i)); hits.forEach((h, i) => { assert.ok(h[1] - timesOf(id).hits[i] >= -1e-3 && h[1] - timesOf(id).hits[i] <= 1 / 60 + 1e-3); assert.equal(h[2], +(S.x * R.UNIT).toFixed(2)) })
+    assert.equal(w.CB.cast, null); assert.equal(w.log.at(-1)[0], 'done')
+  }
+})
+test('拿錯武器、冷卻、魔力不足都放不出來，也不扣魔', () => {
+  const a = world('sw'); assert.equal(a.C.cast('gsCrag'), false); assert.deepEqual(a.log.at(-1), ['say', '需要雙手劍']); assert.equal(a.CB.mp, 100)
+  const b = world('gs'); b.CB.skCd.gsCrag = 2; assert.equal(b.C.cast('gsCrag'), false); assert.equal(b.CB.mp, 100)
+  const c = world('gs'); c.CB.mp = 3; assert.equal(c.C.cast('gsCrag'), false); assert.equal(c.CB.mp, 3)
+})
+test('命中前被打斷：沒有傷害，特效收掉；命中後的裂地照樣播完', () => {
+  const w = world('gs'); w.C.cast('gsCrag'); run(w, 0.3); w.CB.cast = null; run(w, 1); assert.equal(w.log.filter((x) => x[0] === 'hit').length, 0); assert.equal(w.C.live, null)
+  const v = world('gs'); v.C.cast('gsCrag'); run(v, 0.6); v.CB.cast = null; run(v, 0.2); assert.ok(v.C.fx.live); run(v, 5); assert.equal(v.C.fx.live, false)
+})
+test('音效接點用的都是現有事件', () => { const have = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8').match(/const SFX_EV=\{([^}]*)\}/)[1]; for (const L of Object.values(SOUNDS)) for (const [k] of L) assert.ok(new RegExp('(^|,)' + k + ':').test(have), k) })

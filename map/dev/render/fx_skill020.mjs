@@ -1,0 +1,320 @@
+// v0.20 新技能的特效。先做兩招樣板：崩山斬（裂地、岩板隆起、碎石、塵土）、交叉斬（兩道刀光交成紅色十字）。
+// 掛點照 skill_motion.mjs 的提示點：呼叫端收到 W.cue(名稱, 施放中的技能, 資料) 就原樣轉給 cue()，這裡不碰規則與數值。
+// 座標是場景公尺（Y 朝上），dir＝面向（0 朝 +Z，順著 rotation.y）。石頭用現成的 Meshy 石塊，跟地圖同一套筆觸。
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
+const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
+
+const NOISE = `
+float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
+float fbm(vec2 p){return .55*noise(p)+.29*noise(p*2.03+7.1)+.16*noise(p*4.1+3.7);}`
+const WORLD = 'varying vec2 v;void main(){v=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}'
+
+// ---------- 武器走過的軌跡 ----------
+// v.x：0 刀根 → 1 刀尖；v.y：0 剛揮過 → 1 快消失。白天草地很亮，所以用「蓋過去」的混合，不只加亮
+const TRAIL = NOISE + `
+uniform vec3 hot,body,deep;uniform float seed,power;varying vec2 v;
+void main(){
+  float u=v.x,t=v.y,streak=.62*noise(vec2(u*34.+seed,t*2.6))+.38*noise(vec2(u*88.,t*5.+seed)),tear=fbm(vec2(t*6.+seed,u*3.4));
+  float live=pow(max(0.,1.-t),1.35);
+  float sheet=smoothstep(.02+.72*t,.94,u+.30*(streak-.5))*(1.-smoothstep(.965,1.,u))*smoothstep(-.12,.34,1.-t+.9*(tear-.62));
+  float lip=exp(-pow((u-.945)*26.,2.))*(1.-smoothstep(.0,.85,t));
+  vec3 c=mix(deep,body,smoothstep(.15,.85,u*.75+.45*streak-.35*t));
+  c=mix(c,hot,clamp(lip*1.25+pow(u,7.)*(1.-t)*.7,0.,1.));
+  float a=power*live*clamp(sheet*(.30+.62*streak)+lip,0.,1.);
+  gl_FragColor=vec4(c*a*(1.+.5*lip),a*.82);
+}`
+
+// ---------- 斜斬的刀光：一片彎月，外緣白熱，往內是順著刀走的拉絲，最後碎開 ----------
+const SLASH_V = `
+uniform vec3 mid,right,up,fwd;uniform float radius,thick,from,to;
+varying vec2 v;
+void main(){
+  v=uv;float a=mix(from,to,uv.x),lens=sin(3.14159*clamp(uv.x,0.,1.));
+  float r=radius-thick*(1.-uv.y)*(.18+.82*pow(lens,.8));
+  vec3 p=mid+up*(sin(a)*r)+fwd*(cos(a)*r*.96)+right*((1.-uv.y)*.16*lens);
+  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+}`
+const SLASH_F = NOISE + `
+uniform vec3 hot,body,deep;uniform float age,sweep,fade,seed;varying vec2 v;
+void main(){
+  float s=v.x,u=v.y,lens=pow(max(0.,sin(3.14159*s)),.55);
+  float head=1.-smoothstep(sweep-.03,sweep+.005,s),since=clamp((sweep-s)*1.6,0.,1.);
+  float silk=.5*noise(vec2(u*30.+seed,s*3.2))+.32*noise(vec2(u*74.,s*6.+seed))+.18*noise(vec2(u*150.,s*11.));
+  float burn=fbm(vec2(s*9.+seed,u*3.+age*2.)),keep=smoothstep(fade*1.25-.22,fade*1.25+.02,burn*.62+.38*u);
+  float edge=.955-.03*burn,lip=exp(-pow((u-edge)*mix(30.,44.,fade),2.)),glow=exp(-pow((u-edge)*7.,2.));
+  float web=smoothstep(.10+.42*since+.30*fade,.98,u+.36*(silk-.5))*(1.-smoothstep(edge,edge+.045,u));
+  vec3 c=mix(deep,body,smoothstep(.2,.8,.55*u+.6*silk));
+  c=mix(c,hot,clamp(lip*1.4+glow*.35*(1.-fade),0.,1.));
+  float a=head*lens*keep*clamp(web*(.34+.75*silk)+lip*1.15+glow*.30,0.,1.)*(1.-smoothstep(.8,1.,fade));
+  gl_FragColor=vec4(c*a*(1.05+.65*lip),a*.80);
+}`
+
+// ---------- 十字交會的星芒：永遠面向鏡頭，兩條斜的長芒加一圈短刺 ----------
+const STAR_V = 'uniform vec3 mid;uniform float size;varying vec2 v;void main(){v=uv*2.-1.;vec4 p=viewMatrix*vec4(mid,1.);p.xy+=position.xy*size;p.z+=.25;gl_Position=projectionMatrix*p;}'
+const STAR_F = NOISE + `
+uniform vec3 hot,body;uniform float age,slant;varying vec2 v;
+void main(){
+  float r=length(v),k=1.-smoothstep(0.,1.,age),c=cos(slant),s=sin(slant);
+  vec2 a=vec2(c*v.x+s*v.y,-s*v.x+c*v.y),b=vec2(c*v.x-s*v.y,s*v.x+c*v.y);
+  float w=.020*k+.002,ray=w/(abs(a.y)+w)*pow(max(0.,1.-abs(a.x)),2.2)+w/(abs(b.y)+w)*pow(max(0.,1.-abs(b.x)),2.2);
+  float ang=atan(v.y,v.x),spike=pow(noise(vec2(ang*9.+31.,2.)),4.)*exp(-r*5.2)*1.6;
+  float core=exp(-r*r*mix(26.,60.,age))*1.5,m=(ray*.9+spike+core)*k*(1.-smoothstep(.82,1.,r));
+  vec3 col=mix(body,hot,clamp(core+ray*.55,0.,1.));float al=clamp(m,0.,1.);
+  gl_FragColor=vec4(col*m,al*.55);
+}`
+
+// ---------- 地裂 ----------
+// v.x：離人多遠（0～1），v.y：橫向公尺。裂口裡面照視線往下偏移，看得到土壁和底下的金光；草坪上也看得出是一道溝，不是貼紙
+const CRACK_V = `
+attribute float side;varying vec2 v;varying vec3 wp;
+void main(){v=vec2(uv.x,side);wp=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`
+const CRACK_F = NOISE + `
+uniform float len,grow,heat,fade,seed;uniform vec3 along,across,soil,lit;varying vec2 v;varying vec3 wp;
+float mid(float s){return .20*(noise(vec2(s*1.7+seed,1.))-.5)+.13*(noise(vec2(s*5.1+seed,4.))-.5)+.05*(noise(vec2(s*13.,seed))-.5);}
+float wide(float s,float q){return (.030+.150*pow(max(0.,1.-s/len),.62))*(.62+.76*noise(vec2(s*3.3+q*9.+seed,q*5.)))*smoothstep(.0,.35,s)*smoothstep(grow,grow-.45,s);}
+float twig(float s,float x){ // 往兩側岔出去的細縫
+  float d=9.;for(int i=0;i<7;i++){float k=float(i),s0=.35+k*.66+.3*hash(vec2(k,seed)),dir=mod(k,2.)<.5?1.:-1.,q=(x-mid(s0))*dir;
+    float run=s-s0-q*(.75+.6*hash(vec2(k,3.)))-.05*sin(q*31.+k),l=.24+.40*hash(vec2(k,7.));
+    if(q>0.&&q<l&&s0<grow)d=min(d,abs(run)/(.022*(1.-q/l)+.003));}
+  return 1.-smoothstep(.6,1.4,d);}
+void main(){
+  float s=v.x*len,x=v.y,c=mid(s),w=wide(s,step(c,x)),d=abs(x-c);
+  vec3 eye=normalize(cameraPosition-wp);vec2 slip=-vec2(dot(eye,along),dot(eye,across))/max(.35,eye.y);
+  float hole=1.-smoothstep(w*.86,w+.008,d),arm=twig(s,x)*smoothstep(grow,grow-.3,s);
+  // 往下走三層：第一層是土壁，越深越亮
+  float depth=0.;for(int i=1;i<=6;i++){float h=.045*float(i);float xx=x+slip.y*h,ss=s+slip.x*h;float ww=wide(ss,step(mid(ss),xx))*(1.-h*1.7);if(abs(xx-mid(ss))<ww)depth=float(i)/6.;else break;}
+  float grain=fbm(vec2(s*16.,x*22.)+seed),pulse=.86+.14*sin(s*9.-heat*7.);
+  vec3 wall=soil*(.20+.40*grain)*lit,fire=mix(vec3(.62,.16,.02),mix(vec3(1.,.55,.12),vec3(1.,.94,.70),smoothstep(.55,1.,depth*(.7+.5*grain))),smoothstep(.15,.7,depth));
+  vec3 inside=mix(wall,fire,smoothstep(.12,.75,depth*(.65+.6*grain))*heat*pulse);
+  float rim=(1.-smoothstep(0.,.055+.05*grain,d-w))*(1.-hole),crumb=smoothstep(.52,.75,grain)*(1.-smoothstep(.05,.30,d-w))*(1.-hole);
+  vec3 dirt=soil*(.55+.75*grain)*lit;
+  float a=max(hole,arm*.9);vec3 col=mix(mix(dirt,vec3(1.,.62,.20),.75*heat*rim),mix(inside,mix(wall*.5,vec3(1.,.66,.24),heat*.8),arm*(1.-hole)),a);
+  a=max(a,max(rim*.92,crumb*.85)*smoothstep(grow,grow-.3,s)*smoothstep(.05,.3,s));
+  float halo=exp(-max(0.,d-w)*7.)*heat*.42*smoothstep(grow,grow-.4,s)*smoothstep(0.,.5,s);
+  gl_FragColor=vec4((col*a+vec3(1.,.55,.16)*halo*(1.-a))*fade,a*fade);
+}`
+// 從裂口往上透出的光幕
+const CURTAIN_F = NOISE + `
+uniform float len,grow,heat,seed;varying vec2 v;
+void main(){float s=v.x*len,h=v.y,n=noise(vec2(s*5.+seed,h*1.2-heat*2.)),m=noise(vec2(s*17.,seed));
+  float top=.30+.70*n*(1.-.55*v.x),a=pow(max(0.,1.-h/top),1.7)*(.35+.65*m)*heat*smoothstep(grow,grow-.35,s)*smoothstep(0.,.35,s);
+  vec3 c=mix(vec3(1.,.50,.10),vec3(1.,.93,.66),pow(max(0.,1.-h),3.));gl_FragColor=vec4(c*a*.85,a*.18);}`
+
+// ---------- 塵土：一團團有受光面的煙，不是平的圓點 ----------
+const PUFF_V = `
+attribute vec4 at,look;varying vec2 v;varying vec4 k;varying float sun;uniform vec3 sunDir;
+void main(){v=uv*2.-1.;k=look;vec4 p=viewMatrix*vec4(at.xyz,1.);p.xy+=position.xy*2.*at.w;p.z+=at.w*.35;
+  vec3 s=normalize((viewMatrix*vec4(sunDir,0.)).xyz);sun=0.;gl_Position=projectionMatrix*p;}`
+const PUFF_F = NOISE + `
+uniform vec3 tint,ambient,sunCol,sunView;varying vec2 v;varying vec4 k;
+void main(){
+  float r=length(v);if(r>1.)discard;float c=cos(k.y),s=sin(k.y);vec2 q=mat2(c,s,-s,c)*v;
+  float n=fbm(q*2.1+k.z*17.),f=fbm(q*5.3+k.z*31.-k.w*.6),body=1.-smoothstep(.20,1.,r+.62*(n-.46)+.22*(f-.5));
+  float a=body*k.x*smoothstep(.02,.5,body+.35*f);if(a<.004)discard;
+  float e=.09;vec2 g=vec2(fbm((q+vec2(e,0.))*2.1+k.z*17.)-n,fbm((q+vec2(0.,e))*2.1+k.z*17.)-n)/e;g=mat2(c,-s,s,c)*g;
+  vec3 N=normalize(vec3(v*.95+g*.75,sqrt(max(.05,1.-r*r))));
+  float day=clamp(.32+.68*dot(N,sunView),0.,1.);vec3 col=tint*(ambient*(.72+.28*N.y)+sunCol*day)*(.80+.32*n);
+  gl_FragColor=vec4(col*a,a);
+}`
+
+// ---------- 亮屑：照飛行方向拉長 ----------
+const SPARK_V = `
+attribute vec4 at,vel;attribute vec3 col;varying vec2 v;varying vec3 c;varying float a;
+void main(){v=position.xy*2.;c=col;a=vel.w;vec4 p=viewMatrix*vec4(at.xyz,1.);vec2 d=(viewMatrix*vec4(vel.xyz,0.)).xy;float l=length(d);d=l>.001?d/l:vec2(0,1);
+  p.xy+=d*position.y*at.w*(1.+min(7.,l*.75))+vec2(-d.y,d.x)*position.x*at.w;gl_Position=projectionMatrix*p;}`
+const SPARK_F = 'varying vec2 v;varying vec3 c;varying float a;void main(){float d=abs(v.x)+abs(v.y);if(d>1.)discard;float k=1.-d;gl_FragColor=vec4(mix(c,vec3(1.,.97,.9),smoothstep(.35,.9,k))*a*smoothstep(0.,.35,k)*1.3,a*k*.6);}'
+
+export const LOOK = {
+  gsCrag: { hot: 0xf7fcff, body: 0x9cc7f2, deep: 0x2d5f9e, len: 5 },
+  twCross: { hot: 0xfff4ee, body: 0xff2f55, deep: 0x8e0a2c },
+}
+
+/* 選項
+   height(x, z) 地面高度｜rocks() 回傳 Promise<[{ geometry, material }]>（Meshy 石塊，原點在中心、單位公尺）｜light() 回傳 { dir, sun, ambient }（場景現在的光）
+   camera() 現在的鏡頭（塵土受光方向用）｜shake(k, dirX, dirZ) 鏡頭震動｜sound(名稱, 音量, 音高) 音效｜low 低畫質 */
+export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, low = false } = {}) {
+  const group = new T.Group(), V = () => new T.Vector3(), C = (h) => new T.Color(h), dead = []
+  group.name = 'fxSkill020'; group.visible = false; scene.add(group)
+  const paint = (vertexShader, fragmentShader, uniforms, extra = {}) => { const m = new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendEquation: T.AddEquation, ...extra }); dead.push(m); return m }
+  const add = (g, m, order) => { const o = new T.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; group.add(o); dead.push(g); return o }
+  const sunDir = V().set(-0.4, 0.75, 0.52).normalize(), sunView = V(), rand = (() => { let s = 11; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296 })()
+  let clock = 0, busy = 0
+
+  // 軌跡：兩條（左右手各一），每格取刀根與刀尖，中間補成弧線
+  const SUB = low ? 4 : 8, MAX = 26
+  const trails = [0, 1].map((k) => {
+    const n = MAX * SUB, g = new T.BufferGeometry(), pos = new T.BufferAttribute(new Float32Array(n * 6), 3).setUsage(T.DynamicDrawUsage), uv = new T.BufferAttribute(new Float32Array(n * 4), 2).setUsage(T.DynamicDrawUsage), idx = []
+    for (let i = 0; i < n - 1; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3)
+    g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setIndex(idx)
+    const u = { hot: { value: C(0xffffff) }, body: { value: C(0xffffff) }, deep: { value: C(0xffffff) }, seed: { value: k * 7.3 }, power: { value: 1 } }
+    return { m: add(g, paint(WORLD, TRAIL, u), 6), u, pos, uv, rows: [], life: 0.16, on: false }
+  })
+  const cr = (o, a, b, c, d, f) => { const f2 = f * f, f3 = f2 * f; return o.set(0, 0, 0).addScaledVector(a, -0.5 * f3 + f2 - 0.5 * f).addScaledVector(b, 1.5 * f3 - 2.5 * f2 + 1).addScaledVector(c, -1.5 * f3 + 2 * f2 + 0.5 * f).addScaledVector(d, 0.5 * f3 - 0.5 * f2) }
+  const p1 = V(), p2 = V()
+  function stepTrail(q, dt, blade) {
+    for (const r of q.rows) r.t += dt
+    while (q.rows.length && q.rows.at(-1).t > q.life) q.rows.pop()
+    if (q.on && blade) { q.rows.unshift({ a: blade.root.clone(), b: blade.tip.clone(), t: 0 }); if (q.rows.length > MAX) q.rows.pop() }
+    const R = q.rows, n = R.length; q.m.visible = n > 1
+    if (n < 2) return
+    let k = 0
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < SUB + (i === n - 2 ? 1 : 0); j++) {
+      const f = j / SUB, A = R[Math.max(0, i - 1)], B = R[i], D = R[i + 1], E = R[Math.min(n - 1, i + 2)]
+      cr(p1, A.a, B.a, D.a, E.a, f); cr(p2, A.b, B.b, D.b, E.b, f); q.pos.setXYZ(k, p1.x, p1.y, p1.z); q.pos.setXYZ(k + 1, p2.x, p2.y, p2.z)
+      const t = clamp((B.t + (D.t - B.t) * f) / q.life); q.uv.setXY(k, 0, t); q.uv.setXY(k + 1, 1, t); k += 2
+    }
+    q.pos.needsUpdate = q.uv.needsUpdate = true; q.m.geometry.setDrawRange(0, Math.max(0, (k / 2 - 1) * 6))
+  }
+
+  // 斜斬兩片與星芒
+  const sheet = new T.PlaneGeometry(1, 1, low ? 28 : 64, 6), slashes = [0, 1].map((k) => { const u = Object.fromEntries(['mid', 'right', 'up', 'fwd'].map((n) => [n, { value: V() }])); Object.assign(u, { radius: { value: 2 }, thick: { value: 1 }, from: { value: 1.9 }, to: { value: -1.25 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 3 + 11 * k }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) }, deep: { value: C(LOOK.twCross.deep) } }); return { m: add(k ? sheet : sheet, paint(SLASH_V, SLASH_F, u), 7), u, t: 9 } })
+  const star = (() => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.78 }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) } }; return { m: add(new T.PlaneGeometry(2, 2), paint(STAR_V, STAR_F, u, { depthTest: true }), 8), u, t: 9, life: 0.2 } })()
+
+  // 地裂
+  const LEN = LOOK.gsCrag.len, SEG = low ? 36 : 72, ACR = 10, HALF = 0.95
+  const crack = (() => {
+    const g = new T.BufferGeometry(), n = (SEG + 1) * (ACR + 1), pos = new T.BufferAttribute(new Float32Array(n * 3), 3), uv = new T.BufferAttribute(new Float32Array(n * 2), 2), side = new T.BufferAttribute(new Float32Array(n), 1), idx = []
+    for (let i = 0; i < SEG; i++) for (let j = 0; j < ACR; j++) { const a = i * (ACR + 1) + j, b = a + ACR + 1; idx.push(a, b, a + 1, a + 1, b, b + 1) }
+    g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('side', side); g.setIndex(idx)
+    const u = { len: { value: LEN + 0.5 }, grow: { value: 0 }, heat: { value: 0 }, fade: { value: 0 }, seed: { value: 1 }, along: { value: V() }, across: { value: V() }, soil: { value: C(0x8a6844) }, lit: { value: C(0xffffff) } }
+    const m = add(g, paint(CRACK_V, CRACK_F, u, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 2)
+    const cg = new T.PlaneGeometry(1, 1, SEG, 1), cu = { len: u.len, grow: u.grow, heat: { value: 0 }, seed: u.seed }, cm = add(cg, paint(WORLD, CURTAIN_F, cu), 5)
+    return { m, u, pos, uv, side, t: 99, cm, cu, cp: cg.attributes.position }
+  })()
+  // 和著色器裡同一條中線（只取大彎），岩板才會貼著裂口
+  const ghash = (x, y) => { const f = (v) => v - Math.floor(v); let a = f(x * 0.1031), b = f(y * 0.1031), c = f(x * 0.1031); const d = a * (b + 33.33) + b * (c + 33.33) + c * (a + 33.33); a += d; b += d; c += d; return f((a + b) * c) }
+  const gnoise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), s = (t) => t * t * (3 - 2 * t), f = s(x - i), g = s(y - j), l = (a, b, t) => a + (b - a) * t; return l(l(ghash(i, j), ghash(i + 1, j), f), l(ghash(i, j + 1), ghash(i + 1, j + 1), f), g) }
+  const bendAt = (s, seed) => 0.2 * (gnoise(s * 1.7 + seed, 1) - 0.5) + 0.13 * (gnoise(s * 5.1 + seed, 4) - 0.5)
+
+  // 石塊：岩板（從裂口兩側頂出來）與飛石共用
+  const STONE = low ? 18 : 40, stones = []; let rockMesh = null, asked = false
+  const o = new T.Object3D(), qa = new T.Quaternion(), qb = new T.Quaternion(), ax = V()
+  function needRocks() {
+    if (asked || !rocks) return; asked = true
+    Promise.resolve(rocks()).then((list) => { rockMesh = list.map(({ geometry, material }) => { const m = new T.InstancedMesh(geometry, material, STONE); m.count = 0; m.castShadow = !low; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(m); return m }) }).catch((e) => console.warn('技能石塊載入失敗，只播光與塵', e.message))
+  }
+
+  // 塵土與亮屑
+  const pool = (n, attrs, mat, order) => { const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); const A = {}; for (const [k, s] of Object.entries(attrs)) g.setAttribute(k, (A[k] = new T.InstancedBufferAttribute(new Float32Array(n * s), s).setUsage(T.DynamicDrawUsage))); return { m: add(g, mat, order), A, list: [], n } }
+  const pu = { tint: { value: C(0xc9ac88) }, ambient: { value: C(0x808890) }, sunCol: { value: C(0xffffff) }, sunView: { value: sunView }, sunDir: { value: sunDir } }
+  const puffs = pool(low ? 26 : 72, { at: 4, look: 4 }, paint(PUFF_V, PUFF_F, pu), 4), sparks = pool(low ? 60 : 160, { at: 4, vel: 4, col: 3 }, paint(SPARK_V, SPARK_F, {}), 8)
+  const puff = (x, y, z, vx, vy, vz, size, life, a) => { if (puffs.list.length < puffs.n) puffs.list.push({ x, y, z, vx, vy, vz, s: size, l: life, t: 0, a, r: rand() * 6.28, w: (rand() - 0.5) * 1.1, k: rand() }) }
+  const spark = (p, vx, vy, vz, size, life, c, g = 7, drag = 3.2) => { if (sparks.list.length < sparks.n) sparks.list.push({ x: p.x, y: p.y, z: p.z, vx, vy, vz, s: size, l: life, t: 0, c, g, drag }) }
+
+  const lightNow = () => { const L = light?.(); if (!L) return; sunDir.copy(L.dir).normalize(); pu.sunCol.value.copy(L.sun); pu.ambient.value.copy(L.ambient); crack.u.lit.value.copy(L.ambient).add(L.sun) }
+  const GOLD = C(0xffb43c), EMBER = C(0xff7a22), RED = C(0xff2f55), PINK = C(0xff8fa6)
+
+  // ============================== 崩山斬 ==============================
+  function crag(at, dir) {
+    const s = Math.sin(dir), c = Math.cos(dir), seed = 1 + Math.floor(rand() * 40), start = 0.55
+    crack.t = 0; crack.u.seed.value = seed; crack.u.along.value.set(s, 0, c); crack.u.across.value.set(c, 0, -s)
+    const spot = (d, x) => [at.x + s * d + c * x, at.z + c * d - s * x], L = crack.u.len.value
+    for (let i = 0, k = 0; i <= SEG; i++) for (let j = 0; j <= ACR; j++, k++) { const d = (i / SEG) * L, x = ((j / ACR) * 2 - 1) * HALF, [X, Z] = spot(d + start, x); crack.pos.setXYZ(k, X, height(X, Z) + 0.03, Z); crack.uv.setXY(k, i / SEG, j / ACR); crack.side.setX(k, x) }
+    crack.pos.needsUpdate = crack.uv.needsUpdate = crack.side.needsUpdate = true
+    for (let i = 0; i <= SEG; i++) { const d = (i / SEG) * L, [X, Z] = spot(d + start, bendAt(d, seed)), Y = height(X, Z); crack.cp.setXYZ(i, X, Y + 1.25, Z); crack.cp.setXYZ(i + SEG + 1, X, Y - 0.02, Z) }
+    crack.cp.needsUpdate = true
+    // 岩板：左右交錯，越遠越小、越晚；往外翻，像地殼被劈開
+    stones.length = 0; needRocks()
+    const slabs = low ? 10 : 22
+    for (let i = 0; i < slabs; i++) {
+      const f = (i + 0.4 + 0.5 * rand()) / slabs, d = 0.35 + f * (L - 0.75), sgn = i % 2 ? 1 : -1, size = (0.30 + 0.26 * rand()) * (1 - 0.45 * f), x = bendAt(d, seed) + sgn * (0.17 * (1 - 0.6 * f) + size * (0.42 + 0.18 * rand())), [X, Z] = spot(d + start, x)
+      stones.push({ slab: true, kind: i % 3, x: X, z: Z, y: height(X, Z), size, wait: 0.015 + d * 0.030, lean: sgn * (0.50 + 0.45 * rand()), yaw: rand() * 6.28, pitch: (rand() - 0.5) * 0.5, dir, rise: 0.10 + 0.14 * rand(), keep: 1.05 + 0.5 * rand() })
+    }
+    for (let i = slabs; i < STONE; i++) {
+      const d = 0.2 + rand() * rand() * 3.6, sgn = rand() < 0.5 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed)), v = 1.2 + 2.1 * rand(), up = 2.6 + 3.2 * rand() * (1 - d / 6), f = 0.5 + 1.8 * rand()
+      stones.push({ kind: i % 3, x: X, z: Z, y: height(X, Z) + 0.05, size: 0.055 + 0.12 * rand() * rand() + 0.02, wait: 0.01 + d * 0.028, vx: c * sgn * v + s * f, vz: -s * sgn * v + c * f, vy: up, ax: V().set(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(), w: 6 + rand() * 12, a: rand() * 6.28, keep: 1.1 + 0.6 * rand(), rest: false })
+    }
+    const N = low ? 18 : 46
+    for (let i = 0; i < N; i++) { // 沿裂口往兩側推的塵，中段最厚；前端一大團
+      const d = (i / N) * L, sgn = i % 2 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed) + sgn * 0.12), v = 1.1 + 1.5 * rand(), f = 0.3 + 0.9 * rand()
+      late.push({ t: 0.012 + d * 0.030, f: () => puff(X, height(X, Z) + 0.12, Z, c * sgn * v + s * f, 0.45 + 0.8 * rand(), -s * sgn * v + c * f, 0.20 + 0.22 * rand(), 0.75 + 0.65 * rand(), 0.62) })
+    }
+    const [HX, HZ] = spot(1.1, 0), HY = height(HX, HZ)
+    for (let i = 0; i < (low ? 8 : 16); i++) { const a = (i / 16) * 6.28 + rand() * 0.3, v = 2.0 + 1.2 * rand(); puff(HX + Math.sin(a) * 0.3, HY + 0.10, HZ + Math.cos(a) * 0.3, Math.sin(a) * v, 0.35 + 0.4 * rand(), Math.cos(a) * v, 0.22 + 0.14 * rand(), 0.55 + 0.3 * rand(), 0.5) }
+    for (let i = 0; i < (low ? 18 : 54); i++) { const d = rand() * L * 0.8, [X, Z] = spot(d + start, bendAt(d, seed)); late.push({ t: 0.01 + d * 0.028, f: () => spark(p1.set(X, height(X, Z) + 0.08, Z), (rand() - 0.5) * 2.6, 2.4 + 4.2 * rand(), (rand() - 0.5) * 2.6, 0.022 + 0.026 * rand(), 0.35 + 0.45 * rand(), i % 3 ? GOLD : EMBER) }) }
+    shake(0.16, s, c); busy = 3.4
+  }
+  const late = []
+
+  // ============================== 交叉斬 ==============================
+  function slash(i, at, dir) {
+    const q = slashes[i], s = Math.sin(dir), c = Math.cos(dir), tilt = (i ? -1 : 1) * 0.80
+    // 右刀由右上往左下、左刀由左上往右下。平面沿面向軸倒向一側
+    const side = V().set(-c, 0, s); q.u.fwd.value.set(s, 0, c); q.u.up.value.set(0, Math.cos(tilt), 0).addScaledVector(side, Math.sin(tilt)); q.u.right.value.crossVectors(q.u.fwd.value, q.u.up.value).normalize()
+    q.u.mid.value.copy(at).addScaledVector(q.u.fwd.value, 0.30); q.u.mid.value.y += 0.86; q.t = -0.028; q.u.radius.value = 1.9; q.u.thick.value = 0.9; busy = Math.max(busy, 0.9)
+    const pt = V(); for (let k = 0; k < (low ? 8 : 22); k++) { const a = 1.0 - 2.0 * rand(), r = 1.7 + 0.5 * rand(); pt.copy(q.u.mid.value).addScaledVector(q.u.up.value, Math.sin(a) * r).addScaledVector(q.u.fwd.value, Math.cos(a) * r); const v = 3.2 + 3.4 * rand(); spark(pt, (-Math.cos(a) * q.u.up.value.x + s * 0.5) * v, (-Math.cos(a) * q.u.up.value.y) * v * 0.8, (-Math.cos(a) * q.u.up.value.z + c * 0.5) * v, 0.020 + 0.022 * rand(), 0.18 + 0.26 * rand(), k % 3 ? RED : PINK, 2.5, 5) }
+    if (i) {
+      star.t = 0; star.u.mid.value.copy(at).addScaledVector(q.u.fwd.value, 2.12); star.u.mid.value.y += 0.90; star.u.size.value = 1.5
+      for (let k = 0; k < (low ? 12 : 34); k++) { const a = Math.floor(rand() * 4) * 1.5708 + 0.785 + (rand() - 0.5) * 0.5, v = 2.6 + 5.2 * rand(); spark(star.u.mid.value, side.x * Math.cos(a) * v + s * 1.1, Math.sin(a) * v, side.z * Math.cos(a) * v + c * 1.1, 0.022 + 0.026 * rand(), 0.20 + 0.28 * rand(), k % 4 ? RED : PINK, 3, 5.5) }
+    }
+    shake(i ? 0.055 : 0.03, s, c)
+  }
+
+  // ============================== 對外 ==============================
+  // name、c、data 就是 W.cue 給的；at＝主角腳下的場景座標，dir＝面向
+  let cast = null
+  function cue(name, c, data, at, dir) {
+    if (!LOOK[c?.id]) return false
+    lightNow(); group.visible = true
+    if (name === 'start') { cast = c; const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } needRocks(); if (c.id === 'gsCrag') sound('raise', 1) }
+    else if (name === 'swing') { if (c.id === 'gsCrag') { crag(at, dir); sound('impact', 1) } else { slash(data, at, dir); sound('cut', 1, data ? 1.1 : 0.98) } }
+    else if (name === 'end') { cast = null; for (const q of trails) q.on = false }
+    return true
+  }
+  // 起手到命中之間才畫刀光：崩山斬看下劈那一段，交叉斬看各自那一刀
+  function gate(c) { const t = c.t / (c.time?.k || 1); return c.id === 'gsCrag' ? [t > 0.425 && t < 0.56, false] : [t > 0.10 && t < 0.235, t > 0.245 && t < 0.375] }
+  let whoosh = 0
+  function update(dt, blades = []) {
+    if (!group.visible) return
+    clock += dt; busy -= dt
+    if (cast && !cast.over) { const g = gate(cast); g.forEach((v, i) => { if (v && !trails[i].on && cast.id === 'gsCrag') sound('swing', 1); trails[i].on = v }) } else for (const q of trails) q.on = false
+    trails.forEach((q, i) => stepTrail(q, dt, blades[i]))
+    for (let i = late.length - 1; i >= 0; i--) if ((late[i].t -= dt) <= 0) { late[i].f(); late.splice(i, 1) }
+    const cam = camera?.(); if (cam) sunView.copy(sunDir).transformDirection(cam.matrixWorldInverse); else sunView.set(0.3, 0.7, 0.6)
+    for (const q of slashes) { q.t += dt; const on = q.t < 0.36; q.m.visible = on && q.t > -0.05; if (!on) continue; const u = q.u, t = Math.max(0, q.t + 0.028); u.age.value = t; u.sweep.value = 1.06 * smooth(0, 0.066, t) + 0.0001; u.fade.value = smooth(0.09, 0.36, t); u.radius.value = 1.9 + 0.75 * (1 - Math.exp(-t * 9)); u.thick.value = 0.95 * (1 - 0.45 * u.fade.value) }
+    star.t += dt; star.m.visible = star.t < star.life; if (star.m.visible) { star.u.age.value = star.t / star.life; star.u.size.value = 1.1 + 1.1 * (1 - Math.exp(-star.t * 22)) }
+    crack.t += dt; const on = crack.t < 3.2; crack.m.visible = on; crack.cm.visible = crack.t < 0.62
+    if (on) { const t = crack.t, u = crack.u; u.grow.value = (LEN + 1) * (1 - Math.pow(1 - clamp(t / 0.20), 1.8)); u.heat.value = (1 - smooth(0.35, 1.55, t)) * (1 + 0.25 * Math.exp(-t * 9)); u.fade.value = 1 - smooth(2.2, 3.2, t); crack.cu.heat.value = Math.pow(1 - clamp(t / 0.62), 1.25) }
+    stepStones(dt); stepPuffs(dt); stepSparks(dt)
+    if (busy <= 0 && !cast) { group.visible = false; stones.length = 0 }
+  }
+  function stepStones(dt) {
+    if (!rockMesh) return
+    const n = rockMesh.map(() => 0)
+    for (const r of stones) {
+      if ((r.wait -= dt) > 0) continue
+      r.t = (r.t || 0) + dt; const gone = smooth(r.keep, r.keep + (r.slab ? 0.75 : 0.35), r.t); if (gone >= 1) continue
+      if (r.slab) { // 頂出來會衝過頭再回來一點，最後沉回去
+        const e = 1 - Math.exp(-r.t * 17) * Math.cos(r.t * 21), up = r.size * (-0.75 + (0.75 + r.rise * 1.6) * e) - gone * r.size * 1.25
+        o.position.set(r.x, r.y + up, r.z); o.rotation.set(0, 0, 0); qa.setFromAxisAngle(ax.set(Math.sin(r.dir), 0, Math.cos(r.dir)), r.lean * e * -1); qb.setFromAxisAngle(ax.set(0, 1, 0), r.yaw); o.quaternion.copy(qa).multiply(qb); qb.setFromAxisAngle(ax.set(1, 0, 0), r.pitch); o.quaternion.multiply(qb); o.scale.set(r.size, r.size * 1.25, r.size * 0.8)
+      } else {
+        if (!r.rest) { r.vy -= 13 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.a += r.w * dt; const g = height(r.x, r.z) + r.size * 0.32; if (r.y < g && r.vy < 0) { r.y = g; if (r.vy < -1.6) { r.vy *= -0.34; r.vx *= 0.55; r.vz *= 0.55; r.w *= 0.5 } else r.rest = true } }
+        o.position.set(r.x, r.y - gone * r.size, r.z); o.quaternion.setFromAxisAngle(r.ax, r.a); o.scale.setScalar(r.size * (1 - 0.4 * gone))
+      }
+      const k = r.kind % rockMesh.length; o.updateMatrix(); rockMesh[k].setMatrixAt(n[k]++, o.matrix)
+    }
+    rockMesh.forEach((m, k) => { m.count = n[k]; m.visible = n[k] > 0; m.instanceMatrix.needsUpdate = true })
+  }
+  function stepPuffs(dt) {
+    const L = puffs.list, { at, look } = puffs.A; let k = 0
+    for (let i = L.length - 1; i >= 0; i--) { const p = L[i]; if ((p.t += dt) >= p.l) L.splice(i, 1) }
+    for (const p of L) { const f = p.t / p.l, d = Math.exp(-3.6 * dt); p.vx *= d; p.vz *= d; p.vy *= Math.exp(-1.7 * dt); p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.r += p.w * dt; const s = p.s * (1 + 2.1 * Math.sqrt(f)), y = Math.max(p.y, height(p.x, p.z) + s * 0.42); at.setXYZW(k, p.x, y, p.z, s); look.setXYZW(k++, p.a * smooth(0, 0.09, f) * Math.pow(1 - f, 1.35), p.r, p.k, p.t) }
+    at.needsUpdate = look.needsUpdate = true; puffs.m.geometry.instanceCount = k; puffs.m.visible = k > 0
+  }
+  function stepSparks(dt) {
+    const L = sparks.list, { at, vel, col } = sparks.A; let k = 0
+    for (let i = L.length - 1; i >= 0; i--) { const p = L[i]; if ((p.t += dt) >= p.l) L.splice(i, 1) }
+    for (const p of L) { const d = Math.exp(-p.drag * dt), f = p.t / p.l; p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; at.setXYZW(k, p.x, p.y, p.z, p.s * (1 - 0.5 * f)); vel.setXYZW(k, p.vx, p.vy, p.vz, 1 - f * f); col.setXYZ(k++, p.c.r, p.c.g, p.c.b) }
+    at.needsUpdate = vel.needsUpdate = col.needsUpdate = true; sparks.m.geometry.instanceCount = k; sparks.m.visible = k > 0
+  }
+  return {
+    group, cue, update, supports: (id) => !!LOOK[id],
+    // 被打斷：還沒揮出去的刀光收掉；已經裂開的地、飛出去的石頭照樣播完
+    interrupt() { cast = null; for (const q of trails) q.on = false },
+    reset() { cast = null; busy = 0; late.length = stones.length = puffs.list.length = sparks.list.length = 0; for (const q of trails) { q.on = false; q.rows.length = 0; q.m.visible = false } for (const q of slashes) q.t = 9; star.t = crack.t = 99; group.visible = false },
+    get live() { return group.visible },
+    dispose() { scene.remove(group); for (const d of dead) d.dispose(); for (const m of rockMesh || []) m.dispose() },
+  }
+}

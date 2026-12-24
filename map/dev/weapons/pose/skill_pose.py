@@ -204,3 +204,22 @@ class Depth:
 def facing(A):
     """站姿時臉朝哪：（往左幾度、往上幾度、側傾）"""
     y, x, z = Rotation.from_matrix(A.W0['Head'][:3, :3]).as_euler('YXZ', degrees=True); return np.array((y, -x, z))
+
+
+def export(src, out):
+    """男女兩招 → map/c/skill020.json：每 1/60 秒一格的局部旋轉（萬分之一）與骨盆位置。骨盆存成「比戰鬥站姿的骨盆多多少公尺」，遊戲裡再依身體換算"""
+    import skill_gs, skill_tw
+    parts = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [s + b for s in ('Left', 'Right') for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot')]
+    data = {'fps': FPS, 'parts': parts, 'clips': {}}
+    for sex in 'mf':
+        for name, kind, plan, run in (('GS_CRAG', 'gs', skill_gs.crag, skill_gs.solve_gs), ('TW_CROSS', 'tw', skill_tw.cross, skill_tw.solve_tw)):
+            A = Actor(src, kind, sex)
+            if kind == 'tw': skill_tw.edges(A)
+            P = plan(A); F, Q, err = run(A, P); rows = [local(A, W) for W in F]; q = {b: smooth_quats([r[0][b] for r in rows], 0) for b in parts}; hips = np.array([W['Hips'][:3, 3] for W in F])
+            data['clips'].setdefault(name, {})[sex] = {'dur': P['end'], 'hips': (hips * 1e4).round().astype(int).ravel().tolist(), 'rot': [(q[b] * 1e4).round().astype(int).ravel().tolist() for b in parts]}
+            D = Depth(A); deep = [(i, v) for i, W in enumerate(F) for v in D(W).values()]; worst = max(deep, key=lambda x: x[1][0], default=(0, (0, '無'))); print(name, sex, len(F), '格　最深', round(worst[1][0] * 1000), 'mm', worst[1][1], '第', worst[0], '格，共', len({i for i, _ in deep}), '格　', {k: v[0] for k, v in report(A, F, 1 / FPS).items() if 'Hand' in k or 'Arm' in k}, flush=True)
+            np.save(f'{src}/{name}_{sex}.npy', np.array([[W[b] for b in A.bones] for W in F], np.float32))
+    Path(out).write_text(json.dumps(data, separators=(',', ':')))
+
+
+if __name__ == '__main__': export(*sys.argv[1:3])
