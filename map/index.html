@@ -9585,12 +9585,12 @@ function heroPush(dt){
  else if(!held&&P.onG){const f=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05));if(Math.abs(f-P.y)<=STEP)P.y=f}
  if(d-s<.01){const n=go.via?.shift();F.go=n?{x:n.x,y:n.y,h:n.h,back:1,seal:go.seal,via:go.via,on:1}:null}
 }
-// 二十四個方向都直走不到半公尺（一步 8.4 公分，和走路一格相同）：就算有細縫也走不出去，當成封死
+// 二十四個方向都直走不到一公尺（一步 8.4 公分，和走路一格相同）：就算有細縫也走不出去，當成封死
 function cramped(x,y,h){
  const s=[P.X,P.Y,P.y,P.onG];let free=false
  for(let i=0;i<24&&!free;i++){
   P.X=x;P.Y=y;P.y=h;P.onG=true;free=true
-  for(let a=1;a<=6&&free;a++){free=tryMove(x+a*.084*fanX[i],y+a*.084*fanY[i]);if(free)P.y=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05))}
+  for(let a=1;a<=12&&free;a++){free=tryMove(x+a*.084*fanX[i],y+a*.084*fanY[i]);if(free)P.y=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05))}
  }
  P.X=s[0];P.Y=s[1];P.y=s[2];P.onG=s[3];return !free
 }
