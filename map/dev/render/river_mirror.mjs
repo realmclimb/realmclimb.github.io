@@ -63,6 +63,7 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
   }
  }
  // 整面倒影：從水面下方的對稱鏡頭另畫一張。畫面邊緣、被擋住的岸和遠山都照得到，不會左右兩側突然變回藍水
+ vec3 base=water;   // 兩種倒影都從原本的水色算起再按比例相加，先算的那層才不會被後面蓋淡
  float rest=1.;   // 兩種倒影的交接：整面倒影淡出多少，下面的逐點倒影才補多少，水位略高的那一段不會整塊變深
  if(planeAt.y>.01){
   float same=(1.-smoothstep(.25,1.1,abs(vW.y-planeAt.x)))*planeAt.y;
@@ -121,7 +122,7 @@ vec3 riverMirror(vec3 water, vec3 V, vec3 N, float F, float dep){
    weight=min(.79,weight*1.09);
  }
  if(mirrorGamma>.5)c=sRGBToLinear(vec4(c,1.)).rgb;
- return mix(water,c*vec3(.76,.91,.98),weight);
+ return water+(c*vec3(.76,.91,.98)-base)*weight;
 }
 `
 export function mirrorShader(base) {
@@ -371,32 +372,43 @@ export function riverMirror(T, renderer, water, waters) {
   let active = null,
     tier = 0,
     installed = 0
-  // 問顯示卡「水面有沒有任何一點真的露出來」。結果晚一兩幀才回來，連續幾幀都沒有才停畫倒影
-  const pending = [], spare = []
-  let tick = 0, lastSeen = 0, asking = null
-  function ask() {
-    if (!gl.beginQuery || asking || pending.length > 11) return
-    asking = spare.pop() || gl.createQuery()
-    if (asking) gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, asking)
+  // 問顯示卡「水面有沒有任何一點真的露出來」。每片水面各問各的、各記各的答案：
+  // 共用一條隊伍的話，前面幾片被擋住的水會占滿名額，後面真正看得到的那片永遠問不到
+  const slots = [], spare = []
+  let frame = 0, lastSeen = 0, asking = null
+  function ask(slot) {
+    if (frame - slot.drawn > 2) slot.seen = null // 剛回到鏡頭裡：舊答案不算數
+    slot.drawn = frame
+    if (!gl.beginQuery || asking || slot.query) return
+    slot.query = spare.pop() || gl.createQuery()
+    if (!slot.query) return
+    asking = slot
+    gl.beginQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE, slot.query)
   }
   function answer() {
     if (!asking) return
     gl.endQuery(gl.ANY_SAMPLES_PASSED_CONSERVATIVE)
-    pending.push(asking)
     asking = null
   }
   function waterSeen() {
-    let told = !pending.length
-    while (pending.length && gl.getQueryParameter(pending[0], gl.QUERY_RESULT_AVAILABLE)) {
-      const q = pending.shift()
-      told = true
-      if (gl.getQueryParameter(q, gl.QUERY_RESULT)) lastSeen = tick + 1
-      spare.push(q)
+    let on = false, unsure = false
+    for (const s of slots) {
+      if (s.query && gl.getQueryParameter(s.query, gl.QUERY_RESULT_AVAILABLE)) {
+        s.seen = !!gl.getQueryParameter(s.query, gl.QUERY_RESULT)
+        spare.push(s.query)
+        s.query = null
+      }
+      if (frame - s.drawn > 2) continue
+      if (s.seen) on = true
+      else if (s.seen === null) unsure = true
     }
-    if (told) tick++ // 顯示卡還沒回答就維持原狀，慢的機器不會誤判成看不到水
-    return !gl.beginQuery || tick - lastSeen < 12
+    const was = frame - lastSeen < 12
+    frame++
+    // 顯示卡還沒回答就維持原狀：慢的機器不會誤判成看不到水，城裡轉頭也不會白畫
+    if (on) lastSeen = frame
+    else if (unsure && was) lastSeen++
+    return !gl.beginQuery || frame - lastSeen < 12
   }
-  const before = () => { resolve(); ask() }
   function resolve() {
     const target = active
     if (!target || renderer.getRenderTarget() !== target) return
@@ -423,7 +435,12 @@ export function riverMirror(T, renderer, water, waters) {
     // 主畫面之前先畫倒影；附近沒有水就不畫
     plane(scene, view) { if (water.userData?.level) (plane ??= planar(T, renderer, water, waters)).draw(scene, view, waterSeen()) },
     begin(target, view, extra) {
-      while (installed < waters.length) { const m = waters[installed++].m; m.onBeforeRender = before; m.onAfterRender = answer }
+      while (installed < waters.length) {
+        const m = waters[installed++].m, slot = { m, drawn: -9, seen: null, query: null, before: m.onBeforeRender, after: m.onAfterRender }
+        slots.push(slot)
+        m.onBeforeRender = () => { resolve(); ask(slot) }
+        m.onAfterRender = answer
+      }
       active = target
       tier = 1 + extra
       u.mirrorTier.value = 0
@@ -438,9 +455,14 @@ export function riverMirror(T, renderer, water, waters) {
       plane?.release()
       active = u.bankScene.value = u.bankZ.value = null
       u.mirrorTier.value = 0
-      while (installed) { const m = waters[--installed].m; m.onBeforeRender = T.Object3D.prototype.onBeforeRender; m.onAfterRender = T.Object3D.prototype.onAfterRender }
-      while (pending.length) spare.push(pending.shift())
-      lastSeen = tick
+      answer() // 畫到一半被中斷時，問題還開著，要先收掉
+      for (const s of slots) {
+        s.m.onBeforeRender = s.before ?? T.Object3D.prototype.onBeforeRender
+        s.m.onAfterRender = s.after ?? T.Object3D.prototype.onAfterRender
+        if (s.query) spare.push(s.query)
+      }
+      slots.length = installed = 0
+      lastSeen = frame
     },
   }
 }

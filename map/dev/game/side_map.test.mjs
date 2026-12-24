@@ -55,6 +55,20 @@ test('石堆在泉眼到菜田那段泥溝上，不壓到泉眼與菜田的調�
   }
 })
 
+test('石堆和地圖散石同一套遠近：近距離用細模，走遠或低畫質用簡模，幾何與材質一起換', () => {
+  const w = world({ s01_ditch: 'seal' })
+  let reach = 62
+  for (const r of w.R) Object.assign(r, { near: new T.InstancedMesh(new T.IcosahedronGeometry(1, 4), new T.MeshLambertMaterial(), 1), close: () => reach })
+  const uses = (k) => { w.props.sync(); return w.group().children.every((m) => m.geometry === m.userData.src[k].geometry && m.material === m.userData.src[k].material) }
+  assert.ok(uses('near'))
+  reach = 0 // 低畫質
+  assert.ok(uses('im'))
+  reach = 38
+  assert.ok(uses('near'))
+  w.me.at = [SEAL.x + 60, SEAL.y]
+  assert.ok(uses('im'))
+})
+
 test('只有選 seal 才堆石頭；keep、沒做、第二條支線都不擺', () => {
   assert.equal(choiceView({ s01_ditch: 'seal' }).seal, true)
   assert.equal(choiceView({ s01_ditch: 'keep' }).seal, false)

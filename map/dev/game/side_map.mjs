@@ -70,8 +70,7 @@ export function mountChoiceProps(ctx) {
     const cols = []
     for (const st of sealLayout()) {
       const src = R[st.k % R.length]
-      const from = src.near || src.im // 有細模就用細模
-      const m = new THREE.Mesh(from.geometry, from.material)
+      const m = new THREE.Mesh(src.im.geometry, src.im.material)
       const h = ground(st.x, st.y)
       m.position.copy(E(st.x, st.y, h - st.size * 0.15 + st.lift))
       m.rotation.set(st.tilt, st.rot, -st.tilt * 0.6)
@@ -92,7 +91,7 @@ export function mountChoiceProps(ctx) {
     seal.group.visible = v.seal && !(Math.hypot(x - SEAL.x, y - SEAL.y) > NEAR)
     // 畫質切換時地圖散石會換高低模，這裡跟著換
     for (const m of seal.group.children) {
-      const from = m.userData.src.near || m.userData.src.im
+      const src = m.userData.src, from = src.near && Math.hypot(x - SEAL.x, y - SEAL.y) < src.close() ? src.near : src.im // 和地圖散石同一套遠近
       if (m.geometry !== from.geometry) m.geometry = from.geometry
       if (m.material !== from.material) m.material = from.material
     }
