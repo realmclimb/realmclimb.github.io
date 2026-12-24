@@ -109,7 +109,7 @@ def palm(H, s): return H[:3, 3] + H[:3, :3] @ (PALM * (SIDE[s][1], 1, 1))
 def solve(W, sex, q0, sides, goal, keep=.012, tight=None, rounds=40, limit=None):
     """找出最接近 q0、又滿足 goal 的關節角度。goal({側: 手掌矩陣, 側+'e': 手肘位置}) 回傳誤差陣列（公尺或弧度，已乘權重）。
     關節角度永遠夾在人體範圍內；keep 越大越不想離開 q0"""
-    lim = {**LIMIT, **(limit or {})}; lo = np.array([lim[k][0] for _ in sides for k in KEYS], float); hi = np.array([lim[k][1] for _ in sides for k in KEYS], float)
+    lim = {**LIMIT, **(limit or {})}; side = lambda i: np.array([lim.get(f'{s}:{k}', lim[k])[i] for s in sides for k in KEYS], float); lo, hi = side(0), side(1)      # 'L:p' 這種鍵只限左手
     x0 = np.array([q0[s][k] for s in sides for k in KEYS], float); x = np.clip(x0, lo, hi); w = np.array([(tight or {}).get(k, 1) for _ in sides for k in KEYS]) * keep
     n = len(sides); arms = [wrists(W, s) for s in sides]; step = np.vstack((np.zeros(7), np.eye(7) * .25))
     def total(P, x):

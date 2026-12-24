@@ -67,7 +67,7 @@ def blade(theta, tilt=0, yaw=0):
     a = np.radians(theta); M = E.ry(yaw) @ E.rz(tilt); return M @ np.array((0, np.sin(a), np.cos(a))), M @ np.array((0, -np.cos(a), np.sin(a)))
 
 
-def body(A, C, t, torso=None):
+def body(A, C, t, torso=None, legs=None):      # legs＝腳步另外給（整個人轉圈的招用，見 skill_sw.py）
     """腰、背、頭、兩腿。都是相對戰鬥站姿的差值，腳的落點是相對站姿腳踝的位移"""
     W = dict(A.W0); g = lambda k, d=0.: C(k, t, d)
     x, y, z = g('hip', np.zeros(3)); M = E.mat(np.eye(3), np.array((x, y, z)))
@@ -82,7 +82,8 @@ def body(A, C, t, torso=None):
     if 'gaze' in C.c:      # 臉要看哪裡（往左幾度、往上幾度），不管腰怎麼轉都看得準；頸 0.4、頭 0.6
         want = Rotation.from_matrix(E.ry(C('gaze', t)[0]) @ E.tip(-C('gaze', t)[1]) @ E.rz(C('gaze', t)[2])); v = (want * Rotation.from_matrix(W['Head'][:3, :3]).inv()).as_rotvec(); E.bend(A, W, 'Neck', Rotation.from_rotvec(v * .42).as_matrix())
         v = (want * Rotation.from_matrix(W['Head'][:3, :3]).inv()).as_rotvec(); E.bend(A, W, 'Head', Rotation.from_rotvec(v).as_matrix())
-    for s in 'LR':
+    if legs: legs(A, W, C, t)
+    for s in '' if legs else 'LR':
         n, k = E.SIDE[s]; dx, dy, dz = g('foot' + s, np.zeros(3)); turn_, heel = g('ball' + s, np.zeros(2))
         # 腳跟抬起時繞前腳掌轉，前腳掌留在地上
         F0 = foot0[s]; rot = E.ry(turn_ * k); toe = np.array((toe0[s][0], 0.0, toe0[s][2])); rel = F0[:3, 3] - toe; R0 = rot @ E.ry(0) @ E.tip(0)

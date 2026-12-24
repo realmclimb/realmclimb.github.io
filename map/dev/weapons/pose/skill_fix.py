@@ -1,5 +1,5 @@
 """崩山斬解完之後的小修與細查。整段重解會牽動每一格，剩一兩格不合格時用這裡的動作只動那幾格（前後平順遞減）。
-用法：skill_fix.py 工作目錄/a m|f 動作 參數…
+用法：[CLIP=GS_SWEEP] skill_fix.py 工作目錄/a m|f 動作 參數…　　CLIP 不寫就是 GS_CRAG
   elbow R|L 中心格 寬 度        手不動，手肘繞「肩到手」轉
   knee L|R 中心格 寬 度         腳不動，膝蓋往外轉（讓開前臂）
   sword 中心格 寬 右移公尺 倒度 仰度   整把劍連兩手
@@ -7,19 +7,20 @@
   check                        劍對全身、前臂與手對軀幹和腿，1 mm 起報
 12-24 定案的順序：skill_gs.py m、m 再修、elbow R 27 1.3 8、grip、sword 30 .35 0 0 -2、knee L 37 6 18；
                   skill_gs.py f、f 再修、sword 21.5 2.4 .03 6 0、sword 30 .35 0 0 -2、knee L 37 3 4、sword 24 1.6 0 -2 3"""
-import sys
+import os, sys
 import skill_gs as G
 from skill_pose import *
+NAME = os.environ.get('CLIP', 'GS_CRAG')
 WIDE = {**FREE, **{x: (-181, 181) for x in ('φ', 'a', 'r')}, 'p': (-108, 108)}
 
 
 class Take:
-    def __init__(self, src, sex): self.src, self.sex = src, sex; self.A = Actor(src, 'gs', sex); self.F = [dict(zip(self.A.bones, w.astype(float))) for w in np.load(f'{src}/GS_CRAG_{sex}.npy')]
+    def __init__(self, src, sex): self.src, self.sex = src, sex; self.A = Actor(src, 'gs', sex); self.F = [dict(zip(self.A.bones, w.astype(float))) for w in np.load(f'{src}/{NAME}_{sex}.npy')]
     def read(self, W): return {s: unread(W, s, self.sex) for s in 'LR'}
     def gap(self, W): return float(np.linalg.norm(E.palm(W['LeftHand'], 'L') - E.palm(W['RightHand'], 'R') - W['RightHand'][:3, 2] * G.GAP))
     def save(self):
-        A, F = self.A, self.F; np.save(f'{self.src}/GS_CRAG_{self.sex}.npy', np.array([[W[b] for b in A.bones] for W in F], np.float32))
-        json.dump([[float(v) for s in ('Left', 'Right') for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand') for v in r[s + b]] for r in (local(A, W)[0] for W in F)], open(f'{self.src}/rows_GS_CRAG_{self.sex}.json', 'w')); print('左掌離柄最多', round(max(map(self.gap, F)), 4), '手腕', *G.wrists([self.read(W) for W in F]))
+        A, F = self.A, self.F; np.save(f'{self.src}/{NAME}_{self.sex}.npy', np.array([[W[b] for b in A.bones] for W in F], np.float32))
+        json.dump([[float(v) for s in ('Left', 'Right') for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand') for v in r[s + b]] for r in (local(A, W)[0] for W in F)], open(f'{self.src}/rows_{NAME}_{self.sex}.json', 'w')); print('左掌離柄最多', round(max(map(self.gap, F)), 4), '手腕', *G.wrists([self.read(W) for W in F]))
     def elbow(self, s, c, wide, deg):
         n = E.SIDE[s][0]; o = 'L' if s == 'R' else 'R'
         for i, W in enumerate(self.F):
