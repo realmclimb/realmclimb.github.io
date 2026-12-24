@@ -73,6 +73,31 @@ test('鏡頭不動時隔幀沿用，轉動或走遠就重畫；水面被擋住�
   mirror.release()
 })
 
+// 每幀只回收兩筆答案、十片水面只有最後一片看得到：看得到的那片不可以問不到
+test('多片水面各問各的：回覆很慢時也不會漏掉唯一看得到的水面；畫到一半釋放會收掉問題並還原回呼', () => {
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(60, 1, .1, 200)
+  scene.userData.mirrorView = { on: false, fr: new T.Frustum() }
+  camera.position.set(0, 8, 0); camera.updateMatrixWorld()
+  let open = null, budget = 0, made = 0
+  const order = [], gl = { ANY_SAMPLES_PASSED_CONSERVATIVE: 1, QUERY_RESULT_AVAILABLE: 2, QUERY_RESULT: 3, createQuery: () => ({ id: ++made }),
+    beginQuery(_, q) { assert.equal(open, null); open = q; q.m = drawing; order.push(q) }, endQuery() { assert.ok(open); open = null },
+    getQueryParameter(q, k) { if (k === 3) return q.m === waters[9].m; if (budget < 1 || order[0] !== q) return false; budget--; order.shift(); return true } }
+  const renderer = { getContext: () => gl, getDrawingBufferSize: s => s.set(640, 480), shadowMap: {}, getRenderTarget: () => null, setRenderTarget() {}, render() {} }
+  const own = () => {}, waters = Array.from({ length: 10 }, () => ({ m: { visible: true, onBeforeRender: own, onAfterRender: own } }))
+  const water = { uniforms: { tW: { value: null } }, userData: { level: () => 2 } }, mirror = riverMirror(T, renderer, water, waters), view = new T.PerspectiveCamera()
+  let drawing = null
+  const frame = () => { budget = 2; mirror.plane(scene, camera); mirror.begin({ texture: {}, depthTexture: null }, view, 1); for (const { m } of waters) { drawing = m; m.onBeforeRender(); m.onAfterRender() } }
+  for (let i = 0; i < 120; i++) { frame(); if (i > 8) assert.equal(water.uniforms.planeAt.value.y, 1, '第 ' + i + ' 幀倒影不見') }
+  assert.ok(made <= 20)
+  mirror.begin({ texture: {}, depthTexture: null }, view, 1)
+  budget = 99; mirror.plane(scene, camera); while (order.length) { budget = 99; mirror.plane(scene, camera) }
+  drawing = waters[0].m; waters[0].m.onBeforeRender()
+  assert.ok(open)
+  mirror.release()
+  assert.equal(open, null)
+  assert.ok(waters.every(({ m }) => m.onBeforeRender === own && m.onAfterRender === own))
+})
+
 const page = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
 function section(start, end) {
   const i = page.indexOf(start), j = page.indexOf(end, i)
