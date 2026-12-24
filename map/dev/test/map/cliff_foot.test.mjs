@@ -172,7 +172,7 @@ test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
   }
   const shader=file('dev/render/cliff.mjs')
-  for(const token of ['smoothstep(-.46,-.32,position.y)','vec3(position.x,cwBed)','cwBed.setXY(m.count,s.foot[0],s.foot[1])','texture2D(cwStone'])
+  for(const token of ['smoothstep(-.46,-.32,position.y)','vec3(position.x,cwBed.xy)','cwBed.setXYZ(m.count,s.foot[0],s.foot[1],s.single?1:0)','texture2D(cwStone'])
     assert.ok(shader.includes(token),token)
   assert.ok(html.includes('soleGround,rock:GT.cliff'))
 })

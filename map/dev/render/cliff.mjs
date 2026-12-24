@@ -244,9 +244,11 @@ function wallMaterial(source,field,near,rock){
       transformed.z+=(ground-inset-instanceMatrix[3].z)/instanceMatrix[2].z;
       wallDist=distance(cameraPosition,instanceMatrix[3].xyz);
     `)
-    sh.vertexShader='attribute vec2 cwBed; varying vec4 cwRock;\n'+sh.vertexShader.replace('#include <project_vertex>',`
+    sh.vertexShader='attribute vec3 cwBed; varying vec4 cwRock;\n'+sh.vertexShader.replace('#include <project_vertex>',`
+      // 單級岩塊直接選擇遮罩端點，保留 280 至 340 m 的遠距淡出。
+      if(cwBed.z>.5 && wallDist<44.)wallDist=${near?'0.':'44.'};
       float anchorCW=1.-smoothstep(-.46,-.32,position.y);
-      transformed=mix(transformed,vec3(position.x,cwBed),anchorCW);
+      transformed=mix(transformed,vec3(position.x,cwBed.xy),anchorCW);
       cwRock=vec4((instanceMatrix*vec4(transformed,1.)).xyz,
         max(1.-smoothstep(-.32,-.19,position.y),1.-smoothstep(-.28,-.12,position.z)));
       #include <project_vertex>
@@ -316,7 +318,7 @@ function draw(T,scene,camera,slots,models,field,world){
     const flip=g.clone().scale(-1,1,1),idx=flip.index.array
     for(let j=0;j<idx.length;j+=3)[idx[j],idx[j+1]]=[idx[j+1],idx[j]]
     for(const geo of [g,flip]){
-      geo.setAttribute('cwBed',new T.InstancedBufferAttribute(new Float32Array(slots.length*2),2))
+      geo.setAttribute('cwBed',new T.InstancedBufferAttribute(new Float32Array(slots.length*3),3))
       const m=new T.InstancedMesh(geo,material,slots.length)
       // r128 首次 setColorAt 按當下 count 配置，不能等裁切完才建。
       m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(slots.length*3),3)
@@ -337,9 +339,15 @@ function draw(T,scene,camera,slots,models,field,world){
     for(const s of slots){
       const d=c.position.distanceTo(s.bounds.center)
       if(d>=340||!frustum.intersectsSphere(s.bounds)&&!(mv?.on&&mv.fr.intersectsSphere(s.bounds)))continue
-      for(let k=d>=44?2:0;k<=(d<=28?0:2);k+=2){
+      let first=d>=44?2:0,last=d<=28?0:2
+      if(s.single){
+        // 谷口多層交疊的斜面，近遠輪廓差會在互補遮罩留下網點。進退用不同門檻，避免來回跳級。
+        s.far=d>=(s.far?35:40)
+        first=last=s.far?2:0
+      }
+      for(let k=first;k<=last;k+=2){
         const m=batches[k+Number(s.mirror)]
-        m.geometry.attributes.cwBed.setXY(m.count,s.foot[0],s.foot[1])
+        m.geometry.attributes.cwBed.setXYZ(m.count,s.foot[0],s.foot[1],s.single?1:0)
         m.setMatrixAt(m.count,s.matrix)
         m.setColorAt(m.count++,s.color)
       }
@@ -568,6 +576,7 @@ export async function buildValley(T,scene,camera,world,load){
   for(const s of slots){
     const center=new T.Vector3(s.x-600,s.z,550-s.y)
     s.bounds=new T.Sphere(center,17)
+    s.single=s.x>=824&&s.x<=864&&s.y>=972&&s.y<=1012
     // 正面 +Z 轉向谷內，再往後仰
     e.set(-s.lean,(s.yaw??-s.side*Math.PI/2)+s.turn,0)
     s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
