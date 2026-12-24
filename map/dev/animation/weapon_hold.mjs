@@ -341,7 +341,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   }
   const first = clip.hold?.draw?.find(Boolean), grabbed = first ? first[0] / clip.ranges.draw[1] : 0
   const api = {
-    rack, carry,
+    rack, carry, tilted: () => tilt.some((t) => t.now.length() > 0.03), // 背著的武器正外傾讓頭髮
     // 隱藏後再出現：釘住的杖尾、讓開量、拉弦進度都重來
     reset() { fresh = true; calm = true; nailed = false; slip.set(0, 0, 0); pinch = lean = tug = 0; place = null; held = false; lack = 1; side_ = null; was = seen = drawn = fetch = false; last.length = hurry.length = stride.length = 0; for (const v of [...aside, ...used, ...before]) v.identity(); for (const v of pace) v.set(0, 0, 0); for (const g of movers) g.gone = '' },
     cheap: false, // 遠方的角色：少算幾次就好
