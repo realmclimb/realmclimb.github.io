@@ -1,5 +1,7 @@
 # v0.20 可見程式物件盤點
 
+[完整客戶端石基與木色對照](client/README.md)
+
 [19 段旱側石基日夜圖與碰撞交接](dry/README.md)
 
 [第三版接頭與柱腳日夜近照](finish/README.md) ｜ [第二版外梯日夜、面數及碰撞交接](frame/README.md) ｜ [第一版紀錄](stairs.md)
