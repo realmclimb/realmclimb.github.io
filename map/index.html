@@ -11156,7 +11156,7 @@ function questTick(dt,t){
 // 暫代 → 待建模：見 act2.mjs 檔頭（人物複製城裡 NPC、沼背獸＝野豬放大改深灰綠、纜繩＝程式畫的麻繩圓管、持竿與拋竿＝IK 暫代、紙屑＝白紙片）。
 let A2M=null,A2PAD=null,A2S=null,a2T=0,a2Side='west',a2StormOn=false;
 const A2ACT={},A2NPC={},A2HOOK={tries:0,busy:false},A2B={m:null,loading:null,shown:false,deadT:0,want:false},A2P={g:null,state:undefined,rope:null,hold:0};   // hold＝演出中先不換場景的剩餘秒數（遊戲時間）
-import('./dev/game/act2.mjs').then(m=>{A2M=m;a2Footing(m);A2PAD=m.signalPad({modal:a2Modal,flash:k=>a2PadFlash(k),sound:k=>window.RC_AUDIO?.play('lampFlash',k==='long'?.8:.45)});
+import('./dev/game/act2.mjs').then(m=>{A2M=m;A2PAD=m.signalPad({modal:a2Modal,flash:k=>a2PadFlash(k),sound:k=>window.RC_AUDIO?.play('lampFlash',k==='long'?.8:.45)});
  window.__act2={floor:a2Floor,pen:a2Pen,M:m,get S(){return A2S},actors:A2ACT,boss:A2B,pillar:A2P,rod:A2ROD,a17:A17PH,pad:A2PAD,sync:()=>a2Sync(true),play:e=>a2Play(e)}}).catch(e=>console.log('act2 fail',e.message));
 function a2Modal(open){window.RC_MODAL=open;pointer?.sync();if(open){if(gameInput)gameInput.reset();jv.x=jv.y=0;knob.style.transform='';drag=null}}
 // 第七盞（697,655）與西岸信號柱 SP2（630,660）的燈頭高度
@@ -11255,8 +11255,10 @@ function a2PillarSimple(){const H=A2M.L7.h,wood=new THREE.MeshLambertMaterial({c
  const cyl=(r0,r1,h,y,m)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r0,r1,h,14),m);o.position.y=y;o.castShadow=o.receiveShadow=true;return o},of=(...l)=>{const g=new THREE.Group();g.add(...l);return g};
  return A2PN.map(n=>n[1]==='S'?of(cyl(.5,.56,.68,.34,stone),cyl(.29,.32,H-.68,.68+(H-.68)/2,wood)):n[1]==='F'?of(cyl(.16,.16,H,H/2,wood),cyl(.2,.2,.1,H*.44,iron),cyl(.22,.22,.12,H-.06,iron)):of(cyl(.36,.33,H,H/2,wood)))}
 // 第七盞坡腳的疊石與填土：常駐，原燈、斷座、修好後都在。石塊用散石同一套外形與岩面材質，壓暗到接近坡面
-function a2Footing(m){
- const {stones,fill}=m.footing(gridH,footLow(...m.L7.at,-.3187,1.46,1.463)),tex=GT.rock||TX.r,rock=triMat(tex,0xa89c90,1.8),soil=triMat(tex,0x6f655b,1.8);
+//   等原燈擺好才放：這個模組常比地形早載好，太早放會全部落在高度 0
+function a2Footing(){
+ const i=a2Lamp7();if(A2P.foot||i==null||i<0)return;A2P.foot=true;
+ const {stones,fill}=A2M.footing(gridH,ACT1.lamps[i].ok.base),tex=GT.rock||TX.r,rock=triMat(tex,0xa89c90,1.8),soil=triMat(tex,0x6f655b,1.8);
  for(let k=0;k<3;k++){const l=stones.filter((s,i)=>i%3===k),im=new THREE.InstancedMesh(rockShape(k,Q.hq?3:2),rock,l.length);
   l.forEach((s,i)=>{o3.position.copy(E(s.x,s.y,s.h));o3.rotation.set(0,s.rot,0);o3.scale.set(s.s,s.s*1.25,s.s);o3.updateMatrix();im.setMatrixAt(i,o3.matrix)});im.castShadow=im.receiveShadow=true;im.frustumCulled=false;im.name='a2Footing';scene.add(im)}
  for(const s of stones)if(s.col){const c={x:s.x,y:s.y,r:s.col.r,top:s.col.top,circle:1,h:s.col.top};addCol(c);if(s.under)(A2P.under??=[]).push(c)}   // under：斷口正下方的石塊，柱子躺著時關掉碰撞
@@ -11610,7 +11612,7 @@ function a2Tick(dt){
  if(A2P.next&&A2P.hold<=0){const e=A2P.next;A2P.next=null;a2Play(e)}
  if(A2ACT.bort?.move)a2Retreat(A2ACT.bort,dt);
  if(A2P.warm)a2Warm();
- if(A2S?.line==='taut')a2Line(true,true);a2T+=dt;if(a2T<.25)return;a2T=0;a2Sync(false);a2Broken();if(a2Leaving&&A2S)a2Actors(A2S.actors);
+ if(A2S?.line==='taut')a2Line(true,true);a2T+=dt;if(a2T<.25)return;a2T=0;a2Footing();a2Sync(false);a2Broken();if(a2Leaving&&A2S)a2Actors(A2S.actors);
  // 個人暴雨只在第七盞一帶（160 m 內）；離場就收掉，回來再下（倒下、回城不會一路帶著暴雨）
  if(A2P.hold>0)return;const storm=!!A2S?.storm&&Math.hypot(P.X-700,P.Y-662)<160;if(storm!==a2StormOn){a2StormOn=storm;window.__wx?.story(storm)}}
 // 互動前的小遊戲與高度檢查。回傳 true＝已接手（不直接送任務事件）
