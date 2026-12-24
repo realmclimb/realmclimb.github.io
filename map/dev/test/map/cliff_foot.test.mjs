@@ -180,3 +180,60 @@ function csv(rows){
   for(const {i,group,lod,s,b,f} of rows)lines.push([i,group,lod,...[s.x,s.y,s.z,b.x,b.y,b.peak,b.length,f.x,f.y,f.peak].map(x=>x.toFixed(5)),b.count,f.count].join(','))
   return lines.join('\n')+'\n'
 }
+
+// 從指定眼位向北投射。用透視除法後的倒數深度，判斷岩面是否真的擋在地形前。
+// 每個 2.5 m 格的兩個三角形各分成 24² 個等面積小三角形，取重心，按斜面積加權。
+function exposed({v,F}){
+  const eye=world.gridH(850,985)+1.65
+  const screen=([x,y,z])=>[(x-850)/(y-985),(z-eye)/(y-985),1/(y-985)]
+  const bins=new Map(),key=(x,y)=>x*1024+y
+  for(let x=840;x<865;x+=2.5)for(let y=987.5;y<1010;y+=2.5){
+    for(const sign of [1,-1]){
+      const a=sign===1?x:x+2.5,b=sign===1?y:y+2.5,d=2.5*sign
+      const h=world.gridH(a,b),u=world.gridH(a+d,b)-h,w=world.gridH(a,b+d)-h
+      if(hypot(u,w)<2.5*1.1)continue
+      const n=24,area=1.25*hypot(2.5,u,w)/(n*n)
+      for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+        let r=(i+1/3)/n,t=(j+1/3)/n
+        if(r+t>1){r=1-r;t=1-t}
+        const z=h+u*r+w*t
+        if(z>=24)continue
+        const [X,Y,Z]=screen([a+d*r,b+d*t,z])
+        if(Math.abs(X)>1||Y<-.32||Y>.8)continue
+        const k=key(Math.floor(32*X),Math.floor(32*Y))
+        if(!bins.has(k))bins.set(k,[])
+        bins.get(k).push({X,Y,Z,area})
+      }
+    }
+  }
+  for(const s of va){
+    if(s.y+17<987.5||s.y-17>1010||Math.abs(s.x-850)>42)continue
+    const p=v.map(pt=>screen(project(s,pt,true)))
+    for(let i=0;i<F.length;i+=3){
+      const [x,y,z]=p[F[i]],[a,b,c]=p[F[i+1]],[d,e,f]=p[F[i+2]]
+      if(min(z,c,f)<=0)continue
+      const det=(a-x)*(e-y)-(b-y)*(d-x)
+      if(Math.abs(det)<1e-12)continue
+      const left=Math.floor(32*max(-1,min(x,a,d))),right=Math.floor(32*min(1,max(x,a,d)))
+      const low=Math.floor(32*max(-.32,min(y,b,e))),high=Math.floor(32*min(.8,max(y,b,e)))
+      for(let j=left;j<=right;j++)for(let k=low;k<=high;k++){
+        const samples=bins.get(key(j,k))
+        if(!samples)continue
+        for(const q of samples){
+          if(!q.area)continue
+          const r=((q.X-x)*(e-y)-(q.Y-y)*(d-x))/det
+          const t=((q.Y-y)*(a-x)-(q.X-x)*(b-y))/det
+          if(r>=0&&t>=0&&r+t<=1&&z+r*(c-z)+t*(f-z)>q.Z)q.area=0
+        }
+      }
+    }
+  }
+  let area=0
+  for(const list of bins.values())for(const q of list)area+=q.area
+  return area
+}
+test('界門谷 (850,985) 向北，近遠兩級未被岩壁遮住的陡坡各低於一平方公尺',()=>{
+  const areas=models.slice(0,2).map(exposed)
+  console.log('谷口陡坡未遮面積（平方公尺）',areas)
+  for(const area of areas)assert.ok(area<1,area+' m²')
+})
