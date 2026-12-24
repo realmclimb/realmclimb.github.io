@@ -67,7 +67,7 @@ export async function make(w, name, all) {
 export const pack = list => list.flatMap(q => [Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.ang * 1000), Math.ceil(q.hl * 100), Math.ceil(q.hw * 100), Math.round(Math.min(99, q.top) * 100), q.bot === undefined ? null : Math.round(q.bot * 100)])
 
 // 陷入 18 公分以上的單點
-export const spots = ({ into }) => into.filter(p => !p.low && p.v > .18 && /^(D95|橋底石牆|A09)$/.test(p.key)).map(p => ({ x: p.x, y: p.y, ang: 0, hl: .02, hw: .02, top: p.h + 2, bot: p.h + .6 }))
+export const spots = ({ into }) => into.filter(p => !p.low && p.v > .165 && /^(D95|橋底石牆|惠斯崖|P8|LOG1|TW1|A10)$/.test(p.key)).map(p => ({ x: p.x, y: p.y, ang: 0, hl: .02, hw: .02, top: p.h + 2, bot: p.h + .6 }))
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   if (process.argv[2] === 'SPOT') {
     const f = path.join(MAP, 'index.html'), html = readFileSync(f, 'utf8'), T = readTable(html), q = spots(JSON.parse(readFileSync(process.argv[process.argv.indexOf('--from') + 1])))
