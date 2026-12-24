@@ -36,7 +36,8 @@ const capyMotion = Function(
 import { stretchGuard } from './stretch.mjs'
 import { readFileSync } from 'node:fs'
 const frames = JSON.parse(readFileSync(process.argv[2], 'utf8'))
-const floor = (x, z) => -Math.min(0.95, Math.max(0, (-z - 2) * 0.53))
+const gentle = frames[0].terrain === 'river'
+const floor = (x, z) => -Math.min(0.95, Math.max(0, (-z - (gentle ? 1.45 : 2)) * (gentle ? 0.36 : 0.53)))
 const times = []
 const herd = frames[0].mobs.map(() => {
   const a = new T.Group()

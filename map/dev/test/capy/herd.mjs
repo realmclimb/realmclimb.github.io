@@ -15,9 +15,10 @@ function replay(seed, terrain, hz = 30, record = false) {
     { env, P, m, MOBS, hits } = api
   const rock = terrain === 'rock',
     bridge = terrain === 'bridge',
-    river = terrain === 'river'
-  const y0 = Y + 2
-  const ground = (x, y) => (river ? -Math.min(0.95, Math.max(0, (y - y0) * 0.53)) : 0)
+    steep = terrain === 'steep',
+    river = terrain === 'river' || steep
+  const y0 = Y + (steep ? 2 : 1.45)
+  const ground = (x, y) => (river ? -Math.min(0.95, Math.max(0, (y - y0) * (steep ? 0.53 : 0.36))) : 0)
   const deck = (x, y) => (bridge && Math.abs(x - X) < 6 && Math.abs(y - Y) < 2.5 ? 1.4 : ground(x, y))
   env.walkTop = deck
   env.gridH = ground
@@ -45,6 +46,10 @@ function replay(seed, terrain, hz = 30, record = false) {
       st: 'idle',
       rad: 5,
     })
+    if (terrain === 'river') {
+      n.X += [-0.26, 0.32, 0.08, 0.49][i]
+      n.Y += [0.41, -0.76, 0.51, -0.16][i]
+    }
     n.y = deck(n.X, n.Y)
     Object.assign(n.cb, {
       st: 'roam',
@@ -88,7 +93,7 @@ function replay(seed, terrain, hz = 30, record = false) {
       n.y = deck(n.X, n.Y)
       if (a.last !== a.phase) {
         if (a.phase === 'recover' && a.mv === 'capy_charge') assert(a.traveled > 1, '未跑出一公尺')
-        events.push([k, i, a.phase, a.mv, n.head])
+        events.push([k, i, a.phase, a.mv, n.head, a.speed])
         a.last = a.phase
       }
       if (a.phase === 'wind' || a.phase === 'strike') {
@@ -99,6 +104,7 @@ function replay(seed, terrain, hz = 30, record = false) {
       if (t < 2) assert.equal(a.phase, 'rest')
       if (bridge) assert.equal(n.y, 1.4)
       if (rock) assert(Math.hypot(n.X - X - 1.1, n.Y - Y - 2.7) >= 1.1 - 1e-5)
+      if (steep) assert(n.y === 0, '陡岸不應直接下水')
       if (river && -n.y > 0.76) swim = true
       if (river && n.y < 0 && a.phase === 'rest') wet = true
       if (t >= 55) home = Math.max(home, Math.hypot(n.X - X, n.Y - Y))
@@ -112,9 +118,10 @@ function replay(seed, terrain, hz = 30, record = false) {
       }
       seen.add(a.phase)
     }
-    if (record && t < 10)
+    if (record && t < 13)
       frames.push({
         t,
+        terrain,
         player: [P.X - X, P.Y - Y],
         hits: hits.length,
         mobs: MOBS.map((n) => {
@@ -136,28 +143,75 @@ function replay(seed, terrain, hz = 30, record = false) {
     )
     assert.equal(new Set(run.map((a) => a[0])).size, 4)
 
+    if (river && time === 2) {
+      const directions = run
+        .map((a) => (Math.atan2(Math.sin(a[4]), Math.cos(a[4])) * 180) / Math.PI)
+        .sort((a, b) => a - b)
+      const speed = run.map((a) => a[5])
+      assert(Math.max(...speed) - Math.min(...speed) > 0.08)
+      for (let i = 1; i < 4; i++)
+        assert(directions[i] - directions[i - 1] >= 8 && directions[i] - directions[i - 1] <= 15)
+      const stops = events.filter(([k, i, p]) => k > hz * 5 && k < hz * 13 && p === 'rest')
+      assert.equal(new Set(stops.map((e) => e[1])).size, 4)
+      assert(stops.at(-1)[0] - stops[0][0] > hz)
+      for (let i = 0; i < 4; i++)
+        for (let j = 0; j < i; j++) assert(Math.cos(stops[i][4] - stops[j][4]) < 0.95)
+      if (record)
+        console.log(
+          terrain,
+          '方位',
+          directions,
+          '速度',
+          speed.map((x) => x * 5.5),
+          '停步',
+          stops.map((a) => a[0] / hz),
+        )
+    }
     for (const a of run) {
       assert.equal(a[3], 'capy_charge')
-      assert(Math.cos(a[4] - run[0][4]) > 0.999)
+      assert(Math.cos(a[4] - run[0][4]) > 0.78)
     }
   }
   assert(min >= 1.76 - 1e-6)
   assert(home < 5.01)
-  if (river) {
+  if (river && !steep) {
     assert(swim && wet)
     assert(hits.includes('capy_charge'))
   }
-  assert.deepEqual(hits, river ? ['capy_charge', 'capy_bite'] : ['capy_bite'])
+  const bites = events.filter((a) => a[2] === 'strike' && a[3] === 'capy_bite')
+  assert(bites.every((a) => a[0] >= 40 * hz))
+  assert.equal(new Set(bites.map((a) => a[1])).size, bites.length)
+  assert(bites.some((a) => a[1] === 0))
+  assert.deepEqual(hits, [...(river ? ['capy_charge'] : []), ...bites.map(() => 'capy_bite')])
   assert(seen.has('return') && seen.has('walk'))
   console.log(seed, terrain, hz, min.toFixed(2), home.toFixed(2), hits, wet)
-  if (record) writeFileSync(process.argv[2], JSON.stringify(frames))
+  if (record) writeFileSync(process.argv[2] + (steep ? '.steep' : ''), JSON.stringify(frames))
   return JSON.stringify([events, hits, min, home])
 }
 
-for (const [i, kind] of ['river', 'rock', 'bridge', 'land'].entries()) {
-  const seed = 107 + 19 * i
-  const log = replay(seed, kind, 30, !!process.argv[2] && !i)
+for (const [i, kind] of ['steep', 'rock', 'bridge', 'land', 'river'].entries()) {
+  const seed = 107 + 19 * (i % 4)
+  const log = replay(seed, kind, 30, !!process.argv[2] && (i === 0 || i === 4))
   assert(log === replay(seed, kind))
+}
+// 同一片岸線有陡坡與緩坡。直走遇 53% 陡岸，右側為 36% 的入口。
+{
+  const api = world(),
+    { P, m, env } = api
+  const ground = (x, y) => -Math.max(0, y - Y - 1.15) * (x - X > 0.31 ? 0.36 : 0.53)
+  env.walkTop = env.gridH = ground
+  env.waterAt = () => 0
+  P.Y = Y - 4
+  const herd = capyHerd(api.capyWorld(capyMoves), random(107))
+  herd.add(m)
+  let deep = false
+  for (let i = 0; i < 150; i++) {
+    herd.step(1 / 30, P)
+    m.y = ground(m.X, m.Y)
+    if (m.y < 0) assert(m.X - X > 0.31)
+    if (m.y < -0.76) deep = true
+  }
+  assert(deep, '未轉向緩岸入水')
 }
 // 退路全封時在頂咬距離內反擊，開發佈景只作預警、不套用數值。
 for (const preview of [false, true]) {

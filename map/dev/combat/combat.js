@@ -1643,12 +1643,12 @@ function capyWorld(moves){
   return a.preview
  }
  return {
-  free(m,x,y,h,plan){
+  free(m,x,y,h,plan,destination){
    const saved=mateless
    try{
     mateless=plan
-    if(!mobFree(x,y,m,h))return false
     const top=mobSupport(x,y,m)
+    if(!mobFree(x,y,m,h,destination?top:undefined))return false
     return top-gridH(x,y)>.12||waterAt(x,y)>top||slopeAt(x,y)<.75
    }finally{mateless=saved}
   },

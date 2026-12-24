@@ -28,7 +28,7 @@ export function capyHerd(world, random = Math.random) {
     m.capy.state = a
   }
   // 前探也檢查橋面落差。規劃時忽略會一起移動的同伴，落腳前仍逐次檢查。
-  function clear(m, x, y, h, plan = false) {
+  function clear(m, x, y, h, plan = false, destination = false) {
     if (!plan)
       for (const b of members) {
         const n = b.m
@@ -36,18 +36,27 @@ export function capyHerd(world, random = Math.random) {
         const d = Math.hypot(x - n.X, y - n.Y)
         if (d < 1.76 && d < dist(m, n) - eps) return false
       }
-    return world.free(m, x, y, h, plan)
+    // 岸線兩側取樣。用水面與實際站面的落差，避免把橋下河床當作入口。
+    // 整段都陡就沿岸跑，已在陡岸上的個體仍能往淺處脫離。
+    const depth = world.depth(m, x, y)
+    if (depth > 0 && depth < 0.88 && depth > world.depth(m, m.X, m.Y)) {
+      const rise = (dx, dy) => Math.max(0, world.depth(m, x + dx, y + dy)) - depth
+      const dx = Math.max(rise(0.16, 0), rise(-0.16, 0)),
+        dy = Math.max(rise(0, 0.16), rise(0, -0.16))
+      if (Math.hypot(Math.max(0, dx), Math.max(0, dy)) > 0.16 * 0.42) return false
+    }
+    return world.free(m, x, y, h, plan, destination)
   }
   function pace(m, p) {
     const water = world.depth(m, p.X, p.Y)
     return 5.5 - 3.9 * Math.max(0, Math.min(1, (water - 0.44) / 0.31))
   }
-  function reach(m, h, limit = Infinity) {
+  function reach(m, h, limit = Infinity, speed = 1) {
     const M = capyMoves[charge]
     let d = 0,
       t = 0
     while (t < M.strike - eps && d < limit) {
-      const v = pace(m, point(m, h, d))
+      const v = speed * pace(m, point(m, h, d))
       const step = Math.min(0.22, (M.strike - t) * v)
       const p = point(m, h, d + step)
       if (!clear(m, p.X, p.Y, h, true)) break
@@ -94,8 +103,28 @@ export function capyHerd(world, random = Math.random) {
     }
     const lead = (m) => m.X * Math.sin(heading) + m.Y * Math.cos(heading)
     group.sort((a, b) => lead(b.m) - lead(a.m))
+    // 依橫向站位向外分流，沿同伴前後順序出發。預警亮起後鎖線。
+    const lateral = (m) => m.X * Math.cos(heading) - m.Y * Math.sin(heading)
+    const lanes = group.slice().sort((a, b) => lateral(a.m) - lateral(b.m))
+    const gap = ((8.5 + random() * 1.4) * Math.PI) / 180
     group.forEach((a, i) => {
-      a.heading = heading
+      const offset = (lanes.indexOf(a) - (group.length - 1) / 2) * gap
+      a.speed = 1 - (i % 2 ? 0.094 : 0) - random() * 0.009
+      a.corner = heading
+      a.heading = heading + offset
+      a.leader = i ? group[0] : null
+      a.locked = false
+      a.lane = offset
+      if (reach(a.m, a.heading, 3) < Math.min(2.4, paths.get(a.m))) a.heading = heading
+      a.pause = (i % 2) * 0.69 + random() * 0.74
+      a.returnSpeed = 1.15 + random() * 0.95
+      a.look = heading + Math.PI + (random() - 0.5) * 2.9
+      for (
+        let retry = 0;
+        retry < 6 && group.slice(0, i).some((b) => Math.abs(angle(a.look - b.look)) < 0.47);
+        retry++
+      )
+        a.look += 0.76
       a.delay = 0.1 + i * 0.1
       a.path = paths.get(a.m)
       a.start = { X: a.m.X, Y: a.m.Y }
@@ -131,12 +160,16 @@ export function capyHerd(world, random = Math.random) {
     const { m, goal } = a
     const d = dist(m, goal),
       home = a.phase === 'return'
-    if (d < 0.28) {
+    if (
+      d < 0.28 &&
+      !(home && d > 0.02 && world.depth(m, m.X, m.Y) > 0 && world.depth(m, goal.X, goal.Y) <= 0)
+    ) {
+      if (home && a.t < 10 && !turn(m, a.look, dt)) return
       rest(a)
       return
     }
     let h = toward(m, goal)
-    const speed = home ? Math.min(2.1, pace(m, m)) : m.v
+    const speed = home ? Math.min(a.returnSpeed, pace(m, m)) : m.v
     if (a.detour > 0) {
       a.detour -= dt
       h = a.detourH
@@ -172,7 +205,7 @@ export function capyHerd(world, random = Math.random) {
     const h = (2 * Math.PI * index) / members.length + random() * 0.7 - 0.35
     for (let i = 0; i < 6; i++) {
       const p = point({ X: m.hx, Y: m.hy }, h + (i % 2 ? -0.35 : 0.35), radius * (0.55 + 0.45 * random()))
-      if (!clear(m, p.X, p.Y, h, true)) continue
+      if (!clear(m, p.X, p.Y, h, true, true)) continue
       const depth = world.depth(m, p.X, p.Y)
       if (depth > 0.65) continue
       a.goal = p
@@ -187,7 +220,21 @@ export function capyHerd(world, random = Math.random) {
     phase(a, 'walk')
   }
   function back(a) {
+    const { m } = a
     a.goal = a.start
+    // 取不同落腳點，過於靠近同伴的已選目標時換一處。
+    for (let i = 0; i < 6; i++) {
+      const p = point(a.start, a.look + i * 1.9, 0.65 + random() * 0.8)
+      if (
+        (i < 5 && world.depth(m, p.X, p.Y) > 0) ||
+        Math.hypot(p.X - m.hx, p.Y - m.hy) > m.rad ||
+        !clear(m, p.X, p.Y, a.look, true, true)
+      )
+        continue
+      if (members.some((b) => b !== a && active(b.m) && dist(p, b.goal || b.start || b.m) < 1.92)) continue
+      a.goal = p
+      break
+    }
     a.detour = a.stuck = 0
     phase(a, 'return')
   }
@@ -212,7 +259,18 @@ export function capyHerd(world, random = Math.random) {
       }
       return
     }
+    if (a.phase === 'pause') {
+      if (a.t >= a.pause) back(a)
+      return
+    }
     if (a.phase === 'alert') {
+      if (a.leader && active(a.leader.m) && a.leader.phase === 'wind' && !a.locked) {
+        a.locked = true
+        const lead = a.leader
+        const adjustment = angle(lead.m.head - lead.corner - lead.lane)
+        const desired = a.corner + a.lane + Math.max(-0.12, Math.min(0.12, adjustment))
+        if (reach(m, desired, 3) >= Math.min(2.4, a.path)) a.heading = desired
+      }
       const stuck = a.path < 0.7
       const fight = P && (dist(m, P) < 1.15 || (stuck && dist(m, P) <= capyMoves[bite].max))
       const facing = turn(m, fight ? toward(m, P) : a.heading, dt)
@@ -228,7 +286,7 @@ export function capyHerd(world, random = Math.random) {
       if (!fight && launchGap > eps) return
       if (!fight) launchGap = 0.1
       a.mv = fight ? bite : charge
-      a.limit = fight ? 0 : reach(m, m.head)
+      a.limit = fight ? 0 : reach(m, m.head, Infinity, a.speed)
       a.traveled = 0
       a.hit = false
       phase(a, 'wind')
@@ -243,7 +301,7 @@ export function capyHerd(world, random = Math.random) {
       const x = m.X,
         y = m.Y
       if (M.dash) {
-        const step = Math.min(pace(m, m) * Math.min(dt, M.strike - a.t + dt), a.limit - a.traveled)
+        const step = Math.min(a.speed * pace(m, m) * Math.min(dt, M.strike - a.t + dt), a.limit - a.traveled)
         if (step > eps && move(m, m.head, step, dt)) a.traveled += step
         else a.limit = a.traveled
       }
@@ -254,7 +312,7 @@ export function capyHerd(world, random = Math.random) {
         world.hide(a)
         phase(a, 'recover')
       }
-    } else if (a.t + eps >= M.recover) back(a)
+    } else if (a.t + eps >= M.recover) phase(a, 'pause')
   }
   function step(dt, player) {
     if (!(dt > 0)) return
