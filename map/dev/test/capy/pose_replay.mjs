@@ -19,10 +19,13 @@ instrument(
   'measure("feet",performance.now()-startFeet);const startSkin=performance.now();',
 )
 instrument('if (dead) topple', 'measure("skin",performance.now()-startSkin);')
+instrument('for (let pass = 0; pass < passes; pass++)', 'let late;')
 if (baseline) {
-  instrument('for (let pass = 0; pass < passes; pass++)', 'let late;')
   instrument('let peak = 1,', 'if(pass===120)late=performance.now();')
   instrument('if (!dirty[i] && !changed[i])', 'if(!i&&late)measure("extra",performance.now()-late);')
+} else {
+  instrument('let written = 0', 'if(pass===120)late=performance.now();')
+  instrument('  }\n  function write(', 'if(late)measure("extra",performance.now()-late);')
 }
 const capyMotion = Function(
   'ease',
@@ -42,6 +45,16 @@ const herd = frames[0].mobs.map(() => {
   const rig = capyMotion(T, a, clips)
   return { a, rig, guard: stretchGuard(T, a.getObjectByProperty('isSkinnedMesh', true), a.scale.x) }
 })
+if (process.argv.includes('--warm')) {
+  for (let k = 0; k < 120; k++) {
+    frame = { feet: 0, skin: 0, extra: 0 }
+    for (const { rig } of herd) rig.update(1 / 30, floor, true, 0)
+  }
+  for (const { a, rig } of herd) {
+    a.position.z = 10
+    rig.update(0.16, floor, false, 0)
+  }
+}
 for (const [k, { mobs }] of frames.entries()) {
   frame = { feet: 0, skin: 0, extra: 0 }
   const t = performance.now()

@@ -491,10 +491,7 @@ export function capyMotion(T, g, clips) {
       )
     }
     g.updateMatrixWorld(true)
-    // 陡岸跨步時前後腳高度差大。只給仍超標的邊額外收斂時間。
-    const points = settle(
-      Math.hypot(root.quaternion.x, root.quaternion.z) > 0.1 || (swim > 0 && swim < 1) ? 540 : 120,
-    )
+    const points = settle(540)
     if (dead) topple(points, elapsed)
     return cycle
   }
@@ -532,12 +529,12 @@ function rebind(T, skin, k) {
       upper = ids[leg + 'Upr' + side]
     const trunk = ramp(z, -0.29, 0.08)
     const mask =
-      ramp(Math.abs(x), 0.014, 0.1) *
+      ramp(Math.abs(x), 0.0, 0.14) *
       ramp(front ? z : -z, front ? 0.04 : 0.16, front ? 0.16 : 0.28) *
-      ramp(z, 0.39, 0.29)
-    const a = 1 - ramp(y, 0.048, 0.3),
-      b = ramp(y, 0.05, 0.26) * (1 - ramp(y, 0.26, 0.43)) * 0.48
-    const legMask = ramp(y, 0.14, 0.21) * mask + (1 - ramp(y, 0.14, 0.21))
+      ramp(z, 0.43, 0.26)
+    const a = 1 - ramp(y, 0.048, 0.33),
+      b = ramp(y, 0.05, 0.26) * (1 - ramp(y, 0.26, 0.43)) * 0.4
+    const legMask = ramp(y, 0.1, 0.24) * mask + (1 - ramp(y, 0.1, 0.24)) * ramp(Math.abs(x), 0, 0.055)
     const neck = ramp(z, 0.17, 0.48)
     const bodyW = 1 - (a + b) * legMask
     const influences = [
@@ -577,7 +574,7 @@ function coat(T, skin, k) {
     ids.push(j)
     nodes[j].copies.push(i)
   }
-  // 建立共點邊表與鄰邊索引。第一輪先看長邊，之後只重算有端點移動的鄰邊。
+  // 建立共點邊表與鄰邊索引。第一輪依網格順序讀取，之後只重算有端點移動的鄰邊。
   const edges = [],
     seen = new Set(),
     adj = nodes.map(() => [])
@@ -601,7 +598,7 @@ function coat(T, skin, k) {
   const from = Uint32Array.from(edges, (e) => e.a),
     to = Uint32Array.from(edges, (e) => e.b),
     max = Float64Array.from(edges, (e) => e.max)
-  const order = Uint32Array.from(edges.keys()).sort((i, j) => max[j] - max[i])
+  const order = Uint32Array.from(edges.keys())
   const mark = new Uint32Array(edges.length),
     list = new Uint32Array(edges.length),
     temp = list.slice()
@@ -611,39 +608,55 @@ function coat(T, skin, k) {
     near.set(adj[i], offset[i])
     offset[i + 1] = offset[i] + adj[i].length
   }
+  // 固定資料壓成連續陣列，每個共點只保留非零影響。UV 複本僅在寫回時展開。
+  const rest = new Float64Array(3 * n),
+    start = new Uint32Array(n + 1),
+    weights = new Float32Array(n * 4),
+    joint = new Uint16Array(n * 4),
+    copyAt = new Uint32Array(n + 1),
+    copies = new Uint16Array(p.count)
+  for (let i = 0; i < n; i++) {
+    const a = nodes[i]
+    a.rest.toArray(rest, 3 * i)
+    copies.set(a.copies, copyAt[i])
+    copyAt[i + 1] = copyAt[i] + a.copies.length
+    let end = start[i]
+    for (let j = 4 * a.i; j < 4 * a.i + 4 && sw.array[j]; j++) {
+      weights[end] = sw.array[j]
+      joint[end++] = si.array[j]
+    }
+    start[i + 1] = end
+  }
   let round = 0
   const mix = new T.Matrix4(),
     v = new T.Vector3()
-  // 蒙皮矩陣的反算只需對超出限制的點做。
-  return function (passes) {
-    for (let j = 0; j < mats.length; j++)
-      mats[j].multiplyMatrices(bones[j].matrixWorld, boneInverses[j]).premultiply(skin.bindMatrixInverse)
-    dirty.fill(0)
+  const elements = mats.map((m) => m.elements)
+  function deform() {
     for (let i = 0; i < n; i++) {
-      const a = nodes[i],
-        { x, y, z } = a.rest
+      const d = i * 3,
+        x = rest[d],
+        y = rest[d + 1],
+        z = rest[d + 2]
       let X = 0,
         Y = 0,
-        Z = 0,
-        total = 0
-      for (let j = 4 * a.i; j < 4 * a.i + 4; j++) {
-        const w = sw.array[j]
-        if (!w) break
-        const m = mats[si.array[j]].elements
+        Z = 0
+      for (let j = start[i]; j < start[i + 1]; j++) {
+        const w = weights[j],
+          m = elements[joint[j]]
         X += w * (m[0] * x + m[4] * y + m[8] * z + m[12])
         Y += w * (m[1] * x + m[5] * y + m[9] * z + m[13])
         Z += w * (m[2] * x + m[6] * y + m[10] * z + m[14])
-        total += w
       }
-      pos[3 * i] = X / total
-      pos[3 * i + 1] = Y / total
-      pos[3 * i + 2] = Z / total
+      pos[d] = X
+      pos[d + 1] = Y
+      pos[d + 2] = Z
     }
+  }
+  function project(passes) {
     let active = order,
       count = order.length
     for (let pass = 0; pass < passes; pass++) {
-      let peak = 1,
-        written = 0
+      let written = 0
       const next = pass % 2 ? temp : list
       round++
       for (let j = 0; j < count; j++) {
@@ -656,9 +669,10 @@ function coat(T, skin, k) {
           dy = pos[u + 1] - pos[t + 1],
           dz = pos[u + 2] - pos[t + 2]
         const d = dx * dx + dy * dy + dz * dz
-        if (d <= max[id]) continue
-        peak = Math.max(peak, d / max[id])
-        const delta = (1 - Math.sqrt(max[id] / d)) * (pin[a] || pin[b] ? 1 : 0.5)
+        // 1.418 倍啟動，拉回 1.246 倍，避免臨界邊反覆喚醒整圈鄰邊。
+        if (d <= max[id] * 1.12) continue
+
+        const delta = (1 - 0.93 * Math.sqrt(max[id] / d)) * (pin[a] || pin[b] ? 1 : 0.5)
         for (let end = 0; end < 2; end++) {
           const i = end ? b : a,
             step = end ? delta : -delta
@@ -676,27 +690,35 @@ function coat(T, skin, k) {
           dirty[i] = 1
         }
       }
-      if (peak < 1.13) break
+      if (!written) break
       active = next
       count = written
     }
+  }
+  function write() {
     for (let i = 0; i < n; i++) {
       if (!dirty[i] && !changed[i]) continue
-      const a = nodes[i]
       if (dirty[i]) {
         const e = mix.elements
-        e.fill(0)
-        for (let j = 4 * a.i; j < 4 * a.i + 4; j++) {
-          const w = sw.array[j]
-          if (!w) break
-          const m = mats[si.array[j]].elements
-          for (let z = 0; z < 16; z++) e[z] += w * m[z]
+        for (let j = start[i]; j < start[i + 1]; j++) {
+          const w = weights[j],
+            m = elements[joint[j]]
+          if (j === start[i]) for (let l = 0; l < 16; l++) e[l] = w * m[l]
+          else for (let l = 0; l < 16; l++) e[l] += w * m[l]
         }
         v.fromArray(pos, 3 * i).applyMatrix4(mix.invert())
-      } else v.copy(a.rest)
-      for (const j of a.copies) p.setXYZ(j, v.x, v.y, v.z)
+      } else v.fromArray(rest, 3 * i)
+      for (let j = copyAt[i]; j < copyAt[i + 1]; j++) p.setXYZ(copies[j], v.x, v.y, v.z)
       changed[i] = dirty[i]
     }
+  }
+  return function (passes) {
+    for (let j = 0; j < mats.length; j++)
+      mats[j].multiplyMatrices(bones[j].matrixWorld, boneInverses[j]).premultiply(skin.bindMatrixInverse)
+    dirty.fill(0)
+    deform()
+    project(passes)
+    write()
     p.needsUpdate = true
     return pos
   }
