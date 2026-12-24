@@ -355,7 +355,10 @@ export function pawLock(T, m, skin, view) {
         f.root.updateMatrixWorld(true)
         read(f, false)
         // 限角把掌帶進地裡的（低格率時一格差十幾公分）也用同一招抬回來
-        if (f.n < 3 && (f.height > 0.0252 || f.low < -0.006) && !bank && !turning) release(f)
+        // 沼背獸急停轉身時不鎖掌，但限角後仍可能把懸空的掌壓進地面。
+        // 沿用原本的骨骼限角，只補垂直間隙，不搬動戰鬥位置。
+        if (turning && !cat && !bank && f.low < -0.008 && f.low < f.height) release(f)
+        else if (f.n < 3 && (f.height > 0.0252 || f.low < -0.006) && !bank && !turning) release(f)
       }
       if (reset || turning || m.cb.introT > 0) f.n = 0
     }

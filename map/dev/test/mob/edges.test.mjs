@@ -156,3 +156,13 @@ test('出現或播放中夾到一格極短的時間：模型不會飛起來或�
       assert.ok(max(y) - Math.min(...y) < 0.3, `${sp} ${dt} 秒那一格之後高度差 ${(max(y) - Math.min(...y)).toFixed(2)} 公尺`)
     })
 })
+
+test('沼背獸 20 Hz 急停轉身，限角後右前掌仍離地，腿骨不超過 35 度', async () => {
+  await scene('marsh', { hz: 20 }, async o => {
+    o.drive(roam('marsh'))
+    for (let i = 0; i < 81; i++) o.tick()
+    const frame = o.tick()
+    assert.ok(frame.feet[1].low > 0, '右前掌最低點 mm ' + frame.feet[1].low)
+    assert.ok(frame.turn < 35, '轉角 ' + frame.turn)
+  })
+})
