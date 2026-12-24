@@ -1,7 +1,7 @@
 """換武器逐格檢查：五種武器兩兩互換，每一格身上都剛好一套武器（不空手、不重疊、不閃出第三把），
 換到一半倒下、換區、開視窗、攀繩、游泳、暈眩、換外觀都停在完整的一把；出招間隔各算各的；男女、白天夜晚、遠中近拍圖。
 在儲存庫根目錄執行 python3 map/dev/test/smoke/weapon_frames.py 截圖目錄 [段落 ...] [舊版 weapon_trial.mjs]（先接上 map/m、assets）。
-段落：m 或 f（男、女），rule 或 pic（只查規則、只拍圖）；拍圖還可指定 sw-gs 這種組合或 far（遠中近）；cost 只量先解手形、換手當格花多久與占多少記憶體；deep 只量武器穿進身體多深（不拍圖）；不寫就全跑。記憶體小的機器分段跑。
+段落：m 或 f（男、女），rule 或 pic（只查規則、只拍圖）；拍圖還可指定 sw-gs 這種組合或 far（遠中近）；cost 只量先解手形、換手當格花多久與占多少記憶體；deep 量武器穿進身體多深、兩手每格移動多少（不拍圖）；不寫就全跑。記憶體小的機器分段跑。
 給舊版檔案時只拍雙手劍換雙刀那一段，做前後對照。存檔用同目錄的 weapon_save.json。不連正式站。"""
 import base64, io, json, sys, threading, time
 from functools import partial
@@ -51,6 +51,9 @@ DEPTH = '''()=>{const d=__dbg,T=__mpHost.THREE,V=()=>new T.Vector3(),up=o=>{for(
     if(d.CB.sword&&up(d.CB.sword))arms.push([d.CB.sword,'單手劍']);d.heroRoot.traverse(o=>{if(/^trial-(?!arrow)/.test(o.name)&&up(o))arms.push([o,o.name.slice(6)])});
     let best={cm:0},count=0;window.span=()=>arms.map(([o,k])=>{const B=new T.Box3();o.traverse(m=>{if(m.isMesh&&up(m))for(const l of cloud(m))B.expandByPoint(c.copy(l).applyMatrix4(m.matrixWorld))});return[k,+(B.isEmpty()?0:B.getSize(V()).length()).toFixed(2)]});for(const[o,name]of arms)o.traverse(m=>{if(!m.isMesh||!up(m))return;m.updateWorldMatrix(true,false);for(const l of cloud(m)){c.copy(l).applyMatrix4(m.matrixWorld);if(!box.containsPoint(c)||!inside(c))continue;let D=1e9,t=0;for(let i=0;i<n;i++){near.set(tri[3*i],tri[3*i+1],tri[3*i+2]);near.closestPointToPoint(c,q);const e=q.distanceToSquared(c);if(e<D){D=e;t=i}}
       if(/Hand/.test(lab[t]))continue;count++;const cm=100*Math.sqrt(D);if(cm>best.cm)best={cm:+cm.toFixed(2),part:lab[t],arm:cord(m)?'弓弦':name}}});return{...best,count}};
+  // 手臂：相對胸口，這一格和上一格差多少（兩手各移動幾公分、兩手轉幾度）
+  const B={};d.heroRoot.traverse(o=>{if(o.isBone)B[o.name.replace('mixamorig','')]=o});let was=null;
+  window.reach=()=>{const C=B.Spine2,m=C.matrixWorld.clone().invert(),k=C.matrixWorld.getMaxScaleOnAxis(),now=[B.LeftHand,B.RightHand].map(b=>{const p=V(),q=new T.Quaternion();m.clone().multiply(b.matrixWorld).decompose(p,q,V());return{p:p.multiplyScalar(k),q}}),out=was?{手公分:Math.round(100*Math.max(...now.map((x,i)=>x.p.distanceTo(was[i].p)))),手度:Math.round(57.3*Math.max(...now.map((x,i)=>x.q.angleTo(was[i].q))))}:{};was=now;return out};
   return{tris:skin().lab.length,h:new T.Box3().setFromPoints(skin().tri).getSize(V()).y}}'''
 
 
@@ -100,21 +103,33 @@ def run(pw, sex, hour):
             for i in range(20): w.append(ev('()=>{const t=performance.now();go(1);return performance.now()-t}'))
             r = ev('''()=>{const a=[];tap('KeyX');for(let i=0;i<30;i++){const t=performance.now();go(1);a.push([performance.now()-t,st().hand])}return a}'''); at = next(i for i, q in enumerate(r) if q[1] == y); rest = sorted(q[0] for i, q in enumerate(r) if i != at)
             print(f'{tag}：{x}→{y} 先載好後：換手當格 {r[at][0]:.1f} 毫秒，其他格中位 {rest[14]:.1f}、最久 {rest[-1]:.1f}；裝上後 20 格內最久 {max(w):.1f}', flush=True)
+        # 第一次畫到新的那把：著色器、貼圖都要在換手之前就準備好
+        for x, y in (('sw', 'gs'), ('gs', 'tw'), ('tw', 'st'), ('st', 'bo'), ('gs', 'sw')):
+            ev('([a,b])=>{wear(a,b);go(70)}', [x, y]); view(3.2)
+            for _ in range(80):
+                if not ev("k=>k!=='sw'&&__mpHost.weaponTrial.waits?.(k)", y): break
+                ev('go(2)'); p.wait_for_timeout(100)
+            r = ev('''()=>{const R=__dbg.renderer,I=R.info,draw=()=>{const t=performance.now();R.render0(__dbg.scene,__dbg.camera);R.getContext().finish();return Math.round(performance.now()-t)},own=()=>{const s=new Set();__dbg.heroRoot.traverse(o=>{if(o.isMesh)for(const m of[o.material].flat())for(const v of Object.values(m))if(v?.isTexture)s.add(v)});return[...s].filter(t=>!R.properties.get(t).__webglTexture).length};
+              draw();draw();const ms=[],n0=I.programs.length;let fresh=0,at=0;tap('KeyX');for(let i=0;i<12;i++){const h=st().hand;go(1);const now=st().hand!==h;if(now)at=i;const k=I.programs.length;if(now)fresh=own();ms.push(draw());if(now)fresh=[fresh,I.programs.length-k]}return{換手格:ms[at],其他格中位:ms.filter((_,i)=>i!==at).sort((a,b)=>a-b)[5],沒先傳的貼圖:fresh[0],當格才編的著色器:fresh[1]}}''')
+            print(f'{tag}：{x}→{y} 畫面', r, flush=True); check(f'{tag}：{x}→{y} 換手那一格不必現傳貼圖、現編著色器', r['沒先傳的貼圖'] == 0 and r['當格才編的著色器'] <= 0, r)
         r = ev('''()=>{wear('gs','tw');go(70);__dbg.heroSet(__dbg.heroRoot);const a=[];for(let i=0;i<6;i++){const t=performance.now();go(1);a.push(+(performance.now()-t).toFixed(1))}
           const C=__dbg.CB;C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;go(5);const b=[];C.engagedT=1e4;__dbg.tryAttack();for(let i=0;i<40;i++){const t=performance.now();go(1);b.push(performance.now()-t)}return{換身體後六格:a,第一次拔武器最久:+Math.max(...b).toFixed(1),看得到:seen(),拔好:C.blade.p,記憶體MB:Math.round((performance.memory?.usedJSHeapSize||0)/1048576)}}''')
         print(f'{tag}：換身體後', r, flush=True); check(f'{tag}：換身體後第一次拔武器，手上完整一把', r['看得到'] == steady['gs'] and r['拔好'] == 1, r); check(f'{tag}：沒有頁面錯誤', not errs, errs); b.close(); return
     if DEEP:
-        print(f'{tag}：身體', ev(DEPTH), flush=True); rows = []; t0 = time.time()
+        print(f'{tag}：身體', ev(DEPTH), flush=True); rows = []; hops = []; t0 = time.time()
         for k in steady if not only or 'sw-' in only else ():   # 不換手時本來就有多深，當比較的底
             for stowed in (0, 1):
                 r = ev('''([k,s])=>{const C=__dbg.CB;wear(k,k==="sw"?"gs":"sw");__dbg.teleport(512,220);if(s){C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0}go(s?20:70);const r=deep();r.span=span();return r}''', [k, stowed])
                 print(f'{tag}：不換手 {k}{"收著" if stowed else "拿著"}', r, flush=True)
         for x, y in [(x, y) for x in steady for y in steady if x != y and (not only or f'{x}-{y}' in only or f'{x}-' in only)]:
             for how in ('站', '跑', '收'):
-                a = ev('''([x,y,how])=>{const C=__dbg.CB;wear(x,y);__dbg.teleport(512,220);const run=how==='跑',s=how==='收';if(s){C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;C.blade.idle=0}go(s?20:70);if(run)K('keydown','KeyW');go(run?25:1);const a=[];tap('KeyX');
-                  for(let i=1;i<=(s?13:24);i++){go(1);a.push({i,p:+C.blade.p.toFixed(2),...deep()})}K('keyup','KeyW');go(5);return a}''', [x, y, how])
-                w = max(a, key=lambda q: q['cm']); rows.append((w['cm'], x, y, how, w)); print(f'{tag}：{x}→{y}{how}', w, '超過 1 公分的格', [(q['i'], q['cm'], q.get('part')) for q in a if q['cm'] > 1], flush=True)
+                a = ev('''([x,y,how])=>{const C=__dbg.CB;wear(x,y);__dbg.teleport(512,220);const run=how==='跑',s=how==='收';if(s){C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;C.blade.idle=0}go(s?20:70);if(run)K('keydown','KeyW');go(run?25:1);const a=[];__dbg.heroRoot.updateMatrixWorld(true);reach();tap('KeyX');
+                  for(let i=1;i<=(s?13:24);i++){const h=st().hand;go(1);a.push({i,p:+(C.blade.show??C.blade.p).toFixed(2),swap:st().hand!==h,...deep(),...reach()})}K('keyup','KeyW');go(5);return a}''', [x, y, how])
+                w = max(a, key=lambda q: q['cm']); rows.append((w['cm'], x, y, how, w)); print(f'{tag}：{x}→{y}{how}', w, '超過 1 公分的格', [(q['i'], q['cm'], q.get('part'), q.get('arm')) for q in a if q['cm'] > 1], flush=True)
+                at = next((q for q in a if q['swap']), a[0]); far = max(a, key=lambda q: q['手公分']); spin = max(a, key=lambda q: q['手度']); hops.append((at['手公分'], x + '→' + y + how))
+                print(f"    換手那格手移 {at['手公分']} 公分、轉 {at['手度']} 度；全程最大 {far['手公分']} 公分（第 {far['i']} 格）、{spin['手度']} 度（第 {spin['i']} 格）", flush=True)
         rows.sort(reverse=True, key=lambda q: q[0]); print(f'{tag}：最深五個', [(q[1] + '→' + q[2] + q[3], q[0], q[4].get('part'), q[4].get('arm'), q[4]['i']) for q in rows[:5]], round(time.time() - t0), '秒', flush=True)
+        check(f'{tag}：換手那一格兩手都順著走（不超過 20 公分）', all(h[0] <= 20 for h in hops), [h for h in hops if h[0] > 20])
         check(f'{tag}：沒有頁面錯誤', not errs, errs); b.close(); return
     pairs = [('gs', 'tw')] if old else [(x, y) for x in steady for y in steady if x != y] if RULE else []
     slow = []
