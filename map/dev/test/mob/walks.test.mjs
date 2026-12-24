@@ -32,8 +32,9 @@ test('舊版要穿過石頭的路段，旁邊繞得過去', { skip, timeout: 600
     const [x0, y0] = L[i], [, , , x1, y1] = L[j]; i = j + 1
     const close = (x, y) => (good[base(name)] || []).reduce((b, p) => { const d = Math.hypot(p[0] - x, p[1] - y); return d < b[0] ? [d, p] : b }, [25, null])[1], a = close(x0, y0), b = close(x1, y1), k = [a, b].join('|'); if (done.has(k)) continue; done.add(k)
     if (!a || !b) { fail.push(`${name} (${x0},${y0})→(${x1},${y1}) 附近沒有走得通的點`); continue }
+    // 路從棧道底下穿過時，走在下面那層也算到了
     const m = 25, N = reach(w, { box: [Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m], seeds: [0, .5, -.5].flatMap(u => [0, .5, -.5].map(v => [a[0] + u, a[1] + v, a[2]])) }); let d = 99
-    for (let i = 0; i < N.length; i += 4) if (Math.abs(N[i + 2] - b[2]) < 1.5) d = Math.min(d, Math.hypot(N[i] - b[0], N[i + 1] - b[1]))
+    for (let i = 0; i < N.length; i += 4) if (Math.abs(N[i + 2] - b[2]) < 1.5 || Math.abs(N[i + 2] - w.gridH(b[0], b[1])) < .5) d = Math.min(d, Math.hypot(N[i] - b[0], N[i + 1] - b[1]))
     if (d > .8) fail.push(`${name} (${a.slice(0, 2)})→(${b.slice(0, 2)}) 最近只到 ${d.toFixed(1)} 公尺`)
   }
   assert.ok(done.size >= 10, `只查到 ${done.size} 趟`)
