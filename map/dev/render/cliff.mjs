@@ -342,7 +342,7 @@ function draw(T,scene,camera,slots,models,field,world){
       let first=d>=44?2:0,last=d<=28?0:2
       if(s.single){
         // 谷口多層交疊的斜面，近遠輪廓差會在互補遮罩留下網點。進退用不同門檻，避免來回跳級。
-        s.far=d>=(s.far?35:40)
+        s.far=s.farOnly||d>=(s.far?35:40)
         first=last=s.far?2:0
       }
       for(let k=first;k<=last;k+=2){
@@ -475,11 +475,15 @@ export function valleyPlan({gridH}) {
     slots.push({side:0,row:10,x,y,z,yaw,w,h,depth,lean:.04,turn:0,mirror:i%2===0,tint:i*.16-.32})
   }
   // 主岩蓋住的舊補洞塊。排完再移除，保留其餘岩層的亂數、山徑讓位與補洞判定。
-  const buried=[[850.21,997.51],[858.46,1004.36],[855.08,1001.88],[859.36,1007.67],
+  const buried=[[855.08,1001.88],[859.36,1007.67],
     [853.28,1000.23],[854.61,1001.35],[856.55,1005.03],[857.89,1006.13]]
   for(let i=slots.length-1;i>=0;i--){
     const s=slots[i]
-    if(s.row===9&&buried.some(([x,y])=>Math.abs(s.x-x)<.02&&Math.abs(s.y-y)<.02))slots.splice(i,1)
+    if(s.row!==9)continue
+    // 兩塊從側面仍看得到窄邊，保留遠模封口。
+    s.farOnly=(Math.abs(s.x-850.21)<.02&&Math.abs(s.y-997.51)<.02)||
+      (Math.abs(s.x-858.46)<.02&&Math.abs(s.y-1004.36)<.02)
+    if(buried.some(([x,y])=>Math.abs(s.x-x)<.02&&Math.abs(s.y-y)<.02))slots.splice(i,1)
   }
   for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
   return slots
@@ -576,7 +580,7 @@ export async function buildValley(T,scene,camera,world,load){
   for(const s of slots){
     const center=new T.Vector3(s.x-600,s.z,550-s.y)
     s.bounds=new T.Sphere(center,17)
-    s.single=s.x>=824&&s.x<=864&&s.y>=972&&s.y<=1012
+    s.single=s.farOnly||s.x>=824&&s.x<=864&&s.y>=972&&s.y<=1012
     // 正面 +Z 轉向谷內，再往後仰
     e.set(-s.lean,(s.yaw??-s.side*Math.PI/2)+s.turn,0)
     s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))

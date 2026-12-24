@@ -144,7 +144,7 @@ function crossings(body=false){
       if(!cells.has(key))cells.set(key,[])
       cells.get(key).push(pt)
     }
-    const {F,v}=s.rk?rockModels[s.rk-1][lod]:models[lod],P=v.map(p=>project(s,p,true))
+    const {F,v}=s.rk?rockModels[s.rk-1][lod]:s.farOnly?models[1]:models[lod],P=v.map(p=>project(s,p,true))
     for(let t=0;t<F.length;t+=3){
       const a=F[t],b=F[t+1],c=F[t+2]
       if(!body&&min(v[a][1],v[b][1],v[c][1])>=-.32)continue
@@ -165,8 +165,8 @@ function crossings(body=false){
 }
 
 test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
-  assert.deepEqual([cw.length,va.length,pillars.length],[180,374,6])
-  assert.equal(rows.length,1120)
+  assert.deepEqual([cw.length,va.length,pillars.length],[180,376,6])
+  assert.equal(rows.length,1124)
   assert.ok(rows.some(r=>r.b.peak>50))
   for(const {i,lod,f} of rows){
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
@@ -215,7 +215,7 @@ function exposed(model,lod){
     }
   }
   for(const s of [...va,...rocks]){
-    const {v,F}=s.rk?rockModels[s.rk-1][lod]:model
+    const {v,F}=s.rk?rockModels[s.rk-1][lod]:s.farOnly?models[1]:model
     if(s.y+17<987.5||s.y-17>1010||Math.abs(s.x-850)>42)continue
     const p=v.map(pt=>screen(project(s,pt,true)))
     for(let i=0;i<F.length;i+=3){
@@ -250,6 +250,8 @@ test('界門谷 (850,985) 向北，近遠兩級未被岩壁遮住的陡坡各低
 test('谷口不再縮小岩牆當散石，近模全數送繪時相對原 376 塊增加不超過八萬面',()=>{
   assert.equal(va.filter(s=>s.row===10).length,6)
   assert.ok(va.every(s=>s.row<=10))
-  const delta=(va.length-376)*models[0].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
+  const far=va.filter(s=>s.farOnly).length
+  assert.equal(far,2)
+  const delta=(va.length-far-376)*models[0].F.length/3+far*models[1].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
   assert.ok(delta<=80000,delta+' 面')
 })
