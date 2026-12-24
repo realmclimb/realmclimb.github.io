@@ -229,6 +229,8 @@ async function main() {
         ['shore', '入水・游泳・上岸', 181],
         ['light', '輕受擊', 30],
         ['heavy', '重受擊', 42],
+        ['light', '輕受擊   24 m', 30],
+        ['heavy', '重受擊   24 m', 42],
         ['dead', '倒地・停住・淡出', 72],
       ].entries()) {
         for (let j = 0; j < frames; j++) {
@@ -238,10 +240,10 @@ async function main() {
             t: i ? Math.max(0, t - 0.2) : t,
             z: i ? 0 : t * 1.6,
             action,
-            d: 3.45,
+            d: i === 3 || i === 4 ? 24 : i === 5 ? 4.2 : 3.45,
             w: 768,
-            az: i ? 1.04 : 1.38,
-            el: i ? 0.18 : 0.24,
+            az: i === 5 ? 0.58 : i ? 1.04 : 1.38,
+            el: i === 5 ? 0.41 : i ? 0.18 : 0.24,
             target: 0,
             label: '潮背水豚   ／   ' + label,
           })

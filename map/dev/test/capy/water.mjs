@@ -14,17 +14,20 @@ function check(action, hz, grade = 0) {
     guard = stretchGuard(T, skin, group.scale.x)
   const p = skin.geometry.attributes.position,
     feet = [],
-    body = []
+    body = [],
+    jaw = []
   for (let i = 0; i < p.count; i++) {
     const v = new T.Vector3().fromBufferAttribute(p, i).add(model.position).multiplyScalar(g.scale.x)
     if (v.y < 0.024) feet.push(i)
-    if (v.y < 0.28 && Math.abs(v.x) < 0.065 && Math.abs(v.z) < 0.14) body.push(i)
+    if (v.x > 0.17 && v.y > 0.25 && v.z < 0.15) body.push(i)
+    if (v.z > 0.45 && v.y < 0.48) jaw.push(i)
   }
   const shore = action === 'shore',
     floor = (x, z) =>
       shore && grade ? -1.22 * Math.sin(Math.PI * Math.min(1, Math.max(0, z / 9.6))) ** 2 : grade * z
   let lift = 0,
     slip = 0,
+    chin = Infinity,
     belly = Infinity,
     low = Infinity,
     peak = 0,
@@ -56,9 +59,14 @@ function check(action, hz, grade = 0) {
       }
       assert(skin.material.opacity <= lastOpacity)
       assert(!skin.material.transparent && skin.material.depthWrite)
-      assert.equal(skin.customDepthMaterial.opacity,skin.material.opacity)
+      assert.equal(skin.customDepthMaterial.opacity, skin.material.opacity)
       if (t <= 1.28) assert.equal(skin.material.opacity, 1)
       lastOpacity = skin.material.opacity
+      if (t >= 0.8)
+        for (const j of jaw) {
+          const v = vertex(j)
+          chin = Math.min(chin, v.y - floor(v.x, v.z))
+        }
       if (t >= 0.8)
         for (const j of body) {
           const v = vertex(j)
@@ -80,10 +88,12 @@ function check(action, hz, grade = 0) {
     action,
     hz,
     grade,
-    ...[guard.max, slip, peak, headStep, ...(action === 'dead' ? [low, belly] : [])].map((x) => x.toFixed(6)),
+    ...[guard.max, slip, peak, headStep, ...(action === 'dead' ? [low, belly, chin] : [])].map((x) =>
+      x.toFixed(6),
+    ),
   )
   if (action === 'dead') {
-    assert(low >= 0 && belly <= 0.003, '穿地或懸空')
+    assert(low >= 0 && belly <= 0.003 && chin <= 0.003, '穿地或懸空')
     assert(!skin.visible && lastOpacity === 0)
   }
   assert(guard.max <= 1.6 && slip <= 0.01)

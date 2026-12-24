@@ -159,10 +159,43 @@ export function capyMotion(T, g, clips) {
     floatY = 0
   const paddle = new T.Vector3(),
     level = new T.Quaternion()
-  let fade
+  const model = skin.parent,
+    origin = model.position.clone(),
+    bankTilt = new T.Quaternion()
+  let fade,
+    roll = 0,
+    shift = 0,
+    contact = 0
+  function topple(points, t) {
+    const angle = -1.67 * ease((t - 0.13) / 0.64),
+      c = Math.cos(angle),
+      s = Math.sin(angle)
+    let bottom = Infinity
+    for (let i = 0; i < points.length; i += 3) bottom = Math.min(bottom, s * points[i] + c * points[i + 1])
+    shift += (angle - roll) * (contact + bottom) * 0.5
+    contact = bottom
+    roll = angle
+    model.rotation.set(0, 0, angle)
+    model.quaternion.premultiply(bankTilt)
+    model.position.set(shift, 0.00045 / k - bottom, 0).applyQuaternion(bankTilt)
+    g.updateMatrixWorld(true)
+  }
   // action 由狀態機傳入，elapsed 是該動作開始後的秒數。
-  function update(dt, floor = flat, graze = false, water = -Infinity, action = '', elapsed = 0, sourceYaw = 0) {
+  function update(
+    dt,
+    floor = flat,
+    graze = false,
+    water = -Infinity,
+    action = '',
+    elapsed = 0,
+    sourceYaw = 0,
+  ) {
     if (!(dt > 0)) return
+    if (roll || fade) {
+      model.position.copy(origin)
+      model.quaternion.identity()
+      if (action !== 'dead' || elapsed <= 0.13) roll = shift = contact = 0
+    }
     const h = g.rotation.y
     const fresh = x === undefined || dt > 0.15 || Math.hypot(p.x - x, p.z - z) > 0.6 * size
     if (fresh) {
@@ -215,13 +248,17 @@ export function capyMotion(T, g, clips) {
         (heavy ? 1 : 0.46)
       : 0
     const down = upper(dead ? Math.min(elapsed, 0.77) : time % 5, grazeWeight, bend)
-    if(dead&&!fade)fade=dissolve(T,skin)
-    if(fade)fade(dead?1-ease((elapsed-1.28)/.65):1)
+    if (dead && !fade) fade = dissolve(T, skin)
+    if (fade) fade(dead ? 1 - ease((elapsed - 1.28) / 0.65) : 1)
     // 軀幹跟著腳下坡度，足底則各自貼齊落點的切平面。
     slope(floor, p.x, p.z, 0.24 * size)
     if (swim) tilt.slerp(level, swim)
     localTilt.setFromAxisAngle(axis, h)
     root.quaternion.copy(localTilt).invert().multiply(tilt).multiply(localTilt)
+    if (dead) {
+      bankTilt.copy(root.quaternion)
+      root.quaternion.identity()
+    }
     root.position.copy(base)
     root.position.y += base.z * (-2 * root.quaternion.x * root.quaternion.w)
     root.position.y -=
@@ -237,17 +274,18 @@ export function capyMotion(T, g, clips) {
     back.rotation.x = 0.305 * down + 0.025 * weight * beat + 0.055 * gallop * wave
     back.rotation.y = 0.065 * bend
     if (reaction || fall) {
-      root.position.y -= (size / k) * (0.101 * reaction + 0.1938 * fall)
+      root.position.y -= (size / k) * (0.101 * reaction + 0.052 * fall)
       // sourceYaw 是來擊者相對於水豚正前方的角度。重擊先退，再交替補步站穩。
-      const retreat=(heavy?.15:.107)*reaction*size/k
-      root.position.x-=retreat*Math.sin(sourceYaw)
-      root.position.z-=retreat*Math.cos(sourceYaw)
+      const retreat = ((heavy ? 0.15 : 0.107) * reaction * size) / k
+      root.position.x -= retreat * Math.sin(sourceYaw)
+      root.position.z -= retreat * Math.cos(sourceYaw)
       back.rotation.x += 0.12 * reaction + 0.035 * fall
-      back.rotation.y -= .13 * reaction
-      neck.rotateX(-.39 * reaction + 0.38 * fall)
-      neck.rotateY(-.34*reaction)
-      head.rotateY(-.43 * reaction + 0.18 * fall)
-      head.rotateX(0.12 * reaction + 0.2 * fall)
+      back.rotation.y -= 0.13 * reaction
+      neck.rotateX(-0.39 * reaction + 0.27 * fall)
+      neck.rotateY(-0.34 * reaction + 0.54 * fall)
+      head.rotateZ(0.52 * fall)
+      head.rotateY(-0.43 * reaction + 0.2 * fall)
+      head.rotateX(0.12 * reaction + 0.28 * fall)
     }
     const stroke = (dead ? Math.min(elapsed, 0.77) : time) * 8
     if (swim) {
@@ -312,17 +350,26 @@ export function capyMotion(T, g, clips) {
           weight *
           (0.05 + 0.01 * trot + 0.005 * run - 0.003 * gallop) *
           Math.pow(Math.sin(Math.PI * swing), 0.76)
-      if(heavy){
-        const delay=leg.left===leg.front?0:.13
-        const a=T.MathUtils.clamp((elapsed-delay)/.21,0,1)
-        const b=T.MathUtils.clamp((elapsed-.43-delay)/.25,0,1)
-        const step=.134*size*(ease((a-.16)/.68)-ease((b-.16)/.68))
-        foot.x-=step*Math.sin(h+sourceYaw)
-        foot.z-=step*Math.cos(h+sourceYaw)
-        foot.y+=.08*size*(Math.sin(Math.PI*a)+Math.sin(Math.PI*b))
+      if (heavy) {
+        const delay = leg.left === leg.front ? 0 : 0.13
+        const a = T.MathUtils.clamp((elapsed - delay) / 0.21, 0, 1)
+        const b = T.MathUtils.clamp((elapsed - 0.43 - delay) / 0.25, 0, 1)
+        const step = 0.134 * size * (ease((a - 0.16) / 0.68) - ease((b - 0.16) / 0.68))
+        foot.x -= step * Math.sin(h + sourceYaw)
+        foot.z -= step * Math.cos(h + sourceYaw)
+        foot.y += 0.08 * size * (Math.sin(Math.PI * a) + Math.sin(Math.PI * b))
       }
-      if (dead) foot.y += 0.0011 * size
-      const ground = slope(floor, foot.x, foot.z, 0.05 * size)
+      if (dead) {
+        foot.copy(rest).applyAxisAngle(axis, h).add(p)
+        const relax = ease((elapsed - 0.33) / 0.41)
+        foot.y += size * (0.0011 + 0.044 * relax)
+        if (leg.front) {
+          foot.z += size * 0.11 * ease((elapsed - 0.54) / 0.23) * Math.cos(h)
+          foot.x += size * 0.11 * ease((elapsed - 0.54) / 0.23) * Math.sin(h)
+        }
+      }
+      const ground = dead ? level : slope(floor, foot.x, foot.z, 0.05 * size)
+
       if (swim) {
         const phase = stroke + (leg.left === leg.front ? 0 : Math.PI)
         paddle.copy(rest)
@@ -343,7 +390,8 @@ export function capyMotion(T, g, clips) {
       )
     }
     g.updateMatrixWorld(true)
-    settle(heavy?300:120)
+    const points = settle(heavy ? 300 : 120)
+    if (dead) topple(points, elapsed)
     return cycle
   }
   return { update, size }
@@ -533,28 +581,40 @@ function coat(T, skin, k) {
       changed[i] = dirty[i]
     }
     p.needsUpdate = true
+    return pos
   }
 }
 
 // 同一像素的所有面一起捨棄，保留深度寫入。陰影圖套用同一進度。
-function dissolve(T,skin){
- const original=skin.material,m=original.clone(),coverage={value:1}
- skin.material=m
- m.transparent=false
- m.depthWrite=true
- const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,skinning:true})
- skin.customDepthMaterial=depth
- for(const material of [m,depth]){
-  const compile=material===m?original.onBeforeCompile:depth.onBeforeCompile
-  const key=material===m?original.customProgramCacheKey():depth.customProgramCacheKey()
-  material.customProgramCacheKey=()=>key+'-capy-coverage'
-  material.onBeforeCompile=function(shader,renderer){
-   compile.call(this,shader,renderer)
-   const tag='#include <clipping_planes_fragment>'
-   if(!shader.fragmentShader.includes(tag))throw Error('水豚溶解找不到裁切段')
-   shader.uniforms.capyCoverage=coverage
-   shader.fragmentShader='uniform float capyCoverage;\n'+shader.fragmentShader.replace(tag,tag+'\nif(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=capyCoverage)discard;\n')
+function dissolve(T, skin) {
+  const original = skin.material,
+    m = original.clone(),
+    coverage = { value: 1 }
+  skin.material = m
+  m.transparent = false
+  m.depthWrite = true
+  const depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, skinning: true })
+  skin.customDepthMaterial = depth
+  for (const material of [m, depth]) {
+    const compile = material === m ? original.onBeforeCompile : depth.onBeforeCompile
+    const key = material === m ? original.customProgramCacheKey() : depth.customProgramCacheKey()
+    material.customProgramCacheKey = () => key + '-capy-coverage'
+    material.onBeforeCompile = function (shader, renderer) {
+      compile.call(this, shader, renderer)
+      const tag = '#include <clipping_planes_fragment>'
+      if (!shader.fragmentShader.includes(tag)) throw Error('水豚溶解找不到裁切段')
+      shader.uniforms.capyCoverage = coverage
+      shader.fragmentShader =
+        'uniform float capyCoverage;\n' +
+        shader.fragmentShader.replace(
+          tag,
+          tag +
+            '\nif(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=capyCoverage)discard;\n',
+        )
+    }
   }
- }
- return value=>{m.opacity=depth.opacity=coverage.value=value;skin.visible=value>0}
+  return (value) => {
+    m.opacity = depth.opacity = coverage.value = value
+    skin.visible = value > 0
+  }
 }
