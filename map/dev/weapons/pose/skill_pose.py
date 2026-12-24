@@ -320,6 +320,9 @@ def export(src, out, *names):
             A = Actor(src, kind, sex); F = [dict(zip(A.bones, W.astype(float))) for W in np.load(f'{src}/{name}_{sex}.npy')]; assert len(F) == round(dur * FPS) + 1, name
             rows = [local(A, W) for W in F]; q = {b: smooth_quats([r[0][b] for r in rows], 0) for b in parts}; hips = np.array([W['Hips'][:3, 3] for W in F])
             data['clips'].setdefault(name, {})[sex] = {'dur': dur, 'hips': (hips * 1e4).round().astype(int).ravel().tolist(), 'rot': [(q[b] * 1e4).round().astype(int).ravel().tolist() for b in parts]}
+            if name == "GS_SWEEP" and sex == "f":
+                from sweep_clearance import clear_sweep
+                clear_sweep(parts, data["clips"][name][sex])
             D = Depth(A); deep = [(i, v) for i, W in enumerate(F) for v in D(W).values()]; worst = max(deep, key=lambda x: x[1][0], default=(0, (0, '無'))); print(name, sex, len(F), '格　最深', round(worst[1][0] * 1000), 'mm', worst[1][1], '第', worst[0], '格，共', len({i for i, _ in deep}), '格', flush=True)
     Path(out).write_text(json.dumps(data, separators=(',', ':')))
 
