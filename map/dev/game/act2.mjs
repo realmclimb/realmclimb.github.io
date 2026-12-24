@@ -244,30 +244,24 @@ export function wrapRing([t, prof], k, rope) {
   }
   return out.map((v, i) => [v * Math.cos((i * 2 * Math.PI) / n), t * L7.h * k, v * Math.sin((i * 2 * Math.PI) / n)])
 }
-// 第七盞的坡腳疊石：燈座立在陡坡上，下坡那側（東南～西南）石座露在坡外 0.9 公尺高。沿露出的那一側疊兩層石塊、縫裡填土，
-//   從坡面一路接到鐵箍下緣。原燈、斷座共用同一個位置，倒下、斜立、修好都看得到同一圈。
-// 每塊：[方位（北＝0°順時針）, 離燈心, 大小, 高度, 自轉]；高度是石塊中心比坡面（下層）或比座底（上層）高多少
-export const FOOTING = {
-  low: [[92, 1.42, 0.36, -0.19, 0.4], [117, 1.56, 0.43, 0.14, 2.1], [143, 1.66, 0.46, 0.16, 4.0], [170, 1.7, 0.44, 0.18, 1.2], [197, 1.72, 0.47, 0.16, 5.3], [222, 1.6, 0.34, -0.02, 3.1], [251, 1.5, 0.34, 0.06, 0.9], [274, 1.42, 0.34, -0.28, 2.6]],
-  high: [[106, 1.24, 0.34, 1.34, 1.7], [131, 1.3, 0.38, 1.26, 0.2], [157, 1.32, 0.37, 1.24, 3.6], [183, 1.33, 0.39, 1.23, 5.0], [209, 1.36, 0.38, 1.24, 2.4], [235, 1.36, 0.36, 1.24, 4.4], [259, 1.26, 0.34, 1.32, 1.0]],
-  fill: { from: 78, to: 288, r0: 0.95, r1: 1.95, top: 1.56 }, // 填土：從石座頂往外落到坡面
+// 第七盞坡腳的土肩：燈座立在陡坡上，下坡那側石座（座底起 1.0～1.67 m）露在坡外。把坡面抬到鐵箍下緣（座底 +1.76 m，兩個模型的鐵箍都從 +1.70 起），
+//   往外照 2.1 的斜度落回原坡、交界磨圓。原燈、斷座共用同一個位置，倒下、斜立、修好都是同一塊。
+//   外形用原本的地形材質與混色畫（index.html a2Shoulder），這裡只算高度；主角也踩這個高度。
+export const SHOULDER = { top: 1.765, r: 1.3, slope: 2.1, soft: 0.12, reach: 3.2 }
+const soft = (v, k) => (v > 12 * k ? v : k * Math.log(1 + Math.exp(v / k)))
+export function shoulder(ground, base, X, Y) {
+  const g = ground(X, Y), S = SHOULDER, r = Math.hypot(X - L7.at[0], Y - L7.at[1])
+  if (r > S.reach) return g
+  return g + soft(base + S.top - S.slope * soft(r - S.r, S.soft) - g, S.soft)
 }
-// 疊石的擺法。base＝座底高度。回傳 {stones:[{x,y,h,s,rot,tier}], fill:{at:[[X,Y,h]…], across}}
-export function footing(ground, base) {
-  const [cx, cy] = L7.at, q = Math.PI / 180, spot = (b, r) => [cx + Math.sin(b * q) * r, cy + Math.cos(b * q) * r], stones = []
-  for (const tier of ['low', 'high']) for (const [b, r, s, up, rot] of FOOTING[tier]) { const [x, y] = spot(b, r); const h = tier === 'low' ? ground(x, y) + up : base + up
-    // 碰撞：石塊凹凸最多比大小多近三成；壓平在坡面的（up<−0.2）當地面不擋。under＝在倒柱斷口正下方，柱子躺著時由柱身的碰撞負責，人才不會夾在中間
-    stones.push({ x, y, s, rot, tier, h, col: up < -0.2 ? null : { r: s * 1.27, top: Math.max(h + s, ground(x, y) + 0.8) }, under: b > 215 && b < 262 })
-  }
-  const F = FOOTING.fill, N = 30, K = 8, at = []
-  for (let i = 0; i <= N; i++) for (let k = 0; k <= K; k++) {
-    const b = F.from + ((F.to - F.from) * i) / N, u = k / K, [x, y] = spot(b, F.r0 + (F.r1 - F.r0) * u), g = ground(x, y), edge = Math.min(1, i / 4, (N - i) / 4)
-    // 中段高、兩端與外緣收進坡面底下，接縫埋在土裡
-    const top = base + F.top - u * 0.75 + 0.05 * Math.sin(b * 0.31 + u * 7), want = Math.max(g, top) * edge + (g - 0.12) * (1 - edge)
-    at.push([x, y, k === K ? g - 0.15 : want])
-  }
-  return { stones, fill: { at, across: K + 1 } }
-}
+// 坡腳半埋的散石（模型 RK1～3）：[方位（北＝0°順時針）, 離燈心, 大小, 自轉, 第幾種]。中心壓在坡面底下，露出不到一半；避開倒柱與博特
+export const SCREE = [[112, 2.02, 0.42, 0.6, 0], [134, 2.42, 0.3, 2.2, 1], [158, 2.5, 0.46, 4.1, 2], [183, 2.7, 0.27, 1.1, 0], [203, 2.42, 0.36, 5.2, 1]]
+export const screeAt = (ground, base) => SCREE.map(([b, r, s, rot, kind]) => {
+  const q = (b * Math.PI) / 180, x = L7.at[0] + Math.sin(q) * r, y = L7.at[1] + Math.cos(q) * r
+  return { x, y, h: shoulder(ground, base, x, y) - s * 0.12, s, rot, kind }
+})
+// 土肩陡的那一段當牆擋著（人不會半個身體埋在土裡）；偏東放，柱子躺著時斷口旁才走得出來
+export const SHOULDER_COL = { x: 697.7, y: 654.3, r: 1.2 }
 // 棧道 SC2 西段北緣（Y）：柱身、倒下動畫都要在這條線以北
 export const deckEdge = (X) => L7.deck.y0 + (X - 686) * L7.deck.k
 // 倒下柱身的碰撞：沿軸切成約 1.1 m 一段的長方框（半寬＝該段最寬的左右半寬），頂＝該段最高的柱身頂面。

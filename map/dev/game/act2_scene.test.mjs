@@ -235,23 +235,22 @@ test('捆繩繞在木面上：每一圈的繩面都貼著木頭（陷入不到 1
   }
   for (const [a, b] of TIES) assert.ok(a < 24 && b < 24)
 })
-test('第七盞坡腳疊石：每塊都埋進坡面、不懸空，不頂到倒柱與博特；填土面朝上、外緣收進坡裡；常駐，不跟任務狀態走', async () => {
-  const { footing } = await import('./act2.mjs'), html = readFileSync(new URL('index.html', MAP), 'utf8'), g = grounds.實測, F = footing(g, 2.735), f = fallenPose(g), b = bortPin()
-  for (const s of F.stones.filter((s) => s.tier === 'low')) assert.ok(s.h - s.s * 0.6 < g(s.x, s.y) - 0.03, `懸空 ${s.x.toFixed(1)},${s.y.toFixed(1)}`)
-  for (const s of F.stones.filter((s) => s.tier === 'high')) {
-    const under = F.stones.some((q) => q.tier === 'low' && Math.hypot(q.x - s.x, q.y - s.y) < q.s + s.s && q.h + q.s * 0.85 > s.h - s.s * 0.85), buried = s.h - s.s * 0.6 < g(s.x, s.y)
-    const soil = F.fill.at.some((p) => Math.hypot(p[0] - s.x, p[1] - s.y) < 0.2 && p[2] > s.h - s.s * 0.6) // 坐在填土裡
-    assert.ok(under || buried || soil, '上層石塊有下層或坡面托著')
+test('第七盞坡腳土肩：石座全蓋住、鐵箍露得出來；外圍平順收回原坡；散石埋深過半、不懸空，不頂到倒柱與博特', async () => {
+  const { shoulder, SHOULDER, screeAt, SHOULDER_COL } = await import('./act2.mjs'), g = grounds.實測, base = 2.735, f = fallenPose(g), b = bortPin(), at = (r, d) => { const q = (d * Math.PI) / 180, X = 697 + Math.sin(q) * r, Y = 655 + Math.cos(q) * r; return [shoulder(g, base, X, Y), g(X, Y), X, Y] }
+  for (let d = 0; d < 360; d += 5) {
+    // 兩個模型的石座外緣：高 4.24 以下半徑到 1.17、4.40 以下到 1.06（量自 LS1、LP1）
+    assert.ok(at(1.18, d)[0] > 4.3 && at(1.06, d)[0] > 4.41, `石座露出 ${d}`)
+    if (at(1, d)[1] < 4.4) assert.ok(at(1, d)[0] < 4.62, '鐵箍（4.44～4.95）要看得到')
+    for (let r = 0.6; r < SHOULDER.reach; r += 0.05) { const [h, low] = at(r, d); assert.ok(h >= low - 1e-9); const n = at(r + 0.05, d)[0]; assert.ok(Math.abs(n - h) < 0.2, `折角 ${d} ${r.toFixed(2)}`) }
+    const [h, low] = at(SHOULDER.reach - 0.05, d); assert.ok(h - low < 0.03, `外緣沒收回原坡 ${d} ${(h - low).toFixed(3)}`)
   }
-  for (const s of F.stones) {
+  for (const s of screeAt(g, base)) {
+    const top = shoulder(g, base, s.x, s.y); assert.ok(s.h < top, '中心在土裡，露出不到一半'); assert.ok(s.h + s.s * 0.5 > top + 0.05, '看得到')
     assert.ok(Math.hypot(s.x - b.x, s.y - b.y) - s.s > 0.5, '壓到博特')
     const ab = f.b.map((v, k) => v - f.a[k]), t = Math.max(0, Math.min(1, [s.x, s.y, s.h].reduce((n, v, k) => n + (v - f.a[k]) * ab[k], 0) / ab.reduce((n, v) => n + v * v, 0)))
-    assert.ok(Math.hypot(...[s.x, s.y, s.h].map((v, k) => v - f.a[k] - ab[k] * t)) > shaftR(t) + s.s * 0.8, `頂到倒柱 ${s.x.toFixed(2)},${s.y.toFixed(2)}`)
+    assert.ok(Math.hypot(...[s.x, s.y, s.h].map((v, k) => v - f.a[k] - ab[k] * t)) > shaftR(t) + s.s * 0.8, '頂到倒柱')
   }
-  const K = F.fill.across, at = F.fill.at; assert.equal(at.length % K, 0)
-  for (let i = K - 1; i < at.length; i += K) assert.ok(at[i][2] < g(at[i][0], at[i][1]) - 0.1, '外緣要收進坡裡')
-  const mid = Math.floor(at.length / K / 2) * K + 3, u = at[mid + 1].map((v, k) => v - at[mid][k]), v = at[mid + K].map((q, k) => q - at[mid][k])
-  assert.ok(v[0] * u[1] - v[1] * u[0] > 0 && html.includes('ix.push(a,a+K,a+1,a+1,a+K,a+K+1)'), '面朝上')
+  assert.ok(Math.hypot(SHOULDER_COL.x - b.x, SHOULDER_COL.y - b.y) - SHOULDER_COL.r > 0.3)
 })
 // 12-21 驗收：博特受困＝被撞倒、頭朝下坡，小腿壓在倒下柱身底下（柱身底面離地剛好是小腿的厚度），身體其他地方不被柱身蓋住、不穿模
 test('博特受困：小腿在倒下柱身底下、頭朝下坡，柱身底面離地 0.1～0.35 m，身體不穿進柱身', () => {
@@ -572,7 +571,7 @@ test('09 完成那一刻：倒柱模型、繩子、碰撞全部收掉，原燈�
   const LAMPS = html.match(/const LAMPS=(\[\[.*?\]\]);/)[1]
   for (const pick of ['bort', 'lamp']) {
     const obj = () => ({ visible: true, position: { copy() {} }, quaternion: { copy() {} } }), root = () => ({ root: { visible: false } }), gl = [{ visible: false }], lamps = eval(LAMPS)
-    const A2P = { g: obj(), stump: obj(), rope: obj(), slack: obj(), stake: obj(), tie: obj(), fall: {}, held: {}, state: undefined, cols: { stump: { h: 4 }, stake: { h: 2 }, shaft: [{ h: 1 }, { h: 1 }] }, under: [{ h: 3, top: -1e9 }] }
+    const A2P = { g: obj(), stump: obj(), rope: obj(), slack: obj(), stake: obj(), tie: obj(), fall: {}, held: {}, state: undefined, cols: { stump: { h: 4 }, stake: { h: 2 }, shaft: [{ h: 1 }, { h: 1 }] } }
     let view = v('09', 8, { a2Priority: pick }, ALL9.slice(0, 8))
     const ACT1 = { lamps: lamps.map(() => ({ ok: root(), bk: root(), gl })) }, PH = { lamp: lamps.map(([x, y], i) => ({ x, y, gl: i === 6 ? gl : [{ visible: false }] })) }
     const env = { A2P, ACT1, PH, LAMPS: lamps, A2M: A, QST: { view: () => view }, A2S: null, window: {}, a2Lamp7: () => 6, a2RopeTo() {}, burst() {} }
@@ -583,7 +582,6 @@ test('09 完成那一刻：倒柱模型、繩子、碰撞全部收掉，原燈�
     pillar(A.scene(view).pillar)
     for (const k of ['g', 'stump', 'rope', 'slack', 'stake', 'tie']) assert.equal(A2P[k].visible, false, k)
     for (const c of [A2P.cols.stump, A2P.cols.stake, ...A2P.cols.shaft]) assert.ok(c.top < -1e8, '碰撞收掉')
-    assert.equal(A2P.under[0].top, 3, '坡腳疊石照舊擋人')
     assert.ok(ACT1.lamps[6].ok.root.visible && gl[0].visible, pick + ' 原燈放回、亮著')
     assert.equal(PH.lamp[5].gl[0].visible, false, '第六盞照舊不亮')
   }
@@ -680,7 +678,8 @@ async function pillarStage({ step = 2, pick, models, move = () => true, late = f
     THREE, A2M: M, QST: { view: () => view }, window: win, scene: scene3, CB, CINE, P, STEP: 0.6, NPCMIX: [], ACT1: { lamps: late ? [] : [lamp] }, A2E: [697, 655], A2W: [630, 660], CUT: { style: {} }, RSCRUN: false, jv: { x: 0, y: 0 }, gameInput: { reset() { log.reset++ } },
     gridH: grounds.實測, walkTop: grounds.實測, waterAt: () => 0, slopeAt: () => 0, tryMove: (x, y) => move(P, x, y), E: (x, y, z = 0) => new THREE.Vector3(x - 600, z, 550 - y), L: (a, b, t) => a + (b - a) * t, CL: (x, a, b) => Math.min(b, Math.max(a, x)), SS: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, ang: (r) => Math.atan2(Math.sin(r), Math.cos(r)),
     addCol: (c) => cols.push(c), mdl: async (n) => { if (n === 'LS1') tries++; await models(tries); const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, M.L7.h, 0.4), new THREE.MeshBasicMaterial())); g.name = '真'; return g },
-    cine: (x, y, z, d, from) => Object.assign(CINE, { t: 0, dur: d, shot: null, from: from || [0, 0, 0] }), toast: (t) => log.toast.push(t), focusTick() {}, a2T: 0, a2StormOn: false, setTimeout: (f) => f(), a2Actors(list) { for (const s of list) { const a = (scope.A2ACT ?? {})[s.id]; void a } }, A2B: { actor: null, m: null, shown: false }, A2S: null, LAMPV: false, lampsSync() {}, o3: new THREE.Object3D(), GT: { rock: 1 }, Q: {}, rockShape: () => new THREE.IcosahedronGeometry(1, 0), triMat: () => new THREE.MeshBasicMaterial(), console: { log() {}, warn() {} },
+    cine: (x, y, z, d, from) => Object.assign(CINE, { t: 0, dur: d, shot: null, from: from || [0, 0, 0] }), toast: (t) => log.toast.push(t), focusTick() {}, a2T: 0, a2StormOn: false, setTimeout: (f) => f(), a2Actors(list) { for (const s of list) { const a = (scope.A2ACT ?? {})[s.id]; void a } }, A2B: { actor: null, m: null, shown: false }, A2S: null, LAMPV: false, lampsSync() {}, // 地形：3×3 格就夠（格距放大到 600 公尺，四個角數值相同）
+    terrMat: new THREE.MeshBasicMaterial(), soleGround: (x, z) => grounds.實測(x + 600, 550 - z), R: 600, NX: 3, colNat: new Float32Array(27).fill(0.4), AW: new Float32Array(36).fill(0.25), AW2: new Float32Array(18), groundView: { full: null }, colCircle: (x, y, r, top) => cols.push({ x, y, r, top }), console: { log() {}, warn() {} },
   }
   const none = new Proxy(function () {}, { get: (_, k) => (k === Symbol.toPrimitive ? () => 0 : k === 'then' ? undefined : none), apply: () => none, construct: () => none, set: () => true })
   const scope = new Proxy(env, { has: (_, k) => typeof k === 'string', get: (t, k) => (k === Symbol.unscopables ? undefined : k in t ? t[k] : k in globalThis ? globalThis[k] : none), set: (t, k, x) => ((t[k] = x), true) })
@@ -688,7 +687,7 @@ async function pillarStage({ step = 2, pick, models, move = () => true, late = f
   // 博特已在場：只要骨架，不載模型
   const b = M.scene(view).actors.find((a) => a.id === 'bort'); if (b) api.A2ACT.bort = { obj: actor(), mix: {}, spec: null, want: b, pose: b.pose }
   const on = () => { const C = api.A2P.cols; return C ? { 斷座: C.stump.top > 0, 柱身: C.shaft.some((c) => c.top > -1e8), 繩樁: C.stake.top > 0 } : null }
-  return { ...api, M, win, CB, CINE, P, log, on, scene3, cols, addLamp: () => env.ACT1.lamps.push(lamp), get tries() { return tries }, set view(x) { view = x }, get view() { return view },
+  return { ...api, M, win, CB, CINE, P, log, on, scene3, cols, terr: env.terrMat, addLamp: () => env.ACT1.lamps.push(lamp), get tries() { return tries }, set view(x) { view = x }, get view() { return view },
     async run(sec, each) { for (let i = 0; i < Math.round(sec * 60); i++) { if (CINE.t < CINE.dur && !CINE.shot) CINE.t += 1 / 60; api.a2Tick(1 / 60); each?.(i / 60); for (let k = 0; k < 14; k++) await null } } }
 }
 const east = (g) => { g.view = v('09', 3, { a2West: true, a2East: true }, ALL9.slice(0, 8)); g.a2Play({ id: 'a2EastLit', flags: g.view.flags }); g.a2Play({ id: 'a2Storm', flags: g.view.flags }) }
@@ -751,13 +750,16 @@ test('從柱身上走下來掉進斷口和斷座中間：正面推不動就斜�
   Object.assign(g.P, { X: 695.6, Y: 653.98, y: 3.79 }); assert.ok(g.a2Pen(g.P.X, g.P.Y, 4.24) > 0.4, '一開始陷在斷口裡')
   await g.run(1.5); assert.ok(g.a2Pen(g.P.X, g.P.Y, 4.24) < 0.02, `還陷 ${g.a2Pen(g.P.X, g.P.Y, 4.24).toFixed(2)}`); assert.ok(far(g.P.X, g.P.Y) > 1.55)
 })
-test('坡腳疊石：地形和原燈擺好之後才放、只放一次、貼著現場高度；三種狀態都在，只有倒柱躺著時斷口下兩塊改由柱身擋', async () => {
-  const g = await pillarStage({ step: 1, models: async () => {}, late: true }), rocks = () => g.scene3.children.filter((o) => o.name === 'a2Footing')
-  await g.run(1); assert.equal(rocks().length, 0, '原燈還沒擺好就先不放')
-  g.addLamp(); await g.run(1); assert.equal(rocks().length, 4); await g.run(1); assert.equal(rocks().length, 4, '只放一次')
-  const m = rocks().find((o) => o.isInstancedMesh), M4 = m.matrix.clone(); m.getMatrixAt(0, M4); assert.ok(M4.elements[13] > 2.5 && M4.elements[13] < 5.5, `高度 ${M4.elements[13]}`)
-  const block = () => g.A2P.under.filter((c) => c.top > 0).length, n = g.A2P.under.length; assert.equal(n, 4); assert.equal(block(), n)
-  g.view = v('09', 3, { a2West: true, a2East: true }, ALL9.slice(0, 8)); await g.run(1); assert.equal(g.A2P.state, 'fallen'); assert.equal(block(), 0)
-  g.view = v('09', 5, { a2West: true, a2East: true, a2Priority: 'lamp' }, ALL9.slice(0, 8)); await g.run(1); assert.equal(g.A2P.state, 'held'); assert.equal(block(), n)
-  g.view = { quest: null, step: 0, flags: { a2Priority: 'lamp' }, completed: ALL9 }; await g.run(1); assert.equal(g.A2P.state, null); assert.equal(block(), n); assert.equal(rocks().length, 4)
+test('坡腳土肩：地形和原燈擺好之後才放、只放一次、貼著現場高度；用地形同一個材質、面朝上；三種狀態都在；主角踩在上面', async () => {
+  const g = await pillarStage({ step: 1, models: async () => {}, late: true }), all = (n) => g.scene3.children.filter((o) => o.name === n)
+  await g.run(1); assert.equal(all('a2Shoulder').length, 0, '原燈還沒擺好就先不放')
+  g.addLamp(); await g.run(1); assert.equal(all('a2Shoulder').length, 1); await g.run(1); assert.equal(all('a2Shoulder').length, 1, '只放一次'); assert.equal(all('a2Scree').length, 5)
+  const o = all('a2Shoulder')[0], p = o.geometry.attributes.position, n = o.geometry.attributes.normal, ix = o.geometry.index
+  assert.equal(o.material, g.terr, '和地形同一個材質，晴雨日夜才會同色'); for (const k of ['color', 'aw', 'aw2']) assert.equal(o.geometry.attributes[k].count, p.count)
+  for (let i = 0; i < p.count; i++) assert.ok(p.getY(i) > 0.3 && p.getY(i) < 9 && n.getY(i) > 0.2)
+   const V = (i) => [p.getX(i), p.getY(i), p.getZ(i)]
+  for (let i = 0; i < ix.count; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => V(ix.getX(i + k))), y = (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]); assert.ok(y > 0, '面朝上') }
+  assert.ok(g.a2Floor(697, 653.6) > grounds.實測(697, 653.6) + 0.4, '踩在土肩上，不陷進去'); assert.equal(g.a2Floor(697, 648), -Infinity)
+  for (const [step, f, st] of [[3, {}, 'fallen'], [5, { a2Priority: 'lamp' }, 'held']]) { g.view = v('09', step, { a2West: true, a2East: true, ...f }, ALL9.slice(0, 8)); await g.run(1); assert.equal(g.A2P.state, st); assert.ok(all('a2Shoulder')[0].visible) }
+  g.view = { quest: null, step: 0, flags: { a2Priority: 'lamp' }, completed: ALL9 }; await g.run(1); assert.equal(g.A2P.state, null); assert.equal(all('a2Shoulder').length, 1)
 })
