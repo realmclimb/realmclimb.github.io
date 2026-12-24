@@ -25,6 +25,8 @@ class Flesh:
             if m['name'] == 'Mesh_0':
                 nm = [N(x) for x in m['bones']]; top = [nm[k] for k in si[np.arange(len(si)), w.argmax(1)]]; tag = np.array([PARTS.index('hand' + n[0] if 'Hand' in n else 'arm' + n[0] if n.endswith('Arm') else 'leg' if any(x in n for x in ('Leg', 'Foot', 'Toe')) else 'trunk') for n in top]); t = tag[e[5]]
                 s.tag = i32(np.where(t[:, 1] == t[:, 2], t[:, 1], t[:, 0])); s.body = e
+                if 'open' not in m: raise SystemExit('錄影檔還沒有真正的手，先跑 node palms.mjs ' + f'{src}/{name}.json.gz')
+                o = np.array(m['open'], float).reshape(-1, 3) @ b[:3, :3].T + b[:3, 3]; h = np.array(m['hand']); s.hands = [(j, (o[j] - v[j]).astype(np.float32)) for j in (np.where(h == 1)[0], np.where(h == 2)[0])]; s.bind = {x: unit(np.linalg.inv(M4(i))) for x, i in zip(nm, m['inv'])}
             else: s.soft.append(('披肩', e))
         part = lambda m: ((np.c_[np.array(m['pos'], float).reshape(-1, 3), np.ones(len(m['pos']) // 3)] @ M4(m['local']).T)[:, :3], i32(np.array(m['idx']).reshape(-1, 3))); s.head = [part(m) for m in d['meshes'] if 'Head' in (m.get('parent') or '')]; s.gun = {}
         for m in d['meshes']:
@@ -35,6 +37,17 @@ class Flesh:
             p = np.concatenate(out); _, i = np.unique((p / .008).round().astype(int), axis=0, return_index=True); s.gun[k] = (f32(v), i32(t), f32(p[i]))
         g = s.gun.get(('shield', 'shieldStrap')); s.flat = g and (f32(g[0] * [1, 1, FOLD]), g[1], f32(g[2] * [1, 1, FOLD]))
     def bend(s, e, W): A = f32((W[e[3]] @ e[4])[:, :3].reshape(-1, 12)); o = np.empty((len(e[0]), 3), np.float32); LIB.skin(len(o), ptr(e[0]), ptr(e[1]), ptr(e[2]), ptr(A), ptr(o)); return o
+    def fist(s, W, close):
+        """這一格真正的手：指骨照握緊程度彎、頂點在張開與握緊之間（weapon_trial.mjs 的 hands、weapon_grip.mjs 的 articulate 同一套算式）"""
+        W = W.copy(); at = {b: i for i, b in enumerate(names)}; v = s.body[0].copy()
+        for side, sg, c, (j, d) in (('Left', 1, close[0], s.hands[0]), ('Right', -1, close[1], s.hands[1])):
+            v[j, :3] += (1 - c) * d; z = s.bind[side + 'Hand'][:3, 2]; W[at[side + 'Hand']] = unit(W[at[side + 'Hand']])
+            for f in ('Index', 'Middle', 'Ring', 'Pinky', 'Thumb'):
+                up = side + 'Hand'
+                for k in range(3):
+                    n = f'{side}Hand{f}{k + 1}'; ax = np.linalg.inv(s.bind[n])[:3, :3] @ z * -sg; ax /= np.linalg.norm(ax); a = c * (.33 if f == 'Thumb' else (.88, 1.02, .77)[k]); K = np.array(((0, -ax[2], ax[1]), (ax[2], 0, -ax[0]), (-ax[1], ax[0], 0))); r = np.eye(4); r[:3, :3] = np.eye(3) + np.sin(a) * K + (1 - np.cos(a)) * K @ K
+                    W[at[n]] = W[at[up]] @ np.linalg.inv(s.bind[up]) @ s.bind[n] @ r; up = n
+        return W, (v, *s.body[1:])
 OK = {'shieldStrap': {'armL', 'handL'}}      # 前臂本來就穿過盾帶
 PALM = np.array([.046, .084, -.017]); AXIS = {'bow': 1}; REACH = .075; THICK = .062
 def palm_zone(i, g, nm, m, W, S, grab):
@@ -57,7 +70,7 @@ SAME = {'U_Block': 'Sword_Block', 'MH_IDLE': 'Sword_Idle', 'MH_IDLE0': 'Idle', '
 key = lambda i: 'draw' if 0 < tags[i][3] < 1 else ('up:' if tags[i][3] else 'dn:') + SAME.get(tags[i][1], tags[i][1])
 row = lambda i: int((info.get('rows') or {}).get(key(i), 0) * (tags[i][3] if key(i) == 'draw' else min(1, tags[i][2])))
 def frame(i):
-    W = R[i, :nb * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); K = R[i, nb * 16:(nb + ng) * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); vis = R[i, -2]; up = tags[i][3]; out = []; B = F.bend(F.body, W); soft = [('頭', move(v, W[H]), t) for v, t in F.head] + [(k, F.bend(e, W), e[5]) for k, e in F.soft]
+    W = R[i, :nb * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); K = R[i, nb * 16:(nb + ng) * 16].reshape(-1, 4, 4).transpose(0, 2, 1).astype(float); vis = R[i, -2]; up = tags[i][3]; out = []; W, flesh = F.fist(W, R[i, (nb + ng) * 16:][:2]); B = F.bend(flesh, W); soft = [('頭', move(v, W[H]), t) for v, t in F.head] + [(k, F.bend(e, W), e[5]) for k, e in F.soft]
     for (g, nm), gun in F.gun.items():
         if nm == 'shieldStrap' and up < 1: gun = F.flat      # 掛著、拔收時皮件壓平（weapon_strap.mjs 的 FOLD）
         j = gear.index(g); m = K[j]; grab = hand[j] and 0 < up < 1 and abs(up - 11 / 30) < .12; zone = palm_zone(i, g, nm, m, W, gun[2], grab); inv = np.linalg.inv(m)

@@ -83,6 +83,7 @@ node --test ../../test/hero/great_sword.test.mjs
 - 讓開量在換動作時接著延續：`weapon_hold.mjs` 的 `handover()` 先從交接差距扣掉它，不扣會疊兩次。每格最多比上一格多轉 `SPURT`。
 - 背著的武器用 `rack()` 傾斜讓頭、讓腳：上端碰頭就繞下端轉，下端碰腳就繞上端轉；不要整組平移，會飄離背後。跑步的掛法寫在 `dn:MH_RUN`。
 - `cross.mjs` 的輸出檔名不帶 `.json` 時，改寫成 `touch.py` 讀得懂的格式；`MORE=1` 多十種起點，`PAIRS=一刀收招→MH_SPIN,…` 只跑指定的組。
+- 查手與武器之前先跑 `node palms.mjs 錄影目錄/shm.json.gz …`：把遊戲裡張開、握緊兩份手的頂點存進錄影檔，`touch.py` 照每格的握緊程度算出真正的手。沒跑會停下來。（錄影檔的手只有錄下那一刻的形狀、指骨也沒彎，拿來量握柄整套會多出 0.9 公分的假穿插。）
 - 三款法杖都要查：`parts.mjs … st STA｜ST2｜ST3`。STA 是 meshopt 壓縮檔，沒解開會讀成空模型，查出來永遠零穿插。
 
 ## 切換測試

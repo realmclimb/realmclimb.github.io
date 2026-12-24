@@ -18,7 +18,7 @@ export function look(x, grade) {
   return { kind: valid(kind), grade: valid(kind) === 'st' ? staffGrade(tail === undefined ? grade : tail === '' ? 0 : +tail) : 0 }
 }
 
-function hands(T, root, bones, sex, kind, body) {
+export function hands(T, root, bones, sex, kind, body) { // 匯出給 pose/palms.mjs：檢查用的手和遊戲同一雙
   const make = fingers(T, { root, bones, sex })
   return ['Left', 'Right'].map((side, j) => {
     const hand = make(side, j ? -1 : 1)

@@ -24,7 +24,8 @@ class Model:
             p = np.array(m['pos'], float).reshape(-1, 3); c = np.clip(np.array(m['col'], float).reshape(-1, 3), 0, None); t = np.array(m['idx'], np.int32).reshape(-1, 3)
             if 'si' in m:
                 b = M4(m['bind']); p = p @ b[:3, :3].T + b[:3, 3]; B = [N(x) for x in m['bones']]; W0 = [unit(np.linalg.inv(M4(i))) for i in m['inv']]; self.skin.append((p, c, t, np.array(m['si']).reshape(-1, 4), np.array(m['sw'], float).reshape(-1, 4), B, [np.linalg.inv(x) for x in W0]))
-                if m['name'] == 'Mesh_0': self.bind = dict(zip(B, W0))
+                if m['name'] == 'Mesh_0':
+                    self.bind = dict(zip(B, W0)); h = np.array(m.get('hand', [])); o = np.array(m.get('open', []), float).reshape(-1, 3) @ b[:3, :3].T + b[:3, 3]; self.hands = [(j, p[j].copy(), o[j]) for j in (np.where(h == 1)[0], np.where(h == 2)[0])] if len(h) else []; self.flesh = p
             else: self.rigid.append((p, c, t, m['parent'], M4(m['local']), m['name']))
     def build(self, W, gear, extra=()):
         """回傳 (頂點, 顏色, 三角面)"""
@@ -44,6 +45,7 @@ class Model:
     def fist(self, W, close):
         """手指照遊戲的握法彎起來：與 weapon_grip.mjs 的 articulate 完全相同（綁定姿勢 × 彎曲），圖上看到的就是遊戲裡的手"""
         W = dict(W)
+        for (j, shut, o), c in zip(getattr(self, 'hands', []), close): self.flesh[j] = o + c * (shut - o)      # 頂點也照握緊程度，和 weapon_trial.mjs 一樣
         for side, s, c in (('Left', 1, close[0]), ('Right', -1, close[1])):
             hb = self.bind[side + 'Hand']; W[side + 'Hand'] = unit(W[side + 'Hand'])
             for f in ('Index', 'Middle', 'Ring', 'Pinky', 'Thumb'):
