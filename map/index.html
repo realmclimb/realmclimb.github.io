@@ -11254,6 +11254,20 @@ const a2PillarModels=()=>Promise.all(A2PN.map(async n=>{const c=(await mdl(n)).c
 function a2PillarSimple(){const H=A2M.L7.h,wood=new THREE.MeshLambertMaterial({color:0x8a4a22}),stone=new THREE.MeshLambertMaterial({color:0x8d857b}),iron=new THREE.MeshLambertMaterial({color:0x3a3634});
  const cyl=(r0,r1,h,y,m)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r0,r1,h,14),m);o.position.y=y;o.castShadow=o.receiveShadow=true;return o},of=(...l)=>{const g=new THREE.Group();g.add(...l);return g};
  return A2PN.map(n=>n[1]==='S'?of(cyl(.5,.56,.68,.34,stone),cyl(.29,.32,H-.68,.68+(H-.68)/2,wood)):n[1]==='F'?of(cyl(.16,.16,H,H/2,wood),cyl(.2,.2,.1,H*.44,iron),cyl(.22,.22,.12,H-.06,iron)):of(cyl(.36,.33,H,H/2,wood)))}
+// 第七盞的纜繩：兩股一轉、股面寬、溝只壓到六成亮，細纖維順著股走，和柱身模型上的繩圈像同一條。n＝沿繩長重複幾次
+let a2RopeTex=null
+function a2RopeMat(n){
+ if(!a2RopeTex){
+  const N=128,c=document.createElement('canvas');c.width=c.height=N;const g=c.getContext('2d'),im=g.createImageData(N,N)
+  for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+   const u=(x+y)/N*2,k=Math.floor(u)%2,s=u%1,round=Math.sin(Math.PI*s),fibre=Math.sin((x-y)/N*Math.PI*2*9+k*1.9+Math.sin(s*5)*1.3)
+   const v=(.6+.4*Math.pow(round,.7))*(.96+.04*fibre+.05*(hash2(x,y)-.5)),i=(y*N+x)*4
+   im.data[i]=255*v;im.data[i+1]=226*Math.pow(v,1.12);im.data[i+2]=190*Math.pow(v,1.3);im.data[i+3]=255
+  }
+  g.putImageData(im,0,0);a2RopeTex=new THREE.CanvasTexture(c);a2RopeTex.wrapS=a2RopeTex.wrapT=THREE.RepeatWrapping;a2RopeTex.anisotropy=4
+ }
+ const t=a2RopeTex.clone();t.needsUpdate=true;t.repeat.set(n,1);return new THREE.MeshLambertMaterial({map:t})
+}
 function a2PillarMake([s0,s1,f0,f1,k0,k1]){const M=A2M,L7=M.L7,i=a2Lamp7(),L=i!=null&&i>=0?ACT1.lamps[i]:null;
  // 簡化外形換成真模型：先收掉舊的
  if(A2P.g){a2Cols(null);for(const o of[A2P.stump,A2P.g,A2P.stake,A2P.rope,A2P.slack,A2P.tie])scene.remove(o)}
@@ -11274,8 +11288,8 @@ function a2PillarMake([s0,s1,f0,f1,k0,k1]){const M=A2M,L7=M.L7,i=a2Lamp7(),L=i!=
  const pp=M.postPose(gridH,hd.rope),stake=new THREE.Group();stake.add(fit(k0,k1,L7.post.k));stake.position.copy(E(L7.anchor[0],L7.anchor[1],pp.base));stake.rotation.y=pp.rot;stake.visible=false;scene.add(stake);
  const ck={x:L7.anchor[0],y:L7.anchor[1],r:L7.post.r,top:ON,circle:1,h:pp.top};addCol(ck);
  // 纜繩（麻繩色圓管）：拉住＝從柱身上段到綁結，微微下垂；倒下＝從綁結鬆垂在地上（每 0.4 m 貼地取一點），繞過斷座接到柱身
- //   和攀繩同一套絞股紋，顏色對齊柱身模型上的繩圈（米白），粗細也接近
- const mats2=new Map(),rmat=l=>{const n=Math.max(1,Math.round(l/.3));if(!mats2.has(n)){const m=ropeMat(n*.3);m.map.encoding=THREE.LinearEncoding;m.color.setRGB(1.08,1.12,1.36);mats2.set(n,m)}return mats2.get(n)};
+ //   股紋、顏色照柱身模型（Meshy）上那圈米白粗繩：股寬、溝淺、暖色
+ const mats2=new Map(),rmat=l=>{const n=Math.max(1,Math.round(l/.5));if(!mats2.has(n))mats2.set(n,a2RopeMat(n));return mats2.get(n)};
  const cable=(curve,n,r,k,shut=false)=>{const m=new THREE.Mesh(new THREE.TubeGeometry(curve,n,r,k,shut),rmat(curve.getLength()));m.castShadow=m.receiveShadow=true;return m};
  const tube=(pts,n,k=6)=>{const m=cable(new THREE.CatmullRomCurve3(pts),n,.05,k);m.visible=false;scene.add(m);return m};
  const p0=a2V(hd.rope),p1=a2V(pp.knot),mid=p0.clone().lerp(p1,.5);mid.y-=Math.min(.25,p0.distanceTo(p1)*.015);const rope=tube([p0,mid,p1],12);
