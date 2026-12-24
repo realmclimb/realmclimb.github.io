@@ -412,25 +412,26 @@ export function bossMotion(T, m, skin) {
       M = c.moves?.[c.mv],
       dead = c.st === 'dead'
     const attack = M && (c.st === 'wind' || c.st === 'strike' || c.st === 'recover')
-    const travel = Math.hypot(priorX - m.X, priorY - m.Y)
+    const viewPose = cat && m.fixedVel && m.lynxPrev && m.lynxView && !dead ? m.lynxView : m
+    const travel = Math.hypot(priorX - viewPose.X, priorY - viewPose.Y)
     const reset = fresh || discontinuous || dt > 0.1 || travel > 1.4
     const reverse =
-      ((priorX - m.X) * Math.sin(m.head) + (priorY - m.Y) * Math.cos(m.head)) / Math.max(0.001, dt)
-    const side = ((m.X - priorX) * Math.cos(m.head) - (m.Y - priorY) * Math.sin(m.head)) / Math.max(0.001, dt)
+      ((priorX - viewPose.X) * Math.sin(viewPose.head) + (priorY - viewPose.Y) * Math.cos(viewPose.head)) / Math.max(0.001, dt)
+    const side = ((viewPose.X - priorX) * Math.cos(viewPose.head) - (viewPose.Y - priorY) * Math.sin(viewPose.head)) / Math.max(0.001, dt)
     const land =
       cat &&
       attack &&
       c.mv === 'tiger_pounce' &&
       (c.st === 'recover' || (c.st === 'strike' && c.t >= M.strike - 0.093))
-    priorX = m.X
-    priorY = m.Y
+    priorX = viewPose.X
+    priorY = viewPose.Y
     if (cat) localHip.copy(hips.position)
     skin.geometry = view
     for (let i = 0; i < joints.length; i++) joints[i].raw.copy(joints[i].b.quaternion)
     const gap = clearance(floor)
     const speedM = reset ? 0 : travel / Math.max(0.001, dt)
-    const yaw = m.head - lastYaw
-    lastYaw = m.head
+    const yaw = viewPose.head - lastYaw
+    lastYaw = viewPose.head
     if (reset) {
       drive = look = 0
       brake = 1

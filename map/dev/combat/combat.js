@@ -3777,13 +3777,18 @@ function cbMobBody(m,dt){
    c.lynxCarry=Math.max(0,ticks-n)
    if(!n&&c.capW&&heroGapAt(m,P.X,P.Y)<0)bodyFix(m,dt)
    for(let i=0;i<n;i++){
+    // 僅記錄最後一步的起點，供繪製時補間。戰鬥、地形與連線仍讀 m。
+    if(i===n-1){
+     const p=m.lynxPrev||(m.lynxPrev={})
+     p.X=m.X;p.Y=m.Y;p.y=m.y;p.head=m.head;p.lift=c.lift||0
+    }
     if(c.lynxTurn===packTurn)c.lynxGap-=1/60
     if(!cbMob(m,1/60)){m.fixedVel=false;m.bfOk=false;c.lynxCarry=0;return false}
     bodyFix(m,dt/n);mobVel(m,1/60)
    }
    return true
   }
-  c.lynxCarry=0
+  c.lynxCarry=0;m.lynxPrev=null
  }
  const r=cbMob(m,dt);if(r)bodyFix(m,dt);else m.bfOk=false;return r
 }
