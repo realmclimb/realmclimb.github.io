@@ -53,7 +53,7 @@ def solid(origin,A,B,C,width,depth,length,kind,bevel=0):
             a=start+j*n+k
             b=start+j*n+(k+1)%n
             lower,upper=levels[j][0],levels[j+1][0]
-            edge=1.53 if (bevel and k%2 or len(levels)>2 and j!=1) else 1
+            edge=1.38 if (bevel and k%2 or len(levels)>2 and j!=1) else 1
             face([a,b,b+n,a+n],[(0,lower),(1,lower),(1,upper),(0,upper)],k//2 if bevel else k,edge)
     for top in (0,1):
         order=list(range(n)) if top else list(reversed(range(n)))
@@ -101,7 +101,7 @@ def plinth(base,extra):
             lo,hi=(235,168,76,40,16)[j:j+2]
             patch([rings[j][k],rings[j][q],rings[j+1][q],rings[j+1][k]],
                   [(774,v+lo),(928,v+lo),(928,v+hi),(774,v+hi)],
-                  (.54,.89,1.02,.98)[j]*rng.uniform(.85,1.08))
+                  (.82,.95,1.02,.98)[j]*rng.uniform(.85,1.08))
     patch(rings[-1],[(852+x*250,84-y*250) for x,y in corners],.94)
     return h
 
@@ -166,7 +166,7 @@ for lod in range(3):
             if not pair or center.x<510.3:
                 base=foot+X*(.12 if pair else 0)
                 extra=.24 if pair else 0
-                rise=plinth(base,extra)-.020
+                rise=plinth(base-Z*.03,extra)-.050
                 stone_index+=1
             solid(foot+Z*rise,X,Y,Z,w,d,h-rise,'wood',.026 if lod<2 else 0)
             if lod<2:joint(high,Y,-X,Z,w)

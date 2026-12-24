@@ -23,13 +23,10 @@ def paint(path):
             d=np.hypot((x-cx)/(22*r),(y-cy)/(56*r))
             u-=.87*(x-cx)*np.exp(-d*d*.43)
             knots.append((cx,cy,r))
-    grain=field(19,7)*13+field(42,5)*6+field(91,17)*3
+    grain=field(24,14)*10+field(42,25)*4+field(91,41)*3
     grain=grain[y,np.clip(u.astype(int),0,w-1)]
-    grain+=np.round(grain/10)*4+field(16,14)*4
+    grain+=np.round(grain/9)*4+field(13,11)*7
     a[:]=[129,71,43]+grain[:,:,None]*[1.15,.89,.58]
-    for k in range(4):
-        edge=np.abs(np.arange(192)-95.5)
-        a[:,192*k:192*k+192]+=np.clip((edge-74)*4,0,60)[None,:,None]*[1,1,.75]
     stone=field(26,55)*10+field(94,160)*4+field(9,14)*7
     # 每塊石面 256 列，苔斑隨土線起伏。
     grit=field(76,114)*5+field(230,320)*3
@@ -52,6 +49,29 @@ def paint(path):
     a[218:298,937:1023]+=spot[:,:,None]*163
     img=Image.fromarray(np.clip(a,0,255).astype('uint8'))
     draw=ImageDraw.Draw(img,'RGBA')
+    # 各柱面分五段落筆，縮短明暗延續距離，不在正面畫縱向亮邊。
+    brush=random.Random(139)
+    for face in range(4):
+        offset=face*192
+        for j in range(5):
+            y0=j*410+brush.randrange(45,139)
+            for _ in range(18):
+                x0=offset+brush.randint(22,166)
+                y1=y0+brush.randint(-165,234)
+                r=brush.randint(7,25)
+                l=brush.randint(45,290)
+                skew=brush.randint(-14,14)
+                poly=[(x0,y1),(x0+r,y1+l*.22),(x0+r+skew,y1+l*.7),
+                      (x0+skew,y1+l),(x0-r+skew,y1+l*.82),(x0-r,y1+l*.25)]
+                col=brush.choice([(218,136,75,35),(63,22,10,49),(211,107,51,37)])
+                draw.polygon([(max(offset+4,min(offset+187,u)),v) for u,v in poly],col)
+            x0=offset+brush.randint(14,98)
+            for _ in range(5):
+                x1=x0+brush.randint(0,24)
+                t=y0+brush.randint(0,27)
+                pts=[(x1,t),(x1+17,t+2),(x1+brush.randint(28,61),t-3)]
+                draw.line(pts,(73,31,16,110),3)
+                draw.line([(u,v+3) for u,v in pts],(235,154,88,104),2)
     for _ in range(54):
         cx,cy=rng.randint(944,1012),rng.randint(16,192)
         r=rng.randint(2,9)
