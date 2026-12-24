@@ -3456,7 +3456,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  // 已掛群體控制的水豚不進入一般索敵追擊。死亡、硬直與遠端插值仍走共用流程。
  if(m.sp==='capy'&&m.capy?.state&&c.st!=='stag'){
   const a=m.capy.state
-  c.lx=a.limit||0;c.ly=+(a.phase==='alert')
+  c.lx=a.limit||0;c.ly=+(a.phase==='alert')+(c.herdInside?2:0)
   c.st=a.st;c.t=a.t;c.agg=['wind','strike','recover'].includes(c.st)
   if(c.st==='recover')c.rec=c.moves[a.mv].recover
   if(c.capW===undefined)capMeasure(m,c)

@@ -558,7 +558,10 @@ export function createMobSync(room, world) {
     c.lx = r[11]
     c.ly = r[12]
     // 水豚不飛撲。沿用兩個落點欄傳實際衝刺長與警戒姿勢。
-    if (m.sp === 'capy') c.phase = c.ly === 1 ? 'alert' : ''
+    if (m.sp === 'capy') {
+      c.phase = c.ly & 1 ? 'alert' : ''
+      c.herdInside = !!(c.ly & 2)
+    }
     c.lift = r[13]
     c.cd = r[14]
     c.rec = r[15]

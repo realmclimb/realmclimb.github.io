@@ -361,6 +361,16 @@ export function capyHerd(world, random = Math.random) {
       }
       if (['rest', 'walk', 'return'].includes(a.phase)) group.push(a)
     }
+    // 四隻共用主控。跟隨時保留快照的剩餘冷卻，換手不能把原地的玩家當成新來者。
+    // 先經過上面的血量更新及舊動作清理，接手後的新傷害仍可立刻驚動整群。
+    if (members[0]?.m.net?.follow) {
+      const source = members.find(({ m }) => m.net?.seen && m.cb?.st !== 'dead')
+      if (source) {
+        cooldown = source.m.cb.cd
+        inside = source.m.cb.herdInside || cooldown > 0
+      }
+      return
+    }
     // 玩家站在河灘上不動不會讓回巢者循環受驚。離開後再進入、貼身或受擊才重啟。
     if (!within) inside = false
     if (player && (hurt || ((pressed || (close && !inside)) && cooldown <= 0)) && group.length) {
@@ -371,6 +381,10 @@ export function capyHerd(world, random = Math.random) {
     for (const a of members) {
       const { m } = a
       if (!active(m)) continue
+      if (m.net && m.cb) {
+        m.cb.cd = Math.max(0, cooldown)
+        m.cb.herdInside = inside
+      }
       if (m.cb?.st === 'stag' && a.phase !== 'delay') {
         if (a.phase === 'strike' || a.phase === 'wind') {
           world.hide(a)

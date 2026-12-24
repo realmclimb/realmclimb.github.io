@@ -51,7 +51,17 @@ for (const c of [a, b]) {
   assert(c.MOBS.every((m) => m.net.follow === (c === b)))
   assert(c.MOBS.every((m) => m.capy.state.phase === (c === a ? 'delay' : 'rest')))
 }
+// 下一份快照同步已觸發的冷卻，原地等候的玩家接手不應再觸發一次。
+a.sync.tick(0.1)
+b.sync.tick(0.1)
+b.herd.step(0.03, null)
+assert(b.MOBS.every((m) => m.cb.cd > 4))
 peers.delete('a')
 b.sync.tick(0.1)
 assert(b.MOBS.every((m) => !m.net.follow))
+for (let i = 0; i < 180; i++) b.herd.step(1 / 30, null)
+assert(b.MOBS.every((m) => m.capy.state.phase === 'rest'))
+b.MOBS[0].cb.hp--
+b.herd.step(0.03, null)
+assert(b.MOBS.every((m) => m.capy.state.phase === 'delay'))
 console.log('四隻同主控、非戰鬥遠客觸發、跟隨端不決策、離線換手通過')
