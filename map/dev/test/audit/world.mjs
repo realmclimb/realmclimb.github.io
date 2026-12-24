@@ -77,7 +77,7 @@ async function cliffPlans(lib){
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
   get tide(){return tide},onBridgeEntry,MCOFF,MCPORCH,PIN,PINC,PINR,pin:colPin,pinHit,P,PR,CELL,ROPES,WALK,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,bridgeBars,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
   A17PH,gateView:()=>{if(typeof gateEndLOD==="function")gateEndLOD()},
-   gateTurn(R,m,h){const old=WOLFMOD;try{WOLFMOD={R};return navTurnClear(m,m.X,m.Y,m.head,h,m.y,0,0,true)}finally{WOLFMOD=old}},tryMove,walkSlide,jam,heroFloor,GATE_RAIL:typeof GATE_RAIL==='undefined'?null:GATE_RAIL,tideTo(t){tide=t},   // 主角真的移動函式與潮位：實走檢查用
+   gateTurn(R,m,h){const old=WOLFMOD;try{WOLFMOD={R};return navTurnClear(m,m.X,m.Y,m.head,h,m.y,0,0,true)}finally{WOLFMOD=old}},tryMove,tryMoveSwept,walkSlide,jam,heroFall,heroFree,heroSealed,solidHit,FREE:HFREE,JV0,heroFloor,GATE_RAIL:typeof GATE_RAIL==='undefined'?null:GATE_RAIL,tideTo(t){tide=t},   // 主角真的移動函式與潮位：實走檢查用
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},
   get LEN(){return {walk:WALK.length}}}
 })()}`
