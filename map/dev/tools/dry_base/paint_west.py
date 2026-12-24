@@ -100,10 +100,13 @@ def bake(k):
     rgb=(mid*.31+lit*.69)*(1+value[:,:,None])
     rgb+=np.maximum(value,0)[:,:,None]*(lit-dark)*.41
     # 連續圓筆隨壓力收放，筆心和兩側共用軸線。筆色強度降三成。
-    width=28+6*np.sin(.014*X+k)+4*np.cos(.024*X-2*k)
+    width=28+8*np.sin(.014*X+k)+5*np.cos(.024*X-2*k)
     upper=clip((170-Y)/60)*clip((edge-27)/30)
     stroke=clip(1-((edge-77)/width)**2)**2*upper
     rgb+=stroke[:,:,None]*.70*(.43+.045*np.sin(.011*X+k))[:,:,None]*[174,145,104]
+    # 烘焙倒角與遊戲打光會疊加，筆峰先收掉高光，避免成片過曝。
+    shoulder=upper*clip(1-((edge-77)/(width+15))**2)
+    rgb*=1-.16*shoulder[:,:,None]
     rgb*=1-.26*clip((64-edge)/47)[:,:,None]
     origin=(k%2*W,k//2*H)
     color.paste(Image.fromarray(np.clip(rgb,0,255).astype('uint8')),origin)
