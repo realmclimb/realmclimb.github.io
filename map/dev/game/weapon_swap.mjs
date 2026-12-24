@@ -91,8 +91,8 @@ export const SWAP = 0.35, MID = 0.16
 export const BACK = 0.05, REST = 0.06
 /* 拿武器時手伸去哪裡。同一個地方停一下轉個腕就好 */
 const PLACE = { sw: 1, gs: 1, st: 1, tw: 2, bo: 3 }
-/* 雙刀掛在後腰：手放開後往身側多退一點再換，往肩後伸時前臂才不會掃過剛出現在背上的那把。弓在左後，同理 */
-const AWAY = { tw: 0.22, bo: 0.16 }
+/* 雙刀掛在後腰：手放開後往身側多退一點再換，往肩後伸時前臂才不會掃過剛出現在背上的那把。弓在左後、法杖在右肩後，同理（數字是逐格量穿身試出來的） */
+const AWAY = { tw: 0.22, bo: 0.33, st: 0.15 }
 const restOf = (a, b) => (PLACE[a] === PLACE[b] ? 0.035 : REST)
 /* 出招命中之後過了收招的一半，就可以換 */
 export const recovering = (a) => !!a?.done && a.t >= a.hit + (a.dur - a.hit) * 0.5
