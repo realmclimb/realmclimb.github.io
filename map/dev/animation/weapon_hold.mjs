@@ -18,7 +18,7 @@ export const SHAPE = {
   bow: [...LIMB.flatMap(([y, z, r]) => [[0, y, z, r], [0, -y, z, r], [0, y, z, r + 0.03, 2], [0, -y, z, r + 0.03, 2]]), ...span(0, 0.38, 6, (z) => [0.038 + 0.1 * z, 0.076 + 0.05 * z, z, 0.02])], // 弓臂、搭在弦上的箭
 }
 const THIGH = 0.098, CALF = 0.09, WAIST = 0.125, SKULL = 0.23, SLEEVE = 0.055, BOOT = 0.112, BAG = 0.068, EDGE = 0.035, PELVIS = 0.115, CHEST = 0.135, FIST = 0.072, SOFT = 0.03, NAPE = 0.235, CROWN = 0.29, ASIDE = 0.8, HASTE = 12, RELAX = 3, PUSH = 260, GAIN = 24, AHEAD = 0.05, NUDGE = 4 // 大腿、小腿、腰、頭、左前臂、靴、骨盆、胸的半徑（公尺）、最多轉開幾弧度、讓開與收回每秒最多幾弧度、加速度、追趕快慢
-const LEAVE = 0.09 // 伸手去握、剛放開握柄時，手往手背讓開幾公尺
+const STEER = 0.12, LEAVE = 0.13, AWAY = [[0.3, 0.36], [0.26, 0.355]] // 拔收時手去握、放開：往手背讓開幾公尺（法杖、劍）、讓開到拔收的第幾成為止
 const TAIL = -0.566, GRASP = 0.23, PLANT = [0.25, 0.58] // 杖尾、拄杖時掌心在杖上的位置；走路時杖尾著地的時段（plan_st.py 的 planted）
 // 哪些東西要讓開哪個部位（用半徑認部位）
 const touches = (r, name) => (r === WAIST ? /arrow|staff|sword|shield/ : r === FIST ? /shield|bow/ : r === PELVIS ? /sword|bow|staff|arrow/ : r === CHEST ? /staff|sword|arrow|shield/ : r === SKULL ? /staff|sword|bow|shield/ : r === SLEEVE ? /arrow|sword/ : r === BOOT ? /sword|bow|staff/ : /./).test(name)
@@ -365,12 +365,12 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       const off = legs.length && clear(dt, k, key === 'draw' && !away ? grabbed : -1, u)
       api.probe?.(arms, 1)
       // 拔收：靠近、離開握柄時手往手背那側讓開，手指從外面包上去，不會從柄裡掃過
-      const part = key === 'draw' ? T.MathUtils.smoothstep(u, 0.17, 0.25) * (1 - T.MathUtils.smoothstep(u, 0.31, 0.352)) : 0
-      if (part) for (const [i, side] of [[0, 1], [4, -1]]) if (clip.hand.includes(side > 0 ? 'L' : 'R')) {
-        pt.set(side * 0.046, 0.084, -0.017); hit.copy(pt).add(E.set(-side * (clip.both ? 0.16 : LEAVE) * (side > 0 ? 0.5 : 1) * part, 0, 0)).applyMatrix4(arms[i + 3].matrixWorld); reach(i, pt, hit, 1)
+      const near1 = key === 'draw' ? T.MathUtils.smoothstep(u, 0.12, 0.24) : 0, part = near1 * (1 - T.MathUtils.smoothstep(u, ...AWAY[clip.both ? 1 : 0]))
+      if (near1 && u < 0.366) for (const [i, side] of [[0, 1], [4, -1]]) if (clip.hand.includes(side > 0 ? 'L' : 'R')) { // 手還張著時柄在指根前方，越握緊越滑進虎口（和左手握杖同一條路）
+        pt.set(side * 0.046, 0.084, -0.017); hit.copy(pt).add(E.set(-side * (clip.both ? STEER : LEAVE) * (side > 0 ? 0.5 : 1) * part, side < 0 ? -slot(Math.max(0.3, close[1])) * near1 : 0, 0)).applyMatrix4(arms[i + 3].matrixWorld); reach(i, pt, hit, 1)
       }
       if (clip.both) plant(key, u, dt, k >= 1)
-      const by = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || by || part > 0
+      const by = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || by || near1 > 0
       fresh = false
       return moved
     },
