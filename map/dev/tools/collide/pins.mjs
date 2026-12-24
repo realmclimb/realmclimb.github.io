@@ -27,6 +27,7 @@ export function touch(near, x, y, h, R = .4, lo = KNEE, hi = 1.7) {
     let m = 9, zs = [], at = null, pos = 0, neg = 0
     P.forEach((a, i) => { const b = P[(i + 1) % P.length], ex = b[0] - a[0], ey = b[1] - a[1], l = ex * ex + ey * ey, u = l ? Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / l)) : .5, q = [a[0] + ex * u, a[1] + ey * u, a[2] + (b[2] - a[2]) * u], d = Math.hypot(q[0] - x, q[1] - y), c = ex * (y - a[1]) - ey * (x - a[0]); if (c > 1e-12) pos++; else if (c < -1e-12) neg++; if (d < m - .001) { m = d; zs = [q[2]]; at = q } else if (d < m + .001) zs.push(q[2]) })
     if (!(pos && neg) && pos + neg) { m = 0; at = [x, y]; zs = P.map(a => a[2]) }
+    if (!at) continue   // 壞掉的三角面
     const z = (Math.min(...zs) + Math.max(...zs)) / 2; if (!best || m < best[0] - .003 || m < best[0] + .003 && Math.abs(z - (z0 + z1) / 2) < Math.abs(best[3] - (z0 + z1) / 2)) best = [m, at[0], at[1], z, who[t]]
   }
   return best

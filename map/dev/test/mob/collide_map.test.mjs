@@ -43,7 +43,7 @@ test('民居門廊：從街上直走進得去、站得住、走得出來', { ski
   const { open } = await import('../../tools/collide/solid.mjs'), R = await import('../../tools/collide/reach.mjs')
   const w = await open({ map, models: path.join(map, 'm') }), fail = [], seen = new Set(), n = {}; w.WALKERS.length = 0
   // 模型內座標：起點與門前要站的位置，左右各偏一點都要走得進去
-  const DOOR = { A21A: [[4.8, 1.9]], A21B: [[5.4, 3.3]], A21C: [[4.6, 2.8]], A16: [[5.2, 1.9], [-5.6, -1.8]] }
+  const DOOR = { A21A: [[4.8, 1.9]], A21B: [[5.4, 3.3]], A21C: [[4.6, 2.8]], A16: [[5.2, 1.9]] }
   for (const list of w.COLS.values()) for (const c of list) {
     if (!c.mesh || seen.has(c)) continue
     seen.add(c); const k = w.FOOT.find(f => Math.abs(f.X - c.X) + Math.abs(f.Y - c.Y) < .01)?.asset; if (!DOOR[k]) continue
@@ -56,7 +56,19 @@ test('民居門廊：從街上直走進得去、站得住、走得出來', { ski
       else { const p = w.P, h = p.y, X = p.X, Y = p.Y; let ok = false; for (let t = 0; t < 180 && !ok; t++) { const dx = a[0] - p.X, dy = a[1] - p.Y, d = Math.hypot(dx, dy), y = p.y; ok = d < .3; w.walkSlide(dx / d * .084, dy / d * .084, 1 / 60); R.settle(w, y) } if (!ok) fail.push(`${k} (${X.toFixed(1)},${Y.toFixed(1)},${h.toFixed(1)}) 出不來`) }
     }
   }
+  // 藥草屋靠大街那面是關著的木門，只能站在門前石階上，不能穿過門板走進屋裡
+  for (const x of [517.6, 518, 518.4]) { walk(w, R, [x, 204.4], [x, 208]); assert.ok(w.P.Y < 206.4, `從 ${x} 穿過藥草屋關著的門，走到 ${w.P.Y.toFixed(2)}`) }
   for (const k in DOOR) assert.ok(n[k] >= 3, `${k} 沒量到 ${n[k]}`)
+  assert.deepEqual(fail, [])
+})
+test('A21A 民居：從側前方斜著走上台階，每一棟都進得去、不穿欄杆', { skip }, async () => {
+  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { walk } = await import('../../tools/collide/walks.mjs'), w = await open({ map, models: path.join(map, 'm') }), fail = []; w.WALKERS.length = 0
+  // v0.19.1 進得去、改寬碰撞後一度進不去的斜線
+  for (const s of [[543.53, 181.3, 540.9, 183.12], [499.32, 278.04, 501.2, 280.63], [498.22, 303.04, 500.11, 305.63], [542.4, 305.49, 539.69, 307.2], [555.67, 305.11, 553.07, 306.97], [524.15, 265.55, 525.89, 268.23], [584.16, 283.73, 586.87, 282.03], [584.49, 271.75, 587.02, 269.8], [615.42, 252.45, 613.77, 255.19]]) {
+    const N = new Near(await collect(w, { box: [s[0] - 6, s[1] - 6, s[0] + 6, s[1] + 6] })); let deep = 0
+    if (!walk(w, [s[0], s[1], w.gridH(s[0], s[1]), s[2], s[3]], { each: P => { deep = Math.max(deep, .35 - N.dist(P.X, P.Y, P.y, .35, .62, 1.7)) } })[0]) fail.push(`(${s}) 進不去`)
+    if (deep > .08) fail.push(`(${s}) 陷入 ${(deep * 100).toFixed(1)} 公分`)
+  }
   assert.deepEqual(fail, [])
 })
 test('惠斯崖、界門谷：岩殼後面走不進去，崖頂和崖腳照樣站得住', { skip }, async () => {

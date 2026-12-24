@@ -23,7 +23,7 @@ export function resample(L, step = STEP) { const o = []; let need = 0; for (let 
 // 界門谷西側鋪開的山徑（cliff.mjs 岩塊讓開兩側 2.6 公尺的那條）
 export const VALLEY = [[868.6, 1004], [842, 984], [836, 975], [831, 967], [820, 958]]
 // 民居門廊：模型內座標，[門前要站的位置, 街上的起點距離]
-export const DOORS = { A21A: [[0, 1.9, 3.2]], A21B: [[0, 3.3, 2.4]], A21C: [[.1, 2.8, 2]], A16: [[0, 1.9, 3.5], [0, -1.8, 3.5]], A14: [[1, 2.9, 2]], A07: [[0, 4.8, 2.4]] }
+export const DOORS = { A21A: [[0, 1.9, 3.2]], A21B: [[0, 3.3, 2.4]], A21C: [[.1, 2.8, 2]], A16: [[0, 1.9, 3.5]], A14: [[1, 2.9, 2]], A07: [[0, 4.8, 2.4]] }
 export const ANGLES = [['正面', 0], ['左斜', .6], ['右斜', -.6]]
 
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
