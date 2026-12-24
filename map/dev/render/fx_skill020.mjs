@@ -47,7 +47,7 @@ void main(){
   float gone=smoothstep(t*1.35-.34,t*1.35,tear*.62+.42*u),live=pow(1.-t,1.05);
   vec3 c=mix(deep,body,smoothstep(.10,.95,.45*u+.75*silk-.20*t));c=mix(c,hot,clamp(lip*(1.-.45*thin)+head*(.30+.45*silk)+pow(u,9.)*(1.-t)*.25,0.,1.));
   float strand=smoothstep(.50,.80,noise(vec2((u+.34*(noise(vec2(arc*.85,seed+5.))-.5))*15.+seed*3.,arc*.55)))*smoothstep(.0,.25,u)*(1.-smoothstep(.75,1.,u))*smoothstep(.18+.42*t,.50+.42*t,noise(vec2(arc*1.7+seed,u*6.))); // 餘光是幾縷斷續的絲，不是一條正圓的線
-  float a=power*live*lead*gone*cut*clamp(mix(sheet*(.46+.80*silk)+lip+head*.42,strand*1.1+lip*.35,thin),0.,1.);
+  float a=power*live*lead*gone*cut*clamp(mix(sheet*(.46+.80*silk)+lip+head*.42,strand*1.1+lip*.30*smoothstep(.45,.75,noise(vec2(arc*1.3,seed+1.))),thin),0.,1.);
   if(wall>.5){ // 風牆：由草面往上散掉的斜絲，上下都沒有邊線
     float lean=noise(vec2(u*7.+arc*2.2+seed,arc*1.1)),gust=smoothstep(.34,.86,.55*lean+.45*silk+.12*u);
     a=power*live*lead*gust*smoothstep(.02+.5*t,.75,u+.35*(lean-.5))*(1.-smoothstep(.72,1.,u))*(.55+.45*tear);c=mix(body,hot,.25*gust);
@@ -416,7 +416,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     const S = swept, d = a.arc - b.arc, per = [4, 8, 9.5, 13, 17][tier], bits = [2.5, 6, 7, 11, 18][tier]
     for (S.dust += d * per; S.dust >= 1; S.dust--) {
       const az = a.az - rand() * d, r = 2.15 + 0.95 * rand(), s = Math.sin(az), c = Math.cos(az), v = 3.0 + 2.6 * rand(), x = here.x + s * r, z = here.z + c * r
-      late.push({ t: 0.015 + 0.03 * rand(), f: () => puff(x, height(x, z) + 0.30, z, s * v + c * 1.3, 0.12 + 0.35 * rand(), c * v - s * 1.3, 0.24 + 0.18 * rand(), 0.50 + 0.45 * rand(), 0.62 + 0.20 * rand()) })
+      late.push({ t: 0.015 + 0.03 * rand(), f: () => puff(x, height(x, z) + 0.30, z, s * v + c * 1.3, 0.12 + 0.35 * rand(), c * v - s * 1.3, 0.24 + 0.18 * rand(), 0.50 + 0.45 * rand(), 0.44 + 0.18 * rand()) })
     }
     for (S.spark += d * bits; S.spark >= 1; S.spark--) {
       const az = a.az - rand() * d, r = a.r - 0.55 * rand() * rand(), s = Math.sin(az), c = Math.cos(az), v = 3 + 4.5 * rand(), w = 0.8 + 2.2 * rand()
@@ -457,7 +457,8 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     if (gone || !LOOK[c?.id]) return false
     lightNow(); group.visible = true
     if (at) { here.copy(at); facing = dir || 0 }
-    if (name === 'start') { cast = c; chopped = tipped = false; if (c.id === 'gsCrag' && at) survey(at, dir); const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } needRocks(); if (c.id !== 'twCross') sound('raise', c.id === 'gsCrag' ? 1 : 0.7); if (c.id === 'gsSweep') { swept.on = false; swept.scar = null; if (at) ring(at); lamp = { t: 0, spin: true, at: V().copy(here), col: C(0xa48cff), k: 0, far: 7.5, life: 1.2 }; haze = { t: 0, spin: true, a: V(), b: V(), k: 0, wide: 0.6, life: 1.4, up: 0 } } }
+    if (name === 'start') { cast = c; pu.tint.value.setHex(c.id === 'gsSweep' ? 0x9c9484 : 0xf2cf86); // 橫掃的塵繞一整圈，亮黃會像著火，改成灰土色
+      chopped = tipped = false; if (c.id === 'gsCrag' && at) survey(at, dir); const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } needRocks(); if (c.id !== 'twCross') sound('raise', c.id === 'gsCrag' ? 1 : 0.7); if (c.id === 'gsSweep') { swept.on = false; swept.scar = null; if (at) ring(at); lamp = { t: 0, spin: true, at: V().copy(here), col: C(0xa48cff), k: 0, far: 7.5, life: 1.2 }; haze = { t: 0, spin: true, a: V(), b: V(), k: 0, wide: 0.6, life: 1.4, up: 0 } } }
     else if (name === 'swing') { if (c.id === 'gsCrag') { crag(at, dir); sound('impact', 1) } else if (c.id === 'gsSweep') { sound('gust', 1); shake(0.09, Math.sin(dir), Math.cos(dir)); busy = Math.max(busy, 1) } else { slash(data, at, dir); sound('cut', 1, data ? 1.1 : 0.98) } }
     else if (name === 'end') { cast = null; for (const q of trails) q.on = false }
     return true
