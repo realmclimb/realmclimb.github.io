@@ -1634,6 +1634,27 @@ function crocBiteHit(m,M,dx,dy){
  return Math.abs(x)<z*Math.tan(M.arc+.12)&&Math.hypot(x,z)<M.r+m.cb.body*.5+.35-M.mouth
 }
 // 只量出生水道。北面乾地也可能距艾柏河不到 12 m，不能因此跨岸續追。
+// 被貼住時先等半拍，再朝遠離玩家的方向挪出轉頭空間。每步仍查岸線、水深與碰撞。
+function crocBackStep(m,d,face,dt){
+ const c=m.cb,M=c.moves.croc_snap
+ const gap=Math.max(M.mouth+.12,c.capF+c.capW+HERO_R)
+ if(d>=gap+.35||d>=M.mouth+.08&&Math.abs(ang(face-m.head))<.08){
+  c.closeT=0
+  return false
+ }
+ c.closeT=(c.closeT||0)+dt
+ m.v1=0
+ if(c.closeT>=.6){
+  const step=Math.min(1.55*dt,gap+.35-d)
+  for(const offset of [0,.6,-.6,1.2,-1.2,1.6,-1.6]){
+   const a=face+offset
+   if(mobSweep(m,m.X-Math.sin(a)*step,m.Y-Math.cos(a)*step))break
+  }
+ }
+ if(!tryAimTurn(m,m.head+turnStep(m,ang(face-m.head),7,dt)))m.wv=0
+ locoAnim(m)
+ return true
+}
 function crocBank(m,x,y){
  // 初次依巢點選最近的河道，之後固定，與河流名稱及陣列順序無關。
  const r=m.crocRiver??=RIV.reduce((a,b)=>near(a.P,m.hx,m.hy).d<=near(b.P,m.hx,m.hy).d?a:b)
@@ -3321,6 +3342,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   if(c.leash?c.st!=='roam':deep||(c.agg||c.st!=='roam')&&(offBank||c.st==='roam'&&d>=c.aggro)){
    leashHome(m);c.warnT=0;c.man=c.manNext=null;c.slip=0;m.v1=0
   }
+  if(c.st!=='chase'||c.leash)c.closeT=0
   if(c.leash)c.agg=false
   // 漲潮淹過腳下時仍能游回岸邊。只有脫戰回巢可跨深水。
   m.wade=c.returning?2:SW_OUT
@@ -3411,6 +3433,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   const paired=motion&&!focus?.remote&&motion.pack.member(m)
   const mine=paired?motion.pack.ready(m):packReady(m,focus)
   c.waitT=focus?.remote?0:(c.waitT||0)+dt
+  if(m.sp==='croc'&&mine&&crocBackStep(m,d,face,dt))return true
   if(!mine){c.searchT=0;c.guard=false;c.jam=0;c.aimKey=null}
   // 夾在攤位、箱子中間要回頭，前後挪了一秒還轉不過去：找一條先退出來的路，走出一公尺才恢復直追
   if(c.pinT>1&&c.pinT<4&&chaser(m)&&!c.force?.length){navFollow(m,A.X,A.Y,dt,false,!c.route);navMove(m,dt,c.speed);locoAnim(m);return true}

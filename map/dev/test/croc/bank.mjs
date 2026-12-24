@@ -56,7 +56,7 @@ const code = [
   part('function cbMobBody(', '\n'),
   part('function tryMove(nx,ny,near)', '\n}\n') + '\n}',
   'function tick(dt){PACK_T-=dt;packPick();navTick()}',
-  'return {cbMobBody,tryMove,mobInit,cbMob,sharedStrike,fitWarning,crocBiteHit,crocBank,mobFree,tick,MOBCB,chooseMove}',
+  'return {crocBackStep,cbMobBody,tryMove,mobInit,cbMob,sharedStrike,fitWarning,crocBiteHit,crocBank,mobFree,tick,MOBCB,chooseMove}',
 ].join('\n')
 function world(s) {
   const [sp, X, Y, , rad, extraId, , lv] = s
@@ -154,7 +154,7 @@ function world(s) {
       assert(api.crocBank(m, m.X, m.Y) <= 5)
     }
   }
-  return { m, c, hits, P, run, ...api }
+  return { m, c, hits, P, run, env, ...api }
 }
 for (const s of banks) {
   const { m, c, P, run, crocBank } = world(s)
@@ -368,24 +368,46 @@ for (const s of banks) {
 
 // 每格用玩家正式移動與野獸身體校正，持續往中心擠，包含尾側起始重疊。
 const results = []
-for (const s of banks) for (const side of [-1, 1, 0]) {
-  const { m, P, c, hits, tick, tryMove, cbMobBody } = world(s)
-  terrain.depth(m.X, m.Y, 'mid')
-  m.o = true
-  Object.assign(P, { X: m.X + side, Y: m.Y - (side ? 0 : 1), onG: true })
-  let attacks = 0
-  for (let i = 0; i < 900; i++) {
-    const dx = m.X - P.X, dy = m.Y - P.Y, d = Math.hypot(dx, dy)
-    P.y = gridH(P.X, P.Y)
-    if (d > .9) tryMove(P.X + dx * .06 / d, P.Y + dy * .06 / d)
-    const prev = c.st
-    cbMobBody(m, 1 / 30)
-    tick(1 / 30)
-    m.y = gridH(m.X, m.Y)
-    m.va = m.v1 || 0
-    if (prev !== 'wind' && c.st === 'wind' && c.mv === 'croc_snap') attacks++
+for (const s of banks)
+  for (const side of [-1, 1, 0]) {
+    const { m, P, c, hits, tick, tryMove, cbMobBody } = world(s)
+    terrain.depth(m.X, m.Y, 'mid')
+    m.o = true
+    // 正式待機骨架非尾骨界線 F=1.484、W=.493、B=.118，依 capMeasure 換算。
+    Object.assign(c, { capW: 0.543, capF: 1.021, capB: 0.083 })
+    Object.assign(P, { X: m.X + side, Y: m.Y - (side ? 0 : 1), onG: true })
+    let attacks = 0
+    for (let i = 0; i < 900; i++) {
+      const dx = m.X - P.X,
+        dy = m.Y - P.Y,
+        d = Math.hypot(dx, dy)
+      P.y = gridH(P.X, P.Y)
+      if (d > 0.9) tryMove(P.X + (dx * 0.06) / d, P.Y + (dy * 0.06) / d)
+      const prev = c.st
+      cbMobBody(m, 1 / 30)
+      tick(1 / 30)
+      m.y = gridH(m.X, m.Y)
+      m.va = m.v1 || 0
+      if (prev !== 'wind' && c.st === 'wind' && c.mv === 'croc_snap') attacks++
+    }
+    console.log(s[5], ['左', '右', '後'][side === 0 ? 2 : side < 0 ? 0 : 1], attacks, hits.length, c.st)
+    results.push(attacks >= 5 && hits.includes('croc_snap'))
   }
-  console.log(s[5], ['左','右','後'][side === 0 ? 2 : side < 0 ? 0 : 1], attacks, hits.length,c.st)
-  results.push(attacks >= 5 && hits.includes('croc_snap'))
-}
 assert(results.every(Boolean))
+// 右側被貼，正左方設岩壁或深水。直退必須被拒，仍能沿邊側移。
+for (const wall of ['rock', 'deep']) {
+  const { m, c, P, env, crocBackStep } = world(banks[0])
+  terrain.depth(m.X, m.Y, 'mid')
+  c.agg = true
+  c.st = 'chase'
+  c.closeT = 0.6
+  P.X = m.X + 1
+  P.Y = m.Y
+  const limit = m.X - 0.01
+  let blocked = 0
+  const barrier = (x) => x < limit && ++blocked > 0
+  if (wall === 'rock') env.blocked = barrier
+  else env.waterAt = (x, y) => (barrier(x) ? gridH(x, y) + 2 : waterAt(x, y))
+  crocBackStep(m, 1, Math.PI / 2, 1 / 30)
+  assert(blocked > 0 && m.X >= limit && Math.abs(m.Y - m.hy) > 0.04, wall)
+}
