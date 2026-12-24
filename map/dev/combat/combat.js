@@ -1678,6 +1678,8 @@ function capyWorld(moves){
   strike(a,P,x,y){
    const m=view(a),M=m.cb.moves[a.mv]
    const hit=M.dash?capySweepHit(m,M,P,x,y):crocBiteHit(m,M,P.X-m.X,P.Y-m.Y)
+   // 多人時受驚來源與被掃到的人可能不同，每端只結算自己。
+   if(m.net){sharedStrike(m,M,x,y,false);return m.net.tested===m.net.attack}
    if(hit&&a.m.cb){m.cb.hitDone=true;mobHits(m,M)}
    return hit
   }
@@ -1696,6 +1698,8 @@ function crocBank(m,x,y){
  return n.d-L(r.P[n.i][3],r.P[n.i+1][3],n.t)/2
 }
 function mobFree(x,y,m,h,cur,near){
+ if(m?.capySpawn&&onWalkway(x,y,.9)&&!onWalkway(m.X,m.Y,.9))return false
+ if(m?.capySpawn&&Math.hypot(x-700,y-510)<25&&Math.hypot(x-700,y-510)<Math.hypot(m.X-700,m.Y-510))return false
  if(m?.sp==='croc'){
   const gap=crocBank(m,x,y)
   if(gap>5&&gap>=crocBank(m,m.X,m.Y))return false
@@ -3340,7 +3344,9 @@ function chooseMove(m,d,A=P,probe=false){
  c.aimKey=n?moveOptions[Math.floor(Math.random()*n)]:null
  return c.aimKey
 }
-function placeTel(m,k){const c=m.cb,M=c.moves[k],T=c.tel[k];T.visible=true;if(T.userData.warn){fitWarning(m,T,M);return}if(M.shape==='leap'){T.position.copy(E(c.lx,c.ly,gridH(c.lx,c.ly)))}else{T.position.copy(E(m.X,m.Y,gridH(m.X,m.Y)));T.rotation.y=Math.PI-m.head-(M.dir||0)}}
+function placeTel(m,k){const c=m.cb,M=c.moves[k],T=c.tel[k];T.visible=true;if(T.userData.warn){fitWarning(m,T,M)
+ if(m.capy&&m.net?.follow&&M.dash)T.material.uniforms.endZ.value=c.lx+.6*c.body+.9
+ return}if(M.shape==='leap'){T.position.copy(E(c.lx,c.ly,gridH(c.lx,c.ly)))}else{T.position.copy(E(m.X,m.Y,gridH(m.X,m.Y)));T.rotation.y=Math.PI-m.head-(M.dir||0)}}
 // 共用 chase 網路狀態，但膽小的鹿只在被逼近時反擊。逃跑中被圍住先找斜向出口。
 // 12-21 受驚的岩羊（c.flee）也走這條逃跑路線，只是不後蹬、不角頂（岩羊的反擊只給被打的那隻，見 cbMob）。
 const FLEE_ANGLES=[0,.5,-.5,1,-1,1.6,-1.6,2.3,-2.3]
@@ -3435,13 +3441,14 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   const fall=c.fall||1.19;
   if(skillFX&&c.t<fall&&c.t+dt>=fall)skillFX.feedback('fall',_hp.set(m.X-600,m.y,550-m.Y));
   // 12-17 製作人：「生成速度加快一點」→ 重生 30 秒改 18 秒（仍要玩家離出生點 25 m 以上，不會在眼前冒出來）
-  c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}if(c.herd)c.flee=false;c.st='roam';c.hp=c.max;c.agg=false;c.pz=null;
+  // 固定出生點仍被同伴占用時稍等，避免重生到橋上或同伴身上。
+  const occupied=m.capySpawn&&c.t>=(window.RC_DEV?5.9:17.9)&&MOBS.some(o=>o!==m&&!o.hide&&o.cb?.st!=='dead'&&Math.hypot(o.X-m.capySpawn.X,o.Y-m.capySpawn.Y)<1.76)
+  c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!occupied&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}if(c.herd)c.flee=false;c.st='roam';c.hp=c.max;c.agg=false;c.pz=null;
    // 保留舊群的重生方式，僅新增編號要尋找可站立點。
    if(m.sp==='croc'){m.X=m.hx;m.Y=m.hy;c.returning=c.leash=c.heal=false;c.route=null}
    else if(m.capySpawn){
     const {X,Y}=m.capySpawn
     m.X=X;m.Y=Y
-    if(!mobFree(X,Y,m,m.head)) [m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad)
    }
    else if(m.extraId!=null||gait3(c))[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
@@ -3449,6 +3456,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  // 已掛群體控制的水豚不進入一般索敵追擊。死亡、硬直與遠端插值仍走共用流程。
  if(m.sp==='capy'&&m.capy?.state&&c.st!=='stag'){
   const a=m.capy.state
+  c.lx=a.limit||0;c.ly=+(a.phase==='alert')
   c.st=a.st;c.t=a.t;c.agg=['wind','strike','recover'].includes(c.st)
   if(c.st==='recover')c.rec=c.moves[a.mv].recover
   if(c.capW===undefined)capMeasure(m,c)
@@ -3715,6 +3723,12 @@ function sharedStrike(m,M,x,y,final){
 }
 function sharedAdopt(m){
  const c=m.cb;c.waitT=0;m.st='idle';m.t=.3;m.v1=0;
+ if(m.capy){
+  // 換手時取消未完成的衝撞，不重複命中，也不佔狼群出手名額。
+  hideTel(m)
+  if(c.st!=='dead'&&c.st!=='stag'){c.st='roam';c.agg=false}
+  return
+ }
  if(c.st==='wind'||c.st==='strike'||c.st==='recover'){
   // #257 Astra：灰狼進入收招時已把出手名額交出去（packHandoff），接手主控時不要再替收招中的狼搶回名額
   if(!c.timid&&!(m.sp==='wolf'&&c.st==='recover'))takePack(m,m.net.target(m));c.hitDone=m.net.tested===m.net.attack;c.lstop=0

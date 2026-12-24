@@ -316,6 +316,23 @@ export function capyHerd(world, random = Math.random) {
   }
   function step(dt, player) {
     if (!(dt > 0)) return
+    // 主控選離任何存活成員最近的玩家。跟隨端完全交給快照。
+    const players = members[0]?.m.net?.herdPlayers
+    if (players) {
+      let best = Infinity
+      player = null
+      for (const { m } of members) {
+        if (!active(m)) continue
+        for (const p of players) {
+          if (p.safe) continue
+          const d = dist(m, p)
+          if (d < best) {
+            best = d
+            player = p
+          }
+        }
+      }
+    }
     cooldown -= dt
     alertGap -= dt
     launchGap -= dt
