@@ -14,7 +14,7 @@ function world(w,ground,x,y,h=ground){
    ';({P,tryMove,heroFloor,ceiling:typeof deckCeiling==="function"?deckCeiling:null})'
  return runInNewContext(code,{
    P,WALK:[w],PLAZA:[],CELL:8,COLS:new Map(),gridH:()=>ground,L:(a,b,t)=>a+(b-a)*t,
-   PR:.35,STEP:.6,BODY:1.55,HEAD:1.75,MAXRISE:1,SW_D:1.078,waterAt:()=>-1,
+   PR:.35,STEP:.6,BODY:1.55,HEAD:1.75,CLEAR:1.69,MAXRISE:1,SW_D:1.078,waterAt:()=>-1,
    window:{},blocked:()=>false,treeBlocked:()=>false,mobBlockHero:()=>false
  })
 }
@@ -31,10 +31,10 @@ test('燈房東坡側面不能走進板身，兩端仍可沿坡連走',()=>{
 test('斜向棧道含板厚，橋下淨高足夠才可穿過，跳起不能穿板',()=>{
  const c=Math.SQRT1_2
  const deck={...east,x:40,y:40,c,s:c,ta:12,tb:12}
- for(const [feet,ok] of [[10,false],[9.8,false],[9.7,true],[11.5,true]]){
+ for(const [feet,ok] of [[10,false],[9.8,true],[11.5,true]]){
    const w=world(deck,feet,40-2.23*c,40+2.23*c)
    assert.equal(w.tryMove(40-2.15*c,40+2.15*c),ok)
-   if(feet===9.7)assert.equal(w.ceiling(40,40,feet),11.5)
+   if(feet===9.8)assert.equal(w.ceiling(40,40,feet),11.5)
  }
 })
 test('游泳貼岸可上原本可登的碼頭，頭頂有低板時不可鑽入',()=>{

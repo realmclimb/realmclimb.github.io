@@ -1551,7 +1551,7 @@ function well(x,y,rot,top){colCircle(x,y,.95,top-1.6);colBox(x,y,rot,1.02,.3,top
 function solidBoxes(){for(const k in SOLID)for(let q=SOLID[k],i=0;i<q.length;i+=7){const a=q[i+2]/1000;addCol({x:q[i]/100,y:q[i+1]/100,c:Math.cos(a),s:Math.sin(a),hl:q[i+3]/100,hw:q[i+4]/100,top:q[i+5]/100,bot:q[i+6]===null?undefined:q[i+6]/100,soft:/^LOG|^D95|^SPOT|^CL[A-D]/.test(k),site:k})}}
 const PR=.35;
 // 12-10 v5：模型碰撞＝離線烤好的「俯視格子 × 實心高度區段」（tools/colgrid.py），可以擋牆、踩台階、從屋簷下走過
-const STEP=.6,BODY=1.55,HEAD=1.75;
+const STEP=.6,BODY=1.55,HEAD=1.75,CLEAR=1.69;   // CLEAR：板底、橋底淨空，1.7 公尺剛好走得過
 function mcolAt(c,X,Y){const dx=X-c.X,dz=-(Y-c.Y);const lx=(dx*c.cr-dz*c.sr)/c.k,lz=(dx*c.sr+dz*c.cr)/c.k;
  const u=lx/c.sx+.5,v=lz/c.sz+.5;if(u<0||v<0||u>=1||v>=1)return null;const g=c.g,i=Math.floor(u*g.nx),j=Math.floor(v*g.nz);return (j*g.nx+i)*g.K*2}
 function mcolBlocks(c,X,Y,y){const o=mcolAt(c,X,Y);if(o===null)return false;const d=c.g.d,f=c.sy*c.ky/255;
@@ -1561,10 +1561,12 @@ function mcolTop(c,X,Y,cur,g){const o=mcolAt(c,X,Y);if(o===null)return g;const d
 const MCOFF=[[.4,0],[-.4,0],[0,.4],[0,-.4],[.285,.285],[-.285,.285],[.285,-.285],[-.285,-.285]];   // 身體一圈八個點，多留 5 公分補格子的誤差（12-24 原本四點、28 公分，斜角會插進牆裡）
 // 門廊比街上窄，用同一圈會站不進去、上階梯要對得很準（12-24 製作人：窄門廊要能站）。只有身體中心在下面這幾塊時縮小一圈，牆邊和街上照舊
 const MCPORCH=Array.from({length:16},(_,i)=>[.28*Math.cos(i*Math.PI/8),.28*Math.sin(i*Math.PI/8)]);   // 28 公分，取十六點，欄杆細柱才不會從兩點中間穿過
-const PORCH={A16:[-2.7,-4.4,2.7,-.4,-2.7,.2,2.7,4.2],A21A:[-2.7,1,2.8,3.4],A21B:[-2.3,2.7,2.5,4.2],A21C:[-1.5,2.2,1.7,3.4],A14:[-3.5,2,3.7,3.8]};   // 模型中心起算的公尺：左、後、右、前
+const PORCH={A16:[-2.7,-4.4,2.7,-.4,-2.7,.2,2.7,4.2],A21A:[-2.7,1,2.8,4.5],A21B:[-2.3,2.7,2.5,4.2],A21C:[-1.5,2.2,1.7,3.4],A14:[-3.5,2,3.7,3.8]};   // 模型中心起算的公尺：左、後、右、前
+const MCSIDE=MCOFF.map(p=>[p[0]*.7,p[1]*.7]);
 function bodyRing(c,X,Y){const p=c.g.porch;if(!p)return MCOFF;const dx=X-c.X,dz=c.Y-Y,x=dx*c.cr-dz*c.sr,z=dx*c.sr+dz*c.cr;for(let i=0;i<p.length;i+=4)if(x>p[i]&&z>p[i+1]&&x<p[i+2]&&z<p[i+3])return MCPORCH;return MCOFF}
-// 探點比腳伸得遠，淺踏面的石階會先碰到第二階。同一個方向近一點的地方有一階可踩、從那一階上得去，就是樓梯，不擋
-function ringHit(c,X,Y,y,ox,oy){if(!mcolBlocks(c,X+ox,Y+oy,y))return false;if(mcolBlocks(c,X+ox*.7,Y+oy*.7,y))return true;const t=mcolTop(c,X+ox*.7,Y+oy*.7,y,y);return t<y+.05||mcolBlocks(c,X+ox,Y+oy,t)}
+// 探點比腳伸得遠，淺踏面的石階會先碰到第二階。身旁一圈裡有一階可踩、從那一階上得去，就是樓梯，不擋（斜著走時那一階在側邊，不一定同方向）
+function ringHit(c,X,Y,y,ox,oy){if(!mcolBlocks(c,X+ox,Y+oy,y))return false;if(mcolBlocks(c,X+ox*.7,Y+oy*.7,y))return true;
+ for(const[a,b]of[[ox*.7,oy*.7],...MCSIDE]){const t=mcolTop(c,X+a,Y+b,y,y);if(t>=y+.05&&!mcolBlocks(c,X+ox,Y+oy,t))return false}return true}
 // noMob：野獸自己查碰撞時不看其他野獸（野獸之間由 mobFree／mobSep 用體型半徑處理）
 function blocked(X,Y,y,noMob,stepTop){if((X<45||X>1120||Y>1080)&&edgeEm(X,Y)>.5&&!banksAt(X,Y).length)return true;   /* 12-19 邊界山壓低後改用這裡擋人 */
  for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;for(const[ox,oy]of bodyRing(c,X,Y))if(ringHit(c,X,Y,y,ox,oy))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(c.dry&&P.swim)continue;if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
@@ -1644,11 +1646,11 @@ function deckSides(){
   for(let i=0;i<n;i++)for(const s of[-1,1]){const u=((i+.5)/n*2-1)*w.hl,h0=L(w.ta,w.tb,i/n),h1=L(w.ta,w.tb,(i+1)/n),lo=Math.min(h0,h1),at=v=>[w.x+u*w.c-v*w.s,w.y+u*w.s+v*w.c]
    const[x,y]=at(s*(half+.4)),g=walkTop(x,y,lo-.7),under=Math.max(g,gridH(...at(s*(half-.3)))),ws=high(x,y)
    if(lo-g<=STEP+.02||lo-w.th>under+1.8)continue
-   const[X,Y]=at(s*(half-.12)),dry=ws-g>SW_OUT&&lo-(ws-SW_D)<=1.3;addCol({x:X,y:Y,c:w.c,s:w.s,hl:w.hl/n,hw:.2,top:lo-.02,bot:lo-w.th-.06,soft:1,dry})}
+   const[X,Y]=at(s*(half-.12)),dry=ws-g>SW_OUT&&lo-(ws-SW_D)<=1.3;addCol({x:X,y:Y,c:w.c,s:w.s,hl:w.hl/n,hw:.2,top:lo-.02,bot:lo-w.th+.02,side:1,dry})}
   // 懸在半空的板頭；有別的板子或坡接著的不擋
   for(const e of[-1,1]){const top=e<0?w.ta:w.tb,at=u=>[w.x+u*w.c,w.y+u*w.s],[x,y]=at(e*(w.hl+.4)),g=walkTop(x,y,top+.3),ws=high(x,y)
    if(top-g<=STEP+.02||top-w.th>g+1.8)continue
-   const[X,Y]=at(e*(w.hl-.14)),dry=ws-g>SW_OUT&&top-(ws-SW_D)<=1.3;addCol({x:X,y:Y,c:w.c,s:w.s,hl:.2,hw:half,top:top-.05,bot:top-w.th-.06,soft:1,dry})}}}   // dry：漲潮時人從水裡爬得上來的低板，只擋走路的，不擋游泳的
+   const[X,Y]=at(e*(w.hl-.14)),dry=ws-g>SW_OUT&&top-(ws-SW_D)<=1.3;addCol({x:X,y:Y,c:w.c,s:w.s,hl:.2,hw:half,top:top-.05,bot:top-w.th+.02,side:1,dry})}}}   // dry：漲潮時人從水裡爬得上來的低板，只擋走路的，不擋游泳的
 const bridgeParts=new WeakSet(),BRSEG=[];let BRM=[];const PH={tide:[],obs:[],lamp:[],sig:[],ped:[]};   // 12-14 第一幕物件的程式佔位，模型載好後藏起來
 const bridgePlans=[],XR=[];
 function planBridge(ax,ay,bx,by,width,minTop){
@@ -2029,7 +2031,7 @@ function buildObjects(){
    // 轉彎：外側的牆離河心遠，要多伸到兩段牆線的交點，內側縮短；再加半個牆寬蓋住缺角
    const bend=i=>{const a=S[i-1],b=S[i],c=S[i+1];if(!a||!c)return[0,.05];const w=turn(S,i)/2,z=Math.sign((b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]));const t=Math.tan(Math.min(.6,w));return[-sg*z*o*t,1.3*t+.05]}
    const [ea,oa]=bend(k),[fb,ob]=bend(k+1),e=ea+oa,f=fb+ob,d=(jb-ja)/(l+ea+fb),ta=ja+d*ea,tb=jb-d*fb;   // 坡度從交點算到交點
-   const ph=deck(ax-ux*e,ay-uy*e,bx+ux*f,by+uy*f,2.6,ta-d*e,tb+d*f,mats.stone,true,Math.max(ta,tb)-lo);ph.userData.placeholder=true;CWSEG.push({X:(ax+bx+ux*(f-e))/2,Y:(ay+by+uy*(f-e))/2,ang,l:l+e+f,d,top:(ta+tb+d*(f-e))/2,lo,face:sg>0!==(k%2===1),ph});const w=WALK[WALK.length-1];w.hw=1.35;w.pad=.05;colBox((ax+bx+ux*(f-e))/2,(ay+by+uy*(f-e))/2,ang,(l+e+f)/2,1.34,Math.min(ta,tb),undefined,1);colBox((ax+bx+ux*(f-e))/2,(ay+by+uy*(f-e))/2,ang,(l+e+f)/2,1.44,Math.min(ta,tb),Math.min(ta,tb)-.9,1)}}   // 牆頂的帽石比牆身突出 14 公分
+   const ph=deck(ax-ux*e,ay-uy*e,bx+ux*f,by+uy*f,2.6,ta-d*e,tb+d*f,mats.stone,true,Math.max(ta,tb)-lo);ph.userData.placeholder=true;CWSEG.push({X:(ax+bx+ux*(f-e))/2,Y:(ay+by+uy*(f-e))/2,ang,l:l+e+f,d,top:(ta+tb+d*(f-e))/2,lo,face:sg>0!==(k%2===1),ph});const w=WALK[WALK.length-1];w.hw=1.35;w.pad=.05;colBox((ax+bx+ux*(f-e))/2,(ay+by+uy*(f-e))/2,ang,(l+e+f)/2,1.34,Math.min(ta,tb));colBox((ax+bx+ux*(f-e))/2,(ay+by+uy*(f-e))/2,ang,(l+e+f)/2,1.44,Math.min(ta,tb),Math.min(ta,tb)-.9)}}   // 牆頂的帽石比牆身突出 14 公分
   const s0=resample(RIV[2].P,6);for(const k of[0,s0.length-2]){const p=s0[k];const nx=-p[p.length-1],ny=p[p.length-2];const top=p[2]+3.4;const o=p[3]/2+1.4;
    for(const sg of[-1,1]){const x=p[0]+nx*o*sg,y=p[1]+ny*o*sg;rampUp(x+nx*sg*12,y+ny*sg*12,x+nx*sg*1.3,y+ny*sg*1.3,Math.max(top,gridH(x,y)+.4),2.4)}}
   for(const t of[.25,.55,.8]){const i=Math.floor(t*(s0.length-1)),p=s0[i];const nx=-p[p.length-1],ny=p[p.length-2];const o=p[3]/2+1.4;const top=p[2]+3.4;for(const sg of[-1,1]){const x=p[0]+nx*o*sg,y=p[1]+ny*o*sg;rampUp(x+nx*sg*12,y+ny*sg*12,x+nx*sg*1.3,y+ny*sg*1.3,Math.max(top,gridH(x,y)+.4),2.4)}}}
@@ -9284,7 +9286,7 @@ function landingFloor(x,y,feet,g){
    }
    continue
   }
-  if(c.soft||c.top<=g||c.top>feet)continue
+  if(c.soft||c.top<=g||c.top>feet+.01)continue
   const dx=x-c.x,dy=y-c.y
   if(c.circle?Math.hypot(dx,dy)<c.r+PR:
    Math.abs(dx*c.c+dy*c.s)<c.hl+PR&&Math.abs(dy*c.c-dx*c.s)<c.hw+PR)g=c.top
@@ -9314,7 +9316,7 @@ function tryMove(nx,ny,near){
  if(base<P.y){
   const ground=gridH(P.X,P.Y)
   // 樹根有時不到一公尺高。已踩在上面時，下一步也要按根部輪廓落腳，否則八方向都會被地面的樹幹擋住。
-  if(!P.onG||P.y-ground>=1||P.y>ground&&treeBlocked(P.X,P.Y,ground))g=landingFloor(nx,ny,P.y,base)
+  if(!P.onG||P.y-ground>STEP||P.y>ground&&treeBlocked(P.X,P.Y,ground))g=landingFloor(nx,ny,P.y,base)
  }
  if(!P.swim){
   if(P.onG&&g-P.y>(g>gridH(nx,ny)+.05?STEP:.35+d*MAXRISE))return false
@@ -9322,7 +9324,7 @@ function tryMove(nx,ny,near){
  }else if(g-P.y>1.3)return false
  const foot=!P.swim&&(P.onG||P.vy<=0&&P.y-g<1.2)?g:P.y
  const headBase=P.swim?Math.max(g,foot,waterAt(nx,ny)-SW_D):foot
- if(headBase+HEAD>deckCeiling(nx,ny,headBase))return false
+ if(headBase+CLEAR>deckCeiling(nx,ny,headBase))return false
  if(blocked(nx,ny,Math.min(foot,P.y),true,foot)||foot!==P.y&&blocked(nx,ny,Math.max(foot,P.y),true)){
   const p0=stuckPen(P.X,P.Y,P.y)
   if(!(p0>0)||stuckPen(nx,ny,Math.min(foot,P.y))>=p0-1e-5)return false
@@ -9447,8 +9449,8 @@ function step(dt){
  if(P.swim&&!wasSw)splash(P.X,P.Y,ws2,Math.min(1,.35+Math.max(0,-P.vy)/8));
  wadeFx(dt,P.swim,dep2,ws2,v);
  if(P.swim){P.y=Math.max(g,L(P.y,ws2-SW_D,Math.min(1,dt*6)));P.vy=0;P.onG=true}
- else{P.vy-=24*dt;{const ny=P.y+P.vy*dt;if(P.vy>0&&(ny+HEAD>deckCeiling(P.X,P.Y,P.y)||treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y)))P.vy=0;else P.y=ny}if(P.y<=g){const fall=P.onG?0:-P.vy;P.y=g;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.05&&P.vy<0&&P.y-g<.35&&P.onG){P.y=g;P.vy=0}else if(P.y>g+.35)P.onG=false;
-  const onWalk=g>gridH(P.X,P.Y)+.05;if(P.onG&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){const e=1.5;const gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e);const gl=Math.hypot(gx,gy)||1;const nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5;if(!blocked(nx,ny,P.y)&&P.y+HEAD<=deckCeiling(nx,ny,P.y)){P.X=nx;P.Y=ny}stTxt='太陡，滑下來'}}
+ else{P.vy-=24*dt;{const ny=P.y+P.vy*dt;if(P.vy>0&&(ny+CLEAR>deckCeiling(P.X,P.Y,P.y)||treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y)))P.vy=0;else P.y=ny}if(P.y<=g){const fall=P.onG?0:-P.vy;P.y=g;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.05&&P.vy<0&&P.y-g<.35&&P.onG){P.y=g;P.vy=0}else if(P.y>g+.35)P.onG=false;
+  const onWalk=g>gridH(P.X,P.Y)+.05;if(P.onG&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){const e=1.5;const gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e);const gl=Math.hypot(gx,gy)||1;const nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5;if(!blocked(nx,ny,P.y)&&P.y+CLEAR<=deckCeiling(nx,ny,P.y)){P.X=nx;P.Y=ny}stTxt='太陡，滑下來'}}
  if(first&&!TALKC.k&&!CB.lock&&!CB.atk&&!CB.cast&&!CB.dodge&&!P.climb&&!CB.dead)P.head=cam.yaw
  if(heroMix){if((cbs&&cbs.anim)||P.swim||P.climb)JMP=null;else if(JMP&&JMP.st==='land'&&(JMP.t>=.35||(v>.1&&JMP.t>.1)))JMP=null;   /* 落地 0.35 秒或 0.1 秒後開始移動就交回走跑待機 */
  if(cbs&&cbs.locked)lockMove(v);else if(cbs&&cbs.anim){}else if(minePose()){}else if(P.swim&&heroActs.Swim_Idle){if(v>.1)heroPlay('Swim_Forward',CL(v/1.4,.8,1.5));else heroPlay('Swim_Idle')}else if(JMP&&!P.climb&&!(P.onG&&v>.1&&JMP.st==='land'&&JMP.t>.1)&&jumpPose(dt)){}else if(!P.onG&&P.vy!==0&&heroCur==='Jump_Full_Short'){}else if(v>.1){

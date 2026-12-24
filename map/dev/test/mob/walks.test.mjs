@@ -23,14 +23,19 @@ for (const [title, pick, least] of [
 ]) test(title + '：v0.19.1 走得通的每一段都走得通', { skip, timeout: 600000 }, async () => { const [n, fail] = await run(pick); assert.ok(n >= least, `只測到 ${n} 段`); assert.deepEqual(fail, []) })
 
 test('舊版要穿過石頭的路段，旁邊繞得過去', { skip, timeout: 600000 }, async () => {
-  const { reach } = await import('../../tools/collide/reach.mjs'), w = await load(), fail = [], done = new Set()
-  for (const [name, L] of Object.entries(data.through)) if (!name.startsWith('門廊')) for (const [x0, y0, , x1, y1] of L) {
-    const k = [x0, y0, x1, y1].map(v => Math.round(v / 6)).join(); if (done.has(k)) continue; done.add(k)
-    // 端點可能就在石頭裡，改用八公尺內最近、站得住的地方
-    const stand = (x0, y0) => { for (let r = 0; r <= 8; r += .5) for (let a = 0; a < 24; a++) { const x = x0 + r * Math.cos(a * Math.PI / 12), y = y0 + r * Math.sin(a * Math.PI / 12); if (!w.blocked(x, y, w.walkTop(x, y, 999), true) && w.slopeAt(x, y) < 1.1) return [x, y] } }
-    const a = stand(x0, y0), b = stand(x1, y1), box = [Math.min(x0, x1) - 18, Math.min(y0, y1) - 18, Math.max(x0, x1) + 18, Math.max(y0, y1) + 18]; let d = 99
-    if (a && b) { const N = reach(w, { box, seeds: [[...a, null]], fall: false }); for (let i = 0; i < N.length; i += 4) d = Math.min(d, Math.hypot(N[i] - b[0], N[i + 1] - b[1])) }
-    if (d > .8) fail.push(`${name} (${x0},${y0})→(${x1},${y1}) 最近只到 ${d.toFixed(1)} 公尺`)
+  const { reach } = await import('../../tools/collide/reach.mjs'), w = await load(), fail = [], base = k => k.split(' ').slice(0, 2).join(' '), good = {}
+  for (const [name, L] of Object.entries(data.keep)) for (const [x0, y0, h] of L) if (!w.blocked(x0, y0, h, true)) (good[base(name)] ??= []).push([x0, y0, h])
+  // 連著穿過石頭的幾段算一趟，前後接到同一條路上走得通的點，中間要繞得過去
+  const done = new Set()
+  for (const [name, L] of Object.entries(data.through)) if (!name.startsWith('門廊')) for (let i = 0; i < L.length;) {
+    let j = i; while (j + 1 < L.length && Math.hypot(L[j][3] - L[j + 1][0], L[j][4] - L[j + 1][1]) < .1) j++
+    const [x0, y0] = L[i], [, , , x1, y1] = L[j]; i = j + 1
+    const close = (x, y) => (good[base(name)] || []).reduce((b, p) => { const d = Math.hypot(p[0] - x, p[1] - y); return d < b[0] ? [d, p] : b }, [25, null])[1], a = close(x0, y0), b = close(x1, y1), k = [a, b].join('|'); if (done.has(k)) continue; done.add(k)
+    if (!a || !b) { fail.push(`${name} (${x0},${y0})→(${x1},${y1}) 附近沒有走得通的點`); continue }
+    const m = 25, N = reach(w, { box: [Math.min(a[0], b[0]) - m, Math.min(a[1], b[1]) - m, Math.max(a[0], b[0]) + m, Math.max(a[1], b[1]) + m], seeds: [0, .5, -.5].flatMap(u => [0, .5, -.5].map(v => [a[0] + u, a[1] + v, a[2]])) }); let d = 99
+    for (let i = 0; i < N.length; i += 4) if (Math.abs(N[i + 2] - b[2]) < 1.5) d = Math.min(d, Math.hypot(N[i] - b[0], N[i + 1] - b[1]))
+    if (d > .8) fail.push(`${name} (${a.slice(0, 2)})→(${b.slice(0, 2)}) 最近只到 ${d.toFixed(1)} 公尺`)
   }
+  assert.ok(done.size >= 10, `只查到 ${done.size} 趟`)
   assert.deepEqual(fail, [])
 })

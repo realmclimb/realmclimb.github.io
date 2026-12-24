@@ -32,11 +32,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   if (!process.argv.includes('--check')) {
   const { loadWorld } = await import(pathToFileURL(path.join(arg('old'), 'dev/test/audit/world.mjs')).href)
   const w = await loadWorld({ map: arg('old'), models: arg('oldmodels') }); w.WALKERS.length = 0
-  const out = [], add = (name, x0, y0, h0, x1, y1) => { let n = 0; const trail = [], r = walk(w, [x0, y0, h0, x1, y1], { each: P => { if ((n++ % 4 === 0)) trail.push(+P.X.toFixed(2), +P.Y.toFixed(2), +P.y.toFixed(2)) } }); out.push({ name, s: [x0, y0, h0, x1, y1], ok: r[0], trail }) }
+  const out = [], add = (name, x0, y0, h0, x1, y1) => { let n = 0; const trail = [], r = walk(w, [x0, y0, h0, x1, y1], { each: P => { if ((n++ % 2 === 0)) trail.push(+P.X.toFixed(2), +P.Y.toFixed(2), +P.y.toFixed(2)) } }); out.push({ name, s: [x0, y0, h0, x1, y1], ok: r[0], trail }) }
   const line = (name, L, offs) => { for (const f of offs) for (const dir of [1, -1]) { const Q = dir > 0 ? L : [...L].reverse(); for (let i = 1; i < Q.length; i++) { const [ax, ay] = Q[i - 1], [bx, by] = Q[i], l = Math.hypot(bx - ax, by - ay); if (l < .8) continue; const u = (bx - ax) / l * dir, v = (by - ay) / l * dir, x = ax - v * f, y = ay + u * f, h = Q[i - 1][2] ?? w.walkTop(x, y, 999); if (!w.blocked(x, y, h, true)) add(name + (dir > 0 ? '' : ' 回') + (f ? ` 偏${f}` : ''), x, y, h, bx - v * f, by + u * f) } } }
   for (const n in w.ROUTES) line('路線 ' + n, resample(w.ROUTES[n].P), [0, 1.3, -1.3])
   line('山徑 界門谷西側', resample(VALLEY, 2), [0, 1.3, -1.3, 2, -2])
-  for (const n in w.ROUTES_NPC) line('NPC ' + n, w.ROUTES_NPC[n].pts, [0])
+  for (const n in w.ROUTES_NPC) line('NPC ' + n, w.ROUTES_NPC[n].pts.map(p => [p[0], p[1]]), [0])
   // 任務點依任務順序相連，在舊版走得到的格子上找路；盡量離牆半公尺以上
   const all = reach(w), NX = 2400, cell = new Int32Array(NX * 2200).fill(-1); for (let i = 0; i < all.length; i += 4) if (!all[i + 3]) { const k = Math.round(all[i + 1] * 2) * NX + Math.round(all[i] * 2); if (cell[k] < 0) cell[k] = i }
   const wide = new Uint8Array(cell.length); for (let k = NX + 1; k < cell.length - NX - 1; k++) if (cell[k] >= 0) wide[k] = [1, -1, NX, -NX, NX + 1, NX - 1, -NX + 1, -NX - 1].every(d => cell[k + d] >= 0 && Math.abs(all[cell[k + d] + 2] - all[cell[k] + 2]) < .7) ? 1 : 0
@@ -57,9 +57,11 @@ if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
   // 舊版走的時候身體有沒有穿過現在看得見的石頭
   const out = JSON.parse(readFileSync(arg('tmp'), 'utf8'))
   const now = await open({ models: arg('models') }), T = new Map(), clip = out.map(() => 0); out.forEach((o, i) => { if (!o.ok) return; const k = Math.floor(o.s[0] / 40) + ',' + Math.floor(o.s[1] / 40); (T.get(k) || T.set(k, []).get(k)).push(i) })
-  for (const [k, I] of T) { const [a, b] = k.split(',').map(Number), n = new Near(await collect(now, { box: [a * 40 - 6, b * 40 - 6, a * 40 + 46, b * 40 + 46] })); for (const i of I) { const p = out[i].trail; for (let j = 0; j < p.length; j += 3) clip[i] = Math.max(clip[i], .35 - n.dist(p[j], p[j + 1], p[j + 2], .35, .62, 1.7)) } }
+  for (const [k, I] of T) { const [a, b] = k.split(',').map(Number), n = new Near(await collect(now, { box: [a * 40 - 6, b * 40 - 6, a * 40 + 46, b * 40 + 46] })); for (const i of I) { const p = out[i].trail; for (let j = 0; j < p.length; j += 3) clip[i] = Math.max(clip[i], .35 - n.dist(p[j], p[j + 1], p[j + 2], .35, .62, 1.7)); clip[i] = Math.max(clip[i], .35 - n.dist(out[i].s[3], out[i].s[4], p[p.length - 1], .35, .62, 1.7)) /* 終點本身在模型裡也不算 */ } }
+  // 前後都要穿過石頭的孤段，夾在石頭堆裡，留著沒有意義
+  const near = (a, b) => a && b && a.name === b.name && Math.hypot(a.s[3] - b.s[0], a.s[4] - b.s[1]) < .1, bad = i => clip[i] > .08, lone = out.map((o, i) => o.name.startsWith('路線') && !bad(i) && near(out[i - 1], o) && bad(i - 1) && near(o, out[i + 1]) && bad(i + 1))
   const seen = new Set(), keep = {}, through = {}; let same = 0
-  out.forEach((o, i) => { if (!o.ok) return; const v = o.s.map(q => +q.toFixed(2)), k = v.join(); if (seen.has(k)) { same++; return } seen.add(k); ((clip[i] <= .08 ? keep : through)[o.name] ??= []).push(v) })
+  out.forEach((o, i) => { if (!o.ok) return; const v = o.s.map(q => +q.toFixed(2)), k = v.join(); if (seen.has(k)) { same++; return } seen.add(k); ((clip[i] <= .08 && !lone[i] ? keep : through)[o.name] ??= []).push(v) })
   const n = o => Object.values(o).reduce((a, b) => a + b.length, 0)
   console.log('試走', out.length, '舊版走得通', out.filter(o => o.ok).length, '重複', same, '記下', n(keep), '舊版穿過石頭才走得通', n(through))
   writeFileSync(path.join(MAP, 'dev/test/mob/walks.json'), '{"keep":{\n' + Object.entries(keep).map(([k, v]) => JSON.stringify(k) + ':' + JSON.stringify(v)).join(',\n') + '\n},"through":{\n' + Object.entries(through).map(([k, v]) => JSON.stringify(k) + ':' + JSON.stringify(v)).join(',\n') + '\n}}\n')
