@@ -30,6 +30,16 @@ class Actor:
             s = 'L' if k == 'trial-left' else 'R'; self.grip[k] = (s, np.linalg.inv(self.W0[E.SIDE[s][0] + 'Hand']) @ ras.unit(ras.M4(m)))
         self.hipParent = ras.M4(d['parentW']); self.scale = np.linalg.norm(self.hipParent[:3, :3], axis=0).mean(); self.local0 = {b: l for b, l in zip(self.bones, F['L'])}
         self.q0 = E.angles(self.W0, sex); self._model = None
+    def stance(self, row):
+        """戰鬥站姿的兩臂換成 weapons/<武器>.bin 現在的那一格（左、右手各四根骨頭的局部四元數）。動作線重擺過站姿時用"""
+        W = self.W0; old = dict(W)
+        for k, s in enumerate(('Left', 'Right')):
+            up = 'Spine2'
+            for j, b in enumerate(('Shoulder', 'Arm', 'ForeArm', 'Hand')): b = s + b; off = np.linalg.inv(old[self.parent[b]]) @ old[b]; W[b] = W[up] @ E.mat(Rotation.from_quat(row[16 * k + 4 * j:16 * k + 4 * j + 4]).as_matrix(), off[:3, 3]); up = b
+            mv = W[s + 'Hand'] @ np.linalg.inv(old[s + 'Hand'])
+            for b in W:
+                if b.startswith(s + 'Hand') and b != s + 'Hand': W[b] = mv @ old[b]
+        self.q0 = E.angles(W, self.sex)
     def gear(self, W): return {k: W[E.SIDE[s][0] + 'Hand'] @ g for k, (s, g) in self.grip.items()}
     @property
     def model(self):
@@ -57,13 +67,14 @@ def blade(theta, tilt=0, yaw=0):
     a = np.radians(theta); M = E.ry(yaw) @ E.rz(tilt); return M @ np.array((0, np.sin(a), np.cos(a))), M @ np.array((0, -np.cos(a), np.sin(a)))
 
 
-def body(A, C, t):
+def body(A, C, t, torso=None):
     """腰、背、頭、兩腿。都是相對戰鬥站姿的差值，腳的落點是相對站姿腳踝的位移"""
     W = dict(A.W0); g = lambda k, d=0.: C(k, t, d)
     x, y, z = g('hip', np.zeros(3)); M = E.mat(np.eye(3), np.array((x, y, z)))
     for b in E.under(A, W, 'Hips'): W[b] = M @ W[b]
     yaw_, fwd, side = g('hipRot', np.zeros(3)); foot0 = {s: A.W0[E.SIDE[s][0] + 'Foot'] for s in 'LR'}; toe0 = {s: A.W0[E.SIDE[s][0] + 'ToeBase'][:3, 3] for s in 'LR'}
-    E.bend(A, W, 'Hips', E.ry(yaw_) @ E.tip(fwd) @ E.rz(side))
+    if torso: torso(A, W, yaw_, fwd, side)      # 軀幹照原生片段，hipRot 只當微調
+    else: E.bend(A, W, 'Hips', E.ry(yaw_) @ E.tip(fwd) @ E.rz(side))
     tw, sf, sl = g('spine', np.zeros(3))
     for b, k in (('Spine', .34), ('Spine1', .36), ('Spine2', .30)): E.bend(A, W, b, E.ry(tw * k) @ E.tip(sf * k) @ E.rz(sl * k))
     hy, hp, hr = g('head', np.zeros(3))
@@ -128,8 +139,8 @@ def anchor_ends(A, Ws, Q, dt, lead=.10, tail=.16):
 class Native:
     """原生 Meshy 揮劍片段的手臂：當求解的底（ref），也當「肘該朝哪、上臂能扭多少」的標準（penalty）。
     資料：arm_natural.mjs dump 目錄（範圍）與 capture.py 的 clips（逐格骨架）"""
-    def __init__(self, A, src, clips):
-        d = json.loads(Path(f'{src}/native_{A.sex}.json').read_text()); L = np.array(d['list']); L = L[L[:, 6] >= 15]; self.at, self.dir = L[:, :3], L[:, 3:6]; self.range = d['range']; self.elbow = d['elbow']; self.A = A; self.bind = A.model.bind
+    def __init__(self, A, src, clips, two=False):      # two＝雙手持握，左右手範圍分開
+        d = json.loads(Path(f'{src}/native{2 if two else ""}_{A.sex}.json').read_text()); L = np.array(d['list']); L = L[L[:, 6] >= 15]; self.at, self.dir = L[:, :3], L[:, 3:6]; self.range = {s: d['range'][E.SIDE[s][0]] if two else d['range'] for s in 'LR'}; self.elbow = d['elbow']; self.A = A; self.bind = A.model.bind
         with gzip.open(f'{clips}/clips{A.sex}.json.gz', 'rt') as f: c = json.load(f)
         self.names = [ras.N(b) for b in c['bones']]; self.clips = c['clips']; self.axis = {k: hinge(A.sex, k, 0) for k in (1, -1)}; self.rest = {n + 'Arm': self.bind[n + 'Shoulder'][:3, :3].T @ self.bind[n + 'Arm'][:3, :3] for n in ('Left', 'Right')}
     def frame(self, clip, t):
@@ -146,7 +157,7 @@ class Native:
         """肘向離最像的原生姿勢太遠、上臂扭過頭、肩轉過頭 → 誤差（弧度）"""
         n, k = E.SIDE[s]; S, e, w = W[n + 'Arm'][:3, 3], H[s + 'e'], H[s][:3, 3]; u, f = e - S, w - e; l1, l2 = np.linalg.norm(u), np.linalg.norm(f); u, f = u / l1, f / l2; h = np.cross(u, f); sb = np.linalg.norm(h)
         if sb < .3: return np.zeros(4)
-        h /= sb; M = self.rest[n + 'Arm'].T @ W[n + 'Shoulder'][:3, :3].T @ basis(u, h, self.axis[k]); tr = M[0, 0] + M[1, 1] + M[2, 2]; tw = np.degrees(2 * np.arctan2(M[0, 2] - M[2, 0], 1 + tr)); tw = ((tw + 180) % 360 - 180) * k; turn = np.degrees(np.arccos(np.clip((tr - 1) / 2, -1, 1))); R = self.range
+        h /= sb; M = self.rest[n + 'Arm'].T @ W[n + 'Shoulder'][:3, :3].T @ basis(u, h, self.axis[k]); tr = M[0, 0] + M[1, 1] + M[2, 2]; tw = np.degrees(2 * np.arctan2(M[0, 2] - M[2, 0], 1 + tr)); tw = ((tw + 180) % 360 - 180) * k; turn = np.degrees(np.arccos(np.clip((tr - 1) / 2, -1, 1))); R = self.range[s]
         hand = w - S; d = nz(hand); el = nz((e - S) - d * ((e - S) @ d)); T = W['Spine2'][:3, :3]; m = np.array((k, 1, 1)); p = (T.T @ hand) * m / (l1 + l2); el = (T.T @ el) * m; gap = np.linalg.norm(self.at - p, axis=1); near = gap < .16; off = 0
         if near.any(): off = max(0, np.degrees(np.arccos(np.clip((self.dir[near] @ el).max(), -1, 1))) - self.elbow * .55)
         fade = min(1, (sb - .3) / .2); return np.radians(np.array((off, max(0, tw - R['上臂扭']['high'] + slack), max(0, R['上臂扭']['low'] + slack - tw), max(0, turn - R['肩轉']['high'] + slack)))) * fade
@@ -231,6 +242,26 @@ def report(A, F, dt):
     for b in ('RightHand', 'LeftHand', 'RightForeArm', 'LeftForeArm', 'RightArm', 'LeftArm', 'Spine2', 'Head', 'Hips'):
         a = [np.degrees(np.arccos(np.clip((np.trace(x[b][:3, :3].T @ y[b][:3, :3]) - 1) / 2, -1, 1))) * (1 / 60) / dt for x, y in zip(F, F[1:])]; out[b] = (round(max(a), 1), round((int(np.argmax(a)) + 1) * dt, 3))
     return out
+
+
+class Clip:
+    """原生片段（two_hand_clips.json，由 hdump 轉成男女各一份的逐格局部四元數）：每 1/60 秒一格"""
+    CORE = ('Spine', 'Spine1', 'Spine2', 'Neck', 'Head')
+    def __init__(self, A, path, name): self.F = json.loads(Path(path).read_text())[name]; self.A = A; self.P = ras.unit(A.hipParent)[:3, :3]; self.rest = {b: Rotation.from_matrix(A.W0[A.parent[b]][:3, :3].T @ A.W0[b][:3, :3]) for b in A.bones if A.parent[b] in A.W0}
+    def rot(self, b, u): x = np.clip(u * 60, 0, len(self.F) - 1.001); i = int(x); p, q = [Rotation.from_quat(self.F[j][b]) for j in (i, i + 1)]; return p * Rotation.from_rotvec((p.inv() * q).as_rotvec() * (x - i))
+    @staticmethod
+    def mix(a, b, k): return a * Rotation.from_rotvec((a.inv() * b).as_rotvec() * k)
+    def torso(self, u, k, turn):
+        """回傳給 body 用的函式：骨盆與脊椎照片段 u 秒，k＝蓋過站姿幾成，turn＝整個人再往左轉幾度（片段是右腳在前，我們是左腳在前）"""
+        def go(A, W, yaw_, fwd, side):
+            hips = self.mix(Rotation.from_matrix(A.W0['Hips'][:3, :3]), Rotation.from_matrix(E.ry(turn) @ self.P) * self.rot('Hips', u), k); at = W['Hips'][:3, 3]; old = dict(W); W['Hips'] = E.mat(E.ry(yaw_) @ E.tip(fwd) @ E.rz(side) @ hips.as_matrix(), at)
+            for b in A.bones:
+                if b == 'Hips' or b not in E.under(A, W, 'Hips'): continue
+                p = A.parent[b]; off = np.linalg.inv(A.W0[p]) @ A.W0[b]
+                W[b] = W[p] @ (E.mat(self.mix(self.rest[b], self.rot(b, u), k).as_matrix(), off[:3, 3]) if b in self.CORE else off)
+        return go
+    def arm(self, s, u, k):
+        n = E.SIDE[s][0]; return [self.mix(self.rest[n + b], self.rot(n + b, u), k) for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand')]
 
 
 class Depth:

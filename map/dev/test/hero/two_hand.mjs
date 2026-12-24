@@ -7,23 +7,9 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-import { body, rows, measure, BONES, CHECKS } from './arm_natural.mjs'
+import { gaps, grip, rows, measure, CHECKS } from './arm_natural.mjs'
 const T = createRequire(import.meta.url)('three'), at = (p) => fileURLToPath(new URL('../../../' + p, import.meta.url))
-export const NEAR = 0.75, DRIFT = 0.3
-
-// 每格兩手腕的距離（手臂長＝1）。frames 格式同 arm_natural.mjs：每格 32 個數
-export async function gaps(frames, sex) {
-  const B = await body(sex), arm = B.off.LeftForeArm.length() + B.off.LeftHand.length(), q = new T.Quaternion(), p = new T.Vector3(), r = new T.Quaternion()
-  const wrist = (row, o, s) => { q.identity(); p.set(0, 0, 0); BONES.forEach((b, k) => { p.add(B.off[s + b].clone().applyQuaternion(q)); q.multiply(r.fromArray(row, o + 4 * k).normalize()) }); return p.clone() }
-  return frames.map((row) => wrist(row, 0, 'Left').distanceTo(wrist(row, 16, 'Right')) / arm)
-}
-// 最長的一段連續雙手持握：距離小於 NEAR，而且頭尾差不超過 DRIFT。held＝那一段占全長幾成
-export async function grip(frames, sex) {
-  const d = await gaps(frames, sex); let best = [0, -1]
-  for (let i = 0; i < d.length; i++) { let lo = Infinity, hi = -Infinity; for (let j = i; j < d.length && d[j] < NEAR; j++) { lo = Math.min(lo, d[j]); hi = Math.max(hi, d[j]); if (hi - lo > DRIFT) break; if (j - i > best[1] - best[0]) best = [i, j] } }
-  const s = [...d].sort((a, b) => a - b), n = best[1] - best[0] + 1
-  return { min: s[0], mid: s[s.length >> 1], max: s.at(-1), from: best[0], to: best[1], held: n / d.length, frames: d.length }
-}
+export { gaps, grip }
 // 雙手持握那一段裡，每隻手各項的最小、最大（給 arm_natural 的雙手標準用）
 export async function limits(frames, sex, g, fps = 60) {
   const M = await measure(frames.slice(g.from, g.to + 1), sex, fps), out = {}
