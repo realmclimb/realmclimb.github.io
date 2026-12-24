@@ -1,3 +1,4 @@
+export { haul09 } from './haul09.mjs'
 import { contact, plant } from './rescue_contact.mjs'
 // 第七盞。局部 +z 順岸坡朝河，+x 沿柱身朝斷口；高度仍用世界公尺。
 import { Puppet, ease, walkPath, supportPose } from './rescue_motion.mjs'
