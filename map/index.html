@@ -4843,6 +4843,7 @@ function heroDeathSettle(){CB.deathMsg='';CB.reviveSpot=window.__reviveSpot?.()|
  CB.deathMsg='倒下了：已在'+(CB.reviveSpot?.name||'西門外')+'重生'+(gold?'。錢袋 '+gold+' 金留在原地（地圖上有標記，請在 15 分鐘內撿回）':'')+(grace?'（5 分鐘內再次倒下，不重複扣除）':lost?'（失去 '+lost+' 經驗）':'');if(window.__save&&window.__save.now)window.__save.now('death')}
 // ---------- 敵人 AI（照遊戲：預備→出招→收招、狼群輪流出手、撲空踉蹌、狂暴） ----------
 let PACK=null,PACK_T=0,PACK_NEXT=null,PACK_WAIT=0;
+let packTurn=0
 // 只預選本機現在有招可出的追兵。只有持續轉向目標才保留優先，
 // 遇阻下一幀開放競爭。最慢轉半圈（π/7 秒）就交還，遠端另有各自的名額。
 function packPick(){
@@ -4868,7 +4869,8 @@ function packPick(){
 // 用挑選時的等待秒數比較，不讓陣列前面的野獸多算一幀。
 function packReady(m,focus){
  if(focus?.remote)return !focus.pack&&!(focus.next>performance.now())
- return !PACK&&PACK_T<=0&&(!PACK_NEXT||PACK_NEXT===m||PACK_WAIT-(m.cb.waitT||0)<1.5)
+ // 自己剛交回的名額按戰鬥步計時。其他野獸接手後仍使用共用冷卻。
+ return !PACK&&(m.cb.lynxTurn===packTurn?m.cb.lynxGap<=0:PACK_T<=0)&&(!PACK_NEXT||PACK_NEXT===m||PACK_WAIT-(m.cb.waitT||0)<1.5)
 }
 // 12-22 只和片段對時有關、不影響戰鬥的數字。放在數值表外面，數值指紋測試才看得出戰鬥數值有沒有被動到。
 //   fall＝軀幹著地秒數（揚塵）、fallOff＝遠景倒地片段跳過站著的那段、hitHlen＝重受擊片段長度（預設 1.8）
@@ -4906,7 +4908,7 @@ function hideTel(m){for(const k in m.cb.tel)m.cb.tel[k].visible=false}
 // 異地玩家各自有一輪出手機會，遠處的野獸不占用本機劇情戰的攻擊名額。
 function takePack(m,a){motion?.pack.start(m);if(m.cb)m.cb.waitT=0;
  if(a?.remote){a.pack=m;m.net.packBy=a}
- else PACK=m
+ else {PACK=m;packTurn++}
 }
 // 12-18 灰狼接力圍攻：收招一開始就交出出手名額（WOLF_PACK，定義在 MOBCB 下面）
 function packHandoff(m){const a=m.net?.packBy;
@@ -4916,7 +4918,7 @@ function freePack(m){
  if(m.cb){m.cb.searchT=0;m.cb.guard=false;m.cb.jam=0;m.cb.route=null;m.cb.aimKey=null}
  const a=m.net?.packBy;
  if(a){if(a.pack===m){a.pack=null;a.next=performance.now()+AI.packGap*1000}m.net.packBy=null}
- if(PACK===m){PACK=null;PACK_T=AI.packGap}}
+ if(PACK===m){PACK=null;PACK_T=AI.packGap;if(m.sp==='lynx'){m.cb.lynxTurn=packTurn;m.cb.lynxGap=AI.packGap}}}
 // 同群只傳一次驚嚇。遠端命中可能讓鹿從遊走直接進入硬直，略過感知幀。
 function alertDeer(m){
  for(const o of MOBS)if(o!==m&&o.sp===m.sp&&o.hx===m.hx&&o.hy===m.hy&&o.cb?.st==='roam'&&!o.net?.follow)
@@ -6625,7 +6627,14 @@ function closeStep(m,A,d,face,dt,behind=false){
  if(k!==1)m.wv*=k||0
  // 窄橋、夾縫裡四面都退不動也轉不動：不站著等，交回原本的脫困動作，過一會兒再試
  c.giveBad=go<s*.3&&Math.abs(t*(k||0))<.3*dt?(c.giveBad||0)+dt:0
- if(c.giveBad>.25){c.giveRest=1.5;closeEnd(c);return false}
+ if(c.giveBad>.25){
+  c.giveRest=1.5;closeEnd(c)
+  // 轉不動也退不動，保留停頓，原地向側面揮爪。離開射程或隔牆就取消。
+  if(m.sp==='lynx'&&d<=M.max&&contactClear(m,m.X,m.Y,A.X,A.Y,d)){
+   c.corner=true;c.cd=Math.max(c.cd,BACK.rest);m.v1=m.wv=0;locoAnim(m);return true
+  }
+  return false
+ }
  m.v1=((m.X-x)*Math.sin(m.head)+(m.Y-y)*Math.cos(m.head))/dt
  c.pacing=true
  locoAnim(m)
@@ -6702,7 +6711,7 @@ function chooseMove(m,d,A=P,probe=false){
  c.aimKey=n?moveOptions[Math.floor(Math.random()*n)]:null
  return c.aimKey
 }
-function placeTel(m,k){const c=m.cb,M=c.moves[k],T=c.tel[k];T.visible=true;if(T.userData.warn){fitWarning(m,T,M);return}if(M.shape==='leap'){T.position.copy(E(c.lx,c.ly,gridH(c.lx,c.ly)))}else{T.position.copy(E(m.X,m.Y,gridH(m.X,m.Y)));T.rotation.y=Math.PI-m.head-(M.dir||0)}}
+function placeTel(m,k){const c=m.cb,M=c.sideSwipe||c.moves[k],T=c.tel[k];T.visible=true;if(T.userData.warn){fitWarning(m,T,M);return}if(M.shape==='leap'){T.position.copy(E(c.lx,c.ly,gridH(c.lx,c.ly)))}else{T.position.copy(E(m.X,m.Y,gridH(m.X,m.Y)));T.rotation.y=Math.PI-m.head-(M.dir||0)}}
 // 共用 chase 網路狀態，但膽小的鹿只在被逼近時反擊。逃跑中被圍住先找斜向出口。
 // 12-21 受驚的岩羊（c.flee）也走這條逃跑路線，只是不後蹬、不角頂（岩羊的反擊只給被打的那隻，見 cbMob）。
 const FLEE_ANGLES=[0,.5,-.5,1,-1,1.6,-1.6,2.3,-2.3]
@@ -6819,7 +6828,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  // 狹長走道掉不了頭：先退到（或跑到）寬的地方再轉
  if(m.sp==='lynx'){
   const home=c.st==='roam'&&c.returning&&!(c.warnT>0)
-  if((home||c.st==='chase'&&!c.force?.length&&(!absent||c.out))&&laneOut(m,home?{X:m.hx,Y:m.hy}:A,dt)){c.t+=dt;c.cd-=dt;return true}
+  if(c.corner&&(c.st!=='chase'||absent||c.force?.length||d>c.moves.tiger_swipe.max||!contactClear(m,m.X,m.Y,A.X,A.Y,d)))c.corner=false
+  if((home||c.st==='chase'&&!c.corner&&!c.force?.length&&(!absent||c.out))&&laneOut(m,home?{X:m.hx,Y:m.hy}:A,dt)){c.t+=dt;c.cd-=dt;return true}
   if(!home&&c.st!=='chase')c.out=null
  }
  if(c.st==='chase')closeTick(m,A,dt)
@@ -6889,7 +6899,9 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   if(!mine){c.searchT=0;c.guard=false;c.jam=0;c.aimKey=null}
   // 輪到牠、人也在近身範圍，累計多久沒出手。退步、換位置、重找路都不歸零，真的出手才算數
   if(mine&&c.cd<=0&&d<(shortMove(c.moves)?.max||0)+.6)c.dryT=(c.dryT||0)+dt
-  if((mine||c.give)&&gives(m)&&closeStep(m,A,d,face,dt,!!m.marsh)){c.tail=c.tailNew=null;return true}
+  const corner=m.sp==='lynx'&&c.corner&&mine
+  if(corner&&c.cd>0){locoAnim(m);return true}
+  if(!corner&&(mine||c.give)&&gives(m)&&closeStep(m,A,d,face,dt,!!m.marsh)){c.tail=c.tailNew=null;return true}
   // 夾在攤位、箱子中間要回頭，前後挪了一秒還轉不過去：找一條先退出來的路，走出一公尺才恢復直追
   if(c.pinT>1&&c.pinT<4&&chaser(m)&&!c.force?.length){navFollow(m,A.X,A.Y,dt,false,!c.route);navMove(m,dt,c.speed);locoAnim(m);return true}
   if(paired&&!mine&&motion.pack.press(m,A,d,dt,face,mobMoveTo,mobFace,mobSweep,chaseClear)){locoAnim(m);return true}
@@ -6897,7 +6909,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   const tail=m.marsh&&mine&&!c.force?.length?tailWork(m,A,d,dt):0
   if(tail===1){locoAnim(m);return true}
   // 想好怎麼掉頭了就照著等，不再換位置、繞路
-  const planned=tail===2||!!c.tail
+  const planned=corner||tail===2||!!c.tail
   const pace=mine&&m.marsh&&c.paceSide&&c.cd>0&&d<(c.keep?6:5)&&!c.force?.length
   if(!planned&&!pace&&(c.elite||c.shiftT>0)&&(mine||!PACK)&&!(c.watchT>0)&&!c.force?.length&&outOfBush(m,A,d,face,dt)){locoAnim(m);return true}
   // 沼背獸喘息：先繞步；剩 1.2 秒改由繞路先挑好打得到人的位置，免得冷卻好了人還在燈座、草叢後面
@@ -6906,7 +6918,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   if(mine&&!planned&&detour(m,A,d,dt)){navMove(m,dt,c.speed*(d>AI.far?AI.rush:1));locoAnim(m);return true}
   if(pace&&c.cd<=1.2&&marshPace(m,d,face,dt)){locoAnim(m);return true}
 
-  if(mine&&c.cd<=0){const q=chooseMove(m,tail===2?Math.min(d,2.95):d,A),k=tail===2?q:goodMove(m,q,d,A);
+  if(mine&&c.cd<=0){const q=corner?'tiger_swipe':chooseMove(m,tail===2?Math.min(d,2.95):d,A),k=corner||tail===2?q:goodMove(m,q,d,A);
    if(q&&!k){const far=d>(shortMove(c.moves)?.max||3)+.5;navFollow(m,A.X,A.Y,dt,false,!far&&!c.route);navMove(m,dt,far?c.speed:c.speed*.6);locoAnim(m);return true}   // 這裡衝不到人：遠的照跑，近的換位置
    if(k){const M=c.moves[k];
     // 衝撞、飛撲會再往前七到十三公尺。落點超出追擊距離太多就不出手，直接放棄
@@ -6918,7 +6930,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
      locoAnim(m);return true
     }
     const before=m.head
-    if(tail!==2&&!aimMove(m,M,face,dt)){
+    if(!corner&&tail!==2&&!aimMove(m,M,face,dt)){
      if(PACK_NEXT===m&&m.head!==before){
       c.aimTime=(c.aimTime||0)+dt
       c.aiming=c.aimTime<Math.PI/7
@@ -6933,9 +6945,14 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
      c.keep=!!c.tailTight||c.cd<-1.5;c.tailTight=c.tailRun=false;c.keepX=m.X;c.keepY=m.Y;c.tail=c.tailNew=null;c.tailBad=c.tailTry=0
      c.trail=[{x:m.X,y:m.Y,h:m.head,both:true}];c.trailX=A.X;c.trailY=A.Y
     }
+    if(m.sp==='lynx'){
+     // 偏角只屬於這次預警和命中，不能寫入共用招式表
+     c.sideSwipe=corner?{...M,dir:ang(face-m.head),track:0}:null
+     c.corner=false
+    }
     if(c.force?.length)c.force.shift()
     c.searchT=0;c.lockT=0;c.jam=0;c.route=null;c.bushOff=c.bushN=0;takePack(m,focus);if(m.net)m.net.attack++;c.atkN=++atkSeq;c.giveHit=false;c.dryT=c.aimHold=0;c.mv=k;c.st='wind';c.t=0;c.hitDone=false;mobAnim(m,M.clip,.1,true,enr?1/.72:1,M.off||0);mobAccel(m,dt,0,28);
-    c.wind=Math.max(.4,M.wind*(enr?.72:1));   /* 12-14 共同決議：敵人預備時間（含狂暴）下限 0.4 秒 */if(M.shape==='leap'){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}placeTel(m,k);c.tel[k].material.uniforms.uF.value=0;c.tel[k].material.uniforms.uA.value=0;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)mobWind(m);return true}}
+    c.wind=corner?M.wind:Math.max(.4,M.wind*(enr?.72:1));   /* 12-14 共同決議：敵人預備時間（含狂暴）下限 0.4 秒 */if(M.shape==='leap'){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}placeTel(m,k);c.tel[k].material.uniforms.uF.value=0;c.tel[k].material.uniforms.uA.value=0;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)mobWind(m);return true}}
   const mm=c.mmin!==undefined?c.mmin:(c.mmin=Math.min(...Object.values(c.moves).filter(M=>!M.behind).map(M=>M.min||0))+.3),want=Math.max(mm,c.capW?Math.min(2.2,c.capF+c.capW+HERO_R):2.2);   /* 12-15 小體型（夜鉤猞）追到身體快碰到才停，爪擊不會隔空 1.5 m 揮 */   /* 12-15 Codex PR#41：最近的招也要 2.8 m（夜鉤猞）時，太近就退開到出招距離，不會貼著主角永遠不出招 */
   // 12-23 沒有別隻在出手時（只是兩次出招之間的空檔）也守在出招距離盯著人。原本一收招就轉身往外圈跑、半秒後又掉頭回來，看起來猶豫不決
   if(mine||PACK===m||focus?.pack===m||!PACK&&!focus?.remote){
@@ -6967,7 +6984,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
    if(!(c.holdT>0))if((m.v1||0)<.3&&!c.man&&Math.abs(m.wv||0)<1){if((c.idleT=(c.idleT||0)+dt)>.3){c.idleT=0;c.holdT=.9;c.orbS=-(c.orbS||1)}}else c.idleT=0
    locoAnim(m)}
   return true}
- const M=c.moves[c.mv],T=c.tel[c.mv],oldX=m.X,oldY=m.Y;
+ const M=c.sideSwipe||c.moves[c.mv],T=c.tel[c.mv],oldX=m.X,oldY=m.Y;
  if(c.st==='wind'){const u=c.t/c.wind;mobAccel(m,dt,0,28);   /* 起手前順著衝勢滑一小段才停（有重量），撲擊則是站定蓄力 */
   if(M.shape==='leap'){if(u<.7){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}const fa=Math.atan2(c.lx-m.X,c.ly-m.Y);mobTurn(m,turnStep(m,ang(fa-m.head),7,dt))}
   // 野鹿後蹬：預備時屁股跟著人轉。原本方向釘死，人在旁邊繞，三十秒蹬十五次全部落空
@@ -7213,7 +7230,27 @@ function heroPushOut(m,ux,uy,g){const x0=m.X,y0=m.Y,L=Math.min(-g+.02,.6);
 function leapTouch(m,c){const x1=m.X,y1=m.Y,x0=m.lpX!==undefined?m.lpX:c.sx,y0=m.lpY!==undefined?m.lpY:c.sy;let a=0,b=1;   /* 上一格就已經碰到（主角迎面撞上）就停在上一格，不再更深 */
  m.X=x0;m.Y=y0;if(heroGapAt(m,P.X,P.Y)>=0){for(let i=0;i<8;i++){const t=(a+b)*.5;m.X=x0+(x1-x0)*t;m.Y=y0+(y1-y0)*t;if(heroGapAt(m,P.X,P.Y)<0)b=t;else a=t}m.X=x0+(x1-x0)*a;m.Y=y0+(y1-y0)*a}
  c.lstop=1;c.lx=m.X;c.ly=m.Y;if(c.tel&&c.tel[c.mv])placeTel(m,c.mv)}   /* Codex #104：預警跟著搬到新落點（新預警 fitWarning、灰狼舊式 makeTel2 圓都由 placeTel 處理），命中用的 c.lx/c.ly 與地上的圈一致 */
-function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m,dt);else m.bfOk=false;return r}
+function cbMobBody(m,dt){
+ // 夜鉤猞只在本機主控戰鬥時用固定步長。轉身、退步、傷害窗口和身體校正共用同一時鐘。
+ const c=m.cb
+ if(m.sp==='lynx'&&c){
+  if(c.st==='chase'||c.st==='wind'||c.st==='strike'||c.st==='recover'||c.st==='stag'){
+   // 互推限速依畫面經過的時間。多步均分位移預算，沒有戰鬥步也能讓位。
+   m.fixedVel=true
+   const ticks=(c.lynxCarry||0)+dt*60,n=Math.floor(ticks+1e-9)
+   c.lynxCarry=Math.max(0,ticks-n)
+   if(!n&&c.capW&&heroGapAt(m,P.X,P.Y)<0)bodyFix(m,dt)
+   for(let i=0;i<n;i++){
+    if(c.lynxTurn===packTurn)c.lynxGap-=1/60
+    if(!cbMob(m,1/60)){m.fixedVel=false;m.bfOk=false;c.lynxCarry=0;return false}
+    bodyFix(m,dt/n);mobVel(m,1/60)
+   }
+   return true
+  }
+  c.lynxCarry=0
+ }
+ const r=cbMob(m,dt);if(r)bodyFix(m,dt);else m.bfOk=false;return r
+}
 // 12-14 Codex #4：分開（mobSep）和移動檢查（mobFree→mobBodyBlock）用同一個身體形狀；兩隻完全同位置時用固定方向；mobFree 允許「拉開距離」的移動，不會互相卡死（12-15 body-col 由 mobSepR 圓改成膠囊）
 // 共享群也檢查尚未進入交戰的同伴。每格先算一次外接半徑，遠處的配對不用算線段。
 const SEPA=[],SEP_R=[];
@@ -8349,7 +8386,7 @@ function stepMobs(dt){for(const m of MOBS){
  if(m.look?.active){m.look.head.quaternion.copy(m.look.base);m.look.active=false}
  if(m.hide){m.g.visible=false;continue}const dP=Math.hypot(m.X-P.X,m.Y-P.Y);m.g.visible=dP<170;if(dP<100&&!m.marsh&&!(m.rig&&m.rig.on))m.mix.update(dt);const h0=m.head,x0=m.X,y0=m.Y;
  // T44：遠端野獸只走插值與本機受擊判定，不跑解卡、身體分離或轉向回退。
- if(m.net?.follow){m.restFor=0;m.stillT=0;cbMob(m,dt)}
+ m.fixedVel=false;if(m.net?.follow){m.restFor=0;m.stillT=0;cbMob(m,dt)}
  else{
  const land=m.sp==='wolf'||m.sp==='boar'||m.sp==='deer'||m.sp==='lynx'||m.sp==='ibex'
  // 遠處也會遊走，初生和重生先檢查一次。追擊和涉水物種保留原本的解卡規則。
@@ -8399,7 +8436,7 @@ function stepMobs(dt){for(const m of MOBS){
  if(dP<100&&m.head!==h0&&!mobFree(m.X,m.Y,m,m.head)&&(mobFree(m.X,m.Y,m,h0)||mobClipN(m.X,m.Y,m,m.head)>mobClipN(m.X,m.Y,m,h0)))m.head=h0;   /* 12-14 原地轉身也要檢查：身體很長，貼牆轉頭會把頭尾甩進牆裡（全生物測試抓到灰狼、野豬穿模） */
  }
  const g=mobSupport(m.X,m.Y,m),ws=waterAt(m.X,m.Y);m.y=ws-g>.6&&m.sp!=='croc'&&m.sp!=='heron'?ws-.4:g;   /* 12-14 Codex #5：擺放高度和碰撞檢查用同一個可站面（walkTop），站上平台時身體不會卡在平台裡 */
- m.g.position.copy(E(m.X,m.Y,m.y-(m.cb&&m.cb.sink||0)+(m.cb&&m.cb.lift||0)));m.g.rotation.y=Math.PI-m.head;   /* 12-14 Codex 審查 PR#10：模型前方是局部 +Z，移動方向是 (sin h, −cos h)，原式等於 h 會南北鏡像（全部野獸都有），改成 π−h */if(dP<100){mobPose(m,dt);mobVel(m,dt);if(m.marsh)m.marsh.advance(m,dt,Math.hypot(m.X-x0,m.Y-y0))}if(m.rig)wolfDrive(m,dt,dP);if(dP<100)restLook(m)}}
+ m.g.position.copy(E(m.X,m.Y,m.y-(m.cb&&m.cb.sink||0)+(m.cb&&m.cb.lift||0)));m.g.rotation.y=Math.PI-m.head;   /* 12-14 Codex 審查 PR#10：模型前方是局部 +Z，移動方向是 (sin h, −cos h)，原式等於 h 會南北鏡像（全部野獸都有），改成 π−h */if(dP<100){mobPose(m,dt);if(!m.fixedVel)mobVel(m,dt);if(m.marsh)m.marsh.advance(m,dt,Math.hypot(m.X-x0,m.Y-y0))}if(m.rig)wolfDrive(m,dt,dP);if(dP<100)restLook(m)}}
 function fade(m,name){
  if(gait3(m.cb)){
   // 遊走與逃跑共用同一個播放器，轉身停步時不原地踏步（野鹿、岩羊）。
