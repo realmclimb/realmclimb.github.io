@@ -43,8 +43,8 @@ most = float(sys.argv[3]) if len(sys.argv) > 3 else 1e9; t0 = time.time()
 html = (ROOT / 'map/index.html').read_text().replace('window.__dbg=', "window.LIVEDRAW=()=>{if(Q.post&&post)post.draw(scene,camera,QN,sun,CLOUDB,window.RC_WEATHER,guard?.current);else renderer.render(scene,camera);return QN};window.__dbg=", 1)
 SAVE = {k: v if isinstance(v, str) else json.dumps(v, ensure_ascii=False) for k, v in json.loads((Path(__file__).parent / 'weapon_save.json').read_text()).items()}
 http = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT))); threading.Thread(target=http.serve_forever, daemon=True).start(); base = f'http://127.0.0.1:{http.server_port}/map/'
-KEEP = re.compile(r'/m/(SW[0-9]|cloak|index\.json|RK|TA|FR|DT1|S1W|SHD|SB|S5|low)')
-JS = '''()=>{const d=__dbg,C=d.CB,R=d.renderer,draw=R.render.bind(R),W=__mpHost.weaponTrial,real=W.waits.bind(W);window.hold=0;W.waits=(k,h)=>window.hold>0||real(k,h);
+KEEP = re.compile(r'/m/(SW[0-9]|cloak|index\.json|ktx/|low/)')   # 只載需要的：背景大模型會把分頁撐到被系統殺掉
+JS = '''()=>{const d=__dbg,C=d.CB,R=d.renderer,draw=R.render0,W=__mpHost.weaponTrial,real=W.waits.bind(W);window.hold=0;W.waits=(k,h)=>window.hold>0||real(k,h);
  for(const m of d.MOBS){m.X=m.hx=1100;m.Y=m.hy=1000}d.teleport(512,220);C.hp=200;for(const e of document.querySelectorAll('#rcChat,.rcq-track'))e.style.display='none';
  R.render=()=>{};window.go=n=>{for(let i=0;i<n;i++){d.frame(1,1/60);if(hold)hold--}};
  window.key=c=>{for(const t of['keydown','keyup'])document.body.dispatchEvent(new KeyboardEvent(t,{code:c,key:'x',bubbles:true,cancelable:true}))};
@@ -53,13 +53,13 @@ JS = '''()=>{const d=__dbg,C=d.CB,R=d.renderer,draw=R.render.bind(R),W=__mpHost.
  window.beat=ms=>{for(const a of document.querySelector('#wpSwap').getAnimations({subtree:true})){a.pause();a.currentTime=ms}};
  window.paint=()=>{d.scene.updateMatrixWorld(true);R.render=draw;const q=LIVEDRAW();R.render=()=>{};return q}}'''
 with sync_playwright() as pw:
-    b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1', '--js-flags=--max-old-space-size=1800'])
+    b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--mute-audio', '--proxy-server=127.0.0.1:9', '--proxy-bypass-list=127.0.0.1', '--js-flags=--max-old-space-size=1400'])
     p = b.new_context(viewport=dict(width=1280, height=720)).new_page(); p.set_default_timeout(600000); ev = p.evaluate; errs = []; p.on('pageerror', lambda e: errs.append(str(e)[:200]))
     p.route('**/map/m/**', lambda r: r.continue_() if KEEP.search(r.request.url) else r.abort())
     for z in ('sfx', 'bgm'): p.route(f'**/map/{z}/**', lambda r: r.abort())
-    p.route('**/map/index.html*', lambda r: r.fulfill(body=html, content_type='text/html; charset=utf-8')); p.add_init_script('window.RC_QA=true')
+    p.route('**/map/index.html*', lambda r: r.fulfill(body=html, content_type='text/html; charset=utf-8')); p.add_init_script("window.RC_QA=true;Object.defineProperty(window,'__dbg',{configurable:true,set(d){Object.defineProperty(window,'__dbg',{value:d,writable:true,configurable:true});if(d?.renderer){d.renderer.render0=d.renderer.render.bind(d.renderer);d.renderer.render=()=>{};}}})")   # 載入期間不畫
     p.goto(base + 'privacy.html'); ev('d=>{for(const k in d)localStorage[k]=d[k]}', SAVE)
-    p.goto(base + 'index.html?go&q=extreme&mp=0&nopos&gt=12&wx=clear', wait_until='domcontentloaded')
+    p.goto(base + 'index.html?go&q=low&mp=0&nopos&gt=12&wx=clear', wait_until='domcontentloaded')
     p.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual)return false;d.manual(true);return d.heroRoot&&d.heroActs?.MH_DRAW&&window.__inv?.arms&&__mpHost.weaponTrial&&window.__gameTime&&!document.getElementById('load')}", polling=400)
     ev(JS); ev("()=>wear('sw','tw')")
     for _ in range(300):
