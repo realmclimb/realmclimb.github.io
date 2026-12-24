@@ -1579,7 +1579,7 @@ const rockMask=new Map();
 const rockAir=new Map();
 // 細點和岩面都在 dev/game/solid.bin（dev/tools/collide/solidbin.mjs 寫入）。抓不到就沒有這兩項，其他碰撞照舊
 async function loadSolid(){
- for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=f8fa77bf03'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
+ for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=bc9e9672e4'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
  return null
 }
 function readSolid(buf){
@@ -9539,9 +9539,9 @@ function freeExit(yb,fall,u,v){   // 有給 u,v：只找玩家正在推的那一
    if(!land&&solidHit(x,y,yb,undefined,fall))continue
    if(P.y-f>low&&!(P.swim&&waterAt(x,y)-f>SW_IN)||f-P.y>STEP||!fall&&solidHit(x,y,f,f)||!wet&&low<9&&waterAt(x,y)-f>SW_IN)continue
    if(HFREE.ok){const dx=x-HFREE.X,dy=y-HFREE.Y,n=Math.ceil(Math.hypot(dx,dy)/.12);let ok=true;for(let k=1;k<n&&ok;k++)ok=!(land&&r<.31?bodyHit:solidHit)(HFREE.X+dx*k/n,HFREE.Y+dy*k/n,h0);if(!ok)continue}
-   else{   // 一開始就在實心裡，沒有進來的那一側可比：最遠一公尺，而且一路不能越推越深
-    if(r>1)continue
-    const p0=pinHit(P.X,P.Y,P.y)+.03,q0=inRock(P.X,P.Y,P.y);let ok=true;for(let k=.06;k<r&&ok;k+=.06){const a=P.X+fanX[j]*k,b=P.Y+fanY[j]*k;ok=pinHit(a,b,P.y)<=p0&&(q0||!inRock(a,b,P.y))}
+   else if(r>1)continue   // 一開始就在實心裡，沒有進來的那一側可比：最遠一公尺
+   {   // 一路不能越推越深
+    const p0=Math.max(.02,pinHit(P.X,P.Y,P.y))+(HFREE.ok?.01:.03),q0=HFREE.ok||inRock(P.X,P.Y,P.y);let ok=true;for(let k=.06;k<r&&ok;k+=.06){const a=P.X+fanX[j]*k,b=P.Y+fanY[j]*k;ok=pinHit(a,b,P.y)<=p0&&(q0||!inRock(a,b,P.y))}
     if(!ok)continue
    }
    // 多讓八公分，落下去才不會又擦到
