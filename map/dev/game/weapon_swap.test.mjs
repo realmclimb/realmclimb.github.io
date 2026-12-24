@@ -313,3 +313,9 @@ test('握住武器的進度：單手劍和戰鬥程式同一個數字，別種�
   globalThis.document ??= { createElement: () => ({ style: {}, dataset: {}, append() {}, setAttribute() {} }) }; assert.equal(trial(null, {}, () => {}).grab(''), a / b)
   for (const [k, t] of Object.entries(tracks)) { const at = grabAt(t); assert.ok(at > .25 && at < .45, k + at); assert.ok(at * t.ranges.draw[1] >= t.hold.draw.find(Boolean)[0] - 1e-9) }
 })
+test('單手劍的換手節奏：頭尾與握住那一刻不變、只往前走，每一步手轉的量差不多', async () => {
+  const { swordPace } = await import('./weapon_swap.mjs'), G = 24 / 54
+  for (const p of [0, .2, G, 1]) assert.equal(swordPace(p), p)
+  let was = G; for (let i = 1; i <= 200; i++) { const v = swordPace(G + (1 - G) * i / 200); assert.ok(v > was && v <= 1 && v - was < .02); was = v }
+  assert.equal(was, 1)
+})
