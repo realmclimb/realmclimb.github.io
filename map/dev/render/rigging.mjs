@@ -46,112 +46,192 @@ export function tier(distance, was=-1) {
   return distance < (was===1?18:16) ? 1 : 2
 }
 
-// One indexed draw per family. Reuse the dynamic buffers while hauling/casting.
-function batch(T,scene,data,material,name,fish=false) {
-  const mesh=new T.Mesh(new T.BufferGeometry(),material)
+// All three levels live in one immutable buffer. Level-major order lets
+// neighbouring spans of the same tier share a draw (including shadow passes).
+function bake(T,scene,data,material,name,paths,fish=false) {
+  const g=new T.BufferGeometry(), mesh=new T.Mesh(g,paths.length===1?material:[material])
   mesh.name=name
-  if(fish) mesh.renderOrder=3 // after the transparent water and its mask (2, 2.01)
+  if(fish)mesh.renderOrder=3
   mesh.castShadow=mesh.receiveShadow=!fish
   mesh.visible=false
-  scene.add(mesh)
-  const v=new T.Vector3(), a=v.clone(), b=v.clone(), point=v.clone()
-  let count=0, size=0, pos, uv, color, index, tangent
-  function build(paths,levels) {
-    mesh.visible=!!paths.length
-    if (!paths.length) return
-    const joins=[]
-    let nv=0,ni=0
-    const reps=paths.map((r,j)=>{
-      const level=levels[j]
-      const lay=fish && level===0 ? data.silk : data['lay'+level], hitch=data['hitch'+level]
-      const pitch=fish ? .14 : r.radius*8.6
-      const n=fish && level>0 ? 0 : Math.max(r.closed && level===2 ? 12 : 1,Math.round(r.length/pitch))
-      nv+=(lay[0].length*n+hitch[0].length*r.knots.length)/6
-      ni+=lay[1].length*n+hitch[1].length*r.knots.length
-      if (fish) { nv+=2*r.p.length; ni+=6*(r.p.length-1) }
-      return {n,lay,hitch}
-    })
-    if (!pos || nv>pos.count || ni>index.count) {
-      mesh.geometry.dispose()
-      const g=mesh.geometry=new T.BufferGeometry()
-      const alloc=(key,k)=>{
-        const attr=new T.BufferAttribute(new Float32Array(Math.ceil(nv*1.2)*k),k)
-        g.setAttribute(key,attr)
-        return attr
-      }
-      pos=alloc('position',3); uv=alloc('uv',2); color=alloc('color',3)
-      if (fish) tangent=alloc('strand',4)
-      index=new T.BufferAttribute(new Uint32Array(Math.ceil(ni*1.2)),1)
-      g.setIndex(index)
-    }
-    size=count=0
-    function stamp(r,[verts,idx],s,span,mirror=false) {
-      const base=count
-      let prev=NaN
-      for(let j=0;j<verts.length;j+=6) {
-        const z=verts[j+2]
-        if(z!==prev) r.frame(s+z*span,v,a,b)
-        prev=z
-        point.copy(v).addScaledVector(a,verts[j]*r.radius).addScaledVector(b,verts[j+1]*r.radius)
-        pos.setXYZ(count,point.x,point.y,point.z)
-        uv.setXY(count,verts[j+3],mirror ? .93-verts[j+4] : verts[j+4])
-        const c=verts[j+5]
-        color.setXYZ(count,1.22*c,1.26*c,1.35*c)
-        if(fish) tangent.setXYZW(count,0,0,0,0)
-        count++
-      }
-      for(const i of idx) index.array[size++]=base+i
-    }
-    paths.forEach((r,j)=>{
-      const {n,lay,hitch}=reps[j]
-      const step=lay[0].length/6
-      for(let i=0;i<n;i++) {
-        // Smooth both copies of the seam, keeping UVs separate.
-        if(i && !fish) for(const [lo,hi] of data.seams[levels[j]]) joins.push(count+lo,count-step+hi)
-        stamp(r,lay,i*r.length/n,r.length/n,i%2===1)
-      }
-      for(const s of r.knots) stamp(r,hitch,s,r.radius)
-      if(fish) r.p.forEach((p,i)=>{
-        const t=r.Z[i], k=count
-        for(const side of [-1,1]) {
-          pos.setXYZ(count,p.x,p.y,p.z)
-          tangent.setXYZW(count,t.x,t.y,t.z,side)
-          uv.setXY(count,.5,.5)
-          color.setXYZ(count++,1,1,1)
-        }
-        if(i) for(const x of [-2,-1,0,0,-1,1]) index.array[size++]=k+x
-      })
-    })
-    const g=mesh.geometry
-    g.setDrawRange(0,size)
-    if(!fish) {
-      index.array.fill(0,size)
-      g.computeVertexNormals()
-      const normal=g.attributes.normal
-      for(let i=0;i<joins.length;i+=2) {
-        const l=joins[i],h=joins[i+1]
-        a.fromBufferAttribute(normal,l).add(b.fromBufferAttribute(normal,h)).normalize()
-        normal.setXYZ(l,a.x,a.y,a.z)
-        normal.setXYZ(h,a.x,a.y,a.z)
-      }
-    }
-    for(const attr of [index,pos,color,uv,tangent]) if(attr) attr.needsUpdate=true
-    g.boundingSphere=new T.Sphere().setFromPoints(paths.flatMap(r=>r.p))
-    g.boundingSphere.radius+=.35
+  const v=new T.Vector3(),a=v.clone(),b=v.clone(),point=v.clone()
+  const joins=[],spans=paths.map(path=>({path,ranges:[],level:-1}))
+  let nv=0,ni=0
+  for(let level=0;level<3;level++)for(const span of spans){
+    const r=span.path,lay=fish&&level===0?data.silk:data['lay'+level],hitch=data['hitch'+level]
+    const pitch=fish ? .14 : r.radius*8.6
+    const n=fish&&level>0?0:Math.max(r.closed&&level===2?12:1,Math.round(r.length/pitch))
+    span.ranges.push({start:ni,base:nv,n,lay,hitch})
+    nv+=(lay[0].length*n+hitch[0].length*r.knots.length)/6
+    ni+=lay[1].length*n+hitch[1].length*r.knots.length
+    if(fish){nv+=2*r.p.length;ni+=6*(r.p.length-1)}
   }
-  let old=[], levels=[]
-  return (paths,eye)=>{
-    let changed=paths.length!==old.length
-    for(let i=0;i<paths.length;i++) {
-      let d=Infinity
-      for(const p of paths[i].p) d=Math.min(d,p.distanceToSquared(eye))
-      const next=tier(Math.sqrt(d),levels[i])
-      if(levels[i]!==next || paths[i]!==old[i]) changed=true
-      levels[i]=next
+  function alloc(key,k){
+    const attr=new T.BufferAttribute(new Float32Array(nv*k),k)
+    g.setAttribute(key,attr)
+    return attr
+  }
+  const pos=alloc('position',3),uv=alloc('uv',2),color=alloc('color',3)
+  const tangent=fish?alloc('strand',4):null
+  const index=new T.BufferAttribute(nv>65535?new Uint32Array(ni):new Uint16Array(ni),1)
+  g.setIndex(index)
+  let count=0,size=0
+  function stamp(r,[verts,idx],s,span,mirror=false) {
+    const base=count
+    let prev=NaN
+    for(let j=0;j<verts.length;j+=6) {
+      const z=verts[j+2]
+      if(z!==prev) r.frame(s+z*span,v,a,b)
+      prev=z
+      point.copy(v).addScaledVector(a,verts[j]*r.radius).addScaledVector(b,verts[j+1]*r.radius)
+      pos.setXYZ(count,point.x,point.y,point.z)
+      uv.setXY(count,verts[j+3],mirror ? .93-verts[j+4] : verts[j+4])
+      const c=verts[j+5]
+      color.setXYZ(count,1.22*c,1.26*c,1.35*c)
+      if(fish) tangent.setXYZW(count,0,0,0,0)
+      count++
     }
-    if(!changed) return
-    build(paths,levels)
-    old=paths
+    for(const i of idx) index.array[size++]=base+i
+  }
+  for(let level=0;level<3;level++)for(const span of spans){
+    const r=span.path,range=span.ranges[level]
+    const {n,lay,hitch}=range
+    const step=lay[0].length/6
+    for(let i=0;i<n;i++) {
+      // Smooth both copies of the seam, keeping UVs separate.
+      if(i && !fish) for(const [lo,hi] of data.seams[level]) joins.push(count+lo,count-step+hi)
+      stamp(r,lay,i*r.length/n,r.length/n,i%2===1)
+    }
+    for(const s of r.knots) stamp(r,hitch,s,r.radius)
+    if(fish) r.p.forEach((p,i)=>{
+      const t=r.Z[i], k=count
+      for(const side of [-1,1]) {
+        pos.setXYZ(count,p.x,p.y,p.z)
+        tangent.setXYZW(count,t.x,t.y,t.z,side)
+        uv.setXY(count,.5,.5)
+        color.setXYZ(count++,1,1,1)
+      }
+      if(i) for(const x of [-2,-1,0,0,-1,1]) index.array[size++]=k+x
+    })
+    range.count=size-range.start
+  }
+  if(!fish){
+    g.computeVertexNormals()
+    const normal=g.attributes.normal
+    for(let i=0;i<joins.length;i+=2){
+      const l=joins[i],h=joins[i+1]
+      a.fromBufferAttribute(normal,l).add(b.fromBufferAttribute(normal,h)).normalize()
+      normal.setXYZ(l,a.x,a.y,a.z)
+      normal.setXYZ(h,a.x,a.y,a.z)
+    }
+  }
+  g.boundingSphere=new T.Sphere().setFromPoints(paths.flatMap(r=>r.p))
+  g.boundingSphere.radius+=.35
+  scene.add(mesh)
+  function select(){
+    if(spans.length===1){
+      const {start,count}=spans[0].ranges[spans[0].level]
+      g.setDrawRange(start,count)
+      return
+    }
+    let used=0,last
+    for(const s of spans){
+      const {start,count}=s.ranges[s.level]
+      if(last && last.start+last.count===start) last.count+=count
+      else{
+        last=g.groups[used++]||{materialIndex:0}
+        last.start=start;last.count=count
+        g.groups[used-1]=last
+      }
+    }
+    g.groups.length=used
+  }
+  let ready=false
+  function show(on,eye,budget){
+    mesh.visible=on
+    if(!on || (ready&&!budget))return budget
+    for(const span of spans){
+      let d=Infinity
+      for(const p of span.path.p)d=Math.min(d,p.distanceToSquared(eye))
+      const next=tier(Math.sqrt(d),span.level)
+      if(span.level===next)continue
+      span.level=next
+      if(ready){select();return false}
+    }
+    if(!ready){select();ready=true}
+    return budget
+  }
+  return {mesh,spans,show,dispose(){scene.remove(mesh);g.dispose()}}
+}
+
+// The rod and the moving shaft both supply 13 rings. Bind a straight rest
+// mesh once. Only the 13 centres and transported axes move after binding.
+function moving(T,scene,data,mat,fish){
+  const length=fish?8.2:11.7,radius=fish ? .0017 : .05,end=fish ? .009 : .13
+  const points=Array.from({length:13},(_,i)=>new T.Vector3(0,0,i*length/12))
+  const rest=route(T,points,radius,[end,length-end])
+  const batch=bake(T,scene,data,mat,fish?'釣線':'纜繩',[rest],fish)
+  const mesh=batch.mesh,g=mesh.geometry, span=batch.spans[0]
+  // Knots stay at a fixed distance from each end during take-up.
+  const pin=new T.BufferAttribute(new Float32Array(g.attributes.position.count),1)
+  for(const r of span.ranges){
+    const begin=r.base+r.n*r.lay[0].length/6,n=r.hitch[0].length/6
+    pin.array.fill(-1,begin,begin+n)
+    pin.array.fill(1,begin+n,begin+2*n)
+  }
+  g.setAttribute('pin',pin)
+  const frames={value:new Float32Array(13*9)},run={value:length}
+  function bind(m){
+    const hook=m.onBeforeCompile,key=m.customProgramCacheKey()
+    m.customProgramCacheKey=()=>key+'|rig'+fish
+    m.onBeforeCompile=function(s,r){
+      hook.call(this,s,r)
+      Object.assign(s.uniforms,{ropeFrame:frames,ropeLength:run})
+      s.vertexShader='uniform vec3 ropeFrame[39]; uniform float ropeLength; attribute float pin;\n'+s.vertexShader
+        .replace('void main() {',`void main() {
+          float t=position.z/${length};
+          if(pin!=0.) {
+            float off=pin<0.?position.z:position.z-${length};
+            t=step(0.,pin)+off/max(ropeLength,${end*2.6});
+          }
+          float row=clamp(t,0.,1.)*12.;
+          int k=int(min(floor(row),11.))*3;
+          float u=row-float(k/3);
+          vec3 centre=mix(ropeFrame[k],ropeFrame[k+3],u);
+          vec3 X=normalize(mix(ropeFrame[k+1],ropeFrame[k+4],u));
+          vec3 Y=normalize(mix(ropeFrame[k+2],ropeFrame[k+5],u));
+          mat3 axes=mat3(X,Y,cross(X,Y));
+        `)
+        .replace('#include <begin_vertex>','vec3 transformed=centre+X*position.x+Y*position.y;')
+        .replace('#include <beginnormal_vertex>','#include <beginnormal_vertex>\n objectNormal=axes*objectNormal;')
+        .replace('*strand.xyz','*axes[2]')
+    }
+  }
+  bind(mat)
+  if(!fish){
+    mesh.customDepthMaterial=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking})
+    bind(mesh.customDepthMaterial)
+  }
+  const a=new T.Vector3(),b=a.clone(),v=a.clone()
+  let source,version
+  return (m,eye,budget)=>{
+    if(!m?.visible){mesh.visible=false;return budget}
+    m.layers.mask=0
+    const attr=m.geometry.attributes.position
+    if(attr!==source || attr.version!==version){
+      source=attr;version=attr.version
+      const r=fish?route(T,points.map((_,i)=>new T.Vector3().fromBufferAttribute(attr,i)),radius):cablePath(T,m)
+      run.value=r?.length||0
+      if(r){
+        span.path=r
+        for(let i=0;i<=12;i++){
+          r.frame(r.length*i/12,v,a,b)
+          v.toArray(frames.value,i*9);a.toArray(frames.value,i*9+3);b.toArray(frames.value,i*9+6)
+        }
+        g.boundingSphere.setFromPoints(r.p);g.boundingSphere.radius+=.35
+      }
+    }
+    return batch.show(run.value>0,eye,budget)
   }
 }
 
@@ -185,9 +265,11 @@ export async function rigging(T,scene,renderer,asset,material) {
   map.needsUpdate=true
   hemp.vertexColors=true
   const line=filament(T,renderer,map)
-  const cliff=batch(T,scene,data,hemp,'攀繩'), lamp=batch(T,scene,data,hemp,'纜繩')
-  const rod=batch(T,scene,data,line.mat,'釣線',true)
-  const fixed=[],cache=new WeakMap()
+  const shaft=material({map})
+  shaft.vertexColors=true
+  const haul=moving(T,scene,data,shaft,false),rod=moving(T,scene,data,line.mat,true)
+  const fixed=[]
+  let cliff,slack,ties,source
   function climb(path,length,wrap=false) {
     const n=Math.ceil(length/.095), knots=[]
     if(!wrap) {
@@ -212,31 +294,27 @@ export async function rigging(T,scene,renderer,asset,material) {
       start=end
     }
   }
-  function update(eye,p,f) {
-    cliff(fixed,eye)
-    const paths=[]
-    function read(m) {
-      if(!m?.visible) return
-      const version=m.geometry.attributes.position.version
-      let c=cache.get(m)
-      if(c?.version!==version) {
-        cache.set(m,c={version,r:cablePath(T,m)})
-        m.material.visible=false
-      }
-      if(c.r) paths.push(c.r)
+  function prepare(p){
+    if(!cliff && fixed.length)cliff=bake(T,scene,data,hemp,'攀繩',fixed)
+    if(source===p.slack)return
+    source=p.slack
+    slack?.dispose();ties?.dispose()
+    function take(m){
+      m.layers.mask=0
+      return cablePath(T,m)
     }
-    read(p.rope);read(p.slack)
-    if(p.tie?.visible) p.tie.children.forEach(read)
-    lamp(paths,eye)
-    let r
-    if(f?.visible) {
-      f.material.visible=false
-      line.resize()
-      const a=f.geometry.attributes.position
-      r=route(T,Array.from({length:a.count},(_,i)=>new T.Vector3().fromBufferAttribute(a,i)),.0017)
-      if(r && r.length>.035) r.knots.push(.009,r.length-.009)
-    }
-    rod(r?[r]:[],eye)
+    slack=p.slack && bake(T,scene,data,hemp,'落地纜繩',[take(p.slack)])
+    ties=p.tie?.children.length?bake(T,scene,data,hemp,'繫索',p.tie.children.map(take)):null
   }
-  return {climb,update}
+  function update(eye,p,f){
+    prepare(p)
+    let budget=true
+    if(cliff)budget=cliff.show(true,eye,budget)
+    if(slack)budget=slack.show(p.slack.visible,eye,budget)
+    if(ties)budget=ties.show(p.tie.visible,eye,budget)
+    budget=haul(p.rope,eye,budget)
+    if(f?.visible)line.resize()
+    rod(f,eye,budget)
+  }
+  return {climb,prepare,update}
 }

@@ -59,7 +59,7 @@ test('拋竿、拉緊、零長，繩心不脫離竿尖與鉤子',()=>{
   assert.ok(worst<.01)
 })
 
-test('三級同款單批，跨級及隱藏後重現時無無效頂點或殘影',async()=>{
+test('三級預建，跨級與隱藏重現不更新任何幾何緩衝區',async()=>{
   const scene=new T.Scene()
   globalThis.createImageBitmap=async()=>({})
   const rig=await rigging(T,scene,{getDrawingBufferSize:v=>v.set(1280,720)},
@@ -71,25 +71,35 @@ test('三級同款單批，跨級及隱藏後重現時無無效頂點或殘影',
   const p={slack:tube(),tie:new T.Group()}
   p.tie.add(tube(),tube())
   assert.deepEqual([1,8,24].map(d=>tier(d)),[0,1,2])
-  let prev=[Infinity,Infinity,Infinity]
-  for(const d of [1,8,24]) {
-    rig.update(new V(0,0,d),p,line)
-    assert.equal(scene.children.length,3)
-    scene.children.forEach(({visible,geometry:g},i)=>{
-      assert.ok(visible)
-      const n=g.drawRange.count
-      assert.ok(n>0 && n<prev[i])
-      prev[i]=n
-      assert.ok(g.attributes.position.array.every(Number.isFinite))
-      assert.ok(g.index.array.subarray(0,n).every(j=>j<g.attributes.position.count))
-    })
+  const snapshot=()=>scene.children.map(({geometry:g})=>
+    [g.id,g.index.version,...Object.values(g.attributes).map(a=>a.version)])
+  function counts(){
+    return scene.children.filter(m=>m.visible).map(({geometry:g})=>
+      g.groups.length?g.groups.reduce((n,x)=>n+x.count,0):g.drawRange.count)
+  }
+  rig.update(new V(0,0,1),p,line)
+  const original=snapshot()
+  for(const {geometry:g} of scene.children){
+    assert.ok(g.attributes.position.array.every(Number.isFinite))
+    assert.ok(g.index.array.every(j=>j<g.attributes.position.count))
+  }
+  for(const d of [8,24,1]){
+    const before=counts()
+    for(let j=0;j<8;j++){
+      const prev=counts()
+      rig.update(new V(0,0,d),p,line)
+      assert.deepEqual(snapshot(),original)
+      assert.ok(counts().filter((n,i)=>prev[i]!==n).length<=1)
+    }
+    assert.ok(counts().every((n,i)=>n>0&&(d===1?n>before[i]:n<before[i])))
   }
   line.visible=p.slack.visible=p.tie.visible=false
   rig.update(new V(),p,line)
-  assert.deepEqual(scene.children.map(o=>o.visible),[true,false,false])
+  assert.deepEqual(scene.children.filter(m=>m.visible).map(m=>m.name),['攀繩'])
   line.visible=p.tie.visible=true
   rig.update(new V(),p,line)
-  assert.ok(scene.children.every(o=>o.visible))
+  assert.equal(counts().length,3)
+  assert.deepEqual(snapshot(),original)
 })
 
 import {climb,Shape} from '../../render/bridge_base.mjs'
@@ -110,14 +120,15 @@ test('攀繩各級成品截面中心與兩端原木樁繫點相差小於 1 公�
   for(const [level,d] of [1,8,24].entries()) {
     // Only the first and last span are measured. Place the eye at each end.
     for(const [side,anchor] of [start,end].entries()){
-      rig.update(anchor.clone().add(new V(d,0,0)),{},null)
-      const g=scene.children[0].geometry,ring=data.seams[level]
-      const indices=g.index.array.subarray(0,g.drawRange.count)
+      for(let i=0;i<32;i++)rig.update(anchor.clone().add(new V(d,0,0)),{},null)
+      const g=scene.getObjectByName("攀繩").geometry,ring=data.seams[level]
+      const group=g.groups.at(side?-1:0)
+      const indices=g.index.array.subarray(group.start,group.start+group.count)
       let last=0
       for(const i of indices) last=Math.max(last,i)
       const tail=length-(3.1+4.5*Math.floor((length-3-3.1)/4.5))
       const knots=1+Math.floor((tail-1)/1.5)
-      const base=side ? last+1-data['hitch'+level][0].length/6*knots-data['lay'+level][0].length/6 : 0
+      const base=side ? last+1-data['hitch'+level][0].length/6*knots-data['lay'+level][0].length/6 : indices[0]
       const center=new V()
       for(const pair of ring) center.add(new V().fromBufferAttribute(g.attributes.position,base+pair[side]))
       worst=Math.max(worst,center.divideScalar(ring.length).distanceTo(anchor))
