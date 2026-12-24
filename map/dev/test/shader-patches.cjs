@@ -3,7 +3,7 @@
 // 只讀可信任的版本。以語法樹抽出正式回呼，避免複製 GLSL 或啟動整個地圖。
 const { readFileSync } = require('node:fs')
 const { execFileSync } = require('node:child_process')
-const { resolve } = require('node:path')
+const { resolve, posix } = require('node:path')
 const { parse } = require('acorn')
 const { chromium } = require('playwright')
 const cwd = resolve(__dirname, '../..')
@@ -16,7 +16,7 @@ if (args.includes('--prove')) {
   const { spawnSync } = require('node:child_process')
   for (const broken of [false, true]) {
     const flags = broken
-      ? ['--break-module', '--break-helper', '--break-gl', '--break-plain']
+      ? ['--break-cross', '--break-module', '--break-helper', '--break-gl', '--break-plain']
       : ['--helper', '--plain']
     const run = spawnSync(process.execPath, [__filename, '--json', ...flags], { encoding: 'utf8' })
     assert.equal(run.status, Number(broken), run.stderr || run.stdout)
@@ -26,11 +26,12 @@ if (args.includes('--prove')) {
       console.log('正常轉呼叫與一般字串通過', hits)
       continue
     }
-    assert.equal(total - hits, 3)
+    assert.equal(total - hits, 4)
     for (const pattern of [
       /new_patch.mjs:.*全部未命中/,
-      /index.html:.*全部未命中.*missing/,
-      /surfaces.mjs:.*全部未命中.*missing/,
+      /external_patch.mjs:.*全部未命中.*NEVER_CROSS/,
+      /index.html:.*全部未命中.*NEVER_PRESENT/,
+      /surfaces.mjs:.*全部未命中.*fragmentShader/,
     ]) {
       const match = errors.find((e) => pattern.test(e))
       assert.ok(match, String(pattern))
@@ -99,19 +100,32 @@ if (args.includes('--verify')) {
 
 const files = {},
   sites = {}
+// 先建立各模組的資料流，再統一傳遞，最後才決定哪些位置要插入檢查。
+const exported = new Map(),
+  links = [],
+  emit = [],
+  shader = new WeakMap()
+const resultKey = Symbol('著色器回傳值')
+let marks = 0
+function mark(owner, name) {
+  if (!name || shader.get(owner)?.has(name)) return
+  if (!shader.has(owner)) shader.set(owner, new Set())
+  shader.get(owner).add(name)
+  marks++
+}
 function collect(key, path, raw) {
   if (key === 'page' && (args.includes('--break-helper') || args.includes('--helper'))) {
-    const target = args.includes('--break-helper') ? 'missing' : 'common'
+    const target = args.includes('--break-helper') ? 'NEVER_PRESENT' : 'common'
     raw = raw.replace(
       'terrMat.onBeforeCompile=sh=>{',
-      `function other(src){return src.replace('${target}','common')}
+      `function other(src){const copy=src;let again;again=copy;return again.replace('${target}','common')}
       const extracted = value=>other(value)
       terrMat.onBeforeCompile=sh=>{sh.vertexShader=extracted(sh.vertexShader);'ordinary'.replace('missing','unused');`,
     )
   }
   if (key === 'surfaces' && (args.includes('--plain') || args.includes('--break-plain'))) {
     const input = args.includes('--break-plain') ? 'sh.fragmentShader' : "'text'"
-    raw += "\nfunction normal(s){return s.replace('missing','unused')}"
+    raw += "\nfunction normal(s){return s.replace('fragmentShader','片段')}"
     raw = raw.replace('export function surfaces(sh, s, sun, kind, land, m) {', '$& normal(' + input + ');')
   }
   // 僅在記憶體破壞指定分支，確認驅動程式真的編譯到該路徑。
@@ -122,14 +136,21 @@ function collect(key, path, raw) {
       .replace('#define tCl2 tCl', '#define tCl2 tCl\\n badTexture;')
   }
   const out = { hooks: [], shaders: [], vars: {}, functions: {}, binds: [] }
-  const before = Object.keys(sites).length
+  let registered = false
   function script(src, offset) {
     const tree = parse(src, { ecmaVersion: 'latest', sourceType: 'module', locations: true })
     const nodes = []
-    const scope = new WeakMap()
+    const scope = new WeakMap(),
+      outer = new WeakMap(),
+      locals = new WeakMap()
     function walk(n, owner = tree) {
       if (!n?.type) return
-      if (/Function/.test(n.type)) owner = n
+      if (/Function/.test(n.type)) {
+        outer.set(n, owner)
+        locals.set(n, new Set(n.params.map((p) => p.name)))
+        owner = n
+      }
+      if (n.type === 'VariableDeclarator') locals.get(owner)?.add(n.id.name)
       scope.set(n, owner)
       nodes.push(n)
       for (const child of Object.values(n))
@@ -140,121 +161,174 @@ function collect(key, path, raw) {
     const edits = []
     // 找到著色器的讀寫、GLSL 片段與其別名，排除同檔的一般字串。
     const text = (n) => src.slice(n.start, n.end)
-    const glsl =
-      /\b(?:vertexShader|fragmentShader|ShaderChunk|mirrorShader|gl_\w+|vec[234]|float\s+\w+|void\s+main|diffuseColor|texture2D|smoothstep|vLightBack|vIndirectBack)\b|#include\s*</
-    const shader = new Map()
-    function mark(owner, name) {
-      if (!name) return
-      if (!shader.has(owner)) shader.set(owner, new Set())
-      shader.get(owner).add(name)
-    }
+    // 僅看接收者。搜尋字串及替換內容即使寫著 fragmentShader，也不代表原文是 GLSL。
+    const targets = new WeakMap()
     function isShader(n) {
       if (!n) return false
-      if (n.type === 'Identifier') return shader.get(scope.get(n))?.has(n.name) || shader.get(tree)?.has(n.name)
-      if (n.type === 'CallExpression' && n.callee.object) return isShader(n.callee.object)
-      return glsl.test(text(n))
+      switch (n.type) {
+        case 'Identifier':
+          for (let owner = scope.get(n); owner; owner = outer.get(owner)) {
+            if (shader.get(owner)?.has(n.name)) return true
+            if (locals.get(owner)?.has(n.name)) break
+          }
+          return false
+        case 'MemberExpression':
+          return (
+            ['vertexShader', 'fragmentShader', 'ShaderChunk'].includes(n.property.name ?? n.property.value) ||
+            isShader(n.object)
+          )
+        case 'CallExpression':
+          return shader.get(targets.get(n))?.has(resultKey) || isShader(n.callee.object)
+        case 'BinaryExpression':
+          return n.operator === '+' && (isShader(n.left) || isShader(n.right))
+        case 'ConditionalExpression':
+          return isShader(n.consequent) || isShader(n.alternate)
+        case 'Literal':
+        case 'TemplateLiteral':
+          return /#include\s*<|\b(?:gl_\w+|vec[234]|float\s+\w+|void\s+main|diffuseColor|texture2D|smoothstep)\b/.test(
+            text(n),
+          )
+        default:
+          return false
+      }
     }
     const defs = new Map(),
-      calls = []
+      calls = [],
+      aliases = [],
+      imports = new Map()
     for (const n of nodes) {
       const fn = n.type === 'FunctionDeclaration' ? n : n.init?.type.endsWith('FunctionExpression') ? n.init : null
       if (fn && n.id) defs.set(n.id.name, fn)
       if (n.type === 'CallExpression' && n.callee.name) calls.push(n)
-      if (n.type === 'VariableDeclarator' && n.init && !fn && isShader(n.init)) mark(scope.get(n), n.id.name)
-      if (n.type === 'AssignmentExpression' && n.left.name && isShader(n.right)) mark(scope.get(n), n.left.name)
-    }
-    // 原文直接傳進工具函式時，追蹤參數，讓不含 GLSL 關鍵字的替換也會被檢查。
-    const pending = calls.filter((c) => defs.has(c.callee.name))
-    let changed
-    do {
-      changed = false
-      for (const c of pending) {
-        const fn = defs.get(c.callee.name)
-        c.arguments.forEach((arg, i) => {
-          const param = fn.params[i]
-          if (param?.name && !shader.get(fn)?.has(param.name) && isShader(arg)) {
-            mark(fn, param.name)
-            changed = true
-          }
-        })
+      if (n.type === 'VariableDeclarator' && n.init && !fn && n.id.name) aliases.push([n.id, n.init])
+      if (n.type === 'AssignmentExpression' && n.left.name) aliases.push([n.left, n.right])
+      if (n.type === 'ImportDeclaration') {
+        const file = posix.join(posix.dirname(path), n.source.value.split('?')[0])
+        for (const sp of n.specifiers)
+          imports.set(sp.local.name, [
+            file,
+            sp.imported?.name ?? (sp.type === 'ImportDefaultSpecifier' ? 'default' : '*'),
+          ])
       }
-    } while (changed)
-    // 只帶入回呼實際呼叫的具名函式，包含多層呼叫與箭頭函式。
-    function withHelpers(root) {
-      if (key !== 'page') return code(root)
-      const helpers = new Map()
-      function visit(fn) {
-        for (const c of calls) {
-          const name = c.callee.name,
-            dep = defs.get(name)
-          if (!dep || !inside(fn, c) || helpers.has(name) || inside(root, dep) || inside(dep, root)) continue
-          helpers.set(name, dep)
-          visit(dep)
+    }
+    // 頁面透過動態載入取得水面模組，再將 fx.mirrorShader 指派給同名變數。
+    if (key === 'page') imports.set('mirrorShader', ['dev/render/river_mirror.mjs', 'mirrorShader'])
+    for (const n of tree.body) {
+      const d = n.declaration
+      if (n.type === 'ExportDefaultDeclaration') exported.set(path + ':default', defs.get(d.name) ?? d)
+      if (n.type !== 'ExportNamedDeclaration') continue
+      if (d?.id) exported.set(path + ':' + d.id.name, d)
+      for (const v of d?.declarations ?? []) exported.set(path + ':' + v.id.name, defs.get(v.id.name))
+      for (const sp of n.specifiers) exported.set(path + ':' + sp.exported.name, defs.get(sp.local.name))
+    }
+    // 參數與別名共用同一輪傳遞，直到沒有新標記。無替換的呼叫端也參與。
+    links.push(() => {
+      const pending = [],
+        returns = []
+      for (const c of nodes) {
+        if (c.type === 'ReturnStatement') returns.push([scope.get(c), c.argument])
+        if (c.type === 'ArrowFunctionExpression' && c.expression) returns.push([c, c.body])
+        if (c.type !== 'CallExpression') continue
+        const callee = c.callee
+        const imported = imports.get(callee.name ?? callee.object?.name)
+        let fn = defs.get(callee.name)
+        if (imported) {
+          const [file, name] = imported
+          fn = exported.get(file + ':' + (name === '*' ? callee.property?.name : name))
+        }
+        if (fn?.params) {
+          targets.set(c, fn)
+          pending.push([fn, c.arguments])
         }
       }
-      visit(root)
-      const prelude = [...helpers].map(([name, fn]) => 'const ' + name + '=' + code(fn) + ';').join('\n')
-      return prelude ? '(()=>{' + prelude + 'return (' + code(root) + ')})()' : code(root)
-    }
-    for (const n of nodes) {
-      if (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression') continue
-      const p = n.callee.property,
-        method = p.name
-      if (!['replace', 'replaceAll', 'split'].includes(method)) continue
-      const arg = src.slice(n.arguments[0]?.start, n.arguments[0]?.end)
-      const base = n.callee.object
-      if (method === 'split' && !/\.join\s*\(/.test(src.slice(n.end, n.end + 16))) continue
-      if (!isShader(base) && !isShader(n.arguments[0]) && !glsl.test(text(n))) continue
-      const id = path + ':' + (p.loc.start.line + offset) + ':' + (p.loc.start.column + 1)
-      sites[id] = arg.slice(0, 80)
-      edits.push({ pos: p.start, text: 'guard(' + JSON.stringify(id) + ').' })
-    }
-    edits.sort((a, b) => b.pos - a.pos)
-    function code(n) {
-      let s = src.slice(n.start, n.end)
-      for (const { pos, text } of edits)
-        if (pos >= n.start && pos < n.end) s = s.slice(0, pos - n.start) + text + s.slice(pos - n.start)
-      return s
-    }
-    for (const n of nodes) {
-      if (
-        n.type === 'AssignmentExpression' &&
-        n.left.property?.name === 'onBeforeCompile' &&
-        n.right.type.endsWith('FunctionExpression')
-      )
-        out.hooks.push(withHelpers(n.right))
-      if (n.type === 'NewExpression' && n.callee.property?.name === 'ShaderMaterial') {
-        const props = n.arguments[0]?.properties
-        if (props)
-          out.shaders.push(
-            ['vertexShader', 'fragmentShader'].map((k) => code(props.find((p) => p.key.name === k).value)),
-          )
+      return () => {
+        for (const [fn, value] of returns) if (isShader(value)) mark(fn, resultKey)
+        for (const [id, value] of aliases) if (isShader(value)) mark(scope.get(id), id.name)
+        for (const [fn, args] of pending)
+          args.forEach((arg, i) => {
+            if (isShader(arg)) mark(fn, fn.params[i]?.name)
+          })
       }
-      if (n.type === 'VariableDeclarator' && n.init) {
-        if (key === 'cloak_wear' && ['z', 'point', 'arm', 'patch'].includes(n.id.name))
-          out.vars[n.id.name] = code(n.init)
-        if (key === 'page' && n.id.name === 'QUAL') out.quality = code(n.init)
+    })
+    emit.push(() => {
+      // 只帶入回呼實際呼叫的具名函式，包含多層呼叫與箭頭函式。
+      function withHelpers(root) {
+        if (key !== 'page') return code(root)
+        const helpers = new Map()
+        function visit(fn) {
+          for (const c of calls) {
+            const name = c.callee.name,
+              dep = defs.get(name)
+            if (!dep || !inside(fn, c) || helpers.has(name) || inside(root, dep) || inside(dep, root)) continue
+            helpers.set(name, dep)
+            visit(dep)
+          }
+        }
+        visit(root)
+        const prelude = [...helpers].map(([name, fn]) => 'const ' + name + '=' + code(fn) + ';').join('\n')
+        return prelude ? '(()=>{' + prelude + 'return (' + code(root) + ')})()' : code(root)
+      }
+      for (const n of nodes) {
+        if (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression') continue
+        const p = n.callee.property,
+          method = p.name
+        if (!['replace', 'replaceAll', 'split'].includes(method)) continue
+        const arg = src.slice(n.arguments[0]?.start, n.arguments[0]?.end)
+        const base = n.callee.object
+        if (method === 'split' && !/\.join\s*\(/.test(src.slice(n.end, n.end + 16))) continue
+        if (!isShader(base)) continue
+        registered = true
+        const id = path + ':' + (p.loc.start.line + offset) + ':' + (p.loc.start.column + 1)
+        sites[id] = arg.slice(0, 80)
+        edits.push({ pos: p.start, text: 'guard(' + JSON.stringify(id) + ').' })
+      }
+      edits.sort((a, b) => b.pos - a.pos)
+      function code(n) {
+        let s = src.slice(n.start, n.end)
+        for (const { pos, text } of edits)
+          if (pos >= n.start && pos < n.end) s = s.slice(0, pos - n.start) + text + s.slice(pos - n.start)
+        return s
+      }
+      for (const n of nodes) {
         if (
-          key === 'look' &&
-          ['hq', 'next'].includes(n.id.name) &&
-          nodes.some((a) => a.id?.name === 'quality' && inside(a, n))
+          n.type === 'AssignmentExpression' &&
+          n.left.property?.name === 'onBeforeCompile' &&
+          n.right.type.endsWith('FunctionExpression')
         )
-          out.vars[n.id.name] = code(n.init)
-        if (key === 'daynight' && n.id.name === 'parts')
-          out.sky = n.init.elements.map((a) => ({ line: a.loc.start.line, arg: a.elements[0].value }))
+          out.hooks.push(withHelpers(n.right))
+        if (n.type === 'NewExpression' && n.callee.property?.name === 'ShaderMaterial') {
+          const props = n.arguments[0]?.properties
+          if (props)
+            out.shaders.push(
+              ['vertexShader', 'fragmentShader'].map((k) => code(props.find((p) => p.key.name === k).value)),
+            )
+        }
+        if (n.type === 'VariableDeclarator' && n.init) {
+          if (key === 'cloak_wear' && ['z', 'point', 'arm', 'patch'].includes(n.id.name))
+            out.vars[n.id.name] = code(n.init)
+          if (key === 'page' && n.id.name === 'QUAL') out.quality = code(n.init)
+          if (
+            key === 'look' &&
+            ['hq', 'next'].includes(n.id.name) &&
+            nodes.some((a) => a.id?.name === 'quality' && inside(a, n))
+          )
+            out.vars[n.id.name] = code(n.init)
+          if (key === 'daynight' && n.id.name === 'parts')
+            out.sky = n.init.elements.map((a) => ({ line: a.loc.start.line, arg: a.elements[0].value }))
+        }
+        if (n.type === 'FunctionDeclaration' && ['hairShade', 'bodyShader'].includes(n.id?.name))
+          out.functions[n.id.name] = code(n)
+        if (key === 'weather_fx' && n.callee?.name === 'bind') out.binds.push(code(n.arguments[2]))
+        if (key === 'look' && n.left?.property?.name === 'apply') out.apply = code(n.right)
+        if (key === 'waterfall' && n.callee?.name === 'make' && code(n).includes('.guard('))
+          out.mist = n.arguments.slice(1).map(code)
+        if (key === 'page' && n.left?.name === 'waterPlus' && n.operator === '??=') out.mirror = code(n.right)
       }
-      if (n.type === 'FunctionDeclaration' && ['hairShade', 'bodyShader'].includes(n.id?.name))
-        out.functions[n.id.name] = code(n)
-      if (key === 'weather_fx' && n.callee?.name === 'bind') out.binds.push(code(n.arguments[2]))
-      if (key === 'look' && n.left?.property?.name === 'apply') out.apply = code(n.right)
-      if (key === 'waterfall' && n.callee?.name === 'make' && code(n).includes('.guard('))
-        out.mist = n.arguments.slice(1).map(code)
-      if (key === 'page' && n.left?.name === 'waterPlus' && n.operator === '??=') out.mirror = code(n.right)
-    }
-    if (path.startsWith('dev/render/'))
-      out.source = code(tree)
-        .replace(/^import .*$/gm, '')
-        .replace(/^export /gm, '')
+      if (path.startsWith('dev/render/'))
+        out.source = code(tree)
+          .replace(/^import .*$/gm, '')
+          .replace(/^export /gm, '')
+    })
   }
   if (key === 'page') {
     for (const m of raw.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
@@ -262,10 +336,12 @@ function collect(key, path, raw) {
       script(m[2], raw.slice(0, m.index + m[0].indexOf('>')).split('\n').length - 1)
     }
   } else script(raw, 0)
-  if (key === 'page' || key === 'cloud_banks' || Object.keys(sites).length > before) {
-    if (files[key]) throw Error('重複的著色器模組 ' + path)
-    files[key] = out
-  }
+  emit.push(() => {
+    if (key === 'page' || key === 'cloud_banks' || registered) {
+      if (files[key]) throw Error('重複的著色器模組 ' + path)
+      files[key] = out
+    }
+  })
 }
 function inside(a, b) {
   return a.start <= b.start && a.end >= b.end
@@ -291,7 +367,11 @@ function read(path) {
 }
 collect('page', 'index.html', read('index.html'))
 function scan(path, raw) {
-  if (!/\.\s*(?:replace(?:All)?|split)\s*\(/.test(raw) && !path.endsWith('/cloud_banks.mjs')) return
+  if (
+    !/\.\s*(?:replace(?:All)?|split)\s*\(|\b(?:import|export|vertexShader|fragmentShader)\b/.test(raw) &&
+    !path.endsWith('/cloud_banks.mjs')
+  )
+    return
   const key = path === 'cc/f1/f1sway.js' ? 'sway' : path.split('/').pop().split('.')[0]
   collect(key, path, raw)
 }
@@ -305,6 +385,21 @@ if (args.includes('--break-module'))
     'dev/render/new_patch.mjs',
     "export function patch(sh){sh.fragmentShader=sh.fragmentShader.replace('missing','bad')}",
   )
+if (args.includes('--break-cross')) {
+  // 故意先掃被呼叫端。呼叫端本身不含 replace，被呼叫端完全不含 GLSL。
+  scan('dev/render/external_patch.mjs', "export function patch(src){return src.replace('NEVER_CROSS','foo')}")
+  scan(
+    'dev/render/external_caller.mjs',
+    "import {patch as apply} from './external_patch.mjs'; export function run(sh){apply(sh.fragmentShader)}",
+  )
+}
+const propagate = links.map((link) => link())
+let previous
+do {
+  previous = marks
+  for (const step of propagate) step()
+} while (previous !== marks)
+for (const finish of emit) finish()
 // 清單保留同一行的多次替換。晝夜天空的迴圈另列每個目標。
 if (args.includes('--list')) {
   const rows = {}

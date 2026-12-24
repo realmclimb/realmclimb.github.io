@@ -11,9 +11,9 @@ flock /tmp/rc_browser.lock node map/dev/test/shader-patches.cjs --verify
 node map/dev/test/shader-patches.cjs --list
 ```
 
-## 477714ed 複審
+## 477714ed 複審與後續修正
 
-低、中、高、超高、極限各 50 組，合計 250 組。嚴格檢查 206 個位置全命中，耗時 8.38 秒。故障對照耗時 15.50 秒。岸牆另以實例化 MeshDepthMaterial 和 RGBADepthPacking 編譯。地形分開測試未定義 RC_SLOPE、模擬 8 個貼圖單元兩條退路，實際編譯仍用 WebGL2。
+低、中、高、超高、極限各 50 組，合計 250 組。嚴格檢查 206 個位置全命中，耗時 8.35 秒。本輪故障對照耗時 16.85 秒。岸牆另以實例化 MeshDepthMaterial 和 RGBADepthPacking 編譯。地形分開測試未定義 RC_SLOPE、模擬 8 個貼圖單元兩條退路，實際編譯仍用 WebGL2。
 
 在倉庫根目錄執行下列指令。故障僅注入記憶體，正向子行程須回傳 0，故障子行程須回傳 1 且各項診斷符合預期。
 
@@ -24,15 +24,16 @@ flock /tmp/rc_browser.lock node map/dev/test/shader-patches.cjs --prove
 | 選項 | 故意破壞的內容與預期結果 |
 | --- | --- |
 | --break-module | 加入未登記的 new_patch.mjs，列出該檔全部未命中的位置 |
-| --break-helper | 地形回呼經箭頭函式轉呼叫獨立函式，將 common 改找 missing，指出頁面函式所在行 |
-| --break-plain | 相同函式接一般文字時允許找不到 missing，改傳片段著色器後必須報錯 |
+| --break-cross | 呼叫端只傳入片段原文，被匯入函式沒有 GLSL 關鍵字。改找 NEVER_CROSS，抓到 external_patch.mjs:1:39 |
+| --break-helper | 地形經兩層函式傳參，再經宣告與賦值兩層別名。將 common 改找 NEVER_PRESENT，抓到 index.html:1057:71 |
+| --break-plain | 同一個 s.replace('fragmentShader','片段') 接一般文字時通過，改傳著色器後抓到 surfaces.mjs:597:29 |
 | --break-gl | 僅在深度、無斜率、八貼圖路徑插入 badDepth、badSlope、badTexture，五檔逐一確認編譯失敗 |
 
-工作樹用 git ls-files 掃描 map/ 的正式 JS、MJS、CJS，包含未忽略的新檔。指定版本用 git ls-tree。排除測試、開發工具和第三方解碼器，戰鬥原文完整注入頁面時只計一次。掃描以語法樹追蹤著色器欄位、GLSL 字樣、別名及具名函式參數。頁面支援同一段腳本內的直接具名呼叫，動態派發和跨檔案傳參仍需人工確認。新增貼補若未被案例跑到會報錯，需補對應材質案例。
+工作樹用 git ls-files 掃描 map/ 的正式 JS、MJS、CJS，包含未忽略的新檔。指定版本用 git ls-tree。排除測試、開發工具和第三方解碼器，戰鬥原文完整注入頁面時只計一次。以上故障座標是記憶體注入後的位置。掃描依替換前的字串來源判斷，跨相對路徑的靜態匯入追蹤具名、預設與命名空間呼叫，反覆追蹤參數、回傳值和別名直到沒有新標記。頁面支援同一段腳本內的直接具名呼叫，水面另有動態載入接線。其他動態派發仍需人工確認。新增貼補若未被案例跑到會報錯，需補對應材質案例。
 
 ## 歷史回歸
 
-以下是前版 47 組案例的原始紀錄。新版 --verify 也核對兩條地形退路，7b211b73 與 fb504ea4 分別耗時 9.52、9.16 秒。
+以下是前版 47 組案例的原始紀錄。新版 --verify 也核對兩條地形退路，7b211b73 與 fb504ea4 分別耗時 9.42、8.81 秒。
 
 
 Node.js 24.22.3、Playwright 1.62.1、無頭 Chromium 156。低、中、高、超高、極限各 47 組，逐組檢查頂點、片段編譯與程式連結。雙版本驗證共 16.61 秒。
