@@ -56,9 +56,9 @@ with ThreadingHTTPServer(
 
     expect("move")
     assert get("!!pick('elaine',q.view()) && pick('elaine',{...q.view(),marker:{on:'talk',id:'elaine'}})===null && !!pick('fishv',q.view())")
-    get("input.bind('forward',0,'KeyX')")
-    assert get("document.querySelector('.rc-tut kbd').textContent==='X'")
-    get("input.press('KeyX')")
+    get("input.bind('forward',0,'KeyZ')")
+    assert get("document.querySelector('.rc-tut kbd').textContent==='Z'")
+    get("input.press('KeyZ')")
     expect("camera")
     page.mouse.move(90, 420)
     page.mouse.down()
@@ -117,7 +117,7 @@ with ThreadingHTTPServer(
     expect(None)
     get("tut.reset()")
     expect("move")
-    assert get("q.view().step===4 && input.label('forward')==='X'")
+    assert get("q.view().step===4 && input.label('forward')==='Z'")
     # 已完成移動的存檔重設後，不送按鍵或 touchmove，靠實際位移完成教學。
     get("window.__mpHost={P:{X:10,Y:20}}")
     page.wait_for_timeout(650)

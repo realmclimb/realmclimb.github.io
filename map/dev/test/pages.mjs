@@ -107,7 +107,7 @@ function scan(p, doc, game) {
   }
   for (const [, x] of s.matchAll(/\burl\(\s*['"]?([^'"()\s]+)['"]?\s*\)/g)) {
     if (/\.\w+(?:[?#]|$)/.test(x) && !x.endsWith('.url') && !x.includes('$'))
-      check(p, x, p.endsWith('.css') ? p : doc)
+      check(p, x, p.endsWith('.css') || p === '/dev/render/bridge_base.mjs' ? p : doc)
   }
   for (const m of s.matchAll(
     /(['"`])((?:[\w.~%+@-]+\/)*[\w%+@-]+\.(?:m?js|json|png|webp|jpe?g|gif|svg|bin|glb|wasm|ogg|mp3|wav|ktx2|woff2?|dat|css|md|html)(?:\?[^'"\s`]*)?)\1/gi,
@@ -119,7 +119,10 @@ function scan(p, doc, game) {
       check(p, x.slice(2), home)
       continue
     }
-    const relative = /new URL\((?:assetPath\()?\s*$/.test(before)
+    // 材質副檔名判斷不發請求。橋底用 url(f) 以模組為基準讀材質和幾何。
+    if (/\.endsWith\(\s*$/.test(before)) continue
+    const bridgeAsset = p === '/dev/render/bridge_base.mjs' && /^bridge_(stone|timber)(_n)?\.(bin|webp)$/.test(x)
+    const relative = bridgeAsset || /new URL\((?:assetPath\()?\s*$/.test(before)
     if (relative && s.slice(m.index + m[0].length).match(/^,\s*base\)/)) continue
     const base = p.startsWith('/dev/render/basis/')
       ? p
