@@ -1,0 +1,55 @@
+"""手臂姿勢整段重調：手肘轉了還是不自然的段落用。先動肩帶，再動手的位置與掌位（武器跟著手走），命中前後幾列的武器尖端位置與方向鎖住。
+條件：原生 Meshy 片段量出的手臂自然範圍（elbow.py 同一套）、握武器的手腕 23 度、武器不進身體（用實錄身體量的膠囊）、每列轉角不變快。
+用法：armfit.py 原生資料目錄 實錄目錄 stm up:MH_A1 --hit=8-10 --tag=第1刀 [--hand=R] [--free=1 命中列以外允許偏離的倍率] [--dry]"""
+import hashlib, json, sys
+from pathlib import Path
+import numpy as np
+from scipy.interpolate import CubicSpline
+from scipy.optimize import minimize
+from scipy.spatial.transform import Rotation as R
+from elbow import Side, PALM, TR, HERE, nz, dot, ang, twist, over, basis, D, Y
+O = lambda k, d=None: next((a.split('=', 1)[1] for a in sys.argv if a.startswith(f'--{k}=')), d)
+CAP = [('LeftUpLeg', 'LeftLeg', .098), ('LeftLeg', 'LeftFoot', .09), ('RightUpLeg', 'RightLeg', .098), ('RightLeg', 'RightFoot', .09), ('Hips', 'Spine1', .125), ('Spine1', 'Neck', .13), ('Head', 'top', .235)]
+SHAPE = {'st': [(z, .026) for z in np.linspace(-.55, .5, 15)] + [(.6, .09), (.7, .1), (.77, .08)], 'sh': [(z, .03) for z in np.linspace(.1, .74, 9)] + [(-.15, .045)], 'bo': []}
+def main():
+    folder, rec, name, key = sys.argv[1:5]; sex = name[2]; hand = O('hand', 'R'); k = 1 if hand == 'L' else -1; o = 0 if k > 0 else 16; nat = json.loads(Path(folder, f'native_{sex}.json').read_text()); nat['range'] = {n: {a: (v if v is not None else (-1e9 if a == 'low' else 1e9)) for a, v in r.items()} for n, r in nat['range'].items()}
+    text = TR.read_text(); at = text.index(f'"{name}":'); t = json.JSONDecoder().raw_decode(text[at + len(name) + 3:].lstrip())[0]; w = 34 + 7 * len(t['gear']); F = HERE.parent / f'{name}.bin'; raw = np.fromfile(F, '<i2'); a, n = t['ranges'][key]; rows = raw[a * w:(a + n + 1) * w].reshape(-1, w); N = n + 1; bones = json.loads((HERE / 'bones.json').read_text())
+    S = Side(sex, k, bones[sex + ('L' if k > 0 else '')], {b: R.from_quat(bones['rest_' + sex + hand][b]) for b in ('Arm', 'ForeArm', 'Hand')}, nat); q = rows[:, o:o + 16].reshape(-1, 4, 4) / 16000.; q /= np.linalg.norm(q, axis=-1, keepdims=True); g = t['hand'].index(hand); wp, wq = rows[:, 34 + 7 * g:37 + 7 * g] / 16000., R.from_quat(rows[:, 37 + 7 * g:41 + 7 * g] / 16000.); ax_ = np.array([0, 1., 0]) if name[:2] == 'bo' else np.array([0, 0, 1.])
+    c0, S0, E0, W0, H0, _ = S.fk(q); G0 = W0 + H0.apply(PALM * [k, 1, 1]); wdir = (H0 * wq).apply(ax_); Wo = W0 + H0.apply(wp); slide = dot(G0 - Wo, wdir); lo, hi = map(int, O('hit', '-1--1').split('-')) if O('hit') else (-1, -1); l1, l2 = np.linalg.norm(S.L[2]), np.linalg.norm(S.L[3])
+    # 實錄身體（同一招）：換到胸口座標的膠囊
+    J = json.load(open(f'{rec}/{name}.tour.json')); Z = np.load(f'{rec}/{name}.npz'); nm = [b.replace('mixamorig', '') for b in J['bones']]; gl = len(J['gear']) * 16; I = [i for i, x in enumerate(J['tags']) if x[0] == O('tag', '') and 'up:' + x[1] == key]; u = Z['rest'][I, gl + 18] / Z['rest'][I, gl + 19]; caps = []
+    for r in range(N):
+        i = I[int(np.argmin(abs(u - r / n)))]; M = np.zeros((len(nm), 4, 4)); M[:, :3, :3] = (Z['q'][i] * Z['k']).transpose(0, 2, 1); M[:, :3, 3] = Z['t'][i]; M[:, 3, 3] = 1; C = np.linalg.inv(M[nm.index('Spine2')]); P = lambda b: (C @ M[nm.index(b)])[:3, 3]; h = C @ M[nm.index('Head')]; caps.append([[h[:3, 3] + h[:3, :3] @ [0, .13, .02], h[:3, 3] + h[:3, :3] @ [0, .3, .02]] if y == 'top' else [P(x), P(y)] for x, y, _ in CAP])
+    caps = np.array(caps); rad = np.array([c[2] for c in CAP]); pts = np.array(SHAPE[name[:2]]) if SHAPE[name[:2]] else np.zeros((0, 2))
+    def deep(o_, d):      # 武器取樣點插進膠囊多深（公尺），每列加總
+        if not len(pts): return np.zeros(N)
+        X = o_[:, None] + d[:, None] * pts[None, :, :1]; A, B = caps[:, :, 0], caps[:, :, 1] - caps[:, :, 0]; v = X[:, :, None] - A[:, None]; s = np.clip((v * B[:, None]).sum(-1) / np.maximum(1e-9, (B * B).sum(-1))[:, None], 0, 1); return np.maximum(0, rad + pts[None, :, 1, None] + .004 - np.linalg.norm(v - B[:, None] * s[..., None], axis=-1)).sum((1, 2))
+    base = deep(Wo, wdir); keys = np.unique(np.r_[0, np.round(np.linspace(0, n, int(O('keys', 6)))).astype(int), [x for x in (lo, hi) if x >= 0], n]); K = len(keys); free = float(O('free', 1)); UN = np.r_[[np.radians(14)] * 3, [.07] * 3, [np.radians(18)] * 3, np.radians(35), np.radians(35)]
+    hit = np.array([lo <= r <= hi for r in range(N)]); near = np.array([max(0, 1 - min(abs(r - lo), abs(r - hi)) / 3.) if lo >= 0 and not lo <= r <= hi else 0 for r in range(N)]); rate0 = ang(wdir[1:], wdir[:-1])
+    def make(x):
+        v = CubicSpline(keys, x.reshape(K, 11) * UN, bc_type='natural')(np.arange(N)); c = c0 * R.from_rotvec(v[:, :3]); dr = R.from_rotvec(v[:, 6:9]); d = dr.apply(wdir); H = R.from_rotvec(d * v[:, 9:10]) * dr * H0; grip = G0 + v[:, 3:6]; wr = grip - H.apply(PALM * [k, 1, 1]); sh = np.repeat(S.L[0][None], N, 0) + c.apply(S.L[1]); dist = np.linalg.norm(wr - sh, axis=1); miss = np.maximum(0, dist - .995 * (l1 + l2)); wr = sh + (wr - sh) * np.minimum(1, .995 * (l1 + l2) / dist)[:, None]
+        n0 = nz(wr - sh); e0 = E0 - S0; e0 = nz(e0 - n0 * dot(e0, n0)[:, None]); f = np.linalg.norm(wr - sh, axis=1); xx = (l1 * l1 + f * f - l2 * l2) / (2 * f); E = sh + n0 * xx[:, None] + e0 * np.sqrt(np.maximum(1e-9, l1 * l1 - xx * xx))[:, None]
+        return pose(c, sh, E, wr, H, v[:, 10]), d, grip - d * slide[:, None], miss, v
+    up0 = c0 * R.from_quat(q[:, 1])
+    def pose(c, sh, E, wr, H, phi):
+        ax = nz(wr - sh); C = sh + ax * dot(E - sh, ax)[:, None]; E2 = C + R.from_rotvec(ax * phi[:, None]).apply(E - C); u_ = nz(E2 - sh); f = nz(wr - E2); b = ang(u_, f); old = up0.apply(S.h[0]); ww = np.clip((b - 4) / 12, 0, 1)[:, None]; nn = nz(nz(np.cross(u_, f)) * ww + nz(old) * (1 - ww)); A = basis(u_, nn, S.h[0]); cr = np.cross(nn, u_); br = np.radians(b); t0 = nz(cr * np.cos(br)[:, None] - u_ * np.sin(br)[:, None]); med = nn * k
+        th = H.apply([0, 0, 1.]); y2 = H.apply(Y); d = np.arcsin(np.clip(dot(th, f), -1, 1)); tt = nz(th - f * np.sin(d)[:, None]); p = np.arctan2(dot(tt, med), dot(tt, t0)); y = f * np.cos(d)[:, None] - tt * np.sin(d)[:, None]; palm = -k * np.cross(th, y); e = np.arctan2(dot(y2, palm), dot(y2, y)); tau = .5 * (p + np.radians(27)); Fo = basis(f, np.cross(f, t0 * np.cos(tau)[:, None] + med * np.sin(tau)[:, None]), S.h[1])
+        qa, qf, qh = c.inv() * A, A.inv() * Fo, Fo.inv() * H; return dict(E=E2, S=sh, W=wr, b=b, d=D(d), e=D(e), p=D(p), qa=qa, qf=qf, qh=qh, A=A, H=H, c=c, miss=np.zeros(N))
+    held = np.ones(N, bool)
+    def cost(x, say=False):
+        m, d, org, miss, v = make(x); c, info = S.cost(m, False, held); tip = float(O('tip', .75)); dp = np.linalg.norm(org + d * tip - Wo - wdir * tip, axis=1); da = ang(d, wdir); dg = deep(org, d); rt = ang(d[1:], d[:-1]); el = D((m['A'][:-1].inv() * m['A'][1:]).magnitude()); er = np.maximum(0, D((m['H'][:-1].inv() * m['H'][1:]).magnitude()) - 28)
+        parts = dict(自然=c.sum(), 命中=(hit * (dp * 3000 + da * 4)).sum(), 貼近=(near * (dp * 60 + da * .3)).sum() + (dp * 5 + da * .06).sum() / free, 身體=3500 * np.maximum(0, dg - base * .5).sum(), 快=.6 * np.maximum(0, rt - rate0 * 1.15 - 1).sum() + .04 * (el ** 2).sum() / 10 + er.sum(), 搆=4000 * miss.sum(), 量=.6 * (x.reshape(K, 11)[:, :3] ** 2).sum() + .25 * (x ** 2).sum() + .5 * (np.diff(x.reshape(K, 11), axis=0) ** 2).sum())
+        if say: return parts, info, m, dp, da, dg, v
+        return sum(parts.values())
+    x = np.zeros(K * 11); print('開始', round(cost(x), 1)); rng = np.random.default_rng(0); best = (cost(x), x)
+    for trial in range(int(O('tries', 4))):
+        x0 = best[1] + (rng.normal(0, .5, x.size) if trial else 0); r = minimize(cost, x0, method='L-BFGS-B', bounds=[(-2.2, 2.2)] * x.size, options=dict(maxiter=60, maxfun=9000)); print('  第', trial, round(r.fun, 1), flush=True)
+        if r.fun < best[0]: best = (r.fun, r.x)
+    parts, info, m, dp, da, dg, v = cost(best[1], True); gr = S.rng; print({a_: round(float(b_), 1) for a_, b_ in parts.items()}); bad = (info['off'] > S.lim) | (over(info['tw'], gr['上臂扭']['low'], gr['上臂扭']['high']) > 0) | (info['sh'] > gr['肩轉']['high'])
+    print(f"{name} {key} 超出 {bad.sum()}/{N} 列；肘向差最多 {info['off'].max():.0f} 上臂扭 {info['tw'].min():.0f}～{info['tw'].max():.0f} 肩轉 {info['sh'].max():.0f} 腕 {m['d'].min():.0f}～{m['d'].max():.0f}／{m['e'].min():.0f}～{m['e'].max():.0f}；肩帶轉 {D(np.linalg.norm(v[:, :3], axis=1)).max():.0f} 度 手移 {np.linalg.norm(v[:, 3:6], axis=1).max() * 100:.1f} 公分；命中列尖端差 {dp[hit].max() * 100 if hit.any() else 0:.2f} 公分 {da[hit].max() if hit.any() else 0:.1f} 度，全段最多 {dp.max() * 100:.0f} 公分；進身體 {base.sum() * 100:.1f}→{dg.sum() * 100:.1f}")
+    if '--dry' in sys.argv: return
+    Q = np.stack((m['c'].as_quat(), m['qa'].as_quat(), m['qf'].as_quat(), m['qh'].as_quat()), 1); Q *= np.where((Q * q).sum(-1, keepdims=True) < 0, -1, 1); rows[:, o:o + 16] = np.round(Q.reshape(N, 16) * 16000)
+    # 掌位：手繞武器轉了，武器自己不跟著轉（模型朝向不變）
+    d = m['H'].inv().apply(nz(R.from_rotvec(v[:, 6:9]).apply(wdir))); qn = m['H'].inv() * R.from_rotvec(v[:, 6:9]) * H0 * wq; pn = PALM * [k, 1, 1] - d * slide[:, None]; X = qn.as_quat(); X *= np.where((X * wq.as_quat()).sum(-1, keepdims=True) < 0, -1, 1); rows[:, 34 + 7 * g:37 + 7 * g] = np.round(pn * 16000); rows[:, 37 + 7 * g:41 + 7 * g] = np.round(X * 16000)
+    raw.tofile(F); TR.write_text(text[:at] + text[at:].replace(t['v'], hashlib.sha256(raw.tobytes()).hexdigest()[:10], 1))
+if __name__ == '__main__': main()
