@@ -159,7 +159,9 @@ export function capyMotion(T, g, clips) {
     floatY = 0
   const paddle = new T.Vector3(),
     level = new T.Quaternion()
-  function update(dt, floor = flat, graze = false, water = -Infinity) {
+  let fade
+  // action 由狀態機傳入，elapsed 是該動作開始後的秒數。
+  function update(dt, floor = flat, graze = false, water = -Infinity, action = '', elapsed = 0) {
     if (!(dt > 0)) return
     const h = g.rotation.y
     const fresh = x === undefined || dt > 0.15 || Math.hypot(p.x - x, p.z - z) > 0.6 * size
@@ -203,7 +205,34 @@ export function capyMotion(T, g, clips) {
     turnRate += (dh / dt - turnRate) * (1 - Math.exp(-22 * dt))
     grazeWeight += T.MathUtils.clamp((graze && speed < 0.01 ? 1 : 0) - grazeWeight, -dt * 2, dt * 2)
     const bend = T.MathUtils.clamp(turnRate / 3, -1, 1) * weight
-    const down = upper(time % 5, grazeWeight, bend)
+    const dead = action === 'dead',
+      fall = dead ? ease((elapsed - 0.09) / 0.68) : 0
+    const heavy = action === 'heavy',
+      hit = heavy || action === 'light'
+    const reaction = hit
+      ? ease(elapsed / (heavy ? 0.14 : 0.085)) *
+        (1 - ease((elapsed - (heavy ? 0.14 : 0.085)) / (heavy ? 0.5 : 0.24))) *
+        (heavy ? 1 : 0.43)
+      : 0
+    const down = upper(dead ? Math.min(elapsed, 0.77) : time % 5, grazeWeight, bend)
+    if (dead && !fade) {
+      const material = skin.material
+      fade = material.clone()
+      fade.onBeforeCompile = material.onBeforeCompile
+      fade.customProgramCacheKey = material.customProgramCacheKey
+      skin.material = fade
+    }
+    if (fade) {
+      fade.opacity = dead ? 1 - ease((elapsed - 1.28) / 0.65) : 1
+      const fading = fade.opacity < 1
+      if (fade.transparent !== fading) {
+        fade.transparent = fading
+        fade.depthWrite = !fading
+        fade.needsUpdate = true
+      }
+      skin.visible = fade.opacity > 0
+      skin.castShadow = !fading
+    }
     // 軀幹跟著腳下坡度，足底則各自貼齊落點的切平面。
     slope(floor, p.x, p.z, 0.24 * size)
     if (swim) tilt.slerp(level, swim)
@@ -223,7 +252,15 @@ export function capyMotion(T, g, clips) {
             0.006 * gallop * wave))
     back.rotation.x = 0.305 * down + 0.025 * weight * beat + 0.055 * gallop * wave
     back.rotation.y = 0.065 * bend
-    const stroke = time * 8
+    if (reaction || fall) {
+      root.position.y -= (size / k) * (0.047 * reaction + 0.1938 * fall)
+      back.rotation.x += 0.1 * reaction + 0.035 * fall
+      back.rotation.y += 0.08 * reaction
+      neck.rotateX(-0.21 * reaction + 0.38 * fall)
+      head.rotateY(-0.24 * reaction + 0.18 * fall)
+      head.rotateX(0.12 * reaction + 0.2 * fall)
+    }
+    const stroke = (dead ? Math.min(elapsed, 0.77) : time) * 8
     if (swim) {
       neck.rotateX(-0.24 * swim)
       head.rotateX(0.09 * swim)
@@ -286,6 +323,7 @@ export function capyMotion(T, g, clips) {
           weight *
           (0.05 + 0.01 * trot + 0.005 * run - 0.003 * gallop) *
           Math.pow(Math.sin(Math.PI * swing), 0.76)
+      if (dead) foot.y += 0.0011 * size
       const ground = slope(floor, foot.x, foot.z, 0.05 * size)
       if (swim) {
         const phase = stroke + (leg.left === leg.front ? 0 : Math.PI)

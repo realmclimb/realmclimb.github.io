@@ -1,4 +1,4 @@
-// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [land]
+// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [land|water]
 // 只讀本地四個模型；逐格手動步進，截取與繪製在同一輪完成。
 const { chromium } = require('playwright'),
   fs = require('node:fs'),
@@ -137,13 +137,15 @@ async function main() {
       const { croc, wolf, boar, capy } = animals
       const canvas = document.createElement('canvas'),
         ctx = canvas.getContext('2d')
+      const bank = (x, z) => -1.22 * Math.sin(Math.PI * Math.min(1, Math.max(0, z / 9.6))) ** 2
+      let channel = false
       window.draw = ({
         t,
         dt = 1 / 60,
         x = 0,
         z = 0,
         yaw = 0,
-        water = 0,
+
         action = '',
         night = false,
         group = false,
@@ -159,8 +161,16 @@ async function main() {
         capy.position.set(x, 0, z)
         capy.rotation.y = yaw
         reeds.visible = action === 'graze'
+        const shore = action === 'shore'
+        if (channel !== shore) {
+          channel = shore
+          const pos = ground.attributes.position
+          for (let i = 0; i < pos.count; i++) pos.setZ(i, shore ? bank(0, -pos.getY(i)) : 0)
+          pos.needsUpdate = true
+          ground.computeVertexNormals()
+        }
         if (rig) {
-          rig.update(dt, undefined, reeds.visible)
+          rig.update(dt, shore ? bank : undefined, reeds.visible, shore ? 0 : -Infinity, action, t)
           guard.sample(frameIndex++)
           if (guard.max > 1.6) throw Error('錄影拉伸超標 ' + guard.max + ' ' + guard.where)
           window.stretch = guard.max
@@ -168,7 +178,8 @@ async function main() {
         if (!render) return
         const y = capy.position.y,
           f = z + target
-        pool.visible = false
+        pool.visible = shore
+        pool.position.y = -0.003
         if (group) {
           wolf.position.set(-0.3, 0, 4.35)
           boar.position.set(-0.25, 0, 1.65)
@@ -213,6 +224,32 @@ async function main() {
       if (s) return Buffer.from(s, 'base64')
     }
     const save = async (name, data) => fs.writeFileSync(path.join(dir, name + '.jpg'), await frame(data))
+    if (process.argv[3] === 'water') {
+      for (const [i, [action, label, frames]] of [
+        ['shore', '入水・游泳・上岸', 181],
+        ['light', '輕受擊', 30],
+        ['heavy', '重受擊', 42],
+        ['dead', '倒地・停住・淡出', 72],
+      ].entries()) {
+        for (let j = 0; j < frames; j++) {
+          const t = j / 30
+          await save('water' + i + String(j).padStart(3, '0'), {
+            dt: j === 0 ? 0.16 : 1 / 30,
+            t: i ? Math.max(0, t - 0.2) : t,
+            z: i ? 0 : t * 1.6,
+            action,
+            d: 3.45,
+            w: 768,
+            az: i ? 1.04 : 1.38,
+            el: i ? 0.18 : 0.24,
+            target: 0,
+            label: '潮背水豚   ／   ' + label,
+          })
+        }
+      }
+      console.log('錄影最大拉伸', await p.evaluate(() => window.stretch))
+      return
+    }
     if (process.argv[3] === 'land') {
       const hz = 30
       for (const [i, [name, speed, turn]] of [

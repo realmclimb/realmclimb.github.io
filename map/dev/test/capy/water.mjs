@@ -10,7 +10,7 @@ function check(action, hz, grade = 0) {
   group.add(model)
   group.scale.setScalar((g.scale.x * 1.7) / 1.15)
   const rig = capyMotion(T, group, clips)
-  const { skin, vertex, names } = probe({ g: group }),
+  const { skin, vertex } = probe({ g: group }),
     guard = stretchGuard(T, skin, group.scale.x)
   const p = skin.geometry.attributes.position,
     feet = [],
@@ -29,7 +29,12 @@ function check(action, hz, grade = 0) {
     low = Infinity,
     peak = 0,
     prior
-  const prev = []
+  const prev = [],
+    stopped = []
+  let lastOpacity = 1,
+    headY,
+    headStep = 0
+  const head = model.getObjectByName('head')
   for (let i = 0; i <= hz * (shore ? 6 : 2); i++) {
     const t = i / hz,
       z = shore ? t * (grade ? 1.6 : 0.85) : 0
@@ -37,6 +42,27 @@ function check(action, hz, grade = 0) {
     const water = shore ? (grade ? 0 : 1.22 * Math.sin((Math.PI * t) / 6) ** 2) : -Infinity
     rig.update(1 / hz, floor, false, water, action, t)
     guard.sample(i)
+    const y = head.getWorldPosition(new T.Vector3()).y
+    if (i) headStep = Math.max(headStep, Math.abs(y - headY))
+    headY = y
+    if (action === 'dead') {
+      for (let j = 0; j < p.count; j++) {
+        const v = vertex(j)
+        low = Math.min(low, v.y - floor(v.x, v.z))
+        if (t >= 0.8) {
+          if (stopped[j]) assert(stopped[j].distanceTo(v) < 1e-5, '倒地後仍移動')
+          else stopped[j] = v
+        }
+      }
+      assert(skin.material.opacity <= lastOpacity)
+      if (t <= 1.28) assert.equal(skin.material.opacity, 1)
+      lastOpacity = skin.material.opacity
+      if (t >= 0.8)
+        for (const j of body) {
+          const v = vertex(j)
+          belly = Math.min(belly, v.y - floor(v.x, v.z))
+        }
+    }
     if (i) peak = Math.max(peak, Math.abs(group.position.y - prior))
     prior = group.position.y
     lift = Math.max(lift, prior - floor(0, z))
@@ -48,11 +74,23 @@ function check(action, hz, grade = 0) {
       prev[j] = v
     }
   }
-  console.log(action, hz, grade, { stretch: guard.max, slip, peak, lift })
+  console.log(
+    action,
+    hz,
+    grade,
+    ...[guard.max, slip, peak, headStep, ...(action === 'dead' ? [low, belly] : [])].map((x) => x.toFixed(6)),
+  )
+  if (action === 'dead') {
+    assert(low >= 0 && belly <= 0.003, '穿地或懸空')
+    assert(!skin.visible && lastOpacity === 0)
+  }
   assert(guard.max <= 1.6 && slip <= 0.01)
-  if (shore) assert(lift > 0.6 && peak < 1.5 / hz && Math.abs(prior) < 0.001)
+  if (shore) assert(headStep < 3 / hz && lift > 0.6 && peak < 1.5 / hz && Math.abs(prior) < 0.001)
 }
 for (const hz of [30, 60]) {
+  for (const action of ['light', 'heavy', 'dead']) check(action, hz)
+  check('dead', hz, 0.1)
+  check('dead', hz, -0.1)
   check('shore', hz)
   check('shore', hz, 1)
 }
