@@ -508,16 +508,16 @@ export function valleyPlan({gridH}) {
   for(const [side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly] of ends){
     slots.push({side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly,tint:mirror ? .17 : -.21})
   }
-  // 山徑北側原有補洞岩只露出尖角。下埋至路肩，長邊順著路線轉彎。
-  const shoulder=[
-    [822.3,967.1,821.55,964.81,31.8,7.3,13,3.32,.685],
-    [824.3,968.6,824.1,966.87,29.9,6.6,14,3.25,.685],
-    [826.7,969.7,826.6,968.91,27.6,6.4,14,3.15,.685],
-    [827.5,971.4,828.23,971.29,25.7,6.1,14,3.12,.94],
+  // 四塊補洞岩沿用原本坡向與尺寸，另收下坡視角的三處相鄰尖角。
+  // 等補洞結束才收進坡面，避免影響其他岩塊的選位和碰撞交接編號。
+  const tips=[
+    [826.738,969.692,1.3],[827.473,971.359,1.4],[824.341,968.595,.3],
+    [822.345,967.1,.5],[820.945,965.051,1.47],[820.781,967.791,.6],
+    [819.392,965.663,1.2]
   ]
-  for(const [u,v,x,y,z,w,h,depth,yaw] of shoulder){
-    const s=slots.find(s=>s.row===9&&Math.abs(s.x-u)<.1&&Math.abs(s.y-v)<.1)
-    if(s)Object.assign(s,{x,y,z,w,h,depth,yaw,turn:0,lean:.035,shoulder:true})
+  for(const [x,y,sink] of tips){
+    const s=slots.find(s=>s.row===9&&Math.abs(s.x-x)<.01&&Math.abs(s.y-y)<.01)
+    if(s){s.z-=sink;s.shoulder=true}
   }
   for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
   return slots

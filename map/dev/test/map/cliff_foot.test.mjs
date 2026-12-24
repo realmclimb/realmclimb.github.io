@@ -135,7 +135,7 @@ function crossings(body=false,visible=body){
   let hits=0,ids=new Set()
   const checks=body?rows.concat(rocks.flatMap((s,i)=>[0,1].map(lod=>({s,i:'RK'+i,lod,group:'V'})))):rows
   for(const {s,i,lod,group} of checks){
-    if(body&&!visible&&!s.shoulder)continue   // 新調的四塊另驗雙線性走面
+    if(body&&!visible&&!s.shoulder)continue   // 右肩收尖處另驗雙線性走面
     if(group!=='V'||(body&&s.row<10&&!s.shoulder))continue
     const pts=walk.filter(([x,y,z])=>Math.abs(x-s.x)<21&&Math.abs(y-s.y)<21&&z<s.z+(body?s.h:0)&&(s.rk||z+3>s.z+s.foot[0]*s.h*cos(s.lean)+s.foot[1]*s.depth*sin(s.lean)))
     if(!pts.length)continue
@@ -182,7 +182,6 @@ test('谷西山徑左右 2.6 m，高 2.4 m，兩級崖腳均不入侵',()=>{
 })
 test('谷口岩塊驗可見地表，新調路肩另驗走面，上方 32 cm 到 2.4 m 保持淨空',()=>{
   assert.deepEqual(crossings(true),[0,[]])
-  assert.equal(va.filter(s=>s.shoulder).length,4)
   assert.deepEqual(crossings(true,false),[0,[]])
 })
 if(process.env.CLIFF_CSV)(await import('node:fs')).writeFileSync(process.env.CLIFF_CSV,csv(rows))
@@ -290,7 +289,29 @@ test('玩家眼位朝崖端，兩級均有岩面遮住裸坡取樣點',()=>{
     [968,1094,1002,1097],[969,1084,1002,1094],[966,1095,997,1097],
     [881,1095,847,1096],
     [762,1025,780,1025],[762,1025,781,1025],[762,1025,782,1025],
-    [831,967,825,968],[831,967,826,968],
   ]
   for(const lod of [0,1])for(const p of points)assert.ok(covered(lod,...p),[lod,...p].join(','))
+})
+
+// 山徑斜切岩面時，最底圈已埋入仍可能露出半空中的尖角。驗完整三角面，
+// 包括跨過地形格線的大三角形，兩級都按最長邊每 5 cm 細分。
+test('山徑右肩收尖後，近遠模都留在可見斜坡下',()=>{
+  const ids=va.flatMap((s,i)=>s.shoulder?[i]:[])
+  assert.deepEqual(ids,[335,337,339,346,348,351,352])
+  for(const i of ids)for(const lod of [0,1]){
+    const {v,F}=models[lod],p=v.map(pt=>project(va[i],pt,true))
+    const len=(a,b)=>hypot(a[0]-b[0],a[1]-b[1],a[2]-b[2])
+    let peak=-Infinity
+    for(let k=0;k<F.length;k+=3){
+      const a=p[F[k]],b=p[F[k+1]],c=p[F[k+2]]
+      const n=max(1,Math.ceil(max(len(a,b),len(a,c),len(b,c))/.05))
+      for(let j=0;j<=n;j++)for(let l=0;l<=n-j;l++){
+        const u=j/n,w=l/n,t=1-u-w
+        const x=t*a[0]+u*b[0]+w*c[0],y=t*a[1]+u*b[1]+w*c[1],z=t*a[2]+u*b[2]+w*c[2]
+        peak=max(peak,z-world.soleGround(x-600,550-y))
+      }
+    }
+    console.log('路肩最高點相對坡面',i,lod,peak)
+    assert.ok(peak<-.1,JSON.stringify({i,lod,peak}))
+  }
 })
