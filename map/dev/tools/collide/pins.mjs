@@ -3,7 +3,7 @@
 // 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--mask（只重做崖壁覆蓋圖）｜--carve（最後讓路）] [--slide｜--flood｜--ring｜--space｜--play（補掃）] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 dev/game/solid.bin；--fresh 從空的開始）
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
-import { open, collect, Near, MAP } from './solid.mjs'
+import { open, collect, Near, MAP, blockers } from './solid.mjs'
 import { readTable, writeTable, packRock } from './solidbin.mjs'
 import { reach, steep, put, settle, go } from './reach.mjs'
 import { sweep, KNEE } from './measure.mjs'
@@ -66,7 +66,8 @@ function space(w, near, start, rect, hit) {
   // 一欄：lo＝最低能到的腳高；open＝整欄都碰不到模型，只記淹到多高；否則一層一層記（1 空、2 實心）
   const col = (i, j) => C[j * NI + i] ??= (() => { const x = X0 + i * VX, y = Y0 + j * VX, lo = Math.max(w.gridH(x, y), low(w, x, y)), open = lo >= top || near.dist(x, y, lo, .3, KNEE, top - lo + 1.7) >= .272; return { x, y, lo, open, up: -99, s: open ? null : new Uint8Array(Math.max(1, Math.ceil((top - lo) / VH) + 1)), v: null } })()
   const free = (c, k) => { if (!c.s[k]) { const h = c.lo + k * VH, d = near.dist(c.x, c.y, h, .3, KNEE, 1.7); c.s[k] = d >= .272 ? 1 : 2; if (d < .272) { edge(c.x, c.y, h); for (const [a, b] of [[.05, .05], [-.05, .05], [.05, -.05], [-.05, -.05]]) edge(c.x + a, c.y + b, h + VH / 2) } } return c.s[k] === 1 }
-  const edge = (x, y, h) => { if (x < rect[0] || y < rect[1] || x >= rect[2] || y >= rect[3] || w.solidHit(x, y, h) || !fits(w, x, y, h) || near.dist(x, y, h, .3, KNEE, 1.7) >= .272) return; hit.into(x, y, h) }
+  // 只認細點、岩面圖、實心盒。格網是一圈探點，擋得有洞（格點上擋、旁邊兩公分就不擋），看到它擋就跳過會漏
+  const edge = (x, y, h) => { if (x < rect[0] || y < rect[1] || x >= rect[2] || y >= rect[3] || w.pinHit(x, y, h) > 0 || w.inRock(x, y, h) || !fits(w, x, y, h) || near.dist(x, y, h, .3, KNEE, 1.7) >= .272 || blockers(w, x, y, h).some(c => !c.mesh)) return; hit.into(x, y, h) }
   const visit = (i, j, h) => {   // 腳高 h 以下（含）都到得了
     if (i < 0 || j < 0 || i >= NI || j >= NJ) return; const c = col(i, j); if (h < c.lo - .35) return
     if (c.open) { h = Math.min(top, Math.max(h, c.lo + LEAP)); if (h > c.up + .05) { c.up = h; Q.push(i, j, h) } return }
