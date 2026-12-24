@@ -54,8 +54,13 @@ try:
         ctx = b.new_context(viewport=dict(width=960, height=540))
         ctx.add_init_script('if(!localStorage.rc_cid)Object.assign(localStorage,' + json.dumps(SAVE) + ')')
 
+        def page_error(error):
+            stack = error.stack or str(error)
+            print('PAGEERROR', stack, flush=True)
+            errs.append(str(error))
+
         def enter():
-            p = ctx.new_page(); p.on('pageerror', lambda e: errs.append(str(e)[:300]))
+            p = ctx.new_page(); p.on('pageerror', page_error)
             p.route('**/test/fake-supabase/client.js', lambda r: r.fulfill(path=str(HERE / 'fake_client.js'), content_type='application/javascript'))
             p.route('https://**', lambda r: r.abort())
             # 軟體繪圖很慢：平常不畫，要截圖才畫；不相干的模型不載
