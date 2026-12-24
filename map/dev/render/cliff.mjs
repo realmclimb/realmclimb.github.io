@@ -498,6 +498,8 @@ export function valleyPlan({gridH}) {
     [1,6,999,1096.7,77.3,9,19,5.5,.16,-.2,false,true],
     [1,5,996.9,1096.4,64.3,9.5,19,5,.14,-.16,true,true],
     [1,4,995.1,1095.5,52.7,9.4,17,4.9,.13,.04,false,true],
+    [-1,6,846.4,1094.2,77.4,16.8,18.6,6.7,.23,.05,true,true],
+    [-1,5,850.8,1096.8,64.6,10.4,17,5.1,.22,-.08,false,true],
   ]
   for(const [side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly] of ends){
     slots.push({side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly,tint:mirror ? .17 : -.21})

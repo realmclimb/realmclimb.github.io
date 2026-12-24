@@ -165,8 +165,8 @@ function crossings(body=false){
 }
 
 test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
-  assert.deepEqual([cw.length,va.length,pillars.length],[180,381,6])
-  assert.equal(rows.length,1134)
+  assert.deepEqual([cw.length,va.length,pillars.length],[180,383,6])
+  assert.equal(rows.length,1138)
   assert.ok(rows.some(r=>r.b.peak>50))
   for(const {i,lod,f} of rows){
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
@@ -251,7 +251,7 @@ test('谷口不再縮小岩牆當散石，近模全數送繪時相對原 376 塊
   assert.equal(va.filter(s=>s.row===10).length,6)
   assert.ok(va.every(s=>s.row<=10))
   const far=va.filter(s=>s.farOnly).length
-  assert.equal(far,7)
+  assert.equal(far,9)
   const delta=(va.length-far-376)*models[0].F.length/3+far*models[1].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
   assert.ok(delta<=80000,delta+' 面')
 })
@@ -285,6 +285,7 @@ function covered(lod,ex,ey,x,y){
 test('玩家眼位朝崖端，兩級均有岩面遮住裸坡取樣點',()=>{
   const points=[
     [968,1094,1002,1097],[969,1084,1002,1094],[966,1095,997,1097],
+    [881,1095,847,1096],
   ]
   for(const lod of [0,1])for(const p of points)assert.ok(covered(lod,...p),[lod,...p].join(','))
 })
