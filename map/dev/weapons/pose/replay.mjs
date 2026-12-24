@@ -52,7 +52,7 @@ function replayTour() {
     was = prog
     m.fromArray(r, o).decompose(hero.position, hero.quaternion, hero.scale)
     pose(names.map((_, j) => r.subarray(j * 16, j * 16 + 16)), names); hero.updateMatrixWorld(true)
-    const act = { time, timeScale: rate, getClip: () => ({ duration: dur }) }, key = play(prog, n, act, dt), row = key ? Math.floor(t.ranges[key][1] * (key === 'draw' ? prog : Math.min(1, time / dur))) : 0; hero.updateMatrixWorld(true)
+    const act = { time, timeScale: rate, loop: /Idle|IDLE|WALK|RUN$|Walking|Strafe|Block$|BLOCK$/.test(n) ? 2201 : 2200, getClip: () => ({ duration: dur }) }, key = play(prog, n, act, dt), row = key ? Math.floor(t.ranges[key][1] * (key === 'draw' ? prog : Math.min(1, time / dur))) : 0; hero.updateMatrixWorld(true)
     const inv = m.copy(hero.matrixWorld).invert().clone(), out = [], put = (w) => out.push(...m.multiplyMatrices(inv, w).elements), pt = (v) => v.applyMatrix4(inv).toArray()
     for (const b of names) put(bones[b].matrixWorld)
     for (const x of objects) put(x.matrixWorld)

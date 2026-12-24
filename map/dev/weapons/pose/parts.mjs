@@ -25,7 +25,7 @@ export function slim(name, ...range) {
   root.add(mid); mid.add(mesh); handle(T, root, ...range)
   m.pos = Array.from(mesh.geometry.attributes.position.array, (x) => +x.toFixed(6))
 }
-if (kind === 'sh') { slim('SW1', 0.02, -0.098, 0.052)
+if (kind === 'sh') { slim('SW1', 0.02, -0.098, 0.062)
   d.meshes = d.meshes.filter((m) => m.name !== 'trial-shield' && m.name !== 'shieldStrap'); const s = straps(T); d.meshes.push(...flatten(s, 'trial-shield')) }
 if (kind === 'bo') { d.meshes = d.meshes.filter((m) => m.name !== 'trial-bow' && m.name !== 'arrow'); d.meshes.push(...flatten(arrow(T), 'trial-arrow').map((m) => ({ ...m, name: 'arrow' }))) }
 // 有的模型用 meshopt 壓縮（STA 就是）：先解開，照原本的位移排回同一塊
