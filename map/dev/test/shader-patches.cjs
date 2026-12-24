@@ -1,0 +1,484 @@
+// NODE_PATH 指向含 acorn 8、three 0.128.0、playwright 的 node_modules。
+// flock /tmp/rc_browser.lock node map/dev/test/shader-patches.cjs [版本]
+// 只讀可信任的版本。以語法樹抽出正式回呼，避免複製 GLSL 或啟動整個地圖。
+const { readFileSync } = require('node:fs')
+const { execFileSync } = require('node:child_process')
+const { resolve } = require('node:path')
+const { parse } = require('acorn')
+const { chromium } = require('playwright')
+const cwd = resolve(__dirname, '../..')
+const args = process.argv.slice(2)
+const ref = args.find((a) => !a.startsWith('--'))
+if (ref && !/^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(ref)) throw Error('版本格式錯誤')
+// 固定版本的回歸證明獨立執行。兩個子行程都要走完整嚴格檢查且回傳失敗。
+if (args.includes('--verify')) {
+  const assert = require('node:assert/strict')
+  const { spawnSync } = require('node:child_process')
+  for (const [version, broken] of [
+    ['7b211b73', false],
+    ['fb504ea4', true],
+  ]) {
+    const start = performance.now()
+    const run = spawnSync(process.execPath, [__filename, version, '--json'], { encoding: 'utf8' })
+    assert.equal(run.status, 1, run.stderr)
+    const { counts, hits, errors, total } = JSON.parse(run.stdout)
+    assert.deepEqual(counts, { low: 47, mid: 47, high: 47, ultra: 47, extreme: 47 })
+    const missing = broken ? [50, 295, 320, 321, 325, 326, 327] : [50, 326]
+    assert.equal(total, 207)
+    assert.equal(hits, total - missing.length)
+    const actual = errors.map((message) => {
+      const m = message.match(
+        /^(?:(high|ultra|extreme)\/(地形|水面) )?dev\/render\/surfaces.mjs:(\d+):\d+ (全部)?未命中 /,
+      )
+      if (m) return [m[1], m[2], m[3]].join('/')
+      if (broken && /^(high|ultra|extreme)\/地形 (編譯|連結)失敗/.test(message))
+        return message.split(' ')[0] + '/' + message.slice(message.indexOf(' ') + 1).slice(0, 2)
+      assert.fail(message)
+    })
+    const expected = missing.map((line) => '//' + line)
+    for (const q of ['high', 'ultra', 'extreme']) {
+      for (const line of missing) expected.push(q + (line === 50 ? '/水面/' : '/地形/') + line)
+      if (broken) expected.push(q + '/地形/編譯', q + '/地形/連結')
+    }
+    assert.deepEqual(actual.sort(), expected.sort())
+    console.log(
+      version,
+      '失配行',
+      missing.join('、'),
+      broken ? '地形三檔編譯及連結失敗' : '全部編譯及連結成功',
+      ((performance.now() - start) / 1000).toFixed(2) + ' 秒',
+    )
+  }
+  process.exit(0)
+}
+
+const files = {},
+  sites = {}
+function collect(key, path = 'dev/render/' + key + '.mjs') {
+  const raw = ref
+    ? execFileSync('git', ['show', ref + ':map/' + path], { cwd, encoding: 'utf8', maxBuffer: 8e6 })
+    : readFileSync(resolve(cwd, path), 'utf8')
+  const out = (files[key] = { hooks: [], shaders: [], vars: {}, functions: {}, binds: [] })
+  function script(src, offset) {
+    const tree = parse(src, { ecmaVersion: 'latest', sourceType: 'module', locations: true })
+    const nodes = []
+    function walk(n) {
+      if (!n?.type) return
+      nodes.push(n)
+      for (const child of Object.values(n)) Array.isArray(child) ? child.forEach(walk) : walk(child)
+    }
+    walk(tree)
+    // 從右往左插入識別碼，保留鏈式替換和巢狀替換的求值次序。
+    const edits = []
+    const hooks = nodes.filter(
+      (a) =>
+        a.left?.property?.name === 'onBeforeCompile' ||
+        a.left?.name === 'waterPlus' ||
+        ['hairShade', 'bodyShader'].includes(a.id?.name),
+    )
+    for (const n of nodes) {
+      if (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression') continue
+      const p = n.callee.property,
+        method = p.name
+      if (!['replace', 'replaceAll', 'split'].includes(method)) continue
+      const arg = src.slice(n.arguments[0]?.start, n.arguments[0]?.end)
+      if (method === 'split' && !/^['"]:\s*v/.test(arg)) continue
+      if (key === 'page' && !hooks.some((a) => inside(a, n))) continue
+      if (['avatar_parts', 'cc', 'avatar_runtime', 'sway'].includes(key) && !hooks.some((a) => inside(a, n)))
+        continue
+      const id = path + ':' + (p.loc.start.line + offset) + ':' + (p.loc.start.column + 1)
+      sites[id] = arg.slice(0, 80)
+      edits.push({ pos: p.start, text: 'guard(' + JSON.stringify(id) + ').' })
+    }
+    edits.sort((a, b) => b.pos - a.pos)
+    function code(n) {
+      let s = src.slice(n.start, n.end)
+      for (const { pos, text } of edits)
+        if (pos >= n.start && pos < n.end) s = s.slice(0, pos - n.start) + text + s.slice(pos - n.start)
+      return s
+    }
+    for (const n of nodes) {
+      if (
+        n.type === 'AssignmentExpression' &&
+        n.left.property?.name === 'onBeforeCompile' &&
+        n.right.type.endsWith('FunctionExpression')
+      )
+        out.hooks.push(code(n.right))
+      if (n.type === 'NewExpression' && n.callee.property?.name === 'ShaderMaterial') {
+        const props = n.arguments[0]?.properties
+        if (props)
+          out.shaders.push(
+            ['vertexShader', 'fragmentShader'].map((k) => code(props.find((p) => p.key.name === k).value)),
+          )
+      }
+      if (n.type === 'VariableDeclarator' && n.init) {
+        if (key === 'cloak_wear' && ['z', 'point', 'arm', 'patch'].includes(n.id.name))
+          out.vars[n.id.name] = code(n.init)
+        if (key === 'page' && n.id.name === 'QUAL') out.quality = code(n.init)
+        if (
+          key === 'look' &&
+          ['hq', 'next'].includes(n.id.name) &&
+          nodes.some((a) => a.id?.name === 'quality' && inside(a, n))
+        )
+          out.vars[n.id.name] = code(n.init)
+        if (key === 'daynight' && n.id.name === 'parts')
+          out.sky = n.init.elements.map((a) => ({ line: a.loc.start.line, arg: a.elements[0].value }))
+      }
+      if (n.type === 'FunctionDeclaration' && ['hairShade', 'bodyShader'].includes(n.id?.name))
+        out.functions[n.id.name] = code(n)
+      if (key === 'weather_fx' && n.callee?.name === 'bind') out.binds.push(code(n.arguments[2]))
+      if (key === 'look' && n.left?.property?.name === 'apply') out.apply = code(n.right)
+      if (key === 'waterfall' && n.callee?.name === 'make' && code(n).includes('.guard('))
+        out.mist = n.arguments.slice(1).map(code)
+      if (key === 'page' && n.left?.name === 'waterPlus' && n.operator === '??=') out.mirror = code(n.right)
+    }
+    if (path.startsWith('dev/render/'))
+      out.source = code(tree)
+        .replace(/^import .*$/gm, '')
+        .replace(/^export /gm, '')
+  }
+  if (key === 'page') {
+    for (const m of raw.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
+      if (!m[2].includes('onBeforeCompile')) continue
+      script(m[2], raw.slice(0, m.index + m[0].indexOf('>')).split('\n').length - 1)
+    }
+  } else script(raw, 0)
+}
+function inside(a, b) {
+  return a.start <= b.start && a.end >= b.end
+}
+collect('page', 'index.html')
+for (const k of 'look surfaces river_mirror meadow ivy leaves landscape impostor cloud_banks waterfall daynight detail cliff character_look weather_fx'.split(
+  ' ',
+))
+  collect(k)
+for (const k of ['cloak_shapes', 'cloak_wear', 'cosmetic_wear']) collect(k, 'dev/game/' + k + '.mjs')
+collect('cc', 'cc/cc.js')
+collect('sway', 'cc/f1/f1sway.js')
+for (const k of ['avatar_parts', 'avatar_runtime']) collect(k, 'mp/' + k + '.mjs')
+
+// 清單保留同一行的多次替換。晝夜天空的迴圈另列每個目標。
+if (args.includes('--list')) {
+  const rows = {}
+  for (const id of Object.keys(sites)) {
+    const [file, line] = id.split(':')
+    const lines = (rows[file] ??= [])
+    if (file === 'dev/render/daynight.mjs' && sites[id] === 'a' && lines.length === 0)
+      lines.push(...files.daynight.sky.map((x) => x.line))
+    else lines.push(Number(line))
+  }
+  for (const [file, lines] of Object.entries(rows))
+    console.log('| `' + file + '` | ' + lines.length + ' | ' + lines.sort((a, b) => a - b).join('、') + ' |')
+  process.exit(0)
+}
+
+function check({ files: f, sites }) {
+  const T = THREE,
+    errors = new Set(),
+    hits = new Set(),
+    counts = {}
+  let label, tier, material
+  function optional(id, a) {
+    if (!id.includes('/look.mjs:')) return false
+    if (a === '#include <fog_fragment>') return ['天空', '山景'].includes(material)
+    if (a === 'diffuseColor*=tx;') return !['石材', '橋'].includes(material)
+    if (a instanceof RegExp && a.source.startsWith('gl_FragColor')) return material !== '角色'
+    return (
+      typeof a === 'string' && a.startsWith('gl_FragColor.rgb=mix(gl_FragColor.rgb,hz,') && material !== '山腳'
+    )
+  }
+  // look 會跨材質試探移除霧、地平線、手動編碼及三向貼圖。每個位置
+  // 都必須至少命中一次，專屬材質以外的試探則允許落空。
+  String.prototype.guard = function (id) {
+    const s = String(this)
+    function run(method, a, b) {
+      const hit = a instanceof RegExp ? new RegExp(a).test(s) : s.includes(a)
+      if (hit) hits.add(id)
+      else if (!optional(id, a)) errors.add(label + ' ' + id + ' 未命中 ' + String(a).slice(0, 100))
+      return s[method](a, b)
+    }
+    return Object.fromEntries(['replace', 'replaceAll', 'split'].map((k) => [k, (a, b) => run(k, a, b)]))
+  }
+  const gl = document.createElement('canvas').getContext('webgl2')
+  if (!gl) throw Error('無 WebGL2')
+  const renderer = new T.WebGLRenderer({ context: gl, canvas: gl.canvas })
+  renderer.outputEncoding = T.sRGBEncoding
+  renderer.toneMapping = T.ACESFilmicToneMapping
+  renderer.shadowMap.enabled = true
+  const sun = new T.DirectionalLight(),
+    camera = new T.PerspectiveCamera()
+  sun.castShadow = true
+  sun.shadow.map = new T.WebGLRenderTarget(1, 1)
+  const scene = new T.Scene()
+  scene.add(sun, new T.HemisphereLight())
+  scene.fog = new T.FogExp2()
+  const expr = (code, env = {}) => Function(...Object.keys(env), 'return (' + code + ')')(...Object.values(env))
+  const library = (k, names, env = {}) =>
+    Function(
+      ...Object.keys(env),
+      f[k].source.replaceAll('import.meta.url', 'location.href') + '\nreturn {' + names + '}',
+    )(...Object.values(env))
+  const surface = library('surfaces', 'surfaces,surfaceKind')
+  const look = library('look', 'compile,finish,applyColor', surface)
+  const day = library('daynight', 'patchSky,patchHalo,patchClouds')
+  const river = library('river_mirror', 'mirrorShader')
+  const weather = library('weather_fx', 'rings,land,wave,breeze')
+  const character = library('character_look', 'finish')
+  const meadow = library('meadow', 'head,bloom')
+  const leaf = library('leaves', 'head,close')
+  const card = library('impostor', 'vertexShader,fragmentShader,fade,mask')
+  const ivy = library('ivy', 'head')
+  const clouds = library('cloud_banks', 'domeVS,domeFS')
+  const fall = library('waterfall', 'COMMON,LIGHT')
+  const noop = () => {}
+  const common = {
+    T,
+    renderer,
+    TX: {},
+    GT: {},
+    UZONE: {},
+    UT: {},
+    HORIZ: {},
+    U: {},
+    scale: 1,
+    cx: 0,
+    cy: 0,
+    plazaDamp: {},
+    UVT: {},
+    cvBand: {},
+    CVP: {},
+    grassBand: {},
+    before: noop,
+    c: {},
+    TLAMP: {},
+    pb: null,
+    hook: noop,
+    projection: {},
+    band: {},
+    u: {},
+    base: false,
+    sb: false,
+  }
+  const hook = (k, i = 0, env = {}) => expr(f[k].hooks[i], { ...common, ...env })
+  const page = (i, env) => hook('page', i, env)
+  const wx = (i, env) => expr(f.weather_fx.binds[i], { ...weather, u: {}, ...env })
+  const texture = new T.Texture()
+  const land = { ao: texture }
+  const quality = expr(f.page.quality, { renderer })
+  const levelFor = Function('q', 'const mode="C",world={},hq=' + f.look.vars.hq + ';return ' + f.look.vars.next)
+  const hairEnv = {
+    SHADE: true,
+    VF: 0.3,
+    isPrem: () => true,
+    HDC: 2.2,
+    HAO: 1.8,
+    HKK: 0,
+    HFA: 0.5,
+    HFL: 1.5,
+    HFX: -0.45,
+    HFY: 0.75,
+    HSP: 0.2,
+    VA: [0.16, 0.46],
+    VL: 0.4,
+    VRW: 0,
+    WHITE1: texture,
+  }
+  const h = { userData: {}, geometry: { attributes: {} } }
+  const hairShade = expr(f.cc.functions.hairShade, hairEnv)
+  const remoteHair = expr(f.avatar_parts.functions.hairShade, hairEnv)
+  const body = expr(f.avatar_runtime.functions.bodyShader)
+  const cloak = ({ z, point, arm, patch }, exact) =>
+    Function(
+      'exact',
+      'const ids=Array.from({length:11},(_,i)=>i),sex="f",z=' +
+        z +
+        ',point=' +
+        point +
+        ',arm=' +
+        arm +
+        ';return ' +
+        patch,
+    )(exact)
+  const custom = ([v, s], env, uniforms, fog = true) =>
+    new T.ShaderMaterial({
+      vertexShader: expr(v, env),
+      fragmentShader: expr(s, env),
+      uniforms,
+      fog,
+    })
+  const phong = () => new T.MeshPhongMaterial({ map: texture })
+  const lambert = () => new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
+  const standard = () => new T.MeshStandardMaterial({ map: texture, normalMap: texture })
+  function test(name, m, patches = [], opts = {}) {
+    material = name
+    label = tier + '/' + name
+    const geo = new T.BoxGeometry()
+    const mesh = opts.skin
+      ? new T.SkinnedMesh(geo, m)
+      : opts.instance
+        ? new T.InstancedMesh(geo, m, 1)
+        : new T.Mesh(geo, m)
+    if (opts.skin) {
+      m.skinning = true
+      mesh.bind(new T.Skeleton(Array.from({ length: 12 }, () => new T.Bone())))
+    }
+    if (opts.instance) mesh.setColorAt(0, new T.Color())
+    if (opts.day && !opts.day(m)) errors.add(label + ' 晝夜貼補未命中')
+    const rec = {
+      levels: [],
+      hook(sh, r) {
+        for (const fn of patches) fn.call(this, sh, r)
+      },
+    }
+    const level = levelFor(tier)
+    m.onBeforeCompile = opts.raw
+      ? rec.hook
+      : expr(f.look.apply, {
+          ...look,
+          T,
+          rec,
+          level,
+          mode: 'C',
+          inv: {},
+          rain: {},
+          land,
+          style: 'a',
+          hero: {},
+          world: {},
+          sun,
+          kind: opts.kind ?? surface.surfaceKind(m),
+          tag: noop,
+          filter: noop,
+        })
+    m.customProgramCacheKey = () => label
+    scene.add(mesh)
+    try {
+      renderer.compile(scene, camera)
+      // 各案例使用獨立快取鍵，直接查驅動程式狀態，避免依賴 three 的主控台訊息。
+      const program = renderer.info.programs.at(-1)?.program
+      if (!program) throw Error('未建立程式')
+      const shaders = gl.getAttachedShaders(program)
+      if (shaders.length !== 2) throw Error('未取得完整頂點和片段著色器')
+      for (const shader of shaders) {
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS))
+          errors.add(label + ' 編譯失敗 ' + gl.getShaderInfoLog(shader).split('\n').slice(0, 5).join('\n'))
+      }
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS))
+        errors.add(label + ' 連結失敗 ' + gl.getProgramInfoLog(program))
+      counts[tier]++
+    } catch (e) {
+      errors.add(label + ' ' + e.stack.split('\n').slice(0, 2).join(' '))
+    } finally {
+      scene.remove(mesh)
+      m.dispose()
+      geo.dispose()
+    }
+  }
+  for (tier of ['low', 'mid', 'high', 'ultra', 'extreme']) {
+    counts[tier] = 0
+    const instance = { instance: true },
+      skin = { skin: true }
+    // 依正式頁面 onBeforeCompile 的宣告順序取回呼。未觸發的位置會在最後報錯。
+    const terrMat = lambert(),
+      grassMat = lambert()
+    terrMat.defines = { RC_SLOPE: 1 }
+    test('地形', terrMat, [page(0, { terrMat }), wx(0, { terrain: true })])
+    test('山腳', lambert(), [page(1)])
+    test('遠山', phong(), [page(2)])
+    test('石材', new T.MeshLambertMaterial({ map: texture }), [page(3), wx(0, { terrain: false })])
+    test('廣場', phong(), [page(4)])
+    for (const base of [true, false])
+      test(base ? '石楠' : '矮灌', phong(), [page(5, { base, sb: !base }), wx(2, { type: 'cover' })], instance)
+    test('草', grassMat, [page(6, { grassMat })], instance)
+    test('野獸', standard(), [page(7)])
+    test('樹皮', phong(), [page(8)], instance)
+    test('燈罩', phong(), [page(9)])
+    test('燈塔', phong(), [page(10)], instance)
+    test('風擺', lambert(), [page(11)], instance)
+    test('碼頭', phong(), [page(12)], instance)
+    const bridge = phong()
+    bridge.vertexColors = true
+    test('橋', bridge, [page(13, { mats: { stone: { onBeforeCompile: page(3) } } })])
+    test('角色', standard(), [page(14)])
+    const water = custom(f.page.shaders[2], {}, { tW: {} })
+    if (quality[tier].plus)
+      water.fragmentShader = expr(f.page.mirror, { ...river, waterBase: water.fragmentShader })
+    test('水面', water, [wx(1)])
+    const sky = custom(f.page.shaders[0], {}, { sd: {} }, false)
+    for (const { line, arg } of f.daynight.sky)
+      if (sky.fragmentShader.split(arg).length !== 2)
+        errors.add(tier + '/天空 dev/render/daynight.mjs:' + line + ' 應恰好命中一次 ' + arg)
+    test('天空', sky, [], { day: (m) => day.patchSky(T, m) })
+    test('山景', custom(f.page.shaders[1], {}, { fogK: {} }, false))
+    test('光暈', custom(f.landscape.shaders[1], {}, {}, false), [], { raw: true, day: day.patchHalo })
+    test('雲帶', custom(f.cloud_banks.shaders[0], clouds, {}, false), [], {
+      raw: true,
+      day: (m) => day.patchClouds(T, m),
+    })
+    test('水霧', custom(f.waterfall.mist, fall, {}), [], { raw: true })
+    test(
+      '遠樹',
+      custom(f.landscape.shaders[0], library('landscape', 'fogVertex,fogFragment,grain'), { atlas: {} }),
+    )
+    test('樹卡', custom(f.impostor.shaders[0], card, { atlas: {} }), [wx(2, { type: 'card' })], instance)
+    test('草卡', lambert(), [hook('landscape')])
+    for (const name of ['head', 'bloom']) {
+      const m = lambert()
+      m.name = name
+      test(name, m, [hook('meadow', 0, { code: meadow[name], u: { turfG: {} } })])
+    }
+    test('藤', lambert(), [hook('ivy', 0, { ...ivy, u: { ivyMap: {} } })])
+    test('葉', lambert(), [hook('leaves', 0, { ...leaf, u: { leafMap: {} } })], instance)
+    test('葉影', new T.MeshDepthMaterial(), [hook('leaves', 1, { ...leaf, m: { userData: {} } })], {
+      raw: true,
+      instance: true,
+    })
+    test('樹', phong(), [hook('impostor', 0, card), wx(2, { type: 'tree' })], instance)
+    for (const field of [null, texture])
+      test(field ? '崖面' : '岩壁', phong(), [hook('cliff', 0, { field, near: !!field, rock: texture })], instance)
+    const far = phong()
+    far.userData.farProp = true
+    far.rcFull = false
+    test('建物', far, [hook('detail', 0, { plant: false, band: false })], instance)
+    for (const kind of ['figure', 'platform', 'timber']) test(kind, phong(), [], { kind })
+    // 目前頁面未設定 uPP，仍以合成旗標走到保留的樹冠分支。
+    test('樹冠', phong(), [(sh) => (sh.uniforms.uPP = {})], { ...instance, kind: 'object' })
+    test('披風內襯', standard(), [hook('cloak_shapes', 0, { m: {}, mat: {} })], skin)
+    for (const exact of [true, false]) test('披風' + exact, standard(), [cloak(f.cloak_wear.vars, exact)], skin)
+    test('背帶', new T.MeshBasicMaterial(), [hook('cosmetic_wear')], skin)
+    test('臉', standard(), [hook('cc', 0, { nm: { userData: {} } })], skin)
+    test('髮', standard(), [hook('cc', 1, { hairShade, h }), (sh) => character.finish(sh, 'hair', {}, [])])
+    test('長髮', standard(), [hook('sway', 0, { hairShade, h, NB: 16, NCAP: 11 })])
+    test('遠端髮', standard(), [(sh) => remoteHair(sh, h)])
+    test('遠端身體', standard(), [(sh) => body(sh, {}, {})], skin)
+  }
+  for (const [id, arg] of Object.entries(sites)) if (!hits.has(id)) errors.add(id + ' 全部未命中 ' + arg)
+  renderer.dispose()
+  return { counts, hits: hits.size, errors: [...errors] }
+}
+
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' })
+  try {
+    const page = await browser.newPage()
+    await page.addScriptTag({ path: require.resolve('three') })
+    if ((await page.evaluate(() => THREE.REVISION)) !== '128') throw Error('需要 three r128')
+    const result = await page.evaluate(check, { files, sites })
+    if (args.includes('--json')) {
+      console.log(JSON.stringify({ ...result, total: Object.keys(sites).length }))
+      if (result.errors.length) process.exitCode = 1
+      return
+    }
+    console.log('各檔程式數', result.counts, '命中位置', result.hits + '/' + Object.keys(sites).length)
+    if (result.errors.length) {
+      console.error(result.errors.join('\n'))
+      process.exitCode = 1
+    }
+  } finally {
+    await browser.close()
+  }
+}
+main().catch((e) => {
+  console.error(e)
+  process.exitCode = 1
+})

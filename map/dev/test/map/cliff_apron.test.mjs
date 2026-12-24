@@ -18,54 +18,49 @@ function terrain(html){
 }
 
 
-function inspect(G,view,SL){
- const errors=[]
- let faces=0
+// 著色器裡的算法：頂點的補色乘上實際坡面
+const ss=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)}
+const limit=html.match(/rkW=max\(rkW,vAp\*\(1\.-smoothstep\((\.\d+),(\.\d+),fn\.y\)\)\)/)
+function inspect(G,apron,SL,lo,hi){
+ const bare=[],spill=[]
+ let faces=0,flats=0
  function check(a,b,c){
-  if(Math.max(SL[a],SL[b],SL[c])<1.5||Math.hypot(G[b]-G[a],G[c]-G[a])<2.5*1.15)return
+  const slope=Math.hypot(G[b]-G[a],G[c]-G[a])/2.5,face=1-ss(lo,hi,1/Math.hypot(1,slope))
+  const at=[a%481*2.5,Math.floor(a/481)*2.5]
+  if(slope<=.2){flats++;if(Math.max(apron[a],apron[b],apron[c])*face>.01)spill.push(at);return}
+  if(Math.max(SL[a],SL[b],SL[c])<1.5||slope<1.15)return
   faces++
-  if(Math.min(view[4*a+1],view[4*b+1],view[4*c+1])<.9999)errors.push([a%481*2.5,Math.floor(a/481)*2.5])
+  if(Math.min(apron[a],apron[b],apron[c])*face<.9999)bare.push(at)
  }
  for(let j=0;j<440;j++)for(let i=0;i<480;i++){
   const a=j*481+i
   check(a,a+1,a+481)
   check(a+482,a+481,a+1)
  }
- return {faces,errors}
+ return {faces,flats,bare,spill}
 }
-function layers(G){
- const SL=new Float32Array(G.length),AW=new Float32Array(G.length*4)
+
+test('全圖陡面補滿岩色，共用頂點的平地不上岩色，植被用權重不變',()=>{
+ assert.ok(limit,'補色要乘上實際坡面')
+ const {G}=terrain(html),SL=new Float32Array(G.length)
  for(let a=0;a<G.length;a++){
   const x=a%481
   SL[a]=Math.hypot(G[x===480?a:a+1]-G[x?a-1:a],G[a+481<G.length?a+481:a]-G[a>=481?a-481:a])/5
-  const t=Math.min(1,Math.max(0,(SL[a]-.62)/.38))
-  AW[4*a+1]=t*t*(3-2*t)
  }
- return {SL,AW}
-}
-
-test('全圖陡面岩色不被低側頂點稀釋，快取與植被用權重不變',()=>{
- const {G}=terrain(html)
- const {SL,AW}=layers(G),before=AW.slice()
- // 用坡度基線重現，不靠地區石色加成掩蓋漏色。
- const old=inspect(G,AW,SL)
- assert.ok(old.errors.some(([x,y])=>x===847.5&&y===992.5))
  const start=html.indexOf('function cliffApron(')
  assert.ok(start>=0,'missing cliff apron')
- const apron=Function(html.slice(start,html.indexOf('function buildTerrain(',start))+';return cliffApron')()
- const view=apron(G,AW,SL,481,441,2.5)
- assert.deepEqual(inspect(G,view,SL).errors,[])
- assert.deepEqual(AW,before)
- for(let i=0;i<view.length;i++)if(view[i]!==AW[i]){
-  assert.equal(i%4,1)
-  assert.ok(view[i]>AW[i]&&view[i]<=1)
- }
- // (850,985) 同時屬於背後坡度 4.03 的三角面。檢查不接崖面的谷底中心及所有平地。
- assert.equal(view[(395*481+340)*4+1],0,'谷底中心保留原草色')
+ const apron=Function(html.slice(start,html.indexOf('function buildTerrain(',start))+';return cliffApron')()(G,SL,481,441,2.5)
+ const now=inspect(G,apron,SL,+limit[1],+limit[2])
+ assert.ok(now.faces>1000&&now.flats>1000)
+ assert.deepEqual(now.bare,[])
+ assert.deepEqual(now.spill,[])
+ // 12-24 退件：只看頂點、不看坡面，會有好幾百個平地三角面變成岩石
+ assert.ok(inspect(G,apron,SL,2,3).spill.length>400)
+ for(const v of apron)assert.ok(v>=0&&v<=1)
  for(let j=1;j<440;j++)for(let i=1;i<480;i++){
   const k=j*481+i
-  if(Math.max(SL[k],SL[k+1],SL[k-1],SL[k-481],SL[k+481],SL[k+480],SL[k-480])<1.5)
-   assert.equal(view[4*k+1],AW[4*k+1])
+  if(Math.max(SL[k],SL[k+1],SL[k-1],SL[k-481],SL[k+481],SL[k+480],SL[k-480])<1.5)assert.equal(apron[k],0)
  }
- assert.ok(html.includes("g.setAttribute('aw',new THREE.BufferAttribute(cliffApron(G,AW,SL,NX,NY,R),4))"))
+ assert.ok(html.includes("g.setAttribute('aw',new THREE.BufferAttribute(AW,4))"),'植被用的權重原樣交給地形')
+ assert.ok(html.includes("g.setAttribute('apron',new THREE.BufferAttribute(cliffApron(G,SL,NX,NY,R),1))"))
 })

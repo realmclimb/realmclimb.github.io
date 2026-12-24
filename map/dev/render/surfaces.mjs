@@ -48,7 +48,7 @@ function waterShadow(sh, s, sun, land) {
  }
  ` +
     s.replace(
-      'float a=mix(.42',
+      'float a=min(.97',
       `
  vec3 lightUV=(bankVP*vec4(vW,1.)).xyz;
  if(max(abs(lightUV.x-.5),abs(lightUV.y-.5))<.499){
@@ -56,7 +56,7 @@ function waterShadow(sh, s, sun, land) {
                 +shaded90(lightUV,vec2(-.6,.6))+shaded90(lightUV,vec2(.6,.6)));
   col*=mix(vec3(1.),vec3(.29,.41,.53),occlusion*(1.-smoothstep(26.,48.,distance(cameraPosition,vW))));
  }
- float a=mix(.42`,
+ float a=min(.97`,
     )
   )
 }
@@ -323,7 +323,7 @@ function ground(sh, s, land) {
       .replace('smoothstep(.3,.62,sp.r+nz*.32)', 'smoothstep(.17,.83,sp.r+nz*.32)')
       .replace('sp.r+nz*.32);', 'sp.r+nz*.32+edge83);path83=max(path83,rw);')
       .replace('smoothstep(0.78,0.5,n.y)', '1.-smoothstep(.46,.83,n.y)')
-      .replace('c=mix(c,rk,vAw.y);', 'c=mix(c,rk,clamp(vAw.y+vAw.y*(1.-vAw.y)*(edge83+veins83)*1.75,0.,1.));')
+      .replace('c=mix(c,rk,rkW);', 'c=mix(c,rk,clamp(rkW+rkW*(1.-rkW)*(edge83+veins83)*1.75,0.,1.));')
       .replace('0.80*tone,vAw.w', '0.80*tone,wt83.y')
 
       .replace(
