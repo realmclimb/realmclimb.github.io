@@ -201,6 +201,27 @@ export function slackPath(line, knot) {
   const end = [m[0] + w[0] * r * 0.9, m[1] + w[1] * r * 0.9, m[2]]
   return { pts: [[knot[0], knot[1]], ...L7.slack, [end[0], end[1]]], end }
 }
+// 鬆垂纜繩的立體走線：平面上轉彎走圓弧，整段貼地；兩頭從綁結、柱身自然垂下來再躺平（不是直角折下去）。
+// 每 0.12 m 一點；地面取腳下一小圈的最高處，坡面鼓起來的地方才不會鑽進土裡。r＝繩子半徑。回傳 [[X,Y,h]…]
+export function slackLine(ground, path, knot, r = 0.05) {
+  const p = path.pts, P = [p[0], ...p, p[p.length - 1]], flat = []
+  for (let i = 1; i + 2 < P.length; i++) {
+    const [a, b, c, d] = [P[i - 1], P[i], P[i + 1], P[i + 2]], n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.12))
+    const la = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, l = Math.hypot(c[0] - b[0], c[1] - b[1]), ld = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1
+    // 切線照前後段長度加權，長短不一的段落接起來也不會甩出去
+    const tan = (k) => [((b[k] - a[k]) / la * l + (c[k] - b[k]) / l * la) / (la + l) * l * 0.6, ((c[k] - b[k]) / l * ld + (d[k] - c[k]) / ld * l) / (l + ld) * l * 0.6]
+    const [tx0, tx1] = tan(0), [ty0, ty1] = tan(1)
+    for (let j = i === 1 ? 0 : 1; j <= n; j++) {
+      const t = j / n, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 3 * t2 - 2 * t3, h3 = t3 - t2
+      flat.push([h0 * b[0] + h1 * tx0 + h2 * c[0] + h3 * tx1, h0 * b[1] + h1 * ty0 + h2 * c[1] + h3 * ty1])
+    }
+  }
+  const low = ([x, y]) => { let g = ground(x, y); for (let k = 0; k < 6; k++) g = Math.max(g, ground(x + 0.09 * Math.cos((k * Math.PI) / 3), y + 0.09 * Math.sin((k * Math.PI) / 3))); return g + r * 0.8 }
+  const N = flat.length - 1, h = flat.map(low), run = [0]
+  for (let i = 1; i <= N; i++) run.push(run[i - 1] + Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]))
+  const up0 = knot[2] - h[0], up1 = path.end[2] - h[N], hang = (d) => Math.exp(-((d / 0.26) ** 1.3))
+  return flat.map(([x, y], i) => [x, y, h[i] + up0 * hang(run[i]) + up1 * hang(run[N] - run[i])])
+}
 // 棧道 SC2 西段北緣（Y）：柱身、倒下動畫都要在這條線以北
 export const deckEdge = (X) => L7.deck.y0 + (X - 686) * L7.deck.k
 // 倒下柱身的碰撞：沿軸切成約 1.1 m 一段的長方框（半寬＝該段最寬的左右半寬），頂＝該段最高的柱身頂面。

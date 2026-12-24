@@ -208,6 +208,21 @@ test('繩樁：埋進土裡露出約 0.8～1 m、坡上不懸空，綁結朝燈�
   const m = [f.a[0] + (f.b[0] - f.a[0]) * L7.rope, f.a[1] + (f.b[1] - f.a[1]) * L7.rope]
   assert.ok(Math.abs(Math.hypot(sp.end[0] - m[0], sp.end[1] - m[1]) - shaftR(L7.rope, true) * 0.9) < 1e-6)
 })
+test('倒下時的纜繩：貼著坡面躺、不鑽進土裡也不懸空，轉彎沒有折角，兩頭從綁結和柱身垂下來', async () => {
+  const { slackLine } = await import('./act2.mjs')
+  for (const g of [grounds.陡岸, grounds.實測]) {
+    const f = fallenPose(g), pp = postPose(g, heldPose(2.74).rope), sp = slackPath(f, pp.knot), L = slackLine(g, sp, pp.knot), n = L.length, b = bortPin()
+    assert.ok(Math.hypot(L[0][0] - pp.knot[0], L[0][1] - pp.knot[1], L[0][2] - pp.knot[2]) < 0.02 && Math.hypot(...L[n - 1].map((v, k) => v - sp.end[k])) < 0.02, '兩頭接在綁結與柱身')
+    let run = 0; const at = [0]; for (let i = 1; i < n; i++) at.push(run += Math.hypot(L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]))
+    for (let i = 0; i + 1 < n; i++) for (let u = 0; u < 1; u += 0.25) {
+      const [X, Y, h] = L[i].map((v, k) => v + (L[i + 1][k] - v) * u), up = h - g(X, Y), d = Math.min(at[i], run - at[i + 1])
+      assert.ok(up > 0.02, `鑽進土裡 ${X.toFixed(1)},${Y.toFixed(1)} ${up.toFixed(3)}`); if (d > 0.8) assert.ok(up < 0.24, `懸空 ${X.toFixed(1)},${Y.toFixed(1)} ${up.toFixed(2)}`)
+      assert.ok(Math.hypot(X - L7.at[0], Y - L7.at[1]) > L7.stumpR + 0.05, '不穿過斷座')
+      const along = Math.max(0, Math.min(1.2, (X - b.x) * b.down[0] + (Y - b.y) * b.down[1])); assert.ok(Math.hypot(X - b.x - b.down[0] * along, Y - b.y - b.down[1] * along) > 0.4, '不壓過博特')
+    }
+    for (let i = 1; i + 1 < n; i++) { const p = [L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]], q = [L[i + 1][0] - L[i][0], L[i + 1][1] - L[i][1]], t = Math.abs(Math.atan2(p[0] * q[1] - p[1] * q[0], p[0] * q[0] + p[1] * q[1])) * 57.3; assert.ok(t < 22, `折角 ${t.toFixed(0)} 度`) }
+  }
+})
 // 12-21 驗收：博特受困＝被撞倒、頭朝下坡，小腿壓在倒下柱身底下（柱身底面離地剛好是小腿的厚度），身體其他地方不被柱身蓋住、不穿模
 test('博特受困：小腿在倒下柱身底下、頭朝下坡，柱身底面離地 0.1～0.35 m，身體不穿進柱身', () => {
   for (const g of [grounds.陡岸, grounds.實測]) {
