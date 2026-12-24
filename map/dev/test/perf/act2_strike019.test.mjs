@@ -200,5 +200,6 @@ test('12-23 所有野獸受擊都只亮迎擊側的輪廓，身上只帶一點�
   rim(cb);flash({cb},0)
   assert.ok(cb.rim.x>.5,'輪廓要亮')
   assert.ok(mat.emissive.r>base.r&&mat.emissive.r-base.r<.04,'身上只能亮一點點')
+  assert.ok(cb.rim.x>(mat.emissive.r-base.r)*5,'亮的是輪廓')
   flash({cb},1);assert.ok(base.equals(mat.emissive)&&cb.rim.length()===0)
 })

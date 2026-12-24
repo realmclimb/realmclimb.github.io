@@ -64,6 +64,10 @@ revise('dev/game/cloak_shapes.mjs',[
 skills=tagged('ui/skills.png','ui/skills.png')
 revise('dev/game/adventure.css',[skills],expected=2)
 revise('index.html',[skills])
+# v0.20 技能視窗：樣式引用兩張圖集，模組再引用樣式。
+revise('dev/game/skill_window.css',[skills])
+revise('dev/game/skill_window.css',[tagged('ui/skills020.jpg','ui/skills020.jpg')],expected=2)
+revise('dev/game/skill_window.mjs',[tagged('./skill_window.css','dev/game/skill_window.css')])
 # 12-18 Claude：adventure.css 原本手寫版本，v0.3 內容已改但版本章沒動（T179 pages 檢查抓到），改為自動蓋章。
 revise('index.html',[tagged('./dev/game/adventure.css','dev/game/adventure.css'),tagged('./dev/game/hud2.css','dev/game/hud2.css')])
 # 自己站上的 three.js：換檔時三支各自換網址。

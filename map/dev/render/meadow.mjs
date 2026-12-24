@@ -39,6 +39,11 @@ uniform vec3 turfFoot;
 uniform vec4 turfZone[9];
 uniform vec2 turfZoneR[9];
 uniform int turfZones;
+uniform vec4 turfScar[4];
+uniform float turfScarK[4];
+uniform int turfScars;
+uniform vec4 turfBlast;
+uniform vec2 turfBlastK;
 uniform float uT;
 vec3 turfUp,turfPos,turfTint,turfLand;
 float turfHash(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
@@ -64,6 +69,40 @@ float turfClear(vec2 q){
   k*=1.-.82*turfZoneR[n].y*(1.-smoothstep(turfZoneR[n].x,turfZoneR[n].x+.7,length(to-line*along)));
  }
  return k;
+}
+// 重招劈開的地：裂口兩側的草。回傳（往外倒的方向 xy, 外圍倒多少, 裡面壓多少）。邊界用雜訊打散，不是整齊的橢圓。
+float turfRough(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(turfHash(i),turfHash(i+vec2(1.,0.)),f.x),mix(turfHash(i+vec2(0.,1.)),turfHash(i+1.),f.x),f.y);}
+vec4 turfTorn(vec2 q){
+ vec4 o=vec4(0.);
+ for(int n=0;n<4;n++){
+  if(n>=turfScars)break;
+  // 迴身橫掃：xy 圓心、z 起掃方位、w 已經掃過幾弧度。lag＝劍過去之後又轉了幾弧度，先掃到的先倒、先站回來
+  if(turfScarK[n]<0.){
+   vec2 d=q-turfScar[n].xy;float r=length(d);if(r>3.9)continue;
+   float lag=turfScar[n].w-mod(atan(d.x,d.y)-turfScar[n].z,6.28319),rim=3.05+.55*(turfRough(q*1.7+3.)-.4);
+   float a=smoothstep(0.,.45,lag)*(1.-smoothstep(5.5,13.,lag+2.*turfRough(q*2.3)))*smoothstep(.45,.95,r)*(1.-smoothstep(rim-.45,rim+.12,r))*-turfScarK[n];
+   a*=1.+.22*sin(lag*2.6)*exp(-lag*.45);
+   if(a>o.z)o=vec4((d*.86+vec2(d.y,-d.x)*.5)/max(r,.05),a,0.);
+   continue;
+  }
+  vec2 to=q-turfScar[n].xy,line=turfScar[n].zw-turfScar[n].xy;
+  to-=line*clamp(dot(to,line)/max(dot(line,line),1e-4),0.,1.);
+  float far=length(to);if(far>2.2)continue;
+  float edge=.42+.95*(.62*turfRough(q*1.9+7.)+.38*turfRough(q*5.3)),k=turfScarK[n];
+  float inner=(1.-smoothstep(edge-.12,edge+.10,far))*k,outer=(1.-smoothstep(edge+.05,edge+.62,far))*k;
+  // 往兩側倒為主，不從兩個端點放射出去
+  vec2 side=normalize(vec2(-line.y,line.x)+1e-5);to=mix(side*sign(dot(to,side)+1e-5),to/max(far,.05),.35);
+  if(outer>o.z)o=vec4(to,outer,inner);
+ }
+ return o;
+}
+// 重招的氣浪（極致才有）：從落劍的那條線往外掃，前緣壓得最低，掃過之後慢慢站回來。強度 0 時不花力氣。
+vec2 turfGust(vec2 q){
+ if(turfBlastK.y<.004)return vec2(0.);
+ vec2 to=q-turfBlast.xy,line=turfBlast.zw-turfBlast.xy;
+ to-=line*clamp(dot(to,line)/max(dot(line,line),1e-4),0.,1.);
+ float far=length(to),edge=(far-turfBlastK.x)/.75;
+ return to/max(far,.05)*turfBlastK.y*(edge>0.?exp(-edge*edge*3.):.42+.58*exp(-edge*edge*.7));
 }
 `
 const common = 'attribute vec3 seed;\nattribute vec2 cellAt;\nvarying float vTip;\n' + field
@@ -108,6 +147,14 @@ void turfGrow(){
  vec2 dd=q-turfFoot.xy;float dl=length(dd);
  float press=(1.-smoothstep(.18,.85,dl))*step(abs(h-turfFoot.z),1.2);
  bend+=dd/max(dl,.03)*press*tall*1.5;
+ vec2 gale=turfGust(q);press=max(press,min(1.,length(gale))*1.15);bend+=gale*tall*1.9;
+ // 裂口兩側：外圍的草往外倒；裡面大約三成還在，折斷、趴著，其餘連根翻掉
+ vec4 torn=turfTorn(q);float left=1.;
+ if(torn.z>.002){
+  float stay=step(fract(rnd*91.7+rn2*13.3),.32);
+  left=mix(1.,stay*(.45+.45*rn2),torn.w);press=max(press,max(torn.z*1.05,torn.w*1.55));
+  bend+=torn.xy*tall*(1.35*torn.z+.5*torn.w)+dir*tall*(.45*torn.z+1.2*torn.w);tall*=left;bend*=mix(1.,left,torn.w);wide*=step(.02,left);
+ }
  float rise=tall*(t-.16*t*t)*(1.-.55*press);
  turfPos=vec3(q.x-0.,h-.02,q.y)+turfUp*rise;
  turfPos.xz+=bend*t*t+across*position.x*wide;
@@ -119,7 +166,7 @@ void turfGrow(){
  vec3 ramp=t<.5?mix(root,mid,t*2.):mix(mid,top,t*2.-1.);
  float calm=smoothstep(10.,42.,d);
  ramp=mix(ramp,mix(vec3(.50,.62,.30),vec3(.74,.84,.44),t),calm*.8);
- turfTint=land*ramp;
+ turfTint=mix(land*ramp,vec3(.50,.38,.20)*(.55+.6*t)*(.8+.4*rn2)*(dot(land,vec3(.4))+.35),torn.w*.62); // 沾了土
  vTip=t*(1.-.5*calm);
  turfUp=normalize(turfUp*1.6+vec3(across.x,0.,across.y)*position.x*.55*(1.-calm)+vec3(dir.x,0.,dir.y)*t*.5*(1.-calm));
 }
@@ -153,7 +200,7 @@ void turfGrow(){
  vec4 m=textureLod(turfM,(q+vec2(600.,550.))/160.,0.);
  // 花叢：兩層雜訊疊出一片一片，草原多、林地與城裡少。
  float patch_=turfNoise(q*.115)*.62+turfNoise(q*.37+7.)*.38;
- float grow=smoothstep(.54,.70,patch_)*step(.45,m.r)*step(seed.z,.25+.95*m.g)*(1.-smoothstep(34.,46.,d))*turfClear(q);
+ float grow=smoothstep(.54,.70,patch_)*step(.45,m.r)*step(seed.z,.25+.95*m.g)*(1.-smoothstep(34.,46.,d))*turfClear(q)*(1.-turfTorn(q).w);
  float h=turfFloor(q);
  float tall=(.24+.20*r1)*(.55+.75*m.g)*grow;
  float ang=r2*6.2831853;
@@ -161,7 +208,7 @@ void turfGrow(){
  vec2 bend=vec2(cos(ang),sin(ang))*.18*tall+vec2(.16,.074)*gust*tall*1.1;
  vec2 dd=q-turfFoot.xy;float dl=length(dd);
  float press=(1.-smoothstep(.18,.85,dl))*step(abs(h-turfFoot.z),1.2);
- bend+=dd/max(dl,.03)*press*tall*1.3;tall*=1.-.55*press;
+ bend+=dd/max(dl,.03)*press*tall*1.3+turfGust(q)*tall*1.5;tall*=1.-.55*press;
  float part=position.y,stem=min(part,1.);
  vec3 root=vec3(q.x,h-.02,q.y),top=root+turfUp*tall+vec3(bend.x,0.,bend.y);
  vec2 look=normalize(q-eye.xz+vec2(1e-4));
@@ -201,7 +248,9 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
   }
   terrain()
   const u = { turfG: { value: field }, turfM: { value: mask }, turfSet: { value: new T.Vector4(40, .001, 1, 0) }, turfFoot: foot, uT: wind,
-    turfZone: { value: Array.from({ length: 9 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 9 }, () => new T.Vector2()) }, turfZones: { value: 0 } }
+    turfZone: { value: Array.from({ length: 9 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 9 }, () => new T.Vector2()) }, turfZones: { value: 0 },
+    turfScar: { value: Array.from({ length: 4 }, () => new T.Vector4()) }, turfScarK: { value: [0, 0, 0, 0] }, turfScars: { value: 0 }, // 裂口兩側倒伏的草
+    turfBlast: { value: new T.Vector4() }, turfBlastK: { value: new T.Vector2() } } // 氣浪：起點、終點／半徑、強度
   const dress = (name, code) => {
     const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
     material.name = name

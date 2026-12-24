@@ -1,0 +1,135 @@
+// v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
+// 目前開放：崩山斬、交叉斬、迴身橫掃。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+import * as R from './skill_rules.mjs'
+import { createSkill020, SCARS } from '../render/fx_skill020.mjs'
+
+export const READY = { gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+// 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
+export const SOUNDS = {
+  raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
+}
+
+// 匯出的片段（角色座標）→ 這個身體的片段。骨盆的上一層有自己的縮放與方向，在這裡換算一次
+export function clipsOf(T, data, root, hero, sex) {
+  const bones = {}, out = []
+  root.traverse((o) => { if (o.isBone) bones[o.name.replace(/^mixamorig/, '')] = o })
+  if (data.parts.some((b) => !bones[b])) return out
+  hero.updateMatrixWorld(true)
+  const up = new T.Matrix4().copy(hero.matrixWorld).invert().multiply(bones.Hips.parent.matrixWorld), inv = up.clone().invert(), turn = new T.Quaternion(), q = new T.Quaternion(), v = new T.Vector3()
+  up.decompose(v, turn, new T.Vector3()); turn.invert()
+  for (const [name, all] of Object.entries(data.clips)) {
+    const C = all[sex] || all.m, n = C.hips.length / 3, times = Float32Array.from({ length: n }, (_, i) => i / data.fps), tracks = [], hip = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) v.fromArray(C.hips, 3 * i).multiplyScalar(1e-4).applyMatrix4(inv).toArray(hip, 3 * i)
+    tracks.push(new T.VectorKeyframeTrack(bones.Hips.name + '.position', times, hip))
+    data.parts.forEach((b, k) => {
+      const a = Float32Array.from(C.rot[k], (x) => x * 1e-4)
+      for (let i = 0; i < n; i++) { q.fromArray(a, 4 * i).normalize(); if (b === 'Hips') q.premultiply(turn); q.toArray(a, 4 * i) }
+      tracks.push(new T.QuaternionKeyframeTrack(bones[b].name + '.quaternion', times, a))
+    })
+    out.push(new T.AnimationClip(name, C.dur, tracks))
+  }
+  return out
+}
+
+/* host：
+   T、scene、hero()、root()、sex()、mixer()、acts() 片段表｜P 位置與面向、CB 戰鬥狀態、D() 派生值
+   hand() 手上的武器代號｜tier(id) 已學階級（0＝沒學）｜aim(公尺) 自動瞄準後的面向｜enemies() 打得到的｜hit(m, 傷害, 招式資料, 這一擊, 晚點播) 結算；最後一個有給時，火花與亮邊交給它，等劍掃到再播
+   stamp(m) 這隻野獸現在的身分（換一隻、被移除就不同），晚點播的效果用來確認對象還在
+   can() 現在能不能動作｜draw(id) 刀還沒拔出來就先拔（回 true＝等拔好再放）｜cooldown(秒)｜hold(片段, 秒)｜done() 收招｜say(字) 頭上跳字｜name(招名)
+   shake、stop、sfx、rocks、light、height、camera、grade() 畫質 0～4：特效用，見 fx_skill020.mjs */
+// 兩招用到的模型（map/m）。加新模型時一起加在這裡，測試會查本分支的清單裡有沒有
+export const MODELS = ['RK1', 'RK2', 'RK3']
+// 所有玩家的特效一起算：畫面上最多四段倒伏的草，剛劈開的優先
+export const scarsOf = (from) => { const L = []; for (const f of from) for (const q of f() || []) if (q.k > 0) L.push(q); return L.sort((a, b) => a.t - b.t).slice(0, SCARS) }
+// 把一位玩家的草痕掛進名單，回傳「拿掉」的函式：玩家離線時先呼叫它，再 fx.dispose()
+export const joinScars = (from, get) => { from.push(get); return () => { const i = from.indexOf(get); if (i >= 0) from.splice(i, 1) } }
+export function createCaster(host, data) {
+  const { T, P, CB } = host
+  const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
+  let grade = 1
+  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
+  let fx = make(createSkill020)
+  let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
+  const W = {
+    me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
+    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; land(m, h) }, move() {}, place: () => false,
+    cue(name, c, d) { fx.cue(name, c, d, host.hero().position, host.hero().rotation.y); if (name === 'swing') host.stop(c.id === 'gsCrag' ? 0.07 : 0) },
+  }
+  /* 迴身橫掃：傷害在命中那一刻一起結算（時刻不變），火花、亮邊、接觸閃光則等劍真的掃到那隻才播。
+     劍在命中之前就已經掃過的那幾隻（右半邊），結算後依掃過的先後一格一隻接著播，每隻至少隔 0.03 秒。
+     招式被打斷、換武器時，還沒播的當格依序補上；換了角色、特效已收掉、那隻野獸後來死了或換成另一隻，就取消 */
+  const queue = [], turn = (x) => ((x % 6.28319) + 6.28319) % 6.28319
+  let blade = null, spun = 0, since = -1, sent = 0
+  const known = (m) => (host.stamp ? host.stamp(m) : host.enemies().includes(m)), dead = (m) => m.cb.st === 'dead'
+  function land(m, h) {
+    const q = h.id === 'gsSweep' ? { m, rel: turn(Math.atan2(m.X - P.X, P.Y - m.Y) - (blade ?? host.hero().rotation.y)), root: host.root(), id: known(m), L: [] } : null
+    host.hit(m, h.x * R.UNIT * R.tierK(h.tier), R.NEW[h.id], h, q && ((f) => q.L.push(f))); if (!q) return
+    if (!queue.length) { spun = sent = 0; since = -1 }
+    q.past = q.rel > 3.6; q.dead = dead(m); queue.push(q); queue.sort((a, b) => b.past - a.past || a.rel - b.rel) // 已掃過的在前，其餘照劍到的先後
+  }
+  function playHits(dt, tip) {
+    if (tip) { const p = host.hero().position, az = Math.atan2(tip.x - p.x, tip.z - p.z); if (blade !== null && queue.length) { const d = turn(az - blade); if (d < 4) spun += d } blade = az } else blade = null
+    if (!queue.length) return
+    since = since < 0 ? 0 : since + dt // 結算那一格從零算起
+    if (fx.gone) { queue.length = 0; return }
+    let replayed = false
+    while (queue.length) {
+      const q = queue[0]
+      const valid = q.root === host.root() && q.dead === dead(q.m) && ((q.dead && !host.stamp) || known(q.m) === q.id)
+      if (!valid) {
+        queue.shift()
+        continue
+      }
+      // 只從隊首派發。前一隻還在等補播時，即使劍已到下一隻也不能越過去。
+      if (live && (q.past ? replayed || since < 0.03 * sent : spun < q.rel)) break
+      queue.shift()
+      if (q.past) { sent++; replayed = true }
+      for (const f of q.L) f()
+    }
+  }
+  const ready = (id) => !!READY[id]
+  function clip(id) {
+    const acts = host.acts(), name = READY[id].clip
+    if (!acts[name]) for (const c of clipsOf(T, data, host.root(), host.hero(), host.sex())) { const a = host.mixer().clipAction(c); a.setLoop(T.LoopOnce); a.clampWhenFinished = true; acts[c.name] = a }
+    return acts[name] ? name : ''
+  }
+  function cast(id) {
+    const S = R.NEW[id], tier = host.tier(id)
+    if (!host.can() || CB.cast) return false
+    if (!tier) return host.say('尚未學會'), false
+    const need = R.lacks(id, host.hand()); if (need) return host.say(need), false
+    if ((CB.skCd[id] || 0) > 0) return host.say('冷卻中'), false
+    if (CB.gcd > 0) return false
+    if (CB.mp < S.mp) return host.say('魔力不足'), false
+    if (host.draw(id)) return true
+    const name = clip(id); if (!name) return false
+    Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
+    P.head = host.aim(S.shape.len || S.shape.range || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
+    const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
+    CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
+    gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
+    owner = host.root(); host.name(S.name); host.hold(name, 0); return true
+  }
+  // 戰鬥那一步：推進規則、把片段停在該播的秒數
+  function step(dt) {
+    const Q = CB.cast, c = Q.r20
+    if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
+    R.stepCast(c, dt, W); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c))
+    if (c.over) { CB.cast = null; live = null; host.done() }
+    return { lock: true, anim: true }
+  }
+  // 畫面那一步：武器已經跟著手擺好之後才取樣，刀光才會貼在刀上
+  const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
+  function late() {
+    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { R.interrupt(live); fx.interrupt(); live = null }
+    if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
+    const hand = host.hand(); if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
+    if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
+    const G = live && READY[live.id]
+    gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
+    playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
+  }
+  return { ready, cast, step, late, clip, get fx() { return fx },
+    refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
+    tick(dt) { gdt = dt }, get live() { return live } }
+}

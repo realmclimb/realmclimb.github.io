@@ -1,0 +1,158 @@
+/* v0.20 技能視窗：上半「基礎」是一條學習路，下半「稀有」是夜色星盤，右邊是翻開的技能卷。全部限定在 #skWin.v20，舊視窗不受影響。 */
+#skWin.v20 { --n:74px; --gold:var(--ui-accent,#ffd98a); --line:color-mix(in srgb,var(--gold) 34%,transparent);
+  width:min(1080px,95vw) !important; --room:calc(100vh - var(--skbar-top,150px));   /* 快捷列上緣，遊戲量好的（hbMeasureTop） */
+  height:min(700px,var(--room) - 20px); max-height:none !important; top:calc(var(--room) / 2) !important; overflow:hidden; color:var(--ui-text,#f6f1e6); font:15px/1.5 var(--pm-sans,system-ui) }
+body[data-ui] #skWin.v20 { background:linear-gradient(125deg,#13243af2,#0d1522f5 62%) !important }
+#skWin.v20 :is(h3,h4,p,ul,dl,dd,dt,li) { margin:0; padding:0; list-style:none; font-weight:400 }
+#skWin.v20 button { all:unset; box-sizing:border-box; cursor:pointer; font-family:inherit }
+#skWin.v20 button:focus-visible { outline:2px solid var(--gold); outline-offset:3px; border-radius:8px }
+#skWin.v20 .hd { flex:none }
+#skWin.v20 .hd .x { margin-left:auto; padding:4px 14px; border:1px solid var(--line); border-radius:999px; color:var(--ui-dim,#c6c2b8) }
+#skWin.v20 .hd .x:hover { color:var(--gold); border-color:var(--gold) }
+#skWin.v20 .orb { all:unset; display:inline-flex; align-items:center; gap:6px; font-weight:700; color:#dcefff; white-space:nowrap }
+#skWin.v20 .orb i { width:15px; height:15px; border-radius:50%; background:radial-gradient(circle at 34% 28%,#fff,#a9dcff 24%,#3d86d6 62%,#143a77); box-shadow:0 0 8px #69b8ffaa }
+#skWin.v20 .orb.rare { color:#ffe7b4 }
+#skWin.v20 .orb.rare i { border-radius:3px; transform:rotate(45deg) scale(.86); background:radial-gradient(circle at 34% 28%,#fff,#ffe19a 26%,#d28bff 62%,#5b2a9c); box-shadow:0 0 9px #ffcf7acc }
+
+/* 分頁：四個書籤 */
+#skWin.v20 .tb { flex:none; display:grid; grid-template-columns:repeat(4,1fr); border-bottom:1px solid var(--line); background:#0a111c66 }
+#skWin.v20 .tb button { position:relative; padding:10px 0; text-align:center; font:700 17px var(--pm-serif,serif); letter-spacing:.24em; text-indent:.24em; color:var(--ui-dim,#c6c2b8) }
+#skWin.v20 .tb button:hover { color:#fff }
+#skWin.v20 .tb [aria-selected=true] { color:var(--gold); background:radial-gradient(ellipse 60% 90% at 50% 100%,#ffd98a2b,transparent) }
+#skWin.v20 .tb [aria-selected=true]::after { content:""; position:absolute; left:50%; bottom:-5px; width:9px; height:9px; transform:translateX(-50%) rotate(45deg); background:var(--gold); box-shadow:0 0 10px var(--gold); z-index:1 }
+
+#skWin.v20 .main { flex:1; min-height:0; display:grid; grid-template-columns:minmax(0,1fr) 356px }
+#skWin.v20 .book { min-width:0; min-height:0; display:flex; flex-direction:column }
+#skWin.v20 .sb { flex:none; display:flex; justify-content:center; gap:34px; padding:10px 16px 0 }
+#skWin.v20 .sb button { padding:3px 4px 5px; font:700 15.5px var(--pm-serif,serif); color:var(--ui-dim,#c6c2b8); border-bottom:2px solid transparent }
+#skWin.v20 .sb small { margin-left:7px; font:600 12px var(--pm-sans,system-ui); opacity:.75 }
+#skWin.v20 .sb button:hover { color:#fff }
+#skWin.v20 .sb [aria-pressed=true] { color:#fff3d6; border-color:var(--gold) }
+
+/* 兩層架子 */
+#skWin.v20 .shelves { flex:1; min-height:0; display:grid; grid-template-rows:minmax(min-content,1fr) minmax(min-content,1fr); overflow:auto; scrollbar-width:thin }
+#skWin.v20 .shelf { position:relative; display:flex; flex-direction:column; padding:8px 20px 12px; min-width:0 }
+#skWin.v20 .shelf > h3 { flex:none; display:flex; align-items:center; gap:14px; font:700 15px var(--pm-serif,serif); letter-spacing:.3em; color:#cfe4ff }
+#skWin.v20 .shelf > h3::before, #skWin.v20 .shelf > h3::after { content:""; flex:1; height:1px; background:linear-gradient(90deg,transparent,#9ecbff66) }
+#skWin.v20 .shelf > h3::after { transform:scaleX(-1) }
+#skWin.v20 .shelf > h3 span { text-indent:.3em }
+#skWin.v20 .shelf.rare { isolation:isolate; border-top:1px solid #ffd98a55;
+  background:radial-gradient(ellipse 70% 60% at 50% 0,#a86bff2e,transparent 70%),linear-gradient(#1a1234e0,#0d0b1ce8) }
+#skWin.v20 .shelf.rare::before { content:""; position:absolute; inset:0; z-index:-1; opacity:.55;
+  background:radial-gradient(1.2px 1.2px at 22px 34px,#fff,transparent),radial-gradient(1px 1px at 96px 80px,#ffe3a6,transparent),radial-gradient(1.4px 1.4px at 158px 22px,#d9c2ff,transparent),radial-gradient(1px 1px at 205px 112px,#fff,transparent),radial-gradient(1px 1px at 61px 128px,#b9d8ff,transparent); background-size:237px 151px }
+#skWin.v20 .shelf.rare > h3 { color:#ffe0a0; text-shadow:0 0 14px #ffc25a88 }
+#skWin.v20 .shelf.rare > h3::before, #skWin.v20 .shelf.rare > h3::after { height:7px; background:linear-gradient(90deg,transparent,#ffd98a99) 0 50%/100% 1px no-repeat,radial-gradient(circle at 100% 50%,#ffe0a0 2.6px,transparent 3px) }
+#skWin.v20 .cols { flex:1; display:grid; grid-template-columns:repeat(var(--c),minmax(0,1fr)); align-items:center }
+#skWin.v20 .cols:not(.one) { align-items:stretch; padding-top:8px }
+#skWin.v20 .cols.few { --n:96px }
+#skWin.v20 .cols:not(.one) .col + .col { border-left:1px solid #ffffff14 }
+#skWin.v20 .col { display:flex; flex-direction:column; align-items:center; gap:8px; min-width:0 }
+#skWin.v20 .col h4 { font:700 14.5px var(--pm-serif,serif); color:#dfe9f6 }
+#skWin.v20 .col h4.el-fire { color:#ffb27a } #skWin.v20 .col h4.el-ice { color:#a9e4ff } #skWin.v20 .col h4.el-bolt { color:#d6bcff }
+#skWin.v20 .none { color:#c5bdd8; font-size:14px; text-align:center; margin-block:auto }
+#skWin.v20 .shelf.rare :is(strong,small,.none) { text-shadow:0 0 3px #0d0b1c,0 0 5px #0d0b1c,0 0 8px #0d0b1c }
+#skWin.v20 .path { display:flex; flex-wrap:wrap; justify-content:center; gap:10px 0 }
+
+/* 一招＝一枚徽章。基礎是圓牌串在一條路上，稀有是八角星 */
+#skWin.v20 .nd { position:relative; width:calc(var(--n) + 44px); padding:6px 0 2px; display:flex; flex-direction:column; align-items:center; text-align:center }
+#skWin.v20 .basic .one .nd::before { content:""; position:absolute; left:0; right:0; top:calc(6px + var(--n) / 2); height:2px; background:#7d9cc04d }
+#skWin.v20 .basic .one .nd.got::before { background:linear-gradient(90deg,#ffd98a66,#ffd98acc,#ffd98a66) }
+#skWin.v20 .basic .one .nd:first-child::before { left:50% } #skWin.v20 .basic .one .nd:last-child::before { right:50% }
+#skWin.v20 .fr { position:relative; display:block; width:var(--n); height:var(--n); flex:none }
+#skWin.v20 .art { position:absolute; inset:0; display:block; border-radius:50%; background:#141c2a no-repeat }
+#skWin.v20 .art.a1 { background-image:url(../../ui/skills.png?v=9c6a1c542e); background-size:2700% 100% }
+#skWin.v20 .art.a2 { background-image:url(../../ui/skills020.jpg?v=aa809c9bf0); background-size:700% 300% }
+#skWin.v20 .nd .art { border:2px solid #7f9cbf; box-shadow:0 0 0 3px #0b1422,0 0 0 4px #7f9cbf66,0 6px 14px #0009; transition:transform .16s,box-shadow .16s; background-origin:border-box }
+#skWin.v20 .nd:hover .art { transform:scale(1.05) }
+#skWin.v20 .nd.got .art { border-color:var(--gold); box-shadow:0 0 0 3px #0b1422,0 0 0 4px #ffd98a88,0 6px 14px #0009 }
+#skWin.v20 .nd:is(.short,.sealed) .art { filter:saturate(.35) brightness(.62) }
+#skWin.v20 .nd.ready .art { border-color:#8ff0c8; animation:skwReady 2s ease-in-out infinite }
+@keyframes skwReady { 50% { box-shadow:0 0 0 3px #0b1422,0 0 0 4px #8ff0c8,0 0 20px 4px #5fe0b088 } }
+#skWin.v20 .nd strong { margin-top:9px; font:700 14.5px/1.3 var(--pm-serif,serif); color:#f3efe4; white-space:nowrap }
+#skWin.v20 .nd:is(.short,.sealed) strong { color:#c3c9d4 }
+#skWin.v20 .nd small { font-size:13px; line-height:1.35; color:#c0cad8; white-space:nowrap }
+#skWin.v20 .nd.ready small { color:#9df3cf }
+#skWin.v20 .nd.sealed small { color:#d5b9ff }
+#skWin.v20 .nd.other.got .art { filter:saturate(.7) brightness(.82) }
+#skWin.v20 .pips { display:flex; gap:6px; height:18px; align-items:center }
+#skWin.v20 .pips i { width:8px; height:8px; transform:rotate(45deg); border:1px solid #ffd98a99; background:#0b1422 }
+#skWin.v20 .pips i.on { background:linear-gradient(135deg,#fff2c8,#e9a93c); box-shadow:0 0 6px #ffc25a99 }
+#skWin.v20 .nd.sel .fr::after { content:""; position:absolute; inset:-9px; border-radius:50%; border:1.5px solid #fff; box-shadow:0 0 14px #fff8,inset 0 0 8px #fff5; pointer-events:none }
+#skWin.v20 .nd.got .fr { cursor:grab; touch-action:none; user-select:none }
+#skWin.v20 em.on { position:absolute; left:50%; bottom:-5px; transform:translateX(-50%); padding:0 8px; border-radius:999px; font:700 12px/18px var(--pm-sans,system-ui); white-space:nowrap; color:#fff; background:#c9571f }
+#skWin.v20 .nd.lit .art { border-color:#ffb45a; box-shadow:0 0 0 3px #0b1422,0 0 18px 4px #ff8a3acc }
+/* 稀有：兩片方框轉成八角星，外圈金絲、裡面紫光 */
+#skWin.v20 .fr.rare::before, #skWin.v20 .nd.rare .fr::before { content:""; position:absolute; inset:-5px; z-index:0;
+  background:conic-gradient(from 22.5deg,#fff1c4,#c58a2e 12.5%,#ffe7a8 25%,#a5661c 37.5%,#fff1c4 50%,#c58a2e 62.5%,#ffe7a8 75%,#a5661c 87.5%,#fff1c4);
+  clip-path:polygon(50% 0,57% 11%,66% 13%,81% 19%,87% 34%,89% 43%,100% 50%,89% 57%,87% 66%,81% 81%,66% 87%,57% 89%,50% 100%,43% 89%,34% 87%,19% 81%,13% 66%,11% 57%,0 50%,11% 43%,13% 34%,19% 19%,34% 13%,43% 11%); transform:scale(1.17) }
+#skWin.v20 .nd.rare .fr { filter:drop-shadow(0 0 10px #b57bff77) }
+#skWin.v20 .nd.rare .art { inset:3px; border-color:#ffe7a8; box-shadow:0 0 0 2px #1a1030,0 0 0 3px #ffe7a8aa }
+#skWin.v20 .nd.rare strong { margin-top:18px; color:#ffeccb }
+#skWin.v20 .nd.rare.sel .fr::after { inset:-15px; border-color:#ffe7a8; box-shadow:0 0 18px #ffcf7aaa,inset 0 0 10px #ffcf7a66 }
+#skWin.v20 .nd.sealed .fr { filter:none }
+#skWin.v20 .nd.sealed .fr::before, #skWin.v20 .fr.sealed::before { background:conic-gradient(from 22.5deg,#8f86ab,#4a4066 12.5%,#7d7399 25%,#3a3154 37.5%,#8f86ab 50%,#4a4066 62.5%,#7d7399 75%,#3a3154 87.5%,#8f86ab) }
+#skWin.v20 .nd.sealed .art { border-color:#8b80ac; filter:grayscale(.8) sepia(.5) hue-rotate(210deg) saturate(2.2) brightness(.72) }
+#skWin.v20 .nd.sealed strong { color:#cfc6e4 }
+#skWin.v20 .seal { position:absolute; inset:3px; border-radius:50%; overflow:hidden; background:linear-gradient(115deg,transparent 38%,#e6d6ff2e 47%,#fff5 50%,#e6d6ff2e 53%,transparent 62%) 0 0/260% 100%; animation:skwSeal 6s linear infinite }
+#skWin.v20 .seal::after { content:""; position:absolute; left:50%; top:50%; width:36%; height:36%; transform:translate(-50%,-50%); background:#efe4ff; -webkit-mask:var(--lock) center/contain no-repeat; mask:var(--lock) center/contain no-repeat; filter:drop-shadow(0 1px 3px #000) }
+@keyframes skwSeal { 0%,60% { background-position:120% 0 } 100% { background-position:-60% 0 } }
+
+#skWin.v20 .lad { display:grid; grid-template-columns:repeat(3,1fr); margin:0; padding:0; list-style:none; border-radius:9px; background:#ffffff0d; overflow:hidden }
+#skWin.v20 .lad li { display:flex; justify-content:center; align-items:baseline; gap:7px; padding:6px 4px; color:#b9c2cf }
+#skWin.v20 .lad li + li { border-left:1px solid #ffffff1a } #skWin.v20 .lad li.on { color:#fff3d6; background:#ffd98a1f }
+#skWin.v20 .lad b { font:700 14px Cinzel,var(--pm-serif,serif); color:inherit } #skWin.v20 .lad span { font-weight:700; font-size:16px } #skWin.v20 .lad small { font-size:12.5px; opacity:.85 }
+
+/* 技能卷 */
+#skWin.v20 .card > * { flex:none }
+#skWin.v20 .card { position:relative; min-height:0; overflow:auto; scrollbar-width:thin; display:flex; flex-direction:column; gap:12px; padding:18px 20px 16px; border-left:1px solid var(--line); background:#0a111ccc; isolation:isolate }
+#skWin.v20 .card.rare { background:#120c22d9 }
+#skWin.v20 .card .glow { position:absolute; left:0; right:0; top:0; height:190px; z-index:-1; overflow:hidden; opacity:.42; -webkit-mask:linear-gradient(#000,transparent); mask:linear-gradient(#000,transparent) }
+#skWin.v20 .card .glow .art { inset:-60px -20px auto; height:auto; aspect-ratio:1; border-radius:0; filter:blur(20px) saturate(1.3) }
+#skWin.v20 .card .top { --n:92px; display:flex; align-items:center; gap:20px }
+#skWin.v20 .card .top .fr { margin:4px }
+#skWin.v20 .card .top .art { border:2px solid var(--gold); background-origin:border-box; box-shadow:0 0 0 3px #0b1422,0 0 0 4px var(--line),0 8px 22px #000a }
+#skWin.v20 .card .top .fr.rare { margin:10px } #skWin.v20 .card .top .fr.rare .art { box-shadow:0 0 0 2px #1a1030 }
+#skWin.v20 .card .top .fr.sealed .art { filter:saturate(.55) brightness(.75) }
+#skWin.v20 .kind { font-size:13px; color:#a9d2ff } #skWin.v20 .kind.rare { color:#ffd98a }
+#skWin.v20 .card h3 { font:700 25px/1.3 var(--pm-serif,serif); color:#fff8e8 }
+#skWin.v20 .tags { display:flex; flex-wrap:wrap; gap:2px 12px; font-size:13px; color:#d3dae5 }
+#skWin.v20 .tags span + span::before { content:"◆"; font-size:7px; vertical-align:3px; margin-right:10px; color:var(--gold) }
+#skWin.v20 .desc { font-size:15px; line-height:1.65; color:#e9e6dd }
+#skWin.v20 .nums { display:grid; grid-template-columns:1.5fr 1fr 1fr; padding:10px 0; border-block:1px solid var(--line) }
+#skWin.v20 .nums:not(:has(.dmg,.heal)) { grid-template-columns:1fr 1fr }
+#skWin.v20 .nums > div { text-align:center; padding:0 4px } #skWin.v20 .nums > div + div { border-left:1px solid #ffffff1a }
+#skWin.v20 .nums dt { font-size:13px; color:#c0cad8 }
+#skWin.v20 .nums dd b { font:700 25px/1.25 Cinzel,var(--pm-serif,serif); color:#fff }
+#skWin.v20 .nums .dmg dd b { font-size:32px; color:#ffd9a0; text-shadow:0 0 16px #ff9a4a66 } #skWin.v20 .nums .heal dd b { font-size:32px; color:#a5f3d0 }
+#skWin.v20 .nums dd small { margin-left:2px; font-size:13px; color:#c0cad8 }
+#skWin.v20 .nums .up { margin-left:6px; font-size:14px; font-weight:700; color:#8ff0b8; white-space:nowrap } #skWin.v20 .nums .up::before { content:"→ " }
+#skWin.v20 .nums .sub { font-size:13px; line-height:1.4; color:#d6cbb8 }
+#skWin.v20 .card h4 { font:700 14.5px var(--pm-serif,serif); color:#ffe9bf }
+#skWin.v20 .conds { display:grid; gap:7px }
+#skWin.v20 .conds li { display:grid; grid-template-columns:82px 1fr auto 50px; align-items:center; gap:10px; font-size:14px }
+#skWin.v20 .conds i { height:6px; border-radius:6px; background:linear-gradient(90deg,#ff9d7a,#ffc27a) 0 0/calc(var(--p) * 100%) 100% no-repeat #ffffff1c }
+#skWin.v20 .conds .ok i { background-image:linear-gradient(90deg,#58c99a,#9df3cf) } #skWin.v20 .conds .rare i { background-image:linear-gradient(90deg,#b57bff,#ffd98a) }
+#skWin.v20 .conds b { font-weight:700 } #skWin.v20 .conds b small { font-size:12.5px; font-weight:400; color:#c0cad8 }
+#skWin.v20 .conds em { font-style:normal; font-size:13px; text-align:right; color:#ffb59a } #skWin.v20 .conds .ok em { color:#9df3cf }
+#skWin.v20 .act { margin-top:auto; padding-top:4px; display:grid; gap:6px; text-align:center; font-size:14px }
+#skWin.v20 .go { display:flex; justify-content:center; align-items:center; gap:12px; padding:10px; border-radius:10px; font:700 17px var(--pm-serif,serif); color:#2b1b05; background:linear-gradient(#ffe7ad,#e2a63f); box-shadow:inset 0 1px 0 #fff9,0 4px 16px #e2a63f44 }
+#skWin.v20 .go:hover:not(:disabled) { filter:brightness(1.08) }
+#skWin.v20 .go .orb { color:inherit; font:700 14px var(--pm-sans,system-ui) }
+#skWin.v20 .go:disabled { cursor:default; color:#c9cfd9; background:#ffffff14; box-shadow:inset 0 0 0 1px #ffffff26 }
+#skWin.v20 .go:disabled .orb i { filter:saturate(.4) brightness(.8) }
+#skWin.v20 .put { padding:7px; border-radius:10px; border:1px solid var(--line); color:#ffe9bf } #skWin.v20 .put:hover { border-color:var(--gold); background:#ffd98a1c }
+#skWin.v20 .why, #skWin.v20 .lack { color:#ffb59a } #skWin.v20 .tip { color:#c0cad8; font-size:13px } #skWin.v20 .full { color:#ffe9bf }
+#skWin.v20 .hand { flex:none; display:flex; justify-content:center; align-items:center; gap:16px; padding:7px 16px; font-size:13.5px; color:#d3dae5; border-top:1px solid var(--line); background:#0a111c99 }
+#skWin.v20 .hand b { color:var(--gold) } #skWin.v20 .hand button { padding:2px 12px; border:1px solid var(--line); border-radius:999px; color:#ffe9bf } #skWin.v20 .hand button:hover { border-color:var(--gold) }
+
+@media (max-height:900px) { #skWin.v20 .cols.few { --n:76px } #skWin.v20 { --n:62px } #skWin.v20 .card { gap:7px; padding:12px 18px 10px } #skWin.v20 .card .top { --n:78px } }
+@media (max-height:800px) { #skWin.v20 .cols.few { --n:66px } #skWin.v20 { --n:54px } #skWin.v20 .sb { padding-top:6px } #skWin.v20 .shelf { padding-block:5px 8px } #skWin.v20 .tb button { padding:7px 0 } #skWin.v20 .desc { font-size:14.5px; line-height:1.5 }
+  #skWin.v20 .card { gap:7px; padding:10px 18px 10px } #skWin.v20 .card .top { --n:64px } #skWin.v20 .card .top .fr.rare { margin:8px } #skWin.v20 .card h3 { font-size:22px }
+  #skWin.v20 .nums { padding:6px 0 } #skWin.v20 .nums dd b { font-size:22px } #skWin.v20 .nums :is(.dmg,.heal) dd b { font-size:26px } #skWin.v20 .conds { gap:3px } #skWin.v20 .lad li { padding:4px } #skWin.v20 .go { padding:7px } #skWin.v20 .act { gap:4px } #skWin.v20 .put { padding:5px } }
+/* 720 高：真快捷列比假設高，再收一點，兩層架子與技能卷都不必捲動 */
+@media (max-height:740px) { #skWin.v20 .shelf { padding-block:3px 4px } #skWin.v20 .cols:not(.one) { padding-top:4px } #skWin.v20 .col { gap:4px } #skWin.v20 .path { row-gap:4px } #skWin.v20 .nd { padding:4px 0 0 } #skWin.v20 .nd strong { margin-top:7px } #skWin.v20 .nd.rare strong { margin-top:15px }
+  #skWin.v20 .basic .one .nd::before { top:calc(4px + var(--n) / 2) } #skWin.v20 .card { gap:5px; padding-block:6px 8px } #skWin.v20 .card .top { --n:56px } #skWin.v20 .desc { line-height:1.42 } #skWin.v20 .nums { padding:4px 0 } }
+@media (max-width:1100px) { #skWin.v20 .main { grid-template-columns:minmax(0,1fr) 316px } #skWin.v20 .nd { width:calc(var(--n) + 32px) } #skWin.v20 .shelf { padding-inline:12px } }
+@media (prefers-reduced-motion:reduce) { #skWin.v20 * { animation:none !important; transition:none !important } }
+/* 快捷列與拖曳中的圖示：新圖集 */
+:is(#skBar,#hbGhost) .ic.a2 { background-image:url(../../ui/skills020.jpg?v=aa809c9bf0) !important; background-size:700% 300% !important }

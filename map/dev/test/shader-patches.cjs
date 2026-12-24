@@ -685,7 +685,7 @@ function check({ files: f, sites }) {
     }
     for (const base of [true, false])
       test(base ? '石楠' : '矮灌', phong(), [page(5, { base, sb: !base }), wx(2, { type: 'cover' })], instance)
-    test('草', grassMat, [page(6, { grassMat, bossPrint: {} })], instance)
+    test('草', grassMat, [page(6, { grassMat, bossPrint: {}, crackPrint: { at: {}, k: {}, n: {} } })], instance)
     if (f.reeds) test('蘆葦', lambert(), [hook('reeds', 0, { uP: {}, fade: {} }), wx(2, { type: 'reed' })], instance)
     test('野獸', standard(), [page(7)])
     if (f.capy_motion) {

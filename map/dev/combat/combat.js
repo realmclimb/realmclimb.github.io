@@ -4723,6 +4723,88 @@ const enchBlade=o=>!o?.magic&&!o?.kind&&!!CB.cast&&SK_KEYS.includes(CB.cast.id)&
  document.head.appendChild(st)}
 window.__enchant={get on(){return EN.on},ENCH,EN,drain:enchDrain,toggle:id=>trySkill(id)};
 // ===== ENCHANT END =====
+// ---------- v0.20 技能視窗（畫面在 dev/game/skill_window.mjs、規則在 skill_rules.mjs） ----------
+// 開關 window.RC_SK020 沒開就完全是原本的視窗，連檔案都不載。升階與稀有天賦球存在 rc_grow 的 skT、orbS（GROW.xtra 本來就會原樣寫回）。
+// 新招式要等動作與施放接好、登記進 SK 才算開放（live）；在那之前視窗看得到、不能學。
+const SW20={arms:()=>LO,swapBar:swapEdit,late:null,post:null,scars:[]};
+if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),import('./dev/game/skill_rules.mjs')]).then(([W,R])=>{
+ const grow=()=>R.growView({lv:GROW.lv,sk:GROW.sk,orb:GROW.orb,skT:GROW.xtra?.skT,orbS:GROW.xtra?.orbS});
+ const sync=()=>{CB.skTier=grow().skT};
+ // 學會、扣球、升階一次寫入；寫不進去就整筆還原
+ const commit=n=>{const was=[GROW.sk,GROW.orb,GROW.xtra];GROW.sk=n.sk;GROW.orb=n.orb;GROW.xtra=R.growPatch(GROW.xtra||{},n);delete GROW.xtra.sk;delete GROW.xtra.orb;
+  if(growSave('learn')){sync();return true}[GROW.sk,GROW.orb,GROW.xtra]=was;return false};
+ const live=id=>!R.NEW[id]||!!SK[id]||window.RC_SK020==='all';
+ const swap=()=>SW20.arms(),slot=id=>{const i=HB.findIndex(q=>q?.t==='sk'&&q.id===id);return i<0?'':hbWhere(i)};
+ // 放進「裝著那把武器」的那一套；另一套沒開著，直接改它的存檔
+ function put(id){const L=swap(),on=L?.on||0,key=i=>(i?'rc_hotbar2_':'rc_hotbar_')+(localStorage.getItem('rc_cid')||'0');let other=[];
+  if(L)try{other=JSON.parse(localStorage.getItem(key(1-on))||'[]')||[]}catch(e){}
+  while(other.length<HB_N)other.push(null);
+  const bars=on?[other,HB]:[HB,other],q=R.placeFor(bars,L?L.slot:['sw'],on,id);
+  if(q.bar<0)return'裝上'+R.WEAPON[R.weaponOf(id)]+'後就能放上快捷列';if(q.i<0)return'快捷列已滿，把它拖到要替換的格子上';
+  if(q.bar===on){if(!slot(id))hbSet(q.i,{t:'sk',id});hbFlash(q.i);const k=gameInput?.label('skill'+(q.i+1));return'已放在'+hbWhere(q.i)+(k&&k!=='—'?'，按 '+k+' 施放':'')}
+  other[q.i]={t:'sk',id};localStorage.setItem(key(q.bar),JSON.stringify(other));window.__save?.now('hotbar');return'已放進'+(q.bar?'副武器':'主武器')+'的'+hbWhere(q.i)}
+ function old(id,t){const S=R.tuned(id,t>1?tiered(SK[id],t):SK[id],GROW.lv),k=S.dmg&&GROW.core?GROW.core.skillPower(id,D,GROW.st.end+(wearBonus.end??0))*GEAR.dmg:0,one=Math.round((S.dmg||0)*k),n=S.n||1;
+  return{name:S.name,one,n,all:id==='flurry'?one*(n-1)+Math.round(S.dmg*1.6*k):one*n,heal:S.heal,mp:S.mp,cd:S.cd,S,desc:SK_FX[id]?SK_FX[id](S):skwDesc(id).replace(/　每秒魔力.*$/,'。')}}
+ // 不在表上的招式，已經擁有才出現
+ const extra=()=>GROW.sk.filter(id=>!R.infoOf(id)&&SK[id]).map(id=>{const q=old(id,1);return{id,name:q.name,tier:1,max:1,rare:true,state:'got',need:'',live:true,conds:[],next:null,desc:q.desc,tags:['獨門'],slot:slot(id),on:false,
+  stats:[{k:'cd',name:'冷卻',v:String(q.cd),unit:'秒'},{k:'mp',name:'魔力',v:String(q.mp)}],action:{kind:'max',text:'已學會'}}});
+ const SW=W.createSkillWindow(skw,{close:()=>skwToggle(false),drag:(ev,id)=>{ev.preventDefault();hbDragStart(ev,{t:'sk',id},-2)},put:id=>toast(put(id)),swapBar:()=>SW20.swapBar(),
+  learn(id){if(skillReadOnly()||!GROW.core||GROW.bad||GROW.lrn||!live(id))return;const r=R.advance(grow(),growStats(),id,commit);
+   if(r.failed)return toast('存檔失敗，請稍後再試（天賦球沒有扣）');if(!r.ok)return;rca('talent');toast(r.tier>1?'「'+(R.NEW[id]||SK[id]).name+'」升到第 '+r.tier+' 階':'學會「'+(R.NEW[id]||SK[id]).name+'」'+(SK[id]?'：'+put(id):''));hbRender()},
+  state(){const L=swap(),on=L?.on||0;return{g:grow(),stats:growStats(),d:D,gear:GEAR,hand:L?L.kind():'sw',old,slot,live,on:EN.on?ENCH[EN.on].id:'',extra:extra(),readOnly:skillReadOnly()||!GROW.core,
+   cooldown:(cd,S)=>S?.toggle||!GROW.core?cd:GROW.core.cooldown({dur:S?.dur,cd},D.cooldownCut),bar:L?.other()?{now:(on?'副武器・':'主武器・')+R.WEAPON[L.kind()],to:R.WEAPON[L.other()]}:null}}});
+ {const base=skwToggle;skwToggle=function(open){const shut=skw.hidden;base(open);if(shut&&!skw.hidden)SW.open()}}
+ skwRender=function(){if(!skw.hidden)SW.render()};
+ {const base=growApply;growApply=function(){base();sync();tuneGrow()}}
+ // 既有招的第三輪調整：只有 R.RULE.tune 打開才動。施放時換成調過的那份（新物件），施放中的招式帶著它走，共用的 SK 內容不改
+ function tuneGrow(){if(R.RULE.tune&&D.v2)D.spellMul=R.spellGrowth(D.v2.int)}
+ {const base=trySkill;trySkill=function(id){const S=SK[id],T=S&&R.tuned(id,S,GROW.lv);if(!S||T===S)return base(id);SK[id]=T;try{return base(id)}finally{SK[id]=S}}}
+ {const base=stepSkBar;stepSkBar=function(){base();if(R.RULE.tune)for(const s of skEls){const S=SK[s.k],T=S&&R.tuned(s.k,S,GROW.lv);if(T!==S)s.el.classList.toggle('nomp',CB.mp<T.mp)}}}
+ {const base=hbIcon;hbIcon=function(q){const a=q?.t==='sk'?W.iconOf(q.id):null;return a?.cls==='a2'?`<s class="ic a2" style="background-position:${a.pos}"></s>`:base(q)}}
+ // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
+ // 其他玩家的畫面還沒接（mobSync.skill 不認得新代號，所以不送），命中與傷害走原本的逐擊結算
+ async function castInit(R){
+  const [M,data]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json')]);
+  const hemi=()=>scene.children.find(o=>o.isHemisphereLight),lit={dir:new THREE.Vector3(),sun:new THREE.Color(),ambient:new THREE.Color()};
+  // Meshy 石塊：解壓、置中、縮到最長邊 1 公尺
+  // 不走 loadGLB 的排隊：進場時前面排著上百棟建築，等輪到它早就放完第一招了；三顆合計不到 1 MB
+  const stone=async n=>{const f='m/'+n+'.json',r=await asset(f);if(!r.ok)throw new Error(f+' '+r.status);const t=await r.text();if(t.trimStart()[0]!=='{')throw new Error(f+' 不是模型檔：伺服器回傳了別的內容，多半是這個分支沒有這個檔');const g0=(await parseLevel(f,JSON.parse(t))).scene;let mesh=null;g0.updateMatrixWorld(true);g0.traverse(o=>{if(o.isMesh&&!mesh)mesh=o});const src=mesh.geometry,g=new THREE.BufferGeometry(),p=new THREE.Vector3();
+   for(const k of['position','normal','uv']){const at=src.attributes[k];if(!at)continue;const d=at.isInterleavedBufferAttribute?at.data.array:at.array,z=at.normalized?1/({Int8Array:127,Uint8Array:255,Int16Array:32767,Uint16Array:65535}[d.constructor.name]||1):1,n=at.itemSize,out=new Float32Array(at.count*n);for(let i=0;i<at.count;i++){out[i*n]=at.getX(i)*z;out[i*n+1]=at.getY(i)*z;if(n>2)out[i*n+2]=at.getZ(i)*z}g.setAttribute(k,new THREE.BufferAttribute(out,n))}
+   g.setIndex(src.index);g.applyMatrix4(mesh.matrixWorld);g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(p),k=1/Math.max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z);g.translate(-c.x,-c.y,-c.z);g.scale(k,k,k);return{geometry:g,material:mesh.material}};
+  const ST=M.createCaster({T:THREE,scene,P,CB,hero:()=>hero,root:()=>heroRoot,sex:()=>CCH?.api?.S?.sex||'m',mixer:()=>heroMix,acts:()=>heroActs,D:()=>D,
+   hand:()=>SW20.arms()?.kind()||window.__mpHost?.weaponTrial?.choice||'sw',tier:id=>window.RC_SK020==='all'?Math.max(1,R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id)):R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id),
+   aim:aimAt,enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:s=>GROW.core?GROW.core.cooldown({cd:s},D.cooldownCut):s,
+   // 原式 skillHit 一字不改：結算那一下借用同樣是物理刀招的重斬（攻擊力、刀刃命中聲），僵直招式力換成這一招自己的
+   // later＝迴身橫掃：扣血、僵直照舊當下結算；火花、亮邊、接觸閃光、附魔光、跳字、叫聲、命中聲交給它，等劍掃到那一隻才播。三隻的份不再擠在命中那一格
+   hit(m,dmg,S,h,later){const c=CB.cast,id=c?.id,was=SV2,glint=contactFX,lit0=m.cb.flash||0,own=[dmgNum,hitEnchantFX,rca];let spark;if(c)c.id='cleave';
+    if(later){const[num,ench,cry]=own;
+     dmgNum=(p,...r)=>{const q=p.clone();later(()=>num(q,...r))};hitEnchantFX=(a,b,p,h)=>{const q=p.clone();later(()=>ench(a,b,q,h))};
+     rca=(ev,v,r)=>{if(!RCA?.ready)return false;later(()=>{if(!cry(ev,v,r)&&ev==='beastHit')sfx('hitH',v,r)});return true};
+     if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
+     spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
+    if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
+    try{skillHit(m,dmg,{strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
+    if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
+   stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
+   hold:(n,t)=>hHold(n,t,.05),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
+   height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(M.MODELS.map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),
+   light(){const h=hemi();lit.dir.copy(sun.position).sub(sun.target.position);lit.sun.copy(sun.color).multiplyScalar(sun.intensity*.62);lit.ambient.copy(h.color).lerp(h.groundColor,.35).multiplyScalar(h.intensity*.8);return lit}},data);
+  {const base=trySkill;trySkill=function(id){return ST.ready(id)?ST.cast(id):base(id)}}
+  {const base=stepCast;stepCast=function(dt){return CB.cast?.r20?ST.step(dt):base(dt)}}
+  {const base=stepSkillFX;stepSkillFX=function(gdt){ST.tick(gdt);base(gdt)}}
+  // 招式照亮四周：借用劇情提示／附魔武器那一盞點光源（數量不變，著色器不必重編），下一格先還回去再讓晝夜那邊重設
+  let lent=null;const L=DNLIGHTS[0];
+  SW20.late=()=>{if(lent!==null){L.intensity=lent;lent=null}ST.late()};
+  SW20.post=()=>{const l=ST.fx.lamp,b=ST.fx.blast;scene.userData.fxWarp=ST.fx.haze;
+   if(l&&L&&l.k>L.intensity){lent=L.intensity;L.position.copy(l.at);L.color.copy(l.col);L.distance=l.far;L.intensity=l.k}
+   // 倒伏的草：每位玩家的特效各回報自己的幾段，合起來最多四段，新的優先。鍵是「玩家:第幾招」，兩人同時放不會互蓋
+   const S=M.scarsOf(SW20.scars);crackPrint.n.value=S.length;S.forEach((z,i)=>{crackPrint.at.value[i].set(z.from.x,z.from.z,z.to.x,z.to.z);crackPrint.k.value[i]=z.spin?-z.k:z.k}); // 負的＝迴身橫掃的一圈
+   if(turf){turf.u.turfScars.value=S.length;turf.u.turfScar.value=crackPrint.at.value;turf.u.turfScarK.value=crackPrint.k.value}
+   if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
+  M.joinScars(SW20.scars,()=>ST.fx.scars); // 其他玩家接上後也用 joinScars 掛進來，離線時呼叫它回傳的函式拿掉，再 dispose()
+  window.__cast20=ST;
+ }
+ sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));
 hbLoad();skPageSet(0);
 // ---------- 畫面上的條：生命／體力／魔力、目標生命 ----------
 // 12-15 晚 製作人：下方三條太細太小看不清楚 → 每條都標名稱與數字（粗細、寬度在 theme_parchment.css）
