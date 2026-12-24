@@ -3477,6 +3477,9 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
     mix.stopAllAction()
     m.capy=capyMod.capyMotion(THREE,g,clips)
     m.capy.floor=(x,z)=>mobSupport(x+600,550-z,m)
+    m.y=mobSupport(X,Y,m)
+    g.position.copy(E(X,Y,m.y));g.rotation.y=Math.PI-m.head
+    m.capy.place(m.capy.floor,waterAt(X,Y))
     m.cover=!!WOLFMOD
     if(!capyHerds.has(s))capyHerds.set(s,herdMod.capyHerd(capyWorld(capyMod.capyMoves)))
     capyHerds.get(s).add(m)

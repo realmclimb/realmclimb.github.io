@@ -518,7 +518,12 @@ export function capyMotion(T, g, clips) {
     else if (c?.phase === 'alert') action = 'alert'
     update(dt, floor, graze && !action, water, action, elapsed, c?.sourceYaw)
   }
-  return { update, drive, size }
+  // 載入時先落在實際站面，避免分批載入時顯示原點靜姿。首個遊戲格重新取腳掌錨點。
+  function place(floor, water) {
+    drive(1 / 30, floor, false, water)
+    x = undefined
+  }
+  return { update, drive, size, place }
 }
 
 // 用靜姿座標重配，UV 島兩岸與不同法線的重複點取得相同權重。

@@ -46,6 +46,17 @@ const herd = frames[0].mobs.map(() => {
   const rig = capyMotion(T, a, clips)
   return { a, rig, guard: stretchGuard(T, a.getObjectByProperty('isSkinnedMesh', true), a.scale.x) }
 })
+if (process.argv.includes('--place')) {
+  const started = performance.now()
+  for (const [i, { a, rig }] of herd.entries()) {
+    frame = { feet: 0, skin: 0, extra: 0 }
+    const [x, y, h] = frames[0].mobs[i]
+    a.position.set(x, floor(x, -y), -y)
+    a.rotation.y = Math.PI - h
+    rig.place(floor, 0)
+  }
+  console.log('載入落腳四隻合計', performance.now() - started)
+}
 if (process.argv.includes('--warm')) {
   for (let k = 0; k < 120; k++) {
     frame = { feet: 0, skin: 0, extra: 0 }
