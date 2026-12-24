@@ -1,4 +1,4 @@
-// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [graze]
+// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [land]
 // 只讀本地四個模型；逐格手動步進，截取與繪製在同一輪完成。
 const { chromium } = require('playwright'),
   fs = require('node:fs'),
@@ -73,17 +73,17 @@ async function main() {
       pool.rotation.x = -Math.PI / 2
       scene.add(pool)
       const loader = new T.GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-      let rest
-      const { capyRest, capySurface } = await import('/dev/game/capy_motion.mjs')
+      let rig
+      const { capyMotion, capySurface } = await import('/dev/game/capy_motion.mjs')
       const reeds = new T.Group()
       scene.add(reeds)
       for (let i = 0; i < 100; i++) {
-        const h = 0.216 + 0.06 * Math.sin(17 * i)
+        const h = 0.052 + 0.018 * Math.sin(17 * i)
         const blade = new T.Mesh(
-          new T.ConeGeometry(0.012, h, 4),
+          new T.ConeGeometry(0.005, h, 4),
           new T.MeshStandardMaterial({ color: i % 2 ? 0x799240 : 0x97ae52 }),
         )
-        blade.position.set(0.14 * Math.cos(i * 9), h / 2, 0.46 + 0.11 * Math.sin(i * 14))
+        blade.position.set(0.14 * Math.cos(i * 9), h / 2, 0.39 + 0.11 * Math.sin(i * 14))
         blade.rotation.z = 0.36 * Math.sin(i * 5)
         blade.castShadow = true
         reeds.add(blade)
@@ -115,7 +115,7 @@ async function main() {
           mix.update(0.4)
           if (film && id === 'capy') {
             mix.stopAllAction()
-            rest = capyRest(T, g, T.AnimationClip.parse(data.capy_idle))
+            rig = capyMotion(T, g, { capy_idle: T.AnimationClip.parse(data.capy_idle) })
           }
         }
         g.traverse((o) => {
@@ -136,6 +136,7 @@ async function main() {
       window.draw = ({
         t,
         dt = 1 / 60,
+        x = 0,
         z = 0,
         yaw = 0,
         water = 0,
@@ -151,10 +152,10 @@ async function main() {
         render = true,
       }) => {
         wolf.visible = boar.visible = croc.visible = group
-        capy.position.set(0, 0, z)
+        capy.position.set(x, 0, z)
         capy.rotation.y = yaw
         reeds.visible = action === 'graze'
-        if (reeds.visible) rest(t, true)
+        if (rig) rig.update(dt, undefined, reeds.visible)
         if (!render) return
         const y = capy.position.y,
           f = z + target
@@ -166,7 +167,8 @@ async function main() {
           croc.position.set(-0.15, 0, -3.15)
           wolf.rotation.y = boar.rotation.y = croc.rotation.y = 0.22
         }
-        sun.position.set(4, 7, f + 4)
+        sun.position.set(x + 4, 7, f + 4)
+        sun.target.position.x = x
         sun.target.position.z = f
         sky.color.setHex(night ? 0x8095ca : 0xbfdcff)
         sky.groundColor.setHex(night ? 0x413d4c : 0x997961)
@@ -181,11 +183,11 @@ async function main() {
         }
         const aim = y + (group ? 0.46 : 0.37)
         cam.position.set(
-          d * Math.sin(az) * Math.cos(el),
+          x + d * Math.sin(az) * Math.cos(el),
           aim + d * Math.sin(el),
           f + d * Math.cos(az) * Math.cos(el),
         )
-        cam.lookAt(0, aim, f)
+        cam.lookAt(x, aim, f)
         renderer.render(scene, cam)
         ctx.drawImage(renderer.domElement, 0, 0)
         ctx.fillStyle = '#0e1b20db'
@@ -195,25 +197,45 @@ async function main() {
         ctx.fillText(label, 20, 29)
         return canvas.toDataURL('image/jpeg', 0.94).split(',')[1]
       }
-    }, process.argv[3] === 'graze')
+    }, !!process.argv[3])
     const frame = async (data) => {
       const s = await p.evaluate((o) => draw(o), data)
       if (errors.length) throw Error(errors.join('\n').slice(0, 1400))
       if (s) return Buffer.from(s, 'base64')
     }
     const save = async (name, data) => fs.writeFileSync(path.join(dir, name + '.jpg'), await frame(data))
-    if (process.argv[3] === 'graze') {
-      for (let i = 0; i < 96; i++)
-        await save('rest' + String(i).padStart(3, '0'), {
-          t: i / 20,
-          action: 'graze',
-          az: 1.38 - (0.46 * i) / 96,
-          d: 2.08,
-          target: 0.1,
-          el: 0.15,
-          w: 800,
-          label: '潮背水豚    ／    待機與低頭吃草',
-        })
+    if (process.argv[3] === 'land') {
+      const hz = 30
+      for (const [i, [name, speed, turn]] of [
+        ['吃草', 0, 0],
+        ['走路', 0.48, 0],
+        ['小跑', 1.08, 0],
+        ['奔跑', 2.1, 0],
+        ['原地轉', 0, 1.8],
+        ['急轉', 0.75, 3.1],
+      ].entries()) {
+        let x = 0,
+          z = 0
+        for (let j = 0; j < (i === 0 ? 144 : 90); j++) {
+          const t = j / hz,
+            yaw = turn * (t < 1.5 ? t : 3 - t)
+          x += (speed * Math.sin(yaw)) / hz
+          z += (speed * Math.cos(yaw)) / hz
+          await save('land' + i + String(j).padStart(3, '0'), {
+            dt: j === 0 ? 0.16 : 1 / hz,
+            x,
+            z,
+            yaw,
+            action: i === 0 ? 'graze' : '',
+            d: 2.18,
+            w: 768,
+            az: 1.28,
+            el: i >= 4 ? 0.53 : 0.16,
+            target: 0,
+            label: '潮背水豚   ／   ' + name + (speed ? '     ' + speed + ' m/s' : ''),
+          })
+        }
+      }
       return
     }
     for (const night of [false, true]) {
