@@ -179,6 +179,9 @@ test('追擊超過距離正跑回家：旗標跟著快照走，跟隨端一致�
   const run = pack()
   assert.equal(run[18], 96)
   wolf.cb.leash = false
+  const home = pack()
+  assert.equal(home[21], -.5)
+  wolf.cb.returning = false
   const idle = pack()
   assert.equal(idle[18], 0)
 
@@ -193,6 +196,8 @@ test('追擊超過距離正跑回家：旗標跟著快照走，跟隨端一致�
   assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.gated, f.wolf.cb.warnT, cries.length], [true, true, 1.2, 1])
   feed(run)
   assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.gated, f.wolf.cb.warnT, cries.length], [true, true, 0, 1])
+  feed(home)
+  assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.returning], [false, true])
   feed(idle)
   assert.deepEqual([f.wolf.cb.leash, f.wolf.cb.returning], [false, false])
 })

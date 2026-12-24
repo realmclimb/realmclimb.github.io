@@ -358,7 +358,7 @@ export function pawLock(T, m, skin, view) {
         // 沼背獸急停轉身時不鎖掌，但限角後仍可能把懸空的掌壓進地面。
         // 沿用原本的骨骼限角，只補垂直間隙，不搬動戰鬥位置。
         if (turning && !cat && !bank && f.low < -0.008 && f.low < f.height) release(f)
-        else if (f.n < 3 && (f.height > 0.0252 || f.low < -0.006) && !bank && !turning) release(f)
+        else if (f.n < 3 && (f.height > 0.0252 || f.low < -0.006) && !bank && (!turning || cat)) release(f)
       }
       if (reset || turning || m.cb.introT > 0) f.n = 0
     }
@@ -377,7 +377,8 @@ export function pawLock(T, m, skin, view) {
         .clampLength(0, REACH)
     }
     // 容許的滑移是每六十分之一秒幾公分，格率更高時照比例縮小
-    const fine = Math.min(1, dt * 60),
+    const backing = cat && c.st === 'chase' && c.give > 0 && !c.giveRun,
+      fine = Math.min(1, dt * 60) * (backing ? 0.04 : 1),
       roll = (!cat && m.cb.st === 'chase' ? (bank ? 0.014 : 0.02) : 0.012) * fine
     // 固定本格接觸集合，不讓中間迭代因個別趾尖離地就放掉整掌。
     for (let iter = 0; iter < (bank ? 7 : 9); iter++) {

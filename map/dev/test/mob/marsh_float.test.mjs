@@ -6,7 +6,7 @@ import { stage, THREE as T } from './stage.mjs'
 import { motionV2 } from '../../animation/motion_v2.mjs'
 import { marshMob, meter } from './boss_close/landing.mjs'
 
-async function boss(run) {
+async function boss(run, hz = 60) {
   const random = Math.random
   let seed = 44
   Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -21,20 +21,21 @@ async function boss(run) {
       S.P.X = x
       S.P.Y = y
       Object.assign(c, { agg: true, cd: 99, st: 'chase' })
-      S.tick(1 / 60)
+      S.tick(1 / hz)
       m.g.updateMatrixWorld(true)
       return read(skin)
     }
     await run(S, m, step)
   } finally { Math.random = random }
 }
-test('橫著繞、邊退邊繞、後退接側移：最低的掌一直踩在地上', async () => {
-  for (const list of [[[0.9, 0]], [[-0.9, 0.6]], [[0.9, -0.6]], [[0, -1.1], [0, 0], [1, 0.1]], [[0, -0.6], [-0.9, 0], [0.9, 0.6]]])
+// 12-24：每秒一百多格時，換邊、起步那幾格四隻掌會一起被提起來，最低的離地七公分
+test('橫著繞、邊退邊繞、後退接側移：最低的掌一直踩在地上，每秒 30、60、144 格都一樣', async () => {
+  for (const hz of [30, 60, 144]) for (const list of [[[0.9, 0]], [[-0.9, 0.6]], [[0.9, -0.6]], [[0, -1.1], [0, 0], [1, 0.1]], [[0, -0.6], [-0.9, 0], [0.9, 0.6]]])
     await boss(async (S, m, step) => {
       const v = [0, 0]
       let want = [0, 0]
       m.net = { seen: true, follow: true, solo: () => false, view(o) {
-        const dt = 1 / 60, h = o.head
+        const dt = 1 / hz, h = o.head
         for (const k of [0, 1]) v[k] += Math.max(-3 * dt, Math.min(3 * dt, want[k] - v[k]))
         o.X += (Math.sin(h) * v[1] + Math.cos(h) * v[0]) * dt
         o.Y += (Math.cos(h) * v[1] - Math.sin(h) * v[0]) * dt
@@ -43,11 +44,11 @@ test('橫著繞、邊退邊繞、後退接側移：最低的掌一直踩在地�
         S.locoAnim(o)
       } }
       for (want of [[0, 0], ...list])
-        for (let i = 0; i < 110; i++) {
+        for (let i = 0; i < (110 * hz) / 60; i++) {
           const feet = step(m.X + Math.sin(m.head) * 3, m.Y + Math.cos(m.head) * 3), low = Math.min(...feet.map((f) => f.low))
-          assert.ok(low < 25 && low > -20, `${JSON.stringify(list)} 走 ${want} 第 ${i} 格最低的掌離地 ${low.toFixed(0)} 毫米`)
+          assert.ok(low < 25 && low > -20, `每秒 ${hz} 格 ${JSON.stringify(list)} 走 ${want} 第 ${i} 格最低的掌離地 ${low.toFixed(0)} 毫米`)
         }
-    })
+    }, hz)
 })
 test('玩家繞到背後：原地急轉，貼地的掌一格拖過三公分的不超過百分之一（修前 18／1234）', async () => {
   await boss(async (S, m, step) => {

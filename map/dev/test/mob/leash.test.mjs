@@ -70,7 +70,7 @@ const home = (m) => Math.hypot(m.X - m.hx, m.Y - m.hy)
 const cases = [['落單灰狼', [['wolf', 300, 262]], 30], ['野豬', [['boar', 300, 262, { agg: true }]], 30], ['狼群', [['wolf', 300, 262], ['wolf', 302, 262], ['wolf', 300, 264]].map((r) => r), 35], ['夜鉤猞', [['lynx', 300, 500]], 45]]
 
 for (const [name, list, R] of cases)
-  test(name + '：追到離家 ' + R + ' 公尺就放棄，回程不理人，到家才補滿血', () => { for (const seed of SEEDS) seeded(seed, () => {
+  test(name + '：追到離家 ' + R + ' 公尺就放棄，回程不理人，到家等三秒再慢慢回滿', () => { for (const seed of SEEDS) seeded(seed, () => {
     const W = world(list), { P, MOBS } = W, m = MOBS[0]
     for (const o of MOBS) (o.hx = list[0][1]), (o.hy = list[0][2])
     P.X = m.X + 8; P.Y = m.Y
@@ -101,7 +101,14 @@ for (const [name, list, R] of cases)
     assert.ok(worst < 45, '站著挨打 ' + (worst / 30).toFixed(1) + ' 秒')
     assert.ok(m.cb.hp < hp, '半路就補血')
     P.X = m.X + 300
-    W.step(30 * 40, () => !(m.cb.leash === false && m.cb.st === 'roam') || undefined)
+    W.step(30 * 40, () => m.cb.homeHeal ? false : undefined)
+    assert.ok(m.cb.homeHeal)
+    const start = m.cb.hp
+    W.step(90)
+    assert.equal(m.cb.hp, start)
+    W.step(30)
+    assert.equal(m.cb.hp, start + Math.floor((m.cb.max - start) / 20 + 1e-8))
+    W.step(30 * 19)
     assert.equal(m.cb.hp, m.cb.max, '回到家沒有補滿')
     assert.ok(!m.cb.agg)
   }) })
@@ -159,6 +166,8 @@ for (const [name, sp, x, y, px, py, ox, oy] of gates)
       assert.equal(W.cries.filter((c) => c[1]).length, 1, '低吼不是一次：' + tag)
       const said = W.notes.filter((n) => n === '城內無法攻擊').length
       assert.ok(said >= 1 && said <= 20, '沒有告訴玩家')
+      assert.ok(m.cb.hp < m.cb.max)
+      W.step(30 * 20)
       assert.equal(m.cb.hp, m.cb.max)
       // 走出城門就能打，牠也會還手
       P.X = m.X + 2; P.Y = m.Y
@@ -206,7 +215,7 @@ test('城門口低吼到一半換主控：新主控接著瞪完剩下的時間�
   const open = (id, W) => {
     const p = { id, online: true, pr: { g: 'm1' }, s: [497, 245] }
     const nop = () => {}
-    const world = { MOBS: W.MOBS, CB: W.CB, P: W.P, freePack: nop, hideTel: nop, mobAnim: nop, locoAnim: nop, capMeasure: nop, sfx: nop, mobDie: nop, reward: nop, placeTel: nop, sharedStrike: nop, gridH: () => 0,
+    const world = { hitPoint: () => ({y:0}), burst: nop, dmgNum: nop, MOBS: W.MOBS, CB: W.CB, P: W.P, freePack: nop, hideTel: nop, mobAnim: nop, locoAnim: nop, capMeasure: nop, sfx: nop, mobDie: nop, reward: nop, placeTel: nop, sharedStrike: nop, gridH: () => 0,
       adopt: (m) => Object.assign(m, { st: 'idle', t: 0.3, v1: 0 }), cry: (m) => W.cries.push([m, true]) }
     p.sync = createMobSync({ peerId: id, connected: () => p.online, peers: () => rooms.filter((o) => o !== p && o.online).map((o) => ({ peer: o.id, presence: structuredClone(o.pr) })), presence: (x) => Object.assign(p.pr, structuredClone(x), { s: p.s }) }, world)
     p.W = W
@@ -244,6 +253,51 @@ test('城門口低吼到一半換主控：新主控接著瞪完剩下的時間�
   })
   assert.ok(moved >= 0 && back < 24, `沒有跑回家 ${moved} ${back}`)
   assert.ok(Math.abs(n.X - 470) < 11, '停在 ' + n.X)
-  assert.equal(n.cb.hp, n.cb.max)
+  assert.ok(n.cb.homeHeal)
+  const start = n.cb.hp, gen = n.net.gen
+  const d = open('d', mk()), q = d.W.MOBS[0]
+  run(3)
+  assert.equal(n.cb.hp, start)
+  run(6)
+  assert.equal(n.cb.hp, start + Math.floor((n.cb.max - start) * .3))
+  assert.equal(q.cb.homeHeal.start, start)
+  assert.ok(Math.abs(q.cb.homeHeal.age - 9) < .2)
+  assert.equal(q.net.gen, gen)
+  b.online = false
+  run(1)
+  assert.equal(d.sync.host, 'd')
+  assert.ok(q.cb.hp >= n.cb.hp && q.cb.hp < q.cb.max)
+  run(14)
+  assert.equal(q.cb.hp, q.cb.max)
+  assert.equal(q.net.gen, gen + 1)
+  // 第二趟是無警戒的普通回巢。從跟隨端出手，測實際傷害帳和快照。
+  const e = open('e', mk()), follower = e.W.MOBS[0]
+  run(4)
+  Object.assign(q.cb, { hp: start, returning: true })
+  run(7)
+  assert.ok(q.cb.homeHeal && follower.cb.homeHeal)
+  follower.net.hit(10, 0, 0, 0, 0, 0, false)
+  run(1)
+  const after = q.cb.hp
+  assert.equal(q.cb.homeHeal, null)
+  assert.equal(follower.cb.homeHeal, null)
+  assert.equal(follower.cb.hp, after)
+  run(23)
+  assert.equal(q.cb.hp, after)
+  assert.equal(follower.cb.hp, after)
   assert.equal(b.W.cries.length, 1, '換主控後又低吼一次')
+})
+
+for (const hz of [30, 60, 144]) test('回巢途中再挨打中止，包含等待中及只差一點血 ' + hz, () => {
+  for (const seconds of [2, 8, 22]) {
+    const W = world([['boar', 300, 262]]), c = W.MOBS[0].cb
+    const start = c.max - (seconds === 22 ? 1 : 100)
+    Object.assign(c, { hp: start, returning: true })
+    W.step(1 + seconds * hz, null, 1/hz)
+    assert.equal(c.hp, start + (seconds === 8 ? 25 : 0))
+    const hit = --c.hp
+    W.step(25 * hz, null, 1/hz)
+    assert.equal(c.hp, hit)
+    assert.ok(!c.homeHeal)
+  }
 })

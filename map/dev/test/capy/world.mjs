@@ -34,7 +34,7 @@ const code = [
   part('const ang=a=>', '\n'),
   part('let PACK=null', 'function sharedAdopt('),
   part('const SEGP=', 'function cbMobBody('),
-  part('function cbMobBody(', '\n'),
+  part('function cbMobBody(', '// 12-14 Codex #4'),
   part('function tryMove(nx,ny,near)', '\n}\n') + '\n}',
   'function tick(dt){PACK_T-=dt;packPick();navTick()}',
   'return {capyWorld,bodyGap,capMeasure,tryMove,cbMobBody,capySweepHit,mobInit,cbMob,sharedStrike,fitWarning,crocBiteHit,crocBank,mobFree,tick,MOBCB,chooseMove}',

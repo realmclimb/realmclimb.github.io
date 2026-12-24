@@ -98,9 +98,7 @@ test('沼背獸：人貼在正面也有事做——轉身甩尾、收招後繞�
   const [, x, y] = pins.find((p) => p[3] === '灌木'), W = build(make, map, { town: false }), m = W.spawn('marsh', x, y, 0)
   assert.ok(m.cb.moves[W.chooseMove(m, 2, { X: x, Y: y + 2 })]?.behind, '正面兩公尺選不到招')
   assert.equal(W.chooseMove(m, 7, { X: x, Y: y + 7 }), 'boar_charge')
-  // 12-23 近身收招後改成繞步喘息：兩招一組，歇 3 秒、歇 5.7 秒，再加 0.6 秒掉頭。出手率由勝率表定死（每 6.6 秒一招，再快新手就打不贏），所以看兩件事：
-  // 一、不出手時一定在動，連續站著不超過 1 秒（12-23 之前在木箱、長凳、水岸、灌木旁會站 4 秒，燈座旁 2 秒）
-  // 二、最長不出手 7.5 秒＝長歇 5.7 ＋ 原本冷卻最多 0.85 ＋ 轉身對準 0.4 ＋ 讓開物件 0.5，超過就是卡住
+  // 木箱堆三個站位都量收招到下次起手，包含結尾尚未出招的時間。
   for (const name of ['灌木', '大燈座', '木箱堆', '長凳']) {
     const [k, x, y] = pins.find((p) => p[3] === name), o = objects(map, 1).filter((K) => K.kind.startsWith(k)).flatMap((K) => K.list).find((o) => Math.hypot(o.x - x, o.y - y) < 0.3)
     // 每種三個站位。灌木第二個站位在凹角，牠的尾巴要對準人就得先繞到另一側，那一場准許繞路
@@ -108,7 +106,9 @@ test('沼背獸：人貼在正面也有事做——轉身甩尾、收招後繞�
       const s = scene(build(make, map, { town: false }), o, 'marsh', 1, id)
       assert.ok(s, name + ' 沒有擺出場景')
       s.path = [[s.px, s.py, 5, 99]]
-      assert.deepEqual(faults(idle('marsh', s), { detour: name === '灌木' && id === 2 }), [], name + id)
+      const result = idle('marsh', s)
+      if (name === '木箱堆') assert.ok(result.gap <= 5, name + id + ' ' + result.gap)
+      assert.deepEqual(faults(result, { detour: name === '灌木' && id === 2 }), [], name + id)
     }
   }
 })
