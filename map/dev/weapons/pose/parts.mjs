@@ -4,7 +4,7 @@ import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { handle } from '../../animation/weapon_grip.mjs'
 import { arrow } from '../../animation/weapon_bow.mjs'
-import { STAFF } from '../../animation/weapon_staff.mjs'
+import { HANG, STAFF } from '../../animation/weapon_staff.mjs'
 import { straps } from '../../animation/weapon_strap.mjs'
 const T = createRequire(import.meta.url)('three'), [src, out, kind] = process.argv.slice(2), d = JSON.parse(gunzipSync(readFileSync(src)))
 export function flatten(root, parent) {
@@ -45,7 +45,8 @@ async function staff(id) {
   root.name = id; mid.scale.setScalar(STAFF.length / 1.9); mid.rotation.x = Math.PI / 2; root.add(mid)
   for (const n of g.nodes) if (n.mesh !== undefined) for (const p of g.meshes[n.mesh].primitives) {
     const b = new T.BufferGeometry(), m = new T.Mesh(b, new T.MeshBasicMaterial({ color: 0x9a7a50 })); b.setAttribute('position', new T.Float32BufferAttribute(get(p.attributes.POSITION), 3)); b.setIndex(get(p.indices))
-    m.position.fromArray(n.translation || [0, 0, 0]); m.quaternion.fromArray(n.rotation || [0, 0, 0, 1]); m.scale.fromArray(n.scale || [1, 1, 1]); m.position.y -= STAFF.foot * (1.9 / STAFF.length) - 0.95; mid.add(m)
+    m.position.fromArray(n.translation || [0, 0, 0]); m.quaternion.fromArray(n.rotation || [0, 0, 0, 1]); m.scale.fromArray(n.scale || [1, 1, 1]); m.position.y -= STAFF.foot * (1.9 / STAFF.length) - 0.95; if (n !== g.nodes[0]) { b.computeBoundingBox(); const top = b.boundingBox.max.y; m.position.y += (top - top * HANG) * m.scale.y; m.scale.y *= HANG } // 布條、羽毛，和 weapon_gear.mjs 一樣
+    mid.add(m)
   }
   handle(T, root, 0.02, -0.126, 0.36)
   return root

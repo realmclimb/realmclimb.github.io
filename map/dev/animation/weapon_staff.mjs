@@ -129,3 +129,5 @@ export function crown(T, socket, mesh) {
   grip.computeVertexNormals()
   add('talons', grip, gold)
 }
+// 高階杖的布條、羽毛：以綁繩處（最高點）為準收成這個比例，才不會垂到握杖的手上。weapon_gear.mjs 與 pose/parts.mjs 共用
+export const HANG = 0.65

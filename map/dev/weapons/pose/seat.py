@@ -9,13 +9,16 @@ HERE = Path(__file__).resolve().parent; TR = HERE.parents[1] / 'animation/weapon
 key = next((a[6:] for a in sys.argv if a.startswith('--key=')), 'draw')
 SHOULDER = json.loads((HERE / 'bones.json').read_text()) if (HERE / 'bones.json').exists() else {}
 for name in [a for a in sys.argv[1:] if a[0] != '-']:
-    text = TR.read_text(); at = text.index(f'"{name}":'); t = json.JSONDecoder().raw_decode(text[at + len(name) + 3:].lstrip())[0]; w = 34 + 7 * len(t['gear']); F = HERE.parent / f'{name}.bin'; raw = np.fromfile(F, '<i2'); a, n = t['ranges'][key]; D = raw[a * w:(a + n + 1) * w].reshape(-1, w) / 16000.; hold = t['hold'][key][0]; first = hold[0]; G = t['grip'][0]; d0 = R.from_quat(G[3:]).apply(Z); L = [np.array(x) for x in SHOULDER[name[2]]]; far = [0, 0]
+    text = TR.read_text(); at = text.index(f'"{name}":'); t = json.JSONDecoder().raw_decode(text[at + len(name) + 3:].lstrip())[0]; w = 34 + 7 * len(t['gear']); F = HERE.parent / f'{name}.bin'; raw = np.fromfile(F, '<i2'); a, n = t['ranges'][key]; D = raw[a * w:(a + n + 1) * w].reshape(-1, w) / 16000.; hold = t['hold'][key][0]; first = hold[0]; G = t['grip'][0]; d0 = R.from_quat(G[3:]).apply(Z); left = t['hand'][0] == 'L'; L = [np.array(x) for x in SHOULDER[name[2] + 'L' * left]]; far = [0, 0]; o = 0 if left else 16; pal = PALM * ([-1, 1, 1] if left else 1); ax0 = np.array([0, 1., 0]) if left else Z; d0 = R.from_quat(G[3:]).apply(ax0); roll = []
     def hand(r):      # 右手相對胸口：四節骨頭接起來
         q, p = R.identity(), np.zeros(3)
-        for k in range(4): p = p + q.apply(L[k]); q = q * R.from_quat(D[r, 16 + 4 * k:20 + 4 * k])
+        for k in range(4): p = p + q.apply(L[k]); q = q * R.from_quat(D[r, o + 4 * k:o + 4 + 4 * k])
         return q, p
     for r in range(first, n + 1):
-        p, q = D[r, 34:37], R.from_quat(D[r, 37:41]); d = q.apply(Z); far = [max(far[0], np.linalg.norm(np.cross(PALM - p, d)) * 100), max(far[1], np.degrees(np.arccos(np.clip(d @ d0, -1, 1))))]; slide = (PALM - p) @ d; ax = np.cross(d, d0); s = np.linalg.norm(ax); q = (R.from_rotvec(ax / s * np.arcsin(min(1, s))) if s > 1e-9 else R.identity()) * q; D[r, 34:37] = PALM - d0 * slide; D[r, 37:41] = q.as_quat()
+        p, q = D[r, 34:37], R.from_quat(D[r, 37:41]); d = q.apply(ax0); far = [max(far[0], np.linalg.norm(np.cross(pal - p, d)) * 100), max(far[1], np.degrees(np.arccos(np.clip(d @ d0, -1, 1))))]; slide = (pal - p) @ d; ax = np.cross(d, d0); s = np.linalg.norm(ax); q = (R.from_rotvec(ax / s * np.arcsin(min(1, s))) if s > 1e-9 else R.identity()) * q; D[r, 34:37] = pal - d0 * slide; D[r, 37:41] = q.as_quat()
+        if left:      # 弓繞自己的長軸：握住時的角度在八列內轉回正常握法，不在手裡亂轉
+            if r == first: v = (R.from_quat(G[3:]).inv() * q).as_rotvec(); turn0 = v @ ax0
+            k = np.clip((r - first) / 8, 0, 1); D[r, 37:41] = (R.from_quat(G[3:]) * R.from_rotvec(ax0 * turn0 * (1 - k * k * (3 - 2 * k)))).as_quat()
     if first:
         q, p = hand(first); P1, Q1 = p + q.apply(D[first, 34:37]), q * R.from_quat(D[first, 37:41]); P0, Q0 = D[0, 34:37].copy(), R.from_quat(D[0, 37:41]); S = Slerp([0, 1], R.concatenate([Q0, Q1])); print(name, key, f'原本離掌最多 {far[0]:.1f} 公分、斜 {far[1]:.0f} 度；背上先轉 {np.degrees((Q0.inv() * Q1).magnitude()):.0f} 度、移 {np.linalg.norm(P1 - P0) * 100:.1f} 公分')
         for r in range(first): k = np.clip((r - first + LEAD) / LEAD, 0, 1); k = k * k * (3 - 2 * k); D[r, 34:37] = P0 + (P1 - P0) * k; D[r, 37:41] = S(k).as_quat()

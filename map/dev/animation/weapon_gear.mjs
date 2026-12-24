@@ -1,5 +1,5 @@
 import { shieldScale } from './weapon_dimensions.mjs'
-import { STAFF } from './weapon_staff.mjs'
+import { HANG, STAFF } from './weapon_staff.mjs'
 import { straps } from './weapon_strap.mjs'
 import { arrow, bowstring } from './weapon_bow.mjs'
 import { guardSpace, handle } from './weapon_grip.mjs'
@@ -73,6 +73,11 @@ function join(T, root) {
       v.fromBufferAttribute(a, i).applyMatrix4(p.matrixWorld).toArray(pos, (at + i) * 3)
       v.fromBufferAttribute(b, i).applyMatrix3(m).normalize().toArray(nor, (at + i) * 3)
       uv[(at + i) * 2] = c.getX(i) / k; uv[(at + i) * 2 + 1] = c.getY(i) / k
+    }
+    if (p !== parts[0]) { // 布條、羽毛
+      let top = -Infinity
+      for (let i = at; i < at + a.count; i++) top = Math.max(top, pos[3 * i + 1])
+      for (let i = at; i < at + a.count; i++) { pos[3 * i + 1] = top - (top - pos[3 * i + 1]) * HANG; v.fromArray(nor, 3 * i); v.y /= HANG; v.normalize().toArray(nor, 3 * i) }
     }
     for (let i = 0; i < g.index.count; i++) idx[i0 + i] = g.index.getX(i) + at
     at += a.count; i0 += g.index.count
