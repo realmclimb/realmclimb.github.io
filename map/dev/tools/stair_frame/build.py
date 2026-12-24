@@ -1,5 +1,5 @@
 """blender -b -t 2 --python-exit-code 1 -P map/dev/tools/stair_frame/build.py"""
-import bpy, csv, sys, re
+import bpy, csv, sys, re, math, random
 from pathlib import Path
 from mathutils import Vector
 here=Path(__file__).resolve().parent
@@ -25,7 +25,7 @@ def solid(origin,A,B,C,width,depth,length,kind,bevel=0):
         if not b:return [(-w,-d),(w,-d),(w,d),(-w,d)]
         return [(-w+b,-d),(w-b,-d),(w,-d+b),(w,d-b),(w-b,d),(-w+b,d),(-w,d-b),(-w,-d+b)]
     w,d=width/2,depth/2
-    cut=bevel*.66
+    cut=bevel*.52
     levels=[(0,0),(length,0)]
     if bevel and lod==0 and kind in ('wood','stone'):levels=[(0,cut),(cut,0),(length-cut,0),(length,cut)]
     start=len(verts)
@@ -44,7 +44,7 @@ def solid(origin,A,B,C,width,depth,length,kind,bevel=0):
         for _,t in coords:
             light=tint
             if kind=='wood' and length>.80:
-                light*=.84 if t<.012 or t>length-.012 else 1
+                light*=(.91,1.12,.82,1.03)[(idx+side)%4]
             if kind=='stone' and length>.2:
                 light*=.54 if t<.03 else .88
             colors.append((min(1,light*.64),)*3+(1,))
@@ -53,21 +53,103 @@ def solid(origin,A,B,C,width,depth,length,kind,bevel=0):
             a=start+j*n+k
             b=start+j*n+(k+1)%n
             lower,upper=levels[j][0],levels[j+1][0]
-            edge=1.32 if (bevel and k%2 or len(levels)>2 and j!=1) else 1
+            edge=1.53 if (bevel and k%2 or len(levels)>2 and j!=1) else 1
             face([a,b,b+n,a+n],[(0,lower),(1,lower),(1,upper),(0,upper)],k//2 if bevel else k,edge)
     for top in (0,1):
         order=list(range(n)) if top else list(reversed(range(n)))
         face([start+top*(len(levels)-1)*n+k for k in order],[(.5+points[k][0]/width,points[k][1]) for k in order],1)
+def patch(ids,coords,light):
+    faces.append(ids)
+    uv.extend((x/1024,1-y/2048) for x,y in coords)
+    colors.extend([(min(1,light*.64),)*3+(1,)]*len(ids))
+
+def courses(rings,shade):
+    for j,(low,high) in enumerate(zip(rings,rings[1:])):
+        for i in range(8):
+            k=(i+1)%8
+            ids=[low[i],low[k],high[k],high[i]]
+            patch([a for a,b in ids],[b for a,b in ids],shade(j,i))
+
+def plinth(base,extra):
+    # 斜切、削角與鼓腹三種輪廓。底層埋入地面，頂面略咬住柱腳。
+    variant=stone_index%3
+    heights=(.369,.409,.386)
+    h=heights[variant]
+    if lod==2:
+        solid(base,X,Y,Z,.30+extra,.30,h,'stone')
+        return h
+    rng=random.Random(134+idx)
+    w=.15+extra/2
+    cuts=[rng.uniform(.022,.058) for _ in range(8)]
+    corners=[(-w+cuts[0],-.15),(w-cuts[1],-.15),(w,-.15+cuts[2]),(w,.15-cuts[3]),
+             (w-cuts[4],.15),(-w+cuts[5],.15),(-w,.15-cuts[6]),(-w,-.15+cuts[7])]
+    rings=[]
+    profile=[(0,.89),(.127,1),(h-.083,(.99,.90,.96)[variant]),(h-(.049,.037,.057)[variant],.91),(h,.745)]
+    for j,(z,f) in enumerate(profile):
+        line=[]
+        for k,(x,y) in enumerate(corners):
+            scale=f*rng.uniform(.947,1)
+            dz=rng.uniform(-.012,.012) if 0<j<4 else 0
+            shift=math.sin(k*1.6+variant)*.016 if j==3 else 0
+            line.append(len(verts))
+            verts.append(base+X*x*scale+Y*y*scale+Z*(z+dz+shift)-anchor)
+        rings.append(line)
+    for j in range(4):
+        for k in range(8):
+            q=(k+1)%8
+            v=256*((idx+k//2)%8)
+            lo,hi=(235,168,76,40,16)[j:j+2]
+            patch([rings[j][k],rings[j][q],rings[j+1][q],rings[j+1][k]],
+                  [(774,v+lo),(928,v+lo),(928,v+hi),(774,v+hi)],
+                  (.54,.89,1.02,.98)[j]*rng.uniform(.85,1.08))
+    patch(rings[-1],[(852+x*250,84-y*250) for x,y in corners],.94)
+    return h
+
 def joint(o,A,B,C,w):
-    # 帶斜角的短耳板和方頭鉚釘，只落在支承端。
-    for side,(D,N) in enumerate([(A,-B),(-A,B)]):
-        solid(o+N*(w/2+.004)-C*.224,D,-N,C,.108,.015,.23,'iron',.005 if not side and lod==0 else 0)
-        if lod==0:
-            for z in (.045,.176):
-                solid(o+N*(w/2+.012)-C*z,D,C,N,.036,.036,.015,'bolt',.007)
+    for D,N in [(A,-B),(-A,B)]:
+        root=o+N*(w/2)-C*.111
+        if lod==1:
+            solid(root-C*.113,D,-N,C,.113,.042,.226,'iron')
+            continue
+        # 耳板背面沉入木面；前緣外翻，中心錘凹。
+        rings=[]
+        corners=[(-.037,-.114),(.041,-.114),(.057,-.098),(.055,.103),
+                 (.039,.116),(-.044,.114),(-.056,.094),(-.057,-.094)]
+        for f,depth in [(1,-.006),(1,.019),(.84,.028)]:
+            line=[]
+            for i,(x,y) in enumerate(corners):
+                line.append((len(verts),(979+x*663*f,105-y*830*f)))
+                verts.append(root+D*x*f+C*y*f+N*(depth+.002*math.sin(i*2+idx))-anchor)
+            rings.append(line)
+        courses(rings,lambda j,i:(.72,1.42)[j])
+        middle=len(verts)
+        verts.append(root+N*.017-anchor)
+        for i,(a,p) in enumerate(line):
+            b,q=line[(i+1)%8]
+            patch([a,b,middle],[p,q,(979,105)],.80+.12*math.sin(i))
+        for y in (-.064,.064):
+            domes.append(len(faces))
+            center=root+C*y
+            rings=[]
+            for radius,depth in [(.024,.019),(.019,.037)]:
+                line=[]
+                for i in range(8):
+                    t=i*math.pi/4
+                    x,z=math.cos(t),math.sin(t)
+                    line.append((len(verts),(980+x*32*radius/.024,258-z*32*radius/.024)))
+                    verts.append(center+(D*x+C*z)*radius+N*depth-anchor)
+                rings.append(line)
+            courses(rings,lambda j,i:.85+.32*math.sin(i*.785))
+            tip=len(verts)
+            verts.append(center+N*.045-anchor)
+            for i,(a,p) in enumerate(line):
+                b,q=line[(i+1)%8]
+                patch([a,b,tip],[p,q,(980,258)],1.1)
 anchor=Vector((513,293,11))
 for lod in range(3):
+    stone_index=0
     verts,faces,uv,colors=[],[],[],[]
+    domes=[]
     for idx,(name,x,y,z,info) in enumerate(rows):
         center=Vector((float(x),float(y),float(z)))
         if name=='平台':
@@ -84,18 +166,19 @@ for lod in range(3):
             if not pair or center.x<510.3:
                 base=foot+X*(.12 if pair else 0)
                 extra=.24 if pair else 0
-                solid(base,X,Y,Z,.30+extra,.30,.34,'stone',.03 if lod<2 else 0)
-                if lod<2:solid(base+Z*.315,X,Y,Z,.296+extra,.296,.08,'stone',.016)
-            rise=.38 if lod<2 else .33
-            solid(foot+Z*rise,X,Y,Z,w,d,h-rise,'wood',.012 if lod<2 else 0)
+                rise=plinth(base,extra)-.020
+                stone_index+=1
+            solid(foot+Z*rise,X,Y,Z,w,d,h-rise,'wood',.026 if lod<2 else 0)
             if lod<2:joint(high,Y,-X,Z,w)
         else:
             axis=X if angle==0 else -Y
-            solid(center-axis*w/2,Z.cross(axis),Z,axis,d,h,w,'wood',.012 if lod<2 else 0)
+            solid(center-axis*w/2,Z.cross(axis),Z,axis,d,h,w,'wood',.026 if lod<2 else 0)
             if lod<2:joint(center+axis*w/2,Z,-Z.cross(axis),axis,d)
     mesh=bpy.data.meshes.new('Frame'+str(lod))
     mesh.from_pydata(verts,[],faces)
     mesh.update()
+    for first in domes:
+        for j in range(first,first+16):mesh.polygons[j].use_smooth=True
     layer=mesh.uv_layers.new()
     for loop,v in zip(layer.data,uv):loop.uv=v
     color=mesh.color_attributes.new(name='Color',type='FLOAT_COLOR',domain='CORNER')
