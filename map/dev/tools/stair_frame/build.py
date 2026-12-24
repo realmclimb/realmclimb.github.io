@@ -47,7 +47,9 @@ def solid(origin,A,B,C,width,depth,length,kind,bevel=0):
                 light*=(.91,1.12,.82,1.03)[(idx+side)%4]
             if kind=='stone' and length>.2:
                 light*=.54 if t<.03 else .88
-            colors.append((min(1,light*.64),)*3+(1,))
+            # 只將木料從偏紅調向 P28 的橙棕，石墩、苔土與鐵件保持原色。
+            v=min(1,light*.64)
+            colors.append((v*.955,min(1,v*1.065),v,1) if kind=='wood' else (v,v,v,1))
     for j in range(len(levels)-1):
         for k in range(n):
             a=start+j*n+k

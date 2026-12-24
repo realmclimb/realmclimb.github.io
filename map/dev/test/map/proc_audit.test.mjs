@@ -99,3 +99,22 @@ test('外梯三級就緒才撤暫代，遠平台只交接給外梯模型',async(
   }
  }
 })
+
+test('外梯三級僅木料偏橙棕，石墩、苔土、鐵件維持中性頂點色',()=>{
+ for(const mesh of doc.meshes){
+  const p=mesh.primitives[0],a=doc.accessors[p.attributes.COLOR_0],view=doc.bufferViews[a.bufferView]
+  assert.equal(a.componentType,5123)
+  assert.equal(a.type,'VEC4')
+  const uv=attr(p,'TEXCOORD_0')
+  let wood=0
+  for(let i=0;i<a.count;i++){
+   const offset=(view.byteOffset||0)+(a.byteOffset||0)+i*(view.byteStride||8)
+   const [r,g,b]=[0,2,4].map(k=>bin.readUInt16LE(offset+k))
+   if(uv[i][0]<.75){
+    wood++
+    assert.ok(Math.abs(r-.955*b)<2&&Math.abs(g-Math.min(65535,1.065*b))<2)
+   }else assert.ok(r===g&&g===b)
+  }
+  assert.ok(wood>0&&wood<a.count)
+ }
+})
