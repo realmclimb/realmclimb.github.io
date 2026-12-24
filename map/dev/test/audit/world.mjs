@@ -65,6 +65,7 @@ async function cliffPlans(lib){
  await Promise.all([bridgeModels(),dockModels(),pileModels(),loadCover(),loadS1Trees(),
   ...Object.keys(TREE_T).filter(t=>!S1T[t]).map(t=>loadGLB('g/'+TREE_T[t].f+'.json').then(gl=>{let geo=null;gl.scene.traverse(o=>{if(o.isMesh&&!geo)geo=o.geometry});setTreeGLB(t,geo)}))])
  await a17Models()
+ if(typeof waterGateClues==="function")await waterGateClues()
  if(typeof gateModels==='function'){
    if(__w.gateProbe)await __w.gateProbe({scene,A17PH,gateModels,THREE})
    await gateModels()

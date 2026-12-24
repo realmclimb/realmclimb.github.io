@@ -87,9 +87,52 @@ test('水門模型與碰撞', {skip: !ready,timeout:180000}, async t=>{
     assert.equal(faces.length,384)
     assert.ok(faces.every(f=>f[2]>=w.GATE_RAIL[0]-.01))
   })
+  await t.test('06 西坡殘柵半埋、窗下封箱四角著地，留出繞欄走線與窗台',()=>{
+    const {THREE:T,scene}=w
+    const grate=scene.getObjectByName('ServiceGrate'),box=scene.getObjectByName('WickCase')
+    assert.ok(grate&&box)
+    function vertices(obj){
+      const pts=[]
+      obj.updateMatrixWorld(true)
+      obj.traverse(o=>{
+        if(!o.isMesh)return
+        const p=o.geometry.attributes.position
+        for(let i=0;i<p.count;i++){
+          const v=new T.Vector3().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld)
+          pts.push({x:v.x+600,y:550-v.z,h:v.y-w.soleGround(v.x,v.z)})
+        }
+      })
+      return pts
+    }
+    const bars=vertices(grate),crate=vertices(box)
+    assert.ok(bars.every(v=>v.x>601.5&&v.x<603&&v.y>592+w.PR))
+    assert.ok(bars.some(v=>v.h<-.6)&&bars.some(v=>v.h>1))
+    const wall=new T.Box3().setFromObject(w.A17PH.house)
+    assert.ok(new T.Box3().setFromObject(box).max.x<wall.min.x)
+    assert.ok(crate.every(v=>Math.hypot(v.x-614.05,v.y-603)<1.5))
+    for(const a of [-1,1])for(const b of [-1,1]){
+      const low=Math.min(...crate.filter(v=>(v.x-613.27)*a>0&&(v.y-603)*b>0).map(v=>v.h))
+      assert.ok(low>=-.01&&low<=0,'箱腳離地 '+low)
+    }
+  })
   await t.test('06 從埃德蒙與護欄外沿菱形上橋、查燈、繞回燈房，沿用原互動圈',()=>{
     const {targets}=JSON.parse(readFileSync(map+'dev/game/quests_act2.json','utf8'))
     const {P}=w
+    // 全高度投影到地面，以物件朝向量外框。斜柵西北角外的空地也在世界軸包圍盒內。
+    const clues=['ServiceGrate','WickCase'].map(n=>{
+      const obj=w.scene.getObjectByName(n),bb=new w.THREE.Box2()
+      obj.updateMatrixWorld(true)
+      const project=v=>{
+        v.sub(obj.position).applyAxisAngle(new w.THREE.Vector3(0,1,0),-obj.rotation.y)
+        return new w.THREE.Vector2(v.x,v.z)
+      }
+      obj.traverse(o=>{
+        if(!o.isMesh)return
+        const p=o.geometry.attributes.position
+        for(let i=0;i<p.count;i++)bb.expandByPoint(project(new w.THREE.Vector3().fromBufferAttribute(p,i).applyMatrix4(o.matrixWorld)))
+      })
+      return {n,min:Infinity,distance:()=>bb.distanceToPoint(project(w.E(P.X,P.Y)))}
+    })
     for(const [X,Y] of [[603,588.5],[619.8,588.6],[628.32,588.12]]){
       Object.assign(P,{X,Y,vy:0,onG:true,swim:false,climb:null})
       P.y=w.heroFloor(X,Y,99)
@@ -100,9 +143,14 @@ test('水門模型與碰撞', {skip: !ready,timeout:180000}, async t=>{
           const h=Math.atan2(a-P.X,b-P.Y)
           w.walkSlide(Math.sin(h)*.15,Math.cos(h)*.15,1/30)
           P.y=w.heroFloor(P.X,P.Y,P.y+.05)
+          for(const c of clues)c.min=Math.min(c.min,c.distance())
         }
         assert.ok(Math.hypot(P.X-x,P.Y-y)<radius&&(!minZ||P.y>=minZ),JSON.stringify({target,X,Y,at:[P.X,P.Y,P.y]}))
       }
+    }
+    for(const c of clues){
+      t.diagnostic(c.n+' 最近中心距離 '+c.min)
+      assert.ok(c.min>w.PR+.075,c.n+' 伸入任務走線') // 15 公分取樣，另留半步餘裕
     }
   })
   await t.test('G04 包含兩端接地的三潮位實走',()=>{

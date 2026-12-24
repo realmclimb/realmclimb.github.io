@@ -3278,7 +3278,9 @@ const gcol=new THREE.Color(),grassEye=new Float64Array(3);
 let FG=null,FGn=-1;
 function footGrid(){if(FGn===FOOT.length)return;FGn=FOOT.length;FG=new Map();for(const f of FOOT){if(f.r>40)continue;const r=f.r+.2;
  for(let a=Math.floor((f.X-r)/8);a<=Math.floor((f.X+r)/8);a++)for(let b=Math.floor((f.Y-r)/8);b<=Math.floor((f.Y+r)/8);b++){const k=a*1000+b;let L=FG.get(k);if(!L)FG.set(k,L=[]);L.push(f)}}}
-function inFootG(X,Y,pad){const L=FG.get(Math.floor(X/8)*1000+Math.floor(Y/8));if(!L)return false;for(const f of L){const dx=X-f.X,dy=Y-f.Y;if(Math.abs(dx)>f.r+pad||Math.abs(dy)>f.r+pad)continue;const c=Math.cos(f.rot),s=Math.sin(f.rot);if(Math.abs(dx*c+dy*s)<f.hx+pad&&Math.abs(dx*s-dy*c)<f.hz+pad)return true}return false}
+function inFootG(X,Y,pad){
+ if(Math.abs(X-613.27)<.48+pad&&Math.abs(Y-603)<.57+pad)return true
+ const L=FG.get(Math.floor(X/8)*1000+Math.floor(Y/8));if(!L)return false;for(const f of L){const dx=X-f.X,dy=Y-f.Y;if(Math.abs(dx)>f.r+pad||Math.abs(dy)>f.r+pad)continue;const c=Math.cos(f.rot),s=Math.sin(f.rot);if(Math.abs(dx*c+dy*s)<f.hx+pad&&Math.abs(dx*s-dy*c)<f.hz+pad)return true}return false}
 // 12-22 連續草皮（高、超高、極限）。這裡只回答「這一點長不長草、長多高」，其餘都在顯示卡上。
 let turf=null,turfPending=false,turfSeen=''
 // 橋頭、棧道、臺階的板面離地不高時，底下不長草也不開花，免得從木板縫裡穿上來。
@@ -13931,6 +13933,56 @@ async function gateModels(n=0){
   console.log('gate far fail',e.message)
  }
 }
+// 06 的兩件場景線索只排草，不參與碰撞、互動或任務狀態。
+async function waterGateClues(){
+ // 西側背光，保留一點貼圖本色。只改這兩件的副本，其他 P2 維持原樣。
+ function fill(root){
+  root.traverse(o=>{
+   if(!o.isMesh||!o.material.map)return
+   const m=o.material=o.material.clone()
+   m.emissiveMap=m.map;m.emissive.setHex(0x14141a)
+  })
+ }
+ const grate=async()=>{
+  const m=(await mdl('WG_GRATE')).clone(true)
+  // 倒在西坡草地，斜向橋口；與護欄間留出繞往燈房的走線。
+  fill(m);m.name='ServiceGrate';m.position.copy(E(602.35,593.86,soleGround(2.35,-43.86)))
+  m.rotation.set(-.085,-1.24,-.23,'YXZ')
+  scene.add(m)
+ }
+ const wick=async()=>{
+  const tpl=await mdl('P2'),box=tpl.clone(true),g=new THREE.Group()
+  fill(box);g.name='WickCase'
+  const bb=tpl.userData.bb
+  // P2 的中心不在箱底。取四角最低點，避免斜地上的下坡側懸空。
+  const x=613.27,y=603,floor=(u,v)=>soleGround(x-600+u,550-y+v)
+  const slope=(floor(0,.46)-floor(0,-.46))/.92
+  const base=Math.min(...[-.365,.365].flatMap(u=>[-.46,.46].map(v=>floor(u,v)-slope*v)))
+  g.position.copy(E(x,y,base-.002));g.rotation.set(0,-Math.PI/2,Math.atan(slope),'YXZ')
+  box.scale.set(.56,.49,.445);box.position.set(0,-bb.min.y*.49,0);g.add(box)
+  // 讓紙避開箱蓋中央的粗繩，沿 P2 前緣折下，蠟印跨過蓋縫。
+  const strip=new THREE.BufferGeometry(),points=[],indices=[],colors=[]
+  const profile=[[.761,.117],[.762,.217],[.776,.255],[.776,.308],[.766,.319],[.676,.319],[.623,.3],[.558,.3]]
+  for(const [i,[h,z]] of profile.entries()){
+   for(const [j,u] of [-.054,-.045,-.041,.041,.045,.054].entries()){
+    points.push(-.158+u,h,z)
+    colors.push(...(j===1||j===4?[.46,.16,.04]:[.98,.77,.41]))
+    const a=i*6+j
+    if(i&&j)indices.push(a-7,a,a-6,a-7,a-1,a)
+   }
+  }
+  strip.setAttribute('position',new THREE.Float32BufferAttribute(points,3))
+  strip.setAttribute('color',new THREE.Float32BufferAttribute(colors,3))
+  strip.setIndex(indices);strip.computeVertexNormals()
+  const paper=new THREE.Mesh(strip,new THREE.MeshLambertMaterial({vertexColors:true,side:THREE.DoubleSide}))
+  paper.receiveShadow=true;g.add(paper)
+  const wax=new THREE.LatheGeometry([[0,0],[.061,0],[.064,.017],[.055,.027],[.048,.027],[.043,.021],[0,.021]].map(p=>new THREE.Vector2(...p)),16)
+  const seal=new THREE.Mesh(wax,new THREE.MeshPhongMaterial({color:0x9d2112,shininess:18,side:THREE.DoubleSide}))
+  seal.rotation.x=Math.PI/2;seal.position.set(-.158,.633,.309);g.add(seal)
+  scene.add(g)
+ }
+ for(const result of await Promise.allSettled([grate(),wick()]))if(result.status==='rejected')console.warn('水門道具',result.reason)
+}
 async function a17Models(){try{const M=A2M||await import('./dev/game/act2.mjs');
  const lv=async n=>{const c=(await mdl(n)).clone(true);c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});return c};
  const lod=(near,far,k,c,d)=>{const l=new THREE.LOD();for(const[m,dd]of[[near,0],[far,d]]){const g=new THREE.Group();g.add(m);g.scale.setScalar(k);g.position.set(-c[0]*k,-c[1]*k,-c[2]*k);l.addLevel(g,dd)}return l};
@@ -14603,7 +14655,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
   }
   Promise.allSettled([mail||bridgeModels(),dockModels(),canalModels(),boardModels(),pileModels(),rockModels(),gateModels(),...Object.keys(SWDEF).map(swLoad),
    scenery().then(()=>{
-    entryModels=null;window.__dbg.sceneryReady=true;a17Models()
+    entryModels=null;window.__dbg.sceneryReady=true;a17Models();waterGateClues()
     {
      const a=RIV[0].P[2],b=RIV[0].P[3]
      import('./dev/render/cliff.mjs').then(async m=>{
