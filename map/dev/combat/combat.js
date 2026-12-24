@@ -1433,7 +1433,7 @@ function packReady(m,focus){
 const MOB_CLIP={wolf:{fall:.52},boar:{fall:.52},deer:{fall:.52,hitH:'deer_cower',hitHlen:2},ibex:{fall:.52,hitH:'ibex_cower',hitHlen:2}};
 function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLIP[m.sp],st:'roam',t:0,hp:C.hp,max:C.hp,flash:0,ftone:0,vx:0,vy:0,cd:.5+Math.random()*.5,mcd:{},immune:0,neck:m.g.getObjectByName("neck_01")||m.g.getObjectByName("neck1"),baseQ:new THREE.Quaternion(),basePos:new THREE.Vector3(),posed:false,bent:false,rcV:0,rcP:0,rcX:0,rcY:0};
  if(m.sp==='croc'){
-  m.wade=2 // 斯洛汊高潮最深 1.8 m
+  m.wade=SW_OUT // 以玩家能恢復攻擊與閃避的退泳水深為界
   if(m.crocStats){
    const {lv,hp,dmg}=m.crocStats
    m.cb.lv=lv;m.cb.hp=m.cb.max=Math.round(hp*MOB_K.hp);m.cb.dmg=Math.round(dmg*MOB_K.atk)
@@ -1622,6 +1622,12 @@ function wildBlock(m,x,y,fx,fy,g,clear=false){
  return false
 }
 let mateless=false;   // 只查地形、不查同伴（detour 用來分辨是誰擋路）
+function crocDeep(x,y){
+ return waterAt(x,y)-gridH(x,y)>=SW_OUT
+}
+function crocNoFight(m,A){
+ return (!A.remote&&P.swim)||crocDeep(A.X,A.Y)||crocDeep(m.X,m.Y)
+}
 function crocBiteHit(m,M,dx,dy){
  // 與 warningMesh 共用嘴尖、外緣和半角。保留原本正前方最遠距離。
  const s=Math.sin(m.head),co=Math.cos(m.head),z=dx*s+dy*co-M.mouth,x=dx*co-dy*s
@@ -1635,7 +1641,11 @@ function crocBank(m,x,y){
  return n.d-L(r.P[n.i][3],r.P[n.i+1][3],n.t)/2
 }
 function mobFree(x,y,m,h,cur,near){
- if(m?.sp==='croc'){const gap=crocBank(m,x,y);if(gap>5&&gap>=crocBank(m,m.X,m.Y))return false}
+ if(m?.sp==='croc'){
+  const gap=crocBank(m,x,y)
+  if(gap>5&&gap>=crocBank(m,m.X,m.Y))return false
+  if(!m.cb?.returning&&crocDeep(x,y))return false
+ }
  if(m?.cb){const g=townGap(x,y);if(g<8&&g<townPad(m)&&g<townGap(m.X,m.Y)-1e-6)return false}   /* 12-22 城牆內一律不得進入（已經在裡面的只准往外走） */
  const hh=h===undefined?(m?m.head:0):h,fx=Math.sin(hh),fy=Math.cos(hh),pts=m?mobPts(m):NOPTS;
  const sy=mobSupport(x,y,m,cur,near),y0=m&&cur===undefined?mobSupport(m.X,m.Y,m):sy;if(sy-y0>STEP)return false;   // 一步最多踏上 0.6 m（同主角）
@@ -2226,7 +2236,7 @@ function* navFlank(m,r){
     escape=i;break
    }
   }
-  if(r.bank&&i!==start&&d>reach&&d<=(M.wolf_bite||M.boar_charge||M.tiger_lunge||M.deer_charge||M.ibex_ram).max&&
+  if(r.bank&&i!==start&&d>reach&&d<=(M.wolf_bite||M.boar_charge||M.tiger_lunge||M.deer_charge||M.ibex_ram||M.croc_lunge).max&&
      chaseClear(m,x,y,tx,ty)&&navTurnClear(m,x,y,h,face,navFloor[i],tx,ty,false)){
    escape=i;break
   }
@@ -3305,12 +3315,15 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
    m.st='idle';m.t=1;m.uT=undefined;mobAnim(m,c.idle,.3)}return true}
  // 只在近身時開戰。越岸立即取消預警與攻擊，回巢途中不重新鎖人。
- const offBank=m.sp==='croc'&&(absent||crocBank(m,A.X,A.Y)>12)
+ const deep=m.sp==='croc'&&crocDeep(m.X,m.Y)
+ const offBank=m.sp==='croc'&&(absent||crocBank(m,A.X,A.Y)>12||crocNoFight(m,A))
  if(m.sp==='croc'&&c.st!=='stag'){
-  if(c.leash?c.st!=='roam':(c.agg||c.st!=='roam')&&(offBank||c.st==='roam'&&d>=c.aggro)){
+  if(c.leash?c.st!=='roam':deep||(c.agg||c.st!=='roam')&&(offBank||c.st==='roam'&&d>=c.aggro)){
    leashHome(m);c.warnT=0;c.man=c.manNext=null;c.slip=0;m.v1=0
   }
   if(c.leash)c.agg=false
+  // 漲潮淹過腳下時仍能游回岸邊。只有脫戰回巢可跨深水。
+  m.wade=c.returning?2:SW_OUT
  }
  // 一般野獸自行退開。首領等當格 AI 與命中結束後在 bodyFix 一次分配，避免前後各退一次。
  if(c.capW===undefined||((c.capT-=dt)<=0&&m.g&&m.g.visible)){c.capT=.5;capMeasure(m,c)}else if(CAPS[m.sp]){const S=CAPS[m.sp];c.capW=S.W;c.capF=S.F-S.W;c.capB=S.B}   /* 12-15 一直量（同物種取最大）：製作人電腦上開頭 5 秒只量到低頭姿勢，野豬前端偏短 */
@@ -3359,7 +3372,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   }
   // 被引出整個巡邏圈後，沿可走路線回到圈內。途中照常感知，使用原遊走速度。
   if(c.returning){
-   c.homeR=m.sp==='croc'?.8:homeR(m)
+   c.homeR=m.sp==='croc'?(deep?.05:.8):homeR(m)
    if(c.warnT>0){   // 停下來瞪一眼（城門口會低吼），再轉身回去
     c.warnT-=dt;mobAccel(m,dt,0);if(!absent&&(m.v1||0)<1)mobFace(m,ang(Math.atan2(dx,dy)-m.head),5,dt);locoAnim(m);return true
    }
@@ -3530,11 +3543,13 @@ function packHowl(m,d){const c=m.cb;if(m.sp!=='wolf'||d<6||c.hp<c.max||!m.rig?.a
  for(const o of MOBS){const k=o.cb;if(o.sp!=='wolf'||o.hx!==m.hx||o.hy!==m.hy||o.hide||!k||o.net?.follow||k.st!=='roam'&&k.st!=='chase'||k.returning||Math.hypot(o.X-m.X,o.Y-m.Y)>14)continue
   k.show=o===m?'howl':'low';k.showT=0;k.showHp=k.hp}
  return true}
-function mobHits(m,M){if(townShield(m))return;   /* 撲到一半人已經進城：城牆擋得住，兩邊都打不到 */
+function mobHits(m,M){if(m.sp==='croc'&&crocNoFight(m,P))return;
+ if(townShield(m))return;   /* 撲到一半人已經進城：城牆擋得住，兩邊都打不到 */
  if(m.net){if(m.net.focus?.remote||m.net.tested===m.net.attack)return;m.net.tested=m.net.attack}const r=hurtHero(Math.round(m.cb.dmg*M.dmg*(.9+Math.random()*.2)*(motion?motion.pack.damage(m, CB.guard, P, GUARD.arc):1)),m,!!M.heavy);if(r==='dodged')m.cb.dodged=true;else m.cb.dodged=false}
 // 多人野獸的戰鬥接口。只有主控跑 AI；每位玩家用畫面上的位置判定自己的閃避與格擋。
 function sharedStrike(m,M,x,y,final){
  const c=m.cb,n=m.net;
+ if(m.sp==='croc'&&crocNoFight(m,P)){n.tested=n.attack;return}
  if(n.tested===n.attack)return;
  const dx=P.X-m.X,dy=P.Y-m.Y,d=Math.hypot(dx,dy);
  let hit=false;

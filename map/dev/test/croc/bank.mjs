@@ -47,13 +47,14 @@ for (const [, x, y] of banks) {
 }
 const code = [
   part('function warningMesh(', 'function makeTel2('),
+  part('const SW_D=', '\n'),
   part('const AI={', '\n'),
   part('const WHIFF=', '// ---------- 小工具'),
   part('const ang=a=>', '\n'),
-  part('let PACK=null', '// 多人野獸的戰鬥接口。'),
+  part('let PACK=null', 'function sharedAdopt('),
   part('const bodyCap=', 'function cbMobBody('),
   'function tick(dt){PACK_T-=dt;packPick();navTick()}',
-  'return {mobInit,cbMob,fitWarning,crocBiteHit,crocBank,mobFree,tick,MOBCB,chooseMove}',
+  'return {mobInit,cbMob,sharedStrike,fitWarning,crocBiteHit,crocBank,mobFree,tick,MOBCB,chooseMove}',
 ].join('\n')
 function world(s) {
   const [sp, X, Y, , rad, extraId, , lv] = s
@@ -195,7 +196,7 @@ for (const tide of ['low', 'mid', 'high'])
     terrain.depth(m.X, m.Y, tide)
     const sign = s[5] === 168 ? -1 : 1
     P.X = m.X
-    P.Y = m.Y - sign * 2
+    P.Y = m.Y + sign * 2
     run(10)
     assert(c.agg)
     for (const limit of [11.9, 12.1]) {
@@ -321,4 +322,31 @@ for (const lv of [8, 9]) {
       assert.equal(crocBiteHit(m,M,dx,dy), inside)
     }
   }
+}
+// 高潮玩家在深水、滯後區仍游泳、預備途中入水、遠端命中回放。
+for (const s of banks) {
+  const { m, c, P, run, hits, mobFree, sharedStrike } = world(s)
+  const side = s[5] === 168 ? 1 : -1
+  P.X = m.X; P.Y = m.Y + side * 2.6
+  assert(terrain.depth(P.X, P.Y, 'high') > 1.108)
+  assert(!mobFree(P.X, P.Y, m))
+  run(120)
+  assert(!c.agg && !hits.length)
+  P.X = m.X + 2.5; P.Y = m.Y
+  m.head = Math.PI / 2
+  P.swim = true
+  run(60)
+  assert(!c.agg)
+  P.swim = false
+  for(let f=0;f<120 && c.st!=="wind";f++)run(1)
+  assert.equal(c.st, 'wind')
+  P.X = m.X; P.Y = m.Y + side * 2.6
+  run(1)
+  assert(!c.agg && !c.tel.croc_snap.visible)
+  m.net = { tested: 0, attack: 1 }
+  m.head = side > 0 ? 0 : Math.PI
+  c.t = .12
+  sharedStrike(m, c.moves.croc_snap, m.X, m.Y, true)
+  assert.equal(hits.length, 0)
+  assert.equal(m.net.tested, 1)
 }
