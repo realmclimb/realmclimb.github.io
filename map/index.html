@@ -3423,6 +3423,7 @@ function mobDrive(m,r,model,c,M,dt,dist,gy,ha){const st=c&&c.st,mv=M&&MOBMV[c.mv
 // 主線 01～04 目標 170 m 內有鹿和鱷魚。遠區的野牛、水豚、鷺、箭豬只在開發模式載入。
 // 12-21 岩羊（薩洛坡風口一帶的野外怪、支線 02 的羊群）改成正常載入。
 const demoSpecies=['boar','wolf','lynx','deer','croc','ibex'];
+const capyHerds=new Map()
 async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV?Object.keys(SPEC):demoSpecies){try{const spec=SPEC[sp];const[clipJ,extra,cbx]=await Promise.all([
    loadJSON('c/'+sp+'.json'),
    sp==='deer'?Promise.all([import('./dev/animation/deer.mjs'),loadJSON('c/deer_meshy.json')]).catch(()=>null):null,
@@ -3445,6 +3446,7 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
   const crocCore=sp==='croc'?(GROW.core||await import('../js/core.js')):null
   const crocMod=sp==='croc'?await import('./dev/game/croc_motion.mjs').catch(e=>{console.warn('鱷魚動作退回原片',e);return null}):null
   const capyMod=sp==='capy'?await import('./dev/game/capy_motion.mjs').catch(e=>{console.warn('水豚退回原模',e);return null}):null
+  const herdMod=capyMod?await import('./dev/game/capy_herd.mjs'):null
   for(const c of spec.all?Object.keys(clipJ):spec.clips)if(clipJ[c])clips[c]=fine(THREE.AnimationClip.parse(clipJ[c]))
   // 同物種共用只讀片段，每隻仍有獨立骨架與播放器。只在完整個體之間交還控制，
   // 維持 MOBS 的出生與同步編號順序，不讓 AI 讀到初始化一半的個體。
@@ -3475,6 +3477,9 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
     mix.stopAllAction()
     m.capy=capyMod.capyMotion(THREE,g,clips)
     m.capy.floor=(x,z)=>mobSupport(x+600,550-z,m)
+    m.cover=!!WOLFMOD
+    if(!capyHerds.has(s))capyHerds.set(s,herdMod.capyHerd(capyWorld(capyMod.capyMoves)))
+    capyHerds.get(s).add(m)
     m.look=null
    }
    if(crocCore)MOBS[MOBS.length-1].crocStats={lv:s[7],...crocCore.monStats('croc',s[7],false)}
@@ -5122,6 +5127,47 @@ function capySweepHit(m,M,A,x,y){
  const s=Math.sin(m.head),co=Math.cos(m.head),dx=A.X-m.X,dy=A.Y-m.Y
  const z=s*dx+co*dy,span=Math.max(0,(m.X-x)*s+(m.Y-y)*co)
  return z>-.4*m.cb.body-span&&z<.6*m.cb.body+.9&&Math.abs(co*dx-s*dy)<M.w*.5+.35
+}
+// 水豚群沿用正式判定。開發佈景尚無戰鬥數值，預覽只顯示警示，不寫入 m.cb。
+function capyWorld(moves){
+ function view(a){
+  if(a.m.cb)return a.m
+  if(!a.preview)a.preview=Object.assign(Object.create(a.m),{cb:{body:.85,moves,tel:{}}})
+  return a.preview
+ }
+ return {
+  free(m,x,y,h,plan){
+   const saved=mateless
+   try{
+    mateless=plan
+    if(!mobFree(x,y,m,h))return false
+    const top=mobSupport(x,y,m)
+    return top-gridH(x,y)>.12||waterAt(x,y)>top||slopeAt(x,y)<.75
+   }finally{mateless=saved}
+  },
+  depth(m,x,y){return waterAt(x,y)-mobSupport(x,y,m)},
+  warn(a){
+   const m=view(a),c=m.cb,M=c.moves[a.mv],T=c.tel[a.mv]??=warningMesh(c,M)
+   if(a.m.cb&&a.t===0&&a.phase==='wind'){
+    if(m.net)m.net.attack++
+    c.atkN=++atkSeq;c.hitDone=false
+   }
+   c.mv=a.mv;c.st=a.st;c.t=a.t;c.wind=M.wind
+   T.visible=true
+   if(a.phase==='wind')fitWarning(m,T,M)
+   const u=T.material.uniforms
+   if(M.dash)u.endZ.value=a.limit+.6*c.body+.9
+   u.uF.value=a.phase==='wind'?a.t/M.wind:1
+   u.uA.value=+(a.phase==='strike')
+  },
+  hide(a){const T=view(a).cb.tel[a.mv];if(T)T.visible=false},
+  strike(a,P,x,y){
+   const m=view(a),M=m.cb.moves[a.mv]
+   const hit=M.dash?capySweepHit(m,M,P,x,y):crocBiteHit(m,M,P.X-m.X,P.Y-m.Y)
+   if(hit&&a.m.cb){m.cb.hitDone=true;mobHits(m,M)}
+   return hit
+  }
+ }
 }
 function crocBiteHit(m,M,dx,dy){
  // 與 warningMesh 共用嘴尖、外緣和半角。保留原本正前方最遠距離。
@@ -6881,6 +6927,14 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
    else if(m.extraId!=null||gait3(c))[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
    m.st='idle';m.t=1;m.uT=undefined;mobAnim(m,c.idle,.3)}return true}
+ // 已掛群體控制的水豚不進入一般索敵追擊。死亡、硬直與遠端插值仍走共用流程。
+ if(m.sp==='capy'&&m.capy?.state&&c.st!=='stag'){
+  const a=m.capy.state
+  c.st=a.st;c.t=a.t;c.agg=['wind','strike','recover'].includes(c.st)
+  if(c.st==='recover')c.rec=c.moves[a.mv].recover
+  if(c.capW===undefined)capMeasure(m,c)
+  return true
+ }
  // 只在近身時開戰。越岸立即取消預警與攻擊，回巢途中不重新鎖人。
  const deep=m.sp==='croc'&&crocDeep(m.X,m.Y)
  const offBank=m.sp==='croc'&&(absent||crocBank(m,A.X,A.Y)>12||crocNoFight(m,A))
@@ -7174,7 +7228,7 @@ function bReach(m){return bodyCap(m)?Math.max(m.cb.capF,m.cb.capB)+m.cb.capW:m.r
 // 僅共享野獸彼此預留實測跑動身形（中線前段、後段、半徑）。對主角、命中和地形仍用原尺寸。
 // 野鹿取 Sprint 與角頂逐格量測上限，前段 .597、後段 .601 公尺。
 // 12-21 岩羊身長 1.5 m：照野鹿（1.7 m）等比縮，前段多留 7 公分給衝撞低頭（暫代，未逐格量測）。
-const packSize={deer:{f:.60,b:.61},wolf:{f:1.12,b:.55},boar:{f:.70,b:.72},ibex:{f:.6,b:.55}},packW=.6;
+const packSize={capy:{f:.5,b:.45},deer:{f:.60,b:.61},wolf:{f:1.12,b:.55},boar:{f:.70,b:.72},ibex:{f:.6,b:.55}},packW=.6;
 function pairReach(m){
  if(!m.net)return bReach(m);
  const u=packSize[m.sp],c=m.cb;
@@ -8447,7 +8501,9 @@ function restLook(m){
  a.head.quaternion.premultiply(a.rot)
  a.active=true
 }
-function stepMobs(dt){for(const m of MOBS){
+function stepMobs(dt){
+ for(const herd of capyHerds.values())herd.step(dt,CB.dead?null:P)
+ for(const m of MOBS){
  if(m.look?.active){m.look.head.quaternion.copy(m.look.base);m.look.active=false}
  if(m.hide){m.g.visible=false;continue}const dP=Math.hypot(m.X-P.X,m.Y-P.Y);m.g.visible=dP<170;if(dP<100&&!m.marsh&&!(m.rig&&m.rig.on))m.mix.update(dt);const h0=m.head,x0=m.X,y0=m.Y;
  // T44：遠端野獸只走插值與本機受擊判定，不跑解卡、身體分離或轉向回退。
@@ -8459,7 +8515,7 @@ function stepMobs(dt){for(const m of MOBS){
  if(spawn||dP<100&&(m.uT=(m.uT||0)-dt)<=0){
   m.uT=1;mobUnstick(m,land&&m.cb?.st==='roam'&&!m.cb.returning,spawn)
  }
- if(m.cb&&cbMobBody(m,dt)){m.restFor=0;m.stillT=0}
+ if((m.cb&&cbMobBody(m,dt))||m.capy?.state){m.restFor=0;m.stillT=0}
  else{
  roamExit(m,land,dt)
  if(m.st==='idle'&&!m.restFor&&m.t>.35)beginPause(m)
@@ -8503,7 +8559,7 @@ function stepMobs(dt){for(const m of MOBS){
  const g=mobSupport(m.X,m.Y,m),ws=waterAt(m.X,m.Y);m.y=!m.capy&&ws-g>.6&&m.sp!=='croc'&&m.sp!=='heron'?ws-.4:g;   /* 12-14 Codex #5：擺放高度和碰撞檢查用同一個可站面（walkTop），站上平台時身體不會卡在平台裡 */
  if(m.croc&&dP>=100)m.y=Math.max(g,ws-.31)   // 遠處停止解骨架時，仍要浮在水面
  m.g.position.copy(E(m.X,m.Y,m.y-(m.cb&&m.cb.sink||0)+(m.cb&&m.cb.lift||0)));m.g.rotation.y=Math.PI-m.head;   /* 12-14 Codex 審查 PR#10：模型前方是局部 +Z，移動方向是 (sin h, −cos h)，原式等於 h 會南北鏡像（全部野獸都有），改成 π−h */if(dP<100){
-  if(m.capy){m.capy.drive(dt,m.capy.floor,m.st==='idle'&&ws<=g,ws,m.cb);m.y=m.g.position.y}
+  if(m.capy){m.capy.drive(dt,m.capy.floor,m.st==='idle'&&ws<=g,ws,m.cb?.st==='dead'||m.cb?.st==='stag'||m.net?.follow?m.cb:m.capy.state);m.y=m.g.position.y}
   else mobPose(m,dt)
   mobVel(m,dt);if(m.marsh)m.marsh.advance(m,dt,Math.hypot(m.X-x0,m.Y-y0))}if(m.rig)wolfDrive(m,dt,dP);if(dP<100)restLook(m)}}
 function fade(m,name){

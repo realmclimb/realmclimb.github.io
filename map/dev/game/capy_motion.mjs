@@ -349,6 +349,12 @@ export function capyMotion(T, g, clips) {
       head.rotateY(-0.43 * reaction + 0.2 * fall)
       head.rotateX((heavy ? 0.065 : 0.12) * reaction + 0.28 * fall)
     }
+    if (action === 'alert') {
+      const lift = ease(elapsed / 0.21) * (1 - ease((elapsed - 0.43) / 0.22))
+      neck.rotateX(-0.31 * lift)
+      head.rotateX(0.1 * lift)
+      head.rotateY(0.22 * lift * Math.sin(elapsed * 9))
+    }
     const attack = capyMoves[action]
     let paw = 0,
       open = 0
@@ -485,7 +491,10 @@ export function capyMotion(T, g, clips) {
       )
     }
     g.updateMatrixWorld(true)
-    const points = settle(120)
+    // 陡岸跨步時前後腳高度差大。只給仍超標的邊額外收斂時間。
+    const points = settle(
+      Math.hypot(root.quaternion.x, root.quaternion.z) > 0.1 || (swim > 0 && swim < 1) ? 540 : 120,
+    )
     if (dead) topple(points, elapsed)
     return cycle
   }
@@ -499,6 +508,7 @@ export function capyMotion(T, g, clips) {
       if (c.st === 'recover') elapsed += move.strike
     } else if (c?.st === 'stag') action = c.anim
     else if (c?.st === 'dead') action = 'dead'
+    else if (c?.phase === 'alert') action = 'alert'
     update(dt, floor, graze && !action, water, action, elapsed, c?.sourceYaw)
   }
   return { update, drive, size }

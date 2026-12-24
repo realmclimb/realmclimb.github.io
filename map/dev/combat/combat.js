@@ -1635,6 +1635,47 @@ function capySweepHit(m,M,A,x,y){
  const z=s*dx+co*dy,span=Math.max(0,(m.X-x)*s+(m.Y-y)*co)
  return z>-.4*m.cb.body-span&&z<.6*m.cb.body+.9&&Math.abs(co*dx-s*dy)<M.w*.5+.35
 }
+// 水豚群沿用正式判定。開發佈景尚無戰鬥數值，預覽只顯示警示，不寫入 m.cb。
+function capyWorld(moves){
+ function view(a){
+  if(a.m.cb)return a.m
+  if(!a.preview)a.preview=Object.assign(Object.create(a.m),{cb:{body:.85,moves,tel:{}}})
+  return a.preview
+ }
+ return {
+  free(m,x,y,h,plan){
+   const saved=mateless
+   try{
+    mateless=plan
+    if(!mobFree(x,y,m,h))return false
+    const top=mobSupport(x,y,m)
+    return top-gridH(x,y)>.12||waterAt(x,y)>top||slopeAt(x,y)<.75
+   }finally{mateless=saved}
+  },
+  depth(m,x,y){return waterAt(x,y)-mobSupport(x,y,m)},
+  warn(a){
+   const m=view(a),c=m.cb,M=c.moves[a.mv],T=c.tel[a.mv]??=warningMesh(c,M)
+   if(a.m.cb&&a.t===0&&a.phase==='wind'){
+    if(m.net)m.net.attack++
+    c.atkN=++atkSeq;c.hitDone=false
+   }
+   c.mv=a.mv;c.st=a.st;c.t=a.t;c.wind=M.wind
+   T.visible=true
+   if(a.phase==='wind')fitWarning(m,T,M)
+   const u=T.material.uniforms
+   if(M.dash)u.endZ.value=a.limit+.6*c.body+.9
+   u.uF.value=a.phase==='wind'?a.t/M.wind:1
+   u.uA.value=+(a.phase==='strike')
+  },
+  hide(a){const T=view(a).cb.tel[a.mv];if(T)T.visible=false},
+  strike(a,P,x,y){
+   const m=view(a),M=m.cb.moves[a.mv]
+   const hit=M.dash?capySweepHit(m,M,P,x,y):crocBiteHit(m,M,P.X-m.X,P.Y-m.Y)
+   if(hit&&a.m.cb){m.cb.hitDone=true;mobHits(m,M)}
+   return hit
+  }
+ }
+}
 function crocBiteHit(m,M,dx,dy){
  // 與 warningMesh 共用嘴尖、外緣和半角。保留原本正前方最遠距離。
  const s=Math.sin(m.head),co=Math.cos(m.head),z=dx*s+dy*co-M.mouth,x=dx*co-dy*s
@@ -3393,6 +3434,14 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
    else if(m.extraId!=null||gait3(c))[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
    m.st='idle';m.t=1;m.uT=undefined;mobAnim(m,c.idle,.3)}return true}
+ // 已掛群體控制的水豚不進入一般索敵追擊。死亡、硬直與遠端插值仍走共用流程。
+ if(m.sp==='capy'&&m.capy?.state&&c.st!=='stag'){
+  const a=m.capy.state
+  c.st=a.st;c.t=a.t;c.agg=['wind','strike','recover'].includes(c.st)
+  if(c.st==='recover')c.rec=c.moves[a.mv].recover
+  if(c.capW===undefined)capMeasure(m,c)
+  return true
+ }
  // 只在近身時開戰。越岸立即取消預警與攻擊，回巢途中不重新鎖人。
  const deep=m.sp==='croc'&&crocDeep(m.X,m.Y)
  const offBank=m.sp==='croc'&&(absent||crocBank(m,A.X,A.Y)>12||crocNoFight(m,A))
@@ -3686,7 +3735,7 @@ function bReach(m){return bodyCap(m)?Math.max(m.cb.capF,m.cb.capB)+m.cb.capW:m.r
 // 僅共享野獸彼此預留實測跑動身形（中線前段、後段、半徑）。對主角、命中和地形仍用原尺寸。
 // 野鹿取 Sprint 與角頂逐格量測上限，前段 .597、後段 .601 公尺。
 // 12-21 岩羊身長 1.5 m：照野鹿（1.7 m）等比縮，前段多留 7 公分給衝撞低頭（暫代，未逐格量測）。
-const packSize={deer:{f:.60,b:.61},wolf:{f:1.12,b:.55},boar:{f:.70,b:.72},ibex:{f:.6,b:.55}},packW=.6;
+const packSize={capy:{f:.5,b:.45},deer:{f:.60,b:.61},wolf:{f:1.12,b:.55},boar:{f:.70,b:.72},ibex:{f:.6,b:.55}},packW=.6;
 function pairReach(m){
  if(!m.net)return bReach(m);
  const u=packSize[m.sp],c=m.cb;
