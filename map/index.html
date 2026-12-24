@@ -9572,7 +9572,7 @@ async function plantFlowers(plants,sites,old,species='Lavender'){
   const obj=new THREE.Object3D();
   for(const a of sites){
    obj.position.copy(a.pos);obj.rotation.y=a.angle;obj.scale.set(a.width,a.h,a.width);obj.updateMatrix();
-   a.matrix=obj.matrix.clone();a.color=new THREE.Color().setScalar(a.br*(species==='Lavender'?1.06:.86))
+   a.matrix=obj.matrix.clone();a.color=new THREE.Color().setScalar(a.br*(species==='Lavender' ? .84 : .86))
   }
   for(let i=0;i<3;i++)for(let layer=0;layer<3;layer++){
    const name=species+i+'L'+layer,g=root.getObjectByName(name)?.geometry;
