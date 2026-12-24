@@ -8410,7 +8410,12 @@ function dryFoot(X,Y,length,wet){
 // 旱側近景共用唯一圖集，按牆面延後載入。缺任一段時保留整面原近模。
 const dryHD={West0:'West',West1:'West1',South0:'South',South1:'South1',North0:'North',East0:'East'};
 const dryUpdates=[];
-let dryAtlas,detailFaces=0;
+let dryAtlas,dryTowers,detailFaces=0;
+function stoneModel(file){
+ if(file!=='Tower')return loadGLB('m/Dry'+file+'HD.json');
+ // 三座塔共用一份幾何檔，同時進入預載範圍時也只解析一次。
+ return dryTowers??=loadGLB('m/DryTowerHD.json').catch(e=>{dryTowers=null;throw e})
+}
 function stoneAtlas(){
  if(!dryAtlas){
   const loader=new THREE.TextureLoader();
@@ -8433,7 +8438,7 @@ function dryDetail(near,file,[x,y,n,length],vertical,group){
  async function load(){
   pending=true;
   try{
-   const [{scene:root},[tex,normal]]=await Promise.all([loadGLB('m/Dry'+file+'HD.json'),stoneAtlas()]);
+   const [{scene:root},[tex,normal]]=await Promise.all([stoneModel(file),stoneAtlas()]);
    function geometry(name){
     const g=root.getObjectByName(name)?.geometry;
     if(!g?.attributes.uv||!g.attributes.color||!g.index)throw Error('缺少石基網格 '+name);

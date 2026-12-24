@@ -280,7 +280,7 @@ test('已鋪設的旱牆每段內外都具備完整磚面，近模拆分不加�
 
 test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超過十五萬面',async()=>{
  const code=html.slice(html.indexOf('const dryHD='),html.indexOf('async function dryModels('))
- let now=0,loads=0,peak=0,total=0
+ let now=0,loads=0,towers=0,peak=0,total=0
  const THREE={
   Mesh:class{constructor(g,m){Object.assign(this,{geometry:g,material:m,position:{},scale:{}})}},
   TextureLoader:class{async loadAsync(url){loads++;return {url}}}
@@ -288,6 +288,7 @@ test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超�
  const renderer={capabilities:{getMaxAnisotropy:()=>8}}
  const geometry=new Map()
  async function loadGLB(path){
+  if(path==='m/DryTowerHD.json')towers++
   return {scene:{getObjectByName:name=>geometry.get(path).get(name)}}
  }
  function models(key){
@@ -338,6 +339,7 @@ test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超�
  for(const c of path)tick(c)
  await new Promise(resolve=>setImmediate(resolve))
  assert.equal(loads,2)
+ assert.equal(towers,1)
  assert.equal(items.reduce((n,o)=>n+o.near.children.length,0),80)
  const seen=new Set()
  for(const c of [...path,...path.slice().reverse()]){
