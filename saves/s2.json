@@ -1,0 +1,29 @@
+{
+ "說明": "在東岸信號柱按 F，打「短、長、短」；接著看倒柱演出",
+ "站位": [
+  701.2,
+  657.6
+ ],
+ "看向": [
+  697,
+  655
+ ],
+ "應該看到": {
+  "燈柱": "立著",
+  "第七盞亮": false,
+  "暴雨": false,
+  "人物": [
+   "bort",
+   "lumi"
+  ]
+ },
+ "localStorage": {
+  "rc_cid": "story09",
+  "rc_name": "晴川",
+  "rc_look": "eyJzZXgiOiJtIn0=",
+  "rc_grow": "{\"lv\":6,\"exp\":6848,\"st\":{\"str\":28,\"agi\":14,\"acc\":5,\"int\":5,\"luk\":5,\"end\":23},\"pts\":0,\"kc\":{\"boar\":1,\"wolf\":1,\"lynx\":1},\"sk\":[\"cleave\"],\"orb\":0}",
+  "rc_tut": "{\"version\":1,\"done\":[\"move\",\"camera\",\"elaine\",\"journal\",\"combat\",\"skills\",\"risk\",\"points\",\"run\",\"level\",\"tide\"],\"ready\":[]}",
+  "rc_quest_act1_story09": "{\"version\":1,\"quest\":null,\"step\":0,\"count\":0,\"flags\":{\"roadClear\":true,\"letter\":\"keep\",\"mapNote\":\"warning\",\"obsBroken\":true,\"injured\":true,\"reply\":\"partial\"},\"completed\":[\"01\",\"02\",\"03\",\"04\"]}",
+  "rc_quest_act2_story09": "{\"version\":1,\"quest\":\"09\",\"step\":2,\"count\":0,\"flags\":{\"roadClear\":true,\"letter\":\"keep\",\"mapNote\":\"warning\",\"obsBroken\":true,\"injured\":true,\"reply\":\"partial\",\"a2Warning\":true,\"a2Chart\":\"withhold\",\"a2Service\":true,\"a2Wick\":\"confront\",\"a2WickProof\":true,\"a2Rope\":true,\"a2North\":true,\"a2Mismatch\":true,\"a2Original\":true,\"a2Record\":\"publish\",\"a2West\":true,\"lamp2\":true,\"lamp4\":true},\"completed\":[\"01\",\"02\",\"03\",\"04\",\"05\",\"06\",\"07\",\"08\"]}"
+ }
+}
