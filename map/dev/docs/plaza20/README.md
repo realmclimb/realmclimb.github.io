@@ -23,7 +23,7 @@
 
 ## 面數與換級
 
-[Blender 腳本](../../tools/plaza/south.py) 產生 63 塊扇形石磚、14 塊收邊磚，共 10,780 面。砂礫 1,608 面、草葉 438 面，共 12,826 面。沿用原石灰岩與岩石貼圖，不另載貼圖。
+[Blender 腳本](https://github.com/realmclimb/realmclimb.github.io/blob/038a2844/map/dev/tools/plaza/south.py) 產生 63 塊扇形石磚、14 塊收邊磚，共 10,780 面。砂礫 1,608 面、草葉 438 面，共 12,826 面。沿用原石灰岩與岩石貼圖，不另載貼圖。
 
 * 南側原有 1,248 面，外緣細分與垂直收口增加 552 面。樣品近景合計 **14,626 面**，比原來增加 13,378 面。連同另外三區原面，全廣場現在共 18,370 面。
 * 照四倍估算 **58,504 面**，含原圓盤、收口和縫草。這是預算，尚未製作另外三區。
@@ -41,6 +41,6 @@
 
 以原本的 `gridH + 0.06` 走面為基準。南側每 1 公分取格心，計算實際網格朝上的最高石面、砂粒或底面，對照客戶端 `walkTop`。略過非支撐物草葉，以及 27,984 個有其他走面覆蓋的點。1,299,610 點有鋪面，範圍 −8.28 至 +7.38 毫米，零漏面、零超限。這是幾何差值，未逐格量角色鞋底動畫。
 
-[量測程式](../../tools/plaza/measure.mjs) · [高度原始數據](scan.json) · [五檔原始數據](tiers.json) · [回歸測試](../../test/map/plaza_south.test.mjs)
+[量測程式](https://github.com/realmclimb/realmclimb.github.io/blob/038a2844/map/dev/tools/plaza/measure.mjs) · [高度原始數據](scan.json) · [五檔原始數據](tiers.json) · [回歸測試](https://github.com/realmclimb/realmclimb.github.io/blob/038a2844/map/dev/test/map/plaza_south.test.mjs)
 
 修前 A08Ln、A08Bn 曾載入逾時，背景近模可能有差異。修後這組未見載入逾時或著色器錯誤。

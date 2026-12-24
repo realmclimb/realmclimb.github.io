@@ -1,4 +1,4 @@
-"""在 map 下執行 blender -b -t 2 --python-exit-code 1 -P dev/tools/plaza/south.py"""
+"""在 map 下執行 blender -b -t 2 --python-exit-code 1 -P dev/tools/plaza/ring.py"""
 from pathlib import Path
 from math import pi, sin, cos, floor, ceil
 from random import Random
@@ -16,6 +16,8 @@ class Part:
     def __init__(self):
         self.points,self.faces,self.ink=[],[],[]
     def v(self,p,ink):
+        if self is field and p.z>0:
+            p.z*=min(1,max(0,clearance(p)/.36))
         self.points.append(tuple(p))
         self.ink.append(tuple(ink))
         return len(self.points)-1
@@ -32,7 +34,12 @@ class Part:
         bpy.context.collection.objects.link(bpy.data.objects.new(name,m))
         print(name,len(m.loop_triangles),flush=True)
 field,rim,sprouts,grit=[Part() for _ in range(4)]
+def clearance(p):
+    # 鐘樓含門前石階，東北燈柱含腳座。交接處回到舊走面，保留暗側。
+    return min((p.x*p.x+p.y*p.y)**.5-4.53, ((p.x-5.5)**2+(p.y-3)**2)**.5-.62)
+
 def tuft(p):
+    visible=clearance(p)>.14
     for i in range(rng.randint(4,8)):
         a=i*2.4
         root=p+xy(rand(.001,.016),a,0)
@@ -40,6 +47,8 @@ def tuft(p):
         tip=root+xy(rand(.02,.065),a,rand(.026,.078))
         knee=root.lerp(tip,.54)+V((0,0,.012))
         shade=rand(.94,1.18)
+        if not visible:
+            continue
         ids=[sprouts.v(q,V(c)*shade) for q,c in [
             (root-cross,(.14,.17,.038)),(root+cross,(.18,.20,.04)),
             (knee+cross,(.4,.5,.09)),(knee-cross,(.28,.36,.056)),(tip,(.68,.73,.17))]]
@@ -106,23 +115,41 @@ def slab(mesh,r0,r1,a0,a1):
         for _ in range(3):
             gravel(xy(rand(r0,r1-.019),a0,-.007))
 
-for ring in range(11):
+# 中心在塔下，單塊圓心石。先消耗原樣品中心石的亂數，保留已審南側的磨損。
+slab(Part(),0,1.25,start,end)
+center=field.v(xy(0,0,0),(1,1,1))
+prev=[]
+for r,z,shade in [(1.232,-.011,.35),(1.218,-.004,.58),(1.19,0,1.12),(1.16,.001,1)]:
+    row=[field.v(xy(r,2*pi*i/48,z),(shade,)*3) for i in range(48)]
+    if prev:
+        for i in range(48):
+            field.faces.append([prev[i-1],prev[i],row[i],row[i-1]])
+    prev=row
+for i in range(48):
+    field.faces.append([row[i-1],row[i],center])
+
+# 和原著色器的 floor(a) 一致。每圈只由磚號決定起訖角，
+# 跨過四條對角線或 atan 的 ±π 時仍是同一塊磚。
+remaining=[]
+for ring in range(1,11):
     outer=ring==10
     r0=12.1 if outer else 1.25*ring
     r1=13 if outer else min(12.1,r0+1.25)
     n=56 if outer else floor(2*pi*(ring+.5)*1.25/1.75)
     phase=0 if outer else (ring*.382%1)*.9
-    cuts=[start,end]
-    if ring:
-        for k in range(n+1):
-            a=2*pi*((k-phase)/n-.5)
-            if start<a<end:
-                cuts.append(a)
-    cuts.sort()
-    for a,b in zip(cuts,cuts[1:]):
-        slab(rim if outer else field,r0,r1,a,b)
+    for k in range(n):
+        a=2*pi*((k-phase)/n-.5)
+        b=a+2*pi/n
+        args=(rim if outer else field,r0,r1,a,b)
+        if (min(b,end)-max(a,start))*(r0+r1)/2>=.09:
+            slab(*args)
+        else:
+            remaining.append(args)
+rng.seed(255565)
+for args in remaining:
+    slab(*args)
 for obj,name in [(field,'Paving'),(rim,'Border'),(grit,'Grains'),(sprouts,'Weeds')]:
     obj.save(name)
-path=Path(__file__).resolve().parents[3]/'m/PlazaSouth'
+path=Path(__file__).resolve().parents[3]/'m/PlazaRing'
 bpy.ops.export_scene.gltf(filepath=str(path)+'.gltf',export_format='GLTF_SEPARATE',export_attributes=True)
 path.with_suffix('.gltf').replace(path.with_suffix('.json'))
