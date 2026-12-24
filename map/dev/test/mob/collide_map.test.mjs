@@ -72,27 +72,27 @@ test('A21A 民居：從側前方斜著走上台階，每一棟都進得去、不
   assert.deepEqual(fail, [])
 })
 test('突出的柱子、門框、橫木、崖緣：朝它直走和左右斜走，身體陷入都不超過 8 公分', { skip, timeout: 600000 }, async () => {
-  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { settle, put } = await import('../../tools/collide/reach.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, J = w.jam, fail = []; w.WALKERS.length = 0
+  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { spawn, tick } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; w.WALKERS.length = 0
   // v0.19.2 複審時陷得最深的位置：起點 → 問題點
   for (const [name, x, y, a, b] of [['藥草屋門柱', 518, 205, 517.5, 206.58], ['惠斯崖崖緣', 756.5, 941, 757.17, 939.28], ['攀繩下木架', 455, 883, 454.08, 884.61], ['攀繩上木架一', 456, 916.5, 454.91, 914.8], ['攀繩上木架二', 456, 916.5, 455.04, 918.18], ['棧道側邊', 838.5, 849.5, 839.66, 848.41], ['民居一', 517, 190, 517.09, 188.15], ['民居二', 554.5, 310, 554.36, 308.53], ['民居三', 528.5, 265, 527.51, 267.02], ['A14 門前', 601.5, 287, 601.48, 289.18]]) {
     const N = new Near(await collect(w, { box: [Math.min(x, a) - 5, Math.min(y, b) - 5, Math.max(x, a) + 5, Math.max(y, b) + 5] })), l = Math.hypot(a - x, b - y)
     for (const h of new Set([w.gridH(x, y), w.walkTop(x, y, 999)])) if (!w.blocked(x, y, h, true)) for (const t of [0, .35, -.35, .7, -.7]) {
       const u = ((a - x) * Math.cos(t) - (b - y) * Math.sin(t)) / l * .084, v = ((b - y) * Math.cos(t) + (a - x) * Math.sin(t)) / l * .084; let deep = 0
-      put(w, x, y, h, 0); settle(w, h); J.t = J.glide = 0; J.side = 1
-      for (let i = 0; i < (l + .8) / .084 * 1.5; i++) { const H = P.y; w.walkSlide(u, v, 1 / 60); settle(w, H); deep = Math.max(deep, .35 - N.dist(P.X, P.Y, P.y, .35, .62, 1.7)) }
+      spawn(w, x, y, h)
+      for (let i = 0; i < (l + .8) / .084 * 1.5; i++) { tick(w, u / .084, v / .084, 5.04); deep = Math.max(deep, .35 - N.dist(P.X, P.Y, P.y, .35, .62, 1.7)) }
       if (deep > .082) fail.push(`${name} 偏 ${t} 陷入 ${(deep * 100).toFixed(1)} 公分`)
     }
   }
   assert.deepEqual(fail, [])
 })
 test('崖緣：每 20 度往外走一圈，不會滑下去陷進岩石', { skip, timeout: 600000 }, async () => {
-  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { settle, put } = await import('../../tools/collide/reach.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, J = w.jam, fail = []; w.WALKERS.length = 0
+  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { spawn, tick } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; w.WALKERS.length = 0
   // 崖頂、崖腳一整排，都是 v0.19.2 複審前後陷進去過的位置
   for (const [x, y] of [[301.5, 894], [303, 894], [327, 899], [328.5, 899], [350.5, 904], [391, 911.5], [397, 911.5], [404.5, 911.5], [409, 911.5], [523, 912], [524.5, 911.5], [606, 910], [684, 921.5], [687, 921.5], [694.5, 924], [705, 926.5], [756.5, 941], [848, 988], [857, 996]]) {
     const h = w.gridH(x, y), N = new Near(await collect(w, { box: [x - 5, y - 5, x + 5, y + 5] })); assert.ok(!w.blocked(x, y, h, true), `(${x},${y}) 站不住`)
     for (let a = 0; a < 360; a += 20) {
-      const u = Math.cos(a * Math.PI / 180) * .084, v = Math.sin(a * Math.PI / 180) * .084; put(w, x, y, h, 0); J.t = J.glide = 0; J.side = 1
-      for (let i = 0; i < 32; i++) { const H = P.y; w.walkSlide(u, v, 1 / 60); settle(w, H); const d = .35 - N.dist(P.X, P.Y, P.y, .35, .62, 1.7); if (d > .082) { fail.push(`(${x},${y}) 朝 ${a} 度陷入 ${(d * 100).toFixed(1)} 公分`); break } }
+      const u = Math.cos(a * Math.PI / 180) * .084, v = Math.sin(a * Math.PI / 180) * .084; spawn(w, x, y, h)
+      for (let i = 0; i < 32; i++) { tick(w, u / .084, v / .084, 5.04); const d = .35 - N.dist(P.X, P.Y, P.y, .35, .62, 1.7); if (d > .082) { fail.push(`(${x},${y}) 朝 ${a} 度陷入 ${(d * 100).toFixed(1)} 公分`); break } }
     }
   }
   assert.deepEqual(fail, [])
