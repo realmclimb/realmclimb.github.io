@@ -61,7 +61,7 @@ def main():
         for p, rd in zip(pts, (.045, .05, .045, .05)): col = col + seg(p, hc[0], hc[1] - hc[0], .2 + rd) + (seg(p, bag[0], bag[1], .062 + rd) if rd != .05 or p is pts[3] else 0) + np.maximum(0, .15 - np.linalg.norm((p + [0, 0, .01]) * [1, 0, 1.1], axis=1)) * (p[:, 1] < .14)
         for h_ in (.24, .36, .47, .53): q_ = bo + Yc * h_ - Ac * (.66 * h_ * h_); col = col + seg(q_, hc[0], hc[1] - hc[0], .27)      # 上弓臂離頭髮
         for h_ in (.0, .05, .1): q_ = tail + Ac * h_; col = col + np.where(nock, np.maximum(0, .185 - np.linalg.norm((q_ + [0, 0, .01]) * [1, 0, 1.1], axis=1)) * (q_[:, 1] > -.12), 0) * .6      # 箭尾離披肩
-        for h_ in (.08, .2, .32, draw): col = col + nock * seg(tail + Ac * np.reshape(h_, (-1, 1)), L['E'], L['W'] - L['E'], .052)      # 箭離左前臂
+        for h_ in (.08, .2, .32, draw): col = col + nock * seg(tail + Ac * np.reshape(h_, (-1, 1)), L['E'], L['W'] - L['E'], np.where(r < 4, .075, .055) if not still else .052)      # 箭離左前臂
         for la, lb in legs:
             for h_ in (-.24, -.36, -.47, -.53, .36, .5): col = col + seg(bo + Yc * h_ - Ac * (.66 * h_ * h_), la, lb - la, .135)      # 弓臂離大腿、小腿
         o += [120 * col]
