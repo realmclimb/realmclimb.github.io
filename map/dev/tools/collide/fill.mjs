@@ -8,11 +8,10 @@ import { fileURLToPath } from 'node:url'
 import { open, collect } from './solid.mjs'
 
 const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? undefined : process.argv[i + 1] }, here = path.dirname(fileURLToPath(import.meta.url))
-const dir = path.resolve(arg('dir') || 'fill_out'), box = (arg('range') || '0,0,1200,1100').split(',').map(Number), T = 40, fr = path.join(dir, 'reach.bin')
+const dir = path.resolve(arg('dir') || 'fill_out'), box = (arg('range') || '0,0,1200,1100').split(',').map(Number), T = 40, fr = path.resolve(arg('reach') || path.join(dir, 'reach.bin'))
 const jobs = Math.max(1, Math.min(+arg('jobs') || cpus().length - 4, Math.floor(freemem() / 1.2e9) || 1)), run = a => new Promise(ok => spawn(process.execPath, ['--max-old-space-size=2600', path.join(here, 'pins.mjs'), ...a], { stdio: ['ignore', 'ignore', 'inherit'] }).on('exit', ok))
 const sha = b => createHash('sha256').update(b).digest('hex'), save = (f, t) => { writeFileSync(f + '.tmp', t); renameSync(f + '.tmp', f) }
 mkdirSync(dir, { recursive: true })
-if (arg('reach') && !existsSync(fr)) save(fr, readFileSync(arg('reach')))
 if (!existsSync(fr)) { console.log('先走遍全圖，記下走得到的位置'); await run(['--rebuild', '--reach', fr + '.part']); renameSync(fr + '.part', fr) }
 const b = readFileSync(fr), n = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), has = new Set(); console.log('走遍', n.length / 4, '雜湊', sha(b))
 for (let i = 0; i < n.length; i += 4) for (const a of [-8, 8]) for (const c of [-8, 8]) has.add(Math.floor((n[i] + a) / T) * T + '_' + Math.floor((n[i + 1] + c) / T) * T)
@@ -26,7 +25,7 @@ for (const a of Object.keys(some).sort()) {
   for (const [k, m] of list.slice(0, 4).entries()) {
     const s = await collect(w, { box: [m.X - 40, m.Y - 40, m.X + 40, m.Y + 40], only: q => q === a }), mine = new Set(s.items.filter(it => it.key === a && Math.hypot(it.x - m.X, it.y - m.Y) < .05).map(it => it.id)), r = [m.X - 1, m.Y - 1, m.X + 1, m.Y + 1]
     for (let t = 0; t < s.n; t++) if (mine.has(s.who[t])) for (let i = t * 9; i < t * 9 + 9; i += 3) { r[0] = Math.min(r[0], s.V[i] - 1); r[1] = Math.min(r[1], s.V[i + 1] - 1); r[2] = Math.max(r[2], s.V[i] + 1); r[3] = Math.max(r[3], s.V[i + 1] + 1) }
-    waves[k].push({ n: `${a}_${k + 1}`, r: r.map((v, i) => i < 2 ? Math.floor(v) : Math.ceil(v)), own: a })
+    waves[k].push({ n: `${a}_${k + 1}`, r: r.map((v, i) => i < 2 ? Math.floor(v + 1e-4) : Math.ceil(v - 1e-4)), own: a })
   }
 }
 while (waves.length && !waves[waves.length - 1].length) waves.pop()

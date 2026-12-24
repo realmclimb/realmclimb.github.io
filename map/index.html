@@ -9359,7 +9359,7 @@ function tryMove(nx,ny,near){
  const air=!P.onG&&!P.swim   // 騰空時和落下用同一個寬度，才不會走進去又被推出來
  if(blocked(nx,ny,Math.min(foot,P.y),true,foot,air&&foot>=P.y)||foot!==P.y&&blocked(nx,ny,Math.max(foot,P.y),true,undefined,air)){
   const p0=stuckPen(P.X,P.Y,P.y)
-  if(!(p0>0)||stuckPen(nx,ny,Math.min(foot,P.y))>=p0-1e-5)return false
+  if(!(p0>0)||stuckPen(nx,ny,Math.min(foot,P.y))>=p0-1e-5||!P.swim&&heroIn(nx,ny,foot)&&!heroIn(P.X,P.Y,P.y))return false   // 只有真的陷在裡面才准一路減少重疊走出來
  }
  if(window.__mpBodies?.blocks(nx,ny,foot,PR*2,BODY)||window.__sideCol?.(nx,ny,foot)||mobBlockHero(nx,ny,Math.min(foot,P.y)))return false   /* 12-21 __sideCol：支線抉擇在自己地圖擺的東西，只擋自己（side_map.mjs） */
  P.X=nx;P.Y=ny;return true
@@ -9450,12 +9450,14 @@ function heroFall(dt,g){
  let ny=P.y+P.vy*dt
  if(P.vy>0&&(ny+CLEAR>deckCeiling(P.X,P.Y,P.y)||treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y)||solidHit(P.X,P.Y,ny,undefined,1)&&!solidHit(P.X,P.Y,P.y,undefined,1)))P.vy=0
  else{
-  // 騰空碰到欄杆頂、矮台會抬上去站；上面是柱子或牆就不抬，照樣往下落
-  const snap=(ny<=g||P.onG&&ny>g+.05&&P.vy<0&&ny-g<.35)&&!(g>P.y+.02&&solidHit(P.X,P.Y,g,g));if(snap)ny=g
+  // 騰空碰到欄杆頂、矮台會抬上去站；上面是柱子或牆就不抬，照樣往下落，由下面那層地面接住
+  if(g>P.y+.02&&solidHit(P.X,P.Y,g,g)){g=heroFloor(P.X,P.Y,P.y-STEP+.02);P.onG=P.onG&&P.y<g+.05}
+  const snap=(ny<=g||P.onG&&ny>g+.05&&P.vy<0&&ny-g<.35);if(snap)ny=g
   if(ny<P.y-(P.onG?.05:.001)&&solidHit(P.X,P.Y,ny,snap?g:undefined,!snap)&&(!solidHit(P.X,P.Y,P.y,P.onG?P.y:undefined,!P.onG&&!snap)||pinHit(P.X,P.Y,ny)>pinHit(P.X,P.Y,P.y)+.02)){HFREE.hold=ny;P.vy=0}   // 已經擦到一點也不再往更深處落
   else{P.y=ny;if(snap){const fall=P.onG?0:-P.vy;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.35)P.onG=false}
  }
- const onWalk=g>gridH(P.X,P.Y)+.05
+ const low=gridH(P.X,P.Y);if(P.y<low-.02){P.y=low;P.vy=0;P.onG=true}   // 保底：腳不會低於地面
+ const onWalk=g>low+.05
  if(P.onG&&!HFREE.go&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){
   const e=1.5,gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e),gl=Math.hypot(gx,gy)||1,nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5
   // 滑下去的落腳處是石頭就停在邊上，不滑進去
@@ -9470,7 +9472,7 @@ function freeExit(yb,fall){
  for(const low of fall?[1.2,1e9]:[STEP,1.6]){   // 先不往崖外、水裡推；人本來就懸在半空才放寬
   for(const r of FREER)for(let i=0;i<16;i++){
    const j=Math.round((i%2?(i+1)>>1:16-(i>>1))*1.5)%24,x=P.X+r*fanX[j],y=P.Y+r*fanY[j]
-   const f=heroFloor(x,y,P.y+.05),land=fall&&Math.abs(P.y-f)<=STEP&&!solidHit(x,y,f,f)   // 旁邊就站得住：直接踩上去
+   const f=heroFloor(x,y,P.y+.05),land=fall&&P.y-f<=STEP&&f<=P.y+.1&&!solidHit(x,y,f,f)   // 旁邊就站得住：直接踩上去
    if(!land&&solidHit(x,y,yb,undefined,fall))continue
    if(P.y-f>low&&!(P.swim&&waterAt(x,y)-f>SW_IN)||f-P.y>STEP||!fall&&solidHit(x,y,f,f)||!wet&&low<9&&waterAt(x,y)-f>SW_IN)continue
    if(HFREE.ok){const dx=x-HFREE.X,dy=y-HFREE.Y,n=Math.ceil(Math.hypot(dx,dy)/.12);let ok=true;for(let k=1;k<n&&ok;k++)ok=!solidHit(HFREE.X+dx*k/n,HFREE.Y+dy*k/n,h0);if(!ok)continue}
