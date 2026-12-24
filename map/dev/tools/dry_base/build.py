@@ -52,8 +52,9 @@ def core(bottom):
     face([k+3,k+2,k+1,k])
 
 def brick(a,b,top,s,seed,tile):
-    if sample and s<0 and abs((a+b)/2+65/12)<2.71:
-        selected.append((a,b,top,seed,tile))
+    if sample and s<0 and part is None:
+        slot=int(((a+b)/2+width/2)/run[0][2])
+        selected[slot].append((a,b,top,seed,tile))
         return
     r=random.Random(seed)
     tone=r.uniform(.68,.94)
@@ -100,11 +101,13 @@ for group,(first,end) in enumerate(groups[side]):
     run=sorted(data[first:end],key=lambda e:e[int(vertical)])
     width=sum(e[2] for e in run)
     base=min(min(g) for e in run for g in e[4:])-6.11
-    selected=[]
-    for lod in ([0,-1] if sample else range(3)):
+    # 同一排先切整磚，再成對輸出原磚與高模，避免分段換級切過磚面。
+    selected=[[] for _ in run]
+    jobs=[(0,None)]+[(level,k) for k in range(len(run)) for level in (0,-1)]
+    for lod,part in (jobs if sample else [(level,None) for level in range(3)]):
         verts,faces,tex,colors=[],[],[],[]
-        if lod>=0:core(base-.6)
-        for s in ([-1,1] if lod>=0 else []):
+        if part is None:core(base-.6)
+        for s in ([-1,1] if part is None else []):
             # 跨越原區段排整列，奇偶排錯半磚，以固定種子打散深淺、石紋與切角。
             for row in range(math.ceil((.32-base)/.59)):
                 top=.092-row*.59
@@ -116,11 +119,17 @@ for group,(first,end) in enumerate(groups[side]):
                 for j,(a,b) in enumerate(zip(cuts,cuts[1:])):
                     if top-min(ground(q,s) for q in (a,b,(a+b)/2))<-.035:continue
                     brick(a,b,top,s,rng.randrange(1<<30),(j*5+row*7+first+3*s)%16)
-        if lod==-1:
-            print('細節磚數',len(selected))
-            for index,block in enumerate(selected):west_detail.block(index,*block,add,face,ground,tint)
-            west_detail.foot(add,face,west_detail.uv,ground)
-        name='Detail' if lod==-1 else 'Strip%dL%d'%(group,lod)
+        name='Strip%dL%d'%(group,lod)
+        if part is not None:
+            if lod==0:
+                name='Base%d'%part
+                for a,b,top,seed,tile in selected[part]:
+                    brick(a,b,top,-1,seed,tile)
+            else:
+                name='Detail%d'%part
+                for index,block in enumerate(selected[part]):
+                    west_detail.block(index,*block,add,face,ground,tint,part)
+                west_detail.foot(add,face,west_detail.uv,ground,part)
         mesh=bpy.data.meshes.new(name)
         mesh.from_pydata(verts,[],faces)
         layer=mesh.uv_layers.new()
@@ -128,7 +137,7 @@ for group,(first,end) in enumerate(groups[side]):
         if lod==-1:west_detail.rock_uv(mesh,layer,tex)
         color=mesh.color_attributes.new(name='Color',type='FLOAT_COLOR',domain='POINT')
         for v,c in zip(color.data,colors):v.color=c
-        for poly in mesh.polygons:poly.use_smooth=lod==-1 or poly.index>=6
+        for poly in mesh.polygons:poly.use_smooth=part is not None or poly.index>=6
         # 僅細分與地表相交的三角形，把泥土接觸帶限制在腳下。
         bm=bmesh.new()
         bm.from_mesh(mesh)

@@ -164,39 +164,64 @@ test('塔基與旱牆共用材質，缺材質或缺一級都保留原盒',async(
  }
 })
 
-test('西門樣品只在超高與極致近距離載入，離開或降檔還原同一個近模',async()=>{
+test('西門五段共用圖集，分段連續換級，缺件或降檔保留原近模',async()=>{
  const code=html.slice(html.indexOf('function westDetail('),html.indexOf('async function dryModels('))
- const raw={},g={attributes:{uv:{},color:{}},index:{}},geo={Strip0L0:{...g},Detail:{...g}}
- const at={x:-116.4,y:6.3,z:335},far={x:-140,y:6.3,z:335}
+ const raw={},g={attributes:{uv:{},color:{}},index:{}}
+ const at={x:-116.4,y:6.3,z:336},far={x:-140,y:6.3,z:335}
+ let now=0
  const THREE={Mesh:class{constructor(g,m){this.geometry=g;this.material=m}},TextureLoader:class{async loadAsync(url){return {url}}}}
  const renderer={capabilities:{getMaxAnisotropy:()=>8}}
  for(const missing of [false,true]){
-  const near={geometry:raw,material:{clone:()=>({map:{},normalScale:{set(){}}})},add(m){this.child=m}}
+  const children=[]
+  const near={geometry:raw,material:{map:{},normalScale:{set(){}},clone(){return {...this}}},add(...ms){children.push(...ms)}}
   let count=0
   async function loadGLB(){
    count++
-   return {scene:{getObjectByName:n=>missing&&n==='Detail'?null:{geometry:geo[n]}}}
+   return {scene:{getObjectByName:n=>missing&&n==='Detail4'?null:{geometry:g}}}
   }
-  const tick=Function('THREE','renderer','loadGLB','console',code+';return westDetail')(THREE,renderer,loadGLB,{warn(){}})(near)
+  const tick=Function('THREE','renderer','loadGLB','console','performance',code+';return westDetail')(THREE,renderer,loadGLB,{warn(){}},{now:()=>now})(near)
   for(const q of ['low','mid','high'])tick(q,at)
   tick('extreme',far)
   assert.equal(count,0)
   tick('ultra',at);tick('extreme',at)
   assert.equal(near.geometry,raw)
   await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(children.length,missing?0:10)
   for(const q of ['ultra','extreme']){
-   tick(q,at)
-   assert.equal(near.geometry,missing?raw:geo.Strip0L0)
-   assert.equal(!!near.child?.visible,!missing)
+   now+=120;tick(q,at)
+   assert.equal(near.geometry,missing?raw:g)
    if(!missing){
-    assert.match(near.child.material.normalMap.url,/DryWestHD_n[.]jpg/)
-    assert.equal(near.child.material.normalMap.flipY,false)
+    const [base,detail]=children
+    assert.ok(base.visible&&detail.visible)
+    assert.match(detail.material.normalMap.url,/DryWestHD_n[.]jpg/)
+    assert.equal(detail.material.normalMap.flipY,false)
+    const shader={uniforms:{},fragmentShader:'#include <clipping_planes_fragment>'}
+    detail.material.onBeforeCompile(shader)
+    const mix=shader.uniforms.westMix
+    assert.equal(mix.value,.5)
+    base.material.onBeforeCompile(shader)
+    assert.equal(shader.uniforms.westMix,mix)
+    assert.equal(new Set(children.filter((_,i)=>i%2).map(m=>m.material.map)).size,1)
+    now+=240;tick(q,at)
+    assert.ok(!base.visible&&detail.visible&&children[8].visible&&!children[9].visible)
+    // 遠景整面在過渡帶內時，最多五對同時繪製。往回走五段全為高模。
+    now+=300;tick(q,{x:-127,y:7.5,z:326.55})
+    assert.ok(children.every(m=>m.visible))
+    now+=300;tick(q,{x:-120,y:6,z:326.55})
+    assert.ok(children.every((m,i)=>m.visible===!!(i%2)))
+    const edge={x:-128.85,y:5.34,z:326.5416666667+65/6}
+    now+=240;tick(q,edge)
+    assert.ok(Math.abs(mix.value-.5)<1e-6)
+    for(const x of [-128.84,-128.86,-128.84]){
+     now+=16;tick(q,{...edge,x})
+     assert.ok(base.visible&&detail.visible&&Math.abs(mix.value-.5)<.004)
+    }
    }
-   tick(q,far)
+   now+=300;tick(q,far)
    assert.equal(near.geometry,raw)
-   tick(q,at);tick('high',at)
+   now+=300;tick(q,at);tick('high',at)
    assert.equal(near.geometry,raw)
-   assert.ok(!near.child?.visible)
+   assert.ok(children.every(m=>!m.visible))
   }
   assert.equal(count,1)
  }
@@ -214,18 +239,20 @@ test('西門細節檔版號正確，磚及苔石只覆蓋指定外側',()=>{
   assert.equal(buf.readUInt16BE(sof+5),2048)
   assert.equal(buf.readUInt16BE(sof+7),4096)
  }
- const p=doc.meshes.find(m=>m.name==='Detail').primitives[0]
- const pos=doc.accessors[p.attributes.POSITION]
- // 頂排背緣退入牆芯。沿牆向只允許交錯磚在樣品兩端各伸出半磚。
- const y=223+11/24
- assert.ok(y-pos.max[2]>=215+1/3-.72&&y-pos.min[2]<=220.75+.72)
- assert.ok(pos.max[0]<0&&pos.min[0]>=-1.92)
- const color=doc.accessors[p.attributes.COLOR_0],view=doc.bufferViews[color.bufferView]
- assert.equal(color.count,pos.count)
- assert.equal(color.componentType,5123)
- // Blender 匯出超過 1 的頂點色會繞回黑色，亮邊和砂漿不可出現死黑點。
- for(let i=0;i<color.count;i++){
-  const at=(view.byteOffset||0)+(color.byteOffset||0)+i*(view.byteStride||8)
-  for(const k of [0,2,4])assert.ok(bytes.readUInt16LE(at+k)>655)
+ for(let i=0;i<5;i++){
+  const p=doc.meshes.find(m=>m.name==='Detail'+i).primitives[0]
+  const pos=doc.accessors[p.attributes.POSITION]
+  // 頂排背緣退入牆芯。沿牆向只允許交錯磚在各段兩端各伸出半磚。
+  const y=223+11/24
+  assert.ok(y-pos.max[2]>=209+11/12+i*65/12-.92&&y-pos.min[2]<=209+11/12+(i+1)*65/12+.92)
+  assert.ok(pos.max[0]<0&&pos.min[0]>=-1.98)
+  const color=doc.accessors[p.attributes.COLOR_0],view=doc.bufferViews[color.bufferView]
+  assert.equal(color.count,pos.count)
+  assert.equal(color.componentType,5123)
+  // Blender 匯出超過 1 的頂點色會繞回黑色，亮邊和砂漿不可出現死黑點。
+  for(let i=0;i<color.count;i++){
+   const at=(view.byteOffset||0)+(color.byteOffset||0)+i*(view.byteStride||8)
+   for(const k of [0,2,4])assert.ok(bytes.readUInt16LE(at+k)>655)
+  }
  }
 })

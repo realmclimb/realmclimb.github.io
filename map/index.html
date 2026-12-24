@@ -8406,18 +8406,38 @@ function dryFoot(X,Y,length,wet){
   if(Math.abs(b)<.001&&Math.abs(k-Math.round(k))<.001&&k>-.5&&k<n-.5)return [wall,i,Math.round(k)]
  }
 }
-// 西門南側一段試作。近模保留原幾何，兩個替換網格都就緒才切換。
-let westSample=null;
+// 西門南側五段，內側與灰縫芯共用。載入完成前保留整面原近模。
+let westStrip=null;
 function westDetail(near){
  const original=near.geometry;
- let plain,detail,pending=false,retry=0;
+ let plain,parts,pending=false,retry=0,last=0;
+ // 同一像素只保留一級，兩套不透明材質共用深度測試，避免透明排序與重影。
+ function layer(geometry,source,mix,hd){
+  const mat=source.clone();
+  mat.onBeforeCompile=shader=>{
+   shader.uniforms.westMix=mix;
+   shader.fragmentShader='uniform float westMix;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+    #include <clipping_planes_fragment>
+    float maskWest=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
+    if(maskWest ${hd?'>=':'<'} westMix) discard;
+   `)
+  };
+  mat.customProgramCacheKey=()=>hd?'west-detail':'west-base';
+  const mesh=new THREE.Mesh(geometry,mat);
+  mesh.visible=false;mesh.receiveShadow=true;
+  return mesh
+ }
  async function load(){
   pending=true;
   try{
    const {scene:root}=await loadGLB('m/DryWestHD.json');
-   const rest=root.getObjectByName('Strip0L0')?.geometry;
-   const g=root.getObjectByName('Detail')?.geometry;
-   if(![rest,g].every(m=>m?.attributes.uv&&m.attributes.color&&m.index))throw Error('缺少西門細節網格');
+   function geometry(name){
+    const g=root.getObjectByName(name)?.geometry;
+    if(!g?.attributes.uv||!g.attributes.color||!g.index)throw Error('缺少西門網格 '+name);
+    return g
+   }
+   const rest=geometry('Strip0L0');
+   const pairs=Array.from({length:5},(_,i)=>[geometry('Base'+i),geometry('Detail'+i)]);
    const mat=near.material.clone();
    const loader=new THREE.TextureLoader();
    const [tex,normal]=await Promise.all([
@@ -8427,18 +8447,37 @@ function westDetail(near){
    tex.flipY=normal.flipY=false;tex.encoding=mat.map.encoding;
    tex.anisotropy=normal.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
    mat.map=tex;mat.normalMap=normal;mat.normalScale.set(.72,.72);
-   plain=rest;
-   detail=new THREE.Mesh(g,mat);detail.name='WestDetail';detail.visible=false;
-   detail.castShadow=detail.receiveShadow=true;near.add(detail)
+   const ready=pairs.map(([lo,hi],i)=>{
+    const mix={value:0},base=layer(lo,near.material,mix,false),detail=layer(hi,mat,mix,true);
+    base.name='WestBase'+i;detail.name='WestDetail'+i;
+    return {mix,base,detail}
+   });
+   for(const {base,detail} of ready)near.add(base,detail);
+   plain=rest;parts=ready;last=performance.now()
   }catch(e){retry=performance.now()+30000;console.warn('保留西門原石基',e.message)}
   finally{pending=false}
  }
  return (q,c)=>{
-  const on=(q==='ultra'||q==='extreme')&&
-   (c.x+111.35)**2+(c.z-331.9583333333)**2+(c.y-5.34)**2<20**2;
-  if(!detail){if(on&&!pending&&performance.now()>=retry)load();return}
-  if(detail.visible===on)return;
-  near.geometry=on?plain:original;detail.visible=on
+  const enabled=q==='ultra'||q==='extreme',now=performance.now();
+  const dx2=(c.x+111.35)**2+(c.y-5.34)**2,dz=c.z-326.5416666667;
+  const distance=i=>Math.sqrt(dx2+(dz+(i-2)*65/12)**2);
+  if(!parts){
+   if(enabled&&!pending&&now>=retry&&dx2+Math.max(0,Math.abs(dz)-65/6)**2<24**2)load();
+   return
+  }
+  // 距離帶內連續過渡，載入晚到時也漸入。降至高檔立即恢復未拆分的原模型。
+  const step=Math.min(1,(now-last)/240);last=now;
+  let active=false;
+  for(let i=0;i<parts.length;i++){
+   const {mix,base,detail}=parts[i],t=Math.max(0,Math.min(1,(20-distance(i))/5));
+   const target=t*t*(3-2*t);
+   mix.value=enabled?Math.max(mix.value-step,Math.min(mix.value+step,target)):0;
+   detail.visible=mix.value>0;
+   detail.castShadow=mix.value>=.5;base.castShadow=!detail.castShadow;
+   active||=detail.visible
+  }
+  near.geometry=active?plain:original;
+  for(const {mix,base} of parts)base.visible=active&&mix.value<1
  }
 }
 async function dryModels(parts,wallMat){
@@ -8464,7 +8503,7 @@ async function dryModels(parts,wallMat){
    });
    for(const {lod,old} of ready){
     scene.add(lod);
-    if(lod.name==='DryWest0')westSample=westDetail(lod.levels[0].object);
+    if(lod.name==='DryWest0')westStrip=westDetail(lod.levels[0].object);
     for(const m of old.values())scene.remove(m)
    }
   }catch(e){console.warn('保留旱側牆基',wall,e.message)}
@@ -8501,7 +8540,7 @@ async function wallModels(){try{
 /* 12-15 效能稽核（Astra T16 P0）：城牆、塔樓、橋、碼頭的實例原本不管鏡頭朝向全部送出（廣場 91 段城牆有 68 段在畫外）。
    現在每段只在「主鏡頭看得到」或「會投影到主角附近的陰影範圍」時才送；鏡頭轉向或移動才重排，避免每格重算。外觀不變。 */
 const WLD2=new THREE.Vector3(),WLF=new THREE.Frustum(),WLM=new THREE.Matrix4(),WLT=new THREE.Matrix4(),WLS=new THREE.Sphere(),WLD=new THREE.Vector3(),WLX=new THREE.Vector3(),WLY=new THREE.Vector3(),WLV=new THREE.Vector3(),WLUP=new THREE.Vector3(0,1,0),WLC=[0,0,0];
-function wallLOD(force,installingQuay=false){gateEndLOD();westSample?.(QN,camera.position);const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
+function wallLOD(force,installingQuay=false){gateEndLOD();westStrip?.(QN,camera.position);const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
  for(const W of[...(WALLM?WALLM.groups:[]),TOWERM,...BRM]){if(!W)continue;if(W.quay&&!installingQuay)quayStream(W,CX,CY,c.y,QN);const L=W.last;if(!force&&L&&Math.hypot(CX-L[0],CY-L[1])<2&&WLD.x*L[2]+WLD.y*L[3]+WLD.z*L[4]>.9985&&Math.abs(sun.target.position.x-L[5])+Math.abs(sun.target.position.z-L[6])<2&&camera.projectionMatrix.elements[0]===L[7]&&camera.projectionMatrix.elements[5]===L[8])continue;   /* 視窗改大小、轉向手機時投影會變（Codex #49） */
   if(!W.last)W.last=[0,0,0,0,0,0,0,0,0];W.last[7]=camera.projectionMatrix.elements[0];W.last[8]=camera.projectionMatrix.elements[5];W.last[0]=CX;W.last[1]=CY;W.last[2]=WLD.x;W.last[3]=WLD.y;W.last[4]=WLD.z;W.last[5]=sun.target.position.x;W.last[6]=sun.target.position.z;
   if(!fr){fr=true;camera.updateMatrixWorld();WLF.setFromProjectionMatrix(WLM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -11512,7 +11551,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=2852c5b643')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=fc259e7b02')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress

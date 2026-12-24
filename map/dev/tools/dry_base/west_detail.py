@@ -1,5 +1,5 @@
-"""西門南段樣品。四塊獨立高模烘焙面，與原牆共用外段接縫。"""
-from math import sin,cos,tau
+"""西門南側五段。四塊獨立高模烘焙面，與原牆共用外段接縫。"""
+from math import sin,cos,tau,sqrt
 from random import Random
 
 
@@ -7,29 +7,32 @@ def uv(tile,u,v):
     return ((tile%2+.016+.968*u)/2,1-(tile//2+.016+.968*(1-v))/2)
 
 
+# 各段石面順序、深淺起點與破角位置。沿用近模的整磚邊界和錯縫。
+patterns=((2,1,3,0),(1,3,0,2),(3,2,0,1),(0,1,2,3),(2,0,3,1))
+tones=(.62,.39,.78,.50,.72,.55,.36,.79,.45,.69,.48,.67)
+
+
 def joint(x,z):
-    # 四排對接原磚時回到標準高程。只有所有排都在樣品內的區域能起伏。
-    taper=min(1,max(0,(z+1.61)/.35),max(0,(x+7.24)/.65),max(0,(-4.25-x)/.65))
-    wave=.011*sin(3.3*x)+.005*cos(7*x)+.003*sin(17*x)
-    return z+wave*taper
+    # 起伏收在每段內部，外側半磚接回原高程。
+    offset=(x+65/24)%(65/12)
+    taper=min(1,max(0,(min(offset,65/12-offset)-.94)/.61))
+    return z+(.011*sin(3.3*x)+.005*cos(7*x)+.003*sin(17*x))*taper
 
 
-def block(index,a,b,top,seed,original_tile,add,face,ground,tint):
-    # 僅移動兩側皆為樣品的豎縫，每排首尾仍接回原來的磚。
-    shift=(0,-.28,-.08,.21,0, .26,-.15,.11,0, -.12,.05,0)
-    a+=shift[index]
-    if index not in (3,7,10,11):b+=shift[index+1]
-    tile=(1,3,0,2,0,2,1,3,2,1,3,0)[index]
+def block(index,a,b,top,seed,original_tile,add,face,ground,tint,part):
+    k=(index+part*5+7)%len(tones)
+    tile=patterns[part][(index+round((.092-top)/.59))%4]
     r=Random(seed)
-    tone=(.62,.39,.78,.50,.72,.55,.36,.79,.45,.69,.48,.67)[index]
-    # 日曬偏赭、背陰偏灰紫，讓亮邊和石腹仍有層次。
-    warm=(.42,-.84,.18,-.61,.73,-.33,-.90,.68,-.45,.37,-.64,.25)[index]
+    # 將舊色階幅度減半，暗部朝曬暖的粉褐收斂。
+    tone=.65+(tones[k]-.575)*.5
+    warm=(.42,-.84,.18,-.61,.73,-.33,-.90,.68,-.45,.37,-.64,.25)[k]
     flip=r.choice([0,1])
-    depth=(1.352,1.283,1.355,1.32,1.355,1.341,1.273,1.355,1.29,1.351,1.309,1.34)[index]
+    depth=r.uniform(1.31,1.354)
+    chipped=index%13==(4,6,1,3,2)[part]
     width=b-a
     # 切口沿磚邊分布，連續向內削去一小片，讓剪影和受光都改變。
-    cuts=[(r.uniform(.12,.88),r.uniform(.038,.094),r.uniform(.022,.069)) for _ in range(4)]
-    corners=[r.uniform(.068,.139) for _ in range(4)]
+    cuts=[(r.uniform(.12,.88),r.uniform(.038,.094),r.uniform(.022,.069)) for _ in range(3 if chipped else 0)]
+    corners=[r.uniform(.136,.187) for _ in range(4)]
     crack=r.choice([.29,.48,.67])
     start=r.choice([0,1])
     length=r.uniform(.25,.78)
@@ -48,23 +51,26 @@ def block(index,a,b,top,seed,original_tile,add,face,ground,tint):
             dx=min(u,1-u)*width
             dz=min(v,1-v)*.607
             edge=min(dx,dz)
-            w=max(0,1-edge/.074)
+            w=max(0,1-edge/.099)
             seam=max(0,1-edge/.023)
             corner=corners[(v>.5)*2+(u>.5)]
-            c=max(0,corner-dx-dz)
+            # 方格映至四分之一圓，等高線和烘焙筆觸一起彎向側面。
+            px,pz=max(0,corner-dx),max(0,corner-dz)
+            cx=px*(1-sqrt(1-.5*(pz/corner)**2))
+            cz=pz*(1-sqrt(1-.5*(px/corner)**2))
             chip=0
             for (pos,size,amount),t,q in zip(cuts,(u,v,u,v),(v*.607,(1-u)*width,(1-v)*.607,u*width)):
                 chip+=amount*max(0,1-abs(t-pos)/size-q/.09)
             delta=abs(u-crack)
             s=u+turn*max(0,1-delta/.24)
-            x=a+s*width+(1 if u<.5 else -1)*(.006+.43*c+chip*.48)*max(0,1-dx/.07)
-            z=top-.607+.607*v+(1 if v<.5 else -1)*(.009+.46*c+chip*.52)*max(0,1-dz/.075)
-            # 第 2、7 塊削去大角，斷面內傾，斷口唇沿留淺色。
+            x=a+s*width+(1 if u<.5 else -1)*(cx+(.006+chip*.48)*max(0,1-dx/.07))
+            z=top-.607+.607*v+(1 if v<.5 else -1)*(cz+(.009+chip*.52)*max(0,1-dz/.075))
+            # 少數石塊削角，斷面內傾，斷口唇沿留淺色。
             loss=0
-            if index in (1,6):
-                distance=u*width*.61+(v if index==1 else 1-v)*.607
-                loss=max(0,.199-distance+.031*sin(u*43+v*19))
-                z+=loss*(.76 if index==1 else -.76)
+            if chipped:
+                distance=u*width*.61+(v if index%2 else 1-v)*.607
+                loss=max(0,.147-distance+.031*sin(u*43+v*19))
+                z+=loss*(.76 if index%2 else -.76)
                 x+=loss*.36
             z=joint(x,z)
             if top>0:z+=.14*max(0,v-.5)
@@ -74,7 +80,7 @@ def block(index,a,b,top,seed,original_tile,add,face,ground,tint):
                 z+=r.uniform(-.011,.011)
             pit=r.random()<.059 and edge>.075 and delta>.03
             incise=strength if delta==0 else 0
-            d=depth+relief-.29*loss-.057*w*w-.68*chip-.021*pit-.013*incise
+            d=depth+relief-.29*loss-.068*w*w-.68*chip-.021*pit-.013*incise
             d+=(1.195-d)*seam
             if top>0:d-=max(0,z+.115)*.53
             d-=max(0,min(.045,(.18-z+ground(x,-1))*.18))
@@ -86,11 +92,11 @@ def block(index,a,b,top,seed,original_tile,add,face,ground,tint):
             contact=min(1,edge/.066)
             shade=tone*light*(.39+.61*contact)
             # 灰縫兩側壓暗，倒角朝上的一筆保留暖亮邊。
-            lip=max(0,1-abs(v-.938)/.047)*min(1,dx/.084)
+            lip=max(0,1-abs(v-.938)/.047)*min(1,dx/.046)
             shade+=lip*(.48+.11*sin(29*x))*(1-min(1,loss*12))
             hue=warm+.20*sin(x*6+z*5)
             rgb=tint(x,z,-1,shade)
-            gains=(1+.09*hue,1-.04*hue,1.05-.25*hue)
+            gains=(1+.036*hue,1-.018*hue,.985-.041*hue)
             color=tuple(min(1,max(.014,value*gain)) for value,gain in zip(rgb,gains))
             line.append(add(x,-min(1.368,d),z,uv(tile,1-s if flip else s,v),color))
         if old:
@@ -170,22 +176,25 @@ def pebble(add,face,uv,r,x,d,z,size,rgb,n=6):
     face(ring)
     face(rings[0][::-1])
 
-# 正式地表格點，起點 (487.5, 212.5)，間距 2.5 m。
+# 正式地表格點，起點 (487.5, 207.5)，間距 2.5 m。
 def surface(x,d):
     i=(2.5-d)/2.5
-    f=(x+223.4583333333-212.5)/2.5
+    f=(x+223.4583333333-207.5)/2.5
     k=int(f)
     j=f-k
-    a,b=[2.94131,3.67305,4.35487,4.95087,5.42265][k:k+2]
-    c,e=[4.09841,4.78057,5.33750,5.72114,5.88150][k:k+2]
+    a,b=[1.51079,2.20225,2.94131,3.67305,4.35487,4.95087,5.42265,5.72162,5.80585,5.82571,5.81784,5.77277,5.69012,5.57975][k:k+2]
+    c,e=[2.55668,3.33977,4.09841,4.78057,5.33750,5.72114,5.88150,5.89785,5.90827,5.90681,5.88839,5.85083,5.79591,5.72969][k:k+2]
     h=a*(1-i-j)+c*i+b*j if i+j<=1 else e*(i+j-1)+c*(1-j)+b*(1-i)
     return h-6.11
 
 
-def foot(add,face,uv,ground):
-    r=Random(715)
-    for index in range(24):
-        x=-8+index*.224+r.uniform(-.073,.073)
+def foot(add,face,uv,ground,part):
+    r=Random(714+part)
+    count=(21,24,17,14,12)[part]
+    for index in range(count):
+        x=(part-2.5+(index+.5)/count)*65/12+r.uniform(-.073,.073)
+        # 塔身遮住的區域不再堆石，南端勿跨入岸牆。
+        if x+223.4583333333>229.1 or x+223.4583333333<210.32:continue
         # 半埋的基腳碎石從掌大到膝下，留間隙給草和苔團。
         if index%5!=2:
             size=r.uniform(.12,.213) if index%4 else r.uniform(.235,.312)

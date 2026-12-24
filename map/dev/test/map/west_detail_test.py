@@ -1,4 +1,4 @@
-"""西門南段高細節樣品。執行 python3 -B dev/test/map/west_detail_test.py。"""
+"""西門南段高細節五段。執行 python3 -B dev/test/map/west_detail_test.py。"""
 import json
 import sys
 import unittest
@@ -12,20 +12,19 @@ import west_detail as west
 
 class WestDetail(unittest.TestCase):
     def test_course_ends(self):
-        # 各排首尾銜接的舊磚不同，最靠內的界線也必須回到舊排高程。
-        for row, (left, right) in enumerate([
-            (-8.08, -2.74), (-7.44, -2.04), (-8.14, -4.02), (-7.55, -6.02)
-        ]):
-            for x in (left, right):
-                for z in (.092 - .59*row, .092 - .59*row - .607):
-                    self.assertAlmostEqual(west.joint(x, z), z, places=5)
+        self.assertEqual(len(set(west.patterns)),5)
+        for boundary in range(6):
+            for dx in [-.89,0,.89]:
+                x=(boundary-2.5)*65/12+dx
+                for row in range(7):
+                    for z in (.092-.59*row,.092-.59*row-.607):
+                        self.assertAlmostEqual(west.joint(x,z),z,places=5)
 
     def test_surface(self):
-        # 與旱牆外側另存的地表三角形樣點核對。
-        run = json.loads((tools / 'ground.json').read_text())[17]
-        for i, h in enumerate(run[4]):
-            x = run[1] + run[2]*(i/24 - .5) - 223.4583333333
-            self.assertLess(abs(west.surface(x, 1.36) + 6.11 - h), .001)
+        for run in json.loads((tools / 'ground.json').read_text())[14:19]:
+            for i,h in enumerate(run[4]):
+                x=run[1]+run[2]*(i/24-.5)-223.4583333333
+                self.assertLess(abs(west.surface(x,1.36)+6.11-h),.001)
 
     def test_foot_contact(self):
         points, faces = [], []
@@ -34,7 +33,8 @@ class WestDetail(unittest.TestCase):
             points.append((x, -y, z))
             return len(points)-1
 
-        west.foot(add, faces.append, west.uv, None)
+        for part in range(5):
+            west.foot(add, faces.append, west.uv, None, part)
         # 封底面反向繞行。包含邊及對角線中點，避免跨坡的石底只有中心碰地。
         bottoms = [f for f in faces if len(f)>4 and f[0]>f[-1]]
         self.assertGreater(len(bottoms), 0)
