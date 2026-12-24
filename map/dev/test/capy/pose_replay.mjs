@@ -1,6 +1,35 @@
 import assert from 'node:assert/strict'
 import { T, scene, g, clips } from './fixture.mjs'
-import { capyMotion } from '../../game/capy_motion.mjs'
+import { execFileSync } from 'node:child_process'
+import { ease } from '../../animation/timing.mjs'
+const baseline = process.argv.includes('--old')
+const file = new URL('../../game/capy_motion.mjs', import.meta.url)
+let source = baseline
+  ? execFileSync('git', ['show', 'd7e16853:map/dev/game/capy_motion.mjs'], { encoding: 'utf8' })
+  : readFileSync(file, 'utf8')
+const stats = { feet: [], skin: [], extra: [] }
+let frame
+function instrument(key, code) {
+  assert(source.includes(key), key)
+  source = source.replace(key, code + key)
+}
+instrument('for (const leg of legs)', 'const startFeet=performance.now();')
+instrument(
+  'const points = settle',
+  'measure("feet",performance.now()-startFeet);const startSkin=performance.now();',
+)
+instrument('if (dead) topple', 'measure("skin",performance.now()-startSkin);')
+if (baseline) {
+  instrument('for (let pass = 0; pass < passes; pass++)', 'let late;')
+  instrument('let peak = 1,', 'if(pass===120)late=performance.now();')
+  instrument('if (!dirty[i] && !changed[i])', 'if(!i&&late)measure("extra",performance.now()-late);')
+}
+const capyMotion = Function(
+  'ease',
+  'measure',
+  source.replace(/^import .*$/gm, '').replaceAll('export ', '') + ';return capyMotion',
+)(ease, (key, v) => (frame[key] += v))
+
 import { stretchGuard } from './stretch.mjs'
 import { readFileSync } from 'node:fs'
 const frames = JSON.parse(readFileSync(process.argv[2], 'utf8'))
@@ -14,6 +43,7 @@ const herd = frames[0].mobs.map(() => {
   return { a, rig, guard: stretchGuard(T, a.getObjectByProperty('isSkinnedMesh', true), a.scale.x) }
 })
 for (const [k, { mobs }] of frames.entries()) {
+  frame = { feet: 0, skin: 0, extra: 0 }
   const t = performance.now()
   for (const [i, [x, y, h, phase, time, mv]] of mobs.entries()) {
     const { a, rig } = herd[i]
@@ -27,8 +57,20 @@ for (const [k, { mobs }] of frames.entries()) {
     })
   }
   times.push(performance.now() - t)
+  frame.skin -= frame.extra
+  for (const key in frame) stats[key].push(frame[key])
   for (const { guard } of herd) guard.sample(k)
 }
+for (const [key, a] of Object.entries(stats))
+  if (a.length) {
+    a.sort((a, b) => a - b)
+    console.log(
+      key,
+      ...[a.reduce((s, v) => s + v) / a.length, a[Math.floor(0.95 * a.length)], a.at(-1)].map((v) =>
+        v.toFixed(3),
+      ),
+    )
+  }
 times.sort((a, b) => a - b)
 console.log(
   '4 rigs',
