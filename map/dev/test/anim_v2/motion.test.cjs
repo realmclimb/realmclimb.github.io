@@ -141,7 +141,7 @@ test('近景四足只改顯示，每格先還原，離場不殘留', async () =>
     y: 0,
     head: 0,
     g: hero,
-    cb: { st: 'wind', moves: { deer_charge: {} }, mv: 'deer_charge', t: 0.5, wind: 0.55 },
+    cb: { hitAge: 0, st: 'wind', moves: { deer_charge: {} }, mv: 'deer_charge', t: 0.5, wind: 0.55 },
   }
   const state = JSON.stringify(mob.cb)
   m.wildlife.restore()
@@ -333,31 +333,27 @@ test('四足轉向跨過 ±π 與突然反向時逐幀限速，恢復不累積',
   }
 })
 test('近景待機每格保持呼吸與頭部跟視，不依賴移動切換', async () => {
-  const { m, hero, P } = await setup()
-  const head = hero.getObjectByName('mixamorigHead')
-  head.name = 'head'
-  const mob = {
-    sp: 'wolf',
-    X: 0,
-    Y: 1,
-    y: 0,
-    head: 0,
-    g: hero,
-    rig: { on: true },
-    cb: { st: 'chase', moves: {} },
-  }
+  const { stage } = await import('../mob/stage.mjs')
+  const S = await stage(), m = S.env.motion, P = S.P
+  const mob = await S.spawn('wolf', 600, 551)
+  mob.cb.st = 'chase'
+  // 近景動作會取肩、頸與腳掌骨，使用正式狼骨架並啟用近景。
+  mob.rig.on = true
+  P.Y = 550
+  const head = mob.g.getObjectByName('head')
+  const rest = head.quaternion.clone()
   let count = 0
-  const prev = new T.Quaternion()
+  const prev = rest.clone()
   for (let i = 0; i < 120; i++) {
     m.wildlife.restore()
-    P.X = Math.sin(i / 20)
+    P.X = 600 + Math.sin(i / 20)
     m.wildlife.show([mob], P, 1 / 60, floor)
     if (head.quaternion.angleTo(prev) > 1e-6) count++
     prev.copy(head.quaternion)
   }
   assert.equal(count, 120)
   m.wildlife.restore()
-  almost(head.quaternion.w, 1)
+  assert.deepEqual(head.quaternion.toArray(), rest.toArray())
 })
 
 test('兩至四隻的配對減傷只影響同一輪，孤狼重新起手恢復原傷害', async () => {
@@ -443,7 +439,7 @@ test('地形上界僅略過框內不可能最低的頂點，框外高地必須�
   assert.equal(calls, 2)
 })
 
-test('三狼候攻以接敵方位為基準，換招不往背後累加，離開再接敵重新選位', async () => {
+test('三狼候攻依群體方位分扇區，換招不往背後累加，離開再接敵重新選位', async () => {
   const { createPack } = await import('../../animation/pack_v2.mjs')
   const pack = createPack()
   const p = { X: 0, Y: 0, head: 0 }
@@ -473,17 +469,20 @@ test('三狼候攻以接敵方位為基準，換招不往背後累加，離開�
     )
   }
   wait()
-  almost(m.cb.v2Base, 1)
+  assert.equal(m.cb.v2Rank, 2)
+  almost(m.cb.v2Slot, .78)
   m.cb.v2Time = 0
   m.X = 4 * Math.sin(1.8)
   m.Y = 4 * Math.cos(1.8)
   wait()
-  almost(m.cb.v2Base, 1)
+  // 群軸每秒最多偏轉 0.9 弧度，換招不重設。
+  almost(m.cb.v2Slot, .78 + .9 / 60)
   m.cb.agg = false
   pack.prepare(1 / 60, mobs, p, false)
   m.cb.agg = true
   wait()
-  almost(m.cb.v2Base, 1.8)
+  assert.equal(m.cb.v2Rank, 2)
+  almost(m.cb.v2Slot, .78 + .9 / 60)
 })
 
 test('顯示接觸保留主角位置，兩狼平分位移，分開後不再推動', async () => {
