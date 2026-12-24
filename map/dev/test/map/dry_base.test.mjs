@@ -304,7 +304,7 @@ test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超�
     const box=doc.accessors[p.attributes.POSITION]
     for(const a of [0,2])assert.ok(box.min[a]>=-4.48&&box.max[a]<=4.48)
    }
-   nodes.set(mesh.name,{geometry:{attributes:{color:true,uv:true},index:{count}}})
+   nodes.set(mesh.name,{geometry:{attributes:{color:true,uv:true,_stone:p.attributes._STONE!==undefined},index:{count}}})
   }
   geometry.set(path,nodes)
   return nodes
@@ -335,6 +335,12 @@ test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超�
    for(const m of [near,...near.children])if(m===near||m.visible)count+=m.geometry.index.count/3
   }
   assert.equal(count,total+faces())
+  for(const {near} of items)for(const m of near.children){
+   if(m.visible&&m.name.startsWith('EastDetail')){
+    assert.ok(!m.material.transparent)
+    assert.ok(!near.children.find(b=>b.name===m.name.replace('Detail','Base')).visible)
+   }
+  }
   assert.ok(count<=150000)
   peak=Math.max(peak,count)
  }

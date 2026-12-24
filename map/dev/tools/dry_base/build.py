@@ -9,7 +9,7 @@ if sample:
     side,chosen=side[:-2].rstrip('1'),int(side.endswith('1HD'))
     sys.dont_write_bytecode=True
     sys.path.insert(0,str(here))
-    import west_detail
+    import west_detail, refine
 
 groups={'West':[(14,19),(12,14)],'South':[(0,2),(2,4)],'East':[(4,11)],'North':[(11,12)]}
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -107,6 +107,12 @@ for group,(first,end) in enumerate(groups[side]):
     jobs=[(0,None)]+[(level,k) for k in range(len(selected)) for level in (0,-1)]
     for lod,part in (jobs if sample else [(level,None) for level in range(3)]):
         verts,faces,tex,colors=[],[],[],[]
+        shared=sample and side=='East' and lod==-1
+        def copy_vertex(p,uv=None,rgba=None):
+            if p is None:return len(verts)
+            verts.append(tuple(p))
+            tex.append(tuple(uv))
+            colors.append(tuple(rgba))
         if part is None:core(base-.6)
         for s in ([-1,1] if part is None else []):
             # 跨越原區段排整列，奇偶排錯半磚，以固定種子打散深淺、石紋與切角。
@@ -139,13 +145,16 @@ for group,(first,end) in enumerate(groups[side]):
                 def polygon(ids):face(ids if sign<0 else ids[::-1])
                 def height_at(x,_):return ground(x,sign)
                 def color_at(x,z,_,v):return tint(x,z,sign,v)
-                for index,block in enumerate(selected[part]):
+                for index,block in enumerate([] if shared else selected[part]):
                     west_detail.block(index,*block,emit,polygon,height_at,color_at,part,length,n,compact)
                 # 西門兩塔內不堆碎石。每個底圈都在最終世界座標取地表。
                 def hidden(x):
                     return side=='West' and any(abs(center[1]+x-y)<3.9 for y in (233,257))
                 west_detail.foot(emit,polygon,west_detail.uv,surface,part%n,length,n,compact,hidden,
                                  first*73+part if compact else 714)
+        if shared:
+            feet=len(verts)
+            attrs,normals=refine.refine(mesh,mesh.uv_layers.active,mesh.color_attributes['Color'],copy_vertex,faces)
         mesh=bpy.data.meshes.new(name)
         mesh.from_pydata(verts,[],faces)
         layer=mesh.uv_layers.new()
@@ -174,10 +183,14 @@ for group,(first,end) in enumerate(groups[side]):
         bm.to_mesh(mesh)
         bm.free()
         mesh.update()
+        if shared:
+            field=mesh.attributes.new('_stone','FLOAT_VECTOR','POINT')
+            for i,value in enumerate([(0,1,1)]*feet+attrs):field.data[i].vector=value
+            mesh.normals_split_custom_set_from_vertices([(0,0,0)]*feet+normals)
         obj=bpy.data.objects.new(name,mesh)
         bpy.context.collection.objects.link(obj)
         mesh.calc_loop_triangles()
         print(side,name,len(mesh.loop_triangles))
 path=here.parents[2]/'m'/('Dry'+sys.argv[-1])
-bpy.ops.export_scene.gltf(filepath=str(path)+'.gltf',export_format='GLTF_SEPARATE',export_vertex_color='ACTIVE',export_all_vertex_colors=True)
+bpy.ops.export_scene.gltf(filepath=str(path)+'.gltf',export_format='GLTF_SEPARATE',export_attributes=True,export_vertex_color='ACTIVE',export_all_vertex_colors=True)
 path.with_suffix('.gltf').replace(path.with_suffix('.json'))
