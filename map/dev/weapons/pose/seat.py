@@ -5,7 +5,7 @@ import hashlib, json, sys
 from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation as R, Slerp
-HERE = Path(__file__).resolve().parent; TR = HERE.parents[1] / 'animation/weapon_tracks.mjs'; PALM = np.array([-.046, .084, -.017]); Z = np.array([0, 0, 1.]); LEAD = float(next((a[7:] for a in sys.argv if a.startswith('--lead=')), 7))
+HERE = Path(__file__).resolve().parent; TR = HERE.parents[1] / 'animation/weapon_tracks.mjs'; PALM = np.array([-.046, .084, -.017]); Z = np.array([0, 0, 1.]); LEAD = float(next((a[7:] for a in sys.argv if a.startswith('--lead=')), 1.5 if any(a[:2] == 'bo' for a in sys.argv[1:]) else 7))
 key = next((a[6:] for a in sys.argv if a.startswith('--key=')), 'draw')
 SHOULDER = json.loads((HERE / 'bones.json').read_text()) if (HERE / 'bones.json').exists() else {}
 for name in [a for a in sys.argv[1:] if a[0] != '-']:
