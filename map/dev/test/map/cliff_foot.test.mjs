@@ -165,8 +165,8 @@ function crossings(body=false){
 }
 
 test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
-  assert.deepEqual([cw.length,va.length,pillars.length],[180,380,6])
-  assert.equal(rows.length,1132)
+  assert.deepEqual([cw.length,va.length,pillars.length],[180,381,6])
+  assert.equal(rows.length,1134)
   assert.ok(rows.some(r=>r.b.peak>50))
   for(const {i,lod,f} of rows){
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
@@ -251,7 +251,40 @@ test('谷口不再縮小岩牆當散石，近模全數送繪時相對原 376 塊
   assert.equal(va.filter(s=>s.row===10).length,6)
   assert.ok(va.every(s=>s.row<=10))
   const far=va.filter(s=>s.farOnly).length
-  assert.equal(far,6)
+  assert.equal(far,7)
   const delta=(va.length-far-376)*models[0].F.length/3+far*models[1].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
   assert.ok(delta<=80000,delta+' 面')
+})
+
+// 固定眼位朝指定的裸坡取樣。把視線當成深度軸，插值交點與眼位的距離。
+// 只量中間是否有岩石，地形本身不計入遮蔽物。
+function covered(lod,ex,ey,x,y){
+  const ez=world.gridH(ex,ey)+1.65,dx=x-ex,dy=y-ey,dz=world.soleGround(x-600,550-y)-ez
+  const d2=dx*dx+dy*dy
+  for(const s of [...va,...rocks]){
+    if(hypot(s.x-x,s.y-y)>18)continue
+    const {v,F}=s.rk?rockModels[s.rk-1][lod]:models[s.farOnly?1:lod]
+    const p=v.map(pt=>{
+      const [X,Y,Z]=project(s,pt,true)
+      const t=((X-ex)*dx+(Y-ey)*dy)/d2
+      return [(X-ex)*dy-(Y-ey)*dx,Z-ez-t*dz,t]
+    })
+    for(let i=0;i<F.length;i+=3){
+      const [a,b,c]=p[F[i]],[d,e,f]=p[F[i+1]],[g,h,k]=p[F[i+2]]
+      const det=(d-a)*(h-b)-(g-a)*(e-b)
+      if(Math.abs(det)<1e-10)continue
+      const u=(b*g-a*h)/det,w=(a*e-b*d)/det
+      if(u<0||w<0||u+w>1)continue
+      const t=c+u*(f-c)+w*(k-c)
+      if(t>0&&t<1)return true
+    }
+  }
+  return false
+}
+
+test('玩家眼位朝崖端，兩級均有岩面遮住裸坡取樣點',()=>{
+  const points=[
+    [968,1094,1002,1097],[969,1084,1002,1094],[966,1095,997,1097],
+  ]
+  for(const lod of [0,1])for(const p of points)assert.ok(covered(lod,...p),[lod,...p].join(','))
 })

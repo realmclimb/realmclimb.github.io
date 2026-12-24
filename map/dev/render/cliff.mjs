@@ -487,11 +487,17 @@ export function valleyPlan({gridH}) {
   }
   // 北端崖冠從谷底仰看，邊界最後一列比原本第六層高。兩個眼位共用同一段遠模。
   // 側別、層、X、Y、中心高、寬、高度、厚度、後仰、偏角、鏡像、只用遠模
+  // 中層補洞岩原本懸出地圖北緣，縮回下方岩層上。
+  for(const s of slots)if(s.row===9&&Math.abs(s.x-993.3)<.1&&Math.abs(s.y-1097)<.1){
+    s.w=12.4
+    s.y=1094.3
+  }
   const ends=[
     [1,7,1001.2,1093.8,89,13.5,18,5.3,.19,.08,true,true],
     [1,7,1002.6,1083.5,88.5,15,16,4.7,.23,-.05,false,true],
-    [1,6,999,1097.8,77.3,9,19,5.5,.16,-.2,false,true],
-    [1,5,996.9,1097.5,64.3,9.5,19,5,.14,-.16,true,true],
+    [1,6,999,1096.7,77.3,9,19,5.5,.16,-.2,false,true],
+    [1,5,996.9,1096.4,64.3,9.5,19,5,.14,-.16,true,true],
+    [1,4,995.1,1095.5,52.7,9.4,17,4.9,.13,.04,false,true],
   ]
   for(const [side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly] of ends){
     slots.push({side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly,tint:mirror ? .17 : -.21})
