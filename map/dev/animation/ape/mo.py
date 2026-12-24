@@ -32,7 +32,7 @@ def solve(P,ground=None,fix=True,info=None):
             if f==4:sg=1 if k[0]=='L' else -1;c_=max(0,cu);R[q]=ry(side+sg*.55*c_)@rz(sg*.75*c_)@rx(cu*.45);R[t]=ry(sg*.7*c_)@rx(cu*.5)   # 拇指往掌心收，不是跟著四指捲
         up=UP[ID[a]];MP=M[up];J0=(MP@np.r_[HEAD[ID[a]],1])[:3];tg=np.array(tgt,float);Bq=MP[:3,:3]
         for it in range(3 if fix and ground is not None else 1):
-            d=tg-J0;L=np.linalg.norm(d);mx=(G.lu+G.lv)*.9985;mn=abs(G.lu-G.lv)*1.05;Lc=np.clip(L,mn,mx);s0=.90*mx;st_=P.limb[k][5] if len(P.limb[k])>5 else 0
+            d=tg-J0;L=np.linalg.norm(d);mx=(G.lu+G.lv)*.9985;mn=abs(G.lu-G.lv)*1.05;Lc=np.clip(L,mn,mx);s0=.90*mx;st_=1-P.limb[k][7] if len(P.limb[k])>7 else 1
             # 沒踩地的手腳快伸直時漸漸收住，不然肘膝會在一格內彈直
             if L>s0 and st_<1:Lc=Lc*st_+(s0+(.985*mx-s0)*(1-np.exp(-(L-s0)/(.985*mx-s0))))*(1-st_)
             dn=d/max(L,1e-9)
@@ -90,19 +90,31 @@ def bake(fn,dur,loop=False,speed=0.,ground=None,warm=3,tail=(0.,0.)):
             s_=1 if q<2 else -1;a=lf[q].step(getattr(P,'leaf',0.),dt,-la[1]*4.5-s_*la[0]*3.0);P.R[n_]=rz(s_*float(np.clip(a,-.03,.42)))
         ca=M[ID['030']][:3,:3].T@acc[2];P.R['073']=rx(float(np.clip(cr.step(0,dt,-ca[2]*2.4+ca[1]*1.2),-.5,.5)))@P.R.get('073',np.eye(3))
         if i<0:continue
-        nf={};R,M=solve(P,g,info=nf)
-        if getattr(P,'guard',True):R,M=tail_guard(P,R,M,g)
-        out.append(dict(t=i*dt,R=R,T=P.T,root=P.root.copy(),M=M,info=nf,limb=P.limb))
+        nf={};R,M=solve(P,g,info=nf);R0=dict(R);M0=M;a=np.zeros(N)
+        if getattr(P,'guard',True):R,M=tail_guard(P,R,M,g,rec=a)
+        out.append(dict(t=i*dt,R=R,T=P.T,root=P.root.copy(),M=M,info=nf,limb=P.limb,_t=(P,R0,M0,a)))
+    # 尾巴碰地的抬角先往前後攤開再套，不然碰到的那一格會彈一下
+    A=np.array([o['_t'][3] for o in out]);k_=np.hanning(11)[1:-1];k_/=k_.sum()
+    if A.max()>.03:
+        nn=len(A);ix=(lambda j:j%nn) if loop else (lambda j:min(nn-1,max(0,j)));mx=np.array([np.max([A[ix(j+d)] for d in range(-4,5)],0) for j in range(nn)]);A=np.array([sum(k_[d+4]*mx[ix(j+d)] for d in range(-4,5)) for j in range(nn)])
+        for o,a in zip(out,A):
+            P,R0,M0,_=o['_t']
+            if a.max()>.002 and getattr(P,'guard',True):o['R'],o['M']=tail_guard(P,R0,M0,g,pre=a)
+    for o in out:del o['_t']
     return out
 TV=[np.where(MAIN==ID[b])[0] for b in TAIL]
-def tail_guard(P,R,M,g):
+def tail_guard(P,R,M,g,rec=None,pre=None):
     '''尾巴碰到地就貼著地彎，不插進去：由根到尖逐節往上轉一點'''
+    def bend(k,b,d,a):
+        d=d-np.array([0,d[1],0]);ax=np.cross(d/max(np.linalg.norm(d),1e-6),[0,1,0]);K=np.array([[0,-ax[2],ax[1]],[ax[2],0,-ax[0]],[-ax[1],ax[0],0]]);W=np.eye(3)+np.sin(a)*K+(1-np.cos(a))*K@K;Bq=M[UP[ID[b]]][:3,:3];R[b]=Bq.T@W@Bq@R[b];return tchain(M,R,k)
     for k,b in enumerate(TAIL):
+        if pre is not None and pre[k]>.002:
+            q=TV[k] if k==8 else TV[k+1];o=(M[ID[b]]@np.r_[HEAD[ID[b]],1])[:3];M=bend(k,b,skin_at(M,q).mean(0)-o,pre[k])
         for _ in range(3):
             q=np.concatenate(TV[k:k+2]) if k<8 else TV[k];p=skin_at(M,q);h=p[:,1]-g(p[:,0],p[:,2]);i=h.argmin()
             if h[i]>.004:break
-            o=(M[ID[b]]@np.r_[HEAD[ID[b]],1])[:3];d=p[i]-o;d=d-np.array([0,d[1],0]);L=max(np.linalg.norm(d),.08);ax=np.cross(d/np.linalg.norm(d),[0,1,0]);a=min(.6,(.006-h[i])/L)
-            K=np.array([[0,-ax[2],ax[1]],[ax[2],0,-ax[0]],[-ax[1],ax[0],0]]);W=np.eye(3)+np.sin(a)*K+(1-np.cos(a))*K@K;Bq=M[UP[ID[b]]][:3,:3];R[b]=Bq.T@W@Bq@R[b];M=tchain(M,R,k)
+            o=(M[ID[b]]@np.r_[HEAD[ID[b]],1])[:3];d=p[i]-o;L=max(np.linalg.norm(d*[1,0,1]),.08);a=min(.6,(.006-h[i])/L);M=bend(k,b,d,a)
+            if rec is not None:rec[k]+=a
     return R,M
 def tchain(M,R,k):
     M=M.copy()

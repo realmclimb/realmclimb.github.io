@@ -5,11 +5,11 @@ def foot(ph,duty,step,z0,x0,lift,front,kick=0.,land=.12):
     ph%=1
     if ph<duty:
         u=ph/duty;z=z0+step*(.5-u);off=ss(.80,1.,u);on=1-ss(0,.10,u)
-        return z,0.,rad(-4 if front else 0)*on*0+0.*off,-.10*on+.0,1.,0.
+        return z,0.,rad(-4 if front else 0)*on*0+0.*off,-.04*on,1.,0.
     u=(ph-duty)/(1-duty);e=ss(0,1,u);e=e*.75+u*.25;z=z0+step*(-.5+e)
     # 正弦抬腳；先折腕（腳跟先離地），落地前把掌打開
     y=lift*np.sin(np.pi*u**.85)**1.15;p=rad(58 if front else 46)*np.sin(np.pi*min(1,u*1.25))**1.3*(1 if u<.8 else 1)-rad(6)*ss(.62,.84,u)*(1-ss(.82,1,u))      # 翹掌要慢慢放平，不然手指在一格內彈下去
-    c=.75*np.sin(np.pi*min(1,u*1.2))**1.2-.10*ss(.62,1,u)
+    c=.75*np.sin(np.pi*min(1,u*1.2))**1.2-.10*ss(.62,.84,u)+.06*ss(.84,1,u)
     return z,y,p,c,0.,(.055 if front else .05)*np.sin(np.pi*u)**.6
 WALK=dict(T=58/60,step=.86,duty=.64);WALK['v']=WALK['step']/WALK['duty']/WALK['T']
 def walk(t):
@@ -23,7 +23,7 @@ def walk(t):
     for k in LIMB:
         fr=LIMB[k][3];z,y,p,cu,st,cl=foot(f+off[k],w['duty'],w['step'],REST[k][2]-(.10 if fr else -.10),0,.15 if fr else .13,fr);s=1 if k[0]=='L' else -1
         x=REST[k][0]-s*(.10 if fr else .055)+s*.035*np.sin(np.pi*max(0,((f+off[k])%1-w['duty'])/(1-w['duty'])))
-        P.limb[k]=((x,REST[k][1]+y,z),rx(p),cu,(s*.15 if fr else s*.05,0,0),0,st,cl)
+        P.limb[k]=((x,REST[k][1]+y,z),rx(p),cu,(s*.15 if fr else s*.05,0,0),0,st,cl,0. if st else float(ss(0,.7,(cl/(.055 if fr else .05))**(1/.6))))
     return P
 RUN=dict(T=26/60,duty=.234,step=.78);RUN['v']=RUN['step']/RUN['duty']/RUN['T']
 def run(t):
@@ -37,7 +37,7 @@ def run(t):
     P.tail=[(rad(-9)*(1 if i<3 else .3)+rad(7)*c(.12+.07*i),rad(2)*c(.3+.05*i)) for i in range(9)]
     for k in LIMB:
         fr=LIMB[k][3];lead=.10 if k in('RF','RH') else 0.;z,y,p,cu,st,cl=foot(f+off[k],w['duty'],w['step'],REST[k][2]+(0. if fr else .10)+lead*.5,0,.30 if fr else .27,fr);s=1 if k[0]=='L' else -1
-        x=REST[k][0]+s*(-.185 if fr else .12);P.limb[k]=((x,REST[k][1]+y,z),rx(p*1.15),cu,(s*.15 if fr else s*.08,0,0),0,st,cl)
+        x=REST[k][0]+s*(-.185 if fr else .12);P.limb[k]=((x,REST[k][1]+y,z),rx(p*1.15),cu,(s*.15 if fr else s*.08,0,0),0,st,cl,0. if st else float(ss(0,.7,(cl/(.055 if fr else .05))**(1/.6))))
     return P
 # ---- 原地動作：每條曲線都是關鍵格，四肢預設釘在站姿
 from scipy.spatial.transform import Rotation as Rot,Slerp
@@ -83,7 +83,7 @@ def pose_of(A,t):
                 if M is None:M=fk(dict(P.R),P.T,P.root)
                 q,Q=np.zeros(3),None;i=max(0,min(len(b)-2,int(np.searchsorted([x[0] for x in b],t))-1));m_=float(ss(b[i][0],b[i+1][0],t));L4=np.r_[ps(t),1];rl=rt(np.clip(t,a0,a1)).as_matrix()
                 Ba,Bb=M[ID[b[i][1]]],M[ID[b[i+1][1]]];q=((Ba@L4)*(1-m_)+(Bb@L4)*m_)[:3];Qa,Qb=Ba[:3,:3]@rl,Bb[:3,:3]@rl;Q=Qa@Rot.from_rotvec(Rot.from_matrix(Qa.T@Qb).as_rotvec()*m_).as_matrix();wh=w*float(ss(.04,.35,w));pos=pos+(q-pos)*np.array([wh,w,wh])+np.array([0,.07*float(ss(0,.12,w)*(1-ss(.4,1,w))),0]);rv=Rot.from_matrix(rot.T@Q).as_rotvec();rot=rot@Rot.from_rotvec(rv*wh).as_matrix()
-        st=float(1-ss(0,.012,up))*float(1-ss(0,.06,w));P.limb[k]=(pos,rot,cu+float(g(k+'c')),float(g(k+'o',.1 if fr else .05)),float(g(k+'s')),st,min(.05,.45*up) if w<=0 else float(.022*ss(0,.10,w)))
+        st=float(1-ss(0,.012,up))*float(1-ss(0,.06,w));P.limb[k]=(pos,rot,cu+float(g(k+'c')),float(g(k+'o',.1 if fr else .05)),float(g(k+'s')),st,min(.05,.45*up) if w<=0 else float(.022*ss(0,.10,w)),max(float(ss(0,.06,up)),float(ss(0,.5,w))))
     return P
 ACT={};FN={}
 exec(open('/dev/shm/ape/acts.py').read())

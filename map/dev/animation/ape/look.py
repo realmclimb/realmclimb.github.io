@@ -96,7 +96,7 @@ def refine(fn,dur,loop,g,speed,nm,push=True):
         P=fn(t);x=t*FPS;i=int(x)%n if loop else min(n-1,int(x));j=(i+1)%n if loop else min(n-1,i+1);a=x-int(x);P.root=P.root-np.array([0,dn[i]*(1-a)+dn[j]*a,0])
         for k in P.limb:
             o=of[k][i]*(1-a)+of[k][j]*a
-            if o.any():L=list(P.limb[k]);L[0]=np.asarray(L[0],float)+o;P.limb[k]=tuple(L)
+            if o.any():L=list(P.limb[k]);L[0]=np.asarray(L[0],float)+o*(1-L[5]);P.limb[k]=tuple(L)
         return P
     hot=np.ones(n,bool);G=g or (lambda x,z:0*x);body=~np.isin(MAIN,[ID[b] for b in TAIL])
     for it in range(26):
@@ -107,15 +107,20 @@ def refine(fn,dur,loop,g,speed,nm,push=True):
             need=np.array([max(0,.001-(lambda q:(q[:,1]-G(q[:,0],q[:,2])).min())(skin(o['M'],False)[body])) for o in fr])
             if need.max()>.002:hot[:]=True;bad=1;dn=dn-smooth(np.array([need[max(0,i-5):i+6].max() for i in range(n)]),loop,4)
         nx=np.zeros(n,bool)
+        stuck=np.zeros(n)
         for i,o in enumerate(fr):
             if not push or not hot[i]:continue
             P,N=skin(o['M'])
             for k in LIMB:
                 d,v,_=hand_pen(P,N,k);s_=o['limb'][k][5]
-                if d>.002 and s_<.5:of[k][i]=of[k][i]+v*(d*1.5+.002);bad=max(bad,d);nx[max(0,i-3):i+4]=True
-        if bad<.0025 and (sh.max()<.001 or dn.max()>.199):break
+                if d>.002 and s_<.5:of[k][i]=of[k][i]+v*(d*1.5+.002);bad=max(bad,d);nx[max(0,i-3):i+4]=True;stuck[i]=max(stuck[i],d)
+        if bad<.0025 and (sh.max()<.001 or dn.max()>.199):
+            if hot.all():break
+            hot[:]=True;continue      # 收斂後全片再查一次才放行
+        if it>7 and g is not None and not loop and stuck.max()>.002:      # 手夾在地面與身體之間推不開：把身子墊高一點
+            dn=dn-smooth(np.array([stuck[max(0,i-5):i+6].max() for i in range(n)])*.6,loop,4)
         for k in LIMB:
-            of[k]=of[k]*.6+smooth(of[k],loop,2)*.4;q=np.linalg.norm(of[k],axis=1,keepdims=True);of[k]*=np.minimum(1,.14/np.maximum(q,1e-9))
+            of[k]=np.where(hot[:,None],of[k]*.6+smooth(of[k],loop,2)*.4,of[k]);q=np.linalg.norm(of[k],axis=1,keepdims=True);of[k]*=np.minimum(1,.14/np.maximum(q,1e-9))
         if loop and nx.any():nx|=np.roll(nx,3)|np.roll(nx,-3)
         hot=nx
     print(nm,'身子放低最多 mm',round(dn.max()*1000,1),'手腳推出最多 mm',{k:round(float(np.linalg.norm(v,axis=1).max()*1000),1) for k,v in of.items()},'第',it+1,'輪');return f
