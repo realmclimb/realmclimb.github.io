@@ -31,7 +31,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   const shaft = clip.show && gear[clip.gear.indexOf('arrow')], bow = shaft && gear[0], cord = bow?.o.getObjectByName('bowString'), pull = cord ? stringer(T, cord) : () => {}
   const S = V(), E = V(), H = V(), P = V(), n = V(), e = V(), A = V(), B = V(), W = V(), hit = V(), aim = V(), rod = V(), q = Q(), qh = Q(), turn = Q(), par = Q(), inv = M(), mat = M()
   const fold = gear.map(() => 0), palmL = V().set(0.046, 0.084, -0.017), hook = V().fromArray(HOOK.hand), thumb = V().set(0, 0, 1), ahead = V().set(0, 0, 1)
-  const point = V(), near = V(), pt = V()
+  const point = V(), near = V(), pt = V(), spin = Q()
   let clipId = '', leap = true, fetch = false, was = false, drawn = false, pinch = 0, tug = 0, seen = false, fresh = true
   const vec = (q, v) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const l = Math.hypot(q.x, q.y, q.z); return v.set(q.x, q.y, q.z).multiplyScalar(l < 1e-7 ? 2 : (2 * Math.atan2(l, q.w)) / l) } // 四元數 → 轉軸×角度
   // 一條手臂：手上的 grip 點移到 to，手肘留在原本那一側。dir＝順便把拇指方向轉到世界方向
@@ -329,9 +329,16 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     calm = false
     return slung
   }
+  // 整隻手連同武器在胸口座標裡搬動一個剛體位移（轉 dq 再移 dp）的 w 成，手臂跟著伸過去
+  function carry(i, dq, dp, w) {
+    const hand = arms[i + 3]; chest.getWorldQuaternion(cq); mat.copy(chest.matrixWorld).invert()
+    P.setFromMatrixPosition(hand.matrixWorld).applyMatrix4(mat); hit.copy(P).applyQuaternion(dq).add(dp).lerp(P, 1 - w).applyMatrix4(chest.matrixWorld)
+    spin.identity().slerp(dq, w).premultiply(cq).multiply(par.copy(cq).invert()); hand.getWorldQuaternion(q).premultiply(spin)
+    hand.quaternion.copy(hand.parent.getWorldQuaternion(par).invert().multiply(q)); hand.updateWorldMatrix(false, true); reach(i, pt.set(0, 0, 0), hit, 1)
+  }
   const first = clip.hold?.draw?.find(Boolean), grabbed = first ? first[0] / clip.ranges.draw[1] : 0
   const api = {
-    rack,
+    rack, carry,
     // 隱藏後再出現：釘住的杖尾、讓開量、拉弦進度都重來
     reset() { fresh = true; calm = true; nailed = false; slip.set(0, 0, 0); pinch = lean = tug = 0; place = null; held = false; lack = 1; side_ = null; was = seen = drawn = fetch = false; last.length = hurry.length = stride.length = 0; for (const v of [...aside, ...used, ...before]) v.identity(); for (const v of pace) v.set(0, 0, 0); for (const g of movers) g.gone = '' },
     cheap: false, // 遠方的角色：少算幾次就好
