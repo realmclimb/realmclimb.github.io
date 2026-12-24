@@ -8177,7 +8177,7 @@ async function dryTowerModels(){
  }catch(e){console.warn('保留未替換的旱側塔基',e.message)}
  finally{parts.clear()}
 }
-// 第一輪限西門北塔近模。保留原材質的分級與遠景壓縮圖，近看改採原始筆色和石基雕紋。
+// 三座旱側塔身共用一份近模材質。保留原材質的分級與遠景壓縮圖，近看改採原始筆色和石基雕紋。
 function towerStone(im){
  const original=im.material;
  let pending=false,mat,retry=0;
@@ -8246,7 +8246,7 @@ function towerStone(im){
   finally{pending=false}
  }
  return (q,c)=>{
-  const on=(q==='ultra'||q==='extreme')&&Math.hypot(c.x+110,c.z-293,c.y-7)<14;
+  const on=(q==='ultra'||q==='extreme')&&dryTowerSites.some(([x,y])=>Math.hypot(c.x+600-x,550-c.z-y,c.y-7)<14);
   if(on&&!mat&&!pending&&performance.now()>=retry)load();
   im.material=on&&mat?mat:original
  }

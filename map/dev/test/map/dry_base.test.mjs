@@ -339,7 +339,7 @@ test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超�
   }
   assert.equal(count,total+faces())
   for(const {near} of items)for(const m of near.children){
-   if(m.visible&&m.name.startsWith('EastDetail')){
+   if(m.visible&&m.name.includes('Detail')&&!m.name.startsWith('Tower')){
     assert.ok(!m.material.transparent)
     assert.ok(!near.children.find(b=>b.name===m.name.replace('Detail','Base')).visible)
    }
@@ -364,10 +364,12 @@ test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超�
  console.log('旱側全圖原近模',total,'往返峰值',peak)
 })
 
-test('東牆細分網格可還原原磚，逐像素混合，兩側磚列皆無透明圖層',()=>{
- const doc=JSON.parse(asset('m/DryEastHD.json')),bin=asset('m/DryEastHD.bin')
+test('四面旱牆細分網格可還原原磚，逐像素混合，兩側磚列皆無透明圖層',()=>{
+ for(const file of ['West','West1','East','North','South','South1']){
+ const doc=JSON.parse(asset('m/Dry'+file+'HD.json')),bin=asset('m/Dry'+file+'HD.bin')
  const get=name=>doc.meshes.find(m=>m.name===name).primitives[0]
- for(let i=0;i<14;i++){
+ for(const mesh of doc.meshes.filter(m=>m.name.startsWith('Detail'))){
+  const i=mesh.name.slice(6)
   const hi=get('Detail'+i),lo=get('Base'+i)
   const tag=doc.accessors[hi.attributes._STONE],v=doc.bufferViews[tag.bufferView]
   assert.equal(tag.count,doc.accessors[hi.attributes.POSITION].count)
@@ -383,6 +385,7 @@ test('東牆細分網格可還原原磚，逐像素混合，兩側磚列皆無�
   }
   assert.equal(stone,doc.accessors[lo.indices].count*4)
  }
+ }
  const fn=Function(html.slice(html.indexOf('function wallStone('),html.indexOf('function dryDetail('))+';return wallStone')()
  const mat={normalScale:{set(){}}},sh={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>\n#include <normal_fragment_maps>'}
  fn(mat,{},{},{value:1})
@@ -391,18 +394,19 @@ test('東牆細分網格可還原原磚，逐像素混合，兩側磚列皆無�
  assert.doesNotMatch(sh.fragmentShader,/discard|gl_FragCoord/)
 })
 
-test('西門北塔只在超高與極致近景取原圖，遠離或降檔恢復原材質',async()=>{
+test('三座旱側塔身只在超高與極致近景取原圖，遠離或降檔恢復原材質',async()=>{
  const code=html.slice(html.indexOf('function towerStone('),html.indexOf('async function towerModels()'))
  const raw={map:{encoding:3001},clone(){return {...this}}},im={material:raw}
  const urls=[],THREE={TextureLoader:class{async loadAsync(url){urls.push(url);return {}}}}
- const tick=Function('THREE','stoneAtlas',code+';return towerStone')(THREE,async()=>[{anisotropy:8},{}])(im)
+ const tick=Function('THREE','stoneAtlas','dryTowerSites',code+';return towerStone')(THREE,async()=>[{anisotropy:8},{}],towerGround)(im)
  const here={x:-115.4,y:6.72,z:295},away={x:32,y:5,z:256}
  for(const q of ['low','mid','high'])tick(q,here)
  tick('extreme',away)
  assert.equal(urls.length,0)
  tick('ultra',here)
  await new Promise(resolve=>setImmediate(resolve))
- for(const q of ['ultra','extreme']){
+ for(const [x,y] of towerGround)for(const q of ['ultra','extreme']){
+  const here={x:x-605.4,z:550-y,y:6.72}
   tick(q,here)
   assert.notEqual(im.material,raw)
   tick(q,away)
