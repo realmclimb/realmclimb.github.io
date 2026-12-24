@@ -1,3 +1,4 @@
+import { contact, plant } from './rescue_contact.mjs'
 // 第七盞。局部 +z 順岸坡朝河，+x 沿柱身朝斷口；高度仍用世界公尺。
 import { Puppet, ease, walkPath, supportPose } from './rescue_motion.mjs'
 const sides = [
@@ -52,17 +53,52 @@ export function rescue09(T, pin, ground, bort, root) {
       b.turn(s + 'UpLeg', k > 0 ? -2.99 : -1.953, 0, k * 0.06)
         .turn(s + 'Leg', k > 0 ? -2.019 : -1.869)
         .turn(s + 'Foot', k > 0 ? -0.47 : -0.666)
-      if (rise) {
-        const a = b.pos(s + 'Foot').clone(),
-          fz = 1.24 + k * 0.05
-        a.lerp(V(x, G(x, fz) + b.height(s + 'Foot'), fz), rise)
-        b.ankle(s, a, mix(-0.666, -0.36, rise), Math.PI, V(k * 0.45, 1, -rise))
+    }
+    if (t > 0) {
+      b.turn('Neck', mix(-0.37, 0.2, rise), -0.4, mix(-0.44, -0.67, ease(0, 1, t))).turn(
+        'Head',
+        mix(-0.12, 0.38, rise),
+        -0.64,
+        mix(-0.44, -0.54, ease(0, 1, t)),
+      )
+    }
+    // 抽出柱底後先收痛腳，再把兩腳踏實才站起。
+    const free = ease(2.05, 2.87, t),
+      brace = ease(2.68, 3.48, t)
+    if (free) {
+      const feet = sides.map(([s, k]) => {
+        const f = contact(b, s, G, k * 0.121, 1.35 + k * 0.057, Math.PI, -0.54, -0.34)
+        const u = k > 0 ? free : brace
+        f.at.lerp(b.pos(s + 'Foot').clone(), 1 - u)
+        f.at.y += 0.08 * Math.sin(u * Math.PI)
+        f.q.slerp(b.D[s + 'Foot'], 1 - u)
+        f.pole = V(k * 0.58, 1 - rise, -0.28 - rise)
+        return f
+      })
+      plant(b, feet)
+    }
+    for (const [s, k] of sides) {
+      const shoulder = b.pos(s + 'Arm').clone()
+      const w = shoulder.clone().add(V(0.19 * k, -0.04, -0.13))
+      const f = V(k * 0.2, 0.35, -1),
+        n = V(-k, 0, 0),
+        pole = V(k, -0.25, 0.3)
+      if (k > 0) {
+        const push = ease(0.46, 1.05, t) * (1 - ease(1.94, 2.42, t))
+        const x = 0.276,
+          zp = 0.75 + 0.87 * pull
+        w.lerp(V(x, G(x, zp) + 0.173 - 0.075 * ease(1.1, 1.9, t), zp), push)
+        f.lerp(V(0.92, 0.19 - 0.21 * ease(1, 1.9, t), -0.33), push)
+        n.lerp(V(0, -1, 0), push)
       }
-      const w = b
-        .pos(s + 'Arm')
-        .clone()
-        .add(V(0.19 * k, -0.04, -0.13))
-      b.hand(s, w, V(k * 0.2, 0.35, -1).normalize(), V(-k, 0, 0), V(k, -0.25, 0.3))
+      w.lerp(
+        b
+          .pos(s + 'Leg')
+          .clone()
+          .add(V(k * 0.04, 0.115, 0.046)),
+        free * (1 - rise),
+      )
+      b.hand(s, w, f.normalize(), n, pole)
     }
   }
   // 只讓這一鏡的浪頭漫上坡，材質、泡沫沿用正式河面，不碰潮位或可站高度。
@@ -97,7 +133,7 @@ export function rescue09(T, pin, ground, bort, root) {
       wave = waterMesh(pos, ix, bank, flow)
     }
     // 讀完三句才開始主浪，讀得慢也不會錯過漲水。高潮時從當地現有水線起漲。
-    if (!wave.visible) base = Math.max(1.14, level)
+    if (!wave.visible || !base) base = Math.max(1.14, level)
     wave.visible = true
     if (choosing) elapsed += dt
     wave.position.y = base + (1.995 - base) * ease(0, 3.6, elapsed) + 0.032 * Math.sin(3.7 * elapsed)
@@ -145,14 +181,17 @@ export function rescue09(T, pin, ground, bort, root) {
   }
   const walkStart = 4.28,
     speed = 1.32,
-    end = walkStart + path.length / speed + 0.5
+    cut = walkStart + 4,
+    end = cut + 0.45
   // 縮短上坡步距，兩人同一拍。矮的一方走在坡上，靠內的手托住上臂。
+  const distance = (t) => (t >= cut ? path.length : (t - walkStart) * speed)
+  const fade = (t) => ease(cut - 0.36, cut - 0.06, t) * (1 - ease(cut + 0.1, end, t))
   const steps = { at: (s, out) => path.at(s * 0.59, out) }
   function pose(t) {
     grips.length = 0
     if (t >= walkStart) {
       const a = t - walkStart,
-        s = Math.min(path.length, a * speed)
+        s = distance(t)
       const c = supportPose(h, b, s / 0.59, steps, G, a, ease(end - 0.9, end, t)),
         sn = Math.sin(c.yaw),
         cs = Math.cos(c.yaw)
@@ -171,6 +210,21 @@ export function rescue09(T, pin, ground, bort, root) {
         const f = F[side]
         b.foot(side, f.x, f.g, f.z, f.yaw - k * 0.09, f.pitch, f.up, vec(-k * 0.2, 0, 1))
       }
+      for (const p of [h, b]) {
+        const feet = sides.map(([s, k]) => {
+          const f = p.F[s],
+            yaw = f.yaw - k * 0.08
+          const dx = (G(f.x + 0.12, f.z) - G(f.x - 0.12, f.z)) / 0.24,
+            dz = (G(f.x, f.z + 0.12) - G(f.x, f.z - 0.12)) / 0.24
+          const pitch = -Math.atan(dx * Math.sin(yaw) + dz * Math.cos(yaw))
+          const roll = Math.atan(dx * Math.cos(yaw) - dz * Math.sin(yaw))
+          return contact(p, s, G, f.x, f.z, yaw, pitch + f.pitch * 0.4, roll, f.up)
+        })
+        p.at.Hips.y = (feet[0].at.y + feet[1].at.y) * 0.5 + p.height('Hips') * 0.9 - p.height('LeftFoot')
+        plant(p, feet)
+      }
+      h.turn('Neck', 0.1, -0.22, 0.61).turn('Head', 0.16, -0.22, 0.55)
+      b.turn('Neck', 0.18, 0.18, -0.61).turn('Head', 0.29, 0.24, -0.54)
       const top = h
         .pos('LeftArm')
         .clone()
@@ -214,61 +268,69 @@ export function rescue09(T, pin, ground, bort, root) {
       pull = ease(1.15, 2.85, t),
       rise = ease(2.9, 4.12, t)
     const go = ease(0.46, 1.08, t),
-      z = 1.365 + 0.87 * pull - 0.39 * rise
+      z = 1.365 + 0.87 * pull - 0.49 * rise
     const low = kneel * (1 - rise)
-    h.begin(-0.067 * low, G(0, z) + h.height('Hips') * (0.95 - 0.35 * low) + 0.046 * pull - 0.09 * rise, z, Math.PI)
+    h.begin(
+      0.076 + 0.034 * (1 - rise) - 0.119 * low + 0.035 * Math.sin(rise * Math.PI),
+      G(0, z) +
+        h.height('Hips') * (0.95 - (0.375 + 0.021 * ease(0.74, 0.79, h.height('Hips') / h.scale)) * low) +
+        0.046 * pull -
+        0.09 * rise,
+      z,
+      Math.PI,
+    )
     h.spine(
       [0.08, 0.18, 0.25, 0.31, 0.12, 0.3].map((p, i) => p + low * [0.22, 0.25, 0.18, 0.11, -0.65, -0.53][i]),
-      -0.03 * low,
-      0.15 * low,
+      0.24,
+      0.04 * low - 0.34 * rise,
       -0.8 * low,
     )
-    for (const [s, k] of sides) {
-      const start = k < 0 ? 1.32 : 1.58
-      let fz = start,
+    h.turn('Neck', -0.27 - 0.26 * low, 0.18, 0.8).turn('Head', -0.04 - 0.1 * low, 0.33, 0.45)
+    const feet = sides.map(([s, k]) => {
+      const rear = k > 0
+      let fz = rear ? 1.51 : 1.24,
         lift = 0
       for (let i = 0; i < 3; i++) {
-        const u = ease(1.1 + i * 0.54 + (k < 0 ? 0.26 : 0), 1.56 + i * 0.54 + (k < 0 ? 0.26 : 0), t)
+        const u = ease(1.16 + i * 0.54 + (rear ? 0 : 0.26), 1.59 + i * 0.54 + (rear ? 0 : 0.26), t)
         fz += 0.29 * u
-        lift += 0.094 * Math.sin(Math.PI * u)
+        lift += 0.089 * Math.sin(Math.PI * u)
       }
-      fz -= rise * (k > 0 ? 0.33 : 0.13)
-      const x = k * (0.19 + 0.05 * low)
-      h.foot(s, x, G(x, fz), fz, Math.PI, -0.36 + low * (k > 0 ? 1.24 : 0.05), lift, V(0.65 * k, -0.1, -1))
-      // 右膝先落在坡面，再翻起腳跟。固定大腿長，沿大腿的圓弧找膝蓋下緣碰坡的位置。
-      const kneecap = k > 0 ? kneel * (1 - ease(1.17, 1.58, t)) : 0
-      if (kneecap) {
-        const joint = h.pos(s + 'UpLeg').clone(),
-          q = h.D[s + 'UpLeg'],
-          leg = h.off[s + 'Leg'].clone().multiplyScalar(h.scale).applyQuaternion(q)
-        let lo = -0.45,
-          hi = 1.45
-        const dir = V()
-        for (let i = 0; i < 10; i++) {
-          const a = (hi + lo) * 0.5
-          dir
-            .set(0.77 * Math.cos(a), -Math.sin(a), -0.638 * Math.cos(a))
-            .normalize()
-            .multiplyScalar(leg.length())
-          if (joint.y + dir.y > G(joint.x + dir.x, joint.z + dir.z) + 0.075 * h.scale) lo = a
-          else hi = a
-        }
-        const rot = new T.Quaternion().setFromUnitVectors(leg.normalize(), dir.normalize())
-        q.premultiply(new T.Quaternion().slerp(rot, kneecap))
-        const sh = h.D[s + 'Leg'],
-          shin = h.off[s + 'Foot'].clone().applyQuaternion(sh).normalize()
-        rot.setFromUnitVectors(shin, V(0.14, -0.17, 0.98).normalize())
-        sh.premultiply(new T.Quaternion().slerp(rot, kneecap))
-      }
+      const step = ease(rear ? 2.97 : 3.48, rear ? 3.44 : 3.97, t)
+      fz -= step * (rear ? 0.48 : 0.32)
+      const f = contact(
+        h,
+        s,
+        G,
+        rear ? 0.22 : -0.218,
+        fz,
+        Math.PI,
+        rear ? -0.54 + 1.76 * kneel * (1 - ease(1.19, 1.66, t)) : -0.55,
+        -0.33,
+        lift + 0.079 * Math.sin(step * Math.PI),
+      )
+      f.pole = V(0.64 * k, rear ? -0.85 * low : 0, -1)
+      return f
+    })
+    plant(h, feet)
+    for (const [s, k] of sides) {
       const target = b
         .pos(s + 'Arm')
         .clone()
-        .add(V(k * 0.012, -0.075, 0.096))
+        .add(V(k * 0.012, -0.075, 0.123))
       const rest = h
         .pos(s + 'Arm')
         .clone()
         .add(V(k * 0.11, -0.37, -0.09))
       grip(s, rest.lerp(target, go), V(0.12 * k, -0.23, -1), V(-k, 0.55, 0), V(k, -0.42, 0.65))
+    }
+    const support = ease(3.38, 4.12, t)
+    if (support) {
+      const target = h
+        .pos('LeftArm')
+        .clone()
+        .add(V(-0.02, 0.05, -0.045))
+      const wrist = b.pos('LeftHand').clone().lerp(target, support)
+      b.hand('Left', wrist, V(0, -0.32, 1).normalize(), V(0, -1, 0), V(-1, 0.45, 0.4))
     }
   }
   function camera(t) {
@@ -277,11 +339,11 @@ export function rescue09(T, pin, ground, bort, root) {
         p = ease(1.12, 2.9, t),
         q = ease(2.85, 4.1, t)
       return view(
-        [1.54 - 3.91 * u, 3.32 - 1.11 * u - 0.54 * p + 0.5 * q, 1.13 + 1.68 * Math.sin(u * Math.PI) + 0.6 * u + 0.8 * p],
+        [1.54 - 3.49 * u, 3.32 - 0.66 * u - 0.19 * p + 0.39 * q, 1.13 + 1.68 * Math.sin(u * Math.PI) + 0.37 * u + 0.65 * p],
         [0, 2.04 + 0.1 * u - 0.6 * p + 0.4 * q, 1.36 - 0.41 * u + 0.84 * p],
       )
     }
-    const s = Math.min(path.length, (t - walkStart) * speed),
+    const s = distance(t),
       c = path.at(s, {}),
       x = c.x,
       z = c.z,
@@ -289,7 +351,7 @@ export function rescue09(T, pin, ground, bort, root) {
     const u = ease(0, path.length, s),
       dx = 2.35 * ease(0, 0.32, u) + 0.55,
       dz = 2.9 - 3.6 * ease(0.24, 0.86, u)
-    return view([x + dx, Math.max(y + 1.08, G(x + dx, z + dz) + 0.94), z + dz], [x, y + 0.8, z])
+    return view([x + dx, Math.max(2.43, y + 1.08, G(x + dx, z + dz) + 0.94), z + dz], [x, y + 0.8, z])
   }
   // 高地收鏡：繞主角回到操作鏡頭。直接在前後機位間插值會穿過兩人的頭。
   function handoff(cam, eye, at, player, k) {
@@ -305,5 +367,26 @@ export function rescue09(T, pin, ground, bort, root) {
     p.y = Math.max(p.y, ground(p.x + 600, 550 - p.z) + 0.7)
     cam.lookAt(aim)
   }
-  return { pose, handoff, camera, grips, end, b, h, stage, G, map, world, path, trapped, choice, fall, surge, restore, dispose }
+  return {
+    fade,
+    cut,
+    pose,
+    handoff,
+    camera,
+    grips,
+    end,
+    b,
+    h,
+    stage,
+    G,
+    map,
+    world,
+    path,
+    trapped,
+    choice,
+    fall,
+    surge,
+    restore,
+    dispose,
+  }
 }

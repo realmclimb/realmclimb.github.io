@@ -1,3 +1,4 @@
+import { surface, separation } from './rescue_surface.mjs'
 // 正式地圖 09 救人走到高地，博特仍坐著時，在瀏覽器主控台執行。
 // (await import('./dev/test/story09.mjs')).measure09()
 // 同步離線重採樣，勿在遊玩中當作每幀檢查。距離以公尺計，時間以秒計。
@@ -74,12 +75,27 @@ export function measure09({ pillar, actors } = window.__act2) {
     const { b, h, stage, pose, grips, end, G } = r9
     const out = {},
       prev = {}
+    const hero = surface(h, stage, G),
+      bort = surface(b, stage, G)
+    out.head = out.water = Infinity
     function max(k, d, t) {
       if (!out[k] || d > out[k][0]) out[k] = [+d.toFixed(5), +t.toFixed(3)]
     }
     for (let i = 0; i <= end * 30; i++) {
       const t = i / 30
       pose(t)
+      h.apply(stage)
+      b.apply(stage)
+      const H = hero(),
+        B = bort()
+      out.head = Math.min(out.head, separation(H, B))
+      if (t >= 0.87 && t <= 1.16) {
+        max('knee', Math.abs(H.rk), t)
+        max('toe', Math.abs(H.toe), t)
+        max('front', Math.abs(H.lf), t)
+      }
+      if (t >= 4.1 && t < 4.28)
+        max('stand', Math.max(Math.abs(B.lf), Math.abs(Math.min(B.rf, B.toe)), Math.abs(H.lf), Math.abs(Math.min(H.rf, H.toe))), t)
       if (t >= 1.08) for (let g of grips) max(t >= 4.28 ? 'support' : 'grip', g.target.distanceTo(g.point), t)
       if (t <= 3.1) {
         b.apply(stage)
@@ -90,6 +106,9 @@ export function measure09({ pillar, actors } = window.__act2) {
       }
       const cam = r9.camera(t),
         eye = new THREE.Vector3(cam.eye[0] - 600, cam.eye[2], 550 - cam.eye[1]).applyMatrix4(stage.matrix.clone().invert())
+      // 直接對最大浪高量，不因選項停留時間或潮汐而低估。
+      out.water = Math.min(out.water, eye.y - 2.027)
+      if (t >= r9.cut && t - 1 / 30 < r9.cut) for (const k in prev) delete prev[k]
       max('camGround', G(eye.x, eye.z) - eye.y, t)
       for (const p of [b, h]) {
         for (const s of ['Left', 'Right']) {
@@ -130,7 +149,7 @@ export function measure09({ pillar, actors } = window.__act2) {
           t >= 1.1 &&
           t < 2.9 &&
           !(k > 0 && t < 1.58) &&
-          !Array.from({ length: 3 }, (_, l) => 1.1 + l * 0.54 + (k < 0 ? 0.26 : 0)).some((a) => t > a && t < a + 0.46)
+          !Array.from({ length: 3 }, (_, l) => 1.16 + l * 0.54 + (k < 0 ? 0.26 : 0)).some((a) => t > a && t < a + 0.43)
         if (stance && prev[s]) o['back' + s] = Math.max(o['back' + s] || 0, prev[s].distanceTo(f))
         prev[s] = stance ? f : null
       }
@@ -141,6 +160,8 @@ export function measure09({ pillar, actors } = window.__act2) {
   try {
     const result = { ...motion(), ...drag() }
     if (
+      !(result.head >= 0.05 && result.water >= 0.3 && r9.end + 1.35 <= 12) ||
+      ['knee', 'toe', 'front', 'stand'].some((k) => !(result[k][0] < 0.01)) ||
       result.pin.some((g) => !g || g[0] > 0.01) ||
       result.pillar[0] > 0.001 ||
       result.camGround[0] >= 0 ||
