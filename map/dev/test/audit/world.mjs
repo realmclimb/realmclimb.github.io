@@ -5,6 +5,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInThisContext } from 'node:vm'
 import path from 'node:path'
+import { gunzipSync } from 'node:zlib'
 import { pathToFileURL } from 'node:url'
 import { liteCanvas } from './canvas_lite.mjs'
 
@@ -95,7 +96,7 @@ async function cliffPlans(lib){
   // 只解位置、法線和索引；量化座標還原成公尺，材質用空殼
   const first = html.slice(0, html.indexOf('function mcolAt(')).split('\n').length   // 登記碰撞的小函式都在這行以前
   const w = {
-    solid: existsSync(path.join(map, 'dev/game/solid.bin')) ? new Uint8Array(readFileSync(path.join(map, 'dev/game/solid.bin'))).buffer : null,
+    solid: existsSync(path.join(map, 'dev/game/solid.bin')) ? new Uint8Array(gunzipSync(readFileSync(path.join(map, 'dev/game/solid.bin')))).buffer : null,
     gateProbe, batches: [], notes: [], line: () => { const a = (Error().stack.match(/index\.html:\d+/g) || []).map(q => +q.slice(11)); return a.find(q => q > first) || a[1] || 0 }, note(k, e) { w.notes.push(k + ' ' + e.message) },
     module: url => /act2\.mjs/.test(url) ? import(pathToFileURL(path.join(map, 'dev/game/act2.mjs')).href) : Promise.reject(Error('離線量測不載入 ' + url)),
     model(file, input) {

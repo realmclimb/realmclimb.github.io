@@ -1,9 +1,11 @@
-// 實心資料檔 dev/game/solid.bin 的讀寫。頁面用 index.html 的 readSolid() 讀，格式要一致。
+// 實心資料檔 dev/game/solid.bin 的讀寫。整檔 gzip，解開後的內容：
+// 頁面用 index.html 的 readSolid() 讀，格式要一致。
 // [u32 目錄長度][JSON：[款式, 位元組數, 最遠點離中心]…][u32 岩面長度][岩面覆蓋圖：每塊 2 位元組編號、2 位元組長度＋同值連續]
 // [各款細點：模型座標千分之五一格，和前一點的差，變長整數][u32 崖面層長度][崖面層：每塊 2 位元組編號、2 位元組長度，每格幾段、每段起訖和前一格的差；0 後面接連續空格數]
 // [u32 地圖座標長度][每塊 9.6 公尺：2 位元組編號、4 位元組長度，X、Y 兩公分一格、高度加十公尺後一公分一格，和前一點的差]
 import { readFileSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { MAP } from './solid.mjs'
 export const FILE = path.join(MAP, 'dev/game/solid.bin')
 const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b }
@@ -11,7 +13,7 @@ const u32 = n => { const b = Buffer.alloc(4); b.writeUInt32LE(n); return b }
 export const packRock = m => { const o = []; for (const [k, p] of [...m].sort((a, b) => a[0] - b[0])) { const a = p.b ? openRock(p.b) : p; if (!a.some(v => v)) continue; const r = []; for (let n = 0; n < 1024;) { let c = 1; while (n + c < 1024 && c < 256 && a[n + c] === a[n]) c++; r.push(a[n], c - 1); n += c } o.push(k & 255, k >> 8, r.length & 255, r.length >> 8, ...r) } return Buffer.from(o) }
 export const openRock = b => { const a = new Uint8Array(1024); for (let i = 0, q = 0; q < 1024; i += 2) { a.fill(b[i], q, q + b[i + 1] + 1); q += b[i + 1] + 1 } return a }
 export function readTable(file = FILE) {
-  const b = readFileSync(file), n = b.readUInt32LE(0), T = {}, list = JSON.parse(b.toString('utf8', 4, 4 + n)), r = b.readUInt32LE(4 + n), rock = b.subarray(8 + n, 8 + n + r), _ = []; let i = 8 + n + r, X = 0, Y = 0, Z = 0
+  const b = gunzipSync(readFileSync(file)), n = b.readUInt32LE(0), T = {}, list = JSON.parse(b.toString('utf8', 4, 4 + n)), r = b.readUInt32LE(4 + n), rock = b.subarray(8 + n, 8 + n + r), _ = []; let i = 8 + n + r, X = 0, Y = 0, Z = 0
   const v = () => { let s = 0, q = 0, c; do { c = b[i++]; q += (c & 127) * 2 ** s; s += 7 } while (c > 127); return q % 2 ? -(q + 1) / 2 : q / 2 }
   for (const [k, m] of list) { const p = T[k] = [], e = i + m; for (let X = 0, Y = 0, Z = 0; i < e;) p.push((X += v()) * 5, (Y += v()) * 5, (Z += v()) * 5) }
   const air = b.readUInt32LE(i), end = i + 4 + air, A = []; i += 4
@@ -41,6 +43,6 @@ export function writeTable(T, rock, file = FILE) {
     for (; i < P.length && Math.floor(P[i][0] / 480) * 256 + Math.floor(P[i][1] / 480) === k; i++) { for (let q = 0; q < 3; q++) v(P[i][q] - l[q]); l = P[i] }
     u32(o.length - from).forEach((n, q) => { o[from - 4 + q] = n })
   }
-  const j = Buffer.from(JSON.stringify(list)); writeFileSync(file, Buffer.concat([u32(j.length), j, u32(rock.length), rock, Buffer.from(shared), u32(air.length), Buffer.from(air), u32(o.length), Buffer.from(o)]))
-  return { points: P.length, 款式點: names.reduce((a, k) => a + models[k].length / 3, 0), 位元組: { 全部: 16 + j.length + rock.length + shared.length + air.length + o.length, 岩面: rock.length, 款式: shared.length, 崖面層: air.length, 地圖: o.length } }
+  const j = Buffer.from(JSON.stringify(list)); const raw = Buffer.concat([u32(j.length), j, u32(rock.length), rock, Buffer.from(shared), u32(air.length), Buffer.from(air), u32(o.length), Buffer.from(o)]), zip = gzipSync(raw, { level: 9 }); writeFileSync(file, zip)
+  return { points: P.length, 款式點: names.reduce((a, k) => a + models[k].length / 3, 0), 檔案: zip.length, 位元組: { 全部: 16 + j.length + rock.length + shared.length + air.length + o.length, 岩面: rock.length, 款式: shared.length, 崖面層: air.length, 地圖: o.length } }
 }

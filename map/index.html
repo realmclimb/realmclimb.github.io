@@ -1579,7 +1579,7 @@ const rockMask=new Map();
 const rockAir=new Map();
 // 細點和岩面都在 dev/game/solid.bin（dev/tools/collide/solidbin.mjs 寫入）。抓不到就沒有這兩項，其他碰撞照舊
 async function loadSolid(){
- for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=74026ab600'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await r.arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
+ for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=f8fa77bf03'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
  return null
 }
 function readSolid(buf){
@@ -9496,7 +9496,7 @@ function walkSlide(dx,dy,dt){
  }
  for(let i=0;i<n;i++)slideStep(dx/n,dy/n)
  if(!P.onG||P.swim||Math.hypot(P.X-jam.x,P.Y-jam.y)>.1)jam.t=0
- else if((jam.t+=dt)>=.4-1e-6){jam.t=0;const again=Math.hypot(P.X-jam.gx,P.Y-jam.gy)<.6&&dx*jam.dx+dy*jam.dy>distance*.96;if(!(again&&jam.n>(jam.u*dx+jam.v*dy<0?0:1))&&escapeStep(dx,dy)){jam.n=again?jam.n+1:1;jam.gx=P.X;jam.gy=P.Y;glideStep(Math.min(distance,dt*2.6))}else if(!HFREE.go&&heroSealed())HFREE.go=trailExit(1)}
+ else if((jam.t+=dt)>=.4-1e-6){jam.t=0;if(!HFREE.go&&cramped(P.X,P.Y,P.y)&&(HFREE.go=trailExit(1)))return;const again=Math.hypot(P.X-jam.gx,P.Y-jam.gy)<1.2&&dx*jam.dx+dy*jam.dy>distance*.96;if(!(again&&jam.n>(jam.u*dx+jam.v*dy<0?0:1))&&escapeStep(dx,dy)){jam.n=again?jam.n+1:1;jam.gx=P.X;jam.gy=P.Y;glideStep(Math.min(distance,dt*2.6))}else if(!HFREE.go&&heroSealed())HFREE.go=trailExit(1)}
 }
 // ===== 身體與實心：角色不會停在石頭、牆、柱子裡，也不會卡住 =====
 // 走路、跑步、翻滾、出招由 tryMove 擋。落下和陡坡下滑不經過 tryMove，要自己看：往下那一格會撞進實心就先停在上面，再往旁邊滑出去。
