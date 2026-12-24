@@ -1,10 +1,10 @@
 // 逐格重播：用遊戲錄下的身體（capture.py 的錄影）＋遊戲真正載入的播放器與資料檔，輸出每格骨架與武器，給 verify.py 檢查。
 // 用法：node replay.mjs 錄影目錄 shm 輸出前綴；加 --tour 改讀 tour.py 的錄影、用目前的程式與資料重算，並印出與實錄差多少（-v 分狀態）；再加 --real 直接輸出遊戲實錄的骨架與武器
 import { gunzipSync } from 'node:zlib'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { tracks } from '../../animation/weapon_tracks.mjs'
-import { playback } from '../../animation/weapon_play.mjs'
+import { playback, stance } from '../../animation/weapon_play.mjs'
 import { bowstring, HOOK } from '../../animation/weapon_bow.mjs'
 import { BODY_WIDTH } from '../../animation/weapon_play.mjs'
 const T = createRequire(import.meta.url)('three'), [src, name, out] = process.argv.slice(2), t = tracks[name], V = (...a) => new T.Vector3(...a)
@@ -17,6 +17,14 @@ const objects = t.gear.map(() => new T.Group()); objects.forEach((o) => bones.Sp
 if (t.gear[1] === 'shield') { const s = new T.Group(); s.name = 'shieldStrap'; objects[1].add(s) }
 const make = () => playback(T, clip, bones, objects, [(v) => (grip[0] = v), (v) => (grip[1] = v)], 0), grip = [0, 0]
 let play = make(), was = 0
+// 錄影裡的身體已經含「錄影當時」的腰腿軌；之後改過腰腿軌的話，要把差值補上去，不然看到的還是舊的上身與頭（BODY0＝錄影當時那一段，<組>.body0.bin）
+const base0 = [process.env.BODY0 || `${src}/${name}.body0.bin`, `/dev/shm/p3/rec/${name}.body0.bin`].find((f) => existsSync(f)); let shift = null
+if (process.argv.includes('--tour') && !process.argv.includes('--real') && t.body && base0) {
+  const old = new Int16Array(new Uint8Array(readFileSync(base0)).buffer), at = size * width, d = new Float32Array(raw.length - at), a = new T.Quaternion(), b = new T.Quaternion(); let far = 0
+  for (let i = 0; i < d.length; i += BODY_WIDTH) { for (let k = 0; k < 3; k++) d[i + k] = raw[at + i + k] - old[i + k] / 16000; for (let k = 3; k < BODY_WIDTH; k += 4) { a.set(old[i + k], old[i + k + 1], old[i + k + 2], old[i + k + 3]).normalize(); b.fromArray(raw, at + i + k).normalize(); far = Math.max(far, a.angleTo(b)); a.invert().multiply(b).toArray(d, i + k) } }
+  if (far > 0.01) shift = () => stance(T, { body: { at: 0, ranges: t.body }, data: d }, bones)
+}
+let lift = shift?.()
 const m = new T.Matrix4(), inv = {}, p = V(), q = new T.Quaternion(), s1 = V()
 function pose(list, order) {
   const W = {}
@@ -48,11 +56,13 @@ function replayTour() {
   const u = readFileSync(`${src}/${name}.tour.bin`), all = new Float32Array(new Uint8Array(u).buffer), nb = names.length, wide = tape.per, order = t.gear.map((g) => tape.gear.indexOf(g)); let far = 0, at0 = ''; const each = {}
   for (let i = 0; i < tape.tags.length; i++) {
     const r = all.subarray(i * wide, (i + 1) * wide), o = nb * 32 + tape.gear.length * 16, [dt, prog, time, dur, rate] = r.subarray(o + 16, o + 21), [tag, n] = tape.tags[i], warm = tag[0] === '~'
-    if (!i || tag === '~~') play = make() // 錄影接點
+    if (!i || tag === '~~') { play = make(); lift = shift?.() } // 錄影接點
     was = prog
     m.fromArray(r, o).decompose(hero.position, hero.quaternion, hero.scale)
     pose(names.map((_, j) => r.subarray(j * 16, j * 16 + 16)), names); hero.updateMatrixWorld(true)
-    const act = { time, timeScale: rate, loop: /Idle|IDLE|WALK|RUN$|Walking|Strafe|Block$|BLOCK$/.test(n) ? 2201 : 2200, getClip: () => ({ duration: dur }) }, key = play(prog, n, act, dt), row = key ? Math.floor(t.ranges[key][1] * (key === 'draw' ? prog : Math.min(1, time / dur))) : 0; hero.updateMatrixWorld(true)
+    const act = { time, timeScale: rate, loop: /Idle|IDLE|WALK|RUN$|Walking|Strafe|Block$|BLOCK$/.test(n) ? 2201 : 2200, getClip: () => ({ duration: dur }) }
+    if (lift) { lift(prog, n, act, dt, hero); hero.updateMatrixWorld(true) }
+    const key = play(prog, n, act, dt), row = key ? Math.floor(t.ranges[key][1] * (key === 'draw' ? prog : Math.min(1, time / dur))) : 0; hero.updateMatrixWorld(true)
     const inv = m.copy(hero.matrixWorld).invert().clone(), out = [], put = (w) => out.push(...m.multiplyMatrices(inv, w).elements), pt = (v) => v.applyMatrix4(inv).toArray()
     for (const b of names) put(bones[b].matrixWorld)
     for (const x of objects) put(x.matrixWorld)
