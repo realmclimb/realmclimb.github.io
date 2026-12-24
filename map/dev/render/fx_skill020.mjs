@@ -68,13 +68,13 @@ void main(){
 // ---------- 十字交會的星芒：永遠面向鏡頭，兩條斜的長芒加一圈短刺 ----------
 const STAR_V = 'uniform vec3 mid;uniform float size;varying vec2 v;void main(){v=uv*2.-1.;vec4 p=viewMatrix*vec4(mid,1.);p.xy+=position.xy*size;gl_Position=projectionMatrix*p;' + NEAR + '}'
 const STAR_F = NOISE + `
-uniform vec3 hot,body;uniform float age,slant;varying vec2 v;
+uniform vec3 hot,body;uniform float age,slant,power;varying vec2 v;
 void main(){
   float r=length(v),k=1.-smoothstep(0.,1.,age),c=cos(slant),s=sin(slant);
   vec2 a=vec2(c*v.x+s*v.y,-s*v.x+c*v.y),b=vec2(c*v.x-s*v.y,s*v.x+c*v.y);
   float w=.013*k+.0015,ray=w/(abs(a.y)+w)*pow(max(0.,1.-abs(a.x)),2.2)+w/(abs(b.y)+w)*pow(max(0.,1.-abs(b.x)),2.2);
   float ang=atan(v.y,v.x),spike=pow(noise(vec2(ang*9.+31.,2.)),4.)*exp(-r*5.2)*1.3;
-  float core=exp(-r*r*mix(95.,190.,age))*1.4+exp(-r*r*16.)*.42*k,m=(ray*.62+spike+core)*k*(1.-smoothstep(.82,1.,r));
+  float core=exp(-r*r*mix(95.,190.,age))*1.4+exp(-r*r*16.)*.42*k,m=(ray*.62+spike+core)*k*power*(1.-smoothstep(.82,1.,r));
   vec3 col=mix(body,hot,clamp(core*.9+ray*.5-.10,0.,1.));float al=clamp(m,0.,1.);
   gl_FragColor=vec4(col*min(m,1.25),al*.80);
 }`
@@ -177,10 +177,10 @@ export const LOOK = {
 export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, tier = 1 } = {}) {
   // 畫質：0 低、1 中、2 高（筆觸更細）、3 超高（動態光、有厚度的塵、火星拖尾）、4 極致（空氣扭曲、壓草、餘燼、更多碎屑、裂縫慢慢冷）
   const low = tier === 0, fine = tier >= 2 ? { FINE: 1 } : {}, rich = tier >= 3, top = tier >= 4
-  const group = new T.Group(), V = () => new T.Vector3(), C = (h) => new T.Color(h), dead = []
+  const group = new T.Group(), V = () => new T.Vector3(), C = (h) => new T.Color(h), dead = new Set() // 兩刀共用同一片網格，用集合才不會釋放兩次
   group.name = 'fxSkill020'; group.visible = false; scene.add(group)
-  const paint = (vertexShader, fragmentShader, uniforms, extra = {}) => { const m = new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendEquation: T.AddEquation, ...extra }); dead.push(m); return m }
-  const add = (g, m, order) => { const o = new T.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; group.add(o); dead.push(g); return o }
+  const paint = (vertexShader, fragmentShader, uniforms, extra = {}) => { const m = new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendEquation: T.AddEquation, ...extra }); dead.add(m); return m }
+  const add = (g, m, order) => { const o = new T.Mesh(g, m); o.frustumCulled = false; o.visible = false; o.renderOrder = order; group.add(o); dead.add(g); return o }
   const sunDir = V().set(-0.4, 0.75, 0.52).normalize(), sunView = V(), rand = (() => { let s = 11; return () => (s = (Math.imul(s, 1664525) + 1013904223) >>> 0) / 4294967296 })()
   let clock = 0, busy = 0
 
@@ -213,7 +213,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
 
   // 斜斬兩片與星芒
   const sheet = new T.PlaneGeometry(1, 1, low ? 28 : rich ? 110 : 64, 6), slashes = [0, 1].map((k) => { const u = Object.fromEntries(['mid', 'up', 'fwd'].map((n) => [n, { value: V() }])); Object.assign(u, { radius: { value: 1.9 }, tall: { value: 1.2 }, wide: { value: 0.5 }, from: { value: 1.32 }, to: { value: -1.32 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 3 + 11 * k }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) }, deep: { value: C(LOOK.twCross.deep) } }); return { m: add(k ? sheet : sheet, paint(SLASH_V, SLASH_F, u, { defines: { ...fine } }), 7), u, t: 9 } })
-  const star = (() => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.86 }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) } }; return { m: add(new T.PlaneGeometry(2, 2), paint(STAR_V, STAR_F, u, { depthTest: true }), 8), u, t: 9, life: 0.2 } })()
+  const star = (() => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.86 }, power: { value: 1 }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) } }; return { m: add(new T.PlaneGeometry(2, 2), paint(STAR_V, STAR_F, u, { depthTest: true }), 8), u, t: 9, life: 0.2 } })()
 
   // 地裂
   const LEN = LOOK.gsCrag.len, SEG = low ? 36 : 72, ACR = 10, HALF = 0.95
@@ -263,7 +263,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     shaftU.now.value = 0; shafts.m.geometry.instanceCount = SH
     for (let i = 0; i < SH; i++) { const f = (i + 0.35 + 0.3 * rand()) / SH, d = 0.25 + f * (L - 0.6), [X, Z] = spot(d + start, bendAt(d, seed)); shafts.A.at.setXYZW(i, X, height(X, Z) - 0.03, Z, 0.86 * (1 - 0.35 * f)); shafts.A.look.setXYZW(i, (1.35 + 0.9 * rand()) * (1 - 0.3 * f), rand(), 0.004 + d * 0.030, 0) }
     shafts.A.at.needsUpdate = shafts.A.look.needsUpdate = true
-    { const [X, Z] = spot(1.35, 0); star.t = 0; star.life = 0.13; star.u.mid.value.set(X, height(X, Z) + 0.12, Z); star.u.hot.value.setHex(0xfffbe8); star.u.body.value.setHex(0xffb43c); star.u.slant.value = 0.16; star.grow = 1.25 }
+    { const [X, Z] = spot(1.35, 0); star.t = 0; star.life = 0.13; star.u.power.value = 1; star.u.mid.value.set(X, height(X, Z) + 0.12, Z); star.u.hot.value.setHex(0xfffbe8); star.u.body.value.setHex(0xffb43c); star.u.slant.value = 0.16; star.grow = 1.25 }
     // 岩板：左右交錯，越遠越小、越晚；往外翻，像地殼被劈開
     stones.length = 0; needRocks()
     const slabs = low ? 10 : 22
@@ -305,7 +305,8 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     q.u.mid.value.copy(at).addScaledVector(q.u.fwd.value, 0.10); q.u.mid.value.y += 0.86; q.t = -0.028; busy = Math.max(busy, 0.9)
     const pt = V(); for (let k = 0; k < (low ? 8 : 22); k++) { const a = 1.0 - 2.0 * rand(), r = 1.7 + 0.3 * rand(); pt.copy(q.u.mid.value).addScaledVector(q.u.up.value, Math.sin(a) * r * 0.78).addScaledVector(q.u.fwd.value, Math.cos(a) * r); const v = 3.2 + 3.4 * rand(); spark(pt, (-Math.cos(a) * q.u.up.value.x + s * 0.5) * v, (-Math.cos(a) * q.u.up.value.y) * v * 0.8, (-Math.cos(a) * q.u.up.value.z + c * 0.5) * v, 0.020 + 0.022 * rand(), 0.18 + 0.26 * rand(), k % 3 ? RED : PINK, 2.5, 5) }
     if (i) {
-      star.life = 0.2; star.grow = 1; star.u.slant.value = 0.86; star.u.hot.value.setHex(LOOK.twCross.hot); star.u.body.value.setHex(LOOK.twCross.body)
+      star.life = 0.2; star.grow = 1; star.u.power.value = 0.9; // 夜裡交會點不要整塊過曝
+      star.u.slant.value = 0.86; star.u.hot.value.setHex(LOOK.twCross.hot); star.u.body.value.setHex(LOOK.twCross.body)
       star.t = 0; star.u.mid.value.copy(at).addScaledVector(q.u.fwd.value, 1.95); star.u.mid.value.y += 0.86; star.u.size.value = 1.1
       for (let k = 0; k < (low ? 12 : 34); k++) { const a = Math.floor(rand() * 4) * 1.5708 + 0.785 + (rand() - 0.5) * 0.5, v = 2.6 + 5.2 * rand(); spark(star.u.mid.value, side.x * Math.cos(a) * v + s * 1.1, Math.sin(a) * v, side.z * Math.cos(a) * v + c * 1.1, 0.022 + 0.026 * rand(), 0.20 + 0.28 * rand(), k % 4 ? RED : PINK, 3, 5.5) }
     }

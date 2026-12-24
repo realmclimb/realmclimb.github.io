@@ -93,3 +93,12 @@ test('施放中換武器：這一招中斷，沒有傷害', () => {
   let hand = 'gs'; const w = world('gs', { hand: () => hand }); w.C.cast('gsCrag'); run(w, 0.2); hand = 'tw'; run(w, 1); assert.equal(w.CB.cast, null); assert.equal(w.C.live, null); assert.equal(w.log.filter((x) => x[0] === 'hit').length, 0)
 })
 test('音效接點用的都是現有事件', () => { const have = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8').match(/const SFX_EV=\{([^}]*)\}/)[1]; for (const L of Object.values(SOUNDS)) for (const [k] of L) assert.ok(new RegExp('(^|,)' + k + ':').test(have), k) })
+
+test('收掉特效時每一份網格、材質各只釋放一次；畫質五檔都開得起來', async () => {
+  const { createSkill020 } = await import('../render/fx_skill020.mjs')
+  for (let tier = 0; tier < 5; tier++) {
+    const count = new Map(), scene = new T.Scene(), fx = createSkill020(T, scene, { tier })
+    fx.group.traverse((o) => { for (const x of [o.geometry, o.material]) if (x && !count.has(x)) { count.set(x, 0); x.addEventListener('dispose', () => count.set(x, count.get(x) + 1)) } })
+    assert.ok(count.size > 10); fx.dispose(); assert.deepEqual([...new Set(count.values())], [1], `第 ${tier} 檔`); assert.equal(scene.children.length, 0)
+  }
+})
