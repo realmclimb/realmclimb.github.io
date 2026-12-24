@@ -105,6 +105,7 @@ const exported = new Map(),
   links = [],
   emit = [],
   shader = new WeakMap()
+const resultKey = Symbol('著色器回傳值')
 let marks = 0
 function mark(owner, name) {
   if (!name || shader.get(owner)?.has(name)) return
@@ -161,6 +162,7 @@ function collect(key, path, raw) {
     // 找到著色器的讀寫、GLSL 片段與其別名，排除同檔的一般字串。
     const text = (n) => src.slice(n.start, n.end)
     // 僅看接收者。搜尋字串及替換內容即使寫著 fragmentShader，也不代表原文是 GLSL。
+    const targets = new WeakMap()
     function isShader(n) {
       if (!n) return false
       switch (n.type) {
@@ -176,7 +178,7 @@ function collect(key, path, raw) {
             isShader(n.object)
           )
         case 'CallExpression':
-          return n.callee.name === 'mirrorShader' || isShader(n.callee.object)
+          return shader.get(targets.get(n))?.has(resultKey) || isShader(n.callee.object)
         case 'BinaryExpression':
           return n.operator === '+' && (isShader(n.left) || isShader(n.right))
         case 'ConditionalExpression':
@@ -221,8 +223,11 @@ function collect(key, path, raw) {
     }
     // 參數與別名共用同一輪傳遞，直到沒有新標記。無替換的呼叫端也參與。
     links.push(() => {
-      const pending = []
+      const pending = [],
+        returns = []
       for (const c of nodes) {
+        if (c.type === 'ReturnStatement') returns.push([scope.get(c), c.argument])
+        if (c.type === 'ArrowFunctionExpression' && c.expression) returns.push([c, c.body])
         if (c.type !== 'CallExpression') continue
         const callee = c.callee
         const imported = imports.get(callee.name ?? callee.object?.name)
@@ -231,9 +236,13 @@ function collect(key, path, raw) {
           const [file, name] = imported
           fn = exported.get(file + ':' + (name === '*' ? callee.property?.name : name))
         }
-        if (fn?.params) pending.push([fn, c.arguments])
+        if (fn?.params) {
+          targets.set(c, fn)
+          pending.push([fn, c.arguments])
+        }
       }
       return () => {
+        for (const [fn, value] of returns) if (isShader(value)) mark(fn, resultKey)
         for (const [id, value] of aliases) if (isShader(value)) mark(scope.get(id), id.name)
         for (const [fn, args] of pending)
           args.forEach((arg, i) => {
