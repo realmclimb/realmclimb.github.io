@@ -498,7 +498,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         rush = chase && id === 'up:MH_A1' && /^(up:MH_RUN|pivot|sling)$/.test(old) && before >= 0.75 ? before : 0
         soft = chase && old === 'up:Sword_Idle' && id === 'pivot'
         lone = chase && join < 0.5 && astray() > 0.09 // 剛鬆手、還在柄旁邊的，直接握回去
-        snug = chase && join < 0.5 && !lone && id !== 'up:MH_A1' // 剛鬆開、手還在柄邊：馬上扣回去，前臂才不會掃過柄尾
+        snug = chase && join < 0.5 && !lone && !/MH_A1|Slice/.test(id) // 剛鬆開、手還在柄邊：馬上扣回去，前臂才不會掃過柄尾
         way = null
         if (chase) {
           fade = rush ? DASH : /^up:(Sword_Block|Hit)/.test(id) && /^(up:MH_RUN|pivot|sling)$/.test(old) ? 0.22 : swing(id) && /^(up:MH_RUN|pivot|sling|lift|alt)/.test(old) ? budget(id) : catchUp(old, id) // 從肩上、右後出招要轉得多，把命中前的時間用滿

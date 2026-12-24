@@ -23,7 +23,7 @@ function actor() {
   const hero = new T.Group(), root = new T.Group(), B = {}; hero.add(root); names.forEach((n) => (B[n] = new T.Bone())); names.forEach((n, i) => (B[parent[i]] || root).add(B[n]))
   const objs = info.gear.map(() => new T.Group()); objs.forEach((o) => B.Spine2.add(o)); if (info.show) objs[0].add(bowstring(T))
   if (info.gear[1] === 'shield') { const s = new T.Group(); s.name = 'shieldStrap'; objs[1].add(s) }
-  const play = playback(T, { ...info, ...(process.env.NODETOUR ? { detour: null } : {}), ...(process.env.NOBACK ? { back: null } : {}), ...scout, data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)])
+  const play = playback(T, { ...info, ...(process.env.NODETOUR ? { detour: null } : {}), ...(process.env.DET ? { detour: { ...info.detour, ...JSON.parse(process.env.DET) } } : {}), ...(process.env.NOBACK ? { back: null } : {}), ...scout, data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)])
   let layers = []
   return (n, from, up = 1) => {
     if (layers.at(-1)?.n !== n) { layers.forEach((l) => (l.out = true)); layers.push({ n, t: from * D.clips[clip(n)].dur, w: layers.length ? 0 : 1, fd: LOOP.test(n) && !/Block/.test(n) ? 0.13 : 0.08 }) }
