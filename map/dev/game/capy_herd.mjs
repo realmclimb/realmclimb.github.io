@@ -10,7 +10,10 @@ const point = (a, h, d) => ({ X: a.X + Math.sin(h) * d, Y: a.Y + Math.cos(h) * d
 const eps = 1e-7
 export function capyHerd(world, random = Math.random) {
   const members = []
-  let cooldown = 0
+  let cooldown = 0,
+    inside = false,
+    alertGap = 0,
+    launchGap = 0
   function add(m) {
     const a = {
       m,
@@ -200,8 +203,10 @@ export function capyHerd(world, random = Math.random) {
       return
     }
     if (a.phase === 'delay') {
-      if (a.t + eps >= a.delay) phase(a, 'alert')
-      else if (a.goal) {
+      if (a.t + eps >= a.delay && alertGap <= eps) {
+        phase(a, 'alert')
+        alertGap = 0.1
+      } else if (a.goal) {
         const d = dist(m, a.goal)
         if (d > 0.2) move(m, m.head, Math.min(m.v * dt, d), dt)
       }
@@ -219,6 +224,9 @@ export function capyHerd(world, random = Math.random) {
         back(a)
         return
       }
+      // 硬直或橋邊轉向可能讓兩隻同時準備好，仍要錯開起跑。
+      if (!fight && launchGap > eps) return
+      if (!fight) launchGap = 0.1
       a.mv = fight ? bite : charge
       a.limit = fight ? 0 : reach(m, m.head)
       a.traveled = 0
@@ -251,8 +259,12 @@ export function capyHerd(world, random = Math.random) {
   function step(dt, player) {
     if (!(dt > 0)) return
     cooldown -= dt
+    alertGap -= dt
+    launchGap -= dt
     let hurt = false,
-      close = false
+      close = false,
+      pressed = false,
+      within = false
     const group = []
     for (const a of members) {
       const { m } = a,
@@ -266,10 +278,20 @@ export function capyHerd(world, random = Math.random) {
         }
         continue
       }
-      if (player && dist(m, player) < 5) close = true
+      if (player) {
+        const d = dist(m, player)
+        if (d < 5) close = true
+        if (d < 6) within = true
+        if (d < 1.15) pressed = true
+      }
       if (['rest', 'walk', 'return'].includes(a.phase)) group.push(a)
     }
-    if (player && (hurt || (close && cooldown <= 0)) && group.length) alarm(group, player, dt)
+    // 玩家站在河灘上不動不會讓回巢者循環受驚。離開後再進入、貼身或受擊才重啟。
+    if (!within) inside = false
+    if (player && (hurt || ((pressed || (close && !inside)) && cooldown <= 0)) && group.length) {
+      alarm(group, player, dt)
+      inside = close
+    }
 
     for (const a of members) {
       const { m } = a
