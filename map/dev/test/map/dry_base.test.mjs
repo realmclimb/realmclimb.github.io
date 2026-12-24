@@ -164,12 +164,13 @@ test('塔基與旱牆共用材質，缺材質或缺一級都保留原盒',async(
  }
 })
 
-test('西門五段共用圖集，分段連續換級，缺件或降檔保留原近模',async()=>{
- const code=html.slice(html.indexOf('function westDetail('),html.indexOf('async function dryModels('))
- const raw={},g={attributes:{uv:{},color:{}},index:{}}
- const at={x:-116.4,y:6.3,z:336},far={x:-140,y:6.3,z:335}
+test('分段換級不裁像素，沿路往返平滑，兩面共用貼圖，降檔或載入失敗保留近模',async()=>{
+ const code=html.slice(html.indexOf('const dryHD='),html.indexOf('async function dryModels('))
+ assert.doesNotMatch(code,/discard|gl_FragCoord/)
+ const raw={},g={attributes:{uv:{},color:{}},index:{count:3000}}
+ const at={x:-116.4,y:5,z:550-212.625},far={...at,x:-145}
  let now=0
- const THREE={Mesh:class{constructor(g,m){this.geometry=g;this.material=m}},TextureLoader:class{async loadAsync(url){return {url}}}}
+ const THREE={Mesh:class{constructor(g,m){this.geometry=g;this.material=m;this.position={}}},TextureLoader:class{async loadAsync(url){return {url}}}}
  const renderer={capabilities:{getMaxAnisotropy:()=>8}}
  for(const missing of [false,true]){
   const children=[]
@@ -177,45 +178,40 @@ test('西門五段共用圖集，分段連續換級，缺件或降檔保留原�
   let count=0
   async function loadGLB(){
    count++
-   return {scene:{getObjectByName:n=>missing&&n==='Detail4'?null:{geometry:g}}}
+   return {scene:{getObjectByName:n=>missing&&n==='Detail9'?null:{geometry:g}}}
   }
-  const tick=Function('THREE','renderer','loadGLB','console','performance',code+';return westDetail')(THREE,renderer,loadGLB,{warn(){}},{now:()=>now})(near)
+  const tick=Function('THREE','renderer','loadGLB','console','performance',code+';return dryDetail')(THREE,renderer,loadGLB,{warn(){}},{now:()=>now})(near,'West',dryRuns.West[0],true,0)
   for(const q of ['low','mid','high'])tick(q,at)
   tick('extreme',far)
   assert.equal(count,0)
   tick('ultra',at);tick('extreme',at)
   assert.equal(near.geometry,raw)
   await new Promise(resolve=>setImmediate(resolve))
-  assert.equal(children.length,missing?0:10)
+  assert.equal(children.length,missing?0:20)
   for(const q of ['ultra','extreme']){
-   now+=120;tick(q,at)
+   now+=150;tick(q,at)
    assert.equal(near.geometry,missing?raw:g)
    if(!missing){
     const [base,detail]=children
-    assert.ok(base.visible&&detail.visible)
+    assert.ok(base.visible&&detail.visible&&base.position.x>0)
     assert.match(detail.material.normalMap.url,/DryWestHD_n[.]jpg/)
     assert.equal(detail.material.normalMap.flipY,false)
-    const shader={uniforms:{},fragmentShader:'#include <clipping_planes_fragment>'}
-    detail.material.onBeforeCompile(shader)
-    const mix=shader.uniforms.westMix
-    assert.equal(mix.value,.5)
-    base.material.onBeforeCompile(shader)
-    assert.equal(shader.uniforms.westMix,mix)
+    assert.equal(detail.material.opacity,.5)
+    assert.ok(detail.material.transparent&&detail.material.depthWrite)
     assert.equal(new Set(children.filter((_,i)=>i%2).map(m=>m.material.map)).size,1)
-    now+=240;tick(q,at)
-    assert.ok(!base.visible&&detail.visible&&children[8].visible&&!children[9].visible)
-    // 遠景整面在過渡帶內時，最多五對同時繪製。往回走五段全為高模。
-    now+=300;tick(q,{x:-127,y:7.5,z:326.55})
-    assert.ok(children.every(m=>m.visible))
-    now+=300;tick(q,{x:-120,y:6,z:326.55})
-    assert.ok(children.every((m,i)=>m.visible===!!(i%2)))
-    const edge={x:-128.85,y:5.34,z:326.5416666667+65/6}
-    now+=240;tick(q,edge)
-    assert.ok(Math.abs(mix.value-.5)<1e-6)
-    for(const x of [-128.84,-128.86,-128.84]){
-     now+=16;tick(q,{...edge,x})
-     assert.ok(base.visible&&detail.visible&&Math.abs(mix.value-.5)<.004)
+    now+=300;tick(q,at)
+    assert.equal(detail.material.opacity,1)
+    const ramp=[]
+    for(const i of [...Array(121).keys(),...Array.from({length:121},(_,j)=>120-j)]){
+     now+=16;tick(q,{...at,x:-120.85-i*.05})
+     const t=detail.material.opacity
+     assert.ok(Math.abs(t-(ramp.at(-1)??1))<.016)
+     ramp.push(t)
     }
+    assert.equal(ramp[120],0)
+    assert.deepEqual(ramp,ramp.slice().reverse())
+    now+=300;tick(q,{...at,x:-104})
+    assert.ok(!detail.visible&&children[11].visible)
    }
    now+=300;tick(q,far)
    assert.equal(near.geometry,raw)

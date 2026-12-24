@@ -8406,78 +8406,84 @@ function dryFoot(X,Y,length,wet){
   if(Math.abs(b)<.001&&Math.abs(k-Math.round(k))<.001&&k>-.5&&k<n-.5)return [wall,i,Math.round(k)]
  }
 }
-// 西門南側五段，內側與灰縫芯共用。載入完成前保留整面原近模。
-let westStrip=null;
-function westDetail(near){
- const original=near.geometry;
- let plain,parts,pending=false,retry=0,last=0;
- // 同一像素只保留一級，兩套不透明材質共用深度測試，避免透明排序與重影。
- function layer(geometry,source,mix,hd){
-  const mat=source.clone();
-  mat.onBeforeCompile=shader=>{
-   shader.uniforms.westMix=mix;
-   shader.fragmentShader='uniform float westMix;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
-    #include <clipping_planes_fragment>
-    float maskWest=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))));
-    if(maskWest ${hd?'>=':'<'} westMix) discard;
-   `)
-  };
-  mat.customProgramCacheKey=()=>hd?'west-detail':'west-base';
-  const mesh=new THREE.Mesh(geometry,mat);
-  mesh.visible=false;mesh.receiveShadow=true;
-  return mesh
+// 旱側近景共用唯一圖集，按牆面延後載入。缺任一段時保留整面原近模。
+const dryHD={West0:'West',West1:'West1'};
+const dryUpdates=[];
+let dryAtlas,detailFaces=0;
+function stoneAtlas(){
+ if(!dryAtlas){
+  const loader=new THREE.TextureLoader();
+  dryAtlas=Promise.all([
+   loader.loadAsync('m/DryWestHD.jpg?v=fbb449c1e6'),
+   loader.loadAsync('m/DryWestHD_n.jpg?v=7c31c60141')
+  ]).then(maps=>{
+   for(const t of maps){
+    t.flipY=false;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
+   }
+   return maps
+  }).catch(e=>{dryAtlas=null;throw e})
  }
+ return dryAtlas
+}
+function dryDetail(near,file,[x,y,n,length],vertical,group){
+ const original=near.geometry,axis=vertical?'x':'z',sign=vertical?1:-1;
+ const limit=file==='West'?15:12;
+ let parts,core,pending=false,retry=0,last=0;
  async function load(){
   pending=true;
   try{
-   const {scene:root}=await loadGLB('m/DryWestHD.json');
+   const [{scene:root},[tex,normal]]=await Promise.all([loadGLB('m/Dry'+file+'HD.json'),stoneAtlas()]);
    function geometry(name){
     const g=root.getObjectByName(name)?.geometry;
-    if(!g?.attributes.uv||!g.attributes.color||!g.index)throw Error('缺少西門網格 '+name);
+    if(!g?.attributes.uv||!g.attributes.color||!g.index)throw Error('缺少石基網格 '+name);
     return g
    }
-   const rest=geometry('Strip0L0');
-   const pairs=Array.from({length:5},(_,i)=>[geometry('Base'+i),geometry('Detail'+i)]);
-   const mat=near.material.clone();
-   const loader=new THREE.TextureLoader();
-   const [tex,normal]=await Promise.all([
-    loader.loadAsync('m/DryWestHD.jpg?v=fbb449c1e6'),
-    loader.loadAsync('m/DryWestHD_n.jpg?v=7c31c60141')
-   ]);
-   tex.flipY=normal.flipY=false;tex.encoding=mat.map.encoding;
-   tex.anisotropy=normal.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-   mat.map=tex;mat.normalMap=normal;mat.normalScale.set(.72,.72);
-   const ready=pairs.map(([lo,hi],i)=>{
-    const mix={value:0},base=layer(lo,near.material,mix,false),detail=layer(hi,mat,mix,true);
-    base.name='WestBase'+i;detail.name='WestDetail'+i;
-    return {mix,base,detail}
+   core=geometry('Strip'+group+'L0');
+   tex.encoding=near.material.map.encoding;
+   const ready=Array.from({length:2*n},(_,i)=>{
+    const base=new THREE.Mesh(geometry('Base'+i),near.material);
+    const mat=near.material.clone();
+    mat.map=tex;mat.normalMap=normal;mat.normalScale.set(.72,.72);
+    mat.transparent=true;mat.depthWrite=true;mat.opacity=0;
+    const detail=new THREE.Mesh(geometry('Detail'+i),mat);
+    detail.renderOrder=-2;
+    base.name=file+'Base'+i;detail.name=file+'Detail'+i;
+    base.visible=detail.visible=false;
+    base.castShadow=base.receiveShadow=detail.receiveShadow=true;
+    return {base,detail,faces:detail.geometry.index.count/3,side:i<n?-1:1,along:(i%n-(n-1)/2)*length}
    });
    for(const {base,detail} of ready)near.add(base,detail);
-   plain=rest;parts=ready;last=performance.now()
-  }catch(e){retry=performance.now()+30000;console.warn('保留西門原石基',e.message)}
+   parts=ready;last=performance.now()
+  }catch(e){retry=performance.now()+30000;console.warn('保留原石基',file,e.message)}
   finally{pending=false}
  }
+ const smooth=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)};
  return (q,c)=>{
   const enabled=q==='ultra'||q==='extreme',now=performance.now();
-  const dx2=(c.x+111.35)**2+(c.y-5.34)**2,dz=c.z-326.5416666667;
-  const distance=i=>Math.sqrt(dx2+(dz+(i-2)*65/12)**2);
+  const dx=c.x+600-x,dy=550-c.z-y,along=vertical?dy:dx,cross=vertical?dx:dy;
   if(!parts){
-   if(enabled&&!pending&&now>=retry&&dx2+Math.max(0,Math.abs(dz)-65/6)**2<24**2)load();
+   if(enabled&&!pending&&now>=retry&&Math.hypot(cross,Math.max(0,Math.abs(along)-n*length/2),c.y-5)<limit+8)load();
    return
   }
-  // 距離帶內連續過渡，載入晚到時也漸入。降至高檔立即恢復未拆分的原模型。
-  const step=Math.min(1,(now-last)/240);last=now;
+  // 不使用逐像素裁切。舊磚隨新面漸入退到灰縫芯後，避免兩層共面。
+  // 以連續距離控制來回，限速只處理資產晚到及瞬移。陰影由原磚單獨投射。
+  const step=Math.min(1,(now-last)/300);last=now;
   let active=false;
-  for(let i=0;i<parts.length;i++){
-   const {mix,base,detail}=parts[i],t=Math.max(0,Math.min(1,(20-distance(i))/5));
-   const target=t*t*(3-2*t);
-   mix.value=enabled?Math.max(mix.value-step,Math.min(mix.value+step,target)):0;
-   detail.visible=mix.value>0;
-   detail.castShadow=mix.value>=.5;base.castShadow=!detail.castShadow;
+  for(const {base,detail,faces,side,along:offset} of parts){
+   const dist=Math.hypot(cross-side*1.35,along-offset,c.y-5);
+   const target=smooth((limit-dist)/5)*smooth((side*cross-.15)/1.05);
+   const old=detail.material.opacity;
+   let t=enabled?Math.max(old-step,Math.min(old+step,target)):0;
+   // 所有牆與塔的原近模另預留五萬面。只在零權重時排隊，不截斷已可見的面。
+   if(t>0&&!old&&detailFaces+faces>100000)t=0;
+   if(!!old!==!!t)detailFaces+=t?faces:-faces;
+   detail.material.opacity=t;
+   detail.visible=t>0;
+   base.position[axis]=-sign*side*.17*t;
    active||=detail.visible
   }
-  near.geometry=active?plain:original;
-  for(const {mix,base} of parts)base.visible=active&&mix.value<1
+  near.geometry=active?core:original;
+  for(const {base} of parts)base.visible=active
  }
 }
 async function dryModels(parts,wallMat){
@@ -8503,7 +8509,8 @@ async function dryModels(parts,wallMat){
    });
    for(const {lod,old} of ready){
     scene.add(lod);
-    if(lod.name==='DryWest0')westStrip=westDetail(lod.levels[0].object);
+    const key=lod.name.slice(3),file=dryHD[key],i=Number(key.slice(-1));
+    if(file)dryUpdates.push(dryDetail(lod.levels[0].object,file,runs[i],wall==='West'||wall==='East',i));
     for(const m of old.values())scene.remove(m)
    }
   }catch(e){console.warn('保留旱側牆基',wall,e.message)}
@@ -8540,7 +8547,7 @@ async function wallModels(){try{
 /* 12-15 效能稽核（Astra T16 P0）：城牆、塔樓、橋、碼頭的實例原本不管鏡頭朝向全部送出（廣場 91 段城牆有 68 段在畫外）。
    現在每段只在「主鏡頭看得到」或「會投影到主角附近的陰影範圍」時才送；鏡頭轉向或移動才重排，避免每格重算。外觀不變。 */
 const WLD2=new THREE.Vector3(),WLF=new THREE.Frustum(),WLM=new THREE.Matrix4(),WLT=new THREE.Matrix4(),WLS=new THREE.Sphere(),WLD=new THREE.Vector3(),WLX=new THREE.Vector3(),WLY=new THREE.Vector3(),WLV=new THREE.Vector3(),WLUP=new THREE.Vector3(0,1,0),WLC=[0,0,0];
-function wallLOD(force,installingQuay=false){gateEndLOD();westStrip?.(QN,camera.position);const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
+function wallLOD(force,installingQuay=false){gateEndLOD();for(const tick of dryUpdates)tick(QN,camera.position);const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
  for(const W of[...(WALLM?WALLM.groups:[]),TOWERM,...BRM]){if(!W)continue;if(W.quay&&!installingQuay)quayStream(W,CX,CY,c.y,QN);const L=W.last;if(!force&&L&&Math.hypot(CX-L[0],CY-L[1])<2&&WLD.x*L[2]+WLD.y*L[3]+WLD.z*L[4]>.9985&&Math.abs(sun.target.position.x-L[5])+Math.abs(sun.target.position.z-L[6])<2&&camera.projectionMatrix.elements[0]===L[7]&&camera.projectionMatrix.elements[5]===L[8])continue;   /* 視窗改大小、轉向手機時投影會變（Codex #49） */
   if(!W.last)W.last=[0,0,0,0,0,0,0,0,0];W.last[7]=camera.projectionMatrix.elements[0];W.last[8]=camera.projectionMatrix.elements[5];W.last[0]=CX;W.last[1]=CY;W.last[2]=WLD.x;W.last[3]=WLD.y;W.last[4]=WLD.z;W.last[5]=sun.target.position.x;W.last[6]=sun.target.position.z;
   if(!fr){fr=true;camera.updateMatrixWorld();WLF.setFromProjectionMatrix(WLM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -11551,7 +11558,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=191de2af50')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=9153d848b2')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress

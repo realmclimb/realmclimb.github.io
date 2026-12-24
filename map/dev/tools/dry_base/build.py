@@ -4,12 +4,13 @@ from pathlib import Path
 here=Path(__file__).resolve().parent
 data=json.loads((here/'ground.json').read_text())
 side=sys.argv[-1]
-sample=side=='WestHD'
+sample=side.endswith('HD')
 if sample:
+    side,chosen=side[:-2].rstrip('1'),int(side.endswith('1HD'))
     sys.dont_write_bytecode=True
     sys.path.insert(0,str(here))
     import west_detail
-    side='West'
+
 groups={'West':[(14,19),(12,14)],'South':[(0,2),(2,4)],'East':[(4,11)],'North':[(11,12)]}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -52,9 +53,9 @@ def core(bottom):
     face([k+3,k+2,k+1,k])
 
 def brick(a,b,top,s,seed,tile):
-    if sample and s<0 and part is None:
+    if sample and part is None:
         slot=int(((a+b)/2+width/2)/run[0][2])
-        selected[slot].append((a,b,top,seed,tile))
+        selected[slot+(s>0)*len(run)].append((a,b,top,seed,tile))
         return
     r=random.Random(seed)
     tone=r.uniform(.68,.94)
@@ -96,14 +97,14 @@ def brick(a,b,top,s,seed,tile):
         face(tri if s<0 else tri[::-1])
 
 for group,(first,end) in enumerate(groups[side]):
-    if sample and group:break
+    if sample and group!=chosen:continue
     vertical=data[first][3]
     run=sorted(data[first:end],key=lambda e:e[int(vertical)])
     width=sum(e[2] for e in run)
     base=min(min(g) for e in run for g in e[4:])-6.11
     # 同一排先切整磚，再成對輸出原磚與高模，避免分段換級切過磚面。
-    selected=[[] for _ in run]
-    jobs=[(0,None)]+[(level,k) for k in range(len(run)) for level in (0,-1)]
+    selected=[[] for _ in range(2*len(run))]
+    jobs=[(0,None)]+[(level,k) for k in range(len(selected)) for level in (0,-1)]
     for lod,part in (jobs if sample else [(level,None) for level in range(3)]):
         verts,faces,tex,colors=[],[],[],[]
         if part is None:core(base-.6)
@@ -121,15 +122,29 @@ for group,(first,end) in enumerate(groups[side]):
                     brick(a,b,top,s,rng.randrange(1<<30),(j*5+row*7+first+3*s)%16)
         name='Strip%dL%d'%(group,lod)
         if part is not None:
+            n=len(run)
+            sign=-1 if part<n else 1
             if lod==0:
                 name='Base%d'%part
                 for a,b,top,seed,tile in selected[part]:
-                    brick(a,b,top,-1,seed,tile)
+                    brick(a,b,top,sign,seed,tile)
             else:
                 name='Detail%d'%part
+                length=run[0][2]
+                center=tuple(sum(e[j] for e in run)/n for j in (0,1))
+                surface=west_detail.wall_surface(center,vertical,sign)
+                compact=not (first==14 and sign<0)
+                def emit(x,y,z,uv,rgb):return add(x,-sign*y,z,uv,rgb)
+                def polygon(ids):face(ids if sign<0 else ids[::-1])
+                def height_at(x,_):return ground(x,sign)
+                def color_at(x,z,_,v):return tint(x,z,sign,v)
                 for index,block in enumerate(selected[part]):
-                    west_detail.block(index,*block,add,face,ground,tint,part)
-                west_detail.foot(add,face,west_detail.uv,ground,part)
+                    west_detail.block(index,*block,emit,polygon,height_at,color_at,part,length,n,compact)
+                # 西門兩塔內不堆碎石。每個底圈都在最終世界座標取地表。
+                def hidden(x):
+                    return side=='West' and any(abs(center[1]+x-y)<3.9 for y in (233,257))
+                west_detail.foot(emit,polygon,west_detail.uv,surface,part%n,length,n,compact,hidden,
+                                 first*73+part if compact else 714)
         mesh=bpy.data.meshes.new(name)
         mesh.from_pydata(verts,[],faces)
         layer=mesh.uv_layers.new()

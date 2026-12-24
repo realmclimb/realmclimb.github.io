@@ -1,6 +1,8 @@
-"""西門南側五段。四塊獨立高模烘焙面，與原牆共用外段接縫。"""
+"""旱側牆基與塔基。四塊獨立高模烘焙面，與原牆共用外段接縫。"""
 from math import sin,cos,tau,sqrt
 from random import Random
+from pathlib import Path
+import json
 
 
 def uv(tile,u,v):
@@ -12,14 +14,15 @@ patterns=((2,1,3,0),(1,3,0,2),(3,2,0,1),(0,1,2,3),(2,0,3,1))
 tones=(.62,.39,.78,.50,.72,.55,.36,.79,.45,.69,.48,.67)
 
 
-def joint(x,z):
+def joint(x,z,length=65/12,count=5):
     # 起伏收在每段內部，外側半磚接回原高程。
-    offset=(x+65/24)%(65/12)
-    taper=min(1,max(0,(min(offset,65/12-offset)-.94)/.61))
+    offset=(x+length*count/2)%length
+    taper=min(1,max(0,(min(offset,length-offset)-.94)/.61))
     return z+(.011*sin(3.3*x)+.005*cos(7*x)+.003*sin(17*x))*taper
 
 
-def block(index,a,b,top,seed,original_tile,add,face,ground,tint,part):
+def block(index,a,b,top,seed,original_tile,add,face,ground,tint,part,length=65/12,count=5,compact=False):
+    part%=len(patterns)
     k=(index+part*5+7)%len(tones)
     tile=patterns[part][(index+round((.092-top)/.59))%4]
     r=Random(seed)
@@ -41,6 +44,11 @@ def block(index,a,b,top,seed,original_tile,add,face,ground,tint,part):
     xs=[0,.012,.033,.063]+[i/19 for i in range(2,18) if abs(i/19-crack)>.062]+[.937,.967,.988,1]
     xs=sorted(xs+[crack-.012,crack-.003,crack,crack+.004,crack+.012])
     ys=[0,.026,.065,.113,.18,.26,.34,.43,.52,.6,.68,.76,.84,.90,.95,.978,1]
+    # 高牆用較疏的腹面格點，保留圓角、裂線和上緣筆觸的控制列。
+    if compact:
+        xs=sorted([0,.023,.062,.131,.869,.938,.977,1,crack-.01,crack,crack+.011]+
+                  [u for u in (.31,.51,.71) if abs(u-crack)>.08])
+        ys=[0,.033,.09,.19,.40,.62,.81,.90,.944,.972,1]
     bounds=[]
     old=None
     for j,v in enumerate(ys):
@@ -72,7 +80,7 @@ def block(index,a,b,top,seed,original_tile,add,face,ground,tint,part):
                 loss=max(0,.147-distance+.031*sin(u*43+v*19))
                 z+=loss*(.76 if index%2 else -.76)
                 x+=loss*.36
-            z=joint(x,z)
+            z=joint(x,z,length,count)
             if top>0:z+=.14*max(0,v-.5)
             relief=.004*sin(13*x+3*z)+.003*cos(21*z-6*x)+r.uniform(-.0018,.0018)
             if edge>.07 and delta>.035:
@@ -110,13 +118,13 @@ def block(index,a,b,top,seed,original_tile,add,face,ground,tint,part):
     print('磚',index+1,'紋素/公尺',int(density))
     # 砂漿退至倒角後方，碎砂粒只在露出的橫縫和豎縫生成。
     for vertical in (False,True):
-        n=21 if vertical else 42
+        n=(5 if vertical else 10) if compact else (21 if vertical else 42)
         prev=None
         for i in range(n+1):
             f=i/n
             x=a if vertical else a+width*f
             h=top-.607*(1-f) if vertical else top-.598
-            h=joint(x,h)
+            h=joint(x,h,length,count)
             d=1.227+r.uniform(-.011,.012)
             pair=[]
             for sign in [-1,1]:
@@ -126,7 +134,7 @@ def block(index,a,b,top,seed,original_tile,add,face,ground,tint,part):
                 ids=prev+pair[::-1]
                 face(ids if vertical else ids[::-1])
             prev=pair
-            if h-ground(x,-1)>.01 and h<-.1 and r.random()<.55:
+            if h-ground(x,-1)>.01 and h<-.1 and r.random()<(.26 if compact else .55):
                 for _ in range(r.randint(1,4)):
                     u=x+r.uniform(-.022,.022)
                     z=h+r.uniform(-.021,.021)
@@ -134,7 +142,7 @@ def block(index,a,b,top,seed,original_tile,add,face,ground,tint,part):
                     pebble(add,face,uv,r,u,d+.006,z,r.uniform(.005,.015),(t,t,t),5)
 
 
-def pebble(add,face,uv,r,x,d,z,size,rgb,n=6):
+def pebble(add,face,uv,r,x,d,z,size,rgb,n=6,surface=None):
     # 鋪石、砂粒與葉團共用不規則輪廓，變化腰線與頂色。
     phase=r.random()*tau
     wide=r.uniform(.68,1.12)
@@ -176,60 +184,65 @@ def pebble(add,face,uv,r,x,d,z,size,rgb,n=6):
     face(ring)
     face(rings[0][::-1])
 
-# 正式地表格點，起點 (487.5, 207.5)，間距 2.5 m。
-def surface(x,d):
-    i=(2.5-d)/2.5
-    f=(x+223.4583333333-207.5)/2.5
-    k=int(f)
-    j=f-k
-    a,b=[1.51079,2.20225,2.94131,3.67305,4.35487,4.95087,5.42265,5.72162,5.80585,5.82571,5.81784,5.77277,5.69012,5.57975][k:k+2]
-    c,e=[2.55668,3.33977,4.09841,4.78057,5.33750,5.72114,5.88150,5.89785,5.90827,5.90681,5.88839,5.85083,5.79591,5.72969][k:k+2]
-    h=a*(1-i-j)+c*i+b*j if i+j<=1 else e*(i+j-1)+c*(1-j)+b*(1-i)
-    return h-6.11
+# 客戶端 gridH 整格頂點，沿 soleGround 使用的對角線內插。
+grid={(i,j):h for i,j,h in json.loads(Path(__file__).with_name('detail_ground.json').read_text())}
+
+def terrain(x,y):
+    i,j=int(x/2.5),int(y/2.5)
+    u,v=x/2.5-i,y/2.5-j
+    a,b,c,d=(grid[k] for k in [(i,j),(i+1,j),(i,j+1),(i+1,j+1)])
+    return (a*(1-u-v)+b*u+c*v if u+v<=1 else d*(u+v-1)+b*(1-v)+c*(1-u))-6.11
 
 
-def foot(add,face,uv,ground,part):
-    r=Random(714+part)
-    count=(21,24,17,14,12)[part]
+def wall_surface(center,vertical,sign):
+    x,y=center
+    return lambda t,d:terrain(x+sign*d,y+t) if vertical else terrain(x+t,y+sign*d)
+
+
+def foot(add,face,uv,surface,part,length=65/12,parts=5,compact=False,skip=None,seed=714):
+    r=Random(seed+part)
+    count=9 if compact else (21,24,17,14,12)[part]
+    def stone(*args):
+        pebble(*args,surface=surface)
     for index in range(count):
-        x=(part-2.5+(index+.5)/count)*65/12+r.uniform(-.073,.073)
-        # 塔身遮住的區域不再堆石，南端勿跨入岸牆。
-        if x+223.4583333333>229.1 or x+223.4583333333<210.32:continue
+        x=(part-parts/2+(index+.5)/count)*length+r.uniform(-.073,.073)
+        if abs(x)>parts*length/2-.34 or skip and skip(x):continue
+        if surface(x,1.42)<-6.11:continue
         # 半埋的基腳碎石從掌大到膝下，留間隙給草和苔團。
         if index%5!=2:
             size=r.uniform(.12,.213) if index%4 else r.uniform(.235,.312)
             d=1.46+r.uniform(-.04,.14)
             h=surface(x,d)
             v=r.uniform(.52,.89)
-            pebble(add,face,uv,r,x,d,h-.09*size,size,(v*.74,v*.69,v*.57),8)
-            for _ in range(3):
+            stone(add,face,uv,r,x,d,h-.09*size,size,(v*.74,v*.69,v*.57),8)
+            for _ in range(1 if compact else 3):
                 t=x+r.uniform(-.13,.13)
                 front=d+size*.67
-                pebble(add,face,uv,r,t,front,surface(t,front),r.uniform(.05,.089),(.21,.47,.052),6)
-        for k in range(6):
+                stone(add,face,uv,r,t,front,surface(t,front),r.uniform(.05,.089),(.21,.47,.052),6)
+        for k in range(2 if compact else 6):
             t=x+r.uniform(-.13,.13)
             d=r.uniform(1.31,1.65)
             h=surface(t,d)
             s=r.uniform(.052,.127)
-            pebble(add,face,uv,r,t,d,h-.01,s,(.17,.36,.043) if k%3 else (.26,.46,.06))
-        for k in range(4):
+            stone(add,face,uv,r,t,d,h-.01,s,(.17,.36,.043) if k%3 else (.26,.46,.06))
+        for k in range(1 if compact else 4):
             t=x+r.uniform(-.2,.2)
             d=r.uniform(1.42,1.77)
             size=r.uniform(.022,.073) if k else r.uniform(.087,.128)
             light=r.uniform(.57,.9)
-            pebble(add,face,uv,r,t,d,surface(t,d)-.014,size,(light,light*.95,light*.89))
+            stone(add,face,uv,r,t,d,surface(t,d)-.014,size,(light,light*.95,light*.89))
         # 短葉根部扎入土層，沿牆疏密交替。
-        for k in range(5):
+        for k in range(2 if compact else 5):
             t=x+r.uniform(-.08,.08)
             d=r.uniform(1.39,1.54)
             h=surface(t,d)-.044
             tilt=r.uniform(-.086,.086)
-            length=r.uniform(.119,.223)
+            leaf=r.uniform(.119,.223)
             v=[]
             for f,width,c in [(0,.012,(.09,.18,.013)),(.63,.008,(.35,.79,.07)),(1,0,(.73,.99,.11))]:
                 for sign in ([-1,1] if width else [0]):
                     a=t+tilt*f*f+width*sign
-                    z=h+length*f if f else surface(a,d)-.044
+                    z=h+leaf*f if f else surface(a,d)-.044
                     v.append(add(a,-d-.046*f*f,z,uv(0,.5,.44+f*.13),c))
             for ids in ([v[0],v[1],v[3],v[2]],[v[2],v[3],v[4]]):
                 face(ids)

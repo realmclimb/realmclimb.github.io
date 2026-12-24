@@ -21,10 +21,11 @@ class WestDetail(unittest.TestCase):
                         self.assertAlmostEqual(west.joint(x,z),z,places=5)
 
     def test_surface(self):
-        for run in json.loads((tools / 'ground.json').read_text())[14:19]:
-            for i,h in enumerate(run[4]):
-                x=run[1]+run[2]*(i/24-.5)-223.4583333333
-                self.assertLess(abs(west.surface(x,1.36)+6.11-h),.001)
+        for x,y,l,v,*samples in json.loads((tools / 'ground.json').read_text()):
+            for sign,heights in zip((-1,1),samples):
+                surface=west.wall_surface((x,y),v,sign)
+                for i,h in enumerate(heights):
+                    self.assertLess(abs(surface(l*(i/24-.5),1.36)+6.11-h),.001)
 
     def test_foot_contact(self):
         points, faces = [], []
@@ -33,18 +34,19 @@ class WestDetail(unittest.TestCase):
             points.append((x, -y, z))
             return len(points)-1
 
+        surface=west.wall_surface((490,223+11/24),True,-1)
         for part in range(5):
-            west.foot(add, faces.append, west.uv, None, part)
+            west.foot(add, faces.append, west.uv, surface, part)
         # 封底面反向繞行。包含邊及對角線中點，避免跨坡的石底只有中心碰地。
         bottoms = [f for f in faces if len(f)>4 and f[0]>f[-1]]
         self.assertGreater(len(bottoms), 0)
         for face in bottoms:
             for i in face:
                 x, d, z = points[i]
-                self.assertGreaterEqual(west.surface(x,d)-z, .03)
+                self.assertGreaterEqual(surface(x,d)-z, .03)
             for i,j in combinations(face,2):
                 x,d,z = [(a+b)/2 for a,b in zip(points[i],points[j])]
-                self.assertLess(z, west.surface(x,d))
+                self.assertLess(z, surface(x,d))
 
 
 if __name__ == '__main__':
