@@ -26,3 +26,7 @@ test('兩招手腕的尺偏、掌屈每一格都不超過 20 度，格數不變'
     R.forEach((r, i) => [[12, 1], [28, -1]].forEach(([o, side]) => { const a = wrist(new T.Quaternion().fromArray(r, o).normalize(), side); assert.ok(Math.max(...a.map(Math.abs)) <= 20, `${name} ${s} 第 ${i} 格 ${side > 0 ? '左' : '右'}手 ${a.map((v) => v.toFixed(1))}`) }))
   }
 })
+test('雙手持握的尺：崩山斬量得出雙手握柄，雙刀量不到', async () => {
+  const { grip } = await import('./two_hand.mjs'), g = await grip(skillRows('GS_CRAG', 'm'), 'm'), one = await grip(skillRows('TW_CROSS', 'm'), 'm')
+  assert.ok(g.held > 0.95, `雙手 ${g.held}`); assert.ok(one.held < 0.3, `雙刀 ${one.held}`)
+})

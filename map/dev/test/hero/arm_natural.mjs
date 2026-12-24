@@ -13,7 +13,7 @@ const Q = () => new T.Quaternion(), V = (x = 0, y = 0, z = 0) => new T.Vector3(x
 const base = { m: null, f: null }
 
 // 底模：靜止姿勢、手臂那一塊皮膚（權重與綁定位置）
-async function body(sex) {
+export async function body(sex) {
   if (base[sex]) return base[sex]
   const J = json(`cc/base_${sex}.json`), bin = readFileSync(at(`cc/base_${sex}.bin`)), box = { module: {}, WebAssembly, Uint8Array, Promise, console }
   vm.runInNewContext(readFileSync(at('cc/meshopt_decoder.js'), 'utf8') + ';this.D=MeshoptDecoder', box); await box.D.ready
