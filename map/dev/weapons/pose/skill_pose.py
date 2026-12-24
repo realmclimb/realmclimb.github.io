@@ -83,7 +83,7 @@ def body(A, C, t):
     return W
 
 
-FREE = {'φ': (-95, 185), 'a': (-60, 178), 'r': (-110, 115), 'p': (-95, 98), 'b': (2, 142), 'd': (-19.5, 37), 'e': (-19.5, 19.5)}
+FREE = {'φ': (-95, 185), 'a': (-60, 178), 'r': (-110, 115), 'p': (-95, 98), 'b': (2, 142), 'd': (-19.5, 19.5), 'e': (-19.5, 19.5)}
 
 
 def arm_path(A, Ws, goals, anchors, limit=None, jump=.9, seeds=()):
@@ -123,6 +123,33 @@ def anchor_ends(A, Ws, Q, dt, lead=.10, tail=.16):
             r[s] = unread(w, s, A.sex)
         out.append(r)
     return out
+
+
+class Native:
+    """原生 Meshy 揮劍片段的手臂：當求解的底（ref），也當「肘該朝哪、上臂能扭多少」的標準（penalty）。
+    資料：arm_natural.mjs dump 目錄（範圍）與 capture.py 的 clips（逐格骨架）"""
+    def __init__(self, A, src, clips):
+        d = json.loads(Path(f'{src}/native_{A.sex}.json').read_text()); L = np.array(d['list']); L = L[L[:, 6] >= 15]; self.at, self.dir = L[:, :3], L[:, 3:6]; self.range = d['range']; self.elbow = d['elbow']; self.A = A; self.bind = A.model.bind
+        with gzip.open(f'{clips}/clips{A.sex}.json.gz', 'rt') as f: c = json.load(f)
+        self.names = [ras.N(b) for b in c['bones']]; self.clips = c['clips']; self.axis = {k: hinge(A.sex, k, 0) for k in (1, -1)}; self.rest = {n + 'Arm': self.bind[n + 'Shoulder'][:3, :3].T @ self.bind[n + 'Arm'][:3, :3] for n in ('Left', 'Right')}
+    def frame(self, clip, t):
+        F = self.clips[clip]['frames']; x = np.clip(t / self.clips[clip]['dur'], 0, 1) * (len(F) - 1); i = min(len(F) - 2, int(x)); return [{b: ras.unit(ras.M4(m)) for b, m in zip(self.names, F[j])} for j in (i, i + 1)], x - i
+    def local(self, clip, t, s, of):
+        """片段 clip 的 t 秒，of 那隻手的四節局部旋轉，用在 s 這隻手（不同邊就左右鏡射）"""
+        (a, b), f = self.frame(clip, t); n = E.SIDE[of][0]; out = []
+        for up, dn in zip(('Spine2', n + 'Shoulder', n + 'Arm', n + 'ForeArm'), (n + 'Shoulder', n + 'Arm', n + 'ForeArm', n + 'Hand')):
+            x, y = [Rotation.from_matrix(w[up][:3, :3].T @ w[dn][:3, :3]) for w in (a, b)]; q = (x * Rotation.from_rotvec((x.inv() * y).as_rotvec() * f)).as_quat(); out.append(q * (1, -1, -1, 1) if of != s else q)
+        return out
+    def stance(self, s):
+        n = E.SIDE[s][0]; W = self.A.W0; return [Rotation.from_matrix(W[a][:3, :3].T @ W[b][:3, :3]).as_quat() for a, b in zip(('Spine2', n + 'Shoulder', n + 'Arm', n + 'ForeArm'), (n + 'Shoulder', n + 'Arm', n + 'ForeArm', n + 'Hand'))]
+    def penalty(self, W, H, s, slack=12):
+        """肘向離最像的原生姿勢太遠、上臂扭過頭、肩轉過頭 → 誤差（弧度）"""
+        n, k = E.SIDE[s]; S, e, w = W[n + 'Arm'][:3, 3], H[s + 'e'], H[s][:3, 3]; u, f = e - S, w - e; l1, l2 = np.linalg.norm(u), np.linalg.norm(f); u, f = u / l1, f / l2; h = np.cross(u, f); sb = np.linalg.norm(h)
+        if sb < .3: return np.zeros(4)
+        h /= sb; M = self.rest[n + 'Arm'].T @ W[n + 'Shoulder'][:3, :3].T @ basis(u, h, self.axis[k]); tr = M[0, 0] + M[1, 1] + M[2, 2]; tw = np.degrees(2 * np.arctan2(M[0, 2] - M[2, 0], 1 + tr)); tw = ((tw + 180) % 360 - 180) * k; turn = np.degrees(np.arccos(np.clip((tr - 1) / 2, -1, 1))); R = self.range
+        hand = w - S; d = nz(hand); el = nz((e - S) - d * ((e - S) @ d)); T = W['Spine2'][:3, :3]; m = np.array((k, 1, 1)); p = (T.T @ hand) * m / (l1 + l2); el = (T.T @ el) * m; gap = np.linalg.norm(self.at - p, axis=1); near = gap < .16; off = 0
+        if near.any(): off = max(0, np.degrees(np.arccos(np.clip((self.dir[near] @ el).max(), -1, 1))) - self.elbow * .55)
+        fade = min(1, (sb - .3) / .2); return np.radians(np.array((off, max(0, tw - R['上臂扭']['high'] + slack), max(0, R['上臂扭']['low'] + slack - tw), max(0, turn - R['肩轉']['high'] + slack)))) * fade
 
 
 def unread(W, s, sex):

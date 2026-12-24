@@ -9,33 +9,40 @@ def euler(d, e):
     R_ = np.column_stack((np.cross(-e, d), -e, d)); y, z, x = Rotation.from_matrix(R_).as_euler('YZX', degrees=True); return -x, z, y
 
 
+# 定格時兩臂的關節角度（求解的起點，省得卡在別的解）
+HOLD = {'m': [{'L': {'φ': -28, 'a': -45, 'r': 103, 'b': 53, 'p': -93, 'd': -18, 'e': 16}, 'R': {'φ': 0, 'a': 112, 'r': 93, 'b': 113, 'p': -87, 'd': 16, 'e': 15}}], 'f': [{'L': {'φ': -21, 'a': -41, 'r': 86, 'b': 57, 'p': -83, 'd': -10, 'e': -7}, 'R': {'φ': 16, 'a': 88, 'r': 92, 'b': 77, 'p': -90, 'd': 19, 'e': 19}}]}
+
+
 def crag(A):
     g0 = facing(A); m = A.sex == 'm'; out = 0 if m else .05; p0 = E.palm(A.W0['RightHand'], 'R'); H = A.W0['RightHand']; b = euler(H[:3, 2], H[:3, 1]); k = 1. if m else 1.03
     P = lambda x, y, z: np.array((x, y * k, z))
-    return dict(end=1.15, hit=.52, anchors=(0, .1, .21, .31, .4, .45, .467, .483, .5, .52, .56, .72, .85, .95, 1.15), keys={
-        'hip': [(0, (0, 0, 0)), (.11, (.0, -.035, -.02)), (.30, (.015, .05, -.09)), (.40, (.02, .065, -.10)), (.46, (.025, .01, .035)), (.50, (.02, -.07, .12)), (.53, (.01, -.14, .165)), (.58, (0, -.175, .185)), (.72, (0, -.165, .18)), (.93, (0, -.05, .07)), (1.15, (0, 0, 0))],
-        'hipRot': [(0, (0, 0, 0)), (.10, (-6, 4, 0)), (.30, (-28, -7, -4)), (.39, (-34, -9, -5)), (.47, (2, -4, -3)), (.505, (22, 4, 0)), (.535, (28, 13, 0)), (.585, (30, 17, 0)), (.72, (28, 16, 0)), (.93, (10, 6, 0)), (1.15, (0, 0, 0))],
-        'spine': [(0, (0, 0, 0)), (.12, (-4, 7, -5)), (.22, (-12, -2, -13)), (.31, (-28, -13, -16)), (.405, (-34, -18, -17)), (.45, (-20, -14, -18)), (.485, (0, -4, -15)), (.505, (7, 5, -9)), (.535, (14, 21, -2)), (.59, (17, 30, 0)), (.72, (16, 28, 0)), (.95, (5, 9, 0)), (1.15, (0, 0, 0))],
+    # 劈到底的定格（.555～.72）：手腕只能折 20 度，所以手臂要幾乎垂直往下壓，人深蹲、上身壓到劍上方，柄尾從右腿外側過。數字是整身一起搜出來的
+    Z = dict(hip=(0, -.223, .149), hr=(17, 18, 0), sp=(17, 43.5, 0), sR=(12.5, -2), sL=(12, 0), at=(-.237, .454, .344), sw=(-19.7, 4.7, 15.8)) if m else dict(hip=(.05, -.196, .131), hr=(15.6, 13, 0), sp=(8, 48, -3), sR=(24, -2), sL=(16, 0), at=(-.242, .465, .322), sw=(-19.6, 8, 7.2))
+    N = {k: np.array(v, float) for k, v in Z.items()}; near = lambda k, f, frm: N[k] * f + np.array(frm, float) * (1 - f)
+    return dict(end=1.15, hit=.52, seeds=HOLD[A.sex], anchors=(0, .1, .21, .31, .4, .45, .467, .483, .5, .52, .56, .72, .85, .95, 1.15), keys={
+        'hip': [(0, (0, 0, 0)), (.11, (.0, -.035, -.02)), (.30, (.015, .05, -.09)), (.40, (.02, .065, -.10)), (.455, (.025, .0, .03)), (.485, near('hip', .5, (.02, 0, .03))), (.515, near('hip', .86, (.02, 0, .08))), (.555, N['hip']), (.72, N['hip'] * (1, .97, 1)), (.84, near('hip', .52, (0, 0, .02))), (.96, near('hip', .16, (0, 0, .01))), (1.15, (0, 0, 0))],
+        'hipRot': [(0, (0, 0, 0)), (.10, (-6, 4, 0)), (.30, (-28, -7, -4)), (.39, (-34, -9, -5)), (.465, (0, -4, -3)), (.50, (16, 6, 0)), (.535, near('hr', .9, (24, 8, 0))), (.58, N['hr']), (.72, N['hr']), (.93, near('hr', .3, (3, 0, 0))), (1.15, (0, 0, 0))],
+        'spine': [(0, (0, 0, 0)), (.12, (-4, 7, -5)), (.22, (-12, -2, -13)), (.31, (-28, -13, -16)), (.405, (-34, -18, -17)), (.45, (-20, -12, -18)), (.48, (0, 4, -14)), (.505, near('sp', .7, (0, 6, -14))), (.535, near('sp', .94, (6, 10, -4))), (.58, N['sp']), (.72, N['sp'] * (1, .98, 1)), (.84, near('sp', .55, (0, 2, 0))), (.96, near('sp', .16, (0, 0, 0))), (1.15, (0, 0, 0))],
 'gaze': [(0, g0), (.12, (-14, -4, -5)), (.31, (-6, 2, -16)), (.41, (-4, 3, -17)), (.45, (-4, 0, -15)), (.50, (2, -8, -9)), (.545, (4, -22, -2)), (.61, (4, -32, 0)), (.74, (4, -30, 0)), (.95, (-12, -14, 0)), (1.15, g0)],
         'footL': [(0, (0, 0, 0)), (.16, (0, 0, 0)), (.32, (.01, .12, .0)), (.41, (.01, .14, .08)), (.465, (.019, .035, .226)), (.495, (.02, 0, .23)), (.74, (.02, 0, .23)), (.765, (.02, .02, .225)), (.85, (.01, .055, .11)), (.945, (0, .02, .004)), (.98, (0, 0, 0)), (1.15, (0, 0, 0))],
         'ballL': [(0, (0, 0)), (.18, (0, 0)), (.32, (0, 12)), (.44, (0, -10)), (.50, (0, 0)), (.72, (0, 0)), (.83, (0, 16)), (.97, (0, 0)), (1.15, (0, 0))],
         'ballR': [(0, (0, 0)), (.12, (0, 0)), (.32, (0, 13)), (.41, (0, 16)), (.52, (-30, 30)), (.58, (-34, 38)), (.72, (-34, 36)), (.97, (0, 0)), (1.15, (0, 0))],
-        'shrugR': [(0, (0, 0)), (.30, (-6, 20)), (.41, (-8, 24)), (.53, (14, -2)), (.72, (14, -2)), (1.15, (0, 0))],
-        'shrugL': [(0, (0, 0)), (.30, (20, 18)), (.41, (24, 22)), (.53, (10, 0)), (.72, (10, 0)), (1.15, (0, 0))],
-        'palm': {'soft': .007, 'keys': [(0, p0), (.10, p0 + (-.10, -.03 + out * .6, out * .8)), (.20, P(-.40, .98, .22)), (.30, P(-.42, 1.18, .17)), (.40, P(-.45, 1.21, .11)), (.435, P(-.43, 1.20, .20)), (.462, P(-.36, 1.02, .42)), (.485, P(-.27, .69, .52)), (.505, P(-.165, .405, .53 + out)), (.555, P(-.145, .38, .53 + out)), (.72, P(-.15, .41, .51 + out)), (.84, P(-.16, .60, .47)), (.95, P(-.13, .75, .38)), (1.15, p0)]},
-        'sword': {'soft': .005, 'keys': [(0, b), (.10, (b[0] + 6, b[1], b[2])), (.21, (80, 40, -20)), (.31, (112, 32, -8)), (.395, (131, 30, -4)), (.43, (124, 26, -2)), (.458, (88, 18, 2)), (.483, (32, 8, 5)), (.501, (-16.5, 0, 6)), (.555, (-16.5, 0, 6)), (.72, (-16, 0, 6)), (.85, (2, 6, 0)), (.98, (b[0] * .9, b[1] * .7, b[2] * .8)), (1.15, b)]},
+        'shrugR': [(0, (0, 0)), (.30, (-6, 20)), (.41, (-8, 24)), (.52, N['sR']), (.72, N['sR']), (1.15, (0, 0))],
+        'shrugL': [(0, (0, 0)), (.30, (20, 18)), (.41, (24, 22)), (.52, N['sL']), (.72, N['sL']), (1.15, (0, 0))],
+        'palm': {'soft': .007, 'keys': [(0, p0), (.10, p0 + (-.10, -.03 + out * .6, out * .8)), (.20, P(-.40, .98, .22)), (.30, P(-.42, 1.18, .17)), (.40, P(-.45, 1.21, .11)), (.435, P(-.43, 1.20, .20)), (.462, P(-.37, 1.0, .36)), (.485, near('at', .55, (-.34, .98, .46))), (.505, N['at'] + (0, .03, .02)), (.555, N['at']), (.72, N['at'] + (0, .01, 0)), (.84, near('at', .5, p0 + (-.05, -.04, .02))), (.96, p0 + (-.02, -.02, .01)), (1.15, p0)]},
+        'sword': {'soft': .005, 'keys': [(0, b), (.10, (b[0] + 6, b[1], b[2])), (.21, (80, 40, -20)), (.31, (112, 32, -8)), (.395, (131, 30, -4)), (.43, (124, 26, -2)), (.458, (88, 18, 4)), (.483, (30, 10, 10)), (.501, N['sw'] + (3, 0, 0)), (.555, N['sw']), (.72, N['sw'] + (.6, 0, 0)), (.85, near('sw', .3, (8, 12, -10))), (.98, (b[0] * .9, b[1] * .8, b[2] * .8)), (1.15, b)]},
     })
 
 
-def solve_gs(A, plan, dt=1 / 60, settle=1.):
+def solve_gs(A, plan, dt=1 / 60, N=None):
     C = Curves(plan['keys'], plan['end']); n = int(round(plan['end'] / dt)); Ws = [body(A, C, i * dt) for i in range(n + 1)]
     def goal(i, exact=1.):
         t = i * dt; W = Ws[i]; at = C('palm', t); d, e = blade(*C('sword', t)); field = E.Body(W, .0)
         def want(H):
             R_, L = H['R'], H['L']; pr, pl = E.palm(R_, 'R'), E.palm(L, 'L'); a = R_[:3, 2]; off = L[:3, 2] - a; slack = np.linalg.norm(off); line = pr + a * ROD[:, :1]
-            return np.concatenate(((pr - at) * 3, (a - d) * 2.4, (R_[:3, 1] - e) * .5, (pl - pr - a * GAP) * 10, off * max(0, 1 - .30 / max(slack, 1e-6)) * 2, field.push(line) * 5, field.push(np.array((H['Re'], H['Le'], R_[:3, 3], L[:3, 3]))) * 3))
+            return np.concatenate(((pr - at) * 3, (a - d) * 2.4, (R_[:3, 1] - e) * .5, (pl - pr - a * GAP) * 10, off * max(0, 1 - .30 / max(slack, 1e-6)) * 2, field.push(line) * 5, field.push(np.array((H['Re'], H['Le'], R_[:3, 3], L[:3, 3]))) * 3, N.penalty(W, H, 'R') * 1.1, N.penalty(W, H, 'L') * 1.1))
         return want
-    G = [goal(i) for i in range(n + 1)]; Q = arm_path(A, Ws, G, [round(t / dt) for t in plan['anchors']], jump=2.5); Q = settle_arms(A, Ws, G, Q); F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; err = []
+    G = [goal(i) for i in range(n + 1)]; Q = arm_path(A, Ws, G, [round(t / dt) for t in plan['anchors']], jump=2.5, seeds=plan.get('seeds', ())); Q = anchor_ends(A, Ws, settle_arms(A, Ws, G, Q, sigma=1.1), dt, lead=.05, tail=.08); F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; err = []
     for i, w in enumerate(F): t = i * dt; d, _ = blade(*C('sword', t)); pr = E.palm(w['RightHand'], 'R'); err.append((np.linalg.norm(pr - C('palm', t)), np.degrees(np.arccos(np.clip(w['RightHand'][:3, 2] @ d, -1, 1))), np.linalg.norm(E.palm(w['LeftHand'], 'L') - pr - w['RightHand'][:3, 2] * GAP)))
     return F, Q, np.array(err)
 
@@ -44,11 +51,16 @@ def sheet(A, F, times, views, out, cols, **kw):
     cells = [picture(A, F[min(len(F) - 1, round(t * 60))], v, text=f'{t:.2f} {v}', **kw) for v in views for t in times]; ras.grid(cells, cols).save(out, quality=88)
 
 
+def wrists(Q):
+    """兩手最大的尺偏、掌屈，和超過 20 度的格"""
+    v = np.array([[abs(q[s][k]) for s in 'LR' for k in 'de'] for q in Q]); return v.max(0).round(1), [i for i in range(len(v)) if v[i].max() > 20]
+
+
 if __name__ == '__main__':
-    src, out = sys.argv[1:3]; sexes = sys.argv[3] if len(sys.argv) > 3 else 'm'
+    src, out, clips = sys.argv[1:4]; sexes = sys.argv[4] if len(sys.argv) > 4 else 'm'
     for sex in sexes:
-        A = Actor(src, 'gs', sex); plan = crag(A); F, Q, err = solve_gs(A, plan); D = Depth(A); deep = [D(W) for W in F]
-        print(sex, '掌位誤差最大(m)', err[:, 0].max().round(3), '於', round(err[:, 0].argmax() / 60, 3), '劍向', err[:, 1].max().round(1), round(err[:, 1].argmax() / 60, 3), '左掌離柄', err[:, 2].max().round(3))
+        A = Actor(src, 'gs', sex); N = Native(A, src, clips); plan = crag(A); F, Q, err = solve_gs(A, plan, N=N); D = Depth(A); deep = [D(W) for W in F]
+        print(sex, '手腕最大（左尺偏 左掌屈 右尺偏 右掌屈）', *wrists(Q), '左掌離柄', err[:, 2].max().round(3), '劍尖最低', min((A.gear(W)['trial-sword'] @ (0, 0, 1.4, 1))[1] for W in F).round(3), '命中格劍尖', (A.gear(F[31])['trial-sword'] @ (0, 0, 1.4, 1))[:3].round(2))
         print({k: (float(a), float(b)) for k, (a, b) in report(A, F, 1 / 60).items()}); print('穿插', ' '.join(f'{i}:{round(v[0] * 1000)}{v[1]}' for i, d in enumerate(deep) for v in d.values()))
-        tip = [(A.gear(W)['trial-sword'] @ (0, 0, 1.4, 1))[:3].round(2).tolist() for W in F]; print('劍尖', [(round(i / 60, 2), tip[i]) for i in range(24, 40)])
-        sheet(A, F, [.1, .2, .3, .4, .433, .467, .483, .5, .517, .55, .62, .8], ('右前', '前'), f'{out}/crag_{sex}.jpg', 6, at=(0, .8, .15), dist=5.4, size=(330, 330))
+        np.save(f'{src}/GS_CRAG_{sex}.npy', np.array([[W[b] for b in A.bones] for W in F], np.float32)); rows = [local(A, W)[0] for W in F]; json.dump([[float(v) for s in ('Left', 'Right') for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand') for v in r[s + b]] for r in rows], open(f'{src}/rows_GS_CRAG_{sex}.json', 'w'))
+        sheet(A, F, [.1, .2, .3, .4, .45, .483, .5, .517, .6, .75, .85, .95], ('右前', '左', '後', '上'), f'{out}/crag_{sex}.jpg', 12, at=(0, .8, .15), dist=4.6, size=(215, 235))
