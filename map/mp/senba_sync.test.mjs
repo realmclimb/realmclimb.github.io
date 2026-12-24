@@ -34,7 +34,7 @@ const hooks = [
   'v2Setup(); ({EN, hitMob, skillHit, cbMobBody, stagger:mobStagger, mobDie, shield:(m,x,y)=>townShield(m,false,x,y), inTown:(x,y)=>townGap(x,y)<0, reward:growKill, senbaHit:v2SenbaFx, senbaBurst:v2SenbaBurst, sw:SW})',
 ].join('\n')
 const nop = () => {}
-function pair(t, specs, versions = [true, true], receiver = createMobSync) {
+function pair(t, specs, versions = [true, true], receiver = createMobSync, sender = createMobSync) {
   let now = 100
   t.mock.method(performance, 'now', () => now)
   globalThis.window = {}
@@ -150,7 +150,7 @@ function pair(t, specs, versions = [true, true], receiver = createMobSync) {
           }
       },
     }
-    p.sync = win.__mobSync = (id === 'b' ? receiver : createMobSync)(room, world)
+    p.sync = win.__mobSync = (id === 'b' ? receiver : sender)(room, world)
     p.shoot = (i, m = MOBS[0], d = 10, seq = 1) => p.sync.crane(seq, { i, m, gen: m.net?.gen }, d)
     p.run = (s, dt) => V.senbaStep(s, dt, game.sw)
     clients.push(p)
@@ -329,7 +329,7 @@ for (const versions of [
     const { a, b, tick, hp } = pair(t, [[192]], versions)
     for (const p of [a, b]) {
       assert.equal(p.sync.host, p.id)
-      assert.equal(p.presence.mv, p.sync.crane ? 9 : 7) // 岩羊 v7，新數值含逐擊與條快照 v9
+      assert.equal(p.presence.mv, p.sync.crane ? 15 : 13) // 水豚同步版，含逐擊的協定另加 2
       p.MOBS[0].cb.hp -= 11
       p.MOBS[0].net.hit(11, 1, 0, 0, 0, 0, true)
       p.sync.crane && p.shoot(0)
@@ -738,7 +738,8 @@ test('舊主控收到十欄逐擊，交棒到新版仍能帶回刀擊種類', t 
 async function oldV9(t) {
   const revision = 'f30742dce89c29c03ac810d051a4a7c9d3a94ad5'
   const opts = { cwd: new URL('.', import.meta.url), encoding: 'utf8' }
-  if (spawnSync('git', ['cat-file', '-e', revision], opts).status !== 0) {
+  if (['mobsync.mjs','stagger_sync.mjs'].some(name =>
+    spawnSync('git', ['--no-lazy-fetch', 'cat-file', '-e', revision + ':map/mp/' + name], opts).status !== 0)) {
     t.diagnostic('缺少 f30742dc，改用新版接收器核對舊版十欄格式')
     return createMobSync
   }
@@ -751,8 +752,8 @@ async function oldV9(t) {
   return (await import(url(code))).createMobSync
 }
 
-function fireHandoff(t, receiver) {
-  const { a, b, client, tick, hp } = pair(t, [[500]], [true, true], receiver)
+function fireHandoff(t, receiver = createMobSync) {
+  const { a, b, client, tick, hp } = pair(t, [[500]], [true, true], receiver, receiver)
   const c = client('c', true)
   tick(35)
   assert.equal(a.sync.host, 'a')
@@ -766,12 +767,33 @@ function fireHandoff(t, receiver) {
   return { a, b, c, tick, hp }
 }
 
-test('原主控火焰普攻後立即切背景，舊 v9 接手就入帳，原主控直接離線也不漏扣', async t => {
-  const { a, tick, hp } = fireHandoff(t, await oldV9(t))
+for (const legacy of [false, true]) test('同版火焰普攻後切背景，接手入帳且離線不重扣 ' + (legacy ? 'v9' : 'v15'), async t => {
+  const sync = legacy ? await oldV9(t) : createMobSync
+  const { a, tick, hp } = fireHandoff(t, sync)
+  assert.equal(a.presence.mv, sync === createMobSync ? 15 : 9)
   assert.equal(a.presence.d72[0][4][0].length, 10)
   a.online = false
   tick(10)
   assert.deepEqual(hp(), [[488], [488], [488]])
+})
+
+test('火焰普攻後切背景，v9 不能接手 v15，也不收現版傷害', async t => {
+  const legacy = await oldV9(t)
+  if (legacy === createMobSync) return t.skip('缺舊版接收器')
+  const { a, b, client, tick, hp } = pair(t, [[500]], [true, true], legacy)
+  const c = client('c', true)
+  tick(35)
+  assert.equal(b.presence.mv, 9)
+  assert.equal(c.sync.host, 'a')
+  a.fire()
+  a.hide(true)
+  tick(6)
+  assert.equal(b.sync.host, 'b')
+  assert.equal(c.sync.host, 'c')
+  assert.deepEqual(hp(), [[488], [500], [488]])
+  a.online = false
+  tick(10)
+  assert.deepEqual(hp(), [[488], [500], [488]])
 })
 
 test('原主控火焰普攻後立即切背景，新主控與旁觀者各播一次，回前景不重播', t => {
