@@ -49,8 +49,8 @@ void main(){
   float strand=smoothstep(.50,.80,noise(vec2((u+.34*(noise(vec2(arc*.85,seed+5.))-.5))*15.+seed*3.,arc*.55)))*smoothstep(.0,.25,u)*(1.-smoothstep(.75,1.,u))*smoothstep(.18+.42*t,.50+.42*t,noise(vec2(arc*1.7+seed,u*6.))); // 餘光是幾縷斷續的絲，不是一條正圓的線
   float a=power*live*lead*gone*cut*clamp(mix(sheet*(.46+.80*silk)+lip+head*.42,strand*1.1+lip*.30*smoothstep(.45,.75,noise(vec2(arc*1.3,seed+1.))),thin),0.,1.);
   if(wall>.5){ // 風牆：由草面往上散掉的斜絲，上下都沒有邊線
-    float lean=noise(vec2(u*7.+arc*2.2+seed,arc*1.1)),gust=smoothstep(.34,.86,.55*lean+.45*silk+.12*u);
-    a=power*live*lead*gust*smoothstep(.02+.5*t,.75,u+.35*(lean-.5))*(1.-smoothstep(.72,1.,u))*(.55+.45*tear);c=mix(body,hot,.25*gust);
+    float lean=noise(vec2(u*7.+arc*2.2+seed,arc*1.1)),gust=smoothstep(.24,.78,.55*lean+.45*silk+.12*u);
+    a=min(.92,power*live*lead)*gust*smoothstep(-.10+.45*t,.62,u+.40*(lean-.5))*(1.-smoothstep(.72,1.,u))*(.55+.45*tear);c=mix(body,hot,.25*gust);
   }
   gl_FragColor=vec4(c*a*(1.+.35*lip*(1.-wall)),a*.93);
 }`
@@ -250,7 +250,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   }
 
   // 迴身橫掃的一圈：0 主刀光、1 外緣的細線（留得最久，收勢的餘光）、2 從草面捲起來的風牆（超高以上，讓一圈有高度，不是平的盤子）
-  const RN = [72, 110, 150, 200, 240][tier], rings = [{ life: 0.36, out: 0, wide: 2.35, dy: 0, grow: 0.10, thin: 0, power: 1 }, ...(tier >= 1 ? [{ life: rich ? 0.80 : 0.55, out: 0.12, wide: 0.95, dy: 0.06, grow: 0.55, thin: 1, power: 0.9 }] : []), ...(rich ? [{ life: 0.62, out: 0.05, wide: 0, dy: 0, grow: 0.75, thin: 0, power: top ? 0.80 : 0.62, wall: top ? 1.25 : 1.0 }] : [])].map((q, k) => {
+  const RN = [72, 110, 150, 200, 240][tier], rings = [{ life: [0.34, 0.36, 0.38, 0.46, 0.52][tier], out: 0, wide: 2.35, dy: 0, grow: 0.10, thin: 0, power: 1 }, ...(tier >= 1 ? [{ life: rich ? 0.80 : 0.55, out: 0.12, wide: 0.95, dy: 0.06, grow: 0.55, thin: 1, power: 0.9 }] : []), ...(rich ? [{ life: top ? 0.80 : 0.66, out: 0.05, wide: 0, dy: 0, grow: 0.75, thin: 0, power: top ? 1.5 : 1.1, wall: top ? 1.45 : 1.1 }] : [])].map((q, k) => {
     const g = new T.BufferGeometry(), n = RN + 1, attr = (size) => new T.BufferAttribute(new Float32Array(n * 2 * size), size).setUsage(T.DynamicDrawUsage), pos = attr(3), uv = attr(2), side = attr(1), idx = []
     for (let i = 0; i < RN; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3)
     g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('side', side); g.setIndex(idx)
@@ -413,18 +413,18 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   }
   // 劍從 a 掃到 b 之間：貼地的塵往外滾、亮屑順著刀飛。數量照弧度算，和每秒幾格無關
   function trailDust(b, a) {
-    const S = swept, d = a.arc - b.arc, per = [4, 8, 9.5, 13, 17][tier], bits = [2.5, 6, 7, 11, 18][tier]
+    const S = swept, d = a.arc - b.arc, per = [4, 8, 9.5, 13, 17][tier], bits = [2.5, 6, 8, 18, 34][tier]
     for (S.dust += d * per; S.dust >= 1; S.dust--) {
       const az = a.az - rand() * d, r = 2.15 + 0.95 * rand(), s = Math.sin(az), c = Math.cos(az), v = 3.0 + 2.6 * rand(), x = here.x + s * r, z = here.z + c * r
       late.push({ t: 0.015 + 0.03 * rand(), f: () => puff(x, height(x, z) + 0.30, z, s * v + c * 1.3, 0.12 + 0.35 * rand(), c * v - s * 1.3, 0.24 + 0.18 * rand(), 0.50 + 0.45 * rand(), 0.44 + 0.18 * rand()) })
     }
     for (S.spark += d * bits; S.spark >= 1; S.spark--) {
       const az = a.az - rand() * d, r = a.r - 0.55 * rand() * rand(), s = Math.sin(az), c = Math.cos(az), v = 3 + 4.5 * rand(), w = 0.8 + 2.2 * rand()
-      spark(p1.set(here.x + s * r, here.y + a.y + (rand() - 0.5) * 0.22, here.z + c * r), c * v + s * w, 0.3 + 1.4 * rand(), -s * v + c * w, 0.016 + 0.022 * rand(), 0.22 + (top ? 0.55 : 0.30) * rand(), S.spark % 3 > 1 ? LILAC : VIOLET, 2.2, 3.6)
+      spark(p1.set(here.x + s * r, here.y + a.y + (rand() - 0.5) * 0.22, here.z + c * r), c * v + s * w, 0.3 + 1.4 * rand(), -s * v + c * w, (rich ? 0.022 : 0.016) + 0.024 * rand(), 0.22 + (top ? 0.55 : 0.30) * rand(), S.spark % 3 > 1 ? LILAC : VIOLET, 2.2, 3.6)
     }
-    if (top) for (S.mote += d * 9; S.mote >= 1; S.mote--) { // 極致：掃過的地方浮起光點，慢慢往上飄散
+    if (top) for (S.mote += d * 15; S.mote >= 1; S.mote--) { // 極致：掃過的地方浮起光點，慢慢往上飄散
       const az = a.az - rand() * d, r = 1.5 + 1.7 * rand(), x = here.x + Math.sin(az) * r, z = here.z + Math.cos(az) * r, w = 0.3 + 0.7 * rand()
-      late.push({ t: 0.10 + 0.35 * rand(), f: () => spark(p1.set(x, height(x, z) + 0.35 + 0.5 * rand(), z), Math.cos(az) * w, 0.45 + 0.7 * rand(), -Math.sin(az) * w, 0.013 + 0.015 * rand(), 0.7 + 0.9 * rand(), rand() < 0.3 ? LILAC : VIOLET, -0.4, 0.9) })
+      late.push({ t: 0.10 + 0.35 * rand(), f: () => spark(p1.set(x, height(x, z) + 0.35 + 0.5 * rand(), z), Math.cos(az) * w, 0.45 + 0.7 * rand(), -Math.sin(az) * w, 0.024 + 0.026 * rand(), 0.7 + 0.9 * rand(), rand() < 0.4 ? LILAC : VIOLET, -0.4, 0.9) })
     }
   }
 
