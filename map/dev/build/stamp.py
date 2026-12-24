@@ -47,6 +47,8 @@ def revise(rel, replacements, expected=1):
 def tagged(url,path):
     return (r'('+re.escape(url+'?v=')+r')[\w.-]+',path)
 
+revise('dev/render/abut_worker.js',[tagged('../../cc/meshopt_decoder.js','cc/meshopt_decoder.js')])
+revise('dev/render/abut_stream.mjs',[tagged('./abut_worker.js','dev/render/abut_worker.js')])
 revise('dev/render/basis/worker.js',[
     tagged('./basis_transcoder.'+ext,'dev/render/basis/basis_transcoder.'+ext)
     for ext in ('js','wasm')])

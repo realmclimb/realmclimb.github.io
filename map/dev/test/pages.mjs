@@ -79,7 +79,7 @@ function scan(p, doc, game) {
     .replace(/\/\*[^]*?\*\//g, '')
     .replace(/^\s*\/\/.*$/gm, '')
   if (p.endsWith('.html')) s = s.replace(/<script type="importmap">[^]*?<\/script>/g, '')
-  for (const [, x] of s.matchAll(/\b(?:from\s*|import\s*(?:\(\s*)?|importScripts\(\s*)['"]([^'"]+)['"]/g)) {
+  for (const [source, x] of s.matchAll(/\b(?:from\s*|import\s*(?:\(\s*)?|importScripts\(\s*)['"]([^'"]+)['"]/g)) {
     if (p === '/js/sb/client.js' && x === '../../test/fake-supabase/client.js') {
       local.add('/test/fake-supabase/client.js')
       continue
@@ -97,7 +97,10 @@ function scan(p, doc, game) {
     }
     const dep = check(p, x, p === '/dev/fx/bridge.js' ? home : p)
     if (dep && !/\.(?:m?js|json)$/.test(dep)) fail(p, '不可作為指令碼匯入 ' + dep)
-    if (dep && game && !stamped.has(dep) && !p.includes('/basis/')) fail(p, 'importmap 缺少 ' + dep)
+    // 傳統 Worker 不走頁面的 importmap，直接檢查每次 importScripts 的網址版本。
+    if (dep && game && source.startsWith('importScripts(')) {
+      if (!new URL(x, origin + p).searchParams.has('v')) fail(p, 'importScripts 缺版本 ' + dep)
+    } else if (dep && game && !stamped.has(dep) && !p.includes('/basis/')) fail(p, 'importmap 缺少 ' + dep)
     if (dep && /\.m?js$/.test(dep)) scan(dep, doc, game)
   }
   for (const [, x] of s.matchAll(/\b(?:src|href)\s*=\s*["']([^"']+)["']/g)) {

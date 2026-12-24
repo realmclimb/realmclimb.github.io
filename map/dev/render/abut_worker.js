@@ -1,6 +1,6 @@
 // CPU only. Decode the original indexed triangles and reproduce the same
 // area-weighted normals off the main thread. Do not rebuild them on LOD changes.
-importScripts('../../cc/meshopt_decoder.js')
+importScripts('../../cc/meshopt_decoder.js?v=fabafaaa29')
 function normals(position,index,scale) {
   const p = Float32Array.from(position,x=>x/scale)
   const n = new Float32Array(p.length)

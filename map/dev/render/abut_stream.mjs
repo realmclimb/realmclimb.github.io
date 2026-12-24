@@ -142,7 +142,7 @@ export function streamBanks(T,renderer,rows,mat,base){
       const response=await fetch(url)
       if(!response.ok)throw Error(response.status)
       const data=await response.arrayBuffer()
-      if(!worker)worker=new Worker(new URL('./abut_worker.js?v=5d5b57bb56',import.meta.url))
+      if(!worker)worker=new Worker(new URL('./abut_worker.js?v=94435c0a8e',import.meta.url))
       worker.onmessage=({data})=>{
         if(data.error)return fail(s,data.error)
         active=null
