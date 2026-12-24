@@ -1,3 +1,4 @@
+import {stretchGuard} from './stretch.mjs'
 // NODE_PATH 指向 three r128 的 node_modules。使用正式模型、貼皮與未改的兩個片段。
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
@@ -44,6 +45,7 @@ function measure([name, speed, turn], scale, hz, old, grade = 0) {
     mix = new T.AnimationMixer(model)
   if (old) mix.clipAction(clips.capy_walk).play()
   const { names, vertex, skin } = probe({ g: group })
+  const guard=!old&&stretchGuard(T,skin,group.scale.x)
   const sole = names.flatMap((n, i) =>
     (skin.geometry.attributes.position.getY(i) + model.position.y) * g.scale.x < 0.024 ? [i] : [],
   )
@@ -83,6 +85,7 @@ function measure([name, speed, turn], scale, hz, old, grade = 0) {
     if (old) mix.update(1 / hz)
     else cycle = rig.update(1 / hz, floor, name === '吃草')
     group.updateMatrixWorld(true)
+    if(guard)guard.sample(i)
     // 膝蓋的折向不得翻面，折彎平面跟隨身體朝向。
     if (!old)
       for (const { pos, front } of legs) {
@@ -123,6 +126,8 @@ function measure([name, speed, turn], scale, hz, old, grade = 0) {
       }
   }
   if (!old) {
+    console.log(name,guard.max,guard.where,guard.edges)
+    assert(guard.max<=1.6,name+" 拉伸 "+guard.max+" 格與頂點 "+guard.where)
     assert.equal(pads.size, 4)
     assert(slip <= 0.01, name + ' 腳滑 ' + slip)
     assert((peak * 180) / Math.PI <= (grade ? 2700 : 2100) / hz, name + ' 關節跳動')
