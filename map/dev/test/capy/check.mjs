@@ -31,7 +31,7 @@ const modes = [
   ['吃草', 0, 0],
   ['走', 0.48, 0],
   ['小跑', 1.08, 0],
-  ['跑', 2.1, 0],
+  ['跑', 5.5*1.15/1.7, 0],
   ['轉', 0, 1.8],
   ['急轉', 0.75, 3.1],
   ['換速', 0, 0],
@@ -54,7 +54,7 @@ function measure([name, speed, turn], scale, hz, old, grade = 0) {
     for (const j of sole) {
       let sum = 0
       for (let k = 0; k < 4; k++) sum += skinWeight.array[j * 4 + k]
-      assert.equal(sum, 255, '貼皮權重未正規化')
+      assert.equal(sum, 1, '貼皮權重未正規化')
     }
   const floor = (x, z) => z * grade
   const legs = ['frontL', 'frontR', 'rearL', 'rearR'].map((key) => {
@@ -77,7 +77,7 @@ function measure([name, speed, turn], scale, hz, old, grade = 0) {
   for (let i = 0; i <= hz * 5; i++) {
     const t = i / hz,
       h = turn * (t <= 2 ? t : 4 - t)
-    if (name === '換速') speed = Math.max(0, Math.min(t * 1.5, 2.1, (4 - t) * 2.1))
+    if (name === '換速') speed = Math.max(0, Math.min(t * 2.5, 5.5*1.15/1.7, (4 - t) * 2.5))
     group.rotation.y = h
     group.position.x += (scale * speed * Math.sin(h)) / hz
     group.position.z += (scale * speed * Math.cos(h)) / hz
@@ -102,7 +102,7 @@ function measure([name, speed, turn], scale, hz, old, grade = 0) {
       ground = false,
       left = false
     if (name === '吃草')
-      for (let j = 0; j < names.length; j++) if (names[j] === 'head') muzzle = Math.min(muzzle, vertex(j).y)
+      for (let j = 0; j < names.length; j++) if (names[j] === 'head' && skin.geometry.attributes.position.getZ(j)*g.scale.x>.48) muzzle = Math.min(muzzle, vertex(j).y)
     low = Math.min(low, muzzle)
     high = Math.max(high, muzzle)
     for (const j of sole) {
@@ -131,11 +131,12 @@ function measure([name, speed, turn], scale, hz, old, grade = 0) {
     assert.equal(pads.size, 4)
     assert(slip <= 0.01, name + ' 腳滑 ' + slip)
     assert((peak * 180) / Math.PI <= (grade ? 2700 : 2100) / hz, name + ' 關節跳動')
-    if (name === '吃草') assert(low / scale > 0.02 && low / scale < 0.06 && high / scale > 0.36)
-    if (name === '跑') {
+    if (name === '吃草')console.log('口鼻',low,high);if (name === '吃草') assert(low / scale > 0.02 && low / scale < 0.06 && high / scale > 0.36)
+    if (name === "跑") {
+      assert(air>0)
       const distance = (landings.at(-1) - landings[0]) / (landings.length - 1)
       assert(
-        Math.abs(distance / scale - 0.56) < 0.01 && Math.abs(((cycle / 5) * distance) / scale - speed) < 0.03,
+        Math.abs(distance / scale - 0.98) < 0.01 && Math.abs(((cycle / 5) * distance) / scale - speed) < 0.03,
       )
       console.log('同腳落點距離', distance.toFixed(3), 'm')
     }
@@ -154,7 +155,7 @@ function measure([name, speed, turn], scale, hz, old, grade = 0) {
   )
 }
 for (const mode of modes.slice(1)) measure(mode, 1, 30, true)
-for (const scale of [1, 1.3])
+for (const scale of [1.7/1.15,1])
   for (const hz of [30, 60]) for (const mode of modes) measure(mode, scale, hz, false)
 
-for (const grade of [-0.1, 0.1]) for (const mode of modes.slice(1)) measure(mode, 1, 60, false, grade)
+for (const grade of [-0.1, 0.1]) for (const mode of modes.slice(1)) measure(mode, 1.7/1.15, 60, false, grade)

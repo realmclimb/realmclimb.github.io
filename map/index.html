@@ -3264,7 +3264,7 @@ const loadJSON=f=>bounded(asset(f).then(r=>{if(!r.ok)throw new Error(f);return r
 const MOBS=[];
 const /* 12-14 灰狼、野豬照遊戲本體體型放大（製作人回報生物太小）：遊戲裡 模型×S.k×MON.size，以主角肩高為基準換算 → 灰狼 1.98 倍（身長 1.45→2.87）、野豬 1.70 倍（1.5→2.55）。其他生物在全生物物理檢查時逐一換算 */
 SPEC={boar:{len:2.55,v:.9,clips:['boar_idle','boar_walk'],cbx:'boar_combat'},deer:{len:1.7,v:.9,clips:['deer_idle','deer_walk','deer_trot'],cbx:'deer_combat'},bison:{len:2.7,v:.9,clips:['bison_idle','bison_walk']},
- capy:{len:1.15,v:.6,clips:['capy_idle','capy_walk']},heron:{hgt:1.15,v:.35,clips:['heron_idle','heron_walk']},wolf:{len:2.87,v:.74,clips:['wolf_idle','wolf_walk'],cbx:'wolf_combat'},
+ capy:{len:1.7,v:.6,clips:['capy_idle','capy_walk']},heron:{hgt:1.15,v:.35,clips:['heron_idle','heron_walk']},wolf:{len:2.87,v:.74,clips:['wolf_idle','wolf_walk'],cbx:'wolf_combat'},
  croc:{len:3.4,v:.243,clips:['croc_idle','croc_walk']},lynx:{len:4.4,v:.74,clips:['lynx_idle','lynx_walk']},
  porc:{len:1.1,v:.574,clips:['porc_idle','porc_walk']},ibex:{len:1.5,v:.906,clips:['I_fawn_idle','I_fawn_walk02'],cbx:'ibex_combat',all:1}};   // 12-13 加箭豬（薩洛坡 3–6、迷斯林 8–11）、岩羊（薩洛坡高處 6–9、葛雷高地 14–18），照生物清單
 /* 12-21 岩羊改成野外可以打的怪（製作人）：模型照野鹿規格重出（g/ibex，8,000 面、三張 1024 webp），動作在 c/ibex.json（走跑、警戒、死亡）、c/ibex_combat.json（受擊、頂角、衝撞），

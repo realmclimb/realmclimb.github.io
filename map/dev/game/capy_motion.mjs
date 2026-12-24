@@ -11,13 +11,15 @@ function upperBody(T, g, idle) {
     nape = g.getObjectByName('neck2'),
     head = g.getObjectByName('head')
   const rest = new T.Quaternion()
-  return function pose(t, graze = false) {
+  return function pose(t, graze, bend) {
     const down = graze ? graze * ease((t - 0.4) / 0.9) * ease((4.3 - t) / 0.8) : 0
     for (const { bone, sample } of tracks)
       bone.quaternion.fromArray(sample.evaluate(t % idle.duration)).slerp(rest, down * 0.85)
-    neck.rotateX(0.42 * down)
+    neck.rotateX(0.42 * down - .033*(1-down))
     nape.rotateX(0.32 * down)
-    head.rotateX(down * (0.03 + 0.055 * Math.sin(12 * t)))
+    head.rotateX(-.06*(1-down)+down * (0.03 + 0.055 * Math.sin(12 * t)))
+    neck.rotateY(bend*.10)
+    head.rotateY(bend*.12)
     return down
   }
 }
@@ -91,7 +93,7 @@ function limb(T, skin, front, left, k, size) {
     skinWeight.array[j] = (skinWeight.normalized ? 255 : 1) - sum
   }
   rest.y -= sole
-  const inv = Q(),
+  const yawQ=Q(),local=V(),inv = Q(),
     rot = Q(),
     axis = new T.Vector3(0, 1, 0),
     dir = V(),
@@ -111,8 +113,9 @@ function limb(T, skin, front, left, k, size) {
       .setLength(Math.sqrt(Math.max(0, A * A - along * along)))
       .addScaledVector(dir, along)
     dir.multiplyScalar(d).sub(knee)
-    set(a, rot.setFromUnitVectors(u, knee.normalize()).multiply(aq))
-    set(b, rot.setFromUnitVectors(v, dir.normalize()).multiply(bq))
+    yawQ.setFromAxisAngle(axis,heading)
+    set(a, rot.setFromUnitVectors(local.copy(u).applyQuaternion(yawQ), knee.normalize()).multiply(yawQ).multiply(aq))
+    set(b, rot.setFromUnitVectors(local.copy(v).applyQuaternion(yawQ), dir.normalize()).multiply(yawQ).multiply(bq))
     set(c, rot.setFromAxisAngle(axis, yaw).multiply(cq).premultiply(tilt))
   }
   return { solve, rest, front, left, anchor: V(), target: V(), foot: V(), rotation: 0 }
@@ -129,6 +132,8 @@ export function capyMotion(T, g, clips) {
         new T.Box3().setFromBufferAttribute(skin.geometry.attributes.position).getSize(new T.Vector3()).z) /
       1.15
   const legs = [true, false].flatMap((f) => [true, false].map((l) => limb(T, skin, f, l, k, size)))
+  rebind(T,skin,k/size)
+  const settle=coat(T,skin,k/size)
   const upper = upperBody(T, g, clips.capy_idle),
     root = g.getObjectByName('root'),
     base = root.position.clone(),
@@ -174,16 +179,19 @@ export function capyMotion(T, g, clips) {
     const speed = travel / dt,
       run = ease((speed - 1.1) / 0.9),
       trot = ease((speed - 0.48) / 0.48)
-    const stride = 0.29 + 0.1 * trot + 0.17 * run,
-      stance = 0.58 - 0.07 * trot - 0.2 * run
+    const gallop=ease((Math.hypot(dx,dz)/size/dt-2)/1.25)
+    const stride = 0.29 + 0.1 * trot + 0.17 * run+.42*gallop,
+      stance = 0.58 - 0.07 * trot - 0.2 * run-.10*gallop
     const advance = travel / stride
     cycle += advance
     time += dt
     weight += ((speed > 0.01 ? 1 : 0) - weight) * (1 - Math.exp(-16 * dt))
-    const beat = Math.cos(4 * Math.PI * cycle)
+    const wave=Math.cos(2*Math.PI*(cycle-.08))
+    const beat = Math.cos(4 * Math.PI * (cycle-.09*gallop))
     turnRate += (dh / dt - turnRate) * (1 - Math.exp(-22 * dt))
     grazeWeight += T.MathUtils.clamp((graze && speed < 0.01 ? 1 : 0) - grazeWeight, -dt * 2, dt * 2)
-    const down = upper(time % 5, grazeWeight)
+    const bend=T.MathUtils.clamp(turnRate/3,-1,1)*weight
+    const down = upper(time % 5, grazeWeight,bend)
     // 軀幹跟著腳下坡度，足底則各自貼齊落點的切平面。
     slope(floor, p.x, p.z, 0.24 * size)
     localTilt.setFromAxisAngle(axis, h)
@@ -191,11 +199,12 @@ export function capyMotion(T, g, clips) {
     root.position.copy(base)
     root.position.y += base.z * (-2 * root.quaternion.x * root.quaternion.w)
     root.position.y -=
-      (size / k) * (0.012 + 0.036 * down + weight * (0.031 + 0.012 * run + (0.006 + 0.01 * run) * beat))
-    back.rotation.x = 0.305 * down + 0.025 * weight * beat
+      (size / k) * (0.012 + 0.036 * down + weight * (0.031 + 0.012 * run-.003*gallop + (0.006 + 0.01 * run-.005*gallop) * beat+.006*gallop*wave))
+    back.rotation.x = 0.305 * down + 0.025 * weight * beat+.055*gallop*wave
+    back.rotation.y=.065*bend
     for (const leg of legs) {
       const phase =
-        (cycle + (leg.left === leg.front ? 0 : 0.5) + (!leg.front ? 0.14 * (1 - trot) * weight : 0)) % 1
+        (cycle + (leg.left === leg.front ? 0 : 0.5) + (!leg.front ? 0.14 * (1 - trot) * weight : 0) + (leg.left?0:leg.front?-.43:.43)*gallop) % 1
       const swing = Math.max(0, (phase - stance) / (1 - stance))
       const { anchor, target, rest, foot } = leg
       if (fresh) {
@@ -205,12 +214,12 @@ export function capyMotion(T, g, clips) {
       }
       // 跨過落地格或中途停步，用最後顯示的世界位置，避免倒退到上一步的錨點。
       if (!fresh && (speed < 0.01 || (leg.swing > 0 && swing === 0)) && !leg.done) {
-        anchor.copy(foot)
+        anchor.copy(leg.swing>.75 && gallop>.6 && speed>.01?target:foot)
         leg.rotation = leg.angle
       }
       leg.swing = swing
       if (swing < 0.1) leg.done = false
-      if (speed >= 0.01 && swing > 0.1 && !leg.done) {
+      if (speed >= 0.01 && swing > 0.1*(1-gallop) && !leg.done) {
         // 落點預留半個支撐期的路程。先離地再前送，落地前鎖定腳掌方向。
         const lead = advance > 0 ? (1 - phase + stance / 2) / advance : 0
         const turn = turnRate * dt * lead
@@ -220,11 +229,11 @@ export function capyMotion(T, g, clips) {
           .add(p)
         target.x += dx * lead
         target.z += dz * lead
-        const w = ease((swing - 0.12) / 0.76)
+        const w = ease((swing - 0.12) / 0.76)*(1-gallop)+gallop*(T.MathUtils.clamp((swing-.065)/.87,0,1)-Math.sin(2*Math.PI*T.MathUtils.clamp((swing-.065)/.87,0,1))*.038)
         const diff = h + turn - leg.rotation
         const rot = leg.rotation + w * Math.atan2(Math.sin(diff), Math.cos(diff))
         foot.lerpVectors(anchor, target, w)
-        if (swing >= 0.88) {
+        if (swing >= 0.88+.10*gallop) {
           anchor.copy(foot)
           leg.rotation = rot
           leg.done = true
@@ -237,11 +246,103 @@ export function capyMotion(T, g, clips) {
       foot.y =
         floor(foot.x, foot.z) +
         rest.y +
-        size * weight * (0.05 + 0.01 * trot + 0.005 * run) * Math.pow(Math.sin(Math.PI * swing), 0.76)
+        size * weight * (0.05 + 0.01 * trot + 0.005 * run-.003*gallop) * Math.pow(Math.sin(Math.PI * swing), 0.76)
       const ground = slope(floor, foot.x, foot.z, 0.05 * size)
       leg.solve(foot, leg.angle, h, ground)
     }
+    g.updateMatrixWorld(true)
+    settle()
     return cycle
   }
   return { update, size }
+}
+
+// 用靜姿座標重配，UV 島兩岸與不同法線的重複點取得相同權重。
+function rebind(T,skin,k){
+ const {position:p,skinIndex:si}=skin.geometry.attributes
+ const sw=new T.Float32BufferAttribute(new Float32Array(4*p.count),4)
+ skin.geometry.setAttribute('skinWeight',sw)
+ const ids=Object.fromEntries(skin.skeleton.bones.map((o,i)=>[o.name,i]))
+ const ramp=(x,a,b)=>Math.max(0,Math.min(1,(x-a)/(b-a)))
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i)*k,y=(p.getY(i)+skin.parent.position.y)*k,z=p.getZ(i)*k
+  const front=z>0,side=x>0?'L':'R',leg=(front?'front':'rear')
+  const foot=ids[leg+(front?'Horselink':'Foot')+side],lower=ids[leg+'Lwr'+side],upper=ids[leg+'Upr'+side]
+  const trunk=ramp(z,-.29,.08)
+  const mask=ramp(Math.abs(x),.014,.1)*ramp(front?z:-z,front?.04:.16,front?.16:.28)*ramp(z,.39,.29)
+  const a=1-ramp(y,.048,.30), b=ramp(y,.05,.26)*(1-ramp(y,.26,.43))*.48
+  const legMask=ramp(y,.14,.21)*mask+(1-ramp(y,.14,.21))
+  const neck=ramp(z,.17,.48)
+  const bodyW=1-(a+b)*legMask
+  const influences=[[foot,a*legMask],[upper,b*legMask],[ids.root,bodyW*(1-trunk)],[ids.spine2,bodyW*trunk*(1-neck)],[ids.head,bodyW*neck]]
+  influences.sort((a,b)=>b[1]-a[1])
+  for(let j=0;j<4;j++){si.array[i*4+j]=influences[j][0];sw.array[i*4+j]=influences[j][1]}
+ }
+}
+
+// 以靜姿共點縫合 UV 與硬邊，僅在局部張力過大時調整綁定點。
+function coat(T,skin,k){
+ const {index,attributes:{position:p,skinIndex:si,skinWeight:sw}}=skin.geometry
+ const {bones,boneInverses}=skin.skeleton
+ const mats=bones.map(()=>new T.Matrix4()),map=new Map(),nodes=[],ids=[]
+ for(let i=0;i<p.count;i++){
+  const rest=new T.Vector3().fromBufferAttribute(p,i),key=rest.toArray().join()
+  if(!map.has(key)){
+   map.set(key,nodes.length)
+   nodes.push({i,rest,pt:rest.clone(),mix:new T.Matrix4(),copies:[],pin:(rest.y+skin.parent.position.y)*k<.04})
+  }
+  const j=map.get(key);ids.push(j);nodes[j].copies.push(i)
+ }
+ const edges=[],seen=new Set()
+ for(let i=0;i<index.count;i++){
+  const a=ids[index.getX(i)],b=ids[index.getX(i%3===2?i-2:i+1)]
+  const key=Math.min(a,b)*nodes.length+Math.max(a,b)
+  if(seen.has(key))continue
+  seen.add(key)
+  const A=nodes[a],B=nodes[b]
+  if(!A.pin||!B.pin){const edge={A,B,max:A.rest.distanceToSquared(B.rest)*1.34**2};edges.push(edge);(A.edges??=[]).push(edge);(B.edges??=[]).push(edge)}
+ }
+ edges.sort((a,b)=>b.max-a.max)
+ const diff=new T.Vector3()
+ let round=0
+ return function(){
+  for(let j=0;j<mats.length;j++)mats[j].multiplyMatrices(bones[j].matrixWorld,boneInverses[j]).premultiply(skin.bindMatrixInverse)
+  for(const a of nodes){
+   const e=a.mix.elements
+   e.fill(0)
+   for(let j=4*a.i;j<4*a.i+4;j++){
+    const w=sw.array[j]
+    if(!w)continue
+    const m=mats[si.array[j]].elements
+    for(let z=0;z<16;z++)e[z]+=w*m[z]
+   }
+   a.pt.copy(a.rest).applyMatrix4(a.mix)
+   a.dirty=false
+  }
+  let active=edges,other=[],later=[]
+  for(let i=0;i<120;i++){
+   let peak=1
+   round++
+   for(const {A,B,max} of active){
+    const d=A.pt.distanceToSquared(B.pt)
+    if(d<=max)continue
+    peak=Math.max(peak,d/max)
+    diff.subVectors(A.pt,B.pt).multiplyScalar((1-Math.sqrt(max/d))*(A.pin||B.pin?1:.5))
+    for(const item of A.edges)if(item.round!==round){item.round=round;other.push(item)}
+    for(const item of B.edges)if(item.round!==round){item.round=round;other.push(item)}
+    if(!A.pin){A.pt.sub(diff);A.dirty=true}
+    if(!B.pin){B.pt.add(diff);B.dirty=true}
+   }
+   if(peak<1.13)break
+   if(i>0)active.length=0
+   later=i?active:later;active=other;other=later
+  }
+  for(const a of nodes){
+   if(!a.dirty&&!a.changed)continue
+   const v=a.dirty?a.pt.applyMatrix4(a.mix.invert()):a.rest
+   for(const i of a.copies)p.setXYZ(i,v.x,v.y,v.z)
+   a.changed=a.dirty
+  }
+  p.needsUpdate=true
+ }
 }

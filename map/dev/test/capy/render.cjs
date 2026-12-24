@@ -73,7 +73,8 @@ async function main() {
       pool.rotation.x = -Math.PI / 2
       scene.add(pool)
       const loader = new T.GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-      let rig
+      let rig,guard,frameIndex=0
+      const {stretchGuard}=await import("/dev/test/capy/stretch.mjs")
       const { capyMotion, capySurface } = await import('/dev/game/capy_motion.mjs')
       const reeds = new T.Group()
       scene.add(reeds)
@@ -83,7 +84,7 @@ async function main() {
           new T.ConeGeometry(0.005, h, 4),
           new T.MeshStandardMaterial({ color: i % 2 ? 0x799240 : 0x97ae52 }),
         )
-        blade.position.set(0.14 * Math.cos(i * 9), h / 2, 0.39 + 0.11 * Math.sin(i * 14))
+        blade.position.set(0.14 * Math.cos(i * 9), h / 2, 0.58 + 0.15 * Math.sin(i * 14))
         blade.rotation.z = 0.36 * Math.sin(i * 5)
         blade.castShadow = true
         reeds.add(blade)
@@ -93,7 +94,7 @@ async function main() {
         ['croc', 3.4],
         ['wolf', 2.87],
         ['boar', 2.55],
-        ['capy', 1.15],
+        ['capy', 1.7],
       ]) {
         const model = (await loader.loadAsync('/g/' + id + '.json')).scene
         const data = await fetch('/c/' + id + '.json').then((r) => r.json())
@@ -116,6 +117,7 @@ async function main() {
           if (film && id === 'capy') {
             mix.stopAllAction()
             rig = capyMotion(T, g, { capy_idle: T.AnimationClip.parse(data.capy_idle) })
+            guard=stretchGuard(T,g.getObjectByProperty('isSkinnedMesh',true),g.scale.x)
           }
         }
         g.traverse((o) => {
@@ -155,7 +157,12 @@ async function main() {
         capy.position.set(x, 0, z)
         capy.rotation.y = yaw
         reeds.visible = action === 'graze'
-        if (rig) rig.update(dt, undefined, reeds.visible)
+        if (rig) {
+          rig.update(dt, undefined, reeds.visible)
+          guard.sample(frameIndex++)
+          if(guard.max>1.6)throw Error('錄影拉伸超標 '+guard.max+' '+guard.where)
+          window.stretch=guard.max
+        }
         if (!render) return
         const y = capy.position.y,
           f = z + target
@@ -181,7 +188,7 @@ async function main() {
           canvas.height = (w * 9) / 16
           renderer.setSize(w, canvas.height)
         }
-        const aim = y + (group ? 0.46 : 0.37)
+        const aim = y + (group ? 0.46 : 0.54)
         cam.position.set(
           x + d * Math.sin(az) * Math.cos(el),
           aim + d * Math.sin(el),
@@ -208,9 +215,9 @@ async function main() {
       const hz = 30
       for (const [i, [name, speed, turn]] of [
         ['吃草', 0, 0],
-        ['走路', 0.48, 0],
-        ['小跑', 1.08, 0],
-        ['奔跑', 2.1, 0],
+        ['走路', 0.71, 0],
+        ['小跑', 1.6, 0],
+        ['奔跑', 5.5, 0],
         ['原地轉', 0, 1.8],
         ['急轉', 0.75, 3.1],
       ].entries()) {
@@ -227,7 +234,7 @@ async function main() {
             z,
             yaw,
             action: i === 0 ? 'graze' : '',
-            d: 2.18,
+            d: 3.35,
             w: 768,
             az: 1.28,
             el: i >= 4 ? 0.53 : 0.16,
@@ -236,6 +243,7 @@ async function main() {
           })
         }
       }
+      console.log("錄影最大拉伸",await p.evaluate(()=>window.stretch))
       return
     }
     for (const night of [false, true]) {
@@ -253,12 +261,12 @@ async function main() {
       for (const [i, az] of [1.56, 0.67, 2.44].entries())
         await save('model' + (+night * 3 + i), {
           night,
-          d: i === 1 ? 1.42 : 1.8,
+          d: i === 1 ? 2.1 : 2.67,
           w: 1200,
           az,
           el: 0.19,
-          target: i === 1 ? 0.32 : 0,
-          label: (night ? '夜間' : '日間') + '    潮背水豚    1.15 m',
+          target: i === 1 ? 0.47 : 0,
+          label: (night ? '夜間' : '日間') + '    潮背水豚    1.70 m',
         })
     }
   } finally {
