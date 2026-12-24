@@ -118,13 +118,14 @@ for group,(first,end) in enumerate(groups[side]):
                     brick(a,b,top,s,rng.randrange(1<<30),(j*5+row*7+first+3*s)%16)
         if lod==-1:
             print('細節磚數',len(selected))
-            for block in selected:west_detail.block(*block,add,face,uv,ground)
-            west_detail.foot(add,face,uv,ground)
+            for index,block in enumerate(selected):west_detail.block(index,*block,add,face,ground)
+            west_detail.foot(add,face,west_detail.uv,ground)
         name='Detail' if lod==-1 else 'Strip%dL%d'%(group,lod)
         mesh=bpy.data.meshes.new(name)
         mesh.from_pydata(verts,[],faces)
         layer=mesh.uv_layers.new()
         for loop in mesh.loops:layer.data[loop.index].uv=tex[loop.vertex_index]
+        if lod==-1:west_detail.rock_uv(mesh,layer,tex)
         color=mesh.color_attributes.new(name='Color',type='FLOAT_COLOR',domain='POINT')
         for v,c in zip(color.data,colors):v.color=c
         for poly in mesh.polygons:poly.use_smooth=lod==-1 or poly.index>=6

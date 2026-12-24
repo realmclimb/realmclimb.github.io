@@ -1,17 +1,32 @@
-"""西門南段樣品。沿用乾牆的每塊石紋，細節全部由 Blender 烘入網格。"""
+"""西門南段樣品。四塊獨立高模烘焙面，與原牆共用外段接縫。"""
 from math import sin,cos,tau
 from random import Random
 
 
-def block(a,b,top,seed,tile,add,face,uv,ground):
+def uv(tile,u,v):
+    return ((tile%2+.016+.968*u)/2,1-(tile//2+.016+.968*(1-v))/2)
+
+
+def joint(x,z):
+    # 保留段界，整列共用彎曲的灰縫線，上下兩塊吻合。
+    wave=.049*sin(2.93*x+3*z)+.019*cos(6.43*x-z)+.008*sin(17*x)+.022*sin(1.18*x+z)
+    return z+wave*min(1,max(0,-z*4),max(0,(x+7.42)*3),max(0,(-2.81-x)*3))
+
+
+def block(index,a,b,top,seed,original_tile,add,face,ground):
+    # 僅移動兩側皆為樣品的豎縫，每排首尾仍接回原來的磚。
+    shift=(0,-.28,-.08,.21,0, .26,-.15,.11,0, -.12,.05,0)
+    a+=shift[index]
+    if index not in (3,7,10,11):b+=shift[index+1]
+    tile=(1,3,0,2,0,2,1,3,2,1,3,0)[index]
     r=Random(seed)
-    tone=r.uniform(.68,.94)
+    tone=(.74,.57,.85,.68,.83,.75,.56,.86,.64,.88,.69,.81)[index]
     flip=r.choice([0,1])
-    depth=r.uniform(1.301,1.352)
+    depth=(1.352,1.283,1.355,1.32,1.355,1.341,1.273,1.355,1.29,1.351,1.309,1.34)[index]
     width=b-a
     # 切口沿磚邊分布，連續向內削去一小片，讓剪影和受光都改變。
     cuts=[(r.uniform(.12,.88),r.uniform(.038,.094),r.uniform(.022,.069)) for _ in range(4)]
-    corners=[r.uniform(.045,.105) for _ in range(4)]
+    corners=[r.uniform(.068,.139) for _ in range(4)]
     crack=r.choice([.29,.48,.67])
     start=r.choice([0,1])
     length=r.uniform(.25,.78)
@@ -20,6 +35,7 @@ def block(a,b,top,seed,tile,add,face,uv,ground):
     xs=[0,.012,.033,.063]+[i/19 for i in range(2,18) if abs(i/19-crack)>.062]+[.937,.967,.988,1]
     xs=sorted(xs+[crack-.012,crack-.003,crack,crack+.004,crack+.012])
     ys=[0,.026,.065,.113,.18,.26,.34,.43,.52,.6,.68,.76,.84,.90,.95,.978,1]
+    bounds=[]
     old=None
     for j,v in enumerate(ys):
         line=[]
@@ -40,6 +56,14 @@ def block(a,b,top,seed,tile,add,face,uv,ground):
             s=u+turn*max(0,1-delta/.24)
             x=a+s*width+(1 if u<.5 else -1)*(.006+.43*c+chip*.48)*max(0,1-dx/.07)
             z=top-.607+.607*v+(1 if v<.5 else -1)*(.009+.46*c+chip*.52)*max(0,1-dz/.075)
+            # 第 2、7 塊削去大角，斷面內傾，斷口唇沿留淺色。
+            loss=0
+            if index in (1,6):
+                distance=u*width*.61+(v if index==1 else 1-v)*.607
+                loss=max(0,.199-distance+.031*sin(u*43+v*19))
+                z+=loss*(.76 if index==1 else -.76)
+                x+=loss*.36
+            z=joint(x,z)
             if top>0:z+=.14*max(0,v-.5)
             relief=.004*sin(13*x+3*z)+.003*cos(21*z-6*x)+r.uniform(-.0018,.0018)
             if edge>.07 and delta>.035:
@@ -47,41 +71,49 @@ def block(a,b,top,seed,tile,add,face,uv,ground):
                 z+=r.uniform(-.011,.011)
             pit=r.random()<.059 and edge>.075 and delta>.03
             incise=strength if delta==0 else 0
-            d=depth+relief-.057*w*w-.68*chip-.021*pit-.013*incise
-            d+=(1.196-d)*seam
-            if top>0:d-=max(0,z+.17)*.64
+            d=depth+relief-.29*loss-.057*w*w-.68*chip-.021*pit-.013*incise
+            d+=(1.195-d)*seam
+            if top>0:d-=max(0,z+.115)*.53
             d-=max(0,min(.045,(.18-z+ground(x,-1))*.18))
             light=.99+.07*relief/.016+.33*max(0,1-abs(edge-.038)/.033)-.49*seam-3.8*chip
             light*=1-.64*incise-.27*pit
+            if loss>0:light*=1.38 if loss<.038 else .72
             if 0<u-crack<.005:light+=.19*strength
+            bounds.append((x,z))
             line.append(add(x,-min(1.368,d),z,uv(tile,1-s if flip else s,v),(min(1,tone*light),)*3))
         if old:
             for i in range(len(line)-1):
                 face([old[i],old[i+1],line[i+1],line[i]])
         old=line
+    # 按磚面投影外框檢查有效紋素密度，扣去圖集留邊。
+    w,h=(max(axis)-min(axis) for axis in zip(*bounds))
+    density=min(2048*.968/w,1024*.968/h)
+    assert density>=1024,(index,density)
+    print('磚',index+1,'紋素/公尺',int(density))
     # 砂漿退至倒角後方，碎砂粒只在露出的橫縫和豎縫生成。
     for vertical in (False,True):
-        n=10 if vertical else 23
+        n=21 if vertical else 42
         prev=None
         for i in range(n+1):
             f=i/n
             x=a if vertical else a+width*f
             h=top-.607*(1-f) if vertical else top-.598
-            d=1.239+r.uniform(-.008,.009)
+            h=joint(x,h)
+            d=1.227+r.uniform(-.011,.012)
             pair=[]
             for sign in [-1,1]:
-                pair.append(add(x+(.026*sign if vertical else 0),-d,h+(0 if vertical else .027*sign),
-                                uv(tile,.2+.4*f,.45+sign*.02),(.36,.36,.36)))
+                pair.append(add(x+(r.uniform(.019,.048)*sign if vertical else 0),-d,h+(0 if vertical else r.uniform(.016,.039)*sign),
+                                uv(tile,.12+.75*f,.51+sign*.018),(.122,.127,.14)))
             if prev:
                 ids=prev+pair[::-1]
                 face(ids if vertical else ids[::-1])
             prev=pair
-            if h-ground(x,-1)>.01 and h<-.1 and r.random()<.31:
-                for _ in range(r.randint(2,5)):
+            if h-ground(x,-1)>.01 and h<-.1 and r.random()<.55:
+                for _ in range(r.randint(1,4)):
                     u=x+r.uniform(-.022,.022)
                     z=h+r.uniform(-.021,.021)
-                    t=r.uniform(.28,.45)
-                    pebble(add,face,uv,r,u,d+.002,z,r.uniform(.003,.010),(t,t,t),5)
+                    t=r.uniform(.145,.31)
+                    pebble(add,face,uv,r,u,d+.006,z,r.uniform(.005,.015),(t,t,t),5)
 
 
 def pebble(add,face,uv,r,x,d,z,size,rgb,n=6):
@@ -103,12 +135,14 @@ def pebble(add,face,uv,r,x,d,z,size,rgb,n=6):
         t=phase+tau*k/n
         l=size*r.uniform(.8,1.18)
         base.append((cos(t)*l,sin(t)*l*wide))
+    # 貼圖暫存環向座標及高度。每個側面各自展 UV，頂部用水平投影。
     rings=[]
     for f,h,tone in [(1,-.37,.53),(.89,.21,.85),(.57,.65,1)]:
         ring=[]
-        for u,v in base:
-            ring.append(add(x+f*u,-d+f*v,z+size*height*(h+r.uniform(-.12,.12)),
-                            uv(0,.52+u,.5+v),tuple(c*tone for c in rgb)))
+        for k,(u,v) in enumerate(base):
+            lift=size*height*(h+r.uniform(-.18,.18))
+            # 以負值標記小石，側面用弧長近似，保留直向高度。
+            ring.append(add(x+f*u,-d+f*v,z+lift,(-1-k/n,lift),tuple(c*tone for c in rgb)))
         if rings:
             for k in range(n):
                 j=(k+1)%n
@@ -131,21 +165,32 @@ def surface(x,d):
 
 def foot(add,face,uv,ground):
     r=Random(715)
-    for x in [-8,-7.68,-6.78,-6.32,-5.06,-4.93,-4.17,-3.15]:
+    for index in range(24):
+        x=-8+index*.224+r.uniform(-.073,.073)
+        # 半埋的基腳碎石從掌大到膝下，留間隙給草和苔團。
+        if index%5!=2:
+            size=r.uniform(.12,.213) if index%4 else r.uniform(.235,.312)
+            d=1.46+r.uniform(-.04,.14)
+            h=surface(x,d)
+            v=r.uniform(.52,.89)
+            pebble(add,face,uv,r,x,d,h+.015,size,(v*.74,v*.69,v*.57),8)
+            for _ in range(3):
+                pebble(add,face,uv,r,x+r.uniform(-.084,.084),d+.056,h+size*.56,
+                       r.uniform(.05,.089),(.21,.47,.052),6)
         for k in range(6):
             t=x+r.uniform(-.13,.13)
-            d=r.uniform(1.29,1.49)
+            d=r.uniform(1.31,1.65)
             h=surface(t,d)
-            s=r.uniform(.04,.105)
-            pebble(add,face,uv,r,t,d,h+.013,s,(.22,.46,.06) if k%3 else (.31,.53,.074))
+            s=r.uniform(.052,.127)
+            pebble(add,face,uv,r,t,d,h+.013,s,(.17,.36,.043) if k%3 else (.26,.46,.06))
         for k in range(4):
-            t=x+r.uniform(-.32,.32)
-            d=r.uniform(1.42,1.84)
+            t=x+r.uniform(-.2,.2)
+            d=r.uniform(1.42,1.77)
             size=r.uniform(.022,.073) if k else r.uniform(.087,.128)
             light=r.uniform(.57,.9)
             pebble(add,face,uv,r,t,d,surface(t,d)-.014,size,(light,light*.95,light*.89))
         # 短葉根部扎入土層，沿牆疏密交替。
-        for k in range(9):
+        for k in range(5):
             t=x+r.uniform(-.08,.08)
             d=r.uniform(1.39,1.54)
             h=surface(t,d)-.044
@@ -157,3 +202,22 @@ def foot(add,face,uv,ground):
                     v.append(add(t+tilt*f*f+width*sign,-d-.046*f*f,h+length*f,uv(0,.5,.44+f*.13),c))
             for ids in ([v[0],v[1],v[3],v[2]],[v[2],v[3],v[4]]):
                 face(ids)
+
+def rock_uv(mesh,layer,tex):
+    for poly in mesh.polygons:
+        loops=poly.loop_indices
+        if tex[mesh.loops[loops[0]].vertex_index][0]>=0:continue
+        side=len(loops)==4
+        start=-tex[mesh.loops[loops[0]].vertex_index][0]-1
+        for j in loops:
+            idx=mesh.loops[j].vertex_index
+            u,h=tex[idx]
+            if side:
+                t=(-u-1-start)%1
+                a=.29+t*1.15
+                b=.48+h*1.43
+            else:
+                x,y,z=mesh.vertices[idx].co-poly.center
+                a=.5+y*.69
+                b=.5+x*1.3
+            layer.data[j].uv=uv(1,a,b)

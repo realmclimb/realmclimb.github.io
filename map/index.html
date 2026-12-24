@@ -8419,9 +8419,14 @@ function westDetail(near){
    const g=root.getObjectByName('Detail')?.geometry;
    if(![rest,g].every(m=>m?.attributes.uv&&m.attributes.color&&m.index))throw Error('缺少西門細節網格');
    const mat=near.material.clone();
-   const tex=await new THREE.TextureLoader().loadAsync('m/DryWestHD.jpg?v=6a4138accf');
-   tex.flipY=false;tex.encoding=mat.map.encoding;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
-   mat.map=tex;
+   const loader=new THREE.TextureLoader();
+   const [tex,normal]=await Promise.all([
+    loader.loadAsync('m/DryWestHD.jpg?v=91d64a2cfc'),
+    loader.loadAsync('m/DryWestHD_n.jpg?v=c2201a0941')
+   ]);
+   tex.flipY=normal.flipY=false;tex.encoding=mat.map.encoding;
+   tex.anisotropy=normal.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+   mat.map=tex;mat.normalMap=normal;mat.normalScale.set(.72,.72);
    plain=rest;
    detail=new THREE.Mesh(g,mat);detail.name='WestDetail';detail.visible=false;
    detail.castShadow=detail.receiveShadow=true;near.add(detail)
@@ -11507,7 +11512,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=fdc78fc2f4')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=76d14c9dc2')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
