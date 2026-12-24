@@ -1,5 +1,7 @@
 # v0.20 可見程式物件盤點
 
+[西門南側高細節樣品](west_hd/README.md)
+
 [三座旱側塔基日夜對照與碰撞交接](tower/README.md)
 
 [完整客戶端石基與木色對照](client/README.md)
