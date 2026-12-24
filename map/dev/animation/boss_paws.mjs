@@ -355,7 +355,7 @@ export function pawLock(T, m, skin, view) {
         f.root.updateMatrixWorld(true)
         read(f, false)
         // 限角把掌帶進地裡的（低格率時一格差十幾公分）也用同一招抬回來
-        if (f.n < 3 && (f.height > 0.0252 || f.low < -0.006) && !bank && !turning) release(f)
+        if (f.n < 3 && (f.height > 0.0252 || f.low < -0.006) && !bank) release(f)
       }
       if (reset || turning || m.cb.introT > 0) f.n = 0
     }

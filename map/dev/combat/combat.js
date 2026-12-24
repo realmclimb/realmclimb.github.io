@@ -2068,6 +2068,7 @@ function detour(m,A,d,dt){
   let close=M.wolf_snap
   if(M.tiger_swipe)close=M.tiger_swipe
   if(M.boar_spin)close=back?M.boar_kick:M.boar_spin
+  if(M.ibex_butt)close=M.ibex_butt   // 岩羊漏列過：人站在草叢邊，牠貼在一公尺外只會一直繞路，從不頂人
   if(close&&d>=(close.min||0)&&d<=close.max&&contactClear(m,x,y,A.X,A.Y,d)){
    if(M.tiger_swipe&&d>=M.tiger_lunge.min&&(!chaseClear(m,x,y,A.X,A.Y)||bodyShut(m,A,d)))c.aimKey='tiger_swipe'
    if(M.boar_spin&&close===M.boar_spin&&d>=M.boar_charge.min&&bodyShut(m,A,d))c.aimKey='boar_spin'
@@ -3103,11 +3104,12 @@ function closeTick(m,A,dt){
  const c=m.cb,behind=!!(m.marsh||c.timid),dx=A.X-m.X,dy=A.Y-m.Y
  c.giveHit=false
  if(c.give||!c.capW||c.returning||c.flee||c.moves.boar_spin&&!m.marsh)return   // 野豬原地就能旋身，不用讓
+ if((c.giveRest=(c.giveRest||0)-dt)>0){c.closeT=0;return}
  const shut=!(c.lift>.3)&&Math.hypot(dx,dy)<giveNeed(c,behind)&&capGap(m,m.X,m.Y,A)<.4&&Math.abs(ang(Math.atan2(dx,dy)+(behind?Math.PI:0)-m.head))>.45
  c.closeT=Math.max(0,Math.min(giveWait(m)+.3,(c.closeT||0)+(shut?dt:-dt*.5)))
  if(c.closeT>=giveWait(m)&&c.cd<=.4)c.man=c.manNext=null
 }
-function closeEnd(c){c.give=c.closeT=c.shiftT=c.readyT=c.shiftAt=c.searchT=c.lockT=c.pinT=c.jam=c.giveRun=0;c.spot=c.spotOn=false;c.route=c.man=c.manNext=null;return false}
+function closeEnd(c){c.giveBad=c.give=c.closeT=c.shiftT=c.readyT=c.shiftAt=c.searchT=c.lockT=c.pinT=c.jam=c.giveRun=0;c.spot=c.spotOn=false;c.route=c.man=c.manNext=null;return false}
 function closeStep(m,A,d,face,dt,behind=false){
  const c=m.cb,need=giveNeed(c,behind)
  if(!c.capW||c.lift>.3||c.force?.length){c.give=c.closeT=0;return false}
@@ -3149,6 +3151,9 @@ function closeStep(m,A,d,face,dt,behind=false){
  const t=turnStep(m,e,GIVE.turn,dt),k=[1,.5,.25].find(k=>poseFree(m,m.X,m.Y,m.head+t*k))
  if(k)m.head+=t*k
  if(k!==1)m.wv*=k||0
+ // 窄橋、夾縫裡四面都退不動也轉不動：不站著等，交回原本的脫困動作，過一會兒再試
+ c.giveBad=go<s*.3&&Math.abs(t*(k||0))<.3*dt?(c.giveBad||0)+dt:0
+ if(c.giveBad>.25){c.giveRest=1.5;closeEnd(c);return false}
  m.v1=((m.X-x)*Math.sin(m.head)+(m.Y-y)*Math.cos(m.head))/dt
  c.pacing=true
  locoAnim(m)
