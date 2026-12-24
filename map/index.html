@@ -8407,7 +8407,7 @@ function dryFoot(X,Y,length,wet){
  }
 }
 // 旱側近景共用唯一圖集，按牆面延後載入。缺任一段時保留整面原近模。
-const dryHD={West0:'West',West1:'West1',South0:'South',South1:'South1',North0:'North'};
+const dryHD={West0:'West',West1:'West1',South0:'South',South1:'South1',North0:'North',East0:'East'};
 const dryUpdates=[];
 let dryAtlas,detailFaces=0;
 function stoneAtlas(){
@@ -11559,7 +11559,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=e3a2e62813')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=154ce7b7b9')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
