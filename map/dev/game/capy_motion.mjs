@@ -3,6 +3,7 @@ export const capyMoves = {
   capy_charge: {
     name: '衝撞',
     clip: 'capy_charge',
+    dmg: 1,
     shape: 'line',
     dash: 4.4,
     w: 1.16,
@@ -18,6 +19,7 @@ export const capyMoves = {
   capy_bite: {
     name: '近身頂咬',
     clip: 'capy_bite',
+    dmg: 1,
     shape: 'cone',
     mouth: 0.72,
     r: 1.48,

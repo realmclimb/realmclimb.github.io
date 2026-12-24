@@ -38,6 +38,7 @@ export const V2 = {
     boar: { hp: 192, def: 25, offense: 9 },
     wolf: { hp: 310, def: 10, offense: 8 },
     deer: { hp: 178, def: 5, offense: 8 },
+    capy: { hp: null, def: 5, offense: 8 }, // 普通草食獸沿用野鹿防禦與攻勢，血量隨等級
     // 12-22 製作人 16:30：血 3000 → 2500、攻擊 108 → 66
     lynx: { hp: 2500, dmg: 66, def: 30, offense: 8 },
     // 0.17 岩羊（野外怪）：待平衡（比照野鹿）——防禦 5、攻勢 8 照野鹿；生命維持岩羊自己的設定（hp: null 不改）。僵直條在 stagger.mjs 的 G.species.ibex

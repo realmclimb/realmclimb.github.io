@@ -10,7 +10,7 @@
 import { MON, ITEMS } from '../../../js/core.js'
 
 // 地圖物種 → 本體 MON 種類（同 combat.js 的 GMON）
-export const SPECIES = { deer: 'deer', wolf: 'wolf', boar: 'boar', lynx: 'tiger', ibex: 'ibex', croc: 'croc', marsh: 'croc' }
+export const SPECIES = { capy: 'porc', deer: 'deer', wolf: 'wolf', boar: 'boar', lynx: 'tiger', ibex: 'ibex', croc: 'croc', marsh: 'croc' }
 // 12-21 岩羊：本體 MON.ibex 是北境 Lv16 的金幣與掉落，試玩版另用這張（數值分支 claude-stats-req monster_table.md 建議值；岩羊角照 data08.js DROPS08.ibex）
 // 12-22 沼背獸：鱷魚變體，金幣照 MON.croc、掉落照 MON.croc＋data08.js DROPS08.croc（鱷魚皮），金幣再走菁英 6 倍
 const crocLoot = { gold: [5, 12], drops: [['meat', 0.3], ['pelt_croc', 0.5]] }

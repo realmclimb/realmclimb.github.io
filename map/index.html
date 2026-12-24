@@ -3276,7 +3276,7 @@ SPEC={boar:{len:2.55,v:.9,clips:['boar_idle','boar_walk'],cbx:'boar_combat'},dee
    萊特岬：西北灰狼 (535,392) 3→4；新增觀測台落點西北野豬 (490,365)×2（中立）。
    原則：西門出生點 40 m、城內、NPC 旁、傳送卷軸落點 30 m 內不放敵對生物（灰狼最近的落點 52 m）；郵筒一帶只放中立野豬；灰狼一群最多 4 隻。
    多人共享野獸（mp/mobsync.mjs）依「物種內出生順序」編號：兩端用同一份 SPAWN 就一致；新的生成點一律加在各物種原有生成點之後 */
-const SPAWN=[['boar',385,215,3,22],['boar',330,150,3,40],['boar',250,330,2,30],['wolf',300,262,3,18],['wolf',535,392,3,18],['deer',480,420,3,40],['deer',360,460,2,30],['bison',380,500,1,15],['bison',960,260,2,30],['capy',760,600,4,25],['capy',880,720,3,20],
+const SPAWN=[['boar',385,215,3,22],['boar',330,150,3,40],['boar',250,330,2,30],['wolf',300,262,3,18],['wolf',535,392,3,18],['deer',480,420,3,40],['deer',360,460,2,30],['bison',380,500,1,15],['bison',960,260,2,30],['capy',731,524.25,4,6,170,'',[5,6,5,6]],
  ['heron',600,733,3,12],['heron',820,640,2,15],['wolf',200,650,3,35],['croc',696,523.5,1,2,168,'',8],['lynx',585,362,1,6],
  ['porc',415,595,3,22],['porc',480,650,2,20],['porc',150,720,2,25],['ibex',440,575,3,18],['ibex',548,476,3,16],['ibex',474,503,2,16],
  // 舊群數量與順序固定。增員另列，第六欄為新編號起點，野豬 8～13、灰狼 109～112。
@@ -3422,7 +3422,7 @@ function mobDrive(m,r,model,c,M,dt,dist,gy,ha){const st=c&&c.st,mv=M&&MOBMV[c.mv
  if(mv)r.mob.update(dt,dist,M,t,ha);else r.mob.update(dt,dist,null,0,ha);r.pst=st;return true}
 // 主線 01～04 目標 170 m 內有鹿和鱷魚。遠區的野牛、水豚、鷺、箭豬只在開發模式載入。
 // 12-21 岩羊（薩洛坡風口一帶的野外怪、支線 02 的羊群）改成正常載入。
-const demoSpecies=['boar','wolf','lynx','deer','croc','ibex'];
+const demoSpecies=['boar','wolf','lynx','deer','croc','ibex','capy'];
 const capyHerds=new Map()
 async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV?Object.keys(SPEC):demoSpecies){try{const spec=SPEC[sp];const[clipJ,extra,cbx]=await Promise.all([
    loadJSON('c/'+sp+'.json'),
@@ -3446,6 +3446,10 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
   const crocCore=sp==='croc'?(GROW.core||await import('../js/core.js')):null
   const crocMod=sp==='croc'?await import('./dev/game/croc_motion.mjs').catch(e=>{console.warn('鱷魚動作退回原片',e);return null}):null
   const capyMod=sp==='capy'?await import('./dev/game/capy_motion.mjs').catch(e=>{console.warn('水豚退回原模',e);return null}):null
+  if(sp==='capy'&&!capyMod)throw Error('缺少群體動作')
+  // 同為中立的普通野獸，沿用箭豬等級曲線與通用肉掉落。
+  const capyCore=capyMod?(GROW.core||await import('../js/core.js')):null
+  if(capyMod)MOBCB.capy.moves=capyMod.capyMoves
   const herdMod=capyMod?await import('./dev/game/capy_herd.mjs'):null
   for(const c of spec.all?Object.keys(clipJ):spec.clips)if(clipJ[c])clips[c]=fine(THREE.AnimationClip.parse(clipJ[c]))
   // 同物種共用只讀片段，每隻仍有獨立骨架與播放器。只在完整個體之間交還控制，
@@ -3466,6 +3470,7 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
    const extraId=s[5]===undefined?null:s[5]+i;
    let X,Y;
    if(crocCore){X=s[1];Y=s[2]}
+   else if(capyMod){X=s[1]+[-3.45,-1.2,1.1,3.35][i];Y=s[2]+[0,.86,.2,.68][i]}
    else if(extraId===null){X=s[1]+(Math.random()-.5)*s[4];Y=s[2]+(Math.random()-.5)*s[4]}
    else [X,Y]=mobSpot(s[1],s[2],s[4]);
    const headBone=g.getObjectByName('head')
@@ -3473,6 +3478,9 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
    MOBS.push({g,mix,acts,spec,sp,extraId,look,X,Y,y:gridH(X,Y),hx:s[1],hy:s[2],rad:s[4],head:Math.random()*6.28,st:'idle',t:.5+Math.random()*2.5,v:spec.v*k,r:Math.max(.4,(spec.len||1)*.3),o:true,rig,solo:s[6]||'',hide:sp==='lynx'&&!window.RC_DEV||!!s[6]});
    if(capyMod){
     const m=MOBS[MOBS.length-1]
+    const lv=s[7][i]
+    m.capySpawn={X,Y,lv,...capyCore.monStats(GMON.capy[0],lv,false)}
+    m.wade=Infinity
     capyMod.capySurface(THREE,g)
     mix.stopAllAction()
     m.capy=capyMod.capyMotion(THREE,g,clips)
@@ -3549,7 +3557,7 @@ const D={maxHp:100,maxSt:100,maxMp:50,crit:.05};
 // 12-15 試玩版成長：等級、經驗、能力點數、倒下扣經驗、打怪經驗全部照遊戲本體 js/core.js（expNeed、derive、monStats、deathExp、LV_CAP），
 //   升級 +10 能力點數（同 game.js），D 的生命／體力／魔力上限、傷害倍率、防禦倍率由 derive 算。存在 localStorage rc_grow（多人存檔會一起存）
 const GROW={lv:1,exp:0,st:{str:5,agi:5,acc:5,int:5,luk:5,end:5},pts:0,kc:{},core:null,home:[470,243],sk:[],orb:1,rcpt:[]};   /* rcpt：12-21 委託、支線的經驗入帳收據（最近 30 張） */   /* 12-16 晚 製作人：技能用天賦球自己學 → sk＝已學會的技能、orb＝手上的天賦球（新角色先給 1 顆學第一招） */
-const GMON={deer:['deer',0],wolf:['wolf',0],boar:['boar',0],lynx:['tiger',1],ibex:['boar',0],croc:['croc',0],marsh:['croc',1]};   /* 12-22 沼背獸（鱷魚變體，主線 09 首領）照菁英公式：原本漏列，打贏沒有經驗也沒有天賦球 */   /* 12-21 岩羊借野豬算經驗（本體 MON.ibex 基準 Lv16，monStats('ibex',2) 會算出負數）：Lv2＝11 */
+const GMON={capy:['porc',0],deer:['deer',0],wolf:['wolf',0],boar:['boar',0],lynx:['tiger',1],ibex:['boar',0],croc:['croc',0],marsh:['croc',1]};   /* 12-22 沼背獸（鱷魚變體，主線 09 首領）照菁英公式：原本漏列，打贏沒有經驗也沒有天賦球 */   /* 12-21 岩羊借野豬算經驗（本體 MON.ibex 基準 Lv16，monStats('ibex',2) 會算出負數）：Lv2＝11 */
 // 12-15 裝備加成（照本體 game.js 的 M6：武器階級與獸飾、披肩，由 dev/game/inventory.mjs 照 js/arsenal.js 的 mods 算好寫進來）：dmg 造成的傷害倍率｜heavy 重擊倍率｜crit 暴擊率加值｜act 攻擊與閃避耗體力倍率｜dr 減傷
 const GEAR=window.RC_GEAR||(window.RC_GEAR={dmg:1,heavy:1,crit:0,act:1,dr:0});
 const actCost=d=>(d.stCost||1)*GEAR.act;   // 攻擊與閃避的體力倍率：能力（力量超過耐力支撐會變貴）×獸飾（鹿角飾 0.9）。能力值面板用；出招與閃避照原本的先後順序乘，改順序會讓體力差一個最小位數、剛好少閃一次；奔跑只看 stCost
@@ -3909,7 +3917,7 @@ function mobWind(m){
    野鹿受驚同一種 1.2 秒內只叫一次（整群一起跑時只聽到一兩聲）。距離 45 m 外不播，越遠越小聲。 */
 const VOICE_T=new WeakMap(),FLEE_T={};
 /* 12-21 岩羊的經驗借野豬算（GMON），叫聲不能跟著變成野豬：暫代用野鹿的受傷、受驚聲（沒有倒下聲就不出聲），等岩羊自己的音效 */
-const VOICE_SP={ibex:'deer'};
+const VOICE_SP={capy:'deer',ibex:'deer'};
 function mobVoice(m,kind){const d=Math.hypot(P.X-m.X,P.Y-m.Y);if(d>=45)return;const sp=VOICE_SP[m.sp]||(GMON[m.sp]||[m.sp])[0],now=performance.now();
  if(kind==='hurt'){if(now-(VOICE_T.get(m)??-Infinity)<650)return;VOICE_T.set(m,now)}
  if(kind==='flee'){if(now-(FLEE_T[sp]??-Infinity)<1200)return;FLEE_T[sp]=now}
@@ -4437,6 +4445,9 @@ const WHIFF={rec:.3,skid:.75};
 // ---------- 敵人設定（照遊戲 MON.wolf、MOVES.wolf_*） ----------
 const MOBCB={
  // 普通鱷魚。出生時依各自等級套 monStats 和 MOB_K，這裡的基準是 Lv8。
+ // 個體出生時由 monStats 取等級值，招式共用 capy_motion。
+ capy:{name:'潮背水豚',lv:6,hp:200,dmg:16,speed:5.5,aggro:5,orbit:3,pace:.6,body:.85,moves:{},
+  idle:'capy_idle',walk:'capy_walk',run:'capy_walk',trot:'capy_walk',hitL:'light',hitH:'heavy',death:['dead','dead'],fall:.68},
  croc:{name:'鱷魚',lv:8,hp:395,dmg:30,hostile:1,speed:1.16,aggro:8,orbit:3,pace:1.1,body:1.32,h:.42,mass:1.2,
   moves:{croc_lunge:{name:'衝咬',clip:'croc_lunge',shape:'line',wind:.8,strike:.35,recover:.9,dash:4,w:1.6,min:2.8,max:5,dmg:1,wrec:0},
    croc_snap:{name:'岸上咬',clip:'croc_snap',shape:'cone',mouth:1.67,wind:.5,strike:.2,recover:.7,r:3,arc:.8,at:.1,dmg:1,min:0,max:3}},
@@ -4928,6 +4939,10 @@ function packReady(m,focus){
 //   fall＝軀幹著地秒數（揚塵）、fallOff＝遠景倒地片段跳過站著的那段、hitHlen＝重受擊片段長度（預設 1.8）
 const MOB_CLIP={wolf:{fall:.52},boar:{fall:.52},deer:{fall:.52,hitH:'deer_cower',hitHlen:2},ibex:{fall:.52,hitH:'ibex_cower',hitHlen:2}};
 function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLIP[m.sp],st:'roam',t:0,hp:C.hp,max:C.hp,flash:0,ftone:0,vx:0,vy:0,cd:.5+Math.random()*.5,mcd:{},immune:0,neck:m.g.getObjectByName("neck_01")||m.g.getObjectByName("neck1"),baseQ:new THREE.Quaternion(),basePos:new THREE.Vector3(),posed:false,bent:false,rcV:0,rcP:0,rcX:0,rcY:0};
+ if(m.capySpawn){
+  const {lv,hp,dmg}=m.capySpawn
+  m.cb.lv=lv;m.cb.hp=m.cb.max=Math.round(hp*MOB_K.hp);m.cb.dmg=Math.round(dmg*MOB_K.atk)
+ }
  if(m.sp==='croc'){
   m.wade=SW_OUT // 以玩家能恢復攻擊與閃避的退泳水深為界
   if(m.crocStats){
@@ -6927,6 +6942,11 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}if(c.herd)c.flee=false;c.st='roam';c.hp=c.max;c.agg=false;c.pz=null;
    // 保留舊群的重生方式，僅新增編號要尋找可站立點。
    if(m.sp==='croc'){m.X=m.hx;m.Y=m.hy;c.returning=c.leash=c.heal=false;c.route=null}
+   else if(m.capySpawn){
+    const {X,Y}=m.capySpawn
+    m.X=X;m.Y=Y
+    if(!mobFree(X,Y,m,m.head)) [m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad)
+   }
    else if(m.extraId!=null||gait3(c))[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
    m.st='idle';m.t=1;m.uT=undefined;mobAnim(m,c.idle,.3)}return true}
