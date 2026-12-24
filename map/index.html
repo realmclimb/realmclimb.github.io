@@ -8436,6 +8436,19 @@ function bossView(m){
  v.X=p.X+(m.X-p.X)*t;v.Y=p.Y+(m.Y-p.Y)*t
  v.y=p.y+(m.y-p.y)*t+(p.lift-(m.cb.lift||0))*(1-t)
  v.head=p.head+ang(m.head-p.head)*t
+ // 一般補間落後一個戰鬥步。飛撲前半程逐漸追上已鎖定的弧線，命中格直接用實際落點。
+ const c=m.cb
+ if(m.sp==='lynx'&&c.mv==='tiger_pounce'&&c.st==='strike'&&c.t>0){
+  const u=Math.min(1,(c.t+t/60)/c.moves[c.mv].strike),k=Math.min(1,2*u),w=k*k*(3-2*k)
+  const e=u*.8+u*u*(3-2*u)*.2
+  if(!c.lstop&&!c.hitDone){
+   v.X+=(c.sx+(c.lx-c.sx)*e-v.X)*w
+   v.Y+=(c.sy+(c.ly-c.sy)*e-v.Y)*w
+  }
+  const peak=Math.min(c.liftMax,CL(Math.hypot(c.lx-c.sx,c.ly-c.sy)*.16,.25,.9))
+  v.y+=(m.y+peak*4*u*(1-u)-(c.lift||0)-v.y)*w
+  if(c.hitDone){v.X=m.X;v.Y=m.Y;v.y=m.y}
+ }
  return v
 }
 function stepMobs(dt){for(const m of MOBS){

@@ -38,3 +38,27 @@ test('沼背獸每 15 格停 9 走 6，八輪不觸發，站定後後蹬不轉',
   assert.equal(c.hug.sum, 0)
   assert.equal(turn, 0)
 })
+
+for (const hz of [30, 60, 144]) test('夜鉤猞飛撲命中時模型抵達落點，' + hz + ' 格', t => {
+  const { W, m, c, P } = scenario(t, 'lynx')
+  Object.assign(P, { X: 381.5, Y: 814, y: W.gridH(381.5, 814) })
+  let lastY, samples = 0
+  for (let i = 1; i <= hz * 3; i++) {
+    W.step(1 / hz)
+    const g = m.g.position
+    if (hz === 60 && i === 94) assert.ok(Math.abs(g.z - m.y - c.lift) < .001)
+    if (W.log.length) {
+      assert.equal(i, Math.ceil(96 * hz / 60))
+      assert.equal(c.mv, 'tiger_pounce')
+      assert.ok(Math.hypot(g.x - c.lx, g.y - c.ly, g.z - m.y) <= .05)
+      if (hz === 144) assert.ok(samples >= 60)
+      return
+    }
+    if (hz === 144 && c.st === 'strike' && c.t > 0) {
+      if (lastY !== undefined) assert.ok(g.y < lastY, '空中停格或倒退 ' + i)
+      lastY = g.y
+      samples++
+    }
+  }
+  assert.fail('未命中')
+})
