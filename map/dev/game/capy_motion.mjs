@@ -306,18 +306,18 @@ export function capyMotion(T, g, clips) {
     back.rotation.x = 0.305 * down + 0.025 * weight * beat + 0.055 * gallop * wave
     back.rotation.y = 0.065 * bend
     if (reaction || fall) {
-      root.position.y -= (size / k) * (0.101 * reaction + 0.052 * fall)
-      // sourceYaw 是來擊者相對於水豚正前方的角度。重擊先退，再交替補步站穩。
-      const retreat = ((heavy ? 0.15 : 0.107) * reaction * size) / k
+      root.position.y -= (size / k) * ((heavy ? 0.065 : 0.101) * reaction + 0.052 * fall)
+      // sourceYaw 是來擊者相對於水豚正前方的角度。重擊時身體先於腳掌向後沉。
+      const retreat = ((heavy ? 0.102 : 0.107) * reaction * size) / k
       root.position.x -= retreat * Math.sin(sourceYaw)
       root.position.z -= retreat * Math.cos(sourceYaw)
-      back.rotation.x += 0.12 * reaction + 0.035 * fall
+      back.rotation.x += (heavy ? 0.065 : 0.12) * reaction + 0.035 * fall
       back.rotation.y -= 0.13 * reaction
       neck.rotateX(-0.39 * reaction + 0.27 * fall)
       neck.rotateY(-0.34 * reaction + 0.54 * fall)
       head.rotateZ(0.52 * fall)
       head.rotateY(-0.43 * reaction + 0.2 * fall)
-      head.rotateX(0.12 * reaction + 0.28 * fall)
+      head.rotateX((heavy ? 0.065 : 0.12) * reaction + 0.28 * fall)
     }
     const attack = capyMoves[action]
     if (attack) {
@@ -397,14 +397,14 @@ export function capyMotion(T, g, clips) {
           weight *
           (0.05 + 0.01 * trot + 0.005 * run - 0.003 * gallop) *
           Math.pow(Math.sin(Math.PI * swing), 0.76)
+      // 退步是相對於落腳點的偏移。不要把偏移寫回 foot，否則下一格會重複累加。
+      let goal = foot
       if (heavy) {
-        const delay = leg.left === leg.front ? 0 : 0.13
-        const a = T.MathUtils.clamp((elapsed - delay) / 0.21, 0, 1)
-        const b = T.MathUtils.clamp((elapsed - 0.43 - delay) / 0.25, 0, 1)
-        const step = 0.134 * size * (ease((a - 0.16) / 0.68) - ease((b - 0.16) / 0.68))
-        foot.x -= step * Math.sin(h + sourceYaw)
-        foot.z -= step * Math.cos(h + sourceYaw)
-        foot.y += 0.08 * size * (Math.sin(Math.PI * a) + Math.sin(Math.PI * b))
+        const slide = 0.044 * size * (ease(elapsed / 0.36) - ease((elapsed - 0.4) / 0.45))
+        goal = paddle.copy(foot)
+        goal.x -= slide * Math.sin(h + sourceYaw)
+        goal.z -= slide * Math.cos(h + sourceYaw)
+        goal.y = floor(goal.x, goal.z) + rest.y
       }
       if (dead) {
         foot.copy(rest).applyAxisAngle(axis, h).add(p)
@@ -415,7 +415,7 @@ export function capyMotion(T, g, clips) {
           foot.x += size * 0.11 * ease((elapsed - 0.54) / 0.23) * Math.sin(h)
         }
       }
-      const ground = dead ? level : slope(floor, foot.x, foot.z, 0.05 * size)
+      const ground = dead ? level : slope(floor, goal.x, goal.z, 0.05 * size)
 
       if (swim) {
         const phase = stroke + (leg.left === leg.front ? 0 : Math.PI)
@@ -430,14 +430,14 @@ export function capyMotion(T, g, clips) {
         ground.slerp(level, swim)
       }
       leg.solve(
-        foot,
+        swim ? foot : goal,
         leg.angle + swim * Math.atan2(Math.sin(h - leg.angle), Math.cos(h - leg.angle)),
         h,
         ground,
       )
     }
     g.updateMatrixWorld(true)
-    const points = settle(heavy ? 300 : 120)
+    const points = settle(120)
     if (dead) topple(points, elapsed)
     return cycle
   }
