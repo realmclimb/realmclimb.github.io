@@ -65,6 +65,21 @@ for (const sp in NAME)
             }
           })
   })
+test('野豬衝撞起步：四蹄貼著地跑，不被腳守門整條往後翻起來（曾經頭五格就抬到 30 公分，臀部跟著變形）', () =>
+  scene('boar', {}, async (o) => {
+    o.drive((q) => { q.v1 = 0 })
+    for (let i = 0; i < 40; i++) o.tick()
+    o.drive(null)
+    o.S.start(o.m, 'boar_charge')
+    let n = 0
+    for (let i = 0; i < 80 && n < 6; i++) {
+      const r = o.tick()
+      if (o.c.st !== 'strike') continue
+      n++
+      assert.ok(max(r.feet.map((f) => f.low)) < 110, `出招第 ${n} 格蹄離地 ${max(r.feet.map((f) => f.low)).toFixed(0)} 毫米`)
+    }
+    assert.equal(n, 6)
+  }))
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)) * 57.3
 for (const [sp, mv] of [['wolf', 'wolf_snap'], ['boar', 'boar_charge'], ['boar', 'boar_kick'], ['deer', 'deer_kick'], ['ibex', 'ibex_butt'], ['lynx', 'tiger_swipe'], ['marsh', 'boar_spin']])
   test(`${NAME[sp]}急轉半圈馬上起手（${mv}）：頭一格頭尾和預警差不到 13 度（野豬原本 27 度）`, async () => {
