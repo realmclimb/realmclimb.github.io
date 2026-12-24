@@ -324,7 +324,7 @@ test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超�
   items.push({tick:dryDetail(near,file,args,vertical,i),near,orig})
   for(let j=0;j<n;j++){
    const a=l*(j-(n-1)/2)
-   for(const b of [-6,6])path.push({x:x-600+(vertical?b:a),z:550-y-(vertical?a:b),y:5})
+   for(const b of (tower?[-6,6]:[-6,-2.45,2.45,6]))path.push({x:x-600+(vertical?b:a),z:550-y-(vertical?a:b),y:5})
   }
  }
  for(const [wall,runs] of Object.entries(dryRuns))runs.forEach((args,i)=>register(dryHD[wall+i],wall,i,args,['West','East'].includes(wall)))
@@ -358,7 +358,7 @@ test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超�
   for(const {near} of items)for(const m of near.children)if(m.visible&&m.name.includes('Detail'))seen.add(m.name)
  }
  assert.equal(seen.size,40)
- tick(path[0],'high')
+ for(const q of ['low','mid','high'])for(const point of path){tick(point,q);assert.equal(faces(),0)}
  assert.equal(faces(),0)
  for(const {near,orig} of items)assert.equal(near.geometry,orig)
  console.log('旱側全圖原近模',total,'往返峰值',peak)
@@ -418,4 +418,36 @@ test('三座旱側塔身只在超高與極致近景取原圖，遠離或降檔�
   const name='m/TW1n_'+i+'.jpg'
   return name+'?v='+versions[name].slice(0,10)
  }))
+})
+
+test('WL1 跨縫只接指定端，三級模型共圖，低中高沿用原材質',()=>{
+ const data=asset('m/WL1Joint.jpg')
+ const sof=data.indexOf(Buffer.from([255,192]))
+ assert.ok(sof>0)
+ assert.equal(data.readUInt16BE(sof+5),2048)
+ assert.equal(data.readUInt16BE(sof+7),320)
+ const code=html.slice(html.indexOf('function wallJoint('),html.indexOf('async function wallModels()'))
+ const urls=[]
+ const THREE={
+  TextureLoader:class{load(url,ready){urls.push(url);ready();return {}}},
+  Vector2:class{constructor(x,y){this.x=x;this.y=y}}
+ }
+ const setup=Function('THREE',code+';return wallJoint')(THREE)
+ for(const side of [1,2,3])for(const level of ['WL1n','WL1','WL1f']){
+  const loc=JSON.parse(read('m/'+level+'.json')).nodes[0]
+  const raw={map:{encoding:3001},clone(){return {...this}}}
+  const im={material:raw},tick=setup(im,{loc},side)
+  for(const q of ['low','mid','high']){tick(q);assert.equal(im.material,raw)}
+  if(side===1&&level==='WL1n')assert.equal(urls.length,0)
+  for(const q of ['ultra','extreme']){
+   tick(q)
+   const sh={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>'}
+   im.material.onBeforeCompile(sh)
+   assert.equal(sh.uniforms.wallLocal.value,loc)
+   assert.deepEqual(Object.values(sh.uniforms.wallEnds.value),[side&1,side>>1])
+   assert.match(sh.fragmentShader,/texture2D\(wallBrick,patchUV\)/)
+   for(const low of ['high','mid','low']){tick(low);assert.equal(im.material,raw)}
+  }
+ }
+ assert.deepEqual(urls,['m/WL1Joint.jpg?v='+versions['m/WL1Joint.jpg'].slice(0,10)])
 })

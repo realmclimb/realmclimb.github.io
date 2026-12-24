@@ -8659,6 +8659,55 @@ async function dryModels(parts,wallMat){
  }))
  return mat
 }
+// WL1 的兩個端面各烘了一道亮邊。接續處把半磚延伸至跨縫，改採同層整磚的投影 UV。
+// 圖集左右半張分別取 WL1n 的 -Z、+Z 面，原模 x=.286±80/1024，y=±1。
+function wallJoint(im,L,side){
+ const raw=im.material;
+ let fixed;
+ return q=>{
+  if(q!=='ultra'&&q!=='extreme'){im.material=raw;return}
+  if(!jointAtlas){
+   jointAtlas=new THREE.TextureLoader().load('m/WL1Joint.jpg?v=e58e0fd0a8',t=>{jointReady=true},undefined,()=>{jointAtlas=null});
+   jointAtlas.flipY=false;jointAtlas.encoding=raw.map.encoding
+  }
+  if(!jointReady)return;
+  if(!fixed){
+   fixed=raw.clone();
+   fixed.customProgramCacheKey=()=>'wl1-bond-1';
+   fixed.onBeforeCompile=sh=>{
+    sh.uniforms.wallLocal={value:L.loc};
+    sh.uniforms.wallEnds={value:new THREE.Vector2(side&1,(side>>1)&1)};
+    sh.uniforms.wallBrick={value:jointAtlas};
+    sh.vertexShader='uniform mat4 wallLocal; uniform vec2 wallEnds; varying vec4 bond;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     vec3 bp=(wallLocal*vec4(position,1.)).xyz;
+     float endOn=bp.x>0.?wallEnds.x:wallEnds.y;
+     float skirt=smoothstep(-.759,-.730,bp.y)*(1.-smoothstep(.598,.628,bp.y));
+     float dx=endOn*skirt*sign(bp.x)*.031*smoothstep(.59,.67,abs(bp.x));
+     transformed.x+=dx/wallLocal[0][0];
+     bond=vec4(bp.x+dx,bp.yz,endOn);
+    `);
+    sh.fragmentShader='uniform sampler2D wallBrick; varying vec4 bond;\n'+sh.fragmentShader
+     .replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float reach=abs(bond.x);
+      float edge=bond.w*smoothstep(.626,.662,reach)*smoothstep(.18,.27,abs(bond.z));
+      edge*=smoothstep(-.755,-.733,bond.y)*(1.-smoothstep(.6,.627,bond.y));
+      float u=clamp(bond.x-sign(bond.x)*.6875,-.072,.072);
+      vec2 patchUV=vec2((bond.z<0.?.25:.75)+3.2*u,.5-.5*bond.y);
+      vec4 fill=texture2D(wallBrick,patchUV);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*mapTexelToLinear(fill).rgb,edge);
+     `).replace('#include <normal_fragment_maps>',`
+      vec3 plainN=normal;
+      #include <normal_fragment_maps>
+      normal=normalize(mix(normal,plainN,edge));
+     `)
+   }
+  }
+  im.material=fixed
+ }
+}
+let jointAtlas,jointReady=false;
 async function wallModels(){try{
  const dry=new Map();
  const gls=await Promise.all(['WL1n','WL1','WL1f'].map(k=>loadGLB('m/'+k+'.json')));
@@ -8683,7 +8732,7 @@ async function wallModels(){try{
    }}
   pr.forEach(m=>m.visible=false)}
  const groups=[3,1,2,0].map(side=>{const own=segs.filter(s=>s.side===side);if(!own.length)return null;
-  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(seamNormals(L,side),L.mat,own.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});return{segs:own,ims,last:null}}).filter(Boolean);
+  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(seamNormals(L,side),L.mat,own.length);if(side)dryUpdates.push(wallJoint(im,L,side));im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});return{segs:own,ims,last:null}}).filter(Boolean);
  WALLM={segs,groups,ims:groups.flatMap(g=>g.ims),last:null};wallLOD(true);
  WALLM.dryReady=dryModels(dry,lv[2].mat).catch(e=>console.warn('保留原旱側牆基',e.message))}catch(e){console.log('wall model fail',e.message)}}
 /* 12-15 效能稽核（Astra T16 P0）：城牆、塔樓、橋、碼頭的實例原本不管鏡頭朝向全部送出（廣場 91 段城牆有 68 段在畫外）。
@@ -11700,7 +11749,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=db720303b9')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=f7fe63b15d')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
