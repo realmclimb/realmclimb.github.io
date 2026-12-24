@@ -26,6 +26,9 @@ void main(){
   gl_FragColor=vec4(c*a*(1.+.35*lip),a*.92);
 }`
 
+// 只把深度往鏡頭拉近 0.9 公尺（位置不動）：砍在怪身上時光蓋得過牠的身體，又還在主角後面
+const NEAR = 'vec4 near=projectionMatrix*vec4(p.xy,min(p.z+.9,-.3),1.);gl_Position.z=near.z/near.w*gl_Position.w;'
+
 // ---------- 斜斬的刀光：兩頭收尖的一道光刃，芯白熱、兩側是順著刀走的紅色拉絲 ----------
 // 揮砍平面從背後看幾乎是側面，光照平面畫只剩一條線；所以寬度方向轉向鏡頭，前後左右看都有厚度
 const SLASH_V = `
@@ -36,7 +39,7 @@ void main(){
   vec3 c=mid+up*(sin(a)*tall)+fwd*(cos(a)*radius),run=normalize(up*(cos(a)*tall)-fwd*(sin(a)*radius)),eye=normalize(cameraPosition-c);
   vec3 side=cross(run,eye);side/=max(.12,length(side));
   c+=side*(uv.y-.5)*wide*(.10+.90*lens);
-  gl_Position=projectionMatrix*viewMatrix*vec4(c,1.);
+  vec4 p=viewMatrix*vec4(c,1.);gl_Position=projectionMatrix*p;${NEAR}
 }`
 const SLASH_F = NOISE + `
 uniform vec3 hot,body,deep;uniform float age,sweep,fade,seed;varying vec2 v;
@@ -52,7 +55,7 @@ void main(){
 }`
 
 // ---------- 十字交會的星芒：永遠面向鏡頭，兩條斜的長芒加一圈短刺 ----------
-const STAR_V = 'uniform vec3 mid;uniform float size;varying vec2 v;void main(){v=uv*2.-1.;vec4 p=viewMatrix*vec4(mid,1.);p.xy+=position.xy*size;p.z+=.25;gl_Position=projectionMatrix*p;}'
+const STAR_V = 'uniform vec3 mid;uniform float size;varying vec2 v;void main(){v=uv*2.-1.;vec4 p=viewMatrix*vec4(mid,1.);p.xy+=position.xy*size;gl_Position=projectionMatrix*p;' + NEAR + '}'
 const STAR_F = NOISE + `
 uniform vec3 hot,body;uniform float age,slant;varying vec2 v;
 void main(){
