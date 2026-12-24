@@ -51,6 +51,7 @@ def thin(t,v,tol,quat):
             j+=1
         keep.append(j);i=j
     return np.array(keep)
+CORE={'000','001','002','003','004'}|{b for v in LIMB.values() for b in v[:3]}|set(MID.values())
 def clips(names):
     try:out=json.load(open(OUT+'c/ape.json'))
     except FileNotFoundError:out={}
@@ -62,10 +63,10 @@ def clips(names):
             b=NAMES[i];Rm=np.array([o['R'].get(b,E3) for o in fr]);q=Rot.from_matrix(Rm).as_quat()
             for a in range(1,len(q)):
                 if q[a]@q[a-1]<0:q[a]*=-1
-            tol=.0015 if b not in('013','014','015') else .004
+            tol=.0006 if b in CORE else .0015 if b not in('013','014','015') else .004   # 身體到掌的骨收緊，踩著的掌才不會抖
             if (2*np.arccos(np.clip(abs(q@np.array([0,0,0,1.])),0,1))).max()>5e-4:k=thin(t,q,tol,True);tr.append(dict(name=BN[i]+'.quaternion',times=t[k].round(4).tolist(),values=q[k].round(5).ravel().tolist(),type='quaternion'))
             p=np.array([o['T'].get(b,np.zeros(3)) for o in fr])+(np.array([o['root'] for o in fr]) if UP[i]<0 else 0)
-            if abs(p).max()>1e-5 or UP[i]<0:p=p+HEAD[i]-(HEAD[UP[i]] if UP[i]>=0 else 0);k=thin(t,p,.0006,False);tr.append(dict(name=BN[i]+'.position',times=t[k].round(4).tolist(),values=p[k].round(5).ravel().tolist(),type='vector'))
+            if abs(p).max()>1e-5 or UP[i]<0:p=p+HEAD[i]-(HEAD[UP[i]] if UP[i]>=0 else 0);k=thin(t,p,.0003 if UP[i]<0 else .0006,False);tr.append(dict(name=BN[i]+'.position',times=t[k].round(4).tolist(),values=p[k].round(5).ravel().tolist(),type='vector'))
         out['ape_'+nm.replace('monkey_','')]=dict(name='ape_'+nm.replace('monkey_',''),duration=round(float(t[-1]),4),tracks=tr);json.dump(out,open(OUT+'c/ape.json','w'),separators=(',',':'));print(nm,len(tr),'軌',flush=True)
 if __name__=='__main__':
     a=sys.argv[1:]

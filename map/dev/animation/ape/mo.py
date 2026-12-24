@@ -32,7 +32,10 @@ def solve(P,ground=None,fix=True,info=None):
             if f==4:sg=1 if k[0]=='L' else -1;c_=max(0,cu);R[q]=ry(side+sg*.55*c_)@rz(sg*.75*c_)@rx(cu*.45);R[t]=ry(sg*.7*c_)@rx(cu*.5)   # 拇指往掌心收，不是跟著四指捲
         up=UP[ID[a]];MP=M[up];J0=(MP@np.r_[HEAD[ID[a]],1])[:3];tg=np.array(tgt,float);Bq=MP[:3,:3]
         for it in range(3 if fix and ground is not None else 1):
-            d=tg-J0;L=np.linalg.norm(d);mx=(G.lu+G.lv)*.9985;mn=abs(G.lu-G.lv)*1.05;Lc=np.clip(L,mn,mx);dn=d/max(L,1e-9)
+            d=tg-J0;L=np.linalg.norm(d);mx=(G.lu+G.lv)*.9985;mn=abs(G.lu-G.lv)*1.05;Lc=np.clip(L,mn,mx);s0=.90*mx;st_=P.limb[k][5] if len(P.limb[k])>5 else 0
+            # 沒踩地的手腳快伸直時漸漸收住，不然肘膝會在一格內彈直
+            if L>s0 and st_<1:Lc=Lc*st_+(s0+(.985*mx-s0)*(1-np.exp(-(L-s0)/(.985*mx-s0))))*(1-st_)
+            dn=d/max(L,1e-9)
             e1=np.cross(Bq[:,0],dn);e1/=max(np.linalg.norm(e1),1e-9);e1*=G.s;e2=np.cross(dn,e1);an=G.phi+G.out*(pol if np.isscalar(pol) else abs(pol[0]));pole=e1*np.cos(an)+e2*np.sin(an)
             x=(G.lu**2-G.lv**2+Lc**2)/(2*Lc);h=np.sqrt(max(0,G.lu**2-x*x));u=dn*x+pole*h;v=dn*Lc-u
             nn=np.cross(dn,pole);Qu=frame(u,nn)@frame(G.u,G.n).T;Qv=frame(v,nn)@frame(G.v,G.n).T

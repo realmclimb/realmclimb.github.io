@@ -8,24 +8,24 @@ def foot(ph,duty,step,z0,x0,lift,front,kick=0.,land=.12):
         return z,0.,rad(-4 if front else 0)*on*0+0.*off,-.10*on+.0,1.,0.
     u=(ph-duty)/(1-duty);e=ss(0,1,u);e=e*.75+u*.25;z=z0+step*(-.5+e)
     # 正弦抬腳；先折腕（腳跟先離地），落地前把掌打開
-    y=lift*np.sin(np.pi*u**.85)**1.15;p=rad(58 if front else 46)*np.sin(np.pi*min(1,u*1.25))**1.3*(1 if u<.8 else 1)-rad(9)*ss(.72,.93,u)*(1-ss(.93,1,u))
-    c=.75*np.sin(np.pi*min(1,u*1.2))**1.2-.22*ss(.70,.92,u)
+    y=lift*np.sin(np.pi*u**.85)**1.15;p=rad(58 if front else 46)*np.sin(np.pi*min(1,u*1.25))**1.3*(1 if u<.8 else 1)-rad(6)*ss(.62,.84,u)*(1-ss(.82,1,u))      # 翹掌要慢慢放平，不然手指在一格內彈下去
+    c=.75*np.sin(np.pi*min(1,u*1.2))**1.2-.10*ss(.62,1,u)
     return z,y,p,c,0.,(.055 if front else .05)*np.sin(np.pi*u)**.6
 WALK=dict(T=58/60,step=.86,duty=.64);WALK['v']=WALK['step']/WALK['duty']/WALK['T']
 def walk(t):
     w=WALK;f=t/w['T'];P=Pose();c=lambda k,o=0:np.cos(2*np.pi*(k*f+o))
     # 靈長類對角序列：右後→左前→左後→右前
     off={'RH':0.,'LF':-.27,'LH':-.5,'RF':-.77};c1=lambda o:np.cos(2*np.pi*(f+o))
-    P.root=np.array([.026*c1(-.32),-.055+.016*c(2,.12),.012*c(2,.3)])
-    P.R['000']=eul(rad(1.5)*c(2,.05)+rad(1),rad(4.5)*c1(.05),rad(3.6)*c1(-.30))
-    spine(P,p=rad(2)+rad(2.2)*c(2,.35),y=-rad(9)*c1(.05),r=-rad(5)*c1(-.30),n=rad(-3)+rad(3)*c(2,.62),ny=rad(3)*c1(.05),h=rad(2)-rad(3)*c(2,.70),hy=rad(2.5)*c1(.02),hr=rad(1.5)*c1(-.2))
+    P.root=np.array([.034*c1(-.32),-.058+.021*c(2,.12),.014*c(2,.3)])
+    P.R['000']=eul(rad(1.5)*c(2,.05)+rad(1),rad(4.5)*c1(.05),rad(4.4)*c1(-.30))
+    spine(P,p=rad(2)+rad(2.8)*c(2,.35),y=-rad(11)*c1(.05),r=-rad(6.5)*c1(-.30),n=rad(-3)+rad(4)*c(2,.62),ny=rad(3)*c1(.05),h=rad(2)-rad(3.6)*c(2,.70),hy=rad(2.5)*c1(.02),hr=rad(1.5)*c1(-.2))
     P.tail=[(rad(1.2)*c1(.1-.06*i),rad(4.2)*c1(.30-.075*i)) for i in range(9)]
     for k in LIMB:
         fr=LIMB[k][3];z,y,p,cu,st,cl=foot(f+off[k],w['duty'],w['step'],REST[k][2]-(.10 if fr else -.10),0,.15 if fr else .13,fr);s=1 if k[0]=='L' else -1
         x=REST[k][0]-s*(.10 if fr else .055)+s*.035*np.sin(np.pi*max(0,((f+off[k])%1-w['duty'])/(1-w['duty'])))
         P.limb[k]=((x,REST[k][1]+y,z),rx(p),cu,(s*.15 if fr else s*.05,0,0),0,st,cl)
     return P
-RUN=dict(T=26/60,duty=.27,step=.90);RUN['v']=RUN['step']/RUN['duty']/RUN['T']
+RUN=dict(T=26/60,duty=.234,step=.78);RUN['v']=RUN['step']/RUN['duty']/RUN['T']
 def run(t):
     """跳跑：兩後腳幾乎一起蹬 → 騰空伸展 → 兩手先後撐 → 弓背收腳"""
     w=RUN;f=t/w['T'];P=Pose();c=lambda o:np.cos(2*np.pi*(f-o));off={'LH':0.,'RH':-.075,'LF':-.47,'RF':-.555}
@@ -62,8 +62,8 @@ class Act:
             to=np.array(to,float)
             if t>=b:p=to;continue
             if t<=a:break
-            u=(t-a)/(b-a);m=float(ss(.24,.80,u));up=h*np.sin(np.pi*u**.9)**1.1;p=p+(to-p)*m+np.array([0,up,0]);q=min(1,h/.12)
-            pit=q*(rad(44 if fr else 36)*np.sin(np.pi*min(1,u*1.25))**1.3-rad(9)*ss(.72,.93,u)*(1-ss(.93,1,u)));cu=q*(.6*np.sin(np.pi*min(1,u*1.2))**1.2-.2*ss(.70,.92,u)*(1-ss(.94,1,u)));break
+            u=(t-a)/(b-a);m=float(ss(.24,.80,u));up=h*np.sin(np.pi*u**.9)**1.1;p=p+(to-p)*m+np.array([0,up,0]);q=min(1,h/.12);w_=min(1,(b-a)/.26)
+            pit=q*(rad(44 if fr else 36)*np.sin(np.pi*min(1,u*1.25))**1.3-w_*rad(9)*ss(.58,.76,u)*(1-ss(.76,1,u)));cu=q*(.55*np.sin(np.pi*min(1,u*1.12))**1.2-w_*.2*ss(.58,.78,u)*(1-ss(.78,1,u)));break
         return p,float(pit),float(cu),float(up)
 def pose_of(A,t):
     P=Pose();g=lambda n,d=0.:A.g(n,t,d);r=lambda n:rad(float(g(n)));P.root=np.array([float(g('x')),-LOW+float(g('y')),float(g('z'))])
