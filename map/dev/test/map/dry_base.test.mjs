@@ -94,3 +94,19 @@ test('磚面分布跨過舊段界，各列至少四種石紋',()=>{
   })
  }
 })
+
+test('石基三級沿用 WL1 標準材質，保留獨立色圖、頂點色與原城牆',async()=>{
+ const {surfaceKind}=await import('../../render/surfaces.mjs')
+ const tex={},wall={isMeshStandardMaterial:true,userData:{},map:{name:'WL1f_0.jpg',encoding:3001},clone(){return {...this}}}
+ const THREE={TextureLoader:class{async loadAsync(){return tex}}}
+ const renderer={capabilities:{getMaxAnisotropy:()=>8}}
+ const code=html.slice(html.indexOf('async function dryModels('),html.indexOf(' await Promise.all(Object.entries(dryRuns)'))
+ const mat=await Function('THREE','renderer',code+'return mat};return dryModels')(THREE,renderer)(null,wall)
+ assert.match(html,/dryModels\(dry,lv\[2\]\.mat\)/)
+ assert.ok(mat.isMeshStandardMaterial&&mat.vertexColors)
+ assert.equal(surfaceKind(mat),surfaceKind(wall))
+ assert.equal(mat.map,tex)
+ assert.equal(tex.encoding,wall.map.encoding)
+ assert.equal(wall.map.name,'WL1f_0.jpg')
+ assert.equal(wall.vertexColors,undefined)
+})
