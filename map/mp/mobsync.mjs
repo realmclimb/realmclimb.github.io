@@ -403,6 +403,7 @@ export function createMobSync(room, world) {
       n.senba.set(who, (n.senba.get(who) || 0) + amount)
     }
     if (who === me) n.mine = n.book.get(me)
+    m.cb.homeHeal = null
     m.cb.agg = true
     m.cb.hp = Math.max(0, m.cb.hp - amount)
     if (!m.cb.hp) {
@@ -464,6 +465,14 @@ export function createMobSync(room, world) {
         : n.senba.has(peer) ? [peer, total, n.senba.get(peer)] : [peer, total]),
       Object.keys(c.moves).map((k) => Math.max(0, round(c.mcd[k]))),
     ]
+    // 遊走時不使用衝刺起點和距離。負距離標記回巢回血，保留原快照長度及所有傷害收據。
+    const h = c.homeHeal
+    // 失去目標或逃跑後的普通回巢沒有 leash 旗標，換手也要走完回程。
+    if (c.st === 'roam' && c.returning && !c.leash) row[21] = -.5
+    else if (h && c.st === 'roam' && !c.agg && c.hp === h.last) {
+      row[19] = h.start
+      row[21] = -1 - Math.floor(h.age * 1000) / 1000
+    }
     if (senba) row.push(packPoise(c))
     return row
   }
@@ -596,7 +605,12 @@ export function createMobSync(room, world) {
       c.sx = r[19]
       c.sy = r[20]
     }
-    c.dsum = r[21]
+    const returning = st === 'roam' && r[21] === -.5
+    if (!leash) c.returning = returning
+    const healing = st === 'roam' && !c.agg && !leash && !c.noRespawn &&
+      r[21] <= -1 && r[21] > -24 && r[19] > 0 && r[19] <= c.hp && c.hp < c.max
+    c.homeHeal = healing ? { start: r[19], last: c.hp, age: -1 - r[21] } : null
+    c.dsum = healing || returning ? 0 : r[21]
     c.vx = r[22]
     c.vy = r[23]
     let i = 0

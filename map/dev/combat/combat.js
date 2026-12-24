@@ -3308,6 +3308,17 @@ function deerFlee(m,A,d,face,dt){
 // 12-22 追擊距離（LEASH）：放棄追擊、轉身跑回出生點
 function leashHome(m,gate){const c=m.cb,again=c.leash;c.flee=false;c.returning=c.leash=c.heal=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';c.townT=0;
  hideTel(m);freePack(m);m.st='idle';m.t=1;c.gated=c.gated||!!gate;c.warnT=again?0:gate?LEASH.gate:LEASH.warn;if(gate&&!again)mobCry(m,true)}
+// 只由主控結算。按到家時的缺血量線性累算，保留不到一點的進度，避免取整後小傷永遠補不完。
+function homeRecovery(m,dt){
+ const c=m.cb,h=c.homeHeal
+ if(c.hp!==h.last||c.st!=='roam'||c.agg||c.noRespawn||c.hp<=0){c.homeHeal=null;return}
+ h.age+=dt
+ if(h.age<=3)return
+ if(h.age+1e-8>=23){
+  // 全滿才清舊傷害帳。途中挨打仍屬原代，不重算歷次傷害。
+  c.homeHeal=null;m.net?.respawn();c.hp=c.hpSeen=c.max;c.pz=null
+ }else c.hp=c.hpSeen=h.last=h.start+Math.floor((c.max-h.start)*(h.age-3)/20+1e-8)
+}
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
 function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
@@ -3336,6 +3347,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   else{m.net.view(m,dt);separateLocalHero(m,dt)}
   return true
  }
+ if(c.homeHeal)homeRecovery(m,dt)
  if(c.vx||c.vy){const want=Math.hypot(c.vx,c.vy)*dt;if(mobSweep(m,m.X+c.vx*dt,m.Y+c.vy*dt)<want*.99)c.vx=c.vy=0;const f=Math.exp(-dt*8);c.vx*=f;c.vy*=f;if(Math.hypot(c.vx,c.vy)<.05)c.vx=c.vy=0}
  if(c.st==='dead'){
   // 依死亡片段軀幹著地的時間（MOB_CLIP、岩羊在 MOBCB；夜鉤猞 1.19），跨過該格只揚塵一次。fallOff＝遠景片段跳過站著的那段。
@@ -3403,8 +3415,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
    if(Math.hypot(m.X-m.hx,m.Y-m.hy)>c.homeR){
     navFollow(m,m.hx,m.hy,dt,true);navMove(m,dt,c.leash?c.speed*LEASH.run:gait3(c)?2.6:m.v);locoAnim(m);return true
    }
-   // 到家才補血。換一個重生代，先前的傷害帳一起清掉，跟隨端照快照更新
-   if(c.leash&&c.heal&&!c.noRespawn&&c.hp<c.max){m.net?.respawn();c.hp=c.hpSeen=c.max;c.pz=null}
+   // 追擊、逃跑或失去目標後回到巡邏圈才開始計時。任務限定的野獸沿用不回血規則。
+   if(!c.noRespawn&&c.hp>0&&c.hp<c.max&&!c.homeHeal)c.homeHeal={start:c.hp,last:c.hp,age:0}
    c.leash=c.heal=c.gated=false
    // 逃跑時可能踏進淺水。回到遊走時即使主控已超過一百公尺，也要重新檢查落腳面。
    m.uT=undefined;c.returning=false;c.route=null;m.v1=0;mobAnim(m,c.idle,.3)
