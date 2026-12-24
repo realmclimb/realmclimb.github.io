@@ -101,15 +101,16 @@ for (const name of ['twm', 'twf']) test(name + ' 雙刀握把、肘角與腕角�
         assert.equal(data[at + 32 + k], 1, key + ' 握緊')
         const offset = at + 34 + 7 * k
         assert.ok(V().fromArray(data, offset).distanceTo(V().fromArray(t.grip[k])) < .0001)
-        assert.ok(quat(data, offset + 3).angleTo(quat(t.grip[k], 3)) < .0003)
+        // 走、跑時左刀拖在身後，握把在掌裡多斜 16 度；其餘動作兩手都是同一種握法
+        const more = k && /RUN|WALK/.test(key) ? 16 * Math.PI / 180 : 0
+        assert.ok(Math.abs(quat(data, offset + 3).angleTo(quat(t.grip[k], 3)) - more) < .0003)
       }
     }
-    if (key !== 'up:MH_RUN') continue
-    for (const arm of elbows) {
-      assert.ok(Math.abs(Math.min(...arm) - 15) < 2)
-      assert.ok(Math.abs(Math.max(...arm) - 90) < 3)
-    }
-    elbows[0].forEach((a, i) => assert.ok(Math.abs(a + elbows[1][i] - 106) < 1))
+    if (!/^up:MH_(RUN|WALK)$/.test(key)) continue
+    // 右刀在前、左刀在後：右肘一直比左肘彎，兩肘都跟著步伐擺動，不會鎖死
+    const [left, right] = elbows.map((l) => [Math.min(...l), Math.max(...l)])
+    assert.ok(right[0] > left[1] + 5, key + ' 右肘比左肘彎 ' + JSON.stringify({ left, right }))
+    for (const [lo, hi] of [left, right]) assert.ok(lo > 5 && hi < 75 && hi - lo > 5 && hi - lo < 25, key + ' 肘角擺幅 ' + JSON.stringify([lo, hi]))
   }
 })
 

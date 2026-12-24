@@ -34,7 +34,7 @@ test('手指形狀在兩階之間連續，超出範圍不外插', () => {
   assert.ok(Math.abs(blend(1, 3, 7, 1 - 1e-9) - blend(1, 3, 7, 1 + 1e-9)) < 1e-6)
 })
 
-test('雙刀播放：握角給單值、陣列或不給，傳給手指的握緊與斜度都不是 NaN；實際握角停在第一階，輸入 42 度能播到第二階', () => {
+test('雙刀播放：握角給單值、陣列或不給，傳給手指的握緊與斜度都不是 NaN；左刀拖刀與輸入 42 度都能播到第二階', () => {
   for (const sex of ['m', 'f']) for (const slant of [undefined, 26, [26, 42]]) {
     const name = 'tw' + sex, bones = { Spine2: new T.Bone() }, info = tracks[name], width = 34 + 7 * info.gear.length
     for (const s of ['Left', 'Right']) { let p = bones.Spine2; for (const k of ['Shoulder', 'Arm', 'ForeArm', 'Hand']) { const b = (bones[s + k] = new T.Bone()); b.position.y = 0.15; p.add(b); p = b } }
@@ -46,8 +46,8 @@ test('雙刀播放：握角給單值、陣列或不給，傳給手指的握緊�
     for (const n of ['Idle', 'MH_WALK', 'MH_RUN', 'MH_A1', 'MH_A2', 'MH_A3', 'Dodge_Forward']) for (let i = 0; i < 40; i++) play(1, n, { time: i / 60, getClip: () => ({ duration: 0.7 }) }, 1 / 60)
     if (!slant) assert.equal(most, 0)
     else if (Array.isArray(slant)) {
-      // 目前男女雙刀片段最大 25.999°（Int16 量化）。另用同一播放器驗更斜的握法。
-      assert.ok(Math.abs(most - 1) < .001, name + ' 第一階 ' + most)
+      // 左手拖刀實際會進第二階，另驗 42 度輸入。
+      assert.ok(most > 1 && most <= 2, name + ' 拖刀 ' + most)
       const [start, count] = info.ranges['up:MH_A3']
       const q = new T.Quaternion().setFromAxisAngle(new T.Vector3(1, 0, 0), -42 * Math.PI / 180)
       for (let i = start; i <= start + count; i++) q.toArray(data, i * width + 37)

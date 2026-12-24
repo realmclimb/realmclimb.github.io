@@ -2,6 +2,7 @@
 // 只做四件事：依遊戲目前的片段與時間取出手臂角度、讓武器跟著手或掛在背上、手指照握柄的斜度握緊、換動作時短暫交接。
 // 拿著武器的站姿與跑步前傾另有腰腿的差值，要在貼地之前套上（body），其餘在貼地之後（play）。
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
+import { TWIN } from './weapon_dimensions.mjs'
 import { SHAPE, holding } from './weapon_hold.mjs'
 import { leanOf, slantOf } from './weapon_slant.mjs'
 const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
@@ -11,7 +12,7 @@ export const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['L
 export const BODY_WIDTH = 3 + 4 * BODY.length
 export { SLANT } from './weapon_slant.mjs' // 舊的匯入位置仍可用
 const calm = (id) => /^((up|dn|alt):?(Idle|Sword_Idle|MH_WALK|MH_RUN)|pivot|lift|sling)$/.test(id)
-const swing = (id) => /^up:(MH_(A\d|HV|JUDGE|REAP|SPIN|KICK|TURN|THRUST|JUMP$)|1H_)/.test(id)
+const swing = (id) => /^up:(MH_(A\d|HV|JUDGE|REAP|SPIN|KICK|TURN|THRUST|JUMP$)|1H_|TW_)/.test(id)
 const full = (n) => SAME[n] || n
 // 片段名＋拔收進度 → 資料段名與段內時間。沒有對應的段回傳空字串
 export function pick(ranges, p, n, time, dur) {
@@ -194,6 +195,15 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   // 劍的輪廓：沿劍軸的位置、半寬、厚度（柄尾、柄、護手、劍身）
   const BLADE = [[-0.28, 0, 0.045], [-0.2, 0, 0.035], [0.17, 0.165, 0.03], ...[0.3, 0.42, 0.54, 0.66, 0.8, 0.95, 1.1, 1.25].map((z) => [z, 0.075, 0.03]), [1.38, 0, 0.03]]
   const seat = [new T.Vector3(0.046, 0.084, -0.017), new T.Vector3(-0.046, 0.084, -0.017)]
+  // 雙刀繞路時走一條通過中途姿勢附近的弧線（兩段球面插值再插一次），全程沒有折角。試算與播放用同一條
+  const bow = Q(), knee = Q()
+  function curve(from, mid, to, f, out) {
+    bow.slerpQuaternions(from, r.copy(to), 0.5)
+    knee.slerpQuaternions(bow, r.copy(mid), 1.6)
+    bow.slerpQuaternions(from, r.copy(knee), f)
+    out.slerpQuaternions(knee, r.copy(to), f)
+    return out.copy(bow.slerp(out, f))
+  }
   function survey(key, u, time) {
     const save = arms.map((b) => b.quaternion.clone()), a = arms.map(Q), b = arms.map(Q), c = arms.map(Q), local = (o) => o.getWorldPosition(V()).applyMatrix4(inv)
     chest.updateWorldMatrix(true, true)
@@ -224,6 +234,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     }
     let best = null, low = Infinity
     for (const w of [...WAYS, ...(pair && swing(key) ? [[key, 0.02], [key, 0.14]] : [])]) {
+      if (!w && twin && /TURN/.test(key)) continue // 小轉身直接過去，右臂會從胸口穿過
       if (w && !Object.hasOwn(ranges, w[0])) continue
       if (w) arms.forEach((_, j) => at(w[0], w[1], 4 * j, c[j]))
       arms.forEach((bone, j) => bone.quaternion.copy(shown[j]))
@@ -232,7 +243,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       let last = zero.d, hit = 0, whirl = 0, turned = zero.J
       const len = [0, 0]
       for (let leg = w ? 0 : 1; leg < 2; leg++) for (let i = 1; i <= 9; i++) {
-        arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(leg && w ? c[j] : shown[j], r.copy(leg ? b[j] : c[j]), i / 9))
+        if (twin && w) arms.forEach((bone, j) => curve(shown[j], c[j], b[j], (leg + i / 9) / 2, bone.quaternion))
+        else arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(leg && w ? c[j] : shown[j], r.copy(leg ? b[j] : c[j]), i / 9))
         const { d, p, J } = pose()
         const spin = Math.max(...held.map((o) => turned[o].q.angleTo(J[o].q)))      // 兩手都拿著武器時，看轉得多的那隻
         whirl += spin
@@ -261,7 +273,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     let turned = null
     for (let i = 0; i <= fine; i++) {
       const f = i / fine, half = best.at && f < best.at
-      arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(best.at && !half ? best.mid[j] : shown[j], r.copy(half ? best.mid[j] : b[j]), best.at ? (half ? f / best.at : (f - best.at) / (1 - best.at)) : f))
+      if (twin && best.mid) arms.forEach((bone, j) => curve(shown[j], best.mid[j], b[j], f, bone.quaternion))
+      else arms.forEach((bone, j) => bone.quaternion.slerpQuaternions(best.at && !half ? best.mid[j] : shown[j], r.copy(half ? best.mid[j] : b[j]), best.at ? (half ? f / best.at : (f - best.at) / (1 - best.at)) : f))
       const { J } = pose()
       if (turned) tick.push(tick[i - 1] + Math.max(0.005, ...held.map((o) => turned[o].q.angleTo(J[o].q))))
       turned = J
@@ -308,21 +321,47 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     wrist?.(hand.quaternion, sign)
     hand.updateWorldMatrix(false, true)
   }
-  // 雙刀出招、翻滾時兩腿會跨到刀的路上：各自往外側讓開，每隻手分開算
-  const outer = [V(), V()], DAGGER = [-0.07, 0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.5].map((z) => V().set(0, 0, z))
+  // 雙刀換動作、出招、翻滾時兩腿會跨到刀的路上：整條手臂連刀繞肩膀往外轉開，手肘、手腕、握法都不變。
+  // 以前是只平移手、手的方向不動，全靠手腕去補，一兩格內多折十度又折回來，看起來就是手腕抖一下。
+  // 離身體還有幾公分時就先慢慢讓（EASY），再用彈簧跟上去，起步和收回都沒有折角
+  const outer = [0, 1].map(() => ({ x: V(), v: V() })), DAGGER = [-0.07, 0, 0.08, 0.16, 0.24, 0.32, 0.4, 0.48, TWIN.tip].map((z) => V().set(0, 0, z)), EASY = 0.014
   function spread(busy, dt) {
     chest.updateWorldMatrix(true, true)
-    const size = chest.matrixWorld.getMaxScaleOnAxis(), turn = chest.getWorldQuaternion(Q()), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.012] })
+    const size = chest.matrixWorld.getMaxScaleOnAxis(), face = chest.getWorldQuaternion(Q()), home = face.clone().invert(), L = LEGS.map(([m, n, r]) => { const lo = m.getWorldPosition(V()); return [lo, n.getWorldPosition(V()).sub(lo), r + 0.03 + TWIN.half - 0.018 + (/TURN|Stab/.test(old) ? 0.05 : 0), true, /TURN|Stab/.test(old) ? 0.04 : EASY] })
+    const up = V().set(0, 1, 0).transformDirection(bones.Head.matrixWorld), top = bones.Head.getWorldPosition(V()).addScaledVector(up, 0.02 * size), low = bones.Spine.getWorldPosition(V())
+    if (busy !== true) for (const s of ['Left', 'Right']) if (bones[s + 'ToeBase']) { const lo = bones[s + 'Foot'].getWorldPosition(V()); L.push([lo, bones[s + 'ToeBase'].getWorldPosition(V()).sub(lo).multiplyScalar(1.4), 0.09 + TWIN.half, true]) }      // 跑步中拔收：往後踢起的靴子
+    L.push([top, up.multiplyScalar(0.24 * size), clip.head + (/JUMP$/.test(old) ? 0.1 : /TW_|Slice_Diagonal/.test(old) ? 0.06 : 0), false, 0.05], [low, bones.Neck.getWorldPosition(V()).sub(low), 0.15])
+    const reachOf = (pts, [lo, d]) => { const dd = d.lengthSq(); let deep = Infinity, at = null; for (const p of pts) { const x = V().copy(p).sub(lo), v = x.addScaledVector(d, -T.MathUtils.clamp(x.dot(d) / dd, 0, 1)), l = v.length(); if (l < deep) { deep = l; at = [p, v] } } return [deep / size, ...at] }
     gear.forEach((g) => {
-      const i = g.side === 'L' ? 0 : 1, hand = hands[g.side], want = V(), side = i ? -1 : 1
+      const i = g.side === 'L' ? 0 : 1, o = outer[i], side = i ? -1 : 1, arm = arms[4 * i + 1], want = V()
       if (busy && g.on === g.side) {
-        const pts = DAGGER.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hand.matrixWorld)), way = V().set(0.75 * side, 0.3, 0.6).normalize().applyQuaternion(turn)
-        for (let k = 0; k < 6; k++) if (!L.map((l) => push(pts, want, ...l, size, way)).some(Boolean)) break
+        const S = arm.getWorldPosition(V()), base = DAGGER.map((p) => p.clone().applyQuaternion(g.q).add(g.p).applyMatrix4(hands[g.side].matrixWorld).sub(S)), way = V().set(0.75 * side, 0.3, 0.6).normalize().applyQuaternion(face), sum = Q(), world = L.map(([lo, d]) => [lo.clone().sub(S), d])
+        const need = L.map(([, , r, , soft = EASY], k) => { const [l] = reachOf(base, world[k]), x = (r - l) / soft; return x < -5 ? 0 : l + soft * Math.log1p(Math.exp(x)) }) // 頭那根讓得早（4 公分）：舉刀過頭時刀每格走八公分，太晚讓會追不上
+        for (let k = 0; k < 8; k++) {
+          let moved = false
+          for (let j = 0; j < L.length; j++) {
+            if (!need[j]) continue
+            const pts = base.map((p) => p.clone().applyQuaternion(sum)), [l, p, v] = reachOf(pts, world[j]), over = need[j] - l
+            if (over < 4e-4 || l < 1e-5) continue
+            v.normalize()
+            const step = L[j][3] && busy === true ? way.clone().multiplyScalar(Math.min(0.04, over / Math.max(0.35, v.dot(way)))) : v.multiplyScalar(over)
+            step.multiplyScalar(size)
+            const turn = V().crossVectors(p, step).multiplyScalar(1 / p.lengthSq())
+            sum.premultiply(turnBy(turn, q1)); moved = true
+          }
+          if (!moved) break
+        }
+        vec(sum, want).clampLength(0, 0.9).multiplyScalar(+busy).applyQuaternion(home)      // 拔收時兩腿也在跑：握住刀之後才慢慢讓，放回鞘之前先收回來
       }
-      want.clampLength(0, 0.15 * size).applyQuaternion(turn.clone().invert())
-      const gap = want.sub(outer[i]), far = gap.length(), most = (busy ? 3.6 : 1) * size * dt
-      outer[i].addScaledVector(gap, far <= most ? 1 : most / far)
-      if (outer[i].lengthSq() > 1e-8) shift(arms.slice(4 * i, 4 * i + 4), outer[i].clone().applyQuaternion(turn), i ? 1 : -1)
+      // 臨界阻尼：出招時跟得快，平時慢慢收回
+      const w = busy ? (/TURN/.test(old) ? 115 : 75) : 16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
+      o.v.addScaledVector(c, -w).multiplyScalar(f)
+      o.x.copy(want).add(e.add(c).multiplyScalar(f))
+      if (o.x.lengthSq() < 1e-8) return
+      const turn = turnBy(V().copy(o.x).applyQuaternion(face), Q())
+      arm.getWorldQuaternion(q1).premultiply(turn)
+      arm.quaternion.copy(arm.parent.getWorldQuaternion(q2).invert().multiply(q1))
+      arm.updateWorldMatrix(false, true)
     })
   }
   // 挪動量不寫回 shown：它自己就是連續的，換動作時不必再交接一次
@@ -352,6 +391,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(join * join * (3 - 2 * join)), -1)
     if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
+  const TWIN_SPIN = (31 * Math.PI) / 180
+  let lag = false
   let before_ = 0, was = 1 / 60, detour = null, way = null, chase = false, done = 0, bridge = 0
   const play = (p, n, action, dt) => {
     if (pair && !ready) turn(p, n, action, dt)
@@ -360,6 +401,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     let [key, u, move] = pair ? now : pick(ranges, p, n, action?.time || 0, span)
     if (reachBack && key === 'draw') u = reachBack(u)
     const id = key || (p ? 'up' : 'dn') + n
+    const pace = twin && action?.timeScale === 0 && swing(id) && action.time < 0.06 ? T.MathUtils.clamp(action.time / Math.max(0.001, dt), 0.5, 2) : (action?.timeScale ?? 1)
     if (old !== id) {
       if (!first) {
         age = 0
@@ -382,18 +424,20 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         else if (touch && /Dodge/.test(old) && calm(id)) fade = 0.3 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
         // 雙刀：起手到命中有餘裕的招式多給一點時間，手才不會在兩三格內翻過去。三連擊不變
-        if (twin && p === 1 && old !== 'draw') fade = Math.max(fade, /JUMP$/.test(id) ? 0.26 : /JUDGE|REAP|SPIN|THRUST/.test(id) ? 0.19 : /HV/.test(id) ? 0.18 : /1H_|KICK|TURN/.test(id) ? 0.15 : /:(Hit|Dodge|Sword_Block)/.test(id) ? 0.13 : 0)
+        if (twin && p === 1 && old !== 'draw') fade = Math.max(fade, /JUMP$/.test(id) ? 0.26 : /JUDGE|REAP|SPIN|THRUST|:TW_/.test(id) ? 0.19 : /HV/.test(id) ? 0.18 : /1H_|KICK|TURN/.test(id) ? 0.15 : /:(Hit|Dodge|Sword_Block)/.test(id) ? 0.13 : 0)
+        // 收招後起跑或走開、走跑停互換：不急，刀才不會在五六格內甩過半圈
+        if (twin && p === 1 && calm(id) && old !== 'draw') fade = swing(old) ? 0.26 : /Block|Dodge|Hit/.test(old) ? 0.24 : 0.26
         // 雙刀：直接過去最好就照舊（慣性式）；會掃到頭、軀幹或另一隻手臂時才繞路，並多給一點時間。劍盾、弓、法杖另有 VIA 與 weapon_hold.mjs 的讓開
         if (twin && !/^up:(MH_A\d|Sword_Block|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id) && /^up:/.test(key) && /^up:/.test(old)) {
-          const span2 = Math.max(fade, swing(id) ? 0.14 : 0.18), plan = survey(key, u + (calm(id) ? 0 : ((action?.timeScale ?? 1) * span2) / span), span2)
+          const span2 = Math.max(fade, swing(id) ? 0.14 : 0.18), plan = survey(key, u + (calm(id) ? 0 : (pace * span2) / span), span2)
           if (plan?.mid) { way = plan; fade = span2 }
         }
         touch?.handover(shown, last)
-        const du = move ?? (id === 'draw' ? 0 : ((action?.timeScale ?? 1) * dt) / span)
+        const du = move ?? (id === 'draw' ? 0 : (pace * dt) / span)
         arms.forEach((bone, j) => {
           vec(q1.copy(shown[j]).multiply(aim(key, u - du, j, Q()).invert()), gap[j])
           vec(q1.copy(last[j]).multiply(aim(key, u - 2 * du, j, Q()).invert()), vel)
-          drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, touch ? 9 : 22)
+          drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, touch ? 9 : twin && swing(id) && !/MH_A\d/.test(id) ? 6 : 22)
         })
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
         start[0] = close[0]; start[1] = close[1]
@@ -435,7 +479,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           if (q1.w < 0) q1.set(-q1.x, -q1.y, -q1.z, -q1.w)
           q2.identity().slerp(q1, T.MathUtils.smoothstep(reach, 0.75, 1))
           const f = along(way.tick, reach)
-          if (f < way.at) q.slerpQuaternions(way.from[j], r.copy(way.mid[j]), f / way.at)
+          if (twin && way.mid) curve(way.from[j], way.mid[j], way.to[j], f, q)
+          else if (f < way.at) q.slerpQuaternions(way.from[j], r.copy(way.mid[j]), f / way.at)
           else q.slerpQuaternions(way.mid ? way.mid[j] : way.from[j], r.copy(way.to[j]), (f - way.at) / (1 - way.at))
           q.multiply(q2)
         }
@@ -448,6 +493,16 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       if (fresh) last[j].copy(q)
       bone.quaternion.copy(q)
     })
+    // 雙刀接招：交接走最短弧，起手與目標反向時第三格會一次甩過四十幾度。每格（1/60 秒）最多轉 TWIN_SPIN，差的在後面幾格追上，命中前早已追完
+    if (twin && !fresh && (still || lag) && swing(id)) {
+      lag = false
+      for (const o of [0, 4]) {
+        const whole = (list) => { const q = Q(); for (let k = 0; k < 4; k++) q.multiply(list[o + k]); return q }, spin = whole(shown).angleTo(whole(last)), most = TWIN_SPIN * (/TURN/.test(id) ? 0.8 : 1) * dt * 60
+        if (spin <= most) continue
+        lag = true
+        for (let j = o; j < o + 4; j++) { shown[j].slerpQuaternions(last[j], r.copy(shown[j]), most / spin); arms[j].quaternion.copy(shown[j]) }
+      }
+    }
     for (let j = 0; j < 2; j++) {
       const held = gear.some((g) => g.side === 'LR'[j])
       const to = a < 0 ? (p && held ? 1 : 0.25) : data[a + 32 + j] + (data[b + 32 + j] - data[a + 32 + j]) * f
@@ -467,7 +522,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       }
     }
     if (pair) spare(dt, fresh)
-    if (twin && LEGS.length && !fresh) spread(p === 1 && /^up:/.test(id) && !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id), dt)
+    if (twin && LEGS.length === 5 && bones.Head && !fresh) spread(id === 'draw' ? T.MathUtils.smoothstep(p, 0.36, 0.42) : p === 1 && /^up:/.test(id) && (still || !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN|TW_\w+)$/.test(id)), dt)
     chest.updateWorldMatrix(true, true)
     const loose = p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0
     // 邊跑邊拔收：還沒握住的盾照跑步的背法（離身遠一點），不然會被往後踢的腳跟踢到
@@ -517,7 +572,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   play.body = body
   play.touch = touch
   play.busy = () => age < fade || !!before_ && before_ < 1
-  play.reset = () => { first = true; old = null; age = FADE; fade = FADE; for (const g of gear) g.seat = 0; touch?.reset() }
+  function resetTwin() { lag = false; way = null; for (const o of outer) { o.x.setScalar(0); o.v.setScalar(0) } }
+  play.reset = () => { first = true; old = null; age = FADE; fade = FADE; for (const g of gear) g.seat = 0; if (twin) resetTwin(); touch?.reset() }
   return play
 }
 // 在兩個握好的關鍵格之間，各關節分開球面插值，掌心不會沿同一路徑。

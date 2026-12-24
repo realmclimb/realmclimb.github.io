@@ -1,8 +1,8 @@
-import { shieldScale } from './weapon_dimensions.mjs'
+import { TWIN, broaden, shieldScale } from './weapon_dimensions.mjs'
 import { STAFF } from './weapon_staff.mjs'
 import { straps } from './weapon_strap.mjs'
 import { arrow, bowstring } from './weapon_bow.mjs'
-import { guardSpace, handle } from './weapon_grip.mjs'
+import { guardSpace, handle, reshape } from './weapon_grip.mjs'
 import { BODY_WIDTH } from './weapon_play.mjs'
 import { tracks } from './weapon_tracks.mjs'
 
@@ -97,6 +97,7 @@ async function make(T, kind, grade) {
       group.add(offset)
       offset.add(mesh)
       if (id === 'GS1' || id === 'TW1') guardSpace(T, group, id === 'GS1')
+      if (id === 'TW1') reshape(T, group, broaden)
       if (kind === 'st') handle(T, group, 0.02, -0.126, 0.36) // 雙手握時左手在上段
       if (id === 'SW1') handle(T, group, 0.02, -0.098, 0.052) // 原柄半徑 3～3.9 公分，手指會陷進去
       if (id === 'BOW1') {
@@ -126,7 +127,7 @@ async function make(T, kind, grade) {
         socket.name = 'weaponFX'
         if (kind !== 'bo') socket.rotation.x = Math.PI / 2
         socket.userData.baseY = { gs: 0.21, sh: 0.15, tw: 0.07, st: 0.12, bo: 0.07 }[kind]
-        socket.userData.tipY = { gs: 1.4, sh: 0.76, tw: 0.5, st: STAFF.tip, bo: 0.54 }[kind]
+        socket.userData.tipY = { gs: 1.4, sh: 0.76, tw: TWIN.tip - 0.01, st: STAFF.tip, bo: 0.54 }[kind]
         // 附魔特效也會讀第一個子網格的輪廓。掛同一份模型，不重畫第二把。
         group.add(socket)
         socket.attach(mesh)

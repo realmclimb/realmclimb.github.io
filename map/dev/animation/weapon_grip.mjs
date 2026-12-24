@@ -132,7 +132,7 @@ export function fingers(T, model) {
     }
     const delta = new V(),
       closest = new V()
-    function* relax(radius) {
+    function* relax(radius, shortGrip) {
       for (let pass = 0; pass < 22; pass++, yield)
         for (const { a, b, len } of edges) {
           const A = a.goal,
@@ -148,7 +148,8 @@ export function fingers(T, model) {
           closest.subVectors(A, palm).setZ(0)
           const f = Math.max(0, Math.min(1, -delta.dot(closest) / Math.max(1e-10, delta.lengthSq())))
           closest.addScaledVector(delta, f)
-          const gap = radius + 0.0012 - closest.length()
+          // 斜握雙刀時，柄尾以外不推開手腕。
+          const gap = (radius + 0.0012 - closest.length()) * (shortGrip ? ease(-0.096, -0.078, A.z + (B.z - A.z) * f - palm.z) : 1)
           if (gap > 0) {
             closest.setLength(gap)
             A.addScaledVector(closest, 1 - f)
@@ -178,7 +179,7 @@ export function fingers(T, model) {
       mat = new M(),
       local = new M(),
       rotN = new T.Matrix3()
-    function* curl(radius, thumb = false, tilt = 0) {
+    function* curl(radius, thumb = false, tilt = 0, shortGrip = false) {
       articulate(radius ? 1 : 0)
       hand.updateWorldMatrix(true, true)
       local.copy(hand.matrixWorld).invert()
@@ -296,7 +297,7 @@ export function fingers(T, model) {
           const t = 1 - ease(.022, .085, e.y)
           e.goal.sub(palm).applyAxisAngle(axis, angle * t).add(palm)
         }
-        yield* relax(radius)
+        yield* relax(radius, shortGrip && angle)
         if (angle) for (const e of points)
           e.goal.sub(palm).applyAxisAngle(axis, -angle).add(palm)
       }
@@ -390,4 +391,20 @@ export function guardSpace(T, obj, long) {
     pos.setXYZ(i, v.x, v.y, v.z)
   }
   pos.needsUpdate = true
+}
+// 逐點改外形：fn 收到握持座標（掌心為原點、+Z 朝刀尖）的點，就地修改
+export function reshape(T, obj, fn) {
+  const mesh = obj.children[0].children[0]
+  mesh.geometry = mesh.geometry.clone()
+  mesh.updateWorldMatrix(true, false)
+  const mat = obj.matrixWorld.clone().invert().multiply(mesh.matrixWorld), inv = mat.clone().invert()
+  // 原檔的座標是壓縮過的整數，放大會超出範圍，改用浮點數存
+  const old = mesh.geometry.attributes.position, pos = new T.Float32BufferAttribute(new Float32Array(old.count * 3), 3), v = new T.Vector3()
+  for (let i = 0; i < pos.count; i++) {
+    fn(v.fromBufferAttribute(old, i).applyMatrix4(mat)).applyMatrix4(inv)
+    pos.setXYZ(i, v.x, v.y, v.z)
+  }
+  mesh.geometry.setAttribute('position', pos)
+  mesh.geometry.computeBoundingBox()
+  mesh.geometry.computeBoundingSphere()
 }
