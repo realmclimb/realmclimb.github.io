@@ -22,6 +22,10 @@ test('中間沒有坡時走原本的直線', () => {
   for (const q of path(() => 0)) assert.ok(Math.abs(q.y - (12.4 - 5.4 * q.e)) < 1e-9)
 })
 test('有固定機位的轉場都走弧線，並且不低於地面', () => {
-  assert.match(html, /if\(F\)camArc\(camera\.position,TALKC\.P,e,gridH\);else camera\.position\.lerp\(TALKC\.P,e\)/)
+  assert.match(html, /if\(F\)camArc\(camera\.position,TALKC\.P,e,CINE\.shot==='fall'\?a2CameraFloor:gridH\);else camera\.position\.lerp\(TALKC\.P,e\)/)
+  const floor = new Function('gridH','a2Shaft',html.match(/function a2CameraFloor\([\s\S]*?\n}/)[0]+';return a2CameraFloor')
+  for(const [height,pen,expected] of [[9,1,9],[2,1,5],[9,0,5]]){
+    assert.equal(floor(()=>5,()=>({top:height,pen}))(0,0),expected)
+  }
   assert.match(html, /if\(CINE\.shot\|\|F\)camera\.position\.y=Math\.max\(camera\.position\.y,gridH/)
 })

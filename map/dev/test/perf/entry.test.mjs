@@ -77,18 +77,26 @@ test('計算河床及沙岸時，候選河涵蓋每個格點的完整影響範�
   }
 })
 
-test('揭幕只預抓當下區域的首曲，保留河面覆蓋與靜音偏好',async()=>{
-  const source=section('function primeZoneMusic(){','\n}')
-  const prime=new Function('audioReady','localStorage','RCA','musicZone','regionAt','P',source+'\n};return primeZoneMusic')
-  const calls=[]
-  let area,muted
-  const run=prime(Promise.resolve(),{getItem:()=>muted},{preloadMusic:n=>calls.push(n)},()=>area,(x,y)=>({n:x===470&&y===243?'梅朵原':'艾柏城'}),{X:470,Y:243})
-  run();await Promise.resolve()
-  area='艾柏河'
-  run();await Promise.resolve()
-  muted='0'
-  run();await Promise.resolve()
-  assert.deepEqual(calls,['梅朵原','艾柏河'])
+test('揭幕後才啟動首曲，等待音訊就緒和創角完成，交接一次',()=>{
+  const source=html.split('\n').find(line=>line.includes('RCA.startMusic(fadeTitleMusic)'))
+  const calls=[],window={},title=()=>{},RCA={ready:false,startMusic:f=>calls.push(f)}
+  let tick,hidden=true,creating=true
+  const document={getElementById:id=>id==='load'?{classList:{contains:k=>k==='out'&&!hidden}}:null,
+    body:{classList:{contains:k=>k==='ccm'&&creating}}}
+  new Function('RCA','document','window','setInterval','clearInterval','fadeTitleMusic',source)(
+    RCA,document,window,fn=>tick=fn,id=>{assert.equal(id,tick);tick=null},title)
+  tick()
+  RCA.ready=true
+  tick()
+  hidden=false
+  tick()
+  assert.deepEqual(calls,[])
+  creating=false
+  tick()
+  assert.equal(tick,null)
+  assert.equal(window.RC_INGAME_MUSIC,true)
+  assert.deepEqual(calls,[title])
+  assert.doesNotMatch(html,/\bpreloadMusic\(/)
 })
 
 test('西門到郵局沿途 12 個 NPC 先到，攤販兩個站位共用同一批，碼頭留給後續', () => {
