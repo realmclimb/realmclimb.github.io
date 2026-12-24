@@ -165,8 +165,8 @@ function crossings(body=false){
 }
 
 test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
-  assert.deepEqual([cw.length,va.length,pillars.length],[180,383,6])
-  assert.equal(rows.length,1138)
+  assert.deepEqual([cw.length,va.length,pillars.length],[180,386,6])
+  assert.equal(rows.length,1144)
   assert.ok(rows.some(r=>r.b.peak>50))
   for(const {i,lod,f} of rows){
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
@@ -286,6 +286,7 @@ test('玩家眼位朝崖端，兩級均有岩面遮住裸坡取樣點',()=>{
   const points=[
     [968,1094,1002,1097],[969,1084,1002,1094],[966,1095,997,1097],
     [881,1095,847,1096],
+    [762,1025,780,1025],[762,1025,781,1025],[762,1025,782,1025],
   ]
   for(const lod of [0,1])for(const p of points)assert.ok(covered(lod,...p),[lod,...p].join(','))
 })
