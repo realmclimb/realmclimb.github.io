@@ -91,6 +91,8 @@ export const SWAP = 0.35, MID = 0.16
 export const BACK = 0.05, REST = 0.06
 /* 拿武器時手伸去哪裡。同一個地方停一下轉個腕就好 */
 const PLACE = { sw: 1, gs: 1, st: 1, tw: 2, bo: 3 }
+/* 雙刀掛在後腰：手放開後往身側多退一點再換，往肩後伸時前臂才不會掃過剛出現在背上的那把。弓在左後，同理 */
+const AWAY = { tw: 0.22, bo: 0.16 }
 const restOf = (a, b) => (PLACE[a] === PLACE[b] ? 0.035 : REST)
 /* 出招命中之後過了收招的一半，就可以換 */
 export const recovering = (a) => !!a?.done && a.t >= a.hit + (a.dur - a.hit) * 0.5
@@ -111,11 +113,11 @@ export function createSwap(commit) {
     start(inHand, p = 1) { if (t >= 0) return false; t = 0; drawn = !!inHand; from = p > 0 && p < 1 ? p : 1; done = false; return true },
     /* 被打、翻滾、倒下：過了中點算換好，還沒過就是原來那把。武器一定停在完整拿著或完整收著 */
     stop() { if (t < 0) return null; t = -1; return drawn ? 1 : 0 },
-    /* 姿勢用的進度。grab：手上這把拔出到多少才握住（換之前給原本那把的，換之後給新的）；pair：原本和新的兩把（決定換過去先停多久）；pace：這把的節奏。沒在換、收在背上換都回傳 null */
+    /* 姿勢用的進度。grab：手上這把拔出到多少才握住（換之前給原本那把的，換之後給新的）；pair：[另一把, 手上這把]，決定換過去先停多久、放手後退多遠；pace：這把的節奏。沒在換、收在背上換都回傳 null */
     look(grab, pair, pace) {
       if (t < 0 || !drawn) return null
       const rest = pair ? restOf(...pair) : REST
-      const low = Math.max(0, grab - BACK), beat = pace && (done || from === 1) ? pace : (u) => u
+      const low = Math.max(0, grab - (pair && AWAY[pair[1]] || BACK)), beat = pace && (done || from === 1) ? pace : (u) => u
       if (!done) return from <= low ? from + (low - from) * (t / MID) : beat(from + (low - from) * Math.pow(t / MID, 1.4))
       const v = Math.max(0, (t - MID - rest) / (SWAP - MID - rest))
       return beat(low + (1 - low) * (1 - Math.pow(1 - v, 1.15)))

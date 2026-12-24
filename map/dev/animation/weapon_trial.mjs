@@ -394,7 +394,7 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
   }
   // 換成另一把時，兩手從原本那把的位置順過去，不在一格內跳到新的位置。只在武器都還在背上的那一小段做；
   // 新的那把快要握住時一定已經到位（at＝現在的進度、grab＝握住的進度）
-  const flows = new WeakMap(), FLOW = 0.075, axis = T && new T.Vector3(), spin = T && new T.Quaternion()
+  const flows = new WeakMap(), FLOW = 0.075
   function calmArms(actor) {
     const f = flows.get(actor)
     if (f?.bent) { f.bent = false; f.arms.forEach((b, j) => b.quaternion.copy(f.base[j])) }
@@ -403,13 +403,13 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     let f = flows.get(actor)
     if (f?.root !== root) {
       f = null
-      if (root?.traverse) { const arms = skeleton(root).changed.map(([b]) => b).filter((b) => /(Shoulder|Arm|Hand)$/.test(b.name)); if (arms.length === 8) { const Q = () => arms.map(() => new T.Quaternion()); f = { root, arms, chest: root.getObjectByName('mixamorigSpine2'), out: false, base: Q(), last: Q(), from: Q(), t: FLOW, low: 0, kind: null, bent: false } } }
+      if (root?.traverse) { const arms = skeleton(root).changed.map(([b]) => b).filter((b) => /(Shoulder|Arm|Hand)$/.test(b.name)); if (arms.length === 8) { const Q = () => arms.map(() => new T.Quaternion()); f = { root, arms, base: Q(), last: Q(), from: Q(), t: FLOW, low: 0, kind: null, bent: false } } }
       f ? flows.set(actor, f) : flows.delete(actor)
     }
     if (!f) return
     const s = slots.get(actor), kind = s?.rig ? s.kind : ''
     if (hide) return void (f.kind = null)
-    if (f.kind !== null && f.kind !== kind) { f.t = 0; f.low = at; f.out = /tw|bo/.test(f.kind) !== /tw|bo/.test(kind); f.arms.forEach((_, j) => f.from[j].copy(f.last[j])) }
+    if (f.kind !== null && f.kind !== kind) { f.t = 0; f.low = at; f.arms.forEach((_, j) => f.from[j].copy(f.last[j])) }
     f.kind = kind
     const grab = kind ? grabAt(s.data) : SWORD
     if (f.t < FLOW && at < grab) {
@@ -417,11 +417,6 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
       const x = Math.min(1, Math.max(f.t / FLOW, (at - f.low) / Math.max(0.01, grab - f.low))), w = 1 - 0.5 * (x + x * x * (3 - 2 * x)) // 只有四、五格，兩頭只放軟一半，每格才走得平均
       f.bent = true
       f.arms.forEach((b, j) => { f.base[j].copy(b.quaternion); b.quaternion.slerp(f.from[j], w) })
-      if (f.out) for (const j of [1, 5]) { // 手從後腰移到肩後：手肘往外張一點，前臂才不會掃過背上那把
-        const b = f.arms[j]
-        axis.set(0, 0, 1).transformDirection(f.chest.matrixWorld).applyQuaternion(b.parent.getWorldQuaternion(spin).invert())
-        b.quaternion.premultiply(spin.setFromAxisAngle(axis, (j === 1 ? 1 : -1) * (globalThis.__out ?? 0.3) * 4 * w * (1 - w)))
-      }
     } else f.t = FLOW
     f.arms.forEach((b, j) => f.last[j].copy(b.quaternion))
   }
