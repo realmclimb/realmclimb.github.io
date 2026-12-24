@@ -13454,15 +13454,29 @@ function qGuide(x,y,via,t){const k=qMk.target;if(QGO.k===k&&t-QGO.at<400&&QGO.p)
 // 必選的抉擇一載入對話就開著、關不掉：人卻不在現場時（換裝置、位置沒存到、在別處倒下重生）直接接回現場，不會在城門口聽到岬上的對白
 const CHOICEAT={L2:[584,346.5,581,348],a2Caspar:[629.6,652.6,632,650],a2Ledger:[614.05,601.6,614.05,604],a2Rescue:[699.2,652.9,695.6,652.6]};   /* a2Rescue：博特頭這一側的坡腳，在斷座與倒柱外面、最高潮也不淹 */
 function choiceHome(){const h=qMk?.on==='choice'&&!CB.dead&&CHOICEAT[qMk.target];if(!h||Math.hypot(P.X-h[0],P.Y-h[1])<25)return;teleport(h[0],h[1]);cam.yaw=P.head=Math.atan2(h[2]-h[0],h[3]-h[1]);TALKC.t=null;TALKC.open=false}
+// 06 西端斜著直追入口會沿護欄外側走。只引菱形繞到坡腳，距離和互動仍用原座標。
+function gateGuide({target,radius},x,y){
+ if(target!=='a2Service'&&target!=='a2Lamp6'&&target!=='a2Ledger')return null
+ const [[left,axis],[right]]=ROUTES.sc1.P,mid=(left+right)/2
+ const west=gateRamp(-1,0).land,inside=Math.abs(P.Y-axis)<=GATE_RAIL[0]-PR
+ // 離開橋面要先退出護欄，再向北繞。人在橋外時不指回橋上。
+ if(target==='a2Ledger'){
+  if(P.X<west&&P.X>=west-GATE_RAIL[1]&&Math.abs(P.Y-axis)<GATE_RAIL[1])return [west-1,axis+GATE_RAIL[1]+1]
+  return inside&&P.X>=west&&P.X<=right?[west-2,axis]:null
+ }
+ if(P.X>mid||inside||Math.hypot(P.X-x,P.Y-y)<radius)return null
+ return [west-1,axis]
+}
 function questTick(dt,t){
  tutGate(dt);branchTick(dt);if(QST){a2Tick(dt);a2Direct(dt)}
  if(!window.RC_DEV){qTT+=dt;if(qTT>1){qTT=0;const tn=tideNow();if(tn===tide)QST?.tide(tn);else setTide(tn);   /* 12-17 T119 A7：等潮的人到點提醒 */const tx=TIDE_NM[tide]+'　'+Math.ceil(tideLeft()/60)+' 分鐘內轉潮';if(tx!==qTideTx){qTideTx=tx;tideEl.textContent=tx}}}   /* 每秒檢查一次（不在每幀建字串） */
  if(!QST)return;if(qMk){let x=qMk.x,y=qMk.y;if(qMk.on==='talk'&&qIsNpc(qMk.target)){const p=qMk.target==='lumi'&&A1C&&CASTAT.lumi.at==='home'&&QST.view().quest==='02'?[420,250]:qNpcPos(qMk.target);if(p){x=p[0];y=p[1]}}
   if(qMk.on==='kill'&&A1C){const m=soloMob(A1C.soloOf(QST.view()));if(m&&!m.hide&&m.cb.st!=='dead'){x=m.X;y=m.Y}}
-  const tx=x,ty=y;if(qMk.via)[x,y]=qGuide(x,y,qMk.via,t);   /* 距離、互動照算到本人，只有菱形和名牌先指路口 */
+  const tx=x,ty=y,gateVia=gateGuide(qMk,x,y)
+  if(qMk.via)[x,y]=qGuide(x,y,qMk.via,t);else if(gateVia)[x,y]=gateVia   /* 距離、互動照算到本人，只有菱形和名牌先指路口 */
   const g=walkTop(x,y,999);qLab.X=x;qLab.Y=y;if(qMk.target!=='lynxArea'||!window.RC_MODAL){qMX=tx;qMY=ty}qLab.y=g+(qMk.on==='talk'&&qIsNpc(qMk.target)?2.9:3.4);if(qPin.visible||qMk.target==='lynxArea'){qPin.position.set(x-600,g+2.6+Math.sin(t/400)*.18,550-y);qPin.rotation.y=t/700;
    /* 12-22 太近時菱形會佔掉四分之一個畫面：螢幕上的高度最多約 5%，走到 3 公尺內淡出 */
-   const pd=qPin.position.distanceTo(camera.position),ps=Math.min(1,pd*Math.tan(camera.fov*Math.PI/360)*.1/.84);qPin.scale.setScalar(ps);qPin.material.opacity=SS(1.4,3,Math.hypot(x-P.X,y-P.Y))}}
+   const pd=qPin.position.distanceTo(camera.position),ps=Math.min(1,pd*Math.tan(camera.fov*Math.PI/360)*.1/.84);qPin.scale.setScalar(ps);qPin.material.opacity=gateVia?1:SS(1.4,3,Math.hypot(x-P.X,y-P.Y))}}
  const hide09=RSC?.busy||(CINE.t<CINE.dur&&['a1','fall','rescue','raise','shore09'].includes(CINE.shot))||TALKC.t?.bort;
  if(hide09||A2P.markerOff){qPin.visible=!hide09&&!!qMk&&(qMk.on!=='talk'||!qIsNpc(qMk.target));qLab.suppressed=!!hide09;A2P.markerOff=!!hide09}
  qT+=dt;if(qT<.25)return;qT=0;

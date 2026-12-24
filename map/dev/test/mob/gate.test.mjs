@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { loadWorld } from '../audit/world.mjs'
 import { walkGate, railFace } from '../audit/gate_walk.mjs'
@@ -86,6 +86,24 @@ test('水門模型與碰撞', {skip: !ready,timeout:180000}, async t=>{
     assert.equal(w.GATE_RAIL[0],1.48)
     assert.equal(faces.length,384)
     assert.ok(faces.every(f=>f[2]>=w.GATE_RAIL[0]-.01))
+  })
+  await t.test('06 從埃德蒙與護欄外沿菱形上橋、查燈、繞回燈房，沿用原互動圈',()=>{
+    const {targets}=JSON.parse(readFileSync(map+'dev/game/quests_act2.json','utf8'))
+    const {P}=w
+    for(const [X,Y] of [[603,588.5],[619.8,588.6],[628.32,588.12]]){
+      Object.assign(P,{X,Y,vy:0,onG:true,swim:false,climb:null})
+      P.y=w.heroFloor(X,Y,99)
+      for(const target of ['a2Service','a2Lamp6','a2Ledger']){
+        const {x,y,radius,minZ}=targets[target]
+        for(let i=0;i<700&&Math.hypot(P.X-x,P.Y-y)>=radius;i++){
+          const [a,b]=w.gateGuide({target,radius},x,y)||[x,y]
+          const h=Math.atan2(a-P.X,b-P.Y)
+          w.walkSlide(Math.sin(h)*.15,Math.cos(h)*.15,1/30)
+          P.y=w.heroFloor(P.X,P.Y,P.y+.05)
+        }
+        assert.ok(Math.hypot(P.X-x,P.Y-y)<radius&&(!minZ||P.y>=minZ),JSON.stringify({target,X,Y,at:[P.X,P.Y,P.y]}))
+      }
+    }
   })
   await t.test('G04 包含兩端接地的三潮位實走',()=>{
     const r=walkGate(w)
