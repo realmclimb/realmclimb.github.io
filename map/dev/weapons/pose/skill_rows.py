@@ -5,7 +5,7 @@ import fcntl, gzip, hashlib, json, sys
 from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation as Rot
-HERE = Path(__file__).resolve().parent; TRACKS = HERE.parents[1] / 'animation/weapon_tracks.mjs'; HEADER = 'export const tracks = '; N = lambda b: b.replace('mixamorig', ''); USE = {'gs': 'GS_CRAG', 'tw': 'TW_CROSS'}; USE = {k: v for k, v in USE.items() if len(sys.argv) < 4 or v in sys.argv[3].split(',')}
+HERE = Path(__file__).resolve().parent; TRACKS = HERE.parents[1] / 'animation/weapon_tracks.mjs'; HEADER = 'export const tracks = '; N = lambda b: b.replace('mixamorig', ''); USE = [(k, v) for k, v in (('gs', 'GS_CRAG'), ('gs', 'GS_SWEEP'), ('tw', 'TW_CROSS')) if len(sys.argv) < 4 or v in sys.argv[3].split(',')]
 src, D = sys.argv[1], json.load(open(sys.argv[2])); PARTS = D['parts']; ARMS = [s + k for s in ('Left', 'Right') for k in ('Shoulder', 'Arm', 'ForeArm', 'Hand')]
 unit = lambda m: m / np.r_[np.linalg.norm(m[:3, :3], axis=0), 1]
 for sex in 'mf':
@@ -25,7 +25,7 @@ for sex in 'mf':
     tmp = Path(f'{src}/.clips{sex}.tmp')      # 先寫旁邊再換上，別的程式不會讀到一半
     with gzip.open(tmp, 'wt', compresslevel=4) as f: json.dump(C, f)
     tmp.replace(f'{src}/clips{sex}.json.gz')
-    for kind, clip in USE.items():
+    for kind, clip in USE:
         name, key, K = kind + sex, 'up:' + clip, D['clips'][clip][sex]; n = len(K['hips']) // 3
         with open('/tmp/rc_tracks.lock', 'w') as lock:
             fcntl.flock(lock, fcntl.LOCK_EX); head, text = TRACKS.read_text().split(HEADER); T = json.loads(text); t = T[name]; file = HERE.parent / f'{name}.bin'; raw = np.frombuffer(file.read_bytes(), '<i2'); width = 34 + 7 * len(t['gear']); size = max(a + c + 1 for a, c in t['ranges'].values())

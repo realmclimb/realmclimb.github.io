@@ -73,7 +73,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
   const fling = pair ? pivotArc(T, data, width, ranges.sling) : null
-  let entering = false, roam = false, lone = false, pause = 0, rush = 0, before = 0, join = 1, open = 0, ready = false, now = '', under = '', underU = 0
+  let entering = false, roam = false, lone = false, snug = false, pause = 0, rush = 0, before = 0, join = 1, open = 0, ready = false, now = '', under = '', underU = 0
   const side = { x: 0, v: 0 }, shoulder = { x: 0, v: 0 }
   // 有加速度的推進：起步慢、停得柔，中途反向也不會折返
   function glide(s, want, rate, acc, dt) {
@@ -318,7 +318,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       go(0, w)
       const zero = pose()
       let last = zero, hit = 0, total = 0, far = 0, jerk = 0, dug = 0
-      for (let i = 1; i <= steps && (hit * 100 + 2 * total < 40 || !best); i++) {
+      for (let i = 1; i <= steps && hit * 100 + 2 * total < low; i++) {
         go(i / steps, w)
         const now = pose(), { d, p, J } = now, body = solid(i / steps), wide = V().set(0, 1, 0).applyQuaternion(J[1].q)
         const spin = Math.max(last.J[1].q.angleTo(J[1].q), lone ? 0 : 0.85 * last.J[0].q.angleTo(J[0].q))
@@ -498,6 +498,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         rush = chase && id === 'up:MH_A1' && /^(up:MH_RUN|pivot|sling)$/.test(old) && before >= 0.75 ? before : 0
         soft = chase && old === 'up:Sword_Idle' && id === 'pivot'
         lone = chase && join < 0.5 && astray() > 0.09 // 剛鬆手、還在柄旁邊的，直接握回去
+        snug = chase && join < 0.5 && !lone && id !== 'up:MH_A1' // 剛鬆開、手還在柄邊：馬上扣回去，前臂才不會掃過柄尾
         way = null
         if (chase) {
           fade = rush ? DASH : /^up:(Sword_Block|Hit)/.test(id) && /^(up:MH_RUN|pivot|sling)$/.test(old) ? 0.22 : swing(id) && /^(up:MH_RUN|pivot|sling|lift|alt)/.test(old) ? budget(id) : catchUp(old, id) // 從肩上、右後出招要轉得多，把命中前的時間用滿
@@ -580,8 +581,8 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     }
     if (closeGrip) {
       // 左手從放開到握住：先沿路伸過去，到了才扣上，不會瞬間貼到柄尾。從肩上直接收劍時左手沒有握劍，全程不扣
-      const away = /^(alt|lift|sling)/.test(key) || !key || (key === 'draw' && !!under) || close[1] < 0.99 || (close[0] < 0.99 && !under && !rush && !lone && !(chase && join > 0)), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : lone ? T.MathUtils.smoothstep(t, 0.35, 1) : 1
-      join = fresh ? +!away : away ? 0 : lone ? open : Math.min(open, join + dt / (swing(id) ? 0.1 : 0.17))
+      const away = /^(alt|lift|sling)/.test(key) || !key || (key === 'draw' && !!under) || close[1] < 0.99 || (close[0] < 0.99 && !under && !rush && !lone && !snug && !(chase && join > 0)), open = under ? 1 - T.MathUtils.smoothstep(underU, 0.05, 0.85) : lone ? T.MathUtils.smoothstep(t, 0.35, 1) : 1
+      join = fresh ? +!away : away ? 0 : lone ? open : Math.min(open, join + dt / (snug && !under ? 0.05 : swing(id) ? 0.1 : 0.17))
       if (lone && t >= 1) lone = false
       if (under || join < 1) close[0] = Math.min(close[0], 0.35 + 0.6 * join * join)
       if (join > 0) {
