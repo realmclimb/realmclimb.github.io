@@ -8507,10 +8507,10 @@ function stoneAtlas(){
  return dryAtlas
 }
 // 同一面上插值原圖與雕刻細節。細分網格的原 UV、法線長度及磚縫與原磚相同。
-function eastStone(mat,atlas,normal,gain){
+function wallStone(mat,atlas,normal,gain,vertical){
  mat.normalMap=normal;
  mat.normalScale.set(.54,.54);
- mat.customProgramCacheKey=()=>'dry-east-relief-1';
+ mat.customProgramCacheKey=()=>'dry-wall-relief-'+vertical;
  mat.onBeforeCompile=sh=>{
   sh.uniforms.stoneInk={value:atlas};
   sh.uniforms.stoneGain=gain;
@@ -8521,7 +8521,7 @@ function eastStone(mat,atlas,normal,gain){
     stoneFoot=_stone.z;
     float eye=length((modelViewMatrix*vec4(position,1.)).xyz);
     float lift=stoneGain*(1.-smoothstep(3.,8.,eye));
-    transformed.x+=sign(position.x)*lift*_stone.x;
+    transformed.${vertical?'x':'z'}+=sign(position.${vertical?'x':'z'})*lift*_stone.x;
     transformed.y-=stoneFoot*(1.-lift)*.53;
     vNormal*=_stone.y;
    `);
@@ -8555,7 +8555,7 @@ function eastStone(mat,atlas,normal,gain){
 }
 function dryDetail(near,file,[x,y,n,length],vertical,group){
  const original=near.geometry,axis=vertical?'x':'z',sign=vertical?1:-1;
- const single=file==='East',tower=file==='Tower',limit=tower?17:file==='West'?15:12;
+ const single=['East','West','West1'].includes(file),tower=file==='Tower',limit=tower?17:file==='West'?15:12;
  let parts,core,pending=false,retry=0,last=0;
  async function load(){
   pending=true;
@@ -8574,7 +8574,7 @@ function dryDetail(near,file,[x,y,n,length],vertical,group){
     const base=new THREE.Mesh(geometry('Base'+i),near.material);
     const mat=near.material.clone();
     const gain={value:0};
-    if(single)eastStone(mat,tex,normal,gain);
+    if(single)wallStone(mat,tex,normal,gain,vertical);
     else{
      mat.map=tex;mat.normalMap=normal;mat.normalScale.set(.72,.72);
      mat.transparent=true;mat.depthWrite=true;mat.opacity=0
@@ -8608,7 +8608,7 @@ function dryDetail(near,file,[x,y,n,length],vertical,group){
   let active=false;
   for(const {base,detail,gain,faces,side,along:offset} of parts){
    const dist=tower?Math.hypot(dx,dy,c.y-5):Math.hypot(cross-side*1.35,along-offset,c.y-5);
-   // 東牆以含錯磚的包圍盒預留過渡空間，入口和出口均落在筆色權重為零處。
+   // 牆身以含錯磚的包圍盒預留過渡空間，入口和出口均落在筆色權重為零處。
    const edge=Math.hypot(Math.max(0,Math.abs(cross-side*1.35)-.8),
                          Math.max(0,Math.abs(along-offset)-length*.5-1));
    const target=(single?smooth((11-edge)/2):smooth((limit-dist)/5))*(tower?1:smooth((side*cross-.15)/1.05));
@@ -11700,7 +11700,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=0657fcafda')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=ba1701ef9d')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress

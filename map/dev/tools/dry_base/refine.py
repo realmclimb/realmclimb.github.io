@@ -1,7 +1,7 @@
 """沿原磚三角面一分為四，保留原 UV、接縫和可還原的平滑法線。"""
 from math import sin,cos
 
-def refine(mesh,layer,color,add,faces,offset):
+def refine(mesh,layer,color,add,faces,offset,vertical):
     mesh.calc_loop_triangles()
     points=[(v.co.copy(),v.normal.copy(),None,list(c.color)) for v,c in zip(mesh.vertices,color.data)]
     for loop in mesh.loops:
@@ -27,6 +27,7 @@ def refine(mesh,layer,color,add,faces,offset):
         add(p,uv,rgb)
         # 原輪廓留在原縫內，只有腹面和肩部加深錘痕。用實際公尺控制深度。
         x,y,z=p
+        if not vertical:y=x
         u,v=(t*4%1 for t in uv)
         shoulder=min(1,min(u,1-u)*17,min(v,1-v)*10)
         nick=max(0,sin(11*y+3*z)*cos(18*z-4*y)-.6)

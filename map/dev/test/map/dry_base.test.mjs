@@ -153,7 +153,7 @@ test('塔基與旱牆共用材質，缺材質或缺一級都保留原盒',async(
   }
   const ctx={THREE,dryUpdates:[],dryDetail:(_,file,args,i,k)=>[file,args,k],TOWERM:{dry},WALLM:{dryReady:Promise.resolve(missing==='material'?null:mat)},
    camera:{},E:(...v)=>v,scene:{add:m=>events.push(m),remove:m=>events.push(m)},console:{warn(){}},
-   loadGLB:async()=>({scene:{getObjectByName:n=>n===missing?null:{geometry:{attributes:{uv:{},color:{}}}}}})}
+   loadGLB:async()=>({scene:{getObjectByName:n=>n===missing?null:{geometry:{attributes:{uv:{},color:{},_stone:true}}}}})}
   await Function(...Object.keys(ctx),towerCode+';return dryTowerModels')(...Object.values(ctx))()
   assert.equal(events.length,missing?0:2)
   if(!missing){
@@ -170,7 +170,7 @@ test('分段換級不裁像素，沿路往返平滑，兩面共用貼圖，降�
  assert.doesNotMatch(code,/discard|gl_FragCoord/)
  const frame=html.slice(html.indexOf('function frame(dt,t){DAYN'),html.indexOf('let preview=false,running=false'))
  assert.match(frame,/motion[.]camera[\s\S]+for\(const tick of dryUpdates\)tick\(QN,camera.position\);[\s\S]+fogCull\(dt\)/)
- const raw={},g={attributes:{uv:{},color:{}},index:{count:3000}}
+ const raw={},g={attributes:{uv:{},color:{},_stone:true},index:{count:3000}}
  const at={x:-116.4,y:5,z:550-212.625},far={...at,x:-145}
  let now=0
  const THREE={Mesh:class{constructor(g,m){this.geometry=g;this.material=m;this.position={}}},TextureLoader:class{async loadAsync(url){return {url}}}}
@@ -196,18 +196,21 @@ test('分段換級不裁像素，沿路往返平滑，兩面共用貼圖，降�
    assert.equal(near.geometry,missing?raw:g)
    if(!missing){
     const [base,detail]=children
-    assert.ok(base.visible&&detail.visible&&base.position.x>0)
+    assert.ok(!base.visible&&detail.visible)
     assert.match(detail.material.normalMap.url,/DryWestHD_n[.]jpg/)
     assert.equal(detail.material.normalMap.flipY,false)
-    assert.equal(detail.material.opacity,.5)
-    assert.ok(detail.material.transparent&&detail.material.depthWrite)
+    assert.ok(!detail.material.transparent)
+    const sh={uniforms:{},vertexShader:'',fragmentShader:''}
+    detail.material.onBeforeCompile(sh)
+    const weight=sh.uniforms.stoneGain
+    assert.equal(weight.value,.5)
     assert.equal(new Set(children.filter((_,i)=>i%2).map(m=>m.material.map)).size,1)
     now+=300;tick(q,at)
-    assert.equal(detail.material.opacity,1)
+    assert.equal(weight.value,1)
     const ramp=[]
     for(const i of [...Array(121).keys(),...Array.from({length:121},(_,j)=>120-j)]){
-     now+=16;tick(q,{...at,x:-120.85-i*.05})
-     const t=detail.material.opacity
+     now+=16;tick(q,{...at,x:-121.14-i*.018})
+     const t=weight.value
      assert.ok(Math.abs(t-(ramp.at(-1)??1))<.016)
      ramp.push(t)
     }
@@ -380,7 +383,7 @@ test('東牆細分網格可還原原磚，逐像素混合，兩側磚列皆無�
   }
   assert.equal(stone,doc.accessors[lo.indices].count*4)
  }
- const fn=Function(html.slice(html.indexOf('function eastStone('),html.indexOf('function dryDetail('))+';return eastStone')()
+ const fn=Function(html.slice(html.indexOf('function wallStone('),html.indexOf('function dryDetail('))+';return wallStone')()
  const mat={normalScale:{set(){}}},sh={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>\n#include <normal_fragment_maps>'}
  fn(mat,{},{},{value:1})
  mat.onBeforeCompile(sh)

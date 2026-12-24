@@ -107,7 +107,7 @@ for group,(first,end) in enumerate(groups[side]):
     jobs=[(0,None)]+[(level,k) for k in range(len(selected)) for level in (0,-1)]
     for lod,part in (jobs if sample else [(level,None) for level in range(3)]):
         verts,faces,tex,colors=[],[],[],[]
-        shared=sample and side=='East' and lod==-1
+        shared=sample and side in ('East','West') and lod==-1
         def copy_vertex(p,uv,rgba):
             verts.append(tuple(p))
             tex.append(tuple(uv))
@@ -154,7 +154,7 @@ for group,(first,end) in enumerate(groups[side]):
                                  first*73+part if compact else 714)
         if shared:
             feet=len(verts)
-            attrs,normals=refine.refine(base_mesh,base_mesh.uv_layers.active,base_mesh.color_attributes['Color'],copy_vertex,faces,feet)
+            attrs,normals=refine.refine(base_mesh,base_mesh.uv_layers.active,base_mesh.color_attributes['Color'],copy_vertex,faces,feet,vertical)
         mesh=bpy.data.meshes.new(name)
         mesh.from_pydata(verts,[],faces)
         layer=mesh.uv_layers.new()
