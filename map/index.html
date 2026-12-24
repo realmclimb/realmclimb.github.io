@@ -6787,21 +6787,24 @@ function homeRecovery(m,dt){
 // 只累計最近 win 秒移動中的貼身繞行，反向相抵。短停不加分也不跟轉，停走或離開 off 秒清空。
 const HUG={win:4,need:2,off:2,turn:3.5,part:.8,near:2.95,pace:1.5}
 function marshHug(m,A,d,dt){
- const c=m.cb,h=c.hug||(c.hug={s:new Int8Array(HUG.win*60),i:0,sum:0,x:A.X,y:A.Y,idle:0,on:false,who:A})
- if(h.who!==A||d>8){h.s.fill(0);h.sum=h.idle=0;h.on=false;h.who=A;h.x=A.X;h.y=A.Y;return}
- // 同一畫面有多個戰鬥步時，均分玩家位移，不把後續步誤認成站定。
- if(!c.hugSub){
-  const n=c.hugSteps||1
-  h.dx=(A.X-h.x)/n;h.dy=(A.Y-h.y)/n;h.x=A.X;h.y=A.Y
+ const c=m.cb,h=c.hug||(c.hug={s:new Int8Array(HUG.win*60),i:0,sum:0,x:A.X,y:A.Y,idle:0,elapsed:0,span:0,on:false,who:A})
+ if(h.who!==A||d>8){h.s.fill(0);h.sum=h.idle=h.elapsed=0;h.on=false;h.who=A;h.x=A.X;h.y=A.Y;return}
+ // 以戰鬥時鐘量相鄰座標的間隔。30 Hz 輸入可跨兩步，重複座標本身不累計。
+ const dx=A.X-h.x,dy=A.Y-h.y,len=Math.hypot(dx,dy)
+ h.elapsed+=dt;h.idle+=dt
+ if(h.idle>=HUG.off-1e-8&&h.idle-dt<HUG.off-1e-8){h.s.fill(0);h.sum=0}
+ if(len<=1e-7){
+  if(h.elapsed>=h.span-1e-8||d>=HUG.near)h.on=false
+  return
  }
- const len=Math.hypot(h.dx,h.dy),side=(h.dx*(m.Y-A.Y)-h.dy*(m.X-A.X))/Math.max(d,.1)
+ // 間隔超過一次 30 Hz 採樣視為停走，重新起步只計當步。
+ const span=h.elapsed<=1/30+1e-8?h.elapsed:dt
+ h.span=span;h.elapsed=0;h.x=A.X;h.y=A.Y
+ const side=(dx*(m.Y-A.Y)-dy*(m.X-A.X))/Math.max(d,.1)
  // 慢走時依切向分量佔比辨認，不設最低繞行速度。
- const v=d<HUG.near&&len>1e-7&&Math.abs(side)>Math.min(HUG.pace*dt,len*Math.SQRT1_2)?Math.sign(side):0
- h.idle=v?0:h.idle+dt
- if(h.idle>=HUG.off-1e-8){
-  if(h.idle-dt<HUG.off-1e-8){h.s.fill(0);h.sum=0}
- }
- else if(len>1e-7){
+ const v=d<HUG.near&&Math.abs(side)>Math.min(HUG.pace*span,len*Math.SQRT1_2)?Math.sign(side):0
+ if(v)h.idle=0
+ for(let i=Math.round(span*60);i>0;i--){
   h.sum+=v-h.s[h.i];h.s[h.i]=v;h.i=(h.i+1)%h.s.length
  }
  h.on=v*h.sum>=HUG.need*60
@@ -7275,25 +7278,24 @@ function cbMobBody(m,dt){
  const c=m.cb
  if((m.sp==='lynx'||m.marsh)&&c){
   if(c.st==='chase'||c.st==='wind'||c.st==='strike'||c.st==='recover'||c.st==='stag'){
-   // 互推限速依畫面經過的時間。多步均分位移預算，沒有戰鬥步也能讓位。
+   // 沼背獸互推與貼繞同用戰鬥步，避免高格率在採樣之間多推一次。夜鉤猞仍依畫面時間讓位。
    m.fixedVel=true
    const ticks=(c.bossCarry||0)+dt*60,n=Math.floor(ticks+1e-9)
    c.bossCarry=Math.max(0,ticks-n)
-   if(!n&&c.capW&&heroGapAt(m,P.X,P.Y)<0)bodyFix(m,dt)
+   if(!n&&!m.marsh&&c.capW&&heroGapAt(m,P.X,P.Y)<0)bodyFix(m,dt)
    for(let i=0;i<n;i++){
     // 僅記錄最後一步的起點，供繪製時補間。戰鬥、地形與連線仍讀 m。
     if(i===n-1){
      const p=m.bossPrev||(m.bossPrev={})
      p.X=m.X;p.Y=m.Y;p.y=m.y;p.head=m.head;p.lift=c.lift||0
     }
-    if(m.marsh){c.hugSub=i;c.hugSteps=n}
     if(c.bossTurn===packTurn)c.bossGap-=1/60
     if(!cbMob(m,1/60)){m.fixedVel=false;m.bfOk=false;c.bossCarry=0;return false}
-    bodyFix(m,dt/n);mobVel(m,1/60)
+    bodyFix(m,m.marsh?1/60:dt/n);mobVel(m,1/60)
    }
    return true
   }
-  c.bossCarry=0;m.bossPrev=null;if(m.marsh)c.hugSub=c.hugSteps=0
+  c.bossCarry=0;m.bossPrev=null
  }
  const r=cbMob(m,dt);if(r)bodyFix(m,dt);else m.bfOk=false;return r
 }
