@@ -94,6 +94,12 @@ def bake(k):
     value=brush+.035*np.round(brush*11)+.16*day-.44*cavity+.33*rim+.27*bevel-.23*clip((56-edge)/54)
     rgb=(mid*.31+lit*.69)*(1+value[:,:,None])
     rgb+=np.maximum(value,0)[:,:,None]*(lit-dark)*.41
+    # 上緣用一寬一窄兩筆，隨刀口起伏、斷續。輪廓留深色，避免遠看連成白線。
+    lip=edge-76+8*np.sin(X*.008+k)+3*np.cos(X*.033)
+    upper=clip((173-Y)/73)*clip((edge-27)/31)
+    stroke=(.18*clip(1-abs(lip)/38)+.39*clip(1-abs(lip+4)/13))*upper
+    rgb+=stroke[:,:,None]*clip(.87+3*brush+.18*np.sin(X*.017+k))[:,:,None]*[174,145,104]
+    rgb*=1-.26*clip((64-edge)/47)[:,:,None]
     origin=(k%2*W,k//2*H)
     color.paste(Image.fromarray(np.clip(rgb,0,255).astype('uint8')),origin)
     normal.paste(Image.fromarray(np.rint((norm+1)*127.5).astype('uint8')),origin)

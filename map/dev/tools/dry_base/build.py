@@ -118,7 +118,7 @@ for group,(first,end) in enumerate(groups[side]):
                     brick(a,b,top,s,rng.randrange(1<<30),(j*5+row*7+first+3*s)%16)
         if lod==-1:
             print('細節磚數',len(selected))
-            for index,block in enumerate(selected):west_detail.block(index,*block,add,face,ground)
+            for index,block in enumerate(selected):west_detail.block(index,*block,add,face,ground,tint)
             west_detail.foot(add,face,west_detail.uv,ground)
         name='Detail' if lod==-1 else 'Strip%dL%d'%(group,lod)
         mesh=bpy.data.meshes.new(name)
@@ -144,7 +144,7 @@ for group,(first,end) in enumerate(groups[side]):
         layer=bm.verts.layers.float_color['Color']
         for v in bm.verts:
             x,y,z=height(v)
-            if lod==-1 and v[layer][0]!=v[layer][1]:continue
+            if lod==-1:continue
             v[layer]=(*tint(x,z,y,v[layer][0]),1)
         bm.to_mesh(mesh)
         bm.free()

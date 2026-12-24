@@ -98,15 +98,15 @@
 		{
 			"bufferView":5,
 			"componentType":5126,
-			"count":26630,
+			"count":26726,
 			"max":[
-				-1.0529600381851196,
-				0.15299999713897705,
+				-1.0454905033111572,
+				0.16709336638450623,
 				8.203794479370117
 			],
 			"min":[
 				-1.891197919845581,
-				-2.36401104927063,
+				-2.3142805099487305,
 				2.039785385131836
 			],
 			"type":"VEC3"
@@ -114,26 +114,26 @@
 		{
 			"bufferView":6,
 			"componentType":5126,
-			"count":26630,
+			"count":26726,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":7,
 			"componentType":5126,
-			"count":26630,
+			"count":26726,
 			"type":"VEC2"
 		},
 		{
 			"bufferView":8,
 			"componentType":5123,
-			"count":26630,
+			"count":26726,
 			"normalized":true,
 			"type":"VEC4"
 		},
 		{
 			"bufferView":9,
 			"componentType":5123,
-			"count":75099,
+			"count":75339,
 			"type":"SCALAR"
 		}
 	],
@@ -170,38 +170,38 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":319560,
+			"byteLength":320712,
 			"byteOffset":157988,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":319560,
-			"byteOffset":477548,
+			"byteLength":320712,
+			"byteOffset":478700,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":213040,
-			"byteOffset":797108,
+			"byteLength":213808,
+			"byteOffset":799412,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":213040,
-			"byteOffset":1010148,
+			"byteLength":213808,
+			"byteOffset":1013220,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":150198,
-			"byteOffset":1223188,
+			"byteLength":150678,
+			"byteOffset":1227028,
 			"target":34963
 		}
 	],
 	"buffers":[
 		{
-			"byteLength":1373388,
+			"byteLength":1377708,
 			"uri":"DryWestHD.bin"
 		}
 	]

@@ -8,19 +8,22 @@ def uv(tile,u,v):
 
 
 def joint(x,z):
-    # 保留段界，整列共用彎曲的灰縫線，上下兩塊吻合。
-    wave=.049*sin(2.93*x+3*z)+.019*cos(6.43*x-z)+.008*sin(17*x)+.022*sin(1.18*x+z)
-    return z+wave*min(1,max(0,-z*4),max(0,(x+7.42)*3),max(0,(-2.81-x)*3))
+    # 四排對接原磚時回到標準高程。只有所有排都在樣品內的區域能起伏。
+    taper=min(1,max(0,(z+1.61)/.35),max(0,(x+7.24)/.65),max(0,(-4.25-x)/.65))
+    wave=.011*sin(3.3*x)+.005*cos(7*x)+.003*sin(17*x)
+    return z+wave*taper
 
 
-def block(index,a,b,top,seed,original_tile,add,face,ground):
+def block(index,a,b,top,seed,original_tile,add,face,ground,tint):
     # 僅移動兩側皆為樣品的豎縫，每排首尾仍接回原來的磚。
     shift=(0,-.28,-.08,.21,0, .26,-.15,.11,0, -.12,.05,0)
     a+=shift[index]
     if index not in (3,7,10,11):b+=shift[index+1]
     tile=(1,3,0,2,0,2,1,3,2,1,3,0)[index]
     r=Random(seed)
-    tone=(.74,.57,.85,.68,.83,.75,.56,.86,.64,.88,.69,.81)[index]
+    tone=(.62,.39,.78,.50,.72,.55,.36,.79,.45,.69,.48,.67)[index]
+    # 日曬偏赭、背陰偏灰紫，讓亮邊和石腹仍有層次。
+    warm=(.42,-.84,.18,-.61,.73,-.33,-.90,.68,-.45,.37,-.64,.25)[index]
     flip=r.choice([0,1])
     depth=(1.352,1.283,1.355,1.32,1.355,1.341,1.273,1.355,1.29,1.351,1.309,1.34)[index]
     width=b-a
@@ -80,7 +83,16 @@ def block(index,a,b,top,seed,original_tile,add,face,ground):
             if loss>0:light*=1.38 if loss<.038 else .72
             if 0<u-crack<.005:light+=.19*strength
             bounds.append((x,z))
-            line.append(add(x,-min(1.368,d),z,uv(tile,1-s if flip else s,v),(min(1,tone*light),)*3))
+            contact=min(1,edge/.066)
+            shade=tone*light*(.39+.61*contact)
+            # 灰縫兩側壓暗，倒角朝上的一筆保留暖亮邊。
+            lip=max(0,1-abs(v-.938)/.047)*min(1,dx/.084)
+            shade+=lip*(.48+.11*sin(29*x))*(1-min(1,loss*12))
+            hue=warm+.20*sin(x*6+z*5)
+            rgb=tint(x,z,-1,shade)
+            gains=(1+.09*hue,1-.04*hue,1.05-.25*hue)
+            color=tuple(min(1,max(.014,value*gain)) for value,gain in zip(rgb,gains))
+            line.append(add(x,-min(1.368,d),z,uv(tile,1-s if flip else s,v),color))
         if old:
             for i in range(len(line)-1):
                 face([old[i],old[i+1],line[i+1],line[i]])
@@ -103,7 +115,7 @@ def block(index,a,b,top,seed,original_tile,add,face,ground):
             pair=[]
             for sign in [-1,1]:
                 pair.append(add(x+(r.uniform(.019,.048)*sign if vertical else 0),-d,h+(0 if vertical else r.uniform(.016,.039)*sign),
-                                uv(tile,.12+.75*f,.51+sign*.018),(.122,.127,.14)))
+                                uv(tile,.12+.75*f,.51+sign*.018),(.057,.062,.075)))
             if prev:
                 ids=prev+pair[::-1]
                 face(ids if vertical else ids[::-1])
@@ -112,7 +124,7 @@ def block(index,a,b,top,seed,original_tile,add,face,ground):
                 for _ in range(r.randint(1,4)):
                     u=x+r.uniform(-.022,.022)
                     z=h+r.uniform(-.021,.021)
-                    t=r.uniform(.145,.31)
+                    t=r.uniform(.084,.208)
                     pebble(add,face,uv,r,u,d+.006,z,r.uniform(.005,.015),(t,t,t),5)
 
 
@@ -142,6 +154,13 @@ def pebble(add,face,uv,r,x,d,z,size,rgb,n=6):
         for k,(u,v) in enumerate(base):
             lift=size*height*(h+r.uniform(-.18,.18))
             # 以負值標記小石，側面用弧長近似，保留直向高度。
+            # 每個底圈頂點各自貼合正式地表三角形，底圈及側腰不能露底。
+            local=surface(x+f*u,d-f*v)
+            if not rings:
+                bottom=local-max(.033,.29*size)
+                lift=min(lift,bottom-z)
+            else:
+                lift+=.57*(local-surface(x,d))
             ring.append(add(x+f*u,-d+f*v,z+lift,(-1-k/n,lift),tuple(c*tone for c in rgb)))
         if rings:
             for k in range(n):
@@ -173,16 +192,17 @@ def foot(add,face,uv,ground):
             d=1.46+r.uniform(-.04,.14)
             h=surface(x,d)
             v=r.uniform(.52,.89)
-            pebble(add,face,uv,r,x,d,h+.015,size,(v*.74,v*.69,v*.57),8)
+            pebble(add,face,uv,r,x,d,h-.09*size,size,(v*.74,v*.69,v*.57),8)
             for _ in range(3):
-                pebble(add,face,uv,r,x+r.uniform(-.084,.084),d+.056,h+size*.56,
-                       r.uniform(.05,.089),(.21,.47,.052),6)
+                t=x+r.uniform(-.13,.13)
+                front=d+size*.67
+                pebble(add,face,uv,r,t,front,surface(t,front),r.uniform(.05,.089),(.21,.47,.052),6)
         for k in range(6):
             t=x+r.uniform(-.13,.13)
             d=r.uniform(1.31,1.65)
             h=surface(t,d)
             s=r.uniform(.052,.127)
-            pebble(add,face,uv,r,t,d,h+.013,s,(.17,.36,.043) if k%3 else (.26,.46,.06))
+            pebble(add,face,uv,r,t,d,h-.01,s,(.17,.36,.043) if k%3 else (.26,.46,.06))
         for k in range(4):
             t=x+r.uniform(-.2,.2)
             d=r.uniform(1.42,1.77)
@@ -199,7 +219,9 @@ def foot(add,face,uv,ground):
             v=[]
             for f,width,c in [(0,.012,(.09,.18,.013)),(.63,.008,(.35,.79,.07)),(1,0,(.73,.99,.11))]:
                 for sign in ([-1,1] if width else [0]):
-                    v.append(add(t+tilt*f*f+width*sign,-d-.046*f*f,h+length*f,uv(0,.5,.44+f*.13),c))
+                    a=t+tilt*f*f+width*sign
+                    z=h+length*f if f else surface(a,d)-.044
+                    v.append(add(a,-d-.046*f*f,z,uv(0,.5,.44+f*.13),c))
             for ids in ([v[0],v[1],v[3],v[2]],[v[2],v[3],v[4]]):
                 face(ids)
 
