@@ -424,7 +424,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         vec(sum, want).clampLength(0, 0.9).multiplyScalar(+busy).applyQuaternion(home)      // 拔收時兩腿也在跑：握住刀之後才慢慢讓，放回鞘之前先收回來
       }
       // 臨界阻尼：出招時跟得快，平時慢慢收回
-      const w = busy ? 75 : 16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
+      const w = busy ? (/TURN/.test(old) ? 115 : 75) : 16, e = o.x.clone().sub(want), c = o.v.clone().addScaledVector(e, w).multiplyScalar(dt), f = Math.exp(-w * dt)
       o.v.addScaledVector(c, -w).multiplyScalar(f)
       o.x.copy(want).add(e.add(c).multiplyScalar(f))
       if (o.x.lengthSq() < 1e-8) return
