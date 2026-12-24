@@ -23,18 +23,20 @@ varying vec2 coord;
 // 重招揮過的地方空氣扭一下（極致才有）。在合成這一步挪取樣點，不必多畫一次畫面；強度 0 時就是原本的座標。
 uniform vec3 warpA,warpB;
 uniform vec4 warpK;
+uniform vec3 warpKeep; // 不准扭的範圍（主角和手上的劍）：畫面座標與半徑，半徑 0＝不管
 float eye(vec2 p);
 vec2 wavy(){
  if(warpK.y<=0.)return coord;
  vec2 k=vec2(pixel.y/pixel.x,1.),p=coord*k,line=(warpB.xy-warpA.xy)*k,to=p-warpA.xy*k;
  float along=clamp(dot(to,line)/max(dot(line,line),1e-6),0.,1.),off=length(to-line*along)/warpK.x;
  if(off>1.)return coord;
- float deep=mix(warpA.z,warpB.z,along),f=1.-off;
+ float deep=mix(warpA.z,warpB.z,along),f=1.-off,calm=warpKeep.z>0.?smoothstep(1.,1.4,length((coord-warpKeep.xy)*k)/warpKeep.z):1.;
+ if(calm<=0.)return coord;
  // 熱氣往上飄的細波，外緣慢慢歸零，看不到邊。
  vec2 q=(p-vec2(0.,warpK.z*warpK.w*.2))/warpK.x;
  vec2 wave=vec2(sin(q.y*9.+sin(q.x*5.+warpK.z*7.)*1.7),sin(q.x*7.+q.y*4.-warpK.z*9.)*.7);
  // 正中間那一道是刀芯，不扭；只扭刀光兩側的空氣，不然白色弧線會變成折線。
- vec2 to2=coord+wave*f*f*(3.-2.*f)*smoothstep(.16,.52,off)*1.5*warpK.y*warpK.x/k;
+ vec2 to2=coord+wave*f*f*(3.-2.*f)*smoothstep(.16,.52,off)*1.5*calm*warpK.y*warpK.x/k;
  // 站在前面的人和怪不跟著晃。
  return min(eye(coord),eye(to2))<deep-.55?coord:to2;
 }
@@ -249,7 +251,7 @@ export function finishPass(T, renderer, water, waters, trim = '') {
     around: { value:null }, aroundCell: { value:new T.Vector2(1,1) }, hasAround: { value:0 }, dark: { value:0 }, bounceGain: { value:.34 }, shadeGain: { value:1 }, lens: { value:new T.Vector2() },
     vistaZ: { value:null }, vistaFromEye: { value:new T.Matrix4() }, nearFromEye: { value:new T.Matrix4() },
     mirrorGain: { value:0 }, upEye: { value:new T.Vector3() }, airTone: { value:new T.Vector3(.6,.72,.85) },
-    warpA: { value:new T.Vector3() }, warpB: { value:new T.Vector3() }, warpK: { value:new T.Vector4() },
+    warpA: { value:new T.Vector3() }, warpB: { value:new T.Vector3() }, warpK: { value:new T.Vector4() }, warpKeep: { value:new T.Vector3() },
     vistaBias: { value:0 }, hasVista: { value:0 }, vistaTexel: { value:0 },
   }
   const material = new T.ShaderMaterial({
@@ -277,6 +279,12 @@ export function finishPass(T, renderer, water, waters, trim = '') {
       const v = u.value.copy(p).applyMatrix4(view.matrixWorldInverse), z = -v.z
       if (z < .4) return
       v.set(.5 + .5 * e[0] * v.x / z, .5 + .5 * e[5] * v.y / z, z)
+    }
+    const hold = uniforms.warpKeep.value.set(0, 0, 0)
+    if (w.keep) {
+      const v = hold.copy(w.keep).applyMatrix4(view.matrixWorldInverse), z = -v.z
+      if (z < .4) return
+      v.set(.5 + .5 * e[0] * v.x / z, .5 + .5 * e[5] * v.y / z, w.keepR * .5 * e[5] / z)
     }
     k.set(w.wide * e[5] / (uniforms.warpA.value.z + uniforms.warpB.value.z), w.k, w.t, w.up)
   }

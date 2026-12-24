@@ -188,6 +188,32 @@ test('迴身橫掃：被打斷就不再往前長；離線當格清空；六人�
   go(0, 24); assert.equal(scarsOf(from).length, SCARS); const was = six[0].fx.scars[0].to.z; six[0].fx.interrupt(); go(24, 26); assert.ok(six[0].fx.scars[0].to.z - was < 0.3, '打斷後劍不再往前掃'); assert.ok(six[1].fx.scars[0].to.z - was > 0.3)
   six[1].fx.dispose(); assert.equal(six[1].fx.scars.length, 0); for (const k of ['lamp', 'haze']) assert.equal(six[1].fx[k], null, k); go(26, 40, six.slice(2)); assert.ok(scarsOf(from).every((q) => !q.key.startsWith('b')))
 })
+test('迴身橫掃：三隻一起結算，火花與亮邊照劍掃過的先後各播一次；被打斷時立刻補完，不漏播', () => {
+  const at = (deg, r = 2) => ({ X: Math.sin(deg / 57.3) * r, Y: -Math.cos(deg / 57.3) * r, head: 0, cb: { hp: 1e4, body: 0.5, st: 'chase' } }) // 場景裡的方位：0＝正前方，正值往左
+  const play3 = (stopAt) => {
+    const foes = [at(170), at(60), at(-90)], shown = [], hits = [], w = world('gs', { enemies: () => foes, hit: (m, d, S, h, later) => { hits.push([foes.indexOf(m), w.CB.cast.t]); later(() => shown.push([foes.indexOf(m), frame])); later(() => {}) } }); let frame = 0
+    const g = new T.Object3D(); g.name = 'trial-sword'; const pivot = new T.Group(); pivot.add(g); w.host.root().add(pivot) // 假劍：照實際片段的方位轉
+    w.host.hold = (n, t) => { const k = [[0, -51], [0.15, -146], [0.24, -124], [0.3, -72], [0.36, 0], [0.42, 92], [0.48, 182], [0.54, 250], [0.7, 315], [9, 315]], i = k.findIndex((q) => q[0] > t), [a, x] = k[i - 1], [b, y] = k[i]; pivot.rotation.y = (x + ((y - x) * (t - a)) / (b - a)) / 57.3 }
+    w.C.cast('gsSweep'); for (frame = 0; frame < 80; frame++) { if (frame === stopAt) w.CB.cast = null; run(w, 1 / 60) }
+    return { hits, shown }
+  }
+  const { hits, shown } = play3(-1); assert.equal(hits.length, 3); assert.ok(hits.every((h) => h[1] === hits[0][1]), '傷害同一刻結算')
+  assert.deepEqual(shown.map((q) => q[0]), [2, 1, 0], '先右、再左前、最後左後'); const [a, b, c] = shown.map((q) => q[1]); assert.ok(a >= 21 && a <= 22 && b >= 23 && b <= 25 && c >= 27 && c <= 30, `第 ${a}、${b}、${c} 格`)
+  const cut = play3(24).shown; assert.equal(cut.length, 3, '打斷也要補齊'); assert.ok(cut.every((q) => q[1] <= 24)); assert.equal(play3(12).hits.length, 0)
+})
+test('迴身橫掃：施放中被打斷，刀光、風牆、光 0.15 秒內收掉', async () => {
+  const { createSkill020 } = await import('../render/fx_skill020.mjs'), O = new T.Vector3()
+  for (const tier of [0, 4]) for (const stop of [18, 24, 32]) {
+    const fx = createSkill020(T, new T.Scene(), { tier }), c = { id: 'gsSweep', t: 0, over: false, time: { k: 1 } }, on = () => fx.group.children.filter((o) => o.visible && o.material?.uniforms?.thin).length; fx.cue('start', c, null, O, 0)
+    for (let f = 0; f <= stop; f++) { c.t = f / 60; fx.update(1 / 60, spinBlade(c.t, O), O, 0) } assert.ok(on() > 0); fx.interrupt()
+    for (let f = 0; f < 9; f++) fx.update(1 / 60, [], O, 0); assert.equal(on(), 0, `${tier} 檔第 ${stop} 格打斷`); assert.ok(!fx.haze || fx.haze.k < 1e-3); assert.ok(!fx.lamp || fx.lamp.k < 1e-3)
+  }
+})
+test('迴身橫掃：空氣扭曲避開主角和劍', async () => {
+  const { createSkill020 } = await import('../render/fx_skill020.mjs'), O = new T.Vector3(5, 1, 2), fx = createSkill020(T, new T.Scene(), { tier: 4 }), c = { id: 'gsSweep', t: 0, over: false, time: { k: 1 } }; fx.cue('start', c, null, O, 0)
+  for (let f = 0; f < 36; f++) { c.t = f / 60; const B = spinBlade(c.t, O); fx.update(1 / 60, B, O, 0); const h = fx.haze; if (!h || f < 16) continue; const mid = h.a.clone().add(h.b).multiplyScalar(0.5); for (const p of [h.a, h.b, mid]) assert.ok(Math.hypot(p.x - O.x, p.z - O.z) > (f > 20 ? 1.9 : 1.2), `第 ${f} 格太靠近`); assert.ok(h.keepR > Math.hypot(B[0].tip.x - O.x, B[0].tip.z - O.z) && h.keep.distanceTo(new T.Vector3(O.x, O.y + 0.95, O.z)) < 1e-6) }
+  assert.match(readFileSync(new URL('../render/finish.mjs', import.meta.url), 'utf8'), /\*1\.5\*calm\*warpK\.y/)
+})
 test('先拿雙刀、後來換雙手劍：石塊在換上時就載，不等到第一次施放', () => {
   const w = world('tw'); let asked = 0, hand = 'tw'; w.host.rocks = () => { asked++; return Promise.resolve([]) }; w.host.hand = () => hand
   const C = createCaster(w.host, data); C.late(); assert.equal(asked, 0); hand = 'gs'; C.late(); assert.equal(asked, 1); hand = 'tw'; C.late(); hand = 'gs'; C.late(); assert.equal(asked, 1, '載過就不再載')
