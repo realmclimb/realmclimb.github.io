@@ -22,7 +22,7 @@ if (args.includes('--verify')) {
     const run = spawnSync(process.execPath, [__filename, version, '--json'], { encoding: 'utf8' })
     assert.equal(run.status, 1, run.stderr)
     const { counts, hits, errors, total } = JSON.parse(run.stdout)
-    assert.deepEqual(counts, { low: 47, mid: 47, high: 47, ultra: 47, extreme: 47 })
+    assert.deepEqual(counts, { low: 50, mid: 50, high: 50, ultra: 50, extreme: 50 })
     const missing = broken ? [50, 295, 320, 321, 325, 326, 327] : [50, 326]
     assert.equal(total, 207)
     assert.equal(hits, total - missing.length)
@@ -55,9 +55,15 @@ if (args.includes('--verify')) {
 const files = {},
   sites = {}
 function collect(key, path = 'dev/render/' + key + '.mjs') {
-  const raw = ref
+  let raw = ref
     ? execFileSync('git', ['show', ref + ':map/' + path], { cwd, encoding: 'utf8', maxBuffer: 8e6 })
     : readFileSync(resolve(cwd, path), 'utf8')
+  // 僅在記憶體破壞指定分支，確認驅動程式真的編譯到該路徑。
+  if (key === 'page' && args.includes('--break-gl')) {
+    raw = raw.replace('if(vQuayCut.z>', '#ifdef DEPTH_PACKING\\n badDepth;\\n#endif\\n if(vQuayCut.z>')
+      .replace('#ifdef RC_SLOPE', '#ifndef RC_SLOPE\\n badSlope;\\n#endif\\n#ifdef RC_SLOPE')
+      .replace('#define tCl2 tCl', '#define tCl2 tCl\\n badTexture;')
+  }
   const out = (files[key] = { hooks: [], shaders: [], vars: {}, functions: {}, binds: [] })
   function script(src, offset) {
     const tree = parse(src, { ecmaVersion: 'latest', sourceType: 'module', locations: true })
@@ -383,6 +389,15 @@ function check({ files: f, sites }) {
       grassMat = lambert()
     terrMat.defines = { RC_SLOPE: 1 }
     test('地形', terrMat, [page(0, { terrMat }), wx(0, { terrain: true })])
+    // 只模擬材質決策用的硬體能力，編譯仍交給真正的 WebGL2。
+    for (const small of [false, true]) {
+      const fallback = lambert()
+      if (small) fallback.defines = { RC_SLOPE: 1 }
+      const capabilities = { maxTextures: small ? 8 : renderer.capabilities.maxTextures }
+      test(small ? '地形八貼圖' : '地形無斜率', fallback, [
+        page(0, { terrMat: fallback, renderer: { capabilities } }), wx(0, { terrain: true }),
+      ])
+    }
     test('山腳', lambert(), [page(1)])
     test('遠山', phong(), [page(2)])
     test('石材', new T.MeshLambertMaterial({ map: texture }), [page(3), wx(0, { terrain: false })])
@@ -396,6 +411,9 @@ function check({ files: f, sites }) {
     test('燈塔', phong(), [page(10)], instance)
     test('風擺', lambert(), [page(11)], instance)
     test('碼頭', phong(), [page(12)], instance)
+    test('碼頭深度', new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), [page(12)], {
+      instance: true, raw: true,
+    })
     const bridge = phong()
     bridge.vertexColors = true
     test('橋', bridge, [page(13, { mats: { stone: { onBeforeCompile: page(3) } } })])
