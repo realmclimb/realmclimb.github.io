@@ -108,8 +108,7 @@ for group,(first,end) in enumerate(groups[side]):
     for lod,part in (jobs if sample else [(level,None) for level in range(3)]):
         verts,faces,tex,colors=[],[],[],[]
         shared=sample and side=='East' and lod==-1
-        def copy_vertex(p,uv=None,rgba=None):
-            if p is None:return len(verts)
+        def copy_vertex(p,uv,rgba):
             verts.append(tuple(p))
             tex.append(tuple(uv))
             colors.append(tuple(rgba))
@@ -145,8 +144,9 @@ for group,(first,end) in enumerate(groups[side]):
                 def polygon(ids):face(ids if sign<0 else ids[::-1])
                 def height_at(x,_):return ground(x,sign)
                 def color_at(x,z,_,v):return tint(x,z,sign,v)
-                for index,block in enumerate([] if shared else selected[part]):
-                    west_detail.block(index,*block,emit,polygon,height_at,color_at,part,length,n,compact)
+                if not shared:
+                    for index,block in enumerate(selected[part]):
+                        west_detail.block(index,*block,emit,polygon,height_at,color_at,part,length,n,compact)
                 # 西門兩塔內不堆碎石。每個底圈都在最終世界座標取地表。
                 def hidden(x):
                     return side=='West' and any(abs(center[1]+x-y)<3.9 for y in (233,257))
@@ -154,7 +154,7 @@ for group,(first,end) in enumerate(groups[side]):
                                  first*73+part if compact else 714)
         if shared:
             feet=len(verts)
-            attrs,normals=refine.refine(mesh,mesh.uv_layers.active,mesh.color_attributes['Color'],copy_vertex,faces)
+            attrs,normals=refine.refine(base_mesh,base_mesh.uv_layers.active,base_mesh.color_attributes['Color'],copy_vertex,faces,feet)
         mesh=bpy.data.meshes.new(name)
         mesh.from_pydata(verts,[],faces)
         layer=mesh.uv_layers.new()
@@ -183,6 +183,7 @@ for group,(first,end) in enumerate(groups[side]):
         bm.to_mesh(mesh)
         bm.free()
         mesh.update()
+        if sample and part is not None and lod==0:base_mesh=mesh
         if shared:
             field=mesh.attributes.new('_stone','FLOAT_VECTOR','POINT')
             for i,value in enumerate([(0,1,1)]*feet+attrs):field.data[i].vector=value

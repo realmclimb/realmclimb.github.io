@@ -1,7 +1,7 @@
 """沿原磚三角面一分為四，保留原 UV、接縫和可還原的平滑法線。"""
 from math import sin,cos
 
-def refine(mesh,layer,color,add,faces):
+def refine(mesh,layer,color,add,faces,offset):
     mesh.calc_loop_triangles()
     points=[(v.co.copy(),v.normal.copy(),None,list(c.color)) for v,c in zip(mesh.vertices,color.data)]
     for loop in mesh.loops:
@@ -17,7 +17,6 @@ def refine(mesh,layer,color,add,faces):
             points.append(((p+q)*.5,(n+m)*.5,(u+v)*.5,[(x+y)*.5 for x,y in zip(c,d)]))
         return cuts[key]
 
-    offset=add(None)
     for tri in mesh.loop_triangles:
         a,b,c=tri.vertices
         u,v,w=mid(a,b),mid(b,c),mid(c,a)
