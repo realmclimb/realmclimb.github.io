@@ -87,3 +87,20 @@ test('橋端和排架合計每格 256 KiB，逐架換模無缺面，離開釋放
   console.log('trestle peaks',stream.stats.peakBytes,stream.stats.peak)
  }finally{globalThis.fetch=fetch0}
 })
+
+test('27 組排架保留半徑相交的所有組合低於 6 MiB',()=>{
+ assert.equal(sites.length,27)
+ // Necessary condition even on high bridges: the projected 15.5 m discs
+ // must intersect pairwise. Overestimate by ignoring vertical separation.
+ let peak=0
+ function bound(left,sum){
+  peak=Math.max(peak,sum)
+  while(left.length){
+   const [x,y,,,bytes]=left.pop()
+   bound(left.filter(([u,v])=>Math.hypot(u-x,v-y)<31),sum+bytes)
+  }
+ }
+ bound(sites.slice(),0)
+ assert.ok(peak<=6*1024*1024)
+ console.log('trestle bound',peak)
+})
