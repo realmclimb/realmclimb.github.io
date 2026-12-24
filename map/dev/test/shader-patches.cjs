@@ -317,6 +317,8 @@ function collect(key, path, raw) {
           if (key === 'daynight' && n.id.name === 'parts')
             out.sky = n.init.elements.map((a) => ({ line: a.loc.start.line, arg: a.elements[0].value }))
         }
+        if (key === 'rigging' && n.type === 'FunctionDeclaration' && ['bind','filament'].includes(n.id?.name))
+          out.functions[n.id.name] = code(n)
         if (key === 'capy_motion' && n.type === 'FunctionDeclaration' && n.id?.name === 'dissolve')
           out.functions.dissolve = code(n)
         if (key === 'weapon_trial' && n.type === 'FunctionDeclaration' && n.id?.name === 'hook')
@@ -647,6 +649,18 @@ function check({ files: f, sites }) {
         page(0, { terrMat: fallback, renderer: { capabilities } }),
         wx(0, { terrain: true }),
       ])
+    }
+    if (f.rigging) {
+      const {bind,filament}=f.rigging.functions
+      for(const [name,m,fish] of [
+        ['纜繩',phong(),false],
+        ['繩影',new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}),false],
+        ['釣線',expr(filament)(T,renderer,texture).mat,true],
+      ]){
+        const length=fish?8.2:11.7
+        expr(bind,{fish,length,end:fish?.009:.13,frames:{value:new Float32Array(117)},run:{value:length}})(m)
+        test(name,m,[m.onBeforeCompile],{raw:m.isMeshDepthMaterial})
+      }
     }
     test('山腳', lambert(), [page(1)])
     test('遠山', phong(), [page(2)])
