@@ -1,4 +1,4 @@
-"""西門南段高細節五段。執行 python3 -B dev/test/map/west_detail_test.py。"""
+"""全圖旱側高細節牆段。執行 python3 -B dev/test/map/west_detail_test.py。"""
 import json
 import sys
 import unittest
@@ -28,15 +28,32 @@ class WestDetail(unittest.TestCase):
                     self.assertLess(abs(surface(l*(i/24-.5),1.36)+6.11-h),.001)
 
     def test_foot_contact(self):
-        points, faces = [], []
+        data=json.loads((tools/'ground.json').read_text())
+        for first,end in [(0,2),(2,4),(4,11),(11,12),(12,14),(14,19)]:
+            run=data[first:end]
+            n=len(run)
+            center=tuple(sum(e[j] for e in run)/n for j in (0,1))
+            for sign in (-1,1):
+                surface=west.wall_surface(center,run[0][3],sign)
+                points,faces=[],[]
 
-        def add(x, y, z, uv, color):
-            points.append((x, -y, z))
-            return len(points)-1
+                def add(x,y,z,uv,color):
+                    points.append((x,-y,z))
+                    return len(points)-1
 
-        surface=west.wall_surface((490,223+11/24),True,-1)
-        for part in range(5):
-            west.foot(add, faces.append, west.uv, surface, part)
+                def hidden(t):
+                    return first>=12 and any(abs(center[1]+t-y)<3.9 for y in (233,257))
+
+                for i in range(n):
+                    part=i+(sign>0)*n
+                    if first==2 and part==2:continue
+                    compact=not (first==14 and sign<0)
+                    west.foot(add,faces.append,west.uv,surface,i,run[0][2],n,compact,hidden,
+                              first*73+part if compact else 714)
+                with self.subTest(run=first,side=sign):
+                    self.assert_contact(surface,points,faces)
+
+    def assert_contact(self,surface,points,faces):
         # 封底面反向繞行。包含邊及對角線中點，避免跨坡的石底只有中心碰地。
         bottoms = [f for f in faces if len(f)>4 and f[0]>f[-1]]
         self.assertGreater(len(bottoms), 0)
