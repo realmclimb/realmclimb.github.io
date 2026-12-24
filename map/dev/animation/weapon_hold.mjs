@@ -367,13 +367,13 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       api.probe?.(arms, 0)
       const off = legs.length && clear(dt, k, key === 'draw' && !away ? grabbed : -1, u)
       api.probe?.(arms, 1)
-      // 拔收：靠近、離開握柄時手往手背那側讓開，手指從外面包上去，不會從柄裡掃過
+      // 拔收：靠近、離開握柄時手往手背那側讓開，手指從外面包上去，不會從柄裡掃過（弓的路線由 pose/bowdraw.py 整段解好，自己會繞開，不再加）
       const near1 = key === 'draw' ? T.MathUtils.smoothstep(u, 0.12, 0.24) : 0, part = near1 * (1 - T.MathUtils.smoothstep(u, ...AWAY[clip.both ? 1 : 0]))
-      if (near1 && u < 0.366) for (const [i, side] of [[0, 1], [4, -1]]) if (clip.hand.includes(side > 0 ? 'L' : 'R')) { // 手還張著時柄在指根前方，越握緊越滑進虎口（和左手握杖同一條路）
+      if (near1 && u < 0.366 && !clip.show) for (const [i, side] of [[0, 1], [4, -1]]) if (clip.hand.includes(side > 0 ? 'L' : 'R')) { // 手還張著時柄在指根前方，越握緊越滑進虎口（和左手握杖同一條路）
         pt.set(side * 0.046, 0.084, -0.017); hit.copy(pt).add(E.set(-side * (clip.both ? STEER : LEAVE) * (side > 0 && !clip.show ? 0.5 : 1) * part, side < 0 ? -slot(Math.max(0.3, close[1])) * near1 : 0, 0)).applyMatrix4(arms[i + 3].matrixWorld); reach(i, pt, hit, 1)
       }
       if (clip.both) plant(key, u, dt, k >= 1)
-      const by = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || by || near1 > 0
+      const by = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || by || (near1 > 0 && !clip.show)
       fresh = false
       return moved
     },
