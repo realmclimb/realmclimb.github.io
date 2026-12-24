@@ -642,19 +642,20 @@ function bladeInit(root,sw){
  b.drawCue='';b.idle=b.dir=0;b.request='';b.rig?.pose(b.p,false)
 }
 /* 12-23 主武器、副武器：WS 是規則模組，LO 是裝了哪兩把（index.html 的 invInit 建好後放進來），SWP2 是換手的時間。沒載到就永遠是單手劍 */
-let WS=null,LO=null,SWP2=null,swapBuf=0;
+let WS=null,LO=null,SWP2=null,swapBuf=0,swapWant='';   // swapWant：玩家按過、但模型還沒備妥的那一把
 const handKind=()=>LO?LO.kind():'sw',swapping=()=>!!SWP2?.on,nextKind=()=>swapping()&&!SWP2.done?LO.other():handKind();   // nextKind：換到一半時按的技能，照換完那把判斷
 function weaponReady(ws,lo){WS=ws;LO=lo;SWP2=ws.createSwap(()=>{mineHold(false);LO.toggle()});hbRender()}   // 剛敲完礦、鎬還在手上：收下去的是鎬，拿出來的是武器
 function handChange(){hbInv()?.handChanged();hbRender();swapPaint();window.__save?.now('hotbar')}
 // 出招只能在收招後段換。蓄力、施法、受擊、翻滾、倒下、攀繩、游泳、敲礦、對話、過場、開著視窗都不行
 const canSwapNow=()=>canAct()&&!CB.charge&&!CB.dodge&&(!CB.atk||WS.recovering(CB.atk))&&!window.__mine?.MN?.on&&!QUI?.busy&&!(CINE.t<CINE.dur);
-function swapWeapon(again){if(!LO||swapping()||CB.dead||window.RC_MODAL)return;
+const armWaits=k=>typeof weaponTrial!=='undefined'&&!!weaponTrial?.waits(k==='sw'?'':k,true);
+function swapWeapon(){if(!LO||swapping()||CB.dead||window.RC_MODAL)return;
  if(!LO.other()){dmgNum(headPos(),'還沒裝備副武器','warn');return}
  if(window.__mine?.MN?.on){dmgNum(headPos(),'敲礦中不能換武器','warn');return}
  if(!canSwapNow()){if(CB.atk||CB.cast||CB.dodge)swapBuf=.35;return}   // 出招、施法、翻滾中早按了一點：一結束就換
- // 另一把的模型還沒載好：先拿著原本這把，不收下去。剛好快載好就接著換，不然請玩家等一下再按
- const o=LO.other();if(typeof weaponTrial!=='undefined'&&weaponTrial?.waits(o==='sw'?'':o)){if(again!==true){swapBuf=.35;dmgNum(headPos(),WS.KINDS[o].name+'載入中','warn')}return}
- swapBuf=0;CB.queued=null;if(CB.atk)endAttack();if(CB.guard){CB.guard=false;afterAction()}
+ // 另一把的模型還沒備妥：先拿著原本這把，不收下去；記住這次按鍵，備妥立刻換，不必再按一次
+ const o=LO.other();if(armWaits(o)){if(swapWant!==o){swapWant=o;dmgNum(headPos(),WS.KINDS[o].name+'備妥就換','warn')}swapBuf=0;return}
+ swapBuf=0;swapWant='';CB.queued=null;if(CB.atk)endAttack();if(CB.guard){CB.guard=false;afterAction()}
  const b=bladeState,inHand=b.p>=DRAW_GRIP||b.dir>0;b.request='';b.released=false;b.dir=0;b.idle=0;
  if(SWP2.start(inHand,b.p)&&inHand)rca('swordSheathe')}
 /* 開著技能窗或背包就是在排快捷列：不用關掉，直接翻到另一套來設定 */
@@ -662,8 +663,11 @@ const barEditing=()=>!!window.RC_MODAL&&(!skw.hidden||!!document.querySelector('
 function swapEdit(){if(!LO?.other()||swapping())return;if(inCombat())return toast('脫離交戰後才能設定另一套');LO.toggle();rca('swordSheathe');skwRender()}
 const handTag=()=>(LO.on?'副武器・':'主武器・')+WS.KINDS[handKind()].name;
 function stepSwap(dt){
+ // 記住的換手：受擊、開視窗、改裝備就作廢，不會過一陣子自己換
+ if(swapWant&&(CB.hurt||CB.stun>0||CB.dead||P.climb||P.swim||window.RC_MODAL||LO.other()!==swapWant))swapWant='';
+ if(swapWant&&!swapping()&&!armWaits(swapWant)&&canSwapNow())swapWeapon();
  if(swapBuf>0){if(CB.hurt||CB.stun>0||CB.dead||P.climb||P.swim)swapBuf=0;   // 預約的換手被打斷就作廢，不能恢復之後自己換
-  else{swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon(true)}}
+  else{swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon()}}
  if(!swapping())return false;
  const b=bladeState,bad=CB.dead||CB.hurt||CB.stun>0||CB.dodge||P.climb||P.swim;
  if(bad){b.p=SWP2.stop();b.show=null;b.request='';return false}

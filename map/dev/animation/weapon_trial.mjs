@@ -424,12 +424,12 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
   const coming = (r) => !!r.root && r.armIn !== undefined && r.armIn !== r.trialWeapon && !!look(r.armIn).kind && !grips.get(r)?.has(look(r.armIn).kind)
   const gripsOf = (actor) => (grips.has(actor) || grips.set(actor, gripStore(kit.hands)), grips.get(actor))
   // 解手形每格合計最多花 SOLVE 毫秒（掉格時放寬到這一格的一成半，不然要等好幾秒），所有角色共用。解不了的（骨架不合）回傳 true，讓裝配那一步照原規則處理
-  const SOLVE = 3
-  let left = 0, filled = -1e9
+  const SOLVE = 3, HURRY = 8 // HURRY：玩家已經按了換手在等，多花一點讓他少等
+  let left = 0, filled = -1e9, rush = -1e9
   function shaped(actor, root, sex, kind) {
     if (grips.get(actor)?.has(kind)) return true
     const now = performance.now()
-    if (now - filled > 8) { left = Math.min(25, Math.max(SOLVE, (now - filled) * 0.15)); filled = now }
+    if (now - filled > 8) { left = Math.min(25, Math.max(now - rush < 100 ? HURRY : SOLVE, (now - filled) * 0.15)); filled = now }
     if (left <= 0) return false
     try {
       return gripsOf(actor).work(T, root, sex, kind, now + left)
@@ -645,11 +645,13 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
       if (choice || slots.has(local)) seat(local, root, who, choice, mine(choice))
     },
     // 另一把載好了沒。還沒就順便去載；載不到的不等（會用原本的劍頂著）
-    waits(k) {
+    // hurry：玩家已經按了，正在等
+    waits(k, hurry) {
       if (!valid(k) || broken.has(k)) return false
       const key = id(k, who, mine(k))
       if (bad.has(key)) return false
       // 檔案到了、手形還沒解完：再等幾格，換手那一格才不會頓
+      if (hurry) rush = performance.now()
       if (ready.has(key)) return !!body0 && next === k && !grips.get(local)?.has(k)
       if (!asked.has(key)) load(k, who, mine(k)).catch(() => {})
       return true
