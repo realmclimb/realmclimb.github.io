@@ -545,7 +545,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     reset: clear,
     // 拿起武器就先載石塊，並把每種材質先畫兩格（收成一點，看不見）：著色器現在就編好，第一次施放才不會頓
     warm(rocksToo = true) { if (gone) return; if (rocksToo) needRocks(); if (!group.visible) { prime = 2; group.visible = true } },
-    get live() { return group.visible },
+    get live() { return group.visible }, get gone() { return gone },
     // 給畫面其他部分用的（index.html 的 SW20.post／zones）：沒有就回 null
     get lamp() { if (!rich || !lamp || lamp.t >= lamp.life || !group.visible) return null; const f = lamp.t / lamp.life; return { at: lamp.at, col: lamp.col, far: lamp.far, k: lamp.k * Math.min(1, lamp.t * 40 + 0.4) * (1 - f) ** 1.7 } }, // 照亮附近的草、角色、怪
     get haze() { if (!top || !haze || haze.t >= haze.life || !group.visible) return null; const f = haze.t / haze.life; return { a: haze.a, b: haze.b, wide: haze.wide * (0.7 + 0.9 * f), k: haze.k * (1 - f) * Math.min(1, haze.t * 30), up: haze.up, t: clock, keep: haze.keep, keepR: haze.keepR } }, // 空氣扭曲

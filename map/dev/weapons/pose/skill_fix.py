@@ -4,6 +4,7 @@
   knee L|R 中心格 寬 度         腳不動，膝蓋往外轉（讓開前臂）
   sword 中心格 寬 右移公尺 倒度 仰度   整把劍連兩手
   grip                         左掌貼回柄上（離柄超過 12.5 mm 的格）
+  retime 秒 提前 秒 提前 …      只改時間：第「秒」改播原本早「提前」秒的姿勢（正值＝動作往後延），中間平順過渡，頭尾不動
   check                        劍對全身、前臂與手對軀幹和腿，1 mm 起報
 12-24 定案的順序：skill_gs.py m、m 再修、elbow R 27 1.3 8、grip、sword 30 .35 0 0 -2、knee L 37 6 18；
                   skill_gs.py f、f 再修、sword 21.5 2.4 .03 6 0、sword 30 .35 0 0 -2、knee L 37 3 4、sword 24 1.6 0 -2 3"""
@@ -15,9 +16,9 @@ WIDE = {**FREE, **{x: (-181, 181) for x in ('φ', 'a', 'r')}, 'p': (-108, 108)}
 
 
 class Take:
-    def __init__(self, src, sex): self.src, self.sex = src, sex; self.A = Actor(src, 'gs', sex); self.F = [dict(zip(self.A.bones, w.astype(float))) for w in np.load(f'{src}/{NAME}_{sex}.npy')]
+    def __init__(self, src, sex): self.src, self.sex = src, sex; self.A = Actor(src, CLIPS[NAME][0], sex); self.F = [dict(zip(self.A.bones, w.astype(float))) for w in np.load(f'{src}/{NAME}_{sex}.npy')]
     def read(self, W): return {s: unread(W, s, self.sex) for s in 'LR'}
-    def gap(self, W): return float(np.linalg.norm(E.palm(W['LeftHand'], 'L') - E.palm(W['RightHand'], 'R') - W['RightHand'][:3, 2] * G.GAP))
+    def gap(self, W): return 0. if self.A.kind == 'tw' else float(np.linalg.norm(E.palm(W['LeftHand'], 'L') - E.palm(W['RightHand'], 'R') - W['RightHand'][:3, 2] * G.GAP))
     def save(self):
         A, F = self.A, self.F; np.save(f'{self.src}/{NAME}_{self.sex}.npy', np.array([[W[b] for b in A.bones] for W in F], np.float32))
         json.dump([[float(v) for s in ('Left', 'Right') for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand') for v in r[s + b]] for r in (local(A, W)[0] for W in F)], open(f'{self.src}/rows_{NAME}_{self.sex}.json', 'w')); print('左掌離柄最多', round(max(map(self.gap, F)), 4), '手腕', *G.wrists([self.read(W) for W in F]))
@@ -49,6 +50,14 @@ class Take:
             if self.gap(W) <= .0125: continue
             q = self.read(W); g = W['RightHand']; p = E.palm(g, 'R') + g[:3, 2] * G.GAP; L0 = W['LeftHand'][:3, :3]
             r = E.solve(W, self.sex, q, 'L', lambda H: np.concatenate(((E.palm(H['L'], 'L') - p) * 20, (H['L'][:3, :3] - L0).ravel() * .5)), keep=.05, limit=WIDE, rounds=20)[0]; self.F[i] = E.put(W, {**r, 'R': q['R']}, self.sex)
+    def retime(self, *arg):
+        from scipy.interpolate import PchipInterpolator
+        n = len(self.F); T = np.arange(n) / 60; p = [(0., 0.)] + sorted(zip(map(float, arg[::2]), map(float, arg[1::2]))) + [(T[-1], 0.)]; at = (T - PchipInterpolator(*zip(*p))(T)) * 60; L = [local(self.A, W) for W in self.F]; out = []
+        for x in at:
+            i = int(min(max(x, 0), n - 1.001)); f = x - i; (qa, ha), (qb, hb) = L[i], L[i + 1]; q = {}
+            for b in qa: a = Rotation.from_quat(qa[b]); q[b] = (a * Rotation.from_rotvec((a.inv() * Rotation.from_quat(qb[b])).as_rotvec() * f)).as_quat()
+            out.append(world(self.A, q, ha + (hb - ha) * f))
+        self.F = out
     def check(self):
         from scipy.spatial import cKDTree
         m = self.A.model; p, _, t, si, sw, B, inv = m.skin[0]; part = np.array(B)[si[np.arange(len(si)), sw.argmax(1)]]; core = np.isin(part, ['Hips', 'Spine', 'Spine1', 'LeftUpLeg', 'RightUpLeg', 'LeftLeg', 'RightLeg', 'Head']); limb = np.array(['ForeArm' in x or 'Hand' in x for x in part]); sword = [(q @ l[:3, :3].T + l[:3, 3]) for q, _, _, par, l, _ in m.rigid if par == 'trial-sword'][0]; sword = sword[(sword[:, 2] > .1) | (sword[:, 2] < -.2)]; bad = {}

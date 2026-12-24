@@ -34,6 +34,7 @@ export function clipsOf(T, data, root, hero, sex) {
 /* host：
    T、scene、hero()、root()、sex()、mixer()、acts() 片段表｜P 位置與面向、CB 戰鬥狀態、D() 派生值
    hand() 手上的武器代號｜tier(id) 已學階級（0＝沒學）｜aim(公尺) 自動瞄準後的面向｜enemies() 打得到的｜hit(m, 傷害, 招式資料, 這一擊, 晚點播) 結算；最後一個有給時，火花與亮邊交給它，等劍掃到再播
+   stamp(m) 這隻野獸現在的身分（換一隻、被移除就不同），晚點播的效果用來確認對象還在
    can() 現在能不能動作｜draw(id) 刀還沒拔出來就先拔（回 true＝等拔好再放）｜cooldown(秒)｜hold(片段, 秒)｜done() 收招｜say(字) 頭上跳字｜name(招名)
    shake、stop、sfx、rocks、light、height、camera、grade() 畫質 0～4：特效用，見 fx_skill020.mjs */
 // 兩招用到的模型（map/m）。加新模型時一起加在這裡，測試會查本分支的清單裡有沒有
@@ -51,19 +52,31 @@ export function createCaster(host, data) {
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
-    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; host.hit(m, h.x * R.UNIT * R.tierK(h.tier), R.NEW[h.id], h, h.id === 'gsSweep' ? inOrder(m) : null) }, move() {}, place: () => false,
+    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; land(m, h) }, move() {}, place: () => false,
     cue(name, c, d) { fx.cue(name, c, d, host.hero().position, host.hero().rotation.y); if (name === 'swing') host.stop(c.id === 'gsCrag' ? 0.07 : 0) },
   }
   /* 迴身橫掃：傷害在命中那一刻一起結算（時刻不變），火花、亮邊、接觸閃光則等劍真的掃到那隻才播。
-     劍在命中之前就已經掃過的那幾隻（右半邊），結算後依掃過的先後一隻一隻接著播，每隻隔 0.03 秒。被打斷時還沒播的立刻補上，不會有掉血卻沒反應的 */
+     劍在命中之前就已經掃過的那幾隻（右半邊），結算後依掃過的先後一格一隻接著播，每隻至少隔 0.03 秒。
+     招式被打斷、換武器時，還沒播的當格依序補上；換了角色、特效已收掉、那隻野獸後來死了或換成另一隻，就取消 */
   const queue = [], turn = (x) => ((x % 6.28319) + 6.28319) % 6.28319
-  let blade = null, spun = 0
-  function inOrder(m) { const q = { rel: turn(Math.atan2(m.X - P.X, P.Y - m.Y) - (blade ?? host.hero().rotation.y)), t: 0, L: [] }; q.past = q.rel > 3.6; if (!queue.length) spun = 0; queue.push(q); return (f) => q.L.push(f) }
+  let blade = null, spun = 0, since = -1, sent = 0
+  const known = (m) => (host.stamp ? host.stamp(m) : host.enemies().includes(m)), dead = (m) => m.cb.st === 'dead'
+  function land(m, h) {
+    const q = h.id === 'gsSweep' ? { m, rel: turn(Math.atan2(m.X - P.X, P.Y - m.Y) - (blade ?? host.hero().rotation.y)), root: host.root(), id: known(m), L: [] } : null
+    host.hit(m, h.x * R.UNIT * R.tierK(h.tier), R.NEW[h.id], h, q && ((f) => q.L.push(f))); if (!q) return
+    if (!queue.length) { spun = sent = 0; since = -1 }
+    q.past = q.rel > 3.6; q.dead = dead(m); queue.push(q); queue.sort((a, b) => b.past - a.past || a.rel - b.rel) // 已掃過的在前，其餘照劍到的先後
+  }
   function playHits(dt, tip) {
     if (tip) { const p = host.hero().position, az = Math.atan2(tip.x - p.x, tip.z - p.z); if (blade !== null && queue.length) { const d = turn(az - blade); if (d < 4) spun += d } blade = az } else blade = null
     if (!queue.length) return
-    let k = 0; for (const q of queue.filter((q) => q.past).sort((a, b) => a.rel - b.rel)) q.wait ??= 0.03 * k++
-    for (let i = queue.length - 1; i >= 0; i--) { const q = queue[i]; q.t += dt; if (!live || q.t > 0.4 || (q.past ? q.t > q.wait : spun >= q.rel)) { queue.splice(i, 1); for (const f of q.L) f() } }
+    since = since < 0 ? 0 : since + dt // 結算那一格從零算起
+    if (fx.gone) { queue.length = 0; return }
+    for (let k = 0; k < queue.length; ) {
+      const q = queue[k]; if (live && (q.past ? k > 0 || since < 0.03 * sent : spun < q.rel)) { k++; continue }
+      queue.splice(k, 1); if (q.past) { sent++; k = live ? 1 : 0 }
+      if (q.root === host.root() && q.dead === dead(q.m) && (q.dead && !host.stamp ? true : known(q.m) === q.id)) for (const f of q.L) f()
+    }
   }
   const ready = (id) => !!READY[id]
   function clip(id) {
@@ -102,7 +115,7 @@ export function createCaster(host, data) {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { R.interrupt(live); fx.interrupt(); live = null }
     if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
     const hand = host.hand(); if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
-    if (!fx.live) { if (queue.length) playHits(gdt, null); return }
+    if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
     const G = live && READY[live.id]
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
     playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
