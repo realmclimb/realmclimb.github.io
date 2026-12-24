@@ -4085,7 +4085,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   const [M,data]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json')]);
   const hemi=()=>scene.children.find(o=>o.isHemisphereLight),lit={dir:new THREE.Vector3(),sun:new THREE.Color(),ambient:new THREE.Color()};
   // Meshy 石塊：解壓、置中、縮到最長邊 1 公尺
-  const stone=async n=>{const g0=(await loadGLB('m/'+n+'.json')).scene;let mesh=null;g0.updateMatrixWorld(true);g0.traverse(o=>{if(o.isMesh&&!mesh)mesh=o});const src=mesh.geometry,g=new THREE.BufferGeometry(),p=new THREE.Vector3();
+  // 不走 loadGLB 的排隊：進場時前面排著上百棟建築，等輪到它早就放完第一招了；三顆合計不到 1 MB
+  const stone=async n=>{const f='m/'+n+'.json',r=await asset(f);if(!r.ok)throw new Error(f+' '+r.status);const g0=(await parseLevel(f,await r.json())).scene;let mesh=null;g0.updateMatrixWorld(true);g0.traverse(o=>{if(o.isMesh&&!mesh)mesh=o});const src=mesh.geometry,g=new THREE.BufferGeometry(),p=new THREE.Vector3();
    for(const k of['position','normal','uv']){const at=src.attributes[k];if(!at)continue;const d=at.isInterleavedBufferAttribute?at.data.array:at.array,z=at.normalized?1/({Int8Array:127,Uint8Array:255,Int16Array:32767,Uint16Array:65535}[d.constructor.name]||1):1,n=at.itemSize,out=new Float32Array(at.count*n);for(let i=0;i<at.count;i++){out[i*n]=at.getX(i)*z;out[i*n+1]=at.getY(i)*z;if(n>2)out[i*n+2]=at.getZ(i)*z}g.setAttribute(k,new THREE.BufferAttribute(out,n))}
    g.setIndex(src.index);g.applyMatrix4(mesh.matrixWorld);g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(p),k=1/Math.max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z);g.translate(-c.x,-c.y,-c.z);g.scale(k,k,k);return{geometry:g,material:mesh.material}};
   const ST=M.createCaster({T:THREE,scene,P,CB,hero:()=>hero,root:()=>heroRoot,sex:()=>CCH?.api?.S?.sex||'m',mixer:()=>heroMix,acts:()=>heroActs,D:()=>D,
