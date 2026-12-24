@@ -167,7 +167,7 @@ function claim(n) { if (existsSync(path.join(dir, n + '.json'))) return false; c
 // 補點：驗收清單（audit.mjs 的 --out）裡停下時還超標、而那裡沒有任何點的，在接觸處補一個，存進 fix.json；全圖重算後和 pins.json 一起 --write
 if (arg('fix')) {
   const { trial } = await import('./audit.mjs'), f = path.join(MAP, 'dev/tools/collide/fix.json'), had = existsSync(f) ? JSON.parse(readFileSync(f)) : {}; for (const k in had) for (let i = 0; i < had[k].length; i += 3) place(k, had[k].slice(i, i + 3))
-  for (const q of JSON.parse(readFileSync(arg('fix')))) { const soup = await collect(w, { box: [q.S[0] - 14, q.S[1] - 14, q.S[0] + 14, q.S[1] + 14] }), near = new Near(soup); for (let n = 0; n < 6; n++) { const r = trial(w, near, q.S, q.m, q.a * Math.PI / 180); if (!r.at || r.late < 6 || w.pinHit(...r.at) > 0 || w.inRock(...r.at)) break; const b = touch(near, ...r.at, LIM); if (!b) break; put1(soup.items[b[4]], b[1], b[2], Math.min(r.at[2] + 1.68, Math.max(r.at[2] + .67, b[3]))) } }
+  for (const q of JSON.parse(readFileSync(arg('fix')))) { const soup = await collect(w, { box: [q.S[0] - 14, q.S[1] - 14, q.S[0] + 14, q.S[1] + 14] }), near = new Near(soup); for (let n = 0; n < 6; n++) { const r = trial(w, near, q.S, q.m, q.a * Math.PI / 180); if (!r.at || q.m[0] === '跳' && r.late < 6 || w.pinHit(...r.at) > 0 || w.inRock(...r.at)) break; const b = touch(near, ...r.at, LIM); if (!b) break; put1(soup.items[b[4]], b[1], b[2], Math.min(r.at[2] + 1.68, Math.max(r.at[2] + .67, b[3]))) } }
   for (const k in out) (had[k] ??= []).push(...out[k]); writeFileSync(f, JSON.stringify(had) + '\n'); console.log('補點', Object.entries(out).map(([k, v]) => k + ' ' + v.length / 3).join('、') || '無'); process.exit()
 }
 // 讓路：walks.json 裡走得通的每一段重走一次，被細點或岩面圖擋住的，把擋到的那幾個拿掉，直到走得通

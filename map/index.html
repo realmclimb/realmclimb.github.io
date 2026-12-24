@@ -9539,6 +9539,11 @@ function freeExit(yb,fall,u,v){   // 有給 u,v：只找玩家正在推的那一
    if(!land&&solidHit(x,y,yb,undefined,fall))continue
    if(P.y-f>low&&!(P.swim&&waterAt(x,y)-f>SW_IN)||f-P.y>STEP||!fall&&solidHit(x,y,f,f)||!wet&&low<9&&waterAt(x,y)-f>SW_IN)continue
    if(HFREE.ok){const dx=x-HFREE.X,dy=y-HFREE.Y,n=Math.ceil(Math.hypot(dx,dy)/.12);let ok=true;for(let k=1;k<n&&ok;k++)ok=!(land&&r<.31?bodyHit:solidHit)(HFREE.X+dx*k/n,HFREE.Y+dy*k/n,h0);if(!ok)continue}
+   else{   // 一開始就在實心裡，沒有進來的那一側可比：最遠一公尺，而且一路不能越推越深
+    if(r>1)continue
+    const p0=pinHit(P.X,P.Y,P.y)+.03,q0=inRock(P.X,P.Y,P.y);let ok=true;for(let k=.06;k<r&&ok;k+=.06){const a=P.X+fanX[j]*k,b=P.Y+fanY[j]*k;ok=pinHit(a,b,P.y)<=p0&&(q0||!inRock(a,b,P.y))}
+    if(!ok)continue
+   }
    // 多讓八公分，落下去才不會又擦到
    const e=(r+.08)/r,X=P.X+(x-P.X)*e,Y=P.Y+(y-P.Y)*e
    return land?{x,y,h:f}:solidHit(X,Y,yb,undefined,fall)?{x,y}:{x:X,y:Y}
@@ -9569,7 +9574,7 @@ function heroPush(dt){
  if(F.go&&!F.go.back&&(F.go.h!==undefined?Math.abs(P.y-F.go.h)>STEP:solidHit(F.go.x,F.go.y,held?F.hold:P.y,undefined,!P.onG)))F.go=null   // 出口沒到之前不換方向，除非那裡也不空了
  if(!F.go){
   F.go=held&&F.it>0&&freeExit(F.hold,true,F.ix,F.iy)||freeExit(held?F.hold:P.y,held||!P.onG)
-  if(!F.go&&F.t>.3)F.go=trailExit(F.t>.6)
+  if(!F.go&&F.t>.15)F.go=trailExit(F.t>.6)
   if(!F.go){if(held)P.onG=true;return}
  }
  // 離出口越近越慢，最快每秒三公尺，不會彈開
