@@ -1,10 +1,10 @@
 """避讓表的收尾：detour.py 假設劍能照表平移，實際播放會被手腕上限、兩手扣柄拉走一部分。這支把殘留的切換拿出來，直接用真正的播放結果（sink.py 的三角面）比幾十種避讓，挑最淺的寫回。
-用法：refine.py 錄影目錄 gsm 盤點.json（sink.py --json 的輸出；只處理超過 12 毫米（環境變數 OVER 可改）或單格轉角超過 35 度的鍵，左掌扣柄不算）"""
+用法：refine.py 錄影目錄 gsm 盤點.json（sink.py --json 的輸出；只處理超過 20 毫米（環境變數 OVER 可改）或單格轉角超過 35 度的鍵，左掌扣柄不算）"""
 import fcntl, time
 from sink import *
 TRACKS = HERE.parents[1] / 'animation/weapon_tracks.mjs'; H = 'export const tracks = '; src, name, audit = sys.argv[1:4]; read = lambda: json.loads(TRACKS.read_text().split(H)[1])
 hard = lambda r: max([max(v)[0] * (.4 if k == '披肩' else 1) for k, v in r['deep'].items() if k not in ('左掌', '頭髮')] or [0]); SKIP = {('三刀收招', 'MH_JUMP_LAND')}
-todo = [(r['from'], r['to']) for r in json.load(open(audit)) if (hard(r) > float(os.environ.get('OVER', 12)) or r['gear'][0] > 35) and (r['from'], r['to']) not in SKIP]; F = None
+todo = [(r['from'], r['to']) for r in json.load(open(audit)) if (hard(r) > float(os.environ.get('OVER', 20)) or r['gear'][0] > 35) and (r['from'], r['to']) not in SKIP]; F = None
 WIN = None; won = {}
 def score(D):
     global F
