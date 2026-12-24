@@ -469,7 +469,7 @@ export function animal(T, m, skin) {
         offset.y += Math.max(keep - most, Math.min(keep + most, move)) - move
       }
       offset.multiplyScalar(weight)
-      hipRate = fresh ? 0 : (hipAt.y + offset.y - lastHip.y) / dt
+      hipRate = fresh ? 0 : clamp((hipAt.y + offset.y - lastHip.y) / Math.max(dt, 0.004), 3) // 極短的一格除出上百公尺的速度，整隻會飛上天
       lastHip.copy(hipAt).add(offset)
       model.position.add(offset.applyQuaternion(inv.copy(g.quaternion).invert()).divide(g.scale))
     }

@@ -115,7 +115,7 @@ function herdWorld() {
     PACK: null,
     PACK_NEXT: null,
     motion: null, // main 的新版動作（startRealm 參數）；這裡測群居行為，不載新版動作
-    mobFlash() {}, hopCheck() {},
+    mobFlash() {}, hopCheck() {}, closeTick() {},
     mobCry() {},
     mobVoice() {},
     hideTel() {},

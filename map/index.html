@@ -6557,22 +6557,22 @@ function tailWork(m,A,d,dt){
    behind：後蹬、甩尾這種往後打的，走開之後是尾巴對著人。need：身體轉得過來要離人多遠（嘴長、尾長不同的物種自己給）。 */
 const GIVE={wait:.8,go:2.1,hop:3.6,acc:9,turn:5.5,max:2.8,run:1.1}
 const GIVE_DIR=[0,.5,-.5,1,-1,1.5,-1.5]
-// 往後打的（沼背獸甩尾、野鹿後蹬）用身體後半截算
 // 沼背獸自己會想好怎麼掉頭，多等牠一下
 const giveWait=m=>m.marsh?1.5:GIVE.wait
-const giveNeed=(c,behind)=>(behind?c.capB:c.capF)+c.capW+HERO_R
+// 往後打的（沼背獸甩尾、野鹿後蹬）用身體後半截算。嘴特別長、咬點在外面的物種用 giveMin 給最短距離
+const giveNeed=(c,behind)=>Math.max(c.giveMin||0,(behind?c.capB:c.capF)+c.capW+HERO_R)
 // 貼著、頭（尾）沒對著人、又近到轉不過去，持續多久了。每格都要算：擠著挪來挪去的那幾格也是在卡
-function closeTick(m,A,d,face,dt,behind,need){
- const c=m.cb
+function closeTick(m,A,dt){
+ const c=m.cb,behind=!!(m.marsh||c.timid),dx=A.X-m.X,dy=A.Y-m.Y
  c.giveHit=false
- if(c.give||!c.capW)return
- const shut=!(c.lift>.3)&&d<need&&capGap(m,m.X,m.Y)<.4&&Math.abs(ang(face+(behind?Math.PI:0)-m.head))>.45
+ if(c.give||!c.capW||c.returning||c.flee||c.moves.boar_spin&&!m.marsh)return   // 野豬原地就能旋身，不用讓
+ const shut=!(c.lift>.3)&&Math.hypot(dx,dy)<giveNeed(c,behind)&&capGap(m,m.X,m.Y,A)<.4&&Math.abs(ang(Math.atan2(dx,dy)+(behind?Math.PI:0)-m.head))>.45
  c.closeT=Math.max(0,Math.min(giveWait(m)+.3,(c.closeT||0)+(shut?dt:-dt*.5)))
  if(c.closeT>=giveWait(m)&&c.cd<=.4)c.man=c.manNext=null
 }
 function closeEnd(c){c.give=c.closeT=c.shiftT=c.readyT=c.shiftAt=c.searchT=c.lockT=c.pinT=c.jam=c.giveRun=0;c.spot=c.spotOn=false;c.route=c.man=c.manNext=null;return false}
-function closeStep(m,A,d,face,dt,behind=false,need=giveNeed(m.cb,behind)){
- const c=m.cb
+function closeStep(m,A,d,face,dt,behind=false){
+ const c=m.cb,need=giveNeed(c,behind)
  if(!c.capW||c.lift>.3||c.force?.length){c.give=c.closeT=0;return false}
  const e=ang(face+(behind?Math.PI:0)-m.head),off=Math.abs(e)
  if(!c.give){
@@ -6802,8 +6802,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   if((home||c.st==='chase'&&!c.force?.length&&(!absent||c.out))&&laneOut(m,home?{X:m.hx,Y:m.hy}:A,dt)){c.t+=dt;c.cd-=dt;return true}
   if(!home&&c.st!=='chase')c.out=null
  }
- // 野豬原地就能旋身，不用讓
- if(c.st==='chase'&&(m.marsh||c.timid||!c.moves.boar_spin)&&!c.returning){const b=!!(m.marsh||c.timid);closeTick(m,A,d,Math.atan2(A.X-m.X,A.Y-m.Y),dt,b,giveNeed(c,b))}
+ if(c.st==='chase')closeTick(m,A,dt)
  if(c.man){if(c.st==='chase'||c.returning&&!(c.warnT>0)){c.t+=dt;c.cd-=dt;if(c.readyT>0&&c.cd<=0)c.readyT+=dt;manStep(m,dt);locoAnim(m);return true}c.man=null}
  if(c.introT>0){c.introT-=dt;const fa=Math.atan2(P.X-m.X,P.Y-m.Y);mobFace(m,ang(fa-m.head),4,dt);if(c.introT<=1e-6){c.introT=0;c.agg=true;c.st='chase';c.t=0;c.show=null;if(!c.roared)mobCry(m,true);c.roared=false}return true}   /* 12-16 菁英現身：先面對玩家對峙，時間到才進攻 */
  if(c.show==='howl'||c.show==='low'){

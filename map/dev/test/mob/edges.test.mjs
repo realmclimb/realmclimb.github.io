@@ -142,3 +142,17 @@ test('同一格連中好幾下：照方向加總，對向抵消、同向更重�
   const base = await run([], true), late = await run([[1, 0, 0.5]], true)
   assert.ok(max(late.map((x, i) => Math.abs(x - base[i]))) * 100 > 2, '剛走近的第一下沒有反應')
 })
+test('出現或播放中夾到一格極短的時間：模型不會飛起來或沉下去', async () => {
+  for (const sp of ['ibex', 'deer', 'wolf', 'boar', 'lynx', 'marsh']) for (const dt of [1e-4, 1e-3]) for (const at of [0, 20])
+    await scene(sp, {}, async (o) => {
+      o.drive((q) => { q.v1 = 1.2; q.X += (Math.sin(q.head) * 1.2) / 60; q.Y += (Math.cos(q.head) * 1.2) / 60 })
+      const y = []
+      for (let i = 0; i < 60; i++) {
+        o.S.P.X = o.m.X
+        o.S.P.Y = o.m.Y + 4
+        o.S.tick(i === at ? dt : 1 / 60)
+        if (i >= at) y.push(o.m.g.children[0].position.y)
+      }
+      assert.ok(max(y) - Math.min(...y) < 0.3, `${sp} ${dt} 秒那一格之後高度差 ${(max(y) - Math.min(...y)).toFixed(2)} 公尺`)
+    })
+})

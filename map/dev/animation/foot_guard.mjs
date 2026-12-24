@@ -247,7 +247,7 @@ export function footGuard(T, m, skin) {
     land = ground
     m.g.updateMatrixWorld(true)
     applied = true
-    const g = m.g.position, v = fresh ? 0 : Math.hypot(g.x - at.x, g.z - at.z) / dt
+    const g = m.g.position, v = fresh ? 0 : Math.hypot(g.x - at.x, g.z - at.z) / Math.max(dt, 0.004)
     pace = fresh ? v : pace + (v - pace) * Math.min(1, 0.25 * s)
     at.copy(g)
     let n = 0

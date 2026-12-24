@@ -85,7 +85,7 @@ export function settle(T, bones, length) {
           go = pace(r.speed, gap, dt * loose * r.wide, TURN, r.late)
         if (go < gap) r.q.slerp(r.last, 1 - go / gap)
         r.late = go < gap - 1e-4
-        r.speed = go / dt
+        r.speed = go / Math.max(dt, 0.004)
       }
     }
     group.updateMatrixWorld(true)
@@ -117,14 +117,14 @@ export function settle(T, bones, length) {
           local(p, v)
         }
         f.late = go < gap - 1e-4
-        f.speed = Math.min(p.distanceTo(f.at), v.distanceTo(f.rel)) / length / dt
+        f.speed = Math.min(p.distanceTo(f.at), v.distanceTo(f.rel)) / length / Math.max(dt, 0.004)
       }
       f.at.copy(p)
       f.rel.copy(v)
     }
     for (let i = 0; i < rows.length; i++) {
       const r = rows[i]
-      if (!fresh) r.speed = r.q.angleTo(r.last) / dt
+      if (!fresh) r.speed = r.q.angleTo(r.last) / Math.max(dt, 0.004)
       r.last.copy(r.q)
     }
   }

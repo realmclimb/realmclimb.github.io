@@ -138,7 +138,7 @@ export function support(T, skin, human) {
     if (soft && dt > 0) {
       rate += Math.max(-dt * 20, Math.min(dt * 20, ((lift - was) * 0.4) / dt - rate))
       lift = Math.max(0, was + rate * dt)
-    } else rate = dt > 0 ? (lift - was) / dt : 0
+    } else rate = dt > 0 ? Math.max(-3, Math.min(3, (lift - was) / Math.max(dt, 0.004))) : 0 // 剛出現那格時間極短，除出來的速度會把整隻送上天
     let x = 0,
       z = 0,
       weight = 0
