@@ -161,7 +161,7 @@ export function capyMotion(T, g, clips) {
     level = new T.Quaternion()
   let fade
   // action 由狀態機傳入，elapsed 是該動作開始後的秒數。
-  function update(dt, floor = flat, graze = false, water = -Infinity, action = '', elapsed = 0) {
+  function update(dt, floor = flat, graze = false, water = -Infinity, action = '', elapsed = 0, sourceYaw = 0) {
     if (!(dt > 0)) return
     const h = g.rotation.y
     const fresh = x === undefined || dt > 0.15 || Math.hypot(p.x - x, p.z - z) > 0.6 * size
@@ -210,9 +210,9 @@ export function capyMotion(T, g, clips) {
     const heavy = action === 'heavy',
       hit = heavy || action === 'light'
     const reaction = hit
-      ? ease(elapsed / (heavy ? 0.14 : 0.085)) *
-        (1 - ease((elapsed - (heavy ? 0.14 : 0.085)) / (heavy ? 0.5 : 0.24))) *
-        (heavy ? 1 : 0.43)
+      ? ease(elapsed / (heavy ? 0.23 : 0.105)) *
+        (1 - ease((elapsed - (heavy ? 0.23 : 0.105)) / (heavy ? 0.62 : 0.32))) *
+        (heavy ? 1 : 0.46)
       : 0
     const down = upper(dead ? Math.min(elapsed, 0.77) : time % 5, grazeWeight, bend)
     if(dead&&!fade)fade=dissolve(T,skin)
@@ -237,11 +237,16 @@ export function capyMotion(T, g, clips) {
     back.rotation.x = 0.305 * down + 0.025 * weight * beat + 0.055 * gallop * wave
     back.rotation.y = 0.065 * bend
     if (reaction || fall) {
-      root.position.y -= (size / k) * (0.047 * reaction + 0.1938 * fall)
-      back.rotation.x += 0.1 * reaction + 0.035 * fall
-      back.rotation.y += 0.08 * reaction
-      neck.rotateX(-0.21 * reaction + 0.38 * fall)
-      head.rotateY(-0.24 * reaction + 0.18 * fall)
+      root.position.y -= (size / k) * (0.101 * reaction + 0.1938 * fall)
+      // sourceYaw 是來擊者相對於水豚正前方的角度。重擊先退，再交替補步站穩。
+      const retreat=(heavy?.15:.107)*reaction*size/k
+      root.position.x-=retreat*Math.sin(sourceYaw)
+      root.position.z-=retreat*Math.cos(sourceYaw)
+      back.rotation.x += 0.12 * reaction + 0.035 * fall
+      back.rotation.y -= .13 * reaction
+      neck.rotateX(-.39 * reaction + 0.38 * fall)
+      neck.rotateY(-.34*reaction)
+      head.rotateY(-.43 * reaction + 0.18 * fall)
       head.rotateX(0.12 * reaction + 0.2 * fall)
     }
     const stroke = (dead ? Math.min(elapsed, 0.77) : time) * 8
@@ -307,6 +312,15 @@ export function capyMotion(T, g, clips) {
           weight *
           (0.05 + 0.01 * trot + 0.005 * run - 0.003 * gallop) *
           Math.pow(Math.sin(Math.PI * swing), 0.76)
+      if(heavy){
+        const delay=leg.left===leg.front?0:.13
+        const a=T.MathUtils.clamp((elapsed-delay)/.21,0,1)
+        const b=T.MathUtils.clamp((elapsed-.43-delay)/.25,0,1)
+        const step=.134*size*(ease((a-.16)/.68)-ease((b-.16)/.68))
+        foot.x-=step*Math.sin(h+sourceYaw)
+        foot.z-=step*Math.cos(h+sourceYaw)
+        foot.y+=.08*size*(Math.sin(Math.PI*a)+Math.sin(Math.PI*b))
+      }
       if (dead) foot.y += 0.0011 * size
       const ground = slope(floor, foot.x, foot.z, 0.05 * size)
       if (swim) {
@@ -329,7 +343,7 @@ export function capyMotion(T, g, clips) {
       )
     }
     g.updateMatrixWorld(true)
-    settle()
+    settle(heavy?300:120)
     return cycle
   }
   return { update, size }
@@ -436,7 +450,7 @@ function coat(T, skin, k) {
   const mix = new T.Matrix4(),
     v = new T.Vector3()
   // 蒙皮矩陣的反算只需對超出限制的點做。
-  return function () {
+  return function (passes) {
     for (let j = 0; j < mats.length; j++)
       mats[j].multiplyMatrices(bones[j].matrixWorld, boneInverses[j]).premultiply(skin.bindMatrixInverse)
     dirty.fill(0)
@@ -462,7 +476,7 @@ function coat(T, skin, k) {
     }
     let active = order,
       count = order.length
-    for (let pass = 0; pass < 120; pass++) {
+    for (let pass = 0; pass < passes; pass++) {
       let peak = 1,
         written = 0
       const next = pass % 2 ? temp : list
