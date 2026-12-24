@@ -7696,7 +7696,8 @@ function bReach(m){return bodyCap(m)?Math.max(m.cb.capF,m.cb.capB)+m.cb.capW:m.r
 // 僅共享野獸彼此預留實測跑動身形（中線前段、後段、半徑）。對主角、命中和地形仍用原尺寸。
 // 野鹿取 Sprint 與角頂逐格量測上限，前段 .597、後段 .601 公尺。
 // 12-21 岩羊身長 1.5 m：照野鹿（1.7 m）等比縮，前段多留 7 公分給衝撞低頭（暫代，未逐格量測）。
-const packSize={capy:{f:.5,b:.45},deer:{f:.60,b:.61},wolf:{f:1.12,b:.55},boar:{f:.70,b:.72},ibex:{f:.6,b:.55}},packW=.6;
+// 鱷魚 3.4 m：各動作獨立用 capMeasure 逐格取前後段上限（衝咬 1.170、出入水 0.2772）。
+const packSize={croc:{f:1.17,b:.28},capy:{f:.5,b:.45},deer:{f:.60,b:.61},wolf:{f:1.12,b:.55},boar:{f:.70,b:.72},ibex:{f:.6,b:.55}},packW=.6;
 function pairReach(m){
  if(!m.net)return bReach(m);
  const u=packSize[m.sp],c=m.cb;

@@ -266,6 +266,31 @@ assert.deepEqual(
     .sort((a, b) => a - b),
 )
 console.log('多人快照', room.pr.mv, room.pr.w72.length)
+// 多人重整後，巡走轉頭會掃到遠方的共享鱷魚。先驗遠距篩選，再驗近距膠囊。
+{
+  const nearby = []
+  const { pairReach, bodyGap, mobBodyBlock } = Function(
+    'MOBS',
+    'CL',
+    part('const SEGP=', 'function mobTurn(') + '\nreturn {pairReach, bodyGap, mobBodyBlock}',
+  )(nearby, (x, a, b) => Math.max(a, Math.min(b, x)))
+  const shared = MOBS.filter((m) => m.net)
+  const croc = shared.find((m) => m.net.id === 168)
+  const wolf = shared.find((m) => m.sp === 'wolf')
+  const a = { ...wolf, X: 0, Y: 0, head: 0, g: { visible: true } }
+  const b = { ...croc, X: 80, Y: 0, head: 0, g: { visible: true } }
+  nearby.push(a, b)
+  assert.equal(mobBodyBlock(a, 0, 0, 0.1), false)
+  for (const m of shared) {
+    assert.ok(Number.isFinite(pairReach(m)), m.sp)
+    assert.ok(Number.isFinite(bodyGap(m, m.X, m.Y, m.head, croc)), m.sp)
+  }
+  b.X = 1.25
+  assert.equal(mobBodyBlock(a, 0.1, 0, 0), true)
+  assert.equal(mobBodyBlock(b, 1.15, 0, 0), true)
+  b.X = 1.1
+  assert.equal(mobBodyBlock(b, 1.15, 0, 0), false)
+}
 // 從對岸回巢，途中實際經過深水，再死亡、在玩家離開後回到原本編號的出生點。
 for (const s of banks) {
   const { m, c, P, run } = world(s)
