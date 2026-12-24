@@ -1,4 +1,4 @@
-// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [land|water|combat]
+// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [land|water|combat|side]
 // 只讀本地四個模型；逐格手動步進，截取與繪製在同一輪完成。
 const { chromium } = require('playwright'),
   fs = require('node:fs'),
@@ -257,6 +257,36 @@ async function main() {
       if (s) return Buffer.from(s, 'base64')
     }
     const save = async (name, data) => fs.writeFileSync(path.join(dir, name + '.jpg'), await frame(data))
+    if (process.argv[3] === 'side') {
+      const moves = await p.evaluate(async () => (await import('/dev/game/capy_motion.mjs')).capyMoves)
+      for (const [action, shots] of Object.entries({
+        heavy: [0, 3, 5, 7, 10, 13, 16, 20, 26],
+        capy_charge: [0, 7, 10, 13, 18, 20, 25, 36, 61],
+        capy_bite: [0, 5, 10, 14, 16, 18, 22, 28, 37],
+      })) {
+        const M = moves[action]
+        for (let i = 0; i <= shots.at(-1); i++) {
+          const t = i / 30,
+            z = M?.dash ? M.dash * Math.max(0, Math.min(1, (t - M.wind) / M.strike)) : 0
+          const opts = {
+            dt: i ? 1 / 30 : 0.16,
+            t,
+            z,
+            action,
+            d: 2.54,
+            w: 960,
+            az: 1.49,
+            el: 0.08,
+            target: -0.03,
+            label: '潮背水豚   ／   ' + (M?.name || '重受擊') + '    ' + t.toFixed(2) + ' s',
+          }
+          if (shots.includes(i)) await save(action + shots.indexOf(i), opts)
+          else await frame({ ...opts, render: false })
+        }
+      }
+      console.log('側拍最大拉伸', await p.evaluate(() => window.stretch))
+      return
+    }
     if (process.argv[3] === 'combat') {
       const moves = await p.evaluate(async () => (await import('/dev/game/capy_motion.mjs')).capyMoves)
       for (const [id, M] of Object.entries(moves)) {
