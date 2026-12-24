@@ -1,9 +1,9 @@
-// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄
+// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [graze]
 // 只讀本地四個模型；逐格手動步進，截取與繪製在同一輪完成。
 const { chromium } = require('playwright'),
   fs = require('node:fs'),
   path = require('node:path')
-const { spawn } = require('node:child_process')
+
 const dir = path.resolve(process.argv[2]),
   root = path.resolve(__dirname, '../../..')
 const three = path.dirname(require.resolve('three/package.json'))
@@ -34,7 +34,7 @@ async function main() {
       '/cc/meshopt_decoder.js',
     ])
       await p.addScriptTag({ url })
-    await p.evaluate(async () => {
+    await p.evaluate(async (film) => {
       const T = THREE,
         { crocMotion } = await import('/dev/game/croc_motion.mjs')
 
@@ -73,6 +73,21 @@ async function main() {
       pool.rotation.x = -Math.PI / 2
       scene.add(pool)
       const loader = new T.GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+      let rest
+      const { capyRest } = await import('/dev/game/capy_motion.mjs')
+      const reeds = new T.Group()
+      scene.add(reeds)
+      for (let i = 0; i < 100; i++) {
+        const h = 0.216 + 0.06 * Math.sin(17 * i)
+        const blade = new T.Mesh(
+          new T.ConeGeometry(0.012, h, 4),
+          new T.MeshStandardMaterial({ color: i % 2 ? 0x799240 : 0x97ae52 }),
+        )
+        blade.position.set(0.14 * Math.cos(i * 9), h / 2, 0.46 + 0.11 * Math.sin(i * 14))
+        blade.rotation.z = 0.36 * Math.sin(i * 5)
+        blade.castShadow = true
+        reeds.add(blade)
+      }
       const animals = {}
       for (const [id, len] of [
         ['croc', 3.4],
@@ -97,6 +112,10 @@ async function main() {
           const mix = new T.AnimationMixer(model)
           mix.clipAction(T.AnimationClip.parse(data[id + '_idle'])).play()
           mix.update(0.4)
+          if (film && id === 'capy') {
+            mix.stopAllAction()
+            rest = capyRest(T, g, T.AnimationClip.parse(data.capy_idle))
+          }
         }
         g.traverse((o) => {
           if (!o.isSkinnedMesh) return
@@ -133,6 +152,8 @@ async function main() {
         wolf.visible = boar.visible = croc.visible = group
         capy.position.set(0, 0, z)
         capy.rotation.y = yaw
+        reeds.visible = action === 'graze'
+        if (reeds.visible) rest(t, true)
         if (!render) return
         const y = capy.position.y,
           f = z + target
@@ -173,13 +194,27 @@ async function main() {
         ctx.fillText(label, 20, 29)
         return canvas.toDataURL('image/jpeg', 0.94).split(',')[1]
       }
-    })
+    }, process.argv[3] === 'graze')
     const frame = async (data) => {
       const s = await p.evaluate((o) => draw(o), data)
       if (errors.length) throw Error(errors.join('\n').slice(0, 1400))
       if (s) return Buffer.from(s, 'base64')
     }
     const save = async (name, data) => fs.writeFileSync(path.join(dir, name + '.jpg'), await frame(data))
+    if (process.argv[3] === 'graze') {
+      for (let i = 0; i < 96; i++)
+        await save('rest' + String(i).padStart(3, '0'), {
+          t: i / 20,
+          action: 'graze',
+          az: 1.38 - (0.46 * i) / 96,
+          d: 2.08,
+          target: 0.1,
+          el: 0.15,
+          w: 800,
+          label: '潮背水豚    ／    待機與低頭吃草',
+        })
+      return
+    }
     for (const night of [false, true]) {
       for (const [i, d] of [24, 16, 11.5].entries())
         await save('group' + (+night * 3 + i), {
