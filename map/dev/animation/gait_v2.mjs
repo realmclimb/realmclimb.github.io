@@ -185,7 +185,8 @@ export function deerGait(T, m, skin) {
   let phase = 0
   // 站、走、小跑、奔跑之間的混合一格最多換一成多。從站姿起跑時三格就換完，腿會一口氣掃過去
   let gear = 0
-  // 停下來要跟著退回站姿。原本停多久都記著上次的走路比例，再起步那一格頭就甩三十幾公分
+  // 停下來要淡回站姿才算完。原本一停就切斷、又一直記著上次的走路比例，停步和再起步那一格頭都會甩二、三十公分
+  walk.on = () => gear > 0
   walk.stand = (dt) => { gear = Math.max(0, gear - dt * 9) }
   return walk
   function walk(speed, distance, dt = 1 / 60) {

@@ -391,9 +391,10 @@ function contacts(T, m, skin, pads) {
       }
       if (!support && (h > 0.035 || lift > 0.024 || stride > (speed > 10 ? 0.15 : 0.086))) f.locked = false
       // 後蹬：撐著的蹄放開之後，離原片的距離在零點一秒左右還完，不在出腳那一格跳二、三十公分
-      if (kick && !f.locked) delta.copy(f.slack.multiplyScalar(Math.exp(-dt * 16)))
+      if (kick && st === 'recover') f.slack.set(0, 0, 0)
+      if (kick && !f.locked) delta.copy(f.slack.multiplyScalar(Math.exp(-dt * 24))), (delta.y = 0)
       else if (!f.locked) delta.set(0, 0, 0)
-      else if (kick) f.slack.copy(delta).clampLength(0, 0.24)
+      else if (kick && st === 'wind') (f.slack.x = delta.x), (f.slack.z = delta.z)
       const ground = 0.003
       const weight = ease(amount * 8)
       delta.y = support
@@ -403,6 +404,10 @@ function contacts(T, m, skin, pads) {
           : (ground - h) * ease((0.035 - h) / 0.016)
       // 煞停的前蹄兩三格內踩到地，不是一格拉下去
       if (m.sp === 'ibex' && line && brake > 0 && support) delta.y *= ease((brake - (i < 2 ? (side ? 0.01 : 0.035) : side ? 0.04 : 0.1)) / 0.075)
+      if (kick) {
+        if (support && st === 'wind') f.slack.y = delta.y
+        else if (!support) delta.y += f.slack.y
+      }
       delta.y += dx * delta.x + dz * delta.z
       delta.multiplyScalar(weight)
       let floorNow = low
