@@ -235,6 +235,25 @@ test('捆繩繞在木面上：每一圈的繩面都貼著木頭（陷入不到 1
   }
   for (const [a, b] of TIES) assert.ok(a < 24 && b < 24)
 })
+test('第七盞坡腳疊石：每塊都埋進坡面、不懸空，不頂到倒柱與博特；填土面朝上、外緣收進坡裡；常駐，不跟任務狀態走', async () => {
+  const { footing } = await import('./act2.mjs'), html = readFileSync(new URL('index.html', MAP), 'utf8'), g = grounds.實測, F = footing(g, 2.735), f = fallenPose(g), b = bortPin()
+  for (const s of F.stones.filter((s) => s.tier === 'low')) assert.ok(s.h - s.s * 0.6 < g(s.x, s.y) - 0.03, `懸空 ${s.x.toFixed(1)},${s.y.toFixed(1)}`)
+  for (const s of F.stones.filter((s) => s.tier === 'high')) {
+    const under = F.stones.some((q) => q.tier === 'low' && Math.hypot(q.x - s.x, q.y - s.y) < q.s + s.s && q.h + q.s * 0.85 > s.h - s.s * 0.85), buried = s.h - s.s * 0.6 < g(s.x, s.y)
+    const soil = F.fill.at.some((p) => Math.hypot(p[0] - s.x, p[1] - s.y) < 0.2 && p[2] > s.h - s.s * 0.6) // 坐在填土裡
+    assert.ok(under || buried || soil, '上層石塊有下層或坡面托著')
+  }
+  for (const s of F.stones) {
+    assert.ok(Math.hypot(s.x - b.x, s.y - b.y) - s.s > 0.5, '壓到博特')
+    const ab = f.b.map((v, k) => v - f.a[k]), t = Math.max(0, Math.min(1, [s.x, s.y, s.h].reduce((n, v, k) => n + (v - f.a[k]) * ab[k], 0) / ab.reduce((n, v) => n + v * v, 0)))
+    assert.ok(Math.hypot(...[s.x, s.y, s.h].map((v, k) => v - f.a[k] - ab[k] * t)) > shaftR(t) + s.s * 0.8, `頂到倒柱 ${s.x.toFixed(2)},${s.y.toFixed(2)}`)
+  }
+  const K = F.fill.across, at = F.fill.at; assert.equal(at.length % K, 0)
+  for (let i = K - 1; i < at.length; i += K) assert.ok(at[i][2] < g(at[i][0], at[i][1]) - 0.1, '外緣要收進坡裡')
+  const mid = Math.floor(at.length / K / 2) * K + 3, u = at[mid + 1].map((v, k) => v - at[mid][k]), v = at[mid + K].map((q, k) => q - at[mid][k])
+  assert.ok(v[0] * u[1] - v[1] * u[0] > 0 && html.includes('ix.push(a,a+K,a+1,a+1,a+K,a+K+1)'), '面朝上')
+  assert.ok(html.includes('{A2M=m;a2Footing(m);') && !/a2Footing[^\n]*A2P\./.test(html), '一載入就擺，不看任務狀態')
+})
 // 12-21 驗收：博特受困＝被撞倒、頭朝下坡，小腿壓在倒下柱身底下（柱身底面離地剛好是小腿的厚度），身體其他地方不被柱身蓋住、不穿模
 test('博特受困：小腿在倒下柱身底下、頭朝下坡，柱身底面離地 0.1～0.35 m，身體不穿進柱身', () => {
   for (const g of [grounds.陡岸, grounds.實測]) {
@@ -554,7 +573,7 @@ test('09 完成那一刻：倒柱模型、繩子、碰撞全部收掉，原燈�
   const LAMPS = html.match(/const LAMPS=(\[\[.*?\]\]);/)[1]
   for (const pick of ['bort', 'lamp']) {
     const obj = () => ({ visible: true, position: { copy() {} }, quaternion: { copy() {} } }), root = () => ({ root: { visible: false } }), gl = [{ visible: false }], lamps = eval(LAMPS)
-    const A2P = { g: obj(), stump: obj(), rope: obj(), slack: obj(), stake: obj(), tie: obj(), fall: {}, held: {}, state: undefined, cols: { stump: { h: 4 }, stake: { h: 2 }, shaft: [{ h: 1 }, { h: 1 }] } }
+    const A2P = { g: obj(), stump: obj(), rope: obj(), slack: obj(), stake: obj(), tie: obj(), fall: {}, held: {}, state: undefined, cols: { stump: { h: 4 }, stake: { h: 2 }, shaft: [{ h: 1 }, { h: 1 }] }, under: [{ h: 3, top: -1e9 }] }
     let view = v('09', 8, { a2Priority: pick }, ALL9.slice(0, 8))
     const ACT1 = { lamps: lamps.map(() => ({ ok: root(), bk: root(), gl })) }, PH = { lamp: lamps.map(([x, y], i) => ({ x, y, gl: i === 6 ? gl : [{ visible: false }] })) }
     const env = { A2P, ACT1, PH, LAMPS: lamps, A2M: A, QST: { view: () => view }, A2S: null, window: {}, a2Lamp7: () => 6, a2RopeTo() {}, burst() {} }
@@ -565,6 +584,7 @@ test('09 完成那一刻：倒柱模型、繩子、碰撞全部收掉，原燈�
     pillar(A.scene(view).pillar)
     for (const k of ['g', 'stump', 'rope', 'slack', 'stake', 'tie']) assert.equal(A2P[k].visible, false, k)
     for (const c of [A2P.cols.stump, A2P.cols.stake, ...A2P.cols.shaft]) assert.ok(c.top < -1e8, '碰撞收掉')
+    assert.equal(A2P.under[0].top, 3, '坡腳疊石照舊擋人')
     assert.ok(ACT1.lamps[6].ok.root.visible && gl[0].visible, pick + ' 原燈放回、亮著')
     assert.equal(PH.lamp[5].gl[0].visible, false, '第六盞照舊不亮')
   }
