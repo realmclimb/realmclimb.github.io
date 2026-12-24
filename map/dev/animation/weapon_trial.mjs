@@ -425,14 +425,16 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     } else f.t = FLOW
     f.arms.forEach((b, j) => f.last[j].copy(b.quaternion))
   }
+  // 別人：已經收到、還沒換到畫面上的那一把，手形還沒解好
+  const coming = (r) => !!r.root && r.armIn !== undefined && r.armIn !== r.trialWeapon && !!look(r.armIn).kind && !grips.get(r)?.has(look(r.armIn).kind)
   const gripsOf = (actor) => (grips.has(actor) || grips.set(actor, gripStore(kit.hands)), grips.get(actor))
-  // 解手形每格合計最多花 SOLVE 毫秒，所有角色共用。解不了的（骨架不合）回傳 true，讓裝配那一步照原規則處理
+  // 解手形每格合計最多花 SOLVE 毫秒（掉格時放寬到這一格的一成半，不然要等好幾秒），所有角色共用。解不了的（骨架不合）回傳 true，讓裝配那一步照原規則處理
   const SOLVE = 3
   let left = 0, filled = -1e9
   function shaped(actor, root, sex, kind) {
     if (grips.get(actor)?.has(kind)) return true
     const now = performance.now()
-    if (now - filled > 8) { filled = now; left = SOLVE }
+    if (now - filled > 8) { left = Math.min(25, Math.max(SOLVE, (now - filled) * 0.15)); filled = now }
     if (left <= 0) return false
     try {
       return gripsOf(actor).work(T, root, sex, kind, now + left)
@@ -480,15 +482,13 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
         if (!asked.has(key)) load(kind, sex, grade).catch(() => {})
         return s
       }
-      // 別人換武器：手形分幾格解好才換，期間照拿原本那把。自己的在 waits() 就先等好了
-      if (kind && root && s.rig && actor !== local && ready.has(key) && !shaped(actor, root, sex, kind)) return s
       stow(actor)
       s = null
     }
     if (!kind || !root || !actor.sword) return null
     if (!s) {
       const key = id(kind, sex, grade)
-      s = { root, kind, sex, grade, n: '', data: ready.get(key) }
+      s = { root, kind, sex, grade, n: '', data: ready.get(key), calm: actor === local ? !worn : !flows.has(actor) }
       slots.set(actor, s)
       if (!s.data)
         if (bad.has(key)) fail(s, actor, Error('載不到 ' + kind), true)
@@ -500,8 +500,9 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
             (e) => fail(s, actor, e, true),
           )
     }
-    // 自己剛進遊戲的第一把也分格解（這段本來就先畫單手劍）；之後換身體要當格解完，不能閃出別把
-    if (s.data && !s.failed && !s.rig && (actor === local && worn || shaped(actor, root, sex, kind)))
+    // 剛進畫面的人（和自己剛進遊戲）先畫單手劍，手形分格解。畫面上換武器時一定當格換上，不能閃出別把：
+    // 手形在 waits()／remote() 就先解了，沒解完的這一格補完
+    if (s.data && !s.failed && !s.rig && (!s.calm || shaped(actor, root, sex, kind)))
       try {
         if (actor === local) worn = true
         s.rig = kit.attach(T, actor, root, sex, kind, s.data, gripsOf(actor))
@@ -620,8 +621,7 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
       const s = slots.get(r)
       if (!s || s.failed) return false
       // 正在分格解手形的也算：每次更新只解一點，更新太疏會拖很久才換上
-      const now = look(r.trialWeapon, r.trialStaff)
-      return !!(s.rig ? s.n !== (r.anim.n || '') || s.rig.busy() || now.kind && s.kind !== now.kind && ready.has(id(now.kind, r.sex, now.grade)) : s.data)
+      return !!(s.rig ? s.n !== (r.anim.n || '') || s.rig.busy() || coming(r) : s.data)
     },
     choose,
     restore,
@@ -674,6 +674,12 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     remote(r, p, dt) {
       p = r.showBlade ?? p // 換手中的姿勢進度（mp.js 的 remoteBlade）
       const { kind, grade } = look(r.trialWeapon, r.trialStaff)
+      // 收到的新武器比畫面早 0.15 秒以上：先載、先解手形，畫面換到那一刻就不用等
+      if (coming(r)) {
+        const to = look(r.armIn), key = id(to.kind, r.sex, to.grade)
+        if (ready.has(key)) shaped(r, r.root, r.sex, to.kind)
+        else if (!asked.has(key) && !bad.has(key)) load(to.kind, r.sex, to.grade).catch(() => {})
+      }
       seat(r, r.root, r.sex, kind, grade)?.rig?.far?.(r.size < 512)
       body(r, dt, p, r.anim.n || '', r.cur, r.mining)
       update(r, r.root, r.sex, kind, grade, dt, p, r.anim.n, r.cur, !r.anim.once && r.anim.n === 'MH_HV', r.mining)

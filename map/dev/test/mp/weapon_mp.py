@@ -77,7 +77,8 @@ try:
         check(C.wait('gs', 15) is not None, '晚進房的 C 一進來就知道 A 拿雙手劍')
         A.wait_for_timeout(1500); A.evaluate(press); t = B.wait(''); check(t is not None, f'A 換回單手劍，B 也收到（{t} 秒）')
         # B 換武器，A 的畫面
-        see = "k=>{const r=[...RCMP.remotes.values()].find(r=>r.name==='小美測試');return k?!!r?.weaponFX&&!r.sword.visible:!!r&&!r.weaponFX&&r.sword.visible}"
+        see = """k=>{const r=[...RCMP.remotes.values()].find(r=>r.name==='小美測試');if(!r||r.trialWeapon!==k)return false;const a=[];r.root.traverse(o=>o.name.startsWith('trial-')&&o.visible&&a.push(o.name.slice(6)));
+            const want={gs:'sword',tw:'left+right',st:'staff','st:2':'staff'}[k];return want?a.sort().join('+')===want&&!!r.weaponFX&&!r.sword.visible:!a.length&&!r.weaponFX&&r.sword.visible}"""      # 先等畫面真的換到（佇列延後 0.15 秒），不然會看到換之前那把
         now = "()=>[...RCMP.remotes.values()].find(r=>r.name==='小美測試').trialWeapon"
         for k, name, want in (('gs', '雙手劍', 'gs'), ('tw', '雙刀', 'tw'), ('', '單手劍', ''), ('st', '基礎法杖（舊版沒有款式）', 'st'), ('st:2', '高階法杖', 'st:2'), ('st:7', '法杖（款式超出範圍當基礎款）', 'st'), ('gs', '雙手劍', 'gs'), ('亂寫', '單手劍（不認得的值）', '')):
             B.send({'trialWeapon': k}); t0 = time.time()
