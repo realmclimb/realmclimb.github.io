@@ -1,0 +1,116 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { loadWorld } from '../audit/world.mjs'
+import { walkGate, railFace } from '../audit/gate_walk.mjs'
+import * as surface from '../../animation/mob_surface.mjs'
+
+const map = fileURLToPath(new URL('../../../', import.meta.url))
+const ready = existsSync(map + 'm/WG_ARCH.json') && existsSync(map + 'm/TA.json')
+
+// 在橋身三角形上做 5 公分格網的垂直投影，保留重疊石面中最高的一層。
+// 兩端最外 5 公分由實走接地檢查。內部格點即使下方有土，也不可漏掉缺面。
+function deckDepth(w) {
+  const T = w.THREE, M = new T.Matrix4(), pts = [0,1,2].map(() => new T.Vector3())
+  const width = 1919, height = 45
+  const z = new Float64Array(width * height).fill(-Infinity)
+  w.scene.traverse(o => {
+    if (o.name !== 'WG_ARCH') return
+    const g = o.geometry, ix = g.index.array
+    for (let k=0; k<o.count; k++) {
+      o.getMatrixAt(k,M)
+      M.premultiply(o.matrixWorld)
+      for (let i=0; i<ix.length; i+=3) {
+        for (let q=0; q<3; q++) {
+          const p=pts[q].fromBufferAttribute(g.attributes.position,ix[i+q]).applyMatrix4(M)
+          p.x=(p.x-4.05)*20
+          p.z=(-p.z-40.9)*20
+        }
+        const [a,b,c]=pts, bx=b.x-a.x,bz=b.z-a.z,cx=c.x-a.x,cz=c.z-a.z, det=bx*cz-bz*cx
+        if (Math.abs(det)<1e-10) continue
+        const x1=Math.min(width-1,Math.floor(Math.max(a.x,b.x,c.x))), y1=Math.min(height-1,Math.floor(Math.max(a.z,b.z,c.z)))
+        for(let y=Math.max(0,Math.ceil(Math.min(a.z,b.z,c.z)));y<=y1;y++)
+          for(let x=Math.max(0,Math.ceil(Math.min(a.x,b.x,c.x)));x<=x1;x++) {
+            const u=((x-a.x)*cz-(y-a.z)*cx)/det, v=((y-a.z)*bx-(x-a.x)*bz)/det
+            if(u>=-1e-7 && v>=-1e-7 && u+v<=1.0000001) {
+              const j=y*width+x
+              z[j]=Math.max(z[j],a.y+u*(b.y-a.y)+v*(c.y-a.y))
+            }
+          }
+      }
+    }
+  })
+  let peak=0,patch=0,where
+  for(let y=0;y<height;y++) for(let x=0;x<width;x++) {
+    const j=y*width+x, X=604.05+x/20,Y=590.9+y/20
+    z[j]=w.walkTop(X,Y,99)-z[j]
+    if(Math.abs(z[j])>peak){peak=Math.abs(z[j]);where=[X,Y]}
+    if(x>=4 && y>=4 && z[j]>.03) {
+      let shallow=Infinity
+      for(let u=0;u<=4;u++) for(let v=0;v<=4;v++) shallow=Math.min(shallow,z[j-u-v*width])
+      patch=Math.max(patch,shallow)
+    }
+  }
+  return {peak,patch,where}
+}
+
+test('水門模型與碰撞', {skip: !ready,timeout:180000}, async t=>{
+  let fallback,partial,disposed=0
+  const w=await loadWorld({map,async gateProbe({scene,A17PH,gateModels,THREE:T}){
+    // 在第一片端牆故障，前面兩組必須回收。傳 2 禁止計時器再試。
+    const proto=T.InstancedMesh.prototype, orig=proto.setMatrixAt
+    proto.setMatrixAt=function(...args){
+      if(this.count===6)throw Error('端牆故障測試')
+      if(!args[0])this.geometry.addEventListener('dispose',()=>disposed++)
+      return orig.apply(this,args)
+    }
+    try { await gateModels(2) } finally { proto.setMatrixAt=orig }
+    fallback=A17PH.gate.filter(m=>m.visible && m.name==='WG_RAIL_BACKUP').length
+    partial=0
+    scene.traverse(o=>{if(/^WG_/.test(o.name)&&o.isInstancedMesh)partial++})
+  }})
+  w.scene.updateMatrixWorld(true)
+  await t.test('G08 失敗回收並保留六段護欄，重試後只留完整模型',()=>{
+    assert.deepEqual([fallback,partial,disposed],[6,0,2])
+    assert.ok(w.A17PH.gate.every(m=>!m.visible))
+    assert.equal(w.scene.getObjectByName('WG_ARCH').parent.name,'WG_GATE')
+  })
+  await t.test('G02、G07 單點不得超過六公分，20×20 公分不得整片下陷超過三公分',()=>{
+    const d=deckDepth(w)
+    t.diagnostic(JSON.stringify(d))
+    assert.ok(d.peak<=.06 && d.patch<=.03,JSON.stringify(d))
+  })
+  await t.test('G03、G07 實體護欄與角色外緣',()=>{
+    const faces=railFace(w)
+    assert.equal(w.GATE_RAIL[0],1.48)
+    assert.equal(faces.length,384)
+    assert.ok(faces.every(f=>f[2]>=w.GATE_RAIL[0]-.01))
+  })
+  await t.test('G04 包含兩端接地的三潮位實走',()=>{
+    const r=walkGate(w)
+    t.diagnostic(JSON.stringify(r))
+    assert.ok(r.step<=.06)
+    assert.deepEqual([...r.stop,...r.cross],[])
+  })
+  await t.test('G06a 夜鉤猞順向可過、窄道內不可原地穿欄轉身',()=>{
+    for(const x of [610,652,695]){
+      const m={sp:'lynx',spec:{len:4.4},rig:{},X:x,Y:592,y:w.walkTop(x,592,99),head:Math.PI/2,r:.78}
+      assert.ok(w.gateTurn(surface,m,m.head+.05))
+      for(const angle of [Math.PI/4,0,-Math.PI/2])assert.equal(w.gateTurn(surface,m,angle),false)
+    }
+  })
+  await t.test('G09a 端牆近遠分級、遲滯和切回',()=>{
+    const near=w.scene.getObjectByName('WG_END'), far=w.scene.getObjectByName('WG_ENDf')
+    assert.ok(far && near)
+    assert.equal(near.geometry.index.count,30000)
+    assert.ok(far.geometry.index.count<=9000)
+    assert.equal(far.material,near.material)
+    for(const [d,close] of [[0,true],[110,false],[85,false],[70,true],[85,true]]){
+      w.camera.position.set(52,15,-42+d)
+      w.gateView()
+      assert.equal(near.visible,close)
+      assert.equal(far.visible,!close)
+    }
+  })
+})

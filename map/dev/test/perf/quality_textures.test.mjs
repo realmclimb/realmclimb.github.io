@@ -10,11 +10,11 @@ const pack = { url: (path, uri) => path + uri + '?rc83=' + packed[uri] }
 const levels = ['low', 'mid', 'high']
 
 // 以真實描述和索引配上可控制完成順序的解碼器。三版共用同一個材質貼圖參考。
-function fixture(file, start) {
+function fixture(file, start, source = 0) {
   const doc = json(file)
-  const uri = doc.images[0].uri
+  const uri = doc.images[source].uri
   assert.ok(packed[uri])
-  const urls = { low: 'm/' + low[file][0], mid: 'm/' + uri, high: pack.url('m/', uri) }
+  const urls = { low: 'm/' + low[file][source], mid: 'm/' + uri, high: pack.url('m/', uri) }
   const pixels = url => ({
     image: { url, width: url === urls.low ? 1024 : 2048 },
     isCompressedTexture: url === urls.high,
@@ -32,9 +32,10 @@ function fixture(file, start) {
   }) } }
   const api = qualityTextures({}, renderer, loader, null, fn => fn(), () => quality)
   const map = { ...pixels(urls[start]), dispose() {}, flipY: false }
-  const material = { map }
+  const slot = source ? 'normalMap' : 'map'
+  const material = { [slot]: map }
   const scene = { traverse: fn => fn({ isMesh: true, material }) }
-  const parser = { associations: new Map([[map, { index: doc.textures.findIndex(t => t.source === 0) }]]) }
+  const parser = { associations: new Map([[map, { index: doc.textures.findIndex(t => t.source === source) }]]) }
   api.bind({ scene, parser }, 'm/', doc, low[file], start, pack)
   return {
     calls,
@@ -48,7 +49,7 @@ function fixture(file, start) {
       await new Promise(resolve => setImmediate(resolve))
     },
     check(q) {
-      assert.equal(material.map, map)
+      assert.equal(material[slot], map)
       assert.equal(map.flipY, false)
       assert.equal(map.image.url, urls[q])
       assert.equal(map.isCompressedTexture, q === 'high')
@@ -59,10 +60,11 @@ function fixture(file, start) {
   }
 }
 
-test('所有半尺寸底色從三檔各自進場，倒序送達與反覆切換都只取缺的兩版', async () => {
-  assert.equal(Object.keys(low).length, 17)
-  for (const file of Object.keys(low)) for (const start of levels) {
-    const f = fixture(file, start)
+test('所有半尺寸底色與法線從三檔各自進場，倒序送達與反覆切換都只取缺的兩版', async () => {
+  assert.equal(Object.keys(low).length, 19)
+  for (const key of ['m/SBc.json', 'm/SBn.json']) assert.deepEqual(Object.keys(low[key]), ['0', '1'])
+  for (const file of Object.keys(low)) for (const source of Object.keys(low[file])) for (const start of levels) {
+    const f = fixture(file, start, Number(source))
     const [a, b] = levels.filter(q => q !== start)
     f.show(a)
     f.show(b)

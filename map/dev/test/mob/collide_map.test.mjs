@@ -1,0 +1,66 @@
+// 全圖抽查：橋、棧道、水道、小船、倒木、散石、城塔、燈座。沿著模型走，身體不能陷進去，也不能隔很遠就被擋下。
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import path from 'node:path'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+const map = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
+const PLACES = [
+  ['北橋與橋底', [535, 125, 545, 142], [538, 145], /^(BR1|橋底石牆)$/],
+  ['水道側牆', [650, 795, 668, 812], [655, 800], /^CWC$/],
+  ['城外舢舨', [640, 202, 650, 209.5], [645, 201], /^P16$/],
+  ['露米的郵船', [641, 238.5, 654, 246], [648, 246], /^A47$/],
+  ['散石', [505, 672, 525, 682], [504, 676], /^rock$/],
+  ['倒木底下', [425, 700, 440, 720], [432, 700], /^LOG1$/],
+  ['城牆東南塔', [624, 312, 640, 330], [628, 314], /^TW1$/],
+  ['碼頭樁頂', [631, 236, 646, 243], [640, 234], /^PL1$/],
+  ['城塔外梯', [506, 286, 518, 298], [506, 286], /^P28$/],
+  ['山坡木箱', [1030, 260, 1039, 269], [1030, 260], /^P2$/, .15],
+  ['第二盞燈', [622, 394, 634, 406], [622, 400], /^LP1$/],
+]
+test('橋、船、散石、倒木、城塔、燈座：陷入不超過 8 公分、空隙不超過 40 公分', { timeout: 600000, skip: !existsSync(path.join(map, 'm')) && '沒有模型資料夾' }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { reach } = await import('../../tools/collide/reach.mjs'), { measure, LIMIT, worst } = await import('../../tools/collide/measure.mjs')
+  const w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
+  const fail = []
+  for (const [name, b, [x, y], re, into = LIMIT.into] of PLACES) {
+    const box = [Math.min(b[0], x) - 2, Math.min(b[1], y) - 2, Math.max(b[2], x) + 2, Math.max(b[3], y) + 2], nodes = reach(w, { box, seeds: [[x, y, null]], fall: false })
+    assert.ok(nodes.length / 4 > 100, `${name} 走不開 ${nodes.length / 4}`)
+    const r = await measure(w, { box, nodes, tile: 60 }), at = (p, t) => `${name} ${t} ${p.key} (${p.x.toFixed(2)},${p.y.toFixed(2)},${p.h.toFixed(2)}) ${(p.v * 100).toFixed(1)} 公分`
+    fail.push(...worst(r.into.filter(p => !p.low && re.test(p.key) && p.v > into + .005)).map(p => at(p, '陷入')), ...worst(r.gap.filter(p => re.test(p.key ?? '') && p.v > LIMIT.gap + .01)).map(p => at(p, '空隙')))
+  }
+  assert.deepEqual(fail, [])
+})
+
+const skip = !existsSync(path.join(map, 'm')) && '沒有模型資料夾'
+// 走路速度直走過去，用正式的滑動函式
+const walk = (w, { settle, put }, from, to, sec = 3) => {
+  const P = w.P; put(w, ...from, w.walkTop(...from, w.gridH(...from) + .3), 0); w.jam.t = w.jam.glide = 0
+  for (let t = 0; t < sec; t += 1 / 60) { const dx = to[0] - P.X, dy = to[1] - P.Y, d = Math.hypot(dx, dy); if (d < .3) return true; const v = Math.min(d, 5.04 / 60), h = P.y; w.walkSlide(dx / d * v, dy / d * v, 1 / 60); settle(w, h) }
+  return false
+}
+test('民居門廊：從街上直走進得去、站得住、走得出來', { skip }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), R = await import('../../tools/collide/reach.mjs')
+  const w = await open({ map, models: path.join(map, 'm') }), fail = [], seen = new Set(), n = {}; w.WALKERS.length = 0
+  // 模型內座標：起點與門前要站的位置，左右各偏一點都要走得進去
+  const DOOR = { A21A: [[4.8, 1.9]], A21B: [[5.4, 3.3]], A21C: [[4.6, 2.8]], A16: [[5.2, 1.9], [-5.6, -1.8]] }
+  for (const list of w.COLS.values()) for (const c of list) {
+    if (!c.mesh || seen.has(c)) continue
+    seen.add(c); const k = w.FOOT.find(f => Math.abs(f.X - c.X) + Math.abs(f.Y - c.Y) < .01)?.asset; if (!DOOR[k]) continue
+    const at = (x, z) => [c.X + x * c.cr + z * c.sr, c.Y - (-x * c.sr + z * c.cr)]
+    for (const [out, door] of DOOR[k]) for (const x of [-.2, 0, .2]) {
+      const a = at(x, out), b = at(x, door); if (w.blocked(...a, w.gridH(...a), true)) continue   // 門口正前方有別的東西
+      n[k] = (n[k] || 0) + 1
+      if (!walk(w, R, a, b)) fail.push(`${k} (${c.X.toFixed(0)},${c.Y.toFixed(0)}) 偏 ${x} 進不去`)
+      else if (w.blocked(w.P.X, w.P.Y, w.P.y, true)) fail.push(`${k} (${c.X.toFixed(0)},${c.Y.toFixed(0)}) 站不住`)
+      else { const p = w.P, h = p.y, X = p.X, Y = p.Y; let ok = false; for (let t = 0; t < 180 && !ok; t++) { const dx = a[0] - p.X, dy = a[1] - p.Y, d = Math.hypot(dx, dy), y = p.y; ok = d < .3; w.walkSlide(dx / d * .084, dy / d * .084, 1 / 60); R.settle(w, y) } if (!ok) fail.push(`${k} (${X.toFixed(1)},${Y.toFixed(1)},${h.toFixed(1)}) 出不來`) }
+    }
+  }
+  for (const k in DOOR) assert.ok(n[k] >= 3, `${k} 沒量到 ${n[k]}`)
+  assert.deepEqual(fail, [])
+})
+test('惠斯崖、界門谷：岩殼後面走不進去，崖頂和崖腳照樣站得住', { skip }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
+  for (const [x, y] of [[317, 886], [317, 888], [340, 893], [800, 939], [800, 941]]) assert.ok(w.blocked(x, y, w.gridH(x, y), true), `(${x},${y}) 會站進石頭裡`)
+  for (const [x, y] of [[317, 881], [317, 899], [800, 934]]) assert.ok(!w.blocked(x, y, w.gridH(x, y), true), `(${x},${y}) 應該站得住`)
+})

@@ -374,7 +374,7 @@ function musicZone(){
  }
  return window.__rcZone
 }
-let RCA=null;const audioReady=import('./dev/game/audio.mjs').then(m=>{RCA=m.createAudio({ctx:acx,sfxOn,musicOn:()=>{try{return localStorage.getItem('rcMus')!=='0'}catch(e){return true}},combat:fightNow,calm:fightCalm,zone:musicZone,elite:eliteFight,pursued:()=>!CB.dead&&pursuedNear(45),spot:laiteSpot,bossTrack:()=>window.RC_QBOSS?.()||null,pos:()=>P,riverDist,weather:()=>window.RC_WEATHER,shelter:()=>{const fx=window.RC_WEATHERFX;return fx?.ready&&fx.shelter?fx.shelter(P.X,P.Y,P.y+1.6):0}});window.RC_AUDIO=RCA;return RCA.init()}).catch(()=>{});
+let RCA=null;const audioReady=import('./dev/game/audio.mjs').then(m=>{RCA=m.createAudio({ctx:acx,sfxOn,musicOn:()=>{try{return localStorage.getItem('rcMus')!=='0'}catch(e){return true}},combat:fightNow,calm:fightCalm,zone:musicZone,elite:eliteFight,pursued:()=>!CB.dead&&pursuedNear(45),spot:laiteSpot,night:()=>!!window.__gameTime?.night,bossTrack:()=>window.RC_QBOSS?.()||null,pos:()=>P,riverDist,weather:()=>window.RC_WEATHER,shelter:()=>{const fx=window.RC_WEATHERFX;return fx?.ready&&fx.shelter?fx.shelter(P.X,P.Y,P.y+1.6):0}});window.RC_AUDIO=RCA;return RCA.init()}).catch(()=>{});
 // 標題曲持續播到進入遊戲。揭幕時依當前位置只預抓第一首區域曲，沿用音樂模組的請求去重。
 function primeZoneMusic(){
  audioReady.then(()=>{if(localStorage.getItem('rcMus')!=='0')RCA?.preloadMusic?.(musicZone()||regionAt(P.X,P.Y).n)}).catch(()=>{})
@@ -1411,7 +1411,7 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLI
  }
  if(C.herd){m.cb.anim=m.cb.idle;m.cb.flee=false;m.cb.hpSeen=C.hp;m.cover=!!WOLFMOD}
  const mats=new Set();m.g.traverse(o=>{if(o.isMesh){o.material=Array.isArray(o.material)?o.material.map(x=>x.clone()):o.material.clone();(Array.isArray(o.material)?o.material:[o.material]).forEach(x=>mats.add(x))}});
- m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());if(m.marsh){installMobRim(m.cb);m.cover=!!WOLFMOD}   /* 12-23 沼背獸沒有 rig，岩石檢查整段被跳過，會直接走進石頭 */
+ m.cb.mats=[...mats].filter(x=>x.emissive);m.cb.em0=m.cb.mats.map(x=>x.emissive.clone());installMobRim(m.cb);if(m.marsh)m.cover=!!WOLFMOD   /* 12-23 沼背獸沒有 rig，岩石檢查整段被跳過，會直接走進石頭 */
  if(!OLD_FX){
   const e=document.createElement('div');e.className='danger';e.innerHTML='<b>!</b>';e.hidden=true;
   dmgLayer.appendChild(e);m.cb.alert=e
@@ -1478,12 +1478,12 @@ function installMobRim(c){
   }
  }
 }
-// 沼背獸只亮迎擊側的輪廓；其他野獸維持原本整隻閃一下的做法和計時。
+// 12-23 所有野獸都只亮迎擊側的輪廓，身上再帶一點點暖色。原本整隻刷成白色，像剪影，看不出毛色和受力（社群負評影片 0:08）。
 function mobFlash(m,dt){
  const c=m.cb,tone=FTONE[c.ftone===1?1:c.ftone===2?2:0]
  c.flash=Math.max(0,c.flash-dt*7)
- if(!m.marsh){const k=c.flash;for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k*.7,o.g+tone[1]*k*.7,o.b+tone[2]*k*.7)}return}
- c.rim.set(...tone).multiplyScalar(.48*c.flash)
+ if(!m.marsh){const k=c.flash*.028;for(let i=0;i<c.mats.length;i++){const mt=c.mats[i],o=c.em0[i];mt.emissive.setRGB(o.r+tone[0]*k,o.g+tone[1]*k*.8,o.b+tone[2]*k*.6)}}
+ c.rim.set(...tone).multiplyScalar((m.marsh?.48:1.15)*c.flash)
 }
 // ---------- 野獸碰撞（12-14 依 Codex 審查 #1 #4 #5 重做） ----------
 // 野獸的身體是沿頭尾方向的長條：用身體中線上 5 個點檢查（中心、前後各兩點），每點再由 blocked 自帶的 PR 0.35 m 膨脹，等於一條粗 0.7 m 的膠囊。

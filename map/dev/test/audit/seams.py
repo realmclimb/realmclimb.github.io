@@ -35,10 +35,9 @@ SPAN = {
     "A47": "浮在水面的小船",
     "TubeGeometry": "攀繩，兩頭綁在木樁上",
 }
-BURIED = {"P30": "首領場燈台石座擺在坡上，坡高那側會埋進去", "CWC": "水道石牆是擋土牆，靠岸那面本來就埋進土裡", "P16": "小舢舨吃水，船底在水面下", "L6G": "界門門柱立在斜坡上，坡高那側腳會埋深一點", "WG_END": "水門兩岸端牆是擋土牆，背後一截本來就埋進河岸", "rock": "散石半埋是正常擺法", "P26": "棧道木樁插進河床", "PL1": "碼頭木樁插進河床", "WL1": "城牆西南角順著山坡埋進去，牆頂同高"}
+BURIED = {"LOG1": "巨倒木的根盤壓在山坡裡，樹幹架空由走面檢查負責", "P30": "首領場燈台石座擺在坡上，坡高那側會埋進去", "CWC": "水道石牆是擋土牆，靠岸那面本來就埋進土裡", "P16": "小舢舨吃水，船底在水面下", "L6G": "界門門柱立在斜坡上，坡高那側腳會埋深一點", "WG_END": "水門兩岸端牆是擋土牆，背後一截本來就埋進河岸", "rock": "散石半埋是正常擺法", "P26": "棧道木樁插進河床", "PL1": "碼頭木樁插進河床", "WL1": "城牆西南角順著山坡埋進去，牆頂同高"}
 PILED = [("HB1", 192.7, 420.5, "第三捆乾草架在兩捆之間")]
-STAIRS = [(614, 206, 2, "歐黛河邊小屋門前階梯"), (513, 293, 6, "地圖屋外牆樓梯"),
-          (394, 770, 3, "倒木圓背露出"), (426, 770, 3, "倒木圓背露出"), (396, 770, 3, "倒木圓背露出")]
+STAIRS = [(614, 206, 2, "歐黛河邊小屋門前階梯"), (513, 293, 6, "地圖屋外牆樓梯")]
 CURB = 0.2  # 轉角兩側、板子盡頭踩到草地：地面左右有高低，板端留一階以內
 REACH = 4.0  # 走面任一點離最近的支撐（扣掉半個板寬）
 
@@ -281,6 +280,7 @@ def check_walks(z, meta, ground, info):
     """沿每一段走面的中線與兩側，每 10 公分往下看：看得到的面、走路用的面、地面。"""
     W = np.array([w[:8] for w in meta["walk"]], "f8")
     kind = [w[8] for w in meta["walk"]]
+    shut = [w[10] for w in meta["walk"]]
     spots = []
     for x, y, co, si, hl, hw, *_ in W:
         for u in np.arange(-hl - 0.7, hl + 1.4, 1):
@@ -309,7 +309,6 @@ def check_walks(z, meta, ground, info):
     for n, (x0, y0, co, si, hl, hw, ta, tb) in enumerate(W):
         for side in (-0.75, 0, 0.75):
             prev, run, v = None, [], side * max(0, hw - 0.2)
-            cobble = 0.1 if y0 == 592 and 600 < x0 < 706 else 0  # 水門路面是鵝卵石，石縫本來就凹 5～10 公分
             grade = abs(tb - ta) / max(0.1, 2 * hl) * 0.1
             for u in np.arange(-hl - 0.6, hl + 0.61, 0.1):
                 x, y = float(x0 + u * co - v * si), float(y0 + u * si + v * co)
@@ -318,7 +317,7 @@ def check_walks(z, meta, ground, info):
                 h = h[(h < walk + 0.05) & (h > walk - 3) | (h < walk + 0.35) & (h > walk) & build[o]]  # 擺在板上的貨箱不算
                 see = max(float(h.max()) if len(h) else -99, float(ground(x, y)))
                 on = abs(u) <= hl
-                if on and abs(see - walk) > SEAM + 0.012 + cobble:
+                if on and abs(see - walk) > SEAM + 0.012:
                     if run and (run[-1][0] > 0) != (see > walk):
                         close(run, n)
                         run = []
@@ -326,6 +325,10 @@ def check_walks(z, meta, ground, info):
                 else:
                     close(run, n)
                     run = []
+                end = (u >= 0) if not (on and prev and prev[2]) else None  # 踏出或踏上走面的那一步在哪一端
+                if end is not None and shut[n][int(end)][int(side / 0.75) + 1]:
+                    prev = (walk, board, on)
+                    continue
                 if prev is not None and (on or prev[2]) and (CURB if not (board and prev[1]) else SEAM + 0.01 if side == 0 else CURB) + grade < abs(walk - prev[0]) < 1.5:
                     rows.append(dict(kind="走面高低差", key=kind[n], pos=[x, y, walk], gap=abs(walk - prev[0]), walk=n))
                 prev = (walk, board, on)

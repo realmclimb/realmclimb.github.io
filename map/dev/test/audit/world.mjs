@@ -26,7 +26,7 @@ const shell = () => {
   return p
 }
 
-export async function loadWorld({ map, models = path.join(map, 'm'), quiet = true } = {}) {
+export async function loadWorld({ map, models = path.join(map, 'm'), quiet = true, gateProbe = null } = {}) {
   const html = readFileSync(path.join(map, 'index.html'), 'utf8')
   const from = html.indexOf('function startRealm(trial,motion,rcRules){'), boot = html.indexOf('\n(async()=>{\n const overlay=')
   if (from < 0 || boot < from) throw Error('index.html 的啟動段落已變更，world.mjs 要跟著改')
@@ -40,8 +40,19 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
     swap(at, at.replace('{X', '{asset:tpl.userData.asset,tpl,fixed:o.y!==undefined,X'))
   swap('function instM(tpl,list){', 'function instM(tpl,list){__w.batches.push({tpl,list});')
   swap('function toPhong(root,n){', 'function toPhong(root,n){root.userData.asset=n;')
+  swap('function addCol(c){', 'function addCol(c){c.src=__w.line();')   // 記下是哪一行登記的，量測報告才指得出位置
   code = code.replace(/(?<![\w.])import\(/g, '__w.module(')
+  // 岩壁的擺放條件寫在啟動段落裡，整段搬過來，只把「建模型」換成「交出擺放表」
+  const c0 = html.indexOf('const a=RIV[0].P[2]', boot), c1 = html.indexOf("}).catch(e=>console.warn('惠斯崖載入失敗'", c0)
+  if (c0 < 0 || c1 < c0) throw Error('岩壁的接點已變更，world.mjs 要跟著改')
+  const cliffs = html.slice(c0, c1).replace("import('./dev/render/cliff.mjs').then(", 'return (').replace(/window\.__dbg/g, 'out') + '})(m)'
   code += `
+async function cliffPlans(lib){
+ const out={},m={preview:()=>null,
+  build:async(T,s,c,world)=>({...lib.wallPlan(world),field:await lib.contour(world)}),
+  buildValley:async(T,s,c,world)=>({slots:lib.valleyPlan(world)})}
+ await(async()=>{${cliffs}})()
+ return out}
 ;return (async()=>{
  buildTextures();buildTerrain();terrainStore=null
  try{buildWater()}catch(e){__w.note('水面',e)}
@@ -54,10 +65,19 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
  await Promise.all([bridgeModels(),dockModels(),pileModels(),loadCover(),loadS1Trees(),
   ...Object.keys(TREE_T).filter(t=>!S1T[t]).map(t=>loadGLB('g/'+TREE_T[t].f+'.json').then(gl=>{let geo=null;gl.scene.traverse(o=>{if(o.isMesh&&!geo)geo=o.geometry});setTreeGLB(t,geo)}))])
  await a17Models()
- if(typeof gateModels==='function')await gateModels()
+ if(typeof gateModels==='function'){
+   if(__w.gateProbe)await __w.gateProbe({scene,A17PH,gateModels,THREE})
+   await gateModels()
+ }
  if(typeof canalModels==='function')await Promise.all([canalModels(),boardModels()])
+ if(typeof rockModels==='function')await rockModels()
+ // 遊戲裡遠近模型都到齊才收掉簡單版；離線不串流，模型已放上的就當作到齊
+ for(const p of PLACE)if(p.g&&FOOT.some(f=>f.asset===p.k))p.g.visible=false
  return {THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,CWSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
+  get tide(){return tide},onBridgeEntry,MCOFF,MCPORCH,P,PR,CELL,ROPES,WALK,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,bridgeBars,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
+  A17PH,gateView:()=>{if(typeof gateEndLOD==="function")gateEndLOD()},
+   gateTurn(R,m,h){const old=WOLFMOD;try{WOLFMOD={R};return navTurnClear(m,m.X,m.Y,m.head,h,m.y,0,0,true)}finally{WOLFMOD=old}},tryMove,walkSlide,jam,heroFloor,GATE_RAIL:typeof GATE_RAIL==='undefined'?null:GATE_RAIL,tideTo(t){tide=t},   // 主角真的移動函式與潮位：實走檢查用
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},
   get LEN(){return {walk:WALK.length}}}
 })()}`
@@ -71,8 +91,9 @@ export async function loadWorld({ map, models = path.join(map, 'm'), quiet = tru
   const SIZE = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }
   const NUM = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4, MAT4: 16 }
   // 只解位置、法線和索引；量化座標還原成公尺，材質用空殼
+  const first = html.slice(0, html.indexOf('function mcolAt(')).split('\n').length   // 登記碰撞的小函式都在這行以前
   const w = {
-    batches: [], notes: [], note(k, e) { w.notes.push(k + ' ' + e.message) },
+    gateProbe, batches: [], notes: [], line: () => { const a = (Error().stack.match(/index\.html:\d+/g) || []).map(q => +q.slice(11)); return a.find(q => q > first) || a[1] || 0 }, note(k, e) { w.notes.push(k + ' ' + e.message) },
     module: url => /act2\.mjs/.test(url) ? import(path.join(map, 'dev/game/act2.mjs')) : Promise.reject(Error('離線量測不載入 ' + url)),
     model(file, input) {
       const j = typeof input === 'string' ? JSON.parse(input) : input, views = []

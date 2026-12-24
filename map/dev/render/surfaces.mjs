@@ -30,37 +30,6 @@ float chip90(vec2 xy){
 }
 `
 
-// r128 陰影圖是 RGBA 打包深度。水面沿用同一張日光深度，僅近岸做四點過濾。
-function waterShadow(sh, s, sun, land) {
-  const shadow = sun.shadow
-  if (!shadow.map) return s
-  sh.uniforms.bankDepth = land.bankDepth
-  sh.uniforms.bankVP = { value: shadow.matrix }
-  sh.uniforms.bankPixel = { value: 1 / shadow.mapSize.x }
-  return (
-    `
- #include <packing>
- uniform sampler2D bankDepth;
- uniform mat4 bankVP;
- uniform float bankPixel;
- float shaded90(vec3 uv, vec2 d){
-  return step(unpackRGBAToDepth(texture2D(bankDepth,uv.xy+d*bankPixel)),uv.z-.00023);
- }
- ` +
-    s.replace(
-      'float a=mix(.42',
-      `
- vec3 lightUV=(bankVP*vec4(vW,1.)).xyz;
- if(max(abs(lightUV.x-.5),abs(lightUV.y-.5))<.499){
-  float occlusion=.25*(shaded90(lightUV,vec2(-.6,-.6))+shaded90(lightUV,vec2(.6,-.6))
-                +shaded90(lightUV,vec2(-.6,.6))+shaded90(lightUV,vec2(.6,.6)));
-  col*=mix(vec3(1.),vec3(.29,.41,.53),occlusion*(1.-smoothstep(26.,48.,distance(cameraPosition,vW))));
- }
- float a=mix(.42`,
-    )
-  )
-}
-
 export function surfaceKind(m) {
   if ((m.skinning || m.userData.srgb) && (m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return 'figure'
   if (!m.isMeshPhongMaterial || !m.map) return ''
@@ -323,7 +292,7 @@ function ground(sh, s, land) {
       .replace('smoothstep(.3,.62,sp.r+nz*.32)', 'smoothstep(.17,.83,sp.r+nz*.32)')
       .replace('sp.r+nz*.32);', 'sp.r+nz*.32+edge83);path83=max(path83,rw);')
       .replace('smoothstep(0.78,0.5,n.y)', '1.-smoothstep(.46,.83,n.y)')
-      .replace('c=mix(c,rk,vAw.y);', 'c=mix(c,rk,clamp(vAw.y+vAw.y*(1.-vAw.y)*(edge83+veins83)*1.75,0.,1.));')
+      .replace('c=mix(c,rk,rkW);', 'c=mix(c,rk,clamp(rkW+rkW*(1.-rkW)*(edge83+veins83)*1.75,0.,1.));')
       .replace('0.80*tone,vAw.w', '0.80*tone,wt83.y')
 
       .replace(
@@ -333,7 +302,9 @@ function ground(sh, s, land) {
     float cracks83=1.-smoothstep(.22,.48,value83);
     float land83=clamp(1.-dot(vAw,vec4(1.)),0.,1.)*(1.-path83);
     float height83=(value83-.44)*.087+grain83*.019-path83*cracks83*.022;
-    float lit83=relief83(vWp,normalize(vWn),height83);
+    // 凹凸的明暗以兩像素一組計算，陡坡斜著看會變成整片規則小點
+    float level83=smoothstep(.70,.92,normalize(vWn).y),far83=smoothstep(8.,24.,distance(eye91,vWp));
+    float lit83=relief83(vWp,normalize(vWn),height83)*mix(mix(.45,.06,far83),1.,level83);
     c*=1.+lit83*.65+grain83*.43;
     // 超高起，路面、岩地、裸土近看再多一層細顆粒與凹凸，貼近也不糊。
     if(rich96>.5){
@@ -341,12 +312,13 @@ function ground(sh, s, land) {
       // 石板面是磨亮的，不是砂紙：板面只留一成五細粒，粗糙留給石縫。
       float face96=path83*(1.-cracks83);
       close96*=1.-.85*face96;
+      // 細粒從正上方投影，斜坡上會被拉長，光影又是兩像素一組，看起來像織布。越陡收得越乾淨
+      close96*=mix(.10,1.,level83);
       c*=1.-.43*.6*face96*grain83/max(1.+lit83*.65+grain83*.43,.3);
-      if(close96>.01){
-        fine96=(texture2D(tDi,mat2(.6,-.8,.8,.6)*q*1.9).r-.62)*.62+(texture2D(tG,q*3.1).r-.66)*.5;
-        float lit96=relief83(vWp,normalize(vWn),fine96*.034);
-        c*=1.+close96*(lit96*(.85+.25*rich96)+fine96*.42);
-      }
+      // 取樣和微分放在整體開關裡一起算，不放在逐像素的條件裡，邊界才不會閃
+      fine96=(texture2D(tDi,mat2(.6,-.8,.8,.6)*q*1.9).r-.62)*.62+(texture2D(tG,q*3.1).r-.66)*.5;
+      float lit96=relief83(vWp,normalize(vWn),fine96*.034);
+      c*=1.+close96*(lit96*(.85+.25*rich96)+fine96*.42);
       // 石板：縫凹下去、板面微凸，留給最後一步算反光。
       slab96=max(path83,.55*vAw.y);
       groove96=cracks83;
@@ -535,7 +507,7 @@ export function surfaces(sh, s, sun, kind, land, m) {
 function shade(sh, s, sun, kind, land, m) {
   const u = sh.uniforms
   if (u.tGr) return ground(sh, s, land)
-  if (u.tW) return waterShadow(sh, water(s), sun, land)
+  if (u.tW) return water(s)
   if (kind) return modelFinish(sh, s, kind, land)
   if (u.uS && s.includes('varying vec3 vWP;'))
     return (

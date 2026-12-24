@@ -90,7 +90,11 @@ export function mountChoiceProps(ctx) {
     const [x, y] = ctx.where()
     seal.group.visible = v.seal && !(Math.hypot(x - SEAL.x, y - SEAL.y) > NEAR)
     // 畫質切換時地圖散石會換高低模，這裡跟著換
-    for (const m of seal.group.children) if (m.geometry !== m.userData.src.im.geometry) m.geometry = m.userData.src.im.geometry
+    for (const m of seal.group.children) {
+      const src = m.userData.src, from = src.near && Math.hypot(x - SEAL.x, y - SEAL.y) < src.close() ? src.near : src.im // 和地圖散石同一套遠近
+      if (m.geometry !== from.geometry) m.geometry = from.geometry
+      if (m.material !== from.material) m.material = from.material
+    }
     return v
   }
   return {

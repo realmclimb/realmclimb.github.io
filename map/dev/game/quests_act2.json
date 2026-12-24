@@ -7,7 +7,7 @@
     "a2Scratch": { "name": "第七盞西岸的刮痕", "x": 628.5, "y": 653.5, "radius": 3.2 },
     "a2Caspar": { "name": "卡斯帕", "x": 632, "y": 650 },
     "a2EdmundGate": { "name": "埃德蒙", "x": 603, "y": 588.5 },
-    "a2Service": { "name": "維修通道入口", "x": 621, "y": 590, "radius": 3 },
+    "a2Service": { "name": "維修通道入口", "x": 621, "y": 592, "radius": 3 },
     "a2Lamp6": { "name": "第六盞燈台（橋面）", "x": 652, "y": 592, "radius": 3.5, "minZ": 10 },
     "a2Ledger": { "name": "燈房背面的窗", "x": 614.05, "y": 603, "radius": 3 },
     "a2WickCase": { "name": "封存燈芯的木箱", "x": 614.05, "y": 603, "radius": 3 },

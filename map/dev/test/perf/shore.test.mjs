@@ -104,8 +104,10 @@ test('塔腳取樣到外圈，河岸的塔基與牆基都伸入河床、接齊�
   const make = new Function('THREE','loadGLB','gridH','box',`
     const scene=new THREE.Scene(), wallLOD=()=>{}, E=(x,y,h)=>new THREE.Vector3(x-600,h,550-y)
     let TOWERM, WALLM
+    const quayWet=()=>false, quayBase=()=>{}   // 岸牆模型另有 quay_fit 測試，這裡只驗原本的石砌基座
     const TSEG=[[632,276,6.2,[],null]], WSEG=[[632,285,632,296,6.2,[{}]]]
     ${section('async function towerModels()', "console.log('tower model fail")}throw e}}
+    ${section('function seamNormals(', '\nasync function wallModels()')}
     ${section('async function wallModels()', "console.log('wall model fail")}throw e}}
     return Promise.all([towerModels(), wallModels()])
   `)

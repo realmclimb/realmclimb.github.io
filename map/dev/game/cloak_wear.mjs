@@ -71,34 +71,49 @@ export function createCloakWear(THREE, url, useShapes = true) {
   // r128 在 scene.onBeforeRender 之前更新骨架世界矩陣，之後才上傳頂點。
   // 只處理可見且姿勢已變的角色，主角和遠端共用同一條路徑。
   const actors = new Set()
-  let clip, sphere, frustum
-  function update(root) {
+  let clip, sphere, frustum, eye, turn = 0
+  // 要重算的回傳離鏡頭多遠，看不到的回傳 -1
+  function due(root, scene) {
     const state = root.userData.cloak
-    if (!state?.fit) return
+    if (!state?.fit) return -1
     const mesh = state.mesh
     let top = mesh
     while (top.parent) {
-      if (!top.visible) return
+      if (!top.visible) return -1
       top = top.parent
     }
-    if (top !== current) return
+    if (top !== scene) return -1
     sphere.center.setFromMatrixPosition(mesh.matrixWorld)
     sphere.radius = 2.5
-    if (frustum.intersectsSphere(sphere)) state.fit()
+    return frustum.intersectsSphere(sphere) ? sphere.center.distanceTo(eye) : -1
   }
-  let current
   function render(renderer, scene, camera) {
     if (!actors.size) return
-    current = scene
     frustum.setFromProjectionMatrix(clip.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
-    actors.forEach(update)
-    current = null
+    eye.setFromMatrixPosition(camera.matrixWorld)
+    // 一件要算好幾毫秒。最近的一件（通常是自己）每幀都算，其餘在 16 公尺內的輪流，一幀只多算一件；
+    // 更遠看不出毛邊差別，穿上時算一次就好。滿街都是披肩也不會越來越慢
+    let first = null, best = Infinity
+    const rest = []
+    for (const root of actors) {
+      const d = due(root, scene), state = root.userData.cloak
+      if (d < 0) continue
+      if (d < best) { if (first) rest.push(first); first = root; best = d } else if (d < 16 || !state.fitted) rest.push(root)
+    }
+    if (!first) return
+    if (best < 16 || !first.userData.cloak.fitted) { first.userData.cloak.fit(); first.userData.cloak.fitted = true }
+    const others = rest.filter((o) => !o.userData.cloak.fitted || eye.distanceTo(sphere.center.setFromMatrixPosition(o.userData.cloak.mesh.matrixWorld)) < 16)
+    if (!others.length) return
+    const next = others.find((o) => !o.userData.cloak.fitted) || others[turn++ % others.length]
+    next.userData.cloak.fit()
+    next.userData.cloak.fitted = true
   }
 
   function correction(sk, mesh, run) {
     clip ||= new THREE.Matrix4()
     sphere ||= new THREE.Sphere()
     frustum ||= new THREE.Frustum()
+    eye ||= new THREE.Vector3()
     const attribute = new THREE.BufferAttribute(new Float32Array(mesh.geometry.attributes.position.array.length), 3)
     mesh.geometry.setAttribute('mantle', attribute.setUsage(THREE.DynamicDrawUsage))
     const { bones, boneInverses } = sk.skeleton

@@ -104,9 +104,27 @@ export function outsideBox(planes, m, {min:a,max:b}) {
   return false
 }
 
+// 反繞三角形，補回負行列式造成的正反面顛倒。法線由實例矩陣換算，不必改。
+export function unmirror(T, src) {
+  const g = new T.BufferGeometry(),
+    n = src.index ? src.index.count : src.attributes.position.count,
+    a = src.index ? src.index.array.slice(0, n) : Uint32Array.from({ length: n }, (_, i) => i)
+  for (const k in src.attributes) g.setAttribute(k, src.attributes[k])
+  for (let i = 0; i + 2 < n; i += 3) {
+    const v = a[i + 1]
+    a[i + 1] = a[i + 2]
+    a[i + 2] = v
+  }
+  g.setIndex(new T.BufferAttribute(a, 1))
+  g.boundingBox = src.boundingBox
+  g.boundingSphere = src.boundingSphere
+  return g
+}
+
 export function createDetail(T, scene, items) {
   const caster = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, toneMapped: false }),
     batches = new Map(),
+    mirrored = new Map(),
     list = [],
     fr = new T.Frustum(),
     vp = new T.Matrix4()
@@ -137,8 +155,32 @@ export function createDetail(T, scene, items) {
     }
   }
   // 同一份幾何的所有重複物件只建立一組緩衝。區分投影與不投影，避免陰影重畫整片城鎮。
+  // 實例批次只看整批的矩陣決定正反面，不看單一實例。鏡射的來源（A13 外梯）若混在一般批次，
+  // 正面會被剔掉、只剩背面板子，所以另立一批，索引反繞一次。
+  // 頂點緩衝與來源共用，釋放前先解除共用（drop），否則來源的緩衝會一起被刪。
+  function drop(g) {
+    if (!g) return
+    for (const k in g.attributes) g.deleteAttribute(k)
+    g.dispose()
+  }
+  function shape(b) {
+    if (!b.flip) return b.src.geometry
+    const g = b.src.geometry
+    if (b.from === g) return b.geo
+    const old = b.geo
+    b.from = g
+    b.geo = unmirror(T, g)
+    if (old) {
+      if (b.view) b.view.geometry = b.geo
+      if (b.shadow) b.shadow.geometry = b.geo
+      drop(old)
+    }
+    return b.geo
+  }
   function batch(src) {
-    let b = batches.get(src.material)
+    const flip = src.matrixWorld.determinant() < 0,
+      pool = flip ? mirrored : batches
+    let b = pool.get(src.material)
     if (b) {
       // 背景換模時來源材質身分不變，已建立的實例批次也要換回對應的貼圖和面向。
       b.m.map = src.material.map
@@ -148,34 +190,38 @@ export function createDetail(T, scene, items) {
         b.m.needsUpdate = true
       }
       b.src=src
-      if(b.view)b.view.geometry=src.geometry
-      if(b.shadow)b.shadow.geometry=src.geometry
+      if(b.view)b.view.geometry=shape(b)
+      if(b.shadow)b.shadow.geometry=shape(b)
       return b
     }
     const m = src.material.clone()
     m.onBeforeCompile = src.material.onBeforeCompile
     dissolve(m, false)
-    b = { src, m, shadow: null, view: null, cap: 0 }
-    batches.set(src.material, b)
+    b = { src, m, flip, shadow: null, view: null, cap: 0 }
+    pool.set(src.material, b)
     list.push(b)
     src.material.addEventListener('dispose', release)
     return b
   }
   function release() {
-    const b = batches.get(this)
-    for (const im of [b.shadow, b.view])
-      if (im) {
-        scene.remove(im)
-        im.dispose()
-      }
-    b.m.dispose()
     this.removeEventListener('dispose', release)
-    batches.delete(this)
-    list.splice(list.indexOf(b), 1)
+    for (const pool of [batches, mirrored]) {
+      const b = pool.get(this)
+      if (!b) continue
+      for (const im of [b.shadow, b.view])
+        if (im) {
+          scene.remove(im)
+          im.dispose()
+        }
+      drop(b.geo)
+      b.m.dispose()
+      pool.delete(this)
+      list.splice(list.indexOf(b), 1)
+    }
     dirty = true
   }
   function allocate(b, shadow) {
-    const im = new T.InstancedMesh(b.src.geometry, shadow ? caster : b.m, b.cap)
+    const im = new T.InstancedMesh(shape(b), shadow ? caster : b.m, b.cap)
     im.userData.uploaded = 0
     im.userData.matrixDirty = im.userData.cutDirty = false
     im.name = '分級實例 ' + (b.src.name || b.src.parent.name)
@@ -214,7 +260,7 @@ export function createDetail(T, scene, items) {
         return list
       })
     }
-    for (const b of batches.values())
+    for (const b of list)
       for (const key of ['shadow', 'view']) {
         const im = b[key]
         if (im && im.instanceMatrix.count < b.cap) {

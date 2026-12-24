@@ -14,7 +14,7 @@ function world(w,ground,x,y,h=ground){
    ';({P,tryMove,heroFloor,ceiling:typeof deckCeiling==="function"?deckCeiling:null})'
  return runInNewContext(code,{
    P,WALK:[w],PLAZA:[],CELL:8,COLS:new Map(),gridH:()=>ground,L:(a,b,t)=>a+(b-a)*t,
-   PR:.35,STEP:.6,BODY:1.55,MAXRISE:1,SW_D:1.078,waterAt:()=>-1,
+   PR:.35,STEP:.6,BODY:1.55,HEAD:1.75,CLEAR:1.7,MAXRISE:1,SW_D:1.078,waterAt:()=>-1,
    window:{},blocked:()=>false,treeBlocked:()=>false,mobBlockHero:()=>false
  })
 }
