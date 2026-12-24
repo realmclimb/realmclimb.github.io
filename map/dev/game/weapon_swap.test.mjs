@@ -145,7 +145,7 @@ function duel() {
   const said = [], cast = []; let kind = 0, wait = ''
   const CB = { mp: 99, st: 99, engagedT: 9, stun: 0, skCd: {} }, slot = ['gs', 'tw']
   const LO = { kind: () => slot[kind], other: () => slot[1 - kind], toggle: () => { kind = 1 - kind }, get on() { return kind } }
-  const f = Function('CB', 'WS', 'LOx', 'dmgNum', 'said', 'cast', 'weaponTrial', 'SK', `const window={},P={},DRINK={u:0},CINE={t:1,dur:0},QUI=null,DRAW_GRIP=.4,GCD=1,CL=Math.max;let bladeState={p:1,dir:0,request:''},LO=LOx,swapBuf=0,swapWant='',SWP2=WS.createSwap(()=>LO.toggle());
+  const f = Function('CB', 'WS', 'LOx', 'dmgNum', 'said', 'cast', 'weaponTrial', 'SK', `const window={},P={},DRINK={u:0},CINE={t:1,dur:0},QUI=null,DRAW_GRIP=.4,GCD=1,CL=Math.max;let bladeState={p:1,dir:0,request:''},LO=LOx,swapBuf=0,swapWant='',swapEl={classList:{toggle:(k,v)=>{lit=v}}},lit=false,SWP2=WS.createSwap(()=>LO.toggle());
     const headPos=()=>0,rca=()=>{},endAttack=()=>{CB.atk=null},afterAction=()=>{},skLocked=()=>false,waitBlade=()=>false,tryAttack=()=>{},tryHeavy=()=>{};
     ${part('const handKind=', '// nextKind')}
     ${part('CB.gcdOf={}', '\n')}
@@ -154,7 +154,7 @@ function duel() {
     ${part('function stepSwap(', 'function waitBlade(')}
     ${part('function bladeGo(', 'function stepBlade(')}
     ${part('function trySkill(', ' CB.atk=null;')} cast.push(id);CB.gcdOf[handKind()]=GCD;return true}
-    return{modal:v=>{window.RC_MODAL=v},press:()=>swapWeapon({}),skill:trySkill,hand:handKind,busy:swapping,buf:()=>swapBuf,step(n,dt=1/60){while(n-->0){stepSwap(dt);${part('for(const k in CB.gcdOf)', 'for(const k in CB.skCd)')}if(CB.hurt&&(CB.hurt.t+=dt)>=CB.hurt.lock)CB.hurt=null;if(CB.cast&&(CB.cast-=dt)<=0)CB.cast=null}}}`)(CB, { createSwap, recovering, lacks: () => '', KINDS }, LO, (a, t) => said.push(t), said, cast, { waits: (k) => k === wait }, { fire: { mp: 1 }, heal: { mp: 1 } })
+    return{lit:()=>lit,modal:v=>{window.RC_MODAL=v},press:()=>swapWeapon({}),skill:trySkill,hand:handKind,busy:swapping,buf:()=>swapBuf,step(n,dt=1/60){while(n-->0){stepSwap(dt);${part('for(const k in CB.gcdOf)', 'for(const k in CB.skCd)')}if(CB.hurt&&(CB.hurt.t+=dt)>=CB.hurt.lock)CB.hurt=null;if(CB.cast&&(CB.cast-=dt)<=0)CB.cast=null}}}`)(CB, { createSwap, recovering, lacks: () => '', KINDS }, LO, (a, t) => said.push(t), said, cast, { waits: (k) => k === wait }, { fire: { mp: 1 }, heal: { mp: 1 } })
   return { ...f, CB, said, cast, slow: (k) => { wait = k }, other: (k) => { slot[1 - kind] = k } }
 }
 test('出招間隔每把武器各自倒數：甲→乙→甲，甲剩下的還在，乙出招不會蓋掉；同一把要等一秒', () => {
@@ -173,12 +173,12 @@ test('施法中按換手再受擊：預約作廢，恢復後不會自己換；�
   const g = duel(); g.CB.cast = .2; g.press(); g.step(40); assert.equal(g.hand(), 'tw')
 })
 test('另一把還沒備妥：手上那把不收下去，照常能出招；按一次就記住，備妥立刻換；受擊、開視窗、改裝備就作廢', () => {
-  const g = duel(); g.slow('tw'); g.press(); assert.equal(g.busy(), false); assert.equal(g.said.at(-1), '雙刀備妥就換'); g.press(); g.step(5); assert.equal(g.said.length, 1)      // 重複按不重複說
+  const g = duel(); g.slow('tw'); g.press(); assert.equal(g.busy(), false); assert.equal(g.lit(), true); g.press(); g.step(5); assert.equal(g.lit(), true); assert.deepEqual(g.said, [])      // 按下當格就閃，不出文字
   assert.equal(g.skill('fire'), true); g.step(60); assert.equal(g.hand(), 'gs'); assert.equal(g.busy(), false)
-  g.slow(''); g.step(1); assert.equal(g.busy(), true); g.step(23); assert.equal(g.hand(), 'tw'); g.step(60); assert.equal(g.hand(), 'tw')      // 備妥那一格就開始換，只換一次
+  g.slow(''); g.step(1); assert.equal(g.busy(), true); assert.equal(g.lit(), false); g.step(23); assert.equal(g.hand(), 'tw'); g.step(60); assert.equal(g.hand(), 'tw')      // 備妥那一格就開始換，只換一次
   g.slow('gs'); g.press(); g.step(6); g.CB.cast = .3; g.slow(''); g.step(5); assert.equal(g.hand(), 'tw'); g.step(40); assert.equal(g.hand(), 'gs')      // 備妥時正在施法：放完才換
   for (const stop of [(C) => { C.hurt = { t: 0, lock: .1 } }, (C) => { C.stun = .1 }, (C) => { C.dead = true }, () => { g.modal(true) }, () => { g.other('bo') }]) {
-    g.slow('tw'); g.press(); g.step(3); stop(g.CB); g.step(1); g.CB.stun = 0; g.CB.dead = false; g.modal(false); g.other('tw'); g.slow(''); g.step(60); assert.equal(g.hand(), 'gs')
+    g.slow('tw'); g.press(); g.step(3); stop(g.CB); g.step(1); g.CB.stun = 0; g.CB.dead = false; g.modal(false); g.other('tw'); assert.equal(g.lit(), false); g.slow(''); g.step(60); assert.equal(g.hand(), 'gs')
   }
 })
 /* 假的角色、模型與載入，跑真的 trial：每格照遊戲順序 restore → 戰鬥 → hold → body → tick，記下看得到的武器 */

@@ -649,12 +649,14 @@ function handChange(){hbInv()?.handChanged();hbRender();swapPaint();window.__sav
 // 出招只能在收招後段換。蓄力、施法、受擊、翻滾、倒下、攀繩、游泳、敲礦、對話、過場、開著視窗都不行
 const canSwapNow=()=>canAct()&&!CB.charge&&!CB.dodge&&(!CB.atk||WS.recovering(CB.atk))&&!window.__mine?.MN?.on&&!QUI?.busy&&!(CINE.t<CINE.dur);
 const armWaits=k=>typeof weaponTrial!=='undefined'&&!!weaponTrial?.waits(k==='sw'?'':k,true);
+// 記住了、還在等：切換鈕的圖示閃，不出文字（12-24 製作人定案）
+const swapMark=()=>swapEl?.classList.toggle('wait',!!swapWant);
 function swapWeapon(){if(!LO||swapping()||CB.dead||window.RC_MODAL)return;
  if(!LO.other()){dmgNum(headPos(),'還沒裝備副武器','warn');return}
  if(window.__mine?.MN?.on){dmgNum(headPos(),'敲礦中不能換武器','warn');return}
  if(!canSwapNow()){if(CB.atk||CB.cast||CB.dodge)swapBuf=.35;return}   // 出招、施法、翻滾中早按了一點：一結束就換
  // 另一把的模型還沒備妥：先拿著原本這把，不收下去；記住這次按鍵，備妥立刻換，不必再按一次
- const o=LO.other();if(armWaits(o)){if(swapWant!==o){swapWant=o;dmgNum(headPos(),WS.KINDS[o].name+'備妥就換','warn')}swapBuf=0;return}
+ const o=LO.other();if(armWaits(o)){swapWant=o;swapBuf=0;swapMark();return}
  swapBuf=0;swapWant='';CB.queued=null;if(CB.atk)endAttack();if(CB.guard){CB.guard=false;afterAction()}
  const b=bladeState,inHand=b.p>=DRAW_GRIP||b.dir>0;b.request='';b.released=false;b.dir=0;b.idle=0;
  if(SWP2.start(inHand,b.p)&&inHand)rca('swordSheathe')}
@@ -666,6 +668,7 @@ function stepSwap(dt){
  // 記住的換手：受擊、開視窗、改裝備就作廢，不會過一陣子自己換
  if(swapWant&&(CB.hurt||CB.stun>0||CB.dead||P.climb||P.swim||window.RC_MODAL||LO.other()!==swapWant))swapWant='';
  if(swapWant&&!swapping()&&!armWaits(swapWant)&&canSwapNow())swapWeapon();
+ swapMark();
  if(swapBuf>0){if(CB.hurt||CB.stun>0||CB.dead||P.climb||P.swim)swapBuf=0;   // 預約的換手被打斷就作廢，不能恢復之後自己換
   else{swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon()}}
  if(!swapping())return false;
@@ -3901,7 +3904,7 @@ function swapPaint(){const o=LO?.other();
  const K=WS.KINDS,k=handKind(),key=gameInput?.label('swap'),ic=x=>WICON?WICON(x==='sw'&&swStyle().icon||K[x].icon,'#dfe6ee'):K[x].mark;   // 單手劍照身上那款畫（青鋼、赤銅）
 
  swapEl.title='換成'+K[o].name;swapEl.setAttribute('aria-label',(LO.on?'副武器':'主武器')+K[k].name+'，換成'+K[o].name);
- swapEl.innerHTML='<b>'+(key&&key!=='—'?key:'')+'</b><s class="a">'+ic(k)+'</s><s class="o">'+ic(o)+'</s><em>'+(LO.on?'副':'主')+'</em><span>'+K[k].name+'</span>'}
+ swapEl.innerHTML='<b>'+(key&&key!=='—'?key:'')+'</b><s class="a">'+ic(k)+'</s><s class="o">'+ic(o)+'</s><s class="w" aria-hidden="true">'+(WICON?WICON(o==='sw'&&swStyle().icon||K[o].icon,'#24170a'):K[o].mark)+'</s><em>'+(LO.on?'副':'主')+'</em><span>'+K[k].name+'</span>'}
 let hbDrag=null;const hbGhost=document.createElement('div');hbGhost.id='hbGhost';hbGhost.hidden=true;document.body.appendChild(hbGhost);
 function hbDragStart(ev,q,from){
  if(hbDrag||ev.button!==0)return
