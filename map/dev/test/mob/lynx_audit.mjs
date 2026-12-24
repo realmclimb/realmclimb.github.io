@@ -9,7 +9,7 @@ import { loadMap, build, compile, rng } from './navsim/world.mjs'
 import { derive, dealRatio, hurtRatio } from '../../game/stats_v2.mjs'
 import { V2 } from '../../game/stats_v2_table.mjs'
 
-const usage = `node map/dev/test/mob/lynx_audit.mjs 野獸 等級 格率 打法 [--world 模擬頻率] [--compare 提交或no-lead] [--runs 200] [--seed 1] [--csv]
+const usage = `node map/dev/test/mob/lynx_audit.mjs 野獸 等級 格率 打法 [--world 模擬頻率] [--breath 1/3|2/4|3/5] [--compare 提交或no-lead] [--runs 200] [--seed 1] [--csv]
 野獸 wolf boar deer ibex lynx marsh
 打法 stand 原地接戰、strafe 預警側移、roll 翻滾、orbit 貼身繞、mixed 預警側移加65%翻滾（原退件）
 種子連號。限時240秒，逾時列未決。比較玩家勝率差絕對值超過5個百分點回傳1，未決或輸入錯誤回傳2。`
@@ -22,6 +22,7 @@ const { positionals, values } = parseArgs({
   options: {
     compare: { type: 'string' },
     world: { type: 'string' },
+    breath: { type: 'string' },
     runs: { type: 'string', default: '200' },
     seed: { type: 'string', default: '1' },
     csv: { type: 'boolean' },
@@ -58,7 +59,14 @@ const stat = 5 + (level - 1) * 5
 const d = derive({ str: stat, end: stat, int: 5, acc: 5, agi: 5, luk: 5 }, level)
 const boss = V2.mobs[sp === 'marsh' ? 'swamp' : sp]
 const at = (p) => new URL(p, import.meta.url)
-const current = readFileSync(at('../../../index.html'), 'utf8')
+let current = readFileSync(at('../../../index.html'), 'utf8')
+// 只替換本次量測的記憶體副本，對照組仍用指定提交原樣。
+if (values.breath) {
+  const key = 'c.paceN%2?1:3'
+  if (sp !== 'marsh' || !['1/3', '2/4', '3/5'].includes(values.breath) || current.split(key).length !== 2)
+    throw Error('沼背獸喘息參數或版本不符')
+  current = current.replace(key, 'c.paceN%2?' + values.breath.replace('/', ':'))
+}
 function baseline(ref) {
   if (ref === 'no-lead') {
     const target = 'face+(M.lead?c.lead||0:0)'

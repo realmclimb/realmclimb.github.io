@@ -3524,6 +3524,10 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  if(c.st==='wind'){const u=c.t/c.wind;mobAccel(m,dt,0,28);   /* 起手前順著衝勢滑一小段才停（有重量），撲擊則是站定蓄力 */
   if(M.shape==='leap'){if(u<.7){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}const fa=Math.atan2(c.lx-m.X,c.ly-m.Y);mobTurn(m,turnStep(m,ang(fa-m.head),7,dt))}
   // 野鹿後蹬：預備時屁股跟著人轉。原本方向釘死，人在旁邊繞，三十秒蹬十五次全部落空
+  // 沼背獸只在預警前段把尾巴轉向現在的位置，末段鎖定，沿用原命中扇形。
+  else if(m.marsh&&M.behind){
+   if(u<.8&&!tryAimTurn(m,m.head+turnStep(m,ang(face-M.dir-m.head),5,dt)))m.wv=0
+  }
   else if(c.timid&&M.behind){if(!tryAimTurn(m,m.head+turnStep(m,ang(face-M.dir-m.head),u<.8?6:2,dt)))m.wv=0}
   else if(M.track!==0&&!M.behind){
    // 追蹤轉速照舊：前七成每秒 5 弧度、之後 .6。只在七成之前先收慢，不會突然定住，也不會比原本轉得多
@@ -3553,8 +3557,8 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   if(c.t+(c.timid?1e-8:0)>=c.rec){
    c.st='chase';c.t=0;c.cd=(AI.cd[0]+Math.random()*AI.cd[1])/(c.pace||1)
    if(c.wary&&(c.wary=d<giveNeed(c,false)+1.2))c.cd+=BACK.slow
-   // 兩招一組：第一招後歇 3.6 秒、第二招後歇 6.3 秒（最後 0.6 秒在掉頭），平均和每招都歇 4.35 秒再掉頭一樣（血量、傷害、勝率不變），只是有急有緩
-   if(m.marsh&&d<5&&!c.force?.length){c.paceN=(c.paceN||0)+1;c.cd+=c.paceN%2?3.6:6.3;c.paceSide=-(c.paceSide||1)}
+   // 兩招一組，近身收招後依序加一秒、三秒喘息。
+   if(m.marsh&&d<5&&!c.force?.length){c.paceN=(c.paceN||0)+1;c.cd+=c.paceN%2?1:3;c.paceSide=-(c.paceSide||1)}
    else if(m.marsh)c.paceSide=0
    freePack(m)
   }
