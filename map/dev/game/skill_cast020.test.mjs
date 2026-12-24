@@ -137,6 +137,27 @@ test('裂縫兩側的草：裂縫在就一直倒著，淡掉才慢慢立回來�
   for (let i = 0; i < 4; i++) { fire(a, i); fire(b, i) } go(0.1); L = scarsOf(all); assert.equal(L.length, SCARS); assert.ok(a.scars.length <= SCARS); assert.ok(L.every((q) => q.t < 0.2), '留下的是最新的')
   go(3.3); assert.ok(scarsOf(all).every((q) => q.k === 1), '裂縫還在，草不能先立起來'); go(1.2); const k = scarsOf(all)[0].k; assert.ok(k > 0.1 && k < 0.9, `慢慢立回來 ${k}`); go(2); assert.equal(scarsOf(all).length, 0); assert.equal(a.live, false)
 })
+test('六人連放、一人離線：離線那位的草痕、燈光當格就消失，其他五人照舊；離線後才到的事件不理', async () => {
+  const { createSkill020, SCARS } = await import('../render/fx_skill020.mjs'), { scarsOf, joinScars } = await import('./skill_cast020.mjs'), scene = new T.Scene(), from = []
+  const stone = () => ({ geometry: new T.BoxGeometry(1, 1, 1), material: new T.MeshBasicMaterial() }), O = (i) => new T.Vector3(i * 5, 0, 4)
+  let late; const six = [...'abcdef'].map((who, i) => { const fx = createSkill020(T, scene, { tier: 4, who, rocks: () => new Promise((ok) => { if (who === 'f') late = ok; else ok([stone()]) }) }); return { who, i, fx, leave: joinScars(from, () => fx.scars) } })
+  const fire = ({ fx, i }) => { const c = { id: 'gsCrag', t: 0, over: false, time: { k: 1 } }; fx.cue('start', c, null, O(i), 0); fx.cue('swing', c, 0, O(i), 0); c.over = true; fx.cue('end', c, null, O(i), 0) }
+  const go = (list, sec) => { for (let n = 0; n < sec * 60; n++) for (const p of list) if (p.fx.live) p.fx.update(1 / 60) }
+  for (let n = 0; n < 2; n++) for (const p of six) { fire(p); go(six, 0.05) } // 連放兩輪，f 最後放
+  let L = scarsOf(from); assert.equal(L.length, SCARS); assert.equal(L[0].key, 'f:2')
+  const f = six[5], rest = six.slice(0, 5); assert.ok(f.fx.lamp); f.fx.dispose() // 就算漏了 leave，也不能留下東西
+  assert.equal(f.fx.scars.length, 0); assert.equal(f.fx.live, false); for (const k of ['lamp', 'haze', 'blast']) assert.equal(f.fx[k], null, k)
+  L = scarsOf(from); assert.equal(L.length, SCARS); assert.ok(L.every((q) => q.key[0] !== 'f'), '空出來的位置補上其他人的')
+  f.leave(); f.leave(); assert.equal(from.length, 5, '重複離線不會拿掉別人的')
+  assert.equal(f.fx.cue('swing', { id: 'gsCrag', t: 0.52, time: { k: 1 } }, 0, O(5), 0), false); f.fx.warm(); late([stone()]); await new Promise((ok) => setTimeout(ok, 5))
+  assert.equal(f.fx.scars.length, 0); assert.equal(f.fx.live, false); assert.equal(f.fx.group.children.some((o) => o.isInstancedMesh), false, '離線後才載好的石塊不要再放進去'); f.fx.dispose()
+  assert.equal(scene.children.length, 5); go(rest, 7); assert.equal(scarsOf(from).length, 0, '七秒後全部立回來')
+  fire(rest[0]); assert.deepEqual(scarsOf(from).map((q) => q.key), rest[0].fx.scars.filter((q) => q.k > 0).map((q) => q.key)); go(rest, 0.1); assert.equal(scarsOf(from)[0].key, 'a:3', '其他人還能照常施放')
+})
+test('先拿雙刀、後來換雙手劍：石塊在換上時就載，不等到第一次施放', () => {
+  const w = world('tw'); let asked = 0, hand = 'tw'; w.host.rocks = () => { asked++; return Promise.resolve([]) }; w.host.hand = () => hand
+  const C = createCaster(w.host, data); C.late(); assert.equal(asked, 0); hand = 'gs'; C.late(); assert.equal(asked, 1); hand = 'tw'; C.late(); hand = 'gs'; C.late(); assert.equal(asked, 1, '載過就不再載')
+})
 test('命中那一格不再一次查上千次地面高度：起手時就分攤查好', async () => {
   const { createSkill020 } = await import('../render/fx_skill020.mjs'), O = new T.Vector3(3, 0, 4), c = { id: 'gsCrag', t: 0, over: false, time: { k: 1 } }; let n = 0, most = 0
   const fx = createSkill020(T, new T.Scene(), { tier: 4, height: (x, z) => { n++; return x * 0.1 } }); fx.cue('start', c, null, O, 0.7)

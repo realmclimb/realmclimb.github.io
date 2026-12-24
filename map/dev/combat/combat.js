@@ -4110,7 +4110,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    const S=M.scarsOf(SW20.scars);crackPrint.n.value=S.length;S.forEach((z,i)=>{crackPrint.at.value[i].set(z.from.x,z.from.z,z.to.x,z.to.z);crackPrint.k.value[i]=z.k});
    if(turf){turf.u.turfScars.value=S.length;turf.u.turfScar.value=crackPrint.at.value;turf.u.turfScarK.value=crackPrint.k.value}
    if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
-  SW20.scars.push(()=>ST.fx.scars); // 其他玩家的特效接上後，也往這裡放一個
+  M.joinScars(SW20.scars,()=>ST.fx.scars); // 其他玩家接上後也用 joinScars 掛進來，離線時呼叫它回傳的函式拿掉，再 dispose()
   window.__cast20=ST;
  }
  sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));

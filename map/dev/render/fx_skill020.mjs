@@ -243,11 +243,11 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   const bendAt = (s, seed) => 0.2 * (gnoise(s * 1.7 + seed, 1) - 0.5) + 0.13 * (gnoise(s * 5.1 + seed, 4) - 0.5)
 
   // 石塊：岩板（從裂口兩側頂出來）與飛石共用
-  const STONE = [30, 74, 78, 104, 176][tier], stones = []; let rockMesh = null, asked = false
+  const STONE = [30, 74, 78, 104, 176][tier], stones = []; let rockMesh = null, asked = false, gone = false
   const ZERO = new T.Matrix4().makeScale(0, 0, 0), o = new T.Object3D(), qa = new T.Quaternion(), qb = new T.Quaternion(), ax = V()
   function needRocks() {
     if (asked || !rocks) return; asked = true
-    Promise.resolve(rocks()).then((list) => { rockMesh = list.map(({ geometry, material }) => { const m = new T.InstancedMesh(geometry, material, STONE); m.count = 0; m.castShadow = !low; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(m); return m }); if (!cast && busy <= 0) { prime = 2; group.visible = true } }).catch((e) => console.warn('技能石塊載入失敗，只播光與塵', e.message))
+    Promise.resolve(rocks()).then((list) => { if (gone) return; rockMesh = list.map(({ geometry, material }) => { const m = new T.InstancedMesh(geometry, material, STONE); m.count = 0; m.castShadow = !low; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(m); return m }); if (!cast && busy <= 0) { prime = 2; group.visible = true } }).catch((e) => console.warn('技能石塊載入失敗，只播光與塵', e.message))
   }
 
   // 塵土與亮屑
@@ -361,7 +361,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     group.traverse((o) => { if (!o.isMesh) return; o.visible = on; if (on && o.isInstancedMesh) { o.count = 1; o.setMatrixAt(0, ZERO); o.instanceMatrix.needsUpdate = true } else if (on && o.geometry.isInstancedBufferGeometry) o.geometry.instanceCount = 1 })
   }
   function cue(name, c, data, at, dir) {
-    if (!LOOK[c?.id]) return false
+    if (gone || !LOOK[c?.id]) return false
     lightNow(); group.visible = true
     if (at) { here.copy(at); facing = dir || 0 }
     if (name === 'start') { cast = c; chopped = tipped = false; if (c.id === 'gsCrag' && at) survey(at, dir); const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } needRocks(); if (c.id === 'gsCrag') sound('raise', 1) }
@@ -428,19 +428,21 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     for (const p of L) { const d = Math.exp(-p.drag * dt), f = p.t / p.l; p.vx *= d; p.vz *= d; p.vy = p.vy * d - p.g * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; at.setXYZW(k, p.x, p.y, p.z, p.s * (1 - 0.5 * f)); vel.setXYZW(k, p.vx, p.vy, p.vz, 1 - f * f); col.setXYZ(k++, p.c.r, p.c.g, p.c.b) }
     at.needsUpdate = vel.needsUpdate = col.needsUpdate = true; sparks.m.geometry.instanceCount = k; sparks.m.visible = k > 0
   }
+  function clear() { cast = null; busy = 0; late.length = stones.length = puffs.list.length = sparks.list.length = 0; for (const q of trails) { q.on = false; q.rows.length = 0; q.m.visible = false } for (const q of slashes) q.t = 9; star.t = crack.t = 99; blast = lamp = haze = null; scars.length = 0; prime = 0; group.visible = false }
   return {
     group, cue, update, supports: (id) => !!LOOK[id],
     // 被打斷：還沒揮出去的刀光收掉；已經裂開的地、飛出去的石頭照樣播完
     interrupt() { cast = null; for (const q of trails) q.on = false },
-    reset() { cast = null; busy = 0; late.length = stones.length = puffs.list.length = sparks.list.length = 0; for (const q of trails) { q.on = false; q.rows.length = 0; q.m.visible = false } for (const q of slashes) q.t = 9; star.t = crack.t = 99; blast = lamp = haze = null; scars.length = 0; prime = 0; group.visible = false },
+    reset: clear,
     // 拿起武器就先載石塊，並把每種材質先畫兩格（收成一點，看不見）：著色器現在就編好，第一次施放才不會頓
-    warm(rocksToo = true) { if (rocksToo) needRocks(); if (!group.visible) { prime = 2; group.visible = true } },
+    warm(rocksToo = true) { if (gone) return; if (rocksToo) needRocks(); if (!group.visible) { prime = 2; group.visible = true } },
     get live() { return group.visible },
     // 給畫面其他部分用的（index.html 的 SW20.post／zones）：沒有就回 null
     get lamp() { if (!rich || !lamp || lamp.t >= lamp.life || !group.visible) return null; const f = lamp.t / lamp.life; return { at: lamp.at, col: lamp.col, far: lamp.far, k: lamp.k * Math.min(1, lamp.t * 40 + 0.4) * (1 - f) ** 1.7 } }, // 照亮附近的草、角色、怪
     get haze() { if (!top || !haze || haze.t >= haze.life || !group.visible) return null; const f = haze.t / haze.life; return { a: haze.a, b: haze.b, wide: haze.wide * (0.7 + 0.9 * f), k: haze.k * (1 - f) * Math.min(1, haze.t * 30), up: haze.up, t: clock } }, // 空氣扭曲
     get blast() { if (!top || !blast || blast.t >= blast.life || !group.visible) return null; const f = blast.t / blast.life; return { from: blast.from, to: blast.to, r: blast.reach * (1 - (1 - f) ** 2), k: blast.k * (1 - f) } }, // 氣浪壓草
     get scars() { return scars }, // 裂縫兩側倒伏的草：[{ key: 玩家:第幾招, from, to, k 壓多平 0～1 }]，最多 SCARS 段
-    dispose() { scene.remove(group); for (const d of dead) d.dispose(); for (const m of rockMesh || []) m.dispose() },
+    // 收掉（換畫質、玩家離線）：草痕、燈光、熱浪、氣浪一起清空，之後再收到招式事件也不理
+    dispose() { if (gone) return; gone = true; clear(); scene.remove(group); for (const d of dead) d.dispose(); for (const m of rockMesh || []) m.dispose() },
   }
 }

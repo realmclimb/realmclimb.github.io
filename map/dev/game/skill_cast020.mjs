@@ -40,13 +40,15 @@ export function clipsOf(T, data, root, hero, sex) {
 export const MODELS = ['RK1', 'RK2', 'RK3']
 // 所有玩家的特效一起算：畫面上最多四段倒伏的草，剛劈開的優先
 export const scarsOf = (from) => { const L = []; for (const f of from) for (const q of f() || []) if (q.k > 0) L.push(q); return L.sort((a, b) => a.t - b.t).slice(0, SCARS) }
+// 把一位玩家的草痕掛進名單，回傳「拿掉」的函式：玩家離線時先呼叫它，再 fx.dispose()
+export const joinScars = (from, get) => { from.push(get); return () => { const i = from.indexOf(get); if (i >= 0) from.splice(i, 1) } }
 export function createCaster(host, data) {
   const { T, P, CB } = host
   const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
   const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
-  let warm = false, serial = 0, live = null, gear = [], owner = null, gdt = 0
+  let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
     shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; host.hit(m, h.x * R.UNIT * R.tierK(h.tier), R.NEW[h.id], h) }, move() {}, place: () => false,
@@ -87,8 +89,8 @@ export function createCaster(host, data) {
   const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
   function late() {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { R.interrupt(live); fx.interrupt(); live = null }
-    if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = false } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
-    if (!warm && host.hand() === 'gs') { warm = true; fx.warm() } else if (!warm && host.hand() === 'tw') { warm = true; fx.warm(false) }
+    if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
+    const hand = host.hand(); if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) return
     const G = live && READY[live.id]
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
