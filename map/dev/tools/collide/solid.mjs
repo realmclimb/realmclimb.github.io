@@ -225,9 +225,10 @@ export class Near {
 // 擋住角色的是哪些碰撞（和 blocked 同一套條件，另外回報是誰）
 export function blockers(w, X, Y, y) {
   const out = [], PR = w.PR, list = w.COLS.get(Math.floor(X / w.CELL) * 1000 + Math.floor(Y / w.CELL)) || []
+  if (w.pinHit?.(X, Y, y) > 0) out.push({ site: '細點', x: X, y: Y, top: 99, circle: 1, r: 0 })
   for (const c of list) {
     if (c.tree) { if (w.treeHit(c, X, Y, y)) out.push(c); continue }
-    if (c.mesh) { if ([[0, 0], ...w.MCOFF].some(([a, b]) => w.mcolBlocks(c, X + a, Y + b, y))) out.push(c); continue }
+    if (c.mesh) { if ([[0, 0], ...(c.pins ? [] : w.MCOFF)].some(([a, b]) => w.mcolBlocks(c, X + a, Y + b, y))) out.push(c); continue }
     if (y >= c.top - .3 || c.bot !== undefined && y + 1.7 < c.bot) continue
     const dx = X - c.x, dy = Y - c.y
     if (c.circle ? Math.hypot(dx, dy) < c.r + PR : Math.abs(dx * c.c + dy * c.s) < c.hl + PR && Math.abs(-dx * c.s + dy * c.c) < c.hw + PR) out.push(c)

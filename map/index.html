@@ -1548,7 +1548,7 @@ const SOLID={"FL5":[73593,45950,-413,28,46,9900,null,73691,45882,-733,55,46,9900
 function cart(x,y,rot,top){const c=Math.cos(rot),s=Math.sin(rot);colBox(x-.4*c,y-.4*s,rot,.7,.67,top);colBox(x+.7*c,y+.7*s,rot,.4,.12,top-.42)}
 // 水井 P35：石圈到腰，兩根木柱，屋簷在頭的高度
 function well(x,y,rot,top){colCircle(x,y,.95,top-1.6);colBox(x,y,rot,1.02,.3,top);colBox(x,y,rot,1.2,.7,top,top-1.12,1);colBox(x,y,rot,1.05,.85,top,top-1.12,1)}
-function solidBoxes(){for(const k in SOLID)for(let q=SOLID[k],i=0;i<q.length;i+=7){const a=q[i+2]/1000;addCol({x:q[i]/100,y:q[i+1]/100,c:Math.cos(a),s:Math.sin(a),hl:q[i+3]/100,hw:q[i+4]/100,top:q[i+5]/100,bot:q[i+6]===null?undefined:q[i+6]/100,soft:/^LOG|^D95|^SPOT|^CL[A-D]/.test(k),site:k})}}
+function solidBoxes(){for(let q=PIN._,i=0;i<q.length;i+=3)colPin(q[i]/100,q[i+1]/100,q[i+2]/100);for(const k in SOLID)for(let q=SOLID[k],i=0;i<q.length;i+=7){const a=q[i+2]/1000;addCol({x:q[i]/100,y:q[i+1]/100,c:Math.cos(a),s:Math.sin(a),hl:q[i+3]/100,hw:q[i+4]/100,top:q[i+5]/100,bot:q[i+6]===null?undefined:q[i+6]/100,soft:/^LOG|^D95|^SPOT|^CL[A-D]/.test(k),site:k})}}
 const PR=.35;
 // 12-10 v5：模型碰撞＝離線烤好的「俯視格子 × 實心高度區段」（tools/colgrid.py），可以擋牆、踩台階、從屋簷下走過
 const STEP=.6,BODY=1.55,HEAD=1.75,CLEAR=1.7;   // CLEAR：板底、橋底淨空，1.7 公尺剛好走得過
@@ -1567,9 +1567,17 @@ function bodyRing(c,X,Y){const p=c.g.porch;if(!p)return MCOFF;const dx=X-c.X,dz=
 // 探點比腳伸得遠，淺踏面的石階會先碰到第二階。身旁一圈裡有一階可踩、從那一階上得去，就是樓梯，不擋（斜著走時那一階在側邊，不一定同方向）
 function ringHit(c,X,Y,y,ox,oy){if(!mcolBlocks(c,X+ox,Y+oy,y))return false;if(mcolBlocks(c,X+ox*.7,Y+oy*.7,y))return true;
  for(const[a,b]of[[ox*.7,oy*.7],...MCSIDE]){const t=mcolTop(c,X+a,Y+b,y,y);if(t>=y+.05&&!mcolBlocks(c,X+ox,Y+oy,t))return false}return true}
+// 細柱、欄杆、窗臺、橫木這類格網記不住的突出物：由 dev/tools/collide/pins.mjs 從真實三角面取出接觸點，身體中心離它不到 29 公分才擋（陷入最多 6 到 8 公分）。
+// 各款模型一份（除以縮放後的千分之一），擺到哪一棟都跟著轉；「_」是直接用地圖座標的（公分）。改了模型或擺放要重跑，不要手改
+const PIN={"_":[],"A16":[],"A21A":[],"A21B":[],"A21C":[],"A14":[]};
+const PINR=.29,PINC=new Map();
+function colPin(x,y,z){for(let i=Math.floor(x-PINR);i<=Math.floor(x+PINR);i++)for(let j=Math.floor(y-PINR);j<=Math.floor(y+PINR);j++){const k=i*4096+j;let a=PINC.get(k);if(!a)PINC.set(k,a=[]);a.push(x,y,z)}}
+function modelPins(n,X,Y,rot,k,ky,base){const p=PIN[n];if(!p)return;const c=Math.cos(rot)*k/1000,s=Math.sin(rot)*k/1000;for(let i=0;i<p.length;i+=3)colPin(X+p[i]*c+p[i+1]*s,Y+p[i]*s-p[i+1]*c,base+p[i+2]*ky/1000)}
+// 碰到了幾公尺深；只看膝蓋以上到頭頂，膝蓋以下照舊抬腳
+function pinHit(X,Y,y){const a=PINC.get(Math.floor(X)*4096+Math.floor(Y));if(!a)return 0;let m=PINR*PINR;for(let i=0;i<a.length;i+=3){const z=a[i+2]-y;if(z<.61||z>1.71)continue;const d=(X-a[i])**2+(Y-a[i+1])**2;if(d<m)m=d}return PINR-Math.sqrt(m)}
 // noMob：野獸自己查碰撞時不看其他野獸（野獸之間由 mobFree／mobSep 用體型半徑處理）
 function blocked(X,Y,y,noMob,stepTop){if((X<45||X>1120||Y>1080)&&edgeEm(X,Y)>.5&&!banksAt(X,Y).length)return true;   /* 12-19 邊界山壓低後改用這裡擋人 */
- for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;for(const[ox,oy]of bodyRing(c,X,Y))if(ringHit(c,X,Y,y,ox,oy))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(c.dry&&P.swim)continue;if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
+ for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)return true;if(pinHit(X,Y,y)>0)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;const ring=bodyRing(c,X,Y);if(ring===MCOFF||!c.pins)for(const[ox,oy]of ring)if(ringHit(c,X,Y,y,ox,oy))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(c.dry&&P.swim)continue;if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
   if(c.circle){if(Math.hypot(X-c.x,Y-c.y)<c.r+PR)return true}else{const dx=X-c.x,dy=Y-c.y,u=dx*c.c+dy*c.s,v=-dx*c.s+dy*c.c;if(Math.abs(u)<c.hl+PR&&Math.abs(v)<c.hw+PR)return true}}
  if(!noMob&&mobBlockHero(X,Y,y))return true;return false}   /* 12-15 body-col：生物身體改用膠囊（戰鬥區塊 mobBlockHero；沒量過骨架的照舊用圓 r+PR） */
 // 只篩出鄰近板面與廣場，沿用呼叫端的陣列，不量化實際落腳點。
@@ -7622,8 +7630,9 @@ function placeM(tpl,o){const bb=tpl.userData.bb,sz=bb.getSize(new THREE.Vector3(
  root.position.copy(E(o.X,o.Y,base));if(pitch){root.rotation.order='YXZ';root.rotation.z=pitch}
  if(o.lod&&detail)detail.addSource(root,obj);else scene.add(root);
  if(o.lod)for(const z of Object.values(LAZY))for(const sl of z.slots)if(sl.X===o.X&&sl.Y===o.Y)sl.y=base;
- if(o.cg)addCol({mesh:1,x:o.X,y:o.Y,r:Math.hypot(hx,hz),X:o.X,Y:o.Y,k,ky,base,sx:sz.x,sy:sz.y,sz:sz.z,cr:Math.cos(o.rot||0),sr:Math.sin(o.rot||0),g:o.cg});
+ if(o.cg)addCol({mesh:1,x:o.X,y:o.Y,r:Math.hypot(hx,hz),X:o.X,Y:o.Y,k,ky,base,sx:sz.x,sy:sz.y,sz:sz.z,cr:Math.cos(o.rot||0),sr:Math.sin(o.rot||0),g:o.cg,pins:!!PIN[tpl.userData.asset]});
  else if(o.col)colBox(o.X,o.Y,o.rot||0,hx*o.col,hz*o.col,base+sz.y*ky,o.bot);
+ modelPins(tpl.userData.asset,o.X,o.Y,o.rot||0,k,ky,base);
  if(o.feet)for(const[a,b,r]of o.feet)FOOT.push({X:o.X+a,Y:o.Y+b,rot:0,hx:r*.85,hz:r*.85,r:r*1.2,dx:0,base,root,h:sz.y*ky});   // 拱門這類：只有兩根腳佔地，底下照樣長草
  else FOOT.push({X:o.X,Y:o.Y,rot:o.rot||0,hx,hz,r:Math.hypot(hx,hz),door:!!o.door,shop:!!o.shop,herb:!!o.herb,dx:o.dx||0,base,root,h:sz.y*ky});
  return{root,base,top:base+sz.y*ky,hx,hz}}
@@ -9244,8 +9253,8 @@ function stepFx(dt){for(const k of FXR){if(!k.m.visible)continue;k.t+=dt;const u
 // 12-15 Astra T28 巡檢：下坡走到石頭旁，原本用「目前腳高」判斷能不能走，下一格腳落到地面後反而陷在石頭碰撞裡、四面都走不動。
 //   改成：在地上往下走、而且下一格會直接貼地（落差 ≤ 0.35 m，跟 step() 貼地條件相同）時，用「落地後的腳高」判斷；從高處走下去會先懸空的照舊用目前腳高（Codex #74）；萬一已經陷在固定碰撞裡（不含野獸），只允許往「陷得比較淺」的方向走出來
 // 陷入固定碰撞的深度（圓、方塊用離邊界的距離；模型碰撞、樹、走動 NPC 算 1）。只在被擋住時才算，不影響每格成本
-function stuckPen(X,Y,y){let p=0;for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)p+=.45+PR-Math.hypot(X-w.X,Y-w.Y);const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){
-  if(c.mesh){if(mcolBlocks(c,X,Y,y))p+=1;for(const o of bodyRing(c,X,Y))if(ringHit(c,X,Y,y,o[0],o[1]))p+=1;continue}if(c.tree){if(treeHit(c,X,Y,y))p+=1;continue}if(c.dry&&P.swim||y>=c.top-.3||(c.bot!==undefined&&y+1.7<c.bot))continue;
+function stuckPen(X,Y,y){let p=0;for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)p+=.45+PR-Math.hypot(X-w.X,Y-w.Y);p+=pinHit(X,Y,y);const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){
+  if(c.mesh){if(mcolBlocks(c,X,Y,y))p+=1;const ring=bodyRing(c,X,Y);if(ring===MCOFF||!c.pins)for(const o of ring)if(ringHit(c,X,Y,y,o[0],o[1]))p+=1;continue}if(c.tree){if(treeHit(c,X,Y,y))p+=1;continue}if(c.dry&&P.swim||y>=c.top-.3||(c.bot!==undefined&&y+1.7<c.bot))continue;
   if(c.circle){const q=c.r+PR-Math.hypot(X-c.x,Y-c.y);if(q>0)p+=q}else{const dx=X-c.x,dy=Y-c.y,u=dx*c.c+dy*c.s,v=-dx*c.s+dy*c.c,qu=c.hl+PR-Math.abs(u),qv=c.hw+PR-Math.abs(v);if(qu>0&&qv>0)p+=Math.min(qu,qv)}}return p}
 // 格網與步道已有可踩的頂面。為低矮實心方階補上相同支撐，從腳尖碰到階緣就抬腳。
 // 不把樹、圓形立柱、懸空欄杆或超過地面一階的高牆當成樓梯。

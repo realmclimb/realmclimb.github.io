@@ -75,7 +75,7 @@ async function cliffPlans(lib){
  for(const p of PLACE)if(p.g&&FOOT.some(f=>f.asset===p.k))p.g.visible=false
  return {THREE,scene,camera,G,NX,NY,R,E,WALK,PLAZA,COLS,TREES,COVER,FOOT,PLACE,PILES,DKSEG,BRSEG,PLSEG,CWSEG,PH,LAMPS,WALLM,TOWERM,BRM,TREE_T,S1T,s1M,cvM,treeFar,treeNear,Q,rockLevels,scenerySets,
   gridH,soleGround,walkTop,waterAt,blocked,treeBlocked,solidAt,mdl,near,ROUTES,
-  get tide(){return tide},onBridgeEntry,MCOFF,MCPORCH,P,PR,CELL,ROPES,WALK,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,bridgeBars,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
+  get tide(){return tide},onBridgeEntry,MCOFF,MCPORCH,PIN,PINC,PINR,pin:colPin,pinHit,P,PR,CELL,ROPES,WALK,landingFloor,slopeAt,setTide,cliffPlans,BRPLAN,bridgeOld,bridgeBars,treeHit,mcolBlocks,mcolAt,WALKERS,ROUTES_NPC:NPC_ROUTES,CLIFF:{cliffY},
   A17PH,gateView:()=>{if(typeof gateEndLOD==="function")gateEndLOD()},
    gateTurn(R,m,h){const old=WOLFMOD;try{WOLFMOD={R};return navTurnClear(m,m.X,m.Y,m.head,h,m.y,0,0,true)}finally{WOLFMOD=old}},tryMove,walkSlide,jam,heroFloor,GATE_RAIL:typeof GATE_RAIL==='undefined'?null:GATE_RAIL,tideTo(t){tide=t},   // 主角真的移動函式與潮位：實走檢查用
   updTrees(){lastTreeUpd=null;updTrees()},updCover(){lastCover=null;updCover()},

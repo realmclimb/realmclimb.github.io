@@ -1,0 +1,70 @@
+// 細點碰撞：從走得到的位置往十六向走，身體（膝上到頭頂）陷進三角面 7.8 公分以上，就在最近的那一點放一個細點（中心 29 公分內擋住，兩點之間隔二十公分也漏不進去），馬上生效再繼續走。
+// 擺在地面上、沒有前後傾斜的模型存模型座標，全圖同款共用；其他存地圖座標。
+// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 index.html 的 PIN）
+import { readFileSync, writeFileSync, existsSync } from 'node:fs'
+import path from 'node:path'
+import { open, collect, Near, MAP } from './solid.mjs'
+import { reach, steep } from './reach.mjs'
+import { sweep, KNEE } from './measure.mjs'
+
+const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? undefined : process.argv[i + 1] }, HEAD = 'const PIN=', file = path.join(MAP, 'index.html')
+const table = html => JSON.parse(html.split('\n').find(l => l.startsWith(HEAD)).slice(HEAD.length).replace(/;\s*$/, ''))
+if (arg('write')) {
+  const html = readFileSync(file, 'utf8'), T = table(html), seen = {}
+  for (const k in T) { seen[k] = new Set(); for (let i = 0; i < T[k].length; i += 3) seen[k].add(T[k].slice(i, i + 3).join()) }
+  for (const f of arg('write').split(',')) { const P = JSON.parse(readFileSync(f)); for (const k in P) { const s = seen[k] ??= new Set(), o = T[k] ??= []; for (let i = 0; i < P[k].length; i += 3) { const q = P[k].slice(i, i + 3), j = q.join(); if (!s.has(j)) { s.add(j); o.push(...q) } } } }
+  writeFileSync(file, html.split('\n').map(l => l.startsWith(HEAD) ? HEAD + JSON.stringify(T) + ';' : l).join('\n'))
+  console.log('細點', Object.entries(T).map(([k, v]) => k + ' ' + v.length / 3).join('、')); process.exit()
+}
+
+// 身體這一段高度裡，離中心最近的一點 [距離, x, y, z, 第幾件]。同樣近的取中間高度，站高一點低一點都還擋得到
+export function touch(near, x, y, h, R = .4, lo = KNEE, hi = 1.7) {
+  const { C, NX, V, who, start, list } = near, z0 = h + lo, z1 = h + hi, seen = new Set(), clip = (P, z, s) => { const o = []; P.forEach((a, i) => { const b = P[(i + 1) % P.length], da = (a[2] - z) * s, db = (b[2] - z) * s; if (da >= 0) o.push(a); if (da >= 0 !== db >= 0) { const u = da / (da - db); o.push(a.map((v, k) => v + (b[k] - v) * u)) } }); return o }
+  let best = null
+  for (let j = Math.floor((y - R) / C); j <= Math.floor((y + R) / C); j++) for (let i = Math.floor((x - R) / C); i <= Math.floor((x + R) / C); i++) for (let k = start[j * NX + i]; k < start[j * NX + i + 1]; k++) {
+    const t = list[k]; if (seen.has(t)) continue; seen.add(t); const o = t * 9; let P = [0, 3, 6].map(a => [V[o + a], V[o + a + 1], V[o + a + 2]])
+    P = clip(P, z0, 1); if (P.length) P = clip(P, z1, -1); if (!P.length) continue
+    let m = 9, zs = [], at = null, pos = 0, neg = 0
+    P.forEach((a, i) => { const b = P[(i + 1) % P.length], ex = b[0] - a[0], ey = b[1] - a[1], l = ex * ex + ey * ey, u = l ? Math.max(0, Math.min(1, ((x - a[0]) * ex + (y - a[1]) * ey) / l)) : .5, q = [a[0] + ex * u, a[1] + ey * u, a[2] + (b[2] - a[2]) * u], d = Math.hypot(q[0] - x, q[1] - y), c = ex * (y - a[1]) - ey * (x - a[0]); if (c > 1e-12) pos++; else if (c < -1e-12) neg++; if (d < m - .001) { m = d; zs = [q[2]]; at = q } else if (d < m + .001) zs.push(q[2]) })
+    if (!(pos && neg) && pos + neg) { m = 0; at = [x, y]; zs = P.map(a => a[2]) }
+    const z = (Math.min(...zs) + Math.max(...zs)) / 2; if (!best || m < best[0] - .003 || m < best[0] + .003 && Math.abs(z - (z0 + z1) / 2) < Math.abs(best[3] - (z0 + z1) / 2)) best = [m, at[0], at[1], z, who[t]]
+  }
+  return best
+}
+
+const w = await open(), LIM = w.PINR; w.WALKERS.length = 0
+// 沒有存細點、又直立擺著的模型，才能全圖共用一份
+const byAsset = {}, flat = f => Math.abs(f.root.rotation.z) < 1e-6 && Math.abs(f.root.rotation.x) < 1e-6 && Math.abs(f.root.position.x + 600 - f.X) < .01 && Math.abs(550 - f.root.position.z - f.Y) < .01
+for (const f of w.FOOT) if (f.asset && f.root) (byAsset[f.asset] ??= []).push(f)
+const shared = k => k !== '_' && byAsset[k]?.length && byAsset[k].every(flat), out = {}
+function put1(it, x, y, z) {
+  const f = shared(it.key) && byAsset[it.key].find(f => Math.hypot(f.X - it.x, f.Y - it.y) < .05)
+  if (!f) { const q = [Math.round(x * 100), Math.round(y * 100), Math.round(z * 100)]; (out._ ??= []).push(...q); w.pin(q[0] / 100, q[1] / 100, q[2] / 100); return }
+  const rot = f.root.rotation.y, k = f.root.scale.x, ky = f.root.scale.y, dx = x - f.X, dz = f.Y - y, c = Math.cos(rot), s = Math.sin(rot), q = [(dx * c - dz * s) / k, (dx * s + dz * c) / k, (z - f.base) / ky].map(v => Math.round(v * 1000)); (out[it.key] ??= []).push(...q)
+  for (const g of byAsset[it.key]) { const C = Math.cos(g.root.rotation.y) * g.root.scale.x / 1000, S = Math.sin(g.root.rotation.y) * g.root.scale.x / 1000; w.pin(g.X + q[0] * C + q[1] * S, g.Y + q[0] * S - q[1] * C, g.base + q[2] * g.root.scale.y / 1000) }
+}
+let nodes; const fr = arg('reach')
+if (fr && existsSync(fr)) { const b = readFileSync(fr); nodes = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) } else { nodes = reach(w); if (fr) writeFileSync(fr, Buffer.from(nodes.buffer)) }
+const box = arg('range')?.split(',').map(Number) || [0, 0, 1200, 1100], tile = +arg('tile') || 100
+for (let y0 = box[1]; y0 < box[3]; y0 += tile) for (let x0 = box[0]; x0 < box[2]; x0 += tile) {
+  const x1 = Math.min(box[2], x0 + tile), y1 = Math.min(box[3], y0 + tile), mine = []
+  for (let i = 0; i < nodes.length; i += 4) if (nodes[i + 3] < 2 && nodes[i] >= x0 && nodes[i] < x1 && nodes[i + 1] >= y0 && nodes[i + 1] < y1) mine.push(i)
+  if (!mine.length) continue
+  const soup = await collect(w, { box: [x0 - 6, y0 - 6, x1 + 6, y1 + 6] }), near = new Near(soup); let from = null, miss = 0, todo = mine
+  for (let round = 0; round < 6; round++) {
+    const fresh = []
+    for (const i of todo) {
+      const n = nodes.subarray(i, i + 4); if (w.blocked(n[0], n[1], n[2], true)) continue
+      from = steep(w, n[0], n[1], n[2], n[3] & 1)
+      sweep(w, near, n, { gap() {}, into(x, y, h) {
+        if (w.pinHit(x, y, h) > 0 || from && steep(w, x, y, h, w.P.swim)) return   // 正在陡坡上往下滑的不管
+        const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return
+        put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++
+      } })
+    }
+    process.stderr.write(`${x0} ${y0} 第${round + 1}輪 加 ${fresh.length} 沒生效 ${miss}\n`); if (!fresh.length) break
+    const cell = new Set(fresh.flatMap(([x, y]) => [-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => (Math.floor(x / 1.5) + a) * 5000 + Math.floor(y / 1.5) + b)))); todo = mine.filter(i => cell.has(Math.floor(nodes[i] / 1.5) * 5000 + Math.floor(nodes[i + 1] / 1.5)))
+  }
+  if (arg('out')) writeFileSync(arg('out'), JSON.stringify(out))
+}
+console.log(Object.entries(out).map(([k, v]) => k + ' ' + v.length / 3).join('、')); process.exit()
