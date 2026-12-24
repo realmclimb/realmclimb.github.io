@@ -1534,9 +1534,15 @@ function mcolBlocks(c,X,Y,y){const o=mcolAt(c,X,Y);if(o===null)return false;cons
 function mcolTop(c,X,Y,cur,g){const o=mcolAt(c,X,Y);if(o===null)return g;const d=c.g.d,f=c.sy*c.ky/255;
  for(let q=0;q<c.g.K;q++){const lo=d[o+q*2],hi=d[o+q*2+1];if(hi<=lo)continue;const b=c.base+hi*f;if(b>g&&b<=cur+STEP)g=b}return g}
 const MCOFF=[[.4,0],[-.4,0],[0,.4],[0,-.4],[.285,.285],[-.285,.285],[.285,-.285],[-.285,-.285]];   // 身體一圈八個點，多留 5 公分補格子的誤差（12-24 原本四點、28 公分，斜角會插進牆裡）
+// 門廊比街上窄，用同一圈會站不進去、上階梯要對得很準（12-24 製作人：窄門廊要能站）。只有身體中心在下面這幾塊時縮小一圈，牆邊和街上照舊
+const MCPORCH=MCOFF.map(p=>[p[0]*.7,p[1]*.7]);   // 28 公分
+const PORCH={A16:[-2.7,-4.4,2.7,-.4,-2.7,.2,2.7,4.2],A21A:[-2.7,1,2.8,3.4],A21B:[-2.3,2.7,2.5,4.2],A21C:[-1.5,2.2,1.7,3.4],A14:[-3.5,2,3.7,3.8]};   // 模型中心起算的公尺：左、後、右、前
+function bodyRing(c,X,Y){const p=c.g.porch;if(!p)return MCOFF;const dx=X-c.X,dz=c.Y-Y,x=dx*c.cr-dz*c.sr,z=dx*c.sr+dz*c.cr;for(let i=0;i<p.length;i+=4)if(x>p[i]&&z>p[i+1]&&x<p[i+2]&&z<p[i+3])return MCPORCH;return MCOFF}
+// 探點比腳伸得遠，淺踏面的石階會先碰到第二階。同一個方向近一點的地方有一階可踩、從那一階上得去，就是樓梯，不擋
+function ringHit(c,X,Y,y,ox,oy){if(!mcolBlocks(c,X+ox,Y+oy,y))return false;if(mcolBlocks(c,X+ox*.7,Y+oy*.7,y))return true;const t=mcolTop(c,X+ox*.7,Y+oy*.7,y,y);return t<y+.05||mcolBlocks(c,X+ox,Y+oy,t)}
 // noMob：野獸自己查碰撞時不看其他野獸（野獸之間由 mobFree／mobSep 用體型半徑處理）
 function blocked(X,Y,y,noMob,stepTop){if((X<45||X>1120||Y>1080)&&edgeEm(X,Y)>.5&&!banksAt(X,Y).length)return true;   /* 12-19 邊界山壓低後改用這裡擋人 */
- for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;for(const[ox,oy]of MCOFF)if(mcolBlocks(c,X+ox,Y+oy,y))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
+ for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;for(const[ox,oy]of bodyRing(c,X,Y))if(ringHit(c,X,Y,y,ox,oy))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
   if(c.circle){if(Math.hypot(X-c.x,Y-c.y)<c.r+PR)return true}else{const dx=X-c.x,dy=Y-c.y,u=dx*c.c+dy*c.s,v=-dx*c.s+dy*c.c;if(Math.abs(u)<c.hl+PR&&Math.abs(v)<c.hw+PR)return true}}
  if(!noMob&&mobBlockHero(X,Y,y))return true;return false}   /* 12-15 body-col：生物身體改用膠囊（戰鬥區塊 mobBlockHero；沒量過骨架的照舊用圓 r+PR） */
 // 只篩出鄰近板面與廣場，沿用呼叫端的陣列，不量化實際落腳點。
@@ -8358,7 +8364,7 @@ const TOWN_MODELS=['A07','A08','A18','A18P','A35','A35P','P14','P26','W3','W3f',
   'P2','P2f','P5','P5f','P6','P6f','P8','P8f','P15','P15f','P32','P32f','P33','P33f','P34','P34f','P35','P35f','S1W','S1Wf','P11','P11f','P9','P9f','P19','P19f','A08B','A08Bf','A08L','A08Lf','MB1','MB1f','A24a','A24af','A24b','A24bf','A24c','A24cf','S5','S5f','P20','P20f','P36','P36f','A47','A47f','A13','A13f','A17','A17f','A23','A23f','P28','P28f','P25a','P25af','P25b','P25bf','A38S','A38Sf','A31','A31f','P13','P13f','HU1','HU1f','L6G','L6Gf','L6P','L6Pf','L6D','L6Df','L6E','L6Ef','P16','P16f','FL5','FL5f','D95','D95f','LOG1','LOG1f'];
 async function placeModels(){
  const got={};await Promise.all(TOWN_MODELS.map(n=>planModel(n).then(t=>got[n]=t).catch(e=>console.log('model fail',n,e.message))));
- const CG={};await Promise.all(['A07','A08','A18','A21C','A21A','A21B','W3','A18P','A09','A10','A13','A14','A15','A16','A17','A23','P4','A30','A36','P1','P3','P7','A38L','P2','P5','P6','P8','A24a','A24b','A24c','P25a','P25b'].map(n=>cgrid(n).then(g=>CG[n]=g)));
+ const CG={};await Promise.all(['A07','A08','A18','A21C','A21A','A21B','W3','A18P','A09','A10','A13','A14','A15','A16','A17','A23','P4','A30','A36','P1','P3','P7','A38L','P2','P5','P6','P8','A24a','A24b','A24c','P25a','P25b'].map(n=>cgrid(n).then(g=>CG[n]=g)));for(const k in PORCH)if(CG[k])CG[k].porch=PORCH[k];
  // 三級：近（走近才載）→ 中 → 遠；d3＝超過就不畫（小道具）
  const LV=(n,d1,d2,d3)=>got[n]?[[{lazy:n+'n',mid:got[n],d:d1},0],[got[n],d1],...(got[n+'f']?[[got[n+'f'],d2]]:[]),...(d3?[[null,d3]]:[])]:null;
  const lab=(b,r)=>addLabel(b.x,b.y,b.id+' '+b.n,'bld','#d9b98a',90,{abs:r.top+2});
@@ -9208,7 +9214,7 @@ function stepFx(dt){for(const k of FXR){if(!k.m.visible)continue;k.t+=dt;const u
 //   改成：在地上往下走、而且下一格會直接貼地（落差 ≤ 0.35 m，跟 step() 貼地條件相同）時，用「落地後的腳高」判斷；從高處走下去會先懸空的照舊用目前腳高（Codex #74）；萬一已經陷在固定碰撞裡（不含野獸），只允許往「陷得比較淺」的方向走出來
 // 陷入固定碰撞的深度（圓、方塊用離邊界的距離；模型碰撞、樹、走動 NPC 算 1）。只在被擋住時才算，不影響每格成本
 function stuckPen(X,Y,y){let p=0;for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)p+=.45+PR-Math.hypot(X-w.X,Y-w.Y);const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){
-  if(c.mesh){if(mcolBlocks(c,X,Y,y))p+=1;for(const o of MCOFF)if(mcolBlocks(c,X+o[0],Y+o[1],y))p+=1;continue}if(c.tree){if(treeHit(c,X,Y,y))p+=1;continue}if(y>=c.top-.3||(c.bot!==undefined&&y+1.7<c.bot))continue;
+  if(c.mesh){if(mcolBlocks(c,X,Y,y))p+=1;for(const o of bodyRing(c,X,Y))if(ringHit(c,X,Y,y,o[0],o[1]))p+=1;continue}if(c.tree){if(treeHit(c,X,Y,y))p+=1;continue}if(y>=c.top-.3||(c.bot!==undefined&&y+1.7<c.bot))continue;
   if(c.circle){const q=c.r+PR-Math.hypot(X-c.x,Y-c.y);if(q>0)p+=q}else{const dx=X-c.x,dy=Y-c.y,u=dx*c.c+dy*c.s,v=-dx*c.s+dy*c.c,qu=c.hl+PR-Math.abs(u),qv=c.hw+PR-Math.abs(v);if(qu>0&&qv>0)p+=Math.min(qu,qv)}}return p}
 // 格網與步道已有可踩的頂面。為低矮實心方階補上相同支撐，從腳尖碰到階緣就抬腳。
 // 不把樹、圓形立柱、懸空欄杆或超過地面一階的高牆當成樓梯。
@@ -9245,7 +9251,7 @@ function landingFloor(x,y,feet,g){
    // 四個探點和 blocked 一致。高處沿用中心點的跨階容差，平地則扣除，避免靠牆被抬高。
    if(g<feet-.05){
     const level=feet-gridH(x,y)>1?feet:feet-STEP+1e-7
-    for(const [dx,dy] of MCOFF)g=mcolTop(c,x+dx,y+dy,level,g)
+    for(const [dx,dy] of bodyRing(c,x,y))g=mcolTop(c,x+dx,y+dy,level,g)
    }
    continue
   }
