@@ -4302,6 +4302,7 @@ function skillHit(m,dmg,o){if(townBlock(m,o.town))return;const c=m.cb;const coun
  const dx=m.X-P.X,dy=m.Y-P.Y,l=Math.hypot(dx,dy)||1;impact(m,G,dx/l,dy/l,res,crit,true,o.ownSound,o.magic||o.kind||CB.cast?.id==='kick'?0:o.strong?2:1);
  if(!m.net?.follow&&o.kick&&res!=='armor'){c.vx+=dx/l*5.5;c.vy+=dy/l*5.5}if(!m.net?.follow&&o.up&&res!=='armor'){c.vx+=dx/l*3;c.vy+=dy/l*3}
  const hp=hitPoint(m,dx,dy),grade=res==='armor'?0:crit||res==='brk'?3:o.strong?2:1;
+ o.visual?.(grade);
  if(o.magic)o.magic.impact(o.kind,hp,grade,res==='armor');else if(o.fx)o.fx.hit(m,hp,grade,res==='armor');else{burst(hp,[6,12,20,28][grade],[0xb8c8d8,0xfff0d0,0xffd27a,0xffc14a][grade],[4,6,8,10][grade],[.2,.26,.32,.38][grade]);flash(hp,[.45,.75,1.0,1.3][grade],[0xd8e8ff,0xfff6e8,0xffe0a0,0xffd070][grade],[.08,.1,.13,.16][grade]);}
  if(!(SV2&&m.net?.follow))dmgNum(hp.clone().add(new THREE.Vector3(0,.5,0)),String(d),crit?'big':grade>=2?'hv':res==='armor'?'arm':'');
  if(counter&&res!=='armor')CB.counter=0;   // 反擊／影步的必定暴擊只算下一擊
@@ -4762,7 +4763,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  {const base=stepSkBar;stepSkBar=function(){base();if(R.RULE.tune)for(const s of skEls){const S=SK[s.k],T=S&&R.tuned(s.k,S,GROW.lv);if(T!==S)s.el.classList.toggle('nomp',CB.mp<T.mp)}}}
  {const base=hbIcon;hbIcon=function(q){const a=q?.t==='sk'?W.iconOf(q.id):null;return a?.cls==='a2'?`<s class="ic a2" style="background-position:${a.pos}"></s>`:base(q)}}
  // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
- // 其他玩家的畫面還沒接（mobSync.skill 不認得新代號，所以不送），命中與傷害走原本的逐擊結算
+ // 其他玩家的演出另走 v20 事件，命中與傷害走原本的逐擊結算
  async function castInit(R){
   const [M,data]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json')]);
   const hemi=()=>scene.children.find(o=>o.isHemisphereLight),lit={dir:new THREE.Vector3(),sun:new THREE.Color(),ambient:new THREE.Color()};
@@ -4776,6 +4777,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    aim:aimAt,enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:s=>GROW.core?GROW.core.cooldown({cd:s},D.cooldownCut):s,
    // 原式 skillHit 一字不改：結算那一下借用同樣是物理刀招的重斬（攻擊力、刀刃命中聲），僵直招式力換成這一招自己的
    // later＝迴身橫掃：扣血、僵直照舊當下結算；火花、亮邊、接觸閃光、附魔光、跳字、叫聲、命中聲交給它，等劍掃到那一隻才播。三隻的份不再擠在命中那一格
+   visual:(...a)=>window.RC_SK020&&window.__mobSync?.visual(...a),hitPoint,
    hit(m,dmg,S,h,later){const c=CB.cast,id=c?.id,was=SV2,glint=contactFX,lit0=m.cb.flash||0,own=[dmgNum,hitEnchantFX,rca];let spark;if(c)c.id='cleave';
     if(later){const[num,ench,cry]=own;
      dmgNum=(p,...r)=>{const q=p.clone();later(()=>num(q,...r))};hitEnchantFX=(a,b,p,h)=>{const q=p.clone();later(()=>ench(a,b,q,h))};
@@ -4783,7 +4785,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
      if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
      spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
-    try{skillHit(m,dmg,{strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
+    try{skillHit(m,dmg,{visual:grade=>{const show=()=>ST.contact?.(m,grade);if(later)later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
    hold:(n,t)=>hHold(n,t,.05),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},

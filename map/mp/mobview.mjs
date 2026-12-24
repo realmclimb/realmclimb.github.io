@@ -73,8 +73,11 @@ export function createMobView(game) {
   }
   function sharedHit(m, d, grade, a, crit, blade) {
     const p = hitPoint(m, m.X - a.X, m.Y - a.Y)
-    if (game.skillFX) game.skillFX.feedback('hit', p, grade)
-    else burst(p, 8, 0xffda90, 5, 0.24)
+    // 三招的接觸光等施放端回報實際播序。傷害、跳字與附魔仍照原收據。
+    if (!globalThis.RCMP?.remotes?.get(a.id)?.show20?.covers(m)) {
+      if (game.skillFX) game.skillFX.feedback('hit', p, grade)
+      else burst(p, 8, 0xffda90, 5, 0.24)
+    }
     m.cb.flash = Math.max(m.cb.flash, 0.45)
     // 只用這次確認的刀擊。切換或解除後才到的舊命中，不借用新元素。
     if (blade >= 1 && blade <= 4) {

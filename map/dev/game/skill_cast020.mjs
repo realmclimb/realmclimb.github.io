@@ -50,6 +50,24 @@ export function createCaster(host, data) {
   const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
+  // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
+  let out = null
+  function contact(m, grade) {
+    if (out?.rows && m.net && out.rows.length < 16)
+      out.rows.push([m.net.id, m.net.gen, grade, Math.round(out.c.t * 1000)])
+  }
+  function flush() {
+    if (!out) return
+    const { c, rows } = out
+    if (rows && !queue.length && (!live || c.hits >= c.S.n)) {
+      if (rows.length) host.visual(c.id, c.cast, 1, rows)
+      out.rows = null
+    }
+    if (!live) {
+      if (out.cut) host.visual(c.id, c.cast, 2, 0)
+      out = null
+    }
+  }
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
     shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; land(m, h) }, move() {}, place: () => false,
@@ -108,6 +126,7 @@ export function createCaster(host, data) {
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     gear = []; host.root().traverse((o) => { const i = READY[id].gear.indexOf(o.name); if (i >= 0) gear[i] = o })
+    out = host.visual?.(id, c.cast, 0, Math.round(c.time.k * 1000)) ? { c, rows: [] } : null
     owner = host.root(); host.name(S.name); host.hold(name, 0); return true
   }
   // 戰鬥那一步：推進規則、把片段停在該播的秒數
@@ -121,7 +140,7 @@ export function createCaster(host, data) {
   // 畫面那一步：武器已經跟著手擺好之後才取樣，刀光才會貼在刀上
   const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
   function late() {
-    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { R.interrupt(live); fx.interrupt(); live = null }
+    if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); fx.interrupt(); live = null }
     if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
     const hand = host.hand(); if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
@@ -129,7 +148,110 @@ export function createCaster(host, data) {
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
     playHits(gdt, live?.id === 'gsSweep' && gear[0]?.parent ? blades[0].tip : null); fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
   }
-  return { ready, cast, step, late, clip, get fx() { return fx },
+  return { ready, cast, step, late() { late(); flush() }, clip, contact,
+    receive: receiver(host, data), get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用
     tick(dt) { gdt = dt }, get live() { return live } }
+}
+
+// 遠端只取動作時間與刀光，不呼叫規則的 stepCast。位置、面向、武器沿用角色插值。
+const uint = (x, max) => Number.isSafeInteger(x) && x >= 0 && x <= max
+export function receiver(host, data, now = () => performance.now()) {
+  const { T } = host
+  const clips = new WeakMap()
+  return (r, e, mobs) => {
+    if (!r?.mix || !r.root || e.length !== 6) return
+    const [, , id, serial, phase, arg] = e
+    if (typeof id !== 'string' || !Object.hasOwn(READY, id) || !uint(serial, 1e9) || !serial) return
+    const at = now(), old = r.show20
+    if (phase !== 0) {
+      if (old?.serial === serial && old.id === id) old.read(phase, arg, at)
+      return
+    }
+    const S = R.NEW[id], G = READY[id]
+    if (serial <= (r.lastCast20 || 0) || at < r.nextCast20 || !uint(arg, 2000) || arg < 250 || r.armIn !== S.wp) return
+    r.nextCast20 = at + 750 // 共用冷卻一秒，留給網路抖動
+    r.lastCast20 = serial
+    if (!clips.has(r.root)) clips.set(r.root, clipsOf(T, data, r.root, r.g, r.sex))
+    const clip = clips.get(r.root).find(q => q.name === G.clip)
+    if (!clip) return
+    old?.dispose()
+    const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg })
+    const c = { id, time, t: 0, over: false }
+    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, tier: host.grade(), who: r.peer })
+    const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
+    let started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
+    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (id === 'gsCrag' ? 7 : 5)
+    r.show20 = {
+      id, serial, fx, posing: false,
+      covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),
+      read(phase, value, stamp) {
+        if (cut || stamp - at > time.cast * 1000 + 500) return
+        if (phase === 2 && value === 0) { cut = true; return }
+        if (phase !== 1 || rows || !Array.isArray(value) || !value.length || value.length > 16) return
+        const counts = new Map()
+        let last = Math.floor(time.at * 1000) - 2
+        for (const q of value) {
+          if (!Array.isArray(q) || q.length !== 4) return
+          const [n, gen, grade, ms] = q
+          if (!uint(n, 199) || !uint(gen, 1e9) || !uint(grade, 3) || !uint(ms, time.cast * 1000 + 120) || ms < last) return
+          counts.set(n, (counts.get(n) || 0) + 1)
+          if (counts.get(n) > S.n) return
+          last = ms
+        }
+        rows = value
+      },
+      pose(rt) {
+        const t = (rt - at) / 1000
+        this.released = false
+        if (cut || t > time.cast + 1.6 || r.armIn !== S.wp || r.anim.n === 'Death_A') return false
+        if (t < 0) return true
+        c.t = t
+        if (!started) {
+          if (t >= time.cast) return false
+          started = this.posing = true
+          r.cur?.fadeOut(.05)
+          act.reset().setLoop(T.LoopOnce, 1).fadeIn(.05).play()
+          act.timeScale = 0
+          r.cur = act
+          fx.cue('start', c, null, r.g.position, r.f)
+        }
+        if (this.posing) {
+          act.time = Math.min(clip.duration, t / time.k)
+          while (swings < S.n && t >= time.at + time.gap * swings)
+            fx.cue('swing', c, swings++, r.g.position, r.f)
+          if (t >= time.cast) {
+            fx.cue('end', c, null, r.g.position, r.f)
+            c.over = this.released = true
+            this.posing = false
+          }
+        }
+        return true
+      },
+      draw(dt) {
+        if (!started) return
+        const held = []
+        for (let i = 0; i < blades.length; i++) {
+          const o = r.root.getObjectByName(G.gear[i])
+          if (!o) break
+          o.updateWorldMatrix(true, false)
+          const b = blades[i]
+          b.root.set(0, 0, G.root).applyMatrix4(o.matrixWorld)
+          b.tip.set((i ? -1 : 1) * (G.bend || 0), 0, G.tip).applyMatrix4(o.matrixWorld)
+          held.push(b)
+        }
+        while (rows && index < rows.length && c.t >= gap && c.t * 1000 >= rows[index][3]) {
+          const [n, gen, grade] = rows[index++], m = mobs[n]
+          if (m?.net?.gen !== gen || !near(m)) continue
+          fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade)
+          if (id === 'gsSweep') gap = c.t + .03
+        }
+        fx.update(dt, held, r.g.position, r.f)
+      },
+      dispose() {
+        if (r.cur === act) { act.stop(); r.cur = null }
+        fx.dispose()
+      },
+    }
+  }
 }

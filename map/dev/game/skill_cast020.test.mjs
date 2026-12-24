@@ -274,3 +274,45 @@ test('崩山斬：劍刃在命中那一格碰地（差不到一格），入土 5
     for (let n = Math.ceil(hit); n < Math.ceil(hit) + 4; n++) assert.ok(y[n] < -0.05 && y[n] > -0.12, `${sex} 第 ${n} 格劍尖 ${(y[n] * 100).toFixed(1)} 公分`); assert.ok(y[42] > 0.05, '收招要拔起來')
   }
 })
+
+test('雙端演出只傳實播順序，重送、超頻、異常目標與中斷不重播', async () => {
+  const { receiver } = await import('./skill_cast020.mjs')
+  for (const id of ['gsSweep', 'gsCrag', 'twCross']) {
+    const armIn = R.NEW[id].wp, wire = [], local = [], seen = []
+    const mobs = [1, 0, 2].map((n, i) => ({ X: (i-1)*.6, Y: 2, cb: { hp: 1000, st: 'chase', body: .5 }, g: new T.Group(), net: { id: n, gen: 1 } }))
+    const w = world(armIn, {
+      enemies: () => mobs,
+      visual(...a) { wire.push([wire.length+1, 'v20', ...a]); return true },
+      hit(m, d, S, h, later) {
+        const play = () => { local.push(m.net.id); w.C.contact(m, 1) }
+        if (later) later(play); else play()
+      },
+      hitPoint(m) { seen.push(m.net.id); return new T.Vector3(m.X, 1, -m.Y) },
+    })
+    const { root, hero } = skeleton('f')
+    const r = { root, g: hero, mix: new T.AnimationMixer(root), armIn, sex: 'f', x: 0, y: 0, f: 0, anim: {} }
+    const recv = receiver(w.host, data, () => 1000)
+    const send = e => recv(r, e, [...mobs].sort((a,b) => a.net.id-b.net.id))
+    assert.ok(w.C.cast(id)); run(w, 1.2)
+    assert.deepEqual(wire.map(e => e[4]), [0,1],id)
+    assert.equal(local.length, R.NEW[id].n * 3)
+    const [begin, batch] = wire
+    for (const bad of [NaN, -1, 10, 2001, {}, '1000']) send([...begin.slice(0,5), bad])
+    assert.equal(r.show20, undefined)
+    send(begin)
+    const show = r.show20
+    for (const bad of [null, [], Array(17).fill([1,1,1,400]), [[200,1,1,400]], [[1,1,4,400]], [[1,1,1,-1]], [[1,1,1,NaN]]])
+      send([...batch.slice(0,5), bad])
+    send(batch); send(batch); send(begin); send([4,'v20',id,2,0,1000])
+    assert.equal(r.show20, show)
+    let light = false
+    for (let i = 0; i < 100; i++) {
+      assert.ok(show.pose(1000+i*1000/60))
+      r.mix.update(1/60); show.draw(1/60)
+      if (show.posing && r.cur.getClip().name === READY[id].clip && show.fx.live) light = true
+    }
+    assert.ok(light); assert.deepEqual(seen, local)
+    send([5,'v20',id,1,2,0]); assert.equal(show.pose(2700), false)
+    show.dispose(); assert.ok(show.fx.gone)
+  }
+})

@@ -340,6 +340,13 @@ export function createMobSync(room, world) {
   function skill(id, x, y, f, x0, y0) {
     event('s', id, round(x), round(y), round(f), round(x0), round(y0))
   }
+  // 只用既有事件環。第三欄是字串，舊端的野獸編號檢查會略過整筆。
+  function visual(id, serial, phase, value) {
+    if (!globalThis.RC_SK020 || !room.connected() ||
+        !players.some(a => a.remote && Math.hypot(P.X-a.X, P.Y-a.Y) < 80)) return false
+    event('v20', id, serial, phase, value)
+    return true
+  }
   function readEvents(a, list) {
     if (!Array.isArray(list)) return
     const first = a.last === null
@@ -351,6 +358,11 @@ export function createMobSync(room, world) {
       if (!Array.isArray(e) || !valid(e[0], 1e12) || e[0] <= a.last) continue
       a.last = e[0]
       if (first) continue // 新加入時不要把整段歷史再播一遍
+      if (e[1] === 'v20') {
+        if (globalThis.RC_SK020 && Math.hypot(a.X-P.X, a.Y-P.Y) < 80)
+          globalThis.__cast20?.receive?.(globalThis.RCMP?.remotes?.get(a.id), e, mobs)
+        continue
+      }
       if (e[1] === 's') {
         if (typeof e[2] !== 'string' || !e.slice(3, 8).every(coord) || e.length !== 8) continue
         if (Math.hypot(e[3] - P.X, e[4] - P.Y) < 100) {
@@ -788,7 +800,7 @@ export function createMobSync(room, world) {
   }
   return {
     tick,
-    skill,
+    skill, visual,
     shots: fx.shots,
     crane: senba?.submit,
     get host() {

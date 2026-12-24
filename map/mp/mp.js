@@ -903,7 +903,7 @@ function qNext(q, a, rt) {
 }
 function scrub(r, rt) {
   const a = r.anim, act = r.cur;
-  if (!act || !a.at) return;
+  if (!act || !a.at || r.show20?.posing) return;
   if (a.ts !== 0) {
     // 翻滾落地後，若尚未收到收招，分攤最後 200 ms 的動作。收到換招仍在原本的幀切換。
     if (a.once && a.ts > 0 && a.n.startsWith('Dodge_')) {
@@ -993,7 +993,7 @@ function remoteLegs(r, now) {
   act.timeScale = v / (baked ? baked * r.root.scale.y : H.travelRate(n) || H.WALK_RATE);
 }
 function playAnim(r, restart) {
-  if (!r.acts) return;
+  if (!r.acts || r.show20?.posing) return;
   const THREE = H.THREE, A = r.anim;
   const act = r.legsOn && r.acts[A.n + '#U'] || r.acts[A.n] || r.acts.Idle; if (!act) return;
   const dur = act.getClip().duration;
@@ -1075,6 +1075,7 @@ function syncCloak(r) {
 }
 
 function disposeCC(r) {
+  r.show20?.dispose(); r.show20 = null;
   H?.weaponTrial?.drop(r);
   r.ambientActor?.restore(); r.ambientActor = null;
   cosmeticsWear?.clear(r.root);
@@ -1262,6 +1263,12 @@ function tick(dt) {
     const r = RL[ri];
     followMotion(r, now, INTERP_MS, interp); animTick(r, now); remoteLegs(r, now);
     const d = Math.hypot(r.x - P.X, r.y - P.Y), vis = d < FAR;
+    if (r.show20) {
+      const s = r.show20;
+      if (!connected || !window.RC_SK020 || d >= MID || !r.mix || !s.pose(now - INTERP_MS)) {
+        s.dispose(); r.show20 = null; playAnim(r, false);
+      } else if (s.released) playAnim(r, false);
+    }
     if (vis !== r.vis) {
       if (vis && r.cc?.hairObj?.userData.f1) { window.F1.resetSim(r.cc.hairObj); r.skip = 6; }
       r.vis = vis; r.g.visible = vis; r.hiddenAt = now;
@@ -1290,9 +1297,10 @@ function tick(dt) {
       const stop = r.ambientActive && (r.ambientBlocked || !r.ambientActor?.allows(r.anim.n, r.anim.blade) || d >= MID);
       // 拔收武器、出招交接的那一小段更新得密一點，不然遠處看起來手會一格轉四、五十度
       const every = H.weaponTrial?.hot?.(r) ? (d < MID ? 1 : 2) : d < MID ? 3 : 6;
-      if (stop || d < NEAR || ++r.skip >= every) {
+      if (stop || r.show20 || d < NEAR || ++r.skip >= every) {
         r.skip = 0; r.ambientActor?.restore(); H.weaponTrial?.restore(r); r.bladeRig?.restore(); r.mix.update(r.acc);
         remoteBlade(r, now);
+        r.show20?.draw(r.acc);
         r.ambientActive = d < MID && !r.ambientBlocked && r.ambientActor?.allows(r.anim.n, r.anim.blade);
         r.ambientAge = Math.max(0, (now - r.ambientAt) / 1000);
         if (d < MID || stop) H.remoteLife?.(r, ambient, d < MID);
