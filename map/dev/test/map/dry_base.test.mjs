@@ -252,3 +252,27 @@ test('西門細節檔版號正確，磚及苔石只覆蓋指定外側',()=>{
   }
  }
 })
+
+test('已鋪設的旱牆每段內外都具備完整磚面，近模拆分不加面',()=>{
+ const files=Function(html.slice(html.indexOf('const dryHD='),html.indexOf('const dryUpdates='))+';return dryHD')()
+ for(const [key,file] of Object.entries(files)){
+  const wall=key.slice(0,-1),group=Number(key.at(-1)),n=dryRuns[wall][group][2]
+  const original=JSON.parse(asset('m/Dry'+wall+'.json'))
+  const doc=JSON.parse(asset('m/Dry'+file+'HD.json'))
+  assert.equal(asset('m/Dry'+file+'HD.bin').length,doc.buffers[0].byteLength)
+  function count(g,name){
+   const p=g.meshes.find(m=>m.name===name).primitives[0]
+   for(const attr of ['NORMAL','POSITION','TEXCOORD_0','COLOR_0'])assert.ok(attr in p.attributes)
+   return g.accessors[p.indices].count/3
+  }
+  const core='Strip'+group+'L0'
+  let faces=count(doc,core)
+  for(let i=0;i<2*n;i++){
+   if(file==='South1'&&i===2){assert.ok(!doc.meshes.some(m=>m.name==='Detail2'));continue}
+   const low=count(doc,'Base'+i)
+   faces+=low
+   assert.ok(count(doc,'Detail'+i)>low)
+  }
+  assert.equal(faces,count(original,core))
+ }
+})

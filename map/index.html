@@ -8407,7 +8407,7 @@ function dryFoot(X,Y,length,wet){
  }
 }
 // 旱側近景共用唯一圖集，按牆面延後載入。缺任一段時保留整面原近模。
-const dryHD={West0:'West',West1:'West1'};
+const dryHD={West0:'West',West1:'West1',South0:'South',South1:'South1'};
 const dryUpdates=[];
 let dryAtlas,detailFaces=0;
 function stoneAtlas(){
@@ -8441,6 +8441,7 @@ function dryDetail(near,file,[x,y,n,length],vertical,group){
    core=geometry('Strip'+group+'L0');
    tex.encoding=near.material.map.encoding;
    const ready=Array.from({length:2*n},(_,i)=>{
+    if(file==='South1'&&i===2)return null; // 此處內坡高於牆基，原模型無磚面
     const base=new THREE.Mesh(geometry('Base'+i),near.material);
     const mat=near.material.clone();
     mat.map=tex;mat.normalMap=normal;mat.normalScale.set(.72,.72);
@@ -8451,7 +8452,7 @@ function dryDetail(near,file,[x,y,n,length],vertical,group){
     base.visible=detail.visible=false;
     base.castShadow=base.receiveShadow=detail.receiveShadow=true;
     return {base,detail,faces:detail.geometry.index.count/3,side:i<n?-1:1,along:(i%n-(n-1)/2)*length}
-   });
+   }).filter(Boolean);
    for(const {base,detail} of ready)near.add(base,detail);
    parts=ready;last=performance.now()
   }catch(e){retry=performance.now()+30000;console.warn('保留原石基',file,e.message)}
@@ -11558,7 +11559,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=9153d848b2')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=8d87ad2001')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress

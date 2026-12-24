@@ -122,6 +122,7 @@ for group,(first,end) in enumerate(groups[side]):
                     brick(a,b,top,s,rng.randrange(1<<30),(j*5+row*7+first+3*s)%16)
         name='Strip%dL%d'%(group,lod)
         if part is not None:
+            if not selected[part]:continue  # 整段高於牆腳的土坡沒有外露磚面
             n=len(run)
             sign=-1 if part<n else 1
             if lod==0:
