@@ -1,10 +1,10 @@
 // 細點碰撞：從走得到的位置往十六向走，身體（膝上到頭頂）陷進三角面 7.8 公分以上，就在最近的那一點放一個細點（中心 29 公分內擋住，兩點之間隔二十公分也漏不進去），馬上生效再繼續走。
 // 擺在地面上、沒有前後傾斜的模型存模型座標，全圖同款共用；其他存地圖座標。
-// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 index.html 的 PIN）
+// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--slide] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 index.html 的 PIN）
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { open, collect, Near, MAP } from './solid.mjs'
-import { reach, steep } from './reach.mjs'
+import { reach, steep, put, settle } from './reach.mjs'
 import { sweep, KNEE } from './measure.mjs'
 
 const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? undefined : process.argv[i + 1] }, HEAD = 'const PIN=', file = path.join(MAP, 'index.html')
@@ -33,7 +33,15 @@ export function touch(near, x, y, h, R = .4, lo = KNEE, hi = 1.7) {
   return best
 }
 
-const w = await open(), LIM = w.PINR; w.WALKERS.length = 0
+// 照遊戲的走法（貼著滑、每步 8.4 公分）再走一輪：沿崖邊、欄杆滑過去才到得了的位置，直線走量不到
+function glide(w, near, n, hit) {
+  const [x, y, h, s] = n, P = w.P, J = w.jam; if (near.dist(x, y, h, 1.2, -1.2, 2.5) >= 1.2) return
+  for (let i = 0; i < 16; i++) {
+    const a = (i + .5) * Math.PI / 8, u = Math.cos(a) * .084, v = Math.sin(a) * .084; put(w, x, y, h, s & 1); J.t = J.glide = 0; J.side = 1
+    for (let k = 0; k < 11; k++) { const H = P.y, X = P.X, Y = P.Y; w.walkSlide(u, v, 1 / 60); settle(w, H); if (Math.hypot(P.X - X, P.Y - Y) < .004) break; if (near.dist(P.X, P.Y, P.y, .3, KNEE, 1.7) < .272) hit.into(P.X, P.Y, P.y) }
+  }
+}
+const w = await open(), walkBy = process.argv.includes('--slide') ? glide : (w, near, n, hit) => sweep(w, near, n, hit), LIM = w.PINR; w.WALKERS.length = 0
 // 沒有存細點、又直立擺著的模型，才能全圖共用一份
 const byAsset = {}, flat = f => Math.abs(f.root.rotation.z) < 1e-6 && Math.abs(f.root.rotation.x) < 1e-6 && Math.abs(f.root.position.x + 600 - f.X) < .01 && Math.abs(550 - f.root.position.z - f.Y) < .01
 for (const f of w.FOOT) if (f.asset && f.root) (byAsset[f.asset] ??= []).push(f)
@@ -57,7 +65,7 @@ for (let y0 = box[1]; y0 < box[3]; y0 += tile) for (let x0 = box[0]; x0 < box[2]
     for (const i of todo) {
       const n = nodes.subarray(i, i + 4); if (w.blocked(n[0], n[1], n[2], true)) continue
       from = steep(w, n[0], n[1], n[2], n[3] & 1)
-      sweep(w, near, n, { gap() {}, into(x, y, h) {
+      walkBy(w, near, n, { gap() {}, into(x, y, h) {
         if (w.pinHit(x, y, h) > 0 || from && steep(w, x, y, h, w.P.swim)) return   // 正在陡坡上往下滑的不管
         const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return
         put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++
