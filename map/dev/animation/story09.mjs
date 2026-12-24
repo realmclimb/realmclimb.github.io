@@ -291,5 +291,19 @@ export function rescue09(T, pin, ground, bort, root) {
       dz = 2.9 - 3.6 * ease(0.24, 0.86, u)
     return view([x + dx, Math.max(y + 1.08, G(x + dx, z + dz) + 0.94), z + dz], [x, y + 0.8, z])
   }
-  return { pose, camera, grips, end, b, h, stage, G, map, world, path, trapped, choice, fall, surge, restore, dispose }
+  // 高地收鏡：繞主角回到操作鏡頭。直接在前後機位間插值會穿過兩人的頭。
+  function handoff(cam, eye, at, player, k) {
+    const center = V(player.X - 600, player.y + 0.87, 550 - player.Y)
+    const a = cam.position.clone().sub(center),
+      b = eye.clone().sub(center)
+    const aim = cam.getWorldDirection(V()).multiplyScalar(a.length()).add(cam.position).lerp(at, k)
+    const angle = Math.atan2(a.x, a.z)
+    const turn = Math.atan2(b.x * a.z - b.z * a.x, a.x * b.x + a.z * b.z)
+    const theta = angle + k * turn,
+      radius = mix(Math.hypot(a.x, a.z), Math.hypot(b.x, b.z), k)
+    const p = cam.position.set(radius * Math.sin(theta), mix(a.y, b.y, k) + 2 * k * (1 - k), radius * Math.cos(theta)).add(center)
+    p.y = Math.max(p.y, ground(p.x + 600, 550 - p.z) + 0.7)
+    cam.lookAt(aim)
+  }
+  return { pose, handoff, camera, grips, end, b, h, stage, G, map, world, path, trapped, choice, fall, surge, restore, dispose }
 }
