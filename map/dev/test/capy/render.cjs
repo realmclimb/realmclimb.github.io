@@ -1,0 +1,213 @@
+// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄
+// 只讀本地四個模型；逐格手動步進，截取與繪製在同一輪完成。
+const { chromium } = require('playwright'),
+  fs = require('node:fs'),
+  path = require('node:path')
+const { spawn } = require('node:child_process')
+const dir = path.resolve(process.argv[2]),
+  root = path.resolve(__dirname, '../../..')
+const three = path.dirname(require.resolve('three/package.json'))
+async function main() {
+  const browser = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' })
+  try {
+    const p = await browser.newPage(),
+      errors = []
+    p.on('console', (m) => {
+      if (m.type() === 'error') errors.push(m.text())
+    })
+    await p.route('**/*', (r) => {
+      const a = new URL(r.request().url()).pathname
+      if (a === '/')
+        return r.fulfill({ contentType: 'text/html', body: '<!doctype html><meta charset="utf-8">' })
+      const file = a.startsWith('/three/') ? three + a.slice(6) : root + a
+      if (a === '/dev/render/look.mjs')
+        return r.fulfill({
+          contentType: 'text/javascript',
+          body: fs.readFileSync(file, 'utf8') + '\nexport {compile,finish}',
+        })
+      return r.fulfill({ path: file })
+    })
+    await p.goto('http://localhost/')
+    for (const url of [
+      '/three/build/three.min.js',
+      '/three/examples/js/loaders/GLTFLoader.js',
+      '/cc/meshopt_decoder.js',
+    ])
+      await p.addScriptTag({ url })
+    await p.evaluate(async () => {
+      const T = THREE,
+        { crocMotion } = await import('/dev/game/croc_motion.mjs')
+
+      const { compile, finish } = await import('/dev/render/look.mjs')
+      const renderer = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
+      renderer.outputEncoding = T.sRGBEncoding
+      renderer.toneMapping = T.ACESFilmicToneMapping
+      renderer.toneMappingExposure = 0.93
+      renderer.shadowMap.enabled = true
+      renderer.shadowMap.type = T.PCFSoftShadowMap
+      const scene = new T.Scene(),
+        cam = new T.PerspectiveCamera(32, 16 / 9, 0.02, 100)
+      const sun = new T.DirectionalLight(),
+        sky = new T.HemisphereLight()
+      scene.add(sun, sky, sun.target)
+      sun.castShadow = true
+      sun.shadow.mapSize.set(1024, 1024)
+      Object.assign(sun.shadow.camera, { left: -6, right: 6, bottom: -6, top: 6, near: 0.1, far: 36 })
+      sun.shadow.normalBias = 0.009
+      scene.fog = new T.FogExp2(0x989faa, 0.0028)
+      const ground = new T.PlaneGeometry(60, 60, 45, 240),
+        rgb = []
+      for (let i = 0; i < ground.attributes.position.count; i++) {
+        const v = 0.76 + 0.08 * Math.sin(73 * i) + 0.06 * Math.cos(49 * i)
+        rgb.push(0.24 * v, 0.209 * v, 0.145 * v)
+      }
+      ground.setAttribute('color', new T.Float32BufferAttribute(rgb, 3))
+      const land = new T.Mesh(ground, new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 }))
+      land.rotation.x = -Math.PI / 2
+      land.receiveShadow = true
+      scene.add(land)
+      const pool = new T.Mesh(
+        new T.PlaneGeometry(80, 80),
+        new T.MeshPhongMaterial({ color: 0x246568, transparent: true, opacity: 0.67, depthWrite: false }),
+      )
+      pool.rotation.x = -Math.PI / 2
+      scene.add(pool)
+      const loader = new T.GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+      const animals = {}
+      for (const [id, len] of [
+        ['croc', 3.4],
+        ['wolf', 2.87],
+        ['boar', 2.55],
+        ['capy', 1.15],
+      ]) {
+        const model = (await loader.loadAsync('/g/' + id + '.json')).scene
+        const data = await fetch('/c/' + id + '.json').then((r) => r.json())
+        const g = (animals[id] = new T.Group()),
+          bb = new T.Box3().setFromObject(model)
+        g.scale.setScalar(len / (bb.max.z - bb.min.z))
+        model.position.y = -bb.min.y
+        g.add(model)
+        scene.add(g)
+        if (id === 'croc') {
+          const clips = Object.fromEntries(
+            Object.entries(data).map(([k, v]) => [k, T.AnimationClip.parse(v)]),
+          )
+          crocMotion(T, g, clips).update(1 / 60, () => 0, -1)
+        } else {
+          const mix = new T.AnimationMixer(model)
+          mix.clipAction(T.AnimationClip.parse(data[id + '_idle'])).play()
+          mix.update(0.4)
+        }
+        g.traverse((o) => {
+          if (!o.isSkinnedMesh) return
+          o.castShadow = o.receiveShadow = true
+          o.frustumCulled = false
+          const m = o.material
+          for (const tex of [m.map, m.normalMap]) if (tex) tex.anisotropy = 8
+          m.onBeforeCompile = (sh) => {
+            compile(T, m, sh, false, {}, null)
+            finish(sh, m, {}, 2, 'c', {}, null, sun, 'figure')
+          }
+        })
+      }
+      const { croc, wolf, boar, capy } = animals
+      const canvas = document.createElement('canvas'),
+        ctx = canvas.getContext('2d')
+      window.draw = ({
+        t,
+        dt = 1 / 60,
+        z = 0,
+        yaw = 0,
+        water = 0,
+        action = '',
+        night = false,
+        group = false,
+        d = 3.7,
+        w = 960,
+        az = 1.18,
+        el = 0.31,
+        label = '',
+        target = 0.12,
+        render = true,
+      }) => {
+        wolf.visible = boar.visible = croc.visible = group
+        capy.position.set(0, 0, z)
+        capy.rotation.y = yaw
+        if (!render) return
+        const y = capy.position.y,
+          f = z + target
+        pool.visible = false
+        if (group) {
+          wolf.position.set(-0.3, 0, 4.35)
+          boar.position.set(-0.25, 0, 1.65)
+          capy.position.z = -0.5
+          croc.position.set(-0.15, 0, -3.15)
+          wolf.rotation.y = boar.rotation.y = croc.rotation.y = 0.22
+        }
+        sun.position.set(4, 7, f + 4)
+        sun.target.position.z = f
+        sky.color.setHex(night ? 0x8095ca : 0xbfdcff)
+        sky.groundColor.setHex(night ? 0x413d4c : 0x997961)
+        sky.intensity = night ? 0.32 : 0.588
+        sun.color.setHex(night ? 0x7da8ff : 0xffefdb)
+        sun.intensity = night ? 0.44 : 1.08 * 1.17
+        scene.background = new T.Color(night ? 0x0d1728 : 0x91b6c2)
+        if (canvas.width !== w) {
+          canvas.width = w
+          canvas.height = (w * 9) / 16
+          renderer.setSize(w, canvas.height)
+        }
+        const aim = y + (group ? 0.46 : 0.37)
+        cam.position.set(
+          d * Math.sin(az) * Math.cos(el),
+          aim + d * Math.sin(el),
+          f + d * Math.cos(az) * Math.cos(el),
+        )
+        cam.lookAt(0, aim, f)
+        renderer.render(scene, cam)
+        ctx.drawImage(renderer.domElement, 0, 0)
+        ctx.fillStyle = '#0e1b20db'
+        ctx.fillRect(0, 0, w, 44)
+        ctx.fillStyle = '#eff7ed'
+        ctx.font = 'bold 20px "Noto Sans CJK TC"'
+        ctx.fillText(label, 20, 29)
+        return canvas.toDataURL('image/jpeg', 0.94).split(',')[1]
+      }
+    })
+    const frame = async (data) => {
+      const s = await p.evaluate((o) => draw(o), data)
+      if (errors.length) throw Error(errors.join('\n').slice(0, 1400))
+      if (s) return Buffer.from(s, 'base64')
+    }
+    const save = async (name, data) => fs.writeFileSync(path.join(dir, name + '.jpg'), await frame(data))
+    for (const night of [false, true]) {
+      for (const [i, d] of [24, 16, 11.5].entries())
+        await save('group' + (+night * 3 + i), {
+          night,
+          group: true,
+          d,
+          w: 1440,
+          az: 1.55,
+          el: 0.21,
+          target: 0.45,
+          label: (night ? '夜間' : '日間') + '    ' + d + ' m     灰狼  ／  野豬  ／  潮背水豚  ／  普通鱷魚',
+        })
+      for (const [i, az] of [1.56, 0.67, 2.44].entries())
+        await save('model' + (+night * 3 + i), {
+          night,
+          d: i === 1 ? 1.42 : 1.8,
+          w: 1200,
+          az,
+          el: 0.19,
+          target: i === 1 ? 0.32 : 0,
+          label: (night ? '夜間' : '日間') + '    潮背水豚    1.15 m',
+        })
+    }
+  } finally {
+    await browser.close()
+  }
+}
+main().catch((e) => {
+  console.error(e)
+  process.exitCode = 1
+})
