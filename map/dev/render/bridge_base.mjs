@@ -1,3 +1,4 @@
+import {trestleStream} from './trestle.mjs'
 import {skyline,streamBanks} from './abut_stream.mjs'
 // 橋底：石砌橋台＋木排架。外形照製作人的設定圖，每一座依當地地形和橋寬砌出來。
 // 石面的顏色、法線、起伏都由設定圖量出（dev/tools/bridge_base），真的起伏，不是一張平的貼圖。
@@ -368,7 +369,12 @@ export function assemble(plan, bump, { ground, wet, fine, landing = null }) {
   }
   for (const e of plan.ramps) if (!landing?.has(e)) rampway(stone, bump, { ...e, ground, step })
   for (const e of plan.climbs || []) climb(timber, stone, { ...e, ground, fine, seed: plan.seed })
-  plan.piers.forEach((p, i) => trestle(timber, stone, { ...p, ground, wet, fine, seed: plan.seed + i * 3.3 }))
+  plan.piers.forEach((p,i)=>{
+    const start=timber.idx.length
+    trestle(timber,stone,{...p,ground,wet,fine,seed:plan.seed+i*3.3})
+    if(fine&&p.at[0]===635.125&&p.at[1]===262&&p.half===3.6)
+      timber.sample=[start,timber.idx.length-start]
+  })
   return { stone, timber }
 }
 
@@ -500,12 +506,29 @@ export async function createBridgeBases(T, scene, plans, { ground, wet, material
           resources.push(geo)
           geo.setAttribute('position', new T.BufferAttribute(pos, 3))
           geo.setAttribute('uv', new T.BufferAttribute(new Float32Array(shape.uv), 2))
+          if(shape.sample&&list.bankStream){
+            // Keep the fallback at the tail so one draw range can hide it.
+            const indices=shape.idx.splice(...shape.sample)
+            shape.keep=shape.idx.length
+            shape.idx.push(...indices)
+          }
           geo.setIndex(shape.n > 65535 ? new T.BufferAttribute(new Uint32Array(shape.idx), 1) : new T.BufferAttribute(new Uint16Array(shape.idx), 1))
           geo.computeVertexNormals()
           geo.computeBoundingSphere()
           const mesh = new T.Mesh(geo, m)
           mesh.castShadow = mesh.receiveShadow = true
           g.add(mesh)
+          if(shape.keep!==undefined){
+            const mat=material({map:tc,normalMap:tn})
+            resources.push(mat)
+            const stream=trestleStream(T,renderer,g,geo,shape.keep,mat,lod.position)
+            const banks=list.bankStream,step=banks.tick
+            banks.trestle=stream.stats
+            banks.tick=eye=>{
+              step(eye)
+              stream.tick(eye,262144-banks.stats.last)
+            }
+          }
         }
         lod.addLevel(g, fine ? 0 : plan.reach + reachByTier.high)
         await new Promise((r) => setTimeout(r, 0)) // 一座一座蓋，不讓畫面停住
