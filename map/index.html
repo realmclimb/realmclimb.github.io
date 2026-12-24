@@ -9082,11 +9082,11 @@ const FREE={on:false,yaw:0,pitch:0};let PARTY=null;window.__free=FREE;
 // 12-17 製作人：滾輪縮小太誇張（能把整個第一層納入畫面）→ 試玩版最遠 16 m（製作人附圖：西門橋頭，角色約佔畫面高 1/10）；開發模式與俯瞰鍵不限
 const CAM_MAX=16;
 // 桌面武器試用。一般入口不載入模組、試用模型或試用介面。
-// 換手用的武器先傳貼圖、先編著色器。借用現場的燈與霧，著色器才會是實際畫的那一支
+// 換手用的武器先傳貼圖、先編著色器。畫面方案會改著色器，所以交給 look.mjs 編，才會是實際畫的那一支
 function weaponPolish(o){
  if(o.isTexture){art?.warmTexture?.(o);renderer.initTexture(o);return}
- const s=new THREE.Scene();s.fog=scene.fog;s.environment=scene.environment;for(const l of scene.children)if(l.isLight&&l.visible)s.children.push(l);
- s.children.push(o);renderer.compile(s,camera)
+ const a=[];o.traverse(m=>{if(m.isMesh)a.push(m)})
+ if(art?.warm)art.warm(camera,a)
 }
 let weaponTrial=null,life=null,trialPre='',trialHand='sw';
 function actorLife(root){

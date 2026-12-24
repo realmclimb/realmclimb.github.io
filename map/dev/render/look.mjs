@@ -452,8 +452,9 @@ export function createLook(
   }
   // r128 compile 會遍歷隱藏物件。只取常用材質的代表與目前光源，
   // 暫借參考，不改 parent。使用和實繪相同的 hook 與程式快取鍵。
-  function warm(camera) {
-    if (mode === 'A') return
+  // only：只編這幾個網格（還沒放進場景的，例如背包裡的另一把武器）
+  function warm(camera, only) {
+    if (mode === 'A' && !only) return
     const stage = new T.Scene(), hooks = new Map(), kinds = new Set()
     stage.fog = scene.fog
     stage.environment = scene.environment
@@ -461,7 +462,7 @@ export function createLook(
       scene.traverseVisible(o => {
         if (o.isLight) { stage.children.push(o); return }
         const m = o.material
-        if (!o.isMesh || o.children.length || !m?.toneMapped || m.isShaderMaterial || m.isRawShaderMaterial || hooks.has(m)) return
+        if (only || !o.isMesh || o.children.length || !m?.toneMapped || m.isShaderMaterial || m.isRawShaderMaterial || hooks.has(m)) return
         const kind = m.type + (o.isInstancedMesh ? 'i' : o.isSkinnedMesh ? 's' : '') +
           (m.map ? 'm' : '') + (m.normalMap ? 'n' : '') + (m.vertexColors ? 'c' : '')
         if (kinds.has(kind)) return
@@ -472,6 +473,18 @@ export function createLook(
         m.customProgramCacheKey = rec.lookKey
         stage.children.push(o)
       })
+      for (const o of only || []) {
+        const m = o.material
+        if (mode !== 'A' && m.toneMapped && !m.isShaderMaterial && !m.isRawShaderMaterial && !hooks.has(m)) {
+          const rec = mats.get(m) || prepare(m)
+          if (rec) {
+            hooks.set(m, rec)
+            m.onBeforeCompile = rec.apply
+            m.customProgramCacheKey = rec.lookKey
+          }
+        }
+        stage.children.push(o)
+      }
       renderer.compile(stage, camera)
     } finally {
       for (const [m, rec] of hooks) {
