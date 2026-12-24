@@ -504,7 +504,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           done = 0
           if (id === 'pivot' && !soft && calm(old)) fade = 0.16
           if (rush) { chase = false; key = 'dash'; u = Math.min(1, (u * span) / DASH) } // 切入那一格就要走，停一格的話下一格會一次走兩步
-          else way = survey(key, u + (id === 'pivot' ? 0.1 : calm(id) ? 0 : ((pace * fade) / span)), fade)
+          else way = survey(key, u + (id === 'pivot' ? (soft ? 0.4 : 0.1) : calm(id) ? 0 : ((pace * fade) / span)), fade)
         }
         else if (touch && /Dodge/.test(old) && calm(id)) fade = 0.3 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
