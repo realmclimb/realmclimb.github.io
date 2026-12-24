@@ -537,7 +537,7 @@ async function talus(T,scene,camera,load,wall){
   const groups=await Promise.all([1,2,3].map(async rk=>{
     const pair=await Promise.all(['','f'].map(suffix=>load('RK'+rk+suffix)))
     const src=pair[0].m
-    const mat=new T.MeshPhongMaterial({map:src.map,normalMap:src.normalMap,specular:0,shininess:0,color:0xc5a694})
+    const mat=new T.MeshPhongMaterial({map:src.map,normalMap:src.normalMap,specular:0,shininess:0,color:0xffdccb})
     const items=slots.filter(s=>s.rk===rk)
     return pair.map(({g})=>{
       g.computeBoundingBox()
