@@ -21,7 +21,7 @@ export const SITES = {
 SITES.VALF = { box: [824, 962, 878, 1025], keep: [836, 973, 866, 1014], key: k => /界門谷岩壁|惠斯崖|谷口散石/.test(k), opt: { slab: true, tol: .13 }, plug: 1 }
 const inKeep = (S, q) => q.x > S.keep[0] && q.x < S.keep[2] && q.y > S.keep[1] && q.y < S.keep[3]
 // 岩殼後面的空洞，放在崖面盒子之後做；四塊分開量才不會吃光記憶體
-for (const [n, b] of Object.entries({ CLA: [262, 820, 520, 975], CLB: [520, 820, 780, 975], CLC: [780, 900, 940, 1099], CLD: [940, 900, 1092, 1099] })) SITES[n] = { box: b, key: k => /界門谷岩壁|惠斯崖|谷口散石/.test(k), hollow: 1 }
+for (const [n, b] of Object.entries({ CLA: [262, 820, 520, 975], CLB: [520, 820, 765, 975], CLC: [765, 900, 940, 1099], CLD: [940, 900, 1092, 1099] })) SITES[n] = { box: b, key: k => /界門谷岩壁|惠斯崖|谷口散石/.test(k), hollow: 1, ray: n < 'CLC' }   // 界門谷兩側都是岩壁，看下坡方向會把對面的牆當成殼，封住山徑
 // 巨倒木：a 同 index.html 的 LOGS。站在樹幹上的人不能被側面的盒子擋住，頂面壓在走面下
 const log = (g, y0, y1) => {
   const c = Math.cos(g.a), s = Math.sin(g.a), top = (x, y) => g.h + g.k * Math.max(-20.2, Math.min(20.2, (x - g.x) * c + (y - g.y) * s))
@@ -46,7 +46,7 @@ export async function make(w, name, all) {
   if (S.hollow) {
     const soup = await collect(w, { box: [B[0] - 3, B[1] - 3, B[2] + 3, B[3] + 3], only: S.key }), near = new Near(soup), list = [], a = inside(all, B), seeds = []
     for (let i = 0; i < a.length; i += 4) seeds.push([a[i], a[i + 1], a[i + 2], a[i + 3] & 1])
-    for (let i = 0; i < 6; i++) { const r = hollow(w, near, reach(w, { seeds, box: B }), B); console.log('  石頭裡的位置', r.n, '補', r.list.length); if (!r.n) break; for (const q of r.list) insert(w, q.x, q.y, 0, q.hl, q.hw, q.top, q.bot).site = name; list.push(...r.list) }
+    for (let i = 0; i < 6; i++) { const r = hollow(w, near, reach(w, { seeds, box: B }), B, { shell: S.ray }); console.log('  石頭裡的位置', r.n, '補', r.list.length); if (!r.n) break; for (const q of r.list) insert(w, q.x, q.y, 0, q.hl, q.hw, q.top, q.bot).site = name; list.push(...r.list) }
     const edge = rims(w, near, reach(w, { seeds, box: B })); console.log('  崖頂邊緣補', edge.length); list.push(...edge)
     return { list, near, soup }
   }

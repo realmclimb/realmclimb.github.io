@@ -180,7 +180,7 @@ export function plugs(w, out, box) {
 
 // 岩殼後面的空洞：從崖頂滑下來會掉進去，人就站在石頭裡。身體陷進石頭的、和外面連不通的位置全部填實，
 // 崖頂邊緣自然就走不下去；沒有岩塊的土坡照樣滑得下來。回傳補的盒子和這一輪填了幾格
-export function hollow(w, near, nodes, box, { deep = .08, knee = .62, wide = .9, lane = 1.5, ray = +(process.env.RAY || 2.5) } = {}) {
+export function hollow(w, near, nodes, box, { deep = .08, knee = .62, wide = .9, shell = true, lane = 1.5, ray = +(process.env.RAY || 2.5) } = {}) {
   const S = .5, n = nodes.length / 4, at = new Map(), k = (x, y) => Math.round(x / S) * 1e4 + Math.round(y / S), good = new Uint8Array(n), seen = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
     const x = nodes[i * 4], y = nodes[i * 4 + 1], h = nodes[i * 4 + 2], q = k(x, y), m = at.get(q), r = w.slopeAt(x, y) > 1.15 ? lane : wide, d = near.dist(x, y, h, r, knee); if (m) m.push(i); else at.set(q, [i])
@@ -192,7 +192,7 @@ export function hollow(w, near, nodes, box, { deep = .08, knee = .62, wide = .9,
   while (Q.length) for (const j of beside(Q.pop())) if (good[j] === 2 && !seen[j]) { seen[j] = 1; Q.push(j) }
   for (let r = 0; r < Math.ceil(lane / S); r++) { Q = []; for (let i = 0; i < n; i++) if (seen[i]) for (const j of beside(i)) if (good[j] && !seen[j]) Q.push(j); for (const j of Q) seen[j] = 1 }
   // 夾層也有寬到兩公尺的：往下坡方向八公尺內（陡坡上兩公尺半）還有岩面擋在身前，就是在殼的後面
-  for (let i = 0; i < n; i++) if (seen[i]) {
+  if (shell) for (let i = 0; i < n; i++) if (seen[i]) {
     const x = nodes[i * 4], y = nodes[i * 4 + 1], h = nodes[i * 4 + 2], e = 6, gx = w.gridH(x - e, y) - w.gridH(x + e, y), gy = w.gridH(x, y - e) - w.gridH(x, y + e), g = Math.hypot(gx, gy)
     if (g < e || w.gridH(x - gx / g * e, y - gy / g * e) < h + 3) continue   // 不在崖邊；背後沒有山坡的是崖頂平臺，前面有岩石也照樣站
     for (let t = .4, far = w.slopeAt(x, y) > 1.15 ? ray : 8; t <= far; t += .4) if (near.dist(x + gx / g * t, y + gy / g * t, h, .3, .4, 1.6) < .2) { seen[i] = 0; break }
