@@ -41,14 +41,17 @@ function glide(w, near, n, hit) {
     for (let k = 0; k < 11; k++) { const H = P.y, X = P.X, Y = P.Y; w.walkSlide(u, v, 1 / 60); settle(w, H); if (Math.hypot(P.X - X, P.Y - Y) < .004) break; if (near.dist(P.X, P.Y, P.y, .3, KNEE, 1.7) < .272) hit.into(P.X, P.Y, P.y) }
   }
 }
-// 每 10 公分一格、八方向，把靠近模型的地方全部鋪滿。陡坡只往下鋪半公尺：再下去是滑落途中
+// 每 10 公分一格、八方向，把靠近模型的地方全部鋪滿。陡坡往下鋪 --deep 格（預設半公尺）；崖壁一帶用 30，人從崖緣多踏一步就會掉進岩石裡
+const EARLY = +arg('early') || 0, DEEP = +arg('deep') || 5, CELL = +arg('cell') || .1   // 崖緣一步會掉好幾公尺，用 --cell .05
 function flood(w, near, start, hit) {
-  const seen = new Set(), Q = [], P = w.P, key = (x, y, h) => (Math.round(x * 10) * 12000 + Math.round(y * 10)) * 1000 + Math.round((h + 20) * 3)
+  const seen = new Set(), Q = [], P = w.P, key = (x, y, h) => (Math.round(x / CELL) * 24000 + Math.round(y / CELL)) * 1000 + Math.round((h + 20) * 3)
   const add = (x, y, h, s, slip) => { const k = key(x, y, h); if (seen.has(k)) return; seen.add(k); if (near.dist(x, y, h, .9, -.6, 2.3) < .9) Q.push(x, y, h, s, slip) }
   for (const n of start) if (!steep(w, n[0], n[1], n[2], n[3] & 1)) add(n[0], n[1], n[2], n[3] & 1, 0)
   for (let q = 0; q < Q.length; q += 5) for (let i = 0; i < 8; i++) {
-    put(w, Q[q], Q[q + 1], Q[q + 2], Q[q + 3]); const d = i & 1 ? .1 * Math.SQRT2 : .1; if (!go(w, Math.cos(i * Math.PI / 4) * d, Math.sin(i * Math.PI / 4) * d)) continue
-    const x = P.X, y = P.Y, h = P.y, sw = P.swim, slip = steep(w, x, y, h, sw) ? Q[q + 4] + 1 : 0; if (slip > 5) continue
+    put(w, Q[q], Q[q + 1], Q[q + 2], Q[q + 3]); const d = i & 1 ? CELL * Math.SQRT2 : CELL; if (!go(w, Math.cos(i * Math.PI / 4) * d, Math.sin(i * Math.PI / 4) * d)) continue
+    const x = P.X, y = P.Y, h = P.y, sw = P.swim, slip = steep(w, x, y, h, sw) ? Q[q + 4] + 1 : 0; if (slip > DEEP) continue
+    // 岩頂快到膝上就先放點，不然剛好跨過 62 公分那條線的窄縫會漏掉
+    if (EARLY && near.dist(x, y, h, .3, EARLY, 1.7) < .272) hit.early(x, y, h)
     if (near.dist(x, y, h, .3, KNEE, 1.7) < .272) { hit.into(x, y, h); continue }
     add(x, y, h, sw ? 1 : 0, slip)
   }
@@ -71,10 +74,10 @@ for (let y0 = box[1]; y0 < box[3]; y0 += tile) for (let x0 = box[0]; x0 < box[2]
   const x1 = Math.min(box[2], x0 + tile), y1 = Math.min(box[3], y0 + tile), mine = []
   for (let i = 0; i < nodes.length; i += 4) if (nodes[i + 3] < 2 && nodes[i] >= x0 && nodes[i] < x1 && nodes[i + 1] >= y0 && nodes[i + 1] < y1) mine.push(i)
   if (!mine.length) continue
-  const soup = await collect(w, { box: [x0 - 6, y0 - 6, x1 + 6, y1 + 6] }), near = new Near(soup); let from = null, miss = 0, todo = mine
+  const soup = await collect(w, { box: [x0 - 6, y0 - 6, x1 + 6, y1 + 6] }), near = new Near(soup); let from = null, miss = 0, todo = mine; const early = new Set()
   for (let round = 0; round < 6; round++) {
     const fresh = []
-    if (process.argv.includes('--flood')) { from = null; flood(w, near, todo.map(i => nodes.subarray(i, i + 4)).filter(n => !w.blocked(n[0], n[1], n[2], true)), { into(x, y, h) { if (w.pinHit(x, y, h) > 0) return; const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return; put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
+    if (process.argv.includes('--flood')) { from = null; flood(w, near, todo.map(i => nodes.subarray(i, i + 4)).filter(n => !w.blocked(n[0], n[1], n[2], true)), { early(x, y, h) { const b = touch(near, x, y, h, LIM, EARLY); if (!b) return; const k = Math.floor(b[1] / .1) + ',' + Math.floor(b[2] / .1) + ',' + Math.floor(b[3] / .1); if (early.has(k)) return; early.add(k); put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]) }, into(x, y, h) { if (w.pinHit(x, y, h) > 0) return; const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return; put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
     else for (const i of todo) {
       const n = nodes.subarray(i, i + 4); if (w.blocked(n[0], n[1], n[2], true)) continue
       from = steep(w, n[0], n[1], n[2], n[3] & 1)

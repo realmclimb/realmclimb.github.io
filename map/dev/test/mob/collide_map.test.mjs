@@ -85,6 +85,18 @@ test('突出的柱子、門框、橫木、崖緣：朝它直走和左右斜走�
   }
   assert.deepEqual(fail, [])
 })
+test('崖緣：每 20 度往外走一圈，不會滑下去陷進岩石', { skip, timeout: 600000 }, async () => {
+  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { settle, put } = await import('../../tools/collide/reach.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, J = w.jam, fail = []; w.WALKERS.length = 0
+  // 崖頂、崖腳一整排，都是 v0.19.2 複審前後陷進去過的位置
+  for (const [x, y] of [[301.5, 894], [303, 894], [327, 899], [328.5, 899], [350.5, 904], [391, 911.5], [397, 911.5], [404.5, 911.5], [409, 911.5], [523, 912], [524.5, 911.5], [606, 910], [684, 921.5], [687, 921.5], [694.5, 924], [705, 926.5], [756.5, 941], [848, 988], [857, 996]]) {
+    const h = w.gridH(x, y), N = new Near(await collect(w, { box: [x - 5, y - 5, x + 5, y + 5] })); assert.ok(!w.blocked(x, y, h, true), `(${x},${y}) 站不住`)
+    for (let a = 0; a < 360; a += 20) {
+      const u = Math.cos(a * Math.PI / 180) * .084, v = Math.sin(a * Math.PI / 180) * .084; put(w, x, y, h, 0); J.t = J.glide = 0; J.side = 1
+      for (let i = 0; i < 32; i++) { const H = P.y; w.walkSlide(u, v, 1 / 60); settle(w, H); const d = .35 - N.dist(P.X, P.Y, P.y, .35, .62, 1.7); if (d > .082) { fail.push(`(${x},${y}) 朝 ${a} 度陷入 ${(d * 100).toFixed(1)} 公分`); break } }
+    }
+  }
+  assert.deepEqual(fail, [])
+})
 test('惠斯崖、界門谷：岩殼後面走不進去，崖頂和崖腳照樣站得住', { skip }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
   for (const [x, y] of [[317, 886], [317, 888], [340, 893], [800, 939], [800, 941]]) assert.ok(w.blocked(x, y, w.gridH(x, y), true), `(${x},${y}) 會站進石頭裡`)
