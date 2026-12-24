@@ -11252,7 +11252,7 @@ function a2Pose(a,b){const A=a2V(a),B=a2V(b);return{p:A,q:a2Orient(B.clone().sub
 const A2PN=['LS1','LS1f','LF1','LF1f','LR1','LR1f'];
 const a2PillarModels=()=>Promise.all(A2PN.map(async n=>{const c=(await mdl(n)).clone(true);c.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true}});return c}));
 function a2PillarSimple(){const H=A2M.L7.h,wood=new THREE.MeshLambertMaterial({color:0x8a4a22}),stone=new THREE.MeshLambertMaterial({color:0x8d857b}),iron=new THREE.MeshLambertMaterial({color:0x3a3634});
- const cyl=(r0,r1,h,y,m)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r0,r1,h,14),m);o.position.y=y;o.castShadow=o.receiveShadow=true;return o},of=(...l)=>{const g=new THREE.Group();g.add(...l);return g};
+ const cyl=(r0,r1,h,y,m)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(r0,r1,h,14),m);o.position.y=y;o.userData.a2own=true;o.castShadow=o.receiveShadow=true;return o},of=(...l)=>{const g=new THREE.Group();g.add(...l);return g};
  return A2PN.map(n=>n[1]==='S'?of(cyl(.5,.56,.68,.34,stone),cyl(.29,.32,H-.68,.68+(H-.68)/2,wood)):n[1]==='F'?of(cyl(.16,.16,H,H/2,wood),cyl(.2,.2,.1,H*.44,iron),cyl(.22,.22,.12,H-.06,iron)):of(cyl(.36,.33,H,H/2,wood)))}
 // 第七盞坡腳的土肩與散石：常駐，原燈、斷座、修好後都在。土肩＝把一小塊地形抬高：同一個地形材質、同一份頂點混色，貼圖照世界座標接續，
 //   所以晴雨、日夜都和周圍坡面同色；抬高量趨近 0 的外圍壓進原坡 3 公分，看不到邊。
@@ -11274,10 +11274,10 @@ function a2Shoulder(){
  const o=new THREE.Mesh(g,terrMat);o.receiveShadow=true;o.name='a2Shoulder';scene.add(o);
  const C=M.SHOULDER_COL;colCircle(C.x,C.y,C.r,base+M.SHOULDER.top);
  // 散石沒載到就只有土肩，外觀照樣完整。顏色乘到和旁邊崖面貼圖的平均色一致（模型原色偏褐、暗三成）
- const list=M.screeAt(sole,base);for(const s of list)colCircle(s.x,s.y,s.s*.85,at(s.x,s.y)+.8);
- Promise.all([0,1,2].map(k=>mdl('RK'+(k+1)))).then(ms=>{for(const s of list){const w=new THREE.Group(),m=ms[s.kind].clone(true),b=new THREE.Box3().setFromObject(m),c=b.getCenter(new THREE.Vector3()),z=b.getSize(new THREE.Vector3());
+ // 一顆一顆載，擺上去才登記碰撞：少了哪一種模型，就只少那幾顆，不留看不見的牆
+ for(const s of M.screeAt(sole,base))mdl('RK'+(s.kind+1)).then(src=>{const w=new THREE.Group(),m=src.clone(true),b=new THREE.Box3().setFromObject(m),c=b.getCenter(new THREE.Vector3()),z=b.getSize(new THREE.Vector3());
   m.position.sub(c);w.add(m);w.scale.setScalar(2*s.s/Math.max(z.x,z.z));w.rotation.y=s.rot;w.position.copy(E(s.x,s.y,s.h));w.name='a2Scree';
-  w.traverse(q=>{if(q.isMesh){q.material=q.material.clone();q.material.color.setRGB(1.34,1.45,1.66);q.castShadow=q.receiveShadow=true}});scene.add(w)}}).catch(e=>console.warn('坡腳散石未載入',e.message))}
+  w.traverse(q=>{if(q.isMesh){q.material=q.material.clone();q.material.color.setRGB(1.34,1.45,1.66);q.castShadow=q.receiveShadow=true}});scene.add(w);colCircle(s.x,s.y,s.s*.85,at(s.x,s.y)+.8)}).catch(e=>console.warn('坡腳散石未載入',s.kind+1,e.message))}
 // 第七盞的纜繩：兩股一轉、股面寬、溝只壓到六成亮，細纖維順著股走，和柱身模型上的繩圈像同一條。n＝沿繩長重複幾次
 let a2RopeTex=null
 function a2RopeMat(n){
@@ -11292,9 +11292,11 @@ function a2RopeMat(n){
  }
  const t=a2RopeTex.clone();t.needsUpdate=true;t.repeat.set(n,1);return new THREE.MeshLambertMaterial({map:t})
 }
+// 收掉自己做的幾何、材質、貼圖（標了 a2own 的）；從模型檔複製來的和別處共用，不能動
+function a2Free(...roots){const all=new Set();for(const r of roots)r.traverse(o=>{if(o.isMesh&&o.userData.a2own){all.add(o.geometry);for(const m of[].concat(o.material)){if(m.map)all.add(m.map);all.add(m)}}});for(const r of all)r.dispose()}
 function a2PillarMake([s0,s1,f0,f1,k0,k1]){const M=A2M,L7=M.L7,i=a2Lamp7(),L=i!=null&&i>=0?ACT1.lamps[i]:null;
  // 簡化外形換成真模型：先收掉舊的
- if(A2P.g){a2Cols(null);for(const o of[A2P.stump,A2P.g,A2P.stake,A2P.rope,A2P.slack,A2P.tie])scene.remove(o)}
+ if(A2P.g){a2Cols(null);const old=[A2P.stump,A2P.g,A2P.stake,A2P.rope,A2P.slack,A2P.tie];scene.remove(...old);a2Free(...old);A2P.warm=A2P.stage=null}
  const base=L?L.ok.base:gridH(...L7.at)-.15,rot=L?L.ok.root.rotation.y:Math.atan2(565-L7.at[0],-(255-L7.at[1]));
  // 近遠兩級共用近景的包圍盒：底部中心（柱身＝斷口端中心）移到原點，再整組縮放
  const fit=(near,far,k)=>{const bb=new THREE.Box3().setFromObject(near),c=bb.getCenter(new THREE.Vector3()),lod=new THREE.LOD();
@@ -11314,7 +11316,7 @@ function a2PillarMake([s0,s1,f0,f1,k0,k1]){const M=A2M,L7=M.L7,i=a2Lamp7(),L=i!=
  // 纜繩（麻繩色圓管）：拉住＝從柱身上段到綁結，微微下垂；倒下＝從綁結鬆垂在地上（每 0.4 m 貼地取一點），繞過斷座接到柱身
  //   股紋、顏色照柱身模型（Meshy）上那圈米白粗繩：股寬、溝淺、暖色
  const mats2=new Map(),rmat=l=>{const n=Math.max(1,Math.round(l/.5));if(!mats2.has(n))mats2.set(n,a2RopeMat(n));return mats2.get(n)};
- const cable=(curve,n,r,k,shut=false)=>{const m=new THREE.Mesh(new THREE.TubeGeometry(curve,n,r,k,shut),rmat(curve.getLength()));m.castShadow=m.receiveShadow=true;return m};
+ const cable=(curve,n,r,k,shut=false)=>{const m=new THREE.Mesh(new THREE.TubeGeometry(curve,n,r,k,shut),rmat(curve.getLength()));m.userData.a2own=true;m.castShadow=m.receiveShadow=true;return m};
  const tube=(pts,n,k=6)=>{const m=cable(new THREE.CatmullRomCurve3(pts),n,.05,k);m.visible=false;scene.add(m);return m};
  const p0=a2V(hd.rope),p1=a2V(pp.knot),mid=p0.clone().lerp(p1,.5);mid.y-=Math.min(.25,p0.distanceTo(p1)*.015);const rope=tube([p0,mid,p1],12);
  const gp=M.slackLine(gridH,M.slackPath(fl,pp.knot),pp.knot).map(a2V),slack=tube(gp,gp.length*2,8);
