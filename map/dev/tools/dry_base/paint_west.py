@@ -28,7 +28,7 @@ def blur(a,k):
     # 多個鄰域的平均高度，保留窄槽與大面凹痕。
     return np.asarray(Image.fromarray(a.astype('f')).resize((W//k,H//k),Image.Resampling.BILINEAR).resize((W,H),Image.Resampling.BILINEAR))
 
-def sculpt():
+def sculpt(k):
     # 淺鑿由寬平面轉成銳邊，避開等距的格子。
     planes=field(128)
     broad=field(64)
@@ -37,7 +37,9 @@ def sculpt():
     height=planes*3+broad*1.42+fleck*.26+tool*.073
     edge=np.minimum(np.minimum(X,W-1-X),np.minimum(Y,H-1-Y))
     edge=np.minimum(edge,(np.minimum(X,W-1-X)+np.minimum(Y,H-1-Y)-110)*.707)
-    edge=edge+8*broad+3*fleck
+    # 上倒角改用低頻筆勢，取消跟著碎鑿痕逐像素起伏的亮絲。
+    upper=clip((167-Y)/55)
+    edge=edge+(8*broad+3*fleck)*(1-upper)+upper*(6*np.sin(.013*X+k)+3*np.cos(.027*X))
     height-=clip((88-edge)/85)**2*36
     # 不連續的斜向鑿路，每道刀口有寬窄變化及打缺的側枝。
     mask=Image.new('L',(W,H))
@@ -64,10 +66,13 @@ def sculpt():
     height-=groove*6.5+blur(gouge,18)*4
     # 用筆觸大小分層鋪色，亮緣由雕刻後的表面轉折決定。
     brush=planes*.024+broad*.024+fleck*.019+tool*.01
+    # 平順法線和明暗烘焙的共同底稿，保留上緣兩側的凹痕。
+    band=upper*clip((49-abs(edge-79))/22)
+    height+=band*(blur(height,11)-height)
     return height,edge,brush
 
 def bake(k):
-    height,edge,brush=sculpt()
+    height,edge,brush=sculpt(k)
     # 每個網格頂點對應一個烘焙像素。使用 Blender 自身計算的面積加權法線。
     mesh=bpy.data.meshes.new('WestSculpt%d'%k)
     mesh.vertices.add(W*H)
@@ -94,11 +99,11 @@ def bake(k):
     value=brush+.035*np.round(brush*11)+.16*day-.44*cavity+.33*rim+.27*bevel-.23*clip((56-edge)/54)
     rgb=(mid*.31+lit*.69)*(1+value[:,:,None])
     rgb+=np.maximum(value,0)[:,:,None]*(lit-dark)*.41
-    # 上緣用一寬一窄兩筆，隨刀口起伏、斷續。輪廓留深色，避免遠看連成白線。
-    lip=edge-76+8*np.sin(X*.008+k)+3*np.cos(X*.033)
-    upper=clip((173-Y)/73)*clip((edge-27)/31)
-    stroke=(.18*clip(1-abs(lip)/38)+.39*clip(1-abs(lip+4)/13))*upper
-    rgb+=stroke[:,:,None]*clip(.87+3*brush+.18*np.sin(X*.017+k))[:,:,None]*[174,145,104]
+    # 連續圓筆隨壓力收放，筆心和兩側共用軸線。筆色強度降三成。
+    width=28+6*np.sin(.014*X+k)+4*np.cos(.024*X-2*k)
+    upper=clip((170-Y)/60)*clip((edge-27)/30)
+    stroke=clip(1-((edge-77)/width)**2)**2*upper
+    rgb+=stroke[:,:,None]*.70*(.43+.045*np.sin(.011*X+k))[:,:,None]*[174,145,104]
     rgb*=1-.26*clip((64-edge)/47)[:,:,None]
     origin=(k%2*W,k//2*H)
     color.paste(Image.fromarray(np.clip(rgb,0,255).astype('uint8')),origin)

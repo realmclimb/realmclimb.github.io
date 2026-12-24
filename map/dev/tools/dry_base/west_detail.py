@@ -92,8 +92,8 @@ def block(index,a,b,top,seed,original_tile,add,face,ground,tint,part):
             contact=min(1,edge/.066)
             shade=tone*light*(.39+.61*contact)
             # 灰縫兩側壓暗，倒角朝上的一筆保留暖亮邊。
-            lip=max(0,1-abs(v-.938)/.047)*min(1,dx/.046)
-            shade+=lip*(.48+.11*sin(29*x))*(1-min(1,loss*12))
+            lip=max(0,1-abs(v-.938)/(.052+.008*sin(8*x)))*min(1,dx/.046)
+            shade+=lip*(.336+.05*sin(8*x))*(1-min(1,loss*12))
             hue=warm+.20*sin(x*6+z*5)
             rgb=tint(x,z,-1,shade)
             gains=(1+.036*hue,1-.018*hue,.985-.041*hue)
