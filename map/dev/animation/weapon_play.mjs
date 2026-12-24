@@ -137,7 +137,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (free && goal !== 'front' && swing(old || '') && spot.node === 'front') pause = goal === 'drag' ? 0.22 : 0.27
     pause = free && goal !== 'front' ? Math.max(0, pause - dt) : 0
     if (spot.node === 'front') entering = goal === 'drag' && old && !/^(up:Idle|draw|pivot)$/.test(old)      // 從戰鬥架勢、收招中起跑，收劍要久一點
-    const quick = swing('up:' + name)
+    const quick = swing('up:' + name) && (!/^(GS|TW)_/.test(name) || Object.hasOwn(ranges, 'up:' + name)) // 技能片段還沒接上資料時照舊
     travel(pause ? 'front' : goal, free ? { pivot: entering ? [1.9, 60] : [3, 16], lift: [2.4, 12], sling: [2.9, 15] } : { pivot: [quick || /Dodge/.test(name) ? 8.5 : 6.5, 560], lift: quick ? [/Slice/.test(name) ? 9 : /JUDGE|REAP|SPIN|JUMP|THRUST/.test(name) ? 5.5 : 7, 200] : [4.5, 60], sling: [9, 600] }, dt)
     // 出招、格擋、翻滾、受擊：不管劍在肩上、右後還是半路上，都從當下的姿勢直接規劃到起手（survey）。以前先沿原路帶回身前再接招，劍會白繞兩三百度，最後三四格硬翻過去。
     // 只有拔收、以及沒有專門擺過的動作，才沿舉劍的路放下
@@ -512,7 +512,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         else if (touch && /Dodge/.test(old) && calm(id)) fade = 0.3 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
         // 雙刀：起手到命中有餘裕的招式多給一點時間，手才不會在兩三格內翻過去。三連擊不變
-        if (twin && p === 1 && old !== 'draw') fade = Math.max(fade, /JUMP$/.test(id) ? 0.26 : /JUDGE|REAP|SPIN|THRUST|TW_/.test(id) ? 0.19 : /HV/.test(id) ? 0.18 : /1H_|KICK|TURN/.test(id) ? 0.15 : /:(Hit|Dodge|Sword_Block)/.test(id) ? 0.13 : 0)
+        if (twin && p === 1 && old !== 'draw') fade = Math.max(fade, /JUMP$/.test(id) ? 0.26 : /JUDGE|REAP|SPIN|THRUST|:TW_/.test(id) ? 0.19 : /HV/.test(id) ? 0.18 : /1H_|KICK|TURN/.test(id) ? 0.15 : /:(Hit|Dodge|Sword_Block)/.test(id) ? 0.13 : 0)
         // 收招後起跑或走開、走跑停互換：不急，刀才不會在五六格內甩過半圈
         if (twin && p === 1 && calm(id) && old !== 'draw') fade = swing(old) ? 0.26 : /Block|Dodge|Hit/.test(old) ? 0.24 : 0.26
         // 劍盾、弓、法杖、雙刀：直接過去最好就照舊（慣性式）；會掃到頭、軀幹或另一隻手臂時才繞路，並多給一點時間
