@@ -23,7 +23,7 @@ const hooks = [
   block('function skillHit(', '// 技能列（畫面下方）'),
   block('function mobStagger(', '\n'),
   block('function cbMob(', 'function mobHits('),
-  block('function cbMobBody(', '\n'),
+  block('function cbMobBody(', '// 12-14 Codex #4'),
   block('function v2Orbs(', '// ---- 〈千羽迴信〉'),
   block('function growKill(', '\n//'),
   block('function mobDie(', '\n'),

@@ -89,7 +89,9 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     cut(fight, 'function packReady(', '// 直線追擊與出招共用'),
     cut(fight, '// 共用 chase 網路狀態', 'function mobHits('),
     separation ? cut(fight,'function heroGapAt(', '// 12-14 Codex #4') +
-      (fight.includes('function beginYield(')?'':'function beginYield(){}') : 'function cbMobBody(m,dt){return cbMob(m,dt)}',
+      (fight.includes('function beginYield(')?'':'function beginYield(){}') :
+      // 真實選招必須經過正式戰鬥時鐘，否則輪攻交棒後 bossGap 不會遞減。
+      real ? cut(fight, 'function cbMobBody(', '// 12-14 Codex #4') : 'function cbMobBody(m,dt){return cbMob(m,dt)}',
     'function roamStep(){return true}function roamClear(){return true}function mobFree(){return true}function mobTurn(m,d){m.head+=d}function mobClipN(){return 0}function mobUnstick(){}function mobHits(m,M){hit({m,M})}function mobCry(){}',
     'function placeTel(){}function lastFoe(){}function goodMove(m,k){return k}function headroom(){return .9}',
     // 12-22 轉身加減速、提前避讓（mobFace、steer）
@@ -97,7 +99,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     real ? cut(fight, 'function tryAimTurn(', '\n// 準備轉身時') + cut(fight, 'const moveOptions=[]', 'function placeTel(') + 'function contactClear(){return true}function chaseClear(){return true}' : 'function chooseMove(m){return m.cb.force?.[0]}function aimMove(){return true}',
     crowd
       ? cut(fight, 'const SEGP=', '// 先測再轉。') + cut(fight, 'function mobTurn(m,delta){', '// 主角身體（半徑') + line(fight, 'function heroGapAt(') + '\n' +
-        cut(fight, 'function bodyFix(m', 'function cbMobBody(') + 'function cbMobBody(m,dt){const r=cbMob(m,dt);if(r)bodyFix(m,dt);else m.bfOk=false;return r}\n' +
+        cut(fight, 'function bodyFix(m', '// 12-14 Codex #4') +
         cut(fight, 'const SEPA=[]', 'function cbUpdate(') + 'function mobFree(x,y,m,h){return !(m&&mobBodyBlock(m,x,y,h===undefined?m.head:h))}'
       : 'function mobSep(){}',
     'function packStep(dt){mobSep();PACK_T-=dt;packPick()}',
