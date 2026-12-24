@@ -6,7 +6,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { open, collect, Near, MAP } from './solid.mjs'
 import { reach } from './reach.mjs'
-import { field, boxes, outside, plugs, prune, without, insert, hollow } from './gen.mjs'
+import { field, boxes, outside, plugs, prune, without, insert, hollow, rims } from './gen.mjs'
 
 // box＝範圍，key＝哪些模型，skip＝這些位置不算（水門走道兩側另有整條直的護欄），slab＝上下可能有另一層人走（盒子只擋自己這一層）
 export const SITES = {
@@ -43,6 +43,7 @@ export async function make(w, name, all) {
     const soup = await collect(w, { box: [B[0] - 3, B[1] - 3, B[2] + 3, B[3] + 3], only: S.key }), near = new Near(soup), list = [], a = inside(all, B), seeds = []
     for (let i = 0; i < a.length; i += 4) seeds.push([a[i], a[i + 1], a[i + 2], a[i + 3] & 1])
     for (let i = 0; i < 6; i++) { const r = hollow(w, near, reach(w, { seeds, box: B }), B); console.log('  石頭裡的位置', r.n, '補', r.list.length); if (!r.n) break; for (const q of r.list) insert(w, q.x, q.y, 0, q.hl, q.hw, q.top, q.bot).site = name; list.push(...r.list) }
+    const edge = rims(w, near, reach(w, { seeds, box: B })); console.log('  崖頂邊緣補', edge.length); list.push(...edge)
     return { list, near, soup }
   }
   // 人鑽不進去的矮縫（倒木兩頭貼著地面那幾公尺）先填實
