@@ -1,24 +1,20 @@
 // 細點碰撞：從走得到的位置往十六向走，身體（膝上到頭頂）陷進三角面 7.8 公分以上，就在最近的那一點放一個細點（中心 29 公分內擋住，兩點之間隔二十公分也漏不進去），馬上生效再繼續走。
 // 擺在地面上、沒有前後傾斜的模型存模型座標，全圖同款共用；其他存地圖座標。
-// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--mask（只重做崖壁覆蓋圖）｜--carve（最後讓路）] [--slide｜--flood｜--ring｜--space] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 index.html 的 PIN）
+// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--mask（只重做崖壁覆蓋圖）｜--carve（最後讓路）] [--slide｜--flood｜--ring｜--space] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 dev/game/solid.bin；--fresh 從空的開始）
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { open, collect, Near, MAP } from './solid.mjs'
+import { readTable, writeTable, packRock } from './solidbin.mjs'
 import { reach, steep, put, settle, go } from './reach.mjs'
 import { sweep, KNEE } from './measure.mjs'
 
-const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? undefined : process.argv[i + 1] }, HEAD = 'const PIN=', file = path.join(MAP, 'index.html')
-// 地圖座標的點存成緊湊字串：每點三個 16 位元數，X、Y 兩公分一格，高度加十公尺後一公分一格
-const unpack = t => { const b = Buffer.from(t, 'base64'), o = []; for (let i = 0; i < b.length; i += 6) o.push(b.readUInt16LE(i) * 2, b.readUInt16LE(i + 2) * 2, b.readUInt16LE(i + 4) - 1000); return o }
-const packed = a => { const b = Buffer.alloc(a.length * 2); a.forEach((v, i) => b.writeUInt16LE(i % 3 < 2 ? Math.round(v / 2) : v + 1000, i * 2)); return b.toString('base64') }
-const table = html => { const T = JSON.parse(html.split('\n').find(l => l.startsWith(HEAD)).slice(HEAD.length).replace(/;\s*$/, '')); if (typeof T._ === 'string') T._ = unpack(T._); return T }
+const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? undefined : process.argv[i + 1] }
 if (arg('write')) {
-  const html = readFileSync(file, 'utf8'), T = table(html), seen = {}
+  const { T: old, rock } = readTable(), T = process.argv.includes('--fresh') ? { _: [] } : old, seen = {}
   for (const k in T) { seen[k] = new Set(); for (let i = 0; i < T[k].length; i += 3) seen[k].add(T[k].slice(i, i + 3).join()) }
   for (const f of arg('write').split(',')) { const P = JSON.parse(readFileSync(f)); for (const k in P) { const s = seen[k] ??= new Set(), o = T[k] ??= []; for (let i = 0; i < P[k].length; i += 3) { const q = P[k].slice(i, i + 3), j = q.join(); if (!s.has(j)) { s.add(j); o.push(...q) } } } }
-  const n = Object.entries(T).map(([k, v]) => k + ' ' + v.length / 3).join('、'); T._ = packed(T._)
-  writeFileSync(file, html.split('\n').map(l => l.startsWith(HEAD) ? HEAD + JSON.stringify(T) + ';' : l).join('\n'))
-  console.log('細點', n); process.exit()
+  const n = Object.entries(T).map(([k, v]) => k + ' ' + v.length / 3).join('、')
+  console.log(writeTable(T, rock), '細點', n); process.exit()
 }
 
 // 身體這一段高度裡，離中心最近的一點 [距離, x, y, z, 第幾件]。同樣近的取中間高度，站高一點低一點都還擋得到
@@ -114,7 +110,7 @@ function put1(it, x, y, z) {
 }
 // 讓路：walks.json 裡走得通的每一段重走一次，被細點或岩面圖擋住的，把擋到的那幾個拿掉，直到走得通
 if (process.argv.includes('--carve')) {
-  const { walk } = await import('./walks.mjs'), J = JSON.parse(readFileSync(path.join(MAP, 'dev/test/mob/walks.json'), 'utf8')).keep, html = readFileSync(file, 'utf8'), T = table(html), P = w.P, dead = new Set(), cells = new Map(); let cut = 0, bad = []
+  const { walk } = await import('./walks.mjs'), J = JSON.parse(readFileSync(path.join(MAP, 'dev/test/mob/walks.json'), 'utf8')).keep, { T } = readTable(), P = w.P, dead = new Set(), cells = new Map(); let cut = 0, bad = []
   const world = []   // 每個細點在地圖上的位置與來源
   for (const k in T) for (let i = 0; i < T[k].length; i += 3) { const q = [T[k][i], T[k][i + 1], T[k][i + 2]]; if (k === '_') world.push([q[0] / 100, q[1] / 100, q[2] / 100, k, i]); else for (const g of byAsset[k] || []) { const C = Math.cos(g.root.rotation.y) * g.root.scale.x / 1000, S = Math.sin(g.root.rotation.y) * g.root.scale.x / 1000; world.push([g.X + q[0] * C + q[1] * S, g.Y + q[0] * S - q[1] * C, g.base + q[2] * g.root.scale.y / 1000, k, i]) } }
   const at = new Map(); for (const q of world) { const k = Math.floor(q[0]) * 4096 + Math.floor(q[1]); (at.get(k) || at.set(k, []).get(k)).push(q) }
@@ -132,13 +128,12 @@ if (process.argv.includes('--carve')) {
     cut += n; if (!n || r === 59) { bad.push(name + ' ' + s.join()); break }
   }
   for (const k in T) T[k] = T[k].filter((_, i) => !dead.has(k + (i - i % 3)))
-  T._ = packed(T._); const bytes = []; for (const [k, a] of w.rockMask) { if (!a.some(v => v)) continue; bytes.push(k & 255, k >> 8); for (let n = 0; n < 1024;) { let c = 1; while (n + c < 1024 && c < 256 && a[n + c] === a[n]) c++; bytes.push(a[n], c - 1); n += c } }
-  writeFileSync(file, html.split('\n').map(l => l.startsWith(HEAD) ? HEAD + JSON.stringify(T) + ';' : l.startsWith('const ROCKM=') ? `const ROCKM="${Buffer.from(bytes).toString('base64')}";` : l).join('\n'))
+  writeTable(T, packRock(w.rockMask))
   console.log('拿掉細點', dead.size, '岩面格', cells.size, '仍不通', bad.length, bad.slice(0, 6)); process.exit()
 }
 // 岩面覆蓋圖：每格取九個點，從腳踩地面一路往上追到石頭頂（中空的岩殼裡面也算），任一點身體會陷進岩面就算。石頭要從膝蓋以下的高度就碰得到才記；懸在頭上的交給細點
 if (process.argv.includes('--mask')) {
-  const box = [256, 816, 1096, 1100], key = /惠斯崖|界門谷岩壁|谷口散石/, bytes = []; let cells = 0
+  const box = [256, 816, 1096, 1100], key = /惠斯崖|界門谷岩壁|谷口散石/, mask = new Map(); let cells = 0
   for (let bx = box[0]; bx < box[2]; bx += 40) for (let by = box[1]; by < box[3]; by += 40) {
     const near = new Near(await collect(w, { box: [bx - 2, by - 2, bx + 42, by + 42], only: k => key.test(k) })); if (!near.items.some(i => i.n)) continue
     for (let X = bx; X < bx + 40; X += 8) for (let Y = by; Y < by + 40 && Y < 1100; Y += 8) {
@@ -150,11 +145,10 @@ if (process.argv.includes('--mask')) {
         if (t) { a[j * 32 + i] = Math.min(255, Math.round(t / .3) * 3); any = 1; cells++ }
       }
       if (!any) continue
-      const k = X / 8 * 140 + Y / 8; bytes.push(k & 255, k >> 8); for (let n = 0; n < 1024;) { let c = 1; while (n + c < 1024 && c < 256 && a[n + c] === a[n]) c++; bytes.push(a[n], c - 1); n += c }
+      mask.set(X / 8 * 140 + Y / 8, a)
     }
   }
-  const t = Buffer.from(bytes).toString('base64'); console.log('岩面格', cells, '壓縮後', t.length)
-  writeFileSync(file, readFileSync(file, 'utf8').split('\n').map(l => l.startsWith('const ROCKM=') ? `const ROCKM="${t}";` : l).join('\n')); process.exit()
+  const rock = packRock(mask); console.log('岩面格', cells, '壓縮後', rock.length); writeTable(readTable().T, rock); process.exit()
 }
 let nodes; const fr = arg('reach')
 if (fr && existsSync(fr)) { const b = readFileSync(fr); nodes = new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)) } else { nodes = reach(w); if (fr) writeFileSync(fr, Buffer.from(nodes.buffer)) }

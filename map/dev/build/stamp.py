@@ -60,6 +60,8 @@ revise('dev/game/cloak_shapes.mjs',[
 skills=tagged('ui/skills.png','ui/skills.png')
 revise('dev/game/adventure.css',[skills],expected=2)
 revise('index.html',[skills])
+# 實心資料（細點、岩面）
+revise('index.html',[tagged('./dev/game/solid.bin','dev/game/solid.bin')])
 # 12-18 Claude：adventure.css 原本手寫版本，v0.3 內容已改但版本章沒動（T179 pages 檢查抓到），改為自動蓋章。
 revise('index.html',[tagged('./dev/game/adventure.css','dev/game/adventure.css'),tagged('./dev/game/hud2.css','dev/game/hud2.css')])
 orb=tagged('ui/orb_frame.png','ui/orb_frame.png')
