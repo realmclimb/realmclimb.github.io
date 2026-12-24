@@ -15,6 +15,8 @@ JS = """()=>{const d=__dbg,C=d.CB,T=THREE,run=n=>{for(let i=0;i<n;i++){C.blade.i
  const cam=d.camera,R=d.renderer,W=420,H=480,c=document.createElement('canvas'),x=c.getContext('2d');c.width=W;c.height=H;let floor;
  S.shot=vs=>{const o=cam.clone(),t=d.hero.position.clone();if(!S.i)floor=t.y;floor+=(t.y-floor)*.2;t.y=floor+.92;const out=vs.map(yaw=>{const f=new T.Vector3(Math.sin(yaw),.13,Math.cos(yaw)).applyAxisAngle(new T.Vector3(0,1,0),d.hero.rotation.y).normalize();cam.aspect=W/H;cam.fov=30;cam.updateProjectionMatrix();cam.position.copy(t).addScaledVector(f,5.3);cam.lookAt(t);cam.updateMatrixWorld(true);d.scene.updateMatrixWorld(true);R.setPixelRatio(1);R.setSize(W,H,false);window.RR(d.scene,cam);x.drawImage(R.domElement,0,0,W,H);return c.toDataURL('image/jpeg',.9).split(',')[1]});cam.copy(o);if(!S.i)S.list[S.k][1]();S.i++;run(S.list[S.k][2]||2);return out};return Object.keys(S.list)}"""
 
+def lit(x):
+    if len(x) < 16000: raise SystemExit('畫面全黑（繪圖環境遺失），重開瀏覽器再續錄')
 def shoot(tmp, kind, sex, when):
     from shots import game, serve, sync_playwright, wear
     http = serve()
@@ -23,7 +25,7 @@ def shoot(tmp, kind, sex, when):
         for k in names:
             t = time.time(); d = tmp / f'{kind}{sex}_{when}_{k}'; d.mkdir(parents=True, exist_ok=True); a.evaluate('k=>STRIP.start(k)', k)
             for i in range(N):
-                for v, x in zip(VIEWS, a.evaluate('v=>STRIP.shot(v)', list(VIEWS.values()))): (d / f'{v}_{i:02d}.jpg').write_bytes(base64.b64decode(x))
+                for v, x in zip(VIEWS, a.evaluate('v=>STRIP.shot(v)', list(VIEWS.values()))): lit(x); (d / f'{v}_{i:02d}.jpg').write_bytes(base64.b64decode(x))
             print(kind, sex, when, k, round(time.time() - t), '秒', errs[-2:], flush=True)
         b.close()
     http.shutdown()
@@ -42,7 +44,7 @@ def film(tmp, kind, sex, when):
         for i in range(round(LEN * 60)):
             want = (i % 2 == 0 or any(p <= i / 60 < q for p, q in SLOW[kind])) and not (d / f'{i:04d}.jpg').exists()      # 已拍過的跳過，崩潰後可續錄
             x = a.evaluate('w=>STRIP.step(w)', want)
-            if x: (d / f'{i:04d}.jpg').write_bytes(base64.b64decode(x))
+            if x: lit(x); (d / f'{i:04d}.jpg').write_bytes(base64.b64decode(x))
         print('片', kind, sex, when, round(time.time() - t), '秒', errs[-2:], flush=True); b.close()
     http.shutdown()
 def cut(tmp, kind, sex, out):
