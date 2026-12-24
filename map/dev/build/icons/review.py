@@ -102,9 +102,10 @@ font:700 36px 'Noto Sans CJK TC'}svg{width:65%;height:65%}p{font-size:22px;margi
 code{color:#9fb7bf;font:16px monospace}u{height:30px;width:30px;border-radius:50%;background:radial-gradient(circle at 35% 35%,#fff3c0,#e8b64a 55%,#a8761c)}
 footer{margin-top:32px;border-top:1px solid #50606a;padding-top:24px;letter-spacing:0}
 """
+reserved = sum(r["phase"] == "資料預留" for r in rows)
 html = [
-    f"<!doctype html><meta charset=utf-8><style>{css}</style><main><header><div><small>登界　/　REALMCLIMB　　 ·　　 PC　　7e1bc09</small><h1>背包 I　與　裝備 E　｜　圖示現況</h1></div>",
-    "<div><strong>19 可取得　＋　2 預告</strong><aside>另列 71 個資料預留 ID，供後續選畫</aside></div></header>",
+    f"<!doctype html><meta charset=utf-8><style>{css}</style><main><header><div><small>登界　/　REALMCLIMB　　 ·　　 PC</small><h1>背包 I　與　裝備 E　｜　圖示現況</h1></div>",
+    f"<div><strong>19 可取得　＋　2 預告</strong><aside>另列 {reserved} 個資料預留 ID，供後續選畫</aside></div></header>",
 ]
 
 
@@ -113,7 +114,7 @@ def group(title, sub, n, items, extra=()):
         f'<section><h2>{title}</h2><span>{sub}</span></section><div class="grid" style="grid-template-columns:repeat({n},1fr)">'
     )
     for r in items:
-        cls = {"可取得": "live", "二幕預告": "next"}.get(r["phase"], "")
+        cls = {"可取得": "live", "三幕預告": "next"}.get(r["phase"], "")
         html.append(
             f"""<article class="{cls}"><em>{r['art']}</em><i>{r['svg'] or escape(r['glyph'])}</i>
         <p>{escape(r['name'].replace('天賦球：',''))}</p><code>{r['id']}</code></article>"""
@@ -124,7 +125,7 @@ def group(title, sub, n, items, extra=()):
 
 
 group(
-    "01　試玩版與二幕預告",
+    "01　試玩版與三幕預告",
     "青色格號可取得　 ·　 金色格號為預告　 ·　 UI 保留",
     8,
     rows[:21],
@@ -139,7 +140,7 @@ group(
 group("03　資料預留　／　戰利品", "12 個證明共用同一徽章輪廓", 6, rows[63:75])
 group(
     "04　資料預留　／　天賦球",
-    "17 顆球共用輪廓，以顏色區分",
+    f"{len(rows[75:])} 顆球共用輪廓，以顏色區分",
     9,
     rows[75:],
     [("✕", "關閉")],

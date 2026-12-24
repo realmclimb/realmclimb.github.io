@@ -221,7 +221,7 @@ async function musicFixture(t, options, onFirstTrack, beforeDecode, beforeFetch)
   return { starts, at, audio }
 }
 
-test('第一首立刻播；跨區滿 0.4 秒才切；艾柏河（河面、橋）沿用原曲；林谷高地不再播舊曲庫；整首循環', async t => {
+test('第一首立刻播；跨區滿 1.3 秒才切；艾柏河（河面、橋）沿用原曲；林谷高地不再播舊曲庫；整首循環', async t => {
   let zone = '梅朵原'
   const fades = []
   const { starts, at: poll } = await musicFixture(t, { zone: () => zone }, seconds => fades.push(seconds))
@@ -235,15 +235,15 @@ test('第一首立刻播；跨區滿 0.4 秒才切；艾柏河（河面、橋）
   await at(1000, '薩洛坡')
   await at(2500, '梅朵原')
   await at(3000, '薩洛坡')
-  await at(3399, '薩洛坡')
+  await at(4299, '薩洛坡')
   assert.equal(starts.length, 1)
-  await at(3400, '薩洛坡')
+  await at(4300, '薩洛坡')
   // 過橋、走在河面上：不算換區
   for (let ms = 6500; ms <= 12000; ms += 500) await at(ms, '艾柏河')
-  // 迷斯林、葛雷高地等先用薩洛坡曲（同一首不重播）
+  // 迷斯林和葛雷高地有自己的曲子
   for (let ms = 12500; ms <= 17000; ms += 500) await at(ms, ms < 15000 ? '迷斯林' : '葛雷高地・惠斯崖')
   assert.equal(fades.length, 1)
-  assert.deepEqual(starts.map(s => s.buffer.file.split('/').pop()), ['meadow_grassland_air_full.mp3', 'salo_open_grassland_full.mp3'])
+  assert.deepEqual(starts.map(s => s.buffer.file.split('/').pop()), ['meadow_grassland_air_full.mp3', 'salo_open_grassland_full.mp3', 'mislin_misty_firs_full.mp3', 'highland_cliffs_full.mp3'])
   for (const s of starts) {
     assert.ok(s.loop && s.buffer.file.includes('/map/bgm/'))
     assert.equal(s.loopStart, 0)
@@ -262,17 +262,20 @@ for (const [area, name, level] of [['艾柏城', 'town', .89], ['波默園', 'ea
     const title = audio.nowPlaying()
     zone = area
     await at(60000)
-    await at(60399)
+    await at(61299)
     assert.equal(starts.length, 1)
     assert.equal(audio.nowPlaying(), title)
-    await at(60400)
+    await at(61300)
     assert.equal(audio.music.cur, name)
     assert.ok(audio.nowPlaying() && audio.nowPlaying() !== title)
     const [old, next] = starts
-    const a = old.g.gain.points.filter(([time]) => time >= 60.4)
+    const a = old.g.gain.points.filter(([time]) => time >= 61.3)
     const b = next.g.gain.points
     assert.equal(old.g.gain.held, next.at)
-    assert.equal(old.stopAt, next.at + 2.4)
+    assert.equal(old.stopAt, undefined)
+    assert.equal(old.g.gain.end, next.at + 2.4)
+    await at(63700)
+    assert.equal(old.stopAt, 63.7)
     assert.equal(a[0][0], next.at)
     assert.equal(a[0][1], old.g.gain.points[1][1])
     assert.equal(b[0][1], 0)
@@ -283,7 +286,7 @@ for (const [area, name, level] of [['艾柏城', 'town', .89], ['波默園', 'ea
       if (i) assert.ok(v < a[i-1][1] && b[i][1] > b[i-1][1])
       assert.ok(Math.abs((v/a[0][1])**2 + (b[i][1]/level/a[0][1])**2 - 1) < 1e-8)
     }
-    assert.deepEqual(a.at(-1), [old.stopAt, 0])
+    assert.deepEqual(a.at(-1), [next.at + 2.4, 0])
   })
 }
 
@@ -303,7 +306,9 @@ test('進城解碼久候時不先停原曲，曲名跟實際播放同步', async
   release()
   await at(14200)
   assert.equal(starts.length, 2)
-  assert.equal(starts[0].stopAt, starts[1].at + 2.4)
+  assert.equal(starts[0].g.gain.end, starts[1].at + 2.4)
+  await at(16600)
+  assert.equal(starts[0].stopAt, 16.6)
   assert.notEqual(audio.nowPlaying(), title)
 })
 
@@ -657,8 +662,17 @@ test('背景預抓與換曲共用解碼，慢請求不擠掉播放中曲目，�
   zone = '梅朵原'
   await at(18000)
   await at(21000)
-  assert.equal(starts.length, 3)
-  assert.equal(starts.at(-1).buffer, starts[0].buffer)
+  // 淡出時已開始折返，保留原音源，過了確認時間也不從頭播。
+  assert.equal(starts.length, 2)
+  assert.equal(audio.music.cur, 'meadow')
+  assert.equal(starts[0].stopAt, undefined)
+  assert.ok(starts[0].g.gain.value > 0)
+  await at(23500)
+  assert.equal(starts[1].stopAt, 23.5)
+  starts[1].onended()
+  assert.ok(starts[1].disconnected)
+  audio.stopMusic()
+  await at(24200)
   starts[0].onended()
   assert.ok(starts[0].disconnected)
 })
@@ -669,16 +683,21 @@ test('各區配樂逐區核對，反覆換區時解碼快取最多四首', async
   await at(0)
   let now = 0
   for (const [track, areas] of [
-    ['salo', ['薩洛坡', '葛雷高地・惠斯崖', '邊界山', '法倫谷', '界門谷', '迷斯林']],
-    ['meadow', ['梅朵原', '瑞德灣・霍姆洲', '諾德水道', '貝洛池', '河口', '艾柏環道']],
+    ['salo', ['薩洛坡', '邊界山', '法倫谷', '界門谷']],
+    ['meadow', ['梅朵原', '諾德水道', '貝洛池', '河口', '艾柏環道']],
     ['act2_east', ['波默園', '克雷渡']],
+    ['highland', ['葛雷高地・惠斯崖']],
+    ['mislin', ['迷斯林']],
+    ['act3_reed', ['瑞德灣・霍姆洲']],
   ]) {
     for (const name of areas) {
       for (const next of [name, '艾柏河', '艾柏城']) {
         zone = next
         await at(now += 100)
         await at(now += 3000)
-        assert.ok(starts.at(-1).buffer.file.includes('/' + (next === '艾柏城' ? 'town' : track) + '_'), next)
+        const expected = next === '艾柏城' ? 'town' : track
+        assert.equal(audio.music.cur, ({act2_east:'east',act3_reed:'reed'})[expected] || expected, next)
+        assert.ok(starts.some(s => s.stopAt == null && s.g.gain.value > 0 && s.buffer.file.includes('/' + expected + '_')), next)
         assert.ok(audio.musicCached <= 4)
       }
     }
@@ -699,9 +718,9 @@ test('等待解碼時走回原區又折返，舊請求不可略過第二次的�
   zone = '薩洛坡'
   await at(3300)
   release()
-  await at(3699)
+  await at(4599)
   assert.equal(starts.length, 1)
-  await at(3700)
+  await at(4600)
   assert.equal(starts.length, 2)
   assert.equal(decodes, 1)
 })
