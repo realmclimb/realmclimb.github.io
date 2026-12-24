@@ -5,7 +5,7 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { open, collect, Near, MAP } from './solid.mjs'
 import { reach } from './reach.mjs'
-import { field, boxes, outside, plugs, prune, without, insert } from './gen.mjs'
+import { field, boxes, outside, plugs, prune, without, insert, hollow } from './gen.mjs'
 
 // box＝範圍，key＝哪些模型，skip＝這些位置不算（水門走道兩側另有整條直的護欄），slab＝上下可能有另一層人走（盒子只擋自己這一層）
 export const SITES = {
@@ -16,6 +16,8 @@ export const SITES = {
   CLF: { box: [262, 820, 520, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true }, plug: 1 },
   CLG: { box: [512, 820, 770, 975], key: k => /界門谷岩壁|惠斯崖/.test(k), opt: { slab: true, tol: .13 }, plug: 1 },
 }
+// 岩殼後面的空洞，放在崖面盒子之後做；四塊分開量才不會吃光記憶體
+for (const [n, b] of Object.entries({ CLA: [262, 820, 520, 975], CLB: [520, 820, 780, 975], CLC: [780, 900, 940, 1099], CLD: [940, 900, 1092, 1099] })) SITES[n] = { box: b, key: k => /界門谷岩壁|惠斯崖/.test(k), hollow: 1 }
 // 巨倒木：a 同 index.html 的 LOGS。站在樹幹上的人不能被側面的盒子擋住，頂面壓在走面下
 const log = (g, y0, y1) => {
   const c = Math.cos(g.a), s = Math.sin(g.a), top = (x, y) => g.h + g.k * Math.max(-20.2, Math.min(20.2, (x - g.x) * c + (y - g.y) * s))
@@ -36,6 +38,12 @@ export const inside = (nodes, [x0, y0, x1, y1], skip = () => false) => { const o
 export async function make(w, name, all) {
   const S = SITES[name], B = S.box
   without(w, c => c.site === name)
+  if (S.hollow) {
+    const soup = await collect(w, { box: [B[0] - 3, B[1] - 3, B[2] + 3, B[3] + 3], only: S.key }), near = new Near(soup), list = [], a = inside(all, B), seeds = []
+    for (let i = 0; i < a.length; i += 4) seeds.push([a[i], a[i + 1], a[i + 2], a[i + 3] & 1])
+    for (let i = 0; i < 6; i++) { const r = hollow(w, near, reach(w, { seeds, box: B }), B); console.log('  石頭裡的位置', r.n, '補', r.list.length); if (!r.n) break; for (const q of r.list) insert(w, q.x, q.y, 0, q.hl, q.hw, q.top, q.bot).site = name; list.push(...r.list) }
+    return { list, near, soup }
+  }
   // 人鑽不進去的矮縫（倒木兩頭貼著地面那幾公尺）先填實
   const extra = S.fill ? S.fill(w) : []
   for (const q of extra) insert(w, q.x, q.y, q.ang, q.hl, q.hw, q.top, q.bot).site = name

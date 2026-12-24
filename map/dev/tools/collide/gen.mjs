@@ -177,4 +177,31 @@ export function plugs(w, out, box) {
   }
   return { list, n }
 }
+
+// 岩殼後面的空洞：從崖頂滑下來會掉進去，人就站在石頭裡。身體陷進石頭的、和外面連不通的位置全部填實，
+// 崖頂邊緣自然就走不下去；沒有岩塊的土坡照樣滑得下來。回傳補的盒子和這一輪填了幾格
+export function hollow(w, near, nodes, box, { deep = .08, knee = .62 } = {}) {
+  const S = .5, n = nodes.length / 4, at = new Map(), k = (x, y) => Math.round(x / S) * 1e4 + Math.round(y / S), good = new Uint8Array(n), seen = new Uint8Array(n), Q = []
+  for (let i = 0; i < n; i++) {
+    const x = nodes[i * 4], y = nodes[i * 4 + 1], h = nodes[i * 4 + 2], q = k(x, y), m = at.get(q); if (m) m.push(i); else at.set(q, [i])
+    good[i] = near.dist(x, y, h, PR, knee) >= PR - deep ? 1 : 0
+    if (good[i] && Math.min(x - box[0], box[2] - x, y - box[1], box[3] - y) < 1 && near.dist(x, y, h, LEVEL, FOOT) >= LEVEL) { seen[i] = 1; Q.push(i) }
+  }
+  while (Q.length) { const i = Q.pop(), x = nodes[i * 4], y = nodes[i * 4 + 1], h = nodes[i * 4 + 2]; for (const [a, b] of [[S, 0], [-S, 0], [0, S], [0, -S]]) for (const j of at.get(k(x + a, y + b)) || []) if (good[j] && !seen[j] && Math.abs(nodes[j * 4 + 2] - h) < 5) { seen[j] = 1; Q.push(j) } }
+  const bad = new Map(); let count = 0
+  for (let i = 0; i < n; i++) if (!seen[i]) { count++; const q = k(nodes[i * 4], nodes[i * 4 + 1]), h = nodes[i * 4 + 2], v = bad.get(q); if (v) { v[0] = Math.min(v[0], h); v[1] = Math.max(v[1], h) } else bad.set(q, [h, h, -Infinity, Infinity]) }
+  // 上面或下面另有一層站得到的人，用頂和底讓開
+  for (const [q, v] of bad) { const i = Math.floor(q / 1e4), j = q % 1e4; for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const m of at.get((i + a) * 1e4 + j + b) || []) if (seen[m]) { const h = nodes[m * 4 + 2]; if (h > v[1] + 5) v[3] = Math.min(v[3], h); else if (h < v[0] - 5) v[2] = Math.max(v[2], h) } }
+  const list = [], get = (i, j) => bad.get(i * 1e4 + j)
+  for (const q of [...bad.keys()].sort((a, b) => a - b)) {
+    if (!bad.has(q)) continue
+    const i = Math.floor(q / 1e4), j = q % 1e4; let lo = -Infinity, hi = Infinity, a = i, b = j
+    const fits = (i0, i1, j0, j1) => { let l = lo, t = hi; for (let u = i0; u <= i1; u++) for (let v = j0; v <= j1; v++) { const z = get(u, v); if (!z) return false; l = Math.max(l, z[2]); t = Math.min(t, z[3]) } if ((l > -Infinity || t < Infinity) && (i1 - i0 + 1) * (j1 - j0 + 1) + (a - i + 1) * (b - j + 1) > 4) return false; lo = l; hi = t; return true }
+    fits(i, i, j, j); while (fits(i, a, b + 1, b + 1)) b++
+    while (fits(a + 1, a + 1, j, b)) a++
+    for (let u = i; u <= a; u++) for (let v = j; v <= b; v++) bad.delete(u * 1e4 + v)
+    list.push({ x: (i + a) / 2 * S, y: (j + b) / 2 * S, ang: 0, hl: Math.max(.02, (a - i + 1) * S / 2 - .33), hw: Math.max(.02, (b - j + 1) * S / 2 - .33), top: Math.min(99, hi + .25), bot: lo > -Infinity ? lo + 1.75 : undefined })
+  }
+  return { list, n: count }
+}
 export { collect, Near }
