@@ -174,7 +174,7 @@ function fight(W, seed) {
       )
       counter = -1
     }
-    if (c.hp <= 0) return [1, (i + 1) / hz, loss, att, num]
+    if (c.hp <= 0) return [1, (i + 1) / hz, loss, att, num, Math.max(0, hp), Math.max(0, c.hp)]
     W.log.length = 0
     let state = c.st
     // 假人與世界分開更新。兩次決策之間沿用上次輸入。
@@ -199,13 +199,13 @@ function fight(W, seed) {
         next = i + frames(M.heavy ? 38 : 18)
         hit = -1
         combo = 0
-        if (hp <= 0) return [0, (i + 1) / hz, loss, att, num]
+        if (hp <= 0) return [0, (i + 1) / hz, loss, att, num, Math.max(0, hp), Math.max(0, c.hp)]
       }
   }
-  return [-1, 240, loss, att, num]
+  return [-1, 240, loss, att, num, Math.max(0, hp), Math.max(0, c.hp)]
 }
 const report = values.csv ? console.error : console.log
-if (values.csv) console.log('version,seed,win,seconds,loss,starts,hits')
+if (values.csv) console.log('version,seed,win,seconds,loss,starts,hits,playerHP,beastHP')
 function run(label, page) {
   const rows = batch(page)
   let wins = 0,
