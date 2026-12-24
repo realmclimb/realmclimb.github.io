@@ -22,8 +22,8 @@ const BANDS = [[-0.58, -0.38, 0.025], [1.8, 1.98, 0.05], [2.24, 2.42, 0.055]]
 const LOOK = 3.4   // 送行鏡頭的秒數
 export const VIEWS = Object.freeze({
   choice: { eye: [-2.5, 1.3, 2.9], at: [0.75, -0.1, 0.35] },
-  lift: { eye: [-3.35, 1.4, 2.35], at: [0.35, 0.62, 0.35] },
-  pull: { eye: [-2.75, 1.3, 3.3], at: [0.8, 0.68, 1.75] },
+  lift: { eye: [-2.48, 0.63, 1.36], at: [0.32, 0.51, 0.12] },
+  pull: { eye: [-1.68, 1.13, 2.94], at: [0.83, 0.74, 1.46] },
 })
 
 export function createRescue(env) {
@@ -108,6 +108,9 @@ export function createRescue(env) {
     st.v += (want - st.v) * Math.min(1, dt * 4)
     st.s = Math.min(path.length, st.s + st.v * dt)
     M.supportPose(gp, lp, st.s, path, Gw, st.join, st.halt)
+    // 攙行時各往外側偏頭，肩和腰的握點不變。
+    gp.turn('Neck', 0.23, -0.1, 0.58).turn('Head', 0.32, -0.18, 0.51)
+    lp.turn('Neck', 0.09, 0.14, -0.56).turn('Head', -0.06, 0.26, -0.48)
     const yaw = path.at(st.s, {}).yaw
     seat(g, gp, world.matrix, yaw)
     seat(l, lp, world.matrix, yaw)
@@ -122,7 +125,7 @@ export function createRescue(env) {
     const [X, Y] = toWorld(a[0], a[2]), [ex, ey] = toWorld(e[0], e[2]), g = env.ground(SITE.x, SITE.y)
     if (cut || CINE.shot !== 'a1') { Object.assign(CINE, { t: cut ? 0.7 : 0, dur: 1e9, shot: 'a1', start: 0, from: [0, 0, 0] }) }
     CINE.X = X; CINE.Y = Y; CINE.z = g + a[1]
-    CINE.from[0] = ex; CINE.from[1] = ey; CINE.from[2] = g + e[1]
+    CINE.from[0] = ex; CINE.from[1] = ey; CINE.from[2] = Math.max(g + e[1], env.ground(ex, ey) + 0.48)
   }
   // 鏡頭滑過去（不是跳過去）：從抉擇對話那個鏡頭接著移，全程不會穿過觀測台
   function glide(view, dt, rate = 2.6, cut = false) {
@@ -284,7 +287,11 @@ export function createRescue(env) {
         if (st.n < 1 && t > TM.try1) { st.n = 1; play('mine', 0.25) }
         if (st.n < 2 && t > TM.thud) { st.n = 2; env.thud(...toWorld(-0.1, 0)) }
       }
-      glide(me && t < TM.up ? VIEWS.lift : VIEWS.pull, dt, me ? 1.5 : 1)
+      // 先貼低看雙手托木，沿著木頭抬起的方向升高，再跟著露米往後退。
+      if (me && t < TM.up) {
+        const k = smooth(TM.try1, TM.up, t)
+        glide({ eye: [-2.48 - 0.31*k, 0.63 + 0.59*k, 1.36 + 0.45*k], at: [0.32, 0.51 + 0.38*k, 0.12 + 0.29*k] }, dt, 4)
+      } else glide(VIEWS.pull, dt, me ? 1.7 : 1)
       if (t >= TM.cut) { hp?.restore(); depart(true); drawWalk(0); farewell(0, true) }
       return
     }

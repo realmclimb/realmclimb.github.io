@@ -353,7 +353,7 @@ export function heroPose(p, t, G) {
     const x = sg * 0.2, { w, f, n } = H[side]
     f.set(-sg * 0.12, 0.34, 0.93).normalize()
     n.set(0, 0.93, -0.34).normalize()
-    w.set(x, base + logY(x, tan) - LOG.r * 0.8, near).addScaledVector(f, -0.1 * p.scale).addScaledVector(n, -0.068 * p.scale)
+    w.set(x, base + logY(x, tan) - LOG.r * 0.8, near).addScaledVector(f, -0.1 * p.scale).addScaledVector(n, -0.042 * p.scale)
     reach[side] = w
   }
   if (grip > 0.02) { const h = p.v[5].copy(p.at.Hips); p.lean(reach, 0.2); p.at.Hips.lerp(h, 1 - grip) }
@@ -388,7 +388,8 @@ export function pairPose(g, l, t, G, wait = 0) {
   const free = ease(1.6, 2.15, t), wig = 1 - free, beat = wait % 3.4, tryUp = wig * ease(0.5, 1.0, beat) * (1 - ease(1.5, 2.2, beat)), breath = Math.sin(wait * 2.3)
   const gz = curve(t, [[2.12, 0.47], [2.45, 0.72], [2.78, 0.93], [3.0, 0.97], [3.3, 1.22], [3.62, 1.4], [4.1, 1.47], [pull, 1.47], [4.6, 1.56], [stood, 1.6]])
   const kn = ease(kneel, kneel + 0.62, t), up = ease(pull, stood - 0.06, t)
-  const tugIdle = tryUp, gx = 0.68, ky = 0.07 + g.length('LeftUpLeg', 'LeftLeg') + 0.05 * g.scale
+  // 小腿擺到身下後才壓低骨盆，避免跨越屈膝解的極限。
+  const tugIdle = tryUp, gx = 0.68, ky = 0.07 - 0.062 * ease(0.64, 1, kn) + g.length('LeftUpLeg', 'LeftLeg') + 0.05 * g.scale
   const gy = mix(mix(0.19 + 0.012 * tryUp + 0.02 * free, ky, kn), g.height('Hips') * 0.95, up)
   g.begin(gx, G(gx, gz) + gy, gz + 0.025 * tryUp, 0)
   lerp6(PRONE, CRAWL, free * (1 - kn), S6)
@@ -408,23 +409,23 @@ export function pairPose(g, l, t, G, wait = 0) {
     // 跪：左膝著地、右腳踩到前面；站：右腿撐起來，左腳（傷腳）最後才收上來，只用腳尖點地
     const F = step(t, GAVIN[side], O, 0.08), S = g.scale, h = g.rest[side + 'Foot'].p.y * S
     let pitch = mix(2.75 - 0.9 * push, side === 'Left' ? 1.75 : 0, kn)
-    f.set(gx + (side === 'Left' ? 0.13 : -0.18), side === 'Left' ? 0.14 : h, side === 'Left' ? 1.2 : 1.74)
+    f.set(gx + (side === 'Left' ? 0.13 : -0.18), side === 'Left' ? 0.14 : h, side === 'Left' ? 1.205 : 1.74)
     f.y += G(f.x, f.z) + (side === 'Right' ? 0.12 * Math.sin(Math.PI * kn) : 0)
     a.lerp(f, kn)
     if (side === 'Left') {
-      e.set(F.x, G(F.x, F.z) + h + 0.05 * S + F.lift, F.z)
+      e.set(F.x, G(F.x, F.z) + h + 0.032 * S + F.lift, F.z)
       const u = ease(4.42, 4.78, t)
       a.lerp(e, u)
       pitch = mix(pitch, 0.42, u)
       k.lerp(e.set(0.25, -0.1, 1), kn)
     } else k.lerp(e.set(-0.25, 0.2, 1), kn)
-    g.ankle(side, a, pitch, side === 'Left' ? 0.1 * up : -0.12 * kn, k, G(a.x, a.z))
+    g.ankle(side, a, pitch, side === 'Left' ? 0.1 * up : -0.12 * kn, k, G(a.x, a.z) - (side === 'Left' ? 0.018 : 0.005) * up)
   }
   // ---- 露米：單膝跪在他頭前面、兩手握著他的手 → 蹲穩 → 往後仰著拖兩把 → 站直把他拉起來 ----
   const face = Math.PI + 0.08, lz = curve(t, [[1.5, 1.72], [2.12, 1.86], [2.45, 2.08], [2.78, 2.2], [3.0, 2.22], [3.3, 2.44], [3.62, 2.56], [4.1, 2.44], [pull, 2.42], [4.55, 2.52], [stood, 2.47]])
   const lx = curve(t, [[0, 1.0], [3.6, 0.98], [stood, 1.0]]), crouch = ease(1.35, 1.95, t), stand = ease(3.7, 4.2, t), lean = tug + 0.9 * ease(pull, pull + 0.2, t) * (1 - ease(stood - 0.3, stood, t))
   const LH = l.height('Hips'), kl = 0.06 + l.length('RightUpLeg', 'RightLeg') + 0.04
-  const ly = mix(mix(kl + 0.005 * breath * wig, LH * 0.66, crouch), LH * 0.95, stand) - 0.05 * lean
+  const ly = mix(mix(kl + 0.005 * breath * wig, LH * 0.66, crouch), LH * 0.875, stand) - 0.05 * lean
   l.begin(lx, G(lx, lz) + ly, lz + 0.05 * tugIdle, face)
   const pit = -0.2 * tugIdle + curve(t, [[0, 0.72], [1.4, 0.7], [2.1, 0.78], [2.45, 0.2], [2.8, 0.34], [3.0, 0.5], [3.3, 0.1], [3.65, 0.3], [pull, 0.42], [4.5, -0.02], [stood, 0.06]])
   // 等待時抬頭看玩家那一側（從蓋文頭上看過去），開始抬之後看斷木、看他
@@ -454,12 +455,13 @@ export function pairPose(g, l, t, G, wait = 0) {
     const F = step(t, LUMI[side], O, 0.07, 0.35), gr = G(F.x, F.z)
     if (side === 'Left' && crouch < 1) {
       // 左膝跪著、腳尖頂地 → 收起來踩穩
-      a.set(0.88, G(0.88, 1.98) + 0.14, 1.99)
+      a.set(0.88, G(0.88, 1.98) + 0.105, 1.99)
       k.set(-0.1, -1, -0.4)
       const o = l.foot(side, F.x, gr, F.z, F.yaw, 0.2, 0)
       a.lerp(o, crouch)
       k.lerp(e.set(-0.25, 0.1, -1), crouch)
-      l.ankle(side, a, mix(1.35, 0.2, crouch), F.yaw, k, G(a.x, a.z))
+      // 依露米鞋尖的蒙皮輪廓補償共用踝高，站起時退回一般鞋底。
+      l.ankle(side, a, mix(1.52, 0.2, crouch), F.yaw, k, G(a.x, a.z) - 0.042 * (1 - crouch))
     } else l.foot(side, F.x, gr, F.z, F.yaw, Math.max(F.pitch, 0), F.lift, k.set(sg * -0.28, 0, -1))
   }
   l.hand('Right', wr, rd, n.set(-0.25, 0.95, 0), e.set(0.8, -0.6, 0.35), 0.6)
