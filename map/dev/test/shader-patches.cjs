@@ -509,6 +509,8 @@ function check({ files: f, sites }) {
   }
   const hook = (k, i = 0, env = {}) => expr(f[k].hooks[i], { ...common, ...env })
   // 花叢回呼獨立抽出，保留舊版其餘回呼的次序。
+  const plazaIndex = f.page.hooks.findIndex(src => src.includes('pBand:plazaRange'))
+  const plaza = plazaIndex < 0 ? null : f.page.hooks.splice(plazaIndex, 1)[0]
   const flowerIndex = f.page.hooks.findIndex(src => src.includes('lavBand'))
   const flower = flowerIndex < 0 ? null : f.page.hooks.splice(flowerIndex, 1)[0]
   const stallIndex = f.page.hooks.findIndex(src => src.includes('function stallOriginal('))
@@ -650,6 +652,15 @@ function check({ files: f, sites }) {
     test('遠山', phong(), [page(2)])
     test('石材', new T.MeshLambertMaterial({ map: texture }), [page(3), wx(0, { terrain: false })])
     test('廣場', phong(), [page(4)])
+    if (plaza) for (const kind of ['Paving','Border','Weeds','Grains','Bed','BedRim']) {
+      const outer = kind === 'Border' || kind === 'BedRim'
+      const m = new T.MeshLambertMaterial({ map: texture })
+      if (kind === 'Weeds') m.side = T.DoubleSide
+      test('廣場全圈 ' + kind, m, [expr(plaza, {
+        ...common, kind, outer, tile: !kind.startsWith('Bed'), small: kind === 'Weeds' || kind === 'Grains',
+        plazaRange: {}, plazaMix: {}, plazaBaseHook: outer ? null : page(4),
+      })])
+    }
     for (const base of [true, false])
       test(base ? '石楠' : '矮灌', phong(), [page(5, { base, sb: !base }), wx(2, { type: 'cover' })], instance)
     test('草', grassMat, [page(6, { grassMat, bossPrint: {} })], instance)
