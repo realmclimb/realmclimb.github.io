@@ -41,7 +41,7 @@ for (const [i,line] of plans.entries()) {
     const svg = sword ? icons.weaponIcon(sword.icon, color) : icons.itemIcon(id,it)
     const path = svg && Object.keys(icons.P).find(k => svg.includes(' d="'+icons.P[k]+'"'))
     assert(!svg || path, id)
-    const phase = from[id] ? '可取得' : CLOAKS[id] ? '二幕預告' : '資料預留'
+    const phase = from[id] ? '可取得' : CLOAKS[id] ? '三幕預告' : '資料預留'
     const place = id === 'plain' ? 'E' : sword || CLOAKS[id] || CHARM_IDS.includes(id) ? 'I / E' : 'I'
     const art = 'ABCD'[Math.floor(i/16)] + String(i%16+1).padStart(2,'0')
     const note = id.startsWith('trophy_') ? it.name+'以短緞帶獸爪徽章代表，物件原形見品名。' :
@@ -51,6 +51,9 @@ for (const [i,line] of plans.entries()) {
       alias:ids.length, key:sword ? 'w:'+(sword.icon || 'sword') : 'i:'+id})
   }
 }
-assert.deepEqual(rows.map(r=>r.id).sort(), [...Object.keys(ITEMS),...swords.keys()].sort())
+// 隱藏任務的空白信紙沿用文字「箋」，不占 T189 的 64 張原畫。仍逐項檢查道具覆蓋。
+assert.equal(ITEMS.blank_letter.glyph, '箋')
+assert.equal(icons.itemIcon('blank_letter', ITEMS.blank_letter), '')
+assert.deepEqual([...rows.map(r=>r.id), 'blank_letter'].sort(), [...Object.keys(ITEMS),...swords.keys()].sort())
 for (const row of rows) row.uses = rows.filter(r=>r.path===row.path).length
 console.log(JSON.stringify(rows))
