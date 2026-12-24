@@ -4142,7 +4142,7 @@ function stepSwap(dt){
  if(!swapping())return false;
  const b=bladeState,bad=CB.dead||CB.hurt||CB.stun>0||CB.dodge||P.climb||P.swim;
  if(bad){b.p=SWP2.stop();b.show=null;b.request='';return false}
- const at=handKind(),s=SWP2.step(dt);b.p=s.p;const now=handKind();b.show=s.end?null:SWP2.look(now==='sw'||!weaponTrial?.grab?DRAW_GRIP:weaponTrial.grab(now));if(now!==at)rca(b.p>0?'swordDraw':'swordSheathe');
+ const at=handKind(),s=SWP2.step(dt);b.p=s.p;const now=handKind(),arm=now==='sw'?null:weaponTrial;b.show=s.end?null:SWP2.look(arm?.grab?.(now)??DRAW_GRIP,[LO.other(),now],arm?.pace?.(now));if(now!==at)rca(b.p>0?'swordDraw':'swordSheathe');
  if(!s.end)return true;
  if(b.p===1)bladeGo();   // 換的時候按過的攻擊或技能，現在出手。收在背上的走原本的拔武器
  return b.p===1}

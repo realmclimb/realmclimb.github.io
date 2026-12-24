@@ -601,6 +601,12 @@ export function grabAt(clip) {
   const [, count] = clip.ranges.draw, grab = clip.hold.draw.find(Boolean)[0]
   return grab / count + (clip.gear.length > 1 && clip.gear[0] !== 'right' || clip.gear[0] === 'staff' ? slackOf(clip) : 0)
 }
+// 換手只有平常拔收三分之一的時間。雙手劍、雙刀的路線原本是照平常的速度排的，照兩手轉過的角度重新平均，才不會有一格甩過大半圈。
+// 劍盾、弓、法杖在播放器裡已經平均過；單手劍走戰鬥程式自己的路線
+export function drawPace(T, clip) {
+  if (!clip.hand || !/^(gs|tw)$/.test(clip.gear[0] === 'right' ? 'tw' : clip.ranges.pivot ? 'gs' : '')) return (u) => u
+  return drawArc(T, clip.data, clip.width, clip.ranges.draw, clip.hold.draw, 0)
+}
 function drawArc(T, data, width, [start, count], hold, slack) {
   const grab = Math.min(count - 1, Math.max(1, hold.find(Boolean)?.[0] || Math.round(count / 3))), length = [0], q = new T.Quaternion()
   const hand = (i, j) => { const h = new T.Quaternion(); for (let k = 0; k < 4; k++) h.multiply(q.fromArray(data, (start + i) * width + 4 * (j + k)).normalize()); return h }
