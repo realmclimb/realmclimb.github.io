@@ -10,6 +10,47 @@ const cwd = resolve(__dirname, '../..')
 const args = process.argv.slice(2)
 const ref = args.find((a) => !a.startsWith('--'))
 if (ref && !/^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(ref)) throw Error('版本格式錯誤')
+// 正反對照共用同一套嚴格檢查。故障必須出現在指定路徑，其他失敗不能代替。
+if (args.includes('--prove')) {
+  const assert = require('node:assert/strict')
+  const { spawnSync } = require('node:child_process')
+  for (const broken of [false, true]) {
+    const flags = broken
+      ? ['--break-module', '--break-helper', '--break-gl', '--break-plain']
+      : ['--helper', '--plain']
+    const run = spawnSync(process.execPath, [__filename, '--json', ...flags], { encoding: 'utf8' })
+    assert.equal(run.status, Number(broken), run.stderr || run.stdout)
+    const { errors, total, hits } = JSON.parse(run.stdout)
+    if (!broken) {
+      assert.equal(total, hits)
+      console.log('正常轉呼叫與一般字串通過', hits)
+      continue
+    }
+    assert.equal(total - hits, 3)
+    for (const pattern of [
+      /new_patch.mjs:.*全部未命中/,
+      /index.html:.*全部未命中.*missing/,
+      /surfaces.mjs:.*全部未命中.*missing/,
+    ]) {
+      const match = errors.find((e) => pattern.test(e))
+      assert.ok(match, String(pattern))
+      console.log(match)
+    }
+    for (const [name, token] of [
+      ['碼頭深度', 'badDepth'],
+      ['地形無斜率', 'badSlope'],
+      ['地形八貼圖', 'badTexture'],
+    ]) {
+      for (const q of ['low', 'mid', 'high', 'ultra', 'extreme'])
+        assert.ok(
+          errors.some((e) => e.startsWith(q + '/' + name + ' 編譯失敗') && e.includes(token)),
+          q + '/' + name,
+        )
+      console.log(name, token, '五檔均捕獲')
+    }
+  }
+  process.exit(0)
+}
 // 固定版本的回歸證明獨立執行。兩個子行程都要走完整嚴格檢查且回傳失敗。
 if (args.includes('--verify')) {
   const assert = require('node:assert/strict')
@@ -22,23 +63,27 @@ if (args.includes('--verify')) {
     const run = spawnSync(process.execPath, [__filename, version, '--json'], { encoding: 'utf8' })
     assert.equal(run.status, 1, run.stderr)
     const { counts, hits, errors, total } = JSON.parse(run.stdout)
-    assert.deepEqual(counts, { low: 47, mid: 47, high: 47, ultra: 47, extreme: 47 })
+    assert.deepEqual(counts, { low: 50, mid: 50, high: 50, ultra: 50, extreme: 50 })
     const missing = broken ? [50, 295, 320, 321, 325, 326, 327] : [50, 326]
     assert.equal(total, 207)
     assert.equal(hits, total - missing.length)
     const actual = errors.map((message) => {
       const m = message.match(
-        /^(?:(high|ultra|extreme)\/(地形|水面) )?dev\/render\/surfaces.mjs:(\d+):\d+ (全部)?未命中 /,
+        /^(?:(high|ultra|extreme)\/(地形(?:無斜率|八貼圖)?|水面) )?dev\/render\/surfaces.mjs:(\d+):\d+ (全部)?未命中 /,
       )
       if (m) return [m[1], m[2], m[3]].join('/')
-      if (broken && /^(high|ultra|extreme)\/地形 (編譯|連結)失敗/.test(message))
+      if (broken && /^(high|ultra|extreme)\/地形(?:無斜率|八貼圖)? (編譯|連結)失敗/.test(message))
         return message.split(' ')[0] + '/' + message.slice(message.indexOf(' ') + 1).slice(0, 2)
       assert.fail(message)
     })
     const expected = missing.map((line) => '//' + line)
     for (const q of ['high', 'ultra', 'extreme']) {
-      for (const line of missing) expected.push(q + (line === 50 ? '/水面/' : '/地形/') + line)
-      if (broken) expected.push(q + '/地形/編譯', q + '/地形/連結')
+      expected.push(q + '/水面/50')
+      for (const name of ['地形', '地形無斜率', '地形八貼圖']) {
+        const prefix = q + '/' + name + '/'
+        for (const line of missing) if (line !== 50) expected.push(prefix + line)
+        if (broken) expected.push(prefix + '編譯', prefix + '連結')
+      }
     }
     assert.deepEqual(actual.sort(), expected.sort())
     console.log(
@@ -54,38 +99,112 @@ if (args.includes('--verify')) {
 
 const files = {},
   sites = {}
-function collect(key, path = 'dev/render/' + key + '.mjs') {
-  const raw = ref
-    ? execFileSync('git', ['show', ref + ':map/' + path], { cwd, encoding: 'utf8', maxBuffer: 8e6 })
-    : readFileSync(resolve(cwd, path), 'utf8')
-  const out = (files[key] = { hooks: [], shaders: [], vars: {}, functions: {}, binds: [] })
+function collect(key, path, raw) {
+  if (key === 'page' && (args.includes('--break-helper') || args.includes('--helper'))) {
+    const target = args.includes('--break-helper') ? 'missing' : 'common'
+    raw = raw.replace(
+      'terrMat.onBeforeCompile=sh=>{',
+      `function other(src){return src.replace('${target}','common')}
+      const extracted = value=>other(value)
+      terrMat.onBeforeCompile=sh=>{sh.vertexShader=extracted(sh.vertexShader);'ordinary'.replace('missing','unused');`,
+    )
+  }
+  if (key === 'surfaces' && (args.includes('--plain') || args.includes('--break-plain'))) {
+    const input = args.includes('--break-plain') ? 'sh.fragmentShader' : "'text'"
+    raw += "\nfunction normal(s){return s.replace('missing','unused')}"
+    raw = raw.replace('export function surfaces(sh, s, sun, kind, land, m) {', '$& normal(' + input + ');')
+  }
+  // 僅在記憶體破壞指定分支，確認驅動程式真的編譯到該路徑。
+  if (key === 'page' && args.includes('--break-gl')) {
+    raw = raw
+      .replace('if(vQuayCut.z>', '#ifdef DEPTH_PACKING\\n badDepth;\\n#endif\\n if(vQuayCut.z>')
+      .replace('#ifdef RC_SLOPE', '#ifndef RC_SLOPE\\n badSlope;\\n#endif\\n#ifdef RC_SLOPE')
+      .replace('#define tCl2 tCl', '#define tCl2 tCl\\n badTexture;')
+  }
+  const out = { hooks: [], shaders: [], vars: {}, functions: {}, binds: [] }
+  const before = Object.keys(sites).length
   function script(src, offset) {
     const tree = parse(src, { ecmaVersion: 'latest', sourceType: 'module', locations: true })
     const nodes = []
-    function walk(n) {
+    const scope = new WeakMap()
+    function walk(n, owner = tree) {
       if (!n?.type) return
+      if (/Function/.test(n.type)) owner = n
+      scope.set(n, owner)
       nodes.push(n)
-      for (const child of Object.values(n)) Array.isArray(child) ? child.forEach(walk) : walk(child)
+      for (const child of Object.values(n))
+        Array.isArray(child) ? child.forEach((c) => walk(c, owner)) : walk(child, owner)
     }
     walk(tree)
     // 從右往左插入識別碼，保留鏈式替換和巢狀替換的求值次序。
     const edits = []
-    const hooks = nodes.filter(
-      (a) =>
-        a.left?.property?.name === 'onBeforeCompile' ||
-        a.left?.name === 'waterPlus' ||
-        ['hairShade', 'bodyShader'].includes(a.id?.name),
-    )
+    // 找到著色器的讀寫、GLSL 片段與其別名，排除同檔的一般字串。
+    const text = (n) => src.slice(n.start, n.end)
+    const glsl =
+      /\b(?:vertexShader|fragmentShader|ShaderChunk|mirrorShader|gl_\w+|vec[234]|float\s+\w+|void\s+main|diffuseColor|texture2D|smoothstep|vLightBack|vIndirectBack)\b|#include\s*</
+    const shader = new Map()
+    function mark(owner, name) {
+      if (!name) return
+      if (!shader.has(owner)) shader.set(owner, new Set())
+      shader.get(owner).add(name)
+    }
+    function isShader(n) {
+      if (!n) return false
+      if (n.type === 'Identifier') return shader.get(scope.get(n))?.has(n.name) || shader.get(tree)?.has(n.name)
+      if (n.type === 'CallExpression' && n.callee.object) return isShader(n.callee.object)
+      return glsl.test(text(n))
+    }
+    const defs = new Map(),
+      calls = []
+    for (const n of nodes) {
+      const fn = n.type === 'FunctionDeclaration' ? n : n.init?.type.endsWith('FunctionExpression') ? n.init : null
+      if (fn && n.id) defs.set(n.id.name, fn)
+      if (n.type === 'CallExpression' && n.callee.name) calls.push(n)
+      if (n.type === 'VariableDeclarator' && n.init && !fn && isShader(n.init)) mark(scope.get(n), n.id.name)
+      if (n.type === 'AssignmentExpression' && n.left.name && isShader(n.right)) mark(scope.get(n), n.left.name)
+    }
+    // 原文直接傳進工具函式時，追蹤參數，讓不含 GLSL 關鍵字的替換也會被檢查。
+    const pending = calls.filter((c) => defs.has(c.callee.name))
+    let changed
+    do {
+      changed = false
+      for (const c of pending) {
+        const fn = defs.get(c.callee.name)
+        c.arguments.forEach((arg, i) => {
+          const param = fn.params[i]
+          if (param?.name && !shader.get(fn)?.has(param.name) && isShader(arg)) {
+            mark(fn, param.name)
+            changed = true
+          }
+        })
+      }
+    } while (changed)
+    // 只帶入回呼實際呼叫的具名函式，包含多層呼叫與箭頭函式。
+    function withHelpers(root) {
+      if (key !== 'page') return code(root)
+      const helpers = new Map()
+      function visit(fn) {
+        for (const c of calls) {
+          const name = c.callee.name,
+            dep = defs.get(name)
+          if (!dep || !inside(fn, c) || helpers.has(name) || inside(root, dep) || inside(dep, root)) continue
+          helpers.set(name, dep)
+          visit(dep)
+        }
+      }
+      visit(root)
+      const prelude = [...helpers].map(([name, fn]) => 'const ' + name + '=' + code(fn) + ';').join('\n')
+      return prelude ? '(()=>{' + prelude + 'return (' + code(root) + ')})()' : code(root)
+    }
     for (const n of nodes) {
       if (n.type !== 'CallExpression' || n.callee.type !== 'MemberExpression') continue
       const p = n.callee.property,
         method = p.name
       if (!['replace', 'replaceAll', 'split'].includes(method)) continue
       const arg = src.slice(n.arguments[0]?.start, n.arguments[0]?.end)
-      if (method === 'split' && !/^['"]:\s*v/.test(arg)) continue
-      if (key === 'page' && !hooks.some((a) => inside(a, n))) continue
-      if (['avatar_parts', 'cc', 'avatar_runtime', 'sway'].includes(key) && !hooks.some((a) => inside(a, n)))
-        continue
+      const base = n.callee.object
+      if (method === 'split' && !/\.join\s*\(/.test(src.slice(n.end, n.end + 16))) continue
+      if (!isShader(base) && !isShader(n.arguments[0]) && !glsl.test(text(n))) continue
       const id = path + ':' + (p.loc.start.line + offset) + ':' + (p.loc.start.column + 1)
       sites[id] = arg.slice(0, 80)
       edits.push({ pos: p.start, text: 'guard(' + JSON.stringify(id) + ').' })
@@ -103,7 +222,7 @@ function collect(key, path = 'dev/render/' + key + '.mjs') {
         n.left.property?.name === 'onBeforeCompile' &&
         n.right.type.endsWith('FunctionExpression')
       )
-        out.hooks.push(code(n.right))
+        out.hooks.push(withHelpers(n.right))
       if (n.type === 'NewExpression' && n.callee.property?.name === 'ShaderMaterial') {
         const props = n.arguments[0]?.properties
         if (props)
@@ -139,24 +258,53 @@ function collect(key, path = 'dev/render/' + key + '.mjs') {
   }
   if (key === 'page') {
     for (const m of raw.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-      if (!m[2].includes('onBeforeCompile')) continue
+      if (/importmap|application\/json/.test(m[1])) continue
       script(m[2], raw.slice(0, m.index + m[0].indexOf('>')).split('\n').length - 1)
     }
   } else script(raw, 0)
+  if (key === 'page' || key === 'cloud_banks' || Object.keys(sites).length > before) {
+    if (files[key]) throw Error('重複的著色器模組 ' + path)
+    files[key] = out
+  }
 }
 function inside(a, b) {
   return a.start <= b.start && a.end >= b.end
 }
-collect('page', 'index.html')
-for (const k of 'look surfaces river_mirror meadow ivy leaves landscape impostor cloud_banks waterfall daynight detail cliff character_look weather_fx'.split(
-  ' ',
-))
-  collect(k)
-for (const k of ['cloak_shapes', 'cloak_wear', 'cosmetic_wear']) collect(k, 'dev/game/' + k + '.mjs')
-collect('cc', 'cc/cc.js')
-collect('sway', 'cc/f1/f1sway.js')
-for (const k of ['avatar_parts', 'avatar_runtime']) collect(k, 'mp/' + k + '.mjs')
-
+// 掃正式原始碼，包含工作樹尚未提交的新檔。歷史測試直接讀指定版本。
+const paths = execFileSync(
+  'git',
+  ref ? ['ls-tree', '-r', '--name-only', ref, '--', '.'] : ['ls-files', '-co', '--exclude-standard'],
+  { cwd, encoding: 'utf8' },
+)
+  .split('\n')
+  .filter(
+    (p) =>
+      /\.[cm]?js$/.test(p) &&
+      !/\.test\.|^(dev\/(test|lab|build|docs|tools|assets_src|mixamo|retarget|film)\/|cc\/meshopt_decoder|dev\/render\/basis\/)/.test(
+        p,
+      ),
+  )
+function read(path) {
+  return ref
+    ? execFileSync('git', ['show', ref + ':map/' + path], { cwd, encoding: 'utf8', maxBuffer: 8e6 })
+    : readFileSync(resolve(cwd, path), 'utf8')
+}
+collect('page', 'index.html', read('index.html'))
+function scan(path, raw) {
+  if (!/\.\s*(?:replace(?:All)?|split)\s*\(/.test(raw) && !path.endsWith('/cloud_banks.mjs')) return
+  const key = path === 'cc/f1/f1sway.js' ? 'sway' : path.split('/').pop().split('.')[0]
+  collect(key, path, raw)
+}
+for (const path of paths) {
+  const raw = read(path)
+  if (path === 'dev/combat/combat.js' && read('index.html').includes(raw.trim())) continue
+  scan(path, raw)
+}
+if (args.includes('--break-module'))
+  scan(
+    'dev/render/new_patch.mjs',
+    "export function patch(sh){sh.fragmentShader=sh.fragmentShader.replace('missing','bad')}",
+  )
 // 清單保留同一行的多次替換。晝夜天空的迴圈另列每個目標。
 if (args.includes('--list')) {
   const rows = {}
@@ -383,6 +531,16 @@ function check({ files: f, sites }) {
       grassMat = lambert()
     terrMat.defines = { RC_SLOPE: 1 }
     test('地形', terrMat, [page(0, { terrMat }), wx(0, { terrain: true })])
+    // 只模擬材質決策用的硬體能力，編譯仍交給真正的 WebGL2。
+    for (const small of [false, true]) {
+      const fallback = lambert()
+      if (small) fallback.defines = { RC_SLOPE: 1 }
+      const capabilities = { maxTextures: small ? 8 : renderer.capabilities.maxTextures }
+      test(small ? '地形八貼圖' : '地形無斜率', fallback, [
+        page(0, { terrMat: fallback, renderer: { capabilities } }),
+        wx(0, { terrain: true }),
+      ])
+    }
     test('山腳', lambert(), [page(1)])
     test('遠山', phong(), [page(2)])
     test('石材', new T.MeshLambertMaterial({ map: texture }), [page(3), wx(0, { terrain: false })])
@@ -396,6 +554,10 @@ function check({ files: f, sites }) {
     test('燈塔', phong(), [page(10)], instance)
     test('風擺', lambert(), [page(11)], instance)
     test('碼頭', phong(), [page(12)], instance)
+    test('碼頭深度', new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), [page(12)], {
+      instance: true,
+      raw: true,
+    })
     const bridge = phong()
     bridge.vertexColors = true
     test('橋', bridge, [page(13, { mats: { stone: { onBeforeCompile: page(3) } } })])
