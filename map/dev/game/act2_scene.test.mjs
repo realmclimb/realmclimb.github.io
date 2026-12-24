@@ -223,6 +223,18 @@ test('倒下時的纜繩：貼著坡面躺、不鑽進土裡也不懸空，轉�
     for (let i = 1; i + 1 < n; i++) { const p = [L[i][0] - L[i - 1][0], L[i][1] - L[i - 1][1]], q = [L[i + 1][0] - L[i][0], L[i + 1][1] - L[i][1]], t = Math.abs(Math.atan2(p[0] * q[1] - p[1] * q[0], p[0] * q[0] + p[1] * q[1])) * 57.3; assert.ok(t < 22, `折角 ${t.toFixed(0)} 度`) }
   }
 })
+test('捆繩繞在木面上：每一圈的繩面都貼著木頭（陷入不到 1 公分、離開不到 3 公分），圓滑沒有尖角', async () => {
+  const { WRAP, wrapRing, TIES } = await import('./act2.mjs')
+  for (const [name, k] of [['stump', L7.stumpK], ['shaft', L7.shaftK]]) for (const w of WRAP[name]) {
+    const R = wrapRing(w, k, 0.065); assert.equal(R.length, w[1].length)
+    R.forEach(([x, h, z], i) => {
+      const gap = Math.hypot(x, z) - 0.065 - w[1][i] * k; assert.ok(gap > -0.01 && gap < 0.03, `${name} ${w[0]} 第 ${i} 格 ${gap.toFixed(3)}`); assert.ok(Math.abs(h - w[0] * L7.h * k) < 1e-9)
+      const a = R.at(i - 1), b = R[(i + 1) % R.length], t = Math.atan2(z - a[2], x - a[0]), u = Math.atan2(b[2] - z, b[0] - x), d = Math.abs(Math.atan2(Math.sin(u - t), Math.cos(u - t))) * 57.3
+      assert.ok(d < 32, `${name} 折 ${d.toFixed(0)} 度`)
+    })
+  }
+  for (const [a, b] of TIES) assert.ok(a < 24 && b < 24)
+})
 // 12-21 驗收：博特受困＝被撞倒、頭朝下坡，小腿壓在倒下柱身底下（柱身底面離地剛好是小腿的厚度），身體其他地方不被柱身蓋住、不穿模
 test('博特受困：小腿在倒下柱身底下、頭朝下坡，柱身底面離地 0.1～0.35 m，身體不穿進柱身', () => {
   for (const g of [grounds.陡岸, grounds.實測]) {
