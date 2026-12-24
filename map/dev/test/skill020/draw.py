@@ -29,10 +29,17 @@ for k in(1,2,3):
 Jh=json.load(open(K+f'/{name}.json')); hero=np.fromfile(K+f'/{name}.bin','<i2').reshape(Jh['frames'],-1,3)/8000.; hc=np.fromfile(K+f'/{name}.col','u1').reshape(-1,3)/255.; hc=hc**(1/2.0); hi=np.fromfile(K+f'/{name}.idx','<u4').reshape(-1,3)
 # 草：和遊戲差不多高（0.3～0.55 公尺）、差不多密。沒有草時看不出特效被蓋住多少。命中後裂縫兩側照遊戲的規則壓平
 _r=np.random.default_rng(5); GN=52000; gp=_r.uniform((-6,-5),(6,9),(GN,2)); gh=_r.uniform(.28,.55,GN); ga=_r.uniform(0,2*np.pi,GN); gl_=_r.normal(0,.10,(GN,2)); gc=np.stack((_r.uniform(.42,.72,GN),_r.uniform(.66,.86,GN),_r.uniform(.10,.20,GN)),1)*(1. if not night else .42)
-def grass(t,hit=.52,reach=1.3,life=float(os.environ.get('LIFE',4))):
-    h=gh.copy()
-    if name=='GS_CRAG' and t>hit: k=min(1,(t-hit)*9)*1.2; a=np.clip((gp[:,1]-.4)/5,0,1); d=np.hypot(gp[:,0],gp[:,1]-.4-a*5); h*=1-.82*k*(1-np.clip((d-reach)/.7,0,1)**2*(3-2*np.clip((d-reach)/.7,0,1)))
-    w=.016; x,z=gp.T; c,s=np.cos(ga)*w,np.sin(ga)*w; P=np.zeros((GN,3,3)); P[:,0]=np.stack((x-c,0*x,z-s),1); P[:,1]=np.stack((x+c,0*x,z+s),1); P[:,2]=np.stack((x+gl_[:,0],h,z+gl_[:,1]),1); C=np.repeat(gc[:,None],3,1); C[:,:2]*=.42
+def _hash(p): a=np.stack((p[...,0],p[...,1],p[...,0]),-1)*np.array((.1031,.1030,.0973)); a-=np.floor(a); a=a+(a*(a[...,[1,2,0]]+33.33)).sum(-1)[...,None]; v=(a[...,0]+a[...,1])*a[...,2]; return v-np.floor(v)
+def _rough(p): i=np.floor(p); f=p-i; f=f*f*(3-2*f); h=lambda x,y:_hash(i+np.array((x,y))); m=lambda a,b,t:a+(b-a)*t; return m(m(h(0,0),h(1,0),f[:,0]),m(h(0,1),h(1,1),f[:,0]),f[:,1])
+_ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
+gr=_r.uniform(0,1,(GN,2))
+def grass(t,hit=.52,life=4 if int(os.environ.get('TIER',1))>=4 else 3):      # 和 meadow.mjs 的 turfTorn 同一套算法
+    h=gh.copy(); lean=gl_.copy(); col=gc.copy()
+    if name=='GS_CRAG' and t>hit:
+        k=min(1,(t-hit)*9)*max(0,1-max(0,t-hit-life)*.75); to=gp-np.array((0,1.55)); a=np.clip(to[:,1]/3.65,0,1); to[:,1]-=a*3.65; far=np.hypot(*to.T); d=to/np.maximum(far,.05)[:,None]*.35+np.stack((np.sign(to[:,0])*.65,0*far),1); rd=np.stack((np.cos(ga),np.sin(ga)),1)
+        e=.42+.95*(.62*_rough(gp*1.9+7)+.38*_rough(gp*5.3)); inner=(1-_ss(e-.12,e+.10,far))*k; outer=(1-_ss(e+.05,e+.62,far))*k; left=1+inner*((gr[:,0]<.32)*(.45+.45*gr[:,1])-1); press=np.minimum(1.6,np.maximum(outer*1.05,inner*1.55))
+        lean=lean+(d*(1.35*outer+.5*inner)[:,None]+rd*(.45*outer+1.2*inner)[:,None])*h[:,None]; lean*=(1+inner*(left-1))[:,None]; h=h*left*(1-.55*press); col=col*(1-.62*inner[:,None])+np.array((.50,.38,.20))*.62*inner[:,None]
+    w=np.where(h<.02,0,.016); x,z=gp.T; c,s=np.cos(ga)*w,np.sin(ga)*w; P=np.zeros((GN,3,3)); P[:,0]=np.stack((x-c,0*x,z-s),1); P[:,1]=np.stack((x+c,0*x,z+s),1); P[:,2]=np.stack((x+lean[:,0],h,z+lean[:,1]),1); C=np.repeat(col[:,None],3,1); C[:,:2]*=.42
     put(vao(P.reshape(-1,3),np.tile((0,1.,0),(GN*3,1)),C.reshape(-1,3),np.zeros((GN*3,2)),np.arange(GN*3)),np.eye(4))
 def persp(f,a,n=.05,r=300): t=1/math.tan(math.radians(f)/2); return np.array([[t/a,0,0,0],[0,t,0,0],[0,0,(r+n)/(n-r),2*r*n/(n-r)],[0,0,-1,0.]])
 def look(e,t): z=e-t; z/=np.linalg.norm(z); x=np.cross((0,1,0),z); x/=np.linalg.norm(x); y=np.cross(z,x); M=np.eye(4); M[0,:3],M[1,:3],M[2,:3]=x,y,z; M[:3,3]=-M[:3,:3]@e; return M

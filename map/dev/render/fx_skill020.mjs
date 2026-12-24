@@ -105,8 +105,11 @@ void main(){
   vec3 inside=mix(wall,fire,smoothstep(.12,.75,depth*(.65+.6*grain))*heat*pulse);
   float rim=(1.-smoothstep(0.,.055+.05*grain,d-w))*(1.-hole),crumb=smoothstep(.52,.75,grain)*(1.-smoothstep(.05,.30,d-w))*(1.-hole);
   vec3 dirt=soil*(.55+.75*grain)*lit;
+  // 裂口兩側翻出來的泥土：邊緣用雜訊打散，和倒伏的草交錯，不是一塊平滑的色塊
+  float patch_=fbm(vec2(s*1.9,x*2.3)+seed*3.1),bare=smoothstep(.10,-.16,d-(.22+1.45*patch_*patch_+.22*grain))*smoothstep(.0,.5,open)*smoothstep(-.1,.5,s)*(.62+.38*smoothstep(.30,.62,grain));
   float a=max(hole,arm*.9);vec3 col=mix(mix(dirt,vec3(1.,.62,.20),mix(.75,.35,day)*heat*rim),mix(inside,mix(wall*.5,vec3(1.,.66,.24),heat*.8),arm*(1.-hole)),a);
   a=max(a,max(rim*.92,crumb*.85)*open*smoothstep(.05,.3,s));
+  col=mix(dirt*(.72+.5*fbm(vec2(s*7.,x*9.)+seed)),col,a>.001?a/max(a,bare):0.);a=max(a,bare*.94);
   float halo=exp(-max(0.,d-w)*mix(7.,18.,day))*heat*.42*open*smoothstep(0.,.5,s);
   gl_FragColor=vec4((col*a+mix(vec3(1.,.55,.16),vec3(1.,.48,.16),day)*halo*(1.-a))*fade,max(a,halo*.7*day)*fade);
 }`
@@ -167,6 +170,7 @@ void main(){v=position.xy*2.;c=col;a=vel.w;vec4 p=viewMatrix*vec4(at.xyz,1.);vec
   +vec2(-d.y,d.x)*position.x*at.w*1.5;gl_Position=projectionMatrix*p;}`
 const SPARK_F = 'varying vec2 v;varying vec3 c;varying float a;\n#ifdef TAIL\nfloat len(float y){return y>0.?y*2.4:-y;}\n#else\nfloat len(float y){return abs(y);}\n#endif\nvoid main(){float y=min(1.,len(v.y)),w=.55*pow(max(0.,1.-y),.8)+.02,x=v.x/w,g=exp(-x*x*3.2)*smoothstep(1.,.55,y)*a,h=exp(-x*x*14.)*smoothstep(.9,.1,y);gl_FragColor=vec4(mix(c,vec3(1.,.96,.88),h*.85)*g*1.15,g*.85);}'
 
+export const SCARS = 4 // 畫面上同時最多幾段壓平的草，再多就丟掉最舊的
 export const LOOK = {
   gsCrag: { hot: 0xf7fcff, body: 0x9cc7f2, deep: 0x2d5f9e, len: 5 },
   twCross: { hot: 0xfff4ee, body: 0xff2f55, deep: 0x8e0a2c },
@@ -175,10 +179,14 @@ const ARC = { hot: 0xffffff, body: 0x3f9bff, deep: 0x0b3a9c } // 崩山斬的大
 
 /* 選項
    height(x, z) 地面高度｜rocks() 回傳 Promise<[{ geometry, material }]>（Meshy 石塊，原點在中心、單位公尺）｜light() 回傳 { dir, sun, ambient }（場景現在的光）
-   camera() 現在的鏡頭（塵土受光方向用）｜shake(k, dirX, dirZ) 鏡頭震動｜sound(名稱, 音量, 音高) 音效｜tier 畫質 0～4 */
-export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, tier = 1 } = {}) {
+   camera() 現在的鏡頭（塵土受光方向用）｜shake(k, dirX, dirZ) 鏡頭震動｜sound(名稱, 音量, 音高) 音效｜tier 畫質 0～4｜who 誰放的（壓草要分得出是哪一位玩家的哪一招） */
+export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, tier = 1, who = 'me' } = {}) {
   // 畫質：0 低、1 中、2 高（筆觸更細）、3 超高（動態光、有厚度的塵、火星拖尾）、4 極致（空氣扭曲、壓草、餘燼、更多碎屑、裂縫慢慢冷）
   const low = tier === 0, fine = tier >= 2 ? { FINE: 1 } : {}, rich = tier >= 3, top = tier >= 4
+  // 地面高度先查好存成 0.4 公尺的格子，再內插。直接查一次要翻過附近所有建築與道具，命中那一格原本得查一千多次，畫面會頓一下
+  const real = height, CELL = 0.4, known = new Map(), todo = []
+  const probe = (i, j) => { const k = i * 65536 + j; let v = known.get(k); if (v === undefined) known.set(k, (v = real(i * CELL, j * CELL))); return v }
+  height = (x, z) => { const a = x / CELL, b = z / CELL, i = Math.floor(a), j = Math.floor(b), f = a - i, g = b - j; return (probe(i, j) * (1 - f) + probe(i + 1, j) * f) * (1 - g) + (probe(i, j + 1) * (1 - f) + probe(i + 1, j + 1) * f) * g }
   const group = new T.Group(), V = () => new T.Vector3(), C = (h) => new T.Color(h), dead = new Set() // 兩刀共用同一片網格，用集合才不會釋放兩次
   group.name = 'fxSkill020'; group.visible = false; scene.add(group)
   const paint = (vertexShader, fragmentShader, uniforms, extra = {}) => { const m = new T.ShaderMaterial({ vertexShader, fragmentShader, uniforms, transparent: true, depthWrite: false, side: T.DoubleSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor, blendEquation: T.AddEquation, ...extra }); dead.add(m); return m }
@@ -219,12 +227,12 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   const star = (() => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.86 }, power: { value: 1 }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) } }; return { m: add(new T.PlaneGeometry(2, 2), paint(STAR_V, STAR_F, u, { depthTest: true }), 8), u, t: 9, life: 0.2 } })()
 
   // 地裂
-  const LIFE = top ? 4.2 : 3.2, LEN = LOOK.gsCrag.len, SEG = low ? 36 : 72, ACR = 10, HALF = 0.95
+  const LIFE = top ? 4.2 : 3.2, LEN = LOOK.gsCrag.len, END = 6.0, SEG = low ? 36 : 72, ACR = 12, HALF = 1.3
   const crack = (() => {
     const g = new T.BufferGeometry(), n = (SEG + 1) * (ACR + 1), pos = new T.BufferAttribute(new Float32Array(n * 3), 3), uv = new T.BufferAttribute(new Float32Array(n * 2), 2), side = new T.BufferAttribute(new Float32Array(n), 1), idx = []
     for (let i = 0; i < SEG; i++) for (let j = 0; j < ACR; j++) { const a = i * (ACR + 1) + j, b = a + ACR + 1; idx.push(a, b, a + 1, a + 1, b, b + 1) }
     g.setAttribute('position', pos); g.setAttribute('uv', uv); g.setAttribute('side', side); g.setIndex(idx)
-    const u = { len: { value: LEN + 0.5 }, grow: { value: 0 }, heat: { value: 0 }, fade: { value: 0 }, seed: { value: 1 }, along: { value: V() }, across: { value: V() }, soil: { value: C(0x8a6844) }, lit: { value: C(0xffffff) }, day }
+    const u = { len: { value: LEN }, grow: { value: 0 }, heat: { value: 0 }, fade: { value: 0 }, seed: { value: 1 }, along: { value: V() }, across: { value: V() }, soil: { value: C(0x8a6844) }, lit: { value: C(0xffffff) }, day }
     const m = add(g, paint(CRACK_V, CRACK_F, u, { polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 }), 2)
     const cg = new T.PlaneGeometry(1, 1, SEG, 1), cu = { len: u.len, grow: u.grow, heat: { value: 0 }, seed: u.seed, day }, cm = add(cg, paint(WORLD, CURTAIN_F, cu), 5)
     return { m, u, pos, uv, side, t: 99, cm, cu, cp: cg.attributes.position }
@@ -236,10 +244,10 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
 
   // 石塊：岩板（從裂口兩側頂出來）與飛石共用
   const STONE = [30, 74, 78, 104, 176][tier], stones = []; let rockMesh = null, asked = false
-  const o = new T.Object3D(), qa = new T.Quaternion(), qb = new T.Quaternion(), ax = V()
+  const ZERO = new T.Matrix4().makeScale(0, 0, 0), o = new T.Object3D(), qa = new T.Quaternion(), qb = new T.Quaternion(), ax = V()
   function needRocks() {
     if (asked || !rocks) return; asked = true
-    Promise.resolve(rocks()).then((list) => { rockMesh = list.map(({ geometry, material }) => { const m = new T.InstancedMesh(geometry, material, STONE); m.count = 0; m.castShadow = !low; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(m); return m }) }).catch((e) => console.warn('技能石塊載入失敗，只播光與塵', e.message))
+    Promise.resolve(rocks()).then((list) => { rockMesh = list.map(({ geometry, material }) => { const m = new T.InstancedMesh(geometry, material, STONE); m.count = 0; m.castShadow = !low; m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(T.DynamicDrawUsage); group.add(m); return m }); if (!cast && busy <= 0) { prime = 2; group.visible = true } }).catch((e) => console.warn('技能石塊載入失敗，只播光與塵', e.message))
   }
 
   // 塵土與亮屑
@@ -255,8 +263,9 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
 
   // ============================== 崩山斬 ==============================
   function crag(at, dir) {
-    const s = Math.sin(dir), c = Math.cos(dir), seed = 1 + Math.floor(rand() * 40), start = 0.55
-    zone = { x: at.x + s * 0.4, z: at.z + c * 0.4, dx: s * 5, dz: c * 5 }
+    const s = Math.sin(dir), c = Math.cos(dir), seed = 1 + Math.floor(rand() * 40), reach = clamp(tipAt(at, s, c), 1.2, 2.2), start = reach - 0.45 // 劍尖真正落地的那一點；裂縫從劍身前段底下開始
+    crack.u.len.value = END - start
+    scars.unshift({ key: `${who}:${++serial}`, from: V().set(at.x + s * (start + 0.25), at.y, at.z + c * (start + 0.25)), to: V().set(at.x + s * (END - 0.8), at.y, at.z + c * (END - 0.8)), t: 0, k: 0 }); if (scars.length > SCARS) scars.length = SCARS
     crack.t = 0; crack.u.seed.value = seed; crack.u.along.value.set(s, 0, c); crack.u.across.value.set(c, 0, -s)
     const spot = (d, x) => [at.x + s * d + c * x, at.z + c * d - s * x], L = crack.u.len.value
     for (let i = 0, k = 0; i <= SEG; i++) for (let j = 0; j <= ACR; j++, k++) { const d = (i / SEG) * L, x = ((j / ACR) * 2 - 1) * HALF, [X, Z] = spot(d + start, x); crack.pos.setXYZ(k, X, height(X, Z) + 0.03, Z); crack.uv.setXY(k, i / SEG, j / ACR); crack.side.setX(k, x) }
@@ -266,12 +275,12 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     shaftU.now.value = 0; shafts.m.geometry.instanceCount = SH
     for (let i = 0; i < SH; i++) { const f = (i + 0.35 + 0.3 * rand()) / SH, d = 0.25 + f * (L - 0.6), [X, Z] = spot(d + start, bendAt(d, seed)); shafts.A.at.setXYZW(i, X, height(X, Z) - 0.03, Z, 0.95 * (1 - 0.35 * f)); shafts.A.look.setXYZW(i, (1.9 + 1.1 * rand()) * (1 - 0.45 * day.value) * (1 - 0.3 * f), rand(), 0.004 + d * 0.030, 0) }
     shafts.A.at.needsUpdate = shafts.A.look.needsUpdate = true
-    { const [X, Z] = spot(1.78, 0); star.t = 0; star.life = 0.2; star.u.power.value = 1.3; star.u.mid.value.set(X, height(X, Z) + 0.42, Z); star.u.hot.value.setHex(0xfffbe8); star.u.body.value.setHex(day.value > 0.5 ? 0xff8a3a : 0xffb43c); star.u.slant.value = 0.16; star.grow = 2.7 }
+    { const [X, Z] = spot(reach, 0); star.t = 0; star.life = 0.2; star.u.power.value = 1.3; star.u.mid.value.set(X, height(X, Z) + 0.42, Z); star.u.hot.value.setHex(0xfffbe8); star.u.body.value.setHex(day.value > 0.5 ? 0xff8a3a : 0xffb43c); star.u.slant.value = 0.16; star.grow = 2.7 }
     // 岩板：左右交錯，越遠越小、越晚；往外翻，像地殼被劈開。草有 0.5 公尺高，近處的岩板要翻到 1.1～1.3 公尺，最遠的也有 0.7
     stones.length = 0; needRocks()
     const slabs = low ? 9 : 15
     for (let i = 0; i < slabs; i++) {
-      const f = (i + 0.4 + 0.4 * rand()) / slabs, d = 0.62 + f * (L - 1.0), sgn = i % 2 ? 1 : -1, size = (1.02 - 0.40 * f) * (0.88 + 0.24 * rand()) * (i === slabs - 1 ? 1.2 : 1), x = bendAt(d, seed) + sgn * (0.20 * (1 - 0.5 * f) + size * (0.34 + 0.12 * rand())), [X, Z] = spot(d + start, x)
+      const f = (i + 0.4 + 0.4 * rand()) / slabs, d = 0.50 + f * (L - 0.9), sgn = i % 2 ? 1 : -1, size = (1.02 - 0.40 * f) * (0.88 + 0.24 * rand()) * (i === slabs - 1 ? 1.2 : 1), x = bendAt(d, seed) + sgn * (0.20 * (1 - 0.5 * f) + size * (0.34 + 0.12 * rand())), [X, Z] = spot(d + start, x)
       stones.push({ slab: true, kind: i % 3, x: X, z: Z, y: height(X, Z), size, wait: 0.012 + d * 0.030, lean: sgn * (0.30 + 0.42 * rand()), yaw: rand() * 6.28, pitch: 0.10 + (rand() - 0.5) * 0.55, dir, rise: 0.10 + 0.12 * rand(), keep: 1.05 + 0.5 * rand() })
     }
     const shards = low ? 5 : 16
@@ -281,13 +290,13 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     }
     // 噴起來的土石：落劍點那一把噴得最高（過頭頂），沿裂口一路噴過去；落地會彈
     for (let i = slabs + shards; i < STONE; i++) {
-      const core = i % 5 < 2, d = core ? 0.9 + 0.8 * rand() : 0.3 + rand() * 4.2, sgn = rand() < 0.5 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed)), v = (core ? 0.5 : 1.2) + 2.2 * rand(), up = core ? 7.2 + 2.6 * rand() : 4.2 + 3.4 * rand() * (1 - d / 8), f = (rand() - 0.25) * 2
+      const core = i % 5 < 2, d = core ? 0.1 + 0.8 * rand() : 0.3 + rand() * (L - 0.9), sgn = rand() < 0.5 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed)), v = (core ? 0.5 : 1.2) + 2.2 * rand(), up = core ? 7.2 + 2.6 * rand() : 4.2 + 3.4 * rand() * (1 - d / 8), f = (rand() - 0.25) * 2
       stones.push({ kind: i % 3, x: X, z: Z, y: height(X, Z) + 0.1, size: 0.07 + 0.17 * rand() * rand() + 0.03, wait: 0.008 + d * 0.026, vx: c * sgn * v + s * f, vz: -s * sgn * v + c * f, vy: up, ax: V().set(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(), w: 6 + rand() * 12, a: rand() * 6.28, keep: 1.25 + 0.6 * rand(), rest: false })
     }
     // 塵柱：落劍點一大把往上衝，沿裂口再噴一排矮的
-    const [HX, HZ] = spot(1.25, 0), HY = height(HX, HZ), jets = low ? 9 : 26
+    const [HX, HZ] = spot(reach - 0.3, 0), HY = height(HX, HZ), jets = low ? 9 : 26
     for (let i = 0; i < jets; i++) {
-      const near = i % 5 < 4, d = near ? 1.25 + (rand() - 0.5) * 0.7 : 1.9 + rand() * (L - 2.2), [X, Z] = spot(d + (near ? 0 : start), bendAt(d, seed) + (rand() - 0.5) * 0.35), up = near ? 3.4 + 3.6 * rand() : 1.0 + 0.9 * rand()
+      const near = i % 5 < 4, d = near ? reach - 0.25 + (rand() - 0.5) * 0.7 : 0.9 + rand() * (L - 1.3), [X, Z] = spot(d + (near ? 0 : start), bendAt(d, seed) + (rand() - 0.5) * 0.35), up = near ? 3.4 + 3.6 * rand() : 1.0 + 0.9 * rand()
       late.push({ t: near ? 0.01 + 0.05 * rand() : d * 0.030, f: () => puff(X, height(X, Z) + 0.2, Z, (rand() - 0.5) * 1.1, up, (rand() - 0.5) * 1.1, (near ? 0.24 : 0.15) + 0.16 * rand(), 0.55 + 0.40 * rand(), near ? 0.85 : 0.42) })
     }
     // 塵浪：貼著草面往兩側推開
@@ -297,15 +306,16 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
       late.push({ t: 0.012 + d * 0.030, f: () => puff(X, height(X, Z) + 0.22, Z, c * sgn * v + s * f, 0.15 + 0.3 * rand(), -s * sgn * v + c * f, 0.15 + 0.13 * rand(), 0.40 + 0.30 * rand(), 0.46) })
     }
     for (let i = 0; i < (low ? 8 : 18); i++) { const a = (i / 18) * 6.28 + rand() * 0.3, v = 3.6 + 1.8 * rand(); puff(HX + Math.sin(a) * 0.4, HY + 0.32, HZ + Math.cos(a) * 0.4, Math.sin(a) * v, 0.4 + 0.4 * rand(), Math.cos(a) * v, 0.26 + 0.14 * rand(), 0.5 + 0.3 * rand(), 0.6) }
-    for (let i = 0; i < (low ? 22 : 70); i++) { const core = i % 3 === 0, d = core ? 0.8 + rand() * 0.6 : rand() * L * 0.85, [X, Z] = spot(d + start, bendAt(d, seed)); late.push({ t: 0.01 + d * 0.028, f: () => spark(p1.set(X, height(X, Z) + 0.15, Z), (rand() - 0.5) * 3.4, (core ? 5.0 : 3.0) + 4.6 * rand(), (rand() - 0.5) * 3.4, 0.028 + 0.030 * rand(), 0.40 + 0.50 * rand(), day.value > 0.5 ? (i % 4 ? PALE : EMBER) : i % 3 ? GOLD : EMBER) }) }
+    for (let i = 0; i < (low ? 22 : 70); i++) { const core = i % 3 === 0, d = core ? 0.1 + rand() * 0.6 : rand() * L * 0.85, [X, Z] = spot(d + start, bendAt(d, seed)); late.push({ t: 0.01 + d * 0.028, f: () => spark(p1.set(X, height(X, Z) + 0.15, Z), (rand() - 0.5) * 3.4, (core ? 5.0 : 3.0) + 4.6 * rand(), (rand() - 0.5) * 3.4, 0.028 + 0.030 * rand(), 0.40 + 0.50 * rand(), day.value > 0.5 ? (i % 4 ? PALE : EMBER) : i % 3 ? GOLD : EMBER) }) }
     if (top) for (let i = 0; i < (day.value > 0.5 ? 36 : 90); i++) { const d = rand() * L, [X, Z] = spot(d + start, bendAt(d, seed) + (rand() - 0.5) * 0.5); late.push({ t: 0.10 + d * 0.03 + rand() * 0.5, f: () => spark(p1.set(X, height(X, Z) + 0.05, Z), (rand() - 0.5) * 0.9, 0.7 + 1.2 * rand(), (rand() - 0.5) * 0.9, 0.012 + 0.014 * rand(), 1.0 + 1.5 * rand(), i % 4 ? EMBER : GOLD, -0.35, 0.7) }) } // 餘燼往上飄
     blast = { t: 0, from: V().set(at.x + s * start, at.y, at.z + c * start), to: V().set(at.x + s * (start + L), at.y, at.z + c * (start + L)), reach: 2.9, life: 0.62, k: 1 }
     lamp = { t: 0, at: V().set(at.x + s * 2.6, at.y + 0.9, at.z + c * 2.6), col: C(0xff9a3c), k: 3.4, far: 9, life: 0.85 }
     haze = { t: 0, a: blast.from, b: blast.to, k: 0.10, wide: 0.55, life: 0.9, up: 0.5 }
-    shake(0.22, s, c); busy = top ? 4.4 : 3.4
+    shake(0.22, s, c); busy = LIFE + 1.5 // 草要慢慢立回來，那段時間也得繼續更新
   }
   const late = []
-  let blast = null, lamp = null, haze = null, zone = null
+  let blast = null, lamp = null, haze = null, serial = 0
+  const scars = [] // 壓平的草：每次施放一段，新的在前
 
   // ============================== 交叉斬 ==============================
   function slash(i, at, dir) {
@@ -335,16 +345,26 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     q.u.fwd.value.set(s, 0, c); q.u.up.value.set(-c * Math.sin(tilt), Math.cos(tilt), s * Math.sin(tilt)); q.u.mid.value.copy(at).addScaledVector(q.u.fwd.value, 0.28); q.u.mid.value.y += 0.86
     q.u.from.value = 2.05; q.u.to.value = -0.50; for (const k of ['hot', 'body', 'deep']) q.u[k].value.setHex(ARC[k]); q.t = 0; busy = Math.max(busy, 0.9); chopped = true
   }
-  let chopped = false
+  let chopped = false, tipped = false; const tip = V()
+  const tipAt = (at, s, c) => (tipped ? (tip.x - at.x) * s + (tip.z - at.z) * c : 1.75)
 
   // ============================== 對外 ==============================
   // name、c、data 就是 W.cue 給的；at＝主角腳下的場景座標，dir＝面向
-  let cast = null, facing = 0; const here = V()
+  let cast = null, facing = 0, prime = 0; const here = V()
+  // 起手時就把前方要用到的地面高度排進去，分攤到舉劍那幾格慢慢查
+  function survey(at, dir) {
+    known.clear(); todo.length = 0; const s = Math.sin(dir), c = Math.cos(dir), seen = new Set()
+    for (let d = 6.6; d > -0.6; d -= 0.36) for (let x = -2.6; x <= 2.6; x += 0.36) { const i = Math.floor((at.x + s * d + c * x) / CELL), j = Math.floor((at.z + c * d - s * x) / CELL), k = i * 65536 + j; if (!seen.has(k)) { seen.add(k); todo.push([i, j]) } }
+  }
+  function dry() { // 暖機：頂點全在同一點或亮度是 0，畫了也看不到
+    prime--; const on = prime > 0
+    group.traverse((o) => { if (!o.isMesh) return; o.visible = on; if (on && o.isInstancedMesh) { o.count = 1; o.setMatrixAt(0, ZERO); o.instanceMatrix.needsUpdate = true } else if (on && o.geometry.isInstancedBufferGeometry) o.geometry.instanceCount = 1 })
+  }
   function cue(name, c, data, at, dir) {
     if (!LOOK[c?.id]) return false
     lightNow(); group.visible = true
     if (at) { here.copy(at); facing = dir || 0 }
-    if (name === 'start') { cast = c; chopped = false; const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } needRocks(); if (c.id === 'gsCrag') sound('raise', 1) }
+    if (name === 'start') { cast = c; chopped = tipped = false; if (c.id === 'gsCrag' && at) survey(at, dir); const Q = LOOK[c.id]; for (const q of trails) { q.u.hot.value.setHex(Q.hot); q.u.body.value.setHex(Q.body); q.u.deep.value.setHex(Q.deep); q.on = false; q.life = c.id === 'gsCrag' ? 0.17 : 0.13 } needRocks(); if (c.id === 'gsCrag') sound('raise', 1) }
     else if (name === 'swing') { if (c.id === 'gsCrag') { crag(at, dir); sound('impact', 1) } else { slash(data, at, dir); sound('cut', 1, data ? 1.1 : 0.98) } }
     else if (name === 'end') { cast = null; for (const q of trails) q.on = false }
     return true
@@ -357,6 +377,8 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     if (!group.visible) return
     if (at) { here.copy(at); facing = dir }
     clock += dt; busy -= dt
+    if (blades[0] && cast?.id === 'gsCrag') { tip.copy(blades[0].tip); tipped = true }
+    for (let i = 0; i < 24 && todo.length; i++) { const [a, b] = todo.pop(); probe(a, b) }
     if (cast && !cast.over && cast.id === 'gsCrag' && !chopped && cast.t / (cast.time?.k || 1) >= 0.448) chop(here, facing)
     if (cast && !cast.over) { const g = gate(cast); g.forEach((v, i) => { if (v && !trails[i].on && cast.id === 'gsCrag') sound('swing', 1); trails[i].on = v }) } else for (const q of trails) q.on = false
     trails.forEach((q, i) => stepTrail(q, dt, blades[i]))
@@ -365,10 +387,13 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     for (const q of slashes) { q.t += dt; if (q === slashes[2]) { stepChop(q); continue } const on = q.t < 0.36; q.m.visible = on && q.t > -0.05; if (!on) continue; const u = q.u, t = Math.max(0, q.t + 0.028); u.age.value = t; u.sweep.value = 1.06 * smooth(0, 0.066, t) + 0.0001; u.fade.value = smooth(0.09, 0.36, t); const g = 1 - Math.exp(-t * 11); u.radius.value = 1.65 + 0.80 * g; u.tall.value = 1.30 + 0.42 * g; u.wide.value = 0.80 * (1 - 0.35 * u.fade.value) }
     star.t += dt; star.m.visible = star.t < star.life; if (star.m.visible) { star.u.age.value = star.t / star.life; star.u.size.value = (star.grow || 1) * (0.8 + 0.7 * (1 - Math.exp(-star.t * 22))) }
     crack.t += dt; shaftU.now.value = crack.t; shafts.m.visible = crack.t < 0.85; const on = crack.t < LIFE; crack.m.visible = on; crack.cm.visible = crack.t < 0.62
-    if (on) { const t = crack.t, u = crack.u; u.grow.value = (LEN + 1) * (1 - Math.pow(1 - clamp(t / 0.20), 1.8)); u.heat.value = (1 - smooth(0.35, top ? 3.0 : 1.55, t)) * (1 + 0.25 * Math.exp(-t * 9)); u.fade.value = 1 - smooth(LIFE - 1, LIFE, t); crack.cu.heat.value = Math.pow(1 - clamp(t / 0.62), 1.25) }
+    if (on) { const t = crack.t, u = crack.u; u.grow.value = (u.len.value + 0.5) * (1 - Math.pow(1 - clamp(t / 0.20), 1.8)); u.heat.value = (1 - smooth(0.35, top ? 3.0 : 1.55, t)) * (1 + 0.25 * Math.exp(-t * 9)); u.fade.value = 1 - smooth(LIFE - 1, LIFE, t); crack.cu.heat.value = Math.pow(1 - clamp(t / 0.62), 1.25) }
     for (const q of [blast, lamp, haze]) if (q) q.t += dt
+    for (const q of scars) { q.t += dt; q.k = q.t < LIFE - 0.25 ? Math.min(1, q.k + dt * 9) : Math.max(0, q.k - dt * 0.75) }
+    while (scars.length && scars.at(-1).t > 1 && scars.at(-1).k <= 0) scars.pop()
     stepStones(dt); stepPuffs(dt); stepSparks(dt)
-    if (busy <= 0 && !cast) { group.visible = false; stones.length = 0 }
+    if (prime > 0) dry()
+    if (busy <= 0 && !cast && !(prime > 0)) { group.visible = false; stones.length = 0 }
   }
   function stepChop(q) { // 0.448～0.52 秒掃完，和劍同時到地；之後 0.3 秒由上往下散掉
     const t = q.t, on = t < 0.40, u = q.u; q.m.visible = on; if (!on) return
@@ -407,14 +432,15 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     group, cue, update, supports: (id) => !!LOOK[id],
     // 被打斷：還沒揮出去的刀光收掉；已經裂開的地、飛出去的石頭照樣播完
     interrupt() { cast = null; for (const q of trails) q.on = false },
-    reset() { cast = null; busy = 0; late.length = stones.length = puffs.list.length = sparks.list.length = 0; for (const q of trails) { q.on = false; q.rows.length = 0; q.m.visible = false } for (const q of slashes) q.t = 9; star.t = crack.t = 99; blast = lamp = haze = zone = null; group.visible = false },
-    warm: needRocks, // 拿起武器就先載石塊，第一次施放才不會缺
+    reset() { cast = null; busy = 0; late.length = stones.length = puffs.list.length = sparks.list.length = 0; for (const q of trails) { q.on = false; q.rows.length = 0; q.m.visible = false } for (const q of slashes) q.t = 9; star.t = crack.t = 99; blast = lamp = haze = null; scars.length = 0; prime = 0; group.visible = false },
+    // 拿起武器就先載石塊，並把每種材質先畫兩格（收成一點，看不見）：著色器現在就編好，第一次施放才不會頓
+    warm(rocksToo = true) { if (rocksToo) needRocks(); if (!group.visible) { prime = 2; group.visible = true } },
     get live() { return group.visible },
     // 給畫面其他部分用的（index.html 的 SW20.post／zones）：沒有就回 null
     get lamp() { if (!rich || !lamp || lamp.t >= lamp.life || !group.visible) return null; const f = lamp.t / lamp.life; return { at: lamp.at, col: lamp.col, far: lamp.far, k: lamp.k * Math.min(1, lamp.t * 40 + 0.4) * (1 - f) ** 1.7 } }, // 照亮附近的草、角色、怪
     get haze() { if (!top || !haze || haze.t >= haze.life || !group.visible) return null; const f = haze.t / haze.life; return { a: haze.a, b: haze.b, wide: haze.wide * (0.7 + 0.9 * f), k: haze.k * (1 - f) * Math.min(1, haze.t * 30), up: haze.up, t: clock } }, // 空氣扭曲
     get blast() { if (!top || !blast || blast.t >= blast.life || !group.visible) return null; const f = blast.t / blast.life; return { from: blast.from, to: blast.to, r: blast.reach * (1 - (1 - f) ** 2), k: blast.k * (1 - f) } }, // 氣浪壓草
-    get zone() { return zone && crack.t < LIFE - 0.25 && group.visible ? zone : null }, // 裂縫上的草先伏倒，長草裡也看得見裂口
+    get scars() { return scars }, // 裂縫兩側倒伏的草：[{ key: 玩家:第幾招, from, to, k 壓多平 0～1 }]，最多 SCARS 段
     dispose() { scene.remove(group); for (const d of dead) d.dispose(); for (const m of rockMesh || []) m.dispose() },
   }
 }

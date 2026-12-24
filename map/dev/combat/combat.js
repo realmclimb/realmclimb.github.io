@@ -4044,7 +4044,7 @@ window.__enchant={get on(){return EN.on},ENCH,EN,drain:enchDrain,toggle:id=>tryS
 // 開關 window.RC_SK020 沒開就完全是原本的視窗，連檔案都不載。升階與稀有天賦球存在 rc_grow 的 skT、orbS（GROW.xtra 本來就會原樣寫回）。
 // 新招式要等動作與施放接好、登記進 SK 才算開放（live）；在那之前視窗看得到、不能學。
 // 換武器（weapon_swap）併入後，這兩個接點改成 arms:()=>LO、swapBar:swapEdit，視窗就會認得手上的武器和兩套快捷列
-const SW20={arms:()=>null,swapBar(){},late:null,post:null,zones:null};
+const SW20={arms:()=>null,swapBar(){},late:null,post:null,scars:[]};
 if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),import('./dev/game/skill_rules.mjs')]).then(([W,R])=>{
  const grow=()=>R.growView({lv:GROW.lv,sk:GROW.sk,orb:GROW.orb,skT:GROW.xtra?.skT,orbS:GROW.xtra?.orbS});
  const sync=()=>{CB.skTier=grow().skT};
@@ -4106,9 +4106,11 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   SW20.late=()=>{if(lent!==null){L.intensity=lent;lent=null}ST.late()};
   SW20.post=()=>{const l=ST.fx.lamp,b=ST.fx.blast;scene.userData.fxWarp=ST.fx.haze;
    if(l&&L&&l.k>L.intensity){lent=L.intensity;L.position.copy(l.at);L.color.copy(l.col);L.distance=l.far;L.intensity=l.k}
-   {const z=ST.fx.zone,k=crackPrint.k;k.y=z?Math.min(1.2,k.y+.12):Math.max(0,k.y-.012);if(z){crackPrint.at.set(z.x,z.z,z.dx,z.dz);k.x=1.3}} // 舊草層（低、中檔全靠它，高檔也還在）
+   // 倒伏的草：每位玩家的特效各回報自己的幾段，合起來最多四段，新的優先。鍵是「玩家:第幾招」，兩人同時放不會互蓋
+   const S=M.scarsOf(SW20.scars);crackPrint.n.value=S.length;S.forEach((z,i)=>{crackPrint.at.value[i].set(z.from.x,z.from.z,z.to.x,z.to.z);crackPrint.k.value[i]=z.k});
+   if(turf){turf.u.turfScars.value=S.length;turf.u.turfScar.value=crackPrint.at.value;turf.u.turfScarK.value=crackPrint.k.value}
    if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
-  SW20.zones=list=>{const z=ST.fx.zone;if(z)list.push({key:'crag',x:z.x,z:z.z,dx:z.dx,dz:z.dz,r:1.3,rank:-1,press:1.2,back:.7})}; // 裂縫兩側的草整片壓平，等裂縫淡掉才慢慢立回來
+  SW20.scars.push(()=>ST.fx.scars); // 其他玩家的特效接上後，也往這裡放一個
   window.__cast20=ST;
  }
  sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));

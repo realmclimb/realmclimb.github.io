@@ -1,7 +1,7 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
 // 目前開放兩招樣板：崩山斬、交叉斬。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import * as R from './skill_rules.mjs'
-import { createSkill020 } from '../render/fx_skill020.mjs'
+import { createSkill020, SCARS } from '../render/fx_skill020.mjs'
 
 export const READY = { gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
@@ -38,6 +38,8 @@ export function clipsOf(T, data, root, hero, sex) {
    shake、stop、sfx、rocks、light、height、camera、grade() 畫質 0～4：特效用，見 fx_skill020.mjs */
 // 兩招用到的模型（map/m）。加新模型時一起加在這裡，測試會查本分支的清單裡有沒有
 export const MODELS = ['RK1', 'RK2', 'RK3']
+// 所有玩家的特效一起算：畫面上最多四段倒伏的草，剛劈開的優先
+export const scarsOf = (from) => { const L = []; for (const f of from) for (const q of f() || []) if (q.k > 0) L.push(q); return L.sort((a, b) => a.t - b.t).slice(0, SCARS) }
 export function createCaster(host, data) {
   const { T, P, CB } = host
   const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
@@ -86,7 +88,7 @@ export function createCaster(host, data) {
   function late() {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { R.interrupt(live); fx.interrupt(); live = null }
     if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = false } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
-    if (!warm && host.hand() === 'gs') { warm = true; fx.warm() }
+    if (!warm && host.hand() === 'gs') { warm = true; fx.warm() } else if (!warm && host.hand() === 'tw') { warm = true; fx.warm(false) }
     if (!fx.live) return
     const G = live && READY[live.id]
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })

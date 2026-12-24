@@ -128,12 +128,33 @@ test('兩招用到的模型都在本分支的清單裡（缺一個，遊戲裡�
   assert.match(src, /M\.MODELS\.map\(/, '載入時要用同一份名單'); assert.equal(/\[\s*'RK\d'/.test(src), false, '不要另外寫死模型名稱')
   for (const n of ['GS1', 'TW1']) for (const end of ['.json', '_c.jpg', '_n.jpg']) assert.ok(existsSync(new URL(`../weapons/m/${n}${end}`, import.meta.url)), n + end)
 })
-test('裂縫兩側的草真的被壓平：新草皮收到這一段、強度壓到底，裂縫淡掉後慢慢立回來', async () => {
-  const { createMeadow } = await import('../render/meadow.mjs'), { createSkill020 } = await import('../render/fx_skill020.mjs'), NX = 481, NY = 441, n = NX * NY
-  const turf = createMeadow(T, { scene: new T.Scene(), grid: new Float32Array(n), NX, NY, tone: new Float32Array(n * 3).fill(0.4), plantable: (x, y, out) => { out[0] = out[1] = 1 }, foot: { value: new T.Vector3() }, wind: { value: 0 }, sun: null })
-  const fx = createSkill020(T, new T.Scene(), { tier: 4 }), c = { id: 'gsCrag', t: 0, over: false, time: { k: 1 } }, O = new T.Vector3(3, 0, 4); fx.cue('start', c, null, O, 0); fx.cue('swing', c, 0, O, 0)
-  const src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8').match(/SW20\.zones=(list=>\{.*?\}\)\});/)[1].replace('ST.fx.zone', 'FX.zone'), zones = new Function('FX', 'return ' + src)(fx)
-  const press = () => { let k = 0; for (let i = 0; i < turf.u.turfZones.value; i++) { const z = turf.u.turfZone.value[i]; if (Math.abs(z.x - 3) < 0.1 && Math.abs(z.w - 5) < 0.1) k = turf.u.turfZoneR.value[i].y } return k }
-  const go = (sec, mobs = 4) => { for (let i = 0; i < sec * 60; i++) { fx.update(1 / 60, [], O, 0); const L = []; for (let j = 0; j < mobs; j++) L.push({ key: 'm' + j, x: 40 + j, z: 0, dx: 0, dz: 0, r: 2, rank: j }); zones(L); turf.flatten(L.sort((a, b) => a.rank - b.rank), 1 / 60) } }
-  go(0.25, 9); assert.ok(press() > 1.15, `怪的預警再多也排得進去，壓到 ${press()}`); go(3.2); assert.ok(press() > 1.15, '裂縫還在時草不能立起來'); go(1.0); assert.ok(press() > 0.1 && press() < 1.1, `慢慢立回來 ${press()}`); go(2.5); assert.equal(press(), 0)
+test('裂縫兩側的草：裂縫在就一直倒著，淡掉才慢慢立回來；用「玩家:第幾招」區分，兩人同時放不互蓋，最多四段', async () => {
+  const { createSkill020, SCARS } = await import('../render/fx_skill020.mjs'), { scarsOf } = await import('./skill_cast020.mjs')
+  const fire = (fx, x) => { const O = new T.Vector3(x, 0, 4), c = { id: 'gsCrag', t: 0, over: false, time: { k: 1 } }; fx.cue('start', c, null, O, 0); fx.cue('swing', c, 0, O, 0); c.over = true; fx.cue('end', c, null, O, 0) }
+  const a = createSkill020(T, new T.Scene(), { tier: 4, who: 'a' }), b = createSkill020(T, new T.Scene(), { tier: 4, who: 'b' }), all = [() => a.scars, () => b.scars], go = (sec) => { for (let i = 0; i < sec * 60; i++) for (const fx of [a, b]) if (fx.live) fx.update(1 / 60) }
+  fire(a, 0); fire(b, 9); go(0.3); let L = scarsOf(all); assert.deepEqual(L.map((q) => q.key).sort(), ['a:1', 'b:1']); assert.ok(L.every((q) => q.k === 1)); assert.notEqual(L[0].from.x, L[1].from.x)
+  fire(a, 3); go(0.2); assert.deepEqual(a.scars.map((q) => q.key), ['a:2', 'a:1'], '同一人再放一次，前一段還在')
+  for (let i = 0; i < 4; i++) { fire(a, i); fire(b, i) } go(0.1); L = scarsOf(all); assert.equal(L.length, SCARS); assert.ok(a.scars.length <= SCARS); assert.ok(L.every((q) => q.t < 0.2), '留下的是最新的')
+  go(3.3); assert.ok(scarsOf(all).every((q) => q.k === 1), '裂縫還在，草不能先立起來'); go(1.2); const k = scarsOf(all)[0].k; assert.ok(k > 0.1 && k < 0.9, `慢慢立回來 ${k}`); go(2); assert.equal(scarsOf(all).length, 0); assert.equal(a.live, false)
+})
+test('命中那一格不再一次查上千次地面高度：起手時就分攤查好', async () => {
+  const { createSkill020 } = await import('../render/fx_skill020.mjs'), O = new T.Vector3(3, 0, 4), c = { id: 'gsCrag', t: 0, over: false, time: { k: 1 } }; let n = 0, most = 0
+  const fx = createSkill020(T, new T.Scene(), { tier: 4, height: (x, z) => { n++; return x * 0.1 } }); fx.cue('start', c, null, O, 0.7)
+  for (let f = 0; f < 90; f++) { c.t = f / 60; n = 0; if (f === 32) fx.cue('swing', c, 0, O, 0.7); fx.update(1 / 60, [], O, 0.7); most = Math.max(most, n) }
+  assert.ok(most <= 40, `單格最多查 ${most} 次`)
+})
+test('草皮的著色器和舊草層都接到同一份倒伏資料', () => {
+  const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), turf = readFileSync(new URL('../render/meadow.mjs', import.meta.url), 'utf8')
+  assert.match(page, /crackAt\[4\];uniform float crackK\[4\]/); assert.match(page, /turf\.u\.turfScar\.value=crackPrint\.at\.value/); assert.match(turf, /uniform vec4 turfScar\[4\]/); assert.equal(/key:'crag'/.test(page), false, '不要再用固定的鍵')
+})
+
+test('崩山斬：劍刃在命中那一格碰地（差不到一格），入土 5～12 公分，停至少 4 格才拔起來', () => {
+  const G = JSON.parse(readFileSync(new URL('../weapons/m/GS1.json', import.meta.url))), prim = G.meshes[0].primitives[0], acc = G.accessors[prim.attributes.POSITION], lo = acc.min, hi = acc.max, node = G.nodes.find((n) => n.mesh !== undefined), sc = node.scale || [1, 1, 1], k = 1.7 / 1.9, corners = []
+  for (const x of [lo[0], hi[0]]) for (const z of [lo[2], hi[2]]) corners.push(new T.Vector3(x * sc[0] * 0.28, lo[1] * sc[1] - 0.618, z * sc[2]).multiplyScalar(k)) // 劍尖附近的寬度約護手的三成
+  const turn = new T.Quaternion().setFromEuler(new T.Euler(-Math.PI / 2, 0, 0)), grip = { p: new T.Vector3(-0.046, 0.084, -0.026), q: new T.Quaternion(0, 0, Math.SQRT1_2, Math.SQRT1_2) }
+  for (const sex of 'mf') {
+    const { frames } = play('GS_CRAG', sex), hit = timesOf('gsCrag').hits[0] * 60, y = frames.map((f) => Math.min(...corners.map((c) => c.clone().applyQuaternion(turn).applyQuaternion(grip.q).add(grip.p).applyQuaternion(f.RightHand.q).add(f.RightHand.p).y)))
+    const i = y.findIndex((v) => v < 0), touch = i - 1 + y[i - 1] / (y[i - 1] - y[i]); assert.ok(Math.abs(touch - hit) <= 1, `${sex} 第 ${touch.toFixed(2)} 格碰地，命中在 ${hit.toFixed(2)}`)
+    for (let n = Math.ceil(hit); n < Math.ceil(hit) + 4; n++) assert.ok(y[n] < -0.05 && y[n] > -0.12, `${sex} 第 ${n} 格劍尖 ${(y[n] * 100).toFixed(1)} 公分`); assert.ok(y[42] > 0.05, '收招要拔起來')
+  }
 })

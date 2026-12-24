@@ -16,16 +16,7 @@ test('抓得到第一版交叉斬扭過頭的手臂（製作人指出的那一�
   assert.ok(bad(L, '上臂扭').length, '上臂扭過頭沒抓到'); assert.ok(bad(L, '肘向').length, '手肘翻向沒抓到'); assert.ok(bad(L, '肘速').length, '手肘甩太快沒抓到')
 })
 test('現在的交叉斬每一格都在原生範圍內', async () => { for (const s of 'mf') { const L = await judge(skillRows('TW_CROSS', s), s); assert.equal(say(L), '', s) } })
-// 雙手標準來自原生雙手片段。頭尾要接回戰鬥站姿，站姿的左手肘本來就比原生多收一點（雙手劍動作線在處理），所以那幾格改成「不比站姿差」
-test('崩山斬：揮砍全程在原生雙手範圍內，頭尾幾格不比戰鬥站姿差', async () => {
-  for (const s of 'mf') {
-    const R = skillRows('GS_CRAG', s), L = await judge(R, s, 60, true), M = await measure(R, s), skin = ['袖口', '肘上', '肘下']
-    for (const x of L) for (const i of x.bad) {
-      assert.ok((i < 7 || i > 53) && skin.includes(x.k), `${s} ${x.hand} ${x.k} 第 ${i} 格 ${M[x.hand][i][x.k]}（原生 ${x.low}～${x.high}）`)
-      assert.ok(M[x.hand][i][x.k] > Math.min(M[x.hand][0][x.k], M[x.hand].at(-1)[x.k]) - 0.01, `${s} ${x.hand} ${x.k} 第 ${i} 格比站姿差`)
-    }
-  }
-})
+test('崩山斬每一格都在原生雙手範圍內，頭尾也不例外', async () => { for (const s of 'mf') assert.equal(say(await judge(skillRows('GS_CRAG', s), s, 60, true)), '', s) })
 test('崩山斬劈到底停住時兩臂伸直（肘角 130 度以上），至少停 4 格', async () => {
   for (const s of 'mf') { const M = await measure(skillRows('GS_CRAG', s), s, 60, false); for (const h of ['Left', 'Right']) for (let i = 31; i <= 35; i++) assert.ok(180 - M[h][i].肘彎 >= 130, `${s} ${h} 第 ${i} 格 ${(180 - M[h][i].肘彎).toFixed(0)} 度`) }
 })
