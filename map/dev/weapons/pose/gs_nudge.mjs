@@ -1,6 +1,7 @@
 // 雙手劍基本段的局部讓位：某幾格劍柄或劍身沉進身體時，兩手一起平移一小段（方向、握法不變，手肘留在原側），前後用平滑的鐘形收放。
 // 比寫進避讓表好：每一種切入、每一種出招速度都一起修到，而且不會在兩三格內突然挪開。
 // 平移也可以給 @檔案.json（每列一組毫米，gs_puff.py 產生）。
+// ONLY=R：只動右臂和劍，左臂留給 arm_fix.py 的 L/hold 重新扣上（左手離柄遠時，兩掌硬扣會把劍拉走）。
 // 最後可加 tilt（度）：以右肩為支點、整條手臂帶著劍把劍尖往世界的上方抬，左手跟著柄走（跑步拖劍時劍尖插進地面用）。中心 1、半寬 1＝整段由 0 漸增到全量，半寬 1e9＝整段全量。
 // 用法：node gs_nudge.mjs 錄影目錄 gsf up:MH_A1 中心相位 半寬相位 x,y,z（胸口座標，毫米）。改完要更新 tracks 的 v（這裡一併做）
 import { createHash } from 'node:crypto'
@@ -19,7 +20,7 @@ for (let i = 0; i <= n; i++) {
   const wield = [0, 4, 8, 12].reduce((q, k) => q.multiply(Q().fromArray(raw, (at + i) * WIDTH + 16 + k).normalize()), Q())
   const pin = link('Spine2', 'RightShoulder').add(link('RightShoulder', 'RightArm').applyQuaternion(Q().fromArray(raw, (at + i) * WIDTH + 16).normalize()))
   const blade = V().set(0, 0, 1).applyQuaternion(wield.multiply(Q().fromArray(raw, (at + i) * WIDTH + 37).normalize())), lift = Q().setFromAxisAngle(blade.cross(V().set(0, 0.85, -0.5)).normalize(), (tilt * w * Math.PI) / 180)
-  for (const [s, o] of [['Left', 0], ['Right', 16]]) {
+  for (const [s, o] of process.env.ONLY === 'R' ? [['Right', 16]] : [['Left', 0], ['Right', 16]]) {
     const a = (at + i) * WIDTH + o, q = [0, 1, 2, 3].map((k) => Q().fromArray(raw, a + 4 * k).normalize()), P = ['Spine2', 'Shoulder', 'Arm', 'ForeArm', 'Hand'].map((b, k) => (k ? s + b : b)), l = P.slice(1).map((b, k) => link(P[k], b))
     const G = [q[0].clone()]; for (let k = 1; k < 4; k++) G.push(G[k - 1].clone().multiply(q[k]))
     const S = l[0].clone().add(l[1].clone().applyQuaternion(G[0])), E = S.clone().add(l[2].clone().applyQuaternion(G[1])), H = E.clone().add(l[3].clone().applyQuaternion(G[2])), A = l[2].length(), B = l[3].length()
@@ -32,5 +33,5 @@ for (let i = 0; i <= n; i++) {
 }
 // 平移之後手腕可能超過 20 度：收回範圍內，再把兩掌扣回同一根柄
 const B = ['Left', 'Right'].flatMap((s) => ['Spine2', s + 'Shoulder', s + 'Arm', s + 'ForeArm', s + 'Hand'].slice(1).map((b, k, a) => { const o = new T.Bone(); o.position.copy(link(k ? a[k - 1] : 'Spine2', b)); return o })), close = gripClosure(T, B), bend = wristLimit(T, 19.8)
-for (let i = 0; i <= n; i++) if (Math.abs(i / n - mid) < half) { const a = (at + i) * WIDTH; B.forEach((o, j) => o.quaternion.fromArray(raw, a + 4 * j).normalize()); for (let k = 0; k < 6; k++) { bend(B[3].quaternion, 1); bend(B[7].quaternion, -1); close() } B.forEach((o, j) => o.quaternion.toArray().forEach((x, k) => (raw[a + 4 * j + k] = Math.round(x * 16000)))) }
+for (let i = 0; i <= n; i++) if (Math.abs(i / n - mid) < half) { const a = (at + i) * WIDTH; B.forEach((o, j) => o.quaternion.fromArray(raw, a + 4 * j).normalize()); for (let k = 0; k < 6; k++) { bend(B[3].quaternion, 1); bend(B[7].quaternion, -1); if (process.env.ONLY !== 'R') close() } B.forEach((o, j) => o.quaternion.toArray().forEach((x, k) => (raw[a + 4 * j + k] = Math.round(x * 16000)))) }
 const bin = Buffer.from(raw.buffer), old = tracks[name].v, v = createHash('sha256').update(bin).digest('hex').slice(0, 10); writeFileSync(file, bin); writeFileSync(book, readFileSync(book, 'utf8').replace(`"v":"${old}"`, `"v":"${v}"`)); console.log(name, key, old, '→', v)

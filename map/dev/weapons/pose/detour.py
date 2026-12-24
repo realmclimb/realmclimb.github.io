@@ -33,24 +33,25 @@ class Frame:
         s.still = [near(V[F.tagv == k]) for k in (0, 5)]; s.thin = [near(move(v, inv @ W[F.H])) for v, _ in F.head] + [near(move(F.bend(e, W), inv)) for e in F.cloak]; s.arms = []; grip = (s.G @ np.array((0, 0, -.133, 1)))[:3]; keep = np.linalg.norm((W[F.at['LeftHand']] @ PALM)[:3] - grip) < .03
         for side, tag, on in (('Right', 2, True), ('Left', 1, keep)):
             S, E, H = (W[F.at[side + b]][:3, 3] for b in ('Arm', 'ForeArm', 'Hand')); w = (inv @ np.r_[H, 1])[:3]; parts = [V[F.top == F.at[side + b]] for b in ('Arm', 'ForeArm')]; s.arms.append((on, S, E, H, [p[np.linalg.norm(p - w, axis=1) > .09] for p in parts]))
-    def look(s, V, e):      # V (K,M,3) 或 (M,3)，e (K,3)：每個候選有幾個頂點在劍裡、最深多少
-        if not V.shape[-2]: return np.zeros(len(e)), np.zeros(len(e))
-        i = np.floor((V - e[:, None] - LO) / CELL).astype(np.int32); ok = ((i >= 0) & (i < DIM)).all(-1); i = np.where(ok[..., None], i, 0); d = np.where(ok, GRID[i[..., 0], i[..., 1], i[..., 2]], .1); return (d < -.001).sum(1), np.maximum(0, -d.min(1))
+    def look(s, V, A):      # A（K,3,4）：每個候選把頂點移到劍座標的轉換。回傳有幾個頂點在劍裡、最深多少
+        c, d = np.zeros((2, len(A)), np.float32)
+        if len(V): V, A = f32(V), f32(A); DLL.probe(len(A), ptr(A), len(V), ptr(V), ptr(GRID), ptr(i32(DIM)), ptr(f32(LO)), ctypes.c_float(CELL), ptr(c), ptr(d))
+        return c, d
     def costs(s, O):
         """平移 O（K,3，胸口座標公尺）之後各自的代價：碰到幾個頂點、多深。手掌跟著劍走，不算"""
-        O = np.asarray(O, float); d = O @ s.C.T; e = d @ s.G[:3, :3]; r = np.zeros(len(O)); add = lambda n, m, a=1.: np.where(n > 0, a * (.6 + np.minimum(14, n / 4 + m * 250)), 0)
-        for V in s.still: r += add(*s.look(V, e))
-        for V in s.thin: r += add(*s.look(V, e), .5)
+        O = np.asarray(O, float); K = len(O); d = O @ s.C.T; R_, g = s.G[:3, :3], s.G[:3, 3]; e = d @ R_; r = np.zeros(K); add = lambda n, m, a=1.: np.where(n > 0, a * (.6 + np.minimum(14, n / 4 + m * 250)), 0); I = np.zeros((K, 3, 4)); I[:, :, :3] = np.eye(3); I[:, :, 3] = -e
+        for V in s.still: r += add(*s.look(V, I))
+        for V in s.thin: r += add(*s.look(V, I), .5)
         for on, S, E, H, parts in s.arms:
             if not any(len(p) for p in parts) and not on: continue
             if on:
                 a, b = np.linalg.norm(E - S), np.linalg.norm(H - E); n = H + d - S; l = np.linalg.norm(n, axis=1); most = max((a + b) * .9995, np.linalg.norm(H - S)); r[l > most] += 99; l = np.clip(l, abs(a - b) + 1e-4, (a + b) * .9995); n /= np.linalg.norm(n, axis=1, keepdims=True); x = (E - S) - n * ((E - S) @ n.T)[:, None]; x /= np.maximum(1e-9, np.linalg.norm(x, axis=1, keepdims=True)); c = np.clip((a * a + l * l - b * b) / (2 * a * l), -1, 1)[:, None]; E2 = S + n * a * c + x * a * np.sqrt(1 - c * c); H2 = S + n * l[:, None]
                 for V, p0, v0, q0, v1 in ((parts[0], S, E - S, np.broadcast_to(S, E2.shape), E2 - S), (parts[1], E, H - E, E2, H2 - E2)):
                     if not len(V): continue
-                    # 骨頭從 v0 轉到 v1：最短旋轉（Rodrigues）
-                    u = v0 / np.linalg.norm(v0); w = v1 / np.linalg.norm(v1, axis=1, keepdims=True); k = np.cross(u, w); co = (w @ u)[:, None, None]; X = (V @ s.G[:3, :3].T + s.G[:3, 3]) - p0; kx = np.cross(k[:, None], X[None]); Y = X[None] + kx + np.cross(k[:, None], kx) / (1 + co) + q0[:, None]; r += add(*s.look((Y - s.G[:3, 3]) @ s.G[:3, :3], e))
+                    # 骨頭從 v0 轉到 v1：最短旋轉（Rodrigues），再換回劍座標
+                    u = v0 / np.linalg.norm(v0); w = v1 / np.linalg.norm(v1, axis=1, keepdims=True); k = np.stack((u[1] * w[:, 2] - u[2] * w[:, 1], u[2] * w[:, 0] - u[0] * w[:, 2], u[0] * w[:, 1] - u[1] * w[:, 0]), 1); X = np.zeros((K, 3, 3)); X[:, 0, 1] = -k[:, 2]; X[:, 0, 2] = k[:, 1]; X[:, 1, 0] = k[:, 2]; X[:, 1, 2] = -k[:, 0]; X[:, 2, 0] = -k[:, 1]; X[:, 2, 1] = k[:, 0]; Q = np.eye(3) + X + X @ X / (1 + w @ u)[:, None, None]; A = np.empty((K, 3, 4)); A[:, :, :3] = R_.T @ Q @ R_; A[:, :, 3] = (Q @ (g - p0) + q0 - g) @ R_ - e; r += add(*s.look(V, A))
             else:
-                for V in parts: r += add(*s.look(V, e))
+                for V in parts: r += add(*s.look(V, I))
         return r
     def cost(s, n):      # 只問不挪的時候不必算全部候選
         if n == 0 and not len(s.memo): s.zero = s.zero if hasattr(s, 'zero') else s.costs(CAND[:1])[0]; return s.zero
@@ -61,6 +62,9 @@ class Frame:
 
 
 GRID = None
+_so = Path(tempfile.gettempdir()) / f'detour_{os.getuid()}_{int((HERE / "detour.c").stat().st_mtime)}.so'
+if not _so.exists(): t_ = f'{_so}.{os.getpid()}'; subprocess.run(['gcc', '-O3', '-march=native', '-ffast-math', '-shared', '-fPIC', str(HERE / 'detour.c'), '-o', t_, '-lm'], check=True); os.replace(t_, _so)
+DLL = ctypes.CDLL(str(_so))
 
 
 def solve(group):
@@ -91,11 +95,13 @@ def soften(group, P):
     return P, c0
 
 
+def load(D):
+    global F
+    if F is not None: return
+    F = Flesh(src, name, D['names']); F.at = {b: i for i, b in enumerate(D['names'])}; v, si, w, b, inv, f = F.body; top = np.array(b)[si[np.arange(len(si)), w.argmax(1)]]; F.top = top; F.tagv = np.array([3 if 'Hand' in x else 5 if any(k in x for k in ('Leg', 'Foot', 'Toe')) else 1 if 'Arm' in x else 0 for x in D['names']])[top]
+
+
 if __name__ == '__main__':
-    def load(D):
-        global F
-        if F is not None: return
-        F = Flesh(src, name, D['names']); F.at = {b: i for i, b in enumerate(D['names'])}; v, si, w, b, inv, f = F.body; top = np.array(b)[si[np.arange(len(si)), w.argmax(1)]]; F.top = top; F.tagv = np.array([3 if 'Hand' in x else 5 if any(k in x for k in ('Leg', 'Foot', 'Toe')) else 1 if 'Arm' in x else 0 for x in D['names']])[top]
     def rough(D, r, upto=22):
         """武器與兩掌單格最多轉幾度（胸口座標）"""
         C = F.at['Spine2']; top = 0; last = None
