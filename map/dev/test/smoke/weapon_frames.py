@@ -82,6 +82,14 @@ def run(pw, sex, hour):
         return im.crop(box) if box else im
     if ev('__dbg.CCH.api.S.sex') != sex: check(f'{tag}：外觀', False, ev('__dbg.CCH.api.S.sex'))
 
+    def arm(x, y):
+        # 裝好兩把並等另一把真的能換（檔案、貼圖、手形都好了）。玩家剛裝上就換也是先等，這裡要量的是換手本身
+        ev('([x,y])=>{wear(x,y);go(2)}', [x, y])
+        for _ in range(200):
+            if not ev("k=>k!=='sw'&&__mpHost.weaponTrial.waits?.(k)", y): return
+            ev('go(2)'); p.wait_for_timeout(20)
+        check(f'{tag}：{y} 一直沒準備好', False)
+
     def view(dist, side=.6): ev('([d,s])=>{const D=__dbg;D.cam.dist=d;D.cam.pitch=.12;D.cam.yaw=D.P.head+s;go(3)}', [dist, side])
     steady = {}
     for k in ('sw', 'gs', 'tw', 'bo', 'st'):
@@ -105,10 +113,7 @@ def run(pw, sex, hour):
             print(f'{tag}：{x}→{y} 先載好後：換手當格 {r[at][0]:.1f} 毫秒，其他格中位 {rest[14]:.1f}、最久 {rest[-1]:.1f}；裝上後 20 格內最久 {max(w):.1f}', flush=True)
         # 第一次畫到新的那把：著色器、貼圖都要在換手之前就準備好
         for x, y in (('sw', 'gs'), ('gs', 'tw'), ('tw', 'st'), ('st', 'bo'), ('gs', 'sw')):
-            ev('([a,b])=>{wear(a,b);go(70)}', [x, y]); view(3.2)
-            for _ in range(80):
-                if not ev("k=>k!=='sw'&&__mpHost.weaponTrial.waits?.(k)", y): break
-                ev('go(2)'); p.wait_for_timeout(100)
+            arm(x, y); ev('go(70)'); view(3.2)
             r = ev('''()=>{const R=__dbg.renderer,I=R.info,draw=()=>{const t=performance.now();R.render0(__dbg.scene,__dbg.camera);R.getContext().finish();return Math.round(performance.now()-t)},own=()=>{const s=new Set();__dbg.heroRoot.traverse(o=>{if(o.isMesh)for(const m of[o.material].flat())for(const v of Object.values(m))if(v?.isTexture)s.add(v)});return[...s].filter(t=>!R.properties.get(t).__webglTexture).length};
               draw();draw();const ms=[],n0=I.programs.length;let fresh=0,at=0;tap('KeyX');for(let i=0;i<12;i++){const h=st().hand;go(1);const now=st().hand!==h;if(now)at=i;const k=I.programs.length;if(now)fresh=own();ms.push(draw());if(now)fresh=[fresh,I.programs.length-k]}return{換手格:ms[at],其他格中位:ms.filter((_,i)=>i!==at).sort((a,b)=>a-b)[5],沒先傳的貼圖:fresh[0],當格才編的著色器:fresh[1]}}''')
             print(f'{tag}：{x}→{y} 畫面', r, flush=True); check(f'{tag}：{x}→{y} 換手那一格不必現傳貼圖、現編著色器', r['沒先傳的貼圖'] == 0 and r['當格才編的著色器'] <= 0, r)
@@ -123,6 +128,7 @@ def run(pw, sex, hour):
                 print(f'{tag}：不換手 {k}{"收著" if stowed else "拿著"}', r, flush=True)
         for x, y in [(x, y) for x in steady for y in steady if x != y and (not only or f'{x}-{y}' in only or f'{x}-' in only)]:
             for how in ('站', '跑', '收'):
+                arm(x, y)
                 a = ev('''([x,y,how])=>{const C=__dbg.CB;wear(x,y);__dbg.teleport(512,220);const run=how==='跑',s=how==='收';if(s){C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;C.blade.idle=0}go(s?20:70);if(run)K('keydown','KeyW');go(run?25:1);const a=[];__dbg.heroRoot.updateMatrixWorld(true);reach();tap('KeyX');
                   for(let i=1;i<=(s?13:24);i++){const h=st().hand;go(1);a.push({i,p:+(C.blade.show??C.blade.p).toFixed(2),swap:st().hand!==h,...deep(),...reach()})}K('keyup','KeyW');go(5);return a}''', [x, y, how])
                 w = max(a, key=lambda q: q['cm']); rows.append((w['cm'], x, y, how, w)); print(f'{tag}：{x}→{y}{how}', w, '超過 1 公分的格', [(q['i'], q['cm'], q.get('part'), q.get('arm')) for q in a if q['cm'] > 1], flush=True)
@@ -135,6 +141,7 @@ def run(pw, sex, hour):
     slow = []
     for x, y in pairs:
         for run_, stowed in ((0, 0), (1, 0), (0, 1)):
+            arm(x, y)
             r = ev('''([x,y,run,stowed])=>{const C=__dbg.CB;wear(x,y);__dbg.teleport(512,220);if(stowed){C.engagedT=0;C.lock=null;C.blade.p=0;C.blade.dir=0;C.blade.idle=0}go(stowed?20:70);if(run)K('keydown','KeyW');go(run?25:1);const a=[st()],ms=[];tap('KeyX');
               for(let i=0;i<30;i++){const t=performance.now();go(1);ms.push(performance.now()-t);a.push(st())}K('keyup','KeyW');go(5);return{a:a.map(q=>[q.seen,+q.p.toFixed(2),q.hand]),ms}}''', [x, y, run_, stowed])
             seq = [q[0] for q in r['a']]; hands = [q[2] for q in r['a']]; at = hands.index(y) if y in hands else 99      # 程式換成哪一把，那一格畫面就要是哪一把
@@ -147,9 +154,9 @@ def run(pw, sex, hour):
     # 連續格圖：背後斜角，看得到背上也看得到手
     for x, y in ([('gs', 'tw')] if old else [('sw', 'gs'), ('gs', 'tw'), ('tw', 'bo'), ('bo', 'st'), ('st', 'sw')] if PIC else []):
         if only and f'{x}-{y}' not in only: continue
-        ev("([x,y])=>{wear(x,y);__dbg.teleport(512,220);go(70)}", [x, y]); view(3.2)
+        arm(x, y); ev("([x,y])=>{wear(x,y);__dbg.teleport(512,220);go(70)}", [x, y]); view(3.2)
         cells = []; ev("tap('KeyX')")
-        for i in range(24): ev('go(1)'); cells.append((pic((292, 112, 667, 487)).resize((250, 250)), ev('st()')))
+        for i in range(24): ev('go(1)'); cells.append((pic((292, 112, 667, 487)).resize((250, 250)), ev('()=>({...st(),p:__dbg.CB.blade.show??__dbg.CB.blade.p})')))
         sheet = Image.new('RGB', (250 * 8, 250 * 3)); dr = ImageDraw.Draw(sheet)
         for i, (im, s) in enumerate(cells): sheet.paste(im, (i % 8 * 250, i // 8 * 250)); dr.text((i % 8 * 250 + 4, i // 8 * 250 + 3), f"{i + 1} {s['seen'].replace('trial-', '')} {s['p']:.2f}", fill='yellow', stroke_width=2, stroke_fill='black')
         sheet.save(shots / f'{"修前_" if old else ""}逐格_{tag}_{x}到{y}.jpg', quality=88)
@@ -170,18 +177,19 @@ def run(pw, sex, hour):
             '游泳': ("__dbg.P.swim=true", "()=>{__dbg.P.swim=false}"), '暈眩': ("__dbg.CB.stun=.5", ''), '換外觀': ("__dbg.heroSet(__dbg.heroRoot)", '')}
     for name, (act, undo) in acts.items():
         for wait in (4, 14):
+            arm('gs', 'tw')
             r = ev('([a,w])=>{const C=__dbg.CB;wear("gs","tw");__dbg.teleport(512,220);C.stun=0;go(70);tap("KeyX");go(w);(0,eval)(a);const q=[];for(let i=0;i<40;i++){go(1);q.push(st())}return q}', [act, wait]); p.wait_for_timeout(150)
             if undo: ev(undo); p.wait_for_timeout(100)
             ev('()=>{__dbg.CB.engagedT=1e4;go(80)}'); s = ev('st()'); a = s['hand']; ev("()=>{tap('KeyX');go(40)}"); s2 = ev('st()')
             whole = all(q['seen'] in (steady['gs'], steady['tw']) for q in r) and r[-1]['p'] in (0, 1) and r[-1]['seen'] == steady[r[-1]['hand']]
             check(f'{tag}：換到第 {wait} 格{name}：停在完整的一把，之後照常能換', whole and s['p'] == 1 and s['seen'] == steady[a] and s2['hand'] != a and s2['seen'] == steady[s2['hand']], [r[0], r[-1], s, s2])
     # 出招間隔各算各的：突進斬收招後立刻換手，另一把的火球馬上放得出來；同一把還是要等
-    r = ev("""()=>{const C=__dbg.CB;const reset=()=>{C.skCd={};C.gcd=0;C.mp=100;C.st=100;C.engagedT=60};wear('sw','gs');__dbg.teleport(512,220);reset();go(70);C.gcd=0;__dbg.trySkill('dash');while(C.cast)go(1);
+    arm('sw', 'gs'); r = ev("""()=>{const C=__dbg.CB;const reset=()=>{C.skCd={};C.gcd=0;C.mp=100;C.st=100;C.engagedT=60};wear('sw','gs');__dbg.teleport(512,220);reset();go(70);C.gcd=0;__dbg.trySkill('dash');while(C.cast)go(1);
       const left=C.gcd,same=__dbg.trySkill('fire')||!!C.cast;reset();C.gcd=0;go(60);__dbg.trySkill('dash');while(C.cast)go(1);tap('KeyX');go(2);__dbg.trySkill('fire');let n=0;while(!C.cast&&n++<60)go(1);const g=C.cast?.id,cd=C.skCd.dash;while(C.cast)go(1);
       return{left,same,n,g,cd,hand:st().hand}}""")
     check(f'{tag}：出招間隔不跨武器；換手途中按的技能拿好就放；原本那招的冷卻照算', r['left'] > .4 and not r['same'] and r['g'] == 'fire' and r['n'] < 24 and r['hand'] == 'gs' and r['cd'] > 2, r)
     # 沒有對應武器：每一招劍技都寫原因，法術照用
-    r = ev("()=>{wear('sw','st');go(70);tap('KeyX');go(40);localStorage.setItem('rc_hotbar2_qa',localStorage.getItem('rc_hotbar_qa'));tap('KeyX');go(40);tap('KeyX');go(40);return[...document.querySelectorAll('#skBar .sk[data-k]')].map(e=>[e.dataset.k,e.classList.contains('need'),e.title])}")
+    arm('sw', 'st'); r = ev("()=>{wear('sw','st');go(70);tap('KeyX');go(40);localStorage.setItem('rc_hotbar2_qa',localStorage.getItem('rc_hotbar_qa'));tap('KeyX');go(40);tap('KeyX');go(40);return[...document.querySelectorAll('#skBar .sk[data-k]')].map(e=>[e.dataset.k,e.classList.contains('need'),e.title])}")
     sword = {'cleave', 'dash', 'quake', 'flurry', 'pierce', 'kick', 'judge', 'reap', 'blade'}
     check(f'{tag}：拿法杖時九招劍技變灰並寫「需要單手劍」，八招法術與防身照用', len(r) == 17 and all(n == (k in sword) and ('需要單手劍' in t) == n for k, n, t in r), r)
     check(f'{tag}：沒有頁面錯誤', not errs, errs); b.close()
