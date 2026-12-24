@@ -111,19 +111,22 @@ const picker = new Function('THREE', 'camera', 'waterAt', [
   'const motion=null,jam={},heroContact=null,P={},CL=x=>x,walkTop=()=>0,blocked=()=>false;',
   section('const waterLook=', 'const waterBase='),
   section('function setTide(t,quiet)', '\n\n'),
-  section('function teleport(X,Y)', '\n\n'),
-  'return {pick:waterMat.userData.level,setTide,teleport}',
+  'let drops=0;function swapDrop(){drops++}',
+  section('function teleport(X,Y,', '\n\n'),
+  'return {pick:waterMat.userData.level,setTide,teleport,drops:()=>drops}',
 ].join('\n'))
 
-for (const change of ['換潮','傳送','平移','轉頭','升高','靜止']) test('倒影水位重選 ' + change, () => {
+for (const change of ['換潮','傳送','瞬身','平移','轉頭','升高','靜止']) test('倒影水位重選 ' + change, () => {
   const camera = new T.PerspectiveCamera(60, 1, .1, 200)
   let h = 1, calls = 0
-  const { pick, setTide, teleport } = picker(T, camera, () => { calls++; return h })
+  const { pick, setTide, teleport, drops } = picker(T, camera, () => { calls++; return h })
   assert.ok(Math.abs(pick() - 1) < 1e-6)
   calls = 0
   h = 4
   if (change === '換潮') setTide('high', true)
   if (change === '傳送') teleport(20, 50)
+  if (change === '瞬身') teleport(20, 50, 1)
+  assert.equal(drops(), change === '傳送' ? 1 : 0)
   if (change === '平移') camera.position.x += 15
   if (change === '升高') camera.position.y += 15
   if (change === '轉頭') camera.rotation.y += Math.PI / 2
