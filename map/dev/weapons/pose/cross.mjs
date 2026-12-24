@@ -16,11 +16,14 @@ const GO = { MH_WALK: 2.6, MH_RUN: 4.6 }, RATE = { MH_WALK: 1.68, MH_RUN: 1.91, 
 const PACE = { MH_A1: [0.22, 0.188, 0.44], MH_A2: [0.2, 0.26, 0.42], MH_A3: [0.3, 0.336, 0.64], MH_HV: [0.24, 0.657, 0.66], MH_KICK: [0.2, 0.39, 0.46], MH_SPIN: [0.26, 0.35, 0.6], MH_JUMP: [0.32, 0.45, 0.62], MH_TURN: [0.12, 0.2, 0.34], MH_THRUST: [0.24, 0.3, 0.5], MH_JUDGE: [0.45, 0.45, 1], MH_REAP: [0.35, 0.35, 0.9], '1H_Melee_Attack_Chop': [0.26, 0.235, 0.56], '1H_Melee_Attack_Stab': [0.22, 0.215, 0.46], '1H_Melee_Attack_Slice_Diagonal': [0.12, 0.175, 0.3], '1H_Melee_Attack_Slice_Horizontal': [0.12, 0.172, 0.3] }, HASTE = +(process.env.HASTE || 1)
 // 蓄力重擊：先舉劍等 0.9 秒才放開（HOLD 秒之前是蓄力段）
 const HOLD = 0.9, atkTime = (n, t, dur) => { let [hit, imp, end] = PACE[n], c = 0; if (n === 'MH_HV') { const k = Math.min(1, t / HOLD); c = 0.6 * (0.12 + 0.38 * (1 - (1 - k) ** 2)); if (t < HOLD) return c; t -= HOLD } t *= HASTE; return t <= hit ? c + (t / hit) * (imp - c) : imp + Math.min(1, (t - hit) / (end - hit)) * (dur - imp) * 0.8 }
+// LIB=1（route.py 用）：每次切換把整個姿勢庫都當中途點試一遍，記下每一個的代價，不輸出逐格
+const seen = {}, rows = Object.entries(info.ranges).filter(([k]) => /^up:/.test(k) && k !== 'up:Death_A').flatMap(([k, [a, n]]) => Array.from({ length: Math.floor(n / 2) + 1 }, (_, i) => [k, +((2 * i) / n).toFixed(4), a + 2 * i])).filter(([, , r]) => data[r * width + 32] > 0.98 && data[r * width + 33] > 0.98).map(([k, u]) => [k, u])
+const scout = process.env.LIB ? { library: [null, ...rows, ...[0.08, 0.16, 0.24, 0.32, 0.4].map((u) => ['pivot', u])], report: (entry, costs, way, frames) => { const e = (seen[entry] ??= { n: 0, frames, costs: costs.map(() => [0, 0, 0]) }); e.n++; costs.forEach((c, i) => c.forEach((v, j) => { if (j === 0 ? v > e.costs[i][0] : v > e.costs[i][j]) e.costs[i][j] = v })) } } : process.env.NOVIA ? { via: null } : {}
 function actor() {
   const hero = new T.Group(), root = new T.Group(), B = {}; hero.add(root); names.forEach((n) => (B[n] = new T.Bone())); names.forEach((n, i) => (B[parent[i]] || root).add(B[n]))
   const objs = info.gear.map(() => new T.Group()); objs.forEach((o) => B.Spine2.add(o)); if (info.show) objs[0].add(bowstring(T))
   if (info.gear[1] === 'shield') { const s = new T.Group(); s.name = 'shieldStrap'; objs[1].add(s) }
-  const play = playback(T, { ...info, ...(process.env.NODETOUR ? { detour: null } : {}), ...(process.env.NOBACK ? { back: null } : {}), ...(process.env.FLAT ? { flat: process.env.FLAT === '0' ? [] : only.split(',') } : {}), data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)])
+  const play = playback(T, { ...info, ...(process.env.NODETOUR ? { detour: null } : {}), ...(process.env.NOBACK ? { back: null } : {}), ...(process.env.FLAT ? { flat: process.env.FLAT === '0' ? [] : only.split(',') } : {}), ...scout, data, width, body: info.body && { at: size * width, ranges: info.body } }, B, objs, [() => {}, () => {}], SLANT[name.slice(0, 2)])
   let layers = []
   return (n, from, up = 1) => {
     if (layers.at(-1)?.n !== n) { layers.forEach((l) => (l.out = true)); layers.push({ n, t: from * D.clips[clip(n)].dur, w: layers.length ? 0 : 1, fd: LOOP.test(n) && !/Block/.test(n) ? 0.13 : 0.08 }) }
@@ -57,4 +60,5 @@ else for (const [from, steps] of S) for (const to of E) {
   const go = actor(), F = []; for (const [n, sec, a = 1, b = 1] of steps) { const c = Math.round(sec * 60); for (let i = 1; i <= c; i++) F.push(go(n, 0, process.env.STOW ? 0 : a + ((b - a) * i) / c)) }
   if (!process.env.TAPS) F.splice(0, F.length - +(process.env.LEAD || 1)); for (let i = 0; i < +(process.env.FRAMES || 24); i++) F.push(go(to, 0, process.env.STOW ? 0 : 1)); res.push({ from, to, F })
 }
+if (process.env.LIB) { writeFileSync(out, JSON.stringify({ library: scout.library, seen })); process.exit() }
 writeFileSync(out, JSON.stringify({ names, gear: info.gear, res })); console.log(name, carry === 'carry' ? '扛肩' : '', res.length, '組切換')
