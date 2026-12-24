@@ -8490,10 +8490,10 @@ function stepMobs(dt){for(const m of MOBS){
  }}
  if(dP<100&&m.head!==h0&&!mobFree(m.X,m.Y,m,m.head)&&(mobFree(m.X,m.Y,m,h0)||mobClipN(m.X,m.Y,m,m.head)>mobClipN(m.X,m.Y,m,h0)))m.head=h0;   /* 12-14 原地轉身也要檢查：身體很長，貼牆轉頭會把頭尾甩進牆裡（全生物測試抓到灰狼、野豬穿模） */
  }
- const g=mobSupport(m.X,m.Y,m),ws=waterAt(m.X,m.Y);m.y=ws-g>.6&&m.sp!=='croc'&&m.sp!=='heron'?ws-.4:g;   /* 12-14 Codex #5：擺放高度和碰撞檢查用同一個可站面（walkTop），站上平台時身體不會卡在平台裡 */
+ const g=mobSupport(m.X,m.Y,m),ws=waterAt(m.X,m.Y);m.y=!m.capy&&ws-g>.6&&m.sp!=='croc'&&m.sp!=='heron'?ws-.4:g;   /* 12-14 Codex #5：擺放高度和碰撞檢查用同一個可站面（walkTop），站上平台時身體不會卡在平台裡 */
  if(m.croc&&dP>=100)m.y=Math.max(g,ws-.31)   // 遠處停止解骨架時，仍要浮在水面
  m.g.position.copy(E(m.X,m.Y,m.y-(m.cb&&m.cb.sink||0)+(m.cb&&m.cb.lift||0)));m.g.rotation.y=Math.PI-m.head;   /* 12-14 Codex 審查 PR#10：模型前方是局部 +Z，移動方向是 (sin h, −cos h)，原式等於 h 會南北鏡像（全部野獸都有），改成 π−h */if(dP<100){
-  if(m.capy)m.capy.update(dt,ws-g>.6?undefined:m.capy.floor,m.st==='idle'&&ws<=g)
+  if(m.capy){m.capy.update(dt,m.capy.floor,m.st==='idle'&&ws<=g,ws);m.y=m.g.position.y}
   else mobPose(m,dt)
   mobVel(m,dt);if(m.marsh)m.marsh.advance(m,dt,Math.hypot(m.X-x0,m.Y-y0))}if(m.rig)wolfDrive(m,dt,dP);if(dP<100)restLook(m)}}
 function fade(m,name){

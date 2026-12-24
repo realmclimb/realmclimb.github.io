@@ -153,7 +153,13 @@ export function capyMotion(T, g, clips) {
     normal.set(floor(x - r, z) - floor(x + r, z), 2 * r, floor(x, z - r) - floor(x, z + r)).normalize()
     return tilt.setFromUnitVectors(axis, normal)
   }
-  function update(dt, floor = flat, graze = false) {
+  const head = g.getObjectByName('head'),
+    neck = g.getObjectByName('neck1')
+  let swim = 0,
+    floatY = 0
+  const paddle = new T.Vector3(),
+    level = new T.Quaternion()
+  function update(dt, floor = flat, graze = false, water = -Infinity) {
     if (!(dt > 0)) return
     const h = g.rotation.y
     const fresh = x === undefined || dt > 0.15 || Math.hypot(p.x - x, p.z - z) > 0.6 * size
@@ -164,6 +170,16 @@ export function capyMotion(T, g, clips) {
       yaw = h
       cycle = weight = 0
     }
+    // 水面相對站面的高度，先卸掉腿部負重，再讓腳掌向後划。
+    const bank = floor(p.x, p.z)
+    const depth = (water - bank) / size
+    const targetSwim = ease((depth - 0.3) / 0.21)
+    const buoyancy = Math.max(bank, water - 0.399 * size)
+    swim = fresh ? targetSwim : swim + T.MathUtils.clamp(targetSwim - swim, -dt * 3, dt * 3)
+    floatY = fresh
+      ? buoyancy
+      : Math.max(bank, floatY + T.MathUtils.clamp(buoyancy - floatY, -dt * size, dt * size))
+    p.y = floatY
     const dx = p.x - x,
       dz = p.z - z,
       dh = Math.atan2(Math.sin(h - yaw), Math.cos(h - yaw))
@@ -183,13 +199,14 @@ export function capyMotion(T, g, clips) {
     time += dt
     weight += ((speed > 0.01 ? 1 : 0) - weight) * (1 - Math.exp(-16 * dt))
     const wave = Math.cos(2 * Math.PI * (cycle - 0.08))
-    const beat = Math.cos(4 * Math.PI * (cycle - 0.09 * gallop))
+    const beat = Math.cos(4 * Math.PI * (cycle - 0.09 * gallop)) * (1 - swim)
     turnRate += (dh / dt - turnRate) * (1 - Math.exp(-22 * dt))
     grazeWeight += T.MathUtils.clamp((graze && speed < 0.01 ? 1 : 0) - grazeWeight, -dt * 2, dt * 2)
     const bend = T.MathUtils.clamp(turnRate / 3, -1, 1) * weight
     const down = upper(time % 5, grazeWeight, bend)
     // 軀幹跟著腳下坡度，足底則各自貼齊落點的切平面。
     slope(floor, p.x, p.z, 0.24 * size)
+    if (swim) tilt.slerp(level, swim)
     localTilt.setFromAxisAngle(axis, h)
     root.quaternion.copy(localTilt).invert().multiply(tilt).multiply(localTilt)
     root.position.copy(base)
@@ -206,6 +223,13 @@ export function capyMotion(T, g, clips) {
             0.006 * gallop * wave))
     back.rotation.x = 0.305 * down + 0.025 * weight * beat + 0.055 * gallop * wave
     back.rotation.y = 0.065 * bend
+    const stroke = time * 8
+    if (swim) {
+      neck.rotateX(-0.24 * swim)
+      head.rotateX(0.09 * swim)
+      root.position.y += (size / k) * swim * (0.015 + 0.008 * Math.sin(stroke * 2))
+      back.rotation.y += 0.038 * swim * Math.sin(stroke)
+    }
     for (const leg of legs) {
       const phase =
         (cycle +
@@ -263,7 +287,24 @@ export function capyMotion(T, g, clips) {
           (0.05 + 0.01 * trot + 0.005 * run - 0.003 * gallop) *
           Math.pow(Math.sin(Math.PI * swing), 0.76)
       const ground = slope(floor, foot.x, foot.z, 0.05 * size)
-      leg.solve(foot, leg.angle, h, ground)
+      if (swim) {
+        const phase = stroke + (leg.left === leg.front ? 0 : Math.PI)
+        paddle.copy(rest)
+        paddle.z += size * (0.105 * Math.sin(phase) - 0.035)
+        paddle.applyAxisAngle(axis, h).add(p)
+        paddle.y += size * (0.085 + 0.035 * Math.cos(phase))
+        const strokeWeight = ease((swim - 0.22) / 0.78)
+        foot.y += swim * 0.085 * size
+        foot.lerp(paddle, strokeWeight)
+        foot.y = Math.max(foot.y, floor(foot.x, foot.z) + rest.y + swim * 0.072 * size)
+        ground.slerp(level, swim)
+      }
+      leg.solve(
+        foot,
+        leg.angle + swim * Math.atan2(Math.sin(h - leg.angle), Math.cos(h - leg.angle)),
+        h,
+        ground,
+      )
     }
     g.updateMatrixWorld(true)
     settle()
