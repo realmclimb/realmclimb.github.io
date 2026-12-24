@@ -324,7 +324,7 @@ export function rampway(S, bump, { at, dir, len, half, top, ground, step }) {
 }
 
 // 攀繩點：上下各一根打進地裡的木樁，粗繩沿著坡面垂下來，每隔一段打一個結讓人踩
-export function climb(S, stones, { low, high, line, ground, fine, seed }) {   // line(t)＝人攀爬時跟著走的那條繩（index.html 的 cliffCable），木樁退到兩端後面 0.9 公尺
+export function climb(S, stones, { low, high, line, ground, fine, seed, rig }) {   // line(t)＝人攀爬時跟著走的那條繩（index.html 的 cliffCable），木樁退到兩端後面 0.9 公尺
   const D = [high[0] - low[0], high[1] - low[1]], len = Math.hypot(...D), d = [D[0] / len, D[1] / len], sides = fine ? 12 : 6
   const post = (P, tall, r, tilt) => {
     const g = ground(...P), A = [P[0] + d[0] * tilt, P[1] + d[1] * tilt, g + tall], B = [P[0], P[1], g - 0.7]
@@ -333,7 +333,11 @@ export function climb(S, stones, { low, high, line, ground, fine, seed }) {   //
     return [A, B]
   }
   const back = line ? 0.9 : 0, [A] = post([high[0] + d[0] * back, high[1] + d[1] * back], 1.45, 0.2, 0.18), [C] = post([low[0] - d[0] * back, low[1] - d[1] * back], 1.1, 0.17, -0.12)
-  const wrap = (P, h, r) => { if (fine) for (let i = 0; i < 5; i++) cord(S, (q) => { const w = q * 6.28318 + i; return [P[0] + Math.cos(w) * r, P[1] + Math.sin(w) * r, P[2] - h - i * 0.066 + Math.sin(w + i) * 0.012] }, 0.036, r * 6.28318, { pitch: 0.2, per: 6, sides: 9 }) }
+  const wrap = (P, h, r) => { if (fine) for (let i = 0; i < 5; i++) {
+    const loop = (q) => { const w = q * 6.28318 + i; return [P[0] + Math.cos(w) * r, P[1] + Math.sin(w) * r, P[2] - h - i * 0.066 + Math.sin(w + i) * 0.012] }
+    if (rig) rig(loop, r * Math.PI * 2, true)
+    else cord(S, loop, 0.036, r * 6.28318, { pitch: 0.2, per: 6, sides: 9 })
+  } }
   wrap(A, 0.42, 0.235); wrap(C, 0.32, 0.2)
   const a = [A[0] - d[0] * 0.22, A[1] - d[1] * 0.22, A[2] - 0.5], b = [C[0] + d[0] * 0.18, C[1] + d[1] * 0.18, C[2] - 0.4]
   // 繩子拉緊但會垂一點，貼到坡面就順著坡面走
@@ -348,6 +352,7 @@ export function climb(S, stones, { low, high, line, ground, fine, seed }) {   //
     total = run[run.length - 1]
     path = (t) => { const q = clamp(t, 0, 1) * total; let i = 1; while (i < run.length - 1 && run[i] < q) i++; return add(pts[i - 1], sub(pts[i], pts[i - 1]), (q - run[i - 1]) / (run[i] - run[i - 1] || 1)) }
   }
+  if (rig) { if (fine) rig(path, total); return }
   if (fine) cord(S, path, 0.046, total)
   else rope(S, path, 0.042, Math.max(8, Math.round(total * 0.4)))
   if (fine) for (let q = 1.6; q < total - 1; q += 1.5) {
