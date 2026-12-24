@@ -1,12 +1,12 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
-// 目前開放兩招樣板：崩山斬、交叉斬。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+// 目前開放：崩山斬、交叉斬、迴身橫掃。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import * as R from './skill_rules.mjs'
 import { createSkill020, SCARS } from '../render/fx_skill020.mjs'
 
-export const READY = { gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
-  raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]],
+  raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
 }
 
 // 匯出的片段（角色座標）→ 這個身體的片段。骨盆的上一層有自己的縮放與方向，在這裡換算一次

@@ -4107,7 +4107,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   SW20.post=()=>{const l=ST.fx.lamp,b=ST.fx.blast;scene.userData.fxWarp=ST.fx.haze;
    if(l&&L&&l.k>L.intensity){lent=L.intensity;L.position.copy(l.at);L.color.copy(l.col);L.distance=l.far;L.intensity=l.k}
    // 倒伏的草：每位玩家的特效各回報自己的幾段，合起來最多四段，新的優先。鍵是「玩家:第幾招」，兩人同時放不會互蓋
-   const S=M.scarsOf(SW20.scars);crackPrint.n.value=S.length;S.forEach((z,i)=>{crackPrint.at.value[i].set(z.from.x,z.from.z,z.to.x,z.to.z);crackPrint.k.value[i]=z.k});
+   const S=M.scarsOf(SW20.scars);crackPrint.n.value=S.length;S.forEach((z,i)=>{crackPrint.at.value[i].set(z.from.x,z.from.z,z.to.x,z.to.z);crackPrint.k.value[i]=z.spin?-z.k:z.k}); // 負的＝迴身橫掃的一圈
    if(turf){turf.u.turfScars.value=S.length;turf.u.turfScar.value=crackPrint.at.value;turf.u.turfScarK.value=crackPrint.k.value}
    if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
   M.joinScars(SW20.scars,()=>ST.fx.scars); // 其他玩家接上後也用 joinScars 掛進來，離線時呼叫它回傳的函式拿掉，再 dispose()

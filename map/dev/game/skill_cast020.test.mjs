@@ -28,7 +28,7 @@ function play(name, sex) {
 }
 const axis = (f, b, x = 0, y = 0, z = 1) => new T.Vector3(x, y, z).applyQuaternion(f[b].q)
 
-test('兩招男女都有片段，長度蓋過出招時間，名稱和接點清單相同', () => {
+test('每一招男女都有片段，長度蓋過出招時間，名稱和接點清單相同', () => {
   for (const [id, G] of Object.entries(READY)) {
     assert.equal(G.clip, MOTION[id].clip)
     for (const sex of 'mf') { const C = data.clips[G.clip][sex]; assert.ok(C.dur >= R.NEW[id].cast + 0.15); assert.equal(C.hips.length / 3, Math.round(C.dur * 60) + 1); assert.equal(C.rot.length, data.parts.length); for (const r of C.rot) assert.equal(r.length / 4, C.hips.length / 3) }
@@ -43,10 +43,10 @@ test('崩山斬：命中那一格劍已經劈到前下方，之前舉過頭，�
     assert.ok(most <= 50, `${sex} 單格 ${most.toFixed(1)} 度`)
   }
 })
-test('崩山斬：左掌全程握在柄上（離柄不超過 1.5 公分）', () => {
-  for (const sex of 'mf') for (const [i, f] of play('GS_CRAG', sex).frames.entries()) {
+test('雙手劍各招：左掌全程握在柄上（離柄不超過 1.5 公分）', () => {
+  for (const name of ['GS_CRAG', 'GS_SWEEP']) for (const sex of 'mf') for (const [i, f] of play(name, sex).frames.entries()) {
     const palm = (s, k) => new T.Vector3(0.046 * k, 0.084, -0.017).applyQuaternion(f[s + 'Hand'].q).add(f[s + 'Hand'].p), want = palm('Right', -1).addScaledVector(axis(f, 'RightHand'), -0.142)
-    assert.ok(palm('Left', 1).distanceTo(want) < 0.015, `${sex} 第 ${i} 格差 ${(palm('Left', 1).distanceTo(want) * 1000).toFixed(0)} mm`)
+    assert.ok(palm('Left', 1).distanceTo(want) < 0.015, `${name} ${sex} 第 ${i} 格差 ${(palm('Left', 1).distanceTo(want) * 1000).toFixed(0)} mm`)
   }
 })
 test('交叉斬：第一刀右手、第二刀左手，命中格刀都掃過正前方，一左一右交叉', () => {
@@ -55,6 +55,19 @@ test('交叉斬：第一刀右手、第二刀左手，命中格刀都掃過正�
     assert.ok(frames[a].RightHand.p.z > 0.25 && frames[b].LeftHand.p.z > 0.25, sex + ' 命中時手在身前')
     assert.ok(side(a - 4, 'Right') < side(a, 'Right') && side(a, 'Right') < side(a + 3, 'Right'), sex + ' 右刀由右往左')
     assert.ok(side(b - 4, 'Left') > side(b, 'Left') && side(b, 'Left') > side(b + 3, 'Left'), sex + ' 左刀由左往右')
+  }
+})
+test('迴身橫掃：劍過正前方那一格對上命中時刻，整圈不倒退，劍身放平，單格不超過 50 度', () => {
+  for (const sex of 'mf') {
+    const { frames } = play('GS_SWEEP', sex), hit = timesOf('gsSweep').hits[0] * 60, dir = frames.map((f) => axis(f, 'RightHand')), az = [Math.atan2(dir[0].x, dir[0].z)]
+    for (let i = 1; i < dir.length; i++) { let d = Math.atan2(dir[i].x, dir[i].z) - az[i - 1]; d -= Math.round(d / 6.283185) * 6.283185; az.push(az[i - 1] + d) }
+    const i = az.findIndex((a, n) => n > 12 && a > 0), at = i - 1 + -az[i - 1] / (az[i] - az[i - 1]); assert.ok(Math.abs(at - hit) < 0.5, `${sex} 第 ${at.toFixed(2)} 格過正前方，命中在 ${hit.toFixed(2)}`)
+    for (let n = 13; n <= 39; n++) assert.ok(az[n] > az[n - 1], `${sex} 第 ${n} 格倒退`); assert.ok(az[39] - az[11] > 2 * Math.PI, `${sex} 只掃了 ${((az[39] - az[11]) * 57.3).toFixed(0)} 度`)
+    for (let n = 15; n <= 33; n++) assert.ok(Math.abs(dir[n].y) < 0.17, `${sex} 第 ${n} 格劍身斜了`)
+    for (let n = 1; n < frames.length; n++) { const v = (frames[n].RightHand.q.angleTo(frames[n - 1].RightHand.q) * 180) / Math.PI; assert.ok(v <= 50, `${sex} 第 ${n} 格 ${v.toFixed(1)} 度`) }
+    // 左腳前掌是軸：人轉一圈，前掌只在原地轉。落腳點＝腳踝往腳尖方向；整段不離開原地 9 公分
+    const ball = frames.map((f) => new T.Vector3(0, 0.11, 0).applyQuaternion(f.LeftFoot.q).add(f.LeftFoot.p)); for (const [n, b] of ball.entries()) assert.ok(Math.hypot(b.x - ball[0].x, b.z - ball[0].z) < 0.09, `${sex} 第 ${n} 格左前掌移開 ${(Math.hypot(b.x - ball[0].x, b.z - ball[0].z) * 100).toFixed(1)} 公分`)
+    for (const b of ['LeftFoot', 'RightFoot', 'Hips']) assert.ok(frames.at(-1)[b].p.distanceTo(frames[0][b].p) < 0.01, `${sex} ${b} 要回到原位`)
   }
 })
 test('腳：踩住的時候不滑（腳踝水平位移每格 6 毫米內），離地才換位置', () => {
@@ -74,7 +87,7 @@ function world(hand = 'gs', extra = {}) {
 }
 const run = (w, sec) => { for (let i = 0; i < sec * 60; i++) { w.C.tick(1 / 60); if (w.CB.cast) w.C.step(1 / 60); w.C.late() } }
 test('施放：扣魔、進冷卻，命中時刻與傷害照資料表，收招交還操作', () => {
-  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw']]) {
+  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw'], ['gsSweep', 'gs']]) {
     const w = world(hand), S = R.NEW[id]; assert.equal(w.C.cast(id), true); assert.equal(w.CB.mp, 100 - S.mp); assert.equal(w.CB.skCd[id], S.cd); run(w, 1.2)
     const hits = w.log.filter((x) => x[0] === 'hit'); assert.deepEqual(hits.map((x) => x[3]), timesOf(id).hits.map((_, i) => i)); hits.forEach((h, i) => { assert.ok(h[1] - timesOf(id).hits[i] >= -1e-3 && h[1] - timesOf(id).hits[i] <= 1 / 60 + 1e-3); assert.equal(h[2], +(S.x * R.UNIT).toFixed(2)) })
     assert.equal(w.CB.cast, null); assert.equal(w.log.at(-1)[0], 'done')
@@ -154,6 +167,27 @@ test('六人連放、一人離線：離線那位的草痕、燈光當格就消�
   assert.equal(scene.children.length, 5); go(rest, 7); assert.equal(scarsOf(from).length, 0, '七秒後全部立回來')
   fire(rest[0]); assert.deepEqual(scarsOf(from).map((q) => q.key), rest[0].fx.scars.filter((q) => q.k > 0).map((q) => q.key)); go(rest, 0.1); assert.equal(scarsOf(from)[0].key, 'a:3', '其他人還能照常施放')
 })
+// 假的一把劍：照片段那樣在 0.165～0.66 秒掃一圈多
+const spinBlade = (t, O) => { const k = Math.min(1, Math.max(0, (t - 0.165) / 0.5)), a = -2.6 + 7.9 * k * k * (3 - 2 * k), at = (r) => new T.Vector3(O.x + Math.sin(a) * r, 0.95, O.z + Math.cos(a) * r); return [{ root: at(0.75), tip: at(1.5) }] }
+test('迴身橫掃：五檔都有一圈刀光，前緣跟著劍尖；草依劍經過的先後倒，七秒內全部站回來', async () => {
+  const { createSkill020 } = await import('../render/fx_skill020.mjs'), O = new T.Vector3(3, 0, -2)
+  for (let tier = 0; tier < 5; tier++) {
+    let looked = 0, most = 0; const fx = createSkill020(T, new T.Scene(), { tier, height: () => (looked++, 0) }), c = { id: 'gsSweep', t: 0, over: false, time: { k: 1 } }, lit = () => fx.group.children.filter((o) => o.visible && o.material?.uniforms?.thin); let seen = 0, last = -1
+    fx.cue('start', c, null, O, 0)
+    for (let f = 0; f < 420; f++) {
+      c.t = f / 60; looked = 0; if (f === 22) fx.cue('swing', c, 0, O, 0); if (f === 45) { c.over = true; fx.cue('end', c, null, O, 0) }
+      const B = spinBlade(c.t, O); fx.update(1 / 60, B, O, 0); most = Math.max(most, looked)
+      if (f >= 16 && f <= 36) { const p = lit()[0].geometry.attributes.position, a = Math.atan2(p.getX(1) - O.x, p.getZ(1) - O.z), b = Math.atan2(B[0].tip.x - O.x, B[0].tip.z - O.z); assert.ok(Math.abs(Math.sin((a - b) / 2)) < 0.01, `第 ${tier} 檔第 ${f} 格前緣沒跟上劍`); seen++; const q = fx.scars[0]; assert.ok(q.spin && q.to.z > last, '倒草要跟著往前掃'); last = q.to.z }
+    }
+    assert.equal(seen, 21); assert.ok(last > 5.5, `只掃了 ${last.toFixed(1)} 弧度的草`); assert.ok(most <= 40, `第 ${tier} 檔單格查高 ${most} 次`); assert.equal(fx.scars.length, 0); assert.equal(fx.live, false, '播完要收掉')
+  }
+})
+test('迴身橫掃：被打斷就不再往前長；離線當格清空；六人連放最多四圈倒草', async () => {
+  const { createSkill020, SCARS } = await import('../render/fx_skill020.mjs'), { scarsOf, joinScars } = await import('./skill_cast020.mjs'), from = [], six = [...'abcdef'].map((who, i) => { const fx = createSkill020(T, new T.Scene(), { tier: 4, who }), O = new T.Vector3(i * 7, 0, 0), c = { id: 'gsSweep', t: 0, over: false, time: { k: 1 } }; joinScars(from, () => fx.scars); fx.cue('start', c, null, O, 0); return { fx, O, c } })
+  const go = (a, b, L = six) => { for (let f = a; f < b; f++) for (const p of L) { p.c.t = f / 60; p.fx.update(1 / 60, spinBlade(p.c.t, p.O), p.O, 0) } }
+  go(0, 24); assert.equal(scarsOf(from).length, SCARS); const was = six[0].fx.scars[0].to.z; six[0].fx.interrupt(); go(24, 26); assert.ok(six[0].fx.scars[0].to.z - was < 0.3, '打斷後劍不再往前掃'); assert.ok(six[1].fx.scars[0].to.z - was > 0.3)
+  six[1].fx.dispose(); assert.equal(six[1].fx.scars.length, 0); for (const k of ['lamp', 'haze']) assert.equal(six[1].fx[k], null, k); go(26, 40, six.slice(2)); assert.ok(scarsOf(from).every((q) => !q.key.startsWith('b')))
+})
 test('先拿雙刀、後來換雙手劍：石塊在換上時就載，不等到第一次施放', () => {
   const w = world('tw'); let asked = 0, hand = 'tw'; w.host.rocks = () => { asked++; return Promise.resolve([]) }; w.host.hand = () => hand
   const C = createCaster(w.host, data); C.late(); assert.equal(asked, 0); hand = 'gs'; C.late(); assert.equal(asked, 1); hand = 'tw'; C.late(); hand = 'gs'; C.late(); assert.equal(asked, 1, '載過就不再載')
@@ -166,7 +200,7 @@ test('命中那一格不再一次查上千次地面高度：起手時就分攤�
 })
 test('草皮的著色器和舊草層都接到同一份倒伏資料', () => {
   const page = readFileSync(new URL('../../index.html', import.meta.url), 'utf8'), turf = readFileSync(new URL('../render/meadow.mjs', import.meta.url), 'utf8')
-  assert.match(page, /crackAt\[4\];uniform float crackK\[4\]/); assert.match(page, /turf\.u\.turfScar\.value=crackPrint\.at\.value/); assert.match(turf, /uniform vec4 turfScar\[4\]/); assert.equal(/key:'crag'/.test(page), false, '不要再用固定的鍵')
+  assert.match(page, /crackAt\[4\];uniform float crackK\[4\]/); assert.match(page, /turf\.u\.turfScar\.value=crackPrint\.at\.value/); assert.match(turf, /uniform vec4 turfScar\[4\]/); assert.match(page, /z\.spin\?-z\.k:z\.k/); assert.match(page, /if\(crackK\[n\]<0\.\)/); assert.match(turf, /if\(turfScarK\[n\]<0\.\)/); assert.equal(/key:'crag'/.test(page), false, '不要再用固定的鍵')
 })
 
 test('崩山斬：劍刃在命中那一格碰地（差不到一格），入土 5～12 公分，停至少 4 格才拔起來', () => {

@@ -306,13 +306,17 @@ def facing(A):
     y, x, z = Rotation.from_matrix(A.W0['Head'][:3, :3]).as_euler('YXZ', degrees=True); return np.array((y, -x, z))
 
 
-def export(src, out):
-    """把 skill_gs.py、skill_tw.py 解好的整身姿勢（src 裡的 .npy）寫成 map/c/skill020.json：每 1/60 秒一格的局部旋轉（萬分之一）與骨盆位置。
-    骨盆存成「比戰鬥站姿的骨盆多多少公尺」，遊戲裡再依身體換算"""
+CLIPS = {'GS_CRAG': ('gs', 1.15), 'TW_CROSS': ('tw', .72), 'GS_SWEEP': ('gs', .95)}      # 片段名 → 武器、長度（含收回站姿）
+
+
+def export(src, out, *names):
+    """把 skill_gs.py、skill_tw.py、skill_sw.py 解好的整身姿勢（src 裡的 .npy）寫成 map/c/skill020.json：每 1/60 秒一格的局部旋轉（萬分之一）與骨盆位置。
+    骨盆存成「比戰鬥站姿的骨盆多多少公尺」，遊戲裡再依身體換算。後面寫了片段名就只換那幾段，其他原封不動"""
     parts = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [s + b for s in ('Left', 'Right') for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot')]
-    data = {'fps': FPS, 'parts': parts, 'clips': {}}
+    data = json.loads(Path(out).read_text()) if names else {'fps': FPS, 'parts': parts, 'clips': {}}; assert data['parts'] == parts
     for sex in 'mf':
-        for name, kind, dur in (('GS_CRAG', 'gs', 1.15), ('TW_CROSS', 'tw', .72)):
+        for name in names or CLIPS:
+            kind, dur = CLIPS[name]
             A = Actor(src, kind, sex); F = [dict(zip(A.bones, W.astype(float))) for W in np.load(f'{src}/{name}_{sex}.npy')]; assert len(F) == round(dur * FPS) + 1, name
             rows = [local(A, W) for W in F]; q = {b: smooth_quats([r[0][b] for r in rows], 0) for b in parts}; hips = np.array([W['Hips'][:3, 3] for W in F])
             data['clips'].setdefault(name, {})[sex] = {'dur': dur, 'hips': (hips * 1e4).round().astype(int).ravel().tolist(), 'rot': [(q[b] * 1e4).round().astype(int).ravel().tolist() for b in parts]}

@@ -33,12 +33,16 @@ def _hash(p): a=np.stack((p[...,0],p[...,1],p[...,0]),-1)*np.array((.1031,.1030,
 def _rough(p): i=np.floor(p); f=p-i; f=f*f*(3-2*f); h=lambda x,y:_hash(i+np.array((x,y))); m=lambda a,b,t:a+(b-a)*t; return m(m(h(0,0),h(1,0),f[:,0]),m(h(0,1),h(1,1),f[:,0]),f[:,1])
 _ss=lambda a,b,x:(lambda t:t*t*(3-2*t))(np.clip((x-a)/(b-a),0,1))
 gr=_r.uniform(0,1,(GN,2))
-def grass(t,hit=.52,life=4 if int(os.environ.get('TIER',1))>=4 else 3):      # 和 meadow.mjs 的 turfTorn 同一套算法
+def grass(t,hit=.52,life=4 if int(os.environ.get('TIER',1))>=4 else 3,spin=()):      # 和 meadow.mjs 的 turfTorn 同一套算法
     h=gh.copy(); lean=gl_.copy(); col=gc.copy()
     if name=='GS_CRAG' and t>hit:
         k=min(1,(t-hit)*9)*max(0,1-max(0,t-hit-life)*.75); to=gp-np.array((0,1.55)); a=np.clip(to[:,1]/3.65,0,1); to[:,1]-=a*3.65; far=np.hypot(*to.T); d=to/np.maximum(far,.05)[:,None]*.35+np.stack((np.sign(to[:,0])*.65,0*far),1); rd=np.stack((np.cos(ga),np.sin(ga)),1)
         e=.42+.95*(.62*_rough(gp*1.9+7)+.38*_rough(gp*5.3)); inner=(1-_ss(e-.12,e+.10,far))*k; outer=(1-_ss(e+.05,e+.62,far))*k; left=1+inner*((gr[:,0]<.32)*(.45+.45*gr[:,1])-1); press=np.minimum(1.6,np.maximum(outer*1.05,inner*1.55))
         lean=lean+(d*(1.35*outer+.5*inner)[:,None]+rd*(.45*outer+1.2*inner)[:,None])*h[:,None]; lean*=(1+inner*(left-1))[:,None]; h=h*left*(1-.55*press); col=col*(1-.62*inner[:,None])+np.array((.50,.38,.20))*.62*inner[:,None]
+    for cx,cz,start,arc,k in spin:      # 迴身橫掃：劍掃到哪、草倒到哪
+        d=gp-np.array((cx,cz)); far=np.hypot(*d.T); lag=arc-np.mod(np.arctan2(d[:,0],d[:,1])-start,2*np.pi); rim=3.05+.55*(_rough(gp*1.7+3)-.4)
+        a=_ss(0,.45,lag)*(1-_ss(5.5,13,lag+2*_rough(gp*2.3)))*_ss(.45,.95,far)*(1-_ss(rim-.45,rim+.12,far))*k; a=a*(1+.22*np.sin(lag*2.6)*np.exp(-np.maximum(lag,0)*.45))
+        lean=lean+(d*.86+np.stack((d[:,1],-d[:,0]),1)*.5)/np.maximum(far,.05)[:,None]*(1.35*a*h)[:,None]; h=h*(1-.55*np.minimum(1.6,a*1.05))
     w=np.where(h<.02,0,.016); x,z=gp.T; c,s=np.cos(ga)*w,np.sin(ga)*w; P=np.zeros((GN,3,3)); P[:,0]=np.stack((x-c,0*x,z-s),1); P[:,1]=np.stack((x+c,0*x,z+s),1); P[:,2]=np.stack((x+lean[:,0],h,z+lean[:,1]),1); C=np.repeat(col[:,None],3,1); C[:,:2]*=.42
     put(vao(P.reshape(-1,3),np.tile((0,1.,0),(GN*3,1)),C.reshape(-1,3),np.zeros((GN*3,2)),np.arange(GN*3)),np.eye(4))
 def persp(f,a,n=.05,r=300): t=1/math.tan(math.radians(f)/2); return np.array([[t/a,0,0,0],[0,t,0,0],[0,0,(r+n)/(n-r),2*r*n/(n-r)],[0,0,-1,0.]])
@@ -63,7 +67,7 @@ for fr in D:
         put(hv,np.eye(4))
         for (va,tt),Ms in R:
             for M in Ms: put(va,M.T,1,tt)
-        if gnd=='grass': grass(fr['t'])
+        if gnd=='grass': grass(fr['t'],spin=fr.get('spin',()))
         ctx.enable(moderngl.BLEND); ctx.blend_func=(moderngl.ONE,moderngl.ONE_MINUS_SRC_ALPHA); ms.depth_mask=False
         for x in sorted([x for x in fr['L'] if 'vs' in x],key=lambda x:x['order']):
             df=''.join(f'#define {k} {v}\n' for k,v in x['def'].items()); key=df+x['vs']+x['fs']; pr=cache.get(key) or cache.setdefault(key,ctx.program(vertex_shader=VH+df+x['vs'],fragment_shader=FH+df+x['fs']))

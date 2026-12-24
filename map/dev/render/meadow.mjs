@@ -76,6 +76,15 @@ vec4 turfTorn(vec2 q){
  vec4 o=vec4(0.);
  for(int n=0;n<4;n++){
   if(n>=turfScars)break;
+  // 迴身橫掃：xy 圓心、z 起掃方位、w 已經掃過幾弧度。lag＝劍過去之後又轉了幾弧度，先掃到的先倒、先站回來
+  if(turfScarK[n]<0.){
+   vec2 d=q-turfScar[n].xy;float r=length(d);if(r>3.9)continue;
+   float lag=turfScar[n].w-mod(atan(d.x,d.y)-turfScar[n].z,6.28319),rim=3.05+.55*(turfRough(q*1.7+3.)-.4);
+   float a=smoothstep(0.,.45,lag)*(1.-smoothstep(5.5,13.,lag+2.*turfRough(q*2.3)))*smoothstep(.45,.95,r)*(1.-smoothstep(rim-.45,rim+.12,r))*-turfScarK[n];
+   a*=1.+.22*sin(lag*2.6)*exp(-lag*.45);
+   if(a>o.z)o=vec4((d*.86+vec2(d.y,-d.x)*.5)/max(r,.05),a,0.);
+   continue;
+  }
   vec2 to=q-turfScar[n].xy,line=turfScar[n].zw-turfScar[n].xy;
   to-=line*clamp(dot(to,line)/max(dot(line,line),1e-4),0.,1.);
   float far=length(to);if(far>2.2)continue;

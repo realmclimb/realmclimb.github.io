@@ -1,7 +1,7 @@
 """把匯出的逐格骨架變成離線繪圖用的角色網格。用法：mesh.py 工作目錄（裡面要有 skill_cap.py 的 a/ 與 skill_pose.py 留下的 .npy）"""
 import sys; from pathlib import Path; K=sys.argv[1]; sys.path.insert(0,str(Path(__file__).resolve().parents[2]/"weapons/pose"))
 import skill_pose as S, numpy as np, json, ras
-A=[('gs','GS_CRAG'),('tw','TW_CROSS')]
+A=[('gs','GS_CRAG'),('tw','TW_CROSS'),('gs','GS_SWEEP')]; A=[x for x in A if x[1] in sys.argv[2:]] or A      # 後面可以只寫要的片段名
 for kind,name in A:
     a=S.Actor(K+'/a',kind,'m'); F=np.load(K+f'/a/{name}_m.npy'); m=a.model; out=[]; bl=[]
     for f in F:
