@@ -17,10 +17,10 @@ def cross(A):
         'footR': [(0, (0, 0, 0)), (.19, (0, 0, 0)), (.21, (.0, .02, .006)), (.25, (.01, .048, .09)), (.288, (.02, .02, .167)), (.315, (.02, 0, .17)), (.45, (.02, 0, .17)), (.475, (.02, .018, .166)), (.545, (.01, .042, .07)), (.61, (0, .016, .004)), (.645, (0, 0, 0))],
         'ballR': [(0, (0, 0)), (.10, (0, 0)), (.18, (-26, 28)), (.25, (-24, 14)), (.31, (-14, 6)), (.42, (-8, 10)), (.54, (0, 8)), (.64, (0, 0)), (.72, (0, 0))],
     }, ref={ # (秒, 原生片段的哪一格；None＝戰鬥站姿的手臂)
-        'R': [(0, None), (.094, up), (.18, cut), (.225, low), (.255, low), (.40, None), (.72, None)],
+        'R': [(0, None), (.088, up), (.18, cut), (.225, low), (.255, low), (.40, None), (.72, None)],
         'L': [(0, None), (.06, None), (.20, up), (.222, up), (.32, cut), (.365, low), (.45, low), (.62, None), (.72, None)],
     }, aim={ # 命中那一刀：刀的仰角, 揮砍面倒向哪一邊。只在命中前後算數
-        'R': [(.115, (85, 46)), (.15, (48, 46)), (.18, (-4, 46)), (.21, (-40, 46))], 'L': [(.255, (85, -46)), (.29, (48, -46)), (.32, (-4, -46)), (.35, (-40, -46))]})
+        'R': [(.105, (88, 46)), (.147, (50, 46)), (.18, (-4, 46)), (.21, (-40, 46))], 'L': [(.255, (85, -46)), (.29, (48, -46)), (.32, (-4, -46)), (.35, (-40, -46))]})
 
 
 SPINE = {'L': 1, 'R': 1}      # 刀刃在刀身 x 軸的哪一側，main 裡量
@@ -65,7 +65,7 @@ def solve_tw(A, plan, dt=1 / 60, N=None):
             return np.concatenate(r)
         return want
     lim = {**FREE, **{k: (-181, 181) for k in ('φ', 'a', 'r', 'p')}}; Q = [E.solve(W, A.sex, q, 'LR', goal(i), keep=.10, limit=lim, rounds=40, tight={'d': .4, 'e': .4, 'p': .5})[0] for i, (W, q) in enumerate(zip(Ws, refs))]
-    Q = anchor_ends(A, Ws, settle_arms(A, Ws, [goal(i) for i in range(n + 1)], Q, sigma=1.2, keep=.16), dt, lead=.05, tail=.12); F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; err = []
+    G = [goal(i) for i in range(n + 1)]; Q = anchor_ends(A, Ws, settle_arms(A, Ws, G, calm_elbows(A, Ws, G, settle_arms(A, Ws, G, Q, sigma=1.2, keep=.16), sigma=1.7, passes=3), sigma=1.3, keep=.3), dt, lead=.05, tail=.12); F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; err = []
     for i, w in enumerate(F):
         row = []
         for s in 'RL': M = w[E.SIDE[s][0] + 'Hand'] @ GR[s]; th, tilt = AIM[s](np.clip(i * dt, plan['aim'][s][0][0], plan['aim'][s][-1][0])); row.append(np.degrees(np.arccos(np.clip(M[:3, 2] @ blade(th, tilt)[0], -1, 1))))

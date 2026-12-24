@@ -172,6 +172,20 @@ def settle_arms(A, Ws, goals, Q, sigma=.9, keep=.10):
     return out
 
 
+def calm_elbows(A, Ws, goals, Q, sigma=1.8, passes=3, pull=5., keep=.03):
+    """手握的位置照舊，手肘沿一條平順的線走：逐格求解時手肘會在兩三個差不多好的位置之間跳，單格一抖就看得出來"""
+    lim = {**FREE, 'φ': (-181, 181), 'a': (-181, 181), 'r': (-181, 181), 'p': (-108, 108)}
+    for _ in range(passes):
+        F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; way = {}
+        for s in 'LR': n = E.SIDE[s][0]; way[s] = gaussian_filter1d(np.array([w['Spine2'][:3, :3].T @ (w[n + 'ForeArm'][:3, 3] - w['Spine2'][:3, 3]) for w in F]), sigma, axis=0, mode='nearest')
+        out = []
+        for i, (W, q) in enumerate(zip(Ws, Q)):
+            at = {s: W['Spine2'][:3, 3] + W['Spine2'][:3, :3] @ way[s][i] for s in 'LR'}; g = goals[i]
+            out.append(E.solve(W, A.sex, q, 'LR', lambda H: np.concatenate((g(H), *[(H[s + 'e'] - at[s]) * pull for s in 'LR'])), keep=keep, limit=lim, rounds=14)[0])
+        Q = out
+    return Q
+
+
 def local(A, W):
     """世界矩陣 → 片段的局部旋轉與骨盆位置"""
     q = {}
@@ -249,20 +263,17 @@ def facing(A):
     y, x, z = Rotation.from_matrix(A.W0['Head'][:3, :3]).as_euler('YXZ', degrees=True); return np.array((y, -x, z))
 
 
-def export(src, out, *only):
-    """男女兩招 → map/c/skill020.json：每 1/60 秒一格的局部旋轉（萬分之一）與骨盆位置。骨盆存成「比戰鬥站姿的骨盆多多少公尺」，遊戲裡再依身體換算"""
-    import skill_gs, skill_tw
+def export(src, out):
+    """把 skill_gs.py、skill_tw.py 解好的整身姿勢（src 裡的 .npy）寫成 map/c/skill020.json：每 1/60 秒一格的局部旋轉（萬分之一）與骨盆位置。
+    骨盆存成「比戰鬥站姿的骨盆多多少公尺」，遊戲裡再依身體換算"""
     parts = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head'] + [s + b for s in ('Left', 'Right') for b in ('Shoulder', 'Arm', 'ForeArm', 'Hand', 'UpLeg', 'Leg', 'Foot')]
-    data = json.loads(Path(out).read_text()) if only else {'fps': FPS, 'parts': parts, 'clips': {}}      # only＝只重算這幾段（例 TW_CROSS:m），其餘留著
+    data = {'fps': FPS, 'parts': parts, 'clips': {}}
     for sex in 'mf':
-        for name, kind, plan, run in (('GS_CRAG', 'gs', skill_gs.crag, skill_gs.solve_gs), ('TW_CROSS', 'tw', skill_tw.cross, skill_tw.solve_tw)):
-            if only and f'{name}:{sex}' not in only: continue
-            A = Actor(src, kind, sex)
-            if kind == 'tw': skill_tw.edges(A)
-            P = plan(A); F, Q, err = run(A, P); rows = [local(A, W) for W in F]; q = {b: smooth_quats([r[0][b] for r in rows], 0) for b in parts}; hips = np.array([W['Hips'][:3, 3] for W in F])
-            data['clips'].setdefault(name, {})[sex] = {'dur': P['end'], 'hips': (hips * 1e4).round().astype(int).ravel().tolist(), 'rot': [(q[b] * 1e4).round().astype(int).ravel().tolist() for b in parts]}
-            D = Depth(A); deep = [(i, v) for i, W in enumerate(F) for v in D(W).values()]; worst = max(deep, key=lambda x: x[1][0], default=(0, (0, '無'))); print(name, sex, len(F), '格　最深', round(worst[1][0] * 1000), 'mm', worst[1][1], '第', worst[0], '格，共', len({i for i, _ in deep}), '格　', {k: v[0] for k, v in report(A, F, 1 / FPS).items() if 'Hand' in k or 'Arm' in k}, flush=True)
-            np.save(f'{src}/{name}_{sex}.npy', np.array([[W[b] for b in A.bones] for W in F], np.float32))
+        for name, kind, dur in (('GS_CRAG', 'gs', 1.15), ('TW_CROSS', 'tw', .72)):
+            A = Actor(src, kind, sex); F = [dict(zip(A.bones, W.astype(float))) for W in np.load(f'{src}/{name}_{sex}.npy')]; assert len(F) == round(dur * FPS) + 1, name
+            rows = [local(A, W) for W in F]; q = {b: smooth_quats([r[0][b] for r in rows], 0) for b in parts}; hips = np.array([W['Hips'][:3, 3] for W in F])
+            data['clips'].setdefault(name, {})[sex] = {'dur': dur, 'hips': (hips * 1e4).round().astype(int).ravel().tolist(), 'rot': [(q[b] * 1e4).round().astype(int).ravel().tolist() for b in parts]}
+            D = Depth(A); deep = [(i, v) for i, W in enumerate(F) for v in D(W).values()]; worst = max(deep, key=lambda x: x[1][0], default=(0, (0, '無'))); print(name, sex, len(F), '格　最深', round(worst[1][0] * 1000), 'mm', worst[1][1], '第', worst[0], '格，共', len({i for i, _ in deep}), '格', flush=True)
     Path(out).write_text(json.dumps(data, separators=(',', ':')))
 
 
