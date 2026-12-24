@@ -1,5 +1,6 @@
 // 重做碰撞表：把 index.html 的 SOLID 表裡指定的幾件拿掉，從正式模型的三角面重新產生，再寫回去。
 // 用法：MODELS=<模型資料夾> node map/dev/tools/collide/build.mjs FL5,L6G [--reach 走遍結果.bin] [--dry]；散石外形點：build.mjs ROCK
+// 量測後還剩的單點：build.mjs SPOT --from 量測結果.json，在陷進去的位置各放一個小擋塊，接在 SOLID.SPOT 後面
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -59,7 +60,14 @@ export async function make(w, name, all) {
 // 公分整數；底沒有限制時寫 null
 export const pack = list => list.flatMap(q => [Math.round(q.x * 100), Math.round(q.y * 100), Math.round(q.ang * 1000), Math.ceil(q.hl * 100), Math.ceil(q.hw * 100), Math.round(Math.min(99, q.top) * 100), q.bot === undefined ? null : Math.round(q.bot * 100)])
 
+// 陷入 18 公分以上的單點
+export const spots = ({ into }) => into.filter(p => !p.low && p.v > .18 && /^(D95|橋底石牆|A09)$/.test(p.key)).map(p => ({ x: p.x, y: p.y, ang: 0, hl: .02, hw: .02, top: p.h + 2, bot: p.h + .6 }))
 if (import.meta.url === pathToFileURL(process.argv[1] || '').href) {
+  if (process.argv[2] === 'SPOT') {
+    const f = path.join(MAP, 'index.html'), html = readFileSync(f, 'utf8'), T = readTable(html), q = spots(JSON.parse(readFileSync(process.argv[process.argv.indexOf('--from') + 1])))
+    T.SPOT = [...(T.SPOT || []), ...pack(q)]; console.log('單點', q.length, '共', T.SPOT.length / 7)
+    writeFileSync(f, html.split('\n').map(l => l.startsWith(HEAD) ? HEAD + JSON.stringify(T) + ';' : l).join('\n')); process.exit()
+  }
   const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? undefined : process.argv[i + 1] }, names = process.argv[2].split(',')
   const w = await open(), file = arg('reach'); w.WALKERS.length = 0
   for (const n of names) without(w, c => c.site === n)

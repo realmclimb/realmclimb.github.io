@@ -180,14 +180,23 @@ export function plugs(w, out, box) {
 
 // 岩殼後面的空洞：從崖頂滑下來會掉進去，人就站在石頭裡。身體陷進石頭的、和外面連不通的位置全部填實，
 // 崖頂邊緣自然就走不下去；沒有岩塊的土坡照樣滑得下來。回傳補的盒子和這一輪填了幾格
-export function hollow(w, near, nodes, box, { deep = .08, knee = .62 } = {}) {
-  const S = .5, n = nodes.length / 4, at = new Map(), k = (x, y) => Math.round(x / S) * 1e4 + Math.round(y / S), good = new Uint8Array(n), seen = new Uint8Array(n), Q = []
+export function hollow(w, near, nodes, box, { deep = .08, knee = .62, wide = .9 } = {}) {
+  const S = .5, n = nodes.length / 4, at = new Map(), k = (x, y) => Math.round(x / S) * 1e4 + Math.round(y / S), good = new Uint8Array(n), seen = new Uint8Array(n)
   for (let i = 0; i < n; i++) {
-    const x = nodes[i * 4], y = nodes[i * 4 + 1], h = nodes[i * 4 + 2], q = k(x, y), m = at.get(q); if (m) m.push(i); else at.set(q, [i])
-    good[i] = near.dist(x, y, h, PR, knee) >= PR - deep ? 1 : 0
-    if (good[i] && Math.min(x - box[0], box[2] - x, y - box[1], box[3] - y) < 1 && near.dist(x, y, h, LEVEL, FOOT) >= LEVEL) { seen[i] = 1; Q.push(i) }
+    const x = nodes[i * 4], y = nodes[i * 4 + 1], h = nodes[i * 4 + 2], q = k(x, y), m = at.get(q), d = near.dist(x, y, h, wide, knee); if (m) m.push(i); else at.set(q, [i])
+    good[i] = d >= wide ? 2 : d >= PR - deep ? 1 : 0
   }
-  while (Q.length) { const i = Q.pop(), x = nodes[i * 4], y = nodes[i * 4 + 1], h = nodes[i * 4 + 2]; for (const [a, b] of [[S, 0], [-S, 0], [0, S], [0, -S]]) for (const j of at.get(k(x + a, y + b)) || []) if (good[j] && !seen[j] && Math.abs(nodes[j * 4 + 2] - h) < 5) { seen[j] = 1; Q.push(j) } }
+  const beside = i => { const o = [], x = nodes[i * 4], y = nodes[i * 4 + 1]; for (const [a, b] of [[S, 0], [-S, 0], [0, S], [0, -S]]) for (const j of at.get(k(x + a, y + b)) || []) if (Math.abs(nodes[j * 4 + 2] - nodes[i * 4 + 2]) < 5) o.push(j); return o }
+  // 先只走寬敞的地方，岩塊之間不到兩個 wide 寬的縫不算通；再往岩邊補回幾步
+  let Q = []; for (let i = 0; i < n; i++) if (good[i] === 2 && Math.min(nodes[i * 4] - box[0], box[2] - nodes[i * 4], nodes[i * 4 + 1] - box[1], box[3] - nodes[i * 4 + 1]) < 1) { seen[i] = 1; Q.push(i) }
+  while (Q.length) for (const j of beside(Q.pop())) if (good[j] === 2 && !seen[j]) { seen[j] = 1; Q.push(j) }
+  for (let r = 0; r < Math.ceil(wide / S); r++) { Q = []; for (let i = 0; i < n; i++) if (seen[i]) for (const j of beside(i)) if (good[j] && !seen[j]) Q.push(j); for (const j of Q) seen[j] = 1 }
+  // 夾層也有寬到兩公尺的：往下坡方向八公尺內還有岩面擋在身前，就是在殼的後面
+  for (let i = 0; i < n; i++) if (seen[i]) {
+    const x = nodes[i * 4], y = nodes[i * 4 + 1], h = nodes[i * 4 + 2], e = 6, gx = w.gridH(x - e, y) - w.gridH(x + e, y), gy = w.gridH(x, y - e) - w.gridH(x, y + e), g = Math.hypot(gx, gy)
+    if (g < e || w.gridH(x - gx / g * e, y - gy / g * e) < h + 3) continue   // 不在崖邊；背後沒有山坡的是崖頂平臺，前面有岩石也照樣站
+    for (let t = .4; t <= 8; t += .4) if (near.dist(x + gx / g * t, y + gy / g * t, h, .3, .4, 1.6) < .2) { seen[i] = 0; break }
+  }
   const bad = new Map(); let count = 0
   for (let i = 0; i < n; i++) if (!seen[i]) { count++; const q = k(nodes[i * 4], nodes[i * 4 + 1]), h = nodes[i * 4 + 2], v = bad.get(q); if (v) { v[0] = Math.min(v[0], h); v[1] = Math.max(v[1], h) } else bad.set(q, [h, h, -Infinity, Infinity]) }
   // 上面或下面另有一層站得到的人，用頂和底讓開
