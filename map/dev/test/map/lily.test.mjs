@@ -74,3 +74,24 @@ test('河道穿過湖面時只跟最高一層，兩層交換高度也能重新�
  river.position.y=4.2
  assert.equal(read()[0],4.2)
 })
+
+test('近中景四款葉脈中段較寬、末端收尖，頂點色不溢位',()=>{
+ for(const [lod,{forms,color}] of data.entries()){
+  assert.ok(color.every(c=>Number.isInteger(c)&&c>=0&&c<=255))
+  if(lod===2)continue
+  // Each brush stroke has left, ridge and right vertices per station.
+  const stations=lod===0?6:3, strokes=lod===0?8:6
+  const stride=color.length/9
+  for(const v of forms)for(let leaf=1;leaf<=3;leaf++){
+   for(let j=1;j<=strokes;j++){
+    const base=leaf*stride-j*stations*3
+    const width=i=>{
+     const a=(base+i*3)*6
+     return Math.hypot(v[a]-v[a+12],v[a+2]-v[a+14])
+    }
+    const belly=width(lod===0?2:1)
+    assert.ok(belly>width(0)&&belly>width(stations-1)*1.5)
+   }
+  }
+ }
+})

@@ -26,15 +26,15 @@ def pad(x,y,r,spin,k,lod,tint):
         z=.007+r*(.048*f+.026*sin(a*2+phase)*f*f+(tip*edge+.032)*f**7)
         z+=.004*(2-(tint==1))+.005*sin(7*a)*f
         return (u*cos(spin)-v*sin(spin),u*sin(spin)+v*cos(spin)),z
-    center=vertex((0,0),.011,(49,82,38))
+    center=vertex((0,0),.011,(77,125,40))
     prev=None
     for f in rings:
         row=[]
         for j in range(n+1):
             xy,z=point(j/n,f)
-            light=.78+.17*sin(2*pi*j/n+.9)+.06*cos(2*pi*j/n*7)+.045*sin(17*f+j*4)
-            c=[(64+59*f)*light,(116+53*f)*light,(47+14*f)*light]
-            if f>.97:c=[a+b for a,b in zip(c,(42,30,12))]
+            light=.91+.125*sin(2*pi*j/n+.9)+.06*cos(2*pi*j/n*7)+.045*sin(17*f+j*4)
+            c=[(87+53*f)*light,(146+44*f)*light,(41+22*f)*light]
+            if f>.97:c=[a+b for a,b in zip(c,(33,24,11))]
             row.append(vertex(xy,z,c))
             if j:
                 faces.append((prev[j-1],row[j-1],row[j],prev[j]) if prev else (center,row[j-1],row[j]))
@@ -46,7 +46,7 @@ def pad(x,y,r,spin,k,lod,tint):
     low=[]
     for j in boundary:
         a,b,h=pts[j]
-        low.append(vertex(((a-x)*.987,(b-y)*.987),h-.017,(51,79,34)))
+        low.append(vertex(((a-x)*.987,(b-y)*.987),h-.017,(70,109,36)))
     bottom=vertex((0,0),-.012,(53,72,36))
     for j,b in enumerate(boundary):
         faces.append((boundary[j-1],low[j-1],low[j],b))
@@ -55,14 +55,18 @@ def pad(x,y,r,spin,k,lod,tint):
     if lod<2:
         for j in range(2,n,5 if lod==0 else 4):
             last=None
-            for f in rings[:-1]:
-                xy,h=point(j/n,f)
-                w=(1-f)*.026*r
-                a=spin+split+j/n*(2*pi-2*split)
+            # Broader at the belly, dry brush on one side, tapered tip.
+            pressure=.92+.18*cos(j*1.7+k)
+            for i,f in enumerate(rings[:-1]):
+                bend=.019*sin(pi*f)*sin(j*2.31+k)
+                xy,h=point(j/n+bend,f)
+                w=r*pressure*(.012+.062*sin(pi*f)**1.35)*(1.1-.65*f)
+                a=spin+split+(j/n+bend)*(2*pi-2*split)
                 rib=[]
                 for q in (-1,0,1):
-                    c=(144,164,69) if not q else (98,146,49)
-                    rib.append(vertex((xy[0]-w*q*sin(a),xy[1]+w*q*cos(a)),h+(.004 if not q else -.0004),c))
+                    c=(177,205,76) if not q else ((115,157,48) if q<0 else (132,173,54))
+                    width=w*q*(1+.18*sin(i*3.7+j+q))
+                    rib.append(vertex((xy[0]-width*sin(a),xy[1]+width*cos(a)),h+(.003 if not q else .0006),c))
                 if last:
                     for l in (0,1):faces.append((last[l],rib[l],rib[l+1],last[l+1]))
                 last=rib

@@ -17,9 +17,17 @@ function padMaterial(T,time,noise){
            .00672*noised((mat2(.8,.6,-.6,.8)*uv-drift*1.4)*.6816+7.3).x;
    }
   `+sh.vertexShader
+    .replace('#include <color_vertex>',`
+      #include <color_vertex>
+      // Stable clump tint, independent of batch order, tide and camera.
+      float hue=fract(dot(instanceMatrix[3].xz,vec2(.417,.731)));
+      vColor.rgb*=.87*mix(vec3(.93,.94,1.02),vec3(1.16,1.11,.95),hue);
+    `)
     .replace('#include <beginnormal_vertex>',`
       #include <beginnormal_vertex>
       if(form>.5)objectNormal=form<1.5?nor1:form<2.5?nor2:nor3;
+      // Let the thin upper blade gather sky light across the curled lip.
+      if(objectNormal.y>0.)objectNormal=normalize(mix(objectNormal,vec3(0.,1.,0.),.36));
     `)
     .replace('#include <begin_vertex>',`
       #include <begin_vertex>
