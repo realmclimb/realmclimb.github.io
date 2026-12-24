@@ -72,10 +72,19 @@ export function createCaster(host, data) {
     if (!queue.length) return
     since = since < 0 ? 0 : since + dt // 結算那一格從零算起
     if (fx.gone) { queue.length = 0; return }
-    for (let k = 0; k < queue.length; ) {
-      const q = queue[k]; if (live && (q.past ? k > 0 || since < 0.03 * sent : spun < q.rel)) { k++; continue }
-      queue.splice(k, 1); if (q.past) { sent++; k = live ? 1 : 0 }
-      if (q.root === host.root() && q.dead === dead(q.m) && (q.dead && !host.stamp ? true : known(q.m) === q.id)) for (const f of q.L) f()
+    let replayed = false
+    while (queue.length) {
+      const q = queue[0]
+      const valid = q.root === host.root() && q.dead === dead(q.m) && ((q.dead && !host.stamp) || known(q.m) === q.id)
+      if (!valid) {
+        queue.shift()
+        continue
+      }
+      // 只從隊首派發。前一隻還在等補播時，即使劍已到下一隻也不能越過去。
+      if (live && (q.past ? replayed || since < 0.03 * sent : spun < q.rel)) break
+      queue.shift()
+      if (q.past) { sent++; replayed = true }
+      for (const f of q.L) f()
     }
   }
   const ready = (id) => !!READY[id]

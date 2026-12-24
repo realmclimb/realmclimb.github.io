@@ -196,13 +196,26 @@ test('迴身橫掃：被打斷就不再往前長；離線當格清空；六人�
 })
 test('迴身橫掃：三隻一起結算，火花與亮邊照劍掃過的先後各播一次；被打斷時立刻補完，不漏播', () => {
   const at = (deg, r = 2) => ({ X: Math.sin(deg / 57.3) * r, Y: -Math.cos(deg / 57.3) * r, head: 0, cb: { hp: 1e4, body: 0.5, st: 'chase' } }) // 場景裡的方位：0＝正前方，正值往左
-  const play3 = (stopAt, act) => {
-    const foes = [at(170), at(60), at(-90)], shown = [], hits = [], w = world('gs', { enemies: () => foes, hit: (m, d, S, h, later) => { hits.push([foes.indexOf(m), w.CB.cast.t]); later(() => shown.push([foes.indexOf(m), frame])); later(() => {}) } }); let frame = 0
+  const play3 = (stopAt, act, fps = 60, angles = [170, 60, -90]) => {
+    const foes = angles.map(deg => at(deg)), shown = [], hits = [], w = world('gs', { enemies: () => foes, hit: (m, d, S, h, later) => { hits.push([foes.indexOf(m), w.CB.cast.t]); later(() => shown.push([foes.indexOf(m), frame])); later(() => {}) } }); let frame = 0
     const g = new T.Object3D(); g.name = 'trial-sword'; const pivot = new T.Group(); pivot.add(g); w.host.root().add(pivot) // 假劍：照實際片段的方位轉
     w.host.hold = (n, t) => { const k = [[0, -51], [0.15, -146], [0.24, -124], [0.3, -72], [0.36, 0], [0.42, 92], [0.48, 182], [0.54, 250], [0.7, 315], [9, 315]], i = k.findIndex((q) => q[0] > t), [a, x] = k[i - 1], [b, y] = k[i]; pivot.rotation.y = (x + ((y - x) * (t - a)) / (b - a)) / 57.3 }
-    w.C.cast('gsSweep'); for (frame = 0; frame < 80; frame++) { if (frame === stopAt) act ? act(w, foes) : (w.CB.cast = null); run(w, 1 / 60) }
+    w.C.cast('gsSweep')
+    const dt = 1 / fps
+    for (frame = 0; frame < fps * 4 / 3; frame++) {
+      if (frame === stopAt) act ? act(w, foes) : (w.CB.cast = null)
+      w.C.tick(dt); if (w.CB.cast) w.C.step(dt); w.C.late()
+    }
     return { hits, shown }
   }
+  // 前兩隻已掃過，第三隻剛到劍尖，不能搶在等候補播的第二隻之前。
+  const angles = [-120, -65, 9]
+  const orders = [30, 60, 144].map(fps => play3(-1, null, fps, angles).shown.map(([i]) => angles[i]))
+  assert.deepEqual(orders, [angles, angles, angles])
+  const first = play3(-1, null, 144, angles).shown[0][1]
+  assert.deepEqual(play3(first + 1, null, 144, angles).shown, [[0, first], [1, first + 1], [2, first + 1]], '打斷當格照順序補完')
+  const cancelled = play3(first + 1, (w, f) => { f[1].cb.st = 'dead' }, 144, angles)
+  assert.deepEqual(cancelled.shown.map(([i]) => i), [0, 2], '等候中死亡的目標取消')
   const { hits, shown } = play3(-1); assert.equal(hits.length, 3); assert.ok(hits.every((h) => h[1] === hits[0][1]), '傷害同一刻結算')
   assert.deepEqual(shown.map((q) => q[0]), [2, 1, 0], '先右、再左前、最後左後'); const [a, b, c] = shown.map((q) => q[1]); assert.ok(a >= 21 && a <= 22 && b >= 23 && b <= 25 && c >= 27 && c <= 30, `第 ${a}、${b}、${c} 格`)
   const cut = play3(24).shown; assert.equal(cut.length, 3, '打斷也要補齊'); assert.ok(cut.every((q) => q[1] <= 24)); assert.equal(play3(12).hits.length, 0)
