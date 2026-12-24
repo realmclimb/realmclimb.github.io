@@ -23,6 +23,7 @@ test('一格只對一段，濕側不參與替換',()=>{
  }
  const count=Object.values(dryRuns).flat().reduce((n,r)=>n+r[2],0)
  assert.equal(found.size,count)
+ assert.equal(count,19)
  assert.equal(ground.length,19)
 })
 

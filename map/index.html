@@ -8366,6 +8366,7 @@ function seamNormals(L,side){if(!side)return L.g;const g=L.g.clone(),p=g.attribu
  (n.data||n).needsUpdate=true;return g}
 // 旱側石基按連續牆段建模。座標為段列中心，末兩欄是段數及單段長度。
 const dryRuns={
+ North:[[629+5/18,320,1,49/9]],
  East:[[632,301+1/3,7,16/3]],
  South:[[526.75,172,2,5.25],[615.2,172,2,5.6]],
  West:[[490,223.4583333333,5,65/12],[490,258.5833333333,2,67/12]],
@@ -11445,7 +11446,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=553028cdc0')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=6842a06e7b')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
