@@ -1606,17 +1606,15 @@ function wildBlock(m,x,y,fx,fy,g,clear=false){
  return false
 }
 let mateless=false;   // 只查地形、不查同伴（detour 用來分辨是誰擋路）
-// 到最近河岸的水平距離。沿用正式河寬插值，退潮露出的河床仍屬岸區。
-function crocBank(x,y){
- let gap=Infinity
- for(const r of banksAt(x,y)){
-  const n=near(r.P,x,y)
-  gap=Math.min(gap,n.d-L(r.P[n.i][3],r.P[n.i+1][3],n.t)/2)
- }
- return gap
+// 只量出生水道。北面乾地也可能距艾柏河不到 12 m，不能因此跨岸續追。
+function crocBank(m,x,y){
+ // 初次依巢點選最近的河道，之後固定，與河流名稱及陣列順序無關。
+ const r=m.crocRiver??=RIV.reduce((a,b)=>near(a.P,m.hx,m.hy).d<=near(b.P,m.hx,m.hy).d?a:b)
+ const n=near(r.P,x,y)
+ return n.d-L(r.P[n.i][3],r.P[n.i+1][3],n.t)/2
 }
 function mobFree(x,y,m,h,cur,near){
- if(m?.sp==='croc'&&crocBank(x,y)>5&&crocBank(x,y)>=crocBank(m.X,m.Y))return false
+ if(m?.sp==='croc'){const gap=crocBank(m,x,y);if(gap>5&&gap>=crocBank(m,m.X,m.Y))return false}
  if(m?.cb){const g=townGap(x,y);if(g<8&&g<townPad(m)&&g<townGap(m.X,m.Y)-1e-6)return false}   /* 12-22 城牆內一律不得進入（已經在裡面的只准往外走） */
  const hh=h===undefined?(m?m.head:0):h,fx=Math.sin(hh),fy=Math.cos(hh),pts=m?mobPts(m):NOPTS;
  const sy=mobSupport(x,y,m,cur,near),y0=m&&cur===undefined?mobSupport(m.X,m.Y,m):sy;if(sy-y0>STEP)return false;   // 一步最多踏上 0.6 m（同主角）
@@ -3286,8 +3284,9 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
    m.st='idle';m.t=1;m.uT=undefined;mobAnim(m,c.idle,.3)}return true}
  // 只在近身時開戰。越岸立即取消預警與攻擊，回巢途中不重新鎖人。
+ const offBank=m.sp==='croc'&&(absent||crocBank(m,A.X,A.Y)>12)
  if(m.sp==='croc'&&c.st!=='stag'){
-  if(!c.leash&&(c.agg||c.st!=='roam')&&(absent||crocBank(A.X,A.Y)>12||c.st==='roam'&&d>=c.aggro)){
+  if(c.leash?c.st!=='roam':(c.agg||c.st!=='roam')&&(offBank||c.st==='roam'&&d>=c.aggro)){
    leashHome(m);c.warnT=0;c.man=c.manNext=null;c.slip=0;m.v1=0
   }
   if(c.leash)c.agg=false
@@ -3326,7 +3325,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   // 挑釁、命中與接手主控可能只寫入仇恨。下一幀目標已離開時，全物種都要恢復遊走。
   if(absent||d>=45)c.agg=false
   // 放棄追擊的回程：離家剩一半距離前不理人，挨打也照樣跑回去，不會被同一個人在邊界反覆拉扯
-  const away=m.sp==='croc'?c.leash||crocBank(A.X,A.Y)>12:leashed(m)
+  const away=m.sp==='croc'?c.leash||offBank:leashed(m)
   if(c.leash)c.returning=true
   if(away||townGap(A.X,A.Y)<0)c.agg=false
   if(!away&&!(townGap(A.X,A.Y)<0)&&(c.agg||((startled||((focus?focus.mode:CB.mode)||c.hostile||c.timid)&&d<c.aggro)&&!absent&&(focus||!window.RC_SAFE)))&&d<45){
@@ -3355,6 +3354,9 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   return c.agg}
  if(absent||d>45||shy(c)&&c.st==='chase'&&(c.t>9||d>26&&c.t>1)){c.flee=false;c.returning=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';hideTel(m);freePack(m);m.st='idle';m.t=1;mobAnim(m,c.idle,.3);return true}
  c.t+=dt;c.cd-=dt;const face=Math.atan2(dx,dy),enr=m.sp!=='croc'&&!c.timid&&c.hp<c.max*.35;
+ if(m.sp==='croc'&&c.st==='stag'&&c.t+1e-9>=c.stagD&&(c.leash||d>=c.aggro)){
+  leashHome(m);c.warnT=0;m.v1=0;return true
+ }
  if(c.st==='stag'){m.v1=0;if(c.t+1e-9>=c.stagD){c.st='chase';c.t=0;c.cd=Math.max(c.cd,.25)}return true}
  if(c.st==='chase'&&shy(c)){
   if(c.t===dt)c.escapeT=0
