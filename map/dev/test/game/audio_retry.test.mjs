@@ -26,7 +26,7 @@ async function setup(t, { file, fault, zone = '艾柏城', night = false, size =
   })
   const node = () => ({
     connect: next => next, disconnect() {},
-    gain: { value: 0, cancelScheduledValues() {}, setValueAtTime(x) { this.value = x }, linearRampToValueAtTime(x) { this.value = x } },
+    gain: { value: 0, cancelScheduledValues() {}, setValueAtTime(x) { this.value = x }, linearRampToValueAtTime(x,t) { this.value = x; this.until=t } },
   })
   const ctx = {
     get currentTime() { return state.now / 1000 },
@@ -104,9 +104,9 @@ test('入夜抓不到夜曲，白天曲不斷，成功才換曲名', async t => 
   assert.equal(sources.length, 1)
   assert.ok(!sources[0].stopped)
   assert.equal(audio.nowPlaying(), 'Lanterns and Market Voices')
-  assert.deepEqual(hits, [100])
+  assert.deepEqual(hits, [1400])
   state.fault = null
-  await advance(200)
+  await advance(1600)
   assert.equal(audio.nowPlaying(), 'Harbor Lamps After Dark')
   assert.match(sources.at(-1).buffer.url, /town_night/)
   assert.ok(!sources[0].stopped)
@@ -135,9 +135,10 @@ test('快取也沒有時不可顯示失敗的曲名，重試成功才接手', as
   await advance(4900)
   assert.equal(audio.nowPlaying(), '')
   assert.equal(sources.length, 0)
-  assert.equal(state.handed, 1)
+  assert.equal(state.handed, 0)
   state.fault = null
   await advance(200)
+  assert.equal(state.handed, 1)
   assert.equal(audio.music.cur, 'meadow')
   assert.equal(audio.nowPlaying(), 'Sunlit Breeze')
 })
@@ -183,7 +184,7 @@ test('M03 第三區抵達時不得同時播放三首，關音樂必須全停',as
       assert.ok(sources.filter(s=>(s.until??Infinity)>state.now/1000).length<=2)
     }
   }
-  assert.equal(audio.music.cur,'east')
+  await advance(2500);assert.equal(audio.music.cur,'east')
   state.on=false
   await advance(800)
   assert.ok(sources.every(s=>s.until<=state.now/1000))
@@ -196,7 +197,7 @@ test('M05a 戰鬥切入接管所有淡出中的區域曲，任務首領優先',a
   state.combat=true
   await advance(400)
   assert.equal(audio.music.cur,'battle')
-  assert.ok(sources.slice(0,2).every(s=>s.until<=state.now/1000+.6))
+  assert.ok(sources.slice(0,2).every(s=>Math.abs(s.output.gain.until-state.now/1000-2.4)<.01))
   state.boss=true
   state.track='storm_boss'
   await advance(400)
@@ -230,9 +231,9 @@ test('M07 城內不預抓遠地與結局，跨區後壓縮快取不得超過 28 
   const {state,audio,advance}=await setup(t,{size:6_000_000})
   const urls=state.requests.join(' ')
   assert.doesNotMatch(urls,/mislin|highland|act3_reed|ending|laite|water_gate/)
-  assert.match(urls,/battle_fangs/)
-  assert.match(urls,/elite_night/)
-  assert.match(urls,/meadow_grassland/)
+  assert.equal(state.requests.length,1)
+  assert.doesNotMatch(urls,/battle_|elite_night/)
+  assert.match(urls,/town_ember/)
   for(const zone of ['迷斯林','葛雷高地・惠斯崖','瑞德灣・霍姆洲','梅朵原']){
     state.zone=zone
     await advance(2000)
@@ -273,7 +274,7 @@ test('M06 兩首戰鬥曲皆失敗，冷卻期內不遞迴重試',async t=>{
   assert.equal(audio.music.cur,'battle')
 })
 
-test('M07 跨界反覆走動只預解碼目的曲，不重排兩邊鄰區', async t=>{
+test('M07 跨界反覆走動不下載未確定的區域曲', async t=>{
   const {state,advance}=await setup(t,{zone:'薩洛坡',size:5_000_000})
   const start=state.requests.length
   for(let i=0;i<12;i++){
@@ -282,5 +283,5 @@ test('M07 跨界反覆走動只預解碼目的曲，不重排兩邊鄰區', asyn
   }
   const requests=state.requests.slice(start)
   assert.ok(!requests.some(url=>url.includes('highland')))
-  assert.ok(requests.length<=2)
+  assert.equal(requests.length,0)
 })
