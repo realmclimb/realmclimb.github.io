@@ -9456,8 +9456,7 @@ function heroFall(dt,g){
   if(ny<P.y-(P.onG?.05:.001)&&solidHit(P.X,P.Y,ny,snap?g:undefined,!snap)&&(!solidHit(P.X,P.Y,P.y,P.onG?P.y:undefined,!P.onG&&!snap)||pinHit(P.X,P.Y,ny)>pinHit(P.X,P.Y,P.y)+.02)){HFREE.hold=ny;P.vy=0}   // 已經擦到一點也不再往更深處落
   else{P.y=ny;if(snap){const fall=P.onG?0:-P.vy;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.35)P.onG=false}
  }
- const low=gridH(P.X,P.Y);if(P.y<low-.02){P.y=low;P.vy=0;P.onG=true}   // 保底：腳不會低於地面
- const onWalk=g>low+.05
+ const onWalk=g>gridH(P.X,P.Y)+.05
  if(P.onG&&!HFREE.go&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){
   const e=1.5,gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e),gl=Math.hypot(gx,gy)||1,nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5
   // 滑下去的落腳處是石頭就停在邊上，不滑進去
@@ -9488,7 +9487,9 @@ function trailExit(seal){for(let i=HFREE.trail.length-1;i>=0;i--){const q=HFREE.
  // 沒有來時路（登入、傳送的落點就卡住）：一公尺內找站得開的地方
  if(seal)for(const r of FREER)for(let i=0;i<16&&r<=1;i++){const j=Math.round(i*1.5),x=P.X+r*fanX[j],y=P.Y+r*fanY[j],f=heroFloor(x,y,P.y+.05);if(Math.abs(f-P.y)<=STEP&&!solidHit(x,y,f,f)&&!cramped(x,y,f))return{x,y,h:f,back:1,seal}}
  return null}
-function heroFree(dt){
+// 每格最後：下滑、推出挪了水平位置後，腳高跟上腳下的地面，不留到下一格
+function heroFree(dt){heroPush(dt);const g=gridH(P.X,P.Y);if(P.y<g){P.y=g;P.vy=Math.max(0,P.vy);if(!P.swim)P.onG=true}}
+function heroPush(dt){
  const F=HFREE
  if((P.X-F.px)**2+(P.Y-F.py)**2>1.5){F.ok=false;F.go=null;F.guard=0;F.trail.length=0}   // 傳送、復活：重新起算
  F.px=P.X;F.py=P.Y

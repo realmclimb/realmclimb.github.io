@@ -2,7 +2,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const map = path.join(path.dirname(fileURLToPath(import.meta.url)), '../../..')
@@ -108,4 +108,20 @@ test('頂著牆跑、跳：不會被推出又走進去來回抖', { skip, timeou
   for (const [name, x, y, tx, ty, k] of [['民居二', 554.5, 310, 554.36, 308.53, -14], ['A14 門前', 601.5, 287, 601.48, 289.18, 0], ['惠斯崖東', 756.5, 941, 766, 941, 0], ['民居一', 517, 190, 517.09, 188.15, 0], ['攀繩上木架', 456, 916.5, 454.91, 914.8, -7], ['藥草屋', 518, 205, 517.5, 206.58, 8], ['DK2', 838.5, 849.5, 839.66, 848.41, -2], ['惠斯崖西', 327, 899, 327, 898, 0], ['北橋', 540, 131, 543, 131, 0], ['A21A 門廊', 584.4, 269.2, 587.4, 271.5, 0]])
     for (const hop of [true, false]) { const r = shake(w, [x, y, w.walkTop(x, y, w.gridH(x, y) + 1.5)], Math.atan2(ty - y, tx - x) + k * .06, hop); if (r.back > 28 || r.flip > 6 || r.jump > .25) fail.push(`${name}${hop ? ' 跳跑' : ' 跑'} 倒退 ${r.back} 格、左右 ${r.flip} 次、單格 ${r.jump.toFixed(2)}`) }
   assert.deepEqual(fail, [])
+})
+// 12-25 驗收時抓過的走法（走、跑、翻滾、跳走、跳跑）：停下時陷入不超過 8 公分，跳撞 0.25 秒內回來，不卡住、不掉到地面下
+test('驗收抓過的四百多種走法：不陷進去、不卡住、不掉到地面下', { skip, timeout: 900000 }, async () => {
+  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { trial, leaves, HOLD } = await import('../../tools/collide/audit.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = [], near = new Map(); w.WALKERS.length = 0
+  for (const [m, a, ...S] of JSON.parse(readFileSync(new URL('./stops.json', import.meta.url)))) {
+    const k = S.slice(0, 2).join(); if (!near.has(k)) { near.clear(); near.set(k, new Near(await collect(w, { box: [S[0] - 14, S[1] - 14, S[0] + 14, S[1] + 14] }))) }
+    const r = trial(w, near.get(k), S, m, a * Math.PI / 180), slow = m[0] === '跳' ? r.late > HOLD : r.peak > 0; P.X = r.rest[0]; P.Y = r.rest[1]
+    if (slow || r.sunk || !leaves(w)) fail.push(`${m} ${a} 度 (${S})：${r.peak.toFixed(1)} 公分、連續 ${r.late} 格${r.sunk ? '、掉到地面下' : ''}`)
+  }
+  assert.deepEqual(fail, [])
+})
+// 全圖矮台、台座、碼頭、棧道、崖緣的邊，走、跑、跳跑，每秒 60、30、20 格。更密的抽樣用 dev/tools/collide/falls.mjs
+test('從任何邊上走下來、跳下來都不會穿過地面往下掉（含低幀率）', { skip, timeout: 900000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { edges, check } = await import('../../tools/collide/falls.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
+  const all = edges(w), list = all.filter((_, i) => i % 400 === 7); assert.ok(list.length > 500, '邊太少，抽樣方式要檢查')
+  assert.deepEqual(check(w, list).bad, [])
 })
