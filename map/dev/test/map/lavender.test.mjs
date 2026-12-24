@@ -5,27 +5,29 @@ import assert from 'node:assert/strict'
 
 const read=n=>readFileSync(new URL('../../../'+n,import.meta.url))
 const html=read('index.html').toString()
-const doc=JSON.parse(read('m/Lavender.json')),bin=read('m/Lavender.bin')
+
 const versions=JSON.parse(read('dev/render/model_versions.json'))
 const siteCode=html.slice(html.indexOf('const lavenderRanges='),html.indexOf('function lavenderMaterial('))
 const {lavenderSite,lavenderRanges}=Function('E','gridH',siteCode+';return {lavenderSite,lavenderRanges}')(
  (x,y,h)=>({x,y,h}),(x,y)=>.21*x-.09*y)
 
+for(const species of ['Lavender','Marigold']){
+const doc=JSON.parse(read('m/'+species+'.json')),bin=read('m/'+species+'.bin')
 function vectors(mesh,key){
  const a=doc.accessors[mesh.primitives[0].attributes[key]],v=doc.bufferViews[a.bufferView]
  assert.equal(a.componentType,5126)
  return Array.from({length:a.count},(_,i)=>[0,4,8].map(j=>bin.readFloatLE((v.byteOffset||0)+(a.byteOffset||0)+i*(v.byteStride||12)+j)))
 }
 
-test('三種株形每層都保留筆色與收束點，最遠層完全收進根部',()=>{
- for(const f of ['m/Lavender.json','m/Lavender.bin','dev/render/model_versions.json']){
+test(species+' 三種株形每層都保留筆色與收束點，最遠層完全收進根部',()=>{
+ for(const f of ['m/'+species+'.json','m/'+species+'.bin','dev/render/model_versions.json']){
   const h=createHash('sha256').update(read(f)).digest('hex')
   if(f.startsWith('m/'))assert.equal(h.slice(0,16),versions[f])
   else assert.ok(html.includes(f+'?v='+h.slice(0,10)))
  }
  assert.equal(doc.meshes.length,9)
  for(let i=0;i<3;i++)for(let j=0;j<3;j++){
-  const mesh=doc.meshes.find(m=>m.name==='Lavender'+i+'L'+j)
+  const mesh=doc.meshes.find(m=>m.name===species+i+'L'+j)
   const p=vectors(mesh,'POSITION'),anchor=vectors(mesh,'_BUD')
   assert.equal(p.length,anchor.length)
   assert.ok('COLOR_0' in mesh.primitives[0].attributes)
@@ -36,6 +38,8 @@ test('三種株形每層都保留筆色與收束點，最遠層完全收進根�
   }
  }
 })
+
+}
 
 test('窄花圃轉向與坡地仍留出最大偏移量，三款輪替',()=>{
  for(const hw of [.4,.55])for(const rot of [0,.55,Math.PI/2,Math.PI]){
@@ -72,19 +76,23 @@ test('批次空載後走近，實例顏色容量完整，往返五檔不殘留',
  const old={material:{map:{dispose(){}},dispose(){}}},plants={meshes:[old]}
  const src=html.slice(html.indexOf('const lavenderRanges='),html.indexOf('function buildPlants('))
  const api=Function('THREE','scene','camera','PLANTS','loadGLB','UVT','CVP','WX',
-  "let QN='high';"+src+";return {plantLavender,set:q=>QN=q}")(THREE,scene,camera,plants,async()=>({
+  "let QN='high';"+src+";return {plantFlowers,set:q=>QN=q}")(THREE,scene,camera,plants,async()=>({
    scene:{getObjectByName:()=>({geometry:{attributes:{_bud:{},color:{}}}})}
   }),{value:0},{value:new THREE.Vector3()},null)
  const sites=Array.from({length:18},(_,i)=>({
   pos:new THREE.Vector3(i*.1,0,0),variant:i%3,width:.45,h:.46,angle:i,br:.97
  }))
  camera.position.z=100
- await api.plantLavender(plants,sites,old)
- assert.equal(scene.children.length,9)
+ await api.plantFlowers(plants,sites,old)
+ const other={...old}
+ plants.meshes.push(other)
+ await api.plantFlowers(plants,sites.map(a=>({...a})),other,'Marigold')
+ assert.equal(scene.children.length,18)
+ assert.equal(plants.meshes.length,0)
  for(const q of Object.keys(lavenderRanges)){
   api.set(q)
   for(const z of [0,100,0]){
-   camera.position.z=z;plants.lavender()
+   camera.position.z=z;plants.lavender();plants.marigold()
    for(const mesh of scene.children){
     const active=z===0&&(q!=='low'||!mesh.name.endsWith('L2'))
     assert.equal(mesh.visible,active)
