@@ -81,8 +81,8 @@ test('不可信或無法寫入的儲存空間仍可操作', () => {
     },
   })
   assert.equal(p.label('forward'), 'W')
-  assert.equal(p.bind('guard', 1, 'KeyX').saved, false)
-  assert.equal(p.action('KeyX'), 'guard')
+  assert.equal(p.bind('guard', 1, 'KeyZ').saved, false)
+  assert.equal(p.action('KeyZ'), 'guard')
   for (const invalid of ['Mouse4', '<b>', 'Unidentified', '']) assert.throws(() => p.bind('jump', 0, invalid))
 })
 test('試玩版快捷鍵與角色組合鍵', () => {

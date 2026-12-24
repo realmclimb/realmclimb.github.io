@@ -1,5 +1,8 @@
 // 兩種身體的 CC 骨架各有五條指鏈。只改試用身體的複本，避免改到換裝快取。
 // 以腕骨的綁定座標操作。+Y 指尖，+Z 食指側，左右掌心的 X 符號相反。
+// grip、curl 是產生器：每做一小段就 yield，讓呼叫端分到好幾格去解，畫面才不會頓一下（weapon_trial.mjs 的 gripStore）。
+// 兩次 yield 之間不留改過的手指骨：articulate 只在同一段裡用完，呼叫端每段之後都可以放心還原。
+import { slantOf } from './weapon_slant.mjs'
 const ease = (a, b, v) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)))
   return t * t * (3 - 2 * t)
@@ -8,10 +11,11 @@ export function fingers(T, model) {
   const mesh = model.root.getObjectByName('Mesh_0'),
     sk = mesh.skeleton
   mesh.geometry = mesh.geometry.clone()
+  const tri = mesh.geometry.index.array
   const { position, normal, skinIndex: ids, skinWeight: weights } = mesh.geometry.attributes
   const V = T.Vector3,
     M = T.Matrix4
-  return function grip(side, s) {
+  return function* grip(side, s) {
     const hand = model.bones[side + 'Hand'],
       wrist = sk.bones.indexOf(hand)
     const toHand = sk.boneInverses[wrist].clone().multiply(mesh.bindMatrix)
@@ -46,6 +50,7 @@ export function fingers(T, model) {
     }
     const a = new V()
     for (let i = 0; i < position.count; i++) {
+      if (i % 1500 === 1499) yield
       const off = i * 4
       let sum = 0,
         dominant = 0,
@@ -116,17 +121,19 @@ export function fingers(T, model) {
       e.node = weld.get(key)
       slots[e.i] = e.node
     }
-    const tri = mesh.geometry.index.array
-    for (let i = 0; i < tri.length; i += 3)
+    yield
+    for (let i = 0; i < tri.length; i += 3) {
+      if (i % 15000 === 14997) yield
       for (let j = 0; j < 3; j++) {
         const a = slots[tri[i + j]],
           b = slots[tri[i + ((j + 1) % 3)]]
         if (a && b && a !== b) edges.push({ a, b, len: a.v.distanceTo(b.v) })
       }
+    }
     const delta = new V(),
       closest = new V()
-    function relax(radius) {
-      for (let pass = 0; pass < 22; pass++)
+    function* relax(radius) {
+      for (let pass = 0; pass < 22; pass++, yield)
         for (const { a, b, len } of edges) {
           const A = a.goal,
             B = b.goal
@@ -171,7 +178,7 @@ export function fingers(T, model) {
       mat = new M(),
       local = new M(),
       rotN = new T.Matrix3()
-    function curl(radius, thumb = false, tilt = 0) {
+    function* curl(radius, thumb = false, tilt = 0) {
       articulate(radius ? 1 : 0)
       hand.updateWorldMatrix(true, true)
       local.copy(hand.matrixWorld).invert()
@@ -180,6 +187,7 @@ export function fingers(T, model) {
           .multiplyMatrices(local, sk.bones[i].matrixWorld)
           .multiply(sk.boneInverses[i])
           .multiply(mesh.bindMatrix)
+      yield
       for (const e of points) {
         const { x, y, z, th } = e
         const pink = 1 - ease(-0.068, -0.024, z)
@@ -238,7 +246,7 @@ export function fingers(T, model) {
           a.nb.push(b)
           b.nb.push(a)
         }
-        for (let i = 0; i < 28; i++) {
+        for (let i = 0; i < 28; i++, yield) {
           for (const e of points) {
             e.next.setScalar(0)
             for (const b of e.nb) e.next.add(b.goal)
@@ -283,20 +291,22 @@ export function fingers(T, model) {
         // 雙刀斜握時先把指腹帶入刀柄的局部座標，再用原本的圓柱約束。
         // 近腕維持原形，食指端高於小指端，虎口跟握把軸一致。
         const axis = new V(1, 0, 0)
-        const angle = tilt * Math.PI / 180
+        const angle = ((slantOf(tilt) || [0])[0] * Math.PI) / 180 // 舊呼叫端傳整組進來也不會變 NaN
         if (angle) for (const e of points) {
           const t = 1 - ease(.022, .085, e.y)
           e.goal.sub(palm).applyAxisAngle(axis, angle * t).add(palm)
         }
-        relax(radius)
+        yield* relax(radius)
         if (angle) for (const e of points)
           e.goal.sub(palm).applyAxisAngle(axis, -angle).add(palm)
       }
       // 使用握拳後的實際三角面重算法線，UV 切縫共用平滑結果。
+      yield
       const ab = new V(),
         ac = new V()
       for (const e of points) e.normal = new V()
       for (let i = 0; i < tri.length; i += 3) {
+        if (i % 45000 === 44997) yield
         const a = slots[tri[i]],
           b = slots[tri[i + 1]],
           c = slots[tri[i + 2]]
@@ -307,6 +317,7 @@ export function fingers(T, model) {
         c.normal.add(ab)
       }
       for (const e of points) e.normal.normalize()
+      yield
 
       for (const { i, n, node } of entries) {
         const off = i * 4,

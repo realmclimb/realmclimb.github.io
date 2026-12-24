@@ -142,12 +142,13 @@ def at_time(path, u):
     return dict(path[-1][1])
 
 
-def route(F, s, keys, start, stop):
-    """自己畫的揮砍路線：keys＝[(時間, 掌心相對兩肩中點, 武器方向)]（角色座標，公尺）；start＝(開始離開原動作, 完全照新路線)、stop＝(開始回去, 完全回到原動作)"""
+def route(F, s, keys, start, stop, spin=False):
+    """自己畫的揮砍路線：keys＝[(時間, 掌心相對兩肩中點, 武器方向)]（角色座標，公尺）；spin＝身體會轉圈的動作，座標跟著胸口轉。start＝(開始離開原動作, 完全照新路線)、stop＝(開始回去, 完全回到原動作)"""
     N = len(F) - 1; n, k = SIDE[s]
     def at(i):
         W = F[i]; u = i / N; H = W[n + 'Hand']; f = ease((u - start[0]) / (start[1] - start[0])) * (1 - ease((u - stop[0]) / (stop[1] - stop[0]))); c = (W['LeftArm'][:3, 3] + W['RightArm'][:3, 3]) / 2
-        return palm(H, s) * (1 - f) + (c + way([x[:2] for x in keys], u)) * f, arc(H[:3, 2], nz(way([(x[0], x[2]) for x in keys], u)), f), None
+        T = _yaw(W['Spine2']) if spin else np.eye(3)
+        return palm(H, s) * (1 - f) + (c + T @ way([x[:2] for x in keys], u)) * f, arc(H[:3, 2], T @ nz(way([(x[0], x[2]) for x in keys], u)), f), None
     return at
 
 

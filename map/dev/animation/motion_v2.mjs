@@ -157,6 +157,7 @@ function player(T, root, skin, floor) {
     headLag = 0
   let retreat, lastStrike,
     reaction = 0,
+    sink = 1,
     direction = 0,
     applied = false,
     planted = false,
@@ -424,9 +425,13 @@ function player(T, root, skin, floor) {
       direction = clamp(c.kick.x * Math.cos(P.head) + c.kick.z * Math.sin(P.head), 0.2)
     }
     if (reaction < 0.001) return
-    pose.add(spine, -0.35 * reaction, -reaction * 0.38, 0)
-    pose.add(upper, -reaction, reaction * direction * 2, -reaction * direction * 3)
-    pose.add(head, reaction * 0.45, 0, reaction * direction)
+    // 拿著長武器時分三格壓下去：一格壓到底，弓臂、杖頭、盾緣會跟著上身一格跳二、三十公分
+    if (incoming) sink = 0
+    sink = c.weaponFX ? Math.min(1, sink + dt / 0.05) : 1
+    const jolt = reaction * sink
+    pose.add(spine, -0.35 * jolt, -jolt * 0.38, 0)
+    pose.add(upper, -jolt, jolt * direction * 2, -jolt * direction * 3)
+    pose.add(head, jolt * 0.45, 0, jolt * direction)
     reaction *= Math.exp(-dt * 13)
   }
   return { root, sample, orient, ground, restore, reset, react, anchor: action?.anchor }

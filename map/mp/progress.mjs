@@ -1,5 +1,5 @@
 // 上傳與兩條讀回路徑（登入換帳號、遊戲內同步）用同一套角色篩選。
-export const perCharacter = /^rc_(?:quest_act\d+|inv|loot|shop|forge|equip|bag|gold|item|hotbar|mine|seen|title|side|bounty|hidden|ledger|practice)_(.+)$/  // 12-21 支線 rc_side_、委託 rc_bounty_、入帳收據帳本 rc_ledger_ 也按角色分開
+export const perCharacter = /^rc_(?:quest_act\d+|inv|loot|shop|forge|equip|bag|gold|item|hotbar2?|mine|seen|title|side|bounty|hidden|ledger|practice)_(.+)$/  // 12-21 支線 rc_side_、委託 rc_bounty_、入帳收據帳本 rc_ledger_ 也按角色分開
 export function accepts(key, cid) {
   if (!key.startsWith('rc_') || /^rc_party(?:_|$)/.test(key)) return false
   const match = perCharacter.exec(key)
@@ -33,7 +33,7 @@ export function mergeProgress(base, local, cloud) {
     const value = a === prev ? b : a
     if (value !== undefined) out[key] = value
   }
-  const abilities = ['rc_grow', 'rc_hotbar_' + cid]
+  const abilities = ['rc_grow', 'rc_hotbar_' + cid, 'rc_hotbar2_' + cid, 'rc_equip_' + cid]   // 裝哪兩把、兩套快捷列
   const assets = ['rc_inv_' + cid, 'rc_loot_' + cid, 'rc_mine_' + cid]
   const independent = ['rc_qual', 'rc_tut', 'rc_input_v1', 'rc_mouse_invert', 'rc_mouse_sensitivity', 'rc_music_volume']
   const groups = changed.map(side => [...side].filter(k => !independent.includes(k)))

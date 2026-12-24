@@ -21,6 +21,7 @@ export const actions = [
   ['heal', '使用回復道具', 'KeyR'],
   ['skills', '技能窗', 'KeyK'],
   ['equip', '當前裝備', 'KeyE'],
+  ['swap', '切換武器', 'KeyX'],
   ['party', '隊伍／攻略團', 'KeyP'],
   ['view', '第一／第三人稱', 'KeyV'],
   // 12-22 製作人：全螢幕時 Esc 在不支援鍵盤鎖定的瀏覽器會離開全螢幕，另給一個開選單的鍵

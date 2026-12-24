@@ -532,7 +532,7 @@ test('翻滾續拔、直接格擋、拔到一半格擋只響一次，礦鎬拿�
   const played = [], b = { rig: {}, dir: 1, p: 0, idle: 0 }
   const CB = { sword: { userData: {} } }
   const step = runInNewContext(src.slice(src.indexOf('function cancelBlade('), src.indexOf('function cbHeroReady(')) + '\nstepBlade', {
-    CB, bladeState: b, P: {}, window: {}, heroActs: { MH_DRAW: true },
+    CB, LO: null, bladeState: b, P: {}, window: {}, heroActs: { MH_DRAW: true },
     DRAW_GRIP: .44, DRAW_TIME: .46, SHEATHE_TIME: .69, STOW_DELAY: 4,
     CL: (v, l, h) => Math.max(l, Math.min(h, v)), rca: k => played.push(k),
   })

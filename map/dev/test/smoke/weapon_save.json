@@ -1,0 +1,9 @@
+{
+  "rc_cid": "qa",
+  "rc_name": "驗收員",
+  "rc_grow": {"lv": 20, "exp": 0, "st": {"str": 40, "agi": 30, "end": 35, "acc": 25, "int": 40, "luk": 20}, "pts": 30, "kc": {}, "sk": ["cleave", "dash", "quake", "flurry", "pierce", "kick", "judge", "reap", "wall", "heal", "blade", "fire", "warcry", "blink", "missile", "enFire", "enIce"], "orb": 20},
+  "rc_inv_qa": {"v": 2, "gold": 99999, "inv": {"potion": 99, "qpot": 99, "tpscroll": 99, "ore_iron": 99, "pickaxe": 1}, "swords": ["steel", "copper"], "style": "plain", "h6": {"w": [[0, 0, 0, 0, 0], [1, 0, 0, 0, 0], [2, 0, 0, 0, 0], [8, 0, 0, 0, 0], [9, 0, 0, 0, 0], [10, 0, 0, 0, 0], [11, 0, 0, 0, 0]], "td": 0, "ck": 0}},
+  "rc_equip_qa": {"v": 1, "slot": ["sw", "gs"], "on": 0},
+  "rc_hotbar_qa": [{"t": "sk", "id": "cleave"}, {"t": "sk", "id": "dash"}, {"t": "sk", "id": "quake"}, {"t": "sk", "id": "flurry"}, {"t": "sk", "id": "pierce"}, {"t": "sk", "id": "kick"}, {"t": "sk", "id": "judge"}, {"t": "sk", "id": "reap"}, {"t": "sk", "id": "wall"}, {"t": "sk", "id": "heal"}, {"t": "sk", "id": "blade"}, {"t": "sk", "id": "fire"}, {"t": "sk", "id": "warcry"}, {"t": "sk", "id": "blink"}, {"t": "sk", "id": "missile"}, {"t": "sk", "id": "enFire"}, {"t": "sk", "id": "enIce"}, {"t": "it", "id": "qpot"}, {"t": "it", "id": "potion"}, null],
+  "rc_hotbar2_qa": [{"t": "sk", "id": "fire"}, {"t": "sk", "id": "missile"}, {"t": "sk", "id": "heal"}, {"t": "sk", "id": "wall"}, {"t": "sk", "id": "blink"}, {"t": "sk", "id": "warcry"}, {"t": "sk", "id": "enFire"}, {"t": "sk", "id": "enIce"}, null, null, null, null, null, null, null, null, null, {"t": "it", "id": "qpot"}, {"t": "it", "id": "potion"}, null]
+}

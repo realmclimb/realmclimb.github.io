@@ -13,6 +13,7 @@
      tt：稱號 id 或 null。
      ci：角色編號（rc_cid）或 null。0.17 v9：只有隱藏任務的核對打開、而且自己戴著限定稱號或限定外觀時才帶，別人用它向伺服器核對（./peer_verify.mjs）。
      cosmetics：頭、背、腰三個位元，缺值視為空。別人的限定稱號、限定外觀要伺服器核對通過才畫（./peer_verify.mjs；查詢中、失敗、總開關關閉＝不畫）。
+     trialWeapon：手上那把「種類:款式」（'gs'、'st:2'），和 s 同一則送（./arm_look.mjs）；單手劍是空字串
      cloak：披肩 id（'cloak_wolf' 或空字串，12-17 起）
      s：[X, Y, 高度, 朝向(弧度，就是 hero.rotation.y), 動作片段名, 片段時間, 播放倍率, 只播一次(0/1), 重播序號, 拔劍進度（千分比，收劍為負）]
    網址參數：?mp=0 關閉｜?mp=1 自動化瀏覽器也開（預設 navigator.webdriver 時不連線，冒煙測試不受影響）｜?relay=wss://… 換中繼（room.js 原有）｜
@@ -30,6 +31,7 @@ import { titleId, titleNode, createTitleFlow, appearanceDemo } from '../dev/game
 /* 按鍵標示由輸入模組統一畫；沒載到就只剩滑鼠能按，不影響連線 */
 let paintPrompts = null;
 import('../dev/game/input.mjs').then(m => { paintPrompts = m.paintPrompts; paintPrompts(); }).catch(() => {});
+import { packArm, readArm } from './arm_look.mjs';
 import { shownTitle, shownWear, wantCid, peerCid } from './peer_verify.mjs';
 import { wsPhase, statusText, netClock } from './net_status.mjs';
 import { cloudNote } from './cloud_note.mjs';
@@ -517,10 +519,10 @@ function myLv() { try { return window.__grow?.get().lv || 1 } catch (e) { return
 addEventListener('rc:grow', e => { if (room && e.detail?.why === 'level') room.presence({ lv: myLv() }); });
 /* 0.17 附魔開關：presence.enchant＝'fire'｜'ice'｜null（combat.js 狀態一變就發 rc:enchant；另外每 1.5 秒補送，換房、重連後也會帶上，沒變 room.js 會略過） */
 const myEnchant = () => { const v = window.__rcEnchant; return v === 'fire' || v === 'ice' ? v : null; };
-// 選用外觀另放 presence，不改十欄移動與戰鬥封包。換房或斷線後隨附魔一起補送。
-const enchantSync = () => room?.presence(H?.weaponTrial ?
-  { enchant: myEnchant(), trialWeapon: H.weaponTrial.choice } : { enchant: myEnchant() });
-addEventListener('rc:trial-weapon', enchantSync);
+// 手上那把的外觀（./arm_look.mjs）和動作取樣放同一則送出（sendTick），對方才能在收劍收到底的那一刻換模型。
+// 這裡只補送已經送過的那份，換房、斷線重連後才帶得上；不能比動作早到。
+let armSent = null;
+const enchantSync = () => room?.presence(armSent === null ? { enchant: myEnchant() } : { enchant: myEnchant(), trialWeapon: armSent });
 addEventListener('rc:enchant', enchantSync);
 setInterval(enchantSync, 1500);
 setInterval(() => { if (room) idSync(); verifyAll(); hudUpd(); }, 1500);   /* 名字、外觀改了（創角、貼設定碼）才會真的送出；沒變 room.js 會略過。verifyAll：見 onPeers 後面 */
@@ -536,7 +538,7 @@ function hudUpd() {
 }
 
 /* ---------- 送出自己的狀態 ---------- */
-const SVEC = [0, 0, 0, 0, '', 0, 1, 0, 0, 0], SPATCH = { s: SVEC };
+const SVEC = [0, 0, 0, 0, '', 0, 1, 0, 0, 0], SPATCH = { s: SVEC, trialWeapon: '' };
 const last = { X: 1e9, Y: 1e9, h: 1e9, f: 1e9, n: '', ts: 1, t: 0, once: 0, rs: 0, acc: 0, at: null, at0: 0, confirm: 0 };
 const r2 = v => Math.round(v * 100) / 100;
 // 重連會先送整份 presence。不能讓其他玩家先看到斷線前的位置，再跳到目前的位置。
@@ -560,9 +562,11 @@ function sendTick(dt) {
   last.at = a; last.at0 = t;
   const X = P.X, Y = P.Y, h = P.y + ((CB && CB.hop) || 0), f = hero.rotation.y;
   let df = Math.abs(f - last.f) % (2 * Math.PI); if (df > Math.PI) df = 2 * Math.PI - df;
-  // 第十欄為拔出比例（千分比）。負值代表收劍，舊版九欄仍視為持劍。
-  const blade = CB?.blade, bp = blade ? Math.round(blade.p * 1000) * (blade.dir < 0 ? -1 : 1) : 1000;
-  const ch = once !== SVEC[7] || bp !== SVEC[9] || Math.abs(X - last.X) > 0.03 || Math.abs(Y - last.Y) > 0.03 || Math.abs(h - last.h) > 0.03 || df > 0.03 || n !== last.n || Math.abs(ts - last.ts) > 0.05 || last.rs !== SVEC[8] || (ts === 0 && Math.abs(t - last.t) > 0.03);
+  // 第十欄為拔出比例（千分比）。負值代表收劍，舊版九欄仍視為持劍。換手中送畫面上的姿勢進度，別人看到的才和自己一樣。
+  const blade = CB?.blade, bp = blade ? Math.round((blade.show ?? blade.p) * 1000) * (blade.dir < 0 ? -1 : 1) : 1000;
+  const wt = H.weaponTrial, arm = wt ? packArm(wt.choice, wt.grade) : '', armed = wt && arm !== armSent;
+  if (armed) SPATCH.trialWeapon = armSent = arm;
+  const ch = armed || once !== SVEC[7] || bp !== SVEC[9] || Math.abs(X - last.X) > 0.03 || Math.abs(Y - last.Y) > 0.03 || Math.abs(h - last.h) > 0.03 || df > 0.03 || n !== last.n || Math.abs(ts - last.ts) > 0.05 || last.rs !== SVEC[8] || (ts === 0 && Math.abs(t - last.t) > 0.03);
   /* 收招後完全站定，若唯一的待機更新遺失，對方只能等房間的整份快照。
      安靜 0.3 秒後補一次循環片段的當前時間。已有後續更新就不補，不增加待機常態流量。 */
   // 格擋、蓄力停步不換片段。再送一筆靜止位置，讓收端能區分站定和短缺包。
@@ -777,14 +781,16 @@ function onPeers(list) {
     // 款式獨立於創角碼，換劍時不重建角色。未知款式也不擴充材質快取。
     const style = swordStyle(pr.style);
     if (style !== r.style) { r.style = style; styleSword(r); }
-    if (H?.weaponTrial) r.trialWeapon = pr.trialWeapon;
     receivePose(r, pr.ambientId, r.seenAt);
     enchantPeer(r, pr.enchant);
     // 披肩：角色重建（換外觀）後 root 會換新，apply 會自己判斷要不要重掛；重複呼叫無害。（r.cosmetics 是核對後的外觀碼，showLimited 設定）
     r.cloak = typeof pr.cloak === 'string' ? pr.cloak : '';
     r.lv = Number.isInteger(pr.lv) && pr.lv > 0 && pr.lv < 1000 ? pr.lv : null;
     if (r.root && r.sex) syncCloak(r);
+    const arm = readArm(pr.trialWeapon), rearmed = arm !== r.armIn;
+    if (rearmed) r.armIn = arm;
     if (pr.s !== r.lastS) { r.lastS = pr.s; ingest(r, pr.s); }
+    else if (rearmed) ingestAct(r, pr.s, performance.now());
     r.pty = pr.pty; r.pinv = pr.pinv;
     receiveChat(r, p.sayBase, pr.say, showChat)
   }
@@ -819,8 +825,9 @@ function addRemote(peer) {
   const THREE = H.THREE;
   const r = { peer, name: '', look: null, lastS: null, seenAt: 0, g: new THREE.Group(), cc: null, root: null, mix: null, acts: null, cur: null, grip: null, sword: null, building: false, gen: 0,
     tx: new Float64Array(NS), ty: new Float64Array(NS), th: new Float64Array(NS), tf: new Float64Array(NS), tm: new Float64Array(NS), ns: 0, hd: 0,
-    x: 0, y: 0, h: 0, f: 0, anim: { blade: 1000, n: 'Idle', t: 0, ts: 1, once: 0, rs: -1 },
-    aq: { blade: new Int16Array(AQ), n: new Array(AQ).fill(''), t: new Float64Array(AQ), ts: new Float64Array(AQ), once: new Uint8Array(AQ), rs: new Int32Array(AQ), at: new Float64Array(AQ), h: 0, cnt: 0, ln: '', lrs: -1, lts: 1, lt: 0 }, skip: 0, acc: 0, size: 0, retry: 0, hiddenAt: 0, lab: null, vis: true };
+    armIn: '', trialWeapon: '',   /* armIn：最新收到的；trialWeapon：畫面上這一刻該畫的（remoteBlade 設定） */
+    x: 0, y: 0, h: 0, f: 0, anim: { arm: '', blade: 1000, n: 'Idle', t: 0, ts: 1, once: 0, rs: -1 },
+    aq: { arm: new Array(AQ).fill(''), blade: new Int16Array(AQ), n: new Array(AQ).fill(''), t: new Float64Array(AQ), ts: new Float64Array(AQ), once: new Uint8Array(AQ), rs: new Int32Array(AQ), at: new Float64Array(AQ), h: 0, cnt: 0, ln: '', lrs: -1, lts: 1, lt: 0 }, skip: 0, acc: 0, size: 0, retry: 0, hiddenAt: 0, lab: null, vis: true };
   H.scene.add(r.g);
   H.addLabel(0, 0, '旅人', 'pl', '#7fd4ff', 80, { abs: 0 }); r.lab = H.LB[H.LB.length - 1]; r.lab.d.classList.add('mpName');
   r.nameText = document.createTextNode('旅人'); r.lab.d.replaceChildren(r.nameText); r.tt = null; r.ttIn = null; r.ci = ''; r.cosIn = 0; r.cosmetics = 0;   /* r.tt：畫面上的稱號（核對後）；位置時間環改名 r.tm（12-21：兩者同名，稱號會把時間環蓋成 null，收到位置就報錯） */
@@ -856,14 +863,18 @@ function ingest(r, s) {
     if (Math.abs(X - r.tx[li]) + Math.abs(Y - r.ty[li]) > 15) { r.ns = 0; r.coastSpeed = 0; r.x = X; r.y = Y; r.h = h; r.f = f; }
   }
   push(r, X, Y, h, f, now);
+  ingestAct(r, s, now);
+}
+function ingestAct(r, s, now) {
   /* 動作也跟位置一樣延後 0.15 秒才換（放進小佇列，tick 到時間才套用），起手、落地才會跟位置對得上 */
   const q = r.aq, n = String(s[4] || 'Idle'), rs = s[8] | 0, ts0 = +s[6], t0 = +s[5], ts = Number.isFinite(ts0) ? ts0 : 1, t = Number.isFinite(t0) ? t0 : 0;
   const blade = Number.isInteger(s[9]) && Math.abs(s[9]) <= 1000 ? s[9] : 1000;
-  if (!(blade !== q.lastBlade || n !== q.ln || rs !== q.lrs || ts !== q.lts || !!s[7] !== q.lastOnce || (ts === 0 && t !== q.lt))) return;
+  const arm = r.armIn;   /* 武器跟著動作一起排隊，不能收到就換：拔收進度還在 0.15 秒前 */
+  if (!(arm !== q.lastArm || blade !== q.lastBlade || n !== q.ln || rs !== q.lrs || ts !== q.lts || !!s[7] !== q.lastOnce || (ts === 0 && t !== q.lt))) return;
   if (r.mix) prepareAction(r, n);
-  q.lastOnce = !!s[7]; q.lastBlade = blade; q.ln = n; q.lrs = rs; q.lts = ts; q.lt = t;
+  q.lastOnce = !!s[7]; q.lastArm = arm; q.lastBlade = blade; q.ln = n; q.lrs = rs; q.lts = ts; q.lt = t;
   if (q.cnt === AQ) { q.h = (q.h + 1) % AQ; q.cnt--; }   /* 滿了丟最舊的 */
-  const i = (q.h + q.cnt) % AQ; q.blade[i] = blade; q.n[i] = n; q.t[i] = t; q.ts[i] = ts; q.once[i] = s[7] ? 1 : 0; q.rs[i] = rs; q.at[i] = now; q.cnt++;
+  const i = (q.h + q.cnt) % AQ; if (q.arm) q.arm[i] = arm; q.blade[i] = blade; q.n[i] = n; q.t[i] = t; q.ts[i] = ts; q.once[i] = s[7] ? 1 : 0; q.rs[i] = rs; q.at[i] = now; q.cnt++;
 }
 /* 每格：把畫面時間已到的動作變化套用上去 */
 function animTick(r, now) {
@@ -876,7 +887,7 @@ function animTick(r, now) {
     const same = continuous && q.at[i] > a.at;
     a.first = !continuous;
     a.rate = same ? Math.max(0, Math.min(3, (q.t[i] - a.t) / ((q.at[i] - a.at) / 1000))) : 0;
-    a.blade = q.blade[i]; a.at = q.at[i]; a.n = q.n[i]; a.t = q.t[i]; a.ts = q.ts[i]; a.once = q.once[i]; a.rs = q.rs[i];
+    a.arm = q.arm?.[i] || ''; a.blade = q.blade[i]; a.at = q.at[i]; a.n = q.n[i]; a.t = q.t[i]; a.ts = q.ts[i]; a.once = q.once[i]; a.rs = q.rs[i];
     q.h = (q.h + 1) % AQ; q.cnt--;
     playAnim(r, restart);
   }
@@ -1181,16 +1192,26 @@ function attachSword(r) {
 // 和位置共用 150 ms 緩衝。只在相鄰的連續取樣間內插，避免長時間站立後提早拔劍。
 function remoteBlade(r, now) {
   const a = r.anim, q = r.aq;
-  let p = Math.abs(a.blade), reverse = a.blade < 0;
+  let p = Math.abs(a.blade), reverse = a.blade < 0, arm = a.arm || '', show = null;
   if (q.cnt && a.at) {
     const i = q.h, dt = q.at[i] - a.at, to = Math.abs(q.blade[i]);
-    if (dt > 0 && dt <= 300 && Math.abs(to - p) < 600) {
+    // 兩筆之間換了武器：中間一定收到底過。前半把舊的收下去，後半把新的拿出來，在最低點換模型。
+    if (dt > 0 && dt <= 300 && q.arm && q.arm[i] !== arm) {
+      const f = Math.max(0, Math.min(1, (now - INTERP_MS - a.at) / dt));
+      // 畫面上只收到剛好離手（武器已在背上）就接下一把，手不必放回身側再伸一次（和自己換手的 look() 同一個道理）
+      const low = (k) => 1000 * Math.max(0, (H.weaponTrial?.grab?.(k, r.sex) ?? .444) - .05);
+      if (f < .5) { const e = Math.min(p, low(arm)); show = p + (e - p) * 2 * f; p *= 1 - 2 * f; reverse = true; }
+      else { arm = q.arm[i]; const e = Math.min(to, low(arm)); show = e + (to - e) * (2 * f - 1); p = to * (2 * f - 1); reverse = false; }
+    } else if (dt > 0 && dt <= 300 && Math.abs(to - p) < 600) {
       reverse = to < p;
       p += (to - p) * Math.max(0, Math.min(1, (now - INTERP_MS - a.at) / dt));
     }
   }
-  H.gripTick(r.grip, r.bladeRig ? p / 1000 : 1, 1);
-  r.bladeRig?.pose(p / 1000, reverse);
+  r.trialWeapon = arm;
+  r.showBlade = show === null ? null : show / 1000;
+  const pose = r.showBlade ?? p / 1000;
+  H.gripTick(r.grip, r.bladeRig ? pose : 1, 1);
+  r.bladeRig?.pose(pose, reverse);
   H.weaponTrial?.remote(r, p / 1000, r.acc || 0);
 }
 
@@ -1267,7 +1288,9 @@ function tick(dt) {
       r.acc += dt;
       // 中距離的混合器會跳格，進入受擊等片段時必須當格交回骨架。
       const stop = r.ambientActive && (r.ambientBlocked || !r.ambientActor?.allows(r.anim.n, r.anim.blade) || d >= MID);
-      if (stop || d < NEAR || ++r.skip >= (d < MID ? 3 : 6)) {
+      // 拔收武器、出招交接的那一小段更新得密一點，不然遠處看起來手會一格轉四、五十度
+      const every = H.weaponTrial?.hot?.(r) ? (d < MID ? 1 : 2) : d < MID ? 3 : 6;
+      if (stop || d < NEAR || ++r.skip >= every) {
         r.skip = 0; r.ambientActor?.restore(); H.weaponTrial?.restore(r); r.bladeRig?.restore(); r.mix.update(r.acc);
         remoteBlade(r, now);
         r.ambientActive = d < MID && !r.ambientBlocked && r.ambientActor?.allows(r.anim.n, r.anim.blade);

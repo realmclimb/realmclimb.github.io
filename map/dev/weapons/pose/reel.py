@@ -1,5 +1,5 @@
 """遊戲實機短片：修前在左、修後在右，同一套操作、同一個鏡頭（慢慢繞一圈），正常速度。用法：reel.py 輸出.mp4 sh m [--cloak] [--before=提交] [--side=修前|修後 只重拍一邊]
-內容：背著 → 出刀三連擊 → 戰鬥待機 → 走 → 跑 → 重擊。需先接上 map/m；共用機器：flock /tmp/rc_browser.lock 排隊再跑。逐格圖放在輸出檔旁的暫存資料夾，做完刪掉。"""
+內容：背著 → 出刀三連擊 → 戰鬥待機 → 走 → 跑 → 停 → 格擋 → 翻滾 → 受擊。需先接上 map/m；共用機器：flock /tmp/rc_browser.lock 排隊再跑。逐格圖放在輸出檔旁的暫存資料夾，做完刪掉。"""
 import base64, shutil, subprocess, sys, threading
 from http.server import ThreadingHTTPServer
 from functools import partial
@@ -17,7 +17,8 @@ SETUP = """([W,H])=>{const d=__dbg,C=d.CB,T=THREE,R=d.renderer,draw=window.RR||(
  d.scene.traverse(o=>{if(o.isInstancedMesh||o.isPoints)o.layers.set(5)});/* 草、樹不畫，軟體算圖才跑得動 */
  d.teleport(250,385);F.go({});F.until(()=>!C.blade.p&&!C.atk&&C.engagedT<=0,1500);F.run(40);F.full();F.q=d.hero.quaternion.clone()}"""
 # (片長格數, 進入時做什麼, 每格做什麼)
-PLAN = [(10, '', ''), (46, "__dbg.cbPress('atk')", "if(__dbg.CB.atk&&__dbg.CB.atk.code<2&&__dbg.CB.atk.done)__dbg.cbPress('atk')"), (16, '', ''), (24, 'FILM.go({KeyW:1})', ''), (22, 'FILM.full();FILM.go({KeyW:1,ShiftLeft:1})', ''), (6, 'FILM.go({})', ''), (26, "FILM.full();FILM.hv=0;__dbg.cbPress('heavy')", "if(++FILM.hv===6)__dbg.cbPress('heavyUp')")]
+PLAN = [(6, '', ''), (46, "__dbg.cbPress('atk')", "if(__dbg.CB.atk&&__dbg.CB.atk.code<2&&__dbg.CB.atk.done)__dbg.cbPress('atk')"), (10, '', ''), (20, 'FILM.go({KeyW:1})', ''), (20, 'FILM.full();FILM.go({KeyW:1,ShiftLeft:1})', ''), (10, 'FILM.go({})', ''),
+        (14, "FILM.full();__dbg.cbPress('block')", ''), (4, "__dbg.cbPress('unblock')", ''), (16, "FILM.full();FILM.go({KeyW:1});__dbg.frame(1,1/60);__dbg.cbPress('dodge');FILM.go({})", ''), (12, 'FILM.full();__dbg.CB.iframe=0;FILMHIT()', '')]
 
 FREE = "FILM.go({});FILM.until(()=>!__dbg.CB.atk&&!__dbg.CB.cast&&!__dbg.CB.dodge,300);FILM.run(24);"
 STILL = [('待機', FREE), ('走', FREE + 'FILM.go({KeyW:1});FILM.run(56)'), ('跑', 'FILM.go({KeyW:1,ShiftLeft:1});FILM.run(70)'), ('格擋', FREE + "__dbg.cbPress('block');FILM.run(18)"), ('翻滾', "__dbg.cbPress('unblock');" + FREE + "FILM.go({KeyW:1});FILM.run(2);__dbg.cbPress('dodge');FILM.go({});FILM.run(15)"),
@@ -37,7 +38,8 @@ def shoot(pw, port, files, kind, sex, when, cloak, out):
     a.route('https://fonts.googleapis.com/**', lambda r: r.fulfill(body='', content_type='text/css')); a.route('**/map/m/**', lambda r: r.continue_() if any(k in r.request.url for k in KEEP) else r.abort())
     if when == '修前':
         a.route('**/dev/animation/weapon_*.mjs*', lambda r: r.fulfill(body=git('animation/' + r.request.url.split('/')[-1].split('?')[0]), content_type='application/javascript')); a.route('**/dev/weapons/*.bin*', lambda r: r.fulfill(body=git('weapons/' + r.request.url.split('/')[-1].split('?')[0]), content_type='application/octet-stream'))
-        a.route('**/map/index.html*', lambda r: r.fulfill(body=subprocess.check_output(['git', 'show', f'{BEFORE}:map/index.html'], cwd=ROOT), content_type='text/html; charset=utf-8'))
+    page = subprocess.check_output(['git', 'show', f'{BEFORE}:map/index.html'], cwd=ROOT).decode() if when == '修前' else (ROOT / 'map/index.html').read_text(); assert 'window.__dbg=' in page
+    a.route('**/map/index.html*', lambda r: r.fulfill(body=page.replace('window.__dbg=', 'window.FILMHIT=()=>hurtHero(9,{X:P.X+1,Y:P.Y+1},false);window.__dbg=', 1), content_type='text/html; charset=utf-8'))
     a.add_init_script(f"localStorage.rc_name='測試';localStorage.rc_cid='t1';localStorage.rc_grow=JSON.stringify({{lv:10,exp:0,st:{{str:20,agi:15,acc:5,int:20,luk:5,end:15}},pts:40,kc:{{}},sk:['cleave','dash','pierce','flurry','fire'],orb:0}});localStorage.rc_look=btoa(JSON.stringify({{sex:'{sex}'}}))")
     a.goto(f'http://127.0.0.1:{port}/map/index.html?go&q=low&mp=0&nopos&gt=12&wx=clear&weapons=1', wait_until='domcontentloaded')
     a.wait_for_function("()=>{const d=window.__dbg;if(!d?.manual)return false;d.manual(true);return d.heroRoot&&window.__grow&&d.heroActs?.Idle&&__mpHost.weaponTrial&&window.__inv&&window.__cloak}", polling=400, timeout=300000)

@@ -85,6 +85,7 @@ test('未學會時所有分頁和殘留快捷格都不露出隱藏技能，學�
       SK:{ [id]:SENBA_SKILL, cleave:{name:'重斬'}, fire:{name:'測試密技',source:'hidden'} },
       skIc:()=>'', skwDesc:k=>k, hbName:q=>env.SK[q.id].name, hbIcon:()=>'', skwToggle(){} }
     const ui = Function(...Object.keys(env), [
+      'let WS=null,LO=null;const handKind=()=>"sw",swapEdit=()=>{}',
       section('const SK_UNLOCK=', 'function trySkill(').split('\n').slice(0,2).join('\n'),
       section('const SKW2=', 'function refreshLearning('),
       section('function undiscovered(', 'function hbRender('),

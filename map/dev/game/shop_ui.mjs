@@ -7,6 +7,7 @@ import { TIERS, TIER_MAX, CHARMS, CHARM_IDS, CHARM_FEE, CHARM_TIER, CLOAKS } fro
 import { SHOPS, sellable, npcText } from './inventory.mjs'
 import { ORIGINAL, SWORDS, ALL_SWORDS, swordStyle } from './sword_styles.mjs'
 import { itemIcon, weaponIcon } from './item_icons.mjs'
+import { KINDS, EXTRA } from './weapon_swap.mjs'
 import { panelKey, touchControls as touch } from './input.mjs'
 
 // NPC 職能（照 rebuild/design：布洛克＝鐵匠鋪、瑟琳＝藥草屋、卡斯帕＝費瑞商會）
@@ -93,6 +94,7 @@ const CSS = `
 #rcPanel .eqv .slot .gl.none{background:#0000;border-style:dashed;color:var(--muted)}
 #rcPanel .eqv .slot b{font-size:19px}
 #rcPanel .eqv .slot .tier{grid-column:2;margin:2px 0 0}
+#rcPanel .eqv .slot .arms{margin-top:6px;font-size:14px;color:var(--muted)}#rcPanel .eqv .slot .arms button{min-height:30px;padding:2px 10px;margin-left:4px}
 #rcPanel .eqv .slot.off{opacity:.62}
 #rcPanel .eqs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px 28px;margin-top:12px;padding:10px 14px;border:1px solid #cda86555;border-radius:8px;font-size:15.5px}
 #rcPanel .eqs b{float:right;font-variant-numeric:tabular-nums}
@@ -120,6 +122,9 @@ const glyph = (id) => {
 const paleTint = (t) => '#' + [16, 8, 0].map((k) => Math.round(((t >> k) & 255) + (255 - ((t >> k) & 255)) * 0.35).toString(16).padStart(2, '0')).join('')
 const swordIcon = (s) => weaponIcon(s.icon || 'sword', s.tint === 0xffffff ? '#dfe6ee' : paleTint(s.tint))   // 12-17 青鋼、赤銅各有照模型畫的圖示（item_icons.mjs）
 const swordGlyph = s => `<span class="gl ic" data-preview="${s.id}">${swordIcon(s)}</span>`
+// 任何一種武器的圖示：單手劍照款式，其他種類照 weapon_swap.mjs
+const armIcon = (id) => KINDS[id]?.wp ? weaponIcon(KINDS[id].icon, '#dfe6ee') : swordIcon(swordStyle(id))
+const armGlyph = (id) => KINDS[id]?.wp ? `<span class="gl ic">${armIcon(id)}</span>` : swordGlyph(swordStyle(id))
 const swordNote = '每把劍各自整備、各自的獸飾格，換新劍要重新整備；不用的劍可以找布洛克熔掉，隨機拿回 10%～50% 的整備素材。'
 const pct = (v) => Math.round(v * 100)
 // 劍的傷害：總加成，後面小字拆成劍身與整備（兩者相乘）
@@ -131,7 +136,7 @@ const tierName = (t) => (t > 0 ? `${'一二三四五'[t - 1]}階「${TIERS[t].na
 // tp（傳送卷軸，可省略）：list()＝[{id,name,on}]、why()＝現在不能用的原因（'' 可用）、start(id)＝關面板後開始施放
 // opts：inv（createInventory）、onModal(open)、bagKey()＝背包鍵名、healKey()、hp01()＝目前生命比例、talkLine(id)＝NPC 一句話
 // isEquipKey(code)／equipKey()＝當前裝備面板的鍵（預設 E）；也可用 window 事件 rc:open-bag、rc:open-equip 開關
-export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.body, onModal = () => {}, bagKey = () => 'I', healKey = () => 'R', hp01 = () => 0, talkLine = () => '', isBagKey = (c) => c === 'KeyI', isEquipKey = (c) => c === 'KeyE', equipKey = () => 'E', tp = null }) {
+export function mountShopUI({ arms = null, putArm = () => {}, inv, canLearnOrb, learnAndPlace, root = document.body, onModal = () => {}, bagKey = () => 'I', healKey = () => 'R', hp01 = () => 0, talkLine = () => '', isBagKey = (c) => c === 'KeyI', isEquipKey = (c) => c === 'KeyE', equipKey = () => 'E', tp = null }) {
   const st = document.createElement('style')
   st.textContent = CSS
   document.head.appendChild(st)
@@ -237,14 +242,20 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
     const ck = P.cloak ? `<b>${esc(ITEMS[P.cloak].name)}</b><small>受到的傷害 −${Math.round(CLOAKS[P.cloak].dr * 100)}%</small>` : '<small>未穿戴</small>'
     const ids = Object.keys(P.inv).filter((id) => ITEMS[id] && P.inv[id] > 0)
     ids.push(...P.swords)
+    const kinds = EXTRA.filter((k) => inv.ownsKind?.(k))
+    ids.push(...kinds)
     if (sel && !ids.includes(sel)) sel = ''
     const cells = ids.map(id => {
+      if (kinds.includes(id)) return `<button class="cell${id === sel ? ' sel' : ''}" data-sel="${id}" style="background:#34404f" aria-label="${esc(KINDS[id].name)}">${armIcon(id)}<u>1</u></button>`
       const sword = P.swords.includes(id), it = sword ? swordStyle(id) : ITEMS[id]
       const icon = sword ? swordIcon(it) : itemIcon(id, it) || esc(it.glyph || '？')
       return `<button class="cell${artClass(id)}${id === sel ? ' sel' : ''}" data-sel="${id}" style="background:${sword ? '#34404f' : it.color || '#eadbbb'}" aria-label="${esc(it.name)} ×${sword ? 1 : P.inv[id]}"${marks[id] ? ` data-mark="${marks[id]}"` : ''}>${icon}<u>${sword ? 1 : P.inv[id]}</u></button>`
     }).join('')
     let det = '<p class="empty">點一格看說明。</p>'
-    if (P.swords.includes(sel)) {
+    if (kinds.includes(sel)) {
+      const kw = inv.weapon(sel)
+      det = `<b>${esc(kw.name)}</b>　${tierName(kw.t)}<p>${dmgText(kw)}。${esc(KINDS[sel].note)}</p>${arms?.slot.includes(sel) ? '已裝備' : `在「當前裝備」${equipHint()}裝上`}`
+    } else if (P.swords.includes(sel)) {
       const sw = inv.weapon(sel)
       det = `<b>${esc(sw.name)}</b>　${tierName(sw.t)}<p>${dmgText(sw)}${sw.c ? '；獸飾：' + esc(ITEMS[sw.c].name) : ''}。${swordNote}</p>${P.style === sel ? '已裝備' : `在「當前裝備」${equipHint()}換上`}`
     } else if (sel) {
@@ -278,7 +289,7 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
     const w = inv.weapon(),
       P = inv.P,
       G = inv.gear
-    const bar = Array.from({ length: TIER_MAX }, (_, i) => `<span class="${i < w.t ? 'on' : ''}">${esc(TIERS[i + 1].name)}</span>`).join('')
+    const bar = (t) => `<div class="tier">${Array.from({ length: TIER_MAX }, (_, i) => `<span class="${i < t ? 'on' : ''}">${esc(TIERS[i + 1].name)}</span>`).join('')}</div>`
     const none = (t) => `<span class="gl none">${t}</span>`
     const charmOn = w.t >= CHARM_TIER
     const charm = w.c
@@ -289,13 +300,24 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
       const sw = inv.weapon(s.id)
       return `<button data-a="equipSword" data-id="${s.id}" ${P.style === s.id ? 'disabled' : ''} title="${esc(tierName(sw.t) + '，' + dmgText(sw))}">${s.name}${P.style === s.id ? ' ✓' : ''}</button>`
     }).join(' ') : ''
+    // 主武器、副武器各一格，不能放同一把（選另一格那把就兩格對調）
+    const slots = arms ? arms.slot : ['sw', '']
+    const mineKinds = ['sw', ...EXTRA.filter((k) => inv.ownsKind?.(k))]
+    const armSlot = (k, i) => {
+      const x = k ? inv.weapon(k === 'sw' ? P.style : k) : null
+      const pick = mineKinds.length > 1 ? mineKinds.filter((q) => q !== k).map((q) => `<button data-a="putArm" data-i="${i}" data-id="${q}">${KINDS[q].name}</button>`).join(' ') + (i && k ? ` <button data-a="putArm" data-i="1" data-id="">拿下</button>` : '') : ''
+      const title = `${i ? '副武器' : '主武器'}${arms && slots[1] && arms.on === i ? '（手上）' : ''}`
+      return x
+        ? `<div class="slot">${armGlyph(k === 'sw' ? P.style : k)}<div><h4>${title}</h4><b>${esc(x.name)}</b>　${tierName(x.t)}<small>${dmgText(x)}</small>${k === 'sw' ? choices : ''}${pick ? `<div class="arms">換成：${pick}</div>` : ''}</div>${bar(x.t)}</div>`
+        : `<div class="slot">${none('副')}<div><h4>副武器</h4><b>空著</b><small>${mineKinds.length > 1 ? '裝上後，戰鬥中可以直接切換' : '到鐵匠鋪買一把，戰鬥中可以直接切換'}</small>${pick ? `<div class="arms">裝上：${pick}</div>` : ''}</div></div>`
+    }
     const ck = P.cloak
       ? `${glyph(P.cloak)}<div><h4>披肩（防具）</h4><b>${esc(ITEMS[P.cloak].name)}</b><small>受到的傷害 −${Math.round(CLOAKS[P.cloak].dr * 100)}%</small></div>`
       : `${none('披')}<div><h4>披肩（防具）</h4><b>未穿戴</b><small>${cloakHint()}</small></div>`
     panel.innerHTML =
       head('當前裝備') +
       `<div class="body"><div class="eqv">` +
-      `<div class="slot">${swordGlyph(swordStyle(P.style))}<div><h4>武器</h4><b>${esc(w.name)}</b>　${tierName(w.t)}<small>${dmgText(w)}</small>${choices}</div><div class="tier">${bar}</div></div>` +
+      armSlot(slots[0], 0) + armSlot(slots[1], 1) +
       `<div class="slot${w.c || charmOn ? '' : ' off'}">${charm}</div>` +
       `<div class="slot">${ck}</div></div>` +
       `<div class="eqs"><span>造成的傷害<b>×${G.dmg.toFixed(2)}</b></span><span>重擊<b>×${G.heavy.toFixed(2)}</b></span><span>暴擊率<b>+${Math.round(G.crit * 100)}%</b></span><span>體力消耗<b>×${G.act.toFixed(2)}</b></span><span>減傷<b>${Math.round(G.dr * 100)}%</b></span></div>` +
@@ -355,6 +377,12 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
         <div><b>單手劍・${s.name}</b><small>劍身傷害 +${pct(s.base)}%（原劍 +0%），限購一把，買來是零階</small></div>
         <div class="bt"><button class="go" data-a="buySword" data-id="${s.id}" ${own || inv.P.gold < s.price ? 'disabled' : ''}>${own ? '已擁有' : '購買　' + s.price + ' 金'}</button></div></div>`
     }).join('')
+    const others = EXTRA.map((k) => {
+      const x = KINDS[k], own = inv.ownsKind(k)
+      return `<div class="row${x.ready ? '' : ' off'}">${armGlyph(k)}
+        <div><b>${x.name}</b><small>${esc(x.note)}${x.ready ? '限購一把，買來是零階' : '還在打造，之後開賣'}</small></div>
+        <div class="bt"><button class="go" data-a="buyArm" data-id="${k}" ${own || !x.ready || inv.P.gold < x.price ? 'disabled' : ''}>${own ? '已擁有' : x.ready ? '購買　' + x.price + ' 金' : '製作中'}</button></div></div>`
+    }).join('')
     const id = 'cloak_wolf', K = CLOAKS[id], why = inv.cloakCheck(id)
     const mats = matsHtml(inv.matRows(K.mats))
     const wolf = `<div class="row">${glyph(id)}<div><b>${ITEMS[id].name}</b>　建議 Lv.${K.lv}<small>減傷 ${Math.round(K.dr * 100)}%・狼皮短肩披外觀</small>${mats}<small>${why || '訂做後自動穿上'}</small></div>
@@ -366,7 +394,7 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
       const it = ITEMS[oid], own = inv.count(oid), full = inv.room(oid) < 1, poor = inv.P.gold < it.buy
       return `<div class="row">${glyph(oid)}<div><b>${esc(it.name)}</b>${own ? `　×${own}` : ''}<small>${desc(oid)}</small></div><div class="bt"><button class="go" data-a="buy" data-id="${oid}" ${full || poor ? 'disabled' : ''} title="${poor ? '金幣不夠' : ''}">${full ? (it.once ? '已擁有' : '背包已滿') : `購買　${it.buy} 金`}</button></div></div>`
     }).join('')
-    return `<p class="note">${swordNote}購買後在「當前裝備」${equipHint()}換上。</p>${swords}${ore}${wolf}${later}`
+    return `<p class="note">${swordNote}購買後在「當前裝備」${equipHint()}換上。</p>${swords}${others}${ore}${wolf}${later}`
   }
   // 熔掉不用的劍：列出拿在手上以外的劍，預覽返還的素材
   function meltRows() {
@@ -386,14 +414,14 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
     else if (tab === 'tier') {
       const I = inv.upgradeInfo()
       const bar = Array.from({ length: TIER_MAX }, (_, i) => `<span class="${i < w.t ? 'on' : ''}">${TIERS[i + 1].name}</span>`).join('')
-      body = `<div class="row">${swordGlyph(swordStyle(inv.P.style))}<div><b>${esc(w.name)}</b>　${tierName(w.t)}<small>目前${dmgText(w)}</small></div><div></div></div><div class="tier">${bar}</div>`
+      body = `<div class="row">${armGlyph(w.kind || inv.P.style)}<div><b>${esc(w.name)}</b>　${tierName(w.t)}<small>目前${dmgText(w)}</small></div><div></div></div><div class="tier">${bar}</div>`
       if (I.max) body += '<p class="empty">已經整備到最高階了。</p>'
       else if (w.t >= inv.DEMO_TIER) body += '<p class="empty">這把已經整備到試玩版的上限。</p>'
       else {
         const show = I.show.length ? `<div class="mats">要出示（不消耗）：${I.show.map(([, n, ok]) => `<span class="${ok ? 'ok' : 'no'}">${esc(n)}</span>`).join('')}</div>` : ''
         body += `<div class="det"><b>下一階：${tierName(I.tier)}</b>　${dmgText({ base:w.base, dmg:I.dmg, total:(1+w.base)*(1+I.dmg)-1 })}${I.slot ? '，開獸飾格' : ''}<p>工錢 ${I.fee} 金${I.half ? '（這一階做過，素材減半）' : ''}</p>${matsHtml(I.mats)}${show}<p>${I.why ? `<span class="why">${esc(I.why)}</span>` : ''}</p><button class="go" data-a="upgrade" ${I.why ? 'disabled' : ''}>整備（${I.fee} 金）</button></div>`
       }
-      if (w.t < inv.DEMO_TIER) body += `<p class="note">整備必定成功。${swordNote}</p>`
+      if (w.t < inv.DEMO_TIER) body += `<p class="note">整備必定成功。${arms?.other() ? '整備的是手上這把，要整備另一把先換到手上。' : ''}${swordNote}</p>`
       body += meltRows()
     } else {
       const slotOk = w.t >= CHARM_TIER
@@ -548,6 +576,8 @@ export function mountShopUI({ inv, canLearnOrb, learnAndPlace, root = document.b
     else if (a === 'makeCloak') inv.makeCloak(id)
     else if (a === 'buySword') inv.buySword(id)
     else if (a === 'equipSword') inv.equipSword(id)
+    else if (a === 'buyArm') inv.buyWeapon(id)
+    else if (a === 'putArm') putArm(+b.dataset.i, id)
     else if (a === 'melt') {
       if (meltAsk === id) { meltAsk = ''; inv.melt(id) } else meltAsk = id
     }

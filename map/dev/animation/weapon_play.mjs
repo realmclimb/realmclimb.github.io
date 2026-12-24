@@ -3,12 +3,13 @@
 // 拿著武器的站姿與跑步前傾另有腰腿的差值，要在貼地之前套上（body），其餘在貼地之後（play）。
 // 不再用程式反推手臂。沒有專門擺過的動作，手臂照遊戲原動作，武器用預設握法。
 import { SHAPE, holding } from './weapon_hold.mjs'
+import { leanOf, slantOf } from './weapon_slant.mjs'
 const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 export const FADE = 0.1, SETTLE = 0.2, HEAVY = 0.17 // 出招要快接；站走跑之間慢一點；雙手劍舉起、放下格擋也慢一點，重的武器才不會瞬間換位
 export const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((k) => s + k))]
 export const BODY_WIDTH = 3 + 4 * BODY.length
-export const SLANT = { tw: 26 } // 手指可以跟著斜握的最大角度
+export { SLANT } from './weapon_slant.mjs' // 舊的匯入位置仍可用
 const calm = (id) => /^((up|dn|alt):?(Idle|Sword_Idle|MH_WALK|MH_RUN)|pivot|lift|sling)$/.test(id)
 const swing = (id) => /^up:(MH_(A\d|HV|JUDGE|REAP|SPIN|KICK|TURN|THRUST|JUMP$)|1H_)/.test(id)
 const full = (n) => SAME[n] || n
@@ -49,10 +50,13 @@ export function stance(T, clip, bones) {
     return used
   }
 }
-export function playback(T, clip, bones, objects, palms, slant = 0) {
+// 直接過去會從頭邊掃過、或削過大腿的交接，中途先經過這個姿勢（劍盾、弓、法杖）
+const VIA = { 'swordup:Sword_Block>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_BlockHit>up:MH_A2': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_A1': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:1H_Melee_Attack_Chop': ['up:Sword_Idle', 0], 'swordup:MH_HV>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:Sword_Idle>up:MH_A2': ['up:MH_JUMP', 0.25], 'swordup:MH_RUN>up:MH_JUMP': ['up:MH_A2', 0.25], 'swordup:Sword_Idle>up:MH_TURN': ['up:MH_RUN', 0], 'swordup:MH_A1>up:Dodge_Forward': ['up:Sword_Idle', 0], 'swordup:MH_HV>up:MH_A2': ['up:MH_A1', 0.85], 'staff>up:Dodge_Forward': ['up:MH_RUN', 0], 'sworddraw>up:MH_JUMP': ['up:Sword_Idle', 0], 'staffup:MH_JUMP_LAND>up:Sword_Idle': ['up:Sword_Block', 0], 'staffup:MH_A1>up:Dodge_Forward': ['up:Idle', 0], 'staffup:MH_HV>up:Dodge_Forward': ['up:Idle', 0], 'staffup:MH_SPIN>up:Dodge_Forward': ['up:Idle', 0], 'staffup:MH_A1>up:MH_SPIN': ['up:MH_THRUST', 0.2], 'staffup:Running_Strafe_Left>up:1H_Melee_Attack_Chop': ['up:MH_A2', 0.25], 'staffup:Idle>up:1H_Melee_Attack_Chop': ['up:MH_RUN', 0], 'staffup:MH_HV>up:1H_Melee_Attack_Chop': ['up:MH_A2', 0.25], 'staffup:MH_JUMP>up:1H_Melee_Attack_Chop': ['up:MH_A1', 0.2], 'staffup:MH_SPIN>up:MH_A3': ['up:MH_A1', 0.2], 'staffup:MH_SPIN>up:MH_HV': ['up:Idle', 0], 'staffup:Dodge_Forward>up:MH_A1': ['up:MH_RUN', 0], 'staffup:MH_JUMP>up:MH_SPIN': ['up:MH_JUMP', 0.25], 'staffup:MH_JUMP>up:MH_HV': ['up:MH_A1', 0.2], 'staffup:Idle>up:MH_JUMP': ['up:MH_THRUST', 0.2], 'staffup:MH_RUN>up:MH_JUMP': ['up:MH_THRUST', 0.2], 'staffup:Idle>up:1H_Melee_Attack_Slice_Diagonal': ['up:MH_RUN', 0], 'staffup:MH_A2>up:MH_WALK': ['up:MH_RUN', 0], 'staffup:MH_WALK>up:MH_JUMP_AIR': ['up:MH_RUN', 0], 'staffup:Running_Strafe_Left>up:MH_JUMP_AIR': ['up:MH_A2', 0.25], 'staffup:Sword_Idle>up:MH_SPIN': ['up:Sword_Block', 0], 'staffdraw>up:MH_JUMP': ['up:MH_RUN', 0], 'staffup:MH_RUN>up:MH_SPIN': ['up:MH_JUMP', 0.25], 'bowup:MH_A1>up:MH_A3': ['up:Sword_Idle', 0], 'bow>up:MH_SPIN': ['up:Sword_Block', 0], 'bowup:Dodge_Backward>up:Sword_Idle': ['up:MH_THRUST', 0.2], 'bowup:Dodge_Left>up:Sword_Idle': ['up:MH_THRUST', 0.2], 'bowup:1H_Melee_Attack_Slice_Horizontal>up:1H_Melee_Attack_Slice_Diagonal': ['up:Hit_Light', 0.4], 'bowup:MH_A3>up:MH_A2': ['up:Sword_Idle', 0] , 'swordup:Idle>up:MH_JUDGE': ['up:Sword_Block', 0], 'swordup:Sword_Idle>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:MH_WALK>up:MH_JUDGE': ['up:Sword_Block', 0], 'swordup:MH_RUN>up:MH_JUDGE': ['up:Sword_Block', 0], 'swordup:MH_A1>up:MH_TURN': ['up:Sword_Idle', 0], 'swordup:MH_A3>up:MH_TURN': ['up:MH_JUMP', 0.25], 'swordup:MH_A3>up:MH_JUDGE': ['up:Sword_Block', 0], 'swordup:MH_HV>up:MH_A3': ['up:MH_HV', 0.4], 'swordup:Sword_Block>up:MH_A3': ['up:Sword_Idle', 0], 'swordup:Sword_Block>up:MH_JUDGE': ['up:MH_RUN', 0], 'swordup:Walking_Backwards>up:MH_JUDGE': ['up:Sword_Block', 0], 'swordup:Walking_Backwards>up:MH_JUMP': ['up:MH_JUMP', 0.25], 'swordup:Running_Strafe_Left>up:MH_JUDGE': ['up:Sword_Block', 0], 'swordup:Running_Strafe_Right>up:MH_JUDGE': ['up:Sword_Block', 0], 'swordup:MH_A2>up:MH_REAP': ['up:MH_JUMP', 0.25], 'swordup:MH_A2>up:MH_SPIN': ['up:MH_A2', 0.25], 'swordup:MH_A2>up:MH_JUDGE': ['up:Sword_Idle', 0], 'swordup:MH_A2>up:MH_KICK': ['up:Sword_Block', 0], 'swordup:MH_SPIN>up:MH_TURN': ['up:MH_JUMP', 0.25], 'swordup:MH_SPIN>up:MH_JUMP': ['up:Sword_Idle', 0], 'swordup:MH_JUMP_AIR>up:MH_A1': ['up:Sword_Block', 0], 'swordup:MH_JUMP_AIR>up:MH_A3': ['up:MH_TURN', 0.2], 'swordup:Hit_Light>up:MH_A1': ['up:Sword_Block', 0], 'swordup:Hit_Light>up:MH_A3': ['up:Sword_Idle', 0], 'swordup:Hit_Light>up:MH_TURN': ['up:MH_RUN', 0], 'swordup:Hit_Light>up:MH_JUDGE': ['up:Idle', 0], 'swordup:MH_A2>up:1H_Melee_Attack_Stab': ['up:MH_HV', 0.4], 'swordup:MH_A2>up:Hit_Light': ['up:Sword_Idle', 0], 'swordup:MH_A2>up:Jump_Full_Short': ['up:MH_RUN', 0], 'swordup:MH_A2>up:MH_JUMP_START': ['up:Sword_Idle', 0], 'swordup:MH_JUDGE>up:MH_JUMP_START': ['up:MH_JUMP', 0.25], 'swordup:Walking_Backwards>up:1H_Melee_Attack_Stab': ['up:Sword_Block', 0], 'swordup:Idle>up:MH_JUMP_START': ['up:Sword_Block', 0], 'swordup:Dodge_Forward>up:MH_JUMP_START': ['up:Sword_Idle', 0] , 'bowup:MH_A2>up:1H_Melee_Attack_Stab': ['up:MH_A1', 0.2], 'bowup:MH_A2>up:Dodge_Backward': ['up:MH_SPIN', 0.4], 'bowup:MH_A2>up:Dodge_Left': ['up:Sword_Idle', 0], 'bowup:MH_A2>up:Hit_Heavy': ['up:Sword_Idle', 0], 'bowup:MH_A2>up:Hit_Light': ['up:Sword_Idle', 0], 'bowup:MH_A2>up:Idle': ['up:Sword_Idle', 0], 'bowup:MH_A2>up:MH_A1': ['up:Sword_Idle', 0], 'bowup:MH_A2>up:MH_JUDGE': ['up:MH_HV', 0.4], 'bowup:MH_A2>up:MH_JUMP_START': ['up:Idle', 0], 'bowup:MH_A2>up:MH_KICK': ['up:Sword_Idle', 0], 'bowup:MH_A2>up:MH_THRUST': ['up:MH_A3', 0.3], 'bowup:MH_A2>up:Running_Strafe_Left': ['up:Sword_Idle', 0], 'bowup:MH_A2>up:Sword_BlockHit': ['up:MH_A1', 0.2], 'bowup:Hit_Light>up:1H_Melee_Attack_Slice_Diagonal': ['up:MH_A3', 0.3], 'bowup:Hit_Light>up:MH_TURN': ['up:Sword_Idle', 0], 'bowup:Running_Strafe_Right>up:MH_TURN': ['up:MH_THRUST', 0.2], 'bowup:MH_JUDGE>up:MH_A2': ['up:Sword_Idle', 0], 'bowup:Running_Strafe_Left>up:MH_HV': ['up:Sword_Idle', 0], 'bowup:Running_Strafe_Left>up:MH_TURN': ['up:MH_THRUST', 0.2], 'bowup:Walking_Backwards>up:MH_HV': ['up:Sword_Idle', 0], 'bowup:Walking_Backwards>up:MH_REAP': ['up:MH_THRUST', 0.2], 'bowup:Walking_Backwards>up:MH_TURN': ['up:MH_THRUST', 0.2], 'bowup:Idle>up:MH_TURN': ['up:Hit_Light', 0.4], 'bowup:MH_SPIN>up:MH_HV': ['up:Sword_Block', 0], 'bowup:MH_SPIN>up:MH_JUMP_START': ['up:MH_RUN', 0], 'bowup:MH_SPIN>up:Sword_Idle': ['up:Sword_Block', 0], 'bowup:MH_RUN>up:MH_HV': ['up:Sword_Idle', 0], 'bowup:Sword_Block>up:1H_Melee_Attack_Slice_Diagonal': ['up:Idle', 0], 'bowup:Sword_Block>up:MH_JUMP_START': ['up:Sword_Block', 0], 'bowup:Idle>up:MH_A2': ['up:Hit_Light', 0.4], 'bowup:MH_WALK>up:MH_A2': ['up:MH_A1', 0.2], 'bowup:MH_WALK>up:MH_TURN': ['up:MH_THRUST', 0.2], 'bowup:MH_RUN>up:MH_A2': ['up:MH_THRUST', 0.2], 'bowup:MH_RUN>up:MH_REAP': ['up:Sword_Idle', 0], 'bowup:MH_RUN>up:MH_TURN': ['up:MH_THRUST', 0.2], 'bowup:MH_RUN>up:MH_JUMP_START': ['up:Hit_Light', 0.4], 'bowup:MH_JUMP>up:1H_Melee_Attack_Chop': ['up:Sword_Block', 0], 'bowup:MH_JUMP>up:1H_Melee_Attack_Slice_Horizontal': ['up:MH_HV', 0.4], 'bowup:MH_JUMP>up:1H_Melee_Attack_Stab': ['up:MH_HV', 0.4], 'bowup:MH_JUMP>up:Dodge_Backward': ['up:Idle', 0], 'bowup:MH_JUMP>up:Dodge_Left': ['up:Idle', 0], 'bowup:MH_JUMP>up:Hit_Heavy': ['up:Sword_Idle', 0], 'bowup:MH_JUMP>up:Hit_Light': ['up:MH_RUN', 0], 'bowup:MH_JUMP>up:MH_A1': ['up:MH_HV', 0.4], 'bowup:MH_JUMP>up:MH_A3': ['up:Hit_Light', 0.4], 'bowup:MH_JUMP>up:MH_HV': ['up:MH_A1', 0.2], 'bowup:MH_JUMP>up:MH_JUDGE': ['up:MH_HV', 0.4], 'bowup:MH_JUMP>up:MH_REAP': ['up:Idle', 0], 'bowup:MH_JUMP>up:MH_SPIN': ['up:MH_HV', 0.4], 'bowup:MH_JUMP>up:MH_THRUST': ['up:Sword_Block', 0], 'bowup:MH_JUMP>up:MH_TURN': ['up:Hit_Light', 0.4], 'bowup:MH_JUMP>up:MH_WALK': ['up:MH_SPIN', 0.4], 'bowup:MH_JUMP>up:Running_Strafe_Left': ['up:MH_HV', 0.4], 'bowup:MH_JUMP>up:Running_Strafe_Right': ['up:MH_RUN', 0], 'bowup:MH_JUMP>up:Spellcast_Shoot': ['up:MH_HV', 0.4], 'bowup:MH_JUMP>up:Sword_BlockHit': ['up:Sword_Idle', 0], 'bowup:MH_JUMP>up:Sword_Idle': ['up:MH_TURN', 0.2], 'bowup:MH_A1>up:1H_Melee_Attack_Slice_Diagonal': ['up:Sword_Block', 0], 'bowup:MH_A3>up:1H_Melee_Attack_Slice_Diagonal': ['up:MH_TURN', 0.2], 'bowup:MH_A2>up:1H_Melee_Attack_Slice_Diagonal': ['up:MH_SPIN', 0.4], 'bowup:MH_A2>up:MH_SPIN': ['up:MH_TURN', 0.2], 'bowup:Running_Strafe_Right>up:1H_Melee_Attack_Slice_Diagonal': ['up:Sword_Idle', 0], 'bowup:Running_Strafe_Left>up:1H_Melee_Attack_Slice_Diagonal': ['up:Sword_Block', 0], 'bowup:Walking_Backwards>up:1H_Melee_Attack_Slice_Diagonal': ['up:Hit_Light', 0.4], 'bowup:Idle>up:1H_Melee_Attack_Slice_Diagonal': ['up:MH_A1', 0.2], 'bowup:MH_SPIN>up:1H_Melee_Attack_Slice_Diagonal': ['up:MH_THRUST', 0.2], 'bowup:Sword_Idle>up:Cheer': ['up:Sword_Idle', 0], 'bowup:Sword_Idle>up:MH_JUMP_START': ['up:Sword_Block', 0], 'bowup:MH_RUN>up:1H_Melee_Attack_Slice_Diagonal': ['up:MH_RUN', 0], 'bowup:Dodge_Forward>up:1H_Melee_Attack_Slice_Diagonal': ['up:MH_RUN', 0], 'bowup:Dodge_Forward>up:MH_JUMP_START': ['up:MH_THRUST', 0.2], 'bowup:MH_JUMP>up:1H_Melee_Attack_Slice_Diagonal': ['up:Sword_Block', 0], 'bowup:MH_HV>up:1H_Melee_Attack_Slice_Diagonal': ['up:Sword_Block', 0] , 'bowdraw>up:MH_JUMP': ['up:MH_A1', 0.85], 'bowup:MH_JUMP>up:MH_RUN': ['up:Sword_Idle', 0], 'bowup:MH_A2>up:Sword_Idle': ['up:Sword_Idle', 0], 'bowup:MH_RUN>up:MH_JUMP': ['up:MH_A1', 0.85] }
+export function playback(T, clip, bones, objects, palms, slant = null) {
+  slant = slantOf(slant)
   const arms = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((k) => bones[s + k]))
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
-  const { data, width, ranges, hold } = clip
+  const { data, width, ranges, hold, stow } = clip
   const Q = () => new T.Quaternion(), V = () => new T.Vector3(), M = () => new T.Matrix4(), one = V().set(1, 1, 1)
   // 換動作時的交接：記住舊姿勢和目標差多少、差距正在以多快變化，讓差距平順歸零（慣性式），手不會停一下再走
   const shown = arms.map(Q), last = arms.map(Q), gap = arms.map(() => new T.Vector3()), drift = arms.map(() => new T.Vector3()), r = Q(), q1 = Q(), q2 = Q(), inv = M(), mat = M(), axis = V()
@@ -68,6 +72,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
   const fling = pair ? pivotArc(T, data, width, ranges.sling) : null
+  const reachBack = touch && ranges.draw ? drawArc(T, data, width, ranges.draw, hold.draw, slackOf(clip)) : null
   let entering = false, homing = false, spent = 0, pause = 0, rush = 0, before = 0, join = 1, open = 0, ready = false, now = '', under = '', underU = 0
   const side = { x: 0, v: 0 }, shoulder = { x: 0, v: 0 }
   // 有加速度的推進：起步慢、停得柔，中途反向也不會折返
@@ -156,12 +161,12 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     mat.premultiply(inv.copy(holder(on).matrixWorld).invert()).decompose(g.fromP, g.fromQ, V())
     g.fromOn = on
   }
-  // 握柄在這隻手裡斜了幾成（0＝與指根平行，1＝斜到 slant 度）。雙手劍的左手也量同一把劍
+  // 握柄在這隻手裡斜了幾成（0＝與指根平行，1、2＝斜到 slant 的第一、第二個角度）。雙手劍的左手也量同一把劍
   function lean(side) {
     const g = gear.find((g) => g.on === side) || (gear.length === 1 && gear[0].on ? gear[0] : null)
     if (!g || !slant) return 0
     axis.set(0, 0, 1).transformDirection(g.o.matrixWorld).transformDirection(inv.copy(hands[side].matrixWorld).invert())
-    return Math.max(0, Math.min(1.1, (Math.atan2(axis.y, axis.z) * 180) / Math.PI / slant))
+    return leanOf(slant, (Math.atan2(axis.y, axis.z) * 180) / Math.PI)
   }
   const bend = stance(T, clip, bones)
   function body(p, n, action, dt, hero) {
@@ -172,6 +177,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     posture()
     return true
   }
+  const vel = V(), spare_ = V()
   const vec = (q, v) => { if (q.w < 0) q.set(-q.x, -q.y, -q.z, -q.w); const w = Math.sqrt(Math.max(0, 1 - q.w * q.w)), k = w < 1e-6 ? 2 : (2 * Math.acos(Math.min(1, q.w))) / w; return v.set(q.x * k, q.y * k, q.z * k) }
   const turnBy = (v, q) => { const a = v.length(); return a < 1e-7 ? q.set(0, 0, 0, 1) : q.setFromAxisAngle(axis.copy(v).multiplyScalar(1 / a), a) }
   const at = (key, u, o, q) => { const [s, c] = ranges[key], x = c * Math.max(0, Math.min(1, u)), i = Math.min(c - 1, Math.floor(x)); return q.fromArray(data, (s + i) * width + o).normalize().slerp(r.fromArray(data, (s + i + 1) * width + o).normalize(), x - i) }
@@ -182,7 +188,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (under) q.slerp(at(under, underU, 4 * j, q2), j < 4 ? T.MathUtils.smoothstep(underU, 0, 0.95) : T.MathUtils.smoothstep(underU, 0, 0.7))
     return q
   }
-  // 切換動作時，先試走幾條路（雙手劍、劍盾、弓、法杖）：直接過去，或經過一個安全的姿勢。各關節走最短弧時，劍可能反而繞一大圈或穿過身體，
+  // 切換動作時，先試走幾條路（雙手劍、雙刀）：直接過去，或經過一個安全的姿勢。各關節走最短弧時，劍可能反而繞一大圈或穿過身體，
   // 所以實際算出劍在途中的位置，挑不碰頭、軀幹、手臂，而且劍轉得最少的那條
   const WAYS = [null, ['up:Idle', 0.18], ['up:Sword_Idle', 0.1], ['up:MH_A2', 0.5], ['up:Sword_Block', 0], ['up:MH_HV', 0.12], ['pivot', 0.12], ['pivot', 0.3], ['up:MH_A1', 0.1], ['up:MH_TURN', 0.1], ['up:Hit_Light', 0]]
   // 劍的輪廓：沿劍軸的位置、半寬、厚度（柄尾、柄、護手、劍身）
@@ -204,7 +210,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
       solid = (f) => [[mix(0, f), mix(1, f), 0.125], [mix(1, f), mix(2, f), 0.12], [mix(3, f), mix(4, f), twin ? 0.31 : 0.235], ...limbs(f)]
     }
     arms.forEach((_, j) => at(key, Math.min(1, u), 4 * j, b[j]))
-    // 劍盾、弓、法杖：每一件拿在手上的武器各自跟著自己的手，途中從現在的握法轉到新動作的握法
+    // 雙刀：每一把各自跟著自己的手，途中從現在的握法轉到新動作的握法
     const row = data.subarray(ranges[key][0] * width), carried = pair ? [] : gear.flatMap((g, i) => (g.side && g.on === g.side && hold[key][i] ? [{ o: g.side === 'L' ? 0 : 1, pts: SHAPE[clip.gear[i]] || [], p: g.p.clone(), q: g.q.clone(), p1: V().fromArray(row, 34 + 7 * i), q1: Q().fromArray(row, 37 + 7 * i).normalize() }] : []))
     if (!pair && !carried.length) return null
     const held = carried.length ? [...new Set(carried.map((c) => c.o))] : [1]
@@ -346,44 +352,48 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (join > 0) shift(arms.slice(0, 4), by.multiplyScalar(join * join * (3 - 2 * join)), -1)
     if (join === 1) closeGrip() // 手腕有上限，挪完再把兩掌貼回同一根柄
   }
-  let was = 1 / 60, way = null, chase = false, done = 0, bridge = 0
+  let before_ = 0, was = 1 / 60, detour = null, way = null, chase = false, done = 0, bridge = 0
   const play = (p, n, action, dt) => {
     if (pair && !ready) turn(p, n, action, dt)
     ready = false
     const span = action?.getClip().duration || 1
-    let [key, u, move] = pair ? now : pick(ranges, p, n, action?.time || 0, span), id = key || (p ? 'up' : 'dn') + n
-    const vel = new T.Vector3()
+    let [key, u, move] = pair ? now : pick(ranges, p, n, action?.time || 0, span)
+    if (reachBack && key === 'draw') u = reachBack(u)
+    const id = key || (p ? 'up' : 'dn') + n
     if (old !== id) {
       if (!first) {
         age = 0
         fade = calm(id) && (touch ? old !== 'draw' : calm(old)) ? SETTLE : pair && p === 1 && !swing(id) ? HEAVY : FADE
-        if (key === 'draw') fade = FADE
-        else if (touch && id === 'up:MH_A1') fade = 0.15 // 起手離命中還有 0.19 秒，多給一點時間，跑步中出招手不會甩過去
+        if (key === 'draw') fade = touch ? 0.16 : FADE
+        else if (touch && !calm(id)) fade = /A1$|Slice/.test(id) ? 0.15 : /HV|JUMP|JUDGE/.test(id) ? 0.29 : /A[23]$|Block/.test(id) ? 0.25 : 0.225 // 第一刀、橫斜斬離命中不到 0.19 秒，其餘 0.21 秒以上：多給一點時間，切進來時手不會甩過去
         // 兩手都握著的交接：從上一格實際的姿勢直接追向正在動的目標，不會選到相反的轉向；刀刃接觸前追完
         chase = pair && !(homing && calm(old)) && !under && !!key && key !== 'draw' && old !== 'draw' && !/^(alt|lift|sling)/.test(key) && (spent > 0 || !/^(alt|lift)/.test(old)) && (spent > 0 || spot.edge === 'pivot' || old === 'sling' || close.every((v) => v > 0.99))
         rush = chase && !spent && id === 'up:MH_A1' && /^(up:MH_RUN|pivot|sling)$/.test(old) && before >= 0.75 ? before : 0
         bridge = chase && old === 'up:Sword_Idle' && id === 'pivot' ? 1 : 0
         way = null
+        detour = touch && (VIA[clip.gear[0] + old + '>' + id] || VIA[clip.gear[0] + '>' + id])
         if (chase) {
           fade = rush ? 0.187 : spent && id === 'up:MH_A1' ? Math.max(0.05, 0.183 - spent) : spent && swing(id) ? T.MathUtils.clamp(budget(id) - spent, 0.06, 0.22) : spent ? (/Dodge/.test(id) ? 0.11 : 0.24) : catchUp(old, id)      // 翻滾要趕在身體捲起來之前收好
           done = 0
           if (id === 'pivot' && !homing && !bridge && calm(old)) fade = 0.16
           if (!rush && !bridge && !homing) way = survey(key, u + (id === 'pivot' ? 0.1 : calm(id) ? 0 : (((action?.timeScale ?? 1) * fade) / span)), fade)
         }
+        else if (touch && swing(old || '') && calm(id)) fade = 0.26 // 收招回架勢、起步：手從箭袋或揮到底的位置回來，不急
         else if (touch && /Dodge/.test(old) && calm(id)) fade = 0.3 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
         // 雙刀：起手到命中有餘裕的招式多給一點時間，手才不會在兩三格內翻過去。三連擊不變
         if (twin && p === 1 && old !== 'draw') fade = Math.max(fade, /JUMP$/.test(id) ? 0.26 : /JUDGE|REAP|SPIN|THRUST/.test(id) ? 0.19 : /HV/.test(id) ? 0.18 : /1H_|KICK|TURN/.test(id) ? 0.15 : /:(Hit|Dodge|Sword_Block)/.test(id) ? 0.13 : 0)
-        // 劍盾、弓、法杖、雙刀：直接過去最好就照舊（慣性式）；會掃到頭、軀幹或另一隻手臂時才繞路，並多給一點時間
-        if ((touch || (twin && !/^up:(MH_A\d|Sword_Block|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id))) && /^up:/.test(key) && /^up:/.test(old)) {
+        // 雙刀：直接過去最好就照舊（慣性式）；會掃到頭、軀幹或另一隻手臂時才繞路，並多給一點時間。劍盾、弓、法杖另有 VIA 與 weapon_hold.mjs 的讓開
+        if (twin && !/^up:(MH_A\d|Sword_Block|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id) && /^up:/.test(key) && /^up:/.test(old)) {
           const span2 = Math.max(fade, swing(id) ? 0.14 : 0.18), plan = survey(key, u + (calm(id) ? 0 : ((action?.timeScale ?? 1) * span2) / span), span2)
           if (plan?.mid) { way = plan; fade = span2 }
         }
+        touch?.handover(shown, last)
         const du = move ?? (id === 'draw' ? 0 : ((action?.timeScale ?? 1) * dt) / span)
         arms.forEach((bone, j) => {
           vec(q1.copy(shown[j]).multiply(aim(key, u - du, j, Q()).invert()), gap[j])
           vec(q1.copy(last[j]).multiply(aim(key, u - 2 * du, j, Q()).invert()), vel)
-          drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, 22)
+          drift[j].copy(gap[j]).sub(vel).multiplyScalar(1 / Math.max(0.001, was)).clampLength(0, touch ? 9 : 22)
         })
         for (const g of gear) { g.fromP.copy(g.p); g.fromQ.copy(g.q); g.fromOn = g.on }
         start[0] = close[0]; start[1] = close[1]
@@ -392,6 +402,7 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     }
     was = dt
     age += dt
+    if (touch?.instant) age = fade // 只有 pose/tuck.mjs 用
     const t = Math.min(1, age / fade), k = first ? 1 : T.MathUtils.smoothstep(age, 0, fade)
     const lead = spent && way ? 0.6 : key === 'pivot' || key === 'up:MH_A1' ? (way && fade < 0.16 ? 0.85 : 0.48) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
     let part = chase && t < 1 ? (reach - done) / (1 - done) : 1
@@ -429,7 +440,10 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
           q.multiply(q2)
         }
       } else if (chase) { if (t < 1) q.slerpQuaternions(last[j], r.copy(q), part) }
-      else if (k < 1) q.premultiply(turnBy(vel.copy(gap[j]).multiplyScalar(keep).addScaledVector(drift[j], run), q1))
+      else if (k < 1) {
+        if (detour) q.slerp(at(detour[0], detour[1], 4 * j, q2), Math.sin(Math.PI * t) ** 2)
+        q.premultiply(turnBy(vel.copy(gap[j]).multiplyScalar(keep).addScaledVector(drift[j], run), q1))
+      }
       if (wrist && key && j % 4 === 3) wrist(q, j === 3 ? 1 : -1)
       if (fresh) last[j].copy(q)
       bone.quaternion.copy(q)
@@ -455,6 +469,9 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
     if (pair) spare(dt, fresh)
     if (twin && LEGS.length && !fresh) spread(p === 1 && /^up:/.test(id) && !/^up:(MH_A\d|Sword_Block|Sword_BlockHit|Sword_Idle|Idle|MH_WALK|MH_RUN)$/.test(id), dt)
     chest.updateWorldMatrix(true, true)
+    const loose = p <= 0 ? 1 : key === 'draw' ? 1 - T.MathUtils.smoothstep(u, 0.28, 0.366) : 0
+    // 邊跑邊拔收：還沒握住的盾照跑步的背法（離身遠一點），不然會被往後踢的腳跟踢到
+    const packed = touch && key === 'draw' && ranges['dn:' + n], at0 = packed && (packed[0] + Math.floor(packed[1] * Math.min(1, (action?.time || 0) / span))) * width
     gear.forEach((g, i) => {
       const h = key ? hold[key][i] : p && g.side ? [0, g.side] : null
       const on = h && row >= h[0] ? h[1] : ''
@@ -468,17 +485,39 @@ export function playback(T, clip, bones, objects, palms, slant = 0) {
         f = keep
       }
       g.on = on
-      if (k < 1 && !touch?.jump(g)) { rebase(g, on); g.p.lerpVectors(g.fromP, g.p.clone(), k); g.q.slerpQuaternions(g.fromQ, g.q.clone(), k) }
+      if (touch && key === 'draw') {
+        vel.set(0, 0, 0); if (packed) vel.fromArray(data, at0 + 34 + 7 * i).sub(axis.fromArray(data, ranges.draw[0] * width + 34 + 7 * i))
+        g.out ??= V(); g.out.lerp(vel, age <= dt ? 1 : Math.min(1, dt * 12))
+        if (!on) g.p.addScaledVector(g.out, loose)
+      }
+      if (k < 1 && !touch?.jump(g, id)) { rebase(g, on); g.p.lerp(g.fromP, 1 - k); g.q.slerp(g.fromQ, 1 - k) }
+    })
+    const lift = touch?.rack(loose, p <= 0, dt, n === 'MH_RUN')
+    gear.forEach((g) => {
+      const on = g.on
       mat.compose(g.p, g.q, one)
+      if (lift && !on) mat.premultiply(lift)
       if (on) mat.premultiply(holder(on).matrixWorld).premultiply(inv.copy(chest.matrixWorld).invert())
-      mat.decompose(g.o.position, g.o.quaternion, V())
+      if (touch && g.was && !on && !fresh) { g.seat = 1; g.seatP = g.o.position.clone(); g.seatQ = g.o.quaternion.clone() } // 收回時剛放手：從手上實際的位置滑到背上，不跳
+      g.was = on
+      mat.decompose(g.o.position, g.o.quaternion, spare_)
+      if (g.seat) {
+        if (g.seatP) { g.seatP.sub(g.o.position); g.dP = g.seatP; g.dQ = g.seatQ.multiply(q1.copy(g.o.quaternion).invert()); g.seatP = null }
+        g.seat = on ? 0 : Math.max(0, g.seat - dt / 0.2); const w = g.seat * g.seat * (3 - 2 * g.seat)
+        g.o.position.addScaledVector(g.dP, w); g.o.quaternion.premultiply(q1.identity().slerp(g.dQ, w))
+      }
       g.o.updateMatrixWorld(true)
     })
-    if (touch?.apply(key, row, dt, close, u, k >= 1)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
+    const away = p < before_
+    before_ = p
+    if (touch?.apply(key, row, dt, close, u, k, away)) arms.forEach((bone, j) => shown[j].copy(bone.quaternion))
     for (let j = 0; j < 2; j++) palms[j](close[j], lean('LR'[j]))      // 手指照握柄的斜度握緊
     return key
   }
   play.body = body
+  play.touch = touch
+  play.busy = () => age < fade || !!before_ && before_ < 1
+  play.reset = () => { first = true; old = null; age = FADE; fade = FADE; for (const g of gear) g.seat = 0; touch?.reset() }
   return play
 }
 // 在兩個握好的關鍵格之間，各關節分開球面插值，掌心不會沿同一路徑。
@@ -551,6 +590,34 @@ function wristLimit(T) {
     neutral.copy(axis).multiplyScalar(Math.cos(d)).addScaledVector(t, -Math.sin(d))
     y.copy(neutral).multiplyScalar(Math.cos(e)).addScaledVector(palm, Math.sin(e))
     q.setFromRotationMatrix(basis.makeBasis(x.crossVectors(y, thumb), y, thumb))
+  }
+}
+
+// 拔收：伸手去抓、抓到之後揮出來，各自依兩隻手（相對胸口）實際轉過的角度平均分配時間。抓握那一刻不變，
+// 不然手會在頭幾格就轉完大半（每格四十多度），後面又慢下來
+const slackOf = (clip) => (clip.gear[0] === 'staff' ? 0.04 : 0.01)
+// 拔出進度到多少才握住武器（之前武器都還在背上）。換手的姿勢用它當起訖點，見 weapon_swap.mjs 的 look()
+export function grabAt(clip) {
+  const [, count] = clip.ranges.draw, grab = clip.hold.draw.find(Boolean)[0]
+  return grab / count + (clip.gear.length > 1 && clip.gear[0] !== 'right' || clip.gear[0] === 'staff' ? slackOf(clip) : 0)
+}
+// 換手只有平常拔收三分之一的時間。雙手劍、雙刀的路線原本是照平常的速度排的，照兩手轉過的角度重新平均，才不會有一格甩過大半圈。
+// 劍盾、弓、法杖在播放器裡已經平均過；單手劍走戰鬥程式自己的路線
+export function drawPace(T, clip) {
+  if (!clip.hand || !/^(gs|tw)$/.test(clip.gear[0] === 'right' ? 'tw' : clip.ranges.pivot ? 'gs' : '')) return (u) => u
+  return drawArc(T, clip.data, clip.width, clip.ranges.draw, clip.hold.draw, 0)
+}
+function drawArc(T, data, width, [start, count], hold, slack) {
+  const grab = Math.min(count - 1, Math.max(1, hold.find(Boolean)?.[0] || Math.round(count / 3))), length = [0], q = new T.Quaternion()
+  const hand = (i, j) => { const h = new T.Quaternion(); for (let k = 0; k < 4; k++) h.multiply(q.fromArray(data, (start + i) * width + 4 * (j + k)).normalize()); return h }
+  const late = grab + slack * count // 法杖伸到背後的路最長，多給一格（1/60 秒）才摸到握柄
+  let was = [hand(0, 0), hand(0, 4)]
+  for (let i = 1; i <= count; i++) { const now = [hand(i, 0), hand(i, 4)]; length.push(length[i - 1] + 0.06 + Math.max(now[0].angleTo(was[0]), now[1].angleTo(was[1]))); was = now }
+  return (u) => {
+    const x = Math.max(0, Math.min(1, u)) * count, near = x < late, [a, b] = near ? [0, grab] : [grab, count], d = length[a] + (near ? x / late : (x - late) / (count - late)) * (length[b] - length[a])
+    let i = a + 1
+    while (i < b && length[i] < d) i++
+    return (i - 1 + (d - length[i - 1]) / (length[i] - length[i - 1])) / count
   }
 }
 
