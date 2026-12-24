@@ -19,8 +19,9 @@ def main():
     C = mats('Spine2'); CR = R.from_matrix(C[:, :3, :3])
     if '--lift' in sys.argv:      # 上身抬起：胸口俯仰拉到 want，脊椎兩節平分，脖子與頭反向補回
         size = max(x + y + 1 for x, y in t['ranges'].values()) * 55; b0, bn = t['body'][key]; T = raw[size + b0 * BW:size + (b0 + bn + 1) * BW].reshape(-1, BW); z = CR.apply([0, 0, 1.]); el = D(np.arcsin(z[:, 1])); s = np.clip(np.arange(N) / 5., 0, 1) * np.clip((n - np.arange(N)) / 4., 0, 1); s = s * s * (3 - 2 * s); add = np.maximum(0, float(O('want', -12)) - el) * s; ax = nz(np.cross(z, [0, 1., 0])); add = np.convolve(np.pad(add, 1, 'edge'), [.25, .5, .25], 'valid')
-        for bone, f in (('Spine', .5), ('Spine1', .5), ('Neck', -.35), ('Head', -.35)):
-            j = ('Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head').index(bone); W = R.from_matrix(mats(bone)[:, :3, :3]); q = R.from_quat(T[:, 3 + 4 * j:7 + 4 * j] / 16000.) * (W.inv() * R.from_rotvec(ax * np.radians(add * f)[:, None]) * W); q = q.as_quat(); q *= np.sign(q[:, 3:]); T[:, 3 + 4 * j:7 + 4 * j] = np.round(q * 16000)
+        hz = R.from_matrix(mats('Head')[:, :3, :3]).apply([0, 0, 1.]); he = D(np.arcsin(hz[:, 1])); look = np.clip(float(O('look', -4)) - (he + add), -18, 26) * s; look = np.convolve(np.pad(look, 1, 'edge'), [.25, .5, .25], 'valid'); hx = nz(np.cross(hz, [0, 1., 0])); print(name, '頭仰角', np.round(he).astype(int).tolist(), '→', np.round(he + add + look).astype(int).tolist())
+        for bone, f in (('Spine', .5), ('Spine1', .5), ('Neck', .5), ('Head', .5)):
+            j = ('Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head').index(bone); W = R.from_matrix(mats(bone)[:, :3, :3]); q = R.from_quat(T[:, 3 + 4 * j:7 + 4 * j] / 16000.) * (W.inv() * R.from_rotvec((ax * add[:, None] if 'Spine' in bone else hx * look[:, None]) * f * np.pi / 180) * W); q = q.as_quat(); q *= np.sign(q[:, 3:]); T[:, 3 + 4 * j:7 + 4 * j] = np.round(q * 16000)
         print(name, '上身抬起', np.round(add).astype(int).tolist()); save(); return
     # 原生參考：揮劍＋弓片段合在一起的範圍；手臂底姿
     B = json.load(open(f'{ref}/bow_{sex}.json')); nat = json.load(open(f'{ref}/native_{sex}.json')); BO = ('H_Draw_and_Shoot_from_Back_1', 'H_Draw_and_Shoot_from_Back_2', 'H_Walk_Forward_with_Bow_Aimed'); bones = json.load(open(HERE / 'bones.json')); AIM = B[BO[2]]['rows'][0]; REACH = B[BO[0]]['rows']; sides = []
@@ -31,8 +32,8 @@ def main():
         sides.append(Side(sex, k, bones[sex + ('L' if k > 0 else '')], {b: R.from_quat(bones['rest_' + sex + h][b]) for b in PARTS[1:]}, dict(range=g, elbow=nat['elbow'], list=nat['list'] + [x for c in BO for x in B[c]['L' if k > 0 else 'R']])))
     q4 = lambda r, o: R.from_quat(np.array(r, float)[o:o + 16].reshape(4, 4)); old = rows[:, :32] / 16000.; ready = t['ranges']['up:Sword_Idle'][0]; idle = raw[ready * 55:ready * 55 + 32] / 16000.
     def track(o, ks): kr = [x for x, _ in ks]; return [Slerp(kr, R.concatenate([q4(p, o)[j] for _, p in ks]))(np.arange(N)) for j in range(4)]
-    still = key.endswith('Sword_Idle'); gi = min(21, n)
-    base = None if still else [track(0, [(0, idle), (hit - 4, AIM), (hit + 5, AIM), (n, idle)]), track(16, [(0, old[0]), (hit - 4, AIM), (hit, AIM), (hit + 5, REACH[22]), (hit + 9, REACH[76]), (21, REACH[72]), (n, REACH[80])])]
+    still = key.endswith('Sword_Idle'); gi = min(int(O('grab', 18)), n)
+    base = None if still else [track(0, [(0, idle), (hit - 4, AIM), (hit + 5, AIM), (n, idle)]), track(16, [(0, old[0]), (hit - 4, AIM), (hit, AIM), (hit + 4, REACH[22]), (gi - 1, REACH[60]), (gi, REACH[66]), (n, REACH[80])])]
     # 待機：搭著箭的低姿準備，底是取箭放箭_1 的第 2.7～3.6 秒；整段同一個姿勢，呼吸由身體帶
     if still: gf = int(O('pose', 180)); base = [track(o, [(0, REACH[gf]), (n, REACH[gf])]) for o in (0, 16)]
     G = t['grip'][0]; Gq, Gp = R.from_quat(G[3:]), np.array(G[:3]); r = np.arange(N); ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1)); up = ease(r / (hit - 3.)); down = ease((r - hit - 4) / (n - hit - 4.)); fwd = np.array([0, 0, 1.])
@@ -40,9 +41,9 @@ def main():
     aim = nz(z0[:1] * (1 - up)[:, None] + fwd * up[:, None]); aim = nz(aim * (1 - down)[:, None] + bi.apply(fwd) * down[:, None]); cant = np.radians(-30 - 25 * (1 - up) - 25 * down); uw = np.stack((np.sin(cant), np.cos(cant), 0 * cant), 1)
     draw = .28 + (0 if still else 1) * (.47 - .28) * ease(r / (hit - 2.)); nock = r <= (n if still else hit - 1); grab = rows[gi, 48:55] / 16000.; H21 = S0[1][4][gi]; P21 = S0[1][3][gi] + H21.apply(HOOK); bz = rows[gi, 41:48] / 16000.; bax = R.from_quat(bz[3:]).apply(Y); bax = bax * np.sign(bax[1]) if abs(bax[1]) > .2 else bax
     # 取箭：握住的那一列手要在箭上（位置照原本），之後沿箭袋軸往上抽
-    pull = np.clip((r - 21) / 3., 0, 1); HP = P21 + bax * (.16 * pull)[:, None]; wG = np.where(r >= 21, 1., np.clip((r - 18) / 4., 0, .5)); headm = np.linalg.inv(C) @ mats('Head'); hc = [(headm @ np.array([0, y, .01, 1]))[:, :3] for y in (.13, .3)]; legs = [[(np.linalg.inv(C) @ mats(y))[:, :3, 3] for y in z] for z in (('LeftUpLeg', 'LeftLeg'), ('RightUpLeg', 'RightLeg'), ('LeftLeg', 'LeftFoot'))]; bag = (bz[:3] - .28 * bax, .56 * bax)
+    pull = np.clip((r - gi) / 5., 0, 1); st0 = np.array(t['grip'][2]); tl = R.from_quat(st0[3:]).apply([0, 0, 1.]); HP = st0[:3] - tl * (.34 * pull)[:, None]; wG = np.where(r >= gi, 1., np.clip((r - gi + 3) / 4., 0, .5)); headm = np.linalg.inv(C) @ mats('Head'); hc = [(headm @ np.array([0, y, .01, 1]))[:, :3] for y in (.13, .3)]; legs = [[(np.linalg.inv(C) @ mats(y))[:, :3, 3] for y in z] for z in (('LeftUpLeg', 'LeftLeg'), ('RightUpLeg', 'RightLeg'), ('LeftLeg', 'LeftFoot'))]; bag = (bz[:3] - .28 * bax, .56 * bax)
     if still: aim = np.repeat(nz(np.array([[0, float(O('dip', -.35)), 1.]])), N, 0); wG = wG * 0; cant = np.full(N, np.radians(-50)); uw = np.stack((np.sin(cant), np.cos(cant), 0 * cant), 1)
-    KN = np.unique(np.r_[0:n + 1:2, 1, hit - 1, 21, n]); K = len(KN); U = np.radians(12)
+    KN = np.unique(np.r_[0:n + 1:2, 1, hit - 1, gi, n]); K = len(KN); U = np.radians(12)
     def seg(p, a0, d, rad): s = np.clip(((p - a0) * d).sum(-1) / (d * d).sum(-1), 0, 1); return np.maximum(0, rad - np.linalg.norm(p - a0 - d * s[..., None], axis=-1))
     if still: K = 1
     def build(x): v = np.repeat(x.reshape(1, 24) * U, N, 0) if still else CubicSpline(KN, x.reshape(K, 24) * U, bc_type='natural')(r); return [[base[s][j] * R.from_rotvec(v[:, 12 * s + 3 * j:12 * s + 3 * j + 3]) for j in range(4)] for s in (0, 1)], v
@@ -68,13 +69,20 @@ def main():
         if say: return Q, m, A, D(np.arccos(np.clip(dot(A, aim), -1, 1))), np.linalg.norm(hk - tail, axis=1) * 100, np.linalg.norm(hk - HP, axis=1) * 100, col, bo
         return np.concatenate([np.ravel(z) for z in o])
     s = least_squares(res, np.zeros(K * 24), method='trf', x_scale=1., max_nfev=int(O('nfev', 25)), jac_sparsity=None); Q, m, A, da, hd_, gd, col, bo = res(s.x, True)
-    print(name, key, '成本', round(s.cost, 1)); print(' 箭向差', np.round(da).astype(int).tolist()); print(' 勾弦差cm', np.round(hd_[nock], 1).tolist(), ' 取箭差cm', np.round(gd[21:], 1).tolist(), ' 碰', np.round(col * 100, 1).tolist())
+    print(name, key, '成本', round(s.cost, 1)); print(' 箭向差', np.round(da).astype(int).tolist()); print(' 勾弦差cm', np.round(hd_[nock], 1).tolist(), ' 取箭差cm', np.round(gd[gi:], 1).tolist(), ' 碰', np.round(col * 100, 1).tolist())
     for q, y in zip('左右', m): S = sides[q == '右']; print(' ', q, '腕總角', np.round(y['tot']).astype(int).tolist(), '\n    上臂扭', np.round(y['tw']).astype(int).tolist(), '\n    肘彎', np.round(y['b']).astype(int).tolist(), '\n    肘向差', np.round(S.off(y)).astype(int).tolist())
     if '--dry' in sys.argv: return
     for sd, o in ((0, 0), (1, 16)):
         q = np.stack([x.as_quat() for x in Q[sd]], 1); q *= np.where((q * old[:, o:o + 16].reshape(-1, 4, 4)).sum(-1, keepdims=True) < 0, -1, 1); rows[:, o:o + 16] = np.round(q.reshape(N, 16) * 16000)
     if still: save(); return
-    # 取箭那一列：箭從箭袋裡原位接手（之後固定在手上，照原本握法慢慢轉過去）
-    H = R.concatenate([m[1]['H'][21]]); st = t['grip'][2]; p1 = H.inv().apply(np.array(st[:3]) - m[1]['W'][21]); q1 = H.inv() * R.from_quat(st[3:]); pe, qe = rows[n, 48:51] / 16000., R.from_quat(rows[n, 51:55] / 16000.)
-    print(' 箭在手上：原位接手與原握法差', np.round((p1 - pe) * 100, 1).tolist(), 'cm', round(float(D((q1.inv() * qe).magnitude())[0]) if np.ndim((q1.inv() * qe).magnitude()) else float(D((q1.inv() * qe).magnitude()))), '度'); save()
+    # 箭：放箭後從弦上沿射向飛出去；取箭那一列起就在右手上，先順著箭袋方向抽出來，再慢慢轉成拿著走的角度
+    H, Wr = m[1]['H'], m[1]['W']; tailW = np.einsum('nij,nj->ni', C[:, :3, :3], Wr + H.apply(HOOK)) + C[:, :3, 3]; T0, A0 = tailW[hit - 1], A[hit - 1]; fly = t['show'][key][0][1]
+    lay = lambda i, p_, q_: rows.__setitem__((i, slice(48, 55)), np.round(np.r_[p_, q_.as_quat() * (np.sign((q_.as_quat() * rows[i, 51:55]).sum()) or 1)] * 16000))
+    for i in range(hit, fly + 1): z = nz(A0); xq = R.align_vectors([z], [[0, 0, 1.]])[0]; lay(i, CR[i].inv().apply(T0 + z * (.4 + .46 * (i - hit)) - C[i, :3, 3]), CR[i].inv() * xq)
+    q_out = R.from_quat(st0[3:]); goal = R.from_quat(rows[n, 51:55] / 16000.)
+    for i in range(gi, n + 1): w_ = float(ease((i - gi - 2) / (n - gi + 0.))); q0_ = H[i].inv() * q_out; lay(i, HOOK, Slerp([0, 1], R.concatenate([q0_, goal]))(w_))
+    for i in range(fly + 1, gi): rows[i, 48:55] = np.round(st0 * 16000)
+    print(' 飛箭起點高', np.round(T0[1], 2), '射向仰角', round(float(D(np.arcsin(A0[1]))), 1)); save(); text2 = TR.read_text(); at2 = text2.index(f'"{name}":'); head, body_ = text2[:at2], text2[at2:]
+    for f_, new in (('hold', [t['hold'][key][0], None, [gi, 'R']]), ('show', [t['show'][key][0], [gi, n]])): k0 = body_.index(f'"{f_}":'); k1 = body_.index(f'"{key}":', k0) + len(key) + 3; _, e_ = json.JSONDecoder().raw_decode(body_[k1:]); body_ = body_[:k1] + json.dumps(new, separators=(',', ':')) + body_[k1 + e_:]
+    TR.write_text(head + body_)
 if __name__ == '__main__': main()
