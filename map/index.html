@@ -972,6 +972,26 @@ let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
 const TERRAIN_KEY='80445c4431355628'
 let terrainStore, terrainBytes
+// 僅用於顯示。中央差分會把崖腳低側的陡度平均掉，兩個半格還可能朝不同方向傾斜。
+// 用同一份索引所對應的兩個三角面補足岩色，快取命中也要執行。不改 AW（植被）或 G（走面）。
+function cliffApron(G,AW,SL,nx,ny,step){
+ const view=AW.slice()
+ function face(a,b,c){
+  if(Math.max(SL[a],SL[b],SL[c])<1.5)return
+  const dx=G[b]-G[a],dy=G[c]-G[a],s2=(dx*dx+dy*dy)/(step*step)
+  if(s2<=.7*.7)return
+  const t=Math.min(1,(Math.sqrt(s2)-.7)/.45),rock=t*t*(3-2*t)
+  view[a*4+1]=Math.max(view[a*4+1],rock)
+  view[b*4+1]=Math.max(view[b*4+1],rock)
+  view[c*4+1]=Math.max(view[c*4+1],rock)
+ }
+ for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+  const a=j*nx+i,d=a+nx+1
+  face(a,a+1,a+nx)
+  face(d,d-1,d-nx)
+ }
+ return view
+}
 function buildTerrain(){
  bankPatch=null;
  colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
@@ -1029,17 +1049,35 @@ function buildTerrain(){
   for(const k0 of G0.keys()){const j0=Math.floor(k0/NX),i0=k0-j0*NX;for(let j=Math.max(0,j0-1);j<=Math.min(NY-1,j0+1);j++)for(let i=Math.max(0,i0-1);i<=Math.min(NX-1,i0+1);i++){
    const hx=g0(j*NX+Math.min(i+1,NX-1))-g0(j*NX+Math.max(i-1,0)),hy=g0(Math.min(j+1,NY-1)*NX+i)-g0(Math.max(j-1,0)*NX+i);SLV[j*NX+i]=Math.hypot(hx,hy)/(2*R)}}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(colNat.slice(),3));
- g.setAttribute('aw',new THREE.BufferAttribute(AW,4));g.setAttribute('aw2',new THREE.BufferAttribute(AW2,2));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeVertexNormals();
+ g.setAttribute('aw',new THREE.BufferAttribute(cliffApron(G,AW,SL,NX,NY,R),4));g.setAttribute('aw2',new THREE.BufferAttribute(AW2,2));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeVertexNormals();
  terrMat=new THREE.MeshLambertMaterial({vertexColors:true});
  // WebGL 1 要另外開導數擴充；連擴充都沒有的裝置退回頂點法線
- if(renderer.capabilities.isWebGL2||renderer.extensions.has('OES_standard_derivatives')){terrMat.extensions={derivatives:true};terrMat.defines={RC_SLOPE:1}}
+ if(renderer.capabilities.isWebGL2||renderer.extensions.has('OES_standard_derivatives')){terrMat.extensions={derivatives:true};terrMat.defines={RC_SLOPE:1}
+  if(renderer.capabilities.isWebGL2||renderer.extensions.has('EXT_shader_texture_lod')){
+   terrMat.extensions.shaderTextureLOD=true;terrMat.defines.RC_GRAD=1
+  }
+ }
  terrMat.onBeforeCompile=sh=>{Object.assign(sh.uniforms,{tG:{value:TX.g},tGr:{value:GT.grass},tDi:{value:GT.dirt},tRk:{value:GT.rock},tCl:{value:GT.cliff},tCl2:{value:GT.cliff2},tSa:{value:GT.sand},tMu:{value:GT.mud},tLi:{value:GT.lime},tCo:{value:GT.cobble},uZone:UZONE});Object.assign(sh.uniforms,UT);terrMat.userData.sh=sh;
   sh.vertexShader=sh.vertexShader.replace('#include <common>','#include <common>\nattribute vec4 aw;attribute vec2 aw2;varying vec4 vAw;varying vec2 vAw2;varying vec3 vWp;varying vec3 vWn;').replace('#include <begin_vertex>','#include <begin_vertex>\nvAw=aw;vAw2=aw2;vWp=(modelMatrix*vec4(transformed,1.0)).xyz;vWn=normalize(mat3(modelMatrix)*objectNormal);');
   // 貼圖單元少於 12 的裝置（部分低階手機只有 8）：崖壁2、泥灘、石灰岩改用崖壁、沙灘、岩地，總數降到 7 張
   const lowTex=renderer.capabilities.maxTextures<12;
   sh.fragmentShader=sh.fragmentShader.replace('#include <common>','#include <common>\n'+(lowTex?'#define tCl2 tCl\n#define tMu tSa\n#define tLi tSa\nconst vec3 MUK=vec3(.462,.459,.497);const vec3 LIK=vec3(.962,1.024,1.164);\nuniform sampler2D tG,tGr,tDi,tRk,tCl,tSa,tCo;':'const vec3 MUK=vec3(1.);const vec3 LIK=vec3(1.);\nuniform sampler2D tG,tGr,tDi,tRk,tCl,tCl2,tSa,tMu,tLi,tCo;')+'uniform float uZone;uniform sampler2D tTown;uniform vec4 uTB;varying vec4 vAw;varying vec2 vAw2;varying vec3 vWp;varying vec3 vWn;\n'+
   // 兩個尺度、旋轉過的取樣，用大尺度雜訊遮罩切換，打散重複感
-  'vec3 tt(sampler2D t,vec2 q,float s,float m){vec3 a=texture2D(t,q*s).rgb;vec3 b=texture2D(t,mat2(.8,-.6,.6,.8)*q*(s*.43)+vec2(.31,.17)).rgb;return mix(a,b,m);}\n'+
+  `vec3 terrainTap(sampler2D t,vec2 uv,bool needed){
+    #ifdef RC_GRAD
+    vec2 dx=dFdx(uv),dy=dFdy(uv);
+    if(!needed)return vec3(0.);
+    return texture2DGradEXT(t,uv,dx,dy).rgb;
+    #else
+    return texture2D(t,uv).rgb;
+    #endif
+  }
+  vec3 tt(sampler2D t,vec2 q,float s,float m,bool needed){
+    vec3 a=terrainTap(t,q*s,needed);
+    vec3 b=terrainTap(t,mat2(.8,-.6,.6,.8)*q*(s*.43)+vec2(.31,.17),needed);
+    return mix(a,b,m);
+  }
+  `+
   // 貼圖平均色（用來把手繪草地換成各區域的草色）
   'const vec3 GRM=vec3(.545,.710,.165);const vec3 CLM=vec3(.53,.44,.38);const vec3 LIM=vec3(.89,.82,.75);').replace('#include <color_fragment>',
   `#include <color_fragment>
@@ -1047,46 +1085,60 @@ function buildTerrain(){
   float nLo=texture2D(tG,q*0.0045).r;float m=smoothstep(0.52,0.72,nLo);
   float tone=0.86+0.28*smoothstep(0.35,0.95,texture2D(tG,q*0.011+vec2(.5,.2)).r);
   // 草地：手繪草地的明暗與筆觸 × 區域草色（vColor）
-  vec3 gr=tt(tGr,q,0.143,m);
+  vec3 gr=tt(tGr,q,0.143,m,true);
   float gL=dot(gr,vec3(.3,.59,.11))/dot(GRM,vec3(.3,.59,.11));
   vec3 c=vColor*mix(vec3(gL),gr/GRM,0.3)*0.80*tone;
   vec3 gc=c;
-  // 只取用得到的貼圖（權重 0 的跳過），手機上比較省
-  vec3 li=vec3(0.0);if(vAw2.y>0.002)li=tt(tLi,q,0.11,m)*LIK;   // 低階模式用沙灘貼圖乘顏色比例代替
-  if(vAw.z>0.002){vec3 sa=tt(tSa,q,0.143,m)*0.86;
-   if(vAw2.x>0.002)sa=mix(sa,tt(tMu,q,0.125,m)*MUK*1.05,vAw2.x);
-   sa=mix(sa,li*0.78,vAw2.y);
-   c=mix(c,sa,vAw.z);}
-  if(vAw.x>0.002)c=mix(c,tt(tDi,q,0.167,m)*0.82*tone,vAw.x);
-  if(vAw.w>0.002)c=mix(c,texture2D(tCo,q*0.22).rgb*0.80*tone,vAw.w);
-  // 12-11 城鎮分層：G 草地、B 花圃土、R 石板小徑（邊緣用雜訊打散，不是整齊的線）
-  {vec2 tu=vec2((vWp.x+600.0-uTB.x)/uTB.z,(550.0-vWp.z-uTB.y)/uTB.w);
-   if(tu.x>0.0&&tu.x<1.0&&tu.y>0.0&&tu.y<1.0){vec3 sp=texture2D(tTown,tu).rgb;float nz=texture2D(tG,q*0.09+vec2(.21,.63)).r-0.5;
-    float gw=smoothstep(.32,.68,sp.g+nz*.34)*(1.0-vAw.w);float gl=dot(gc,vec3(.3,.59,.11));c=mix(c,mix(vec3(gl),gc,.82)*vec3(.95,.97,.9),gw);
-    float sw=smoothstep(.25,.6,sp.b+nz*.2);if(sw>0.002)c=mix(c,tt(tMu,q,0.24,m)*MUK*0.58+vec3(.035,.018,0.0),sw);
-    float rw=smoothstep(.3,.62,sp.r+nz*.32);if(rw>0.002)c=mix(c,texture2D(tCo,q*0.33+vec2(.37,.11)).rgb*0.84*tone,rw);}}
-  // 岩：平的地方用岩地（俯視），陡的地方用崖壁（側投影，層理保持水平）
-  // 界門谷的峭壁一格就升好幾公尺，頂點法線和地表權重會把崖腳的草色拉成一條條；這一區改看實際坡面
-  float rkW=vAw.y,vz=0.0;vec3 rn=normalize(vWn);
+  // 微分在同一組片段都會執行的位置算。支援顯式梯度才跳過零權重，
+  // 否則先無條件取樣，再套用與原先相同的門檻。
+  float rockWeight=vAw.y,vz=0.0;vec3 rn=normalize(vWn);
   #ifdef RC_SLOPE
-  // 斜率要在判斷外面算：寫在範圍判斷裡，交界那排像素的 dFdx 沒有定義，會畫成一條黑虛線
   vec3 fn=cross(dFdx(vWp),dFdy(vWp));fn=normalize(fn+vec3(0.,1e-9,0.));fn*=fn.y<0.?-1.:1.;
   vz=smoothstep(170.0,190.0,vWp.x)*(1.-smoothstep(460.0,480.0,vWp.x))*smoothstep(-550.0,-540.0,vWp.z)*(1.-smoothstep(-400.0,-380.0,vWp.z));
-  // 全圖的陡坡都看實際坡面：沙、草、泥只記在 2.5 公尺一格的頂點上，陡坡會被拉成一根根亮牙
-  rkW=max(rkW,mix(1.-smoothstep(.50,.70,fn.y),1.-smoothstep(.52,.76,fn.y),vz));rn=normalize(mix(rn,fn,.85*(1.-smoothstep(.60,.80,fn.y))));
+  rockWeight=max(rockWeight,mix(1.-smoothstep(.50,.70,fn.y),1.-smoothstep(.52,.76,fn.y),vz));rn=normalize(mix(rn,fn,.85*(1.-smoothstep(.60,.80,fn.y))));
   #endif
-  if(rkW>0.002){vec3 n=rn;
-   vec3 top=texture2D(tRk,q*0.167).rgb*0.80;
-   top=mix(top,li*0.76,vAw2.y);
-   float sw=smoothstep(0.78,0.5,n.y);vec3 side=top;
-   if(sw>0.002){float wx=abs(n.x),wz=abs(n.z);float yw=vWp.y+(texture2D(tG,vWp.xz*0.0045+vec2(.13,.71)).r-.62)*9.0;   // 岩層高度隨位置起伏，大片崖面才不像壁紙
-    vec3 sx=mix(texture2D(tCl,vec2(vWp.z,yw)*0.1).rgb,texture2D(tCl2,vec2(vWp.z+3.7,yw*1.15)*0.063).rgb,m);
-    vec3 sz=mix(texture2D(tCl,vec2(vWp.x,yw)*0.1).rgb,texture2D(tCl2,vec2(vWp.x+3.7,yw*1.15)*0.063).rgb,m);
+  bool useRock=rockWeight>0.002;
+  float slopeMix=1.-smoothstep(0.5,0.78,rn.y);
+  bool useSide=useRock&&slopeMix>0.002;
+  vec3 li=tt(tLi,q,0.11,m,vAw2.y>0.002)*LIK;
+  if(vAw2.y<=0.002)li=vec3(0.);
+  vec3 sa=tt(tSa,q,0.143,m,vAw.z>0.002)*0.86;
+  vec3 mud=tt(tMu,q,0.125,m,vAw.z>0.002&&vAw2.x>0.002)*MUK*1.05;
+  if(vAw2.x>0.002)sa=mix(sa,mud,vAw2.x);
+  sa=mix(sa,li*0.78,vAw2.y);
+  if(vAw.z>0.002)c=mix(c,sa,vAw.z);
+  vec3 dirt=tt(tDi,q,0.167,m,vAw.x>0.002)*0.82*tone;
+  vec3 cob=terrainTap(tCo,q*0.22,vAw.w>0.002)*0.80*tone;
+  if(vAw.x>0.002)c=mix(c,dirt,vAw.x);
+  if(vAw.w>0.002)c=mix(c,cob,vAw.w);
+  // 城鎮分層：G 草地、B 花圃土、R 石板小徑。
+  vec2 tu=vec2((vWp.x+600.0-uTB.x)/uTB.z,(550.0-vWp.z-uTB.y)/uTB.w);
+  bool town=tu.x>0.0&&tu.x<1.0&&tu.y>0.0&&tu.y<1.0;
+  vec3 sp=terrainTap(tTown,tu,town);
+  float nz=terrainTap(tG,q*0.09+vec2(.21,.63),town).r-0.5;
+  float sw=smoothstep(.25,.6,sp.b+nz*.2),rw=smoothstep(.3,.62,sp.r+nz*.32);
+  vec3 bed=tt(tMu,q,0.24,m,town&&sw>0.002)*MUK*0.58+vec3(.035,.018,0.0);
+  vec3 path=terrainTap(tCo,q*0.33+vec2(.37,.11),town&&rw>0.002)*0.84*tone;
+  if(town){
+    float gw=smoothstep(.32,.68,sp.g+nz*.34)*(1.0-vAw.w);float gl=dot(gc,vec3(.3,.59,.11));c=mix(c,mix(vec3(gl),gc,.82)*vec3(.95,.97,.9),gw);
+    if(sw>0.002)c=mix(c,bed,sw);
+    if(rw>0.002)c=mix(c,path,rw);
+  }
+  vec3 top=terrainTap(tRk,q*0.167,useRock)*0.80;
+  top=mix(top,li*0.76,vAw2.y);
+  // yw 參與下一層 UV 微分，鄰近片段即使不用側投影也必須有正確值。
+  float yw=vWp.y+(texture2D(tG,vWp.xz*0.0045+vec2(.13,.71)).r-.62)*9.0;
+  vec3 sx=mix(terrainTap(tCl,vec2(vWp.z,yw)*0.1,useSide),terrainTap(tCl2,vec2(vWp.z+3.7,yw*1.15)*0.063,useSide),m);
+  vec3 sz=mix(terrainTap(tCl,vec2(vWp.x,yw)*0.1,useSide),terrainTap(tCl2,vec2(vWp.x+3.7,yw*1.15)*0.063,useSide),m);
+  if(useRock){
+   vec3 side=top;
+   if(useSide){
+    float wx=abs(rn.x),wz=abs(rn.z);
     side=(sx*wx+sz*wz)/max(wx+wz,1e-3);side=(CLM+(side-CLM)*1.3)*0.82;
     side=mix(side,side*(LIM/CLM)*0.92,vAw2.y);}
-   vec3 rk=mix(top,side,sw)*tone;
-   rk*=mix(vec3(1.),vec3(.97,.80,.79),vz*sw);   // 露出來的崖面和岩壁模型同色
-   c=mix(c,rk,rkW);}
+   vec3 rk=mix(top,side,slopeMix)*tone;
+   rk*=mix(vec3(1.),vec3(.97,.80,.79),vz*slopeMix);
+   c=mix(c,rk,rockWeight);}
   diffuseColor.rgb=mix(c,vColor,uZone*0.8);`)};
  weatherFX?.ground(terrMat,true);groundView.full=g;terrain=new THREE.Mesh(g,terrMat);terrain.receiveShadow=true;scene.add(terrain);
  // 地圖外的山與海（只是背景）
