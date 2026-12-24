@@ -3469,7 +3469,14 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
    const headBone=g.getObjectByName('head')
    const look=headBone?{head:headBone,base:new THREE.Quaternion(),rot:new THREE.Quaternion(),parent:new THREE.Quaternion(),euler:new THREE.Euler()}:null
    MOBS.push({g,mix,acts,spec,sp,extraId,look,X,Y,y:gridH(X,Y),hx:s[1],hy:s[2],rad:s[4],head:Math.random()*6.28,st:'idle',t:.5+Math.random()*2.5,v:spec.v*k,r:Math.max(.4,(spec.len||1)*.3),o:true,rig,solo:s[6]||'',hide:sp==='lynx'&&!window.RC_DEV||!!s[6]});
-   if(capyMod)capyMod.capySurface(THREE,g)
+   if(capyMod){
+    const m=MOBS[MOBS.length-1]
+    capyMod.capySurface(THREE,g)
+    mix.stopAllAction()
+    m.capy=capyMod.capyMotion(THREE,g,clips)
+    m.capy.floor=(x,z)=>mobSupport(x+600,550-z,m)
+    m.look=null
+   }
    if(crocCore)MOBS[MOBS.length-1].crocStats={lv:s[7],...crocCore.monStats('croc',s[7],false)}
    if(crocMod){
     const m=MOBS[MOBS.length-1]
@@ -8411,9 +8418,12 @@ function stepMobs(dt){for(const m of MOBS){
  }
  const g=mobSupport(m.X,m.Y,m),ws=waterAt(m.X,m.Y);m.y=ws-g>.6&&m.sp!=='croc'&&m.sp!=='heron'?ws-.4:g;   /* 12-14 Codex #5：擺放高度和碰撞檢查用同一個可站面（walkTop），站上平台時身體不會卡在平台裡 */
  if(m.croc&&dP>=100)m.y=Math.max(g,ws-.31)   // 遠處停止解骨架時，仍要浮在水面
- m.g.position.copy(E(m.X,m.Y,m.y-(m.cb&&m.cb.sink||0)+(m.cb&&m.cb.lift||0)));m.g.rotation.y=Math.PI-m.head;   /* 12-14 Codex 審查 PR#10：模型前方是局部 +Z，移動方向是 (sin h, −cos h)，原式等於 h 會南北鏡像（全部野獸都有），改成 π−h */if(dP<100){mobPose(m,dt);mobVel(m,dt);if(m.marsh)m.marsh.advance(m,dt,Math.hypot(m.X-x0,m.Y-y0))}if(m.rig)wolfDrive(m,dt,dP);if(dP<100)restLook(m)}}
+ m.g.position.copy(E(m.X,m.Y,m.y-(m.cb&&m.cb.sink||0)+(m.cb&&m.cb.lift||0)));m.g.rotation.y=Math.PI-m.head;   /* 12-14 Codex 審查 PR#10：模型前方是局部 +Z，移動方向是 (sin h, −cos h)，原式等於 h 會南北鏡像（全部野獸都有），改成 π−h */if(dP<100){
+  if(m.capy)m.capy.update(dt,ws-g>.6?undefined:m.capy.floor,m.st==='idle'&&ws<=g)
+  else mobPose(m,dt)
+  mobVel(m,dt);if(m.marsh)m.marsh.advance(m,dt,Math.hypot(m.X-x0,m.Y-y0))}if(m.rig)wolfDrive(m,dt,dP);if(dP<100)restLook(m)}}
 function fade(m,name){
- if(m.croc)return
+ if(m.croc||m.capy)return
  if(gait3(m.cb)){
   // 遊走與逃跑共用同一個播放器，轉身停步時不原地踏步（野鹿、岩羊）。
   if(m.st==='idle'&&m.graze&&m.restFor)return
