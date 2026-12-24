@@ -375,20 +375,16 @@ function musicZone(){
  return window.__rcZone
 }
 let RCA=null;const audioReady=import('./dev/game/audio.mjs').then(m=>{RCA=m.createAudio({ctx:acx,sfxOn,musicOn:()=>{try{return localStorage.getItem('rcMus')!=='0'}catch(e){return true}},combat:fightNow,calm:fightCalm,zone:musicZone,elite:eliteFight,pursued:()=>!CB.dead&&pursuedNear(45),spot:laiteSpot,night:()=>!!window.__gameTime?.night,bossTrack:()=>window.RC_QBOSS?.()||null,pos:()=>P,riverDist,weather:()=>window.RC_WEATHER,shelter:()=>{const fx=window.RC_WEATHERFX;return fx?.ready&&fx.shelter?fx.shelter(P.X,P.Y,P.y+1.6):0}});window.RC_AUDIO=RCA;return RCA.init()}).catch(()=>{});
-// 標題曲持續播到進入遊戲。揭幕時依當前位置只預抓第一首區域曲，沿用音樂模組的請求去重。
-function primeZoneMusic(){
- audioReady.then(()=>{if(localStorage.getItem('rcMus')!=='0')RCA?.preloadMusic?.(musicZone()||regionAt(P.X,P.Y).n)}).catch(()=>{})
-}
-// 標題曲跟第一首區域／戰鬥曲同步淡出，音樂開關仍可隨時中止。
+// 等第一首真的起播再交接，包括下載重試期間。
 function fadeTitleMusic(seconds){
- const b=document.getElementById('bgmA');
- if(!b||b.paused)return;
- const start=performance.now(),volume=b.volume;
- b.dataset.fading='1';
- const timer=setInterval(()=>{
-  const t=(performance.now()-start)/(seconds*1000);
-  if(b.paused||t>=1){clearInterval(timer);b.pause();delete b.dataset.fading;return}
-  b.volume=volume*(1-t)
+ clearInterval(titleTimer)
+ const active=[titleAudio,titleNext].filter(a=>a&&!a.paused).map(a=>[a,a.volume])
+ if(!active.length)return
+ const start=performance.now()
+ titleTimer=setInterval(()=>{
+  const t=Math.min(1,(performance.now()-start)/(seconds*1000))
+  for(const [a,v] of active)a.volume=v*Math.cos(t*Math.PI/2)
+  if(t>=1)pauseTitle()
  },40)
 }
 {const iv=setInterval(()=>{const L=document.getElementById('load');if(!RCA||!RCA.ready||L&&!L.classList.contains('out')||document.body.classList.contains('ccm'))return;clearInterval(iv);window.RC_INGAME_MUSIC=true;RCA.startMusic(fadeTitleMusic)},1000)}
