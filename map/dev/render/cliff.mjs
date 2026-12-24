@@ -485,6 +485,17 @@ export function valleyPlan({gridH}) {
       (Math.abs(s.x-858.46)<.02&&Math.abs(s.y-1004.36)<.02)
     if(buried.some(([x,y])=>Math.abs(s.x-x)<.02&&Math.abs(s.y-y)<.02))slots.splice(i,1)
   }
+  // 北端崖冠從谷底仰看，邊界最後一列比原本第六層高。兩個眼位共用同一段遠模。
+  // 側別、層、X、Y、中心高、寬、高度、厚度、後仰、偏角、鏡像、只用遠模
+  const ends=[
+    [1,7,1001.2,1093.8,89,13.5,18,5.3,.19,.08,true,true],
+    [1,7,1002.6,1083.5,88.5,15,16,4.7,.23,-.05,false,true],
+    [1,6,999,1097.8,77.3,9,19,5.5,.16,-.2,false,true],
+    [1,5,996.9,1097.5,64.3,9.5,19,5,.14,-.16,true,true],
+  ]
+  for(const [side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly] of ends){
+    slots.push({side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly,tint:mirror ? .17 : -.21})
+  }
   for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
   return slots
 }
