@@ -119,7 +119,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   function note(cmd, dt) {
     clock += dt
     if (cmd === told) return
-    const from = !spot.edge ? (spot.node === 'front' ? told : spot.node === 'drag' ? 'drag' + Math.floor(stride * 4) : spot.node) : spot.edge === 'sling' ? 'sling' + +(spot.x >= 0.5) : spot.edge
+    const from = !spot.edge ? (spot.node === 'front' ? told : spot.node === 'drag' ? 'drag' + Math.floor(stride * 4) : spot.node) : spot.edge === 'lift' ? 'lift' : spot.edge + Math.min(2, Math.floor(spot.x * 3)) // 換邊走到哪一段，姿勢差很多，分開記
     if (told) { entry = from + '>' + cmd; clock = dt; left.copy(veer) }
     told = cmd
   }

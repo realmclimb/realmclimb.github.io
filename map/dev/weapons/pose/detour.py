@@ -138,5 +138,5 @@ if __name__ == '__main__':
                 if last >= 0: new[key] = mm[:last + 1].ravel().tolist()
             if P is not None or way != 'same': log.append(f"{name} {key} {'/'.join(r['from'] for r in rs)} 碰撞 {was:.0f} → {now:.0f}，分數 {first:.1f} → {sc:.1f}，最多挪 {far * 100:.1f} 公分（單格 {jump * 100:.1f}），轉 {spin:.0f}°，中途 {way}")
         if '--dry' not in sys.argv:
-            with open('/tmp/rc_tracks.lock', 'w') as lock: fcntl.flock(lock, fcntl.LOCK_EX); head = TRACKS.read_text().split(HEADER)[0]; T = read(); table = {k: v for k, v in (T[name].get('detour') or {}).items() if not k.endswith('>' + to)}; T[name]['detour'] = {**table, **new}; T[name]['via'] = {**T[name]['via'], **via}; TRACKS.write_text(head + HEADER + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
+            with open('/tmp/rc_tracks.lock', 'w') as lock: fcntl.flock(lock, fcntl.LOCK_EX); head = TRACKS.read_text().split(HEADER)[0]; T = read(); table = {k: v for k, v in (T[name].get('detour') or {}).items() if k not in groups}; T[name]['detour'] = {**table, **new}; T[name]['via'] = {**T[name]['via'], **via}; TRACKS.write_text(head + HEADER + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
         print(*log, f"== {name} {to} {time.strftime('%H:%M:%S')} {time.time() - t0:.0f} 秒", sep='\n', flush=True)
