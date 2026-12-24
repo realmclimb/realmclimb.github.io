@@ -515,6 +515,8 @@ function check({ files: f, sites }) {
   }
   const hook = (k, i = 0, env = {}) => expr(f[k].hooks[i], { ...common, ...env })
   // 花叢回呼獨立抽出，保留舊版其餘回呼的次序。
+  const quayIndex = f.page.hooks.findIndex(src => src.includes('insideQuay'))
+  const quay = quayIndex < 0 ? null : f.page.hooks.splice(quayIndex, 1)[0]
   const landmarkIndex = f.page.hooks.findIndex(src => src.includes('brushWeight=paintScale'))
   const landmark = landmarkIndex < 0 ? null : f.page.hooks.splice(landmarkIndex, 1)[0]
   const plazaIndex = f.page.hooks.findIndex(src => src.includes('pBand:plazaRange'))
@@ -727,6 +729,11 @@ function check({ files: f, sites }) {
       instance: true,
       raw: true,
     })
+    if (quay) test('碼頭塔芯 QW2', phong(), [expr(quay, { before: () => {} })], instance)
+    if (f.bridge_base) {
+      const bank = new T.MeshPhongMaterial({ map: texture, normalMap: texture, vertexColors: true })
+      test('橋台引道', bank, [hook('bridge_base', 0, { bind: () => {} })])
+    }
     const bridge = phong()
     bridge.vertexColors = true
     test('橋', bridge, [page(detail ? 17 : 13, { mats: { stone: { onBeforeCompile: page(3) } } })])

@@ -6,8 +6,8 @@ const start=html.indexOf('const QUAY_BASES=')
 check(start>=0,'missing quay foundations')
 const source=html.slice(start,html.indexOf('// 12-13 城牆角塔模型',start))
 check(!/colBox\(|addCol\(|WALK\.push/.test(source),'visual replacement only')
-check(html.includes('Promise.allSettled([wallModels(),towerModels()]).then(quayModels)'),'wait for both foundations')
-check(html.includes('quayBase(box(X,Y,mg')&&html.includes('quayBase(box(x,y,mg'),'both boxes registered')
+check(html.includes('Promise.allSettled([wallModels(),towerModels()]).then(()=>{dryTowerModels();return quayModels()})'),'wait for both foundations')
+check(html.includes('quayBase(base,wet,X,Y,wy-.09,mg')&&html.includes('quayBase(base,wet,x,y,wy-.08,mg'),'both boxes registered')
 class Mat {compose(p,q,s){Object.assign(this,{p,q,s});return this}clone(){return this}setFromAxisAngle(_,a){this.a=a;return this}}
 class Im {constructor(g,m,n){this.geometry=g;this.material=m;this.n=n;this.userData={}}dispose(){this.dead=true}}
 class Attr {constructor(a,n){this.array=a;this.itemSize=n}setXYZW(i,...v){this.array.set(v,4*i)}}
@@ -68,12 +68,18 @@ async function run(error){
   const cores=old.filter(o=>o.geometry.points)
   check(cores.length===2&&cores.every(o=>o.geometry.points.filter(p=>Math.abs(p[2]*2-.3)<1e-6).length===4),'local 70 cm recess')
   const W=BRM.find(w=>w.quay==='QW2')
+  const inside=im=>{
+   const shader={vertexShader:'#include <project_vertex>'}
+   im.material.onBeforeCompile(shader)
+   check(shader.vertexShader.includes('insideQuay')&&shader.vertexShader.includes('instanceMatrix[3]'),'tower interior')
+  }
+  inside(W.ims[1]);inside(W.ims[2])
   const tick=(d,q)=>api.quayStream(W,632+d,172,6.12-9.25/2,q,api.nearFetch)
   for(const q of ['low','mid'])await tick(1,q)
   await tick(25.01,'extreme')
   check(files.size===10&&!W.ims[0],'eager load')
   for(const q of ['high','ultra','extreme']){
-   await tick(25,q)
+   await tick(25,q);inside(W.ims[0])
    check(W.ims[0]&&api.quayLevel(W,W.segs[0],25,q)===0,'near missing '+q)
    await tick(25.01,q)
    check(api.quayLevel(W,W.segs[0],25.01,q)===1,'near drawn after exit')

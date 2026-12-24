@@ -123,7 +123,7 @@ test('郵路前方小物超出鏡頭半徑也在首批，共用遠近級，非�
 
 test('創角先等橋與近景。進場前仍須等郵局人物、沿路建物，缺預取時回到完整等待',async()=>{
   const load=new Function('firstTrip','ENTRY_NEAR','MREG','buildings','previewBridge','mail','shown',
-    'return (async()=>{'+section(' const early=firstTrip',' await towerReady;')+
+    'return (async()=>{'+section(' const early=firstTrip',' await Promise.all([towerReady,bridgeReady]);')+
     'shown();'+section(' let mailDone=!mail',' const prepared=')+
     'return {scenery,routeReady,done:()=>mailDone}})()')
   for(const preloaded of [true,false]){

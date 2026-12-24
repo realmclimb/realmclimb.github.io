@@ -139,7 +139,7 @@ test('攀繩各級成品截面中心與兩端原木樁繫點相差小於 1 公�
 })
 
 test('進場等橋底、攀繩及動態繩上傳，視野外也送出，繪製失敗仍還原',async()=>{
-  assert.match(html,/const bridgeReady=buildBridgeBases\(\)[\s\S]+await bridgeReady\s+if\(CCMODE\)msg\('準備創角/)
+  assert.match(html,/const bridgeReady=buildBridgeBases\(\)[\s\S]+await Promise\.all\(\[towerReady,bridgeReady\]\);[\s\S]+if\(CCMODE\)msg\('準備創角/)
   assert.match(html,/rig\?\.prepare\(A2P\)[^\n]+\s+if\(rig\)try\{rig.warm\(\)/)
   const scene=new T.Scene(),prev={}
   let target=prev,fail=false
