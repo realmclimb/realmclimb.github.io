@@ -8555,7 +8555,7 @@ function wallStone(mat,atlas,normal,gain,vertical){
 }
 function dryDetail(near,file,[x,y,n,length],vertical,group){
  const original=near.geometry,axis=vertical?'x':'z',sign=vertical?1:-1;
- const single=['East','West','West1','South','South1'].includes(file),tower=file==='Tower',limit=tower?17:file==='West'?15:12;
+ const single=file!=='Tower',tower=file==='Tower',limit=tower?17:file==='West'?15:12;
  let parts,core,pending=false,retry=0,last=0;
  async function load(){
   pending=true;
@@ -11700,7 +11700,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=03b9f2fbc7')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=db720303b9')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress

@@ -107,7 +107,7 @@ for group,(first,end) in enumerate(groups[side]):
     jobs=[(0,None)]+[(level,k) for k in range(len(selected)) for level in (0,-1)]
     for lod,part in (jobs if sample else [(level,None) for level in range(3)]):
         verts,faces,tex,colors=[],[],[],[]
-        shared=sample and side in ('East','West','South') and lod==-1
+        shared=sample and lod==-1
         def copy_vertex(p,uv,rgba):
             verts.append(tuple(p))
             tex.append(tuple(uv))
