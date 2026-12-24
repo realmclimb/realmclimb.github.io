@@ -13,7 +13,7 @@ const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? unde
 if (arg('write')) {
   const { T: old, rock } = readTable(), T = process.argv.includes('--fresh') ? { _: [] } : old, seen = {}
   for (const k in T) { seen[k] = new Set(); for (let i = 0; i < T[k].length; i += 3) seen[k].add(T[k].slice(i, i + 3).join()) }
-  for (const f of arg('write').split(',').flatMap(f => statSync(f).isDirectory() ? readdirSync(f).filter(n => n.endsWith('.json')).map(n => path.join(f, n)) : [f])) { const P = JSON.parse(readFileSync(f)); for (const k in P) { const s = seen[k] ??= new Set(), o = T[k] ??= []; for (let i = 0; i < P[k].length; i += 3) { const q = P[k].slice(i, i + 3), j = q.join(); if (!s.has(j)) { s.add(j); o.push(...q) } } } }
+  for (const f of arg('write').split(',').flatMap(f => statSync(f).isDirectory() ? readdirSync(f).filter(n => n.endsWith('.json')).map(n => path.join(f, n)) : [f])) { const P = JSON.parse(readFileSync(f)); for (const k in P) { if (k === 'A') { const a = T.A ??= []; for (const v of P.A) a.push(v); continue } const s = seen[k] ??= new Set(), o = T[k] ??= []; for (let i = 0; i < P[k].length; i += 3) { const q = P[k].slice(i, i + 3), j = q.join(); if (!s.has(j)) { s.add(j); o.push(...q) } } } }
   const n = Object.entries(T).map(([k, v]) => k + ' ' + v.length / 3).join('、')
   console.log(writeTable(T, rock), '細點', n); process.exit()
 }
@@ -61,6 +61,24 @@ export const fits = (w, x, y, h) => h >= low(w, x, y) && h + w.CLEAR <= w.deckCe
 // 淹到的邊界上，身體陷進模型卻沒被擋的都放點；裡面進不去，不必管。走法、速度、方向都不影響結果
 // 不同版本的 Node 三角函數可能差最後一位：距離、高度、座標都先取到百萬分之一再比，邊界兩邊才會一致
 const Z = v => Math.round(v * 1e6) / 1e6
+// 崖壁這種大片自由形狀，懸空的部分（離落腳處一公尺以上）不放點，記成一格一段高度。站得到、跳得到的地方仍放點
+const CLIFF = /^(惠斯崖|界門谷岩壁|谷口散石)$/
+function airLayer(w, list, freeAt) {
+  const ok = new Map(), on = new Map(), high = (i, j, b) => { const k = i * 1e7 + j * 1e3 + b; let v = ok.get(k); if (v === undefined) { const h = b / 5 - 9.9; v = true; for (let a = 0; a < 5 && v; a++) { const x = i / 4 + [.125, .02, .23, .02, .23][a], y = j / 4 + [.125, .02, .02, .23, .23][a]; v = Z(h - w.heroFloor(x, y, h + .05)) > 1 } ok.set(k, v) } return v }
+  const rest = [], bin = h => Math.floor(Z(h * 5)) + 50, mark = (i, j, b) => { const k = i * 1e4 + j; (on.get(k) || on.set(k, new Set()).get(k)).add(b) }
+  for (const s of list) {
+    const [x, y, h] = s, i = Math.floor(Z(x * 4)), j = Math.floor(Z(y * 4)), B = [bin(h - .1), bin(h + .1)]
+    if (!B.every(b => high(i, j, b))) { rest.push(s); continue }
+    for (const e of new Set([i, Math.floor(Z(x * 4 - .2)), Math.floor(Z(x * 4 + .2))])) for (const f of new Set([j, Math.floor(Z(y * 4 - .2)), Math.floor(Z(y * 4 + .2))])) for (const b of B) if (high(e, f, b)) mark(e, f, b)
+  }
+  // 岩石裡面：從記到的地方往下、往上填到又有人到得了的高度為止，掉得很快也不會從薄殼穿過去
+  const out = []; for (const [k, set] of on) {
+    const i = Math.floor(k / 1e4), j = k % 1e4, empty = b => { for (let x = Math.ceil(Z(i * 2.5)); x < (i + 1) * 2.5; x++) for (let y = Math.ceil(Z(j * 2.5)); y < (j + 1) * 2.5; y++) if (freeAt(x / 10, y / 10, b / 5 - 9.9)) return false; return high(i, j, b) }
+    for (const b of [...set]) { for (let q = b - 1; q > 0 && !set.has(q) && empty(q); q--) set.add(q); for (let q = b + 1; q < b + 150 && !set.has(q) && empty(q); q++) set.add(q) }
+    const s = [...set].sort((a, b) => a - b); for (let q = 0; q < s.length;) { let e = q; while (s[e + 1] === s[e] + 1) e++; out.push(i, j, s[q], s[e]); q = e + 1 }
+  }
+  return { A: out, rest }
+}
 const VX = .1, VH = .2, LEAP = 1.05, MARGIN = 8
 function space(w, near, start, rect, hit) {
   const X0 = rect[0] - MARGIN, Y0 = rect[1] - MARGIN, NI = Math.round((rect[2] - rect[0] + 2 * MARGIN) / VX), NJ = Math.round((rect[3] - rect[1] + 2 * MARGIN) / VX), C = new Array(NI * NJ), Q = []
@@ -92,6 +110,7 @@ function space(w, near, start, rect, hit) {
     }
     if (Q.length > 9e6) { Q.splice(0, q + 3); q = -3 }
   }
+  hit.end?.((x, y, h) => { const i = Math.round((x - X0) / VX), j = Math.round((y - Y0) / VX), c = i < 0 || j < 0 || i >= NI || j >= NJ ? null : C[j * NI + i]; return c ? c.open ? h <= c.up : !!c.v?.[Math.round((h - c.lo) / VH)] : false })
 }
 const EARLY = +arg('early') || 0, DEEP = +arg('deep') || 5, CELL = +arg('cell') || .1   // 崖緣一步會掉好幾公尺，用 --cell .05
 function flood(w, near, start, hit) {
@@ -122,8 +141,9 @@ function play(w, near, nodes, hit) {
     }
   }
 }
+globalThis.rcPinFlat = 1   // 要能逐點增減，全部攤開到地圖上
 const w = await open(), walkBy = process.argv.includes('--slide') ? glide : (w, near, n, hit) => sweep(w, near, n, hit), LIM = w.PINR; w.WALKERS.length = 0
-if (process.argv.includes('--dir') || process.argv.includes('--rebuild')) w.PINC.clear()   // 全圖重算從沒有細點開始，不受檔案裡現有的影響
+if (process.argv.includes('--dir') || process.argv.includes('--rebuild')) w.PINC.clear(), w.rockAir.clear()   // 全圖重算從沒有細點開始，不受檔案裡現有的影響
 // 沒有存細點、又直立擺著的模型，才能全圖共用一份
 const byAsset = {}, flat = f => Math.abs(f.root.rotation.z) < 1e-6 && Math.abs(f.root.rotation.x) < 1e-6 && Math.abs(f.root.position.x + 600 - f.X) < .01 && Math.abs(550 - f.root.position.z - f.Y) < .01
 for (const f of w.FOOT) if (f.asset && f.root) (byAsset[f.asset] ??= []).push(f)
@@ -134,7 +154,7 @@ function put1(it, x, y, z) {
   const rot = f.root.rotation.y, k = f.root.scale.x, ky = f.root.scale.y, dx = x - f.X, dz = f.Y - y, c = Math.cos(rot), s = Math.sin(rot), q = [(dx * c - dz * s) / k, (dx * s + dz * c) / k, (z - f.base) / ky].map(v => Math.round(Z(v) * 1000)); (out[it.key] ??= []).push(...q)
   place(it.key, q)
 }
-function place(key, q) { if (key === '_') return w.pin(q[0] / 100, q[1] / 100, q[2] / 100); for (const g of byAsset[key] || []) { const C = Math.cos(g.root.rotation.y) * g.root.scale.x / 1000, S = Math.sin(g.root.rotation.y) * g.root.scale.x / 1000; w.pin(Z(g.X + q[0] * C + q[1] * S), Z(g.Y + q[0] * S - q[1] * C), Z(g.base + q[2] * g.root.scale.y / 1000)) } }
+function place(key, q) { if (key === 'A') return; if (key === '_') return w.pin(q[0] / 100, q[1] / 100, q[2] / 100); for (const g of byAsset[key] || []) { const C = Math.cos(g.root.rotation.y) * g.root.scale.x / 1000, S = Math.sin(g.root.rotation.y) * g.root.scale.x / 1000; w.pin(Z(g.X + q[0] * C + q[1] * S), Z(g.Y + q[0] * S - q[1] * C), Z(g.base + q[2] * g.root.scale.y / 1000)) } }
 // --dir：每塊一個結果檔，可以中斷續跑、幾支一起領（由 fill.mjs 啟動）。領走的塊有鎖（內容是行程編號），行程不在了就重做。
 // 每塊只看開工前就在的點（前一輪的 base*.json），算完把自己放的點收回，所以結果和順序、幾支一起跑都無關
 const dir = arg('dir'), alive = p => { try { process.kill(p, 0); return true } catch { return false } }, only = arg('jobs') && JSON.parse(readFileSync(arg('jobs')))   // 工作清單 [{n 名稱, r 範圍, own 只放這一款}]
@@ -197,7 +217,10 @@ for (const { n: name, r: [x0, y0, x1, y1], own } of work) {
   const soup = await collect(w, { box: [x0 - 9, y0 - 9, x1 + 9, y1 + 9] }), near = new Near(soup); let from = null, miss = 0, todo = mine; const early = new Set()
   for (let round = 0; round < 6; round++) {
     const fresh = []
-    if (process.argv.includes('--space')) { from = null; space(w, near, seedsOf(x0, y0, x1, y1), [x0, y0, x1, y1], { into(x, y, h) { const b = touch(near, x, y, h, LIM); if (!b || own && (b[0] < .02 || !shared(own) || soup.items[b[4]].key !== own)) return; const z = Math.min(h + 1.68, Math.max(h + .67, b[3])); if (b[0] < .02) put1({ key: '_' }, x, y, h + 1.1); else put1(soup.items[b[4]], b[1], b[2], z); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
+    if (process.argv.includes('--space')) { from = null; const wall = []; space(w, near, seedsOf(x0, y0, x1, y1), [x0, y0, x1, y1], {
+      into(x, y, h, again) { const b = touch(near, x, y, h, LIM); if (!b || own && (b[0] < .02 || !shared(own) || soup.items[b[4]].key !== own)) return; if (!again && CLIFF.test(soup.items[b[4]].key)) return void wall.push([x, y, h]); const z = Math.min(h + 1.68, Math.max(h + .67, b[3])); if (b[0] < .02) put1({ key: '_' }, x, y, h + 1.1); else put1(soup.items[b[4]], b[1], b[2], z); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ },
+      end(freeAt) { if (!wall.length) return; const { A, rest } = airLayer(w, wall, freeAt); if (A.length) out.A = A; for (const [x, y, h] of rest) if (!(Z(w.pinHit(x, y, h)) >= .04)) this.into(x, y, h, 1) }
+    }) }
     else if (process.argv.includes('--play')) { from = null; if (round > 1) break; play(w, near, mine.map(i => nodes.subarray(i, i + 4)), { into(x, y, h) { if (w.pinHit(x, y, h) > 0) return; const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return; if (b[0] < .02) put1({ key: '_' }, x, y, h + 1.1); else put1(soup.items[b[4]], b[1], b[2], Math.min(h + 1.68, Math.max(h + .67, b[3]))); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
     else if (process.argv.includes('--ring')) { from = null; ringWalk(w, near, todo.map(i => nodes.subarray(i, i + 4)).filter(n => !n[3] && !w.blocked(n[0], n[1], n[2], true)), { deep(x, y, h) { const b = touch(near, x, y, h, .3); if (!b) return; put1({ key: '_' }, b[1], b[2], Math.max(b[3], h + 1)); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
     else if (process.argv.includes('--flood')) { from = null; flood(w, near, todo.map(i => nodes.subarray(i, i + 4)).filter(n => !w.blocked(n[0], n[1], n[2], true)), { early(x, y, h) { const b = touch(near, x, y, h, LIM, EARLY); if (!b) return; const k = Math.floor(b[1] / .1) + ',' + Math.floor(b[2] / .1) + ',' + Math.floor(b[3] / .1); if (early.has(k)) return; early.add(k); put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]) }, into(x, y, h) { if (w.pinHit(x, y, h) > 0) return; const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return; put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }

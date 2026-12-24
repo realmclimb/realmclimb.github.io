@@ -1572,26 +1572,70 @@ function ringHit(c,X,Y,y,ox,oy){if(!mcolBlocks(c,X+ox,Y+oy,y))return false;if(mc
 // 細柱、欄杆、窗臺、橫木這類格網記不住的突出物：由 dev/tools/collide/pins.mjs 從真實三角面取出接觸點，身體中心離它不到 29 公分才擋（陷入最多 6 到 8 公分）。
 // 各款模型一份（除以縮放後的千分之一），擺到哪一棟都跟著轉；「_」是直接用地圖座標的，壓成二進位字串。改了模型或擺放要重跑，不要手改
 let PIN={}
-const PINR=.29,PINC=new Map();
+const PINR=.29,PINC=new Map(),PINT={p:new Float32Array(0),at:new Map()};   // PINT：地圖座標的點，照塊排好；PINC：離線工具逐點增減用
 // 崖壁的岩面高低起伏太多，不用細點：二十五公分一格，記從地面往上幾分米是石頭（0＝沒有）。八公尺一塊，只存有石頭的塊，同值連續的合併。由 pins.mjs --mask 產生
 const rockMask=new Map();
+// 崖面懸空的部分（離落腳處一公尺以上，人掉下去才擦得到）：同樣的格子，每格幾段「腳在這個高度會陷進岩石」，二十公分一階。由 fill.mjs 算出
+const rockAir=new Map();
 // 細點和岩面都在 dev/game/solid.bin（dev/tools/collide/solidbin.mjs 寫入）。抓不到就沒有這兩項，其他碰撞照舊
 async function loadSolid(){
- for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=73777c70ef'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await r.arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
+ for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=93aa0e249a'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await r.arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
  return null
 }
 function readSolid(buf){
  const b=new Uint8Array(buf),d=new DataView(buf),n=d.getUint32(0,true),r=d.getUint32(4+n,true),pins=[];let i=8+n
- PIN=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)))
+ const list=JSON.parse(new TextDecoder().decode(b.subarray(4,4+n)))   // [款式, 幾個點]
  while(i<8+n+r){const k=b[i]+b[i+1]*256,a=new Uint8Array(1024);i+=2;for(let q=0;q<1024;i+=2){a.fill(b[i],q,q+b[i+1]+1);q+=b[i+1]+1}rockMask.set(k,a)}
  const v=()=>{let s=1,q=0,c;do{c=b[i++];q+=(c&127)*s;s*=128}while(c>127);return q%2?-(q+1)/2:q/2}
- for(let X=0,Y=0,Z=0;i<b.length;){X+=v();Y+=v();Z+=v();colPin(X/50,Y/50,Z/100-10)}
+ PIN={}
+ for(const[k,m]of list){const p=PIN[k]=new Int32Array(m*3);for(let q=0,X=0,Y=0,Z=0;q<m*3;){p[q++]=(X+=v())*5;p[q++]=(Y+=v())*5;p[q++]=(Z+=v())*5}}   // 五公釐一格
+ const air=d.getUint32(i,true),end=i+4+air;i+=4
+ while(i<end){
+  const at=new Uint32Array(1025),o=[],last=[],k=b[i]+b[i+1]*256;i+=2
+  for(let c=0;c<1024;){const m=b[i++];if(!m){for(let q=b[i++]+1;q>0;q--)at[++c]=o.length;continue}for(let q=0;q<m*2;q++)o.push(last[q]=(last[q]||0)+v());at[++c]=o.length}
+  rockAir.set(k,{at,v:Uint16Array.from(o)})
+ }
+ // 地圖座標的點在檔案裡照 1.2 公尺一塊排好，只記每塊從哪裡開始
+ if(globalThis.rcPinFlat){for(let X=0,Y=0,Z=0;i<b.length;){X+=v();Y+=v();Z+=v();colPin(X/50,Y/50,Z/100-10)}return}
+ const P=[],m=PINT.at;let last=-1;for(let X=0,Y=0,Z=0;i<b.length;){X+=v();Y+=v();Z+=v();const k=Math.floor(X/60)*4096+Math.floor(Y/60);if(k!==last){m.set(k,P.length);last=k}P.push(X/50,Y/50,Z/100-10)}
+ PINT.p=Float32Array.from(P)
 }
-function inRock(X,Y,y){const i=Math.floor(X/8),j=Math.floor(Y/8),a=rockMask.get(i*140+j);if(!a)return false;const t=a[Math.floor((Y-j*8)*4)*32+Math.floor((X-i*8)*4)];return t>0&&y<gridH(X,Y)+t/10}
+function inRock(X,Y,y){
+ const i=Math.floor(X/8),j=Math.floor(Y/8),k=i*140+j,a=rockMask.get(k),r=rockAir.get(k);if(!a&&!r)return false
+ const c=Math.floor((Y-j*8)*4)*32+Math.floor((X-i*8)*4);if(a&&a[c]>0&&y<gridH(X,Y)+a[c]/10)return true
+ if(r){const h=Math.floor(y*5)+50;for(let q=r.at[c];q<r.at[c+1];q+=2)if(h>=r.v[q]&&h<=r.v[q+1])return true}
+ return false
+}
 function colPin(x,y,z){for(let i=Math.floor(x-PINR);i<=Math.floor(x+PINR);i++)for(let j=Math.floor(y-PINR);j<=Math.floor(y+PINR);j++){const k=i*4096+j;let a=PINC.get(k);if(!a)PINC.set(k,a=[]);a.push(x,y,z)}}
-function modelPins(n,X,Y,rot,k,ky,base){const p=PIN[n];if(!p)return;const c=Math.cos(rot)*k/1000,s=Math.sin(rot)*k/1000;for(let i=0;i<p.length;i+=3)colPin(X+p[i]*c+p[i+1]*s,Y+p[i]*s-p[i+1]*c,base+p[i+2]*ky/1000)}
+// 擺好的每一件只登記位置，點留在模型座標，同款共用一份；第一次有人走近才把那一款分格（rcPinFlat：離線重算工具要全部攤開）
+const PINI=new Map(),PING={};
+function modelPins(n,X,Y,rot,k,ky,base){
+ const p=PIN[n];if(!p||!p.length)return
+ const c=Math.cos(rot)*k/1000,s=Math.sin(rot)*k/1000
+ if(globalThis.rcPinFlat){for(let i=0;i<p.length;i+=3)colPin(X+p[i]*c+p[i+1]*s,Y+p[i]*s-p[i+1]*c,base+p[i+2]*ky/1000);return}
+ let g=PING[n];if(!g){let m=0;for(let i=0;i<p.length;i+=3)m=Math.max(m,p[i]*p[i]+p[i+1]*p[i+1]);g=PING[n]={p,far:Math.sqrt(m),size:500/k,at:null}}
+ const r=g.far*k/1000+PINR,o={g,X,Y,c,s,q:c*c+s*s,h:ky/1000,base,r:r*r,R:PINR*1000/k}
+ for(let i=Math.floor((X-r)/8);i<=Math.floor((X+r)/8);i++)for(let j=Math.floor((Y-r)/8);j<=Math.floor((Y+r)/8);j++){const q=i*1000+j;let a=PINI.get(q);if(!a)PINI.set(q,a=[]);a.push(o)}
+}
+function pinGrid(g){const m=g.at=new Map();for(let i=0;i<g.p.length;i+=3){const k=Math.floor(g.p[i]/g.size)*8192+Math.floor(g.p[i+1]/g.size);let a=m.get(k);if(!a)m.set(k,a=[]);a.push(g.p[i],g.p[i+1],g.p[i+2])}return m}
 // 碰到了幾公尺深；只看膝蓋以上到頭頂，膝蓋以下照舊抬腳。air＝騰空，上下多留一截（細點只記一個高度，落下時才不會從兩點之間插進去）
-function pinHit(X,Y,y,air){const a=PINC.get(Math.floor(X)*4096+Math.floor(Y));if(!a)return 0;let m=PINR*PINR;const lo=air?.52:.62,hi=air?1.8:1.7;for(let i=0;i<a.length;i+=3){const z=a[i+2]-y;if(z<lo||z>hi)continue;const d=(X-a[i])**2+(Y-a[i+1])**2;if(d<m)m=d}return PINR-Math.sqrt(m)}
+function pinHit(X,Y,y,air){
+ let m=PINR*PINR;const lo=air?.52:.62,hi=air?1.8:1.7,a=PINC.get(Math.floor(X)*4096+Math.floor(Y))
+ if(a)for(let i=0;i<a.length;i+=3){const z=a[i+2]-y;if(z<lo||z>hi)continue;const d=(X-a[i])**2+(Y-a[i+1])**2;if(d<m)m=d}
+ if(PINT.p.length)for(let i=Math.floor((X-.2901)/1.2);i<=Math.floor((X+.2901)/1.2);i++)for(let j=Math.floor((Y-.2901)/1.2);j<=Math.floor((Y+.2901)/1.2);j++){
+  const p=PINT.p;let t=PINT.at.get(i*4096+j);if(t===undefined)continue
+  for(;t<p.length&&Math.floor(p[t]/1.2+.001)===i&&Math.floor(p[t+1]/1.2+.001)===j;t+=3){const z=p[t+2]-y;if(z<lo||z>hi)continue;const d=(X-p[t])**2+(Y-p[t+1])**2;if(d<m)m=d}
+ }
+ const I=PINI.get(Math.floor(X/8)*1000+Math.floor(Y/8))
+ if(I)for(const o of I){
+  const dx=X-o.X,dy=Y-o.Y;if(dx*dx+dy*dy>o.r)continue
+  const u=(dx*o.c+dy*o.s)/o.q,v=(dx*o.s-dy*o.c)/o.q,S=o.g.size,G=o.g.at||pinGrid(o.g),z0=(y+lo-o.base)/o.h,z1=(y+hi-o.base)/o.h
+  for(let i=Math.floor((u-o.R)/S);i<=Math.floor((u+o.R)/S);i++)for(let j=Math.floor((v-o.R)/S);j<=Math.floor((v+o.R)/S);j++){
+   const b=G.get(i*8192+j);if(b)for(let t=0;t<b.length;t+=3){if(b[t+2]<z0||b[t+2]>z1)continue;const d=((b[t]-u)**2+(b[t+1]-v)**2)*o.q;if(d<m)m=d}
+  }
+ }
+ return PINR-Math.sqrt(m)
+}
 // noMob：野獸自己查碰撞時不看其他野獸（野獸之間由 mobFree／mobSep 用體型半徑處理）
 function solidHit(X,Y,y,stepTop,air){return inRock(X,Y,y)||bodyHit(X,Y,y,stepTop,air)}
 // 不含岩面圖（25 公分一格，崖頂邊緣會高估）

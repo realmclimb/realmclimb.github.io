@@ -39,8 +39,8 @@ for (const [k, list] of waves.entries()) {
   const f = path.join(dir, `jobs${k}.json`); save(f, JSON.stringify(list)); const t0 = Date.now(), d0 = done(), show = () => { const d = done(), m = (Date.now() - t0) / 60000; save(path.join(dir, 'progress.txt'), `第 ${k + 1}/${waves.length} 輪 ${d}/${list.length} 件，已跑 ${m.toFixed(1)} 分，這一輪估還要 ${d > d0 ? ((list.length - d) * m / (d - d0)).toFixed(0) : '?'} 分\n`) }, timer = setInterval(show, 15000)
   for (let r = 0; r < 5 && done() < list.length; r++) await Promise.all(Array.from({ length: Math.min(jobs, list.length - done()) }, () => run(['--space', '--reach', fr, '--dir', sub, '--jobs', f])))   // 有行程中途死掉就再領一次
   clearInterval(timer); show(); if (done() < list.length) { console.log('還有', list.length - done(), '件沒算完，再執行一次同樣的指令會接著做'); process.exit(1) }
-  const o = out[k] = {}; for (const t of list) { const p = JSON.parse(readFileSync(path.join(sub, t.n + '.json'))); for (const m of Object.keys(p).sort()) for (let i = 0; i < p[m].length; i += 3) { const q = p[m].slice(i, i + 3); if (!near(m, q)) (o[m] ??= []).push(...q) } }
-  console.log('第', k + 1, '輪放', Object.values(o).reduce((a, v) => a + v.length / 3, 0), '點')
+  const o = out[k] = {}; for (const t of list) { const p = JSON.parse(readFileSync(path.join(sub, t.n + '.json'))); for (const m of Object.keys(p).sort()) for (let i = 0; i < p[m].length; i += 3) { if (m === 'A') { for (const v of p.A) (o.A ??= []).push(v); break } const q = p[m].slice(i, i + 3); if (!near(m, q)) (o[m] ??= []).push(...q) } }
+  console.log('第', k + 1, '輪放', Object.entries(o).reduce((a, [m, v]) => a + (m === 'A' ? 0 : v.length / 3), 0), '點，崖面', (o.A?.length || 0) / 4, '段')
 }
-const all = {}; for (const o of out) for (const m of Object.keys(o).sort()) (all[m] ??= []).push(...o[m])
+const all = {}; for (const o of out) for (const m of Object.keys(o).sort()) { const a = all[m] ??= []; for (const v of o[m]) a.push(v) }
 const text = JSON.stringify(all); save(path.join(dir, 'pins.json'), text); console.log('結果', path.join(dir, 'pins.json'), '雜湊', sha(text)); process.exit()
