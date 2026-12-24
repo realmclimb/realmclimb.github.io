@@ -18,37 +18,37 @@ uniform vec3 hot,body,deep;uniform float seed,power;varying vec2 v;
 void main(){
   float u=v.x,t=v.y,streak=.62*noise(vec2(u*34.+seed,t*2.6))+.38*noise(vec2(u*88.,t*5.+seed)),tear=fbm(vec2(t*6.+seed,u*3.4));
   float live=pow(max(0.,1.-t),1.35);
-  float sheet=smoothstep(.02+.72*t,.94,u+.30*(streak-.5))*(1.-smoothstep(.965,1.,u))*smoothstep(-.12,.34,1.-t+.9*(tear-.62));
+  float sheet=smoothstep(-.12+.80*t,.80,u+.34*(streak-.5))*(1.-smoothstep(.965,1.,u))*smoothstep(-.12,.34,1.-t+.9*(tear-.62));
   float lip=exp(-pow((u-.945)*26.,2.))*(1.-smoothstep(.0,.85,t));
-  vec3 c=mix(deep,body,smoothstep(.15,.85,u*.75+.45*streak-.35*t));
+  vec3 c=mix(deep,body,smoothstep(.10,.90,u*.70+.55*streak-.45*t));
   c=mix(c,hot,clamp(lip*1.25+pow(u,7.)*(1.-t)*.7,0.,1.));
-  float a=power*live*clamp(sheet*(.30+.62*streak)+lip,0.,1.);
-  gl_FragColor=vec4(c*a*(1.+.5*lip),a*.82);
+  float a=power*live*smoothstep(1.,.86,t)*clamp(sheet*(.38+.80*streak)+lip,0.,1.);
+  gl_FragColor=vec4(c*a*(1.+.35*lip),a*.92);
 }`
 
-// ---------- 斜斬的刀光：一片彎月，外緣白熱，往內是順著刀走的拉絲，最後碎開 ----------
+// ---------- 斜斬的刀光：兩頭收尖的一道光刃，芯白熱、兩側是順著刀走的紅色拉絲 ----------
+// 揮砍平面從背後看幾乎是側面，光照平面畫只剩一條線；所以寬度方向轉向鏡頭，前後左右看都有厚度
 const SLASH_V = `
-uniform vec3 mid,right,up,fwd;uniform float radius,thick,from,to;
+uniform vec3 mid,up,fwd;uniform float radius,tall,wide,from,to;
 varying vec2 v;
 void main(){
-  v=uv;float a=mix(from,to,uv.x),lens=sin(3.14159*clamp(uv.x,0.,1.));
-  float r=radius-thick*(1.-uv.y)*(.18+.82*pow(lens,.8));
-  vec3 p=mid+up*(sin(a)*r)+fwd*(cos(a)*r*.96)+right*((1.-uv.y)*.16*lens);
-  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+  v=uv;float a=mix(from,to,uv.x),lens=pow(max(0.,sin(3.14159*clamp(uv.x,0.,1.))),.62);
+  vec3 c=mid+up*(sin(a)*tall)+fwd*(cos(a)*radius),run=normalize(up*(cos(a)*tall)-fwd*(sin(a)*radius)),eye=normalize(cameraPosition-c);
+  vec3 side=cross(run,eye);side/=max(.12,length(side));
+  c+=side*(uv.y-.5)*wide*(.10+.90*lens);
+  gl_Position=projectionMatrix*viewMatrix*vec4(c,1.);
 }`
 const SLASH_F = NOISE + `
 uniform vec3 hot,body,deep;uniform float age,sweep,fade,seed;varying vec2 v;
 void main(){
-  float s=v.x,u=v.y,lens=pow(max(0.,sin(3.14159*s)),.55);
-  float head=1.-smoothstep(sweep-.03,sweep+.005,s),since=clamp((sweep-s)*1.6,0.,1.);
-  float silk=.5*noise(vec2(u*30.+seed,s*3.2))+.32*noise(vec2(u*74.,s*6.+seed))+.18*noise(vec2(u*150.,s*11.));
-  float burn=fbm(vec2(s*9.+seed,u*3.+age*2.)),keep=smoothstep(fade*1.25-.22,fade*1.25+.02,burn*.62+.38*u);
-  float edge=.955-.03*burn,lip=exp(-pow((u-edge)*mix(30.,44.,fade),2.)),glow=exp(-pow((u-edge)*7.,2.));
-  float web=smoothstep(.10+.42*since+.30*fade,.98,u+.36*(silk-.5))*(1.-smoothstep(edge,edge+.045,u));
-  vec3 c=mix(deep,body,smoothstep(.2,.8,.55*u+.6*silk));
-  c=mix(c,hot,clamp(lip*1.4+glow*.35*(1.-fade),0.,1.));
-  float a=head*lens*keep*clamp(web*(.34+.75*silk)+lip*1.15+glow*.30,0.,1.)*(1.-smoothstep(.8,1.,fade));
-  gl_FragColor=vec4(c*a*(1.05+.65*lip),a*.80);
+  float s=v.x,x=(v.y-.5)*2.,d=abs(x),tip=pow(max(0.,sin(3.14159*s)),.5),head=1.-smoothstep(sweep-.05-.13*smoothstep(0.,.7,d),sweep+.005,s),since=clamp((sweep-s)*1.4,0.,1.);
+  // 拉絲：橫向很密、順著刀很長，一根根長短不同
+  float k=x*9.+seed*3.,row=floor(k),len=hash(vec2(row,seed)),silk=.55*noise(vec2(x*26.+seed,s*3.-age*5.))+.45*noise(vec2(x*61.,s*7.-age*9.+seed));
+  float burn=fbm(vec2(s*8.+seed,x*2.4+age*3.)),gone=smoothstep(fade*1.3-.28,fade*1.3,burn*.55+.45*(1.-d));
+  float core=exp(-pow(d*mix(7.5,17.,fade),2.)),inner=exp(-pow(d*3.1,2.)),fringe=(1.-smoothstep(.22+.55*len*silk*2.*(1.-.45*fade),.42+.60*len*silk*2.,d))*(.25+.95*silk);
+  vec3 c=mix(deep,body,smoothstep(.10,.75,fringe+.4*inner));c=mix(c,hot,clamp(core*1.35+inner*.42*(1.-fade),0.,1.));
+  float a=head*tip*gone*clamp(core*1.2+inner*.72+fringe*.80,0.,1.)*(1.-smoothstep(.82,1.,fade));
+  gl_FragColor=vec4(c*a*(1.+.35*core),a*.90);
 }`
 
 // ---------- 十字交會的星芒：永遠面向鏡頭，兩條斜的長芒加一圈短刺 ----------
@@ -58,11 +58,11 @@ uniform vec3 hot,body;uniform float age,slant;varying vec2 v;
 void main(){
   float r=length(v),k=1.-smoothstep(0.,1.,age),c=cos(slant),s=sin(slant);
   vec2 a=vec2(c*v.x+s*v.y,-s*v.x+c*v.y),b=vec2(c*v.x-s*v.y,s*v.x+c*v.y);
-  float w=.020*k+.002,ray=w/(abs(a.y)+w)*pow(max(0.,1.-abs(a.x)),2.2)+w/(abs(b.y)+w)*pow(max(0.,1.-abs(b.x)),2.2);
-  float ang=atan(v.y,v.x),spike=pow(noise(vec2(ang*9.+31.,2.)),4.)*exp(-r*5.2)*1.6;
-  float core=exp(-r*r*mix(26.,60.,age))*1.5,m=(ray*.9+spike+core)*k*(1.-smoothstep(.82,1.,r));
-  vec3 col=mix(body,hot,clamp(core+ray*.55,0.,1.));float al=clamp(m,0.,1.);
-  gl_FragColor=vec4(col*m,al*.55);
+  float w=.013*k+.0015,ray=w/(abs(a.y)+w)*pow(max(0.,1.-abs(a.x)),2.2)+w/(abs(b.y)+w)*pow(max(0.,1.-abs(b.x)),2.2);
+  float ang=atan(v.y,v.x),spike=pow(noise(vec2(ang*9.+31.,2.)),4.)*exp(-r*5.2)*1.3;
+  float core=exp(-r*r*mix(95.,190.,age))*1.4+exp(-r*r*16.)*.42*k,m=(ray*.62+spike+core)*k*(1.-smoothstep(.82,1.,r));
+  vec3 col=mix(body,hot,clamp(core*.9+ray*.5-.10,0.,1.));float al=clamp(m,0.,1.);
+  gl_FragColor=vec4(col*min(m,1.25),al*.80);
 }`
 
 // ---------- 地裂 ----------
@@ -73,7 +73,7 @@ void main(){v=vec2(uv.x,side);wp=position;gl_Position=projectionMatrix*viewMatri
 const CRACK_F = NOISE + `
 uniform float len,grow,heat,fade,seed;uniform vec3 along,across,soil,lit;varying vec2 v;varying vec3 wp;
 float mid(float s){return .20*(noise(vec2(s*1.7+seed,1.))-.5)+.13*(noise(vec2(s*5.1+seed,4.))-.5)+.05*(noise(vec2(s*13.,seed))-.5);}
-float wide(float s,float q){return (.030+.150*pow(max(0.,1.-s/len),.62))*(.62+.76*noise(vec2(s*3.3+q*9.+seed,q*5.)))*smoothstep(.0,.35,s)*smoothstep(grow,grow-.45,s);}
+float wide(float s,float q){return (.030+.150*pow(max(0.,1.-s/len),.62))*(.62+.76*noise(vec2(s*3.3+q*9.+seed,q*5.)))*smoothstep(.0,.35,s)*(1.-smoothstep(grow-.45,grow,s));}
 float twig(float s,float x){ // 往兩側岔出去的細縫
   float d=9.;for(int i=0;i<7;i++){float k=float(i),s0=.35+k*.66+.3*hash(vec2(k,seed)),dir=mod(k,2.)<.5?1.:-1.,q=(x-mid(s0))*dir;
     float run=s-s0-q*(.75+.6*hash(vec2(k,3.)))-.05*sin(q*31.+k),l=.24+.40*hash(vec2(k,7.));
@@ -82,7 +82,7 @@ float twig(float s,float x){ // 往兩側岔出去的細縫
 void main(){
   float s=v.x*len,x=v.y,c=mid(s),w=wide(s,step(c,x)),d=abs(x-c);
   vec3 eye=normalize(cameraPosition-wp);vec2 slip=-vec2(dot(eye,along),dot(eye,across))/max(.35,eye.y);
-  float hole=1.-smoothstep(w*.86,w+.008,d),arm=twig(s,x)*smoothstep(grow,grow-.3,s);
+  float open=1.-smoothstep(grow-.45,grow,s),hole=(1.-smoothstep(w*.86,w+.008,d))*smoothstep(.0,.30,open),arm=twig(s,x)*open;
   // 往下走三層：第一層是土壁，越深越亮
   float depth=0.;for(int i=1;i<=6;i++){float h=.045*float(i);float xx=x+slip.y*h,ss=s+slip.x*h;float ww=wide(ss,step(mid(ss),xx))*(1.-h*1.7);if(abs(xx-mid(ss))<ww)depth=float(i)/6.;else break;}
   float grain=fbm(vec2(s*16.,x*22.)+seed),pulse=.86+.14*sin(s*9.-heat*7.);
@@ -91,16 +91,27 @@ void main(){
   float rim=(1.-smoothstep(0.,.055+.05*grain,d-w))*(1.-hole),crumb=smoothstep(.52,.75,grain)*(1.-smoothstep(.05,.30,d-w))*(1.-hole);
   vec3 dirt=soil*(.55+.75*grain)*lit;
   float a=max(hole,arm*.9);vec3 col=mix(mix(dirt,vec3(1.,.62,.20),.75*heat*rim),mix(inside,mix(wall*.5,vec3(1.,.66,.24),heat*.8),arm*(1.-hole)),a);
-  a=max(a,max(rim*.92,crumb*.85)*smoothstep(grow,grow-.3,s)*smoothstep(.05,.3,s));
-  float halo=exp(-max(0.,d-w)*7.)*heat*.42*smoothstep(grow,grow-.4,s)*smoothstep(0.,.5,s);
+  a=max(a,max(rim*.92,crumb*.85)*open*smoothstep(.05,.3,s));
+  float halo=exp(-max(0.,d-w)*7.)*heat*.42*open*smoothstep(0.,.5,s);
   gl_FragColor=vec4((col*a+vec3(1.,.55,.16)*halo*(1.-a))*fade,a*fade);
 }`
 // 從裂口往上透出的光幕
 const CURTAIN_F = NOISE + `
 uniform float len,grow,heat,seed;varying vec2 v;
 void main(){float s=v.x*len,h=v.y,n=noise(vec2(s*5.+seed,h*1.2-heat*2.)),m=noise(vec2(s*17.,seed));
-  float top=.30+.70*n*(1.-.55*v.x),a=pow(max(0.,1.-h/top),1.7)*(.35+.65*m)*heat*smoothstep(grow,grow-.35,s)*smoothstep(0.,.35,s);
-  vec3 c=mix(vec3(1.,.50,.10),vec3(1.,.93,.66),pow(max(0.,1.-h),3.));gl_FragColor=vec4(c*a*.85,a*.18);}`
+  float top=.30+.70*n*(1.-.55*v.x),a=pow(max(0.,1.-h/top),1.7)*(.35+.65*m)*(.35+.65*smoothstep(0.,.10,h))*heat*(1.-smoothstep(grow-.35,grow,s))*smoothstep(0.,.35,s);
+  vec3 c=mix(vec3(1.,.56,.12),vec3(1.,.95,.70),pow(max(0.,1.-h),2.4));gl_FragColor=vec4(c*a*.95,a*.16);}`
+
+// 光柱：繞著直軸轉向鏡頭，從背後順著裂口看過去也有亮度。at.w＝寬、look＝(高, 亂數, 出現的時刻, 0)
+const SHAFT_V = `
+attribute vec4 at,look;uniform float now;varying vec2 v;varying float a,k;
+void main(){v=vec2(uv.x*2.-1.,uv.y);k=look.y;float t=now-look.z;a=t<0.?0.:min(1.,t*22.)*pow(max(0.,1.-t/.62),1.5);
+  vec3 e=cameraPosition-at.xyz;vec2 s=normalize(vec2(e.z,-e.x)+1e-4);vec3 p=at.xyz+vec3(s.x,0.,s.y)*position.x*at.w+vec3(0.,uv.y*look.x*(.55+.45*min(1.,t*9.)),0.);
+  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);}`
+const SHAFT_F = NOISE + `
+uniform float now;varying vec2 v;varying float a,k;
+void main(){float x=v.x*(1.+.45*v.y),ray=.45+.75*pow(noise(vec2(x*5.+k*40.,now*3.)),1.6)+.35*noise(vec2(x*15.+k*9.,now*5.));
+  float g=exp(-x*x*4.6)*(1.-smoothstep(.72,1.,abs(v.x)))*pow(max(0.,1.-v.y),1.55)*ray*a;vec3 c=mix(vec3(1.,.46,.07),vec3(1.,.93,.64),clamp(g*1.25+.25*(1.-v.y),0.,1.));gl_FragColor=vec4(c*g,g*.55);}`
 
 // ---------- 塵土：一團團有受光面的煙，不是平的圓點 ----------
 const PUFF_V = `
@@ -115,7 +126,7 @@ void main(){
   float a=body*k.x*smoothstep(.02,.5,body+.35*f);if(a<.004)discard;
   float e=.09;vec2 g=vec2(fbm((q+vec2(e,0.))*2.1+k.z*17.)-n,fbm((q+vec2(0.,e))*2.1+k.z*17.)-n)/e;g=mat2(c,-s,s,c)*g;
   vec3 N=normalize(vec3(v*.95+g*.75,sqrt(max(.05,1.-r*r))));
-  float day=clamp(.32+.68*dot(N,sunView),0.,1.);vec3 col=tint*(ambient*(.72+.28*N.y)+sunCol*day)*(.80+.32*n);
+  float day=clamp(.32+.68*dot(N,sunView),0.,1.);vec3 col=tint*(ambient*(1.15+.35*N.y)+sunCol*day*1.25)*(.86+.28*n);
   gl_FragColor=vec4(col*a,a);
 }`
 
@@ -124,7 +135,7 @@ const SPARK_V = `
 attribute vec4 at,vel;attribute vec3 col;varying vec2 v;varying vec3 c;varying float a;
 void main(){v=position.xy*2.;c=col;a=vel.w;vec4 p=viewMatrix*vec4(at.xyz,1.);vec2 d=(viewMatrix*vec4(vel.xyz,0.)).xy;float l=length(d);d=l>.001?d/l:vec2(0,1);
   p.xy+=d*position.y*at.w*(1.+min(7.,l*.75))+vec2(-d.y,d.x)*position.x*at.w;gl_Position=projectionMatrix*p;}`
-const SPARK_F = 'varying vec2 v;varying vec3 c;varying float a;void main(){float d=abs(v.x)+abs(v.y);if(d>1.)discard;float k=1.-d;gl_FragColor=vec4(mix(c,vec3(1.,.97,.9),smoothstep(.35,.9,k))*a*smoothstep(0.,.35,k)*1.3,a*k*.6);}'
+const SPARK_F = 'varying vec2 v;varying vec3 c;varying float a;void main(){float d=abs(v.x)+abs(v.y);if(d>1.)discard;float k=1.-d;gl_FragColor=vec4(mix(c,vec3(1.,.95,.86),smoothstep(.62,1.,k)*.9)*a*smoothstep(0.,.30,k)*1.25,a*smoothstep(0.,.5,k)*.8);}'
 
 export const LOOK = {
   gsCrag: { hot: 0xf7fcff, body: 0x9cc7f2, deep: 0x2d5f9e, len: 5 },
@@ -169,8 +180,8 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   }
 
   // 斜斬兩片與星芒
-  const sheet = new T.PlaneGeometry(1, 1, low ? 28 : 64, 6), slashes = [0, 1].map((k) => { const u = Object.fromEntries(['mid', 'right', 'up', 'fwd'].map((n) => [n, { value: V() }])); Object.assign(u, { radius: { value: 2 }, thick: { value: 1 }, from: { value: 1.9 }, to: { value: -1.25 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 3 + 11 * k }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) }, deep: { value: C(LOOK.twCross.deep) } }); return { m: add(k ? sheet : sheet, paint(SLASH_V, SLASH_F, u), 7), u, t: 9 } })
-  const star = (() => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.78 }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) } }; return { m: add(new T.PlaneGeometry(2, 2), paint(STAR_V, STAR_F, u, { depthTest: true }), 8), u, t: 9, life: 0.2 } })()
+  const sheet = new T.PlaneGeometry(1, 1, low ? 28 : 64, 6), slashes = [0, 1].map((k) => { const u = Object.fromEntries(['mid', 'up', 'fwd'].map((n) => [n, { value: V() }])); Object.assign(u, { radius: { value: 1.9 }, tall: { value: 1.2 }, wide: { value: 0.5 }, from: { value: 1.32 }, to: { value: -1.32 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 3 + 11 * k }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) }, deep: { value: C(LOOK.twCross.deep) } }); return { m: add(k ? sheet : sheet, paint(SLASH_V, SLASH_F, u), 7), u, t: 9 } })
+  const star = (() => { const u = { mid: { value: V() }, size: { value: 1 }, age: { value: 1 }, slant: { value: 0.86 }, hot: { value: C(LOOK.twCross.hot) }, body: { value: C(LOOK.twCross.body) } }; return { m: add(new T.PlaneGeometry(2, 2), paint(STAR_V, STAR_F, u, { depthTest: true }), 8), u, t: 9, life: 0.2 } })()
 
   // 地裂
   const LEN = LOOK.gsCrag.len, SEG = low ? 36 : 72, ACR = 10, HALF = 0.95
@@ -189,7 +200,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   const bendAt = (s, seed) => 0.2 * (gnoise(s * 1.7 + seed, 1) - 0.5) + 0.13 * (gnoise(s * 5.1 + seed, 4) - 0.5)
 
   // 石塊：岩板（從裂口兩側頂出來）與飛石共用
-  const STONE = low ? 18 : 40, stones = []; let rockMesh = null, asked = false
+  const STONE = low ? 18 : 62, stones = []; let rockMesh = null, asked = false
   const o = new T.Object3D(), qa = new T.Quaternion(), qb = new T.Quaternion(), ax = V()
   function needRocks() {
     if (asked || !rocks) return; asked = true
@@ -198,8 +209,9 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
 
   // 塵土與亮屑
   const pool = (n, attrs, mat, order) => { const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); const A = {}; for (const [k, s] of Object.entries(attrs)) g.setAttribute(k, (A[k] = new T.InstancedBufferAttribute(new Float32Array(n * s), s).setUsage(T.DynamicDrawUsage))); return { m: add(g, mat, order), A, list: [], n } }
-  const pu = { tint: { value: C(0xc9ac88) }, ambient: { value: C(0x808890) }, sunCol: { value: C(0xffffff) }, sunView: { value: sunView }, sunDir: { value: sunDir } }
+  const pu = { tint: { value: C(0xe6cfa8) }, ambient: { value: C(0x808890) }, sunCol: { value: C(0xffffff) }, sunView: { value: sunView }, sunDir: { value: sunDir } }
   const puffs = pool(low ? 26 : 72, { at: 4, look: 4 }, paint(PUFF_V, PUFF_F, pu), 4), sparks = pool(low ? 60 : 160, { at: 4, vel: 4, col: 3 }, paint(SPARK_V, SPARK_F, {}), 8)
+  const shaftU = { now: { value: 0 } }, SH = low ? 7 : 15, shafts = pool(SH, { at: 4, look: 4 }, paint(SHAFT_V, SHAFT_F, shaftU), 5)
   const puff = (x, y, z, vx, vy, vz, size, life, a) => { if (puffs.list.length < puffs.n) puffs.list.push({ x, y, z, vx, vy, vz, s: size, l: life, t: 0, a, r: rand() * 6.28, w: (rand() - 0.5) * 1.1, k: rand() }) }
   const spark = (p, vx, vy, vz, size, life, c, g = 7, drag = 3.2) => { if (sparks.list.length < sparks.n) sparks.list.push({ x: p.x, y: p.y, z: p.z, vx, vy, vz, s: size, l: life, t: 0, c, g, drag }) }
 
@@ -215,24 +227,33 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     crack.pos.needsUpdate = crack.uv.needsUpdate = crack.side.needsUpdate = true
     for (let i = 0; i <= SEG; i++) { const d = (i / SEG) * L, [X, Z] = spot(d + start, bendAt(d, seed)), Y = height(X, Z); crack.cp.setXYZ(i, X, Y + 1.25, Z); crack.cp.setXYZ(i + SEG + 1, X, Y - 0.02, Z) }
     crack.cp.needsUpdate = true
+    shaftU.now.value = 0; shafts.m.geometry.instanceCount = SH
+    for (let i = 0; i < SH; i++) { const f = (i + 0.35 + 0.3 * rand()) / SH, d = 0.25 + f * (L - 0.6), [X, Z] = spot(d + start, bendAt(d, seed)); shafts.A.at.setXYZW(i, X, height(X, Z) - 0.03, Z, 0.62 * (1 - 0.45 * f)); shafts.A.look.setXYZW(i, (0.95 + 0.75 * rand()) * (1 - 0.45 * f), rand(), 0.004 + d * 0.030, 0) }
+    shafts.A.at.needsUpdate = shafts.A.look.needsUpdate = true
+    { const [X, Z] = spot(1.35, 0); star.t = 0; star.life = 0.13; star.u.mid.value.set(X, height(X, Z) + 0.12, Z); star.u.hot.value.setHex(0xfffbe8); star.u.body.value.setHex(0xffb43c); star.u.slant.value = 0.16; star.grow = 1.25 }
     // 岩板：左右交錯，越遠越小、越晚；往外翻，像地殼被劈開
     stones.length = 0; needRocks()
     const slabs = low ? 10 : 22
     for (let i = 0; i < slabs; i++) {
-      const f = (i + 0.4 + 0.5 * rand()) / slabs, d = 0.35 + f * (L - 0.75), sgn = i % 2 ? 1 : -1, size = (0.30 + 0.26 * rand()) * (1 - 0.45 * f), x = bendAt(d, seed) + sgn * (0.17 * (1 - 0.6 * f) + size * (0.42 + 0.18 * rand())), [X, Z] = spot(d + start, x)
-      stones.push({ slab: true, kind: i % 3, x: X, z: Z, y: height(X, Z), size, wait: 0.015 + d * 0.030, lean: sgn * (0.50 + 0.45 * rand()), yaw: rand() * 6.28, pitch: (rand() - 0.5) * 0.5, dir, rise: 0.10 + 0.14 * rand(), keep: 1.05 + 0.5 * rand() })
+      const f = (i + 0.4 + 0.5 * rand()) / slabs, d = 0.35 + f * (L - 0.75), sgn = i % 2 ? 1 : -1, big = i % 5 === 2 ? 1.35 : 1, size = (0.40 + 0.22 * rand()) * (1 - 0.42 * f) * big, x = bendAt(d, seed) + sgn * (0.15 * (1 - 0.6 * f) + size * (0.30 + 0.16 * rand())), [X, Z] = spot(d + start, x)
+      stones.push({ slab: true, kind: i % 3, x: X, z: Z, y: height(X, Z), size, wait: 0.015 + d * 0.030, lean: sgn * (0.38 + 0.42 * rand()), yaw: rand() * 6.28, pitch: 0.12 + (rand() - 0.5) * 0.5, dir, rise: 0.10 + 0.14 * rand(), keep: 1.05 + 0.5 * rand() })
     }
-    for (let i = slabs; i < STONE; i++) {
-      const d = 0.2 + rand() * rand() * 3.6, sgn = rand() < 0.5 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed)), v = 1.2 + 2.1 * rand(), up = 2.6 + 3.2 * rand() * (1 - d / 6), f = 0.5 + 1.8 * rand()
+    const shards = low ? 0 : 14
+    for (let i = 0; i < shards; i++) {
+      const f = (i + 0.5 * rand()) / shards, d = 0.5 + f * (L - 1.2), sgn = i % 2 ? 1 : -1, x = bendAt(d, seed) + sgn * (0.72 + 0.34 * rand()) * (1 - 0.25 * f), [X, Z] = spot(d + start, x)
+      stones.push({ slab: true, kind: (i + 1) % 3, x: X, z: Z, y: height(X, Z), size: (0.17 + 0.13 * rand()) * (1 - 0.25 * f), wait: 0.05 + d * 0.031, lean: sgn * (0.55 + 0.4 * rand()), yaw: rand() * 6.28, pitch: (rand() - 0.5) * 0.7, dir, rise: 0.02 + 0.16 * rand(), keep: 0.75 + 0.5 * rand() })
+    }
+    for (let i = slabs + shards; i < STONE; i++) {
+      const d = 0.2 + rand() * rand() * 3.6, sgn = rand() < 0.5 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed)), v = 1.4 + 2.6 * rand(), up = 2.6 + 3.2 * rand() * (1 - d / 6), f = 0.5 + 1.8 * rand()
       stones.push({ kind: i % 3, x: X, z: Z, y: height(X, Z) + 0.05, size: 0.055 + 0.12 * rand() * rand() + 0.02, wait: 0.01 + d * 0.028, vx: c * sgn * v + s * f, vz: -s * sgn * v + c * f, vy: up, ax: V().set(rand() - 0.5, rand() - 0.5, rand() - 0.5).normalize(), w: 6 + rand() * 12, a: rand() * 6.28, keep: 1.1 + 0.6 * rand(), rest: false })
     }
-    const N = low ? 18 : 46
+    const N = low ? 12 : 30
     for (let i = 0; i < N; i++) { // 沿裂口往兩側推的塵，中段最厚；前端一大團
-      const d = (i / N) * L, sgn = i % 2 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed) + sgn * 0.12), v = 1.1 + 1.5 * rand(), f = 0.3 + 0.9 * rand()
-      late.push({ t: 0.012 + d * 0.030, f: () => puff(X, height(X, Z) + 0.12, Z, c * sgn * v + s * f, 0.45 + 0.8 * rand(), -s * sgn * v + c * f, 0.20 + 0.22 * rand(), 0.75 + 0.65 * rand(), 0.62) })
+      const d = (i / N) * L, sgn = i % 2 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed) + sgn * 0.12), v = 1.8 + 2.4 * rand(), f = 0.3 + 0.9 * rand()
+      late.push({ t: 0.012 + d * 0.030, f: () => puff(X, height(X, Z) + 0.12, Z, c * sgn * v + s * f, 0.45 + 0.8 * rand(), -s * sgn * v + c * f, 0.17 + 0.17 * rand(), 0.50 + 0.45 * rand(), 0.40) })
     }
     const [HX, HZ] = spot(1.1, 0), HY = height(HX, HZ)
-    for (let i = 0; i < (low ? 8 : 16); i++) { const a = (i / 16) * 6.28 + rand() * 0.3, v = 2.0 + 1.2 * rand(); puff(HX + Math.sin(a) * 0.3, HY + 0.10, HZ + Math.cos(a) * 0.3, Math.sin(a) * v, 0.35 + 0.4 * rand(), Math.cos(a) * v, 0.22 + 0.14 * rand(), 0.55 + 0.3 * rand(), 0.5) }
+    for (let i = 0; i < (low ? 8 : 16); i++) { const a = (i / 16) * 6.28 + rand() * 0.3, v = 2.0 + 1.2 * rand(); puff(HX + Math.sin(a) * 0.3, HY + 0.10, HZ + Math.cos(a) * 0.3, Math.sin(a) * v, 0.35 + 0.4 * rand(), Math.cos(a) * v, 0.20 + 0.12 * rand(), 0.45 + 0.25 * rand(), 0.36) }
     for (let i = 0; i < (low ? 18 : 54); i++) { const d = rand() * L * 0.8, [X, Z] = spot(d + start, bendAt(d, seed)); late.push({ t: 0.01 + d * 0.028, f: () => spark(p1.set(X, height(X, Z) + 0.08, Z), (rand() - 0.5) * 2.6, 2.4 + 4.2 * rand(), (rand() - 0.5) * 2.6, 0.022 + 0.026 * rand(), 0.35 + 0.45 * rand(), i % 3 ? GOLD : EMBER) }) }
     shake(0.16, s, c); busy = 3.4
   }
@@ -240,13 +261,14 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
 
   // ============================== 交叉斬 ==============================
   function slash(i, at, dir) {
-    const q = slashes[i], s = Math.sin(dir), c = Math.cos(dir), tilt = (i ? -1 : 1) * 0.80
+    const q = slashes[i], s = Math.sin(dir), c = Math.cos(dir), tilt = (i ? -1 : 1) * 0.86
     // 右刀由右上往左下、左刀由左上往右下。平面沿面向軸倒向一側
-    const side = V().set(-c, 0, s); q.u.fwd.value.set(s, 0, c); q.u.up.value.set(0, Math.cos(tilt), 0).addScaledVector(side, Math.sin(tilt)); q.u.right.value.crossVectors(q.u.fwd.value, q.u.up.value).normalize()
-    q.u.mid.value.copy(at).addScaledVector(q.u.fwd.value, 0.30); q.u.mid.value.y += 0.86; q.t = -0.028; q.u.radius.value = 1.9; q.u.thick.value = 0.9; busy = Math.max(busy, 0.9)
-    const pt = V(); for (let k = 0; k < (low ? 8 : 22); k++) { const a = 1.0 - 2.0 * rand(), r = 1.7 + 0.5 * rand(); pt.copy(q.u.mid.value).addScaledVector(q.u.up.value, Math.sin(a) * r).addScaledVector(q.u.fwd.value, Math.cos(a) * r); const v = 3.2 + 3.4 * rand(); spark(pt, (-Math.cos(a) * q.u.up.value.x + s * 0.5) * v, (-Math.cos(a) * q.u.up.value.y) * v * 0.8, (-Math.cos(a) * q.u.up.value.z + c * 0.5) * v, 0.020 + 0.022 * rand(), 0.18 + 0.26 * rand(), k % 3 ? RED : PINK, 2.5, 5) }
+    const side = V().set(-c, 0, s); q.u.fwd.value.set(s, 0, c); q.u.up.value.set(0, Math.cos(tilt), 0).addScaledVector(side, Math.sin(tilt)); 
+    q.u.mid.value.copy(at).addScaledVector(q.u.fwd.value, 0.10); q.u.mid.value.y += 0.86; q.t = -0.028; busy = Math.max(busy, 0.9)
+    const pt = V(); for (let k = 0; k < (low ? 8 : 22); k++) { const a = 1.0 - 2.0 * rand(), r = 1.7 + 0.3 * rand(); pt.copy(q.u.mid.value).addScaledVector(q.u.up.value, Math.sin(a) * r * 0.62).addScaledVector(q.u.fwd.value, Math.cos(a) * r); const v = 3.2 + 3.4 * rand(); spark(pt, (-Math.cos(a) * q.u.up.value.x + s * 0.5) * v, (-Math.cos(a) * q.u.up.value.y) * v * 0.8, (-Math.cos(a) * q.u.up.value.z + c * 0.5) * v, 0.020 + 0.022 * rand(), 0.18 + 0.26 * rand(), k % 3 ? RED : PINK, 2.5, 5) }
     if (i) {
-      star.t = 0; star.u.mid.value.copy(at).addScaledVector(q.u.fwd.value, 2.12); star.u.mid.value.y += 0.90; star.u.size.value = 1.5
+      star.life = 0.2; star.grow = 1; star.u.slant.value = 0.86; star.u.hot.value.setHex(LOOK.twCross.hot); star.u.body.value.setHex(LOOK.twCross.body)
+      star.t = 0; star.u.mid.value.copy(at).addScaledVector(q.u.fwd.value, 1.95); star.u.mid.value.y += 0.86; star.u.size.value = 1.1
       for (let k = 0; k < (low ? 12 : 34); k++) { const a = Math.floor(rand() * 4) * 1.5708 + 0.785 + (rand() - 0.5) * 0.5, v = 2.6 + 5.2 * rand(); spark(star.u.mid.value, side.x * Math.cos(a) * v + s * 1.1, Math.sin(a) * v, side.z * Math.cos(a) * v + c * 1.1, 0.022 + 0.026 * rand(), 0.20 + 0.28 * rand(), k % 4 ? RED : PINK, 3, 5.5) }
     }
     shake(i ? 0.055 : 0.03, s, c)
@@ -273,9 +295,9 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     trails.forEach((q, i) => stepTrail(q, dt, blades[i]))
     for (let i = late.length - 1; i >= 0; i--) if ((late[i].t -= dt) <= 0) { late[i].f(); late.splice(i, 1) }
     const cam = camera?.(); if (cam) sunView.copy(sunDir).transformDirection(cam.matrixWorldInverse); else sunView.set(0.3, 0.7, 0.6)
-    for (const q of slashes) { q.t += dt; const on = q.t < 0.36; q.m.visible = on && q.t > -0.05; if (!on) continue; const u = q.u, t = Math.max(0, q.t + 0.028); u.age.value = t; u.sweep.value = 1.06 * smooth(0, 0.066, t) + 0.0001; u.fade.value = smooth(0.09, 0.36, t); u.radius.value = 1.9 + 0.75 * (1 - Math.exp(-t * 9)); u.thick.value = 0.95 * (1 - 0.45 * u.fade.value) }
-    star.t += dt; star.m.visible = star.t < star.life; if (star.m.visible) { star.u.age.value = star.t / star.life; star.u.size.value = 1.1 + 1.1 * (1 - Math.exp(-star.t * 22)) }
-    crack.t += dt; const on = crack.t < 3.2; crack.m.visible = on; crack.cm.visible = crack.t < 0.62
+    for (const q of slashes) { q.t += dt; const on = q.t < 0.36; q.m.visible = on && q.t > -0.05; if (!on) continue; const u = q.u, t = Math.max(0, q.t + 0.028); u.age.value = t; u.sweep.value = 1.06 * smooth(0, 0.066, t) + 0.0001; u.fade.value = smooth(0.09, 0.36, t); const g = 1 - Math.exp(-t * 11); u.radius.value = 1.55 + 0.75 * g; u.tall.value = 1.02 + 0.30 * g; u.wide.value = 0.62 * (1 - 0.35 * u.fade.value) }
+    star.t += dt; star.m.visible = star.t < star.life; if (star.m.visible) { star.u.age.value = star.t / star.life; star.u.size.value = (star.grow || 1) * (0.8 + 0.7 * (1 - Math.exp(-star.t * 22))) }
+    crack.t += dt; shaftU.now.value = crack.t; shafts.m.visible = crack.t < 0.85; const on = crack.t < 3.2; crack.m.visible = on; crack.cm.visible = crack.t < 0.62
     if (on) { const t = crack.t, u = crack.u; u.grow.value = (LEN + 1) * (1 - Math.pow(1 - clamp(t / 0.20), 1.8)); u.heat.value = (1 - smooth(0.35, 1.55, t)) * (1 + 0.25 * Math.exp(-t * 9)); u.fade.value = 1 - smooth(2.2, 3.2, t); crack.cu.heat.value = Math.pow(1 - clamp(t / 0.62), 1.25) }
     stepStones(dt); stepPuffs(dt); stepSparks(dt)
     if (busy <= 0 && !cast) { group.visible = false; stones.length = 0 }
@@ -287,8 +309,8 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
       if ((r.wait -= dt) > 0) continue
       r.t = (r.t || 0) + dt; const gone = smooth(r.keep, r.keep + (r.slab ? 0.75 : 0.35), r.t); if (gone >= 1) continue
       if (r.slab) { // 頂出來會衝過頭再回來一點，最後沉回去
-        const e = 1 - Math.exp(-r.t * 17) * Math.cos(r.t * 21), up = r.size * (-0.75 + (0.75 + r.rise * 1.6) * e) - gone * r.size * 1.25
-        o.position.set(r.x, r.y + up, r.z); o.rotation.set(0, 0, 0); qa.setFromAxisAngle(ax.set(Math.sin(r.dir), 0, Math.cos(r.dir)), r.lean * e * -1); qb.setFromAxisAngle(ax.set(0, 1, 0), r.yaw); o.quaternion.copy(qa).multiply(qb); qb.setFromAxisAngle(ax.set(1, 0, 0), r.pitch); o.quaternion.multiply(qb); o.scale.set(r.size, r.size * 1.25, r.size * 0.8)
+        const e = 1 - Math.exp(-r.t * 17) * Math.cos(r.t * 21), up = r.size * (-0.95 + (0.95 + r.rise * 1.7) * e) - gone * r.size * 1.7
+        o.position.set(r.x, r.y + up, r.z); o.rotation.set(0, 0, 0); qa.setFromAxisAngle(ax.set(Math.sin(r.dir), 0, Math.cos(r.dir)), r.lean * e * -1); qb.setFromAxisAngle(ax.set(0, 1, 0), r.yaw); o.quaternion.copy(qa).multiply(qb); qb.setFromAxisAngle(ax.set(1, 0, 0), r.pitch); o.quaternion.multiply(qb); o.scale.set(r.size * 0.86, r.size * 1.75, r.size * 0.62)
       } else {
         if (!r.rest) { r.vy -= 13 * dt; r.x += r.vx * dt; r.y += r.vy * dt; r.z += r.vz * dt; r.a += r.w * dt; const g = height(r.x, r.z) + r.size * 0.32; if (r.y < g && r.vy < 0) { r.y = g; if (r.vy < -1.6) { r.vy *= -0.34; r.vx *= 0.55; r.vz *= 0.55; r.w *= 0.5 } else r.rest = true } }
         o.position.set(r.x, r.y - gone * r.size, r.z); o.quaternion.setFromAxisAngle(r.ax, r.a); o.scale.setScalar(r.size * (1 - 0.4 * gone))
