@@ -8,6 +8,7 @@ acts = sys.argv[3].split(',') if len(sys.argv) > 3 else [k[3:] for k in read()[n
 for to in acts:
     with tempfile.TemporaryDirectory(dir='/dev/shm') as t: subprocess.run(['node', str(HERE / 'cross.mjs'), src, name, t + '/x.json', '-', to], check=True, stdout=subprocess.DEVNULL, env={**os.environ, 'LIB': '1', 'FRAMES': '26' if to in ('Idle', 'MH_WALK', 'MH_RUN') else '4', 'PHASES': '1'}); D = json.load(open(t + '/x.json'))
     for e, v in D['seen'].items():
+        if e.split('|')[0].split('>')[1] != to: continue      # 起點那幾步自己的切換不算
         c = v['costs']; k = min(range(len(c)), key=lambda i: c[i][0]); k = 0 if c[0][0] < c[k][0] + .4 else k
         if e not in best or c[k][0] > best[e][1]: best[e] = D['library'][k], c[k][0], c[k][1], c[k][2] * 57.3, v['frames'], c[0][0]
     print(name, to, len(best), flush=True)
