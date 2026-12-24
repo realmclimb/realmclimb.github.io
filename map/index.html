@@ -9412,7 +9412,8 @@ function tryMove(nx,ny,near){
  }else if(g-P.y>1.3)return false
  let foot=!P.swim&&(P.onG||P.vy<=0&&P.y-g<1.2)?g:P.y
  // 從矮台、台座往下跨：落地後身體會擦到矮台自己。原本的高度走得過去就讓他跨出去（落下途中也能繼續往外走），落下時再由 heroFree 帶離檯邊，否則站上去就下不來
- if(!P.swim&&foot<P.y-(P.onG?.3:.02)&&P.y-foot<1.2&&solidHit(nx,ny,foot,foot)&&!solidHit(nx,ny,P.y,P.onG?P.y:undefined,!P.onG))foot=P.y
+ if(!P.swim&&foot<P.y-.02&&P.y-foot<1.2&&(!P.onG||foot<P.y-.3||P.y>gridH(P.X,P.Y)+.06&&P.y>walkTop(P.X,P.Y,P.y+.05)+.06)   // 小落差只有踩在擺設（木箱、台座）上才算，地面、橋面、棧道照舊
+  &&solidHit(nx,ny,foot,foot)&&!solidHit(nx,ny,P.y,P.onG?P.y:undefined,!P.onG))foot=P.y
  const headBase=P.swim?Math.max(g,foot,waterAt(nx,ny)-SW_D):foot
  if(headBase+CLEAR>deckCeiling(nx,ny,headBase))return false
  const air=!P.onG&&!P.swim   // 騰空時和落下用同一個寬度，才不會走進去又被推出來
