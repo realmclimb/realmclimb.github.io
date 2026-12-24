@@ -278,7 +278,7 @@ test('手形分好幾格解：每段之間身上穿的、手指骨都沒動過�
 })
 test('自己的另一把：檔案到了、手形還沒解完也算還沒好，手上照拿原本那把；解完就能換。別人的先頂著原本那把，解完那格直接換', async () => {
   const { t, frame, done, person } = await wardrobe(15000, 12)
-  t.preload('gs', 'm'); await done('gs'); for (let i = 0; i < 40; i++) frame(); t.use('gs'); assert.equal(frame(), 'gs')
+  t.preload('gs', 'm'); await done('gs'); frame(); for (let i = 0; t.waits('gs'); i++) { frame(); await gap(); assert.ok(i < 60) } t.use('gs'); assert.equal(frame(), 'gs')
   t.preload('tw', 'm'); assert.equal(t.waits('tw'), true); await done('tw'); assert.equal(t.waits('tw'), true)
   let n = 0; while (t.waits('tw')) { assert.equal(frame(), 'gs'); await gap(); assert.ok(++n < 60) } assert.ok(n >= 2, '一格就解完 ' + n); t.use('tw'); assert.equal(frame(), 'tw')
   const far = person('乙'), look = (k) => { far.trialWeapon = k; t.restore(far); far.log.length = 0; t.remote(far, 1, 1 / 60); return far.sword.visible ? '單手劍' : far.log.join('+') }

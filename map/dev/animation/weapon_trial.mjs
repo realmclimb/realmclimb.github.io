@@ -361,6 +361,7 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     body0 = null, // 自己現在的身體
     spare = '', // 另一把（副手那格）
     next = '', // 載好、手形還沒解完的另一把
+    worn = false, // 進遊戲後裝上過新武器了沒
     rough = false // 這個身體解不了手形，不要每格重試
   // 載好的模型先把貼圖傳上去、著色器編好（一格一件，由頁面給的 polish 做），第一次拿出來那一格才不會頓
   const chores = []
@@ -494,8 +495,10 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
             (e) => fail(s, actor, e, true),
           )
     }
-    if (s.data && !s.failed && !s.rig && (actor === local || shaped(actor, root, sex, kind)))
+    // 自己剛進遊戲的第一把也分格解（這段本來就先畫單手劍）；之後換身體要當格解完，不能閃出別把
+    if (s.data && !s.failed && !s.rig && (actor === local && worn || shaped(actor, root, sex, kind)))
       try {
+        if (actor === local) worn = true
         s.rig = kit.attach(T, actor, root, sex, kind, s.data, gripsOf(actor))
       } catch (e) {
         fail(s, actor, e)

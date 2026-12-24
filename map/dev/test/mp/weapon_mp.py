@@ -80,10 +80,10 @@ try:
         see = "k=>{const r=[...RCMP.remotes.values()].find(r=>r.name==='小美測試');return k?!!r?.weaponFX&&!r.sword.visible:!!r&&!r.weaponFX&&r.sword.visible}"
         now = "()=>[...RCMP.remotes.values()].find(r=>r.name==='小美測試').trialWeapon"
         for k, name, want in (('gs', '雙手劍', 'gs'), ('tw', '雙刀', 'tw'), ('', '單手劍', ''), ('st', '基礎法杖（舊版沒有款式）', 'st'), ('st:2', '高階法杖', 'st:2'), ('st:7', '法杖（款式超出範圍當基礎款）', 'st'), ('gs', '雙手劍', 'gs'), ('亂寫', '單手劍（不認得的值）', '')):
-            B.send({'trialWeapon': k})
+            B.send({'trialWeapon': k}); t0 = time.time()
             try: A.wait_for_function(see, arg=want, polling=200, timeout=40000); good = True
             except Exception: good = False
-            check(good and A.evaluate(now) == want, f'B 換成{name}，A 畫面上的模型跟著換', A.evaluate(now))
+            check(good and A.evaluate(now) == want, f'B 換成{name}，A 畫面上的模型跟著換（{time.time() - t0:.1f} 秒）', '' if good else A.evaluate('''async()=>{const r=[...RCMP.remotes.values()].find(r=>r.name==='小美測試'),W=__mpHost.weaponTrial,F=__dbg.frames,t=performance.now(),q=[r.trialWeapon,r.armIn,!!r.weaponFX,r.sword.visible,r.mining,r.anim.n,r.anim.blade,W.hot(r)],step=r.mix.time;await new Promise(s=>setTimeout(s,3000));return{q,混合器走了:r.mix.time-step,零件:(()=>{const a=[];r.root.traverse(o=>o.name.startsWith('trial-')&&a.push([o.name,o.visible]));return a})(),載入:performance.getEntriesByType('resource').filter(e=>/weapons/.test(e.name)).map(e=>e.name.split('/').pop().split('?')[0]).join()}}'''))
             if k == 'tw': A.evaluate('__dbg.renderer.render0(__dbg.scene,__dbg.camera)'); A.screenshot(path=str(OUT / 'b_twin.jpg'), type='jpeg')
         # B 像真的玩家那樣送：收劍、換過去、拔出來，每 0.1 秒一則。A 每格記下畫的是哪一把、拔出多少
         A.evaluate('''()=>{const r=[...RCMP.remotes.values()].find(r=>r.name==='小美測試'),W=__mpHost.weaponTrial,f=W.remote;window.seen=[];W.remote=(q,p,dt)=>{f(q,p,dt);if(q===r){const n=[];r.root.traverse(o=>{if(o.name.startsWith('trial-')&&o.visible&&o.parent)n.push(o.name.slice(6))});seen.push([r.trialWeapon,+p.toFixed(2),n.sort().join('+')||(r.sword.visible?'單手劍':'空手')])}}}''')
