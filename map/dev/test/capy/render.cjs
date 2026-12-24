@@ -1,4 +1,4 @@
-// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [land|water|combat|side]
+// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [land|water|combat|side|herd]
 // 只讀本地四個模型；逐格手動步進，截取與繪製在同一輪完成。
 const { chromium } = require('playwright'),
   fs = require('node:fs'),
@@ -34,6 +34,7 @@ async function main() {
       '/cc/meshopt_decoder.js',
     ])
       await p.addScriptTag({ url })
+    if (process.argv[3] === 'herd') await p.addScriptTag({ url: '/three/examples/js/utils/SkeletonUtils.js' })
     await p.evaluate(async (film) => {
       const T = THREE,
         { crocMotion } = await import('/dev/game/croc_motion.mjs')
@@ -133,6 +134,12 @@ async function main() {
             finish(sh, m, {}, 2, 'c', {}, null, sun, 'figure')
           }
         })
+      }
+      if (film === 'herd') {
+        reeds.visible = false
+        const { herdView } = await import('/dev/test/capy/herd_view.mjs')
+        window.draw = await herdView({ T, scene, cam, ground, pool, animals, renderer, sun, sky, rig })
+        return
       }
       const { croc, wolf, boar, capy } = animals
       const canvas = document.createElement('canvas'),
@@ -257,6 +264,20 @@ async function main() {
       if (s) return Buffer.from(s, 'base64')
     }
     const save = async (name, data) => fs.writeFileSync(path.join(dir, name + '.jpg'), await frame(data))
+    if (process.argv[3] === 'herd') {
+      const replay = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'))
+      for (const [i, tick] of replay.entries()) {
+        if (i % 2) await frame({ ...tick, skip: true })
+        else await save('herd' + String(i / 2).padStart(3, '0'), tick)
+      }
+      console.log(
+        await p.evaluate(() => {
+          const { ms, max } = window.metrics
+          return [max, (ms.reduce((a, b) => a + b) / ms.length) * 4]
+        }),
+      )
+      return
+    }
     if (process.argv[3] === 'side') {
       const moves = await p.evaluate(async () => (await import('/dev/game/capy_motion.mjs')).capyMoves)
       for (const [action, shots] of Object.entries({
