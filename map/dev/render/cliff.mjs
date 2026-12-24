@@ -442,6 +442,29 @@ export function valleyPlan({gridH}) {
     for(const k of [1,.72,.5,.36,.25])if(put({side:0,row:9,x:p.x+nx*1.7*k,y:p.y+ny*1.7*k,z:p.z-over*.8*k,lean:Math.min(.6,Math.atan(1/p.steep)),
       yaw:Math.atan2(nx,-ny),w:(14.6+1.4*rand())*k,h:(15.4+1.6*rand())*k,depth:(4.2+1.2*rand())*k,turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5}))break
   }
+  // 西肩轉角的等高線斜穿直牆，第一層上方的長岩若仍朝正東，南端會懸在谷口。
+  for(const s of slots)if(s.side===-1&&s.row===1&&s.y>1000&&s.y<1005){
+    s.yaw=.83
+    s.turn=0
+  }
+  // 谷口的山徑與岩腳斜交。沿折線分段嵌進坡內，保留原有近遠模與鏡像批次。
+  const skirt=[
+    [845.2,990.8,12.2,.62,8.1,11,1.6],
+    [849,993.19,10.7,.64,7,7.2,.98],
+    [852.4,996.03,12.3,.64,8.4,10.5,1.35],
+    [856.8,1000.48,11.8,.84,8.7,9.1,3.1],
+    [860.4,1005.1,11.7,1.18,8.2,8.5,3.5],
+    [841.1,987.75,11.4,.65,7,8,1.7]
+  ]
+  for(const [i,[x,y,z,yaw,w,h,depth]] of skirt.entries()){
+    slots.push({side:0,row:10,x,y,z,yaw,w,h,depth,lean:.04,turn:0,mirror:i%2===0,tint:i*.16-.32})
+  }
+  // 路緣兩個格角的低矮碎岩，頂部隨坡度抬升。
+  for(const [x,y,z,yaw,w,h,depth,lean] of [
+    [849.06,992.68,9.22,.12,1.66,.52,.76,-.72],
+    [849.78,992.93,9.13,.65,1.09,.45,.87,-.52],
+    [842.11,987.78,9.27,.52,1.38,.58,.86,-.59]
+  ])slots.push({side:0,row:11,x,y,z,yaw,w,h,depth,lean,turn:0,mirror:false,tint:.12})
   for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
   return slots
 }
