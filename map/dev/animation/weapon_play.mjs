@@ -72,6 +72,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
   const fling = pair ? pivotArc(T, data, width, ranges.sling) : null
+  const reachBack = touch && ranges.draw ? drawArc(T, data, width, ranges.draw, hold.draw, clip.gear[0] === 'staff' ? 0.04 : 0.01) : null
   let entering = false, homing = false, spent = 0, pause = 0, rush = 0, before = 0, join = 1, open = 0, ready = false, now = '', under = '', underU = 0
   const side = { x: 0, v: 0 }, shoulder = { x: 0, v: 0 }
   // 有加速度的推進：起步慢、停得柔，中途反向也不會折返
@@ -356,12 +357,14 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     if (pair && !ready) turn(p, n, action, dt)
     ready = false
     const span = action?.getClip().duration || 1
-    let [key, u, move] = pair ? now : pick(ranges, p, n, action?.time || 0, span), id = key || (p ? 'up' : 'dn') + n
+    let [key, u, move] = pair ? now : pick(ranges, p, n, action?.time || 0, span)
+    if (reachBack && key === 'draw') u = reachBack(u)
+    const id = key || (p ? 'up' : 'dn') + n
     if (old !== id) {
       if (!first) {
         age = 0
         fade = calm(id) && (touch ? old !== 'draw' : calm(old)) ? SETTLE : pair && p === 1 && !swing(id) ? HEAVY : FADE
-        if (key === 'draw') fade = FADE
+        if (key === 'draw') fade = touch ? 0.16 : FADE
         else if (touch && !calm(id)) fade = /A1$|Slice/.test(id) ? 0.15 : /HV|JUMP|JUDGE/.test(id) ? 0.29 : /A[23]$|Block/.test(id) ? 0.25 : 0.225 // 第一刀、橫斜斬離命中不到 0.19 秒，其餘 0.21 秒以上：多給一點時間，切進來時手不會甩過去
         // 兩手都握著的交接：從上一格實際的姿勢直接追向正在動的目標，不會選到相反的轉向；刀刃接觸前追完
         chase = pair && !(homing && calm(old)) && !under && !!key && key !== 'draw' && old !== 'draw' && !/^(alt|lift|sling)/.test(key) && (spent > 0 || !/^(alt|lift)/.test(old)) && (spent > 0 || spot.edge === 'pivot' || old === 'sling' || close.every((v) => v > 0.99))
@@ -587,6 +590,22 @@ function wristLimit(T) {
     neutral.copy(axis).multiplyScalar(Math.cos(d)).addScaledVector(t, -Math.sin(d))
     y.copy(neutral).multiplyScalar(Math.cos(e)).addScaledVector(palm, Math.sin(e))
     q.setFromRotationMatrix(basis.makeBasis(x.crossVectors(y, thumb), y, thumb))
+  }
+}
+
+// 拔收：伸手去抓、抓到之後揮出來，各自依兩隻手（相對胸口）實際轉過的角度平均分配時間。抓握那一刻不變，
+// 不然手會在頭幾格就轉完大半（每格四十多度），後面又慢下來
+function drawArc(T, data, width, [start, count], hold, slack) {
+  const grab = Math.min(count - 1, Math.max(1, hold.find(Boolean)?.[0] || Math.round(count / 3))), length = [0], q = new T.Quaternion()
+  const hand = (i, j) => { const h = new T.Quaternion(); for (let k = 0; k < 4; k++) h.multiply(q.fromArray(data, (start + i) * width + 4 * (j + k)).normalize()); return h }
+  const late = grab + slack * count // 法杖伸到背後的路最長，多給一格（1/60 秒）才摸到握柄
+  let was = [hand(0, 0), hand(0, 4)]
+  for (let i = 1; i <= count; i++) { const now = [hand(i, 0), hand(i, 4)]; length.push(length[i - 1] + 0.06 + Math.max(now[0].angleTo(was[0]), now[1].angleTo(was[1]))); was = now }
+  return (u) => {
+    const x = Math.max(0, Math.min(1, u)) * count, near = x < late, [a, b] = near ? [0, grab] : [grab, count], d = length[a] + (near ? x / late : (x - late) / (count - late)) * (length[b] - length[a])
+    let i = a + 1
+    while (i < b && length[i] < d) i++
+    return (i - 1 + (d - length[i - 1]) / (length[i] - length[i - 1])) / count
   }
 }
 

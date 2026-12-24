@@ -36,13 +36,26 @@ void touch(int nv,const float*V,int nt,const int*T,const int*G,int ng,int np,con
   if(tot) for(int q=0;q<nq;q++){ const float*a=P+3*Q[3*q],*b=P+3*Q[3*q+1],*c=P+3*Q[3*q+2]; float mn[3],mx[3]; for(int k=0;k<3;k++){mn[k]=fminf(a[k],fminf(b[k],c[k]));mx[k]=fmaxf(a[k],fmaxf(b[k],c[k]));}
     for(int w=SLOT(mn[L]);w<=SLOT(mx[L]);w++) for(int z_=head[w];z_<head[w+1];z_++){ int i=list[z_]; if(seen[i]==q)continue; seen[i]=q; float*o=B+6*i; if(o[3]<mn[0]||o[0]>mx[0]||o[4]<mn[1]||o[1]>mx[1]||o[5]<mn[2]||o[2]>mx[2])continue; int t=C[i]; const float*x=V+3*T[3*t],*y=V+3*T[3*t+1],*z=V+3*T[3*t+2];
       if(seg(a,b,x,y,z)||seg(b,c,x,y,z)||seg(c,a,x,y,z)||seg(x,y,a,b,c)||seg(y,z,a,b,c)||seg(z,x,a,b,c)){cnt[G[t]]++;any=1;for(int k=0;k<3;k++){if(mn[k]<h0[k])h0[k]=mn[k];if(mx[k]>h1[k])h1[k]=mx[k];}} } }
-  if(any) for(int s=0;s<ns;s++){ const float*p=S+3*s; int far=0; for(int k=0;k<3;k++) if(p[k]<h0[k]-.05f||p[k]>h1[k]+.05f) far=1; if(far)continue; float best=.0144f; int who=-1;
-    for(int i=0;i<nc;i++){ float*o=B+6*i,g=0; for(int k=0;k<3;k++){float e=p[k]<o[k]?o[k]-p[k]:p[k]>o[3+k]?p[k]-o[3+k]:0;g+=e*e;} if(g>=best)continue; int t=C[i]; float r=near2(p,V+3*T[3*t],V+3*T[3*t+1],V+3*T[3*t+2]); if(r<best){best=r;who=G[t];} }
-    if(who<0||best<9e-6f||best<=deep[who]*deep[who]) continue;
+  int*E_=malloc(nc*sizeof(int)),ne=0; if(any) for(int i=0;i<nc;i++){ float*o=B+6*i; int ok=1; for(int k=0;k<3;k++) if(o[3+k]<h0[k]-.17f||o[k]>h1[k]+.17f) ok=0; if(ok)E_[ne++]=i; } // 取樣點離相交處 5 公分、最近面 12 公分以內，更遠的不用比
+  int*RH[3]={0,0,0},*RL[3]={0,0,0}; float r0[3],rc[3]; enum{NR=512}; // 射線只和同一條窄帶裡的三角面比
+  if(any) for(int s=0;s<ns;s++){ const float*p=S+3*s; int far=0; for(int k=0;k<3;k++) if(p[k]<h0[k]-.05f||p[k]>h1[k]+.05f) far=1; if(far)continue; // 先看在不在身體裡（便宜），在裡面才量離表面多遠
     int vote=0; for(int ax=0;ax<3;ax++){ int u=(ax+1)%3,v=(ax+2)%3,n=0; float px=p[u]+1.3e-5f,py=p[v]+2.1e-5f; // 三個軸向各射一條線數奇偶
-      for(int t=0;t<nt;t++){ const float*a=V+3*T[3*t],*b=V+3*T[3*t+1],*c=V+3*T[3*t+2]; if(a[ax]<p[ax]&&b[ax]<p[ax]&&c[ax]<p[ax])continue;
+      if(!RH[ax]){ float m0=1e9f,m1=-1e9f; for(int t=0;t<3*nt;t++){float x=V[3*T[t]+u]; if(x<m0)m0=x; if(x>m1)m1=x;} r0[ax]=m0; rc[ax]=(m1-m0)/NR+1e-6f; int*h=RH[ax]=calloc(NR+1,sizeof(int));
+        #define BAND(x) ({int z_=(int)floorf(((x)-r0[ax])/rc[ax]); z_<0?0:z_>=NR?NR-1:z_;})
+        for(int pass=0;pass<2;pass++){ if(pass){int q=0;for(int b=0;b<=NR;b++){int c=h[b];h[b]=q;q+=c;}RL[ax]=malloc((q+1)*sizeof(int));}
+          for(int t=0;t<nt;t++){float a=V[3*T[3*t]+u],b=V[3*T[3*t+1]+u],c=V[3*T[3*t+2]+u]; int e=BAND(fmaxf(a,fmaxf(b,c))); for(int k=BAND(fminf(a,fminf(b,c)));k<=e;k++) if(pass)RL[ax][h[k]++]=t; else h[k]++;}
+          if(pass){for(int b=NR;b>0;b--)h[b]=h[b-1];h[0]=0;} } }
+      if(px<r0[ax]||px>r0[ax]+rc[ax]*NR) continue;
+      for(int z=RH[ax][BAND(px)],ze=RH[ax][BAND(px)+1];z<ze;z++){ int t=RL[ax][z]; const float*a=V+3*T[3*t],*b=V+3*T[3*t+1],*c=V+3*T[3*t+2]; if(a[ax]<p[ax]&&b[ax]<p[ax]&&c[ax]<p[ax])continue;
         float d1=(b[u]-a[u])*(py-a[v])-(b[v]-a[v])*(px-a[u]),d2=(c[u]-b[u])*(py-b[v])-(c[v]-b[v])*(px-b[u]),d3=(a[u]-c[u])*(py-c[v])-(a[v]-c[v])*(px-c[u]); if((d1<0||d2<0||d3<0)&&(d1>0||d2>0||d3>0))continue; float w=d1+d2+d3; if(w==0)continue; if((d2*a[ax]+d3*b[ax]+d1*c[ax])/w>p[ax])n++; }
       vote+=n&1; }
-    if(vote>=2){deep[who]=sqrtf(best); memcpy(tip+3*who,p,12);} }
-  free(C);free(B);free(head);free(list);free(seen);
+    if(vote<2)continue; float best=.0144f; int who=-1;
+    for(int e_=0;e_<ne;e_++){ int i=E_[e_]; float*o=B+6*i,g=0; for(int k=0;k<3;k++){float e=p[k]<o[k]?o[k]-p[k]:p[k]>o[3+k]?p[k]-o[3+k]:0;g+=e*e;} if(g>=best)continue; int t=C[i]; float r=near2(p,V+3*T[3*t],V+3*T[3*t+1],V+3*T[3*t+2]); if(r<best){best=r;who=G[t];} }
+    if(who<0||best<9e-6f||best<=deep[who]*deep[who]) continue;
+    {deep[who]=sqrtf(best); memcpy(tip+3*who,p,12);} }
+  free(C);free(B);free(head);free(list);free(seen);free(E_); for(int k=0;k<3;k++){free(RH[k]);free(RL[k]);}
 }
+// 蒙皮（四根骨頭加權，A 每根 3x4）與座標轉換，numpy 做同一件事要慢十幾倍
+void skin(int n,const float*v,const int*ix,const float*w,const float*A,float*o){ for(int i=0;i<n;i++,v+=4,ix+=4,w+=4,o+=3){ float m[12]; for(int k=0;k<12;k++) m[k]=w[0]*A[12*ix[0]+k]+w[1]*A[12*ix[1]+k]+w[2]*A[12*ix[2]+k]+w[3]*A[12*ix[3]+k];
+  for(int r=0;r<3;r++) o[r]=m[4*r]*v[0]+m[4*r+1]*v[1]+m[4*r+2]*v[2]+m[4*r+3]; } }
+void move(int n,const float*v,const float*A,float*o){ for(int i=0;i<n;i++,v+=3,o+=3) for(int r=0;r<3;r++) o[r]=A[4*r]*v[0]+A[4*r+1]*v[1]+A[4*r+2]*v[2]+A[4*r+3]; }

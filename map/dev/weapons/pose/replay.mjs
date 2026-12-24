@@ -23,7 +23,7 @@ function pose(list, order) {
   list.forEach((a, i) => { m.fromArray(a).decompose(p, q, s1); W[order[i]] = new T.Matrix4().compose(p, q, TOUR ? s1 : V(1, 1, 1)) })
   for (const n of names) if (W[n]) (parent[n] in W ? m.copy(W[parent[n]]).invert().multiply(W[n]) : m.copy(W[n])).decompose(bones[n].position, bones[n].quaternion, bones[n].scale)
 }
-const rows = [], tags = [], per = names.length * 16 + objects.length * 16 + 2 + 3 + 3 + 2
+const rows = [], tags = [], spans = [], per = names.length * 16 + objects.length * 16 + 2 + 3 + 3 + 2
 function step(list, order, n, time, dur, prog, tag) {
   if (Math.abs(prog - was) > 0.5) play = make() // 錄影接點：拔收進度跳掉，遊戲裡不會發生，重新開始不混合
   was = prog
@@ -59,11 +59,11 @@ function replayTour() {
     const cord = objects[0].getObjectByName('bowString')
     out.push(...grip, ...(cord ? pt(V(0, -0.5, 0).applyMatrix4(cord.children[0].matrixWorld)) : [0, 0, 0]), ...pt(V(...HOOK.hand).applyMatrix4(bones.RightHand.matrixWorld)), t.show ? +objects[2].visible : 0, +(t.nock?.[key] || []).some(([a, b]) => row >= a && row <= b))
     if (REAL) { out.splice(0, nb * 16, ...r.subarray(nb * 16, nb * 32)); order.forEach((g, j) => out.splice((nb + j) * 16, 16, ...r.subarray((nb * 2 + g) * 16, (nb * 2 + g + 1) * 16))); if (t.show) out[out.length - 2] = r[o + 21 + tape.gear.indexOf('arrow')] }
-    rows.push(Float32Array.from(out)); tags.push([tag, n, +(time / dur).toFixed(3), +prog.toFixed(3)])
+    spans.push(+dt.toFixed(5)); rows.push(Float32Array.from(out)); tags.push([tag, n, +(time / dur).toFixed(3), +prog.toFixed(3)])
     if (!warm) for (const [j, k, b] of [...['LeftHand', 'RightHand'].map((b) => [names.indexOf(b) * 16, (nb + names.indexOf(b)) * 16, b]), ...order.flatMap((g, j) => (t.gear[j] === 'arrow' && !(objects[j].visible && r[o + 21 + g]) ? [] : [[(nb + j) * 16, (nb * 2 + g) * 16, t.gear[j]]]))]) { const d = Math.hypot(...[12, 13, 14].map((e) => out[j + e] - r[k + e])); each[tag] = Math.max(each[tag] || 0, d); if (d > far) { far = d; at0 = i + ' ' + tag + ' ' + b } }
   }
   if (process.argv.includes('-v')) console.log(Object.entries(each).filter((x) => x[1] > 0.01).map(([k, v]) => k + ' ' + (v * 100).toFixed(1)).join('、'))
   console.log('與遊戲實錄最大差', (far * 100).toFixed(2), '公分@', at0)
 }
-const buf = new Float32Array(rows.length * per); rows.forEach((r, i) => buf.set(r, i * per)); writeFileSync(out + '.bin', Buffer.from(buf.buffer)); writeFileSync(out + '.json', JSON.stringify({ names, gear: t.gear, per, tags, both: t.both, rows: Object.fromEntries(Object.entries(t.ranges).map(([k, v]) => [k, v[1]])) }))
+const buf = new Float32Array(rows.length * per); rows.forEach((r, i) => buf.set(r, i * per)); writeFileSync(out + '.bin', Buffer.from(buf.buffer)); writeFileSync(out + '.json', JSON.stringify({ names, gear: t.gear, per, tags, both: t.both, dt: spans.length ? spans : undefined, rows: Object.fromEntries(Object.entries(t.ranges).map(([k, v]) => [k, v[1]])) }))
 console.log(name, rows.length, '格', '動作', [...new Set(tags.map((x) => x[1]))].join(' '), cut)
