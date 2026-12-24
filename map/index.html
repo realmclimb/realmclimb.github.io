@@ -8364,7 +8364,46 @@ function seamNormals(L,side){if(!side)return L.g;const g=L.g.clone(),p=g.attribu
   B.fromBufferAttribute(n,i).applyMatrix3(m).normalize();if(Math.abs(B.x)<.1||Math.abs(B.y)>.8)continue;
   B.set(0,B.y*.5,Math.sign(A.z)*.85).normalize().applyMatrix3(w).normalize();n.setXYZ(i,B.x*k,B.y*k,B.z*k)}
  (n.data||n).needsUpdate=true;return g}
+// 旱側石基按連續牆段建模。座標為段列中心，末兩欄是段數及單段長度。
+const dryRuns={
+ West:[[490,223.4583333333,5,65/12],[490,258.5833333333,2,67/12]],
+};
+function dryFoot(X,Y,length,wet){
+ if(wet)return;
+ for(const [wall,runs] of Object.entries(dryRuns))for(const [i,[x,y,n,l]] of runs.entries()){
+  if(Math.abs(length-l)>.001)continue;
+  const vertical=wall==='West'||wall==='East';
+  const a=vertical?Y-y:X-x,b=vertical?X-x:Y-y,k=a/l+(n-1)/2;
+  if(Math.abs(b)<.001&&Math.abs(k-Math.round(k))<.001&&k>-.5&&k<n-.5)return [wall,i,Math.round(k)]
+ }
+}
+async function dryModels(parts){
+ const tex=await new THREE.TextureLoader().loadAsync('m/DryStone.jpg?v=80c1b154cf');
+ tex.flipY=false;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+ const mat=new THREE.MeshPhongMaterial({map:tex,vertexColors:true,specular:0});
+ await Promise.all(Object.entries(dryRuns).map(async([wall,runs])=>{
+  try{
+   const gl=await loadGLB('m/Dry'+wall+'.json');
+   const ready=runs.map(([x,y,n],i)=>{
+    const old=parts.get(wall+i);
+    if(old?.size!==n)throw Error('旱側範圍變動');
+    const lod=new THREE.LOD();lod.name='Dry'+wall+i;lod.position.copy(E(x,y,6.11));
+    for(const [k,d] of [0,40,115].entries()){
+     const g=gl.scene.getObjectByName('Strip'+i+'L'+k)?.geometry;
+     if(!g?.attributes.color||!g.attributes.uv)throw Error('缺少石基分級');
+     const m=new THREE.Mesh(g,mat);m.castShadow=k<2;m.receiveShadow=true;lod.addLevel(m,d)
+    }
+    lod.update(camera);return {lod,old}
+   });
+   for(const {lod,old} of ready){
+    scene.add(lod);
+    for(const m of old.values())scene.remove(m)
+   }
+  }catch(e){console.warn('保留旱側牆基',wall,e.message)}
+ }))
+}
 async function wallModels(){try{
+ const dry=new Map();
  const gls=await Promise.all(['WL1n','WL1','WL1f'].map(k=>loadGLB('m/'+k+'.json')));
  const lv=gls.map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:me.material,loc:me.matrixWorld.clone()}});
  const S=4.0,BL=1.375,UPV=new THREE.Vector3(0,1,0),segs=[];
@@ -8374,11 +8413,22 @@ async function wallModels(){try{
   for(let i=0;i<n;i++){const t=(i+.5)/n,X=ax+(bx-ax)*t,Y=ay+(by-ay)*t;const next=i<n-1,prev=i>0;segs.push({X,Y,side:(turn?prev:next)*1+(turn?next:prev)*2,M:new THREE.Matrix4().compose(E(X,Y,wy-.25+.951*S+(i%2?.01:0)),q,new THREE.Vector3(S*sx,S,S))});
    // 地面比模型底低（河岸、坡地）：補一段石砌基礎到地面以下，牆不會浮在半空／水上
    let mg=1e9,wet=false;for(let u=-.5;u<=.5;u+=.125)for(const w of[-1.4,0,1.4]){const x=X+ux*u*Lm-uy*w,y=Y+uy*u*Lm+ux*w,h=gridH(x,y);mg=Math.min(mg,h);wet=wet||quayWet(x,y,h)}
-   if(mg<wy-.3)quayBase(box(X,Y,mg-.6,Lm+.06,2.9,wy-.09-(mg-.6),pr[0].material,a0),wet,X,Y,wy-.09,mg-.6,Lm,a0)}
+   if(mg<wy-.3){
+    const base=box(X,Y,mg-.6,Lm+.06,2.9,wy-.09-(mg-.6),pr[0].material,a0);
+    quayBase(base,wet,X,Y,wy-.09,mg-.6,Lm,a0);
+    const slot=dryFoot(X,Y,Lm,wet);
+    if(slot){
+     const [wall,i,k]=slot,key=wall+i;
+     base.userData.placeholder=true;
+     if(!dry.has(key))dry.set(key,new Map());
+     dry.get(key).set(k,base)
+    }
+   }}
   pr.forEach(m=>m.visible=false)}
  const groups=[3,1,2,0].map(side=>{const own=segs.filter(s=>s.side===side);if(!own.length)return null;
   const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(seamNormals(L,side),L.mat,own.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});return{segs:own,ims,last:null}}).filter(Boolean);
- WALLM={segs,groups,ims:groups.flatMap(g=>g.ims),last:null};wallLOD(true)}catch(e){console.log('wall model fail',e.message)}}
+ WALLM={segs,groups,ims:groups.flatMap(g=>g.ims),last:null};wallLOD(true);
+ WALLM.dryReady=dryModels(dry).catch(e=>console.warn('保留原旱側牆基',e.message))}catch(e){console.log('wall model fail',e.message)}}
 /* 12-15 效能稽核（Astra T16 P0）：城牆、塔樓、橋、碼頭的實例原本不管鏡頭朝向全部送出（廣場 91 段城牆有 68 段在畫外）。
    現在每段只在「主鏡頭看得到」或「會投影到主角附近的陰影範圍」時才送；鏡頭轉向或移動才重排，避免每格重算。外觀不變。 */
 const WLD2=new THREE.Vector3(),WLF=new THREE.Frustum(),WLM=new THREE.Matrix4(),WLT=new THREE.Matrix4(),WLS=new THREE.Sphere(),WLD=new THREE.Vector3(),WLX=new THREE.Vector3(),WLY=new THREE.Vector3(),WLV=new THREE.Vector3(),WLUP=new THREE.Vector3(0,1,0),WLC=[0,0,0];
@@ -11393,7 +11443,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=3f5c083b75')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=ae87b22434')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
