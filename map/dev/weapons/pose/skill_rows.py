@@ -1,11 +1,11 @@
 """新技能的動作片段（map/c/skill020.json）→ 播放器認得的一段（up:GS_CRAG、up:TW_CROSS）：手臂角度照片段原樣，武器用預設握法。
 這樣切進這招時會跟其他招一樣規劃路線（via）、避讓（detour）、判斷出招。同時把片段加進錄影目錄的 clips，cross.mjs、sink.py 才能測。重烘武器資料後要重跑。
-用法：skill_rows.py 錄影目錄 skill020.json"""
+用法：skill_rows.py 錄影目錄 skill020.json [TW_CROSS] 只接指定的"""
 import fcntl, gzip, hashlib, json, sys
 from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation as Rot
-HERE = Path(__file__).resolve().parent; TRACKS = HERE.parents[1] / 'animation/weapon_tracks.mjs'; HEADER = 'export const tracks = '; N = lambda b: b.replace('mixamorig', ''); USE = {'gs': 'GS_CRAG', 'tw': 'TW_CROSS'}
+HERE = Path(__file__).resolve().parent; TRACKS = HERE.parents[1] / 'animation/weapon_tracks.mjs'; HEADER = 'export const tracks = '; N = lambda b: b.replace('mixamorig', ''); USE = {'gs': 'GS_CRAG', 'tw': 'TW_CROSS'}; USE = {k: v for k, v in USE.items() if len(sys.argv) < 4 or v in sys.argv[3].split(',')}
 src, D = sys.argv[1], json.load(open(sys.argv[2])); PARTS = D['parts']; ARMS = [s + k for s in ('Left', 'Right') for k in ('Shoulder', 'Arm', 'ForeArm', 'Hand')]
 unit = lambda m: m / np.r_[np.linalg.norm(m[:3, :3], axis=0), 1]
 for sex in 'mf':
