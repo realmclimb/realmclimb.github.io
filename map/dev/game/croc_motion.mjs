@@ -1,0 +1,198 @@
+// 普通鱷魚，+Z 朝前。位移、碰撞與命中留給呼叫端；動畫不自行推動根節點。
+export const bites = {
+  croc_lunge: { name: '衝咬', wind: .8, strike: .35, recover: .9 },
+  croc_snap: { name: '岸上咬', wind: .5, strike: .2, recover: .7 },
+}
+const clamp = x => Math.max(0, Math.min(1, x))
+const ease = x => (x = clamp(x), x*x*(3-2*x))
+const pulse = (t,a,b,c) => ease((t-a)/(b-a))*ease((c-t)/(c-b))
+const angle = x => Math.atan2(Math.sin(x),Math.cos(x))
+
+// 原網格只有吻骨，沒有下顎。以唇線兩側的相對形變張嘴，保留原骨架、法線、貼圖及 UV。
+function mouth(T, skin) {
+  const geo = skin.geometry = skin.geometry.clone()
+  const { position:p, skinWeight:w } = geo.attributes
+  if(w.normalized) geo.setAttribute('skinWeight',new T.Float32BufferAttribute(Float32Array.from(w.array,x=>x/255),4))
+  const delta=[], colors=[]
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i), y=p.getY(i), z=p.getZ(i)
+    const lip=y+.09+.032*(z-.8), open=ease((z-.668)/.09)
+    const crease=open*Math.exp(-((lip/.008)**2))
+    const a=open*(.48*ease((.008-lip)/.016)-.19)
+    const dz=z-.673, dy=y+.09
+    delta.push(-.38*x*crease,dy*(Math.cos(a)-1)-dz*Math.sin(a),dy*Math.sin(a)+dz*(Math.cos(a)-1)-.46*crease*dz)
+    colors.push(1-.68*crease,1-.95*crease,1-.94*crease)
+  }
+  geo.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  geo.morphTargetsRelative=true
+  geo.morphAttributes.position=[new T.Float32BufferAttribute(delta,3)]
+  skin.updateMorphTargets()
+  skin.material=skin.material.clone()
+  skin.material.vertexColors=skin.material.morphTargets=true
+}
+
+// 用綁定姿勢量兩根骨長和肘膝朝向。掌底到腕踝維持固定形狀。
+function limb(T,skin,front,left,k) {
+  const {bones}=skin.skeleton, side=left?'L':'R', name=front?'front':'rear'
+  const bone=id=>bones.find(b=>b.name===name+id+side)
+  const upper=bone('Upr'), lower=bone('Lwr'), end=bone('Horselink')
+  const a=lower.position.clone().multiplyScalar(k), b=end.position.clone().multiplyScalar(k)
+  const A=a.length(), B=b.length(), pole=new T.Vector3(left?.68:-.68,0,front?-1:1).normalize()
+  const axis=new T.Vector3(0,1,0), inv=new T.Quaternion(), lo=new T.Quaternion()
+  const {position,skinIndex,skinWeight}=skin.geometry.attributes
+  let sole=Infinity
+  const pad=[]
+  for(let i=0;i<position.count;i++){
+    let j=4*i
+    for(let h=j+1;h<4*i+4;h++) if(skinWeight.array[h]>skinWeight.array[j]) j=h
+    const id=bones[skinIndex.array[j]].name
+    if(id.startsWith(name)&&id.endsWith(side)&&/Foot|Toe|Horselink|Lwr/.test(id)){
+      sole=Math.min(sole,position.getY(i))
+      pad.push(i)
+    }
+  }
+  // 接地處依腕踝剛性移動，往小腿方向接回原本的混合權重。
+  for(const i of pad){
+    const w=ease((.052-(position.getY(i)-sole))/.028)
+    if(!w) continue
+    let j=4*i, smallest=j
+    for(let h=j;h<j+4;h++){
+      if(skinIndex.array[h]===bones.indexOf(end)){smallest=h;break}
+      if(skinWeight.array[h]<skinWeight.array[smallest])smallest=h
+    }
+    let sum=0
+    for(let h=j;h<j+4;h++)if(h!==smallest)sum+=skinWeight.array[h]*=1-w
+    skinIndex.array[smallest]=bones.indexOf(end)
+    skinWeight.array[smallest]=1-sum
+  }
+  const ankle=end.getWorldPosition(new T.Vector3())
+  const height=ankle.y-(sole+skin.parent.position.y)*k
+  const rest=ankle.clone()
+  rest.x*=.95
+  rest.z+=front?0:.088
+  rest.y=0
+  const unit=new T.Vector3(),dir=new T.Vector3(), knee=dir.clone(), hip=dir.clone(), offset=dir.clone()
+  const groundQ=new T.Quaternion(),up=new T.Vector3(0,1,0),normal=up.clone()
+  function solve(target,yaw,floor,swim){
+    const {x,z}=target
+    normal.set(floor(x-.09,z)-floor(x+.09,z),.18,floor(x,z-.09)-floor(x,z+.09)).normalize().lerp(up,swim).normalize()
+    groundQ.setFromUnitVectors(up,normal)
+    upper.parent.getWorldQuaternion(inv).invert()
+    dir.copy(target).sub(upper.getWorldPosition(hip)).applyQuaternion(inv)
+    const r=Math.max(Math.abs(A-B)+.012,Math.min(dir.length(),A+B-.016))
+    dir.normalize()
+    const along=(A*A-B*B+r*r)/(2*r)
+    knee.copy(pole).addScaledVector(dir,-pole.dot(dir)).normalize()
+      .multiplyScalar(Math.sqrt(Math.max(0,A*A-along*along))).addScaledVector(dir,along)
+    upper.quaternion.setFromUnitVectors(offset.copy(a).normalize(),unit.copy(knee).normalize())
+    lo.setFromUnitVectors(offset.copy(b).normalize(),dir.multiplyScalar(r).sub(knee).normalize())
+    lower.quaternion.copy(upper.quaternion).invert().multiply(lo)
+    end.quaternion.setFromAxisAngle(axis,yaw).premultiply(groundQ).premultiply(inv).premultiply(lo.invert())
+  }
+  return {solve,rest,height,front,left,pair:front===left?0:1,from:rest.clone(),to:rest.clone(),point:rest.clone()}
+}
+
+export function crocMotion(T,g,clips){
+  const k=g.scale.y, model=g.children[0], skin=g.getObjectByProperty('isSkinnedMesh',true)
+  const bones=Object.fromEntries(skin.skeleton.bones.map(b=>[b.name,b]))
+  mouth(T,skin)
+  g.updateMatrixWorld(true)
+  const legs=[true,false].flatMap(f=>[true,false].map(l=>limb(T,skin,f,l,k)))
+  const root=bones.root, bind=root.position.clone(), axis=new T.Vector3(0,1,0)
+  const sample=id=>Object.fromEntries(clips[id].tracks.filter(t=>/^(tail|spine_|neck|head|hips)/.test(t.name))
+    .map(t=>[t.name.split('.')[0],t.createInterpolant()]))
+  const idle=sample('croc_idle'), walk=sample('croc_walk')
+  const rot=new T.Quaternion(), e=new T.Euler(), temp=new T.Vector3()
+  let x,z,yaw,time=0,weight=0,phase=0,swim=0,step=null,pair=0
+  const start=leg=>{
+    leg.point.copy(leg.rest).applyAxisAngle(axis,yaw)
+    leg.point.x+=x;leg.point.z+=z
+    leg.yaw=yaw
+  }
+  function update(dt,floor,water,action='',t=0){
+    if(!(dt>0))return
+    const p=g.position,h=g.rotation.y,ground=floor(p.x,p.z)
+    const fresh=x===undefined||dt>.12||Math.hypot(p.x-x,p.z-z)>.6||Math.abs(angle(h-yaw))>.6
+    if(fresh){x=p.x;z=p.z;yaw=h;legs.forEach(start);step=null}
+    const dx=(p.x-x)/dt,dz=(p.z-z)/dt,turn=angle(h-yaw)/dt
+    x=p.x;z=p.z;yaw=h
+    const speed=Math.hypot(dx,dz), pace=Math.max(speed,Math.abs(turn)*.92)
+    const dead=action==='dead', heavy=action==='heavy'
+    const fall=dead?ease(t/.68):0
+    const hit=heavy?pulse(t,0,.14,.68):action==='light'?.48*pulse(t,0,.07,.34):0
+    const move=bites[action], rush=action==='croc_lunge'
+    const u=move?(t-move.wind)/move.strike:0
+    const load=move?pulse(t,0,move.wind,move.wind+move.strike*.52):0
+    const snap=move?pulse(u,0,.72,1+move.recover*.67/move.strike):0
+    const gape=move?ease(t/move.wind)*(1-ease((u-.25)/.54)):0
+    const depth=Math.max(0,water-ground), buoy=ease((depth-.31)/.19)
+    swim=buoy
+    const floating=Math.max(0,depth-.34)
+    p.y=ground+floating
+    time+=dead?0:dt
+    weight+=(clamp(pace/.4)*(dead?0:1)-weight)*(1-Math.exp(-14*dt))
+    const half=Math.max(.185,Math.min(.55,.232/Math.max(.1,pace)))
+    phase+=dt*weight*Math.PI/half
+    const sway=Math.sin(phase)*weight
+    for(const id in idle){
+      const q=bones[id].quaternion.fromArray(idle[id].evaluate(time%3)).normalize()
+      q.slerp(rot.fromArray(walk[id].evaluate((phase/(2*Math.PI)%1)*1.15)).normalize(),weight*.38*(1-swim))
+      q.slerp(rot.identity(),Math.max(swim,fall))
+    }
+    const add=(name,a,b=0,c=0)=>bones[name].quaternion.multiply(rot.setFromEuler(e.set(a,b,c)))
+    root.position.copy(bind)
+    root.position.y+=(-.037-.023*fall+.005*Math.sin(time*3)*(1-fall)+.014*weight-.013*load+.012*snap)/k
+    root.position.z+=(-.055*load+.085*snap-.045*hit)/k
+    const tilt=Math.atan2(floor(x+Math.sin(h)*.8,z+Math.cos(h)*.8)-floor(x-Math.sin(h)*.8,z-Math.cos(h)*.8),1.6)
+    root.rotation.set(-Math.max(-.32,Math.min(.32,tilt))*(1-swim),.027*sway,.038*hit)
+    add('spine_02',-.021*weight+.032*load,.04*sway+.08*hit)
+    add('neck1',-.12*gape-.11*snap+.09*fall-.10*hit,.13*hit-.04*sway)
+    add('head',-.15*gape+.055*snap+.043*fall,-.16*hit,.065*hit)
+    for(let i=1;i<=8;i++){
+      const wave=Math.sin(6*time-.72*i)*(.10+.033*i)
+      add('tail'+i,0,(1-fall)*((1-swim)*(.042*weight*Math.sin(phase-.52*i)+.012*Math.sin(time*2-.53*i))+
+        swim*wave-.022*turn+.04*hit+.045*load*Math.sin(i*.64)))
+    }
+    skin.morphTargetInfluences[0]=gape*(rush?1:.8)+hit*.22+fall*.08
+    const opacity=dead?1-ease((t-1.35)/.85):1
+    if(skin.material.transparent!==(opacity<1)){skin.material.transparent=opacity<1;skin.material.needsUpdate=true}
+    skin.material.opacity=opacity
+    skin.visible=opacity>0
+    skin.castShadow=opacity>.5
+    g.updateMatrixWorld(true)
+    // 交替對角支撐。離地後才向前送掌，落地前停止平移。轉身以預測朝向落腳。
+    if(!step&&pace>.035&&!dead&&swim<.99){
+      step={elapsed:0,duration:half,pair}
+      pair=1-pair
+      for(const l of legs)if(l.pair===step.pair){
+        l.from.copy(l.point);l.last=l.yaw
+        const lead=half*1.43
+        l.next=h+turn*lead
+        l.to.copy(l.rest).applyAxisAngle(axis,l.next)
+        l.to.x+=x+dx*lead;l.to.z+=z+dz*lead
+      }
+    }
+    if(step) step.elapsed+=dt
+    for(const l of legs){
+      let lift=0
+      if(l.pair===step?.pair){
+        const v=clamp(step.elapsed/step.duration),m=ease((v-.14)/.72)
+        l.point.lerpVectors(l.from,l.to,m)
+        l.yaw=l.last+angle(l.next-l.last)*m
+        lift=.091*Math.sin(Math.PI*v)**2
+      }
+      if(swim>.98)start(l)
+      const foot=l.point
+      foot.y=floor(foot.x,foot.z)+l.height+.002+lift
+      temp.copy(l.rest)
+      temp.x*=.83;temp.z-=l.front?.14:.12
+      temp.applyAxisAngle(axis,h)
+      temp.x+=x;temp.z+=z;temp.y=p.y+l.height+.105
+      temp.lerpVectors(foot,temp,swim)
+      l.solve(temp,l.yaw+angle(h-l.yaw)*swim,floor,swim)
+    }
+    if(step&&step.elapsed>=step.duration)step=null
+    g.updateMatrixWorld(true)
+  }
+  return {update}
+}
