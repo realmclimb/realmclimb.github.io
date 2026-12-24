@@ -9558,7 +9558,7 @@ function heroPush(dt){
  if((P.X-F.px)**2+(P.Y-F.py)**2>1.5){F.ok=false;F.go=null;F.guard=0;F.trail.length=0}   // 傳送、復活：重新起算
  F.px=P.X;F.py=P.Y
  // 從碼頭邊下水：身體往下沉會沉進樁子、岸壁，先浮在原來的高度，再往旁邊讓開
- if(P.swim&&F.ok&&P.y<F.y&&solidHit(P.X,P.Y,P.y)&&!solidHit(P.X,P.Y,F.y)){F.hold=P.y;P.y=F.y}
+ if(P.swim&&F.ok&&P.y<F.y&&solidHit(P.X,P.Y,P.y)&&(!solidHit(P.X,P.Y,F.y)||pinHit(P.X,P.Y,P.y)>pinHit(P.X,P.Y,F.y)+.02)){F.hold=P.y;P.y=F.y}
  const held=F.hold!==null
  if(!F.go?.seal&&!held&&!heroIn(P.X,P.Y,P.y)){
   F.ok=true;F.X=P.X;F.Y=P.Y;F.y=P.y;F.go=null;F.t=0

@@ -32,11 +32,11 @@ node map/dev/tools/collide/fill.mjs --dir fill_out
 ## 合併
 
 ```
-node map/dev/tools/collide/pins.mjs --fresh --write fill_out/pins.json
+node map/dev/tools/collide/pins.mjs --fresh --write fill_out/pins.json,map/dev/tools/collide/fix.json
 node map/dev/tools/collide/pins.mjs --carve
 ```
 
-第一行寫進 `solid.bin`（換細點和崖面圖層，岩面覆蓋圖不動）。第二行讓路：`walks.json` 每一段重走一次，被細點擋住的就拿掉。之後照平常蓋章、跑測試。
+第一行寫進 `solid.bin`（換細點和崖面圖層，岩面覆蓋圖不動）。`fix.json` 是驗收後補的少數幾點，由 `pins.mjs --fix 清單.json` 產生。第二行讓路：`walks.json` 每一段重走一次，被細點擋住的就拿掉。之後照平常蓋章、跑測試。
 
 ## 標準答案（先比對這三塊，再跑全圖）
 
