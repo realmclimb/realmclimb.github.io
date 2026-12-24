@@ -89,9 +89,9 @@ export const SWAP = 0.35, MID = 0.16
 /* 畫面上的姿勢另外算（look）：武器一回到背上就停手，直接去握另一把，不必把手放回身側再伸一次，手才不會一格甩過半圈。
    BACK：離握住還差多少（這時武器一定在背上）。REST：換過去之後先停這麼久，讓手移到新的握柄 */
 export const BACK = 0.05, REST = 0.06
-/* 拿武器時手伸去哪裡。同一個地方就不必停 */
+/* 拿武器時手伸去哪裡。同一個地方停一下轉個腕就好 */
 const PLACE = { sw: 1, gs: 1, st: 1, tw: 2, bo: 3 }
-const restOf = (a, b) => (PLACE[a] === PLACE[b] ? 1 / 60 : REST)
+const restOf = (a, b) => (PLACE[a] === PLACE[b] ? 0.035 : REST)
 /* 出招命中之後過了收招的一半，就可以換 */
 export const recovering = (a) => !!a?.done && a.t >= a.hit + (a.dur - a.hit) * 0.5
 export function createSwap(commit) {

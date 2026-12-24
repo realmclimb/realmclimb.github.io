@@ -4087,7 +4087,8 @@ function swordRig(root,sw,draw,sheathe,look){
   if(p>=1)return;
   // 換掛點時先保留背架世界姿勢，隨手抽出，劍尖從右側繞過肩膀再回正。
   hand.getWorldQuaternion(inv).invert();back.getWorldQuaternion(q).premultiply(inv);
-  const pick=SS(DRAW_GRIP,.62,p);
+  // 一握住就把劍柄帶進掌心。拖久了，轉腕那幾格柄還在手腕外面，會切進前臂三公分
+  const pick=SS(DRAW_GRIP,.54,p);
   v.copy(rest);if(!long&&root.userData.cloak)v.z-=CLOAK_OUT;back.localToWorld(v);hand.worldToLocal(v);
   sw.position.lerpVectors(v,grip,pick);
   if(long)tip.set(.67,-.71,rackZ);else tip.copy(across);
