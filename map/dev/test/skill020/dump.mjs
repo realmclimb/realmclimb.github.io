@@ -6,7 +6,7 @@ const { createSkill020 } = await import('../../render/fx_skill020.mjs')
 const [name, ts, out] = process.argv.slice(2), times = ts.split(',').map(Number), J = JSON.parse(readFileSync(`${process.env.SK}/${name}.json`))
 const scene = new T.Scene(), night = process.env.NIGHT, lit = { dir: new T.Vector3(-9, 15, 7), sun: new T.Color(night ? 0x9db4ff : 0xfff0d6).multiplyScalar((night ? .18 : .9) * .62), ambient: new T.Color(night ? 0x6f86c0 : 0xdfeeff).lerp(new T.Color(0x5a4a34), .35).multiplyScalar((night ? .22 : .6) * .8) }
 const stone = () => ({ geometry: new T.BoxGeometry(1, 1, 1), material: new T.MeshBasicMaterial() })
-const fx = createSkill020(T, scene, { rocks: () => Promise.resolve([stone(), stone(), stone()]), light: () => lit })
+const fx = createSkill020(T, scene, { rocks: () => Promise.resolve([stone(), stone(), stone()]), light: () => lit, tier: +(process.env.TIER ?? 1) })
 const S = { GS_CRAG: { id: 'gsCrag', at: [.52], cast: .95 }, TW_CROSS: { id: 'twCross', at: [.18, .32], cast: .5 } }[name], c = { id: S.id, t: 0, over: false, time: { k: 1 } }, O = new T.Vector3()
 fx.cue('start', c, null, O, 0); await new Promise(r => setTimeout(r, 10)); const res = []
 let hit = 0, ti = 0; const B = [0, 1].map(() => ({ root: new T.Vector3(), tip: new T.Vector3() })), b64 = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64'), val = v => v?.isColor ? [v.r, v.g, v.b] : v?.isVector3 ? v.toArray() : v
@@ -18,7 +18,7 @@ for (let f = 0; f <= Math.ceil(times.at(-1) * 60); f++) {
       if (!o.isMesh || !o.visible) return
       if (o.isInstancedMesh) return void L.push({ rock: fx.group.children.filter(x => x.isInstancedMesh).indexOf(o), n: o.count, m: b64(o.instanceMatrix.array.slice(0, 16 * o.count)) })
       const g = o.geometry, M = o.material, at = {}; for (const [k, a] of Object.entries(g.attributes)) at[k] = { s: a.itemSize, inst: !!a.isInstancedBufferAttribute, d: b64(a.array) }
-      L.push({ order: o.renderOrder, vs: M.vertexShader, fs: M.fragmentShader, u: Object.fromEntries(Object.entries(M.uniforms).map(([k, v]) => [k, val(v.value)])), at, idx: b64(Uint32Array.from(g.index.array)), count: Math.min(g.drawRange.count, g.index.count), inst: g.isInstancedBufferGeometry ? g.instanceCount : 0, off: !!M.polygonOffset })
+      L.push({ order: o.renderOrder, vs: M.vertexShader, fs: M.fragmentShader, def: M.defines || {}, u: Object.fromEntries(Object.entries(M.uniforms).map(([k, v]) => [k, val(v.value)])), at, idx: b64(Uint32Array.from(g.index.array)), count: Math.min(g.drawRange.count, g.index.count), inst: g.isInstancedBufferGeometry ? g.instanceCount : 0, off: !!M.polygonOffset })
     })
     res.push({ t: times[ti], f, L }); ti++
   }

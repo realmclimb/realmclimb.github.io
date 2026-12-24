@@ -69,7 +69,7 @@ test('腳：踩住的時候不滑（腳踝水平位移每格 6 毫米內），�
 function world(hand = 'gs', extra = {}) {
   const S = skeleton('m'), log = [], acts = {}, CB = { skCd: {}, gcd: 0, mp: 100, target: null, cast: null, engagedT: 0 }, foe = { X: 0, Y: 2, head: 0, cb: { hp: 1e4, body: 0.5, st: 'chase' } }
   const host = { T, scene: new T.Scene(), P: { X: 0, Y: 0, head: 0 }, CB, hero: () => S.hero, root: () => S.root, sex: () => 'm', mixer: () => (S.mix ||= new T.AnimationMixer(S.root)), acts: () => acts, D: () => ({ atkSpeed: 1 }), hand: () => hand, tier: () => 1, aim: () => 0, enemies: () => [foe], can: () => true, draw: () => false, cooldown: (s) => s,
-    hit: (m, dmg, N, h) => log.push(['hit', +CB.cast?.t.toFixed(3), +dmg.toFixed(2), h.i]), hold: (n, t) => log.push(['hold', n, t]), done: () => log.push(['done']), say: (t) => log.push(['say', t]), name() {}, stop() {}, shake() {}, sfx: (k) => log.push(['sfx', k]), height: () => 0, rocks: null, light: null, low: true, ...extra }
+    hit: (m, dmg, N, h) => log.push(['hit', +CB.cast?.t.toFixed(3), +dmg.toFixed(2), h.i]), hold: (n, t) => log.push(['hold', n, t]), done: () => log.push(['done']), say: (t) => log.push(['say', t]), name() {}, stop() {}, shake() {}, sfx: (k) => log.push(['sfx', k]), height: () => 0, rocks: null, light: null, grade: () => 0, ...extra }
   return { host, log, CB, acts, foe, C: createCaster(host, data) }
 }
 const run = (w, sec) => { for (let i = 0; i < sec * 60; i++) { w.C.tick(1 / 60); if (w.CB.cast) w.C.step(1 / 60); w.C.late() } }

@@ -35,11 +35,12 @@ export function clipsOf(T, data, root, hero, sex) {
    T、scene、hero()、root()、sex()、mixer()、acts() 片段表｜P 位置與面向、CB 戰鬥狀態、D() 派生值
    hand() 手上的武器代號｜tier(id) 已學階級（0＝沒學）｜aim(公尺) 自動瞄準後的面向｜enemies() 打得到的｜hit(m, 傷害, 招式資料, 這一擊) 結算
    can() 現在能不能動作｜draw(id) 刀還沒拔出來就先拔（回 true＝等拔好再放）｜cooldown(秒)｜hold(片段, 秒)｜done() 收招｜say(字) 頭上跳字｜name(招名)
-   shake、stop、sfx、rocks、light、height、camera、low：特效用，見 fx_skill020.mjs */
+   shake、stop、sfx、rocks、light、height、camera、grade() 畫質 0～4：特效用，見 fx_skill020.mjs */
 export function createCaster(host, data) {
   const { T, P, CB } = host
   const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
-  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, low: host.low, camera: host.camera, sound, shake: host.shake })
+  let grade = 1
+  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
   let warm = false, serial = 0, live = null, gear = [], owner = null, gdt = 0
   const W = {
@@ -63,6 +64,7 @@ export function createCaster(host, data) {
     if (CB.mp < S.mp) return host.say('魔力不足'), false
     if (host.draw(id)) return true
     const name = clip(id); if (!name) return false
+    if (host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = false } // 玩家換過畫質：下一招就用新的細緻度
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
     P.head = host.aim(S.shape.len || S.shape.range || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))

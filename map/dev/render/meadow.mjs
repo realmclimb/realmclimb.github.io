@@ -39,6 +39,8 @@ uniform vec3 turfFoot;
 uniform vec4 turfZone[9];
 uniform vec2 turfZoneR[9];
 uniform int turfZones;
+uniform vec4 turfBlast;
+uniform vec2 turfBlastK;
 uniform float uT;
 vec3 turfUp,turfPos,turfTint,turfLand;
 float turfHash(vec2 p){vec3 a=fract(p.xyx*vec3(.1031,.1030,.0973));a+=dot(a,a.yzx+33.33);return fract((a.x+a.y)*a.z);}
@@ -64,6 +66,14 @@ float turfClear(vec2 q){
   k*=1.-.82*turfZoneR[n].y*(1.-smoothstep(turfZoneR[n].x,turfZoneR[n].x+.7,length(to-line*along)));
  }
  return k;
+}
+// 重招的氣浪（極致才有）：從落劍的那條線往外掃，前緣壓得最低，掃過之後慢慢站回來。強度 0 時不花力氣。
+vec2 turfGust(vec2 q){
+ if(turfBlastK.y<.004)return vec2(0.);
+ vec2 to=q-turfBlast.xy,line=turfBlast.zw-turfBlast.xy;
+ to-=line*clamp(dot(to,line)/max(dot(line,line),1e-4),0.,1.);
+ float far=length(to),edge=(far-turfBlastK.x)/.75;
+ return to/max(far,.05)*turfBlastK.y*(edge>0.?exp(-edge*edge*3.):.42+.58*exp(-edge*edge*.7));
 }
 `
 const common = 'attribute vec3 seed;\nattribute vec2 cellAt;\nvarying float vTip;\n' + field
@@ -108,6 +118,7 @@ void turfGrow(){
  vec2 dd=q-turfFoot.xy;float dl=length(dd);
  float press=(1.-smoothstep(.18,.85,dl))*step(abs(h-turfFoot.z),1.2);
  bend+=dd/max(dl,.03)*press*tall*1.5;
+ vec2 gale=turfGust(q);press=max(press,min(1.,length(gale))*1.15);bend+=gale*tall*1.9;
  float rise=tall*(t-.16*t*t)*(1.-.55*press);
  turfPos=vec3(q.x-0.,h-.02,q.y)+turfUp*rise;
  turfPos.xz+=bend*t*t+across*position.x*wide;
@@ -161,7 +172,7 @@ void turfGrow(){
  vec2 bend=vec2(cos(ang),sin(ang))*.18*tall+vec2(.16,.074)*gust*tall*1.1;
  vec2 dd=q-turfFoot.xy;float dl=length(dd);
  float press=(1.-smoothstep(.18,.85,dl))*step(abs(h-turfFoot.z),1.2);
- bend+=dd/max(dl,.03)*press*tall*1.3;tall*=1.-.55*press;
+ bend+=dd/max(dl,.03)*press*tall*1.3+turfGust(q)*tall*1.5;tall*=1.-.55*press;
  float part=position.y,stem=min(part,1.);
  vec3 root=vec3(q.x,h-.02,q.y),top=root+turfUp*tall+vec3(bend.x,0.,bend.y);
  vec2 look=normalize(q-eye.xz+vec2(1e-4));
@@ -201,7 +212,8 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
   }
   terrain()
   const u = { turfG: { value: field }, turfM: { value: mask }, turfSet: { value: new T.Vector4(40, .001, 1, 0) }, turfFoot: foot, uT: wind,
-    turfZone: { value: Array.from({ length: 9 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 9 }, () => new T.Vector2()) }, turfZones: { value: 0 } }
+    turfZone: { value: Array.from({ length: 9 }, () => new T.Vector4()) }, turfZoneR: { value: Array.from({ length: 9 }, () => new T.Vector2()) }, turfZones: { value: 0 },
+    turfBlast: { value: new T.Vector4() }, turfBlastK: { value: new T.Vector2() } } // 氣浪：起點、終點／半徑、強度
   const dress = (name, code) => {
     const material = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide })
     material.name = name

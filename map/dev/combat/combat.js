@@ -4044,7 +4044,7 @@ window.__enchant={get on(){return EN.on},ENCH,EN,drain:enchDrain,toggle:id=>tryS
 // 開關 window.RC_SK020 沒開就完全是原本的視窗，連檔案都不載。升階與稀有天賦球存在 rc_grow 的 skT、orbS（GROW.xtra 本來就會原樣寫回）。
 // 新招式要等動作與施放接好、登記進 SK 才算開放（live）；在那之前視窗看得到、不能學。
 // 換武器（weapon_swap）併入後，這兩個接點改成 arms:()=>LO、swapBar:swapEdit，視窗就會認得手上的武器和兩套快捷列
-const SW20={arms:()=>null,swapBar(){},late:null};
+const SW20={arms:()=>null,swapBar(){},late:null,post:null,zones:null};
 if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),import('./dev/game/skill_rules.mjs')]).then(([W,R])=>{
  const grow=()=>R.growView({lv:GROW.lv,sk:GROW.sk,orb:GROW.orb,skT:GROW.xtra?.skT,orbS:GROW.xtra?.orbS});
  const sync=()=>{CB.skTier=grow().skT};
@@ -4096,12 +4096,19 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    hit(m,dmg,S,h){const c=CB.cast,id=c?.id,was=SV2;if(c)c.id='cleave';if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
     try{skillHit(m,dmg,{strong:!!S.brk,up:S.push>=2,critSure:h.sure,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;if(c)c.id=id}},
    hold:(n,t)=>hHold(n,t,.05),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
-   height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(['RK1','RK2','RK3'].map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,low:QN==='low',
+   height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(['RK1','RK2','RK3'].map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),
    light(){const h=hemi();lit.dir.copy(sun.position).sub(sun.target.position);lit.sun.copy(sun.color).multiplyScalar(sun.intensity*.62);lit.ambient.copy(h.color).lerp(h.groundColor,.35).multiplyScalar(h.intensity*.8);return lit}},data);
   {const base=trySkill;trySkill=function(id){return ST.ready(id)?ST.cast(id):base(id)}}
   {const base=stepCast;stepCast=function(dt){return CB.cast?.r20?ST.step(dt):base(dt)}}
   {const base=stepSkillFX;stepSkillFX=function(gdt){ST.tick(gdt);base(gdt)}}
-  SW20.late=ST.late;window.__cast20=ST;
+  // 招式照亮四周：借用劇情提示／附魔武器那一盞點光源（數量不變，著色器不必重編），下一格先還回去再讓晝夜那邊重設
+  let lent=null;const L=DNLIGHTS[0];
+  SW20.late=()=>{if(lent!==null){L.intensity=lent;lent=null}ST.late()};
+  SW20.post=()=>{const l=ST.fx.lamp,b=ST.fx.blast;scene.userData.fxWarp=ST.fx.haze;
+   if(l&&L&&l.k>L.intensity){lent=L.intensity;L.position.copy(l.at);L.color.copy(l.col);L.distance=l.far;L.intensity=l.k}
+   if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
+  SW20.zones=list=>{const z=ST.fx.zone;if(z)list.push({key:'crag',x:z.x,z:z.z,dx:z.dx,dz:z.dz,r:.75,rank:2})}; // 裂縫上的草伏倒，長草裡也看得見
+  window.__cast20=ST;
  }
  sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));
 hbLoad();skPageSet(0);

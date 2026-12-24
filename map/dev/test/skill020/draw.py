@@ -1,6 +1,6 @@
 """不開瀏覽器看技能特效：模組在 node 裡真的跑，這裡用同一份著色器畫（EGL 軟體繪圖，一輪約 10 秒、記憶體約 300 MB）。
 需要 pip install moderngl、專案的 three@0.128、石塊模型。用法：
-SK=工作目錄 MODELS=模型目錄 draw.py 招名 秒,秒 視角JSON 輸出.jpg 欄數 [寬x高] [grass|dirt|cobble] [night]
+SK=工作目錄 MODELS=模型目錄 [TIER=0～4 畫質] draw.py 招名 秒,秒 視角JSON 輸出.jpg 欄數 [寬x高] [grass|dirt|cobble] [night]
 視角＝[[繞主角角度（0＝正前方，弧度）, 俯角, 距離, 看的高度, 往前幾公尺, 視角], …]。影子是壓平的，只看構圖；正式結果以遊戲畫面為準"""
 import sys, json, base64, subprocess, math, os, numpy as np
 from pathlib import Path; import moderngl; HERE=Path(__file__).resolve().parent; K,MODELS=os.environ['SK'],os.environ['MODELS']
@@ -49,7 +49,7 @@ for fr in D:
             for M in Ms: put(va,M.T,1,tt)
         ctx.enable(moderngl.BLEND); ctx.blend_func=(moderngl.ONE,moderngl.ONE_MINUS_SRC_ALPHA); ms.depth_mask=False
         for x in sorted([x for x in fr['L'] if 'vs' in x],key=lambda x:x['order']):
-            key=x['vs']+x['fs']; pr=cache.get(key) or cache.setdefault(key,ctx.program(vertex_shader=VH+x['vs'],fragment_shader=FH+x['fs']))
+            df=''.join(f'#define {k} {v}\n' for k,v in x['def'].items()); key=df+x['vs']+x['fs']; pr=cache.get(key) or cache.setdefault(key,ctx.program(vertex_shader=VH+df+x['vs'],fragment_shader=FH+df+x['fs']))
             for k,M in(('projectionMatrix',P),('modelViewMatrix',Vw),('viewMatrix',Vw)):
                 if k in pr: pr[k].write(m4(M))
             if 'cameraPosition' in pr: pr['cameraPosition']=tuple(e)
