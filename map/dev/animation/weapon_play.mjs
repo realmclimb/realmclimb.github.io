@@ -501,7 +501,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       g.on = on
       if (touch && key === 'draw') { // 還沒握住：照現在這種步伐的背法（位置與角度都是），握住前平順轉到拔收的起點
         g.pack = T.MathUtils.clamp((age <= dt ? +!!packed : g.pack ?? 0) + (packed ? dt : -dt) * 12, 0, 1)
-        if (packed && !on) { const w = g.pack * loose, o = at0 + 34 + 7 * i; g.p.lerp(vel.fromArray(data, o), w); g.q.slerp(q1.fromArray(data, o + 3).normalize(), w) }
+        if (packed && !on) { const w = g.pack * (clip.both ? 1 - T.MathUtils.smoothstep(u, 0.06, 0.3) : loose), o = at0 + 34 + 7 * i; g.p.lerp(vel.fromArray(data, o), w); g.q.slerp(q1.fromArray(data, o + 3).normalize(), w) }
       }
       if (k < 1 && !touch?.jump(g, id)) { rebase(g, on); g.p.lerp(g.fromP, 1 - k); g.q.slerp(g.fromQ, 1 - k) }
     })

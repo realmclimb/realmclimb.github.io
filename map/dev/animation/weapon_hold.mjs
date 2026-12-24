@@ -201,7 +201,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     aim.set(0, 0, 1).transformDirection(staff.matrixWorld); rod.setFromMatrixPosition(staff.matrixWorld)
     hit.copy(palmL).applyMatrix4(arms[3].matrixWorld); S.setFromMatrixPosition(arms[1].matrixWorld)
     const size = arms[3].matrixWorld.getMaxScaleOnAxis(), long = S.distanceTo(E.setFromMatrixPosition(arms[2].matrixWorld)) + E.distanceTo(H.setFromMatrixPosition(arms[3].matrixWorld)) + 0.075 * size
-    const mine = rod.distanceTo(P.set(-0.046, 0.084, -0.017).applyMatrix4(arms[7].matrixWorld)) * Math.sign(P.sub(rod).dot(aim) || 1), lo = mine + 0.1 * size, hi = Math.max(lo, 0.248 * size) // 不和右手重疊，也不握到杖頭變粗的地方
+    const mine = rod.distanceTo(P.set(-0.046, 0.084, -0.017).applyMatrix4(arms[7].matrixWorld)) * Math.sign(P.sub(rod).dot(aim) || 1), lo = mine + 0.1 * size, hi = Math.max(lo, 0.185 * size) // 不和右手重疊，也離杖頭（枝節、布條從 27 公分處開始）一個手掌寬
     let t = T.MathUtils.clamp(hit.sub(rod).dot(aim), lo, hi)
     // 差一點搆不到：左肩往前送。手掌轉到貼合杖身的方向後，手腕離掌心多遠就把肩膀當成移了多遠，算起來才準
     const far = (long - 0.075 * size) * 0.999, virtual = () => { arms[3].getWorldQuaternion(q); A.copy(thumb).applyQuaternion(q); q.premultiply(turn.setFromUnitVectors(A, aim)); return B.copy(palmL).multiplyScalar(size).applyQuaternion(q).add(S) }
@@ -357,9 +357,10 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       api.probe?.(arms, 0)
       const off = legs.length && clear(dt, k, key === 'draw' && !away ? grabbed : -1, u)
       api.probe?.(arms, 1)
-      const part = key === 'draw' ? T.MathUtils.smoothstep(u, 0.17, 0.25) * (1 - T.MathUtils.smoothstep(u, 0.335, 0.366)) : 0
-      if (part) for (const [i, side] of [[0, 1], [4, -1]]) if (clip.hand.includes(side > 0 ? 'L' : 'R')) { // 靠近、離開握柄時手往手背那側讓開，手指從外面包上去，不會從柄裡掃過
-        const hand = arms[i + 3]; pt.set(side * 0.046, 0.084, -0.017); hit.copy(pt).add(E.set(-side * (clip.both ? 0.13 : LEAVE) * (side > 0 ? 0.5 : 1) * part, 0, 0)).applyMatrix4(hand.matrixWorld); reach(i, pt, hit, 1)
+      // 拔收：靠近、離開握柄時手往手背那側讓開，手指從外面包上去，不會從柄裡掃過
+      const part = key === 'draw' ? T.MathUtils.smoothstep(u, 0.17, 0.25) * (1 - T.MathUtils.smoothstep(u, 0.31, 0.352)) : 0
+      if (part) for (const [i, side] of [[0, 1], [4, -1]]) if (clip.hand.includes(side > 0 ? 'L' : 'R')) {
+        pt.set(side * 0.046, 0.084, -0.017); hit.copy(pt).add(E.set(-side * (clip.both ? 0.16 : LEAVE) * (side > 0 ? 0.5 : 1) * part, 0, 0)).applyMatrix4(arms[i + 3].matrixWorld); reach(i, pt, hit, 1)
       }
       if (clip.both) plant(key, u, dt, k >= 1)
       const by = clip.both ? twoHands(key, row, dt, close) : shaft ? archery(key, row, dt, k) : false, moved = off || by || part > 0
