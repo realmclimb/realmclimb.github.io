@@ -149,6 +149,35 @@ function limb(T, skin, front, left, k, size) {
   return { solve, rest, front, left, anchor: V(), target: V(), foot: V(), rotation: 0 }
 }
 
+// 原模型口鼻連成一體，以下顎鉸鏈帶動下唇與口腔。尺寸用基準體長的座標。
+function lowerJaw(T, head, scale) {
+  const hinge = new T.Group()
+  hinge.scale.setScalar(scale)
+  hinge.name = 'capyJaw'
+  head.add(hinge)
+  const sphere = new T.SphereGeometry(1, 16, 10)
+  function part(color, width, thickness, length, y, z) {
+    const mesh = new T.Mesh(
+      sphere,
+      new T.MeshStandardMaterial({ color: new T.Color(color).convertSRGBToLinear(), roughness: 1 }),
+    )
+    mesh.scale.set(width, thickness, length)
+    mesh.position.set(0, y, z)
+    hinge.add(mesh)
+    return mesh
+  }
+  part(0x85452b, 0.066, 0.038, 0.078, -0.016, 0.057)
+  part(0x351616, 0.062, 0.021, 0.072, 0.006, 0.061)
+  part(0x90312b, 0.033, 0.009, 0.035, 0.024, 0.078)
+  const throat = part(0x381713, 0.052, 0.047, 0.056, 0.024, 0.022)
+  return (open) => {
+    hinge.visible = open > 0
+    hinge.position.set(0, -0.039 - 0.044 * open, -0.09 + 0.025 * open).multiplyScalar(scale)
+    hinge.rotation.x = 0.76 * open
+    throat.rotation.x = -0.38 * open
+  }
+}
+
 // 在實例定好均勻比例、尚未放進地圖前初始化。+Z 朝前，距離和高度用公尺。
 export function capyMotion(T, g, clips) {
   const skin = g.getObjectByProperty('isSkinnedMesh', true)
@@ -188,7 +217,8 @@ export function capyMotion(T, g, clips) {
   const head = g.getObjectByName('head'),
     neck = g.getObjectByName('neck1')
   let swim = 0,
-    floatY = 0
+    floatY = 0,
+    jaw
   const paddle = new T.Vector3(),
     level = new T.Quaternion()
   const model = skin.parent,
@@ -320,20 +350,31 @@ export function capyMotion(T, g, clips) {
       head.rotateX((heavy ? 0.065 : 0.12) * reaction + 0.28 * fall)
     }
     const attack = capyMoves[action]
+    let paw = 0,
+      open = 0
     if (attack) {
       const charge = action === 'capy_charge',
-        t = elapsed - attack.wind
-      const load = ease(elapsed / attack.wind) * (1 - ease(t / (charge ? 0.15 : 0.1)))
-      const thrust =
-        ease(t / (charge ? 0.14 : 0.1)) * (1 - ease((t - attack.strike) / (charge ? 0.26 : 0.18)))
-      const spent =
-        ease((t - attack.strike) / 0.2) * (1 - ease((t - attack.strike - 0.24) / (attack.recover - 0.24)))
-      root.position.y -= (size / k) * ((charge ? 0.067 : 0.043) * load + 0.033 * spent)
-      root.position.z += (size / k) * ((charge ? -0.065 : -0.05) * load + (charge ? 0 : 0.048) * thrust)
-      back.rotation.x += (charge ? 0.11 : 0.065) * load + 0.087 * spent
-      neck.rotateX((charge ? 0.27 : -0.27) * load + (charge ? 0.16 : 0.31) * thrust + 0.24 * spent)
-      head.rotateX((charge ? 0.13 : -0.14) * load + (charge ? -0.13 : -0.32) * thrust + 0.12 * spent)
+        t = elapsed - attack.wind,
+        recovery = t - attack.strike
+      const load = ease(elapsed / (charge ? 0.52 : 0.4)) * (1 - ease(charge ? (t + 0.065) / 0.18 : t / 0.1))
+      const thrust = ease(t / (charge ? 0.14 : 0.1)) * (1 - ease(recovery / (charge ? 0.26 : 0.18)))
+      const spent = ease(recovery / 0.2) * (1 - ease((recovery - 0.24) / (attack.recover - 0.24)))
+      const shake = spent * Math.sin(14 * recovery)
+      root.position.y -=
+        (size / k) * ((charge ? 0.051 : 0.035) * load + (0.041 + 0.012 * Math.sin(11 * recovery)) * spent)
+      root.position.z += (size / k) * ((charge ? -0.092 : -0.076) * load + (charge ? 0 : 0.065) * thrust)
+      back.rotation.x += (charge ? 0.205 : -0.075) * load + 0.125 * spent
+      neck.rotateX((charge ? 0.43 : -0.36) * load + (charge ? 0.16 : 0.34) * thrust + 0.33 * spent)
+      head.rotateX((charge ? 0.21 : -0.08) * load + (charge ? -0.13 : -0.31) * thrust + 0.19 * spent)
+      neck.rotateY((charge ? 0 : 0.31) * load + 0.25 * shake)
+      head.rotateY((charge ? 0 : 0.36) * load + 0.38 * shake)
+      if (charge) {
+        // 前掌兩次抬高、前探、往後刨。接地前回到支撐點。
+        if (elapsed >= 0.1 && elapsed < 0.8) paw = ((elapsed - 0.1) / 0.35) % 1
+      } else open = ease((elapsed - 0.16) / 0.28) * (1 - ease((t - 0.015) / 0.085))
     }
+    if (open && !jaw) jaw = lowerJaw(T, head, size / k)
+    if (jaw) jaw(open)
     const stroke = (dead ? Math.min(elapsed, 0.77) : time) * 8
     if (swim) {
       neck.rotateX(-0.24 * swim)
@@ -399,12 +440,19 @@ export function capyMotion(T, g, clips) {
           Math.pow(Math.sin(Math.PI * swing), 0.76)
       // 退步是相對於落腳點的偏移。不要把偏移寫回 foot，否則下一格會重複累加。
       let goal = foot
-      if (heavy) {
+      if (heavy && !swim) {
         const slide = 0.044 * size * (ease(elapsed / 0.36) - ease((elapsed - 0.4) / 0.45))
         goal = paddle.copy(foot)
         goal.x -= slide * Math.sin(h + sourceYaw)
         goal.z -= slide * Math.cos(h + sourceYaw)
         goal.y = floor(goal.x, goal.z) + rest.y
+      }
+      if (paw && leg.front && leg.left && !swim) {
+        const reach = 0.077 * size * Math.sin(2 * Math.PI * ease((paw - 0.19) / 0.62))
+        goal = paddle.copy(foot)
+        goal.x += reach * Math.sin(h)
+        goal.z += reach * Math.cos(h)
+        goal.y += 0.068 * size * Math.sin(Math.PI * paw)
       }
       if (dead) {
         foot.copy(rest).applyAxisAngle(axis, h).add(p)
@@ -430,7 +478,7 @@ export function capyMotion(T, g, clips) {
         ground.slerp(level, swim)
       }
       leg.solve(
-        swim ? foot : goal,
+        goal,
         leg.angle + swim * Math.atan2(Math.sin(h - leg.angle), Math.cos(h - leg.angle)),
         h,
         ground,

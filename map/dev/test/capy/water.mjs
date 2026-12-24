@@ -23,6 +23,12 @@ function check(action, hz, grade = 0) {
     if (v.z > 0.45 && v.y < 0.48) jaw.push(i)
   }
   const move = capyMoves[action]
+  const paw = feet.filter((j) => p.getX(j) > 0 && p.getZ(j) > 0)
+  let raised = false,
+    scrapes = 0,
+    opening = 0,
+    headDrop = 0,
+    initialY
   const shore = action === 'shore',
     floor = (x, z) =>
       shore && grade ? -1.22 * Math.sin(Math.PI * Math.min(1, Math.max(0, z / 9.6))) ** 2 : grade * z
@@ -53,6 +59,17 @@ function check(action, hz, grade = 0) {
     const y = head.getWorldPosition(new T.Vector3()).y
     if (i) headStep = Math.max(headStep, Math.abs(y - headY))
     headY = y
+    if (!i) initialY = y
+    if (move && t < move.wind) {
+      headDrop = Math.max(headDrop, initialY - y)
+      const height = Math.min(...paw.map((j) => vertex(j).y))
+      if (height > 0.055) raised = true
+      if (raised && height < 0.018) {
+        scrapes++
+        raised = false
+      }
+      opening = Math.max(opening, model.getObjectByName('capyJaw')?.rotation.x || 0)
+    }
     if (action === 'dead') {
       for (let j = 0; j < p.count; j++) {
         const v = vertex(j)
@@ -100,6 +117,14 @@ function check(action, hz, grade = 0) {
   if (action === 'dead') {
     assert(low >= 0 && belly <= 0.003 && chin <= 0.003, '穿地或懸空')
     assert(!skin.visible && lastOpacity === 0)
+  }
+  if (action === 'capy_charge') {
+    assert.equal(scrapes, 2, '起跑前刨地兩次')
+    assert(headDrop > 0.2, '衝撞預備未低頭')
+  }
+  if (action === 'capy_bite') {
+    assert(opening > 0.65, '頂咬前未張嘴')
+    assert(!model.getObjectByName('capyJaw').visible, '收招後仍張嘴')
   }
   assert(guard.max <= 1.6 && slip <= 0.01)
   if (shore) assert(headStep < 3 / hz && lift > 0.6 && peak < 1.5 / hz && Math.abs(prior) < 0.001)
