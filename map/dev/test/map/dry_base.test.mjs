@@ -360,3 +360,55 @@ test('全圖旱側牆塔共一組貼圖，逐段穿越與瞬移往返都不超�
  for(const {near,orig} of items)assert.equal(near.geometry,orig)
  console.log('旱側全圖原近模',total,'往返峰值',peak)
 })
+
+test('東牆細分網格可還原原磚，逐像素混合，兩側磚列皆無透明圖層',()=>{
+ const doc=JSON.parse(asset('m/DryEastHD.json')),bin=asset('m/DryEastHD.bin')
+ const get=name=>doc.meshes.find(m=>m.name===name).primitives[0]
+ for(let i=0;i<14;i++){
+  const hi=get('Detail'+i),lo=get('Base'+i)
+  const tag=doc.accessors[hi.attributes._STONE],v=doc.bufferViews[tag.bufferView]
+  assert.equal(tag.count,doc.accessors[hi.attributes.POSITION].count)
+  assert.equal(tag.componentType,5126)
+  const data=doc.accessors[hi.indices],iv=doc.bufferViews[data.bufferView]
+  let stone=0
+  for(let j=0;j<data.count;j++){
+   const k=bin.readUInt16LE((iv.byteOffset||0)+(data.byteOffset||0)+j*2)
+   const off=(v.byteOffset||0)+(tag.byteOffset||0)+k*(v.byteStride||12)
+   assert.ok(Math.abs(bin.readFloatLE(off))<.032)
+   assert.ok(bin.readFloatLE(off+4)>.5)
+   if(bin.readFloatLE(off+8)===0)stone++
+  }
+  assert.equal(stone,doc.accessors[lo.indices].count*4)
+ }
+ const fn=Function(html.slice(html.indexOf('function eastStone('),html.indexOf('function dryDetail('))+';return eastStone')()
+ const mat={normalScale:{set(){}}},sh={uniforms:{},vertexShader:'#include <begin_vertex>',fragmentShader:'#include <map_fragment>\n#include <normal_fragment_maps>'}
+ fn(mat,{},{},{value:1})
+ mat.onBeforeCompile(sh)
+ assert.match(sh.fragmentShader,/length\(vViewPosition\)/)
+ assert.doesNotMatch(sh.fragmentShader,/discard|gl_FragCoord/)
+})
+
+test('西門北塔只在超高與極致近景取原圖，遠離或降檔恢復原材質',async()=>{
+ const code=html.slice(html.indexOf('function towerStone('),html.indexOf('async function towerModels()'))
+ const raw={map:{encoding:3001},clone(){return {...this}}},im={material:raw}
+ const urls=[],THREE={TextureLoader:class{async loadAsync(url){urls.push(url);return {}}}}
+ const tick=Function('THREE','stoneAtlas',code+';return towerStone')(THREE,async()=>[{anisotropy:8},{}])(im)
+ const here={x:-115.4,y:6.72,z:295},away={x:32,y:5,z:256}
+ for(const q of ['low','mid','high'])tick(q,here)
+ tick('extreme',away)
+ assert.equal(urls.length,0)
+ tick('ultra',here)
+ await new Promise(resolve=>setImmediate(resolve))
+ for(const q of ['ultra','extreme']){
+  tick(q,here)
+  assert.notEqual(im.material,raw)
+  tick(q,away)
+  assert.equal(im.material,raw)
+  tick(q,here);tick('high',here)
+  assert.equal(im.material,raw)
+ }
+ assert.deepEqual(urls,[0,1].map(i=>{
+  const name='m/TW1n_'+i+'.jpg'
+  return name+'?v='+versions[name].slice(0,10)
+ }))
+})

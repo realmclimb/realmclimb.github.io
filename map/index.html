@@ -8177,6 +8177,80 @@ async function dryTowerModels(){
  }catch(e){console.warn('保留未替換的旱側塔基',e.message)}
  finally{parts.clear()}
 }
+// 第一輪限西門北塔近模。保留原材質的分級與遠景壓縮圖，近看改採原始筆色和石基雕紋。
+function towerStone(im){
+ const original=im.material;
+ let pending=false,mat,retry=0;
+ async function load(){
+  pending=true;
+  try{
+   const loader=new THREE.TextureLoader();
+   const [[ink,relief],paint,cut]=await Promise.all([stoneAtlas(),
+    loader.loadAsync('m/TW1n_0.jpg?v=d4ad31cd1d'),loader.loadAsync('m/TW1n_1.jpg?v=02b24ab483')]);
+   paint.flipY=cut.flipY=false;paint.encoding=original.map.encoding;
+   paint.anisotropy=cut.anisotropy=ink.anisotropy;
+   const m=original.clone();
+   m.customProgramCacheKey=()=>'tower-stone-2';
+   m.onBeforeCompile=sh=>{
+    Object.assign(sh.uniforms,{stoneInk:{value:ink},stoneCut:{value:relief},towerPaint:{value:paint},towerCut:{value:cut}});
+    sh.fragmentShader=`
+     uniform sampler2D stoneInk,stoneCut,towerPaint,towerCut;
+     // 三組錯位筆觸在圖格內漸接，邊界不反射鑿痕。
+     vec4 towerBrush(vec2 p){
+      vec4 ink=vec4(0.);
+      float sum=0.;
+      for(int i=0;i<3;i++){
+       float k=float(i);
+       vec2 t=fract(p*vec2(.76,1.52)+k*vec2(.333333,.666667));
+       vec2 edge=min(t,1.-t);
+       float w=smoothstep(.015,.157,min(edge.x,edge.y));
+       vec2 uv=.059+.382*t+.5*vec2(mod(k,2.),floor(k*.5));
+       vec3 pigment=texture2D(stoneInk,uv).rgb;
+       vec3 mark=texture2D(stoneCut,uv).rgb*2.-1.;
+       ink+=w*vec4(mark,dot(pigment,vec3(.299,.587,.114)));
+       sum+=w;
+      }
+      return ink/max(.001,sum);
+     }
+    `+sh.fragmentShader.replace('#include <map_fragment>',`
+     #include <map_fragment>
+     vec3 towerP=cameraPosition-vViewPosition*mat3(viewMatrix);
+     float stoneWeight=(1.-smoothstep(1.6,6.,length(vViewPosition)))*(1.-smoothstep(8.2,9.6,towerP.y));
+     vec3 towerN=normalize(vNormal)*mat3(viewMatrix);
+     float axis=smoothstep(.26,.80,abs(towerN.x));
+     // 兩個垂直面按世界尺度取樣，避開圖集邊框。圓角連續轉向另一側。
+     vec4 a=towerBrush(vec2(towerP.x,-towerP.y)+vec2(.29,.14));
+     vec4 b=towerBrush(vec2(towerP.z,-towerP.y)+vec2(.14,.39));
+     vec4 brush=mix(a,b,axis);
+     vec3 marks=brush.xyz;
+     // 相鄰四筆平均，柔化整塔圖集在近距離的方塊，保留原來的色塊和磨邊。
+     vec2 r=vec2(.62/2048.,.34/2048.);
+     vec4 paint=.25*(texture2D(towerPaint,vUv+r)+texture2D(towerPaint,vUv-r)
+                       +texture2D(towerPaint,vUv+vec2(-r.y,r.x))+texture2D(towerPaint,vUv+vec2(r.y,-r.x)));
+     float chisel=brush.w-.548;
+     float body=smoothstep(.19,.47,paint.g)*(1.-smoothstep(.77,.94,paint.g));
+     vec3 painted=mapTexelToLinear(paint).rgb*diffuse*vec3(1.03,1.035,1.075)*clamp(1.+body*chisel*2.45,.40,1.58);
+     diffuseColor.rgb=mix(diffuseColor.rgb,painted,stoneWeight);
+    `).replace('#include <normal_fragment_maps>',`
+     vec3 stoneN=texture2D(normalMap,vUv).xyz;
+     stoneN=mix(stoneN,texture2D(towerCut,vUv).xyz,stoneWeight)*2.-1.;
+     stoneN.xy*=normalScale*(1.-.4*stoneWeight);
+     normal=perturbNormal2Arb(-vViewPosition,normal,stoneN,faceDirection);
+     vec3 markN=vec3((1.-axis)*marks.x,-marks.y,axis*marks.x);
+     vec3 ridge=mat3(viewMatrix)*markN;
+     normal=normalize(normal+.48*stoneWeight*body*(ridge-normal*dot(normal,ridge)));
+    `)
+   };
+   mat=m
+  }catch(e){retry=performance.now()+30000;console.warn('保留原塔身',e.message)}
+  finally{pending=false}
+ }
+ return (q,c)=>{
+  const on=(q==='ultra'||q==='extreme')&&Math.hypot(c.x+110,c.z-293,c.y-7)<14;
+  if(on&&!mat&&!pending&&performance.now()>=retry)load();
+  im.material=on&&mat?mat:original
+ }
+}
 async function towerModels(){try{
  const gls=await Promise.all(['TW1n','TW1','TW1f'].map(k=>loadGLB('m/'+k+'.json')));
  const lv=gls.map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:me.material,loc:me.matrixWorld.clone()}});
@@ -8194,6 +8268,7 @@ async function towerModels(){try{
   }
   pr.forEach(m=>m.visible=false)}
  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(L.g,L.mat,segs.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});
+ dryUpdates.push(towerStone(ims[0]));
  TOWERM={segs,ims,dry,last:null};wallLOD(true)}catch(e){console.log('tower model fail',e.message)}}
 
 // 12-13 木橋段模型 BR1（美術第四件）：模型長 1.902、寬 1.194（z ±0.597）、橋面頂 y −0.185，放大 2 倍（一段約 3.8 m、扶手離橋面約 1.2 m）。
