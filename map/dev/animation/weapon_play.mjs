@@ -72,7 +72,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   const closeGrip = pair ? gripClosure(T, arms) : null
   const route = pair ? pivotArc(T, data, width, ranges.pivot) : null
   const fling = pair ? pivotArc(T, data, width, ranges.sling) : null
-  const reachBack = touch && ranges.draw ? drawArc(T, data, width, ranges.draw, hold.draw, clip.gear[0] === 'staff' ? 0.04 : 0.01) : null
+  const reachBack = touch && ranges.draw ? drawArc(T, data, width, ranges.draw, hold.draw, slackOf(clip)) : null
   let entering = false, homing = false, spent = 0, pause = 0, rush = 0, before = 0, join = 1, open = 0, ready = false, now = '', under = '', underU = 0
   const side = { x: 0, v: 0 }, shoulder = { x: 0, v: 0 }
   // 有加速度的推進：起步慢、停得柔，中途反向也不會折返
@@ -595,6 +595,12 @@ function wristLimit(T) {
 
 // 拔收：伸手去抓、抓到之後揮出來，各自依兩隻手（相對胸口）實際轉過的角度平均分配時間。抓握那一刻不變，
 // 不然手會在頭幾格就轉完大半（每格四十多度），後面又慢下來
+const slackOf = (clip) => (clip.gear[0] === 'staff' ? 0.04 : 0.01)
+// 拔出進度到多少才握住武器（之前武器都還在背上）。換手的姿勢用它當起訖點，見 weapon_swap.mjs 的 look()
+export function grabAt(clip) {
+  const [, count] = clip.ranges.draw, grab = clip.hold.draw.find(Boolean)[0]
+  return grab / count + (clip.gear.length > 1 && clip.gear[0] !== 'right' || clip.gear[0] === 'staff' ? slackOf(clip) : 0)
+}
 function drawArc(T, data, width, [start, count], hold, slack) {
   const grab = Math.min(count - 1, Math.max(1, hold.find(Boolean)?.[0] || Math.round(count / 3))), length = [0], q = new T.Quaternion()
   const hand = (i, j) => { const h = new T.Quaternion(); for (let k = 0; k < 4; k++) h.multiply(q.fromArray(data, (start + i) * width + 4 * (j + k)).normalize()); return h }

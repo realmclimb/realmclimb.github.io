@@ -37,7 +37,7 @@ KIT = '''()=>{const d=__dbg,C=d.CB;for(const m of d.MOBS){m.X=m.hx=1100;m.Y=m.hy
 # 武器表面的點有沒有在身體裡：往三個方向各看一次穿出去的皮膚比穿進來多，三取二（網格有小洞、衣服疊在皮膚上都不會誤判），深度是到最近皮膚的距離。
 # 握著武器的手掌與手指不算；頭髮另外記，不混進身體。座標是遊戲公尺。
 DEPTH = '''()=>{const d=__dbg,T=__mpHost.THREE,V=()=>new T.Vector3(),up=o=>{for(;o;o=o.parent){if(!o.visible)return false;if(o===d.scene)return true}return false};
-  const pts=new Map(),near=new T.Triangle(),c=V(),q=V(),box=new T.Box3();
+  const cord=o=>{for(;o;o=o.parent)if(o.name==='bowString')return true;return false},pts=new Map(),near=new T.Triangle(),c=V(),q=V(),box=new T.Box3();
   const cloud=(m)=>{if(pts.has(m))return pts.get(m);const g=m.geometry,P=g.attributes.position,I=g.index?.array,s=m.getWorldScale(V()).x||1,seen=new Set(),out=[],a=[V(),V(),V()],put=v=>{const k=[v.x,v.y,v.z].map(x=>Math.round(x*s/.015)).join();if(!seen.has(k)){seen.add(k);out.push(v.clone())}};
     for(let i=0,n=I?I.length:P.count;i<n;i+=3){for(let j=0;j<3;j++)a[j].fromBufferAttribute(P,I?I[i+j]:i+j).multiplyScalar(P.normalized?(P.array instanceof Int8Array?1/127:1/32767):1);for(let j=0;j<3;j++){const A=a[j],B=a[(j+1)%3],k=Math.max(1,Math.ceil(A.distanceTo(B)*s/.015));for(let h=0;h<k;h++)put(q.lerpVectors(A,B,h/k))}}
     pts.set(m,out);return out};
@@ -50,7 +50,7 @@ DEPTH = '''()=>{const d=__dbg,T=__mpHost.THREE,V=()=>new T.Vector3(),up=o=>{for(
       if(!D||(D>0?A<0||B<0||C<=0:A>0||B>0||C>=0))continue;if((A*F[k+ax]+B*F[k+3+ax]+C*F[k+6+ax])/D>X[ax])sum+=Math.sign(D)}yes+=sum!==0}return yes>1};
     if(d.CB.sword&&up(d.CB.sword))arms.push([d.CB.sword,'單手劍']);d.heroRoot.traverse(o=>{if(/^trial-(?!arrow)/.test(o.name)&&up(o))arms.push([o,o.name.slice(6)])});
     let best={cm:0},count=0;window.span=()=>arms.map(([o,k])=>{const B=new T.Box3();o.traverse(m=>{if(m.isMesh&&up(m))for(const l of cloud(m))B.expandByPoint(c.copy(l).applyMatrix4(m.matrixWorld))});return[k,+(B.isEmpty()?0:B.getSize(V()).length()).toFixed(2)]});for(const[o,name]of arms)o.traverse(m=>{if(!m.isMesh||!up(m))return;m.updateWorldMatrix(true,false);for(const l of cloud(m)){c.copy(l).applyMatrix4(m.matrixWorld);if(!box.containsPoint(c)||!inside(c))continue;let D=1e9,t=0;for(let i=0;i<n;i++){near.set(tri[3*i],tri[3*i+1],tri[3*i+2]);near.closestPointToPoint(c,q);const e=q.distanceToSquared(c);if(e<D){D=e;t=i}}
-      if(/Hand/.test(lab[t]))continue;count++;const cm=100*Math.sqrt(D);if(cm>best.cm)best={cm:+cm.toFixed(2),part:lab[t],arm:name}}});return{...best,count}};
+      if(/Hand/.test(lab[t]))continue;count++;const cm=100*Math.sqrt(D);if(cm>best.cm)best={cm:+cm.toFixed(2),part:lab[t],arm:cord(m)?'弓弦':name}}});return{...best,count}};
   return{tris:skin().lab.length,h:new T.Box3().setFromPoints(skin().tri).getSize(V()).y}}'''
 
 

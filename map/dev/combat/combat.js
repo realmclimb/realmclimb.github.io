@@ -632,7 +632,7 @@ function swordRig(root,sw,draw,sheathe,look){
  }
  return {restore,pose}
 }
-const bladeState=CB.blade={rig:null,p:0,dir:0,idle:0,request:'',released:false};
+const bladeState=CB.blade={rig:null,p:0,dir:0,idle:0,request:'',released:false,show:null};   // show：換手中畫面上的姿勢進度，沒在換是 null
 function bladeInit(root,sw){
  const b=bladeState;
  b.rig?.restore();
@@ -665,8 +665,8 @@ function stepSwap(dt){
   else{swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon(true)}}
  if(!swapping())return false;
  const b=bladeState,bad=CB.dead||CB.hurt||CB.stun>0||CB.dodge||P.climb||P.swim;
- if(bad){b.p=SWP2.stop();b.request='';return false}
- const at=handKind(),s=SWP2.step(dt);b.p=s.p;if(handKind()!==at)rca(b.p>0?'swordDraw':'swordSheathe');
+ if(bad){b.p=SWP2.stop();b.show=null;b.request='';return false}
+ const at=handKind(),s=SWP2.step(dt);b.p=s.p;const now=handKind();b.show=s.end?null:SWP2.look(now==='sw'||!weaponTrial?.grab?DRAW_GRIP:weaponTrial.grab(now));if(now!==at)rca(b.p>0?'swordDraw':'swordSheathe');
  if(!s.end)return true;
  if(b.p===1)bladeGo();   // 換的時候按過的攻擊或技能，現在出手。收在背上的走原本的拔武器
  return b.p===1}

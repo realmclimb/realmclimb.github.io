@@ -4108,7 +4108,7 @@ function swordRig(root,sw,draw,sheathe,look){
  }
  return {restore,pose}
 }
-const bladeState=CB.blade={rig:null,p:0,dir:0,idle:0,request:'',released:false};
+const bladeState=CB.blade={rig:null,p:0,dir:0,idle:0,request:'',released:false,show:null};   // show：換手中畫面上的姿勢進度，沒在換是 null
 function bladeInit(root,sw){
  const b=bladeState;
  b.rig?.restore();
@@ -4141,8 +4141,8 @@ function stepSwap(dt){
   else{swapBuf-=dt;if(!swapping()&&canSwapNow())swapWeapon(true)}}
  if(!swapping())return false;
  const b=bladeState,bad=CB.dead||CB.hurt||CB.stun>0||CB.dodge||P.climb||P.swim;
- if(bad){b.p=SWP2.stop();b.request='';return false}
- const at=handKind(),s=SWP2.step(dt);b.p=s.p;if(handKind()!==at)rca(b.p>0?'swordDraw':'swordSheathe');
+ if(bad){b.p=SWP2.stop();b.show=null;b.request='';return false}
+ const at=handKind(),s=SWP2.step(dt);b.p=s.p;const now=handKind();b.show=s.end?null:SWP2.look(now==='sw'||!weaponTrial?.grab?DRAW_GRIP:weaponTrial.grab(now));if(now!==at)rca(b.p>0?'swordDraw':'swordSheathe');
  if(!s.end)return true;
  if(b.p===1)bladeGo();   // 換的時候按過的攻擊或技能，現在出手。收在背上的走原本的拔武器
  return b.p===1}
@@ -9081,6 +9081,12 @@ const FREE={on:false,yaw:0,pitch:0};let PARTY=null;window.__free=FREE;
 // 12-17 製作人：滾輪縮小太誇張（能把整個第一層納入畫面）→ 試玩版最遠 16 m（製作人附圖：西門橋頭，角色約佔畫面高 1/10）；開發模式與俯瞰鍵不限
 const CAM_MAX=16;
 // 桌面武器試用。一般入口不載入模組、試用模型或試用介面。
+// 換手用的武器先傳貼圖、先編著色器。借用現場的燈與霧，著色器才會是實際畫的那一支
+function weaponPolish(o){
+ if(o.isTexture){art?.warmTexture?.(o);renderer.initTexture(o);return}
+ const s=new THREE.Scene();s.fog=scene.fog;s.environment=scene.environment;for(const l of scene.children)if(l.isLight&&l.visible)s.children.push(l);
+ s.children.push(o);renderer.compile(s,camera)
+}
 let weaponTrial=null,life=null,trialPre='',trialHand='sw';
 function actorLife(root){
  // 動作亂數獨立於傷害、暴擊、掉落等遊戲亂數。
@@ -9099,7 +9105,7 @@ function remoteLife(r,id=r.ambientId,near=true){
  a.step(r.acc,p,enabled,r.anim.n==='MH_WALK',enabled,null,NPCMIX,MOBS,NaN,NaN,WX?.W.rain>.3,!!window.__gameTime?.night,id,null,r.ambientAge)
 }
 /* 12-23 副武器與別人手上的武器都靠它畫。網址加 ?weapons=1 才有試用按鈕列 */
-import('./dev/animation/weapon_trial.mjs').then(m=>{weaponTrial=m.trial(THREE,CB,()=>toast('這把武器的模型沒載到，先畫成單手劍；重新整理會再試'))}).catch(e=>console.warn('武器模型載入失敗，先都用單手劍的樣子',e))
+import('./dev/animation/weapon_trial.mjs').then(m=>{weaponTrial=m.trial(THREE,CB,()=>toast('這把武器的模型沒載到，先畫成單手劍；重新整理會再試'));weaponTrial.polish=weaponPolish}).catch(e=>console.warn('武器模型載入失敗，先都用單手劍的樣子',e))
 let hero=new THREE.Group(),heroMix=null,heroActs={},heroCur='';
 {const body=sh(new THREE.Mesh(new THREE.CylinderGeometry(.3,.34,1.0,12),M(0xe2733c)));body.position.y=.75;hero.add(body);const hd=sh(new THREE.Mesh(new THREE.SphereGeometry(.3,14,10),M(0xf3d2b0)));hd.position.y=1.45;hero.add(hd)}
 scene.add(hero);
@@ -9136,7 +9142,7 @@ function gripSetup(root){GRIP=null;let h=null;root.traverse(o=>{if(o.isBone&&/Ri
  GRIP=L.length?L:null}
 // 背劍時手指跟左手一樣放鬆，接近劍柄才握緊。
 const gq=new THREE.Quaternion();
-function gripTick(grip=GRIP,progress=bladeState.rig?bladeState.p:1,strength=GRIPS){
+function gripTick(grip=GRIP,progress=bladeState.rig?bladeState.show??bladeState.p:1,strength=GRIPS){
  if(!grip)return;
  const close=SS(DRAW_GRIP-.16,DRAW_GRIP,progress);
  for(let i=0;i<grip.length;i++){
@@ -9897,11 +9903,11 @@ function step(dt){
  if(heroMix)runStamina(dt,sprint&&v>.1&&P.onG&&!P.swim&&!P.climb);
  if(heroMix)heroMix.update(dt);
  if(motion?.hero)motion.hero.sample(dt,P,CB,heroActs[heroCur]?.getClip().name||heroCur,v,!!heroContact&&!first&&!CCMODE)
- gripTick();bladeState.rig?.pose(motion&&heroContact&&!first&&!CCMODE?motion.blade(bladeState.p,DRAW_GRIP):bladeState.p,bladeState.dir<0);ccTick(dt);wallLOD();stepFx(dt);stepWalkers(dt);for(const n of NPCMIX){const d=Math.hypot(n.X-P.X,n.Y-P.Y);n.g.visible=d<160;if(d<90)n.mx.update(dt);if(n.lod&&n.g.visible){const far=n.g.position.distanceTo(camera.position)>Q.npcNear;n.lod[0].visible=!far;n.lod[1].visible=far}}
+ gripTick();bladeState.rig?.pose(motion&&heroContact&&!first&&!CCMODE?motion.blade(bladeState.show??bladeState.p,DRAW_GRIP):bladeState.show??bladeState.p,bladeState.dir<0);ccTick(dt);wallLOD();stepFx(dt);stepWalkers(dt);for(const n of NPCMIX){const d=Math.hypot(n.X-P.X,n.Y-P.Y);n.g.visible=d<160;if(d<90)n.mx.update(dt);if(n.lod&&n.g.visible){const far=n.g.position.distanceTo(camera.position)>Q.npcNear;n.lod[0].visible=!far;n.lod[1].visible=far}}
  hero.position.copy(E(P.X,P.Y,P.y+(CB.hop||0)));hero.rotation.y=Math.PI-P.head-(CB.visYaw||0);
  motion?.hero?.orient(hero,P)
  const trialAct=heroCur==='__split'?window.__mpHost?.splitA:heroActs[heroCur],trialN=heroCur==='__split'?window.__mpHost?.splitN:heroCur,trialHide=CCMODE||first||!!window.__mine?.MN?.on;
- weaponTrial?.body(dt,bladeState.p,trialN,trialAct,trialHide)   /* 拿著試用武器的站姿：先改腰腿，下面貼地才會算到 */
+ weaponTrial?.body(dt,bladeState.show??bladeState.p,trialN,trialAct,trialHide)   /* 拿著試用武器的站姿：先改腰腿，下面貼地才會算到 */
  const ramp=heroSoleAt(P),terrain=Math.abs(P.y-gridH(P.X,P.Y))<.01
  if(heroContact){hero.updateMatrixWorld(true);heroContact.update(dt,(heroActs[heroCur]&&heroActs[heroCur].getClip().name)||'',P.onG&&!P.swim&&!P.climb&&!CB.hop,terrain||!!ramp,stepFoot,ramp)}   /* 本格主角位置、朝向更新後才算貼腳（Codex #61）；12-17 落腳時播腳步聲 */
  motion?.hero?.ground(dt,hero,P,terrain,ramp,bankDepth)
@@ -9918,7 +9924,7 @@ function step(dt){
   if(!P.climb&&!brace){releaseTime-=dt;if(releaseTime<=0)releaseCable=null}
  }
  if(weaponTrial&&window.__mpHost){
-  weaponTrial.tick(CCH&&heroRoot===CCH.root()?heroRoot:null,CCH?.api.S?.sex,dt,bladeState.p,trialN,trialAct,!!CB.charge,trialHide)
+  weaponTrial.tick(CCH&&heroRoot===CCH.root()?heroRoot:null,CCH?.api.S?.sex,dt,bladeState.show??bladeState.p,trialN,trialAct,!!CB.charge,trialHide)
  }
  if(life){
   const enabled=life.allows(heroCur,bladeState.p)&&!bladeState.dir&&!CB.atk&&!CB.cast&&!CB.guard&&!CB.charge&&!first&&!CCMODE&&P.onG&&!P.swim&&!P.climb&&!CB.dead&&!CB.hop&&!CB.dodge&&!CB.hurt&&!CB.stun&&!window.__mine?.MN?.on&&!window.RC_MODAL&&!(CINE.t<CINE.dur);

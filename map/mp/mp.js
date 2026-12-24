@@ -562,8 +562,8 @@ function sendTick(dt) {
   last.at = a; last.at0 = t;
   const X = P.X, Y = P.Y, h = P.y + ((CB && CB.hop) || 0), f = hero.rotation.y;
   let df = Math.abs(f - last.f) % (2 * Math.PI); if (df > Math.PI) df = 2 * Math.PI - df;
-  // 第十欄為拔出比例（千分比）。負值代表收劍，舊版九欄仍視為持劍。
-  const blade = CB?.blade, bp = blade ? Math.round(blade.p * 1000) * (blade.dir < 0 ? -1 : 1) : 1000;
+  // 第十欄為拔出比例（千分比）。負值代表收劍，舊版九欄仍視為持劍。換手中送畫面上的姿勢進度，別人看到的才和自己一樣。
+  const blade = CB?.blade, bp = blade ? Math.round((blade.show ?? blade.p) * 1000) * (blade.dir < 0 ? -1 : 1) : 1000;
   const wt = H.weaponTrial, arm = wt ? packArm(wt.choice, wt.grade) : '', armed = wt && arm !== armSent;
   if (armed) SPATCH.trialWeapon = armSent = arm;
   const ch = armed || once !== SVEC[7] || bp !== SVEC[9] || Math.abs(X - last.X) > 0.03 || Math.abs(Y - last.Y) > 0.03 || Math.abs(h - last.h) > 0.03 || df > 0.03 || n !== last.n || Math.abs(ts - last.ts) > 0.05 || last.rs !== SVEC[8] || (ts === 0 && Math.abs(t - last.t) > 0.03);
@@ -1192,22 +1192,26 @@ function attachSword(r) {
 // 和位置共用 150 ms 緩衝。只在相鄰的連續取樣間內插，避免長時間站立後提早拔劍。
 function remoteBlade(r, now) {
   const a = r.anim, q = r.aq;
-  let p = Math.abs(a.blade), reverse = a.blade < 0, arm = a.arm || '';
+  let p = Math.abs(a.blade), reverse = a.blade < 0, arm = a.arm || '', show = null;
   if (q.cnt && a.at) {
     const i = q.h, dt = q.at[i] - a.at, to = Math.abs(q.blade[i]);
     // 兩筆之間換了武器：中間一定收到底過。前半把舊的收下去，後半把新的拿出來，在最低點換模型。
     if (dt > 0 && dt <= 300 && q.arm && q.arm[i] !== arm) {
       const f = Math.max(0, Math.min(1, (now - INTERP_MS - a.at) / dt));
-      if (f < .5) { p *= 1 - 2 * f; reverse = true; }
-      else { p = to * (2 * f - 1); reverse = false; arm = q.arm[i]; }
+      // 畫面上只收到剛好離手（武器已在背上）就接下一把，手不必放回身側再伸一次（和自己換手的 look() 同一個道理）
+      const low = (k) => 1000 * Math.max(0, (H.weaponTrial?.grab?.(k, r.sex) ?? .444) - .05);
+      if (f < .5) { const e = Math.min(p, low(arm)); show = p + (e - p) * 2 * f; p *= 1 - 2 * f; reverse = true; }
+      else { arm = q.arm[i]; const e = Math.min(to, low(arm)); show = e + (to - e) * (2 * f - 1); p = to * (2 * f - 1); reverse = false; }
     } else if (dt > 0 && dt <= 300 && Math.abs(to - p) < 600) {
       reverse = to < p;
       p += (to - p) * Math.max(0, Math.min(1, (now - INTERP_MS - a.at) / dt));
     }
   }
   r.trialWeapon = arm;
-  H.gripTick(r.grip, r.bladeRig ? p / 1000 : 1, 1);
-  r.bladeRig?.pose(p / 1000, reverse);
+  r.showBlade = show === null ? null : show / 1000;
+  const pose = r.showBlade ?? p / 1000;
+  H.gripTick(r.grip, r.bladeRig ? pose : 1, 1);
+  r.bladeRig?.pose(pose, reverse);
   H.weaponTrial?.remote(r, p / 1000, r.acc || 0);
 }
 

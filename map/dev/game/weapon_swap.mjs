@@ -86,6 +86,9 @@ export function createLoadout({ store, cid, owns, current = () => true, onChange
 
 /* 換手的時間：前段收起，中點換過去，後段拿出來 */
 export const SWAP = 0.35, MID = 0.16
+/* 畫面上的姿勢另外算（look）：武器一回到背上就停手，直接去握另一把，不必把手放回身側再伸一次，手才不會一格甩過半圈。
+   BACK：離握住還差多少（這時武器一定在背上）。REST：換過去之後先停這麼久，讓手移到新的握柄 */
+export const BACK = 0.05, REST = 0.06
 /* 出招命中之後過了收招的一半，就可以換 */
 export const recovering = (a) => !!a?.done && a.t >= a.hit + (a.dur - a.hit) * 0.5
 export function createSwap(commit) {
@@ -97,6 +100,14 @@ export function createSwap(commit) {
     start(inHand, p = 1) { if (t >= 0) return false; t = 0; drawn = !!inHand; from = p > 0 && p < 1 ? p : 1; done = false; return true },
     /* 被打、翻滾、倒下：過了中點算換好，還沒過就是原來那把。武器一定停在完整拿著或完整收著 */
     stop() { if (t < 0) return null; t = -1; return drawn ? 1 : 0 },
+    /* 姿勢用的進度。grab：手上這把拔出到多少才握住（換之前給原本那把的，換之後給新的）。沒在換、收在背上換都回傳 null */
+    look(grab) {
+      if (t < 0 || !drawn) return null
+      const low = Math.max(0, grab - BACK)
+      if (!done) return from <= low ? from + (low - from) * (t / MID) : from + (low - from) * Math.pow(t / MID, 1.4)
+      const v = Math.max(0, (t - MID - REST) / (SWAP - MID - REST))
+      return low + (1 - low) * (1 - Math.pow(1 - v, 1.4))
+    },
     /* 回傳 { p 武器拿出來多少（0 收在背上、1 在手上）, end 這一格剛換完 } */
     step(dt) {
       if (t < 0) return null

@@ -292,3 +292,24 @@ test('別人的武器等太久先用劍頂著，後來載到了要自己換上�
   seen(); await new Promise((r) => setTimeout(r, 40)); far.trialWeapon = 'bo'; seen(); await new Promise((r) => setTimeout(r, 40)); far.trialWeapon = 'tw'; assert.equal(seen(), '單手劍')
   await done('tw'); assert.equal(seen(), 'tw')
 })
+test('換手的姿勢：收到武器一離手就停，換過去停一下再拔；連續、單向，換的那一刻兩把都還在背上；收在背上換不動手', async () => {
+  const { BACK, REST } = await import('./weapon_swap.mjs')
+  for (const [a, b] of [[24 / 54, 10 / 36], [.36, 24 / 54], [.407, .377], [.278, .36]]) for (const fps of [60, 30, 144]) {
+    let done = false, was = 1, low = 1, n = 0; const w = createSwap(() => { done = true }); w.start(true); assert.equal(w.look(a), 1)
+    while (w.on) {
+      const before = done, s = w.step(1 / fps), v = w.look(done ? b : a); if (s.end) { assert.equal(v, null); assert.ok(1 - was < 9 / fps, '最後一格 ' + was); break }
+      if (!before && done) { assert.ok(was < a + .12 * 60 / fps && v < b, `換的那格 ${was}→${v}`) } else if (!done) assert.ok(v <= was + 1e-9 && v >= a - BACK - 1e-9); else assert.ok(v >= was - 1e-9)
+      if (done && ++n <= REST * fps - 1) assert.ok(v < b)
+      if (before === done) assert.ok(Math.abs(v - was) < 9 / fps, `${fps} 一格走 ${Math.abs(v - was)}`); was = v; low = Math.min(low, v)
+    }
+    assert.ok(low >= Math.min(a, b) - BACK - 1e-9)
+  }
+  const s = createSwap(() => {}); s.start(false); assert.equal(s.look(.4), null); while (s.on) { s.step(.02); assert.equal(s.look(.4), null) }
+  const early = createSwap(() => {}); early.start(true, .1); let q = .1; while (!early.done) { early.step(1 / 120); if (early.done) break; const v = early.look(.4); assert.ok(v >= q - 1e-9 && v <= .35 + 1e-9); q = v }      // 才剛伸手就換：接著往背上伸，不先收回來
+})
+test('握住武器的進度：單手劍和戰鬥程式同一個數字，別種武器和姿勢資料的握住那一格一致', async () => {
+  const { grabAt } = await import('../animation/weapon_play.mjs'), { tracks } = await import('../animation/weapon_tracks.mjs'), { trial } = await import('../animation/weapon_trial.mjs')
+  const src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8'), [a, b] = src.match(/DRAW_GRIP=(\d+)\/(\d+)/).slice(1).map(Number)
+  globalThis.document ??= { createElement: () => ({ style: {}, dataset: {}, append() {}, setAttribute() {} }) }; assert.equal(trial(null, {}, () => {}).grab(''), a / b)
+  for (const [k, t] of Object.entries(tracks)) { const at = grabAt(t); assert.ok(at > .25 && at < .45, k + at); assert.ok(at * t.ranges.draw[1] >= t.hold.draw.find(Boolean)[0] - 1e-9) }
+})

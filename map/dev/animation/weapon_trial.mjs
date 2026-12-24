@@ -1,8 +1,9 @@
 import { assets, staffGrade } from './weapon_gear.mjs'
 import { fingers } from './weapon_grip.mjs'
 import { player } from './weapon_pose.mjs'
-import { BODY, playback } from './weapon_play.mjs'
+import { BODY, grabAt, playback } from './weapon_play.mjs'
 import { SLANT, blend, slantOf } from './weapon_slant.mjs'
+const SWORD = 24 / 54 // 單手劍握住的進度，和戰鬥程式的 DRAW_GRIP 相同（weapon_swap.test.mjs 會核對）
 const labels = new Map([
   ['', '原本裝備'],
   ['gs', '雙手劍'],
@@ -81,9 +82,13 @@ const strandGuard = `
   }
 `
 
-function hairClearance(T, head, blade) {
+// 同一個角色從頭到尾用同一份：收起來只把推開的方向歸零（rest），不拆掉。每次拆裝都會讓頭髮的著色器重編一次，換手就頓一下
+const guards = new WeakMap()
+function hairClearance(T, head) {
+  if (guards.has(head)) return guards.get(head)
   const to = new T.Matrix4(), from = new T.Matrix4(), side = new T.Vector2(), root = new T.Vector3()
   let hair, restore
+  const find = () => { if (!hair || hair.parent !== head) bind(head.children.find(o => o.isMesh && (o.userData.sway || o.userData.f1))) }
   function detach() {
     restore?.()
     restore = hair = null
@@ -115,8 +120,8 @@ function hairClearance(T, head, blade) {
       m.needsUpdate = true
     }
   }
-  return { detach, update() {
-    if (!hair || hair.parent !== head) bind(head.children.find(o => o.isMesh && (o.userData.sway || o.userData.f1)))
+  const guard = { bind: find, rest: () => void side.set(0, 0), detach() { detach(); guards.delete(head) }, update(blade) {
+    find()
     if (!hair) return
     hair.updateWorldMatrix(true, false)
     to.copy(blade.matrixWorld).invert().multiply(hair.matrixWorld)
@@ -124,6 +129,8 @@ function hairClearance(T, head, blade) {
     root.set(0,1.37,0).applyMatrix4(to)
     side.set(root.x,root.y).normalize()
   } }
+  guards.set(head, guard)
+  return guard
 }
 
 // 久久才更新一次的角色（遠方、掉格）：交接、讓開都照固定的小步走，最後的姿勢才會和每格更新的一樣。
@@ -289,9 +296,9 @@ function attach(T, owner, root, sex, kind, clip, grips) {
         return mesh.material
       })
     : []
-  const clearance = kind === 'gs' && clip.ranges.pivot && bones.Head ? hairClearance(T, bones.Head, parts[0]) : null
+  const clearance = kind === 'gs' && clip.ranges.pivot && bones.Head ? hairClearance(T, bones.Head) : null
   function dispose() {
-    clearance?.detach()
+    clearance?.rest()
     for (const material of shine) material.dispose()
     restore()
     for (const o of parts) o.parent?.remove(o)
@@ -316,7 +323,7 @@ function attach(T, owner, root, sex, kind, clip, grips) {
         if (!paused) play.reset?.()
         paused = true
         for (const o of parts) o.visible = false
-        clearance?.detach()
+        clearance?.rest()
         delete owner.weaponFX
         return
       }
@@ -327,7 +334,7 @@ function attach(T, owner, root, sex, kind, clip, grips) {
       for (const o of parts) o.visible = true
       advance(p, n, act, dt, charging, paused)
       paused = false
-      clearance?.update()
+      clearance?.update(parts[0])
       for (const material of shine) {
         const src = sw.children[0]?.material?.emissive
         if (src && material.emissive) material.emissive.copy(src)
@@ -355,13 +362,22 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     spare = '', // 另一把（副手那格）
     next = '', // 載好、手形還沒解完的另一把
     rough = false // 這個身體解不了手形，不要每格重試
+  // 載好的模型先把貼圖傳上去、著色器編好（一格一件，由頁面給的 polish 做），第一次拿出來那一格才不會頓
+  const chores = []
+  let polish = null
+  function primed(data) {
+    if (!polish) return data
+    const maps = new Set()
+    for (const o of data.objects) o.traverse((m) => { for (const v of m.isMesh ? Object.values(m.material) : []) if (v?.isTexture) maps.add(v) })
+    return new Promise((ok) => chores.push(...[...maps, ...data.objects].map((x) => () => polish(x)), () => ok(data)))
+  }
   const mine = (k) => (k === 'st' ? rank : 0),
     id = (kind, sex, grade) => kind + sex + grade
   function load(kind, sex, grade) {
     const key = id(kind, sex, grade)
     asked.add(key)
     const late = setTimeout(() => bad.add(key), wait) // 一直沒回應也算載不到，不能讓人永遠換不了手
-    return kit.assets(T, kind, sex, grade).then(
+    return kit.assets(T, kind, sex, grade).then(primed).then(
       (data) => {
         ready.set(key, data)
         bad.delete(key)
@@ -374,6 +390,34 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
         throw e
       },
     ).finally(() => clearTimeout(late))
+  }
+  // 換成另一把時，兩手從原本那把的位置順過去，不在一格內跳到新的位置。只在武器都還在背上的那一小段做；
+  // 新的那把快要握住時一定已經到位（at＝現在的進度、grab＝握住的進度）
+  const flows = new WeakMap(), FLOW = 0.075
+  function calmArms(actor) {
+    const f = flows.get(actor)
+    if (f?.bent) { f.bent = false; f.arms.forEach((b, j) => b.quaternion.copy(f.base[j])) }
+  }
+  function flow(actor, root, dt, at, hide) {
+    let f = flows.get(actor)
+    if (f?.root !== root) {
+      f = null
+      if (root?.traverse) { const arms = skeleton(root).changed.map(([b]) => b).filter((b) => /(Shoulder|Arm|Hand)$/.test(b.name)); if (arms.length === 8) { const Q = () => arms.map(() => new T.Quaternion()); f = { root, arms, base: Q(), last: Q(), from: Q(), t: FLOW, low: 0, kind: null, bent: false } } }
+      f ? flows.set(actor, f) : flows.delete(actor)
+    }
+    if (!f) return
+    const s = slots.get(actor), kind = s?.rig ? s.kind : ''
+    if (hide) return void (f.kind = null)
+    if (f.kind !== null && f.kind !== kind) { f.t = 0; f.low = at; f.arms.forEach((_, j) => f.from[j].copy(f.last[j])) }
+    f.kind = kind
+    const grab = kind ? grabAt(s.data) : SWORD
+    if (f.t < FLOW && at < grab) {
+      f.t += dt
+      const w = 1 - T.MathUtils.smoothstep(Math.max(f.t / FLOW, (at - f.low) / Math.max(0.01, grab - f.low)), 0, 1)
+      f.bent = true
+      f.arms.forEach((b, j) => { f.base[j].copy(b.quaternion); b.quaternion.slerp(f.from[j], w) })
+    } else f.t = FLOW
+    f.arms.forEach((b, j) => f.last[j].copy(b.quaternion))
   }
   const gripsOf = (actor) => (grips.has(actor) || grips.set(actor, gripStore(kit.hands)), grips.get(actor))
   // 解手形每格合計最多花 SOLVE 毫秒，所有角色共用。解不了的（骨架不合）回傳 true，讓裝配那一步照原規則處理
@@ -399,11 +443,16 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     s?.rig?.dispose()
   }
   function drop(actor) {
+    calmArms(actor)
+    flows.delete(actor)
+    const head = slots.get(actor)?.root?.getObjectByName?.('mixamorigHead')
     stow(actor)
+    guards.get(head)?.detach()
     grips.get(actor)?.dispose()
     grips.delete(actor)
   }
   function restore(actor) {
+    calmArms(actor)
     slots.get(actor)?.rig?.restore()
   }
   // 決定這一格身上是哪一把。要在算站姿、手臂之前呼叫，換手當格的站姿、手形、武器才會是同一把。
@@ -570,6 +619,16 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     restore,
     drop,
     use,
+    // 頁面給的預熱：收貼圖或整組模型
+    set polish(fn) {
+      polish = fn
+    },
+    // 這一把拔出到多少才握住。單手劍由戰鬥程式自己的 DRAW_GRIP 決定
+    grab(k, sex = who) {
+      const w = look(k),
+        d = w.kind && ready.get(id(w.kind, sex, sex === who && w.kind === k ? mine(k) : w.grade))
+      return d ? grabAt(d) : SWORD
+    },
     // 換手當格、算姿勢之前呼叫：先換上這一格該拿的那把
     hold(root, sex) {
       who = sex === 'f' ? 'f' : 'm'
@@ -600,25 +659,30 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     },
     // 旁觀端：r.trialWeapon（種類:款式）由 mp.js 跟著動作取樣一起換
     remote(r, p, dt) {
+      p = r.showBlade ?? p // 換手中的姿勢進度（mp.js 的 remoteBlade）
       const { kind, grade } = look(r.trialWeapon, r.trialStaff)
       seat(r, r.root, r.sex, kind, grade)?.rig?.far?.(r.size < 512)
       body(r, dt, p, r.anim.n || '', r.cur, r.mining)
       update(r, r.root, r.sex, kind, grade, dt, p, r.anim.n, r.cur, !r.anim.once && r.anim.n === 'MH_HV', r.mining)
+      flow(r, r.root, dt, p, r.mining)
     },
     tick(root, sex, dt, p, n, act, charging, hide) {
       who = sex === 'f' ? 'f' : 'm'
       if (root !== body0) rough = false
       body0 = root
+      if (chores.length) try { chores.shift()() } catch (e) { console.warn('武器改由第一次畫的時候載入', e) }
       // 另一把載好了就先把手形解好，一格做一點。手上那把還在載的時候不搶；身體換過要重解
       if (!next && spare && spare !== choice && grips.has(local) && !grips.get(local).has(spare) && !rough) next = spare
       if (next && root && (!choice || slots.get(local)?.rig) && ready.has(id(next, who, mine(next)))) {
         const k = next
         if (shaped(local, root, who, k)) {
           rough = !grips.get(local)?.has(k)
+          if (k === 'gs' && !rough) root.getObjectByName('mixamorigHead') && hairClearance(T, root.getObjectByName('mixamorigHead')).bind()
           next = ''
         }
       }
       if (choice || slots.has(local)) update(local, root, who, choice, mine(choice), dt, p, n, act, charging, hide)
+      flow(local, root, dt, p, hide)
     },
   }
 }
