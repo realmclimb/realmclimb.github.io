@@ -10,6 +10,47 @@ const cwd = resolve(__dirname, '../..')
 const args = process.argv.slice(2)
 const ref = args.find((a) => !a.startsWith('--'))
 if (ref && !/^[a-zA-Z0-9_][a-zA-Z0-9_./-]*$/.test(ref)) throw Error('版本格式錯誤')
+// 正反對照共用同一套嚴格檢查。故障必須出現在指定路徑，其他失敗不能代替。
+if (args.includes('--prove')) {
+  const assert = require('node:assert/strict')
+  const { spawnSync } = require('node:child_process')
+  for (const broken of [false, true]) {
+    const flags = broken
+      ? ['--break-module', '--break-helper', '--break-gl', '--break-plain']
+      : ['--helper', '--plain']
+    const run = spawnSync(process.execPath, [__filename, '--json', ...flags], { encoding: 'utf8' })
+    assert.equal(run.status, Number(broken), run.stderr || run.stdout)
+    const { errors, total, hits } = JSON.parse(run.stdout)
+    if (!broken) {
+      assert.equal(total, hits)
+      console.log('正常轉呼叫與一般字串通過', hits)
+      continue
+    }
+    assert.equal(total - hits, 3)
+    for (const pattern of [
+      /new_patch.mjs:.*全部未命中/,
+      /index.html:.*全部未命中.*missing/,
+      /surfaces.mjs:.*全部未命中.*missing/,
+    ]) {
+      const match = errors.find((e) => pattern.test(e))
+      assert.ok(match, String(pattern))
+      console.log(match)
+    }
+    for (const [name, token] of [
+      ['碼頭深度', 'badDepth'],
+      ['地形無斜率', 'badSlope'],
+      ['地形八貼圖', 'badTexture'],
+    ]) {
+      for (const q of ['low', 'mid', 'high', 'ultra', 'extreme'])
+        assert.ok(
+          errors.some((e) => e.startsWith(q + '/' + name + ' 編譯失敗') && e.includes(token)),
+          q + '/' + name,
+        )
+      console.log(name, token, '五檔均捕獲')
+    }
+  }
+  process.exit(0)
+}
 // 固定版本的回歸證明獨立執行。兩個子行程都要走完整嚴格檢查且回傳失敗。
 if (args.includes('--verify')) {
   const assert = require('node:assert/strict')
@@ -68,8 +109,11 @@ function collect(key, path, raw) {
       terrMat.onBeforeCompile=sh=>{sh.vertexShader=extracted(sh.vertexShader);'ordinary'.replace('missing','unused');`,
     )
   }
-  if (key === 'surfaces' && args.includes('--plain'))
-    raw += "\nfunction normal(s){return s.replace('missing','unused')} normal('text')"
+  if (key === 'surfaces' && (args.includes('--plain') || args.includes('--break-plain'))) {
+    const input = args.includes('--break-plain') ? 'sh.fragmentShader' : "'text'"
+    raw += "\nfunction normal(s){return s.replace('missing','unused')}"
+    raw = raw.replace('export function surfaces(sh, s, sun, kind, land, m) {', '$& normal(' + input + ');')
+  }
   // 僅在記憶體破壞指定分支，確認驅動程式真的編譯到該路徑。
   if (key === 'page' && args.includes('--break-gl')) {
     raw = raw
@@ -128,7 +172,7 @@ function collect(key, path, raw) {
         const fn = defs.get(c.callee.name)
         c.arguments.forEach((arg, i) => {
           const param = fn.params[i]
-          if (param?.name && !isShader(param) && isShader(arg)) {
+          if (param?.name && !shader.get(fn)?.has(param.name) && isShader(arg)) {
             mark(fn, param.name)
             changed = true
           }
@@ -247,7 +291,7 @@ function read(path) {
 }
 collect('page', 'index.html', read('index.html'))
 function scan(path, raw) {
-  if (!/\.(?:replace(?:All)?|split)\s*\(/.test(raw) && !path.endsWith('/cloud_banks.mjs')) return
+  if (!/\.\s*(?:replace(?:All)?|split)\s*\(/.test(raw) && !path.endsWith('/cloud_banks.mjs')) return
   const key = path === 'cc/f1/f1sway.js' ? 'sway' : path.split('/').pop().split('.')[0]
   collect(key, path, raw)
 }
