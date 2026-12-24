@@ -74,3 +74,17 @@ test('送端到收端：只換法杖款式也會送，下一則就帶到；沒�
   wt.grade = 2; f.sendTick(.1); assert.equal(sent.length, n + 1); assert.equal(sent.at(-1).trialWeapon, 'st:2'); assert.ok(sent.at(-1).s)
   f.enchantSync(); assert.equal(sent.at(-1).trialWeapon, 'st:2'); wt.choice = ''; wt.grade = 0; f.sendTick(.1); assert.equal(sent.at(-1).trialWeapon, '')
 })
+test('旁觀端換武器的姿勢：只收到剛離手（武器已在背上）就接下一把，不放回身側；連續不跳；收在背上換的照舊', () => {
+  const { r, see, get } = peer()
+  get(1000, 1000, 'gs'); get(1100, 620); get(1200, 400, 'tw'); get(1300, 860); get(1400, 1000)      // 送端送的是畫面上的進度
+  const pose = (t) => { const [, p] = see(t); return r.showBlade ?? p }
+  see(1240); let was = pose(1250), low = 1, turned = 0, kind = 'gs'
+  for (let t = 1254; t <= 1560; t += 4) {
+    const v = pose(t); assert.ok(Math.abs(v - was) < .03, `${t} 跳 ${was}→${v}`)
+    if (r.trialWeapon !== kind) { kind = r.trialWeapon; turned++; assert.ok(v < .444, '換模型時要在背上 ' + v) }
+    low = Math.min(low, v); was = v
+  }
+  assert.equal(turned, 1); assert.ok(low > .38, '手不必收到底 ' + low); assert.equal(was, 1); assert.equal(r.showBlade, null)
+  const s = peer(); s.get(1000, 0, 'gs'); s.get(1100, 0, 'tw'); s.get(1200, 0)
+  for (let t = 1150; t < 1400; t += 5) { s.see(t); assert.equal(s.r.showBlade ?? 0, 0) }
+})
