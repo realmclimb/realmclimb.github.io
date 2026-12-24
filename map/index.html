@@ -9391,10 +9391,104 @@ function trimNear(){
  }
 }
 function nearOrder(a,b){return a.rank-b.rank}
+// 近看原圖只掛在 A16n。分級實例複製 onBeforeCompile，所有批次共用同一組 uniform。
+// 保持壓縮圖綁定，切換只改取樣權重，不在走動中換材質或重新編譯。
+const originalHouses=new Set();
+function originalHouse(mat,slot,name){
+ if(!mat.map?.isCompressedTexture||!mat.normalMap?.isCompressedTexture||!window.createImageBitmap)return;
+ const gain={value:0},paint={value:null},cut={value:null};
+ const entry={slot,name,mat,gain,paint,cut,job:null,retry:0,box:null};
+ originalHouses.add(entry);
+ mat.addEventListener('dispose',()=>{releaseOriginal(entry);originalHouses.delete(entry)});
+ mat.onBeforeCompile=sh=>{
+  Object.assign(sh.uniforms,{houseGain:gain,housePaint:paint,houseCut:cut});
+  sh.fragmentShader='uniform float houseGain; uniform sampler2D housePaint,houseCut;\n'+sh.fragmentShader
+   .replace('#include <map_fragment>',`
+    vec4 houseBase=diffuseColor;
+    #include <map_fragment>
+    float inkWeight=houseGain*(1.-smoothstep(2.,7.5,length(vViewPosition)));
+    if(houseGain>0.){
+     vec4 fullPaint=mapTexelToLinear(texture2D(housePaint,vUv));
+     diffuseColor=mix(diffuseColor,houseBase*fullPaint,inkWeight);
+    }
+   `).replace('#include <normal_fragment_maps>',`
+    vec3 houseN=normal;
+    #include <normal_fragment_maps>
+    if(houseGain>0.){
+     vec3 grain=texture2D(houseCut,vUv).xyz*2.-1.;
+     grain.xy*=normalScale;
+     vec3 fullN=perturbNormal2Arb(-vViewPosition,houseN,grain,faceDirection);
+     if(inkWeight>0.)normal=normalize(mix(normal,fullN,inkWeight));
+    }
+   `)
+ }
+}
+function releaseOriginal(e){
+ const job=e.job;
+ if(!job)return;
+ e.job=null;e.gain.value=0;e.paint.value=e.cut.value=null;
+ job.controller.abort();
+ for(const tex of job.textures)if(tex){tex.dispose();tex.image.close()}
+}
+async function fetchOriginal(e){
+ const job=e.job={controller:new AbortController(),textures:[],uploaded:0};
+ const timer=setTimeout(()=>job.controller.abort(),30000);
+ try{
+  await Promise.all([e.mat.map,e.mat.normalMap].map(async(src,i)=>{
+   const r=await asset('m/'+e.name+'_'+i+'.jpg',{signal:job.controller.signal,priority:'low'});
+   if(!r.ok)throw Error('HTTP '+r.status);
+   const blob=await r.blob();
+   if(e.job!==job)return;
+   const bitmap=await createImageBitmap(blob,{colorSpaceConversion:'none'});
+   if(e.job!==job){bitmap.close();return}
+   const tex=new THREE.Texture(bitmap);
+   tex.encoding=src.encoding;tex.flipY=false;tex.anisotropy=src.anisotropy;
+   tex.wrapS=src.wrapS;tex.wrapT=src.wrapT;tex.needsUpdate=true;
+   job.textures[i]=tex
+  }));
+  job.ready=true
+ }catch(err){
+  if(e.job===job){releaseOriginal(e);e.retry=performance.now()+30000;console.warn('保留建物壓縮圖',e.name,err.message)}
+ }finally{clearTimeout(timer)}
+}
+function updateOriginalHouses(q,c,dt){
+ const enabled=q==='ultra'||q==='extreme';
+ let count=0,uploaded=false;
+ for(const e of originalHouses){
+  if(!enabled||!e.slot.g.children.length){releaseOriginal(e);continue}
+  if(!e.box){
+   e.slot.g.updateWorldMatrix(true,true);
+   e.box=new THREE.Box3().setFromObject(e.slot.g)
+  }
+  e.distance=e.box.distanceToPoint(c);
+  if(e.distance>=14)releaseOriginal(e);
+  if(e.job)count++
+ }
+ if(!enabled)return;
+ for(const e of originalHouses){
+  if(!e.job&&e.slot.g.children.length&&e.distance<11&&count<2&&performance.now()>=e.retry){
+   fetchOriginal(e);count++
+  }
+  const j=e.job;
+  if(!j?.ready)continue;
+  // 一幀最多預熱一張，最後一張上傳完也不在同幀開始混合。
+  if(j.uploaded<2){
+   if(!uploaded){
+    uploaded=true;
+    try{renderer.initTexture(j.textures[j.uploaded++])}
+    catch(err){releaseOriginal(e);e.retry=performance.now()+30000;console.warn('原圖上傳失敗',err.message)}
+   }
+   continue
+  }
+  e.paint.value=j.textures[0];e.cut.value=j.textures[1];
+  e.gain.value=Math.min(1,e.gain.value+Math.min(dt,.05)/.45)
+ }
+}
 function requestNear(z,spawn){
  if(spawn)requireEntry(z.n)
  z.st=1;lazyBusy++;
  const task=mdl(z.n).then(t=>{
+  if(z.n==='A16n')t.traverse(o=>{if(o.isMesh)originalHouse(o.material,z.slots[0],z.n)});
   z.warm=[];z.bytes=nearBytes(t,z.warm);z.tpl=t;
   for(const sl of z.slots){sl.g.clear();sl.g.add(sl.mk(t))}
   z.st=2;z.fails=0;z.retry=0
@@ -9836,19 +9930,121 @@ async function quayModels(){
 }
 // 12-13 城牆角塔模型 TW1（美術第三件）：12 座（4 城角＋4 城門兩側），放大 8.16 倍（塔身寬 8 m、全高 15.5 m），腰線剛好對齊城牆壓頂石（離地 6.4 m）。
 //   同樣三級各一個 InstancedMesh；地面比塔底低的地方補石砌基礎。模型載好才藏程式塔（方塊＋屋頂）。
+const dryTowerSites=[[490,257],[490,233],[552,172]];
+async function dryTowerModels(){
+ const parts=TOWERM?.dry;
+ if(!parts?.size)return;
+ try{
+  const mat=await WALLM?.dryReady;
+  if(!mat)return;
+  const {scene:root}=await loadGLB('m/DryTower.json');
+  for(const [i,base] of parts){
+   const [x,y]=dryTowerSites[i];
+   const lod=new THREE.LOD();lod.name='DryTower'+i;lod.position.copy(E(x,y,6.11));
+   for(const [k,d] of [0,40,115].entries()){
+    const g=root.getObjectByName('Tower'+i+'L'+k)?.geometry;
+    if(!g?.attributes.color||!g.attributes.uv)throw Error('缺少塔基分級');
+    const m=new THREE.Mesh(g,mat);m.castShadow=k<2;m.receiveShadow=true;lod.addLevel(m,d)
+   }
+   lod.update(camera);scene.add(lod);scene.remove(base);
+   dryUpdates.push(dryDetail(lod.levels[0].object,'Tower',[x,y,1,0],false,i))
+  }
+ }catch(e){console.warn('保留未替換的旱側塔基',e.message)}
+ finally{parts.clear()}
+}
+// 三座旱側塔身共用一份近模材質。保留原材質的分級與遠景壓縮圖，近看改採原始筆色和石基雕紋。
+function towerStone(im){
+ const original=im.material;
+ let pending=false,mat,retry=0;
+ async function load(){
+  pending=true;
+  try{
+   const loader=new THREE.TextureLoader();
+   const [[ink,relief],paint,cut]=await Promise.all([stoneAtlas(),
+    loader.loadAsync('m/TW1n_0.jpg?v=d4ad31cd1d'),loader.loadAsync('m/TW1n_1.jpg?v=02b24ab483')]);
+   paint.flipY=cut.flipY=false;paint.encoding=original.map.encoding;
+   paint.anisotropy=cut.anisotropy=ink.anisotropy;
+   const m=original.clone();
+   m.customProgramCacheKey=()=>'tower-stone-2';
+   m.onBeforeCompile=sh=>{
+    Object.assign(sh.uniforms,{stoneInk:{value:ink},stoneCut:{value:relief},towerPaint:{value:paint},towerCut:{value:cut}});
+    sh.fragmentShader=`
+     uniform sampler2D stoneInk,stoneCut,towerPaint,towerCut;
+     // 三組錯位筆觸在圖格內漸接，邊界不反射鑿痕。
+     vec4 towerBrush(vec2 p){
+      vec4 ink=vec4(0.);
+      float sum=0.;
+      for(int i=0;i<3;i++){
+       float k=float(i);
+       vec2 t=fract(p*vec2(.76,1.52)+k*vec2(.333333,.666667));
+       vec2 edge=min(t,1.-t);
+       float w=smoothstep(.015,.157,min(edge.x,edge.y));
+       vec2 uv=.059+.382*t+.5*vec2(mod(k,2.),floor(k*.5));
+       vec3 pigment=texture2D(stoneInk,uv).rgb;
+       vec3 mark=texture2D(stoneCut,uv).rgb*2.-1.;
+       ink+=w*vec4(mark,dot(pigment,vec3(.299,.587,.114)));
+       sum+=w;
+      }
+      return ink/max(.001,sum);
+     }
+    `+sh.fragmentShader.replace('#include <map_fragment>',`
+     #include <map_fragment>
+     vec3 towerP=cameraPosition-vViewPosition*mat3(viewMatrix);
+     float stoneWeight=(1.-smoothstep(1.6,6.,length(vViewPosition)))*(1.-smoothstep(8.2,9.6,towerP.y));
+     vec3 towerN=normalize(vNormal)*mat3(viewMatrix);
+     float axis=smoothstep(.26,.80,abs(towerN.x));
+     // 兩個垂直面按世界尺度取樣，避開圖集邊框。圓角連續轉向另一側。
+     vec4 a=towerBrush(vec2(towerP.x,-towerP.y)+vec2(.29,.14));
+     vec4 b=towerBrush(vec2(towerP.z,-towerP.y)+vec2(.14,.39));
+     vec4 brush=mix(a,b,axis);
+     vec3 marks=brush.xyz;
+     // 相鄰四筆平均，柔化整塔圖集在近距離的方塊，保留原來的色塊和磨邊。
+     vec2 r=vec2(.62/2048.,.34/2048.);
+     vec4 paint=.25*(texture2D(towerPaint,vUv+r)+texture2D(towerPaint,vUv-r)
+                       +texture2D(towerPaint,vUv+vec2(-r.y,r.x))+texture2D(towerPaint,vUv+vec2(r.y,-r.x)));
+     float chisel=brush.w-.548;
+     float body=smoothstep(.19,.47,paint.g)*(1.-smoothstep(.77,.94,paint.g));
+     vec3 painted=mapTexelToLinear(paint).rgb*diffuse*vec3(1.03,1.035,1.075)*clamp(1.+body*chisel*2.45,.40,1.58);
+     diffuseColor.rgb=mix(diffuseColor.rgb,painted,stoneWeight);
+    `).replace('#include <normal_fragment_maps>',`
+     vec3 stoneN=texture2D(normalMap,vUv).xyz;
+     stoneN=mix(stoneN,texture2D(towerCut,vUv).xyz,stoneWeight)*2.-1.;
+     stoneN.xy*=normalScale*(1.-.4*stoneWeight);
+     normal=perturbNormal2Arb(-vViewPosition,normal,stoneN,faceDirection);
+     vec3 markN=vec3((1.-axis)*marks.x,-marks.y,axis*marks.x);
+     vec3 ridge=mat3(viewMatrix)*markN;
+     normal=normalize(normal+.48*stoneWeight*body*(ridge-normal*dot(normal,ridge)));
+    `)
+   };
+   mat=m
+  }catch(e){retry=performance.now()+30000;console.warn('保留原塔身',e.message)}
+  finally{pending=false}
+ }
+ return (q,c)=>{
+  const on=(q==='ultra'||q==='extreme')&&dryTowerSites.some(([x,y])=>Math.hypot(c.x+600-x,550-c.z-y,c.y-7)<14);
+  if(on&&!mat&&!pending&&performance.now()>=retry)load();
+  im.material=on&&mat?mat:original
+ }
+}
 async function towerModels(){try{
  const gls=await Promise.all(['TW1n','TW1','TW1f'].map(k=>loadGLB('m/'+k+'.json')));
  const lv=gls.map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:me.material,loc:me.matrixWorld.clone()}});
- const S=8.16,segs=[],q=new THREE.Quaternion();
+ const S=8.16,segs=[],dry=new Map(),q=new THREE.Quaternion();
  for(const[x,y,wy,pr,mat]of TSEG){segs.push({X:x,Y:y,M:new THREE.Matrix4().compose(E(x,y,wy-.25+.951*S),q,new THREE.Vector3(S,S,S))});
   // TW1 近、中景最下層石腳半寬 4.49 m。基座沿整圈取到實際外緣，頂部咬入石腳。
   const half=4.48;
   let mg=Infinity,wet=false;
   for(let u=-4;u<=4;u++)for(let v=-4;v<=4;v++){const X=x+u*half/4,Y=y+v*half/4,h=gridH(X,Y);mg=Math.min(mg,h);wet=wet||quayWet(X,Y,h)}
-  if(mg<wy-.3)quayBase(box(x,y,mg-.6,2*half,2*half,wy-.08-(mg-.6),mat,0),wet,x,y,wy-.08,mg-.6,2*half,0,true);
+  if(mg<wy-.3){
+   const base=box(x,y,mg-.6,2*half,2*half,wy-.08-(mg-.6),mat,0);
+   quayBase(base,wet,x,y,wy-.08,mg-.6,2*half,0,true);
+   const i=dryTowerSites.findIndex(([X,Y])=>x===X&&y===Y);
+   if(!wet&&i>=0){base.userData.placeholder=true;dry.set(i,base)}
+  }
   pr.forEach(m=>m.visible=false)}
  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(L.g,L.mat,segs.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});
- TOWERM={segs,ims,last:null};wallLOD(true)}catch(e){console.log('tower model fail',e.message)}}
+ dryUpdates.push(towerStone(ims[0]));
+ TOWERM={segs,ims,dry,last:null};wallLOD(true)}catch(e){console.log('tower model fail',e.message)}}
 
 // 12-13 木橋段模型 BR1（美術第四件）：模型長 1.902、寬 1.194（z ±0.597）、橋面頂 y −0.185，放大 2 倍（一段約 3.8 m、扶手離橋面約 1.2 m）。
 //   橋寬不同：只拉寬橋面中段（|z|<0.28，只有木板），兩側扶手、柱子、縱梁維持原尺寸往外平移，木板沿長邊拉長不會變形。
@@ -9906,17 +10102,43 @@ async function canalModels(n=0){try{if(!CWSEG.length)return
  for(const c of CWSEG)c.ph.visible=false
  BRM.push({segs,ims,last:null});wallLOD(true);console.log('canal wall ok',segs.length)
 }catch(e){console.log('canal wall fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>canalModels(n+1),5000)}}
+// A13 外梯整組烘成三個 Blender 網格。近、中沿用 DK1，遠模含簡化平台。
+const stairProps=[];
+async function stairFrame(dock){
+ if(!stairProps.length)return;
+ try{
+  const {scene:root}=await loadGLB('m/A13Frame.json');
+  const levels=[0,1,2].map(i=>root.getObjectByName('Frame'+i));
+  const decks=dock.segs.filter(s=>s.landing);
+  if(levels.some(m=>!m?.geometry?.attributes.color)||decks.length!==3)return;
+  const mat=mPhong(levels[0].material);
+  mat.vertexColors=true;mat.color.setScalar(1/.64);
+  const ims=levels.map((m,i)=>{
+   const im=new THREE.InstancedMesh(m.geometry,mat,1);
+   im.userData.loc=new THREE.Matrix4();im.count=0;im.frustumCulled=false;
+   im.castShadow=i<2;im.receiveShadow=true;return im
+  });
+  const center={X:513,Y:293,M:new THREE.Matrix4().makeTranslation(-87,11,257)};
+  // 同一分級中心，避免在 110 m 處露縫或疊畫。實際矩陣與裁切球仍各自獨立。
+  for(const s of decks){s.X=center.X;s.Y=center.Y;s.bakedFar=true}
+  dock.last=null;
+  scene.add(...ims);BRM.push({segs:[center],ims,last:null});
+  wallLOD(true);
+  for(const m of stairProps)scene.remove(m);
+  stairProps.length=0
+ }catch(e){console.warn('地圖屋外梯模型未就緒',e.message)}
+}
 async function dockModels(n=0){try{if(!DKSEG.length)return;
  const gls=await Promise.all(['DK1n','DK1','DK1f'].map(k=>loadGLB('m/'+k+'.json')));
  const lv=gls.map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:mPhong(me.material),loc:me.matrixWorld.clone()}});
  const MX=1.821,MZ=1.904,TOP=.183,T=2.6,UP=new THREE.Vector3(0,1,0),segs=[];
- for(const[ax,ay,bx,by,wid,t,pm]of DKSEG){const len=Math.hypot(bx-ax,by-ay),a=Math.atan2(by-ay,bx-ax),nL=Math.max(1,Math.round(len/T)),nW=Math.max(1,Math.round(wid/T));
-  const sl=len/nL,sw=wid/nW,kz=sl/MZ*1.012,kx=sw/MX*1.012,ky=(kz+kx)/2*.65,q=new THREE.Quaternion().setFromAxisAngle(UP,Math.PI/2+a),ux=Math.cos(a),uy=Math.sin(a);
+ for(const[ax,ay,bx,by,wid,t,pm,th]of DKSEG){const len=Math.hypot(bx-ax,by-ay),a=Math.atan2(by-ay,bx-ax),nL=Math.max(1,Math.round(len/T)),nW=Math.max(1,Math.round(wid/T));
+  const sl=len/nL,sw=wid/nW,kz=sl/MZ*1.012,kx=sw/MX*1.012,ky=th?th/.359:(kz+kx)/2*.65,q=new THREE.Quaternion().setFromAxisAngle(UP,Math.PI/2+a),ux=Math.cos(a),uy=Math.sin(a);
   for(let i=0;i<nL;i++)for(let j=0;j<nW;j++){const u=-len/2+(i+.5)*sl,v=-wid/2+(j+.5)*sw,X=(ax+bx)/2+ux*u-uy*v,Y=(ay+by)/2+uy*u+ux*v;
-   segs.push({X,Y,M:new THREE.Matrix4().compose(E(X,Y,t-TOP*ky),q,new THREE.Vector3(kx,ky,kz))})}
+   segs.push({X,Y,landing:!!th,M:new THREE.Matrix4().compose(E(X,Y,t-TOP*ky),q,new THREE.Vector3(kx,ky,kz))})}
   if(pm)pm.visible=false}
  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(L.g,L.mat,segs.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});
- BRM.push({segs,ims,last:null});wallLOD(true);console.log('dock models ok',segs.length)}catch(e){console.log('dock model fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>dockModels(n+1),5000)}}
+ const dock={segs,ims,last:null};BRM.push(dock);wallLOD(true);console.log('dock models ok',segs.length);await stairFrame(dock)}catch(e){console.log('dock model fail',e.message);if(n<2&&/載入逾時/.test(e.message))setTimeout(()=>dockModels(n+1),5000)}}
 
 // 12-14 碼頭木樁模型 PL1（美術第 4b 件）：模型高 1.9（y −0.952～0.951）、直徑約 0.45；鐵箍和頂面在 y 0.4 以上。
 //   木樁要從水底插到碼頭面，比模型高很多：y 0.4 以上（鐵箍、頂面）維持原比例，以下只往下拉長（木紋是直的，拉長看不出來）。
@@ -10020,7 +10242,250 @@ function seamNormals(L,side){if(!side)return L.g;const g=L.g.clone(),p=g.attribu
   B.fromBufferAttribute(n,i).applyMatrix3(m).normalize();if(Math.abs(B.x)<.1||Math.abs(B.y)>.8)continue;
   B.set(0,B.y*.5,Math.sign(A.z)*.85).normalize().applyMatrix3(w).normalize();n.setXYZ(i,B.x*k,B.y*k,B.z*k)}
  (n.data||n).needsUpdate=true;return g}
+// 旱側石基按連續牆段建模。座標為段列中心，末兩欄是段數及單段長度。
+const dryRuns={
+ North:[[629+5/18,320,1,49/9]],
+ East:[[632,301+1/3,7,16/3]],
+ South:[[526.75,172,2,5.25],[615.2,172,2,5.6]],
+ West:[[490,223.4583333333,5,65/12],[490,258.5833333333,2,67/12]],
+};
+function dryFoot(X,Y,length,wet){
+ if(wet)return;
+ for(const [wall,runs] of Object.entries(dryRuns))for(const [i,[x,y,n,l]] of runs.entries()){
+  if(Math.abs(length-l)>.001)continue;
+  const vertical=wall==='West'||wall==='East';
+  const a=vertical?Y-y:X-x,b=vertical?X-x:Y-y,k=a/l+(n-1)/2;
+  if(Math.abs(b)<.001&&Math.abs(k-Math.round(k))<.001&&k>-.5&&k<n-.5)return [wall,i,Math.round(k)]
+ }
+}
+// 旱側近景共用唯一圖集，按牆面延後載入。缺任一段時保留整面原近模。
+const dryHD={West0:'West',West1:'West1',South0:'South',South1:'South1',North0:'North',East0:'East'};
+const dryUpdates=[];
+let dryAtlas,dryTowers,detailFaces=0;
+function stoneModel(file){
+ if(file!=='Tower')return loadGLB('m/Dry'+file+'HD.json');
+ // 三座塔共用一份幾何檔，同時進入預載範圍時也只解析一次。
+ return dryTowers??=loadGLB('m/DryTowerHD.json').catch(e=>{dryTowers=null;throw e})
+}
+function stoneAtlas(){
+ if(!dryAtlas){
+  const loader=new THREE.TextureLoader();
+  dryAtlas=Promise.all([
+   loader.loadAsync('m/DryWestHD.jpg?v=021110e16d'),
+   loader.loadAsync('m/DryWestHD_n.jpg?v=7c31c60141')
+  ]).then(maps=>{
+   for(const t of maps){
+    t.flipY=false;t.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy())
+   }
+   return maps
+  }).catch(e=>{dryAtlas=null;throw e})
+ }
+ return dryAtlas
+}
+// 同一面上插值原圖與雕刻細節。細分網格的原 UV、法線長度及磚縫與原磚相同。
+function wallStone(mat,atlas,normal,gain,vertical){
+ mat.normalMap=normal;
+ mat.normalScale.set(.54,.54);
+ mat.customProgramCacheKey=()=>'dry-wall-relief-'+vertical;
+ mat.onBeforeCompile=sh=>{
+  sh.uniforms.stoneInk={value:atlas};
+  sh.uniforms.stoneGain=gain;
+  const common='uniform float stoneGain; varying float stoneFoot;\n';
+  sh.vertexShader=common+'attribute vec3 _stone;\n'+sh.vertexShader
+   .replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    stoneFoot=_stone.z;
+    float eye=length((modelViewMatrix*vec4(position,1.)).xyz);
+    float lift=stoneGain*(1.-smoothstep(3.,8.,eye));
+    transformed.${vertical?'x':'z'}+=sign(position.${vertical?'x':'z'})*lift*_stone.x;
+    transformed.y-=stoneFoot*(1.-lift)*.53;
+    vNormal*=_stone.y;
+   `);
+  sh.fragmentShader=common+'uniform sampler2D stoneInk;\n'+sh.fragmentShader
+   .replace('#include <map_fragment>',`
+    #include <map_fragment>
+    vec2 cell=floor(vUv*4.),f=fract(vUv*4.);
+    vec2 tile=mod(cell+floor(cell.yx*.5),2.);
+    vec2 q=(tile+.016+.968*clamp((f-.012)/.976,0.,1.))*.5;
+    q=mix(q,vUv,stoneFoot);
+    float eye=length(vViewPosition);
+    float relief=stoneGain*(1.-smoothstep(2.,9.,eye));
+    vec4 ink=texture2D(stoneInk,q);
+    // 保留原石褐色縫、明暗與苔色，只疊加石腹細節。近處逐步換成高解析筆色。
+    vec2 rim=min(f,1.-f);
+    float body=smoothstep(.021,.085,min(rim.x*2.,rim.y));
+    vec3 tone=mapTexelToLinear(ink).rgb;
+    float height=dot(ink.rgb,vec3(.299,.587,.114));
+    vec3 grain=diffuseColor.rgb*clamp(1.+1.55*(height-.574),.46,1.53);
+    vec3 painted=mix(grain,tone*vec3(.90,.89,.93),.78*(1.-smoothstep(1.6,5.,eye)));
+    diffuseColor.rgb=mix(mix(diffuseColor.rgb,painted,relief*body),tone,stoneFoot);
+   `)
+   .replace('#include <normal_fragment_maps>',`
+    vec3 baseStone=normal;
+    vec3 mapStone=texture2D(normalMap,q).xyz*2.-1.;
+    mapStone.xy*=normalScale;
+    vec3 cutStone=perturbNormal2Arb(-vViewPosition,normal,mapStone,faceDirection);
+    normal=normalize(mix(baseStone,cutStone,relief*body*(1.-stoneFoot)));
+   `);
+ }
+}
+function dryDetail(near,file,[x,y,n,length],vertical,group){
+ const original=near.geometry,axis=vertical?'x':'z',sign=vertical?1:-1;
+ const single=file!=='Tower',tower=file==='Tower',limit=tower?17:file==='West'?15:12;
+ let parts,core,pending=false,retry=0,last=0;
+ async function load(){
+  pending=true;
+  try{
+   const [{scene:root},[tex,normal]]=await Promise.all([stoneModel(file),stoneAtlas()]);
+   function geometry(name){
+    const g=root.getObjectByName(name)?.geometry;
+    if(!g?.attributes.uv||!g.attributes.color||!g.index)throw Error('缺少石基網格 '+name);
+    return g
+   }
+   core=geometry('Strip'+group+'L0');
+   tex.encoding=near.material.map.encoding;
+   const ready=Array.from({length:tower?1:2*n},(_,slot)=>{
+    const i=tower?group:slot;
+    if(file==='South1'&&i===2)return null; // 此處內坡高於牆基，原模型無磚面
+    const base=new THREE.Mesh(geometry('Base'+i),near.material);
+    const mat=near.material.clone();
+    const gain={value:0};
+    if(single)wallStone(mat,tex,normal,gain,vertical);
+    else{
+     mat.map=tex;mat.normalMap=normal;mat.normalScale.set(.72,.72);
+     mat.transparent=true;mat.depthWrite=true;mat.opacity=0
+    }
+    const detail=new THREE.Mesh(geometry('Detail'+i),mat);
+    if(single){
+     if(!detail.geometry.attributes._stone)throw Error('缺少原磚細分屬性');
+     detail.castShadow=true
+    }else detail.renderOrder=-2;
+    base.name=file+'Base'+i;detail.name=file+'Detail'+i;
+    base.visible=detail.visible=false;
+    base.castShadow=base.receiveShadow=detail.receiveShadow=true;
+    return {base,detail,gain,faces:(detail.geometry.index.count-(single?base.geometry.index.count:0))/3,side:i<n?-1:1,along:(i%n-(n-1)/2)*length}
+   }).filter(Boolean);
+   for(const {base,detail} of ready)near.add(base,detail);
+   parts=ready;last=performance.now()
+  }catch(e){retry=performance.now()+30000;console.warn('保留原石基',file,e.message)}
+  finally{pending=false}
+ }
+ const smooth=u=>{u=Math.max(0,Math.min(1,u));return u*u*(3-2*u)};
+ return (q,c)=>{
+  const enabled=q==='ultra'||q==='extreme',now=performance.now();
+  const dx=c.x+600-x,dy=550-c.z-y,along=vertical?dy:dx,cross=vertical?dx:dy;
+  if(!parts){
+   if(enabled&&!pending&&now>=retry&&Math.hypot(cross,Math.max(0,Math.abs(along)-n*length/2),c.y-5)<limit+8)load();
+   return
+  }
+  // 不使用逐像素裁切。舊磚隨新面漸入退到灰縫芯後，避免兩層共面。
+  // 以連續距離控制來回，限速只處理資產晚到及瞬移。陰影由原磚單獨投射。
+  const step=Math.min(1,(now-last)/300);last=now;
+  let active=false;
+  for(const {base,detail,gain,faces,side,along:offset} of parts){
+   const dist=tower?Math.hypot(dx,dy,c.y-5):Math.hypot(cross-side*1.35,along-offset,c.y-5);
+   // 牆身以含錯磚的包圍盒預留過渡空間，入口和出口均落在筆色權重為零處。
+   const edge=Math.hypot(Math.max(0,Math.abs(cross-side*1.35)-.8),
+                         Math.max(0,Math.abs(along-offset)-length*.5-1));
+   const target=(single?smooth((11-edge)/2):smooth((limit-dist)/5))*(tower?1:smooth((side*cross-.15)/1.05));
+   const old=gain.value;
+   let t=enabled?Math.max(old-step,Math.min(old+step,target)):0;
+   // 所有牆與塔的原近模另預留五萬面。只在零權重時排隊，不截斷已可見的面。
+   if(t>0&&!old&&detailFaces+faces>100000)t=0;
+   if(!!old!==!!t)detailFaces+=t?faces:-faces;
+   gain.value=t;
+   if(!single)detail.material.opacity=t;
+   detail.visible=t>0;
+   if(tower)base.scale.x=base.scale.z=1-.04*t;
+   else if(!single)base.position[axis]=-sign*side*.17*t;
+   active||=detail.visible
+  }
+  near.geometry=active?core:original;
+  for(const {base,detail} of parts)base.visible=active&&(!single||!detail.visible)
+ }
+}
+async function dryModels(parts,wallMat){
+ const tex=await new THREE.TextureLoader().loadAsync('m/DryStone.jpg?v=80c1b154cf');
+ tex.flipY=false;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
+ // 沿用 WL1f 的標準材質。石基有獨立圖集，不能套用 WL1n 的法線 UV。
+ const mat=wallMat.clone();
+ tex.encoding=wallMat.map.encoding;
+ mat.map=tex;mat.vertexColors=true;
+ await Promise.all(Object.entries(dryRuns).map(async([wall,runs])=>{
+  try{
+   const gl=await loadGLB('m/Dry'+wall+'.json');
+   const ready=runs.map(([x,y,n],i)=>{
+    const old=parts.get(wall+i);
+    if(old?.size!==n)throw Error('旱側範圍變動');
+    const lod=new THREE.LOD();lod.name='Dry'+wall+i;lod.position.copy(E(x,y,6.11));
+    for(const [k,d] of [0,40,115].entries()){
+     const g=gl.scene.getObjectByName('Strip'+i+'L'+k)?.geometry;
+     if(!g?.attributes.color||!g.attributes.uv)throw Error('缺少石基分級');
+     const m=new THREE.Mesh(g,mat);m.castShadow=k<2;m.receiveShadow=true;lod.addLevel(m,d)
+    }
+    lod.update(camera);return {lod,old}
+   });
+   for(const {lod,old} of ready){
+    scene.add(lod);
+    const key=lod.name.slice(3),file=dryHD[key],i=Number(key.slice(-1));
+    if(file)dryUpdates.push(dryDetail(lod.levels[0].object,file,runs[i],wall==='West'||wall==='East',i));
+    for(const m of old.values())scene.remove(m)
+   }
+  }catch(e){console.warn('保留旱側牆基',wall,e.message)}
+ }))
+ return mat
+}
+// WL1 的兩個端面各烘了一道亮邊。接續處把半磚延伸至跨縫，改採同層整磚的投影 UV。
+// 圖集左右半張分別取 WL1n 的 -Z、+Z 面，原模 x=.286±80/1024，y=±1。
+function wallJoint(im,L,side){
+ const raw=im.material;
+ let fixed;
+ return q=>{
+  if(q!=='ultra'&&q!=='extreme'){im.material=raw;return}
+  if(!jointAtlas){
+   jointAtlas=new THREE.TextureLoader().load('m/WL1Joint.jpg?v=e58e0fd0a8',t=>{jointReady=true},undefined,()=>{jointAtlas=null});
+   jointAtlas.flipY=false;jointAtlas.encoding=raw.map.encoding
+  }
+  if(!jointReady)return;
+  if(!fixed){
+   fixed=raw.clone();
+   fixed.customProgramCacheKey=()=>'wl1-bond-1';
+   fixed.onBeforeCompile=sh=>{
+    sh.uniforms.wallLocal={value:L.loc};
+    sh.uniforms.wallEnds={value:new THREE.Vector2(side&1,(side>>1)&1)};
+    sh.uniforms.wallBrick={value:jointAtlas};
+    sh.vertexShader='uniform mat4 wallLocal; uniform vec2 wallEnds; varying vec4 bond;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     vec3 bp=(wallLocal*vec4(position,1.)).xyz;
+     float endOn=bp.x>0.?wallEnds.x:wallEnds.y;
+     float skirt=smoothstep(-.759,-.730,bp.y)*(1.-smoothstep(.598,.628,bp.y));
+     float dx=endOn*skirt*sign(bp.x)*.031*smoothstep(.59,.67,abs(bp.x));
+     transformed.x+=dx/wallLocal[0][0];
+     bond=vec4(bp.x+dx,bp.yz,endOn);
+    `);
+    sh.fragmentShader='uniform sampler2D wallBrick; varying vec4 bond;\n'+sh.fragmentShader
+     .replace('#include <map_fragment>',`
+      #include <map_fragment>
+      float reach=abs(bond.x);
+      float edge=bond.w*smoothstep(.626,.662,reach)*smoothstep(.18,.27,abs(bond.z));
+      edge*=smoothstep(-.755,-.733,bond.y)*(1.-smoothstep(.6,.627,bond.y));
+      float u=clamp(bond.x-sign(bond.x)*.6875,-.072,.072);
+      vec2 patchUV=vec2((bond.z<0.?.25:.75)+3.2*u,.5-.5*bond.y);
+      vec4 fill=texture2D(wallBrick,patchUV);
+      diffuseColor.rgb=mix(diffuseColor.rgb,diffuse*mapTexelToLinear(fill).rgb,edge);
+     `).replace('#include <normal_fragment_maps>',`
+      vec3 plainN=normal;
+      #include <normal_fragment_maps>
+      normal=normalize(mix(normal,plainN,edge));
+     `)
+   }
+  }
+  im.material=fixed
+ }
+}
+let jointAtlas,jointReady=false;
 async function wallModels(){try{
+ const dry=new Map();
  const gls=await Promise.all(['WL1n','WL1','WL1f'].map(k=>loadGLB('m/'+k+'.json')));
  const lv=gls.map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:me.material,loc:me.matrixWorld.clone()}});
  const S=4.0,BL=1.375,UPV=new THREE.Vector3(0,1,0),segs=[];
@@ -10030,11 +10495,22 @@ async function wallModels(){try{
   for(let i=0;i<n;i++){const t=(i+.5)/n,X=ax+(bx-ax)*t,Y=ay+(by-ay)*t;const next=i<n-1,prev=i>0;segs.push({X,Y,side:(turn?prev:next)*1+(turn?next:prev)*2,M:new THREE.Matrix4().compose(E(X,Y,wy-.25+.951*S+(i%2?.01:0)),q,new THREE.Vector3(S*sx,S,S))});
    // 地面比模型底低（河岸、坡地）：補一段石砌基礎到地面以下，牆不會浮在半空／水上
    let mg=1e9,wet=false;for(let u=-.5;u<=.5;u+=.125)for(const w of[-1.4,0,1.4]){const x=X+ux*u*Lm-uy*w,y=Y+uy*u*Lm+ux*w,h=gridH(x,y);mg=Math.min(mg,h);wet=wet||quayWet(x,y,h)}
-   if(mg<wy-.3)quayBase(box(X,Y,mg-.6,Lm+.06,2.9,wy-.09-(mg-.6),pr[0].material,a0),wet,X,Y,wy-.09,mg-.6,Lm,a0)}
+   if(mg<wy-.3){
+    const base=box(X,Y,mg-.6,Lm+.06,2.9,wy-.09-(mg-.6),pr[0].material,a0);
+    quayBase(base,wet,X,Y,wy-.09,mg-.6,Lm,a0);
+    const slot=dryFoot(X,Y,Lm,wet);
+    if(slot){
+     const [wall,i,k]=slot,key=wall+i;
+     base.userData.placeholder=true;
+     if(!dry.has(key))dry.set(key,new Map());
+     dry.get(key).set(k,base)
+    }
+   }}
   pr.forEach(m=>m.visible=false)}
  const groups=[3,1,2,0].map(side=>{const own=segs.filter(s=>s.side===side);if(!own.length)return null;
-  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(seamNormals(L,side),L.mat,own.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});return{segs:own,ims,last:null}}).filter(Boolean);
- WALLM={segs,groups,ims:groups.flatMap(g=>g.ims),last:null};wallLOD(true)}catch(e){console.log('wall model fail',e.message)}}
+  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(seamNormals(L,side),L.mat,own.length);if(side)dryUpdates.push(wallJoint(im,L,side));im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});return{segs:own,ims,last:null}}).filter(Boolean);
+ WALLM={segs,groups,ims:groups.flatMap(g=>g.ims),last:null};wallLOD(true);
+ WALLM.dryReady=dryModels(dry,lv[2].mat).catch(e=>console.warn('保留原旱側牆基',e.message))}catch(e){console.log('wall model fail',e.message)}}
 /* 12-15 效能稽核（Astra T16 P0）：城牆、塔樓、橋、碼頭的實例原本不管鏡頭朝向全部送出（廣場 91 段城牆有 68 段在畫外）。
    現在每段只在「主鏡頭看得到」或「會投影到主角附近的陰影範圍」時才送；鏡頭轉向或移動才重排，避免每格重算。外觀不變。 */
 const WLD2=new THREE.Vector3(),WLF=new THREE.Frustum(),WLM=new THREE.Matrix4(),WLT=new THREE.Matrix4(),WLS=new THREE.Sphere(),WLD=new THREE.Vector3(),WLX=new THREE.Vector3(),WLY=new THREE.Vector3(),WLV=new THREE.Vector3(),WLUP=new THREE.Vector3(0,1,0),WLC=[0,0,0];
@@ -10045,6 +10521,7 @@ function wallLOD(force,installingQuay=false){gateEndLOD();const c=camera.positio
    WLY.copy(SUNDIR).normalize();WLX.crossVectors(WLUP,WLY).normalize();WLV.crossVectors(WLY,WLX)}
   const reference=W.ims[W.quay?1:0],g0=reference.geometry;if(!g0.boundingSphere)g0.computeBoundingSphere();const sc=sun.shadow.camera,tp=sun.target.position;
   WLC[0]=WLC[1]=WLC[2]=0;for(const s of W.segs){const d=Math.hypot(s.X-CX,s.Y-CY),k=W.quay?quayLevel(W,s,d,QN):d<(QN==='low'?17:35)?0:d<(QN==='low'?55:110)?1:2,im=W.ims[k];
+   if(k===2&&s.bakedFar)continue;
    if(s.r===undefined){WLT.multiplyMatrices(s.M,reference.userData.loc);WLS.copy(g0.boundingSphere).applyMatrix4(WLT);s.c=WLS.center.clone();s.r=WLS.radius*1.1+1.5}
    const dc=c.distanceTo(s.c),rr=s.r+dc*.06+2.5;   /* 快取門檻內（轉 3°、移 2 m）新進畫面的段也要涵蓋：半徑加距離×tan(3.4°)＋2.5 m（Codex #49） */
    if(!force&&!WLF.intersectsSphere(WLS.set(s.c,rr))&&!mirrorSees(WLS)){if(!im.castShadow)continue;const dx=s.c.x-tp.x,dy=s.c.y-tp.y,dz=s.c.z-tp.z,lx=dx*WLX.x+dy*WLX.y+dz*WLX.z,ly=dx*WLV.x+dy*WLV.y+dz*WLV.z;
@@ -10304,22 +10781,29 @@ async function placeModels(){
    const g0=gridH(Xw-OFF-.6,Yb+OFF-6.2),H=deckY-g0,r=H/50,s28=r/0.1986,Lm=1.40*s28,SW=1.096*s28,h28=1.903*s28,b28=0.34*s28;
    const Xc=Xw-OFF-SW/2,Ys=Yb+OFF-4*Lm,Yc=Yb+OFF+SW/2,Xs=Xw-OFF,Xe=Xs+4*Lm;
    const mod=(X,Y,rot,firstTread)=>{const o=PM('P28',{X,Y,rot,h:h28,y:firstTread-b28,col:0},20,60,240);if(o)o.root.scale.z*=-1;return o};
+   // 外梯模型載好前保留原尺寸的承重構件，避免靜態合批後無法卸下。
+   const brace=(...args)=>{const m=box(...args);m.userData.placeholder=true;stairProps.push(m)};
    const PW=M(0x8a5530);   // 支柱、托架：跟 P28 同色系的暖褐木
-   const post=(X,Y,top)=>{const gb=gridH(X,Y)-.1;if(top>gb+.2){box(X,Y,gb,.24,.24,top-gb,PW);colCircle(X,Y,.15,top)}};
-   const beam=(ax,ay,bx,by,y)=>{if(y<gridH(ax,ay)+2.3)return;const l=Math.hypot(bx-ax,by-ay);box((ax+bx)/2,(ay+by)/2,y-.18,l,.18,.18,PW,Math.atan2(by-ay,bx-ax))};
+   const post=(X,Y,top)=>{const gb=gridH(X,Y)-.1;if(top>gb+.2){brace(X,Y,gb,.24,.24,top-gb,PW);colCircle(X,Y,.15,top)}};
+   const beam=(ax,ay,bx,by,y)=>{if(y<gridH(ax,ay)+2.3)return;const l=Math.hypot(bx-ax,by-ay);brace((ax+bx)/2,(ay+by)/2,y-.18,l,.18,.18,PW,Math.atan2(by-ay,bx-ax))};
+   // 交給碼頭 DK1 三級批次，沿用 deck 登記的走面和載入失敗時的木板。
+   const landing=(ax,ay,bx,by,w,y,th)=>{
+    const slab=deck(ax,ay,bx,by,w,y,y,mats.wood,true,th);
+    slab.userData.placeholder=true;DKSEG.push([ax,ay,bx,by,w,y,slab,th])
+   };
    // 西段：往北爬（底在南端）
    for(let i=0;i<4;i++){const ft=g0+(6*i+1)*r;mod(Xc,Ys+(i+.5)*Lm,-Math.PI/2,ft);
     if(i>0){post(Xc-SW/2+.12,Ys+i*Lm,ft-b28);beam(Xc+SW/2,Ys+i*Lm,Xw-.02,Ys+i*Lm,ft-b28)}}
    // 西北角平台（第 25 級）
-   const yL=g0+25*r;deck(Xc,Yb+OFF,Xc,Yb+OFF+SW,SW,yL,yL,mats.wood,true,.16);
+   const yL=g0+25*r;landing(Xc,Yb+OFF,Xc,Yb+OFF+SW,SW,yL,.16);
    post(Xc-SW/2+.12,Yb+OFF+.12,yL-.16);post(Xc-SW/2+.12,Yb+OFF+SW-.12,yL-.16);post(Xc+SW/2-.12,Yb+OFF+SW-.12,yL-.16);beam(Xc+SW/2,Yb+OFF+.07,Xw-.02,Yb+OFF+.07,yL-.16);
    // 背段：往東爬（底在西端）
    for(let j=0;j<4;j++){const ft=g0+(26+6*j)*r;mod(Xs+(j+.5)*Lm,Yc,Math.PI,ft);
     post(Xs+j*Lm+(j?0:.12),Yc+SW/2-.12,ft-b28);beam(Xs+j*Lm+(j?0:.12),Yb+OFF,Xs+j*Lm+(j?0:.12),Yb+.02,ft-b28)}
    // 頂平台＋跨屋簷木板（第 50 級＝觀景台地板高）
    const Xb0=Math.max(Xe,Xg0+.08),Xb1=Math.min(Xe+1.15,Xg1-.06);
-   deck(Xe,Yc,Xe+1.15,Yc,SW,deckY,deckY,mats.wood,true,.16);
-   deck((Xb0+Xb1)/2,Yb+OFF,(Xb0+Xb1)/2,Yrail+.01,Xb1-Xb0,deckY,deckY,mats.wood,true,.12);
+   landing(Xe,Yc,Xe+1.15,Yc,SW,deckY,.16);
+   landing((Xb0+Xb1)/2,Yb+OFF,(Xb0+Xb1)/2,Yrail+.01,Xb1-Xb0,deckY,.12);
    post(Xe+1.15-.12,Yc+SW/2-.12,deckY-.16);post(Xe+1.15-.12,Yc-SW/2+.12,deckY-.16);post(Xe+.12,Yc+SW/2-.12,deckY-.16);
    // 看不見的斜坡（可走）＋兩側擋邊（擋住從側面穿過樓梯，也不會從樓梯邊掉下去）
    WALK.push({x:Xc,y:Ys+2*Lm,c:0,s:1,hl:2*Lm,hw:SW/2-.05,ta:g0+.5*r,tb:g0+24.5*r,sf:'plank'});
@@ -13545,8 +14029,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=b0a28874c5')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2f771f97bf'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=534c0c0cb3')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=4be6030776'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)
@@ -13722,7 +14206,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  weatherFX?.ground(mats.wood);weatherFX?.ground(mats.stone);
  // 創角鏡頭右側看得到西門橋。提早排三層橋板，進場共用同一個工作。
  const previewBridge=firstTrip?bridgeModels():null;
- msg('讀取建築尺寸與碰撞…');const fort=Promise.allSettled([wallModels(),towerModels()]).then(quayModels);
+ msg('讀取建築尺寸與碰撞…');const fort=Promise.allSettled([wallModels(),towerModels()]).then(()=>{dryTowerModels();return quayModels()});
  // 保留橋板、棧道與木樁的佔位到換模完成，不讓靜態合批將它們焊死。
  for(const seg of BRSEG)for(const m of seg[7])if(m)m.userData.placeholder=true;
  for(const seg of DKSEG)if(seg[6])seg[6].userData.placeholder=true;
@@ -13780,6 +14264,9 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
   CLOUDB?.update(camera,guard?.current?.cloud??QN,window.RC_WEATHER,trim188==='cloud');
   profile?.('update');
   if(weatherFX){weatherFX.setQuality(QN);weatherFX.update(dt,camera,P,window.RC_WEATHER)}
+  // 鏡頭定位後才混合石基，避免沿用前一幀的分段距離。
+  for(const tick of dryUpdates)tick(QN,camera.position);
+  updateOriginalHouses(QN,camera.position,dt);
   detail?.update(camera,QN);fogCull(dt);if(window.__mpTick)window.__mpTick(dt);stepEnchantFX(dt,gdt);
   profile?.('ui');const probe=window.__dbg?.ui188i;
   questFocus(dt);probe?.('quest');updLabels();heroTagTick();stepTargetPlate(dt);probe?.('labels');

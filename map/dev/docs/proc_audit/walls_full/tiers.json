@@ -1,0 +1,56 @@
+[
+  {
+    "quality": "high",
+    "wallMeshes": 9,
+    "wallSeamMaterials": 0,
+    "towerRelief": false,
+    "activeExtraMeshes": [],
+    "baseGroups": [
+      "DryEast0",
+      "DryNorth0",
+      "DrySouth0",
+      "DrySouth1",
+      "DryTower0",
+      "DryTower1",
+      "DryTower2",
+      "DryWest0",
+      "DryWest1"
+    ]
+  },
+  {
+    "quality": "mid",
+    "wallMeshes": 9,
+    "wallSeamMaterials": 0,
+    "towerRelief": false,
+    "activeExtraMeshes": [],
+    "baseGroups": [
+      "DryEast0",
+      "DryNorth0",
+      "DrySouth0",
+      "DrySouth1",
+      "DryTower0",
+      "DryTower1",
+      "DryTower2",
+      "DryWest0",
+      "DryWest1"
+    ]
+  },
+  {
+    "quality": "low",
+    "wallMeshes": 9,
+    "wallSeamMaterials": 0,
+    "towerRelief": false,
+    "activeExtraMeshes": [],
+    "baseGroups": [
+      "DryEast0",
+      "DryNorth0",
+      "DrySouth0",
+      "DrySouth1",
+      "DryTower0",
+      "DryTower1",
+      "DryTower2",
+      "DryWest0",
+      "DryWest1"
+    ]
+  }
+]

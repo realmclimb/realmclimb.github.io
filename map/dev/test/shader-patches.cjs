@@ -660,16 +660,26 @@ function check({ files: f, sites }) {
     test('樹皮', phong(), [page(8)], instance)
     test('燈罩', phong(), [page(9)])
     test('燈塔', phong(), [page(10)], instance)
-    test('風擺', lambert(), [page(11)], instance)
-    test('碼頭', phong(), [page(12)], instance)
-    test('碼頭深度', new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), [page(12)], {
+    // 舊版頁面沒有四種近景貼補，仍可指定舊提交做回歸比對。
+    const detail = f.page.hooks[11].includes('houseGain')
+    if (detail) {
+      const gain = { value: 1 }, paint = texture, cut = texture
+      test('藥草屋', standard(), [page(11, { gain, paint, cut })], instance)
+      test('塔身', standard(), [page(14, { ink: texture, relief: texture, paint, cut })])
+      for (const vertical of [true, false])
+        test(vertical ? '東西石基' : '南北石基', standard(), [page(15, { atlas: texture, gain, vertical })])
+      test('上牆接縫', standard(), [page(16, { L: { loc: new T.Matrix4() }, side: 3, jointAtlas: texture })])
+    }
+    test('風擺', lambert(), [page(detail ? 12 : 11)], instance)
+    test('碼頭', phong(), [page(detail ? 13 : 12)], instance)
+    test('碼頭深度', new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking }), [page(detail ? 13 : 12)], {
       instance: true,
       raw: true,
     })
     const bridge = phong()
     bridge.vertexColors = true
-    test('橋', bridge, [page(13, { mats: { stone: { onBeforeCompile: page(3) } } })])
-    test('角色', standard(), [page(14)])
+    test('橋', bridge, [page(detail ? 17 : 13, { mats: { stone: { onBeforeCompile: page(3) } } })])
+    test('角色', standard(), [page(detail ? 18 : 14)])
     const water = custom(f.page.shaders[2], {}, { tW: {} })
     if (quality[tier].plus)
       water.fragmentShader = expr(f.page.mirror, { ...river, waterBase: water.fragmentShader })
