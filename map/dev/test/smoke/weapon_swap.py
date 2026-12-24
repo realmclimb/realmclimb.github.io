@@ -66,6 +66,9 @@ with sync_playwright() as pw:
         if any('/gs' in u and '.bin' in u for u in got): break
     p.wait_for_timeout(2500); check('裝上副武器就先把模型與動作載好', any('/gs' in u and '.bin' in u for u in got) and any('GS1' in u for u in got), got[-5:])
     # 換手
+    # 模型到了之後手形分格解（每格幾毫秒），解完才換得了；量它要幾格，剛裝上那一下才不會等太久
+    n = ev("async()=>{let n=0;while(__mpHost.weaponTrial.waits('gs')&&n<400){go(1);n++;await new Promise(r=>setTimeout(r,16))}return n}"); print('模型載好後到能換', n, '格')
+    check('模型載好後三秒內就能換', n <= 180, n)
     ev('__dbg.CB.engagedT=60;go(60)')
     snap('3_主武器在手')
     r = ev("()=>{const P=__dbg.P,a=[];K('keydown','KeyW');go(30);const x=P.X,y=P.Y;let gap=0,wx=x,wy=y;tap('KeyX');for(let i=0;i<24;i++){if(i===3||i===8)tap('KeyX');go(1);a.push([st().hand,st().p]);gap+=Math.hypot(P.X-wx,P.Y-wy)<1e-4;wx=P.X;wy=P.Y}K('keyup','KeyW');go(20);return{a,gap,moved:Math.hypot(P.X-x,P.Y-y),s:st()}}")
