@@ -67,9 +67,10 @@ function airLayer(w, list, freeAt) {
   const ok = new Map(), on = new Map(), high = (i, j, b) => { const k = i * 1e7 + j * 1e3 + b; let v = ok.get(k); if (v === undefined) { const h = b / 5 - 9.9; v = true; for (let a = 0; a < 5 && v; a++) { const x = i / 4 + [.125, .02, .23, .02, .23][a], y = j / 4 + [.125, .02, .02, .23, .23][a]; v = Z(h - w.heroFloor(x, y, h + .05)) > 1 } ok.set(k, v) } return v }
   const rest = [], bin = h => Math.floor(Z(h * 5)) + 50, mark = (i, j, b) => { const k = i * 1e4 + j; (on.get(k) || on.set(k, new Set()).get(k)).add(b) }
   for (const s of list) {
-    const [x, y, h] = s, i = Math.floor(Z(x * 4)), j = Math.floor(Z(y * 4)), B = [bin(h - .1), bin(h + .1)]
+    const [x, y, h] = s, i = Math.floor(Z(x * 4)), j = Math.floor(Z(y * 4)), B = [bin(h - .1), bin(h + .1)]; let gap = false
     if (!B.every(b => high(i, j, b))) { rest.push(s); continue }
-    for (const e of new Set([i, Math.floor(Z(x * 4 - .2)), Math.floor(Z(x * 4 + .2))])) for (const f of new Set([j, Math.floor(Z(y * 4 - .2)), Math.floor(Z(y * 4 + .2))])) for (const b of B) if (high(e, f, b)) mark(e, f, b)
+    for (const e of new Set([i, Math.floor(Z(x * 4 - .2)), Math.floor(Z(x * 4 + .2))])) for (const f of new Set([j, Math.floor(Z(y * 4 - .2)), Math.floor(Z(y * 4 + .2))])) for (const b of B) if (high(e, f, b)) mark(e, f, b); else gap = true
+    if (gap) rest.push(s)   // 隔壁那格走得到、不能記圖層：交界改放細點
   }
   // 岩石裡面：從記到的地方往下、往上填到又有人到得了的高度為止，掉得很快也不會從薄殼穿過去
   const out = []; for (const [k, set] of on) {
@@ -87,11 +88,13 @@ function space(w, near, start, rect, hit) {
   const col = (i, j) => C[j * NI + i] ??= (() => { const x = X0 + i * VX, y = Y0 + j * VX, lo = Z(Math.max(w.gridH(x, y), low(w, x, y))), open = lo >= top || Z(near.dist(x, y, lo, .3, KNEE, top - lo + 1.7)) >= .272; return { x, y, lo, open, up: -99, s: open ? null : new Uint8Array(Math.max(1, Math.ceil((top - lo) / VH) + 1)), v: null } })()
   const free = (c, k) => { if (!c.s[k]) { const h = c.lo + k * VH, d = Z(near.dist(c.x, c.y, h, .3, KNEE, 1.7)); c.s[k] = d >= .272 ? 1 : 2; if (d < .272) { edge(c.x, c.y, h); for (const [a, b] of [[.05, .05], [-.05, .05], [.05, -.05], [-.05, -.05]]) edge(c.x + a, c.y + b, h + VH / 2) } } return c.s[k] === 1 }
   // 放點門檻比驗收的 7.8 公分緊（6.4 公分），兩點之間才不會剩一條縫。只認細點、岩面圖、實心盒（SPOT 是舊的小補塊，不算）。格網是一圈探點，擋得有洞（格點上擋、旁邊兩公分就不擋），看到它擋就跳過會漏
+  // 實心盒、岩面圖都要連旁邊七公分（取樣格對角線的一半）一起擋得住才算蓋住，不然邊角外面剛好漏一條
+  const boxed = (w, x, y, h) => [[0, 0], [.07, 0], [-.07, 0], [0, .07], [0, -.07]].every(([a, b]) => blockers(w, x + a, y + b, h).some(c => !c.mesh && !c.soft && c.site !== 'SPOT' && c.site !== '細點'))
   // 除了每 20 公分一層，也查真正站得住的高度（矮台、台座頂常落在兩層中間）
   const edge = (x, y, h) => { one(x, y, h); w.P.vy = 0; w.P.swim = false; const g = Z(w.landingFloor(x, y, h + .12, w.heroFloor(x, y, h + .12))); if (Math.abs(g - h) > .015 && Math.abs(g - h) < .13) one(x, y, g) }
   const one = (x, y, h) => {
-    if (x < rect[0] || y < rect[1] || x >= rect[2] || y >= rect[3] || w.inRock(x, y, h) || ![[0, 0], [.1, 0], [-.1, 0], [0, .1], [0, -.1]].some(([a, b]) => fits(w, x + a, y + b, h))) return   // 板底的位置到不了，但板邊外面一格內還是要放
-    const d = Z(near.dist(x, y, h, .3, KNEE, 1.7)); if (d >= .286 || Z(w.pinHit(x, y, h) - over) >= Math.min(.04, LIM - d - .01) || blockers(w, x, y, h).some(c => !c.mesh && !c.soft && c.site !== 'SPOT' && c.site !== '細點')) return   // 只被鄰點擦到一兩公分不算蓋住，往旁邊挪一點就漏了
+    if (x < rect[0] || y < rect[1] || x >= rect[2] || y >= rect[3] || [[0, 0], [.07, 0], [-.07, 0], [0, .07], [0, -.07]].every(([a, b]) => w.inRock(x + a, y + b, h)) || ![[0, 0], [.1, 0], [-.1, 0], [0, .1], [0, -.1]].some(([a, b]) => fits(w, x + a, y + b, h))) return   // 板底的位置到不了，但板邊外面一格內還是要放
+    const d = Z(near.dist(x, y, h, .3, KNEE, 1.7)); if (d >= .286 || Z(w.pinHit(x, y, h) - over) >= Math.min(.04, LIM - d - .01) || boxed(w, x, y, h)) return   // 只被鄰點擦到一兩公分不算蓋住，往旁邊挪一點就漏了
     hit.into(x, y, h)
   }
   const visit = (i, j, h) => {   // 腳高 h 以下（含）都到得了

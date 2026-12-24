@@ -1572,14 +1572,14 @@ function ringHit(c,X,Y,y,ox,oy){if(!mcolBlocks(c,X+ox,Y+oy,y))return false;if(mc
 // 細柱、欄杆、窗臺、橫木這類格網記不住的突出物：由 dev/tools/collide/pins.mjs 從真實三角面取出接觸點，身體中心離它不到 29 公分才擋（陷入最多 6 到 8 公分）。
 // 各款模型一份（除以縮放後的千分之一），擺到哪一棟都跟著轉；「_」是直接用地圖座標的，壓成二進位字串。改了模型或擺放要重跑，不要手改
 let PIN={}
-const PINR=.297,PINC=new Map(),PINT=new Map();   // PINT：地圖座標的點，照塊排好；PINC：離線工具逐點增減用
+const PINR=.3,PINC=new Map(),PINT=new Map();   // PINT：地圖座標的點，照塊排好；PINC：離線工具逐點增減用
 // 崖壁的岩面高低起伏太多，不用細點：二十五公分一格，記從地面往上幾分米是石頭（0＝沒有）。八公尺一塊，只存有石頭的塊，同值連續的合併。由 pins.mjs --mask 產生
 const rockMask=new Map();
 // 崖面懸空的部分（離落腳處一公尺以上，人掉下去才擦得到）：同樣的格子，每格幾段「腳在這個高度會陷進岩石」，二十公分一階。由 fill.mjs 算出
 const rockAir=new Map();
 // 細點和岩面都在 dev/game/solid.bin（dev/tools/collide/solidbin.mjs 寫入）。抓不到就沒有這兩項，其他碰撞照舊
 async function loadSolid(){
- for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=5d5cb7bc31'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await r.arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
+ for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=74026ab600'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await r.arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
  return null
 }
 function readSolid(buf){
@@ -1632,7 +1632,7 @@ function modelPins(n,X,Y,rot,k,ky,base){
 function pinGrid(g){const m=g.at=new Map(),p=openPins(g.b,5);for(let i=0;i<p.length;i+=3){const k=Math.floor(p[i]/g.size)*8192+Math.floor(p[i+1]/g.size);let a=m.get(k);if(!a)m.set(k,a=[]);a.push(p[i],p[i+1],p[i+2])}return m}
 // 碰到了幾公尺深；只看膝蓋以上到頭頂，膝蓋以下照舊抬腳。air＝騰空，上下多留一截（細點只記一個高度，落下時才不會從兩點之間插進去）
 function pinHit(X,Y,y,air){
- let m=PINR*PINR;const lo=air?.52:.62,hi=air?1.8:1.7,a=PINC.get(Math.floor(X)*4096+Math.floor(Y))
+ let m=PINR*PINR;const lo=air?.52:.62,hi=1.8,a=PINC.get(Math.floor(X)*4096+Math.floor(Y))
  if(a)for(let i=0;i<a.length;i+=3){const z=a[i+2]-y;if(z<lo||z>hi)continue;const d=(X-a[i])**2+(Y-a[i+1])**2;if(d<m)m=d}
  if(PINT.size)for(let i=Math.floor((X-PINR-1e-4)/1.2);i<=Math.floor((X+PINR+1e-4)/1.2);i++)for(let j=Math.floor((Y-PINR-1e-4)/1.2);j<=Math.floor((Y+PINR+1e-4)/1.2);j++){
   const q=PINT.get((i>>3)*256+(j>>3));if(!q)continue;if(q.b)openTile(q);const e=q.at.get(i*4096+j);if(!e)continue
