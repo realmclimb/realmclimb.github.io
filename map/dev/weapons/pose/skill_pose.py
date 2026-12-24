@@ -1,0 +1,206 @@
+"""新技能的整身動作：用關鍵姿勢排身體、腳步與武器軌跡，兩臂由反向運動學求出，匯出成一般的主角片段。
+用系統 Python（numpy、scipy、Pillow），不需要 Blender。角色資料由 skill_cap.py 錄一次。
+座標：公尺、Y 朝上、角色面向 +Z、+X 是角色的左邊。時間＝戰鬥秒數（攻速 1）。"""
+import gzip, json, sys, types
+from pathlib import Path
+import numpy as np
+from scipy.interpolate import PchipInterpolator
+from scipy.ndimage import gaussian_filter1d
+from scipy.spatial.transform import Rotation
+HERE = Path(__file__).resolve().parent; sys.path.insert(0, str(HERE)); sys.dont_write_bytecode = True
+import ras
+from arm import *
+# engine.py 為了 Blender 才 import 這些；這裡只用它純數學的部分（關節角度求解、腰腿）
+_rig = types.ModuleType('rig'); _rig.__dict__.update(np=np, json=json, gzip=gzip, Path=Path, N=ras.N, M4=ras.M4, unit=ras.unit, load=None, bpy=None, Matrix=None)
+_mu = types.ModuleType('mathutils'); _mu.Quaternion = None; _bv = types.ModuleType('mathutils.bvhtree'); _bv.BVHTree = None
+sys.modules.update({'rig': _rig, 'mathutils': _mu, 'mathutils.bvhtree': _bv})
+import engine as E
+FPS = 60
+
+
+class Actor:
+    def __init__(self, src, kind, sex):
+        self.kind, self.sex = kind, sex; self.path = f'{src}/{kind}{sex}.json.gz'
+        with gzip.open(self.path, 'rt') as f: self.d = d = json.load(f)
+        self.bones = [ras.N(b) for b in d['bones']]; self.parent = {ras.N(b): ras.N(p) for b, p in zip(d['bones'], d['parents'])}; self.clips = types.SimpleNamespace(parent=self.parent)
+        F = [f for f in d['frames'] if f['s'] == 'ready'][0]; self.W0 = {b: ras.unit(ras.M4(m)) for b, m in zip(self.bones, F['W'])}
+        # 收放中的指頭不算；武器在手裡的位置照遊戲
+        self.grip = {}
+        for k, m in F['gear'].items():
+            s = 'L' if k == 'trial-left' else 'R'; self.grip[k] = (s, np.linalg.inv(self.W0[E.SIDE[s][0] + 'Hand']) @ ras.unit(ras.M4(m)))
+        self.hipParent = ras.M4(d['parentW']); self.scale = np.linalg.norm(self.hipParent[:3, :3], axis=0).mean(); self.local0 = {b: l for b, l in zip(self.bones, F['L'])}
+        self.q0 = E.angles(self.W0, sex); self._model = None
+    def gear(self, W): return {k: W[E.SIDE[s][0] + 'Hand'] @ g for k, (s, g) in self.grip.items()}
+    @property
+    def model(self):
+        if not self._model: self._model = ras.Model(self.path)
+        return self._model
+
+
+class Curves:
+    """{頻道: [(秒, 值), …]}。值可以是一個數字或一組。單調三次曲線不會衝過頭，再用很窄的高斯抹掉加速度的折點"""
+    def __init__(self, keys, end, soft=.012, fine=600):
+        self.t = np.arange(-60, int(end * fine) + 61) / fine; self.c = {}
+        for k, L in keys.items():
+            s = soft
+            if isinstance(L, dict): s, L = L['soft'], L['keys']
+            x = np.array([a[0] for a in L], float); y = np.array([np.atleast_1d(a[1]) for a in L], float)
+            v = np.repeat(y, len(self.t), 0) if len(x) == 1 else PchipInterpolator(x, y, axis=0)(np.clip(self.t, x[0], x[-1]))
+            self.c[k] = gaussian_filter1d(v, s * fine, axis=0, mode='nearest') if s else v
+    def __call__(self, k, t, default=None):
+        if k not in self.c: return default
+        v = np.array([np.interp(t, self.t, self.c[k][:, i]) for i in range(self.c[k].shape[1])]); return float(v[0]) if len(v) == 1 else v
+
+
+def blade(theta, tilt=0, yaw=0):
+    """揮砍平面裡的劍：theta＝仰角（0 向前、90 向上、180 向後），平面往角色右側倒 tilt 度、再往左轉 yaw 度。回傳（劍尖方向, 往下砍時刀刃朝的方向）"""
+    a = np.radians(theta); M = E.ry(yaw) @ E.rz(tilt); return M @ np.array((0, np.sin(a), np.cos(a))), M @ np.array((0, -np.cos(a), np.sin(a)))
+
+
+def body(A, C, t):
+    """腰、背、頭、兩腿。都是相對戰鬥站姿的差值，腳的落點是相對站姿腳踝的位移"""
+    W = dict(A.W0); g = lambda k, d=0.: C(k, t, d)
+    x, y, z = g('hip', np.zeros(3)); M = E.mat(np.eye(3), np.array((x, y, z)))
+    for b in E.under(A, W, 'Hips'): W[b] = M @ W[b]
+    yaw_, fwd, side = g('hipRot', np.zeros(3)); foot0 = {s: A.W0[E.SIDE[s][0] + 'Foot'] for s in 'LR'}; toe0 = {s: A.W0[E.SIDE[s][0] + 'ToeBase'][:3, 3] for s in 'LR'}
+    E.bend(A, W, 'Hips', E.ry(yaw_) @ E.tip(fwd) @ E.rz(side))
+    tw, sf, sl = g('spine', np.zeros(3))
+    for b, k in (('Spine', .34), ('Spine1', .36), ('Spine2', .30)): E.bend(A, W, b, E.ry(tw * k) @ E.tip(sf * k) @ E.rz(sl * k))
+    hy, hp, hr = g('head', np.zeros(3))
+    for b, k in (('Neck', .4), ('Head', .6)): E.bend(A, W, b, E.ry(hy * k) @ E.tip(hp * k) @ E.rz(hr * k))
+    if 'gaze' in C.c:      # 臉要看哪裡（往左幾度、往上幾度），不管腰怎麼轉都看得準；頸 0.4、頭 0.6
+        want = Rotation.from_matrix(E.ry(C('gaze', t)[0]) @ E.tip(-C('gaze', t)[1]) @ E.rz(C('gaze', t)[2])); v = (want * Rotation.from_matrix(W['Head'][:3, :3]).inv()).as_rotvec(); E.bend(A, W, 'Neck', Rotation.from_rotvec(v * .42).as_matrix())
+        v = (want * Rotation.from_matrix(W['Head'][:3, :3]).inv()).as_rotvec(); E.bend(A, W, 'Head', Rotation.from_rotvec(v).as_matrix())
+    for s in 'LR':
+        n, k = E.SIDE[s]; dx, dy, dz = g('foot' + s, np.zeros(3)); turn_, heel = g('ball' + s, np.zeros(2))
+        # 腳跟抬起時繞前腳掌轉，前腳掌留在地上
+        F0 = foot0[s]; rot = E.ry(turn_ * k); toe = np.array((toe0[s][0], 0.0, toe0[s][2])); rel = F0[:3, 3] - toe; R0 = rot @ E.ry(0) @ E.tip(0)
+        ax = rot @ F0[:3, :3]; fwdv = rot @ E.nz(np.array((toe0[s][0] - F0[0, 3], 0, toe0[s][2] - F0[2, 3]))); right = np.cross((0, 1, 0), fwdv)
+        tipR = Rotation.from_rotvec(right * np.radians(heel)).as_matrix(); ankle = toe + tipR @ rot @ rel + np.array((dx, dy, dz)); kn = E.nz(fwdv + np.array((k * g('knee' + s, .18), 0, 0)))
+        W['_bend' + s] = E.leg(A, W, s, ankle, kn, tipR @ ax); W['_reach' + s] = np.linalg.norm(W[n + 'Foot'][:3, 3] - ankle)
+    for s in 'LR':
+        f, u = g('shrug' + s, np.zeros(2)); E.shrug(A, W, s, f, u)
+    return W
+
+
+FREE = {'φ': (-95, 185), 'a': (-60, 178), 'r': (-110, 115), 'p': (-95, 98), 'b': (2, 142), 'd': (-19.5, 37), 'e': (-19.5, 19.5)}
+
+
+def arm_path(A, Ws, goals, anchors, limit=None, jump=.9, seeds=()):
+    """整段兩臂：每格從好幾個起點各求一次，再挑整段連起來最平順的那一條（逐格只看上一格會卡在局部解，中途突然翻手）。
+    anchors＝先多方嘗試求好的關鍵格，它們的答案也拿來當起點"""
+    lim = {**FREE, **(limit or {})}; vec = lambda q: np.array([q[s][k] for s in 'LR' for k in KEYS]); rng = np.random.default_rng(7)
+    def go(i, q0, rounds=36): q, e = E.solve(Ws[i], A.sex, q0, 'LR', goals[i], keep=.012, limit=lim, rounds=rounds); return q, e * e
+    base = [A.q0, *seeds]; pool = []
+    for i in anchors:
+        L = [go(i, q0) for q0 in base + pool[-1:] + [{s: {k: float(np.clip(A.q0[s][k] + rng.normal(0, 40), *lim[k])) for k in KEYS} for s in 'LR'} for _ in range(5)]]; pool.append(min(L, key=lambda x: x[1])[0])
+    cand = []
+    for i in range(len(Ws)):
+        near = sorted(range(len(anchors)), key=lambda j: abs(anchors[j] - i))[:2]; starts = [pool[j] for j in near] + [c[0] for c in (cand[-1] if cand else [])][:3]; L = []
+        for q0 in starts:
+            q, c = go(i, q0, 24)
+            if all(np.abs((vec(q) - vec(x[0]) + 180) % 360 - 180).max() > 2 for x in L): L.append((q, c))
+        cand.append(sorted(L, key=lambda x: x[1])[:4])
+    far = lambda a, b: (np.radians((vec(a) - vec(b) + 180) % 360 - 180) ** 2).sum() * jump; cost = [c for _, c in cand[0]]; back = []
+    for a, b in zip(cand, cand[1:]):
+        m = np.array([[cost[j] + far(x[0], y[0]) for j, x in enumerate(a)] for y in b]); back.append(m.argmin(1)); cost = m.min(1) + np.array([c for _, c in b])
+    k = int(np.argmin(cost)); path = [k]
+    for b in reversed(back): k = int(b[k]); path.append(k)
+    return [c[k][0] for c, k in zip(cand, reversed(path))]
+
+
+def unread(W, s, sex):
+    n, k = E.SIDE[s]; return read(W[n + 'Arm'], W[n + 'ForeArm'], W[n + 'Hand'], k, sex, yaw(W['Spine2']))
+
+
+def settle_arms(A, Ws, goals, Q, sigma=.9, keep=.10):
+    """整段兩臂在時間上抹平（用四元數，角度繞圈也沒關係），再各走幾步把握點貼回去"""
+    out = [{}] * len(Q); arms = ('Shoulder', 'Arm', 'ForeArm', 'Hand'); F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; M = {}
+    for s in 'LR':
+        n = E.SIDE[s][0]
+        for a, b in zip(arms, arms[1:]): M[n + b] = smooth_quats([Rotation.from_matrix(w[n + a][:3, :3].T @ w[n + b][:3, :3]).as_quat() for w in F], sigma)
+    for i, W in enumerate(Ws):
+        w = dict(W); q0 = {}
+        for s in 'LR':
+            n = E.SIDE[s][0]
+            for a, b in zip(arms, arms[1:]): off = np.linalg.inv(W[n + a]) @ W[n + b]; w[n + b] = w[n + a] @ E.mat(Rotation.from_quat(M[n + b][i]).as_matrix(), off[:3, 3])
+            q0[s] = unread(w, s, A.sex)
+        out[i] = E.solve(W, A.sex, q0, 'LR', goals[i], keep=keep, limit={**FREE, 'φ': (-181, 181), 'a': (-181, 181), 'r': (-181, 181), 'p': (-181, 181)}, rounds=12)[0]
+    return out
+
+
+def local(A, W):
+    """世界矩陣 → 片段的局部旋轉與骨盆位置"""
+    q = {}
+    for b in A.bones:
+        p = A.parent[b]; R = W[b][:3, :3] if p not in W else W[p][:3, :3].T @ W[b][:3, :3]
+        if b == 'Hips': P = A.hipParent; U = ras.unit(P); R = U[:3, :3].T @ W[b][:3, :3]; hip = np.linalg.inv(P) @ np.append(W[b][:3, 3], 1)
+        q[b] = Rotation.from_matrix(R).as_quat()
+    return q, hip[:3]
+
+
+def world(A, q, hip):
+    """局部 → 世界（匯出後再算回來檢查，和遊戲看到的一樣）"""
+    W = {}; off = {b: (np.linalg.inv(A.W0[A.parent[b]]) @ A.W0[b])[:3, 3] for b in A.bones if A.parent[b] in A.W0}
+    for b in A.bones:
+        R = Rotation.from_quat(q[b]).as_matrix()
+        if b == 'Hips': P = A.hipParent; W[b] = E.mat(ras.unit(P)[:3, :3] @ R, (P @ np.append(hip, 1))[:3])
+        else: P = W[A.parent[b]]; W[b] = P @ E.mat(R, off[b])
+    return W
+
+
+def smooth_quats(Q, sigma):
+    """同一根骨頭在時間上抹平（先對齊正負號）"""
+    Q = np.array(Q)
+    for i in range(1, len(Q)):
+        if Q[i] @ Q[i - 1] < 0: Q[i] = -Q[i]
+    if sigma: Q = gaussian_filter1d(Q, sigma, axis=0, mode='nearest')
+    return Q / np.linalg.norm(Q, axis=1, keepdims=True)
+
+
+# ---------- 出圖 ----------
+def picture(A, W, view='右前', close=(1, 1), size=(300, 330), text='', extra=(), **kw):
+    W = {k: v for k, v in W.items() if not k.startswith('_')}; m = A.model; V = m.build(m.fist(W, close), A.gear(W), extra); im = ras.shot(V, view, *size, **kw); return ras.label(im, text) if text else im
+
+
+# ---------- 檢查 ----------
+def capsules(A, W, pad=0):
+    B = E.Body(W, pad); return B
+
+
+def report(A, F, dt):
+    """每格轉角（度／1/60 秒）、腳底滑動、武器離身體"""
+    out = {}
+    for b in ('RightHand', 'LeftHand', 'RightForeArm', 'LeftForeArm', 'RightArm', 'LeftArm', 'Spine2', 'Head', 'Hips'):
+        a = [np.degrees(np.arccos(np.clip((np.trace(x[b][:3, :3].T @ y[b][:3, :3]) - 1) / 2, -1, 1))) * (1 / 60) / dt for x, y in zip(F, F[1:])]; out[b] = (round(max(a), 1), round((int(np.argmax(a)) + 1) * dt, 3))
+    return out
+
+
+class Depth:
+    """武器表面的點陷進身體多深（公尺）。身體＝蒙皮網格加頭髮，兩手與手腕不算（握柄本來就貼著）"""
+    def __init__(self, A):
+        from scipy.spatial import cKDTree
+        self.tree = cKDTree; self.A = A; m = A.model; self.rigid = {}
+        for p, c, t, par, loc, name in m.rigid:
+            if par.startswith('trial-'): v = p @ loc[:3, :3].T + loc[:3, 3]; self.rigid[par] = v[(v[:, 2] > .1) | (v[:, 2] < -.2 if 'sword' in par else v[:, 2] > 9)][::3]
+        self.keep = []
+        for p, c, t, si, sw, B, inv in m.skin: names = np.array(B)[si[np.arange(len(si)), sw.argmax(1)]]; self.keep.append(np.array([not (n.endswith('Hand') or 'Hand' in n) for n in names])); self.part = names
+    def __call__(self, W):
+        A = self.A; W = {k: v for k, v in W.items() if not k.startswith('_')}; m = A.model; P, NN, L = [], [], []
+        for (p, c, t, si, sw, B, inv), keep in zip(m.skin, self.keep):
+            M = np.array([ras.unit(W[b]) @ i for b, i in zip(B, inv)]); q = np.einsum('vkij,vj->vki', M[si][:, :, :3, :3], p) + M[si][:, :, :3, 3]; q = (q * sw[..., None]).sum(1) / np.maximum(1e-6, sw.sum(1))[:, None]; P.append((q, t, keep, self.part))
+        for p, c, t, par, loc, name in m.rigid:
+            if not par.startswith('trial-'): w = ras.unit(W[ras.N(par)]) @ loc; P.append((p @ w[:3, :3].T + w[:3, 3], t, np.ones(len(p), bool), np.array(['Head'] * len(p))))
+        out = {}
+        for q, t, keep, part in P:
+            n = np.zeros_like(q); fn = np.cross(q[t[:, 1]] - q[t[:, 0]], q[t[:, 2]] - q[t[:, 0]]); [np.add.at(n, t[:, j], fn) for j in range(3)]; n /= np.maximum(1e-12, np.linalg.norm(n, axis=1))[:, None]; tree = self.tree(q[keep]); nk = n[keep]; pk = part[keep]; qk = q[keep]
+            for g, v in self.rigid.items():
+                M = A.gear(W)[g]; x = v @ M[:3, :3].T + M[:3, 3]; d, i = tree.query(x, distance_upper_bound=.06); ok = np.isfinite(d); s = ((x[ok] - qk[i[ok]]) * nk[i[ok]]).sum(1)
+                bad = s < -.004
+                if bad.any(): j = np.argmin(s); out[g] = max(out.get(g, (0, '')), (float(-s[j]), str(pk[i[ok][j]])))
+        return out
+
+
+def facing(A):
+    """站姿時臉朝哪：（往左幾度、往上幾度、側傾）"""
+    y, x, z = Rotation.from_matrix(A.W0['Head'][:3, :3]).as_euler('YXZ', degrees=True); return np.array((y, -x, z))

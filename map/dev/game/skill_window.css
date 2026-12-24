@@ -149,6 +149,9 @@ body[data-ui] #skWin.v20 { background:linear-gradient(125deg,#13243af2,#0d1522f5
 @media (max-height:800px) { #skWin.v20 .cols.few { --n:66px } #skWin.v20 { --n:54px } #skWin.v20 .sb { padding-top:6px } #skWin.v20 .shelf { padding-block:5px 8px } #skWin.v20 .tb button { padding:7px 0 } #skWin.v20 .desc { font-size:14.5px; line-height:1.5 }
   #skWin.v20 .card { gap:7px; padding:10px 18px 10px } #skWin.v20 .card .top { --n:64px } #skWin.v20 .card .top .fr.rare { margin:8px } #skWin.v20 .card h3 { font-size:22px }
   #skWin.v20 .nums { padding:6px 0 } #skWin.v20 .nums dd b { font-size:22px } #skWin.v20 .nums :is(.dmg,.heal) dd b { font-size:26px } #skWin.v20 .conds { gap:3px } #skWin.v20 .lad li { padding:4px } #skWin.v20 .go { padding:7px } #skWin.v20 .act { gap:4px } #skWin.v20 .put { padding:5px } }
+/* 720 高：真快捷列比假設高，再收一點，兩層架子與技能卷都不必捲動 */
+@media (max-height:740px) { #skWin.v20 .shelf { padding-block:3px 4px } #skWin.v20 .cols:not(.one) { padding-top:4px } #skWin.v20 .col { gap:4px } #skWin.v20 .path { row-gap:4px } #skWin.v20 .nd { padding:4px 0 0 } #skWin.v20 .nd strong { margin-top:7px } #skWin.v20 .nd.rare strong { margin-top:15px }
+  #skWin.v20 .basic .one .nd::before { top:calc(4px + var(--n) / 2) } #skWin.v20 .card { gap:5px; padding-block:6px 8px } #skWin.v20 .card .top { --n:56px } #skWin.v20 .desc { line-height:1.42 } #skWin.v20 .nums { padding:4px 0 } }
 @media (max-width:1100px) { #skWin.v20 .main { grid-template-columns:minmax(0,1fr) 316px } #skWin.v20 .nd { width:calc(var(--n) + 32px) } #skWin.v20 .shelf { padding-inline:12px } }
 @media (prefers-reduced-motion:reduce) { #skWin.v20 * { animation:none !important; transition:none !important } }
 /* 快捷列與拖曳中的圖示：新圖集 */
