@@ -263,7 +263,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     shaftU.now.value = 0; shafts.m.geometry.instanceCount = SH
     for (let i = 0; i < SH; i++) { const f = (i + 0.35 + 0.3 * rand()) / SH, d = 0.25 + f * (L - 0.6), [X, Z] = spot(d + start, bendAt(d, seed)); shafts.A.at.setXYZW(i, X, height(X, Z) - 0.03, Z, 0.86 * (1 - 0.35 * f)); shafts.A.look.setXYZW(i, (1.35 + 0.9 * rand()) * (1 - 0.3 * f), rand(), 0.004 + d * 0.030, 0) }
     shafts.A.at.needsUpdate = shafts.A.look.needsUpdate = true
-    { const [X, Z] = spot(1.35, 0); star.t = 0; star.life = 0.13; star.u.power.value = 1; star.u.mid.value.set(X, height(X, Z) + 0.12, Z); star.u.hot.value.setHex(0xfffbe8); star.u.body.value.setHex(0xffb43c); star.u.slant.value = 0.16; star.grow = 1.25 }
+    { const [X, Z] = spot(1.78, 0); star.t = 0; star.life = 0.13; star.u.power.value = 1; star.u.mid.value.set(X, height(X, Z) + 0.12, Z); star.u.hot.value.setHex(0xfffbe8); star.u.body.value.setHex(0xffb43c); star.u.slant.value = 0.16; star.grow = 1.25 }
     // 岩板：左右交錯，越遠越小、越晚；往外翻，像地殼被劈開
     stones.length = 0; needRocks()
     const slabs = low ? 10 : 22

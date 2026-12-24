@@ -183,16 +183,27 @@ def settle_arms(A, Ws, goals, Q, sigma=.9, keep=.10):
     return out
 
 
-def calm_elbows(A, Ws, goals, Q, sigma=1.8, passes=3, pull=5., keep=.03):
-    """手握的位置照舊，手肘沿一條平順的線走：逐格求解時手肘會在兩三個差不多好的位置之間跳，單格一抖就看得出來"""
+def calm_elbows(A, Ws, goals, Q, sigma=1.8, passes=3, pull=5., keep=.03, slow=None, cap=None, firm=None):
+    """手握的位置照舊，手肘沿一條平順的線走：逐格求解時手肘會在兩三個差不多好的位置之間跳，單格一抖就看得出來。
+    slow＝[每格 0～1]：值越大那幾格抹得越寬，把手肘的瞬間高速分攤到前後格。
+    cap＝{左右: 肘尖每格最多走手臂長的幾成}：原生量到的上限，超過的位移推給前後格。firm＝[每格 0～1]：越大越聽手肘這條線的"""
     lim = {**FREE, 'φ': (-181, 181), 'a': (-181, 181), 'r': (-181, 181), 'p': (-108, 108)}
     for _ in range(passes):
         F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; way = {}
-        for s in 'LR': n = E.SIDE[s][0]; way[s] = gaussian_filter1d(np.array([w['Spine2'][:3, :3].T @ (w[n + 'ForeArm'][:3, 3] - w['Spine2'][:3, 3]) for w in F]), sigma, axis=0, mode='nearest')
+        for s in 'LR':
+            n = E.SIDE[s][0]; way[s] = gaussian_filter1d(np.array([w['Spine2'][:3, :3].T @ (w[n + 'ForeArm'][:3, 3] - w['Spine2'][:3, 3]) for w in F]), sigma, axis=0, mode='nearest')
+            if slow is not None: k = np.array(slow)[:, None]; way[s] = way[s] * (1 - k) + gaussian_filter1d(way[s], 2.6, axis=0, mode='nearest') * k
+            if cap:
+                root = np.array([w['Spine2'][:3, :3].T @ (w[n + 'Arm'][:3, 3] - w['Spine2'][:3, 3]) for w in F]); top = cap[s] * (np.linalg.norm(F[0][n + 'ForeArm'][:3, 3] - F[0][n + 'Arm'][:3, 3]) + np.linalg.norm(F[0][n + 'Hand'][:3, 3] - F[0][n + 'ForeArm'][:3, 3])); p = way[s] - root
+                for _ in range(300):
+                    d = np.diff(p, axis=0); v = np.linalg.norm(d, axis=1); over_ = np.maximum(0, v - top) / np.maximum(v, 1e-9)
+                    if over_.max() < 1e-3: break
+                    m = d * over_[:, None] * .5; p[:-1] += m; p[1:] -= m
+                way[s] = p + root
         out = []
         for i, (W, q) in enumerate(zip(Ws, Q)):
             at = {s: W['Spine2'][:3, 3] + W['Spine2'][:3, :3] @ way[s][i] for s in 'LR'}; g = goals[i]
-            out.append(E.solve(W, A.sex, q, 'LR', lambda H: np.concatenate((g(H), *[(H[s + 'e'] - at[s]) * pull for s in 'LR'])), keep=keep, limit=lim, rounds=14)[0])
+            out.append(E.solve(W, A.sex, q, 'LR', lambda H: np.concatenate((g(H), *[(H[s + 'e'] - at[s]) * (pull if firm is None else pull + 12 * firm[i]) for s in 'LR'])), keep=keep, limit=lim, rounds=14)[0])
         Q = out
     return Q
 
