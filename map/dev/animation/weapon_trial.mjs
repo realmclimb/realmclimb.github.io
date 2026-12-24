@@ -680,7 +680,8 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
         const k = next
         if (shaped(local, root, who, k)) {
           rough = !grips.get(local)?.has(k)
-          if (k === 'gs' && !rough) root.getObjectByName('mixamorigHead') && hairClearance(T, root.getObjectByName('mixamorigHead')).bind()
+          const head = k === 'gs' && root.getObjectByName('mixamorigHead')
+          if (head?.isBone) hairClearance(T, head).bind() // 頭髮避讓的著色器也先編好
           next = ''
         }
       }
