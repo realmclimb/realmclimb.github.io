@@ -45,8 +45,8 @@ void main(){
   // 拉絲：橫向很密、順著刀很長，一根根長短不同
   float k=x*9.+seed*3.,row=floor(k),len=hash(vec2(row,seed)),silk=.55*noise(vec2(x*26.+seed,s*3.-age*5.))+.45*noise(vec2(x*61.,s*7.-age*9.+seed));
   float burn=fbm(vec2(s*8.+seed,x*2.4+age*3.)),gone=smoothstep(fade*1.3-.28,fade*1.3,burn*.55+.45*(1.-d));
-  float core=exp(-pow(d*mix(7.5,17.,fade),2.)),inner=exp(-pow(d*3.1,2.)),fringe=(1.-smoothstep(.22+.55*len*silk*2.*(1.-.45*fade),.42+.60*len*silk*2.,d))*(.25+.95*silk);
-  vec3 c=mix(deep,body,smoothstep(.10,.75,fringe+.4*inner));c=mix(c,hot,clamp(core*1.35+inner*.42*(1.-fade),0.,1.));
+  float core=exp(-pow(d*mix(10.5,19.,fade),2.)),inner=exp(-pow(d*3.1,2.)),fringe=(1.-smoothstep(.22+.55*len*silk*2.*(1.-.45*fade),.42+.60*len*silk*2.,d))*(.25+.95*silk);
+  vec3 c=mix(deep,body,smoothstep(.10,.75,fringe+.4*inner));c=mix(c,hot,clamp(core*1.3+inner*.26*(1.-fade),0.,1.));
   float a=head*tip*gone*clamp(core*1.2+inner*.72+fringe*.80,0.,1.)*(1.-smoothstep(.82,1.,fade));
   gl_FragColor=vec4(c*a*(1.+.35*core),a*.90);
 }`
@@ -134,8 +134,8 @@ void main(){
 const SPARK_V = `
 attribute vec4 at,vel;attribute vec3 col;varying vec2 v;varying vec3 c;varying float a;
 void main(){v=position.xy*2.;c=col;a=vel.w;vec4 p=viewMatrix*vec4(at.xyz,1.);vec2 d=(viewMatrix*vec4(vel.xyz,0.)).xy;float l=length(d);d=l>.001?d/l:vec2(0,1);
-  p.xy+=d*position.y*at.w*(1.+min(7.,l*.75))+vec2(-d.y,d.x)*position.x*at.w;gl_Position=projectionMatrix*p;}`
-const SPARK_F = 'varying vec2 v;varying vec3 c;varying float a;void main(){float d=abs(v.x)+abs(v.y);if(d>1.)discard;float k=1.-d;gl_FragColor=vec4(mix(c,vec3(1.,.95,.86),smoothstep(.62,1.,k)*.9)*a*smoothstep(0.,.30,k)*1.25,a*smoothstep(0.,.5,k)*.8);}'
+  p.xy+=d*position.y*at.w*(1.+min(7.,l*.75))+vec2(-d.y,d.x)*position.x*at.w*1.5;gl_Position=projectionMatrix*p;}`
+const SPARK_F = 'varying vec2 v;varying vec3 c;varying float a;void main(){float y=abs(v.y),w=.55*pow(max(0.,1.-y),.8)+.02,x=v.x/w,g=exp(-x*x*3.2)*smoothstep(1.,.55,y)*a,h=exp(-x*x*14.)*smoothstep(.9,.1,y);gl_FragColor=vec4(mix(c,vec3(1.,.96,.88),h*.85)*g*1.15,g*.85);}'
 
 export const LOOK = {
   gsCrag: { hot: 0xf7fcff, body: 0x9cc7f2, deep: 0x2d5f9e, len: 5 },
@@ -174,7 +174,8 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     for (let i = 0; i < n - 1; i++) for (let j = 0; j < SUB + (i === n - 2 ? 1 : 0); j++) {
       const f = j / SUB, A = R[Math.max(0, i - 1)], B = R[i], D = R[i + 1], E = R[Math.min(n - 1, i + 2)]
       cr(p1, A.a, B.a, D.a, E.a, f); cr(p2, A.b, B.b, D.b, E.b, f); q.pos.setXYZ(k, p1.x, p1.y, p1.z); q.pos.setXYZ(k + 1, p2.x, p2.y, p2.z)
-      const t = clamp((B.t + (D.t - B.t) * f) / q.life); q.uv.setXY(k, 0, t); q.uv.setXY(k + 1, 1, t); k += 2
+      const t = Math.max(clamp((B.t + (D.t - B.t) * f) / q.life), Math.pow((i + f) / (n - 1), 1.6)); // 最舊的一端一定淡完，起點不留直邊
+      q.uv.setXY(k, 0, t); q.uv.setXY(k + 1, 1, t); k += 2
     }
     q.pos.needsUpdate = q.uv.needsUpdate = true; q.m.geometry.setDrawRange(0, Math.max(0, (k / 2 - 1) * 6))
   }
@@ -336,6 +337,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     // 被打斷：還沒揮出去的刀光收掉；已經裂開的地、飛出去的石頭照樣播完
     interrupt() { cast = null; for (const q of trails) q.on = false },
     reset() { cast = null; busy = 0; late.length = stones.length = puffs.list.length = sparks.list.length = 0; for (const q of trails) { q.on = false; q.rows.length = 0; q.m.visible = false } for (const q of slashes) q.t = 9; star.t = crack.t = 99; group.visible = false },
+    warm: needRocks, // 拿起武器就先載石塊，第一次施放才不會缺
     get live() { return group.visible },
     dispose() { scene.remove(group); for (const d of dead) d.dispose(); for (const m of rockMesh || []) m.dispose() },
   }

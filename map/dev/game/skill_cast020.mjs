@@ -41,7 +41,7 @@ export function createCaster(host, data) {
   const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, low: host.low, camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
-  let serial = 0, live = null, gear = [], owner = null, gdt = 0
+  let warm = false, serial = 0, live = null, gear = [], owner = null, gdt = 0
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
     shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (CB.cast) CB.cast.t = live.t; host.hit(m, h.x * R.UNIT * R.tierK(h.tier), R.NEW[h.id], h) }, move() {}, place: () => false,
@@ -80,6 +80,7 @@ export function createCaster(host, data) {
   const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
   function late() {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { R.interrupt(live); fx.interrupt(); live = null }
+    if (!warm && host.hand() === 'gs') { warm = true; fx.warm() }
     if (!fx.live) return
     const G = live && READY[live.id]
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })

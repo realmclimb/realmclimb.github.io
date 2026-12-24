@@ -113,7 +113,7 @@ export function createSkillWindow(root, host) {
     const l = document.createElement('link')
     l.id = 'skw20css'
     l.rel = 'stylesheet'
-    l.href = new URL(assetPath('./skill_window.css?v=5a7aafbbf5'), import.meta.url).href
+    l.href = new URL(assetPath('./skill_window.css?v=cfb912af53'), import.meta.url).href
     document.head.append(l)
   }
   root.classList.add('v20')
