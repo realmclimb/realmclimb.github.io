@@ -1,4 +1,4 @@
-// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [land|water]
+// flock /tmp/rc_browser.lock node dev/test/capy/render.cjs 輸出目錄 [land|water|combat]
 // 只讀本地四個模型；逐格手動步進，截取與繪製在同一輪完成。
 const { chromium } = require('playwright'),
   fs = require('node:fs'),
@@ -77,7 +77,7 @@ async function main() {
         guard,
         frameIndex = 0
       const { stretchGuard } = await import('/dev/test/capy/stretch.mjs')
-      const { capyMotion, capySurface } = await import('/dev/game/capy_motion.mjs')
+      const { capyMotion, capySurface, capyMoves } = await import('/dev/game/capy_motion.mjs')
       const reeds = new T.Group()
       scene.add(reeds)
       for (let i = 0; i < 100; i++) {
@@ -139,6 +139,32 @@ async function main() {
         ctx = canvas.getContext('2d')
       const bank = (x, z) => -1.22 * Math.sin(Math.PI * Math.min(1, Math.max(0, z / 9.6))) ** 2
       let channel = false
+      const warnings = {}
+      if (film === 'combat') {
+        const page = await (await fetch('/index.html')).text()
+        const source = page.slice(page.indexOf('function warningMesh('), page.indexOf('function makeTel2('))
+        const { warningMesh, fitWarning } = Function(
+          'scene',
+          'walkNear',
+          'walkTop',
+          'waterAt',
+          'tide',
+          'mobReach',
+          source + ';return {warningMesh,fitWarning}',
+        )(
+          scene,
+          () => {},
+          () => 0,
+          () => -1e9,
+          0,
+          (x, y, h, d) => d,
+        )
+        for (const [key, M] of Object.entries(capyMoves)) {
+          const cb = { body: 0.85, t: 0, wind: M.wind, capW: 0.35 }
+          const T = (warnings[key] = warningMesh(cb, M))
+          fitWarning({ sp: 'capy', X: 600, Y: 550, head: Math.PI, y: 0, cb }, T, M)
+        }
+      }
       window.draw = ({
         t,
         dt = 1 / 60,
@@ -174,6 +200,13 @@ async function main() {
           guard.sample(frameIndex++)
           if (guard.max > 1.6) throw Error('錄影拉伸超標 ' + guard.max + ' ' + guard.where)
           window.stretch = guard.max
+        }
+        for (const [key, tel] of Object.entries(warnings)) {
+          const M = capyMoves[key]
+          tel.visible = action === key && t < M.wind + M.strike
+          const u = tel.material.uniforms
+          u.uF.value = Math.min(1, t / M.wind)
+          u.uA.value = Number(t >= M.wind)
         }
         if (!render) return
         const y = capy.position.y,
@@ -217,13 +250,38 @@ async function main() {
         ctx.fillText(label, 20, 29)
         return canvas.toDataURL('image/jpeg', 0.94).split(',')[1]
       }
-    }, !!process.argv[3])
+    }, process.argv[3])
     const frame = async (data) => {
       const s = await p.evaluate((o) => draw(o), data)
       if (errors.length) throw Error(errors.join('\n').slice(0, 1400))
       if (s) return Buffer.from(s, 'base64')
     }
     const save = async (name, data) => fs.writeFileSync(path.join(dir, name + '.jpg'), await frame(data))
+    if (process.argv[3] === 'combat') {
+      const moves = await p.evaluate(async () => (await import('/dev/game/capy_motion.mjs')).capyMoves)
+      for (const [id, M] of Object.entries(moves)) {
+        const charge = !!M.dash
+        for (let i = 0; i <= Math.round(30 * (M.wind + M.strike + M.recover)); i++) {
+          const t = i / 30,
+            z = (M.dash || 0) * Math.max(0, Math.min(1, (t - M.wind) / M.strike))
+          const phase = t < M.wind ? '預備' : t < M.wind + M.strike ? '出招' : '收招'
+          await save('attack' + (charge ? 0 : 1) + String(i).padStart(3, '0'), {
+            dt: i ? 1 / 30 : 0.16,
+            t,
+            z,
+            action: id,
+            d: charge ? 7.9 : 4.45,
+            w: 864,
+            az: 1.42,
+            el: 0.49,
+            target: (charge ? 2.36 : 0.54) - z,
+            label: '潮背水豚   ／   ' + M.name + '    ' + phase + '    ' + t.toFixed(2) + ' s',
+          })
+        }
+      }
+      console.log('錄影最大拉伸', await p.evaluate(() => window.stretch))
+      return
+    }
     if (process.argv[3] === 'water') {
       for (const [i, [action, label, frames]] of [
         ['shore', '入水・游泳・上岸', 181],

@@ -1,3 +1,35 @@
+// 僅定義動作、範圍與時間。地圖等級、數量、數值與啟戰條件由物種設定提供。
+export const capyMoves = {
+  capy_charge: {
+    name: '衝撞',
+    clip: 'capy_charge',
+    shape: 'line',
+    dash: 4.4,
+    w: 1.16,
+    wind: 0.9,
+    strike: 0.8,
+    recover: 1.1,
+    wrec: 0,
+    min: 2.25,
+    max: 5.5,
+    heavy: true,
+    track: 0,
+  },
+  capy_bite: {
+    name: '近身頂咬',
+    clip: 'capy_bite',
+    shape: 'cone',
+    mouth: 0.72,
+    r: 1.48,
+    arc: 0.94,
+    wind: 0.5,
+    strike: 0.2,
+    at: 0.1,
+    recover: 0.7,
+    min: 0,
+    max: 2.25,
+  },
+}
 import { ease } from '../animation/timing.mjs'
 // 只取原片的頸部、頭和耳朵，軀幹與腳另解。
 function upperBody(T, g, idle) {
@@ -287,6 +319,21 @@ export function capyMotion(T, g, clips) {
       head.rotateY(-0.43 * reaction + 0.2 * fall)
       head.rotateX(0.12 * reaction + 0.28 * fall)
     }
+    const attack = capyMoves[action]
+    if (attack) {
+      const charge = action === 'capy_charge',
+        t = elapsed - attack.wind
+      const load = ease(elapsed / attack.wind) * (1 - ease(t / (charge ? 0.15 : 0.1)))
+      const thrust =
+        ease(t / (charge ? 0.14 : 0.1)) * (1 - ease((t - attack.strike) / (charge ? 0.26 : 0.18)))
+      const spent =
+        ease((t - attack.strike) / 0.2) * (1 - ease((t - attack.strike - 0.24) / (attack.recover - 0.24)))
+      root.position.y -= (size / k) * ((charge ? 0.067 : 0.043) * load + 0.033 * spent)
+      root.position.z += (size / k) * ((charge ? -0.065 : -0.05) * load + (charge ? 0 : 0.048) * thrust)
+      back.rotation.x += (charge ? 0.11 : 0.065) * load + 0.087 * spent
+      neck.rotateX((charge ? 0.27 : -0.27) * load + (charge ? 0.16 : 0.31) * thrust + 0.24 * spent)
+      head.rotateX((charge ? 0.13 : -0.14) * load + (charge ? -0.13 : -0.32) * thrust + 0.12 * spent)
+    }
     const stroke = (dead ? Math.min(elapsed, 0.77) : time) * 8
     if (swim) {
       neck.rotateX(-0.24 * swim)
@@ -394,7 +441,19 @@ export function capyMotion(T, g, clips) {
     if (dead) topple(points, elapsed)
     return cycle
   }
-  return { update, size }
+  function drive(dt, floor, graze, water, c) {
+    let action = '',
+      elapsed = c?.t || 0
+    const move = capyMoves[c?.mv]
+    if (move && ['wind', 'strike', 'recover'].includes(c.st)) {
+      action = c.mv
+      if (c.st !== 'wind') elapsed += move.wind
+      if (c.st === 'recover') elapsed += move.strike
+    } else if (c?.st === 'stag') action = c.anim
+    else if (c?.st === 'dead') action = 'dead'
+    update(dt, floor, graze && !action, water, action, elapsed, c?.sourceYaw)
+  }
+  return { update, drive, size }
 }
 
 // 用靜姿座標重配，UV 島兩岸與不同法線的重複點取得相同權重。

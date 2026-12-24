@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { T, scene, clips, g } from './fixture.mjs'
 import { probe } from '../mob/stage.mjs'
-import { capyMotion } from '../../game/capy_motion.mjs'
+import { capyMotion, capyMoves } from '../../game/capy_motion.mjs'
 import { stretchGuard } from './stretch.mjs'
 
 function check(action, hz, grade = 0) {
@@ -22,6 +22,7 @@ function check(action, hz, grade = 0) {
     if (v.x > 0.17 && v.y > 0.25 && v.z < 0.15) body.push(i)
     if (v.z > 0.45 && v.y < 0.48) jaw.push(i)
   }
+  const move = capyMoves[action]
   const shore = action === 'shore',
     floor = (x, z) =>
       shore && grade ? -1.22 * Math.sin(Math.PI * Math.min(1, Math.max(0, z / 9.6))) ** 2 : grade * z
@@ -38,9 +39,13 @@ function check(action, hz, grade = 0) {
     headY,
     headStep = 0
   const head = model.getObjectByName('head')
-  for (let i = 0; i <= hz * (shore ? 6 : 2); i++) {
+  for (let i = 0; i <= hz * (shore ? 6 : move ? 3 : 2); i++) {
     const t = i / hz,
-      z = shore ? t * (grade ? 1.6 : 0.85) : 0
+      z = shore
+        ? t * (grade ? 1.6 : 0.85)
+        : move?.dash
+          ? move.dash * Math.max(0, Math.min(1, (t - move.wind) / move.strike))
+          : 0
     group.position.set(0, floor(0, z), z)
     const water = shore ? (grade ? 0 : 1.22 * Math.sin((Math.PI * t) / 6) ** 2) : -Infinity
     rig.update(1 / hz, floor, false, water, action, t)
@@ -100,6 +105,7 @@ function check(action, hz, grade = 0) {
   if (shore) assert(headStep < 3 / hz && lift > 0.6 && peak < 1.5 / hz && Math.abs(prior) < 0.001)
 }
 for (const hz of [30, 60]) {
+  for (const name of Object.keys(capyMoves)) check(name, hz)
   for (const action of ['light', 'heavy', 'dead']) check(action, hz)
   check('dead', hz, 0.1)
   check('dead', hz, -0.1)
