@@ -700,6 +700,7 @@ body[data-ui] #rcPanel .say { padding: 12px 20px 2px !important; color: var(--ui
 body[data-ui] #rcQuest .rcq-modal:not(.rcq-book) {
   width: min(540px, 92vw) !important; margin: auto auto 112px !important;   /* 12-17 製作人：縮小後又蓋到技能列 → 底邊抬到技能列（約 92 px＋經驗條）上方 */
 }
+body.bort-shot[data-ui] #rcQuest .rcq-modal:not(.rcq-book) { inset: auto 0 0 !important; margin: 0 auto 8px !important }
 body.rc-touch[data-ui] #rcQuest .rcq-modal:not(.rcq-book) { margin: auto auto 22px !important }
 body[data-ui] #rcQuest .rcq-modal:not(.rcq-book) article { padding: 0 !important }
 body[data-ui] #rcQuest .rcq-modal:not(.rcq-book) header { padding: 9px 16px !important }
