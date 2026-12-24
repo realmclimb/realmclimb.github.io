@@ -106,8 +106,9 @@ export function wolfContact(T, m, skin, model, head, jaw, chest) {
   }
   function apply() {
     // 接觸位移後再查地形，只補穿地，不消除原動畫的騰空。
+    // 活著的由守門層逐腳收，這裡再墊會讓整隻一頓一頓；倒地時守門層已放手，才由這裡墊
     let lift = 0
-    for (let i = 0; i < points.length; i += 3) {
+    if (m.cb.st === 'dead') for (let i = 0; i < points.length; i += 3) {
       if (points[i + 1] > m.y + 0.65) continue
       lift = Math.max(lift, floor(points[i] + a.x, points[i + 2] + a.z) - points[i + 1] + 0.005)
     }

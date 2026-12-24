@@ -1715,7 +1715,8 @@ function locoAnim(m){
  let n
  const al=c.alert||'D_cattle_alert'
  if(gait3(c)){
-  if(v<.15)n=c.guard&&m.acts[al]?al:c.idle
+  // 起步、停步的門檻錯開：剛動一下又停的，兩個動作來回切會讓頭一格甩五十度
+  if(v<(c.anim===c.idle||c.anim===al?.25:.12))n=c.guard&&m.acts[al]?al:c.idle
   else n=v<1.45?c.walk:v<(run?3.5:4)?c.trot:c.run
  }else n=v<.35?c.idle:(run?v>2.9:v>3.5)?c.run:c.trot
  if(n!==c.anim)mobAnim(m,n,n===c.idle?.3:.22,false,1,n===c.idle?0:gaitAt(m,n));
