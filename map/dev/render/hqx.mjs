@@ -172,7 +172,7 @@ export function nearAssets(T, asset, gate, bounded, anisotropy) {
 
 // 首批基礎模型已排定就取檔。最多兩款同時串流，快速切檔時丟棄尚未發出的工作，
 // 已發出的工作可以完成並留在該級快取，但只有當前檔可換入場景。
-export function createNear(T, load, track, changed, fallback) {
+export function createNear(T, load, track, changed, fallback, closeLandmark) {
   const sources = new Map(),
     attached = new WeakSet()
   let selected = null,
@@ -300,7 +300,10 @@ export function createNear(T, load, track, changed, fallback) {
         sources.set(name, s)
       }
       const m = mesh.material
-      if (!s.materials.has(m)) s.materials.set(m, { map: m.map, normalMap: m.normalMap, side: m.side })
+      if (!s.materials.has(m)) {
+        if (name.startsWith('A')) closeLandmark?.(m)
+        s.materials.set(m, { map: m.map, normalMap: m.normalMap, side: m.side })
+      }
       s.slots.push({ mesh, original: mesh.geometry, material: s.materials.get(m), lod, wrap: {} })
       if (s.current) swap(s)
       // 先收齊同一輪的 attach，避免樹木在草叢登記前就占滿兩個名額。

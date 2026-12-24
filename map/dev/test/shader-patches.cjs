@@ -307,6 +307,9 @@ function collect(key, path, raw) {
           if (key === 'weapon_trial' && n.id.name === 'strandGuard') out.vars.strandGuard = code(n.init)
           if (key === 'cloak_wear' && ['z', 'point', 'arm', 'patch'].includes(n.id.name))
             out.vars[n.id.name] = code(n.init)
+          if (key === 'page' && n.id.name === 'shader' && /^(waterBase|waterMat.fragmentShader)$/.test(code(n.init))) out.lilySource = code(n.init)
+          if (key === 'page' && n.id.name === 'noise' && code(n.init).includes('vec3 noised(')) out.padNoise = code(n.init)
+          if (key === 'page' && n.id.name === 'closePaintGLSL') out.vars.closePaintGLSL = code(n.init)
           if (key === 'page' && n.id.name === 'QUAL') out.quality = code(n.init)
           if (
             key === 'look' &&
@@ -483,6 +486,7 @@ function check({ files: f, sites }) {
   const noop = () => {}
   const common = {
     T,
+    closePaintGLSL: f.page.vars.closePaintGLSL ? expr(f.page.vars.closePaintGLSL) : undefined,
     renderer,
     TX: {},
     GT: {},
@@ -511,6 +515,8 @@ function check({ files: f, sites }) {
   }
   const hook = (k, i = 0, env = {}) => expr(f[k].hooks[i], { ...common, ...env })
   // 花叢回呼獨立抽出，保留舊版其餘回呼的次序。
+  const landmarkIndex = f.page.hooks.findIndex(src => src.includes('brushWeight=paintScale'))
+  const landmark = landmarkIndex < 0 ? null : f.page.hooks.splice(landmarkIndex, 1)[0]
   const plazaIndex = f.page.hooks.findIndex(src => src.includes('pBand:plazaRange'))
   const plaza = plazaIndex < 0 ? null : f.page.hooks.splice(plazaIndex, 1)[0]
   const flowerIndex = f.page.hooks.findIndex(src => src.includes('lavBand'))
@@ -691,12 +697,18 @@ function check({ files: f, sites }) {
     test('燈罩', phong(), [page(9)])
     test('燈塔', phong(), [page(10)], instance)
     // 舊版頁面沒有四種近景貼補，仍可指定舊提交做回歸比對。
+    if (landmark) {
+      const map = texture.clone()
+      map.name = 'A08_c.jpg'
+      const m = new T.MeshPhongMaterial({ map, normalMap: texture })
+      test('近景筆觸', m, [expr(landmark, { ...common, active: () => true })])
+    }
     const detail = f.page.hooks[11].includes('houseGain')
     if (detail) {
       const gain = { value: 1 }, paint = texture, cut = texture
-      test('藥草屋', standard(), [page(11, { gain, paint, cut, gates: null })], instance)
+      test('藥草屋', standard(), [page(11, { gain, paint, cut, name: 'A18', gates: null })], instance)
       if (stall) {
-        const apply = page(11, { gain, paint, cut, gates: [{}, {}] })
+        const apply = page(11, { gain, paint, cut, name: 'A18', gates: [{}, {}] })
         for (const instanced of [false, true])
           test(instanced ? '市集批次' : '市集單攤', standard(), [expr(stall, { apply })], { instance: instanced })
       }
@@ -720,8 +732,14 @@ function check({ files: f, sites }) {
     test('橋', bridge, [page(detail ? 17 : 13, { mats: { stone: { onBeforeCompile: page(3) } } })])
     test('角色', standard(), [page(detail ? 18 : 14)])
     const water = custom(f.page.shaders[2], {}, { tW: {} })
+    const waterBase = water.fragmentShader
     if (quality[tier].plus)
       water.fragmentShader = expr(f.page.mirror, { ...river, waterBase: water.fragmentShader })
+    if (f.lily) {
+      const shader = expr(f.page.lilySource, {waterBase,waterMat:water})
+      const noise = expr(f.page.padNoise, {shader})
+      test('貝洛池浮葉', new T.MeshLambertMaterial({vertexColors:true}), [hook('lily',0,{noise,time:{value:0}})], instance)
+    }
     test('水面', water, [wx(1)])
     const sky = custom(f.page.shaders[0], {}, { sd: {} }, false)
     for (const { line, arg } of f.daynight.sky)

@@ -123,3 +123,27 @@ test('只接管壓縮近模，保留獨立 hqx 原圖、營火及其他道具',(
  for(const key of ['08','09','21A','21B','21C','30','31','36','38L','38S'])
   assert.ok(!names.test('A'+key+'n'))
 })
+
+test('放大取樣依 UV 導數啟用，主牆、攤位和巡守站各用實際法線尺寸',()=>{
+ const {add}=setup()
+ for(const [name,width] of [['A13n',2048],['A24an',1024],['A18',1024]]){
+  const {sh}=add(0,name)
+  assert.ok(sh.fragmentShader.includes('brushInk(housePaint,vUv,paintScale(vUv,2048.))'))
+  assert.ok(sh.fragmentShader.includes('normalSize='+width+'.;'))
+  assert.match(sh.fragmentShader,/fwidth\(uv\)/)
+ }
+})
+test('鐘樓等 hqx 原圖換回一般材質時不帶近景取樣',()=>{
+ const hook=Function(src+';return closeLandmark')()
+ const m={map:{name:'A08n_c.jpg'},onBeforeCompile(){},customProgramCacheKey(){return 'base'}}
+ hook(m)
+ function compile(){
+  const sh={fragmentShader:'#include <map_fragment>\n#include <normal_fragment_maps>'}
+  m.onBeforeCompile(sh)
+  return sh.fragmentShader
+ }
+ assert.match(compile(),/brushInk\(map/)
+ m.map={name:'A08n_0.jpg',isCompressedTexture:true}
+ assert.doesNotMatch(compile(),/brushInk/)
+ assert.equal(m.customProgramCacheKey(),'base')
+})
