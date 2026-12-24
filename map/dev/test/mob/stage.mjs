@@ -84,7 +84,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     cut(page, 'let mobFloor;', 'async function wolfModInit('),
     cut(page, 'function wolfRigMake(', '// 主線 01～04 目標'),
     cut(page, 'function restLook(', '// ===================== Meshy 模型'),
-    line(fight, 'const AI={'), cut(fight, 'const WHIFF=', '// ---------- 小工具'), line(fight, 'const ang='),
+    line(fight, 'const AI={'), cut(fight, 'const WHIFF=', '// ---------- 小工具'), line(fight, 'const ang='), line(fight, 'function shortMove('),
     cut(fight, 'let PACK=null', '// 用挑選時的等待秒數'), line(fight, 'const _hp='),
     cut(fight, 'function packReady(', '// 直線追擊與出招共用'),
     cut(fight, '// 共用 chase 網路狀態', 'function mobHits('),
