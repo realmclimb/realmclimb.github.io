@@ -13,6 +13,7 @@ export function surface(p, stage, ground) {
       const k = hair ? 'Head' : m.skeleton.bones[skinIndex.getX(i)].name.replace(/^mixamorig:?/, '')
       let name
       if (k === 'Head') name = 'head'
+      else if (k.includes('Hand')) name = k.startsWith('Left') ? 'lh' : 'rh'
       else if (k.startsWith('RightToe')) name = 'toe'
       else if (/Foot|Toe/.test(k)) name = k.startsWith('Left') ? 'lf' : 'rf'
       else if (/Leg/.test(k) && Math.abs(position.getY(i) - p.rest.RightLeg.p.y) < 0.043) name = k.startsWith('Left') ? 'lk' : 'rk'
@@ -26,7 +27,7 @@ export function surface(p, stage, ground) {
   return function sample() {
     p.root.updateWorldMatrix(true, false)
     p.root.updateMatrixWorld(true)
-    const low = { toe: Infinity, lf: Infinity, rf: Infinity, lk: Infinity, rk: Infinity }
+    const low = { lh: Infinity, rh: Infinity, toe: Infinity, lf: Infinity, rf: Infinity, lk: Infinity, rk: Infinity }
     let n = 0
     center.setScalar(0)
     for (const { m, indices, div } of groups) {
