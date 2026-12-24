@@ -3200,11 +3200,11 @@ function tailWork(m,A,d,dt){
 /* 12-24 貼身讓步：玩家貼在身側、背後往裡擠，身體一轉就會撞到人，原本三十秒一招都出不了。
    轉不過去將近一秒就退開半步，同時把讓出來的空隙拿來轉身，轉到打得到人的方向再接原本的招。
    玩家跟著擠進來也一樣：人過不了身體，距離只會愈讓愈開，不必退得比人快。傷害、冷卻、判定都不變。
-   behind：後蹬、甩尾這種往後打的，走開之後是尾巴對著人。need：身體轉得過來要離人多遠（嘴長、尾長不同的物種自己給）。 */
+   behind：後蹬、甩尾這種往後打的，走開之後是尾巴對著人。各物種共用這一份：cbMob 每格叫 closeTick 計時，輪到牠出手時叫 closeStep。 */
 const GIVE={wait:.8,go:2.1,hop:3.6,acc:9,turn:5.5,max:2.8,run:1.1}
 const GIVE_DIR=[0,.5,-.5,1,-1,1.5,-1.5]
-// 沼背獸自己會想好怎麼掉頭，多等牠一下
-const giveWait=m=>m.marsh?2.2:GIVE.wait
+// 沼背獸自己會想好怎麼掉頭，多等牠一下。狼群有同伴接手，等久一點再退：一被擠就讓，整群出手變密，三隻狼會比原本難打
+const giveWait=m=>m.marsh?2.2:m.sp==='wolf'&&motion?.pack?.member(m)?2.4:GIVE.wait
 // 往後打的（沼背獸甩尾、野鹿後蹬）用身體後半截算。嘴特別長、咬點在外面的物種用 giveMin 給最短距離
 const giveNeed=(c,behind)=>Math.max(c.giveMin||0,(behind?c.capB:c.capF)+c.capW+HERO_R)
 // 貼著、頭（尾）沒對著人、又近到轉不過去，持續多久了。每格都要算：擠著挪來挪去的那幾格也是在卡
