@@ -1572,7 +1572,7 @@ function ringHit(c,X,Y,y,ox,oy){if(!mcolBlocks(c,X+ox,Y+oy,y))return false;if(mc
 // 細柱、欄杆、窗臺、橫木這類格網記不住的突出物：由 dev/tools/collide/pins.mjs 從真實三角面取出接觸點，身體中心離它不到 29 公分才擋（陷入最多 6 到 8 公分）。
 // 各款模型一份（除以縮放後的千分之一），擺到哪一棟都跟著轉；「_」是直接用地圖座標的，壓成二進位字串。改了模型或擺放要重跑，不要手改
 let PIN={}
-const PINR=.29,PINC=new Map(),PINT={p:new Float32Array(0),at:new Map()};   // PINT：地圖座標的點，照塊排好；PINC：離線工具逐點增減用
+const PINR=.297,PINC=new Map(),PINT={p:new Float32Array(0),at:new Map()};   // PINT：地圖座標的點，照塊排好；PINC：離線工具逐點增減用
 // 崖壁的岩面高低起伏太多，不用細點：二十五公分一格，記從地面往上幾分米是石頭（0＝沒有）。八公尺一塊，只存有石頭的塊，同值連續的合併。由 pins.mjs --mask 產生
 const rockMask=new Map();
 // 崖面懸空的部分（離落腳處一公尺以上，人掉下去才擦得到）：同樣的格子，每格幾段「腳在這個高度會陷進岩石」，二十公分一階。由 fill.mjs 算出
@@ -1622,7 +1622,7 @@ function pinGrid(g){const m=g.at=new Map();for(let i=0;i<g.p.length;i+=3){const 
 function pinHit(X,Y,y,air){
  let m=PINR*PINR;const lo=air?.52:.62,hi=air?1.8:1.7,a=PINC.get(Math.floor(X)*4096+Math.floor(Y))
  if(a)for(let i=0;i<a.length;i+=3){const z=a[i+2]-y;if(z<lo||z>hi)continue;const d=(X-a[i])**2+(Y-a[i+1])**2;if(d<m)m=d}
- if(PINT.p.length)for(let i=Math.floor((X-.2901)/1.2);i<=Math.floor((X+.2901)/1.2);i++)for(let j=Math.floor((Y-.2901)/1.2);j<=Math.floor((Y+.2901)/1.2);j++){
+ if(PINT.p.length)for(let i=Math.floor((X-PINR-1e-4)/1.2);i<=Math.floor((X+PINR+1e-4)/1.2);i++)for(let j=Math.floor((Y-PINR-1e-4)/1.2);j<=Math.floor((Y+PINR+1e-4)/1.2);j++){
   const p=PINT.p;let t=PINT.at.get(i*4096+j);if(t===undefined)continue
   for(;t<p.length&&Math.floor(p[t]/1.2+.001)===i&&Math.floor(p[t+1]/1.2+.001)===j;t+=3){const z=p[t+2]-y;if(z<lo||z>hi)continue;const d=(X-p[t])**2+(Y-p[t+1])**2;if(d<m)m=d}
  }

@@ -91,7 +91,7 @@ function space(w, near, start, rect, hit) {
   const edge = (x, y, h) => { one(x, y, h); w.P.vy = 0; w.P.swim = false; const g = Z(w.landingFloor(x, y, h + .12, w.heroFloor(x, y, h + .12))); if (Math.abs(g - h) > .015 && Math.abs(g - h) < .13) one(x, y, g) }
   const one = (x, y, h) => {
     if (x < rect[0] || y < rect[1] || x >= rect[2] || y >= rect[3] || w.inRock(x, y, h) || ![[0, 0], [.1, 0], [-.1, 0], [0, .1], [0, -.1]].some(([a, b]) => fits(w, x + a, y + b, h))) return   // 板底的位置到不了，但板邊外面一格內還是要放
-    const d = Z(near.dist(x, y, h, .3, KNEE, 1.7)); if (d >= .286 || Z(w.pinHit(x, y, h)) >= Math.min(.04, LIM - d - .01) || blockers(w, x, y, h).some(c => !c.mesh && !c.soft && c.site !== 'SPOT' && c.site !== '細點')) return   // 只被鄰點擦到一兩公分不算蓋住，往旁邊挪一點就漏了
+    const d = Z(near.dist(x, y, h, .3, KNEE, 1.7)); if (d >= .286 || Z(w.pinHit(x, y, h) - over) >= Math.min(.04, LIM - d - .01) || blockers(w, x, y, h).some(c => !c.mesh && !c.soft && c.site !== 'SPOT' && c.site !== '細點')) return   // 只被鄰點擦到一兩公分不算蓋住，往旁邊挪一點就漏了
     hit.into(x, y, h)
   }
   const visit = (i, j, h) => {   // 腳高 h 以下（含）都到得了
@@ -142,7 +142,7 @@ function play(w, near, nodes, hit) {
   }
 }
 globalThis.rcPinFlat = 1   // 要能逐點增減，全部攤開到地圖上
-const w = await open(), walkBy = process.argv.includes('--slide') ? glide : (w, near, n, hit) => sweep(w, near, n, hit), LIM = w.PINR; w.WALKERS.length = 0
+const w = await open(), walkBy = process.argv.includes('--slide') ? glide : (w, near, n, hit) => sweep(w, near, n, hit), LIM = .29, over = w.PINR - LIM; w.WALKERS.length = 0   // 取點時一個點當 29 公分用；遊戲裡再多 7 公釐，補掉格點之間的縫
 if (process.argv.includes('--dir') || process.argv.includes('--rebuild')) w.PINC.clear(), w.rockAir.clear()   // 全圖重算從沒有細點開始，不受檔案裡現有的影響
 // 沒有存細點、又直立擺著的模型，才能全圖共用一份
 const byAsset = {}, flat = f => Math.abs(f.root.rotation.z) < 1e-6 && Math.abs(f.root.rotation.x) < 1e-6 && Math.abs(f.root.position.x + 600 - f.X) < .01 && Math.abs(550 - f.root.position.z - f.Y) < .01
@@ -219,7 +219,7 @@ for (const { n: name, r: [x0, y0, x1, y1], own } of work) {
     const fresh = []
     if (process.argv.includes('--space')) { from = null; const wall = []; space(w, near, seedsOf(x0, y0, x1, y1), [x0, y0, x1, y1], {
       into(x, y, h, again) { const b = touch(near, x, y, h, LIM); if (!b || own && (b[0] < .02 || !shared(own) || soup.items[b[4]].key !== own)) return; if (!again && CLIFF.test(soup.items[b[4]].key)) return void wall.push([x, y, h]); const z = Math.min(h + 1.68, Math.max(h + .67, b[3])); if (b[0] < .02) put1({ key: '_' }, x, y, h + 1.1); else put1(soup.items[b[4]], b[1], b[2], z); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ },
-      end(freeAt) { if (!wall.length) return; const { A, rest } = airLayer(w, wall, freeAt); if (A.length) out.A = A; for (const [x, y, h] of rest) if (!(Z(w.pinHit(x, y, h)) >= .04)) this.into(x, y, h, 1) }
+      end(freeAt) { if (!wall.length) return; const { A, rest } = airLayer(w, wall, freeAt); if (A.length) out.A = A; for (const [x, y, h] of rest) if (!(Z(w.pinHit(x, y, h) - over) >= .04)) this.into(x, y, h, 1) }
     }) }
     else if (process.argv.includes('--play')) { from = null; if (round > 1) break; play(w, near, mine.map(i => nodes.subarray(i, i + 4)), { into(x, y, h) { if (w.pinHit(x, y, h) > 0) return; const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return; if (b[0] < .02) put1({ key: '_' }, x, y, h + 1.1); else put1(soup.items[b[4]], b[1], b[2], Math.min(h + 1.68, Math.max(h + .67, b[3]))); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
     else if (process.argv.includes('--ring')) { from = null; ringWalk(w, near, todo.map(i => nodes.subarray(i, i + 4)).filter(n => !n[3] && !w.blocked(n[0], n[1], n[2], true)), { deep(x, y, h) { const b = touch(near, x, y, h, .3); if (!b) return; put1({ key: '_' }, b[1], b[2], Math.max(b[3], h + 1)); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
