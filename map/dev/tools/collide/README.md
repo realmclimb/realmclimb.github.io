@@ -40,4 +40,9 @@ node map/dev/tools/collide/pins.mjs --carve
 
 ## 標準答案（先比對這個，再跑全圖）
 
-（定版時填入）
+- 提交：`de34251d`（取點規則定版；之後只改說明文字的提交也適用）
+- 指令：`node map/dev/tools/collide/fill.mjs --range 560,280,640,360 --dir try`
+- `try/reach.bin` 的 sha256：`962dbb733b797144d1d177f2fa42de24e3338ba851345dae2c07f5971a02692d`
+- `try/pins.json` 的 sha256：`ace27ecaf0163e147267f39915cf4d9f949de23c77a89572ee986807ff9484fb`
+
+雲端 Linux 用 Node 22.23.5 和 26.15.1 各算過一次，結果相同。前一版（4ba5413d）在 Windows、Node 26.15.1、16 支與雲端 Node 22、1 支的結果也逐位元相同。
