@@ -2779,6 +2779,87 @@ function manStep(m,dt){
  m.wv=w;m.wvOn=true;m.head=h;m.X=x;m.Y=y;m.v1=v
  if((M.t-=dt)<=0){c.man=c.manNext;c.manNext=null}
 }
+/* 夜鉤猞身長四公尺多，在艾柏水門那種兩公尺寬、兩邊有護欄的走道裡怎麼挪都掉不了頭，原本就前後蹭到人離開為止。
+   確定轉不過去之後，沿走道往後、往前各看一遍哪裡夠寬（一格只看幾步），挑比較快的那一頭：後退就倒著走，前進就跑過去，到了再掉頭。 */
+const LANE_FIX=[0,.05,-.05,.12,-.12,.25,-.25,0]
+const LANEOUT={back:1.7,rear:16,front:56,step:.5}
+function turnRoom(m,x,y,z,h,goal){
+ const e=ang(goal-h),near=Math.sign(e)||1
+ for(const s of[near,-near]){
+  const all=s===near?Math.abs(e):Math.PI*2-Math.abs(e),n=Math.ceil(all/.25)
+  let ok=true
+  for(let i=1;i<=n&&ok;i++)ok=mobFree(x,y,m,h+s*all*i/n,z+.05)
+  if(ok)return s
+ }
+ return 0
+}
+function laneOut(m,A,dt){
+ const c=m.cb,err=ang(Math.atan2(A.X-m.X,A.Y-m.Y)-m.head)
+ let O=c.out
+ if(!O){
+  if(Math.abs(err)<1.1||c.lift>.3){c.outN=0;return false}
+  if((c.outT=(c.outT||0)-dt)>0)return false
+  c.outT=.2
+  if(turnRoom(m,m.X,m.Y,mobSupport(m.X,m.Y,m),m.head,m.head+err)){c.outN=0;return false}
+  if((c.outN=(c.outN||0)+1)<4)return false   // 平常擠一下就轉得過去的，先讓牠自己挪
+  O=c.out={h:m.head,h0:m.head,axis:0,long:-1,x:m.X,y:m.Y,scan:null,dir:0,t:0,i:0,v:0}
+  c.man=c.manNext=c.route=null
+ }
+ if(O.axis<13){
+  // 蹭了幾下，頭多半是歪的：一格試一個角度，前後加起來最空的就是走道的方向
+  const a=O.h0+(O.axis%2?1:-1)*Math.ceil(O.axis/2)*.1,z=mobSupport(O.x,O.y,m)
+  let n=0
+  if(mobFree(O.x,O.y,m,a,z+.05))for(const k of[1,-1])for(let i=1,q=z;i<=12;i++){
+   const x=O.x+Math.sin(a)*k*i*.5,y=O.y+Math.cos(a)*k*i*.5,t=mobSupport(x,y,m,q+.05)
+   if(Math.abs(t-q)>STEP||!mobFree(x,y,m,a,q+.05))break
+   q=t;n++
+  }
+  n-=Math.ceil(O.axis/2)*.1
+  if(n>O.long){O.long=n;O.h=a}
+  O.axis++;mobAccel(m,dt,0);locoAnim(m);return true
+ }
+ if(!O.dir){
+  const z0=mobSupport(O.x,O.y,m),cost=S=>S.k>0?S.s/7:S.s/LANEOUT.back
+  O.scan??=[-1,1].map(k=>({s:0,k,x:O.x,y:O.y,h:O.h,z:z0,path:[]}))
+  mobAccel(m,dt,0)
+  for(let q=0;q<6;q++){
+   const l=O.scan.filter(S=>!S.end)
+   if(!l.length){c.out=null;c.outN=-40;return false}   // 兩頭都不通：八秒後再看
+   const S=l.length>1&&cost(l[1])<cost(l[0])?l[1]:l[0]
+   // 走道會彎、方向也只抓到大概：走得動、再往前一公尺也走得動的才算，歪了就修一點
+   let ok=false
+   for(const a of LANE_FIX){
+    const h=S.h+a,x=S.x+Math.sin(h)*LANEOUT.step*S.k,y=S.y+Math.cos(h)*LANEOUT.step*S.k,u=x+Math.sin(h)*S.k,v=y+Math.cos(h)*S.k
+    if(groundNo(m,x,y,S.z+.05)||!mobFree(x,y,m,h,S.z+.05)||!mobFree(u,v,m,h,mobSupport(u,v,m,S.z+.05)+.05)&&a!==LANE_FIX[LANE_FIX.length-1])continue
+    const z=mobSupport(x,y,m,S.z+.05)
+    if(Math.abs(z-S.z)>STEP||S.k<0&&capOn(m)&&capDistance(m,A.X-x,A.Y-y,h)<.05)continue
+    S.x=x;S.y=y;S.h=h;S.z=z;S.s+=LANEOUT.step;S.path.push({x,y,h});ok=true;break
+   }
+   if(!ok||S.s>(S.k>0?LANEOUT.front:LANEOUT.rear)){S.end=true;continue}
+   if((O.way=turnRoom(m,S.x,S.y,S.z,S.h,Math.atan2(A.X-S.x,A.Y-S.y)))){O.dir=S.k;O.path=S.path;O.left=S.s;break}
+  }
+  if(!O.dir){locoAnim(m);return true}
+ }
+ O.t+=dt
+ if(O.t>14||Math.abs(err)<.5&&!O.turn){c.out=null;c.outN=0;return false}   // 人自己跑到前面了
+ if(!O.turn){
+  const N=O.path[O.i]
+  if(N){
+   const l=Math.hypot(N.x-m.X,N.y-m.Y),rest=l+(O.path.length-1-O.i)*LANEOUT.step
+   if(l<.06){O.i++;return laneOut(m,A,dt)}
+   O.v=Math.min(O.v+LOCO.acc*dt,O.dir>0?Math.min(c.speed,Math.sqrt(1.6*LOCO.dec*rest)+.2):Math.min(LANEOUT.back,Math.sqrt(5*rest)+.1))
+   const k=Math.min(1,O.v*dt/l),x=m.X+(N.x-m.X)*k,y=m.Y+(N.y-m.Y)*k,h=m.head+ang(N.h-m.head)*k
+   if(poseFree(m,x,y,h)){m.X=x;m.Y=y;m.head=h;m.v1=O.v*O.dir;O.stop=0}
+   else{m.v1=0;O.v=0;if((O.stop=(O.stop||0)+dt)>.5){c.out=null;c.outN=0;return false}}   // 人或同伴堵住了，重看
+   locoAnim(m);return true
+  }
+ }
+ O.turn=true;mobAccel(m,dt,0,28)
+ const e=Math.sign(err)===O.way||Math.abs(err)<.6?err:err+O.way*Math.PI*2,h=turnStep(m,e,5,dt)
+ if(Math.abs(err)<.35||!poseFree(m,m.X,m.Y,m.head+h)&&(O.stop=(O.stop||0)+dt)>.4){c.out=null;c.outN=0;return false}
+ if(poseFree(m,m.X,m.Y,m.head+h))m.head+=h
+ locoAnim(m);return true
+}
 function wedgeOut(m){
  const c=m.cb,z=mobSupport(m.X,m.Y,m)
  for(let k=0;k<4;k++)for(let i=0;i<12;i++){
@@ -3181,6 +3262,12 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  }
  if(c.st==='chase'&&d>5&&Math.hypot(m.X-c.pinX,m.Y-c.pinY)<(c.pinT>1?1:.6)&&(c.pinT>1||Math.cos(Math.atan2(dx,dy)-m.head)<.7)){c.pinT+=dt;if(c.pinT>1&&c.pinT-dt<=1)c.man=c.manNext=c.route=null}
  else{c.pinX=m.X;c.pinY=m.Y;c.pinT=0}
+ // 狹長走道掉不了頭：先退到（或跑到）寬的地方再轉
+ if(m.sp==='lynx'){
+  const home=c.st==='roam'&&c.returning&&!(c.warnT>0)
+  if((home||c.st==='chase'&&!c.force?.length&&(!absent||c.out))&&laneOut(m,home?{X:m.hx,Y:m.hy}:A,dt)){c.t+=dt;c.cd-=dt;return true}
+  if(!home&&c.st!=='chase')c.out=null
+ }
  if(c.man){if(c.st==='chase'||c.returning&&!(c.warnT>0)){c.t+=dt;c.cd-=dt;if(c.readyT>0&&c.cd<=0)c.readyT+=dt;manStep(m,dt);locoAnim(m);return true}c.man=null}
  if(c.introT>0){c.introT-=dt;const fa=Math.atan2(P.X-m.X,P.Y-m.Y);mobFace(m,ang(fa-m.head),4,dt);if(c.introT<=1e-6){c.introT=0;c.agg=true;c.st='chase';c.t=0;c.show=null;if(!c.roared)mobCry(m,true);c.roared=false}return true}   /* 12-16 菁英現身：先面對玩家對峙，時間到才進攻 */
  if(c.show==='howl'||c.show==='low'){
