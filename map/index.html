@@ -8406,6 +8406,36 @@ function dryFoot(X,Y,length,wet){
   if(Math.abs(b)<.001&&Math.abs(k-Math.round(k))<.001&&k>-.5&&k<n-.5)return [wall,i,Math.round(k)]
  }
 }
+// 西門南側一段試作。近模保留原幾何，兩個替換網格都就緒才切換。
+let westSample=null;
+function westDetail(near){
+ const original=near.geometry;
+ let plain,detail,pending=false,retry=0;
+ async function load(){
+  pending=true;
+  try{
+   const {scene:root}=await loadGLB('m/DryWestHD.json');
+   const rest=root.getObjectByName('Strip0L0')?.geometry;
+   const g=root.getObjectByName('Detail')?.geometry;
+   if(![rest,g].every(m=>m?.attributes.uv&&m.attributes.color&&m.index))throw Error('缺少西門細節網格');
+   const mat=near.material.clone();
+   const tex=await new THREE.TextureLoader().loadAsync('m/DryWestHD.jpg?v=6a4138accf');
+   tex.flipY=false;tex.encoding=mat.map.encoding;tex.anisotropy=Math.min(8,renderer.capabilities.getMaxAnisotropy());
+   mat.map=tex;
+   plain=rest;
+   detail=new THREE.Mesh(g,mat);detail.name='WestDetail';detail.visible=false;
+   detail.castShadow=detail.receiveShadow=true;near.add(detail)
+  }catch(e){retry=performance.now()+30000;console.warn('保留西門原石基',e.message)}
+  finally{pending=false}
+ }
+ return (q,c)=>{
+  const on=(q==='ultra'||q==='extreme')&&
+   (c.x+111.35)**2+(c.z-331.9583333333)**2+(c.y-5.34)**2<20**2;
+  if(!detail){if(on&&!pending&&performance.now()>=retry)load();return}
+  if(detail.visible===on)return;
+  near.geometry=on?plain:original;detail.visible=on
+ }
+}
 async function dryModels(parts,wallMat){
  const tex=await new THREE.TextureLoader().loadAsync('m/DryStone.jpg?v=80c1b154cf');
  tex.flipY=false;tex.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
@@ -8429,6 +8459,7 @@ async function dryModels(parts,wallMat){
    });
    for(const {lod,old} of ready){
     scene.add(lod);
+    if(lod.name==='DryWest0')westSample=westDetail(lod.levels[0].object);
     for(const m of old.values())scene.remove(m)
    }
   }catch(e){console.warn('保留旱側牆基',wall,e.message)}
@@ -8465,7 +8496,7 @@ async function wallModels(){try{
 /* 12-15 效能稽核（Astra T16 P0）：城牆、塔樓、橋、碼頭的實例原本不管鏡頭朝向全部送出（廣場 91 段城牆有 68 段在畫外）。
    現在每段只在「主鏡頭看得到」或「會投影到主角附近的陰影範圍」時才送；鏡頭轉向或移動才重排，避免每格重算。外觀不變。 */
 const WLD2=new THREE.Vector3(),WLF=new THREE.Frustum(),WLM=new THREE.Matrix4(),WLT=new THREE.Matrix4(),WLS=new THREE.Sphere(),WLD=new THREE.Vector3(),WLX=new THREE.Vector3(),WLY=new THREE.Vector3(),WLV=new THREE.Vector3(),WLUP=new THREE.Vector3(0,1,0),WLC=[0,0,0];
-function wallLOD(force,installingQuay=false){gateEndLOD();const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
+function wallLOD(force,installingQuay=false){gateEndLOD();westSample?.(QN,camera.position);const c=camera.position,CX=c.x+600,CY=550-c.z;camera.getWorldDirection(WLD);let fr=false;
  for(const W of[...(WALLM?WALLM.groups:[]),TOWERM,...BRM]){if(!W)continue;if(W.quay&&!installingQuay)quayStream(W,CX,CY,c.y,QN);const L=W.last;if(!force&&L&&Math.hypot(CX-L[0],CY-L[1])<2&&WLD.x*L[2]+WLD.y*L[3]+WLD.z*L[4]>.9985&&Math.abs(sun.target.position.x-L[5])+Math.abs(sun.target.position.z-L[6])<2&&camera.projectionMatrix.elements[0]===L[7]&&camera.projectionMatrix.elements[5]===L[8])continue;   /* 視窗改大小、轉向手機時投影會變（Codex #49） */
   if(!W.last)W.last=[0,0,0,0,0,0,0,0,0];W.last[7]=camera.projectionMatrix.elements[0];W.last[8]=camera.projectionMatrix.elements[5];W.last[0]=CX;W.last[1]=CY;W.last[2]=WLD.x;W.last[3]=WLD.y;W.last[4]=WLD.z;W.last[5]=sun.target.position.x;W.last[6]=sun.target.position.z;
   if(!fr){fr=true;camera.updateMatrixWorld();WLF.setFromProjectionMatrix(WLM.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
@@ -11476,7 +11507,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=c5b244b4a2')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=fdc78fc2f4')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2b37db1f99'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress

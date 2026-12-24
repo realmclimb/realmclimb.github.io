@@ -163,3 +163,59 @@ test('塔基與旱牆共用材質，缺材質或缺一級都保留原盒',async(
   }
  }
 })
+
+test('西門樣品只在超高與極致近距離載入，離開或降檔還原同一個近模',async()=>{
+ const code=html.slice(html.indexOf('function westDetail('),html.indexOf('async function dryModels('))
+ const raw={},g={attributes:{uv:{},color:{}},index:{}},geo={Strip0L0:{...g},Detail:{...g}}
+ const at={x:-116.4,y:6.3,z:335},far={x:-140,y:6.3,z:335}
+ const THREE={Mesh:class{constructor(g,m){this.geometry=g;this.material=m}},TextureLoader:class{async loadAsync(){return {}}}}
+ const renderer={capabilities:{getMaxAnisotropy:()=>8}}
+ for(const missing of [false,true]){
+  const near={geometry:raw,material:{clone:()=>({map:{}})},add(m){this.child=m}}
+  let count=0
+  async function loadGLB(){
+   count++
+   return {scene:{getObjectByName:n=>missing&&n==='Detail'?null:{geometry:geo[n]}}}
+  }
+  const tick=Function('THREE','renderer','loadGLB','console',code+';return westDetail')(THREE,renderer,loadGLB,{warn(){}})(near)
+  for(const q of ['low','mid','high'])tick(q,at)
+  tick('extreme',far)
+  assert.equal(count,0)
+  tick('ultra',at);tick('extreme',at)
+  assert.equal(near.geometry,raw)
+  await new Promise(resolve=>setImmediate(resolve))
+  for(const q of ['ultra','extreme']){
+   tick(q,at)
+   assert.equal(near.geometry,missing?raw:geo.Strip0L0)
+   assert.equal(!!near.child?.visible,!missing)
+   tick(q,far)
+   assert.equal(near.geometry,raw)
+   tick(q,at);tick('high',at)
+   assert.equal(near.geometry,raw)
+   assert.ok(!near.child?.visible)
+  }
+  assert.equal(count,1)
+ }
+})
+
+test('西門細節檔版號正確，磚及苔石只覆蓋指定外側',()=>{
+ const doc=JSON.parse(asset('m/DryWestHD.json'))
+ const bytes=asset('m/DryWestHD.bin')
+ assert.equal(bytes.length,doc.buffers[0].byteLength)
+ asset('m/DryWestHD.jpg')
+ assert.ok(html.includes('DryWestHD.jpg?v='+versions['m/DryWestHD.jpg'].slice(0,10)))
+ const p=doc.meshes.find(m=>m.name==='Detail').primitives[0]
+ const pos=doc.accessors[p.attributes.POSITION]
+ // 頂排背緣退入牆芯。沿牆向只允許交錯磚在樣品兩端各伸出半磚。
+ const y=223+11/24
+ assert.ok(y-pos.max[2]>=215+1/3-.72&&y-pos.min[2]<=220.75+.72)
+ assert.ok(pos.max[0]<0&&pos.min[0]>=-1.92)
+ const color=doc.accessors[p.attributes.COLOR_0],view=doc.bufferViews[color.bufferView]
+ assert.equal(color.count,pos.count)
+ assert.equal(color.componentType,5123)
+ // Blender 匯出超過 1 的頂點色會繞回黑色，亮邊和砂漿不可出現死黑點。
+ for(let i=0;i<color.count;i++){
+  const at=(view.byteOffset||0)+(color.byteOffset||0)+i*(view.byteStride||8)
+  for(const k of [0,2,4])assert.ok(bytes.readUInt16LE(at+k)>655)
+ }
+})

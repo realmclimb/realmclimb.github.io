@@ -4,6 +4,12 @@ from pathlib import Path
 here=Path(__file__).resolve().parent
 data=json.loads((here/'ground.json').read_text())
 side=sys.argv[-1]
+sample=side=='WestHD'
+if sample:
+    sys.dont_write_bytecode=True
+    sys.path.insert(0,str(here))
+    import west_detail
+    side='West'
 groups={'West':[(14,19),(12,14)],'South':[(0,2),(2,4)],'East':[(4,11)],'North':[(11,12)]}
 bpy.ops.wm.read_factory_settings(use_empty=True)
 
@@ -46,6 +52,9 @@ def core(bottom):
     face([k+3,k+2,k+1,k])
 
 def brick(a,b,top,s,seed,tile):
+    if sample and s<0 and abs((a+b)/2+65/12)<2.71:
+        selected.append((a,b,top,seed,tile))
+        return
     r=random.Random(seed)
     tone=r.uniform(.68,.94)
     flip=r.choice([0,1])
@@ -86,14 +95,16 @@ def brick(a,b,top,s,seed,tile):
         face(tri if s<0 else tri[::-1])
 
 for group,(first,end) in enumerate(groups[side]):
+    if sample and group:break
     vertical=data[first][3]
     run=sorted(data[first:end],key=lambda e:e[int(vertical)])
     width=sum(e[2] for e in run)
     base=min(min(g) for e in run for g in e[4:])-6.11
-    for lod in range(3):
+    selected=[]
+    for lod in ([0,-1] if sample else range(3)):
         verts,faces,tex,colors=[],[],[],[]
-        core(base-.6)
-        for s in [-1,1]:
+        if lod>=0:core(base-.6)
+        for s in ([-1,1] if lod>=0 else []):
             # 跨越原區段排整列，奇偶排錯半磚，以固定種子打散深淺、石紋與切角。
             for row in range(math.ceil((.32-base)/.59)):
                 top=.092-row*.59
@@ -105,14 +116,18 @@ for group,(first,end) in enumerate(groups[side]):
                 for j,(a,b) in enumerate(zip(cuts,cuts[1:])):
                     if top-min(ground(q,s) for q in (a,b,(a+b)/2))<-.035:continue
                     brick(a,b,top,s,rng.randrange(1<<30),(j*5+row*7+first+3*s)%16)
-        name='Strip%dL%d'%(group,lod)
+        if lod==-1:
+            print('細節磚數',len(selected))
+            for block in selected:west_detail.block(*block,add,face,uv,ground)
+            west_detail.foot(add,face,uv,ground)
+        name='Detail' if lod==-1 else 'Strip%dL%d'%(group,lod)
         mesh=bpy.data.meshes.new(name)
         mesh.from_pydata(verts,[],faces)
         layer=mesh.uv_layers.new()
         for loop in mesh.loops:layer.data[loop.index].uv=tex[loop.vertex_index]
         color=mesh.color_attributes.new(name='Color',type='FLOAT_COLOR',domain='POINT')
         for v,c in zip(color.data,colors):v.color=c
-        for poly in mesh.polygons:poly.use_smooth=poly.index>=6
+        for poly in mesh.polygons:poly.use_smooth=lod==-1 or poly.index>=6
         # 僅細分與地表相交的三角形，把泥土接觸帶限制在腳下。
         bm=bmesh.new()
         bm.from_mesh(mesh)
@@ -128,6 +143,7 @@ for group,(first,end) in enumerate(groups[side]):
         layer=bm.verts.layers.float_color['Color']
         for v in bm.verts:
             x,y,z=height(v)
+            if lod==-1 and v[layer][0]!=v[layer][1]:continue
             v[layer]=(*tint(x,z,y,v[layer][0]),1)
         bm.to_mesh(mesh)
         bm.free()
@@ -136,6 +152,6 @@ for group,(first,end) in enumerate(groups[side]):
         bpy.context.collection.objects.link(obj)
         mesh.calc_loop_triangles()
         print(side,name,len(mesh.loop_triangles))
-path=here.parents[2]/'m'/('Dry'+side)
+path=here.parents[2]/'m'/('Dry'+sys.argv[-1])
 bpy.ops.export_scene.gltf(filepath=str(path)+'.gltf',export_format='GLTF_SEPARATE',export_vertex_color='ACTIVE',export_all_vertex_colors=True)
 path.with_suffix('.gltf').replace(path.with_suffix('.json'))
