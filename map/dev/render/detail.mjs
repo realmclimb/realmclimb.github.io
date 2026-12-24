@@ -157,13 +157,24 @@ export function createDetail(T, scene, items) {
   // 同一份幾何的所有重複物件只建立一組緩衝。區分投影與不投影，避免陰影重畫整片城鎮。
   // 實例批次只看整批的矩陣決定正反面，不看單一實例。鏡射的來源（A13 外梯）若混在一般批次，
   // 正面會被剔掉、只剩背面板子，所以另立一批，索引反繞一次。
-  // 頂點緩衝與來源共用，換模時不可對反繞的幾何呼叫 dispose，否則來源的緩衝會一起被刪。
+  // 頂點緩衝與來源共用，釋放前先解除共用（drop），否則來源的緩衝會一起被刪。
+  function drop(g) {
+    if (!g) return
+    for (const k in g.attributes) g.deleteAttribute(k)
+    g.dispose()
+  }
   function shape(b) {
     if (!b.flip) return b.src.geometry
     const g = b.src.geometry
     if (b.from === g) return b.geo
+    const old = b.geo
     b.from = g
     b.geo = unmirror(T, g)
+    if (old) {
+      if (b.view) b.view.geometry = b.geo
+      if (b.shadow) b.shadow.geometry = b.geo
+      drop(old)
+    }
     return b.geo
   }
   function batch(src) {
@@ -202,6 +213,7 @@ export function createDetail(T, scene, items) {
           scene.remove(im)
           im.dispose()
         }
+      drop(b.geo)
       b.m.dispose()
       pool.delete(this)
       list.splice(list.indexOf(b), 1)

@@ -35,16 +35,23 @@ test('鏡射的模型用分級實例畫時仍朝外，換模後也一樣',()=>{
     api.update(camera,'extreme')
     return scene.children.filter(o=>o.isInstancedMesh&&o.visible&&o.count)
   }
+  // 釋放反繞的幾何時，來源的頂點緩衝不可一起被刪。
+  const freed=[],watch=()=>{for(const m of scene.children)if(m.isInstancedMesh&&m.geometry!==box&&!m.geometry.seen){
+    m.geometry.seen=true;m.geometry.addEventListener('dispose',e=>freed.push(Object.keys(e.target.attributes).length))}}
   const check=n=>{
     const list=drawn()
     assert.equal(list.reduce((s,m)=>s+(m.castShadow?0:m.count),0),2)
     for(const m of list){const [good,all]=outward(m);assert.equal(all,(m.castShadow?12:n)*m.count);assert.equal(good,all)}
     assert.equal(list.length,4) // 正常、鏡射各一批畫面與陰影
   }
-  check(12)
+  check(12);watch()
   const finer=new T.BoxGeometry(1,2,3,2,2,2)
   for(const {lod,mesh} of meshes){mesh.geometry=finer;api.changed(lod)}
   check(48)
+  assert.deepEqual(freed,[0]) // 換模：舊的近景反繞索引回收一次
+  watch()
   mat.dispose();dim.dispose()
   assert.equal(scene.children.filter(o=>o.isInstancedMesh).length,0)
+  assert.deepEqual(freed,[0,0,0]) // 材質釋放：近、遠各一份
+  assert.ok(box.attributes.position&&finer.attributes.position)
 })
