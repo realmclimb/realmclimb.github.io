@@ -168,6 +168,8 @@ test('塔基與旱牆共用材質，缺材質或缺一級都保留原盒',async(
 test('分段換級不裁像素，沿路往返平滑，兩面共用貼圖，降檔或載入失敗保留近模',async()=>{
  const code=html.slice(html.indexOf('const dryHD='),html.indexOf('async function dryModels('))
  assert.doesNotMatch(code,/discard|gl_FragCoord/)
+ const frame=html.slice(html.indexOf('function frame(dt,t){DAYN'),html.indexOf('let preview=false,running=false'))
+ assert.match(frame,/motion[.]camera[\s\S]+for\(const tick of dryUpdates\)tick\(QN,camera.position\);[\s\S]+fogCull\(dt\)/)
  const raw={},g={attributes:{uv:{},color:{}},index:{count:3000}}
  const at={x:-116.4,y:5,z:550-212.625},far={...at,x:-145}
  let now=0
