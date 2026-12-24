@@ -22,7 +22,9 @@ for sex in 'mf':
                 W[j] = L if par[j] < 0 else W[par[j]] @ L
             Fr.append(W)
         worlds[clip] = Fr; C['clips'][clip] = {'dur': K['dur'], 'clip': clip, 'frames': [[np.round(w.T.ravel(), 6).tolist() for w in W] for W in Fr]}
-    with gzip.open(f'{src}/clips{sex}.json.gz', 'wt', compresslevel=4) as f: json.dump(C, f)
+    tmp = Path(f'{src}/.clips{sex}.tmp')      # 先寫旁邊再換上，別的程式不會讀到一半
+    with gzip.open(tmp, 'wt', compresslevel=4) as f: json.dump(C, f)
+    tmp.replace(f'{src}/clips{sex}.json.gz')
     for kind, clip in USE.items():
         name, key, K = kind + sex, 'up:' + clip, D['clips'][clip][sex]; n = len(K['hips']) // 3
         with open('/tmp/rc_tracks.lock', 'w') as lock:
