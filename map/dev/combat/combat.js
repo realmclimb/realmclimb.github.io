@@ -2888,8 +2888,6 @@ function tryAimTurn(m,h){
  m.head=prev
  return false
 }
-// 夜鉤猞爪擊：人貼在身上、整步轉不過去就轉半步，不歸零重來（原本轉一下停一下，追不上繞著走的人）
-const edgeTurn=(m,M,t)=>tryAimTurn(m,m.head+t)||M===m.cb.moves.tiger_swipe&&(tryAimTurn(m,m.head+t*.5)||tryAimTurn(m,m.head+t*.2))
 const DRY=2.5,AIM_WALK=2.4,AIM_OK=.12;   // 原本一格 1/60 秒轉得到的角度（每秒 7 弧度），固定下來就不受幀率影響
 // 沼背獸掉頭到 goal：甩尾掃整個後半圈，差四十度以內就算到。先試近的那一邊，回傳轉得過去的方向（1、-1），兩邊都被物件擋住回傳 0
 function swingWay(m,x,y,goal,from=m.head){
@@ -3098,6 +3096,10 @@ function tailWork(m,A,d,dt){
    玩家跟著擠進來也一樣：人過不了身體，距離只會愈讓愈開，不必退得比人快。傷害、冷卻、判定都不變。
    behind：後蹬、甩尾這種往後打的，走開之後是尾巴對著人。各物種共用這一份：cbMob 每格叫 closeTick 計時，輪到牠出手時叫 closeStep。 */
 const GIVE={wait:.8,go:2.1,hop:3.6,acc:9,turn:5.5,max:2.8,run:1.1}
+// 夜鉤猞身長四公尺，掃到人要正對著：退開的時候（每秒 v 公尺）一定轉到差 face 弧度以內才算甩開，不會歪著身子就揮；
+// 退完盯著人停 rest 秒才起手，玩家看得到牠要來了。原本貼著打的時候牠有一半的招會卡住、晚一秒才出；現在不卡了，
+// 退開過之後只要人還在近身，每招多歇 slow 秒，出招密度和原本相同，不會變難
+const BACK={v:3,face:.2,rest:.35,slow:.45}
 const GIVE_DIR=[0,.5,-.5,1,-1,1.5,-1.5]
 // 沼背獸自己會想好怎麼掉頭，多等牠一下。狼群有同伴接手，等久一點再退：一被擠就讓，整群出手變密，三隻狼會比原本難打
 const giveWait=m=>m.marsh?2.2:m.sp==='wolf'&&motion?.pack?.member(m)?2.4:GIVE.wait
@@ -3126,10 +3128,10 @@ function closeStep(m,A,d,face,dt,behind=false){
   closeEnd(c);c.giveN=0;c.giveV=Math.abs(m.v1||0);c.giveO=0;c.aimKey=null
  }
  c.give+=dt
- if(off<=AIM_OK||off<.5&&d>=need+.25||c.give>GIVE.max&&!c.giveRun)return closeEnd(c)
+ if(off<=AIM_OK||off<.5&&d>=need+.25||c.give>GIVE.max&&!c.giveRun){if(m.sp==='lynx'){c.cd=Math.max(c.cd,BACK.rest);c.wary=true}return closeEnd(c)}
  // 甩不掉、但人已經在這一招的扇形裡：不等完全對正，直接出手
  const M=shortMove(c.moves)
- if(!c.timid&&c.give>(c.giveN||behind||c.dryT>DRY?.12:.7)&&c.cd<=0&&(M?.shape==='cone'||behind)&&off<(behind?.5:M.arc-.04)&&d<=M.max&&contactClear(m,m.X,m.Y,A.X,A.Y,d)){closeEnd(c);c.giveHit=true;return false}
+ if(!c.timid&&c.give>(c.giveN||behind||c.dryT>DRY?.12:.7)&&c.cd<=0&&(M?.shape==='cone'||behind)&&off<(behind?.5:m.sp==='lynx'?BACK.face:M.arc-.04)&&d<=M.max&&contactClear(m,m.X,m.Y,A.X,A.Y,d)){closeEnd(c);if(m.sp==='lynx'){c.cd=Math.max(c.cd,BACK.rest);c.wary=true}else c.giveHit=true;return false}
  const x=m.X,y=m.Y
  // 人繞著跟、退了一秒還貼在身側：順著身體往前跑幾步甩開，再回頭
  if(c.giveRun||c.give>GIVE.run&&d<need-.35){
@@ -3145,7 +3147,7 @@ function closeStep(m,A,d,face,dt,behind=false){
  let to=face+Math.PI
  to+=CL(ang(m.head+(off<2.2===behind?0:Math.PI)-to),-.7,.7)
  // 半秒還甩不掉（人繞著跟）就退快一點。夜鉤猞身長四公尺，慢慢退四隻腳才踩得住
- c.giveV=Math.min(c.give>(m.sp==='lynx'?1:.5)&&d<need-.35?GIVE.hop:m.sp==='lynx'?1.5:GIVE.go,c.giveV+GIVE.acc*dt)
+ c.giveV=Math.min(c.give>(m.sp==='lynx'?1:.5)&&d<need-.35?GIVE.hop:m.sp==='lynx'?BACK.v:GIVE.go,c.giveV+GIVE.acc*dt)
  const s=c.giveV*dt
  let go=0
  for(let i=-1;i<GIVE_DIR.length&&go<s*.5;i++){
@@ -3190,8 +3192,6 @@ function aimMove(m,M,face,dt){
  if(M.shape==='cone'&&Math.abs(delta)>=M.arc*.5&&Math.abs(delta)-Math.abs(turn)<M.arc*.48&&
     tryAimTurn(m,m.head+delta-Math.sign(delta)*M.arc*.48)){m.v1=0;return true}
  if(M.shape==='circle'||M.shape==='cone'&&Math.abs(delta)<M.arc*.5){m.v1=0;return true}
- // 人貼著身體繞：整步轉不過去就轉半步，跟得上才打得到
- if(M===m.cb.moves.tiger_swipe&&edgeTurn(m,M,turn)){m.wv=turn/dt;mobAccel(m,dt,0,28);locoAnim(m);return false}
  // 牆角連轉向都受阻時，只有已在原爪擊預警扇形內的目標才可用當前朝向起手。
  if(m.cb.lockT>.55&&M===m.cb.moves.tiger_swipe&&!m.cb.force?.length&&Math.abs(delta)<M.arc+.12){m.v1=0;return true}
  if(m.cb.readyT>5&&M.shape==='cone'&&!M.dir&&Math.abs(delta)<M.arc+.06){m.v1=0;return true}   // 兜了五秒還是轉不正，人在扇形裡就直接打
@@ -3511,7 +3511,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   else if(M.track!==0&&!M.behind){
    // 追蹤轉速照舊：前七成每秒 5 弧度、之後 .6。只在七成之前先收慢，不會突然定住，也不會比原本轉得多
    const turn=turnStep(m,ang(face-m.head),u<.7?Math.min(5,.6+(.7-u)*c.wind*TURN_ACC):.6,dt)
-   if(M.shape==='cone'){if(!edgeTurn(m,M,turn))m.wv=0}
+   if(M.shape==='cone'){if(!tryAimTurn(m,m.head+turn))m.wv=0}
    else mobTurn(m,turn)
   }   /* 12-15 Astra T18：起手不再瞬間轉向（夜鉤猞一格轉 180°）；後蹬保持朝向，飛撲沿最短弧轉向落點 */
   placeTel(m,c.mv);T.material.uniforms.uF.value=Math.min(1,u);if(c.t+(c.timid?1e-8:0)>=c.wind){c.st='strike';c.lstop=0;c.dsum=0;if(enr&&m.acts[M.clip])m.acts[M.clip].timeScale=1;c.t=0;c.hitDone=false;c.miss=false;c.dodged=false;c.sx=m.X;c.sy=m.Y;T.material.uniforms.uA.value=1;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)(m.sp==='boar'&&c.mv==='boar_charge'&&rca('boarCharge',.85))||(M.shape==='leap'&&rca('beastLeap'))||sfx('bite',.6)}return true}
@@ -3535,6 +3535,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  if(c.st==='recover'){
   if(c.t+(c.timid?1e-8:0)>=c.rec){
    c.st='chase';c.t=0;c.cd=(AI.cd[0]+Math.random()*AI.cd[1])/(c.pace||1)
+   if(c.wary&&(c.wary=d<giveNeed(c,false)+1.2))c.cd+=BACK.slow
    // 兩招一組：第一招後歇 3.6 秒、第二招後歇 6.3 秒（最後 0.6 秒在掉頭），平均和每招都歇 4.35 秒再掉頭一樣（血量、傷害、勝率不變），只是有急有緩
    if(m.marsh&&d<5&&!c.force?.length){c.paceN=(c.paceN||0)+1;c.cd+=c.paceN%2?3.6:6.3;c.paceSide=-(c.paceSide||1)}
    else if(m.marsh)c.paceSide=0
