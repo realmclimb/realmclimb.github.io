@@ -53,8 +53,10 @@ const code = [
   part('const ang=a=>', '\n'),
   part('let PACK=null', 'function sharedAdopt('),
   part('const bodyCap=', 'function cbMobBody('),
+  part('function cbMobBody(', '\n'),
+  part('function tryMove(nx,ny,near)', '\n}\n') + '\n}',
   'function tick(dt){PACK_T-=dt;packPick();navTick()}',
-  'return {mobInit,cbMob,sharedStrike,fitWarning,crocBiteHit,crocBank,mobFree,tick,MOBCB,chooseMove}',
+  'return {cbMobBody,tryMove,mobInit,cbMob,sharedStrike,fitWarning,crocBiteHit,crocBank,mobFree,tick,MOBCB,chooseMove}',
 ].join('\n')
 function world(s) {
   const [sp, X, Y, , rad, extraId, , lv] = s
@@ -82,6 +84,10 @@ function world(s) {
     MOBS,
     hits,
     PR: 0.35,
+    MAXRISE: 1,
+    BODY: 1.8,
+    deckCeiling: () => Infinity,
+    heroFloor: gridH,
     STEP: 0.6,
     CELL: 8,
     COLS: new Map(),
@@ -359,3 +365,27 @@ for (const s of banks) {
   assert.equal(hits.length, 0)
   assert.equal(m.net.tested, 1)
 }
+
+// 每格用玩家正式移動與野獸身體校正，持續往中心擠，包含尾側起始重疊。
+const results = []
+for (const s of banks) for (const side of [-1, 1, 0]) {
+  const { m, P, c, hits, tick, tryMove, cbMobBody } = world(s)
+  terrain.depth(m.X, m.Y, 'mid')
+  m.o = true
+  Object.assign(P, { X: m.X + side, Y: m.Y - (side ? 0 : 1), onG: true })
+  let attacks = 0
+  for (let i = 0; i < 900; i++) {
+    const dx = m.X - P.X, dy = m.Y - P.Y, d = Math.hypot(dx, dy)
+    P.y = gridH(P.X, P.Y)
+    if (d > .9) tryMove(P.X + dx * .06 / d, P.Y + dy * .06 / d)
+    const prev = c.st
+    cbMobBody(m, 1 / 30)
+    tick(1 / 30)
+    m.y = gridH(m.X, m.Y)
+    m.va = m.v1 || 0
+    if (prev !== 'wind' && c.st === 'wind' && c.mv === 'croc_snap') attacks++
+  }
+  console.log(s[5], ['左','右','後'][side === 0 ? 2 : side < 0 ? 0 : 1], attacks, hits.length,c.st)
+  results.push(attacks >= 5 && hits.includes('croc_snap'))
+}
+assert(results.every(Boolean))
