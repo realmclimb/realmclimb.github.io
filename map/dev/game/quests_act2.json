@@ -401,6 +401,7 @@
           "target": "a2EastSignal",
           "text": "從水門過河，到東岸打燈回應",
           "set": { "a2East": true, "lamp3": true, "lamp5": true },
+          "atomic": true,
           "events": ["a2EastLit", "a2Storm"]
         },
         {

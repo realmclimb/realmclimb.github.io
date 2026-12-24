@@ -50,3 +50,14 @@ test('做完五到九條主線後不退回最早的閒聊，也不提前說結�
   pick('maud', { completed: all.slice(0, 1), quest: '02' })
   assert.equal(pick('maud', { completed: all.slice(0, 5), quest: '06' }), people.maud.lines[5])
 })
+test('第二幕結束後的博特：先救他話多熱絡、之後接回日常；先穩燈只有三句帶刺的；沒做過選擇的照舊', () => {
+  const completed = ['01', '02', '03', '04', '05', '06', '07', '08', '09'], hear = (p, n) => Array.from({ length: n }, () => pick('bort', { completed, quest: null, flags: p ? { a2Priority: p } : {} }))
+  const { bort, lamp } = people.bort.after
+  const warm = hear('bort', 5), cold = hear('lamp', 6)
+  assert.deepEqual(warm, [...bort, people.bort.lines[6], people.bort.lines[0]])
+  assert.deepEqual(cold, [...lamp, ...lamp])
+  assert.ok(!bort.some((l) => lamp.includes(l) || people.bort.lines.includes(l)) && !lamp.some((l) => people.bort.lines.includes(l)))
+  assert.ok(hear(null, 3).every((l) => people.bort.lines.includes(l)))
+  // 09 還沒交回去之前不提前說
+  assert.ok(people.bort.lines.includes(pick('bort', { completed: completed.slice(0, 8), quest: '09', flags: { a2Priority: 'bort' } })))
+})

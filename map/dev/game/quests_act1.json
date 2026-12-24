@@ -298,6 +298,7 @@
             "對岸還在回光，我一個人顧不了兩邊！你要守著燈，還是先跟我去救他？"
           ],
           "flag": "reply",
+          "atomic": true,
           "choices": [
             { "label": "守住燈號，讓露米先去救人", "value": "clear" },
             { "label": "放開燈柄，先去救蓋文", "value": "partial" }

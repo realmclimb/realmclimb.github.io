@@ -9,12 +9,17 @@ const MAILBOX_GAVIN = { key: 'mailbox', spots: [[427.6, 246.6], [428, 254], [428
 // 萊特岬：玩家從城那側（南邊）走近觀測台，兩人站在台子東西兩側，不擋路也不擋信號柱
 const CAPE_LUMI = { key: 'cape', spots: [[590.4, 349.6], [590.8, 351], [591.5, 348.6], [592, 350]], face: [585, 350] }
 const CAPE_GAVIN = { key: 'cape', spots: [[579.6, 349.8], [579.2, 351], [578.6, 348.8], [578, 350]], face: [585, 350] }
-// 撞台之後：蓋文躺在台腳，露米蹲不下來（沒有動作），先站在他旁邊
-const FALLEN = { key: 'fallen', spots: [[579.6, 349.8], [579.2, 351], [578.6, 348.8], [578, 350]], face: [585, 348], pose: 'down' }
-const HELP = { key: 'help', spots: [[577.6, 348.4], [577.2, 350.6], [576.8, 349.4], [576.4, 348]], face: [579.6, 349.8] }
+// 撞台之後：蓋文趴著、左腿壓在斷木下面，露米跪在他前面拉著他的手。位置就是演出座標（act1_rescue.mjs 的 SITE）裡兩人的位置，固定不挑。
+// 姿勢由 rescue_motion.mjs 擺；模組還沒載好之前先用整個人躺平代替
+const FALLEN = { key: 'fallen', fixed: true, spots: [[581.45, 347.89]], face: [585, 350], pose: 'down' }
+const HELP = { key: 'help', fixed: true, spots: [[580.79, 346.78]], face: [581.45, 347.89] }
 // 照護廊：瑟琳在藥草屋門前 (515.3,215.9)
 const WARD_GAVIN = { key: 'ward', spots: [[518.6, 216.6], [519, 215.4], [519.4, 217.4], [511.8, 216.6]], face: [515.3, 213] }
 const WARD_LUMI = { key: 'ward', spots: [[520.6, 217.4], [521, 215.8], [521.4, 218], [510.4, 217.2]], face: [518, 214] }
+
+// 重新整理時人還留在原地用：地點名稱 → 站位（演出中的位置不留）
+const PLACES = { lumi: { mailbox: MAILBOX, cape: CAPE_LUMI, ward: WARD_LUMI }, gavin: { mailbox: MAILBOX_GAVIN, cape: CAPE_GAVIN, ward: WARD_GAVIN } }
+export const placeOf = (id, key) => PLACES[id]?.[key] ?? null
 
 // null＝回平常的崗位與走動路線
 export function castOf(v) {
@@ -24,7 +29,7 @@ export function castOf(v) {
     // 第 3 步（抉擇）起觀測台已被撞斷；選完、演完，兩人就先回城，在照護廊等玩家
     if (s <= 2) return { lumi: CAPE_LUMI, gavin: CAPE_GAVIN }
     if (s === 3) return { lumi: HELP, gavin: FALLEN }
-    // 選完之後兩人離場（index.html 的 leaveStart 帶他們走出去），打夜鉤猞時已經不在現場；讀檔直接在照護廊
+    // 選完之後露米攙著他走回城（act1_rescue.mjs），打夜鉤猞時已經不在現場；讀檔直接在照護廊
     return { lumi: WARD_LUMI, gavin: WARD_GAVIN }
   }
   return { lumi: null, gavin: null }

@@ -106,3 +106,28 @@ test('鎖腳把承重點移回上坡時，補回那一段的高度差',async()=>
   assert.ok(Math.abs(p.y-ramp(p.x)-.002)<1e-6)
  }
 })
+
+test('倒柱只踩劇情外形，軟碰撞不接落腳，模型仍檢查身體外圈',()=>{
+ const list=[],box={x:80,y:80,c:1,s:0,hl:1,hw:1,top:.5}
+ const code=part('function blocked(','function walkNear(')+
+   part('function stuckPen(','function deckCeiling(')+
+   ';({blocked,stuckPen,heroFloor,landingFloor})'
+ const {blocked,stuckPen,heroFloor,landingFloor}=runInNewContext(code,{
+   WALKERS:[],P:{vy:0},CELL:8,COLS:new Map([[10010,list]]),PR:.35,STEP:.6,
+   gridH:()=>0,walkTop:()=>0,__act2:{floor:()=>.2},
+   mcolBlocks:()=>false,bodyRing:()=>[[.3,0]],ringHit:(_c,_x,_y,_z,dx)=>dx===.3
+ })
+ list.push({...box,own:1})
+ assert.equal(blocked(80,80,0,true),false)
+ assert.equal(stuckPen(80,80,0),0)
+ assert.equal(heroFloor(80,80,0),.2)
+ assert.equal(landingFloor(80,80,1,0),0)
+ list[0]={...box,soft:1}
+ assert.equal(landingFloor(80,80,1,0),0)
+ list[0]=box
+ assert.equal(landingFloor(80,80,1,0),.5)
+ assert.equal(heroFloor(80,80,0),.5)
+ list[0]={mesh:true}
+ assert.equal(blocked(80,80,0,true),true)
+ assert.equal(stuckPen(80,80,0),1)
+})

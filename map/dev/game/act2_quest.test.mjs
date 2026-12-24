@@ -298,3 +298,25 @@ for (const id of ORDER)
     assert.deepEqual(events.filter((e) => e.type === 'giveXP').map((e) => [e.quest, e.amount]), [[id, data.quests[id].xp]])
     assert.notEqual(q.view().quest, id)
   })
+
+test('寫檔失敗：09 東岸打燈、04 守燈或救人都留在原步驟，不演倒柱、不放夜鉤猞；重開進度一樣；能寫之後再做一次才演', () => {
+  const run = (saved, key, go, ids) => {
+    const st = store({ [K1]: OLD_END, ...saved }), events = [], put = st.setItem; let full = true
+    st.setItem = (k, x) => { if (full) throw Error('QuotaExceededError'); put(k, x) }
+    const q = engine(st, events), at = [q.view().quest, q.view().step], before = JSON.stringify(q.view().flags)
+    go(q); assert.deepEqual([q.view().quest, q.view().step], at); assert.equal(JSON.stringify(q.view().flags), before)
+    assert.equal(events.filter((e) => e.type === 'playEvent').length, 0, '演出不能先送'); assert.ok(events.some((e) => e.type === 'hint' && /存檔失敗/.test(e.text)))
+    assert.deepEqual([engine(st).view().quest, engine(st).view().step], at)
+    // 分頁只能看：一樣不演
+    full = false; globalThis.RCMP = { writable: false }; try { go(q); assert.equal(events.filter((e) => e.type === 'playEvent').length, 0); assert.equal(q.view().step, at[1]) } finally { delete globalThis.RCMP }
+    go(q); assert.equal(q.view().step, at[1] + 1); assert.deepEqual(events.filter((e) => e.type === 'playEvent').map((e) => e.id), ids); assert.equal(engine(st).view().step, at[1] + 1)
+  }
+  const done = ['01', '02', '03', '04', '05', '06', '07', '08']
+  run({ [K2]: { version: 1, quest: '09', step: 2, count: 0, flags: { reply: 'clear', a2West: true }, completed: done } }, K2, (q) => { assert.equal(q.view().dialog, null); q.interact('a2EastSignal') }, ['a2EastLit', 'a2Storm'])
+  for (const i of [0, 1]) run({ [K1]: { version: 1, quest: '04', step: 3, count: 0, flags: { obsBroken: true }, completed: ['01', '02', '03'] } }, K1, (q) => { assert.ok(q.view().dialog?.required, '對話留著可以再選'); q.confirm(i) }, ['lynxFight'])
+})
+test('atomic 用在沒有台詞的步驟：失敗不會炸、不開空白對話，原地可以再做', () => {
+  for (const [id, q] of Object.entries(data.quests)) for (const [n, s] of q.steps.entries()) if (s.atomic && !s.lines) assert.deepEqual([id, n, s.on], ['09', 2, 'interact'])
+  const st = store({ [K1]: OLD_END, [K2]: { version: 1, quest: '09', step: 2, count: 0, flags: {}, completed: ['01', '02', '03', '04', '05', '06', '07', '08'] } }); st.setItem = () => { throw Error('滿') }
+  const q = engine(st); for (let i = 0; i < 3; i++) { assert.equal(q.interact('a2EastSignal'), false); assert.equal(q.view().dialog, null) }
+})

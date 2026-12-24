@@ -31,23 +31,27 @@ export function checkCode(side, input) {
 const at = (v, q, a, b = a) => v.quest === q && v.step >= a && v.step <= b
 // 依任務進度回傳場景：actors 暫代人物、pillar 第七盞燈柱（null＝原樣立著／'fallen'＝倒向河面／'held'＝纜繩拉住斜立）、storm 個人暴雨、
 // boss（null／'wait'＝待登場／'fight'＝重建一隻任務獸）、scraps 紙屑引路、line 釣線、west／east 兩岸信號燈亮度。
+// 第 n 盞燈（2～7）亮不亮：看任務旗標；第七盞只看 09 完成了沒（柱子修好才亮，lamp7 旗標只記當時先穩住燈柱）。第六盞仍留給主線 21
+export const lampOn = (v, n) => (n === 7 ? !!v?.completed?.includes('09') : !!v?.flags?.['lamp' + n])
+
 export function scene(v) {
   const out = { actors: [], pillar: null, storm: false, boss: null, scraps: false, line: null, west: 0, east: 0 }
   if (!v || !v.quest) {
     // 第二幕完成：兩岸信號燈常亮（第六盞仍留給主線 21）
     if (v?.completed?.includes('09')) {
       out.west = out.east = 0.6
-      // 先穩燈：柱子已修好立回原位、第七盞亮；先救人：燈柱留在河邊等修（主線 21 前不寫 lamp7）
-      out.pillar = v.flags?.a2Priority === 'lamp' ? null : 'fallen'
+      // 12-23 製作人：任務結束後，所有人都看到燈柱修好亮著（pillar 維持 null）。先救人還是先穩燈，差別只留在博特的態度（npc_talk）
+      //   由「09 已完成」推導，舊存檔也一樣；不補寫 lamp7 旗標，那個旗標仍只代表當時先穩住燈柱
     }
     return out
   }
   const f = v.flags || {}
-  if (at(v, '05', 4, 5)) out.actors.push({ id: 'caspar', x: 632, y: 650, face: [628.5, 653.5] })
+  // 人留到哪一步都寫在進度裡：下一步的目標在 50 公尺外，走到那裡才換步、才收人，所以重新整理看到的和沒有重新整理時一樣
+  if (at(v, '05', 4, 5) || at(v, '06', 0)) out.actors.push({ id: 'caspar', x: 632, y: 650, face: [628.5, 653.5] })
   if (at(v, '06', 0)) out.actors.push({ id: 'edmund', x: 603, y: 588.5, face: [610, 586] })
-  // 06 瓦登會巡守（製作人 12-21 Meshy 建模 N19）：找到清單後「燈房外傳來腳步聲」，停在燈房東門前；選「當面要他開箱」才留到取燈芯，選「躲開」就走遠
-  if (at(v, '06', 4) || (at(v, '06', 5) && f.a2Wick === 'confront')) out.actors.push({ id: 'warden', ...WARDEN })
-  if (at(v, '07', 0)) out.actors.push({ id: 'sid', x: 624, y: 655, face: [628, 650] })
+  // 06 瓦登會巡守（製作人 12-21 Meshy 建模 N19）：找到清單後「燈房外傳來腳步聲」，停在燈房東門前；選「當面要他開箱」才留到取燈芯之後，選「躲開」就走遠
+  if (at(v, '06', 4) || ((at(v, '06', 5) || at(v, '07', 0)) && f.a2Wick === 'confront')) out.actors.push({ id: 'warden', ...WARDEN })
+  if (at(v, '07', 0, 1)) out.actors.push({ id: 'sid', x: 624, y: 655, face: [628, 650] })
   if (at(v, '07', 3)) out.line = 'taut'
   if (at(v, '08', 2)) out.scraps = true
   if (v.quest === '09') {
@@ -63,7 +67,9 @@ export function scene(v) {
     // 露米到西岸信號柱掌燈（城裡的露米照常，個人進度只改這裡看得到的人）
     if (s >= 1 && s <= 8) out.actors.push({ id: 'lumi', x: 625, y: 653.5, face: [640, 660] })
     const lamp = f.a2Priority === 'lamp'
-    out.pillar = s <= 2 ? null : s <= 4 ? 'fallen' : s <= 8 ? (lamp ? 'held' : 'fallen') : lamp ? null : 'fallen'
+    // 斜著的柱子留到 09 交件：那時人在城裡，不會站在對岸看著它一格跳直
+    out.pillar = s <= 2 ? null : s >= 5 && lamp ? 'held' : 'fallen'
+    if (s >= 5 && !lamp) out.tied = true   // 先救人：漁夫已經把倒柱捆在斷座上（和對白「接手拉住纜繩」一致）
     out.west = f.a2West ? 0.6 : 0
     out.east = f.a2East && out.pillar !== 'fallen' ? 0.6 : 0
     out.storm = !!f.a2East && !f.a2Defeated
@@ -195,19 +201,99 @@ export function slackPath(line, knot) {
   const end = [m[0] + w[0] * r * 0.9, m[1] + w[1] * r * 0.9, m[2]]
   return { pts: [[knot[0], knot[1]], ...L7.slack, [end[0], end[1]]], end }
 }
+// 鬆垂纜繩的立體走線：平面上轉彎走圓弧，整段貼地；兩頭從綁結、柱身自然垂下來再躺平（不是直角折下去）。
+// 每 0.12 m 一點；地面取腳下一小圈的最高處，坡面鼓起來的地方才不會鑽進土裡。r＝繩子半徑。回傳 [[X,Y,h]…]
+export function slackLine(ground, path, knot, r = 0.05) {
+  const p = path.pts, P = [p[0], ...p, p[p.length - 1]], flat = []
+  for (let i = 1; i + 2 < P.length; i++) {
+    const [a, b, c, d] = [P[i - 1], P[i], P[i + 1], P[i + 2]], n = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 0.12))
+    const la = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, l = Math.hypot(c[0] - b[0], c[1] - b[1]), ld = Math.hypot(d[0] - c[0], d[1] - c[1]) || 1
+    // 切線照前後段長度加權，長短不一的段落接起來也不會甩出去
+    const tan = (k) => [((b[k] - a[k]) / la * l + (c[k] - b[k]) / l * la) / (la + l) * l * 0.6, ((c[k] - b[k]) / l * ld + (d[k] - c[k]) / ld * l) / (l + ld) * l * 0.6]
+    const [tx0, tx1] = tan(0), [ty0, ty1] = tan(1)
+    for (let j = i === 1 ? 0 : 1; j <= n; j++) {
+      const t = j / n, t2 = t * t, t3 = t2 * t, h0 = 2 * t3 - 3 * t2 + 1, h1 = t3 - 2 * t2 + t, h2 = 3 * t2 - 2 * t3, h3 = t3 - t2
+      flat.push([h0 * b[0] + h1 * tx0 + h2 * c[0] + h3 * tx1, h0 * b[1] + h1 * ty0 + h2 * c[1] + h3 * ty1])
+    }
+  }
+  const low = ([x, y]) => { let g = ground(x, y); for (let k = 0; k < 6; k++) g = Math.max(g, ground(x + 0.09 * Math.cos((k * Math.PI) / 3), y + 0.09 * Math.sin((k * Math.PI) / 3))); return g + r * 0.8 }
+  const N = flat.length - 1, h = flat.map(low), run = [0]
+  for (let i = 1; i <= N; i++) run.push(run[i - 1] + Math.hypot(flat[i][0] - flat[i - 1][0], flat[i][1] - flat[i - 1][1]))
+  const up0 = knot[2] - h[0], up1 = path.end[2] - h[N], hang = (d) => Math.exp(-((d / 0.26) ** 1.3))
+  return flat.map(([x, y], i) => [x, y, h[i] + up0 * hang(run[i]) + up1 * hang(run[N] - run[i])])
+}
+// 捆繩繞在木頭真正的外緣上。[全高比例, 24 個方向的木面半徑]，模型單位，由 LS1、LF1 的三角面量得（角度 0＝模型 +x、90°＝+z）。
+//   木面不是正圓，用正圓的繩圈會一側陷進木頭、另一側浮空（量到 −4.8～+3.9 公分）
+export const WRAP = {
+  stump: [
+    [0.61, [0.308, 0.302, 0.3, 0.302, 0.303, 0.303, 0.307, 0.307, 0.312, 0.319, 0.324, 0.326, 0.331, 0.325, 0.32, 0.316, 0.31, 0.309, 0.306, 0.302, 0.3, 0.3, 0.304, 0.303]],
+    [0.65, [0.304, 0.3, 0.296, 0.299, 0.299, 0.301, 0.305, 0.305, 0.309, 0.318, 0.32, 0.322, 0.327, 0.322, 0.315, 0.312, 0.306, 0.306, 0.305, 0.298, 0.297, 0.298, 0.299, 0.299]],
+  ],
+  shaft: [
+    [0.235, [0.168, 0.166, 0.164, 0.164, 0.163, 0.158, 0.159, 0.158, 0.162, 0.163, 0.164, 0.167, 0.171, 0.172, 0.168, 0.164, 0.163, 0.162, 0.162, 0.162, 0.164, 0.165, 0.166, 0.167]],
+    [0.27, [0.168, 0.165, 0.164, 0.164, 0.163, 0.159, 0.159, 0.159, 0.162, 0.163, 0.165, 0.166, 0.17, 0.17, 0.167, 0.165, 0.163, 0.161, 0.162, 0.162, 0.164, 0.165, 0.166, 0.167]],
+  ],
+}
+export const TIES = [[6, 11], [12, 4]] // 兩道短索：[斷座繩圈第幾格, 柱身繩圈第幾格]
+// 一圈拉緊的繩：木面外緣放大 k、往外墊半條繩，凹處直接拉直過去。回傳繩心在模型座標（公尺）的 [[x, 高, z]…]
+export function wrapRing([t, prof], k, rope) {
+  const n = prof.length, r = prof.map((v) => v * k + rope * 0.92), out = r.slice()
+  for (let i = 0; i < n; i++) for (let d = 2; d < n / 3; d++) {
+    const j = (i + d) % n, A = (d * 2 * Math.PI) / n
+    for (let q = 1; q < d; q++) { const b = (q * 2 * Math.PI) / n, m = (i + q) % n; out[m] = Math.max(out[m], (r[i] * r[j] * Math.sin(A)) / (r[i] * Math.sin(b) + r[j] * Math.sin(A - b))) }
+  }
+  return out.map((v, i) => [v * Math.cos((i * 2 * Math.PI) / n), t * L7.h * k, v * Math.sin((i * 2 * Math.PI) / n)])
+}
+// 第七盞坡腳的土肩：燈座立在陡坡上，下坡那側石座（座底起 1.0～1.67 m）露在坡外。把坡面抬到鐵箍下緣（座底 +1.76 m，兩個模型的鐵箍都從 +1.70 起），
+//   往外照 2.1 的斜度落回原坡、交界磨圓。原燈、斷座共用同一個位置，倒下、斜立、修好都是同一塊。
+//   外形用原本的地形材質與混色畫（index.html a2Shoulder），這裡只算高度；主角也踩這個高度。
+export const SHOULDER = { top: 1.765, r: 1.3, slope: 2.1, soft: 0.12, reach: 3.2 }
+const soft = (v, k) => (v > 12 * k ? v : k * Math.log(1 + Math.exp(v / k)))
+export function shoulder(ground, base, X, Y) {
+  const g = ground(X, Y), S = SHOULDER, r = Math.hypot(X - L7.at[0], Y - L7.at[1])
+  if (r > S.reach) return g
+  return g + soft(base + S.top - S.slope * soft(r - S.r, S.soft) - g, S.soft)
+}
+// 坡腳半埋的散石（模型 RK1～3）：[方位（北＝0°順時針）, 離燈心, 大小, 自轉, 第幾種]。中心壓在坡面底下，露出不到一半；避開倒柱與博特
+export const SCREE = [[112, 2.02, 0.42, 0.6, 0], [134, 2.42, 0.3, 2.2, 1], [158, 2.5, 0.46, 4.1, 2], [183, 2.7, 0.27, 1.1, 0], [203, 2.42, 0.36, 5.2, 1]]
+export const screeAt = (ground, base) => SCREE.map(([b, r, s, rot, kind]) => {
+  const q = (b * Math.PI) / 180, x = L7.at[0] + Math.sin(q) * r, y = L7.at[1] + Math.cos(q) * r
+  return { x, y, h: shoulder(ground, base, x, y) - s * 0.12, s, rot, kind }
+})
+// 土肩陡的那一段當牆擋著（人不會半個身體埋在土裡）；偏東放，柱子躺著時斷口旁才走得出來
+export const SHOULDER_COL = { x: 697.7, y: 654.3, r: 1.2 }
 // 棧道 SC2 西段北緣（Y）：柱身、倒下動畫都要在這條線以北
 export const deckEdge = (X) => L7.deck.y0 + (X - 686) * L7.deck.k
-// 倒下柱身的碰撞：沿軸切成約 1.6 m 一段的長方框（半寬＝該段最寬的左右半寬），頂＝該段最高的柱身頂面
-export function shaftCols(line, seg = 1.6) {
+// 倒下柱身的碰撞：沿軸切成約 1.1 m 一段的長方框（半寬＝該段最寬的左右半寬），頂＝該段最高的柱身頂面。
+// 柱身斜躺，頂端鐵蓋的下緣會比軸心多伸出去 r×sin（仰俯角），最後一段跟著加長，人的手腳才不會陷進鐵蓋
+export function shaftCols(line, seg = 1.1) {
   const [ax, ay, ah] = line.a, [bx, by, bh] = line.b, L = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.round(L / seg))
-  const ang = Math.atan2(by - ay, bx - ax), k = Math.hypot(L, bh - ah) / L, out = [] // k＝1／cos（仰俯角）：斜躺時頂面比軸心高 r／cos
+  const ang = Math.atan2(by - ay, bx - ax), len = Math.hypot(L, bh - ah), k = len / L, over = (shaftR(0.99) * Math.abs(bh - ah)) / len, out = [] // k＝1／cos（仰俯角）：斜躺時頂面比軸心高 r／cos
   for (let i = 0; i < n; i++) {
-    const t0 = i / n, t1 = (i + 1) / n, tm = (t0 + t1) / 2
+    const t0 = i / n, t1 = (i + 1) / n, more = i === n - 1 ? over : 0, tm = (t0 + t1) / 2 + more / 2 / L
     let r = 0, w = 0
     for (let t = t0; t <= t1 + 1e-9; t += 0.02) r = Math.max(r, shaftR(Math.min(t, 0.999))), w = Math.max(w, shaftR(Math.min(t, 0.999), true))
-    out.push({ x: ax + (bx - ax) * tm, y: ay + (by - ay) * tm, ang, hl: L / n / 2, hw: w * 0.9, top: Math.max(ah + (bh - ah) * t0, ah + (bh - ah) * t1) + r * k })
+    out.push({ x: ax + (bx - ax) * tm, y: ay + (by - ay) * tm, ang, hl: L / n / 2 + more / 2, hw: w, top: Math.max(ah + (bh - ah) * t0, ah + (bh - ah) * t1) + r * k })
   }
   return out
+}
+
+// 倒下柱身在 (X, Y) 對主角的作用（地圖的主角移動專用；方框 shaftCols 留給鏡頭與野獸）。圓木身照實際外形算，不是平頂的方框：
+//   top＝身體碰得到的這一段柱身最高處、floor＝腳踩得到的高度（腳寬約 0.18 m，先用腳側碰圓木；側面太斜、碰不到＝負無限大）、
+//   pen＝身體（半徑 0.35 m）陷進柱身側面多深（公尺，≤0＝沒碰到）、out＝往外的水平方向
+export const SHAFT_STEP = 0.45 // 比腳高出這麼多以內跨得上去，再高就是牆（留一點餘裕，大腿才不會碰到木頭）
+export function shaftAt(line, X, Y) {
+  const [ax, ay, ah] = line.a, [bx, by, bh] = line.b, dx = bx - ax, dy = by - ay, L = Math.hypot(dx, dy), ux = dx / L, uy = dy / L
+  const len = Math.hypot(L, bh - ah), k = len / L, over = (shaftR(0.99) * Math.abs(bh - ah)) / len
+  const u = (X - ax) * ux + (Y - ay) * uy, v = (Y - ay) * ux - (X - ax) * uy, c = Math.max(0, Math.min(L + over, u)), e = u - c
+  // 腳掌、身體前後都有長度：取附近最粗的那一段
+  const wide = (d, side) => { let r = 0; for (let q = -d; q <= d + 1e-9; q += 0.06) r = Math.max(r, shaftR(Math.max(0, Math.min(0.999, (c + q) / L)), side)); return r }
+  const d = Math.hypot(v, e), at = (q) => ah + (bh - ah) * Math.max(0, Math.min(1, q / L)), r = wide(0.06), w = wide(0.06, true), h = at(c), s = d - 0.18
+  // 身體前後 0.36 公尺內最高的那一點（柱身斜躺，往斷口方向越來越高）
+  let top = -Infinity
+  for (let q = -0.36; q <= 0.361; q += 0.06) top = Math.max(top, at(c + q) + shaftR(Math.max(0, Math.min(0.999, (c + q) / L))) * k + ((c + q) / L < 0.22 ? 0.35 : (c + q) / L > 0.9 ? 0.15 : 0)) // 斷口往上翹的半截鐵箍、頂端鐵蓋的稜角比剖面高（實測 LF1）
+  const floor = s <= 0 ? h + r * k : s < w ? h + r * k * Math.sqrt(1 - (s / w) ** 2) : -Infinity
+  return { top, floor: floor > top - SHAFT_STEP ? floor : -Infinity, pen: wide(0.36, true) + 0.33 - d, out: d > 1e-6 ? [(e * ux - v * uy) / d, (e * uy + v * ux) / d] : [-uy, ux] }
 }
 
 // ---- 07 老錫德的釣竿 RD1（製作人 12-21 Meshy 建模：誤建成兩把的檔案裁出上方那把；近 1.4 萬／遠 3500 面） ----
