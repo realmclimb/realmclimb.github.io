@@ -181,7 +181,8 @@ function lowerJaw(T, head, scale) {
 // 在實例定好均勻比例、尚未放進地圖前初始化。+Z 朝前，距離和高度用公尺。
 export function capyMotion(T, g, clips) {
   const skin = g.getObjectByProperty('isSkinnedMesh', true)
-  skin.geometry = skin.geometry.clone()
+  const template = skin.geometry
+  skin.geometry = template.clone()
   g.updateMatrixWorld(true)
   const k = g.scale.x,
     size =
@@ -189,8 +190,17 @@ export function capyMotion(T, g, clips) {
         new T.Box3().setFromBufferAttribute(skin.geometry.attributes.position).getSize(new T.Vector3()).z) /
       1.15
   const legs = [true, false].flatMap((f) => [true, false].map((l) => limb(T, skin, f, l, k, size)))
-  rebind(T, skin, k / size)
-  const settle = coat(T, skin, k / size)
+  // 相同模型共用靜姿與拓樸，每隻仍有獨立的頂點、骨架與求解緩衝。
+  let mesh = coatCache.get(template)
+  if (!mesh || mesh.y !== skin.parent.position.y) {
+    rebind(T, skin, k / size)
+    mesh = coatMesh(T, skin, k / size)
+    coatCache.set(template, mesh)
+  } else {
+    skin.geometry.setAttribute('skinIndex', mesh.si)
+    skin.geometry.setAttribute('skinWeight', mesh.sw)
+  }
+  const settle = coat(T, skin, mesh)
   const upper = upperBody(T, g, clips.capy_idle),
     root = g.getObjectByName('root'),
     base = root.position.clone(),
@@ -553,14 +563,13 @@ function rebind(T, skin, k) {
 }
 
 // 以靜姿共點縫合 UV 與硬邊，僅在局部張力過大時調整綁定點。
-function coat(T, skin, k) {
+const coatCache = new WeakMap()
+function coatMesh(T, skin, k) {
   const {
     index,
     attributes: { position: p, skinIndex: si, skinWeight: sw },
   } = skin.geometry
-  const { bones, boneInverses } = skin.skeleton
-  const mats = bones.map(() => new T.Matrix4()),
-    map = new Map(),
+  const map = new Map(),
     nodes = [],
     ids = []
   for (let i = 0; i < p.count; i++) {
@@ -591,17 +600,11 @@ function coat(T, skin, k) {
     adj[b].push(j)
   }
   const n = nodes.length,
-    pos = new Float64Array(3 * n),
     pin = Uint8Array.from(nodes, (a) => +a.pin)
-  const dirty = new Uint8Array(n),
-    changed = new Uint8Array(n)
   const from = Uint32Array.from(edges, (e) => e.a),
     to = Uint32Array.from(edges, (e) => e.b),
     max = Float64Array.from(edges, (e) => e.max)
   const order = Uint32Array.from(edges.keys())
-  const mark = new Uint32Array(edges.length),
-    list = new Uint32Array(edges.length),
-    temp = list.slice()
   const offset = new Uint32Array(n + 1),
     near = new Uint32Array(edges.length * 2)
   for (let i = 0; i < n; i++) {
@@ -627,6 +630,37 @@ function coat(T, skin, k) {
     }
     start[i + 1] = end
   }
+  return {
+    y: skin.parent.position.y,
+    si,
+    sw,
+    n,
+    pin,
+    from,
+    to,
+    max,
+    order,
+    offset,
+    near,
+    rest,
+    start,
+    weights,
+    joint,
+    copyAt,
+    copies,
+  }
+}
+function coat(T, skin, mesh) {
+  const { n, pin, from, to, max, order, offset, near, rest, start, weights, joint, copyAt, copies } = mesh
+  const { bones, boneInverses } = skin.skeleton
+  const mats = bones.map(() => new T.Matrix4()),
+    p = skin.geometry.attributes.position
+  const pos = new Float64Array(3 * n),
+    dirty = new Uint8Array(n),
+    changed = new Uint8Array(n)
+  const mark = new Uint32Array(order.length),
+    list = new Uint32Array(order.length),
+    temp = list.slice()
   let round = 0
   const mix = new T.Matrix4(),
     v = new T.Vector3()

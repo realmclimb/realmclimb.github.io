@@ -56,6 +56,8 @@ if (process.argv.includes('--warm')) {
     rig.update(0.16, floor, false, 0)
   }
 }
+// 可用 node --expose-gc 排除載入四份模型和建表的暫存，計時期間不手動回收。
+globalThis.gc?.()
 for (const [k, { mobs }] of frames.entries()) {
   frame = { feet: 0, skin: 0, extra: 0 }
   const t = performance.now()
@@ -85,6 +87,7 @@ for (const [key, a] of Object.entries(stats))
       ),
     )
   }
+console.log('最慢格', times.indexOf(Math.max(...times)))
 times.sort((a, b) => a - b)
 console.log(
   '4 rigs',

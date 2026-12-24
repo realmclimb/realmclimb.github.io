@@ -18,9 +18,10 @@ export function stretchGuard(T, skin, scale) {
     seen.add(key)
     const len =
       v.fromBufferAttribute(position, a).distanceTo(new T.Vector3().fromBufferAttribute(position, b)) * scale
-    edges.push([a * 3, b * 3, len * len])
+    edges.push(a * 3, b * 3, len * len)
   }
-  const result = { max: 0, edges: edges.length }
+  const table = Float64Array.from(edges)
+  const result = { max: 0, edges: table.length / 3 }
   const si = skinIndex.array,
     w = skinWeight.array
   result.sample = (frame) => {
@@ -46,8 +47,10 @@ export function stretchGuard(T, skin, scale) {
       xyz[i * 3 + 1] = Y / sum
       xyz[i * 3 + 2] = Z / sum
     }
-    for (let i = 0; i < edges.length; i++) {
-      const [a, b, d] = edges[i]
+    for (let i = 0; i < table.length; i += 3) {
+      const a = table[i],
+        b = table[i + 1],
+        d = table[i + 2]
       const q = (xyz[a] - xyz[b]) ** 2 + (xyz[a + 1] - xyz[b + 1]) ** 2 + (xyz[a + 2] - xyz[b + 2]) ** 2
       if (!Number.isFinite(q)) throw Error('非有限頂點')
       if (q > d * result.max ** 2) {
