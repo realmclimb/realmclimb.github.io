@@ -9412,14 +9412,14 @@ function tryMove(nx,ny,near){
  }else if(g-P.y>1.3)return false
  let foot=!P.swim&&(P.onG||P.vy<=0&&P.y-g<1.2)?g:P.y
  // 從矮台、台座往下跨：落地後身體會擦到矮台自己。原本的高度走得過去就讓他跨出去（落下途中也能繼續往外走），落下時再由 heroFree 帶離檯邊，否則站上去就下不來
- if(!P.swim&&foot<P.y-.02&&P.y-foot<1.2&&(!P.onG||foot<P.y-.3||P.y>gridH(P.X,P.Y)+.06&&P.y>walkTop(P.X,P.Y,P.y+.05)+.06)   // 小落差只有踩在擺設（木箱、台座）上才算，地面、橋面、棧道照舊
+ if(!P.swim&&foot<P.y-.02&&P.y-foot<1.2&&(!P.onG||foot<P.y-.12||P.y>gridH(P.X,P.Y)+.06&&P.y>walkTop(P.X,P.Y,P.y+.05)+.06)   // 小落差只有踩在擺設（木箱、台座）上才算，地面、橋面、棧道照舊
   &&solidHit(nx,ny,foot,foot)&&!solidHit(nx,ny,P.y,P.onG?P.y:undefined,!P.onG))foot=P.y
  const headBase=P.swim?Math.max(g,foot,waterAt(nx,ny)-SW_D):foot
  if(headBase+CLEAR>deckCeiling(nx,ny,headBase))return false
  const air=!P.onG&&!P.swim   // 騰空時和落下用同一個寬度，才不會走進去又被推出來
  if(blocked(nx,ny,Math.min(foot,P.y),true,foot,air&&foot>=P.y)||foot!==P.y&&blocked(nx,ny,Math.max(foot,P.y),true,undefined,air)){
   const p0=stuckPen(P.X,P.Y,P.y)
-  if(!(p0>0)||stuckPen(nx,ny,Math.min(foot,P.y))>=p0-1e-5||!P.swim&&heroIn(nx,ny,foot)&&!heroIn(P.X,P.Y,P.y))return false   // 只有真的陷在裡面才准一路減少重疊走出來
+  if(!(p0>0)||stuckPen(nx,ny,Math.min(foot,P.y))>=p0-1e-5||!P.swim&&heroIn(nx,ny,foot)&&(!heroIn(P.X,P.Y,P.y)||HFREE.t<1&&inRock(nx,ny,foot)&&inRock(P.X,P.Y,P.y)))return false   // 只有真的陷在裡面才准一路減少重疊走出來；岩面圖分不出深淺，先交給 heroFree 帶，一秒帶不出來才放行
  }
  if(window.__mpBodies?.blocks(nx,ny,foot,PR*2,BODY)||window.__sideCol?.(nx,ny,foot)||mobBlockHero(nx,ny,Math.min(foot,P.y)))return false   /* 12-21 __sideCol：支線抉擇在自己地圖擺的東西，只擋自己（side_map.mjs） */
  P.X=nx;P.Y=ny;return true
@@ -9477,7 +9477,7 @@ function glideStep(distance){
 // 同一處、同一方向側滑脫困兩次還出不去，就貼著站住，不來回滑
 function walkSlide(dx,dy,dt){
  // 剛被推出實心：朝裡面那一側的輸入先不算，只能沿著邊走或落下，免得一進一出抖動。落地後很快放掉
- const F=HFREE
+ const F=HFREE,push=Math.hypot(dx,dy);if(push>1e-6){F.ix=dx/push;F.iy=dy/push;F.it=2}
  if(F.go?.back)return
  if(F.guard>0){
   F.guard-=P.onG&&!F.go?dt*3:dt;const q=dx*F.nx+dy*F.ny,l=Math.hypot(dx,dy)
@@ -9504,7 +9504,7 @@ function walkSlide(dx,dy,dt){
 // 只管自己的角色；野獸和其他玩家不套用
 // 瀑布腳下讀到的是上面那條河的水面（高出四十多公尺），那不是身邊的水，不能把人往上吸
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12?-1e9:s}
-const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0}
+const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0}
 // 站在地上：高四公分也還碰得到才算，免得膝蓋線上下一公分來回跳
 // 站在擺設頂上（底下不是地面、橋面）時，頭頂也照騰空的高度看
 const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&(pinHit(X,Y,y)>.03||solidHit(X,Y,y+.04,y))||y>gridH(X,Y)+.3&&pinHit(X,Y,y,2)>.06&&y>walkTop(X,Y,y+.05)+.15:solidHit(X,Y,y,undefined,1)
@@ -9523,17 +9523,18 @@ function heroFall(dt,g){
  if(P.onG&&!HFREE.go&&!onWalk&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)){
   const e=1.5,gx=gridH(P.X+e,P.Y)-gridH(P.X-e,P.Y),gy=gridH(P.X,P.Y+e)-gridH(P.X,P.Y-e),gl=Math.hypot(gx,gy)||1,nx=P.X-gx/gl*dt*5,ny=P.Y-gy/gl*dt*5
   // 滑下去的落腳處是石頭就停在邊上，不滑進去
-  if(!blocked(nx,ny,P.y)&&P.y+CLEAR<=deckCeiling(nx,ny,P.y)&&!solidHit(nx,ny,heroFloor(nx,ny,P.y+.05))){P.X=nx;P.Y=ny;jam.glide=0}   // 正在側滑脫困就放棄，不和陡坡來回拉
+  if(nx>3&&ny>3&&nx<1197&&ny<1097&&!blocked(nx,ny,P.y)&&P.y+CLEAR<=deckCeiling(nx,ny,P.y)&&!solidHit(nx,ny,heroFloor(nx,ny,P.y+.05))){P.X=nx;P.Y=ny;jam.glide=0}   // 正在側滑脫困就放棄，不和陡坡來回拉
   stTxt='太陡，滑下來'
  }
 }
 const FREER=[.06,.12,.2,.3,.42,.56,.74,1,1.3,1.7,2.3,3]
 // 找最近的出口：身體不碰實心、腳下有得站，而且和進來的地方同一側（從最後站得住的位置直線過得去），不隔牆推
-function freeExit(yb,fall){
+function freeExit(yb,fall,u,v){   // 有給 u,v：只找玩家正在推的那一側
  const here=heroFloor(P.X,P.Y,P.y+.05),wet=waterAt(P.X,P.Y)-here>SW_IN,h0=Math.max(P.y,HFREE.ok?HFREE.y:P.y)
  for(const low of fall?[1.2,1e9]:[STEP,1.6]){   // 先不往崖外、水裡推；人本來就懸在半空才放寬
   for(const r of FREER)for(let i=0;i<16;i++){
    const j=Math.round((i%2?(i+1)>>1:16-(i>>1))*1.5)%24,x=P.X+r*fanX[j],y=P.Y+r*fanY[j]
+   if(u!==undefined&&(r>.8||fanX[j]*u+fanY[j]*v<.6))continue
    const f=heroFloor(x,y,P.y+.05),land=fall&&P.y-f<=STEP&&f<=P.y+.1&&!solidHit(x,y,f,f)   // 旁邊就站得住：直接踩上去
    if(!land&&solidHit(x,y,yb,undefined,fall))continue
    if(P.y-f>low&&!(P.swim&&waterAt(x,y)-f>SW_IN)||f-P.y>STEP||!fall&&solidHit(x,y,f,f)||!wet&&low<9&&waterAt(x,y)-f>SW_IN)continue
@@ -9553,7 +9554,7 @@ function trailExit(seal){const T=HFREE.trail;for(let i=T.length-1;i>=0;i--){cons
 // 每格最後：下滑、推出挪了水平位置後，腳高跟上腳下的地面，不留到下一格
 function heroFree(dt){heroPush(dt);const g=gridH(P.X,P.Y);if(P.y<g){P.y=g;P.vy=Math.max(0,P.vy);if(!P.swim)P.onG=true}}
 function heroPush(dt){
- const F=HFREE
+ const F=HFREE;F.it--
  if((P.X-F.px)**2+(P.Y-F.py)**2>1.5){F.ok=false;F.go=null;F.guard=0;F.trail.length=0}   // 傳送、復活：重新起算
  F.px=P.X;F.py=P.Y
  // 從碼頭邊下水：身體往下沉會沉進樁子、岸壁，先浮在原來的高度，再往旁邊讓開
@@ -9567,8 +9568,8 @@ function heroPush(dt){
  F.t+=dt
  if(F.go&&!F.go.back&&(F.go.h!==undefined?Math.abs(P.y-F.go.h)>STEP:solidHit(F.go.x,F.go.y,held?F.hold:P.y,undefined,!P.onG)))F.go=null   // 出口沒到之前不換方向，除非那裡也不空了
  if(!F.go){
-  F.go=freeExit(held?F.hold:P.y,held||!P.onG)
-  if(!F.go&&F.t>.3)F.go=trailExit()
+  F.go=held&&F.it>0&&freeExit(F.hold,true,F.ix,F.iy)||freeExit(held?F.hold:P.y,held||!P.onG)
+  if(!F.go&&F.t>.3)F.go=trailExit(F.t>.6)
   if(!F.go){if(held)P.onG=true;return}
  }
  // 離出口越近越慢，最快每秒三公尺，不會彈開
