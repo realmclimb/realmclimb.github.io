@@ -13,10 +13,10 @@ JS = """()=>{const d=__dbg,C=d.CB,T=THREE,run=n=>{for(let i=0;i<n;i++){C.blade.i
  d.teleport(250,385);go({});run(30);hit();until(()=>C.atk);until(()=>!C.atk);calm();
  S.start=k=>{calm();const s=S.list[k];s[0]();S.i=0;S.k=k};
  const cam=d.camera,R=d.renderer,W=420,H=480,c=document.createElement('canvas'),x=c.getContext('2d');c.width=W;c.height=H;let floor;
- S.shot=vs=>{const o=cam.clone(),t=d.hero.position.clone();if(!S.i)floor=t.y;floor+=(t.y-floor)*.2;t.y=floor+.92;const out=vs.map(yaw=>{const f=new T.Vector3(Math.sin(yaw),.13,Math.cos(yaw)).applyAxisAngle(new T.Vector3(0,1,0),d.hero.rotation.y).normalize();cam.aspect=W/H;cam.fov=30;cam.updateProjectionMatrix();cam.position.copy(t).addScaledVector(f,5.3);cam.lookAt(t);cam.updateMatrixWorld(true);d.scene.updateMatrixWorld(true);R.setPixelRatio(1);R.setSize(W,H,false);window.RR(d.scene,cam);x.drawImage(R.domElement,0,0,W,H);return c.toDataURL('image/jpeg',.9).split(',')[1]});cam.copy(o);if(!S.i)S.list[S.k][1]();S.i++;run(S.list[S.k][2]||2);return out};return Object.keys(S.list)}"""
+ S.shot=vs=>{const o=cam.clone(),t=d.hero.position.clone();if(!S.i||!(floor===floor)||floor===undefined)floor=t.y;floor+=(t.y-floor)*.2;t.y=floor+.92;const out=vs.map(yaw=>{const f=new T.Vector3(Math.sin(yaw),.13,Math.cos(yaw)).applyAxisAngle(new T.Vector3(0,1,0),d.hero.rotation.y).normalize();cam.aspect=W/H;cam.fov=30;cam.updateProjectionMatrix();cam.position.copy(t).addScaledVector(f,5.3);cam.lookAt(t);cam.updateMatrixWorld(true);d.scene.updateMatrixWorld(true);R.setPixelRatio(1);R.setSize(W,H,false);window.RR(d.scene,cam);x.drawImage(R.domElement,0,0,W,H);return c.toDataURL('image/jpeg',.9).split(',')[1]});cam.copy(o);if(!S.i)S.list[S.k][1]();S.i++;run(S.list[S.k][2]||2);return out};return Object.keys(S.list)}"""
 
 def lit(x):
-    if len(x) < 16000: raise SystemExit('畫面全黑（繪圖環境遺失），重開瀏覽器再續錄')
+    if len(x) < 16000: raise SystemExit('畫面全黑，重開瀏覽器再續錄')
 def shoot(tmp, kind, sex, when):
     from shots import game, serve, sync_playwright, wear
     http = serve()
