@@ -172,7 +172,7 @@ test('追擊超過距離正跑回家：旗標跟著快照走，跟隨端一致�
   Object.assign(wolf.cb, { st: 'roam', agg: false, returning: true, leash: true, gated: true, warnT: 1.2 })
   const sent = []
   room.presence = (p) => { if (p.w72) sent.push(structuredClone(p.w72)) }
-  const pack = () => { room.peers = () => [{ peer: 'zz', presence: { g: 'm1', mv: world.statsV2 ? 9 : room.mv ?? 7, b72: [sent.length + 1, 0, 0, 0], s: [0, 0] } }]; sync.tick(1); return sent.at(-1)[0] }
+  const pack = () => { room.peers = () => [{ peer: 'zz', presence: { g: 'm1', mv: room.mv, b72: [sent.length + 1, 0, 0, 0], s: [0, 0] } }]; sync.tick(1); return sent.at(-1)[0] }
   const warn = pack()
   assert.equal(warn[18], 96 + 128 * 12)
   wolf.cb.warnT = 0

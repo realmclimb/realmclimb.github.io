@@ -9,7 +9,8 @@ import { createSenbaSync, PEER_TTL } from './senba_sync.mjs'
 // v4 有 48 隻，不能讓只傳 32 隻的 v3 主控接手。
 // v7 才有岩羊 160～167（12-21 改成野外怪），不能讓不傳岩羊的舊主控接手。
 const HEARTBEAT_TIMEOUT = 3500
-const MOB_VERSION = 7 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數值（v6）；12-21 加岩羊（v7）：新舊版本的野獸不同，不同版本不共用野獸快照
+// v10、v12 加入普通鱷魚 168～169，避開舊主控的 v7～9。
+const MOB_VERSION = 10 // 12-18 生物生命 ×2（v5）；野豬退回 12-16 數值（v6）；12-21 加岩羊（v7）：新舊版本的野獸不同，不同版本不共用野獸快照
 // 新數值 v8 有千羽收據，v9 增加逐擊序號及僵直快照。兩者不可互選主控；舊數值維持 v7。
 const round = (x) => Math.round((x || 0) * 100) / 100
 const states = ['roam', 'chase', 'wind', 'strike', 'recover', 'stag', 'dead']
@@ -19,7 +20,7 @@ export const packFoot = (flags, up) => flags + (1 + Math.round(98 * Math.sqrt(Ma
 export const footOf = (v) => { const k = Math.round((v % 1) * 100); return k ? ((k - 1) / 98) ** 2 * 40 : undefined }
 const coord = (v) => Number.isFinite(v) && Math.abs(v) < 2000
 // 12-22 m.solo＝第一幕教學戰的任務野獸，只在自己畫面，不編號、不同步
-const shared = (m) => !m.solo && (m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m.sp === 'ibex')
+const shared = (m) => !m.solo && (m.sp === 'wolf' || m.sp === 'boar' || m.sp === 'deer' || m.sp === 'ibex' || m.sp === 'croc')
 
 // 組隊共享經驗的距離（公尺）：隊友擊倒野獸時，在這個距離內、自己沒出傷的隊員也分到全額經驗（掉落仍要自己出傷）
 export const SHARE_R = 40
@@ -145,7 +146,7 @@ export function createMobSync(room, world) {
       const m = MOBS[size]
       if (!shared(m) || !m.cb) continue
       // 物種內出生順序固定，載入其他物種失敗也不會錯位。
-      let id = m.extraId ?? (m.sp === 'wolf' ? 100 : m.sp === 'deer' ? 150 : m.sp === 'ibex' ? 160 : 0)
+      let id = m.extraId ?? (m.sp === 'wolf' ? 100 : m.sp === 'deer' ? 150 : m.sp === 'ibex' ? 160 : m.sp === 'croc' ? 168 : 0)
       while (mobs[id]) id++
       mobs[id] = m
       lastFrame = null

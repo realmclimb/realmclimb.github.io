@@ -195,7 +195,7 @@ test('多人同步：岩羊編號 160 起、受驚旗標跟著快照走、受驚
   const sync = read('../../../mp/mobsync.mjs')
   assert.match(sync, /\| \(c\.flee \? 4 : 0\)/)
   assert.match(sync, /c\.flee = !!\(r\[18\] & 4\)/)
-  assert.match(sync, /const MOB_VERSION = 7\b/)
+  assert.match(sync, /const MOB_VERSION = 10\b/)
 })
 
 test('掉落：金幣 2～4（乘等級與 ×1.5）、獸肉 70%、岩羊角 30%', async () => {

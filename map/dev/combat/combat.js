@@ -53,7 +53,7 @@ const D={maxHp:100,maxSt:100,maxMp:50,crit:.05};
 // 12-15 試玩版成長：等級、經驗、能力點數、倒下扣經驗、打怪經驗全部照遊戲本體 js/core.js（expNeed、derive、monStats、deathExp、LV_CAP），
 //   升級 +10 能力點數（同 game.js），D 的生命／體力／魔力上限、傷害倍率、防禦倍率由 derive 算。存在 localStorage rc_grow（多人存檔會一起存）
 const GROW={lv:1,exp:0,st:{str:5,agi:5,acc:5,int:5,luk:5,end:5},pts:0,kc:{},core:null,home:[470,243],sk:[],orb:1,rcpt:[]};   /* rcpt：12-21 委託、支線的經驗入帳收據（最近 30 張） */   /* 12-16 晚 製作人：技能用天賦球自己學 → sk＝已學會的技能、orb＝手上的天賦球（新角色先給 1 顆學第一招） */
-const GMON={deer:['deer',0],wolf:['wolf',0],boar:['boar',0],lynx:['tiger',1],ibex:['boar',0],marsh:['croc',1]};   /* 12-22 沼背獸（鱷魚變體，主線 09 首領）照菁英公式：原本漏列，打贏沒有經驗也沒有天賦球 */   /* 12-21 岩羊借野豬算經驗（本體 MON.ibex 基準 Lv16，monStats('ibex',2) 會算出負數）：Lv2＝11 */
+const GMON={deer:['deer',0],wolf:['wolf',0],boar:['boar',0],lynx:['tiger',1],ibex:['boar',0],croc:['croc',0],marsh:['croc',1]};   /* 12-22 沼背獸（鱷魚變體，主線 09 首領）照菁英公式：原本漏列，打贏沒有經驗也沒有天賦球 */   /* 12-21 岩羊借野豬算經驗（本體 MON.ibex 基準 Lv16，monStats('ibex',2) 會算出負數）：Lv2＝11 */
 // 12-15 裝備加成（照本體 game.js 的 M6：武器階級與獸飾、披肩，由 dev/game/inventory.mjs 照 js/arsenal.js 的 mods 算好寫進來）：dmg 造成的傷害倍率｜heavy 重擊倍率｜crit 暴擊率加值｜act 攻擊與閃避耗體力倍率｜dr 減傷
 const GEAR=window.RC_GEAR||(window.RC_GEAR={dmg:1,heavy:1,crit:0,act:1,dr:0});
 const actCost=d=>(d.stCost||1)*GEAR.act;   // 攻擊與閃避的體力倍率：能力（力量超過耐力支撐會變貴）×獸飾（鹿角飾 0.9）。能力值面板用；出招與閃避照原本的先後順序乘，改順序會讓體力差一個最小位數、剛好少閃一次；奔跑只看 stCost
@@ -923,7 +923,13 @@ function makeTel2(shape,len,wid){let g;
  const m=new THREE.Mesh(g,telMat());m.renderOrder=3;m.visible=false;m.userData.tel=1;scene.add(m);return m}
 const WHIFF={rec:.3,skid:.75};
 // ---------- 敵人設定（照遊戲 MON.wolf、MOVES.wolf_*） ----------
-const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14,orbit:4.6,body:.92,   /* 12-14 body 照遊戲算法乘體型：MON.wolf.body .8 × size 1.15 */
+const MOBCB={
+ // 普通鱷魚。出生時依各自等級套 monStats 和 MOB_K，這裡的基準是 Lv8。
+ croc:{name:'鱷魚',lv:8,hp:395,dmg:30,hostile:1,speed:1.16,aggro:8,orbit:3,pace:1.1,body:1.32,h:.42,mass:1.2,
+  moves:{croc_lunge:{name:'衝咬',clip:'croc_lunge',shape:'line',wind:.8,strike:.35,recover:.9,dash:4,w:1.6,min:2.8,max:5,dmg:1,wrec:0},
+   croc_snap:{name:'岸上咬',clip:'croc_snap',shape:'cone',wind:.5,strike:.2,recover:.7,r:3,arc:.8,at:.1,dmg:1,min:0,max:3}},
+  idle:'croc_idle',walk:'croc_walk',run:'croc_walk',trot:'croc_walk',hitL:'light',hitH:'heavy',death:['dead','dead'],fall:.68},
+ wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14,orbit:4.6,body:.92,   /* 12-14 body 照遊戲算法乘體型：MON.wolf.body .8 × size 1.15 */
  h:.5,mass:1,
  moves:{wolf_bite:{name:'撲咬',clip:'wolf_bite',shape:'line',wind:.6,strike:.34,recover:.75,dash:7.4,w:1.6,min:2.4,max:6.2,dmg:1,off:.15},
   wolf_snap:{name:'啃咬',clip:'wolf_snap',shape:'cone',wind:.42,strike:.18,recover:.55,dash:.6,r:2.8,arc:.8,at:.06,dmg:.7,min:0,max:2.6,off:.1},
@@ -1410,6 +1416,13 @@ function packReady(m,focus){
 //   fall＝軀幹著地秒數（揚塵）、fallOff＝遠景倒地片段跳過站著的那段、hitHlen＝重受擊片段長度（預設 1.8）
 const MOB_CLIP={wolf:{fall:.52},boar:{fall:.52},deer:{fall:.52,hitH:'deer_cower',hitHlen:2},ibex:{fall:.52,hitH:'ibex_cower',hitHlen:2}};
 function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLIP[m.sp],st:'roam',t:0,hp:C.hp,max:C.hp,flash:0,ftone:0,vx:0,vy:0,cd:.5+Math.random()*.5,mcd:{},immune:0,neck:m.g.getObjectByName("neck_01")||m.g.getObjectByName("neck1"),baseQ:new THREE.Quaternion(),basePos:new THREE.Vector3(),posed:false,bent:false,rcV:0,rcP:0,rcX:0,rcY:0};
+ if(m.sp==='croc'){
+  m.wade=2 // 斯洛汊高潮最深 1.8 m
+  if(m.crocStats){
+   const {lv,hp,dmg}=m.crocStats
+   m.cb.lv=lv;m.cb.hp=m.cb.max=Math.round(hp*MOB_K.hp);m.cb.dmg=Math.round(dmg*MOB_K.atk)
+  }
+ }
  if(C.timid){
   // Meshy 載入失敗時仍有舊片段，戰鬥與後續物種不受影響。
   for(const key of ['idle','walk','run'])if(!m.acts[C[key]])m.cb[key]=key==='run'?C.trot:'deer_'+key
@@ -1426,6 +1439,7 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLI
  m.cb.tel={};for(const k in C.moves){const M=C.moves[k];m.cb.tel[k]=!OLD_FX?warningMesh(C,M):M.shape==='line'?makeTel2('line',M.dash+C.body,M.w):M.shape==='leap'||M.shape==='circle'?makeTel2('leap',M.r+(M.shape==='circle'?C.body*.5:0)):makeTel('arc',M.r+C.body*.5,M.arc*2*180/Math.PI)}}
 // off：片段開頭的準備時間（動作實驗室烤的招式片段，預備是從 0.1–0.2 秒才開始），從那裡開始播才會跟招式時間對上
 function mobAnim(m,name,fd=.12,once=false,ts=1,off=0){
+ if(m.croc){m.cb.anim=name;return} // 由 mobPose 取樣，不讓舊播放器重寫骨架
  // 主控交棒時，同一次啃咬可能從出手收到較早的前搖。近景骨架用 la 的物件身分判定重播。
  // 相同世代、同一招且仍在出手或收招才沿用，不改同步計時、預警、命中或新一招的播放。
  const bite=once&&name==='wolf_snap'&&m.net
@@ -1592,7 +1606,17 @@ function wildBlock(m,x,y,fx,fy,g,clear=false){
  return false
 }
 let mateless=false;   // 只查地形、不查同伴（detour 用來分辨是誰擋路）
+// 到最近河岸的水平距離。沿用正式河寬插值，退潮露出的河床仍屬岸區。
+function crocBank(x,y){
+ let gap=Infinity
+ for(const r of banksAt(x,y)){
+  const n=near(r.P,x,y)
+  gap=Math.min(gap,n.d-L(r.P[n.i][3],r.P[n.i+1][3],n.t)/2)
+ }
+ return gap
+}
 function mobFree(x,y,m,h,cur,near){
+ if(m?.sp==='croc'&&crocBank(x,y)>5&&crocBank(x,y)>=crocBank(m.X,m.Y))return false
  if(m?.cb){const g=townGap(x,y);if(g<8&&g<townPad(m)&&g<townGap(m.X,m.Y)-1e-6)return false}   /* 12-22 城牆內一律不得進入（已經在裡面的只准往外走） */
  const hh=h===undefined?(m?m.head:0):h,fx=Math.sin(hh),fy=Math.cos(hh),pts=m?mobPts(m):NOPTS;
  const sy=mobSupport(x,y,m,cur,near),y0=m&&cur===undefined?mobSupport(m.X,m.Y,m):sy;if(sy-y0>STEP)return false;   // 一步最多踏上 0.6 m（同主角）
@@ -1702,7 +1726,9 @@ function mobMoveTo(m,dt,tx,ty,spd,turn=7){const dx=tx-m.X,dy=ty-m.Y,d=Math.hypot
  mobAccel(m,dt,tgt);return d}
 // 照目前速度往身體正前方走；前面擋住就稍微偏一點方向繞過去，完全擋住就停（Codex #8：不再保留速度原地踏步）
 const GRAZE_DIR=[0,.3,-.3,.65,-.65];
-function mobAccel(m,dt,tgt,dec=LOCO.dec){let v=m.v1||0;v+=CL(tgt-v,-dec*dt,LOCO.acc*dt);if(Math.abs(v)<.02)v=0;m.v1=v;if(!v)return;const s=v*dt;
+function mobAccel(m,dt,tgt,dec=LOCO.dec){
+ if(m.sp==='croc')tgt=CL(tgt,-m.cb.speed,m.cb.speed)
+ let v=m.v1||0;v+=CL(tgt-v,-dec*dt,LOCO.acc*dt);if(Math.abs(v)<.02)v=0;m.v1=v;if(!v)return;const s=v*dt;
  const c0=mobFree(m.X,m.Y,m)?0:mobClipN(m.X,m.Y,m,m.head);const cg=capOn(m)?capGap(m,m.X,m.Y):9;   /* 12-15 走路也不准走進主角身體（狼群前後夾住時推不開，原本會一路走進去） */   /* 已經有點卡進障礙物：只要卡住的點變少就准走 */
  // 12-23 追擊中只沿身體方向走，擦到邊最多偏四十度滑過去。原本可以偏到 120 度，整隻橫著、倒著貼牆磨
  const smart=chaser(m)&&!c0,dirs=smart?GRAZE_DIR:MOVEDIR,side=smart&&(m.cb.side||m.wv)<0?-1:1
@@ -1774,7 +1800,7 @@ function groundNo(m,x,y,cur,near){
  if(slopeAt(x,y)<.75&&waterAt(x,y)-gridH(x,y)<(m.wade||.5))return false
  return !decked(m,x,y,mobSupport(x,y,m,cur,near))&&!steepOut(m,x,y)
 }
-function shortMove(M){return M&&(M.wolf_snap||M.boar_spin||M.tiger_swipe||M.deer_kick||M.ibex_butt)}   /* 12-21 岩羊：近身招＝連頂、遠招＝下坡衝撞（navFlank 用；漏掉會在繞路搜尋時讀不到 max 而整格出錯） */
+function shortMove(M){return M&&(M.croc_snap||M.wolf_snap||M.boar_spin||M.tiger_swipe||M.deer_kick||M.ibex_butt)}   /* 12-21 岩羊：近身招＝連頂、遠招＝下坡衝撞（navFlank 用；漏掉會在繞路搜尋時讀不到 max 而整格出錯） */
 function contactClear(m,x,y,tx,ty,d){
  if(chaseClear(m,x,y,tx,ty,true))return true
  if(!(m.rig||m.cover)||d<=PR)return false
@@ -1809,6 +1835,7 @@ function canHit(m,k,A){
  if(!c.capW)return true
  const z=A.y??c.goalZ??m.y
  if(Math.abs(z-m.y)>1.8&&(decked(m,A.X,A.Y,z)||decked(m,m.X,m.Y)))return false   // 人在樁屋、橋板上面，牠在板下（或反過來）：隔著樓板揮空
+ if(k==='croc_lunge'&&waterAt(m.X,m.Y)<=gridH(m.X,m.Y))return false
  if(m.marsh&&k==='boar_spin')return true
  if(M.shape==='cone'||M.shape==='circle')return d<M.r+c.body*.5+.3&&contactClear(m,m.X,m.Y,A.X,A.Y,d)
  mateless=true
@@ -3133,6 +3160,10 @@ const moveOptions=[]
 function chooseMove(m,d,A=P,probe=false){
  const c=m.cb
  if(c.force?.length)return c.force[0]
+ if(m.sp==='croc'){
+  if(d<=c.moves.croc_snap.max)return 'croc_snap'
+  return d<=c.moves.croc_lunge.max&&waterAt(m.X,m.Y)>gridH(m.X,m.Y)?'croc_lunge':null
+ }
  const back=Math.abs(ang(Math.atan2(A.X-m.X,A.Y-m.Y)-m.head))>Math.PI/2
  // 12-23 沼背獸的近招都打背後，人貼在正面時一招都選不到，只能呆站（最長四秒）→ 轉過身去甩尾。招式、傷害、判定都不變
  const tail=m.marsh&&!back,held=tail&&c.moves[c.aimKey]
@@ -3250,9 +3281,17 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   // 12-17 製作人：「生成速度加快一點」→ 重生 30 秒改 18 秒（仍要玩家離出生點 25 m 以上，不會在眼前冒出來）
   c.t+=dt;c.sink=c.t>3.5?Math.min(1.2,(c.t-3.5)*.5):0;if(c.t>(window.RC_DEV?6:18)&&!c.noRespawn&&(window.RC_DEV||(m.net?!m.net.near(m.hx,m.hy,25):Math.hypot(P.X-m.hx,P.Y-m.hy)>25))){m.net?.respawn();c.sink=0;if(c.timid){c.rammed=false;c.cd=0}if(c.herd)c.flee=false;c.st='roam';c.hp=c.max;c.agg=false;c.pz=null;
    // 保留舊群的重生方式，僅新增編號要尋找可站立點。
-   if(m.extraId!=null||gait3(c))[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
+   if(m.sp==='croc'){m.X=m.hx;m.Y=m.hy;c.returning=c.leash=c.heal=false;c.route=null}
+   else if(m.extraId!=null||gait3(c))[m.X,m.Y]=mobSpot(m.hx,m.hy,m.rad);
    else{m.X=m.hx+(Math.random()-.5)*m.rad;m.Y=m.hy+(Math.random()-.5)*m.rad}
    m.st='idle';m.t=1;m.uT=undefined;mobAnim(m,c.idle,.3)}return true}
+ // 只在近身時開戰。越岸立即取消預警與攻擊，回巢途中不重新鎖人。
+ if(m.sp==='croc'&&c.st!=='stag'){
+  if(!c.leash&&(c.agg||c.st!=='roam')&&(absent||crocBank(A.X,A.Y)>12||c.st==='roam'&&d>=c.aggro)){
+   leashHome(m);c.warnT=0;c.man=c.manNext=null;c.slip=0;m.v1=0
+  }
+  if(c.leash)c.agg=false
+ }
  // 一般野獸自行退開。首領等當格 AI 與命中結束後在 bodyFix 一次分配，避免前後各退一次。
  if(c.capW===undefined||((c.capT-=dt)<=0&&m.g&&m.g.visible)){c.capT=.5;capMeasure(m,c)}else if(CAPS[m.sp]){const S=CAPS[m.sp];c.capW=S.W;c.capF=S.F-S.W;c.capB=S.B}   /* 12-15 一直量（同物種取最大）：製作人電腦上開頭 5 秒只量到低頭姿勢，野豬前端偏短 */
  if(!(c.lift>.3)&&c.capW&&m.sp!=='lynx'&&m.sp!=='marsh'){const g=capGap(m,m.X,m.Y);if(g<0){   /* 12-14 Codex #3：衝刺、撲咬中也不能疊在主角身上（騰空時例外，落地後再推開）；12-15 改膠囊，每格最多推 0.25 m 免得跳 */
@@ -3287,7 +3326,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   // 挑釁、命中與接手主控可能只寫入仇恨。下一幀目標已離開時，全物種都要恢復遊走。
   if(absent||d>=45)c.agg=false
   // 放棄追擊的回程：離家剩一半距離前不理人，挨打也照樣跑回去，不會被同一個人在邊界反覆拉扯
-  const away=leashed(m)
+  const away=m.sp==='croc'?c.leash||crocBank(A.X,A.Y)>12:leashed(m)
   if(c.leash)c.returning=true
   if(away||townGap(A.X,A.Y)<0)c.agg=false
   if(!away&&!(townGap(A.X,A.Y)<0)&&(c.agg||((startled||((focus?focus.mode:CB.mode)||c.hostile||c.timid)&&d<c.aggro)&&!absent&&(focus||!window.RC_SAFE)))&&d<45){
@@ -3300,7 +3339,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   }
   // 被引出整個巡邏圈後，沿可走路線回到圈內。途中照常感知，使用原遊走速度。
   if(c.returning){
-   c.homeR=homeR(m)
+   c.homeR=m.sp==='croc'?.8:homeR(m)
    if(c.warnT>0){   // 停下來瞪一眼（城門口會低吼），再轉身回去
     c.warnT-=dt;mobAccel(m,dt,0);if(!absent&&(m.v1||0)<1)mobFace(m,ang(Math.atan2(dx,dy)-m.head),5,dt);locoAnim(m);return true
    }
@@ -3315,7 +3354,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   }
   return c.agg}
  if(absent||d>45||shy(c)&&c.st==='chase'&&(c.t>9||d>26&&c.t>1)){c.flee=false;c.returning=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';hideTel(m);freePack(m);m.st='idle';m.t=1;mobAnim(m,c.idle,.3);return true}
- c.t+=dt;c.cd-=dt;const face=Math.atan2(dx,dy),enr=!c.timid&&c.hp<c.max*.35;
+ c.t+=dt;c.cd-=dt;const face=Math.atan2(dx,dy),enr=m.sp!=='croc'&&!c.timid&&c.hp<c.max*.35;
  if(c.st==='stag'){m.v1=0;if(c.t+1e-9>=c.stagD){c.st='chase';c.t=0;c.cd=Math.max(c.cd,.25)}return true}
  if(c.st==='chase'&&shy(c)){
   if(c.t===dt)c.escapeT=0
@@ -3438,7 +3477,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
    c.lift=Math.min(c.liftMax,CL(Ld*.16,.25,.9))*4*u*(1-u);c.lp=(.5-u)*.5;   /* 12-14 撲擊走拋物線（原本貼著地面平移過去）：水平幾乎等速、高度照重力弧線，起跳抬頭、落地低頭 */
    if(!c.hitDone&&c.t>=M.at-1e-3){c.hitDone=true;const g=E(c.lx,c.ly,gridH(c.lx,c.ly)+.15);dust(g,4,.4,1.6,.7,0xb0a080,2.2,.5);if(Math.hypot(P.X-c.lx,P.Y-c.ly)<8)CB.shake=Math.max(CB.shake,.15*.12);if(Math.hypot(A.X-c.lx,A.Y-c.ly)<M.r+.35)mobHits(m,M);else c.miss=true}}
   if(focus&&focus.remote)sharedStrike(m,M,oldX,oldY,c.t>=st);
-  if(c.t+(c.timid?1e-8:0)>=st){if(!c.timid)noteWhiff(m,A,c.miss||!c.hitDone);c.st='recover';c.t=0;c.lift=0;c.lp=0;m.v1=0;c.lstop=0;T.visible=false;const lunging=M.shape==='leap'||M.dash>=3;c.rec=M.recover*(enr?.7:1);if(!c.timid&&lunging&&(c.miss||!c.hitDone||c.dodged)){   // 遊戲：正在閃避的玩家不算碰到 → 一樣算撲空
+  if(c.t+(c.timid?1e-8:0)>=st){if(!c.timid)noteWhiff(m,A,c.miss||!c.hitDone);c.st='recover';c.t=0;c.lift=0;c.lp=0;m.v1=0;c.lstop=0;T.visible=false;const lunging=M.shape==='leap'||M.dash>=3;c.rec=M.recover*(enr?.7:1);if(m.sp!=='croc'&&!c.timid&&lunging&&(c.miss||!c.hitDone||c.dodged)){   // 遊戲：正在閃避的玩家不算碰到 → 一樣算撲空
    c.rec+=(M&&M.wrec!==undefined?M.wrec:WHIFF.rec);c.vx+=Math.sin(m.head)*WHIFF.skid*6;c.vy+=Math.cos(m.head)*WHIFF.skid*6}
    if(M.cd)c.mcd[c.mv]=M.cd;if(m.sp==='wolf'&&!c.timid)packHandoff(m)}return true}
  if(c.st==='recover'){
