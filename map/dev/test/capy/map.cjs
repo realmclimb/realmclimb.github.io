@@ -3,27 +3,25 @@ const { chromium } = require('playwright'),
   fs = require('fs'),
   cp = require('child_process')
 const html = fs.readFileSync('index.html', 'utf8')
-async function test() {
-  const b = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' })
-  try {
-    const page = await b.newPage({ viewport: { width: 840, height: 480 } })
-    page.on('console', (m) => {
-      if (/fail|error|問題|觸發/i.test(m.text()) && !/Failed to load resource/.test(m.text()))
-        console.log(m.text().slice(0, 230))
-    })
-    page.on('pageerror', (e) => console.log(e.stack?.slice(0, 400)))
-    await page.addInitScript(() => {
-      let seed = 42
-      Math.random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
-    })
-    const app =
-      html
-        .slice(0, html.indexOf('const overlay=', html.indexOf('function a2BossLoad')))
-        .replace(
-          'for(const sp of window.RC_DEV?Object.keys(SPEC):demoSpecies)',
-          "for(const sp of demoSpecies.filter(s=>s==='capy'))",
-        ) +
-      `
+async function openMap(b, server) {
+  const page = await b.newPage({ viewport: { width: 840, height: 480 } })
+  page.on('console', (m) => {
+    if (/fail|error|問題|觸發/i.test(m.text()) && !/Failed to load resource/.test(m.text()))
+      console.log(m.text().slice(0, 230))
+  })
+  page.on('pageerror', (e) => console.log(e.stack?.slice(0, 400)))
+  await page.addInitScript(() => {
+    let seed = 42
+    Math.random = () => (seed = (Math.imul(1664525, seed) + 1013904223) >>> 0) / 4294967296
+  })
+  const app =
+    html
+      .slice(0, html.indexOf('const overlay=', html.indexOf('function a2BossLoad')))
+      .replace(
+        'for(const sp of window.RC_DEV?Object.keys(SPEC):demoSpecies)',
+        "for(const sp of demoSpecies.filter(s=>s==='capy'))",
+      ) +
+    `
 buildTextures();await loadGroundTex();buildTerrain();buildWater();buildObjects();placeTrees();buildRocks();placeCover();buildReeds();buildGrass();await loadCreatures();
 let art;
 ${html.slice(html.indexOf('let LOOK=null'), html.indexOf("{const k=new URLSearchParams(location.search).get('look')"))}
@@ -31,31 +29,41 @@ await lookSet("C");
 window.test=fn=>eval(fn);window.ready=true
 })().catch(e=>window.failure=e.stack)
 }</script></body></html>`
-    await page.route('**/*', async (r) => {
-      const url = new URL(r.request().url()),
-        p = url.pathname.slice(1)
-      if (url.origin !== 'http://localhost' || p.includes('..')) return r.abort()
-      if (p === 'map/index.html') return r.fulfill({ contentType: 'text/html', body: app })
-      if (p.startsWith('map/') && fs.existsSync('../' + p) && fs.statSync('../' + p).isFile())
-        return r.fulfill({ path: '../' + p })
-      if (/^js\/[\w-]+\.js$/.test(p))
-        try {
-          return r.fulfill({
-            contentType: 'application/javascript',
-            body: cp.execFileSync('git', ['show', 'HEAD:' + p]),
-          })
-        } catch {}
-      if (/\.m?js$/.test(p) && p.startsWith('map/cc/'))
-        return r.fulfill({ contentType: 'application/javascript', body: ' ' })
-      return r.fulfill({ status: 404, body: '' })
-    })
-    await page.goto('http://localhost/map/index.html?q=extreme')
-    await page.waitForFunction(() => window.ready || window.failure, null, { timeout: 35000 })
-    const run = (fn) =>
-      page.evaluate((s) => {
-        if (window.failure) throw Error(window.failure)
-        return window.test('(' + s + ')()')
-      }, String(fn))
+  const origin = server ? 'http://127.0.0.1:' + server.address().port : 'http://localhost'
+  if (server) server.app = app
+  await page.route('**/*', async (r) => {
+    const url = new URL(r.request().url()),
+      p = url.pathname.slice(1)
+    if (url.origin !== origin || p.includes('..')) return r.abort()
+    if (p === 'map/index.html')
+      return server ? r.continue() : r.fulfill({ contentType: 'text/html', body: app })
+    if (p.startsWith('map/') && fs.existsSync('../' + p) && fs.statSync('../' + p).isFile())
+      return r.fulfill({ path: '../' + p })
+    if (p === 'js/sb/transport-ws.js' || /^js\/[\w-]+\.js$/.test(p))
+      try {
+        return r.fulfill({
+          contentType: 'application/javascript',
+          body: cp.execFileSync('git', ['show', 'HEAD:' + p]),
+        })
+      } catch {}
+    if (/\.m?js$/.test(p) && p.startsWith('map/cc/'))
+      return r.fulfill({ contentType: 'application/javascript', body: ' ' })
+    return r.fulfill({ status: 404, body: '' })
+  })
+  await page.goto(origin + '/map/index.html?q=extreme')
+  await page.waitForFunction(() => window.ready || window.failure, null, { timeout: 90000 })
+  const run = (fn) =>
+    page.evaluate((s) => {
+      if (window.failure) throw Error(window.failure)
+      return window.test('(' + s + ')()')
+    }, String(fn))
+  return { page, run }
+}
+module.exports = { openMap }
+async function test() {
+  const b = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium' })
+  try {
+    const { page, run } = await openMap(b)
     console.log(
       await run(() => {
         if (!WOLFMOD || !CVG.size || !rockGrid.size || MOBS.length !== 4 || window.RC_DEV)
@@ -274,10 +282,11 @@ window.test=fn=>eval(fn);window.ready=true
     await b.close()
   }
 }
-test().catch((e) => {
-  console.error(e)
-  process.exitCode = 1
-})
+if (require.main === module)
+  test().catch((e) => {
+    console.error(e)
+    process.exitCode = 1
+  })
 // 平地單手輕三連，直接借用頁面的命中形狀、等差及正式群體控制。
 async function balance() {
   const C = await import('./dev/game/stats_v2.mjs'),
