@@ -102,3 +102,10 @@ test('惠斯崖、界門谷：岩殼後面走不進去，崖頂和崖腳照樣�
   for (const [x, y] of [[317, 886], [317, 888], [340, 893], [800, 939], [800, 941]]) assert.ok(w.blocked(x, y, w.gridH(x, y), true), `(${x},${y}) 會站進石頭裡`)
   for (const [x, y] of [[317, 881], [317, 899], [800, 934]]) assert.ok(!w.blocked(x, y, w.gridH(x, y), true), `(${x},${y}) 應該站得住`)
 })
+// 按住跑步頂著牆，跳和不跳各一輪（170 格）。側滑脫困每處最多一次（24 格），再多就是來回抖
+test('頂著牆跑、跳：不會被推出又走進去來回抖', { skip, timeout: 600000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { shake } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), fail = []; w.WALKERS.length = 0
+  for (const [name, x, y, tx, ty, k] of [['民居二', 554.5, 310, 554.36, 308.53, -14], ['A14 門前', 601.5, 287, 601.48, 289.18, 0], ['惠斯崖東', 756.5, 941, 766, 941, 0], ['民居一', 517, 190, 517.09, 188.15, 0], ['攀繩上木架', 456, 916.5, 454.91, 914.8, -7], ['藥草屋', 518, 205, 517.5, 206.58, 8], ['DK2', 838.5, 849.5, 839.66, 848.41, -2], ['惠斯崖西', 327, 899, 327, 898, 0], ['北橋', 540, 131, 543, 131, 0], ['A21A 門廊', 584.4, 269.2, 587.4, 271.5, 0]])
+    for (const hop of [true, false]) { const r = shake(w, [x, y, w.walkTop(x, y, w.gridH(x, y) + 1.5)], Math.atan2(ty - y, tx - x) + k * .06, hop); if (r.back > 28 || r.flip > 6 || r.jump > .25) fail.push(`${name}${hop ? ' 跳跑' : ' 跑'} 倒退 ${r.back} 格、左右 ${r.flip} 次、單格 ${r.jump.toFixed(2)}`) }
+  assert.deepEqual(fail, [])
+})
