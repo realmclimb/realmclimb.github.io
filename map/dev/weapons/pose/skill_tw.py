@@ -1,6 +1,6 @@
 """雙刀技能的整身動作。交叉斬 TW_CROSS：0.5 秒，右刀 0.18 秒、左刀 0.32 秒命中；之後 0.22 秒收回戰鬥站姿。"""
 from skill_pose import *
-from skill_gs import euler, sheet, wrists
+from skill_gs import euler, sheet, wrists, knee0
 REACH = np.array((.1, .2, .3, .4, .5, .6))[:, None]
 
 
@@ -57,15 +57,17 @@ def solve_tw(A, plan, dt=1 / 60, N=None):
     def goal(i):
         t = i * dt; W = Ws[i]; field = E.Body(W, .015); on = {s: float(np.exp(-(max(0, abs(t - h) - .02) / .03) ** 2)) for s, h in zip('RL', plan['hits'])}; D = {}
         for s in 'LR': th, tilt = AIM[s](np.clip(t, plan['aim'][s][0][0], plan['aim'][s][-1][0])); D[s] = blade(th, tilt)
+        if 'way' in plan:      # 整段刀路另外給：way(左右, 秒) → 刀尖方向、刀刃方向、多緊
+            for s in 'LR': *D[s], on[s] = plan['way'](s, t)
         def want(H):
             r = []; seg = {}
             for s in 'LR':
-                d, e = D[s]; M = H[s] @ GR[s]; p = E.palm(H[s], s); line = p + M[:3, 2] * REACH; seg[s] = (p, line[-1]); r += [(M[:3, 2] - d) * .55 * on[s], (-M[:3, 0] * SPINE[s] - e) * .10 * on[s], field.push(line) * 6, field.push(np.array((H[s + 'e'], H[s][:3, 3]))) * 3, N.penalty(W, H, s) * 1.2]
+                d, e = D[s]; M = H[s] @ GR[s]; p = E.palm(H[s], s); line = p + M[:3, 2] * REACH; seg[s] = (p, line[-1]); r += [(M[:3, 2] - d) * .55 * on[s], (-M[:3, 0] * SPINE[s] - e) * plan.get('edge', .10) * on[s], field.push(line) * 6, field.push(np.array((H[s + 'e'], H[s][:3, 3]))) * 3, N.penalty(W, H, s) * 1.2]
             for s, o in ('LR', 'RL'): line = seg[s][0] + (seg[s][1] - seg[s][0]) * np.linspace(.1, 1, 6)[:, None]; r += [E.touch(line, H[o + 'e'], H[o][:3, 3], .085) * 6, E.touch(line, seg[o][0], seg[o][1], .075) * 6]
             return np.concatenate(r)
         return want
     lim = {**FREE, **{k: (-181, 181) for k in ('φ', 'a', 'r', 'p')}}; Q = [E.solve(W, A.sex, q, 'LR', goal(i), keep=.10, limit=lim, rounds=40, tight={'d': .4, 'e': .4, 'p': .5})[0] for i, (W, q) in enumerate(zip(Ws, refs))]
-    G = [goal(i) for i in range(n + 1)]; Q = anchor_ends(A, Ws, settle_arms(A, Ws, G, calm_elbows(A, Ws, G, settle_arms(A, Ws, G, Q, sigma=1.2, keep=.16), sigma=1.7, passes=3), sigma=1.3, keep=.3), dt, lead=.05, tail=.12); F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; err = []
+    G = [goal(i) for i in range(n + 1)]; Q = anchor_ends(A, Ws, settle_arms(A, Ws, G, calm_elbows(A, Ws, G, settle_arms(A, Ws, G, Q, sigma=plan.get('soft', 1.2), keep=plan.get('hold', .16)), sigma=1.7, passes=3, **({'cap': {s: N.range[s]['肘速']['high'] * .9 for s in 'LR'}} if 'way' in plan else {})), sigma=plan.get('soft', 1.3), keep=plan.get('hold', .3)), dt, lead=.05, tail=.12); F = [E.put(W, q, A.sex) for W, q in zip(Ws, Q)]; err = []
     for i, w in enumerate(F):
         row = []
         for s in 'RL': M = w[E.SIDE[s][0] + 'Hand'] @ GR[s]; th, tilt = AIM[s](np.clip(i * dt, plan['aim'][s][0][0], plan['aim'][s][-1][0])); row.append(np.degrees(np.arccos(np.clip(M[:3, 2] @ blade(th, tilt)[0], -1, 1))))
