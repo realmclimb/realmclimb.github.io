@@ -60,7 +60,14 @@ node --test ../../test/hero/great_sword.test.mjs
 - 雙手劍只有一套（製作人 12-23 決定）：待機、走路單手扛肩，跑步兩手拖在右後，出招、格擋、戰鬥架勢兩手握在身前。
   重烘順序：`bake_pair.py`（兩手握的基本段）→ `gs_carry.py 錄影目錄 m f`（其餘招式）→ `gs_carry.py 錄影目錄 m f --one`（合成單一版本：扛肩站走、舉劍、扛肩 ↔ 拖劍）。只改幾招用 `--add=MH_JUMP,…`，只補軀幹與兩腿位置用 `--torso`。
 - 三段路：`lift`（身前 ↔ 肩上）、`pivot`（身前 ↔ 右後）、`sling`（肩上 ↔ 右後）。sling 是把前兩段在中途併成一條弧，因為右前臂轉不過去，不能從肩後直接往下放；播放器的 `hop` 用同一組數字換算，改了 `sling()` 的參數要一起改。
-- 切換動作：`weapon_play.mjs` 的 `survey` 先試走幾條路，挑不碰頭、軀幹、手臂、腿而且轉得少的；`tracks.torso` 是每個動作切入 0.13 秒後軀幹與兩腿在胸口座標的位置。`spare`（雙手劍）、`spread`（雙刀）在最後把武器從頭、腿旁邊挪開一點。
+- 切換動作：`weapon_play.mjs` 的 `survey`（雙刀、劍盾、弓、法杖）先試走幾條路，挑不碰頭、軀幹、手臂、腿而且轉得少的；`tracks.torso` 是每個動作切入 0.13 秒後軀幹與兩腿在胸口座標的位置。`spare`（雙手劍）、`spread`（雙刀）在最後把武器從頭、腿旁邊挪開一點。
+- 雙手劍的切換由 `plan` 從當下的姿勢直接規劃到起手，不再先把劍帶回身前：中途點查 `tracks.via`，逐格避讓查 `tracks.detour`（都是離線算好的表，鍵是「從哪個狀態>哪個動作」）。
+
+## 改了雙手劍、雙刀資料之後要重算的順序（12-24 起，都不必開 Blender）
+1. 手臂：`node ../../test/hero/arm_natural.mjs dump 目錄` 先產生原生標準，再 `arm_fix.py` 逐段重擺；動過 lift、pivot 要 `sling_mix.py`；招式本身碰到身體用 `base_clear.py`，接著 `arm_fix.py … 段/L/hold --force` 把左手扣回柄上。
+2. 技能片段（`map/c/skill020.json`）有新版：`skill_rows.py`。
+3. 雙手劍：`route.py`（中途點）→ `detour.py`（避讓；約 1 分鐘一招，男女全部約 70 分鐘）。只改一招就只寫那一招，但以它為起點的其他招也會受影響。
+4. 驗收：`sink.py 錄影目錄 gsm`（毫米深度＋單格轉角）、`STOW=1` 查背著的劍、`TAPS=1` 查連按 Shift、`arm_natural.mjs` 查手臂、`armsheet.py` 離線格圖、`strips.py` 遊戲內同機位修前修後。最後 `stamp.py` 蓋章。
 
 ## 切換測試
 `cross.py 錄影目錄 gsm`：從站、走、跑四個步相、急停、收招、格擋等 14 種狀態，切進每一種動作，逐格查武器與身體的三角面相交、武器單格轉角、左掌離柄。
