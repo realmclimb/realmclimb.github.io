@@ -60,6 +60,7 @@ function fixture(sp = 'lynx', room, level = () => 0, wall = () => false, clear =
     SEND_MS: 100,
     HERO_R: 0.36,
     PR: 0.35,
+    CLEAR: Number(html.match(/CLEAR=([\d.]+)/)[1]),
     STEP: 0.6,
     MAXRISE: 1,
     BODY: 1.8,

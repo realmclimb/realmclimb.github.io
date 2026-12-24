@@ -43,7 +43,7 @@ for (const [sp,dist,move,behind] of [
   assert.equal(ready,24)
 })
 test('所有戰鬥物種的遠距突進仍要求全寬',()=>{
-  assert.deepEqual(Object.keys(MOBCB).sort(),['boar','deer','ibex','lynx','wolf'])   // 12-21 加岩羊
+  assert.deepEqual(Object.keys(MOBCB).sort(),['boar','capy','croc','deer','ibex','lynx','wolf'])
   for(const sp of Object.keys(MOBCB)){
     shrub.x=9.25;shrub.y=10.5
     const m={sp,rig:{},cb:{moves:MOBCB[sp].moves,cd:0},X:8,Y:8,head:0}
