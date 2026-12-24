@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from scipy.spatial.transform import Rotation as R
 from arm import BINDP, HINGE
-HERE = Path(__file__).resolve().parent; TR = HERE.parents[1] / 'animation/weapon_tracks.mjs'; Y = np.array([0, 1., 0]); D = np.degrees; PALM = np.array([.046, .084, -.017])
+HERE = Path(__file__).resolve().parent; TR = HERE.parents[1] / 'animation/weapon_tracks.mjs'; Y = np.array([0, 1., 0]); D = np.degrees; PALM = np.array([.046, .084, -.017]); WRIST = 15.5      # 握著武器時手掌和前臂的總夾角（側偏、彎折合起來）盡量不超過 20 度，解算時多留一點
 nz = lambda v: v / np.maximum(1e-9, np.linalg.norm(v, axis=-1, keepdims=True)); dot = lambda a, b: (a * b).sum(-1); ang = lambda a, b: D(np.arccos(np.clip(dot(a, b), -1, 1)))
 def basis(y, h, local):      # 多組一起：Y 軸＝y、局部方向 local 對到 h
     y = nz(y); h = nz(h - y * dot(h, y)[..., None]); A = np.column_stack((local, Y, np.cross(local, Y))); return R.from_matrix(np.stack((h, y, np.cross(h, y)), -1) @ A.T)
@@ -37,7 +37,7 @@ class Side:
     def cost(s, m, calm, held):      # held：這一列手正握著武器，手腕要更直（weapon_joints.test.mjs 的 23 度）
         g = s.rng; lo = lambda k: g[k]['low']; hi = lambda k: g[k]['high']; tw = twist(s.rest['Arm'], m['qa'], s.k); fw = twist(s.rest['ForeArm'], m['qf'], s.k) + twist(s.rest['Hand'], m['qh'], s.k); fw = (fw + 540) % 360 - 180; sh = D((s.rest['Arm'].inv() * m['qa']).magnitude()); off = s.off(m)
         x = m['E'] * [1, 0, 1] - [0, 0, -.01]; mid = (m['E'] * .6 + m['W'] * .4) * [1, 0, 1] - [0, 0, -.01]; body = np.maximum(0, .125 - np.linalg.norm(x, axis=1)) + np.maximum(0, .125 - np.linalg.norm(mid, axis=1)) * (m['E'][:, 1] < .12)
-        return .12 * off + 1.6 * np.maximum(0, off - .8 * s.lim) + 1.2 * over(tw, lo('上臂扭') + 6, hi('上臂扭') - 4) + .8 * np.maximum(0, sh - hi('肩轉') + 5) + .3 * over(fw, lo('前腕扭') + 10, hi('前腕扭') - 10) + 6 * over(m['d'], np.where(held, -20.5, -19 if calm else -27), np.where(held, 20.5, 36 if calm else 44)) + 6 * over(m['e'], -np.where(held, 20.5, 55), np.where(held, 20.5, 55)) + 9000 * m['miss'] + 400 * body, dict(off=off, tw=tw, sh=sh)
+        return .12 * off + 1.6 * np.maximum(0, off - .8 * s.lim) + 2.5 * over(tw, lo('上臂扭') + 6, hi('上臂扭') - 6) + .8 * np.maximum(0, sh - hi('肩轉') + 5) + .3 * over(fw, lo('前腕扭') + 10, hi('前腕扭') - 10) + 6 * over(m['d'], np.where(held, -20.5, -19 if calm else -27), np.where(held, 20.5, 36 if calm else 44)) + 6 * over(m['e'], -np.where(held, 20.5, 55), np.where(held, 20.5, 55)) + np.where(held, 5, 0) * np.maximum(0, D(np.arccos(np.clip(np.cos(np.radians(m['d'])) * np.cos(np.radians(m['e'])), -1, 1))) - WRIST) + 9000 * m['miss'] + 400 * body, dict(off=off, tw=tw, sh=sh)
 def main():
     folder, name = sys.argv[1:3]; sex = name[2]; O = lambda k, d=None: next((a.split('=', 1)[1] for a in sys.argv if a.startswith(f'--{k}=')), d); want = [a for a in sys.argv[3:] if a[0] != '-']; nat = json.loads(Path(folder, f'native_{sex}.json').read_text())
     nat['range'] = {k: {a: (v if v is not None else (-1e9 if a == 'low' else 1e9)) for a, v in r.items()} for k, r in nat['range'].items()}
