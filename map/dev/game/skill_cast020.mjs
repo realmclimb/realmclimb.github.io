@@ -36,6 +36,8 @@ export function clipsOf(T, data, root, hero, sex) {
    hand() 手上的武器代號｜tier(id) 已學階級（0＝沒學）｜aim(公尺) 自動瞄準後的面向｜enemies() 打得到的｜hit(m, 傷害, 招式資料, 這一擊) 結算
    can() 現在能不能動作｜draw(id) 刀還沒拔出來就先拔（回 true＝等拔好再放）｜cooldown(秒)｜hold(片段, 秒)｜done() 收招｜say(字) 頭上跳字｜name(招名)
    shake、stop、sfx、rocks、light、height、camera、grade() 畫質 0～4：特效用，見 fx_skill020.mjs */
+// 兩招用到的模型（map/m）。加新模型時一起加在這裡，測試會查本分支的清單裡有沒有
+export const MODELS = ['RK1', 'RK2', 'RK3']
 export function createCaster(host, data) {
   const { T, P, CB } = host
   const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }

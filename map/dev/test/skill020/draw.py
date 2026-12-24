@@ -1,10 +1,12 @@
 """不開瀏覽器看技能特效：模組在 node 裡真的跑，這裡用同一份著色器畫（EGL 軟體繪圖，一輪約 10 秒、記憶體約 300 MB）。
-需要 pip install moderngl、專案的 three@0.128、石塊模型。用法：
+需要 pip install moderngl、專案的 three@0.128、石塊模型。模型目錄請用 mfarm.py 做出來的（只含本分支的檔），不要直接指共用資料夾，不然缺檔看不出來。用法：
 SK=工作目錄 MODELS=模型目錄 [TIER=0～4 畫質] draw.py 招名 秒,秒 視角JSON 輸出.jpg 欄數 [寬x高] [grass|dirt|cobble] [night]
 視角＝[[繞主角角度（0＝正前方，弧度）, 俯角, 距離, 看的高度, 往前幾公尺, 視角], …]。影子是壓平的，只看構圖；正式結果以遊戲畫面為準"""
 import sys, json, base64, subprocess, math, os, numpy as np
 from pathlib import Path; import moderngl; HERE=Path(__file__).resolve().parent; K,MODELS=os.environ['SK'],os.environ['MODELS']
 from PIL import Image, ImageDraw
+_have=set(subprocess.run(['git','ls-files','map/m'],capture_output=True,text=True,cwd=HERE.parents[3]).stdout.split()); _miss=[f'map/m/RK{k}{e}' for k in (1,2,3) for e in ('.json','.bin','_0.jpg') if f'map/m/RK{k}{e}' not in _have]
+if _miss: sys.exit('本分支沒有這些模型，遊戲裡不會出現，不畫：'+' '.join(_miss))
 name,ts,views,out,cols=sys.argv[1:6]; WH=sys.argv[6] if len(sys.argv)>6 else '480x300'; W,H=map(int,WH.split('x')); gnd=sys.argv[7] if len(sys.argv)>7 else 'grass'; night='night' in sys.argv; views=json.loads(views); cols=int(cols)
 subprocess.run(['node',str(HERE/'dump.mjs'),name,ts,K+'/d.json'],check=True,env={**os.environ,**({'NIGHT':'1'} if night else {})}); D=json.load(open(K+'/d.json'))
 ctx=moderngl.create_standalone_context(backend='egl'); SS=2; ms=ctx.simple_framebuffer((W*SS,H*SS),samples=4); fb=ctx.simple_framebuffer((W*SS,H*SS))
@@ -27,7 +29,7 @@ for k in(1,2,3):
 Jh=json.load(open(K+f'/{name}.json')); hero=np.fromfile(K+f'/{name}.bin','<i2').reshape(Jh['frames'],-1,3)/8000.; hc=np.fromfile(K+f'/{name}.col','u1').reshape(-1,3)/255.; hc=hc**(1/2.0); hi=np.fromfile(K+f'/{name}.idx','<u4').reshape(-1,3)
 # 草：和遊戲差不多高（0.3～0.55 公尺）、差不多密。沒有草時看不出特效被蓋住多少。命中後裂縫兩側照遊戲的規則壓平
 _r=np.random.default_rng(5); GN=52000; gp=_r.uniform((-6,-5),(6,9),(GN,2)); gh=_r.uniform(.28,.55,GN); ga=_r.uniform(0,2*np.pi,GN); gl_=_r.normal(0,.10,(GN,2)); gc=np.stack((_r.uniform(.42,.72,GN),_r.uniform(.66,.86,GN),_r.uniform(.10,.20,GN)),1)*(1. if not night else .42)
-def grass(t,hit=.52,reach=.95,life=float(os.environ.get('LIFE',4))):
+def grass(t,hit=.52,reach=1.3,life=float(os.environ.get('LIFE',4))):
     h=gh.copy()
     if name=='GS_CRAG' and t>hit: k=min(1,(t-hit)*9)*1.2; a=np.clip((gp[:,1]-.4)/5,0,1); d=np.hypot(gp[:,0],gp[:,1]-.4-a*5); h*=1-.82*k*(1-np.clip((d-reach)/.7,0,1)**2*(3-2*np.clip((d-reach)/.7,0,1)))
     w=.016; x,z=gp.T; c,s=np.cos(ga)*w,np.sin(ga)*w; P=np.zeros((GN,3,3)); P[:,0]=np.stack((x-c,0*x,z-s),1); P[:,1]=np.stack((x+c,0*x,z+s),1); P[:,2]=np.stack((x+gl_[:,0],h,z+gl_[:,1]),1); C=np.repeat(gc[:,None],3,1); C[:,:2]*=.42

@@ -105,18 +105,18 @@ void main(){
   vec3 inside=mix(wall,fire,smoothstep(.12,.75,depth*(.65+.6*grain))*heat*pulse);
   float rim=(1.-smoothstep(0.,.055+.05*grain,d-w))*(1.-hole),crumb=smoothstep(.52,.75,grain)*(1.-smoothstep(.05,.30,d-w))*(1.-hole);
   vec3 dirt=soil*(.55+.75*grain)*lit;
-  float a=max(hole,arm*.9);vec3 col=mix(mix(dirt,vec3(1.,.62,.20),.75*heat*rim),mix(inside,mix(wall*.5,vec3(1.,.66,.24),heat*.8),arm*(1.-hole)),a);
+  float a=max(hole,arm*.9);vec3 col=mix(mix(dirt,vec3(1.,.62,.20),mix(.75,.35,day)*heat*rim),mix(inside,mix(wall*.5,vec3(1.,.66,.24),heat*.8),arm*(1.-hole)),a);
   a=max(a,max(rim*.92,crumb*.85)*open*smoothstep(.05,.3,s));
-  float halo=exp(-max(0.,d-w)*7.)*heat*.42*open*smoothstep(0.,.5,s);
-  halo*=1.+.5*day;gl_FragColor=vec4((col*a+mix(vec3(1.,.55,.16),vec3(1.,.21,.02),day)*halo*(1.-a))*fade,max(a,halo*.75*day)*fade);
+  float halo=exp(-max(0.,d-w)*mix(7.,18.,day))*heat*.42*open*smoothstep(0.,.5,s);
+  gl_FragColor=vec4((col*a+mix(vec3(1.,.55,.16),vec3(1.,.48,.16),day)*halo*(1.-a))*fade,max(a,halo*.7*day)*fade);
 }`
 // 從裂口往上透出的光幕
 const CURTAIN_F = NOISE + `
 uniform float len,grow,heat,seed,day;varying vec2 v;
 void main(){float s=v.x*len,h=v.y,n=noise(vec2(s*5.+seed,h*1.2-heat*2.)),m=noise(vec2(s*17.,seed));
-  float top=.30+.70*n*(1.-.55*v.x),a=pow(max(0.,1.-h/top),1.7)*(.35+.65*m)*(.35+.65*smoothstep(0.,.10,h))*heat*(1.-smoothstep(grow-.35,grow,s))*smoothstep(0.,.35,s);
-  // 白天草地是亮黃綠，金光加上去只會更黃：換成白熱芯、深橘紅邊，而且蓋過草色
-  vec3 c=mix(mix(vec3(1.,.56,.12),vec3(1.,.20,.02),day),vec3(1.,.95,.70),pow(max(0.,1.-h),mix(2.4,4.2,day)));gl_FragColor=vec4(c*a*.95,a*mix(.16,.86,day));}`
+  float top=(.30+.70*n*(1.-.55*v.x))*mix(1.,.55,day),a=pow(max(0.,1.-h/top),1.7)*(.35+.65*m)*(.35+.65*smoothstep(0.,.10,h))*heat*(1.-smoothstep(grow-.35,grow,s))*smoothstep(0.,.35,s);
+  // 白天草地是亮黃綠，金光加上去只會更黃：改用白熱芯、窄窄一圈橘邊，而且蓋過草色。橘色一多就像著火
+  vec3 c=mix(mix(vec3(1.,.56,.12),vec3(1.,.50,.20),day),vec3(1.,.96,.84),pow(max(0.,1.-h),mix(2.4,1.1,day)));a*=mix(1.,.55,day);gl_FragColor=vec4(c*a*.95,a*mix(.16,.80,day));}`
 
 // 光柱：繞著直軸轉向鏡頭，從背後順著裂口看過去也有亮度。at.w＝寬、look＝(高, 亂數, 出現的時刻, 0)
 const SHAFT_V = `
@@ -127,7 +127,7 @@ void main(){v=vec2(uv.x*2.-1.,uv.y);k=look.y;float t=now-look.z;a=t<0.?0.:min(1.
 const SHAFT_F = NOISE + `
 uniform float now,day;varying vec2 v;varying float a,k;
 void main(){float x=v.x*(1.+.45*v.y),ray=.45+.75*pow(noise(vec2(x*5.+k*40.,now*3.)),1.6)+.35*noise(vec2(x*15.+k*9.,now*5.));
-  float g=exp(-x*x*4.6)*(1.-smoothstep(.72,1.,abs(v.x)))*pow(max(0.,1.-v.y),1.55)*ray*a;vec3 c=mix(mix(vec3(1.,.46,.07),vec3(1.,.17,.02),day),vec3(1.,.93,.64),clamp(g*1.25+.25*(1.-v.y)-.22*day,0.,1.));gl_FragColor=vec4(c*g,g*mix(.55,.92,day));}`
+  float g=exp(-x*x*4.6)*(1.-smoothstep(.72,1.,abs(v.x)))*pow(max(0.,1.-v.y),1.55)*ray*a;vec3 c=mix(mix(vec3(1.,.46,.07),vec3(1.,.52,.22),day),vec3(1.,.95,.80),clamp(g*1.25+.25*(1.-v.y)+.35*day,0.,1.));g*=mix(1.,.50,day);gl_FragColor=vec4(c*g,g*mix(.55,.85,day));}`
 
 // ---------- 塵土：一團團有受光面的煙，不是平的圓點 ----------
 const PUFF_V = `
@@ -151,7 +151,7 @@ void main(){
   #endif
   float e=.09;vec2 g=vec2(fbm((q+vec2(e,0.))*2.1+k.z*17.)-n,fbm((q+vec2(0.,e))*2.1+k.z*17.)-n)/e;g=mat2(c,-s,s,c)*g;
   vec3 N=normalize(vec3(v*.95+g*.75,sqrt(max(.05,1.-r*r))));
-  float day=clamp(.32+.68*dot(N,sunView),0.,1.);vec3 col=tint*(ambient*(1.15+.35*N.y)+sunCol*day*1.25*self)*(.86+.28*n);
+  float day=clamp(.20+.85*dot(N,sunView),0.,1.);vec3 col=tint*(ambient*(1.20+.55*N.y)+sunCol*day*1.65*self)*(.80+.40*n);
   gl_FragColor=vec4(col*a,a);
 }`
 
@@ -244,14 +244,14 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
 
   // 塵土與亮屑
   const pool = (n, attrs, mat, order) => { const g = new T.InstancedBufferGeometry(), q = new T.PlaneGeometry(1, 1); g.index = q.index; g.setAttribute('position', q.attributes.position); g.setAttribute('uv', q.attributes.uv); const A = {}; for (const [k, s] of Object.entries(attrs)) g.setAttribute(k, (A[k] = new T.InstancedBufferAttribute(new Float32Array(n * s), s).setUsage(T.DynamicDrawUsage))); return { m: add(g, mat, order), A, list: [], n } }
-  const pu = { tint: { value: C(0xe2bf92) }, ambient: { value: C(0x808890) }, sunCol: { value: C(0xffffff) }, sunView: { value: sunView }, sunDir: { value: sunDir } }
+  const pu = { tint: { value: C(0xf2cf86) }, ambient: { value: C(0x808890) }, sunCol: { value: C(0xffffff) }, sunView: { value: sunView }, sunDir: { value: sunDir } }
   const puffs = pool([44, 100, 112, 150, 200][tier], { at: 4, look: 4, floorY: 1 }, paint(PUFF_V, PUFF_F, pu, { defines: rich ? { SOFT: 1 } : {} }), 4), sparks = pool([60, 160, 160, 240, 420][tier], { at: 4, vel: 4, col: 3 }, paint(SPARK_V, SPARK_F, {}, { defines: rich ? { TAIL: 1 } : {} }), 8)
   const shaftU = { now: { value: 0 }, day }, SH = low ? 7 : 15, shafts = pool(SH, { at: 4, look: 4 }, paint(SHAFT_V, SHAFT_F, shaftU), 5)
   const puff = (x, y, z, vx, vy, vz, size, life, a) => { if (puffs.list.length < puffs.n) puffs.list.push({ x, y, z, vx, vy, vz, s: size, l: life, t: 0, a, r: rand() * 6.28, w: (rand() - 0.5) * 1.1, k: rand() }) }
   const spark = (p, vx, vy, vz, size, life, c, g = 7, drag = 3.2) => { if (sparks.list.length < sparks.n) sparks.list.push({ x: p.x, y: p.y, z: p.z, vx, vy, vz, s: size, l: life, t: 0, c, g, drag }) }
 
   const lightNow = () => { const L = light?.(); if (!L) return; sunDir.copy(L.dir).normalize(); pu.sunCol.value.copy(L.sun); pu.ambient.value.copy(L.ambient); crack.u.lit.value.copy(L.ambient).add(L.sun); day.value = smooth(0.12, 0.42, L.sun.r * 0.3 + L.sun.g * 0.6 + L.sun.b * 0.1) }
-  const GOLD = C(0xffb43c), EMBER = C(0xff7a22), HOT = C(0xff4210), RED = C(0xff2f55), PINK = C(0xff8fa6)
+  const GOLD = C(0xffb43c), EMBER = C(0xff7a22), PALE = C(0xffe2ae), RED = C(0xff2f55), PINK = C(0xff8fa6)
 
   // ============================== 崩山斬 ==============================
   function crag(at, dir) {
@@ -264,9 +264,9 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     for (let i = 0; i <= SEG; i++) { const d = (i / SEG) * L, [X, Z] = spot(d + start, bendAt(d, seed)), Y = height(X, Z); crack.cp.setXYZ(i, X, Y + 1.25, Z); crack.cp.setXYZ(i + SEG + 1, X, Y - 0.02, Z) }
     crack.cp.needsUpdate = true
     shaftU.now.value = 0; shafts.m.geometry.instanceCount = SH
-    for (let i = 0; i < SH; i++) { const f = (i + 0.35 + 0.3 * rand()) / SH, d = 0.25 + f * (L - 0.6), [X, Z] = spot(d + start, bendAt(d, seed)); shafts.A.at.setXYZW(i, X, height(X, Z) - 0.03, Z, 0.95 * (1 - 0.35 * f)); shafts.A.look.setXYZW(i, (1.9 + 1.1 * rand()) * (1 - 0.3 * f), rand(), 0.004 + d * 0.030, 0) }
+    for (let i = 0; i < SH; i++) { const f = (i + 0.35 + 0.3 * rand()) / SH, d = 0.25 + f * (L - 0.6), [X, Z] = spot(d + start, bendAt(d, seed)); shafts.A.at.setXYZW(i, X, height(X, Z) - 0.03, Z, 0.95 * (1 - 0.35 * f)); shafts.A.look.setXYZW(i, (1.9 + 1.1 * rand()) * (1 - 0.45 * day.value) * (1 - 0.3 * f), rand(), 0.004 + d * 0.030, 0) }
     shafts.A.at.needsUpdate = shafts.A.look.needsUpdate = true
-    { const [X, Z] = spot(1.78, 0); star.t = 0; star.life = 0.2; star.u.power.value = 1.3; star.u.mid.value.set(X, height(X, Z) + 0.42, Z); star.u.hot.value.setHex(0xfffbe8); star.u.body.value.setHex(day.value > 0.5 ? 0xff5a14 : 0xffb43c); star.u.slant.value = 0.16; star.grow = 2.7 }
+    { const [X, Z] = spot(1.78, 0); star.t = 0; star.life = 0.2; star.u.power.value = 1.3; star.u.mid.value.set(X, height(X, Z) + 0.42, Z); star.u.hot.value.setHex(0xfffbe8); star.u.body.value.setHex(day.value > 0.5 ? 0xff8a3a : 0xffb43c); star.u.slant.value = 0.16; star.grow = 2.7 }
     // 岩板：左右交錯，越遠越小、越晚；往外翻，像地殼被劈開。草有 0.5 公尺高，近處的岩板要翻到 1.1～1.3 公尺，最遠的也有 0.7
     stones.length = 0; needRocks()
     const slabs = low ? 9 : 15
@@ -287,18 +287,18 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
     // 塵柱：落劍點一大把往上衝，沿裂口再噴一排矮的
     const [HX, HZ] = spot(1.25, 0), HY = height(HX, HZ), jets = low ? 9 : 26
     for (let i = 0; i < jets; i++) {
-      const near = i % 5 < 3, d = near ? 1.25 + (rand() - 0.5) * 0.7 : 1.9 + rand() * (L - 2.2), [X, Z] = spot(d + (near ? 0 : start), bendAt(d, seed) + (rand() - 0.5) * 0.35), up = near ? 3.4 + 3.6 * rand() : 2.0 + 1.8 * rand()
-      late.push({ t: near ? 0.01 + 0.05 * rand() : d * 0.030, f: () => puff(X, height(X, Z) + 0.2, Z, (rand() - 0.5) * 1.1, up, (rand() - 0.5) * 1.1, 0.24 + 0.20 * rand(), 0.55 + 0.40 * rand(), 0.70) })
+      const near = i % 5 < 4, d = near ? 1.25 + (rand() - 0.5) * 0.7 : 1.9 + rand() * (L - 2.2), [X, Z] = spot(d + (near ? 0 : start), bendAt(d, seed) + (rand() - 0.5) * 0.35), up = near ? 3.4 + 3.6 * rand() : 1.0 + 0.9 * rand()
+      late.push({ t: near ? 0.01 + 0.05 * rand() : d * 0.030, f: () => puff(X, height(X, Z) + 0.2, Z, (rand() - 0.5) * 1.1, up, (rand() - 0.5) * 1.1, (near ? 0.24 : 0.15) + 0.16 * rand(), 0.55 + 0.40 * rand(), near ? 0.85 : 0.42) })
     }
     // 塵浪：貼著草面往兩側推開
     const N = low ? 14 : 40
     for (let i = 0; i < N; i++) {
-      const d = (i / N) * L, sgn = i % 2 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed) + sgn * 0.35), v = 4.2 + 3.4 * rand(), f = 0.3 + 0.9 * rand()
-      late.push({ t: 0.012 + d * 0.030, f: () => puff(X, height(X, Z) + 0.34, Z, c * sgn * v + s * f, 0.5 + 0.7 * rand(), -s * sgn * v + c * f, 0.22 + 0.18 * rand(), 0.45 + 0.35 * rand(), 0.50) })
+      const d = (i / N) * L, sgn = i % 2 ? 1 : -1, [X, Z] = spot(d + start, bendAt(d, seed) + sgn * 0.75), v = 4.2 + 3.4 * rand(), f = 0.3 + 0.9 * rand()
+      late.push({ t: 0.012 + d * 0.030, f: () => puff(X, height(X, Z) + 0.22, Z, c * sgn * v + s * f, 0.15 + 0.3 * rand(), -s * sgn * v + c * f, 0.15 + 0.13 * rand(), 0.40 + 0.30 * rand(), 0.46) })
     }
     for (let i = 0; i < (low ? 8 : 18); i++) { const a = (i / 18) * 6.28 + rand() * 0.3, v = 3.6 + 1.8 * rand(); puff(HX + Math.sin(a) * 0.4, HY + 0.32, HZ + Math.cos(a) * 0.4, Math.sin(a) * v, 0.4 + 0.4 * rand(), Math.cos(a) * v, 0.26 + 0.14 * rand(), 0.5 + 0.3 * rand(), 0.6) }
-    for (let i = 0; i < (low ? 22 : 70); i++) { const core = i % 3 === 0, d = core ? 0.8 + rand() * 0.6 : rand() * L * 0.85, [X, Z] = spot(d + start, bendAt(d, seed)); late.push({ t: 0.01 + d * 0.028, f: () => spark(p1.set(X, height(X, Z) + 0.15, Z), (rand() - 0.5) * 3.4, (core ? 5.0 : 3.0) + 4.6 * rand(), (rand() - 0.5) * 3.4, 0.028 + 0.030 * rand(), 0.40 + 0.50 * rand(), day.value > 0.5 ? (i % 3 ? EMBER : HOT) : i % 3 ? GOLD : EMBER) }) }
-    if (top) for (let i = 0; i < 90; i++) { const d = rand() * L, [X, Z] = spot(d + start, bendAt(d, seed) + (rand() - 0.5) * 0.5); late.push({ t: 0.10 + d * 0.03 + rand() * 0.5, f: () => spark(p1.set(X, height(X, Z) + 0.05, Z), (rand() - 0.5) * 0.9, 0.7 + 1.2 * rand(), (rand() - 0.5) * 0.9, 0.012 + 0.014 * rand(), 1.0 + 1.5 * rand(), i % 4 ? EMBER : GOLD, -0.35, 0.7) }) } // 餘燼往上飄
+    for (let i = 0; i < (low ? 22 : 70); i++) { const core = i % 3 === 0, d = core ? 0.8 + rand() * 0.6 : rand() * L * 0.85, [X, Z] = spot(d + start, bendAt(d, seed)); late.push({ t: 0.01 + d * 0.028, f: () => spark(p1.set(X, height(X, Z) + 0.15, Z), (rand() - 0.5) * 3.4, (core ? 5.0 : 3.0) + 4.6 * rand(), (rand() - 0.5) * 3.4, 0.028 + 0.030 * rand(), 0.40 + 0.50 * rand(), day.value > 0.5 ? (i % 4 ? PALE : EMBER) : i % 3 ? GOLD : EMBER) }) }
+    if (top) for (let i = 0; i < (day.value > 0.5 ? 36 : 90); i++) { const d = rand() * L, [X, Z] = spot(d + start, bendAt(d, seed) + (rand() - 0.5) * 0.5); late.push({ t: 0.10 + d * 0.03 + rand() * 0.5, f: () => spark(p1.set(X, height(X, Z) + 0.05, Z), (rand() - 0.5) * 0.9, 0.7 + 1.2 * rand(), (rand() - 0.5) * 0.9, 0.012 + 0.014 * rand(), 1.0 + 1.5 * rand(), i % 4 ? EMBER : GOLD, -0.35, 0.7) }) } // 餘燼往上飄
     blast = { t: 0, from: V().set(at.x + s * start, at.y, at.z + c * start), to: V().set(at.x + s * (start + L), at.y, at.z + c * (start + L)), reach: 2.9, life: 0.62, k: 1 }
     lamp = { t: 0, at: V().set(at.x + s * 2.6, at.y + 0.9, at.z + c * 2.6), col: C(0xff9a3c), k: 3.4, far: 9, life: 0.85 }
     haze = { t: 0, a: blast.from, b: blast.to, k: 0.10, wide: 0.55, life: 0.9, up: 0.5 }
@@ -394,7 +394,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   function stepPuffs(dt) {
     const L = puffs.list, { at, look, floorY } = puffs.A; let k = 0
     for (let i = L.length - 1; i >= 0; i--) { const p = L[i]; if ((p.t += dt) >= p.l) L.splice(i, 1) }
-    for (const p of L) { const f = p.t / p.l, d = Math.exp(-3.6 * dt); p.vx *= d; p.vz *= d; p.vy *= Math.exp(-1.7 * dt); p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.r += p.w * dt; const s = p.s * (1 + 2.1 * Math.sqrt(f)), G = height(p.x, p.z), y = Math.max(p.y, G + s * 0.42); floorY.setX(k, G); at.setXYZW(k, p.x, y, p.z, s); look.setXYZW(k++, p.a * smooth(0, 0.09, f) * Math.pow(1 - f, 1.35), p.r, p.k, p.t) }
+    for (const p of L) { const f = p.t / p.l, d = Math.exp(-3.6 * dt); p.vx *= d; p.vz *= d; p.vy *= Math.exp(-1.7 * dt); p.x += p.vx * dt; p.y += p.vy * dt; p.z += p.vz * dt; p.r += p.w * dt; const s = p.s * (1 + 2.1 * Math.sqrt(f)), G = height(p.x, p.z), y = Math.max(p.y, G + s * 0.42); floorY.setX(k, G); at.setXYZW(k, p.x, y, p.z, s); look.setXYZW(k++, p.a * smooth(0, 0.09, f) * Math.pow(1 - f, 1.35) * (1 - 0.62 * smooth(0.5, 2.3, y - G)), p.r, p.k, p.t) }
     at.needsUpdate = look.needsUpdate = floorY.needsUpdate = true; puffs.m.geometry.instanceCount = k; puffs.m.visible = k > 0
   }
   function stepSparks(dt) {

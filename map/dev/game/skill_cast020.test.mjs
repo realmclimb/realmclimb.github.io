@@ -122,3 +122,18 @@ test('換畫質：還沒施放就先換好特效、載好石塊，第一招才�
   grade = 4; C.late(); C.late(); assert.notEqual(C.fx, first); assert.equal(asked, 2, '換檔後要馬上載石塊')
   C.cast('gsCrag'); const now = C.fx; grade = 2; C.tick(1 / 60); C.step(1 / 60); C.late(); assert.equal(C.fx, now, '施放途中不換')
 })
+test('兩招用到的模型都在本分支的清單裡（缺一個，遊戲裡就少一樣東西）', async () => {
+  const { existsSync } = await import('node:fs'), { MODELS } = await import('./skill_cast020.mjs'), list = JSON.parse(readFileSync(new URL('../render/model_versions.json', import.meta.url))), src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8')
+  for (const n of MODELS) for (const far of ['', 'f']) for (const end of ['.json', '.bin', '_0.jpg', '_n.jpg']) assert.ok(list[`m/${n}${far}${end}`], `m/${n}${far}${end} 不在清單`)
+  assert.match(src, /M\.MODELS\.map\(/, '載入時要用同一份名單'); assert.equal(/\[\s*'RK\d'/.test(src), false, '不要另外寫死模型名稱')
+  for (const n of ['GS1', 'TW1']) for (const end of ['.json', '_c.jpg', '_n.jpg']) assert.ok(existsSync(new URL(`../weapons/m/${n}${end}`, import.meta.url)), n + end)
+})
+test('裂縫兩側的草真的被壓平：新草皮收到這一段、強度壓到底，裂縫淡掉後慢慢立回來', async () => {
+  const { createMeadow } = await import('../render/meadow.mjs'), { createSkill020 } = await import('../render/fx_skill020.mjs'), NX = 481, NY = 441, n = NX * NY
+  const turf = createMeadow(T, { scene: new T.Scene(), grid: new Float32Array(n), NX, NY, tone: new Float32Array(n * 3).fill(0.4), plantable: (x, y, out) => { out[0] = out[1] = 1 }, foot: { value: new T.Vector3() }, wind: { value: 0 }, sun: null })
+  const fx = createSkill020(T, new T.Scene(), { tier: 4 }), c = { id: 'gsCrag', t: 0, over: false, time: { k: 1 } }, O = new T.Vector3(3, 0, 4); fx.cue('start', c, null, O, 0); fx.cue('swing', c, 0, O, 0)
+  const src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8').match(/SW20\.zones=(list=>\{.*?\}\)\});/)[1].replace('ST.fx.zone', 'FX.zone'), zones = new Function('FX', 'return ' + src)(fx)
+  const press = () => { let k = 0; for (let i = 0; i < turf.u.turfZones.value; i++) { const z = turf.u.turfZone.value[i]; if (Math.abs(z.x - 3) < 0.1 && Math.abs(z.w - 5) < 0.1) k = turf.u.turfZoneR.value[i].y } return k }
+  const go = (sec, mobs = 4) => { for (let i = 0; i < sec * 60; i++) { fx.update(1 / 60, [], O, 0); const L = []; for (let j = 0; j < mobs; j++) L.push({ key: 'm' + j, x: 40 + j, z: 0, dx: 0, dz: 0, r: 2, rank: j }); zones(L); turf.flatten(L.sort((a, b) => a.rank - b.rank), 1 / 60) } }
+  go(0.25, 9); assert.ok(press() > 1.15, `怪的預警再多也排得進去，壓到 ${press()}`); go(3.2); assert.ok(press() > 1.15, '裂縫還在時草不能立起來'); go(1.0); assert.ok(press() > 0.1 && press() < 1.1, `慢慢立回來 ${press()}`); go(2.5); assert.equal(press(), 0)
+})

@@ -4086,7 +4086,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   const hemi=()=>scene.children.find(o=>o.isHemisphereLight),lit={dir:new THREE.Vector3(),sun:new THREE.Color(),ambient:new THREE.Color()};
   // Meshy 石塊：解壓、置中、縮到最長邊 1 公尺
   // 不走 loadGLB 的排隊：進場時前面排著上百棟建築，等輪到它早就放完第一招了；三顆合計不到 1 MB
-  const stone=async n=>{const f='m/'+n+'.json',r=await asset(f);if(!r.ok)throw new Error(f+' '+r.status);const g0=(await parseLevel(f,await r.json())).scene;let mesh=null;g0.updateMatrixWorld(true);g0.traverse(o=>{if(o.isMesh&&!mesh)mesh=o});const src=mesh.geometry,g=new THREE.BufferGeometry(),p=new THREE.Vector3();
+  const stone=async n=>{const f='m/'+n+'.json',r=await asset(f);if(!r.ok)throw new Error(f+' '+r.status);const t=await r.text();if(t.trimStart()[0]!=='{')throw new Error(f+' 不是模型檔：伺服器回傳了別的內容，多半是這個分支沒有這個檔');const g0=(await parseLevel(f,JSON.parse(t))).scene;let mesh=null;g0.updateMatrixWorld(true);g0.traverse(o=>{if(o.isMesh&&!mesh)mesh=o});const src=mesh.geometry,g=new THREE.BufferGeometry(),p=new THREE.Vector3();
    for(const k of['position','normal','uv']){const at=src.attributes[k];if(!at)continue;const d=at.isInterleavedBufferAttribute?at.data.array:at.array,z=at.normalized?1/({Int8Array:127,Uint8Array:255,Int16Array:32767,Uint16Array:65535}[d.constructor.name]||1):1,n=at.itemSize,out=new Float32Array(at.count*n);for(let i=0;i<at.count;i++){out[i*n]=at.getX(i)*z;out[i*n+1]=at.getY(i)*z;if(n>2)out[i*n+2]=at.getZ(i)*z}g.setAttribute(k,new THREE.BufferAttribute(out,n))}
    g.setIndex(src.index);g.applyMatrix4(mesh.matrixWorld);g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(p),k=1/Math.max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z);g.translate(-c.x,-c.y,-c.z);g.scale(k,k,k);return{geometry:g,material:mesh.material}};
   const ST=M.createCaster({T:THREE,scene,P,CB,hero:()=>hero,root:()=>heroRoot,sex:()=>CCH?.api?.S?.sex||'m',mixer:()=>heroMix,acts:()=>heroActs,D:()=>D,
@@ -4096,7 +4096,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    hit(m,dmg,S,h){const c=CB.cast,id=c?.id,was=SV2;if(c)c.id='cleave';if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
     try{skillHit(m,dmg,{strong:!!S.brk,up:S.push>=2,critSure:h.sure,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;if(c)c.id=id}},
    hold:(n,t)=>hHold(n,t,.05),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
-   height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(['RK1','RK2','RK3'].map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),
+   height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(M.MODELS.map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),
    light(){const h=hemi();lit.dir.copy(sun.position).sub(sun.target.position);lit.sun.copy(sun.color).multiplyScalar(sun.intensity*.62);lit.ambient.copy(h.color).lerp(h.groundColor,.35).multiplyScalar(h.intensity*.8);return lit}},data);
   {const base=trySkill;trySkill=function(id){return ST.ready(id)?ST.cast(id):base(id)}}
   {const base=stepCast;stepCast=function(dt){return CB.cast?.r20?ST.step(dt):base(dt)}}
@@ -4106,8 +4106,9 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   SW20.late=()=>{if(lent!==null){L.intensity=lent;lent=null}ST.late()};
   SW20.post=()=>{const l=ST.fx.lamp,b=ST.fx.blast;scene.userData.fxWarp=ST.fx.haze;
    if(l&&L&&l.k>L.intensity){lent=L.intensity;L.position.copy(l.at);L.color.copy(l.col);L.distance=l.far;L.intensity=l.k}
+   {const z=ST.fx.zone,k=crackPrint.k;k.y=z?Math.min(1.2,k.y+.12):Math.max(0,k.y-.012);if(z){crackPrint.at.set(z.x,z.z,z.dx,z.dz);k.x=1.3}} // 舊草層（低、中檔全靠它，高檔也還在）
    if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
-  SW20.zones=list=>{const z=ST.fx.zone;if(z)list.push({key:'crag',x:z.x,z:z.z,dx:z.dx,dz:z.dz,r:.95,rank:2,press:1.2,back:.7})}; // 裂縫兩側的草整片壓平，等裂縫淡掉才慢慢立回來
+  SW20.zones=list=>{const z=ST.fx.zone;if(z)list.push({key:'crag',x:z.x,z:z.z,dx:z.dx,dz:z.dz,r:1.3,rank:-1,press:1.2,back:.7})}; // 裂縫兩側的草整片壓平，等裂縫淡掉才慢慢立回來
   window.__cast20=ST;
  }
  sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));
