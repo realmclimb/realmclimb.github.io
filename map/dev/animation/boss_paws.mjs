@@ -143,7 +143,7 @@ export function pawLock(T, m, skin, view) {
   }
   // 在原片已離地時，限角後可能讓腕部或小臂繞過地面。只用肢骨旋轉找回原有間隙。
   function release(f) {
-    const height = Math.min(f.height, 0.032)
+    const height = Math.min(Math.max(f.height, 0.004), 0.032)
     for (let pass = 0; pass < 16; pass++) {
       let low = f.low
       point.copy(f.bottom)
@@ -354,7 +354,8 @@ export function pawLock(T, m, skin, view) {
       if (changed) {
         f.root.updateMatrixWorld(true)
         read(f, false)
-        if (f.n < 3 && f.height > 0.0252 && !bank && !turning) release(f)
+        // 限角把掌帶進地裡的（低格率時一格差十幾公分）也用同一招抬回來
+        if (f.n < 3 && (f.height > 0.0252 || f.low < -0.006) && !bank && !turning) release(f)
       }
       if (reset || turning || m.cb.introT > 0) f.n = 0
     }
@@ -372,7 +373,9 @@ export function pawLock(T, m, skin, view) {
         .addScaledVector(carry, loaded === 1 && cat && m.cb.st === 'strike' ? 1 : 0.6)
         .clampLength(0, REACH)
     }
-    const roll = !cat && m.cb.st === 'chase' ? (bank ? 0.014 : 0.02) : 0.012
+    // 容許的滑移是每六十分之一秒幾公分，格率更高時照比例縮小
+    const fine = Math.min(1, dt * 60),
+      roll = (!cat && m.cb.st === 'chase' ? (bank ? 0.014 : 0.02) : 0.012) * fine
     // 固定本格接觸集合，不讓中間迭代因個別趾尖離地就放掉整掌。
     for (let iter = 0; iter < (bank ? 7 : 9); iter++) {
       let n = 0
@@ -443,7 +446,7 @@ export function pawLock(T, m, skin, view) {
             v.sub(drift)
             v.y = 0
             const d = v.length()
-            if (d > slack) drift.addScaledVector(v, 1 - slack / d).clampLength(0, REACH)
+            if (d > slack * fine) drift.addScaledVector(v, 1 - (slack * fine) / d).clampLength(0, REACH)
           }
       }
     }

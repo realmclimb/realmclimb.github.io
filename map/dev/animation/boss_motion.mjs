@@ -316,7 +316,8 @@ export function bossMotion(T, m, skin) {
     const arc = Math.max(-limit, Math.min(limit, request))
     offset = arc - request
     if (offset) g.rotateY(-offset)
-    const turn = speed < 1.9 ? arc / dt : 0
+    // 邊往前走邊轉彎用走路的腿就好。換成原地碎步會跟不上往前走的路，掌插進地裡、把身體頂高，換回來時一格掉十公分
+    const turn = across ? arc / dt : speed < 1.9 ? (arc / dt) * (1 - sat((-reverse - 0.4) / 0.6)) : 0
     // 收招後面向主角橫著繞（戰鬥的 pacing）：側向、前後、轉身一起算進落腳，踩著的腳在地上才不動
     across = !!m.cb.pacing
     const retreatSpeed = across ? reverse : Math.max(0, reverse),
@@ -396,6 +397,8 @@ export function bossMotion(T, m, skin) {
   const incline = Q(),
     normal = V(),
     slope = V()
+  let hop = false
+  for (const j of joints) if (j.leg) for (const f of feet) for (let b = j.b; b; b = b.parent) if (b === f.upper) j.foot = f.upper
   let shoreWeight = 0,
     onBank = false,
     locked = false
@@ -515,7 +518,8 @@ export function bossMotion(T, m, skin) {
     carry = null
     if (!cat && !reset && load && (across || Math.abs(strafe) > 0.05)) level(floor, 1, dt)
     if (!cat && (load || bankWalk) && !reset) {
-      const limit = dt * (bankWalk ? 2.1 : Math.abs(strafe) > 0.05 ? 13 : backSpeed > 0.2 ? 8 : 8.4 + 10 * sat((Math.abs(angular) - 2) / 3))
+      // 換回走路的腿時慢慢放開，不在最後一格整條腿跳過去
+      const limit = dt * (bankWalk ? 2.1 : (Math.abs(strafe) > 0.05 ? 13 : backSpeed > 0.2 ? 8 : 8.4 + 10 * sat((Math.abs(angular) - 2) / 3)) + 28 * (1 - load) ** 2)
       for (const j of joints)
         if (j.leg) {
           const turn = j.shown.angleTo(j.b.quaternion)
@@ -543,7 +547,18 @@ export function bossMotion(T, m, skin) {
         shifted = true
       }
       if (shifted) h = clearance(floor, 1)
-    }
+      // 還是搆不回去的（走路換成碎步的頭一格要移十幾公分）：從上一格的姿勢直直提起來，下一格在半空跨過去，不貼著地拖
+      hop = false
+      for (const f of feet) {
+        if (f.id < 0 || Math.hypot(f.anchor.x - f.next.x, f.anchor.z - f.next.z) < 0.03 * Math.min(1, dt * 60)) continue
+        for (const j of joints) if (j.foot === f.upper) j.b.quaternion.copy(j.shown)
+        f.upper.updateWorldMatrix(true, true)
+        pivot.setFromMatrixPosition(f.upper.matrixWorld)
+        plant(f, pivot, 0, 0, 0.05)
+        hop = true
+      }
+      if (hop) h = clearance(floor, 1)
+    } else hop = false
     const y =
       hips.matrixWorld.elements[13] * 0.4 +
       chest.matrixWorld.elements[13] * 0.43 +
@@ -610,7 +625,9 @@ export function bossMotion(T, m, skin) {
         h = clearance(floor, 2)
         dy = Math.max(dy, -h - 0.008)
       }
-      if (carry !== null || over > 0.001) lastRate = (err + dy) / Math.max(0.001, dt)
+      // 踩著的掌提起來那一下，身體不跟著一格沉下去
+      if (hop && dy + err < -0.9 * dt) dy = Math.max(dy, -err - 0.9 * dt)
+      if (carry !== null || over > 0.001 || hop) lastRate = (err + dy) / Math.max(0.001, dt)
       for (const j of joints) if (j.leg) j.shown.copy(j.b.quaternion)
     }
     g.position.y += dy
