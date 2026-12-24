@@ -3543,8 +3543,8 @@ function packHowl(m,d){const c=m.cb;if(m.sp!=='wolf'||d<6||c.hp<c.max||!m.rig?.a
  for(const o of MOBS){const k=o.cb;if(o.sp!=='wolf'||o.hx!==m.hx||o.hy!==m.hy||o.hide||!k||o.net?.follow||k.st!=='roam'&&k.st!=='chase'||k.returning||Math.hypot(o.X-m.X,o.Y-m.Y)>14)continue
   k.show=o===m?'howl':'low';k.showT=0;k.showHp=k.hp}
  return true}
-function mobHits(m,M){if(m.sp==='croc'&&crocNoFight(m,P))return;
- if(townShield(m))return;   /* 撲到一半人已經進城：城牆擋得住，兩邊都打不到 */
+function mobHits(m,M){if(townShield(m))return;   /* 撲到一半人已經進城：城牆擋得住，兩邊都打不到 */
+ if(m.sp==='croc'&&crocNoFight(m,P))return;
  if(m.net){if(m.net.focus?.remote||m.net.tested===m.net.attack)return;m.net.tested=m.net.attack}const r=hurtHero(Math.round(m.cb.dmg*M.dmg*(.9+Math.random()*.2)*(motion?motion.pack.damage(m, CB.guard, P, GUARD.arc):1)),m,!!M.heavy);if(r==='dodged')m.cb.dodged=true;else m.cb.dodged=false}
 // 多人野獸的戰鬥接口。只有主控跑 AI；每位玩家用畫面上的位置判定自己的閃避與格擋。
 function sharedStrike(m,M,x,y,final){
