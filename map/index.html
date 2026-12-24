@@ -1580,10 +1580,10 @@ function loadRock(){const m=rockMask,b=atob(ROCKM);let i=0;while(i<b.length){con
 function inRock(X,Y,y){const i=Math.floor(X/8),j=Math.floor(Y/8),a=rockMask.get(i*140+j);if(!a)return false;const t=a[Math.floor((Y-j*8)*4)*32+Math.floor((X-i*8)*4)];return t>0&&y<gridH(X,Y)+t/10}
 function colPin(x,y,z){for(let i=Math.floor(x-PINR);i<=Math.floor(x+PINR);i++)for(let j=Math.floor(y-PINR);j<=Math.floor(y+PINR);j++){const k=i*4096+j;let a=PINC.get(k);if(!a)PINC.set(k,a=[]);a.push(x,y,z)}}
 function modelPins(n,X,Y,rot,k,ky,base){const p=PIN[n];if(!p)return;const c=Math.cos(rot)*k/1000,s=Math.sin(rot)*k/1000;for(let i=0;i<p.length;i+=3)colPin(X+p[i]*c+p[i+1]*s,Y+p[i]*s-p[i+1]*c,base+p[i+2]*ky/1000)}
-// 碰到了幾公尺深；只看膝蓋以上到頭頂，膝蓋以下照舊抬腳
-function pinHit(X,Y,y){const a=PINC.get(Math.floor(X)*4096+Math.floor(Y));if(!a)return 0;let m=PINR*PINR;for(let i=0;i<a.length;i+=3){const z=a[i+2]-y;if(z<.62||z>1.7)continue;const d=(X-a[i])**2+(Y-a[i+1])**2;if(d<m)m=d}return PINR-Math.sqrt(m)}
+// 碰到了幾公尺深；只看膝蓋以上到頭頂，膝蓋以下照舊抬腳。air＝騰空，上下多留一截（細點只記一個高度，落下時才不會從兩點之間插進去）
+function pinHit(X,Y,y,air){const a=PINC.get(Math.floor(X)*4096+Math.floor(Y));if(!a)return 0;let m=PINR*PINR;const lo=air?.52:.62,hi=air?1.8:1.7;for(let i=0;i<a.length;i+=3){const z=a[i+2]-y;if(z<lo||z>hi)continue;const d=(X-a[i])**2+(Y-a[i+1])**2;if(d<m)m=d}return PINR-Math.sqrt(m)}
 // noMob：野獸自己查碰撞時不看其他野獸（野獸之間由 mobFree／mobSep 用體型半徑處理）
-function solidHit(X,Y,y,stepTop){if(pinHit(X,Y,y)>0||inRock(X,Y,y))return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;const ring=bodyRing(c,X,Y);if(ring===MCOFF||!c.pins)for(const[ox,oy]of ring)if(ringHit(c,X,Y,y,ox,oy))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(c.dry&&P.swim)continue;if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
+function solidHit(X,Y,y,stepTop,air){if(pinHit(X,Y,y,air)>0||inRock(X,Y,y))return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;const ring=bodyRing(c,X,Y);if(ring===MCOFF||!c.pins)for(const[ox,oy]of ring)if(ringHit(c,X,Y,y,ox,oy))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(c.dry&&P.swim)continue;if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
   if(c.circle){if(Math.hypot(X-c.x,Y-c.y)<c.r+PR)return true}else{const dx=X-c.x,dy=Y-c.y,u=dx*c.c+dy*c.s,v=-dx*c.s+dy*c.c;if(Math.abs(u)<c.hl+PR&&Math.abs(v)<c.hw+PR)return true}}
  return false}
 function blocked(X,Y,y,noMob,stepTop){if((X<45||X>1120||Y>1080)&&edgeEm(X,Y)>.5&&!banksAt(X,Y).length)return true;   /* 12-19 邊界山壓低後改用這裡擋人 */
@@ -9335,7 +9335,7 @@ function tryMove(nx,ny,near){
  if(base<P.y){
   const ground=gridH(P.X,P.Y)
   // 樹根有時不到一公尺高。已踩在上面時，下一步也要按根部輪廓落腳，否則八方向都會被地面的樹幹擋住。
-  if(!P.onG||P.y-ground>STEP||P.y>ground&&treeBlocked(P.X,P.Y,ground))g=landingFloor(nx,ny,P.y,base)
+  if(!P.onG||P.y-ground>.35||P.y>ground&&treeBlocked(P.X,P.Y,ground))g=landingFloor(nx,ny,P.y,base)
  }
  if(!P.swim){
   if(P.onG&&g-P.y>(g>gridH(nx,ny)+.05?STEP:.35+d*MAXRISE))return false
@@ -9424,10 +9424,10 @@ const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,t:0,trail:[],px:0,py:0}
 function heroFall(dt,g){
  P.vy-=24*dt;HFREE.hold=null
  let ny=P.y+P.vy*dt
- if(P.vy>0&&(ny+CLEAR>deckCeiling(P.X,P.Y,P.y)||treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y)||solidHit(P.X,P.Y,ny)&&!solidHit(P.X,P.Y,P.y)))P.vy=0
+ if(P.vy>0&&(ny+CLEAR>deckCeiling(P.X,P.Y,P.y)||treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y)||solidHit(P.X,P.Y,ny,undefined,1)&&!solidHit(P.X,P.Y,P.y,undefined,1)))P.vy=0
  else{
   const snap=ny<=g||P.onG&&ny>g+.05&&P.vy<0&&ny-g<.35;if(snap)ny=g
-  if(ny<P.y-.001&&solidHit(P.X,P.Y,ny,snap?g:undefined)&&!solidHit(P.X,P.Y,P.y,P.onG?P.y:undefined)){HFREE.hold=ny;P.vy=0}
+  if(ny<P.y-.001&&solidHit(P.X,P.Y,ny,snap?g:undefined,!snap)&&!solidHit(P.X,P.Y,P.y,P.onG?P.y:undefined,!P.onG&&!snap)){HFREE.hold=ny;P.vy=0}
   else{P.y=ny;if(snap){const fall=P.onG?0:-P.vy;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.35)P.onG=false}
  }
  const onWalk=g>gridH(P.X,P.Y)+.05
@@ -9445,11 +9445,13 @@ function freeExit(yb,fall){
  for(const low of fall?[1.2,1e9]:[STEP]){   // 先不往崖外、水裡推；人本來就懸在半空才放寬
   for(const r of FREER)for(let i=0;i<16;i++){
    const j=Math.round((i%2?(i+1)>>1:16-(i>>1))*1.5)%24,x=P.X+r*fanX[j],y=P.Y+r*fanY[j]
-   if(solidHit(x,y,yb))continue
+   if(solidHit(x,y,yb,undefined,fall))continue
    const f=heroFloor(x,y,P.y+.05)
    if(P.y-f>low||f-P.y>STEP||!fall&&solidHit(x,y,f,f)||!wet&&low<9&&waterAt(x,y)-f>SW_IN)continue
    if(HFREE.ok){const dx=x-HFREE.X,dy=y-HFREE.Y,n=Math.ceil(Math.hypot(dx,dy)/.12);let ok=true;for(let k=1;k<n&&ok;k++)ok=!solidHit(HFREE.X+dx*k/n,HFREE.Y+dy*k/n,h0);if(!ok)continue}
-   return{x,y}
+   // 多讓八公分，落下去才不會又擦到
+   const e=(r+.08)/r,X=P.X+(x-P.X)*e,Y=P.Y+(y-P.Y)*e
+   return solidHit(X,Y,yb,undefined,fall)?{x,y}:{x:X,y:Y}
   }
  }
  return null
@@ -9460,7 +9462,7 @@ function heroFree(dt){
  const F=HFREE,held=F.hold!==null
  if((P.X-F.px)**2+(P.Y-F.py)**2>1.5){F.ok=false;F.go=null;F.trail.length=0}   // 傳送、復活：重新起算
  F.px=P.X;F.py=P.Y
- if(!F.go?.back&&!held&&!solidHit(P.X,P.Y,P.y,P.onG?P.y:undefined)){
+ if(!F.go?.back&&!held&&!solidHit(P.X,P.Y,P.y,P.onG?P.y:undefined,!P.onG)){
   F.ok=true;F.X=P.X;F.Y=P.Y;F.y=P.y;F.go=null;F.t=0
   if(P.onG&&!P.swim){const q=F.trail[F.trail.length-1];if(!q||(q.x-P.X)**2+(q.y-P.Y)**2>.36){if(F.trail.length>15)F.trail.shift();F.trail.push({x:P.X,y:P.Y,h:P.y})}}
   return
@@ -9472,7 +9474,7 @@ function heroFree(dt){
   if(!F.go){if(held)P.onG=true;return}
  }
  // 離出口越近越慢，最快每秒三公尺，不會彈開
- const go=F.go,dx=go.x-P.X,dy=go.y-P.Y,d=Math.hypot(dx,dy),s=Math.min(d,CL(d*9,1.2,3)*dt)
+ const go=F.go,dx=go.x-P.X,dy=go.y-P.Y,d=Math.hypot(dx,dy),s=Math.min(d,CL(d*12,held||!P.onG?2.4:1.2,3)*dt)
  if(d>1e-6){P.X+=dx/d*s;P.Y+=dy/d*s}
  if(go.back){P.y=L(P.y,go.h,d>1e-6?s/d:1);P.vy=0;P.onG=true}
  else if(!held&&P.onG){const f=heroFloor(P.X,P.Y,P.y+.05);if(Math.abs(f-P.y)<=STEP)P.y=f}
