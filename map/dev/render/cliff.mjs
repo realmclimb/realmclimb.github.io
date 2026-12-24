@@ -453,16 +453,19 @@ export function valleyPlan({gridH}) {
     [849,993.19,10.7,.64,7,7.2,.98],
     [852.4,996.03,12.3,.64,8.4,10.5,1.35],
     [856.8,1000.48,11.8,.84,8.7,9.1,3.1],
-    [860.4,1005.1,11.7,1.18,8.2,8.5,3.5],
+    [860.8,1005.1,11.4,1.18,8.7,9,3.8],
     [841.1,987.75,11.4,.65,7,8,1.7]
   ]
   for(const [i,[x,y,z,yaw,w,h,depth]] of skirt.entries()){
     slots.push({side:0,row:10,x,y,z,yaw,w,h,depth,lean:.04,turn:0,mirror:i%2===0,tint:i*.16-.32})
   }
-  // 路緣兩個格角的低矮碎岩，頂部隨坡度抬升。
+  // 路緣格角的低矮碎岩，頂部隨坡度抬升。
   for(const [x,y,z,yaw,w,h,depth,lean] of [
-    [849.06,992.68,9.22,.12,1.66,.52,.76,-.72],
-    [849.78,992.93,9.13,.65,1.09,.45,.87,-.52],
+    [849.171,992.62,8.876,0.263,1.623,1.021,1.845,-0.498],
+    [849.094,992.653,8.945,0.283,1.443,0.78,1.826,-0.862],
+    [849.418,992.764,8.843,-0.011,1.418,0.979,0.602,-0.803],
+    [852.22,995.22,9.22,.64,1.63,.64,1.18,-.67],
+    [854.84,997.60,9.31,.74,1.48,.93,1.25,-.54],
     [842.11,987.78,9.27,.52,1.38,.58,.86,-.59]
   ])slots.push({side:0,row:11,x,y,z,yaw,w,h,depth,lean,turn:0,mirror:false,tint:.12})
   for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
@@ -493,6 +496,8 @@ export async function buildValley(T,scene,camera,world,load){
     e.set(-s.lean,(s.yaw??-s.side*Math.PI/2)+s.turn,0)
     s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
     s.color=new T.Color(.60+s.tint*.07,.53+s.tint*.04,.49-s.tint*.03)
+    // 路緣碎岩的朝天面接直射光，壓回旁邊岩腳的亮度。
+    if(s.row===11)s.color.multiplyScalar(.48)
   }
   return {slots,...draw(T,scene,camera,slots,models,null,world)}
 }

@@ -128,11 +128,11 @@ for(let i=1;i<trail.length;i++){
     walk.push([X,Y,world.gridH(X,Y)])
   }
 }
-function crossings(){
+function crossings(body=false){
   let hits=0,ids=new Set()
   for(const {s,i,lod,group} of rows){
-    if(group!=='V')continue
-    const pts=walk.filter(([x,y,z])=>Math.abs(x-s.x)<21&&Math.abs(y-s.y)<21&&z<s.z&&z+3>s.z+s.foot[0]*s.h*cos(s.lean)+s.foot[1]*s.depth*sin(s.lean))
+    if(group!=='V'||(body&&s.row<10))continue
+    const pts=walk.filter(([x,y,z])=>Math.abs(x-s.x)<21&&Math.abs(y-s.y)<21&&z<s.z+(body?s.h:0)&&z+3>s.z+s.foot[0]*s.h*cos(s.lean)+s.foot[1]*s.depth*sin(s.lean))
     if(!pts.length)continue
     const cells=new Map()
     for(const pt of pts){
@@ -143,7 +143,7 @@ function crossings(){
     const {F,v}=models[lod],P=v.map(p=>project(s,p,true))
     for(let t=0;t<F.length;t+=3){
       const a=F[t],b=F[t+1],c=F[t+2]
-      if(min(v[a][1],v[b][1],v[c][1])>=-.32)continue
+      if(!body&&min(v[a][1],v[b][1],v[c][1])>=-.32)continue
       const [x,y,z]=P[a],[X,Y,Z]=P[b],[u,w,h]=P[c],det=(X-x)*(w-y)-(Y-y)*(u-x)
       if(Math.abs(det)<1e-10)continue
       const left=min(x,X,u),right=max(x,X,u),bottom=min(y,Y,w),top=max(y,Y,w)
@@ -151,8 +151,9 @@ function crossings(){
         if(px<left||px>right||py<bottom||py>top)continue
         const B=((px-x)*(w-y)-(py-y)*(u-x))/det,C=((py-y)*(X-x)-(px-x)*(Y-y))/det
         if(B<0||C<0||B+C>1)continue
-        const d=z+(Z-z)*B+(h-z)*C-g
-        if(d>0&&d<2.4){hits++;ids.add(i)}
+        const ground=body?world.soleGround(px-600,550-py):g
+        const d=z+(Z-z)*B+(h-z)*C-ground
+        if(d>(body ? .32 : 0)&&d<2.4){hits++;ids.add(i)}
       }
     }
   }
@@ -160,8 +161,8 @@ function crossings(){
 }
 
 test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
-  assert.deepEqual([cw.length,va.length,pillars.length],[180,385,6])
-  assert.equal(rows.length,1142)
+  assert.deepEqual([cw.length,va.length,pillars.length],[180,388,6])
+  assert.equal(rows.length,1148)
   assert.ok(rows.some(r=>r.b.peak>50))
   for(const {i,lod,f} of rows){
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
@@ -174,6 +175,9 @@ test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
 test('谷西山徑左右 2.6 m，高 2.4 m，兩級崖腳均不入侵',()=>{
   assert.deepEqual(crossings(),[0,[]])
 })
+test('谷口新增岩塊的整個模型，山徑可見三角面上方 32 cm 到 2.4 m 保持淨空',()=>{
+  assert.deepEqual(crossings(true),[0,[]])
+})
 if(process.env.CLIFF_CSV)(await import('node:fs')).writeFileSync(process.env.CLIFF_CSV,csv(rows))
 function csv(rows){
   const lines=['id,zone,lod,x,y,z,peak_x,peak_y,before_m,over_5cm_m,after_peak_x,after_peak_y,after_m,samples_before,samples_after']
@@ -182,7 +186,7 @@ function csv(rows){
 }
 
 // 從指定眼位向北投射。用透視除法後的倒數深度，判斷岩面是否真的擋在地形前。
-// 每個 2.5 m 格的兩個三角形各分成 24² 個等面積小三角形，取重心，按斜面積加權。
+// 每個 2.5 m 格的兩個三角形各分成 64² 個等面積小三角形，取重心，按斜面積加權。
 function exposed({v,F}){
   const eye=world.gridH(850,985)+1.65
   const screen=([x,y,z])=>[(x-850)/(y-985),(z-eye)/(y-985),1/(y-985)]
@@ -192,7 +196,7 @@ function exposed({v,F}){
       const a=sign===1?x:x+2.5,b=sign===1?y:y+2.5,d=2.5*sign
       const h=world.gridH(a,b),u=world.gridH(a+d,b)-h,w=world.gridH(a,b+d)-h
       if(hypot(u,w)<2.5*1.1)continue
-      const n=24,area=1.25*hypot(2.5,u,w)/(n*n)
+      const n=64,area=1.25*hypot(2.5,u,w)/(n*n)
       for(let i=0;i<n;i++)for(let j=0;j<n;j++){
         let r=(i+1/3)/n,t=(j+1/3)/n
         if(r+t>1){r=1-r;t=1-t}
@@ -232,8 +236,8 @@ function exposed({v,F}){
   for(const list of bins.values())for(const q of list)area+=q.area
   return area
 }
-test('界門谷 (850,985) 向北，近遠兩級未被岩壁遮住的陡坡各低於一平方公尺',()=>{
+test('界門谷 (850,985) 向北，近遠兩級未被岩壁遮住的陡坡各低於 0.05 平方公尺',()=>{
   const areas=models.slice(0,2).map(exposed)
   console.log('谷口陡坡未遮面積（平方公尺）',areas)
-  for(const area of areas)assert.ok(area<1,area+' m²')
+  for(const area of areas)assert.ok(area<.05,area+' m²')
 })
