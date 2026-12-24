@@ -1,6 +1,6 @@
 """切換穿插的快速量測：cross.mjs 每一組切換逐格量武器插進身體幾毫米、武器與手單格轉幾度、左掌與劍柄差幾度。系統 Python＋gcc（touch.c），不需要 Blender，比 cross.py 快約五十倍。
-用法：sink.py 錄影目錄 gsm [--to=動作,…] [--from=狀態,…] [--json=檔] [-v 每組都列]。環境變數照傳給 cross.mjs（NODETOUR、FLAT、FRAMES、PHASES、FLOW、STOW、TAPS、HZ）。
-手只豁免真的握著的那一段柄（掌心前後 7.5 公分；雙手劍再加上掌心到柄尾），其餘照算。超過 5 毫米算不合格。"""
+用法：sink.py 錄影目錄 gsm [--to=動作,…] [--from=狀態,…] [--json=檔] [-v 每組都列] [--angle 只算角度，幾秒一招]。環境變數照傳給 cross.mjs（NODETOUR、FLAT、FRAMES、PHASES、FLOW、STOW、TAPS、HZ）。
+手只豁免真的握著的那一段柄（掌心前後 7.5 公分；雙手劍是護手以下整段柄），其餘照算。超過 5 毫米算不合格。"""
 import os; os.environ['OPENBLAS_NUM_THREADS'] = '1'
 import collections, ctypes, gzip, json, subprocess, sys, tempfile
 from pathlib import Path
@@ -38,14 +38,17 @@ class Flesh:
         out = {}
         for k, h, x in ((3, 'LeftHand', 1), (4, 'RightHand', -1)):
             p = (inv @ W[s.names.index(h)] @ (PALM * [x, 1, 1, 1]))[:3]
-            if np.linalg.norm(p[:2]) < .05 and p[2] < .06 and p[2] > -.3: out[k] = ((np.abs(S[:, 2] - p[2]) < .075) | (S[:, 2] < p[2] if LONG else False)) & (np.linalg.norm(S[:, :2], axis=1) < .062), p
+            if np.linalg.norm(p[:2]) < .05 and p[2] < .06 and p[2] > -.3: out[k] = ((np.abs(S[:, 2] - p[2]) < .075) | (LONG & (S[:, 2] < .11))) & (np.linalg.norm(S[:, :2], axis=1) < .062), p
         return out
     def measure(s, W, G, hair=True):
         """W 每根骨頭（nb,4,4）、G {武器: 矩陣} → {(武器, 部位): (毫米, 對數)}"""
         out = {}; B = s.bend(s.body, W); soft = ([('頭髮', move(v, W[s.H]), t) for v, t in s.head] + [('披肩', s.bend(e, W), e[5]) for e in s.cloak]) if hair else []
         for g, gun in s.gun.items():
             if G.get(g) is None: continue
-            inv = np.linalg.inv(G[g]); V = move(B, inv); own = s.grips(W, inv, gun[2]); c, d, tip = hit(V, s.body[5], s.tag, 6, gun)
+            inv = np.linalg.inv(G[g]); V = move(B, inv); own = s.grips(W, inv, gun[2]); c, d, tip = hit(V, s.body[5], s.tag, 6, gun, tuple(own))
+            for k in own:      # 握著的手：先看握柄區以外的皮膚有沒有碰到武器，有才細量（每格都量射線太慢）
+                T = s.body[5][s.tag == k]; X = V[T]; p = own[k][1]; T = i32(T[((np.abs(X[..., 2] - p[2]) > .075) & ~(LONG & (X[..., 2] < .11)) | (np.linalg.norm(X[..., :2], axis=2) > .062)).any(1)])
+                if len(T) and hit(V, T, i32(np.full(len(T), k)), 6, (gun[0], gun[1], f32(np.zeros((0, 3)))))[0][k]: c[k] = 1
             for k in range(6):
                 if not c[k]: continue
                 if k in own: _, d_, t_ = hit(V, s.body[5], s.tag, 6, (gun[0], gun[1], f32(gun[2][~own[k][0]])), [q != k for q in range(6)]); d[k] = d_[k]; tip[k] = t_[k]
@@ -75,7 +78,7 @@ if __name__ == '__main__':
                 if last:
                     for k, a, b in (('gear', now[0], last[0]), ('hand', now[1], last[1])): v = max((angle(x, y), i) for x, y in zip(a, b)) if a else (0, 0); row[k] = max(row[k] or (0, 0), v)
                 last = now
-                for (g, k), (d, c) in F.measure(W, G).items(): row['deep'].setdefault(k, []).append((round(d, 1), c, i))
+                for (g, k), (d, c) in ({} if '--angle' in sys.argv else F.measure(W, G)).items(): row['deep'].setdefault(k, []).append((round(d, 1), c, i))
                 if name[0] == 'g' and i > 11: a = W[HAND[0]][:3, 2] @ unit(G['sword'])[:3, 2]; row['slip'] = max(row['slip'], float(np.degrees(np.arccos(np.clip(a, -1, 1)))))
             rows.append(row)
     if O('json'): json.dump(rows, open(O('json'), 'w'), ensure_ascii=False)

@@ -84,8 +84,10 @@ def soften(group, P):
 
 
 if __name__ == '__main__':
-    for to in acts:
-        t0 = time.time(); D = run(src, name, to, {'NODETOUR': '1', 'PHASES': '1', 'FRAMES': str(FR)}); new = {}
+    def plan(to, flat):
+        """一招的整張小表。flat＝路線中途兩手不預先往前鼓（播放器的 swell）"""
+        global F
+        D = run(src, name, to, {'NODETOUR': '1', 'PHASES': '1', 'FRAMES': str(FR), 'FLAT': '1' if flat else '0'}); new = {}; log = []; score = 0
         if F is None:
             F = Flesh(src, name, D['names']); F.at = {b: i for i, b in enumerate(D['names'])}; v, si, w, b, inv, f = F.body; mine = np.isin(F.tag, (1, 2, 3, 4)); F.limbs = np.unique(f[mine]); F.limb = (np.ascontiguousarray(v[F.limbs]), i32(si[F.limbs]), np.ascontiguousarray(w[F.limbs]), b, inv, f); F.fingers = {s: [i for i, x in enumerate(D['names']) if x.startswith(s + 'Hand')] for s in ('Left', 'Right')}
         groups = {}
@@ -94,10 +96,13 @@ if __name__ == '__main__':
             if not key: continue
             g = [[Frame(norm(W), G) for W, G in (mats(D, f) for f in r['F'])] for r in rs]; P, was, now = solve(g)
             if P is None: continue
-            P, now = soften(g, P); mm = np.rint(P * 1000).astype(int); last = max((i for i in range(len(mm)) if mm[i].any()), default=-1)
+            P, now = soften(g, P); mm = np.rint(P * 1000).astype(int); last = max((i for i in range(len(mm)) if mm[i].any()), default=-1); score += now + 4 * np.linalg.norm(P, axis=1).max()
             if last >= 0: new[key] = mm[:last + 1].ravel().tolist()
             left = sum(max(x[i].cost(0) for x in g) >= .6 for i in range(len(P)))
-            print(name, key, '/'.join(r['from'] for r in rs), f'原本 {left} 格、代價 {was:.0f} → {now:.0f}，最多挪 {np.linalg.norm(P, axis=1).max() * 100:.1f} 公分，單格 {np.linalg.norm(np.diff(P, axis=0), axis=1).max() * 100:.1f}', flush=True)
+            log.append(f"{name} {key} {'/'.join(r['from'] for r in rs)} 原本 {left} 格、代價 {was:.0f} → {now:.0f}，最多挪 {np.linalg.norm(P, axis=1).max() * 100:.1f} 公分，單格 {np.linalg.norm(np.diff(P, axis=0), axis=1).max() * 100:.1f}")
+        return score, new, log
+    for to in acts:
+        t0 = time.time(); up = plan(to, False); low = plan(to, True) if up[0] > 3 else up; flat = low[0] < up[0] - .3; _, new, log = low if flat else up
         if '--dry' not in sys.argv:
-            with open('/tmp/rc_tracks.lock', 'w') as lock: fcntl.flock(lock, fcntl.LOCK_EX); head = TRACKS.read_text().split(HEADER)[0]; T = read(); table = {k: v for k, v in (T[name].get('detour') or {}).items() if not k.endswith('>' + to)}; T[name]['detour'] = {**table, **new}; TRACKS.write_text(head + HEADER + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
-        print('==', name, to, time.strftime('%H:%M:%S'), f'{time.time() - t0:.0f} 秒', flush=True)
+            with open('/tmp/rc_tracks.lock', 'w') as lock: fcntl.flock(lock, fcntl.LOCK_EX); head = TRACKS.read_text().split(HEADER)[0]; T = read(); table = {k: v for k, v in (T[name].get('detour') or {}).items() if not k.endswith('>' + to)}; T[name]['detour'] = {**table, **new}; T[name]['flat'] = sorted({*T[name].get('flat', [])} - {to} | ({to} if flat else set())); TRACKS.write_text(head + HEADER + json.dumps(T, ensure_ascii=False, separators=(',', ':')).replace('},"', '},\n"') + '\n')
+        print(*log, f"== {name} {to} {time.strftime('%H:%M:%S')} 鼓 {up[0]:.1f}／不鼓 {low[0]:.1f} → {'不鼓' if flat else '鼓'}，{time.time() - t0:.0f} 秒", sep='\n', flush=True)
