@@ -33,7 +33,8 @@ vec2 wavy(){
  // 熱氣往上飄的細波，外緣慢慢歸零，看不到邊。
  vec2 q=(p-vec2(0.,warpK.z*warpK.w*.2))/warpK.x;
  vec2 wave=vec2(sin(q.y*9.+sin(q.x*5.+warpK.z*7.)*1.7),sin(q.x*7.+q.y*4.-warpK.z*9.)*.7);
- vec2 to2=coord+wave*f*f*(3.-2.*f)*warpK.y*warpK.x/k;
+ // 正中間那一道是刀芯，不扭；只扭刀光兩側的空氣，不然白色弧線會變成折線。
+ vec2 to2=coord+wave*f*f*(3.-2.*f)*smoothstep(.16,.52,off)*1.5*warpK.y*warpK.x/k;
  // 站在前面的人和怪不跟著晃。
  return min(eye(coord),eye(to2))<deep-.55?coord:to2;
 }

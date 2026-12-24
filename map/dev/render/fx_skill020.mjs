@@ -36,16 +36,18 @@ const NEAR = 'vec4 near=projectionMatrix*vec4(p.xy,min(p.z+.9,-.3),1.);gl_Positi
 // 揮砍平面從背後看幾乎是側面，光照平面畫只剩一條線；所以寬度方向轉向鏡頭，前後左右看都有厚度
 const SLASH_V = `
 uniform vec3 mid,up,fwd;uniform float radius,tall,wide,from,to;
-varying vec2 v;
+varying vec2 v;varying float turn;
 void main(){
   v=uv;float a=mix(from,to,uv.x),lens=pow(max(0.,sin(3.14159*clamp(uv.x,0.,1.))),.62);
   vec3 c=mid+up*(sin(a)*tall)+fwd*(cos(a)*radius),run=normalize(up*(cos(a)*tall)-fwd*(sin(a)*radius)),eye=normalize(cameraPosition-c);
-  vec3 side=cross(run,eye);side/=max(.12,length(side));
-  c+=side*(uv.y-.5)*wide*(.10+.90*lens);
+  vec3 side=cross(run,eye);float flat_=length(side);side/=max(.12,flat_);
+  // 弧線正對著鏡頭彎過去的那一段，光帶會翻面：先收窄、淡掉，不留平頭的切口
+  turn=smoothstep(.01,.10,flat_);
+  c+=side*(uv.y-.5)*wide*(.10+.90*lens)*mix(.25,1.,turn);
   vec4 p=viewMatrix*vec4(c,1.);gl_Position=projectionMatrix*p;${NEAR}
 }`
 const SLASH_F = NOISE + `
-uniform vec3 hot,body,deep;uniform float age,sweep,fade,seed;varying vec2 v;
+uniform vec3 hot,body,deep;uniform float age,sweep,fade,seed;varying vec2 v;varying float turn;
 void main(){
   float s=v.x,x=(v.y-.5)*2.,d=abs(x),tip=pow(max(0.,sin(3.14159*s)),.5),head=1.-smoothstep(sweep-.05-.13*smoothstep(0.,.7,d),sweep+.005,s),since=clamp((sweep-s)*1.4,0.,1.);
   // 拉絲：橫向很密、順著刀很長，一根根長短不同
@@ -56,9 +58,10 @@ void main(){
   d=clamp(d+rag*.30*smoothstep(.22,.75,d)*(.5+fade),0.,1.);silk=clamp(silk*(.52+.95*brush),0.,1.2);
   #endif
   float burn=fbm(vec2(s*8.+seed,x*2.4+age*3.)),gone=smoothstep(fade*1.3-.28,fade*1.3,burn*.55+.45*(1.-d));
-  float core=exp(-pow(d*mix(10.5,19.,fade),2.)),inner=exp(-pow(d*3.1,2.)),fringe=(1.-smoothstep(.22+.55*len*silk*2.*(1.-.45*fade),.42+.60*len*silk*2.,d))*(.25+.95*silk);
+  float lead=max(.03,sqrt(clamp((sweep-s)/.20,0.,1.))); // 還在往前掃的那一頭收成尖的，不是平頭
+  float core=exp(-pow(d/lead*mix(10.5,19.,fade),2.)),inner=exp(-pow(d/lead*3.1,2.)),fringe=(1.-smoothstep(.22+.55*len*silk*2.*(1.-.45*fade),.42+.60*len*silk*2.,d))*(.25+.95*silk);
   vec3 c=mix(deep,body,smoothstep(.10,.75,fringe+.4*inner));c=mix(c,hot,clamp(core*1.3+inner*.26*(1.-fade),0.,1.));
-  float a=head*tip*gone*clamp(core*1.2+inner*.72+fringe*.80,0.,1.)*(1.-smoothstep(.82,1.,fade));
+  float a=head*tip*turn*gone*clamp(core*1.2+inner*.72+fringe*.80,0.,1.)*(1.-smoothstep(.82,1.,fade));
   gl_FragColor=vec4(c*a*(1.+.35*core),a*.90);
 }`
 

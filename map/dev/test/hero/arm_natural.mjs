@@ -113,7 +113,8 @@ const pair = {}, SPIN = 150
 export async function nativeTwo(sex) {
   if (pair[sex]) return pair[sex]
   const J = json('dev/test/hero/two_hand_clips.json'), parse = sex === 'f' ? femaleMeshyParser(T, json('cc/base_m.json'), json('cc/base_f.json')) : (j) => T.AnimationClip.parse(j), one = await native(sex), list = [], held = {}
-  for (const n of Object.keys(J)) { const R = await rows(parse(J[n]), sex), g = await grip(R, sex), M = await measure(R, sex); held[n] = [g.from, g.to]; for (const s of ['Left', 'Right']) M[s].forEach((x, i) => { if (i >= g.from && i <= g.to) list.push({ ...x, clip: n, hand: s }) }) }
+  for (const n of Object.keys(J)) { const R = await rows(parse(J[n]), sex), g = await grip(await rows(T.AnimationClip.parse(J[n]), 'm'), 'm'), // 片段原本是男角，哪幾格握著以男角為準
+      M = await measure(R, sex); held[n] = [g.from, g.to]; for (const s of ['Left', 'Right']) M[s].forEach((x, i) => { if (i >= g.from && i <= g.to) list.push({ ...x, clip: n, hand: s }) }) }
   // 左右手工作不同（右手靠護手、左手在柄尾），範圍分開量
   const range = Object.fromEntries(['Left', 'Right'].map((s) => [s, Object.fromEntries(CHECKS.map((k) => { const l = list.filter((x) => x.hand === s && !(k === '上臂扭' && x.肩轉 > SPIN)).map((x) => x[k]); return [k, { low: UPPER.has(k) ? -Infinity : Math.min(...l), high: LOWER.has(k) ? Infinity : Math.max(...l) }] }))]))
   return (pair[sex] = { list: [...list, ...one.list], range, elbow: one.elbow, clips: Object.keys(J), held })
