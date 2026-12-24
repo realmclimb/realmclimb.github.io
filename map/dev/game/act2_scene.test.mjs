@@ -622,7 +622,7 @@ test('倒下的柱身碰撞：每一段都包住木身左右與頂端鐵蓋的�
 })
 
 // 倒柱的整段流程，跑地圖真正的程式（載入、備援、倒下、拉起、碰撞、鎖操作），只有模型檔與畫面是假的
-async function pillarStage({ step = 2, pick, models }) {
+async function pillarStage({ step = 2, pick, models, move = () => true }) {
   const { createRequire } = await import('node:module'), THREE = createRequire(import.meta.url)(process.env.THREE || 'three'), M = await import('./act2.mjs')
   const html = readFileSync(new URL('index.html', MAP), 'utf8'), cut = (a, b) => { const i = html.indexOf(a), j = html.indexOf(b, i + 9); assert.ok(i > 0 && j > i, a); return html.slice(i, j) }
   const src = cut('const A2ACT={}', '\n') + '\n' + cut('let A2L7=undefined;', '// ---- 07 釣線') + cut('function a2Pin(', '// 說人走了的那一刻') + cut('// ---- 每 0.25 秒依進度對一次場景', '// 互動前的小遊戲與高度檢查') + cut('function a2Play(e)', '// 結尾的話一句一句說')
@@ -632,7 +632,7 @@ async function pillarStage({ step = 2, pick, models }) {
   const lamp = { ok: { root: new THREE.Group(), base: 2.74, top: 10.74 }, bk: { root: new THREE.Group() }, gl: [] }; lamp.ok.root.position.set(97, 2.74, -105)
   const env = {
     THREE, A2M: M, QST: { view: () => view }, window: win, scene: scene3, CB, CINE, P, STEP: 0.6, NPCMIX: [], ACT1: { lamps: [lamp] }, A2E: [697, 655], A2W: [630, 660], CUT: { style: {} }, RSCRUN: false, jv: { x: 0, y: 0 }, gameInput: { reset() { log.reset++ } },
-    gridH: grounds.實測, walkTop: grounds.實測, waterAt: () => 0, slopeAt: () => 0, tryMove: () => true, E: (x, y, z = 0) => new THREE.Vector3(x - 600, z, 550 - y), L: (a, b, t) => a + (b - a) * t, CL: (x, a, b) => Math.min(b, Math.max(a, x)), SS: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, ang: (r) => Math.atan2(Math.sin(r), Math.cos(r)),
+    gridH: grounds.實測, walkTop: grounds.實測, waterAt: () => 0, slopeAt: () => 0, tryMove: (x, y) => move(P, x, y), E: (x, y, z = 0) => new THREE.Vector3(x - 600, z, 550 - y), L: (a, b, t) => a + (b - a) * t, CL: (x, a, b) => Math.min(b, Math.max(a, x)), SS: (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t) }, ang: (r) => Math.atan2(Math.sin(r), Math.cos(r)),
     addCol: (c) => cols.push(c), mdl: async (n) => { if (n === 'LS1') tries++; await models(tries); const g = new THREE.Group(); g.add(new THREE.Mesh(new THREE.BoxGeometry(0.4, M.L7.h, 0.4), new THREE.MeshBasicMaterial())); g.name = '真'; return g },
     cine: (x, y, z, d, from) => Object.assign(CINE, { t: 0, dur: d, shot: null, from: from || [0, 0, 0] }), toast: (t) => log.toast.push(t), focusTick() {}, a2T: 0, a2StormOn: false, setTimeout: (f) => f(), a2Actors(list) { for (const s of list) { const a = (scope.A2ACT ?? {})[s.id]; void a } }, A2B: { actor: null, m: null, shown: false }, A2S: null, LAMPV: false, lampsSync() {}, console: { log() {}, warn() {} },
   }
@@ -697,4 +697,11 @@ test('倒柱對主角：照圓木身的實際高度踩（不會浮在方框頂�
     if (Math.abs(q) > 1.3) { assert.equal(s.floor, -Infinity); assert.ok(s.pen < 0) }
     if (s.pen > 0 && s.pen < 0.3) { const p = shaftAt(f, X + s.out[0] * s.pen, Y + s.out[1] * s.pen); assert.ok(p.pen < 0.12, '往外推就離開') }
   }
+})
+test('從柱身上走下來掉進斷口和斷座中間：正面推不動就斜著推，一秒多內身體離開木頭，不會一直夾著', async () => {
+  // 斷座石座擋住半徑 1.6 公尺（1.25＋人的 0.35）以內；已經貼著時只准往外
+  const far = (x, y) => Math.hypot(x - 697, y - 655), move = (P, x, y) => { if (far(x, y) < 1.6 && far(x, y) < far(P.X, P.Y)) return false; P.X = x; P.Y = y; return true }
+  const g = await pillarStage({ step: 3, models: async () => {}, move }); await g.run(1); assert.equal(g.A2P.state, 'fallen')
+  Object.assign(g.P, { X: 695.6, Y: 653.98, y: 3.79 }); assert.ok(g.a2Pen(g.P.X, g.P.Y, 4.24) > 0.4, '一開始陷在斷口裡')
+  await g.run(1.5); assert.ok(g.a2Pen(g.P.X, g.P.Y, 4.24) < 0.02, `還陷 ${g.a2Pen(g.P.X, g.P.Y, 4.24).toFixed(2)}`); assert.ok(far(g.P.X, g.P.Y) > 1.55)
 })
