@@ -11766,7 +11766,7 @@ function findNear(){npcNear=null;intNear=null;if(P.climb||CB.dead||window.__a1Br
  for(const n of NPCS){let X=n[1],Y=n[2];for(const w of WALKERS)if(w.n===n[0]){X=w.held?1e9:w.X;Y=w.Y;break}const d=Math.hypot(X-P.X,Y-P.Y);if(d<bd){bd=d;npcNear=n[0]}}   /* 04 演出中（被壓著、攙著走）的人不搭話 */
  /* 12-22：露米、蓋文到了任務現場時，站得靠近調查點也先調查 */if(npcNear&&(CASTAT[npcNear]?.at||'home')!=='home'&&qMk?.reg&&qMk.on==='interact'){const q=INTER.find(q=>q.id===qMk.reg);if(q&&Math.hypot(q.X-P.X,q.Y-P.Y)<q.r)npcNear=null}
  if(npcNear)return;bd=99;for(const q of INTER){const d=Math.hypot(q.X-P.X,q.Y-P.Y);if(d<q.r&&d<bd){bd=d;intNear=q}}}
-function useE(){if(npcNear){window.dispatchEvent(new CustomEvent('rc:talk',{detail:{id:npcNear}}));return}if(intNear){window.dispatchEvent(new CustomEvent('rc:interact',{detail:{id:intNear.id}}));return}useRope()}
+function useE(){if(npcNear){window.dispatchEvent(new CustomEvent('rc:talk',{detail:{id:npcNear}}));return}if(intNear){window.dispatchEvent(new CustomEvent('rc:interact',{detail:{id:intNear.id}}));return}if(ropeNear)useRope();else highlightLumi()}
 window.__demo.useE=useE;
 // 三股麻繩：斜向的股紋加細纖維，貼圖沿繩長重複
 let ropeTex=null
@@ -13216,7 +13216,21 @@ const TIDE_NM={low:'低潮',mid:'中潮',high:'高潮'};let qTideTx='';
 const QINT={L2:[585,348,5.5]};
 function qReach(m){return m.on==='talk'&&qIsNpc(m.target)?2.6:QINT[m.target]?.[2]??Math.max(2.6,Math.min(m.radius||3,6))}
 let qFocusMob=null,qFocusWait=0;
-function qMarker(m){qFocusMob=null;qFocusWait=0;qLab.suppressed=false;qLab.occ=undefined;if(qMk&&qMk.reg)window.__demo.removeInteract(qMk.reg);qMk=m?{...m}:null;qMX=qMk?qMk.x:NaN;qMY=qMk?qMk.y:NaN;if(!qMk){qPin.visible=false;qLab.y=-999;return}
+function castSpot(s){return s.fixed?s.spots[0]:s.spots.find(([x,y])=>!blocked(x,y,walkTop(x,y,999)))}
+// 02 出城時露米還在郵管站，先用她將站的位置；搬到現場後以本人為準。
+let lumiWait=null,lumiGlow=null
+function lumiGuide(){
+ if(CASTAT.lumi.at==='mailbox')return qNpcPos('lumi')
+ return lumiWait??=castSpot(A1C.castOf(QST.view()).lumi)
+}
+function highlightLumi(){
+ if(qMk?.target!=='lumi'||qMk.on!=='talk'||QST?.view().quest!=='02'||CASTAT.lumi.at!=='mailbox'||window.RC_MODAL||CB.dead||P.climb)return
+ const [x,y]=qNpcPos('lumi'),d=Math.hypot(x-P.X,y-P.Y)
+ if(d<qReach(qMk)||d>9)return
+ lumiGlow?.cancel()
+ lumiGlow=qLab.d.animate([{filter:'none'},{filter:'brightness(1.6) drop-shadow(0 0 7px #ffbd36)',offset:.24},{filter:'none'}],{duration:850})
+}
+function qMarker(m){lumiWait=null;lumiGlow?.cancel();lumiGlow=null;qFocusMob=null;qFocusWait=0;qLab.suppressed=false;qLab.occ=undefined;if(qMk&&qMk.reg)window.__demo.removeInteract(qMk.reg);qMk=m?{...m}:null;qMX=qMk?qMk.x:NaN;qMY=qMk?qMk.y:NaN;if(!qMk){qPin.visible=false;qLab.y=-999;return}
  // 對話目標是地圖上的 NPC → 走近按互動鍵（rc:talk）；不是 NPC 的對話點和調查目標 → 登記成互動點
  if(qMk.on==='interact'||(qMk.on==='talk'&&!qIsNpc(qMk.target))){qMk.reg='q:'+qMk.target;const qi=QINT[qMk.target],v=QST?.view();window.__demo.addInteract(qMk.reg,qi?qi[0]:qMk.x,qi?qi[1]:qMk.y,(qMk.on==='talk'||qMk.speaker?'對話（':v?.canRub?'拓印（':v?.waitTide?'查看潮況（':'調查（')+qMk.name+'）',qReach(qMk))}
  qLab.d.textContent=(qMk.on==='talk'?qMk.icon+' ':'◆ ')+qMk.name;qPin.visible=qMk.on!=='talk'||!qIsNpc(qMk.target)}
@@ -13381,7 +13395,7 @@ function castTick(v,force){if(!A1C||!QST)return;v=v||QST.view();const want=A1C.c
   if(RSC?.busy&&!force||C.at==='leave'&&!gone)continue;const away=C.at==='leave'||C.at==='away';
   if(key===C.at)continue;const first=C.at===null;if(first&&!force&&!S?.fixed){const o=castWas(id,w);if(o){S=o.S;key=o.key}}if(first&&key==='home'){C.at=key;castSave();continue}
   if(!first&&!force&&!away&&TALKC.t?.w===w)continue;   /* 讀檔後第一次擺位不能被略過：抉擇對話一載入就開著，鏡頭正對著露米 */
-  const spot=S?S.fixed?S.spots[0]:S.spots.find(([x,y])=>!blocked(x,y,walkTop(x,y,999))):w.R0.pts[0];if(!spot)continue;
+  const spot=S?castSpot(S):w.R0.pts[0];if(!spot)continue;
   const[X,Y]=spot,far=(x,y)=>Math.hypot(P.X-x,P.Y-y)>=45;C.wait+=.25;
   // 撞台那一下鏡頭朝著對岸：人就在原地倒下，不必等玩家走遠
   const fall=(C.at==='cape'||C.at===null)&&(key==='fallen'||key==='help')||first||away||force;
@@ -13556,11 +13570,13 @@ function gateGuide({target,radius},x,y){
 function questTick(dt,t){
  tutGate(dt);branchTick(dt);if(QST){a2Tick(dt);a2Direct(dt)}
  if(!window.RC_DEV){qTT+=dt;if(qTT>1){qTT=0;const tn=tideNow();if(tn===tide)QST?.tide(tn);else setTide(tn);   /* 12-17 T119 A7：等潮的人到點提醒 */const tx=TIDE_NM[tide]+'　'+Math.ceil(tideLeft()/60)+' 分鐘內轉潮';if(tx!==qTideTx){qTideTx=tx;tideEl.textContent=tx}}}   /* 每秒檢查一次（不在每幀建字串） */
- if(!QST)return;if(qMk){let x=qMk.x,y=qMk.y;if(qMk.on==='talk'&&qIsNpc(qMk.target)){const p=qMk.target==='lumi'&&A1C&&CASTAT.lumi.at==='home'&&QST.view().quest==='02'?[420,250]:qNpcPos(qMk.target);if(p){x=p[0];y=p[1]}}
+ if(!QST)return;if(qMk){let x=qMk.x,y=qMk.y;const lumi=qMk.target==='lumi'&&qMk.on==='talk'&&A1C&&QST.view().quest==='02'
+  if(lumi)qPin.visible=true
+  if(qMk.on==='talk'&&qIsNpc(qMk.target)){const p=lumi?lumiGuide():qNpcPos(qMk.target);if(p){x=p[0];y=p[1]}}
   if(qMk.on==='kill'&&A1C){const m=soloMob(A1C.soloOf(QST.view()));if(m&&!m.hide&&m.cb.st!=='dead'){x=m.X;y=m.Y}}
   const tx=x,ty=y,gateVia=gateGuide(qMk,x,y)
   if(qMk.via)[x,y]=qGuide(x,y,qMk.via,t);else if(gateVia)[x,y]=gateVia   /* 距離、互動照算到本人，只有菱形和名牌先指路口 */
-  const g=walkTop(x,y,999);qLab.X=x;qLab.Y=y;if(qMk.target!=='lynxArea'||!window.RC_MODAL){qMX=tx;qMY=ty}qLab.y=g+(qMk.on==='talk'&&qIsNpc(qMk.target)?2.9:3.4);if(qPin.visible||qMk.target==='lynxArea'){qPin.position.set(x-600,g+2.6+Math.sin(t/400)*.18,550-y);qPin.rotation.y=t/700;
+  const g=walkTop(x,y,999);qLab.X=x;qLab.Y=y;if(qMk.target!=='lynxArea'||!window.RC_MODAL){qMX=tx;qMY=ty}qLab.y=g+(qMk.on==='talk'&&qIsNpc(qMk.target)?2.9:3.4);if(qPin.visible||qMk.target==='lynxArea'){qPin.position.set(x-600,g+(lumi?3.65:2.6)+Math.sin(t/400)*.18,550-y);qPin.rotation.y=t/700;
    /* 12-22 太近時菱形會佔掉四分之一個畫面：螢幕上的高度最多約 5%，走到 3 公尺內淡出 */
    const pd=qPin.position.distanceTo(camera.position),ps=Math.min(1,pd*Math.tan(camera.fov*Math.PI/360)*.1/.84);qPin.scale.setScalar(ps);qPin.material.opacity=gateVia?1:SS(1.4,3,Math.hypot(x-P.X,y-P.Y))}}
  const hide09=RSC?.busy||(CINE.t<CINE.dur&&['a1','fall','rescue','raise','shore09'].includes(CINE.shot))||TALKC.t?.bort;

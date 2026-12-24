@@ -287,3 +287,41 @@ test('模型還在載入就再按一次重新整理：最後看到的一樣', as
     same(once.see(), g.see(), '載入 ' + cutAt + ' 秒時重新整理')
   }
 })
+
+test('02 離城就指向露米可站的位置；超距按鍵只強調名牌，不搶互動', () => {
+  const v = { quest: '02', step: 0 }, spots = cast.castOf(v).lumi.spots
+  const w = { n: 'lumi', X: 583.6, Y: 231.4 }, P = { X: 421.24, Y: 250.32 }
+  const CASTAT = { lumi: { at: 'home' } }, INTER = [], log = []
+  const env = {
+    WALKERS: [w], NPCS: [['lumi', w.X, w.Y]], P, CASTAT, INTER, CB: {},
+    A1C: cast, QST: { view: () => v }, qMk: { target: 'lumi', on: 'talk' },
+    qLab: { d: { animate: (_, o) => log.push(o.duration) && { cancel() {} } } },
+    window: { dispatchEvent: e => log.push(e.type) }, walkTop: () => 0,
+    blocked: x => x === spots[0][0], ropeNear: null, useRope() {},
+  }
+  const api = Function(...Object.keys(env), `
+    let npcNear,intNear
+    ${cut('function qIsNpc(', 'const TIDE_NM=')}
+    ${cut('function qReach(', 'function qMarker(')}
+    ${cut('function findNear()', 'window.__demo.useE=')}
+    return {lumiGuide,press(){findNear();useE()}}
+  `)(...Object.values(env))
+  assert.deepEqual(api.lumiGuide(), spots[1])
+  CASTAT.lumi.at = 'mailbox'
+  ;[w.X, w.Y] = spots[0]
+  assert.deepEqual(api.lumiGuide(), spots[0])
+  api.press()
+  assert.deepEqual(log, [850])
+  INTER.push({ X: P.X, Y: P.Y, id: 'mail', r: 2 })
+  api.press()
+  INTER.pop()
+  v.quest = '03'
+  api.press()
+  v.quest = '02'
+  P.X = w.X - 2.61
+  P.Y = w.Y
+  api.press()
+  P.X += .02
+  api.press()
+  assert.deepEqual(log, [850, 'rc:interact', 850, 'rc:talk'])
+})
