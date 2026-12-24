@@ -134,6 +134,7 @@ async function cliffs(w, mesh) {
   let me; sc.updateMatrixWorld(true); sc.traverse(o => { if (o.isMesh && !me) me = o })
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(coords(me.geometry), 3)); g.setIndex(me.geometry.index); g.applyMatrix4(me.matrixWorld)
   g.computeBoundingBox(); const size = g.boundingBox.getSize(new T.Vector3()); g.center().scale(1 / size.x, 1 / size.y, 1 / size.z)
+  const unit = async n => { const r = await w.mdl(n), o = new T.BufferGeometry(); let k; r.updateMatrixWorld(true); r.traverse(c => { if (c.isMesh && !k) k = c }); o.setAttribute('position', new T.BufferAttribute(coords(k.geometry), 3)); o.setIndex(k.geometry.index); o.applyMatrix4(k.matrixWorld); o.computeBoundingBox(); const z = o.boundingBox.getSize(new T.Vector3()); return o.center().scale(1 / z.x, 1 / z.y, 1 / z.z) }
   const M = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(0, 0, 0, 'YXZ'), F = plans.cliffs.field
   const mix = (a, b, t) => a + (b - a) * t, ss = (a, b, t) => { t = Math.max(0, Math.min(1, (t - a) / (b - a))); return t * t * (3 - 2 * t) }
   const field = (px, py) => {   // 線性取樣，邊緣夾住
@@ -158,11 +159,15 @@ async function cliffs(w, mesh) {
       foot(s, p, M, lx, ly)
     })
   }
+  const far = plans.valley.slots.some(s => s.farOnly) && await unit('CW1f')   // 谷口有幾塊只畫遠模
   for (const s of plans.valley.slots) {
     e.set(-s.lean, (s.yaw ?? -s.side * Math.PI / 2) + s.turn, 0)
     M.compose(new T.Vector3(s.x - 600, s.z, 550 - s.y), q.setFromEuler(e), new T.Vector3(s.w * (s.mirror ? -1 : 1), s.h, s.depth))
-    mesh('界門谷岩壁', g, M, s.x, s.y, (p, lx, ly) => foot(s, p, M, lx, ly))
+    mesh('界門谷岩壁', s.farOnly ? far : g, M, s.x, s.y, (p, lx, ly) => foot(s, p, M, lx, ly))
   }
+  // 谷口半埋的散石（cliff.mjs 的 talus，同一條擺放式）
+  const rk = {}
+  for (const s of w.lib.talusPlan?.() || []) { rk[s.rk] ??= await unit('RK' + s.rk); M.compose(new T.Vector3(s.x - 600, s.z, 550 - s.y), q.setFromEuler(e.set(-s.lean, s.a, 0)), new T.Vector3(s.w, s.h, s.depth)); mesh('谷口散石', rk[s.rk], M, s.x, s.y) }
 }
 
 // 空間索引：25 公分一格
