@@ -304,13 +304,13 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     arms.forEach((bone, j) => bone.quaternion.copy(save[j]))
     return { ...best, from: shown.map((q) => q.clone()), to: b }
   }
-  // 雙手劍：從當下的姿勢到起手的整條路。中途點由 route.mjs 離線從全部擺好的姿勢裡逐招挑好（clip.via），沒列到的才現場試 WAYS。
+  // 雙手劍：從當下的姿勢到起手的整條路。中途點由 route.mjs 離線從全部擺好的姿勢裡逐招挑好（clip.via），沒列到的才現場試 WAYS；同一個鍵起點仍有差，所以挑好的那條明顯不合用時改直接過去。
   // 先看有沒有把劍白白多繞、每格平均轉幾度，再看碰不碰身體（擦到一點還能鼓開、有避讓表，繞一大圈救不回來）
   function plan(key, time, { b, c, pose, solid, near, clear, bell, fine, save }) {
-    const leg = key === 'up:' + told ? entry : entry + '|' + key, known = clip.via?.[leg], ways = clip.library || (known !== undefined ? [known] : [...WAYS, ...(swing(key) ? [[key, 0.02], [key, 0.14]] : [])]), frames = time * 60, steps = 14, costs = []
+    const leg = key === 'up:' + told ? entry : entry + '|' + key, known = clip.via?.[leg], ways = clip.library || (known !== undefined ? (known ? [known, null] : [null]) : [...WAYS, ...(swing(key) ? [[key, 0.02], [key, 0.14]] : [])]), frames = time * 60, steps = 14, costs = []
     const go = (f, mid) => arms.forEach((bone, j) => { if (mid && !(lone && j < 4)) curve(shown[j], c[j], b[j], f, bone.quaternion); else bone.quaternion.slerpQuaternions(shown[j], r.copy(b[j]), f) })
     // 腳底在胸口座標沿「上」方向的高度；戰鬥姿勢胸口前傾約 25 度
-    const up = V().set(0, 1, 0).transformDirection(inv), UP = V().set(-0.1, 0.88, -0.42), floor = Math.min(...[bones.LeftFoot, bones.RightFoot].filter(Boolean).map((f) => f.getWorldPosition(V()).applyMatrix4(inv).dot(up))) - 0.15
+    const up = V().set(0, 1, 0).transformDirection(inv), UP = V().set(-0.1, 0.88, -0.42), feet = [bones.LeftFoot, bones.RightFoot].filter(Boolean).map((f) => f.getWorldPosition(V()).applyMatrix4(inv).dot(up)), floor = feet.length ? Math.min(...feet) - 0.15 : -9
     let best = null, low = Infinity
     for (const w of ways) {
       if (w && !Object.hasOwn(ranges, w[0])) continue
@@ -330,7 +330,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           if (z > 0.12) for (const { l } of J) hit += near(x, l[1], l[2], 0.045 + thick) + near(x, l[2], l[3], 0.035 + thick)
         }
       }
-      const loop = Math.max(0, far - zero.d.angleTo(last.d) - 0.3), cost = hit * 60 + 8 * loop + 6 * dug + 20 * Math.max(0, jerk - 0.6) + 2 * total + 30 * Math.max(0, (1.25 * total) / frames - 0.44) + (w ? 0.15 : 0)
+      const loop = Math.max(0, far - zero.d.angleTo(last.d) - 0.3), cost = hit * 60 + 8 * loop + 6 * dug + 20 * Math.max(0, jerk - 0.6) + 2 * total + 30 * Math.max(0, (1.25 * total) / frames - 0.44) + (w ? 0.15 : known ? 6 : 0)
       costs.push([cost, hit, total])
       if (cost < low) { low = cost; best = w }
     }
@@ -535,7 +535,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     age += dt
     const t = Math.min(1, age / fade), k = first ? 1 : T.MathUtils.smoothstep(age, 0, fade)
     // 要轉得多就用接近等速的走法（起步快一點），每格才不會超過三十幾度；轉得少就柔柔地起步
-    const lead = soft ? 0.3 : way?.total ? T.MathUtils.clamp((way.total / (fade * 60) - 0.12) / 0.2, key === 'pivot' || key === 'up:MH_A1' ? 0.48 : 0, 0.7) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
+    const lead = soft ? 0.3 : way?.total ? T.MathUtils.clamp((way.total / (fade * 60) - 0.12) / 0.2, key === 'pivot' || key === 'up:MH_A1' ? 0.48 : 0, 0.85) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
     let part = chase && t < 1 ? (reach - done) / (1 - done) : 1
     done = reach
     // 全速跑出第一刀：走專門擺的一段（gs_dash.py），從持劍側掃到身前，剛好接上命中那一格；其餘照 survey 選的路走
@@ -747,7 +747,7 @@ function pivotArc(T, data, width, [start, count]) {
 
 // 出招後最晚幾秒要追上動作：不超過刀刃接觸的時刻（直劈、刺擊多給 0.02 秒，那時劍還在往前送）
 function budget(id) {
-  const [, s] = [[/1H_/, 0.235], [/JUMP/, 0.32], [/JUDGE/, 0.27], [/SPIN|REAP/, 0.32], [/THRUST/, 0.26], [/HV/, 0.3], [/TURN/, 0.19]].find(([k]) => k.test(id)) || [0, 0.18]
+  const [, s] = [[/1H_/, 0.235], [/JUMP/, 0.32], [/JUDGE/, 0.27], [/SPIN|REAP/, 0.32], [/THRUST/, 0.26], [/HV/, 0.3], [/TURN/, 0.21]].find(([k]) => k.test(id)) || [0, 0.18]
   return s
 }
 
@@ -757,7 +757,7 @@ function catchUp(from, to) {
   if (to === 'up:MH_A1') return 0.168
   if (/Block$/.test(from) && calm(to)) return 0.28
   if (swing(from) && calm(to)) return 0.24 // 收招不急
-  if (/Slice/.test(to)) return 0.15
+  if (/Slice/.test(to)) return 0.18
   if (/^up:(1H_|MH_(JUDGE|REAP|SPIN|THRUST|JUMP))/.test(to)) return 0.165      // 這幾招命中在 0.2 秒以後，不必趕
   return /^up:(MH_|1H_)/.test(to) && swing(to) ? 0.115 : 0.17
 }

@@ -44,6 +44,8 @@ function actor() {
 // 起點：做一段時間後切走（FROM=架勢,站 只測這幾種）。跑步取一圈的四個相位；急停＝跑完剛放開；收招＝出刀後半
 const S = [['站', [['Idle', 0.6]]], ['架勢', [['Sword_Idle', 0.6]]], ['走', [['Idle', 0.2], ['MH_WALK', 0.9]]], ...(process.env.PHASES ? [0, 1, 2, 3, 4, 5, 6, 7] : [0, 2, 4, 6]).map((k) => (k / 8) * (D.clips[clip('MH_RUN')].dur / RATE.MH_RUN)).map((d, i) => ['跑' + (i + 1), [['Idle', 0.2], ['MH_RUN', 1.2 + d]]]), ['起跑', [['Idle', 0.2], ['MH_RUN', 0.2]]], ['架勢起跑', [['Sword_Idle', 0.3], ['MH_RUN', 0.2]]],
   ['急停', [['Idle', 0.2], ['MH_RUN', 1.2], ['Idle', 0.1]]], ['一刀收招', [['Sword_Idle', 0.3], ['MH_A1', 0.39]]], ['二刀收招', [['Sword_Idle', 0.3], ['MH_A1', 0.39], ['MH_A2', 0.38]]], ['三刀收招', [['Sword_Idle', 0.3], ['MH_A3', 0.63]]], ['重擊收招', [['Sword_Idle', 0.3], ['MH_HV', 1.55]]], ['剛拔出', [['Idle', 0.1, 0, 0], ['Idle', 0.45, 0, 1]]], ['格擋中', [['Sword_Idle', 0.3], ['Sword_Block', 0.5]]]]
+// 起跑、停步走到一半就換動作：半途的時刻多取幾個（挑中途點、算避讓時同一個鍵要一起過）
+if (process.env.PHASES) for (const [k, l] of Object.entries({ 起跑: [0.1, 0.32], 架勢起跑: [0.08, 0.35, 0.45], 急停: [0.2, 0.32] })) for (const t of l) S.push([k + t, k === '急停' ? [['Idle', 0.2], ['MH_RUN', 1.2], ['Idle', t]] : [[k === '起跑' ? 'Idle' : 'Sword_Idle', 0.3], ['MH_RUN', t]]])
 // 走跑反覆切換：短按 Shift、半途反悔。每 0.05～0.4 秒換一次
 for (const d of process.env.TAPS ? [0.05, 0.1, 0.15, 0.2, 0.3, 0.4] : []) S.push([`連按${d}`, [['MH_WALK', 0.5], ...Array.from({ length: Math.round(1.6 / d) }, (_, i) => [i % 2 ? 'MH_WALK' : 'MH_RUN', d])]])
 const E = only ? only.split(',') : ['Sword_Block', 'MH_A1', 'MH_HV', '1H_Melee_Attack_Chop', '1H_Melee_Attack_Stab', 'Dodge_Forward', 'Hit_Light', 'Idle', 'MH_WALK', 'Sword_Idle', 'MH_RUN', 'MH_JUMP', 'MH_SPIN', 'MH_TURN', 'MH_JUMP_START'], res = []
@@ -56,7 +58,7 @@ if (process.env.FLOW) for (const [from, steps] of Object.entries(FLOW)) {
 }
 else for (const [from, steps] of S) for (const to of E) {
   if (process.env.FROM && !process.env.FROM.split(',').includes(from)) continue
-  if (steps.at(-1)[0] === to || (from === '急停' && to === 'Idle')) continue
+  if (steps.at(-1)[0] === to || (/^急停/.test(from) && to === 'Idle')) continue
   const go = actor(), F = []; for (const [n, sec, a = 1, b = 1] of steps) { const c = Math.round(sec * 60); for (let i = 1; i <= c; i++) F.push(go(n, 0, process.env.STOW ? 0 : a + ((b - a) * i) / c)) }
   if (!process.env.TAPS) F.splice(0, F.length - +(process.env.LEAD || 1)); for (let i = 0; i < +(process.env.FRAMES || 24); i++) F.push(go(to, 0, process.env.STOW ? 0 : 1)); res.push({ from, to, F })
 }
