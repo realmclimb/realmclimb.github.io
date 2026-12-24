@@ -13,7 +13,7 @@ const Q = () => new T.Quaternion(), V = (x = 0, y = 0, z = 0) => new T.Vector3(x
 const base = { m: null, f: null }
 
 // 底模：靜止姿勢、手臂那一塊皮膚（權重與綁定位置）
-async function body(sex) {
+export async function body(sex) {
   if (base[sex]) return base[sex]
   const J = json(`cc/base_${sex}.json`), bin = readFileSync(at(`cc/base_${sex}.bin`)), box = { module: {}, WebAssembly, Uint8Array, Promise, console }
   vm.runInNewContext(readFileSync(at('cc/meshopt_decoder.js'), 'utf8') + ';this.D=MeshoptDecoder', box); await box.D.ready
@@ -91,11 +91,38 @@ export async function native(sex) {
   const own = list.map((x) => elbowOff(x, list, x.clip)).filter((v) => v !== null)
   return (cache[sex] = { list, range, elbow: pct(own, 0.99), clips: [...new Set(list.map((x) => x.clip))] })
 }
-// 回傳每一隻手每一項：最糟值、範圍、超出的格
-export async function judge(frames, sex, fps = 60) {
-  const N = await native(sex), M = await measure(frames, sex, fps), out = []
+const HOLD = 0.75, DRIFT = 0.35 // 兩手握同一根柄：手腕距離（手臂長＝1）小於這個，而且整段變化不大
+
+// 每格兩手腕的距離（手臂長＝1）。frames 格式同 arm_natural.mjs：每格 32 個數
+export async function gaps(frames, sex) {
+  const B = await body(sex), arm = B.off.LeftForeArm.length() + B.off.LeftHand.length(), q = new T.Quaternion(), p = new T.Vector3(), r = new T.Quaternion()
+  const wrist = (row, o, s) => { q.identity(); p.set(0, 0, 0); BONES.forEach((b, k) => { p.add(B.off[s + b].clone().applyQuaternion(q)); q.multiply(r.fromArray(row, o + 4 * k).normalize()) }); return p.clone() }
+  return frames.map((row) => wrist(row, 0, 'Left').distanceTo(wrist(row, 16, 'Right')) / arm)
+}
+// 最長的一段連續雙手持握：距離小於 HOLD，而且頭尾差不超過 DRIFT。held＝那一段占全長幾成
+export async function grip(frames, sex) {
+  const d = await gaps(frames, sex); let best = [0, -1]
+  for (let i = 0; i < d.length; i++) { let lo = Infinity, hi = -Infinity; for (let j = i; j < d.length && d[j] < HOLD; j++) { lo = Math.min(lo, d[j]); hi = Math.max(hi, d[j]); if (hi - lo > DRIFT) break; if (j - i > best[1] - best[0]) best = [i, j] } }
+  const s = [...d].sort((a, b) => a - b), n = best[1] - best[0] + 1
+  return { min: s[0], mid: s[s.length >> 1], max: s.at(-1), from: best[0], to: best[1], held: n / d.length, frames: d.length }
+}
+// 雙手持握的標準：製作人 12-24 給的三段原生雙手片段，只取兩手真的握在一起的那一段。照片段原速，不折算。
+// 樣本只有幾百格而且都是乾淨的原生動作，所以直接用最小、最大值，不切頭尾
+// 手臂舉到幾乎與靜止時相反（肩轉 150 度以上）時，繞長軸轉幾度沒有唯一答案，±180 會互跳，這種格不看上臂扭
+const pair = {}, SPIN = 150
+export async function nativeTwo(sex) {
+  if (pair[sex]) return pair[sex]
+  const J = json('dev/test/hero/two_hand_clips.json'), parse = sex === 'f' ? femaleMeshyParser(T, json('cc/base_m.json'), json('cc/base_f.json')) : (j) => T.AnimationClip.parse(j), one = await native(sex), list = [], held = {}
+  for (const n of Object.keys(J)) { const R = await rows(parse(J[n]), sex), g = await grip(R, sex), M = await measure(R, sex); held[n] = [g.from, g.to]; for (const s of ['Left', 'Right']) M[s].forEach((x, i) => { if (i >= g.from && i <= g.to) list.push({ ...x, clip: n, hand: s }) }) }
+  // 左右手工作不同（右手靠護手、左手在柄尾），範圍分開量
+  const range = Object.fromEntries(['Left', 'Right'].map((s) => [s, Object.fromEntries(CHECKS.map((k) => { const l = list.filter((x) => x.hand === s && !(k === '上臂扭' && x.肩轉 > SPIN)).map((x) => x[k]); return [k, { low: UPPER.has(k) ? -Infinity : Math.min(...l), high: LOWER.has(k) ? Infinity : Math.max(...l) }] }))]))
+  return (pair[sex] = { list: [...list, ...one.list], range, elbow: one.elbow, clips: Object.keys(J), held })
+}
+// 回傳每一隻手每一項：最糟值、範圍、超出的格。two＝雙手持握的武器，改用雙手標準
+export async function judge(frames, sex, fps = 60, two = false) {
+  const N = await (two ? nativeTwo : native)(sex), M = await measure(frames, sex, fps), out = []
   for (const s of ['Left', 'Right']) {
-    for (const k of CHECKS) { const { low, high } = N.range[k], bad = [], miss = (v) => Math.max(low - v, v - high); let worst = M[s][0][k]; M[s].forEach((x, i) => { if (miss(x[k]) > miss(worst)) worst = x[k]; if (miss(x[k]) > 1e-6) bad.push(i) }); out.push({ hand: s, k, worst: +worst.toFixed(2), low: +low.toFixed(2), high: +high.toFixed(2), bad }) }
+    for (const k of CHECKS) { const { low, high } = (two ? N.range[s] : N.range)[k], bad = [], miss = (v) => Math.max(low - v, v - high); let worst = M[s][0][k]; M[s].forEach((x, i) => { if (two && k === '上臂扭' && x.肩轉 > SPIN) return; if (miss(x[k]) > miss(worst)) worst = x[k]; if (miss(x[k]) > 1e-6) bad.push(i) }); out.push({ hand: s, k, worst: +worst.toFixed(2), low: +low.toFixed(2), high: +high.toFixed(2), bad }) }
     let worst = 0, alone = 0; const bad = []; M[s].forEach((x, i) => { const a = elbowOff(x, N.list); if (a === null) return void alone++; worst = Math.max(worst, a); if (a > N.elbow) bad.push(i) }); out.push({ hand: s, k: '肘向', worst: +worst.toFixed(1), low: 0, high: +N.elbow.toFixed(1), bad, alone })
   }
   return out
@@ -105,11 +132,11 @@ export const report = (L) => L.map((x) => `${x.bad.length ? '✗' : '✓'} ${x.h
 
 if (process.argv[1] && import.meta.url === new URL('file://' + process.argv[1]).href) {
   const [kind, ...a] = process.argv.slice(2)
-  if (kind === 'skill') for (const n of a.slice(1)) console.log(n, a[0] + '\n' + report(await judge(skillRows(n, a[0]), a[0])))
-  else if (kind === 'dump') { const { writeFileSync } = await import('node:fs'); for (const s of 'mf') { const N = await native(s); writeFileSync(`${a[0]}/native_${s}.json`, JSON.stringify({ range: N.range, elbow: N.elbow, list: N.list.map((x) => [x.手位, x.肘向, x.肘彎].flat().map((v) => +v.toFixed(4))) })) } }
-  else if (kind === 'native') { for (const s of 'mf') { const N = await native(s); console.log(s, N.list.length / 2, '格', N.clips.join(' '), '肘向互差上限', N.elbow.toFixed(1), JSON.stringify(N.range, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v))) } }
+  if (kind === 'skill') for (const n of a.slice(1)) console.log(n, a[0] + '\n' + report(await judge(skillRows(n, a[0]), a[0], 60, n.startsWith('GS_'))))
+  else if (kind === 'dump') { const { writeFileSync } = await import('node:fs'); for (const s of 'mf') { const N = await native(s); const P = await nativeTwo(s); writeFileSync(`${a[0]}/native2_${s}.json`, JSON.stringify({ range: P.range, elbow: P.elbow, list: P.list.map((x) => [x.手位, x.肘向, x.肘彎].flat().map((v) => +v.toFixed(4))) })); writeFileSync(`${a[0]}/native_${s}.json`, JSON.stringify({ range: N.range, elbow: N.elbow, list: N.list.map((x) => [x.手位, x.肘向, x.肘彎].flat().map((v) => +v.toFixed(4))) })) } }
+  else if (kind === 'native') { for (const s of 'mf') { const N = await native(s); const P = await nativeTwo(s); console.log(s, '雙手', JSON.stringify(P.held), JSON.stringify(P.range, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v))); console.log(s, N.list.length / 2, '格', N.clips.join(' '), '肘向互差上限', N.elbow.toFixed(1), JSON.stringify(N.range, (k, v) => (typeof v === 'number' ? +v.toFixed(2) : v))) } }
   else {
     const { tracks } = await import('../../animation/weapon_tracks.mjs'), t = tracks[kind], d = new Int16Array(new Uint8Array(readFileSync(at(`dev/weapons/${kind}.bin`))).buffer), w = 34 + 7 * t.gear.length
-    for (const [k, [s, n]] of Object.entries(t.ranges)) { if (a.length && !a.includes(k)) continue; const L = await judge(Array.from({ length: n + 1 }, (_, i) => Array.from(d.subarray((s + i) * w, (s + i) * w + 32), (v) => v / 16000)), kind[2], 30), bad = L.filter((x) => x.bad.length); console.log(`${bad.length ? '✗' : '✓'} ${k}　${bad.map((x) => `${x.hand[0]}${x.k} ${x.worst}（${x.low === -Infinity ? '' : x.low}～${x.high}）${x.bad.length} 格`).join('；')}`) }
+    for (const [k, [s, n]] of Object.entries(t.ranges)) { if (a.length && !a.includes(k)) continue; const L = await judge(Array.from({ length: n + 1 }, (_, i) => Array.from(d.subarray((s + i) * w, (s + i) * w + 32), (v) => v / 16000)), kind[2], 30, /^(gs|st)/.test(kind)), bad = L.filter((x) => x.bad.length); console.log(`${bad.length ? '✗' : '✓'} ${k}　${bad.map((x) => `${x.hand[0]}${x.k} ${x.worst}（${x.low === -Infinity ? '' : x.low}～${x.high}）${x.bad.length} 格`).join('；')}`) }
   }
 }
