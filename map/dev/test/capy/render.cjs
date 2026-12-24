@@ -35,7 +35,9 @@ async function main() {
     ])
       await p.addScriptTag({ url })
     if (process.argv[3] === 'herd') await p.addScriptTag({ url: '/three/examples/js/utils/SkeletonUtils.js' })
-    await p.evaluate(async (film) => {
+    const replay = process.argv[3] === 'herd' ? JSON.parse(fs.readFileSync(process.argv[4], 'utf8')) : null
+    const options = [process.argv[3], replay?.[0]?.terrain === 'river']
+    await p.evaluate(async ([film, gentle]) => {
       const T = THREE,
         { crocMotion } = await import('/dev/game/croc_motion.mjs')
 
@@ -138,7 +140,19 @@ async function main() {
       if (film === 'herd') {
         reeds.visible = false
         const { herdView } = await import('/dev/test/capy/herd_view.mjs')
-        window.draw = await herdView({ T, scene, cam, ground, pool, animals, renderer, sun, sky, rig })
+        window.draw = await herdView({
+          T,
+          scene,
+          cam,
+          ground,
+          pool,
+          animals,
+          renderer,
+          sun,
+          sky,
+          rig,
+          gentle,
+        })
         return
       }
       const { croc, wolf, boar, capy } = animals
@@ -257,7 +271,7 @@ async function main() {
         ctx.fillText(label, 20, 29)
         return canvas.toDataURL('image/jpeg', 0.94).split(',')[1]
       }
-    }, process.argv[3])
+    }, options)
     const frame = async (data) => {
       const s = await p.evaluate((o) => draw(o), data)
       if (errors.length) throw Error(errors.join('\n').slice(0, 1400))
@@ -265,7 +279,6 @@ async function main() {
     }
     const save = async (name, data) => fs.writeFileSync(path.join(dir, name + '.jpg'), await frame(data))
     if (process.argv[3] === 'herd') {
-      const replay = JSON.parse(fs.readFileSync(process.argv[4], 'utf8'))
       for (const [i, tick] of replay.entries()) {
         if (i % 2) await frame({ ...tick, skip: true })
         else await save('herd' + String(i / 2).padStart(3, '0'), tick)

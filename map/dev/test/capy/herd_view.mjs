@@ -1,14 +1,14 @@
 import { capyMoves, capyMotion } from '../../game/capy_motion.mjs'
 import { stretchGuard } from './stretch.mjs'
-export async function herdView({ T, scene, cam, ground, pool, animals, renderer, sun, sky, rig }) {
+export async function herdView({ T, scene, cam, ground, pool, animals, renderer, sun, sky, rig, gentle }) {
   const { capy } = animals
   for (const obj of Object.values(animals)) obj.visible = obj === capy
-  const floor = (x, z) => -Math.min(0.95, Math.max(0, (-z - 2) * 0.53))
+  const floor = (x, z) => -Math.min(0.95, Math.max(0, (-z - (gentle ? 1.45 : 2)) * (gentle ? 0.36 : 0.53)))
   const pos = ground.attributes.position
   for (let i = 0; i < pos.count; i++) pos.setZ(i, floor(0, -pos.getY(i)))
   pos.needsUpdate = true
   ground.computeVertexNormals()
-  pool.position.set(0, 0, -12)
+  pool.position.set(0, 0, gentle ? -11.45 : -12)
   pool.scale.set(1, 0.25, 1)
   const page = await (await fetch('/index.html')).text()
   const src = page.slice(page.indexOf('function warningMesh('), page.indexOf('function makeTel2('))
@@ -57,7 +57,7 @@ export async function herdView({ T, scene, cam, ground, pool, animals, renderer,
   canvas.width = 960
   canvas.height = 540
   renderer.setSize(960, 540)
-  cam.position.set(2.2, 6, 8.4)
+  cam.position.set(1.2, 6.2, 9.6)
   cam.lookAt(0, 0.28, -1.2)
   cam.fov = 39
   cam.updateProjectionMatrix()
@@ -90,6 +90,11 @@ export async function herdView({ T, scene, cam, ground, pool, animals, renderer,
       tel.material.uniforms.uA.value = +(phase === 'strike')
     }
     if (skip) return
+    const focus = gentle ? 0 : Math.min(1, Math.max(0, (t - 3.4) / 1.3), Math.max(0, (10 - t) / 3.5)) * 3.8
+    cam.position.x = 1.2 + focus
+    cam.lookAt(focus, 0.28, gentle ? -1 : 0)
+    sun.position.x = 4 + focus
+    sun.target.position.x = focus
     renderer.render(scene, cam)
     ctx.drawImage(renderer.domElement, 0, 0)
     ctx.fillStyle = '#10222bed'
@@ -97,8 +102,24 @@ export async function herdView({ T, scene, cam, ground, pool, animals, renderer,
     ctx.font = 'bold 20px "Noto Sans CJK TC"'
     ctx.fillStyle = '#f7f5ed'
     const title =
-      t < 2 ? '覓食' : t < 2.8 ? '抬頭警戒' : t < 3.65 ? '依序預備' : t < 5.8 ? '衝撞・入水' : '游回河灘'
-    ctx.fillText('潮背水豚   ／   ' + title + '    ' + t.toFixed(2) + ' s', 18, 29)
+      t < 2
+        ? '覓食'
+        : t < 2.8
+          ? '抬頭警戒'
+          : t < 3.65
+            ? '依序預備'
+            : t < 5.8
+              ? gentle
+                ? '衝撞・入水'
+                : '避開陡岸'
+              : t < 9.5
+                ? '陸續回岸'
+                : '分散覓食'
+    ctx.fillText(
+      (gentle ? '緩岸 36%' : '原場地 53%') + '   ／   ' + title + '    ' + t.toFixed(2) + ' s',
+      18,
+      29,
+    )
     ctx.fillText('圓柱為測試玩家    命中 ' + hits, 690, 29)
     return canvas.toDataURL('image/jpeg', 0.94).split(',')[1]
   }
