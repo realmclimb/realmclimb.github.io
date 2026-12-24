@@ -149,7 +149,7 @@ export function mobMotion(T, r, model, species, trial = false) {
   // 60 Hz 的 .5 秒前搖可能以 .499999… 結束，下一格出招又取 .5。
   // 只補顯示角度的重複取樣，在碰撞前還清，不推進動畫、判傷與 AI 朝向。
   let spinTime = -1, owed = 0
-  function update(dt, dist, M = null, t = 0, ha = null) {
+  function update(dt, dist, M = null, t = 0, ha = null, backing = false) {
     if ((M?.id ?? M?.clip) === 'boar_spin') {
       const elapsed = t - M.wind
       if (elapsed < 0 || t < spinTime) owed = 0
@@ -160,7 +160,7 @@ export function mobMotion(T, r, model, species, trial = false) {
       }
       spinTime = t
     } else spinTime = -1
-    if (Math.abs(ratio - 1) < 1e-6) return solve(dt, dist, M, t, ha)
+    if (Math.abs(ratio - 1) < 1e-6) return solve(dt, dist, M, t, ha, backing)
     // 脫困、網路跳位等非步行位移必須先清掉四掌的世界錨點與轉步起點。
     if (dist > Math.max(0.45, dt * 12)) {
       turn.reset()
@@ -174,14 +174,14 @@ export function mobMotion(T, r, model, species, trial = false) {
     root.position.divideScalar(ratio)
     root.scale.setScalar(scale)
     try {
-      return solve(dt, dist / ratio, M, t, ha ? localHeight : null)
+      return solve(dt, dist / ratio, M, t, ha ? localHeight : null, backing)
     } finally {
       root.position.copy(physical)
       root.scale.setScalar(k)
       root.updateMatrixWorld(true)
     }
   }
-  function solve(dt, dist, M, t, ha) {
+  function solve(dt, dist, M, t, ha, backing) {
     const speed = dt > 0 ? dist / dt : 0,
       id = M?.id ?? M?.clip
     const charge = id === 'boar_charge',
@@ -219,12 +219,14 @@ export function mobMotion(T, r, model, species, trial = false) {
     whirl = M || turn.active || dt <= 0 ? 0 : mix(whirl, limit(spun / dt, 7), 1 - Math.exp(-dt * 16))
     const hz = cadence(boar, visual) + (boar ? 0.42 : 0.34) * Math.max(0, Math.abs(whirl) - 0.6)
     time += dt
-    if (!M) phase = wrap(phase + dt * hz)
+    // 夜鉤猞退步以實移和轉身弦長推進，直退每輪 1.5 公尺。撞牆或高格率的空步不偷跑。
+    const advance = backing ? Math.hypot(dist * ratio, 2 * Math.sin(spun / 2)) / 1.5 : dt * hz
+    if (!M) phase = wrap(phase + advance)
     // 衝撞兩個大步。原本三步等於每秒五步，腿一格掃半公尺，看起來在抖
     const p = charge ? wrap(2 * clamp(u) + 0.32) : phase
     // 預備時四蹄踩住蓄力，出手才放開；身體姿勢仍提早 0.16 秒壓低
     const go = charge ? ease((t - M.wind) / 0.16) * ease((end + 0.18 - t) / 0.18) : moving
-    const stride = M ? ((M.dash || 0) * (charge ? go : drive)) / (charge ? 2 : 3) : turn.active ? 0 : speed / hz
+    const stride = M ? ((M.dash || 0) * (charge ? go : drive)) / (charge ? 2 : 3) : turn.active ? 0 : backing ? dist / Math.max(advance, 1e-6) : speed / hz
     const dx = root.position.x,
       dz = root.position.z,
       h = root.rotation.y,

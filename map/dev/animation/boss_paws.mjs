@@ -374,7 +374,8 @@ export function pawLock(T, m, skin, view) {
         .clampLength(0, REACH)
     }
     // 容許的滑移是每六十分之一秒幾公分，格率更高時照比例縮小
-    const fine = Math.min(1, dt * 60),
+    const backing = cat && c.st === 'chase' && c.give > 0 && !c.giveRun,
+      fine = Math.min(1, dt * 60) * (backing ? 0.04 : 1),
       roll = (!cat && m.cb.st === 'chase' ? (bank ? 0.014 : 0.02) : 0.012) * fine
     // 固定本格接觸集合，不讓中間迭代因個別趾尖離地就放掉整掌。
     for (let iter = 0; iter < (bank ? 7 : 9); iter++) {
