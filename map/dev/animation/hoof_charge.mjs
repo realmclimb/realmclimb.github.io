@@ -215,7 +215,7 @@ function contacts(T, m, skin, pads) {
     const joints = []
     for (let k = b; k !== a.parent; k = k.parent) joints.push({ b: k, l: V() })
     const memory = [...joints.map((e) => e.b), c].map((b) => ({ b, q: Q() }))
-    return { a, c, points, joints, memory, locked: false, anchor: V(), center: V() }
+    return { a, c, points, joints, memory, locked: false, anchor: V(), center: V(), slack: V() }
   })
   // 每節以腳踝為槓桿解最小轉角。阻尼防止腿伸直時膝蓋反折。
   const F = V(),
@@ -335,6 +335,7 @@ function contacts(T, m, skin, pads) {
         f.anchor.copy(mid)
         f.locked = false
         f.lift = 0
+        f.slack.set(0, 0, 0)
       }
       delta.subVectors(f.anchor, mid)
       delta.y = 0
@@ -389,7 +390,10 @@ function contacts(T, m, skin, pads) {
         support = false
       }
       if (!support && (h > 0.035 || lift > 0.024 || stride > (speed > 10 ? 0.15 : 0.086))) f.locked = false
-      if (!f.locked) delta.set(0, 0, 0)
+      // 後蹬：撐著的蹄放開之後，離原片的距離在零點一秒左右還完，不在出腳那一格跳二、三十公分
+      if (kick && !f.locked) delta.copy(f.slack.multiplyScalar(Math.exp(-dt * 16)))
+      else if (!f.locked) delta.set(0, 0, 0)
+      else if (kick) f.slack.copy(delta).clampLength(0, 0.24)
       const ground = 0.003
       const weight = ease(amount * 8)
       delta.y = support

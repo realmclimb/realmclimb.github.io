@@ -272,6 +272,7 @@ export function animal(T, m, skin) {
       j.p.copy(j.b.position)
     }
     if (gait && calm && !fresh && speed > 0.05) gait(speed, dist, dt)
+    else gait?.stand(fresh ? 1 : dt)
     const blend = (1 - ease(age / (boar ? 0.18 : 0.145))) * weight
     for (let i = 0; i < bones.length; i++) {
       const j = bones[i],
