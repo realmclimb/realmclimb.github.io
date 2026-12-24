@@ -252,7 +252,7 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
   }
   // 右手勾弦、箭、弦
   // 回待機架勢：手臂先從肩後放下來（跟著換動作的進度 k），才伸手去勾弦；不然手臂還舉著就被拉到弦上，肘會甩、皮會擰
-  const LATE = 1.1; let on_ = false
+  const LATE = 1.1, CARRY = [V().set(-0.15, -0.35, -0.92), V().set(-0.9, 0.15, -0.4), V().set(-0.35, 0.3, 0.88)].map((v) => v.normalize()); let on_ = false
   function archery(key, row, dt, k) {
     const show = within(clip.show, key, row), nock = show && within(clip.nock, key, row)
     let moved = false
@@ -278,6 +278,10 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
       inv.copy(chest.matrixWorld).invert()
       hit.copy(hook).applyMatrix4(arms[7].matrixWorld); shaft.o.position.copy(hit).applyMatrix4(inv)
       aim.set(HOOK.side, HOOK.lift, 0).applyMatrix4(bow.o.matrixWorld).applyMatrix4(inv).sub(shaft.o.position).normalize()
+      if (tug < 1 && was) { // 箭從箭袋帶到弦上：箭頭先往背後、再往右外側、再往前，不從頭和手臂切過；手靠近弦了才對準箭臺
+        const back = shaft.o.position.y < 0.05 || shaft.o.position.z > 0.12 ? 2 : point.x > 0 || point.angleTo(CARRY[1]) > 1.3 ? 0 : point.angleTo(CARRY[2]) > 1.5 ? 1 : 2, w = T.MathUtils.smoothstep(tug / MEET, 0.4, 0.95)
+        aim.lerp(CARRY[back], back < 2 ? 1 : 1 - w).normalize()
+      }
       if (tug < 1 && was) { const a = point.angleTo(aim); if (a > SWING * dt) aim.copy(point.lerp(aim, (SWING * dt) / a).normalize()) } // 手上拿著箭要搭上弦：箭頭慢慢轉過去，不橫掃過身體
       shaft.o.quaternion.setFromUnitVectors(ahead, aim)
       shaft.o.updateMatrixWorld(true)

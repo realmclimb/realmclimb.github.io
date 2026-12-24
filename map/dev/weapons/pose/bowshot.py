@@ -41,7 +41,7 @@ def main():
     aim = nz(z0[:1] * (1 - up)[:, None] + fwd * up[:, None]); aim = nz(aim * (1 - down)[:, None] + bi.apply(fwd) * down[:, None]); cant = np.radians(-30 - 25 * (1 - up) - 25 * down); uw = np.stack((np.sin(cant), np.cos(cant), 0 * cant), 1)
     draw = .28 + (0 if still else 1) * (.47 - .28) * ease(r / (hit - 2.)); nock = r <= (n if still else hit - 1); grab = rows[gi, 48:55] / 16000.; H21 = S0[1][4][gi]; P21 = S0[1][3][gi] + H21.apply(HOOK); bz = rows[gi, 41:48] / 16000.; bax = R.from_quat(bz[3:]).apply(Y); bax = bax * np.sign(bax[1]) if abs(bax[1]) > .2 else bax
     # 取箭：握住的那一列手要在箭上（位置照原本），之後沿箭袋軸往上抽
-    pull = np.clip((r - gi) / 5., 0, 1); st0 = np.array(t['grip'][2]); tl = R.from_quat(st0[3:]).apply([0, 0, 1.]); HP = st0[:3] - tl * (.34 * pull)[:, None]; wG = np.where(r >= gi, 1., np.clip((r - gi + 3) / 4., 0, .5)); headm = np.linalg.inv(C) @ mats('Head'); hc = [(headm @ np.array([0, y, .01, 1]))[:, :3] for y in (.13, .3)]; legs = [[(np.linalg.inv(C) @ mats(y))[:, :3, 3] for y in z] for z in (('LeftUpLeg', 'LeftLeg'), ('RightUpLeg', 'RightLeg'), ('LeftLeg', 'LeftFoot'))]; bag = (bz[:3] - .28 * bax, .56 * bax)
+    pull = np.clip((r - gi) / 5., 0, 1); st0 = np.array(t['grip'][2]); tl = R.from_quat(st0[3:]).apply([0, 0, 1.]); HP = np.repeat(st0[None, :3] - .02 * tl, N, 0); wG = np.where(r == gi, 1., np.where(abs(r - gi) == 1, .3, 0.)); headm = np.linalg.inv(C) @ mats('Head'); hc = [(headm @ np.array([0, y, .01, 1]))[:, :3] for y in (.13, .3)]; legs = [[(np.linalg.inv(C) @ mats(y))[:, :3, 3] for y in z] for z in (('LeftUpLeg', 'LeftLeg'), ('RightUpLeg', 'RightLeg'), ('LeftLeg', 'LeftFoot'))]; bag = (bz[:3] - .28 * bax, .56 * bax)
     if still: aim = np.repeat(nz(np.array([[0, float(O('dip', -.35)), 1.]])), N, 0); wG = wG * 0; cant = np.full(N, np.radians(-50)); uw = np.stack((np.sin(cant), np.cos(cant), 0 * cant), 1)
     KN = np.unique(np.r_[0:n + 1:2, 1, hit - 1, gi, n]); K = len(KN); U = np.radians(12)
     def seg(p, a0, d, rad): s = np.clip(((p - a0) * d).sum(-1) / (d * d).sum(-1), 0, 1); return np.maximum(0, rad - np.linalg.norm(p - a0 - d * s[..., None], axis=-1))
@@ -79,10 +79,11 @@ def main():
     H, Wr = m[1]['H'], m[1]['W']; tailW = np.einsum('nij,nj->ni', C[:, :3, :3], Wr + H.apply(HOOK)) + C[:, :3, 3]; T0, A0 = tailW[hit - 1], A[hit - 1]; fly = t['show'][key][0][1]
     lay = lambda i, p_, q_: rows.__setitem__((i, slice(48, 55)), np.round(np.r_[p_, q_.as_quat() * (np.sign((q_.as_quat() * rows[i, 51:55]).sum()) or 1)] * 16000))
     for i in range(hit, fly + 1): z = nz(A0); xq = R.align_vectors([z], [[0, 0, 1.]])[0]; lay(i, CR[i].inv().apply(T0 + z * (.4 + .46 * (i - hit)) - C[i, :3, 3]), CR[i].inv() * xq)
-    q_out = R.from_quat(st0[3:]); goal = R.from_quat(rows[n, 51:55] / 16000.)
-    for i in range(gi, n + 1): w_ = float(ease((i - gi - 2) / (n - gi + 0.))); q0_ = H[i].inv() * q_out; lay(i, HOOK, Slerp([0, 1], R.concatenate([q0_, goal]))(w_))
+    q_out = R.from_quat(st0[3:]); a0, g0 = q_out.apply([0, 0, 1.]), np.array([-.15, -.35, -.92])      # 抓到之後箭頭先從箭袋往背後外側翻，再由 weapon_hold.mjs 帶到前面
+    for i in range(gi, n + 1):
+        d_ = nz(a0 * (1 - min(1, (i - gi) / 4.)) + nz(g0) * min(1, (i - gi) / 4.)); c_ = np.cross(a0, d_); s_ = np.linalg.norm(c_); lay(i, HOOK, (H[i].inv() * (R.from_rotvec(c_ / s_ * np.arctan2(s_, a0 @ d_)) if s_ > 1e-6 else R.identity()) * q_out))
     for i in range(fly + 1, gi): rows[i, 48:55] = np.round(st0 * 16000)
-    print(' 飛箭起點高', np.round(T0[1], 2), '射向仰角', round(float(D(np.arcsin(A0[1]))), 1)); save(); text2 = TR.read_text(); at2 = text2.index(f'"{name}":'); head, body_ = text2[:at2], text2[at2:]
+    print(' 抓箭尾差cm', round(float(gd[gi]), 1), '飛箭起點高', np.round(T0[1], 2), '射向仰角', round(float(D(np.arcsin(A0[1]))), 1)); save(); text2 = TR.read_text(); at2 = text2.index(f'"{name}":'); head, body_ = text2[:at2], text2[at2:]
     for f_, new in (('hold', [t['hold'][key][0], None, [gi, 'R']]), ('show', [t['show'][key][0], [gi, n]])): k0 = body_.index(f'"{f_}":'); k1 = body_.index(f'"{key}":', k0) + len(key) + 3; _, e_ = json.JSONDecoder().raw_decode(body_[k1:]); body_ = body_[:k1] + json.dumps(new, separators=(',', ':')) + body_[k1 + e_:]
     TR.write_text(head + body_)
 if __name__ == '__main__': main()
