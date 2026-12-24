@@ -1,10 +1,10 @@
 // 細點碰撞：從走得到的位置往十六向走，身體（膝上到頭頂）陷進三角面 7.8 公分以上，就在最近的那一點放一個細點（中心 29 公分內擋住，兩點之間隔二十公分也漏不進去），馬上生效再繼續走。
 // 擺在地面上、沒有前後傾斜的模型存模型座標，全圖同款共用；其他存地圖座標。
-// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--slide] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 index.html 的 PIN）
+// 用法：MODELS=<模型> node pins.mjs --reach 走遍.bin [--range x0,y0,x1,y1] [--slide｜--flood] --out 部分.json ；全部跑完：node pins.mjs --write a.json,b.json…（寫回 index.html 的 PIN）
 import { readFileSync, writeFileSync, existsSync } from 'node:fs'
 import path from 'node:path'
 import { open, collect, Near, MAP } from './solid.mjs'
-import { reach, steep, put, settle } from './reach.mjs'
+import { reach, steep, put, settle, go } from './reach.mjs'
 import { sweep, KNEE } from './measure.mjs'
 
 const arg = k => { const i = process.argv.indexOf('--' + k); return i < 0 ? undefined : process.argv[i + 1] }, HEAD = 'const PIN=', file = path.join(MAP, 'index.html')
@@ -41,6 +41,18 @@ function glide(w, near, n, hit) {
     for (let k = 0; k < 11; k++) { const H = P.y, X = P.X, Y = P.Y; w.walkSlide(u, v, 1 / 60); settle(w, H); if (Math.hypot(P.X - X, P.Y - Y) < .004) break; if (near.dist(P.X, P.Y, P.y, .3, KNEE, 1.7) < .272) hit.into(P.X, P.Y, P.y) }
   }
 }
+// 每 10 公分一格、八方向，把靠近模型的地方全部鋪滿。陡坡只往下鋪半公尺：再下去是滑落途中
+function flood(w, near, start, hit) {
+  const seen = new Set(), Q = [], P = w.P, key = (x, y, h) => (Math.round(x * 10) * 12000 + Math.round(y * 10)) * 1000 + Math.round((h + 20) * 3)
+  const add = (x, y, h, s, slip) => { const k = key(x, y, h); if (seen.has(k)) return; seen.add(k); if (near.dist(x, y, h, .9, -.6, 2.3) < .9) Q.push(x, y, h, s, slip) }
+  for (const n of start) if (!steep(w, n[0], n[1], n[2], n[3] & 1)) add(n[0], n[1], n[2], n[3] & 1, 0)
+  for (let q = 0; q < Q.length; q += 5) for (let i = 0; i < 8; i++) {
+    put(w, Q[q], Q[q + 1], Q[q + 2], Q[q + 3]); const d = i & 1 ? .1 * Math.SQRT2 : .1; if (!go(w, Math.cos(i * Math.PI / 4) * d, Math.sin(i * Math.PI / 4) * d)) continue
+    const x = P.X, y = P.Y, h = P.y, sw = P.swim, slip = steep(w, x, y, h, sw) ? Q[q + 4] + 1 : 0; if (slip > 5) continue
+    if (near.dist(x, y, h, .3, KNEE, 1.7) < .272) { hit.into(x, y, h); continue }
+    add(x, y, h, sw ? 1 : 0, slip)
+  }
+}
 const w = await open(), walkBy = process.argv.includes('--slide') ? glide : (w, near, n, hit) => sweep(w, near, n, hit), LIM = w.PINR; w.WALKERS.length = 0
 // 沒有存細點、又直立擺著的模型，才能全圖共用一份
 const byAsset = {}, flat = f => Math.abs(f.root.rotation.z) < 1e-6 && Math.abs(f.root.rotation.x) < 1e-6 && Math.abs(f.root.position.x + 600 - f.X) < .01 && Math.abs(550 - f.root.position.z - f.Y) < .01
@@ -62,7 +74,8 @@ for (let y0 = box[1]; y0 < box[3]; y0 += tile) for (let x0 = box[0]; x0 < box[2]
   const soup = await collect(w, { box: [x0 - 6, y0 - 6, x1 + 6, y1 + 6] }), near = new Near(soup); let from = null, miss = 0, todo = mine
   for (let round = 0; round < 6; round++) {
     const fresh = []
-    for (const i of todo) {
+    if (process.argv.includes('--flood')) { from = null; flood(w, near, todo.map(i => nodes.subarray(i, i + 4)).filter(n => !w.blocked(n[0], n[1], n[2], true)), { into(x, y, h) { if (w.pinHit(x, y, h) > 0) return; const b = touch(near, x, y, h, LIM); if (!b || b[0] >= .272) return; put1(soup.items[b[4]], b[1], b[2], b[3]); fresh.push([x, y]); if (!(w.pinHit(x, y, h) > 0)) miss++ } }) }
+    else for (const i of todo) {
       const n = nodes.subarray(i, i + 4); if (w.blocked(n[0], n[1], n[2], true)) continue
       from = steep(w, n[0], n[1], n[2], n[3] & 1)
       walkBy(w, near, n, { gap() {}, into(x, y, h) {
@@ -72,7 +85,7 @@ for (let y0 = box[1]; y0 < box[3]; y0 += tile) for (let x0 = box[0]; x0 < box[2]
       } })
     }
     process.stderr.write(`${x0} ${y0} 第${round + 1}輪 加 ${fresh.length} 沒生效 ${miss}\n`); if (!fresh.length) break
-    const cell = new Set(fresh.flatMap(([x, y]) => [-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => (Math.floor(x / 1.5) + a) * 5000 + Math.floor(y / 1.5) + b)))); todo = mine.filter(i => cell.has(Math.floor(nodes[i] / 1.5) * 5000 + Math.floor(nodes[i + 1] / 1.5)))
+    const cell = new Set(fresh.flatMap(([x, y]) => [-1, 0, 1].flatMap(a => [-1, 0, 1].map(b => (Math.floor(x / 1.5) + a) * 5000 + Math.floor(y / 1.5) + b)))); if (!process.argv.includes('--flood')) todo = mine.filter(i => cell.has(Math.floor(nodes[i] / 1.5) * 5000 + Math.floor(nodes[i + 1] / 1.5)))
   }
   if (arg('out')) writeFileSync(arg('out'), JSON.stringify(out))
 }
