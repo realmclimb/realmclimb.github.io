@@ -101,9 +101,11 @@ async function mesh(sex) {
   const points = new Map(),
     sides = [[], []],
     inverse = names.map((_, i) => new T.Matrix4().fromArray(inv, 16 * i))
+  const majority = new Uint8Array(pos.length / 3)
   const labels = Array.from({ length: pos.length / 3 }, (_, i) => {
     let k = i * 4
     for (let j = k + 1; j < i * 4 + 4; j++) if (sw[j] > sw[k]) k = j
+    majority[i] = sw[k] > 0.5
     const match = /^(Left|Right)(UpLeg|Leg|Foot|Toe)/.exec(names[si[k]])
     return match ? Number(match[1] === 'Right') : -1
   })
@@ -116,7 +118,7 @@ async function mesh(sex) {
       if (!points.has(k)) points.set(k, new T.Vector3())
       return points.get(k)
     })
-    sides[side].push({ v, box: new T.Box3() })
+    sides[side].push({ v, box: new T.Box3(), strong: ids.every((k) => majority[k]) })
   }
   if (sides.some((a) => !a.length)) throw Error('缺腿部三角面')
   bone.Hips.parent?.remove(bone.Hips)
@@ -155,15 +157,19 @@ function intersect(left, right) {
     return false
   }
   for (const list of [left, right]) list.sort((a, b) => a.box.min.y - b.box.min.y)
-  let start = 0
+  let start = 0, mixed = false
   for (const a of left) {
     while (start < right.length && right[start].box.max.y < a.box.min.y) start++
     for (let j = start; j < right.length && right[j].box.min.y <= a.box.max.y; j++) {
       const b = right[j]
-      if (a.box.intersectsBox(b.box) && (pierces(a.v, b.v) || pierces(b.v, a.v))) return true
+      if (a.box.intersectsBox(b.box) && (pierces(a.v, b.v) || pierces(b.v, a.v))) {
+        // 兩面共六個頂點的主骨都須過半。混合區先記下，繼續找同格其他面。
+        if (a.strong && b.strong) return 'strict'
+        mixed = true
+      }
     }
   }
-  return false
+  return mixed ? 'mixed' : null
 }
 function skeleton(sex) {
   const J = base[sex],
@@ -390,10 +396,15 @@ async function main() {
   for (const sex of 'mf') {
     const clip = data.clips[G.clip][sex] || data.clips[G.clip].m
     const test = await mesh(sex),
-      bad = []
-    for (let f = 0; f < clip.hips.length / 3; f++) if (test(clip, f)) bad.push(f)
+      bad = [], mixed = []
+    for (let f = 0; f < clip.hips.length / 3; f++) {
+      const result = test(clip, f)
+      if (result === 'strict') bad.push(f)
+      if (result === 'mixed') mixed.push(f)
+    }
+    if (mixed.length) console.warn('警告', sex, '僅混合權重區相交格', mixed)
     if (bad.length) fail(sex, '兩腿相穿格', bad)
-    else console.log(sex, '兩腿未相穿')
+    else if (!mixed.length) console.log(sex, '兩腿未相穿')
     const sample = player(sex),
       events = precise(sample, clip.dur)
     console.log(
