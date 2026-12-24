@@ -1,6 +1,6 @@
 # 碰撞細點：全圖重算
 
-`map/dev/game/solid.bin` 存兩樣東西：崖壁的岩面覆蓋圖，和各款模型、各處的細點。改了模型、擺放或碰撞規則才要重算。
+`map/dev/game/solid.bin` 存三樣東西：崖壁的岩面覆蓋圖、崖面懸空處的高度圖層，和各款模型、各處的細點。改了模型、擺放或碰撞規則才要重算。
 
 ## 需要
 
@@ -36,13 +36,16 @@ node map/dev/tools/collide/pins.mjs --fresh --write fill_out/pins.json
 node map/dev/tools/collide/pins.mjs --carve
 ```
 
-第一行寫進 `solid.bin`（只換細點，岩面覆蓋圖不動）。第二行讓路：`walks.json` 每一段重走一次，被細點擋住的就拿掉。之後照平常蓋章、跑測試。
+第一行寫進 `solid.bin`（換細點和崖面圖層，岩面覆蓋圖不動）。第二行讓路：`walks.json` 每一段重走一次，被細點擋住的就拿掉。之後照平常蓋章、跑測試。
 
-## 標準答案（先比對這個，再跑全圖）
+## 標準答案（先比對這兩塊，再跑全圖）
 
-- 提交：`de34251d`（取點規則定版；之後只改說明文字的提交也適用）
-- 指令：`node map/dev/tools/collide/fill.mjs --range 560,280,640,360 --dir try`
-- `try/reach.bin` 的 sha256：`962dbb733b797144d1d177f2fa42de24e3338ba851345dae2c07f5971a02692d`
-- `try/pins.json` 的 sha256：`ace27ecaf0163e147267f39915cf4d9f949de23c77a89572ee986807ff9484fb`
+- 提交：`adf9e414`（取點規則定版；之後只改說明文字的提交也適用）
+- `reach.bin` 的 sha256：`962dbb733b797144d1d177f2fa42de24e3338ba851345dae2c07f5971a02692d`
 
-雲端 Linux 用 Node 22.23.5 和 26.15.1 各算過一次，結果相同。前一版（4ba5413d）在 Windows、Node 26.15.1、16 支與雲端 Node 22、1 支的結果也逐位元相同。
+| 範圍 | `pins.json` 的 sha256 |
+|---|---|
+| `--range 560,280,640,360`（城裡） | `ace27ecaf0163e147267f39915cf4d9f949de23c77a89572ee986807ff9484fb` |
+| `--range 320,880,360,920`（崖面） | `35b75651b891490b9b87c6404b64efe1ac49299a8db1869ce14e15b823784f0c` |
+
+雲端 Linux、Node 22.23.5 算的。前一版規則在 Windows、Node 26.15.1 與雲端的結果逐位元相同。
