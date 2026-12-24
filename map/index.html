@@ -4328,13 +4328,13 @@ function stepAlerts(){
 function filmHide(){lockRing.visible=false;scene.traverse(o=>{if(o.userData.tel)o.visible=false})}
 window.__filmHide=filmHide
 function warningMesh(C,M){
- const line=M.shape==='line',cone=M.shape==='cone',r=(M.r||0)+(cone||M.shape==='circle'?C.body*.5:0)+.35;
+ const line=M.shape==='line',cone=M.shape==='cone',r=(M.r||0)+(cone||M.shape==='circle'?C.body*.5:0)+.35-(M.mouth||0);
  const width=line?M.w+0.7+2*C.body:2*r,depth=line?M.dash+C.body+.9:2*r;
  const g=new THREE.PlaneGeometry(width,depth,line?6:12,line?24:12);
  g.rotateX(-Math.PI/2);
  if(line)g.translate(0,0,depth/2-.4*C.body);
  const mat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,side:THREE.DoubleSide,
-  uniforms:{uF:{value:0},uA:{value:0},pulse:{value:0},shape:{value:line?0:cone?1:2},radius:{value:line?M.w*.5+.35:r},
+  uniforms:{uF:{value:0},uA:{value:0},pulse:{value:0},shape:{value:M.mouth?3:line?0:cone?1:2},radius:{value:line?M.w*.5+.35:r},
     arc:{value:cone?M.arc+.12:0},endZ:{value:depth},startZ:{value:line?-.4*C.body:0},extra:{value:0}},
   vertexShader:`varying vec2 v;void main(){v=position.xz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
   fragmentShader:`varying vec2 v;uniform float uF,uA,pulse,shape,radius,arc,startZ,endZ,extra;
@@ -4346,6 +4346,9 @@ function warningMesh(C,M){
      hatch=step(side,0.);
      edge=min(abs(side),cap);t=(v.y-startZ)/(endZ-startZ);
      mark=1.-smoothstep(.015,.08,abs(fract((v.y+abs(v.x)*.65)*.63)-.5));
+    }else if(shape>2.5){
+     // 嘴尖為頂點，兩側直線到同一段圓弧。沒有身體中心的保底圓。
+     edge=min(edge,v.y*sin(arc)-abs(v.x)*cos(arc));
     }else if(shape<1.5){
      float a=atan(abs(v.x),v.y+.00001);
      edge=min(edge,max(.9-d,(arc-a)*d));
@@ -4372,8 +4375,9 @@ function warningMesh(C,M){
 }
 function fitWarning(m,T,M){
  const c=m.cb,w=T.userData.warn,U=T.material.uniforms,leap=M.shape==='leap';
- const X=leap?c.lx:m.X,Y=leap?c.ly:m.Y,a=leap?0:m.head+(M.dir||0);
- const s=Math.sin(a),co=Math.cos(a),h=leap?mobSupport(X,Y,m):m.y;
+ const a=leap?0:m.head+(M.dir||0),s=Math.sin(a),co=Math.cos(a);
+ const X=leap?c.lx:M.mouth?m.X+s*M.mouth:m.X,Y=leap?c.ly:M.mouth?m.Y+co*M.mouth:m.Y;
+ const h=leap?mobSupport(X,Y,m):m.y,croc=m.sp==='croc';
  if(M.shape==='line'){
   // 以現有掃掠預測可通過的距離；最後一格再核對，絕不回寫攻擊位置。
   if(c.t===0||c.t>=c.wind||c.t>=w.next||Math.abs(a-w.heading)>.12){
@@ -4383,13 +4387,25 @@ function fitWarning(m,T,M){
   }
   U.extra.value=c.capW||0
  }
- if(w.x===X&&w.y===Y&&w.a===a&&w.h===h)return;
+ if(w.x===X&&w.y===Y&&w.a===a&&w.h===h&&(!croc||w.tide===tide))return;
+ if(croc)w.tide=tide;
  w.x=X;w.y=Y;w.a=a;w.h=h;
  walkNear(X,Y,w.range,w);
  const data=T.geometry.attributes.position,p=data.array;
  for(let i=0;i<p.length;i+=3){
   const x=X-co*p[i]+s*p[i+2],y=Y+s*p[i]+co*p[i+2];
-  p[i+1]=walkTop(x,y,h+.6,w)-h+.065
+  let top=walkTop(x,y,h+.6,w)
+  if(croc){
+   // 水面頂點不隨法線波動。與原地面同留 6.5 cm，逐點取高，跨岸不切整張平面。
+   // 河面網格在高潮時延伸至乾岸，可能超出 waterAt 的 1.5 m 遊戲判定帶。
+   let water=waterAt(x,y)
+   if(water< -1e8&&m.crocRiver){
+    const path=m.crocRiver.P,n=near(path,x,y,waterNear),a=path[n.i],b=path[n.i+1]
+    if(n.d<L(a[3],b[3],n.t)/2+5){const z=L(a[2],b[2],n.t);water=z+TIDE[tide]*tf(z)}
+   }
+   if(water>top)top=water
+  }
+  p[i+1]=top-h+.065
  }
  data.needsUpdate=true;
  T.position.set(X-600,h,550-Y);T.rotation.y=Math.PI-a
@@ -4406,7 +4422,7 @@ const MOBCB={
  // 普通鱷魚。出生時依各自等級套 monStats 和 MOB_K，這裡的基準是 Lv8。
  croc:{name:'鱷魚',lv:8,hp:395,dmg:30,hostile:1,speed:1.16,aggro:8,orbit:3,pace:1.1,body:1.32,h:.42,mass:1.2,
   moves:{croc_lunge:{name:'衝咬',clip:'croc_lunge',shape:'line',wind:.8,strike:.35,recover:.9,dash:4,w:1.6,min:2.8,max:5,dmg:1,wrec:0},
-   croc_snap:{name:'岸上咬',clip:'croc_snap',shape:'cone',wind:.5,strike:.2,recover:.7,r:3,arc:.8,at:.1,dmg:1,min:0,max:3}},
+   croc_snap:{name:'岸上咬',clip:'croc_snap',shape:'cone',mouth:1.67,wind:.5,strike:.2,recover:.7,r:3,arc:.8,at:.1,dmg:1,min:0,max:3}},
   idle:'croc_idle',walk:'croc_walk',run:'croc_walk',trot:'croc_walk',hitL:'light',hitH:'heavy',death:['dead','dead'],fall:.68},
  wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14,orbit:4.6,body:.92,   /* 12-14 body 照遊戲算法乘體型：MON.wolf.body .8 × size 1.15 */
  h:.5,mass:1,
@@ -4915,7 +4931,7 @@ function mobInit(m){const C=MOBCB[m.sp];if(!C||m.cb)return;m.cb={...C,...MOB_CLI
   const e=document.createElement('div');e.className='danger';e.innerHTML='<b>!</b>';e.hidden=true;
   dmgLayer.appendChild(e);m.cb.alert=e
  }
- m.cb.tel={};for(const k in C.moves){const M=C.moves[k];m.cb.tel[k]=!OLD_FX?warningMesh(C,M):M.shape==='line'?makeTel2('line',M.dash+C.body,M.w):M.shape==='leap'||M.shape==='circle'?makeTel2('leap',M.r+(M.shape==='circle'?C.body*.5:0)):makeTel('arc',M.r+C.body*.5,M.arc*2*180/Math.PI)}}
+ m.cb.tel={};for(const k in C.moves){const M=C.moves[k];m.cb.tel[k]=(!OLD_FX||m.sp==='croc')?warningMesh(C,M):M.shape==='line'?makeTel2('line',M.dash+C.body,M.w):M.shape==='leap'||M.shape==='circle'?makeTel2('leap',M.r+(M.shape==='circle'?C.body*.5:0)):makeTel('arc',M.r+C.body*.5,M.arc*2*180/Math.PI)}}
 // off：片段開頭的準備時間（動作實驗室烤的招式片段，預備是從 0.1–0.2 秒才開始），從那裡開始播才會跟招式時間對上
 function mobAnim(m,name,fd=.12,once=false,ts=1,off=0){
  if(m.croc){m.cb.anim=name;return} // 由 mobPose 取樣，不讓舊播放器重寫骨架
@@ -5085,6 +5101,11 @@ function wildBlock(m,x,y,fx,fy,g,clear=false){
  return false
 }
 let mateless=false;   // 只查地形、不查同伴（detour 用來分辨是誰擋路）
+function crocBiteHit(m,M,dx,dy){
+ // 與 warningMesh 共用嘴尖、外緣和半角。保留原本正前方最遠距離。
+ const s=Math.sin(m.head),co=Math.cos(m.head),z=dx*s+dy*co-M.mouth,x=dx*co-dy*s
+ return Math.abs(x)<z*Math.tan(M.arc+.12)&&Math.hypot(x,z)<M.r+m.cb.body*.5+.35-M.mouth
+}
 // 只量出生水道。北面乾地也可能距艾柏河不到 12 m，不能因此跨岸續追。
 function crocBank(m,x,y){
  // 初次依巢點選最近的河道，之後固定，與河流名稱及陣列順序無關。
@@ -6951,7 +6972,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
     if((al>-c.body&&al<.9&&sd<M.w/2+.35)||((c.capBlk||capGap(m,m.X,m.Y)<.08)&&al>-c.body&&sd<M.w/2+.35+c.capW)){c.hitDone=true;mobHits(m,M)}}}
   else if(m.marsh&&c.mv==='boar_spin')m.marsh.combat.resolveSweep(m,A,mobHits)
   else if(M.shape==='circle'){if(!c.hitDone&&c.t>=M.at){c.hitDone=true;if(d<M.r+c.body*.5+.35)mobHits(m,M);else c.miss=true}}
-  else if(M.shape==='cone'){if(M.dash&&!M.dir&&d>c.body+.6){const s=M.dash/st*dt;mobSweep(m,m.X+Math.sin(m.head)*s,m.Y+Math.cos(m.head)*s)}if(!c.hitDone&&c.t>=M.at){c.hitDone=true;const a2=Math.abs(ang(Math.atan2(dx,dy)-m.head-(M.dir||0)));if(d<M.r+c.body*.5+.35&&(d<.9||a2<M.arc+.12))mobHits(m,M);else c.miss=true}}
+  else if(M.shape==='cone'){if(M.dash&&!M.dir&&d>c.body+.6){const s=M.dash/st*dt;mobSweep(m,m.X+Math.sin(m.head)*s,m.Y+Math.cos(m.head)*s)}if(!c.hitDone&&c.t>=M.at){c.hitDone=true;const a2=Math.abs(ang(Math.atan2(dx,dy)-m.head-(M.dir||0)));if(M.mouth?crocBiteHit(m,M,dx,dy):d<M.r+c.body*.5+.35&&(d<.9||a2<M.arc+.12))mobHits(m,M);else c.miss=true}}
   else if(M.shape==='leap'){const u=Math.min(1,c.t/st),e=u*.8+u*u*(3-2*u)*.2,Ld=Math.hypot(c.lx-c.sx,c.ly-c.sy);if(!c.lstop){const tx=c.sx+(c.lx-c.sx)*e,ty=c.sy+(c.ly-c.sy)*e,want=Math.hypot(tx-m.X,ty-m.Y);if(mobSweep(m,tx,ty,m.head)<want*.99){c.lstop=1;c.lx=m.X;c.ly=m.Y;if(T.userData.warn)fitWarning(m,T,M)}}   /* 被攔下：落地特效、震動、命中都改用實際停下的位置（Codex 審查第二輪） */   /* 12-14 Codex #3：飛撲每格沿路檢查（蓄力後才走進路徑的 NPC、野獸也會擋住），撞到就停在那裡落地 */
    
    if(c.t<=dt*1.5||c.liftMax===undefined)c.liftMax=headroom(m,c.lx,c.ly)
@@ -7005,6 +7026,7 @@ function sharedStrike(m,M,x,y,final){
  }else{
   if(!final&&c.t<M.at-1e-3)return;
   if(M.shape==='leap')hit=Math.hypot(P.X-c.lx,P.Y-c.ly)<M.r+.35;
+  else if(M.mouth)hit=crocBiteHit(m,M,dx,dy)
   else hit=d<M.r+c.body*.5+.35&&(M.shape==='circle'||d<.9||Math.abs(ang(Math.atan2(dx,dy)-m.head-(M.dir||0)))<M.arc+.12)
  }
  n.tested=n.attack;

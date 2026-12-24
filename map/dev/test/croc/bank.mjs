@@ -19,7 +19,7 @@ const terrain = Function(
     part('const RIV=[', 'function slopeAt(') +
     `
 for(let y=470;y<=560;y+=R)for(let x=660;x<=750;x+=R)G[gk(x,y)]=H(x,y)
-return {slopeAt:(x,y)=>{const k=gk(x,y);return Math.hypot(G[k+1]-G[k-1],G[k+NX]-G[k-NX])/(2*R)},banksAt,RIV,near,gridH,waterAt,ROUTES,depth:(x,y,t)=>{tide=t;return waterAt(x,y)-gridH(x,y)}}
+return {slopeAt:(x,y)=>{const k=gk(x,y);return Math.hypot(G[k+1]-G[k-1],G[k+NX]-G[k-NX])/(2*R)},banksAt,RIV,near,waterNear,TIDE,tf,get tide(){return tide},gridH,waterAt,ROUTES,depth:(x,y,t)=>{tide=t;return waterAt(x,y)-gridH(x,y)}}
 `,
 )()
 const THREE = createRequire(import.meta.url)('three')
@@ -46,13 +46,14 @@ for (const [, x, y] of banks) {
   assert(Math.min(road, goal) > 8 + 4)
 }
 const code = [
+  part('function warningMesh(', 'function makeTel2('),
   part('const AI={', '\n'),
   part('const WHIFF=', '// ---------- 小工具'),
   part('const ang=a=>', '\n'),
   part('let PACK=null', '// 多人野獸的戰鬥接口。'),
   part('const bodyCap=', 'function cbMobBody('),
   'function tick(dt){PACK_T-=dt;packPick();navTick()}',
-  'return {mobInit,cbMob,crocBank,mobFree,tick,MOBCB,chooseMove}',
+  'return {mobInit,cbMob,fitWarning,crocBiteHit,crocBank,mobFree,tick,MOBCB,chooseMove}',
 ].join('\n')
 function world(s) {
   const [sp, X, Y, , rad, extraId, , lv] = s
@@ -70,6 +71,8 @@ function world(s) {
   })
   const env = {
     ...terrain,
+    get tide(){return terrain.tide},
+    scene: new THREE.Scene(),
     THREE,
     P,
     CB,
@@ -287,4 +290,35 @@ for (const lv of [8, 9]) {
   assert.deepEqual(roll('croc', lv, false, 1, () => 0.5).items, [])
   assert.equal(ordinary.gold, Math.round((5 + 7 * 0.49) * (1 + (lv - 1) * 0.15) * 1.5))
   assert(roll('marsh', lv, false, 1, () => 0.49).gold > 5 * ordinary.gold)
+}
+// 固定姿勢跨潮位，沿岸檢查正式預警網格。嘴尖前方、側邊和舊保底圓都要對上。
+{
+  const { m, c, fitWarning, crocBiteHit, crocBank } = world(banks[0])
+  crocBank(m, m.X, m.Y)
+  m.head = 0
+  const M = c.moves.croc_snap, T = c.tel.croc_snap
+  for (const level of ['mid', 'low', 'high']) {
+    terrain.depth(m.X, m.Y, level)
+    fitWarning(m, T, M)
+    T.updateMatrixWorld()
+    const pos = T.geometry.attributes.position
+    for (let i = 0; i < pos.count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(T.matrixWorld)
+      const x = p.x + 600, y = 550 - p.z
+      assert(p.y >= Math.max(gridH(x,y),waterAt(x,y)) + .0649)
+    }
+  }
+  const u = T.material.uniforms
+  assert.equal(u.shape.value, 3)
+  for (const h of [0, 1.7, -2.4]) {
+    m.head = h
+    fitWarning(m, T, M)
+    T.updateMatrixWorld()
+    for (let i = -40; i <= 40; i++) for (let j = -10; j < 45; j++) {
+      const dx = i / 10, dy = j / 10
+      const p = T.worldToLocal(new THREE.Vector3(m.X + dx - 600, 0, 550 - m.Y - dy))
+      const inside = Math.hypot(p.x,p.z) < u.radius.value && Math.atan2(Math.abs(p.x),p.z) < u.arc.value
+      assert.equal(crocBiteHit(m,M,dx,dy), inside)
+    }
+  }
 }
