@@ -18,13 +18,14 @@ export function look(x, grade) {
   return { kind: valid(kind), grade: valid(kind) === 'st' ? staffGrade(tail === undefined ? grade : tail === '' ? 0 : +tail) : 0 }
 }
 
-function hands(T, root, bones, sex, kind, body) {
-  const make = fingers(T, { root, bones, sex })
-  return ['Left', 'Right'].map((side, j) => {
-    const hand = make(side, j ? -1 : 1)
-    const { position, normal, skinIndex } = body.geometry.attributes
+function* hands(T, root, bones, sex, kind, body) {
+  const make = fingers(T, { root, bones, sex }),
+    { position, normal, skinIndex } = body.geometry.attributes,
+    out = []
+  for (const [j, side] of ['Left', 'Right'].entries()) {
+    const hand = yield* make(side, j ? -1 : 1)
     const radius = !j && kind === 'sh' ? 0.016 : 0.02
-    hand.curl(0)
+    yield* hand.curl(0)
     const idx = [],
       open = []
     for (let i = 0; i < position.count; i++) {
@@ -34,15 +35,15 @@ function hands(T, root, bones, sex, kind, body) {
         open.push(position.array[a], normal.array[a])
       }
     }
-    hand.curl(radius, kind === 'gs' && !!j)
+    yield* hand.curl(radius, kind === 'gs' && !!j)
     const take = () => idx.flatMap((i) => [position.array[i], normal.array[i]])
     const closed = take()
     // 斜握另解一份握拳形狀：握柄從食指根斜到掌根，手指照樣包住，不會被刀柄穿過
-    const angles = slantOf(SLANT[kind]), solve = (a) => (hand.curl(radius, kind === 'gs' && !!j, a), take())
-    const slanted = angles ? solve(angles[0]) : closed, steep = angles && angles[1] > angles[0] ? solve(angles[1]) : slanted
+    const angles = slantOf(SLANT[kind]), solve = function* (a) { yield* hand.curl(radius, kind === 'gs' && !!j, a); return take() }
+    const slanted = angles ? yield* solve(angles[0]) : closed, steep = angles && angles[1] > angles[0] ? yield* solve(angles[1]) : slanted
     let last = NaN,
       tilt = NaN
-    return (t, lean = 0) => {
+    out.push((t, lean = 0) => {
       hand.articulate(t)
       const shape = (k) => blend(closed[k], slanted[k], steep[k], lean)
       if (Math.abs(last - t) < 1e-4 && Math.abs(tilt - lean) < 0.01) return
@@ -55,8 +56,9 @@ function hands(T, root, bones, sex, kind, body) {
         normal.array[i] = open[k + 1] + t * (shape(k + 1) - open[k + 1])
       }
       position.needsUpdate = normal.needsUpdate = true
-    }
-  })
+    })
+  }
+  return out
 }
 
 // 在頭髮原有的重力、慣性與肩頸避讓之後才處理劍。沿髮根所在側平順推開，
@@ -162,52 +164,74 @@ function skeleton(root) {
   return { bones, changed, body: root.getObjectByName('Mesh_0') }
 }
 
-// 握拳的手指形狀要解十幾萬次邊長，換手當格才算會頓一下。同一個身體、同一種武器只解一次，
-// 最多留兩種（主、副武器）。身體網格換掉就作廢；dispose 之後不可再用。
+// 握拳的手指形狀要解十幾萬次邊長，一口氣解完會頓一下。同一個身體、同一種武器只解一次，最多留兩種（主、副武器）；
+// work() 每格只做幾毫秒，解好之前先不換手；get() 是急著要的時候，把剩下的一次做完。
+// 身體網格換掉就作廢；dispose 之後不可再用。
 export function gripStore(solve = hands) {
-  let body, base
+  let body, base, job = null
   const made = new Map()
   const free = (kind) => {
     made.get(kind)?.geometry.dispose()
     made.delete(kind)
   }
-  // 呼叫前身體要是原本的網格；做完也還是原本的網格
-  function get(T, root, sex, kind, worn = null) {
-    const { bones, changed, body: b } = skeleton(root)
-    if (!b?.skeleton || !bones.Spine2 || !bones.RightHandIndex1) throw Error('此角色沒有試用所需的手指骨')
-    if (b !== body || b.geometry !== base) dispose()
-    body = b
-    base = b.geometry
-    if (!made.has(kind)) {
-      try {
-        const palms = solve(T, root, bones, sex, kind, b)
-        made.set(kind, { palms, geometry: b.geometry })
-      } finally {
-        if (!made.has(kind) && b.geometry !== base) b.geometry.dispose()
-        b.geometry = base
-        for (const [o, q] of changed) o.quaternion.copy(q)
-      }
-      for (const k of [...made.keys()]) if (made.size > 2 && k !== kind && made.get(k).geometry !== worn) free(k)
+  const quit = () => {
+    if (job?.geometry && job.geometry !== base) job.geometry.dispose()
+    job = null
+  }
+  // 解一小段。每段都從原本的網格與手指骨出發，做完還給畫面上正穿著的，中間隔幾格都不影響外觀
+  function slice(b) {
+    const worn = b.geometry
+    b.geometry = job.geometry ?? base
+    for (const c of job.changed) c[1] = c[0].quaternion.clone()
+    let r
+    try {
+      job.steps ??= job.start()
+      r = job.steps?.next ? job.steps.next() : { done: true, value: job.steps }
+    } finally {
+      job.geometry = b.geometry
+      b.geometry = worn
+      for (const [o, q] of job.changed) o.quaternion.copy(q)
     }
+    if (!r.done) return
+    const { kind, geometry } = job
+    job = null
+    made.set(kind, { palms: r.value, geometry })
+    for (const k of [...made.keys()]) if (made.size > 2 && k !== kind && made.get(k).geometry !== worn) free(k)
+  }
+  // 做到 until 這個時刻為止；解好了回傳 true
+  function work(T, root, sex, kind, until = Infinity) {
+    const b = root.getObjectByName('Mesh_0'), worn = b?.geometry
+    if (b !== body || worn !== base && ![...made.values()].some((m) => m.geometry === worn)) {
+      dispose()
+      body = b
+      base = worn
+    }
+    if (made.has(kind)) return true
+    if (job?.kind !== kind) {
+      quit()
+      const { bones, changed } = skeleton(root)
+      if (!b?.skeleton || !bones.Spine2 || !bones.RightHandIndex1) throw Error('此角色沒有試用所需的手指骨')
+      job = { kind, changed, start: () => solve(T, root, bones, sex, kind, b) }
+    }
+    try {
+      do slice(b)
+      while (job && performance.now() < until)
+    } catch (e) {
+      quit()
+      throw e
+    }
+    return made.has(kind)
+  }
+  function get(T, root, sex, kind) {
+    work(T, root, sex, kind)
     return made.get(kind)
   }
   function dispose() {
+    quit()
     for (const k of [...made.keys()]) free(k)
     body = base = null
   }
-  // 趁沒事先解好另一把的。手上那把正穿著它自己的網格，先換回原本的再解
-  function warm(T, root, sex, kind) {
-    if (made.has(kind)) return
-    const b = root.getObjectByName('Mesh_0'), worn = b?.geometry
-    const own = [...made.values()].some((m) => m.geometry === worn)
-    if (own) b.geometry = base
-    try {
-      get(T, root, sex, kind, worn)
-    } finally {
-      if (own) b.geometry = worn
-    }
-  }
-  return { get, warm, dispose, has: (k) => made.has(k) }
+  return { get, work, warm: work, dispose, has: (k) => made.has(k) }
 }
 
 function attach(T, owner, root, sex, kind, clip, grips) {
@@ -327,7 +351,10 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     rank = 0, // 自己拿的法杖款式
     problem = '',
     who = 'm',
-    next = '' // 載好、還沒先解手形的另一把
+    body0 = null, // 自己現在的身體
+    spare = '', // 另一把（副手那格）
+    next = '', // 載好、手形還沒解完的另一把
+    rough = false // 這個身體解不了手形，不要每格重試
   const mine = (k) => (k === 'st' ? rank : 0),
     id = (kind, sex, grade) => kind + sex + grade
   function load(kind, sex, grade) {
@@ -348,7 +375,23 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
       },
     ).finally(() => clearTimeout(late))
   }
-  const gripsOf = (actor) => (grips.has(actor) || grips.set(actor, gripStore()), grips.get(actor))
+  const gripsOf = (actor) => (grips.has(actor) || grips.set(actor, gripStore(kit.hands)), grips.get(actor))
+  // 解手形每格合計最多花 SOLVE 毫秒，所有角色共用。解不了的（骨架不合）回傳 true，讓裝配那一步照原規則處理
+  const SOLVE = 3
+  let left = 0, filled = -1e9
+  function shaped(actor, root, sex, kind) {
+    if (grips.get(actor)?.has(kind)) return true
+    const now = performance.now()
+    if (now - filled > 8) { filled = now; left = SOLVE }
+    if (left <= 0) return false
+    try {
+      return gripsOf(actor).work(T, root, sex, kind, now + left)
+    } catch {
+      return true
+    } finally {
+      left -= performance.now() - now
+    }
+  }
   // 只換武器：手形留著，換回來不用重解
   function stow(actor) {
     const s = slots.get(actor)
@@ -367,6 +410,11 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
   // 新的那把還沒載好就繼續拿原本那把；載入失敗才用原本的劍頂著，不會中間閃出第三把
   function seat(actor, root, sex, kind, grade = 0) {
     let s = slots.get(actor)
+    if (s?.lost) { // 等太久先用劍頂著的別人：後來載到了就換上，真的失敗的隔二十秒再要一次
+      const key = id(s.kind, s.sex, s.grade)
+      if (ready.has(key)) { stow(actor); s = null }
+      else if (!asked.has(key) && performance.now() - s.lost > 20000) { s.lost = performance.now(); load(s.kind, s.sex, s.grade).catch(() => {}) }
+    }
     if (s && root !== s.root) {
       drop(actor)
       s = null
@@ -377,6 +425,8 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
         if (!asked.has(key)) load(kind, sex, grade).catch(() => {})
         return s
       }
+      // 別人換武器：手形分幾格解好才換，期間照拿原本那把。自己的在 waits() 就先等好了
+      if (kind && root && s.rig && actor !== local && ready.has(key) && !shaped(actor, root, sex, kind)) return s
       stow(actor)
       s = null
     }
@@ -386,16 +436,16 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
       s = { root, kind, sex, grade, n: '', data: ready.get(key) }
       slots.set(actor, s)
       if (!s.data)
-        if (bad.has(key)) fail(s, actor, Error('載不到 ' + kind))
+        if (bad.has(key)) fail(s, actor, Error('載不到 ' + kind), true)
         else
           load(kind, sex, grade).then(
             (data) => {
               s.data = data
             },
-            (e) => fail(s, actor, e),
+            (e) => fail(s, actor, e, true),
           )
     }
-    if (s.data && !s.failed && !s.rig)
+    if (s.data && !s.failed && !s.rig && (actor === local || shaped(actor, root, sex, kind)))
       try {
         s.rig = kit.attach(T, actor, root, sex, kind, s.data, gripsOf(actor))
       } catch (e) {
@@ -422,12 +472,13 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
       fail(s, actor, e)
     }
   }
-  function fail(s, actor, e) {
+  function fail(s, actor, e, lost) {
     if (slots.get(actor) !== s) return
     console.warn('試用裝備回復原樣', e)
     s.rig?.dispose()
     s.rig = null
     s.failed = true
+    if (lost && actor !== local) s.lost = performance.now()
     if (actor === local) {
       broken.add(s.kind)
       problem = '試用外觀載入失敗，已還原'
@@ -510,7 +561,10 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     // 正在拔收、出招交接或剛換動作：遠方角色這段時間要更新得密一點（mp.js）
     hot(r) {
       const s = slots.get(r)
-      return !!(s?.rig && (s.n !== (r.anim.n || '') || s.rig.busy()))
+      if (!s || s.failed) return false
+      // 正在分格解手形的也算：每次更新只解一點，更新太疏會拖很久才換上
+      const now = look(r.trialWeapon, r.trialStaff)
+      return !!(s.rig ? s.n !== (r.anim.n || '') || s.rig.busy() || now.kind && s.kind !== now.kind && ready.has(id(now.kind, r.sex, now.grade)) : s.data)
     },
     choose,
     restore,
@@ -519,19 +573,24 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     // 換手當格、算姿勢之前呼叫：先換上這一格該拿的那把
     hold(root, sex) {
       who = sex === 'f' ? 'f' : 'm'
+      if (root !== body0) rough = false
+      body0 = root
       if (choice || slots.has(local)) seat(local, root, who, choice, mine(choice))
     },
     // 另一把載好了沒。還沒就順便去載；載不到的不等（會用原本的劍頂著）
     waits(k) {
       if (!valid(k) || broken.has(k)) return false
       const key = id(k, who, mine(k))
-      if (ready.has(key) || bad.has(key)) return false
+      if (bad.has(key)) return false
+      // 檔案到了、手形還沒解完：再等幾格，換手那一格才不會頓
+      if (ready.has(key)) return !!body0 && next === k && !grips.get(local)?.has(k)
       if (!asked.has(key)) load(k, who, mine(k)).catch(() => {})
       return true
     },
     // 裝上時就先載，戰鬥中換手不用等
     preload(k, sex) {
-      if (valid(k)) load(k, sex, mine(k)).then(() => (next = k)).catch(() => {})
+      spare = valid(k)
+      if (spare) load(k, sex, mine(k)).then(() => (next = k)).catch(() => {})
     },
     get choice() {
       return choice
@@ -548,16 +607,16 @@ export function trial(T, local, notify, wait = 15000, kit = { assets, attach }) 
     },
     tick(root, sex, dt, p, n, act, charging, hide) {
       who = sex === 'f' ? 'f' : 'm'
-      // 另一把載好了就先把手形解好。手上那把還在載的時候不搶
-      if (next && root && (!choice || slots.get(local)?.rig)) {
+      if (root !== body0) rough = false
+      body0 = root
+      // 另一把載好了就先把手形解好，一格做一點。手上那把還在載的時候不搶；身體換過要重解
+      if (!next && spare && spare !== choice && grips.has(local) && !grips.get(local).has(spare) && !rough) next = spare
+      if (next && root && (!choice || slots.get(local)?.rig) && ready.has(id(next, who, mine(next)))) {
         const k = next
-        next = ''
-        if (ready.has(id(k, who, mine(k))))
-          try {
-            gripsOf(local).warm(T, root, who, k)
-          } catch (e) {
-            console.warn('先解手形失敗，換手時再解', e)
-          }
+        if (shaped(local, root, who, k)) {
+          rough = !grips.get(local)?.has(k)
+          next = ''
+        }
       }
       if (choice || slots.has(local)) update(local, root, who, choice, mine(choice), dt, p, n, act, charging, hide)
     },

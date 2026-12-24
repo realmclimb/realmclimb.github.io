@@ -179,19 +179,24 @@ test('另一把還沒載好：手上那把不收下去，照常能出招，並�
   g.slow('gs'); g.press(); g.step(6); g.slow(''); g.step(24); assert.equal(g.hand(), 'gs')
 })
 /* 假的角色、模型與載入，跑真的 trial：每格照遊戲順序 restore → 戰鬥 → hold → body → tick，記下看得到的武器 */
-async function wardrobe(wait) {
+async function wardrobe(wait, chunks) {
   globalThis.document ??= { createElement: () => ({ style: {}, dataset: {}, append() {}, setAttribute() {} }) }; globalThis.window ??= globalThis
   if (!globalThis.dispatchEvent) globalThis.dispatchEvent = () => true
   const { trial } = await import('../animation/weapon_trial.mjs'), jobs = {}, told = [], log = []
-  const actor = { sword: { visible: true, shown: true } }, mesh = { geometry: {} }, root = { getObjectByName: () => mesh }
+  const actor = { sword: { visible: true, shown: true } }, mesh = { geometry: {} }
+  // chunks：手形要分幾格解。身體換成真的走得完 work() 的樣子，解法換成每段吃掉一格的預算
+  const flesh = () => { const m = { geometry: { dispose() {} }, skeleton: {} }, q = { clone: () => q, copy() {} }, bones = ['Spine2', 'RightHandIndex1'].map((name) => ({ isBone: true, name, quaternion: q })); return { getObjectByName: () => m, traverse: (f) => [m, ...bones].forEach(f) } }
+  const root = chunks ? flesh() : { getObjectByName: () => mesh }
+  const person = (id) => ({ id, sex: 'm', size: 512, anim: { n: 'Idle' }, root: flesh(), sword: { visible: true }, log: [] })
   const kit = {
     assets: (T, k, sex, style) => new Promise((ok, no) => { (jobs[k] ??= []).push({ ok: () => ok({ k, style }), no: () => no(Error('x')) }) }),
-    attach: (T, a, r, sex, k) => { let on = false; return { restore() { if (on) { on = false; actor.sword.visible = true } }, dispose() { this.restore() }, body() { log.push('站姿' + k) }, step() { on = true; actor.sword.visible = false; log.push(k) } } },
+    attach: (T, a, r, sex, k) => { let on = false; const out = a.log || log; return { busy: () => false, restore() { if (on) { on = false; a.sword.visible = true } }, dispose() { this.restore() }, body() { if (!a.log) out.push('站姿' + k) }, step() { on = true; a.sword.visible = false; out.push(k) } } },
+    hands: chunks && function* (T, r, b, sex, k, body) { body.geometry = { dispose() {} }; for (let i = 0; i < chunks; i++) { const end = performance.now() + 1; while (performance.now() < end); yield } return k },
   }
   const t = trial(null, actor, (m) => told.push(m), wait, kit), calm = () => new Promise((r) => setTimeout(r, 0))
   const frame = (sex = 'm') => { log.length = 0; t.restore(actor); t.hold(root, sex); t.body(1 / 60, 1, 'Idle', null, false); t.tick(root, sex, 1 / 60, 1, 'Idle', null, false, false); const seen = log.filter((x) => !x.startsWith('站姿')); if (actor.sword.visible) seen.push('單手劍'); return seen.join('+') + (log.some((x) => x.startsWith('站姿') && x !== '站姿' + seen[0]) ? '（站姿不同把）' : '') }
   const done = async (k) => { for (const j of jobs[k].splice(0)) j.ok(); await calm() }, lose = async (k) => { for (const j of jobs[k].splice(0)) j.no(); await calm() }
-  return { t, frame, done, lose, told, jobs, calm }
+  return { t, frame, done, lose, told, jobs, calm, person }
 }
 test('換手當格：站姿、手形、武器同一格換成新的；慢載 12 格都是原本那把，不會閃出單手劍；載好的那格直接換上', async () => {
   const { t, frame, done, jobs } = await wardrobe()
@@ -253,4 +258,37 @@ test('握拳手形同一把只解一次：換來換去不重解；先解另一�
   a.mesh.geometry = base; assert.throws(() => g.get(null, a, 'm', 'bad')); assert.equal(a.mesh.geometry, base); assert.equal(live, 2)
   const b = person(); g.get(null, b, 'f', 'gs'); assert.equal(live, 1); assert.equal(solved.at(-1), 'gs')
   g.dispose(); assert.equal(live, 0)
+})
+test('手形分好幾格解：每段之間身上穿的、手指骨都沒動過；急著要就一次補完；中途換人或作廢不留垃圾；一次只留兩把', async () => {
+  const { gripStore } = await import('../animation/weapon_trial.mjs')
+  let live = 0, begun = 0
+  const geo = () => ({ dispose() { assert.ok(!this.gone); this.gone = true; live-- } }), quat = () => ({ v: 0, clone() { return { v: this.v } }, copy(q) { this.v = q.v } })
+  const person = () => { const bones = ['Spine2', 'RightHandIndex1'].map((n) => ({ isBone: true, name: 'mixamorig' + n, quaternion: quat() })), mesh = { name: 'Mesh_0', skeleton: {}, geometry: geo() }; return { mesh, bones, traverse: (f) => [mesh, ...bones].forEach(f), getObjectByName: () => mesh } }
+  const g = gripStore(function* (T, root, b, sex, kind, body) { begun++; const own = body.geometry = geo(); live++; for (let i = 0; i < 9; i++) { b.RightHandIndex1.quaternion.v = 9; yield; assert.equal(body.geometry, own); assert.equal(b.RightHandIndex1.quaternion.v, 5) } if (kind === 'bad') throw Error('x'); return kind + 9 })
+  const a = person(), base = a.mesh.geometry, finger = a.bones[1].quaternion; finger.v = 5      // 動作正擺著的手指
+  const calm = (worn) => { assert.equal(a.mesh.geometry, worn); assert.equal(finger.v, 5) }
+  let n = 0; while (!g.work(null, a, 'm', 'gs', 0)) { calm(base); assert.ok(++n < 30) } assert.equal(n, 9); calm(base); assert.equal(g.get(null, a, 'm', 'gs').palms, 'gs9'); assert.equal(begun, 1)
+  a.mesh.geometry = g.get(null, a, 'm', 'gs').geometry; const worn = a.mesh.geometry
+  for (let i = 0; i < 4; i++) { assert.equal(g.work(null, a, 'm', 'tw', 0), false); calm(worn) }
+  assert.equal(g.get(null, a, 'm', 'tw').palms, 'tw9'); calm(worn); assert.equal(begun, 2)      // 接著做完，不從頭來
+  g.work(null, a, 'm', 'bo', 0); g.work(null, a, 'm', 'st', 0); assert.equal(live, 3); g.get(null, a, 'm', 'st'); assert.equal(live, 2); assert.ok(g.has('gs') && g.has('st') && !worn.gone)      // 改解別把，前一把做到一半的丟掉
+  g.work(null, a, 'm', 'bad', 0); assert.throws(() => g.get(null, a, 'm', 'bad')); calm(worn); assert.equal(live, 2)
+  g.work(null, a, 'm', 'tw', 0); a.mesh.geometry = base; g.dispose(); assert.equal(live, 0); assert.ok(!base.gone)
+  const b = person(); b.bones[1].quaternion.v = 5; g.work(null, b, 'f', 'gs', 0); const c = person(); c.bones[1].quaternion.v = 5; g.get(null, c, 'f', 'gs'); assert.equal(live, 1)
+})
+test('自己的另一把：檔案到了、手形還沒解完也算還沒好，手上照拿原本那把；解完就能換。別人的先頂著原本那把，解完那格直接換', async () => {
+  const { t, frame, done, person } = await wardrobe(15000, 12)
+  t.preload('gs', 'm'); await done('gs'); for (let i = 0; i < 40; i++) frame(); t.use('gs'); assert.equal(frame(), 'gs')
+  t.preload('tw', 'm'); assert.equal(t.waits('tw'), true); await done('tw'); assert.equal(t.waits('tw'), true)
+  let n = 0; while (t.waits('tw')) { assert.equal(frame(), 'gs'); await gap(); assert.ok(++n < 60) } assert.ok(n >= 2, '一格就解完 ' + n); t.use('tw'); assert.equal(frame(), 'tw')
+  const far = person('乙'), look = (k) => { far.trialWeapon = k; t.restore(far); far.log.length = 0; t.remote(far, 1, 1 / 60); return far.sword.visible ? '單手劍' : far.log.join('+') }
+  assert.equal(look('tw'), '單手劍'); let m = 0; while (look('tw') === '單手劍') { await gap(); assert.ok(++m < 60) } assert.ok(m >= 2); assert.equal(look('tw'), 'tw')
+  assert.equal(t.hot(far), false); m = 0; while (look('gs') === 'tw') { assert.equal(t.hot(far), true); await gap(); assert.ok(++m < 60) } assert.ok(m >= 2); assert.equal(look('gs'), 'gs')
+  function gap() { return new Promise((r) => setTimeout(r, 9)) }
+})
+test('別人的武器等太久先用劍頂著，後來載到了要自己換上，不用等他再換一次', async () => {
+  const { t, done, person } = await wardrobe(20), far = person('乙'); far.trialWeapon = 'tw'
+  const seen = () => { t.restore(far); far.log.length = 0; t.remote(far, 1, 1 / 60); return far.sword.visible ? '單手劍' : far.log.join('+') }
+  seen(); await new Promise((r) => setTimeout(r, 40)); far.trialWeapon = 'bo'; seen(); await new Promise((r) => setTimeout(r, 40)); far.trialWeapon = 'tw'; assert.equal(seen(), '單手劍')
+  await done('tw'); assert.equal(seen(), 'tw')
 })
