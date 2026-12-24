@@ -236,7 +236,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       const there = here.map((p, k) => (clip.torso?.[key] ? V().fromArray(clip.torso[key], 3 * k) : p)), mix = (k, f) => V().lerpVectors(here[k], there[k], f)
       const legs = ['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((b) => bones[s + b])).every(Boolean) ? ['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((b) => local(bones[s + b]))) : null
       const after = legs?.map((p, k) => (clip.torso?.[key]?.length > 15 ? V().fromArray(clip.torso[key], 15 + 3 * k) : p)), leg = (k, f) => V().lerpVectors(legs[k], after[k], f)
-      const limbs = (f) => (legs ? [[0, 1, 0.085], [1, 2, 0.07], [3, 4, 0.085], [4, 5, 0.07]].map(([m, n, r]) => [leg(m, f), leg(n, f), r, true]) : [])
+      const limbs = (f) => (legs ? (pair ? [[0, 1, 0.115], [1, 2, 0.085], [3, 4, 0.115], [4, 5, 0.085]] : [[0, 1, 0.085], [1, 2, 0.07], [3, 4, 0.085], [4, 5, 0.07]]).map(([m, n, r]) => [leg(m, f), leg(n, f), r, true]) : [])
       solid = (f) => [[mix(0, f), mix(1, f), 0.125], [mix(1, f), mix(2, f), 0.12], [mix(3, f), mix(4, f), twin ? 0.31 : 0.235], ...limbs(f)]
     }
     arms.forEach((_, j) => at(key, Math.min(1, u), 4 * j, b[j]))
@@ -254,7 +254,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     }
     const fine = 48
     // 兩手繞過腰前時，各關節走最短弧會往肚子縮，柄尾就切進大腿。整條路都已知，先算好每一段兩手要往前上方鼓出多少（公尺）
-    const OUT = V().set(0, 0.45, 0.89), thighs = (f) => solid(f).filter((_, k) => k !== 2).map(([m, n, r], k) => [m, n, r + (k > 1 ? 0.08 : 0.02)])
+    const OUT = V().set(0, 0.45, 0.89), thighs = (f) => solid(f).filter((_, k) => k !== 2).map(([m, n, r], k) => [m, n, r + (k > 1 ? 0.05 : 0.02)])
     const clear = (p, d, wide, f) => { const caps = thighs(f), pts = [[-0.29, 0], [-0.22, 0], [-0.14, 0], [0.16, 0.15], [0.16, -0.15]].map(([z, h]) => V().copy(p).addScaledVector(d, z).addScaledVector(wide, h)); let t = 0; while (t < 0.19 && pts.some((x) => caps.some(([m, n, r]) => near(x, m, n, r) > 0))) { t += 0.01; pts.forEach((x) => x.addScaledVector(OUT, 0.01)) } return t }
     // 抹成前後各三分之一段的鐘形，結尾收到零：提早開始、慢慢收回，不會在兩格內推出去
     const bell = (need, end) => { const wide = fine / 3; return need.map((_, i) => Math.max(...need.map((v, j) => (Math.abs(i - j) < wide ? v * Math.cos((Math.PI * (i - j)) / (2 * wide)) ** 2 : 0))) * (end ? T.MathUtils.smoothstep(fine - i, 0, 8) : 1)) }
@@ -318,7 +318,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       go(0, w)
       const zero = pose()
       let last = zero, hit = 0, total = 0, far = 0, jerk = 0, dug = 0
-      for (let i = 1; i <= steps && (hit * 60 + 2 * total < 40 || !best); i++) {
+      for (let i = 1; i <= steps && (hit * 100 + 2 * total < 40 || !best); i++) {
         go(i / steps, w)
         const now = pose(), { d, p, J } = now, body = solid(i / steps), wide = V().set(0, 1, 0).applyQuaternion(J[1].q)
         const spin = Math.max(last.J[1].q.angleTo(J[1].q), lone ? 0 : 0.85 * last.J[0].q.angleTo(J[0].q))
@@ -326,11 +326,11 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
         dug += Math.max(0, floor - 0.05 - V().copy(p).addScaledVector(d, 1.38).dot(V().lerpVectors(up, UP, i / steps).normalize())) // 劍尖插進地面
         for (const [z, half, thick] of BLADE) for (const h of half ? [-half, half] : [0]) {
           const x = V().copy(p).addScaledVector(d, z).addScaledVector(wide, h)
-          for (const [m, n, rad, leg] of body) hit += leg ? LEG * near(x, m, n, rad + thick) : near(x, m, n, rad + thick) + 0.12 * near(x, m, n, rad + thick + 0.05) // 留點空隙：頭會隨動作轉
+          for (const [m, n, rad, leg] of body) hit += leg ? near(x, m, n, rad + thick + 0.01) : near(x, m, n, rad + thick) + 0.12 * near(x, m, n, rad + thick + 0.05) // 留點空隙：頭會隨動作轉
           if (z > 0.12) for (const { l } of J) hit += near(x, l[1], l[2], 0.045 + thick) + near(x, l[2], l[3], 0.035 + thick)
         }
       }
-      const loop = Math.max(0, far - zero.d.angleTo(last.d) - 0.3), cost = hit * 60 + 8 * loop + 6 * dug + 20 * Math.max(0, jerk - 0.6) + 2 * total + 30 * Math.max(0, (1.25 * total) / frames - 0.44) + (w ? 0.15 : known ? 6 : 0)
+      const loop = Math.max(0, far - zero.d.angleTo(last.d) - 0.3), cost = hit * 100 + 8 * loop + 6 * dug + 20 * Math.max(0, jerk - 0.6) + 2 * total + 30 * Math.max(0, (1.25 * total) / frames - 0.44) + (w ? 0.15 : known ? 6 : 0)
       costs.push([cost, hit, total])
       if (cost < low) { low = cost; best = w }
     }
@@ -468,7 +468,6 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     const path = clip.detour?.[entry], at = clock * 60, k = Math.floor(at), mm = (n, j) => (path?.[3 * n + j] ?? 0) / 1000, now = (j) => mm(k, j) + (mm(k + 1, j) - mm(k, j)) * (at - k)
     left.multiplyScalar(Math.max(0, 1 - dt / 0.12))
     veer.set(now(0), now(1), now(2)).add(left)
-    if (clip.flat?.includes(told)) swell = 0 // 這幾招柄尾在大腿外側，往前鼓反而推進腿裡（detour.py 逐招量出來的）
     const w = 70, e = puff.x - swell, c = (puff.v + w * e) * dt, fall = Math.exp(-w * dt)
     puff.v = (puff.v - w * c) * fall; puff.x = fresh ? 0 : Math.max(0, swell + (e + c) * fall)
     veer.y += 0.45 * puff.x; veer.z += 0.89 * puff.x

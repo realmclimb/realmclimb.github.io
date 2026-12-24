@@ -6,7 +6,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent; TRACKS = HERE.parents[1] / 'animation/weapon_tracks.mjs'; HEADER = 'export const tracks = '; src, name = sys.argv[1:3]; read = lambda: json.loads(TRACKS.read_text().split(HEADER)[1])
 acts = sys.argv[3].split(',') if len(sys.argv) > 3 else [k[3:] for k in read()[name]['ranges'] if k.startswith('up:') and k != 'up:Death_A'] + ['MH_WALK']; best = {}
 for to in acts:
-    with tempfile.TemporaryDirectory(dir='/dev/shm') as t: subprocess.run(['node', str(HERE / 'cross.mjs'), src, name, t + '/x.json', '-', to], check=True, stdout=subprocess.DEVNULL, env={**os.environ, 'LIB': '1', 'FRAMES': '26' if to in ('Idle', 'MH_WALK', 'MH_RUN', 'Sword_Idle') else '4', 'PHASES': '1'}); D = json.load(open(t + '/x.json'))
+    with tempfile.TemporaryDirectory(dir='/dev/shm') as t: subprocess.run(['node', str(HERE / 'cross.mjs'), src, name, t + '/x.json', '-', to], check=True, stdout=subprocess.DEVNULL, env={**os.environ, 'LIB': '1', 'FRAMES': '26' if to in ('Idle', 'MH_WALK', 'MH_RUN') else '4', 'PHASES': '1'}); D = json.load(open(t + '/x.json'))
     for e, v in D['seen'].items():
         c = v['costs']; k = min(range(len(c)), key=lambda i: c[i][0]); k = 0 if c[0][0] < c[k][0] + .4 else k
         if e not in best or c[k][0] > best[e][1]: best[e] = D['library'][k], c[k][0], c[k][1], c[k][2] * 57.3, v['frames'], c[0][0]
