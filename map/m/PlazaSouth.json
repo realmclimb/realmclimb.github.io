@@ -159,35 +159,35 @@
 		{
 			"bufferView":8,
 			"componentType":5126,
-			"count":1608,
+			"count":2010,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":9,
 			"componentType":5126,
-			"count":1608,
+			"count":2010,
 			"max":[
-				8.340185165405273,
+				8.326226234436035,
 				-4.190951585769653e-09,
-				12.86616325378418
+				12.848609924316406
 			],
 			"min":[
-				-9.166635513305664,
+				-9.156006813049316,
 				-0.007000000216066837,
-				3.5832302570343018
+				3.5819761753082275
 			],
 			"type":"VEC3"
 		},
 		{
 			"bufferView":10,
 			"componentType":5126,
-			"count":1608,
+			"count":2010,
 			"type":"VEC3"
 		},
 		{
 			"bufferView":11,
 			"componentType":5123,
-			"count":3618,
+			"count":4824,
 			"type":"SCALAR"
 		},
 		{
@@ -276,56 +276,56 @@
 		},
 		{
 			"buffer":0,
-			"byteLength":19296,
+			"byteLength":24120,
 			"byteOffset":289212,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":19296,
-			"byteOffset":308508,
+			"byteLength":24120,
+			"byteOffset":313332,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":19296,
-			"byteOffset":327804,
+			"byteLength":24120,
+			"byteOffset":337452,
 			"target":34962
 		},
 		{
 			"buffer":0,
-			"byteLength":7236,
-			"byteOffset":347100,
+			"byteLength":9648,
+			"byteOffset":361572,
 			"target":34963
 		},
 		{
 			"buffer":0,
 			"byteLength":8760,
-			"byteOffset":354336,
+			"byteOffset":371220,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":8760,
-			"byteOffset":363096,
+			"byteOffset":379980,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":8760,
-			"byteOffset":371856,
+			"byteOffset":388740,
 			"target":34962
 		},
 		{
 			"buffer":0,
 			"byteLength":2628,
-			"byteOffset":380616,
+			"byteOffset":397500,
 			"target":34963
 		}
 	],
 	"buffers":[
 		{
-			"byteLength":383244,
+			"byteLength":400128,
 			"uri":"PlazaSouth.bin"
 		}
 	]

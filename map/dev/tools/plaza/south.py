@@ -39,17 +39,18 @@ def tuft(p):
         cross=xy(rand(.005,.011),a+pi/2,0)
         tip=root+xy(rand(.02,.065),a,rand(.026,.078))
         knee=root.lerp(tip,.54)+V((0,0,.012))
-        shade=rand(.7,1)
+        shade=rand(.94,1.18)
         ids=[sprouts.v(q,V(c)*shade) for q,c in [
             (root-cross,(.14,.17,.038)),(root+cross,(.18,.20,.04)),
             (knee+cross,(.4,.5,.09)),(knee-cross,(.28,.36,.056)),(tip,(.68,.73,.17))]]
         sprouts.faces.extend([ids[:4],ids[2:]])
 def gravel(p):
-    size=rand(.004,.016)
+    size=rand(.005,.015)
     tint=V((.73,.59,.43))*rand(.55,1.15)
-    tri=[grit.v(p+xy(size,2*pi*i/3,0),tint*.64) for i in range(3)]
+    phase=sin(p.x*49+p.y*32)*pi
+    tri=[grit.v(p+xy(size*(.72 if i%2 else 1),phase+pi*i/2,0),tint*.58) for i in range(4)]
     top=grit.v(p+V((0,0,rand(.003,.007))),tint)
-    for i in range(3):
+    for i in range(4):
         grit.faces.append([tri[i-1],tri[i],top])
 
 def slab(mesh,r0,r1,a0,a1):
@@ -70,11 +71,11 @@ def slab(mesh,r0,r1,a0,a1):
         for k in range(1,4 if j%2==0 else 2):
             path.append((j,1+k/(4 if j%2==0 else 2)))
     chip=rng.randrange(len(path)) if rng.random()<.41 else -1
-    worn=[(rand(-.005,.006)+(.024 if i==chip else 0),rand(.93,1.04)) for i in range(len(path))]
+    worn=[(rand(-.005,.006)+(.024 if i==chip else 0),rand(.948,1.036)) for i in range(len(path))]
     prev=[]
     hue=V((1,rand(.967,1.018),rand(.925,1.033)))*rand(.93,1.025)
     for step,(inset,height,light) in enumerate([(.016,-.011,.31),(.021,-.0057,.56),
-        (.022+bevel*.55,z-.0006,1.19),(.023+bevel,z,.965)]):
+        (.022+bevel*.55,z-.0006,1.19),(.023+bevel,z,.995)]):
         row=[]
         for i,(j,t) in enumerate(path):
             dent,shade=worn[i]
@@ -94,7 +95,7 @@ def slab(mesh,r0,r1,a0,a1):
             for i in range(len(row)):
                 mesh.faces.append([prev[i-1],prev[i],row[i],row[i-1]])
         prev=row
-    center=mesh.v(xy(radius,(a0+a1)/2,z+.001),hue*1.025)
+    center=mesh.v(xy(radius,(a0+a1)/2,z+.001),hue*1.01)
     for i in range(len(prev)):
         mesh.faces.append([prev[i-1],prev[i],center])
     if r1>5:
@@ -103,7 +104,7 @@ def slab(mesh,r0,r1,a0,a1):
         for _ in range(3):
             gravel(xy(r0+rand(-.009,.009),rand(a0,a1),-.007))
         for _ in range(3):
-            gravel(xy(rand(r0,r1),a0,-.007))
+            gravel(xy(rand(r0,r1-.019),a0,-.007))
 
 for ring in range(11):
     outer=ring==10
