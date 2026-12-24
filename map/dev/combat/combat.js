@@ -2888,7 +2888,7 @@ function tryAimTurn(m,h){
  m.head=prev
  return false
 }
-const AIM_WALK=2.4,AIM_OK=.12;   // 原本一格 1/60 秒轉得到的角度（每秒 7 弧度），固定下來就不受幀率影響
+const DRY=2.5,AIM_WALK=2.4,AIM_OK=.12;   // 原本一格 1/60 秒轉得到的角度（每秒 7 弧度），固定下來就不受幀率影響
 // 沼背獸掉頭到 goal：甩尾掃整個後半圈，差四十度以內就算到。先試近的那一邊，回傳轉得過去的方向（1、-1），兩邊都被物件擋住回傳 0
 function swingWay(m,x,y,goal,from=m.head){
  const e=ang(goal-from),near=Math.sign(e)||1
@@ -3099,11 +3099,13 @@ const GIVE_DIR=[0,.5,-.5,1,-1,1.5,-1.5]
 const giveWait=m=>m.marsh?2.2:m.sp==='wolf'&&motion?.pack?.member(m)?2.4:GIVE.wait
 // 往後打的（沼背獸甩尾、野鹿後蹬）用身體後半截算。嘴特別長、咬點在外面的物種用 giveMin 給最短距離
 const giveNeed=(c,behind)=>Math.max(c.giveMin||0,(behind?c.capB:c.capF)+c.capW+HERO_R)
+// 哪些物種用這一份：野豬原地就能旋身，不用讓；鱷魚有自己的退步（crocBackStep，沿岸查水深），兩份同時計時會提早退、又互相歸零
+const gives=m=>m.sp!=='croc'&&(!!m.marsh||!m.cb.moves.boar_spin)
 // 貼著、頭（尾）沒對著人、又近到轉不過去，持續多久了。每格都要算：擠著挪來挪去的那幾格也是在卡
 function closeTick(m,A,dt){
  const c=m.cb,behind=!!(m.marsh||c.timid),dx=A.X-m.X,dy=A.Y-m.Y
  c.giveHit=false
- if(c.give||!c.capW||c.returning||c.flee||c.moves.boar_spin&&!m.marsh)return   // 野豬原地就能旋身，不用讓
+ if(c.give||!c.capW||c.returning||c.flee||!gives(m))return
  if((c.giveRest=(c.giveRest||0)-dt)>0){c.closeT=0;return}
  const shut=!(c.lift>.3)&&Math.hypot(dx,dy)<giveNeed(c,behind)&&capGap(m,m.X,m.Y,A)<.4&&Math.abs(ang(Math.atan2(dx,dy)+(behind?Math.PI:0)-m.head))>.45
  c.closeT=Math.max(0,Math.min(giveWait(m)+.3,(c.closeT||0)+(shut?dt:-dt*.5)))
@@ -3123,7 +3125,7 @@ function closeStep(m,A,d,face,dt,behind=false){
  if(off<=AIM_OK||off<.5&&d>=need+.25||c.give>GIVE.max&&!c.giveRun)return closeEnd(c)
  // 甩不掉、但人已經在這一招的扇形裡：不等完全對正，直接出手
  const M=shortMove(c.moves)
- if(!c.timid&&c.give>(c.giveN||behind?.12:.7)&&c.cd<=0&&(M?.shape==='cone'||behind)&&off<(behind?.5:M.arc-.04)&&d<=M.max&&contactClear(m,m.X,m.Y,A.X,A.Y,d)){closeEnd(c);c.giveHit=true;return false}
+ if(!c.timid&&c.give>(c.giveN||behind||c.dryT>DRY?.12:.7)&&c.cd<=0&&(M?.shape==='cone'||behind)&&off<(behind?.5:M.arc-.04)&&d<=M.max&&contactClear(m,m.X,m.Y,A.X,A.Y,d)){closeEnd(c);c.giveHit=true;return false}
  const x=m.X,y=m.Y
  // 人繞著跟、退了一秒還貼在身側：順著身體往前跑幾步甩開，再回頭
  if(c.giveRun||c.give>GIVE.run&&d<need-.35){
@@ -3166,6 +3168,12 @@ function aimMove(m,M,face,dt){
   mobFace(m,delta,7,dt);mobAccel(m,dt,Math.min(AIM_WALK,Math.max(m.v1||0,AIM_WALK*.6)));locoAnim(m);return false
  }
  if(m.cb.giveHit&&Math.abs(delta)<M.arc){m.v1=0;return true}
+ // 人繞著走，頭永遠落後幾度，一直等「再對準一點」就永遠不出手。已經大致對著人跟了三分之一秒，或輪到牠卻很久沒出手，人在扇形裡就打；預備時還會繼續跟著轉
+ if(M.shape==='cone'&&!M.dir){
+  const c=m.cb,near=Math.abs(delta)<Math.min(.3,M.arc*.5)
+  c.aimHold=near?(c.aimHold||0)+dt:0
+  if(c.aimHold>.33||c.dryT>DRY&&Math.abs(delta)<M.arc-.04){c.aimHold=0;m.v1=0;return true}
+ }
  const turn=turnStep(m,delta,7,dt)
  if(tryAimTurn(m,m.head+turn)){
   if(Math.abs(delta)<=AIM_OK)return true
@@ -3409,7 +3417,9 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   const mine=paired?motion.pack.ready(m):packReady(m,focus)
   c.waitT=focus?.remote?0:(c.waitT||0)+dt
   if(!mine){c.searchT=0;c.guard=false;c.jam=0;c.aimKey=null}
-  if((mine||c.give)&&(m.marsh||!c.moves.boar_spin)&&closeStep(m,A,d,face,dt,!!m.marsh)){c.tail=c.tailNew=null;return true}
+  // 輪到牠、人也在近身範圍，累計多久沒出手。退步、換位置、重找路都不歸零，真的出手才算數
+  if(mine&&c.cd<=0&&d<(shortMove(c.moves)?.max||0)+.6)c.dryT=(c.dryT||0)+dt
+  if((mine||c.give)&&gives(m)&&closeStep(m,A,d,face,dt,!!m.marsh)){c.tail=c.tailNew=null;return true}
   // 夾在攤位、箱子中間要回頭，前後挪了一秒還轉不過去：找一條先退出來的路，走出一公尺才恢復直追
   if(c.pinT>1&&c.pinT<4&&chaser(m)&&!c.force?.length){navFollow(m,A.X,A.Y,dt,false,!c.route);navMove(m,dt,c.speed);locoAnim(m);return true}
   if(paired&&!mine&&motion.pack.press(m,A,d,dt,face,mobMoveTo,mobFace,mobSweep,chaseClear)){locoAnim(m);return true}
@@ -3454,7 +3464,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
      c.trail=[{x:m.X,y:m.Y,h:m.head,both:true}];c.trailX=A.X;c.trailY=A.Y
     }
     if(c.force?.length)c.force.shift()
-    c.searchT=0;c.lockT=0;c.jam=0;c.route=null;c.bushOff=c.bushN=0;takePack(m,focus);if(m.net)m.net.attack++;c.atkN=++atkSeq;c.giveHit=false;c.mv=k;c.st='wind';c.t=0;c.hitDone=false;mobAnim(m,M.clip,.1,true,enr?1/.72:1,M.off||0);mobAccel(m,dt,0,28);
+    c.searchT=0;c.lockT=0;c.jam=0;c.route=null;c.bushOff=c.bushN=0;takePack(m,focus);if(m.net)m.net.attack++;c.atkN=++atkSeq;c.giveHit=false;c.dryT=c.aimHold=0;c.mv=k;c.st='wind';c.t=0;c.hitDone=false;mobAnim(m,M.clip,.1,true,enr?1/.72:1,M.off||0);mobAccel(m,dt,0,28);
     c.wind=Math.max(.4,M.wind*(enr?.72:1));   /* 12-14 共同決議：敵人預備時間（含狂暴）下限 0.4 秒 */if(M.shape==='leap'){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}placeTel(m,k);c.tel[k].material.uniforms.uF.value=0;c.tel[k].material.uniforms.uA.value=0;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)mobWind(m);return true}}
   const mm=c.mmin!==undefined?c.mmin:(c.mmin=Math.min(...Object.values(c.moves).filter(M=>!M.behind).map(M=>M.min||0))+.3),want=Math.max(mm,c.capW?Math.min(2.2,c.capF+c.capW+HERO_R):2.2);   /* 12-15 小體型（夜鉤猞）追到身體快碰到才停，爪擊不會隔空 1.5 m 揮 */   /* 12-15 Codex PR#41：最近的招也要 2.8 m（夜鉤猞）時，太近就退開到出招距離，不會貼著主角永遠不出招 */
   // 12-23 沒有別隻在出手時（只是兩次出招之間的空檔）也守在出招距離盯著人。原本一收招就轉身往外圈跑、半秒後又掉頭回來，看起來猶豫不決

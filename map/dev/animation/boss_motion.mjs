@@ -552,8 +552,11 @@ export function bossMotion(T, m, skin) {
       if (shifted) h = clearance(floor, 1)
       // 還是搆不回去的（走路換成碎步的頭一格要移十幾公分）：從上一格的姿勢直直提起來，下一格在半空跨過去，不貼著地拖
       hop = false
-      for (const f of feet) {
-        if (f.id < 0 || Math.hypot(f.anchor.x - f.next.x, f.anchor.z - f.next.z) < 0.03 * Math.min(1, dt * 60)) continue
+      // 位移照六十分之一秒的時間窗累計：每秒一百多格時，剛踩下還在收尾的掌不會只看一格就又被提起來。至少留兩隻撐著，正要跨出去的不算
+      for (const f of feet) f.drag = f.id < 0 ? 0 : (f.drag || 0) * (1 - Math.min(1, dt * 60)) + Math.hypot(f.anchor.x - f.next.x, f.anchor.z - f.next.z)
+      const late = feet.filter((f) => f.id >= 0 && f.drag >= 0.03), spare = feet.filter((f) => f.id >= 0 && !(f.lift > 0.004)).length - 2
+      if (dt < 0.0125 && late.length > spare) late.sort((a, b) => b.drag - a.drag).length = Math.max(0, spare)
+      for (const f of late) {
         for (const j of joints) if (j.foot === f.upper) j.b.quaternion.copy(j.shown)
         f.upper.updateWorldMatrix(true, true)
         pivot.setFromMatrixPosition(f.upper.matrixWorld)

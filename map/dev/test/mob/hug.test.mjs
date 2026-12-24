@@ -41,3 +41,26 @@ test('退路是牆：改往旁邊讓，不穿牆，還是打得到人', () => {
     }
   }
 })
+test('人走路繞著牠轉（繞行加貼近合計每秒 5.04 公尺）：左右兩側、每秒 30、60、144 格都不會零招', () => {
+  // 岩羊原本頭永遠落後九度，站在打得到的地方一直「再對準一點」，六十格率三十秒零招
+  for (const sp of ['wolf', 'lynx', 'boar', 'ibex', 'marsh']) for (const side of ['左側', '右側']) for (const hz of [30, 60, 144]) {
+    const r = hug(map, make, sp, SIDE[side], { orbit: true, cap: 5.04, hz })
+    assert.ok(r.attacks >= (sp === 'marsh' ? 4 : 7) && r.gap < 10, `${NAME[sp]} ${side} 每秒 ${hz} 格 出招 ${r.attacks}，最久 ${r.gap.toFixed(1)} 秒沒出`)
+  }
+  // 野鹿會逃：不是一直踢，就是已經跑遠
+  for (const side of ['左側', '右側']) for (const hz of [30, 60, 144]) {
+    const r = hug(map, make, 'deer', SIDE[side], { orbit: true, cap: 5.04, hz })
+    assert.ok(r.attacks >= 7 || (r.attacks >= 1 && r.away > 15), `野鹿 ${side} 每秒 ${hz} 格 出招 ${r.attacks}，離開 ${r.away.toFixed(1)} 公尺`)
+  }
+})
+test('併入鱷魚之後：鱷魚有自己的退步，不碰共用的計時與退步', () => {
+  const src = readFileSync(at('../../combat/combat.js'), 'utf8'), cut = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a)))
+  const { closeTick, gives } = new Function('HERO_R', 'motion', 'ang', 'capGap', cut('const GIVE={', 'function closeEnd(') + 'return{closeTick,gives}')(0.36, null, (a) => Math.atan2(Math.sin(a), Math.cos(a)), () => 0)
+  const mob = (sp, moves) => ({ sp, X: 0, Y: 0, head: 0, cb: { capW: 0.6, capF: 2, capB: 1, cd: 0, moves, closeT: 0.4 } })
+  const croc = mob('croc', { croc_snap: {} }), wolf = mob('wolf', { wolf_snap: {} })
+  for (let i = 0; i < 30; i++) for (const m of [croc, wolf]) closeTick(m, { X: 1, Y: 0 }, 1 / 60)
+  assert.equal(gives(croc), false)
+  assert.equal(croc.cb.closeT, 0.4, '鱷魚的計時被共用那份動到')
+  assert.ok(wolf.cb.closeT > 0.8)
+  assert.match(src, /&&gives\(m\)&&closeStep\(/)
+})
