@@ -527,12 +527,6 @@ export function createLook(
       if(level===2&&s===scene&&o.isInstancedMesh&&m.userData?.sh?.uniforms?.grassBand)grass.track(o)
       if (s !== scene || m.isMeshDepthMaterial || m.isMeshDistanceMaterial || !m.toneMapped)
         return draw.call(this, c, s, g, m, o, group)
-      // 改畫質或還原 WebGL 時，three 可能已經換了一張陰影圖。
-      if (level === 2 && m.uniforms?.tW) {
-        land.bankDepth.value = sun.shadow.map?.texture
-        const pixel = renderer.properties.get(m).uniforms?.bankPixel
-        if (pixel) pixel.value = 1 / sun.shadow.mapSize.x
-      }
       // 僅主鏡頭的精模。整批無交接才拿掉 discard，讓 GPU 能提早做深度測試。
       if ((tier === 'extreme'||extra) && m.rcSolidFor && g.attributes.position.count > (extra?50000:140000)) {
         const test = scene.userData.test188k

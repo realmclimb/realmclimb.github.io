@@ -282,7 +282,6 @@ export function landscape(T, w) {
     toSun: { value: new T.Vector3(0, 1, 0) },
     // r128 不會給沒有環境貼圖的 Lambert 地面傳 cameraPosition。
     eye: { value: w.camera.position },
-    bankDepth: { value: null },
     contacts: { value: contacts },
     hearth: { value: hearth ? new T.Vector3(hearth[0], hearth[1], hearth[2]) : new T.Vector3(0, -1000, 0) },
     band,

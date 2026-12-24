@@ -30,37 +30,6 @@ float chip90(vec2 xy){
 }
 `
 
-// r128 陰影圖是 RGBA 打包深度。水面沿用同一張日光深度，僅近岸做四點過濾。
-function waterShadow(sh, s, sun, land) {
-  const shadow = sun.shadow
-  if (!shadow.map) return s
-  sh.uniforms.bankDepth = land.bankDepth
-  sh.uniforms.bankVP = { value: shadow.matrix }
-  sh.uniforms.bankPixel = { value: 1 / shadow.mapSize.x }
-  return (
-    `
- #include <packing>
- uniform sampler2D bankDepth;
- uniform mat4 bankVP;
- uniform float bankPixel;
- float shaded90(vec3 uv, vec2 d){
-  return step(unpackRGBAToDepth(texture2D(bankDepth,uv.xy+d*bankPixel)),uv.z-.00023);
- }
- ` +
-    s.replace(
-      'float a=min(.97',
-      `
- vec3 lightUV=(bankVP*vec4(vW,1.)).xyz;
- if(max(abs(lightUV.x-.5),abs(lightUV.y-.5))<.499){
-  float occlusion=.25*(shaded90(lightUV,vec2(-.6,-.6))+shaded90(lightUV,vec2(.6,-.6))
-                +shaded90(lightUV,vec2(-.6,.6))+shaded90(lightUV,vec2(.6,.6)));
-  col*=mix(vec3(1.),vec3(.29,.41,.53),occlusion*(1.-smoothstep(26.,48.,distance(cameraPosition,vW))));
- }
- float a=min(.97`,
-    )
-  )
-}
-
 export function surfaceKind(m) {
   if ((m.skinning || m.userData.srgb) && (m.isMeshStandardMaterial || m.isMeshPhongMaterial)) return 'figure'
   if (!m.isMeshPhongMaterial || !m.map) return ''
@@ -538,7 +507,7 @@ export function surfaces(sh, s, sun, kind, land, m) {
 function shade(sh, s, sun, kind, land, m) {
   const u = sh.uniforms
   if (u.tGr) return ground(sh, s, land)
-  if (u.tW) return waterShadow(sh, water(s), sun, land)
+  if (u.tW) return water(s)
   if (kind) return modelFinish(sh, s, kind, land)
   if (u.uS && s.includes('varying vec3 vWP;'))
     return (
