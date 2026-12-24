@@ -227,7 +227,8 @@ export function bossPresence(T, env) {
     active.push(s)
     s.stage(dt, rich)
     const cut = s.lastFrame !== frame - 1
-    s.sculpt?.show(dt, floor, cut)
+    // 掌墊鎖地最花時間：高畫質做到 32 公尺、低畫質做到 18 公尺，最後四公尺淡掉
+    s.sculpt?.show(dt, floor, cut, 1 - ease((Math.hypot(m.X - P.X, m.Y - P.Y) - (rich ? 28 : 14)) / 4))
     s.lastFrame = frame
     const strike = c.st === 'strike',
       dead = c.st === 'dead',

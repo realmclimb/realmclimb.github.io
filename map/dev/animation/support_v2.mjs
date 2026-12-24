@@ -6,7 +6,8 @@ function pads(T, skin, human) {
   const { position, skinIndex, skinWeight } = skin.geometry.attributes
   const idx = skinIndex.array,
     w = skinWeight.array
-  const samples = []
+  const samples = [],
+    same = new Map()
   for (let i = 0; i < position.count; i++) {
     const k = i * 4
     let best = k
@@ -15,12 +16,22 @@ function pads(T, skin, human) {
     if (!(human ? /Foot|Toe/ : /Toe|Foot|Horselink/).test(name)) continue
     const sum = w[k] + w[k + 1] + w[k + 2] + w[k + 3]
     if (!sum) continue
-    samples.push({
+    // 野獸的貼圖接縫把同一點拆成好幾個頂點：合成一點、記住份數，加權照原本的算
+    const key = human ? i : [position.getX(i), position.getY(i), position.getZ(i), idx.slice(k, k + 4), w.slice(k, k + 4)].join()
+    const twin = same.get(key)
+    if (twin) {
+      twin.n++
+      continue
+    }
+    const pad = {
       k,
+      n: 1,
       side: name.includes('Right') ? 1 : 0,
       sum,
       rest: new T.Vector3().fromBufferAttribute(position, i).applyMatrix4(skin.bindMatrix),
-    })
+    }
+    same.set(key, pad)
+    samples.push(pad)
   }
   return samples
 }
@@ -44,7 +55,7 @@ export function support(T, skin, human) {
     inv = new T.Quaternion()
   const frame = new T.Matrix4()
   const source = wolfPads.get(position) || pads(T, skin, human)
-  for (const { k, sum, rest, side } of source) {
+  for (const { k, n, sum, rest, side } of source) {
     for (let j = k; j < k + 4; j++) {
       const b = idx[j]
       if (w[j] && !mats[b]) {
@@ -54,6 +65,7 @@ export function support(T, skin, human) {
     }
     samples.push({
       k,
+      n,
       side,
       sum,
       rest,
@@ -134,7 +146,7 @@ export function support(T, skin, human) {
       const s = samples[i],
         p = s.p
       const gap = p.y + lift
-      const a = 1 - Math.max(gap, s.gap, 0) / 0.024
+      const a = (1 - Math.max(gap, s.gap, 0) / 0.024) * s.n
       if (valid && plant && a > 0) {
         x += (p.x - s.x) * a
         z += (p.z - s.z) * a

@@ -461,13 +461,14 @@ function wildlife(T) {
   // real：真實經過的時間（命中停頓時 dt 只剩一點點，受力反應照真實時間走）
   function show(mobs, P, dt, floor, cell, env, real = dt) {
     if (env && !bosses) bosses = bossPresence(T, env)
+    const rich = env?.rich?.() ?? true
     for (let i = 0; i < mobs.length; i++) {
       const m = mobs[i]
       if (!m.g.visible || !m.cb || (m.cb.st === 'dead' && m.cb.t > (m.sp === 'boar' || m.sp === 'wolf' ? 3.5 : m.sp === 'deer' || m.sp === 'ibex' ? 1.5 : 0.5)) || (!m.rig?.on && m.sp !== 'deer' && m.sp !== 'ibex')) continue
       // 剛死的 0.2 秒內把蹲伏、轉頭這些疊加量收掉，不在死亡第一格全部歸零。
       // 野鹿、岩羊逃跑距離較長。最後四公尺連續退回原本的遠景姿勢。
       const distance = Math.hypot(m.X - P.X, m.Y - P.Y)
-      const edge = m.sp === 'deer' || m.sp === 'ibex' ? 32 : 24
+      const edge = (m.sp === 'deer' || m.sp === 'ibex' ? 32 : 24) * (rich ? 1 : 0.65) // 低畫質：十六公尺外就用遠景姿勢
       if (distance >= edge) continue
       let rig = rigs.get(m)
       if (!rig) {

@@ -62,7 +62,7 @@ export function bossMotion(T, m, skin) {
     g = m.g
   const joints = bones
     .slice(1)
-    .map((b) => ({ b, raw: Q(), a: Q(), end: Q(), shown: Q(), leg: /^front|^rear/.test(b.name) }))
+    .map((b) => ({ b, raw: Q(), a: Q(), end: Q(), shown: Q(), free: Q(), leg: /^front|^rear/.test(b.name) }))
   const tracks = {}
   for (const [name, take] of Object.entries(data.clips))
     tracks[name] = Object.entries(take).map(([n, a]) => [bones[data.names.indexOf(n)], a])
@@ -397,8 +397,11 @@ export function bossMotion(T, m, skin) {
     normal = V(),
     slope = V()
   let shoreWeight = 0,
-    onBank = false
-  function show(dt, floor, discontinuous) {
+    onBank = false,
+    locked = false
+  const free = V()
+  // near：1 掌墊逐點鎖地，0 不做（遠到看不出一公分的滑移），中間淡入淡出
+  function show(dt, floor, discontinuous, near = 1) {
     const c = m.cb,
       M = c.moves?.[c.mv],
       dead = c.st === 'dead'
@@ -619,7 +622,19 @@ export function bossMotion(T, m, skin) {
       f.anchor.y += dy
     }
     entry?.(m, dt, floor, reset, api.air)
-    lock(dt, floor, reset, load > 0 && !bankWalk && speedM < 1.9, bankWalk)
+    if (near > 0) {
+      if (near < 1) {
+        for (const j of joints) j.free.copy(j.b.quaternion)
+        free.copy(g.position)
+      }
+      lock(dt, floor, reset || !locked, load > 0 && !bankWalk && speedM < 1.9, bankWalk)
+      if (near < 1) {
+        for (const j of joints) j.b.quaternion.slerp(j.free, 1 - near)
+        g.position.lerp(free, 1 - near)
+        g.updateMatrixWorld(true)
+      }
+    }
+    locked = near > 0
     fresh = false
   }
   const api = { show, restore, air: 0 } // air：登場那一跳現在離地多高，由 boss_presence 給

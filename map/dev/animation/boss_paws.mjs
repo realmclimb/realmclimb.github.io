@@ -39,12 +39,20 @@ export function pawLock(T, m, skin, view) {
   }
   const idx = skinIndex.array,
     w = skinWeight.array,
-    morph = view.morphAttributes.position?.[0]
+    morph = view.morphAttributes.position?.[0],
+    same = new Map()
   for (let i = 0; i < position.count; i++) {
     let k = i * 4
     for (let j = i * 4 + 1; j < i * 4 + 4; j++) if (w[j] > w[k]) k = j
     const f = links.get(bones[idx[k]])
     if (!f) continue
+    // 貼圖接縫把同一點拆成好幾個頂點：合成一點，記住份數，平均和三點門檻照原本的算
+    const key = [position, morph].map((a) => (a ? [a.getX(i), a.getY(i), a.getZ(i)] : '')) + '|' + idx.slice(i * 4, i * 4 + 4) + '|' + w.slice(i * 4, i * 4 + 4)
+    const twin = same.get(key)
+    if (twin) {
+      twin.n++
+      continue
+    }
     const parts = []
     for (let j = i * 4; j < i * 4 + 4; j++)
       if (w[j]) {
@@ -53,13 +61,27 @@ export function pawLock(T, m, skin, view) {
         const y = morph ? V().fromBufferAttribute(morph, i).add(x).applyMatrix4(inv) : V()
         x.applyMatrix4(inv)
         if (morph) y.sub(x)
-        parts.push({ b: bones[idx[j]], x, y, w: w[j] })
+        parts.push({ b: bones[idx[j]], x, y, w: w[j], px: x.x, py: x.y, pz: x.z })
       }
     const group = bones[idx[k]] === f.end.parent ? f.edge : f.points
-    group.push({ parts, at: V(), old: V(), was: false })
+    const point = { parts, at: V(), old: V(), was: false, n: 1 }
+    same.set(key, point)
+    group.push(point)
   }
-  let floor, amount, limit
-  function project(s) {
+  const all = feet.flatMap((f) => [...f.points, ...f.edge].flatMap((s) => s.parts))
+  let floor, amount, limit, mixed
+  // 外形變化量整格不變，先混好
+  function mix() {
+    if (mixed === amount) return
+    mixed = amount
+    for (const r of all) {
+      r.px = r.x.x + r.y.x * amount
+      r.py = r.x.y + r.y.y * amount
+      r.pz = r.x.z + r.y.z * amount
+    }
+  }
+  // top：這隻腳附近地面的上界；高過它又不可能更低的點不查地面，回傳 Infinity
+  function project(s, top, low) {
     // 一格要算上萬次，直接寫開，不經過向量物件
     const a = s.at,
       l = s.parts
@@ -70,9 +92,9 @@ export function pawLock(T, m, skin, view) {
       const r = l[j],
         e = r.b.matrixWorld.elements,
         k = r.w,
-        x = r.x.x + r.y.x * amount,
-        y = r.x.y + r.y.y * amount,
-        z = r.x.z + r.y.z * amount
+        x = r.px,
+        y = r.py,
+        z = r.pz
       X += k * (e[0] * x + e[4] * y + e[8] * z + e[12])
       Y += k * (e[1] * x + e[5] * y + e[9] * z + e[13])
       Z += k * (e[2] * x + e[6] * y + e[10] * z + e[14])
@@ -80,7 +102,8 @@ export function pawLock(T, m, skin, view) {
     a.x = X
     a.y = Y
     a.z = Z
-    return a.y - floor(a.x, a.z)
+    if (Y - top > low) return Infinity
+    return Y - floor(X, Z)
   }
   // 在原片已離地時，限角後可能讓腕部或小臂繞過地面。只用肢骨旋轉找回原有間隙。
   function release(f) {
@@ -145,11 +168,13 @@ export function pawLock(T, m, skin, view) {
     f.now.setScalar(0)
     f.target.setScalar(0)
     let count = 0,
-      low = Infinity
+      low = Infinity,
+      top = initial ? -Infinity : f.top
     for (let i = 0; i < f.points.length; i++) {
       const s = f.points[i],
         a = s.at
-      const y = project(s)
+      const y = initial ? project(s) : project(s, f.top, Math.max(low, 0.0252))
+      if (initial) top = Math.max(top, a.y - y)
       if (y < low) f.bottom = a
       low = Math.min(low, y)
       s.on = Math.abs(y) < 0.0252
@@ -159,11 +184,12 @@ export function pawLock(T, m, skin, view) {
         s.prior = s.on
       }
       if (s.fix) {
-        f.now.add(a)
-        f.target.add(s.old)
-        count++
+        f.now.addScaledVector(a, s.n)
+        f.target.addScaledVector(s.old, s.n)
+        count += s.n
       }
     }
+    if (initial) f.top = top + 0.3 // 同一格裡腳最多再挪幾公分，地面多留三十公分
     if (count) {
       f.now.divideScalar(count)
       f.target.divideScalar(count)
@@ -229,9 +255,12 @@ export function pawLock(T, m, skin, view) {
     const keep = cat || bank ? 0 : 0.29
     floor = ground
     amount = skin.morphTargetInfluences?.[0] || 0
+    mix()
     limit = Math.min(cat ? 0.59 : 0.606, dt * (cat ? 35 : 36.3))
-    if (reset) drift.setScalar(0)
-    else if (bank) drift.multiplyScalar(Math.exp(-dt * 14)) // 踏上岸坡那一格不把幾公分的補償一次歸零
+    if (reset) {
+      drift.setScalar(0)
+      for (const f of feet) f.top = Infinity
+    } else if (bank) drift.multiplyScalar(Math.exp(-dt * 14)) // 踏上岸坡那一格不把幾公分的補償一次歸零
     g.updateMatrixWorld(true)
     // 夜鉤猞硬直的原片整隻往上彈兩次，四腳離地十五公分又沒有往後退，看起來懸在半空：把身體放低到最近的腳踩著
     if (reset) sink = 0
@@ -336,13 +365,13 @@ export function pawLock(T, m, skin, view) {
         for (let k = 0; k < f.points.length; k++) {
           const s = f.points[k]
           if (s.ref) {
-            f.raw.add(s.old).sub(s.at)
-            f.saved++
+            f.raw.addScaledVector(s.old, s.n).addScaledVector(s.at, -s.n)
+            f.saved += s.n
           }
           if (s.on && s.was) {
-            f.now.add(s.at)
-            f.target.add(s.old)
-            f.n++
+            f.now.addScaledVector(s.at, s.n)
+            f.target.addScaledVector(s.old, s.n)
+            f.n += s.n
           }
         }
         if (f.n) {
