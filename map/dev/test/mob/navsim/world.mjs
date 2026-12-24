@@ -77,7 +77,7 @@ export function build(factory, map, { town = true, steps, real } = {}) {
       sp, X, Y, hx: X, hy: Y, y: G.gridH(X, Y), rad: 18, head, v: S.v, r: S.r, st: 'idle', t: 2, spec: { len: S.len, clips: [] }, o: true, acts: {}, uT: 1, px: X, py: Y, va: 0, v1: 0,
       rig: S.rig ? { on: true, actions: {} } : null, cover: S.cover || (sp === 'marsh' && factory.marshCover), mix: { update() {} }, g: { visible: true, position: new V(), rotation: {} }, bfOk: false, ...body,
     }
-    m.cb = { ...C, st: 'chase', agg: true, t: 0, hp: 1e9, max: 1e9, cd: 0.5, mcd: {}, immune: 0, vx: 0, vy: 0, rcP: 0, rcV: 0, tel: {}, mats: [], em0: [], snap: {}, capW: cap.W, capF: cap.F - cap.W, capB: cap.B, capT: 1e9, route: null, jam: 0, aimKey: null }
+    m.cb = { ...C, st: 'chase', agg: true, t: 0, hp: 1e9, max: 1e9, cd: 0.5, mcd: {}, immune: 0, vx: 0, vy: 0, rcP: 0, rcV: 0, tel: {}, mats: [], em0: [], rim: { set() { return this }, multiplyScalar() {} }, snap: {}, capW: cap.W, capF: cap.F - cap.W, capB: cap.B, capT: 1e9, route: null, jam: 0, aimKey: null }
     // 沼背獸上場時換成自己的招式（甩尾、後蹬都要人在背後），命中也走自己的判定
     if (sp === 'marsh') {
       m.cb.moves = marshMoves(C.moves)

@@ -43,7 +43,7 @@ function world(list) {
   const G = new Function('__env', 'with(__env){return (function(){' + code.replace(/^const mapBlocked=.*$/m, 'const mapBlocked=null') + '})()}')(scope)
   for (const [sp, X, Y, more] of list) {
     const C = G.MOBCB[sp], m = { sp, X, Y, hx: X, hy: Y, y: 0, rad: 8, head: 0, v: 1.2, r: 0.6, st: 'idle', t: 1, spec: { len: 1.8, clips: [] }, o: true, acts: {}, g: { visible: true, position: { x: 0, y: 0, z: 0 } } }
-    m.cb = { ...C, st: 'roam', t: 0, max: C.hp, cd: 0.5, mcd: {}, immune: 0, vx: 0, vy: 0, rcP: 0, rcV: 0, tel: {}, mats: [], em0: [], neck: null, capW: 0.4, capF: 1.1, capB: 0.8, capT: 1e9, ...more }
+    m.cb = { ...C, st: 'roam', t: 0, max: C.hp, cd: 0.5, mcd: {}, immune: 0, vx: 0, vy: 0, rcP: 0, rcV: 0, tel: {}, mats: [], em0: [], rim: { set() { return this }, multiplyScalar() {} }, neck: null, capW: 0.4, capF: 1.1, capB: 0.8, capT: 1e9, ...more }
     for (const k in C.moves) m.cb.tel[k] = { visible: false, material: { uniforms: { uF: {}, uA: {} } }, position: { copy: none }, rotation: {}, userData: {} }
     MOBS.push(m)
   }

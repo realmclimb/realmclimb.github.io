@@ -192,11 +192,12 @@ test('09 泥草只在後蹬命中格從左右後掌各噴一次，兩側向外�
   api.dispose()
   assert.equal(ctx.scene.children.length,0)
 })
-test('其他野獸受擊仍是整隻閃一下，不裝亮邊',()=>{
+test('其他野獸受擊也只亮輪廓：身上只帶一點暖色、看得出毛色，閃完兩者都收乾淨',()=>{
   const src=readFileSync(new URL('../../combat/combat.js',import.meta.url),'utf8')
   const code=src.slice(src.indexOf('const FTONE='),src.indexOf('// ---------- 野獸碰撞'))
-  const mat=new T.MeshStandardMaterial({emissive:0x211111}),base=mat.emissive.clone(),cb={flash:.75,mats:[mat],em0:[base],ftone:2}
+  const mat=new T.MeshStandardMaterial({emissive:0x211111}),base=mat.emissive.clone(),cb={flash:.75,mats:[mat],em0:[base],ftone:2,rim:new T.Vector3()}
   const flash=Function('THREE',code+';return mobFlash')(T)
-  flash({cb},0);assert.ok(mat.emissive.r>base.r&&!cb.rim)
-  flash({cb},1);assert.ok(base.equals(mat.emissive))
+  flash({cb},0);const up=mat.emissive.r-base.r
+  assert.ok(up>0&&up<.1,'身體不再整隻刷白');assert.ok(cb.rim.x>up*5,'亮的是輪廓')
+  flash({cb},1);assert.ok(base.equals(mat.emissive));assert.equal(cb.rim.length(),0)
 })
