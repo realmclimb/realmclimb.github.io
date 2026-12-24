@@ -5,7 +5,7 @@ export function jump(w) { const P = w.P; if (P.onG && !P.swim) { P.vy = w.JV0; P
 // 一格：朝 (ux,uy) 以每秒 v 公尺移動；roll＝翻滾、突進（tryMoveSwept）
 export function tick(w, ux, uy, v, dt = DT, roll = false) {
   const P = w.P; if (v) { if (roll) w.tryMoveSwept(P.X + ux * v * dt, P.Y + uy * v * dt); else w.walkSlide(ux * v * dt, uy * v * dt, dt) } else w.jam.t = w.jam.glide = 0
-  const g = w.landingFloor(P.X, P.Y, P.y, w.heroFloor(P.X, P.Y, P.y + .05)), ws = w.waterAt(P.X, P.Y), dep = ws - g
+  const g = w.landingFloor(P.X, P.Y, P.y, w.heroFloor(P.X, P.Y, P.y + .05)), ws = w.heroWater(P.X, P.Y, P.y), dep = ws - g
   if (!P.swim && dep > 1.108) P.swim = true; else if (P.swim && dep < 1.028) P.swim = false
   if (P.swim) { w.FREE.hold = null; P.y = Math.max(g, P.y + (ws - 1.078 - P.y) * Math.min(1, dt * 6)); P.vy = 0; P.onG = true } else w.heroFall(dt, g)
   w.heroFree(dt)

@@ -54,8 +54,8 @@ function ringWalk(w, near, start, hit) {
     }
   }
 }
-// 身體到得了的高度：頭會先撞到板底的、沉在最低潮水面 1.2 公尺以下的都到不了
-const ebb = new Map(), low = (w, x, y) => { const k = Math.round(x * 2) * 5000 + Math.round(y * 2); let v = ebb.get(k); if (v === undefined) { const t = w.tide; w.setTide('low', true); v = w.waterAt(x, y) - 1.2; w.setTide(t, true); ebb.set(k, v) } return v }
+// 身體到得了的高度：頭會先撞到板底的、沉在最低潮海面 1.2 公尺以下的都到不了（崖頂的河不算，河床照放）
+const ebb = new Map(), low = (w, x, y) => { const k = Math.round(x * 2) * 5000 + Math.round(y * 2); let v = ebb.get(k); if (v === undefined) { const t = w.tide; w.setTide('low', true); v = w.waterAt(x, y) - 1.2; if (v > 5) v = -1e9; w.setTide(t, true); ebb.set(k, v) } return v }
 export const fits = (w, x, y, h) => h >= low(w, x, y) && h + w.CLEAR <= w.deckCeiling(x, y, h)
 // 整個空間淹一遍：從走得到的位置出發，十公分一格、腳高每二十公分一層。身體碰不到模型就往旁邊、往下淹（墜落），站得住的地方再往上一公尺（起跳）。
 // 淹到的邊界上，身體陷進模型卻沒被擋的都放點；裡面進不去，不必管。走法、速度、方向都不影響結果
