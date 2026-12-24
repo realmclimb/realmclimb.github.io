@@ -1,7 +1,7 @@
 import {readFileSync} from 'node:fs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {wallPlan,valleyPlan,contour,cliffFoot} from '../../render/cliff.mjs'
+import {wallPlan,valleyPlan,talusPlan,contour,cliffFoot} from '../../render/cliff.mjs'
 
 const file=(s,b=false)=>readFileSync(new URL('../../../'+s,import.meta.url),b?undefined:'utf8')
 const read=(s,b)=>file('m/'+s,b)
@@ -10,7 +10,9 @@ await decoder.ready
 
 function mesh(name){
  const d=JSON.parse(read(name+'.json')),raw=read(name+'.bin',true)
- const a=d.bufferViews.map(v=>{const e=v.extensions.EXT_meshopt_compression,b=new Uint8Array(e.byteStride*e.count)
+ const a=d.bufferViews.map(v=>{
+ if(!v.extensions)return Uint8Array.from(raw.subarray(v.byteOffset,v.byteOffset+v.byteLength)).buffer
+ const e=v.extensions.EXT_meshopt_compression,b=new Uint8Array(e.byteStride*e.count)
  decoder.decodeGltfBuffer(b,e.count,e.byteStride,raw.subarray(e.byteOffset,e.byteOffset+e.byteLength),e.mode,e.filter);return b.buffer})
  const P=new Int16Array(a[0]),F=new Uint16Array(a[3]),uv=new Uint16Array(a[2]),{min,max,count}=d.accessors[0]
  const v=Array.from({length:count},(_,i)=>min.map((x,j)=>(P[i*4+j]-x)/(max[j]-x)-.5))
@@ -105,6 +107,7 @@ function pillar(x,y,m){
 }
 const models=['CW1','CW1f','L6P','L6Pf'].map(mesh),edges=models.map(rim)
 const all=[...cw,...va,...pillars.map(([x,y])=>pillar(x,y,models[2]))]
+const rocks=talusPlan(),rockModels=[1,2,3].map(i=>[mesh('RK'+i),mesh('RK'+i+'f')])
 const rows=[]
 for(const [i,s] of all.entries()){
   const group=i<cw.length?'W':i<cw.length+va.length?'V':'P'
@@ -130,9 +133,10 @@ for(let i=1;i<trail.length;i++){
 }
 function crossings(body=false){
   let hits=0,ids=new Set()
-  for(const {s,i,lod,group} of rows){
+  const checks=body?rows.concat(rocks.flatMap((s,i)=>[0,1].map(lod=>({s,i:'RK'+i,lod,group:'V'})))):rows
+  for(const {s,i,lod,group} of checks){
     if(group!=='V'||(body&&s.row<10))continue
-    const pts=walk.filter(([x,y,z])=>Math.abs(x-s.x)<21&&Math.abs(y-s.y)<21&&z<s.z+(body?s.h:0)&&z+3>s.z+s.foot[0]*s.h*cos(s.lean)+s.foot[1]*s.depth*sin(s.lean))
+    const pts=walk.filter(([x,y,z])=>Math.abs(x-s.x)<21&&Math.abs(y-s.y)<21&&z<s.z+(body?s.h:0)&&(s.rk||z+3>s.z+s.foot[0]*s.h*cos(s.lean)+s.foot[1]*s.depth*sin(s.lean)))
     if(!pts.length)continue
     const cells=new Map()
     for(const pt of pts){
@@ -140,7 +144,7 @@ function crossings(body=false){
       if(!cells.has(key))cells.set(key,[])
       cells.get(key).push(pt)
     }
-    const {F,v}=models[lod],P=v.map(p=>project(s,p,true))
+    const {F,v}=s.rk?rockModels[s.rk-1][lod]:models[lod],P=v.map(p=>project(s,p,true))
     for(let t=0;t<F.length;t+=3){
       const a=F[t],b=F[t+1],c=F[t+2]
       if(!body&&min(v[a][1],v[b][1],v[c][1])>=-.32)continue
@@ -187,7 +191,7 @@ function csv(rows){
 
 // 從指定眼位向北投射。用透視除法後的倒數深度，判斷岩面是否真的擋在地形前。
 // 每個 2.5 m 格的兩個三角形各分成 64² 個等面積小三角形，取重心，按斜面積加權。
-function exposed({v,F}){
+function exposed(model,lod){
   const eye=world.gridH(850,985)+1.65
   const screen=([x,y,z])=>[(x-850)/(y-985),(z-eye)/(y-985),1/(y-985)]
   const bins=new Map(),key=(x,y)=>x*1024+y
@@ -210,7 +214,8 @@ function exposed({v,F}){
       }
     }
   }
-  for(const s of va){
+  for(const s of [...va,...rocks]){
+    const {v,F}=s.rk?rockModels[s.rk-1][lod]:model
     if(s.y+17<987.5||s.y-17>1010||Math.abs(s.x-850)>42)continue
     const p=v.map(pt=>screen(project(s,pt,true)))
     for(let i=0;i<F.length;i+=3){
@@ -240,4 +245,11 @@ test('界門谷 (850,985) 向北，近遠兩級未被岩壁遮住的陡坡各低
   const areas=models.slice(0,2).map(exposed)
   console.log('谷口陡坡未遮面積（平方公尺）',areas)
   for(const area of areas)assert.ok(area<.05,area+' m²')
+})
+
+test('谷口不再縮小岩牆當散石，近模全數送繪時相對原 376 塊增加不超過八萬面',()=>{
+  assert.equal(va.filter(s=>s.row===10).length,6)
+  assert.ok(va.every(s=>s.row<=10))
+  const delta=(va.length-376)*models[0].F.length/3+rocks.reduce((sum,s)=>sum+rockModels[s.rk-1][0].F.length/3,0)
+  assert.ok(delta<=80000,delta+' 面')
 })

@@ -492,6 +492,77 @@ export function macro(x,y,z){
   const n=Math.sin(x*.093+z*.05+1.3)*.5+Math.sin(x*.041-z*.11+y*.03)*.35+Math.sin(x*.21+z*.17)*.15
   return (1+.17*n)*(.84+.16*Math.min(1,Math.max(0,(z-3)/16)))
 }
+// 谷底低處沿斜格半埋鑿面散石。前三組補山徑邊，後兩組收左右轉角。
+// 欄位為 RK 編號、地圖 X/Y、中心高、朝向、寬高深與仰角。尺寸為公尺。
+export function talusPlan(){
+  return [
+    [2, 849.312, 992.883, 9.145, -2.46, 1.514, 1.137, 1.274, 0.592],
+    [1, 849.241, 993.123, 9.202, 2.698, 1.279, 1.323, 1.636, 0.383],
+    [1, 849.187, 992.562, 8.736, 0.302, 2.166, 1.392, 1.144, 0.008],
+    [1, 852.067, 995.246, 9.239, 0.733, 1.282, 1.333, 0.836, 0.442],
+    [2, 851.81, 995.432, 9.727, 1.67, 1.259, 0.742, 1.166, -0.446],
+    [3, 852.474, 994.954, 8.873, -2.59, 1.612, 1.103, 1.019, 0.463],
+    [1, 854.589, 997.59, 9.22, 3.033, 1.489, 1.4, 1.256, -0.212],
+    [1, 858.963, 1000.715, 8.61, 0.481, 2.569, 2.051, 2.435, 0.606],
+    [1, 857.287, 999.11, 8.73, -1.445, 2.365, 1.469, 1.819, 0.444],
+    [2, 860.887, 1002.515, 9.0, 1.1, 2.192, 2.354, 1.671, 0.581],
+    [3, 858.799, 1000.552, 8.836, 2.413, 3.146, 2.128, 1.583, -0.512],
+    [3,862.52,988.23,9.84,.67,3.7,2.85,2.57,.46],
+    [1,861.13,989.26,9.67,-.9,2.64,2.42,3.15,.32],
+    [2,859.76,989.45,9.42,1.23,2.25,1.74,1.96,-.63],
+    [1,863.56,987.4,9.81,2.79,1.92,2.31,2.02,-.6]
+  ].map(([rk,x,y,z,a,w,h,depth,lean])=>({rk,x,y,z,a,w,h,depth,lean}))
+}
+
+// 與 rockModels 共用 RK 資源。近遠各三批，每塊同時只畫一級。
+async function talus(T,scene,camera,load,wall){
+  const slots=talusPlan()
+  for(const s of slots){
+    const center=new T.Vector3(s.x-600,s.z,550-s.y)
+    s.bounds=new T.Sphere(center,.5*Math.hypot(s.w,s.h,s.depth))
+    s.matrix=new T.Matrix4().compose(center,new T.Quaternion().setFromEuler(new T.Euler(-s.lean,s.a,0,'YXZ')),new T.Vector3(s.w,s.h,s.depth))
+  }
+  const groups=await Promise.all([1,2,3].map(async rk=>{
+    const pair=await Promise.all(['','f'].map(suffix=>load('RK'+rk+suffix)))
+    const src=pair[0].m
+    const mat=new T.MeshPhongMaterial({map:src.map,normalMap:src.normalMap,specular:0,shininess:0,color:0xc5a694})
+    const items=slots.filter(s=>s.rk===rk)
+    return pair.map(({g})=>{
+      g.computeBoundingBox()
+      const size=g.boundingBox.getSize(new T.Vector3())
+      g.center().scale(1/size.x,1/size.y,1/size.z)
+      const m=new T.InstancedMesh(g,mat,items.length)
+      m.frustumCulled=false
+      m.receiveShadow=true
+      m.visible=false
+      m.name='谷口散石 RK'+rk
+      return m
+    })
+  }))
+  const batches=groups.flat(),fr=new T.Frustum(),vp=new T.Matrix4()
+  for(const m of batches)scene.add(m)
+  scene.userData.pre.push((r,sc,c)=>{
+    if(c!==camera)return
+    fr.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
+    for(const m of batches)m.count=0
+    const mv=scene.userData.mirrorView
+    for(const s of slots){
+      const d=c.position.distanceTo(s.bounds.center)
+      if(d>=180||!fr.intersectsSphere(s.bounds)&&!(mv?.on&&mv.fr.intersectsSphere(s.bounds)))continue
+      const m=groups[s.rk-1][d<62?0:1]
+      m.setMatrixAt(m.count++,s.matrix)
+    }
+    for(const m of batches){
+      m.visible=m.count>0
+      if(!m.visible)continue
+      m.instanceMatrix.needsUpdate=true
+      wall.stats.calls++
+      wall.stats.triangles+=m.count*m.geometry.index.count/3
+    }
+  })
+  return {slots,batches}
+}
+
 export async function buildValley(T,scene,camera,world,load){
   const models=await Promise.all(['CW1','CW1f'].map(load)),slots=valleyPlan(world),q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ')
   for(const s of slots){
@@ -502,5 +573,7 @@ export async function buildValley(T,scene,camera,world,load){
     s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
     s.color=new T.Color(.60+s.tint*.07,.53+s.tint*.04,.49-s.tint*.03)
   }
-  return {slots,...draw(T,scene,camera,slots,models,null,world)}
+  const wall=draw(T,scene,camera,slots,models,null,world)
+  const rocks=await talus(T,scene,camera,load,wall).catch(e=>console.warn('谷口散石未載入',e.message))
+  return {slots,...wall,rocks}
 }
