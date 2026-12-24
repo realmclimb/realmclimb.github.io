@@ -251,10 +251,13 @@ export function holding(T, clip, arms, chest, gear, bones = {}) {
     return d < r && d > 1e-5 ? p.copy(W).addScaledVector(B, r / d) : p
   }
   // 右手勾弦、箭、弦
+  // 回待機架勢：手臂先從肩後放下來（跟著換動作的進度 k），才伸手去勾弦；不然手臂還舉著就被拉到弦上，肘會甩、皮會擰
+  const LATE = 1.1; let on_ = false
   function archery(key, row, dt, k) {
     const show = within(clip.show, key, row), nock = show && within(clip.nock, key, row)
     let moved = false
-    tug = !nock ? 0 : fresh ? 1 : Math.min(1, tug + (dt / DRAG) * (/Idle$|Block$|Hit_|Dodge/.test(key) ? (tug < MEET ? 0.7 : 0.4) : 1)) // 收招回架勢不趕：伸手、拉弦都慢一點，手不會兩三格就彈回去
+    tug = !nock ? 0 : fresh ? 1 : Math.min(1, tug + (dt / DRAG) * (/Idle$|Block$|Hit_|Dodge/.test(key) ? (tug < MEET ? 0.7 : 0.4) : 1), /Idle$/.test(key) && !on_ ? Math.max(tug, LATE * k * k) : 1) // 收招回架勢不趕：伸手、拉弦都慢一點，手不會兩三格就彈回去
+    on_ = tug >= MEET
     const coming = fetch
     fetch = nock && (tug < 1 || (fetch && k < 1))
     if (fetch) { // 往後拉的進度不超過換動作的進度：手還在身側時，箭不會從腰邊橫過

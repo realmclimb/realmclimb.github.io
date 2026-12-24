@@ -390,7 +390,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
           if (id === 'pivot' && !homing && !bridge && calm(old)) fade = 0.16
           if (!rush && !bridge && !homing) way = survey(key, u + (id === 'pivot' ? 0.1 : calm(id) ? 0 : (((action?.timeScale ?? 1) * fade) / span)), fade)
         }
-        else if (touch && swing(old || '') && calm(id)) fade = 0.26 // 收招回架勢、起步：手從箭袋或揮到底的位置回來，不急
+        else if (touch && swing(old || '') && calm(id)) fade = clip.show ? 0.45 : 0.26 // 收招回架勢、起步：手從箭袋或揮到底的位置回來，不急（弓要從肩後繞回弦上，再慢一點）
         else if (touch && (/Dodge/.test(old) || (clip.gear[0] !== 'sword' && /JUMP_LAND/.test(old))) && calm(id)) fade = 0.5 // 翻滾起身腿還彎著，武器晚一點放下
         else if (/Block$/.test(old) && calm(id)) fade = 0.26      // 放下格擋是收勢，不急
         // 雙刀：起手到命中有餘裕的招式多給一點時間，手才不會在兩三格內翻過去。三連擊不變

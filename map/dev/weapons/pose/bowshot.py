@@ -31,31 +31,39 @@ def main():
         sides.append(Side(sex, k, bones[sex + ('L' if k > 0 else '')], {b: R.from_quat(bones['rest_' + sex + h][b]) for b in PARTS[1:]}, dict(range=g, elbow=nat['elbow'], list=nat['list'] + [x for c in BO for x in B[c]['L' if k > 0 else 'R']])))
     q4 = lambda r, o: R.from_quat(np.array(r, float)[o:o + 16].reshape(4, 4)); old = rows[:, :32] / 16000.; ready = t['ranges']['up:Sword_Idle'][0]; idle = raw[ready * 55:ready * 55 + 32] / 16000.
     def track(o, ks): kr = [x for x, _ in ks]; return [Slerp(kr, R.concatenate([q4(p, o)[j] for _, p in ks]))(np.arange(N)) for j in range(4)]
-    base = [track(0, [(0, old[0]), (hit - 4, AIM), (hit + 5, AIM), (n, idle)]), track(16, [(0, old[0]), (hit - 4, AIM), (hit, AIM), (hit + 5, REACH[22]), (hit + 9, REACH[76]), (21, REACH[72]), (n, REACH[80])])]
+    still = key.endswith('Sword_Idle'); gi = min(21, n)
+    base = None if still else [track(0, [(0, idle), (hit - 4, AIM), (hit + 5, AIM), (n, idle)]), track(16, [(0, old[0]), (hit - 4, AIM), (hit, AIM), (hit + 5, REACH[22]), (hit + 9, REACH[76]), (21, REACH[72]), (n, REACH[80])])]
+    # 待機：搭著箭的低姿準備，底是取箭放箭_1 的第 2.7～3.6 秒；整段同一個姿勢，呼吸由身體帶
+    if still: gf = int(O('pose', 180)); base = [track(o, [(0, REACH[gf]), (n, REACH[gf])]) for o in (0, 16)]
     G = t['grip'][0]; Gq, Gp = R.from_quat(G[3:]), np.array(G[:3]); r = np.arange(N); ease = lambda x: np.clip(x, 0, 1) ** 2 * (3 - 2 * np.clip(x, 0, 1)); up = ease(r / (hit - 3.)); down = ease((r - hit - 4) / (n - hit - 4.)); fwd = np.array([0, 0, 1.])
     S0 = [s.fk(np.array(old)[:, o:o + 16].reshape(-1, 4, 4)) for s, o in zip(sides, (0, 16))]; bow0 = CR * S0[0][4] * Gq; z0 = bow0.apply(fwd); bi = CR[-1] * sides[0].fk(idle[None, :16].reshape(1, 4, 4))[4] * Gq
     aim = nz(z0[:1] * (1 - up)[:, None] + fwd * up[:, None]); aim = nz(aim * (1 - down)[:, None] + bi.apply(fwd) * down[:, None]); cant = np.radians(-30 - 25 * (1 - up) - 25 * down); uw = np.stack((np.sin(cant), np.cos(cant), 0 * cant), 1)
-    draw = .28 + (.47 - .28) * ease(r / (hit - 2.)); nock = r <= hit - 1; grab = rows[21, 48:55] / 16000.; H21 = S0[1][4][21]; P21 = S0[1][3][21] + H21.apply(HOOK); bz = rows[21, 41:48] / 16000.; bax = R.from_quat(bz[3:]).apply(Y); bax = bax * np.sign(bax[1]) if abs(bax[1]) > .2 else bax
+    draw = .28 + (0 if still else 1) * (.47 - .28) * ease(r / (hit - 2.)); nock = r <= (n if still else hit - 1); grab = rows[gi, 48:55] / 16000.; H21 = S0[1][4][gi]; P21 = S0[1][3][gi] + H21.apply(HOOK); bz = rows[gi, 41:48] / 16000.; bax = R.from_quat(bz[3:]).apply(Y); bax = bax * np.sign(bax[1]) if abs(bax[1]) > .2 else bax
     # 取箭：握住的那一列手要在箭上（位置照原本），之後沿箭袋軸往上抽
-    pull = np.clip((r - 21) / 3., 0, 1); HP = P21 + bax * (.16 * pull)[:, None]; wG = np.where(r >= 21, 1., np.clip((r - 18) / 4., 0, .5)); headm = np.linalg.inv(C) @ mats('Head'); hc = [(headm @ np.array([0, y, .01, 1]))[:, :3] for y in (.13, .3)]; bag = (bz[:3] - .28 * bax, .56 * bax)
+    pull = np.clip((r - 21) / 3., 0, 1); HP = P21 + bax * (.16 * pull)[:, None]; wG = np.where(r >= 21, 1., np.clip((r - 18) / 4., 0, .5)); headm = np.linalg.inv(C) @ mats('Head'); hc = [(headm @ np.array([0, y, .01, 1]))[:, :3] for y in (.13, .3)]; legs = [[(np.linalg.inv(C) @ mats(y))[:, :3, 3] for y in z] for z in (('LeftUpLeg', 'LeftLeg'), ('RightUpLeg', 'RightLeg'), ('LeftLeg', 'LeftFoot'))]; bag = (bz[:3] - .28 * bax, .56 * bax)
+    if still: aim = np.repeat(nz(np.array([[0, float(O('dip', -.35)), 1.]])), N, 0); wG = wG * 0; cant = np.full(N, np.radians(-50)); uw = np.stack((np.sin(cant), np.cos(cant), 0 * cant), 1)
     KN = np.unique(np.r_[0:n + 1:2, 1, hit - 1, 21, n]); K = len(KN); U = np.radians(12)
     def seg(p, a0, d, rad): s = np.clip(((p - a0) * d).sum(-1) / (d * d).sum(-1), 0, 1); return np.maximum(0, rad - np.linalg.norm(p - a0 - d * s[..., None], axis=-1))
-    def build(x): v = CubicSpline(KN, x.reshape(K, 24) * U, bc_type='natural')(r); return [[base[s][j] * R.from_rotvec(v[:, 12 * s + 3 * j:12 * s + 3 * j + 3]) for j in range(4)] for s in (0, 1)], v
+    if still: K = 1
+    def build(x): v = np.repeat(x.reshape(1, 24) * U, N, 0) if still else CubicSpline(KN, x.reshape(K, 24) * U, bc_type='natural')(r); return [[base[s][j] * R.from_rotvec(v[:, 12 * s + 3 * j:12 * s + 3 * j + 3]) for j in range(4)] for s in (0, 1)], v
     def meas(s, q):
         S = sides[s]; c, sh, E, W, H, A = S.fk(np.stack([x.as_quat() for x in q], 1)); th = H.apply([0, 0, 1.]); f = nz(W - E); b = ang(nz(E - sh), f); hd = q[3]; th = hd.apply([0, 0, 1.]); y2 = hd.apply(Y); dv = np.arcsin(np.clip(th[:, 1], -1, 1)); tt = nz(th - Y * th[:, 1:2]); ny = Y * np.cos(dv)[:, None] - tt * np.sin(dv)[:, None]; palm = -S.k * np.cross(th, ny); bend = np.arctan2(dot(y2, palm), dot(y2, ny))
         return dict(S=sh, E=E, W=W, H=H, b=b, d=D(dv), e=D(bend), tot=D(np.arccos(np.clip(y2[:, 1], -1, 1))), tw=twist(S.rest['Arm'], q[1], S.k), sh=D((S.rest['Arm'].inv() * q[1]).magnitude()), fw=wrap(twist(S.rest['ForeArm'], q[2], S.k) + twist(S.rest['Hand'], q[3], S.k)))
     HX = [np.array(h) for h in ((sides[0].h[1]), (sides[1].h[1]))]
     def res(x, say=False):
-        Q, v = build(x); m = [meas(s, Q[s]) for s in (0, 1)]; L, Rr = m; bw = CR * L['H'] * Gq; bo = L['W'] + L['H'].apply(Gp); A = bw.apply(fwd); Ac = CR.inv().apply(A); Yc, Xc = (L['H'] * Gq).apply(Y), (L['H'] * Gq).apply([1., 0, 0]); hk = Rr['W'] + Rr['H'].apply(HOOK); tail = bo + Xc * SIDE_X + Yc * LIFT - Ac * draw[:, None]; o = [.35 * v.ravel() / U / 3, .5 * np.diff(v, 2, axis=0).ravel() / U]
-        wa = np.where(abs(r - hit + .5) <= 1.6, 60, np.where(r <= hit + 3, 22, 5)); o += [((A - aim) * wa[:, None]).ravel(), (over(dot(bw.apply(Y), nz(uw - A * dot(uw, A)[:, None])), .94, 1) * 6), ((hk - tail) * np.where(nock, 260, 0)[:, None]).ravel(), ((hk - HP) * (150 * wG)[:, None]).ravel(), .8 * (1 - dot(Rr['H'].apply(Y), Ac)) * nock]
+        Q, v = build(x); m = [meas(s, Q[s]) for s in (0, 1)]; L, Rr = m; bw = CR * L['H'] * Gq; bo = L['W'] + L['H'].apply(Gp); A = bw.apply(fwd); Ac = CR.inv().apply(A); Yc, Xc = (L['H'] * Gq).apply(Y), (L['H'] * Gq).apply([1., 0, 0]); hk = Rr['W'] + Rr['H'].apply(HOOK); tail = bo + Xc * SIDE_X + Yc * LIFT - Ac * draw[:, None]; o = [.35 * v.ravel() / U / 3, .5 * np.diff(v, 2, axis=0).ravel() / U, 26 * np.diff(nz(bw.apply(Y)), 2, axis=0).ravel()]
+        wa = np.where(abs(r - hit + .5) <= 1.6, 60, np.where(r <= hit + 3, 22, 5)) if not still else np.full(N, 4.); o += [((A - aim) * wa[:, None]).ravel(), (over(dot(bw.apply(Y), nz(uw - A * dot(uw, A)[:, None])), .9, 1) * 4), ((hk - tail) * np.where(nock, 260, 0)[:, None]).ravel(), ((hk - HP) * (150 * wG)[:, None]).ravel(), .8 * (1 - dot(Rr['H'].apply(Y), Ac)) * nock]
         for s, y in enumerate(m):
-            g = sides[s].rng; o += [.12 * over(y['tw'], g['上臂扭']['low'] + 5, g['上臂扭']['high'] - 5), .12 * np.maximum(0, y['sh'] - g['肩轉']['high'] + 4), .08 * over(y['fw'], g['前腕扭']['low'] + 8, g['前腕扭']['high'] - 8), .25 * np.maximum(0, y['tot'] - (15 if s == 0 else 20)), .3 * over(y['b'], 4, 138), .1 * np.maximum(0, sides[s].off(y) - .85 * sides[s].lim)]
+            g = sides[s].rng; o += [.12 * over(y['tw'], g['上臂扭']['low'] + 5, g['上臂扭']['high'] - 5), .12 * np.maximum(0, y['sh'] - g['肩轉']['high'] + 4), .08 * over(y['fw'], g['前腕扭']['low'] + 8, g['前腕扭']['high'] - 8), .25 * np.maximum(0, y['tot'] - (15 if s == 0 else 20)), .3 * over(y['b'], 4, 138), .2 * np.maximum(0, sides[s].off(y) - .8 * sides[s].lim)]
             es = np.linalg.norm(np.diff(y['E'] - y['S'], axis=0), axis=1) / (np.linalg.norm(sides[s].L[2]) + np.linalg.norm(sides[s].L[3])); o += [40 * np.maximum(0, es - .12)]
             hg = Q[s][2].apply(Y); ax2 = HX[s] * 1.; o += [4 * dot(hg, nz(ax2 - Y * ax2[1]))]      # 前臂只能繞肘軸彎
         pts = [Rr['W'], Rr['W'] + Rr['H'].apply([0, .1, 0]), (Rr['W'] + Rr['E']) / 2, Rr['E']]; col = 0
         for p, rd in zip(pts, (.045, .05, .045, .05)): col = col + seg(p, hc[0], hc[1] - hc[0], .2 + rd) + (seg(p, bag[0], bag[1], .062 + rd) if rd != .05 or p is pts[3] else 0) + np.maximum(0, .15 - np.linalg.norm((p + [0, 0, .01]) * [1, 0, 1.1], axis=1)) * (p[:, 1] < .14)
         for h_ in (.24, .36, .47, .53): q_ = bo + Yc * h_ - Ac * (.66 * h_ * h_); col = col + seg(q_, hc[0], hc[1] - hc[0], .27)      # 上弓臂離頭髮
         for h_ in (.0, .05, .1): q_ = tail + Ac * h_; col = col + np.where(nock, np.maximum(0, .185 - np.linalg.norm((q_ + [0, 0, .01]) * [1, 0, 1.1], axis=1)) * (q_[:, 1] > -.12), 0) * .6      # 箭尾離披肩
+        for h_ in (.08, .2, .32, draw): col = col + nock * seg(tail + Ac * np.reshape(h_, (-1, 1)), L['E'], L['W'] - L['E'], .052)      # 箭離左前臂
+        for la, lb in legs:
+            for h_ in (-.24, -.36, -.47, -.53, .36, .5): col = col + seg(bo + Yc * h_ - Ac * (.66 * h_ * h_), la, lb - la, .135)      # 弓臂離大腿、小腿
         o += [120 * col]
         if say: return Q, m, A, D(np.arccos(np.clip(dot(A, aim), -1, 1))), np.linalg.norm(hk - tail, axis=1) * 100, np.linalg.norm(hk - HP, axis=1) * 100, col, bo
         return np.concatenate([np.ravel(z) for z in o])
@@ -65,6 +73,7 @@ def main():
     if '--dry' in sys.argv: return
     for sd, o in ((0, 0), (1, 16)):
         q = np.stack([x.as_quat() for x in Q[sd]], 1); q *= np.where((q * old[:, o:o + 16].reshape(-1, 4, 4)).sum(-1, keepdims=True) < 0, -1, 1); rows[:, o:o + 16] = np.round(q.reshape(N, 16) * 16000)
+    if still: save(); return
     # 取箭那一列：箭從箭袋裡原位接手（之後固定在手上，照原本握法慢慢轉過去）
     H = R.concatenate([m[1]['H'][21]]); st = t['grip'][2]; p1 = H.inv().apply(np.array(st[:3]) - m[1]['W'][21]); q1 = H.inv() * R.from_quat(st[3:]); pe, qe = rows[n, 48:51] / 16000., R.from_quat(rows[n, 51:55] / 16000.)
     print(' 箭在手上：原位接手與原握法差', np.round((p1 - pe) * 100, 1).tolist(), 'cm', round(float(D((q1.inv() * qe).magnitude())[0]) if np.ndim((q1.inv() * qe).magnitude()) else float(D((q1.inv() * qe).magnitude()))), '度'); save()
