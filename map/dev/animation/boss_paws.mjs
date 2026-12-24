@@ -1,7 +1,63 @@
+// 掌墊頂點的蒙皮資料：每個影響四個一組 [x·w, y·w, z·w, w]，同一種首領共用一份，攤成連續陣列。
+// 原本每點是一串小物件，四隻同時在場時記憶體跳來跳去，比計算本身還花時間。
+const tables = new WeakMap()
+function table(T, skin, view, feet, links) {
+  if (tables.has(view)) return tables.get(view)
+  const { bones, boneInverses } = skin.skeleton,
+    { position, skinIndex, skinWeight } = view.attributes
+  const idx = skinIndex.array,
+    w = skinWeight.array,
+    morph = view.morphAttributes.position?.[0],
+    same = new Map(),
+    x = new T.Vector3(),
+    y = new T.Vector3()
+  const lists = feet.map(() => [[], []])
+  for (let i = 0; i < position.count; i++) {
+    let k = i * 4
+    for (let j = i * 4 + 1; j < i * 4 + 4; j++) if (w[j] > w[k]) k = j
+    const f = links.get(bones[idx[k]])
+    if (!f) continue
+    // 貼圖接縫把同一點拆成好幾個頂點：合成一點，記住份數，平均和三點門檻照原本的算
+    const key = [position, morph].map((a) => (a ? [a.getX(i), a.getY(i), a.getZ(i)] : '')) + '|' + idx.slice(i * 4, i * 4 + 4) + '|' + w.slice(i * 4, i * 4 + 4)
+    const twin = same.get(key)
+    if (twin) {
+      twin.n++
+      continue
+    }
+    const point = { n: 1, bone: [], base: [], shift: [] }
+    for (let j = i * 4; j < i * 4 + 4; j++)
+      if (w[j]) {
+        const inv = boneInverses[idx[j]]
+        x.fromBufferAttribute(position, i)
+        if (morph) y.fromBufferAttribute(morph, i).add(x).applyMatrix4(inv)
+        x.applyMatrix4(inv)
+        if (morph) y.sub(x)
+        else y.setScalar(0)
+        point.bone.push(idx[j])
+        point.base.push(x.x * w[j], x.y * w[j], x.z * w[j], w[j])
+        point.shift.push(y.x * w[j], y.y * w[j], y.z * w[j], 0)
+      }
+    same.set(key, point)
+    lists[feet.indexOf(f)][bones[idx[k]] === f.end.parent ? 1 : 0].push(point)
+  }
+  const flat = (l) => {
+    let k = 0
+    return {
+      count: l.length,
+      n: Uint16Array.from(l, (p) => p.n),
+      end: Uint32Array.from(l, (p) => (k += p.bone.length)),
+      bone: Uint16Array.from(l.flatMap((p) => p.bone)),
+      base: Float64Array.from(l.flatMap((p) => p.base)),
+      shift: morph ? Float64Array.from(l.flatMap((p) => p.shift)) : null,
+    }
+  }
+  const out = lists.map((l) => l.map(flat))
+  tables.set(view, out)
+  return out
+}
 // 只處理最後一層蒙皮。量相同掌墊頂點的世界位移，用肩肘及腕骨的轉動吸收滑步。
 export function pawLock(T, m, skin, view) {
-  const { bones, boneInverses } = skin.skeleton
-  const { position, skinIndex, skinWeight } = view.attributes
+  const { bones } = skin.skeleton
   const V = () => new T.Vector3(),
     Q = () => new T.Quaternion()
   const v = V(),
@@ -19,8 +75,6 @@ export function pawLock(T, m, skin, view) {
     if (!/Horselink[LR]$/.test(b.name)) continue
     const f = {
       root: b.parent.parent,
-      points: [],
-      edge: [],
       joints: [],
       now: V(),
       target: V(),
@@ -28,6 +82,7 @@ export function pawLock(T, m, skin, view) {
       ori: Q(),
       ankle: V(),
       raw: V(),
+      bottom: V(),
     }
     for (let k = b; k !== f.root.parent; k = k.parent)
       f.joints.push({ b: k, arm: V(), prev: Q(), weight: k === b ? 0.4 : 1 })
@@ -37,71 +92,52 @@ export function pawLock(T, m, skin, view) {
     links.set(b.parent, f)
     feet.push(f)
   }
-  const idx = skinIndex.array,
-    w = skinWeight.array,
-    morph = view.morphAttributes.position?.[0],
-    same = new Map()
-  for (let i = 0; i < position.count; i++) {
-    let k = i * 4
-    for (let j = i * 4 + 1; j < i * 4 + 4; j++) if (w[j] > w[k]) k = j
-    const f = links.get(bones[idx[k]])
-    if (!f) continue
-    // 貼圖接縫把同一點拆成好幾個頂點：合成一點，記住份數，平均和三點門檻照原本的算
-    const key = [position, morph].map((a) => (a ? [a.getX(i), a.getY(i), a.getZ(i)] : '')) + '|' + idx.slice(i * 4, i * 4 + 4) + '|' + w.slice(i * 4, i * 4 + 4)
-    const twin = same.get(key)
-    if (twin) {
-      twin.n++
-      continue
-    }
-    const parts = []
-    for (let j = i * 4; j < i * 4 + 4; j++)
-      if (w[j]) {
-        const inv = boneInverses[idx[j]],
-          x = V().fromBufferAttribute(position, i)
-        const y = morph ? V().fromBufferAttribute(morph, i).add(x).applyMatrix4(inv) : V()
-        x.applyMatrix4(inv)
-        if (morph) y.sub(x)
-        parts.push({ b: bones[idx[j]], x, y, w: w[j], px: x.x, py: x.y, pz: x.z })
-      }
-    const group = bones[idx[k]] === f.end.parent ? f.edge : f.points
-    const point = { parts, at: V(), old: V(), was: false, n: 1 }
-    same.set(key, point)
-    group.push(point)
-  }
-  const all = feet.flatMap((f) => [...f.points, ...f.edge].flatMap((s) => s.parts))
+  const own = (t) => ({
+    ...t,
+    p: t.shift ? new Float64Array(t.base) : t.base,
+    at: new Float64Array(3 * t.count),
+    old: new Float64Array(3 * t.count),
+    was: new Uint8Array(t.count),
+    on: new Uint8Array(t.count),
+    prior: new Uint8Array(t.count),
+    ref: new Uint8Array(t.count),
+    fix: new Uint8Array(t.count),
+  })
+  table(T, skin, view, feet, links).forEach(([a, b], i) => {
+    feet[i].points = own(a)
+    feet[i].edge = own(b)
+  })
+  const E = bones.map((b) => b.matrixWorld.elements),
+    point = V()
   let floor, amount, limit, mixed
   // 外形變化量整格不變，先混好
   function mix() {
     if (mixed === amount) return
     mixed = amount
-    for (const r of all) {
-      r.px = r.x.x + r.y.x * amount
-      r.py = r.x.y + r.y.y * amount
-      r.pz = r.x.z + r.y.z * amount
-    }
+    for (const f of feet)
+      for (const { p, base, shift } of [f.points, f.edge]) if (shift) for (let i = 0; i < p.length; i++) p[i] = base[i] + shift[i] * amount
   }
   // top：這隻腳附近地面的上界；高過它又不可能更低的點不查地面，回傳 Infinity
-  function project(s, top, low) {
+  function project(s, i, top, low) {
     // 一格要算上萬次，直接寫開，不經過向量物件
-    const a = s.at,
-      l = s.parts
+    const { bone, p, at, end } = s
     let X = 0,
       Y = 0,
       Z = 0
-    for (let j = 0; j < l.length; j++) {
-      const r = l[j],
-        e = r.b.matrixWorld.elements,
-        k = r.w,
-        x = r.px,
-        y = r.py,
-        z = r.pz
-      X += k * (e[0] * x + e[4] * y + e[8] * z + e[12])
-      Y += k * (e[1] * x + e[5] * y + e[9] * z + e[13])
-      Z += k * (e[2] * x + e[6] * y + e[10] * z + e[14])
+    for (let j = i ? end[i - 1] : 0; j < end[i]; j++) {
+      const e = E[bone[j]],
+        k = 4 * j,
+        x = p[k],
+        y = p[k + 1],
+        z = p[k + 2],
+        w = p[k + 3]
+      X += e[0] * x + e[4] * y + e[8] * z + e[12] * w
+      Y += e[1] * x + e[5] * y + e[9] * z + e[13] * w
+      Z += e[2] * x + e[6] * y + e[10] * z + e[14] * w
     }
-    a.x = X
-    a.y = Y
-    a.z = Z
+    at[3 * i] = X
+    at[3 * i + 1] = Y
+    at[3 * i + 2] = Z
     if (Y - top > low) return Infinity
     return Y - floor(X, Z)
   }
@@ -109,13 +145,13 @@ export function pawLock(T, m, skin, view) {
   function release(f) {
     const height = Math.min(f.height, 0.032)
     for (let pass = 0; pass < 16; pass++) {
-      let low = f.low,
-        point = f.bottom
-      for (const sample of f.edge) {
-        const y = project(sample)
+      let low = f.low
+      point.copy(f.bottom)
+      for (let i = 0; i < f.edge.count; i++) {
+        const y = project(f.edge, i)
         if (y < low) {
           low = y
-          point = sample.at
+          point.fromArray(f.edge.at, 3 * i)
         }
       }
       if (low >= height - 0.0003) break
@@ -139,16 +175,15 @@ export function pawLock(T, m, skin, view) {
     const b = f.root,
       j = f.joints[2]
     for (let pass = 0; pass < 5; pass++) {
-      let low = 0,
-        point
-      for (const sample of f.edge) {
-        const y = project(sample)
+      let low = 0
+      for (let i = 0; i < f.edge.count; i++) {
+        const y = project(f.edge, i)
         if (y < low) {
-          point = sample.at
+          point.fromArray(f.edge.at, 3 * i)
           low = y
         }
       }
-      if (!point) break
+      if (!low) break
       force.setFromMatrixPosition(b.matrixWorld)
       v.subVectors(f.now, force).normalize()
       cross.subVectors(point, force)
@@ -167,28 +202,46 @@ export function pawLock(T, m, skin, view) {
   function read(f, initial, bank) {
     f.now.setScalar(0)
     f.target.setScalar(0)
+    const s = f.points,
+      { at, old, was, on, prior, ref, fix } = s
     let count = 0,
       low = Infinity,
-      top = initial ? -Infinity : f.top
-    for (let i = 0; i < f.points.length; i++) {
-      const s = f.points[i],
-        a = s.at
-      const y = initial ? project(s) : project(s, f.top, Math.max(low, 0.0252))
-      if (initial) top = Math.max(top, a.y - y)
-      if (y < low) f.bottom = a
-      low = Math.min(low, y)
-      s.on = Math.abs(y) < 0.0252
-      if (initial) {
-        s.fix = (s.was || (!bank && s.prior)) && s.on
-        s.ref = s.prior && s.on
-        s.prior = s.on
+      best = 0,
+      top = initial ? -Infinity : f.top,
+      nx = 0,
+      ny = 0,
+      nz = 0,
+      ox = 0,
+      oy = 0,
+      oz = 0
+    for (let i = 0; i < s.count; i++) {
+      const y = initial ? project(s, i) : project(s, i, f.top, Math.max(low, 0.0252))
+      if (initial) top = Math.max(top, at[3 * i + 1] - y)
+      if (y < low) {
+        best = i
+        low = y
       }
-      if (s.fix) {
-        f.now.addScaledVector(a, s.n)
-        f.target.addScaledVector(s.old, s.n)
-        count += s.n
+      on[i] = Math.abs(y) < 0.0252 ? 1 : 0
+      if (initial) {
+        fix[i] = (was[i] || (!bank && prior[i])) && on[i] ? 1 : 0
+        ref[i] = prior[i] && on[i]
+        prior[i] = on[i]
+      }
+      if (fix[i]) {
+        const n = s.n[i],
+          k = 3 * i
+        nx += at[k] * n
+        ny += at[k + 1] * n
+        nz += at[k + 2] * n
+        ox += old[k] * n
+        oy += old[k + 1] * n
+        oz += old[k + 2] * n
+        count += n
       }
     }
+    f.now.set(nx, ny, nz)
+    f.target.set(ox, oy, oz)
+    f.bottom.fromArray(at, 3 * best)
     if (initial) f.top = top + 0.3 // 同一格裡腳最多再挪幾公分，地面多留三十公分
     if (count) {
       f.now.divideScalar(count)
@@ -362,16 +415,18 @@ export function pawLock(T, m, skin, view) {
         f.now.setScalar(0)
         f.target.setScalar(0)
         f.n = 0
-        for (let k = 0; k < f.points.length; k++) {
-          const s = f.points[k]
-          if (s.ref) {
-            f.raw.addScaledVector(s.old, s.n).addScaledVector(s.at, -s.n)
-            f.saved += s.n
+        const { at, old, was, on, ref, n, count } = f.points
+        for (let i = 0; i < count; i++) {
+          if (ref[i]) {
+            f.raw.x += (old[3 * i] - at[3 * i]) * n[i]
+            f.raw.y += (old[3 * i + 1] - at[3 * i + 1]) * n[i]
+            f.raw.z += (old[3 * i + 2] - at[3 * i + 2]) * n[i]
+            f.saved += n[i]
           }
-          if (s.on && s.was) {
-            f.now.addScaledVector(s.at, s.n)
-            f.target.addScaledVector(s.old, s.n)
-            f.n += s.n
+          if (on[i] && was[i]) {
+            f.now.addScaledVector(point.fromArray(at, 3 * i), n[i])
+            f.target.addScaledVector(point.fromArray(old, 3 * i), n[i])
+            f.n += n[i]
           }
         }
         if (f.n) {
@@ -400,10 +455,12 @@ export function pawLock(T, m, skin, view) {
     for (let i = 0; i < feet.length; i++) {
       const f = feet[i]
       for (const j of f.joints) j.prev.copy(j.b.quaternion)
-      for (let k = 0; k < f.points.length; k++) {
-        const s = f.points[k]
-        s.was = s.on
-        s.old.copy(s.at).add(drift)
+      const { at, old, was, on } = f.points
+      was.set(on)
+      for (let k = 0; k < at.length; k += 3) {
+        old[k] = at[k] + drift.x
+        old[k + 1] = at[k + 1] + drift.y
+        old[k + 2] = at[k + 2] + drift.z
       }
     }
   }
