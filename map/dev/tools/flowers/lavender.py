@@ -67,7 +67,7 @@ class Layer:
             v.color=c
         attr=mesh.attributes.new('_bud','FLOAT_VECTOR','POINT')
         for v,c in zip(attr.data,self.anchor):
-            v.vector=c
+            v.vector=(0,0,0) if name.endswith('L0') else c
         for poly in mesh.polygons:
             poly.use_smooth=True
         mesh.update()
