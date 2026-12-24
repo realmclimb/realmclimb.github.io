@@ -1,3 +1,4 @@
+import {skyline,streamBanks} from './abut_stream.mjs'
 // 橋底：石砌橋台＋木排架。外形照製作人的設定圖，每一座依當地地形和橋寬砌出來。
 // 石面的顏色、法線、起伏都由設定圖量出（dev/tools/bridge_base），真的起伏，不是一張平的貼圖。
 // 座標一律用地圖座標 X,Y（公尺）、高度 h；輸出時才換成場景座標。
@@ -374,55 +375,31 @@ export function assemble(plan, bump, { ground, wet, fine, landing = null }) {
 const seatHeight = e => (STONE.seat - 22) * (2 * e.half) / (STONE.ppm * 5.44)
 // at, direction, seat length & half-width, heights, ramp length & heights, file.
 const landings = [
-  [626,262,1,0,3,3.85,4.083540229797352,4.183579816818226,2,4.563540229797352,4.563540229797352,"Abut626.bin?v=b14fc6f9d7"],
-  [692,262,-1,-0.0,14,3.85,6.284411144256591,5.817559738159177,2,6.7644111442565915,6.424909763336185,"AbutBank1.bin?v=a3b8e0163d"],
-  [540,130,0,1,10,3.35,4.171192665100097,4.682148838951473,2,4.651192665100098,4.145991344451906,"AbutBank2.bin?v=aa3d17c066"],
-  [540,172,-0.0,-1,10.5,3.35,6.317208595275879,5.780704612731934,2,6.79720859527588,6.3491324424743665,"AbutBank3.bin?v=9af4848ba9"],
-  [552,852,1,0,3.5,2.85,18.391711349487288,18.023445035861073,2,18.87171134948729,18.87171134948729,"AbutBank4.bin?v=257b5d978f"],
-  [604,852,-1,-0.0,5,2.85,12.92032611846924,13.446420852220976,2.5,13.400326118469241,12.660105285644544,"AbutBank5.bin?v=171413da43"],
-  [911.6136692651293,950.8148201316878,-0.9981525800951074,0.06075711357100633,7.5,3.35,7.937529552596139,7.980758645418991,2,8.41752955259614,8.212449431735182,"AbutBank6.bin?v=a1d2d2aef2"],
-  [883.6653970224662,952.516019311676,0.9981525800951074,-0.06075711357100633,8,3.35,8.098918165801452,8.052807133457076,2,8.578918165801452,8.578918165801452,"AbutBank7.bin?v=837465da75"],
-  [516.592041200982,999.2765340200164,-0.9998611400395999,-0.01666435233399416,4.5,2.85,74.26390428382085,74.35333674351543,2,74.74390428382085,74.47652130992226,"AbutBank8.bin?v=f6d217f018"],
-  [484.5547876435011,998.7425797940583,0.9998611400395999,0.01666435233399416,3.5,2.85,74.90069723942199,74.83113865965953,2,75.38069723942199,75.38069723942199,"AbutBank9.bin?v=8d9ac8c538"],
-  [332.76750044459527,580.4425048905479,-0.09053574604251821,-0.9958932064677037,7.5,2.85,12.66089387119412,11.981303791822103,2.5,13.14089387119412,12.487126180089973,"AbutBank10.bin?v=e953dd275f"],
-  [329.71076042497,546.8183646746695,0.09053574604251821,0.9958932064677037,8,2.85,9.601578947368422,10.326475032031905,6.5,10.081578947368422,8.051578947368423,"AbutBank11.bin?v=cdcd47e62f"],
-  [438.5902691604269,252.26613688817253,0.9893591353648531,-0.14549399049483147,6,2.85,6.289164308161242,6.0253798497228885,2,6.769164308161242,6.488177625603959,"AbutBank12.bin?v=25081511c8"],
-  [466.2923249506428,248.19230515431724,-0.9893591353648531,0.14549399049483147,6.5,2.85,5.05817016878226,5.343936665423809,2,5.53817016878226,5.015461483058447,"AbutBank13.bin?v=e0fe071de7"],
-  [428.0910595064855,651.4536429610869,-0.16439898730535732,0.9863939238321439,11.759999999999994,2.85,11.648947368421053,11.648947368421053,2.5,12.128947368421054,11.495419235593639,"AbutBank14.bin?v=a9f42916f9"],
-  [423.4878878619355,679.0726728283869,0.16439898730535732,-0.9863939238321439,11.759999999999994,2.85,11.648947368421053,11.648947368421053,5.5,12.128947368421054,10.441219634780305,"AbutBank15.bin?v=588c2b2804"],
-  [446.5138218632751,855.1247414726324,0.25096215878372546,0.967996898165801,11.033430656934279,2.85,15.061970802919708,15.061970802919708,8,15.541970802919709,13.031970802919709,"AbutBank16.bin?v=bc5a6f2ebd"],
-  [453.1066160929293,880.5540906441558,-0.25096215878372546,-0.967996898165801,11.033430656934279,2.85,15.061970802919708,15.061970802919708,2.5,15.541970802919709,14.791970802919709,"AbutBank17.bin?v=2f9b46f547"],
-  [513.8502300726714,942.4191352657796,0.9344877349289685,0.3559953275919866,5,2.85,72.63101796529652,72.59405480744856,2,73.11101796529653,73.11101796529653,"AbutBank18.bin?v=b7e6d55dae"],
-  [545.7801600710658,954.5829181223107,-0.9344877349289685,-0.3559953275919866,5.5,2.85,72.37842373671744,72.4190832103502,2,72.85842373671744,72.78351894264665,"AbutBank19.bin?v=817c799f8c"]
+  [626,262,1,0,3,3.85,4.083540229797352,4.183579816818226,2,4.563540229797352,4.563540229797352],
+  [692,262,-1,-0.0,14,3.85,6.284411144256591,5.817559738159177,2,6.7644111442565915,6.424909763336185],
+  [540,130,0,1,10,3.35,4.171192665100097,4.682148838951473,2,4.651192665100098,4.145991344451906],
+  [540,172,-0.0,-1,10.5,3.35,6.317208595275879,5.780704612731934,2,6.79720859527588,6.3491324424743665],
+  [552,852,1,0,3.5,2.85,18.391711349487288,18.023445035861073,2,18.87171134948729,18.87171134948729],
+  [604,852,-1,-0.0,5,2.85,12.92032611846924,13.446420852220976,2.5,13.400326118469241,12.660105285644544],
+  [911.6136692651293,950.8148201316878,-0.9981525800951074,0.06075711357100633,7.5,3.35,7.937529552596139,7.980758645418991,2,8.41752955259614,8.212449431735182],
+  [883.6653970224662,952.516019311676,0.9981525800951074,-0.06075711357100633,8,3.35,8.098918165801452,8.052807133457076,2,8.578918165801452,8.578918165801452],
+  [516.592041200982,999.2765340200164,-0.9998611400395999,-0.01666435233399416,4.5,2.85,74.26390428382085,74.35333674351543,2,74.74390428382085,74.47652130992226],
+  [484.5547876435011,998.7425797940583,0.9998611400395999,0.01666435233399416,3.5,2.85,74.90069723942199,74.83113865965953,2,75.38069723942199,75.38069723942199],
+  [332.76750044459527,580.4425048905479,-0.09053574604251821,-0.9958932064677037,7.5,2.85,12.66089387119412,11.981303791822103,2.5,13.14089387119412,12.487126180089973],
+  [329.71076042497,546.8183646746695,0.09053574604251821,0.9958932064677037,8,2.85,9.601578947368422,10.326475032031905,6.5,10.081578947368422,8.051578947368423],
+  [438.5902691604269,252.26613688817253,0.9893591353648531,-0.14549399049483147,6,2.85,6.289164308161242,6.0253798497228885,2,6.769164308161242,6.488177625603959],
+  [466.2923249506428,248.19230515431724,-0.9893591353648531,0.14549399049483147,6.5,2.85,5.05817016878226,5.343936665423809,2,5.53817016878226,5.015461483058447],
+  [428.0910595064855,651.4536429610869,-0.16439898730535732,0.9863939238321439,11.759999999999994,2.85,11.648947368421053,11.648947368421053,2.5,12.128947368421054,11.495419235593639],
+  [423.4878878619355,679.0726728283869,0.16439898730535732,-0.9863939238321439,11.759999999999994,2.85,11.648947368421053,11.648947368421053,5.5,12.128947368421054,10.441219634780305],
+  [446.5138218632751,855.1247414726324,0.25096215878372546,0.967996898165801,11.033430656934279,2.85,15.061970802919708,15.061970802919708,8,15.541970802919709,13.031970802919709],
+  [453.1066160929293,880.5540906441558,-0.25096215878372546,-0.967996898165801,11.033430656934279,2.85,15.061970802919708,15.061970802919708,2.5,15.541970802919709,14.791970802919709],
+  [513.8502300726714,942.4191352657796,0.9344877349289685,0.3559953275919866,5,2.85,72.63101796529652,72.59405480744856,2,73.11101796529653,73.11101796529653],
+  [545.7801600710658,954.5829181223107,-0.9344877349289685,-0.3559953275919866,5.5,2.85,72.37842373671744,72.4190832103502,2,72.85842373671744,72.78351894264665]
 ]
 function findBank(e,r) {
   if (!r) return
   const input = [...e.at,...e.dir,e.len,e.half,e.top(0),e.top(e.len),r.len,r.top(0),r.top(r.len)]
   return landings.find(row=>input.every((v,i)=>Math.abs(v-row[i])<.001))
-}
-
-// WebGLObjects uploads all attributes before clipping. Use a single triangle
-// per geometry so the index buffer is uploaded too, even for distant LODs.
-export function uploadBanks(T,renderer,banks) {
-  if (!renderer || !banks.length) return
-  const scene = new T.Scene(), camera = new T.OrthographicCamera(-1,1,1,-1,.1,2)
-  const mat = new T.MeshBasicMaterial(), target = new T.WebGLRenderTarget(1,1)
-  const old = renderer.getRenderTarget()
-  try {
-    for (const bank of banks) for (const {object} of bank.levels) {
-      const proxy = new T.Mesh(object.geometry,mat)
-      proxy.frustumCulled=false
-      proxy.geometry.setDrawRange(0,3)
-      scene.add(proxy)
-    }
-    renderer.setRenderTarget(target)
-    renderer.render(scene,camera)
-  } finally {
-    renderer.setRenderTarget(old)
-    for (const o of scene.children) o.geometry.setDrawRange(0,Infinity)
-    mat.dispose()
-    target.dispose()
-  }
 }
 
 // 14 bytes per vertex: signed 0.2 or 0.5 mm positions, 1/32 atlas pixel UVs, RGB, pad.
@@ -476,64 +453,39 @@ export async function createBridgeBases(T, scene, plans, { ground, wet, material
     const timberM = material({ map: tc, normalMap: tn })
     resources.push(timberM)
     stoneM.color.setHex(0xe2ded8)
-    const landing = new Set(), jobs = []
-    let mat
+    const landing = new Set(), rows=[]
     for (const plan of plans) for (const e of plan.ends) {
       const ramp = plan.ramps.find(r=>r.at[0]===e.at[0] && r.at[1]===e.at[1])
       const spec = findBank(e,ramp)
-      if (spec) jobs.push({e,ramp,file:spec[11]})
+      if (!spec) continue
+      const id=landings.indexOf(spec), [u,v]=e.dir
+      const bank=new T.LOD(), far=new Shape()
+      bank.name=id?'橋台與引道 AbutBank'+id:'西橋台與引道'
+      bank.position.set(...scene3(e.at[0]+u,e.at[1]+v,ramp.top(0)))
+      abutment(far,bump,{ ...e, ground, step: .6 })
+      rampway(far,bump,{ ...ramp, ground, step: .6 })
+      rows.push({bank,far,id,e})
+      banks.push(bank)
+      landing.add(e)
+      landing.add(ramp)
     }
-    // Four requests at a time. Isolate bad/missing assets to their own end.
-    async function loadBank() {
-      while (jobs.length) {
-        const {e,ramp,file} = jobs.shift(), local = []
-        try {
-          const r = await fetch(url('../../m/'+file))
-          if (!r.ok) throw Error(r.status)
-          const west = file.startsWith('Abut626.')
-          const levels = landingGeometry(T,await r.arrayBuffer(),local,west ? 5000 : 2000)
-          if (!mat) {
-            mat = material({ map: sc, normalMap: sn })
-            resources.push(mat)
-            mat.color.setHex(0xe2ded8)
-            mat.vertexColors = true
-          }
-          const bank = new T.LOD(), [u,v] = e.dir
-          bank.name = west ? '西橋台與引道' : '橋台與引道 '+file.split('.')[0]
-          bank.position.set(...scene3(e.at[0]+u,e.at[1]+v,ramp.top(0)))
-          for (const {g,distance} of levels) {
-            const mesh = new T.Mesh(g,mat)
-            mesh.position.set(-u,0,v)
-            mesh.rotation.y = Math.atan2(v,u)
-            mesh.castShadow = mesh.receiveShadow = true
-            bank.addLevel(mesh,distance)
-          }
-          const far = new Shape()
-          abutment(far,bump,{ ...e, ground, step: .6 })
-          rampway(far,bump,{ ...ramp, ground, step: .6 })
-          const g = new T.BufferGeometry()
-          local.push(g)
-          g.setAttribute('position',new T.BufferAttribute(new Float32Array(far.pos),3))
-          g.setAttribute('uv',new T.BufferAttribute(new Float32Array(far.uv),2))
-          g.setIndex(far.idx)
-          g.computeVertexNormals()
-          g.translate(-bank.position.x,-bank.position.y,-bank.position.z)
-          g.computeBoundingSphere()
-          const distant = new T.Mesh(g,stoneM)
-          distant.castShadow = distant.receiveShadow = true
-          bank.addLevel(distant,48)
-          resources.push(...local)
-          banks.push(bank)
-          landing.add(e)
-          landing.add(ramp)
-        } catch (err) {
-          for (const g of local) g.dispose()
-          console.warn('橋台沿用原版',file,err)
-        }
+    const base=await skyline(T,renderer,rows,stoneM,resources)
+    if(renderer && rows.length){
+      const mat=material({map:sc,normalMap:sn})
+      resources.push(mat)
+      mat.color.setHex(0xe2ded8)
+      // Restore the original vertex gain before look.mjs converts the
+      // material's diffuse uniform from sRGB to linear.
+      const bind=mat.onBeforeCompile, key=mat.customProgramCacheKey()
+      mat.onBeforeCompile=function(sh,r){
+        bind.call(this,sh,r)
+        sh.vertexShader=sh.vertexShader.replace('#include <color_vertex>',
+          '#include <color_vertex>\n vColor.rgb *= 255.0/150.0;')
       }
+      mat.customProgramCacheKey=()=>key+'|bank-byte'
+      mat.vertexColors=true
+      list.bankStream=streamBanks(T,renderer,rows,mat,base)
     }
-    await Promise.all(Array.from({length:4},loadBank))
-    uploadBanks(T,renderer,banks)
     for (const plan of plans) {
       const lod = new T.LOD(), c = scene3(plan.at[0], plan.at[1], plan.at[2])
       lod.bridgeReach = plan.reach

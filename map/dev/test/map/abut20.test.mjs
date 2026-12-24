@@ -92,7 +92,7 @@ test('西端烘焙頂點與原橋台、引道三角面相距不到兩公分',asy
  }
 })
 
-test('完整橋底只替換西端，失敗時保留兩端及橫樑',async()=>{
+test('只替換尺寸匹配的西端，進場不請求高模並保留橫樑',async()=>{
  const {createBridgeBases}=await import('../../render/bridge_base.mjs')
  const original=globalThis.fetch
  const engine={...T,TextureLoader:class{async loadAsync(){return new T.Texture()}}}
@@ -103,20 +103,20 @@ test('完整橋底只替換西端，失敗時保留兩端及橫樑',async()=>{
  }))
  const ramps=ends.map((e,i)=>({...e,dir:[2*i-1,0],half:3.5,len:2,top:()=>h+i*rise*66}))
  const plan={at:[659,262,h+rise*33],reach:33,seed:10,ends,ramps,piers:[]}
- async function build(available,west){
+ async function build(match,west){
   globalThis.fetch=async url=>{
-   if(url.includes('Abut626'))return new Response(available?data:null,{status:available?200:404})
+   assert.ok(!url.includes('Abut'))
    return new Response(readFileSync(new URL('../../render/bridge_stone.bin',import.meta.url)))
   }
   const scene=new T.Scene()
-  const [bridge]=await createBridgeBases(engine,scene,[{...plan,ends:ends.slice(west?0:1),ramps:ramps.slice(west?0:1)}],{
+  const [bridge]=await createBridgeBases(engine,scene,[{...plan,ends:ends.slice(west?0:1),ramps:ramps.slice(west?0:1).map(e=>match?e:{...e,len:3})}],{
    ground:()=>2,wet:()=>-1e9,material:args=>new T.MeshPhongMaterial(args)
   })
   return {sample:scene.getObjectByName('西橋台與引道'),levels:bridge.levels.map(l=>l.object.children.map(m=>m.geometry.attributes.position.array))}
  }
  try{
   const replaced=await build(true,true),fallback=await build(false,true),east=await build(true,false)
-  assert.deepEqual(replaced.sample.levels.map(l=>l.distance),[0,6,13,48])
+  assert.deepEqual(replaced.sample.levels.map(l=>l.distance),[48])
   assert.ok(!fallback.sample&&!east.sample)
   for(const i of [0,1]){
    assert.deepEqual(replaced.levels[i][0],east.levels[i][0])
