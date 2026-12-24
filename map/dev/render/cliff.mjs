@@ -508,6 +508,17 @@ export function valleyPlan({gridH}) {
   for(const [side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly] of ends){
     slots.push({side,row,x,y,z,w,h,depth,lean,turn,mirror,farOnly,tint:mirror ? .17 : -.21})
   }
+  // 山徑北側原有補洞岩只露出尖角。下埋至路肩，長邊順著路線轉彎。
+  const shoulder=[
+    [822.3,967.1,821.55,964.81,31.8,7.3,13,3.32,.685],
+    [824.3,968.6,824.1,966.87,29.9,6.6,14,3.25,.685],
+    [826.7,969.7,826.6,968.91,27.6,6.4,14,3.15,.685],
+    [827.5,971.4,828.23,971.29,25.7,6.1,14,3.12,.94],
+  ]
+  for(const [u,v,x,y,z,w,h,depth,yaw] of shoulder){
+    const s=slots.find(s=>s.row===9&&Math.abs(s.x-u)<.1&&Math.abs(s.y-v)<.1)
+    if(s)Object.assign(s,{x,y,z,w,h,depth,yaw,turn:0,lean:.035,shoulder:true})
+  }
   for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
   return slots
 }

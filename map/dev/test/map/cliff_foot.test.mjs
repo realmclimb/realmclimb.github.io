@@ -131,11 +131,12 @@ for(let i=1;i<trail.length;i++){
     walk.push([X,Y,world.gridH(X,Y)])
   }
 }
-function crossings(body=false){
+function crossings(body=false,visible=body){
   let hits=0,ids=new Set()
   const checks=body?rows.concat(rocks.flatMap((s,i)=>[0,1].map(lod=>({s,i:'RK'+i,lod,group:'V'})))):rows
   for(const {s,i,lod,group} of checks){
-    if(group!=='V'||(body&&s.row<10))continue
+    if(body&&!visible&&!s.shoulder)continue   // 新調的四塊另驗雙線性走面
+    if(group!=='V'||(body&&s.row<10&&!s.shoulder))continue
     const pts=walk.filter(([x,y,z])=>Math.abs(x-s.x)<21&&Math.abs(y-s.y)<21&&z<s.z+(body?s.h:0)&&(s.rk||z+3>s.z+s.foot[0]*s.h*cos(s.lean)+s.foot[1]*s.depth*sin(s.lean)))
     if(!pts.length)continue
     const cells=new Map()
@@ -155,7 +156,7 @@ function crossings(body=false){
         if(px<left||px>right||py<bottom||py>top)continue
         const B=((px-x)*(w-y)-(py-y)*(u-x))/det,C=((py-y)*(X-x)-(px-x)*(Y-y))/det
         if(B<0||C<0||B+C>1)continue
-        const ground=body?world.soleGround(px-600,550-py):g
+        const ground=visible?world.soleGround(px-600,550-py):g
         const d=z+(Z-z)*B+(h-z)*C-ground
         if(d>(body ? .32 : 0)&&d<2.4){hits++;ids.add(i)}
       }
@@ -179,8 +180,10 @@ test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
 test('谷西山徑左右 2.6 m，高 2.4 m，兩級崖腳均不入侵',()=>{
   assert.deepEqual(crossings(),[0,[]])
 })
-test('谷口新增岩塊的整個模型，山徑可見三角面上方 32 cm 到 2.4 m 保持淨空',()=>{
+test('谷口岩塊驗可見地表，新調路肩另驗走面，上方 32 cm 到 2.4 m 保持淨空',()=>{
   assert.deepEqual(crossings(true),[0,[]])
+  assert.equal(va.filter(s=>s.shoulder).length,4)
+  assert.deepEqual(crossings(true,false),[0,[]])
 })
 if(process.env.CLIFF_CSV)(await import('node:fs')).writeFileSync(process.env.CLIFF_CSV,csv(rows))
 function csv(rows){
@@ -287,6 +290,7 @@ test('玩家眼位朝崖端，兩級均有岩面遮住裸坡取樣點',()=>{
     [968,1094,1002,1097],[969,1084,1002,1094],[966,1095,997,1097],
     [881,1095,847,1096],
     [762,1025,780,1025],[762,1025,781,1025],[762,1025,782,1025],
+    [831,967,825,968],[831,967,826,968],
   ]
   for(const lod of [0,1])for(const p of points)assert.ok(covered(lod,...p),[lod,...p].join(','))
 })
