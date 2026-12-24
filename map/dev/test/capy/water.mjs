@@ -55,6 +55,8 @@ function check(action, hz, grade = 0) {
         }
       }
       assert(skin.material.opacity <= lastOpacity)
+      assert(!skin.material.transparent && skin.material.depthWrite)
+      assert.equal(skin.customDepthMaterial.opacity,skin.material.opacity)
       if (t <= 1.28) assert.equal(skin.material.opacity, 1)
       lastOpacity = skin.material.opacity
       if (t >= 0.8)

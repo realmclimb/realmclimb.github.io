@@ -215,24 +215,8 @@ export function capyMotion(T, g, clips) {
         (heavy ? 1 : 0.43)
       : 0
     const down = upper(dead ? Math.min(elapsed, 0.77) : time % 5, grazeWeight, bend)
-    if (dead && !fade) {
-      const material = skin.material
-      fade = material.clone()
-      fade.onBeforeCompile = material.onBeforeCompile
-      fade.customProgramCacheKey = material.customProgramCacheKey
-      skin.material = fade
-    }
-    if (fade) {
-      fade.opacity = dead ? 1 - ease((elapsed - 1.28) / 0.65) : 1
-      const fading = fade.opacity < 1
-      if (fade.transparent !== fading) {
-        fade.transparent = fading
-        fade.depthWrite = !fading
-        fade.needsUpdate = true
-      }
-      skin.visible = fade.opacity > 0
-      skin.castShadow = !fading
-    }
+    if(dead&&!fade)fade=dissolve(T,skin)
+    if(fade)fade(dead?1-ease((elapsed-1.28)/.65):1)
     // 軀幹跟著腳下坡度，足底則各自貼齊落點的切平面。
     slope(floor, p.x, p.z, 0.24 * size)
     if (swim) tilt.slerp(level, swim)
@@ -536,4 +520,27 @@ function coat(T, skin, k) {
     }
     p.needsUpdate = true
   }
+}
+
+// 同一像素的所有面一起捨棄，保留深度寫入。陰影圖套用同一進度。
+function dissolve(T,skin){
+ const original=skin.material,m=original.clone(),coverage={value:1}
+ skin.material=m
+ m.transparent=false
+ m.depthWrite=true
+ const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,skinning:true})
+ skin.customDepthMaterial=depth
+ for(const material of [m,depth]){
+  const compile=material===m?original.onBeforeCompile:depth.onBeforeCompile
+  const key=material===m?original.customProgramCacheKey():depth.customProgramCacheKey()
+  material.customProgramCacheKey=()=>key+'-capy-coverage'
+  material.onBeforeCompile=function(shader,renderer){
+   compile.call(this,shader,renderer)
+   const tag='#include <clipping_planes_fragment>'
+   if(!shader.fragmentShader.includes(tag))throw Error('水豚溶解找不到裁切段')
+   shader.uniforms.capyCoverage=coverage
+   shader.fragmentShader='uniform float capyCoverage;\n'+shader.fragmentShader.replace(tag,tag+'\nif(fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715))))>=capyCoverage)discard;\n')
+  }
+ }
+ return value=>{m.opacity=depth.opacity=coverage.value=value;skin.visible=value>0}
 }
