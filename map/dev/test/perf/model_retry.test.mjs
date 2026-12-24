@@ -26,3 +26,26 @@ test('舊的失敗晚到，不會刪掉後來重新載好的那份', async () =>
   assert.equal(await mdl('LF1'), 'new'); while (!fail) await null; fail(Error('逾時')); await assert.rejects(old)
   assert.equal(await mdl('LF1'), 'new'); assert.equal(n, 2)
 })
+
+test('城塔首載逾時不阻塞首屏，背景重試成功補石腳，連續逾時最多再試兩次', async () => {
+  const start = html.indexOf('async function towerModels(')
+  const src = html.slice(start,html.indexOf('\n }}',start)+4)
+  for (const failures of [0,1,3]) {
+    const queue = []
+    let attempts=0, feet=0
+    const loadGLB=async f=>{
+      if (f==='m/TW1.json' && ++attempts<=failures) throw Error(f+' 載入逾時')
+      return {scene:{traverse:fn=>fn({isMesh:true,matrixWorld:{clone(){}}}),updateMatrixWorld(){}}}
+    }
+    const env={loadGLB, console:{log(){}}, setTimeout(fn,ms){assert.equal(ms,5000);queue.push(fn)},
+      THREE:{Quaternion:class{}, InstancedMesh:class{userData={}}}, TSEG:[], scene:{add(){}}, dryUpdates:[],
+      towerStone(){},wallLOD(){},dryTowerModels(){feet++}}
+    const startTower=Function(...Object.keys(env),'let TOWERM;'+src+';return towerModels')(...Object.values(env))
+    await startTower()
+    assert.equal(attempts,1)
+    for(let i=0;i<2&&queue.length;i++)await queue.shift()()
+    assert.equal(queue.length,0)
+    assert.equal(attempts,Math.min(failures+1,3))
+    assert.equal(feet,failures===1?1:0)
+  }
+})

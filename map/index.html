@@ -10198,7 +10198,8 @@ async function quayModels(){
 const dryTowerSites=[[490,257],[490,233],[552,172]];
 async function dryTowerModels(){
  const parts=TOWERM?.dry;
- if(!parts?.size)return;
+ if(!parts?.size||!WALLM?.dryReady||TOWERM.dryStarted)return;
+ TOWERM.dryStarted=true;
  try{
   const mat=await WALLM?.dryReady;
   if(!mat)return;
@@ -10291,7 +10292,7 @@ function towerStone(im){
   im.material=on&&mat?mat:original
  }
 }
-async function towerModels(){try{
+async function towerModels(n=0){try{
  const gls=await Promise.all(['TW1n','TW1','TW1f'].map(k=>loadGLB('m/'+k+'.json')));
  const lv=gls.map(gl=>{let me=null;gl.scene.traverse(o=>{if(o.isMesh&&!me)me=o});gl.scene.updateMatrixWorld(true);return{g:me.geometry,mat:me.material,loc:me.matrixWorld.clone()}});
  const S=8.16,segs=[],dry=new Map(),q=new THREE.Quaternion();
@@ -10309,7 +10310,12 @@ async function towerModels(){try{
   pr.forEach(m=>m.visible=false)}
  const ims=lv.map((L,k)=>{const im=new THREE.InstancedMesh(L.g,L.mat,segs.length);im.count=0;im.frustumCulled=false;im.castShadow=k<2;im.receiveShadow=true;im.userData.loc=L.loc;scene.add(im);return im});
  dryUpdates.push(towerStone(ims[0]));
- TOWERM={segs,ims,dry,last:null};wallLOD(true)}catch(e){console.log('tower model fail',e.message)}}
+ TOWERM={segs,ims,dry,last:null};wallLOD(true)
+ // 首次由 fort 等候城牆就緒後裝石腳。背景重試成功時補裝，不讓重試卡住首屏。
+ if(n)await dryTowerModels()
+ }catch(e){console.log('tower model fail',e.message)
+  if(!TOWERM&&n<2&&/載入逾時/.test(e.message))setTimeout(()=>towerModels(n+1),5000)
+ }}
 
 // 12-13 木橋段模型 BR1（美術第四件）：模型長 1.902、寬 1.194（z ±0.597）、橋面頂 y −0.185，放大 2 倍（一段約 3.8 m、扶手離橋面約 1.2 m）。
 //   橋寬不同：只拉寬橋面中段（|z|<0.28，只有木板），兩側扶手、柱子、縱梁維持原尺寸往外平移，木板沿長邊拉長不會變形。

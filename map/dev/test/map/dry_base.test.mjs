@@ -112,7 +112,7 @@ test('石基三級沿用 WL1 標準材質，保留獨立色圖、頂點色與原
 })
 
 const towerGround=JSON.parse(read('dev/tools/dry_base/tower_ground.json'))
-const towerCode=html.slice(html.indexOf('const dryTowerSites='),html.indexOf('async function towerModels()'))
+const towerCode=html.slice(html.indexOf('const dryTowerSites='),html.indexOf('async function towerModels(n=0)'))
 test('塔基位置對應地表樣本，九個網格皆在碰撞內，頂端嵌塔、底部埋地',()=>{
  const doc=JSON.parse(asset('m/DryTower.json'))
  const bytes=asset('m/DryTower.bin')
@@ -395,7 +395,7 @@ test('四面旱牆細分網格可還原原磚，逐像素混合，兩側磚列�
 })
 
 test('三座旱側塔身只在超高與極致近景取原圖，遠離或降檔恢復原材質',async()=>{
- const code=html.slice(html.indexOf('function towerStone('),html.indexOf('async function towerModels()'))
+ const code=html.slice(html.indexOf('function towerStone('),html.indexOf('async function towerModels(n=0)'))
  const raw={map:{encoding:3001},clone(){return {...this}}},im={material:raw}
  const urls=[],THREE={TextureLoader:class{async loadAsync(url){urls.push(url);return {}}}}
  const tick=Function('THREE','stoneAtlas','dryTowerSites',code+';return towerStone')(THREE,async()=>[{anisotropy:8},{}],towerGround)(im)
