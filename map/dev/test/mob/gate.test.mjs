@@ -104,6 +104,14 @@ test('水門模型與碰撞', {skip: !ready,timeout:180000}, async t=>{
       })
       return pts
     }
+    // 蠟印背面應貼住封紙，不以地面為基準。
+    const seal=box.children.find(o=>o.geometry?.type==='LatheGeometry')
+    const paper=box.children.find(o=>o.geometry?.type==='BufferGeometry')
+    box.updateMatrixWorld(true)
+    const axis=new T.Vector3(0,1,0).transformDirection(seal.matrixWorld)
+    const back=seal.getWorldPosition(new T.Vector3()).addScaledVector(axis,-.03)
+    const hit=new T.Raycaster(back,axis,0,.06).intersectObject(paper)[0]
+    assert.ok(hit&&Math.abs(hit.distance-.03)<.01)
     const bars=vertices(grate),crate=vertices(box)
     assert.ok(bars.every(v=>v.x>601.5&&v.x<603&&v.y>592+w.PR))
     assert.ok(bars.some(v=>v.h<-.6)&&bars.some(v=>v.h>1))

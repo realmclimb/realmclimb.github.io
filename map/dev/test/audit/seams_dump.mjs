@@ -69,6 +69,9 @@ const batch = new Map()
 for (const { tpl, list } of w.batches) tpl.traverse(o => { if (o.isMesh) batch.set(o.geometry.index, tpl.userData.asset) })
 const src = new Map(w.scenerySets.map(s => [s.im, s.src])), rocks = new Set(w.rockLevels.map(r => r.im)), I = new T.Matrix4()
 const seen = o => { for (; o; o = o.parent) if (!o.visible) return false; return true }
+// 封紙、蠟印和箱身一起量箱底。保留所有三角面參與穿插檢查。
+const wick = new Set(), wickRoot = ++root
+scene.getObjectByName('WickCase')?.traverse(o => wick.add(o))
 scene.traverse(o => {
   if (!o.isMesh || taken.has(o) || planted.has(o) || !seen(o)) return
   const g = o.geometry
@@ -77,7 +80,8 @@ scene.traverse(o => {
     const a = src.get(o) || o.instanceMatrix.array.slice(0, o.count * 16)
     if (g.attributes.position.count < 4 || a.length > 16 * 4000) return
     for (let i = 0; i < a.length / 16; i++) { I.fromArray(a, i * 16); mesh(rocks.has(o) ? 'rock' : batch.get(g.index) || o.name || '實例', '實例', ++root, g, M.multiplyMatrices(o.matrixWorld, I)) }
-  } else mesh(g.type, '程式幾何', ++root, g, o.matrixWorld)
+  } else if (wick.has(o)) mesh('WickCase', '程式幾何', wickRoot, g, o.matrixWorld)
+  else mesh(g.type, '程式幾何', ++root, g, o.matrixWorld)
 })
 // 水門實走：橋面全程走得過去、護欄擋得住、三個拱下游得過去、橋墩擋得住
 const gate = { walk: [], side: [], under: [], pier: [] }
