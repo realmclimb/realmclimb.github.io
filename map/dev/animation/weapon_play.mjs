@@ -526,7 +526,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       mat.decompose(g.o.position, g.o.quaternion, spare_)
       if (g.seat) {
         if (g.seatP) { g.seatP.sub(g.o.position); g.dP = g.seatP; g.dQ = g.seatQ.multiply(q1.copy(g.o.quaternion).invert()); g.seatP = null }
-        g.seat = on ? 0 : Math.max(0, g.seat - dt / 0.2); const w = g.seat * g.seat * (3 - 2 * g.seat)
+        g.seat = on ? 0 : Math.max(0, g.seat - dt / (clip.show ? 0.1 : 0.2)); const w = g.seat * g.seat * (3 - 2 * g.seat)
         g.o.position.addScaledVector(g.dP, w); g.o.quaternion.premultiply(q1.identity().slerp(g.dQ, w))
       }
       g.o.updateMatrixWorld(true)
