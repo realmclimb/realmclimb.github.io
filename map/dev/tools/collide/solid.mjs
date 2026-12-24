@@ -1,6 +1,6 @@
 // 碰撞量測的共用底：載入正式擺放程式，收集玩家看得到的實體三角面（地圖座標），查「角色腳上某段高度內，最近的三角面有多遠」。
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { existsSync, readFileSync } from 'node:fs'
 import { loadWorld } from '../../test/audit/world.mjs'
 
@@ -12,10 +12,10 @@ export const MODELS = process.env.MODELS || path.join(MAP, 'm')
 export async function open({ map = MAP, models = MODELS } = {}) {
   process.on('unhandledRejection', () => {})   // 離線不載入的模組
   const w = await loadWorld({ map, models })
-  w.lib = await import(path.join(map, 'dev/render/cliff.mjs'))
+  w.lib = await import(pathToFileURL(path.join(map, 'dev/render/cliff.mjs')).href)
   w.models = models
   w.plans = await w.cliffPlans(w.lib)
-  const base = await import(path.join(map, 'dev/render/bridge_base.mjs'))
+  const base = await import(pathToFileURL(path.join(map, 'dev/render/bridge_base.mjs')).href)
   w.base = { ...base, bump: base.relief(new Uint8Array(readFileSync(path.join(map, 'dev/render/bridge_stone.bin'))), 256, 130) }
   w.bridgeBars(base)
   return w

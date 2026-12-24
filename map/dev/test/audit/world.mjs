@@ -5,6 +5,7 @@ import { readFileSync, existsSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInThisContext } from 'node:vm'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 import { liteCanvas } from './canvas_lite.mjs'
 
 const require = createRequire(import.meta.url)
@@ -27,7 +28,7 @@ const shell = () => {
 }
 
 export async function loadWorld({ map, models = path.join(map, 'm'), quiet = true, gateProbe = null } = {}) {
-  const html = readFileSync(path.join(map, 'index.html'), 'utf8')
+  const html = readFileSync(path.join(map, 'index.html'), 'utf8').replace(/\r\n/g, '\n')
   const from = html.indexOf('function startRealm(trial,motion,rcRules){'), boot = html.indexOf('\n(async()=>{\n const overlay=')
   if (from < 0 || boot < from) throw Error('index.html 的啟動段落已變更，world.mjs 要跟著改')
   let code = html.slice(from, boot)
@@ -96,7 +97,7 @@ async function cliffPlans(lib){
   const w = {
     solid: existsSync(path.join(map, 'dev/game/solid.bin')) ? new Uint8Array(readFileSync(path.join(map, 'dev/game/solid.bin'))).buffer : null,
     gateProbe, batches: [], notes: [], line: () => { const a = (Error().stack.match(/index\.html:\d+/g) || []).map(q => +q.slice(11)); return a.find(q => q > first) || a[1] || 0 }, note(k, e) { w.notes.push(k + ' ' + e.message) },
-    module: url => /act2\.mjs/.test(url) ? import(path.join(map, 'dev/game/act2.mjs')) : Promise.reject(Error('離線量測不載入 ' + url)),
+    module: url => /act2\.mjs/.test(url) ? import(pathToFileURL(path.join(map, 'dev/game/act2.mjs')).href) : Promise.reject(Error('離線量測不載入 ' + url)),
     model(file, input) {
       const j = typeof input === 'string' ? JSON.parse(input) : input, views = []
       const bin = j.buffers.map(b => !b.uri ? null : b.uri.startsWith('data:') ? Buffer.from(b.uri.split(',')[1], 'base64') : readFileSync(read(path.posix.join(path.posix.dirname(file), b.uri))))
@@ -168,7 +169,7 @@ async function cliffPlans(lib){
   put('setInterval', () => 0)
   if (quiet) { console.log = (...a) => w.notes.push(a.join(' ')); console.warn = console.log }
   try {
-    const rules = await import(path.join(map, 'dev/game/stats_v2_table.mjs'))
+    const rules = await import(pathToFileURL(path.join(map, 'dev/game/stats_v2_table.mjs')).href)
     const start = runInThisContext('(' + code + ')', { filename: 'index.html', lineOffset: html.slice(0, from).split('\n').length - 1 })
     const world = await start(null, null, rules)
     return Object.assign(world, { batches: w.batches, notes: w.notes })

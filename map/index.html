@@ -9352,8 +9352,8 @@ function tryMove(nx,ny,near){
   if(!P.onG&&g>P.y+.25)return false
  }else if(g-P.y>1.3)return false
  let foot=!P.swim&&(P.onG||P.vy<=0&&P.y-g<1.2)?g:P.y
- // 從矮台、台座往下跨：落地後身體會擦到矮台自己。原本的高度走得過去就讓他跨出去，落下時再由 heroFree 帶離檯邊，否則站上去就下不來
- if(P.onG&&!P.swim&&foot<P.y-.3&&P.y-foot<1.2&&solidHit(nx,ny,foot,foot)&&!solidHit(nx,ny,P.y,P.y))foot=P.y
+ // 從矮台、台座往下跨：落地後身體會擦到矮台自己。原本的高度走得過去就讓他跨出去（落下途中也能繼續往外走），落下時再由 heroFree 帶離檯邊，否則站上去就下不來
+ if(!P.swim&&foot<P.y-(P.onG?.3:.02)&&P.y-foot<1.2&&solidHit(nx,ny,foot,foot)&&!solidHit(nx,ny,P.y,P.onG?P.y:undefined,!P.onG))foot=P.y
  const headBase=P.swim?Math.max(g,foot,waterAt(nx,ny)-SW_D):foot
  if(headBase+CLEAR>deckCeiling(nx,ny,headBase))return false
  const air=!P.onG&&!P.swim   // 騰空時和落下用同一個寬度，才不會走進去又被推出來
@@ -9383,7 +9383,7 @@ function slideStep(dx,dy){
  if(n<.01)return
  nx/=n;ny/=n
  const t=dx*ny-dy*nx
- if(Math.abs(t)<.08*dist)return
+ if(Math.abs(t)<(P.onG||P.swim?.08:.3)*dist)return   // 騰空時幾乎正面頂著就不貼牆滑，免得每跳一下左右挪幾公分
  if(tryMove(x+ny*t,y-nx*t,slideNear)||t*t>=.25*dist*(dx*nx+dy*ny)&&tryMove(x+ny*t-nx*.25*dist,y-nx*t-ny*.25*dist,slideNear))jam.side=Math.sign(t)
 }
 // 從近處找有落腳空間的可站點，沿途每 2 公分都要能走。找不到路就不跳牆，也不把人送下懸崖。
@@ -9444,14 +9444,15 @@ function walkSlide(dx,dy,dt){
 // 只管自己的角色；野獸和其他玩家不套用
 const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0}
 // 站在地上：高四公分也還碰得到才算，免得膝蓋線上下一公分來回跳
-const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&solidHit(X,Y,y+.04,y):solidHit(X,Y,y,undefined,1)
+const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&(pinHit(X,Y,y)>.03||solidHit(X,Y,y+.04,y)):solidHit(X,Y,y,undefined,1)
 function heroFall(dt,g){
  P.vy-=24*dt;HFREE.hold=null
  let ny=P.y+P.vy*dt
  if(P.vy>0&&(ny+CLEAR>deckCeiling(P.X,P.Y,P.y)||treeBlocked(P.X,P.Y,ny)&&!treeBlocked(P.X,P.Y,P.y)||solidHit(P.X,P.Y,ny,undefined,1)&&!solidHit(P.X,P.Y,P.y,undefined,1)))P.vy=0
  else{
-  const snap=ny<=g||P.onG&&ny>g+.05&&P.vy<0&&ny-g<.35;if(snap)ny=g
-  if(ny<P.y-(P.onG?.1:.001)&&solidHit(P.X,P.Y,ny,snap?g:undefined,!snap)&&!solidHit(P.X,P.Y,P.y,P.onG?P.y:undefined,!P.onG&&!snap)){HFREE.hold=ny;P.vy=0}
+  // 騰空碰到欄杆頂、矮台會抬上去站；上面是柱子或牆就不抬，照樣往下落
+  const snap=(ny<=g||P.onG&&ny>g+.05&&P.vy<0&&ny-g<.35)&&!(g>P.y+.02&&solidHit(P.X,P.Y,g,g));if(snap)ny=g
+  if(ny<P.y-(P.onG?.05:.001)&&solidHit(P.X,P.Y,ny,snap?g:undefined,!snap)&&(!solidHit(P.X,P.Y,P.y,P.onG?P.y:undefined,!P.onG&&!snap)||pinHit(P.X,P.Y,ny)>pinHit(P.X,P.Y,P.y)+.02)){HFREE.hold=ny;P.vy=0}   // 已經擦到一點也不再往更深處落
   else{P.y=ny;if(snap){const fall=P.onG?0:-P.vy;P.vy=0;P.onG=true;if(fall>3)rca('heroLand',Math.min(1,.55+fall/14))   /* 12-19 B2 落地聲（原本沒有）：離地後著地、下落速度夠才響，越快越大聲 */}else if(P.y>g+.35)P.onG=false}
  }
  const onWalk=g>gridH(P.X,P.Y)+.05
@@ -9471,7 +9472,7 @@ function freeExit(yb,fall){
    const j=Math.round((i%2?(i+1)>>1:16-(i>>1))*1.5)%24,x=P.X+r*fanX[j],y=P.Y+r*fanY[j]
    const f=heroFloor(x,y,P.y+.05),land=fall&&Math.abs(P.y-f)<=STEP&&!solidHit(x,y,f,f)   // 旁邊就站得住：直接踩上去
    if(!land&&solidHit(x,y,yb,undefined,fall))continue
-   if(P.y-f>low||f-P.y>STEP||!fall&&solidHit(x,y,f,f)||!wet&&low<9&&waterAt(x,y)-f>SW_IN)continue
+   if(P.y-f>low&&!(P.swim&&waterAt(x,y)-f>SW_IN)||f-P.y>STEP||!fall&&solidHit(x,y,f,f)||!wet&&low<9&&waterAt(x,y)-f>SW_IN)continue
    if(HFREE.ok){const dx=x-HFREE.X,dy=y-HFREE.Y,n=Math.ceil(Math.hypot(dx,dy)/.12);let ok=true;for(let k=1;k<n&&ok;k++)ok=!solidHit(HFREE.X+dx*k/n,HFREE.Y+dy*k/n,h0);if(!ok)continue}
    // 多讓八公分，落下去才不會又擦到
    const e=(r+.08)/r,X=P.X+(x-P.X)*e,Y=P.Y+(y-P.Y)*e
@@ -9486,9 +9487,12 @@ function trailExit(seal){for(let i=HFREE.trail.length-1;i>=0;i--){const q=HFREE.
  if(seal)for(const r of FREER)for(let i=0;i<16&&r<=1;i++){const j=Math.round(i*1.5),x=P.X+r*fanX[j],y=P.Y+r*fanY[j],f=heroFloor(x,y,P.y+.05);if(Math.abs(f-P.y)<=STEP&&!solidHit(x,y,f,f)&&!cramped(x,y,f))return{x,y,h:f,back:1,seal}}
  return null}
 function heroFree(dt){
- const F=HFREE,held=F.hold!==null
+ const F=HFREE
  if((P.X-F.px)**2+(P.Y-F.py)**2>1.5){F.ok=false;F.go=null;F.guard=0;F.trail.length=0}   // 傳送、復活：重新起算
  F.px=P.X;F.py=P.Y
+ // 從碼頭邊下水：身體往下沉會沉進樁子、岸壁，先浮在原來的高度，再往旁邊讓開
+ if(P.swim&&F.ok&&P.y<F.y&&solidHit(P.X,P.Y,P.y)&&!solidHit(P.X,P.Y,F.y)){F.hold=P.y;P.y=F.y}
+ const held=F.hold!==null
  if(!F.go?.seal&&!held&&!heroIn(P.X,P.Y,P.y)){
   F.ok=true;F.X=P.X;F.Y=P.Y;F.y=P.y;F.go=null;F.t=0
   if(P.onG&&!P.swim){const q=F.trail[F.trail.length-1];if(!q||(q.x-P.X)**2+(q.y-P.Y)**2>.36){if(F.trail.length>15)F.trail.shift();F.trail.push({x:P.X,y:P.Y,h:P.y})}}
@@ -9504,16 +9508,16 @@ function heroFree(dt){
  // 離出口越近越慢，最快每秒三公尺，不會彈開
  const go=F.go,dx=go.x-P.X,dy=go.y-P.Y,d=Math.hypot(dx,dy),s=Math.min(d,CL(d*12,held||!P.onG?2.4:1.2,3)*dt)
  if(d>1e-6){F.guard=.4;if(!go.on){go.on=1;F.nx=dx/d;F.ny=dy/d}P.X+=dx/d*s;P.Y+=dy/d*s}
- if(go.h!==undefined){P.y=L(P.y,go.h,d>1e-6?s/d:1);P.vy=0;P.onG=true}
+ if(go.h!==undefined){P.vy=0;if(go.back||go.h>P.y)P.y=L(P.y,go.h,d>1e-6?s/d:1),P.onG=true;else if(P.y-go.h>.05)P.onG=false}   // 要去的地方比較低：先水平讓開，再自然落下，不斜著穿過去
  else if(!held&&P.onG){const f=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05));if(Math.abs(f-P.y)<=STEP)P.y=f}
  if(d-s<.01)F.go=null
 }
-// 二十四個方向都直走不到三十公分：就算有細縫也走不出去，當成封死
+// 二十四個方向都直走不到半公尺（一步 8.4 公分，和走路一格相同）：就算有細縫也走不出去，當成封死
 function cramped(x,y,h){
  const s=[P.X,P.Y,P.y,P.onG];let free=false
  for(let i=0;i<24&&!free;i++){
   P.X=x;P.Y=y;P.y=h;P.onG=true;free=true
-  for(let a=1;a<=6&&free;a++){free=tryMove(x+a*.05*fanX[i],y+a*.05*fanY[i]);if(free)P.y=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05))}
+  for(let a=1;a<=6&&free;a++){free=tryMove(x+a*.084*fanX[i],y+a*.084*fanY[i]);if(free)P.y=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05))}
  }
  P.X=s[0];P.Y=s[1];P.y=s[2];P.onG=s[3];return !free
 }
