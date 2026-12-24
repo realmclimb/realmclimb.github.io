@@ -412,7 +412,7 @@ export function bossMotion(T, m, skin) {
       M = c.moves?.[c.mv],
       dead = c.st === 'dead'
     const attack = M && (c.st === 'wind' || c.st === 'strike' || c.st === 'recover')
-    const viewPose = cat && m.fixedVel && m.lynxPrev && m.lynxView && !dead ? m.lynxView : m
+    const viewPose = m.fixedVel && m.bossPrev && m.bossView && !dead ? m.bossView : m
     const travel = Math.hypot(priorX - viewPose.X, priorY - viewPose.Y)
     const reset = fresh || discontinuous || dt > 0.1 || travel > 1.4
     const reverse =

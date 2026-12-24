@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs'
 const page = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
 const cut = (a,b) => page.slice(page.indexOf(a),page.indexOf(b,page.indexOf(a)))
 const run = Function('cbMob', 'bodyFix', 'mobVel', 'packTurn', 'ang',
-  cut('function cbMobBody(', '// 12-14 Codex #4') + cut('function lynxView(', 'function stepMobs(') +
-  'return (m,dt)=>{cbMobBody(m,dt);return lynxView(m)}')
+  cut('function cbMobBody(', '// 12-14 Codex #4') + cut('function bossView(', 'function stepMobs(') +
+  'return (m,dt)=>{cbMobBody(m,dt);return bossView(m)}')
 for (const [name, v, w] of [['慢走',.7,0],['追擊',7.7,0],['轉身',0,4]]) test('夜鉤猞 144 Hz '+name, () => {
   const wrap = a => Math.atan2(Math.sin(a),Math.cos(a))
   const tick = run((m,dt)=>{m.X+=v*dt;m.head=wrap(m.head+w*dt);return true},()=>{},()=>{},0,wrap)

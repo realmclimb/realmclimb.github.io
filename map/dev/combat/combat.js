@@ -1406,7 +1406,7 @@ function packPick(){
 function packReady(m,focus){
  if(focus?.remote)return !focus.pack&&!(focus.next>performance.now())
  // 自己剛交回的名額按戰鬥步計時。其他野獸接手後仍使用共用冷卻。
- return !PACK&&(m.cb.lynxTurn===packTurn?m.cb.lynxGap<=0:PACK_T<=0)&&(!PACK_NEXT||PACK_NEXT===m||PACK_WAIT-(m.cb.waitT||0)<1.5)
+ return !PACK&&(m.cb.bossTurn===packTurn?m.cb.bossGap<=0:PACK_T<=0)&&(!PACK_NEXT||PACK_NEXT===m||PACK_WAIT-(m.cb.waitT||0)<1.5)
 }
 // 12-22 只和片段對時有關、不影響戰鬥的數字。放在數值表外面，數值指紋測試才看得出戰鬥數值有沒有被動到。
 //   fall＝軀幹著地秒數（揚塵）、fallOff＝遠景倒地片段跳過站著的那段、hitHlen＝重受擊片段長度（預設 1.8）
@@ -1454,7 +1454,7 @@ function freePack(m){
  if(m.cb){m.cb.searchT=0;m.cb.guard=false;m.cb.jam=0;m.cb.route=null;m.cb.aimKey=null}
  const a=m.net?.packBy;
  if(a){if(a.pack===m){a.pack=null;a.next=performance.now()+AI.packGap*1000}m.net.packBy=null}
- if(PACK===m){PACK=null;PACK_T=AI.packGap;if(m.sp==='lynx'){m.cb.lynxTurn=packTurn;m.cb.lynxGap=AI.packGap}}}
+ if(PACK===m){PACK=null;PACK_T=AI.packGap;if(m.sp==='lynx'||m.marsh){m.cb.bossTurn=packTurn;m.cb.bossGap=AI.packGap}}}
 // 同群只傳一次驚嚇。遠端命中可能讓鹿從遊走直接進入硬直，略過感知幀。
 function alertDeer(m){
  for(const o of MOBS)if(o!==m&&o.sp===m.sp&&o.hx===m.hx&&o.hy===m.hy&&o.cb?.st==='roam'&&!o.net?.follow)
@@ -3783,28 +3783,28 @@ function leapTouch(m,c){const x1=m.X,y1=m.Y,x0=m.lpX!==undefined?m.lpX:c.sx,y0=m
  m.X=x0;m.Y=y0;if(heroGapAt(m,P.X,P.Y)>=0){for(let i=0;i<8;i++){const t=(a+b)*.5;m.X=x0+(x1-x0)*t;m.Y=y0+(y1-y0)*t;if(heroGapAt(m,P.X,P.Y)<0)b=t;else a=t}m.X=x0+(x1-x0)*a;m.Y=y0+(y1-y0)*a}
  c.lstop=1;c.lx=m.X;c.ly=m.Y;if(c.tel&&c.tel[c.mv])placeTel(m,c.mv)}   /* Codex #104：預警跟著搬到新落點（新預警 fitWarning、灰狼舊式 makeTel2 圓都由 placeTel 處理），命中用的 c.lx/c.ly 與地上的圈一致 */
 function cbMobBody(m,dt){
- // 夜鉤猞只在本機主控戰鬥時用固定步長。轉身、退步、傷害窗口和身體校正共用同一時鐘。
+ // 夜鉤猞與沼背獸只在本機主控戰鬥時用固定步長。轉身、退步、傷害窗口和身體校正共用同一時鐘。
  const c=m.cb
- if(m.sp==='lynx'&&c){
+ if((m.sp==='lynx'||m.marsh)&&c){
   if(c.st==='chase'||c.st==='wind'||c.st==='strike'||c.st==='recover'||c.st==='stag'){
    // 互推限速依畫面經過的時間。多步均分位移預算，沒有戰鬥步也能讓位。
    m.fixedVel=true
-   const ticks=(c.lynxCarry||0)+dt*60,n=Math.floor(ticks+1e-9)
-   c.lynxCarry=Math.max(0,ticks-n)
+   const ticks=(c.bossCarry||0)+dt*60,n=Math.floor(ticks+1e-9)
+   c.bossCarry=Math.max(0,ticks-n)
    if(!n&&c.capW&&heroGapAt(m,P.X,P.Y)<0)bodyFix(m,dt)
    for(let i=0;i<n;i++){
     // 僅記錄最後一步的起點，供繪製時補間。戰鬥、地形與連線仍讀 m。
     if(i===n-1){
-     const p=m.lynxPrev||(m.lynxPrev={})
+     const p=m.bossPrev||(m.bossPrev={})
      p.X=m.X;p.Y=m.Y;p.y=m.y;p.head=m.head;p.lift=c.lift||0
     }
-    if(c.lynxTurn===packTurn)c.lynxGap-=1/60
-    if(!cbMob(m,1/60)){m.fixedVel=false;m.bfOk=false;c.lynxCarry=0;return false}
+    if(c.bossTurn===packTurn)c.bossGap-=1/60
+    if(!cbMob(m,1/60)){m.fixedVel=false;m.bfOk=false;c.bossCarry=0;return false}
     bodyFix(m,dt/n);mobVel(m,1/60)
    }
    return true
   }
-  c.lynxCarry=0;m.lynxPrev=null
+  c.bossCarry=0;m.bossPrev=null
  }
  const r=cbMob(m,dt);if(r)bodyFix(m,dt);else m.bfOk=false;return r
 }
