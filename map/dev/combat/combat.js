@@ -3320,6 +3320,19 @@ function homeRecovery(m,dt){
  }else c.hp=c.hpSeen=h.last=h.start+Math.floor((c.max-h.start)*(h.age-3)/20+1e-8)
 }
 // 回傳 true＝這隻在戰鬥中（一般遊走邏輯跳過）
+// 沼背獸只對一直貼身繞圈的人跟轉。每 0.25 秒看一次人繞著牠走了多少，近 win 秒內累計繞滿 need 秒才開啟，離開貼身 off 秒解除。
+// 左右來回會互相抵消，單純側閃一次不會觸發。turn 是跟轉速度（弧度／秒），part 是預警前多少比例可以轉，其後鎖定。
+const HUG={win:4,need:2,off:2,turn:3.5,part:.8,near:2.95,pace:1.5}
+function marshHug(m,A,d,dt){
+ const c=m.cb,n=Math.round(HUG.win*4),h=c.hug||(c.hug={s:new Int8Array(n),i:0,sum:0,t:0,x:A.X,y:A.Y,away:0,on:false,who:A})
+ if(h.who!==A||d>8){h.s.fill(0);h.sum=h.t=h.away=0;h.on=false;h.who=A;h.x=A.X;h.y=A.Y;return}
+ h.away=d<HUG.near+.35?0:h.away+dt
+ if(h.away>=HUG.off&&(h.on||h.sum)){h.s.fill(0);h.sum=0;h.on=false}
+ if((h.t+=dt)<.25-1e-6)return
+ const side=((A.X-h.x)*(m.Y-A.Y)-(A.Y-h.y)*(m.X-A.X))/Math.max(d,.1)/h.t,v=d<HUG.near&&Math.abs(side)>HUG.pace?Math.sign(side):0
+ h.sum+=v-h.s[h.i];h.s[h.i]=v;h.i=(h.i+1)%n;h.t=0;h.x=A.X;h.y=A.Y
+ if(Math.abs(h.sum)*.25>=HUG.need)h.on=true
+}
 function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  const focus=m.net&&!m.net.follow?m.net.target(m):null,A=focus||P,absent=m.net?!focus:CB.dead;
  const dx=A.X-m.X,dy=A.Y-m.Y,d=Math.hypot(dx,dy);if(!m.marsh)mobFlash(m,dt);
@@ -3424,6 +3437,7 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   return c.agg}
  if(absent||d>45||shy(c)&&c.st==='chase'&&(c.t>9||d>26&&c.t>1)){c.flee=false;c.returning=true;c.route=null;c.guard=false;c.lift=c.lp=0;c.agg=false;c.st='roam';hideTel(m);freePack(m);m.st='idle';m.t=1;mobAnim(m,c.idle,.3);return true}
  c.t+=dt;c.cd-=dt;const face=Math.atan2(dx,dy),enr=!c.timid&&c.hp<c.max*.35;
+ if(m.marsh)marshHug(m,A,d,dt)
  if(c.st==='stag'){m.v1=0;if(c.t+1e-9>=c.stagD){c.st='chase';c.t=0;c.cd=Math.max(c.cd,.25)}return true}
  if(c.st==='chase'&&shy(c)){
   if(c.t===dt)c.escapeT=0
@@ -3536,9 +3550,10 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
  if(c.st==='wind'){const u=c.t/c.wind;mobAccel(m,dt,0,28);   /* 起手前順著衝勢滑一小段才停（有重量），撲擊則是站定蓄力 */
   if(M.shape==='leap'){if(u<.7){const L=mobReach(m.X,m.Y,face,leapLen(c,M,d),m);c.lx=m.X+Math.sin(face)*L;c.ly=m.Y+Math.cos(face)*L}const fa=Math.atan2(c.lx-m.X,c.ly-m.Y);mobTurn(m,turnStep(m,ang(fa-m.head),7,dt))}
   // 野鹿後蹬：預備時屁股跟著人轉。原本方向釘死，人在旁邊繞，三十秒蹬十五次全部落空
-  // 沼背獸只在預警前段把尾巴轉向現在的位置，末段鎖定，沿用原命中扇形。
+  // 沼背獸只對貼身繞圈的人，在預警前段把尾巴轉向現在的位置，末段鎖定，沿用原命中扇形。
   else if(m.marsh&&M.behind){
-   if(u<.8&&!tryAimTurn(m,m.head+turnStep(m,ang(face-M.dir-m.head),5,dt)))m.wv=0
+   if(c.hug?.on&&u<HUG.part){if(!tryAimTurn(m,m.head+turnStep(m,ang(face-M.dir-m.head),HUG.turn,dt)))m.wv=0}
+   else m.wv=0
   }
   else if(c.timid&&M.behind){if(!tryAimTurn(m,m.head+turnStep(m,ang(face-M.dir-m.head),u<.8?6:2,dt)))m.wv=0}
   else if(M.track!==0&&!M.behind){
