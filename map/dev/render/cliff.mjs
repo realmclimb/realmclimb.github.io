@@ -447,27 +447,32 @@ export function valleyPlan({gridH}) {
     s.yaw=.83
     s.turn=0
   }
+  // 東側長岩的末端原本越過坡腳，露出底緣與背面。沿岩層縮短，再把尾端轉回坡內。
+  for(const s of slots)if(!s.side&&s.row===0&&Math.abs(s.x-860.59)<.1&&Math.abs(s.y-983.13)<.1){
+    s.w=14.6
+    s.y-=.45
+    s.yaw+=.09
+    s.z-=3.6
+  }
   // 谷口的山徑與岩腳斜交。沿折線分段嵌進坡內，保留原有近遠模與鏡像批次。
   const skirt=[
-    [845.2,990.8,12.2,.62,8.1,11,1.6],
-    [849,993.19,10.7,.64,7,7.2,.98],
-    [852.4,996.03,12.3,.64,8.4,10.5,1.35],
-    [856.8,1000.48,11.8,.84,8.7,9.1,3.1],
-    [860.8,1005.1,11.4,1.18,8.7,9,3.8],
-    [841.1,987.75,11.4,.65,7,8,1.7]
+    [845.2,990.8,11.2,.62,8.1,11,1.6],
+    [849,993.19,9.8,.64,7,7.2,.98],
+    [852.4,996.03,11.2,.64,8.4,10.5,1.35],
+    [856.8,1000.48,10.6,.84,8.7,9.1,3.1],
+    [860.8,1004.82,10.3,1.09,8.7,9,3.8],
+    [841.1,987.75,10.35,.65,7,8,1.7]
   ]
   for(const [i,[x,y,z,yaw,w,h,depth]] of skirt.entries()){
     slots.push({side:0,row:10,x,y,z,yaw,w,h,depth,lean:.04,turn:0,mirror:i%2===0,tint:i*.16-.32})
   }
-  // 路緣格角的低矮碎岩，頂部隨坡度抬升。
-  for(const [x,y,z,yaw,w,h,depth,lean] of [
-    [849.171,992.62,8.876,0.263,1.623,1.021,1.845,-0.498],
-    [848.876,992.79,9.18,.289,2.411,1.017,1.433,1.848],
-    [849.418,992.764,8.843,-0.011,1.418,0.979,0.602,-0.803],
-    [852.22,995.22,9.22,.64,1.63,.64,1.18,-.67],
-    [854.84,997.60,9.31,.74,1.48,.93,1.25,-.54],
-    [842.11,987.78,9.27,.52,1.38,.58,.86,-.59]
-  ])slots.push({side:0,row:11,x,y,z,yaw,w,h,depth,lean,turn:0,mirror:false,tint:.12})
+  // 主岩蓋住的舊補洞塊。排完再移除，保留其餘岩層的亂數、山徑讓位與補洞判定。
+  const buried=[[850.21,997.51],[858.46,1004.36],[855.08,1001.88],[859.36,1007.67],
+    [853.28,1000.23],[854.61,1001.35],[856.55,1005.03],[857.89,1006.13]]
+  for(let i=slots.length-1;i>=0;i--){
+    const s=slots[i]
+    if(s.row===9&&buried.some(([x,y])=>Math.abs(s.x-x)<.02&&Math.abs(s.y-y)<.02))slots.splice(i,1)
+  }
   for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
   return slots
 }
@@ -496,8 +501,6 @@ export async function buildValley(T,scene,camera,world,load){
     e.set(-s.lean,(s.yaw??-s.side*Math.PI/2)+s.turn,0)
     s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
     s.color=new T.Color(.60+s.tint*.07,.53+s.tint*.04,.49-s.tint*.03)
-    // 路緣碎岩的朝天面接直射光，壓回旁邊岩腳的亮度。
-    if(s.row===11)s.color.multiplyScalar(.48)
   }
   return {slots,...draw(T,scene,camera,slots,models,null,world)}
 }

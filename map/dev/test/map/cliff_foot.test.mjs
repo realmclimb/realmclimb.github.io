@@ -161,8 +161,8 @@ function crossings(body=false){
 }
 
 test('CW1 / L6P 全部近遠底緣，露底不超過 2 cm，豁免 0',()=>{
-  assert.deepEqual([cw.length,va.length,pillars.length],[180,388,6])
-  assert.equal(rows.length,1148)
+  assert.deepEqual([cw.length,va.length,pillars.length],[180,374,6])
+  assert.equal(rows.length,1120)
   assert.ok(rows.some(r=>r.b.peak>50))
   for(const {i,lod,f} of rows){
     assert.ok(f.count>0 && f.peak<=.02,JSON.stringify({i,lod,f}))
