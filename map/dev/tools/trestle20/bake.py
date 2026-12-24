@@ -1,4 +1,4 @@
-"""blender -b -t 2 -P dev/tools/trestle20/bake.py -- /tmp/trestle.json
+"""blender -b -t 2 -P dev/tools/trestle20/bake.py -- /path/to/P19n_c.jpg /tmp/trestle.json
 Input from source.mjs. Local Three coordinates, Y up, in metres.
 """
 import sys, json, math, struct, random
@@ -9,7 +9,12 @@ from mathutils import Vector as V
 from mathutils.bvhtree import BVHTree
 from math import sin,cos,tau
 s=json.loads(Path(sys.argv[-1]).read_text())
-rng=random.Random(635125)
+id=s['id']
+plan=s['p']
+seed=635125+id*251
+span=plan['half']-.42
+rng=random.Random(seed)
+shift=plan['under']-4.367827306985846
 def split(a,n):
     return [a[i:i+n] for i in range(0,len(a),n)]
 source=list(map(V,split(s['pos'],3)))
@@ -46,7 +51,11 @@ for name,start,count in s['parts']:
     mesh.update()
     tree=BVHTree.FromPolygons(pp,ff,all_triangles=True)
     metal=name in ('plate','bolt','collar')
-    if name=='pile': piles.append(tree)
+    if name=='pile':
+        leg=plan['legs'][len(piles)]
+        water=leg['water']-shift
+        piles.append(tree)
+    middle=sum(v.y for v in pp)/len(pp)
     bm=bmesh.new();bm.from_mesh(mesh)
     tex=bm.loops.layers.uv.new()
     for f in bm.faces:
@@ -67,7 +76,7 @@ for name,start,count in s['parts']:
         for v in result['geom']:
             if isinstance(v,bmesh.types.BMVert):
                 v.co.x*=.96
-                v.co.z+=(math.copysign(3.18,v.co.z)-v.co.z)*.04
+                v.co.z+=(math.copysign(span,v.co.z)-v.co.z)*.04
     if name in ('pile','collar'):
         bmesh.ops.subdivide_edges(bm,edges=list(bm.edges),cuts=1,use_grid_fill=True)
     bm.normal_update()
@@ -90,26 +99,27 @@ for name,start,count in s['parts']:
                 if name=='collar':
                     uv=(.516+.205*(uv.x-.5)*4,.025+.115*(y-3.76)*5)
             if name in ('cap','tie','brace'):
-                shade=1.36 if .25<abs(n.y)<.95 else 1.04
+                shade=(1.36 if .25<abs(n.y)<.95 else 1.04)*(1+.06*sin(seed+middle))
                 if name!='brace' and abs(tri.normal.z)<.8:
                     # Keep grain running along Z even between widely spaced cuts.
-                    uv=(.245+.388*((x-(0 if name=='cap' else .29))*1.15+(y-(4.14 if name=='cap' else 2.58))*1.3),.015+.97*(z+4)/8)
+                    uv=(.245+.388*((x-(0 if name=='cap' else .29))*1.15+(y-middle)*1.3),.015+.97*(z+4)/8+(.01*sin(seed) if name=='cap' else .05*sin(seed+middle)))
             if name=='pile':
-                shade=1.13 if y>1.25 else (.72,1.06,.58)
-                if y<.77:shade=(.58,.8,.54)
+                shade=1.13 if y>water+.45 else (.72,1.06,.58)
+                if y<water-.03:shade=(.58,.8,.54)
                 if y>3.68:shade=.73
+            if name=='diagonal':shade=.95+.12*sin(z*2+seed)
             ids.append(point(p,n,uv,shade))
         tris.append(tuple(ids))
     # Model tapered checks with a narrow light lip into the dry pile faces.
     if name=='pile':
         for j in range(16):
             a=j*tau/16
-            h=rng.uniform(1.2,3.6);length=rng.uniform(.21,.81)
+            h=rng.uniform(max(min(v.y for v in pp)+.92,min(water+.35,3.1)),3.6);length=rng.uniform(.21,.81)
             prev=None
             for i in range(10):
                 t=i/9;y=h-t*length
                 w=a+.04*sin(t*5)+rng.uniform(-.013,.013)
-                o=V((0,y,math.copysign(3.18+.04*(3.928-y),pp[0].z)))
+                o=V((0,y,math.copysign(span+.04*(3.928-y),pp[0].z)))
                 row=[]
                 for delta,col in [(-.026,1.51),(-.014,.29),(.018,.38)]:
                     u=w+delta*(.06+sin(t*3.14))
@@ -120,15 +130,15 @@ for name,start,count in s['parts']:
                     for k in (0,1):quad(prev[k],prev[k+1],row[k+1],row[k])
                 prev=row
         # Irregular patches follow the battered pile, not a horizontal cuff.
-        moss=random.Random(353+start)
+        moss=random.Random(seed+start)
         for j in range(28):
             a=moss.uniform(0,tau)
-            h=moss.uniform(.24,1.08)
+            h=min(3.65,water+moss.uniform(-.56,.28))
             for k in range(moss.randint(3,6)):
                 w=a+moss.uniform(-.17,.17)
                 y=h+moss.uniform(-.055,.055)
                 r=V((cos(w),0,sin(w)))
-                o=V((0,y,math.copysign(3.18+.04*(3.928-y),pp[0].z)))
+                o=V((0,y,math.copysign(span+.04*(3.928-y),pp[0].z)))
                 p,n,_,_=tree.ray_cast(o+r,-r)
                 width=moss.uniform(.012,.035)
                 up=V((0,1,0))
@@ -142,23 +152,66 @@ for name,start,count in s['parts']:
                     edge.append(point(e,(n+d).normalized(),(.853,.059),(.28,.46,.13)))
                 for q in range(6):tris.append((tip,edge[q-1],edge[q]))
 emit([0])
-# Reuse the approved lay0 strands and fraying. One closed turn around each
-# pile, repeated vertically, fitted against the exact irregular leg surface.
+# Use the same lay0 and hitch0 rest meshes and P19 hemp as the cliff rope.
+# Bake texture samples at the original UVs to avoid loading a 2K map per site.
+img=bpy.data.images.load(str(Path(sys.argv[-2]).resolve()))
+img.colorspace_settings.name='Non-Color'
+img.scale(96,96)
+pixels=img.pixels[:]
+def hemp(u,v,gain):
+    k=(int(v*96)*96+int(u*96))*4
+    return tuple(min(1.65,pixels[k+i]*gain*f) for i,f in enumerate((1.18,1.19,1.42)))
+def surface(w,y):
+    r=V((cos(w),0,sin(w)))
+    center=V((0,y,side*(span+.04*(3.928-y))))
+    p,_,_,_=tree.ray_cast(center+r,-r)
+    return p,r
+def stamp(key,transform):
+    values,indices=s[key]
+    ids=[]
+    for x,y,t,u,v,g in split(values,6):
+        pos,normal,shade=transform(x,y,t)
+        ids.append(point(pos,normal,(u,v),hemp(u,v,shade*g)))
+    for a,b,c in split(indices,3):tris.append((ids[a],ids[b],ids[c]))
 for side,tree in zip([1,-1],piles):
-    lay,idx=s['lay']
-    for j in range(10):
-        ids=[]
-        for x,y,t,u,v,gain in split(lay,6):
-            w=tau*(j+t)/10
-            r=V((cos(w),0,sin(w)))
-            origin=V((0,3.46,side*(3.18+.04*(3.928-3.46))))
-            p,n,_,_=tree.ray_cast(origin+r,-r)
-            p+=r*(.005+.0078*x)
-            p.y+=.0078*y+.002*sin(w*3)
-            normal=(x*r+V((0,y,0))).normalized()
-            ids.append(point(p,normal,(.754+u*.24,.045+v*.034),gain))
-        for a,b,c in split(idx,3):tris.append((ids[a],ids[b],ids[c]))
-emit([0,.016,.032])
+    # Fitted turns bite into the pile. Groove shadows follow actual strands.
+    turns=4 if id==0 else 3+(id+(side+1)//2)%3
+    height=3.47+.045*sin(id*7+side)
+    seam=side*(.84+.23*sin(seed*2+side))
+    for row in range(turns):
+        for j in range(8):
+            def wrap(x,y,t):
+                w=seam+tau*(j+t)/8
+                h=height+.046*(row-(turns-1)*.5)+.009*sin(w*2+row*.38+seed)+.022*y
+                p,r=surface(w,h)
+                theta=t*tau+tau/3*round((math.atan2(y,x)-t*tau)*3/tau)
+                n=(x-.49*cos(theta))*r+V((0,y-.49*sin(theta),0))
+                return p+r*(.001+.015*max(-1,min(1,x))),n.normalized(),.56+.54*max(0,x)
+            stamp('lay',wrap)
+    # Sweep the cliff lay through both parts of the original hitch0.
+    # Average opposing vertices to recover its centre line and moving frame.
+    hv=[V(v[:3]) for v in split(s['hitch'][0],6)]
+    for path,steps in [(hv[:328],4),(hv[328:],1)]:
+        centers=[(a+b)*.5 for a,b in zip(path[::8],path[4::8])]
+        across=[(a-b)*.5 for a,b in zip(path[::8],path[4::8])]
+        for j in range(steps):
+            def knot(x,y,t):
+                q=(j+t)*(len(centers)-1)/steps
+                i=min(int(q),len(centers)-2)
+                c=centers[i].lerp(centers[i+1],q-i)
+                a=across[i].lerp(across[i+1],q-i)
+                offset=c+a*x
+                w=seam+offset.x*.129
+                p,r=surface(w,height+(offset.z-.63*y)*.044)
+                tangent=V((-r.z,0,r.x))
+                angle=t*tau+tau/3*round((math.atan2(y,x)-t*tau)*3/tau)
+                ax,ay=x-.49*cos(angle),y-.49*sin(angle)
+                normal=(ax*(tangent*a.x+r*a.y)-V((0,ay*.63,0))).normalized()
+                depth=.0107+.00296*offset.y+.001*min(1,math.hypot(x,y))
+                shade=(.45+.69*min(1,math.hypot(x,y)))*(.94+.09*offset.y)
+                return p+r*depth,normal,shade
+            stamp('lay',knot)
+emit([0])
 new=BVHTree.FromPolygons(allpoints,allfaces,all_triangles=True)
 for points,ff,other in [(allpoints,allfaces,original),(source,faces,new)]:
     probes=points+[(points[a]+points[b]+points[c])/3 for a,b,c in ff]
@@ -189,4 +242,7 @@ def verify(pts,ff,other,op,of):
     print('verified',count)
 verify(source,faces,new,allpoints,allfaces)
 verify(allpoints,allfaces,original,source,faces)
-Path('m/Trestle635.bin').write_bytes(b''.join(blocks))
+import gzip
+out=Path('m/Trestle%02d.bin'%id)
+out.write_bytes(gzip.compress(b''.join(blocks),compresslevel=6,mtime=0))
+print('bytes',id,sum(len(b)-8 for b in blocks),out.stat().st_size)

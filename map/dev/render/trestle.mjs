@@ -1,3 +1,4 @@
+import sites from './trestle_data.mjs'
 import {transfer} from './abut_stream.mjs'
 
 // Blender template. Positions in half millimetres, local Y up.
@@ -51,74 +52,135 @@ function finish(m){
   }
 }
 
-export function trestleStream(T,renderer,parent,old,keep,material,origin){
-  const gl=renderer.getContext(),center=new T.Vector3(35.125,2.6,288)
-  const root=new T.Group()
-  root.name='木排架 635.125'
-  root.position.set(35.125,0,288).sub(origin)
-  root.visible=false
-  parent.add(root)
-  finish(material)
-  const stats={bytes:0,last:0,peak:0,ready:false}
-  let jobs=null,loading=false,retry=0
-  function reset(){
-    root.clear()
-    for(const j of jobs||[]){
-      j.g.dispose()
-      for(const b of j.handles)gl.deleteBuffer(b)
+export function pierIndex(p){
+  return sites.findIndex(([x,y,h,w])=>Math.abs(x-p.at[0])<.0001&&Math.abs(y-p.at[1])<.0001&&
+    Math.abs(h-p.under)<.0001&&w===p.half)
+}
+
+// Keep the original timber index intact. Hide just the ranges covered by
+// completed templates. Adjacent visible fallback ranges share a draw call.
+function ranges({mesh,slots}){
+  const g=mesh.geometry
+  g.clearGroups()
+  let from=0
+  for(const s of slots)if(s.root.visible){
+    if(s.start>from)g.addGroup(from,s.start-from,0)
+    from=s.start+s.count
+  }
+  if(from<g.index.count)g.addGroup(from,g.index.count-from,0)
+}
+
+export function trestleStream(T,renderer,bridges,wood,hemp){
+  finish(wood)
+  hemp.vertexColors=true
+  hemp.color.setScalar(255/150)
+  const gl=renderer.getContext(),slots=[]
+  const stats={bytes:0,last:0,peak:0,peakBytes:0,pending:0,visible:0}
+  for(const b of bridges){
+    b.mesh.material=[b.mesh.material]
+    for(const s of b.slots){
+      const [x,y,h,,bytes,version]=sites[s.id]
+      const root=new T.Group(),center=new T.Vector3(x-600,h,550-y)
+      root.name='木排架 '+x
+      root.position.copy(center).sub(b.origin)
+      root.position.y-=4.367827306985846
+      root.rotation.y=Math.atan2(s.dir[1],s.dir[0])
+      root.visible=false
+      b.mesh.parent.add(root)
+      Object.assign(s,{root,center,bytes,version,b,retry:0})
+      slots.push(s)
     }
-    jobs=null
-    old.setDrawRange(0,Infinity)
-    stats.bytes=0;stats.ready=false
+    ranges(b)
   }
-  function fail(e){
-    reset();retry=performance.now()+15000
-    console.warn('保留原木排架',e)
+  function show(s,on){
+    if(s.root.visible===on)return
+    s.root.visible=on
+    ranges(s.b)
   }
-  renderer.domElement.addEventListener('webglcontextrestored',reset)
-  async function load(){
+  function release(s){
+    show(s,false)
+    s.root.clear()
+    if(s.jobs){
+      for(const j of s.jobs){
+        j.g.dispose()
+        for(const buffer of j.handles)gl.deleteBuffer(buffer)
+      }
+      stats.bytes-=s.bytes
+      s.jobs=null
+    }
+    s.done=false
+  }
+  function fail(s,e){
+    release(s)
+    s.retry=performance.now()+15000
+    console.warn('保留原木排架',s.id,e)
+  }
+  renderer.domElement.addEventListener('webglcontextrestored',()=>slots.forEach(release))
+  let loading=false
+  async function load(s){
     loading=true
     try{
-      const url=new URL('../../m/Trestle635.bin?v=9e704d5de2',import.meta.url)
-      const res=await fetch(url)
+      const path='../../m/Trestle'+String(s.id).padStart(2,'0')+'.bin?v='+s.version
+      const res=await fetch(new URL(path,import.meta.url))
       if(!res.ok)throw Error(res.status)
-      jobs=unpackTrestle(await res.arrayBuffer()).map(packet=>({
+      let data=await res.arrayBuffer()
+      if(new Uint8Array(data)[0]===31)
+        data=await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+      if(data.byteLength!==s.bytes+16)throw Error('trestle size mismatch')
+      if(!s.wanted||stats.bytes+s.bytes>6*1024*1024)return
+      s.jobs=unpackTrestle(data).map(packet=>({
         packet,g:new T.BufferGeometry(),handles:[],part:0,offset:0
       }))
-    }catch(e){fail(e)}finally{loading=false}
+      stats.bytes+=s.bytes
+      stats.peakBytes=Math.max(stats.peakBytes,stats.bytes)
+    }catch(e){fail(s,e)}finally{loading=false}
   }
-  function attach(){
-    jobs.forEach(({g},i)=>{
-      g.boundingSphere=new T.Sphere(new T.Vector3(),12000)
-      for(const h of i?[0,.016,.032]:[0]){
-        const m=new T.Mesh(g,material)
-        m.scale.setScalar(.0005)
-        m.position.y=h
-        m.castShadow=m.receiveShadow=true
-        m.raycast=()=>{}
-        root.add(m)
-      }
+  function attach(s){
+    s.jobs.forEach((j,i)=>{
+      const {g}=j
+      g.boundingSphere=new T.Sphere(new T.Vector3(),26000)
+      const m=new T.Mesh(g,i?hemp:wood)
+      m.scale.setScalar(.0005)
+      m.castShadow=m.receiveShadow=true
+      m.raycast=()=>{}
+      s.root.add(m)
+      j.packet=null
     })
-    for(const j of jobs)j.packet=null
-    stats.ready=true
+    s.done=true
   }
   function tick(eye,budget){
     stats.last=0
-    const d=eye.distanceTo(center)
-    if(d<38&&!stats.ready){
-      if(!jobs&&!loading&&performance.now()>retry)load()
-      if(jobs&&budget>0){
-        try{
-          const job=jobs.find(j=>j.part<5)
-          stats.last=transfer(T,gl,job,budget)
-          stats.bytes+=stats.last
-          stats.peak=Math.max(stats.peak,stats.last)
-          if(jobs.every(j=>j.part===5))attach()
-        }catch(e){fail(e)}
-      }
+    const now=performance.now()
+    const order=[]
+    for(const s of slots){
+      const {x,y,z}=s.center
+      // The tall bridge can be approached at the waterline or from above.
+      s.d=Math.hypot(x-eye.x,z-eye.z,Math.max(0,eye.y-y,y-eye.y-s.drop))
+      s.wanted=s.d<(s.jobs?15.5:14)
+      if(!s.wanted&&s.jobs)release(s)
+      if(s.wanted&&!s.done&&s.retry<=now)order.push(s)
+      if(s.done)show(s,s.d<(s.root.visible?13.5:12.5))
     }
-    root.visible=stats.ready&&d<(root.visible?33:30)
-    old.setDrawRange(0,root.visible?keep:Infinity)
+    order.sort((a,b)=>a.d-b.d)
+    const limit=6*1024*1024
+    if(!loading&&order.filter(s=>s.jobs).length<2){
+      const next=order.find(s=>!s.jobs&&stats.bytes+s.bytes<=limit)
+      if(next)load(next)
+    }
+    for(const s of order){
+      if(!s.jobs||stats.last>=budget)continue
+      try{
+        const job=s.jobs.find(j=>j.part<5)
+        stats.last+=transfer(T,gl,job,budget-stats.last)
+        if(s.jobs.every(j=>j.part===5)){
+          attach(s)
+          show(s,s.d<12.5)
+        }
+      }catch(e){fail(s,e);break}
+    }
+    stats.pending=order.length
+    stats.visible=slots.filter(s=>s.root.visible).length
+    stats.peak=Math.max(stats.peak,stats.last)
   }
   return {tick,stats}
 }
