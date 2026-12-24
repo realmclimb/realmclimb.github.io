@@ -1,8 +1,8 @@
 // 貼身死角：主角貼在身側、背後，每格往中心擠六公分（過不去就停在身體外緣），看牠多久出一次招。
-// orbit＝另外繞著跑，一直維持在原本那一側；cap＝繞行加貼近合計每秒最多幾公尺（主角走路 5.04），不給就各算各的；hz＝每秒幾格；walls＝在牠周圍放牆 [x, y, 半長, 半寬, 角度]，座標相對牠
+// orbit＝另外繞著跑，一直維持在原本那一側；cap＝繞行加貼近合計每秒最多幾公尺（主角走路 5.04），不給就各算各的，turnBack＝看到預警幾秒後反向繞；line＝繞掉多少就從貼近扣多少（不給就按斜邊分）；hz＝每秒幾格；walls＝在牠周圍放牆 [x, y, 半長, 半寬, 角度]，座標相對牠
 import { build, rng } from './world.mjs'
 const ang = (a) => Math.atan2(Math.sin(a), Math.cos(a)), FLAT = [381.5, 826]
-export function hug(map, make, sp, side, { orbit = false, seed = 1, seconds = 30, walls = [], n = 1, hz = 60, cap = 0 } = {}) {
+export function hug(map, make, sp, side, { orbit = false, seed = 1, seconds = 30, walls = [], n = 1, hz = 60, cap = 0, line = false, turnBack = 0, probe } = {}) {
   const DT = 1 / hz
   const old = Math.random
   Math.random = rng(seed * 7919 + 1)
@@ -20,22 +20,25 @@ export function hug(map, make, sp, side, { orbit = false, seed = 1, seconds = 30
     P.Y = m.Y + Math.cos(h + side) * far
     P.y = W.gridH(P.X, P.Y)
     const o = { attacks: 0, hits: 0, first: Infinity, gap: 0, clip: 0, giving: 0, away: 0, each: herd.map(() => 0) }, was = herd.map(() => '')
-    let last = 0
+    let last = 0, way = 1
     for (let i = 0; i < seconds * hz; i++) {
       let left = (cap || 5.04) * DT
       for (const q of herd) (q.hx = q.X), (q.hy = q.Y)
       const t = herd.reduce((a, b) => (Math.hypot(a.X - P.X, a.Y - P.Y) < Math.hypot(b.X - P.X, b.Y - P.Y) ? a : b))
       if (orbit) {
-        const at = Math.atan2(P.X - t.X, P.Y - t.Y), e = ang(t.head + side - at), s = Math.min(left, Math.abs(e) * Math.hypot(P.X - t.X, P.Y - t.Y)), a = at + (Math.sign(e) * Math.PI) / 2
+        const at = Math.atan2(P.X - t.X, P.Y - t.Y), back = turnBack && (c.st === 'wind' && c.t > turnBack || c.st === 'strike'), e = back ? -way * 3 : ang(t.head + side - at), s = Math.min(left, Math.abs(e) * Math.hypot(P.X - t.X, P.Y - t.Y)), a = at + (Math.sign(e) * Math.PI) / 2
         const x = P.X, y = P.Y
+        if (!back) way = Math.sign(e)
         if (s > 0.3 * DT && !go(P.X + Math.sin(a) * s, P.Y + Math.cos(a) * s)) go(P.X + Math.sin(a - Math.sign(e) * 0.6) * s, P.Y + Math.cos(a - Math.sign(e) * 0.6) * s)
-        if (cap) left = Math.sqrt(Math.max(0, left ** 2 - Math.hypot(P.X - x, P.Y - y) ** 2))
+        const go_ = Math.hypot(P.X - x, P.Y - y)
+        if (cap) left = line ? Math.max(0, left - go_) : Math.sqrt(Math.max(0, left ** 2 - go_ ** 2))
       }
       const dx = t.X - P.X, dy = t.Y - P.Y, d = Math.hypot(dx, dy) || 1, s = Math.min(3.6 * DT, d, cap ? left : 9)
       go(P.X + (dx / d) * s, P.Y + (dy / d) * s)
       P.head = Math.atan2(t.X - P.X, t.Y - P.Y)
       W.log.length = 0
       W.step(DT)
+      probe?.(m, P, W)
       o.hits += W.log.length
       o.giving = Math.max(o.giving, herd.filter((q) => q.cb.give > 0).length)
       herd.forEach((q, k) => {

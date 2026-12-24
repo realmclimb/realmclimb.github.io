@@ -948,7 +948,7 @@ const MOBCB={wolf:{name:'灰狼',lv:4,hostile:1,hp:166,dmg:25,speed:6.6,aggro:14
  h:.9,mass:2.2,
  moves:{tiger_lunge:{name:'低撲',clip:'tiger_lunge',shape:'line',wind:.5,strike:.3,recover:.55,dash:8.5,w:2.6,min:4,max:7.6,dmg:.85,wrec:.1},
   tiger_pounce:{name:'飛撲',clip:'tiger_pounce',shape:'leap',wind:.62,strike:.45,recover:.6,r:4,min:6.5,max:13.5,at:.45,dmg:1,heavy:1,cd:2.5,wrec:.1},
-  tiger_swipe:{name:'爪擊',clip:'tiger_swipe',shape:'cone',wind:.42,strike:.2,recover:.45,r:5.2,arc:1.05,at:.1,min:0,max:4.9,dmg:.7}},   /* 12-15 照 core.js MOVES.tiger_swipe；招牌陷地 lynx_miss 片段已有，招式數值待製作人確認，先不放 */
+  tiger_swipe:{name:'爪擊',clip:'tiger_swipe',shape:'cone',wind:.42,strike:.2,recover:.45,r:5.2,arc:1.05,at:.1,min:0,max:4.9,dmg:.7,lead:.6}},   /* 12-15 照 core.js MOVES.tiger_swipe；招牌陷地 lynx_miss 片段已有，招式數值待製作人確認，先不放 */
  idle:'lynx_idle',walk:'lynx_walk',run:'lynx_walk',trot:'lynx_walk',hitL:'L_hitL',hitH:'L_hitH',hitHoff:0,death:['L_leopard_dead','L_leopard_dead'],runTs:1.6},
  // 本體 MON.deer 基準 Lv.1，body 乘 size。實驗室片段前 0.2 秒為靜止姿勢。
  deer:{name:'野鹿',lv:1,timid:true,hp:80,dmg:9,speed:9.4,aggro:10,orbit:6,body:.9,h:.55,mass:1,
@@ -2888,6 +2888,8 @@ function tryAimTurn(m,h){
  m.head=prev
  return false
 }
+// 人貼在身上、整步轉不過去：有 lead 的招轉半步，不歸零重來（原本轉一下停一下，永遠追不上繞著走的人）
+const edgeTurn=(m,M,t)=>tryAimTurn(m,m.head+t)||!!M.lead&&(tryAimTurn(m,m.head+t*.5)||tryAimTurn(m,m.head+t*.2))
 const DRY=2.5,AIM_WALK=2.4,AIM_OK=.12;   // 原本一格 1/60 秒轉得到的角度（每秒 7 弧度），固定下來就不受幀率影響
 // 沼背獸掉頭到 goal：甩尾掃整個後半圈，差四十度以內就算到。先試近的那一邊，回傳轉得過去的方向（1、-1），兩邊都被物件擋住回傳 0
 function swingWay(m,x,y,goal,from=m.head){
@@ -3002,7 +3004,9 @@ function tailGo(m,A,J,dt){
   const near=Math.abs(e)<.7
   if(!near&&J.way&&Math.sign(e)!==J.way&&Math.abs(e)>1.2)e+=J.way*Math.PI*2
   const t=turnStep(m,e,7,dt)
-  if(Math.abs(e)<=AIM_OK||!t)return 2
+  // 人一直繞著走，尾巴永遠差幾度，等「完全對準」會等上十二秒。已經大致對著人跟了三分之一秒就甩（和上面「尾巴已經對著人就直接甩」同一個寬度）
+  J.near=Math.abs(e)<.5?(J.near||0)+dt:0
+  if(Math.abs(e)<=AIM_OK||!t||J.near>.33)return 2
   if(poseFree(m,m.X,m.Y,m.head+t)){m.head+=t;J.bad=0;return Math.abs(e-t)<=AIM_OK?2:1}
   m.wv=0
   return near?2:(J.bad=(J.bad||0)+dt)>.12?0:1
@@ -3186,6 +3190,8 @@ function aimMove(m,M,face,dt){
  if(M.shape==='cone'&&Math.abs(delta)>=M.arc*.5&&Math.abs(delta)-Math.abs(turn)<M.arc*.48&&
     tryAimTurn(m,m.head+delta-Math.sign(delta)*M.arc*.48)){m.v1=0;return true}
  if(M.shape==='circle'||M.shape==='cone'&&Math.abs(delta)<M.arc*.5){m.v1=0;return true}
+ // 人貼著身體繞：整步轉不過去就轉半步，跟得上才打得到
+ if(M.lead&&edgeTurn(m,M,turn)){m.wv=turn/dt;mobAccel(m,dt,0,28);locoAnim(m);return false}
  // 牆角連轉向都受阻時，只有已在原爪擊預警扇形內的目標才可用當前朝向起手。
  if(m.cb.lockT>.55&&M===m.cb.moves.tiger_swipe&&!m.cb.force?.length&&Math.abs(delta)<M.arc+.12){m.v1=0;return true}
  if(m.cb.readyT>5&&M.shape==='cone'&&!M.dir&&Math.abs(delta)<M.arc+.06){m.v1=0;return true}   // 兜了五秒還是轉不正，人在扇形裡就直接打
@@ -3504,8 +3510,10 @@ function cbMob(m,dt){const c=m.cb;if(!c)return false;c.pacing=false;
   else if(c.timid&&M.behind){if(!tryAimTurn(m,m.head+turnStep(m,ang(face-M.dir-m.head),u<.8?6:2,dt)))m.wv=0}
   else if(M.track!==0&&!M.behind){
    // 追蹤轉速照舊：前七成每秒 5 弧度、之後 .6。只在七成之前先收慢，不會突然定住，也不會比原本轉得多
-   const turn=turnStep(m,ang(face-m.head),u<.7?Math.min(5,.6+(.7-u)*c.wind*TURN_ACC):.6,dt)
-   if(M.shape==='cone'){if(!tryAimTurn(m,m.head+turn))m.wv=0}
+   // lead：人一直往同一邊繞，就往前多帶一點（最多這麼多弧度）。預備走到七成就定住，翻滾、格擋、疾步照樣有效，只是不能靠一直繞圈就全部躲掉
+   if(M.lead){const w=ang(face-(c.t<dt*1.5||c.faceT===undefined?face:c.faceT))/dt;c.faceT=face;c.faceW=c.t<dt*1.5?0:c.faceW+(w-c.faceW)*Math.min(1,dt/.08);if(u<.7)c.lead=CL(c.faceW*((1-u)*c.wind+M.at),-M.lead,M.lead)}
+   const turn=turnStep(m,ang(face+(M.lead?c.lead||0:0)-m.head),u<.7?Math.min(5,.6+(.7-u)*c.wind*(M.lead?50:TURN_ACC)):.6,dt,M.lead?50:TURN_ACC)
+   if(M.shape==='cone'){if(!edgeTurn(m,M,turn))m.wv=0}
    else mobTurn(m,turn)
   }   /* 12-15 Astra T18：起手不再瞬間轉向（夜鉤猞一格轉 180°）；後蹬保持朝向，飛撲沿最短弧轉向落點 */
   placeTel(m,c.mv);T.material.uniforms.uF.value=Math.min(1,u);if(c.t+(c.timid?1e-8:0)>=c.wind){c.st='strike';c.lstop=0;c.dsum=0;if(enr&&m.acts[M.clip])m.acts[M.clip].timeScale=1;c.t=0;c.hitDone=false;c.miss=false;c.dodged=false;c.sx=m.X;c.sy=m.Y;T.material.uniforms.uA.value=1;if(!m.net||Math.hypot(P.X-m.X,P.Y-m.Y)<28)(m.sp==='boar'&&c.mv==='boar_charge'&&rca('boarCharge',.85))||(M.shape==='leap'&&rca('beastLeap'))||sfx('bite',.6)}return true}

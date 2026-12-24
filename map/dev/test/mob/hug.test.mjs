@@ -41,15 +41,19 @@ test('退路是牆：改往旁邊讓，不穿牆，還是打得到人', () => {
     }
   }
 })
-test('人走路繞著牠轉（繞行加貼近合計每秒 5.04 公尺）：左右兩側、每秒 30、60、144 格都不會零招', () => {
+test('人走路繞著牠轉（繞行加貼近合計每秒 5.04 公尺）：兩種走法、左右兩側、每秒 30、60、144 格都不會零招', () => {
   // 岩羊原本頭永遠落後九度，站在打得到的地方一直「再對準一點」，六十格率三十秒零招
-  for (const sp of ['wolf', 'lynx', 'boar', 'ibex', 'marsh']) for (const side of ['左側', '右側']) for (const hz of [30, 60, 144]) {
-    const r = hug(map, make, sp, SIDE[side], { orbit: true, cap: 5.04, hz })
-    assert.ok(r.attacks >= (sp === 'marsh' ? 4 : 7) && r.gap < 10, `${NAME[sp]} ${side} 每秒 ${hz} 格 出招 ${r.attacks}，最久 ${r.gap.toFixed(1)} 秒沒出`)
+  // 沼背獸「直減」走法、一百四十四格率：尾巴早就對著人，永遠差七度，等「完全對準」等了十二秒
+  for (const line of [false, true]) for (const sp of ['wolf', 'lynx', 'boar', 'ibex', 'marsh']) for (const side of ['左側', '右側']) for (const hz of [30, 60, 144]) {
+    const r = hug(map, make, sp, SIDE[side], { orbit: true, cap: 5.04, hz, line })
+    // 夜鉤猞：原本兩側各十一招只中一招，一直往同一邊繞就等於全部躲掉
+    if (sp === 'lynx') assert.ok(r.hits >= 2, `夜鉤猞 ${side} 每秒 ${hz} 格 命中 ${r.hits}／${r.attacks}`)
+    if (sp === 'marsh') assert.ok(r.first < 4, `沼背獸 ${side} 每秒 ${hz} 格 首招 ${r.first.toFixed(1)} 秒`)
+    assert.ok(r.attacks >= (sp === 'marsh' ? 4 : 7) && r.gap < 10, `${NAME[sp]} ${line ? '直減' : '斜邊'} ${side} 每秒 ${hz} 格 出招 ${r.attacks}，最久 ${r.gap.toFixed(1)} 秒沒出`)
   }
   // 野鹿會逃：不是一直踢，就是已經跑遠
-  for (const side of ['左側', '右側']) for (const hz of [30, 60, 144]) {
-    const r = hug(map, make, 'deer', SIDE[side], { orbit: true, cap: 5.04, hz })
+  for (const line of [false, true]) for (const side of ['左側', '右側']) for (const hz of [30, 60, 144]) {
+    const r = hug(map, make, 'deer', SIDE[side], { orbit: true, cap: 5.04, hz, line })
     assert.ok(r.attacks >= 7 || (r.attacks >= 1 && r.away > 15), `野鹿 ${side} 每秒 ${hz} 格 出招 ${r.attacks}，離開 ${r.away.toFixed(1)} 公尺`)
   }
 })
