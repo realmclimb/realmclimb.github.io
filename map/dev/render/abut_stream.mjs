@@ -73,7 +73,7 @@ export async function skyline(T,renderer,rows,material,resources) {
 
 // GLBufferAttribute lets us allocate storage without transferring an array
 // of zeros. Never expose a half-filled buffer to the scene or its shadows.
-function transfer(T,gl,job,budget) {
+export function transfer(T,gl,job,budget) {
   const {arrays}=job.packet
   let used=0
   while(used<budget && job.part<arrays.length){

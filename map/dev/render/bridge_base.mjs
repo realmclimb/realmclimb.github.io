@@ -1,3 +1,4 @@
+import {trestleStream,pierIndex} from './trestle.mjs'
 import {skyline,streamBanks} from './abut_stream.mjs'
 // 橋底：石砌橋台＋木排架。外形照製作人的設定圖，每一座依當地地形和橋寬砌出來。
 // 石面的顏色、法線、起伏都由設定圖量出（dev/tools/bridge_base），真的起伏，不是一張平的貼圖。
@@ -373,7 +374,16 @@ export function assemble(plan, bump, { ground, wet, fine, landing = null }) {
   }
   for (const e of plan.ramps) if (!landing?.has(e)) rampway(stone, bump, { ...e, ground, step })
   for (const e of plan.climbs || []) climb(timber, stone, { ...e, ground, fine, seed: plan.seed })
-  plan.piers.forEach((p, i) => trestle(timber, stone, { ...p, ground, wet, fine, seed: plan.seed + i * 3.3 }))
+  plan.piers.forEach((p,i)=>{
+    const start=timber.idx.length
+    trestle(timber,stone,{...p,ground,wet,fine,seed:plan.seed+i*3.3})
+    const id=fine?pierIndex(p):-1
+    if(id>=0){
+      const drop=Math.max(...frame4({...p,ground,wet}).legs.map(l=>p.under-l.g))
+      timber.slots??=[]
+      timber.slots.push({id,start,count:timber.idx.length-start,dir:p.u,drop})
+    }
+  })
   return { stone, timber }
 }
 
@@ -491,6 +501,7 @@ export async function createBridgeBases(T, scene, plans, { ground, wet, material
       mat.vertexColors=true
       list.bankStream=streamBanks(T,renderer,rows,mat,base)
     }
+    const bridges=[]
     for (const plan of plans) {
       const lod = new T.LOD(), c = scene3(plan.at[0], plan.at[1], plan.at[2])
       lod.bridgeReach = plan.reach
@@ -511,11 +522,23 @@ export async function createBridgeBases(T, scene, plans, { ground, wet, material
           const mesh = new T.Mesh(geo, m)
           mesh.castShadow = mesh.receiveShadow = true
           g.add(mesh)
+          if(shape.slots)bridges.push({mesh,origin:lod.position,slots:shape.slots})
         }
         lod.addLevel(g, fine ? 0 : plan.reach + reachByTier.high)
         await new Promise((r) => setTimeout(r, 0)) // 一座一座蓋，不讓畫面停住
       }
       list.push(lod)
+    }
+    if(bridges.length&&list.bankStream){
+      const wood=material({map:tc,normalMap:tn}),hemp=material({map:null})
+      resources.push(wood,hemp)
+      const stream=trestleStream(T,renderer,bridges,wood,hemp)
+      const banks=list.bankStream,step=banks.tick
+      banks.trestle=stream.stats
+      banks.tick=eye=>{
+        step(eye)
+        stream.tick(eye,262144-banks.stats.last)
+      }
     }
     setBridgeQuality(list, quality())
     for (const lod of list) scene.add(lod)
