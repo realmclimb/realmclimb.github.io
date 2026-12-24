@@ -113,6 +113,7 @@ export function animal(T, m, skin) {
     age,
     heading,
     bend,
+    turned = 0,
     drag,
     speed,
     x,
@@ -212,7 +213,10 @@ export function animal(T, m, skin) {
     const planted = !c.lift && st !== 'strike' && st !== 'dead'
     const limit = st === 'strike' ? 11 : st === 'wind' ? 8.5 : boar ? 5.05 : deer || goat ? 5.85 : 7
     const error = arc(m.head - yaw)
-    yaw += clamp(error * (1 - Math.exp(-dt * (action ? 36 : 17))), limit * dt)
+    // 轉身快停下來了（多半接著起手）：身體提早跟上，起手那一格頭尾和預警對得齊
+    const easing = calm && Math.abs(delta) < Math.abs(turned) ? 1 + 1.4 * clamp((Math.abs(turned) - Math.abs(delta)) / Math.max(dt, 0.001) / 34 / Math.max(dt, 0.001), 1) : 1
+    turned = delta
+    yaw += clamp(error * (1 - Math.exp(-dt * (action ? 36 : 17 * easing))), limit * easing * dt)
     const lag = arc(m.head - yaw)
     g.rotation.y = baseHeading + lag * weight
     const rate = delta / Math.max(dt, 0.001)

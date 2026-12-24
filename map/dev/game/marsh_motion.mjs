@@ -118,7 +118,8 @@ export function emergePose(g,site,seconds,gridH){
   const rise=t1*t1*(3-2*t1),step=t2*t2*(3-2*t2)
   const bank=bankOf(site,gridH)
   const x=site.x-2.35+(bank-site.x+2.35)*step
-  const z=site.w-1.42+rise*.94-step*step*1.05
+  // lift：演出途中換潮，還浮著的時候跟著現在的水面，踩上岸後交還給坡面
+  const z=site.w+(site.lift||0)*(1-step)-1.42+rise*.94-step*step*1.05
   g.position.set(x-600,z,550-site.y)
   const along=(gridH(x+.95,site.y)-gridH(x-.95,site.y))/1.9
   const across=(gridH(x,site.y+.7)-gridH(x,site.y-.7))/1.4
@@ -233,6 +234,9 @@ export function riseActor({THREE:T,scene,gridH,waterAt},boss){
     if(next===last)return
     paws.restore()
     if(next<last)act.reset().play()
+    // 換潮時水面一格就升降一公尺，身體慢慢跟上，不一格跳過去，也不留在原本的水位半沉半浮
+    const gap=waterAt(site.x,site.y)-site.w-(site.lift||0),dt=next>last&&last>=0?next-last:0
+    site.lift=(site.lift||0)+Math.max(-1.6*dt,Math.min(1.6*dt,gap*(1-Math.exp(-dt*7))))
     mix.setTime(next)
     emergePose(g,site,next,gridH)
     paws.step(site,next,gridH)
