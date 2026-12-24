@@ -1968,7 +1968,7 @@ function buildObjects(){
  const wallH=6.5,wy=6.2;
  const seg=(ax,ay,bx,by)=>{const l=Math.hypot(bx-ax,by-ay),ang=Math.atan2(by-ay,bx-ax);const pr=[box((ax+bx)/2,(ay+by)/2,wy-1.5,l,2.6,wallH+1.5,mats.stone,ang)];colBox((ax+bx)/2,(ay+by)/2,ang,l/2,1.37,wy+wallH);
   for(let t=0;t<l;t+=3){const x=L(ax,bx,(t+1.5)/l),y=L(ay,by,(t+1.5)/l);pr.push(box(x,y,wy+wallH,1.4,2.6,1.1,mats.stone,ang))}pr.forEach(m=>m.userData.wall=1);WSEG.push([ax,ay,bx,by,wy,pr])};
- const tower=(x,y)=>{const b=box(x,y,wy-1,7,7,wallH+5,mats.stone);const r=gable(7,7,4,mats.roof2);r.position.copy(E(x,y,wy+wallH+4));scene.add(r);colBox(x,y,0,4.2,4.2,wy+7);colBox(x,y,0,4.02,4.02,99);colBox(x,y,0,4.42,4.22,wy+1.4);colBox(x,y,0,4.22,4.42,wy+1.4);b.userData.wall=1;r.userData.wall=1;TSEG.push([x,y,wy,[b,r],mats.stone])};
+ const tower=(x,y)=>{const b=box(x,y,wy-1,7,7,wallH+5,mats.stone);const r=gable(7,7,4,mats.roof2);r.position.copy(E(x,y,wy+wallH+4));scene.add(r);colBox(x,y,0,4.2,4.02,wy+7);colBox(x,y,0,4.02,4.2,wy+7);colBox(x,y,0,4.02,4.02,99);colBox(x,y,0,4.42,4.22,wy+1.4);colBox(x,y,0,4.22,4.42,wy+1.4);b.userData.wall=1;r.userData.wall=1;TSEG.push([x,y,wy,[b,r],mats.stone])};
  seg(490,172,532,172);seg(548,172,632,172);seg(632,172,632,220);seg(632,236,632,252);seg(632,272,632,320);seg(632,320,583,320);seg(567,320,490,320);seg(490,320,490,253);seg(490,237,490,172);
  for(const[x,y]of[[528,172],[552,172],[632,248],[632,276],[587,320],[563,320],[490,257],[490,233],[490,172],[632,172],[632,320],[490,320]])tower(x,y);
  for(const b of TOWN)if(b.w){if(b.m)PLACE.push({k:b.id,b,fb:()=>named(b)});else named(b)}
@@ -2905,7 +2905,7 @@ function rockCol(m,kind){
   let X=0,Y=0,R=1e9;for(const q of H){X+=q[0]/H.length;Y+=q[1]/H.length}
   H.forEach((a,i)=>{const b=H[(i+1)%H.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);if(l<.02)return
    const u=(b[0]-a[0])/l,v=(b[1]-a[1])/l,D=q=>u*(q[1]-a[1])-v*(q[0]-a[0]),t=Math.min(.9,Math.max(...H.map(D)));R=Math.min(R,D([X,Y]))
-   colBox((a[0]+b[0])/2-v*(t/2-.08),(a[1]+b[1])/2+u*(t/2-.08),Math.atan2(v,u),l/2,t/2,h,g?f:low-3)})
+   colBox((a[0]+b[0])/2-v*(t/2-.1),(a[1]+b[1])/2+u*(t/2-.1),Math.atan2(v,u),Math.max(.02,l/2-.12),t/2,h,g?f:low-3)})
   if(R>.9)colCircle(X,Y,R-.4,h,g?f:low-3)}}
 function addRockFoot(x,y,m,low,high){
  let r2=0
