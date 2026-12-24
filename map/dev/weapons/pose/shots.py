@@ -35,7 +35,7 @@ def serve():
     h = ThreadingHTTPServer(('127.0.0.1', 0), partial(Local, directory=str(ROOT))); threading.Thread(target=h.serve_forever, daemon=True).start(); return h
 
 
-def game(pw, http, sex='m', before=None, cloak=False, extra='', size=(640, 720), skills=(), route=None):
+def game(pw, http, sex='m', before=None, cloak=False, extra='', size=(640, 720), skills=(), route=None, q='low'):
     """開一個停在手動逐格的遊戲。before＝用那個提交的武器程式與資料。回傳（瀏覽器, 頁面, 錯誤清單）"""
     git = lambda p: subprocess.check_output(['git', 'show', f'{before}:map/{p}'], cwd=ROOT); files = scripts(); name = lambda r: r.request.url.split('/')[-1].split('?')[0]
     b = pw.chromium.launch(executable_path=which('chromium'), args=['--enable-unsafe-swiftshader', '--js-flags=--max-old-space-size=1500']); a = b.new_page(viewport={'width': size[0], 'height': size[1]}); errs = []
@@ -47,7 +47,7 @@ def game(pw, http, sex='m', before=None, cloak=False, extra='', size=(640, 720),
         a.route('**/dev/animation/weapon_*.mjs*', lambda r: r.fulfill(body=git('dev/animation/' + name(r)), content_type='application/javascript')); a.route('**/dev/weapons/*.bin*', lambda r: r.fulfill(body=git('dev/weapons/' + name(r)), content_type='application/octet-stream')); a.route('**/map/index.html*', lambda r: r.fulfill(body=git('index.html'), content_type='text/html; charset=utf-8'))
     a.add_init_script(f"localStorage.rc_name='測試';localStorage.rc_cid='t1';localStorage.rc_look=btoa(JSON.stringify({{sex:'{sex}'}}))")
     if skills: a.add_init_script("localStorage.rc_grow=" + json.dumps(json.dumps(dict(lv=6, exp=0, pts=50, st=dict.fromkeys(('str', 'agi', 'acc', 'int', 'luk', 'end'), 5), kc={}, sk=list(skills), orb=0))))      # 只在這個測試瀏覽器裡先學會
-    a.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&q=low&mp=0&nopos&gt=12&wx=clear&weapons=1{extra}', wait_until='domcontentloaded'); a.wait_for_function(READY, polling=400, timeout=400000)
+    a.goto(f'http://127.0.0.1:{http.server_port}/map/index.html?go&q={q}&mp=0&nopos&gt=12&wx=clear&weapons=1{extra}', wait_until='domcontentloaded'); a.wait_for_function(READY, polling=400, timeout=400000)
     if cloak: a.evaluate("()=>{__inv.INV.P.cloak='cloak_wolf'}"); a.wait_for_function("()=>{__dbg.frame(1,1/60);return !!__dbg.heroRoot.userData.cloak}", polling=200, timeout=30000)
     return b, a, errs
 
