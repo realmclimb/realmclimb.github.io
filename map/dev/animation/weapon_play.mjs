@@ -493,7 +493,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       const o = 34 + 7 * i, base = ranges.draw[0] * width + o
       g.runQ ??= Q(); g.runP ??= V()
       g.runQ.fromArray(data, at0 + o + 3).normalize().multiply(q1.fromArray(data, base + 3).normalize().invert()); g.runP.fromArray(data, at0 + o).sub(vel.fromArray(data, base).applyQuaternion(g.runQ))
-      const w = g.side && touch.carry ? T.MathUtils.smoothstep(u, 0.1, 0.33) * (1 - T.MathUtils.smoothstep(u, 0.4, 0.75)) * wide : 0
+      const w = g.side && touch.carry ? T.MathUtils.smoothstep(u, clip.show ? 0 : 0.1, clip.show ? 0.16 : 0.33) * (1 - T.MathUtils.smoothstep(u, 0.4, 0.75)) * wide : 0
       if (w > 1e-3) { touch.carry(g.side === 'L' ? 0 : 4, g.runQ, g.runP, w); bent = true }
     })
     gear.forEach((g, i) => {
