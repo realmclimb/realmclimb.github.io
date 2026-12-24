@@ -210,6 +210,19 @@ test('迴身橫掃：三隻一起結算，火花與亮邊照劍掃過的先後�
   assert.equal(only(play3(23, (w) => (w.host.root = () => null))).length, 1, '換角色就全部取消'); assert.equal(only(play3(23, (w) => w.C.fx.dispose())).length, 1, '特效收掉也取消')
   { const w = world('gs', { enemies: () => foe, hit: (m, d, S, h, later) => { m.cb.st = 'dead'; later(() => n++) } }), foe = [at(-60)]; let n = 0; w.C.cast('gsSweep'); run(w, 1); assert.equal(n, 1, '這一擊打死的，火花照播') }
 })
+test('迴身橫掃：命中那一格只結算傷害，跳字、聲音、附魔光也跟著劍晚播，借走的函式一定還回去', () => {
+  const src = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8'), i = src.indexOf('hit(m,dmg,S,h,later)'), body = src.slice(i, src.indexOf('stamp:m=>', i)), code = body.trim().replace(/,$/, '')
+  const go = (boom) => {
+    const log = [], wait = [], v = (x) => ({ x, clone() { return v(this.x) } }), env = { CB: { cast: { id: 'gsSweep' } }, SV2: null, P: { X: 0, Y: 0 }, FEEL: { crush: {}, skill: {} }, RCA: { ready: true }, ST: { fx: { strike: () => log.push('斬光') } }, burst: () => log.push('火花'), sfx: () => log.push('備用聲'), mobFlash: (m) => log.push('亮邊' + m.cb.flash), contactFX: { emit: () => log.push('閃光') } }
+    const f = new Function('E', `let{CB,SV2,P,FEEL,RCA,ST,burst,sfx,mobFlash,contactFX}=E;const log=E.log;
+      function dmgNum(p,t){log.push('跳字'+t+'@'+p.x)}function hitEnchantFX(){log.push('附魔')}function rca(ev){log.push(ev);return ev!=='beastHit'}
+      function skillHit(m,d,o){const p=E.v(1);log.push('扣血');contactFX.emit(p);hitEnchantFX(CB,m,p,1);rca('voice');rca('beastHit',1,1);o.fx.hit(m,p,2);dmgNum(p,'58');m.cb.flash=.8;p.x=9;if(E.boom)throw Error('壞了')}
+      const kept=[dmgNum,hitEnchantFX,rca,contactFX];const H={${code}};return{H,same:()=>kept.every((k,i)=>k===[dmgNum,hitEnchantFX,rca,contactFX][i])}`)(Object.assign(env, { log, v, boom }))
+    let err = null; try { f.H.hit({ X: 0, Y: -2, cb: { flash: 0, rim: { set() {} } } }, 1, { force: 2 }, {}, (g) => wait.push(g)) } catch (e) { err = e } return { log, wait, f, err }
+  }
+  const a = go(false); assert.deepEqual(a.log, ['扣血'], '命中格只扣血'); assert.ok(a.f.same()); for (const g of a.wait) g(); assert.deepEqual(a.log.slice(1), ['閃光', '附魔', 'voice', 'beastHit', '備用聲', '斬光', '火花', '跳字58@1', '亮邊0.8'])
+  const b = go(true); assert.ok(b.err); assert.ok(b.f.same(), '中途出錯也要還回去')
+})
 test('迴身橫掃：施放中被打斷，刀光、風牆、光 0.15 秒內收掉', async () => {
   const { createSkill020 } = await import('../render/fx_skill020.mjs'), O = new T.Vector3()
   for (const tier of [0, 4]) for (const stop of [18, 24, 32]) {

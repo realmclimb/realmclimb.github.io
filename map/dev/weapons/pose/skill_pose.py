@@ -306,7 +306,7 @@ def facing(A):
     y, x, z = Rotation.from_matrix(A.W0['Head'][:3, :3]).as_euler('YXZ', degrees=True); return np.array((y, -x, z))
 
 
-CLIPS = {'GS_CRAG': ('gs', 1.15), 'TW_CROSS': ('tw', .72), 'GS_SWEEP': ('gs', .95)}      # 片段名 → 武器、長度（含收回站姿）
+CLIPS = {'GS_CRAG': ('gs', 1.15), 'TW_CROSS': ('tw', .72), 'GS_SWEEP': ('gs', .95), 'TW_FLOW': ('tw', .62)}      # 片段名 → 武器、長度（含收回站姿）
 
 
 def export(src, out, *names):

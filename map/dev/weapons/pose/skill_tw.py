@@ -55,7 +55,7 @@ def solve_tw(A, plan, dt=1 / 60, N=None):
         refs.append(q)
     AIM = {s: PchipInterpolator([k[0] for k in v], [k[1] for k in v]) for s, v in plan['aim'].items()}
     def goal(i):
-        t = i * dt; W = Ws[i]; field = E.Body(W, .015); on = {s: float(np.exp(-(max(0, abs(t - h) - .02) / .03) ** 2)) for s, h in zip('RL', plan['hits'])}; D = {}
+        t = i * dt; W = Ws[i]; field = E.Body(W, .015); flesh = E.Body(W, plan.get('flesh', 0.)); on = {s: float(np.exp(-(max(0, abs(t - h) - .02) / .03) ** 2)) for s, h in zip('RL', plan['hits'])}; D = {}
         for s in 'LR': th, tilt = AIM[s](np.clip(t, plan['aim'][s][0][0], plan['aim'][s][-1][0])); D[s] = blade(th, tilt)
         if 'way' in plan:      # 整段刀路另外給：way(左右, 秒) → 刀尖方向、刀刃方向、多緊
             for s in 'LR': *D[s], on[s] = plan['way'](s, t)
@@ -63,6 +63,7 @@ def solve_tw(A, plan, dt=1 / 60, N=None):
             r = []; seg = {}
             for s in 'LR':
                 d, e = D[s]; M = H[s] @ GR[s]; p = E.palm(H[s], s); line = p + M[:3, 2] * REACH; seg[s] = (p, line[-1]); r += [(M[:3, 2] - d) * .55 * on[s], (-M[:3, 0] * SPINE[s] - e) * plan.get('edge', .10) * on[s], field.push(line) * 6, field.push(np.array((H[s + 'e'], H[s][:3, 3]))) * 3, N.penalty(W, H, s) * 1.2]
+                if 'flesh' in plan: r += [flesh.push(H[s + 'e'] + (H[s] @ (0, .11, 0, 1) - np.append(H[s + 'e'], 1))[:3] * np.array((.25, .5, .75, 1.))[:, None]) * 8]      # 前臂到指節四點都離開身體
             for s, o in ('LR', 'RL'): line = seg[s][0] + (seg[s][1] - seg[s][0]) * np.linspace(.1, 1, 6)[:, None]; r += [E.touch(line, H[o + 'e'], H[o][:3, 3], .085) * 6, E.touch(line, seg[o][0], seg[o][1], .075) * 6]
             return np.concatenate(r)
         return want
