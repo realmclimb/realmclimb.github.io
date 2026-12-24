@@ -1630,9 +1630,9 @@ function modelPins(n,X,Y,rot,k,ky,base){
  for(let i=Math.floor((X-r)/8);i<=Math.floor((X+r)/8);i++)for(let j=Math.floor((Y-r)/8);j<=Math.floor((Y+r)/8);j++){const q=i*1000+j;let a=PINI.get(q);if(!a)PINI.set(q,a=[]);a.push(o)}
 }
 function pinGrid(g){const m=g.at=new Map(),p=openPins(g.b,5);for(let i=0;i<p.length;i+=3){const k=Math.floor(p[i]/g.size)*8192+Math.floor(p[i+1]/g.size);let a=m.get(k);if(!a)m.set(k,a=[]);a.push(p[i],p[i+1],p[i+2])}return m}
-// 碰到了幾公尺深；只看膝蓋以上到頭頂，膝蓋以下照舊抬腳。air＝騰空，上下多留一截（細點只記一個高度，落下時才不會從兩點之間插進去）
+// 碰到了幾公尺深；只看膝蓋以上到頭頂，膝蓋以下照舊抬腳。air＝騰空，下面多留一截；2＝站在擺設頂上，頭頂多看到 1.88 公尺（取樣二十公分一層，點最高在 1.68）。平常只看到 1.8，不然低樑底下走不過去
 function pinHit(X,Y,y,air){
- let m=PINR*PINR;const lo=air?.52:.62,hi=1.8,a=PINC.get(Math.floor(X)*4096+Math.floor(Y))
+ let m=PINR*PINR;const lo=air?.52:.62,hi=air===2?1.88:1.8,a=PINC.get(Math.floor(X)*4096+Math.floor(Y))
  if(a)for(let i=0;i<a.length;i+=3){const z=a[i+2]-y;if(z<lo||z>hi)continue;const d=(X-a[i])**2+(Y-a[i+1])**2;if(d<m)m=d}
  if(PINT.size)for(let i=Math.floor((X-PINR-1e-4)/1.2);i<=Math.floor((X+PINR+1e-4)/1.2);i++)for(let j=Math.floor((Y-PINR-1e-4)/1.2);j<=Math.floor((Y+PINR+1e-4)/1.2);j++){
   const q=PINT.get((i>>3)*256+(j>>3));if(!q)continue;if(q.b)openTile(q);const e=q.at.get(i*4096+j);if(!e)continue
@@ -9505,7 +9505,8 @@ function walkSlide(dx,dy,dt){
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12?-1e9:s}
 const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0}
 // 站在地上：高四公分也還碰得到才算，免得膝蓋線上下一公分來回跳
-const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&(pinHit(X,Y,y)>.03||solidHit(X,Y,y+.04,y)):solidHit(X,Y,y,undefined,1)
+// 站在擺設頂上（底下不是地面、橋面）時，頭頂也照騰空的高度看
+const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&(pinHit(X,Y,y)>.03||solidHit(X,Y,y+.04,y))||y>gridH(X,Y)+.3&&pinHit(X,Y,y,2)>.06&&y>walkTop(X,Y,y+.05)+.15:solidHit(X,Y,y,undefined,1)
 function heroFall(dt,g){
  P.vy-=24*dt;HFREE.hold=null
  let ny=P.y+P.vy*dt
