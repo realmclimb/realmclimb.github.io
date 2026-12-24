@@ -3439,6 +3439,8 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
   // 12-23 原片每秒 30 格直線內插，60 Hz 看起來一頓一頓；載入時改成平滑曲線（curve.mjs）
   const fine=c=>WOLFMOD?.CV?WOLFMOD.CV.smoothClip(THREE,c):c;for(const clip of cbClips)fine(clip)
   const base=await loadGLB('g/'+sp+'.json'),clips={}
+  // 普通鱷魚沿用原本的出生點和遊走速度。動作模組載不到時仍可播放原片。
+  const crocMod=sp==='croc'?await import('./dev/game/croc_motion.mjs').catch(e=>{console.warn('鱷魚動作退回原片',e);return null}):null
   for(const c of spec.all?Object.keys(clipJ):spec.clips)if(clipJ[c])clips[c]=fine(THREE.AnimationClip.parse(clipJ[c]))
   // 同物種共用只讀片段，每隻仍有獨立骨架與播放器。只在完整個體之間交還控制，
   // 維持 MOBS 的出生與同步編號順序，不讓 AI 讀到初始化一半的個體。
@@ -3461,7 +3463,15 @@ async function loadCreatures(){await wolfModInit();for(const sp of window.RC_DEV
    else [X,Y]=mobSpot(s[1],s[2],s[4]);
    const headBone=g.getObjectByName('head')
    const look=headBone?{head:headBone,base:new THREE.Quaternion(),rot:new THREE.Quaternion(),parent:new THREE.Quaternion(),euler:new THREE.Euler()}:null
-   MOBS.push({g,mix,acts,spec,sp,extraId,look,X,Y,y:gridH(X,Y),hx:s[1],hy:s[2],rad:s[4],head:Math.random()*6.28,st:'idle',t:.5+Math.random()*2.5,v:spec.v*k,r:Math.max(.4,(spec.len||1)*.3),o:true,rig,solo:s[6]||'',hide:sp==='lynx'&&!window.RC_DEV||!!s[6]});if(MOBCB[sp])mobInit(MOBS[MOBS.length-1]);if(sp==='lynx'&&window.__lynxWant&&window.__lynxWant.on){const w=window.__lynxWant;window.__demo.lynx(true,w.X,w.Y)}}}catch(e){console.log('creature fail',sp,e.message)}}}
+   MOBS.push({g,mix,acts,spec,sp,extraId,look,X,Y,y:gridH(X,Y),hx:s[1],hy:s[2],rad:s[4],head:Math.random()*6.28,st:'idle',t:.5+Math.random()*2.5,v:spec.v*k,r:Math.max(.4,(spec.len||1)*.3),o:true,rig,solo:s[6]||'',hide:sp==='lynx'&&!window.RC_DEV||!!s[6]});
+   if(crocMod){
+    const m=MOBS[MOBS.length-1]
+    m.croc=crocMod.crocMotion(THREE,g,clips)
+    m.croc.floor=(x,z)=>mobSupport(x+600,550-z,m)
+    m.look=null
+    mix.stopAllAction()
+   }
+   if(MOBCB[sp])mobInit(MOBS[MOBS.length-1]);if(sp==='lynx'&&window.__lynxWant&&window.__lynxWant.on){const w=window.__lynxWant;window.__demo.lynx(true,w.X,w.Y)}}}catch(e){console.log('creature fail',sp,e.message)}}}
 // ===== COMBAT BEGIN =====
 // 12-13 戰鬥手感 v2：規則與數值一律照遊戲本體（night/game 的 js/core.js、js/game.js），這裡只做「看起來、聽起來、手感」。
 //   照搬的設定：MOVESET['1h']（輕三連、蓄力重劈、輕接重的踢擊／迴旋斬、衝刺躍斬、翻滾後翻身斬、後撤後突進刺）、COMBO_WIN、CHARGE、
@@ -5197,7 +5207,12 @@ function snapPrep(m){const c=m.cb,key=m.sp;if(SNAP[key])return SNAP[key];const o
  mx.stopAllAction();mx.uncacheRoot(root);for(const k in m.acts)if(m.acts[k].isRunning())m.acts[k]._mixer.update(0);SNAP[key]=out;return out}
 function mobSnap(m){const c=m.cb;if(!c||gait3(c)||c.lift>0||c.st==='dead')return 0;const S=c.snap||(c.snap=snapPrep(m));let s=0;for(const n in S){const a=m.acts[n];if(a&&a.isRunning())s+=S[n]*a.getEffectiveWeight()}return s}
 // 身體貼地：前後腳的地面高度差 → 身體前後傾；轉彎時往內側壓；撲擊時拋物線（c.lift）、起跳抬頭落地低頭（c.lp）
-function mobPose(m,dt){const h=m.head,fx=Math.sin(h),fy=Math.cos(h),L=m.cb?Math.max(.5,mobHalf(m)+.2):Math.max(.4,m.r*1.2);
+function mobPose(m,dt){
+ if(m.sp==='croc'&&m.croc){
+  m.croc.drive(dt,m.croc.floor,waterAt(m.X,m.Y),m.cb)
+  return
+ }
+ const h=m.head,fx=Math.sin(h),fy=Math.cos(h),L=m.cb?Math.max(.5,mobHalf(m)+.2):Math.max(.4,m.r*1.2);
  const pit=Math.atan2(gridH(m.X+fx*L,m.Y+fy*L)-gridH(m.X-fx*L,m.Y-fy*L),2*L);const yr=ang(h-(m.ph===undefined?h:m.ph))/Math.max(dt,1e-3);m.ph=h;
  const tp=CL(pit,-.35,.35)+(m.cb&&m.cb.lp||0),tl=m.cb?CL(-yr*(m.va||0)*.035,-.22,.22):0,k=1-Math.exp(-dt*10);
  m.pp=(m.pp||0)+(tp-(m.pp||0))*k;m.pl=(m.pl||0)+(tl-(m.pl||0))*k;m.g.rotation.order='YXZ';m.g.rotation.x=-m.pp;m.g.rotation.z=-m.pl;   /* 12-14 Codex PR#10：局部 +Z 朝前時 rotation.x 正值＝低頭、rotation.z 正值＝向右傾；pp（坡度、起跳 lp）正值要抬頭，pl 依右轉為負要改成向內傾，兩者取負 */if(!m.marsh)m.g.position.y-=mobSnap(m)}
@@ -8175,7 +8190,7 @@ function roamTarget(m,land){
  for(let tr=0;tr<10;tr++){
   const a=Math.random()*6.28,d=(5+Math.random()*m.rad*1.25)*(tr<6?1:.55)
   const x=m.hx+Math.cos(a)*d*.8,y=m.hy+Math.sin(a)*d*.8
-  if(waterAt(x,y)-gridH(x,y)>(m.sp==='heron'||m.sp==='croc'?.5:0)||slopeAt(x,y)>.6)continue
+  if((!m.croc&&waterAt(x,y)-gridH(x,y)>(m.sp==='heron'||m.sp==='croc'?.5:0))||slopeAt(x,y)>.6)continue
   if(Math.hypot(x-m.X,y-m.Y)<1)continue
   m.tx=x;m.ty=y;return true
  }
@@ -8302,8 +8317,10 @@ function stepMobs(dt){for(const m of MOBS){
  if(dP<100&&m.head!==h0&&!mobFree(m.X,m.Y,m,m.head)&&(mobFree(m.X,m.Y,m,h0)||mobClipN(m.X,m.Y,m,m.head)>mobClipN(m.X,m.Y,m,h0)))m.head=h0;   /* 12-14 原地轉身也要檢查：身體很長，貼牆轉頭會把頭尾甩進牆裡（全生物測試抓到灰狼、野豬穿模） */
  }
  const g=mobSupport(m.X,m.Y,m),ws=waterAt(m.X,m.Y);m.y=ws-g>.6&&m.sp!=='croc'&&m.sp!=='heron'?ws-.4:g;   /* 12-14 Codex #5：擺放高度和碰撞檢查用同一個可站面（walkTop），站上平台時身體不會卡在平台裡 */
+ if(m.croc&&dP>=100)m.y=Math.max(g,ws-.31)   // 遠處停止解骨架時，仍要浮在水面
  m.g.position.copy(E(m.X,m.Y,m.y-(m.cb&&m.cb.sink||0)+(m.cb&&m.cb.lift||0)));m.g.rotation.y=Math.PI-m.head;   /* 12-14 Codex 審查 PR#10：模型前方是局部 +Z，移動方向是 (sin h, −cos h)，原式等於 h 會南北鏡像（全部野獸都有），改成 π−h */if(dP<100){mobPose(m,dt);mobVel(m,dt);if(m.marsh)m.marsh.advance(m,dt,Math.hypot(m.X-x0,m.Y-y0))}if(m.rig)wolfDrive(m,dt,dP);if(dP<100)restLook(m)}}
 function fade(m,name){
+ if(m.croc)return
  if(gait3(m.cb)){
   // 遊走與逃跑共用同一個播放器，轉身停步時不原地踏步（野鹿、岩羊）。
   if(m.st==='idle'&&m.graze&&m.restFor)return
