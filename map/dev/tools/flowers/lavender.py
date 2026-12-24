@@ -43,19 +43,19 @@ class Layer:
 
     def blade(self, p, a, reach, rise, width, light, fine):
         d, side = ray(a), ray(a+pi/2)
-        base = self.vertex(p, rgb('364b35', light), p)
+        base = self.vertex(p, rgb('546942', light), p)
         last = None
         for t, w in ([(.36,.77),(.72,1)] if fine else [(.57,1)]):
             center = p+d*reach*t+Z*rise*(1-(1-t)**1.8)
             # 中脈與兩側不同筆色，銀綠外緣略扭轉。
             row = [self.vertex(center+width*w*(side*j+Z*(.39*(1-abs(j))+.24*j*(t-.35))),
                                rgb(col, light*(.63+.54*t)), p)
-                   for j,col in zip([-1,0,1],['78905b','adc182','627c51'])]
+                   for j,col in zip([-1,0,1],['94ac6b','bed887','7e9856'])]
             for k in range(2):
                 self.f.append([base,row[k],row[k+1]] if not last else
                               [last[k],row[k],row[k+1],last[k+1]])
             last = row
-        top = self.vertex(p+d*reach+Z*rise, rgb('bdc894', light), p)
+        top = self.vertex(p+d*reach+Z*rise, rgb('d4e69a', light), p)
         for k in range(2):
             self.f.append([last[k],top,last[k+1]])
 
@@ -76,7 +76,7 @@ class Layer:
         bpy.context.collection.objects.link(obj)
         print(name,len(mesh.loop_triangles))
 
-for variant,count in enumerate([9,11,8]):
+for variant,count in enumerate([11,12,10]):
     rng=Random(611+variant)
     rand=rng.uniform
     core,middle,fine=layers=[Layer() for _ in range(3)]
@@ -84,44 +84,51 @@ for variant,count in enumerate([9,11,8]):
         theta=2.4*i+rand(-.24,.24)
         d=ray(theta)
         r=(i/count)**.58
-        tip=d*r*[.368,.401,.329][variant]+Z*(1-r*.27+rand(-.05,.046))
+        tip=d*r*[.368,.401,.329][variant]+Z*(1.07-r*.31+rand(-.083,.073))
         if variant==2:
             tip.x+=.065*tip.z
         root=d*(.076*r)-Z*.102
         axis=(tip-root).normalized()
-        start=tip-axis*rand(.22,.295)
+        start=tip-axis*rand(.30,.375)
         mid=root.lerp(start,.55)
-        core.spindle(axis,[(root,.014,'425032',1),(mid,.013,'7c924e',1),
-                            (start,.009,'aec071',1)],3,theta,root)
-        core.spindle(axis,[(start,0,'60547d',1),(start.lerp(tip,.16),.033,'694e8b',1),
-                            (start.lerp(tip,.78),.027,'966aba',1),(tip,0,'c49ad9',1)],4,theta,start)
+        # 保留內外圈各三支粗穗。其餘連同分節一起收回同一個根點。
+        stalk=core if i in (0,2,3,6,7,9) else middle
+        pivot=start if stalk==core else root
+        stalk.spindle(axis,[(root,.014,'425032',1),(mid,.013,'7c924e',1),
+                            (start,.009,'aec071',1)],4,theta,root)
+        stalk.spindle(axis,[(start,0,'9164b8',1),(start.lerp(tip,.16),.043,'a870df',1),
+                            (start.lerp(tip,.78),.036,'daabfb',1),(tip,0,'f7daff',1)],4,theta,pivot)
         n=5+(i+variant)%2
         hue=rand(.89,1.04)
         for j in range(n):
             t=j/(n-1)
             center=start.lerp(tip,.07+.86*t)
-            radius=(.047-.017*t**2)*rand(.88,1.05)
+            radius=(.056-.019*t**2)*rand(.88,1.05)
             a=theta+2.03*j
-            middle.spindle(axis,[(center-axis*.027,0,'443269',hue),
-                                (center,radius,'745299',hue),
-                                (center+axis*.024,radius*.77,'ad80ca',hue),
-                                (center+axis*.034,0,'9970ba',hue)],5,a,center)
-            for k in range(3):
-                out=ray(a+k*2*pi/3)
+            middle.spindle(axis,[(center-axis*.027,0,'7643a4',hue),
+                                (center,radius,'ae75e2',hue),
+                                (center+axis*.024,radius*.77,'e7bdff',hue),
+                                (center+axis*.034,0,'c99bf7',hue)],4,a,center if stalk==core else root)
+            for k in range(2):
+                out=ray(a+k*pi)
                 v=(out*.73+axis).normalized()
                 p=center+out*radius*.68
-                fine.spindle(v,[(p-axis*.011,0,'533579',hue),
-                                (p+v*.014,.019,'8760b1',hue),
-                                (p+v*.031,.015,'ae81cb',hue),
-                                (p+v*.04,0,'d6b1e3',hue)],4,a,center)
+                fine.spindle(v,[(p-axis*.011,0,'8650bb',hue),
+                                (p+v*.014,.023,'b67be9',hue),
+                                (p+v*.031,.018,'e2b2fa',hue),
+                                (p+v*.04,0,'fbe2ff',hue)],3,a,center)
         for j in range(3):
-            fine.blade(root.lerp(start,.46+.115*j),theta+pi*j+.5,.068,.095,.013,.95,True)
+            p=root.lerp(start,.48+.168*j)
+            layer=middle if j==1 else fine
+            layer.blade(p,theta+pi*j+.5,.108,.142,.021,1,False)
+            if layer==middle and stalk==middle:
+                layer.anchor[-5:]=[(root.x,root.z,-root.y)]*5
     for i in range(48):
         a=2.4*i+rand(-.25,.25)
         r=rand(.08,.36)
         layer=layers[i%3]
-        layer.blade(ray(a)*.06-Z*.061,a,r,.455-.69*r+rand(-.045,.042),
-                    rand(.021,.037),rand(.77,1.02),layer!=core)
+        layer.blade(ray(a)*.06-Z*.061,a,r,.55-.72*r+rand(-.045,.042),
+                    rand(.021,.037),rand(.94,1.14),layer!=core)
     for level,layer in enumerate(layers):
         layer.export('Lavender%dL%d'%(variant,level))
 

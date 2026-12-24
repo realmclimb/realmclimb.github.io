@@ -9541,6 +9541,9 @@ function lavenderMaterial(band){
  const m=new THREE.MeshPhongMaterial({vertexColors:true,side:THREE.DoubleSide,specular:0,shininess:0});
  m.onBeforeCompile=sh=>{
   Object.assign(sh.uniforms,{uT:UVT,lavPlayer:CVP,lavBand:band,lavWind:lavenderWind});
+  // 花瓣和窄葉透光，背光面保留少量原筆色。
+  sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>',
+   '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*.075;');
   sh.vertexShader='attribute vec3 _bud;uniform vec2 lavBand,lavWind;uniform vec3 lavPlayer;uniform float uT;\n'+sh.vertexShader
    .replace('#include <begin_vertex>',`
     #include <begin_vertex>
@@ -9569,7 +9572,7 @@ async function plantLavender(plants,sites,old){
   const obj=new THREE.Object3D();
   for(const a of sites){
    obj.position.copy(a.pos);obj.rotation.y=a.angle;obj.scale.set(a.width,a.h,a.width);obj.updateMatrix();
-   a.matrix=obj.matrix.clone();a.color=new THREE.Color().setScalar(a.br*.86)
+   a.matrix=obj.matrix.clone();a.color=new THREE.Color().setScalar(a.br*1.06)
   }
   for(let i=0;i<3;i++)for(let layer=0;layer<3;layer++){
    const name='Lavender'+i+'L'+layer,g=root.getObjectByName(name)?.geometry;
@@ -13494,7 +13497,7 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=11b959cfea')).then(r=>r.json()),
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=d7afacbb42')).then(r=>r.json()),
     Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=2f771f97bf'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
