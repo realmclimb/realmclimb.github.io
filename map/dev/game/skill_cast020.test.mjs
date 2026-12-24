@@ -102,3 +102,23 @@ test('收掉特效時每一份網格、材質各只釋放一次；畫質五檔�
     assert.ok(count.size > 10); fx.dispose(); assert.deepEqual([...new Set(count.values())], [1], `第 ${tier} 檔`); assert.equal(scene.children.length, 0)
   }
 })
+
+test('崩山斬：五檔的岩板都翻出草面（近處 0.9～1.4 公尺），下劈時都有大弧刀光', async () => {
+  const { createSkill020 } = await import('../render/fx_skill020.mjs'), O = new T.Vector3()
+  for (let tier = 0; tier < 5; tier++) {
+    const stone = () => ({ geometry: new T.BoxGeometry(1, 1, 1), material: new T.MeshBasicMaterial() }), fx = createSkill020(T, new T.Scene(), { tier, rocks: () => Promise.resolve([stone(), stone(), stone()]) }), c = { id: 'gsCrag', t: 0, over: false, time: { k: 1 } }
+    fx.cue('start', c, null, O, 0); await new Promise((r) => setTimeout(r, 5)); let arc = 0, top = 0, hit = false
+    for (let f = 0; f <= 50; f++) {
+      c.t = f / 60; if (!hit && c.t >= 0.52) { hit = true; fx.cue('swing', c, 0, O, 0) } fx.update(1 / 60, [], O, 0)
+      if (!hit) fx.group.traverse((o) => { if (o.visible && o.material?.uniforms?.sweep && o.material.uniforms.sweep.value > 0.9) arc++ })
+    }
+    fx.group.traverse((o) => { if (!o.isInstancedMesh) return; const m = new T.Matrix4(); for (let i = 0; i < o.count; i++) { o.getMatrixAt(i, m); const e = m.elements, half = (Math.abs(e[1]) + Math.abs(e[5]) + Math.abs(e[9])) / 2; if (Math.hypot(e[4], e[5], e[6]) > 1 && e[14] < 2.6) top = Math.max(top, e[13] + half) } })
+    assert.ok(arc > 0, `第 ${tier} 檔沒有大弧`); assert.ok(top > 0.9 && top < 1.7, `第 ${tier} 檔岩板最高 ${top.toFixed(2)}`)
+  }
+})
+test('換畫質：還沒施放就先換好特效、載好石塊，第一招才不會缺岩板', () => {
+  const w = world('gs'); let asked = 0, grade = 1; w.host.rocks = () => { asked++; return Promise.resolve([]) }; w.host.grade = () => grade
+  const C = createCaster(w.host, data); C.late(); assert.equal(asked, 1); const first = C.fx
+  grade = 4; C.late(); C.late(); assert.notEqual(C.fx, first); assert.equal(asked, 2, '換檔後要馬上載石塊')
+  C.cast('gsCrag'); const now = C.fx; grade = 2; C.tick(1 / 60); C.step(1 / 60); C.late(); assert.equal(C.fx, now, '施放途中不換')
+})

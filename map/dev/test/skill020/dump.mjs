@@ -12,7 +12,7 @@ fx.cue('start', c, null, O, 0); await new Promise(r => setTimeout(r, 10)); const
 let hit = 0, ti = 0; const B = [0, 1].map(() => ({ root: new T.Vector3(), tip: new T.Vector3() })), b64 = a => Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString('base64'), val = v => v?.isColor ? [v.r, v.g, v.b] : v?.isVector3 ? v.toArray() : v
 for (let f = 0; f <= Math.ceil(times.at(-1) * 60); f++) {
   c.t = f / 60; if (hit < S.at.length && c.t >= S.at[hit] - 1e-6) fx.cue('swing', c, hit++, O, 0); if (!c.over && c.t >= S.cast) { c.over = true; fx.cue('end', c, null, O, 0) }
-  const b = J.blades[Math.min(f, J.frames - 1)]; B.forEach((q, i) => { if (b[6 * i] !== undefined) { q.root.fromArray(b, 6 * i); q.tip.fromArray(b, 6 * i + 3) } }); fx.update(1 / 60, B)
+  const b = J.blades[Math.min(f, J.frames - 1)]; B.forEach((q, i) => { if (b[6 * i] !== undefined) { q.root.fromArray(b, 6 * i); q.tip.fromArray(b, 6 * i + 3) } }); fx.update(1 / 60, B, O, 0)
   while (ti < times.length && f >= Math.round(times[ti] * 60)) {
     const L = []; if (fx.live) fx.group.traverse(o => {
       if (!o.isMesh || !o.visible) return

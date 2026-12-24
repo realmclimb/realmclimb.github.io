@@ -64,7 +64,6 @@ export function createCaster(host, data) {
     if (CB.mp < S.mp) return host.say('魔力不足'), false
     if (host.draw(id)) return true
     const name = clip(id); if (!name) return false
-    if (host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = false } // 玩家換過畫質：下一招就用新的細緻度
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
     P.head = host.aim(S.shape.len || S.shape.range || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
@@ -84,11 +83,12 @@ export function createCaster(host, data) {
   const a = new T.Vector3(), b = new T.Vector3(), blades = [{ root: new T.Vector3(), tip: new T.Vector3() }, { root: new T.Vector3(), tip: new T.Vector3() }]
   function late() {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { R.interrupt(live); fx.interrupt(); live = null }
+    if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = false } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
     if (!warm && host.hand() === 'gs') { warm = true; fx.warm() }
     if (!fx.live) return
     const G = live && READY[live.id]
     gear.forEach((o, i) => { if (!G || !o?.parent) return; o.updateWorldMatrix(true, false); const x = G.bend ? (i ? -G.bend : G.bend) : 0; a.set(0, 0, G.root).applyMatrix4(o.matrixWorld); blades[i].root.copy(a); blades[i].tip.copy(b.set(x, 0, G.tip).applyMatrix4(o.matrixWorld)) })
-    fx.update(gdt, blades); gdt = 0
+    fx.update(gdt, blades, host.hero().position, host.hero().rotation.y); gdt = 0
   }
   return { ready, cast, step, late, clip, get fx() { return fx },
     refit(create) { fx.dispose(); fx = make(create) }, // 特效工作台換新版本用

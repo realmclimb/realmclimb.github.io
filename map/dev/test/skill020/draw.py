@@ -25,6 +25,13 @@ for k in(1,2,3):
     p=np.frombuffer(b,'<i2',n*4,0).reshape(-1,4)[:,:3]*1e-4; N=np.frombuffer(b,'i1',n*4,j['bufferViews'][1]['byteOffset']).reshape(-1,4)[:,:3]/127.; U=np.frombuffer(b,'<u2',n*2,j['bufferViews'][2]['byteOffset']).reshape(-1,2)/65535.; I=np.frombuffer(b,'<u2',j['accessors'][3]['count'],j['bufferViews'][3]['byteOffset'])
     c=(p.max(0)+p.min(0))/2; p=(p-c)/(p.max(0)-p.min(0)).max(); rocks.append((vao(p,N,np.ones_like(p),U,I),tex(f'{MODELS}/RK{k}_0.jpg')))
 Jh=json.load(open(K+f'/{name}.json')); hero=np.fromfile(K+f'/{name}.bin','<i2').reshape(Jh['frames'],-1,3)/8000.; hc=np.fromfile(K+f'/{name}.col','u1').reshape(-1,3)/255.; hc=hc**(1/2.0); hi=np.fromfile(K+f'/{name}.idx','<u4').reshape(-1,3)
+# 草：和遊戲差不多高（0.3～0.55 公尺）、差不多密。沒有草時看不出特效被蓋住多少。命中後裂縫兩側照遊戲的規則壓平
+_r=np.random.default_rng(5); GN=52000; gp=_r.uniform((-6,-5),(6,9),(GN,2)); gh=_r.uniform(.28,.55,GN); ga=_r.uniform(0,2*np.pi,GN); gl_=_r.normal(0,.10,(GN,2)); gc=np.stack((_r.uniform(.42,.72,GN),_r.uniform(.66,.86,GN),_r.uniform(.10,.20,GN)),1)*(1. if not night else .42)
+def grass(t,hit=.52,reach=.95,life=float(os.environ.get('LIFE',4))):
+    h=gh.copy()
+    if name=='GS_CRAG' and t>hit: k=min(1,(t-hit)*9)*1.2; a=np.clip((gp[:,1]-.4)/5,0,1); d=np.hypot(gp[:,0],gp[:,1]-.4-a*5); h*=1-.82*k*(1-np.clip((d-reach)/.7,0,1)**2*(3-2*np.clip((d-reach)/.7,0,1)))
+    w=.016; x,z=gp.T; c,s=np.cos(ga)*w,np.sin(ga)*w; P=np.zeros((GN,3,3)); P[:,0]=np.stack((x-c,0*x,z-s),1); P[:,1]=np.stack((x+c,0*x,z+s),1); P[:,2]=np.stack((x+gl_[:,0],h,z+gl_[:,1]),1); C=np.repeat(gc[:,None],3,1); C[:,:2]*=.42
+    put(vao(P.reshape(-1,3),np.tile((0,1.,0),(GN*3,1)),C.reshape(-1,3),np.zeros((GN*3,2)),np.arange(GN*3)),np.eye(4))
 def persp(f,a,n=.05,r=300): t=1/math.tan(math.radians(f)/2); return np.array([[t/a,0,0,0],[0,t,0,0],[0,0,(r+n)/(n-r),2*r*n/(n-r)],[0,0,-1,0.]])
 def look(e,t): z=e-t; z/=np.linalg.norm(z); x=np.cross((0,1,0),z); x/=np.linalg.norm(x); y=np.cross(z,x); M=np.eye(4); M[0,:3],M[1,:3],M[2,:3]=x,y,z; M[:3,3]=-M[:3,:3]@e; return M
 m4=lambda M:np.asarray(M,'f4').T.tobytes(); SH=np.eye(4); SH[0,1]=-SUN[0]/SUN[1]; SH[2,1]=-SUN[2]/SUN[1]; SH[1,1]=0; SH[1,3]=.004
@@ -47,6 +54,7 @@ for fr in D:
         put(hv,np.eye(4))
         for (va,tt),Ms in R:
             for M in Ms: put(va,M.T,1,tt)
+        if gnd=='grass': grass(fr['t'])
         ctx.enable(moderngl.BLEND); ctx.blend_func=(moderngl.ONE,moderngl.ONE_MINUS_SRC_ALPHA); ms.depth_mask=False
         for x in sorted([x for x in fr['L'] if 'vs' in x],key=lambda x:x['order']):
             df=''.join(f'#define {k} {v}\n' for k,v in x['def'].items()); key=df+x['vs']+x['fs']; pr=cache.get(key) or cache.setdefault(key,ctx.program(vertex_shader=VH+df+x['vs'],fragment_shader=FH+df+x['fs']))

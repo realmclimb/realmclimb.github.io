@@ -4107,7 +4107,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   SW20.post=()=>{const l=ST.fx.lamp,b=ST.fx.blast;scene.userData.fxWarp=ST.fx.haze;
    if(l&&L&&l.k>L.intensity){lent=L.intensity;L.position.copy(l.at);L.color.copy(l.col);L.distance=l.far;L.intensity=l.k}
    if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
-  SW20.zones=list=>{const z=ST.fx.zone;if(z)list.push({key:'crag',x:z.x,z:z.z,dx:z.dx,dz:z.dz,r:.75,rank:2})}; // 裂縫上的草伏倒，長草裡也看得見
+  SW20.zones=list=>{const z=ST.fx.zone;if(z)list.push({key:'crag',x:z.x,z:z.z,dx:z.dx,dz:z.dz,r:.95,rank:2,press:1.2,back:.7})}; // 裂縫兩側的草整片壓平，等裂縫淡掉才慢慢立回來
   window.__cast20=ST;
  }
  sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));

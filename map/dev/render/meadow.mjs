@@ -365,13 +365,13 @@ export function createMeadow(T, { scene, grid, NX, NY, tone, plantable, foot, wi
         }
         zones.set(e.key, z = { k: 0 })
       }
-      z.x = e.x; z.z = e.z; z.dx = e.dx; z.dz = e.dz; z.r = e.r; z.live = true
+      z.x = e.x; z.z = e.z; z.dx = e.dx; z.dz = e.dz; z.r = e.r; z.live = true; z.press = e.press || 1; z.back = e.back || 1.8
     }
     let i = 0
     for (const [key, z] of zones) {
-      z.k = Math.max(0, Math.min(1, z.k + dt * (z.live ? 9 : -1.8)))
+      z.k = Math.max(0, Math.min(1, z.k + dt * (z.live ? 9 : -z.back)))
       if (!z.k && !z.live) { zones.delete(key); continue }
-      u.turfZone.value[i].set(z.x, z.z, z.dx, z.dz); u.turfZoneR.value[i++].set(z.r, z.k)
+      u.turfZone.value[i].set(z.x, z.z, z.dx, z.dz); u.turfZoneR.value[i++].set(z.r, z.k * z.press)
     }
     u.turfZones.value = i
   }
