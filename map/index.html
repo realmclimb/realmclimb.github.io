@@ -1593,7 +1593,9 @@ function modelPins(n,X,Y,rot,k,ky,base){const p=PIN[n];if(!p)return;const c=Math
 // 碰到了幾公尺深；只看膝蓋以上到頭頂，膝蓋以下照舊抬腳。air＝騰空，上下多留一截（細點只記一個高度，落下時才不會從兩點之間插進去）
 function pinHit(X,Y,y,air){const a=PINC.get(Math.floor(X)*4096+Math.floor(Y));if(!a)return 0;let m=PINR*PINR;const lo=air?.52:.62,hi=air?1.8:1.7;for(let i=0;i<a.length;i+=3){const z=a[i+2]-y;if(z<lo||z>hi)continue;const d=(X-a[i])**2+(Y-a[i+1])**2;if(d<m)m=d}return PINR-Math.sqrt(m)}
 // noMob：野獸自己查碰撞時不看其他野獸（野獸之間由 mobFree／mobSep 用體型半徑處理）
-function solidHit(X,Y,y,stepTop,air){if(pinHit(X,Y,y,air)>0||inRock(X,Y,y))return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;const ring=bodyRing(c,X,Y);if(ring===MCOFF||!c.pins)for(const[ox,oy]of ring)if(ringHit(c,X,Y,y,ox,oy))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(c.dry&&P.swim)continue;if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
+function solidHit(X,Y,y,stepTop,air){return inRock(X,Y,y)||bodyHit(X,Y,y,stepTop,air)}
+// 不含岩面圖（25 公分一格，崖頂邊緣會高估）
+function bodyHit(X,Y,y,stepTop,air){if(pinHit(X,Y,y,air)>0)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;const ring=bodyRing(c,X,Y);if(ring===MCOFF||!c.pins)for(const[ox,oy]of ring)if(ringHit(c,X,Y,y,ox,oy))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(c.dry&&P.swim)continue;if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
   if(c.circle){if(Math.hypot(X-c.x,Y-c.y)<c.r+PR)return true}else{const dx=X-c.x,dy=Y-c.y,u=dx*c.c+dy*c.s,v=-dx*c.s+dy*c.c;if(Math.abs(u)<c.hl+PR&&Math.abs(v)<c.hw+PR)return true}}
  return false}
 function blocked(X,Y,y,noMob,stepTop,air){if((X<45||X>1120||Y>1080)&&edgeEm(X,Y)>.5&&!banksAt(X,Y).length)return true;   /* 12-19 邊界山壓低後改用這裡擋人 */
@@ -9474,7 +9476,7 @@ function freeExit(yb,fall){
    const f=heroFloor(x,y,P.y+.05),land=fall&&P.y-f<=STEP&&f<=P.y+.1&&!solidHit(x,y,f,f)   // 旁邊就站得住：直接踩上去
    if(!land&&solidHit(x,y,yb,undefined,fall))continue
    if(P.y-f>low&&!(P.swim&&waterAt(x,y)-f>SW_IN)||f-P.y>STEP||!fall&&solidHit(x,y,f,f)||!wet&&low<9&&waterAt(x,y)-f>SW_IN)continue
-   if(HFREE.ok){const dx=x-HFREE.X,dy=y-HFREE.Y,n=Math.ceil(Math.hypot(dx,dy)/.12);let ok=true;for(let k=1;k<n&&ok;k++)ok=!solidHit(HFREE.X+dx*k/n,HFREE.Y+dy*k/n,h0);if(!ok)continue}
+   if(HFREE.ok){const dx=x-HFREE.X,dy=y-HFREE.Y,n=Math.ceil(Math.hypot(dx,dy)/.12);let ok=true;for(let k=1;k<n&&ok;k++)ok=!(land&&r<.31?bodyHit:solidHit)(HFREE.X+dx*k/n,HFREE.Y+dy*k/n,h0);if(!ok)continue}
    // 多讓八公分，落下去才不會又擦到
    const e=(r+.08)/r,X=P.X+(x-P.X)*e,Y=P.Y+(y-P.Y)*e
    return land?{x,y,h:f}:solidHit(X,Y,yb,undefined,fall)?{x,y}:{x:X,y:Y}
