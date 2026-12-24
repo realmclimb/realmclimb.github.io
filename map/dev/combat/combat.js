@@ -1677,6 +1677,7 @@ function capyWorld(moves){
   hide(a){const T=view(a).cb.tel[a.mv];if(T)T.visible=false},
   strike(a,P,x,y){
    const m=view(a),M=m.cb.moves[a.mv]
+   m.cb.mv=a.mv;m.cb.st=a.st;m.cb.t=a.t   // 共用判定看 m.cb.t：先對上這一格，否則會用上一格的時間當成還沒到，漏掉頂咬
    const hit=M.dash?capySweepHit(m,M,P,x,y):crocBiteHit(m,M,P.X-m.X,P.Y-m.Y)
    // 多人時受驚來源與被掃到的人可能不同，每端只結算自己。
    if(m.net){sharedStrike(m,M,x,y,false);return m.net.tested===m.net.attack}
