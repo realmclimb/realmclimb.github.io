@@ -9650,17 +9650,104 @@ function buildTown(){const t0=performance.now();
  TOWNS={X0,Y0,S,N,QN,q,free,dist,GN,PATHS,BEDS,ms:Math.round(performance.now()-t0)}}
 // ---- 植物：GPT 定稿的藥草、蕨叢、苔墩去背，兩片交叉（正面＋側面圖）；InstancedMesh 一種一次畫完 ----
 const FERN_T=[],BUSH_T=[],HERB_T=[];   // 12-22 苔墩改矮灌木模型、野薄荷改花草模型：平面貼片近看像一團螢光綠
+// 三層共用同一株的主莖。局部花瓣和葉片先收回 Blender 的附著點，才從實例批次退出。
+const lavenderRanges={low:[25,7,0],mid:[34,10,2.6],high:[44,13,4],ultra:[52,16,5.5],extreme:[62,20,7]};
+function lavenderSite(e,x,y,h,angle,br,index){
+ const c=Math.cos(e.rot),s=Math.sin(e.rot);
+ // 保留原亂數和排列。窄花圃只收橫向冠幅，連同最強風和行人讓位都不能跨界。
+ const width=Math.min(h,(e.hw-.02)/1.2,(e.hl-.02)/.6);
+ const fit=(u,r)=>Math.max(-r+width*.6+.003,Math.min(r-width*.6-.003,u));
+ const a=fit((x-e.cx)*c+(y-e.cy)*s,e.hl),b=fit((x-e.cx)*s-(y-e.cy)*c,e.hw);
+ x=e.cx+a*c+b*s;y=e.cy+a*s-b*c;
+ let ground=gridH(x,y);
+ for(const i of [-1,1])for(const j of [-1,1])
+  ground=Math.min(ground,gridH(x+i*width*.1,y+j*width*.1));
+ return {pos:E(x,y,ground),width,h,angle,br,variant:index%3}
+}
+function lavenderMaterial(band){
+ const m=new THREE.MeshPhongMaterial({vertexColors:true,side:THREE.DoubleSide,specular:0,shininess:0});
+ m.onBeforeCompile=sh=>{
+  Object.assign(sh.uniforms,{uT:UVT,lavPlayer:CVP,lavBand:band,lavWind:lavenderWind});
+  // 花瓣和窄葉透光，背光面保留少量原筆色。
+  sh.fragmentShader=sh.fragmentShader.replace('#include <emissivemap_fragment>',
+   '#include <emissivemap_fragment>\n totalEmissiveRadiance+=diffuseColor.rgb*.075;');
+  sh.vertexShader='attribute vec3 _bud;uniform vec2 lavBand,lavWind;uniform vec3 lavPlayer;uniform float uT;\n'+sh.vertexShader
+   .replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    vec3 root=instanceMatrix[3].xyz;
+    float fade=1.-smoothstep(lavBand.x,lavBand.y,distance(root,cameraPosition));
+    transformed=mix(_bud,transformed,fade);
+    float lift=smoothstep(.01,1.,transformed.y);
+    vec2 away=root.xz-lavPlayer.xy;
+    float reach=(1.-smoothstep(.10,.84,length(away)))*(1.-smoothstep(.45,1.4,abs(root.y-lavPlayer.z)));
+    float phase=dot(root.xz,vec2(.57,.38))+transformed.x*.53+transformed.z;
+    vec2 bend=vec2(sin(1.62*uT+phase),cos(1.23*uT+phase))*.027;
+    bend+=lavWind*(.052+.019*sin(2.5*uT+phase))+away/max(.045,length(away))*(.135*reach);
+    vec2 local=vec2(dot(bend,instanceMatrix[0].xz),dot(bend,instanceMatrix[2].xz));
+    transformed.xz+=local/max(.001,length(local))*(min(.133,length(bend))*lift);
+    transformed.y-=.038*reach*lift;
+   `)
+ };
+ return m
+}
+const lavenderWind={value:new THREE.Vector2()};
+async function plantFlowers(plants,sites,old,species='Lavender'){
+ try{
+  const {scene:root}=await loadGLB('m/'+species+'.json');
+  const bands=[0,1,2].map(()=>({value:new THREE.Vector2()}));
+  const materials=bands.map(lavenderMaterial),batches=[];
+  const obj=new THREE.Object3D();
+  for(const a of sites){
+   obj.position.copy(a.pos);obj.rotation.y=a.angle;obj.scale.set(a.width,a.h,a.width);obj.updateMatrix();
+   a.matrix=obj.matrix.clone();a.color=new THREE.Color().setScalar(a.br*(species==='Lavender' ? .84 : .86))
+  }
+  for(let i=0;i<3;i++)for(let layer=0;layer<3;layer++){
+   const name=species+i+'L'+layer,g=root.getObjectByName(name)?.geometry;
+   if(!g?.attributes._bud||!g.attributes.color)throw Error(name);
+   const group=sites.filter(a=>a.variant===i);
+   const mesh=new THREE.InstancedMesh(g,materials[layer],group.length);
+   mesh.name=name;mesh.frustumCulled=false;mesh.receiveShadow=true;mesh.count=0;
+   // r128 的 setColorAt 會用當下 count 配置陣列。剔除後的 count 可能為零。
+   mesh.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(group.length*3),3);
+   mesh.instanceColor.setUsage(THREE.DynamicDrawUsage);
+   mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+   batches.push({mesh,group,layer})
+  }
+  if(plants!==PLANTS)return;
+  const slot=species==='Lavender'?'lavender':'marigold';
+  plants[slot]=()=>{
+   const ranges=lavenderRanges[QN],w=WX?.W?.wind;
+   lavenderWind.value.set(w?.x||0,-(w?.y||0)).multiplyScalar(Math.min(1,(w?.strength||0)*(1+.35*(w?.gust||0))));
+   for(let i=0;i<3;i++)bands[i].value.set(.68*ranges[i],ranges[i]);
+   for(const a of sites)a.dist=camera.position.distanceTo(a.pos);
+   for(const {mesh,group,layer} of batches){
+    let n=0;
+    for(const a of group)if(a.dist<ranges[layer]){
+     mesh.setMatrixAt(n,a.matrix);mesh.setColorAt(n++,a.color)
+    }
+    mesh.count=n;mesh.visible=n>0;
+    if(n){mesh.instanceMatrix.needsUpdate=true;mesh.instanceColor.needsUpdate=true}
+   }
+  };
+  plants[slot]();
+  for(const {mesh} of batches)scene.add(mesh);
+  scene.remove(old);plants.meshes.splice(plants.meshes.indexOf(old),1);
+  old.material.map.dispose();old.material.dispose();old.dispose?.()
+ }catch(err){console.warn('保留花叢貼片',species,err.message)}
+}
 function buildPlants(){if(!TOWNS)return;const T=TOWNS;let sd=77;const rr=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+ const flowers={lav:[],mari:[]};
  const SZ={mint:.6,lav:.62,mari:.58,fern:.95,moss:1.2};const L={mint:[],lav:[],mari:[],fern:[],moss:[]};
  const cell=(X,Y)=>{const i=Math.floor(X-T.X0),j=Math.floor(Y-T.Y0);return i<0||j<0||i>=T.GN||j>=T.GN?-1:j*T.GN+i};
  const okG=(X,Y)=>townQ(X,Y,1)>170&&townQ(X,Y,0)<25&&townCob(X,Y)<.05&&inPoly(REG[0].poly,X,Y);
  const hit=(X,Y,rad)=>{for(const[a,b]of[[0,0],[rad,0],[-rad,0],[0,rad],[0,-rad]])if(blocked(X+a,Y+b,gridH(X+a,Y+b)+.05))return true;return false};
- const add=(t,X,Y,sc=1)=>{const sz=SZ[t]*sc*(.86+rr()*.28);if(hit(X,Y,sz*.3)||NPCS.some(n=>Math.hypot(n[1]-X,n[2]-Y)<sz*.5+.7)||nearRouteNPC(X,Y,sz*.5+.75))return false;if(onWalkway(X,Y,.15)){rr();rr();return false}   /* 12-15 不長在碼頭、橋面上；照樣消耗亂數，其他植物位置不變 */
+ const add=(t,X,Y,sc=1,bed)=>{const sz=SZ[t]*sc*(.86+rr()*.28);if(hit(X,Y,sz*.3)||NPCS.some(n=>Math.hypot(n[1]-X,n[2]-Y)<sz*.5+.7)||nearRouteNPC(X,Y,sz*.5+.75))return false;if(onWalkway(X,Y,.15)){rr();rr();return false}   /* 12-15 不長在碼頭、橋面上；照樣消耗亂數，其他植物位置不變 */
   if(t==='fern'||t==='moss'||t==='mint'){(t==='fern'?FERN_T:t==='moss'?BUSH_T:HERB_T).push([X,Y,sz,rr()*6.283,.9+rr()*.18]);return true}   /* 12-15 蕨叢改 3D 模型（S2 蕨叢 FE），亂數用量不變 */
-  L[t].push([X,Y,sz,rr()*6.283,.9+rr()*.18]);return true};
+  const site=[X,Y,sz,rr()*6.283,.9+rr()*.18];L[t].push(site);
+  if(flowers[t])flowers[t].push(lavenderSite(bed,...site,flowers[t].length));return true};
  // 花圃：每條種一種，兩排、間距 0.5 m
  for(const e of T.BEDS){const c=Math.cos(e.rot),s=Math.sin(e.rot);const nl=Math.max(1,Math.round(e.hl*2/.5)),nw=e.hw>.5?2:2;
-  for(let a=0;a<nl;a++)for(let w=0;w<nw;w++){const lx=-e.hl+(a+.5)*(2*e.hl/nl)+(rr()-.5)*.08,lz=(w-(nw-1)/2)*(e.hw*1.05)+(rr()-.5)*.06;add(e.t,e.cx+lx*c+lz*s,e.cy+lx*s-lz*c,.72)}}
+  for(let a=0;a<nl;a++)for(let w=0;w<nw;w++){const lx=-e.hl+(a+.5)*(2*e.hl/nl)+(rr()-.5)*.08,lz=(w-(nw-1)/2)*(e.hw*1.05)+(rr()-.5)*.06;add(e.t,e.cx+lx*c+lz*s,e.cy+lx*s-lz*c,.72,e)}}
  // 牆腳：側面、背面每 1.1 m 一處（蕨、苔墩、野薄荷）；角落放大一點的苔墩當灌木
  for(const f of FOOT){if(!f.door||f.r>40)continue;const c=Math.cos(f.rot),s=Math.sin(f.rot);const at=(lx,lz)=>[f.X+lx*c+lz*s,f.Y+lx*s-lz*c];
   const pick=()=>{const u=rr();return u<.5?'fern':u<.82?'moss':'mint'};
@@ -9686,8 +9773,9 @@ function buildPlants(){if(!TOWNS)return;const T=TOWNS;let sd=77;const rr=()=>{sd
    s.fragmentShader=s.fragmentShader.split(': vLightBack').join(': vLightFront').split(': vIndirectBack').join(': vIndirectFront')};
   weatherFX?.plant(m,'herb');const im=new THREE.InstancedMesh(geo,m,A.length);im.frustumCulled=false;im.receiveShadow=true;im.instanceColor=new THREE.InstancedBufferAttribute(new Float32Array(A.length*3),3);
   A.forEach(([X,Y,sz,ro,br],i)=>{o3.position.copy(E(X,Y,gridH(X,Y)-.04));o3.rotation.set(0,ro,0);o3.scale.set(sz,sz,sz);o3.updateMatrix();im.setMatrixAt(i,o3.matrix);if(t==='moss')col.setRGB(br*.74,br*.86,br*.6);else if(t==='fern')col.setRGB(br*.88,br*.95,br*.82);else col.setScalar(br);im.setColorAt(i,col)});
-  scene.add(im);PLANTS.meshes.push(im);PLANTS.n[t]=A.length}}
-function updPlants(){if(!PLANTS)return;const v=Math.hypot(P.X-561,P.Y-246)<260;for(const m of PLANTS.meshes)m.visible=v}
+  scene.add(im);PLANTS.meshes.push(im);PLANTS.n[t]=A.length;
+  if(flowers[t])plantFlowers(PLANTS,flowers[t],im,t==='lav'?'Lavender':'Marigold')}}
+function updPlants(){if(!PLANTS)return;PLANTS.lavender?.();PLANTS.marigold?.();const v=Math.hypot(P.X-561,P.Y-246)<260;for(const m of PLANTS.meshes)m.visible=v}
 // 12-13 城牆段模型 WL1（美術第二件）：程式城牆每一段依長度排 n 個模組（每個約 5.5 m，稍微拉長縮短讓它剛好填滿），外側（城垛那面）朝城外。
 //   三級（近 2.5 萬／中 6000／遠 1500 面）各一個 InstancedMesh：全部城牆只畫 3 次。鏡頭移動 2 m 以上才重排。
 //   模型載好才把程式城牆藏起來；地面比模型底低的地方（河岸、坡地）每個模組下面補一段石砌基礎到地面以下。碰撞不變。
@@ -14030,8 +14118,8 @@ const wait=()=>new Promise(r=>setTimeout(r,20));
  // 登入時只取公開檔，不讀取未確認的帳號外觀。兩路低優先，與正式請求共用同一個快取。
  const cacheReady=(async()=>{
   try{
-   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=534c0c0cb3')).then(r=>r.json()),
-    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=4be6030776'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
+   const [api,versions,progress]=await bounded(Promise.all([import('./dev/render/model_cache.mjs'),fetch(rcVersioned('./dev/render/model_versions.json?v=c309114d0f')).then(r=>r.json()),
+    Promise.all([import('./dev/render/arrival.mjs'),fetch(rcVersioned('./dev/render/arrival_sizes.json?v=d21ad0b218'),{signal:AbortSignal.timeout?.(5000)}).then(r=>r.json())]).catch(()=>null)]),'模型版本')
    if(progress){
     const [mod,sizes]=progress
     arrivalMeter=mod.ledger(sizes)

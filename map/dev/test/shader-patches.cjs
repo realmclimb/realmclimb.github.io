@@ -508,6 +508,9 @@ function check({ files: f, sites }) {
     sb: false,
   }
   const hook = (k, i = 0, env = {}) => expr(f[k].hooks[i], { ...common, ...env })
+  // 花叢回呼獨立抽出，保留舊版其餘回呼的次序。
+  const flowerIndex = f.page.hooks.findIndex(src => src.includes('lavBand'))
+  const flower = flowerIndex < 0 ? null : f.page.hooks.splice(flowerIndex, 1)[0]
   const page = (i, env) => hook('page', i, env)
   const wx = (i, env) => expr(f.weather_fx.binds[i], { ...weather, u: {}, ...env })
   const texture = new T.Texture()
@@ -669,6 +672,10 @@ function check({ files: f, sites }) {
       for (const vertical of [true, false])
         test(vertical ? '東西石基' : '南北石基', standard(), [page(15, { atlas: texture, gain, vertical })])
       test('上牆接縫', standard(), [page(16, { L: { loc: new T.Matrix4() }, side: 3, jointAtlas: texture })])
+    }
+    if (flower) {
+      const petals = new T.MeshPhongMaterial({ vertexColors: true, side: T.DoubleSide, specular: 0, shininess: 0 })
+      test('薰衣草與金盞花', petals, [expr(flower, { ...common, CVP: {}, band: {}, lavenderWind: {} })], instance)
     }
     test('風擺', lambert(), [page(detail ? 12 : 11)], instance)
     test('碼頭', phong(), [page(detail ? 13 : 12)], instance)
