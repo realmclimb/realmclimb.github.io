@@ -72,7 +72,9 @@ export function createCaster(host, data) {
   }
   // 戰鬥那一步：推進規則、把片段停在該播的秒數
   function step(dt) {
-    const Q = CB.cast, c = Q.r20; R.stepCast(c, dt, W); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c))
+    const Q = CB.cast, c = Q.r20
+    if (R.lacks(c.id, host.hand())) { CB.cast = null; host.done(); return { lock: false, anim: true } } // 施放中換了武器：這一招就斷，late() 會收掉還沒揮出去的光
+    R.stepCast(c, dt, W); Q.t = c.t; if (!c.over) host.hold(Q.S.clip, R.clipTime(c))
     if (c.over) { CB.cast = null; live = null; host.done() }
     return { lock: true, anim: true }
   }

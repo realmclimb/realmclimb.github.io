@@ -89,4 +89,7 @@ test('命中前被打斷：沒有傷害，特效收掉；命中後的裂地照�
   const w = world('gs'); w.C.cast('gsCrag'); run(w, 0.3); w.CB.cast = null; run(w, 1); assert.equal(w.log.filter((x) => x[0] === 'hit').length, 0); assert.equal(w.C.live, null)
   const v = world('gs'); v.C.cast('gsCrag'); run(v, 0.6); v.CB.cast = null; run(v, 0.2); assert.ok(v.C.fx.live); run(v, 5); assert.equal(v.C.fx.live, false)
 })
+test('施放中換武器：這一招中斷，沒有傷害', () => {
+  let hand = 'gs'; const w = world('gs', { hand: () => hand }); w.C.cast('gsCrag'); run(w, 0.2); hand = 'tw'; run(w, 1); assert.equal(w.CB.cast, null); assert.equal(w.C.live, null); assert.equal(w.log.filter((x) => x[0] === 'hit').length, 0)
+})
 test('音效接點用的都是現有事件', () => { const have = readFileSync(new URL('../combat/combat.js', import.meta.url), 'utf8').match(/const SFX_EV=\{([^}]*)\}/)[1]; for (const L of Object.values(SOUNDS)) for (const [k] of L) assert.ok(new RegExp('(^|,)' + k + ':').test(have), k) })
