@@ -203,6 +203,10 @@ export function footGuard(T, m, skin) {
     f.step = { u: 0, wx: e[12] + x, wz: e[14] + z, n: Math.max(slow && !hoof ? 10 : 7, Math.min(slow && !hoof ? 14 : 11, len / 0.01)), h: slow ? 0.085 : Math.min(0.065, 0.034 + len * 0.3) }
   }
   // weight：1 全用守門的結果，0 照原動作。遠處和倒下之後慢慢放掉，只混畫面，解算狀態照常
+  const hips = skin.skeleton.bones.find((b) => /^hips/i.test(b.name)) || skin.skeleton.bones[0]
+  let phase,
+    ledge = 0,
+    hipY = 0
   function show(dt, frame, floor, weight = 1) {
     rest.copy(m.g.children[0].position)
     const fresh = seen !== frame - 1, s = Math.min(3, dt * 60), dead = m.cb.st === 'dead',
@@ -229,6 +233,17 @@ export function footGuard(T, m, skin) {
     sink += Math.max(-ease4, Math.min(ease4, pull)) * s
     drop = Math.max(-0.05, Math.min(0.08, drop + sink * s))
     m.g.children[0].position.y -= drop / m.g.scale.y
+    // 後蹬、頂角到一半被打斷或打死：片段一格換掉，身體跟著上下跳十幾公分。從原來的高度開始，約零點一五秒放到新片段的高度
+    if (hoof) {
+      m.g.updateMatrixWorld(true)
+      const y = hips.matrixWorld.elements[13] - m.y
+      if (fresh) ledge = 0
+      else if (m.cb.st !== phase && (dead || m.cb.st === 'stag')) ledge = Math.max(-0.2, Math.min(0.2, hipY - y))
+      else ledge *= Math.exp(-dt * 17)
+      if (Math.abs(ledge) < 0.002) ledge = 0
+      phase = m.cb.st
+      m.g.children[0].position.y += ledge / m.g.scale.y
+    }
     land = ground
     m.g.updateMatrixWorld(true)
     applied = true
@@ -313,10 +328,11 @@ export function footGuard(T, m, skin) {
         }
       }
       // 倒下時前腿一格轉五十幾度，看起來像甩斷；照樣限三十五度。限完還貼著地掃的，從上一格的姿勢直直提起來，下一格在半空追
-      if (hoof && dead && !fresh && m.cb.t < 1.2 && limit(f, TURN * s, true)) {
-        const low = read(f, ground, fresh)
+      if (hoof && dead && !fresh && m.cb.t < 1.2) {
+        const cut = limit(f, TURN * s, true),
+          low = read(f, ground, fresh)
         if (giving && low < 0.02 && f.rub + (f.was < 0.02 ? f.move : 0) > 0.02 * s) rise(f, Math.min(0.06, Math.max(0, f.was) + 0.02 * s), s, ground)
-        else if (low < -0.006) (raise(f, -low, 0, 0, true), limit(f, TURN * s, true))
+        else if (cut && low < -0.006) (raise(f, -low, 0, 0, true), limit(f, TURN * s, true))
       }
       keepLast(f, ground, fresh)
     }
@@ -405,6 +421,7 @@ export function footGuard(T, m, skin) {
     // 踩著的腿伸直了還搆不到，也一起放低
     const low = Math.min(...legs.map((f) => f.low)), over = Math.max(0, ...legs.map((f) => (f.on && !f.down ? Math.min(0.04, f.over) : 0)))
     want = !quiet && pace < 3.5 && !m.cb.lift && m.cb.st !== 'strike' ? Math.max(0, Math.max(0, drop) + (low > 0.01 || over > 0.002 ? Math.max(low - 0.004, over) : -0.01)) : 0
+    if (hoof) hipY = hips.matrixWorld.elements[13] - m.y
     if (weight < 1) {
       for (const f of legs) for (const o of f.joints) o.b.quaternion.slerp(o.raw, 1 - weight)
       m.g.children[0].position.lerp(rest, 1 - weight)

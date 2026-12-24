@@ -98,17 +98,21 @@ export async function marshMob(S, live = false) {
   S.mobAnim(m, m.cb.idle, 0.3)
   return { m, api, ctx }
 }
-export async function marshShore(tide, see) {
+// change(i)：第 i 格的潮位，用來測演出途中換潮
+export async function marshShore(tide, see, change) {
   const S = await stage(), motion = motionV2(T), { m, api, ctx } = await marshMob(S)
   const { banks: a, site } = JSON.parse(text('dev/test/perf/marsh_ground.json'))
   // 擺放照遊戲用雙線性高度，量測照畫面上的三角地表
   const cell = (x, y) => { const i = (x - 665) / 2.5, j = (y - 662.5) / 2.5, u = Math.floor(i), v = Math.floor(j); return [u, v, i - u, j - v] }
   const gridH = (x, y) => { const [u, v, s, t] = cell(x, y); return (1 - t) * ((1 - s) * a[v][u] + s * a[v][u + 1]) + t * ((1 - s) * a[v + 1][u] + s * a[v + 1][u + 1]) }
   const seen = (x, y) => { const [u, v, s, t] = cell(x, y); return s + t <= 1 ? (1 - s - t) * a[v][u] + s * a[v][u + 1] + t * a[v + 1][u] : (s + t - 1) * a[v + 1][u + 1] + (1 - t) * a[v][u + 1] + (1 - s) * a[v + 1][u] }
-  const [, w] = site[['low', 'mid', 'high'].indexOf(tide)], actor = motion.wildlife.prepareShore(m, tide, () => api.riseActor({ THREE: T, scene: ctx.scene, gridH, waterAt: () => w }, m))
+  const level = (t) => site[['low', 'mid', 'high'].indexOf(t)][1]
+  let w = level(tide)
+  const actor = motion.wildlife.prepareShore(m, tide, () => api.riseActor({ THREE: T, scene: ctx.scene, gridH, waterAt: () => w }, m))
   const g = actor.g, read = meter((x, z) => seen(x + 600, 550 - z)), rows = [], skin = g.getObjectByProperty('isSkinnedMesh', true)
   let old = null
   for (let i = 0; i <= 120; i++) {
+    if (change) w = level(change(i))
     actor.sample(i / 60)
     g.updateMatrixWorld(true)
     const feet = read(skin), q = skin.skeleton.bones.slice(1).map((b) => b.quaternion.clone())

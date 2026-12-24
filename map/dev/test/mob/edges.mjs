@@ -19,7 +19,7 @@ export async function scene(sp, { hz = 60, rich = true, ground = () => 0 } = {},
     if (sp === 'lynx') m.look = { head: m.g.getObjectByName('head'), base: new T.Quaternion(), rot: new T.Quaternion(), parent: new T.Quaternion(), euler: new T.Euler() }
     Object.assign(c, { agg: true, st: 'chase', cd: 99, introT: 0, noRespawn: true })
     const legs = bones.filter((b) => /^(front|rear|clav)/.test(b.name)), hip = bones.find((b) => /^hips/i.test(b.name)) || bones[0], v = new T.Vector3()
-    let old, y0
+    let old, y0, x0, z0
     const o = {
       S, m, c, skin, dt, dist: 3, sc,
       // move(o, dt)：由測試直接擺位置與朝向，交給正式的動作層去跟
@@ -30,10 +30,12 @@ export async function scene(sp, { hz = 60, rich = true, ground = () => 0 } = {},
         if (m.net) Object.assign(c, { agg: true, st: 'chase', cd: 99, introT: 0 })
         S.tick(dt)
         m.g.updateMatrixWorld(true)
-        const feet = read(skin), q = legs.map((b) => b.quaternion.clone()), y = v.setFromMatrixPosition(hip.matrixWorld).y * 1000
-        const r = { st: c.st, t: c.t, feet, slip: Math.max(0, ...feet.map((f) => f.mm || 0)), low: Math.min(...feet.map((f) => f.low)), turn: old ? Math.max(...q.map((x, i) => x.angleTo(old[i]) * 57.3)) : 0, dy: y0 === undefined ? 0 : y - y0 }
+        const feet = read(skin), q = legs.map((b) => b.quaternion.clone()), y = v.setFromMatrixPosition(hip.matrixWorld).y * 1000, x = (v.x - m.X) * 1000, z = (v.z + m.Y) * 1000 // 髖部相對戰鬥位置
+        const r = { st: c.st, t: c.t, feet, slip: Math.max(0, ...feet.map((f) => f.mm || 0)), low: Math.min(...feet.map((f) => f.low)), turn: old ? Math.max(...q.map((x, i) => x.angleTo(old[i]) * 57.3)) : 0, dy: y0 === undefined ? 0 : y - y0, hop: y0 === undefined ? 0 : Math.hypot(x - x0, z - z0) }
         old = q
         y0 = y
+        x0 = x
+        z0 = z
         return r
       },
     }
