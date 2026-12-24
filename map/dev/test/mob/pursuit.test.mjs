@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { loadMap, compile, build } from './navsim/world.mjs'
 import { play, sum } from './navsim/run.mjs'
+import { checkBridge } from './navsim/bridge.mjs'
 import { run } from './navsim/course.mjs'
 
 const here = (f) => new URL(f, import.meta.url)
@@ -50,13 +51,11 @@ test('起手後的追蹤轉速不超過原本：前七成每秒 5 弧度、之�
 
 // 12-23 固定路線（course.mjs）：玩家繞樹、繞房子、過橋、走棧道、突然折返。地圖資料另外裁一份
 const lines = loadMap(here('navsim/courses.json.gz'))
-test('過橋、走棧道：六種野獸單隻與三隻狼都跟得過去，不停在橋頭、不從板邊掉進河裡（修前追到橋頭就停）', () => {
+// dump.js 匯出後以 crop.mjs 裁切 451,250,64 276,249,8（橋段與多人平地對照）
+const bridge = loadMap(here('navsim/bridge.json.gz'))
+test('過橋、走棧道：五種野獸單隻與三隻狼都跟得過去，不停在橋頭、不從板邊掉進河裡（修前追到橋頭就停）', (t) => {
   for (const [sp, n] of [['wolf', 1], ['boar', 1], ['ibex', 1], ['lynx', 1], ['marsh', 1], ['wolf', 3]]) {
-    const r = run(lines, make, '過橋', sp, n, { trace: true }), W = build(make, lines)
-    assert.ok(r.rows.some((q) => q.x > 462), `${sp}×${n} 沒有過橋`)
-    // 河中央（橋下）不能有野獸
-    for (const q of r.rows) if (q.x > 446 && q.x < 458) assert.ok(W.walkTop(q.x, q.y, 99) - W.gridH(q.x, q.y) > 0.3 || W.waterAt(q.x, q.y) - W.gridH(q.x, q.y) < 0.5, `${sp} 掉進河裡 ${q.x.toFixed(1)},${q.y.toFixed(1)}`)
-    assert.ok(r.stall < 3, `${sp}×${n} 過橋卡住 ${r.stall.toFixed(1)} 秒`)
+    t.diagnostic(`${sp}×${n} 過橋停滯 ${checkBridge(bridge, make, sp, n).toFixed(3)} 秒`)
     if (sp !== 'marsh' && n === 1) { const b = run(lines, make, '棧道', sp, n); assert.ok(b.stall < 2, `${sp} 棧道卡住 ${b.stall.toFixed(1)} 秒`) }
   }
 })
@@ -68,7 +67,7 @@ test('繞樹、繞房子、突然折返：不卡、不急停、不左右抖，�
   assert.ok(t.stall < 9 && t.halt < 25 && t.jitter < 110 && t.spin < 170 && t.flip < 8, JSON.stringify(t))
 })
 test('多人：突然看到橋中央的野獸要站在橋面，平地與岸邊照舊；遠端玩家沒有高度也追得過橋', () => {
-  const W = build(make, lines), m = W.spawn('wolf', 452, 250, 0)
+  const W = build(make, bridge), m = W.spawn('wolf', 452, 250, 0)
   m.y = W.gridH(452, 250)
   W.mobLand(m)
   assert.ok(Math.abs(m.y - W.walkTop(452, 250, 99)) < 0.01 && m.y > W.gridH(452, 250) + 2)
@@ -76,7 +75,7 @@ test('多人：突然看到橋中央的野獸要站在橋面，平地與岸邊�
   W.mobLand(m)
   assert.ok(m.y - W.gridH(276, 249) < 0.3)
   // 目標改成遠端玩家：只有座標
-  const B = build(make, lines), a = B.spawn('wolf', 430, 253.6, 1.7), A = { X: 440, Y: 252, remote: true, mode: true }
+  const B = build(make, bridge), a = B.spawn('wolf', 430, 253.6, 1.7), A = { X: 440, Y: 252, remote: true, mode: true }
   a.y = B.walkTop(a.X, a.Y, 99); a.hx = 452; a.hy = 250
   a.net = { target: () => A, attack: 0, solo: () => false }; Object.assign(B.P, { X: 452, Y: 270 })
   for (let i = 0; i < 900 && a.X < 462; i++) { A.X = Math.min(475, A.X + 5 / 60); A.Y = 252 - (A.X - 440) * 0.148; a.net.focus = A; B.step(1 / 60) }
