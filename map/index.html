@@ -972,6 +972,26 @@ let terrain,colNat,colZone,terrMat;
 function regW(ri,X,Y){const r=REG[ri];const d=polyEdgeD(r.poly,X,Y);if(d>15)return inPoly(r.poly,X,Y)?1:0;const t=SS(0,15,d)*.5;return inPoly(r.poly,X,Y)?.5+t:.5-t}
 const TERRAIN_KEY='80445c4431355628'
 let terrainStore, terrainBytes
+// 僅用於顯示。中央差分會把崖腳低側的陡度平均掉，兩個半格還可能朝不同方向傾斜。
+// 用同一份索引所對應的兩個三角面補足岩色，快取命中也要執行。不改 AW（植被）或 G（走面）。
+function cliffApron(G,AW,SL,nx,ny,step){
+ const view=AW.slice()
+ function face(a,b,c){
+  if(Math.max(SL[a],SL[b],SL[c])<1.5)return
+  const dx=G[b]-G[a],dy=G[c]-G[a],s2=(dx*dx+dy*dy)/(step*step)
+  if(s2<=.7*.7)return
+  const t=Math.min(1,(Math.sqrt(s2)-.7)/.45),rock=t*t*(3-2*t)
+  view[a*4+1]=Math.max(view[a*4+1],rock)
+  view[b*4+1]=Math.max(view[b*4+1],rock)
+  view[c*4+1]=Math.max(view[c*4+1],rock)
+ }
+ for(let j=0;j<ny-1;j++)for(let i=0;i<nx-1;i++){
+  const a=j*nx+i,d=a+nx+1
+  face(a,a+1,a+nx)
+  face(d,d-1,d-nx)
+ }
+ return view
+}
 function buildTerrain(){
  bankPatch=null;
  colNat=new Float32Array(NX*NY*3);colZone=new Float32Array(NX*NY*3);
@@ -1029,7 +1049,7 @@ function buildTerrain(){
   for(const k0 of G0.keys()){const j0=Math.floor(k0/NX),i0=k0-j0*NX;for(let j=Math.max(0,j0-1);j<=Math.min(NY-1,j0+1);j++)for(let i=Math.max(0,i0-1);i<=Math.min(NX-1,i0+1);i++){
    const hx=g0(j*NX+Math.min(i+1,NX-1))-g0(j*NX+Math.max(i-1,0)),hy=g0(Math.min(j+1,NY-1)*NX+i)-g0(Math.max(j-1,0)*NX+i);SLV[j*NX+i]=Math.hypot(hx,hy)/(2*R)}}}
  const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.BufferAttribute(pos,3));g.setAttribute('color',new THREE.BufferAttribute(colNat.slice(),3));
- g.setAttribute('aw',new THREE.BufferAttribute(AW,4));g.setAttribute('aw2',new THREE.BufferAttribute(AW2,2));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeVertexNormals();
+ g.setAttribute('aw',new THREE.BufferAttribute(cliffApron(G,AW,SL,NX,NY,R),4));g.setAttribute('aw2',new THREE.BufferAttribute(AW2,2));g.setIndex(new THREE.BufferAttribute(idx,1));g.computeVertexNormals();
  terrMat=new THREE.MeshLambertMaterial({vertexColors:true});
  // WebGL 1 要另外開導數擴充；連擴充都沒有的裝置退回頂點法線
  if(renderer.capabilities.isWebGL2||renderer.extensions.has('OES_standard_derivatives')){terrMat.extensions={derivatives:true};terrMat.defines={RC_SLOPE:1}}
