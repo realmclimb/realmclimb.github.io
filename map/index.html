@@ -9552,7 +9552,7 @@ function freeExit(yb,fall,u,v){   // 有給 u,v：只找玩家正在推的那一
  return null
 }
 // 沿剛才走過的路退回最近一個走得開的位置
-function trailExit(seal){const T=HFREE.trail;for(let i=T.length-1;i>=0;i--){const q=T[i];if(q.air||Math.hypot(q.x-P.X,q.y-P.Y)<=.3||solidHit(q.x,q.y,q.h,q.h))continue;if(q.h<=gridH(q.x,q.y)+.05&&slopeAt(q.x,q.y)>1.15)continue;const via=T.slice(i).reverse(),n=via.shift();T.length=i+1;return{x:n.x,y:n.y,h:n.h,back:1,seal:1,via}}   // 陡坡站不住，不當終點；退過的腳印刪掉，下次才會退得更遠
+function trailExit(seal){const T=HFREE.trail;for(let i=T.length-1;i>=0;i--){const q=T[i];if(q.air||Math.hypot(q.x-P.X,q.y-P.Y)<=.3||solidHit(q.x,q.y,q.h,q.h))continue;if(q.h<=gridH(q.x,q.y)+.05&&slopeAt(q.x,q.y)>1.15||seal&&i&&cramped(q.x,q.y,q.h))continue;const via=T.slice(i).reverse(),n=via.shift();T.length=i+1;return{x:n.x,y:n.y,h:n.h,back:1,seal:1,via}}   // 陡坡站不住，不當終點；退過的腳印刪掉，下次才會退得更遠
  // 沒有來時路（登入、傳送的落點就卡住）：一公尺內找站得開的地方
  if(seal)for(const r of FREER)for(let i=0;i<16&&r<=1;i++){const j=Math.round(i*1.5),x=P.X+r*fanX[j],y=P.Y+r*fanY[j],f=heroFloor(x,y,P.y+.05);if(Math.abs(f-P.y)<=STEP&&!solidHit(x,y,f,f)&&!cramped(x,y,f))return{x,y,h:f,back:1,seal}}
  return null}
@@ -9567,11 +9567,12 @@ function heroPush(dt){
  const held=F.hold!==null
  if(!F.go?.seal&&!held&&!heroIn(P.X,P.Y,P.y)){
   F.ok=true;F.X=P.X;F.Y=P.Y;F.y=P.y;F.go=null;F.t=0
-  if(!P.swim){const q=F.trail[F.trail.length-1];if(!q||(q.x-P.X)**2+(q.y-P.Y)**2>.09){if(F.trail.length>31)F.trail.shift();F.trail.push({x:P.X,y:P.Y,h:P.y,air:!P.onG})}}   // 腳印：騰空經過的也記，退的時候照原路，不直線穿過轉角
+  if(!P.swim){const q=F.trail[F.trail.length-1];if(!q||(q.x-P.X)**2+(q.y-P.Y)**2>.0225){if(F.trail.length>63)F.trail.shift();F.trail.push({x:P.X,y:P.Y,h:P.y,air:!P.onG})}}   // 腳印：騰空經過的也記，退的時候照原路，不直線穿過轉角
   return
  }
  F.t+=dt
  if(F.go&&!F.go.back&&(F.go.h!==undefined?Math.abs(P.y-F.go.h)>STEP:solidHit(F.go.x,F.go.y,held?F.hold:P.y,undefined,!P.onG)))F.go=null   // 出口沒到之前不換方向，除非那裡也不空了
+ if(F.t>.2&&F.go&&!F.go.back)F.go=trailExit()||F.go   // 被夾在中間左右晃：沿來路退
  if(!F.go){
   F.go=held&&F.it>0&&freeExit(F.hold,true,F.ix,F.iy)||freeExit(held?F.hold:P.y,held||!P.onG)
   if(!F.go&&F.t>.15)F.go=trailExit(F.t>.6)
