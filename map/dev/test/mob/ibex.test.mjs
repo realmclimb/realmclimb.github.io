@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { runInNewContext } from 'node:vm'
+import { capyMoves } from '../../game/capy_motion.mjs'
 import { BAKE, SEG, gameModel, measure, boneName } from '../../animation/ibex.mjs'
 
 const url = (p) => new URL(p, import.meta.url)
@@ -115,7 +116,7 @@ function herdWorld() {
     PACK: null,
     PACK_NEXT: null,
     motion: null, // main 的新版動作（startRealm 參數）；這裡測群居行為，不載新版動作
-    mobFlash() {}, hopCheck() {},
+    mobFlash() {}, hopCheck() {}, closeTick() {},
     mobCry() {},
     mobVoice() {},
     hideTel() {},
@@ -195,7 +196,7 @@ test('多人同步：岩羊編號 160 起、受驚旗標跟著快照走、受驚
   const sync = read('../../../mp/mobsync.mjs')
   assert.match(sync, /\| \(c\.flee \? 4 : 0\)/)
   assert.match(sync, /c\.flee = !!\(r\[18\] & 4\)/)
-  assert.match(sync, /const MOB_VERSION = 10\b/)
+  assert.match(sync, /const MOB_VERSION = 13\b/)
 })
 
 test('掉落：金幣 2～4（乘等級與 ×1.5）、獸肉 70%、岩羊角 30%', async () => {
@@ -228,6 +229,10 @@ test('岩羊叫聲暫代用野鹿的：經驗借野豬算，但受傷、受驚�
 test('每種戰鬥野獸都要有近身招與遠招（追擊繞路 navFlank 讀這兩招的距離；漏掉岩羊會整格出錯）', () => {
   const short = runInNewContext(section('function shortMove(', '\n') + ';shortMove')
   const far = runInNewContext('(M)=>(' + src.match(/d<=\((M\.wolf_bite\|\|[^)]*)\)\.max/)[1] + ')')
+  // 水豚在 loadCreatures 載入動作模組後才掛上招式，照正式頁執行這一段。
+  const init = read('../../../index.html').split('\n').find((s) => s.includes('MOBCB.capy.moves='))
+  assert.ok(init)
+  runInNewContext(init, { MOBCB, capyMod: { capyMoves } })
   for (const [sp, C] of Object.entries(MOBCB)) {
     assert.ok(short(C.moves)?.max > 0, sp + ' 近身招')
     assert.ok(far(C.moves)?.max > 0, sp + ' 遠招')

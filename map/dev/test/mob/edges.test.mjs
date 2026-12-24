@@ -65,6 +65,21 @@ for (const sp in NAME)
             }
           })
   })
+test('野豬衝撞起步：四蹄貼著地跑，不被腳守門整條往後翻起來（曾經頭五格就抬到 30 公分，臀部跟著變形）', () =>
+  scene('boar', {}, async (o) => {
+    o.drive((q) => { q.v1 = 0 })
+    for (let i = 0; i < 40; i++) o.tick()
+    o.drive(null)
+    o.S.start(o.m, 'boar_charge')
+    let n = 0
+    for (let i = 0; i < 80 && n < 6; i++) {
+      const r = o.tick()
+      if (o.c.st !== 'strike') continue
+      n++
+      assert.ok(max(r.feet.map((f) => f.low)) < 110, `出招第 ${n} 格蹄離地 ${max(r.feet.map((f) => f.low)).toFixed(0)} 毫米`)
+    }
+    assert.equal(n, 6)
+  }))
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)) * 57.3
 for (const [sp, mv] of [['wolf', 'wolf_snap'], ['boar', 'boar_charge'], ['boar', 'boar_kick'], ['deer', 'deer_kick'], ['ibex', 'ibex_butt'], ['lynx', 'tiger_swipe'], ['marsh', 'boar_spin']])
   test(`${NAME[sp]}急轉半圈馬上起手（${mv}）：頭一格頭尾和預警差不到 13 度（野豬原本 27 度）`, async () => {
@@ -126,4 +141,18 @@ test('同一格連中好幾下：照方向加總，對向抵消、同向更重�
   assert.ok(both < one * 0.35, `一左一右還推了 ${both.toFixed(1)}`)
   const base = await run([], true), late = await run([[1, 0, 0.5]], true)
   assert.ok(max(late.map((x, i) => Math.abs(x - base[i]))) * 100 > 2, '剛走近的第一下沒有反應')
+})
+test('出現或播放中夾到一格極短的時間：模型不會飛起來或沉下去', async () => {
+  for (const sp of ['ibex', 'deer', 'wolf', 'boar', 'lynx', 'marsh']) for (const dt of [1e-4, 1e-3]) for (const at of [0, 20])
+    await scene(sp, {}, async (o) => {
+      o.drive((q) => { q.v1 = 1.2; q.X += (Math.sin(q.head) * 1.2) / 60; q.Y += (Math.cos(q.head) * 1.2) / 60 })
+      const y = []
+      for (let i = 0; i < 60; i++) {
+        o.S.P.X = o.m.X
+        o.S.P.Y = o.m.Y + 4
+        o.S.tick(i === at ? dt : 1 / 60)
+        if (i >= at) y.push(o.m.g.children[0].position.y)
+      }
+      assert.ok(max(y) - Math.min(...y) < 0.3, `${sp} ${dt} 秒那一格之後高度差 ${(max(y) - Math.min(...y)).toFixed(2)} 公尺`)
+    })
 })

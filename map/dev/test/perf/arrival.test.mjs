@@ -21,7 +21,7 @@ test('畫質只預取所選層級，低中不取高階植被，高檔不用超�
   for (const [q, n] of Object.entries({ low: 0, mid: 3, high: 17, ultra: 17, extreme: 17 })) {
     const list = firstBatch(manifest, q, ['A18', 'A21B'])
     assert.equal(new Set(list).size, list.length)
-    for (const p of ['tex/grass.jpg', 'c/hero_combat.json', 'cc/face.json', 'cc/base_m.json', 'cc/base_f.json', 'm/A18.bin'])
+    for (const p of ['tex/grass.jpg', 'c/hero_combat.json', 'c/capy.json', 'g/capy.json', 'g/capy.bin', 'cc/face.json', 'cc/base_m.json', 'cc/base_f.json', 'm/A18.bin'])
       assert(list.includes(p), p)
     assert.equal(list.filter((p) => p.startsWith('m/hq/') && p.endsWith('.bin')).length, n)
     const extra = list.filter((p) => p.startsWith('m/hqx/'))

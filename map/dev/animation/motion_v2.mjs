@@ -448,7 +448,9 @@ function wildlife(T) {
     active = [],
     wolves = [],
     late = [],
-    solve = contacts()
+    solve = contacts(),
+    guards = []
+  let heroRoot
   let stamp = 0
   function restore() {
     for (const j of late) j.restore()
@@ -498,12 +500,17 @@ function wildlife(T) {
         rig.finish.show(dt, stamp, 1 - fade, floor)
         active.push(rig.finish)
       }
-      if (rig.guard && fade < 1) {
-        // 鹿羊倒下時守門做到 1.2 秒，再用 0.3 秒放掉；遠處跟著其他層一起淡出，走出邊界不會一格換姿勢
-        rig.guard.show(dt, stamp, floor, (1 - fade) * (hoofed && m.cb.st === 'dead' ? 1 - ease((m.cb.t - 1.2) / 0.3) : 1))
-        active.push(rig.guard)
-      }
+      if (rig.guard && fade < 1) guards.push(rig, m, fade, hoofed)
     }
+    // 灰狼先讓開主角和同伴的身體再鎖腳。原本鎖好才整隻橫推，貼身時腳在地上一秒拖七十公分
+    if (wolves.length) solve(wolves, P, heroRoot)
+    for (let i = 0; i < guards.length; i += 4) {
+      const rig = guards[i], m = guards[i + 1], fade = guards[i + 2], hoofed = guards[i + 3]
+      // 鹿羊倒下時守門做到 1.2 秒，再用 0.3 秒放掉；遠處跟著其他層一起淡出，走出邊界不會一格換姿勢
+      rig.guard.show(dt, stamp, floor, (1 - fade) * (hoofed && m.cb.st === 'dead' ? 1 - ease((m.cb.t - 1.2) / 0.3) : 1))
+      active.push(rig.guard)
+    }
+    guards.length = 0
     if (bosses) {
       for (let i = 0; i < mobs.length; i++) {
         const m = mobs[i]
@@ -539,6 +546,7 @@ function wildlife(T) {
     restore,
     prepareShore(m, tide, clone) { return prepareShore(T, m, tide, clone) },
     contact(P, root) {
+      heroRoot = root
       solve(wolves, P, root)
     },
   }

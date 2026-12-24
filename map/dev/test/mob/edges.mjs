@@ -5,12 +5,12 @@ import { motionV2 } from '../../animation/motion_v2.mjs'
 import { marshMob, meter } from './boss_close/landing.mjs'
 
 export const NAME = { wolf: '灰狼', boar: '野豬', deer: '野鹿', ibex: '岩羊', lynx: '夜鉤猞', marsh: '沼背獸' }
-export async function scene(sp, { hz = 60, rich = true, ground = () => 0 } = {}, run) {
+export async function scene(sp, { hz = 60, rich = true, ground = () => 0, ...real } = {}, run) {
   const random = Math.random
   let seed = 44
   Math.random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   try {
-    const S = await stage({ ground }), motion = motionV2(T), show = motion.wildlife.show, sc = new T.Scene()
+    const S = await stage({ ground, ...real }), motion = motionV2(T), show = motion.wildlife.show, sc = new T.Scene()
     S.env.motion = motion
     motion.wildlife.show = (a, b, c, d, e, _, real) => show(a, b, c, d, e, { scene: () => sc, rich: () => rich, surface: () => 'grass' }, real)
     S.env.window.RC_SAFE = false

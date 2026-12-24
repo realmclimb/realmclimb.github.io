@@ -317,6 +317,8 @@ function collect(key, path, raw) {
           if (key === 'daynight' && n.id.name === 'parts')
             out.sky = n.init.elements.map((a) => ({ line: a.loc.start.line, arg: a.elements[0].value }))
         }
+        if (key === 'capy_motion' && n.type === 'FunctionDeclaration' && n.id?.name === 'dissolve')
+          out.functions.dissolve = code(n)
         if (key === 'weapon_trial' && n.type === 'FunctionDeclaration' && n.id?.name === 'hook')
           out.functions.hook = code(n)
         if (n.type === 'FunctionDeclaration' && ['hairShade', 'bodyShader'].includes(n.id?.name))
@@ -648,6 +650,13 @@ function check({ files: f, sites }) {
     test('草', grassMat, [page(6, { grassMat, bossPrint: {} })], instance)
     if (f.reeds) test('蘆葦', lambert(), [hook('reeds', 0, { uP: {}, fade: {} }), wx(2, { type: 'reed' })], instance)
     test('野獸', standard(), [page(7)])
+    if (f.capy_motion) {
+      const body = { material: standard() }
+      body.material.onBeforeCompile = page(7)
+      expr(f.capy_motion.functions.dissolve)(T, body)(0.5)
+      test('水豚溶解', body.material, [body.material.onBeforeCompile], skin)
+      test('水豚陰影', body.customDepthMaterial, [body.customDepthMaterial.onBeforeCompile], { ...skin, raw: true })
+    }
     test('樹皮', phong(), [page(8)], instance)
     test('燈罩', phong(), [page(9)])
     test('燈塔', phong(), [page(10)], instance)

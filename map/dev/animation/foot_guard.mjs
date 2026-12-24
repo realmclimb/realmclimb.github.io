@@ -247,7 +247,7 @@ export function footGuard(T, m, skin) {
     land = ground
     m.g.updateMatrixWorld(true)
     applied = true
-    const g = m.g.position, v = fresh ? 0 : Math.hypot(g.x - at.x, g.z - at.z) / dt
+    const g = m.g.position, v = fresh ? 0 : Math.hypot(g.x - at.x, g.z - at.z) / Math.max(dt, 0.004)
     pace = fresh ? v : pace + (v - pace) * Math.min(1, 0.25 * s)
     at.copy(g)
     let n = 0
@@ -273,7 +273,19 @@ export function footGuard(T, m, skin) {
     }
     // 原動作要提起來、可是還沒有別隻接手的那隻，先繼續撐
     if (pace < 3.5 && !own && !quiet) for (const f of legs) if (f.on && !f.step && !f.down && f.low > NEAR && f.low < 0.1 && n < 2) (f.down = true), n++
-    if (!dead && !own && !quiet && !fresh) plan(s, n)
+    // 直線衝刺每秒七到十八公尺，蹄不可能釘在原地：硬釘會把四條腿往後拉、整條翻起來。照原片跑，快擦到地的抬高兩三公分就好
+    const dash = !hoof && !fresh && m.cb.st === 'strike' && m.cb.moves[m.cb.mv]?.shape === 'line' && Math.max(v, pace) > 4
+    if (dash)
+      for (const f of legs) {
+        f.on = f.down = false
+        f.step = null
+        const k = Math.exp(-dt * 30)
+        f.x *= k
+        f.z *= k
+        f.up = Math.min(f.up + 0.014 * s, Math.max(f.up - 0.02 * s, CLEAR + 0.008 - f.low, 0))
+        f.sx = f.sz = 0
+      }
+    if (!dead && !own && !quiet && !fresh && !dash) plan(s, n)
     if (giving && !fresh)
       for (const f of legs) {
         f.on = false
@@ -289,7 +301,11 @@ export function footGuard(T, m, skin) {
       f.px = f.end.matrixWorld.elements[12]
       f.pz = f.end.matrixWorld.elements[14]
       if (giving && !fresh && f.up + Math.abs(f.x) + Math.abs(f.z) > 3e-4) raise(f, f.up, f.x, f.z, true)
-      if (!dead && !fresh) {
+      if (dash) {
+        raise(f, f.up, f.x, f.z)
+        limit(f, TURN * s, true)
+        if (read(f, ground, fresh) < -0.004) (raise(f, 0.003 - f.low), limit(f, TURN * s, true))
+      } else if (!dead && !fresh) {
         // 鹿羊出手接過去時，踩著的蹄先留在原地，離地後才把搬開的那一點還回去
         if (own && m.cb.st !== 'strike' && f.on && f.was < 0.012 && Math.hypot(f.mx, f.mz) < 0.3) (f.x = -f.mx), (f.z = -f.mz)
         if (own) (f.low > 0.03 && f.was > 0.014 && fade(f, 7 * back), (f.up -= Math.max(-0.04 * back, Math.min(0.04 * back, f.up))), (f.up = Math.max(f.up, Math.min(0.08, -f.low))))

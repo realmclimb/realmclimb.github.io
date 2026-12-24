@@ -68,9 +68,10 @@ export function wolfContact(T, m, skin, model, head, jaw, chest) {
     inv = new T.Quaternion(),
     g = m.g
   const points = new Float32Array(3 * end.length)
-  let floor
+  let floor, doneX = 0, doneZ = 0, doneY = 0
   function measure(dt, ground) {
     const decay = Math.exp(-dt * 10)
+    doneX = doneZ = doneY = 0
     a.x *= decay
     a.z *= decay
     floor = ground
@@ -105,13 +106,20 @@ export function wolfContact(T, m, skin, model, head, jaw, chest) {
   }
   function apply() {
     // 接觸位移後再查地形，只補穿地，不消除原動畫的騰空。
+    // 活著的由守門層逐腳收，這裡再墊會讓整隻一頓一頓；倒地時守門層已放手，才由這裡墊
     let lift = 0
-    for (let i = 0; i < points.length; i += 3) {
+    if (m.cb.st === 'dead') for (let i = 0; i < points.length; i += 3) {
       if (points[i + 1] > m.y + 0.65) continue
       lift = Math.max(lift, floor(points[i] + a.x, points[i + 2] + a.z) - points[i + 1] + 0.005)
     }
+    // 一格會叫兩次：鎖腳之前先推開，主角姿勢定案後再補差額
+    lift = Math.max(doneY, Math.min(lift, 0.58))
+    offset.set(a.x - doneX, lift - doneY, a.z - doneZ)
+    doneX = a.x
+    doneZ = a.z
+    doneY = lift
+    if (offset.lengthSq() < 1e-12) return
     offset
-      .set(a.x, Math.min(lift, 0.58), a.z)
       .applyQuaternion(inv.copy(g.quaternion).invert())
       .divide(g.scale)
     model.position.add(offset)

@@ -36,7 +36,7 @@ export function compile(html) {
     cut('const SS=(a,b,x)', '\nfunction polyEdgeD('), cut('const RIV=[', '\nconst STELE='),
     cut('function edgeFbm(', '\nfunction H('), cut('const tf=s=>', '// ===================== 網格'),
     cut('const R=2.5,NX=481', '// ===================== 程式貼圖'), cut('const WALK=[];const PLAZA', '// ===================== 物件'),
-    'const WALKERS=[],rockGrid=new Map(),CVG=new Map(),CVS=16,TCN=50,TCS=32,MOBS=[];', cut('function treeHit(', '\nfunction placeTrees('),
+    'const WALKERS=[],rockGrid=new Map(),CVG=new Map(),CVS=16,TCN=50,TCS=32,MOBS=[],capyHerds=new Map();', cut('function treeHit(', '\nfunction placeTrees('),
     cut('const AI={cd', '\n'), cut('const WHIFF=', '// ---------- 小工具'), cut('const ang=a=>', '\n'),
     cut('MOBCB.marsh=Object', '// 0.17 新數值：沼背獸'),
     cut('let PACK=null,PACK_T', 'function mobHits('), cut('const SEGP=', 'function cbUpdate('), cut('function roamTarget(', 'function fade('),

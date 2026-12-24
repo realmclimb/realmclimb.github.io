@@ -302,11 +302,12 @@ export function bossMotion(T, m, skin) {
     backSpeed = 0,
     strafe = 0,
     across = false,
+    stroll = false,
     angular = 0
   function shortSteps(dt, moving, reset, yaw, reverse, speed, side) {
     if (reset || !moving || dt <= 0) {
       offset = stridePhase = load = backSpeed = angular = strafe = 0
-      across = false
+      across = stroll = false
       return
     }
     // 只攤開畫面瞬轉，世界朝向與判傷仍由戰鬥控制。
@@ -319,7 +320,9 @@ export function bossMotion(T, m, skin) {
     // 邊往前走邊轉彎用走路的腿就好。換成原地碎步會跟不上往前走的路，掌插進地裡、把身體頂高，換回來時一格掉十公分
     const turn = across ? arc / dt : speed < 1.9 ? (arc / dt) * (1 - sat((-reverse - 0.4) / 0.6)) : 0
     // 收招後面向主角橫著繞（戰鬥的 pacing）：側向、前後、轉身一起算進落腳，踩著的腳在地上才不動
-    across = !!m.cb.pacing
+    // 慢步往前（閒晃、逼近）也用同一套：原片的前掌落地前會貼著地皮跟身體滑二、三十公分才踩住
+    stroll = -reverse > 0.25 && speed < (stroll ? 2 : 1.6)
+    across = !!m.cb.pacing || stroll
     const retreatSpeed = across ? reverse : Math.max(0, reverse),
       sideSpeed = across ? side : 0
     const pace = Math.max(Math.abs(turn) * 0.85, Math.hypot(retreatSpeed, sideSpeed))
@@ -353,7 +356,7 @@ export function bossMotion(T, m, skin) {
       tip.setFromMatrixPosition(f.end.matrixWorld)
       // 橫著跨的那對一離地就先抬，不貼著地皮帶過去
       const lift = across ? Math.sin(Math.PI * u) ** 1.2 * 0.085 : Math.sin(Math.PI * u) ** 2 * 0.095
-      const height = tip.y + (g.position.y + (i < 2 ? 0.187 : 0.241) - tip.y) * sat(Math.max(backSpeed, Math.abs(strafe) * 1.5)) + lift
+      const height = tip.y + (g.position.y + (i < 2 ? 0.187 : 0.241) - tip.y) * sat(Math.max(across ? Math.abs(backSpeed) : backSpeed, Math.abs(strafe) * 1.5)) + lift
       plant(
         f,
         pivot,
@@ -519,7 +522,7 @@ export function bossMotion(T, m, skin) {
     if (!cat && !reset && load && (across || Math.abs(strafe) > 0.05)) level(floor, 1, dt)
     if (!cat && (load || bankWalk) && !reset) {
       // 換回走路的腿時慢慢放開，不在最後一格整條腿跳過去
-      const limit = dt * (bankWalk ? 2.1 : (Math.abs(strafe) > 0.05 ? 13 : backSpeed > 0.2 ? 8 : 8.4 + 10 * sat((Math.abs(angular) - 2) / 3)) + 28 * (1 - load) ** 2)
+      const limit = dt * (bankWalk ? 2.1 : (across || Math.abs(strafe) > 0.05 ? 13 : backSpeed > 0.2 ? 8 : 8.4 + 10 * sat((Math.abs(angular) - 2) / 3)) + 28 * (1 - load) ** 2)
       for (const j of joints)
         if (j.leg) {
           const turn = j.shown.angleTo(j.b.quaternion)

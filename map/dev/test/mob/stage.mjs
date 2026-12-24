@@ -57,7 +57,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     falls = []
   const none = () => {}
   const env = {
-    THREE: T, window: { RC_SAFE: false }, P, CB, MOBS, R: 8,
+    THREE: T, window: { RC_SAFE: false }, P, CB, MOBS, capyHerds: new Map(), R: 8,
     location: { search: '' }, console, motion: motion ? V2.motionV2(T) : null,
     COLS: new Map(), CVG: new Map(), CVS: 16, CELL: 8, gridH: (X, Y) => ground(X - 600, 550 - Y), walkTop: (X, Y) => ground(X - 600, 550 - Y),
     soleGround: ground, slopeAt: () => 0, waterAt: () => -99,
@@ -84,7 +84,7 @@ export async function stage({ ground = () => 0, motion = true, fight: real = fal
     cut(page, 'let mobFloor;', 'async function wolfModInit('),
     cut(page, 'function wolfRigMake(', '// 主線 01～04 目標'),
     cut(page, 'function restLook(', '// ===================== Meshy 模型'),
-    line(fight, 'const AI={'), cut(fight, 'const WHIFF=', '// ---------- 小工具'), line(fight, 'const ang='),
+    line(fight, 'const AI={'), cut(fight, 'const WHIFF=', '// ---------- 小工具'), line(fight, 'const ang='), line(fight, 'function shortMove('),
     cut(fight, 'let PACK=null', '// 用挑選時的等待秒數'), line(fight, 'const _hp='),
     cut(fight, 'function packReady(', '// 直線追擊與出招共用'),
     cut(fight, '// 共用 chase 網路狀態', 'function mobHits('),

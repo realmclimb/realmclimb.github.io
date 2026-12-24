@@ -271,7 +271,8 @@ export function animal(T, m, skin) {
       j.q.copy(j.b.quaternion)
       j.p.copy(j.b.position)
     }
-    if (gait && calm && !fresh && speed > 0.05) gait(speed, dist, dt)
+    if (gait && calm && !fresh && (speed > 0.05 || gait.on())) gait(speed > 0.05 ? speed : 0, dist, dt)
+    else gait?.stand(fresh ? 1 : dt)
     const blend = (1 - ease(age / (boar ? 0.18 : 0.145))) * weight
     for (let i = 0; i < bones.length; i++) {
       const j = bones[i],
@@ -469,7 +470,7 @@ export function animal(T, m, skin) {
         offset.y += Math.max(keep - most, Math.min(keep + most, move)) - move
       }
       offset.multiplyScalar(weight)
-      hipRate = fresh ? 0 : (hipAt.y + offset.y - lastHip.y) / dt
+      hipRate = fresh ? 0 : clamp((hipAt.y + offset.y - lastHip.y) / Math.max(dt, 0.004), 3) // 極短的一格除出上百公尺的速度，整隻會飛上天
       lastHip.copy(hipAt).add(offset)
       model.position.add(offset.applyQuaternion(inv.copy(g.quaternion).invert()).divide(g.scale))
     }
