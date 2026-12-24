@@ -9392,42 +9392,65 @@ function trimNear(){
  }
 }
 function nearOrder(a,b){return a.rank-b.rank}
-// 近看原圖只掛在 A16n。分級實例複製 onBeforeCompile，所有批次共用同一組 uniform。
-// 保持壓縮圖綁定，切換只改取樣權重，不在走動中換材質或重新編譯。
+// 鐘樓、瓦登會與民居的 hqx 近模另有自己的 UV 與原圖，不可混用。
+// 同一棟的多組材質一起取得、一幀預熱一張。市集共用的材質用實例原點區分各攤。
 const originalHouses=new Set();
+const originalNames=/^A(?:07|10|1[3-7]|23|24[abc])n$/;
 function originalHouse(mat,slot,name){
- if(!mat.map?.isCompressedTexture||!mat.normalMap?.isCompressedTexture||!window.createImageBitmap)return;
- const gain={value:0},paint={value:null},cut={value:null};
- const entry={slot,name,mat,gain,paint,cut,job:null,retry:0,box:null};
+ const materials=Array.isArray(mat)?mat:[mat],slots=Array.isArray(slot)?slot:[slot];
+ if(!materials.length||!materials.every(m=>m.map?.isCompressedTexture&&m.normalMap?.isCompressedTexture)||!window.createImageBitmap)return;
+ const gain={value:0},parts=materials.map(m=>({mat:m,paint:{value:null},cut:{value:null}}));
+ const locations=slots.map(s=>({slot:s,box:null,level:0}));
+ const gates=slots.length>1?[0,1].map(()=>({value:new THREE.Vector3(0,0,0)})):null;
+ const entry={locations,name,parts,gain,gates,job:null,retry:0};
  originalHouses.add(entry);
- mat.addEventListener('dispose',()=>{releaseOriginal(entry);originalHouses.delete(entry)});
- mat.onBeforeCompile=sh=>{
-  Object.assign(sh.uniforms,{houseGain:gain,housePaint:paint,houseCut:cut});
-  sh.fragmentShader='uniform float houseGain; uniform sampler2D housePaint,houseCut;\n'+sh.fragmentShader
-   .replace('#include <map_fragment>',`
-    vec4 houseBase=diffuseColor;
-    #include <map_fragment>
-    float inkWeight=houseGain*(1.-smoothstep(2.,7.5,length(vViewPosition)));
-    if(houseGain>0.){
-     vec4 fullPaint=mapTexelToLinear(texture2D(housePaint,vUv));
-     diffuseColor=mix(diffuseColor,houseBase*fullPaint,inkWeight);
-    }
-   `).replace('#include <normal_fragment_maps>',`
-    vec3 houseN=normal;
-    #include <normal_fragment_maps>
-    if(houseGain>0.){
-     vec3 grain=texture2D(houseCut,vUv).xyz*2.-1.;
-     grain.xy*=normalScale;
-     vec3 fullN=perturbNormal2Arb(-vViewPosition,houseN,grain,faceDirection);
-     if(inkWeight>0.)normal=normalize(mix(normal,fullN,inkWeight));
-    }
-   `)
+ for(const {mat,paint,cut} of parts){
+  mat.addEventListener('dispose',()=>{releaseOriginal(entry);originalHouses.delete(entry)});
+  mat.onBeforeCompile=sh=>{
+   Object.assign(sh.uniforms,{houseGain:gain,housePaint:paint,houseCut:cut});
+   if(gates){
+    Object.assign(sh.uniforms,{houseA:gates[0],houseB:gates[1]});
+    sh.vertexShader='uniform vec3 houseA,houseB;varying float stallGain;\n'+sh.vertexShader.replace('#include <begin_vertex>',`
+     #include <begin_vertex>
+     vec2 anchor=modelMatrix[3].xz;
+     #ifdef USE_INSTANCING
+      anchor=(modelMatrix*instanceMatrix[3]).xz;
+     #endif
+     stallGain=max(distance(anchor,houseA.xy)<.05?houseA.z:0.,distance(anchor,houseB.xy)<.05?houseB.z:0.);
+    `);
+    sh.fragmentShader='varying float stallGain;\n'+sh.fragmentShader
+   }
+   sh.fragmentShader='uniform float houseGain; uniform sampler2D housePaint,houseCut;\n'+sh.fragmentShader
+    .replace('#include <map_fragment>',`
+     vec4 houseBase=diffuseColor;
+     #include <map_fragment>
+     float inkWeight=${gates?"stallGain":"houseGain"}*(1.-smoothstep(2.,7.5,length(vViewPosition)));
+     if(houseGain>0.){
+      vec4 fullPaint=mapTexelToLinear(texture2D(housePaint,vUv));
+      diffuseColor=mix(diffuseColor,houseBase*fullPaint,inkWeight);
+     }
+    `).replace('#include <normal_fragment_maps>',`
+     vec3 houseN=normal;
+     #include <normal_fragment_maps>
+     if(houseGain>0.){
+      vec3 grain=texture2D(houseCut,vUv).xyz*2.-1.;
+      grain.xy*=normalScale;
+      vec3 fullN=perturbNormal2Arb(-vViewPosition,houseN,grain,faceDirection);
+      if(inkWeight>0.)normal=normalize(mix(normal,fullN,inkWeight));
+     }
+    `)
+  }
+  // 分開貼圖程式快取，避免同款分級實例誤用另一種頂點輸入。
+  if(gates){const apply=mat.onBeforeCompile;mat.onBeforeCompile=function stallOriginal(sh){apply(sh)}}
  }
 }
 function releaseOriginal(e){
  const job=e.job;
  if(!job)return;
- e.job=null;e.gain.value=0;e.paint.value=e.cut.value=null;
+ e.job=null;e.gain.value=0;
+ for(const p of e.parts)p.paint.value=p.cut.value=null;
+ for(const l of e.locations){l.level=0;l.active=false}
+ if(e.gates)for(const u of e.gates)u.value.z=0;
  job.controller.abort();
  for(const tex of job.textures)if(tex){tex.dispose();tex.image.close()}
 }
@@ -9435,8 +9458,8 @@ async function fetchOriginal(e){
  const job=e.job={controller:new AbortController(),textures:[],uploaded:0};
  const timer=setTimeout(()=>job.controller.abort(),30000);
  try{
-  await Promise.all([e.mat.map,e.mat.normalMap].map(async(src,i)=>{
-   const r=await asset('m/'+e.name+'_'+i+'.jpg',{signal:job.controller.signal,priority:'low'});
+  await Promise.all(e.parts.flatMap(p=>[p.mat.map,p.mat.normalMap]).map(async(src,i)=>{
+   const r=await asset('m/'+(src.name?.startsWith(e.name+'_')?src.name:e.name+'_'+i+'.jpg'),{signal:job.controller.signal,priority:'low'});
    if(!r.ok)throw Error('HTTP '+r.status);
    const blob=await r.blob();
    if(e.job!==job)return;
@@ -9454,26 +9477,44 @@ async function fetchOriginal(e){
 }
 function updateOriginalHouses(q,c,dt){
  const enabled=q==='ultra'||q==='extreme';
- let count=0,uploaded=false;
+ const candidates=[];
  for(const e of originalHouses){
-  if(!enabled||!e.slot.g.children.length){releaseOriginal(e);continue}
-  if(!e.box){
-   e.slot.g.updateWorldMatrix(true,true);
-   e.box=new THREE.Box3().setFromObject(e.slot.g)
+  if(!enabled){releaseOriginal(e);continue}
+  for(const l of e.locations){
+   const g=l.slot.g;
+   if(!g.children.length||performance.now()<e.retry)continue;
+   if(!l.box){
+    g.updateWorldMatrix(true,true);
+    l.box=new THREE.Box3().setFromObject(g);
+    if(e.gates)g.traverse(m=>{if(m.isMesh)l.origin=m.matrixWorld.elements})
+   }
+   l.distance=l.box.distanceToPoint(c);
+   if(l.distance<(l.active?14:11))candidates.push(l)
   }
-  e.distance=e.box.distanceToPoint(c);
-  if(e.distance>=14)releaseOriginal(e);
-  if(e.job)count++
  }
  if(!enabled)return;
- for(const e of originalHouses){
-  if(!e.job&&e.slot.g.children.length&&e.distance<11&&count<2&&performance.now()>=e.retry){
-   fetchOriginal(e);count++
+ // 保留 0.75 公尺遲滯，第三棟靠近時先淡出舊棟，再讓出名額。
+ const rank=l=>l.distance-(l.active ? .75 : 0);
+ candidates.sort((a,b)=>rank(a)-rank(b));
+ const wanted=candidates.slice(0,2),step=Math.min(dt,.05)/.45;
+ let count=0,uploaded=false;
+ for(const e of originalHouses)for(const l of e.locations){
+  if(!candidates.includes(l)){l.active=false;l.level=0}
+  else if(l.active&&!wanted.includes(l)){
+   l.level=Math.max(0,l.level-step);
+   if(l.level===0)l.active=false
   }
+  if(l.active)count++
+ }
+ for(const l of wanted)if(!l.active&&count<2){l.active=true;count++}
+ for(const e of originalHouses)if(!e.locations.some(l=>l.active))releaseOriginal(e);
+ for(const e of originalHouses){
+  if(!e.locations.some(l=>l.active))continue;
+  if(!e.job)fetchOriginal(e);
   const j=e.job;
   if(!j?.ready)continue;
   // 一幀最多預熱一張，最後一張上傳完也不在同幀開始混合。
-  if(j.uploaded<2){
+  if(j.uploaded<j.textures.length){
    if(!uploaded){
     uploaded=true;
     try{renderer.initTexture(j.textures[j.uploaded++])}
@@ -9481,15 +9522,26 @@ function updateOriginalHouses(q,c,dt){
    }
    continue
   }
-  e.paint.value=j.textures[0];e.cut.value=j.textures[1];
-  e.gain.value=Math.min(1,e.gain.value+Math.min(dt,.05)/.45)
+  e.parts.forEach((p,i)=>{p.paint.value=j.textures[2*i];p.cut.value=j.textures[2*i+1]});
+  e.gain.value=0;
+  let n=0;
+  for(const l of e.locations)if(l.active){
+   if(wanted.includes(l))l.level=Math.min(1,l.level+step);
+   e.gain.value=Math.max(e.gain.value,l.level);
+   if(e.gates)e.gates[n++].value.set(l.origin[12],l.origin[14],l.level)
+  }
+  if(e.gates)while(n<2)e.gates[n++].value.z=0
  }
 }
 function requestNear(z,spawn){
  if(spawn)requireEntry(z.n)
  z.st=1;lazyBusy++;
  const task=mdl(z.n).then(t=>{
-  if(z.n==='A16n')t.traverse(o=>{if(o.isMesh)originalHouse(o.material,z.slots[0],z.n)});
+  if(originalNames.test(z.n)){
+   const mats=new Set();
+   t.traverse(o=>{if(o.isMesh)mats.add(o.material)});
+   originalHouse([...mats],z.slots,z.n)
+  }
   z.warm=[];z.bytes=nearBytes(t,z.warm);z.tpl=t;
   for(const sl of z.slots){sl.g.clear();sl.g.add(sl.mk(t))}
   z.st=2;z.fails=0;z.retry=0

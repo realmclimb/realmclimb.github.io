@@ -511,6 +511,8 @@ function check({ files: f, sites }) {
   // 花叢回呼獨立抽出，保留舊版其餘回呼的次序。
   const flowerIndex = f.page.hooks.findIndex(src => src.includes('lavBand'))
   const flower = flowerIndex < 0 ? null : f.page.hooks.splice(flowerIndex, 1)[0]
+  const stallIndex = f.page.hooks.findIndex(src => src.includes('function stallOriginal('))
+  const stall = stallIndex < 0 ? null : f.page.hooks.splice(stallIndex, 1)[0]
   const page = (i, env) => hook('page', i, env)
   const wx = (i, env) => expr(f.weather_fx.binds[i], { ...weather, u: {}, ...env })
   const texture = new T.Texture()
@@ -667,7 +669,12 @@ function check({ files: f, sites }) {
     const detail = f.page.hooks[11].includes('houseGain')
     if (detail) {
       const gain = { value: 1 }, paint = texture, cut = texture
-      test('藥草屋', standard(), [page(11, { gain, paint, cut })], instance)
+      test('藥草屋', standard(), [page(11, { gain, paint, cut, gates: null })], instance)
+      if (stall) {
+        const apply = page(11, { gain, paint, cut, gates: [{}, {}] })
+        for (const instanced of [false, true])
+          test(instanced ? '市集批次' : '市集單攤', standard(), [expr(stall, { apply })], { instance: instanced })
+      }
       test('塔身', standard(), [page(14, { ink: texture, relief: texture, paint, cut })])
       for (const vertical of [true, false])
         test(vertical ? '東西石基' : '南北石基', standard(), [page(15, { atlas: texture, gain, vertical })])
