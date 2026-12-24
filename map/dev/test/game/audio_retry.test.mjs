@@ -1,3 +1,4 @@
+import { spot } from '../../game/act2.mjs'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { createAudio } from '../../game/audio.mjs'
@@ -12,6 +13,9 @@ async function setup(t, { file, fault, zone = '艾柏城', night = false, size =
     Object.defineProperty(globalThis, key, { configurable: true, value })
     t.after(() => before ? Object.defineProperty(globalThis, key, before) : Reflect.deleteProperty(globalThis, key))
   }
+  const doc = new EventTarget()
+  stub('document',doc)
+  state.visible = visible => { doc.hidden = !visible; doc.dispatchEvent(new Event('visibilitychange')) }
   stub('performance', { now: () => state.now })
   stub('setInterval', fn => { tick = fn })
   stub('fetch', async url => {
@@ -38,13 +42,13 @@ async function setup(t, { file, fault, zone = '艾柏城', night = false, size =
     createBufferSource: () => ({
       ...node(),
       connect(g) { this.output = g; return g },
-      start() { sources.push(this) },
+      start(at,offset) { this.at=at; this.offset=offset; sources.push(this) },
       stop(at = ctx.currentTime) { this.stopped = true; this.until = at },
     }),
   }
   const audio = createAudio({
     ctx: () => ctx, musicOn: () => state.on, sfxOn: () => false, combat: () => state.combat, elite: () => state.boss, bossTrack: () => state.track,
-    zone: () => state.zone, night: () => state.night,
+    spot: () => state.spot, calm: () => state.dead, zone: () => state.zone, night: () => state.night,
   })
   const flush = () => new Promise(resolve => setImmediate(resolve))
   const advance = async ms => {
@@ -284,4 +288,94 @@ test('M07 跨界反覆走動不下載未確定的區域曲', async t=>{
   const requests=state.requests.slice(start)
   assert.ok(!requests.some(url=>url.includes('highland')))
   assert.equal(requests.length,0)
+})
+
+test('全部區域雙向切換，清掉原曲解碼快取仍從淡出結束秒數接續', async t => {
+  const zones = { 艾柏城:'town', 梅朵原:'meadow', 薩洛坡:'salo', 迷斯林:'mislin', '葛雷高地・惠斯崖':'highland', '瑞德灣・霍姆洲':'reed', 克雷渡:'east' }
+  const {state,audio,sources,advance}=await setup(t,{})
+  const offsets=new Map()
+  await advance(3000)
+  for(const first of Object.keys(zones)) for(const second of Object.keys(zones)) {
+    for(const name of [first,second]){
+      const id=zones[name],old=sources.at(-1),from=audio.music.cur
+      if(from===id)continue
+      state.zone=name
+      await advance(4000)
+      const src=sources.at(-1)
+      assert.equal(audio.music.cur,id)
+      assert.ok(Math.abs(src.offset-(offsets.get(id)??0))<.001,id)
+      assert.ok(Math.abs(old.output.gain.until-src.at-2.4)<.001)
+      assert.ok(Math.abs(src.output.gain.until-src.at-2.4)<.001)
+      offsets.set(from,(old.offset+src.at+2.4-old.at)%100)
+    }
+  }
+})
+
+test('分頁、靜音皆暫停進度，戰鬥及結尾曲也保留位置',async t=>{
+  const {state,audio,sources,advance}=await setup(t,{zone:'克雷渡'})
+  for (const id of ['east','battle','act2_ending']){
+    state.combat=id==='battle'
+    if(id==='act2_ending')audio.story(id)
+    await advance(5200)
+    for (const pause of [v=>state.visible(!v),v=>{state.on=!v;audio.syncMusic()}]){
+      assert.equal(audio.music.cur,id)
+      const old=sources.at(-1),expected=old.offset+state.now/1000-old.at
+      pause(true)
+      await advance(13000)
+      assert.equal(audio.music.cur,null)
+      pause(false)
+      await advance(400)
+      assert.equal(audio.music.cur,id)
+      assert.ok(Math.abs(sources.at(-1).offset-expected)<.001)
+    }
+  }
+})
+
+test('任務 06、08、09 兩選項，沼背獸、死亡、重生與夜鉤猞；回霧不得下載',async t=>{
+  const {state,audio,advance,sources}=await setup(t,{zone:'克雷渡'})
+  for(const v of [{quest:'06',step:2},{quest:'08',step:1}]){
+    state.spot=spot(v,...(v.quest==='06'?[628,594]:[700,465]))
+    await advance(4000)
+    assert.equal(audio.music.cur,'sneak')
+  }
+  state.spot=null
+  await advance(4100)
+  const count=sources.length
+  for(const a2Priority of ['bort','lamp'])for(const step of [3,4,5]){
+    state.spot=spot({quest:'09',step,flags:{a2Priority}},696,652)
+    await advance(5000)
+    assert.equal(sources.length,count)
+  }
+  state.track='storm_boss';state.boss=true
+  await advance(3000)
+  assert.equal(audio.music.cur,'storm_boss')
+  state.dead=true;state.boss=false
+  await advance(100)
+  assert.equal(audio.music.cur,'east')
+  state.dead=false;state.zone='梅朵原'
+  await advance(4200)
+  assert.equal(audio.music.cur,'meadow')
+  state.boss=true;state.track=null
+  await advance(3100)
+  assert.equal(audio.music.cur,'elite')
+  state.track='mist_boss';audio.story('mist_boss')
+  await advance(3500)
+  assert.equal(audio.music.cur,'elite')
+  assert.doesNotMatch(state.requests.join(' '),/mist_boss/)
+})
+
+test('兩幕尾曲各一次，在自然結束前交叉淡回區域',async t=>{
+  const {audio,sources,advance}=await setup(t,{zone:'梅朵原'})
+  for(const name of ['ending','act2_ending']){
+    audio.story(name)
+    await advance(100)
+    assert.equal(audio.music.cur,name)
+    const end=sources.at(-1)
+    await advance(98000)
+    assert.equal(audio.music.cur,'meadow')
+    assert.ok(Math.abs(sources.at(-1).at-end.at-97.5)<.11)
+    end.onended()
+    await advance(3000)
+    assert.equal(audio.music.cur,'meadow')
+  }
 })
