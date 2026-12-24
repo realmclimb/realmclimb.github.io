@@ -10089,7 +10089,22 @@ function quayInstance(L,count,shadow,key){
  const im=new THREE.InstancedMesh(L.g,L.mat,count);
  im.count=0;im.frustumCulled=false;im.castShadow=shadow;im.receiveShadow=true;im.userData.loc=L.loc;
  im.userData.quayMirror=true;
- if(key==='QW1'){
+ // 塔芯裡看出去只會看見石縫反折的碎面。逐實例檢查主鏡頭，
+ // 不改外側、其他塔基、深度陰影或碰撞。QW2 三級的原點都在塔頂中心。
+ if(key==='QW2'){
+  const mat=im.material,before=mat.onBeforeCompile,id=mat.customProgramCacheKey?.();
+  mat.onBeforeCompile=function(shader,r){
+   before?.call(this,shader,r);
+   shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+    #include <project_vertex>
+    vec3 insideQuay=cameraPosition-(modelMatrix*instanceMatrix[3]).xyz;
+    if(insideQuay.y<0.0 && insideQuay.y> -9.25 && dot(insideQuay.xz,insideQuay.xz)<4.25*4.25)
+      gl_Position=vec4(2.,2.,2.,1.);
+   `)
+  };
+  mat.customProgramCacheKey=()=>id+'|quay-inside';
+  mat.needsUpdate=true
+ }else if(key==='QW1'){
   const holes=new THREE.InstancedBufferAttribute(new Float32Array(4*count),4);
   L.g.setAttribute('quayHole',holes);im.userData.holes=holes;
   quayCut(im.material);
