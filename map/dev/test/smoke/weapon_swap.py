@@ -118,6 +118,18 @@ with sync_playwright() as pw:
     p.keyboard.press('Escape'); p.wait_for_timeout(200)
     ev("()=>{go(80);if(st().hand!=='gs'){tap('KeyX');go(40)}}")
     before = ev('localStorage.rc_equip_t1'); enter(); s = st(); check('重開：還是副武器那把、快捷列也對', json.loads(before) == dict(v=1, slot=['sw', 'gs'], on=1) and s['hand'] == 'gs' and s['bar'][1] != '空', [before, s])
+    # 給拍攝用的函式（weapon_shoot.mjs）：每一個都真的跑一次；順便驗等待提示只有圖示閃、沒有文字
+    p.goto(url + 'privacy.html'); refuse = ev("async()=>{try{await(await import('/map/dev/test/smoke/weapon_shoot.mjs')).seed();return false}catch{return localStorage.rc_cid}}"); check('拍攝存檔：已有別的角色就拒絕，不蓋掉', refuse == 't1', refuse)
+    ev("async()=>{localStorage.clear();await(await import('/map/dev/test/smoke/weapon_shoot.mjs')).seed()}"); enter()
+    ev("async()=>{window.S=await import('/map/dev/test/smoke/weapon_shoot.mjs');setInterval(()=>__dbg.frame(1,1/60),16)}")
+    r = ev('''async()=>{await S.ready('sw','tw');const el=document.querySelector('#wpSwap'),w=el.querySelector('s.w'),a=[];let go=true;const t0=performance.now();
+      const watch=(async()=>{while(go){a.push([Math.round(performance.now()-t0),el.classList.contains('wait'),+getComputedStyle(el.querySelector('s.w')).opacity,/備妥|載入中|就換/.test(document.body.innerText)]);await new Promise(r=>setTimeout(r,25))}})();
+      const h=await S.blink(1.5);go=false;await watch;return{h,a,after:el.classList.contains('wait'),bg:getComputedStyle(w).backgroundColor}}''')
+    on = [q for q in r['a'] if q[1]]; flips = sum(x[2] != y[2] for x, y in zip(on, on[1:])); long = (on[-1][0] - on[0][0]) / 1000 if on else 0
+    print('閃', len(on), '次取樣', flips, '次明暗切換', long, '秒')
+    check('等待時只有圖示閃：先亮、每秒約兩輪半、不超過三輪、沒有任何文字、備妥自己換過去就停', on and on[0][2] == 1 and 3 <= flips <= 6 * long + 1 and set(q[2] for q in on) == {0, 1} and not any(q[3] for q in r['a']) and r['h'] == 'tw' and not r['after'], r)
+    r = ev("async()=>{const o=[];for(const[a,b]of[['bo','st'],['st','bo'],['sw','bo'],['gs','st']]){await S.ready(a,b);o.push(await S.swap())}await S.stow();const p=__dbg.CB.blade.p;await S.draw();const q=__dbg.CB.blade.p;await S.shield();const c=__mpHost.weaponTrial.choice;await S.stow();await S.draw();const Q=[];for(const k of['mid','high','ultra','extreme','low']){S.quality(k);Q.push(__dbg.quality===k)}await S.ready('sw','tw',{hour:22});return{o,p,q,c,Q,h:Math.round(__gameTime.hour),n:__gameTime.night}}")
+    check('拍攝函式都能用：弓杖互換、收、拔、劍盾外觀、五檔、夜晚', r['o'] == ['st', 'bo', 'bo', 'st'] and r['p'] == 0 and r['q'] == 1 and r['c'] == 'sh' and all(r['Q']) and r['h'] == 22 and r['n'], r)
     check('沒有頁面錯誤', not errs, errs)
     b.close()
 http.shutdown()
