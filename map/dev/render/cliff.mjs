@@ -244,9 +244,11 @@ function wallMaterial(source,field,near,rock){
       transformed.z+=(ground-inset-instanceMatrix[3].z)/instanceMatrix[2].z;
       wallDist=distance(cameraPosition,instanceMatrix[3].xyz);
     `)
-    sh.vertexShader='attribute vec2 cwBed; varying vec4 cwRock;\n'+sh.vertexShader.replace('#include <project_vertex>',`
+    sh.vertexShader='attribute vec3 cwBed; varying vec4 cwRock;\n'+sh.vertexShader.replace('#include <project_vertex>',`
+      // 單級岩塊直接選擇遮罩端點，保留 280 至 340 m 的遠距淡出。
+      if(cwBed.z>.5 && wallDist<44.)wallDist=${near?'0.':'44.'};
       float anchorCW=1.-smoothstep(-.46,-.32,position.y);
-      transformed=mix(transformed,vec3(position.x,cwBed),anchorCW);
+      transformed=mix(transformed,vec3(position.x,cwBed.xy),anchorCW);
       cwRock=vec4((instanceMatrix*vec4(transformed,1.)).xyz,
         max(1.-smoothstep(-.32,-.19,position.y),1.-smoothstep(-.28,-.12,position.z)));
       #include <project_vertex>
@@ -316,7 +318,7 @@ function draw(T,scene,camera,slots,models,field,world){
     const flip=g.clone().scale(-1,1,1),idx=flip.index.array
     for(let j=0;j<idx.length;j+=3)[idx[j],idx[j+1]]=[idx[j+1],idx[j]]
     for(const geo of [g,flip]){
-      geo.setAttribute('cwBed',new T.InstancedBufferAttribute(new Float32Array(slots.length*2),2))
+      geo.setAttribute('cwBed',new T.InstancedBufferAttribute(new Float32Array(slots.length*3),3))
       const m=new T.InstancedMesh(geo,material,slots.length)
       // r128 首次 setColorAt 按當下 count 配置，不能等裁切完才建。
       m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(slots.length*3),3)
@@ -337,9 +339,15 @@ function draw(T,scene,camera,slots,models,field,world){
     for(const s of slots){
       const d=c.position.distanceTo(s.bounds.center)
       if(d>=340||!frustum.intersectsSphere(s.bounds)&&!(mv?.on&&mv.fr.intersectsSphere(s.bounds)))continue
-      for(let k=d>=44?2:0;k<=(d<=28?0:2);k+=2){
+      let first=d>=44?2:0,last=d<=28?0:2
+      if(s.single){
+        // 谷口多層交疊的斜面，近遠輪廓差會在互補遮罩留下網點。進退用不同門檻，避免來回跳級。
+        s.far=s.farOnly||d>=(s.far?35:40)
+        first=last=s.far?2:0
+      }
+      for(let k=first;k<=last;k+=2){
         const m=batches[k+Number(s.mirror)]
-        m.geometry.attributes.cwBed.setXY(m.count,s.foot[0],s.foot[1])
+        m.geometry.attributes.cwBed.setXYZ(m.count,s.foot[0],s.foot[1],s.single?1:0)
         m.setMatrixAt(m.count,s.matrix)
         m.setColorAt(m.count++,s.color)
       }
@@ -442,6 +450,41 @@ export function valleyPlan({gridH}) {
     for(const k of [1,.72,.5,.36,.25])if(put({side:0,row:9,x:p.x+nx*1.7*k,y:p.y+ny*1.7*k,z:p.z-over*.8*k,lean:Math.min(.6,Math.atan(1/p.steep)),
       yaw:Math.atan2(nx,-ny),w:(14.6+1.4*rand())*k,h:(15.4+1.6*rand())*k,depth:(4.2+1.2*rand())*k,turn:(rand()-.5)*.14,mirror:rand()<.5,tint:rand()-.5}))break
   }
+  // 西肩轉角的等高線斜穿直牆，第一層上方的長岩若仍朝正東，南端會懸在谷口。
+  for(const s of slots)if(s.side===-1&&s.row===1&&s.y>1000&&s.y<1005){
+    s.yaw=.83
+    s.turn=0
+  }
+  // 東側長岩的末端原本越過坡腳，露出底緣與背面。沿岩層縮短，再把尾端轉回坡內。
+  for(const s of slots)if(!s.side&&s.row===0&&Math.abs(s.x-860.59)<.1&&Math.abs(s.y-983.13)<.1){
+    s.w=14.6
+    s.y-=.45
+    s.yaw+=.09
+    s.z-=3.6
+  }
+  // 谷口的山徑與岩腳斜交。沿折線分段嵌進坡內，保留原有近遠模與鏡像批次。
+  const skirt=[
+    [845.2,990.8,11.2,.62,8.1,11,1.6],
+    [849,993.19,9.8,.64,7,7.2,.98],
+    [852.4,996.03,11.2,.64,8.4,10.5,1.35],
+    [856.8,1000.48,10.6,.84,8.7,9.1,3.1],
+    [860.8,1004.82,10.3,1.09,8.7,9,3.8],
+    [841.1,987.75,10.35,.65,7,8,1.7]
+  ]
+  for(const [i,[x,y,z,yaw,w,h,depth]] of skirt.entries()){
+    slots.push({side:0,row:10,x,y,z,yaw,w,h,depth,lean:.04,turn:0,mirror:i%2===0,tint:i*.16-.32})
+  }
+  // 主岩蓋住的舊補洞塊。排完再移除，保留其餘岩層的亂數、山徑讓位與補洞判定。
+  const buried=[[855.08,1001.88],[859.36,1007.67],
+    [853.28,1000.23],[854.61,1001.35],[856.55,1005.03],[857.89,1006.13]]
+  for(let i=slots.length-1;i>=0;i--){
+    const s=slots[i]
+    if(s.row!==9)continue
+    // 兩塊從側面仍看得到窄邊，保留遠模封口。
+    s.farOnly=(Math.abs(s.x-850.21)<.02&&Math.abs(s.y-997.51)<.02)||
+      (Math.abs(s.x-858.46)<.02&&Math.abs(s.y-1004.36)<.02)
+    if(buried.some(([x,y])=>Math.abs(s.x-x)<.02&&Math.abs(s.y-y)<.02))slots.splice(i,1)
+  }
   for(const s of slots)s.trail=marks.filter(([x,y,z])=>z<s.z&&Math.hypot(x-s.x,y-s.y)<s.w/2+16)
   return slots
 }
@@ -461,15 +504,89 @@ export function macro(x,y,z){
   const n=Math.sin(x*.093+z*.05+1.3)*.5+Math.sin(x*.041-z*.11+y*.03)*.35+Math.sin(x*.21+z*.17)*.15
   return (1+.17*n)*(.84+.16*Math.min(1,Math.max(0,(z-3)/16)))
 }
+// 谷底低處沿斜格半埋鑿面散石。前三組補山徑邊，後兩組收左右轉角。
+// 欄位為 RK 編號、地圖 X/Y、中心高、朝向、寬高深與仰角。尺寸為公尺。
+export function talusPlan(){
+  return [
+    [2, 849.312, 992.883, 9.145, -2.46, 1.514, 1.137, 1.274, 0.592],
+    [1, 849.241, 993.123, 9.202, 2.698, 1.279, 1.323, 1.636, 0.383],
+    [1, 849.187, 992.562, 8.736, 0.302, 2.166, 1.392, 1.144, 0.008],
+    [1, 852.067, 995.246, 9.239, 0.733, 1.282, 1.333, 0.836, 0.442],
+    [2, 851.81, 995.432, 9.727, 1.67, 1.259, 0.742, 1.166, -0.446],
+    [3, 852.474, 994.954, 8.873, -2.59, 1.612, 1.103, 1.019, 0.463],
+    [1, 854.589, 997.59, 9.22, 3.033, 1.489, 1.4, 1.256, -0.212],
+    [1, 858.963, 1000.715, 8.61, 0.481, 2.569, 2.051, 2.435, 0.606],
+    [1, 857.287, 999.11, 8.73, -1.445, 2.365, 1.469, 1.819, 0.444],
+    [2, 860.887, 1002.515, 9.0, 1.1, 2.192, 2.354, 1.671, 0.581],
+    [3, 858.799, 1000.552, 8.836, 2.413, 3.146, 2.128, 1.583, -0.512],
+    [3,862.52,988.23,9.84,.67,3.7,2.85,2.57,.46],
+    [1,861.13,989.26,9.67,-.9,2.64,2.42,3.15,.32],
+    [2,859.76,989.45,9.42,1.23,2.25,1.74,1.96,-.63],
+    [1,863.56,987.4,9.81,2.79,1.92,2.31,2.02,-.6]
+  ].map(([rk,x,y,z,a,w,h,depth,lean])=>({rk,x,y,z,a,w,h,depth,lean}))
+}
+
+// 與 rockModels 共用 RK 資源。近遠各三批，每塊同時只畫一級。
+async function talus(T,scene,camera,load,wall){
+  const slots=talusPlan()
+  for(const s of slots){
+    const center=new T.Vector3(s.x-600,s.z,550-s.y)
+    s.bounds=new T.Sphere(center,.5*Math.hypot(s.w,s.h,s.depth))
+    s.matrix=new T.Matrix4().compose(center,new T.Quaternion().setFromEuler(new T.Euler(-s.lean,s.a,0,'YXZ')),new T.Vector3(s.w,s.h,s.depth))
+  }
+  const groups=await Promise.all([1,2,3].map(async rk=>{
+    const pair=await Promise.all(['','f'].map(suffix=>load('RK'+rk+suffix)))
+    const src=pair[0].m
+    const mat=new T.MeshPhongMaterial({map:src.map,normalMap:src.normalMap,specular:0,shininess:0,color:0xc5a694})
+    const items=slots.filter(s=>s.rk===rk)
+    return pair.map(({g})=>{
+      g.computeBoundingBox()
+      const size=g.boundingBox.getSize(new T.Vector3())
+      g.center().scale(1/size.x,1/size.y,1/size.z)
+      const m=new T.InstancedMesh(g,mat,items.length)
+      m.frustumCulled=false
+      m.receiveShadow=true
+      m.visible=false
+      m.name='谷口散石 RK'+rk
+      return m
+    })
+  }))
+  const batches=groups.flat(),fr=new T.Frustum(),vp=new T.Matrix4()
+  for(const m of batches)scene.add(m)
+  scene.userData.pre.push((r,sc,c)=>{
+    if(c!==camera)return
+    fr.setFromProjectionMatrix(vp.multiplyMatrices(c.projectionMatrix,c.matrixWorldInverse))
+    for(const m of batches)m.count=0
+    const mv=scene.userData.mirrorView
+    for(const s of slots){
+      const d=c.position.distanceTo(s.bounds.center)
+      if(d>=180||!fr.intersectsSphere(s.bounds)&&!(mv?.on&&mv.fr.intersectsSphere(s.bounds)))continue
+      const m=groups[s.rk-1][d<62?0:1]
+      m.setMatrixAt(m.count++,s.matrix)
+    }
+    for(const m of batches){
+      m.visible=m.count>0
+      if(!m.visible)continue
+      m.instanceMatrix.needsUpdate=true
+      wall.stats.calls++
+      wall.stats.triangles+=m.count*m.geometry.index.count/3
+    }
+  })
+  return {slots,batches}
+}
+
 export async function buildValley(T,scene,camera,world,load){
   const models=await Promise.all(['CW1','CW1f'].map(load)),slots=valleyPlan(world),q=new T.Quaternion(),e=new T.Euler(0,0,0,'YXZ')
   for(const s of slots){
     const center=new T.Vector3(s.x-600,s.z,550-s.y)
     s.bounds=new T.Sphere(center,17)
+    s.single=s.farOnly||s.x>=824&&s.x<=864&&s.y>=972&&s.y<=1012
     // 正面 +Z 轉向谷內，再往後仰
     e.set(-s.lean,(s.yaw??-s.side*Math.PI/2)+s.turn,0)
     s.matrix=new T.Matrix4().compose(center,q.setFromEuler(e),new T.Vector3(s.w,s.h,s.depth))
     s.color=new T.Color(.60+s.tint*.07,.53+s.tint*.04,.49-s.tint*.03)
   }
-  return {slots,...draw(T,scene,camera,slots,models,null,world)}
+  const wall=draw(T,scene,camera,slots,models,null,world)
+  const rocks=await talus(T,scene,camera,load,wall).catch(e=>console.warn('谷口散石未載入',e.message))
+  return {slots,...wall,rocks}
 }

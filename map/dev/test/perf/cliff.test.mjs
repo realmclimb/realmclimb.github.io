@@ -86,3 +86,27 @@ test('CW1 最多四批，反向與遠距剔除，不增加碰撞',async()=>{
   tick(-100)
   assert.equal(view.stats.calls,0)
 })
+
+test('谷口斜面在換級區間只畫一級，前後移動有五公尺緩衝',async()=>{
+  const {buildValley}=await import('../../render/cliff.mjs')
+  const scene=new T.Scene(),cam=new T.PerspectiveCamera(60,1,.1,500)
+  scene.userData.pre=[]
+  const valley=await buildValley(T,scene,cam,{gridH:()=>9},()=>({g:new T.BoxGeometry(),m:new T.MeshPhongMaterial()}))
+  const target=valley.slots.find(s=>s.single)
+  assert.ok(target)
+  for(const [distance,far] of [[27,false],[38,false],[41,true],[36,true],[34,false]]){
+    cam.position.copy(target.bounds.center)
+    cam.position.z+=distance
+    cam.updateMatrixWorld()
+    for(const tick of scene.userData.pre)tick(null,scene,cam)
+    const levels=[]
+    for(const m of valley.batches)for(let i=0;i<m.count;i++){
+      const a=new T.Matrix4()
+      m.getMatrixAt(i,a)
+      if(Math.abs(a.elements[12]-target.matrix.elements[12])>.001)continue
+      assert.equal(m.geometry.attributes.cwBed.getZ(i),1)
+      levels.push(m.name)
+    }
+    assert.deepEqual(levels,[far?'CW1f':'CW1'])
+  }
+})
