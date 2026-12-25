@@ -45,8 +45,8 @@ def measure(A,fps):
 def sheet(A,path):
     f=read(A)
     cells=[picture(A,f(i),view=view,size=(402,320),dist=9.8 if view[1]>50 else 8.4,at=(0,1,.28),text=f'{A.sex}  {i:02d}')
-           for view in [(-24,10),(85,9),(155,12),(0,66)] for i in [0,32,60,63,66,71,80,87]]
-    ras.grid(cells,8).save(path,quality=93)
+           for view in [(-24,10),(85,9),(155,12),(0,66)] for i in [0,18,38,60,63,66,71,80,87]]
+    ras.grid(cells,9).save(path,quality=93)
 
 # 額外驗證。不把外部原架勢算進片段，但獨立回報它本身的接觸。
 def transition(A,hz,duration=1/30):
