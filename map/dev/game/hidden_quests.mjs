@@ -165,7 +165,7 @@ export function createHidden(data, { key = 'rc_hidden', storage, onEvent, now = 
     })
     dialog = null
     if (!ok) return false
-    for (const ev of st.events ?? []) emit('playEvent', { quest: id, id: ev })
+    for (const ev of st.events ?? []) emit('playEvent', { quest: id, id: ev, target: st.target })
     if (last) emit('completed', { quest: id, title: Q[id].title, reward: { ...Q[id].reward } })
     emit('change')
     return true

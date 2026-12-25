@@ -11,10 +11,10 @@
     "ferry_far": { "name": "對岸", "x": 712, "y": 458, "radius": 3 },
     "eighth_lamp": { "name": "鐘樓下的潮燈", "x": 565, "y": 250.6, "radius": 2.6 },
     "eighth_mark": { "name": "鐘樓下的刻痕", "x": 568.6, "y": 252.4, "radius": 2.4 },
-    "eighth_ladder": { "name": "垂下來的繩梯", "x": 561.4, "y": 252.6, "radius": 2.6 },
+    "eighth_ladder": { "name": "垂下來的繩梯", "x": 561.2, "y": 252.3, "radius": 2.6 },
     "eighth_eaves": { "name": "被燈光照亮的屋簷", "x": 609.6, "y": 206.2, "radius": 2.8 },
     "letter_box": { "name": "落信郵筒", "x": 570.2, "y": 230, "radius": 2.6 },
-    "crane1": { "name": "郵管站後門", "x": 600.6, "y": 228.6, "radius": 2.6 },
+    "crane1": { "name": "郵管站後門", "x": 596.8, "y": 228, "radius": 2.6 },
     "crane2": { "name": "伯恩溪石橋", "x": 540, "y": 156, "radius": 3 },
     "crane3": { "name": "梅朵原巡守哨", "x": 263.5, "y": 328.5, "radius": 3 }
   },

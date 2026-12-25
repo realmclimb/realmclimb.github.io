@@ -766,3 +766,48 @@ test('v7：訪客擲中 → 立刻提示「任務完成後要綁定 Google 才�
     }
   }
 })
+
+test('站在石台等退潮，不必重進圈，每次低潮只觸發一次', async () => {
+  mock.timers.enable({ apis: ['setInterval'] })
+  const E = setup({ demo: true })
+  E.ctx.where = () => [680, 458]
+  const m = await E.mount()
+  try {
+    const { H, forward, tide } = m.tools
+    tide('mid')
+    for (let i = 0; i < 3; i++) {
+      H.basket(() => true, () => true)
+      forward(9)
+    }
+    let calls = 0
+    const stone = H.stone
+    H.stone = () => { calls++; return stone() }
+    mock.timers.tick(500)
+    assert.equal(H.step('ferry'), undefined)
+    calls = 0
+    tide('low')
+    mock.timers.tick(1500)
+    await flush()
+    assert.equal(H.step('ferry'), 0)
+    assert.equal(calls, 1)
+  } finally { m.destroy(); mock.timers.reset() }
+})
+
+test('繩梯落在實測廣場，第一隻紙鶴從後門起飛，與玩家所在位置無關', async () => {
+  mock.timers.enable({ apis: ['setInterval'] })
+  const E = setup({ demo: true }), placed = []
+  E.ctx.ground = (x, y) => x === 562 && y === 253.5 ? 21.663 : x === 565 && y === 255 ? 24.122 : 6.254
+  E.ctx.E = (x, y, z) => { placed.push([x, y, z]); return { x, y, z } }
+  E.ctx.where = () => [598, 229]
+  const m = await E.mount()
+  try {
+    const { H } = m.tools
+    H.resumeHeld('eighth', 0)
+    m.tools.refresh()
+    assert.ok(placed.some(p => p[0] === 561.2 && p[1] === 252.3 && p[2] === 6.254))
+    H.resumeHeld('letter', 1)
+    H.interact('crane1')
+    H.confirm()
+    assert.ok(placed.some(p => p[0] === 596.8 && p[1] === 228))
+  } finally { m.destroy(); mock.timers.reset() }
+})

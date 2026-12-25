@@ -60,12 +60,13 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
   const now = () => Date.now() + server + (demo ? D.offset : 0)
   // 雨夜的「雨」：用跟伺服器同一個天氣排程公式算這一刻（不看本機時鐘）
   const raining = () => (demo && D.rain !== null ? D.rain : segmentAt(now()).seg.kind === 'rain')
+  const tide = () => (demo && D.tide) || ctx.tide()
   const H = createHidden(data, {
     // 示範模式用獨立的測試存檔（rcdemo_ 開頭，不會同步到雲端），限定物一律不寫進正式存檔
     key: (demo ? 'rcdemo_hidden_' : 'rc_hidden_') + ctx.cid,
     storage: ctx.store,
     now,
-    tide: () => (demo && D.tide) || ctx.tide(),
+    tide,
     rain: raining,
     mainDone,
     writable: () => globalThis.RCMP?.writable !== false,
@@ -453,15 +454,20 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
     if (on && !ladderG) {
       const g = new THREE.Group()
       const mat = new THREE.MeshStandardMaterial({ color: 0x8a6a42, roughness: 0.9 })
-      const x = T.eighth_ladder.x + 0.6,
-        y = T.eighth_ladder.y + 0.9,
+      // 廣場外緣的互動點同時是梯腳。往塔心偏移會取到樓層。
+      const { x, y } = T.eighth_ladder,
         g0 = ground(x, y),
-        top = Math.max(g0 + 8, towerTop() - 0.5)
+        top = towerTop() - 2.15
+      // 梯身留在牆外，兩條繩頭向內固定在上簷。
       const h = top - g0
       for (const s of [-0.28, 0.28]) {
         const r = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, h, 5), mat)
         r.position.set(s, h / 2, 0)
         g.add(r)
+        const tie = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 1.45, 5), mat)
+        tie.rotation.x = Math.PI / 2
+        tie.position.set(s, h, 0.725)
+        g.add(tie)
       }
       for (let k = 0.4; k < h; k += 0.42) {
         const r = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.04, 0.06), mat)
@@ -561,7 +567,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       await fade(() => valid() && ctx.teleport(T.eighth_ladder.x - 1.2, T.eighth_ladder.y - 1))
     } else if (id === 'rain') rain(true)
     else if (id === 'crane') {
-      const [x, y] = ctx.where()
+      const [x, y] = e.target === 'crane1' ? [T.crane1.x, T.crane1.y] : ctx.where()
       cranes(x, y, 1, 0.3)
     } else if (id === 'cranes') {
       cranes(T.letter_box.x, T.letter_box.y, 140, 6)
@@ -668,7 +674,8 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
     if (globalThis.RC_MODAL || document.hidden || !valid()) return
     const [x, y] = ctx.where()
     const s = T.ferry_stone
-    const inStone = Math.hypot(x - s.x, y - s.y) <= s.radius
+    // 進圈或原地等到低潮都只觸發一次。
+    const inStone = Math.hypot(x - s.x, y - s.y) <= s.radius && tide() === 'low'
     if (inStone && !onStone) {
       const r = H.stone()
       if (r?.roll) roll(r.roll, r.path)
