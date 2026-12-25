@@ -77,6 +77,11 @@ function brush(T, scene) {
  a=dot(tone.rgb,tone.rgb)<.001?power*(1.-smoothstep(.18,.93,r)):.08*light*power;
  col=tone.rgb*power*light+(mode<1.5?vec3(1.,.93,.76)*power*core:vec3(0.));
  }
+ if(tone.r<0.){
+ // 泥塵和插地箭桿不自發光。
+ a=power*(mode>.5?mist:1.-smoothstep(.28,.75,r));
+ col=abs(tone.rgb)*a;
+ }
  gl_FragColor=vec4(col,clamp(a,0.,.92));}`,
   })
   const mesh = new T.Mesh(g, mat)
@@ -360,26 +365,55 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       rain = null
       return
     }
+    // 同一束箭沿仰射軸張開，有前後差與獨立尾光。
     if (t < 0.27)
       for (let j = -2; j <= 2; j++) {
-        const v = [j * 0.065, 0.908, 0.41],
-          p = plus(pose.tip, v[0] * t * 34, v[1] * t * 34, v[2] * t * 34)
-        line(pose.tip, p, 0.005, col, 1 - t / 0.27, 0.092)
-        arrow(p, v, col, 0.086, 1 - t / 0.27)
+        const a = j * 2.4,
+          speed = 32 + 6 * Math.sin(a),
+          v = [j * 0.19, 0.908 + 0.06 * Math.sin(a), 0.41 + 0.19 * Math.cos(a)]
+        const p = plus(pose.tip, v[0] * t * speed, v[1] * t * speed, v[2] * t * speed)
+        line(pose.tip, p, 0.003, col, 1 - t / 0.27, 0.06)
+        arrow(p, v, col, 0.053, 1 - t / 0.27)
       }
     const fade = sat((end + 0.19 - t) / 0.19)
+    // 32 個正式高度採樣跨段共用，雙環、羽紋、星芒都在判定圈內。
+    const at = (k, r = 1) => {
+      const a = (k + 64) % 32,
+        i = Math.floor(a),
+        p = ring[i],
+        b = ring[(i + 1) % 32]
+      return [
+        z.x + S.shape.r * r * Math.sin((k * pi) / 16),
+        p[1] + (b[1] - p[1]) * (a - i),
+        z.y + S.shape.r * r * Math.cos((k * pi) / 16),
+      ]
+    }
     if (fade)
       for (let j = 0; j < 32; j++) {
-        const a = ring[j],
-          b = ring[(j + 1) % 32]
-        line(a, b, 0.092, col, fade)
-        if (level >= 2 && j % 2 === 0) line(a, plus(a, 0, 0.22, 0), 0.034, col, fade, 0.001)
+        for (let h = 0; h < 3; h++) {
+          const k = j + h / 3
+          line(at(k), at(k + 1 / 3), 0.085, col, fade * 0.92)
+          if (j % 4 !== 3) line(at(k, 0.913), at(k + 1 / 3, 0.913), 0.026, col, fade * 0.82)
+          const inner = (n) => at(n, 0.72 + 0.095 * Math.cos((n * pi) / 4))
+          line(inner(k), inner(k + 1 / 3), 0.036, col, 0.81 * fade)
+        }
+        if (j % 4 === 0) {
+          const a = at(j, 0.97),
+            b = at(j, 0.59)
+          for (const s of [-1, 1]) {
+            const mid = at(j + s * 0.54, 0.814)
+            line(a, mid, 0.006, col, fade, 0.06)
+            line(mid, b, 0.06, col, fade, 0.002)
+          }
+          glow(a, 0.62, col, fade, true)
+        } else if (j % 2) line(at(j, 0.944), at(j, 0.97), 0.028, col, fade)
       }
     for (let wave = 0; wave < S.n; wave++) {
-      const d = t - S.delay - wave * S.gap
-      if (d < -0.24 || d > 1.24) continue
+      const time = t - S.delay - wave * S.gap
+      if (time < -0.32 || time > 1.36) continue
       for (let i = 0; i < 4 + level; i++) {
-        const n = wave * 9 + i
+        const n = wave * 9 + i,
+          d = time - (i ? Math.sin(n * 2.14) * 0.056 : 0)
         if (!arrows.has(n)) {
           const r = i ? 1.2 + 2.37 * ((n * 0.618) % 1) : 0.43,
             a = n * 2.4
@@ -388,12 +422,40 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
           arrows.set(n, [x, height(x, y) + 0.022, y])
         }
         const foot = arrows.get(n),
-          h = Math.max(0, -d * 32),
-          p = plus(foot, h * 0.08, h, -0.14 * h)
-        const fade = sat((1.24 - d) / 0.24)
-        if (d < 0) line(plus(p, 0.22, 2.7, -0.38), p, 0.001, col, 1, 0.095)
-        else if (d < 0.21) burst(foot, d, [0.78, 0.51, 0.24])
-        arrow(p, [-0.08, -0.986, 0.14], d < 0 ? col : [0.26, 0.13, 0.041], d < 0 ? 0.08 : 0.012, fade)
+          h = Math.max(0, -d * (29 + 4 * Math.sin(n))),
+          s = 0.21 * Math.sin(n * 2.4),
+          l = 0.12 + 0.14 * Math.cos(n * 1.7)
+        const p = plus(foot, h * s, h, -h * l),
+          fade = sat((1.24 - d) / 0.24)
+        if (d < 0) {
+          const tip = (k) => plus(p, k * s, k, -k * l)
+          line(tip(2.2), p, 0.001, col, 0.95, 0.071)
+          for (let j = 1; j <= 3; j++) line(tip(j * 0.58), tip(j * 0.58 - 0.36), 0.001, col, 0.46 / j, 0.059)
+        } else if (d < 0.37) {
+          const u = d / 0.37
+          glow(foot, 0.84, col, 1.1 * (1 - u), true)
+          for (let j = 0; j < 5 + level; j++) {
+            const a = j * 2.4 + n,
+              r = Math.sqrt(u) * (0.2 + 0.13 * (j % 3)),
+              q = plus(foot, r * Math.sin(a), u * (0.2 + (j % 3) * 0.14), r * Math.cos(a))
+            glow(q, 0.19 + 0.34 * u, [-0.55, 0.39, 0.21], 0.81 * (1 - u))
+            line(q, plus(q, 0, 0.07, 0), 0.021, col, 1 - u, 0.001)
+          }
+        }
+        if (d < 0) arrow(p, [-s, -0.986, l], col, 0.063, fade)
+        else {
+          const tail = plus(p, s * 0.55, 0.55, -l * 0.55)
+          line(p, tail, 0.007, [-0.34, 0.17, 0.095], fade)
+          for (const sign of [-1, 1])
+            line(
+              plus(tail, 0.022 * sign, 0, -0.021 * sign),
+              mix(tail, p, 0.19),
+              0.012,
+              [-0.81, 0.59, 0.25],
+              fade,
+              0.003,
+            )
+        }
       }
     }
   }
@@ -651,7 +713,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         if (e.t < 0.36) impact(e, style.color)
         return e.t < e.life && bind(e)
       }
-      if (style.metal) impact(e, style.impact)
+      if (style.metal || style.rain) impact(e, style.impact || style.color)
       else burst(e.p, e.t, style.color)
       if (style.hop && e.t < 0.28)
         for (let j = 0; j < 7; j++) {

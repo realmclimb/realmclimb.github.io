@@ -73,7 +73,11 @@
     enemies: () => [mob],
     move: (ds, h) => (me.Y += ds * Math.cos(h)),
     hit: () =>
-      fx.hit(1, [0, key === 'bind' ? 0.15 : 1, mob.Y - (key === 'eagle' ? 1.42 : key === 'bind' ? 0.73 : 0.7)]),
+      fx.hit(1, [
+        0,
+        key === 'bind' || key === 'rain' ? 0.15 : 1,
+        mob.Y - (key === 'eagle' ? 1.42 : key === 'bind' ? 0.73 : 0.7),
+      ]),
     cue(n, c, q) {
       if (n === 'shot') {
         q.first = Math.max(0, c.t - c.time.at - q.hit.i * c.time.gap)
