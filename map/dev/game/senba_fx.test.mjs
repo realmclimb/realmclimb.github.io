@@ -152,3 +152,32 @@ test('迴信｜雙環書寫、世界空間封口翻轉、四公尺外緣與護�
   assert.equal(disposed,1);assert.equal(mesh.children.length,1)
   fx.dispose()
 })
+
+test('千羽迴信｜巨鶴正面展翼，外飛信封避開目標中線，結束前柔退',()=>{
+  const scene=new T.Scene(),fx=letterFlock(T,scene,V2.senba)
+  const m={g:new T.Group(),cb:{h:.8}},p=new T.Vector3()
+  const g=scene.children[0].children[0].geometry
+  const s={active:true,cranes:[{i:11,m,t:7.2,done:true,burst:true,landed:new T.Vector3(0,.8,0)}]}
+  function sample(t){
+    s.t=t
+    fx.frame(p,0,s)
+    assert.ok(g.drawRange.count<=g.attributes.brush.count)
+    const {brush:b,dye:k,position:v}=g.attributes
+    let envelopes=0,alpha=0
+    for(let i=0;i<g.drawRange.count;i++){
+      if(b.getX(i)<-3||b.getX(i)>-2)continue
+      if(b.getY(i)<-2.625){
+        assert.ok(Math.abs(b.getZ(i))>.75)
+        envelopes++
+      }else if(v.getY(i)>2.2&&Math.abs(b.getZ(i))>1.5){
+        assert.equal(v.getX(i),0)
+        alpha=Math.max(alpha,k.getW(i))
+      }
+    }
+    assert.equal(envelopes,48)
+    return alpha
+  }
+  assert.ok(sample(7.87)>.65)
+  assert.ok(sample(7.99)<.035)
+  fx.dispose()
+})

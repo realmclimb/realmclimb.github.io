@@ -1,5 +1,5 @@
 // 四個美術定格，只供正式客戶端 QA 手動掛載。沒有更新迴圈或戰鬥事件。
-export function senbaStills(T,d,boar,phase,grade=4){
+export function senbaStills(T,d,boar,phase,grade=4,artbook=null){
  const group=new T.Group(),v=(x=0,y=0,z=0)=>new T.Vector3(x,y,z)
  group.name='senba-study'
  d.scene.add(group)
@@ -19,6 +19,7 @@ export function senbaStills(T,d,boar,phase,grade=4){
   const c=a.getContext('2d');c.lineJoin='round';c.lineCap='round'
   paint(c,w,h)
   const tex=new T.CanvasTexture(a)
+  artbook?.set(key,a)
   tex.anisotropy=4
   textures.set(key,tex);return tex
  }
@@ -53,15 +54,15 @@ export function senbaStills(T,d,boar,phase,grade=4){
  function crane(p,w,flip=false,tilt=0,big=false,fold=0){
   const tex=art('ori'+fold+big,1024,640,c=>{
    c.translate(0,100);c.scale(4,3.65)
-   const A=[126,119],L=[6,big?-7:13+fold*31],R=[246,big?-7:18-fold*10],N=[big?130:146,-18],B=[big?150:186,8],Q=[big?118:124,-4]
-   const gold='#ed8916',sun='#fff7b3',brown='#b96116'
-   c.shadowColor='#ffaf17';c.shadowBlur=14
+   const A=[126,119],L=[6,big?-7:13+fold*31],R=[246,big?-7:18-fold*10],N=[big?134:146,-18],B=[big?162:186,8],Q=[big?111:124,-4]
+   const gold='#e2a33b',sun='#fff7b3',brown='#b96116'
+   c.shadowColor='#ffd86b';c.shadowBlur=14
    if(!big)sheet(c,[[45,137],[90,90],A],'#ffe39f',gold,2)
    if(!big)sheet(c,[[45,137],[100,106],A],'#fff8dc',gold,.95)
    if(big){
-    sheet(c,[A,[113,62],Q,N,B,[134,1],[136,62]],'#fcf7ee',gold,2)
-    sheet(c,[A,[117,5],[128,-10]],'#bdbac4',gold,1)
-    sheet(c,[N,B,[133,-1]],'#d77718',brown,1)
+    sheet(c,[A,[108,62],Q,N,B,[134,1],[142,62]],'#fcf7ee',gold,2)
+    sheet(c,[A,[112,5],[128,-10]],'#bdbac4',gold,1)
+    sheet(c,[N,B,[133,-1]],'#9c531e',brown,1)
    }else{
    sheet(c,[A,[102,88],Q,N,B,[147,-4],[134,103]],'#fffef7',gold,2.4)
    sheet(c,[N,[147,-4],B],'#fbb34b',brown,.85)
@@ -74,7 +75,7 @@ export function senbaStills(T,d,boar,phase,grade=4){
     sheet(c,[A,crease,tip,ridge],wash(c,tip,A,'#dedce1','#92858a'),brown,2.2)
     sheet(c,[tip,crease,base], '#d6c5ad',gold,1.7)
     sheet(c,[tip,ridge,A],wash(c,ridge,A,'#fffefa','#b3a5a2'),gold,3.8)
-    sheet(c,[tip,[ridge[0],ridge[1]+13],A],wash(c,tip,A,'#fffefa','#d2cacc'),'#ed9922',1.6)
+    sheet(c,[tip,[ridge[0],ridge[1]+13],A],wash(c,tip,A,'#fffefa','#d2cacc'),'#eabe5d',1.6)
     sheet(c,[tip,crease,A], 'rgba(110,90,86,.32)',sun,.94)
     c.strokeStyle='#ffe5a4';c.lineWidth=1
     c.beginPath();c.moveTo(...A);c.quadraticCurveTo(ridge[0],ridge[1]-1,tip[0]*.72+ridge[0]*.28,tip[1]*.72+ridge[1]*.28);c.stroke()
@@ -87,7 +88,7 @@ export function senbaStills(T,d,boar,phase,grade=4){
     c.save();c.translate(x,y);c.rotate(r);c.scale(1,.33)
     c.beginPath();c.moveTo(-25,0);c.bezierCurveTo(8,-6,-2,19,11,6);c.bezierCurveTo(19,-1,1,-14,-2,2);c.stroke();c.restore()
    }
-   c.fillStyle=brown;c.beginPath();c.arc(big?128:143,-9,3,0,tau);c.fill()
+   c.fillStyle=brown;c.beginPath();c.arc(big?130:143,-9,3,0,tau);c.fill()
   })
   const m=tile(tex,p,w,w*.625,tilt,1,18)
   m.material.color.setScalar(big?.8:.69)
@@ -100,7 +101,7 @@ export function senbaStills(T,d,boar,phase,grade=4){
    c.scale(4,4);c.shadowBlur=6;c.shadowColor='#f59324'
    if(open){
     sheet(c,[[10,70],[80,9],[149,70]],'#ffc064')
-    sheet(c,[[32,85],[28,12],[120,6],[131.53]],'#ffedbf','#c8711b',3)
+    sheet(c,[[32,85],[28,12],[120,6],[131,83]],'#ffedbf','#c8711b',3)
     for(let i=0;i<6;i++){
      c.lineWidth=2;c.strokeStyle='#d49242';c.beginPath()
      for(let j=0;j<12;j++)c.lineTo(43+5*j,24+i*7+random()*6-j*.4)
@@ -346,4 +347,16 @@ export function senbaStills(T,d,boar,phase,grade=4){
   group.traverse(o=>{o.geometry?.dispose();o.material?.dispose()})
   textures.forEach(t=>t.dispose())
  }
+}
+
+// 在正式客戶端固定機位重烘。將傳回的資料網址另存為 dev/render/senba_ink.webp。
+export function bakeSenbaAtlas(T,d,boar){
+ const artbook=new Map()
+ for(let phase=0;phase<4;phase++)senbaStills(T,d,boar,phase,4,artbook)()
+ const a=document.createElement('canvas')
+ a.width=a.height=1024
+ const ctx=a.getContext('2d')
+ const slots=[['ori0true',0,0,1024,640],['open',0,640,384,384],['closed',384,640,320,320],['flare',704,640,320,320]]
+ for(const [key,x,y,w,h] of slots)ctx.drawImage(artbook.get(key),x,y,w,h)
+ return a.toDataURL('image/webp',.96)
 }

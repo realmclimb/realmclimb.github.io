@@ -35,22 +35,33 @@ export function openLetter(T,acts,mix){
 }
 
 // 一個透明批次。uv.y 橫跨光帶，面片用徑向衰減。光暈按視角展開，不增燈或改場景曝光。
+// 多人同時施放時共用圖集，最後一個批次離場才釋放。
+let atlas,users=0
 function gild(T,parent){
-  const g=new T.BufferGeometry(),N=12288
+  if(typeof document!=='undefined'){
+    atlas??=new T.TextureLoader().load(new URL('./senba_ink.webp?v=3',import.meta.url).href)
+    users++
+  }
+  const g=new T.BufferGeometry(),N=16384
   const attr=n=>new T.BufferAttribute(new Float32Array(N*n),n).setUsage(T.DynamicDrawUsage)
   const pos=attr(3),col=attr(4),style=attr(4)
   g.setAttribute('position',pos);g.setAttribute('dye',col);g.setAttribute('brush',style)
-  const mat=new T.ShaderMaterial({transparent:true,side:T.DoubleSide,toneMapped:false,depthWrite:false,
+  const mat=new T.ShaderMaterial({uniforms:{atlas:{value:atlas||null}},transparent:true,side:T.DoubleSide,toneMapped:false,depthWrite:false,
     vertexShader:`attribute vec4 dye,brush; varying vec4 tint;varying vec2 v;
-      void main(){vec4 p=modelViewMatrix*vec4(position,1.);p.xy+=brush.zw; if(dot(brush.zw,brush.zw)>0.)p.z+=min(.37,-p.z*.08);
+      void main(){vec4 p=modelViewMatrix*vec4(position,1.);p.xy+=brush.zw; if(brush.x < -5.)p.z-=1.1;else if(brush.x>=-1.&&dot(brush.zw,brush.zw)>0.)p.z+=min(.37,-p.z*.08);
       gl_Position=projectionMatrix*p;tint=dye;v=brush.xy;}`,
-    fragmentShader:`varying vec4 tint;varying vec2 v;
+    fragmentShader:`uniform sampler2D atlas;varying vec4 tint;varying vec2 v;
       void main(){float f=max(0.,1.-dot(v,v));gl_FragColor=vec4(tint.rgb,tint.a*f*f);
+      if(v.x < -5.)gl_FragColor=tint;
+      else if(v.x < -1.5){
+        vec4 paper=texture2D(atlas,vec2(-v.x-2.,3.+v.y));
+        gl_FragColor=vec4(pow(paper.rgb,vec3(2.2))*tint.rgb,paper.a*tint.a);
+      }
       #include <encodings_fragment>
       }`})
   const mesh=new T.Mesh(g,mat)
   parent.add(mesh);mesh.frustumCulled=false;mesh.renderOrder=18
-  const [sun,gold,ink,cream,rain,blue,red]=[0xfff6c5,0xff9118,0x7c2d09,0xfffbee,0xdbfbff,0x4188ff,0xbf331d].map(k=>new T.Color(k))
+  const [sun,gold,ink,cream,rain]=[0xfffbe2,0xffc453,0x92551e,0xfffbee,0xdbfbff].map(k=>new T.Color(k))
   const pool=Array.from({length:128},()=>new T.Vector3())
   let j=0,n=0
   const off=(p,x,y,z)=>pool[j++%pool.length].set(p.x+x,p.y+y,p.z+z)
@@ -62,6 +73,15 @@ function gild(T,parent){
   function glow(p,w,h,c,k,ground=false){
     for(const [x,y] of corners) put(ground?off(p,x*w,0,y*h):p,c,k,x,y,ground?0:x*w,ground?0:y*h)
   }
+  const white=new T.Color(0xffffff),ash=new T.Color(0x241e2a),sky=new T.Color(0x172746)
+  const giant=[0,0,1024,640],open=[0,640,384,384],mail=[384,640,320,320],star=[704,640,320,320]
+  function print(p,[u,v,w,h],size,a,k,dx=0,dy=0){
+    const c=Math.cos(a),s=Math.sin(a)
+    for(const [x,y] of corners){
+      const X=x*size*.5,Y=y*size*.5*h/w
+      put(p,white,k,-2-(u+.5+(w-1)*(1+x)*.5)/1024,-2-(v+.5+(h-1)*(1-y)*.5)/1024,dx+X*c-Y*s,dy+X*s+Y*c)
+    }
+  }
   function beam(p,q,w,b,c,k,e=k){
     const dx=q.x-p.x,dy=q.y-p.y,dz=q.z-p.z,r=Math.hypot(dx,dz)
     const h=r>.001?-dy/(r*Math.hypot(r,dy)):0
@@ -71,62 +91,77 @@ function gild(T,parent){
   }
   function edge(l,r){beam(l,r,.034,.017,ink,.96)}
   function trail(path,k,fire){
-    for(let i=1;i<path.length;i++){
-      const a=path[i-1],b=path[i],u=i/(path.length-1),r=u*(fire?.29:.144)
-      beam(a,b,r*1.26,r*1.35,ink,k*u*.88)
-      beam(a,b,r*.85,r*.9,gold,k*u*.95)
-      beam(a,b,r*.19,r*.24,sun,k*u*.92)
+    for(let m=fire?-1:0;m<=(fire?1:0);m++){
+      for(let i=1;i<path.length;i++){
+        const u=i/(path.length-1),r=u*(fire?(m?.13:.24):.065)
+        const a=off(path[i-1],0,m*(1.14-u)*.43,0),b=off(path[i],0,m*(1.07-u)*.43,0)
+        beam(a,b,r*1.26,r*1.35,fire?ink:gold,k*u*.72)
+        beam(a,b,r*.94,r,gold,k*u)
+        beam(a,b,r*.32,r*.4,sun,k*u)
+      }
     }
   }
   function leaf(p,a,r,k){
     const l=polar(p,a,-r,-r*.6),b=polar(p,a,r,r*.37),c=off(l,0,r*.91,0),d=off(b,0,-r*.97,0)
     put(l,cream,k);put(c,gold,k);put(b,cream,k);put(l,sun,k);put(b,cream,k);put(d,gold,k)
   }
-  // 一長一短、偏鋒與飛白，無字型與可辨讀文字。平放或立起的筆跡。
-  function glyph(p,a,r,k,flat,seed){
-    const dx=Math.cos(a)*r,dz=-Math.sin(a)*r
-    const at=(x,y)=>off(p,x*dx-(flat?y*dz:0),flat?0:y*r,x*dz+(flat?y*dx:0))
-    for(let i=0;i<3;i++){
-      const x=Math.sin(seed*11+i*13)*.49,y=(1-i)*.47
-      const v=at(x-.62,y-.23),u=at(x+.29,y+.31),q=at(x+.08,y-.12)
-      for(const [b,c,w,h] of [[v,u,.31,.12],[u,q,.14,.024]]){
-        const o=off(b,dx*w,flat?0:w*r,dz*w+(flat?w*r:0)),t=off(c,dx*h,flat?0:h*r,dz*h+(flat?h*r:0))
-        put(b,ink,k);put(o,cream,k);put(c,gold,k);put(o,sun,k);put(t,gold,k);put(c,gold,k)
-      }
-    }
-  }
   function halo(p,r,k,a,write=1,width=.096){
-    for(let i=0;i<60*write;i++){
-      const b=a+i*Math.PI/30,d=b+Math.PI/30
-      const w=width+.025*Math.sin(i*.63)
-      const l=polar(p,b,r,0),q=polar(p,d,r,0),h=polar(p,b,r-w,0),u=polar(p,d,r-w,0)
-      put(l,sun,k);put(q,sun,k);put(h,ink,k*.88);put(h,ink,k*.88);put(q,sun,k);put(u,ink,k*.88)
+    // 短筆由粗至細，分叉飛白，最外緣不超出判定半徑。
+    const count=14,step=Math.PI*2/count
+    for(let i=0;i<count*write;i++){
+      const start=a+i*step,d=Math.min(1,count*write-i)
+      const w=width*(.84+.16*Math.sin(i*32))
+      for(let j=0;j<6;j++){
+        const u=j/6,v=(j+1)/6
+        const at=(t,f)=>polar(p,start+t*1.43*step*d,r-w*((.54+.36*Math.sin(7*t+i))*(1-t)+f*(1-t*t)),0)
+        const strip=(l,h,color,alpha,beta)=>{
+          const A=at(u,l),B=at(u,h),C=at(v,l),D=at(v,h)
+          put(A,color,k*alpha);put(B,color,k*beta);put(C,color,k*alpha)
+          put(C,color,k*alpha);put(B,color,k*beta);put(D,color,k*beta)
+        }
+        strip(-.085,.44,gold,0,.98)
+        strip(.44,1.86,gold,.98,0)
+        strip(.24,.68,sun,.99,.66)
+        if(j>1)strip(1.34,1.88,sun,.8,0)
+      }
+      glow(polar(p,start+.15,r-w,.012),.88,.88,gold,.41*k,true)
+    }
+    // 外緣收在判定半徑，內部兩道長掃筆反向流動。
+    for(let i=0;i<2;i++){
+      const at=(u,f)=>polar(p,-a*(1+i*.28)+i*3+u*3.9*write,Math.max(.01,r-width*(1.95+i*1.4+.65*Math.sin(6*u+i)+f*Math.sin(Math.PI*u))),0)
+      for(let j=0;j<22;j++){
+        const u=j/22,v=(j+1)/22
+        const A=at(u,0),B=at(u,1),C=at(v,0),D=at(v,1)
+        for(const q of [A,B,C,C,B,D])put(q,sun,q===B||q===D?0:k*.69)
+      }
     }
   }
   const base=new T.Vector3(),impact=new T.Vector3()
   function rite(p,o,t){
     const start=ease((t+.24)/.24),k=start*(1-ease((t-.44)/.93)),v=start*(1-ease((t-7.45)/.55))
     const floor=base.copy(p);floor.y+=.047
-    glow(floor,2.12,2.12,gold,.26*v+.50*k,true)
+    glow(floor,6.25,6.25,ash,v*.67,true)
+    glow(floor,2.1,2.1,gold,.28*v+.7*k,true)
+    glow(floor,1.19,1.19,sun,.77*k,true)
     glow(off(p,0,1,0),.78,1.48,gold,.17*v)
-    if(k>0){
-      const r=2.91+.07*Math.sin(4*t),draw=ease((t+.24)/.65)
-      halo(floor,r,k,t,draw,.14);halo(floor,r-.61,k,-t,draw,.09)
-      for(let i=0;i<30;i++){
-        const a=i*Math.PI/15+t*.64,w=ease(draw*30-i)
-        if(w)glyph(polar(floor,a,r-.32,.004),a,.29,k*w,true,i)
-        if(w)glyph(polar(floor,-a,r-.8,.006),-a,.135,k*w,true,i+4)
+    if(v>0){
+      const draw=ease((t+.24)/.65)
+      halo(floor,3.84,.72*v+.28*k,t*.38,draw,.27)
+      if(k)halo(floor,2.14,k,-t*.8,draw,.18)
+      if(t<.68){
+        const a=k*(1-ease((t-.29)/.39))
+        glow(o,1.17,1.12,gold,a*.46)
+        glow(off(p,0,1.57,0),.61,.48,gold,.17*a)
+        print(off(o,0,.04,0),open,.98,-.07,ease((t+.21)/.09)*(1-ease((t-.38)/.18)))
       }
-      glow(off(o,0,.24,0),.84,.91,gold,k*.60)
-      glow(off(o,0,.29,0),.39,.23,sun,k*.70)
-      glow(off(p,0,1.57,0),.61,.48,gold,.55*k)
     }
     if(t<0)return
     for(let i=0;i<81;i++){
       const u=(i*.618+t*.71)%1,a=i*2.4+t*.43
-      const b=polar(p,a,1.59+1.04*Math.sin(i*9),u*2.86),q=off(b,.067,.34+.27*Math.sin(i*17)**2,-.016)
+      const b=polar(p,a,1.59+1.04*Math.sin(i*9),(1-u)*3.42),q=off(b,.001,.64+.57*Math.sin(i*17)**2,0)
       const f=v*Math.sin(u*Math.PI)
-      beam(b,q,.009,.002,i%3?rain:blue,f*.54,0)
+      for(const [x,y] of corners)put(y<0?b:q,rain,y<0?f*.68:0,0,0,x*.0029,0)
+      glow(b,.016,.027,rain,.66*f)
       if(i%4===0){
         const spark=polar(p,a,.36+.13*Math.sin(i),1.87*u)
         glow(spark,.036,.059,sun,f*.94)
@@ -138,22 +173,27 @@ function gild(T,parent){
     const p=impact.copy(q.landed),bright=1-ease(time/.33)
     p.y+=q.burst?.99:.43
     if(bright>0&&!q.burst){
-      glow(p,.64,.64,gold,bright);glow(p,.35,.35,cream,bright)
+      print(p,star,2.46,.2,bright);glow(p,.64,.64,gold,bright);glow(p,.35,.35,cream,bright)
       for(let i=0;i<11;i++)leaf(polar(p,i*2.4,.14+time*(2.2+Math.sin(i)),time*(i%5-1)),i+time*8,.074,bright)
     }
     if(!q.burst||time<0||time>1.24)return
     const b=time-.12,x=Math.max(0,b),k=1-ease(x/1.1),f=1-ease(x/.44)
     const ground=base.copy(q.landed);ground.y+=.068-(q.m.cb.h||.6)
     if(b<0)return
-    glow(p,2.15,2.2,gold,.77*f)
+    if(x<.5)for(const [u,v] of corners)put(p,sky,.46*(1-ease(x/.5)),-6,0,u*60,v*45)
+    glow(off(ground,0,-.01,0),6,6,ash,.7*k,true)
+    glow(ground,2.42,2.28,cream,f)
+    glow(ground,2.24,2.28,white,k,true)
+    glow(p,2.15,2.2,gold,.38*f)
     glow(p,1.04,1.16,cream,1-ease(x/.23))
     const rise=ease(x/.14)
     glow(off(ground,0,rise*1.88,0),1.49,1+rise*2.7,gold,f*.83)
     glow(off(ground,0,rise*1.88,0),.72,1+rise*2.7,sun,f*.94)
     glow(ground,2.2,2.2,gold,k*.66,true)
-    for(let i=0;i<12;i++){
+    for(let i=0;i<7;i++){
       const a=i*2.4,tip=polar(p,a,(1.07+.92*Math.abs(Math.sin(i)))*rise,rise*(i%5-.62))
-      beam(p,tip,.093,.007,sun,f,0)
+      beam(ground,tip,.27,.038,gold,f,0)
+      beam(ground,tip,.14,.016,white,f,.18*f)
       glow(tip,.125,.22,gold,f*.94)
     }
     const radius=C.burstR*(1-(1-clamp(x/.48))**3)
@@ -163,27 +203,16 @@ function gild(T,parent){
       halo(ground,radius-.16,wave*.75,-x,1,.085)
       for(let i=0;i<34;i++)glow(polar(ground,i*Math.PI/17,radius-.17,.04),.48,.21,gold,.46*wave)
     }
-    // 借用同一副摺面向上展翼，色彩隨光柱一起退。
-    if(x<.66){
-      const h=ease(x/.31),a=off(p,0,.32+1.73*h,0)
-      const scale=1.31*rise,wing=.02+.93*h
-      for(const side of [1,-1]){
-        for(const face of paper.wing)for(let i=0;i<9;i+=3){
-          const u=face[i]*scale
-          put(off(a,face[i+2]*scale,u*Math.sin(wing)+face[i+1]*scale,side*u*Math.cos(wing)),i?sun:gold,.88*(1-ease((x-.25)/.41)))
-        }
-      }
-      for(const face of paper.bird)for(let i=0;i<9;i+=3)
-        put(off(a,face[i+2]*scale,face[i+1]*scale,face[i]*scale),face[9]===0?cream:gold,1-ease((x-.25)/.41))
+    const h=ease(x/.42)
+
+    // 左右分流，信封在展翼外側，避免從任一觀戰方向遮到怪物預備動作。
+    for(let i=0;i<12;i++){
+      const a=i*2.4+x*.4,u=ease((x-.024*(i%4))/.43)
+      const dx=(i%2?-1:1)*(1.13+u*(.73+.39*(i%5)))
+      const dy=1.6+.54*(i%3)+x*(2.1+i%4-4.5*x)
+      print(ground,i%3?mail:giant,(i%3?.55:.81)*u,.45*Math.sin(a*3),k,dx,dy)
     }
-    for(let i=0;i<34;i++){
-      const a=i*2.4,r=.9+.29*(i%3)
-      glyph(polar(ground,a,r,.003),a,.34,k,true,i)
-      const pos=polar(p,a+x*.52,.15+(1.45+.6*(i%4))*ease(x/.68),x*(3.7+(i%6)*.55-6*x))
-      leaf(pos,a+5*x,.128+.053*Math.cos(i),k)
-      if(i%2)glyph(off(pos,.13,.18,0),a+x,.13,k,false,i)
-      glow(pos,.16,.2,gold,.48*k)
-    }
+    print(off(ground,0,1.83+.85*h,0),giant,3.28*rise,0,1-ease((x-.45)/.6))
   }
   function marks(s,C){
     for(const k of s.cranes){
@@ -200,7 +229,7 @@ function gild(T,parent){
       // 以目標為錨，三筆錯開高度。面向鏡頭，側面也讀得出累積了幾枚。
       const p=off(k.m.g.position,0,(k.m.cb.h||.6)+.83,0)
       const c=(1-ease(age/.11))*ease((t+.04)/.14)
-      const x=(num-1)*.48,y=(num===1?.23:0)+.047*Math.sin(t*6)
+      const x=(num-1)*.38,y=(num===1?.23:0)+.047*Math.sin(t*6)
       const brush=(a,b,u,v,w,color,opacity)=>{
         const dot=(dx,dy,col)=>put(p,col,opacity,0,0,x+dx,y+dy)
         dot(a,b,color);dot(a+w,b+w,color);dot(u,v,sun)
@@ -209,9 +238,9 @@ function gild(T,parent){
       for(const [a,b] of corners)put(p,ink,c*.94,a,b,x+a*.315,y+b*.338)
       for(const [a,b] of corners)put(p,gold,c*.69,a,b,x+a*.25,y+b*.273)
       const bend=.052*Math.cos(k.i*7)
-      brush(-.14,-.013,.093,.14+bend,.062,cream,c)
-      brush(.075,.137,-.055,-.17,.068,sun,c)
-      brush(-.024,-.145,.136,-.071+bend,.044,cream,c)
+      brush(-.13,-.24,.12,.25+bend,.12,ink,c)
+      brush(-.13,-.24,.12,.25+bend,.084,gold,c)
+      brush(-.13,-.24,.12,.25+bend,.035,cream,c)
       if(next&&num<2)brush(0,0,.48,num?-.23:.23,.031,sun,c)
 
     }
@@ -224,12 +253,14 @@ function gild(T,parent){
     }
     glow(p,.92,.97,gold,.24*(1-h))
   }
-  function finish(){
+  function finish(t){
+    // 末次爆裂也在原定結束前柔退，不延長護身。
+    if(t>0)for(let i=0;i<n;i++)col.setW(i,col.getW(i)*(1-ease(t)))
     mesh.visible=n>0;g.setDrawRange(0,n)
     if(n)for(const a of [pos,col,style]){a.updateRange.count=n*a.itemSize;a.needsUpdate=true}
     n=0
   }
-  return {edge,rite,glow,trail,gather,marks,finish,sun,gold,dispose(){g.dispose();mat.dispose()}}
+  return {edge,rite,glow,trail,gather,marks,finish,sun,gold,dispose(){g.dispose();mat.dispose();if(atlas&&!--users){atlas.dispose();atlas=null}}}
 }
 
 // 預烘的紙面同批畫，只有翼根和封口轉動。所有位置為場景公尺。
@@ -242,8 +273,8 @@ export function letterFlock(T,scene,C){
   const mesh=new T.Mesh(g,material)
   mesh.name='senba-letter';mesh.frustumCulled=false;mesh.visible=false;scene.add(mesh)
   const foil=gild(T,mesh),path=Array.from({length:15},()=>new T.Vector3())
-  const edge=new T.Color(0x9c4406)
-  const colors=[0xfffdf4,0xe3aa62,0x87583b,0x4a212b,0xea3824,0x8f2533,0xae4706].map(k=>new T.Color(k))
+  const edge=new T.Color(0xffc95c)
+  const colors=[0xfffdf8,0xbcbac7,0x808295,0x4a212b,0xea3824,0x8f2533,0xeeb348].map(k=>new T.Color(k))
   const vellum=[0xc27730,0x964313,0x7a3612,0xffdf9c,0xe53b0d,0x801c14].map(k=>new T.Color(k))
   const v=new T.Vector3(),origin=v.clone(),point=v.clone(),rot=new T.Euler(),m=new T.Matrix4()
   let count=0
@@ -271,7 +302,7 @@ export function letterFlock(T,scene,C){
   const pointEdge=v.clone(),rootEdge=v.clone()
   function orbit(i,t,p,out){
     const a=(i%2?-1:1)*t*1.7+i*Math.PI*2/C.cranes
-    return out.set(p.x+Math.sin(a)*1.31,p.y+(i%2?2.33:1.02)+.19*Math.sin(t*3+i*1.51),p.z+Math.cos(a)*1.31)
+    return out.set(p.x+Math.sin(a)*1.31,p.y+(i%2?2.04:1.03)+.19*Math.sin(t*3+i*1.51),p.z+Math.cos(a)*1.31)
   }
   function launch(k,p){
     orbit(k.i,k.t,p,point)
@@ -279,18 +310,28 @@ export function letterFlock(T,scene,C){
   }
   // 共用本人的蒙皮與骨架，背面外擴約一個像素，只描最外沿，不改原材質。
   let shell,source
-  function rim(actor,t){
+  const warm={value:0},letter={value:new T.Vector3()}
+  function rim(actor,t,anchor,yaw){
     const body=actor?.getObjectByName?.('Mesh_0')
     if(body!==source){
       if(shell){mesh.remove(shell);shell.material.dispose();shell=null}
       source=body
       if(body?.isSkinnedMesh){
-        const mat=new T.MeshBasicMaterial({color:0xffcc62,side:T.BackSide,transparent:true,depthWrite:false,skinning:true})
+        const mat=new T.MeshBasicMaterial({color:0xffd275,side:T.DoubleSide,transparent:true,depthWrite:false,skinning:true})
         mat.onBeforeCompile=shader=>{
-          shader.vertexShader=shader.vertexShader.replace('#include <project_vertex>',`
+          shader.uniforms.letter=letter;shader.uniforms.warm=warm
+          shader.fragmentShader='varying float lit;\n'+shader.fragmentShader.replace('#include <encodings_fragment>',`
+            if(gl_FrontFacing){
+              gl_FragColor=vec4(1.,.56,.15,lit);
+            }
+            #include <encodings_fragment>`)
+          shader.vertexShader='uniform vec3 letter;uniform float warm;varying float lit;\n'+shader.vertexShader.replace('#include <project_vertex>',`
             #include <project_vertex>
             vec4 n0=bindMatrix*vec4(normal,0.);
             vec3 normalW=normalMatrix*(bindMatrixInverse*((boneMatX*n0)*skinWeight.x+(boneMatY*n0)*skinWeight.y+(boneMatZ*n0)*skinWeight.z+(boneMatW*n0)*skinWeight.w)).xyz;
+            vec3 toPaper=(viewMatrix*vec4(letter,1.)).xyz-mvPosition.xyz;
+            lit=warm*max(0.,dot(normalize(normalW),normalize(toPaper)))/(1.+dot(toPaper,toPaper)*2.);
+            gl_Position.z-=.000025*gl_Position.w;
             gl_Position.xy+=normalW.xy/max(length(normalW),.001)*vec2(.0024,.0042)*gl_Position.w;`)
         }
         shell=new T.SkinnedMesh(body.geometry,mat)
@@ -301,7 +342,9 @@ export function letterFlock(T,scene,C){
     }
     if(shell){
       source.updateWorldMatrix(true,false);shell.matrix.copy(source.matrixWorld);shell.matrixWorldNeedsUpdate=true
-      shell.visible=source.visible&&t>=0
+      letter.value.set(anchor.x+.73*Math.sin(yaw),anchor.y+1.43,anchor.z+.73*Math.cos(yaw))
+      warm.value=.91*ease((t+.25)/.18)*(1-ease((t-.21)/.46))
+      shell.visible=source.visible
       shell.material.opacity=.61*ease(t/.23)*(1-ease((t-C.dur+.38)/.38))
     }
   }
@@ -309,12 +352,12 @@ export function letterFlock(T,scene,C){
     count=0
     const t=s?.t??pre
     if(t==null||s&&!s.active){mesh.visible=false;rim(null,0);return}
-    rim(actor,t)
+    rim(actor,t,p,yaw)
     const sin=Math.sin(yaw),cos=Math.cos(yaw)
     if(t<.52){
       origin.set(p.x+sin*.68,p.y+.96+ease((t+.25)/.27)*.39,p.z+cos*.68)
       const facing=yaw+Math.PI+.59-.34*ease((t+.23)/.46),dx=Math.sin(facing),dz=Math.cos(facing)
-      const size=.75*ease((t+.25)/.12)*(1-ease((t-.28)/.24))
+      const size=.68*ease((t+.25)/.09)*(1-ease((t+.21)/.09))
       stamp('paper',origin,size,facing,-.18,0)
       const open=ease((t+.12)/.24)*2.96
       point.copy(origin);point.y+=size*.295;point.x-=size*.054*dx;point.z-=size*.054*dz
@@ -355,7 +398,7 @@ export function letterFlock(T,scene,C){
       if(!k&&t>=C.dur)continue
       const h=ease((t-i*.031)/.24)
       if(!h)continue
-      let a=(i%2?-1:1)*t*1.7+i*Math.PI*2/C.cranes+(i%2?-1:1)*Math.PI/2,tilt=.04,scale=.482
+      let a=(i%2?-1:1)*t*1.7+i*Math.PI*2/C.cranes+(i%2?-1:1)*Math.PI/2,tilt=.04,scale=.58
       if(k){
         // 留拍和收翼都在原飛行窗內，命中仍由規則決定。
         const u=clamp(((t-k.t)/C.fly-.18)/.82),end=k.m.g.position,y=end.y+(k.m.cb.h||.6)
@@ -365,7 +408,7 @@ export function letterFlock(T,scene,C){
           rootEdge.copy(end);rootEdge.y=y+.99
           foil.gather(rootEdge,u)
         }
-        scale*=1-.86*ease(u/.61)
+        scale*=1+.82*ease(u/.44)
         a=Math.atan2(end.x-k.sx,end.z-k.sz)
         tilt=-Math.atan2(y-k.sy+2.54*Math.cos(u*Math.PI),Math.hypot(end.x-k.sx,end.z-k.sz))
       }else{
@@ -383,23 +426,23 @@ export function letterFlock(T,scene,C){
           q.set(k.sx,k.sy,k.sz).lerp(k.m.g.position,r)
           q.y+=r*(k.m.cb.h||.6)+Math.sin(r*Math.PI)*.81
         }else{
-          orbit(i,t-.71*back,p,q)
+          orbit(i,t-.6*back,p,q)
           if(h<1)q.lerp(origin,1-h).y+=.46*Math.sin(h*Math.PI)
         }
       }
       foil.trail(path,k?ease(u/.23):h,!!k)
       if(k&&u>.15){
         const tail=path[path.length-5]
-        foil.glow(point,.24,.24,foil.sun,.97)
+        foil.glow(point,.24,.24,foil.sun,.15)
         foil.edge(tail,point)
       }
-      foil.glow(point,k?.45:.33,k?.35:.21,foil.gold,k?.66:.42)
-      if(k)foil.glow(point,.18,.15,foil.sun,.93)
-      const roll=.16*Math.sin(t*4+i),wing=k?.25+1.16*ease(u/.33):.39+.62*Math.sin(t*12+i*1.72)
+      foil.glow(point,k?.45:.33,k?.35:.21,foil.gold,k?.21:.12)
+
+      const roll=.16*Math.sin(t*4+i),wing=k?.25+.31*ease(u/.33):.39+.62*Math.sin(t*12+i*1.72)
       stamp('bird',point,scale,a,tilt,roll)
       for(const side of [-1,1])stamp('wing',point,scale,a,tilt,roll,side,wing)
     }
-    foil.finish();g.setDrawRange(0,count);mesh.visible=!!count||mesh.children[0].visible
+    foil.finish((t-C.dur+.17)/.17);g.setDrawRange(0,count);mesh.visible=!!count||mesh.children[0].visible
     if(count)pos.needsUpdate=col.needsUpdate=true
   }
   return {frame,launch,dispose(){rim(null,0);scene.remove(mesh);foil.dispose();g.dispose();material.dispose()}}
