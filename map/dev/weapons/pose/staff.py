@@ -38,7 +38,7 @@ def clip(A,src,design,early=False):
         F.append(E.put(w,q,A.sex))
     t=np.arange(n+1)
     F=fit(A,F,src,(pr,z,pl,lock,np.isin(t,pin),np.isin(t,point)),dual)
-    height=sole_fn(A);ref=np.zeros(2)
+    height=sole_fn(A);ref=height(floor(A)) if n==36 else np.zeros(2)
     for i,w in enumerate(F):
         for j,b in enumerate(('Left','Right')):
             delta=height(w)[j]-ref[j]
