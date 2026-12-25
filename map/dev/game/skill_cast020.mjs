@@ -52,7 +52,9 @@ export const SOUNDS = {
 }
 
 // 匯出的片段（角色座標）→ 這個身體的片段。骨盆的上一層有自己的縮放與方向，在這裡換算一次
-export function clipsOf(T, data, root, hero, sex) {
+// 僅快取唯讀的局部旋轉，骨盆仍依各自骨架換算。給播放器獨立副本。
+const rotations=new WeakMap()
+export function clipsOf(T, data, root, hero, sex, only) {
   const bones = {}, out = []
   root.traverse((o) => { if (o.isBone) bones[o.name.replace(/^mixamorig/, '')] = o })
   if (data.parts.some((b) => !bones[b])) return out
@@ -60,12 +62,20 @@ export function clipsOf(T, data, root, hero, sex) {
   const up = new T.Matrix4().copy(hero.matrixWorld).invert().multiply(bones.Hips.parent.matrixWorld), inv = up.clone().invert(), turn = new T.Quaternion(), q = new T.Quaternion(), v = new T.Vector3()
   up.decompose(v, turn, new T.Vector3()); turn.invert()
   for (const [name, all] of Object.entries(data.clips)) {
+    if (only && only !== name) continue
     const C = all[sex] || all.m, n = C.hips.length / 3, times = Float32Array.from({ length: n }, (_, i) => i / data.fps), tracks = [], hip = new Float32Array(n * 3)
     for (let i = 0; i < n; i++) v.fromArray(C.hips, 3 * i).multiplyScalar(1e-4).applyMatrix4(inv).toArray(hip, 3 * i)
     tracks.push(new T.VectorKeyframeTrack(bones.Hips.name + '.position', times, hip))
     data.parts.forEach((b, k) => {
-      const a = Float32Array.from(C.rot[k], (x) => x * 1e-4)
+      const src=C.rot[k], cached=b!=='Hips' && rotations.get(src)
+      if(cached){
+        tracks.push(new T.QuaternionKeyframeTrack(bones[b].name + '.quaternion', times, cached.slice()))
+        return
+      }
+      const a = new Float32Array(src.length)
+      for(let j=0;j<a.length;j++)a[j]=C.rot[k][j]*1e-4
       for (let i = 0; i < n; i++) { q.fromArray(a, 4 * i).normalize(); if (b === 'Hips') q.premultiply(turn); q.toArray(a, 4 * i) }
+      if(b!=='Hips')rotations.set(src,a.slice())
       tracks.push(new T.QuaternionKeyframeTrack(bones[b].name + '.quaternion', times, a))
     })
     const clip = new T.AnimationClip(name, C.dur, tracks)
@@ -227,7 +237,7 @@ export function createCaster(host, data) {
   const ready = (id) => !!READY[id]
   function clip(id) {
     const acts = host.acts(), name = READY[id].clip
-    if (!acts[name]) for (const c of clipsOf(T, data, host.root(), host.hero(), host.sex())) { const a = host.mixer().clipAction(c); a.setLoop(T.LoopOnce); a.clampWhenFinished = true; acts[c.name] = a }
+    if (!acts[name]) for (const c of clipsOf(T, data, host.root(), host.hero(), host.sex(),name)) { const a = host.mixer().clipAction(c); a.setLoop(T.LoopOnce); a.clampWhenFinished = true; acts[c.name] = a }
     return acts[name] ? name : ''
   }
   function cast(id) {
@@ -304,7 +314,14 @@ export function createCaster(host, data) {
       }
     }
     if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
-    const hand = host.hand(); if(hand==='tw')fx.primeBack(); if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
+    const hand = host.hand()
+    // 每格最多預備一招，仍允許在模型剛出現的當格直接施放。
+    if (!live && host.root() && host.acts()) {
+      const next=Object.keys(READY).find(id=>R.NEW[id].wp===hand&&!host.acts()[READY[id].clip])
+      if(next)clip(next)
+    }
+    if(hand==='tw')fx.primeBack()
+    if(!live && hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
     if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
     const G = live && READY[live.id]
@@ -321,8 +338,36 @@ export function createCaster(host, data) {
 const uint = (x, max) => Number.isSafeInteger(x) && x >= 0 && x <= max
 export function receiver(host, data, now = () => performance.now()) {
   const { T } = host
-  const clips = new WeakMap()
-  return (r, e, mobs) => {
+  const bowClips=new WeakMap()
+  // 資源歸角色持有；不共用發射位置、時間或命中資料。
+  function prepare(r) {
+    const tier=host.grade()
+    let pool=r.skillPool
+    if(pool && pool.root===r.root && pool.mix===r.mix && pool.tier===tier)return pool
+    pool?.dispose()
+    // 新進視野就收到施放時，只掛本招的額外特效。基底和法杖批次仍由每個角色各自持有。
+    const opts={height:host.height,camera:host.camera,light:host.light,night:host.night,body:()=>r.root,tier,who:r.peer}
+    let fx=withStaff(original(T,host.scene,opts),T,host.scene,opts)
+    function ensure(id){
+      const wrap=id==='twFlurry'?withFlurry:id==='gsWave'?withWave:id==='gsLunge'?withLunge:null
+      if(wrap&&!fx.supports(id))fx=wrap(fx,T,host.scene,opts)
+      return fx
+    }
+    const actions=new Map()
+    return r.skillPool={
+      root:r.root,mix:r.mix,tier,get fx(){return fx},ensure,
+      action(name){
+        if(!actions.has(name)){
+          const [clip]=clipsOf(T,data,r.root,r.g,r.sex,name)
+          if(clip)actions.set(name,r.mix.clipAction(clip))
+        }
+        return actions.get(name)
+      },
+      pending(){return Object.keys(READY).find(id=>R.NEW[id].wp===r.armIn&&!actions.has(READY[id].clip))},
+      dispose(){fx.dispose();for(const a of actions.values())this.mix.uncacheAction(a.getClip());actions.clear();if(r.skillPool===this)r.skillPool=null}
+    }
+  }
+  function receive(r, e, mobs) {
     if (!r?.mix || !r.root || e.length !== 6) return
     let [, , id, serial, phase, arg] = e
     if (typeof id !== 'string' || !Object.hasOwn(READY, id) || !uint(serial, 1e9) || !serial) return
@@ -343,17 +388,23 @@ export function receiver(host, data, now = () => performance.now()) {
     if (serial <= (r.lastCast20 || 0) || at < r.nextCast20 || !uint(arg, 2000) || arg < 250 || r.armIn !== S.wp) return
     r.nextCast20 = at + 750 // 共用冷卻一秒，留給網路抖動
     r.lastCast20 = serial
-    if (!clips.has(r.root)) clips.set(r.root, clipsOf(T, data, r.root, r.g, r.sex))
-    const clip = clips.get(r.root).find(q => q.name === G.clip)
-    if (!clip) return
     if(bows[id]){
-      r.show20=remoteArchery(host,r,clip,data.motion[G.clip],serial,id,at,arg/1000,mobs,old)
+      let cache=bowClips.get(r.root)
+      if(!cache)bowClips.set(r.root,cache=new Map())
+      if(!cache.has(G.clip))cache.set(G.clip,clipsOf(T,data,r.root,r.g,r.sex,G.clip)[0])
+      const clip=cache.get(G.clip)
+      if(clip)r.show20=remoteArchery(host,r,clip,data.motion[G.clip],serial,id,at,arg/1000,mobs,old)
       return
     }
-    old?.dispose()
-    const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg, castMul: arg / 1000 })
-    const c = { id, S, time, t: 0, over: false }
-    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, night: host.night, body: () => r.root, tier: host.grade(), who: r.peer })
+    if(old?.rig)old.dispose()
+    old?.retire?.()
+    const pool=prepare(r),fx=pool.ensure(id),act=pool.action(G.clip)
+    // 舊版每次遠端起手都建立獨立亂數序列。本機仍連續取樣。
+    fx.restartRandom()
+    if(pool.warmed && pool.warmed<=4){fx.reset();pool.warmed=0}
+    if(!act)return
+    const clip=act.getClip(),time=R.timing(id,{atkSpeed:1000/arg,castMul:arg/1000})
+    const c={id,S,time,t:0,over:false}
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
     const chain=S.shape.t==="chain"
@@ -471,10 +522,32 @@ export function receiver(host, data, now = () => performance.now()) {
         }
         fx.update(dt, held, r.g.position, r.f)
       },
-      dispose() {
-        if (r.cur === act) { act.stop(); r.cur = null }
-        fx.dispose()
+      retire() {
+        if(r.show20!==this)return
+        if(r.cur===act){act.stop();r.cur=null}
+        fx.reset()
       },
+      dispose(){if(r.show20===this){this.retire();pool.dispose()}},
     }
   }
+  receive.prepare=r=>{
+    if(!r.root||!r.mix||r.show20||!['gs','tw','st'].includes(r.armIn))return false
+    const pool=prepare(r),id=pool.pending()
+    if(id){pool.action(READY[id].clip);return true}
+    // 遠端只有當前武器可信，不猜副手。切換時只補本武器。
+    if(pool.hand!==r.armIn){pool.hand=r.armIn;pool.warmed=0}
+    if(!pool.warmed){
+      if(r.armIn==='tw')pool.ensure('twFlurry').warm(false)
+      if(r.armIn==='gs'){pool.ensure('gsWave');pool.ensure('gsLunge').warm(true)}
+      if(r.armIn==='st')pool.fx.primeStaff()
+      pool.warmed=1
+    }
+    if(pool.warmed<=4){
+      pool.fx.update(1/60,[],r.g.position,r.f)
+      pool.warmed++
+      return true
+    }
+    return false
+  }
+  return receive
 }

@@ -38,15 +38,21 @@ export function withStaff(base,T,scene,opt){
     mesh.name='staff-fx';mesh.renderOrder=19;mesh.frustumCulled=false
     scene.add(mesh)
   }
-  function vertex(p,c,a){
+  function color(c){
+    let k=palette.get(c)
+    if(!k)palette.set(c,k=new T.Color(c))
+    return k
+  }
+  function vertex(p,c,a){ write(p,color(c),Math.min(1,Math.max(0,a))) }
+  function write(p,k,a){
     if(count===capacity)return // 新招優先，極多目標時只裁掉最舊的尾霧
-    if(!palette.has(c))palette.set(c,new T.Color(c))
-    const k=palette.get(c)
-    pos.setXYZ(count,p.x,p.y,p.z);rgba.setXYZW(count++,k.r,k.g,k.b,Math.min(1,Math.max(0,a)))
+    pos.setXYZ(count,p.x,p.y,p.z);rgba.setXYZW(count++,k.r,k.g,k.b,a)
   }
   function band(a,b,c,d,col,k,end=col,e=k){
-    vertex(a,col,k);vertex(b,col,k);vertex(c,end,e)
-    vertex(c,end,e);vertex(d,end,e);vertex(a,col,k)
+    const startColor=color(col),endColor=end===col?startColor:color(end)
+    k=Math.min(1,Math.max(0,k));e=Math.min(1,Math.max(0,e))
+    write(a,startColor,k);write(b,startColor,k);write(c,endColor,e)
+    write(c,endColor,e);write(d,endColor,e);write(a,startColor,k)
   }
   function streak(a,b,w,col,k,tip=0,end=col,e=0){
     dir.subVectors(b,a);side.crossVectors(dir,eye).normalize()
@@ -81,7 +87,7 @@ export function withStaff(base,T,scene,opt){
       if(!Object.hasOwn(spells,c.id))return base.cue(name,c,d,p,yaw)
       if(base.gone)return false
       if(name==='start'){
-        init(c.id!=='twBack')
+        init(c.id==='meteor')
         effects.push({c,origin:p.clone(),p:p.clone(),yaw,age:-1,tip:p.clone(),paint:spells[c.id]})
       }
       const s=effects.find(x=>x.c===c)
@@ -168,6 +174,6 @@ export function withStaff(base,T,scene,opt){
       base.interrupt()
     },
     reset(){clear();base.reset()},
-    dispose(){clear();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose()}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
+    dispose(){clear();if(mesh){scene.remove(mesh);if(brush.rock){scene.remove(brush.rock);brush.rock.material.dispose();brush.rock.geometry.dispose();brush.rock=null}mesh.geometry.dispose();mesh.material.dispose();mesh=null}base.dispose()}
   })
 }

@@ -1,3 +1,4 @@
+import {sheet020} from './fx_plane020.mjs'
 // 流影步的特效：滑過去的路上留下人形殘影、兩道跟著刀尖的低流光、收勢時沿路兩側各一道長刀光。由 fx_skill020.mjs 建立與推進。
 // 殘影是主角當下的姿勢：網格共用原本那一份，只把骨頭矩陣抄一份凍住，不在 CPU 上算頂點。
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
@@ -99,8 +100,12 @@ export function createFlow({ T, group, paint, add, tier, noise, spark, puff, lat
 
   // ---------- 人形殘影 ----------
   const N = FLOW.ghosts[tier], slots = Array.from({ length: N }, (_, i) => ({ t: 9, life: 1, n: 0, meshes: [], bones: new Map(), u: { ...tone(), dir: { value: dir }, me: { value: here }, day, neckY: {value:0}, secondary: { value: N >= 4 && (N-1-i)%2 ? 1 : 0 }, smear: { value: 0 }, age: { value: 1 }, seed: { value: 3.7 * i + 1 }, power: { value: 1 }, apart: { value: 0 } }, x: 0, z: 0 }))
-  for (const g of slots) for (const [k, skinning] of [['skin', true], ['hard', false]]) g[k] = paint(GHOST_V, ghostF(noise), g.u, { skinning, side: T.FrontSide, depthWrite: true, defines: { ...fine } })
-  for (const g of slots) g.blade = paint(GHOST_V,ghostF(noise),g.u,{depthWrite:true,defines:{BLADE:1}})
+  const ghostShader=ghostF(noise)
+  function materialize(g){
+    if(g.skin)return
+    for (const [k, skinning] of [['skin', true], ['hard', false]]) g[k] = paint(GHOST_V, ghostShader, g.u, { skinning, side: T.FrontSide, depthWrite: true, defines: { ...fine } })
+    g.blade = paint(GHOST_V,ghostShader,g.u,{depthWrite:true,defines:{BLADE:1}})
+  }
   const weapons = new WeakSet(), neck = V()
   let sources = [], owner = null, neckBone = null
   // 看得見的本體：身體、頭髮、衣物、兩把刀。半透明的光效、睫毛一類的小片不算
@@ -130,6 +135,7 @@ export function createFlow({ T, group, paint, add, tier, noise, spark, puff, lat
   }
   function snap(i, extra) { // extra：這一格已經多走了幾公尺，往回挪，殘影的間距才整齊
     const g = slots[i]; if (!sources.length) return
+    materialize(g)
     g.u.neckY.value = neckBone ? neckBone.getWorldPosition(neck).y : here.y + 1.18
     const done = new Set()
     sources.forEach((o, j) => {
@@ -189,7 +195,7 @@ export function createFlow({ T, group, paint, add, tier, noise, spark, puff, lat
   const normal = (d, j) => { p.fromBufferAttribute(d, 2 * j); const l = p.length() || 1; for (let e = 0; e < 2; e++) d.setXYZ(2 * j + e, p.x / l, p.y / l, p.z / l) }
 
   // ---------- 收勢：沿路兩側各一道長刀光 ----------
-  const sheet = new T.PlaneGeometry(1, 1, low ? 28 : rich ? 110 : 64, 6), cuts = [0, 1].map((k) => { const u = { ...tone(), mid: { value: V() }, up: { value: V() }, fwd: { value: V() }, radius: { value: 2 }, tall: { value: 0.4 }, wide: { value: 0.4 }, from: { value: 3.02 }, to: { value: 0.20 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 9 + 7 * k } }; return { u, t: 9, m: add(sheet, paint(CUT_V, cutF(noise), u, { defines: { ...fine } }), 7) } })
+  const sheet = sheet020(T,1, 1, low ? 28 : rich ? 110 : 64, 6), cuts = [0, 1].map((k) => { const u = { ...tone(), mid: { value: V() }, up: { value: V() }, fwd: { value: V() }, radius: { value: 2 }, tall: { value: 0.4 }, wide: { value: 0.4 }, from: { value: 3.02 }, to: { value: 0.20 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 9 + 7 * k } }; return { u, t: 9, m: add(sheet, paint(CUT_V, cutF(noise), u, { defines: { ...fine } }), 7) } })
   function swing(at, head) {
     aim(head, run && at); here.copy(at); if (!run) run = { t: 0.28, cut: -1, far: 0, kick: true, land: true, dust: 0, bits: 0 }
     const L = Math.max(1.2, Math.min(FLOW.reach, Math.hypot(at.x - from.x, at.z - from.z)))

@@ -1,3 +1,4 @@
+import {sheet020} from './fx_plane020.mjs'
 // 亂舞只取武器掛點，與施放者共用同一個時間軸。每條帶只連同一刀的樣本。
 // uv.x 沿刃根到尖，uv.y 沿單刀的取樣順序。一般混色先壓住草色，再畫亮芯。
 const vertexShader = `
@@ -70,7 +71,7 @@ export function withFlurry(base,T,scene,{tier=1,sound=()=>{},shake=()=>{}}) {
   scene.add(group)
   let cast=null, prime=false, lamp=null, elapsed=0
   function ribbon() {
-    const n=cap*fine+1, g=new T.PlaneGeometry(1,1,1,n-1)
+    const n=cap*fine+1, g=sheet020(T,1,1,1,n-1)
     const {position:p,uv}=g.attributes
     const across=new T.BufferAttribute(new Float32Array(p.array.length),3).setUsage(T.DynamicDrawUsage)
     g.setAttribute('across',across)

@@ -1,14 +1,46 @@
 import {chips} from './fx_st_nova.mjs'
 
 // 完整封閉的熔岩球，不依攝影機朝向裁面。表面熱脈在物件空間連續。
-export function lavaRock(T,tier){
-  const g=new T.IcosahedronGeometry(1,3+tier*2)
+// 同畫質共用未上傳的幾何範本。每個施法者獨立持有緩衝與材質，離線時可單獨釋放。
+const templates=new WeakMap()
+function rockShape(T,tier){
+  if(!templates.has(T))templates.set(T,new Map())
+  const cache=templates.get(T)
+  if(cache.has(tier))return cache.get(tier)
+  // 熔岩 shader 只取 position。從 20 個正三角形細分，不生成用不到的法線、貼圖座標。
+  const hull=new T.IcosahedronGeometry(1,0),src=hull.attributes.position
+  const n=4+tier*2, coords=new Float32Array(20*n*n*9)
+  const phi=(1+Math.sqrt(5))/2
+  const axis=x=>Math.sign(x)*(Math.abs(x)>.7?phi:1)
+  const corner=i=>new T.Vector3(axis(src.getX(i)),axis(src.getY(i)),axis(src.getZ(i)))
+  let offset=0
+  const emit=p=>{p.toArray(coords,offset);offset+=3}
+  for(let k=0;k<src.count;k+=3){
+    const a=corner(k+2),b=corner(k),c=corner(k+1)
+    let prev
+    for(let row=0;row<=n;row++){
+      const left=a.clone().lerp(c,row/n),right=b.clone().lerp(c,row/n),m=n-row,line=[]
+      for(let j=0;j<=m;j++)line.push(left.clone().lerp(right,j/(m||1)).normalize())
+      if(prev)for(let j=0;j<=m;j++){
+        emit(prev[j+1]);emit(line[j]);emit(prev[j])
+        if(j<m){emit(prev[j+1]);emit(line[j+1]);emit(line[j])}
+      }
+      prev=line
+    }
+  }
+  hull.dispose()
+  const g=new T.BufferGeometry().setAttribute('position',new T.BufferAttribute(coords,3))
   const pos=g.attributes.position
   for(let i=0;i<pos.count;i++){
     const x=pos.getX(i),y=pos.getY(i),z=pos.getZ(i)
     const r=.98+.046*Math.sin(6*x+3*y)*Math.cos(7*z)+.031*Math.cos(9*y-4*z)
     pos.setXYZ(i,r*x,r*y,r*z)
   }
+  cache.set(tier,g)
+  return g
+}
+export function lavaRock(T,tier){
+  const g=new T.BufferGeometry().copy(rockShape(T,tier))
   const mat=new T.ShaderMaterial({
     uniforms:{heat:{value:0}},defines:{RICH:tier>=3?1:0},
     vertexShader:`varying vec3 localP; varying float facing;

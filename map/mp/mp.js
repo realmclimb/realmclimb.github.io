@@ -1075,7 +1075,7 @@ function syncCloak(r) {
 }
 
 function disposeCC(r) {
-  r.show20?.dispose(); r.show20 = null;
+  r.show20?.dispose(); r.show20 = null; r.skillPool?.dispose();
   H?.weaponTrial?.drop(r);
   r.ambientActor?.restore(); r.ambientActor = null;
   cosmeticsWear?.clear(r.root);
@@ -1257,16 +1257,20 @@ function tick(dt) {
   window.__mobSync?.tick(dt);
   if (!RL.length) return;
   // 同一心跳抵達或同時躲雨時，後到的相同姿勢留在自然站姿，避免同屏齊動。
-  let showing = 1 << H.ambientId;
+  let showing = 1 << H.ambientId, primed20=false;
   const now = performance.now(), P = H.P;
   for (let ri = 0; ri < RL.length; ri++) {
     const r = RL[ri];
     followMotion(r, now, INTERP_MS, interp); animTick(r, now); remoteLegs(r, now);
     const d = Math.hypot(r.x - P.X, r.y - P.Y), vis = d < FAR;
+    const use20=connected && window.RC_SK020 && d<MID && r.mix
+    if(!use20 && !r.show20)r.skillPool?.dispose()
+    if(use20&&!primed20&&!r.show20)primed20=window.__cast20?.receive?.prepare?.(r)
     if (r.show20) {
       const s = r.show20;
       if (!connected || !window.RC_SK020 || d >= MID || !r.mix || !s.pose(now - INTERP_MS)) {
-        s.dispose(); r.show20 = null; playAnim(r, false);
+        if(use20&&s.retire)s.retire();else s.dispose()
+        r.show20 = null; playAnim(r, false);
       } else if (s.released) playAnim(r, false);
     }
     if (vis !== r.vis) {
