@@ -4904,7 +4904,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   if(q.bar===on){if(!slot(id))hbSet(q.i,{t:'sk',id});hbFlash(q.i);const k=gameInput?.label('skill'+(q.i+1));return'已放在'+hbWhere(q.i)+(k&&k!=='—'?'，按 '+k+' 施放':'')}
   other[q.i]={t:'sk',id};localStorage.setItem(key(q.bar),JSON.stringify(other));window.__save?.now('hotbar');return'已放進'+(q.bar?'副武器':'主武器')+'的'+hbWhere(q.i)}
  function old(id,t){const S=R.tuned(id,t>1?tiered(SK[id],t):SK[id],GROW.lv),k=S.dmg&&GROW.core?GROW.core.skillPower(id,D,GROW.st.end+(wearBonus.end??0))*GEAR.dmg:0,one=Math.round((S.dmg||0)*k),n=S.n||1;
-  return{name:S.name,one,n,all:id==='flurry'?one*(n-1)+Math.round(S.dmg*1.6*k):one*n,heal:S.heal,mp:S.mp,cd:S.cd,S,desc:SK_FX[id]?SK_FX[id](S):skwDesc(id).replace(/　每秒魔力.*$/,'。')}}
+  return{name:S.name,one,n,all:id==='flurry'?one*(n-1)+Math.round(S.dmg*1.6*k):one*n,heal:S.heal,mp:S.mp,cd:S.cd,S,desc:SK_FX[id]?SK_FX[id](S):skwDesc(id).replace(/　每秒魔力.*$/,'')}}
  const cooldown=(cd,S)=>S?.toggle||!GROW.core?cd:GROW.core.cooldown({dur:S?.dur,cd},D.cooldownCut);
  const extra=()=>[...(SK.thousand_cranes?['thousand_cranes']:[]),...GROW.sk.filter(id=>id!=='thousand_cranes'&&!R.infoOf(id)&&SK[id])].map(id=>{const q=old(id,1),got=!skLocked(id),has=!got&&window.__inv?.INV?.count(SK[id].orbItem)>0;return{id,name:q.name,unique:true,tier:+got,max:1,rare:false,state:got?'got':has?'ready':'short',need:'',live:true,conds:[],next:null,desc:q.desc,tags:[],slot:slot(id),on:false,
   stats:[{k:'cd',name:'冷卻',v:String(+cooldown(q.cd,q.S).toFixed(1)),unit:'秒'},{k:'mp',name:'魔力',v:String(q.mp)}],action:got?{kind:'max',text:'已學會'}:has?{kind:canLearnOrb(id)?'go':'off',text:'學習（專屬獨特天賦球 ×1）'}:{kind:'max',text:'需要專屬獨特天賦球'}}});

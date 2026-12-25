@@ -147,3 +147,12 @@ test('獨特不分組、不顯示取得方式，五種武器看同一招', async
     assert.doesNotMatch(root.innerHTML,/全服唯一|任務|稀有|基礎|等級|data-learn|data-sub/)
   }
 })
+
+test('兩種附魔隱去另列的魔力費用後只保留原句的一個句號',()=>{
+ const source=readFileSync(new URL('../combat/combat.js',import.meta.url),'utf8')
+ const description=source.slice(source.indexOf('{const base=skwDesc;skwDesc=function(k){const el='),source.indexOf('{const base=skwRender;skwRender=function(){base();if(skw.hidden)return;for(const el'))
+ const begin=source.indexOf(' function old(id,t){const S=R.tuned')
+ const old=source.slice(begin,source.indexOf(' const cooldown=',begin))
+ const card=Function('SK','ENCH','R','GROW','SK_FX','enchDrain','let skwDesc;'+description+old+';return old')({enFire:{toggle:'fire'},enIce:{toggle:'ice'}},{fire:{dmg:.15},ice:{keep:4,stacks:4,freeze:1,freezeElite:.5,lock:8}},{tuned:(_,s)=>s},{lv:8},{},()=>3)
+ for(const id of ['enFire','enIce'])assert.match(card(id,1).desc,/只能開一種。$/)
+})
