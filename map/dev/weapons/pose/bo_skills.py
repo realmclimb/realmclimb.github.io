@@ -27,6 +27,7 @@ def arms(a,pose,cant=47):
     for joint,angle in [('Spine',-10),('Spine1',-8),('Neck',-13),('Head',13)]:E.bend(a,w,joint,E.rz(angle))
     # 左手固定弓把與箭台，右手以勾弦點為目標。角度順序照 arm.read。
     aim=np.array([-.177,.881,.51])
+    if pose=='anchor':aim=np.array([-.158,1.065,.46])
     tilt=E.rz(cant)
     L=[30,36,-30,32,35,10,-6]
     R=[15,49,44,99,-58,4,12]
@@ -61,7 +62,7 @@ def arms(a,pose,cant=47):
                 b=m[0]@a.grips['trial-bow']
                 z=np.r_[((b@REST)[:3]-aim)*110,(b[:3,2]-tilt[:,2])*10,(b[:3,1]-tilt[:,1])*9]
             else:
-                target=aim-[0,0,{'short':.37,'snap':.51,'full':.48,'nock':.25}[pose]]
+                target=aim-[0,0,{'short':.37,'anchor':.552,'snap':.51,'full':.48,'nock':.25}[pose]]
                 z=((m[0]@HOOK)[:3]-target)*110
             return np.r_[z,(x-start)*.029]
         fn=E.wrists(w,side)
@@ -91,6 +92,38 @@ def plant(a,w,down,forward,heel=0):
             # 支點在靴底前緣，低於趾骨。繞前緣轉，避免提踵把鞋尖壓入土裡。
             t=t+np.array([0,-.053,.066])
         E.leg(a,w,s,t+rot@(f-t),pole,rot@a.W0[n+'Foot'][:3,:3])
+
+def soles(a,w):
+    # 用同角色原弓架勢當固定基準，逐腳讀蒙皮靴底，不取片段第一格歸零。
+    if not hasattr(a,'boots'):
+        p,_,_,si,sw,bones,inv=a.model.skin[0]
+        main=np.array(bones)[si[np.arange(len(p)),sw.argmax(1)]]
+        a.boots=[]
+        for side in ('Left','Right'):
+            mask=np.isin(main,[b for b in bones if b.startswith((side+'Foot',side+'Toe'))])
+            a.boots.append((np.c_[p[mask],np.ones(sum(mask))],si[mask],sw[mask]/sw[mask].sum(1)[:,None]))
+    bones,inv=a.model.skin[0][-2:]
+    y=np.array([w[b][1]@m for b,m in zip(bones,inv)])
+    return np.array([np.einsum('vki,vi,vk->v',y[j],p,g).min() for p,j,g in a.boots])
+
+def support(a,w,down,forward,kneel,heel):
+    for b in w:w[b]=E.mat(np.eye(3),np.array([0,-down,forward]))@w[b]
+    ref=soles(a,a.W0)
+    for j,(s,n) in enumerate([('L','Left'),('R','Right')]):
+        h,k,f,t=[a.W0[n+b][:3,3] for b in ('UpLeg','Leg','Foot','ToeBase')]
+        axis=E.nz(f-h)
+        pole=E.nz(k-h-axis*((k-h)@axis))
+        rot=np.eye(3)
+        if s=='R':
+            pole=(1-kneel)*pole+kneel*np.array([-.28,-.54,.85])
+            rot=E.tip(heel)
+            t=t+np.array([0,-.053,.066])
+        pos=t+rot@(f-t)
+        for _ in range(4):
+            E.leg(a,w,s,pos,pole,rot@a.W0[n+'Foot'][:3,:3])
+            delta=ref[j]-soles(a,w)[j]
+            if abs(delta)<.0001:break
+            pos[1]+=delta
 
 def curve(i,keys):
     return PchipInterpolator(*zip(*keys))(i)
@@ -168,20 +201,29 @@ def build(a,plan):
                 hand=E.limb(w,q,'L',a.sex)[2]
                 E.bend(a,w,'LeftHand',hand[:3,:3]@keep.T)
         if plan is PLANS['BO_EAGLE']:
-            down,step,turn=curve(i,[(0,[0,0,0]),(15,[.036,-.01,5]),(36,[.076,-.035,14]),
-                (52,[.076,-.035,14]),(54,[.074,.035,8]),(58,[.065,.123,-4]),(64,[.062,.092,0]),(78,[0,0,0])])
-            heel=curve(i,[(0,0),(46,0),(61,18),(77,0),(78,0)])
-            plant(a,w,down,step,heel)
-            E.bend(a,w,'Spine',E.ry(turn))
-            r=float(curve(i,[(0,0),(54,0),(58,1),(64,.76),(73,0),(78,0)]))
-            E.bend(a,w,'RightShoulder',E.ry(-34*r))
-            E.bend(a,w,'RightArm',E.ry(-21*r))
-            E.bend(a,w,'LeftArm',E.tip(-6*r))
-            E.bend(a,w,'Spine1',E.tip(10*r))
-            E.bend(a,w,'Spine2',E.ry(-turn))
-            E.bend(a,w,'RightShoulder',E.ry(-15*r))
+            if a.sex=='m':
+                E.bend(a,w,'Neck',E.rz(-curve(i,[(0,0),(22,0),(30,19),(35,9),(54,9),(62,0),(78,0)])))
+                twist=curve(i,[(0,0),(23,0),(34,-19),(54,-19),(63,0),(78,0)])
+                axis=E.nz(w['RightHand'][:3,3]-w['RightArm'][:3,3])
+                keep=w['RightHand'][:3,:3].copy()
+                E.bend(a,w,'RightArm',Rotation.from_rotvec(axis*twist,degrees=True).as_matrix())
+                E.bend(a,w,'RightHand',keep@w['RightHand'][:3,:3].T)
+                q=E.angles(w,a.sex)['R']
+                for key in 'de':q[key]=np.clip(q[key],-18.6,18.6)
+                hand=E.limb(w,q,'R',a.sex)[2]
+                E.bend(a,w,'RightHand',hand[:3,:3]@keep.T)
+            # 半跪拉滿，定住二十格。放箭後雙膝伸展、軀幹彈起，右肘往背後打開。
+            crouch,step=curve(i,[(0,[0,0]),(12,[.48,.045]),(32,[1,.11]),(54,[1,.11]),
+                                 (63,[.08,-.024]),(69,[.21,-.02]),(78,[0,0])])
+            heel=curve(i,[(0,0),(37,0),(53,17),(56,17),(74,0),(78,0)])
+            support(a,w,crouch*(.242 if a.sex=='m' else .273),step,crouch,heel)
+            kick=float(curve(i,[(0,0),(54,0),(63,1),(65,.9),(77,0),(78,0)]))
+            E.bend(a,w,'Spine',E.tip(-12*kick-(11.6 if a.sex=='m' else 7.6)*crouch))
+            E.bend(a,w,'RightShoulder',E.ry(-62*kick))
+            E.bend(a,w,'RightArm',E.ry(-37*kick))
+            E.bend(a,w,'LeftArm',E.tip(-9*kick))
         if a.sex=='m' and plan.get('sole'):
-            offset=-plan.get('lower',.0042 if plan is PLANS['BO_EAGLE'] else .0044)
+            offset=-plan.get('lower',.0044)
             for b in w:w[b]=E.mat(np.eye(3),np.array([0,offset,0]))@w[b]
         F.append(w)
     return F
@@ -225,7 +267,7 @@ PLANS['BO_BIND']=dict(lower=.002,sole=True,dur=.75,shots=[.38],nock=[[0,.38]],po
 PLANS['BO_RAIN']=dict(sole=True,dur=.95,shots=[.45],nock=[[0,.45]],poses=[
  (0,'idle'),(9,'nock'),(14,'short'),(26,'full'),(29,'full'),(38,'short'),(57,'idle')])
 
-PLANS['BO_EAGLE']=dict(cant=32,sole=True,dur=1.30,shots=[.90],nock=[[0,.90]],poses=[
- (0,'idle'),(12,'nock'),(23,'short'),(34,'snap'),(54,'snap'),(58,'short'),(65,'short'),(78,'idle')])
+PLANS['BO_EAGLE']=dict(cant=32,lower=.002,sole=True,dur=1.30,shots=[.90],nock=[[0,.90]],poses=[
+ (0,'idle'),(12,'nock'),(23,'short'),(34,'anchor'),(54,'anchor'),(63,'short'),(66,'short'),(78,'idle')])
 
 if __name__=='__main__':export(*sys.argv[1:])
