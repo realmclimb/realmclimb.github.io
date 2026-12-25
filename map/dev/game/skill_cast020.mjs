@@ -28,7 +28,9 @@ export function clipsOf(T, data, root, hero, sex) {
       for (let i = 0; i < n; i++) { q.fromArray(a, 4 * i).normalize(); if (b === 'Hips') q.premultiply(turn); q.toArray(a, 4 * i) }
       tracks.push(new T.QuaternionKeyframeTrack(bones[b].name + '.quaternion', times, a))
     })
-    out.push(new T.AnimationClip(name, C.dur, tracks))
+    const clip=new T.AnimationClip(name, C.dur, tracks)
+    if(name==='TW_FLOW')clip.soles=C.soles
+    out.push(clip)
   }
   return out
 }
