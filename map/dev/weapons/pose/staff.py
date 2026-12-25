@@ -37,8 +37,17 @@ def clip(A,src,design,early=False):
         q,_=E.solve(w,A.sex,q,'LR',goal,keep=.067,rounds=14,limit={'p':(-135,110),'d':(-18,18),'e':(-18,18)})
         F.append(E.put(w,q,A.sex))
     t=np.arange(n+1)
+    if n==51 and hit==25 and A.sex=="f":
+        # 使用男角同一條外旋支線，再按女角肩寬、握點與截面重解。
+        srcm=json.loads((src/"ST_CHAINm.json").read_text())
+        arm=srcm["clips"]["ST_CHAIN"]["m"]["rot"]
+        for i,w in enumerate(F):
+            q,h=local(A,w)
+            for b,r in zip(srcm["parts"],arm):
+                if b.startswith(("Right","Left")) and b.endswith(("Arm","Hand","Shoulder")):q[b]=np.array(r[4*i:4*i+4])*.0001
+            F[i]=world(A,q,h)
     F=fit(A,F,src,(pr,z,pl,lock,np.isin(t,pin),np.isin(t,point)),dual)
-    height=sole_fn(A);ref=height(floor(A)) if n==36 else np.zeros(2)
+    height=sole_fn(A);ref=np.zeros(2) if (n,hit) in [(51,29),(63,35)] else height(floor(A))
     for i,w in enumerate(F):
         for j,b in enumerate(('Left','Right')):
             delta=height(w)[j]-ref[j]

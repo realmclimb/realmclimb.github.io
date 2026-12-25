@@ -4,7 +4,7 @@ def check(key,src,s,quick=False):
     A=actor(src,s)
     j=json.loads((src/(key.upper()+s+'.json')).read_text())
     get=reader(A,j,key.upper())
-    height=sole_fn(A);ref=height(floor(A)) if n==36 else np.zeros(2)
+    height=sole_fn(A);ref=sole_fn(A)(Actor(src,'st',s).W0)-dict(m=93.54,f=94.51)[s]
     audit=Audit(A)
     A.grip['trial-sword']=A.grip['trial-staff']
     audit.gear={'trial-sword':p@l[:3,:3].T+l[:3,3] for p,c,t,b,l,k in A.model.rigid if k=='STA'}
