@@ -24,6 +24,7 @@ attachClip(data,json('c/st_ice.json'),'ST_ICE')
 attachClip(data,json('c/st_thunder.json'),'ST_THUNDER')
 attachClip(data,json('c/st_bloom.json'),'ST_BLOOM')
 attachClip(data,json('c/st_meteor.json'),'ST_METEOR')
+attachClip(data,json('c/st_chain.json'),'ST_CHAIN')
 const fail = (...args) => {
   console.error('異常', ...args)
   process.exitCode = 1

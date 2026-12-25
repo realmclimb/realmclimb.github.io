@@ -15,6 +15,7 @@ attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.met
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_thunder.json',import.meta.url))),'ST_THUNDER')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_bloom.json',import.meta.url))),'ST_BLOOM')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_meteor.json',import.meta.url))),'ST_METEOR')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_chain.json',import.meta.url))),'ST_CHAIN')
 attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
 Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
 const base = Object.fromEntries(['m', 'f'].map((s) => [s, JSON.parse(readFileSync(new URL(`../../cc/base_${s}.json`, import.meta.url)))]))
@@ -608,4 +609,46 @@ test('隕火疊上 16 隻野獸的霜氣，不截斷也不超出共用緩衝',()
   assert.equal(g.drawRange.count,5364+16*(64+18)*6)
   assert.ok(w.host.scene.getObjectByName("meteor-rock").visible)
   assert.ok(g.drawRange.count<g.attributes.position.count)
+})
+
+test('連鎖閃電只沿命中名單逐跳，中斷無出手，過代即停',()=>{
+  for(let tier=0;tier<5;tier++){
+    const sent=[],w=world('st',{grade:()=>tier,hitPoint:m=>m.g.position,visual:(...a)=>sent.push(a)})
+    const mobs=Array.from({length:5},(_,id)=>({...w.foe,Y:2+id*5,net:{id,gen:2},g:new T.Group()}))
+    w.host.enemies=()=>mobs
+    w.host.hit=(m,dmg,S,h)=>w.C.contact(m,1,h.id)
+    w.CB.target=mobs[0]
+    assert.ok(w.C.cast('chainBolt'));run(w,1)
+    assert.deepEqual(sent.map(q=>q[2]),[0,1])
+    assert.deepEqual(sent[1][3].map(q=>q[0]),[0,1,2,3])
+    const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'m',x:0,y:0,f:Math.PI,anim:{}}
+    const recv=receiver(w.host,data,()=>1000)
+    recv(r,[1,'v20',...sent[0]],mobs)
+    const show=r.show20
+    show.pose(1100);show.draw(.1)
+    let strikes=0
+    show.fx.strike=()=>strikes++
+    if(tier===0)show.read(2,0,1250)
+    if(tier===1)mobs[2].net.gen++
+    if(tier===2)mobs[1].X=14
+    for(let j=0;j<2;j++)recv(r,[1,'v20',...sent[1]],mobs)
+    for(let j=0;j<4;j++){
+      show.pose(1434+51*j);show.draw(.051)
+      assert.equal(strikes,Math.min(j+1,[0,2,1,4,4][tier]))
+    }
+    assert.equal(sent.length,2)
+    show.dispose()
+  }
+})
+test('連鎖的結算同格，四段亮邊相隔三格',()=>{
+  const w=world('st'),hit=[],light=[]
+  const mobs=Array.from({length:4},(_,i)=>({...w.foe,Y:2+i*5}))
+  w.host.enemies=()=>mobs
+  let frame=0
+  w.host.hit=(m,dmg,S,h,later)=>{hit.push(frame);later(()=>light.push(frame))}
+  w.CB.target=mobs[0]
+  assert.ok(w.C.cast('chainBolt'))
+  for(frame=1;frame<=50;frame++)run(w,1/60)
+  assert.deepEqual(hit,[26,26,26,26])
+  assert.deepEqual(light,[26,29,32,35])
 })
