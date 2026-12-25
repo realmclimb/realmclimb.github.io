@@ -63,6 +63,7 @@ def clip(A,src,design,early=False):
                 if b.startswith(("Right","Left")) and b.endswith(("Arm","Hand","Shoulder")):q[b]=np.array(r[4*i:4*i+4])*.0001
             F[i]=world(A,q,h)
     F=fit(A,F,src,(pr,z,pl,lock,np.isin(t,pin),np.isin(t,point)),dual)
+    if (n,hit)==(51,25):importlib.import_module('st_chain').whip(A,F)
     height=sole_fn(A);ref=np.zeros(2) if (n,hit) in [(51,29),(63,35)] else height(floor(A))
     for i,w in enumerate(F):
         for j,b in enumerate(('Left','Right')):

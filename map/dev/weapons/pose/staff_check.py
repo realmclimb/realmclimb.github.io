@@ -38,7 +38,8 @@ def check(key,src,s,quick=False):
         if not quick:assert not bad and wrist<=19.5 and gap<=15 and slip<=6 and max(err)<=5 and low>=-5 and turn<=50
     if not quick:
         frames=[0,round(hit*.5),hit-3,hit,hit+3,round((hit+n)/2),n]
+        if key=='st_chain': frames=[0,12,18,23,25,30,38,51]
         cells=[picture(A,get(t),view=v,size=(309,334),dist=7.4,at=(0,1.05,.25),text=f'{s} {t}') for v in [(0,5),(81,8),(165,10)] for t in frames]
-        ras.grid(cells,7).save('dev/docs/skills020/'+key+'/'+s+'.jpg',quality=91)
+        ras.grid(cells,len(frames)).save('dev/docs/skills020/'+key+'/'+s+'.jpg',quality=91)
 if __name__=='__main__':
     check(sys.argv[1],Path(sys.argv[2]),sys.argv[3],len(sys.argv)>4)
