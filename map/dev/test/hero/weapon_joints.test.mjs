@@ -78,6 +78,15 @@ test('段名對應：同一支片段的不同叫法找到同一段；沒有的�
   const r = { 'up:Sword_Idle': 1, 'dn:MH_WALK': 1 }; assert.deepEqual(pick(r, 1, 'MH_IDLE', 1, 2), ['up:Sword_Idle', 0.5]); assert.deepEqual(pick(r, 1, 'constructor', 1, 2), ['', 0.5]); assert.deepEqual(pick(r, 0.4, 'x', 1, 2), ['draw', 0.4]); assert.equal(pick(r, 0, 'MH_WALK', 0, 1)[0], 'dn:MH_WALK')
 })
 
+// skill_back.py 的反扣採局部 X 軸，右手與左手都在第 9 格到 -110°。
+function backGrip(bind, frame) {
+  const keys = [[0, 0], [2, 6], [7, 106], [9, 110], [14, 24], [16, 4], [17, 0]]
+  const end = keys.findIndex(([f]) => f >= frame)
+  if (end <= 0) return bind
+  const [a, from] = keys[end - 1], [b, to] = keys[end]
+  const angle = from + (to - from) * (frame - a) / (b - a)
+  return bind.multiply(new T.Quaternion().setFromAxisAngle(V(1, 0, 0), -angle * Math.PI / 180))
+}
 for (const name of ['twm', 'twf']) test(name + ' 雙刀握把、肘角與腕角（含每格間的四元數內插）', () => {
   const t = tracks[name], data = read(name), width = 48
   assert.equal(t.pose, 2)
@@ -101,9 +110,10 @@ for (const name of ['twm', 'twf']) test(name + ' 雙刀握把、肘角與腕角�
         assert.equal(data[at + 32 + k], 1, key + ' 握緊')
         const offset = at + 34 + 7 * k
         assert.ok(V().fromArray(data, offset).distanceTo(V().fromArray(t.grip[k])) < .0001)
-        // 走、跑時左刀拖在身後，握把在掌裡多斜 16 度；其餘動作兩手都是同一種握法
+        // 走、跑時左刀拖在身後，握把在掌裡多斜 16 度；背襲有指定反扣，其餘維持基本握法
         const more = k && /RUN|WALK/.test(key) ? 16 * Math.PI / 180 : 0
-        assert.ok(Math.abs(quat(data, offset + 3).angleTo(quat(t.grip[k], 3)) - more) < .0003)
+        const bind = quat(t.grip[k], 3), expected = key === 'up:TW_BACK' ? backGrip(bind, j) : bind
+        assert.ok(Math.abs(quat(data, offset + 3).angleTo(expected) - more) < .0003, key + ' ' + j + ' 刀 ' + k)
       }
     }
     if (!/^up:MH_(RUN|WALK)$/.test(key)) continue
