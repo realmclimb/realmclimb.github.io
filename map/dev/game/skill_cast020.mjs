@@ -1,11 +1,12 @@
 // v0.20 新技能的施放接線：把規則（skill_rules.mjs）的施放流程接到動作片段、特效、音效與命中。
-// 目前開放：崩山斬、交叉斬、迴身橫掃、亂舞、破空巨刃。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
+// 目前開放：崩山斬、交叉斬、迴身橫掃、亂舞、破空巨刃、貫虹突。combat.js 只交出手上有的函式（host），正式版開關沒開就不會載入這個檔。
 import { withWave } from "../render/fx_gs_wave.mjs"
+import { withLunge } from "../render/fx_gs_lunge.mjs"
 import * as R from './skill_rules.mjs'
 import { withFlurry } from '../render/fx_tw_flurry.mjs'
 import { createSkill020 as original, SCARS } from '../render/fx_skill020.mjs'
 
-const createSkill020 = (T, scene, opts) => withWave(withFlurry(original(T,scene,opts),T,scene,opts),T,scene,opts)
+const createSkill020 = (T, scene, opts) => withLunge(withWave(withFlurry(original(T,scene,opts),T,scene,opts),T,scene,opts),T,scene,opts)
 // 原始片段保留 1.45 秒；只在播放器末端複製末格，供混合淡出。
 export function attachWave(data, wave) {
   if (wave.fps !== data.fps || wave.parts.join() !== data.parts.join()) throw Error('GS_WAVE 骨架版本不合')
@@ -17,7 +18,18 @@ export function attachWave(data, wave) {
   }
   return data
 }
-export const READY = { gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+// 原始片段保留 0.65 秒；只在播放器末端複製末格，供混合淡出。
+export function attachLunge(data, lunge) {
+  if (lunge.fps !== data.fps || lunge.parts.join() !== data.parts.join()) throw Error('GS_LUNGE 骨架版本不合')
+  const all = data.clips.GS_LUNGE = {}
+  for (const sex of 'mf') {
+    const src = lunge.clips.GS_LUNGE[sex], n = Math.ceil(data.fps * .15)
+    const pad = (v,k) => v.concat(...Array(n).fill(v.slice(-k)))
+    all[sex] = { ...src, dur:src.dur+n/data.fps, hips:pad(src.hips,3), rot:src.rot.map(r=>pad(r,4)) }
+  }
+  return data
+}
+export const READY = { gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   raise: [['swing', 0.45, 0.72]], swing: [['swingH', 1, 0.82]], impact: [['slam', 1, 0.86], ['fireBoom', 0.62, 0.9]], cut: [['swing', 0.95, 1.12]], sweep: [['swingH', 1, 0.94]], gust: [['swing', 0.6, 0.62]],
@@ -85,7 +97,7 @@ export function createCaster(host, data) {
   }
   const W = {
     me: { get X() { return P.X }, set X(v) { P.X = v }, get Y() { return P.Y }, set Y(v) { P.Y = v }, get head() { return P.head }, set head(v) { P.head = v } },
-    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move() {}, place: () => false,
+    shots: [], zones: [], enemies: () => host.enemies(), hit: (m, h) => { if (!flying && live && CB.cast?.r20===live) CB.cast.t = live.t; land(m, h) }, move:(ds,dir)=>host.move(ds,dir), place: () => false,
     cue(name, c, d) {
       if (name === 'shot') {
         d.first = Math.max(0,c.t-c.time.at)
@@ -213,7 +225,7 @@ export function receiver(host, data, now = () => performance.now()) {
     const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, tier: host.grade(), who: r.peer })
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
-    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag' ? 7 : 5)
+    const near = m => m?.g && Math.hypot(m.X-r.x, m.Y-r.y) <= (id === 'gsLunge' ? S.move.dist+S.shape.w+2 : id === 'gsWave' ? S.shape.range+S.shape.w+2 : id === 'gsCrag' ? 7 : 5)
     r.show20 = {
       id, serial, fx, posing: false,
       covers: m => near(m) && (rows ? rows.some(q => q[0] === m.net.id && q[1] === m.net.gen) : !c.over),

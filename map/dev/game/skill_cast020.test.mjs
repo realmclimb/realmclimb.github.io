@@ -5,12 +5,13 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import * as R from './skill_rules.mjs'
 import { MOTION, timesOf } from './skill_motion.mjs'
-import { attachWave, READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
+import { attachLunge, attachWave, READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
 import { tracks } from '../animation/weapon_tracks.mjs'
 
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
 attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
+attachLunge(data,JSON.parse(readFileSync(new URL('../../c/gs_lunge.json',import.meta.url))))
 Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
 const base = Object.fromEntries(['m', 'f'].map((s) => [s, JSON.parse(readFileSync(new URL(`../../cc/base_${s}.json`, import.meta.url)))]))
 
@@ -465,5 +466,49 @@ test('破空巨刃後段收據仍屬於原施放者，遠端中斷不補射',asy
   assert.equal(r.show20.pose(2200),false)
   r.show20.draw(.016)
   assert.ok(!w.host.scene.children.findLast(o=>o.name==='GS_WAVE').visible)
+  r.show20.dispose()
+})
+
+test('貫虹突五檔同位移，撞牆不延長光軌，穿透火花只走實際命中',()=>{
+  for(let tier=0;tier<5;tier++)for(const limit of [2,7]){
+    const w=world('gs',{grade:()=>tier,move:(ds,dir)=>{
+      w.host.P.Y=Math.min(limit,w.host.P.Y+ds*Math.cos(dir))
+      w.host.hero().position.z=-w.host.P.Y
+    }})
+    w.host.hero().rotation.y=Math.PI
+    w.foe.Y=6
+    const group=w.host.scene.getObjectByName('GS_LUNGE')
+    assert.ok(w.C.cast('gsLunge'))
+    run(w,14/60)
+    assert.ok(group.children[0].visible)
+    run(w,7/60)
+    assert.ok(Math.abs(w.host.P.Y-limit)<1e-12)
+    const ring=group.children.at(-2)
+    assert.ok(ring.visible&&Math.abs(ring.position.z+limit+1.55)<.001)
+    assert.equal(w.log.filter(a=>a[0]==='hit').length,+(limit===7))
+    const width=group.children[1].scale.y
+    run(w,6/60)
+    assert.ok(group.children[1].scale.y>width)
+    run(w,.5)
+    assert.ok(!group.visible)
+    w.C.fx.dispose()
+  }
+})
+test('貫虹突遠端依插值位置拉光，雙端被中斷不出氣圈',async()=>{
+  const {receiver}=await import('./skill_cast020.mjs')
+  const w=world('gs',{move:ds=>{w.host.P.Y+=ds}})
+  w.C.cast('gsLunge');run(w,.1);w.CB.cast=null;run(w,.2)
+  assert.ok(!w.host.scene.getObjectByName('GS_LUNGE').visible)
+  const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'gs',sex:'m',x:0,y:0,f:Math.PI,anim:{}}
+  const recv=receiver(w.host,data,()=>1000)
+  recv(r,[1,'v20','gsLunge',1,0,1000],[])
+  const group=w.host.scene.children.findLast(o=>o.name==='GS_LUNGE')
+  for(let i=0;i<10;i++){r.g.position.z=-i*.2;r.show20.pose(1000+i*16);r.show20.draw(.016)}
+  assert.ok(group.children[1].scale.x>3)
+  recv(r,[2,'v20','gsLunge',1,2,0],[])
+  assert.equal(r.show20.pose(1400),false)
+  r.show20.draw(.016)
+  assert.ok(!group.visible)
+  assert.equal(w.log.filter(a=>a[0]==='hit').length,0)
   r.show20.dispose()
 })

@@ -3,7 +3,7 @@
 import { createRequire } from 'node:module'
 import { readFileSync } from 'node:fs'
 import vm from 'node:vm'
-import { attachWave, READY, clipsOf, createCaster } from '../../game/skill_cast020.mjs'
+import { attachLunge, attachWave, READY, clipsOf, createCaster } from '../../game/skill_cast020.mjs'
 import { NEW } from '../../game/skill_rules.mjs'
 import { tracks } from '../../animation/weapon_tracks.mjs'
 const T = createRequire(import.meta.url)('three')
@@ -17,7 +17,7 @@ const G = READY[id],
   rates = [30, 60, 144]
 const at = (p) => new URL('../../../' + p, import.meta.url)
 const json = (p) => JSON.parse(readFileSync(at(p)))
-const data = attachWave(json('c/skill020.json'),json('c/gs_wave.json')),
+const data = attachLunge(attachWave(json('c/skill020.json'),json('c/gs_wave.json')),json('c/gs_lunge.json')),
   base = { m: json('cc/base_m.json'), f: json('cc/base_f.json') }
 const fail = (...args) => {
   console.error('異常', ...args)
@@ -253,6 +253,7 @@ function world(sex, extra) {
     hand: () => skill.wp,
     tier: () => 1,
     aim: () => Math.PI,
+    move(ds, dir) { host.P.X += ds * Math.sin(dir); host.P.Y += ds * Math.cos(dir); S.hero.position.set(host.P.X, 0, -host.P.Y) },
     can: () => true,
     draw: () => false,
     cooldown: (s) => s,
