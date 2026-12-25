@@ -7,12 +7,9 @@ void main(){
   v=uv;
   vec3 p=position;
   if(mode>.5&&mode<1.5){
-    // 同一截面由背側尾緣繞過發光刃口，再回到正側尾緣。
     float a=3.14159265*(uv.x-.5);
-    float edge=cos(a), h=sin(a), side=2.*uv.y-1.;
-    float width=edge*abs(side);
-    float bevel=.18*edge*sin(3.14159265*side);
-    p=vec3(-h+.13*width+bevel,h-.23*width+bevel*.45,1.12*(edge-1.)-.91*width);
+    float edge=cos(a), h=sin(a), width=edge*(1.-uv.y);
+    p=vec3(.16*h,h,1.1*(edge-1.)-1.24*width);
   }
   gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
 }`
@@ -32,27 +29,34 @@ void main(){
     hot=stream*.8+exp(-x*16.)+flash*exp(-x*3.);
     a=f*(h-.51+stream+flash*.66*(1.-x))*level;
   }else if(mode<1.5){
-    float d=abs(v.y*2.-1.);
-    float x=v.x;
-    float sweep=sin(8.*x-4.*age+1.5*sin(7.*x));
-    float edge=.15+.035*sweep;
-    #if DETAIL>=1
-      edge+=.02*sin(19.*x+8.*age);
-    #endif
-    h=1.-smoothstep(.16,.9,d);
-    hot=1.-smoothstep(.04,edge+.16,d);
-    a=(1.-smoothstep(.32,1.,d))*level;
+    // 平筆以弧長為橫軸，沿運動方向拉出乾刷的缺口。
+    float x=v.x,d=v.y-.59;
+    float rough=sin(67.*x+age*8.)*.012+sin(133.*x)*.009;
+    float grain=sin(d*162.+sin(x*18.)*2.+sin(d*52.+x*7.)*3.+age*4.)*.5+.5;
+    float bristle=grain*grain*pow(.5+.5*sin(x*23.+d*37.),2.);
+    float y=abs(d+rough);
+    h=1.-smoothstep(.14,.355,y);
+    hot=1.-smoothstep(.067,.126,y+rough*.7);
+    a=(1.-smoothstep(.33,.405,y+.16*bristle))*(1.-bristle*smoothstep(.045,.19,y));
+    a*=level*smoothstep(0.,.09,min(x,1.-x));
+    rim=vec3(.016,.285,.247);
     #if DETAIL>=2
-      h+=.16*sweep*d;
+      hot+=.67*smoothstep(.88,1.,grain)*smoothstep(.11,.21,y);
     #endif
-    #if DETAIL>=3
-      hot+=.16*exp(-6.*abs(d-.27+.07*sweep));
-      a*=1.-.22*d*d*(.5+.5*sin(27.*x+4.*sweep+6.*age));
-    #endif
-    #if DETAIL>=4
-      hot+=.19*exp(-11.*d);
-      jade=mix(jade,vec3(.18,.81,1.),smoothstep(.38,.96,d));
-    #endif
+  }else if(mode>2.5){
+    vec2 p=v*2.-1.;
+    float r=length(p),b=atan(p.y,p.x+.0001);
+    if(mode<3.5){
+      h=1.-smoothstep(.08,.39,r);
+      hot=.75*(1.-smoothstep(.0,.18,r));
+      a=.86*level*(1.-smoothstep(.44,1.,r));
+      rim=vec3(.055,.04,.077);
+    }else{
+      float l=.13+.83*pow(abs(cos(3.*b+.53+.11*sin(5.*b))),19.);
+      float f=r/l;
+      h=1.-smoothstep(.57,.98,f);hot=1.-smoothstep(.36,.69,f);
+      a=(1.-smoothstep(.68,1.,f))*level;
+    }
   }else{
     vec2 p=2.*v-1.;
     float u=p.x+.34*age;
@@ -80,11 +84,15 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
     return mesh
   }
   const charge=sheet(0), wave=sheet(1), dust=sheet(2), cu=charge.material.uniforms, wu=wave.material.uniforms
+  const soil=sheet(3),star=sheet(4),echo=sheet(1)
+  soil.rotation.x=-Math.PI/2;soil.scale.set(5.6,6.1,1);soil.renderOrder=5
+  let beat=-1
   const origin=V(), forward=V(), up=V(), right=V(), normal=V(), basis=new T.Matrix4()
   const pulse={at:V(),col:new T.Color(0x63ffcd),k:0,far:3}
   const gust={from:V(),to:V(),r:1.18,k:1}
   let cast,flight,prime,lamp
   function clear(){
+    beat=-1;soil.visible=star.visible=echo.visible=false
     cast=flight=lamp=null
     group.visible=prime=charge.visible=dust.visible=wave.visible=false
     cu.level.value=wu.level.value=dust.material.uniforms.level.value=0
@@ -97,6 +105,16 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
     warm(rocks){
       base.warm(rocks)
       if(rocks&&!base.gone&&!group.visible)prime=group.visible=charge.visible=dust.visible=wave.visible=true
+    },
+    waveContact(m){
+      if(!flight||beat>=0&&beat<.052)return
+      beat=0
+      star.position.set(m.X-600,(m.g?.position.y??origin.y-1.3)+1.15,550-m.Y)
+      echo.rotation.copy(wave.rotation);echo.scale.copy(wave.scale)
+      const along=(star.position.x-origin.x)*forward.x+(star.position.z-origin.z)*forward.z
+      echo.position.copy(origin).addScaledVector(forward,Math.max(0,along-.46))
+      star.position.addScaledVector(forward,-.72)
+      echo.material.uniforms.age.value=wu.age.value
     },
     cue(name,c,q,at,yaw){
       if(c?.id!=='gsWave')return base.cue(name,c,q,at,yaw)
@@ -141,7 +159,18 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
         pulse.at.copy(charge.position);pulse.k=k*1.5+flash*5
         if(tier>=2||flash)lamp=pulse
       }
-      dust.visible=wave.visible=false
+      soil.visible=dust.visible=wave.visible=false
+      star.visible=echo.visible=beat>=0
+      if(beat>=0){
+        const cam=typeof camera==='function'?camera():camera
+        if(cam)star.quaternion.copy(cam.quaternion)
+        const k=1-T.MathUtils.smoothstep(beat,.052,.21)
+        star.scale.setScalar(2.65+.84*(1-k))
+        star.material.uniforms.level.value=k
+        echo.material.uniforms.level.value=k*.94
+        beat+=dt
+        if(beat>.21)beat=-1
+      }
       if(flight){
         const {c,q}=flight,G=c.S.shape
         const d=q?q.d:(c.t-c.time.at)*G.speed
@@ -153,6 +182,8 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
           dust.visible=wave.visible=true
           const ground=wave.position.y-G.w
           gust.to.copy(wave.position);gust.to.y=ground
+          soil.visible=true;soil.position.copy(gust.to);soil.position.y+=.066
+          soil.material.uniforms.level.value=wu.level.value*Math.min(1,d)
           gust.from.copy(gust.to).addScaledVector(forward,-Math.min(d,1.8))
           gust.k=wu.level.value
           dust.position.copy(gust.to).addScaledVector(forward,-1.15)
@@ -160,10 +191,10 @@ export function withWave(base,T,scene,{tier=1,camera,sound=()=>{},shake=()=>{}})
           dust.position.y+=.26
           dust.material.uniforms.age.value=d/G.speed
           dust.material.uniforms.level.value=wu.level.value*Math.min(1,d)
-          if(tier>=3){pulse.at.copy(wave.position);pulse.k=3*wu.level.value;lamp=pulse}
+          if(tier>=3){pulse.at.copy(wave.position);pulse.k=.65*wu.level.value;lamp=pulse}
         }
       }
-      group.visible=!!(cast||flight)
+      group.visible=!!(cast||flight||beat>=0)
     },
     interrupt(){cast=null;charge.visible=false;lamp=null;if(!flight)clear();base.interrupt()},
     reset(){clear();base.reset()},
