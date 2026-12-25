@@ -19,6 +19,7 @@ const at = (p) => new URL('../../../' + p, import.meta.url)
 const json = (p) => JSON.parse(readFileSync(at(p)))
 const data = attachLunge(attachWave(json('c/skill020.json'),json('c/gs_wave.json')),json('c/gs_lunge.json')),
   base = { m: json('cc/base_m.json'), f: json('cc/base_f.json') }
+attachClip(data,json('c/tw_back.json'),'TW_BACK')
 attachClip(data,json('c/st_nova.json'),'ST_NOVA')
 attachClip(data,json('c/st_meteor.json'),'ST_METEOR')
 const fail = (...args) => {

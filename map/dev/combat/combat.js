@@ -4873,7 +4873,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
  // 新招式的施放（dev/game/skill_cast020.mjs）。目前是崩山斬、交叉斬兩招樣板：拿著試用的雙手劍、雙刀才放得出來。
  // 其他玩家的演出另走 v20 事件，命中與傷害走原本的逐擊結算
  async function castInit(R){
-  const [M,data,tw,ST_NOVA,ST_METEOR,wave,lunge]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json'),loadJSON('c/tw_flurry.json?v=8d76460ee8'),loadJSON('c/st_nova.json?v=ad8b0cc031'),loadJSON('c/st_meteor.json?v=ff3a4b4547'),loadJSON('c/gs_wave.json?v=ef0dff1012'),loadJSON('c/gs_lunge.json?v=b03205acc9')]);
+  const [M,data,tw,back,ST_NOVA,ST_METEOR,wave,lunge]=await Promise.all([import('./dev/game/skill_cast020.mjs'),loadJSON('c/skill020.json'),loadJSON('c/tw_flurry.json?v=8d76460ee8'),loadJSON('c/tw_back.json?v=fb0d1a3ee7'),loadJSON('c/st_nova.json?v=ad8b0cc031'),loadJSON('c/st_meteor.json?v=ff3a4b4547'),loadJSON('c/gs_wave.json?v=ef0dff1012'),loadJSON('c/gs_lunge.json?v=b03205acc9')]);
+  M.attachClip(data,back,'TW_BACK');
   M.attachClip(data,ST_NOVA,'ST_NOVA');
   M.attachClip(data,ST_METEOR,'ST_METEOR');
   M.attachLunge(data,lunge);
@@ -4887,7 +4888,20 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    g.setIndex(src.index);g.applyMatrix4(mesh.matrixWorld);g.computeBoundingBox();const b=g.boundingBox,c=b.getCenter(p),k=1/Math.max(b.max.x-b.min.x,b.max.y-b.min.y,b.max.z-b.min.z);g.translate(-c.x,-c.y,-c.z);g.scale(k,k,k);return{geometry:g,material:mesh.material}};
   const ST=M.createCaster({T:THREE,scene,P,CB,hero:()=>hero,root:()=>heroRoot,sex:()=>CCH?.api?.S?.sex||'m',mixer:()=>heroMix,acts:()=>heroActs,D:()=>D,
    hand:()=>SW20.arms()?.kind()||window.__mpHost?.weaponTrial?.choice||'sw',tier:id=>window.RC_SK020==='all'?Math.max(1,R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id)):R.tierOf(R.growView({sk:GROW.sk,skT:GROW.xtra?.skT}),id),
-   aim:aimAt,move:(ds,dir)=>tryMoveSwept(P.X+Math.sin(dir)*ds,P.Y+Math.cos(dir)*ds),enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:s=>GROW.core?GROW.core.cooldown({cd:s},D.cooldownCut):s,
+   aim:aimAt,
+   place(x,y){
+    // 只試落腳處。沿線檢查固定障礙，允許越過目標本身，不在牆前留下半程位移。
+    const n=Math.ceil(Math.hypot(x-P.X,y-P.Y)/.18);
+    let h=P.y;
+    for(let i=1;i<=n;i++){
+     const X=P.X+(x-P.X)*i/n,Y=P.Y+(y-P.Y)*i/n,g=heroFloor(X,Y,h+.05);
+     if(!Number.isFinite(g)||Math.abs(g-h)>STEP||blocked(X,Y,g,true)||g+CLEAR>deckCeiling(X,Y,g))return false;
+     h=g;
+    }
+    if(!P.onG||Math.abs(h-P.y)>STEP||!tryMove(x,y))return false;
+    P.y=h;return true;
+   },
+   move:(ds,dir)=>tryMoveSwept(P.X+Math.sin(dir)*ds,P.Y+Math.cos(dir)*ds),enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:s=>GROW.core?GROW.core.cooldown({cd:s},D.cooldownCut):s,
    // 原式 skillHit 一字不改：結算那一下借用同樣是物理刀招的重斬（攻擊力、刀刃命中聲），僵直招式力換成這一招自己的
    // later＝迴身橫掃：扣血、僵直照舊當下結算；火花、亮邊、接觸閃光、附魔光、跳字、叫聲、命中聲交給它，等劍掃到那一隻才播。三隻的份不再擠在命中那一格
    visual:(...a)=>window.RC_SK020&&window.__mobSync?.visual(...a),hitPoint,
@@ -4898,10 +4912,10 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
      if(glint)contactFX={...glint,emit:(p,...r)=>{const q=p.clone();later(()=>glint.emit(q,...r))}};const dir=Math.atan2(P.Y-m.Y,P.X-m.X);
      spark={hit:(_,p,grade)=>{const q=p.clone();later(()=>{ST.fx.strike(q,dir,grade);burst(q,[4,8,12,16][grade],0xe6dcff,5+grade,.26)})}}}
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
-    try{skillHit(m,dmg,{kind:S.kind==='magic'?'missile':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade);if(later)later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
+    try{skillHit(m,dmg,{kind:S.kind==='magic'?'missile':undefined,visual:grade=>{const show=()=>ST.contact?.(m,grade,h.back);if(later)later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
-   hold:(n,t)=>hHold(n,t,.05),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
+   hold:(n,t,fd=.05)=>hHold(n,t,fd),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
    height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(M.MODELS.map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),
    light(){const h=hemi();lit.dir.copy(sun.position).sub(sun.target.position);lit.sun.copy(sun.color).multiplyScalar(sun.intensity*.62);lit.ambient.copy(h.color).lerp(h.groundColor,.35).multiplyScalar(h.intensity*.8);return lit}},data);
   {const base=trySkill;trySkill=function(id){return ST.ready(id)?ST.cast(id):base(id)}}

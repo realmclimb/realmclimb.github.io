@@ -10,6 +10,7 @@ import { tracks } from '../animation/weapon_tracks.mjs'
 
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_back.json',import.meta.url))),'TW_BACK')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_meteor.json',import.meta.url))),'ST_METEOR')
 attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
@@ -601,5 +602,53 @@ test('隕火：吟唱加速不縮短落下的半秒，落點不追蹤，出手�
     other.CB.target=other.foe;other.C.cast('meteor')
     run(other,1);other.foe.Y=14;run(other,1)
     assert.ok(!other.log.some(e=>e[0]==='hit'))
+  }
+})
+
+test('背襲：五檔只成功瞬移一次，背擊收據點金；受阻正面出刀，空揮與打斷不點金', () => {
+  for(let tier=0;tier<5;tier++)for(const mode of ['back','wall','cancel','empty']){
+    const wire=[],hits=[]
+    let places=0
+    const w=world('tw',{
+      grade:()=>tier, enemies:()=>mode==='empty'?[]:[w.foe],
+      place(x,y){places++;if(mode==='wall')return false;Object.assign(w.host.P,{X:x,Y:y});return true},
+      hit(m,d,S,h){hits.push(d);w.C.contact(m,1,h.back)},
+      visual(...a){wire.push([wire.length+1,'v20',...a]);return true},
+      hitPoint(){return new T.Vector3(0,1,-2)}
+    })
+    w.foe.net={id:0,gen:1};w.foe.g=new T.Group()
+    if(mode==='wall')w.foe.head=Math.PI
+    assert.ok(w.C.cast('twBack'))
+    run(w,.15)
+    if(mode==='cancel')w.CB.cast=null
+    run(w,.15)
+    assert.equal(places,mode==='empty'?0:1)
+    const rear=mode==='back', hit=rear||mode==='wall'
+    assert.equal(hits.length,+hit)
+    if(hit){
+      const S=R.NEW.twBack
+      assert.equal(hits[0],S.x*R.UNIT*R.tierK(1)*(rear?1.5:1))
+      assert.equal(wire.find(e=>e[4]===1)[5][0][2],rear?5:1)
+    }
+    assert.equal(wire.some(e=>e[4]===3),rear||mode==='cancel')
+    const geo=w.host.scene.getObjectByName('staff-fx').geometry
+    if(mode!=='cancel')assert.ok(geo.drawRange.count>0)
+    assert.ok(geo.attributes.position.array.every(Number.isFinite))
+    const {root,hero}=skeleton('f')
+    const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'tw',sex:'f',x:0,y:0,f:Math.PI,anim:{}}
+    const recv=receiver(w.host,data,()=>1000)
+    for(const e of wire)recv(r,e,[w.foe])
+    const show=r.show20
+    if(mode==='cancel')assert.equal(show.pose(1150),false)
+    else{
+      for(let i=0;i<=18;i++){
+        assert.ok(show.pose(1000+i*1000/60))
+        r.mix.update(1/60);show.draw(1/60)
+      }
+      if(tier>=3 && hit)assert.equal(!!show.fx.lamp?.k,rear)
+    }
+    show.dispose()
+    run(w,.9);assert.equal(w.C.fx.live,false)
+    w.C.fx.dispose()
   }
 })
