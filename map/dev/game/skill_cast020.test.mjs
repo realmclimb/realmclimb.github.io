@@ -5,11 +5,12 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import * as R from './skill_rules.mjs'
 import { MOTION, timesOf } from './skill_motion.mjs'
-import { READY, SOUNDS, clipsOf, createCaster } from './skill_cast020.mjs'
+import { READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
 import { tracks } from '../animation/weapon_tracks.mjs'
 
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
+Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
 const base = Object.fromEntries(['m', 'f'].map((s) => [s, JSON.parse(readFileSync(new URL(`../../cc/base_${s}.json`, import.meta.url)))]))
 
 // 只要骨頭：從創角底模的描述檔取骨架
@@ -93,7 +94,7 @@ function world(hand = 'gs', extra = {}) {
 }
 const run = (w, sec) => { for (let i = 0; i < sec * 60; i++) { w.C.tick(1 / 60); if (w.CB.cast) w.C.step(1 / 60); w.C.late() } }
 test('施放：扣魔、進冷卻，命中時刻與傷害照資料表，收招交還操作', () => {
-  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw'], ['gsSweep', 'gs']]) {
+  for (const [id, hand] of [['gsCrag', 'gs'], ['twCross', 'tw'], ['twFlurry', 'tw'], ['gsSweep', 'gs']]) {
     const w = world(hand), S = R.NEW[id]; assert.equal(w.C.cast(id), true); assert.equal(w.CB.mp, 100 - S.mp); assert.equal(w.CB.skCd[id], S.cd); run(w, 1.2)
     const hits = w.log.filter((x) => x[0] === 'hit'); assert.deepEqual(hits.map((x) => x[3]), timesOf(id).hits.map((_, i) => i)); hits.forEach((h, i) => { assert.ok(h[1] - timesOf(id).hits[i] >= -1e-3 && h[1] - timesOf(id).hits[i] <= 1 / 60 + 1e-3); assert.equal(h[2], +(S.x * R.UNIT).toFixed(2)) })
     assert.equal(w.CB.cast, null); assert.equal(w.log.at(-1)[0], 'done')
@@ -276,10 +277,9 @@ test('崩山斬：劍刃在命中那一格碰地（差不到一格），入土 5
 })
 
 test('雙端演出只傳實播順序，重送、超頻、異常目標與中斷不重播', async () => {
-  const { receiver } = await import('./skill_cast020.mjs')
-  for (const id of ['gsSweep', 'gsCrag', 'twCross']) {
+  for (const id of ['gsSweep', 'gsCrag', 'twCross', 'twFlurry']) {
     const armIn = R.NEW[id].wp, wire = [], local = [], seen = []
-    const mobs = [1, 0, 2].map((n, i) => ({ X: (i-1)*.6, Y: 2, cb: { hp: 1000, st: 'chase', body: .5 }, g: new T.Group(), net: { id: n, gen: 1 } }))
+    const mobs = (id === 'twFlurry' ? [1,0] : [1,0,2]).map((n, i) => ({ X: (i-1)*.6, Y: 2, cb: { hp: 1000, st: 'chase', body: .5 }, g: new T.Group(), net: { id: n, gen: 1 } }))
     const w = world(armIn, {
       enemies: () => mobs,
       visual(...a) { wire.push([wire.length+1, 'v20', ...a]); return true },
@@ -295,7 +295,7 @@ test('雙端演出只傳實播順序，重送、超頻、異常目標與中斷�
     const send = e => recv(r, e, [...mobs].sort((a,b) => a.net.id-b.net.id))
     assert.ok(w.C.cast(id)); run(w, 1.2)
     assert.deepEqual(wire.map(e => e[4]), [0,1],id)
-    assert.equal(local.length, R.NEW[id].n * 3)
+    assert.equal(local.length, R.NEW[id].n * mobs.length)
     const [begin, batch] = wire
     for (const bad of [NaN, -1, 10, 2001, {}, '1000']) send([...begin.slice(0,5), bad])
     assert.equal(r.show20, undefined)
@@ -315,4 +315,81 @@ test('雙端演出只傳實播順序，重送、超頻、異常目標與中斷�
     send([5,'v20',id,1,2,0]); assert.equal(show.pose(2700), false)
     show.dispose(); assert.ok(show.fx.gone)
   }
+})
+
+test('亂舞五檔空揮仍有五道交替刀光與金色雙斬，斷招不補光、不送火花', () => {
+  for (let tier=0; tier<=4; tier++) for (const stop of [false,true]) {
+    const events=[]
+    const w=world('tw',{grade:()=>tier,enemies:()=>[],visual:(...a)=>!!events.push(a)})
+    const gear=READY.twFlurry.gear.map(name=>{
+      const o=new T.Group(); o.name=name; w.host.root().add(o); return o
+    })
+    const g=w.host.scene.getObjectByName('TW_FLURRY'), seen=new Set()
+    assert.ok(w.C.cast('twFlurry'))
+    for(let i=0;i<90;i++){
+      if(i===21&&stop) w.CB.cast=null
+      for(const o of gear)o.position.x=i*.01
+      run(w,1/60)
+      if(stop&&i>=21)assert.equal(g.visible,false)
+      for(const [j,o] of g.children.entries()) if(g.visible&&o.visible){
+        const u=o.material.uniforms,n=Math.round(u.phase.value/1.87)
+        assert.equal(u.finish.value,+(n===5))
+        if(n!==5)assert.equal(n,j)
+        else assert.ok(j===5||j===6)
+        seen.add(n+':'+j)
+      }
+    }
+    assert.equal(seen.size,stop?2:7)
+    assert.deepEqual(events.map(e=>e[2]),stop?[0,2]:[0])
+    w.C.fx.dispose()
+    assert.equal(g.parent,null)
+  }
+})
+
+test('遠端亂舞第二刀中斷，之後即使收到舊收據也不復播', () => {
+  const w=world('tw'), {root,hero}=skeleton('f')
+  for(const name of READY.twFlurry.gear){ const o=new T.Group(); o.name=name; root.add(o) }
+  const r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'tw',sex:'f',x:0,y:0,f:0,anim:{}}
+  const t=1000, recv=receiver(w.host,data,()=>t)
+  const send=(phase,arg)=>recv(r,[phase+1,'v20','twFlurry',1,phase,arg],[])
+  send(0,1000)
+  const show=r.show20, band=w.host.scene.children.findLast(o=>o.name==='TW_FLURRY')
+  for(let i=0;i<19;i++){
+    assert.ok(show.pose(t+5+i*1000/60))
+    r.mix.update(1/60);show.draw(1/60)
+  }
+  assert.ok(band.visible && band.children[1].visible)
+  send(2,0);send(1,[[0,1,3,940]])
+  assert.equal(show.pose(t+950),false)
+  show.draw(1/60)
+  assert.equal(band.visible,false)
+  show.dispose()
+  assert.equal(band.parent,null)
+})
+
+test('亂舞第五刀保留前三道扇面，末刀雙刃同亮、照明會退去',()=>{
+  const w=world('tw',{grade:()=>4})
+  const band=w.host.scene.getObjectByName('TW_FLURRY')
+  for(const name of READY.twFlurry.gear){const o=new T.Group();o.name=name;w.host.root().add(o)}
+  w.C.cast('twFlurry')
+  for(let f=1;f<=45;f++){
+    run(w,1/60)
+    for(const o of band.children.filter(o=>o.visible))tips(o)
+  }
+  function tips(o){
+    const g=o.geometry,p=g.attributes.position,uv=g.attributes.uv
+    for(const j of [0,g.drawRange.count/3]){
+      assert.deepEqual(Array.from(p.array.slice(j*3,j*3+3)),Array.from(p.array.slice(j*3+3,j*3+6)))
+      assert.equal(uv.getX(j),uv.getX(j+1))
+    }
+    assert.ok(g.drawRange.count>=12)
+  }
+  assert.ok(band.children.slice(2,5).every(o=>o.visible))
+  run(w,12/60)
+  assert.ok(band.children.slice(5).every(o=>o.visible&&o.material.uniforms.finish.value===1))
+  band.children.slice(5).forEach(tips)
+  assert.ok(w.C.fx.lamp.k>2)
+  run(w,.6)
+  assert.equal(band.visible,false)
+  assert.equal(w.C.fx.lamp,null)
 })
