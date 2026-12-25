@@ -349,9 +349,10 @@ window.__save = { now: r => saver.request(r || 'force'), get state() { return sa
 function placeAt(p) {
   H.teleport(p.X, p.Y);
   const P = H.P;
-  if (Number.isFinite(p.y) && Math.abs(P.X - p.X) < 1e-3 && Math.abs(P.Y - p.Y) < 1e-3) {
-    const y = H.walkTop(p.X, p.Y, p.y + .3);
-    if (Math.abs(y - p.y) < 1 && !(H.blocked && H.blocked(p.X, p.Y, y))) { P.y = y; P.vy = 0; P.onG = true; }
+  /* 落地和走路用同一套腳底範圍（heroLand），進場第一格才不會再升降；挪開超過兩公尺或不是那一層，就照 teleport 的結果 */
+  if (Number.isFinite(p.y) && H.heroLand && Math.abs(P.X - p.X) < 1e-3 && Math.abs(P.Y - p.Y) < 1e-3) {
+    H.heroLand(p.y + .3);
+    if (Math.abs(P.y - p.y) >= 1 || Math.hypot(P.X - p.X, P.Y - p.Y) > 2) H.teleport(p.X, p.Y);
   }
   if (Number.isFinite(p.f)) P.head = p.f;
 }
@@ -810,14 +811,23 @@ function scrub(r, rt) {
 function push(r, X, Y, h, f, t) { const i = r.hd; r.tx[i] = X; r.ty[i] = Y; r.th[i] = h; r.tf[i] = f; r.tm[i] = t; r.hd = (i + 1) % NS; if (r.ns < NS) r.ns++; }
 const angLerp = (a, b, k) => { let d = (b - a) % (2 * Math.PI); if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; return a + d * k; };
 /* 內插：找出畫面時間（現在 −0.15 秒）前後兩筆 */
+let pathAt = -1, pathMs = 0;
+function pathOf(r, i, j) { if (r.vis === false || !H?.remotePath) return null; const t = performance.now(), p = H.remotePath(r.tx[i], r.ty[i], r.th[i], r.tx[j], r.ty[j], r.th[j]); pathMs += performance.now() - t; return p; }
+function pathFor(r, i, j) { if (r.pt0 === r.tm[i] && r.pt1 === r.tm[j]) return; r.pt0 = r.tm[i]; r.pt1 = r.tm[j]; r.path = r.nt0 === r.pt0 && r.nt1 === r.pt1 ? r.next : pathOf(r, i, j); }
 function interp(r, now) {
   if (!r.ns) return;
+  if (pathAt !== now) { pathAt = now; pathMs = 0; }
+  /* 還沒播到的那一對先算好，一格最多花 0.3 毫秒：很多人同時繞同一個角時分散到幾格做 */
+  if (r.ns > 1 && pathMs < .3) { const a = (r.hd - 2 + NS) % NS, b = (r.hd - 1 + NS) % NS; if (r.tm[a] > now - INTERP_MS && r.nt0 !== r.tm[a]) { r.next = pathOf(r, a, b); r.nt0 = r.tm[a]; r.nt1 = r.tm[b]; } }
   const rt = now - INTERP_MS; let newer = -1;
   for (let k = 1; k <= r.ns; k++) {
     const i = (r.hd - k + NS) % NS;
     if (r.tm[i] <= rt) {
       if (newer < 0) { r.x = r.tx[i]; r.y = r.ty[i]; r.h = r.th[i]; r.f = r.tf[i]; return; }   /* 最新一筆也比畫面時間舊：停在最新位置 */
       const u = (rt - r.tm[i]) / Math.max(1, r.tm[newer] - r.tm[i]);
+      /* 直線會切過牆角、柱子時，沿讓開的折線走。每一對封包只算一次，頭尾仍是封包位置 */
+      pathFor(r, i, newer);
+      if (r.path) { const p = r.path, at = u * p[p.length - 1]; let k = 4; while (k < p.length - 4 && p[k + 3] < at) k += 4; const v = (at - p[k - 1]) / Math.max(1e-6, p[k + 3] - p[k - 1]); r.x = p[k - 4] + (p[k] - p[k - 4]) * v; r.y = p[k - 3] + (p[k + 1] - p[k - 3]) * v; r.h = p[k - 2] + (p[k + 2] - p[k - 2]) * v; r.f = angLerp(r.tf[i], r.tf[newer], u); return; }
       r.x = r.tx[i] + (r.tx[newer] - r.tx[i]) * u; r.y = r.ty[i] + (r.ty[newer] - r.ty[i]) * u; r.h = r.th[i] + (r.th[newer] - r.th[i]) * u; r.f = angLerp(r.tf[i], r.tf[newer], u); return;
     }
     newer = i;

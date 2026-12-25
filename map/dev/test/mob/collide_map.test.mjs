@@ -248,7 +248,7 @@ test('退回中一直按跳：跳不起來，不能借脫困在半空再跳一�
 test('別人看到的退回也平順：照正式每秒 10 筆、延後 0.15 秒內插', { skip, timeout: 600000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, F = w.FREE, fail = []; let n = 0; w.WALKERS.length = 0
   const src = readFileSync(path.join(map, 'mp/mp.js'), 'utf8'), cut = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j) }, num = k => +src.match(new RegExp('\\b' + k + ' *= *(\\d+)'))[1]
-  const { push, interp, NS } = new Function('NS', 'INTERP_MS', cut('function push(r', '/* 內插：') + cut('function interp(r', 'function playAnim') + 'return{push,interp,NS}')(num('NS'), num('INTERP_MS')), send = num('SEND_MS')
+  const { push, interp, NS } = new Function('NS', 'INTERP_MS', 'H', cut('function push(r', '/* 內插：') + cut('let pathAt', 'function playAnim') + 'return{push,interp,NS}')(num('NS'), num('INTERP_MS'), { remotePath: w.remotePath }), send = num('SEND_MS')
   for (const [m, a, x, y, h] of [['跳跑', 130, 414, 713, 18.8896], ...JSON.parse(readFileSync(new URL('./stops.json', import.meta.url))).filter((_, i) => i % 3 === 0)]) for (const fps of [15, 60]) {
     const u = Math.cos(a * Math.PI / 180), v = Math.sin(a * Math.PI / 180), r = { hd: 0, ns: 0, tx: Array(NS), ty: Array(NS), th: Array(NS), tf: Array(NS), tm: Array(NS) }; spawn(w, x, y, h); jump(w); let sent = -1e9, last = null, back = -1e9
     for (let i = 0; i < fps * 3; i++) {
@@ -265,22 +265,21 @@ test('傳送、重生、上下繩、對話、上船、劇情移動、切換地�
   P.X = 470; w.heroReset(); assert.deepEqual([F.trail.length, F.go, F.hold, F.t, F.rep, F.ex, F.eh], [0, null, null, 0, 0, P.X, P.y])
   // 每個入口都要接到同一個函式；上船、劇情、重生、地圖切換都經過 teleport
   const page = readFileSync(path.join(map, 'index.html'), 'utf8'), body = (a, b) => { const i = page.indexOf(a); assert.ok(i >= 0, a); return page.slice(i, page.indexOf(b, i)) }
-  assert.match(body('function teleport(X,Y){', '\nconst '), /P\.y=walkTop\(P\.X,P\.Y,999\)\}heroReset\(\)\}/, '傳送：找到空位之後才清')
-  assert.match(body('function useRope(){', '\nconst '), /heroReset\(\)/, '上繩'); assert.match(body('if(u>=1){P.climb=null', '\n'), /heroReset\(\)/, '下繩')
+  assert.match(body('function teleport(X,Y){', '\nconst '), /heroLand\(999\)\}/, '傳送'); assert.match(body('function heroLand(from){', '\n}'), /heroReset\(\)$/, '落地：找到空位之後才清')
+  assert.match(body('function useRope(){', '\nconst '), /heroReset\(\)/, '上繩'); assert.match(body('if(u>=1){P.climb=null', '\n'), /heroLand\(/, '下繩')
   assert.match(body('TALKC.t=talkTarget()', '\n'), /heroReset\(\)/, '開始對話')
   assert.match(page, /else\{teleport\(GROW\.home\[0\],GROW\.home\[1\]\)/, '重生'); assert.match(page, /teleport\(LP\[0\],LP\[1\]\)/, '切換地點'); assert.match(page, /teleport:\(X,Y\)=>teleport\(X,Y\)/, '劇情')
   const story = readFileSync(path.join(map, 'dev/game/hidden_game.mjs'), 'utf8'); assert.match(story, /ctx\.teleport\(T\.ferry_far/, '上船')
-  assert.equal((page.match(/P\.X=(?!=)/g) || []).length, 14, '多了一處直接改玩家位置：確認要不要清腳印')
+  assert.equal((page.match(/P\.X=(?!=)/g) || []).length, 16, '多了一處直接改玩家位置：確認要不要清腳印')
 })
 // 12-25 統籌：按住前進不可以一直來回（重複循環），也不可以黏在轉角、柱子上。量法在 dev/tools/collide/back.mjs，accept.mjs 也用同一支
 test('按住前進：28 處實走地點沒有重複循環，單次往後滑開不超過 0.6 公尺', { skip, timeout: 600000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { scan, spots } = await import('../../tools/collide/back.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
-  const r = scan(w, spots()); assert.ok(r.n >= 100); assert.deepEqual([r.loops, r.long], [[], []])
+  const r = scan(w, spots()); assert.ok(r.n >= 100); assert.deepEqual([r.loops, r.again, r.long], [[], [], []])
 })
-// 歷次清單還沒歸零（多半是同一處重複一次就站住）。這裡只鎖住不准變多；修好幾筆就把數字調小
-test('按住前進：歷次不合格清單的循環與過長只准變少（尚未達標，不是通過）', { skip, timeout: 600000 }, async () => {
+test('按住前進：歷次不合格清單最多繞一次、總後退 1.2 公尺內', { skip, timeout: 600000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { scan, past } = await import('../../tools/collide/back.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
-  const r = scan(w, past()); assert.ok(r.n >= 1200); assert.ok(r.loops.length <= 37 && r.long.length <= 3, `循環 ${r.loops.length}、過長 ${r.long.length}`)
+  const r = scan(w, past()); assert.ok(r.n >= 1200); assert.deepEqual([r.loops, r.long], [[], []])   // 最多繞一次、總後退 1.2 公尺內
 })
 test('不黏牆：斜著撞到柱子、轉角要自己繞過去，跑 3 秒至少有正式站 v0.19.1 的八成', { skip, timeout: 300000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, RUN } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; w.WALKERS.length = 0
@@ -290,4 +289,54 @@ test('不黏牆：斜著撞到柱子、轉角要自己繞過去，跑 3 秒至�
     if (far < old * least) fail.push(`(${x},${y}) ${deg.toFixed(0)} 度 走 ${far.toFixed(1)}，正式站 ${old}`)
   }
   assert.deepEqual(fail, [])
+})
+// 12-25 Astra 複驗①：別人的角色在兩筆封包（100 毫秒）之間走直線，會切過牆角、柱子。中間要沿讓開的路走，頭尾仍是封包位置
+test('遠端角色：兩筆封包之間不切過牆角（陷入不超過 8 公分），不抖、跟得上封包', { skip, timeout: 900000 }, async () => {
+  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { spawn, tick } = await import('../../tools/collide/play.mjs'), { spots, past } = await import('../../tools/collide/back.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; let n = 0, cut = 0; w.WALKERS.length = 0
+  const src = readFileSync(path.join(map, 'mp/mp.js'), 'utf8'), part = (a, b) => { const i = src.indexOf(a), j = src.indexOf(b, i); assert.ok(i >= 0 && j > i, a); return src.slice(i, j) }, num = k => +src.match(new RegExp('\\b' + k + ' *= *(\\d+)'))[1]
+  const NS = num('NS'), send = num('SEND_MS'), lag = num('INTERP_MS'), { push, interp } = new Function('NS', 'INTERP_MS', 'H', part('function push(r', '/* 內插：') + part('let pathAt', 'function playAnim') + 'return{push,interp}')(NS, lag, { remotePath: w.remotePath })
+  for (const [name, x, y, h, a] of [['Astra 民居右角柱', 584.4, 269.2, null, 37.4762], ...spots(), ...past().filter((_, i) => i % 4 === 0)]) for (const [v, fps] of [[9.936, 60], [5.04, 30]]) {
+    const u = Math.cos(a * Math.PI / 180), k = Math.sin(a * Math.PI / 180), r = { hd: 0, ns: 0, tx: Array(NS), ty: Array(NS), th: Array(NS), tf: Array(NS), tm: Array(NS) }, G = []
+    spawn(w, x, y, h ?? w.walkTop(x, y, w.gridH(x, y) + 1.5)); let sent = -1e9, last = null, worst = 0
+    for (let i = 0; i < fps * 3; i++) {
+      const t = i * 1000 / fps; if (i) tick(w, u, k, v, 1 / fps); if (t - sent >= send - 1) { push(r, Math.round(P.X * 100) / 100, Math.round(P.Y * 100) / 100, Math.round(P.y * 100) / 100, 0, t); sent = t }
+      interp(r, t); G.push([t, P.X, P.Y, P.y, r.x, r.y, r.h]); if (t < lag + send) continue
+      if (last && Math.hypot(r.x - last[0], r.y - last[1]) > 14 / fps + .02) { fail.push(`${name} 第 ${i} 格 一格走 ${Math.hypot(r.x - last[0], r.y - last[1]).toFixed(2)}`); break }
+      last = [r.x, r.y]
+    }
+    const X = G.flatMap(g => [g[1], g[4]]), Y = G.flatMap(g => [g[2], g[5]]), near = new Near(await collect(w, { box: [Math.min(...X) - 2, Math.min(...Y) - 2, Math.max(...X) + 2, Math.max(...Y) + 2] })), pen = (X, Y, z) => (.35 - near.dist(X, Y, z, .35, .62, 1.7)) * 100
+    for (const g of G) g.push(pen(g[1], g[2], g[3]))
+    for (const g of G) { if (g[0] < lag + send) continue; n++; const p = pen(g[4], g[5], g[6]); if (p > 8.2 && !G.some(e => Math.abs(e[0] - g[0] + lag) <= send && e[7] > 8.2)) { cut++; worst = Math.max(worst, p) } }   // 本機那段沒陷入，遠端卻陷入
+    if (worst) fail.push(`${name} (${x},${y}) ${a.toFixed(0)} 度 ${fps} 格：遠端陷入 ${worst.toFixed(1)} 公分`)
+    // 停下以後要剛好停在最後一筆封包
+    interp(r, 1e6); const e = (r.hd - 1 + NS) % NS; if (Math.hypot(r.x - r.tx[e], r.y - r.ty[e]) > 1e-9) fail.push(`${name} 沒停在封包位置`)
+  }
+  assert.ok(n > 5000); assert.deepEqual(fail, [], `${cut} 格`)
+})
+// 12-25 CC1：地圖東緣，跳起來擦到石頭後被推過外圍山的擋線，四面都走不動
+test('地圖邊緣：不會被推到擋線外面卡死', { skip, timeout: 300000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, jump } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P; w.WALKERS.length = 0
+  for (const h of [4.526, 4.53, 4.534]) for (const fps of [30, 60]) {
+    spawn(w, 1184, 100, h); for (let i = 0; i < fps * 3; i++) { if (i % fps === 0) jump(w); tick(w, Math.cos(Math.PI / 6), Math.sin(Math.PI / 6), 5.04, 1 / fps) }
+    for (let i = 0; i < fps; i++) tick(w, 0, 0, 0, 1 / fps)
+    const S = [P.X, P.Y, P.y]; let far = 0; for (let a = 0; a < 8; a++) { spawn(w, ...S); for (let i = 0; i < fps * 2; i++) tick(w, Math.cos(a * Math.PI / 4), Math.sin(a * Math.PI / 4), 5.04, 1 / fps); far = Math.max(far, Math.hypot(P.X - S[0], P.Y - S[1])) }
+    assert.ok(far > 1.5, `${h} ${fps} 格：停在 (${S.map(q => q.toFixed(2))})，八方向最遠只走 ${far.toFixed(2)}`)
+  }
+})
+// 12-25 Astra 複驗②：傳送、復活、任務、繩索、進場都用 teleport／heroLand 落地，高度和走路同一套腳底範圍，下一格不會再升降、被推
+test('傳送落點：落地後第一格位移不到 1 公分（全圖抽點與所有會傳送的入口）', { skip, timeout: 900000 }, async () => {
+  const { open } = await import('../../tools/collide/solid.mjs'), { tick } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; let n = 0; w.WALKERS.length = 0
+  const page = readFileSync(path.join(map, 'index.html'), 'utf8'), tps = JSON.parse(page.match(/const TP=(\[\[.*?\]\]);/s)[1].replace(/'/g, '"')), S = [['Astra', 585.3, 271.1], ...tps, ['擺渡遠岸', 0, 0], ['鐘樓', 564.4, 255.5], ...w.ROPES.flatMap(r => [['繩 a', ...r.a], ['繩 b', ...r.b]])].filter(q => q[1])
+  let s = 20261225; const rnd = () => (s = s * 16807 % 2147483647) / 2147483647; for (let i = 0; i < 6000; i++) S.push(['抽點', 8 + rnd() * 1184, 8 + rnd() * 1084]); for (let i = 0; i < 3000; i++) S.push(['城裡', 480 + rnd() * 160, 165 + rnd() * 165])
+  for (const [m, a, x, y] of JSON.parse(readFileSync(new URL('./stops.json', import.meta.url)))) S.push(['歷次清單', x, y])
+  const gentle = (x, y) => { for (let r = 0; r <= 3.6; r += .4) for (let a = 0; a < 16; a++) if (w.slopeAt(x + r * Math.cos(a * Math.PI / 8), y + r * Math.sin(a * Math.PI / 8)) <= 1.15) return true }   // 整片陡崖都站不住的，移遠一點才對
+  for (const [name, x, y] of S) {
+    w.teleport(x, y); if (P.X < 45 || P.X > 1120 || P.Y > 1080) continue   // 地圖外圍的山
+    const X = P.X, Y = P.Y, h = P.y; n++; tick(w, 0, 0, 0); const d = Math.hypot(P.X - X, P.Y - Y, P.y - h); if (d >= .01) fail.push(`${name} (${x.toFixed(2)},${y.toFixed(2)}) → (${X.toFixed(2)},${Y.toFixed(2)},${h.toFixed(2)}) 下一格動 ${(d * 100).toFixed(1)} 公分`)
+    if (name !== '抽點' && name !== '城裡' && Math.hypot(X - x, Y - y) > 4 && gentle(x, y)) fail.push(`${name} (${x},${y}) 被移到 ${Math.hypot(X - x, Y - y).toFixed(1)} 公尺外`)
+  }
+  // 進場回到存檔的樓層（橋下、屋簷下）：mp.js 的 placeAt
+  const mp = readFileSync(path.join(map, 'mp/mp.js'), 'utf8'), i0 = mp.indexOf('function placeAt(p) {'), placeAt = new Function('H', mp.slice(i0, mp.indexOf('\n}', i0) + 2) + ';return placeAt')({ ...w, P })
+  for (const [m, a, x, y, h] of JSON.parse(readFileSync(new URL('./stops.json', import.meta.url)))) { placeAt({ X: x, Y: y, y: h }); const X = P.X, Y = P.Y, z = P.y; n++; tick(w, 0, 0, 0); const d = Math.hypot(P.X - X, P.Y - Y, P.y - z); if (d >= .01) fail.push(`進場 (${x},${y},${h}) 下一格動 ${(d * 100).toFixed(1)} 公分`); if (Math.abs(z - h) > .5 && !P.swim && Math.hypot(X - x, Y - y) < .01) fail.push(`進場 (${x},${y},${h}) 落在 ${z.toFixed(2)} 那一層`) }
+  assert.ok(n > 7000, `只量到 ${n}`); assert.deepEqual(fail.slice(0, 40), [], `共 ${fail.length} 筆`)
 })

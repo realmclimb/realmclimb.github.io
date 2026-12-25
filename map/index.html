@@ -10,7 +10,7 @@
  const q=new URLSearchParams(location.search),n=new URLSearchParams();for(const k of keep)if(q.has(k))n.set(k,q.get(k));
  const t=n.toString();history.replaceState(history.state,'',location.pathname+(t?'?'+t:'')+location.hash)
 }catch(e){}})()</script>
-<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=15baf0408c","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=ace79f792b","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=fc5c0cf654","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=9546ece964","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=3860bd52ae","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=82c360fc3d","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=8a5f20f7e0","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=6d896ab2cb","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=24914fffad","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=cc2a6c4337","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=6c6c50ec4f","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=d426d8dc98","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=15ded3df98","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=6bc67942d3","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=b00b33c54c","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=020d199dfa","./mp/account.mjs":"./mp/account.mjs?v=861ba0fa47","../js/sb/client.js":"../js/sb/client.js?v=ac60506a07","../js/sb/config.js":"../js/sb/config.js?v=384cb02439","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=0b78310fbc","./mp/progress.mjs":"./mp/progress.mjs?v=3142817ec0","./mp/backup.mjs":"./mp/backup.mjs?v=cbf700ee2c","./dev/render/bridge_base.mjs":"./dev/render/bridge_base.mjs?v=6a3d8a7408","./dev/render/waterfall.mjs":"./dev/render/waterfall.mjs?v=b25f3dc33f","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=2b325070eb","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=1a546c151f","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=c5c97f291c","./dev/render/ambient.mjs":"./dev/render/ambient.mjs?v=bc6c4ae918","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=3993aaaee9","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=dfef79ff5e","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=e6f235fe6c","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=ee36244eec","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=203dac1082","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=4853a447ae","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=1d4a9d500b","./dev/render/meadow.mjs":"./dev/render/meadow.mjs?v=2cf2de1f6b","./dev/render/leaves.mjs":"./dev/render/leaves.mjs?v=57a0763d0c","./dev/render/vista.mjs":"./dev/render/vista.mjs?v=67541f7f17","./dev/render/airlife.mjs":"./dev/render/airlife.mjs?v=f411a8644c","./dev/render/ivy.mjs":"./dev/render/ivy.mjs?v=5f8e5a3963","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=a7c9799af1","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=9bdd28f681","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=c9226603bd","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=29656e8d9f","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=29379a9c36","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=25f48df2fb","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=212a43c98d","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=f7f84362c0","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=583e4a7438","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=2ad18d671f","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=e3ae2f4ef7","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=3140a339fd","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=3ae700099f","../js/core.js":"../js/core.js?v=1bc7248087","../js/places07.js":"../js/places07.js?v=41d72ba11a","../js/data08.js":"../js/data08.js?v=e55fcb8630","../js/places08.js":"../js/places08.js?v=c720c89ce5","../js/spawns08.js":"../js/spawns08.js?v=2cc1dedc8d","../js/land08.js":"../js/land08.js?v=042a4e04a6","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=22d5a12bd5","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=9fca192a71","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=886ef179f8","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=30350e68ba","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=80ba8936f3","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=53865ac7ac","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=63c29e3310","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=aeefb30ee8","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=32fceb85e6","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=d79f22ae80","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=e74c51c54d","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=6125812df5","./dev/render/enchant_rich.mjs":"./dev/render/enchant_rich.mjs?v=0c9e43797c","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=288bd4a838","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=86fb5c7905","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=21ccf011e9","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=340b66fbb5","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=d6673b60ee","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=1f9e8ed722","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=4d3aa9e9d9","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=1319bef85d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=75d46bf66d","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=5f1b0d85ca","./dev/game/input.mjs":"./dev/game/input.mjs?v=2c26d58143","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=84bfb00408","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=30c7b9bca0","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=5c1c55a589","../js/arsenal.js":"../js/arsenal.js?v=3c09ba99a4","../js/data06.js":"../js/data06.js?v=e27217ab8f","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=878e5ad07e","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=876a1cdf16","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=b058a7d36b","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=144c3caa90","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=ae5448fb19","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=0cc359bd1e","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=e69b3ced1d","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=4f0dc6a646","./dev/render/pickaxe.mjs":"./dev/render/pickaxe.mjs?v=b009c2b513","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=953829726d","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=fa5ed9edf1","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=8da00e00a1","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=fe6a558038","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=f307f9fea7","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=205abf5396","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=757afec47c","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=708f2f85df","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=257af7fbf8","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=97e2dfdf06","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=4e706e55c2","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=051ef49fd5","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=cffb12067d","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=0111b265f2","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=8e91704392","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=779e52ea0a","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=8753b2db66","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=5b46629fb3","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=0bc78df714","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=a3a23e68de","./dev/game/marsh_motion.mjs":"./dev/game/marsh_motion.mjs?v=49a40c3920","./dev/game/marsh_rig.mjs":"./dev/game/marsh_rig.mjs?v=76fbcb2aa0","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=a7fc71106e","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=5c600c2c46","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=25baf612f9","./mp/mp.js":"./mp/mp.js?v=da9d25b348","./mp/chat.mjs":"./mp/chat.mjs?v=292c4ac06d","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=d74e74703a","./mp/save.js":"./mp/save.js?v=8d3ecdc8f3","./mp/entry.mjs":"./mp/entry.mjs?v=0fee72c140","../js/sb/db.js":"../js/sb/db.js?v=97a45b31db","./mp/room.js":"./mp/room.js?v=336c79b27a","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=33353f4c8b","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=7c9c8a046b","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=62d9b1186f","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=d7a277e776","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=9455b5481f","./mp/mobview.mjs":"./mp/mobview.mjs?v=22619eb347","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=d40c6bc18c","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=3d8d580465","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=d358b34061","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=a80e990bb3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=0647bd3907","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=e9f5369b0c","./dev/render/look.mjs":"./dev/render/look.mjs?v=c877781eb7","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=9cf09b5292","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=089813cd7b","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=1a39351ba4","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=752876bc63","./dev/render/character_look.mjs":"./dev/render/character_look.mjs?v=84da5d16ac","./dev/render/town_lights.mjs":"./dev/render/town_lights.mjs?v=a35e1ce093","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=a528d1fa54","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=891b60352e","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=1075815c17","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=a52e1f66ac","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=15ce73b116","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=83b86edfe2","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=1aa910f90a"}}</script></template>
+<template id="rcImports"><script type="importmap">{"imports":{"./dev/render/frame_guard.mjs":"./dev/render/frame_guard.mjs?v=15baf0408c","./dev/game/balance_trial.mjs":"./dev/game/balance_trial.mjs?v=ace79f792b","./dev/game/stats_v2_table.mjs":"./dev/game/stats_v2_table.mjs?v=fc5c0cf654","./dev/animation/motion_v2.mjs":"./dev/animation/motion_v2.mjs?v=9546ece964","./dev/animation/contact_v2.mjs":"./dev/animation/contact_v2.mjs?v=3860bd52ae","./dev/animation/pack_v2.mjs":"./dev/animation/pack_v2.mjs?v=82c360fc3d","./dev/animation/quadruped_v2.mjs":"./dev/animation/quadruped_v2.mjs?v=8a5f20f7e0","./dev/animation/replant_v2.mjs":"./dev/animation/replant_v2.mjs?v=6d896ab2cb","./dev/animation/timing.mjs":"./dev/animation/timing.mjs?v=24914fffad","./dev/animation/support_v2.mjs":"./dev/animation/support_v2.mjs?v=cc2a6c4337","./dev/animation/gait_v2.mjs":"./dev/animation/gait_v2.mjs?v=6c6c50ec4f","./dev/animation/contacts.mjs":"./dev/animation/contacts.mjs?v=d426d8dc98","./dev/animation/species.mjs":"./dev/animation/species.mjs?v=15ded3df98","./dev/animation/foreleg.mjs":"./dev/animation/foreleg.mjs?v=6bc67942d3","./dev/animation/headroom.mjs":"./dev/animation/headroom.mjs?v=b00b33c54c","./dev/animation/mob_surface.mjs":"./dev/animation/mob_surface.mjs?v=020d199dfa","./mp/account.mjs":"./mp/account.mjs?v=861ba0fa47","../js/sb/client.js":"../js/sb/client.js?v=ac60506a07","../js/sb/config.js":"../js/sb/config.js?v=384cb02439","../js/sb/vendor/supabase.js":"../js/sb/vendor/supabase.js?v=0b78310fbc","./mp/progress.mjs":"./mp/progress.mjs?v=3142817ec0","./mp/backup.mjs":"./mp/backup.mjs?v=cbf700ee2c","./dev/render/bridge_base.mjs":"./dev/render/bridge_base.mjs?v=6a3d8a7408","./dev/render/waterfall.mjs":"./dev/render/waterfall.mjs?v=b25f3dc33f","./dev/render/benchmark.mjs":"./dev/render/benchmark.mjs?v=2b325070eb","./dev/render/finish.mjs":"./dev/render/finish.mjs?v=1a546c151f","./dev/render/daylight.mjs":"./dev/render/daylight.mjs?v=c5c97f291c","./dev/render/ambient.mjs":"./dev/render/ambient.mjs?v=bc6c4ae918","./dev/render/river_mirror.mjs":"./dev/render/river_mirror.mjs?v=3993aaaee9","./dev/render/refine.mjs":"./dev/render/refine.mjs?v=dfef79ff5e","./dev/render/hqx.mjs":"./dev/render/hqx.mjs?v=e6f235fe6c","./dev/render/mesh_workers.mjs":"./dev/render/mesh_workers.mjs?v=ee36244eec","./dev/render/detail.mjs":"./dev/render/detail.mjs?v=203dac1082","./dev/render/visibility206.mjs":"./dev/render/visibility206.mjs?v=4853a447ae","./dev/render/impostor.mjs":"./dev/render/impostor.mjs?v=1d4a9d500b","./dev/render/meadow.mjs":"./dev/render/meadow.mjs?v=2cf2de1f6b","./dev/render/leaves.mjs":"./dev/render/leaves.mjs?v=57a0763d0c","./dev/render/vista.mjs":"./dev/render/vista.mjs?v=67541f7f17","./dev/render/airlife.mjs":"./dev/render/airlife.mjs?v=f411a8644c","./dev/render/ivy.mjs":"./dev/render/ivy.mjs?v=5f8e5a3963","./dev/render/packed.mjs":"./dev/render/packed.mjs?v=a7c9799af1","./dev/animation/wolf_rig.mjs":"./dev/animation/wolf_rig.mjs?v=9bdd28f681","./dev/animation/locomotion.mjs":"./dev/animation/locomotion.mjs?v=c9226603bd","./dev/animation/pounce.mjs":"./dev/animation/pounce.mjs?v=29656e8d9f","./dev/animation/root_motion.mjs":"./dev/animation/root_motion.mjs?v=29379a9c36","./dev/animation/mob_motion.mjs":"./dev/animation/mob_motion.mjs?v=25f48df2fb","./dev/animation/mob_brake.mjs":"./dev/animation/mob_brake.mjs?v=212a43c98d","./dev/animation/mob_turn.mjs":"./dev/animation/mob_turn.mjs?v=f7f84362c0","./dev/animation/mob_ground.mjs":"./dev/animation/mob_ground.mjs?v=583e4a7438","./dev/animation/mob_head.mjs":"./dev/animation/mob_head.mjs?v=2ad18d671f","./dev/animation/deer.mjs":"./dev/animation/deer.mjs?v=e3ae2f4ef7","./dev/game/stats_v2.mjs":"./dev/game/stats_v2.mjs?v=3140a339fd","./dev/game/act_stats.mjs":"./dev/game/act_stats.mjs?v=3ae700099f","../js/core.js":"../js/core.js?v=1bc7248087","../js/places07.js":"../js/places07.js?v=41d72ba11a","../js/data08.js":"../js/data08.js?v=e55fcb8630","../js/places08.js":"../js/places08.js?v=c720c89ce5","../js/spawns08.js":"../js/spawns08.js?v=2cc1dedc8d","../js/land08.js":"../js/land08.js?v=042a4e04a6","./dev/game/cosmetics.mjs":"./dev/game/cosmetics.mjs?v=22d5a12bd5","./dev/game/character_tabs.mjs":"./dev/game/character_tabs.mjs?v=9fca192a71","./dev/game/stagger.mjs":"./dev/game/stagger.mjs?v=886ef179f8","./dev/game/senba.mjs":"./dev/game/senba.mjs?v=30350e68ba","./dev/game/chat_ui.mjs":"./dev/game/chat_ui.mjs?v=80ba8936f3","./dev/game/audio.mjs":"./dev/game/audio.mjs?v=53865ac7ac","./dev/game/cues.mjs":"./dev/game/cues.mjs?v=63c29e3310","./dev/render/fx.mjs":"./dev/render/fx.mjs?v=aeefb30ee8","./dev/render/fx_magic.mjs":"./dev/render/fx_magic.mjs?v=32fceb85e6","./dev/render/fx_atlas.mjs":"./dev/render/fx_atlas.mjs?v=d79f22ae80","./dev/render/enchant.mjs":"./dev/render/enchant.mjs?v=e74c51c54d","./dev/render/enchant_shaders.mjs":"./dev/render/enchant_shaders.mjs?v=6125812df5","./dev/render/enchant_rich.mjs":"./dev/render/enchant_rich.mjs?v=0c9e43797c","./dev/render/enchant_demo.mjs":"./dev/render/enchant_demo.mjs?v=288bd4a838","./dev/game/item_icons.mjs":"./dev/game/item_icons.mjs?v=86fb5c7905","./dev/game/vital_orb.mjs":"./dev/game/vital_orb.mjs?v=21ccf011e9","./dev/render/fx_signal.mjs":"./dev/render/fx_signal.mjs?v=340b66fbb5","./dev/animation/hero_contact.mjs":"./dev/animation/hero_contact.mjs?v=d6673b60ee","./dev/animation/hero_arms.mjs":"./dev/animation/hero_arms.mjs?v=1f9e8ed722","./dev/animation/hero_stride.mjs":"./dev/animation/hero_stride.mjs?v=4d3aa9e9d9","./dev/animation/hero_retarget.mjs":"./dev/animation/hero_retarget.mjs?v=1319bef85d","./dev/game/mouse_view.mjs":"./dev/game/mouse_view.mjs?v=75d46bf66d","./dev/game/first_person.mjs":"./dev/game/first_person.mjs?v=5f1b0d85ca","./dev/game/input.mjs":"./dev/game/input.mjs?v=2c26d58143","./dev/game/settings_ui.mjs":"./dev/game/settings_ui.mjs?v=84bfb00408","./dev/game/problem_report.mjs":"./dev/game/problem_report.mjs?v=30c7b9bca0","./dev/game/inventory.mjs":"./dev/game/inventory.mjs?v=5c1c55a589","../js/arsenal.js":"../js/arsenal.js?v=3c09ba99a4","../js/data06.js":"../js/data06.js?v=e27217ab8f","./dev/game/sword_styles.mjs":"./dev/game/sword_styles.mjs?v=878e5ad07e","./dev/game/ledger.mjs":"./dev/game/ledger.mjs?v=876a1cdf16","./dev/game/loot.mjs":"./dev/game/loot.mjs?v=b058a7d36b","./dev/game/shop_ui.mjs":"./dev/game/shop_ui.mjs?v=144c3caa90","./dev/game/waypoints.mjs":"./dev/game/waypoints.mjs?v=ae5448fb19","./dev/game/cosmetic_wear.mjs":"./dev/game/cosmetic_wear.mjs?v=0cc359bd1e","./dev/game/appearance_demo.mjs":"./dev/game/appearance_demo.mjs?v=e69b3ced1d","./dev/game/party_ui.mjs":"./dev/game/party_ui.mjs?v=4f0dc6a646","./dev/render/pickaxe.mjs":"./dev/render/pickaxe.mjs?v=b009c2b513","./dev/game/cloak_wear.mjs":"./dev/game/cloak_wear.mjs?v=953829726d","./dev/game/cloak_fit.mjs":"./dev/game/cloak_fit.mjs?v=fa5ed9edf1","./dev/game/cloak_shapes.mjs":"./dev/game/cloak_shapes.mjs?v=8da00e00a1","./dev/game/mining.mjs":"./dev/game/mining.mjs?v=fe6a558038","./dev/game/side_game.mjs":"./dev/game/side_game.mjs?v=f307f9fea7","./dev/game/side_quests.mjs":"./dev/game/side_quests.mjs?v=205abf5396","./dev/game/bounty_board.mjs":"./dev/game/bounty_board.mjs?v=757afec47c","./dev/game/side_ui.mjs":"./dev/game/side_ui.mjs?v=708f2f85df","./dev/game/hidden_game.mjs":"./dev/game/hidden_game.mjs?v=257af7fbf8","./dev/game/hidden_quests.mjs":"./dev/game/hidden_quests.mjs?v=97e2dfdf06","./dev/game/hidden_server.mjs":"./dev/game/hidden_server.mjs?v=4e706e55c2","./dev/game/weather.mjs":"./dev/game/weather.mjs?v=051ef49fd5","./dev/game/side_map.mjs":"./dev/game/side_map.mjs?v=cffb12067d","./dev/game/side_herd.mjs":"./dev/game/side_herd.mjs?v=0111b265f2","./dev/game/quest.mjs":"./dev/game/quest.mjs?v=8e91704392","./dev/game/quest_ui.mjs":"./dev/game/quest_ui.mjs?v=779e52ea0a","./dev/game/npc_talk.mjs":"./dev/game/npc_talk.mjs?v=8753b2db66","./dev/game/npc_talk.json":"./dev/game/npc_talk.json?v=5b46629fb3","./dev/game/tutorial.mjs":"./dev/game/tutorial.mjs?v=0bc78df714","./dev/game/act2.mjs":"./dev/game/act2.mjs?v=a3a23e68de","./dev/game/marsh_motion.mjs":"./dev/game/marsh_motion.mjs?v=49a40c3920","./dev/game/marsh_rig.mjs":"./dev/game/marsh_rig.mjs?v=76fbcb2aa0","./dev/game/titles.mjs":"./dev/game/titles.mjs?v=a7fc71106e","./dev/render/model_cache.mjs":"./dev/render/model_cache.mjs?v=5c600c2c46","./dev/render/arrival.mjs":"./dev/render/arrival.mjs?v=25baf612f9","./mp/mp.js":"./mp/mp.js?v=e08a8614f0","./mp/chat.mjs":"./mp/chat.mjs?v=292c4ac06d","./mp/peer_verify.mjs":"./mp/peer_verify.mjs?v=d74e74703a","./mp/save.js":"./mp/save.js?v=8d3ecdc8f3","./mp/entry.mjs":"./mp/entry.mjs?v=0fee72c140","../js/sb/db.js":"../js/sb/db.js?v=97a45b31db","./mp/room.js":"./mp/room.js?v=336c79b27a","../js/sb/transport-ws.js":"../js/sb/transport-ws.js?v=33353f4c8b","../js/sb/transport-supabase.js":"../js/sb/transport-supabase.js?v=7c9c8a046b","./dev/game/gametime.mjs":"./dev/game/gametime.mjs?v=62d9b1186f","./mp/mobsync.mjs":"./mp/mobsync.mjs?v=d7a277e776","./mp/stagger_sync.mjs":"./mp/stagger_sync.mjs?v=9455b5481f","./mp/mobview.mjs":"./mp/mobview.mjs?v=22619eb347","./mp/senba_sync.mjs":"./mp/senba_sync.mjs?v=d40c6bc18c","./mp/avatar_runtime.mjs":"./mp/avatar_runtime.mjs?v=3d8d580465","./mp/avatar_parts.mjs":"./mp/avatar_parts.mjs?v=d358b34061","./dev/render/derived.mjs":"./dev/render/derived.mjs?v=a80e990bb3","./dev/render/dusk_tower.mjs":"./dev/render/dusk_tower.mjs?v=0647bd3907","./dev/render/cloud_banks.mjs":"./dev/render/cloud_banks.mjs?v=e9f5369b0c","./dev/render/look.mjs":"./dev/render/look.mjs?v=c877781eb7","./dev/render/shadow206.mjs":"./dev/render/shadow206.mjs?v=9cf09b5292","./dev/render/skin_visibility.mjs":"./dev/render/skin_visibility.mjs?v=089813cd7b","./dev/render/surfaces.mjs":"./dev/render/surfaces.mjs?v=1a39351ba4","./dev/render/landscape.mjs":"./dev/render/landscape.mjs?v=752876bc63","./dev/render/character_look.mjs":"./dev/render/character_look.mjs?v=84da5d16ac","./dev/render/town_lights.mjs":"./dev/render/town_lights.mjs?v=a35e1ce093","./dev/render/daynight.mjs":"./dev/render/daynight.mjs?v=a528d1fa54","./dev/game/sky_clock.mjs":"./dev/game/sky_clock.mjs?v=891b60352e","./dev/render/weather_fx.mjs":"./dev/render/weather_fx.mjs?v=1075815c17","./dev/render/rain_contact.mjs":"./dev/render/rain_contact.mjs?v=a52e1f66ac","./dev/render/shelter.mjs":"./dev/render/shelter.mjs?v=15ce73b116","./dev/render/quality_textures.mjs":"./dev/render/quality_textures.mjs?v=83b86edfe2","./dev/render/cliff.mjs":"./dev/render/cliff.mjs?v=1aa910f90a"}}</script></template>
 <script>
 // 同一份發行包供兩站使用。保留檔案所屬目錄，模組內相對 import 和 import.meta.url 才能照舊解析。
 const rcPages=/(^|\.)realmclimb\.pages\.dev$/.test(location.hostname)   /* 正式站與預覽站（preview.realmclimb.pages.dev）都走版本快取路徑 */
@@ -1579,7 +1579,7 @@ const rockMask=new Map();
 const rockAir=new Map();
 // 細點和岩面都在 dev/game/solid.bin（dev/tools/collide/solidbin.mjs 寫入）。抓不到就沒有這兩項，其他碰撞照舊
 async function loadSolid(){
- for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=63d2c994a9'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
+ for(let i=0;i<3;i++)try{const r=await fetch(rcVersioned('./dev/game/solid.bin?v=c47198036b'),{signal:AbortSignal.timeout?.(15000)});if(!r.ok)throw Error(r.status);return await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()}catch(e){console.warn('實心資料',e&&e.message)}
  return null
 }
 function readSolid(buf){
@@ -1655,7 +1655,8 @@ function solidHit(X,Y,y,stepTop,air){return inRock(X,Y,y)||bodyHit(X,Y,y,stepTop
 function bodyHit(X,Y,y,stepTop,air){if(pinHit(X,Y,y,air)>0)return true;const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL));if(a)for(const c of a){if(c.mesh){if(mcolBlocks(c,X,Y,y))return true;const ring=bodyRing(c,X,Y);if(ring===MCOFF||!c.pins)for(const[ox,oy]of ring)if(ringHit(c,X,Y,y,ox,oy))return true;continue}if(c.tree){if(treeHit(c,X,Y,y))return true;continue}if(c.dry&&P.swim)continue;if(y>=c.top-.3||stepTop>=c.top&&!c.circle&&c.bot===undefined||(c.bot!==undefined&&y+1.7<c.bot))continue;
   if(c.circle){if(Math.hypot(X-c.x,Y-c.y)<c.r+PR)return true}else{const dx=X-c.x,dy=Y-c.y,u=dx*c.c+dy*c.s,v=-dx*c.s+dy*c.c;if(Math.abs(u)<c.hl+PR&&Math.abs(v)<c.hw+PR)return true}}
  return false}
-function blocked(X,Y,y,noMob,stepTop,air){if((X<45||X>1120||Y>1080)&&edgeEm(X,Y)>.5&&!banksAt(X,Y).length)return true;   /* 12-19 邊界山壓低後改用這裡擋人 */
+const outside=(X,Y)=>(X<45||X>1120||Y>1080)&&edgeEm(X,Y)>.5&&!banksAt(X,Y).length   // 外圍山的擋線以外
+function blocked(X,Y,y,noMob,stepTop,air){if(outside(X,Y))return true;   /* 12-19 邊界山壓低後改用這裡擋人 */
  for(const w of WALKERS)if((X-w.X)**2+(Y-w.Y)**2<(.45+PR)**2&&y<w.y+1.5)return true;if(solidHit(X,Y,y,stepTop,air))return true;
  if(!noMob&&mobBlockHero(X,Y,y))return true;return false}   /* 12-15 body-col：生物身體改用膠囊（戰鬥區塊 mobBlockHero；沒量過骨架的照舊用圓 r+PR） */
 // 只篩出鄰近板面與廣場，沿用呼叫端的陣列，不量化實際落腳點。
@@ -9450,7 +9451,7 @@ function slideStep(dx,dy){
 function escapeStep(dx,dy){
  const x=P.X,y=P.Y,h=P.y,d=Math.hypot(dx,dy)
  walkNear(x,y,.6,slideNear)
- const left=SIDEMAX-HFREE.side   // 側滑還能往後多少
+ const left=Math.min(SIDEMAX-HFREE.side,SUMMAX-HFREE.sum)   // 側滑還能往後多少
  for(let k=6;k>=2;k--)for(let i=0;i<24;i++){
   const j=(24+jam.side*(i%2?1:-1)*((i+1)>>1))%24
   const u=(dx*fanY[j]+dy*fanX[j])/d,v=(dy*fanY[j]-dx*fanX[j])/d
@@ -9472,7 +9473,7 @@ function escapeStep(dx,dy){
 // 脫困時沿驗過的方向用相同的 2 公分小步走。大步取樣可能剛好又撞上凹角。往後的額度用完，剩下的時間改成純橫移，不停在半路
 function glideStep(distance){
  const x=P.X,y=P.Y,c=-(jam.u*jam.dx+jam.v*jam.dy);let u=jam.u,v=jam.v
- if(c>.05&&HFREE.side+distance*c>SIDEMAX){u+=c*jam.dx;v+=c*jam.dy;const l=Math.hypot(u,v);if(l<.2){jam.glide=0;return}u/=l;v/=l}
+ if(c>.05&&(HFREE.side+distance*c>SIDEMAX||HFREE.sum+distance*c>SUMMAX)){u+=c*jam.dx;v+=c*jam.dy;const l=Math.hypot(u,v);if(l<.2){jam.glide=0;return}u/=l;v/=l}
  for(let a=.02;a<distance;a+=.02)if(!tryMove(x+u*a,y+v*a))return
  tryMove(x+u*distance,y+v*distance)
 }
@@ -9489,7 +9490,7 @@ function walkSlide(dx,dy,dt){
  if(F.go?.back)return
  // 按著不放一再走進同一帶又被推出來、一秒半都沒有前進：走到那一點前就站住，不來回走。改方向、放手、跳起就解除
  if(P.vy>4)F.rep=0
- if((F.loop||F.rep>1&&F.rt>1.5||F.rep>1&&F.back>BACKMAX-.05&&F.rt>.8)&&P.vy<=0&&push>1e-6){
+ if((F.loop||F.rep>1&&F.rt>1.5||F.rep>1&&F.back>BACKMAX-.05&&F.rt>(F.back>.45?.35:.8))&&P.vy<=0&&push>1e-6){
   if(F.ix*F.ru+F.iy*F.rv<=.96)F.rep=F.loop=0
   else{const a=F.rx-P.X,b=F.ry-P.Y;if(a*a+b*b<.25&&a*dx+b*dy>0){
    // 停在站不住的陡溝裡：先沿來路退出去一次，不然轉身也爬不上來
@@ -9524,7 +9525,7 @@ function walkSlide(dx,dy,dt){
   const again=Math.hypot(P.X-jam.gx,P.Y-jam.gy)<1.2&&dx*jam.dx+dy*jam.dy>distance*.96,mark=()=>{jam.n=again?jam.n+1:1;jam.gx=P.X;jam.gy=P.Y;jam.dx=dx/distance;jam.dy=dy/distance}
   const back=()=>{if(HFREE.go||again&&jam.n)return false;const q=trailExit(1);if(!q)return false;mark();jam.u=jam.v=0;HFREE.go=q;return true}
   if(cramped(P.X,P.Y,P.y)&&back())return
-  if(F.at.length<2&&!F.at.some(q=>Math.hypot(P.X-q[0],P.Y-q[1])<.4)&&!(P.y<=gridH(P.X,P.Y)+.05&&slopeAt(P.X,P.Y)>1.15&&F.trail.length>1)&&(F.side=0,escapeStep(dx,dy))){mark();F.gl=1;F.at.push([P.X,P.Y]);const x=P.X,y=P.Y;glideStep(Math.min(distance,Math.min(dt,jam.glide)*2.6));if(stood&&edgeStop(x,y,jam.u,jam.v,1))jam.glide=0}else if(heroSealed())back()
+  if(F.at.length<2&&!F.at.some(q=>Math.hypot(P.X-q[0],P.Y-q[1])<.4)&&!(P.y<=gridH(P.X,P.Y)+.05&&slopeAt(P.X,P.Y)>1.15&&F.trail.length>1)&&(F.side=0,escapeStep(dx,dy))){mark();F.gl=1;if(F.sum>.1)F.st=4;F.at.push([P.X,P.Y]);const x=P.X,y=P.Y;glideStep(Math.min(distance,Math.min(dt,jam.glide)*2.6));if(stood&&edgeStop(x,y,jam.u,jam.v,1))jam.glide=0}else if(heroSealed())back()
  }
 }
 // ===== 身體與實心：角色不會停在石頭、牆、柱子裡，也不會卡住 =====
@@ -9533,8 +9534,8 @@ function walkSlide(dx,dy,dt){
 // 瀑布腳下讀到的是上面那條河的水面（高出四十多公尺），那不是身邊的水，不能把人往上吸
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12?-1e9:s}
 const BACKMAX=.28   // 按著前進時，陷住被推出、沿來路退，一共最多往後這麼多公尺；用完就在站得穩的地方停住
-const SIDEMAX=.57   // 側滑繞過轉角、柱子時最多往後這麼多；一到比先前都前面的新位置就重新補滿
-const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,leg:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,eh:0,back:0,side:0,gl:0,best:0,tu:0,tv:0,wx:0,wy:0,at:[],pt:[],loop:0,bs:0,hu:0,hv:0,hp:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
+const SUMMAX=1.15,SIDEMAX=.57   // 側滑繞過轉角、柱子時最多往後這麼多；一到比先前都前面的新位置就重新補滿
+const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,leg:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,eh:0,back:0,side:0,sum:0,sp:0,st:0,alt:0,gl:0,best:0,tu:0,tv:0,wx:0,wy:0,at:[],pt:[],loop:0,bs:0,hu:0,hv:0,hp:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
 // 站在地上：高四公分也還碰得到才算，免得膝蓋線上下一公分來回跳
 // 站在擺設頂上（底下不是地面、橋面）時，頭頂也照騰空的高度看
 const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&(pinHit(X,Y,y)>.03||solidHit(X,Y,y+.04,y))||y>gridH(X,Y)+.3&&pinHit(X,Y,y,2)>.06&&y>walkTop(X,Y,y+.05)+.15:solidHit(X,Y,y,undefined,1)
@@ -9566,7 +9567,7 @@ function freeExit(yb,fall,u,v){   // 有給 u,v：只找玩家正在推的那一
  for(const low of fall?[1.2,1e9]:[STEP,1.6]){   // 先不往崖外、水裡推；人本來就懸在半空才放寬
   for(const r of FREER)for(let i=0;i<16;i++){
    const j=Math.round((i%2?(i+1)>>1:16-(i>>1))*1.5)%24,x=P.X+r*fanX[j],y=P.Y+r*fanY[j]
-   if(u!==undefined&&(r>.8||fanX[j]*u+fanY[j]*v<.6))continue
+   if(u!==undefined&&(r>.8||fanX[j]*u+fanY[j]*v<.6)||outside(x,y))continue   // 不推出地圖邊界：過了線四面都被擋
    const f=heroFloor(x,y,P.y+.05),land=fall&&P.y-f<=STEP&&f<=P.y+.1&&!solidHit(x,y,f,f)   // 旁邊就站得住：直接踩上去
    if(!land&&(solidHit(x,y,yb,undefined,fall)||yb!==P.y&&HFREE.t<.3&&solidHit(x,y,P.y,undefined,fall)))continue   // 要落下去的高度和現在的高度都得空著，不然到了還是陷著，下一格又換邊；0.3 秒都找不到（懸在岩縫裡）才放寬
    if(P.y-f>low&&!(P.swim&&waterAt(x,y)-f>SW_IN)||f-P.y>STEP||!fall&&solidHit(x,y,f,f)||!wet&&low<9&&waterAt(x,y)-f>SW_IN)continue
@@ -9598,7 +9599,7 @@ function dropClear(q,seal){
 function trailExit(seal){const T=HFREE.trail;for(let i=T.length-1;i>=0;i--){const q=T[i];if(q.h-P.y>1.3&&HFREE.t<1)break;if(q.air&&!q.in&&Math.hypot(q.x-P.X,q.y-P.Y)>.02&&dropClear(q,seal)){const via=T.slice(i).reverse(),n=via.shift();T.length=i+1;return{x:n.x,y:n.y,h:n.h,back:1,seal:1,via}}if(q.air||q.in||Math.hypot(q.x-P.X,q.y-P.Y)<=(seal?.3:.02)||solidHit(q.x,q.y,q.h,q.h))continue;if(q.h<=gridH(q.x,q.y)+.05&&slopeAt(q.x,q.y)>1.15||seal&&i&&cramped(q.x,q.y,q.h))continue;const via=T.slice(i).reverse(),n=via.shift();T.length=i+1;return{x:n.x,y:n.y,h:n.h,back:1,seal:1,via}}   // 陡坡站不住，不當終點；退過的腳印刪掉，下次才會退得更遠
  if(HFREE.t>.5&&T.length){const i=T.findIndex(q=>!q.in&&q.h-P.y<=3&&!solidHit(q.x,q.y,q.h,undefined,1));if(i>=0&&Math.hypot(T[i].x-P.X,T[i].y-P.Y)>.3){const via=T.slice(i).reverse(),n=via.shift();T.length=i+1;return{x:n.x,y:n.y,h:n.h,back:1,seal:1,via}}}
  // 沒有來時路（登入、傳送的落點就卡住）：一公尺內找站得開的地方
- if(seal)for(const r of FREER)for(let i=0;i<16&&r<=1;i++){const j=Math.round(i*1.5),x=P.X+r*fanX[j],y=P.Y+r*fanY[j],f=heroFloor(x,y,P.y+.05);if(Math.abs(f-P.y)<=STEP&&!solidHit(x,y,f,f)&&!cramped(x,y,f))return{x,y,h:f,back:1,seal}}
+ if(seal)for(const r of FREER)for(let i=0;i<16&&r<=1;i++){const j=Math.round(i*1.5),x=P.X+r*fanX[j],y=P.Y+r*fanY[j],f=heroFloor(x,y,P.y+.05);if(Math.abs(f-P.y)<=STEP&&!outside(x,y)&&!solidHit(x,y,f,f)&&!cramped(x,y,f))return{x,y,h:f,back:1,seal}}
  return null}
 // 每格最後：下滑、推出挪了水平位置後，腳高跟上腳下的地面，不留到下一格
 // 總保證（每格唯一出口）：脫困造成的位移，水平加上自己跑的不超過每秒 11 公尺，垂直不超過每秒 6 公尺（約起跳速度）。
@@ -9630,8 +9631,9 @@ function heroFree(dt){
   const w=P.X*F.ix+P.Y*F.iy,b=(F.ex-P.X)*F.ix+(F.ey-P.Y)*F.iy
   F.bs+=dt
   const turn=F.ix*F.hu+F.iy*F.hv<=.96;if(turn||w>F.hp+1.5&&F.bs>3){F.hu=F.ix;F.hv=F.iy;F.hp=w;F.back=0;}   // 換方向、或真的往前走了一公尺半而且三秒沒倒退：重新算
-  if(b>1e-4){if(F.gl)F.side+=b;else F.back+=b;F.bs=0}
- }else{F.back=F.side=F.hu=F.hv=F.tu=F.tv=F.loop=0;F.at.length=F.pt.length=0}
+  if(F.st>0)F.st-=dt;if(turn||w>F.sp+1.5&&F.st<=0){F.sum=0;F.sp=w;if(turn)F.st=0}   // 總後退：往前走滿一公尺半才歸零；在同一處繞過一次的，四秒內都算同一筆
+  if(b>1e-4){F.sum+=b;if(F.gl)F.side+=b;else F.back+=b;F.bs=0}
+ }else{F.back=F.sum=F.side=F.hu=F.hv=F.tu=F.tv=F.loop=0;F.at.length=F.pt.length=0}
  if(P.vy>4){F.side=F.loop=0;F.at.length=F.pt.length=0}
  F.gl=0
  F.ex=P.X;F.ey=P.Y
@@ -9639,7 +9641,7 @@ function heroFree(dt){
  F.eh=P.y
 }
 // 傳送、重生、上下繩、開始對話、上船、劇情移動、切換地點共用：腳印和脫困狀態全部重新算
-function heroReset(){const F=HFREE;F.ok=false;F.go=F.hold=F.leg=null;F.t=F.guard=F.rep=F.out=F.bk=F.it=F.back=F.side=F.gl=F.hu=F.hv=F.tu=F.tv=0;F.trail.length=F.at.length=F.pt.length=F.loop=0;F.ex=F.px=P.X;F.ey=F.py=P.Y;F.eh=P.y;jam.t=jam.glide=jam.n=0}
+function heroReset(){const F=HFREE;F.ok=false;F.go=F.hold=F.leg=null;F.t=F.guard=F.rep=F.out=F.bk=F.it=F.back=F.sum=F.side=F.gl=F.hu=F.hv=F.tu=F.tv=0;F.trail.length=F.at.length=F.pt.length=F.loop=0;F.ex=F.px=P.X;F.ey=F.py=P.Y;F.eh=P.y;jam.t=jam.glide=jam.n=0}
 // 腳下就踩著、身體沒有陷在東西裡（擦到三公分內不算，和 heroIn 同一把尺）、也不是陡坡
 function heroStands(gap=.12){const f=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05));return Math.abs(P.y-f)<gap&&!heroIn(P.X,P.Y,f)&&!(f<=gridH(P.X,P.Y)+.05&&slopeAt(P.X,P.Y)>1.15)}
 // 站著走到落差邊（走路、側滑脫困共用）：底下被東西佔住、往前一小段也都落不了地，就當成牆停在邊上，不踏出去懸在縫裡
@@ -9652,6 +9654,47 @@ function edgeLands(u,v,reach){
   if(ok)return true
  }
  return false
+}
+// 別人的角色：兩筆封包之間的直線會切過牆角、柱子。整段先查一次，碰到東西的地方往側邊讓開，回傳折線（頭尾就是封包位置）；直線沒碰到東西就回傳 null
+function remotePath(ax,ay,ah,bx,by,bh){
+ const dx=bx-ax,dy=by-ay,l=Math.hypot(dx,dy);if(l<.12||l>3)return null
+ const hi=Math.abs(bh-ah)<=STEP?Math.max(ah,bh):-1e9   // 中間上了一階：用較高的那一階量，台階才不會被當成牆
+ let left=300,md=0   // 最多查這麼多個點，找不到轉折點就改往側邊讓，單次耗時才有上限
+ const N=8,hit=(x,y,z)=>{left--;const h=md?z:Math.max(z,hi);return solidHit(x,y,h,Math.max(h,hi),1)?Math.max(.001,pinHit(x,y,h,1)):0},pa=hit(ax,ay,ah),pb=hit(bx,by,bh),nx=-dy/l,ny=dx/l,mds=Math.abs(bh-ah)>.02&&hi>-1e9?[1,0]:[0]   // 高低不同的兩筆：用較高那階量、照畫出來的高度量，哪一種走得通都算
+ const rise=Math.abs(bh-ah);let bad
+ for(md of mds){bad=[];for(let i=1;i<N;i++){const u=i/N,x=ax+dx*u,y=ay+dy*u,h=ah+(bh-ah)*u,e=Math.min(.02,pa+(pb-pa)*u);if(hit(x,y,h)>(e?e+.005:0))bad.push(i)}if(!bad.length)return null}
+ if(!bad.length)return null
+ // 先找一個轉折點，讓兩段直線都空著（從讓得最少的找起）；繞過整個牆角也只轉一次彎
+ {
+  const clear=(x0,y0,h0,x1,y1,h1,p0,p1)=>{const n=Math.ceil(Math.max(Math.hypot(x1-x0,y1-y0)/.08,Math.abs(h1-h0)/.2));for(let i=1;i<n;i++){const u=i/n;const m=n*.08,e=Math.min(p0+(p1-p0)*u,p0&&u*m<.13||p1&&(1-u)*m<.13?.025:.015);if(hit(x0+(x1-x0)*u,y0+(y1-y0)*u,h0+(h1-h0)*u)>(e?e+.005:0))return false}return true}
+  for(let k=0;k<=14&&left>0;k++){
+   let got=null,len=1e9
+   for(md of mds)if(!got)for(const s of k?[1,-1]:[1])for(const up of rise>.05?[0,1]:[0])for(let j=up?0:1;j<=(up?N:N-1);j++){   // up：跳上、跳下時先走在較高的高度，到轉折點才落下
+    const u=j/N,q=s*k*.05,x=ax+dx*u+nx*q,y=ay+dy*u+ny*q,h=up?Math.max(ah,bh):ah+(bh-ah)*u,m=Math.max(Math.hypot(x-ax,y-ay),up*(h-ah)*.5),d=m+Math.max(Math.hypot(bx-x,by-y),up*(h-bh)*.5)
+    if(d>=len||hit(x,y,h)||!clear(ax,ay,ah,x,y,h,pa,0)||!clear(x,y,h,bx,by,bh,0,pb))continue
+    len=d;got=[ax,ay,ah,0,x,y,h,m,bx,by,bh,d]
+   }
+   if(got)return got
+  }
+ }
+ md=0
+ // 整段只往同一側讓：左右各算一條，先比剩下的重疊，再比讓開的幅度，不左右來回跳
+ let off=null,score=1e9
+ for(const s of [1,-1]){
+  const f=new Array(N+1).fill(0);let worst=0,most=0
+  const at=(i,q)=>hit(ax+dx*i/N+nx*q,ay+dy*i/N+ny*q,ah+(bh-ah)*i/N)
+  for(const i of bad){
+   let best=0,low=1e9;for(let k=0;k<=14&&low>0;k++){const p=at(i,s*k*.04);if(p<low-1e-6){low=p;best=k*.04}}
+   if(!low&&best&&!at(i,s*(best+.04)))best+=.04   // 多讓四公分
+   f[i]=s*best;worst=Math.max(worst,low);most=Math.max(most,best)
+  }
+  // 讓開的幅度從頭尾線性張開、收回：路程最短，也不會突然橫跳
+  const top=f.slice();for(let i=1;i<N;i++)for(let j=1;j<N;j++){const p=top[j]*(i<=j?i/j:(N-i)/(N-j));if(Math.abs(p)>Math.abs(f[i])&&at(i,p)<=at(i,f[i]))f[i]=p}
+  const c=worst*10+most;if(c<score){score=c;off=f}
+ }
+ const o=[ax,ay,ah,0];let len=0
+ for(let i=1;i<=N;i++){const u=i/N,x=ax+dx*u+nx*off[i],y=ay+dy*u+ny*off[i];len+=Math.hypot(x-o[i*4-4],y-o[i*4-3]);o.push(x,y,ah+(bh-ah)*u,len)}
+ return o
 }
 // 可不可以起跳：正在脫困、或腳下其實沒踩到東西，都不行（不能借脫困在半空再跳一次）
 function heroJumpOk(){return !HFREE.go&&P.y-landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05))<.36}
@@ -9666,7 +9709,7 @@ function heroPush(dt){
   return
  }
  // 同一帶（沿輸入方向沒有前進）、同一方向一再走進去又被推出來：記次數，給 walkSlide 擋
- if(!F.t){F.d0=pinHit(P.X,P.Y,P.y);{const q=F.pt.find(q=>Math.hypot(P.X-q[0],P.Y-q[1])<.4);if(!q)F.pt.push([P.X,P.Y,F.back]);else if(F.back>q[2]+.1)F.loop=1}   // 在同一處被推回來過、中間沒有新進展
+ if(!F.t){F.alt=0;F.d0=pinHit(P.X,P.Y,P.y);{const q=F.pt.find(q=>Math.hypot(P.X-q[0],P.Y-q[1])<.4);if(!q)F.pt.push([P.X,P.Y,F.back]);else if(F.back>q[2]+.1)F.loop=1}   // 在同一處被推回來過、中間沒有新進展
   const a=P.X-F.rx,b=P.Y-F.ry,same=F.it>0&&(F.out||Math.hypot(a,b)<1.2)&&F.ix*F.ru+F.iy*F.rv>.96;const go=P.X*F.ix+P.Y*F.iy;if(same&&F.rep&&go<F.far+.3)F.rep++;else{F.rep=1;F.rt=0;F.out=0;F.far=go;F.ru=F.ix;F.rv=F.iy}F.rx=P.X;F.ry=P.Y}
  // 擦著、被推的這段也記腳印（不當終點）：退的時候只走真的走過的地方，不從這裡直線切過轉角。原地打轉的就消掉
  if(!F.go?.back){
@@ -9676,7 +9719,10 @@ function heroPush(dt){
  }
  F.t+=dt
  if(F.go&&!F.go.back&&(F.go.h!==undefined?Math.abs(P.y-F.go.h)>STEP:solidHit(F.go.x,F.go.y,held?F.hold:P.y,undefined,!P.onG)))F.go=null   // 出口沒到之前不換方向，除非那裡也不空了
- if(F.go&&!F.go.back&&(F.t>.2||F.t>.08&&pinHit(P.X,P.Y,P.y)>Math.max(.05,F.d0-.001)))F.go=trailExit()||F.go   // 被夾在中間左右晃、或越推越深：沿來路退
+ if(F.go&&!F.go.back&&(F.t>(F.alt?.45:.2)||F.t>.08&&pinHit(P.X,P.Y,P.y)>Math.max(.05,F.d0-.001))){
+  // 按著前進、懸在邊緣旁：前面找不到出口時先看旁邊（半公尺內、不往回超過二十公分），有就讓開落下，沒有才沿來路退
+  const q=held&&F.it>0&&!F.alt?freeExit(F.hold,true):null,a=q?q.x-P.X:0,b=q?q.y-P.Y:0
+  F.alt=1;F.go=q&&a*a+b*b<.25&&a*F.ix+b*F.iy>-.2?q:trailExit()||F.go}   // 被夾在中間左右晃、或越推越深：沿來路退
  if(!F.go){
   // 半秒多都沒脫身（低幀率時兩個相鄰出口一格一格來回跳）：不再找旁邊，沿來路退
   F.go=F.t>.6&&trailExit(1)||held&&F.it>0&&freeExit(F.hold,true,F.ix,F.iy)||freeExit(held?F.hold:P.y,held||!P.onG)
@@ -9751,7 +9797,7 @@ function step(dt){
  const cbs=cbMove(dt);if(cbs&&cbs.lock){f=0;r=0}   // 12-13 戰鬥：出招、閃避、格擋、受擊時由戰鬥決定位置與動作
  const l=Math.hypot(f,r),sprint=actionDown('sprint')&&!CB.tired;let v=0,mul=1;   /* 12-16 製作人：奔跑要耗體力，耗盡後要回到 30% 才能再跑 */
  if(!l||P.climb){jam.t=jam.glide=0;jam.side=1}
- if(P.climb){const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);c.cable.move(P,c,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;P.vy=0;P.onG=true;heroReset()}}
+ if(P.climb){const c=P.climb;c.t+=dt;const u=CL(c.t/c.dur,0,1);c.cable.move(P,c,u);heroPlay('Idle');stTxt='攀繩';if(u>=1){P.climb=null;heroLand(P.y+.3)}}
  else{
  const g0=heroFloor(P.X,P.Y,P.y),ws=heroWater(P.X,P.Y,P.y),dep=ws-g0;
  if(P.swim){mul=SWV/speed;stTxt=l>0?'游泳（蛙式）':'游泳（踩水）'}else if(dep>.3){mul=.7;stTxt='涉水（減速 30%）'}else stTxt=dep>0?'淺水':'陸地';
@@ -10392,8 +10438,19 @@ function toggleMm(){
  document.getElementById('bMm').textContent=big?'縮小':'放大';
  document.getElementById('bLeg').hidden=!big
 }
-function teleport(X,Y){resetWaterPick();motion?.hero?.reset();jam.t=jam.glide=0;jam.side=1;if(heroContact)heroContact.reset();P.X=CL(X,5,1195);P.Y=CL(Y,5,1095);P.y=walkTop(P.X,P.Y,999);P.vy=0;P.onG=true;P.climb=null;
- for(let k=0;k<40&&blocked(P.X,P.Y,P.y);k++){P.X+=Math.cos(k)*k*.5;P.Y+=Math.sin(k)*k*.5;P.y=walkTop(P.X,P.Y,999)}heroReset()}
+function teleport(X,Y){resetWaterPick();motion?.hero?.reset();jam.t=jam.glide=0;jam.side=1;if(heroContact)heroContact.reset();P.X=CL(X,5,1195);P.Y=CL(Y,5,1095);P.climb=null;heroLand(999)}
+// 落地（傳送、復活、任務、進場、繩索終點共用）：高度照走路那一格的腳底範圍算，落下去不會再升降；站不住（卡在東西裡、陡坡）就挪到最近站得住的地方
+function heroLand(from){
+ const X=P.X,Y=P.Y,foot=y=>{   // 腳高反覆算到不再變：同一格走路會落在哪就是哪
+  P.vy=0;P.onG=true;P.swim=false;P.y=walkTop(P.X,P.Y,y)
+  for(let k=0;k<6;k++){const g=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05));if(Math.abs(g-P.y)<1e-4)break;P.y=g}
+  const ws=heroWater(P.X,P.Y,P.y);if(ws-P.y>SW_IN){P.swim=true;P.y=Math.max(P.y,ws-SW_D)}
+ },ok=()=>!blocked(P.X,P.Y,P.y)&&(P.swim?!solidHit(P.X,P.Y,P.y):!heroIn(P.X,P.Y,P.y)&&P.y+CLEAR<=deckCeiling(P.X,P.Y,P.y)&&!(P.y<=gridH(P.X,P.Y)+.05&&slopeAt(P.X,P.Y)>1.15&&!onBridgeEntry(P.X,P.Y)))
+ foot(from)
+ for(let k=0;!ok()&&k<720;k++){const a=k*2.4,q=k<600?.15*Math.sqrt(k+1):3.7*1.018**(k-600);P.X=CL(X+Math.cos(a)*q,5,1195);P.Y=CL(Y+Math.sin(a)*q,5,1095);foot(from)}
+ if(!ok()){P.X=X;P.Y=Y;foot(from);for(let k=0;k<40&&blocked(P.X,P.Y,P.y);k++){P.X+=Math.cos(k)*k*.5;P.Y+=Math.sin(k)*k*.5;foot(from)}}
+ heroReset()
+}
 
 // ===================== UI =====================
 const TP=[['艾柏城西門外（出城第一眼）',470,243,25],['艾柏城中心・回潮鐘樓',560,236,30],['城東橋',700,262,30],['萊特岬觀測台',588,348,24],['薩洛坡頂（燈線全貌）',440,540,50],['克雷渡渡口',690,455,0],['艾柏水門',606,592,90],['第七盞燈西岸',628,652,90],['霍姆洲',845,662,0],['哈頓聚落',800,548,0],['貝洛池南岸',615,722,340],['伯恩溪口（任務 11）',322,575,0],['法倫谷巨倒木橋 A',398,700,90],['惠斯崖攀繩點（崖下）',455,895,0],['三柱杉',200,735,0],['惠斯崖頂',415,920,180],['葛雷高地東側岩脊',745,950,30],['諾德崩塌段',880,900,30],['界門谷南口',925,958,0],['Boss 場中心',925,1030,0],['河口灘地',560,60,90]];
@@ -11913,7 +11970,7 @@ let LOOK=null,lookTok=0;function lookSet(k){k=String(k||'A').toUpperCase();const
  if(CCMODE)msg('準備創角…');else msg('準備近景與角色…')   /* 12-15 創角：等主角載好、面板就緒才拿掉載入畫面 */
  window.__ok=true;window.__dbg={get sig(){return {SIGL,FARL}},solidAt,gridH,cam,FCULL,fogCull,drawMinimap,mmRegionLabels,get qProbe(){return {...QPROBE,ms:QPROBE.ms.length,finished:qFinished,preference}},get ringMats(){return ringMats},get guard(){return guard},sun,heroDie,get quality(){return QN},lookSet,get qM(){return [qMX,qMY]},get CCH(){return CCH},get CCM(){return CCM},ccmEnter,get camTZ(){return camTZ},get heroRoot(){return heroRoot},heroSet,lookSet,tryMove,PLACE,whoBlocks:(X,Y)=>{const y=walkTop(X,Y,999);const a=COLS.get(Math.floor(X/CELL)*1000+Math.floor(Y/CELL))||[];return {y,g:gridH(X,Y),c:a.filter(c=>!(y>=c.top-.3)&&(c.circle?Math.hypot(X-c.x,Y-c.y)<c.r+PR:Math.abs((X-c.x)*c.c+(Y-c.y)*c.s)<c.hl+PR&&Math.abs(-(X-c.x)*c.s+(Y-c.y)*c.c)<c.hw+PR)).map(c=>({x:c.x|0,y:c.y|0,r:c.r,hl:c.hl,hw:c.hw,top:c.top,bot:c.bot}))}},P,cam,renderer,scene,camera,setTide,teleport,walkTop,waterAt,gridH,ROUTES,plen,toggleOver,checkRoute,MOBS,blocked,keys,ROPES,useRope,hero,s1M,TREES,COLS,CELL,treeGeo,treeHit,treeBlocked,scene,COVER,cvM,CB,M1H,MOBCB,SK,cbPress,cbSpawnWolves,tryAttack,tryHeavy,tryDodge,releaseHeavy,trySkill,lockToggle,get heroActs(){return heroActs},get heroCur(){return heroCur},get hero(){return hero},pickTarget,heroPlayCB};
  /* 12-15 多人連線＋雲端存檔（mp/mp.js）用的接口：遠端位置只讀，本機推擠走 tryMove */
- window.__mpHost={setEnchantFX,removeEnchantFX,hitEnchantFX,swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,blocked,teleport,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
+ window.__mpHost={setEnchantFX,removeEnchantFX,hitEnchantFX,swordRig,swordMeshFor,gripTick,get balanceArms(){return HCM?.balanceArms},get ccMode(){return CCMODE},get ccNew(){return CCNEW},THREE,scene,camera,renderer,sun,P,CB,walkTop,blocked,teleport,heroLand,remotePath,addLabel,LB,catOn,ccSRGB,rtClip,RTC,MHMAP,prepareWalk,alignRoll,travelRate,get HCJ(){return HCJ},get MHJ(){return MHJ},get MHF(){return MHF},get hero(){return hero},get heroActs(){return heroActs},get heroCur(){return heroCur},get splitN(){return SPL&&SPL.cur?(SPL.cur==='U_Chop'?SPL.hc:'Sword_Block'):''},get splitA(){return SPL&&SPL.cur?SPL[SPL.cur]:null}};   /* 上下半身分開播時：上半身的原始片段名稱與動作 */
  let last=performance.now();const clock=()=>{};
  let MANUAL=false;
  function frame(dt,t){DAYN?.restore();motion?.wildlife.restore();WXL?.restore();DAYNT?.(dt);ccmTick(dt);const gdt=cbTime(dt);step(gdt);stepMobs(gdt);cbUpdate(dt,gdt);motion?.wildlife.show(MOBS,P,gdt,soleGround,R);if(!firstFiles&&!firstTrip)updLazy(dt);warmNear();updLilies();if(QN!=='low'){camera.updateMatrixWorld();plantFrustum.setFromProjectionMatrix(plantVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse))}updTrees();updCover();updGrass();updPlants();UVT.value=t/1000;if(grassMat.userData.sh)grassMat.userData.sh.uniforms.uT.value=t/1000;

@@ -23,6 +23,6 @@ for (const m of ['', '--swim']) { let n = 0, bad = 0; const rows = []; for (let 
 const T = {}, B = []; let starts = 0; for (let i = 0; i < N; i++) { const j = JSON.parse(readFileSync(path.join(dir, `audit_${i}.json`))); starts += j.starts; B.push(...j.bad); for (const m in j.T) { const t = T[m] ??= { n: 0, over: 0, late: 0, stuck: 0, max: 0, sunk: 0 }; for (const k in t) t[k] = k === 'max' ? Math.max(t.max, j.T[m].max) : t[k] + j.T[m][k] } }
 out.push(`全圖新起點：${starts} 個`); for (const m in T) { const t = T[m]; pass &&= !(t.late + t.stuck + t.sunk); out.push(`  ${m} ${t.n} 次：不合格 ${t.late}、卡住 ${t.stuck}、掉到地面下 ${t.sunk}、最深 ${t.max.toFixed(1)}`) } writeFileSync(path.join(dir, 'bad.json'), JSON.stringify(B))
 let fn = 0, fb = 0; for (let i = 0; i < N; i++) { const t = read(`falls_${i}`).match(/次 (\d+) 掉穿 (\d+)/); fn += +t[1]; fb += +t[2] } pass &&= !fb; out.push(`邊緣掉穿：${fn} 次，掉穿 ${fb}`)
-for (const m of read('back').matchAll(/^(實走地點|歷次清單) (\d+) 次 重複循環 (\d+) 單次超過 0\.6 公尺 (\d+) 合格的單次滑開 (\d+)/gm)) { pass &&= m[3] === '0' && m[4] === '0'; out.push(`按住前進 ${m[1]}：${m[2]} 次，重複循環 ${m[3]}，單次超過 0.6 公尺 ${m[4]}（合格的單次滑開 ${m[5]}）`) }
+for (const m of read('back').matchAll(/^(實走地點|歷次清單) (\d+) 次 重複循環 (\d+) 單次超過 0\.6 公尺 (\d+) 合格的單次滑開 (\d+) 合格的繞一次 (\d+)/gm)) { pass &&= m[3] === '0' && m[4] === '0'; out.push(`按住前進 ${m[1]}：${m[2]} 次，重複循環 ${m[3]}，單次超過 0.6 公尺 ${m[4]}（合格的單次滑開 ${m[5]}，合格的繞一次 ${m[6]}）`) }
 out.push(pass ? '全部通過' : '有項目沒過')
 writeFileSync(path.join(dir, 'result.txt'), out.join('\n') + '\n'); console.log(out.join('\n'))
