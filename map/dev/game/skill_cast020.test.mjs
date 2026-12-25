@@ -810,3 +810,19 @@ test('流影步每份人形都留住雙刀小網格，用各自取樣的頸高�
   w.C.fx.dispose()
 })
 test('流影步播放片段保留起手兩腳的蒙皮取樣點',()=>{for(const s of 'mf'){const {root,hero}=skeleton(s);assert.equal(clipsOf(T,data,root,hero,s).find(c=>c.name==='TW_FLOW').soles.length,2)}})
+
+for(const id of Object.keys(READY).filter(k=>['gs','tw'].includes(R.NEW[k].wp))){
+ test(id+' 近戰施放、冷卻回填、換手中斷與遠端起手',()=>{
+  const wp=R.NEW[id].wp,sent=[],mask={}
+  const w=world(wp,{visual:(...e)=>!!sent.push(e),cooldown:(sec,k)=>mask[k]=sec*.8,move(){}})
+  assert.ok(w.C.cast(id))
+  assert.equal(w.CB.skCd[id],R.cdOf(id,1)*.8)
+  assert.equal(mask[id],w.CB.skCd[id])
+  assert.deepEqual([sent[0][0],sent[0][2]],[id,0])
+  w.host.hand=()=>wp==='gs'?'tw':'gs'
+  run(w,1)
+  assert.equal(w.CB.cast,null)
+  assert.equal(w.C.fx.live,false)
+  assert.equal(w.C.cast(id),false)
+ })
+}

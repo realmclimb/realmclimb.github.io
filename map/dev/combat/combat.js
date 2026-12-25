@@ -4603,9 +4603,14 @@ function undiscovered(k){
  const s=SK[k],m=SKW2_META[k];
  return skLocked(k)&&!!(s?.orbItem||s?.unique||s?.hidden||s?.source==='hidden'||m?.t==='唯一'||m?.hidden||m?.source==='hidden')
 }
+function hbNeed(id){
+ const w=SK[id]?.wp
+ if(w==='gs'||w==='tw')return handKind()===w?'':w==='gs'?'需要雙手劍':'需要雙刀'
+ return WS?.lacks(id,handKind())||''
+}
 function hbVisible(q){return q?.t==='sk'&&undiscovered(q.id)?null:q}
 const hbSlot=(q,i)=>!hbVisible(q)?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&!SK[q.id]?`<div class="sk locked off" data-i="${i}" title="這個版本沒有這招，格子保留"><b></b><span>停用</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
-  `<div class="sk${q.t==='it'?' item':WS?.lacks(q.id,handKind())?' need':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}${q.t==='sk'&&WS?.lacks(q.id,handKind())?'・'+WS.lacks(q.id,handKind()):''}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${q.t==='sk'&&WS?.lacks(q.id,handKind()).replace('需要','需')||hbName(q)}</span></div>`
+  `<div class="sk${q.t==='it'?' item':hbNeed(q.id)?' need':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}${q.t==='sk'&&hbNeed(q.id)?'・'+hbNeed(q.id):''}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${q.t==='sk'&&hbNeed(q.id).replace('需要','需')||hbName(q)}</span></div>`
 function hbWhere(i){return i<8?'快捷列下排第 '+(i+1)+' 格':'快捷列上排第 '+(i-7)+' 格'}
 function hbRender(){if(hbCid!==hbKey())hbLoad();skBar.dataset.lv=hbLv=GROW.lv||1;skBar.dataset.n=hbN=GROW.sk.length;
  skBar.innerHTML='<div class="hbTop">'+[0,1,2].map(g=>'<div class="grp">'+[0,1,2,3].map(j=>hbSlot(HB[8+g*4+j],8+g*4+j)).join('')+'</div>').join('')+(document.fullscreenEnabled?'<button class="hbFull" type="button" title="遊戲全螢幕：F1～F12 全部給遊戲用" aria-label="遊戲全螢幕"></button>':'')+'</div><div class="hbMain">'+HB.slice(0,8).map(hbSlot).join('')+
@@ -4899,7 +4904,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
     try{for(let i=0;i<n;i++){const f=P.y+.05,at=q=>heroFloor(P.X+fx*q,P.Y+fy*q,f),h0=at(0);if(!P.swim&&(h0-Math.min(at(k),at(.6))>.6||h0-at(1.2)>1.2))break;if(!tryMove(P.X+fx*k,P.Y+fy*k))break;
      if(ground){const g=heroFloor(P.X,P.Y,P.y+.05),d=P.y-g;if(d>0&&d<.45&&!blocked(P.X,P.Y,g)){P.y=g;P.vy=0}}}}finally{SLIP=null}},
 
-   enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:s=>GROW.core?GROW.core.cooldown({cd:s},D.cooldownCut):s,
+   enemies:cbEnemies,can:canAct,draw:id=>waitBlade(id),cooldown:(s,id)=>castCooldown[id]=cooldown(s),
    // 原式 skillHit 一字不改：結算那一下借用同樣是物理刀招的重斬（攻擊力、刀刃命中聲），僵直招式力換成這一招自己的
    // later＝迴身橫掃：扣血、僵直照舊當下結算；火花、亮邊、接觸閃光、附魔光、跳字、叫聲、命中聲交給它，等劍掃到那一隻才播。三隻的份不再擠在命中那一格
    visual:(...a)=>window.RC_SK020&&window.__mobSync?.visual(...a),hitPoint,
@@ -4930,6 +4935,9 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    if(turf){turf.u.turfScars.value=S.length;turf.u.turfScar.value=crackPrint.at.value;turf.u.turfScarK.value=crackPrint.k.value}
    if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
   M.joinScars(SW20.scars,()=>ST.fx.scars); // 其他玩家接上後也用 joinScars 掛進來，離線時呼叫它回傳的函式拿掉，再 dispose()
+  // 只登記已接片段與特效的近戰技能。保留未完成技能的存檔欄位。
+  for(const id of Object.keys(M.READY))if(['gs','tw'].includes(R.NEW[id].wp))SK[id]=R.NEW[id]
+  hbRender();if(!skw.hidden)SW.render()
   window.__cast20=ST;
  }
  sync();tuneGrow();hbRender();if(!skw.hidden)SW.open();window.__skw20=SW;return castInit(R)}).catch(e=>console.warn('v0.20 技能視窗載入失敗，沿用原本的',e));

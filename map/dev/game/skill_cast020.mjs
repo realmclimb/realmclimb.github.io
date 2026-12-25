@@ -177,7 +177,7 @@ export function createCaster(host, data) {
     const name = clip(id); if (!name) return false
     const rolling=CB.dodge?.kind==="roll"
     Object.assign(CB, { atk: null, dodge: null, charge: null, guard: false, queued: null, visYaw: 0, hop: 0 })
-    P.head = host.aim(S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier)); CB.gcd = R.GCD; CB.engagedT = 6
+    P.head = host.aim(S.shape.len || S.shape.range || S.shape.dist || 5.5); CB.mp -= S.mp; CB.skCd[id] = host.cooldown(R.cdOf(id, tier),id); CB.gcd = R.GCD; CB.engagedT = 6
     const c = (live = R.startCast(id, { tier, d: host.D(), me: W.me, target: CB.target, cast: ++serial }))
     CB.cast = { id, S: { cast: c.time.cast, at: c.time.at, clip: name, fb: name }, T: tier, t: 0, x0: P.X, y0: P.Y, dir: P.head, hitN: 0, done: false, r20: c }
     if(rolling)rollEntry(c,host.acts().Dodge_Forward)
