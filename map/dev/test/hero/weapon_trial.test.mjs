@@ -20,13 +20,14 @@ test('男女上肢資料與內容章相符，所有片段可達且沒有缺格',
       const buf = readFileSync(new URL('../../weapons/' + k + s + '.bin', import.meta.url))
       assert.equal(createHash('sha256').update(buf).digest('hex').slice(0, 10), v)
       let end = 0
-      for (const [from, count] of Object.values(ranges)) {
+      // 掛接順序不等於資料偏移，依實際偏移驗完整覆蓋、無重疊、無跳格。
+      for (const [from, count] of Object.values(ranges).sort(([a], [b]) => a - b)) {
         assert.equal(from, end)
         end += count + 1
       }
       // 站姿與跑步前傾的腰腿資料接在後面
       let legs = 0
-      for (const [from, count] of Object.values(tracks[k + s].body || {})) {
+      for (const [from, count] of Object.values(tracks[k + s].body || {}).sort(([a], [b]) => a - b)) {
         assert.equal(from, legs)
         legs += count + 1
       }
