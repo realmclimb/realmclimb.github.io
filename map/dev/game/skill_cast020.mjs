@@ -208,7 +208,9 @@ export function createCaster(host, data) {
   function late() {
     if (live && (CB.cast?.r20 !== live || owner !== host.root())) { if (out) out.cut = true; R.interrupt(live); fx.interrupt(); live = null }
     if (!live && !fx.live && host.grade() !== grade) { fx.dispose(); fx = make(createSkill020); warm = '' } // 畫質變了：沒在放招時就換好。等到施放才換，石塊會來不及載
-    const hand = host.hand(); if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
+    const hand = host.hand()
+    if(hand==='tw')fx.primeTwin()
+    if(hand==='st' && warm!=='st'){warm=hand;fx.primeStaff()}
     if (hand !== warm && (hand === 'gs' || (hand === 'tw' && !warm))) { warm = hand; fx.warm(hand === 'gs') } // 先拿雙刀、後來才換雙手劍，石塊也要補載
     if (!fx.live) { if (queue.length || blade !== null) playHits(gdt, null); return }
     const G = live && READY[live.id]
