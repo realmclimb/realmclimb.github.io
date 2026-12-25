@@ -1,34 +1,78 @@
-import {crystal,frost} from './fx_st_frost.mjs'
+// 冰晶共用六面切面。軸向是實際彈道，只有後方霧帶向兩側散開。
+export function crystal({V,tau,vertex,streak},a,b,w,n=6){
+  const axis=V().subVectors(b,a).normalize()
+  const side=V().crossVectors(axis,Math.abs(axis.y)>.9?V(1):V(0,1)).normalize()
+  const up=V().crossVectors(axis,side),mid=V().lerpVectors(a,b,.35)
+  const rim=i=>V().copy(mid).addScaledVector(side,w*Math.cos(i*tau/n)).addScaledVector(up,w*Math.sin(i*tau/n))
+  for(let i=0;i<n;i++){
+    const l=rim(i),r=rim(i+1),col=[0x1469ce,0xb8faff,0x438ffe][i%3]
+    for(const end of [a,b]){
+      vertex(l,col,.96);vertex(r,i%2?0x87daff:0x2452b2,.92)
+      vertex(end,end===b?0xffffff:0x1a78c4,end===b?1:.6)
+    }
+    streak(l,b,w*.05,0xedffff,.96,.009,0xffffff,.84)
+  }
+}
+export function frost(B,p,t,life,target){
+  // 冰槍與霜華同時有效時只畫一次。先結束的那招不會清掉另一招的剩餘時間。
+  if(target && B.frostSeen){
+    if(B.frostSeen.has(target))return
+    B.frostSeen.add(target)
+  }
+  const {ring,polar,streak,tier}=B,k=Math.min(1,(life-t)*3)
+  if(k<=0)return
+  ring(p,.65,.57,0x42acff,.52*k,.05)
+  for(let i=0;i<6+tier*3;i++){
+    const u=(t*1.7+i*.618)%1,a=i*2.4+t
+    const v=polar(p,.45,a,.06+u*.38)
+    streak(v,polar(v,.16,a+1,.28),.14,0xb4eeff,k*.54*(1-u))
+    if(t<.48){
+      const q=polar(p,t*2,a,.76+t*(3-8*t))
+      streak(q,polar(q,.15,a,.18),.047,0xf4ffff,1-t*2)
+    }
+  }
+}
 export function iceSpear(B,s){
   const {V,tier,streak,flash,light,polar}=B,{c,age:t,tip,p,yaw,q}=s,G=c.S.shape
   if(s.struck){
-    const a=t-s.struck.at
+    const a=s.struck.remoteAt==null?t-s.struck.at:c.t-s.struck.remoteAt
     const {m,gen,p:feet}=s.struck
     if(m.net?.gen!==gen||m.cb?.st==='dead'||m.g?.visible===false)return false
     if(m.g)feet.copy(m.g.position)
     if(a>=c.S.slow.dur)return false
-    frost(B,s.struck.p,a,c.S.slow.dur)
+    frost(B,s.struck.p,a,c.S.slow.dur,m)
     return true
   }
   const d=q?q.d:t*G.speed
-  if(q?.over||d>=G.range)return false
+  if(q?.over)return false
+  // 遠端命中包可能晚於槍尖到達射程。保留接點，不繼續畫飛行。
+  if(d>=G.range)return !q && t<G.range/G.speed+.5
   const k=t<0?Math.max(.06,c.t/c.time.at):1
   const f=q?Math.PI-q.dir:yaw
   const b=t<0?V().copy(tip):polar(p,d,f,1.14)
   const along=(l,x,y)=>polar(polar(b,-k*l,f),k*x,f+Math.PI/2,k*y)
-  // 霧團朝鏡頭，粒子沿飛行軸滯留，越遠越散。
-  const right=V().crossVectors(B.eye,V(0,1)).normalize(),up=V().crossVectors(right,B.eye)
-  const N=9+tier*3
-  for(let i=0;i<N;i++){
-    const a=i*2.39996,u=((c.t*2.6+i*.618)%1),x=Math.sin(a)*u,y=Math.cos(a)*u
-    const m=along(1.12+1.85*u,.38*x,.35*y+.12*u*u)
-    const radius=k*(.15+.32*u),alpha=.6*Math.sin(Math.PI*u)**.6*(1-u*.57)
-    const edge=j=>V().copy(m).addScaledVector(right,radius*Math.cos(j*B.tau/10)).addScaledVector(up,radius*.73*Math.sin(j*B.tau/10))
-    for(let j=0;j<10;j++){
-      B.vertex(m,i%3?0xa5edff:0x50a6ff,alpha)
-      B.vertex(edge(j),0x399efa,0);B.vertex(edge(j+1),0x399efa,0)
+  // 霧從晶肩往後展開，保留施法者到杖尖的淨空。靠鏡頭看也沒有分立的霧片。
+  const length=Math.min(1.68,d-2.25)
+  if(t>=0 && length>0){
+    const axis=V(Math.sin(f),0,Math.cos(f))
+    const cross=V().crossVectors(B.eye,axis).normalize()
+    const n=14+tier*4,opacity=Math.min(1,length/.42)
+    let prev
+    for(let i=0;i<=n;i++){
+      const u=i/n,phase=c.t*6+u*4.7
+      const v=along(1.08+length*u,.035*Math.sin(phase),.06*Math.cos(phase)+.08*u)
+      const w=(.345+.032*Math.sin(phase))*(1-u)**.58
+      const a=.88*opacity*(1-Math.exp(-17*u))*(1-u**1.6)**1.25
+      const at=k=>V().copy(v).addScaledVector(cross,w*k)
+      const row=[at(-1.34),at(-.5),v,at(.5),at(1.34)]
+      if(prev)for(let j=0;j<4;j++){
+        const A=prev.row[j],C=prev.row[j+1],E=row[j+1],F=row[j]
+        const shade=(x,j,m)=>B.vertex(x,j===2?0xcdfaff:0x56bfff,m*(j===2?1:j===0||j===4?0:.57))
+        shade(A,j,prev.a);shade(C,j+1,prev.a);shade(E,j+1,a)
+        shade(E,j+1,a);shade(F,j,a);shade(A,j,prev.a)
+      }
+      prev={a,row}
     }
-    streak(along(1.24+1.64*u,.58*x,.64*y),along(1.38+1.7*u,.60*x,.68*y),k*.021,0xffffff,1-u*u)
   }
   // 八稜有肩、長尖與不等長的斷口。剔除背面，避免背稜疊亮迎光切面。
   const rim=(i,r,l)=>along(l,r*Math.sin(i*B.tau/8+.16),r*Math.cos(i*B.tau/8+.16))

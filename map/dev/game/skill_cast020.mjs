@@ -342,9 +342,9 @@ export function receiver(host, data, now = () => performance.now()) {
           if(path.length)fx.cue('chain',c,path,r.g.position,r.f)
         }
         while (rows && (!chain||marked) && index < rows.length && c.t >= gap && c.t * 1000 >= rows[index][3]) {
-          const [n, gen, grade] = rows[index++], m = mobs[n]
+          const [n, gen, grade, ms] = rows[index++], m = mobs[n]
           if (m?.net?.gen !== gen || !near(m)) continue
-          fx.staffContact?.(id,m)
+          fx.staffContact?.(id,m,ms/1000)
           fx.strike(host.hitPoint(m, m.X-r.x, m.Y-r.y), Math.atan2(r.y-m.Y, r.x-m.X), grade)
           if (chain) gap=(index===1?c.t:gap)+.05-1e-8
           if (id === 'gsSweep') gap = c.t + .03

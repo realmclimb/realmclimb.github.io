@@ -751,3 +751,96 @@ test('法杖六招：武器、學習、指定目標、實際耗魔和減免後�
   assert.equal(w.C.cast(id),false,id)
  }
 })
+
+test('冰槍：第 73 格晚包，21 公尺命中，遠端從命中起算完整三秒霜氣',()=>{
+  for(const hz of [60]){
+    const w=world('st',{hitPoint:m=>m.g.position})
+    const mobs=[{...w.foe,Y:21,net:{id:0,gen:1},g:new T.Group()}]
+    const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'m',x:0,y:0,f:Math.PI,anim:{}}
+    let clock=1000
+    const recv=receiver(w.host,data,()=>clock)
+    const send=(phase,arg)=>recv(r,[1,'v20','iceSpear',1,phase,arg],mobs)
+    send(0,1000)
+    const show=r.show20,hit=1025
+    let last=0,sent=false
+    for(let i=0;i<=5*hz;i++){
+      const ms=i*1000/hz
+      clock=1000+ms
+      if(!sent&&i===73){send(1,[[0,1,1,hit]]);sent=true}
+      if(!show.pose(clock))break
+      show.draw(1/hz)
+      const mesh=w.host.scene.getObjectByName('staff-fx')
+      if(mesh.visible&&mesh.geometry.drawRange.count>0)last=ms
+    }
+    assert.ok(Math.abs(last-hit-3000)<=1000/hz+.001,hz+' Hz, '+(last-hit)+' ms')
+    show.dispose()
+  }
+})
+
+
+test('冰槍：21 公尺命中，遠端從命中起算完整三秒霜氣',()=>{
+  for(const hz of [30,60,144]){
+    const w=world('st',{hitPoint:m=>m.g.position})
+    const mobs=[{...w.foe,Y:21,net:{id:0,gen:1},g:new T.Group()}]
+    const {root,hero}=skeleton('m'),r={root,g:hero,mix:new T.AnimationMixer(root),armIn:'st',sex:'m',x:0,y:0,f:Math.PI,anim:{}}
+    let clock=1000
+    const recv=receiver(w.host,data,()=>clock)
+    const send=(phase,arg)=>recv(r,[1,'v20','iceSpear',1,phase,arg],mobs)
+    send(0,1000)
+    const show=r.show20,hit=1025
+    let last=0,sent=false
+    for(let i=0;i<=5*hz;i++){
+      const ms=i*1000/hz
+      clock=1000+ms
+      if(!sent&&ms>=hit+(hz===144?160:0)){send(1,[[0,1,1,hit]]);sent=true}
+      if(!show.pose(clock))break
+      show.draw(1/hz)
+      const mesh=w.host.scene.getObjectByName('staff-fx')
+      if(mesh.visible&&mesh.geometry.drawRange.count>0)last=ms
+    }
+    assert.ok(Math.abs(last-hit-3000)<=1000/hz+.001,hz+' Hz, '+(last-hit)+' ms')
+    show.dispose()
+  }
+})
+
+for(const id of ['frostBloom','iceSpear'])test(id+' 三連：同一代只留一份腳霜，從最後一次命中算到期',()=>{
+  const w=world('st',{grade:()=>4,hit:m=>w.C.contact(m,1,id)})
+  w.foe.g=new T.Group()
+  w.CB.target=w.foe
+  const count=()=>{const mesh=w.host.scene.getObjectByName('staff-fx');return mesh.visible?mesh.geometry.drawRange.count:0}
+  const interval=id==='iceSpear'?1.2:2.15
+  let first
+  for(let i=0;i<3;i++){
+    w.CB.gcd=w.CB.skCd[id]=0
+    assert.ok(w.C.cast(id))
+    run(w,interval)
+    if(!i)first=count()
+    assert.ok(first>0)
+    assert.equal(count(),first,'同一隻腳下不能疊第 '+(i+1)+' 份霜')
+  }
+  run(w,R.NEW[id].slow.dur-interval)
+  assert.ok(count()>0)
+  run(w,1)
+  assert.equal(count(),0)
+  w.C.fx.dispose()
+})
+
+test('霜華接冰槍：兩招交疊與霜華到期後各只畫一份腳霜',()=>{
+  const w=world('st',{grade:()=>4,hit:(m,d,s,h)=>w.C.contact(m,1,h.id)})
+  w.foe.g=new T.Group()
+  w.CB.target=w.foe
+  const count=()=>w.host.scene.getObjectByName('staff-fx').geometry.drawRange.count
+  assert.ok(w.C.cast('frostBloom'))
+  run(w,2.25)
+  const n=count()
+  assert.ok(n>0)
+  w.CB.gcd=0
+  assert.ok(w.C.cast('iceSpear'))
+  run(w,.95)
+  assert.equal(count(),n)
+  run(w,1.65)
+  assert.equal(count(),n)
+  run(w,1.1)
+  assert.equal(count(),0)
+  w.C.fx.dispose()
+})
