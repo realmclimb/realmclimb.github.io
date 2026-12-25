@@ -8641,7 +8641,12 @@ function undiscovered(k){
  const s=SK[k],m=SKW2_META[k];
  return skLocked(k)&&!!(s?.orbItem||s?.unique||s?.hidden||s?.source==='hidden'||m?.t==='唯一'||m?.hidden||m?.source==='hidden')
 }
-function hbNeed(id){return SK[id]?.wp==='st'?(handKind()==='st'?'':'需要法杖'):SK[id]?.wp==='bo'?(handKind()==='bo'?'':'需要弓'):WS?.lacks(id,handKind())||''}
+function hbNeed(id){
+ const w=SK[id]?.wp
+ if(w==='gs'||w==='tw')return handKind()===w?'':w==='gs'?'需要雙手劍':'需要雙刀'
+ if(w==='bo'||w==='st')return handKind()===w?'':w==='bo'?'需要弓':'需要法杖'
+ return WS?.lacks(id,handKind())||''
+}
 function hbVisible(q){return q?.t==='sk'&&undiscovered(q.id)?null:q}
 const hbSlot=(q,i)=>!hbVisible(q)?`<div class="sk empty" data-i="${i}"><b></b><span>空</span></div>`:q.t==='sk'&&!SK[q.id]?`<div class="sk locked off" data-i="${i}" title="這個版本沒有這招，格子保留"><b></b><span>停用</span></div>`:q.t==='sk'&&skLocked(q.id)?`<div class="sk locked" data-i="${i}" title="${hbName(q)}・還沒學會"><b></b><span>${hbName(q)}</span></div>`:
   `<div class="sk${q.t==='it'?' item':hbNeed(q.id)?' need':''}" data-i="${i}"${q.t==='sk'?` data-k="${q.id}"`:''} title="${hbName(q)}${q.t==='sk'&&hbNeed(q.id)?'・'+WS.lacks(q.id,handKind()):''}">${hbIcon(q)}<i></i><b></b><u></u><em class="n"></em><span>${q.t==='sk'&&hbNeed(q.id).replace('需要','需')||hbName(q)}</span></div>`
@@ -9002,8 +9007,8 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
    if(turf){turf.u.turfScars.value=S.length;turf.u.turfScar.value=crackPrint.at.value;turf.u.turfScarK.value=crackPrint.k.value}
    if(turf){turf.u.turfBlastK.value.set(b?b.r:0,b?b.k:0);if(b)turf.u.turfBlast.value.set(b.from.x,b.from.z,b.to.x,b.to.z)}};
   M.joinScars(SW20.scars,()=>ST.fx.scars); // 其他玩家接上後也用 joinScars 掛進來，離線時呼叫它回傳的函式拿掉，再 dispose()
-  // 弓與法杖施放器、片段與圖示就緒後才開放學習和快捷列。關閉開關時不動舊技能表。
-  for(const id of Object.keys(M.READY))if(['st','bo'].includes(R.NEW[id].wp))SK[id]=R.NEW[id];
+  // 四系施放器、片段與圖示就緒後才開放學習和快捷列。關閉開關時不動舊技能表。
+  for(const id of Object.keys(M.READY))if(['st','bo','gs','tw'].includes(R.NEW[id].wp))SK[id]=R.NEW[id];
   hbRender();if(!skw.hidden)SW.render();
   window.__cast20=ST;
  }

@@ -27,7 +27,7 @@
 |bo-skills、bo-fx|八招|隨 680253a5 整合|
 |bo-cast20|680253a5|已整合，含快射與三重箭打斷修正|
 |cast-try|否|89ca4f4b 僅試合併，弓杖修訂後需重驗|
-|melee-cast20|否|7d1053e6 九招主程過，待第十一串|
+|melee-cast20|7d1053e6|九招已整合，另六招待動作與特效|
 |v020-window、claude/icon-cranes|8ec62cdb 與圖示已併|五頁預設開啟，舊存檔保留|
 |skill-perf20|否|73a0d705 主程過，待本串續修冷啟再交第十一串|
 |crane-audit20、v020-perf|否|1678e639 假伺服器測試、d8e0248f 效能與舊值比較，僅供審查|

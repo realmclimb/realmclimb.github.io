@@ -1120,3 +1120,19 @@ for(const id of ['bowQuick','bowTriple','bowRain','bowCharge']) for(const why of
   }
  })
 }
+
+for(const id of Object.keys(READY).filter(k=>['gs','tw'].includes(R.NEW[k].wp))){
+ test(id+' 近戰施放、冷卻回填、換手中斷與遠端起手',()=>{
+  const wp=R.NEW[id].wp,sent=[],mask={}
+  const w=world(wp,{visual:(...e)=>!!sent.push(e),cooldown:(sec,k)=>mask[k]=sec*.8,move(){}})
+  assert.ok(w.C.cast(id))
+  assert.equal(w.CB.skCd[id],R.cdOf(id,1)*.8)
+  assert.equal(mask[id],w.CB.skCd[id])
+  assert.deepEqual([sent[0][0],sent[0][2]],[id,0])
+  w.host.hand=()=>wp==='gs'?'tw':'gs'
+  run(w,1)
+  assert.equal(w.CB.cast,null)
+  assert.equal(w.C.fx.live,false)
+  assert.equal(w.C.cast(id),false)
+ })
+}
