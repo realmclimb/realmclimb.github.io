@@ -4944,10 +4944,10 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   const urls={gs:'c/cast_gs.json?v=d6825a8f01',tw:'c/cast_tw.json?v=64b1573895',bo:'c/cast_bo.json?v=8c918eda8d',st:'c/cast_st.json?v=4254c0aad7'}
   window.__rcPackMode=true
   // 背包要到進場尾聲才就緒。先照本機記的兩把武器把動作包與特效程式抓好，揭幕不必再等；記錄不符只是白抓一包。
-  const early={},pack=u=>early[u]?.catch(()=>loadJSON(u))||loadJSON(u);
+  const ahead={},pack=u=>ahead[u]?.catch(()=>loadJSON(u))||loadJSON(u);
   try{
    const kinds=(JSON.parse(localStorage.getItem('rc_equip_'+localStorage.getItem('rc_cid')))?.slot||[]).filter(k=>Object.hasOwn(urls,k))
-   for(const k of kinds)(early[urls[k]]=loadJSON(urls[k])).catch(()=>{});
+   for(const k of kinds)(ahead[urls[k]]=loadJSON(urls[k])).catch(()=>{});
    if(kinds.length){import('./dev/game/skill_load020.mjs').catch(()=>{});import('./dev/game/skill_cast020.mjs').then(M=>{for(const k of kinds)M.loadLayers(k).catch(()=>{})}).catch(()=>{})}
   }catch{}
   const initial=await entryHands

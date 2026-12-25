@@ -25,7 +25,8 @@ async function timedRead(request, url, seconds, read) {
 }
 
 // r128 GLTFLoader 的自訂 handler。僅改清單內的 JPEG，模型及 UV 不變。
-export async function install(T, renderer, loader, report, request = fetch) {
+// eager：進場就會解 KTX2 的檔位先開背景執行緒；低、中檔用不到，等真的要解第一張才開（解碼器 1 MB）。
+export async function install(T, renderer, loader, report, request = fetch, eager = true) {
   const has = (name) => renderer.extensions.has('WEBGL_compressed_texture_' + name)
   const format = has('s3tc')
     ? T.RGB_S3TC_DXT1_Format
@@ -39,27 +40,32 @@ export async function install(T, renderer, loader, report, request = fetch) {
   const files = await timedRead(request, new URL('index.json', base), 12, 'json'),
     pending = new Map(),
     jpeg = new T.TextureLoader()
-  const worker = new Worker(new URL(assetPath('./basis/worker.js?v=9d05f8e526'), import.meta.url))
-  let seq = 0,
+  let worker, seq = 0,
     broken = false
   function stop() {
     broken = true
-    worker.terminate()
+    worker?.terminate()
     for (const entry of pending.values()) entry.reject(Error('Basis worker'))
     pending.clear()
   }
-  worker.onerror = stop
-  worker.onmessage = ({ data }) => {
-    const entry = pending.get(data.id)
-    if (!entry) return
-    pending.delete(data.id)
-    if (data.error) entry.reject(Error(data.error))
-    else entry.resolve(data)
+  function open() {
+    if (worker) return
+    worker = new Worker(new URL(assetPath('./basis/worker.js?v=9d05f8e526'), import.meta.url))
+    worker.onerror = stop
+    worker.onmessage = ({ data }) => {
+      const entry = pending.get(data.id)
+      if (!entry) return
+      pending.delete(data.id)
+      if (data.error) entry.reject(Error(data.error))
+      else entry.resolve(data)
+    }
   }
+  if (eager) open()
   async function load(key) {
     if (broken) throw Error('worker unavailable')
     const buffer = await timedRead(request, new URL(key + '.ktx2', base), 20, 'arrayBuffer')
     if (broken) throw Error('worker unavailable')
+    open()
     const { width, height, mips } = await new Promise((resolve, reject) => {
       const id = ++seq,
         cancel = watchdog(20, stop)

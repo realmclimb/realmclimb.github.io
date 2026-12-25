@@ -38,3 +38,18 @@ for (const mode of ['成功', '抓壞', '開不起來'])
     assert.equal(net.length, mode === '成功' ? 0 : 1)
     assert.equal(ended, mode === '開不起來' ? 0 : 1)
   })
+
+test('動作模組預載清單和實際的靜態相依一致', async () => {
+  const { readFileSync } = await import('node:fs')
+  const dir = new URL('../../animation/', import.meta.url), seen = new Set()
+  const walk = (name) => {
+    if (seen.has(name)) return
+    seen.add(name)
+    for (const m of readFileSync(new URL(name + '.mjs', dir), 'utf8').matchAll(/(?:^|\n)\s*(?:import|export)\s*(?:[^'"()]*?from\s*)?['"]\.\/([^'"]+)\.mjs[^'"]*['"]/g)) walk(m[1])
+  }
+  walk('motion_v2')
+  const html = readFileSync(new URL('../../../index.html', import.meta.url), 'utf8')
+  const list = html.match(/for\(const f of '([^']+)'\.split\(' '\)\)\{\n const to=rcAliases/)[1].split(' ')
+  assert.deepEqual([...list].sort(), [...seen].sort())
+  for (const f of list) assert.ok(html.includes('"./dev/animation/' + f + '.mjs":'), f)
+})

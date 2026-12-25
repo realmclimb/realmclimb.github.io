@@ -1,4 +1,5 @@
 import {trestleStream,pierIndex} from './trestle.mjs'
+import { quickImage } from './quick_image.mjs'
 import {skyline,streamBanks} from './abut_stream.mjs'
 // 橋底：石砌橋台＋木排架。外形照製作人的設定圖，每一座依當地地形和橋寬砌出來。
 // 石面的顏色、法線、起伏都由設定圖量出（dev/tools/bridge_base），真的起伏，不是一張平的貼圖。
@@ -458,9 +459,19 @@ export function setBridgeQuality(list, tier) {
   }
 }
 
+// 進場時先叫一次，讓貼圖和地形計算並行下載；沒先叫的，建橋時照樣自己載。
+let assets
+export function bridgeAssets(T) {
+  if (assets) return assets
+  const url = (f) => new URL('./' + f, import.meta.url).href
+  const job = assets = Promise.all([...['bridge_stone.webp', 'bridge_stone_n.webp', 'bridge_timber.webp', 'bridge_timber_n.webp'].map((f) => quickImage(T, url(f))), fetch(url('bridge_stone.bin'), { priority: 'high' }).then((r) => { if (!r.ok) throw new Error('bridge_stone.bin ' + r.status); return r.arrayBuffer() })])
+  job.catch(() => { if (assets === job) assets = null }) // 失敗不留著，建橋時重抓
+  return job
+}
+
 export async function createBridgeBases(T, scene, plans, { ground, wet, material, renderer, quality = () => "high", bounded = p => p }) {
-  const url = (f) => new URL('./' + f, import.meta.url).href, load = new T.TextureLoader()
-  const [sc, sn, tc, tn, raw] = await bounded(Promise.all([...['bridge_stone.webp', 'bridge_stone_n.webp', 'bridge_timber.webp', 'bridge_timber_n.webp'].map((f) => load.loadAsync(url(f))), fetch(url('bridge_stone.bin')).then((r) => { if (!r.ok) throw new Error('bridge_stone.bin ' + r.status); return r.arrayBuffer() })]), "橋底素材")
+  const [sc, sn, tc, tn, raw] = await bounded(bridgeAssets(T), "橋底素材")
+  assets = null // 取走就清掉，重建要拿新的貼圖
   const resources = [sc, sn, tc, tn], list = [], banks = []
   try {
     const bump = relief(new Uint8Array(raw), 256, 130), stoneM = material({ map: sc, normalMap: sn })
