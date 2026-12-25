@@ -426,3 +426,21 @@ test('四招每次取日光原值，夜色不重複乘、白天不變',()=>{
     }
   }
 })
+
+test('流影步每份人形都留住雙刀小網格，用各自取樣的頸高淡化頭部',()=>{
+  const w=slide({grade:()=>4})
+  body3(w)
+  for(const side of ['left','right']){
+    const blade=new T.Mesh(new T.BoxGeometry(.02,.04,.43),new T.MeshStandardMaterial())
+    blade.name='trial-'+side
+    w.host.root().add(blade)
+  }
+  w.sync()
+  w.C.cast('twFlow')
+  go(w,.28)
+  const meshes=w.C.fx.group.children.filter(m=>m.visible && m.material?.uniforms?.neckY)
+  assert.equal(meshes.filter(m=>m.isSkinnedMesh).length,6)
+  assert.equal(meshes.filter(m=>m.material.defines.BLADE).length,12)
+  assert.ok(meshes.every(m=>Number.isFinite(m.material.uniforms.neckY.value)))
+  w.C.fx.dispose()
+})
