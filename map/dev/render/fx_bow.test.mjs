@@ -1,0 +1,129 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import T from '../../vendor/three-0.128.0/three.min.js'
+import { createBowFX, bowIds, remoteBow } from './fx_bow.mjs'
+import * as R from '../game/skill_rules.mjs'
+const pose = {
+  tip: [0.1, 1, 0.55],
+  string: [0, 1, 0],
+  ends: [
+    [0, 1.5, 0.5],
+    [0, 0.5, 0.5],
+  ],
+  base: [0, 0, 0],
+}
+for (const id of bowIds)
+  for (let tier = 0; tier <= 4; tier++)
+    test(id + ' ' + tier, () => {
+      const scene = new T.Scene(),
+        pair = [0, 1].map(() => createBowFX(T, scene, { tier }))
+      const me = { X: 0, Y: 0, head: 0 },
+        c = R.startCast(id, { me, d: {}, cast: 7 }),
+        S = c.S
+      for (const f of pair) {
+        assert.ok(f.start(id, 7))
+        assert.ok(!f.start(id, 7))
+      }
+      const enemy = { X: 0, Y: 4, cb: { hp: 10, body: 0.4 } }
+      let hits = 0,
+        visible = 0
+      const remote = new Map()
+      const W = {
+        me,
+        enemies: () => [enemy],
+        shots: [],
+        zones: [],
+        move: () => {},
+        hit() {
+          hits++
+          for (const f of pair) f.hit(7, [0, 1, 4])
+        },
+        cue(name, cast, q) {
+          if (name === 'shot') {
+            const copy = { ...q }
+            remote.set(q, copy)
+            pair[0].shot(7, q, pose)
+            pair[1].shot(7, copy, pose)
+          }
+        },
+      }
+      const dt = 1 / 60
+      for (let i = 0; i < 360; i++) {
+        if (i === 75) R.release(c)
+        R.stepCast(c, dt, W)
+        for (const q of W.shots) {
+          R.stepShot(q, dt, W)
+          Object.assign(remote.get(q), q)
+        }
+        for (const z of W.zones) R.stepZone(z, dt, W)
+        for (const f of pair) f.update(dt, pose)
+        const [a, b] = pair.map((f) => f.mesh.geometry)
+        assert.equal(a.drawRange.count, b.drawRange.count)
+        if (a.drawRange.count) {
+          visible++
+          const data = (g) => g.attributes.position.data.array.subarray(0, g.drawRange.count * 8)
+          assert.deepEqual(data(a), data(b))
+          assert.ok(data(a).every(Number.isFinite))
+        }
+      }
+      assert.ok(visible > 0)
+      assert.equal(hits, S.n)
+      for (const f of pair) {
+        assert.equal(f.mesh.visible, false)
+        for (let key = 8; key < 12; key++) {
+          f.start(id, key)
+          const q = { id, hit: { i: 0 }, d: 2, x: 0, y: 2, dir: 0 }
+          f.shot(key, q, pose)
+          f.hit(key, [0, 1, 2])
+          f.update(dt, pose)
+          assert.ok(f.mesh.visible)
+          f.interrupt(key)
+          f.shot(key, q, pose)
+          f.hit(key, [0, 1, 2])
+          f.update(dt, pose)
+          assert.equal(f.mesh.visible, false)
+        }
+        f.dispose()
+        assert.ok(!f.start(id, 12))
+      }
+      assert.equal(scene.children.length, 0)
+    })
+test('箭尖取自 stepShot，撞牆停止，空射不出命中', () => {
+  const fx = createBowFX(T, new T.Scene()),
+    id = 'bowQuick',
+    q = { id, hit: { i: 0 }, dir: 0, d: 0, x: 0, y: 0, seen: new Set() }
+  fx.start(id, 1)
+  fx.shot(1, q, pose)
+  R.stepShot(q, 0.1, { enemies: () => [], wall: (x, y) => y >= 2 })
+  fx.update(0.1, pose)
+  const g = fx.mesh.geometry,
+    a = g.attributes.position
+  let z = 0
+  for (let i = 0; i < (g.drawRange.count / 6) * 4; i++) z = Math.max(z, a.getZ(i))
+  assert.equal(z, q.y)
+  assert.equal(z, 2)
+  fx.update(0.12, pose)
+  assert.ok(!fx.mesh.visible)
+  fx.dispose()
+})
+for (const id of bowIds)
+  test('遠端插值與中斷 ' + id, () => {
+    const f = createBowFX(T, new T.Scene()),
+      opts = { id, serial: 1, k: 1, origin: [0, 0, 0], pose: () => pose, held: 1.2 }
+    const r = remoteBow(f, opts)
+    assert.ok(!remoteBow(f, opts))
+    let seen = false
+    for (let i = 0; i < 110; i++) {
+      r.update(i / 60)
+      seen ||= f.mesh.visible
+    }
+    assert.ok(seen)
+    r.receipt(0, [0, 1, 4])
+    r.update(1.85)
+    assert.ok(f.mesh.visible)
+    r.interrupt()
+    r.receipt(1, [0, 1, 4])
+    r.update(2)
+    assert.ok(!f.mesh.visible)
+    f.dispose()
+  })

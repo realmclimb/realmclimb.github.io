@@ -1,0 +1,287 @@
+// 弓技專用演出。每位角色一個實例，shot 保留規則的飛箭參照，只有 hit 會點亮命中。
+// 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
+import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
+const styles = {
+  bowQuick: { color: [0.36, 0.7, 1], length: 1.85, width: 0.095 },
+}
+export const bowIds = Object.keys(styles)
+const sat = (x) => Math.max(0, Math.min(1, x)),
+  pi = Math.PI
+const plus = ([x, y, z], a, b, c) => [x + a, y + b, z + c]
+const mix = (a, b, t) => a.map((x, i) => x + (b[i] - x) * t)
+const point = (p) => Array.isArray(p) && p.length === 3 && p.every((x) => Number.isFinite(x) && Math.abs(x) < 1e5)
+function brush(T, scene) {
+  const g = new T.BufferGeometry(),
+    size = 2048,
+    buf = new Float32Array(size * 4 * 12),
+    idx = []
+  const data = new T.InterleavedBuffer(buf, 12).setUsage(T.DynamicDrawUsage)
+  for (const [attr, n, j] of [
+    ['position', 3, 0],
+    ['other', 3, 3],
+    ['ink', 4, 6],
+    ['edge', 2, 10],
+  ])
+    g.setAttribute(attr, new T.InterleavedBufferAttribute(data, n, j))
+  for (let j = 0; j < size * 4; j += 4) idx.push(j, j + 1, j + 2, j + 2, j + 1, j + 3)
+  g.setIndex(idx)
+  const mat = new T.ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    side: T.DoubleSide,
+    vertexShader: `
+ attribute vec3 other; attribute vec4 ink;attribute vec2 edge;
+ varying vec4 tone;varying float across;
+ void main(){
+ vec4 p=modelViewMatrix*vec4(position,1.);
+ vec2 d=(modelViewMatrix*vec4(other,1.)).xy-p.xy;
+ p.xy+=vec2(-d.y,d.x)/max(.00001,length(d))*edge.x;
+ tone=ink;across=edge.y;gl_Position=projectionMatrix*p;}`,
+    fragmentShader: `varying vec4 tone;varying float across;
+ void main(){
+ float f=1.-abs(across);
+ vec3 rgb=mix(tone.rgb*.13,tone.rgb,smoothstep(.24,.7,f));rgb=mix(rgb,vec3(1.),.96*pow(f,4.));
+ gl_FragColor=vec4(rgb,clamp(tone.a*(1.45*f*f+.65*pow(f,4.)),0.,1.));
+ #include <tonemapping_fragment>
+ #include <encodings_fragment>
+ }`,
+  })
+  const mesh = new T.Mesh(g, mat)
+  mesh.frustumCulled = false
+  mesh.visible = false
+  mesh.name = 'BO_FX'
+  mesh.renderOrder = 7
+  scene.add(mesh)
+  let i = 0
+  function line(a, b, w, col, alpha = 1, end = w) {
+    if (i >= buf.length || alpha <= 0) return
+    for (let j = 0; j < 4; j++) {
+      const s = j % 2 ? 1 : -1
+      buf.set(j < 2 ? a : b, i)
+      buf.set(j < 2 ? b : a, i + 3)
+      buf.set(col, i + 6)
+      buf[i + 9] = alpha
+      buf[i + 10] = (j < 2 ? w : -end) * s
+      buf[i + 11] = s
+      i += 12
+    }
+  }
+  return {
+    line,
+    mesh,
+    flush() {
+      mesh.visible = i > 0
+      g.setDrawRange(0, i / 8)
+      if (i) {
+        data.updateRange.offset = 0
+        data.updateRange.count = i
+        data.needsUpdate = true
+      }
+      i = 0
+    },
+    dispose() {
+      scene.remove(mesh)
+      mat.dispose()
+      g.dispose()
+    },
+  }
+}
+
+export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
+  const pen = brush(T, scene),
+    { line, mesh } = pen
+  const level = Math.min(4, Math.max(0, tier | 0))
+  let id,
+    style,
+    S,
+    serial = 0,
+    active = false,
+    disposed = false,
+    shots = [],
+    effects = [],
+    count = 0,
+    age = 0
+  function clear() {
+    active = false
+    shots = []
+    effects = []
+    count = 0
+    age = 0
+    pen.flush()
+  }
+  function start(name, key) {
+    if (disposed || !Object.hasOwn(styles, name) || !Number.isSafeInteger(key) || key <= serial) return false
+    clear()
+    serial = key
+    id = name
+    S = NEW[id]
+    style = styles[id]
+    active = true
+    return true
+  }
+  function shot(key, q, pose) {
+    if (
+      !active ||
+      key !== serial ||
+      q?.id !== id ||
+      q.hit?.i !== count ||
+      count >= S.n ||
+      !point(pose?.tip) ||
+      !Number.isFinite(q.dir)
+    )
+      return
+    shots.push({ q, pose, trail: [], i: count++, age: 0 })
+  }
+  function hit(key, p, extra = {}) {
+    if (!active || key !== serial || !point(p) || effects.length >= 16) return
+    effects.push({ p, t: 0, extra })
+  }
+  function burst(p, t, col) {
+    const u = t / 0.28
+    if (u >= 1) return
+    for (let j = 0; j < 7 + level * 3; j++) {
+      const a = j * 2.4,
+        r = (0.22 + 0.09 * (j % 5)) * Math.sqrt(u),
+        b = j * 1.76
+      const at = (k) => plus(p, r * k * Math.cos(a), r * k * Math.sin(a) - 0.14 * u * u, r * k * Math.sin(b))
+      line(at(u * 0.79), at(1), 0.058 * (1 - u), col, 1.6 * (1 - u), 0.001)
+    }
+  }
+  function arrow(p, v, col, w, fade) {
+    const at = (z, x = 0, y = 0) => plus(p, v[0] * z + v[2] * x, v[1] * z + y, v[2] * z - v[0] * x)
+    line(at(-0.58), p, 0.024, [0.34, 0.17, 0.045], fade)
+    for (const s of [-1, 1]) {
+      line(at(-0.14, s * 0.045), p, 0.037, col, fade, 0.002)
+      line(at(-0.14, 0, s * 0.045), p, 0.037, col, fade, 0.002)
+      line(at(-0.58, 0, s * 0.036), at(-0.47), 0.024, col, fade, 0.004)
+    }
+    line(at(-0.34), p, w * 1.7, col, 0.58 * fade, 0.002)
+  }
+  function flight(a, dt) {
+    const { q, pose, trail } = a
+    const { color: col, width: w, length } = style
+    a.age += dt
+    if (!a.done) {
+      if (![q.x, q.y, q.d].every(Number.isFinite) || q.d < 0 || q.d > S.shape.range + 0.001) return false
+      const p = mix(pose.tip, [q.x, pose.tip[1], q.y], sat(q.d / 1.35))
+      if (!trail.length) trail.push({ p: pose.tip, d: 0 })
+      if (q.d > trail.at(-1).d) trail.push({ p, d: q.d })
+      while (trail.length > 2 && trail[1].d < q.d - length) trail.shift()
+      if (q.over) a.done = age || 1e-9
+    }
+    const fade = a.done ? 1 - (age - a.done) / 0.105 : 1
+    if (fade <= 0 || a.age > S.shape.range / S.shape.speed + 0.4) return false
+    const front = trail.at(-1),
+      v = [Math.sin(q.dir), 0, Math.cos(q.dir)]
+    for (let j = 1; j < trail.length; j++) {
+      const A = trail[j - 1],
+        B = trail[j],
+        r = sat(1 - (front.d - A.d) / length),
+        s = sat(1 - (front.d - B.d) / length)
+      const from = r ? A.p : mix(A.p, B.p, sat((front.d - length - A.d) / (B.d - A.d)))
+      line(from, B.p, w * r, col, 1.4 * fade, w * s)
+      for (let k = 0; k < level; k++) {
+        const dy = (k % 2 ? 1 : -1) * (0.045 + 0.036 * (k >> 1))
+        line(plus(from, 0, dy * (1 - r), 0), plus(B.p, 0, dy * (1 - s), 0), 0.003, col, 0.6 * fade, 0.012)
+      }
+    }
+    if (!a.done) arrow(front.p, v, col, w, fade)
+    if (a.age < 0.12 && point(pose.string) && pose.ends?.length === 2 && pose.ends.every(point)) {
+      const u = a.age / 0.12
+      for (const end of pose.ends)
+        line(end, mix(pose.string, pose.tip, 0.55 * Math.sin(pi * u)), 0.013, col, 1 - u, 0.037)
+    }
+    return true
+  }
+  function update(dt, pose) {
+    if (!active || !Number.isFinite(dt) || dt < 0) return
+    age += dt
+    shots = shots.filter((a) => flight(a, dt))
+    effects = effects.filter((e) => {
+      e.t += dt
+      burst(e.p, e.t, style.impact || style.color)
+      return e.t < 0.28
+    })
+    pen.flush()
+  }
+  return {
+    start,
+    shot,
+    hit,
+    update,
+    mesh,
+    interrupt(key = serial) {
+      if (key === serial) clear()
+    },
+    dispose() {
+      clear()
+      pen.dispose()
+      disposed = true
+    },
+  }
+}
+// 遠端只吃已驗過的演出事件，不碰戰鬥、傷害。用對方插值時間、射向與正式速度重播，火花只認收據。
+export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall }) {
+  if (
+    !(k >= 0.25 && k <= 2) ||
+    !point(origin) ||
+    !Number.isFinite(held) ||
+    held < 0 ||
+    held > 3 ||
+    !fx.start(id, serial)
+  )
+    return
+  const me = { X: origin[0], Y: origin[1], head: origin[2] }
+  const c = startCast(id, { me, d: { atkSpeed: 1 / k }, cast: serial }),
+    W = {
+      me,
+      shots: [],
+      zones: [],
+      enemies: () => [],
+      wall,
+      move() {},
+      cue(name, src, q) {
+        if (name === 'shot') {
+          q.first = Math.max(0, src.t - src.time.at - q.hit.i * src.time.gap)
+          fx.shot(serial, q, pose())
+        }
+      },
+    }
+  let elapsed = 0,
+    closed = false,
+    last = -1
+  return {
+    update(t) {
+      if (closed || !Number.isFinite(t) || t < elapsed || t > 10) return
+      const dt = t - elapsed
+      elapsed = t
+      if (c.S.hold && t >= held) {
+        c.held = held
+        release(c)
+      }
+      stepCast(c, dt, W)
+      for (const q of W.shots) {
+        stepShot(q, q.first ?? dt, W)
+        q.first = null
+      }
+      fx.update(dt, pose())
+    },
+    receipt(index, p, extra) {
+      if (
+        closed ||
+        !Number.isInteger(index) ||
+        index <= last ||
+        index >= 16 ||
+        !point(p) ||
+        Math.hypot(p[0] - me.X, p[2] - me.Y) > (c.S.shape.range || c.S.shape.dist) + 7
+      )
+        return
+      last = index
+      fx.hit(serial, p, extra)
+    },
+    interrupt() {
+      closed = true
+      fx.interrupt(serial)
+    },
+  }
+}
