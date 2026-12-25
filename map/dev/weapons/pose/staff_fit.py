@@ -40,6 +40,7 @@ def fit(A,F,src,aim,dual):
     capsules=[(pos(b),pos(c),r) for b,c,r in [
         ('LeftUpLeg','LeftLeg',.156),('RightUpLeg','RightLeg',.156),
         ('Hips','Spine1',.174),('Spine1','Spine2',.173),('Neck','Head',.21),('LeftUpLeg','RightUpLeg',.136)]]
+    torso=pos('Spine1')
     head=np.array([(w["Head"]@[0,.22,0,1])[:3] for w in F])
     def residual(X,setup=False,save=False):
         M=(base@Rotation.from_rotvec(X.reshape(-1,3)).as_matrix()).reshape(n,8,3,3)
@@ -74,7 +75,7 @@ def fit(A,F,src,aim,dual):
                 goals[side]=target,mask,refs[np.argmax(scores,axis=1),:3]
             target,mask,refhand=goals[side]
             err.append(np.maximum(0,norm(hand-refhand)-.146)*mask*11)
-            err.append(np.maximum(0,.70-dot(e,target))*mask*4.6)
+            err.append(np.maximum(0,.70-dot(e,target))*mask*(4.6 if dual else 14))
             co,bands,seg=skin[side]
             skinpoints=(np.concatenate([np.dstack([m,p]) for m,p in zip(rot,pts)],axis=2)@co).transpose(0,2,1)
             def section(p,l,r):
@@ -86,6 +87,9 @@ def fit(A,F,src,aim,dual):
             err.append(np.minimum(0,d@bands-np.array([r[b]['low']+.008 for b in ('袖口','肘上','肘下','前臂')]))*120)
             fore=C[:,:3,3]+apply(C[:,:3,:3],f)
             palm=C[:,:3,3]+apply(C[:,:3,:3],h)
+            if not dual:
+                chest=torso
+                for w in (0.,.5,1.):err.append(np.minimum(0,norm(fore*(1-w)+palm*w-chest)-.217)*40)
             for w in (.25,.5,.75,1.):err.append(np.minimum(0,norm(fore*(1-w)+palm*w-head)-.367)*38)
             if side=='Left': left=(C[:,:3,3]+apply(C[:,:3,:3],f),C[:,:3,3]+apply(C[:,:3,:3],h))
             palms.append(C[:,:3,3]+apply(C[:,:3,:3],h+rot[-1]@(E.PALM*flip)))
@@ -99,7 +103,7 @@ def fit(A,F,src,aim,dual):
             err.append(np.minimum(0,dist-radius)*23)
         err.extend([(pr-right)*7,(axis-staff)*3,X*.23])
         shaft=pr[:,None]+axis[:,None]*np.arange(-.56,.825,.045)[None,:,None]
-        reach=np.where(np.arange(-.56,.825,.045)>.49,.485,.362)
+        reach=np.where(np.arange(-.56,.825,.045)>.49,.485,.362 if dual else .43)
         err.append(np.minimum(0,norm(shaft-head[:,None])-reach)*32)
         for p in (pl,pr):err.append(np.minimum(0,norm(p-head)-.405)*42)
         offset=pl-pr
@@ -129,8 +133,8 @@ def fit(A,F,src,aim,dual):
             excess=np.maximum(0,norm(delta)-((N['range']['Right' if b else 'Left'] if dual else N['range'])['肘速']['high']-.015))
             for sel,sign in [(slice(1,None),1),(slice(None,-1),-1)]:
                 j=apply(J[sel],unit(delta))*(excess>0)[:,None]
-                H[sel]+=j[:,:,None]*j[:,None,:]*25
-                grad[sel]+=sign*j*excess[:,None]*14
+                H[sel]+=j[:,:,None]*j[:,None,:]*(25 if dual else 490)
+                grad[sel]+=sign*j*excess[:,None]*(14 if dual else 328)
         w=gaussian_filter1d(X,.85,axis=0,mode='nearest')
         grad+=(X-w)*.24
         step=np.linalg.solve(H,grad[:,:,None])[:,:,0]

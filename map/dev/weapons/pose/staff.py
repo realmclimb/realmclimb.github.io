@@ -12,8 +12,10 @@ def actor(src,s):
     a.grip['trial-staff']=('R',E.mat(E.rx(-6),E.PALM*[-1,1,1]))
     return a
 
-def clip(A,src,design):
+def clip(A,src,design,early=False):
     n,hit,dual,keys,steps,plant,pin,point=design
+    if n==51 and hit==29 and A.sex=="m" and not early:
+        keys=[(5,(-.01,-.02,0),(3,3,-3),(-.35,.75,.19),(-.22,.59,.78),(-.135,.83,.47),0),*keys[2:]]
     g=A.gear(A.W0)['trial-staff']
     P=g[:3,3];D=g[:3,2];L=E.palm(A.W0['LeftHand'],'L')
     reset=(np.zeros(3),np.zeros(3),P,D,L,1)
@@ -36,18 +38,25 @@ def clip(A,src,design):
         F.append(E.put(w,q,A.sex))
     t=np.arange(n+1)
     F=fit(A,F,src,(pr,z,pl,lock,np.isin(t,pin),np.isin(t,point)),dual)
-    height=sole_fn(A);ref=height(floor(A))
+    height=sole_fn(A);ref=height(floor(A)) if n==36 else np.zeros(2)
     for i,w in enumerate(F):
         for j,b in enumerate(('Left','Right')):
             delta=height(w)[j]-ref[j]
             if not plant(i)[j] and delta>0:continue
             target=w[b+'Foot'][:3,3].copy();target[1]-=delta*.001
             E.leg(A,w,'LR'[j],target,w[b+'Leg'][:3,3]-w[b+'UpLeg'][:3,3],w[b+'Foot'][:3,:3])
+    if n==51 and hit==29 and A.sex=="f":
+        # 高舉轉為下點時，將肘速峰值分配到兩側。
+        for i in (20,21):
+            a,b=F[i-1],F[i+1]; q,h=local(A,F[i]); x=local(A,a)[0];y=local(A,b)[0]
+            for bone in ("RightShoulder","RightArm","RightForeArm","RightHand"):
+                q[bone]=Slerp([-1,0,1],Rotation.from_quat([x[bone],q[bone],y[bone]]))(.14 if i==21 else -.14).as_quat()
+            F[i]=world(A,q,h)
     return F
 
-def generate(name,src,sex,design):
+def generate(name,src,sex,design,early=False):
     A=actor(src,sex)
-    F=clip(A,src,design)
+    F=clip(A,src,design,early)
     rows=[local(A,W) for W in F]
     parts=json.loads((HERE.parents[2]/'c/skill020.json').read_text())['parts']
     pack=lambda a:(np.asarray(a)*1e4).round().astype(int).ravel().tolist()
@@ -60,3 +69,15 @@ if __name__=='__main__':
     key,src,sex=sys.argv[1:];src=Path(src)
     design=importlib.import_module(key).design
     generate(key.upper(),src,sex,design)
+    # 男角把右手的外提和收肘分解，僅於高舉的停頓段接合。
+    if key=='st_thunder' and sex=='m':
+        path=src/'ST_THUNDERm.json'
+        late=json.loads(path.read_text())
+        generate('ST_THUNDER',src,sex,design,True)
+        early=json.loads(path.read_text())
+        for i,b in enumerate(late['parts']):
+            if b in ('RightShoulder','RightArm','RightForeArm','RightHand'):
+                x,y=[Rotation.from_quat(np.array(j['clips']['ST_THUNDER']['m']['rot'][i]).reshape(-1,4)) for j in (late,early)]
+                z=x*Rotation.from_rotvec((x.inv()*y).as_rotvec()*np.interp(np.arange(len(x)),[0,11,18,51],[1,1,0,0])[:,None])
+                late['clips']['ST_THUNDER']['m']['rot'][i]=(z.as_quat()*1e4).round().astype(int).ravel().tolist()
+        path.write_text(json.dumps(late))
