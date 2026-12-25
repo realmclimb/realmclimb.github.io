@@ -9479,7 +9479,13 @@ function glideStep(distance){
 // 同一處、同一方向側滑脫困兩次還出不去，就貼著站住，不來回滑
 function walkSlide(dx,dy,dt){
  // 剛被推出實心：朝裡面那一側的輸入先不算，只能沿著邊走或落下，免得一進一出抖動。落地後很快放掉
- const F=HFREE,push=Math.hypot(dx,dy);if(push>1e-6){F.ix=dx/push;F.iy=dy/push;F.it=2}
+ const F=HFREE,push=Math.hypot(dx,dy);if(push>1e-6){
+  F.ix=dx/push;F.iy=dy/push;F.it=2
+  // 換方向、到了比先前都前面十五公分的新位置、或人被移到別處：停點和側滑額度重新算
+  const w=P.X*F.ix+P.Y*F.iy
+  if(F.ix*F.tu+F.iy*F.tv<=.96||w>F.best+.15||Math.hypot(P.X-F.wx,P.Y-F.wy)>1.5){if(F.ix*F.tu+F.iy*F.tv<=.96){F.tu=F.ix;F.tv=F.iy}F.best=w;F.side=F.loop=0;F.at.length=F.pt.length=0}
+  F.wx=P.X;F.wy=P.Y
+ }
  if(F.go?.back)return
  // 按著不放一再走進同一帶又被推出來、一秒半都沒有前進：走到那一點前就站住，不來回走。改方向、放手、跳起就解除
  if(P.vy>4)F.rep=0
@@ -9528,7 +9534,7 @@ function walkSlide(dx,dy,dt){
 function heroWater(X,Y,y){const s=waterAt(X,Y);return s-y>12?-1e9:s}
 const BACKMAX=.28   // 按著前進時，陷住被推出、沿來路退，一共最多往後這麼多公尺；用完就在站得穩的地方停住
 const SIDEMAX=.57   // 側滑繞過轉角、柱子時最多往後這麼多；一到比先前都前面的新位置就重新補滿
-const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,leg:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,eh:0,back:0,side:0,gl:0,best:0,at:[],pt:[],loop:0,bs:0,hu:0,hv:0,hp:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
+const HFREE={ok:false,X:0,Y:0,y:0,hold:null,go:null,leg:null,t:0,trail:[],px:0,py:0,guard:0,nx:0,ny:0,ix:0,iy:0,it:0,d0:0,bk:0,bx:0,by:0,ex:0,ey:0,eh:0,back:0,side:0,gl:0,best:0,tu:0,tv:0,wx:0,wy:0,at:[],pt:[],loop:0,bs:0,hu:0,hv:0,hp:0,out:0,rep:0,rt:0,far:0,rx:0,ry:0,ru:0,rv:0}
 // 站在地上：高四公分也還碰得到才算，免得膝蓋線上下一公分來回跳
 // 站在擺設頂上（底下不是地面、橋面）時，頭頂也照騰空的高度看
 const heroIn=(X,Y,y)=>P.onG?solidHit(X,Y,y,y)&&(pinHit(X,Y,y)>.03||solidHit(X,Y,y+.04,y))||y>gridH(X,Y)+.3&&pinHit(X,Y,y,2)>.06&&y>walkTop(X,Y,y+.05)+.15:solidHit(X,Y,y,undefined,1)
@@ -9623,10 +9629,9 @@ function heroFree(dt){
  if(F.it>0){
   const w=P.X*F.ix+P.Y*F.iy,b=(F.ex-P.X)*F.ix+(F.ey-P.Y)*F.iy
   F.bs+=dt
-  const turn=F.ix*F.hu+F.iy*F.hv<=.96;if(turn||w>F.hp+1.5&&F.bs>3){F.hu=F.ix;F.hv=F.iy;F.hp=w;F.back=0;if(turn){F.best=w;F.side=0;F.at.length=F.pt.length=F.loop=0}}   // 換方向、或真的往前走了一公尺半而且三秒沒倒退：重新算
+  const turn=F.ix*F.hu+F.iy*F.hv<=.96;if(turn||w>F.hp+1.5&&F.bs>3){F.hu=F.ix;F.hv=F.iy;F.hp=w;F.back=0;}   // 換方向、或真的往前走了一公尺半而且三秒沒倒退：重新算
   if(b>1e-4){if(F.gl)F.side+=b;else F.back+=b;F.bs=0}
-  if(w>F.best+.15){F.best=w;F.side=0;F.at.length=F.pt.length=F.loop=0}   // 有新進展
- }else{F.back=F.side=F.hu=F.hv=F.loop=0;F.at.length=F.pt.length=0}
+ }else{F.back=F.side=F.hu=F.hv=F.tu=F.tv=F.loop=0;F.at.length=F.pt.length=0}
  if(P.vy>4){F.side=F.loop=0;F.at.length=F.pt.length=0}
  F.gl=0
  F.ex=P.X;F.ey=P.Y
@@ -9634,7 +9639,7 @@ function heroFree(dt){
  F.eh=P.y
 }
 // 傳送、重生、上下繩、開始對話、上船、劇情移動、切換地點共用：腳印和脫困狀態全部重新算
-function heroReset(){const F=HFREE;F.ok=false;F.go=F.hold=F.leg=null;F.t=F.guard=F.rep=F.out=F.bk=F.it=F.back=F.side=F.gl=F.hu=F.hv=0;F.trail.length=F.at.length=F.pt.length=F.loop=0;F.ex=F.px=P.X;F.ey=F.py=P.Y;F.eh=P.y;jam.t=jam.glide=jam.n=0}
+function heroReset(){const F=HFREE;F.ok=false;F.go=F.hold=F.leg=null;F.t=F.guard=F.rep=F.out=F.bk=F.it=F.back=F.side=F.gl=F.hu=F.hv=F.tu=F.tv=0;F.trail.length=F.at.length=F.pt.length=F.loop=0;F.ex=F.px=P.X;F.ey=F.py=P.Y;F.eh=P.y;jam.t=jam.glide=jam.n=0}
 // 腳下就踩著、身體沒有陷在東西裡（擦到三公分內不算，和 heroIn 同一把尺）、也不是陡坡
 function heroStands(gap=.12){const f=landingFloor(P.X,P.Y,P.y,heroFloor(P.X,P.Y,P.y+.05));return Math.abs(P.y-f)<gap&&!heroIn(P.X,P.Y,f)&&!(f<=gridH(P.X,P.Y)+.05&&slopeAt(P.X,P.Y)>1.15)}
 // 站著走到落差邊（走路、側滑脫困共用）：底下被東西佔住、往前一小段也都落不了地，就當成牆停在邊上，不踏出去懸在縫裡

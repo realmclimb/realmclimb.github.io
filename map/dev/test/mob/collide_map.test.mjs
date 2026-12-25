@@ -280,7 +280,7 @@ test('按住前進：28 處實走地點沒有重複循環，單次往後滑開�
 // 歷次清單還沒歸零（多半是同一處重複一次就站住）。這裡只鎖住不准變多；修好幾筆就把數字調小
 test('按住前進：歷次不合格清單的循環與過長只准變少（尚未達標，不是通過）', { skip, timeout: 600000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { scan, past } = await import('../../tools/collide/back.mjs'), w = await open({ map, models: path.join(map, 'm') }); w.WALKERS.length = 0
-  const r = scan(w, past()); assert.ok(r.n >= 1200); assert.ok(r.loops.length <= 38 && r.long.length <= 3, `循環 ${r.loops.length}、過長 ${r.long.length}`)
+  const r = scan(w, past()); assert.ok(r.n >= 1200); assert.ok(r.loops.length <= 37 && r.long.length <= 3, `循環 ${r.loops.length}、過長 ${r.long.length}`)
 })
 test('不黏牆：斜著撞到柱子、轉角要自己繞過去，跑 3 秒至少有正式站 v0.19.1 的八成', { skip, timeout: 300000 }, async () => {
   const { open } = await import('../../tools/collide/solid.mjs'), { spawn, tick, RUN } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; w.WALKERS.length = 0
