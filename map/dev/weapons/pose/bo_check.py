@@ -52,6 +52,17 @@ def check(src,path,sex,preview=False):
                 if '上臂' in k:up.append(depth)
                 else:hits.append((round(float(t)*60,2),{'劍':'弓','右刀':'弦','左刀':'箭'}.get(k,k),str(part),round(float(depth),1)))
         foot=np.array(steps)
+        if 'landing' in m:
+            import subprocess
+            script="""import {startCast,stepCast} from '../../game/skill_rules.mjs'
+const me={X:0,Y:0,head:0}, c=startCast('bowHop',{me,d:{atkSpeed:1}})
+const world={me,shots:[],zones:[],enemies:()=>[],move(d,yaw){me.Y+=d*Math.cos(yaw)}}
+let last=0
+console.log(JSON.stringify(JSON.parse(process.argv[1]).map(t=>{
+  stepCast(c,t-last,world); last=t; return me.Y
+})))"""
+            y=json.loads(subprocess.check_output(['node','--input-type=module','-e',script,json.dumps(times.tolist())],cwd=HERE))
+            foot[:,:,2]+=np.array(y)[:,None]
         move=np.linalg.norm(np.diff(foot[:,:,[0,2]],axis=0),axis=2)*1000
         # 原弓架勢逐腳比，包含蹬地前與落地後。起跳後也不可往下穿地。
         on=(times[:,None]>=m.get('landing',[0,0]))|(times[:,None]<=m.get('takeoff',0))
@@ -62,7 +73,10 @@ def check(src,path,sex,preview=False):
         if 'landing' in m:
             # 空中不算支撐。每腳自落地格開始，踝與趾都要釘住。根位移於 .30 秒停止。
             start=np.repeat(m['landing'],2)
-            slip=move[(times[1:,None]>=start)|(times[1:,None]<=m['takeoff'])].max()
+            contact=(delta<=5)|on
+            slip=move[np.repeat(contact[1:]&contact[:-1],2,axis=1)].max()
+            print('正式位移 m',round(y[-1],3),'第 5 格鞋底升高 mm',delta[np.argmin(abs(times-5/60))].round(2),'滑步 mm',round(slip,3))
+            if abs(y[-1]+5)>1e-5:raise SystemExit(1)
             planted=np.array(ground)[times>=min(start)]
             print('落地離地 mm',round(min(planted),2),round(max(planted),2))
         else:slip=move.max()

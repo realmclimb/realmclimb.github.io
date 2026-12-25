@@ -152,8 +152,8 @@ def build(a,plan):
             E.bend(a,w,'Spine',E.tip(pitch))
         if plan is PLANS['BO_HOP']:
             # 蹲、蹬、騰空。後腳先接地，前腳多留三格，再以屈膝吸收衝擊。
-            u=np.clip((i-5)/16,0,1)
-            height=1.46*u*(1-u)
+            u=np.clip(i/21,0,1)
+            height=1.46*u*(1-u)*min(1,.31+.69*max(0,i-3)/6)
             down,twist,pitch=curve(i,[(0,[0,0,0]),(3,[.095,0,12]),(5,[0,0,-6]),
                 (12,[.018,32,-12]),(18,[.012,9,1]),(21,[.016,0,6]),(25,[.127,0,14]),(36,[0,0,0])])
             support(a,w,down,0,0,0)
@@ -165,7 +165,7 @@ def build(a,plan):
             tuck=curve(i,[(0,0),(5,0),(12,1),(16,.56),(20,0),(36,0)])
             delay=curve(i,[(0,0),(15,0),(20,.094),(24,0),(36,0)])
             for side,n,last,sign in [('L','Left',24,1),('R','Right',21,-1)]:
-                if 5<i<last:
+                if 0<i<last:
                     foot=a.W0[n+'Foot']
                     goal=foot[:3,3]+np.array([.045*sign*tuck,height+.174*tuck+(delay if side=='L' else 0),.13*sign*tuck])
                     pole=w[n+'Leg'][:3,3]-w[n+'UpLeg'][:3,3]
@@ -258,7 +258,7 @@ PLANS['BO_TRIPLE']=dict(lower=.002,cant=69,sole=True,dur=.7,shots=[.28,.37,.46],
 PLANS['BO_PIERCE']=dict(dur=.85,shots=[.45],nock=[[0,.45]],poses=[
  (0,'idle'),(10,'nock'),(17,'short'),(26,'full'),(30,'full'),(38,'short'),(51,'idle')])
 
-PLANS['BO_HOP']=dict(dur=.60,shots=[.30],nock=[[0,.30]],takeoff=5/60,landing=[24/60,21/60],poses=[
+PLANS['BO_HOP']=dict(dur=.60,shots=[.30],nock=[[0,.30]],takeoff=0,landing=[24/60,21/60],poses=[
  (0,'idle'),(8,'nock'),(12,'short'),(18,'full'),(21,'full'),(27,'short'),(36,'idle')])
 
 PLANS['BO_CHARGE']=dict(dur=1.60,shots=[1.26],nock=[[0,1.26]],holdMax=3,draw=[.25,1.2],
