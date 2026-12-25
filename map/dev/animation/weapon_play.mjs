@@ -8,6 +8,7 @@ import { leanOf, slantOf } from './weapon_slant.mjs'
 const SAME = { U_Block: 'Sword_Block', MH_IDLE: 'Sword_Idle', MH_IDLE0: 'Idle', MH_ROLL: 'Dodge_Forward', MH_BACK: 'Dodge_Backward', MH_BLOCK: 'Sword_Block',
   MH_BLOCKHIT: 'Sword_BlockHit', MH_HITL: 'Hit_Light', MH_HITH: 'Hit_Heavy', MH_DEAD: 'Death_A', MH_STEP: 'Dodge_Left', Dodge_Right: 'Dodge_Left' }
 const BACK = 0.2 // 見 past()：全補會讓後半趕路，兩成剛好
+const LEAD_SPIN = 0.8 // 迴旋斬：身體剛起步那幾格先讓手臂多轉，之後才不會兩邊的轉速疊在一起
 const DASH = 11 / 60 // gs_dash.py 那一段有多長：到第一刀命中為止
 export const FADE = 0.1, SETTLE = 0.2, HEAVY = 0.17 // 出招要快接；站走跑之間慢一點；雙手劍舉起、放下格擋也慢一點，重的武器才不會瞬間換位
 export const BODY = ['Hips', 'Spine', 'Spine1', 'Spine2', 'Neck', 'Head', ...['Left', 'Right'].flatMap((s) => ['UpLeg', 'Leg', 'Foot'].map((k) => s + k))]
@@ -27,7 +28,7 @@ export function stance(T, clip, bones) {
   if (!clip.body?.ranges || !bones.Hips) return null
   const { data } = clip, { at, ranges } = clip.body, list = BODY.map((k) => bones[k]), hips = bones.Hips
   const q = new T.Quaternion(), r = new T.Quaternion(), one = new T.Quaternion(), v = new T.Vector3(), m = new T.Matrix4()
-  const layers = Object.keys(ranges).map((key) => ({ key, w: 0, u: 0 }))
+  const layers = Object.keys(ranges).map((key) => ({ key, w: 0, u: 0, on: 0, sign: list.map(() => 1) }))
   let first = true
   return (p, n, action, dt, hero, now = 'up:' + full(n)) => {
     const out = T.MathUtils.smoothstep(p, 0.3, 1)
@@ -35,7 +36,11 @@ export function stance(T, clip, bones) {
     for (const L of layers) {
       const on = L.key === now ? out : 0, step = dt / (on ? 0.17 : 0.11)
       if (on) L.u = Math.max(0, Math.min(1, (action?.time || 0) / (action?.getClip().duration || 1)))
+      const was = L.w
       L.w = first ? on : L.w < on ? Math.min(on, L.w + step) : Math.max(on, L.w - step)
+      // 迴旋斬整個人轉超過一圈，差值會越過半圈：資料裡相鄰兩列的四元數正負已連續，所以方向只在進場選一次（看第一列），不可每格重選近的那邊，也不受畫面格率影響；全混進去之後才放開，退出時走近的
+      const enter = !was, leave = !on && L.on && was === 1
+      L.on = on
       if (!L.w) continue
       used = true
       const [from, count] = ranges[L.key], x = count * L.u, row = Math.min(count - 1, Math.floor(x)), f = x - row
@@ -46,7 +51,11 @@ export function stance(T, clip, bones) {
       list.forEach((bone, j) => {
         const o = 3 + 4 * j
         q.fromArray(data, a + o).normalize().slerp(r.fromArray(data, b + o).normalize(), f)
-        bone.quaternion.multiply(q.slerp(one, 1 - k)).normalize()
+        if (enter || leave) L.sign[j] = (enter && L.u < 0.2 ? data[at + from * BODY_WIDTH + o + 3] : q.w) < 0 ? -1 : 1
+        if (L.sign[j] < 0) q.set(-q.x, -q.y, -q.z, -q.w)
+        const half = Math.acos(T.MathUtils.clamp(q.w, -1, 1)), n = Math.sin(half), g = n < 1e-4 ? k : Math.sin(k * half) / n
+        if (k < 1) q.set(q.x * g, q.y * g, q.z * g, Math.cos(k * half))
+        bone.quaternion.multiply(q).normalize()
       })
     }
     first = false
@@ -539,7 +548,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     age += dt
     const t = Math.min(1, age / fade), k = first ? 1 : T.MathUtils.smoothstep(age, 0, fade)
     // 要轉得多就用接近等速的走法（起步快一點），每格才不會超過三十幾度；轉得少就柔柔地起步
-    const lead = soft ? 0.55 : way?.total ? T.MathUtils.clamp((way.total / (fade * 60) - 0.12) / 0.2, key === 'pivot' || key === 'up:MH_A1' ? 0.48 : 0, 0.85) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
+    const lead = soft ? 0.55 : way?.total ? T.MathUtils.clamp((way.total / (fade * 60) - 0.12) / 0.2, key === 'pivot' || key === 'up:MH_A1' ? 0.48 : /SPIN/.test(key) ? LEAD_SPIN : 0, 0.85) : 0, reach = chase ? lead * t + (1 - lead) * k : way ? k : 1, still = age < fade
     let part = chase && t < 1 ? (reach - done) / (1 - done) : 1
     done = reach
     // 全速跑出第一刀：走專門擺的一段（gs_dash.py），從持劍側掃到身前，剛好接上命中那一格；其餘照 survey 選的路走
