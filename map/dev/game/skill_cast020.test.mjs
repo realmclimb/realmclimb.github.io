@@ -5,16 +5,16 @@ import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import * as R from './skill_rules.mjs'
 import { MOTION, timesOf } from './skill_motion.mjs'
-import { attachClip, attachLunge, attachWave, READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
+import { attachCleave, attachClip, attachLunge, attachWave, READY, SOUNDS, clipsOf, createCaster, receiver } from './skill_cast020.mjs'
 import { tracks } from '../animation/weapon_tracks.mjs'
 
 const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
+attachCleave(data,JSON.parse(readFileSync(new URL('../../c/gs_cleave.json',import.meta.url))))
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/gs_sky.json',import.meta.url))),'GS_SKY')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_back.json',import.meta.url))),'TW_BACK')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
-attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_bind.json',import.meta.url))),'BO_BIND')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_charge.json',import.meta.url))),'BO_CHARGE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/bo_eagle.json',import.meta.url))),'BO_EAGLE')
@@ -65,7 +65,7 @@ test('崩山斬：命中那一格劍已經劈到前下方，之前舉過頭，�
   }
 })
 test('雙手劍各招：左掌全程握在柄上（離柄不超過 1.5 公分）', () => {
-  for (const name of ['GS_CRAG', 'GS_SWEEP']) for (const sex of 'mf') for (const [i, f] of play(name, sex).frames.entries()) {
+  for (const name of ['GS_CRAG', 'GS_SWEEP', 'GS_SEVER']) for (const sex of 'mf') for (const [i, f] of play(name, sex).frames.entries()) {
     const palm = (s, k) => new T.Vector3(0.046 * k, 0.084, -0.017).applyQuaternion(f[s + 'Hand'].q).add(f[s + 'Hand'].p), want = palm('Right', -1).addScaledVector(axis(f, 'RightHand'), -0.142)
     assert.ok(palm('Left', 1).distanceTo(want) < 0.015, `${name} ${sex} 第 ${i} 格差 ${(palm('Left', 1).distanceTo(want) * 1000).toFixed(0)} mm`)
   }
@@ -1136,3 +1136,37 @@ for(const id of Object.keys(READY).filter(k=>['gs','tw'].includes(R.NEW[k].wp)))
   assert.equal(w.C.cast(id),false)
  })
 }
+test('斷岳斬｜五檔，光刃只在接觸時停三格，地裂晚於刃光收尾',async()=>{
+  const {withStaff}=await import('../render/fx_staff.mjs')
+  const S=R.NEW.gsSever
+  for(let tier=0;tier<5;tier++)for(const hit of [0,1]){
+    const p=new T.Vector3(),scene=new T.Scene(),c={id:'gsSever',t:0,S,time:R.timing('gsSever',{})}
+    let kicks=0
+    const fx=withStaff({update(){},dispose(){},interrupt(){}},T,scene,{tier,height:()=>0,shake(){kicks++}})
+    fx.cue('start',c,null,p,0);fx.interrupt();fx.update(.01,[],p,0)
+    assert.ok(!fx.live)
+    fx.cue('start',c,null,p,0);c.t=c.time.at
+    fx.cue('swing',c,0,p,0)
+    if(hit)fx.staffContact(c.id,{X:600,Y:551})
+    const g=scene.getObjectByName('staff-fx').geometry
+    function step(){
+      fx.update(1/60,[],p,0)
+      const v=g.attributes.position
+      assert.ok(g.drawRange.count<v.count)
+      let front=0
+      for(let j=0;j<g.drawRange.count;j++)if(v.getY(j)>.5)front=Math.max(front,v.getZ(j))
+      return front
+    }
+    const begin=step()
+    for(let i=0;i<3;i++){const r=step();if(hit)assert.equal(r,begin);else assert.ok(r>begin)}
+    const moving=step()
+    assert.ok(moving>begin)
+    if(hit)assert.ok(moving<begin+.52)
+    else assert.ok(moving>4)
+    assert.equal(kicks,hit)
+    for(let i=0;i<40;i++)step()
+    assert.ok(g.drawRange.count>0)
+    for(let i=0;i<45;i++)step()
+    assert.ok(!fx.live);fx.dispose()
+  }
+})

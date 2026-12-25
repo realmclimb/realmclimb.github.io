@@ -4928,6 +4928,7 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
   M.attachClip(data,await loadJSON('c/gs_sky.json?v=7601907f9d'),'GS_SKY');
   M.attachClip(data,await loadJSON('c/tw_back.json?v=fb0d1a3ee7'),'TW_BACK');
   M.attachClip(data,await loadJSON('c/st_ice.json?v=5731fabf9b'),'ST_ICE');
+  M.attachCleave(data,await loadJSON('c/gs_cleave.json?v=7db85c9e66'));
   const bows=await Promise.all([loadJSON('c/bo_bind.json?v=fa7dca189f'),loadJSON('c/bo_charge.json?v=cba01b6611'),loadJSON('c/bo_eagle.json?v=b4e08f24d0'),loadJSON('c/bo_hop.json?v=5d9ad46675'),loadJSON('c/bo_pierce.json?v=9182f192d7'),loadJSON('c/bo_quick.json?v=4d3c147707'),loadJSON('c/bo_rain.json?v=984ec809d6'),loadJSON('c/bo_triple.json?v=065025ab57')])
   for(const b of bows)M.attachClip(data,b,Object.keys(b.clips)[0])
   M.attachClip(data,ST_NOVA,'ST_NOVA');
