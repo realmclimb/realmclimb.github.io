@@ -21,6 +21,7 @@ export function attachClip(data, wave, name) {
 }
 const staff = clip => ({clip,gear:['trial-staff'],root:-.5667,tip:.805})
 export const READY = {
+  frostBloom:staff('ST_BLOOM'),
   thunder:staff('ST_THUNDER'),
   iceSpear:staff('ST_ICE'),
   nova:staff('ST_NOVA'), gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }

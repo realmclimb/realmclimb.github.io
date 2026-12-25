@@ -1,8 +1,9 @@
+import { frostBloom } from './fx_st_bloom.mjs'
 import { thunder } from './fx_st_thunder.mjs'
 import { iceSpear } from './fx_st_ice.mjs'
 import { nova } from './fx_st_nova.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { thunder, iceSpear, nova,}
+const spells = { frostBloom, thunder, iceSpear, nova,}
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
@@ -86,9 +87,11 @@ export function withStaff(base,T,scene,opt){
     },
     staffContact(id,m){
       const s=effects.find(e=>e.c.id===id && !e.struck)
-      if(!s||id!=="iceSpear")return
+      if(!s||(id!=='iceSpear'&&id!=='frostBloom'))return
       const x=m.X-600,z=550-m.Y
-      s.struck={at:s.age,m,gen:m.net?.gen,p:V(x,opt.height?.(x,z)??s.p.y,z).clone()}
+      const q={at:s.age,m,gen:m.net?.gen,p:V(x,opt.height?.(x,z)??s.p.y,z).clone()}
+      if(id==='iceSpear')s.struck=q
+      else (s.feet??=[]).push(q)
     },
     update(dt,blades,p,yaw){
       base.update(dt,blades,p,yaw)

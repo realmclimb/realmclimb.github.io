@@ -22,6 +22,7 @@ const data = attachWave(json('c/skill020.json'),json('c/gs_wave.json')),
 attachClip(data,json('c/st_nova.json'),'ST_NOVA')
 attachClip(data,json('c/st_ice.json'),'ST_ICE')
 attachClip(data,json('c/st_thunder.json'),'ST_THUNDER')
+attachClip(data,json('c/st_bloom.json'),'ST_BLOOM')
 const fail = (...args) => {
   console.error('異常', ...args)
   process.exitCode = 1

@@ -13,6 +13,7 @@ const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.met
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_thunder.json',import.meta.url))),'ST_THUNDER')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_bloom.json',import.meta.url))),'ST_BLOOM')
 attachWave(data,JSON.parse(readFileSync(new URL('../../c/gs_wave.json',import.meta.url))))
 Object.assign(data.clips, JSON.parse(readFileSync(new URL('../../c/tw_flurry.json', import.meta.url))).clips)
 const base = Object.fromEntries(['m', 'f'].map((s) => [s, JSON.parse(readFileSync(new URL(`../../cc/base_${s}.json`, import.meta.url)))]))
@@ -555,3 +556,22 @@ for(const id of Object.keys(READY).filter(id=>R.NEW[id].shape.t==='spot')){
     show.dispose()
   })
 }
+
+test('霜華綻放：16 個目標腳下霜氣隨行，4 秒後消失',()=>{
+  const foes=Array.from({length:16},(_,i)=>({X:i*.1,Y:2,g:new T.Group(),cb:{hp:1,st:'idle'}}))
+  const w=world('st',{grade:()=>4,enemies:()=>foes,hit:m=>w.C.contact(m,1,'frostBloom')})
+  w.CB.target=foes[0]
+  w.C.cast('frostBloom')
+  run(w,.7)
+  const m=w.host.scene.getObjectByName('staff-fx')
+  for(let i=0;i<66;i++){
+    run(w,1/60)
+    assert.ok(m.geometry.drawRange.count<=m.geometry.attributes.position.count)
+  }
+  for(const q of foes)q.g.position.x=7
+  run(w,2.66)
+  assert.ok(m.visible)
+  assert.ok(Math.abs(m.geometry.attributes.position.getX(0)-7)<1)
+  run(w,.25)
+  assert.ok(!m.visible)
+})
