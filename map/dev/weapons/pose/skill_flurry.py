@@ -79,6 +79,9 @@ def build(A):
         W=world(A,q,h)
         turn,down=C('chop',f/60)
         E.bend(A,W,'RightArm',E.tip(down)@E.ry(turn))
+        # 女角髮尾在右手回拉路徑上，第二刀後稍微打開右肩。
+        if A.sex=="f" and 19<f<27:
+            E.bend(A,W,"RightArm",E.rz(18*np.cos((f-23)*np.pi/8)**2))
         # 保留四元數量化與內插餘量。
         for side,(n,k) in E.SIDE.items():
             angles=unread(W,side,A.sex)
