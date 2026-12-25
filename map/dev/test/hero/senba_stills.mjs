@@ -51,25 +51,31 @@ export function senbaStills(T,d,boar,phase,grade=4){
   g.addColorStop(0,a);g.addColorStop(1,b);return g
  }
  function crane(p,w,flip=false,tilt=0,big=false,fold=0){
-  const tex=art('ori'+fold,1024,640,c=>{
+  const tex=art('ori'+fold+big,1024,640,c=>{
    c.translate(0,100);c.scale(4,3.65)
-   const A=[126,119],L=[7,13+fold*35],R=[239,18-fold*12],N=[146,-16],B=[182,10],Q=[125,-3]
+   const A=[126,119],L=[6,big?-7:13+fold*31],R=[246,big?-7:18-fold*10],N=[big?130:146,-18],B=[big?150:186,8],Q=[big?118:124,-4]
    const gold='#ed8916',sun='#fff7b3',brown='#b96116'
    c.shadowColor='#ffaf17';c.shadowBlur=14
-   sheet(c,[[45,137],[90,90],A],'#ffe39f',gold,2)
-   sheet(c,[[45,137],[100,106],A],'#fff8dc',gold,.95)
+   if(!big)sheet(c,[[45,137],[90,90],A],'#ffe39f',gold,2)
+   if(!big)sheet(c,[[45,137],[100,106],A],'#fff8dc',gold,.95)
+   if(big){
+    sheet(c,[A,[113,62],Q,N,B,[134,1],[136,62]],'#fcf7ee',gold,2)
+    sheet(c,[A,[117,5],[128,-10]],'#bdbac4',gold,1)
+    sheet(c,[N,B,[133,-1]],'#d77718',brown,1)
+   }else{
    sheet(c,[A,[102,88],Q,N,B,[147,-4],[134,103]],'#fffef7',gold,2.4)
    sheet(c,[N,[147,-4],B],'#fbb34b',brown,.85)
    sheet(c,[Q,[101,92],A,N],'#fffdf1',gold,1.2)
    sheet(c,[[104,87],[126,-2],[120,101]],'#ffe6a8',gold,1)
+   }
    c.shadowBlur=0
    // 翼面內折，先琥珀色紙背，再白色折面、淡金水紋與細亮邊。
-   for(const [tip,crease,ridge,base] of [[L,[76,84],[81,48],[106,107]],[R,[189,93],[166,52],[142,110]]]){
-    sheet(c,[A,crease,tip,ridge],wash(c,tip,A,'#fffcdd','#f3a030'),brown,2.2)
-    sheet(c,[tip,crease,base], '#fffbe7',gold,1.7)
-    sheet(c,[tip,ridge,A],wash(c,ridge,A,'#ffffff','#ffbd53'),gold,3.8)
-    sheet(c,[tip,[ridge[0],ridge[1]+13],A],wash(c,tip,A,'#fffef5','#ffe2ab'),'#ed9922',1.6)
-    sheet(c,[tip,crease,A], 'rgba(255,217,129,.23)',sun,.94)
+   for(const [tip,crease,ridge,base] of [[L,[76,84],[81,48],[106,107]],[R,big?[176,84]:[189,93],big?[171,48]:[166,52],big?[146,107]:[142,110]]]){
+    sheet(c,[A,crease,tip,ridge],wash(c,tip,A,'#dedce1','#92858a'),brown,2.2)
+    sheet(c,[tip,crease,base], '#d6c5ad',gold,1.7)
+    sheet(c,[tip,ridge,A],wash(c,ridge,A,'#fffefa','#b3a5a2'),gold,3.8)
+    sheet(c,[tip,[ridge[0],ridge[1]+13],A],wash(c,tip,A,'#fffefa','#d2cacc'),'#ed9922',1.6)
+    sheet(c,[tip,crease,A], 'rgba(110,90,86,.32)',sun,.94)
     c.strokeStyle='#ffe5a4';c.lineWidth=1
     c.beginPath();c.moveTo(...A);c.quadraticCurveTo(ridge[0],ridge[1]-1,tip[0]*.72+ridge[0]*.28,tip[1]*.72+ridge[1]*.28);c.stroke()
     c.strokeStyle='#fffde3';c.lineWidth=1.32
@@ -81,21 +87,22 @@ export function senbaStills(T,d,boar,phase,grade=4){
     c.save();c.translate(x,y);c.rotate(r);c.scale(1,.33)
     c.beginPath();c.moveTo(-25,0);c.bezierCurveTo(8,-6,-2,19,11,6);c.bezierCurveTo(19,-1,1,-14,-2,2);c.stroke();c.restore()
    }
-   c.fillStyle=brown;c.beginPath();c.arc(143,-9,2.5,0,tau);c.fill()
+   c.fillStyle=brown;c.beginPath();c.arc(big?128:143,-9,3,0,tau);c.fill()
   })
   const m=tile(tex,p,w,w*.625,tilt,1,18)
-  m.material.color.setScalar(big?.83:.8)
+  m.material.color.setScalar(big?.8:.69)
+  // 紙面保持冷灰，金色僅留在邊緣。
   if(flip)m.scale.x=-1
-  mist(at(p,0,-.12*w),w*.97,w*.41,big?.7:.26)
+  mist(at(p,0,-.12*w),w*.97,w*.41,big?.4:.13)
  }
  function mail(p,w,angle,open=false,flip=false){
   const tex=art(open?'open':'closed',640,640,c=>{
-   c.scale(4,4);c.shadowBlur=14;c.shadowColor='#f59324'
+   c.scale(4,4);c.shadowBlur=6;c.shadowColor='#f59324'
    if(open){
     sheet(c,[[10,70],[80,9],[149,70]],'#ffc064')
-    sheet(c,[[32,85],[28,12],[120,6],[131.85]],'#fff9ca','#ffc43c',3)
+    sheet(c,[[32,85],[28,12],[120,6],[131.53]],'#ffedbf','#c8711b',3)
     for(let i=0;i<6;i++){
-     c.lineWidth=2;c.strokeStyle='#f8bb44';c.beginPath()
+     c.lineWidth=2;c.strokeStyle='#d49242';c.beginPath()
      for(let j=0;j<12;j++)c.lineTo(43+5*j,24+i*7+random()*6-j*.4)
      c.stroke()
     }
@@ -106,15 +113,16 @@ export function senbaStills(T,d,boar,phase,grade=4){
    sheet(c,[[9,top],[9,123],[80,87],[151,123],[151,top],[80,99]],'#fff7da')
    sheet(c,[[9,123],[80,80],[151,123]],'#ffedbd')
    if(!open)sheet(c,[[9,top],[151,top],[80,93]],'#fffcdf')
-   const y=open?96:86
+   const y=open?84:86
    for(const [r,col] of [[14,'#b14413'],[11,'#ff8f29'],[9,'#ba401c']]){
     c.beginPath();c.arc(80,y,r,0,tau);c.fillStyle=col;c.fill()
    }
    sheet(c,[[75,y],[81,y-6],[84,y+3],[78,y+5]],'#ffd265')
   })
   const m=tile(tex,p,w,w,angle,1,17)
-  m.material.color.setScalar(open?.58:.67)
-  if(flip)m.rotateY(-.23)
+  m.material.color.setScalar(open?.49:.6)
+  if(open||flip)m.renderOrder=23
+  if(flip)m.rotateY(-.15)
  }
  // 貼合石板起伏；深度測試只讓地表顯出染色。
  const floor=p=>d.gridH(p.x+600,550-p.z)+.084
@@ -150,7 +158,7 @@ export function senbaStills(T,d,boar,phase,grade=4){
    const first=data.length/3
    for(let j=0;j<=n;j++){
     const t=j/n,b=Math.sin(Math.PI*t)**.68
-    const pressure=b*(.6+.2*Math.sin(t*10)+.17*Math.cos(t*23)+.09*Math.sin(t*41))
+    const pressure=(1-Math.exp(-32*t))*(1-t)**.81*(1+.16*Math.sin(t*11))
     for(const edge of [l,r]){
      const offset=edge(t,b,pressure)*width
      const p=pts[j].clone().addScaledVector(axis[j],offset)
@@ -162,18 +170,18 @@ export function senbaStills(T,d,boar,phase,grade=4){
     if(j)idx.push(i-2,i-1,i,i,i-1,i+1)
    }
   }
-  const amber=[.93,.34,.045],gold=[1,.73,.17],white=[1,1,.915]
+  const amber=[.83,.28,.038],gold=[1,.56,.106],white=[1,.958,.812]
   for(const a of [-1,1]){
-   strip(()=>0,(t,b)=>a*3.7*b,gold,.36,0)
-   strip(()=>0,(t,b)=>a*1.64*b,gold,.51,0)
+   strip(()=>0,(t,b)=>a*2.5*b,gold,.25,0)
+   strip(()=>0,(t,b)=>a*1.3*b,gold,.42,0)
   }
   strip((t,b,w)=>-w*.56,(t,b,w)=>w*.76,amber,.83)
   strip((t,b,w)=>-w*.51,(t,b,w)=>w*.67,gold,.98)
   strip((t,b,w)=>-w*.43,(t,b,w)=>w*.38,white,1)
   if(!soft){
-   for(let i=0;i<(grade>1?6:2);i++){
-    const a=(random()-.5)*2.9,j=random()*9
-    const side=(t,b,w)=>b*(a+.28*Math.sin(t*9+j)+.1*Math.sin(t*22+j))
+   for(let i=0;i<(grade>1?2:1);i++){
+    const a=i?-.74:.78,j=random()*9
+    const side=(t,b,w)=>b*(a+.13*Math.sin(t*9+j))
     strip(side,(t,b,w)=>side(t,b,w)+w*(.08+.13*Math.cos(t*21+j)),i%2?gold:white,.95)
    }
   }
@@ -188,17 +196,17 @@ export function senbaStills(T,d,boar,phase,grade=4){
  function brushRing(p,r,width,count,shift,k){
   for(let i=0;i<count;i++){
    const a=shift+tau*i/count
-   const arc=(1.05+random()*.4)*tau/count
+   const arc=(.73+random()*.24)*tau/count
    const polar=(x,off)=>at(p,(r+off)*Math.cos(x),0,(r+off)*Math.sin(x)*(burst?.69:.59))
-   stroke(t=>polar(a+t*arc,width*(Math.sin(t*5+i)*.53+t-.5)),width*(.52+.77*random()),k,true)
-   for(let j=0;j<(grade>1?3:1);j++){
-    const b=a+(j+.2)*arc/3,u=(j-1)*.55
-    stroke(t=>polar(b+t*arc*.42,width*(u+t*t*2.8-1.46*t+.38*Math.sin(t*7))),width*.43,k,true)
+   stroke(t=>polar(a+t*arc,width*(Math.sin(t*5+i)*.53+t-.5)),width*(.76+.76*random()),k,true)
+   for(let j=0;j<(grade>1?2:1);j++){
+    const b=a+(.14+.23*j)*arc,u=j?1:-1
+    stroke(t=>polar(b+t*arc*.74,width*u*(.16+2.16*t*t+.33*Math.sin(t*6))),width*.57,k,true)
    }
   }
  }
- if(phase!==1||grade===0)brushRing(center,burst?3.89:3.62,burst?.182:phase===0?.18:.062,7,.9,phase===2?.7:1)
- if(burst)brushRing(center,3.28,.105,6,.35,.96)
+ if(phase!==1||grade===0)brushRing(center,burst?3.89:3.62,burst?.203:phase===0?.175:.074,17,.9,phase===2?.7:1)
+ if(burst)brushRing(center,3.28,.121,14,.35,.96)
  if(!phase){
   for(const [x,z,r,a] of [[-.94,-.97,.79,1.1],[.14,.31,.72,.36],[-1.63,-.41,.53,2.06],[.39,-1.43,.41,1.89]]){
    stroke(t=>at(mid,x+r*Math.cos(a+t*4.37)+t*.56,0,z+.67*r*Math.sin(a+t*4.37)),.118,1,true)
@@ -240,11 +248,12 @@ export function senbaStills(T,d,boar,phase,grade=4){
   hands.push(h.getWorldPosition(v()))
  }
  if(phase<2){
-  const p=hands[0].clone().lerp(hands[1],.5).add(v(-.017,.023,-.087))
-  mail(p,.704,-.062,phase===0,true)
-  mist(at(p,.025,.18,-.16),1.37,1.27,.185)
-  mist(at(p,0,.165,-.21),.73,.54,.13)
-  lay(mist(hero,2.3,1.5,.92,true))
+  const p=hands[0].clone().lerp(hands[1],.5).add(v(-.064,.052,-.093))
+  mail(p,.799,-.069,phase===0,true)
+  mist(at(p,.025,.18,-.16),1.47,1.31,.48)
+  mist(at(p,0,.165,-.21),.73,.54,.36)
+  mist(at(hero,-.16,1.06,-.27),.87,1.1,.32,false,'255,153,50')
+  lay(mist(at(hero,-.22,0),2.6,1.53,1,true,'255,182,73'))
  }
  const spark=(p,size,k)=>{
   const tex=art('glint',256,256,c=>{
@@ -257,29 +266,29 @@ export function senbaStills(T,d,boar,phase,grade=4){
   tile(tex,p,size,size,random(),k,22)
  }
  if(phase===1){
-  const loop=(a,r,up)=>at(hero,-.24+Math.cos(a)*r,up+.19*Math.cos(a+.9)+.08*Math.sin(2*a),Math.sin(a)*r*.71)
+  const hub=hero.clone();const loop=(a,r,up)=>at(hub,Math.cos(a)*r,up+.19*Math.cos(a+.9)+.08*Math.sin(2*a),Math.sin(a)*r*.71)
   for(let i=0;i<12;i++){
-   const a=tau*i/12-.63,up=1.24+Math.sin(a)*.76+.13*Math.cos(4*a)
-   const p=loop(a,1.85,up)
-   const w=.82+.15*Math.cos(a*3)+.12*(i%2)
+   const a=tau*i/12-.63,up=1.27+Math.sin(a)*.81+.13*Math.cos(4*a)
+   const p=loop(a,1.53,up)
+   const w=.78+.12*Math.cos(a*3)+.12*(i%2)
    crane(p,w,Math.sin(a)>0,.18*Math.cos(a*2)-.08,false,i%2)
-   stroke(t=>loop(a-1.16*(1-t),1.85+.09*(1-t),up-.14*(1-t)),.042,.94,false,true)
-   if(grade>1)stroke(t=>loop(a-.72*(1-t),1.84-.2*(1-t),up-.14*(1-t)+.09*Math.sin(t*4)),.013,.72,false,true)
+   stroke(t=>loop(a-1.16*(1-t),1.53+.09*(1-t),up-.14*(1-t)),.042,.94,false,true)
+   if(grade>1)stroke(t=>loop(a-.72*(1-t),1.49-.2*(1-t),up-.14*(1-t)+.09*Math.sin(t*4)),.013,.72,false,true)
   }
  }
  if(phase===2){
   const p=at(foe,.36,.71,-.67),from=at(hero,.51,1.63)
-  for(let i=0;i<4;i++)stroke(t=>p.clone().lerp(from,t).add(v(0,.17*Math.sin(5*t+i*.54)+.12*i*t,0)),i===0?.119:.018,.98)
-  crane(at(p,.77,.12,-.04),1.02,true,.24)
+  for(let i=0;i<3;i++)stroke(t=>p.clone().lerp(from,t).add(v(0,.24*Math.sin(4*t+i*.61)+.23*i*t,0)),[.188,.122,.084][i],.98,false,true)
+  crane(at(p,.99,.37,-.04),1.82,true,.24)
   for(let i=0;i<3;i++){
    stroke(t=>at(foe,-.52+i*.37+.24*t*t,1.31+t*.54,-.21),.128)
   }
   for(let j=0;j<12;j++){
    const a=j*tau/12,l=.31+random()*.62
-   stroke(t=>at(p,Math.cos(a)*t*l,Math.sin(a)*t*l,-.1),j%3?.028:.071,1,false,true)
+   stroke(t=>at(p,Math.cos(a)*t*l,Math.sin(a)*t*l,-.1),j%3?.035:.095,1,false,true)
   }
   mist(p,1.3,1.3,1)
-  mist(p,.52,.34,1,false,'255,251,235');spark(at(p,0,0,-.15),1.23,1)
+  mist(p,.52,.34,1,false,'255,251,235');spark(at(p,0,0,-.15),1.68,1)
  }
  if(burst){
   const f=at(foe,.62,.015,.59)
@@ -315,11 +324,11 @@ export function senbaStills(T,d,boar,phase,grade=4){
    const a=t*6.41+i*Math.PI
    return at(f,3.17*Math.sin(a),.58+2.51*t,1+Math.cos(a)*.92)
   },.086,.82)
-  crane(at(f,1.14,2.78,.24),3.96,false,-.08,true)
+  crane(at(f,.12,2.81,.24),3.72,false,0,true)
   for(const [x,y,z,w] of [[-1.75,2.66,.75,.68],[-1.04,1.62,.18,.96],[1.98,2.1,.54,.8],[2.6,3.1,.6,.88],[1.3,1.3,.31,.54],[-.4,1.93,.37,.45],[.39,1.04,.64,.61]]){
    crane(at(f,x,y,z),w,x<0,x*.12,false,1)
   }
-  for(const [x,y,z,w] of [[-1.59,1.57,-.39,.66],[.19,.46,-2.33,.74],[2.11,1.62,-.36,.55],[4.74,1.22,-.41,.71],[1.92,.54,-.42,.51],[-2.43,2.3,.65,.68]]){
+  for(const [x,y,z,w] of [[-1.59,1.57,-.39,.66],[.96,.32,-2.33,.74],[2.11,1.62,-.36,.55],[4.74,1.22,-.41,.71],[1.84,.56,-.42,.51],[-2.43,2.3,.65,.68]]){
    mail(at(f,x,y,z),w,random()-.45)
   }
  }
