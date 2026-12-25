@@ -892,10 +892,38 @@ test('法杖重複、交疊、菁英、首領和移動距離，時間不減速',
   assert.equal(staffSlow.speed(b),.5)
   assert.equal(staffSlow.speed(a),.7)
   now=3000
-  for(const m of [a,b])assert.equal(staffSlow.speed(m),1)
-  for(const m of [{...setup(),sp:'lynx'},{...setup(),marsh:true},{...setup(),boss:true}]){
-    staffSlow.hit(m,'frostBloom','a',1)
-    assert.equal(staffSlow.speed(m),1)
+  assert.equal(staffSlow.speed(a),1)
+  assert.equal(staffSlow.speed(b),.5)
+  now=3700
+  assert.equal(staffSlow.speed(b),1)
+})
+
+test('兩級首領與普通怪的冰槍及霜華。固定步進也只縮短移動，刷新、轉交、到期',t=>{
+  let now=0
+  t.mock.method(performance,'now',()=>now)
+  globalThis.__cast20={slow:staffSlow}
+  t.after(()=>{delete globalThis.__cast20})
+  const step=Function('cbMob','mobFree','bodyFix','mobVel','packTurn',block('function cbMobBody(', '// 12-14 Codex #4')+';return cbMobBody')(
+    (m,dt)=>{const c=m.cb;c.slowX=m.X;c.slowY=m.Y;m.X+=dt*4;c.cd-=dt;return true},()=>true,nop,nop,-2)
+  for(const [spec,ice,bloom] of [[{},3,4],[{sp:'lynx',boss:true},2,2.7],[{sp:'marsh',marsh:true,boss:true},2,2.7],[{boss:true},1,1.3]])
+  for(const [id,dur,k] of [['iceSpear',ice,.7],['frostBloom',bloom,.5]]){
+    const make=()=>({...spec,X:0,Y:0,net:{gen:5},cb:{st:'chase',cd:10,elite:!!spec.boss,boss:!!spec.boss}})
+    const a=make(),b=make()
+    now=0
+    staffSlow.hit(a,id,'a',1)
+    step(a,1/30)
+    assert.ok(Math.abs(a.X-4*k/30)<1e-10)
+    assert.ok(Math.abs(a.cb.cd-10+1/30)<1e-10)
+    now=500
+    staffSlow.hit(a,id,'a',1)
+    assert.equal(staffSlow.pack(a)[2][0][2],+(dur-.5).toFixed(2))
+    staffSlow.hit(a,id,'a',2)
+    now=800
+    staffSlow.adopt(b,staffSlow.pack(a))
+    now=500+dur*1000-1
+    for(const m of [a,b])assert.equal(staffSlow.speed(m),k)
+    now++
+    for(const m of [a,b])assert.equal(staffSlow.speed(m),1)
   }
 })
 

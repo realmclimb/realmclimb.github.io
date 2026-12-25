@@ -6,7 +6,7 @@
 |---|---|---|
 |v020|以下各項|整合開發線，未發佈|
 |claude/realm-gate、claude/v0192、claude/story019、claude/weapon-swap、cliff-foot2|6461b433 前已整合|後續碰撞分支獨立驗收|
-|croc、capy、beasts20b|e2a4581c、f5761442、0b1e195e|首領不套新減速|
+|croc、capy、beasts20b|e2a4581c、f5761442、0b1e195e|首領套用分級減速|
 |ape、ape-audit、claude/ape|否|舊模停用，新動作待整合指示|
 |story09、music20、hidden20、claude/hair-f|是|隱藏功能維持關閉，待製作人部署及驗收|
 |proc-audit、flowers20、plaza20、ropes20、near20|8d2cce5e、4f179b0b、d5f70f44、7b263418、74f74843|已整合|
@@ -23,7 +23,7 @@
 |claude/tw-sunder、tw-sunder-fx|否|CC1 修動作，0d8ba054 特效二審過，等動作|
 |tw-whirl-fx|否|643fc0b1 待動作對位及兩輪審查|
 |st-skills、st-fx、st-repeat|六招演出，含 e69e9630、a90e20e1|036f2857 補圖二審過|
-|st-cast20|b5210e27|已整合，含第 73 格晚包與非首領減速|
+|st-cast20|b5210e27、bcf6f90e|已整合，第 73 格晚包與三級減速，200 項及雙端冰槍、霜華通過|
 |bo-skills、bo-fx|八招|隨 680253a5 整合|
 |bo-cast20|680253a5|已整合，含快射與三重箭打斷修正|
 |cast-try|否|89ca4f4b 僅試合併，弓杖修訂後需重驗|

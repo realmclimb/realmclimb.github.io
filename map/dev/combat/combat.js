@@ -4068,13 +4068,18 @@ function cbMobBody(m,dt){
      p.X=m.X;p.Y=m.Y;p.y=m.y;p.head=m.head;p.lift=c.lift||0
     }
     if(c.bossTurn===packTurn)c.bossGap-=1/60
-    if(!cbMob(m,1/60)){m.fixedVel=false;m.bfOk=false;c.bossCarry=0;return false}
+    if(!mobPaceStep(m,1/60)){m.fixedVel=false;m.bfOk=false;c.bossCarry=0;return false}
     bodyFix(m,m.marsh?1/60:dt/n);mobVel(m,1/60)
    }
    return true
   }
   c.bossCarry=0;m.bossPrev=null
  }
+ const r=mobPaceStep(m,dt)
+ if(r)bodyFix(m,dt);else m.bfOk=false;return r
+}
+function mobPaceStep(m,dt){
+ const c=m.cb
  const slow=c?.skillFx&&!m.net?.follow&&(c.st==='chase'||c.st==='roam')?globalThis.__cast20?.slow?.speed(m):1
  if(slow<1)c.slowStep=true
  const r=cbMob(m,dt)
@@ -4083,7 +4088,7 @@ function cbMobBody(m,dt){
   const x=c.slowX+(m.X-c.slowX)*slow,y=c.slowY+(m.Y-c.slowY)*slow
   if((x!==m.X||y!==m.Y)&&mobFree(x,y,m,m.head)){m.X=x;m.Y=y}
  }
- if(r)bodyFix(m,dt);else m.bfOk=false;return r
+ return r
 }
 // 12-14 Codex #4：分開（mobSep）和移動檢查（mobFree→mobBodyBlock）用同一個身體形狀；兩隻完全同位置時用固定方向；mobFree 允許「拉開距離」的移動，不會互相卡死（12-15 body-col 由 mobSepR 圓改成膠囊）
 // 共享群也檢查尚未進入交戰的同伴。每格先算一次外接半徑，遠處的配對不用算線段。
