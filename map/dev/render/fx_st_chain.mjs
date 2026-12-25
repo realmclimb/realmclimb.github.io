@@ -30,7 +30,8 @@ export function chainBolt(B,s){
       const elbow=V().lerpVectors(a,b,.60)
       elbow.y+=(i%2?-.28:.28)+.09*Math.sin(seed)
       // 先鋪深紫外緣，折點處由兩條向內的亮芯交接。
-      for(const end of [a,b]){
+      for(let side=0;side<2;side++){
+        const end=side?b:a
         const q=V().lerpVectors(end,elbow,.53)
         q.y+=.08*Math.cos(seed+3)
         streak(end,q,w*.18,0x250099,.38*k,w*1.55,purple,k*.72)
