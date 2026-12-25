@@ -326,16 +326,32 @@ test('遠端角色：台階、門廊、跳上跳下的兩筆封包之間不穿�
   }
   assert.deepEqual(fail, [])
 })
-test('遠端角色：四十人同時擠同一根柱子，補算讓路有每格上限，沒輪到的先走直線、下一格補', { skip, timeout: 120000 }, async () => {
+// 12-25 Astra：四十人同時擠，一格算不完的人不可以走沒查過的直線
+test('遠端角色：四十人同時擠，沒輪到的停在原地、之後沿查過的路線追上，每格耗時有上限', { skip, timeout: 120000 }, async () => {
   const src = readFileSync(path.join(map, 'mp/mp.js'), 'utf8'), part = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a))), NS = +src.match(/\bNS *= *(\d+)/)[1]
-  let clock = 0, made = 0; const H = { remotePath: (ax, ay, ah, bx, by, bh) => { clock += .3; made++; return [ax, ay, ah, 0, ax, by, ah, 1, bx, by, bh, 2] } }   // 假時鐘：每條 0.3 毫秒
-  const { push, interp, cap } = new Function('NS', 'INTERP_MS', 'H', 'performance', part('function push(r', '/* 內插：') + part('let pathAt', 'function playAnim') + 'return{push,interp,cap:PATH_MAX}')(NS, 150, H, { now: () => clock })
-  const R = Array.from({ length: 40 }, () => ({ hd: 0, ns: 0, tx: Array(NS), ty: Array(NS), th: Array(NS), tf: Array(NS), tm: Array(NS) })); for (const r of R) { push(r, 0, 0, 0, 0, 0); push(r, 1, 1, 0, 0, 100) }
-  let first = 0, was = R.map(() => null); for (let t = 150; t <= 249; t += 1000 / 60) {
-    const c = clock; for (const [i, r] of R.entries()) { interp(r, t); if (was[i]) assert.ok(Math.hypot(r.x - was[i][0], r.y - was[i][1]) < .5, '補算時橫跳'); was[i] = [r.x, r.y] }
-    assert.ok(clock - c <= cap + .3 + 1e-9, `一格花了 ${(clock - c).toFixed(1)} 毫秒`); if (t === 150) first = made
+  let clock = 0, made = 0; const H = { remotePath: (ax, ay, ah, bx, by, bh) => { clock += .3; made++; return [ax, ay, ah, 0, ax, by, ah, 1, bx, by, bh, 2] } }   // 假時鐘：每條 0.3 毫秒；路線先往 Y 再往 X，走直線就會離開它
+  const make = () => new Function('NS', 'INTERP_MS', 'H', 'performance', part('function push(r', '/* 內插：') + part('let pathAt', 'function playAnim') + 'return{push,interp,cap:PATH_MAX}')(NS, 150, H, { now: () => clock }), blank = () => ({ hd: 0, ns: 0, tx: Array(NS), ty: Array(NS), th: Array(NS), tf: Array(NS), tm: Array(NS) })
+  const A = make(), R = Array.from({ length: 40 }, blank); R.forEach((r, m) => { A.push(r, m, 0, 0, 0, 0); A.push(r, m + 1, 1, 0, 0, 100) })
+  let first = 0, was = []; for (let i = 0; i < 40; i++) {
+    const t = 150 + i * 1000 / 60, c = clock; R.forEach((r, m) => { A.interp(r, t); assert.ok(Math.abs(r.x - m) < 1e-6 || Math.abs(r.y - 1) < 1e-6, `第 ${i} 格走了沒查過的直線 (${r.x - m},${r.y})`); if (was[m]) assert.ok(Math.hypot(r.x - was[m][0], r.y - was[m][1]) < .7, '追上時瞬移'); was[m] = [r.x, r.y] })
+    assert.ok(clock - c <= A.cap + .3 + 1e-9, `一格花了 ${(clock - c).toFixed(1)} 毫秒`); if (!i) first = made
   }
-  assert.ok(first < 40 && made > first, `第一格算 ${first} 條，共 ${made} 條`); for (const r of R) { interp(r, 1e6); assert.deepEqual([r.x, r.y], [1, 1]) }
+  assert.ok(first < 40 && made === 40, `第一格算 ${first} 條，共 ${made} 條`); R.forEach((r, m) => assert.deepEqual([r.x, r.y], [m + 1, 1]))
+  made = 0; const B = make(), S = Array.from({ length: 40 }, blank); for (const r of S) { B.push(r, 0, 0, 0, 0, 0); B.push(r, 1, 1, 0, 0, 100); B.interp(r, 160) } assert.equal(made, 1, '同一段路只算一次')
+})
+test('遠端角色：四十人真的擠過 A21B 台階與民居柱位，每一格都不超過 8.2 公分，追上時每格位移不超過正常衝刺的 1.5 倍', { skip, timeout: 300000 }, async () => {
+  const { open, collect, Near } = await import('../../tools/collide/solid.mjs'), { spawn, tick } = await import('../../tools/collide/play.mjs'), w = await open({ map, models: path.join(map, 'm') }), P = w.P, fail = []; w.WALKERS.length = 0
+  const src = readFileSync(path.join(map, 'mp/mp.js'), 'utf8'), part = (a, b) => src.slice(src.indexOf(a), src.indexOf(b, src.indexOf(a))), NS = +src.match(/\bNS *= *(\d+)/)[1]
+  for (const [x0, y0, dir] of [[568.37, 295.78, -144.2838], [584.4, 269.2, 37.4762]]) for (const spread of [0, 1]) {
+    const near = new Near(await collect(w, { box: [x0 - 24, y0 - 24, x0 + 24, y0 + 24] })), pen = (x, y, z) => (.35 - near.dist(x, y, z, .35, .62, 1.7)) * 100, T = []
+    for (let m = 0; m < 40; m++) { const a = (dir + spread * ((m % 8) - 3.5) * 1.5) * Math.PI / 180, x = x0 + spread * ((m % 5) - 2) * .06, y = y0 + spread * ((m >> 3) - 2) * .06, L = []; spawn(w, x, y, w.walkTop(x, y, w.gridH(x, y) + 1.5)); for (let i = 0; i < 90; i++) { if (i) tick(w, Math.cos(a), Math.sin(a), 9.936); L.push([P.X, P.Y, P.y]) } T.push(L) }
+    const own = Math.max(...T.flat().map(z => pen(...z))); assert.ok(own <= 8.2, '本機自己就超標')
+    for (const lag of [150, 80, 250]) {
+      const { push, interp } = new Function('NS', 'INTERP_MS', 'H', part('function push(r', '/* 內插：') + part('let pathAt', 'function playAnim') + 'return{push,interp}')(NS, lag, { remotePath: w.remotePath }), R = T.map(() => ({ hd: 0, ns: 0, tx: Array(NS), ty: Array(NS), th: Array(NS), tf: Array(NS), tm: Array(NS) })), last = []
+      for (let i = 0; i < 120; i++) { const t = i * 1000 / 60; R.forEach((r, m) => { if (i < 90 && i % 6 === 0) push(r, ...T[m][i].map(z => Math.round(z * 100) / 100), 0, t) }); R.forEach((r, m) => { interp(r, t); const p = pen(r.x, r.y, r.h), d = last[m] ? Math.hypot(r.x - last[m][0], r.y - last[m][1]) : 0; last[m] = [r.x, r.y]; if (p > 8.2 || d > 9.94 / 60 * 1.5 + .001) fail.push(`(${x0},${y0}) 延遲 ${lag} 第 ${i} 格第 ${m} 人 陷入 ${p.toFixed(1)}、一格走 ${d.toFixed(2)}`) }) }
+    }
+  }
+  assert.deepEqual(fail.slice(0, 20), [], `共 ${fail.length}`)
 })
 // 12-25 CC1：地圖東緣，跳起來擦到石頭後被推過外圍山的擋線，四面都走不動
 test('地圖邊緣：不會被推到擋線外面卡死', { skip, timeout: 300000 }, async () => {
