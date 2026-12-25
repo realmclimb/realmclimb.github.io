@@ -21,13 +21,13 @@ def arrow(a,w):
     tail=(w['RightHand']@HOOK)[:3]
     return bow,tail,(bow@REST)[:3]-tail
 
-def arms(a,pose):
+def arms(a,pose,cant=47):
     if pose=='idle':return a.W0
     w=E.lean(a,a.W0,-10,2)
     for joint,angle in [('Spine',-10),('Spine1',-8),('Neck',-13),('Head',13)]:E.bend(a,w,joint,E.rz(angle))
     # 左手固定弓把與箭台，右手以勾弦點為目標。角度順序照 arm.read。
     aim=np.array([-.177,.881,.51])
-    tilt=E.rz(47)
+    tilt=E.rz(cant)
     L=[30,36,-30,32,35,10,-6]
     R=[15,49,44,99,-58,4,12]
     out={}
@@ -94,16 +94,21 @@ def curve(i,keys):
 
 def build(a,plan):
     times,keys=zip(*plan['poses'])
-    poses={p:local(a,arms(a,p)) for p in set(keys)}
+    poses={p:local(a,arms(a,p,plan.get("cant",47))) for p in set(keys)}
     F=[]
     for i in range(times[-1]+1):
         j=max(0,np.searchsorted(times,i)-1)
         u=(i-times[j])/(times[j+1]-times[j])
         w=interp(a,[poses[k] for k in keys[j:j+2]],u if plan is PLANS['BO_QUICK'] and 17<=i<=33 else u*u*(3-2*u))
         if plan is PLANS['BO_TRIPLE']:
-            angle=np.interp(i,[0,10,17,19,22,24,28,30,42],[0,10,13,16,13,16,13,18,0])
-            E.bend(a,w,'Spine2',E.rz(angle))
-            E.bend(a,w,'Head',E.rz(-angle*.35))
+            # 低架橫弓，先扭腰再轉正；三個短促後座各自回復。
+            kick=float(curve(i,[(0,0),(17,0),(19,1),(22,0),(24,1),(27,0),(30,1),(35,0),(42,0)]))
+            crouch,yaw,roll=curve(i,[(0,[0,0,0]),(7,[.064,19,17]),(12,[.104,26,35]),
+                                    (17,[.119,0,40]),(28,[.126,0,42]),(34,[.082,-19,29]),(42,[0,0,0])])
+            plant(a,w,crouch+.009*kick,-.2*crouch-.045*kick)
+            E.bend(a,w,'Spine',E.ry(yaw-7*kick)@E.tip(3*crouch*10-10*kick))
+            E.bend(a,w,'Spine2',E.rz(roll*.39+2*kick))
+            E.bend(a,w,'Neck',E.ry(-.8*yaw)@E.rz(-roll*.21))
         if plan is PLANS['BO_PIERCE']:
             down,step,pitch=curve(i,[(0,[0,0,0]),(12,[.048,-.04,-4]),(24,[.078,-.073,-11]),
                                      (27,[.068,-.024,-2]),(32,[.081,.075,13]),(40,[.05,.036,7]),(51,[0,0,0])])
@@ -166,7 +171,7 @@ def export(src,name,path):
 PLANS['BO_QUICK']=dict(dur=.8,shots=[.28,.58],nock=[[0,.28],[.55,.58]],poses=[
  (0,'idle'),(9,'nock'),(17,'short'),(25,'fetch'),(33,'nock'),(35,'short'),(39,'full'),(48,'idle')])
 
-PLANS['BO_TRIPLE']=dict(dur=.7,shots=[.28,.37,.46],nock=[[0,.28],[0,.37],[0,.46]],poses=[
+PLANS['BO_TRIPLE']=dict(cant=69,sole=True,dur=.7,shots=[.28,.37,.46],nock=[[0,.28],[0,.37],[0,.46]],poses=[
  (0,'idle'),(10,'nock'),(16,'short'),(18,'full'),(20,'short'),(23,'full'),(25,'short'),(28,'full'),(31,'short'),(42,'idle')])
 
 PLANS['BO_PIERCE']=dict(dur=.85,shots=[.45],nock=[[0,.45]],poses=[
