@@ -75,7 +75,7 @@ export function createCaster(host, data) {
   const { T, P, CB } = host
   const sound = (k, vol = 1, rate = 1) => { for (const [ev, v, r] of SOUNDS[k] || []) host.sfx(ev, v * vol, r * rate) }
   let grade = 1
-  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
+  const make = (create) => create(T, host.scene, { height: host.height, rocks: host.rocks, light: host.light, night: host.night, tier: (grade = host.grade()), camera: host.camera, sound, shake: host.shake })
   let fx = make(createSkill020)
   let warm = '', serial = 0, live = null, gear = [], owner = null, gdt = 0
   // 只記實際派發的火花，包含中斷當格補播，略過死亡或換代取消的項目。
@@ -242,7 +242,7 @@ export function receiver(host, data, now = () => performance.now()) {
     old?.dispose()
     const act = r.mix.clipAction(clip), time = R.timing(id, { atkSpeed: 1000 / arg, castMul: arg / 1000 })
     const c = { id, S, time, t: 0, over: false }
-    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, tier: host.grade(), who: r.peer })
+    const fx = createSkill020(T, host.scene, { height: host.height, camera: host.camera, light: host.light, night: host.night, tier: host.grade(), who: r.peer })
     const blades = G.gear.map(() => ({ root: new T.Vector3(), tip: new T.Vector3() }))
     let full = false, started = false, cut = false, swings = 0, rows = null, index = 0, gap = 0
     let mark=null, marked=false

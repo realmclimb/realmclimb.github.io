@@ -603,3 +603,19 @@ test('隕火：吟唱加速不縮短落下的半秒，落點不追蹤，出手�
     assert.ok(!other.log.some(e=>e[0]==='hit'))
   }
 })
+
+test('共用夜光每次取日光原值，夜色不重複乘、白天不變',()=>{
+  for(const id of ['gsCrag','gsSweep','twCross']) {
+    const sun=new T.Color(1,1,1), ambient=sun.clone()
+    for (const night of [1,0]) {
+      const w=world(R.NEW[id].wp,{night:()=>night,light:()=>({dir:new T.Vector3(0,1,0),sun,ambient})})
+      assert.ok(w.C.cast(id))
+      run(w,R.NEW[id].at+.03)
+      const u=w.C.fx.group.children.find(o=>o.material?.uniforms?.sunCol).material.uniforms
+      assert.equal(u.sunCol.value.r,1-.8*night)
+      assert.equal(u.ambient.value.g,1-.72*night)
+      assert.equal(sun.r,1);assert.equal(ambient.g,1)
+      w.C.fx.dispose()
+    }
+  }
+})

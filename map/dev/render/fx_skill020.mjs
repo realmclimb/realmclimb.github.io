@@ -216,7 +216,7 @@ const ARC = { hot: 0xffffff, body: 0x3f9bff, deep: 0x0b3a9c } // 崩山斬的大
 /* 選項
    height(x, z) 地面高度｜rocks() 回傳 Promise<[{ geometry, material }]>（Meshy 石塊，原點在中心、單位公尺）｜light() 回傳 { dir, sun, ambient }（場景現在的光）
    camera() 現在的鏡頭（塵土受光方向用）｜shake(k, dirX, dirZ) 鏡頭震動｜sound(名稱, 音量, 音高) 音效｜tier 畫質 0～4｜who 誰放的（壓草要分得出是哪一位玩家的哪一招） */
-export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, tier = 1, who = 'me' } = {}) {
+export function createSkill020(T, scene, { height = () => 0, rocks = null, light = null, shake = () => {}, sound = () => {}, camera = null, night = null, tier = 1, who = 'me' } = {}) {
   // 畫質：0 低、1 中、2 高（筆觸更細）、3 超高（動態光、有厚度的塵、火星拖尾）、4 極致（空氣扭曲、壓草、餘燼、更多碎屑、裂縫慢慢冷）
   const low = tier === 0, fine = tier >= 2 ? { FINE: 1 } : {}, rich = tier >= 3, top = tier >= 4
   // 地面高度先查好存成 0.4 公尺的格子，再內插。直接查一次要翻過附近所有建築與道具，命中那一格原本得查一千多次，畫面會頓一下
@@ -308,7 +308,17 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   const puff = (x, y, z, vx, vy, vz, size, life, a) => { if (puffs.list.length < puffs.n) puffs.list.push({ x, y, z, vx, vy, vz, s: size, l: life, t: 0, a, r: rand() * 6.28, w: (rand() - 0.5) * 1.1, k: rand() }) }
   const spark = (p, vx, vy, vz, size, life, c, g = 7, drag = 3.2) => { if (sparks.list.length < sparks.n) sparks.list.push({ x: p.x, y: p.y, z: p.z, vx, vy, vz, s: size, l: life, t: 0, c, g, drag }) }
 
-  const lightNow = () => { const L = light?.(); if (!L) return; sunDir.copy(L.dir).normalize(); pu.sunCol.value.copy(L.sun); pu.ambient.value.copy(L.ambient); crack.u.lit.value.copy(L.ambient).add(L.sun); day.value = smooth(0.12, 0.42, L.sun.r * 0.3 + L.sun.g * 0.6 + L.sun.b * 0.1) }
+  // 出招時場景尚未套用晝夜光，每次從原值算以免重複衰減。
+  function lightNow() {
+    const L = light?.()
+    if (!L) return
+    const k = Math.max(0, Math.min(1, night?.() || 0))
+    sunDir.copy(L.dir).normalize()
+    pu.sunCol.value.copy(L.sun).multiplyScalar(1 - .80 * k)
+    pu.ambient.value.copy(L.ambient).multiplyScalar(1 - .72 * k)
+    crack.u.lit.value.copy(pu.ambient.value).add(pu.sunCol.value)
+    day.value = smooth(.12,.42,L.sun.r*.3 + L.sun.g*.6 + L.sun.b*.1) * (1-k)
+  }
   const p1c = C(0), GOLD = C(0xffb43c), EMBER = C(0xff7a22), PALE = C(0xffe2ae), RED = C(0xff2f55), PINK = C(0xff8fa6), VIOLET = C(0x8d6cff), LILAC = C(0xd9ccff)
 
   // ============================== 崩山斬 ==============================
