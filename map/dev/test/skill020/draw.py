@@ -10,7 +10,7 @@ if _miss: sys.exit('本分支沒有這些模型，遊戲裡不會出現，不畫
 name,ts,views,out,cols=sys.argv[1:6]; WH=sys.argv[6] if len(sys.argv)>6 else '480x300'; W,H=map(int,WH.split('x')); gnd=sys.argv[7] if len(sys.argv)>7 else 'grass'; night='night' in sys.argv; views=json.loads(views); cols=int(cols)
 subprocess.run(['node',str(HERE/'dump.mjs'),name,ts,K+'/d.json'],check=True,env={**os.environ,**({'NIGHT':'1'} if night else {})}); D=json.load(open(K+'/d.json'))
 ctx=moderngl.create_standalone_context(backend='egl'); SS=2; ms=ctx.simple_framebuffer((W*SS,H*SS),samples=4); fb=ctx.simple_framebuffer((W*SS,H*SS))
-VH='#version 330\n#define attribute in\n#define varying out\nuniform mat4 projectionMatrix,modelViewMatrix,viewMatrix;uniform vec3 cameraPosition;in vec3 position;in vec2 uv;\n'
+VH='#version 330\n#define attribute in\n#define varying out\nuniform mat4 projectionMatrix,modelViewMatrix,viewMatrix,modelMatrix;uniform vec3 cameraPosition;in vec3 position;in vec2 uv;in vec3 normal;\n'
 FH='#version 330\n#define varying in\n#define texture2D texture\nout vec4 _o;\n#define gl_FragColor _o\nuniform mat4 viewMatrix;uniform vec3 cameraPosition;\n'
 SUN=np.array((-9,15,7.)); SUN/=np.linalg.norm(SUN); hemiS,hemiG=(np.array((.87,.93,1.))*.6,np.array((.35,.29,.20))*.6) if not night else (np.array((.43,.52,.75))*.22,np.array((.35,.29,.2))*.22); sunC=np.array((1,.94,.84))*.9 if not night else np.array((.62,.70,1.))*.18
 LIT='uniform vec3 sunD,sunC,hS,hG;vec3 lit(vec3 n,float s){return mix(hG,hS,.5+.5*n.y)+sunC*max(0.,dot(n,sunD))*s;}'
@@ -50,9 +50,9 @@ def look(e,t): z=e-t; z/=np.linalg.norm(z); x=np.cross((0,1,0),z); x/=np.linalg.
 m4=lambda M:np.asarray(M,'f4').T.tobytes(); SH=np.eye(4); SH[0,1]=-SUN[0]/SUN[1]; SH[2,1]=-SUN[2]/SUN[1]; SH[1,1]=0; SH[1,3]=.004
 cells=[]; cache={}
 for fr in D:
-    V=hero[min(fr['f'],Jh['frames']-1)]; hv=vao(V,normals(V,hi),hc,np.zeros((len(V),2)),hi)
+    V=hero[min(fr['f'],Jh['frames']-1)]; z0=fr.get('z',0); V=V+np.array((0,0,z0)); hv=vao(V,normals(V,hi),hc,np.zeros((len(V),2)),hi)
     for v in views:
-        yaw,up,dist,ly,az=v[:5]; fov=v[5] if len(v)>5 else 45; t=np.array((0,ly,az)); e=t+dist*np.array((math.sin(yaw)*math.cos(up),math.sin(up),math.cos(yaw)*math.cos(up))); P,Vw=persp(fov,W/H),look(e,t)
+        yaw,up,dist,ly,az=v[:5]; fov=v[5] if len(v)>5 else 45; t=np.array((0,ly,az+z0)); e=t+dist*np.array((math.sin(yaw)*math.cos(up),math.sin(up),math.cos(yaw)*math.cos(up))); P,Vw=persp(fov,W/H),look(e,t)
         ms.use(); ctx.clear(*((.62,.76,.88) if not night else (.05,.07,.14)),1.); ctx.enable(moderngl.DEPTH_TEST); ctx.disable(moderngl.BLEND|moderngl.CULL_FACE); ctx.depth_mask=True if hasattr(ctx,'depth_mask') else None
         for k,x in(('sunD',SUN),('sunC',sunC),('hS',hemiS),('hG',hemiG)): solid[k]=tuple(x)
         solid['VP'].write(m4(P@Vw)); solid['sh']=1.
@@ -70,8 +70,8 @@ for fr in D:
         if gnd=='grass': grass(fr['t'],spin=fr.get('spin',()))
         ctx.enable(moderngl.BLEND); ctx.blend_func=(moderngl.ONE,moderngl.ONE_MINUS_SRC_ALPHA); ms.depth_mask=False
         for x in sorted([x for x in fr['L'] if 'vs' in x],key=lambda x:x['order']):
-            df=''.join(f'#define {k} {v}\n' for k,v in x['def'].items()); key=df+x['vs']+x['fs']; pr=cache.get(key) or cache.setdefault(key,ctx.program(vertex_shader=VH+df+x['vs'],fragment_shader=FH+df+x['fs']))
-            for k,M in(('projectionMatrix',P),('modelViewMatrix',Vw),('viewMatrix',Vw)):
+            df=''.join(f'#define {k} {v}\n' for k,v in x['def'].items()); key=df+x['vs']+x['fs']; pr=cache.get(key) or cache.setdefault(key,ctx.program(vertex_shader=VH+df+'\n'.join(l for l in x['vs'].split('\n') if '#include' not in l),fragment_shader=FH+df+x['fs']))
+            for k,M in(('projectionMatrix',P),('modelViewMatrix',Vw),('viewMatrix',Vw),('modelMatrix',np.array(x.get('mw') or np.eye(4)).reshape(4,4).T)):
                 if k in pr: pr[k].write(m4(M))
             if 'cameraPosition' in pr: pr['cameraPosition']=tuple(e)
             if 'sunView' in x['u']: x['u']['sunView']=(Vw[:3,:3]@SUN).tolist()
@@ -82,8 +82,9 @@ for fr in D:
                 if k in pr: B.append((ctx.buffer(base64.b64decode(a['d'])),f"{a['s']}f"+('/i' if a['inst'] else ''),k))
             va=ctx.vertex_array(pr,B,ctx.buffer(base64.b64decode(x['idx'])))
             if x['off']: ctx.polygon_offset=(-3,-6)
+            ms.depth_mask=bool(x.get('dw')); (ctx.enable if x.get('cull') else ctx.disable)(moderngl.CULL_FACE)
             va.render(vertices=int(x['count']),instances=x['inst'] if x['inst'] else 1) if x['count']>0 else None; ctx.polygon_offset=(0,0)
-        ms.depth_mask=True; ctx.copy_framebuffer(fb,ms); im=Image.frombytes('RGB',(W*SS,H*SS),fb.read(components=3)).transpose(Image.FLIP_TOP_BOTTOM).resize((W,H),Image.LANCZOS); ImageDraw.Draw(im).text((6,4),f"{fr['t']:.2f}s",fill='white',stroke_width=2,stroke_fill='black',font_size=18); cells.append(im)
+        ms.depth_mask=True; ctx.disable(moderngl.CULL_FACE); ctx.copy_framebuffer(fb,ms); im=Image.frombytes('RGB',(W*SS,H*SS),fb.read(components=3)).transpose(Image.FLIP_TOP_BOTTOM).resize((W,H),Image.LANCZOS); ImageDraw.Draw(im).text((6,4),f"{fr['t']:.2f}s",fill='white',stroke_width=2,stroke_fill='black',font_size=18); cells.append(im)
 S=Image.new('RGB',(W*cols,H*((len(cells)+cols-1)//cols)))
 for i,c in enumerate(cells): S.paste(c,(W*(i%cols),H*(i//cols)))
 S.save(out,quality=91); print(out,len(cells))

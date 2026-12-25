@@ -352,8 +352,8 @@ test('流影步：走滿 4 公尺，位移交給 host.move 而且註明可以穿
   const w = slide({ enemies: () => foes, hit: (m) => hits.push(m), move(ds, dir, pass) { seen.push(pass); this.P.X += Math.sin(dir) * ds; this.P.Y += Math.cos(dir) * ds } }); w.C.cast('twFlow'); go(w, 0.8)
   assert.ok(Math.abs(w.host.P.Y - 4) < 1e-6); assert.ok(seen.length && seen.every((x) => x === true)); assert.deepEqual(hits, foes)
 })
-test('流影步：五檔各留 2、3、4、6、8 個殘影，姿勢凍在當下；撞牆停住就不再原地疊', () => {
-  for (const [grade, n] of [2, 3, 4, 6, 8].entries()) {
+test('流影步：五檔各留 2～6 個殘影，姿勢凍在當下；撞牆停住就不再原地疊', () => {
+  for (const [grade, n] of [2, 3, 4, 5, 6].entries()) {
     const w = slide({ grade: () => grade }), B = body3(w); w.sync(); w.C.late(); let most = 0; w.C.cast('twFlow'); go(w, 0.3, 1 / 60, () => (most = Math.max(most, w.C.fx.ghosts))); assert.equal(most, n, `第 ${grade} 檔`)
     const G = w.C.fx.group.children.filter((o) => o.isSkinnedMesh && o.visible); assert.equal(G.length, w.C.fx.ghosts); assert.ok(G.every((o) => o.geometry === B.mesh.geometry && o.skeleton !== B.mesh.skeleton)); const was = G.map((o) => o.skeleton.boneMatrices.slice()); assert.notDeepEqual(was[0], was.at(-1))
     B.bone.rotation.x += 1; B.bone.updateMatrixWorld(true); B.mesh.skeleton.update(); for (const o of G) o.skeleton.update(); G.forEach((o, i) => assert.deepEqual(o.skeleton.boneMatrices, was[i]))

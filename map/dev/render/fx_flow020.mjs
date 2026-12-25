@@ -2,8 +2,8 @@
 // 殘影是主角當下的姿勢：網格共用原本那一份，只把骨頭矩陣抄一份凍住，不在 CPU 上算頂點。
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x))
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t) }
-export const FLOW = { hot: 0xfff1f4, body: 0xff4a92, deep: 0x5c1266, ghosts: [2, 3, 4, 6, 8], reach: 4 } // 交叉斬是正紅，這招偏桃紅帶紫，同一家族
-const TRACE = 72, BLADE_LIFE = [0.26, 0.30, 0.36, 0.44, 0.54]
+export const FLOW = { hot: 0xfff1f4, body: 0xff4a92, deep: 0x5c1266, ghosts: [2, 3, 4, 5, 6], reach: 4 } // 交叉斬是正紅，這招偏桃紅帶紫，同一家族
+const TRACE = 72, SUB = 3, BLADE_LIFE = [0.26, 0.30, 0.36, 0.44, 0.54]
 
 const GHOST_V = `
 #include <common>
@@ -20,23 +20,27 @@ void main(){
   w=q.xyz;e=cameraPosition-q.xyz;gl_Position=projectionMatrix*viewMatrix*q;
 }`
 const ghostF = (noise) => noise + `
-uniform vec3 hot,body,deep,dir;uniform float age,seed,power,day;varying vec3 n,w,e;
+uniform vec3 hot,body,deep,dir,me;uniform float age,seed,power,day,apart;varying vec3 n,w,e;
 void main(){
   float s=dot(w,dir),far=length(e),rim=pow(1.-abs(dot(normalize(n),e/far)),1.5),silk=.62*noise(vec2(w.y*21.+seed,s*2.3+age*3.))+.38*noise(vec2(w.y*52.,s*5.+seed));
   #ifdef FINE
   silk=clamp(silk*(.45+1.05*noise(vec2(w.y*150.+seed*5.,s*11.+age*8.))),0.,1.);
   #endif
-  float eat=fbm(vec2(w.y*5.+seed,s*3.+age)),gone=smoothstep(age*1.25-.30,age*1.25,eat*.62+.38*rim);
-  float a=power*gone*(1.-smoothstep(.55,1.,age))*clamp(.10+.16*silk+rim*(.50+.62*silk),0.,1.)*smoothstep(1.1,3.,far); // 靠近鏡頭的淡掉，不擋住畫面
+  // 先是一整個看得出姿勢的人影，後半段才一縷縷散開
+  float eat=fbm(vec2(w.y*5.+seed,s*2.2)),gone=smoothstep(age*1.5-.72,age*1.5-.36,eat*.70+.30*rim),line=abs(dot(e/far,dir));
+  line=smoothstep(.55,.95,line); // 從背後看只留輪廓，不把本人蓋掉
+  float a=power*gone*pow(1.-age,.75)*clamp((.46+.24*silk)*(1.+.35*day)*mix(1.,mix(.18,.55,day),line)+rim*(.40+.34*silk)*(1.+.3*day),0.,.94)*smoothstep(.9,2.1,far)*apart;
+  // 畫面上正好疊在本人身上的那一塊讓開（量視線離本人多遠），從背後看主角永遠是清楚的
+  vec3 look=-e/far,to=me+vec3(0.,.72,0.)-cameraPosition,gap=cross(look,to);gap=cross(gap,look);if(length(to)>far)a*=mix(.16,1.,smoothstep(.34,.72,length(gap*vec3(1.,.52,1.)))); // 靠近鏡頭、還貼著本人的都淡掉
   if(a<.012)discard;
-  vec3 c=mix(deep,body,clamp(rim*.85+.55*silk-.25*age+.12*(1.-day),0.,1.));c=mix(c,hot,clamp(pow(rim,3.)*(1.-age)*.95,0.,1.));
-  gl_FragColor=vec4(c*a*(1.+.25*rim),a*mix(.72,.90,day));
+  vec3 c=mix(deep*.75,body,clamp(-.05+rim*1.05+.42*silk+.12*(1.-day),0.,1.));c=mix(c,hot,clamp(pow(rim,2.6)*(1.-age)*.85,0.,1.));
+  gl_FragColor=vec4(c*a*(1.+.25*rim),a*mix(.80,.94,day));
 }`
 // 刀尖走過的流光：寬度方向永遠轉向鏡頭，從背後看也不會只剩一條線
 const WAKE_V = `
 attribute vec3 run;varying vec2 v;uniform float wide;
 void main(){v=uv;vec3 eye=normalize(cameraPosition-position),side=cross(run,eye);side/=max(.15,length(side));
-  float lens=pow(max(0.,1.-uv.y),.55)*smoothstep(0.,.05,uv.y);gl_Position=projectionMatrix*viewMatrix*vec4(position+side*(uv.x-.5)*wide*(.12+.88*lens),1.);}`
+  float lens=pow(max(0.,1.-uv.y),.55)*smoothstep(-.06,.26,uv.y);gl_Position=projectionMatrix*viewMatrix*vec4(position+side*(uv.x-.5)*wide*(.22+.78*lens),1.);}`
 const wakeF = (noise) => noise + `
 uniform vec3 hot,body,deep;uniform float seed,power;varying vec2 v;
 void main(){
@@ -58,16 +62,39 @@ void main(){
   vec3 c=mix(mix(deep,body,gust),hot,.45*hair*(1.-t));gl_FragColor=vec4(c*a,a*.85);
 }`
 
+// 收勢的長刀光：一筆刷過去的顏料。頭在主角這端最寬，尾巴拖細、分岔成幾縷，再由尾往頭收掉；不是一根等寬的光管
+const CUT_V = `
+uniform vec3 mid,up,fwd;uniform float radius,tall,wide,from,to;varying vec2 v;varying float turn;
+void main(){v=uv;float a=mix(from,to,uv.x),lens=pow(uv.x,.85)*pow(max(0.,1.-pow(uv.x,5.)),.6)*1.35;
+  vec3 c=mid+up*(sin(a)*tall)+fwd*(cos(a)*radius),run=normalize(up*(cos(a)*tall)-fwd*(sin(a)*radius)),eye=normalize(cameraPosition-c),side=cross(run,eye);float l=length(side);side/=max(.12,l);turn=smoothstep(.01,.10,l);
+  c+=side*(uv.y-.5)*wide*(.05+.95*lens)*mix(.3,1.,turn);vec4 p=viewMatrix*vec4(c,1.);gl_Position=projectionMatrix*p;vec4 near=projectionMatrix*vec4(p.xy,min(p.z+.5,-.3),1.);gl_Position.z=near.z/near.w*gl_Position.w;}`
+const cutF = (noise) => noise + `
+uniform vec3 hot,body,deep;uniform float age,sweep,fade,seed;varying vec2 v;varying float turn;
+void main(){
+  float s=v.x,x=(v.y-.5)*2.,wave=.22*(noise(vec2(s*5.+seed,2.))-.5)*(1.-s),y=x+wave,d=abs(y);
+  // 三、四縷顏料：每縷位置、粗細、起點都不同，越往尾越散開
+  float strands=0.,edge=0.;for(int i=0;i<5;i++){float k=float(i),o=(hash(vec2(k,seed))-.5)*1.25*(1.05-.55*s),b=hash(vec2(k,seed+4.)),w=mix(.05,.20,b)*(.35+.65*s),on=smoothstep(.02+.42*b,.16+.42*b,s);
+    float q=exp(-pow((y-o)/w,2.))*on;strands=max(strands,q*(.55+.45*b));edge+=q*.35;}
+  float silk=.55*noise(vec2(y*15.+seed,s*9.-age*7.))+.45*noise(vec2(y*38.,s*21.-age*11.+seed));
+  #ifdef FINE
+  silk=clamp(silk*(.42+1.12*noise(vec2(y*120.+seed*3.,s*44.-age*20.))),0.,1.);
+  #endif
+  float swell=.45+.95*noise(vec2(s*11.+seed,7.)),core=exp(-pow((d+.10*(noise(vec2(s*26.,y*6.+seed))-.5))*mix(8.5,15.,fade)/((.30+.70*s)*swell),2.))*smoothstep(.12,.55,s)*(.45+.75*silk),wash=(1.-smoothstep(.30,.95,d+.35*(silk-.5)))*(.12+.55*silk)*smoothstep(0.,.35,s);
+  float head=1.-smoothstep(sweep-.06,sweep+.005,s),tail=smoothstep(fade*1.18-.22,fade*1.18,s+.30*(silk-.5)); // 由尾往頭收
+  float m=clamp(core*.95+strands*(.40+.75*silk)+wash,0.,1.);vec3 c=mix(deep,body,clamp(.25+.95*m+.3*(silk-.5),0.,1.));c=mix(c,hot,clamp(core*1.05*(1.-.5*fade),0.,1.));
+  float a=m*head*tail*turn*(1.-smoothstep(.72,1.,fade));gl_FragColor=vec4(c*a*(1.+.30*core),a*.90);
+}`
+
 /* ctx：fx_skill020.mjs 裡的工具（paint 材質、add 網格、spark、puff、later 晚點做、height）｜body() 主角的根節點，拿來抄殘影；沒有就只有刀光
    set(名稱, 值) 換掉共用的 lamp／haze／blast｜day 1 白天 0 夜裡 */
-export function createFlow({ T, group, paint, add, tier, noise, slash, spark, puff, later, height, rand, body, set, day }) {
+export function createFlow({ T, group, paint, add, tier, noise, spark, puff, later, height, rand, body, set, day }) {
   const low = tier === 0, rich = tier >= 3, top = tier >= 4, V = () => new T.Vector3(), C = (h) => new T.Color(h), fine = tier >= 2 ? { FINE: 1 } : {}
   const tone = () => ({ hot: { value: C(FLOW.hot) }, body: { value: C(FLOW.body) }, deep: { value: C(FLOW.deep) } }), ROSE = C(FLOW.body), PALE = C(0xffc2d8), PLUM = C(0xb04ad0)
   const dir = V().set(0, 0, 1), from = V(), here = V(), p = V(), side = V()
   let run = null, shown = 0
 
   // ---------- 人形殘影 ----------
-  const N = FLOW.ghosts[tier], slots = Array.from({ length: N }, (_, i) => ({ t: 9, life: 1, n: 0, meshes: [], bones: new Map(), u: { ...tone(), dir: { value: dir }, day, smear: { value: 0 }, age: { value: 1 }, seed: { value: 3.7 * i + 1 }, power: { value: 1 } } }))
+  const N = FLOW.ghosts[tier], slots = Array.from({ length: N }, (_, i) => ({ t: 9, life: 1, n: 0, meshes: [], bones: new Map(), u: { ...tone(), dir: { value: dir }, me: { value: here }, day, smear: { value: 0 }, age: { value: 1 }, seed: { value: 3.7 * i + 1 }, power: { value: 1 }, apart: { value: 0 } }, x: 0, z: 0 }))
   for (const g of slots) for (const [k, skinning] of [['skin', true], ['hard', false]]) g[k] = paint(GHOST_V, ghostF(noise), g.u, { skinning, side: T.FrontSide, depthWrite: true, defines: { ...fine } })
   let sources = [], owner = null
   // 看得見的本體：身體、頭髮、衣物、兩把刀。半透明的光效、睫毛一類的小片不算
@@ -80,13 +107,13 @@ export function createFlow({ T, group, paint, add, tier, noise, slash, spark, pu
     let k = store.get(src.skeleton); if (k) return k
     k = new T.Skeleton(src.skeleton.bones, src.skeleton.boneInverses); k.update = () => {}; store.set(src.skeleton, k); return k
   }
-  function snap(i) {
+  function snap(i, extra) { // extra：這一格已經多走了幾公尺，往回挪，殘影的間距才整齊
     const g = slots[i]; if (!sources.length) return
     const done = new Set()
     sources.forEach((o, j) => {
       const skin = !!o.isSkinnedMesh; let m = g.meshes[j]
-      if (!m || !!m.isSkinnedMesh !== skin) { if (m) group.remove(m); m = g.meshes[j] = skin ? new T.SkinnedMesh(o.geometry, g.skin) : new T.Mesh(o.geometry, g.hard); m.frustumCulled = m.castShadow = m.receiveShadow = m.matrixAutoUpdate = false; m.renderOrder = 3; group.add(m) }
-      m.geometry = o.geometry; o.updateWorldMatrix(true, false); m.matrix.copy(o.matrixWorld); m.matrixWorldNeedsUpdate = true
+      if (!m || !!m.isSkinnedMesh !== skin) { if (m) group.remove(m); m = g.meshes[j] = skin ? new T.SkinnedMesh(o.geometry, g.skin) : new T.Mesh(o.geometry, g.hard); m.frustumCulled = m.castShadow = m.receiveShadow = m.matrixAutoUpdate = false; m.renderOrder = 4; group.add(m) }
+      m.geometry = o.geometry; o.updateWorldMatrix(true, false); m.matrix.copy(o.matrixWorld); m.matrix.elements[12] -= dir.x * extra; m.matrix.elements[14] -= dir.z * extra; m.matrixWorldNeedsUpdate = true
       if (skin) {
         const k = freeze(o, g.bones); if (!done.has(k)) { done.add(k); o.skeleton.update(); k.boneMatrices.set(o.skeleton.boneMatrices.subarray(0, k.boneMatrices.length)); if (k.boneTexture) k.boneTexture.needsUpdate = true }
         m.skeleton = k; m.bindMode = o.bindMode; m.bindMatrix.copy(o.bindMatrix); m.bindMatrixInverse.copy(o.bindMatrixInverse)
@@ -94,21 +121,21 @@ export function createFlow({ T, group, paint, add, tier, noise, slash, spark, pu
       m.visible = true
     })
     for (let j = sources.length; j < g.meshes.length; j++) g.meshes[j].visible = false
-    g.n = sources.length; g.t = 0; g.life = (0.30 + 0.24 * (i / N)) * (rich ? 1.25 : 1); g.u.power.value = 0.55 + 0.45 * ((i + 1) / N)
+    g.n = sources.length; g.x = here.x - dir.x * extra; g.z = here.z - dir.z * extra; g.t = 0; g.life = (0.30 + 0.24 * (i / N)) * (rich ? 1.25 : 1); g.u.power.value = 0.55 + 0.45 * ((i + 1) / N)
   }
   function stepGhosts(dt) {
     const cut = run?.cut ?? -1
-    for (const g of slots) { if (g.t > g.life) continue; g.t += dt * (cut >= 0 ? 5 : 1); const on = g.t < g.life, f = clamp(g.t / g.life); for (let j = 0; j < g.n; j++) g.meshes[j].visible = on; g.u.age.value = f; g.u.smear.value = (rich ? 0.62 : low ? 0.16 : 0.36) * (0.35 + 0.65 * Math.sqrt(f)) }
+    for (const g of slots) { if (g.t > g.life) continue; g.t += dt * (cut >= 0 ? 5 : 1); const on = g.t < g.life, f = clamp(g.t / g.life); for (let j = 0; j < g.n; j++) g.meshes[j].visible = on; g.u.age.value = f; g.u.apart.value = smooth(0.50, 1.0, Math.hypot(here.x - g.x, here.z - g.z)); g.u.smear.value = (rich ? 0.55 : low ? 0.14 : 0.32) * (0.15 + 0.85 * f) }
   }
 
   // ---------- 刀尖流光與風幕：一串取樣點，越舊越淡 ----------
   const strip = (vs, fs, u, extra, order) => {
-    const g = new T.BufferGeometry(), attr = (n) => new T.BufferAttribute(new Float32Array(TRACE * 2 * n), n).setUsage(T.DynamicDrawUsage), at = { position: attr(3), uv: attr(2), [extra[0]]: attr(extra[1]) }, idx = []
-    for (let i = 0; i < TRACE - 1; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3)
+    const g = new T.BufferGeometry(), attr = (n) => new T.BufferAttribute(new Float32Array(TRACE * SUB * 2 * n), n).setUsage(T.DynamicDrawUsage), at = { position: attr(3), uv: attr(2), [extra[0]]: attr(extra[1]) }, idx = []
+    for (let i = 0; i < TRACE * SUB - 1; i++) idx.push(2 * i, 2 * i + 1, 2 * i + 2, 2 * i + 2, 2 * i + 1, 2 * i + 3)
     for (const k in at) g.setAttribute(k, at[k]); g.setIndex(idx); return { u, at, rows: [], m: add(g, paint(vs, fs, u, { defines: { ...fine } }), order) }
   }
-  const wakes = [0, 1].map((k) => strip(WAKE_V, wakeF(noise), { ...tone(), seed: { value: 2 + 6.1 * k }, power: { value: 1 }, wide: { value: [0.20, 0.24, 0.28, 0.34, 0.40][tier] } }, ['run', 3], 6))
-  const veils = rich ? [-1, 1].map((k) => strip(VEIL_V, veilF(noise), { ...tone(), seed: { value: 5 + 3.3 * k }, power: { value: top ? 1 : 0.75 } }, ['along', 1], 5)) : []
+  const wakes = [0, 1].map((k) => strip(WAKE_V, wakeF(noise), { ...tone(), seed: { value: 2 + 6.1 * k }, power: { value: 1 }, wide: { value: [0.20, 0.24, 0.28, 0.34, 0.40][tier] } }, ['run', 3], 3))
+  const veils = rich ? [-1, 1].map((k) => strip(VEIL_V, veilF(noise), { ...tone(), seed: { value: 5 + 3.3 * k }, power: { value: 1 } }, ['along', 1], 3)) : []
   const LIFE = BLADE_LIFE[tier], VEIL = top ? 0.72 : 0.52
   // 高更新率時不必每格都記：至少隔 1/90 秒，一條最多 TRACE 點也夠留完整段路
   function record(q, x, y, z, s, dt, life) {
@@ -117,10 +144,13 @@ export function createFlow({ T, group, paint, add, tier, noise, slash, spark, pu
     if (x === null) return
     const L = q.rows[0], M = q.rows[1]; if (M && M.t < 1 / 90) { L.x = x; L.y = y; L.z = z; L.s = s; L.t = 0; L.g = undefined } else { q.rows.unshift({ x, y, z, s, t: 0 }); if (q.rows.length > TRACE) q.rows.pop() }
   }
-  function draw(q, life, put) {
-    const R = q.rows, n = R.length; q.m.visible = n > 2; if (n < 3) return
-    for (let i = 0; i < n; i++) { const t = Math.max(R[i].t / life, (i / (n - 1)) ** 3); put(i, R[i], t, R[Math.max(0, i - 1)], R[Math.min(n - 1, i + 1)]) }
-    for (const k in q.at) q.at[k].needsUpdate = true; q.m.geometry.setDrawRange(0, (n - 1) * 6)
+  const cr = (a, b, c, d, f) => 0.5 * (2 * b + (c - a) * f + (2 * a - 5 * b + 4 * c - d) * f * f + (3 * b - a - 3 * c + d) * f * f * f)
+  function draw(q, life, put) { // 取樣點之間補成弧線，低更新率也不會折
+    const R = q.rows, n = R.length, all = (n - 1) * SUB; q.m.visible = n > 2; if (n < 3) return
+    const L = (q.line ??= []); while (L.length <= all) L.push({ x: 0, y: 0, z: 0, s: 0, t: 0, g: 0 })
+    for (let j = 0; j <= all; j++) { const i = Math.min(n - 2, Math.floor(j / SUB)), f = j / SUB - i, B = R[i], D = R[i + 1], A = R[i - 1] || B, E = R[i + 2] || D, o = L[j]; for (const k of ['x', 'y', 'z']) o[k] = cr(A[k], B[k], D[k], E[k], f); o.s = B.s + (D.s - B.s) * f; o.t = Math.max((B.t + (D.t - B.t) * f) / life, (j / all) ** 3); if (B.g !== undefined && D.g !== undefined) o.g = B.g + (D.g - B.g) * f }
+    for (let j = 0; j <= all; j++) put(j, L[j], L[j].t, L[Math.max(0, j - 1)], L[Math.min(all, j + 1)])
+    for (const k in q.at) q.at[k].needsUpdate = true; q.m.geometry.setDrawRange(0, all * 6)
   }
   function stepTrails(dt, blades, on, far) {
     wakes.forEach((q, i) => {
@@ -128,14 +158,15 @@ export function createFlow({ T, group, paint, add, tier, noise, slash, spark, pu
       draw(q, LIFE, (j, r, t, a, c) => { const { position, uv, run: d } = q.at; for (let e = 0; e < 2; e++) { position.setXYZ(2 * j + e, r.x, r.y, r.z); uv.setXY(2 * j + e, e, t); d.setXYZ(2 * j + e, a.x - c.x, a.y - c.y, a.z - c.z) } normal(d, j) })
     })
     veils.forEach((q, i) => {
-      const k = i ? 1 : -1, w = 0.66 + 0.10 * Math.sin(far * 2.1 + i); record(q, on && far > 0.1 ? here.x + side.x * k * w : null, here.y, here.z + side.z * k * w, far, dt, VEIL); q.u.power.value = (top ? 1 : 0.75) * (run?.cut >= 0 ? 1 - run.cut / 0.12 : 1)
-      draw(q, VEIL, (j, r, t) => { const { position, uv, along } = q.at, g = (r.g ??= height(r.x, r.z)), o = k * t * 0.35, tall = (top ? 1.15 : 0.9) * (0.55 + 0.45 * Math.min(1, t * 3)); for (let e = 0; e < 2; e++) { position.setXYZ(2 * j + e, r.x + side.x * o, g + 0.12 + e * tall, r.z + side.z * o); uv.setXY(2 * j + e, e, t); along.setX(2 * j + e, r.s) } })
+      const k = i ? 1 : -1, w = 0.66 + 0.10 * Math.sin(far * 2.1 + i); record(q, on && far > 0.1 ? here.x + side.x * k * w : null, here.y, here.z + side.z * k * w, far, dt, VEIL); q.u.power.value = (top ? 1.35 : 0.8) * (run?.cut >= 0 ? 1 - run.cut / 0.12 : 1)
+      for (const r of q.rows) r.g ??= height(r.x, r.z)
+      draw(q, VEIL, (j, r, t) => { const { position, uv, along } = q.at, g = r.g, o = k * t * 0.35, tall = (top ? 1.15 : 0.9) * (0.55 + 0.45 * Math.min(1, t * 3)); for (let e = 0; e < 2; e++) { position.setXYZ(2 * j + e, r.x + side.x * o, g + 0.12 + e * tall, r.z + side.z * o); uv.setXY(2 * j + e, e, t); along.setX(2 * j + e, r.s) } })
     })
   }
   const normal = (d, j) => { p.fromBufferAttribute(d, 2 * j); const l = p.length() || 1; for (let e = 0; e < 2; e++) d.setXYZ(2 * j + e, p.x / l, p.y / l, p.z / l) }
 
   // ---------- 收勢：沿路兩側各一道長刀光 ----------
-  const sheet = new T.PlaneGeometry(1, 1, low ? 28 : rich ? 110 : 64, 6), cuts = [0, 1].map((k) => { const u = { ...tone(), mid: { value: V() }, up: { value: V() }, fwd: { value: V() }, radius: { value: 2 }, tall: { value: 0.4 }, wide: { value: 0.4 }, from: { value: 3.05 }, to: { value: -0.35 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 9 + 7 * k } }; return { u, t: 9, m: add(sheet, paint(slash.V, slash.F, u, { defines: { ...fine } }), 7) } })
+  const sheet = new T.PlaneGeometry(1, 1, low ? 28 : rich ? 110 : 64, 6), cuts = [0, 1].map((k) => { const u = { ...tone(), mid: { value: V() }, up: { value: V() }, fwd: { value: V() }, radius: { value: 2 }, tall: { value: 0.4 }, wide: { value: 0.4 }, from: { value: 3.02 }, to: { value: 0.20 }, age: { value: 0 }, sweep: { value: 0 }, fade: { value: 0 }, seed: { value: 9 + 7 * k } }; return { u, t: 9, m: add(sheet, paint(CUT_V, cutF(noise), u, { defines: { ...fine } }), 7) } })
   function swing(at, head) {
     aim(head, run && at); here.copy(at); if (!run) run = { t: 0.28, cut: -1, far: 0, kick: true, land: true, dust: 0, bits: 0 }
     const L = Math.max(1.2, Math.min(FLOW.reach, Math.hypot(at.x - from.x, at.z - from.z)))
@@ -151,12 +182,12 @@ export function createFlow({ T, group, paint, add, tier, noise, slash, spark, pu
       const k = j % 2 ? 1 : -1, s = rand() * (L + 0.6), v = 3.5 + 5.5 * rand(), o = 0.8 + 1.8 * rand(); p.copy(at).addScaledVector(dir, 0.6 - s).addScaledVector(side, k * (0.62 + 0.25 * rand())); p.y += 0.45 + 0.4 * rand()
       spark(p, dir.x * v + side.x * k * o, 0.2 + 1.5 * rand(), dir.z * v + side.z * k * o, 0.018 + 0.022 * rand(), 0.18 + 0.30 * rand(), j % 4 ? ROSE : PALE, 2, 4.5)
     }
-    if (top) for (let j = 0; j < 34; j++) { const s = rand() * L, w = (rand() - 0.5) * 1.7, x = at.x - dir.x * s + side.x * w, z = at.z - dir.z * s + side.z * w; later(0.04 + 0.45 * rand(), () => spark(p.set(x, height(x, z) + 0.4 + 0.5 * rand(), z), (rand() - 0.5) * 0.5 + dir.x * 0.5, 0.35 + 0.6 * rand(), (rand() - 0.5) * 0.5 + dir.z * 0.5, 0.016 + 0.020 * rand(), 0.7 + 0.8 * rand(), j % 3 ? ROSE : PLUM, -0.3, 0.9)) }
+    if (top) for (let j = 0; j < 72; j++) { const s = rand() * L, w = (rand() - 0.5) * 1.7, x = at.x - dir.x * s + side.x * w, z = at.z - dir.z * s + side.z * w; later(0.02 + 0.35 * rand(), () => spark(p.set(x, height(x, z) + 0.4 + 0.5 * rand(), z), (rand() - 0.5) * 0.5 + dir.x * 0.5, 0.35 + 0.6 * rand(), (rand() - 0.5) * 0.5 + dir.z * 0.5, 0.030 + 0.034 * rand(), 0.7 + 0.9 * rand(), j % 3 ? ROSE : PLUM, -0.3, 0.9)) }
   }
   function stepCuts(dt) {
     for (const q of cuts) {
       q.t += dt; const t = q.t, on = t > 0 && t < 0.34 && !(run?.cut >= 0); q.m.visible = on; if (!on) continue
-      const u = q.u; u.age.value = t; u.sweep.value = 1.06 * smooth(0, 0.058, t + 0.012) + 1e-4; u.fade.value = smooth(0.07, 0.34, t); u.radius.value = q.len + 0.25 * (1 - Math.exp(-t * 9)); u.tall.value = 0.36 + 0.30 * (1 - Math.exp(-t * 8)); u.wide.value = (low ? 0.42 : 0.52) * (1 - 0.45 * u.fade.value)
+      const u = q.u; u.age.value = t; u.sweep.value = 1.06 * smooth(0, 0.058, t + 0.012) + 1e-4; u.fade.value = clamp((t - 0.05) / 0.29) ** 0.8; u.radius.value = q.len + 0.25 * (1 - Math.exp(-t * 9)); u.tall.value = 0.40 + 0.34 * (1 - Math.exp(-t * 8)); u.wide.value = (low ? 0.60 : 0.78) * (1 - 0.35 * u.fade.value)
     }
   }
 
@@ -175,9 +206,9 @@ export function createFlow({ T, group, paint, add, tier, noise, slash, spark, pu
       if (go) {
         aim(head, at); const x0 = here.x, z0 = here.z; here.copy(at); const far = Math.hypot(at.x - from.x, at.z - from.z), d = Math.max(0, far - run.far); run.t = t
         if (far > FLOW.reach + 2.5) return clear() // 被瞬移：不拉一條橫跨地圖的光
-        if (!run.kick && t > 0.03) { run.kick = true; for (let i = 0; i < [4, 8, 10, 14, 20][tier]; i++) { const w = (rand() - 0.5) * 2.4, v = 1.5 + 2.6 * rand(); dust(from.x - dir.x * 0.1, from.z - dir.z * 0.1, -dir.x * v + side.x * w, -dir.z * v + side.z * w, 0.16 + 0.10 * rand(), 0.5) } }
+        if (!run.kick && t > 0.03) { run.kick = true; for (let i = 0; i < [4, 8, 10, 14, 20][tier]; i++) { const w = (rand() - 0.5) * 2.4, v = 1.5 + 2.6 * rand(); dust(from.x - dir.x * 0.1, from.z - dir.z * 0.1, -dir.x * v + side.x * w, -dir.z * v + side.z * w, 0.16 + 0.10 * rand(), 0.34) } }
         // 殘影照走過的距離留，不照時間：撞牆停住就不會在原地疊一堆
-        if (shown < N && t < 0.30 && far >= 0.10 + (shown * (FLOW.reach - 0.75)) / N) snap(shown++)
+        const due = 0.12 + (shown * (FLOW.reach - 1.0)) / Math.max(1, N - 1); if (shown < N && t < 0.30 && far >= due) snap(shown++, Math.min(far - due, 0.6))
         for (run.dust += d * [1.2, 2.4, 3, 4.5, 6][tier]; run.dust >= 1; run.dust--) { const f = rand(), k = rand() < 0.5 ? -1 : 1, v = 1.2 + 1.5 * rand(); dust(x0 + (at.x - x0) * f + side.x * k * 0.22, z0 + (at.z - z0) * f + side.z * k * 0.22, side.x * k * v + dir.x * 1.2, side.z * k * v + dir.z * 1.2, 0.13 + 0.08 * rand(), 0.40) }
         for (run.bits += d * [2, 5, 7, 11, 18][tier]; run.bits >= 1; run.bits--) { const b = blades[rand() < 0.5 ? 0 : 1]; if (!b) break; p.copy(b.tip); p.y += (rand() - 0.5) * 0.1; const v = 1.2 + 2.4 * rand(); spark(p, dir.x * v + (rand() - 0.5) * 0.9, (rand() - 0.2) * 0.9, dir.z * v + (rand() - 0.5) * 0.9, 0.013 + 0.016 * rand(), 0.22 + (top ? 0.45 : 0.22) * rand(), rand() < 0.3 ? PALE : ROSE, 0.8, 3) }
         if (!run.land && t > 0.232 && far > 0.6) { run.land = true; for (let i = 0; i < [3, 7, 9, 13, 18][tier]; i++) { const w = (rand() - 0.5) * 2.8, v = 2 + 2.6 * rand(); dust(at.x + dir.x * 0.45, at.z + dir.z * 0.45, dir.x * v + side.x * w, dir.z * v + side.z * w, 0.15 + 0.09 * rand(), 0.5) } }
@@ -196,7 +227,7 @@ export function createFlow({ T, group, paint, add, tier, noise, slash, spark, pu
     get count() { return slots.filter((g) => g.t <= g.life).length },
     interrupt() { if (run) run.cut = 0; else clear() },
     // 暖機：先把蒙皮與一般兩種著色器各畫一次
-    warm() { collect(); if (sources.length) { snap(0); slots[0].t = 9; slots[0].u.age.value = 1 } },
+    warm() { collect(); if (sources.length) { snap(0, 0); slots[0].t = 9; slots[0].u.age.value = 1 } },
     dispose() { clear(); for (const g of slots) { for (const m of g.meshes) group.remove(m); for (const k of g.bones.values()) k.dispose?.(); g.meshes.length = 0; g.bones.clear() } sources = []; owner = null },
     get owner() { return owner },
   }

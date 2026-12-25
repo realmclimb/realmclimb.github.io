@@ -358,7 +358,7 @@ export function createSkill020(T, scene, { height = () => 0, rocks = null, light
   }
   const late = []
   let blast = null, lamp = null, haze = null, serial = 0
-  const flow = createFlow({ T, group, paint, add, tier, noise: NOISE, slash: { V: SLASH_V, F: SLASH_F }, spark, puff, rand, body, day, height: (x, z) => height(x, z), later: (t, f) => late.push({ flow: true, t, f }), set: (k, v) => { if (k === 'lamp') lamp = v; else if (k === 'haze') haze = v; else blast = v } })
+  const flow = createFlow({ T, group, paint, add, tier, noise: NOISE, spark, puff, rand, body, day, height: (x, z) => height(x, z), later: (t, f) => late.push({ flow: true, t, f }), set: (k, v) => { if (k === 'lamp') lamp = v; else if (k === 'haze') haze = v; else blast = v } })
   const scars = [] // 壓平的草：每次施放一段，新的在前
 
   // ============================== 交叉斬 ==============================
