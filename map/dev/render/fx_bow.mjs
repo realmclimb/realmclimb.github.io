@@ -16,7 +16,7 @@ const styles = {
     impact: [1, 0.24, 0.009],
   },
   bowTriple: { color: [0.015, 0.83, 1], length: 4.6, width: 0.091, fan: true, fade: 0.235 },
-  bowQuick: { color: [0.36, 0.7, 1], length: 1.85, width: 0.095 },
+  bowQuick: { color: [0.23, 0.6, 1], length: 2.07, width: 0.097, quick: true },
 }
 export const bowIds = Object.keys(styles)
 const sat = (x) => Math.max(0, Math.min(1, x)),
@@ -411,7 +411,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   function impact(e, col) {
     const t = e.t,
       fade = sat(1 - t / 0.36),
-      r = 1.49 * Math.sqrt(t / 0.36)
+      r = (style.quick ? 0.86 : 1.49) * Math.sqrt(t / 0.36)
     const p = e.p
     glow(p, 1.48 * fade, col, 2.2 * fade)
     glow(p, 0.45 * fade, col, 3 * fade)
@@ -497,6 +497,17 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         line(plus(from, 0, dy * (1 - r), 0), plus(B.p, 0, dy * (1 - s), 0), 0.003, col, 0.6 * fade, 0.012)
       }
     }
+    if (style.quick) {
+      glow(front.p, 0.35, col, fade * 0.92)
+      const tip = front.p,
+        tail = trail[0].p
+      for (let k = 0; k < level + 2; k++) {
+        const h = (k % 2 ? 1 : -1) * (0.1 + k * 0.015)
+        const m = plus(mix(tail, tip, 0.28 + 0.11 * k), 0, h, 0)
+        line(mix(tail, m, 0.66), m, 0.001, col, 0.76 * fade, 0.012)
+        line(m, tip, 0.012, col, 0.7 * fade, 0.001)
+      }
+    }
     if (style.charge) {
       glow(front.p, 0.54, col, fade * 1.35)
       const start = trail[0].p
@@ -513,6 +524,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     if (!a.done) arrow(front.p, v, col, w, fade)
     if (a.age < 0.12 && point(pose.string) && pose.ends?.length === 2 && pose.ends.every(point)) {
       const u = a.age / 0.12
+      if (style.quick) glow(pose.string, 0.33, col, 1 - u)
       for (const end of pose.ends)
         line(end, mix(pose.string, pose.tip, 0.55 * Math.sin(pi * u)), 0.013, col, 1 - u, 0.037)
     }
@@ -542,7 +554,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     shots = shots.filter((a) => flight(a, dt))
     effects = effects.filter((e) => {
       e.t += dt
-      if (style.charge || style.eagle) {
+      if (style.charge || style.eagle || style.quick) {
         impact(e, style.color)
         return e.t < 0.36
       }
