@@ -2,6 +2,7 @@
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
 const styles = {
+  bowBind: { color: [0.53, 0.045, 1], width: 0.145, length: 3.6, bind: true },
   bowCharge: { color: [1, 0.41, 0.012], length: 3.4, width: 0.145, charge: true },
   bowPierce: {
     color: [0.15, 0.56, 1],
@@ -145,7 +146,37 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
   }
   function hit(key, p, extra = {}) {
     if (!active || key !== serial || !point(p) || effects.length >= 16) return
-    effects.push({ p, t: 0, extra })
+    effects.push({ p, t: 0, extra, life: S.root ? (extra.elite ? S.root.elite : S.root.dur) : 0.28 })
+  }
+  function bind(e) {
+    const p = e.extra.anchor?.() ?? e.p
+    if (!point(p) || e.extra.ended?.()) return false
+    const [x, , z] = p,
+      o = [x, height(x, z) + 0.07, z],
+      u = sat(e.t / 0.31),
+      fade = sat((e.life - e.t) / 0.21)
+    for (let j = 0; j < 2; j++) {
+      const link = (t) => {
+        const a = t * 6.9 + j * pi,
+          r = 0.78 - 0.5 * t
+        return plus(o, r * Math.cos(a), 0.52 * t * t + 0.04 * Math.sin(9 * a), r * Math.sin(a))
+      }
+      const n = 11 + level * 2
+      for (let i = 0; i < n; i++) {
+        const a = link((i / n) * u),
+          b = link(((i + 1) / n) * u),
+          m = mix(a, b, 0.5)
+        for (const s of [-1, 1]) {
+          const v = s * (i % 2 ? 0.078 : 0.04) * u,
+            h = plus(m, v * 0.65, v, v * 0.56)
+          line(a, h, 0.062, [0.115, 0.004, 0.22], fade)
+          line(h, b, 0.062, [0.115, 0.004, 0.22], fade)
+          line(a, h, 0.028, style.color, fade)
+          line(h, b, 0.028, style.color, fade)
+        }
+      }
+    }
+    return true
   }
   function focus(p, u, col) {
     for (let j = 0; j < 7 + level * 3; j++) {
@@ -189,7 +220,8 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     a.age += dt
     if (!a.done) {
       if (![q.x, q.y, q.d].every(Number.isFinite) || q.d < 0 || q.d > S.shape.range + 0.001) return false
-      const p = mix(pose.tip, [q.x, pose.tip[1], q.y], sat(q.d / 1.35))
+      const y = style.bind ? pose.tip[1] + (height(q.x, q.y) + 0.145 - pose.tip[1]) * sat(q.d / 3.65) : pose.tip[1]
+      const p = mix(pose.tip, [q.x, y, q.y], sat(q.d / 1.35))
       if (style.fan && !q.over) {
         const spread = (a.i - 1) * 0.24 * Math.sin(pi * sat(q.d / 4))
         p[0] += spread * Math.cos(q.dir)
@@ -263,7 +295,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       if (style.fan)
         for (const s of [-1, 1])
           line(e.p, plus(e.p, s * 0.35, e.t * 1.8, 0), 0.063, style.color, 1 - e.t / 0.2, 0.001)
-      return e.t < 0.28
+      return e.t < e.life && (!style.bind || bind(e))
     })
     pen.flush()
   }
@@ -340,7 +372,7 @@ export function remoteBow(fx, { id, serial, k, pose, origin, held = 0, wall }) {
       )
         return
       last = index
-      fx.hit(serial, p, extra)
+      fx.hit(serial, p, { elite: extra?.elite === true })
     },
     interrupt() {
       closed = true

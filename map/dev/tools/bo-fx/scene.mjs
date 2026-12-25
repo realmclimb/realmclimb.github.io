@@ -56,7 +56,7 @@ export async function render({ key, frames, n: counts, poses, shots }) {
       move: (ds, h) => {
         me.Y += ds * Math.cos(h)
       },
-      hit: () => fx.hit(1, [m.X, 1, m.Y - 0.4]),
+      hit: () => fx.hit(1, [m.X, key === 'bind' ? 0.14 : 1, m.Y - 0.4]),
       cue(name, c, q) {
         if (name === 'shot') {
           q.first = c.t - c.time.at - q.hit.i * c.time.gap

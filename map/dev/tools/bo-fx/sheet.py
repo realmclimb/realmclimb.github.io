@@ -9,6 +9,7 @@ _,src,key=sys.argv
 a=setup(src,'m')
 m,at=read(a,'c/bo_'+key+'.json')
 frames={
+'bind':[.445,.56,.82],
 'charge':[1.22,1.323,1.42],
 'pierce':[.425,.524,.615],
 'triple':[.34,.43,.515],

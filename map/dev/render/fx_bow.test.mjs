@@ -139,3 +139,22 @@ test('蓄力最低與拉滿的箭光強度', () => {
   assert.ok(light(1, R.NEW[id].min) < light(2, R.NEW[id].x))
   f.dispose()
 })
+test('縛影隨定身解除、一般與菁英截止', () => {
+  const f = createBowFX(T, new T.Scene())
+  for (const [key, life] of [
+    [1, 2],
+    [2, 1],
+    [3, 0.4],
+  ]) {
+    let t = 0
+    f.start('bowBind', key)
+    f.hit(key, [0, 0.1, 1], { elite: key === 2, ended: () => key === 3 && t >= life })
+    t = life - 0.01
+    f.update(t, pose)
+    assert.ok(f.mesh.visible)
+    t += 0.02
+    f.update(0.02, pose)
+    assert.ok(!f.mesh.visible)
+  }
+  f.dispose()
+})
