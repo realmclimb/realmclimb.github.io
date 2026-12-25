@@ -148,6 +148,10 @@ def build(a,plan):
             E.bend(a,w,'Neck',E.tip(-.32*pitch))
         if a.sex=='m' and plan.get('sole'):
             for b in w:w[b]=E.mat(np.eye(3),np.array([0,-.0044,0]))@w[b]
+        if plan is PLANS['BO_RAIN']:
+            pitch=curve(i,[(0,0),(11,-24),(22,-59),(27,-64),(31,-69),(43,-14),(57,0)])
+            E.bend(a,w,'Spine1',E.tip(.41*pitch))
+            E.bend(a,w,'Spine2',E.tip(.59*pitch))
         F.append(w)
     return F
 
@@ -186,6 +190,9 @@ PLANS['BO_CHARGE']=dict(dur=1.60,shots=[1.26],nock=[[0,1.26]],holdMax=3,draw=[.2
 
 PLANS['BO_BIND']=dict(sole=True,dur=.75,shots=[.38],nock=[[0,.38]],poses=[
  (0,'idle'),(10,'nock'),(16,'short'),(22,'full'),(25,'full'),(30,'short'),(45,'idle')])
+
+PLANS['BO_RAIN']=dict(sole=True,dur=.95,shots=[.45],nock=[[0,.45]],poses=[
+ (0,'idle'),(11,'nock'),(20,'short'),(26,'full'),(29,'full'),(38,'short'),(57,'idle')])
 
 if __name__=='__main__':export(*sys.argv[1:])
 
