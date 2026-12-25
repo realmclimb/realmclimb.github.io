@@ -34,7 +34,7 @@ export function attachLunge(data, lunge) {
   }
   return data
 }
-export const READY = { ...bows, iceSpear:staff('ST_ICE'), twBack:{clip:'TW_BACK',gear:['trial-right','trial-left'],root:.15,tip:.63,bend:.085,fade:.035}, gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
+export const READY = { ...bows, iceSpear:staff('ST_ICE'), twWhirl:{clip:'TW_WHIRL',gear:['trial-right','trial-left'],root:.15,tip:.63,bend:.085,fade:.035}, twBack:{clip:'TW_BACK',gear:['trial-right','trial-left'],root:.15,tip:.63,bend:.085,fade:.035}, gsSky:{clip:"GS_SKY",gear:["trial-sword"],root:.18,tip:1.4}, twFlow: { clip: 'TW_FLOW', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085, fade: 0.1 }, chainBolt:staff('ST_CHAIN'), frostBloom:staff('ST_BLOOM'), thunder:staff('ST_THUNDER'), meteor:staff('ST_METEOR'), nova:staff('ST_NOVA'), gsLunge: { clip:'GS_LUNGE', gear:['trial-sword'], root:.18, tip:1.4 }, gsWave: { clip:'GS_WAVE', gear:['trial-sword'], root:.18, tip:1.4 }, twFlurry: { clip: 'TW_FLURRY', gear: ['trial-right','trial-left'], root: .15, tip: .63, bend: .085 }, gsSweep: { clip: 'GS_SWEEP', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, gsCrag: { clip: 'GS_CRAG', gear: ['trial-sword'], root: 0.62, tip: 1.4 }, twCross: { clip: 'TW_CROSS', gear: ['trial-right', 'trial-left'], root: 0.2, tip: 0.63, bend: 0.085 } }
 // 音效接點：提示點 → 現有音效事件 [事件, 音量, 音高]。等專用音效做好只改這張表
 export const SOUNDS = {
   glide: [['dodge', 0.8, 1.18], ['swing', 0.4, 0.8]], flow: [['swing', 1, 1.22], ['swingH', 0.55, 1.2]],
@@ -51,7 +51,15 @@ export function clipsOf(T, data, root, hero, sex) {
   up.decompose(v, turn, new T.Vector3()); turn.invert()
   for (const [name, all] of Object.entries(data.clips)) {
     const C = all[sex] || all.m, n = C.hips.length / 3, times = Float32Array.from({ length: n }, (_, i) => i / data.fps), tracks = [], hip = new Float32Array(n * 3)
-    for (let i = 0; i < n; i++) v.fromArray(C.hips, 3 * i).multiplyScalar(1e-4).applyMatrix4(inv).toArray(hip, 3 * i)
+    for (let i = 0; i < n; i++) {
+      v.fromArray(C.hips, 3 * i).multiplyScalar(1e-4)
+      if(name==='TW_WHIRL'){
+        // 本機和遠端共用片段，只有顯示骨盆升降，不改玩家座標。
+        const [up,down]=R.NEW.twWhirl.air, u=(times[i]-up)/(down-up)
+        if(u>0&&u<1)v.y+=3.6*u*(1-u)
+      }
+      v.applyMatrix4(inv).toArray(hip, 3 * i)
+    }
     tracks.push(new T.VectorKeyframeTrack(bones.Hips.name + '.position', times, hip))
     data.parts.forEach((b, k) => {
       const a = Float32Array.from(C.rot[k], (x) => x * 1e-4)

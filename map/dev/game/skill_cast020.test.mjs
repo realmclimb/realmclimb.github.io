@@ -12,6 +12,7 @@ const T = createRequire(import.meta.url)('three')
 const data = JSON.parse(readFileSync(new URL('../../c/skill020.json', import.meta.url)))
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/gs_sky.json',import.meta.url))),'GS_SKY')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_back.json',import.meta.url))),'TW_BACK')
+attachClip(data,JSON.parse(readFileSync(new URL('../../c/tw_whirl.json',import.meta.url))),'TW_WHIRL')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_nova.json',import.meta.url))),'ST_NOVA')
 attachClip(data,JSON.parse(readFileSync(new URL('../../c/st_ice.json',import.meta.url))),'ST_ICE')
@@ -1136,3 +1137,16 @@ for(const id of Object.keys(READY).filter(k=>['gs','tw'].includes(R.NEW[k].wp)))
   assert.equal(w.C.cast(id),false)
  })
 }
+
+test('旋刃男女只在 air 內增加拋物線高度，頂點 90 公分，起落維持原片',()=>{
+  const [up,down]=R.NEW.twWhirl.air
+  for(const sex of 'mf'){
+    const {frames}=play('TW_WHIRL',sex),hips=data.clips.TW_WHIRL[sex].hips
+    for(let i=0;i<frames.length-1;i++){
+      const u=(i/60-up)/(down-up)
+      const extra=frames[i].Hips.p.y-hips[3*i+1]*1e-4
+      const height=u>0&&u<1 ? .9*(1-(2*u-1)**2) : 0
+      assert.ok(Math.abs(extra-height)<.0001,sex+' '+i+' '+extra)
+    }
+  }
+})

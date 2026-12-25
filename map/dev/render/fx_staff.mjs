@@ -1,3 +1,4 @@
+import {twWhirl,whirlCue} from './fx_tw_whirl.mjs'
 import {iceSpear} from './fx_st_ice.mjs'
 import {twBack} from './fx_tw_back.mjs'
 import { gsSky } from './fx_gs_sky.mjs'
@@ -8,7 +9,7 @@ import { frostBloom } from './fx_st_bloom.mjs'
 import { thunder } from './fx_st_thunder.mjs'
 import { nova } from './fx_st_nova.mjs'
 // 同一位施法者只用一個透明批次。每格覆寫有效頂點，不建立粒子物件或燈。
-const spells = { iceSpear, twBack, gsSky, chainBolt, meteor, frostBloom, thunder, nova,}
+const spells = { twWhirl, iceSpear, twBack, gsSky, chainBolt, meteor, frostBloom, thunder, nova,}
 export function withStaff(base,T,scene,opt){
   const tier=opt.tier,tau=Math.PI*2,pool=[]
   let used=0
@@ -80,11 +81,15 @@ export function withStaff(base,T,scene,opt){
       if(!Object.hasOwn(spells,c.id))return base.cue(name,c,d,p,yaw)
       if(base.gone)return false
       if(name==='start'){
-        init(c.id!=='twBack')
+        init(c.S?.wp!=='tw')
         effects.push({c,origin:p.clone(),p:p.clone(),yaw,age:-1,tip:p.clone(),paint:spells[c.id]})
       }
       const s=effects.find(x=>x.c===c)
       if(!s)return false
+      if(s.paint===twWhirl){
+        if(whirlCue(s,name,d,p,yaw))opt.sound?.('gust',.57,1.05+d*.085)
+        return true
+      }
       if(name==='blink'){
         const x=d.x-600,z=550-d.y
         s.exit=V(x,opt.height?.(x,z)??p.y,z).clone()
@@ -150,6 +155,7 @@ export function withStaff(base,T,scene,opt){
           else s.tip.copy(p).y+=1.5
           s.yaw=yaw;s.p.copy(p)
         }else s.age+=dt
+        if(s.paint===twWhirl)s.blades=blades
         if(!s.paint(brush,s,dt))effects.splice(i,1)
         s.first=false
       }
@@ -161,7 +167,7 @@ export function withStaff(base,T,scene,opt){
         a.needsUpdate=true
       }
     },
-    interrupt(){for(let i=effects.length-1;i>=0;i--)if(effects[i].age<0)effects.splice(i,1)
+    interrupt(){for(let i=effects.length-1;i>=0;i--)if(effects[i].age<0&&effects[i].tail==null)effects.splice(i,1)
       if(!effects.length)clear()
       base.interrupt()
     },
