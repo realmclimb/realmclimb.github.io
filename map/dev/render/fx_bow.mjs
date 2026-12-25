@@ -2,7 +2,7 @@
 // 位置是世界座標 [x, 高度, z]。掛點在骨架更新後取樣，所有光筆共用一批動態頂點。
 import { NEW, startCast, stepCast, stepShot, release } from '../game/skill_rules.mjs'
 const styles = {
-  bowHop: { color: [0.053, 0.96, 0.35], width: 0.118, length: 3.6, hop: true },
+  bowHop: { color: [0.023, 0.87, 0.285], width: 0.094, length: 3.25, hop: true },
   bowEagle: { color: [1, 0.48, 0.02], length: 3.9, width: 0.114, eagle: true },
   bowRain: { color: [1, 0.62, 0.054], rain: true },
   bowBind: { color: [0.39, 0.016, 0.9], width: 0.131, length: 3.6, bind: true },
@@ -319,8 +319,9 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
     }
   }
   function wind(o) {
-    const u = age / 0.59,
+    const u = age / 0.57,
       fade = sat((1 - u) * 1.7)
+    glow(o, 1.38, style.color, fade * 0.8, true)
     for (let j = 0; j < 3; j++) {
       const at = (t) => {
         const a = j * 2.094 + t * 2.86 - u * 7,
@@ -342,6 +343,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         r = (0.37 + 0.94 * u) * (1 - 0.12 * (i % 3)),
         b = 0.13 * Math.cos(i + 19 * u)
       const p = plus(o, Math.cos(a) * r, 0.11 + u * (1 - u) * (2 + (i % 4)), Math.sin(a) * r)
+      glow(p, 0.146, [0.24, 0.91, 0.1], 0.75 * fade)
       line(p, plus(p, b, 0.094, -0.094), 0.075, i % 2 ? [0.52, 0.98, 0.067] : [0.016, 0.43, 0.1], fade, 0.001)
       line(p, plus(p, -b, -0.06, 0.05), 0.071, style.color, fade, 0.001)
     }
@@ -643,6 +645,18 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
       for (const side of [-1, 1])
         line(plus(o, -v[0] * 0.64, 0.105 * side, -v[2] * 0.64), o, 0.002, col, fade, 0.047)
     }
+    if (style.hop) {
+      glow(front.p, 0.38, col, fade)
+      for (let j = 0; j < 2 + level; j++) {
+        const at = (u) => {
+          const a = j * 2.4 + u * 5 + age * 4,
+            r = (1 - u) * 0.24
+          return plus(mix(trail[0].p, front.p, u), Math.cos(a) * r, Math.sin(a) * r, 0)
+        }
+        for (let k = 0; k < 11; k++)
+          line(at(k / 11), at((k + 1) / 11), 0.006 + k * 0.001, j % 2 ? col : [0.55, 1, 0.12], fade * 0.9)
+      }
+    }
     if (style.fan) glow(front.p, 0.41, col, fade * 0.85)
     if (style.quick) {
       glow(front.p, 0.35, col, fade * 0.92)
@@ -713,7 +727,7 @@ export function createBowFX(T, scene, { tier = 1, height = () => 0 } = {}) {
         if (e.t < 0.36) impact(e, style.color)
         return e.t < e.life && bind(e)
       }
-      if (style.metal || style.rain) impact(e, style.impact || style.color)
+      if (style.metal || style.rain || style.hop) impact(e, style.impact || style.color)
       else burst(e.p, e.t, style.color)
       if (style.hop && e.t < 0.28)
         for (let j = 0; j < 7; j++) {

@@ -1,6 +1,6 @@
 """從專案根目錄執行 python map/dev/tools/bo-fx/sheet.py charge。需要本機 chromium、playwright、Pillow。"""
 from playwright.sync_api import sync_playwright
-import sys,json,subprocess,shutil,mimetypes,traceback
+import sys,json,subprocess,shutil,mimetypes,base64,time,io
 from pathlib import Path
 from urllib.parse import urlsplit,unquote
 pw=sync_playwright().start()
@@ -13,10 +13,11 @@ def route(r):
  if k.startswith('map/g/') and not k.startswith(('map/g/hero','map/g/npc_')):return r.abort()
  if k.startswith('map/g/npc_') and not k.endswith('.json'):return r.abort()
  try:
-  files=[Path(k)]
-  data=next((f.read_bytes()for f in files if f.is_file()),None)
+  data=Path(k).read_bytes() if Path(k).is_file() else None
   if data is None:data=subprocess.check_output(['git','--no-lazy-fetch','show','HEAD:'+k],stderr=subprocess.DEVNULL)
-  if k=='map/index.html':data=data.replace(b'updateTownLights(dt);updateWater(dt);',b'updateTownLights(dt);updateWater(dt);if(!window.snapOn)return;window.poseShot?.();')
+  if k=='map/index.html':
+   if data.count(b'updateTownLights(dt);updateWater(dt);')!=1:raise ValueError('正式後製接點已變動')
+   data=data.replace(b'updateTownLights(dt);updateWater(dt);',b'updateTownLights(dt);updateWater(dt);if(!window.snapOn)return;window.poseShot?.();')
   got.add(k);return r.fulfill(body=data,content_type=mimetypes.guess_type(k)[0] or 'application/octet-stream')
  except Exception as e:print('miss',k,flush=True);miss.add(k);return r.fulfill(status=404,body='')
 p.route('**/*',route)
@@ -31,20 +32,18 @@ ev("s=>localStorage.rc_look=btoa(JSON.stringify({sex:s}))",sex)
 
 p.goto(url+'index.html?go&q=extreme&mp=0&nopos',wait_until='domcontentloaded')
 try:
- p.wait_for_function("()=>window.__dbg?.manual&&__dbg.heroRoot&&__dbg.heroActs?.MH_A1&&!!window.__inv?.arms&&!document.getElementById('load')",timeout=95000)
+ p.wait_for_function("()=>window.__dbg?.manual&&__dbg.heroRoot&&__dbg.heroActs?.MH_A1&&!!window.__inv?.arms&&!document.getElementById('load')",timeout=180000)
  ev('__dbg.manual(true);__dbg.renderer.shadowMap.autoUpdate=false')
 except Exception:
  print(logs[-6:]);raise
 
 
 print(sex,'load',logs[-5:],flush=True)
-ev("""async()=>{window.CAP=await import('./dev/weapons/pose/capture.mjs')
+ev("""async()=>{
 let id=setInterval(()=>__dbg.frame(1,1/60),12)
 try {await (await import('./dev/test/smoke/weapon_shoot.mjs')).ready('bo','tw',{x:558,y:250,yaw:0})}finally{clearInterval(id)}}""")
 ev("__dbg.frame(42,1/60)")
 print('ready',ev("()=>[__dbg.quality,!!__dbg.gfx.post,__dbg.hero.position,__dbg.hero.rotation.y,__dbg.heroRoot.getObjectByName('trial-bow')?.visible]"),logs[-4:])
-from pathlib import Path
-import base64,time,io
 from PIL import Image
 def sheet(key,times,rows=((0,12),(0,22),(1,12),(1,22)),save=True):
  script=Path('map/dev/tools/bo-fx/client.js').read_text()
@@ -52,6 +51,7 @@ def sheet(key,times,rows=((0,12),(0,22),(1,12),(1,22)),save=True):
  for row,(side,hour) in sorted(enumerate(rows),key=lambda pair:pair[1][1]):
   for j,t in enumerate(times):
    jpg=ev(script,dict(key=key,t=t,side=side,hour=hour,version=version))
+   if not jpg.startswith('data:image/jpeg;base64,'):raise RuntimeError('客戶端沒有輸出影像')
    img=Image.open(io.BytesIO(base64.b64decode(jpg.split(',')[1])))
    if row==0 and not j:sheet=Image.new('RGB',(img.width*len(times),img.height*len(rows)))
    sheet.paste(img,(j*img.width,row*img.height))
@@ -59,7 +59,7 @@ def sheet(key,times,rows=((0,12),(0,22),(1,12),(1,22)),save=True):
 
  if save:sheet.save('map/dev/docs/skills020/bo-fx/'+key+'.jpg',quality=89)
 
-frames={"charge":[0.93,1.208,1.324,1.392],"eagle":[0.885,0.977,1.046],"quick":[0.304,0.349,0.712],"triple":[0.349,0.437,0.526],"pierce":[0.42,0.516,0.58],"bind":[0.437,0.554,0.938],"rain":[0.488,0.832,0.987,1.917]}
+frames={"charge":[0.93,1.208,1.324,1.392],"eagle":[0.885,0.977,1.046],"quick":[0.304,0.349,0.712],"triple":[0.349,0.437,0.526],"pierce":[0.42,0.516,0.58],"bind":[0.437,0.554,0.938],"rain":[0.488,0.832,0.987,1.917],"hop":[0.095,0.368,0.43]}
 try:
  for name in sys.argv[1:]:sheet(name,frames[name])
 finally:

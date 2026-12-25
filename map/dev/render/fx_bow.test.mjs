@@ -241,3 +241,28 @@ test('縛影相鄰實體鏈環互扣，解除和中斷都收掉', () => {
   assert.equal(links.count, 0)
   f.dispose()
 })
+test('八招命中都要有地面光斑、空中閃光、衝擊環，打斷當格清掉', () => {
+  const scene = new T.Scene(),
+    fx = createBowFX(T, scene, { tier: 4 })
+  for (const [index, id] of bowIds.entries()) {
+    const serial = index + 1
+    fx.start(id, serial)
+    fx.hit(serial, [2, 1, 3])
+    fx.update(1 / 20, pose)
+    const g = fx.mesh.geometry
+    let ground = 0,
+      flash = 0,
+      ring = 0
+    for (let i = 0; i < (g.drawRange.count / 6) * 4; i += 4) {
+      const a = g.attributes
+      const kind = Math.abs(a.edge.getY(i))
+      if (kind === 3 && a.ink.getX(i) > 0 && a.position.getY(i) < 0.1) ground++
+      if (kind === 2 && a.position.getY(i) > 0.5) flash++
+      if (kind === 1 && a.ink.getW(i) > 0) ring++
+    }
+    assert.ok(ground && flash && ring >= 24, id)
+    fx.interrupt()
+    assert.equal(g.drawRange.count, 0)
+  }
+  fx.dispose()
+})

@@ -35,7 +35,11 @@
   const arrows = m.shots.map(() => B.arrow(T))
   group.add(...arrows)
   const me = { X: 0, Y: 0, head: 0 },
-    mob = { X: 0, Y: key === 'eagle' ? 5.03 : key === 'bind' ? 3.72 : 4.19, cb: { hp: 10, body: 0.4 } }
+    mob = {
+      X: 0,
+      Y: key === 'hop' ? -0.81 : key === 'eagle' ? 5.03 : key === 'bind' ? 3.72 : 4.19,
+      cb: { hp: 10, body: 0.4 },
+    }
   const c = R.startCast(id, { me, d: {}, target: mob, cast: 1 })
   fx.start(id, 1, [0, 0, 0])
   const vec = (o, a) => group.worldToLocal(o.localToWorld(new T.Vector3(...a)))
@@ -44,6 +48,7 @@
     mix.update(0)
     hero.position.copy(orig)
     hero.position.z -= me.Y
+    hero.position.y = D.walkTop(558, 250 + me.Y, 999)
     hero.rotation.y = Math.PI
     hero.updateMatrixWorld(true)
     const string = vec(hand, B.HOOK.hand),
@@ -86,7 +91,9 @@
       if (n === 'mark') fx.mark(1, q, pose(m.shots[0]))
     },
   }
-  const xyz = (x, y, h) => [558 + x, 250 + y, orig.y + h]
+  const u = Math.min(1, t / 0.3),
+    shift = key === 'hop' ? -5 * u * u * (3 - 2 * u) : 0
+  const xyz = (x, y, h) => [558 + x, 250 + y + shift, orig.y + h]
   D.shot = side
     ? { p: xyz(3.76, 1.35, 1.1), t: xyz(0, 1.35, 1.02), fov: 48 }
     : { p: xyz(0.69, -3.41, 2.68), t: xyz(0, 1.2, 0.88), fov: 52 }
@@ -113,9 +120,13 @@
     render = rd.render.bind(rd)
   window.views ??= new Map()
   rd.render = (s, cam) => {
+    if (key === 'hop') {
+      rd.shadowMap.autoUpdate = true
+      return render(s, cam)
+    }
     if (s !== D.scene || cam !== D.camera || !rd.getRenderTarget()?.depthTexture) return render(s, cam)
-    const key = 'shadow' + String(hour) + ':' + side
-    let quad = views.get(key)
+    const cacheKey = 'shadow' + String(hour) + ':' + side
+    let quad = views.get(cacheKey)
     if (!quad) {
       const target = rd.getRenderTarget()
       group.visible = false
@@ -167,7 +178,7 @@
       )
       quad.frustumCulled = false
       quad.renderOrder = -100000
-      views.set(key, quad)
+      views.set(cacheKey, quad)
       group.visible = true
       for (const [m, opts] of mats) [m.colorWrite, m.depthWrite] = opts
     }
@@ -190,10 +201,14 @@
       for (const o of hidden) o.visible = true
     }
   }
-  window.snapOn = true
-  D.frame(1, 1 / 60)
-  window.snapOn = false
-  rd.render = render
+  try {
+    window.snapOn = true
+    D.frame(1, 1 / 60)
+  } finally {
+    window.snapOn = false
+    rd.render = render
+    rd.shadowMap.autoUpdate = false
+  }
   const jpeg = D.renderer.domElement.toDataURL('image/jpeg', 0.95)
   window.poseShot = null
   fx.dispose()
