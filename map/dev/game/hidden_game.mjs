@@ -151,8 +151,10 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
 
   // ---------- 獎勵（稱號、外觀、天賦球；接口還沒上線就留在待發清單） ----------
   const demoGot = []
-  function flush() {
+  let lastWaiting = ''
+  function flush(current = null) {
     if (!valid()) return H.pending().length // 實例失效（換角、分頁被接管、已銷毀）：不發，留給有效的實例
+    const sent = [], waiting = []
     for (const p of H.pending()) {
       let ok = false
       if (demo) {
@@ -165,9 +167,21 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       if (!live || !rewardsOk || avail !== 'on' || !valid()) break
       ok = grantReward(p, { ...ctx.rewards?.(), inv: p.kind === 'item' ? inv() : null })
       // 發到身上才算數；領獎記號另外排進待確認清單，ACK 成功才拿掉（P1-3）
-      if (ok) H.settle(p.kind, p.id)
+      if (ok && H.settle(p.kind, p.id)) sent.push(p)
+      else waiting.push(p)
+
     }
-    if (!demo) ackNow()
+    if (!demo) {
+      ackNow()
+      const signature = waiting.map(p=>p.kind+'/'+p.id).join(',')
+      if (sent.length || current || signature !== lastWaiting) {
+        lastWaiting = signature
+        const line = []
+        if (sent.length) line.push((current ? '獲得　' : '補發　') + sent.map(rewardName).join('、'))
+        if (waiting.length) line.push('待補發　' + waiting.map(rewardName).join('、'))
+        if (line.length) qui.notify(line.join('　'), '', 9000)
+      }
+    }
     return H.pending().length
   }
   let acking = false
@@ -239,7 +253,7 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
         if (!valid()) break
         if (r.result === 'done') {
           delete guestWait[id]
-          if (H.finished(id, true, r.parts)) reward(id, flush())
+          if (H.finished(id, true, r.parts)) flush(id)
         } else if (r.result === 'expired') H.finished(id, false)
         else if (r.result === 'need_google') {
           // v7：訪客完成了，但要綁定 Google 才發獎；名額保留到期限（期限內沒綁定，伺服器會放回名額）
@@ -251,18 +265,24 @@ export async function mountHidden(ctx, { board, data, mainDone, __testLive }) {
       finishing = false
     }
   }
-  function reward(id, left) {
-    const r = data.quests[id].reward
-    const parts = ['稱號《' + r.titleName + '》', '外觀〈' + r.cosmeticName + '〉（' + r.stats + '）']
-    if (r.item) parts.push(ITEM_NAME[r.item] || r.item)
-    qui.notify('獲得　' + parts.join('、') + (demo ? '　（示範模式：不寫入正式存檔）' : left ? '　（稱號、外觀系統上線後自動補發）' : ''), '', 9000)
+  function rewardName({quest, kind, id}) {
+    const r = data.quests[quest].reward
+    if (kind === 'title') return '稱號《' + r.titleName + '》'
+    if (kind === 'cosmetic') return '外觀〈' + r.cosmeticName + '〉（' + r.stats + '）'
+    return ITEM_NAME[id] || id
+  }
+  function demoReward(quest) {
+    const r = data.quests[quest].reward
+    const parts = ['title','cosmetic','item'].filter(k=>r[k]).map(kind=>rewardName({quest,kind,id:r[kind]}))
+    flush()
+    qui.notify('獲得　' + parts.join('、') + '　（示範模式：不寫入正式存檔）', '', 9000)
   }
   function done(e) {
     ctx.toast('隱藏任務完成：' + e.title)
     ctx.audio('quest/done', 1)
     cloud()
     dusk(false)
-    if (demo) reward(e.quest, flush())
+    if (demo) demoReward(e.quest)
     else confirmDone()
   }
   const flushTimer = setInterval(() => {

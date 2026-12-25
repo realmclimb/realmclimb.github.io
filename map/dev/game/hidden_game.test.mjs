@@ -627,6 +627,7 @@ test('v7：訪客做完任務 → 伺服器回 need_google → 提示「綁定 G
   byId.set('linkGoogle', { disabled: false, click: () => clicked++ })
   try {
     const E = setup({ live: true })
+    const paid=receivers(E)
     savedState(E, (st) => {
       delete st.active.ferry
       st.done.ferry = T0
@@ -660,6 +661,7 @@ test('v7：訪客做完任務 → 伺服器回 need_google → 提示「綁定 G
     E.replies.hidden_finish = () => ({ result: 'done', slot: 1, parts: {} })
     mock.timers.tick(65000)
     await flush(12)
+    assert.deepEqual(paid.writes,['ferry','ferry_hat'])
     assert.ok(E.notes.some((n) => /獲得/.test(n)), '綁定後才發獎')
     m.destroy()
   } finally {
@@ -933,4 +935,44 @@ test('v10 交件回應斷線不發，重送確認完成後才交付給同角色�
       assert.equal(count(E.calls,'hidden_reward_ack'),swap ? 0 : 2)
     } finally { m?.destroy(); mock.timers.reset() }
   }
+})
+
+test('補發時只列已入帳獎品，未到齊的部分等接口恢復再提示一次', async()=>{
+  mock.timers.enable({apis:['setInterval','setTimeout']})
+  const E=setup()
+  receivers(E)
+  const receive=E.ctx.rewards
+  E.ctx.rewards=()=>({titles:receive().titles})
+  E.replies.hidden_status=()=>proof()
+  E.replies.hidden_reward_ack=()=>({result:'ok'})
+  let m
+  try{
+    m=await E.mount()
+    assert.equal(E.notes.filter(n=>n.startsWith('補發　稱號')).length,1)
+    mock.timers.tick(5000)
+    await flush()
+    assert.equal(m.H.pending().length,1)
+    E.ctx.rewards=receive
+    mock.timers.tick(10000)
+    await flush()
+    assert.equal(E.notes.filter(n=>n.startsWith('補發　外觀')).length,1)
+    assert.deepEqual(m.H.pending(),[])
+  }finally{m?.destroy();mock.timers.reset()}
+})
+test('消耗後重登，舊進度重送不會再給一顆。背包寫入失敗則可以重試',async()=>{
+  const {grantReward}=await import('./hidden_server.mjs')
+  const store=mem(),opts={store,key:'inv-test',ledger:'test-ledger'}
+  const p={quest:'letter',kind:'item',id:'orb_thousand_cranes'}
+  const inv=createInventory(opts)
+  const save=store.setItem
+  store.setItem=()=>{throw Error('full')}
+  assert.equal(grantReward(p,{inv}),false)
+  assert.equal(inv.count(p.id),0)
+  store.setItem=save
+  assert.equal(grantReward(p,{inv}),true)
+  assert.equal(inv.count(p.id),1)
+  assert.equal(inv.trade({remove:[[p.id,1]]}).ok,true)
+  const again=createInventory(opts)
+  assert.equal(grantReward(p,{inv:again}),true)
+  assert.equal(again.count(p.id),0)
 })
