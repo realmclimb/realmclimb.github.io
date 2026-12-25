@@ -214,28 +214,32 @@ export function support(T, skin, human) {
   let locked = false
   function settleRamp(group, surface, gait) {
     if (!surface || !gait) { locked = false; return }
-    matrices(group)
-    for (const b of residual) b.set(0, Infinity, 0)
+    // 施力後腳掌會換承重點。重新投影蒙皮，不用腳踝的預估平移當作上格頂點。
+    for (let pass = 0; pass <= 2; pass++) {
+      matrices(group)
+      for (const b of residual) b.set(0, Infinity, 0)
+      for (const s of samples) {
+        project(s, s.p)
+        const p = s.p, b = residual[s.side]
+        s.nextGap = p.y - surface(p.x, p.z)
+        const high = Math.max(s.nextGap, s.lastGap)
+        if (locked && high < b.y) b.set(s.lastX - p.x, high, s.lastZ - p.z)
+      }
+      let moved = false
+      if (pass < 2) for (let i = 0; i < 2; i++) {
+        const b = residual[i]
+        if (b.y > .009 || b.x*b.x+b.z*b.z < .000004) continue
+        gait.anchor(i, b, surface)
+        moved = true
+      }
+      if (!moved) break
+    }
     for (const s of samples) {
-      const p = s.p, b = residual[s.side]
-      project(s, p)
-      const gap = p.y - surface(p.x, p.z)
-      if (locked && Math.max(gap, s.lastGap) < b.y)
-        b.set(s.lastX - p.x, Math.max(gap, s.lastGap), s.lastZ - p.z)
-      s.lastX = p.x
-      s.lastZ = p.z
-      s.lastGap = gap
+      s.lastX = s.p.x
+      s.lastZ = s.p.z
+      s.lastGap = s.nextGap
     }
     locked = true
-    for (let i = 0; i < 2; i++) {
-      const b = residual[i]
-      if (b.y > .009 || b.x*b.x+b.z*b.z < .000004) continue
-      gait.anchor(i, b, surface)
-      for (const s of samples) if (s.side === i) {
-        s.lastX += b.x
-        s.lastZ += b.z
-      }
-    }
   }
   return { reset, solve, steps, settleRamp }
 }

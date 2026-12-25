@@ -1,4 +1,5 @@
 // 正式客戶端 QA。d 需提供 WALK、soleGround。60 Hz，量雙腳同一蒙皮頂點跨兩格的水平位移。
+// contacts、peak 是 [暖走後格號、腳別（0 左 1 右）、毫米]，原始值直接比 5 mm。
 export default (check=true)=>{
  const d=window.__dbg, P=d.P, m=d.heroRoot.getObjectByName('Mesh_0'), g=m.geometry.attributes,v=m.position.clone()
  const ids=[[],[]],stair=d.WALK.find(w=>w.x>508&&w.x<511&&w.y>289&&w.y<295&&w.tb>w.ta+3&&w.s===1)
@@ -23,12 +24,12 @@ export default (check=true)=>{
          q[k]=v.x;q[k+1]=h;q[k+2]=v.z
        })
        if(!f)mins.push(Math.round(low*1000));else mins[i]=Math.min(mins[i],Math.round(low*1000))
-       if(i&&best<=.008)hits.push([i,f,Math.round(dist*10000)/10])
+       if(i&&best<=.008)hits.push([i,f,dist*1000])
      })
    }
    key('keyup')
-   const result={distance:P.Y-a[1],rise:P.y-a[2],frames:hits.length,maxMM:hits.length?Math.max(...hits.map(q=>q[2])):null,
-     gapMM:[Math.min(...mins),Math.max(...mins)],over:hits.filter(q=>q[2]>10)}
+   const result={distance:P.Y-a[1],rise:P.y-a[2],frames:hits.length,peak:hits.reduce((a,b)=>!a||b[2]>a[2]?b:a,null),maxMM:hits.length?Math.max(...hits.map(q=>q[2])):null,
+     contacts:hits,gapMM:[Math.min(...mins),Math.max(...mins)],over:hits.filter(q=>q[2]>5)}
    if(check&&(Math.abs(result.distance)<2.5||!hits.length||result.over.length))throw Error(JSON.stringify(result))
    return result
  }
