@@ -65,7 +65,27 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   slant = slantOf(slant)
   const arms = ['Left', 'Right'].flatMap((s) => ['Shoulder', 'Arm', 'ForeArm', 'Hand'].map((k) => bones[s + k]))
   const hands = { L: bones.LeftHand, R: bones.RightHand }, chest = bones.Spine2
-  const { data, width, ranges, hold } = clip
+  let { data, width, ranges, hold } = clip
+  // 獨立技能不改共用武器檔。沿用雙手劍的換握路徑，僅在這個播放器掛上手臂軌。
+  function bindSky(action) {
+    if (ranges['up:GS_SKY']) return
+    const tracks = action?.getClip()?.tracks
+    if (!tracks) return
+    const arm = ['Left','Right'].flatMap(side=>['Shoulder','Arm','ForeArm','Hand'].map(b=>tracks.find(t=>t.name.replace(/^mixamorig:?/,'')===side+b+'.quaternion')))
+    if (!arm.every(Boolean)) return
+    const n = arm[0].times.length, offset = Math.ceil(data.length / width)
+    const extended = new Float32Array((offset+n)*width)
+    extended.set(data)
+    for(let i=0;i<n;i++){
+      const row=(offset+i)*width
+      for(let j=0;j<8;j++)extended.set(arm[j].values.subarray(i*4,i*4+4),row+j*4)
+      extended[row+32]=extended[row+33]=1
+      extended.set(clip.grip[0],row+34)
+    }
+    data=extended
+    ranges={...ranges,'up:GS_SKY':[offset,n-1]}
+    hold={...hold,'up:GS_SKY':[[0,'R']]}
+  }
   const Q = () => new T.Quaternion(), V = () => new T.Vector3(), M = () => new T.Matrix4(), one = V().set(1, 1, 1)
   // 換動作時的交接：記住舊姿勢和目標差多少、差距正在以多快變化，讓差距平順歸零（慣性式），手不會停一下再走
   const shown = arms.map(Q), last = arms.map(Q), gap = arms.map(() => new T.Vector3()), drift = arms.map(() => new T.Vector3()), r = Q(), q1 = Q(), q2 = Q(), inv = M(), mat = M(), axis = V()
@@ -74,6 +94,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
   let old = null, age = FADE, fade = FADE, first = true
   // 雙手劍（有 pivot 段的武器）
   const wrist = wristLimit(T)
+const limitSky=wristLimit(T,19.3)
   const closeGrip = gripClosure(T, arms)
   const route = pivotArc(T, data, width, ranges.pivot)
   const fling = pivotArc(T, data, width, ranges.sling)
@@ -128,6 +149,7 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
     told = cmd
   }
   function turn(p, n, action, dt) {
+    if(n==='GS_SKY')bindSky(action)
     let [key, u] = pick(ranges, p, n, action?.time || 0, action?.getClip().duration || 1)
     const name = full(n), goal = p < 1 ? 'front' : name === 'MH_RUN' ? 'drag' : /^(Idle|MH_WALK)$/.test(name) ? 'rest' : 'front', free = p >= 1 && /^(Idle|MH_WALK|MH_RUN)$/.test(name), stand = +(p >= 1 && name === 'Idle')
     open = first ? stand : open + T.MathUtils.clamp(stand - open, -7 * dt, 7 * dt)
@@ -497,6 +519,22 @@ export function playback(T, clip, bones, objects, palms, slant = null) {
       }
     }
     spare(dt, fresh)
+    if(n==='GS_SKY'){
+      if(age<.24){
+        const w=Math.sin(Math.PI*Math.min(1,age/.24))**.65
+        const free=1-T.MathUtils.smoothstep(join,.18,.94)
+        if(free){
+          // 扛肩時副手在大腿旁，先往身前外側提，才回握劍柄。
+          const a=arms[1]
+          a.parent.updateWorldMatrix(true,false)
+          const q=a.parent.getWorldQuaternion(Q()).invert().multiply(chest.getWorldQuaternion(Q()))
+          const adj=Q().setFromEuler(new T.Euler(-.95*w*free,0,.52*w*free))
+          a.quaternion.premultiply(q.clone().multiply(adj).multiply(q.invert()))
+        }
+        bones.Neck.rotateX(-.36*w)
+      }
+      limitSky(arms[3].quaternion,1);limitSky(arms[7].quaternion,-1)
+    }
     { // 左手還在伸向劍柄、還沒扣上時，一格不能甩過太多；扣上以後一定跟著柄走，不限
       const whole = (list) => { const q = Q(); for (let i = 0; i < 4; i++) q.multiply(list[i]); return q }, now4 = arms.slice(0, 4).map((b) => b.quaternion), spin = whole(out4).angleTo(whole(now4)), most = GRIP_SPIN * 1.08 * dt * 60
       if (!fresh && join < 1 && (swing(id) || /Dodge/.test(id)) && spin > most) for (let i = 0; i < 4; i++) { now4[i].slerpQuaternions(out4[i], r.copy(now4[i]), most / spin); shown[i].copy(now4[i]) }
