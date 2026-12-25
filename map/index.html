@@ -8907,9 +8907,11 @@ if(window.RC_SK020&&!SKW2)Promise.all([import('./dev/game/skill_window.mjs'),imp
     if(SV2)SV2=Object.create(SV2,{skillForce:{value:()=>S.force}});
     try{skillHit(m,dmg,{visual:grade=>{const show=()=>ST.contact?.(m,grade);if(later)later(show);else show()},strong:!!S.brk,up:S.push>=2,critSure:h.sure,fx:spark,G:S.force>=4?FEEL.crush:FEEL.skill})}finally{SV2=was;contactFX=glint;[dmgNum,hitEnchantFX,rca]=own;if(c)c.id=id}
     if(later){const mc=m.cb,f=mc.flash,tone=mc.ftone;if(f>lit0){mc.flash=lit0;mc.rim?.set(0,0,0);later(()=>{mc.flash=Math.max(mc.flash,f);mc.ftone=tone;mobFlash(m,0)})}}},
-   // 滑行走正式的 tryMove（牆、柱、建築、其他玩家、大型野獸照擋），每步不超過 0.2 公尺；站在地上時，前面一步落差超過 0.6 公尺就停在邊上，不會滑下崖
-   move(ds,dir,pass){const n=Math.ceil(ds/.2),dx=Math.sin(dir)*ds/n,dy=Math.cos(dir)*ds/n;SLIP=pass?R.canPass:null;
-    try{for(let i=0;i<n;i++){if(P.onG&&!P.swim){const f=P.y+.05;if(heroFloor(P.X,P.Y,f)-heroFloor(P.X+dx,P.Y+dy,f)>.6)break}if(!tryMove(P.X+dx,P.Y+dy))break}}finally{SLIP=null}},
+   // 滑行走正式的 tryMove（牆、柱、建築、其他玩家、大型野獸照擋），每步不超過 0.2 公尺。
+   // 看下一步與前方 0.6、1.2 公尺：比 45 度還陡就停在邊上（和往上最多走 45 度同一標準；遊戲在 49 度以上會自己往下滑），不管這一格腳有沒有離地。下坡時每一步都貼回地面，不會變成飛出去
+   move(ds,dir,pass){const n=Math.ceil(ds/.2),fx=Math.sin(dir),fy=Math.cos(dir),k=ds/n,ground=P.onG&&!P.swim;SLIP=pass?R.canPass:null;
+    try{for(let i=0;i<n;i++){const f=P.y+.05,at=q=>heroFloor(P.X+fx*q,P.Y+fy*q,f);h0=at(0);if(!P.swim&&(h0-Math.min(at(k),at(.6))>.6||h0-at(1.2)>1.2))break;if(!tryMove(P.X+fx*k,P.Y+fy*k))break;
+     if(ground){const g=heroFloor(P.X,P.Y,P.y+.05),d=P.y-g;if(d>0&&d<.45&&!blocked(P.X,P.Y,g)){P.y=g;P.vy=0}}}}finally{SLIP=null}},
    stamp:m=>MOBS.includes(m)&&m.g?.visible?(m.net?.gen||0)+':'+m.g.id:'',
    hold:(n,t,fd=.05)=>hHold(n,t,fd),done:afterAction,say:t=>dmgNum(headPos(),t,'warn'),name:showMove,sfx,stop:s=>{CB.hs=Math.max(CB.hs,s)},shake:(k,x,z)=>{CB.shake=Math.max(CB.shake,k);camKick(x,-z,k)},
    height:(x,z)=>walkTop(x+600,550-z,P.y+.4),rocks:()=>Promise.all(M.MODELS.map(n=>stone(n+(QN==='low'||QN==='mid'?'f':'')))),camera:()=>camera,grade:()=>Math.max(0,['low','mid','high','ultra','extreme'].indexOf(QN)),
