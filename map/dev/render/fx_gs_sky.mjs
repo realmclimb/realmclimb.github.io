@@ -2,7 +2,7 @@
 const white=0xf5ffea,mint=0x75ffd5,jade=0x12bc96,gold=0xffe79c
 const sat=x=>Math.min(1,Math.max(0,x))
 export function gsSky(B,s){
-  const {V,eye,band,streak,flash,ring,tier,ground,polar,tau,light}=B
+  const {V,eye,vertex,band,streak,flash,ring,tier,ground,polar,tau,light}=B
   const {c,yaw}=s,G=c.S.shape,m=c.target
   const t=s.age<0?c.t-c.time.at:s.age
   if(t>=.92)return false
@@ -69,7 +69,7 @@ export function gsSky(B,s){
   }
   if(t<0)return true
   if(s.first){B.shake?.(.18,Math.sin(yaw),Math.cos(yaw));B.sound?.('impact',1,.76)}
-  light.at.copy(p).y+=1;light.k=1.65*fade**3;light.col.setHex(mint);light.far=6
+  light.at.copy(p).y+=1;light.k=1.4*fade**3;light.col.setHex(mint);light.far=6
   const q=sat(t/.38),r=G.r*(1-(1-q)**3)
   flash(polar(p,0,0,.34),2.2,white,sat(1-t/.22))
   ring(p,r,Math.min(r,.43),mint,1-q,.08)
@@ -81,18 +81,44 @@ export function gsSky(B,s){
     u.y=(ground?.(u.x,u.z)??p.y)+.047
     return u
   }
-  function crack(u,v,w){
-    streak(u,v,w,0x261d25,fade,.76*w,0x463938,fade)
-    streak(u,v,w*.30,mint,fade*fade,.19*w,white,fade**3)
+  // 同一折點的前後段共用兩岸，不留筆帽。分支從母縫內長出，末段閉合。
+  function fissure(u,a,len,w,seed,n){
+    let left,right,core,glow
+    const noise=k=>Math.sin(13.7*k+seed)*Math.sin(7.1*k+seed*.41)
+    for(let j=0;j<=n;j++){
+      const v=j/n,b=a+.37*noise(j)
+      if(j){
+        u=polar(u,len/n*(1+.31*noise(j+2)),b)
+        u.y=(ground?.(u.x,u.z)??p.y)+.047
+      }
+      const size=w*(1-v)**1.35
+      const l=polar(u,size*(1+.52*noise(j+3)),b+1.57)
+      const h=polar(u,size*(.9+.61*noise(j+6)),b-1.57)
+      const g=polar(u,size*(.178+.102*noise(j+1)),b+1.57)
+      if(j){
+        const k=Math.sqrt(fade)*(1-(v-1/n)**5),e=Math.sqrt(fade)*(1-v**5)
+        band(left,right,h,l,0x170f0d,k,0x170f0d,e)
+        band(left,core,u,l,0x542b22,.38*k,0x281b20,.08*e)
+        band(core,glow,g,u,mint,k*.94,jade,e*.9)
+      }
+      if(n>5 && (j===3 || j===6))
+        fissure(u,a+(j===3?1:-1)*(.54+.23*noise(j)),len*(.18+.11*noise(j+2)),size*.52,seed+7*j,4)
+      left=l;right=h;core=u;glow=g
+    }
   }
-  for(let i=0;i<7+tier;i++){
-    const a=2.4*i+.13*Math.sin(9*i),len=r*(.71+.21*Math.sin(4*i))
-    let u=rock(.04,a)
-    for(let j=1;j<=6;j++){
-      const b=a+.46*Math.sin(17*i+4*j)/j,v=rock(len*j/6,b)
-      crack(u,v,.18-.026*j)
-      if(j===3||j===5)crack(v,rock(len*(j+1)/6,b+.28),.036)
-      u=v
+  for(let i=0;i<6+tier;i++){
+    const a=tau*(i+.19*Math.sin(i*4))/(6+tier)
+    fissure(rock(0,a),a,r*(.84+.15*Math.sin(14*i)),.125+.037*Math.cos(i*7),i*71.2+3,10)
+  }
+  // 朝鏡頭的放射漸層，所有外圈頂點透明，不用矩形霧片。
+  const across=V().crossVectors(eye,V(0,1,0)).normalize(),up=V().crossVectors(across,eye)
+  function dust(u,w,k,a){
+    const rim=b=>V().copy(u).addScaledVector(across,w*Math.cos(b)).addScaledVector(up,w*.62*Math.sin(b))
+    let last=rim(a)
+    for(let j=1;j<=9;j++){
+      const v=rim(a+tau*j/9)
+      vertex(u,0xd7b280,k);vertex(last,0xffeac5,0);vertex(v,0xffeac5,0)
+      last=v
     }
   }
   for(let i=0;i<20+tier*16;i++){
@@ -100,8 +126,8 @@ export function gsSky(B,s){
     if(b===1)continue
     const u=polar(p,l,a,.14+3.4*b*(1-b)*(.62+.43*Math.cos(5*i)))
     const w=.21+.18*b
-    streak(u,polar(u,w,a,w*.72),w,0xab825a,.64*(1-b),w*1.3,0xffebc6,0)
-    streak(u,polar(u,-.19,a,-.08),.047,i%3?0x665347:mint,1-b,.022,gold,1-b)
+    dust(u,w*1.63,.52*(1-b),a)
+    if(i%3===0)streak(u,polar(u,-.11,a,-.08),.024,0x765448,1-b,.005,gold,0)
   }
   return true
 }
