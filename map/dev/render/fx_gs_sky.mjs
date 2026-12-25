@@ -5,7 +5,7 @@ export function gsSky(B,s){
   const {V,eye,vertex,band,streak,flash,ring,tier,ground,polar,tau,light}=B
   const {c,yaw}=s,G=c.S.shape,m=c.target
   const t=s.age<0?c.t-c.time.at:s.age
-  if(t>=.92)return false
+  if(t>=1.52)return false
   const wind=sat(1+t/c.time.at),fade=sat(1-t/.92)
   let p=s.target
   if(!p){
@@ -79,7 +79,7 @@ export function gsSky(B,s){
     return v
   }
   function wash(size,col,alpha,h){
-    const n=18+tier*4,center=floorPoint(0,0,h)
+    const n=48+tier*12,center=floorPoint(0,0,h)
     let prev=floorPoint(size,0,h)
     for(let i=1;i<=n;i++){
       const edge=floorPoint(size,i*tau/n,h)
@@ -89,27 +89,46 @@ export function gsSky(B,s){
   }
   wash(G.r*1.32,0x100d21,(night?.46:.92)*fade,.038)
   wash(r+.8,jade,.68*(1-q),.041)
-  wash(1.96,white,sat(1-t/.31),.044)
-  // 兩道向外翻的短弧，各自從尖筆起收，半徑不超過判定。
-  function sweep(radius,total,shift,thick,col,alpha){
+  wash(3.75,mint,sat(1-t/.27),.045)
+  wash(3.04,white,sat(1-t/.33),.056)
+  // 等角取樣，接縫共用同一列。色澤沿弧移動，半徑與高度不分瓣。
+  function sweep(radius,shift,thick,col,alpha){
     if(radius<.06||alpha<=0)return
-    const n=4+tier
-    for(let j=0;j<total;j++){
-      const span=tau/total,start=shift+span*j
-      const at=(u,d)=>{
-        const a=start+span*u*1.31,w=Math.sin(u*Math.PI)
-        return floorPoint(Math.max(0,radius-w*thick*d),a,.096+.075*w*(1+Math.cos(j)))
-      }
-      for(let i=0;i<n;i++){
-        const u=i/n,v=(i+1)/n
-        const a=at(u,0),b=at(v,0),l=at(u,.46),h=at(v,.46)
-        band(a,b,h,l,col,alpha*.13,white,alpha)
-        band(l,h,at(v,1.6),at(u,1.6),col,alpha,col,0)
-      }
+    const n=80+24*tier
+    const at=a=>{
+      const w=Math.min(radius*.58,thick*(1+.084*Math.sin(3*a+shift)))
+      return [floorPoint(radius,a,.114),floorPoint(radius-w*.28,a,.114),
+        floorPoint(radius-w*.54,a,.114),floorPoint(radius-w*1.51,a,.114)]
+    }
+    const start=at(0)
+    let prev=start
+    for(let i=1;i<=n;i++){
+      const row=i===n?start:at(tau*i/n)
+      band(prev[0],row[0],row[1],prev[1],col,0,white,alpha)
+      band(prev[1],row[1],row[2],prev[2],white,alpha,col,alpha)
+      band(prev[2],row[2],row[3],prev[3],col,alpha,col,0)
+      prev=row
     }
   }
-  sweep(r,8,t*.9,.21,mint,sat((.53-t)/.39))
-  sweep(r*.81,7,-t*1.35,.31,0xffae29,sat((.64-t)/.48))
+  sweep(r,t*5,.32,mint,sat((.53-t)/.39))
+  sweep(r*.81,-t*7,.31,0xffae29,sat((.64-t)/.48))
+  // 落地即彈開，受光面朝上，向外翻轉後隱入地面。
+  for(let i=0;i<15+6*tier;i++){
+    const a=i*2.39996,b=t/(.4+.23*Math.sin(7.7*i)**2)
+    if(b>=1)continue
+    const l=.52+(1.7+.82*Math.sin(i*1.28))*Math.sqrt(b)
+    const m=floorPoint(l,a,.087+4*b*(1-b)*(.31+.84*Math.cos(i*11)**2))
+    const size=(.083+.092*Math.sin(i*9)**2)*(1-b*b)
+    const angle=a+b*6,lo=polar(m,size*.34,angle+3,-size*.62),hi=polar(m,size*.56,angle,size*.88)
+    let v=polar(m,size,angle)
+    for(let j=1;j<=4;j++){
+      const w=polar(m,size*(j%2?1.18:1),angle+j*tau/4)
+      const c=j===1?0xffdfab:j===3?0x946852:0xbe9171
+      vertex(hi,c,1);vertex(v,c,1);vertex(w,c,1)
+      vertex(lo,0x624434,1);vertex(w,0x805c49,1);vertex(v,0x624434,1)
+      v=w
+    }
+  }
   const thrust=sat(t/.21)
   for(let j=0;j<10+tier*3&&t<.49;j++){
     const a=j*2.4,l=(1.21+.67*Math.sin(j*5)**2)*thrust
@@ -141,7 +160,8 @@ export function gsSky(B,s){
       const h=polar(u,size*(.9+.61*noise(j+6)),b-1.57)
       const g=polar(u,size*(.178+.102*noise(j+1)),b+1.57)
       if(j){
-        const k=Math.sqrt(fade)*(1-(v-1/n)**5),e=Math.sqrt(fade)*(1-v**5)
+        const opacity=sat((1.52-t)/.64)
+        const k=opacity*(1-(v-1/n)**5),e=opacity*(1-v**5)
         band(left,right,h,l,0x170f0d,k,0x170f0d,e)
         band(left,core,u,l,0x542b22,.38*k,0x281b20,.08*e)
         band(core,glow,g,u,mint,k*.94,jade,e*.9)
