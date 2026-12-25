@@ -147,7 +147,7 @@ def build(a,plan):
             E.bend(a,w,'Spine1',E.tip(pitch)@E.rz(roll))
             E.bend(a,w,'Neck',E.tip(-.32*pitch))
         if a.sex=='m' and plan.get('sole'):
-            for b in w:w[b]=E.mat(np.eye(3),np.array([0,-.006,0]))@w[b]
+            for b in w:w[b]=E.mat(np.eye(3),np.array([0,-.0044,0]))@w[b]
         F.append(w)
     return F
 
@@ -168,7 +168,7 @@ def export(src,name,path):
                 rot=[q[start*4:end*4+4] for q in c['rot']]) for s,c in j['clips'][name].items()}
     Path(path).write_text(json.dumps(j,separators=(',',':'))+'\n')
 
-PLANS['BO_QUICK']=dict(dur=.8,shots=[.28,.58],nock=[[0,.28],[.55,.58]],poses=[
+PLANS['BO_QUICK']=dict(sole=True,dur=.8,shots=[.28,.58],nock=[[0,.28],[.55,.58]],poses=[
  (0,'idle'),(9,'nock'),(17,'short'),(25,'fetch'),(33,'nock'),(35,'short'),(39,'full'),(48,'idle')])
 
 PLANS['BO_TRIPLE']=dict(cant=69,sole=True,dur=.7,shots=[.28,.37,.46],nock=[[0,.28],[0,.37],[0,.46]],poses=[
